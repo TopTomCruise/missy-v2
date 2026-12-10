@@ -1,0 +1,19 @@
+package androidx.compose.animation.core
+
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.State
+
+class InfiniteTransition
+interface AnimationSpec<T>
+class InfiniteRepeatableSpec<T> : AnimationSpec<T>
+class TweenSpec<T> : AnimationSpec<T>
+
+@Composable fun rememberInfiniteTransition(label: String = ""): InfiniteTransition = InfiniteTransition()
+@Composable fun InfiniteTransition.animateFloat(
+    initialValue: Float,
+    targetValue: Float,
+    animationSpec: InfiniteRepeatableSpec<Float>,
+    label: String = "",
+): State<Float> = TODO()
+fun <T> infiniteRepeatable(animation: TweenSpec<T>): InfiniteRepeatableSpec<T> = InfiniteRepeatableSpec()
+fun <T> tween(durationMillis: Int = 300): TweenSpec<T> = TweenSpec()

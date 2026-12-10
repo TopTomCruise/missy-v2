@@ -1,0 +1,7 @@
+package androidx.compose.ui.draw
+
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.unit.Dp
+
+@JvmName("shadow-s4CzXII") fun Modifier.shadow(elevation: Dp, shape: Shape? = null, clip: Boolean = false): Modifier = this

@@ -1,0 +1,12 @@
+package androidx.compose.ui.text
+
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.TextUnit
+
+class TextStyle(val color: Color = Color.Unspecified, val fontSize: TextUnit? = null) {
+    fun copy(color: Color = this.color, fontSize: TextUnit? = this.fontSize): TextStyle = this
+}
+
+class SpanStyle(val color: Color = Color.Unspecified) {
+    fun copy(color: Color = this.color): SpanStyle = this
+}

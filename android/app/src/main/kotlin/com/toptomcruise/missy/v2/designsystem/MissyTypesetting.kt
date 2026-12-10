@@ -3,35 +3,60 @@ package com.toptomcruise.missy.v2.designsystem
 import java.text.BreakIterator
 
 /** U+2060 WORD JOINER: forbids a line break between its neighbours. */
-const val WORD_JOINER = '⁠'
+const val WORD_JOINER = '\u2060'
 
 /** U+00A0 NO-BREAK SPACE. */
-const val NO_BREAK_SPACE = ' '
+const val NO_BREAK_SPACE = '\u00A0'
+
+private val paragraphBreak = Regex("\r\n|\n|\u2029")
 
 /**
- * DESIGN.md §4 不留孤字: bind the paragraph's last two characters, plus any trailing punctuation or closing
- * quotes, with U+2060 so the last line never holds a single character or a lone mark. A space inside the
- * bound tail becomes U+00A0 because a word joiner cannot stop a break at a space. Idempotent.
+ * DESIGN.md §4 不留孤字: in every paragraph, bind the last two characters plus any trailing punctuation or closing
+ * quotes with U+2060 so no last line holds a single character or a lone mark. Word joiners already in the text (such
+ * as 「提案 U+2060 ／報價」) are kept, and none is doubled, so the call is idempotent. A space inside the bound tail
+ * becomes U+00A0 because a word joiner cannot stop a break at a space.
  */
 fun noOrphan(text: String): String {
-    val clean = text.replace(WORD_JOINER.toString(), "")
-    val graphemes = tailGraphemes(clean)
-    if (graphemes.size < 2) return clean
+    val out = StringBuilder(text.length + 8)
+    var start = 0
+    paragraphBreak.findAll(text).forEach { separator ->
+        out.append(bindParagraphTail(text.substring(start, separator.range.first))).append(separator.value)
+        start = separator.range.last + 1
+    }
+    return out.append(bindParagraphTail(text.substring(start))).toString()
+}
+
+private fun bindParagraphTail(paragraph: String): String {
+    val tokens = graphemes(paragraph)
+    val real = tokens.indices.filter { tokens[it] != JOINER }
+    if (real.size < 2) return paragraph
     // Trailing punctuation rides along with the last two real characters (「…下一步。」 binds 一步。」).
-    var take = 0
     var letters = 0
-    for (index in graphemes.indices.reversed()) {
-        take++
-        if (!isTrailingMark(graphemes[index])) letters++
+    var first = real.lastIndex
+    for (k in real.indices.reversed()) {
+        first = k
+        if (!isTrailingMark(tokens[real[k]])) letters++
         if (letters == 2) break
     }
-    val start = graphemes.size - take
-    val head = graphemes.subList(0, start).joinToString("")
-    val tail = graphemes.subList(start, graphemes.size).joinToString(WORD_JOINER.toString()) { grapheme ->
-        if (grapheme.isNotEmpty() && grapheme.all(Char::isWhitespace)) NO_BREAK_SPACE.toString() else grapheme
+    val tailStart = real[first]
+    val out = StringBuilder()
+    for (index in 0 until tailStart) out.append(tokens[index])
+    var joinable = false
+    for (index in tailStart until tokens.size) {
+        val token = tokens[index]
+        if (token == JOINER) {
+            out.append(token)
+            joinable = false
+            continue
+        }
+        if (joinable) out.append(WORD_JOINER)
+        out.append(if (token.isNotEmpty() && token.all(Char::isWhitespace)) NO_BREAK_SPACE.toString() else token)
+        joinable = true
     }
-    return head + tail
+    return out.toString()
 }
+
+private val JOINER = WORD_JOINER.toString()
 
 /** DESIGN.md §4: metadata separators bind to both neighbours (`A · B`); blank parts are dropped. */
 fun metaLine(parts: List<String?>): String =
@@ -40,7 +65,7 @@ fun metaLine(parts: List<String?>): String =
 /** DESIGN.md §4: a number never wraps away from its unit (`30 分鐘`). */
 fun numberWithUnit(number: Number, unit: String): String = "$number$NO_BREAK_SPACE$unit"
 
-private fun tailGraphemes(text: String): List<String> {
+private fun graphemes(text: String): List<String> {
     val iterator = BreakIterator.getCharacterInstance()
     iterator.setText(text)
     val parts = mutableListOf<String>()
@@ -57,7 +82,13 @@ private fun tailGraphemes(text: String): List<String> {
         start = end
         end = iterator.next()
     }
-    return parts
+    // A word joiner is never part of a cluster here, so existing joiners can be kept and not doubled.
+    return parts.flatMap { part ->
+        if (WORD_JOINER !in part) listOf(part)
+        else part.split(WORD_JOINER).flatMapIndexed { i, piece ->
+            (if (i > 0) listOf(JOINER) else emptyList()) + listOfNotNull(piece.takeIf(String::isNotEmpty))
+        }
+    }
 }
 
 private fun extendsPrevious(piece: String, previous: String): Boolean {

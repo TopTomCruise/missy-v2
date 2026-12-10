@@ -1,0 +1,45 @@
+package androidx.compose.ui.graphics
+
+@JvmInline
+value class Color(val value: ULong) {
+    fun copy(alpha: Float = 1f): Color = this
+    companion object {
+        val Black: Color = Color(0UL)
+        val DarkGray: Color = Color(0UL)
+        val Gray: Color = Color(0UL)
+        val LightGray: Color = Color(0UL)
+        val White: Color = Color(0UL)
+        val Red: Color = Color(0UL)
+        val Green: Color = Color(0UL)
+        val Blue: Color = Color(0UL)
+        val Yellow: Color = Color(0UL)
+        val Cyan: Color = Color(0UL)
+        val Magenta: Color = Color(0UL)
+        val Transparent: Color = Color(0UL)
+        val Unspecified: Color = Color(0UL)
+    }
+}
+
+fun Color(color: Long): Color = Color(color.toULong())
+fun Color(color: Int): Color = Color(color.toULong())
+fun Color(red: Int, green: Int, blue: Int, alpha: Int = 0xFF): Color = Color(0UL)
+fun Color(red: Float, green: Float, blue: Float, alpha: Float = 1f): Color = Color(0UL)
+
+interface Shape
+
+abstract class Brush {
+    companion object {
+        @JvmName("linearGradient-mHitzGk") fun linearGradient(colors: List<Color>, start: Any? = null, end: Any? = null): Brush = TODO()
+        fun horizontalGradient(colors: List<Color>): Brush = TODO()
+        fun verticalGradient(colors: List<Color>): Brush = TODO()
+        fun sweepGradient(colors: List<Color>): Brush = TODO()
+        fun radialGradient(colors: List<Color>): Brush = TODO()
+    }
+}
+
+class GraphicsLayerScope {
+    var shadowElevation: Float = 0f
+    var rotationZ: Float = 0f
+}
+
+fun androidx.compose.ui.Modifier.graphicsLayer(block: GraphicsLayerScope.() -> Unit): androidx.compose.ui.Modifier = this

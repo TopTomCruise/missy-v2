@@ -1,0 +1,8 @@
+package androidx.compose.foundation.layout
+
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.Dp
+
+@Composable fun Box(modifier: Modifier = Modifier, content: @Composable () -> Unit = {}) {}
+fun Modifier.size(size: Dp): Modifier = this

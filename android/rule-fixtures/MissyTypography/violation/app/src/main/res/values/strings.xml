@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="duration">30 分鐘</string> <!-- expect: MissyTypography -->
+    <string name="meta">週三 · 和山嵐</string> <!-- expect: MissyTypography -->
+    <string name="proposal">提案／報價</string> <!-- expect: MissyTypography -->
+</resources>

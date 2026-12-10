@@ -17,3 +17,5 @@ dependencyResolutionManagement {
 rootProject.name = "missy-v2"
 
 include(":app")
+// Android Lint checks that enforce DESIGN.md on :app (UAST-resolved, so import aliases cannot dodge them).
+include(":lint-rules")

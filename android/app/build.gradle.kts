@@ -52,6 +52,7 @@ dependencies {
     implementation(libs.compose.material.icons.core)
     implementation(libs.compose.ui.tooling.preview)
     debugImplementation(libs.compose.ui.tooling)
+    lintChecks(project(":lint-rules"))
 
     testImplementation(libs.kotlin.test)
     testImplementation(platform(libs.junit.bom))
@@ -73,5 +74,5 @@ tasks.withType<Test>().configureEach {
 }
 
 tasks.named("check") {
-    dependsOn(rootProject.tasks.named("checkRules"), rootProject.tasks.named("checkRulesFixtures"))
+    dependsOn(":lint-rules:test")
 }

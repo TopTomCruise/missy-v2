@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.CornerSize
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.material3.ripple
@@ -69,10 +70,11 @@ fun SmallPillButton(
 
 internal enum class PillTone { Primary, Secondary }
 
-internal enum class PillSize(val minHeight: Dp, val corner: Dp, val horizontal: Dp, val vertical: Dp) {
-    /** Main pills: 48dp tall, corner = half the min height so one line reads as a full capsule. */
-    Large(MissySizes.minTouch, MissySizes.minTouch / 2, MissySpacing.x20, MissySpacing.x12),
-    Small(MissySizes.smallPillMinHeight, MissyRadii.cell, MissySpacing.x12, MissySpacing.x8),
+internal enum class PillSize(val minHeight: Dp, val corner: CornerSize, val horizontal: Dp, val vertical: Dp) {
+    /** Main and secondary pills are full capsules (DESIGN.md §4 全膠囊): 50% of the actual height, however tall. */
+    Large(MissySizes.minTouch, CornerSize(percent = 50), MissySpacing.x20, MissySpacing.x12),
+    /** Small pills keep the fixed 18dp corner (DESIGN.md §4) so wrapped labels stay inside the outline. */
+    Small(MissySizes.smallPillMinHeight, CornerSize(MissyRadii.cell), MissySpacing.x12, MissySpacing.x8),
 }
 
 /** DESIGN.md §6: press 0.97 over 160ms. */
@@ -148,12 +150,11 @@ internal fun PillButton(
 @Composable
 private fun PillButtonsPreview() = PreviewCanvas {
     Column(verticalArrangement = Arrangement.spacedBy(MissySpacing.x8)) {
-        PrimaryPillButton("逐項處理（3 項）", onClick = {}, fill = true)
+        PrimaryPillButton("逐項處理（3\u00A0項）", onClick = {}, fill = true)
         SecondaryPillButton("稍後再看", onClick = {})
         SecondaryPillButton("無法使用", onClick = {}, enabled = false)
         SmallPillButton("其他", onClick = {})
         SmallPillButton("確認", onClick = {}, filled = true)
-        SmallPillButton("和山嵐確認提案／報價的寄送時間", onClick = {})
+        SmallPillButton("和山嵐確認提案\u2060／報價的寄送時間", onClick = {})
     }
 }
-

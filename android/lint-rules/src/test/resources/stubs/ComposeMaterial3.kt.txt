@@ -1,0 +1,23 @@
+package androidx.compose.material3
+
+import android.content.Context
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.unit.Dp
+
+@RequiresOptIn annotation class ExperimentalMaterial3Api
+class ColorScheme
+
+@Composable fun ModalBottomSheet(onDismissRequest: () -> Unit, modifier: Modifier = Modifier, content: @Composable () -> Unit) {}
+@Composable fun AlertDialog(onDismissRequest: () -> Unit, confirmButton: @Composable () -> Unit, modifier: Modifier = Modifier) {}
+@Composable fun BasicAlertDialog(onDismissRequest: () -> Unit, modifier: Modifier = Modifier, content: @Composable () -> Unit) {}
+@Composable fun TextButton(onClick: () -> Unit, modifier: Modifier = Modifier, content: @Composable () -> Unit) {}
+// Real Compose mangles functions with value-class parameters; keep that so name matching is tested.
+@JvmName("Text-fLXpl1I") @Composable fun Text(text: String, modifier: Modifier = Modifier, color: Color = Color.Unspecified, style: TextStyle? = null) {}
+@Composable fun Surface(modifier: Modifier = Modifier, shadowElevation: Dp? = null, content: @Composable () -> Unit) {}
+@Composable fun MaterialTheme(colorScheme: ColorScheme, content: @Composable () -> Unit) {}
+fun lightColorScheme(primary: Color = Color.Unspecified): ColorScheme = ColorScheme()
+fun dynamicLightColorScheme(context: Context): ColorScheme = ColorScheme()
+fun dynamicDarkColorScheme(context: Context): ColorScheme = ColorScheme()
