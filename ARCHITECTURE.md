@@ -7,9 +7,9 @@
    - **客戶來信來源**：走 Gmail OAuth 讀信（`gmail.readonly` 屬 restricted scope：Testing 狀態每 7 天重新登入、商用上架需 CASA、僅支援 Gmail）。
 2. **分級隱私混合儲存（本地私密金庫 vs 雲端結構化狀態）**：原音、完整逐字原話、名片原圖與私人備忘只存手機本地 SQLite／沙盒；雲端租戶隔離 SQLite 僅存推進所需輕量狀態（品牌、聯絡人、待辦、草稿、知識庫、偏好），並以 `LocalSourceRef` 指向本地原音。
    - **本機保留期限**：原音 7 天、逐字稿 30 天到期自動清除，只存原錄音手機、換機不帶。
-3. **跨端契約與衝突**：`contract/` 只准向後相容擴充（Additive-only）或版本協商；手機以 `UI = apply(pendingMutations, serverSnapshot)` 0ms 樂觀更新，人類欄位歸人類，Agent 只提建議 Diff，禁覆蓋文字或跳畫面。
+3. **跨端契約與衝突**：`contract/` 只准 Additive-only 擴充或版本協商；手機以 `UI = apply(pendingMutations, serverSnapshot)` 0ms 樂觀更新，人類改過的欄位歸人類，Agent 只提 Diff，不覆蓋人類文字或跳畫面。
    - **契約格式**：`contract/` 一律 Protobuf 定義並在 CI 跑 `buf breaking`，讓 Additive-only 成為可執行檢查而非文件承諾。
-4. **會中快慢雙迴圈與上游零留存 ZDR**：提詞走有界低延遲管線（本地 VAD → 串流 STT → 機率篩選 → 知識庫），不串 Tool Loop；音訊、逐字稿為揮發態（`Ephemeral`），上游 STT/LLM 只由已驗證 ZDR 白名單 endpoint 建 client，即毀。
+4. **會中快慢雙迴圈與上游零留存 ZDR**：提詞走有界低延遲管線（本地 VAD → 串流 STT → 問句篩選 → 知識庫），不串多輪 Tool Loop；音訊與逐字稿為揮發態，上游 STT/LLM client 只由已驗證 ZDR 的 endpoint／model／區域型別白名單建。
    - **正式逐字稿真相在手機**：正式稿＝手機本機分段批次 STT 結果，串流 STT 只供會中 Fast Loop 暫態提詞，不當正式稿。
 5. **四道硬閘門、防注入與外部冪等**：來信、語音與名片文字皆不可信（防 Indirect Prompt Injection）；Harness 守權限、`(entityId, revision)` 版本鎖、回執與不可逆動作人類簽章，外寄與 Webhook 必帶 `IdempotencyKey`。
    - **Gmail 寄送對帳**：Gmail send 無供應商端冪等鍵，自設 `Message-ID` 並以 `rfc822msgid:` 對帳；對帳完成前外寄狀態固定「寄送結果待查（`Hold-Unknown`）」不冒充已寄出，對帳不成立則退回收件人＋主旨＋時間窗＋正文雜湊比對。
