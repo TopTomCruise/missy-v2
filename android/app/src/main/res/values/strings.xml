@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Missy</string>
+    <!-- DESIGN.md §5.5: the only Snackbar action label. -->
+    <string name="missy_snackbar_undo">復原</string>
+    <!-- DESIGN.md §1.1 / §5.5: 48dp close icon on panels. -->
+    <string name="missy_close">關閉</string>
+</resources>
