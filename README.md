@@ -13,3 +13,8 @@
 - `contract/`：跨語言唯一通訊、版本相容與樂觀同步契約（HTTP / WebSocket 訊框、`HumanDeltaEvent`、`LocalSourceRef`、`IdempotencyKey` 與雙端共用 JSON 測試向量）。
 - `cloud/`：多租戶雲端大腦（Cloudflare Workers + Hono + Durable Objects，Strict TypeScript、認證/OAuth 保險箱、成本熔斷與 Property Oracles）。
 - `android/`：Android 純原生感官、本地私密金庫與業務區塊 UI（Kotlin + Jetpack Compose，獨立包名 `com.toptomcruise.missy.v2`，與既有 v0 雙軌並存；Phase 2 再依定型契約擴展純原生 SwiftUI `ios/`）。
+
+## 開發指令
+
+- 文件防長篇檢查：`node scripts/check-docs.mjs`（`--update` 只會下調 `docs-budget.json`；放寬或新增檔案要手改該檔）。
+- Android 建置與 lint：`android\gradlew.bat -p android --console=plain assembleDebug check`。
