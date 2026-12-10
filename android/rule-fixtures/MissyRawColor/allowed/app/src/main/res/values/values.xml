@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <dimen name="audit_gap">8dp</dimen>
+    <item name="audit_ratio" type="dimen" format="float">0.5</item>
+    <string name="audit_hex_label">#FF123456</string>
+</resources>

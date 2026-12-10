@@ -106,7 +106,7 @@ class RuleFixturesTest {
         val stubNames = listOf(
             "ComposeRuntime", "ComposeUi", "ComposeUnit", "ComposeGeometry", "ComposeGraphics", "ComposeDraw",
             "ComposeText", "ComposeFoundation", "ComposeFoundationLayout", "ComposeAnimation", "ComposeMaterial3",
-            "ComposePlatform",
+            "ComposePlatform", "ComposeShadow", "ComposeShape", "ComposeWindow", "ComposeRes",
         )
     }
 }

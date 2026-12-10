@@ -2,6 +2,7 @@ package androidx.compose.material3
 
 import android.content.Context
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.ProvidableCompositionLocal
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
@@ -21,3 +22,11 @@ class ColorScheme
 fun lightColorScheme(primary: Color = Color.Unspecified): ColorScheme = ColorScheme()
 fun dynamicLightColorScheme(context: Context): ColorScheme = ColorScheme()
 fun dynamicDarkColorScheme(context: Context): ColorScheme = ColorScheme()
+val LocalContentColor: ProvidableCompositionLocal<Color> = TODO()
+class CardElevation
+class ButtonElevation
+object CardDefaults {
+    @Composable fun elevatedCardElevation(defaultElevation: Dp? = null): CardElevation = CardElevation()
+}
+@Composable fun ElevatedCard(modifier: Modifier = Modifier, elevation: CardElevation? = null, content: @Composable () -> Unit) {}
+@Composable fun ElevatedButton(onClick: () -> Unit, modifier: Modifier = Modifier, elevation: ButtonElevation? = null, content: @Composable () -> Unit) {}

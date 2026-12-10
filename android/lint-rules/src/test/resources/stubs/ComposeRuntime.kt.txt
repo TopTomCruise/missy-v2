@@ -3,3 +3,9 @@ package androidx.compose.runtime
 annotation class Composable
 interface State<T> { val value: T }
 operator fun <T> State<T>.getValue(thisObj: Any?, property: Any?): T = value
+abstract class CompositionLocal<T>
+class ProvidedValue<T>
+abstract class ProvidableCompositionLocal<T> : CompositionLocal<T>() {
+    infix fun provides(value: T): ProvidedValue<T> = TODO()
+}
+@Composable fun CompositionLocalProvider(vararg values: ProvidedValue<*>, content: @Composable () -> Unit) {}

@@ -31,7 +31,7 @@ abstract class Brush {
     companion object {
         @JvmName("linearGradient-mHitzGk") fun linearGradient(colors: List<Color>, start: Any? = null, end: Any? = null): Brush = TODO()
         fun horizontalGradient(colors: List<Color>): Brush = TODO()
-        fun verticalGradient(colors: List<Color>): Brush = TODO()
+        fun verticalGradient(colors: List<Color>, startY: Float = 0f, endY: Float = Float.POSITIVE_INFINITY): Brush = TODO()
         fun sweepGradient(colors: List<Color>): Brush = TODO()
         fun radialGradient(colors: List<Color>): Brush = TODO()
     }
@@ -40,6 +40,7 @@ abstract class Brush {
 class GraphicsLayerScope {
     var shadowElevation: Float = 0f
     var rotationZ: Float = 0f
+    fun androidx.compose.ui.unit.Dp.toPx(): Float = value
 }
 
 fun androidx.compose.ui.Modifier.graphicsLayer(block: GraphicsLayerScope.() -> Unit): androidx.compose.ui.Modifier = this

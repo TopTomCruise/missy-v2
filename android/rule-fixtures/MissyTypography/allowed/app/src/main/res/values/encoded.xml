@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="audit_encoded_ok">"30\u00A0分鐘\u00A0·\u00A0提案\u2060\uFF0F報價"</string>
+    <string name="audit_resource_control">提案&#8288;／報價</string>
+</resources>

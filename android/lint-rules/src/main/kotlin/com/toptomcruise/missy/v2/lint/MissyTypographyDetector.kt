@@ -3,7 +3,7 @@ package com.toptomcruise.missy.v2.lint
 import com.android.resources.ResourceFolderType
 import com.android.tools.lint.client.api.UElementHandler
 import com.android.tools.lint.detector.api.Category
-import com.android.tools.lint.detector.api.Detector
+import com.android.tools.lint.detector.api.ConstantEvaluator
 import com.android.tools.lint.detector.api.Implementation
 import com.android.tools.lint.detector.api.Issue
 import com.android.tools.lint.detector.api.JavaContext
@@ -14,21 +14,36 @@ import com.android.tools.lint.detector.api.SourceCodeScanner
 import com.android.tools.lint.detector.api.XmlContext
 import com.android.tools.lint.detector.api.XmlScanner
 import java.util.EnumSet
+import org.jetbrains.uast.UBinaryExpression
 import org.jetbrains.uast.UElement
+import org.jetbrains.uast.UExpression
 import org.jetbrains.uast.ULiteralExpression
+import org.jetbrains.uast.UPolyadicExpression
+import org.jetbrains.uast.UastBinaryOperator
+import org.jetbrains.uast.expressions.UInjectionHost
 import org.w3c.dom.Element
 
 /**
- * DESIGN.md §4 typesetting on every Kotlin string literal (evaluated value, so ` ` escapes count) and every
- * `<string>` / `<item>` in values XML.
+ * DESIGN.md §4 typesetting on every Kotlin string (a whole template or `+` concatenation is evaluated at once:
+ * escapes are decoded, constants are inlined and a numeric `$value` stands in as a digit) and on every `<string>` /
+ * `<item>` in values XML after Android's own unescaping (`\u0020`, quotes).
  */
 class MissyTypographyDetector : ResourceXmlDetector(), SourceCodeScanner, XmlScanner {
 
-    override fun getApplicableUastTypes(): List<Class<out UElement>> = listOf(ULiteralExpression::class.java)
+    override fun getApplicableUastTypes(): List<Class<out UElement>> =
+        listOf(ULiteralExpression::class.java, UPolyadicExpression::class.java, UBinaryExpression::class.java)
 
     override fun createUastHandler(context: JavaContext): UElementHandler = object : UElementHandler() {
-        override fun visitLiteralExpression(node: ULiteralExpression) {
-            val text = node.value as? String ?: return
+        override fun visitLiteralExpression(node: ULiteralExpression) = check(node)
+        override fun visitPolyadicExpression(node: UPolyadicExpression) = check(node)
+        override fun visitBinaryExpression(node: UBinaryExpression) = check(node)
+
+        /** Only the outermost text expression is checked, so a template is judged as the string it produces. */
+        private fun check(node: UExpression) {
+            val parent = node.uastParent as? UExpression
+            if (parent != null && isText(parent)) return
+            if (node !is ULiteralExpression && !isText(node)) return
+            val text = textValue(node) ?: return
             problem(text)?.let { context.report(TYPOGRAPHY, node, context.getLocation(node), it) }
         }
     }
@@ -38,27 +53,76 @@ class MissyTypographyDetector : ResourceXmlDetector(), SourceCodeScanner, XmlSca
     override fun getApplicableElements(): Collection<String> = listOf("string", "item")
 
     override fun visitElement(context: XmlContext, element: Element) {
-        problem(element.textContent.orEmpty())?.let {
+        problem(androidString(element.textContent.orEmpty()))?.let {
             context.report(TYPOGRAPHY, element, context.getElementLocation(element), it)
         }
     }
 
     companion object {
-        /** `·` touching an ordinary space or tab instead of U+00A0. */
-        private val looseSeparator = Regex("""[ \t]·|·[ \t]""")
-        /** A number followed by an ordinary space and a Chinese unit (`30 分鐘`). */
-        private val looseUnit = Regex("""\d[ \t]+\p{IsHan}""")
+        private val NBSP = Char(0xA0)
+        private val BACKSLASH = Char(92)
+        /** Stands in for a non-constant, non-numeric `$value`: some text whose content is unknown. */
+        private val UNKNOWN = Char(0xFFFC).toString()
+        private val NUMBER_TYPES = setOf(
+            "int", "long", "short", "byte", "float", "double",
+            "java.lang.Integer", "java.lang.Long", "java.lang.Short", "java.lang.Byte", "java.lang.Float", "java.lang.Double",
+        )
+
+        /** `·` next to anything but U+00A0 (`出席·下一步`, `A · B`); a lone `·` has no neighbour to bind. */
+        private val looseSeparator = Regex("[^$NBSP]·|·[^$NBSP]")
+        /** A number, an ordinary space, then a unit: a Chinese unit (`30 分鐘`) or a Latin one (`30 min`, `5 MB`). */
+        private val looseUnit = Regex(
+            """\d[ \t]+(?:\p{IsHan}|(?:ms|s|secs?|mins?|minutes?|seconds?|h|hrs?|hours?|days?|kb|mb|gb|tb|km|m|cm|mm|kg|g|%)(?![\p{L}\d]))""",
+            RegexOption.IGNORE_CASE,
+        )
         /** 「提案／報價」 may only break after `／`, so 提案 must be bound to it with U+2060. */
         private val unprotectedProposal = Regex("""提案／""")
 
         internal fun problem(text: String): String? = when {
             looseSeparator.containsMatchIn(text) ->
-                "`·` 前後要用不換行空格 U+00A0（DESIGN §4）；改用 metaLine(…) 或寫成 \u00A0·\u00A0。"
+                "`·` 前後都要用不換行空格 U+00A0（DESIGN §4）；改用 metaLine(…)。"
             looseUnit.containsMatchIn(text) ->
-                "數字與單位之間要用不換行空格 U+00A0（DESIGN §4，如 30\u00A0分鐘）；改用 numberWithUnit(…)。"
+                "數字與單位之間要用不換行空格 U+00A0（DESIGN §4，如 30 分鐘）；改用 numberWithUnit(…)。"
             unprotectedProposal.containsMatchIn(text) ->
-                "「提案／報價」只允許在 `／` 後換行（DESIGN §4）；寫成 提案\u2060／報價。"
+                "「提案／報價」只允許在 `／` 後換行（DESIGN §4）；提案與／之間要加 U+2060。"
             else -> null
+        }
+
+        private fun isText(node: UExpression): Boolean =
+            node is UInjectionHost ||
+                (node is UPolyadicExpression && node.operator == UastBinaryOperator.PLUS &&
+                    node.getExpressionType()?.canonicalText == "java.lang.String")
+
+        private fun textValue(node: UExpression): String? = when {
+            node is ULiteralExpression -> node.value?.toString()
+            isText(node) -> (node as UPolyadicExpression).operands.joinToString("") { textValue(it) ?: UNKNOWN }
+            else -> ConstantEvaluator.evaluate(null, node)?.toString()
+                ?: if (node.getExpressionType()?.canonicalText in NUMBER_TYPES) "0" else UNKNOWN
+        }
+
+        /** The string Android builds from a values entry: quotes dropped, `\uXXXX`, `\n`, `\t` and `\x` decoded. */
+        internal fun androidString(raw: String): String {
+            val out = StringBuilder(raw.length)
+            var i = 0
+            while (i < raw.length) {
+                val c = raw[i]
+                if (c == '"') {
+                    i++
+                } else if (c != BACKSLASH || i + 1 >= raw.length) {
+                    out.append(c)
+                    i++
+                } else {
+                    val next = raw[i + 1]
+                    val code = if (next == 'u' && i + 6 <= raw.length) raw.substring(i + 2, i + 6).toIntOrNull(16) else null
+                    when {
+                        code != null -> { out.append(Char(code)); i += 6 }
+                        next == 'n' -> { out.append(Char(10)); i += 2 }
+                        next == 't' -> { out.append(Char(9)); i += 2 }
+                        else -> { out.append(next); i += 2 }
+                    }
+                }
+            }
+            return out.toString()
         }
 
         val TYPOGRAPHY: Issue = Issue.create(

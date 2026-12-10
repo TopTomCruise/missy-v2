@@ -1,0 +1,6 @@
+package androidx.compose.ui.graphics.shadow
+
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.Dp
+
+class Shadow(radius: Dp, color: Color = Color.Unspecified)

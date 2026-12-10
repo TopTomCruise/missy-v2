@@ -15,5 +15,6 @@ class TweenSpec<T> : AnimationSpec<T>
     animationSpec: InfiniteRepeatableSpec<Float>,
     label: String = "",
 ): State<Float> = TODO()
-fun <T> infiniteRepeatable(animation: TweenSpec<T>): InfiniteRepeatableSpec<T> = InfiniteRepeatableSpec()
+enum class RepeatMode { Restart, Reverse }
+fun <T> infiniteRepeatable(animation: TweenSpec<T>, repeatMode: RepeatMode = RepeatMode.Restart): InfiniteRepeatableSpec<T> = InfiniteRepeatableSpec()
 fun <T> tween(durationMillis: Int = 300): TweenSpec<T> = TweenSpec()
