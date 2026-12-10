@@ -1,16 +1,15 @@
 # Missy V2
 
-商用多租戶 B2B 業務隨身副駕與空間化共同畫布（個人超級業務優先 PLG，雙手機純原生體驗）。
+商用多租戶 B2B 業務隨身副駕與類 SaaS 結構化業務畫布（個人超級業務優先 PLG，雙手機純原生體驗）。
 
 ## 核心閉環
 
-1. **會中即時救場（Fast / Slow Dual-Loop）**：會議現場開啟前景收音串流（支援零音檔落盤合規模式），< 1.8 秒自租戶知識庫浮出 3 行極簡應對提詞；背景同步累積商機證據並預備會後草稿。
-2. **共同畫布即上下文（`HumanDeltaEvent`）**：信稿、附件架與跟進待辦同處一張綁定 SSOT `(workspaceId, entityId, revision)` 的畫布；人類在畫布上的改字與換附件直接成為 AI 的新上下文並自動連動待辦。
-3. **零打擾刪卡校準**：移除建議卡走 0ms 本地樂觀更新＋4 秒復原條與選填一鍵原因膠囊；單次刪卡不亂泛化，累積同模式不明刪卡收進晚間日結卡一次確認。
+1. **會中即時救場（Fast / Slow Dual-Loop）**：前景收音串流結合雲端毫秒級機率門檻篩選，< 1.8 秒自租戶知識庫浮出 3 行應對提詞；背景慢迴圈同步萃取結構化商機證據並預備會後草稿。
+2. **結構化業務區塊即上下文（`HumanDeltaEvent`）**：在待辦、品牌、信稿與附件等類 SaaS 區塊上，AI 先預填推進建議；人類每次改字、換附件、改期都轉為結構化差異事件餵回 Session，自動連動關聯區塊並累積個人習慣。
+3. **分級隱私與零打擾刪卡校準**：原始錄音、完整逐字原話、名片原圖與私人備忘預設只留手機本地 SQLite 私密金庫；刪卡走 0ms 本地樂觀更新＋4 秒復原條與選填一鍵原因膠囊，累積同模式不明刪卡收進晚間日結卡一次確認。
 
-## 倉庫結構
+## 倉庫結構（僅列已建目錄，程式碼隨垂直切片落地）
 
-- `cloud/`：多租戶雲端大腦（Cloudflare Workers + Hono + Durable Objects，Strict TypeScript + Property Oracles）。
-- `shared/`：Kotlin Multiplatform（KMP）薄本地同步層（本地 SQLite 0ms 樂觀快取、離線事件佇列、WebSocket 重連）。
-- `android/`：Android 純原生感官與畫布端（Jetpack Compose，獨立包名 `com.toptomcruise.missy.v2`，與手機既有 v0 並存零干擾）。
-- `ios/`：（Phase 2）iOS 純原生端（Swift + SwiftUI，對照 Android 定型契約與畫面生成）。
+- `contract/`：跨語言唯一通訊、版本相容與樂觀同步契約（HTTP / WebSocket 訊框、`HumanDeltaEvent`、`LocalSourceRef`、`IdempotencyKey` 與雙端共用 JSON 測試向量）。
+- `cloud/`：多租戶雲端大腦（Cloudflare Workers + Hono + Durable Objects，Strict TypeScript、認證/OAuth 保險箱、成本熔斷與 Property Oracles）。
+- `android/`：Android 純原生感官、本地私密金庫與業務區塊 UI（Kotlin + Jetpack Compose，獨立包名 `com.toptomcruise.missy.v2`，與既有 v0 雙軌並存；Phase 2 再依定型契約擴展純原生 SwiftUI `ios/`）。

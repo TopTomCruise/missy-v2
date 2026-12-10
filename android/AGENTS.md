@@ -1,10 +1,16 @@
-# Android & KMP Mobile Rules (`android/`, `shared/`)
+# Android Native, Local Private Vault & Sync Rules (`android/`)
 
-技術棧：Kotlin + Jetpack Compose（Android 原生 UI 與前景收音感官）＋ 薄 KMP（本地 SQLite 樂觀快取與離線同步佇列）。
+技術棧：Kotlin + Jetpack Compose（Android 原生 UI 與前景收音感官）＋ 本地 SQLite（私密原始資料金庫 ＋ 0ms 樂觀同步快取）。
 
-## 設計原則
+## 1. 本地私密金庫（Local Private Vault — 分級隱私核心）
+- 原始通話／會議錄音檔、完整逐字原話、名片原圖與私人備忘預設**僅存放於手機本地應用專屬沙盒與本地 SQLite**，未經用戶單次明確分享或備份操作，嚴禁背景上傳至雲端永久儲存。
+- 收到雲端結構化區塊的 `LocalSourceRef` 時，於本地 SQLite 查驗 `localDigest` 後秒開原音時間軸或原話片段；若換機後本地無該舊音檔，優雅顯示「原始音檔僅存於原錄音裝置」而不崩潰。
 
-1. **UI Routing First**：新增或修改畫面與轉場前，必先載入 `ui-routing` 技能；重要新互動先以 HTML 原型與 Tom 確認手感再落 Compose。
-2. **0ms Local-First Fluidity**：主執行緒嚴禁等待網路 I/O。滑卡（40% 門檻或快甩）、畫布改字、刪卡 4 秒復原佇列與選填原因膠囊，皆須 0ms 先更新本地狀態完成 120Hz 可打斷物理彈簧動畫，背景再非同步同步雲端，並完整支援系統「移除動畫」降級。
-3. **Token Discipline**：嚴守霧灰底 `#E9EBEC`、深墨紫字 `#26222F` 與 Missy 淡紫專屬語義，一律引用 Design Tokens 與共用 Sheet/Dialog 元件（由靜態 `checkRules` 把關，禁止裸色碼與未封裝 `TextButton`）。
-4. **Safe v0 Coexistence**：包名固定 `com.toptomcruise.missy.v2`；未獲明確切換指示前，不得開啟背景自動搶行事曆鬧鐘或攔截 `com.toptomcruise.missy.recorderhelper` 廣播。
+## 2. 0ms 本地優先流暢度與畫布防跳動（Fluidity & Sync UX）
+- **UI Routing & Native Refresh Rate**：新增或修改畫面與動效前必走 `ui-routing` 技能；主執行緒零網路等待，維持裝置原生高更新率（如 Pixel 7 90Hz / 旗艦 120Hz）零掉幀可打斷物理彈簧，並支援系統「移除動畫」無障礙降級。
+- **Optimistic Rebase & No Cursor Jump**：所有區塊微調、滑卡（40% 門檻或快甩）、刪卡 4 秒復原佇列與選填原因膠囊皆 0ms 先寫本地待決佇列立即渲染；當用戶正開啟某區塊編輯時，雲端推來的新版建議一律以非阻斷提示條呈現，嚴禁在游標下直接替換文字或跳動捲軸。
+- **Token & Lint Discipline**：完整遵循 [`../DESIGN.md`](../DESIGN.md) 之雙模式色票（日常霧灰 `#E9EBEC`／深墨紫 `#26222F` 與會中微暗收音 `#121215`）、字級圓角、動效曲線與元件紅線，並於首個 UI 切片轉為 `Theme.kt` 與靜態 `checkRules` 攔截裸色碼及未封裝 `TextButton`。
+
+## 3. v0 雙軌安全並存與舊倉外科移植
+- **Coexistence & Escape Hatch**：包名固定 `com.toptomcruise.missy.v2`；過渡期預設關閉自動搶行事曆鬧鐘與 `recorder-helper` 通話攔截，保留 `isClientSilenced` 麥克風靜音告警與將本地音檔一鍵分享回舊版 v0 的逃生入口。
+- **Surgical Reuse**：實作 `recording/`、`ocr/`（含 ONNX Runtime，可兼跑本地 VAD）、`audioimport/`、`lineimport/`、`calendar/` 與基礎滑卡元件前，先唯讀檢視 `C:/Users/bsowh/Projects/Missy-App/app/src/main/kotlin/com/toptomcruise/missy/` 乾淨移植，嚴禁引入舊 `core/` 的 `AgentWork.kt`。
