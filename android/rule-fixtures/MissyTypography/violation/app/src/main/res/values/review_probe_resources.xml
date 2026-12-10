@@ -3,4 +3,6 @@
     <color name="audit_raw">#FF123456</color>
     <string name="audit_encoded_typography">"30\u0020分鐘\u0020·\u0020提案\uFF0F報價"</string> <!-- expect: MissyTypography -->
     <string name="audit_resource_control">提案&#8288;／報價</string>
+    <!-- expect: MissyTypography --><string name="audit_folded_unit">30
+min</string>
 </resources>

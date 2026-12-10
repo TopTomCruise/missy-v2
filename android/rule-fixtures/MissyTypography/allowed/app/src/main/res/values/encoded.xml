@@ -2,4 +2,6 @@
 <resources>
     <string name="audit_encoded_ok">"30\u00A0分鐘\u00A0·\u00A0提案\u2060\uFF0F報價"</string>
     <string name="audit_resource_control">提案&#8288;／報價</string>
+    <string name="audit_folded_ok">聯絡人
+    安娜·李</string>
 </resources>

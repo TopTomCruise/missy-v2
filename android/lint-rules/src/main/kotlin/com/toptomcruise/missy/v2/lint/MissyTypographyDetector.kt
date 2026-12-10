@@ -68,11 +68,17 @@ class MissyTypographyDetector : ResourceXmlDetector(), SourceCodeScanner, XmlSca
             "java.lang.Integer", "java.lang.Long", "java.lang.Short", "java.lang.Byte", "java.lang.Float", "java.lang.Double",
         )
 
-        /** `·` next to anything but U+00A0 (`出席·下一步`, `A · B`); a lone `·` has no neighbour to bind. */
-        private val looseSeparator = Regex("[^$NBSP]·|·[^$NBSP]")
-        /** A number, an ordinary space, then a unit: a Chinese unit (`30 分鐘`) or a Latin one (`30 min`, `5 MB`). */
+        /**
+         * A breakable space touching `·` (`A · B`): the metadata separator written with ordinary spaces. A `·` with no
+         * space at all (`安娜·李`) is a name interpunct or compact join, not a separator lint can tell apart, so it passes.
+         */
+        private val looseSeparator = Regex("""[\s　]·|·[\s　]""")
+        /**
+         * A number, an ordinary space, then a unit (`30 分鐘`, `30 min`, `5 MB`). Units are listed rather than "any Han
+         * character", so `Android 15 已連線` is not mistaken for a number and its unit.
+         */
         private val looseUnit = Regex(
-            """\d[ \t]+(?:\p{IsHan}|(?:ms|s|secs?|mins?|minutes?|seconds?|h|hrs?|hours?|days?|kb|mb|gb|tb|km|m|cm|mm|kg|g|%)(?![\p{L}\d]))""",
+            """\d[ \t]+(?:(?:秒|分鐘|分|小時|天|日|週|周|個月|月|年|次|件|封|則|筆|位|人|個|家|元|萬|億|張|頁|通|場|項|公里|公尺|公斤)|(?:ms|s|secs?|mins?|minutes?|seconds?|h|hrs?|hours?|days?|kb|mb|gb|tb|km|m|cm|mm|kg|g|%)(?![\p{L}\d]))""",
             RegexOption.IGNORE_CASE,
         )
         /** 「提案／報價」 may only break after `／`, so 提案 must be bound to it with U+2060. */
@@ -100,14 +106,22 @@ class MissyTypographyDetector : ResourceXmlDetector(), SourceCodeScanner, XmlSca
                 ?: if (node.getExpressionType()?.canonicalText in NUMBER_TYPES) "0" else UNKNOWN
         }
 
-        /** The string Android builds from a values entry: quotes dropped, `\uXXXX`, `\n`, `\t` and `\x` decoded. */
+        /**
+         * The string Android builds from a values entry: outside quotes a run of raw whitespace (a line break included)
+         * folds to one space, quotes are dropped, and `\uXXXX`, `\n`, `\t` and `\x` are decoded.
+         */
         internal fun androidString(raw: String): String {
             val out = StringBuilder(raw.length)
+            var quoted = false
             var i = 0
             while (i < raw.length) {
                 val c = raw[i]
                 if (c == '"') {
+                    quoted = !quoted
                     i++
+                } else if (!quoted && c.isWhitespace() && c != NBSP) {
+                    out.append(' ')
+                    while (i < raw.length && raw[i].isWhitespace() && raw[i] != NBSP) i++
                 } else if (c != BACKSLASH || i + 1 >= raw.length) {
                     out.append(c)
                     i++
