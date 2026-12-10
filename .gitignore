@@ -1,0 +1,28 @@
+# OS & Editor
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+
+# Secrets & Local Env
+.env
+.env.*
+!.env.example
+.dev.vars
+local.properties
+*.keystore
+*.jks
+
+# Node / TypeScript / Cloudflare
+node_modules/
+dist/
+.wrangler/
+coverage/
+*.tsbuildinfo
+
+# Kotlin / Gradle / Android
+.gradle/
+build/
+captures/
+*.apk
+*.aab
