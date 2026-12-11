@@ -1,0 +1,49 @@
+syntax = "proto3";
+
+package missy.v2;
+
+import "google/protobuf/timestamp.proto";
+import "missy/v2/letter.proto";
+import "missy/v2/meddic.proto";
+import "missy/v2/pending.proto";
+import "missy/v2/summarization.proto";
+import "missy/v2/todo.proto";
+import "missy/v2/transcript.proto";
+
+enum DraftState {
+  DRAFT_STATE_UNSPECIFIED = 0;
+  DRAFT_STATE_READY = 1; // D1～D11
+  DRAFT_STATE_HANDLED = 2; // D12；由待決實體推導，不是手動設定
+}
+
+enum DraftItemKind {
+  DRAFT_ITEM_KIND_UNSPECIFIED = 0;
+  DRAFT_ITEM_KIND_PENDING = 1;
+  DRAFT_ITEM_KIND_TODO = 2;
+  DRAFT_ITEM_KIND_LETTER = 3;
+}
+
+// 首頁合併卡只讀 items 與 read_at，不必載入整份草稿；
+// kind 決定點下去要跳到哪個分頁，id 指向下面對應的實體。
+message DraftItem {
+  DraftItemKind kind = 1;
+  string item_id = 2;
+}
+
+message Draft {
+  string workspace_id = 1;
+  string draft_id = 2;
+  string recording_id = 3;
+  int64 revision = 4;
+  DraftState state = 5;
+  google.protobuf.Timestamp read_at = 6; // 已看不算人改過，不能用來翻轉欄位歸屬
+  Summary summary = 7;
+  repeated PendingQuestion pending = 8;
+  repeated TodoCard todos = 9;
+  repeated Letter letters = 10;
+  MeddicFramework framework = 11;
+  repeated FacetEvidence evidence = 12;
+  TranscriptMeta transcript = 13;
+  repeated DraftItem items = 14;
+  repeated BrandFact brand_facts = 15; // 只帶這份草稿引用到的，讓已補待查換手機也看得到你寫的字
+}

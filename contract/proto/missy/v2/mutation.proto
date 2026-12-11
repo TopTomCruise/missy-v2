@@ -1,0 +1,52 @@
+syntax = "proto3";
+
+package missy.v2;
+
+import "google/protobuf/timestamp.proto";
+
+// 本目錄的規矩：雲端實體都帶 workspace_id；巢狀值物件（Recipient、SummaryPoint…）
+// 與變更指令（LetterEdit、TodoAction…）不重複帶，租戶放在這裡的 mutation.workspace_id，
+// 雲端套用前必須確認兩者相等，避免跨租戶寫入。
+//
+// 每個變更都帶這組識別。雲端用 client_mutation_id 去重，用 (entity_id, base_revision)
+// 判斷改動是照哪一版做的；兩者缺一，離線重送就會覆蓋別人的新版本。
+message MutationRef {
+  string workspace_id = 1;
+  string client_mutation_id = 2; // 手機產生；同一組重放必須回同一張回執
+  string entity_id = 3;
+  int64 base_revision = 4;
+}
+
+enum ReceiptStatus {
+  RECEIPT_STATUS_UNSPECIFIED = 0;
+  RECEIPT_STATUS_APPLIED = 1;
+  RECEIPT_STATUS_CONFLICT = 2; // 人碰過的欄位優先，AI 變更退成 FieldConflict.suggestion_id
+}
+
+// 回執與變更寫入同一交易。同一 client_mutation_id 重放必須回傳原封不動的這張，
+// 不是重新套用一次；版本只能前進一次（vectors/mutation-replay.json）。
+message Receipt {
+  string workspace_id = 1;
+  MutationRef mutation = 2;
+  ReceiptStatus status = 3;
+  int64 revision = 4; // 這次套用後的版本
+  repeated FieldConflict conflicts = 5;
+  google.protobuf.Timestamp applied_at = 6;
+}
+
+message FieldConflict {
+  string field = 1; // 與 LetterField 同名：subject、body、attachments、to…
+  int64 base_revision = 2;
+  int64 server_revision = 3;
+  string suggestion_id = 4; // 退化的建議；空字串代表這次改動直接丟棄，不留痕
+}
+
+// 4 秒復原只存在手機：可逆動作先在本機暫扣這個長度，按「復原」就整筆不送，
+// 雲端因此收不到刪除或稍後，也就不會生出 Suppression（vectors/undo-window.json）。
+// TODO(Tom) 4 秒內要不要先不送出（示意稿目前預設：先不送）。
+//   選項 1：先不送。復原等於沒有痕跡，斷網也不會補送一筆已反悔的刪除。
+//   選項 2：先送，復原再送一筆補償。雲端會看到刪除，需要多一筆刪除與復原的配對交易。
+//   選項 3：只有「移除待辦卡」先不送，其他可逆動作先送。規則不一致，最容易實作錯。
+message UndoWindow {
+  uint32 window_ms = 1; // 4000；雙端共用常數與測試向量用，不出現在雲端 API
+}

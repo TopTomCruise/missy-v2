@@ -1,0 +1,24 @@
+syntax = "proto3";
+
+package missy.v2;
+
+import "google/protobuf/timestamp.proto";
+
+// 卡片是投影，不是獨立 CRUD 表；狀態變更由待決實體驅動（ARCHITECTURE 8）。
+enum SuppressionReason {
+  SUPPRESSION_REASON_UNSPECIFIED = 0;
+  SUPPRESSION_REASON_ALREADY_HANDLED = 1; // 已私下處理
+  SUPPRESSION_REASON_TOO_EARLY = 2; // 時機太早
+  SUPPRESSION_REASON_DONT_SUGGEST_THIS_KIND = 3; // 以後別推這類
+}
+
+// 單次刪卡只抑制這一個投影、這一版；沒有標籤的刪卡不得泛化成全域靜默規則，
+// 否則一次手滑就會讓同類卡片永遠消失（ARCHITECTURE 8、DESIGN §5）。
+message Suppression {
+  string workspace_id = 1;
+  string projection_key = 2;
+  string entity_id = 3;
+  int64 revision = 4;
+  SuppressionReason reason = 5;
+  google.protobuf.Timestamp created_at = 6;
+}

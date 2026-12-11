@@ -1,0 +1,19 @@
+version: v2
+
+# Android 端還沒接（T1 只放設定）。用 BSR 遠端 Kotlin plugin，不需要在 CI 裝 Java 工具。
+# 產生指令：npm run generate:kotlin（會連到 buf.build）。
+
+managed:
+  enabled: true
+  override:
+    - file_option: java_package_prefix
+      value: com.toptomcruise.missy
+
+plugins:
+  - remote: buf.build/protocolbuffers/kotlin:v32.0
+    out: gen/kotlin
+    opt:
+      - lite
+
+inputs:
+  - directory: proto

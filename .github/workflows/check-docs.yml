@@ -15,3 +15,32 @@ jobs:
         with:
           node-version: 24
       - run: node scripts/check-docs.mjs
+
+  contract:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: contract/package-lock.json
+      - run: npm ci
+        working-directory: contract
+      - run: npm run lint
+        working-directory: contract
+      - name: buf breaking against main
+        working-directory: contract
+        run: |
+          if ! git show-ref --verify --quiet refs/heads/main; then
+            git fetch --depth=1 origin main:refs/heads/main
+          fi
+          npm run breaking
+      - run: npm test
+        working-directory: contract
+      - name: generated TypeScript is current
+        working-directory: contract
+        run: |
+          npm run generate
+          git diff --exit-code -- gen

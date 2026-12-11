@@ -1,0 +1,35 @@
+syntax = "proto3";
+
+package missy.v2;
+
+import "google/protobuf/timestamp.proto";
+
+// A1 首頁下一場卡。行事曆同步細節不在 T1，這裡只放卡片真的會顯示的欄位。
+message UpcomingMeeting {
+  string workspace_id = 1;
+  string meeting_id = 2;
+  string title = 3;
+  google.protobuf.Timestamp start_at = 4;
+  google.protobuf.Timestamp end_at = 5;
+  string brand_id = 6;
+}
+
+// 停止錄音後才建立。錄音中（B1）、麥克風被佔用（B2）、中斷後回來（B4）的計時、
+// silencedSince 與已存段數都只留在手機：原音不上傳，雲端沒有理由提早拿到可能被丟掉的會議。
+// TODO(Tom) A4「剩下的空間大約夠錄 25 分鐘」的門檻（本機數值，不進契約）。
+//   選項 1：剩餘可錄低於 10 分鐘才警告。最不打擾，最晚才擋。
+//   選項 2：低於這場預定長度就警告。更早提醒，但短會議不一定需要。
+//   選項 3：低於 5 分鐘才警告，且只給「先清出空間」不給「仍要開始」。保守，但可能錄到一半才爆。
+message RecordingSession {
+  string workspace_id = 1;
+  string recording_id = 2;
+  string device_id = 3; // 只有這支手機有原音；E4 靠它判斷
+  string meeting_id = 4;
+  string brand_id = 5;
+  google.protobuf.Timestamp started_at = 6;
+  google.protobuf.Timestamp ended_at = 7;
+  int64 duration_ms = 8;
+  uint32 segment_count = 9; // 每 10 分鐘一段；48 分 12 秒＝5 段（B1）
+  google.protobuf.Timestamp audio_expires_at = 10; // 原音 7 天到期，由手機清除
+  uint32 consent_version = 11; // 錄音當下生效的告知版號（A2）
+}

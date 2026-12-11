@@ -1,0 +1,17 @@
+syntax = "proto3";
+
+package missy.v2;
+
+import "google/protobuf/timestamp.proto";
+
+// 只記「哪一版告知、什麼時候按了接受」；告知全文留在 App，雲端不存第二份可洩漏的個資。
+// TODO(Tom) A2 的同意紀錄要不要上雲（跨裝置）？示意稿目前寫「本機」。
+//   選項 1：只存手機。換手機後重看一次告知，雲端完全沒有同意紀錄。
+//   選項 2：存 workspace。換手機不再問，但雲端要能證明當時告知的是哪一版。
+//   選項 3：存 workspace + device。每支手機各自一份，成本最高但稽核最清楚。
+message ConsentRecord {
+  string workspace_id = 1;
+  string device_id = 2;
+  uint32 notice_version = 3; // 告知文案版號；文案本身不進雲端
+  google.protobuf.Timestamp accepted_at = 4;
+}

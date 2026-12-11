@@ -1,0 +1,62 @@
+{
+  "name": "human-removed-attachment-never-resurrects",
+  "note": "人移除的附件留 tombstone；AI 只能把它放進建議，不能讓它回到信稿，也不能自己加新附件。",
+  "letter": {
+    "workspace_id": "ws_qinghe",
+    "letter_id": "letter_qinghe_email",
+    "draft_id": "draft_qinghe_20261211",
+    "channel": "LETTER_CHANNEL_EMAIL",
+    "revision": "5",
+    "subject": "今日門市導入訪談重點與下週三對齊",
+    "paragraphs": [
+      {
+        "text": "林經理您好："
+      }
+    ],
+    "attachments": [
+      {
+        "attachment_id": "att_pos_fields",
+        "file_name": "POS欄位對照表.xlsx",
+        "size_bytes": "49152",
+        "state": "ATTACHMENT_STATE_PRESENT"
+      },
+      {
+        "attachment_id": "att_old_quote",
+        "file_name": "報價單_v1.pdf",
+        "size_bytes": "204800",
+        "state": "ATTACHMENT_STATE_REMOVED_BY_HUMAN"
+      }
+    ],
+    "ownership": []
+  },
+  "ai_proposal": {
+    "workspace_id": "ws_qinghe",
+    "suggestion_id": "sugg_20261211_02",
+    "letter_id": "letter_qinghe_email",
+    "base_revision": "5",
+    "field": "LETTER_FIELD_ATTACHMENTS",
+    "proposed_attachments": [
+      {
+        "attachment_id": "att_old_quote",
+        "file_name": "報價單_v1.pdf",
+        "size_bytes": "204800",
+        "state": "ATTACHMENT_STATE_PRESENT"
+      },
+      {
+        "attachment_id": "att_case_study",
+        "file_name": "晴禾案例分享.pdf",
+        "size_bytes": "102400",
+        "state": "ATTACHMENT_STATE_PRESENT"
+      }
+    ],
+    "state": "SUGGESTION_STATE_PENDING",
+    "origin": "SUGGESTION_ORIGIN_AGENT_PROACTIVE"
+  },
+  "mutations": [],
+  "expect": {
+    "removed_attachment_id": "att_old_quote",
+    "removed_state": "ATTACHMENT_STATE_REMOVED_BY_HUMAN",
+    "ai_only_attachment_id": "att_case_study",
+    "no_mutation": true
+  }
+}

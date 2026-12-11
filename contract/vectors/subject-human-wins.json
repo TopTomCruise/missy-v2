@@ -1,0 +1,47 @@
+{
+  "name": "human-subject-wins-ai-becomes-suggestion",
+  "note": "人先改過主旨，AI 照舊版重寫只能停在建議；主旨維持人的版本，游標不跳。",
+  "letter": {
+    "workspace_id": "ws_qinghe",
+    "letter_id": "letter_qinghe_email",
+    "draft_id": "draft_qinghe_20261211",
+    "channel": "LETTER_CHANNEL_EMAIL",
+    "revision": "4",
+    "to": [
+      {
+        "name": "林經理",
+        "email": "lin@qinghe.example"
+      }
+    ],
+    "subject": "今日門市導入訪談重點（我改的）",
+    "paragraphs": [
+      {
+        "text": "林經理您好："
+      }
+    ],
+    "attachments": [],
+    "ownership": [
+      {
+        "field": "LETTER_FIELD_SUBJECT",
+        "owner": "FIELD_OWNER_HUMAN",
+        "revision": "4"
+      }
+    ]
+  },
+  "ai_suggestion": {
+    "workspace_id": "ws_qinghe",
+    "suggestion_id": "sugg_20261211_01",
+    "letter_id": "letter_qinghe_email",
+    "base_revision": "3",
+    "field": "LETTER_FIELD_SUBJECT",
+    "original_text": "今日門市導入訪談重點與下週三對齊",
+    "proposed_text": "晴禾選品門市導入：今日訪談重點與 12/16 對齊事項",
+    "state": "SUGGESTION_STATE_PENDING",
+    "origin": "SUGGESTION_ORIGIN_AGENT_PROACTIVE"
+  },
+  "expect": {
+    "human_subject": "今日門市導入訪談重點（我改的）",
+    "subject_owner": "FIELD_OWNER_HUMAN",
+    "suggestion_state": "SUGGESTION_STATE_PENDING"
+  }
+}

@@ -1,0 +1,96 @@
+syntax = "proto3";
+
+package missy.v2;
+
+import "missy/v2/mutation.proto";
+
+enum LetterChannel {
+  LETTER_CHANNEL_UNSPECIFIED = 0;
+  LETTER_CHANNEL_EMAIL = 1;
+  LETTER_CHANNEL_LINE = 2; // 與 Email 各自一份稿；LINE 版主鈕是複製，由人自己送出（D7L）
+}
+
+enum LetterField {
+  LETTER_FIELD_UNSPECIFIED = 0;
+  LETTER_FIELD_TO = 1;
+  LETTER_FIELD_CC = 2;
+  LETTER_FIELD_BCC = 3;
+  LETTER_FIELD_SUBJECT = 4;
+  LETTER_FIELD_BODY = 5;
+  LETTER_FIELD_ATTACHMENTS = 6;
+}
+
+enum FieldOwner {
+  FIELD_OWNER_UNSPECIFIED = 0;
+  FIELD_OWNER_AGENT = 1;
+  FIELD_OWNER_HUMAN = 2; // 人碰過就整欄歸人，AI 只能提建議（contract/AGENTS.md §2）
+}
+
+message Recipient {
+  string name = 1;
+  string email = 2;
+}
+
+message LetterParagraph {
+  string text = 1;
+  string pending_id = 2; // 這段引用待查；補完後手機換成你補的版本，不另存一份
+}
+
+enum AttachmentState {
+  ATTACHMENT_STATE_UNSPECIFIED = 0;
+  ATTACHMENT_STATE_PRESENT = 1;
+  ATTACHMENT_STATE_REMOVED_BY_HUMAN = 2; // tombstone；AI 不得讓它復活（D7A）
+}
+
+message LetterAttachment {
+  string attachment_id = 1;
+  string file_name = 2;
+  int64 size_bytes = 3;
+  AttachmentState state = 4;
+}
+
+// 人最後一次改這個欄位的版本。雲端拿 base_revision 比對，就知道 AI 的新版該套用還是退成建議。
+message FieldOwnership {
+  LetterField field = 1;
+  FieldOwner owner = 2;
+  int64 revision = 3;
+}
+
+// 寄出核對、寄出中、已寄出、Hold-Unknown 全部留給 T3；T1 只做信稿畫面，
+// 所以這張信稿沒有任何寄出狀態欄位，避免 T1 先定死 T3 的語義。
+message Letter {
+  string workspace_id = 1;
+  string letter_id = 2;
+  string draft_id = 3;
+  LetterChannel channel = 4;
+  int64 revision = 5;
+  repeated Recipient to = 6;
+  repeated Recipient cc = 7;
+  repeated Recipient bcc = 8;
+  string subject = 9;
+  repeated LetterParagraph paragraphs = 10;
+  repeated LetterAttachment attachments = 11;
+  repeated FieldOwnership ownership = 12;
+}
+
+// 人改哪一欄就送哪一欄，整封信不必重送；base_revision 讓雲端知道你有沒有漏掉別人的新版本。
+message LetterEdit {
+  MutationRef mutation = 1; // entity_id 是 letter_id
+  LetterField field = 2;
+  string text = 3; // SUBJECT／BODY
+  repeated Recipient recipients = 4; // TO／CC／BCC
+  uint32 paragraph_index = 5; // BODY 只改某一段時；0 表示整欄
+}
+
+enum AttachmentEditAction {
+  ATTACHMENT_EDIT_ACTION_UNSPECIFIED = 0;
+  ATTACHMENT_EDIT_ACTION_ADD = 1;
+  ATTACHMENT_EDIT_ACTION_REMOVE = 2;
+}
+
+message LetterAttachmentEdit {
+  MutationRef mutation = 1; // entity_id 是 letter_id
+  string attachment_id = 2;
+  AttachmentEditAction action = 3;
+  LetterAttachment attachment = 4; // ADD 時帶檔名與大小；REMOVE 留空
+}

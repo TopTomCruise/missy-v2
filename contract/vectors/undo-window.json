@@ -1,0 +1,24 @@
+{
+  "name": "undo-inside-4s-sends-nothing",
+  "note": "4 秒內按復原：刪卡動作整筆不送，雲端沒收到刪除，也就不會建立 Suppression。",
+  "undo_window": {
+    "window_ms": 4000
+  },
+  "action": {
+    "mutation": {
+      "workspace_id": "ws_qinghe",
+      "client_mutation_id": "cm_20261211_0007",
+      "entity_id": "todo_qinghe_2",
+      "base_revision": "3"
+    },
+    "kind": "TODO_ACTION_KIND_REMOVE",
+    "removal_reason": "SUPPRESSION_REASON_TOO_EARLY"
+  },
+  "undone_after_ms": 1200,
+  "sent_mutations": [],
+  "expect": {
+    "cloud_received": [],
+    "suppression_created": false,
+    "todo_state_after": "TODO_STATE_SUGGESTED"
+  }
+}

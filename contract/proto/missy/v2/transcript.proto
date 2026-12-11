@@ -1,0 +1,30 @@
+syntax = "proto3";
+
+package missy.v2;
+
+import "google/protobuf/timestamp.proto";
+
+message TimeRange {
+  int64 start_ms = 1;
+  int64 end_ms = 2;
+}
+
+enum TranscriptCoverage {
+  TRANSCRIPT_COVERAGE_UNSPECIFIED = 0;
+  TRANSCRIPT_COVERAGE_FULL = 1;
+  TRANSCRIPT_COVERAGE_PARTIAL = 2; // 有段落略過，D4 標「部分內容」
+}
+
+// 正式逐字稿的真相在手機；雲端只存中繼資料。正文若上雲就違反分級隱私（ARCHITECTURE 2），
+// 所以摘要與 MEDDIC 只能拿 LocalSourceRef 指回去，不能在此放任何一句原話。
+message TranscriptMeta {
+  string workspace_id = 1;
+  string recording_id = 2;
+  string transcript_id = 3;
+  int64 duration_ms = 4;
+  uint32 segment_count = 5;
+  TranscriptCoverage coverage = 6;
+  repeated TimeRange missing_ranges = 7; // D4 的虛線框
+  google.protobuf.Timestamp completed_at = 8;
+  google.protobuf.Timestamp transcript_expires_at = 9; // 30 天到期，由手機清除
+}

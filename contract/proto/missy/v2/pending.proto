@@ -1,0 +1,59 @@
+syntax = "proto3";
+
+package missy.v2;
+
+import "google/protobuf/timestamp.proto";
+import "missy/v2/local_source.proto";
+import "missy/v2/mutation.proto";
+
+enum PendingStatus {
+  PENDING_STATUS_UNSPECIFIED = 0;
+  PENDING_STATUS_OPEN = 1; // D2／D3 的黃色待查
+  PENDING_STATUS_ANSWERED = 2; // D3S 已補
+  PENDING_STATUS_NOT_DISCUSSED = 3; // 選了「這場沒談到」
+}
+
+enum PendingAnswerKind {
+  PENDING_ANSWER_KIND_UNSPECIFIED = 0;
+  PENDING_ANSWER_KIND_CONFIRM = 1; // 確認無誤；手機把目前那句一起送來，雲端存成品牌事實
+  PENDING_ANSWER_KIND_TEXT = 2; // 改成我知道的／自由輸入
+  // 只把待查收掉，不建立品牌事實。
+  // TODO(Tom) 「這場沒談到」要不要記成負面事實（下次別再問同一題）？
+  //   選項 1：不記。下次仍可能再問，但雲端沒有多一份推測。
+  //   選項 2：記成 negative BrandFact。下次不問，但品牌資料會出現「未提及」的推測欄位。
+  //   選項 3：只在同一場草稿內標記，不跨場沿用。折衷，成本是要多一個欄位說明範圍。
+  PENDING_ANSWER_KIND_NOT_DISCUSSED = 3;
+}
+
+// 待查是「Missy 不確定、需要你補」的那一格。reason 寫成白話，手機直接顯示；
+// nearest_source_ref 只指座標，原話由手機自己展開（DESIGN §1.2）。
+message PendingQuestion {
+  string workspace_id = 1;
+  string pending_id = 2;
+  string draft_id = 3;
+  string reason = 4; // 例：「原話只說『總部這邊就能簽』，沒有提到是誰」
+  LocalSourceRef nearest_source_ref = 5;
+  PendingStatus status = 6;
+  string brand_fact_id = 7; // 補完後指回那一筆品牌事實；換手機也找得到
+  int64 revision = 8; // 回執與 base_revision 對帳用
+}
+
+message PendingAnswer {
+  MutationRef mutation = 1; // entity_id 就是 pending_id
+  string pending_id = 2;
+  PendingAnswerKind kind = 3;
+  string text = 4; // 要存成品牌事實的那一句；CONFIRM 帶目前那句，TEXT 帶你改的內容，NOT_DISCUSSED 留空
+}
+
+// 你補的內容只存這一份；摘要、MEDDIC、信稿都靠 pending_id 指回來，不各自複製，
+// 所以同一筆待查在三處會同時變成已補（D3S）。「這場沒談到」不建立事實。
+// MEDDIC 的補充說明也寫在這裡，pending_id 留空。
+// T1 只存你親手寫的；Missy 自己抽的事實不寫進來。
+message BrandFact {
+  string workspace_id = 1;
+  string brand_fact_id = 2;
+  string brand_id = 3;
+  string text = 4;
+  string pending_id = 5;
+  google.protobuf.Timestamp created_at = 6;
+}

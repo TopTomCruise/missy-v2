@@ -1,0 +1,56 @@
+syntax = "proto3";
+
+package missy.v2;
+
+import "missy/v2/letter.proto";
+import "missy/v2/mutation.proto";
+
+enum SuggestionState {
+  SUGGESTION_STATE_UNSPECIFIED = 0;
+  SUGGESTION_STATE_PENDING = 1; // 等你看差異，信稿維持人的版本（D10／D7R）
+  SUGGESTION_STATE_ACCEPTED = 2;
+  SUGGESTION_STATE_KEPT_ORIGINAL = 3; // 按了保留原文；不留下 AI 的版本
+}
+
+enum SuggestionOrigin {
+  SUGGESTION_ORIGIN_UNSPECIFIED = 0;
+  SUGGESTION_ORIGIN_AGENT_PROACTIVE = 1; // 背景產生的新版（D10）
+  SUGGESTION_ORIGIN_HUMAN_REQUESTED_REWRITE = 2; // 按「請 Missy 改」（D7R）
+}
+
+enum RewriteAsk {
+  REWRITE_ASK_UNSPECIFIED = 0;
+  REWRITE_ASK_SHORTER = 1; // 短一點
+  REWRITE_ASK_MORE_FORMAL = 2; // 語氣正式一點
+}
+
+// AI 改了信稿只存成這筆，不直接動 Letter。人改過主旨後，AI 的新版即使 base_revision
+// 剛好等於現行版本，也只能停在 PENDING（vectors/subject-human-wins.json）；
+// 你按「採用這段」才轉成一次帶自己 mutation 的 LetterEdit。
+message Suggestion {
+  string workspace_id = 1;
+  string suggestion_id = 2;
+  string letter_id = 3;
+  int64 base_revision = 4; // 產生建議時看到的版本；人改過就只成建議
+  LetterField field = 5;
+  uint32 paragraph_index = 6; // field=BODY 時指第幾段（0 起算）
+  string original_text = 7;
+  string proposed_text = 8;
+  repeated LetterAttachment proposed_attachments = 9; // AI 想加的附件只能建議
+  SuggestionState state = 10;
+  SuggestionOrigin origin = 11;
+  RewriteAsk ask = 12;
+  repeated Recipient proposed_recipients = 13; // 收件者／副本／密件副本永遠只能建議
+}
+
+enum SuggestionDecisionKind {
+  SUGGESTION_DECISION_KIND_UNSPECIFIED = 0;
+  SUGGESTION_DECISION_KIND_ACCEPT = 1; // 採用這段，4 秒內可復原
+  SUGGESTION_DECISION_KIND_KEEP_ORIGINAL = 2; // 保留原文
+}
+
+message SuggestionDecision {
+  MutationRef mutation = 1; // entity_id 是 suggestion_id
+  string suggestion_id = 2;
+  SuggestionDecisionKind kind = 3;
+}

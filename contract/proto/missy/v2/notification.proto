@@ -1,0 +1,15 @@
+syntax = "proto3";
+
+package missy.v2;
+
+enum DraftNotificationKind {
+  DRAFT_NOTIFICATION_KIND_UNSPECIFIED = 0;
+  DRAFT_NOTIFICATION_KIND_DRAFT_READY = 1; // D0：草稿好了
+}
+
+// 推播只帶 id；品牌、人名、金額一律不進通知，鎖屏被看到也不洩漏客戶資料。
+message DraftNotification {
+  string workspace_id = 1;
+  string draft_id = 2;
+  DraftNotificationKind kind = 3;
+}

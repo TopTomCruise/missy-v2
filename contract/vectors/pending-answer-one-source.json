@@ -1,0 +1,45 @@
+{
+  "name": "pending-answer-one-brand-fact",
+  "note": "一筆待查只補一次；摘要、MEDDIC、信稿的引用都指向同一筆品牌事實，不各自複製文字。",
+  "answer": {
+    "mutation": {
+      "workspace_id": "ws_qinghe",
+      "client_mutation_id": "cm_20261211_0011",
+      "entity_id": "pending_budget_owner",
+      "base_revision": "2"
+    },
+    "pending_id": "pending_budget_owner",
+    "kind": "PENDING_ANSWER_KIND_TEXT",
+    "text": "林經理說由總部營運長核准"
+  },
+  "brand_fact": {
+    "workspace_id": "ws_qinghe",
+    "brand_fact_id": "brand_fact_qinghe_budget",
+    "brand_id": "brand_qinghe",
+    "text": "林經理說由總部營運長核准",
+    "pending_id": "pending_budget_owner",
+    "created_at": "2026-12-11T06:20:00Z"
+  },
+  "summary_point": {
+    "text": "預算由總部營運長核准",
+    "pending_id": "pending_budget_owner"
+  },
+  "facet_evidence": {
+    "workspace_id": "ws_qinghe",
+    "evidence_id": "evidence_budget_owner",
+    "draft_id": "draft_qinghe_20261211",
+    "facet_key": "E",
+    "status": "FACET_EVIDENCE_STATUS_USER",
+    "point": "預算由總部營運長核准",
+    "pending_id": "pending_budget_owner",
+    "revision": "4"
+  },
+  "letter_paragraph": {
+    "text": "預算核准的部分，也麻煩轉達營運長。",
+    "pending_id": "pending_budget_owner"
+  },
+  "expect": {
+    "fact_text_matches_answer": true,
+    "all_surfaces_share_pending": true
+  }
+}

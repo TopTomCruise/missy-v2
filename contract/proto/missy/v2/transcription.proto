@@ -1,0 +1,53 @@
+syntax = "proto3";
+
+package missy.v2;
+
+import "google/protobuf/timestamp.proto";
+
+// 每段 10 分鐘。上傳的是加密聲音片段，轉完上游不留，雲端只留這筆狀態。
+// 逐字稿正文回傳手機後不落雲端，所以這裡刻意沒有 text 欄位（D11 只在本機）。
+message RecordingSegment {
+  string workspace_id = 1;
+  string recording_id = 2;
+  uint32 index = 3; // 0 起算；C1 的「第 N／5 段」
+  int64 start_ms = 4;
+  int64 end_ms = 5;
+  string local_digest = 6; // 對應手機本地檔案；雲端用它認出同一段，不保存內容
+  SegmentState state = 7;
+  uint32 attempts = 8; // 自動重試 2 次才問使用者（示意稿預設；C3）
+  TranscriptionFailure failure = 9;
+  google.protobuf.Timestamp transcribed_at = 10;
+}
+
+enum SegmentState {
+  SEGMENT_STATE_UNSPECIFIED = 0;
+  SEGMENT_STATE_LOCAL = 1; // 只在手機，等網路（C2）
+  SEGMENT_STATE_UPLOADED = 2; // 已送雲端轉寫
+  SEGMENT_STATE_TRANSCRIBED = 3;
+  SEGMENT_STATE_FAILED = 4; // C3
+  SEGMENT_STATE_SKIPPED = 5; // C3 使用者選略過，D4 留洞
+}
+
+// 只給白話錯誤類別，不把上游原始錯誤碼帶到手機，避免工作畫面外洩工程詞（DESIGN §5）。
+enum TranscriptionFailure {
+  TRANSCRIPTION_FAILURE_UNSPECIFIED = 0;
+  TRANSCRIPTION_FAILURE_AUDIO_UNREADABLE = 1;
+  TRANSCRIPTION_FAILURE_UPSTREAM_UNAVAILABLE = 2;
+}
+
+enum TranscriptionJobState {
+  TRANSCRIPTION_JOB_STATE_UNSPECIFIED = 0;
+  TRANSCRIPTION_JOB_STATE_ACTIVE = 1; // C1／C2／C8
+  TRANSCRIPTION_JOB_STATE_COMPLETED = 2;
+  TRANSCRIPTION_JOB_STATE_PARTIAL = 3; // 有段落被略過（D4）
+}
+
+message TranscriptionJob {
+  string workspace_id = 1;
+  string recording_id = 2;
+  TranscriptionJobState state = 3;
+  uint32 segments_total = 4;
+  uint32 segments_done = 5;
+  google.protobuf.Timestamp started_at = 6;
+  repeated RecordingSegment segments = 7;
+}

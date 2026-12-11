@@ -1,0 +1,70 @@
+syntax = "proto3";
+
+package missy.v2;
+
+import "google/protobuf/timestamp.proto";
+import "missy/v2/card.proto";
+import "missy/v2/local_source.proto";
+import "missy/v2/mutation.proto";
+
+enum TodoState {
+  TODO_STATE_UNSPECIFIED = 0;
+  TODO_STATE_SUGGESTED = 1; // D5 卡片，還沒決定
+  TODO_STATE_ADDED = 2; // 右滑／加入待辦
+  TODO_STATE_SNOOZED = 3; // 左滑稍後，帶真實喚回時間
+  TODO_STATE_DONE = 4; // D5X 他處完成，同步蓋「已收掉」章
+  TODO_STATE_DISMISSED = 5; // 移除；同時寫 Suppression
+}
+
+enum TodoDueState {
+  TODO_DUE_STATE_UNSPECIFIED = 0;
+  TODO_DUE_STATE_PENDING = 1; // 期限待確認，卡片下方放快選（D5）
+  TODO_DUE_STATE_FIXED = 2;
+}
+
+enum TodoDueSource {
+  TODO_DUE_SOURCE_UNSPECIFIED = 0;
+  TODO_DUE_SOURCE_AGENT = 1;
+  TODO_DUE_SOURCE_HUMAN = 2;
+  TODO_DUE_SOURCE_AGENT_FROM_USER_REPLY = 3; // D5Q：Missy 照你的回覆改期限，字要標淡紫底
+}
+
+message TodoDue {
+  TodoDueState state = 1;
+  google.protobuf.Timestamp due_at = 2; // 只有日期時取當地 09:00；時刻明確就用該時刻
+  // TODO(Tom) 只有日期的期限，「到期」算幾點？（影響 D5L 稍後與日結提醒）
+  //   選項 1：當天 09:00。跟示意稿的稍後時間一致，早上就看到。
+  //   選項 2：當天 23:59。整天都算還沒到期，但晚上才跳提醒。
+  //   選項 3：不帶時刻，只在畫面顯示日期；跨日才提醒。契約要多一個「只有日期」的表示法。
+  TodoDueSource source = 3;
+}
+
+message TodoCard {
+  string workspace_id = 1;
+  string todo_id = 2;
+  string draft_id = 3;
+  string text = 4;
+  TodoDue due = 5;
+  LocalSourceRef source_ref = 6; // 點標題展開原話；座標不是正文
+  TodoState state = 7;
+  google.protobuf.Timestamp snoozed_until = 8; // 左滑稍後的真實喚回時間（D5L）
+  bool accepts_input = 9; // 「其他」原地長成輸入框（D5O）
+  repeated string quick_replies = 10; // 例：「這週五前」「下週一前」
+  int64 revision = 11;
+}
+
+enum TodoActionKind {
+  TODO_ACTION_KIND_UNSPECIFIED = 0;
+  TODO_ACTION_KIND_ADD = 1; // 右滑／加入待辦
+  TODO_ACTION_KIND_SNOOZE = 2; // 左滑／稍後
+  TODO_ACTION_KIND_REMOVE = 3; // 移除；4 秒復原內按了復原就整筆不送
+  TODO_ACTION_KIND_REPLY = 4; // 快捷回覆或「其他」，Missy 改回期限（D5Q）
+}
+
+message TodoAction {
+  MutationRef mutation = 1; // entity_id 是 todo_id
+  TodoActionKind kind = 2;
+  google.protobuf.Timestamp snooze_until = 3;
+  string reply_text = 4; // REPLY 才用；送出後不進 4 秒佇列（D5O）
+  SuppressionReason removal_reason = 5; // 選填；只有 REMOVE 用
+}

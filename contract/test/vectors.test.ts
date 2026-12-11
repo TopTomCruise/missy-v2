@@ -1,0 +1,130 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync, readdirSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { equals, fromJson } from "@bufbuild/protobuf";
+
+import { ReceiptSchema, ReceiptStatus, UndoWindowSchema } from "../gen/ts/missy/v2/mutation_pb.js";
+import {
+  AttachmentState,
+  FieldOwner,
+  LetterChannel,
+  LetterEditSchema,
+  LetterField,
+  LetterParagraphSchema,
+  LetterSchema,
+} from "../gen/ts/missy/v2/letter_pb.js";
+import { SuggestionOrigin, SuggestionSchema, SuggestionState } from "../gen/ts/missy/v2/suggestion_pb.js";
+import { SuppressionReason } from "../gen/ts/missy/v2/card_pb.js";
+import { TodoActionKind, TodoActionSchema } from "../gen/ts/missy/v2/todo_pb.js";
+import { BrandFactSchema, PendingAnswerKind, PendingAnswerSchema } from "../gen/ts/missy/v2/pending_pb.js";
+import { SummaryPointSchema } from "../gen/ts/missy/v2/summarization_pb.js";
+import { FacetEvidenceSchema } from "../gen/ts/missy/v2/meddic_pb.js";
+
+const VECTOR_DIR = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "vectors");
+const files = readdirSync(VECTOR_DIR).filter((file) => file.endsWith(".json")).sort();
+const read = (file: string) => JSON.parse(readFileSync(join(VECTOR_DIR, file), "utf8"));
+
+test("向量檔都有 name 與 note，且名稱不重複", () => {
+  assert.ok(files.length >= 4, "至少要有四個必要情境");
+  const names = new Set<string>();
+  for (const file of files) {
+    const vector = read(file);
+    assert.equal(typeof vector.name, "string", `${file} 少了 name`);
+    assert.ok(vector.name.length > 0, `${file} 的 name 是空的`);
+    assert.equal(typeof vector.note, "string", `${file} 少了 note（雲端與 Android 都靠它理解情境）`);
+    assert.ok(!names.has(vector.name), `${file} 的 name 重複：${vector.name}`);
+    names.add(vector.name);
+  }
+});
+
+test("同一個 client_mutation_id 重放得到同一張回執", () => {
+  const vector = read("mutation-replay.json");
+  const edit = fromJson(LetterEditSchema, vector.letter_edit);
+  const first = fromJson(ReceiptSchema, vector.first_receipt);
+  const replay = fromJson(ReceiptSchema, vector.replayed_receipt);
+
+  assert.equal(edit.mutation?.clientMutationId, first.mutation?.clientMutationId);
+  assert.equal(edit.mutation?.entityId, first.mutation?.entityId);
+  assert.equal(edit.mutation?.baseRevision, 4n);
+  assert.equal(edit.field, LetterField.SUBJECT);
+  assert.equal(edit.mutation?.workspaceId, "ws_qinghe");
+  assert.equal(first.status, ReceiptStatus.APPLIED);
+  assert.equal(first.revision, BigInt(vector.expect.revision));
+  assert.ok(equals(ReceiptSchema, first, replay), "重放必須回傳原封不動的回執");
+});
+
+test("人改過主旨後，AI 新版只成建議", () => {
+  const vector = read("subject-human-wins.json");
+  const letter = fromJson(LetterSchema, vector.letter);
+  const suggestion = fromJson(SuggestionSchema, vector.ai_suggestion);
+
+  assert.equal(letter.channel, LetterChannel.EMAIL);
+  assert.equal(letter.subject, vector.expect.human_subject, "主旨必須維持人的版本");
+  const ownership = letter.ownership.find((item) => item.field === LetterField.SUBJECT);
+  assert.equal(ownership?.owner, FieldOwner.HUMAN, "人碰過的欄位歸人");
+  assert.equal(suggestion.field, LetterField.SUBJECT);
+  assert.equal(suggestion.state, SuggestionState.PENDING);
+  assert.equal(suggestion.origin, SuggestionOrigin.AGENT_PROACTIVE);
+  assert.ok(suggestion.baseRevision < letter.revision, "建議是照舊版產生的");
+  assert.notEqual(suggestion.proposedText, letter.subject, "AI 新版不能直接變成主旨");
+});
+
+test("人移除的附件不會被 AI 復活", () => {
+  const vector = read("attachments-no-resurrection.json");
+  const letter = fromJson(LetterSchema, vector.letter);
+  const proposal = fromJson(SuggestionSchema, vector.ai_proposal);
+
+  const removed = letter.attachments.find(
+    (item) => item.attachmentId === vector.expect.removed_attachment_id,
+  );
+  assert.equal(removed?.state, AttachmentState.REMOVED_BY_HUMAN, "移除後要留 tombstone");
+  assert.equal(vector.mutations.length, 0, "AI 只能建議，不能直接寫附件");
+  assert.ok(
+    proposal.proposedAttachments.some((item) => item.attachmentId === vector.expect.removed_attachment_id),
+    "AI 可以提議，但只能是建議",
+  );
+  assert.ok(
+    !letter.attachments.some((item) => item.attachmentId === vector.expect.ai_only_attachment_id),
+    "AI 新增的附件不能直接進信稿",
+  );
+});
+
+test("4 秒內刪卡再復原，雲端收不到刪除", () => {
+  const vector = read("undo-window.json");
+  const window = fromJson(UndoWindowSchema, vector.undo_window);
+  const action = fromJson(TodoActionSchema, vector.action);
+
+  assert.equal(window.windowMs, 4000);
+  assert.equal(action.kind, TodoActionKind.REMOVE);
+  assert.equal(action.removalReason, SuppressionReason.TOO_EARLY);
+  assert.ok(vector.undone_after_ms < window.windowMs, "復原發生在視窗內");
+  assert.deepEqual(vector.sent_mutations, [], "復原後不該有任何變更送出");
+  assert.deepEqual(vector.expect.cloud_received, []);
+  assert.equal(vector.expect.suppression_created, false);
+});
+
+test("一筆待查只補一次，三個畫面共用同一筆品牌事實", () => {
+  const vector = read("pending-answer-one-source.json");
+  const answer = fromJson(PendingAnswerSchema, vector.answer);
+  const fact = fromJson(BrandFactSchema, vector.brand_fact);
+  const point = fromJson(SummaryPointSchema, vector.summary_point);
+  const evidence = fromJson(FacetEvidenceSchema, vector.facet_evidence);
+  const paragraph = fromJson(LetterParagraphSchema, vector.letter_paragraph);
+
+  assert.equal(answer.kind, PendingAnswerKind.TEXT);
+  assert.equal(fact.text, answer.text);
+  assert.equal(fact.pendingId, answer.pendingId);
+  for (const surface of [point.pendingId, evidence.pendingId, paragraph.pendingId]) {
+    assert.equal(surface, answer.pendingId, "摘要、MEDDIC、信稿都指向同一筆待查");
+  }
+});
+
+test("未知列舉值會被擋下，不在兩端各自猜", () => {
+  const vector = read("subject-human-wins.json");
+  assert.throws(
+    () => fromJson(SuggestionSchema, { ...vector.ai_suggestion, state: "SUGGESTION_STATE_FROM_THE_FUTURE" }),
+    /enum/,
+  );
+});

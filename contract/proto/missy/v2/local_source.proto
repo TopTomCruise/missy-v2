@@ -1,0 +1,28 @@
+syntax = "proto3";
+
+package missy.v2;
+
+// 雲端只拿到「指向手機私密金庫的座標」，不拿原音或完整原話。
+// 座標換手機後仍然有效，但手機查不到 local_digest 對應的音檔時要誠實說看不到。
+message LocalSourceRef {
+  string device_id = 1; // 產生這段錄音的手機；不是這支手機就不能播放
+  string recording_id = 2;
+  int64 start_ms = 3;
+  int64 end_ms = 4;
+  string local_digest = 5; // 手機端 SQLite 用 SHA-256 驗證同一段音訊；雲端無從解讀
+}
+
+// E1～E4 由手機比對 LocalSourceRef 與本地金庫後決定；雲端只提供到期時間，
+// 不能替手機判斷音檔還在不在，否則會出現「顯示可播放、點了卻沒聲音」。
+enum SourceAvailability {
+  SOURCE_AVAILABILITY_UNSPECIFIED = 0;
+  SOURCE_AVAILABILITY_LOCAL_AUDIO = 1; // E1：原音還在
+  SOURCE_AVAILABILITY_AUDIO_EXPIRED = 2; // E2：原音 7 天清除，逐字稿還在
+  SOURCE_AVAILABILITY_TRANSCRIPT_EXPIRED = 3; // E3：逐字稿 30 天也清了，只剩結構化筆記
+  // E4：不是原錄音手機。
+  // TODO(Tom) 換手機後要不要保留當時的摘錄文字？
+  //   選項 1：不保留。面板只顯示「原始音檔僅存於原錄音裝置」，雲端不新增文字欄位。
+  //   選項 2：保留摘錄。要在摘要／MEDDIC 加一個摘錄文字欄位，但那段文字就離開手機了。
+  //   選項 3：保留摘要層級的改寫句、不保留逐字原話。新增欄位較少，但仍要說明不是原話。
+  SOURCE_AVAILABILITY_OTHER_DEVICE = 4;
+}

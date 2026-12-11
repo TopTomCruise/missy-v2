@@ -1,0 +1,13 @@
+version: v2
+
+modules:
+  - path: proto
+
+lint:
+  use:
+    - STANDARD
+
+# Additive-only 是含 JSON 名的承諾：WIRE_JSON 連欄位改名都會擋，避免手機用舊名讀不到。
+breaking:
+  use:
+    - WIRE_JSON

@@ -1,0 +1,62 @@
+syntax = "proto3";
+
+package missy.v2;
+
+import "google/protobuf/timestamp.proto";
+import "missy/v2/local_source.proto";
+import "missy/v2/mutation.proto";
+
+message MeddicFacet {
+  string key = 1; // 例："M"；面向可能重複，key 不保證唯一，位置靠 order
+  string label = 2; // 例：「量化指標」
+  uint32 order = 3; // 畫面順序；證據條也照這個順序排（D13）
+}
+
+// 框架是資料：T1 只有 MEDDIC，但畫面照 facets 清單畫，不寫死六格。
+// 面向清單改版時升 version，舊草稿照它當時的版本畫，不會被新框架默默改內容。
+message MeddicFramework {
+  string workspace_id = 1;
+  string framework_id = 2; // "meddic"
+  string name = 3;
+  uint32 version = 4;
+  repeated MeddicFacet facets = 5;
+}
+
+enum FacetEvidenceStatus {
+  FACET_EVIDENCE_STATUS_UNSPECIFIED = 0;
+  FACET_EVIDENCE_STATUS_EVIDENCE = 1; // 有原話依據
+  FACET_EVIDENCE_STATUS_PENDING = 2; // 待查（D13 黃底）
+  FACET_EVIDENCE_STATUS_USER = 3; // 已補 · 你補的（D13F）
+  FACET_EVIDENCE_STATUS_CONFIRMED = 4; // 按過確認無誤
+}
+
+// 一個面向可能有兩段以上原話（決策流程就有），所以 source_refs 是清單；
+// 只給座標，原話留在手機，換手機也不會把客戶原話帶到雲端。
+message FacetEvidence {
+  string workspace_id = 1;
+  string evidence_id = 2; // 動作的 entity_id
+  string draft_id = 3;
+  string facet_key = 4;
+  FacetEvidenceStatus status = 5;
+  string point = 6;
+  repeated LocalSourceRef source_refs = 7;
+  string pending_id = 8; // 依賴同一筆待查；補完後三處一起變
+  google.protobuf.Timestamp later_until = 9; // 左滑稍後：下次會前提醒
+  google.protobuf.Timestamp confirmed_at = 10;
+  int64 revision = 11;
+}
+
+enum FacetActionKind {
+  FACET_ACTION_KIND_UNSPECIFIED = 0;
+  FACET_ACTION_KIND_CONFIRM = 1; // 右滑／確認無誤
+  FACET_ACTION_KIND_ADD_NOTE = 2; // 長按補充說明；寫成 BrandFact
+  FACET_ACTION_KIND_SNOOZE = 3; // 左滑稍後
+}
+
+message FacetAction {
+  MutationRef mutation = 1; // entity_id 是 evidence_id
+  string facet_key = 2;
+  FacetActionKind kind = 3;
+  string note = 4; // ADD_NOTE 才用；寫成 BrandFact，pending_id 留空
+  google.protobuf.Timestamp later_until = 5;
+}

@@ -1,0 +1,20 @@
+version: v2
+
+# TypeScript 是 cloud/ 之後要吃的型別；Kotlin 產生設定在 buf.gen.kotlin.yaml，
+# T1 只先把設定放好，android/ 還沒接。generate 只跑這個檔，離線也能跑。
+
+managed:
+  enabled: true
+  override:
+    - file_option: java_package_prefix
+      value: com.toptomcruise.missy
+
+plugins:
+  - local: protoc-gen-es
+    out: gen/ts
+    opt:
+      - target=ts
+      - import_extension=js
+
+inputs:
+  - directory: proto

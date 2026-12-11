@@ -1,0 +1,50 @@
+syntax = "proto3";
+
+package missy.v2;
+
+import "google/protobuf/timestamp.proto";
+import "missy/v2/local_source.proto";
+
+enum SummarizeJobState {
+  SUMMARIZE_JOB_STATE_UNSPECIFIED = 0;
+  SUMMARIZE_JOB_STATE_QUEUED = 1;
+  SUMMARIZE_JOB_STATE_RUNNING = 2; // C4；超過 3 分鐘時手機自己換句話說，不新增欄位（C5）
+  SUMMARIZE_JOB_STATE_DONE = 3;
+  SUMMARIZE_JOB_STATE_FAILED = 4; // C6
+}
+
+// 白話錯誤類別：手機直接對照文案，不顯示上游錯誤碼。
+enum SummarizeFailure {
+  SUMMARIZE_FAILURE_UNSPECIFIED = 0;
+  SUMMARIZE_FAILURE_UPSTREAM_UNAVAILABLE = 1;
+  SUMMARIZE_FAILURE_INPUT_REJECTED = 2;
+}
+
+message SummarizeJob {
+  string workspace_id = 1;
+  string recording_id = 2;
+  SummarizeJobState state = 3;
+  google.protobuf.Timestamp started_at = 4;
+  SummarizeFailure failure = 5;
+}
+
+// 成本熔斷：每天可整理的場次數（C7）。resets_at 由雲端算好，手機不自行推時區。
+message SummarizeQuota {
+  string workspace_id = 1;
+  uint32 remaining_runs = 2;
+  google.protobuf.Timestamp resets_at = 3;
+}
+
+// 摘要的每一點盡量帶 LocalSourceRef，讓手機能回到原話；沒有依據的重點就留空，
+// 不塞假時間碼（E3 的教訓：不以摘要冒充原話）。
+message SummaryPoint {
+  string text = 1;
+  LocalSourceRef source_ref = 2;
+  string pending_id = 3; // 這點卡在待查時，摘要直接顯示待查區塊（D2）
+}
+
+message Summary {
+  string workspace_id = 1;
+  string conclusion = 2; // 第一張墨色結論卡只放這句
+  repeated SummaryPoint points = 3;
+}

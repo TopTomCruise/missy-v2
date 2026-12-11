@@ -1,0 +1,42 @@
+{
+  "name": "mutation-replay-same-receipt",
+  "note": "連點或斷網重送：同一個 clientMutationId 重放，雲端回同一張回執，版本只前進一次。",
+  "letter_edit": {
+    "mutation": {
+      "workspace_id": "ws_qinghe",
+      "client_mutation_id": "cm_20261211_0001",
+      "entity_id": "letter_qinghe_email",
+      "base_revision": "4"
+    },
+    "field": "LETTER_FIELD_SUBJECT",
+    "text": "今日門市導入訪談重點與下週三對齊（更新）"
+  },
+  "first_receipt": {
+    "workspace_id": "ws_qinghe",
+    "mutation": {
+      "workspace_id": "ws_qinghe",
+      "client_mutation_id": "cm_20261211_0001",
+      "entity_id": "letter_qinghe_email",
+      "base_revision": "4"
+    },
+    "status": "RECEIPT_STATUS_APPLIED",
+    "revision": "5",
+    "applied_at": "2026-12-11T06:05:00Z"
+  },
+  "replayed_receipt": {
+    "workspace_id": "ws_qinghe",
+    "mutation": {
+      "workspace_id": "ws_qinghe",
+      "client_mutation_id": "cm_20261211_0001",
+      "entity_id": "letter_qinghe_email",
+      "base_revision": "4"
+    },
+    "status": "RECEIPT_STATUS_APPLIED",
+    "revision": "5",
+    "applied_at": "2026-12-11T06:05:00Z"
+  },
+  "expect": {
+    "revision": "5",
+    "identical_receipt": true
+  }
+}

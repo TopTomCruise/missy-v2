@@ -1,0 +1,20 @@
+{
+  "name": "@missy/contract",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "lint": "buf lint",
+    "breaking": "node scripts/breaking.mjs",
+    "generate": "buf generate",
+    "generate:kotlin": "buf generate --template buf.gen.kotlin.yaml",
+    "pretest": "tsc -p tsconfig.json",
+    "test": "node --test .test-dist/test/vectors.test.js"
+  },
+  "devDependencies": {
+    "@bufbuild/buf": "1.76.0",
+    "@bufbuild/protobuf": "2.17.0",
+    "@bufbuild/protoc-gen-es": "2.17.0",
+    "@types/node": "^24.19.5",
+    "typescript": "5.9.3"
+  }
+}
