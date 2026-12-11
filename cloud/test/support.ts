@@ -236,6 +236,8 @@ export async function storageContains(workspace: string, needle: string): Promis
       .exec("SELECT name FROM sqlite_master WHERE type = 'table'")
       .toArray() as { name: string }[];
     for (const table of tables) {
+      // DO 的內部 metadata 表（alarm 等）不給 SELECT；只掃使用者表。
+      if (table.name.startsWith("_cf_")) continue;
       const rows = state.storage.sql.exec(`SELECT * FROM "${table.name}"`).toArray() as Record<string, unknown>[];
       if (JSON.stringify(rows).includes(needle)) return true;
     }

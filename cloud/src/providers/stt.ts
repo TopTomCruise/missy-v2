@@ -4,8 +4,14 @@ import type { TraceId, WorkspaceId } from "../ids";
 import { TranscriptionFailure } from "../../../contract/gen/ts/missy/v2/transcription_pb.js";
 import { logUpstreamCleanup } from "../log";
 import { readJson, record, stringField, upstreamFetch, type RetryPolicy } from "./http";
-import { createSonioxCleanupClient, type CleanupState } from "./soniox-cleanup";
+import { createSonioxCleanupClient, type CleanupResource, type CleanupState } from "./soniox-cleanup";
 import type { ZdrEndpoint } from "./zdr";
+
+/** 供應商拿到上游 id 就登記、刪除成功才銷帳；由 app 接到 WorkspaceDO。 */
+export interface CleanupLedger {
+  track(resource: CleanupResource, externalId: string): Promise<void>;
+  clear(resource: CleanupResource, externalId: string): Promise<void>;
+}
 
 /** 逐段轉寫的輸入：音訊只以 `Ephemeral` 進來，client 用完即丟。 */
 export interface SttInput {
@@ -17,6 +23,8 @@ export interface SttInput {
   readonly endMs: number;
   /** 手機這次帶上來的「記住的詞」正確寫法；只送上游當 context，雲端不存。 */
   readonly hints: readonly string[];
+  /** 資源建立當下就登記待刪；沒有 ledger 的測試 client 可以省略。 */
+  readonly cleanup?: CleanupLedger;
 }
 
 /** 上游講者分離的一段。時間碼已換成整場錄音的毫秒（呼叫端加上段偏移）。 */
@@ -28,8 +36,8 @@ export interface SpeakerSegment {
 }
 
 /**
- * 刪除結果。`pendingTranscriptionId`／`pendingFileId` 只在最終刪不掉時有值，
- * 讓呼叫端把 id 交給 WorkspaceDO，用 alarm 退避重試到成功（只存 id，不存內容）。
+ * 刪除結果。`pendingTranscriptionId`／`pendingFileId` 只在最終刪不掉時有值；
+ * 正常路徑已在拿到 id 時由 CleanupLedger 登記，這裡留給測試與觀測（只存 id，不存內容）。
  */
 export interface CleanupReport {
   readonly transcription: CleanupState;
@@ -45,9 +53,16 @@ export type SttResult =
       readonly text: Ephemeral<string>;
       /** 只在這次回應回手機；不進 DO、不進日誌。 */
       readonly segments: Ephemeral<readonly SpeakerSegment[]>;
+      /** Soniox 回報的實際音訊長度；沒有回報時為 null（配額保留預留上界）。 */
+      readonly audioMs: number | null;
       readonly cleanup: CleanupReport;
     }
-  | { readonly ok: false; readonly failure: TranscriptionFailure; readonly cleanup: CleanupReport };
+  | {
+      readonly ok: false;
+      readonly failure: TranscriptionFailure;
+      readonly audioMs: number | null;
+      readonly cleanup: CleanupReport;
+    };
 
 /**
  * 供應商介面：之後接真供應商只換實作，不改呼叫端。
@@ -86,7 +101,9 @@ export function createFakeSttClient(endpoint: ZdrEndpoint, options: FakeSttOptio
   return {
     async transcribe(input) {
       await sleep(options.delayMs ?? 0);
-      if (options.failure !== undefined) return { ok: false, failure: options.failure, cleanup: NO_CLEANUP };
+      if (options.failure !== undefined) {
+        return { ok: false, failure: options.failure, audioMs: Math.max(0, input.endMs - input.startMs), cleanup: NO_CLEANUP };
+      }
       const text = options.transcript ?? DEFAULT_FAKE_TRANSCRIPT;
       return {
         ok: true,
@@ -94,6 +111,7 @@ export function createFakeSttClient(endpoint: ZdrEndpoint, options: FakeSttOptio
         segments: EphemeralValue.seal([
           { speakerLabel: "講者 1", startMs: input.startMs, endMs: input.endMs, text },
         ]),
+        audioMs: Math.max(0, input.endMs - input.startMs),
         cleanup: NO_CLEANUP,
       };
     },
@@ -218,7 +236,9 @@ export function createSonioxSttClient(endpoint: ZdrEndpoint, options: SonioxOpti
     attempts: options.cleanupAttempts ?? 3,
   });
 
-  async function pollCompleted(transcriptionId: string): Promise<{ completed: boolean; status: number | null }> {
+  async function pollCompleted(
+    transcriptionId: string,
+  ): Promise<{ completed: boolean; status: number | null; audioMs: number | null }> {
     const deadline = Date.now() + pollTimeoutMs;
     for (;;) {
       const outcome = await upstreamFetch(
@@ -227,13 +247,15 @@ export function createSonioxSttClient(endpoint: ZdrEndpoint, options: SonioxOpti
         { headers },
         readPolicy,
       );
-      if (!outcome.ok) return { completed: false, status: null };
-      if (!outcome.response.ok) return { completed: false, status: outcome.response.status };
+      if (!outcome.ok) return { completed: false, status: null, audioMs: null };
+      if (!outcome.response.ok) return { completed: false, status: outcome.response.status, audioMs: null };
       const body = record(await readJson(outcome.response));
       const status = body === null ? null : stringField(body, "status");
-      if (status === "completed") return { completed: true, status: 200 };
-      if (status === "failed" || status === "error") return { completed: false, status: null };
-      if (Date.now() >= deadline) return { completed: false, status: null };
+      const duration = body === null ? null : body["audio_duration_ms"];
+      const audioMs = typeof duration === "number" && Number.isFinite(duration) && duration >= 0 ? Math.round(duration) : null;
+      if (status === "completed") return { completed: true, status: 200, audioMs };
+      if (status === "failed" || status === "error") return { completed: false, status: null, audioMs };
+      if (Date.now() >= deadline) return { completed: false, status: null, audioMs: null };
       await sleep(pollIntervalMs);
     }
   }
@@ -244,6 +266,7 @@ export function createSonioxSttClient(endpoint: ZdrEndpoint, options: SonioxOpti
       let transcriptionId: string | null = null;
       let text: string | null = null;
       let segments: readonly SpeakerSegment[] = [];
+      let audioMs: number | null = null;
       let failure: TranscriptionFailure | null = null;
       const report = {
         transcription: "skipped" as CleanupState,
@@ -267,6 +290,7 @@ export function createSonioxSttClient(endpoint: ZdrEndpoint, options: SonioxOpti
           const uploadedBody = record(await readJson(uploaded.response));
           fileId = uploadedBody === null ? null : stringField(uploadedBody, "id");
           if (fileId === null) failure = TranscriptionFailure.UPSTREAM_UNAVAILABLE;
+          else await input.cleanup?.track("file", fileId);
         }
 
         // 2. 建轉寫：語言提示 zh+en、自動語言辨識、講者分離，記住的詞放 context。
@@ -295,12 +319,14 @@ export function createSonioxSttClient(endpoint: ZdrEndpoint, options: SonioxOpti
             const createdBody = record(await readJson(created.response));
             transcriptionId = createdBody === null ? null : stringField(createdBody, "id");
             if (transcriptionId === null) failure = TranscriptionFailure.UPSTREAM_UNAVAILABLE;
+            else await input.cleanup?.track("transcription", transcriptionId);
           }
         }
 
         // 3. 輪詢完成，取回逐字稿與講者分段（只放記憶體，交給手機）。
         if (failure === null && transcriptionId !== null) {
           const polled = await pollCompleted(transcriptionId);
+          audioMs = polled.audioMs;
           if (!polled.completed) failure = TranscriptionFailure.UPSTREAM_UNAVAILABLE;
           else {
             const fetched = await upstreamFetch(
@@ -315,6 +341,11 @@ export function createSonioxSttClient(endpoint: ZdrEndpoint, options: SonioxOpti
               const transcriptBody = record(await readJson(fetched.response));
               text = transcriptBody === null ? null : stringField(transcriptBody, "text") ?? textOf(transcriptBody["tokens"]);
               segments = transcriptBody === null ? [] : speakerSegments(transcriptBody["tokens"], input.startMs);
+              if (audioMs === null && transcriptBody !== null) {
+                const reported = transcriptBody["audio_duration_ms"];
+                audioMs =
+                  typeof reported === "number" && Number.isFinite(reported) && reported >= 0 ? Math.round(reported) : null;
+              }
               if (text === null) failure = TranscriptionFailure.UPSTREAM_UNAVAILABLE;
             }
           }
@@ -325,6 +356,7 @@ export function createSonioxSttClient(endpoint: ZdrEndpoint, options: SonioxOpti
           const removed = await cleanup.deleteTranscription(transcriptionId);
           report.transcription = removed.state;
           report.attempts += removed.attempts;
+          if (removed.state === "deleted") await input.cleanup?.clear("transcription", transcriptionId).catch(() => undefined);
           if (removed.state === "failed") {
             report.pendingTranscriptionId = transcriptionId;
             logUpstreamCleanup({
@@ -343,6 +375,7 @@ export function createSonioxSttClient(endpoint: ZdrEndpoint, options: SonioxOpti
           const removed = await cleanup.deleteFile(fileId);
           report.file = removed.state;
           report.attempts += removed.attempts;
+          if (removed.state === "deleted") await input.cleanup?.clear("file", fileId).catch(() => undefined);
           if (removed.state === "failed") {
             report.pendingFileId = fileId;
             logUpstreamCleanup({
@@ -361,12 +394,18 @@ export function createSonioxSttClient(endpoint: ZdrEndpoint, options: SonioxOpti
 
       const cleanupReport: CleanupReport = { ...report };
       if (text === null) {
-        return { ok: false, failure: failure ?? TranscriptionFailure.UPSTREAM_UNAVAILABLE, cleanup: cleanupReport };
+        return {
+          ok: false,
+          failure: failure ?? TranscriptionFailure.UPSTREAM_UNAVAILABLE,
+          audioMs,
+          cleanup: cleanupReport,
+        };
       }
       return {
         ok: true,
         text: EphemeralValue.seal(text),
         segments: EphemeralValue.seal(segments),
+        audioMs,
         cleanup: cleanupReport,
       };
     },

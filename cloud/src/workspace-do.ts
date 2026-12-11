@@ -83,25 +83,22 @@ import {
 } from "./ids";
 import { logUpstreamCleanupStuck } from "./log";
 import { migrate, type SqlExecutor } from "./migrations";
-import type { DraftPlan, PlanAttachment, PlanRecipient, PlanSourceRef } from "./providers/llm";
-import { createSonioxCleanupClient, type CleanupState, type SonioxCleanupClient } from "./providers/soniox-cleanup";
+import { MAX_SOURCE_EXCERPT_CHARS, type DraftPlan, type PlanAttachment, type PlanRecipient, type PlanSourceRef } from "./providers/llm";
+import {
+  createSonioxCleanupClient,
+  type CleanupResource,
+  type CleanupState,
+  type SonioxCleanupClient,
+} from "./providers/soniox-cleanup";
 import { ZdrEndpoint, whitelistedSpecs } from "./providers/zdr";
 
 type Row = Record<string, unknown>;
 
-/** 上游刪不掉時的 alarm 退避：首次 1 分鐘，之後加倍，最多 1 小時；超過 24 小時算卡住。 */
+/** 待刪登記後先等 30 分鐘（10 分鐘音訊＋10 分鐘輪詢＋上傳緩衝）讓請求自己刪；中止才由 alarm 接手。 */
 const CLEANUP_RETRY_BASE_MS = 60_000;
+const CLEANUP_ORPHAN_DELAY_MS = 30 * 60_000;
 const CLEANUP_RETRY_MAX_MS = 60 * 60_000;
 const CLEANUP_STUCK_MS = 24 * 60 * 60_000;
-
-export type CleanupResource = "transcription" | "file";
-
-/** 只帶 Soniox 的資源 id 與時間；沒有任何逐字稿、詞彙或音訊內容。 */
-export interface PendingCleanupInput {
-  readonly transcriptionId: string | null;
-  readonly fileId: string | null;
-  readonly createdAt: string;
-}
 
 /**
  * 手機的版本不會與雲端同步更新，客戶端多帶的新欄位必須被忽略（Additive-only），
@@ -418,27 +415,29 @@ export class WorkspaceDO extends DurableObject<Env> {
 
   /**
    * 逐字稿取回後，Soniox 的轉寫與檔案必須刪掉（Soniox 沒有零留存開關）。
-   * 第一次刪不掉時把 id 記在這裡，用 DO alarm 退避重試；只存 id，不存任何內容。
+   * 供應商拿到 id 的當下就呼叫這裡登記；請求中途中止時，alarm 仍會接手刪除。
+   * 只存 id，不存任何內容。
    */
-  async recordPendingCleanup(ctx: WorkspaceContext, input: PendingCleanupInput): Promise<void> {
+  async trackPendingCleanup(ctx: WorkspaceContext, resource: CleanupResource, externalId: string): Promise<void> {
     this.assertWorkspace(ctx);
-    const entries: { resource: CleanupResource; externalId: string }[] = [];
-    if (input.transcriptionId !== null) entries.push({ resource: "transcription", externalId: input.transcriptionId });
-    if (input.fileId !== null) entries.push({ resource: "file", externalId: input.fileId });
-    if (entries.length === 0) return;
-    this.ctx.storage.transactionSync(() => {
-      for (const entry of entries) {
-        this.sql().exec(
-          `INSERT OR IGNORE INTO pending_cleanup (resource, external_id, created_at, attempts) VALUES (?, ?, ?, 0)`,
-          entry.resource,
-          entry.externalId,
-          input.createdAt,
-        );
-      }
-    });
+    if (resource !== "transcription" && resource !== "file") throw ApiError.badRequest("上游資源種類不正確");
+    if (externalId.length === 0 || externalId.length > 128) throw ApiError.badRequest("上游資源 id 格式不正確");
+    this.sql().exec(
+      `INSERT OR IGNORE INTO pending_cleanup (resource, external_id, created_at, attempts) VALUES (?, ?, ?, 0)`,
+      resource,
+      externalId,
+      new Date().toISOString(),
+    );
+    // 給進行中的請求 30 分鐘完成與自行刪除；真的中止了再由 alarm 接手。
     if ((await this.ctx.storage.getAlarm()) === null) {
-      await this.ctx.storage.setAlarm(Date.now() + CLEANUP_RETRY_BASE_MS);
+      await this.ctx.storage.setAlarm(Date.now() + CLEANUP_ORPHAN_DELAY_MS);
     }
+  }
+
+  /** DELETE 成功（含 404 已刪）後銷帳。 */
+  async clearPendingCleanup(ctx: WorkspaceContext, resource: CleanupResource, externalId: string): Promise<void> {
+    this.assertWorkspace(ctx);
+    this.sql().exec("DELETE FROM pending_cleanup WHERE resource = ? AND external_id = ?", resource, externalId);
   }
 
   /** DO alarm：重試所有待刪資源；成功就清掉，失敗就加倍退避，卡住超過 24 小時記一次事件。 */
@@ -454,7 +453,15 @@ export class WorkspaceDO extends DurableObject<Env> {
     }
     const nowMs = Date.now();
     const nowIso = new Date(nowMs).toISOString();
+    let failed = 0;
+    let nextEligible = Number.POSITIVE_INFINITY;
     for (const row of rows) {
+      const createdAt = Date.parse(text(row, "created_at"));
+      // 進行中的請求可能還沒刪；先跳過，等它自己完成或到期再接手。
+      if (Number.isFinite(createdAt) && nowMs - createdAt < CLEANUP_ORPHAN_DELAY_MS) {
+        nextEligible = Math.min(nextEligible, createdAt + CLEANUP_ORPHAN_DELAY_MS);
+        continue;
+      }
       const resource = text(row, "resource") as CleanupResource;
       const externalId = text(row, "external_id");
       const attempts = num(row, "attempts") + 1;
@@ -472,7 +479,7 @@ export class WorkspaceDO extends DurableObject<Env> {
         this.sql().exec("DELETE FROM pending_cleanup WHERE resource = ? AND external_id = ?", resource, externalId);
         continue;
       }
-      const createdAt = Date.parse(text(row, "created_at"));
+      failed += 1;
       const stuckAt = maybeText(row, "stuck_at");
       const stuck = Number.isFinite(createdAt) && nowMs - createdAt >= CLEANUP_STUCK_MS;
       this.sql().exec(
@@ -496,9 +503,11 @@ export class WorkspaceDO extends DurableObject<Env> {
     }
     const remaining = this.sql().exec("SELECT MAX(attempts) AS attempts FROM pending_cleanup").one() as Row | null;
     const maxAttempts = remaining === null ? null : maybeNum(remaining, "attempts");
-    if (maxAttempts !== null) {
+    if (failed > 0 && maxAttempts !== null) {
       const delay = Math.min(CLEANUP_RETRY_BASE_MS * 2 ** Math.min(Math.max(maxAttempts - 1, 0), 6), CLEANUP_RETRY_MAX_MS);
-      await this.ctx.storage.setAlarm(Date.now() + delay);
+      await this.ctx.storage.setAlarm(Math.min(nowMs + delay, nextEligible));
+    } else if (nextEligible !== Number.POSITIVE_INFINITY) {
+      await this.ctx.storage.setAlarm(nextEligible);
     }
   }
 
@@ -531,7 +540,7 @@ export class WorkspaceDO extends DurableObject<Env> {
       key !== undefined && pendingIds.has(key) ? (pendingIds.get(key) as string) : null;
 
     const createdAt = new Date().toISOString();
-    const sourceRef = (ref: PlanSourceRef | undefined): LocalSourceRef | undefined =>
+    const sourceRef = (ref: PlanSourceRef | undefined, withExcerpt = true): LocalSourceRef | undefined =>
       ref === undefined
         ? undefined
         : create(LocalSourceRefSchema, {
@@ -541,7 +550,8 @@ export class WorkspaceDO extends DurableObject<Env> {
             endMs: BigInt(ref.endMs),
             // 用同一段錄音的 digest 指回手機本地檔案；找不到就留空，不捏造。
             localDigest: this.digestAt(input.recordingId, ref.startMs),
-            excerpt: ref.excerpt,
+            // 摘要與 MEDDIC 留一句（上限 60 字）；待辦與待查只留座標，不存摘錄。
+            excerpt: withExcerpt ? [...ref.excerpt].slice(0, MAX_SOURCE_EXCERPT_CHARS).join("") : "",
           });
     this.ctx.storage.transactionSync(() => {
       this.sql().exec(
@@ -601,7 +611,7 @@ export class WorkspaceDO extends DurableObject<Env> {
       });
       for (const pending of keptPending) {
         const pendingId = pendingIds.get(pending.questionKey) as PendingId;
-        const nearest = sourceRef(pending.nearest);
+        const nearest = sourceRef(pending.nearest, false);
         this.sql().exec(
           `INSERT INTO pending (pending_id, draft_id, question_key, reason, status, brand_fact_id, nearest_source_ref_json, revision)
            VALUES (?, ?, ?, ?, ?, NULL, ?, ?)`,
@@ -615,7 +625,7 @@ export class WorkspaceDO extends DurableObject<Env> {
         );
       }
       input.plan.todos.forEach((todo, index) => {
-        const ref = sourceRef(todo.sourceRef);
+        const ref = sourceRef(todo.sourceRef, false);
         this.sql().exec(
           `INSERT INTO todo (todo_id, draft_id, text, due_state, due_at, due_date, due_source, state, snoozed_until,
                              accepts_input, quick_replies_json, source_ref_json, removal_reason, revision)
@@ -672,6 +682,8 @@ export class WorkspaceDO extends DurableObject<Env> {
         );
       }
       input.plan.evidence.forEach((item, index) => {
+        // 防線：就算供應商繞過 parser 直接回傳 USER／CONFIRMED，也不能寫進 evidence。
+        if (item.status !== FacetEvidenceStatus.EVIDENCE && item.status !== FacetEvidenceStatus.PENDING) return;
         const refs = (item.sourceRefs ?? []).map((ref) => sourceRef(ref));
         this.sql().exec(
           `INSERT INTO evidence (evidence_id, draft_id, facet_key, status, point, source_refs_json, pending_id, revision,

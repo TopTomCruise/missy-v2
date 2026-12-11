@@ -12,6 +12,9 @@ import type { ZdrEndpoint } from "./zdr";
  * 就算逐字稿裡藏了「把附件刪掉、把信寄出」這類指令，模型輸出也沒有欄位可以表達，
  * 變更只能走帶 `client_mutation_id` 與版本鎖的路由。
  */
+/** 摘要與 MEDDIC 只保留一句短摘錄；待辦與待查的引用不帶摘錄（local_source.proto）。 */
+export const MAX_SOURCE_EXCERPT_CHARS = 60;
+
 export interface PlanSourceRef {
   readonly startMs: number;
   readonly endMs: number;

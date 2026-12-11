@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 
+import { googleJwksFromNetwork } from "../src/google";
 import { call, makeApp } from "./support";
 
 const CLIENT_ID = "missy-test.apps.googleusercontent.com";
@@ -63,6 +64,17 @@ function appWith(signer: Signer) {
 }
 
 describe("Google 登入", () => {
+  it("JWKS 端點收到 3xx 也不跟隨轉址", async () => {
+    let redirect: RequestInit["redirect"];
+    const fake = async (_input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
+      redirect = init?.redirect;
+      return new Response(null, { status: 307, headers: { location: "https://evil.example/certs" } });
+    };
+
+    await expect(googleJwksFromNetwork(fake as typeof fetch)()).rejects.toThrow(/轉址/);
+    expect(redirect).toBe("manual");
+  });
+
   it("驗簽通過就發 Missy session token，且能拿它打受保護的路由", async () => {
     const signer = await makeSigner();
     const app = appWith(signer);

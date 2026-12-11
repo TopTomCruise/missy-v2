@@ -151,7 +151,8 @@ describe("分段上傳轉逐字稿", () => {
       `/v1/recordings/${RECORDING}/segments/0`,
       {
         token,
-        raw: audioWith("quota"),
+        // 2 分鐘 ≈ 60 KB（4 kbps）；配額預留依位元組數，不用客戶端時間碼。
+        raw: new Uint8Array(60_000),
         bindings: { AUDIO_MINUTES_PER_DAY: "1" },
         headers: {
           "x-local-digest": "sha256_seg_quota",

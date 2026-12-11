@@ -368,7 +368,8 @@ describe("Property oracle：全域每日上限", () => {
             {
               token,
               bindings,
-              raw: new Uint8Array([step + 1]),
+              // 4 kbps 下 1 分鐘約 30 KB；用真實量級的位元組數，預留上界才會等於宣告長度。
+              raw: new Uint8Array(op.minutes * 30_000),
               headers: {
                 "x-local-digest": `sha256_oracle_${step}`,
                 "x-segment-start-ms": "0",

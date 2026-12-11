@@ -1,6 +1,10 @@
 import { beforeEach, describe, expect, it } from "vitest";
 
 import type { Env } from "../src/env";
+import { createFakeProviders } from "../src/providers/index";
+import { createSonioxSttClient } from "../src/providers/stt";
+import { whitelistedSpecs, ZdrEndpoint } from "../src/providers/zdr";
+import { fakeUpstream, type FakeReply, type RecordedRequest } from "./fake-upstream";
 
 import {
   BRAND_QINGHE,
@@ -16,6 +20,39 @@ import {
 
 const RECORDING = "rec_qinghe_20261211";
 const MINUTE = 60_000;
+
+function sonioxEndpoint(): ZdrEndpoint {
+  const spec = whitelistedSpecs().find((candidate) => candidate.kind === "stt");
+  if (!spec) throw new Error("白名單缺少 STT");
+  return ZdrEndpoint.approve(spec);
+}
+
+function sonioxReplies(request: RecordedRequest): FakeReply {
+  if (request.method === "POST" && request.path === "/v1/files") return { json: { id: "file_quota" } };
+  if (request.method === "POST" && request.path === "/v1/transcriptions") return { json: { id: "tr_quota" } };
+  if (request.method === "GET" && request.path === "/v1/transcriptions/tr_quota") {
+    return { json: { status: "completed", audio_duration_ms: 300_000 } };
+  }
+  if (request.method === "GET" && request.path === "/v1/transcriptions/tr_quota/transcript") {
+    return { json: { text: "配額測試逐字稿" } };
+  }
+  if (request.method === "DELETE") return { status: 204 };
+  return { status: 404, json: {} };
+}
+
+function appWithSoniox(fetchImpl: typeof fetch) {
+  return makeApp({
+    providers: {
+      stt: createSonioxSttClient(sonioxEndpoint(), {
+        apiKey: "test-soniox-key-not-real",
+        fetch: fetchImpl,
+        pollIntervalMs: 1,
+        retryDelayMs: 1,
+      }),
+      llm: createFakeProviders().llm,
+    },
+  });
+}
 
 function segment(
   app: ReturnType<typeof makeApp>,
@@ -104,6 +141,58 @@ describe("全域每日上限（不是每 workspace）", () => {
     expect((await segment(dayOne, token, "rec_day_1", 1, 10 * MINUTE, 20 * MINUTE, bindings)).status).toBe(429);
     // UTC 跨日後是新的那一天，額度重新開始。
     expect((await segment(dayTwo, token, "rec_day_2", 0, 0, 10 * MINUTE, bindings)).status).toBe(200);
+  });
+
+  it("配額不信任客戶端時間：先依位元組上界擋，取回後用實際長度結算", async () => {
+    await resetGlobalUsage();
+    const upstream = fakeUpstream(sonioxReplies);
+    const app = appWithSoniox(upstream.fetch);
+    const token = await tokenFor(uniqueWorkspace());
+    const headers = {
+      "x-local-digest": "sha256_quota_untrusted",
+      "x-segment-start-ms": "0",
+      // 客戶端聲稱只有 1 ms；實際位元組數與上游回報都不是這個數字。
+      "x-segment-end-ms": "1",
+    };
+
+    const blocked = await call<{ error: { code: string } }>(app, "PUT", "/v1/recordings/rec_quota_reserve/segments/0", {
+      token,
+      bindings: { AUDIO_MINUTES_PER_DAY: "1" },
+      raw: new Uint8Array(300_000),
+      headers,
+    });
+    expect(blocked.status).toBe(429);
+    expect(upstream.requests.length).toBe(0);
+
+    await resetGlobalUsage();
+    const settled = await call(app, "PUT", "/v1/recordings/rec_quota_settle/segments/0", {
+      token,
+      bindings: { AUDIO_MINUTES_PER_DAY: "10" },
+      raw: new Uint8Array([1, 2, 3]),
+      headers: { ...headers, "x-local-digest": "sha256_quota_settle" },
+    });
+    expect(settled.status).toBe(200);
+    // Soniox 回報 5 分鐘，不是客戶端說的 1 ms。
+    expect((await quotaUsage()).audioMs).toBe(300_000);
+  });
+
+  it("分段索引在外呼前就擋下", async () => {
+    const upstream = fakeUpstream(sonioxReplies);
+    const app = appWithSoniox(upstream.fetch);
+    const token = await tokenFor(uniqueWorkspace());
+
+    const result = await call<{ error: { code: string } }>(app, "PUT", "/v1/recordings/rec_quota_index/segments/49", {
+      token,
+      raw: new Uint8Array([1, 2, 3]),
+      headers: {
+        "x-local-digest": "sha256_quota_index",
+        "x-segment-start-ms": "0",
+        "x-segment-end-ms": "1000",
+      },
+    });
+
+    expect(result.status).toBe(400);
+    expect(upstream.requests.length).toBe(0);
   });
 
   it("/healthz 只公布白名單與信任等級，不含金鑰", async () => {

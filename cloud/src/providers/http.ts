@@ -5,9 +5,11 @@
  * 逾時與重試若不統一，某一個 client 就會沒有上限地卡住或無限重試。
  * `fetch` 只允許出現在這個目錄與 google.ts（見 scripts/checkRules.mjs）。
  */
+export type FetchFailure = "timeout" | "network" | "upstream_redirect";
+
 export type FetchOutcome =
   | { readonly ok: true; readonly response: Response; readonly attempts: number }
-  | { readonly ok: false; readonly failure: "timeout" | "network"; readonly attempts: number };
+  | { readonly ok: false; readonly failure: FetchFailure; readonly attempts: number };
 
 export interface RetryPolicy {
   /** 單次嘗試的逾時；逾時就 abort，不讓請求掛到平台極限。 */
@@ -35,12 +37,17 @@ export async function upstreamFetch(
   policy: RetryPolicy,
 ): Promise<FetchOutcome> {
   const attempts = Math.max(1, Math.min(3, Math.trunc(policy.attempts)));
-  let failure: "timeout" | "network" = "network";
+  let failure: FetchFailure = "network";
   for (let attempt = 1; attempt <= attempts; attempt++) {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), Math.max(1, policy.timeoutMs));
     try {
-      const response = await fetchImpl(url, { ...init, signal: controller.signal });
+      const response = await fetchImpl(url, { ...init, redirect: "manual", signal: controller.signal });
+      // 3xx 不跟隨（不把金鑰或內容帶到下一站），而且重送只會再撞一次，所以不重試。
+      if ((response.status >= 300 && response.status < 400)) {
+        await response.body?.cancel();
+        return { ok: false, failure: "upstream_redirect", attempts: attempt };
+      }
       if (isRetryableStatus(response.status) && attempt < attempts) {
         // 先釋放失敗回應的 body，否則 workerd 會保留整段上游內容。
         await response.body?.cancel();

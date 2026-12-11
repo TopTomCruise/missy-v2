@@ -4,6 +4,7 @@ import { TranscriptionFailure } from "../../contract/gen/ts/missy/v2/transcripti
 import { Ephemeral } from "../src/ephemeral";
 import { createFakeProviders } from "../src/providers/index";
 import { createFakeLlmClient, FIXED_DRAFT_PLAN } from "../src/providers/llm";
+import { parseDraftPlan } from "../src/providers/opendesign";
 import { createFakeSttClient } from "../src/providers/stt";
 import { whitelistedSpecs, ZdrEndpoint } from "../src/providers/zdr";
 import { TraceId, WorkspaceId } from "../src/ids";
@@ -22,6 +23,25 @@ function llmEndpoint(): ZdrEndpoint {
 }
 
 describe("供應商介面與 ZDR 白名單", () => {
+  it("模型輸出的 USER／CONFIRMED 證據在 parser 就被丟掉，不整份拒收", () => {
+    const plan = parseDraftPlan({
+      summary: { conclusion: "測試", points: [] },
+      pending: [],
+      todos: [],
+      letters: [],
+      framework: { frameworkId: "meddic", name: "MEDDIC", version: 1, facets: [] },
+      evidence: [
+        { facetKey: "E", status: "evidence", point: "有原話" },
+        { facetKey: "M", status: "pending", point: "待查" },
+        { facetKey: "D", status: "user", point: "人補的" },
+        { facetKey: "C", status: "confirmed", point: "已確認" },
+      ],
+    });
+
+    expect(plan).not.toBeNull();
+    expect(plan?.evidence.map((item) => item.point)).toEqual(["有原話", "待查"]);
+  });
+
   it("只有白名單內的 endpoint／model／region 能建出 client", () => {
     expect(sttEndpoint().kind).toBe("stt");
     // 兩種信任等級都能建 client，但型別上分得出來：STT 走刪除保證，LLM 是 Tom 接受的風險。

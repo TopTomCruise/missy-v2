@@ -1,6 +1,8 @@
 import { beforeEach, describe, expect, it } from "vitest";
+import { FacetEvidenceStatus } from "../../contract/gen/ts/missy/v2/meddic_pb.js";
 import { SummarizeFailure } from "../../contract/gen/ts/missy/v2/summarization_pb.js";
 import { createFakeProviders } from "../src/providers/index";
+import { FIXED_DRAFT_PLAN, type DraftPlan } from "../src/providers/llm";
 import {
   BRAND_QINGHE,
   call,
@@ -16,6 +18,8 @@ import {
 
 const RECORDING = "rec_qinghe_20261211";
 const NEEDLE = "機密原話-不可落地-9f2c";
+
+type Mutable<T> = { -readonly [K in keyof T]: Mutable<T[K]> };
 
 describe("會後草稿", () => {
   // 全域 token 上限跨測試累計；每個測試從 0 開始，429 才是這個測試造成的。
@@ -69,6 +73,62 @@ describe("會後草稿", () => {
     // 完整逐字稿不上雲：摘要引用只有短摘錄，正文不存在任何欄位。
     expect(JSON.stringify(draft)).not.toContain(NEEDLE);
     expect(await storageContains(workspace, NEEDLE)).toBe(false);
+  });
+
+  it("模型不能把 MEDDIC 證據寫成 user／confirmed", async () => {
+    const plan = structuredClone(FIXED_DRAFT_PLAN) as Mutable<DraftPlan>;
+    plan.evidence.push(
+      { facetKey: "D", status: FacetEvidenceStatus.USER, point: "應該是使用者補的" },
+      { facetKey: "C", status: FacetEvidenceStatus.CONFIRMED, point: "應該是確認過的" },
+    );
+    const app = makeApp({ providers: createFakeProviders({ llm: { plan } }) });
+    const token = await tokenFor(uniqueWorkspace());
+
+    const draft = await createDraft(app, token, RECORDING);
+
+    expect(draft.evidence.map((item) => item.status)).toEqual([
+      "FACET_EVIDENCE_STATUS_EVIDENCE",
+      "FACET_EVIDENCE_STATUS_PENDING",
+    ]);
+    expect(draft.evidence.map((item) => item.point)).not.toContain("應該是使用者補的");
+    expect(draft.evidence.map((item) => item.point)).not.toContain("應該是確認過的");
+  });
+
+  it("摘錄只留 60 字；待查與待辦不存摘錄", async () => {
+    const marker = "TAIL-不可落地-摘錄尾巴";
+    const longExcerpt = "摘".repeat(70) + marker;
+    const plan = structuredClone(FIXED_DRAFT_PLAN) as Mutable<DraftPlan>;
+    for (const point of plan.summary.points) {
+      if (point.sourceRef) point.sourceRef.excerpt = longExcerpt;
+    }
+    for (const pending of plan.pending) {
+      if (pending.nearest) pending.nearest.excerpt = longExcerpt;
+    }
+    for (const todo of plan.todos) {
+      if (todo.sourceRef) todo.sourceRef.excerpt = longExcerpt;
+    }
+    for (const evidence of plan.evidence) {
+      for (const ref of evidence.sourceRefs ?? []) ref.excerpt = longExcerpt;
+    }
+    const app = makeApp({ providers: createFakeProviders({ llm: { plan } }) });
+    const token = await tokenFor(uniqueWorkspace());
+
+    const draft = await createDraft(app, token, RECORDING);
+
+    const point = draft.summary.points.find((item) => item.sourceRef !== undefined);
+    expect(point?.sourceRef?.excerpt).toHaveLength(60);
+    expect(point?.sourceRef?.excerpt).toBe("摘".repeat(60));
+    const evidence = draft.evidence.find((item) => item.facetKey === "E");
+    expect(evidence?.sourceRefs[0]?.excerpt).toHaveLength(60);
+    const pending = draft.pending.find((item) => item.questionKey === "budget_owner") as
+      | (typeof draft.pending)[number] & { nearestSourceRef?: { excerpt?: string } }
+      | undefined;
+    expect(pending?.nearestSourceRef?.excerpt ?? "").toBe("");
+    const todo = draft.todos.find((item) => item.text.includes("POS 欄位對照表")) as
+      | (typeof draft.todos)[number] & { sourceRef?: { excerpt?: string } }
+      | undefined;
+    expect(todo?.sourceRef?.excerpt ?? "").toBe("");
+    expect(JSON.stringify(draft)).not.toContain(marker);
   });
 
   it("待辦只有日期時不帶時刻", async () => {

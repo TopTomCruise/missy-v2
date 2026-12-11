@@ -19,6 +19,12 @@ export interface QuotaSpend {
 
 export type QuotaResult = { readonly ok: true } | { readonly ok: false; readonly details: QuotaDetails };
 
+export interface QuotaSettle {
+  /** 實際用量 − 預留量；可為負（退還多扣的分鐘）。 */
+  readonly audioMsDelta: number;
+  readonly nowMs: number;
+}
+
 /** 固定名字：全域只有這一個 counter，不需要列舉或探索。 */
 export const DIRECTORY_OBJECT_NAME = "directory";
 
@@ -68,6 +74,28 @@ export class DirectoryDO extends DurableObject<Env> {
         usedTokens + input.tokens,
       );
       return { ok: true };
+    });
+  }
+
+  /**
+   * 以實際音訊長度結算：只調整音訊，不重新擋一次（轉寫已完成，不能事後丟掉）。
+   * 下限夾在 0，避免偽造的負數洗掉別人的用量。
+   */
+  async settle(input: QuotaSettle): Promise<void> {
+    const day = new Date(input.nowMs).toISOString().slice(0, 10);
+    this.ctx.storage.transactionSync(() => {
+      const row = this.ctx.storage.sql.exec("SELECT audio_ms, tokens FROM quota_day WHERE day = ?", day).toArray()[0] as
+        | QuotaRow
+        | undefined;
+      const usedAudio = row?.audio_ms ?? 0;
+      const usedTokens = row?.tokens ?? 0;
+      this.ctx.storage.sql.exec(
+        `INSERT INTO quota_day (day, audio_ms, tokens) VALUES (?, ?, ?)
+         ON CONFLICT (day) DO UPDATE SET audio_ms = excluded.audio_ms, tokens = excluded.tokens`,
+        day,
+        Math.max(0, usedAudio + Math.trunc(input.audioMsDelta)),
+        usedTokens,
+      );
     });
   }
 }

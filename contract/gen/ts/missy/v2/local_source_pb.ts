@@ -51,7 +51,7 @@ export type LocalSourceRef = Message<"missy.v2.LocalSourceRef"> & {
 
   /**
    * Q3 定案：換手機時保留摘要與 MEDDIC 引用的那一句，來源面板才顯示得出當時的摘錄。
-   * 這是短摘錄（一句），不是完整逐字稿；待辦與待查的引用留空。
+   * 這是短摘錄（一句，上限 60 字），不是完整逐字稿；待辦與待查的引用留空。
    *
    * @generated from field: string excerpt = 6;
    */

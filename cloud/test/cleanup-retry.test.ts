@@ -1,6 +1,8 @@
 import { env, evictDurableObject, runDurableObjectAlarm, runInDurableObject } from "cloudflare:test";
 import { describe, expect, it, vi } from "vitest";
 
+import { Ephemeral } from "../src/ephemeral";
+import { TraceId, WorkspaceId } from "../src/ids";
 import { createFakeProviders } from "../src/providers/index";
 import { createSonioxSttClient } from "../src/providers/stt";
 import { whitelistedSpecs, ZdrEndpoint } from "../src/providers/zdr";
@@ -46,6 +48,14 @@ function workspaceStub(workspace: string) {
   return env.WORKSPACE.get(env.WORKSPACE.idFromName(workspace));
 }
 
+/** 把待刪紀錄推回 31 分鐘前，模擬「請求已完成／已中止，alarm 到期」。 */
+async function makeCleanupDue(workspace: string): Promise<void> {
+  await runInDurableObject(workspaceStub(workspace), (_instance, state) => {
+    const past = new Date(Date.now() - 31 * 60_000).toISOString();
+    state.storage.sql.exec("UPDATE pending_cleanup SET created_at = ?", past);
+  });
+}
+
 /** 假上游刪除回應：轉寫已刪（404 也算刪掉），檔案回 204。 */
 function stubCleanupFetch(): void {
   vi.stubGlobal("fetch", async (input: RequestInfo | URL) => {
@@ -72,6 +82,93 @@ async function uploadWithFailingCleanup(app: ReturnType<typeof makeApp>, token: 
 }
 
 describe("上游刪除待辦（DO alarm）", () => {
+  it("Soniox 資源建立當下就登記待刪，成功刪除才銷帳", async () => {
+    const events: string[] = [];
+    const ledger = {
+      track: async (resource: string, externalId: string) => {
+        events.push(`track:${resource}:${externalId}`);
+      },
+      clear: async (resource: string, externalId: string) => {
+        events.push(`clear:${resource}:${externalId}`);
+      },
+    };
+    const upstream = fakeUpstream((request) => {
+      if (request.method === "POST" && request.path === "/v1/files") return { json: { id: "file_created" } };
+      if (request.method === "POST" && request.path === "/v1/transcriptions") {
+        expect(events).toContain("track:file:file_created");
+        return { json: { id: "tr_created" } };
+      }
+      if (request.method === "GET" && request.path === "/v1/transcriptions/tr_created") {
+        expect(events).toContain("track:transcription:tr_created");
+        return { json: { status: "completed", audio_duration_ms: 600_000 } };
+      }
+      if (request.method === "GET" && request.path === "/v1/transcriptions/tr_created/transcript") {
+        return { json: { text: "測試逐字稿" } };
+      }
+      if (request.method === "DELETE") return { status: 204 };
+      return { status: 404, json: {} };
+    });
+    const client = createSonioxSttClient(sonioxEndpoint(), {
+      apiKey: API_KEY,
+      fetch: upstream.fetch,
+      pollIntervalMs: 1,
+      retryDelayMs: 1,
+    });
+
+    const result = await client.transcribe({
+      workspaceId: WorkspaceId.trust("ws_qinghe"),
+      traceId: TraceId.trust("trace_cleanup_track"),
+      audio: Ephemeral.seal(new Uint8Array([1, 2, 3])),
+      index: 0,
+      startMs: 0,
+      endMs: 600_000,
+      hints: [],
+      cleanup: ledger,
+    });
+
+    expect(result.ok).toBe(true);
+    expect(events).toEqual([
+      "track:file:file_created",
+      "track:transcription:tr_created",
+      "clear:transcription:tr_created",
+      "clear:file:file_created",
+    ]);
+  });
+
+  it("請求中止後已建立的資源仍留在 DO，alarm 會接手", async () => {
+    const fake = createFakeProviders();
+    const app = makeApp({
+      providers: {
+        stt: {
+          async transcribe(input) {
+            await input.cleanup?.track("file", "file_aborted");
+            await input.cleanup?.track("transcription", "tr_aborted");
+            throw new Error("client disconnected");
+          },
+        },
+        llm: fake.llm,
+      },
+    });
+    const workspace = uniqueWorkspace();
+    const token = await tokenFor(workspace);
+
+    const crashed = await call(app, "PUT", "/v1/recordings/rec_cleanup_abort/segments/0", {
+      token,
+      raw: new Uint8Array([1, 2, 3]),
+      headers: {
+        "x-local-digest": "sha256_cleanup_abort",
+        "x-segment-start-ms": "0",
+        "x-segment-end-ms": "1000",
+      },
+    });
+    expect(crashed.status).toBe(500);
+
+    const rows = await pendingCleanupRows(workspace);
+    expect(rows.map((row) => row.externalId).sort()).toEqual(["file_aborted", "tr_aborted"]);
+    const alarm = await runInDurableObject(workspaceStub(workspace), (_instance, state) => state.storage.getAlarm());
+    expect(alarm).not.toBeNull();
+  });
+
   it("第一次刪除全失敗：逐字稿照回，id 記進 DO；alarm 重試成功後清掉（404 視為已刪）", async () => {
     const upstream = fakeUpstream(failingDeleteReplies);
     const app = appWithDeletes(upstream.fetch);
@@ -86,6 +183,7 @@ describe("上游刪除待辦（DO alarm）", () => {
     ]);
     const scheduled = await runInDurableObject(workspaceStub(workspace), (_instance, state) => state.storage.getAlarm());
     expect(scheduled).not.toBeNull();
+    await makeCleanupDue(workspace);
 
     stubCleanupFetch();
     try {

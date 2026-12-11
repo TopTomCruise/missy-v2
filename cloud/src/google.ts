@@ -34,7 +34,11 @@ export function googleJwksFromNetwork(fetchImpl: typeof fetch = fetch): () => Pr
   return async () => {
     const now = Date.now();
     if (cached !== null && now - cached.fetchedAt < 60 * 60_000) return cached.value;
-    const response = await fetchImpl(GOOGLE_JWKS_URL);
+    const response = await fetchImpl(GOOGLE_JWKS_URL, { redirect: "manual" });
+    if ((response.status >= 300 && response.status < 400)) {
+      await response.body?.cancel();
+      throw new ApiError("internal", "Google 簽章金鑰端點回轉址，已拒絕跟隨", { status: 500 });
+    }
     if (!response.ok) throw new ApiError("internal", "讀不到 Google 簽章金鑰", { status: 500 });
     const value = (await response.json()) as unknown;
     cached = { fetchedAt: now, value };

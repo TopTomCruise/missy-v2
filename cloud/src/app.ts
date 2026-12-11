@@ -27,7 +27,7 @@ import {
 } from "./ids";
 import { logRequest, type RouteName } from "./log";
 import { createProviders, type Providers } from "./providers/index";
-import type { CleanupReport, SpeakerSegment } from "./providers/stt";
+import type { CleanupLedger, SpeakerSegment } from "./providers/stt";
 import { whitelistedSpecs } from "./providers/zdr";
 
 type AppEnv = {
@@ -106,6 +106,24 @@ function segmentsJson(segments: readonly SpeakerSegment[]): unknown[] {
   }));
 }
 
+/** 日誌只記模板，不記原始 pathname（避免把 id、token 或客戶資料寫進日誌）。 */
+const ROUTE_PATH: Record<RouteName, string> = {
+  health: "/healthz",
+  google_session: "/v1/auth/google",
+  dev_session: "/v1/dev/session",
+  segment_put: "/v1/recordings/:recordingId/segments/:index",
+  transcription_get: "/v1/recordings/:recordingId/transcription",
+  draft_create: "/v1/recordings/:recordingId/draft",
+  draft_get: "/v1/drafts/:draftId",
+  letter_edit: "/v1/letters/:letterId/edits",
+  letter_attachment_edit: "/v1/letters/:letterId/attachments",
+  letter_rewrite: "/v1/letters/:letterId/rewrite",
+  pending_answer: "/v1/pending/:pendingId/answers",
+  todo_action: "/v1/todos/:todoId/actions",
+  suggestion_decision: "/v1/suggestions/:suggestionId/decisions",
+  unmatched: "unmatched",
+};
+
 const FIELD_BY_NAME: Record<string, LetterField> = {
   subject: LetterField.SUBJECT,
   body: LetterField.BODY,
@@ -116,6 +134,12 @@ const FIELD_BY_NAME: Record<string, LetterField> = {
 };
 
 const MAX_AUDIO_BYTES = 25 * 1024 * 1024;
+/** 單段名義上限；同時用來限制客戶端宣告的時間範圍與配額預留。 */
+const MAX_SEGMENT_MS = 10 * 60_000;
+/** m4a/AAC 可解碼音訊的保守最低位元率；bytes×8／4 kbps 是時長的證明上界。 */
+const AUDIO_BITS_PER_SECOND_FLOOR = 4_000;
+/** dev 登入只能簽自己的命名空間；Google 帳號固定是 ws_g（見 google.ts），兩者不能混用。 */
+const DEV_WORKSPACE_PREFIX = "ws_dev_";
 
 function jsonResponse(body: unknown, status: number): Response {
   return new Response(JSON.stringify(body), {
@@ -142,6 +166,11 @@ function estimateTokens(text: string): number {
   return Math.ceil(text.length / 4) + 800;
 }
 
+/** 不信任客戶端的 start／end：先依位元組數預留可證上界，取回後再用實際長度結算。 */
+function audioReservationMs(bytes: number): number {
+  return Math.max(1, Math.min(MAX_SEGMENT_MS, Math.ceil((bytes * 8 * 1000) / AUDIO_BITS_PER_SECOND_FLOOR)));
+}
+
 function mapSummarizeFailure(failure: SummarizeFailure): ApiError {
   return failure === SummarizeFailure.INPUT_REJECTED
     ? new ApiError("bad_request", "上游拒絕了這份輸入")
@@ -163,13 +192,14 @@ export function createApp(overrides: Partial<AppDeps> = {}): Hono<AppEnv> {
     const started = deps.now();
     await next();
     c.header("x-trace-id", c.get("traceId"));
+    const route = (c.get("route") as RouteName | undefined) ?? "unmatched";
     logRequest({
       evt: "request",
       traceId: c.get("traceId"),
       workspaceId: (c.get("ctx") as WorkspaceContext | undefined)?.workspaceId ?? null,
-      route: (c.get("route") as RouteName | undefined) ?? "health",
+      route,
       method: c.req.method,
-      path: new URL(c.req.url).pathname,
+      path: ROUTE_PATH[route],
       status: c.res.status,
       latencyMs: Math.max(0, deps.now() - started),
       errorClass: c.get("errorClass"),
@@ -220,9 +250,16 @@ export function createApp(overrides: Partial<AppDeps> = {}): Hono<AppEnv> {
     if (!result.ok) throw ApiError.quota(result.details);
   };
 
+  /** 上游回報實際音訊長度後結算：多退少補，但不因事後補扣而把已完成的轉寫丟掉。 */
+  const settleAudioQuota = async (c: Context<AppEnv>, reservedMs: number, actualMs: number | null): Promise<void> => {
+    if (actualMs === null || actualMs === reservedMs) return;
+    await directoryObject(c).settle({ audioMsDelta: actualMs - reservedMs, nowMs: deps.now() });
+  };
+
   // 只回白名單與信任等級（zdr／owner-accepted-risk）；沒有任何金鑰或客戶內容。
-  app.get("/healthz", (c) =>
-    jsonResponse(
+  app.get("/healthz", (c) => {
+    c.set("route", "health");
+    return jsonResponse(
       {
         ok: true,
         providers: whitelistedSpecs().map((spec) => ({
@@ -234,8 +271,8 @@ export function createApp(overrides: Partial<AppDeps> = {}): Hono<AppEnv> {
         })),
       },
       200,
-    ),
-  );
+    );
+  });
 
   /**
    * 本機開發用登入：只發 HMAC dev token，`ENV !== "local"` 一律 404。
@@ -246,7 +283,10 @@ export function createApp(overrides: Partial<AppDeps> = {}): Hono<AppEnv> {
     if (c.env.ENV !== "local") throw ApiError.notFound("找不到這個端點");
     const body = (await c.req.json()) as Record<string, unknown>;
     const workspaceId = WorkspaceId.parse(body["workspaceId"] ?? body["workspace_id"]);
-    if (!workspaceId) throw ApiError.badRequest("workspaceId 格式不正確（例：ws_qinghe）");
+    if (!workspaceId) throw ApiError.badRequest("workspaceId 格式不正確（例：ws_dev_qinghe）");
+    if (!workspaceId.startsWith(DEV_WORKSPACE_PREFIX)) {
+      throw ApiError.badRequest(`dev 登入只能使用 ${DEV_WORKSPACE_PREFIX} 開頭的 workspace`);
+    }
     const deviceIdRaw = body["deviceId"] ?? body["device_id"];
     const deviceId = deviceIdRaw === undefined ? null : DeviceId.parse(deviceIdRaw);
     if (deviceIdRaw !== undefined && !deviceId) throw ApiError.badRequest("deviceId 格式不正確（例：device_record_phone）");
@@ -290,23 +330,15 @@ export function createApp(overrides: Partial<AppDeps> = {}): Hono<AppEnv> {
     const recordingId = RecordingId.parse(c.req.param("recordingId"));
     if (!recordingId) throw ApiError.badRequest("recording_id 格式不正確");
     const index = Number.parseInt(c.req.param("index"), 10);
-    if (!Number.isInteger(index) || index < 0) throw ApiError.badRequest("segment index 格式不正確");
+    if (!Number.isInteger(index) || index < 0 || index > 48) throw ApiError.badRequest("segment index 超出範圍");
     const digest = c.req.header("x-local-digest");
     if (!digest || !isSafeIdPart(digest)) throw ApiError.badRequest("缺少 x-local-digest（手機本地檔案摘要）");
     const startMs = intHeader(c, "x-segment-start-ms");
     const endMs = intHeader(c, "x-segment-end-ms");
     if (endMs <= startMs) throw ApiError.badRequest("segment 時間範圍不合法");
+    if (endMs - startMs > MAX_SEGMENT_MS) throw ApiError.badRequest("單段音訊超過 10 分鐘");
 
     const stub = durableObject(c);
-    /** 最終刪不掉的上游資源只交 id 給 DO，用 alarm 退避重試；逐字稿照常回手機。 */
-    const rememberPendingCleanup = async (cleanup: CleanupReport): Promise<void> => {
-      if (cleanup.pendingTranscriptionId === null && cleanup.pendingFileId === null) return;
-      await stub.recordPendingCleanup(ctx, {
-        transcriptionId: cleanup.pendingTranscriptionId,
-        fileId: cleanup.pendingFileId,
-        createdAt: new Date(deps.now()).toISOString(),
-      });
-    };
     // 已經轉好的段落重送時不再呼叫 STT、也不重複扣音訊分鐘（離線重送冪等）。
     const existing = await stub.peekSegment(ctx, recordingId, index);
     if (existing?.state === SegmentState.TRANSCRIBED) {
@@ -334,7 +366,12 @@ export function createApp(overrides: Partial<AppDeps> = {}): Hono<AppEnv> {
 
     // 先把供應商建起來（缺金鑰會是設定錯誤），再扣額度：不讓設定壞掉也吃掉當日分鐘數。
     const providers = providersFor(c.env);
-    await spendQuota(c, { audioMs: endMs - startMs, tokens: 0 });
+    const reservedMs = audioReservationMs(bytes.byteLength);
+    await spendQuota(c, { audioMs: reservedMs, tokens: 0 });
+    const cleanup: CleanupLedger = {
+      track: (resource, externalId) => stub.trackPendingCleanup(ctx, resource, externalId),
+      clear: (resource, externalId) => stub.clearPendingCleanup(ctx, resource, externalId),
+    };
     const result = await providers.stt.transcribe({
       workspaceId: ctx.workspaceId,
       traceId: c.get("traceId"),
@@ -343,9 +380,10 @@ export function createApp(overrides: Partial<AppDeps> = {}): Hono<AppEnv> {
       startMs,
       endMs,
       hints,
+      cleanup,
     });
-    // 先記待刪 id 再寫段落進度：就算後面的 DO 寫入失敗，上游刪除也不會只留在日誌。
-    await rememberPendingCleanup(result.cleanup);
+    // Soniox 回報實際長度後多退少補；沒有回報就保留保守預留。
+    await settleAudioQuota(c, reservedMs, result.audioMs);
     if (!result.ok) {
       const segment = await stub.ingestSegment(ctx, {
         recordingId,

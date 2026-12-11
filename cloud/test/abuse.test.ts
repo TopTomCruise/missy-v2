@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { createFakeProviders } from "../src/providers/index";
 import { FIXED_DRAFT_PLAN } from "../src/providers/llm";
 import { signSessionToken, verifySessionToken, MIN_SECRET_LENGTH } from "../src/auth";
@@ -114,7 +114,7 @@ describe("濫用測試", () => {
     const request = new Request("https://missy.test/v1/dev/session", {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ workspaceId: "ws_qinghe" }),
+      body: JSON.stringify({ workspaceId: "ws_dev_secret_check" }),
     });
     const response = await app.fetch(request, stagingEnv as typeof env);
     expect(response.status).toBe(404);
@@ -127,12 +127,47 @@ describe("濫用測試", () => {
     const request = new Request("https://missy.test/v1/dev/session", {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ workspaceId: "ws_qinghe" }),
+      body: JSON.stringify({ workspaceId: "ws_dev_secret_check" }),
     });
 
     const response = await app.fetch(request, envWithoutEnv as unknown as typeof env);
     expect(response.status).toBe(404);
     expect(await response.text()).not.toContain("m1.");
+  });
+
+  it("dev 登入只能簽 ws_dev_，不能碰 Google 的 ws_g 命名空間", async () => {
+    const app = makeApp();
+    const login = (workspaceId: string) =>
+      call<{ token?: string; error?: { code: string } }>(app, "POST", "/v1/dev/session", { json: { workspaceId } });
+
+    expect((await login("ws_g0123456789abcdef01234567")).status).toBe(400);
+    expect((await login("ws_qinghe")).status).toBe(400);
+    const dev = await login("ws_dev_abuse");
+    expect(dev.status).toBe(200);
+    expect(dev.body.token).toMatch(/^m1\./);
+  });
+
+  it("日誌只記路由模板，不記原始 pathname", async () => {
+    const app = makeApp();
+    const token = await tokenFor(uniqueWorkspace());
+    const logs: string[] = [];
+    const spy = vi.spyOn(console, "log").mockImplementation((line: unknown) => {
+      logs.push(String(line));
+    });
+    try {
+      await callStatus(app, "GET", "/v1/drafts/draft_secret_123", { token });
+      await callStatus(app, "GET", "/v1/not-a-route/secret_123", { token });
+    } finally {
+      spy.mockRestore();
+    }
+
+    const events = logs
+      .map((line) => JSON.parse(line) as { evt: string; route: string; path: string })
+      .filter((event) => event.evt === "request");
+    expect(events.find((event) => event.route === "draft_get")?.path).toBe("/v1/drafts/:draftId");
+    expect(events.find((event) => event.route === "unmatched")?.path).toBe("unmatched");
+    expect(logs.some((entry) => entry.includes("draft_secret_123"))).toBe(false);
+    expect(logs.some((entry) => entry.includes("secret_123"))).toBe(false);
   });
 
   it("密鑰未設定或太短時，簽發與驗證一律拒絕", async () => {
@@ -158,7 +193,7 @@ describe("濫用測試", () => {
         new Request("https://missy.test/v1/dev/session", {
           method: "POST",
           headers: { "content-type": "application/json" },
-          body: JSON.stringify({ workspaceId: "ws_qinghe" }),
+          body: JSON.stringify({ workspaceId: "ws_dev_secret_check" }),
         }),
         broken,
       );

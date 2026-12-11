@@ -8,6 +8,7 @@ import { Ephemeral } from "../src/ephemeral";
 import { BrandId, TraceId, WorkspaceId } from "../src/ids";
 import { FIXED_DRAFT_PLAN } from "../src/providers/llm";
 import { createOpendesignLlmClient } from "../src/providers/opendesign";
+import { upstreamFetch } from "../src/providers/http";
 import { createSonioxSttClient } from "../src/providers/stt";
 import { whitelistedSpecs, ZdrEndpoint } from "../src/providers/zdr";
 import { fakeUpstream, type FakeReply, type RecordedRequest } from "./fake-upstream";
@@ -364,5 +365,27 @@ describe("opendesign deepseek-v4.1-flash", () => {
     });
     expect(incompleteResult.ok).toBe(false);
     if (!incompleteResult.ok) expect(incompleteResult.failure).toBe(SummarizeFailure.INPUT_REJECTED);
+  });
+});
+
+describe("外呼轉址", () => {
+  it("3xx 不跟隨、不重試，分類 upstream_redirect", async () => {
+    let calls = 0;
+    let redirect: RequestInit["redirect"];
+    const fake = async (_input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
+      calls += 1;
+      redirect = init?.redirect;
+      return new Response(null, { status: 302, headers: { location: "https://evil.example/next" } });
+    };
+
+    const outcome = await upstreamFetch(fake as typeof fetch, "https://api.soniox.com/v1/files", {}, {
+      timeoutMs: 1_000,
+      attempts: 3,
+      retryDelayMs: 0,
+    });
+
+    expect(redirect).toBe("manual");
+    expect(calls).toBe(1);
+    expect(outcome).toEqual({ ok: false, failure: "upstream_redirect", attempts: 1 });
   });
 });

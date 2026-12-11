@@ -6,6 +6,7 @@ import type { ZdrEndpoint } from "./zdr";
  * 這個檔案刻意不碰 `Ephemeral`／逐字稿型別，讓 Durable Object 也能 import（DO 不得處理正文）。
  */
 export type CleanupState = "deleted" | "failed" | "skipped";
+export type CleanupResource = "transcription" | "file";
 
 export interface CleanupOutcome {
   readonly state: CleanupState;

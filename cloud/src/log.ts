@@ -21,7 +21,8 @@ export type RouteName =
   | "letter_rewrite"
   | "pending_answer"
   | "todo_action"
-  | "suggestion_decision";
+  | "suggestion_decision"
+  | "unmatched";
 
 export interface LogEvent {
   readonly evt: "request";
