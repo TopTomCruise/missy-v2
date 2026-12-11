@@ -694,8 +694,8 @@ const STATES = [
   ST('D13F', 'D', 'MEDDIC 點進度條 → 面向輸入框', 5, '點 MEDDIC 證據條的某一格。', '同 D3。',
     '捲到該面向並直接打開輸入框：待查面向是補資料的輸入框；已有依據的面向是「確認無誤／補充說明」輸入框。', '同 D3；補充寫成 brandFact(source: user)。'),
 
-  ST('D5', 'T', '待辦卡', 5, '切到「待辦」分頁。', '右滑／按「加入待辦」→ 已加入；左滑／「稍後」→ D5L；滑一半 → D5H；長按／⋯ → D5M；點卡 → 原地展開原話。',
-    '每張：待辦、期限、時間碼、⋯、「稍後」「加入待辦」。期限待確認的卡下方放快捷回覆「這週五前」「下週一前」和「其他」。',
+  ST('D5', 'T', '待辦卡', 5, '切到「待辦」分頁。', '右滑／按「加入待辦」→ 已加入；左滑／「稍後」→ D5L；「移除」→ D6；滑一半 → D5H；長按／⋯ → D5M；點卡 → 原地展開原話。',
+    '每張：待辦、期限、時間碼、⋯、外框次要鈕「稍後」「移除」、主鈕「加入待辦」（全卡只有這顆實心）。期限待確認的卡下方放快捷回覆「這週五前」「下週一前」和「其他」。',
     '雲端：todoCards[{id, text, dueDate?, sourceRef, state, acceptsInput, quickReplies[]}]；動作帶 clientMutationId。'),
   ST('D5H', 'T', '待辦卡滑一半', 5, '拖動沒過 40% 就放開（超過 48px）。', '點露出的動作 → 執行；點卡或拖回 → 收回。',
     '卡停在 128dp 處，露出「稍後 · 下週一（12月14日）09:00」（左滑）或「加入待辦」（右滑）。', '同 D5。'),
@@ -708,7 +708,7 @@ const STATES = [
   ST('D5M', 'T', '長按更多動作', 5, '長按卡 400ms，或按 ⋯。', '選一項或關閉。', '底部面板：移除這張待辦卡（4 秒復原）、看原話。', '—'),
   ST('D5X', 'T', '雲端收卡：「已收掉」章', 5, '不是你在這裡操作造成的變化（例如在別處完成）。', '章彈入 200ms＋停 600ms 後列收起 320ms。',
     '卡上蓋「已收掉」章，再收卡；不無聲消失。', '雲端：同步推送 todo.state=done（他處），附 revision。'),
-  ST('D6', 'T', '移除後 4 秒內可復原', 5, '更多動作 →「移除」。', '4 秒內「復原」→ 回原位；逾時消失；原因膠囊選填。',
+  ST('D6', 'T', '移除後 4 秒內可復原', 5, '卡片底部「移除」，或更多動作 →「移除」。', '4 秒內「復原」→ 回原位；逾時消失；原因膠囊選填。',
     '卡立即收起；快訊「已移除這張待辦卡」＋「復原」＋倒數條；上方 3 顆選填原因膠囊。', '雲端：Suppression(projectionKey, entityId, revision)、reason?。4 秒內是否先不送出 <span class="tbd">待 Tom 確認</span>。'),
   ST('D12', 'T', '都處理好了', 5, '待查都補了、待辦都處理了、信稿已寄出或已看。', '返回首頁：決定卡收掉。', '摘要頂端綠色收據；首頁卡疊不再有這張。', '雲端：draft.state=handled（由待決實體推導）。'),
 
@@ -1104,7 +1104,7 @@ function todoCard(t) {
       <div class="task-meta">${due}${tc(t.tc)}</div>
       ${t.id === 't2' && S.t2due ? `<div class="t-meta">${no('已依你的回覆改期限')}</div>` : ''}
       ${S.expand.has(t.id) ? `<div class="in-exp" style="padding:12px"><div class="quote">「${no(t.quote)}」</div></div>` : ''}
-      <div class="acts-row"><button class="pill" data-act="tray" data-kind="todo" data-id="${t.id}" data-dir="l">稍後</button><button class="pill ${firstOpen === t ? 'ink' : ''}" data-act="tray" data-kind="todo" data-id="${t.id}" data-dir="r">加入待辦</button></div>
+      <div class="acts-row"><button class="pill" data-act="tray" data-kind="todo" data-id="${t.id}" data-dir="l">稍後</button><button class="pill" data-act="removeTodo" data-id="${t.id}" aria-label="移除這張待辦卡">移除</button><button class="pill ${firstOpen === t ? 'ink' : ''}" data-act="tray" data-kind="todo" data-id="${t.id}" data-dir="r">加入待辦</button></div>
       ${S.stamp === t.id ? '<div class="stamp"><span>已收掉</span></div>' : ''}
     </div>`;
   const under = t.quick && !S.t2due ? `<div class="quick-under" data-fk="qu-${t.id}">${t.quick.map(v => `<button class="hit48" data-act="quickReply" data-id="${t.id}" data-v="${v}"><span class="sugg-vis">${v}</span></button>`).join('')}${S.other === t.id ? '' : `<button class="hit48" data-act="other" data-id="${t.id}"><span class="sugg-vis">其他</span></button>`}</div>` : '';
