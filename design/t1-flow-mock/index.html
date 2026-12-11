@@ -682,7 +682,7 @@ const STATES = [
     '雲端：summary{conclusion, points[{text, sourceRef?, pendingId?}]}、pending[{id, reason, nearestSourceRef, status}]。'),
   ST('D3', 'D', '待查原地長成輸入框', 5, '點待查區塊或待查進度條的那一格。', '快捷選項或送出 → Missy 套用中 → D3S；再點收合。',
     '待查區塊原地長成輸入框（200ms、圓角 20、最多 5 行內捲）：快捷選項「確認無誤」「改成我知道的」「這場沒談到」「不用再問」＋自由輸入＋送出鈕。「改成我知道的」把原句放進輸入框讓你改，不跳頁。「這場沒談到」只代表這一場，短提示「下次開會再提醒你」，下一場 Missy 可以再提醒；「不用再問」代表你判斷這題不重要，之後同一品牌不再追問，短提示「之後不再問這題」＋4 秒復原，證據條該格畫缺口、不算有依據。快捷選項和自己打字效力相同，都交給 Missy 處理。300ms 內套用完成就不顯示「正在套用」，避免一閃而過。',
-    '本機：未送出的文字（跟著這段持久化）。送出：pendingAnswer{pendingId, kind: quick|text, text, clientMutationId}；「這場沒談到」＝scope: meeting；「不用再問」＝brandSuppression{brandId, questionKey}，復原時撤回。'),
+    '本機：未送出的文字（跟著這段持久化）。送出：PendingAnswer{pending_id, kind: CONFIRM／TEXT／NOT_DISCUSSED／NEVER_ASK_AGAIN, text, mutation}；「這場沒談到」只改這一場狀態、不建事實；「不用再問」另建 PendingQuestionSuppression{brand_id, question_key}，復原時撤回。'),
   ST('D3S', 'D', '已補（你補的）', 5, 'Missy 套用完你的回覆。', '—（之後摘要、MEDDIC、信稿引用同一筆）。',
     '該段改成新句子（Missy 改的部分淡紫底）＋「已補」「你補的」兩個 chip＋你補的原文＋「已存成晴禾選品的資料，之後可以引用」。同一筆待查在 MEDDIC、信稿一起變已補；進度條格子變墨色。',
     '雲端：brandFact{id, brandId, text, source: user, pendingId, createdAt}（回存，可再引用）；pending.status=resolved。'),
@@ -988,7 +988,7 @@ function filledBlock(q, where) {
   const f = S.fill[q];
   const what = f.how === 'text' ? `你補的：${esc(f.text)}` : f.how === 'confirm' ? '你確認這句沒問題' : f.how === 'skip' ? '你說這題不重要' : '你說這場沒談到';
   const after = f.how === 'skip' ? '之後晴禾選品不再問這題' : f.how === 'none' ? '只代表這一場，下次開會再提醒你' : '已存成晴禾選品的資料，之後可以引用';
-  const chips = f.how === 'skip' ? '<span class="chip chip-sunk">不再問</span>' : '<span class="chip chip-done">已補</span><span class="chip chip-ink">你補的</span>';
+  const chips = f.how === 'skip' ? '<span class="chip chip-sunk">不再問</span>' : f.how === 'none' ? '<span class="chip chip-sunk">這場沒談到</span>' : '<span class="chip chip-done">已補</span><span class="chip chip-ink">你補的</span>';
   return `<div class="filled"><div class="dcard-head">${chips}</div>
     <div class="t-meta" style="color:var(--ink)">${what}</div><div class="t-meta">${no(after)}</div>
     <div><button class="pill" data-act="refill" data-q="${q}" data-where="${where}">改這筆</button></div></div>`;
