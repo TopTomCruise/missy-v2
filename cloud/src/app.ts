@@ -238,8 +238,8 @@ export function createApp(overrides: Partial<AppDeps> = {}): Hono<AppEnv> {
   const directoryObject = (c: Context<AppEnv>) =>
     c.env.DIRECTORY.get(c.env.DIRECTORY.idFromName(DIRECTORY_OBJECT_NAME));
 
-  /** 全域每日上限（不是每 workspace）：跨租戶累計，超過回現有 429 信封。 */
-  const spendQuota = async (c: Context<AppEnv>, spend: { audioMs: number; tokens: number }): Promise<void> => {
+  /** 全域每日上限（不是每 workspace）：跨租戶累計，超過回現有 429 信封。回傳預留日桶收據。 */
+  const spendQuota = async (c: Context<AppEnv>, spend: { audioMs: number; tokens: number }): Promise<string> => {
     const result = await directoryObject(c).spend({
       audioMs: spend.audioMs,
       tokens: spend.tokens,
@@ -248,12 +248,19 @@ export function createApp(overrides: Partial<AppDeps> = {}): Hono<AppEnv> {
       nowMs: deps.now(),
     });
     if (!result.ok) throw ApiError.quota(result.details);
+    return result.day;
   };
 
   /** 上游回報實際音訊長度後結算：多退少補，但不因事後補扣而把已完成的轉寫丟掉。 */
-  const settleAudioQuota = async (c: Context<AppEnv>, reservedMs: number, actualMs: number | null): Promise<void> => {
+  const settleAudioQuota = async (
+    c: Context<AppEnv>,
+    reservedDay: string,
+    reservedMs: number,
+    actualMs: number | null,
+  ): Promise<void> => {
     if (actualMs === null || actualMs === reservedMs) return;
-    await directoryObject(c).settle({ audioMsDelta: actualMs - reservedMs, nowMs: deps.now() });
+    // 結算綁預留當時的日桶；跨午夜也不把退款／補扣記到新的一天。
+    await directoryObject(c).settle({ day: reservedDay, audioMsDelta: actualMs - reservedMs });
   };
 
   // 只回白名單與信任等級（zdr／owner-accepted-risk）；沒有任何金鑰或客戶內容。
@@ -367,7 +374,7 @@ export function createApp(overrides: Partial<AppDeps> = {}): Hono<AppEnv> {
     // 先把供應商建起來（缺金鑰會是設定錯誤），再扣額度：不讓設定壞掉也吃掉當日分鐘數。
     const providers = providersFor(c.env);
     const reservedMs = audioReservationMs(bytes.byteLength);
-    await spendQuota(c, { audioMs: reservedMs, tokens: 0 });
+    const reservedDay = await spendQuota(c, { audioMs: reservedMs, tokens: 0 });
     const cleanup: CleanupLedger = {
       track: (resource, externalId) => stub.trackPendingCleanup(ctx, resource, externalId),
       clear: (resource, externalId) => stub.clearPendingCleanup(ctx, resource, externalId),
@@ -383,7 +390,7 @@ export function createApp(overrides: Partial<AppDeps> = {}): Hono<AppEnv> {
       cleanup,
     });
     // Soniox 回報實際長度後多退少補；沒有回報就保留保守預留。
-    await settleAudioQuota(c, reservedMs, result.audioMs);
+    await settleAudioQuota(c, reservedDay, reservedMs, result.audioMs);
     if (!result.ok) {
       const segment = await stub.ingestSegment(ctx, {
         recordingId,

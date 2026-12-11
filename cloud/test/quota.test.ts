@@ -1,8 +1,9 @@
 import { beforeEach, describe, expect, it } from "vitest";
 
 import type { Env } from "../src/env";
+import { Ephemeral } from "../src/ephemeral";
 import { createFakeProviders } from "../src/providers/index";
-import { createSonioxSttClient } from "../src/providers/stt";
+import { createSonioxSttClient, NO_CLEANUP, type SttClient } from "../src/providers/stt";
 import { whitelistedSpecs, ZdrEndpoint } from "../src/providers/zdr";
 import { fakeUpstream, type FakeReply, type RecordedRequest } from "./fake-upstream";
 
@@ -11,6 +12,7 @@ import {
   call,
   DEVICE_A,
   makeApp,
+  quotaDays,
   quotaUsage,
   resetGlobalUsage,
   tokenFor,
@@ -141,6 +143,42 @@ describe("全域每日上限（不是每 workspace）", () => {
     expect((await segment(dayOne, token, "rec_day_1", 1, 10 * MINUTE, 20 * MINUTE, bindings)).status).toBe(429);
     // UTC 跨日後是新的那一天，額度重新開始。
     expect((await segment(dayTwo, token, "rec_day_2", 0, 0, 10 * MINUTE, bindings)).status).toBe(200);
+  });
+
+  it("跨午夜結算仍記在預留當天的日桶", async () => {
+    await resetGlobalUsage();
+    let nowMs = Date.parse("2026-12-11T23:59:59Z");
+    const stt: SttClient = {
+      async transcribe() {
+        // 預留發生在 23:59:59；上游回報時已跨到隔天 00:00:01。
+        nowMs = Date.parse("2026-12-12T00:00:01Z");
+        return {
+          ok: true,
+          text: Ephemeral.seal("跨午夜測試逐字稿"),
+          segments: Ephemeral.seal([]),
+          audioMs: 120_000,
+          cleanup: NO_CLEANUP,
+        };
+      },
+    };
+    const app = makeApp({ now: () => nowMs, providers: { stt, llm: createFakeProviders().llm } });
+    const ttlSeconds = Math.max(3600, Math.floor(Date.parse("2027-01-01") / 1000) - Math.floor(Date.now() / 1000));
+    const token = await tokenFor(uniqueWorkspace(), DEVICE_A, ttlSeconds);
+
+    const response = await call(app, "PUT", "/v1/recordings/rec_quota_midnight/segments/0", {
+      token,
+      bindings: { AUDIO_MINUTES_PER_DAY: "10" },
+      raw: new Uint8Array([1, 2, 3]),
+      headers: {
+        "x-local-digest": "sha256_quota_midnight",
+        "x-segment-start-ms": "0",
+        "x-segment-end-ms": "120000",
+      },
+    });
+
+    expect(response.status).toBe(200);
+    // 舊日由 6 ms 預留結算成 120 秒；新日不因結算而多出一筆。
+    expect(await quotaDays()).toEqual([{ day: "2026-12-11", audioMs: 120_000, tokens: 0 }]);
   });
 
   it("配額不信任客戶端時間：先依位元組上界擋，取回後用實際長度結算", async () => {

@@ -277,6 +277,20 @@ export async function quotaUsage(): Promise<{ audioMs: number; tokens: number }>
   });
 }
 
+/** 讀出所有日桶（跨午夜測試要同時看舊日與新日）。 */
+export async function quotaDays(): Promise<{ day: string; audioMs: number; tokens: number }[]> {
+  const { runInDurableObject } = await import("cloudflare:test");
+  const stub = env.DIRECTORY.get(env.DIRECTORY.idFromName(DIRECTORY_OBJECT_NAME));
+  return runInDurableObject(stub, (_instance, state) => {
+    const rows = state.storage.sql.exec("SELECT day, audio_ms, tokens FROM quota_day ORDER BY day").toArray() as {
+      day: string;
+      audio_ms: number;
+      tokens: number;
+    }[];
+    return rows.map((row) => ({ day: row.day, audioMs: row.audio_ms, tokens: row.tokens }));
+  });
+}
+
 export function letterOfChannel(draft: DraftJson, channel: "EMAIL" | "LINE"): LetterJson {
   const letter = draft.letters.find((item) => item.channel === `LETTER_CHANNEL_${channel}`);
   if (!letter) throw new Error(`草稿沒有 ${channel} 信稿`);

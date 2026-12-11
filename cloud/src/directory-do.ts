@@ -17,12 +17,14 @@ export interface QuotaSpend {
   readonly nowMs: number;
 }
 
-export type QuotaResult = { readonly ok: true } | { readonly ok: false; readonly details: QuotaDetails };
+/** 成功時回傳收據日桶；呼叫端結算時必須帶回同一個 day，不能重取當下日期。 */
+export type QuotaResult = { readonly ok: true; readonly day: string } | { readonly ok: false; readonly details: QuotaDetails };
 
 export interface QuotaSettle {
+  /** 預留當時的日桶（`spend` 回傳的 receipt.day），退款／補扣都記回這一天。 */
+  readonly day: string;
   /** 實際用量 − 預留量；可為負（退還多扣的分鐘）。 */
   readonly audioMsDelta: number;
-  readonly nowMs: number;
 }
 
 /** 固定名字：全域只有這一個 counter，不需要列舉或探索。 */
@@ -73,16 +75,21 @@ export class DirectoryDO extends DurableObject<Env> {
         usedAudio + input.audioMs,
         usedTokens + input.tokens,
       );
-      return { ok: true };
+      return { ok: true, day };
     });
   }
 
   /**
    * 以實際音訊長度結算：只調整音訊，不重新擋一次（轉寫已完成，不能事後丟掉）。
    * 下限夾在 0，避免偽造的負數洗掉別人的用量。
+   *
+   * 音訊配額是軟上限：外呼前只有客戶端宣告與位元組上界，真實長度要等 Soniox 回報，
+   * 所以單次請求可能超過上限，超出量最多一個分段（10 分鐘）。T1 單人自用、成本由
+   * 全域每日上限兜底，外呼前解析音訊長度屬過度設計；這裡只結算，不再事後擋。
    */
   async settle(input: QuotaSettle): Promise<void> {
-    const day = new Date(input.nowMs).toISOString().slice(0, 10);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(input.day)) throw ApiError.badRequest("配額日格式不正確");
+    const day = input.day;
     this.ctx.storage.transactionSync(() => {
       const row = this.ctx.storage.sql.exec("SELECT audio_ms, tokens FROM quota_day WHERE day = ?", day).toArray()[0] as
         | QuotaRow
