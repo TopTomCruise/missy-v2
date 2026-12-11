@@ -102,6 +102,8 @@
 
 ## 5. 核心共用元件與 V2 新增區塊互動規格
 
+**流程先行**（2026-12-11 取代方案 A Gate 2）：新流程先以互動示意稿給 Tom 確認，畫面用到的狀態再寫進 `contract/`；App 畫面只顯示 `contract/` 已定義的狀態。
+
 既有區塊視覺基線對照已通過雙閘門核定之互動稿 [`design/plan-a-mock/mobile-mock.html`](design/plan-a-mock/mobile-mock.html)（說明見同資料夾 [`README.md`](design/plan-a-mock/README.md)）：
 
 1. **導覽與骨架**：頂層僅「下一步」「品牌」顯示下方導覽列（左下一步、中 64dp 無字 Missy、右品牌；行事曆與設定由下一步頂欄 48dp 圖示進入）；其餘業務頁右下浮出 56dp Missy 入口（鍵盤彈出隱藏，不與底導覽重複出現）。頂欄不放品牌列與 `kicker`，所有頁頂欄皆可見「錄音中／待錄」48dp 狀態 chip。單一 route stack，以 `SaveableStateHolder` 保存捲動與篩選（憑證頁禁入 saved state），未存編輯返回必彈「繼續編輯／放棄變更」。
