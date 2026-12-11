@@ -324,19 +324,103 @@ body.shot .snack-wrap { position: absolute; }
 @keyframes sheetIn { from { transform: translateY(100%); } to { transform: none; } }
 body.rm .screen-in, body.rm .sheet-in, body.shot .screen-in, body.shot .sheet-in { animation: none; }
 @media (prefers-reduced-motion: reduce) { .screen-in, .sheet-in, .wave-bars.live .wave-bar { animation: none; } }
+/* ---------- 修訂二：手勢、原地補、信稿寄出、合併卡 ---------- */
+.phone { height: 915px; }
+.seg-track { grid-template-columns: repeat(5, minmax(0,1fr)); }
+.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0,0,0,0); white-space: nowrap; border: 0; }
+.sw { position: relative; touch-action: pan-y; margin-bottom: 10px; border-radius: 16px; }
+.sw.r20 { border-radius: 20px; }
+.sw.r24 { border-radius: 24px; }
+.sw-fg { position: relative; z-index: 1; transition: transform 200ms var(--ease-enter); border-radius: inherit; }
+.sw.dragging .sw-fg { transition: none; }
+.sw-tray { position: absolute; inset: 0; display: flex; justify-content: space-between; border-radius: inherit; overflow: hidden; background: var(--sunken); }
+.sw-tray button { width: 128px; border: 0; display: grid; place-items: center; align-content: center; gap: 2px; font-size: calc(14px * var(--k)); font-weight: 700; line-height: 1.3; cursor: pointer; padding: 8px; text-align: center; }
+.sw-tray .tr-r { background: var(--done-tint); color: var(--done); }
+.sw-tray .tr-l { background: var(--sunken); color: var(--ink); }
+.sw-tray small { font-weight: 400; font-size: calc(12px * var(--k)); }
+.ev-hit { flex: 1; min-height: 48px; display: flex; align-items: center; border: 0; background: transparent; padding: 0; cursor: pointer; }
+.ev-hit .ev-seg { width: 100%; }
+.ev-seg.manual { background: var(--ink); }
+.pend-strip { display: flex; flex-wrap: wrap; align-items: center; gap: 0 10px; background: var(--hl-tint); border-radius: 12px; padding: 0 12px; margin: 4px 0 8px; }
+.pend-strip.ok { background: var(--done-tint); }
+.pend-strip .lbl { font-size: calc(13px * var(--k)); font-weight: 700; color: var(--hl-text); flex: 1 0 auto; padding: 12px 0; }
+.pend-strip.ok .lbl { color: var(--done); }
+.pend-segs { display: flex; gap: 6px; }
+.pend-segs button { width: 44px; min-height: 48px; border: 0; background: transparent; padding: 0; display: flex; align-items: center; cursor: pointer; }
+.pend-segs i { display: block; width: 100%; height: 8px; border-radius: 999px; background: var(--hl); box-shadow: inset 0 0 0 1.5px rgba(115,86,0,0.6); }
+.pend-segs i.done { background: var(--ink); box-shadow: none; }
+.check-box.tap { cursor: pointer; border: 0; width: 100%; text-align: left; font: inherit; }
+.fill { background: var(--raised); border: 1.5px solid var(--ink); border-radius: 20px; padding: 12px; display: grid; gap: 10px; margin-top: 8px; transform-origin: top; animation: grow 200ms var(--ease-enter); }
+@keyframes grow { from { opacity: 0; transform: scaleY(0.92); } to { opacity: 1; transform: none; } }
+.q-row { display: flex; flex-wrap: wrap; gap: 0 8px; }
+.fill-in { display: flex; gap: 8px; align-items: flex-end; }
+.fill textarea, .other-box textarea { flex: 1; min-width: 0; min-height: 48px; max-height: calc(16px * var(--k) * 1.5 * 5 + 22px); overflow-y: auto; border: 1.5px solid var(--border-strong); border-radius: 12px; padding: 10px 12px; resize: none; font-size: calc(16px * var(--k)); line-height: 1.5; background: var(--canvas); }
+.fill textarea:focus, .other-box textarea:focus { border-color: var(--ink); background: var(--raised); outline: none; }
+.send { width: 48px; height: 48px; border-radius: 24px; border: 0; background: var(--ink); color: var(--inv); display: grid; place-items: center; cursor: pointer; flex: none; }
+.send:disabled { background: var(--sunken); color: var(--mut); cursor: default; }
+.applying { display: flex; align-items: center; gap: 8px; padding: 10px 12px; background: var(--missy-tint); border-radius: 12px; margin-top: 8px; }
+.filled { display: grid; gap: 6px; background: var(--sunken); border-radius: 12px; padding: 10px 12px; margin-top: 6px; }
+.chip-ink { background: var(--ink); color: var(--inv); }
+.mark-new { background: var(--missy-tint); border-radius: 4px; padding: 0 2px; }
+.task-head { display: flex; gap: 4px; align-items: flex-start; }
+.task-head .grow { flex: 1; min-width: 0; }
+.tap-body { display: grid; gap: 6px; border: 0; background: transparent; padding: 0; text-align: left; cursor: pointer; width: 100%; font: inherit; color: inherit; }
+.quick-under { display: flex; flex-wrap: wrap; gap: 0 8px; padding: 0 4px; margin: -4px 0 10px; }
+.other-box { background: var(--raised); border: 1.5px solid var(--ink); border-radius: 20px; padding: 10px; display: flex; gap: 8px; align-items: flex-end; margin: -4px 0 10px; animation: grow 200ms var(--ease-enter); }
+.stamp { position: absolute; inset: 0; z-index: 3; display: grid; place-items: center; background: rgba(255,255,255,0.78); border-radius: inherit; }
+.stamp span { border: 2px solid var(--ink); border-radius: 8px; padding: 4px 14px; font-weight: 700; font-size: calc(16px * var(--k)); transform: rotate(-6deg); background: var(--raised); animation: stampIn 200ms var(--ease-enter); }
+@keyframes stampIn { from { transform: rotate(-6deg) scale(1.25); opacity: 0; } to { transform: rotate(-6deg) scale(1); opacity: 1; } }
+.segctl { display: flex; background: var(--sunken); border-radius: 14px; padding: 4px; gap: 4px; margin-bottom: 12px; }
+.segctl button { flex: 1; min-height: 40px; border: 0; border-radius: 10px; background: transparent; font-size: calc(14px * var(--k)); font-weight: 600; color: var(--mut); cursor: pointer; }
+.segctl button.on { background: var(--raised); color: var(--ink); box-shadow: 0 1px 2px rgba(38,34,47,0.12); }
+.edit-hit { display: block; width: 100%; border: 0; background: transparent; padding: 4px 0; text-align: left; cursor: text; min-height: 36px; font: inherit; color: inherit; overflow-wrap: anywhere; }
+.inline-in { width: 100%; border: 1.5px solid var(--ink); border-radius: 12px; padding: 8px 10px; font-size: calc(15px * var(--k)); background: var(--raised); min-height: 44px; }
+textarea.inline-in { min-height: 240px; line-height: 1.7; resize: vertical; }
+textarea.inline-in.one { min-height: 44px; resize: none; line-height: 1.5; overflow: hidden; }
+.att-row { display: flex; flex-wrap: wrap; gap: 4px 8px; }
+.att { display: inline-flex; align-items: center; gap: 2px; background: var(--sunken); border-radius: 8px; padding-left: 10px; font-size: calc(13px * var(--k)); font-weight: 600; max-width: 100%; overflow-wrap: anywhere; }
+.receipt { background: var(--done-tint); border-radius: 14px; padding: 0 12px; margin-bottom: 14px; }
+.receipt > button { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 56px; border: 0; background: transparent; color: var(--done); font-weight: 600; font-size: calc(14px * var(--k)); text-align: left; cursor: pointer; padding: 8px 0; }
+.receipt > button span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.hold { background: var(--hl-tint); border-radius: 14px; padding: 12px 14px; display: grid; gap: 4px; margin-bottom: 12px; }
+.hold .t-row { color: var(--ink); }
+.review-grid { display: grid; gap: 6px; font-size: calc(14px * var(--k)); line-height: 1.5; }
+.review-grid .env-row { grid-template-columns: calc(64px * var(--k)) minmax(0,1fr); }
+.review-body { white-space: pre-line; font-size: calc(15px * var(--k)); line-height: 1.7; background: var(--sunken); border-radius: 12px; padding: 12px; overflow-wrap: anywhere; }
+.pager { position: absolute; inset: 0; z-index: 45; background: var(--canvas); display: flex; flex-direction: column; overflow: hidden; }
+.pager-segs { display: flex; gap: 4px; padding: 0 16px 8px; flex: none; }
+.pager-segs i { flex: 1; height: 4px; border-radius: 999px; background: var(--border-strong); }
+.pager-segs i.lit { background: var(--ink); }
+.pager-body { flex: 1; min-height: 0; overflow-y: auto; padding: 8px 16px 24px; }
+.pcard { background: var(--raised); border-radius: 24px; padding: 20px; display: grid; gap: 12px; box-shadow: 0 2px 4px rgba(38,34,47,0.03), 0 16px 36px rgba(38,34,47,0.08); }
+.rise { animation: rise 380ms var(--ease-enter); }
+@keyframes rise { from { opacity: 0; transform: translateY(24px) scale(0.98); } to { opacity: 1; transform: none; } }
+.in-exp { background: var(--sunken); border-radius: 12px; padding: 4px 4px; display: grid; }
+.in-exp .tap-row { min-height: 56px; }
+.facet-key { font-size: calc(20px * var(--k)); line-height: 1.2; font-weight: 900; }
+.frame-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 4px; }
+.flash { box-shadow: 0 0 0 2px var(--ink); }
+body.rm .rise, body.shot .rise, body.rm .fill, body.shot .fill, body.rm .other-box, body.shot .other-box, body.rm .stamp span, body.shot .stamp span { animation: none; }
+@keyframes rmFade { from { opacity: 0; } to { opacity: 1; } }
+body.rm:not(.shot) :is(.rise, .fill, .other-box, .stamp span, .screen-in, .sheet-in, .notif) { animation: rmFade 150ms ease-out; }
+@media (prefers-reduced-motion: reduce) { body:not(.shot) :is(.rise, .fill, .other-box, .stamp span, .screen-in, .sheet-in, .notif) { animation: rmFade 150ms ease-out; } .sw-fg { transition: none !important; } }
+body.rm .pill:active { transform: none; }
+body.shot .missy-sheet { position: relative; left: auto; right: auto; bottom: auto; max-height: none; flex: none; margin-top: auto; }
+body.shot .pager { position: absolute; }
+.gtable td:first-child { white-space: normal; }
 </style>
 </head>
 <body>
 <div class="page">
   <header class="page-head">
-    <h1>Missy V2 · T1 會後草稿 — 使用流程互動示意稿</h1>
-    <p class="honest"><b>這是給 Tom 確認流程的示意稿，不是 App。</b>資料全是虛構（晴禾選品 <span class="nw">qinghe.example</span>）；不會真的收音、不會上傳、不會寄信。手機外面的按鈕是模擬事件（斷網、某段失敗…），不屬於 App 畫面。T1 不含會中即時提詞（T2）與核准外寄（T3），所以信稿沒有「寄出」。</p>
+    <h1>Missy V2 · T1 會後草稿 — 使用流程互動示意稿（修訂二）</h1>
+    <p class="honest"><b>這是給 Tom 確認流程的示意稿，不是 App。</b>資料全是虛構（晴禾選品 <span class="nw">qinghe.example</span>）；不會真的收音、上傳或寄信。手機外面的按鈕是模擬事件，不屬於 App 畫面。卡片可以真的用滑鼠或手指拖曳：右滑、左滑、滑一半停住、長按 400ms。寄出流程畫到核對、寄出中、已寄出、寄送結果待查，真正寄送在 T3 實作。T1 不含會中即時提詞（T2）。</p>
     <div class="flow-rail" id="flowRail"></div>
   </header>
 
   <div class="ctrl" role="toolbar" aria-label="示意稿控制">
-    <label>寬度 <span class="seg" id="segW"><button data-w="392">392</button><button data-w="360">360</button></span></label>
-    <label>字級 <span class="seg" id="segK"><button data-k="1">100%</button><button data-k="1.5">150%</button><button data-k="2">200%</button></span></label>
+    <label>寬度 <span class="seg" id="segW"><button data-w="412">412（Pixel 7）</button></span></label>
+    <label>字級 <span class="seg" id="segK"><button data-k="1">100%</button><button data-k="1.3">130%</button></span></label>
     <label>狀態 <select id="jump" aria-label="跳到狀態"></select></label>
     <button class="mbtn" id="btnRestart">從頭走一次</button>
     <label><input type="checkbox" id="chkRm"> 減少動態效果</label>
@@ -360,6 +444,34 @@ body.rm .screen-in, body.rm .sheet-in, body.shot .screen-in, body.shot .sheet-in
         <p class="honest" style="margin:8px 0">「本機」＝只存在原錄音手機（原音、逐字稿、未同步的改稿）；「雲端」＝WorkspaceDO 輕量狀態。<span class="fixed">已定</span>＝Tom 已回答；<span class="dflt">採示意稿預設</span>＝先照示意稿；<span class="tbd">待 Tom 確認</span>＝還沒定案。</p>
         <div class="tscroll"><table class="slist" id="stateTable"></table></div>
       </details>
+      <details class="panel" id="gesturePanel">
+        <summary>手勢對照表（DESIGN §5 第 4 點）</summary>
+        <p class="honest" style="margin:8px 0">拖過卡寬 40% 或快甩才執行；拖一點點放開會停在一半，露出 128dp 動作區，點了才執行；不到門檻會彈回。捲動、展開、偷看都不改狀態。每個手勢都有按鈕入口與 TalkBack 自訂動作。</p>
+        <div class="tscroll"><table class="slist gtable">
+          <thead><tr><th>哪張卡</th><th>手勢</th><th>做什麼</th><th>按鈕替代入口</th><th>TalkBack 自訂動作</th></tr></thead>
+          <tbody>
+            <tr><td>首頁草稿卡（合併卡）</td><td>點</td><td>卡上原地展開，列出待查、待辦、信稿</td><td>點卡片本身</td><td>展開</td></tr>
+            <tr><td></td><td>右滑／左滑</td><td>不提供。DESIGN §5.2：合併卡外層沒有整組滑動或整組同意，改在「逐項處理」裡逐件滑</td><td>「逐項處理（6 項）」「稍後」</td><td>逐項處理、稍後</td></tr>
+            <tr><td></td><td>長按 400ms</td><td>更多動作：看全文、稍後提醒</td><td>卡上 ⋯</td><td>更多動作</td></tr>
+            <tr><td>逐項處理的每一件</td><td>右滑</td><td>同意：待查＝確認無誤；待辦＝加入待辦；信稿＝只打開核對面板</td><td>卡上主鈕</td><td>確認無誤／加入待辦／核對寄出</td></tr>
+            <tr><td></td><td>左滑</td><td>稍後，寫出真實喚回時間</td><td>「稍後」</td><td>稍後</td></tr>
+            <tr><td></td><td>滑一半</td><td>露出 128dp 動作區</td><td>同上兩顆</td><td>同上</td></tr>
+            <tr><td>待辦卡</td><td>右滑</td><td>加入待辦（卡飛出 260ms，變綠色已加入）</td><td>「加入待辦」</td><td>加入待辦</td></tr>
+            <tr><td></td><td>左滑</td><td>稍後：下週一（12月14日）09:00 再出現，4 秒可復原</td><td>「稍後」</td><td>稍後</td></tr>
+            <tr><td></td><td>滑一半</td><td>露出「加入待辦」或「稍後 · 下週一 09:00」</td><td>同上</td><td>同上</td></tr>
+            <tr><td></td><td>長按 400ms</td><td>更多動作：移除（4 秒復原）、看原話</td><td>卡上 ⋯</td><td>更多動作</td></tr>
+            <tr><td>信稿（Email）</td><td>右滑</td><td><b>只打開核對面板</b>，不直接寄出（DESIGN §1.2、§5.4 信件卡例外）</td><td>「寄出」</td><td>核對寄出</td></tr>
+            <tr><td></td><td>左滑</td><td>稍後：今天 17:00 再提醒</td><td>⋯ →「稍後」</td><td>稍後</td></tr>
+            <tr><td></td><td>滑一半</td><td>露出「核對寄出」或「稍後 · 今天 17:00」</td><td>同上</td><td>同上</td></tr>
+            <tr><td></td><td>長按 400ms</td><td>更多動作：複製全文、稍後</td><td>⋯</td><td>更多動作</td></tr>
+            <tr><td>MEDDIC 面向</td><td>右滑</td><td>確認無誤（待查面向變「已補 · 你補的」，其他變「已確認」）</td><td>⋯ →「確認無誤」，或待查區塊裡的快捷選項</td><td>確認無誤</td></tr>
+            <tr><td></td><td>左滑</td><td>稍後：下次和晴禾開會前（12月16日（三）13:30）提醒</td><td>⋯ →「稍後」</td><td>稍後</td></tr>
+            <tr><td></td><td>滑一半</td><td>露出「確認無誤」或「稍後 · 會前提醒」</td><td>同上</td><td>同上</td></tr>
+            <tr><td></td><td>長按 400ms</td><td>更多動作：補充說明、看原話</td><td>⋯</td><td>更多動作</td></tr>
+            <tr><td>會後草稿分頁</td><td>內容區左右滑</td><td>切到下一個／上一個分頁</td><td>點分頁標籤</td><td>分頁清單（tablist）</td></tr>
+          </tbody>
+        </table></div>
+      </details>
       <details class="panel" id="qPanel">
         <summary>待 Tom 確認的問題（4 題已定、10 題採示意稿預設）</summary>
         <ol class="qlist" id="qList"></ol>
@@ -369,16 +481,16 @@ body.rm .screen-in, body.rm .sheet-in, body.shot .screen-in, body.shot .sheet-in
         <ul class="qlist">
           <li>首頁下一場卡的主鈕仍是「開始錄音」，頂欄狀態 chip 仍是「待錄／錄音中」。</li>
           <li>錄音畫面仍是微暗模式、大計時、「停止」與「延長 30 分鐘」，停止前仍有「停止錄音？」面板列出接著要做的步驟。</li>
-          <li>處理進度仍用步驟列＋小蛇進度線，只寫「第 N／M 段」，不用估算時間補。</li>
-          <li>整理完成後首頁仍由決定卡告訴你「好了」（另加一則不含內容的手機通知），點進去看結論、MEDDIC、原話時間碼、待辦。</li>
+          <li>處理進度仍用步驟列＋小蛇進度線，只寫「第 N／5 段」（每 10 分鐘一段），不用估算時間補。</li>
+          <li>整理完成後首頁仍由決定卡告訴你「好了」（另加一則不含內容的手機通知）。</li>
           <li>MEDDIC 分頁位置同 v0 會議紀錄的第 2 分頁，摘要裡保留 v0 的「MEDDIC＋證據條＋N／6 有依據 ›」那一列。</li>
-          <li>信稿仍保留「請 Missy 改：短一點／語氣正式一點」與「修改」；沒有寄出時仍寫「由你在 Gmail 送出」。</li>
-          <li>新增的只有：分段進度、離線等網路、某段失敗、待查、部分內容、保存期限、刪卡 4 秒復原。</li>
+          <li>信稿仍保留「請 Missy 改：短一點／語氣正式一點」；寄出前一樣逐封核對（v0 的「寄出這封信？」面板）。</li>
         </ul>
       </details>
     </aside>
   </div>
 </div>
+<input type="file" id="fileIn" multiple hidden>
 
 <script>
 /* ======================= helpers ======================= */
@@ -432,37 +544,49 @@ function missySvg(width = 64, state = 'IDLE') {
 }
 const tc = t => `<button type="button" class="hit48" data-act="source" data-tc="${t}" aria-label="開啟 ${t} 原話來源"><span class="timecode-vis tnum">${t}</span></button>`;
 
+Object.assign(I, {
+  send: ic('<path d="M12 19V6M6.5 11.5L12 6l5.5 5.5"/>'),
+  clip: ic('<path d="M8.5 12.5l6-6a3 3 0 0 1 4.2 4.2l-7.6 7.6a4.8 4.8 0 0 1-6.8-6.8l7-7"/>'),
+  check14: ic('<path d="M5.5 12.5l4 4 9-9"/>', 'i14'),
+});
+
 /* ======================= 虛構資料 ======================= */
 const M = {
   brand: '晴禾選品', title: '晴禾選品門市導入訪談', date: '12月11日（五）', start: '14:00',
-  len: '48 分 12 秒', segs: 12, audioUntil: '12月18日（五）', trUntil: '1月10日（日）',
+  len: '48 分 12 秒', segs: 5, audioUntil: '12月18日（五）', trUntil: '1月10日（日）',
+};
+/* 待查：使用者補上的內容回存成品牌資料，摘要、MEDDIC、信稿共用同一筆。 */
+const Q = {
+  q1: { facet: 1, label: '預算由誰核准', sentence: '預算由總部財務長核准', reason: '原話只說「總部這邊就能簽」，沒有提到是誰', quote: '「總部這邊就能簽」', near: '04:18',
+        applied: '預算由總部營運長核准', none: '這場沒談到預算由誰核准', typed: '林經理說由總部營運長核准' },
+  q2: { facet: 0, label: '量化目標', sentence: '目標是兩家店第一個月客單提升 15%', reason: '原話只說「客單有沒有拉起來」，沒有提到數字', quote: '「如果第一個月兩家店的客單有拉起來，其他六家就會跟」', near: '31:05',
+        applied: '目標是兩家店第一個月客單提升 10%', none: '這場沒談到具體目標數字', typed: '林經理說目標是客單提升 10%' },
 };
 const POINTS = [
   { t: '總部只看 POS 匯出格式對不對得上，對上就能簽', tc: '04:18' },
   { t: '店長很忙，首週希望我們遠端先把商品主檔對好', tc: '09:42' },
   { t: '資訊部週一（12月14日）會給 POS 欄位範例', tc: '11:05' },
-  { t: '預算由總部財務長核准', check: '原話沒有提到誰核准預算，只說「總部這邊就能簽」', near: '04:18' },
+  { q: 'q1' },
   { t: '下週三（12月16日）14:00 對欄位與導入起始日', tc: '13:20' },
-];
-const TODOS = [
-  { id: 't1', t: '整理 POS 欄位對照表寄給林經理', due: '12月14日（一）', tc: '11:05' },
-  { id: 't2', t: '安排首週遠端協助匯入商品主檔', due: '期限待確認', tc: '09:42' },
-  { id: 't3', t: '下週三（12月16日）14:00 和林經理對欄位與導入起始日', due: '12月16日（三）', tc: '13:20' },
 ];
 /* 框架是資料：T1 只有 MEDDIC；畫面照 facets 清單畫，不寫死六格。 */
 const FRAME = {
   id: 'meddic', name: 'MEDDIC',
   facets: [
-    { key: 'M', label: '量化指標', point: '先看兩家旗艦店第一個月客單有沒有拉起來，再決定其他六家', src: ['31:05'] },
-    { key: 'E', label: '預算決策者', point: '預算由總部財務長核准', check: '原話只說「總部這邊就能簽」，沒有提到是誰', near: '04:18' },
+    { key: 'M', label: '量化指標', q: 'q2' },
+    { key: 'E', label: '預算決策者', q: 'q1' },
     { key: 'D', label: '決策標準', point: 'POS 匯出格式對得上就能簽', src: ['04:18'] },
     { key: 'D', label: '決策流程', point: '資訊部週一給欄位範例，下週三（12月16日）對欄位，再由總部簽', src: ['11:05', '13:20'] },
     { key: 'I', label: '痛點', point: '店長很忙，導入首週需要遠端協助對好商品主檔', src: ['09:42'] },
     { key: 'C', label: '支持者', point: '林經理主動約下週三對欄位與導入起始日', src: ['13:20'] },
   ],
 };
-const evBar = (size) => `<div class="ev-bar ${size}" aria-hidden="true">${FRAME.facets.map(f => `<span class="ev-seg ${f.check ? 'hl' : 'pen'}"></span>`).join('')}</div>`;
-const covered = () => FRAME.facets.filter(f => !f.check).length;
+const TODOS = [
+  { id: 't1', t: '整理 POS 欄位對照表寄給林經理', due: '12月14日（一）', tc: '11:05', quote: '週一我請資訊部把現在 POS 匯出的欄位範例整理一份給你。' },
+  { id: 't2', t: '安排首週遠端協助匯入商品主檔', due: '期限待確認', tc: '09:42', quote: '導入第一週如果能遠端先幫我們把商品主檔對好，推廣會順利很多。', quick: ['這週五前', '下週一前'], input: true },
+  { id: 't3', t: '下週三（12月16日）14:00 和林經理對欄位與導入起始日', due: '12月16日（三）', tc: '13:20', quote: '下週三下午兩點我這邊空著，我們直接對欄位跟導入起始日。' },
+];
+const LATER = { todo: '下週一（12月14日）09:00', mail: '今天 17:00', facet: '12月16日（三）13:30 會前' };
 const TR = [
   ['04:18', '我們目前兩家旗艦店先導入，POS 匯出格式只要對得上，總部這邊就能簽。'],
   ['09:42', '門市店長平常很忙，導入第一週如果能遠端先幫我們把商品主檔對好，推廣會順利很多。'],
@@ -471,193 +595,202 @@ const TR = [
   ['22:30', '會員點數這塊先不動，等第二階段再說。'],
   ['31:05', '如果第一個月兩家店的客單有拉起來，其他六家就會跟。'],
 ];
+const MAIL0 = {
+  from: 'tom@missy.example', to: '林經理 <lin@qinghe.example>', cc: '', bcc: '',
+  subj: '今日門市導入訪談重點與下週三對齊',
+  paras: [
+    '林經理您好：',
+    '謝謝今天撥空。我們先以兩家旗艦門市導入，商品主檔由我們在首週遠端協助匯入。',
+    '週一收到 POS 欄位範例後，我會整理對照表給您。',
+    { q: 'q1', text: '預算核准的部分，也麻煩轉達財務長。', applied: '預算核准的部分，也麻煩轉達營運長。', none: '預算核准的部分，再麻煩告訴我該找哪位。' },
+    '下週三（12月16日）14:00 我們再對欄位與導入起始日。',
+  ],
+};
+const LINE0 = '林經理您好，謝謝今天撥空。我們先從兩家旗艦店開始，週一收到 POS 欄位範例後我會整理對照表給您，下週三（12月16日）14:00 再對欄位。';
 
 /* ======================= 狀態定義（同時驅動「狀態清單」） ======================= */
-const G = { A: '開始前', B: '收音中', C: '散會後處理', D: '草稿', E: '保存期限' };
+const G = { A: '開始前', B: '收音中', C: '散會後處理', D: '草稿與待查', T: '待辦卡與手勢', W: '信稿與寄出', E: '保存期限' };
+const ST = (id, g, name, step, enter, exit, shows, data) => ({ id, g, name, step, enter, exit, shows, data });
 const STATES = [
-  { id: 'A1', g: 'A', name: '首頁・下一場可以錄', step: 0,
-    enter: '打開 App，行事曆有正在進行或 10 分鐘內開始的業務會議。', exit: '按「開始錄音」→ A2（第一次）或 B1；按停不需動作。',
-    shows: '下一場卡：時段、會議名稱、品牌、紅色主鈕「開始錄音」；頂欄「待錄」chip。',
-    data: '雲端：nextMeeting{id, title, startAt, endAt, brandId}。本機：是否已看過錄音告知、麥克風權限。' },
-  { id: 'A2', g: 'A', name: '第一次錄音告知', step: 0,
-    enter: '第一次按「開始錄音」（或告知內容改版後第一次）。', exit: '「開始錄音」→ B1；「先不要」→ A1。',
-    shows: '底部面板四句：原音完整檔只加密存在這支手機；散會後聲音片段加密送去轉逐字稿、轉完不留；逐字稿文字送雲端整理摘要、整理完不留；原音 7 天、逐字稿 30 天自動清除。',
-    data: '本機：consentVersion、acceptedAt。雲端：<span class="tbd">待 Tom 確認</span> 是否要記同意版本（跨裝置）。' },
-  { id: 'A3', g: 'A', name: '沒有麥克風權限', step: 0,
-    enter: '按「開始錄音」時系統權限被拒或被撤銷。', exit: '到系統設定開權限後回來 → A1；仍拒絕則留在本狀態。',
-    shows: '下一場卡原位換成黃色修正卡：「沒有麥克風權限，無法錄音」＋主鈕「去開啟麥克風」。',
-    data: '本機：系統權限狀態。雲端：不需要。' },
-  { id: 'A4', g: 'A', name: '手機空間不夠', step: 0,
-    enter: '按「開始錄音」時可用空間估算不足以錄到會議預定結束。', exit: '「仍要開始」→ B1（錄到空間用完自動停止並保存）；「先清出空間」→ 系統儲存設定。',
-    shows: '面板：「手機剩下的空間大約夠錄 25 分鐘」，兩顆膠囊。',
-    data: '本機：可用空間、每分鐘大約用量、會議預定結束時間。門檻 <span class="tbd">待 Tom 確認</span>。' },
-  { id: 'B1', g: 'B', name: '錄音中', step: 1,
-    enter: '前景開始收音。', exit: '按「停止」→ B3；自動停止（結束後 10 分鐘、靜音 5 分鐘、滿 3 小時，沿用 v0）→ C1；被中斷 → B4。',
-    shows: '微暗畫面：Missy 聽、計時、波形、自動停止刻度、「已加密存到手機 · N 段」、停止與「延長 30 分鐘」。',
-    data: '本機：recordingId、startedAt、elapsedMs、segmentsSaved、autoStopAt、silencedFor。雲端：不需要（錄音中不上傳，散會後才送片段）。分段長度 <span class="tbd">待 Tom 確認</span>。' },
-  { id: 'B2', g: 'B', name: '收不到聲音（麥克風被佔用）', step: 1,
-    enter: '錄音中系統回報麥克風被其他 App 佔用或被靜音（isClientSilenced）。', exit: '聲音恢復 → B1（提醒自動收掉）；按停止 → B3。',
-    shows: '錄音畫面頂端黃色提醒：「收不到聲音：麥克風可能被其他 App 用走了」＋已收不到多久；波形變平。',
-    data: '本機：silencedSince。<span class="dflt">採示意稿預設</span>：照錄，只提醒。' },
-  { id: 'B3', g: 'B', name: '停止確認', step: 1,
-    enter: '錄音中按「停止」。', exit: '「停止」→ C1；「繼續錄音」→ B1。',
-    shows: '「停止錄音？」面板：已錄時間、接著會做的 3 步（聲音片段加密送去轉逐字稿／正式逐字稿／整理摘要、信稿與待辦），每步標「自動開始」，沒網路時標「等網路」。任何網路（含行動網路）都自動送出，不另外詢問。',
-    data: '本機：elapsedMs、segmentsSaved、網路狀態。雲端：整理是否可用（額度、服務狀態）。' },
-  { id: 'B4', g: 'B', name: '錄音被中斷後回來', step: 1,
-    enter: '錄音中 App 被系統關掉、手機重開或來電中斷後再打開 App。', exit: '「接著錄」→ B1（同一場、新增段落）；「用這段整理」→ C1。',
-    shows: '首頁目前工作卡：「錄音在 14:32 中斷，已存好 32 分鐘」＋兩顆膠囊。',
-    data: '本機：interruptedAt、savedDurationMs、segmentsSaved。<span class="dflt">採示意稿預設</span>：問你接著錄或用這段整理。' },
-  { id: 'C1', g: 'C', name: '逐段轉逐字稿中', step: 3,
-    enter: '停止錄音後自動開始；有網路。', exit: '全部段落轉好 → C4；斷網 → C2；某段失敗 → C3；離開此頁 → C8。',
-    shows: 'Missy 想；步驟列（已存好 → 轉逐字稿 第 N／12 段＋12 格進度 → 正式逐字稿 → 整理）；已轉好的句子逐行出現；「看已轉好的逐字稿」。',
-    data: '本機：segmentsTotal、segmentsDone、每段狀態、已轉好的文字。雲端轉寫：<span class="fixed">已定</span> 手機把加密聲音片段送雲端轉寫，上游處理完不留；每段回傳文字＋時間碼，手機組成正式逐字稿。任何網路（含行動網路）都自動送出。' },
-  { id: 'C2', g: 'C', name: '沒有網路，等網路', step: 3,
-    enter: '轉寫或整理時偵測離線。', exit: '恢復網路自動接著做 → C1 或 C4。',
-    shows: '步驟停在目前那段，一句「沒有網路，錄好的聲音都安全存在手機，連上網路會自動接著轉」＋次要鈕「開啟網路設定」。不出錯誤紅字。',
-    data: '本機：網路狀態（只分有／沒有網路，<span class="fixed">已定</span> 行動網路也自動送出，不分 Wi‑Fi）、暫停在第幾段。' },
-  { id: 'C3', g: 'C', name: '某段轉不出來', step: 3,
-    enter: '某段自動重試後仍失敗（<span class="dflt">採示意稿預設</span>：自動重試 2 次）。', exit: '「重試這段」→ C1；「略過這段繼續」→ C4，之後草稿標「部分內容」（D4）。',
-    shows: '該段格子變黃；黃底一句「第 7 段（24:00–28:00）轉不出來」＋主鈕「重試這段」、次要「略過這段繼續」。其他段照常繼續。',
-    data: '本機：failedSegments[{index, startMs, endMs, reason}]。reason 只給白話類別。' },
-  { id: 'C4', g: 'C', name: '正式逐字稿好了，雲端整理中', step: 4,
-    enter: '所有段落轉好或略過，本機組成正式逐字稿後送去整理。', exit: '整理完成 → D1（或留在本頁顯示「整理好了」）；超過 3 分鐘 → C5；失敗 → C6；額度用完 → C7。',
-    shows: '步驟 1～3 打勾，第 4 步 Missy 節點；「逐字稿已存好」；Missy 標出的客戶原話 chip 逐一出現。',
-    data: '本機：正式逐字稿（30 天）。本機→雲端：逐字稿文字（整理完不留）。雲端：summarizeJob{status, startedAt}。' },
-  { id: 'C5', g: 'C', name: '比平常久（超過 3 分鐘）', step: 4,
-    enter: '從散會起算超過 3 分鐘仍未出草稿。', exit: '整理完成 → D1；失敗 → C6。',
-    shows: '同 C4，但說明改成「比平常久一點，還在整理。可以先離開，好了會通知你」。不放倒數。',
-    data: '雲端：summarizeJob.startedAt、status。<span class="dflt">採示意稿預設</span>：不顯示預估時間，超過 3 分鐘才說比平常久。' },
-  { id: 'C6', g: 'C', name: '整理失敗', step: 4,
-    enter: '雲端整理回報失敗（非額度）。', exit: '「再試一次」→ C4。',
-    shows: 'Missy 需要修正；「摘要還沒整理出來，逐字稿已存好」＋主鈕「再試一次」、次要「看逐字稿」。',
-    data: '雲端：summarizeJob.status=failed、白話錯誤類別、可否重試。' },
-  { id: 'C7', g: 'C', name: '今天的整理額度用完', step: 4,
-    enter: '雲端成本熔斷：今日整理額度用完。', exit: '額度重置後自動整理 → C4（<span class="dflt">採示意稿預設</span>）。',
-    shows: '「今天的整理次數用完了，逐字稿已存好。明天 00:00 後會自動整理」＋次要「看逐字稿」。',
-    data: '雲端：quota{remaining, resetsAt}、summarizeJob.status=quota。' },
-  { id: 'C8', g: 'C', name: '離開處理頁後的首頁', step: 3,
-    enter: '處理中按返回或切到其他頁。', exit: '點卡 → 回處理頁；處理完 → D1。',
-    shows: '首頁目前工作卡（沿用 v0）：「正在整理晴禾選品 · 第 5／12 段」，不響鈴。',
-    data: '同 C1／C4 的進度欄位。' },
-  { id: 'D0', g: 'D', name: '手機通知：草稿好了', step: 5,
-    enter: '雲端整理完成、草稿同步到手機時，發一則手機通知（<span class="fixed">已定</span>）。', exit: '點通知 → 直接進 D2；滑掉或不理 → 首頁卡片 D1 仍在。',
-    shows: '系統通知：Missy 圖示、「Missy · 現在」、標題「會後草稿好了」、內文「點這裡查看」。不含品牌、人名、金額或任何會議內容；鎖定畫面也一樣。',
-    data: '雲端推播：notification{kind: draft_ready, draftId}，只帶 id 不帶內容；手機收到後用 draftId 開 D2。' },
-  { id: 'D1', g: 'D', name: '草稿好了，還沒看', step: 5,
-    enter: '雲端整理完成，草稿同步到手機（同時發 D0 通知）。', exit: '點卡 → D2；左滑稍後 → 卡疊下一張。',
-    shows: '首頁決定卡：「等你看」、「晴禾選品會後草稿好了」、摘要一句、「1 封信稿 · 3 張待辦卡 · 1 處待查」；Missy 角落等你圓點。',
-    data: '雲端：draft{id, meetingId, revision, readAt=null, counts{todos, letters, needsCheck}}。' },
-  { id: 'D2', g: 'D', name: '會後草稿・摘要', step: 5,
-    enter: '打開草稿（readAt 記下）。', exit: '切分頁 → D13／D5／D7／D11；點 MEDDIC 證據列 → D13；點時間碼 → E1；點待查 → D3。',
-    shows: '標頭：品牌、日期、長度、「原音保留到 12月18日（五）」；分頁 摘要／MEDDIC／待辦 3／信稿／逐字稿（MEDDIC 位置同 v0 會議紀錄的第 2 分頁）；墨色結論卡；MEDDIC 證據列（同 v0）；重點列每句附時間碼；待查句黃底。',
-    data: '雲端：summary{conclusion, points[{text, sourceRef?, needsCheck?}]}。本機：LocalSourceRef 對應的原話、audioExpiresAt。' },
-  { id: 'D13', g: 'D', name: '會後草稿・MEDDIC', step: 5,
-    enter: '切到「MEDDIC」分頁，或在摘要點 MEDDIC 證據列。', exit: '切其他分頁；點時間碼 → E1；點待查 → 展開依據不夠的原因（同 D3）。',
-    shows: '分頁標題用框架名稱「MEDDIC」；分頁頂端「框架 MEDDIC · 5／6 有依據」＋證據條；依框架的面向清單逐列：字母、面向名稱、Missy 整理的重點、來源時間碼 chip；依據不足的面向用和摘要相同的「待查」黃底。T1 不做切換框架的畫面。',
-    data: '雲端：framework{id: meddic, name: MEDDIC, version, facets[{key, label, order}]}（框架定義是資料，之後可依產業換，畫面照 facets 清單畫，不寫死六格）；evidence[{facetKey, point, sourceRefs[LocalSourceRef], needsCheck?{reason, nearestSourceRef}}]；evidenceSummary{covered, total}。本機：sourceRef 對應的原話。' },
-  { id: 'D3', g: 'D', name: '依據不足，標「待查」', step: 5,
-    enter: '某句在逐字稿找不到足夠依據（雲端回 needsCheck）。', exit: '「改成我知道的」→ 編輯；「刪掉這句」→ 4 秒復原；「保留」→ 標記留著但收合。',
-    shows: '句子旁「待查」chip；展開黃底：「原話沒有提到誰核准預算」＋最接近的原話與時間碼。',
-    data: '雲端：needsCheck{reason（白話）, nearestSourceRef?}。<span class="dflt">採示意稿預設</span>：改成你知道的或刪掉。' },
-  { id: 'D4', g: 'D', name: '部分內容（有段落沒轉到）', step: 5,
-    enter: '曾在 C3 略過段落。', exit: '點「部分內容」→ 面板說明缺哪段；面板內「重新轉這段」→ C1（只轉那段）。',
-    shows: '標頭下黃字「部分內容」；逐字稿在缺段處虛線框「24:00–28:00 沒有逐字稿」。',
-    data: '本機：missingRanges[{startMs, endMs}]。雲端：draft.coverage=partial。' },
-  { id: 'D5', g: 'D', name: '待辦卡', step: 5,
-    enter: '切到「待辦」分頁。', exit: '「加入待辦」→ 卡變綠收據；「移除」→ D6。全部處理完 → D12 的一部分。',
-    shows: '每張：待辦內容、期限（換算後日期或「期限待確認」）、原話時間碼、「移除」與主鈕「加入待辦」。',
-    data: '雲端：todoCards[{id, text, dueDate?, sourceRef, state}]；加入／移除帶 clientMutationId。' },
-  { id: 'D6', g: 'D', name: '移除後 4 秒內可復原', step: 5,
-    enter: '待辦卡按「移除」。', exit: '4 秒內按「復原」→ 卡回原位；4 秒後自動消失；點原因膠囊只記原因不阻擋。',
-    shows: '卡立即收起；深墨紫快訊「已移除這張待辦卡」＋「復原」；上方 3 顆選填原因膠囊；細進度條倒數 4 秒。',
-    data: '雲端：Suppression(projectionKey, entityId, revision)、reason?。本機：4 秒內先只在畫面收起，逾時才送出 <span class="tbd">待 Tom 確認</span>。' },
-  { id: 'D7', g: 'D', name: '信稿', step: 5,
-    enter: '切到「信稿」分頁。', exit: '「修改」→ D8／編輯；「請 Missy 改」→ 新版本；「複製全文」→ 快訊「已複製」。沒有寄出。',
-    shows: '信件區塊（沿用 plan-a）：收件、主旨、內文；待查段落黃底；「請 Missy 改」；「修改」「複製全文」；一行「T1 不會從 Missy 寄出，由你在 Gmail 送出」。',
-    data: '雲端：letter{id, to, subject, body, revision, editedByHuman, needsCheckSpans[]}。<span class="dflt">採示意稿預設</span>：可複製全文。' },
-  { id: 'D8', g: 'D', name: '離線改稿', step: 5,
-    enter: '離線時打開信稿編輯。', exit: '「完成」→ D9；返回且未存 → 「繼續編輯／放棄變更」。',
-    shows: '全頁編輯器；頂端「離線 · 改好的內容先存在手機」。',
-    data: '本機：pendingMutations[{clientMutationId, entityId, baseRevision, fields}]。' },
-  { id: 'D9', g: 'D', name: '改好了、還沒同步', step: 5,
-    enter: '離線改稿完成。', exit: '連上網路同步成功 → 「已修改」；衝突 → D10。',
-    shows: '信件區塊頂端「已修改 · 連上網路後同步」，內容即時顯示改後版本（0ms 樂觀更新）。',
-    data: '本機：pendingMutations。雲端：回執 receipt{clientMutationId, revision}。' },
-  { id: 'D10', g: 'D', name: '改稿時雲端有新建議', step: 5,
-    enter: '編輯器開啟中，雲端產生新版（例如重新整理）。', exit: '點膠囊 → 看差異、一鍵套用或不用；不點則保留你的字。',
-    shows: '編輯器頂端輕量膠囊「有新建議 · 點此查看」；游標與文字不跳。',
-    data: '雲端：suggestionDiff{baseRevision, fields}；人改過的欄位歸人（contract/AGENTS.md §2）。' },
-  { id: 'D11', g: 'D', name: '正式逐字稿', step: 5,
-    enter: '切到「逐字稿」分頁。', exit: '點時間碼 → E1。',
-    shows: '分段＋時間碼，內文墨黑；頂端「逐字稿保留到 1月10日（日）」；缺段處虛線框。',
-    data: '本機：transcriptSegments[{startMs, endMs, text}]、transcriptExpiresAt。雲端：不存全文。' },
-  { id: 'D12', g: 'D', name: '都處理好了', step: 5,
-    enter: '待辦卡全部加入或移除、信稿已看過。', exit: '返回首頁：決定卡已收掉。',
-    shows: '摘要頂端綠色收據「這場都處理好了 · 加入 2 項待辦」；首頁卡疊不再有這張。',
-    data: '雲端：draft.state=handled（由待決實體推導，不另建卡片表）。' },
-  { id: 'E1', g: 'E', name: '來源面板（原音還在）', step: 5,
-    enter: '點任何藍色時間碼。', exit: '關閉面板。',
-    shows: '底部面板：原話（藍字＋「」）、播放這段、「原音保留到 12月18日（五），之後只留逐字稿」。',
-    data: '本機：LocalSourceRef(deviceId, recordingId, startMs, endMs, localDigest) 對應的音檔與文字。' },
-  { id: 'E2', g: 'E', name: '原音已過 7 天', step: 5,
-    enter: '點時間碼，原音已自動清除、逐字稿還在。', exit: '關閉面板。',
-    shows: '同面板，播放鈕換成一句「原音已在 12月18日自動清除，逐字稿保留到 1月10日（日）」。',
-    data: '本機：audioExpiresAt、transcriptExpiresAt。' },
-  { id: 'E3', g: 'E', name: '逐字稿也已過 30 天', step: 5,
-    enter: '點時間碼，逐字稿也清除了。', exit: '關閉面板。',
-    shows: '「這段原話已在 1月10日 隨逐字稿清除，摘要與待辦會保留」；不以摘要冒充原話。',
-    data: '本機：transcriptExpiresAt。雲端：摘要仍在。' },
-  { id: 'E4', g: 'E', name: '換手機後', step: 5,
-    enter: '在不是原錄音的手機上點時間碼。', exit: '關閉面板。',
-    shows: 'DESIGN 原句：「原始音檔僅存於原錄音裝置，此處保留當時摘錄紀錄」。',
-    data: '本機 deviceId 與 LocalSourceRef.deviceId 不符。是否保留摘錄文字 <span class="tbd">待 Tom 確認</span>。' },
+  ST('A1', 'A', '首頁・下一場可以錄', 0, '打開 App，行事曆有正在進行或 10 分鐘內開始的業務會議。', '按「開始錄音」→ A2（第一次）或 B1。',
+    '下一場卡：時段、會議名稱、品牌、紅色主鈕「開始錄音」；頂欄「待錄」chip。', '雲端：nextMeeting{id, title, startAt, endAt, brandId}。本機：是否看過錄音告知、麥克風權限。'),
+  ST('A2', 'A', '第一次錄音告知', 0, '第一次按「開始錄音」（或告知內容改版後第一次）。', '「開始錄音」→ B1；「先不要」→ A1。',
+    '底部面板四句：原音完整檔只加密存在這支手機；散會後聲音片段加密送去轉逐字稿、轉完不留；逐字稿文字送雲端整理摘要、整理完不留；原音 7 天、逐字稿 30 天自動清除。',
+    '本機：consentVersion、acceptedAt。雲端：<span class="tbd">待 Tom 確認</span> 是否要記同意版本（跨裝置）。'),
+  ST('A3', 'A', '沒有麥克風權限', 0, '按「開始錄音」時權限被拒或被撤銷。', '到系統設定開權限後回來 → A1。',
+    '下一場卡原位換成黃色修正卡＋主鈕「去開啟麥克風」。', '本機：系統權限狀態。'),
+  ST('A4', 'A', '手機空間不夠', 0, '按「開始錄音」時可用空間不足以錄到預定結束。', '「仍要開始」→ B1；「先清出空間」→ 系統儲存設定。',
+    '面板：「手機剩下的空間大約夠錄 25 分鐘」，兩顆膠囊。', '本機：可用空間、每分鐘用量、預定結束時間。門檻 <span class="tbd">待 Tom 確認</span>。'),
+  ST('B1', 'B', '錄音中', 1, '前景開始收音。', '「停止」→ B3；自動停止（沿用 v0）→ C1；被中斷 → B4。',
+    '微暗畫面：Missy 聽、計時、波形、自動停止刻度、「已加密存到這支手機 · N 段」、停止與「延長 30 分鐘」。',
+    '本機：recordingId、startedAt、elapsedMs、segmentsSaved、autoStopAt、silencedFor。分段：<span class="fixed">已定</span> 每 10 分鐘一段（48 分鐘＝5 段）。雲端：錄音中不上傳。'),
+  ST('B2', 'B', '收不到聲音（麥克風被佔用）', 1, '錄音中系統回報麥克風被佔用或靜音（isClientSilenced）。', '聲音恢復 → B1；按停止 → B3。',
+    '頂端黃色提醒「收不到聲音」＋已收不到多久；波形變平。', '本機：silencedSince。<span class="dflt">採示意稿預設</span>：照錄，只提醒。'),
+  ST('B3', 'B', '停止確認', 1, '錄音中按「停止」。', '「停止」→ C1；「繼續錄音」→ B1。',
+    '「停止錄音？」面板：已錄時間與段數、接著會做的 3 步，每步標「自動開始」，沒網路時標「等網路」。任何網路（含行動網路）都自動送出。',
+    '本機：elapsedMs、segmentsSaved、網路狀態。雲端：整理是否可用（額度、服務狀態）。'),
+  ST('B4', 'B', '錄音被中斷後回來', 1, 'App 被系統關掉、手機重開或來電中斷後再打開。', '「接著錄」→ B1；「用這段整理」→ C1。',
+    '首頁目前工作卡：「錄音在 14:32 中斷，已存好 32 分鐘」＋兩顆膠囊。', '本機：interruptedAt、savedDurationMs、segmentsSaved。<span class="dflt">採示意稿預設</span>：問你。'),
+  ST('C1', 'C', '逐段轉逐字稿中', 3, '停止錄音後自動開始；有網路。', '全部段落轉好 → C4；斷網 → C2；某段失敗 → C3；離開 → C8。',
+    'Missy 想；步驟列：已存好（5 段）→ 轉逐字稿「第 N／5 段」＋5 格進度 → 正式逐字稿 → 整理；已轉好的句子逐行出現。',
+    '本機：segmentsTotal、segmentsDone、每段狀態、已轉好的文字。雲端轉寫：<span class="fixed">已定</span> 加密聲音片段送雲端轉寫，上游處理完不留；每段回傳文字＋時間碼。'),
+  ST('C2', 'C', '沒有網路，等網路', 3, '轉寫或整理時偵測離線。', '恢復網路自動接著做 → C1 或 C4。',
+    '步驟停在目前那段，一句「沒有網路，錄好的聲音都安全存在手機，連上網路會自動接著轉」＋次要鈕「開啟網路設定」。',
+    '本機：網路狀態（只分有／沒有，<span class="fixed">已定</span> 行動網路也自動送出）。'),
+  ST('C3', 'C', '某段轉不出來', 3, '某段自動重試 2 次仍失敗（<span class="dflt">採示意稿預設</span>）。', '「重試這段」→ C1；「略過這段繼續」→ C4，草稿標「部分內容」。',
+    '第 3 格變黃；黃底「第 3 段（20:00–30:00）轉不出來」＋主鈕「重試這段」、次要「略過這段繼續」。', '本機：failedSegments[{index, startMs, endMs, reason}]。'),
+  ST('C4', 'C', '正式逐字稿好了，雲端整理中', 4, '所有段落轉好或略過，本機組成正式逐字稿後送去整理。', '完成 → D0；超過 3 分鐘 → C5；失敗 → C6；額度用完 → C7。',
+    '步驟 1～3 打勾，第 4 步 Missy 節點；Missy 標出的客戶原話 chip。', '本機→雲端：逐字稿文字（整理完不留）。雲端：summarizeJob{status, startedAt}。'),
+  ST('C5', 'C', '比平常久（超過 3 分鐘）', 4, '散會起算超過 3 分鐘仍未出草稿。', '完成 → D0；失敗 → C6。',
+    '同 C4，說明改成「比平常久一點，還在整理」。', '<span class="dflt">採示意稿預設</span>：不顯示預估時間。'),
+  ST('C6', 'C', '整理失敗', 4, '雲端整理回報失敗。', '「再試一次」→ C4。', 'Missy 需要修正；「摘要還沒整理出來，逐字稿已存好」＋「再試一次」。', '雲端：summarizeJob.status=failed、白話錯誤類別。'),
+  ST('C7', 'C', '今天的整理額度用完', 4, '雲端成本熔斷。', '明天 00:00 後自動整理 → C4（<span class="dflt">採示意稿預設</span>）。',
+    '「今天的整理次數用完了，逐字稿已存好。明天 00:00 後會自動整理」。', '雲端：quota{remaining, resetsAt}。'),
+  ST('C8', 'C', '離開處理頁後的首頁', 3, '處理中返回或切頁。', '點卡 → 處理頁；完成 → D0。', '首頁目前工作卡：「正在整理這場會議 · 第 3／5 段」，不響鈴。', '同 C1／C4 進度欄位。'),
+
+  ST('D0', 'D', '手機通知：草稿好了', 5, '整理完成、草稿同步到手機（<span class="fixed">已定</span>）。', '點通知 → D2；滑掉 → 首頁卡 D1 仍在。',
+    '系統通知「會後草稿好了／點這裡查看」，不含品牌、人名、金額。', '雲端推播：notification{kind: draft_ready, draftId}，只帶 id。'),
+  ST('D1', 'D', '首頁草稿卡（合併卡）', 5, '草稿同步到手機。', '點卡 → D1X 原地展開；「逐項處理（6 項）」→ D1P；「稍後」→ 卡疊下一張。',
+    '合併卡：品牌、「會後草稿好了」、一句結論、「1 封信稿 · 3 張待辦卡 · 2 處待查」；主鈕「逐項處理（6 項）」。不放「等你看」標籤。外層沒有整組滑動（DESIGN §5.2）。',
+    '雲端：draft{id, revision, readAt, items[{kind, id}]}（由待決實體投影）。'),
+  ST('D1X', 'D', '首頁草稿卡原地展開', 5, '點首頁草稿卡。', '再點收合；點其中一列 → 草稿對應分頁；「看全文」→ D2。',
+    '卡片原地往下長 200ms：待查 2、待辦 3、信稿 1 三列（整列可點，56dp）。', '同 D1。'),
+  ST('D1P', 'D', '逐項處理（全螢幕逐件翻）', 5, '首頁卡按「逐項處理（6 項）」。', '每件處理完（右滑／左滑／按鈕）→ 卡飛出 260ms、下一件升起 380ms；全部處理完 → 首頁；✕ → 首頁。',
+    '全螢幕：頂部 6 段進度、「第 N／6 件」；每件一張卡：待查可原地補、待辦可加入、信稿右滑只開核對面板。', '同 D1；每件的 clientMutationId 動作回執。'),
+  ST('D2', 'D', '會後草稿・摘要（頂部待查進度條）', 5, '點通知、點首頁卡或「看全文」。', '切分頁 → D13／D5／D7／D11；點待查進度條任一格或待查區塊 → D3。',
+    '標頭（品牌、日期、長度、原音保留到）；<b>待查進度條「待查 · 已補 0／2」，每格可點</b>；分頁 摘要／MEDDIC／待辦／信稿／逐字稿；內容區可左右滑切分頁；結論卡、MEDDIC 證據列、重點附時間碼。',
+    '雲端：summary{conclusion, points[{text, sourceRef?, pendingId?}]}、pending[{id, reason, nearestSourceRef, status}]。'),
+  ST('D3', 'D', '待查原地長成輸入框', 5, '點待查區塊或待查進度條的那一格。', '快捷選項或送出 → Missy 套用中 → D3S；再點收合。',
+    '待查區塊原地長成輸入框（200ms、圓角 20、最多 5 行內捲）：快捷選項「確認無誤」「改成我知道的」「這場沒談到」＋自由輸入＋送出鈕。「改成我知道的」把原句放進輸入框讓你改，不跳頁。快捷選項和自己打字效力相同，都交給 Missy 處理。',
+    '本機：未送出的文字（跟著這段持久化）。送出：pendingAnswer{pendingId, kind: quick|text, text, clientMutationId}。'),
+  ST('D3S', 'D', '已補（你補的）', 5, 'Missy 套用完你的回覆。', '—（之後摘要、MEDDIC、信稿引用同一筆）。',
+    '該段改成新句子（Missy 改的部分淡紫底）＋「已補」「你補的」兩個 chip＋你補的原文＋「已存成晴禾選品的資料，之後可以引用」。同一筆待查在 MEDDIC、信稿一起變已補；進度條格子變墨色。',
+    '雲端：brandFact{id, brandId, text, source: user, pendingId, createdAt}（回存，可再引用）；pending.status=resolved。'),
+  ST('D4', 'D', '部分內容（有段落沒轉到）', 5, '曾在 C3 略過段落。', '點「部分內容」→ 面板；「重新轉這段」→ 只轉那段。',
+    '標頭下黃字「部分內容」；逐字稿缺段處虛線框「20:00–30:00 沒有逐字稿」。', '本機：missingRanges[{startMs, endMs}]。雲端：draft.coverage=partial。'),
+  ST('D13', 'D', '會後草稿・MEDDIC', 5, '切到 MEDDIC 分頁或點摘要的 MEDDIC 證據列。', '點進度條任一格 → D13F；面向可右滑／左滑／滑一半／長按。',
+    '分頁標題＝框架名稱；「框架 MEDDIC · 4／6 有依據」＋證據條（每格可點）；每個面向：字母、名稱、重點、時間碼 chip；依據不足用待查區塊（同摘要，可原地補）。沒有切換框架的 UI。',
+    '雲端：framework{id, name, version, facets[{key, label, order}]}（資料，可依產業換）；evidence[{facetKey, point, sourceRefs[], pendingId?, status: evidence|pending|user|confirmed, laterUntil?}]。'),
+  ST('D13F', 'D', 'MEDDIC 點進度條 → 面向輸入框', 5, '點 MEDDIC 證據條的某一格。', '同 D3。',
+    '捲到該面向並直接打開輸入框：待查面向是補資料的輸入框；已有依據的面向是「確認無誤／補充說明」輸入框。', '同 D3；補充寫成 brandFact(source: user)。'),
+
+  ST('D5', 'T', '待辦卡', 5, '切到「待辦」分頁。', '右滑／按「加入待辦」→ 已加入；左滑／「稍後」→ D5L；滑一半 → D5H；長按／⋯ → D5M；點卡 → 原地展開原話。',
+    '每張：待辦、期限、時間碼、⋯、「稍後」「加入待辦」。期限待確認的卡下方放快捷回覆「這週五前」「下週一前」和「其他」。',
+    '雲端：todoCards[{id, text, dueDate?, sourceRef, state, acceptsInput, quickReplies[]}]；動作帶 clientMutationId。'),
+  ST('D5H', 'T', '待辦卡滑一半', 5, '拖動沒過 40% 就放開（超過 48px）。', '點露出的動作 → 執行；點卡或拖回 → 收回。',
+    '卡停在 128dp 處，露出「稍後 · 下週一（12月14日）09:00」（左滑）或「加入待辦」（右滑）。', '同 D5。'),
+  ST('D5L', 'T', '左滑稍後（顯示喚回時間）', 5, '左滑過 40% 或快甩，或按「稍後」。', '4 秒內「復原」→ 卡回來；逾時 → 收起。',
+    '卡飛出 260ms、列收起 320ms；快訊「已移到稍後 · 下週一（12月14日）09:00 再出現」＋「復原」。', '雲端：todo.snoozedUntil（真實時間，由規則算出）。'),
+  ST('D5O', 'T', '卡上「其他」原地長成輸入框', 5, '點卡下方「其他」。', '送出 → Missy 改回（D5Q）；送出沒有 4 秒佇列。',
+    '「其他」那排原地長成輸入框（200ms、圓角 20、最多 5 行）；沒送出的文字跟著卡存在本機。', '本機：cardDraftText[cardId]。送出：cardReply{cardId, text, clientMutationId}。'),
+  ST('D5Q', 'T', '快捷回覆送出後（Missy 改回）', 5, '點卡下方快捷回覆，或在「其他」送出。', '—',
+    '快捷回覆點了直接送出；Missy 改回的期限以淡紫底標示「已依你的回覆改期限」。', '雲端：todoCards[].dueDate、revision、lastChangedBy=agent_from_user_reply。'),
+  ST('D5M', 'T', '長按更多動作', 5, '長按卡 400ms，或按 ⋯。', '選一項或關閉。', '底部面板：移除這張待辦卡（4 秒復原）、看原話。', '—'),
+  ST('D5X', 'T', '雲端收卡：「已收掉」章', 5, '不是你在這裡操作造成的變化（例如在別處完成）。', '章彈入 200ms＋停 600ms 後列收起 320ms。',
+    '卡上蓋「已收掉」章，再收卡；不無聲消失。', '雲端：同步推送 todo.state=done（他處），附 revision。'),
+  ST('D6', 'T', '移除後 4 秒內可復原', 5, '更多動作 →「移除」。', '4 秒內「復原」→ 回原位；逾時消失；原因膠囊選填。',
+    '卡立即收起；快訊「已移除這張待辦卡」＋「復原」＋倒數條；上方 3 顆選填原因膠囊。', '雲端：Suppression(projectionKey, entityId, revision)、reason?。4 秒內是否先不送出 <span class="tbd">待 Tom 確認</span>。'),
+  ST('D12', 'T', '都處理好了', 5, '待查都補了、待辦都處理了、信稿已寄出或已看。', '返回首頁：決定卡收掉。', '摘要頂端綠色收據；首頁卡疊不再有這張。', '雲端：draft.state=handled（由待決實體推導）。'),
+
+  ST('D7', 'W', '信稿・Email', 5, '切到「信稿」分頁（預設 Email）。', '點收件人／主旨／內文 → 原地編輯（D7E）；「上傳附件」→ D7A；右滑或「寄出」→ D14；分段控制 → D7L。',
+    '分段控制「Email／LINE」；信件卡：收件、主旨、內文（都可直接點來改，不用先按編輯）、待查段落可原地補、附件 chip、「請 Missy 改」、⋯、「上傳附件」、主鈕「寄出」。沒有「等你看」標籤。',
+    '雲端：letter{id, channel: email, to[], cc[], bcc[], subject, body, attachments[{id, name, size}], revision, editedByHuman}。'),
+  ST('D7E', 'W', '點主旨直接原地編輯', 5, '直接點收件人、主旨或內文。', '「完成」或點別處 → 存回（離線先存手機）。',
+    '被點的欄位原地變成輸入框（內文是多行輸入框），其他不動；版本 chip 變「已修改」。', '本機：pendingMutations[{clientMutationId, entityId, baseRevision, field, value}]；人改過的欄位歸人。'),
+  ST('D7A', 'W', '上傳附件', 5, '按「上傳附件」從手機挑檔案。', '附件 chip 的 ✕ → 移除（人移除的不會被 Missy 加回來）。',
+    '附件 chip：檔名＋大小＋48dp ✕。', '本機→雲端：attachment 上傳；letter.attachments 以附件 id 集合合併，人移除的留 tombstone。'),
+  ST('D7L', 'W', '信稿・LINE 訊息', 5, '分段控制切到 LINE。', '點訊息 → 原地編輯；「複製」→ 快訊「已複製」。',
+    '較短的一段訊息（可直接點來改）＋主鈕「複製」＋一行「由你在 LINE 送出」。', '雲端：letter{channel: line, body, revision}（與 Email 版各自一份）。'),
+  ST('D8', 'W', '離線改稿', 5, '離線時直接點欄位改稿。', '完成 → D9。', '原地編輯，頂端「離線 · 改好的內容先存在手機」。', '本機：pendingMutations。'),
+  ST('D9', 'W', '改好了、還沒同步', 5, '離線改稿完成。', '連上網路同步成功 → 「已修改」；衝突 → D10。', '信件卡頂端「已修改 · 連上網路後同步」，內容即時顯示改後版本。', '雲端：回執 receipt{clientMutationId, revision}。'),
+  ST('D10', 'W', '改稿時雲端有新建議', 5, '正在改稿時雲端產生新版。', '點膠囊 → 看差異、一鍵套用或不用。', '頂端輕量膠囊「有新建議 · 點此查看」；你的字和游標不跳。', '雲端：suggestionDiff{baseRevision, fields}。'),
+  ST('D14', 'W', '寄出核對面板', 5, '信稿右滑或按「寄出」（只打開核對，不直接寄）。', '「確認寄出」→ D15；「取消」→ D7；核對打開後改稿 → 這份核對失效，要重新核對。',
+    '面板「寄出這封信？」：寄件、收件、副本、密件副本、主旨、附件、正文全文（不截斷）；一行「確認後寄出的就是這一版（凍結稿 v2）」；底部「取消」「確認寄出」。',
+    '雲端：approval{entityId, approvedRevision, payloadHash, idempotencyKey}；只准線上。'),
+  ST('D15', 'W', '寄出中', 5, '按「確認寄出」。', '對帳成功 → D16；無法確認 → D17。', '主鈕「寄出中…」，兩顆鈕都停用，面板不能關。', '雲端：send{idempotencyKey, Message-ID}，狀態 sending。'),
+  ST('D16', 'W', '已寄出收據', 5, '寄送對帳成功。', '點收據 → 展開實寄快照（唯讀）。',
+    '信件收成 done.tint 一行：「已寄出 · 14:52 · 林經理 · 主旨」；沒有 4 秒復原（寄出無法收回）。', '雲端：sentSnapshot{sentAt, to, subject, body, attachments, messageId}。'),
+  ST('D17', 'W', '寄送結果待查（Hold-Unknown）', 5, '寄出後對帳不成立或逾時。', '對帳之後成立 → D16；不給 4 秒復原。',
+    '黃底「寄送結果待查」＋「可能已寄出。先到 Gmail 寄件備份查看，不要重寄」；信稿變唯讀；不冒充已寄出。', '雲端：send.status=hold_unknown、lastCheckedAt；對帳以 rfc822msgid 為主，退回收件人＋主旨＋時間窗＋正文雜湊。'),
+  ST('D18', 'W', '離線時的寄出鍵', 5, '離線打開信稿。', '恢復網路 → D7。',
+    '「寄出」維持主鈕位置但變停用樣式，旁邊一行「沒有網路，連上網路才能寄出」；右滑只彈同一句快訊。改稿仍可以離線做。', '本機：網路狀態。（核准外寄只准線上，contract/AGENTS.md §2。）'),
+  ST('D11', 'W', '正式逐字稿', 5, '切到「逐字稿」分頁。', '點時間碼 → E1。', '分段＋時間碼，內文墨黑；「逐字稿保留到 1月10日（日）」；缺段處虛線框。', '本機：transcriptSegments[{startMs, endMs, text}]、transcriptExpiresAt。'),
+
+  ST('E1', 'E', '來源面板（原音還在）', 5, '點任何藍色時間碼。', '關閉面板。', '原話（藍字＋「」）、播放這段、「原音保留到 12月18日（五）」。', '本機：LocalSourceRef(deviceId, recordingId, startMs, endMs, localDigest)。'),
+  ST('E2', 'E', '原音已過 7 天', 5, '原音已自動清除、逐字稿還在。', '關閉面板。', '「原音已在 12月18日（五）自動清除，逐字稿保留到 1月10日（日）」。', '本機：audioExpiresAt、transcriptExpiresAt。'),
+  ST('E3', 'E', '逐字稿也已過 30 天', 5, '逐字稿也清除了。', '關閉面板。', '「這段原話已隨逐字稿自動清除，摘要與待辦會保留」；不以摘要冒充原話。', '本機：transcriptExpiresAt。'),
+  ST('E4', 'E', '換手機後', 5, '在不是原錄音的手機上點時間碼。', '關閉面板。', 'DESIGN 原句：「原始音檔僅存於原錄音裝置，此處保留當時摘錄紀錄」。', 'deviceId 不符。是否保留摘錄文字 <span class="tbd">待 Tom 確認</span>。'),
 ];
-const STEPS = ['前景收音', '加密分段存手機', '片段加密送雲端轉逐字稿', '本機正式逐字稿', '雲端整理', '可編輯草稿'];
+const STEPS = ['前景收音', '每 10 分鐘一段加密存手機', '片段加密送雲端轉逐字稿', '本機正式逐字稿', '雲端整理', '可編輯草稿'];
 
 /* status: fixed＝Tom 已定（附答案）；dflt＝採示意稿預設（附預設內容） */
 const QUESTIONS = [
   ['逐字稿是手機自己轉，還是把加密的聲音段送上雲端轉完再拿回來？', 'fixed', '把加密聲音片段送雲端轉，上游處理完不留。'],
   ['只有行動網路、沒有 Wi‑Fi 時，要不要自動開始轉？', 'fixed', '任何網路都自動送出，行動網路也一樣。'],
   ['草稿好了要怎麼叫你？', 'fixed', '首頁卡片，加一則不含內容的手機通知（「會後草稿好了」）。'],
-  ['會後草稿要不要放 MEDDIC 分頁？', 'fixed', '要，放進 T1（Tom 現在就在用），位置同 v0 的第 2 分頁。'],
+  ['會後草稿要不要放 MEDDIC 分頁？', 'fixed', '要，放進 T1，位置同 v0 的第 2 分頁。'],
   ['某一段轉不出來時，什麼時候問你？', 'dflt', '自動重試 2 次還失敗才問。'],
-  ['處理進度要不要顯示「大約還要幾分鐘」？', 'dflt', '不顯示預估，只寫第 N／12 段；超過 3 分鐘才說「比平常久」。'],
-  ['T1 的信稿可以「複製全文」嗎？（不是寄出）', 'dflt', '可以複製全文，自己貼到 Gmail。'],
+  ['處理進度要不要顯示「大約還要幾分鐘」？', 'dflt', '不顯示預估，只寫第 N／5 段；超過 3 分鐘才說「比平常久」。'],
+  ['信稿可以「複製全文」嗎？', 'dflt', '可以（⋯ 裡），LINE 版主鈕就是「複製」。'],
   ['移除待辦卡時要不要給選填原因？', 'dflt', '要，3 顆：已私下處理／時機太早／以後別推這類。'],
   ['原音 7 天、逐字稿 30 天快到期時要不要提醒？', 'dflt', '不提醒，只在草稿頁、來源面板和設定寫到期日。'],
   ['第一次錄音的告知面板要每次出現嗎？', 'dflt', '只在第一次（或告知內容改版後第一次）出現。'],
-  ['錄音中途被中斷（App 被關、手機重開）回來後怎麼辦？', 'dflt', '問你「接著錄」或「用這段整理」。'],
+  ['錄音中途被中斷回來後怎麼辦？', 'dflt', '問你「接著錄」或「用這段整理」。'],
   ['麥克風被其他 App 搶走時要怎麼辦？', 'dflt', '照錄，只顯示提醒。'],
   ['今天整理額度用完時？', 'dflt', '額度恢復後（明天 00:00）自動整理。'],
-  ['「待查」的句子，你處理後要變成什麼？', 'dflt', '改成你知道的就變一般句子；刪掉有 4 秒復原。'],
+  ['「待查」的句子，你處理後要變成什麼？', 'dflt', '原地補：確認無誤／改成你知道的／這場沒談到，送出後變「已補 · 你補的」並回存。'],
 ];
 
 /* ======================= 可變狀態 ======================= */
-const S = {
-  id: 'A1', k: 1, pw: 392, firstTime: true, seg: 0, failSeg: false, skipped: false, offline: false,
-  slow: false, cloudFail: false, quota: false, tab: 'sum', checkOpen: false, added: new Set(), removed: new Set(),
-  undo: null, letterEdited: false, synced: true, copied: false, readDone: false, sheet: null, newSugg: false,
-};
+const S = { id: 'A1', k: 1, pw: 412, firstTime: true, seg: 0 };
+function fresh() {
+  return {
+    firstTime: false, seg: 2, failSeg: false, skipped: false, offline: false, slow: false, cloudFail: false, quota: false,
+    tab: 'sum', fill: { q1: { st: 'open' }, q2: { st: 'open' } }, fillAt: null, fillText: {}, facetBox: null, facetSt: {}, facetLater: {},
+    added: new Set(), later: new Set(), removed: new Set(), gone: new Set(), stamp: null, expand: new Set(), half: null, more: null,
+    other: null, otherText: '', t2due: null, undo: null, snack: null, mailMode: 'email', edit: null, mail: JSON.parse(JSON.stringify(MAIL0)),
+    line: LINE0, lineEdit: false, mailEdited: false, synced: true, att: [], sheet: null, send: null, holdNext: false, receiptOpen: false,
+    newSugg: false, homeExpand: false, pager: null, homeDone: false, from: null, mailLater: false, flashFacet: null,
+  };
+}
 function preset(id) {
-  Object.assign(S, { firstTime: id === 'A1' || id === 'A2', seg: 5, failSeg: false, skipped: false, offline: false, slow: false, cloudFail: false, quota: false,
-    tab: 'sum', checkOpen: false, added: new Set(), removed: new Set(), undo: null, letterEdited: false, synced: true, copied: false, readDone: false, sheet: null, newSugg: false, homeDone: false, from: null, medCheckOpen: false });
+  Object.assign(S, fresh());
+  S.firstTime = id === 'A1' || id === 'A2';
   if (id === 'C2') S.offline = true;
-  if (id === 'C3') { S.seg = 9; S.failSeg = true; }
-  if (['C4', 'C5', 'C6', 'C7'].includes(id)) S.seg = 12;
+  if (id === 'C3') { S.seg = 2; S.failSeg = true; }
+  if (['C4', 'C5', 'C6', 'C7'].includes(id)) S.seg = 5;
   if (id === 'C5') S.slow = true;
   if (id === 'C6') S.cloudFail = true;
   if (id === 'C7') S.quota = true;
-  if (id === 'D3') S.checkOpen = true;
+  if (id === 'D1X') S.homeExpand = true;
+  if (id === 'D1P') S.pager = { i: 0 };
+  if (id === 'D3') S.fillAt = { q: 'q1', where: 'sum' };
+  if (id === 'D3S') resolveNow('q1', 'text', Q.q1.typed);
   if (id === 'D4') { S.skipped = true; S.sheet = 'partial'; }
-  if (id === 'D5' || id === 'D6') S.tab = 'todo';
   if (id === 'D13') S.tab = 'med';
-  if (id === 'D6') { S.removed.add('t2'); S.undo = { id: 't2' }; }
-  if (['D7', 'D9'].includes(id)) S.tab = 'mail';
-  if (id === 'D9') { S.letterEdited = true; S.synced = false; S.offline = true; }
-  if (id === 'D8') S.offline = true;
-  if (id === 'D10') S.newSugg = true;
+  if (id === 'D13F') { S.tab = 'med'; S.fillAt = { q: 'q2', where: 'med' }; S.flashFacet = 0; }
+  if (id.startsWith('D5') || id === 'D6') S.tab = 'todo';
+  if (id === 'D5H') S.half = { kind: 'todo', id: 't1', dir: 'l' };
+  if (id === 'D5L') { S.later.add('t1'); S.undo = { kind: 'later', id: 't1', msg: `已移到稍後 · ${LATER.todo} 再出現` }; }
+  if (id === 'D5O') { S.other = 't2'; S.otherText = '等他們資訊部回覆後再排'; }
+  if (id === 'D5Q') S.t2due = '12月11日（五）';
+  if (id === 'D5M') { S.more = { kind: 'todo', id: 't1' }; S.sheet = 'more'; }
+  if (id === 'D5X') S.stamp = 't1';
+  if (id === 'D6') { S.removed.add('t2'); S.undo = { kind: 'remove', id: 't2', msg: '已移除這張待辦卡', reasons: true }; }
+  if (id.startsWith('D7') || ['D8', 'D9', 'D10', 'D14', 'D15', 'D16', 'D17', 'D18'].includes(id)) S.tab = 'mail';
+  if (id === 'D7E') { S.edit = 'subj'; S.mailEdited = true; }
+  if (id === 'D7A' || id.startsWith('D14') || ['D15', 'D16', 'D17'].includes(id)) S.att = [{ name: 'POS欄位對照表.xlsx', size: '48 KB' }];
+  if (id === 'D7L') S.mailMode = 'line';
+  if (id === 'D8') { S.offline = true; S.edit = 'body'; S.mailEdited = true; }
+  if (id === 'D9') { S.offline = true; S.mailEdited = true; S.synced = false; S.mail.paras[2] = '週一收到 POS 欄位範例後，我會在當天整理對照表給您確認。'; }
+  if (id === 'D10') { S.edit = 'body'; S.mailEdited = true; S.newSugg = true; }
+  if (id === 'D14') { S.sheet = 'review'; S.send = 'review'; }
+  if (id === 'D15') { S.sheet = 'review'; S.send = 'sending'; }
+  if (id === 'D16') S.send = 'sent';
+  if (id === 'D17') S.send = 'hold';
+  if (id === 'D18') S.offline = true;
   if (id === 'D11') S.tab = 'tr';
-  if (id === 'D12') { S.added = new Set(['t1', 't3']); S.removed = new Set(['t2']); S.readDone = true; }
+  if (id === 'D12') { resolveNow('q1', 'confirm'); resolveNow('q2', 'confirm'); S.added = new Set(['t1', 't3']); S.removed = new Set(['t2']); S.send = 'sent'; }
   if (id.startsWith('E')) S.sheet = id;
 }
 
@@ -668,7 +801,7 @@ const recChip = () => S.id.startsWith('B') && S.id !== 'B4'
   : '<button class="status-chip" aria-label="待錄"><span class="chip-pill"><span class="status-dot armed"></span>待錄</span></button>';
 const bnav = () => `<nav class="bnav" aria-label="主要導覽">
   <button class="bnav-tab on" data-go="A1"><span class="np">${I.go}</span>下一步</button>
-  <button class="missy-nav-btn" aria-label="Missy">${missySvg(40, 'IDLE')}${S.id === 'D1' || S.id === 'D0' ? '<span class="corner-dot" aria-hidden="true"></span>' : ''}</button>
+  <button class="missy-nav-btn" aria-label="Missy">${missySvg(40, 'IDLE')}${['D0', 'D1', 'D1X', 'D1P'].includes(S.id) ? '<span class="corner-dot" aria-hidden="true"></span>' : ''}</button>
   <button class="bnav-tab"><span class="np">${I.brands}</span>品牌</button></nav>`;
 const sheet = (title, body, closeGo) => `<div class="sheet-scrim" data-go="${closeGo}"></div>
   <div class="missy-sheet sheet-in" role="dialog" aria-label="${esc(title)}"><div class="sheet-handle"></div>
@@ -689,14 +822,9 @@ function homeCard() {
       <div class="acts-row"><button class="pill" data-go="C1">用這段整理</button><button class="pill rec" data-go="B1">接著錄</button></div></div>`;
   if (id === 'C8') return `<button class="dcard next" style="text-align:left;border:0;width:100%;cursor:pointer" data-go="C1">
       <div class="dcard-head"><span class="mono m28 b2">晴</span><span class="t-meta">晴禾選品</span></div>
-      <div style="display:flex;gap:12px;align-items:center">${missySvg(48, 'THINK')}<div style="min-width:0"><div class="t-row">${no('正在整理這場會議')}</div><div class="t-meta tnum">轉逐字稿 第 5／12 段</div></div>${I.right}</div></button>`;
-  if (id === 'D1' || id === 'D0') return `<div class="dcard next">
-      <div class="dcard-head"><span class="mono m28 b2">晴</span><span class="t-meta" style="flex:1;min-width:0">晴禾選品</span><span class="chip chip-wait">等你看</span></div>
-      <h4 class="t-card">${no('會後草稿好了')}</h4>
-      <div class="t-body">${no('先以兩家旗艦門市導入，商品主檔由我們遠端協助匯入。')}</div>
-      <div class="t-meta tnum">1 封信稿 · 3 張待辦卡 · <span style="color:var(--hl-text);font-weight:700">1 處待查</span></div>
-      <div class="acts-row"><button class="pill">稍後</button><button class="pill ink" data-go="D2">看草稿</button></div></div>`;
-  if (id === 'D12') return `<div class="empty-card"><span class="chip chip-done">${ic('<path d="M5.5 12.5l4 4 9-9"/>', 'i14')}已處理</span><div class="t-row">${no('晴禾選品這場都處理好了')}</div><div class="t-meta">加入 2 項待辦，信稿留在草稿裡。</div></div>`;
+      <div style="display:flex;gap:12px;align-items:center">${missySvg(48, 'THINK')}<div style="min-width:0"><div class="t-row">${no('正在整理這場會議')}</div><div class="t-meta tnum">轉逐字稿 第 3／5 段</div></div>${I.right}</div></button>`;
+  if (['D0', 'D1', 'D1X', 'D1P'].includes(id)) return bundleCard();
+  if (id === 'D12') return `<div class="empty-card"><span class="chip chip-done">${ic('<path d="M5.5 12.5l4 4 9-9"/>', 'i14')}已處理</span><div class="t-row">${no('晴禾選品這場都處理好了')}</div><div class="t-meta">${no(`加入 ${S.added.size} 項待辦，${S.send === 'sent' ? '信已寄出' : S.mailLater ? '信稿在稍後' : '信稿留在草稿裡'}。`)}</div></div>`;
   return `<div class="dcard next">
       <div class="dcard-head"><span class="t-lbl" style="color:var(--now-text)">下一場</span><span class="t-lbl tnum">14:00 · 現在</span></div>
       <h4 class="t-card">${no(M.title)}</h4>
@@ -704,7 +832,7 @@ function homeCard() {
       <div class="acts-row"><button class="pill rec lg" style="margin-left:0" data-act="startRec">開始錄音</button></div></div>`;
 }
 function homeScreen() {
-  const line = { A1: '晴禾選品的會議開始了', A3: '要先開麥克風才能錄', B4: '上一場錄音中斷了', C8: '我在整理晴禾選品', D1: '晴禾選品的草稿好了', D0: '晴禾選品的草稿好了', D12: '今天的會議都處理好了' }[S.id] || '晴禾選品的會議開始了';
+  const line = { A1: '晴禾選品的會議開始了', A3: '要先開麥克風才能錄', B4: '上一場錄音中斷了', C8: '我在整理晴禾選品', D1: '晴禾選品的草稿好了', D0: '晴禾選品的草稿好了', D1X: '晴禾選品的草稿好了', D1P: '晴禾選品的草稿好了', D12: '今天的會議都處理好了' }[S.id] || '晴禾選品的會議開始了';
   let overlay = '';
   if (S.id === 'A2') overlay = sheet('開始錄音前', `
     <div class="t-body">${no('第一次錄音，先說清楚聲音會去哪裡。')}</div>
@@ -732,7 +860,7 @@ function homeScreen() {
     ${homeCard()}
     <div class="sec-label"><span class="t-sec">待辦</span></div>
     <div class="skel-card" aria-label="其他待辦（示意稿不展開）"><div class="skel-bar h22" style="width:70%"></div><div class="skel-bar" style="width:45%"></div></div>
-    </div>${bnav()}${overlay}`;
+    </div>${bnav()}${overlay}${S.pager ? pagerView() : ''}${S.sheet === 'more' && !S.pager ? moreSheet() : ''}${snackHTML(false)}`;
 }
 
 /* ======================= 錄音 ======================= */
@@ -740,7 +868,7 @@ function recScreen() {
   const heights = [22,38,52,30,44,60,36,24,48,58,42,28,50,62,46,32,54,40,26,48,56,34,44,28];
   const silenced = S.id === 'B2';
   const overlay = S.id === 'B3' ? sheet('停止錄音？', `
-    <div class="t-meta tnum">已錄 48 分 12 秒 · 已加密存到手機 12 段</div>
+    <div class="t-meta tnum">已錄 48 分 12 秒 · 已加密存到手機 5 段</div>
     <div class="slot"><div class="t-lbl">停止後 Missy 會接著做</div>
       <div class="slot-row"><span class="t-row" style="font-size:calc(14px*var(--k))">1. 聲音片段加密送去轉逐字稿</span><span class="chip ${S.offline ? 'chip-sunk' : 'chip-done'}">${S.offline ? '等網路' : '自動開始'}</span></div>
       <div class="slot-row"><span class="t-row" style="font-size:calc(14px*var(--k))">2. 在手機產出正式逐字稿</span><span class="chip chip-done">自動開始</span></div>
@@ -759,7 +887,7 @@ function recScreen() {
         <div class="t-micro tnum" style="display:flex;justify-content:space-between;gap:8px;color:var(--rec-mut);flex-wrap:wrap"><span>14:00 開始</span><span>15:10 自動停止</span></div>
         <div class="rec-track"><div class="rec-track-fill" style="width:68%"></div></div>
         <div class="t-meta" style="margin-top:8px">${no('結束後 10 分鐘、連續 5 分鐘沒聲音，或滿 3 小時會自動停止 · 螢幕關閉也會繼續錄')}</div>
-        <div class="rec-vault" style="margin-top:16px">${I.lock}<div class="t-meta" style="color:var(--rec-ink)">${no('已加密存到這支手機 · 12 段')}</div></div>
+        <div class="rec-vault" style="margin-top:16px">${I.lock}<div class="t-meta" style="color:var(--rec-ink)">${no('已加密存到這支手機 · 5 段')}</div></div>
       </div>
       <div style="display:grid;gap:10px;padding-bottom:8px">
         <button class="rec-stop-btn" data-go="B3">停止</button>
@@ -770,11 +898,11 @@ function recScreen() {
 
 /* ======================= 處理進度 ======================= */
 function procScreen() {
-  const id = S.id, segTotal = 12;
+  const id = S.id, segTotal = M.segs;
   const segDone = Math.min(S.seg, segTotal);
   const trDone = ['C4', 'C5', 'C6', 'C7'].includes(id);
   const cells = Array.from({ length: segTotal }, (_, i) => {
-    if (S.failSeg && i === 6) return '<i class="bad"></i>';
+    if (S.failSeg && i === 2) return '<i class="bad"></i>';
     if (i < segDone) return '<i class="ok"></i>';
     if (i === segDone && !S.offline && !trDone) return '<i class="now"></i>';
     return '<i></i>';
@@ -791,12 +919,12 @@ function procScreen() {
     C6: '逐字稿已存好在手機', C7: '逐字稿已存好在手機，明天 00:00 後會自動整理',
   }[id];
   const step2 = trDone
-    ? `<div class="t-row">逐段轉成逐字稿</div><div class="t-meta tnum">${S.skipped ? '11／12 段，略過 1 段' : '12／12 段'} · 轉完不留</div>`
+    ? `<div class="t-row">逐段轉成逐字稿</div><div class="t-meta tnum">${S.skipped ? '4／5 段，略過 1 段' : '5／5 段'} · 轉完不留</div>`
     : `<div class="t-row">逐段轉成逐字稿</div><div class="t-meta">片段加密送去轉，轉完不留</div><div class="t-meta tnum">第 ${Math.min(segDone + 1, segTotal)}／${segTotal} 段${S.offline ? ' · 等網路' : ''}</div><div class="seg-track" aria-hidden="true">${cells}</div>`;
   const s2dot = trDone ? 'done' : (S.failSeg ? 'fix' : 'active');
   const s4dot = stuck ? 'fix' : (trDone ? 'active' : 'wait');
   const failBox = S.failSeg && id === 'C3' ? `<div class="fix-card" style="margin-bottom:14px">
-      <div class="head">${I.alert}<div class="t-row">${no('第 7 段（24:00–28:00）轉不出來')}</div></div>
+      <div class="head">${I.alert}<div class="t-row">${no('第 3 段（20:00–30:00）轉不出來')}</div></div>
       <div class="t-meta" style="color:var(--ink)">${no('已自動重試 2 次。這段的聲音還在手機裡。')}</div>
       <div class="acts-row"><button class="pill" data-act="skip">略過這段繼續</button><button class="pill ink" data-act="retrySeg">重試這段</button></div></div>` : '';
   const stuckBox = id === 'C6' ? `<div class="acts-row" style="margin-bottom:14px"><button class="pill" data-go="D11">看逐字稿</button><button class="pill ink" data-act="retryCloud">再試一次</button></div>`
@@ -804,7 +932,7 @@ function procScreen() {
   const offBox = id === 'C2' ? `<div class="acts-row" style="margin-bottom:14px"><button class="pill">開啟網路設定</button></div>` : '';
   const peek = trDone
     ? `<div class="tr-peek"><div class="t-lbl">Missy 標出的客戶原話</div><div style="display:flex;flex-wrap:wrap;gap:4px 8px">${['04:18', '09:42', '13:20'].map(tc).join('')}</div></div>`
-    : `<div class="tr-peek"><div class="t-lbl">已轉好的逐字稿</div>${TR.slice(0, Math.max(1, Math.min(3, segDone - 1))).map(([t, x]) => `<div class="t-meta" style="color:var(--ink)"><span class="tnum" style="color:var(--pen);font-weight:600">${t}</span> ${esc(x.slice(0, 26))}…</div>`).join('')}</div>`;
+    : `<div class="tr-peek"><div class="t-lbl">已轉好的逐字稿</div>${TR.slice(0, Math.max(1, Math.min(3, segDone))).map(([t, x]) => `<div class="t-meta" style="color:var(--ink)"><span class="tnum" style="color:var(--pen);font-weight:600">${t}</span> ${esc(x.slice(0, 26))}…</div>`).join('')}</div>`;
   return `${sbar()}
     <header class="topbar has-back sub"><button class="ib" data-go="C8" aria-label="返回">${I.back}</button><h3 class="topbar-title">處理進度</h3><div class="topbar-right">${recChip()}</div></header>
     <div class="pscr no-nav">
@@ -813,7 +941,7 @@ function procScreen() {
       ${failBox}${stuckBox}${offBox}
       <div class="dcard flat" style="margin-bottom:14px">
         <div class="step-row"><div class="step-axis"><span class="step-dot done">${I.check}</span><span class="step-wave done"></span></div>
-          <div class="step-body"><div class="t-row">錄音已加密存到手機</div><div class="t-meta tnum">${M.len} · 12 段</div></div></div>
+          <div class="step-body"><div class="t-row">錄音已加密存到手機</div><div class="t-meta tnum">${M.len} · 5 段（每 10 分鐘一段）</div></div></div>
         <div class="step-row"><div class="step-axis"><span class="step-dot ${s2dot}">${s2dot === 'done' ? I.check : ''}</span><span class="step-wave ${trDone ? 'done' : 'wait'}"></span></div>
           <div class="step-body">${step2}</div></div>
         <div class="step-row"><div class="step-axis"><span class="step-dot ${trDone ? 'done' : 'wait'}">${trDone ? I.check : ''}</span><span class="step-wave ${trDone ? 'done' : 'wait'}"></span></div>
@@ -826,7 +954,74 @@ function procScreen() {
     </div>`;
 }
 
+/* ======================= 待查：原地補 ======================= */
+const QKEYS = ['q1', 'q2'];
+const qDone = q => S.fill[q].st === 'done';
+function qSentence(q) {
+  const f = S.fill[q], d = Q[q];
+  if (f.st !== 'done' || f.how === 'confirm') return no(d.sentence);
+  return `<span class="mark-new">${no(f.how === 'none' ? d.none : d.applied)}</span>`;
+}
+function filledBlock(q) {
+  const f = S.fill[q];
+  const what = f.how === 'text' ? `你補的：${esc(f.text)}` : f.how === 'confirm' ? '你確認這句沒問題' : '你說這場沒談到';
+  return `<div class="filled"><div class="dcard-head"><span class="chip chip-done">已補</span><span class="chip chip-ink">你補的</span></div>
+    <div class="t-meta" style="color:var(--ink)">${what}</div><div class="t-meta">${no('已存成晴禾選品的資料，之後可以引用')}</div></div>`;
+}
+function fillBox(q, where) {
+  const d = Q[q], txt = S.fillText[q] || '';
+  return `<div class="fill" data-fill="${q}" role="group" aria-label="補上：${d.label}">
+    <div class="slot-row"><span class="chip chip-hl">待查</span><button class="ib" data-act="closeFill" aria-label="收合">${I.close}</button></div>
+    <div class="t-meta" style="color:var(--ink)">${no(d.reason)}</div>
+    <div class="quote">${no(d.quote)}</div><div>${tc(d.near)}</div>
+    <div class="q-row">${['確認無誤', '改成我知道的', '這場沒談到'].map(v => `<button class="hit48" data-act="quick" data-q="${q}" data-v="${v}"><span class="sugg-vis">${v}</span></button>`).join('')}</div>
+    <div class="fill-in"><textarea rows="1" data-q="${q}" placeholder="直接打你知道的" aria-label="補上${d.label}">${esc(txt)}</textarea><button class="send" data-act="sendFill" data-q="${q}" aria-label="送出" ${txt.trim() ? '' : 'disabled'}>${I.send}</button></div>
+  </div>`;
+}
+function pendingBlock(q, where) {
+  const f = S.fill[q];
+  if (f.st === 'done') return filledBlock(q);
+  if (f.st === 'applying') return `<div class="applying"><span class="missy-dot"></span><span class="t-meta" style="color:var(--ink)">${no('Missy 正在套用你的回覆')}</span></div>`;
+  if (S.fillAt && S.fillAt.q === q && S.fillAt.where === where) return fillBox(q, where);
+  return `<button class="check-box tap" data-act="openFill" data-q="${q}" data-where="${where}" aria-label="待查：${Q[q].label}，點了原地補">
+    <span class="dcard-head"><span class="chip chip-hl" style="background:var(--raised)">待查</span><span class="t-lbl" style="color:var(--hl-text)">點這裡補</span></span>
+    <span class="t-meta" style="color:var(--ink);display:block">${no(Q[q].reason)}</span></button>`;
+}
+function resolve(q, how, text) {
+  S.fill[q] = { st: 'applying', how, text };
+  S.fillAt = null;
+  render();
+  setTimeout(() => { S.fill[q].st = 'done'; if (S.id === 'D3' || S.id === 'D2') S.id = 'D3S'; render(); }, SHOT ? 0 : 700);
+}
+function resolveNow(q, how, text) { S.fill[q] = { st: 'done', how, text }; }
+function facetFill(i) {
+  const txt = S.fillText['f' + i] || '';
+  return `<div class="fill" data-fill="f${i}">
+    <div class="slot-row"><span class="t-lbl" style="color:var(--ink)">確認或補充</span><button class="ib" data-act="closeFill" aria-label="收合">${I.close}</button></div>
+    <div class="q-row">${['確認無誤', '補充說明'].map(v => `<button class="hit48" data-act="fquick" data-i="${i}" data-v="${v}"><span class="sugg-vis">${v}</span></button>`).join('')}</div>
+    <div class="fill-in"><textarea rows="1" data-fi="${i}" placeholder="補充你知道的" aria-label="補充">${esc(txt)}</textarea><button class="send" data-act="fsend" data-i="${i}" aria-label="送出" ${txt.trim() ? '' : 'disabled'}>${I.send}</button></div>
+  </div>`;
+}
+
+/* ======================= 手勢外框 ======================= */
+const TRAY = {
+  todo: ['加入待辦', `稍後<small>${LATER.todo}</small>`],
+  mail: ['核對寄出', `稍後<small>${LATER.mail}</small>`],
+  facet: ['確認無誤', '稍後<small>會前提醒</small>'],
+  pager: ['同意', '稍後'],
+};
+const A11Y = { todo: '加入待辦、稍後、更多動作', mail: '核對寄出、稍後、更多動作', facet: '確認無誤、稍後、更多動作', pager: '同意、稍後' };
+function swipeWrap(kind, id, inner, cls = '') {
+  const half = S.half && S.half.kind === kind && S.half.id === String(id);
+  const tf = half ? `style="transform:translateX(${S.half.dir === 'r' ? 128 : -128}px)"` : '';
+  const [r, l] = TRAY[kind];
+  return `<div class="sw ${cls}" data-swipe="${kind}" data-id="${id}" aria-roledescription="可滑動卡片">
+    <div class="sw-tray" aria-hidden="${half ? 'false' : 'true'}"><button class="tr-r" data-act="tray" data-kind="${kind}" data-id="${id}" data-dir="r" tabindex="${half ? 0 : -1}">${r}</button><button class="tr-l" data-act="tray" data-kind="${kind}" data-id="${id}" data-dir="l" tabindex="${half ? 0 : -1}">${l}</button></div>
+    <div class="sw-fg" ${tf}>${inner}<span class="sr-only">自訂動作：${A11Y[kind]}</span></div></div>`;
+}
+
 /* ======================= 會後草稿 ======================= */
+const allDone = () => QKEYS.every(qDone) && TODOS.every(t => S.added.has(t.id) || S.removed.has(t.id) || S.later.has(t.id) || S.gone.has(t.id)) && (S.send === 'sent' || S.mailLater);
 function draftHead() {
   return `<div style="display:flex;align-items:flex-start;gap:12px;margin-bottom:6px">
       <span class="mono m40 b2">晴</span>
@@ -837,156 +1032,290 @@ function draftHead() {
         <div class="keep-line t-meta">${I.clock}<span>${no(`原音保留到 ${M.audioUntil}`)}</span></div>
       </div></div>`;
 }
+function pendStrip() {
+  const done = QKEYS.filter(qDone).length;
+  return `<div class="pend-strip ${done === 2 ? 'ok' : ''}"><span class="lbl">${done === 2 ? '待查都補好了 · 2／2' : `待查 · 已補 ${done}／2`}</span>
+    <span class="pend-segs">${QKEYS.map(q => `<button data-act="jumpPend" data-q="${q}" aria-label="待查：${Q[q].label}${qDone(q) ? '（已補）' : '，點了去補'}"><i class="${qDone(q) ? 'done' : ''}"></i></button>`).join('')}</span></div>`;
+}
+const facetSeg = (f, i) => f.q ? (qDone(f.q) ? 'manual' : 'hl') : (S.facetSt[i] && S.facetSt[i].st === 'user' ? 'manual' : 'pen');
+const covered = () => FRAME.facets.filter(f => !f.q || qDone(f.q)).length;
 function sumTab() {
-  const done = S.readDone;
-  return `${done ? `<div class="empty-card" style="margin-bottom:14px;background:var(--done-tint);border-color:transparent"><span class="chip chip-done" style="background:var(--raised)">已處理</span><div class="t-row" style="color:var(--done)">${no('這場都處理好了 · 加入 2 項待辦')}</div></div>` : ''}
+  return `${allDone() ? `<div class="empty-card" style="margin-bottom:14px;background:var(--done-tint);border-color:transparent"><span class="chip chip-done" style="background:var(--raised)">已處理</span><div class="t-row" style="color:var(--done)">${no('這場都處理好了')}</div></div>` : ''}
     <div class="ink-card"><div class="t-micro" style="color:rgba(255,255,255,0.72)">結論</div>
       <div class="t-card" style="color:#FFF">${no('先以兩家旗艦門市導入，商品主檔由我們遠端協助匯入')}</div></div>
-    <button class="ev-row" data-tab="med"><span class="t-row">${FRAME.name}</span>${evBar('mini')}<span class="t-lbl tnum" style="flex:1 0 auto">${covered()}／${FRAME.facets.length} 有依據</span>${I.right}</button>
+    <button class="ev-row" data-act="tab" data-tab="med"><span class="t-row">${FRAME.name}</span><span class="ev-bar mini" aria-hidden="true">${FRAME.facets.map((f, i) => `<span class="ev-seg ${facetSeg(f, i)}"></span>`).join('')}</span><span class="t-lbl tnum" style="flex:1 0 auto">${covered()}／${FRAME.facets.length} 有依據</span>${I.right}</button>
     <div class="t-sec" style="margin:6px 0 8px">重點</div>
-    <div class="pt-list">${POINTS.map((p, i) => p.check ? `<div class="pt">
-        <div class="t-body">${no(p.t)}</div>
-        ${checkBox(S.checkOpen, p.check, p.near, '「總部這邊就能簽」', 'sum')}
-      </div>` : `<div class="pt"><div class="t-body">${no(p.t)}</div><div class="src">${tc(p.tc)}</div></div>`).join('')}</div>
+    <div class="pt-list">${POINTS.map(p => p.q
+      ? `<div class="pt"><div class="t-body">${qSentence(p.q)}</div>${pendingBlock(p.q, 'sum')}</div>`
+      : `<div class="pt"><div class="t-body">${no(p.t)}</div><div class="src">${tc(p.tc)}</div></div>`).join('')}</div>
     <div class="sugg"><div class="lbl">${I.bulb}Missy 建議</div><div class="t-body">${no('先回信確認週一會收到 POS 欄位範例，再約下週三的會。')}</div></div>`;
-}
-function checkBox(open, reason, near, quote, key) {
-  return `<div class="check-box"><button class="check-btn" data-act="toggleCheck" data-key="${key}" aria-expanded="${open}"><span class="chip chip-hl" style="background:var(--raised)">待查</span><span class="grow">${no('依據不夠')}</span>${ic('<path d="M6 9l6 6 6-6"/>', open ? 'flip' : '')}</button>
-    ${open ? `<div class="t-meta">${no(reason)}</div><div class="quote">${quote}</div><div>${tc(near)}</div>
-      <div class="acts-row"><button class="pill" data-act="delCheck">刪掉這句</button><button class="pill" data-act="editCheck">改成我知道的</button></div>` : ''}</div>`;
 }
 function medTab() {
   return `<div class="frame-head"><span class="t-lbl" style="color:var(--ink)">框架</span><span class="chip chip-sunk">${FRAME.name}</span><span class="t-lbl tnum">${covered()}／${FRAME.facets.length} 有依據</span></div>
-    <div style="margin-bottom:14px">${evBar('full')}</div>
-    <div class="pt-list">${FRAME.facets.map(f => `<div class="facet">
-      <div class="facet-head"><span class="facet-key">${f.key}</span><span class="t-lbl" style="color:var(--ink)">${f.label}</span></div>
-      <div class="t-body">${no(f.point)}</div>
-      ${f.check ? checkBox(S.medCheckOpen, f.check, f.near, '「總部這邊就能簽」', 'med') : `<div class="src-row">${f.src.map(tc).join('')}</div>`}
-    </div>`).join('')}</div>`;
+    <div class="ev-bar full" style="margin-bottom:8px">${FRAME.facets.map((f, i) => `<button class="ev-hit" data-act="jumpFacet" data-i="${i}" aria-label="${f.key} ${f.label}：點了去補"><span class="ev-seg ${facetSeg(f, i)}"></span></button>`).join('')}</div>
+    ${FRAME.facets.map((f, i) => {
+      const st = S.facetSt[i];
+      const chips = `${st && st.st === 'confirmed' ? '<span class="chip chip-sunk">已確認</span>' : ''}${S.facetLater[i] ? `<span class="chip chip-sunk">${no(`稍後 · ${LATER.facet}`)}</span>` : ''}`;
+      const inner = `<div class="task-row ${S.flashFacet === i ? 'flash' : ''}" id="facet-${i}" style="margin:0">
+        <div class="task-head"><div class="grow" style="padding-top:8px"><div class="dcard-head"><span class="facet-key">${f.key}</span><span class="t-lbl" style="color:var(--ink)">${f.label}</span>${chips}</div></div>
+          <button class="ib" data-act="more" data-kind="facet" data-id="${i}" aria-label="${f.label}：更多動作">${I.more}</button></div>
+        ${f.q ? `<div class="t-body">${qSentence(f.q)}</div>${pendingBlock(f.q, 'med')}`
+          : `<div class="t-body">${no(f.point)}</div><div class="src-row">${f.src.map(tc).join('')}</div>${st && st.st === 'user' ? `<div class="filled"><div class="dcard-head"><span class="chip chip-ink">你補的</span></div><div class="t-meta" style="color:var(--ink)">${esc(st.text)}</div><div class="t-meta">${no('已存成晴禾選品的資料，之後可以引用')}</div></div>` : ''}${S.facetBox === i ? facetFill(i) : ''}`}
+      </div>`;
+      return swipeWrap('facet', i, inner);
+    }).join('')}`;
+}
+function todoCard(t) {
+  if (S.added.has(t.id)) return `<div class="task-row added"><div class="t-row">${no(t.t)}</div><div class="task-meta"><span class="chip chip-done" style="background:var(--raised)">已加入待辦</span><span class="t-meta tnum" style="color:var(--done)">${S.t2due && t.id === 't2' ? S.t2due : t.due}</span></div></div>`;
+  const due = t.id === 't2' && S.t2due
+    ? `<span class="t-meta tnum"><span class="mark-new">${S.t2due}</span></span>`
+    : `<span class="t-meta tnum"${t.due === '期限待確認' ? ' style="color:var(--hl-text);font-weight:700"' : ''}>${t.due}</span>`;
+  const firstOpen = TODOS.find(x => !S.added.has(x.id) && !S.removed.has(x.id) && !S.later.has(x.id) && !S.gone.has(x.id));
+  const inner = `<div class="task-row" style="margin:0">
+      <div class="task-head"><button class="tap-body grow" data-act="expandTodo" data-id="${t.id}" aria-expanded="${S.expand.has(t.id)}" style="padding-top:8px"><span class="t-row">${no(t.t)}</span></button>
+        <button class="ib" data-act="more" data-kind="todo" data-id="${t.id}" aria-label="更多動作">${I.more}</button></div>
+      <div class="task-meta">${due}${tc(t.tc)}</div>
+      ${t.id === 't2' && S.t2due ? `<div class="t-meta">${no('已依你的回覆改期限')}</div>` : ''}
+      ${S.expand.has(t.id) ? `<div class="in-exp" style="padding:10px 12px"><div class="quote">「${no(t.quote)}」</div></div>` : ''}
+      <div class="acts-row"><button class="pill" data-act="tray" data-kind="todo" data-id="${t.id}" data-dir="l">稍後</button><button class="pill ${firstOpen === t ? 'ink' : ''}" data-act="tray" data-kind="todo" data-id="${t.id}" data-dir="r">加入待辦</button></div>
+      ${S.stamp === t.id ? '<div class="stamp"><span>已收掉</span></div>' : ''}
+    </div>`;
+  const under = t.quick && !S.t2due ? `<div class="quick-under">${t.quick.map(v => `<button class="hit48" data-act="quickReply" data-id="${t.id}" data-v="${v}"><span class="sugg-vis">${v}</span></button>`).join('')}${S.other === t.id ? '' : `<button class="hit48" data-act="other" data-id="${t.id}"><span class="sugg-vis">其他</span></button>`}</div>` : '';
+  const other = S.other === t.id ? `<div class="other-box"><textarea rows="1" data-other="${t.id}" placeholder="跟 Missy 說怎麼改" aria-label="其他">${esc(S.otherText)}</textarea><button class="send" data-act="sendOther" data-id="${t.id}" aria-label="送出" ${S.otherText.trim() ? '' : 'disabled'}>${I.send}</button></div>` : '';
+  return swipeWrap('todo', t.id, inner) + under + other;
 }
 function todoTab() {
-  const list = TODOS.filter(t => !S.removed.has(t.id));
+  const list = TODOS.filter(t => !S.removed.has(t.id) && !S.later.has(t.id) && !S.gone.has(t.id));
   if (!list.length) return `<div class="empty-card center"><div class="t-row">${no('這場的待辦卡都處理好了')}</div></div>`;
-  return list.map(t => S.added.has(t.id) ? `<div class="task-row added"><div class="t-row">${no(t.t)}</div><div class="task-meta"><span class="chip chip-done" style="background:var(--raised)">已加入待辦</span><span class="t-meta tnum" style="color:var(--done)">${t.due}</span></div></div>`
-    : `<div class="task-row" data-card="${t.id}"><div class="t-row">${no(t.t)}</div>
-      <div class="task-meta"><span class="t-meta tnum"${t.due === '期限待確認' ? ' style="color:var(--hl-text);font-weight:700"' : ''}>${t.due}</span>${tc(t.tc)}</div>
-      <div class="acts-row"><button class="pill" data-act="remove" data-id="${t.id}">移除</button><button class="pill ${list.find(x => !S.added.has(x.id)) === t ? 'ink' : ''}" data-act="add" data-id="${t.id}">加入待辦</button></div></div>`).join('');
+  return list.map(todoCard).join('');
+}
+const paraText = p => typeof p === 'string' ? p : (qDone(p.q) ? (S.fill[p.q].how === 'confirm' ? p.text : S.fill[p.q].how === 'none' ? p.none : p.applied) : p.text);
+const mailBodyText = () => S.mail.paras.map(paraText).join('\n\n');
+function attRow(removable) {
+  if (!S.att.length) return '';
+  return `<div class="att-row">${S.att.map((a, i) => `<span class="att">${I.clip.replace('class="i ', 'class="i i14 ')}<span>${esc(a.name)} · ${a.size}</span>${removable ? `<button class="ib" data-act="rmAtt" data-i="${i}" aria-label="移除附件 ${esc(a.name)}">${I.close}</button>` : '<span style="width:8px"></span>'}</span>`).join('')}</div>`;
+}
+function mailCard() {
+  const m = S.mail, ed = S.edit;
+  const field = (f, label) => ed === f
+    ? `<div class="env-row"><span class="t-meta">${label}</span><textarea class="inline-in one" data-f="${f}" rows="${f === 'subj' ? 2 : 1}" aria-label="${label}">${esc(m[f])}</textarea></div>`
+    : `<div class="env-row"><span class="t-meta">${label}</span><button class="edit-hit" data-act="edit" data-f="${f}" aria-label="${label}：${esc(m[f])}，點了直接改"${f === 'subj' ? ' style="font-weight:500"' : ''}>${no(m[f])}</button></div>`;
+  const body = ed === 'body'
+    ? `<textarea class="inline-in" data-f="body" aria-label="信件內文">${esc(S.bodyDraft != null ? S.bodyDraft : mailBodyText())}</textarea>`
+    : `<div class="mail-body">${m.paras.map(p => typeof p === 'string'
+        ? `<p role="button" tabindex="0" data-act="edit" data-f="body" style="cursor:text">${no(p)}</p>`
+        : (qDone(p.q) ? `<p data-act="edit" data-f="body" role="button" tabindex="0" style="cursor:text">${S.fill[p.q].how === 'confirm' ? no(p.text) : `<span class="mark-new">${no(paraText(p))}</span>`}</p>`
+          : `<p style="margin-bottom:4px">${no(p.text)}</p><div style="margin-bottom:10px">${pendingBlock(p.q, 'mail')}</div>`)).join('')}</div>`;
+  const verChip = S.mailEdited ? `<span class="chip chip-sunk">${S.synced ? '已修改' : '已修改 · 連上網路後同步'}</span>` : '';
+  const editing = ed != null;
+  const inner = `<div class="mail-card" style="margin:0">
+    <div class="slot-row"><div class="dcard-head"><span class="t-micro">信稿 · Email</span>${verChip}</div><button class="ib" data-act="more" data-kind="mail" data-id="m" aria-label="更多動作">${I.more}</button></div>
+    ${S.newSugg ? `<div style="display:flex;justify-content:center"><button class="pill" data-act="seeSugg">有新建議 · 點此查看</button></div>` : ''}
+    ${S.offline && editing ? `<div><span class="offline-chip">${I.cloudOff}${no('離線 · 改好的內容先存在手機')}</span></div>` : ''}
+    <div class="env-grid">${field('to', '收件')}${field('subj', '主旨')}</div>
+    <div class="hairline"></div>
+    ${body}
+    ${editing ? `<div class="acts-row"><button class="pill ink" data-act="doneEdit">完成</button></div>` : ''}
+    ${attRow(true)}
+    <div class="revise-box"><span class="t-micro">請 Missy 改</span><div class="qr-row">
+      <button class="hit48" data-act="revise" data-v="短一點"><span class="sugg-vis">短一點</span></button>
+      <button class="hit48" data-act="revise" data-v="語氣正式一點"><span class="sugg-vis">語氣正式一點</span></button></div></div>
+    <div class="acts-row"><button class="pill" data-act="upload">${I.clip.replace('class="i ', 'class="i i14 ')}上傳附件</button>${S.offline
+      ? `<button class="pill ink" disabled>寄出</button>` : `<button class="pill ink" data-act="openReview">寄出</button>`}</div>
+    ${S.offline ? `<div class="t-meta">${no('沒有網路，連上網路才能寄出；可以先改稿')}</div>` : ''}
+  </div>`;
+  return editing ? `<div style="margin-bottom:10px">${inner}</div>` : swipeWrap('mail', 'm', inner, 'r20');
 }
 function mailTab() {
-  return `<div class="mail-card">
-      <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap">
-        <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap"><span class="chip chip-wait">等你看</span><span class="t-micro">信稿</span></div>
-        ${S.letterEdited ? `<span class="chip chip-sunk">${S.synced ? '已修改' : '已修改 · 連上網路後同步'}</span>` : ''}
-      </div>
-      <div class="env-grid">
-        <div class="env-row"><span class="t-meta">收件</span><span>林經理 &lt;lin@qinghe.example&gt;</span></div>
-        <div class="env-row"><span class="t-meta">主旨</span><span style="font-weight:500">${no('今日門市導入訪談重點與下週三對齊')}</span></div>
-      </div>
-      <div class="hairline"></div>
-      <div class="mail-body">
-        <p>林經理您好：</p>
-        <p>${no('謝謝今天撥空。我們先以兩家旗艦門市導入，商品主檔由我們在首週遠端協助匯入。')}</p>
-        <p>${no(S.letterEdited ? '週一收到 POS 欄位範例後，我會在當天整理對照表給您確認。' : '週一收到 POS 欄位範例後，我會整理對照表給您。')}</p>
-        <p class="flag"><span class="chip chip-hl" style="background:var(--raised);margin-right:6px">待查</span>${no('也麻煩轉達財務長，預算核准文件請於 12月18日 前提供。')}<br><span class="t-meta" style="color:var(--hl-text)">${no('原話沒有提到財務長或這個日期')}</span></p>
-        <p>${no('下週三（12月16日）14:00 我們再對欄位與導入起始日。')}</p>
-      </div>
-      <div class="revise-box"><span class="t-micro">請 Missy 改</span><div class="qr-row">
-        <button class="hit48" data-act="revise"><span class="sugg-vis">短一點</span></button>
-        <button class="hit48" data-act="revise"><span class="sugg-vis">語氣正式一點</span></button>
-        <button class="hit48" data-act="revise"><span class="sugg-vis">刪掉待查那句</span></button></div></div>
-      <div class="manual-send">${I.mail}<span class="t-meta">${no('T1 不會從 Missy 寄出，由你在 Gmail 送出')}</span></div>
-      <div class="acts-row"><button class="pill" data-act="copy">複製全文</button><button class="pill ink" data-go="D8">修改</button></div>
-    </div>`;
+  const seg = `<div class="segctl" role="tablist" aria-label="信稿管道"><button role="tab" class="${S.mailMode === 'email' ? 'on' : ''}" aria-selected="${S.mailMode === 'email'}" data-act="mode" data-v="email">Email</button><button role="tab" class="${S.mailMode === 'line' ? 'on' : ''}" aria-selected="${S.mailMode === 'line'}" data-act="mode" data-v="line">LINE</button></div>`;
+  if (S.mailMode === 'line') return seg + `<div class="mail-card">
+      <div class="t-micro">LINE 訊息</div>
+      ${S.lineEdit ? `<textarea class="inline-in" data-line="1" aria-label="LINE 訊息" style="min-height:160px">${esc(S.line)}</textarea><div class="acts-row"><button class="pill" data-act="doneLine">完成</button></div>`
+        : `<button class="edit-hit t-body" data-act="editLine" aria-label="LINE 訊息，點了直接改" style="font-size:calc(15px*var(--k));line-height:1.7">${no(S.line)}</button>`}
+      <div class="manual-send">${I.mail}<span class="t-meta">${no('由你在 LINE 送出')}</span></div>
+      <div class="acts-row"><button class="pill ink" data-act="copyLine">複製</button></div></div>`;
+  if (S.send === 'sent') return seg + `<div class="receipt"><button data-act="toggleReceipt" aria-expanded="${S.receiptOpen}">${I.check}<span>${no(`已寄出 · 14:52 · 林經理 · ${S.mail.subj}`)}</span>${I.down}</button>
+      ${S.receiptOpen ? `<div style="padding:0 0 12px;display:grid;gap:8px">${reviewRows()}</div>` : ''}</div>`;
+  if (S.send === 'hold') return seg + `<div class="hold" role="status"><div class="dcard-head"><span class="chip chip-hl" style="background:var(--raised)">寄送結果待查</span></div>
+      <div class="t-row">${no('這封可能已寄出')}</div><div class="t-meta" style="color:var(--ink)">${no('先到 Gmail 寄件備份查看，不要重寄。對帳成立後這裡會自動變成已寄出。')}</div></div>
+      <div class="mail-card"><div class="t-micro">寄出的版本（唯讀）</div>${reviewRows()}</div>`;
+  if (S.mailLater) return seg + `<div class="empty-card"><div class="t-row">${no(`信稿在稍後，${LATER.mail} 再提醒你`)}</div><button class="pill" data-act="mailBack">現在處理</button></div>`;
+  return seg + mailCard();
+}
+function reviewRows() {
+  const m = S.mail;
+  return `<div class="review-grid">
+    <div class="env-row"><span class="t-meta">寄件</span><span>${m.from}</span></div>
+    <div class="env-row"><span class="t-meta">收件</span><span>${esc(m.to)}</span></div>
+    <div class="env-row"><span class="t-meta">副本</span><span>${m.cc || '無'}</span></div>
+    <div class="env-row"><span class="t-meta">密件副本</span><span>${m.bcc || '無'}</span></div>
+    <div class="env-row"><span class="t-meta">主旨</span><span style="font-weight:500">${no(m.subj)}</span></div>
+    <div class="env-row"><span class="t-meta">附件</span><span>${S.att.length ? S.att.map(a => esc(a.name)).join('、') : '無'}</span></div>
+  </div><div class="review-body">${esc(mailBodyText())}</div>`;
+}
+function reviewSheet() {
+  const sending = S.send === 'sending';
+  return `<div class="sheet-scrim" ${sending ? '' : 'data-act="closeReview"'}></div>
+  <div class="missy-sheet sheet-in" role="dialog" aria-label="寄出這封信？"><div class="sheet-handle"></div>
+  <div class="sheet-head"><h4>寄出這封信？</h4>${sending ? '' : `<button class="ib" data-act="closeReview" aria-label="關閉">${I.close}</button>`}</div>
+  <div class="sheet-body">${reviewRows()}
+    <div class="t-meta">${no('確認後寄出的就是這一版（凍結稿 v2）；之後再改要重新核對。')}</div>
+    <div class="acts-row"><button class="pill" data-act="closeReview" ${sending ? 'disabled' : ''}>取消</button><button class="pill ink" data-act="confirmSend" ${sending ? 'disabled' : ''}>${sending ? '寄出中…' : '確認寄出'}</button></div>
+  </div></div>`;
 }
 function trTab() {
   const src = S.from ? TR.slice(0, 3) : TR;
-  const lines = src.map(([t, x], i) => {
-    const gap = S.skipped && i === 4 ? `<div class="tr-gap t-meta tnum">${no('24:00–28:00 沒有逐字稿（這段略過了）')}</div>` : '';
-    return gap + `<div class="tr-line"><span>${tc(t)}</span><span style="padding-top:12px">${no(x)}</span></div>`;
+  const lines = src.map(([t, x]) => {
+    if (S.skipped && t === '22:30') return `<div class="tr-gap t-meta tnum">${no('20:00–30:00 沒有逐字稿（這段略過了）')}</div>`;
+    return `<div class="tr-line"><span>${tc(t)}</span><span style="padding-top:12px">${no(x)}</span></div>`;
   }).join('');
-  const notReady = ['C1', 'C2', 'C3', 'C6', 'C7'].includes(S.from);
   return `<div class="keep-line t-meta" style="margin-bottom:8px">${I.clock}<span>${no(`逐字稿保留到 ${M.trUntil}，只在這支手機`)}</span></div>
-    ${notReady ? `<div class="t-meta" style="margin-bottom:8px">${no('還在轉，先顯示已轉好的段落')}</div>` : ''}
+    ${S.from ? `<div class="t-meta" style="margin-bottom:8px">${no('還在轉，先顯示已轉好的段落')}</div>` : ''}
     <div class="pt-list">${lines}</div>`;
+}
+const TABS = () => [['sum', '摘要'], ['med', FRAME.name], ['todo', `待辦 ${TODOS.filter(t => !S.added.has(t.id) && !S.removed.has(t.id) && !S.later.has(t.id) && !S.gone.has(t.id)).length}`], ['mail', '信稿'], ['tr', '逐字稿']];
+const TAB_ID = { sum: 'D2', med: 'D13', todo: 'D5', mail: 'D7', tr: 'D11' };
+function snackHTML(noNav) {
+  if (S.undo) return `<div class="snack-wrap ${noNav ? 'no-nav' : ''}" role="status">
+    ${S.undo.reasons ? `<div class="reason-row">${['已私下處理', '時機太早', '以後別推這類'].map(r => `<button class="pill" data-act="reason">${r}</button>`).join('')}</div>` : ''}
+    <div class="snack"><span>${no(S.undo.msg)}</span><button class="pill" data-act="undo">復原</button><div class="snack-timer" aria-hidden="true"><i id="snackBar"></i></div></div></div>`;
+  if (S.snack) return `<div class="snack-wrap ${noNav ? 'no-nav' : ''}" role="status"><div class="snack"><span>${no(S.snack)}</span></div></div>`;
+  return '';
+}
+function moreSheet() {
+  const m = S.more, row = (act, label, extra = '') => `<button class="tap-row" data-act="${act}" ${extra}><span class="tap-row-body"><span class="t-row">${label}</span></span>${I.right}</button>`;
+  const rows = {
+    todo: row('removeTodo', '移除這張待辦卡', `data-id="${m.id}"`) + row('source', '看原話', `data-tc="${(TODOS.find(t => t.id === m.id) || {}).tc}"`),
+    mail: row('copyMail', '複製全文') + row('mailLaterAct', `稍後（${LATER.mail} 再提醒）`),
+    facet: row('fquick', '確認無誤', `data-i="${m.id}" data-v="確認無誤"`) + row('facetAdd', '補充說明', `data-i="${m.id}"`) + row('facetLaterAct', `稍後（${LATER.facet}提醒）`, `data-i="${m.id}"`),
+    home: row('openDraft', '看全文') + row('closeSheet', '稍後提醒（今天 17:00）'),
+  }[m.kind];
+  return `<div class="sheet-scrim" data-act="closeSheet"></div><div class="missy-sheet sheet-in" role="dialog" aria-label="更多動作"><div class="sheet-handle"></div>
+    <div class="sheet-head"><h4>更多動作</h4><button class="ib" data-act="closeSheet" aria-label="關閉">${I.close}</button></div><div class="sheet-body" style="gap:0">${rows}</div></div>`;
+}
+function sourceSheet(kind) {
+  const q = TR.find(x => x[0] === (S.srcTc || '04:18')) || TR[0];
+  const body = {
+    E1: `<div class="quote">「${no(q[1])}」</div>
+      <div class="player"><button class="ib" aria-label="播放 ${q[0]} 這段" style="color:var(--pen)">${I.play}</button><div class="bar"></div><span class="t-micro tnum" style="color:var(--pen)">${q[0]}</span></div>
+      <div class="t-meta">${no('逐字稿中有這句話，無法辨識發言者')}</div>
+      <div class="keep-line t-meta">${I.clock}<span>${no(`原音保留到 ${M.audioUntil}，之後只留逐字稿`)}</span></div>`,
+    E2: `<div class="quote">「${no(q[1])}」</div><div class="slot"><div class="keep-line">${I.clock}<span class="t-body">${no(`原音已在 ${M.audioUntil} 自動清除，逐字稿保留到 ${M.trUntil}。`)}</span></div></div>`,
+    E3: `<div class="slot"><div class="keep-line">${I.clock}<span class="t-body">${no(`這段原話已在 ${M.trUntil} 隨逐字稿自動清除，摘要與待辦會保留。`)}</span></div></div>`,
+    E4: `<div class="slot"><div class="keep-line">${I.lock}<span class="t-body">${no('原始音檔僅存於原錄音裝置，此處保留當時摘錄紀錄')}</span></div></div><div class="t-meta">當時摘錄：總部只看 POS 匯出格式對不對得上</div>`,
+  }[kind];
+  return sheet(`來源 · ${q[0]}`, `<div class="t-meta tnum">${M.date} ${M.start} · ${esc(M.title)}</div>${body}`, 'CLOSESHEET');
 }
 function draftScreen() {
   if (S.from) return `${sbar()}
     <header class="topbar has-back sub"><button class="ib" data-go="BACKFROM" aria-label="返回">${I.back}</button><h3 class="topbar-title">逐字稿</h3></header>
     <div class="pscr no-nav">${trTab()}</div>`;
-  const tabs = [['sum', '摘要'], ['med', FRAME.name], ['todo', `待辦 ${TODOS.filter(t => !S.removed.has(t.id) && !S.added.has(t.id)).length}`], ['mail', '信稿'], ['tr', '逐字稿']];
   const body = { sum: sumTab, med: medTab, todo: todoTab, mail: mailTab, tr: trTab }[S.tab]();
   let overlay = '';
   if (S.sheet === 'partial') overlay = sheet('部分內容', `
-    <div class="t-body">${no('第 7 段（24:00–28:00）沒有轉成逐字稿，摘要和待辦沒有用到這段。')}</div>
+    <div class="t-body">${no('第 3 段（20:00–30:00）沒有轉成逐字稿，摘要和待辦沒有用到這段。')}</div>
     <div class="t-meta">${no(`這段的聲音還在手機裡，保留到 ${M.audioUntil}。`)}</div>
-    <div class="acts-row"><button class="pill ink" data-act="retrySkipped">重新轉這段</button></div>`, 'D2');
+    <div class="acts-row"><button class="pill ink" data-act="retrySkipped">重新轉這段</button></div>`, 'CLOSESHEET');
   if (['E1', 'E2', 'E3', 'E4'].includes(S.sheet)) overlay = sourceSheet(S.sheet);
-  if (S.undo) overlay += `<div class="snack-wrap" role="status">
-    <div class="reason-row">${['已私下處理', '時機太早', '以後別推這類'].map(r => `<button class="pill" data-act="reason">${r}</button>`).join('')}</div>
-    <div class="snack"><span>${no('已移除這張待辦卡')}</span><button class="pill" data-act="undo">復原</button><div class="snack-timer" aria-hidden="true"><i id="snackBar"></i></div></div></div>`;
-  if (S.copied) overlay += `<div class="snack-wrap" role="status"><div class="snack"><span>已複製信稿全文</span></div></div>`;
+  if (S.sheet === 'review') overlay = reviewSheet();
+  if (S.sheet === 'more') overlay = moreSheet();
   return `${sbar()}
-    <header class="topbar has-back sub"><button class="ib" data-go="${S.readDone ? 'D12H' : 'D1'}" aria-label="返回">${I.back}</button><h3 class="topbar-title">會後草稿</h3><div class="topbar-right">${S.offline ? `<span class="offline-chip">${I.cloudOff}離線</span>` : ''}<button class="ib" aria-label="更多">${I.more}</button></div></header>
+    <header class="topbar has-back sub"><button class="ib" data-act="backHome" aria-label="返回">${I.back}</button><h3 class="topbar-title">會後草稿</h3><div class="topbar-right">${S.offline ? `<span class="offline-chip">${I.cloudOff}離線</span>` : ''}</div></header>
     <div class="pscr no-nav">
-      ${draftHead()}
-      <div class="sticky-tabs" role="tablist">${tabs.map(([k, l]) => `<button class="st-tab ${S.tab === k ? 'on' : ''}" role="tab" aria-selected="${S.tab === k}" data-tab="${k}">${l}</button>`).join('')}</div>
-      ${body}
-    </div>${overlay}`;
+      ${draftHead()}${pendStrip()}
+      <div class="sticky-tabs" role="tablist" aria-label="會後草稿分頁">${TABS().map(([k, l]) => `<button class="st-tab ${S.tab === k ? 'on' : ''}" role="tab" aria-selected="${S.tab === k}" data-act="tab" data-tab="${k}">${l}</button>`).join('')}</div>
+      <div class="tab-body" data-tabswipe="1" style="touch-action:pan-y">${body}</div>
+    </div>${overlay}${snackHTML(true)}`;
 }
-function sourceSheet(kind) {
-  const q = TR[0];
-  const body = {
-    E1: `<div class="quote">「${no(q[1])}」</div>
-      <div class="player"><button class="ib" aria-label="播放 04:18 這段" style="color:var(--pen)">${I.play}</button><div class="bar"></div><span class="t-micro tnum" style="color:var(--pen)">04:18</span></div>
-      <div class="t-meta">${no('逐字稿中有這句話，無法辨識發言者')}</div>
-      <div class="keep-line t-meta">${I.clock}<span>${no(`原音保留到 ${M.audioUntil}，之後只留逐字稿`)}</span></div>`,
-    E2: `<div class="quote">「${no(q[1])}」</div>
-      <div class="slot"><div class="keep-line">${I.clock}<span class="t-body">${no(`原音已在 ${M.audioUntil} 自動清除，逐字稿保留到 ${M.trUntil}。`)}</span></div></div>`,
-    E3: `<div class="slot"><div class="keep-line">${I.clock}<span class="t-body">${no(`這段原話已在 ${M.trUntil} 隨逐字稿自動清除，摘要與待辦會保留。`)}</span></div></div>`,
-    E4: `<div class="slot"><div class="keep-line">${I.lock}<span class="t-body">${no('原始音檔僅存於原錄音裝置，此處保留當時摘錄紀錄')}</span></div></div>
-      <div class="t-meta">當時摘錄：總部只看 POS 匯出格式對不對得上</div>`,
-  }[kind];
-  return sheet(`來源 · ${q[0]}`, `<div class="t-meta tnum">${M.date} ${M.start} · ${esc(M.title)}</div>${body}`, 'D2');
+
+/* ======================= 首頁合併卡與逐項處理 ======================= */
+const PAGER = ['q1', 'q2', 't1', 't2', 't3', 'mail'];
+function bundleCard() {
+  const nPend = QKEYS.filter(q => !qDone(q)).length;
+  const nTodo = TODOS.filter(t => !S.added.has(t.id) && !S.removed.has(t.id) && !S.later.has(t.id)).length;
+  const n = nPend + nTodo + (S.send === 'sent' ? 0 : 1);
+  const exp = S.homeExpand;
+  const row = (tab, label, meta) => `<button class="tap-row" data-act="openDraft" data-tab="${tab}"><span class="tap-row-body"><span class="t-row">${label}</span><span class="t-meta">${meta}</span></span>${I.right}</button>`;
+  return `<div class="sw r24" data-swipe="home" data-id="bundle" aria-roledescription="合併卡"><div class="sw-fg"><div class="dcard next">
+      <button class="ib" data-act="more" data-kind="home" data-id="bundle" aria-label="更多動作" style="position:absolute;top:8px;right:8px">${I.more}</button>
+      <button class="tap-body" data-act="homeExpand" aria-expanded="${exp}" style="padding-right:40px">
+        <span class="dcard-head"><span class="mono m28 b2">晴</span><span class="t-meta">晴禾選品</span></span>
+        <span class="t-card">${no('會後草稿好了')}</span>
+        <span class="t-body">${no('先以兩家旗艦門市導入，商品主檔由我們遠端協助匯入。')}</span>
+        <span class="t-meta tnum">1 封信稿 · ${nTodo} 張待辦卡 · <span style="color:var(--hl-text);font-weight:700">${nPend} 處待查</span></span>
+      </button>
+      ${exp ? `<div class="in-exp">${row('sum', `待查 ${nPend} 處`, '預算由誰核准、量化目標')}${row('todo', `待辦 ${nTodo} 張`, 'POS 欄位對照表、首週遠端協助、下週三對欄位')}${row('mail', '信稿 1 封', '給林經理，可附檔、核對後寄出')}</div>` : ''}
+      <div class="acts-row">${exp ? '<button class="pill" data-act="openDraft" data-tab="sum">看全文</button>' : '<button class="pill" data-act="homeLater">稍後</button>'}<button class="pill ink" data-act="openPager">逐項處理（${n} 項）</button></div>
+      <span class="sr-only">自訂動作：展開、逐項處理、稍後、更多動作</span>
+    </div></div></div>`;
 }
-function editorScreen() {
-  return `${sbar()}<div class="editor">
-    <header class="topbar has-back sub"><button class="ib" data-go="D7" aria-label="返回">${I.back}</button><h3 class="topbar-title">修改信稿</h3><div class="topbar-right"><button class="pill ink" data-act="saveEdit" style="margin-right:8px">完成</button></div></header>
-    ${S.newSugg ? `<div style="display:flex;justify-content:center;padding:4px 16px 8px"><button class="pill" data-act="seeSugg">有新建議 · 點此查看</button></div>` : ''}
-    ${S.offline ? `<div style="padding:4px 16px 8px"><span class="offline-chip">${I.cloudOff}${no('離線 · 改好的內容先存在手機')}</span></div>` : ''}
-    <div class="ee-field"><span class="t-meta">收件</span><span>林經理 &lt;lin@qinghe.example&gt;</span></div>
-    <div class="ee-field"><span class="t-meta">主旨</span><span style="font-weight:500">今日門市導入訪談重點與下週三對齊</span></div>
-    <textarea class="ee-body" aria-label="信件內文">林經理您好：
-
-謝謝今天撥空。我們先以兩家旗艦門市導入，商品主檔由我們在首週遠端協助匯入。
-
-週一收到 POS 欄位範例後，我會在當天整理對照表給您確認。
-
-下週三（12月16日）14:00 我們再對欄位與導入起始日。</textarea>
-  </div>`;
+function pagerView() {
+  const i = S.pager.i, key = PAGER[i];
+  const segs = `<div class="pager-segs" aria-hidden="true">${PAGER.map((_, k) => `<i class="${k <= i ? 'lit' : ''}"></i>`).join('')}</div>`;
+  let card;
+  if (i >= PAGER.length) card = `<div class="pcard rise" style="text-align:center;justify-items:center">${missySvg(64, 'DONE')}<div class="t-sec">${no('這場都處理好了')}</div><button class="pill ink" data-act="closePager">回首頁</button></div>`;
+  else if (key.startsWith('q')) {
+    const done = qDone(key);
+    card = swipeWrap('pager', key, `<div class="pcard"><div class="t-micro">${Q[key].label}</div>
+      <div class="t-card">${qSentence(key)}</div>${pendingBlock(key, 'pager')}
+      <div class="acts-row">${done ? '<button class="pill ink" data-act="pagerNext">下一件</button>' : `<button class="pill" data-act="tray" data-kind="pager" data-id="${key}" data-dir="l">稍後</button><button class="pill ink" data-act="tray" data-kind="pager" data-id="${key}" data-dir="r">確認無誤</button>`}</div></div>`, 'r24 rise');
+  } else if (key === 'mail') {
+    card = swipeWrap('pager', key, `<div class="pcard"><div class="t-micro">信稿 · Email</div><div class="t-row">${no(S.mail.subj)}</div>
+      <div class="t-meta" style="color:var(--ink)">${no(paraText(S.mail.paras[1]))}</div>${attRow(false)}
+      ${S.send === 'sent' ? `<div class="receipt" style="margin:0"><button>${I.check}<span>${no('已寄出 · 14:52 · 林經理')}</span></button></div><div class="acts-row"><button class="pill ink" data-act="pagerNext">下一件</button></div>`
+        : `<div class="acts-row"><button class="pill" data-act="tray" data-kind="pager" data-id="mail" data-dir="l">稍後</button><button class="pill ink" data-act="openReview">核對寄出</button></div>`}</div>`, 'r24 rise');
+  } else {
+    const t = TODOS.find(x => x.id === key);
+    card = swipeWrap('pager', key, `<div class="pcard"><div class="t-micro">待辦</div><div class="t-card">${no(t.t)}</div>
+      <div class="task-meta"><span class="t-meta tnum">${t.due}</span>${tc(t.tc)}</div><div class="in-exp" style="padding:10px 12px"><div class="quote">「${no(t.quote)}」</div></div>
+      <div class="acts-row"><button class="pill" data-act="tray" data-kind="pager" data-id="${key}" data-dir="l">稍後</button><button class="pill ink" data-act="tray" data-kind="pager" data-id="${key}" data-dir="r">加入待辦</button></div></div>`, 'r24 rise');
+  }
+  return `<div class="pager" role="dialog" aria-label="逐項處理">${sbar()}
+    <header class="topbar sub"><h3 class="topbar-title">逐項處理</h3><div class="topbar-right"><span class="t-lbl tnum" style="padding-right:4px">${i >= PAGER.length ? '完成' : `第 ${i + 1}／${PAGER.length} 件`}</span><button class="ib" data-act="closePager" aria-label="關閉">${I.close}</button></div></header>
+    ${segs}<div class="pager-body">${card}</div>${S.sheet === 'review' ? reviewSheet() : ''}${snackHTML(true)}</div>`;
 }
 
 /* ======================= 路由 ======================= */
+const HOME_IDS = ['B4', 'C8', 'D0', 'D1', 'D1X', 'D1P'];
 const VIEW = id => {
-  if (id.startsWith('A') || ['B4', 'C8', 'D0', 'D1', 'D12H'].includes(id)) return homeScreen;
+  if (id.startsWith('A') || HOME_IDS.includes(id) || (id === 'D12' && S.homeDone)) return homeScreen;
   if (id.startsWith('B')) return recScreen;
   if (id.startsWith('C')) return procScreen;
-  if (id === 'D8' || id === 'D10') return editorScreen;
   return draftScreen;
 };
-let timer = null, snackTimer = null;
+let timer = null, snackTimer = null, lastKey = '';
 function go(id) { preset(id); S.id = id; render(); }
 function render() {
   clearTimeout(timer);
   const scr = document.getElementById('screen');
-  const view = S.id === 'D12' && S.homeDone ? homeScreen : VIEW(S.id);
-  scr.className = 'phone-screen' + (S.id.startsWith('B') && S.id !== 'B4' ? ' dark' : '') + (SHOT ? '' : ' screen-in');
+  const view = VIEW(S.id);
+  const key = view.name + '|' + S.tab + '|' + (S.pager ? 'p' : '');
+  const old = scr.querySelector('.pscr');
+  const keep = key === lastKey && old ? old.scrollTop : 0;
+  const pOld = scr.querySelector('.pager-body');
+  const pKeep = key === lastKey && pOld ? pOld.scrollTop : 0;
+  scr.className = 'phone-screen' + (S.id.startsWith('B') && S.id !== 'B4' ? ' dark' : '');
   document.getElementById('phone').classList.toggle('dark-bg', scr.classList.contains('dark'));
   scr.innerHTML = view();
-  void scr.offsetWidth;
-  if (!SHOT) scr.classList.add('screen-in');
+  if (key !== lastKey && !SHOT) { scr.classList.add('screen-in'); setTimeout(() => scr.classList.remove('screen-in'), 220); }
+  lastKey = key;
+  const pscr = scr.querySelector('.pscr');
+  if (pscr && keep) pscr.scrollTop = keep;
+  const pb = scr.querySelector('.pager-body');
+  if (pb && pKeep) pb.scrollTop = pKeep;
+  bindGestures(scr);
+  scr.querySelectorAll('textarea.one').forEach(t => { t.style.height = 'auto'; t.style.height = t.scrollHeight + 3 + 'px'; });
+  if (S.scrollTo) {
+    const el = scr.querySelector(S.scrollTo);
+    if (el) el.scrollIntoView({ block: 'center' });
+    const ta = el && el.querySelector('textarea');
+    if (ta && !SHOT) ta.focus({ preventScroll: true });
+    S.scrollTo = null;
+  }
   paintSide();
   if (!SHOT) autoAdvance();
   if (S.undo && !SHOT) startUndo();
+  if (S.snack && !SHOT) { clearTimeout(snackTimer); snackTimer = setTimeout(() => { S.snack = null; render(); }, 2000); }
   if (!SHOT) { const u = new URL(location); u.searchParams.set('s', S.id); history.replaceState(null, '', u); }
 }
 function autoAdvance() {
@@ -994,11 +1323,11 @@ function autoAdvance() {
   if (id === 'C1' && !S.offline) {
     timer = setTimeout(() => {
       if (S.offline) { S.id = 'C2'; return render(); }
-      if (S.failSeg && S.seg === 6) { S.id = 'C3'; return render(); }
+      if (S.failSeg && S.seg === 2) { S.id = 'C3'; return render(); }
       S.seg++;
-      if (S.seg >= 12) { S.id = S.quota ? 'C7' : 'C4'; }
+      if (S.seg >= 5) S.id = S.quota ? 'C7' : 'C4';
       render();
-    }, 450);
+    }, 700);
   }
   if (id === 'C4' || id === 'C5') {
     timer = setTimeout(() => {
@@ -1011,87 +1340,313 @@ function startUndo() {
   clearTimeout(snackTimer);
   const bar = document.getElementById('snackBar');
   if (bar && !document.body.classList.contains('rm')) bar.animate([{ transform: 'scaleX(1)' }, { transform: 'scaleX(0)' }], { duration: 4000, easing: 'linear', fill: 'forwards' });
-  snackTimer = setTimeout(() => { S.undo = null; if (S.id === 'D6') S.id = 'D5'; render(); }, 4000);
+  const u = S.undo;
+  snackTimer = setTimeout(() => { if (S.undo !== u) return; S.undo = null; if (S.id === 'D5L' || S.id === 'D6') S.id = 'D5'; render(); }, 4000);
 }
 
-document.getElementById('screen').addEventListener('click', e => {
-  const t = e.target.closest('[data-go],[data-act],[data-tab]');
-  if (!t) return;
-  if (t.dataset.tab) {
-    S.tab = t.dataset.tab; S.sheet = null; S.copied = false;
-    S.id = { sum: 'D2', med: 'D13', todo: 'D5', mail: S.letterEdited && !S.synced ? 'D9' : 'D7', tr: 'D11' }[S.tab];
-    return render();
-  }
-  if (t.dataset.go) {
-    const g = t.dataset.go;
-    if (g === 'D12H') { S.homeDone = true; S.id = 'D12'; return render(); }
-    if (g === 'B3' || g === 'B1' && S.id === 'B3' || g === 'A1' && ['A2', 'A4'].includes(S.id)) { S.id = g; return render(); }
-    if (g === 'D2' && (S.id.startsWith('E') || S.id === 'D4' || S.sheet)) { S.sheet = null; S.id = S.readDone ? 'D12' : 'D2'; S.tab = S.tab || 'sum'; return render(); }
-    if (g === 'D7' && S.id === 'D8') { S.id = 'D7'; S.tab = 'mail'; return render(); }
-    if (g === 'D7' && S.id === 'D10') { S.newSugg = false; S.id = 'D7'; S.tab = 'mail'; return render(); }
-    if (g === 'D8' && S.id === 'D7') { S.id = 'D8'; return render(); }
-    if (g === 'D11' && S.id.startsWith('C')) { S.from = S.id; S.tab = 'tr'; S.id = 'D11'; return render(); }
-    if (g === 'C1' && S.id === 'C8') { S.id = S.seg >= 12 ? 'C4' : 'C1'; return render(); }
-    if (g === 'C8') { S.id = 'C8'; return render(); }
-    if (g === 'D2' && S.id === 'D1') { S.id = 'D2'; S.tab = 'sum'; return render(); }
-    if (g === 'D1' && S.id.startsWith('D')) { S.id = 'D1'; S.sheet = null; S.undo = null; return render(); }
-    if (g === 'BACKFROM') { S.id = S.from; S.from = null; return render(); }
-    return go(g);
-  }
-  const a = t.dataset.act;
-  if (a === 'openNotif') { S.id = 'D2'; S.tab = 'sum'; return render(); }
-  if (a === 'startRec') { if (S.firstTime) { S.id = 'A2'; } else { S.id = 'B1'; } return render(); }
-  if (a === 'consent') { S.firstTime = false; S.id = 'B1'; return render(); }
-  if (a === 'extend') return;
-  if (a === 'stop') { S.seg = 0; S.id = S.offline ? 'C2' : 'C1'; return render(); }
-  if (a === 'skip') { S.failSeg = false; S.skipped = true; S.seg = 12; S.id = 'C4'; return render(); }
-  if (a === 'retrySeg') { S.failSeg = false; S.id = 'C1'; return render(); }
-  if (a === 'retryCloud') { S.cloudFail = false; S.id = 'C4'; return render(); }
-  if (a === 'retrySkipped') { S.sheet = null; S.skipped = false; S.id = 'D2'; return render(); }
-  if (a === 'partial') { S.sheet = 'partial'; S.id = 'D4'; return render(); }
-  if (a === 'toggleCheck' && t.dataset.key === 'med') { S.medCheckOpen = !S.medCheckOpen; return render(); }
-  if (a === 'toggleCheck') { S.checkOpen = !S.checkOpen; S.id = S.checkOpen ? 'D3' : 'D2'; return render(); }
-  if ((a === 'delCheck' || a === 'editCheck') && S.tab === 'med') { S.medCheckOpen = false; return render(); }
-  if (a === 'delCheck' || a === 'editCheck') { S.checkOpen = false; S.id = 'D2'; return render(); }
-  if (a === 'source') { S.sheet = 'E1'; S.id = 'E1'; return render(); }
-  if (a === 'add') { S.added.add(t.dataset.id); checkAllDone(); return render(); }
-  if (a === 'remove') { S.removed.add(t.dataset.id); S.undo = { id: t.dataset.id }; S.id = 'D6'; return render(); }
-  if (a === 'undo') { clearTimeout(snackTimer); S.removed.delete(S.undo.id); S.undo = null; S.id = 'D5'; return render(); }
-  if (a === 'reason') { t.disabled = true; return; }
-  if (a === 'copy') { S.copied = true; render(); setTimeout(() => { S.copied = false; if (S.id === 'D7' || S.id === 'D9') render(); }, 2000); return; }
-  if (a === 'revise') return;
-  if (a === 'saveEdit') { S.letterEdited = true; S.synced = !S.offline; S.newSugg = false; S.tab = 'mail'; S.id = S.offline ? 'D9' : 'D7'; return render(); }
-  if (a === 'seeSugg') { S.newSugg = false; return render(); }
-});
-function checkAllDone() {
-  if (TODOS.every(t => S.added.has(t.id) || S.removed.has(t.id))) { S.readDone = true; S.tab = 'sum'; S.id = 'D12'; }
-  else S.id = 'D5';
+/* ======================= 手勢引擎（滑鼠與觸控都能拖） ======================= */
+const SW_DIRS = { home: [], todo: ['r', 'l'], mail: ['r', 'l'], facet: ['r', 'l'], pager: ['r', 'l'] };
+const reducedMotion = () => document.body.classList.contains('rm') || matchMedia('(prefers-reduced-motion: reduce)').matches;
+function fly(el, dir, then) {
+  const fg = el.querySelector(':scope > .sw-fg');
+  if (!fg || reducedMotion() || SHOT) return then();
+  fg.style.transition = 'transform 260ms cubic-bezier(0.55,0,1,0.45), opacity 260ms';
+  fg.style.transform = `translateX(${dir === 'r' ? 110 : -110}%)`;
+  fg.style.opacity = '0';
+  setTimeout(then, 260);
 }
+function snapBack(el) { const fg = el && el.querySelector(':scope > .sw-fg'); if (fg) fg.style.transform = ''; S.half = null; }
+function commit(kind, id, dir, el) {
+  S.half = null;
+  if (kind === 'todo') {
+    if (dir === 'r') return fly(el, 'r', () => { S.added.add(id); S.id = 'D5'; render(); });
+    return fly(el, 'l', () => { S.later.add(id); S.undo = { kind: 'later', id, msg: `已移到稍後 · ${LATER.todo} 再出現` }; S.id = 'D5L'; render(); });
+  }
+  if (kind === 'mail') {
+    if (dir === 'r') { snapBack(el); return openReview(); }
+    return fly(el, 'l', () => { S.mailLater = true; S.undo = { kind: 'mailLater', msg: `信稿移到稍後 · ${LATER.mail} 再提醒` }; render(); });
+  }
+  if (kind === 'facet') {
+    snapBack(el);
+    const i = +id, f = FRAME.facets[i];
+    if (dir === 'r') { if (f.q) return resolve(f.q, 'confirm'); S.facetSt[i] = { st: 'confirmed' }; return render(); }
+    S.facetLater[i] = true; S.snack = `稍後 · ${LATER.facet}提醒`; return render();
+  }
+  if (kind === 'pager') return pagerAct(id, dir, el);
+}
+function pagerAct(key, dir, el) {
+  const next = () => { S.pager.i++; S.sheet = null; render(); };
+  if (key === 'mail') {
+    if (dir === 'r') { snapBack(el); return openReview(); }
+    return fly(el, 'l', () => { S.mailLater = true; next(); });
+  }
+  if (key.startsWith('q')) {
+    if (dir === 'r') { snapBack(el); S.fill[key] = { st: 'done', how: 'confirm' }; return fly(el, 'r', next); }
+    S.snack = `稍後 · ${LATER.facet}提醒`; return fly(el, 'l', next);
+  }
+  if (dir === 'r') return fly(el, 'r', () => { S.added.add(key); next(); });
+  return fly(el, 'l', () => { S.later.add(key); S.snack = `已移到稍後 · ${LATER.todo} 再出現`; next(); });
+}
+function longPress(kind, id) {
+  if (navigator.vibrate) try { navigator.vibrate(10); } catch (_) {}
+  S.more = { kind, id: String(id) }; S.sheet = 'more';
+  if (kind === 'todo') S.id = 'D5M';
+  render();
+}
+function bindGestures(root) {
+  root.querySelectorAll('[data-swipe]').forEach(el => {
+    const kind = el.dataset.swipe, id = el.dataset.id, dirs = SW_DIRS[kind] || [];
+    const fg = el.querySelector(':scope > .sw-fg');
+    let st = null;
+    el.addEventListener('pointerdown', e => {
+      if (e.button > 0 || e.target.closest('textarea,input,.sw-tray')) return;
+      const half = S.half && S.half.kind === kind && S.half.id === id;
+      const base = half ? (S.half.dir === 'r' ? 128 : -128) : 0;
+      st = { x: e.clientX, y: e.clientY, t: performance.now(), dx: base, base, drag: false, moved: false, pid: e.pointerId };
+      st.lp = setTimeout(() => { if (st && !st.moved) { st.long = true; el.dataset.noclick = Date.now() + 2000; longPress(kind, id); st = null; } }, 400);
+    });
+    el.addEventListener('pointermove', e => {
+      if (!st) return;
+      const mx = e.clientX - st.x, my = e.clientY - st.y;
+      if (!st.drag) {
+        if (Math.abs(mx) > 8 || Math.abs(my) > 8) { st.moved = true; clearTimeout(st.lp); }
+        if (dirs.length && Math.abs(mx) > 10 && Math.abs(mx) > Math.abs(my) * 1.2) { st.drag = true; el.classList.add('dragging'); try { el.setPointerCapture(st.pid); } catch (_) {} }
+      }
+      if (st.drag) {
+        let dx = st.base + mx;
+        if (!dirs.includes('r') && dx > 0) dx = 0;
+        if (!dirs.includes('l') && dx < 0) dx = 0;
+        st.dx = dx; fg.style.transform = `translateX(${dx}px)`;
+        e.preventDefault();
+      }
+    });
+    const end = () => {
+      if (!st) return;
+      clearTimeout(st.lp);
+      const s = st; st = null;
+      if (!s.drag) return;
+      el.classList.remove('dragging');
+      el.dataset.noclick = Date.now() + 400;
+      const w = el.offsetWidth, dt = Math.max(1, performance.now() - s.t), v = (s.dx - s.base) / dt;
+      if (s.dx > w * 0.4 || (v > 0.6 && s.dx > 60)) commit(kind, id, 'r', el);
+      else if (s.dx < -w * 0.4 || (v < -0.6 && s.dx < -60)) commit(kind, id, 'l', el);
+      else if (Math.abs(s.dx) > 48) {
+        S.half = { kind, id, dir: s.dx > 0 ? 'r' : 'l' };
+        fg.style.transform = `translateX(${s.dx > 0 ? 128 : -128}px)`;
+        el.querySelectorAll(':scope > .sw-tray button').forEach(b => b.tabIndex = 0);
+        if (kind === 'todo') { S.id = 'D5H'; paintSide(); }
+      } else snapBack(el);
+    };
+    el.addEventListener('pointerup', end);
+    el.addEventListener('pointercancel', end);
+  });
+  const tb = root.querySelector('[data-tabswipe]');
+  if (tb) {
+    let ts = null;
+    tb.addEventListener('pointerdown', e => { if (e.button > 0 || e.target.closest('[data-swipe],textarea,input')) return; ts = { x: e.clientX, y: e.clientY, drag: false, pid: e.pointerId }; });
+    tb.addEventListener('pointermove', e => {
+      if (!ts) return;
+      const mx = e.clientX - ts.x, my = e.clientY - ts.y;
+      if (!ts.drag && Math.abs(mx) > 12 && Math.abs(mx) > Math.abs(my) * 1.2) { ts.drag = true; try { tb.setPointerCapture(ts.pid); } catch (_) {} }
+      if (ts.drag) { tb.style.transform = `translateX(${mx * 0.25}px)`; ts.mx = mx; }
+    });
+    const tend = () => {
+      if (!ts) return;
+      const s = ts; ts = null; tb.style.transform = '';
+      if (!s.drag) return;
+      tb.dataset.noclick = Date.now() + 400;
+      if (Math.abs(s.mx) > 80) {
+        const keys = TABS().map(t => t[0]), i = keys.indexOf(S.tab), j = i + (s.mx < 0 ? 1 : -1);
+        if (j >= 0 && j < keys.length) switchTab(keys[j]);
+      }
+    };
+    tb.addEventListener('pointerup', tend);
+    tb.addEventListener('pointercancel', tend);
+  }
+}
+function switchTab(k) {
+  S.tab = k; S.sheet = null; S.edit = null; S.fillAt = null; S.facetBox = null; S.half = null;
+  S.id = k === 'mail' ? (S.send === 'sent' ? 'D16' : S.send === 'hold' ? 'D17' : S.offline ? 'D18' : S.mailMode === 'line' ? 'D7L' : 'D7') : TAB_ID[k];
+  render();
+}
+function openReview() {
+  if (S.offline) { S.snack = '沒有網路，連上網路才能寄出'; return render(); }
+  S.edit = null; S.sheet = 'review'; S.send = 'review'; S.id = 'D14'; render();
+}
+
+/* ======================= 點擊 ======================= */
+const scrEl = document.getElementById('screen');
+scrEl.addEventListener('click', e => {
+  const sw = e.target.closest('[data-swipe]');
+  if (sw && sw.dataset.noclick && Date.now() < +sw.dataset.noclick) { delete sw.dataset.noclick; e.stopPropagation(); return; }
+  const tbody = e.target.closest('[data-tabswipe]');
+  if (tbody && tbody.dataset.noclick && Date.now() < +tbody.dataset.noclick) { delete tbody.dataset.noclick; return; }
+  if (sw && S.half && S.half.id === sw.dataset.id && !e.target.closest('.sw-tray')) { snapBack(sw); if (S.id === 'D5H') S.id = 'D5'; paintSide(); return; }
+  const t = e.target.closest('[data-go],[data-act]');
+  if (!t || t.disabled) return;
+  if (t.dataset.go) return navGo(t.dataset.go);
+  const a = t.dataset.act, d = t.dataset;
+  const acts = {
+    startRec: () => { S.id = S.firstTime ? 'A2' : 'B1'; render(); },
+    consent: () => { S.firstTime = false; S.id = 'B1'; render(); },
+    extend: () => {},
+    stop: () => { S.seg = 0; S.sheet = null; S.id = S.offline ? 'C2' : 'C1'; render(); },
+    skip: () => { S.failSeg = false; S.skipped = true; S.seg = 5; S.id = 'C4'; render(); },
+    retrySeg: () => { S.failSeg = false; S.id = 'C1'; render(); },
+    retryCloud: () => { S.cloudFail = false; S.id = 'C4'; render(); },
+    openNotif: () => { S.id = 'D2'; S.tab = 'sum'; render(); },
+    homeExpand: () => { S.homeExpand = !S.homeExpand; S.id = S.homeExpand ? 'D1X' : 'D1'; render(); },
+    homeLater: () => { S.snack = '稍後提醒 · 今天 17:00'; render(); },
+    openDraft: () => { S.sheet = null; S.more = null; S.tab = d.tab || 'sum'; S.homeExpand = false; S.id = TAB_ID[S.tab]; render(); },
+    openPager: () => { S.pager = { i: 0 }; S.id = 'D1P'; render(); },
+    closePager: () => { S.pager = null; S.sheet = null; S.id = allDone() ? 'D12' : 'D1'; S.homeDone = allDone(); render(); },
+    pagerNext: () => { S.pager.i++; S.sheet = null; render(); },
+    backHome: () => { S.sheet = null; S.edit = null; S.homeDone = allDone(); S.id = S.homeDone ? 'D12' : 'D1'; render(); },
+    tab: () => switchTab(d.tab),
+    partial: () => { S.sheet = 'partial'; S.id = 'D4'; render(); },
+    retrySkipped: () => { S.sheet = null; S.skipped = false; S.id = 'D2'; render(); },
+    source: () => { S.srcTc = d.tc; S.sheet = 'E1'; S.more = null; S.id = 'E1'; render(); },
+    openFill: () => { S.fillAt = { q: d.q, where: d.where }; S.facetBox = null; S.scrollTo = `[data-fill="${d.q}"]`; if (d.where !== 'pager') S.id = d.where === 'med' ? 'D13F' : 'D3'; render(); },
+    closeFill: () => { S.fillAt = null; S.facetBox = null; if (S.id === 'D3') S.id = 'D2'; if (S.id === 'D13F') S.id = 'D13'; render(); },
+    quick: () => {
+      if (d.v === '確認無誤') return resolve(d.q, 'confirm');
+      if (d.v === '這場沒談到') return resolve(d.q, 'none');
+      S.fillText[d.q] = Q[d.q].sentence; render();
+      const ta = scrEl.querySelector(`textarea[data-q="${d.q}"]`); if (ta) { ta.focus(); ta.setSelectionRange(0, ta.value.length); }
+    },
+    sendFill: () => { const v = (S.fillText[d.q] || '').trim(); if (v) resolve(d.q, 'text', v); },
+    jumpPend: () => {
+      const q = d.q;
+      if (qDone(q)) { S.tab = q === 'q2' ? 'med' : 'sum'; S.scrollTo = q === 'q2' ? '#facet-0' : '.pt-list'; S.id = TAB_ID[S.tab]; return render(); }
+      const where = q === 'q2' ? 'med' : 'sum';
+      S.tab = where; S.fillAt = { q, where }; S.scrollTo = `[data-fill="${q}"]`; S.id = where === 'med' ? 'D13F' : 'D3'; render();
+    },
+    jumpFacet: () => {
+      const i = +d.i, f = FRAME.facets[i];
+      S.tab = 'med'; S.flashFacet = i; S.id = 'D13F';
+      if (f.q && !qDone(f.q)) { S.fillAt = { q: f.q, where: 'med' }; S.facetBox = null; S.scrollTo = `[data-fill="${f.q}"]`; }
+      else { S.fillAt = null; S.facetBox = f.q ? null : i; S.scrollTo = `#facet-${i}`; }
+      render(); setTimeout(() => { S.flashFacet = null; const el = scrEl.querySelector('.flash'); if (el) el.classList.remove('flash'); }, 1200);
+    },
+    fquick: () => {
+      const i = +d.i, f = FRAME.facets[i]; S.sheet = null;
+      if (d.v === '確認無誤') { if (f.q) return resolve(f.q, 'confirm'); S.facetSt[i] = { st: 'confirmed' }; S.facetBox = null; return render(); }
+      const ta = scrEl.querySelector(`textarea[data-fi="${i}"]`); if (ta) ta.focus();
+    },
+    fsend: () => { const i = +d.i, v = (S.fillText['f' + i] || '').trim(); if (!v) return; S.facetSt[i] = { st: 'user', text: v }; S.facetBox = null; render(); },
+    facetAdd: () => { const i = +d.i, f = FRAME.facets[i]; S.sheet = null; if (f.q && !qDone(f.q)) S.fillAt = { q: f.q, where: 'med' }; else S.facetBox = i; S.scrollTo = `#facet-${i}`; render(); },
+    facetLaterAct: () => { S.sheet = null; S.facetLater[+d.i] = true; S.snack = `稍後 · ${LATER.facet}提醒`; render(); },
+    more: () => longPress(d.kind, d.id),
+    closeSheet: () => { S.sheet = null; S.more = null; if (S.id === 'D5M') S.id = 'D5'; render(); },
+    tray: () => { const el = scrEl.querySelector(`[data-swipe="${d.kind}"][data-id="${d.id}"]`); commit(d.kind, d.id, d.dir, el); },
+    expandTodo: () => { S.expand.has(d.id) ? S.expand.delete(d.id) : S.expand.add(d.id); render(); },
+    quickReply: () => { S.other = null; S.snack = `已送出「${d.v}」`; S.t2applying = true; S.t2due = d.v === '這週五前' ? '12月11日（五）' : '12月14日（一）'; S.id = 'D5Q'; render(); },
+    other: () => { S.other = d.id; S.id = 'D5O'; render(); const ta = scrEl.querySelector('textarea[data-other]'); if (ta) ta.focus(); },
+    sendOther: () => { if (!S.otherText.trim()) return; S.other = null; S.t2due = '12月18日（五）'; S.otherText = ''; S.id = 'D5Q'; render(); },
+    removeTodo: () => { S.sheet = null; S.more = null; S.removed.add(d.id); S.undo = { kind: 'remove', id: d.id, msg: '已移除這張待辦卡', reasons: true }; S.id = 'D6'; render(); },
+    undo: () => {
+      clearTimeout(snackTimer); const u = S.undo; S.undo = null;
+      if (u.kind === 'later') S.later.delete(u.id); if (u.kind === 'remove') S.removed.delete(u.id); if (u.kind === 'mailLater') S.mailLater = false;
+      if (S.id === 'D5L' || S.id === 'D6') S.id = 'D5'; render();
+    },
+    reason: () => { t.disabled = true; },
+    mode: () => { S.mailMode = d.v; S.edit = null; S.id = d.v === 'line' ? 'D7L' : (S.offline ? 'D18' : 'D7'); render(); },
+    edit: () => {
+      if (S.edit === 'body' && d.f === 'body') return;
+      S.edit = d.f; S.mailEdited = true; S.bodyDraft = null;
+      S.id = S.offline ? 'D8' : 'D7E'; render();
+      const inp = scrEl.querySelector(`[data-f="${d.f}"].inline-in`); if (inp) { inp.focus(); if (inp.select && d.f !== 'body') inp.select(); }
+    },
+    doneEdit: () => {
+      if (S.edit === 'body' && S.bodyDraft != null) S.mail.paras = S.bodyDraft.split(/\n{2,}/).map(s => s.trim()).filter(Boolean);
+      S.edit = null; S.bodyDraft = null; S.newSugg = false;
+      if (S.offline) { S.synced = false; S.id = 'D9'; } else S.id = 'D7';
+      render();
+    },
+    seeSugg: () => { S.newSugg = false; S.snack = '新建議收在信稿下方，你的字沒有被改'; render(); },
+    upload: () => document.getElementById('fileIn').click(),
+    rmAtt: () => { S.att.splice(+d.i, 1); S.id = S.att.length ? 'D7A' : 'D7'; render(); },
+    revise: () => { S.snack = `已請 Missy「${d.v}」，改好會原地標出`; render(); },
+    openReview: () => openReview(),
+    closeReview: () => { if (S.send === 'sending') return; S.sheet = null; S.send = null; S.id = S.pager ? 'D1P' : 'D7'; render(); },
+    confirmSend: () => {
+      if (S.offline) return;
+      S.send = 'sending'; S.id = 'D15'; render();
+      setTimeout(() => {
+        S.sheet = null; S.send = S.holdNext ? 'hold' : 'sent'; S.holdNext = false;
+        if (S.pager && S.send === 'sent') { S.id = 'D1P'; S.pager.i++; } else { S.pager = null; S.tab = 'mail'; S.id = S.send === 'sent' ? 'D16' : 'D17'; }
+        render();
+      }, SHOT ? 0 : 1200);
+    },
+    toggleReceipt: () => { S.receiptOpen = !S.receiptOpen; render(); },
+    mailBack: () => { S.mailLater = false; render(); },
+    mailLaterAct: () => { S.sheet = null; S.mailLater = true; S.undo = { kind: 'mailLater', msg: `信稿移到稍後 · ${LATER.mail} 再提醒` }; render(); },
+    copyMail: () => { S.sheet = null; S.snack = '已複製信稿全文'; render(); },
+    editLine: () => { S.lineEdit = true; render(); const ta = scrEl.querySelector('textarea[data-line]'); if (ta) ta.focus(); },
+    doneLine: () => { S.lineEdit = false; render(); },
+    copyLine: () => { S.snack = '已複製 LINE 訊息'; render(); },
+  };
+  if (acts[a]) acts[a]();
+});
+function navGo(g) {
+  if (g === 'CLOSESHEET') { S.sheet = null; if (S.id.startsWith('E') || S.id === 'D4') S.id = TAB_ID[S.tab]; return render(); }
+  if (g === 'BACKFROM') { S.id = S.from; S.from = null; return render(); }
+  if (g === 'B3' || (g === 'B1' && S.id === 'B3') || (g === 'A1' && ['A2', 'A4'].includes(S.id))) { S.id = g; return render(); }
+  if (g === 'D11' && S.id.startsWith('C')) { S.from = S.id; S.tab = 'tr'; S.id = 'D11'; return render(); }
+  if (g === 'C1' && S.id === 'C8') { S.id = S.seg >= 5 ? 'C4' : 'C1'; return render(); }
+  if (g === 'C8') { S.id = 'C8'; return render(); }
+  go(g);
+}
+scrEl.addEventListener('input', e => {
+  const el = e.target, sendBtn = el.parentElement && el.parentElement.querySelector('.send');
+  if (el.dataset.q) S.fillText[el.dataset.q] = el.value;
+  if (el.dataset.fi) S.fillText['f' + el.dataset.fi] = el.value;
+  if (el.dataset.other) S.otherText = el.value;
+  if (el.dataset.line) S.line = el.value;
+  if (el.dataset.f) { if (el.dataset.f === 'body') S.bodyDraft = el.value; else S.mail[el.dataset.f] = el.value; }
+  if (sendBtn) sendBtn.disabled = !el.value.trim();
+  if (el.tagName === 'TEXTAREA' && (!el.classList.contains('inline-in') || el.classList.contains('one'))) { el.style.height = 'auto'; el.style.height = el.scrollHeight + 'px'; }
+});
+scrEl.addEventListener('keydown', e => {
+  if (e.target.matches('textarea.one') && e.key === 'Enter') { e.preventDefault(); return; }
+  const p = e.target.closest('p[data-act="edit"]');
+  if (p && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); p.click(); }
+});
+document.getElementById('fileIn').addEventListener('change', e => {
+  [...e.target.files].forEach(f => S.att.push({ name: f.name, size: f.size > 1024 * 1024 ? `${(f.size / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(f.size / 1024))} KB` }));
+  e.target.value = '';
+  S.id = 'D7A'; render();
+});
 
 /* ======================= 側欄 ======================= */
 const SIMS = [
   ['滑掉通知', () => { S.id = 'D1'; render(); }, () => S.id === 'D0'],
-  ['斷網', () => { S.offline = true; if (S.id === 'C1') S.id = 'C2'; render(); }, () => !S.offline],
-  ['恢復網路', () => { S.offline = false; if (S.id === 'C2') S.id = 'C1'; if (S.id === 'D9') { S.synced = true; S.id = 'D7'; } render(); }, () => S.offline],
-  ['下一段會失敗', () => { S.failSeg = true; if (S.seg > 6) S.seg = 6; render(); }, () => S.id === 'C1'],
+  ['斷網', () => { S.offline = true; if (S.id === 'C1') S.id = 'C2'; if (S.id === 'D7') S.id = 'D18'; render(); }, () => !S.offline],
+  ['恢復網路', () => { S.offline = false; if (S.id === 'C2') S.id = 'C1'; if (!S.synced) { S.synced = true; } if (['D9', 'D18', 'D8'].includes(S.id)) S.id = 'D7'; render(); }, () => S.offline],
+  ['下一段會失敗', () => { S.failSeg = true; if (S.seg > 2) S.seg = 2; render(); }, () => S.id === 'C1'],
   ['麥克風被搶', () => go('B2'), () => S.id === 'B1'],
   ['錄音被中斷', () => go('B4'), () => S.id === 'B1'],
   ['快轉超過 3 分鐘', () => { S.id = 'C5'; render(); }, () => S.id === 'C4'],
   ['雲端整理失敗', () => { S.cloudFail = true; S.id = 'C6'; render(); }, () => S.id === 'C4' || S.id === 'C5'],
   ['額度用完', () => { S.id = 'C7'; render(); }, () => S.id === 'C4'],
-  ['雲端出新建議', () => { S.newSugg = true; S.id = 'D10'; render(); }, () => S.id === 'D8'],
+  ['雲端收掉一張待辦卡（你在別處完成了）', () => {
+    const t = TODOS.find(x => !S.added.has(x.id) && !S.removed.has(x.id) && !S.later.has(x.id) && !S.gone.has(x.id)); if (!t) return;
+    S.stamp = t.id; S.id = 'D5X'; render();
+    setTimeout(() => { S.stamp = null; S.gone.add(t.id); S.id = 'D5'; render(); }, SHOT ? 0 : 800);
+  }, () => S.tab === 'todo' && !S.id.startsWith('A') && VIEW(S.id) === draftScreen],
+  ['雲端出新建議', () => { S.newSugg = true; S.id = 'D10'; render(); }, () => S.edit != null],
+  ['下次寄送結果無法確認', () => { S.holdNext = true; paintSide(); }, () => (S.tab === 'mail' || S.pager) && !S.holdNext && S.send !== 'sent' && S.send !== 'hold'],
   ['原音過 7 天', () => { S.sheet = 'E2'; S.id = 'E2'; render(); }, () => S.id === 'E1'],
   ['逐字稿過 30 天', () => { S.sheet = 'E3'; S.id = 'E3'; render(); }, () => S.id === 'E1' || S.id === 'E2'],
   ['換一支手機看', () => { S.sheet = 'E4'; S.id = 'E4'; render(); }, () => S.id.startsWith('E')],
 ];
 function paintSide() {
   const st = STATES.find(s => s.id === S.id) || STATES[0];
-  document.getElementById('curState').innerHTML = `<div class="t-lbl" style="font-size:12px">${G[st.g]} · ${st.id}</div><b>${st.name}</b>
+  document.getElementById('curState').innerHTML = `<div class="t-lbl" style="font-size:12px">${G[st.g]} · ${st.id}</div><b>${st.name}</b>${S.holdNext ? ' <span class="tbd">已設定：下次寄送結果無法確認</span>' : ''}
     <dl><dt>何時進入</dt><dd>${st.enter}</dd><dt>何時離開</dt><dd>${st.exit}</dd><dt>畫面顯示</dt><dd>${st.shows}</dd><dt>需要資料</dt><dd>${st.data}</dd></dl>`;
   document.getElementById('flowRail').innerHTML = STEPS.map((s, i) => `<span class="${i === st.step || (st.step === 3 && i === 2) ? 'on' : ''}">${i + 1}. ${s}</span>`).join('');
-  const sim = document.getElementById('simRow');
-  const avail = SIMS.filter(s => s[2]());
-  sim.innerHTML = avail.length ? avail.map((s, i) => `<button class="mbtn" data-sim="${SIMS.indexOf(s)}">${s[0]}</button>`).join('') : '<span class="honest" style="margin:0">這個狀態沒有可模擬的事件，請在手機裡點。</span>';
+  const avail = SIMS.filter(s => { try { return s[2](); } catch (_) { return false; } });
+  document.getElementById('simRow').innerHTML = avail.length ? avail.map(s => `<button class="mbtn" data-sim="${SIMS.indexOf(s)}">${s[0]}</button>`).join('') : '<span class="honest" style="margin:0">這個狀態沒有可模擬的事件，請在手機裡點或拖曳。</span>';
   document.querySelectorAll('#stateNav button').forEach(b => b.classList.toggle('on', b.dataset.s === S.id));
   document.getElementById('jump').value = S.id;
 }
@@ -1118,7 +1673,7 @@ function buildSide() {
 
 /* ======================= 啟動 ======================= */
 if (SHOT) document.body.classList.add('shot');
-S.k = +(params.get('k') || 1); S.pw = +(params.get('w') || 392);
+S.k = +(params.get('k') || 1); S.pw = +(params.get('w') || 412);
 buildSide();
 const start = params.get('s') || 'A1';
 preset(start); S.id = start;
