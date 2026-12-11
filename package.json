@@ -8,6 +8,7 @@
     "cloud:typecheck": "npm run typecheck --workspace cloud",
     "cloud:lint": "npm run lint --workspace cloud",
     "cloud:test": "npm run test --workspace cloud",
+    "cloud:verify:oracle": "npm run verify:oracle --workspace cloud",
     "cloud:smoke": "node cloud/scripts/smoke.mjs"
   }
 }
