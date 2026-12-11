@@ -1,8 +1,19 @@
+import java.util.Properties
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.android)
     alias(libs.plugins.kotlin.compose)
+    alias(libs.plugins.sqldelight)
 }
+
+// 本機設定只走 local.properties（已在 .gitignore）；金鑰與 client id 不進版控。
+val localProperties = Properties().apply {
+    val file = rootProject.file("local.properties")
+    if (file.isFile) file.inputStream().use(::load)
+}
+
+fun localProperty(name: String, fallback: String): String = localProperties.getProperty(name) ?: fallback
 
 android {
     namespace = "com.toptomcruise.missy.v2"
@@ -15,11 +26,24 @@ android {
         targetSdk = 36
         versionCode = 1
         versionName = "0.0.1"
+
+        // Google Web client ID（公開識別碼，不是密鑰）：後端用它驗 aud，App 用它當 serverClientId。
+        // 可用 local.properties 的 missy.googleWebClientId 覆寫。
+        buildConfigField(
+            "String",
+            "GOOGLE_WEB_CLIENT_ID",
+            "\"${localProperty("missy.googleWebClientId", "842293394255-1rgf82kvvq5drijj0g3ju3uunk99eoqc.apps.googleusercontent.com")}\"",
+        )
     }
 
     buildTypes {
+        // TODO(Tom) release 網址：local.properties 的 missy.cloudBaseUrlRelease；未設定時刻意用不可解析的網域，避免正式包默默打本機。
+        debug {
+            buildConfigField("String", "CLOUD_BASE_URL", "\"${localProperty("missy.cloudBaseUrl", "http://localhost:8787")}\"")
+        }
         release {
             isMinifyEnabled = false
+            buildConfigField("String", "CLOUD_BASE_URL", "\"${localProperty("missy.cloudBaseUrlRelease", "https://app.example.invalid")}\"")
         }
     }
 
@@ -30,13 +54,26 @@ android {
 
     buildFeatures {
         compose = true
+        buildConfig = true
     }
+
+    sourceSets["main"].java.srcDir(rootProject.file("../contract/gen/kotlin"))
 
     lint {
         abortOnError = true
         checkDependencies = false
         htmlReport = true
         xmlReport = true
+    }
+}
+
+sqldelight {
+    databases {
+        // 選 SQLDelight 而非 Room：資料層的 JVM 單元測試要能直接開記憶體 SQLite，
+        // Room 得靠 Robolectric 才跑得起來；SQLDelight 有純 JVM driver，同一份 schema 兩邊跑。
+        create("MissyDatabase") {
+            packageName.set("com.toptomcruise.missy.v2.data.db")
+        }
     }
 }
 
@@ -54,9 +91,28 @@ dependencies {
     debugImplementation(libs.compose.ui.tooling)
     lintChecks(project(":lint-rules"))
 
+    implementation(libs.protobuf.java)
+    implementation(libs.protobuf.kotlin)
+    implementation(libs.protobuf.java.util)
+    implementation(libs.okhttp)
+    implementation(libs.coroutines.android)
+    implementation(libs.work.runtime)
+    implementation(libs.credentials)
+    implementation(libs.credentials.play.services)
+    implementation(libs.googleid)
+    implementation(libs.security.crypto)
+    implementation(libs.sqldelight.runtime)
+    implementation(libs.sqldelight.android.driver)
+    implementation(libs.sqldelight.coroutines)
+
     testImplementation(libs.kotlin.test)
     testImplementation(platform(libs.junit.bom))
     testImplementation(libs.junit.jupiter)
+    testImplementation(libs.okhttp.mockwebserver)
+    testImplementation(libs.coroutines.test)
+    testImplementation(libs.sqldelight.sqlite.driver)
+    testImplementation(libs.jqwik)
+    testImplementation(libs.org.json)
     testRuntimeOnly(libs.junit.platform.launcher)
 }
 
@@ -67,6 +123,9 @@ tasks.withType<Test>().configureEach {
     // Token tests read DESIGN.md §3 directly, so a spec edit re-runs them instead of hitting the cache.
     inputs.file(designSpec).withPathSensitivity(PathSensitivity.RELATIVE)
     systemProperty("missy.designSpec", designSpec.asFile.absolutePath)
+    // Contract vectors are language neutral; the Android replay reads the same files cloud/vitest reads.
+    inputs.dir(rootProject.layout.projectDirectory.dir("../contract/vectors")).withPathSensitivity(PathSensitivity.RELATIVE)
+    systemProperty("missy.contractVectors", rootProject.layout.projectDirectory.dir("../contract/vectors").asFile.absolutePath)
     testLogging {
         events("passed", "failed", "skipped")
         exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL

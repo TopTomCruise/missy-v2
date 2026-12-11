@@ -1,0 +1,356 @@
+package com.toptomcruise.missy.v2.data.contract
+
+import com.google.protobuf.Message
+import com.toptomcruise.missy.v2.AttachmentState
+import com.toptomcruise.missy.v2.Draft
+import com.toptomcruise.missy.v2.FieldOwner
+import com.toptomcruise.missy.v2.Letter
+import com.toptomcruise.missy.v2.LetterEdit
+import com.toptomcruise.missy.v2.LetterField
+import com.toptomcruise.missy.v2.LocalSourceRef
+import com.toptomcruise.missy.v2.PendingAnswer
+import com.toptomcruise.missy.v2.PendingStatus
+import com.toptomcruise.missy.v2.Receipt
+import com.toptomcruise.missy.v2.RecordingSegment
+import com.toptomcruise.missy.v2.SegmentState
+import com.toptomcruise.missy.v2.SegmentUploadResponse
+import com.toptomcruise.missy.v2.SourceAvailability
+import com.toptomcruise.missy.v2.Suggestion
+import com.toptomcruise.missy.v2.SuggestionState
+import com.toptomcruise.missy.v2.TodoActionKind
+import com.toptomcruise.missy.v2.TodoCard
+import com.toptomcruise.missy.v2.TodoDueSource
+import com.toptomcruise.missy.v2.TodoDueState
+import com.toptomcruise.missy.v2.TodoState
+import com.toptomcruise.missy.v2.TranscriptSegment
+import com.toptomcruise.missy.v2.data.FakeCloudApi
+import com.toptomcruise.missy.v2.data.FixedClock
+import com.toptomcruise.missy.v2.data.db.Recording_segment
+import com.toptomcruise.missy.v2.data.db.Recording_session
+import com.toptomcruise.missy.v2.data.db.Vault
+import com.toptomcruise.missy.v2.data.domain.LetterMerge
+import com.toptomcruise.missy.v2.data.domain.Retention
+import com.toptomcruise.missy.v2.data.domain.SourcePanel
+import com.toptomcruise.missy.v2.data.draft.DraftEditor
+import com.toptomcruise.missy.v2.data.draft.MutationKind
+import com.toptomcruise.missy.v2.data.draft.MutationSender
+import com.toptomcruise.missy.v2.data.draft.MutationStatus
+import com.toptomcruise.missy.v2.data.draft.PendingMutation
+import com.toptomcruise.missy.v2.data.draft.UndoWindow
+import com.toptomcruise.missy.v2.data.net.ProtoJson
+import com.toptomcruise.missy.v2.data.terms.RememberedTermsCodec
+import com.toptomcruise.missy.v2.data.testVault
+import com.toptomcruise.missy.v2.data.tempDir
+import com.toptomcruise.missy.v2.data.upload.ProcessOutcome
+import com.toptomcruise.missy.v2.data.upload.ProcessingCoordinator
+import com.toptomcruise.missy.v2.data.upload.SegmentUploader
+import com.toptomcruise.missy.v2.letter
+import com.toptomcruise.missy.v2.recordingSegment
+import com.toptomcruise.missy.v2.segmentUploadResponse
+import com.toptomcruise.missy.v2.todoCard
+import kotlinx.coroutines.runBlocking
+import org.json.JSONObject
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertNull
+import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.BeforeAll
+import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.TestInstance
+import java.io.File
+
+/**
+ * contract 的 vectors JSON 在 Android 端重放：與 cloud（Vitest）讀同一份檔案，
+ * 逐位元組一致才算跨端契約成立（contract/AGENTS.md §4）。
+ */
+@TestInstance(TestInstance.Lifecycle.PER_CLASS)
+class ContractVectorReplayTest {
+    private lateinit var vectorDir: File
+    private lateinit var clock: FixedClock
+    private lateinit var vault: Vault
+    private lateinit var api: FakeCloudApi
+    private lateinit var editor: DraftEditor
+    private lateinit var sender: MutationSender
+
+    @BeforeAll
+    fun setUp() {
+        vectorDir = File(System.getProperty("missy.contractVectors") ?: error("少了 missy.contractVectors"))
+        assertTrue(vectorDir.isDirectory, "向量目錄不存在：$vectorDir")
+        clock = FixedClock()
+        vault = testVault(clock)
+        api = FakeCloudApi()
+        editor = DraftEditor(vault, api, clock, {})
+        sender = MutationSender(vault, api, clock, onReceipt = { m, r -> editor.applyReceipt(m, r) })
+    }
+
+    @Test
+    fun `mutation-replay：同一個 client_mutation_id 回同一張回執`() {
+        val vector = vector("mutation-replay.json")
+        val edit = parseOf<LetterEdit>(vector.getJSONObject("letter_edit"))
+        assertEquals("cm_20261211_0001", edit.mutation.clientMutationId)
+        assertEquals(4, edit.mutation.baseRevision)
+        assertEquals(LetterField.LETTER_FIELD_SUBJECT, edit.field)
+
+        val first = parseOf<Receipt>(vector.getJSONObject("first_receipt"))
+        val replayed = parseOf<Receipt>(vector.getJSONObject("replayed_receipt"))
+        assertEquals(first, replayed)
+        assertEquals(5, first.revision)
+
+        vault.insertReceipt("cm_20261211_0001", ProtoJson.write(first), first.status.name, first.revision, 0)
+        vault.insertReceipt("cm_20261211_0001", ProtoJson.write(replayed), replayed.status.name, replayed.revision, 0)
+        assertEquals(5, vault.receipt("cm_20261211_0001")!!.revision)
+    }
+
+    @Test
+    fun `subject-human-wins：AI 新版只是建議，主旨留人的版本`() {
+        val vector = vector("subject-human-wins.json")
+        val local = parseOf<Letter>(vector.getJSONObject("letter"))
+        val suggestion = parseOf<Suggestion>(vector.getJSONObject("ai_suggestion"))
+        assertTrue(local.ownershipList.any { it.field == LetterField.LETTER_FIELD_SUBJECT && it.owner == FieldOwner.FIELD_OWNER_HUMAN })
+
+        // 雲端誤把 AI 版寫進信件時的極端情況：合併仍以人改的版本為準。
+        val aiLetter = local.toBuilder().setSubject(suggestion.proposedText).clearOwnership().build()
+        val merged = LetterMerge.merge(local, aiLetter)
+        assertEquals("今日門市導入訪談重點（我改的）", merged.subject)
+        assertEquals(FieldOwner.FIELD_OWNER_HUMAN, merged.ownershipList.single { it.field == LetterField.LETTER_FIELD_SUBJECT }.owner)
+        assertEquals(SuggestionState.SUGGESTION_STATE_PENDING, suggestion.state)
+    }
+
+    @Test
+    fun `attachments-no-resurrection：人移除的附件不復活，AI 新附件只停在建議`() {
+        val vector = vector("attachments-no-resurrection.json")
+        val letter = parseOf<Letter>(vector.getJSONObject("letter"))
+        val proposal = parseOf<Suggestion>(vector.getJSONObject("ai_proposal"))
+        val removed = letter.attachmentsList.single { it.attachmentId == "att_old_quote" }
+        assertEquals(AttachmentState.ATTACHMENT_STATE_REMOVED_BY_HUMAN, removed.state)
+
+        // 就算伺服器/AI 把舊報價單寫回 PRESENT，合併後 tombstone 仍然優先。
+        val resurrected = letter.toBuilder().apply {
+            val index = attachmentsList.indexOfFirst { it.attachmentId == "att_old_quote" }
+            setAttachments(index, getAttachments(index).toBuilder().setState(AttachmentState.ATTACHMENT_STATE_PRESENT).build())
+        }.build()
+        val merged = LetterMerge.merge(letter, resurrected)
+        assertEquals(
+            AttachmentState.ATTACHMENT_STATE_REMOVED_BY_HUMAN,
+            merged.attachmentsList.single { it.attachmentId == "att_old_quote" }.state,
+        )
+        assertFalse(letter.attachmentsList.any { it.attachmentId == "att_case_study" })
+        assertEquals(2, proposal.proposedAttachmentsCount)
+        assertEquals(LetterField.LETTER_FIELD_ATTACHMENTS, proposal.field)
+        assertEquals(vector.getJSONObject("expect").getBoolean("no_mutation"), true)
+    }
+
+    @Test
+    fun `undo-window：4 秒內按復原，雲端什麼都收不到`() = runBlocking {
+        val vector = vector("undo-window.json")
+        assertEquals(UndoWindow.WINDOW_MS, vector.getJSONObject("undo_window").getLong("window_ms"))
+        val action = vector.getJSONObject("action")
+        val todo = todoCard {
+            workspaceId = "ws_qinghe"
+            todoId = "todo_qinghe_2"
+            draftId = "draft_qinghe_20261211"
+            text = "整理 POS 欄位對照表"
+            state = TodoState.TODO_STATE_SUGGESTED
+            revision = 3
+        }
+        val draft = Draft.newBuilder()
+            .setWorkspaceId("ws_qinghe")
+            .setDraftId("draft_qinghe_20261211")
+            .setRecordingId("rec_qinghe_20261211")
+            .setRevision(1)
+            .addTodos(todo)
+            .build()
+        vault.saveDraft(draft)
+        val id = action.getJSONObject("mutation").getString("client_mutation_id")
+        vault.insertMutation(
+            PendingMutation(
+                clientMutationId = id,
+                entityId = "todo_qinghe_2",
+                kind = MutationKind.TODO_ACTION,
+                field = "state",
+                baseRevision = 3,
+                bodyJson = action.toString(),
+                notBefore = clock.now + UndoWindow.WINDOW_MS,
+                status = MutationStatus.PENDING,
+                attempts = 0,
+                lastError = null,
+                preImageJson = ProtoJson.write(todo),
+                createdAt = clock.now,
+            ),
+        )
+        vault.saveTodo(todo.toBuilder().setState(TodoState.TODO_STATE_DISMISSED).build())
+        clock.now += vector.getLong("undone_after_ms")
+        assertTrue(editor.undo(id))
+        assertEquals(0, sender.flush().sent)
+        assertEquals(0, api.sentMutations.size)
+        assertEquals(TodoState.TODO_STATE_SUGGESTED, vault.todo("todo_qinghe_2")!!.state)
+    }
+
+    @Test
+    fun `remembered-terms：只隨上傳帶出，編碼後不超過 8 KB`() {
+        val vector = vector("remembered-terms-context.json")
+        val terms = parseTerms(vector)
+        val header = RememberedTermsCodec.encode(terms)
+        assertTrue(header.toByteArray().size <= vector.getJSONObject("header").getLong("max_bytes"))
+        val replacements = RememberedTermsCodec.decode(header).map { it.replacement }
+        val expected = vector.getJSONObject("stt_request").getJSONObject("context").getJSONArray("terms")
+        assertEquals((0 until expected.length()).map { expected.getString(it) }, replacements)
+        assertFalse(vector.getJSONObject("expect").getBoolean("cloud_stores_terms"))
+    }
+
+    @Test
+    fun `transcript-speaker-segments：時間碼換成整場毫秒，只回手機`() = runBlocking {
+        val vector = vector("transcript-speaker-segments.json")
+        val offset = vector.getLong("segment_offset_ms")
+        val expected = vector.getJSONArray("expected_segments")
+        val lines = (0 until expected.length()).map { index ->
+            val item = expected.getJSONObject(index)
+            TranscriptSegment.newBuilder()
+                .setSpeakerLabel(item.getString("speaker_label"))
+                .setStartMs(item.getLong("start_ms"))
+                .setEndMs(item.getLong("end_ms"))
+                .setText(item.getString("text"))
+                .build()
+        }
+        val session = Recording_session(
+            recording_id = "rec_speakers",
+            workspace_id = "ws_qinghe",
+            device_id = "device_record_phone",
+            meeting_id = "meeting_1",
+            brand_id = "brand_qinghe",
+            started_at = clock.now,
+            ended_at = clock.now + 1_200_000,
+            duration_ms = 1_200_000,
+            segment_count = 1,
+            consent_version = 3,
+            audio_expires_at = Retention.audioExpiresAt(clock.now),
+            transcript_expires_at = Retention.transcriptExpiresAt(clock.now),
+            interrupted_at = null,
+        )
+        vault.saveSession(session)
+        val wav = File(tempDir(), "00001.wav").apply { writeBytes(ByteArray(64)) }
+        vault.saveSegment(
+            Recording_segment(
+                recording_id = "rec_speakers",
+                idx = 1,
+                start_ms = offset,
+                end_ms = offset + 600_000,
+                file_path = wav.absolutePath,
+                local_digest = "sha256:speakers",
+                state = "SEGMENT_STATE_LOCAL",
+                attempts = 0,
+                failure = null,
+                transcribed_at = null,
+                audio_removed = 0,
+            ),
+        )
+        val response = segmentUploadResponse {
+            segment = recordingSegment {
+                workspaceId = "ws_qinghe"
+                recordingId = "rec_speakers"
+                index = 1
+                startMs = offset
+                endMs = offset + 600_000
+                localDigest = "sha256:speakers"
+                state = SegmentState.SEGMENT_STATE_TRANSCRIBED
+            }
+            text = lines.joinToString("") { it.text }
+            segments.addAll(lines)
+        }
+        api.uploadResponse = { response }
+        api.draft = Draft.newBuilder()
+            .setWorkspaceId("ws_qinghe")
+            .setDraftId("draft_speakers")
+            .setRecordingId("rec_speakers")
+            .setRevision(1)
+            .build()
+        val coordinator = ProcessingCoordinator(vault, api, SegmentUploader(api, { emptyList() }), clock)
+        assertTrue(coordinator.process("rec_speakers") is ProcessOutcome.Ready)
+
+        val stored = vault.transcriptLines("rec_speakers")
+        assertEquals(lines.map { it.speakerLabel }, stored.map { it.speaker_label })
+        assertEquals(lines.map { it.startMs }, stored.map { it.start_ms })
+        assertEquals(lines.map { it.endMs }, stored.map { it.end_ms })
+        // 雲端只收到音訊與標頭；逐字稿與講者分段留在手機。
+        assertEquals(1, api.uploads.size)
+        assertEquals(offset + 1_200, stored.first().end_ms)
+    }
+
+    @Test
+    fun `pending-answer-one-source：一筆待查一筆品牌事實，三處共用 pending_id`() {
+        val vector = vector("pending-answer-one-source.json")
+        val answer = parseOf<PendingAnswer>(vector.getJSONObject("answer"))
+        val fact = vector.getJSONObject("brand_fact")
+        val summary = vector.getJSONObject("summary_point")
+        val evidence = vector.getJSONObject("facet_evidence")
+        val paragraph = vector.getJSONObject("letter_paragraph")
+        assertEquals(answer.text, fact.getString("text"))
+        assertEquals(answer.pendingId, fact.getString("pending_id"))
+        assertEquals(answer.pendingId, evidence.getString("pending_id"))
+        assertEquals(answer.pendingId, summary.getString("pending_id"))
+        assertEquals(answer.pendingId, paragraph.getString("pending_id"))
+        assertTrue(vector.getJSONObject("expect").getBoolean("all_surfaces_share_pending"))
+    }
+
+    @Test
+    fun `todo-date-only：只有日期不冒出時刻`() {
+        val vector = vector("todo-date-only.json")
+        val todo = parseOf<TodoCard>(vector.getJSONObject("todo"))
+        assertEquals(TodoDueState.TODO_DUE_STATE_FIXED, todo.due.state)
+        assertEquals("2026-12-14", todo.due.dueDate)
+        assertFalse(todo.due.hasDueAt())
+        assertEquals(TodoDueSource.TODO_DUE_SOURCE_AGENT, todo.due.source)
+        assertFalse(vector.getJSONObject("expect").getBoolean("has_due_at"))
+    }
+
+    @Test
+    fun `other-device-excerpt：換手機保留摘錄但不假裝能播放`() {
+        val vector = vector("other-device-excerpt.json")
+        val ref = parseOf<LocalSourceRef>(vector.getJSONObject("source_ref"))
+        val resolved = SourcePanel.resolve(
+            ref = ref,
+            currentDeviceId = "device_other_phone",
+            audioExists = false,
+            transcriptExists = false,
+            audioExpiresAtMs = null,
+            transcriptExpiresAtMs = null,
+            nowMs = clock.now,
+        )
+        assertEquals(SourceAvailability.SOURCE_AVAILABILITY_OTHER_DEVICE, resolved.availability)
+        assertEquals("總部這邊就能簽", resolved.excerpt)
+        assertFalse(vector.getJSONObject("expect").getBoolean("audio_playable"))
+        assertFalse(vector.getJSONObject("expect").getBoolean("full_transcript_available"))
+    }
+
+    @Test
+    fun `never-ask-again：狀態改為不再問，不建負面事實`() {
+        val vector = vector("never-ask-again.json")
+        val answered = vector.getJSONObject("answered_question")
+        assertEquals(PendingStatus.PENDING_STATUS_NEVER_ASK_AGAIN.name, answered.getString("status"))
+        val suppression = vector.getJSONObject("suppression")
+        assertEquals("brand_qinghe", suppression.getString("brand_id"))
+        assertEquals("budget_owner", suppression.getString("question_key"))
+        assertFalse(vector.getJSONObject("expect").getBoolean("negative_brand_fact"))
+        val next = vector.getJSONObject("next_meeting_same_brand").getJSONArray("pending")
+        assertEquals("quant_target", next.getJSONObject(0).getString("question_key"))
+    }
+
+    private fun parseTerms(vector: JSONObject): List<com.toptomcruise.missy.v2.RememberedTerm> {
+        val terms = vector.getJSONArray("terms")
+        return (0 until terms.length()).map { index ->
+            val item = terms.getJSONObject(index)
+            com.toptomcruise.missy.v2.rememberedTerm {
+                original = item.getString("original")
+                replacement = item.getString("replacement")
+            }
+        }
+    }
+
+    private fun vector(name: String): JSONObject = JSONObject(File(vectorDir, name).readText())
+
+    private inline fun <reified T : Message> parseOf(json: JSONObject): T {
+        val builder = T::class.java.getMethod("newBuilder").invoke(null) as Message.Builder
+        ProtoJson.parseInto(json.toString(), builder)
+        return builder.build() as T
+    }
+}

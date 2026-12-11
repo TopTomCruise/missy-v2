@@ -1,0 +1,44 @@
+package com.toptomcruise.missy.v2.data.draft
+
+import android.content.Context
+import androidx.work.BackoffPolicy
+import androidx.work.Constraints
+import androidx.work.CoroutineWorker
+import androidx.work.ExistingWorkPolicy
+import androidx.work.NetworkType
+import androidx.work.OneTimeWorkRequestBuilder
+import androidx.work.WorkManager
+import androidx.work.WorkerParameters
+import com.toptomcruise.missy.v2.MissyApp
+import java.util.concurrent.TimeUnit
+
+object MutationScheduler {
+    private const val WORK = "mutation-sync"
+
+    /** 4 秒復原窗還沒過就等；0 表示立刻送（改信稿、補待查）。 */
+    fun schedule(context: Context, delayMs: Long) {
+        val request = OneTimeWorkRequestBuilder<MutationWorker>()
+            .setInitialDelay(delayMs.coerceAtLeast(0), TimeUnit.MILLISECONDS)
+            .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
+            .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 15, TimeUnit.SECONDS)
+            .build()
+        WorkManager.getInstance(context).enqueueUniqueWork(WORK, ExistingWorkPolicy.REPLACE, request)
+    }
+}
+
+class MutationWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
+    override suspend fun doWork(): Result {
+        val container = (applicationContext as MissyApp).container
+        return try {
+            val result = container.mutationSender.flush()
+            if (result.pending == 0) {
+                Result.success()
+            } else {
+                MutationScheduler.schedule(applicationContext, result.earliestDueInMs ?: 0)
+                Result.success()
+            }
+        } catch (error: com.toptomcruise.missy.v2.data.net.ApiException) {
+            if (error.isUnauthorized) Result.failure() else Result.retry()
+        }
+    }
+}

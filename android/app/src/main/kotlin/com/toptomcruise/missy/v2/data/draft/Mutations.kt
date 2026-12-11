@@ -1,0 +1,116 @@
+package com.toptomcruise.missy.v2.data.draft
+
+import com.google.protobuf.Timestamp
+import com.toptomcruise.missy.v2.AttachmentEditAction
+import com.toptomcruise.missy.v2.LetterAttachment
+import com.toptomcruise.missy.v2.LetterAttachmentEdit
+import com.toptomcruise.missy.v2.LetterEdit
+import com.toptomcruise.missy.v2.LetterField
+import com.toptomcruise.missy.v2.MutationRef
+import com.toptomcruise.missy.v2.PendingAnswer
+import com.toptomcruise.missy.v2.PendingAnswerKind
+import com.toptomcruise.missy.v2.Recipient
+import com.toptomcruise.missy.v2.SuggestionDecision
+import com.toptomcruise.missy.v2.SuggestionDecisionKind
+import com.toptomcruise.missy.v2.SuppressionReason
+import com.toptomcruise.missy.v2.TodoAction
+import com.toptomcruise.missy.v2.TodoActionKind
+
+/** 五種會改伺服器狀態的動作；kind 決定要打哪一條路由（cloud/src/app.ts）。 */
+enum class MutationKind {
+    LETTER_EDIT,
+    LETTER_ATTACHMENT,
+    PENDING_ANSWER,
+    TODO_ACTION,
+    SUGGESTION_DECISION,
+}
+
+enum class MutationStatus { PENDING, SENT }
+
+data class PendingMutation(
+    val clientMutationId: String,
+    val entityId: String,
+    val kind: MutationKind,
+    val field: String,
+    val baseRevision: Long,
+    val bodyJson: String,
+    val notBefore: Long,
+    val status: MutationStatus,
+    val attempts: Int,
+    val lastError: String?,
+    val preImageJson: String,
+    val createdAt: Long,
+)
+
+/** 4 秒復原窗（mutation.proto UndoWindow；雙端共用常數）。 */
+object UndoWindow {
+    const val WINDOW_MS = 4_000L
+}
+
+object Mutations {
+    fun ref(workspaceId: String, clientMutationId: String, entityId: String, baseRevision: Long): MutationRef =
+        MutationRef.newBuilder()
+            .setWorkspaceId(workspaceId)
+            .setClientMutationId(clientMutationId)
+            .setEntityId(entityId)
+            .setBaseRevision(baseRevision)
+            .build()
+
+    fun letterEdit(ref: MutationRef, fieldName: String, text: String, recipients: List<Recipient> = emptyList(), paragraphIndex: Int = 0): LetterEdit =
+        LetterEdit.newBuilder()
+            .setMutation(ref)
+            .setField(LetterField.valueOf(fieldName))
+            .setText(text)
+            .addAllRecipients(recipients)
+            .setParagraphIndex(paragraphIndex)
+            .build()
+
+    fun attachmentEdit(ref: MutationRef, attachmentId: String, action: AttachmentEditAction, fileName: String = "", sizeBytes: Long = 0): LetterAttachmentEdit {
+        val builder = LetterAttachmentEdit.newBuilder()
+            .setMutation(ref)
+            .setAttachmentId(attachmentId)
+            .setAction(action)
+        if (action == AttachmentEditAction.ATTACHMENT_EDIT_ACTION_ADD) {
+            builder.attachment = LetterAttachment.newBuilder()
+                .setAttachmentId(attachmentId)
+                .setFileName(fileName)
+                .setSizeBytes(sizeBytes)
+                .build()
+        }
+        return builder.build()
+    }
+
+    fun pendingAnswer(ref: MutationRef, pendingId: String, kind: PendingAnswerKind, text: String): PendingAnswer =
+        PendingAnswer.newBuilder()
+            .setMutation(ref)
+            .setPendingId(pendingId)
+            .setKind(kind)
+            .setText(text)
+            .build()
+
+    fun todoAction(ref: MutationRef, kind: TodoActionKind, snoozeUntilEpochMs: Long?, replyText: String, removalReason: SuppressionReason?): TodoAction {
+        val builder = TodoAction.newBuilder()
+            .setMutation(ref)
+            .setKind(kind)
+            .setReplyText(replyText)
+        snoozeUntilEpochMs?.let { builder.snoozeUntil = timestampFromEpochMillis(it) }
+        removalReason?.let { builder.removalReason = it }
+        return builder.build()
+    }
+
+    fun suggestionDecision(ref: MutationRef, suggestionId: String, kind: SuggestionDecisionKind): SuggestionDecision =
+        SuggestionDecision.newBuilder()
+            .setMutation(ref)
+            .setSuggestionId(suggestionId)
+            .setKind(kind)
+            .build()
+}
+
+/** 契約的 int64 一律毫秒；proto 的 Timestamp 要換算，避免秒／毫秒混用。 */
+fun timestampFromEpochMillis(ms: Long): Timestamp =
+    Timestamp.newBuilder()
+        .setSeconds(Math.floorDiv(ms, 1000))
+        .setNanos(((Math.floorMod(ms, 1000)) * 1_000_000).toInt())
+        .build()
+
+fun Timestamp.toEpochMs(): Long = seconds * 1000 + nanos / 1_000_000

@@ -1,0 +1,339 @@
+package com.toptomcruise.missy.v2.data.recording
+
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.app.Service
+import android.content.Context
+import android.content.Intent
+import android.content.pm.ServiceInfo
+import android.media.AudioFormat
+import android.media.AudioManager
+import android.media.AudioRecord
+import android.media.AudioRecordingConfiguration
+import android.media.MediaRecorder
+import android.os.Handler
+import android.os.IBinder
+import android.os.Looper
+import android.util.Log
+import com.toptomcruise.missy.v2.MainActivity
+import com.toptomcruise.missy.v2.data.AppContainer
+import com.toptomcruise.missy.v2.data.domain.Retention
+import com.toptomcruise.missy.v2.data.upload.ProcessingScheduler
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlin.math.log10
+import kotlin.math.max
+import kotlin.math.sqrt
+
+/**
+ * 前景收音：每 10 分鐘存一段到 app 沙盒，並保留 isClientSilenced 麥克風被搶告警。
+ * 錄音中不上傳；停止後才把段落排進 WorkManager（B1／B3、recording.proto）。
+ */
+class RecordingService : Service() {
+    private val container: AppContainer get() = (application as com.toptomcruise.missy.v2.MissyApp).container
+    private val stopRequested = MutableStateFlow(false)
+    private var captureThread: Thread? = null
+    private var recorder: SegmentRecorder? = null
+    private var audioRecord: AudioRecord? = null
+    private var audioManager: AudioManager? = null
+    private var recordingCallback: AudioManager.AudioRecordingCallback? = null
+    private var silencedSince: Long? = null
+    private var autoStopAt = 0L
+    private var startedAt = 0L
+    private var recordingId = ""
+    private var workspaceId = ""
+    private var meetingId = ""
+    private var brandId = ""
+    private var consentVersion = 0
+    private val recentLevels = ArrayDeque<Float>()
+
+    override fun onBind(intent: Intent?): IBinder? = null
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        when (intent?.action) {
+            ACTION_EXTEND -> {
+                autoStopAt += EXTEND_MS
+                publishLive(0f)
+                return START_STICKY
+            }
+            ACTION_STOP -> {
+                stopRequested.value = true
+                return START_STICKY
+            }
+        }
+        if (RecorderState.capturing) return START_STICKY
+        val start = intent ?: return START_NOT_STICKY
+        recordingId = start.getStringExtra(EXTRA_RECORDING_ID).orEmpty()
+        workspaceId = start.getStringExtra(EXTRA_WORKSPACE_ID).orEmpty()
+        meetingId = start.getStringExtra(EXTRA_MEETING_ID).orEmpty()
+        brandId = start.getStringExtra(EXTRA_BRAND_ID).orEmpty()
+        consentVersion = start.getIntExtra(EXTRA_CONSENT_VERSION, 0)
+        if (recordingId.isEmpty() || workspaceId.isEmpty()) {
+            RecordingRuntime.fail("缺少錄音場次")
+            stopSelf()
+            return START_NOT_STICKY
+        }
+        if (checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            // A3：權限被拒時由畫面引導去系統設定；服務不假裝開始錄音。
+            RecordingRuntime.fail("沒有麥克風權限")
+            stopSelf()
+            return START_NOT_STICKY
+        }
+        val existing = container.vault.session(recordingId)
+        // B4「接著錄」沿用同一場：時間從原本的 started_at 算，段落接在既有段號之後。
+        startedAt = existing?.started_at ?: System.currentTimeMillis()
+        autoStopAt = startedAt + AUTO_STOP_MS
+        RecorderState.capturing = true
+        stopRequested.value = false
+        startForegroundWithType()
+        val session = existing ?: com.toptomcruise.missy.v2.data.db.Recording_session(
+            recording_id = recordingId,
+            workspace_id = workspaceId,
+            device_id = container.sessionStore.deviceId(),
+            meeting_id = meetingId,
+            brand_id = brandId,
+            started_at = startedAt,
+            ended_at = null,
+            duration_ms = 0,
+            segment_count = 0,
+            consent_version = consentVersion.toLong(),
+            audio_expires_at = Retention.audioExpiresAt(startedAt),
+            transcript_expires_at = Retention.transcriptExpiresAt(startedAt),
+            interrupted_at = null,
+        )
+        container.vault.saveSession(session)
+        startCapture()
+        return START_STICKY
+    }
+
+    private fun startForegroundWithType() {
+        val manager = getSystemService(NotificationManager::class.java)
+        manager.createNotificationChannel(
+            NotificationChannel(CHANNEL_ID, "錄音", NotificationManager.IMPORTANCE_LOW).apply {
+                description = "錄音中"
+                setShowBadge(false)
+            },
+        )
+        startForeground(NOTIFICATION_ID, notification(), ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE)
+    }
+
+    private fun notification(): Notification {
+        val open = PendingIntent.getActivity(
+            this,
+            0,
+            Intent(this, MainActivity::class.java),
+            PendingIntent.FLAG_IMMUTABLE,
+        )
+        val stop = PendingIntent.getService(
+            this,
+            1,
+            Intent(this, RecordingService::class.java).setAction(ACTION_STOP),
+            PendingIntent.FLAG_IMMUTABLE,
+        )
+        return Notification.Builder(this, CHANNEL_ID)
+            .setSmallIcon(android.R.drawable.ic_btn_speak_now)
+            .setContentTitle("Missy 正在聽")
+            .setContentText("原音只存這支手機")
+            .setContentIntent(open)
+            .setOngoing(true)
+            .addAction(Notification.Action.Builder(null, "停止", stop).build())
+            .build()
+    }
+
+    private fun startCapture() {
+        val firstIndex = (container.vault.segments(recordingId).maxOfOrNull { it.idx }?.plus(1) ?: 0L).toInt()
+        val recorder = SegmentRecorder(SegmentRecorder.directoryFor(filesDir, recordingId)) { segment ->
+            // 段落一關檔就落庫；之後上傳只讀這裡，不依賴行程記憶體。
+            container.vault.saveSegment(
+                com.toptomcruise.missy.v2.data.db.Recording_segment(
+                    recording_id = recordingId,
+                    idx = segment.index.toLong(),
+                    start_ms = segment.startMs,
+                    end_ms = segment.endMs,
+                    file_path = segment.file.absolutePath,
+                    local_digest = segment.digest,
+                    state = SEGMENT_LOCAL,
+                    attempts = 0,
+                    failure = null,
+                    transcribed_at = null,
+                    audio_removed = 0,
+                ),
+            )
+            publishLive(0f)
+        }
+        this.recorder = recorder
+        recorder.start(recordingId, firstIndex)
+        captureThread = Thread({ captureLoop() }, "missy-capture").also { it.start() }
+        registerSilenceMonitor()
+    }
+
+    private fun captureLoop() {
+        val bufferFrames = WavSegmentWriter.SAMPLE_RATE / 20
+        val buffer = ShortArray(bufferFrames)
+        val minBuffer = max(
+            AudioRecord.getMinBufferSize(WavSegmentWriter.SAMPLE_RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT),
+            bufferFrames * 4,
+        )
+        val record = try {
+            @Suppress("MissingPermission")
+            AudioRecord(
+                MediaRecorder.AudioSource.MIC,
+                WavSegmentWriter.SAMPLE_RATE,
+                AudioFormat.CHANNEL_IN_MONO,
+                AudioFormat.ENCODING_PCM_16BIT,
+                minBuffer,
+            )
+        } catch (failure: Throwable) {
+            RecordingRuntime.fail("麥克風打不開")
+            finishRecording(interrupted = true)
+            return
+        }
+        audioRecord = record
+        try {
+            record.startRecording()
+            while (!stopRequested.value && System.currentTimeMillis() < autoStopAt) {
+                val read = record.read(buffer, 0, buffer.size)
+                if (read <= 0) continue
+                recorder?.write(buffer, 0, read)
+                recentLevels.addLast(level(buffer, read))
+                if (recentLevels.size > RecordingRuntime.LEVEL_BARS) recentLevels.removeFirst()
+                publishLive(recentLevels.lastOrNull() ?: 0f)
+            }
+        } catch (failure: Throwable) {
+            Log.w(TAG, "收音中斷", failure)
+            RecordingRuntime.fail("收音中斷")
+        } finally {
+            runCatching { record.stop() }
+            runCatching { record.release() }
+            audioRecord = null
+            finishRecording(interrupted = stopRequested.value.not())
+        }
+    }
+
+    private fun level(samples: ShortArray, count: Int): Float {
+        var sum = 0.0
+        for (index in 0 until count) {
+            val value = samples[index] / 32768.0
+            sum += value * value
+        }
+        val rms = sqrt(sum / count)
+        // -60dB～0dB 映射成 0～1；太安靜也留一條細線，波形才有反應。
+        return max(0.0, minOf(1.0, (20 * log10(max(rms, 1e-6)) + 60) / 60)).toFloat()
+    }
+
+    private fun publishLive(latestLevel: Float) {
+        val elapsed = if (startedAt == 0L) 0 else System.currentTimeMillis() - startedAt
+        RecordingRuntime.publish(
+            RecordingRuntime.Live(
+                recordingId = recordingId,
+                workspaceId = workspaceId,
+                startedAtMs = startedAt,
+                elapsedMs = elapsed,
+                segmentsSaved = recorder?.segmentsSaved ?: 0,
+                silencedSinceMs = silencedSince,
+                levels = recentLevels.toList(),
+                autoStopAtMs = autoStopAt,
+            ),
+        )
+    }
+
+    private fun finishRecording(interrupted: Boolean) {
+        val recorder = this.recorder ?: return
+        this.recorder = null
+        runCatching { recorder.finish() }
+        val duration = if (startedAt == 0L) 0 else System.currentTimeMillis() - startedAt
+        container.vault.finishSession(
+            recordingId = recordingId,
+            endedAt = if (interrupted) null else System.currentTimeMillis(),
+            durationMs = duration,
+            segmentCount = container.vault.segments(recordingId).size,
+            interruptedAt = if (interrupted) System.currentTimeMillis() else null,
+        )
+        unregisterSilenceMonitor()
+        RecordingRuntime.clear()
+        RecorderState.capturing = false
+        if (!interrupted) {
+            // B3／C1：停止後才排上傳；任何網路（含行動網路）都自動送出。
+            ProcessingScheduler.enqueue(this, recordingId)
+        }
+        stopForeground(STOP_FOREGROUND_REMOVE)
+        stopSelf()
+    }
+
+    private fun registerSilenceMonitor() {
+        val manager = getSystemService(AudioManager::class.java) ?: return
+        audioManager = manager
+        val callback = object : AudioManager.AudioRecordingCallback() {
+            override fun onRecordingConfigChanged(configs: List<AudioRecordingConfiguration>) {
+                // B2：其他 App 搶走麥克風時，系統把 isClientSilenced 設為 true；照錄，只提醒。
+                val silenced = configs.any { it.isClientSilenced }
+                silencedSince = if (silenced) (silencedSince ?: System.currentTimeMillis()) else null
+                publishLive(0f)
+            }
+        }
+        recordingCallback = callback
+        manager.registerAudioRecordingCallback(callback, Handler(Looper.getMainLooper()))
+    }
+
+    private fun unregisterSilenceMonitor() {
+        val manager = audioManager ?: return
+        recordingCallback?.let { manager.unregisterAudioRecordingCallback(it) }
+        audioManager = null
+        recordingCallback = null
+        silencedSince = null
+    }
+
+    override fun onDestroy() {
+        if (RecorderState.capturing) {
+            // B4：不是使用者按停止（被系統殺掉）就留下未結束場次，下次開 App 問「接著錄／用這段整理」。
+            stopRequested.value = true
+            recordingCallback?.let { audioManager?.unregisterAudioRecordingCallback(it) }
+            runCatching { audioRecord?.stop() }
+            finishRecording(interrupted = true)
+        }
+        super.onDestroy()
+    }
+
+    companion object {
+        const val ACTION_START = "com.toptomcruise.missy.v2.action.START_RECORDING"
+        const val ACTION_STOP = "com.toptomcruise.missy.v2.action.STOP_RECORDING"
+        const val ACTION_EXTEND = "com.toptomcruise.missy.v2.action.EXTEND_RECORDING"
+        const val EXTRA_RECORDING_ID = "recording_id"
+        const val EXTRA_WORKSPACE_ID = "workspace_id"
+        const val EXTRA_MEETING_ID = "meeting_id"
+        const val EXTRA_BRAND_ID = "brand_id"
+        const val EXTRA_CONSENT_VERSION = "consent_version"
+        const val SEGMENT_LOCAL = "SEGMENT_STATE_LOCAL"
+        private const val CHANNEL_ID = "recording"
+        private const val NOTIFICATION_ID = 4101
+        private const val AUTO_STOP_MS = 2 * 60 * 60 * 1000L
+        private const val EXTEND_MS = 30 * 60 * 1000L
+        private const val TAG = "MissyRecording"
+
+        fun start(context: Context, recordingId: String, workspaceId: String, meetingId: String, brandId: String, consentVersion: Int) {
+            val intent = Intent(context, RecordingService::class.java)
+                .setAction(ACTION_START)
+                .putExtra(EXTRA_RECORDING_ID, recordingId)
+                .putExtra(EXTRA_WORKSPACE_ID, workspaceId)
+                .putExtra(EXTRA_MEETING_ID, meetingId)
+                .putExtra(EXTRA_BRAND_ID, brandId)
+                .putExtra(EXTRA_CONSENT_VERSION, consentVersion)
+            context.startForegroundService(intent)
+        }
+
+        fun stop(context: Context) {
+            context.startService(Intent(context, RecordingService::class.java).setAction(ACTION_STOP))
+        }
+
+        fun extend(context: Context) {
+            context.startService(Intent(context, RecordingService::class.java).setAction(ACTION_EXTEND))
+        }
+    }
+}
+
+/** 只有 process 內的快速判斷，真正的狀態在 RecordingRuntime 與資料庫。 */
+internal object RecorderState {
+    @Volatile
+    var capturing: Boolean = false
+}

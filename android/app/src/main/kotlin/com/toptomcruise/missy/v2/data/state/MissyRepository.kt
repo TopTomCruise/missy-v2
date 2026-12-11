@@ -1,0 +1,464 @@
+package com.toptomcruise.missy.v2.data.state
+
+import android.content.Context
+import android.os.StatFs
+import com.toptomcruise.missy.v2.AttachmentEditAction
+import com.toptomcruise.missy.v2.Draft
+import com.toptomcruise.missy.v2.Letter
+import com.toptomcruise.missy.v2.LetterAttachment
+import com.toptomcruise.missy.v2.LetterField
+import com.toptomcruise.missy.v2.LocalSourceRef
+import com.toptomcruise.missy.v2.PendingAnswerKind
+import com.toptomcruise.missy.v2.PendingQuestion
+import com.toptomcruise.missy.v2.PendingStatus
+import com.toptomcruise.missy.v2.Recipient
+import com.toptomcruise.missy.v2.SourceAvailability
+import com.toptomcruise.missy.v2.Suggestion
+import com.toptomcruise.missy.v2.SuggestionDecisionKind
+import com.toptomcruise.missy.v2.TimeRange
+import com.toptomcruise.missy.v2.TodoActionKind
+import com.toptomcruise.missy.v2.TodoCard
+import com.toptomcruise.missy.v2.TodoState
+import com.toptomcruise.missy.v2.UpcomingMeeting
+import com.toptomcruise.missy.v2.data.auth.AuthRepository
+import com.toptomcruise.missy.v2.data.auth.SessionStore
+import com.toptomcruise.missy.v2.data.db.Draft as DraftRow
+import com.toptomcruise.missy.v2.data.db.Vault
+import com.toptomcruise.missy.v2.data.domain.SegmentPlan
+import com.toptomcruise.missy.v2.data.domain.SourcePanel
+import com.toptomcruise.missy.v2.data.draft.DraftEditor
+import com.toptomcruise.missy.v2.data.net.ProtoJson
+import com.toptomcruise.missy.v2.data.platform.Connectivity
+import com.toptomcruise.missy.v2.data.recording.RecorderState
+import com.toptomcruise.missy.v2.data.recording.RecordingRuntime
+import com.toptomcruise.missy.v2.data.recording.RecordingService
+import com.toptomcruise.missy.v2.data.time.Clock
+import com.toptomcruise.missy.v2.data.upload.ProcessingCoordinator
+import com.toptomcruise.missy.v2.data.upload.ProcessingScheduler
+import com.toptomcruise.missy.v2.readAtOrNull
+import com.toptomcruise.missy.v2.timeRange
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.merge
+import kotlinx.coroutines.flow.onStart
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.stateIn
+import java.io.File
+
+/**
+ * 畫面唯一的資料入口：每個示意稿狀態讀一個 Flow，動作只呼叫這裡的函式。
+ * 這裡不直接碰 OkHttp 或 SQL；所有寫入都經過 Vault／DraftEditor（單一資料來源）。
+ */
+class MissyRepository(
+    private val vault: Vault,
+    private val editor: DraftEditor,
+    private val processor: ProcessingCoordinator,
+    private val clock: Clock,
+    private val appContext: Context,
+    private val connectivity: Connectivity,
+    private val sessionStore: SessionStore,
+    private val auth: AuthRepository,
+    private val scope: CoroutineScope,
+) {
+    private val online = connectivity.online.stateIn(scope, SharingStarted.WhileSubscribed(5_000), connectivity.isOnlineNow())
+    private val _nextMeeting = MutableStateFlow(readNextMeeting())
+    val nextMeeting: StateFlow<UpcomingMeeting?> = _nextMeeting.asStateFlow()
+
+    /** B1／B2：收音中的計時、波形、被靜音時間、已存段數。 */
+    /** A3：權限被拒時畫面顯示原因；與 [recording] 分開，因為沒有收音時也要看得到。 */
+    val recordingError: StateFlow<String?> = RecordingRuntime.lastError
+
+    /** A2：告知版號存在本機；換手機重問一次是刻意的（雲端不存裝置層同意）。 */
+    private val consentState = MutableStateFlow(
+        ConsentUi(readConsentVersion(), NOTICE_VERSION, readConsentVersion() < NOTICE_VERSION),
+    )
+    val consent: StateFlow<ConsentUi> = consentState.asStateFlow()
+
+    val recording: StateFlow<RecordingUi?> = combine(RecordingRuntime.live, RecordingRuntime.lastError) { live, error ->
+        live?.toUi(error)
+    }.stateIn(scope, SharingStarted.WhileSubscribed(5_000), null)
+
+    /** A1／A4／B4／C8／D1：首頁看到的下一場、中斷場次、整理進度與草稿合併卡。 */
+    fun home(): Flow<HomeUi> = vault.latestSessionFlow().flatMapLatest { session ->
+        val detail = if (session == null) {
+            flowOf(Unit)
+        } else {
+            merge(
+                vault.segmentsFlow(session.recording_id).map { },
+                vault.processingFlow(session.recording_id).map { },
+            )
+        }
+        merge(
+            detail,
+            vault.latestDraftFlow().map { },
+            online.map { },
+            auth.state.map { },
+        ).onStart { emit(Unit) }.map { snapshotHome() }.distinctUntilChanged()
+    }
+
+    /** C1～C8：每段狀態、已存段數、缺段、草稿 id、額度重置時間。 */
+    fun processing(recordingId: String): Flow<ProcessingUi> =
+        invalidate(
+            vault.sessionFlow(recordingId),
+            vault.segmentsFlow(recordingId),
+            vault.processingFlow(recordingId),
+        ).map { snapshotProcessing(recordingId) }.distinctUntilChanged()
+
+    /** D1／D2／D13／D5／D7：草稿本身；畫面依 items 分頁。 */
+    fun draft(draftId: String): Flow<DraftUi?> = invalidate(
+        vault.draftFlow(draftId),
+        vault.lettersFlow(draftId),
+        vault.todosFlow(draftId),
+        vault.pendingFlow(draftId),
+        vault.suggestionsFlow(draftId),
+        vault.mutationsFlow(),
+    ).map { snapshotDraft(draftId) }.distinctUntilChanged()
+
+    fun latestDraftId(): String? = vault.latestDraft()?.draft_id
+
+    /** D11／E1～E4：正式逐字稿、講者改名、到期日、記住的詞。 */
+    fun transcript(recordingId: String): Flow<TranscriptUi> = invalidate(
+        vault.sessionFlow(recordingId),
+        vault.transcriptLinesFlow(recordingId),
+        vault.transcriptMetaFlow(recordingId),
+        vault.speakerNamesFlow(recordingId),
+        vault.termsFlow(),
+    ).map { snapshotTranscript(recordingId) }.distinctUntilChanged()
+
+    /** D9：待同步筆數；D8/D18 用 online 判斷。 */
+    fun sync(): Flow<SyncUi> = invalidate(vault.mutationsFlow(), online).map {
+        SyncUi(online.value, vault.mutations().size)
+    }.distinctUntilChanged()
+
+    // ---------------------------------------------------------------- 錄音動作（A1～B4）
+
+    fun startRecording(meetingId: String = "", brandId: String = "", consentVersion: Int = 1): String? {
+        val workspaceId = auth.state.value.workspaceId ?: sessionStore.workspaceId()
+        if (workspaceId.isNullOrEmpty()) {
+            RecordingRuntime.fail("先登入才能錄音")
+            return null
+        }
+        val recordingId = "rec_" + java.util.UUID.randomUUID().toString().replace("-", "")
+        RecordingService.start(appContext, recordingId, workspaceId, meetingId, brandId, consentVersion)
+        return recordingId
+    }
+
+    fun stopRecording() = RecordingService.stop(appContext)
+
+    fun extendRecording() = RecordingService.extend(appContext)
+
+    fun clearRecordingError() = RecordingRuntime.clearError()
+
+    fun acceptConsent(version: Int = NOTICE_VERSION) {
+        vault.putSetting(KEY_CONSENT_VERSION, version.toString())
+        consentState.value = ConsentUi(version, NOTICE_VERSION, version < NOTICE_VERSION)
+    }
+
+    fun hasMicrophonePermission(): Boolean =
+        appContext.checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) == android.content.pm.PackageManager.PERMISSION_GRANTED
+
+    /** A4：用目前可寫空間換算還能錄幾分鐘（16 kHz／16-bit／單聲道約 1.92 MB/分）。 */
+    fun availableRecordingMinutes(): Int {
+        val available = runCatching { StatFs(appContext.filesDir.path).availableBytes }.getOrDefault(0)
+        return (available / BYTES_PER_MINUTE).toInt()
+    }
+
+    /** B4：中斷後選「接著錄」；同一場沿用 recordingId，段落接在後面。 */
+    fun resumeRecording(recordingId: String) {
+        val session = vault.session(recordingId) ?: return
+        RecordingService.start(appContext, recordingId, session.workspace_id, session.meeting_id, session.brand_id, session.consent_version.toInt())
+    }
+
+    /** B4：中斷後選「用這段整理」：把未結束場次收尾，排上傳。 */
+    fun finishInterrupted(recordingId: String) {
+        val session = vault.session(recordingId) ?: return
+        val segments = vault.segments(recordingId)
+        val duration = segments.maxOfOrNull { it.end_ms } ?: 0
+        vault.finishSession(recordingId, endedAt = clock.nowMs(), durationMs = duration, segmentCount = segments.size, interruptedAt = null)
+        ProcessingScheduler.enqueue(appContext, recordingId)
+    }
+
+    // ---------------------------------------------------------------- 處理動作（C3）
+
+    fun retrySegment(recordingId: String, index: Int) {
+        processor.retrySegment(recordingId, index)
+        ProcessingScheduler.enqueue(appContext, recordingId)
+    }
+
+    fun skipSegment(recordingId: String, index: Int) {
+        processor.skipSegment(recordingId, index)
+        ProcessingScheduler.enqueue(appContext, recordingId)
+    }
+
+    fun retryProcessing(recordingId: String) = ProcessingScheduler.enqueue(appContext, recordingId)
+
+    // ---------------------------------------------------------------- 待查、待辦、信稿（D3/D5/D7）
+
+    fun answerPending(pendingId: String, kind: PendingAnswerKind, text: String = ""): String? =
+        editor.answerPending(pendingId, kind, text)
+
+    fun todoAction(
+        todoId: String,
+        kind: TodoActionKind,
+        snoozeUntilMs: Long? = null,
+        replyText: String = "",
+        removalReason: com.toptomcruise.missy.v2.SuppressionReason? = null,
+    ): String? = editor.todoAction(todoId, kind, snoozeUntilMs, replyText, removalReason)
+
+    fun editLetterField(letterId: String, field: LetterField, text: String = "", recipients: List<Recipient> = emptyList(), paragraphIndex: Int = 0): String? =
+        editor.editLetterField(letterId, field, text, recipients, paragraphIndex)
+
+    fun addAttachment(letterId: String, attachmentId: String, fileName: String, sizeBytes: Long): String? =
+        editor.editAttachment(letterId, attachmentId, AttachmentEditAction.ATTACHMENT_EDIT_ACTION_ADD, fileName, sizeBytes)
+
+    fun removeAttachment(letterId: String, attachmentId: String): String? =
+        editor.editAttachment(letterId, attachmentId, AttachmentEditAction.ATTACHMENT_EDIT_ACTION_REMOVE)
+
+    suspend fun rewrite(letterId: String, field: LetterField, paragraphIndex: Int, ask: String): Suggestion? =
+        editor.rewrite(letterId, field, paragraphIndex, ask)
+
+    fun decideSuggestion(suggestionId: String, kind: SuggestionDecisionKind): String? = editor.decideSuggestion(suggestionId, kind)
+
+    /** 4 秒內按復原：整筆不送；超過就回 false，畫面只要重畫即可。 */
+    fun undo(clientMutationId: String): Boolean = editor.undo(clientMutationId)
+
+    suspend fun refreshDraft(draftId: String) = editor.refresh(draftId)
+
+    fun markDraftRead(draftId: String) {
+        val readAt = java.time.Instant.ofEpochMilli(clock.nowMs()).toString()
+        vault.markDraftRead(draftId, readAt)
+    }
+
+    // ---------------------------------------------------------------- 逐字稿與記住的詞（D11）
+
+    fun editTranscriptLine(recordingId: String, ordinal: Int, text: String) =
+        vault.editTranscriptLine(recordingId, ordinal, text)
+
+    fun renameSpeaker(recordingId: String, speakerLabel: String, displayName: String) =
+        vault.renameSpeaker(recordingId, speakerLabel, displayName)
+
+    /** 記住的詞上限沿用 v0：1,000 個，滿了就先不記住、只改這次。 */
+    fun rememberTerm(original: String, replacement: String): Boolean {
+        if (original.isBlank() || replacement.isBlank()) return false
+        if (vault.rememberedTerms().size >= MAX_TERMS) return false
+        vault.rememberTerm(original, replacement)
+        return true
+    }
+
+    fun forgetTerm(original: String) = vault.forgetTerm(original)
+
+    // ---------------------------------------------------------------- 來源面板（E1～E4）
+
+    fun sourcePanel(ref: LocalSourceRef): SourcePanelUi {
+        val session = vault.session(ref.recordingId)
+        val segment = vault.segments(ref.recordingId).firstOrNull { it.local_digest == ref.localDigest }
+        val audioExists = segment != null && segment.audio_removed == 0L && File(segment.file_path).isFile
+        val transcriptExists = vault.transcriptLines(ref.recordingId).isNotEmpty()
+        val resolved = SourcePanel.resolve(
+            ref = ref,
+            currentDeviceId = sessionStore.deviceId(),
+            audioExists = audioExists,
+            transcriptExists = transcriptExists,
+            audioExpiresAtMs = session?.audio_expires_at,
+            transcriptExpiresAtMs = session?.transcript_expires_at,
+            nowMs = clock.nowMs(),
+        )
+        return SourcePanelUi(
+            availability = resolved.availability,
+            excerpt = resolved.excerpt,
+            expiresAtMs = resolved.expiresAtMs,
+            audioPath = if (resolved.availability == SourceAvailability.SOURCE_AVAILABILITY_LOCAL_AUDIO) segment?.file_path else null,
+        )
+    }
+
+    // ---------------------------------------------------------------- 下一場卡（A1）
+
+    /** 行事曆同步不在 T1；畫面或測試先把下一場寫進來，之後由 calendar 模組餵。 */
+    fun setNextMeeting(meeting: UpcomingMeeting?) {
+        _nextMeeting.value = meeting
+        if (meeting == null) {
+            vault.putSetting(KEY_NEXT_MEETING, "")
+        } else {
+            vault.putSetting(KEY_NEXT_MEETING, ProtoJson.write(meeting))
+        }
+    }
+
+    // ---------------------------------------------------------------- 快照
+
+    private fun RecordingRuntime.Live.toUi(error: String?) = RecordingUi(
+        recordingId = recordingId,
+        startedAtMs = startedAtMs,
+        elapsedMs = elapsedMs,
+        segmentsSaved = segmentsSaved,
+        silencedSinceMs = silencedSinceMs,
+        levels = levels,
+        autoStopAtMs = autoStopAtMs,
+        error = error,
+    )
+
+    private fun snapshotHome(): HomeUi {
+        val session = vault.latestSession()
+        val draftRow = vault.latestDraft()
+        val live = RecordingRuntime.live.value
+        val capturing = RecorderState.capturing
+        val interrupted = session?.takeIf { it.ended_at == null && !capturing }?.let {
+            InterruptedUi(
+                recordingId = it.recording_id,
+                savedDurationMs = vault.segments(it.recording_id).maxOfOrNull { segment -> segment.end_ms } ?: 0,
+                segmentsSaved = vault.segments(it.recording_id).size,
+                interruptedAtMs = it.interrupted_at ?: it.started_at,
+            )
+        }
+        return HomeUi(
+            nextMeeting = _nextMeeting.value,
+            liveRecording = live?.toUi(RecordingRuntime.lastError.value),
+            interrupted = interrupted,
+            processing = session?.takeIf { it.ended_at != null }?.let { snapshotProcessing(it.recording_id) },
+            draftCard = draftRow?.let { card(it) },
+            online = online.value,
+            signedIn = auth.state.value.signedIn,
+        )
+    }
+
+    private fun card(row: DraftRow): DraftCardUi? {
+        val draft = runCatching { parseDraft(row.payload_json) }.getOrNull() ?: return null
+        val pending = vault.pending(row.draft_id)
+        return DraftCardUi(
+            draftId = draft.draftId,
+            recordingId = draft.recordingId,
+            conclusion = draft.summary.conclusion,
+            pendingOpen = pending.count { it.status == PendingStatus.PENDING_STATUS_OPEN },
+            pendingAnswered = pending.count { it.status != PendingStatus.PENDING_STATUS_OPEN },
+            todoOpen = vault.todos(row.draft_id).count {
+                it.state != TodoState.TODO_STATE_DONE && it.state != TodoState.TODO_STATE_DISMISSED
+            },
+            letterCount = vault.letters(row.draft_id).size,
+            items = draft.itemsList,
+            readAt = draft.readAtOrNull?.let { java.time.Instant.ofEpochSecond(it.seconds, it.nanos.toLong()).toString() },
+            state = draft.state.name,
+        )
+    }
+
+    private fun snapshotProcessing(recordingId: String): ProcessingUi {
+        val session = vault.session(recordingId)
+        val segments = vault.segments(recordingId)
+        val processing = vault.processing(recordingId)
+        val draftId = vault.draftForRecording(recordingId)?.draft_id
+        return ProcessingUi(
+            recordingId = recordingId,
+            phase = processing?.phase ?: if (segments.isEmpty()) "" else ProcessingCoordinator.PHASE_UPLOADING,
+            startedAtMs = session?.started_at ?: 0,
+            segmentsTotal = segments.size,
+            segmentsSaved = segments.size,
+            segmentsDone = segments.count { it.state == ProcessingCoordinator.PHASE_TRANSCRIBED },
+            failedSegments = segments.filter { it.state == ProcessingCoordinator.PHASE_FAILED }.map { it.idx.toInt() },
+            skippedSegments = segments.filter { it.state == ProcessingCoordinator.PHASE_SKIPPED }.map { it.idx.toInt() },
+            missingRanges = missingRanges(processing?.detail, segments),
+            draftId = draftId,
+            quotaResetsAt = processing?.takeIf { it.phase == ProcessingCoordinator.PHASE_QUOTA }?.detail?.ifEmpty { null },
+            detail = processing?.detail.orEmpty(),
+        )
+    }
+
+    private fun missingRanges(detail: String?, segments: List<com.toptomcruise.missy.v2.data.db.Recording_segment>): List<TimeRange> {
+        val meta = segments.firstOrNull()?.recording_id?.let { vault.missingRanges(it) }.orEmpty()
+        if (meta.isEmpty()) return emptyList()
+        return meta.split(",").mapNotNull { part ->
+            val pieces = part.split(":")
+            if (pieces.size != 2) return@mapNotNull null
+            val start = pieces[0].toLongOrNull() ?: return@mapNotNull null
+            val end = pieces[1].toLongOrNull() ?: return@mapNotNull null
+            timeRange {
+                startMs = start
+                endMs = end
+            }
+        }
+    }
+
+    private fun snapshotDraft(draftId: String): DraftUi? {
+        val row = vault.draftRow(draftId) ?: return null
+        val draft = runCatching { parseDraft(row.payload_json) }.getOrNull() ?: return null
+        val letters = vault.letters(draftId)
+        val pending = vault.pending(draftId)
+        val queued = vault.mutations().filter {
+            it.kind == com.toptomcruise.missy.v2.data.draft.MutationKind.PENDING_ANSWER ||
+                it.kind == com.toptomcruise.missy.v2.data.draft.MutationKind.TODO_ACTION ||
+                it.kind == com.toptomcruise.missy.v2.data.draft.MutationKind.LETTER_EDIT ||
+                it.kind == com.toptomcruise.missy.v2.data.draft.MutationKind.LETTER_ATTACHMENT ||
+                it.kind == com.toptomcruise.missy.v2.data.draft.MutationKind.SUGGESTION_DECISION
+        }.map { it.entityId }.toSet()
+        return DraftUi(
+            draft = draft,
+            pending = pending,
+            localAnswers = vault.pendingRows(draftId).associate { it.pending_id to it.local_answer },
+            todos = vault.todos(draftId),
+            letters = letters,
+            suggestions = vault.suggestions(draftId),
+            humanFields = letters.associate { it.letterId to vault.humanFields(it.letterId) },
+            pendingEntities = queued,
+        )
+    }
+
+    private fun snapshotTranscript(recordingId: String): TranscriptUi {
+        val session = vault.session(recordingId)
+        val names = vault.speakerNames(recordingId)
+        val segments = vault.segments(recordingId)
+        val missing = segments.filter { it.state == ProcessingCoordinator.PHASE_SKIPPED }
+        return TranscriptUi(
+            recordingId = recordingId,
+            lines = vault.transcriptLines(recordingId).map {
+                TranscriptLineUi(
+                    ordinal = it.ordinal.toInt(),
+                    segmentIndex = it.segment_index.toInt(),
+                    speakerLabel = it.speaker_label,
+                    speakerName = names[it.speaker_label] ?: it.speaker_label,
+                    startMs = it.start_ms,
+                    endMs = it.end_ms,
+                    text = it.text,
+                    humanEdited = it.human_edited == 1L,
+                )
+            },
+            missingRanges = missing.map {
+                timeRange {
+                    startMs = it.start_ms
+                    endMs = it.end_ms
+                }
+            },
+            audioExpiresAtMs = session?.audio_expires_at ?: 0,
+            transcriptExpiresAtMs = session?.transcript_expires_at ?: 0,
+            audioRemoved = segments.isNotEmpty() && segments.all { it.audio_removed == 1L },
+            terms = vault.rememberedTerms(),
+        )
+    }
+
+    private fun readConsentVersion(): Int = vault.setting(KEY_CONSENT_VERSION)?.toIntOrNull() ?: 0
+
+    private fun readNextMeeting(): UpcomingMeeting? {
+        val raw = vault.setting(KEY_NEXT_MEETING) ?: return null
+        if (raw.isEmpty()) return null
+        return runCatching { UpcomingMeeting.newBuilder().also { ProtoJson.parseInto(raw, it) }.build() }.getOrNull()
+    }
+
+    private fun parseDraft(json: String): Draft = Draft.newBuilder().also { ProtoJson.parseInto(json, it) }.build()
+
+    private fun invalidate(vararg flows: Flow<*>): Flow<Unit> {
+        val unitFlows: List<Flow<Unit>> = flows.map { flow -> flow.map { Unit } }
+        return merge(*unitFlows.toTypedArray()).onStart { emit(Unit) }
+    }
+
+    private companion object {
+        const val KEY_NEXT_MEETING = "next_meeting"
+        const val KEY_CONSENT_VERSION = "consent_version"
+        const val NOTICE_VERSION = 3
+        const val MAX_TERMS = 1_000
+        const val BYTES_PER_MINUTE = 16_000L * 2 * 60
+    }
+}

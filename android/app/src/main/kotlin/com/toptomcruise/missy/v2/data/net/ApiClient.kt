@@ -1,0 +1,178 @@
+package com.toptomcruise.missy.v2.data.net
+
+import com.toptomcruise.missy.v2.Draft
+import com.toptomcruise.missy.v2.Receipt
+import com.toptomcruise.missy.v2.RewriteAsk
+import com.toptomcruise.missy.v2.SegmentUploadResponse
+import com.toptomcruise.missy.v2.Suggestion
+import com.toptomcruise.missy.v2.TimeRange
+import com.toptomcruise.missy.v2.TranscriptionJob
+import com.toptomcruise.missy.v2.data.draft.MutationKind
+import com.toptomcruise.missy.v2.data.draft.PendingMutation
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.IOException
+import java.util.concurrent.TimeUnit
+
+/**
+ * 手機只透過這裡跟雲端說話；Repository 不碰 OkHttp，畫面也不碰 Repository 的網路細節。
+ * 所有請求本文都是契約 proto JSON（ProtoJson），回應也直接解析成契約型別。
+ * 抽成介面是為了 JVM 測試能注入假的雲端，不必為每個測試開 MockWebServer。
+ */
+interface CloudApi {
+    suspend fun devSession(workspaceId: String): String
+    suspend fun googleSession(idToken: String): String
+    suspend fun uploadSegment(
+        recordingId: String,
+        index: Int,
+        audio: ByteArray,
+        startMs: Long,
+        endMs: Long,
+        localDigest: String,
+        rememberedTermsHeader: String,
+    ): SegmentUploadResponse
+    suspend fun transcription(recordingId: String): TranscriptionJob
+    suspend fun createDraft(
+        recordingId: String,
+        brandId: String,
+        transcript: String,
+        durationMs: Long,
+        segmentCount: Int,
+        missingRanges: List<TimeRange>,
+    ): Draft
+    suspend fun getDraft(draftId: String): Draft
+    suspend fun sendMutation(mutation: PendingMutation): Receipt
+    suspend fun rewrite(letterId: String, field: String, paragraphIndex: Int, ask: RewriteAsk, askName: String): Suggestion
+}
+
+class ApiClient(
+    baseUrl: String,
+    private val tokens: TokenProvider,
+    private val deviceId: DeviceIdProvider,
+    private val http: OkHttpClient = defaultHttp(),
+) : CloudApi {
+    private val base = baseUrl.trimEnd('/')
+    private val jsonMedia = "application/json; charset=utf-8".toMediaType()
+    private val audioMedia = "application/octet-stream".toMediaType()
+
+    override suspend fun devSession(workspaceId: String): String = withContext(Dispatchers.IO) {
+        val body = JSONObject().put("workspaceId", workspaceId).put("deviceId", deviceId.deviceId())
+        val response = execute(request("/v1/dev/session").post(body.toString().toRequestBody(jsonMedia)))
+        JSONObject(response).getString("token")
+    }
+
+    override suspend fun googleSession(idToken: String): String = withContext(Dispatchers.IO) {
+        val body = JSONObject().put("idToken", idToken).put("deviceId", deviceId.deviceId())
+        val response = execute(request("/v1/auth/google").post(body.toString().toRequestBody(jsonMedia)))
+        JSONObject(response).getString("token")
+    }
+
+    override suspend fun uploadSegment(
+        recordingId: String,
+        index: Int,
+        audio: ByteArray,
+        startMs: Long,
+        endMs: Long,
+        localDigest: String,
+        rememberedTermsHeader: String,
+    ): SegmentUploadResponse = withContext(Dispatchers.IO) {
+        val builder = request("/v1/recordings/$recordingId/segments/$index")
+            .put(audio.toRequestBody(audioMedia))
+            .header("x-local-digest", localDigest)
+            .header("x-segment-start-ms", startMs.toString())
+            .header("x-segment-end-ms", endMs.toString())
+        if (rememberedTermsHeader.isNotEmpty()) builder.header("x-remembered-terms", rememberedTermsHeader)
+        val response = execute(builder)
+        SegmentUploadResponse.newBuilder().also { ProtoJson.parseInto(response, it) }.build()
+    }
+
+    override suspend fun transcription(recordingId: String): TranscriptionJob = withContext(Dispatchers.IO) {
+        val response = execute(request("/v1/recordings/$recordingId/transcription").get())
+        TranscriptionJob.newBuilder().also { ProtoJson.parseInto(response, it) }.build()
+    }
+
+    override suspend fun createDraft(
+        recordingId: String,
+        brandId: String,
+        transcript: String,
+        durationMs: Long,
+        segmentCount: Int,
+        missingRanges: List<TimeRange>,
+    ): Draft = withContext(Dispatchers.IO) {
+        val ranges = JSONArray()
+        for (range in missingRanges) ranges.put(JSONObject().put("startMs", range.startMs).put("endMs", range.endMs))
+        val body = JSONObject()
+            .put("brandId", brandId)
+            .put("transcript", transcript)
+            .put("durationMs", durationMs)
+            .put("segmentCount", segmentCount)
+            .put("missingRanges", ranges)
+        val response = execute(request("/v1/recordings/$recordingId/draft").post(body.toString().toRequestBody(jsonMedia)))
+        Draft.newBuilder().also { ProtoJson.parseInto(response, it) }.build()
+    }
+
+    override suspend fun getDraft(draftId: String): Draft = withContext(Dispatchers.IO) {
+        val response = execute(request("/v1/drafts/$draftId").get())
+        Draft.newBuilder().also { ProtoJson.parseInto(response, it) }.build()
+    }
+
+    override suspend fun sendMutation(mutation: PendingMutation): Receipt = withContext(Dispatchers.IO) {
+        val path = when (mutation.kind) {
+            MutationKind.LETTER_EDIT -> "/v1/letters/${mutation.entityId}/edits"
+            MutationKind.LETTER_ATTACHMENT -> "/v1/letters/${mutation.entityId}/attachments"
+            MutationKind.PENDING_ANSWER -> "/v1/pending/${mutation.entityId}/answers"
+            MutationKind.TODO_ACTION -> "/v1/todos/${mutation.entityId}/actions"
+            MutationKind.SUGGESTION_DECISION -> "/v1/suggestions/${mutation.entityId}/decisions"
+        }
+        val response = execute(request(path).post(mutation.bodyJson.toRequestBody(jsonMedia)))
+        Receipt.newBuilder().also { ProtoJson.parseInto(response, it) }.build()
+    }
+
+    override suspend fun rewrite(letterId: String, field: String, paragraphIndex: Int, ask: RewriteAsk, askName: String): Suggestion = withContext(Dispatchers.IO) {
+        val body = JSONObject().put("field", field).put("paragraphIndex", paragraphIndex).put("ask", askName)
+        val response = execute(request("/v1/letters/$letterId/rewrite").post(body.toString().toRequestBody(jsonMedia)))
+        Suggestion.newBuilder().also { ProtoJson.parseInto(response, it) }.build()
+    }
+
+    private fun request(path: String): Request.Builder {
+        val builder = Request.Builder().url(base + path).header("accept", "application/json")
+        tokens.sessionToken()?.let { builder.header("authorization", "Bearer $it") }
+        return builder
+    }
+
+    private fun execute(builder: Request.Builder): String {
+        val response = try {
+            http.newCall(builder.build()).execute()
+        } catch (failure: IOException) {
+            throw ApiException.network(failure)
+        }
+        response.use {
+            val text = it.body?.string().orEmpty()
+            if (!it.isSuccessful) throw parseError(it.code, text)
+            return text
+        }
+    }
+
+    private fun parseError(status: Int, text: String): ApiException {
+        val error = runCatching { JSONObject(text).getJSONObject("error") }.getOrNull()
+        val code = error?.optString("code")?.takeIf { it.isNotEmpty() } ?: if (status >= 500) "internal" else "bad_request"
+        val message = error?.optString("message")?.takeIf { it.isNotEmpty() } ?: "請求失敗"
+        val resetsAt = error?.optJSONObject("details")?.optString("resetsAt")?.takeIf { it.isNotEmpty() }
+        return ApiException(code, status, message, resetsAt)
+    }
+
+    companion object {
+        /** 分段上傳可能等上游 STT；讀取逾時放寬，連線仍要快速失敗。 */
+        fun defaultHttp(): OkHttpClient = OkHttpClient.Builder()
+            .connectTimeout(10, TimeUnit.SECONDS)
+            .readTimeout(180, TimeUnit.SECONDS)
+            .writeTimeout(60, TimeUnit.SECONDS)
+            .build()
+    }
+}

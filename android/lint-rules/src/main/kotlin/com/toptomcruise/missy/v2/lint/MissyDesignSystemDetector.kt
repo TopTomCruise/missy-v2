@@ -99,6 +99,20 @@ class MissyDesignSystemDetector : ResourceXmlDetector(), SourceCodeScanner, XmlS
                     report(SHADOW_SITES, node, "全 App 僅四處有陰影（DESIGN §4）；不要自行設定 shadowElevation。")
                 }
             }
+            // 沒有 android.jar 的 lint fixture 解析不到 android.graphics.Color；用來源文字補一刀，
+            // 真實 App 有 SDK 時 method 不為 null，仍以解析結果為準。
+            if (method == null) {
+                val receiverText = (node.receiver?.asSourceString() ?: node.classReference?.asSourceString())
+                    ?.trim()
+                    .orEmpty()
+                if (!isColorTokenFile && name == "parseColor" && receiverText.endsWith("Color")) {
+                    report(RAW_COLOR, node, "顏色只在 designsystem/MissyColors.kt 定義（DESIGN §3）；這裡改用 MissyColors／RecordingColors token。")
+                }
+                // 沒有 android.jar 時 Toast.makeText 也解析不到；有 SDK 時會走上面的 owner 判定。
+                if (!inDesignSystem && receiverText.endsWith("Toast") && name in setOf("makeText", "show")) {
+                    report(NO_TEXT_BUTTON_TOAST, node, "快訊不用 Toast（DESIGN §5.5）；改用 showMissySnackbar。")
+                }
+            }
             return super.visitCallExpression(node)
         }
 
@@ -106,6 +120,18 @@ class MissyDesignSystemDetector : ResourceXmlDetector(), SourceCodeScanner, XmlS
         override fun visitCallableReferenceExpression(node: UCallableReferenceExpression): Boolean {
             val method = node.resolve() as? PsiMethod
             if (method != null) checkTarget(node, method, callName(method, node.callableName))
+            val owner = method?.containingClass?.qualifiedName
+            // Kotlin 的成員參考（Toast::show）在解析失敗時 sourcePsi 只剩 "show"，
+            // 退回上一層的來源文字才看得到限定詞。
+            val sourceText = buildString {
+                append(node.sourcePsi?.text ?: node.asSourceString())
+                node.sourcePsi?.parent?.text?.let { append(' ').append(it) }
+                node.qualifierType?.let { append(' ').append(it) }
+            }
+            if (!inDesignSystem && owner != "android.widget.Toast" && TOAST_REFERENCE.containsMatchIn(sourceText)) {
+                // 同上：lint fixture 沒有 android.jar，Toast::makeText／Toast::show 解析不到時用來源文字判定。
+                report(NO_TEXT_BUTTON_TOAST, node, "快訊不用 Toast（DESIGN §5.5）；改用 showMissySnackbar。")
+            }
             return super.visitCallableReferenceExpression(node)
         }
 
@@ -180,6 +206,8 @@ class MissyDesignSystemDetector : ResourceXmlDetector(), SourceCodeScanner, XmlS
                 report(NO_SHIMMER, animation, "無限動畫加任何方向的 Brush 漸層就是掃光，被禁止；載入只用靜態的 MissySkeletonCard（DESIGN §5.5）。")
             }
         }
+
+        private val TOAST_REFERENCE = Regex("""(android\.widget\.)?Toast::(makeText|show)""")
 
         private fun isRawColorFactory(pkg: String?, owner: String?, name: String): Boolean =
             (pkg == COMPOSE_GRAPHICS && name == "Color") || owner == "android.graphics.Color" ||

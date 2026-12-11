@@ -1,19 +1,20 @@
 version: v2
 
-# Android 端還沒接（T1 只放設定）。用 BSR 遠端 Kotlin plugin，不需要在 CI 裝 Java 工具。
-# 產生指令：npm run generate:kotlin（會連到 buf.build）。
-
+# Android 端用這份設定：Java 產生器負責訊息本體、Kotlin 產生器負責 DSL，
+# 兩者都走完整 runtime（不開 lite），因為手機要用 protobuf-java-util 的 JsonFormat
+# 讀雲端的 proto JSON，lite runtime 沒有 JsonFormat。
+# 產生指令：npm run generate:kotlin（會連到 buf.build）。產物進版控，CI 比對 git diff。
 managed:
   enabled: true
   override:
     - file_option: java_package_prefix
-      value: com.toptomcruise.missy
+      value: com.toptomcruise
 
 plugins:
+  - remote: buf.build/protocolbuffers/java:v32.0
+    out: gen/kotlin
   - remote: buf.build/protocolbuffers/kotlin:v32.0
     out: gen/kotlin
-    opt:
-      - lite
 
 inputs:
   - directory: proto

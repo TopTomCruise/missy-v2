@@ -1,0 +1,375 @@
+-- 本機私密金庫：只存手機，換機不帶（ARCHITECTURE 2）。
+-- 結構化欄位供查詢與到期清理；payload_json 保存完整契約訊息，避免手寫重複的資料類別。
+
+CREATE TABLE recording_session (
+  recording_id TEXT NOT NULL PRIMARY KEY,
+  workspace_id TEXT NOT NULL,
+  device_id TEXT NOT NULL,
+  meeting_id TEXT NOT NULL,
+  brand_id TEXT NOT NULL,
+  started_at INTEGER NOT NULL,
+  ended_at INTEGER,
+  duration_ms INTEGER NOT NULL,
+  segment_count INTEGER NOT NULL,
+  consent_version INTEGER NOT NULL,
+  audio_expires_at INTEGER NOT NULL,
+  transcript_expires_at INTEGER NOT NULL,
+  interrupted_at INTEGER
+);
+
+insertRecordingSession:
+INSERT OR REPLACE INTO recording_session(recording_id, workspace_id, device_id, meeting_id, brand_id, started_at,
+  ended_at, duration_ms, segment_count, consent_version, audio_expires_at, transcript_expires_at, interrupted_at)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+
+finishRecordingSession:
+UPDATE recording_session SET ended_at = ?, duration_ms = ?, segment_count = ?, interrupted_at = ? WHERE recording_id = ?;
+
+selectRecordingSession:
+SELECT * FROM recording_session WHERE recording_id = ?;
+
+selectLatestRecordingSession:
+SELECT * FROM recording_session ORDER BY started_at DESC LIMIT 1;
+
+selectInterruptedRecordingSession:
+SELECT * FROM recording_session WHERE ended_at IS NULL ORDER BY started_at DESC LIMIT 1;
+
+selectExpiredAudioSessions:
+SELECT * FROM recording_session WHERE audio_expires_at <= ?;
+
+selectExpiredTranscriptSessions:
+SELECT * FROM recording_session WHERE transcript_expires_at <= ?;
+
+CREATE TABLE recording_segment (
+  recording_id TEXT NOT NULL,
+  idx INTEGER NOT NULL,
+  start_ms INTEGER NOT NULL,
+  end_ms INTEGER NOT NULL,
+  file_path TEXT NOT NULL,
+  local_digest TEXT NOT NULL,
+  state TEXT NOT NULL,
+  attempts INTEGER NOT NULL,
+  failure TEXT,
+  transcribed_at INTEGER,
+  audio_removed INTEGER NOT NULL DEFAULT 0,
+  PRIMARY KEY (recording_id, idx)
+);
+
+insertRecordingSegment:
+INSERT OR REPLACE INTO recording_segment(recording_id, idx, start_ms, end_ms, file_path, local_digest, state, attempts,
+  failure, transcribed_at, audio_removed)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+
+updateSegmentState:
+UPDATE recording_segment SET state = ?, attempts = ?, failure = ?, transcribed_at = ?, audio_removed = ?
+WHERE recording_id = ? AND idx = ?;
+
+selectRecordingSegments:
+SELECT * FROM recording_segment WHERE recording_id = ? ORDER BY idx;
+
+selectRecordingSegment:
+SELECT * FROM recording_segment WHERE recording_id = ? AND idx = ?;
+
+CREATE TABLE transcript_line (
+  recording_id TEXT NOT NULL,
+  ordinal INTEGER NOT NULL,
+  segment_index INTEGER NOT NULL,
+  speaker_label TEXT NOT NULL,
+  start_ms INTEGER NOT NULL,
+  end_ms INTEGER NOT NULL,
+  text TEXT NOT NULL,
+  human_edited INTEGER NOT NULL,
+  PRIMARY KEY (recording_id, ordinal)
+);
+
+insertTranscriptLine:
+INSERT OR REPLACE INTO transcript_line(recording_id, ordinal, segment_index, speaker_label, start_ms, end_ms, text,
+  human_edited)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?);
+
+selectTranscriptLines:
+SELECT * FROM transcript_line WHERE recording_id = ? ORDER BY ordinal;
+
+updateTranscriptLineText:
+UPDATE transcript_line SET text = ?, human_edited = 1 WHERE recording_id = ? AND ordinal = ?;
+
+updateTranscriptSpeaker:
+UPDATE transcript_line SET speaker_label = ? WHERE recording_id = ? AND speaker_label = ?;
+
+deleteTranscriptLines:
+DELETE FROM transcript_line WHERE recording_id = ?;
+
+CREATE TABLE transcript_meta (
+  recording_id TEXT NOT NULL PRIMARY KEY,
+  duration_ms INTEGER NOT NULL,
+  segment_count INTEGER NOT NULL,
+  missing_ranges TEXT NOT NULL,
+  completed_at INTEGER
+);
+
+insertTranscriptMeta:
+INSERT OR REPLACE INTO transcript_meta(recording_id, duration_ms, segment_count, missing_ranges, completed_at)
+VALUES (?, ?, ?, ?, ?);
+
+selectTranscriptMeta:
+SELECT * FROM transcript_meta WHERE recording_id = ?;
+
+deleteTranscriptMeta:
+DELETE FROM transcript_meta WHERE recording_id = ?;
+
+CREATE TABLE speaker_name (
+  recording_id TEXT NOT NULL,
+  speaker_label TEXT NOT NULL,
+  display_name TEXT NOT NULL,
+  PRIMARY KEY (recording_id, speaker_label)
+);
+
+insertSpeakerName:
+INSERT OR REPLACE INTO speaker_name(recording_id, speaker_label, display_name) VALUES (?, ?, ?);
+
+selectSpeakerNames:
+SELECT * FROM speaker_name WHERE recording_id = ?;
+
+CREATE TABLE remembered_term (
+  original TEXT NOT NULL PRIMARY KEY,
+  replacement TEXT NOT NULL,
+  remembered_at INTEGER NOT NULL
+);
+
+insertRememberedTerm:
+INSERT OR REPLACE INTO remembered_term(original, replacement, remembered_at) VALUES (?, ?, ?);
+
+selectRememberedTerms:
+SELECT * FROM remembered_term ORDER BY remembered_at DESC;
+
+deleteRememberedTerm:
+DELETE FROM remembered_term WHERE original = ?;
+
+CREATE TABLE draft (
+  draft_id TEXT NOT NULL PRIMARY KEY,
+  workspace_id TEXT NOT NULL,
+  recording_id TEXT NOT NULL,
+  revision INTEGER NOT NULL,
+  state TEXT NOT NULL,
+  read_at TEXT,
+  summary_json TEXT NOT NULL,
+  framework_json TEXT NOT NULL,
+  evidence_json TEXT NOT NULL,
+  transcript_meta_json TEXT NOT NULL,
+  items_json TEXT NOT NULL,
+  brand_facts_json TEXT NOT NULL,
+  payload_json TEXT NOT NULL,
+  fetched_at INTEGER NOT NULL
+);
+
+insertDraft:
+INSERT OR REPLACE INTO draft(draft_id, workspace_id, recording_id, revision, state, read_at, summary_json, framework_json,
+  evidence_json, transcript_meta_json, items_json, brand_facts_json, payload_json, fetched_at)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+
+selectDraft:
+SELECT * FROM draft WHERE draft_id = ?;
+
+selectDraftForRecording:
+SELECT * FROM draft WHERE recording_id = ? ORDER BY fetched_at DESC LIMIT 1;
+
+selectLatestDraft:
+SELECT * FROM draft ORDER BY fetched_at DESC LIMIT 1;
+
+updateDraftReadAt:
+UPDATE draft SET read_at = ? WHERE draft_id = ?;
+
+CREATE TABLE letter (
+  letter_id TEXT NOT NULL PRIMARY KEY,
+  draft_id TEXT NOT NULL,
+  channel TEXT NOT NULL,
+  revision INTEGER NOT NULL,
+  human_fields TEXT NOT NULL,
+  payload_json TEXT NOT NULL
+);
+
+insertLetter:
+INSERT OR REPLACE INTO letter(letter_id, draft_id, channel, revision, human_fields, payload_json)
+VALUES (?, ?, ?, ?, ?, ?);
+
+selectLettersForDraft:
+SELECT * FROM letter WHERE draft_id = ?;
+
+selectLetter:
+SELECT * FROM letter WHERE letter_id = ?;
+
+updateLetter:
+UPDATE letter SET revision = ?, human_fields = ?, payload_json = ? WHERE letter_id = ?;
+
+deleteLettersForDraft:
+DELETE FROM letter WHERE draft_id = ?;
+
+CREATE TABLE suggestion (
+  suggestion_id TEXT NOT NULL PRIMARY KEY,
+  letter_id TEXT NOT NULL,
+  draft_id TEXT NOT NULL,
+  state TEXT NOT NULL,
+  payload_json TEXT NOT NULL
+);
+
+insertSuggestion:
+INSERT OR REPLACE INTO suggestion(suggestion_id, letter_id, draft_id, state, payload_json) VALUES (?, ?, ?, ?, ?);
+
+selectSuggestionsForLetter:
+SELECT * FROM suggestion WHERE letter_id = ? ORDER BY suggestion_id;
+
+selectSuggestion:
+SELECT * FROM suggestion WHERE suggestion_id = ?;
+
+selectSuggestionsForDraft:
+SELECT suggestion.* FROM suggestion
+JOIN letter ON letter.letter_id = suggestion.letter_id
+WHERE letter.draft_id = ? ORDER BY suggestion.suggestion_id;
+
+CREATE TABLE todo_card (
+  todo_id TEXT NOT NULL PRIMARY KEY,
+  draft_id TEXT NOT NULL,
+  state TEXT NOT NULL,
+  snoozed_until INTEGER,
+  revision INTEGER NOT NULL,
+  payload_json TEXT NOT NULL
+);
+
+insertTodoCard:
+INSERT OR REPLACE INTO todo_card(todo_id, draft_id, state, snoozed_until, revision, payload_json)
+VALUES (?, ?, ?, ?, ?, ?);
+
+selectTodoCardsForDraft:
+SELECT * FROM todo_card WHERE draft_id = ?;
+
+selectTodoCard:
+SELECT * FROM todo_card WHERE todo_id = ?;
+
+updateTodoCard:
+UPDATE todo_card SET state = ?, snoozed_until = ?, revision = ?, payload_json = ? WHERE todo_id = ?;
+
+deleteTodoCardsForDraft:
+DELETE FROM todo_card WHERE draft_id = ?;
+
+deleteTodoCard:
+DELETE FROM todo_card WHERE todo_id = ?;
+
+CREATE TABLE pending_question (
+  pending_id TEXT NOT NULL PRIMARY KEY,
+  draft_id TEXT NOT NULL,
+  workspace_id TEXT NOT NULL,
+  question_key TEXT NOT NULL,
+  status TEXT NOT NULL,
+  revision INTEGER NOT NULL,
+  local_answer TEXT NOT NULL,
+  payload_json TEXT NOT NULL
+);
+
+insertPendingQuestion:
+INSERT OR REPLACE INTO pending_question(pending_id, draft_id, workspace_id, question_key, status, revision, local_answer,
+  payload_json)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?);
+
+selectPendingQuestionsForDraft:
+SELECT * FROM pending_question WHERE draft_id = ?;
+
+selectPendingQuestion:
+SELECT * FROM pending_question WHERE pending_id = ?;
+
+updatePendingQuestionState:
+UPDATE pending_question SET status = ?, revision = ?, local_answer = ? WHERE pending_id = ?;
+
+deletePendingQuestionsForDraft:
+DELETE FROM pending_question WHERE draft_id = ?;
+
+CREATE TABLE brand_fact (
+  brand_fact_id TEXT NOT NULL PRIMARY KEY,
+  workspace_id TEXT NOT NULL,
+  brand_id TEXT NOT NULL,
+  pending_id TEXT NOT NULL,
+  text TEXT NOT NULL,
+  created_at INTEGER NOT NULL
+);
+
+insertBrandFact:
+INSERT OR REPLACE INTO brand_fact(brand_fact_id, workspace_id, brand_id, pending_id, text, created_at)
+VALUES (?, ?, ?, ?, ?, ?);
+
+selectBrandFactsForDraft:
+SELECT brand_fact.* FROM brand_fact
+JOIN pending_question ON pending_question.pending_id = brand_fact.pending_id
+WHERE pending_question.draft_id = ?;
+
+-- 待決 mutation：先寫本機、4 秒後才可能送出；送出後以 client_mutation_id 去重。
+CREATE TABLE mutation (
+  client_mutation_id TEXT NOT NULL PRIMARY KEY,
+  entity_id TEXT NOT NULL,
+  kind TEXT NOT NULL,
+  field TEXT NOT NULL,
+  base_revision INTEGER NOT NULL,
+  body_json TEXT NOT NULL,
+  not_before INTEGER NOT NULL,
+  status TEXT NOT NULL,
+  attempts INTEGER NOT NULL,
+  last_error TEXT,
+  pre_image_json TEXT NOT NULL,
+  created_at INTEGER NOT NULL
+);
+
+insertMutation:
+INSERT OR REPLACE INTO mutation(client_mutation_id, entity_id, kind, field, base_revision, body_json, not_before, status,
+  attempts, last_error, pre_image_json, created_at)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+
+selectMutation:
+SELECT * FROM mutation WHERE client_mutation_id = ?;
+
+selectMutations:
+SELECT * FROM mutation ORDER BY created_at, client_mutation_id;
+
+deleteMutation:
+DELETE FROM mutation WHERE client_mutation_id = ?;
+
+noteMutationAttempt:
+UPDATE mutation SET attempts = ?, last_error = ? WHERE client_mutation_id = ?;
+
+CREATE TABLE receipt (
+  client_mutation_id TEXT NOT NULL PRIMARY KEY,
+  receipt_json TEXT NOT NULL,
+  status TEXT NOT NULL,
+  revision INTEGER NOT NULL,
+  applied_at INTEGER NOT NULL
+);
+
+insertReceipt:
+INSERT OR REPLACE INTO receipt(client_mutation_id, receipt_json, status, revision, applied_at) VALUES (?, ?, ?, ?, ?);
+
+selectReceipt:
+SELECT * FROM receipt WHERE client_mutation_id = ?;
+
+CREATE TABLE local_setting (
+  key TEXT NOT NULL PRIMARY KEY,
+  value TEXT NOT NULL
+);
+
+putSetting:
+INSERT OR REPLACE INTO local_setting(key, value) VALUES (?, ?);
+
+selectSetting:
+SELECT value FROM local_setting WHERE key = ?;
+
+CREATE TABLE processing_state (
+  recording_id TEXT NOT NULL PRIMARY KEY,
+  phase TEXT NOT NULL,
+  detail TEXT NOT NULL,
+  updated_at INTEGER NOT NULL
+);
+
+putProcessingState:
+INSERT OR REPLACE INTO processing_state(recording_id, phase, detail, updated_at) VALUES (?, ?, ?, ?);
+
+selectProcessingState:
+SELECT * FROM processing_state WHERE recording_id = ?;
+
+selectLatestProcessingState:
+SELECT * FROM processing_state ORDER BY updated_at DESC LIMIT 1;

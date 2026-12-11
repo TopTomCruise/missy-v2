@@ -1,0 +1,71 @@
+package com.toptomcruise.missy.v2.data
+
+import android.content.Context
+import app.cash.sqldelight.driver.android.AndroidSqliteDriver
+import com.toptomcruise.missy.v2.BuildConfig
+import com.toptomcruise.missy.v2.data.auth.AuthRepository
+import com.toptomcruise.missy.v2.data.auth.GoogleSignIn
+import com.toptomcruise.missy.v2.data.auth.SessionStore
+import com.toptomcruise.missy.v2.data.db.MissyDatabase
+import com.toptomcruise.missy.v2.data.db.Vault
+import com.toptomcruise.missy.v2.data.draft.DraftEditor
+import com.toptomcruise.missy.v2.data.draft.MutationScheduler
+import com.toptomcruise.missy.v2.data.draft.MutationSender
+import com.toptomcruise.missy.v2.data.net.ApiClient
+import com.toptomcruise.missy.v2.data.net.DeviceIdProvider
+import com.toptomcruise.missy.v2.data.net.TokenProvider
+import com.toptomcruise.missy.v2.data.platform.Connectivity
+import com.toptomcruise.missy.v2.data.platform.DraftNotifier
+import com.toptomcruise.missy.v2.data.state.MissyRepository
+import com.toptomcruise.missy.v2.data.time.Clock
+import com.toptomcruise.missy.v2.data.upload.ProcessingCoordinator
+import com.toptomcruise.missy.v2.data.upload.SegmentUploader
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+
+/**
+ * 手動組裝（不用 DI 框架）：T1 的物件圖只有十幾個節點，這裡一次看得完誰依賴誰。
+ * Workers 與 Service 都從 Application 拿同一個 container，避免兩個資料庫連線。
+ */
+class AppContainer(context: Context) {
+    val appContext: Context = context.applicationContext
+    val clock: Clock = Clock.System
+    val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+
+    val database: MissyDatabase by lazy {
+        MissyDatabase(AndroidSqliteDriver(MissyDatabase.Schema, appContext, "missy.db"))
+    }
+    val vault: Vault by lazy { Vault(database, clock) }
+    val sessionStore: SessionStore by lazy { SessionStore(appContext) }
+    val connectivity: Connectivity by lazy { Connectivity(appContext) }
+    val notifier: DraftNotifier by lazy { DraftNotifier(appContext) }
+
+    val api: ApiClient by lazy {
+        ApiClient(
+            baseUrl = BuildConfig.CLOUD_BASE_URL,
+            tokens = TokenProvider { sessionStore.token() },
+            deviceId = DeviceIdProvider { sessionStore.deviceId() },
+        )
+    }
+    val auth: AuthRepository by lazy { AuthRepository(api, sessionStore, GoogleSignIn(appContext)) }
+    val uploader: SegmentUploader by lazy { SegmentUploader(api, { vault.rememberedTerms() }) }
+    val processing: ProcessingCoordinator by lazy {
+        ProcessingCoordinator(vault, api, uploader, clock) { notifier.notifyDraftReady() }
+    }
+    val draftEditor: DraftEditor by lazy {
+        DraftEditor(vault, api, clock, { delay -> MutationScheduler.schedule(appContext, delay) })
+    }
+    val mutationSender: MutationSender by lazy {
+        MutationSender(
+            vault = vault,
+            api = api,
+            clock = clock,
+            onReceipt = { mutation, receipt -> draftEditor.applyReceipt(mutation, receipt) },
+            onConflict = { mutation, _ -> draftEditor.refreshAfterConflict(mutation) },
+        )
+    }
+    val repository: MissyRepository by lazy {
+        MissyRepository(vault, draftEditor, processing, clock, appContext, connectivity, sessionStore, auth, scope)
+    }
+}

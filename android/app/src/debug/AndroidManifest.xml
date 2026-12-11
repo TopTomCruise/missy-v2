@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!-- debug 預設打本機 wrangler（http://localhost:8787 + adb reverse）；release 不開明文。 -->
+    <application android:usesCleartextTraffic="true" />
+</manifest>

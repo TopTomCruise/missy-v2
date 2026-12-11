@@ -1,0 +1,166 @@
+package com.toptomcruise.missy.v2.data.upload
+
+import com.toptomcruise.missy.v2.Draft
+import com.toptomcruise.missy.v2.SegmentState
+import com.toptomcruise.missy.v2.data.FakeCloudApi
+import com.toptomcruise.missy.v2.data.FixedClock
+import com.toptomcruise.missy.v2.data.db.Recording_segment
+import com.toptomcruise.missy.v2.data.db.Recording_session
+import com.toptomcruise.missy.v2.data.db.Vault
+import com.toptomcruise.missy.v2.data.domain.Retention
+import com.toptomcruise.missy.v2.data.testVault
+import com.toptomcruise.missy.v2.data.tempDir
+import com.toptomcruise.missy.v2.recordingSegment
+import com.toptomcruise.missy.v2.segmentUploadResponse
+import com.toptomcruise.missy.v2.transcriptSegment
+import kotlinx.coroutines.runBlocking
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.BeforeEach
+import org.junit.jupiter.api.Test
+import java.io.File
+
+class ProcessingCoordinatorTest {
+    private lateinit var vault: Vault
+    private lateinit var api: FakeCloudApi
+    private lateinit var coordinator: ProcessingCoordinator
+    private lateinit var file: File
+
+    @BeforeEach
+    fun setUp() {
+        val clock = FixedClock()
+        vault = testVault(clock)
+        api = FakeCloudApi()
+        file = File(tempDir(), "00000.wav").apply { writeBytes(ByteArray(16)) }
+        vault.saveSession(
+            Recording_session(
+                recording_id = "rec_test",
+                workspace_id = "ws_test",
+                device_id = "device_test",
+                meeting_id = "meeting_1",
+                brand_id = "brand_1",
+                started_at = clock.now,
+                ended_at = clock.now + 600_000,
+                duration_ms = 600_000,
+                segment_count = 1,
+                consent_version = 3,
+                audio_expires_at = Retention.audioExpiresAt(clock.now),
+                transcript_expires_at = Retention.transcriptExpiresAt(clock.now),
+                interrupted_at = null,
+            ),
+        )
+        vault.saveSegment(
+            Recording_segment(
+                recording_id = "rec_test",
+                idx = 0,
+                start_ms = 0,
+                end_ms = 600_000,
+                file_path = file.absolutePath,
+                local_digest = "sha256:abc",
+                state = ProcessingCoordinator.PHASE_LOCAL,
+                attempts = 0,
+                failure = null,
+                transcribed_at = null,
+                audio_removed = 0,
+            ),
+        )
+        api.draft = Draft.newBuilder()
+            .setWorkspaceId("ws_test")
+            .setDraftId("draft_test")
+            .setRecordingId("rec_test")
+            .setRevision(1)
+            .build()
+        coordinator = ProcessingCoordinator(vault, api, SegmentUploader(api, { emptyList() }), clock)
+    }
+
+    @Test
+    fun `暫時失敗回重試，下一次成功才建草稿`() = runBlocking {
+        var calls = 0
+        api.uploadResponse = {
+            calls++
+            if (calls == 1) {
+                failed()
+            } else {
+                transcribed()
+            }
+        }
+        assertEquals(ProcessOutcome.Retry, coordinator.process("rec_test"))
+        assertEquals(ProcessingCoordinator.PHASE_LOCAL, vault.segment("rec_test", 0)!!.state)
+        assertEquals(1, vault.segment("rec_test", 0)!!.attempts)
+
+        assertTrue(coordinator.process("rec_test") is ProcessOutcome.Ready)
+        assertEquals(ProcessingCoordinator.PHASE_TRANSCRIBED, vault.segment("rec_test", 0)!!.state)
+        assertEquals("我們先用POS。", vault.transcriptLines("rec_test").single().text)
+        assertEquals("draft_test", vault.latestDraft()!!.draft_id)
+    }
+
+    @Test
+    fun `連續三次失敗才標失敗，讓使用者選重試或略過`() = runBlocking {
+        api.uploadResponse = { failed() }
+        repeat(2) {
+            assertEquals(ProcessOutcome.Retry, coordinator.process("rec_test"))
+        }
+        assertTrue(coordinator.process("rec_test") is ProcessOutcome.Failed)
+        assertEquals(ProcessingCoordinator.PHASE_FAILED, vault.segment("rec_test", 0)!!.state)
+        assertEquals(3, vault.segment("rec_test", 0)!!.attempts)
+    }
+
+    @Test
+    fun `略過段落後仍可整理，缺段留洞`() = runBlocking {
+        // 第二段先轉好，這樣第一段略過後仍有逐字稿可以送整理。
+        val second = File(tempDir(), "00001.wav").apply { writeBytes(ByteArray(16)) }
+        vault.saveSegment(
+            Recording_segment(
+                recording_id = "rec_test",
+                idx = 1,
+                start_ms = 600_000,
+                end_ms = 1_200_000,
+                file_path = second.absolutePath,
+                local_digest = "sha256:def",
+                state = ProcessingCoordinator.PHASE_TRANSCRIBED,
+                attempts = 1,
+                failure = null,
+                transcribed_at = 1,
+                audio_removed = 0,
+            ),
+        )
+        vault.appendTranscriptLine("rec_test", 0, 1, "講者 1", 600_000, 601_200, "第二段有轉到")
+        api.uploadResponse = { failed() }
+        repeat(3) { coordinator.process("rec_test") }
+        coordinator.skipSegment("rec_test", 0)
+        assertTrue(coordinator.process("rec_test") is ProcessOutcome.Ready)
+        assertEquals("0:600000", vault.missingRanges("rec_test"))
+        assertEquals(ProcessingCoordinator.PHASE_SKIPPED, vault.segment("rec_test", 0)!!.state)
+    }
+
+    private fun transcribed() = segmentUploadResponse {
+        segment = recordingSegment {
+            workspaceId = "ws_test"
+            recordingId = "rec_test"
+            index = 0
+            startMs = 0
+            endMs = 600_000
+            localDigest = "sha256:abc"
+            state = SegmentState.SEGMENT_STATE_TRANSCRIBED
+        }
+        text = "我們先用POS。"
+        segments.add(transcriptSegment {
+            speakerLabel = "講者 1"
+            startMs = 0
+            endMs = 1_200
+            text = "我們先用POS。"
+        })
+    }
+
+    private fun failed() = segmentUploadResponse {
+        segment = recordingSegment {
+            workspaceId = "ws_test"
+            recordingId = "rec_test"
+            index = 0
+            startMs = 0
+            endMs = 600_000
+            localDigest = "sha256:abc"
+            state = SegmentState.SEGMENT_STATE_FAILED
+        }
+    }
+}

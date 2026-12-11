@@ -1,0 +1,489 @@
+package com.toptomcruise.missy.v2.data.db
+
+import app.cash.sqldelight.coroutines.asFlow
+import app.cash.sqldelight.coroutines.mapToList
+import app.cash.sqldelight.coroutines.mapToOneOrNull
+import com.google.protobuf.Message
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.Flow
+import com.toptomcruise.missy.v2.BrandFact
+import com.toptomcruise.missy.v2.Draft
+import com.toptomcruise.missy.v2.Letter
+import com.toptomcruise.missy.v2.PendingQuestion
+import com.toptomcruise.missy.v2.PendingStatus
+import com.toptomcruise.missy.v2.Suggestion
+import com.toptomcruise.missy.v2.RememberedTerm
+import com.toptomcruise.missy.v2.TodoCard
+import com.toptomcruise.missy.v2.data.draft.MutationKind
+import com.toptomcruise.missy.v2.data.draft.MutationStatus
+import com.toptomcruise.missy.v2.data.draft.PendingMutation
+import com.toptomcruise.missy.v2.data.draft.toEpochMs
+import com.toptomcruise.missy.v2.data.net.ProtoJson
+import com.toptomcruise.missy.v2.data.time.Clock
+import com.toptomcruise.missy.v2.data.db.Brand_fact as BrandFactRow
+import com.toptomcruise.missy.v2.data.db.Draft as DraftRow
+import com.toptomcruise.missy.v2.data.db.Letter as LetterRow
+import com.toptomcruise.missy.v2.data.db.Mutation as MutationRow
+import com.toptomcruise.missy.v2.data.db.Pending_question as PendingRow
+import com.toptomcruise.missy.v2.data.db.Transcript_line as TranscriptLineRow
+import com.toptomcruise.missy.v2.data.db.Todo_card as TodoRow
+import com.toptomcruise.missy.v2.data.db.Receipt as ReceiptRow
+import com.toptomcruise.missy.v2.data.db.Recording_segment as SegmentRow
+import com.toptomcruise.missy.v2.data.db.Recording_session as SessionRow
+import com.toptomcruise.missy.v2.data.db.Processing_state as ProcessingRow
+import com.toptomcruise.missy.v2.createdAtOrNull
+import com.toptomcruise.missy.v2.readAtOrNull
+import com.toptomcruise.missy.v2.rememberedTerm
+import com.toptomcruise.missy.v2.snoozedUntilOrNull
+
+/**
+ * 本機金庫唯一的寫入點：Repository 不直接碰 SQL，畫面也不碰資料庫。
+ * 原型訊息以 proto JSON 存進 payload_json，避免為每個契約欄位手寫一份 Kotlin 資料類別；
+ * 需要查詢的欄位（到期、狀態、版本）才拉成獨立欄位。
+ */
+class Vault(
+    private val db: MissyDatabase,
+    private val clock: Clock = Clock.System,
+) {
+    val queries get() = db.vaultQueries
+    private val q get() = db.vaultQueries
+
+    // ---------------------------------------------------------------- 錄音場次與分段
+
+    fun saveSession(session: SessionRow) {
+        q.insertRecordingSession(
+            recording_id = session.recording_id,
+            workspace_id = session.workspace_id,
+            device_id = session.device_id,
+            meeting_id = session.meeting_id,
+            brand_id = session.brand_id,
+            started_at = session.started_at,
+            ended_at = session.ended_at,
+            duration_ms = session.duration_ms,
+            segment_count = session.segment_count,
+            consent_version = session.consent_version,
+            audio_expires_at = session.audio_expires_at,
+            transcript_expires_at = session.transcript_expires_at,
+            interrupted_at = session.interrupted_at,
+        )
+    }
+
+    fun finishSession(recordingId: String, endedAt: Long?, durationMs: Long, segmentCount: Int, interruptedAt: Long?) {
+        q.finishRecordingSession(
+            ended_at = endedAt,
+            duration_ms = durationMs,
+            segment_count = segmentCount.toLong(),
+            interrupted_at = interruptedAt,
+            recording_id = recordingId,
+        )
+    }
+
+    fun session(recordingId: String): SessionRow? = q.selectRecordingSession(recordingId).executeAsOneOrNull()
+
+    fun latestSession(): SessionRow? = q.selectLatestRecordingSession().executeAsOneOrNull()
+
+    fun interruptedSession(): SessionRow? = q.selectInterruptedRecordingSession().executeAsOneOrNull()
+
+    fun expiredAudioSessions(nowMs: Long): List<SessionRow> = q.selectExpiredAudioSessions(nowMs).executeAsList()
+
+    fun expiredTranscriptSessions(nowMs: Long): List<SessionRow> = q.selectExpiredTranscriptSessions(nowMs).executeAsList()
+
+    fun saveSegment(segment: SegmentRow) {
+        q.insertRecordingSegment(
+            recording_id = segment.recording_id,
+            idx = segment.idx,
+            start_ms = segment.start_ms,
+            end_ms = segment.end_ms,
+            file_path = segment.file_path,
+            local_digest = segment.local_digest,
+            state = segment.state,
+            attempts = segment.attempts,
+            failure = segment.failure,
+            transcribed_at = segment.transcribed_at,
+            audio_removed = segment.audio_removed,
+        )
+    }
+
+    fun segments(recordingId: String): List<SegmentRow> = q.selectRecordingSegments(recordingId).executeAsList()
+
+    fun segment(recordingId: String, index: Int): SegmentRow? =
+        q.selectRecordingSegment(recordingId, index.toLong()).executeAsOneOrNull()
+
+    fun updateSegment(
+        recordingId: String,
+        index: Int,
+        state: String,
+        attempts: Int,
+        failure: String?,
+        transcribedAt: Long?,
+        audioRemoved: Boolean,
+    ) {
+        q.updateSegmentState(
+            state = state,
+            attempts = attempts.toLong(),
+            failure = failure,
+            transcribed_at = transcribedAt,
+            audio_removed = if (audioRemoved) 1 else 0,
+            recording_id = recordingId,
+            idx = index.toLong(),
+        )
+    }
+
+    // ---------------------------------------------------------------- 給畫面的 Flow（只讀這裡，畫面不碰 SQL）
+
+    fun latestSessionFlow(): Flow<SessionRow?> = q.selectLatestRecordingSession().asFlow().mapToOneOrNull(Dispatchers.IO)
+
+    fun sessionFlow(recordingId: String): Flow<SessionRow?> =
+        q.selectRecordingSession(recordingId).asFlow().mapToOneOrNull(Dispatchers.IO)
+
+    fun interruptedSessionFlow(): Flow<SessionRow?> =
+        q.selectInterruptedRecordingSession().asFlow().mapToOneOrNull(Dispatchers.IO)
+
+    fun segmentsFlow(recordingId: String): Flow<List<SegmentRow>> =
+        q.selectRecordingSegments(recordingId).asFlow().mapToList(Dispatchers.IO)
+
+    fun transcriptLinesFlow(recordingId: String): Flow<List<TranscriptLineRow>> =
+        q.selectTranscriptLines(recordingId).asFlow().mapToList(Dispatchers.IO)
+
+    fun transcriptMetaFlow(recordingId: String): Flow<Transcript_meta?> =
+        q.selectTranscriptMeta(recordingId).asFlow().mapToOneOrNull(Dispatchers.IO)
+
+    fun latestDraftFlow(): Flow<DraftRow?> = q.selectLatestDraft().asFlow().mapToOneOrNull(Dispatchers.IO)
+
+    fun draftFlow(draftId: String): Flow<DraftRow?> = q.selectDraft(draftId).asFlow().mapToOneOrNull(Dispatchers.IO)
+
+    fun lettersFlow(draftId: String): Flow<List<LetterRow>> =
+        q.selectLettersForDraft(draftId).asFlow().mapToList(Dispatchers.IO)
+
+    fun todosFlow(draftId: String): Flow<List<TodoRow>> =
+        q.selectTodoCardsForDraft(draftId).asFlow().mapToList(Dispatchers.IO)
+
+    fun pendingFlow(draftId: String): Flow<List<PendingRow>> =
+        q.selectPendingQuestionsForDraft(draftId).asFlow().mapToList(Dispatchers.IO)
+
+    fun suggestionsFlow(draftId: String): Flow<List<com.toptomcruise.missy.v2.data.db.Suggestion>> =
+        q.selectSuggestionsForDraft(draftId).asFlow().mapToList(Dispatchers.IO)
+
+    fun speakerNamesFlow(recordingId: String): Flow<List<Speaker_name>> =
+        q.selectSpeakerNames(recordingId).asFlow().mapToList(Dispatchers.IO)
+
+    fun mutationsFlow(): Flow<List<MutationRow>> = q.selectMutations().asFlow().mapToList(Dispatchers.IO)
+
+    fun processingFlow(recordingId: String): Flow<ProcessingRow?> =
+        q.selectProcessingState(recordingId).asFlow().mapToOneOrNull(Dispatchers.IO)
+
+    fun termsFlow(): Flow<List<Remembered_term>> = q.selectRememberedTerms().asFlow().mapToList(Dispatchers.IO)
+
+    // ---------------------------------------------------------------- 正式逐字稿
+
+    fun transcriptLines(recordingId: String): List<TranscriptLineRow> = q.selectTranscriptLines(recordingId).executeAsList()
+
+    fun appendTranscriptLine(
+        recordingId: String,
+        ordinal: Int,
+        segmentIndex: Int,
+        speakerLabel: String,
+        startMs: Long,
+        endMs: Long,
+        text: String,
+    ) {
+        q.insertTranscriptLine(
+            recording_id = recordingId,
+            ordinal = ordinal.toLong(),
+            segment_index = segmentIndex.toLong(),
+            speaker_label = speakerLabel,
+            start_ms = startMs,
+            end_ms = endMs,
+            text = text,
+            human_edited = 0,
+        )
+    }
+
+    /** 人改過的句子不因重轉而被蓋掉（D11T：只改這句，不送雲端）。 */
+    fun editTranscriptLine(recordingId: String, ordinal: Int, text: String) {
+        q.updateTranscriptLineText(text = text, recording_id = recordingId, ordinal = ordinal.toLong())
+    }
+
+    fun renameSpeaker(recordingId: String, speakerLabel: String, displayName: String) {
+        q.insertSpeakerName(recordingId, speakerLabel, displayName)
+    }
+
+    fun speakerNames(recordingId: String): Map<String, String> =
+        q.selectSpeakerNames(recordingId).executeAsList().associate { it.speaker_label to it.display_name }
+
+    fun missingRanges(recordingId: String): String = q.selectTranscriptMeta(recordingId).executeAsOneOrNull()?.missing_ranges ?: ""
+
+    fun saveTranscriptMeta(recordingId: String, durationMs: Long, segmentCount: Int, missingRanges: String, completedAt: Long?) {
+        q.insertTranscriptMeta(
+            recording_id = recordingId,
+            duration_ms = durationMs,
+            segment_count = segmentCount.toLong(),
+            missing_ranges = missingRanges,
+            completed_at = completedAt,
+        )
+    }
+
+    fun deleteTranscript(recordingId: String) {
+        q.transaction {
+            q.deleteTranscriptLines(recordingId)
+            q.deleteTranscriptMeta(recordingId)
+        }
+    }
+
+    // ---------------------------------------------------------------- 記住的詞
+
+    fun rememberTerm(original: String, replacement: String) {
+        q.insertRememberedTerm(original.trim(), replacement.trim(), clock.nowMs())
+    }
+
+    fun forgetTerm(original: String) {
+        q.deleteRememberedTerm(original)
+    }
+
+    /** 最近記住的先；上傳時超過 8 KB 就從這裡的尾端丟。 */
+    fun rememberedTerms(): List<RememberedTerm> =
+        q.selectRememberedTerms().executeAsList().map { rememberedTerm { original = it.original; replacement = it.replacement } }
+
+    // ---------------------------------------------------------------- 草稿與其投影
+
+    fun saveDraft(draft: Draft, fetchedAt: Long = clock.nowMs()) {
+        q.transaction {
+            q.insertDraft(
+                draft_id = draft.draftId,
+                workspace_id = draft.workspaceId,
+                recording_id = draft.recordingId,
+                revision = draft.revision,
+                state = draft.state.name,
+                read_at = draft.readAtOrNull?.let { ProtoJson.write(it) },
+                summary_json = ProtoJson.write(draft.summary),
+                framework_json = ProtoJson.write(draft.framework),
+                evidence_json = draft.evidenceList.joinToString(",") { ProtoJson.write(it) },
+                transcript_meta_json = ProtoJson.write(draft.transcript),
+                items_json = draft.itemsList.joinToString(",") { ProtoJson.write(it) },
+                brand_facts_json = draft.brandFactsList.joinToString(",") { ProtoJson.write(it) },
+                payload_json = ProtoJson.write(draft),
+                fetched_at = fetchedAt,
+            )
+            q.deleteLettersForDraft(draft.draftId)
+            for (letter in draft.lettersList) saveLetter(letter)
+            q.deleteTodoCardsForDraft(draft.draftId)
+            for (todo in draft.todosList) saveTodo(todo)
+            q.deletePendingQuestionsForDraft(draft.draftId)
+            for (pending in draft.pendingList) savePending(pending, localAnswer = "")
+            for (fact in draft.brandFactsList) saveBrandFact(fact)
+        }
+    }
+
+    fun draftRow(draftId: String): DraftRow? = q.selectDraft(draftId).executeAsOneOrNull()
+
+    fun draftForRecording(recordingId: String): DraftRow? = q.selectDraftForRecording(recordingId).executeAsOneOrNull()
+
+    fun latestDraft(): DraftRow? = q.selectLatestDraft().executeAsOneOrNull()
+
+    fun draft(draftId: String): Draft = draftRow(draftId)?.let { parseDraft(it.payload_json) } ?: error("找不到草稿 $draftId")
+
+    fun markDraftRead(draftId: String, readAtIso: String) {
+        q.updateDraftReadAt(read_at = readAtIso, draft_id = draftId)
+    }
+
+    fun letters(draftId: String): List<Letter> =
+        q.selectLettersForDraft(draftId).executeAsList().map { parseLetter(it.payload_json) }
+
+    fun letter(letterId: String): Letter? = q.selectLetter(letterId).executeAsOneOrNull()?.let { parseLetter(it.payload_json) }
+
+    /** 人改過的欄位整欄歸人；humans 這個集合是合併衝突時的唯一依據。 */
+    fun saveLetter(letter: Letter) {
+        val human = letter.ownershipList.filter { it.owner == com.toptomcruise.missy.v2.FieldOwner.FIELD_OWNER_HUMAN }.joinToString(",") { it.field.name }
+        q.insertLetter(
+            letter_id = letter.letterId,
+            draft_id = letter.draftId,
+            channel = letter.channel.name,
+            revision = letter.revision,
+            human_fields = human,
+            payload_json = ProtoJson.write(letter),
+        )
+    }
+
+    fun humanFields(letterId: String): Set<String> =
+        q.selectLetter(letterId).executeAsOneOrNull()?.human_fields?.split(",")?.filter { it.isNotEmpty() }?.toSet() ?: emptySet()
+
+    fun todos(draftId: String): List<TodoCard> =
+        q.selectTodoCardsForDraft(draftId).executeAsList().map { parseTodo(it.payload_json) }
+
+    fun saveTodo(todo: TodoCard) {
+        q.insertTodoCard(
+            todo_id = todo.todoId,
+            draft_id = todo.draftId,
+            state = todo.state.name,
+            snoozed_until = todo.snoozedUntilOrNull?.toEpochMs(),
+            revision = todo.revision,
+            payload_json = ProtoJson.write(todo),
+        )
+    }
+
+    fun todo(todoId: String): TodoCard? = q.selectTodoCard(todoId).executeAsOneOrNull()?.let { parseTodo(it.payload_json) }
+
+    fun pending(draftId: String): List<PendingQuestion> =
+        q.selectPendingQuestionsForDraft(draftId).executeAsList().map { parsePending(it.payload_json) }
+
+    fun pendingRows(draftId: String): List<PendingRow> = q.selectPendingQuestionsForDraft(draftId).executeAsList()
+
+    fun pendingRow(pendingId: String): PendingRow? = q.selectPendingQuestion(pendingId).executeAsOneOrNull()
+
+    fun savePending(pending: PendingQuestion, localAnswer: String) {
+        q.insertPendingQuestion(
+            pending_id = pending.pendingId,
+            draft_id = pending.draftId,
+            workspace_id = pending.workspaceId,
+            question_key = pending.questionKey,
+            status = pending.status.name,
+            revision = pending.revision,
+            local_answer = localAnswer,
+            payload_json = ProtoJson.write(pending),
+        )
+    }
+
+    fun updatePending(pendingId: String, status: PendingStatus, revision: Long, localAnswer: String) {
+        q.updatePendingQuestionState(
+            status = status.name,
+            revision = revision,
+            local_answer = localAnswer,
+            pending_id = pendingId,
+        )
+        val row = q.selectPendingQuestion(pendingId).executeAsOneOrNull() ?: return
+        q.insertPendingQuestion(
+            pending_id = row.pending_id,
+            draft_id = row.draft_id,
+            workspace_id = row.workspace_id,
+            question_key = row.question_key,
+            status = status.name,
+            revision = revision,
+            local_answer = localAnswer,
+            payload_json = ProtoJson.write(
+                PendingQuestion.newBuilder().apply { ProtoJson.parseInto(row.payload_json, this) }
+                    .setStatus(status)
+                    .setRevision(revision)
+                    .build(),
+            ),
+        )
+    }
+
+    fun saveBrandFact(fact: BrandFact) {
+        q.insertBrandFact(
+            brand_fact_id = fact.brandFactId,
+            workspace_id = fact.workspaceId,
+            brand_id = fact.brandId,
+            pending_id = fact.pendingId,
+            text = fact.text,
+            created_at = fact.createdAtOrNull?.toEpochMs() ?: clock.nowMs(),
+        )
+    }
+
+    fun brandFacts(draftId: String): List<BrandFactRow> = q.selectBrandFactsForDraft(draftId).executeAsList()
+
+    fun saveSuggestion(suggestion: Suggestion) {
+        val draftId = letter(suggestion.letterId)?.draftId ?: ""
+        q.insertSuggestion(
+            suggestion_id = suggestion.suggestionId,
+            letter_id = suggestion.letterId,
+            draft_id = draftId,
+            state = suggestion.state.name,
+            payload_json = ProtoJson.write(suggestion),
+        )
+    }
+
+    fun suggestions(letterId: String): List<Suggestion> =
+        q.selectSuggestionsForLetter(letterId).executeAsList().map {
+            Suggestion.newBuilder().also { builder -> ProtoJson.parseInto(it.payload_json, builder) }.build()
+        }
+
+    fun suggestion(suggestionId: String): Suggestion? =
+        q.selectSuggestion(suggestionId).executeAsOneOrNull()?.let {
+            Suggestion.newBuilder().also { builder -> ProtoJson.parseInto(it.payload_json, builder) }.build()
+        }
+
+    fun suggestionDraftId(suggestionId: String): String? = q.selectSuggestion(suggestionId).executeAsOneOrNull()?.draft_id
+
+    fun letterDraftId(letterId: String): String? = q.selectLetter(letterId).executeAsOneOrNull()?.draft_id
+
+    fun todoDraftId(todoId: String): String? = q.selectTodoCard(todoId).executeAsOneOrNull()?.draft_id
+
+    fun pendingDraftId(pendingId: String): String? = q.selectPendingQuestion(pendingId).executeAsOneOrNull()?.draft_id
+
+    // ---------------------------------------------------------------- 待決 mutation 與回執
+
+    fun insertMutation(mutation: PendingMutation) {
+        q.insertMutation(
+            client_mutation_id = mutation.clientMutationId,
+            entity_id = mutation.entityId,
+            kind = mutation.kind.name,
+            field_ = mutation.field,
+            base_revision = mutation.baseRevision,
+            body_json = mutation.bodyJson,
+            not_before = mutation.notBefore,
+            status = mutation.status.name,
+            attempts = mutation.attempts.toLong(),
+            last_error = mutation.lastError,
+            pre_image_json = mutation.preImageJson,
+            created_at = mutation.createdAt,
+        )
+    }
+
+    fun mutations(): List<PendingMutation> = q.selectMutations().executeAsList().map { it.toDomain() }
+
+    fun mutation(id: String): PendingMutation? = q.selectMutation(id).executeAsOneOrNull()?.toDomain()
+
+    fun deleteMutation(id: String) {
+        q.deleteMutation(id)
+    }
+
+    fun noteMutationAttempt(id: String, attempts: Int, error: String?) {
+        q.noteMutationAttempt(attempts.toLong(), error, id)
+    }
+
+    fun insertReceipt(id: String, receiptJson: String, status: String, revision: Long, appliedAt: Long) {
+        q.insertReceipt(id, receiptJson, status, revision, appliedAt)
+    }
+
+    fun receipt(id: String): ReceiptRow? = q.selectReceipt(id).executeAsOneOrNull()
+
+    // ---------------------------------------------------------------- 設定與處理進度
+
+    fun putSetting(key: String, value: String) = q.putSetting(key, value)
+
+    fun setting(key: String): String? = q.selectSetting(key).executeAsOneOrNull()
+
+    fun putProcessing(recordingId: String, phase: String, detail: String) {
+        q.putProcessingState(recordingId, phase, detail, clock.nowMs())
+    }
+
+    fun processing(recordingId: String): ProcessingRow? = q.selectProcessingState(recordingId).executeAsOneOrNull()
+
+    fun latestProcessing(): ProcessingRow? = q.selectLatestProcessingState().executeAsOneOrNull()
+
+    // ---------------------------------------------------------------- proto JSON
+
+    private fun parseDraft(json: String): Draft = Draft.newBuilder().also { ProtoJson.parseInto(json, it) }.build()
+
+    private fun parseLetter(json: String): Letter = Letter.newBuilder().also { ProtoJson.parseInto(json, it) }.build()
+
+    private fun parseTodo(json: String): TodoCard = TodoCard.newBuilder().also { ProtoJson.parseInto(json, it) }.build()
+
+    private fun parsePending(json: String): PendingQuestion =
+        PendingQuestion.newBuilder().also { ProtoJson.parseInto(json, it) }.build()
+
+    private fun MutationRow.toDomain(): PendingMutation = PendingMutation(
+        clientMutationId = client_mutation_id,
+        entityId = entity_id,
+        kind = MutationKind.valueOf(kind),
+        field = field_,
+        baseRevision = base_revision,
+        bodyJson = body_json,
+        notBefore = not_before,
+        status = MutationStatus.valueOf(status),
+        attempts = attempts.toInt(),
+        lastError = last_error,
+        preImageJson = pre_image_json,
+        createdAt = created_at,
+    )
+}

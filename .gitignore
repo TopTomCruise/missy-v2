@@ -26,3 +26,6 @@ build/
 captures/
 *.apk
 *.aab
+
+# Kotlin property-test scratch
+.jqwik-database

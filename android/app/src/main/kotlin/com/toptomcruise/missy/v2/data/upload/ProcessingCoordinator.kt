@@ -1,0 +1,211 @@
+package com.toptomcruise.missy.v2.data.upload
+
+import com.toptomcruise.missy.v2.Draft
+import com.toptomcruise.missy.v2.TimeRange
+import com.toptomcruise.missy.v2.data.db.Vault
+import com.toptomcruise.missy.v2.data.net.CloudApi
+import com.toptomcruise.missy.v2.data.net.ApiException
+import com.toptomcruise.missy.v2.data.time.Clock
+import com.toptomcruise.missy.v2.timeRange
+
+sealed class ProcessOutcome {
+    data class Ready(val draft: Draft) : ProcessOutcome()
+    data object Retry : ProcessOutcome()
+    data class Failed(val phase: String, val detail: String) : ProcessOutcome()
+    data object NothingToDo : ProcessOutcome()
+}
+
+/**
+ * C1～C8 的資料推進：逐段上傳 → 本機組正式逐字稿 → 送雲端整理成草稿。
+ * 網路錯與 5xx 交給 WorkManager 指數退避重試；每段仍最多 3 次（C3 才問使用者）。
+ */
+class ProcessingCoordinator(
+    private val vault: Vault,
+    private val api: CloudApi,
+    private val uploader: SegmentUploader,
+    private val clock: Clock = Clock.System,
+    private val onDraftReady: (Draft) -> Unit = {},
+) {
+    suspend fun process(recordingId: String): ProcessOutcome {
+        val session = vault.session(recordingId) ?: return ProcessOutcome.NothingToDo
+        vault.putProcessing(recordingId, PHASE_UPLOADING, "")
+        var retry = false
+        for (segment in vault.segments(recordingId)) {
+            when (segment.state) {
+                PHASE_TRANSCRIBED, PHASE_SKIPPED -> continue
+                PHASE_FAILED -> continue
+            }
+            when (val outcome = uploader.upload(segment)) {
+                is UploadOutcome.Transcribed -> {
+                    if (outcome.text != null || outcome.lines.isNotEmpty()) appendLines(recordingId, segment.idx.toInt(), outcome)
+                    vault.updateSegment(
+                        recordingId = recordingId,
+                        index = segment.idx.toInt(),
+                        state = PHASE_TRANSCRIBED,
+                        attempts = segment.attempts.toInt() + 1,
+                        failure = null,
+                        transcribedAt = clock.nowMs(),
+                        audioRemoved = segment.audio_removed == 1L,
+                    )
+                }
+                is UploadOutcome.Failed -> {
+                    val attempts = segment.attempts.toInt() + 1
+                    if (outcome.retryable && UploadRetry.canRetry(attempts)) {
+                        vault.updateSegment(
+                            recordingId = recordingId,
+                            index = segment.idx.toInt(),
+                            state = PHASE_LOCAL,
+                            attempts = attempts,
+                            failure = outcome.failure,
+                            transcribedAt = null,
+                            audioRemoved = segment.audio_removed == 1L,
+                        )
+                        retry = true
+                    } else {
+                        vault.updateSegment(
+                            recordingId = recordingId,
+                            index = segment.idx.toInt(),
+                            state = PHASE_FAILED,
+                            attempts = attempts,
+                            failure = outcome.failure,
+                            transcribedAt = null,
+                            audioRemoved = segment.audio_removed == 1L,
+                        )
+                    }
+                }
+            }
+        }
+        val segments = vault.segments(recordingId)
+        val failed = segments.any { it.state == PHASE_FAILED }
+        writeMeta(recordingId, segments, session.duration_ms)
+        if (retry) {
+            vault.putProcessing(recordingId, PHASE_UPLOADING, "retrying")
+            return ProcessOutcome.Retry
+        }
+        if (failed && segments.none { it.state == PHASE_LOCAL }) {
+            // C3：等使用者選「重試這段」或「略過這段繼續」；不要自動送一份缺段的草稿。
+            vault.putProcessing(recordingId, PHASE_FAILED, SEGMENT_FAILED)
+            return ProcessOutcome.Failed(PHASE_FAILED, SEGMENT_FAILED)
+        }
+        vault.draftForRecording(recordingId)?.let { existing ->
+            vault.putProcessing(recordingId, PHASE_READY, existing.draft_id)
+            return ProcessOutcome.Ready(vault.draft(existing.draft_id))
+        }
+
+        vault.putProcessing(recordingId, PHASE_DRAFTING, "")
+        val transcript = transcriptText(recordingId)
+        if (transcript.isEmpty()) {
+            vault.putProcessing(recordingId, PHASE_FAILED, DRAFT_EMPTY_TRANSCRIPT)
+            return ProcessOutcome.Failed(PHASE_FAILED, DRAFT_EMPTY_TRANSCRIPT)
+        }
+        return try {
+            val draft = api.createDraft(
+                recordingId = recordingId,
+                brandId = session.brand_id,
+                transcript = transcript,
+                durationMs = session.duration_ms,
+                segmentCount = segments.size,
+                missingRanges = missingRanges(recordingId, segments),
+            )
+            vault.saveDraft(draft)
+            vault.putProcessing(recordingId, PHASE_READY, draft.draftId)
+            onDraftReady(draft)
+            ProcessOutcome.Ready(draft)
+        } catch (error: ApiException) {
+            if (error.isUnauthorized) throw error
+            if (error.isQuota) {
+                vault.putProcessing(recordingId, PHASE_QUOTA, error.resetsAt ?: "")
+                ProcessOutcome.Failed(PHASE_QUOTA, error.resetsAt ?: "")
+            } else if (error.retryable) {
+                vault.putProcessing(recordingId, PHASE_DRAFTING, error.code)
+                ProcessOutcome.Retry
+            } else {
+                vault.putProcessing(recordingId, PHASE_FAILED, error.code)
+                ProcessOutcome.Failed(PHASE_FAILED, error.code)
+            }
+        }
+    }
+
+    fun retrySegment(recordingId: String, index: Int) {
+        vault.updateSegment(
+            recordingId = recordingId,
+            index = index,
+            state = PHASE_LOCAL,
+            attempts = 0,
+            failure = null,
+            transcribedAt = null,
+            audioRemoved = vault.segment(recordingId, index)?.audio_removed == 1L,
+        )
+        vault.putProcessing(recordingId, PHASE_UPLOADING, "")
+    }
+
+    fun skipSegment(recordingId: String, index: Int) {
+        val segment = vault.segment(recordingId, index) ?: return
+        vault.updateSegment(
+            recordingId = recordingId,
+            index = index,
+            state = PHASE_SKIPPED,
+            attempts = segment.attempts.toInt(),
+            failure = segment.failure,
+            transcribedAt = null,
+            audioRemoved = segment.audio_removed == 1L,
+        )
+        writeMeta(recordingId, vault.segments(recordingId), vault.session(recordingId)?.duration_ms ?: 0)
+        vault.putProcessing(recordingId, PHASE_UPLOADING, "")
+    }
+
+    private fun appendLines(recordingId: String, segmentIndex: Int, outcome: UploadOutcome.Transcribed) {
+        var ordinal = (vault.transcriptLines(recordingId).maxOfOrNull { it.ordinal } ?: -1) + 1
+        for (line in outcome.lines) {
+            vault.appendTranscriptLine(
+                recordingId = recordingId,
+                ordinal = ordinal.toInt(),
+                segmentIndex = segmentIndex,
+                speakerLabel = line.speakerLabel,
+                startMs = line.startMs,
+                endMs = line.endMs,
+                text = line.text,
+            )
+            ordinal++
+        }
+    }
+
+    private fun transcriptText(recordingId: String): String =
+        vault.transcriptLines(recordingId).joinToString("\n") { it.text }
+
+    private fun writeMeta(recordingId: String, segments: List<com.toptomcruise.missy.v2.data.db.Recording_segment>, durationMs: Long) {
+        vault.saveTranscriptMeta(
+            recordingId = recordingId,
+            durationMs = durationMs,
+            segmentCount = segments.size,
+            missingRanges = missingRanges(recordingId, segments).joinToString(",") { "${it.startMs}:${it.endMs}" },
+            completedAt = clock.nowMs(),
+        )
+    }
+
+    /**
+     * 略過或缺字（雲端已轉過但正文拿不回來）的段落都要留洞，D4 才有虛線框。
+     * 用「這一段有沒有逐字行」判斷，而不是只看狀態，才不會把拿不回來的正文當成有內容。
+     */
+    private fun missingRanges(
+        recordingId: String,
+        segments: List<com.toptomcruise.missy.v2.data.db.Recording_segment>,
+    ): List<TimeRange> {
+        val covered = vault.transcriptLines(recordingId).map { it.segment_index }.toSet()
+        return segments.filter { it.state == PHASE_SKIPPED || it.idx !in covered }
+            .map { timeRange { startMs = it.start_ms; endMs = it.end_ms } }
+    }
+
+    companion object {
+        const val PHASE_LOCAL = "SEGMENT_STATE_LOCAL"
+        const val PHASE_TRANSCRIBED = "SEGMENT_STATE_TRANSCRIBED"
+        const val PHASE_FAILED = "SEGMENT_STATE_FAILED"
+        const val PHASE_SKIPPED = "SEGMENT_STATE_SKIPPED"
+        const val PHASE_UPLOADING = "UPLOADING"
+        const val PHASE_DRAFTING = "DRAFTING"
+        const val PHASE_READY = "READY"
+        const val PHASE_QUOTA = "QUOTA"
+        const val SEGMENT_FAILED = "segment_failed"
+        const val DRAFT_EMPTY_TRANSCRIPT = "empty_transcript"
+    }
+}
