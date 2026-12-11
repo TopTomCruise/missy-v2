@@ -16,7 +16,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file missy/v2/pending.proto.
  */
 export const file_missy_v2_pending: GenFile = /*@__PURE__*/
-  fileDesc("ChZtaXNzeS92Mi9wZW5kaW5nLnByb3RvEghtaXNzeS52MiLlAQoPUGVuZGluZ1F1ZXN0aW9uEhQKDHdvcmtzcGFjZV9pZBgBIAEoCRISCgpwZW5kaW5nX2lkGAIgASgJEhAKCGRyYWZ0X2lkGAMgASgJEg4KBnJlYXNvbhgEIAEoCRI0ChJuZWFyZXN0X3NvdXJjZV9yZWYYBSABKAsyGC5taXNzeS52Mi5Mb2NhbFNvdXJjZVJlZhInCgZzdGF0dXMYBiABKA4yFy5taXNzeS52Mi5QZW5kaW5nU3RhdHVzEhUKDWJyYW5kX2ZhY3RfaWQYByABKAkSEAoIcmV2aXNpb24YCCABKAMihQEKDVBlbmRpbmdBbnN3ZXISJwoIbXV0YXRpb24YASABKAsyFS5taXNzeS52Mi5NdXRhdGlvblJlZhISCgpwZW5kaW5nX2lkGAIgASgJEikKBGtpbmQYAyABKA4yGy5taXNzeS52Mi5QZW5kaW5nQW5zd2VyS2luZBIMCgR0ZXh0GAQgASgJIpwBCglCcmFuZEZhY3QSFAoMd29ya3NwYWNlX2lkGAEgASgJEhUKDWJyYW5kX2ZhY3RfaWQYAiABKAkSEAoIYnJhbmRfaWQYAyABKAkSDAoEdGV4dBgEIAEoCRISCgpwZW5kaW5nX2lkGAUgASgJEi4KCmNyZWF0ZWRfYXQYBiABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wKocBCg1QZW5kaW5nU3RhdHVzEh4KGlBFTkRJTkdfU1RBVFVTX1VOU1BFQ0lGSUVEEAASFwoTUEVORElOR19TVEFUVVNfT1BFThABEhsKF1BFTkRJTkdfU1RBVFVTX0FOU1dFUkVEEAISIAocUEVORElOR19TVEFUVVNfTk9UX0RJU0NVU1NFRBADKp4BChFQZW5kaW5nQW5zd2VyS2luZBIjCh9QRU5ESU5HX0FOU1dFUl9LSU5EX1VOU1BFQ0lGSUVEEAASHwobUEVORElOR19BTlNXRVJfS0lORF9DT05GSVJNEAESHAoYUEVORElOR19BTlNXRVJfS0lORF9URVhUEAISJQohUEVORElOR19BTlNXRVJfS0lORF9OT1RfRElTQ1VTU0VEEANCcAofY29tLnRvcHRvbWNydWlzZS5taXNzeS5taXNzeS52MkIMUGVuZGluZ1Byb3RvUAGiAgNNWFiqAghNaXNzeS5WMsoCCE1pc3N5XFYy4gIUTWlzc3lcVjJcR1BCTWV0YWRhdGHqAglNaXNzeTo6VjJiBnByb3RvMw", [file_google_protobuf_timestamp, file_missy_v2_local_source, file_missy_v2_mutation]);
+  fileDesc("ChZtaXNzeS92Mi9wZW5kaW5nLnByb3RvEghtaXNzeS52MiL7AQoPUGVuZGluZ1F1ZXN0aW9uEhQKDHdvcmtzcGFjZV9pZBgBIAEoCRISCgpwZW5kaW5nX2lkGAIgASgJEhAKCGRyYWZ0X2lkGAMgASgJEg4KBnJlYXNvbhgEIAEoCRI0ChJuZWFyZXN0X3NvdXJjZV9yZWYYBSABKAsyGC5taXNzeS52Mi5Mb2NhbFNvdXJjZVJlZhInCgZzdGF0dXMYBiABKA4yFy5taXNzeS52Mi5QZW5kaW5nU3RhdHVzEhUKDWJyYW5kX2ZhY3RfaWQYByABKAkSEAoIcmV2aXNpb24YCCABKAMSFAoMcXVlc3Rpb25fa2V5GAkgASgJIoUBCg1QZW5kaW5nQW5zd2VyEicKCG11dGF0aW9uGAEgASgLMhUubWlzc3kudjIuTXV0YXRpb25SZWYSEgoKcGVuZGluZ19pZBgCIAEoCRIpCgRraW5kGAMgASgOMhsubWlzc3kudjIuUGVuZGluZ0Fuc3dlcktpbmQSDAoEdGV4dBgEIAEoCSKKAQoaUGVuZGluZ1F1ZXN0aW9uU3VwcHJlc3Npb24SFAoMd29ya3NwYWNlX2lkGAEgASgJEhAKCGJyYW5kX2lkGAIgASgJEhQKDHF1ZXN0aW9uX2tleRgDIAEoCRIuCgpjcmVhdGVkX2F0GAQgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcCKcAQoJQnJhbmRGYWN0EhQKDHdvcmtzcGFjZV9pZBgBIAEoCRIVCg1icmFuZF9mYWN0X2lkGAIgASgJEhAKCGJyYW5kX2lkGAMgASgJEgwKBHRleHQYBCABKAkSEgoKcGVuZGluZ19pZBgFIAEoCRIuCgpjcmVhdGVkX2F0GAYgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcCqrAQoNUGVuZGluZ1N0YXR1cxIeChpQRU5ESU5HX1NUQVRVU19VTlNQRUNJRklFRBAAEhcKE1BFTkRJTkdfU1RBVFVTX09QRU4QARIbChdQRU5ESU5HX1NUQVRVU19BTlNXRVJFRBACEiAKHFBFTkRJTkdfU1RBVFVTX05PVF9ESVNDVVNTRUQQAxIiCh5QRU5ESU5HX1NUQVRVU19ORVZFUl9BU0tfQUdBSU4QBCrHAQoRUGVuZGluZ0Fuc3dlcktpbmQSIwofUEVORElOR19BTlNXRVJfS0lORF9VTlNQRUNJRklFRBAAEh8KG1BFTkRJTkdfQU5TV0VSX0tJTkRfQ09ORklSTRABEhwKGFBFTkRJTkdfQU5TV0VSX0tJTkRfVEVYVBACEiUKIVBFTkRJTkdfQU5TV0VSX0tJTkRfTk9UX0RJU0NVU1NFRBADEicKI1BFTkRJTkdfQU5TV0VSX0tJTkRfTkVWRVJfQVNLX0FHQUlOEARCcAofY29tLnRvcHRvbWNydWlzZS5taXNzeS5taXNzeS52MkIMUGVuZGluZ1Byb3RvUAGiAgNNWFiqAghNaXNzeS5WMsoCCE1pc3N5XFYy4gIUTWlzc3lcVjJcR1BCTWV0YWRhdGHqAglNaXNzeTo6VjJiBnByb3RvMw", [file_google_protobuf_timestamp, file_missy_v2_local_source, file_missy_v2_mutation]);
 
 /**
  * 待查是「Missy 不確定、需要你補」的那一格。reason 寫成白話，手機直接顯示；
@@ -70,6 +70,13 @@ export type PendingQuestion = Message<"missy.v2.PendingQuestion"> & {
    * @generated from field: int64 revision = 8;
    */
   revision: bigint;
+
+  /**
+   * 同一題跨場不變（例：budget_owner）；抑制用 brand_id + 這個 key
+   *
+   * @generated from field: string question_key = 9;
+   */
+  questionKey: string;
 };
 
 /**
@@ -101,7 +108,8 @@ export type PendingAnswer = Message<"missy.v2.PendingAnswer"> & {
   kind: PendingAnswerKind;
 
   /**
-   * 要存成品牌事實的那一句；CONFIRM 帶目前那句，TEXT 帶你改的內容，NOT_DISCUSSED 留空
+   * 要存成品牌事實的那一句；CONFIRM 帶目前那句，TEXT 帶你改的內容；
+   * NOT_DISCUSSED／NEVER_ASK_AGAIN 留空。
    *
    * @generated from field: string text = 4;
    */
@@ -116,8 +124,44 @@ export const PendingAnswerSchema: GenMessage<PendingAnswer> = /*@__PURE__*/
   messageDesc(file_missy_v2_pending, 1);
 
 /**
+ * 「不用再問」的抑制範圍：同一個 workspace、同一個品牌、同一題。
+ * 只影響之後的待查產生，不寫成品牌負面事實；換品牌或換題目照常問。
+ *
+ * @generated from message missy.v2.PendingQuestionSuppression
+ */
+export type PendingQuestionSuppression = Message<"missy.v2.PendingQuestionSuppression"> & {
+  /**
+   * @generated from field: string workspace_id = 1;
+   */
+  workspaceId: string;
+
+  /**
+   * @generated from field: string brand_id = 2;
+   */
+  brandId: string;
+
+  /**
+   * @generated from field: string question_key = 3;
+   */
+  questionKey: string;
+
+  /**
+   * @generated from field: google.protobuf.Timestamp created_at = 4;
+   */
+  createdAt?: Timestamp | undefined;
+};
+
+/**
+ * Describes the message missy.v2.PendingQuestionSuppression.
+ * Use `create(PendingQuestionSuppressionSchema)` to create a new message.
+ */
+export const PendingQuestionSuppressionSchema: GenMessage<PendingQuestionSuppression> = /*@__PURE__*/
+  messageDesc(file_missy_v2_pending, 2);
+
+/**
  * 你補的內容只存這一份；摘要、MEDDIC、信稿都靠 pending_id 指回來，不各自複製，
- * 所以同一筆待查在三處會同時變成已補（D3S）。「這場沒談到」不建立事實。
+ * 所以同一筆待查在三處會同時變成已補（D3S）。
+ * 「這場沒談到」與「不用再問」都不建立事實，也不記成負面事實（Q4）。
  * MEDDIC 的補充說明也寫在這裡，pending_id 留空。
  * T1 只存你親手寫的；Missy 自己抽的事實不寫進來。
  *
@@ -160,7 +204,7 @@ export type BrandFact = Message<"missy.v2.BrandFact"> & {
  * Use `create(BrandFactSchema)` to create a new message.
  */
 export const BrandFactSchema: GenMessage<BrandFact> = /*@__PURE__*/
-  messageDesc(file_missy_v2_pending, 2);
+  messageDesc(file_missy_v2_pending, 3);
 
 /**
  * @generated from enum missy.v2.PendingStatus
@@ -186,11 +230,18 @@ export enum PendingStatus {
   ANSWERED = 2,
 
   /**
-   * 選了「這場沒談到」
+   * 選了「這場沒談到」：只代表這一場，下一場可再問
    *
    * @generated from enum value: PENDING_STATUS_NOT_DISCUSSED = 3;
    */
   NOT_DISCUSSED = 3,
+
+  /**
+   * 選了「不用再問」：這個品牌這一題之後不再問
+   *
+   * @generated from enum value: PENDING_STATUS_NEVER_ASK_AGAIN = 4;
+   */
+  NEVER_ASK_AGAIN = 4,
 }
 
 /**
@@ -223,15 +274,19 @@ export enum PendingAnswerKind {
   TEXT = 2,
 
   /**
-   * 只把待查收掉，不建立品牌事實。
-   * TODO(Tom) 「這場沒談到」要不要記成負面事實（下次別再問同一題）？
-   *   選項 1：不記。下次仍可能再問，但雲端沒有多一份推測。
-   *   選項 2：記成 negative BrandFact。下次不問，但品牌資料會出現「未提及」的推測欄位。
-   *   選項 3：只在同一場草稿內標記，不跨場沿用。折衷，成本是要多一個欄位說明範圍。
+   * 這場沒談到：只代表這一場，下一場可以再問；不建事實、不抑制
    *
    * @generated from enum value: PENDING_ANSWER_KIND_NOT_DISCUSSED = 3;
    */
   NOT_DISCUSSED = 3,
+
+  /**
+   * Q4 定案：業務判斷這題不重要。抑制範圍是「這個品牌 + 這一題」，之後同品牌不再成為待查；
+   * 不記成負面事實，也不影響其他品牌或其他題。
+   *
+   * @generated from enum value: PENDING_ANSWER_KIND_NEVER_ASK_AGAIN = 4;
+   */
+  NEVER_ASK_AGAIN = 4,
 }
 
 /**

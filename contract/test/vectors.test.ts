@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { equals, fromJson } from "@bufbuild/protobuf";
+import { equals, fromJson, toJson } from "@bufbuild/protobuf";
 
 import { ReceiptSchema, ReceiptStatus, UndoWindowSchema } from "../gen/ts/missy/v2/mutation_pb.js";
 import {
@@ -17,8 +17,15 @@ import {
 } from "../gen/ts/missy/v2/letter_pb.js";
 import { SuggestionOrigin, SuggestionSchema, SuggestionState } from "../gen/ts/missy/v2/suggestion_pb.js";
 import { SuppressionReason } from "../gen/ts/missy/v2/card_pb.js";
-import { TodoActionKind, TodoActionSchema } from "../gen/ts/missy/v2/todo_pb.js";
-import { BrandFactSchema, PendingAnswerKind, PendingAnswerSchema } from "../gen/ts/missy/v2/pending_pb.js";
+import { TodoActionKind, TodoActionSchema, TodoCardSchema, TodoDueState } from "../gen/ts/missy/v2/todo_pb.js";
+import {
+  BrandFactSchema,
+  PendingAnswerKind,
+  PendingAnswerSchema,
+  PendingQuestionSchema,
+  PendingQuestionSuppressionSchema,
+  PendingStatus,
+} from "../gen/ts/missy/v2/pending_pb.js";
 import { SummaryPointSchema } from "../gen/ts/missy/v2/summarization_pb.js";
 import { FacetEvidenceSchema } from "../gen/ts/missy/v2/meddic_pb.js";
 import { ConsentRecordSchema } from "../gen/ts/missy/v2/consent_pb.js";
@@ -27,6 +34,7 @@ import {
   SourceAvailability,
   SourceAvailabilitySchema,
 } from "../gen/ts/missy/v2/local_source_pb.js";
+import { DraftSchema } from "../gen/ts/missy/v2/draft_pb.js";
 
 const VECTOR_DIR = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "vectors");
 const files = readdirSync(VECTOR_DIR).filter((file) => file.endsWith(".json")).sort();
@@ -160,4 +168,48 @@ test("換手機後保留摘要與 MEDDIC 的短摘錄，但不假裝能播放", 
   assert.equal(availability?.number, SourceAvailability.OTHER_DEVICE);
   assert.equal(vector.expect.audio_playable, false);
   assert.equal(vector.expect.full_transcript_available, false);
+});
+
+test("「不用再問」只抑制同品牌同題，不記負面事實", () => {
+  const vector = read("never-ask-again.json");
+  const question = fromJson(PendingQuestionSchema, vector.question);
+  const answer = fromJson(PendingAnswerSchema, vector.answer);
+  const answered = fromJson(PendingQuestionSchema, vector.answered_question);
+  const suppression = fromJson(PendingQuestionSuppressionSchema, vector.suppression);
+  const sameBrand = fromJson(DraftSchema, vector.next_meeting_same_brand);
+  const otherBrand = fromJson(DraftSchema, vector.next_meeting_other_brand);
+
+  assert.equal(question.questionKey, "budget_owner");
+  assert.equal(answer.kind, PendingAnswerKind.NEVER_ASK_AGAIN);
+  assert.equal(answered.status, PendingStatus.NEVER_ASK_AGAIN);
+  assert.equal(suppression.brandId, "brand_qinghe");
+  assert.equal(suppression.questionKey, question.questionKey);
+  assert.ok(
+    !sameBrand.pending.some((item) => item.questionKey === question.questionKey),
+    "同品牌同題不該再成為待查",
+  );
+  assert.ok(
+    sameBrand.pending.some((item) => item.questionKey === "quant_target"),
+    "同品牌其他題照常問",
+  );
+  assert.ok(
+    otherBrand.pending.some((item) => item.questionKey === question.questionKey),
+    "其他品牌同題照常問",
+  );
+  assert.equal(vector.expect.negative_brand_fact, false);
+});
+
+test("只有日期的期限，序列化後不帶時刻", () => {
+  const vector = read("todo-date-only.json");
+  const todo = fromJson(TodoCardSchema, vector.todo);
+
+  assert.equal(todo.due?.state, TodoDueState.FIXED);
+  assert.equal(todo.due?.dueDate, "2026-12-14");
+  assert.equal(todo.due?.dueAt, undefined, "只有日期時 due_at 不能有值");
+
+  const json = toJson(TodoCardSchema, todo) as unknown as { due?: Record<string, unknown> };
+  assert.equal(json.due?.dueDate, "2026-12-14");
+  assert.equal("dueAt" in (json.due ?? {}), false, "序列化後不能冒出 dueAt");
+  assert.equal(JSON.stringify(json).includes("09:00"), false, "不能硬塞早上九點");
+  assert.equal(vector.expect.reminder_time_in_contract, false);
 });

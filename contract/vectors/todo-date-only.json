@@ -1,0 +1,22 @@
+{
+  "name": "date-only-due-has-no-time",
+  "note": "只有日期的期限只帶 due_date（YYYY-MM-DD），due_at 不設；序列化後不能冒出時刻。當天早上提醒一次是手機端設定，不進契約。",
+  "todo": {
+    "workspace_id": "ws_qinghe",
+    "todo_id": "todo_qinghe_2",
+    "draft_id": "draft_qinghe_20261211",
+    "text": "整理 POS 欄位對照表寄給林經理",
+    "due": {
+      "state": "TODO_DUE_STATE_FIXED",
+      "due_date": "2026-12-14",
+      "source": "TODO_DUE_SOURCE_AGENT"
+    },
+    "state": "TODO_STATE_SUGGESTED",
+    "revision": "1"
+  },
+  "expect": {
+    "has_due_date": true,
+    "has_due_at": false,
+    "reminder_time_in_contract": false
+  }
+}

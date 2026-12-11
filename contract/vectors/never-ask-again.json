@@ -1,0 +1,76 @@
+{
+  "name": "never-ask-again-scopes-to-brand-and-question",
+  "note": "「不用再問」只抑制同一品牌的同一題：下一場同品牌不再出現，其他題與其他品牌照常；不記成負面事實。",
+  "question": {
+    "workspace_id": "ws_qinghe",
+    "pending_id": "pending_budget_owner",
+    "draft_id": "draft_qinghe_20261211",
+    "question_key": "budget_owner",
+    "reason": "原話只說「總部這邊就能簽」，沒有提到是誰",
+    "status": "PENDING_STATUS_OPEN",
+    "revision": "2"
+  },
+  "answer": {
+    "mutation": {
+      "workspace_id": "ws_qinghe",
+      "client_mutation_id": "cm_20261211_0012",
+      "entity_id": "pending_budget_owner",
+      "base_revision": "2"
+    },
+    "pending_id": "pending_budget_owner",
+    "kind": "PENDING_ANSWER_KIND_NEVER_ASK_AGAIN"
+  },
+  "answered_question": {
+    "workspace_id": "ws_qinghe",
+    "pending_id": "pending_budget_owner",
+    "draft_id": "draft_qinghe_20261211",
+    "question_key": "budget_owner",
+    "reason": "原話只說「總部這邊就能簽」，沒有提到是誰",
+    "status": "PENDING_STATUS_NEVER_ASK_AGAIN",
+    "revision": "3"
+  },
+  "suppression": {
+    "workspace_id": "ws_qinghe",
+    "brand_id": "brand_qinghe",
+    "question_key": "budget_owner",
+    "created_at": "2026-12-11T06:30:00Z"
+  },
+  "next_meeting_same_brand": {
+    "workspace_id": "ws_qinghe",
+    "draft_id": "draft_qinghe_20261218",
+    "recording_id": "rec_qinghe_20261218",
+    "revision": "1",
+    "state": "DRAFT_STATE_READY",
+    "pending": [
+      {
+        "workspace_id": "ws_qinghe",
+        "pending_id": "pending_quant_target",
+        "draft_id": "draft_qinghe_20261218",
+        "question_key": "quant_target",
+        "status": "PENDING_STATUS_OPEN",
+        "revision": "1"
+      }
+    ]
+  },
+  "next_meeting_other_brand": {
+    "workspace_id": "ws_qinghe",
+    "draft_id": "draft_otherbrand_20261218",
+    "recording_id": "rec_otherbrand_20261218",
+    "revision": "1",
+    "state": "DRAFT_STATE_READY",
+    "pending": [
+      {
+        "workspace_id": "ws_qinghe",
+        "pending_id": "pending_other_brand_budget_owner",
+        "draft_id": "draft_otherbrand_20261218",
+        "question_key": "budget_owner",
+        "status": "PENDING_STATUS_OPEN",
+        "revision": "1"
+      }
+    ]
+  },
+  "expect": {
+    "suppression_scope": "brand+question",
+    "negative_brand_fact": false
+  }
+}
