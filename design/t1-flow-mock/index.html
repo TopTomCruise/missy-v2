@@ -1309,7 +1309,7 @@ function render() {
     const el = scr.querySelector(S.scrollTo);
     if (el) el.scrollIntoView({ block: 'center' });
     const ta = el && el.querySelector('textarea');
-    if (ta && !SHOT) ta.focus({ preventScroll: true });
+    if (ta && !SHOT) focusEnd(ta, true);
     S.scrollTo = null;
   }
   paintSide();
@@ -1474,6 +1474,15 @@ function openReview() {
   S.edit = null; S.sheet = 'review'; S.send = 'review'; S.id = 'D14'; render();
 }
 
+/* 進入編輯：游標放在文字最後，不全選（避免一打字就蓋掉原文） */
+function focusEnd(el, noScroll) {
+  if (!el) return;
+  el.focus(noScroll ? { preventScroll: true } : undefined);
+  const n = el.value.length;
+  try { el.setSelectionRange(n, n); } catch (_) {}
+  if (el.tagName === 'TEXTAREA') el.scrollTop = el.scrollHeight;
+}
+
 /* ======================= 點擊 ======================= */
 const scrEl = document.getElementById('screen');
 scrEl.addEventListener('click', e => {
@@ -1512,7 +1521,7 @@ scrEl.addEventListener('click', e => {
       if (d.v === '確認無誤') return resolve(d.q, 'confirm');
       if (d.v === '這場沒談到') return resolve(d.q, 'none');
       S.fillText[d.q] = Q[d.q].sentence; render();
-      const ta = scrEl.querySelector(`textarea[data-q="${d.q}"]`); if (ta) { ta.focus(); ta.setSelectionRange(0, ta.value.length); }
+      const ta = scrEl.querySelector(`textarea[data-q="${d.q}"]`); focusEnd(ta);
     },
     sendFill: () => { const v = (S.fillText[d.q] || '').trim(); if (v) resolve(d.q, 'text', v); },
     jumpPend: () => {
@@ -1531,7 +1540,7 @@ scrEl.addEventListener('click', e => {
     fquick: () => {
       const i = +d.i, f = FRAME.facets[i]; S.sheet = null;
       if (d.v === '確認無誤') { if (f.q) return resolve(f.q, 'confirm'); S.facetSt[i] = { st: 'confirmed' }; S.facetBox = null; return render(); }
-      const ta = scrEl.querySelector(`textarea[data-fi="${i}"]`); if (ta) ta.focus();
+      focusEnd(scrEl.querySelector(`textarea[data-fi="${i}"]`));
     },
     fsend: () => { const i = +d.i, v = (S.fillText['f' + i] || '').trim(); if (!v) return; S.facetSt[i] = { st: 'user', text: v }; S.facetBox = null; render(); },
     facetAdd: () => { const i = +d.i, f = FRAME.facets[i]; S.sheet = null; if (f.q && !qDone(f.q)) S.fillAt = { q: f.q, where: 'med' }; else S.facetBox = i; S.scrollTo = `#facet-${i}`; render(); },
@@ -1541,7 +1550,7 @@ scrEl.addEventListener('click', e => {
     tray: () => { const el = scrEl.querySelector(`[data-swipe="${d.kind}"][data-id="${d.id}"]`); commit(d.kind, d.id, d.dir, el); },
     expandTodo: () => { S.expand.has(d.id) ? S.expand.delete(d.id) : S.expand.add(d.id); render(); },
     quickReply: () => { S.other = null; S.snack = `已送出「${d.v}」`; S.t2applying = true; S.t2due = d.v === '這週五前' ? '12月11日（五）' : '12月14日（一）'; S.id = 'D5Q'; render(); },
-    other: () => { S.other = d.id; S.id = 'D5O'; render(); const ta = scrEl.querySelector('textarea[data-other]'); if (ta) ta.focus(); },
+    other: () => { S.other = d.id; S.id = 'D5O'; render(); focusEnd(scrEl.querySelector('textarea[data-other]')); },
     sendOther: () => { if (!S.otherText.trim()) return; S.other = null; S.t2due = '12月18日（五）'; S.otherText = ''; S.id = 'D5Q'; render(); },
     removeTodo: () => { S.sheet = null; S.more = null; S.removed.add(d.id); S.undo = { kind: 'remove', id: d.id, msg: '已移除這張待辦卡', reasons: true }; S.id = 'D6'; render(); },
     undo: () => {
@@ -1555,7 +1564,7 @@ scrEl.addEventListener('click', e => {
       if (S.edit === 'body' && d.f === 'body') return;
       S.edit = d.f; S.mailEdited = true; S.bodyDraft = null;
       S.id = S.offline ? 'D8' : 'D7E'; render();
-      const inp = scrEl.querySelector(`[data-f="${d.f}"].inline-in`); if (inp) { inp.focus(); if (inp.select && d.f !== 'body') inp.select(); }
+      focusEnd(scrEl.querySelector(`[data-f="${d.f}"].inline-in`));
     },
     doneEdit: () => {
       if (S.edit === 'body' && S.bodyDraft != null) S.mail.paras = S.bodyDraft.split(/\n{2,}/).map(s => s.trim()).filter(Boolean);
@@ -1582,7 +1591,7 @@ scrEl.addEventListener('click', e => {
     mailBack: () => { S.mailLater = false; render(); },
     mailLaterAct: () => { S.sheet = null; S.mailLater = true; S.undo = { kind: 'mailLater', msg: `信稿移到稍後 · ${LATER.mail} 再提醒` }; render(); },
     copyMail: () => { S.sheet = null; S.snack = '已複製信稿全文'; render(); },
-    editLine: () => { S.lineEdit = true; render(); const ta = scrEl.querySelector('textarea[data-line]'); if (ta) ta.focus(); },
+    editLine: () => { S.lineEdit = true; render(); focusEnd(scrEl.querySelector('textarea[data-line]')); },
     doneLine: () => { S.lineEdit = false; render(); },
     copyLine: () => { S.snack = '已複製 LINE 訊息'; render(); },
   };
