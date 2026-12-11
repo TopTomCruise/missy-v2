@@ -88,14 +88,6 @@ button:focus-visible, textarea:focus-visible { outline: 2px solid var(--ink); ou
 .phone { width: calc(var(--pw) + 16px); max-width: 100%; height: 836px; border: 8px solid #18181B; border-radius: 44px; overflow: hidden; overflow: clip; position: relative; background: var(--canvas); isolation: isolate; font-size: calc(16px * var(--k)); line-height: 1.5; color: var(--ink); box-shadow: 0 18px 48px -16px rgba(38,34,47,0.22); }
 .phone-screen { position: absolute; inset: 0; display: flex; flex-direction: column; background: var(--canvas); overflow: hidden; overflow: clip; }
 .phone-screen.dark { background: var(--rec-bg); color: var(--rec-ink); }
-body.shot { background: var(--canvas); }
-body.shot .page { padding: 0; max-width: none; }
-body.shot .page-head, body.shot .ctrl, body.shot .side { display: none; }
-body.shot .layout { display: block; }
-body.shot .phone { width: 100vw; height: auto; min-height: 100vh; border: 0; border-radius: 0; box-shadow: none; }
-body.shot .phone-screen { position: relative; min-height: 100vh; }
-body.shot .pscr { overflow: visible; flex: 1 0 auto; }
-body.shot .phone.dark-bg { background: var(--rec-bg); }
 .sky-bg { position: absolute; top: 0; left: 0; right: 0; height: 380px; background: linear-gradient(180deg, var(--sky-day-0) 0%, var(--sky-day-1) 54%, var(--canvas) 100%); z-index: 0; pointer-events: none; }
 .ghost-word { position: absolute; right: -14px; top: 28px; font-size: 164px; line-height: 0.95; font-weight: 900; color: rgba(38,34,47,0.05); z-index: 0; pointer-events: none; user-select: none; font-variant-numeric: tabular-nums; }
 .sbar { height: 32px; flex: none; display: flex; justify-content: space-between; align-items: center; padding: 0 24px; font-size: 13px; font-weight: 600; position: relative; z-index: 4; font-variant-numeric: tabular-nums; }
@@ -137,7 +129,7 @@ svg.i { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-widt
 .notif .ttl { grid-column: 2; font-size: calc(15px * var(--k)); line-height: 1.4; font-weight: 600; overflow-wrap: anywhere; }
 .notif .txt { grid-column: 2; font-size: calc(14px * var(--k)); line-height: 1.45; color: #46464C; overflow-wrap: anywhere; }
 @keyframes notifIn { from { transform: translateY(-24px); opacity: 0; } to { transform: none; opacity: 1; } }
-body.rm .notif, body.shot .notif { animation: none; }
+body.rm .notif { animation: none; }
 .sys-label { display: inline-block; margin: 10px 8px 0; font-size: 12px; font-weight: 700; color: #F4F4F5; }
 svg.i.i14 { width: 14px; height: 14px; }
 svg.i.flip { transform: rotate(180deg); }
@@ -145,7 +137,6 @@ svg.i.flip { transform: rotate(180deg); }
 .pscr::-webkit-scrollbar { display: none; }
 .pscr.no-nav { padding-bottom: 28px; }
 .bnav { position: absolute; left: 0; right: 0; bottom: 0; background: var(--nav-glass-fallback); border-top: 1px solid rgba(255,255,255,0.95); padding: 6px 8px 14px; display: flex; justify-content: space-around; align-items: center; z-index: 12; }
-body.shot .bnav { position: sticky; }
 .bnav-tab { border: 0; background: transparent; display: flex; flex-direction: column; align-items: center; gap: 2px; min-width: 88px; min-height: 52px; color: var(--mut); font-size: calc(12px * var(--k)); font-weight: 700; cursor: pointer; }
 .bnav-tab .np { width: 56px; height: 30px; border-radius: 999px; display: grid; place-items: center; }
 .bnav-tab.on { color: var(--ink); }
@@ -223,7 +214,7 @@ body.shot .bnav { position: sticky; }
 .wave-bars.live .wave-bar { animation: wave 0.9s var(--ease-enter) infinite alternate; }
 .wave-bars.flat .wave-bar { height: 4px !important; background: var(--rec-track); }
 @keyframes wave { from { transform: scaleY(0.38); opacity: 0.65; } to { transform: scaleY(1); opacity: 1; } }
-body.rm .wave-bars.live .wave-bar, body.shot .wave-bars.live .wave-bar { animation: none; transform: scaleY(0.65); }
+body.rm .wave-bars.live .wave-bar { animation: none; transform: scaleY(0.65); }
 .rec-track { height: 8px; border-radius: 999px; background: var(--rec-track); overflow: hidden; margin: 8px 0; }
 .rec-track-fill { height: 100%; background: var(--rec-red); border-radius: 999px; }
 .rec-stop-btn { width: 100%; min-height: 52px; border-radius: 26px; border: 0; background: #F4F4F5; color: var(--rec-bg); font-size: calc(16px * var(--k)); font-weight: 600; text-align: center; cursor: pointer; }
@@ -285,20 +276,17 @@ body.rm .wave-bars.live .wave-bar, body.shot .wave-bars.live .wave-bar { animati
 .qr-row { display: flex; flex-wrap: wrap; gap: 4px 8px; }
 .manual-send { display: flex; gap: 8px; align-items: flex-start; }
 .manual-send svg.i { width: 20px; height: 20px; color: var(--icon-muted); margin-top: 1px; }
-.tr-line { padding: 10px 0; display: grid; grid-template-columns: auto minmax(0,1fr); gap: 4px 10px; border-top: 1px solid var(--border-subtle); font-size: calc(15px * var(--k)); line-height: 1.6; }
+.tr-line { padding: 12px 0; display: block; border-top: 1px solid var(--border-subtle); font-size: calc(15px * var(--k)); line-height: 1.6; }
 .tr-line:first-child { border-top: 0; }
 .tr-gap { padding: 10px 12px; border-radius: 12px; border: 1.5px dashed var(--border-ui); margin: 6px 0; }
 .offline-chip { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 999px; background: var(--raised); border: 1px solid var(--border-subtle); font-size: calc(13px * var(--k)); font-weight: 700; }
 .offline-chip svg.i { width: 16px; height: 16px; }
-body.shot .editor { position: absolute; inset: 0; background: var(--raised); z-index: 20; display: flex; flex-direction: column; }
-body.shot .editor { position: relative; min-height: 100vh; }
 .ee-field { display: grid; grid-template-columns: calc(48px * var(--k)) minmax(0,1fr); gap: 8px; align-items: baseline; padding: 8px 16px; font-size: calc(15px * var(--k)); border-bottom: 1px solid var(--border-subtle); overflow-wrap: anywhere; }
 .ee-body { flex: 1; min-height: 360px; width: 100%; border: 0; outline: none; resize: none; padding: 14px 16px; font-size: calc(16px * var(--k)); line-height: 1.75; background: transparent; }
 
 /* 面板／快訊 */
 .sheet-scrim { position: absolute; inset: 0; background: var(--scrim); z-index: 40; }
 .missy-sheet { position: absolute; left: 0; right: 0; bottom: 0; background: var(--raised); border-radius: 24px 24px 0 0; box-shadow: var(--shadow-sheet); max-height: 92%; display: flex; flex-direction: column; z-index: 41; overflow: hidden; color: var(--ink); }
-body.shot .missy-sheet { position: absolute; max-height: none; }
 .sheet-handle { width: 36px; height: 4px; border-radius: 999px; background: var(--border-strong); margin: 8px auto 2px; flex: none; }
 .sheet-head { display: flex; align-items: center; min-height: 56px; padding: 0 4px 0 16px; gap: 8px; flex: none; border-bottom: 1px solid var(--border-subtle); }
 .sheet-head h4 { flex: 1; min-width: 0; margin: 0; font-size: calc(18px * var(--k)); line-height: 1.4; font-weight: 600; }
@@ -310,7 +298,6 @@ body.shot .missy-sheet { position: absolute; max-height: none; }
 .player .bar::after { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 30%; border-radius: 999px; background: var(--pen); }
 .quote { color: var(--pen); font-size: calc(15px * var(--k)); line-height: 1.6; overflow-wrap: anywhere; }
 .snack-wrap { position: absolute; left: 12px; right: 12px; bottom: 92px; z-index: 50; display: grid; gap: 8px; }
-body.shot .snack-wrap { position: absolute; }
 .snack { position: relative; overflow: hidden; background: var(--ink); color: var(--inv); border-radius: 14px; min-height: 48px; display: flex; align-items: center; gap: 8px; padding: 4px 8px 4px 16px; font-size: calc(14px * var(--k)); line-height: 1.4; box-shadow: 0 8px 24px rgba(38,34,47,0.24); }
 .snack span { flex: 1; padding: 8px 0; min-width: 0; }
 .snack .pill { flex: none; }
@@ -322,7 +309,7 @@ body.shot .snack-wrap { position: absolute; }
 @keyframes screenIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
 .sheet-in { animation: sheetIn 420ms var(--ease-sheet); }
 @keyframes sheetIn { from { transform: translateY(100%); } to { transform: none; } }
-body.rm .screen-in, body.rm .sheet-in, body.shot .screen-in, body.shot .sheet-in { animation: none; }
+body.rm .screen-in, body.rm .sheet-in { animation: none; }
 @media (prefers-reduced-motion: reduce) { .screen-in, .sheet-in, .wave-bars.live .wave-bar { animation: none; } }
 /* ---------- 修訂二：手勢、原地補、信稿寄出、合併卡 ---------- */
 .phone { height: 915px; }
@@ -400,13 +387,11 @@ textarea.inline-in.one { min-height: 48px; resize: none; line-height: 1.5; overf
 .facet-key { font-size: calc(20px * var(--k)); line-height: 1.2; font-weight: 900; }
 .frame-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 4px; }
 .flash { box-shadow: 0 0 0 2px var(--ink); }
-body.rm .rise, body.shot .rise, body.rm .fill, body.shot .fill, body.rm .other-box, body.shot .other-box, body.rm .stamp span, body.shot .stamp span { animation: none; }
+body.rm .rise, body.rm .fill, body.rm .other-box, body.rm .stamp span { animation: none; }
 @keyframes rmFade { from { opacity: 0; } to { opacity: 1; } }
-body.rm:not(.shot) :is(.rise, .fill, .other-box, .stamp span, .screen-in, .sheet-in, .notif) { animation: rmFade 150ms ease-out; }
-@media (prefers-reduced-motion: reduce) { body:not(.shot) :is(.rise, .fill, .other-box, .stamp span, .screen-in, .sheet-in, .notif) { animation: rmFade 150ms ease-out; } .sw-fg { transition: none !important; } }
+body.rm :is(.rise, .fill, .other-box, .stamp span, .screen-in, .sheet-in, .notif) { animation: rmFade 150ms ease-out; }
+@media (prefers-reduced-motion: reduce) { body :is(.rise, .fill, .other-box, .stamp span, .screen-in, .sheet-in, .notif) { animation: rmFade 150ms ease-out; } .sw-fg { transition: none !important; } }
 body.rm .pill:active { transform: none; }
-body.shot .missy-sheet { position: relative; left: auto; right: auto; bottom: auto; max-height: none; flex: none; margin-top: auto; }
-body.shot .pager { position: absolute; }
 .gtable td:first-child { white-space: normal; }
 /* 修訂三：設計原則補強 */
 .mail-body p[data-act="edit"] { margin: 0; padding: 8px 0; min-height: 48px; border-radius: 8px; }
@@ -423,13 +408,78 @@ body.shot .pager { position: absolute; }
 .ptable .na { color: var(--mut); }
 .ptable .fix { font-weight: 700; }
 .ptable td:nth-child(2) { white-space: nowrap; }
+/* ---------- 修訂三：逐字稿校正（改錯字、記住的詞、講者） ---------- */
+.tools-card { background: var(--raised); border: 1px solid var(--border-subtle); border-radius: 20px; padding: 4px 12px; margin-bottom: 12px; }
+.tools-card .tap-row { padding: 8px 0; }
+.tools-card .tap-row + .tap-row { border-top: 1px solid var(--border-subtle); }
+.tools-card .tap-row svg.i { color: var(--icon-muted); }
+.tools-card .tap-row .t-micro { color: var(--mut); }
+.tr-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; min-height: 48px; }
+.tr-meta .spk-btn { display: inline-flex; align-items: center; min-height: 48px; padding: 0; border: 0; background: transparent; cursor: pointer; transition: opacity 160ms var(--ease-enter); }
+.tr-meta .spk-btn:active { opacity: 0.65; }
+.tr-meta .spk-chip { display: inline-flex; align-items: center; gap: 4px; min-height: 24px; padding: 3px 8px; border-radius: 8px; background: var(--sunken); color: var(--ink); font-size: calc(12px * var(--k)); line-height: 1.33; font-weight: 700; }
+.tr-meta .tr-cont-label { display: inline-flex; align-items: center; min-height: 48px; font-size: calc(12px * var(--k)); font-weight: 700; color: var(--mut); }
+.tr-meta .chip-two { background: var(--hl-tint); color: var(--hl-text); }
+.tr-text { font-size: calc(15px * var(--k)); line-height: 1.65; overflow-wrap: anywhere; }
+.tr-text + .tr-text { margin-top: 8px; }
+.tr-hit { min-height: 48px; border-radius: 8px; cursor: text; transition: background-color 160ms var(--ease-enter); }
+.tr-hit:hover { background: var(--sunken); }
+.tr-hit:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+.tr-edit { display: grid; gap: 8px; margin-top: 8px; }
+textarea.inline-in.line-edit { min-height: 120px; max-height: calc(15px * var(--k) * 1.6 * 5 + 22px); line-height: 1.6; resize: vertical; }
+.tr-legend { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin: 0 0 8px; }
+.tr-legend .word-fix { pointer-events: none; flex: none; }
+.tr-legend .word-fix::after { display: none; }
+.word-fix { position: relative; display: inline; padding: 0 1px; border: 0; border-bottom: 1.5px dashed var(--hl-text); border-radius: 4px 4px 0 0; background: var(--hl-tint); color: var(--ink); font: inherit; line-height: inherit; cursor: text; text-align: left; }
+.word-fix::after { content: ""; position: absolute; inset: -12px -4px; }
+.word-fix:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+.tr-line.editing .word-fix { background: var(--raised); box-shadow: 0 0 0 1.5px var(--ink); border-bottom-color: var(--ink); }
+.term-edit, .spk-fill { margin-top: 8px; }
+.term-edit .t-meta, .spk-fill .t-meta { color: var(--ink); }
+.term-edit input.inline-in, .spk-fill input.inline-in { font-size: calc(16px * var(--k)); }
+.term-sugg { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
+.occ-list { display: grid; gap: 8px; background: var(--raised); border: 1px solid var(--border-subtle); border-radius: 12px; padding: 8px 12px; }
+.occ-row { display: grid; grid-template-columns: auto minmax(0,1fr); gap: 4px 8px; align-items: baseline; font-size: calc(14px * var(--k)); line-height: 1.5; }
+.occ-row b { font-weight: 700; background: var(--hl-tint); border-radius: 4px; padding: 0 2px; }
+.occ-row .t-meta { color: var(--ink); }
+.occ-t { color: var(--pen); font-size: calc(13px * var(--k)); font-weight: 700; white-space: nowrap; }
+.switch-row { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 48px; padding: 4px 0; border: 0; background: transparent; text-align: left; font: inherit; cursor: pointer; color: var(--ink); }
+.switch-box { width: 24px; height: 24px; border-radius: 7px; border: 1.5px solid var(--border-ui); background: var(--raised); display: grid; place-items: center; flex: none; transition: background-color 160ms, border-color 160ms; }
+.switch-box svg.i { width: 15px; height: 15px; stroke-width: 2.6; color: var(--inv); opacity: 0; transition: opacity 120ms; }
+.switch-row[aria-checked="true"] .switch-box { background: var(--ink); border-color: var(--ink); }
+.switch-row[aria-checked="true"] .switch-box svg.i { opacity: 1; }
+.switch-row .grow { flex: 1; min-width: 0; display: grid; gap: 2px; }
+.spk-list { display: grid; gap: 8px; }
+.spk-opt { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 56px; padding: 8px 12px; border: 1.5px solid var(--border-subtle); border-radius: 16px; background: var(--raised); text-align: left; font: inherit; cursor: pointer; transition: border-color 160ms var(--ease-enter), background-color 160ms var(--ease-enter); }
+.spk-opt.on { border-color: var(--ink); }
+.radio-dot { width: 20px; height: 20px; border-radius: 50%; border: 1.5px solid var(--border-ui); flex: none; display: grid; place-items: center; }
+.spk-opt.on .radio-dot { border-color: var(--ink); }
+.spk-opt.on .radio-dot::after { content: ""; width: 10px; height: 10px; border-radius: 50%; background: var(--ink); }
+.spk-opt .grow { flex: 1; min-width: 0; display: grid; gap: 2px; }
+.spk-opt .t-micro { color: var(--mut); }
+.split-box { background: var(--hl-tint); border-radius: 16px; padding: 12px; display: grid; gap: 8px; }
+.split-box .head { display: flex; gap: 8px; align-items: flex-start; }
+.split-box .head svg.i { width: 20px; height: 20px; color: var(--hl-text); margin-top: 2px; flex: none; }
+.vocab-row { display: grid; gap: 4px; padding: 12px 0; }
+.vocab-row + .vocab-row { border-top: 1px solid var(--border-subtle); }
+.vocab-row .acts-row { margin-top: 4px; }
+.vocab-pair { font-size: calc(16px * var(--k)); line-height: 1.5; font-weight: 500; overflow-wrap: anywhere; }
+.vocab-pair .bad { color: var(--mut); text-decoration: line-through; text-decoration-thickness: 1px; }
+.vocab-pair .arrow { padding: 0 4px; color: var(--mut); }
+.vocab-pair .good { color: var(--ink); }
+.vocab-edit { display: grid; gap: 8px; padding: 12px; background: var(--sunken); border-radius: 12px; margin: 8px 0; }
+.vocab-edit .field-lab { font-size: calc(13px * var(--k)); line-height: 1.38; font-weight: 700; color: var(--mut); }
+.vocab-sec + .vocab-sec { border-top: 1px solid var(--border-subtle); padding-top: 16px; margin-top: 4px; }
+.sheet-sub { font-size: calc(18px * var(--k)); line-height: 1.44; font-weight: 600; margin: 0; }
+.spk-note { display: flex; align-items: flex-start; gap: 8px; font-size: calc(14px * var(--k)); line-height: 1.5; color: var(--ink); }
+.spk-note svg.i { width: 18px; height: 18px; color: var(--icon-muted); margin-top: 2px; flex: none; }
 </style>
 </head>
 <body>
 <div class="page">
   <header class="page-head">
-    <h1>Missy V2 · T1 會後草稿 — 使用流程互動示意稿（修訂二）</h1>
-    <p class="honest"><b>這是給 Tom 確認流程的示意稿，不是 App。</b>資料全是虛構（晴禾選品 <span class="nw">qinghe.example</span>）；不會真的收音、上傳或寄信。手機外面的按鈕是模擬事件，不屬於 App 畫面。卡片可以真的用滑鼠或手指拖曳：右滑、左滑、滑一半停住、長按 400ms。寄出流程畫到核對、寄出中、已寄出、寄送結果待查，真正寄送在 T3 實作。T1 不含會中即時提詞（T2）。</p>
+    <h1>Missy V2 · T1 會後草稿 — 使用流程互動示意稿（修訂三）</h1>
+    <p class="honest"><b>這是給 Tom 確認流程的示意稿，不是 App。</b>資料全是虛構（晴禾選品 <span class="nw">qinghe.example</span>）；不會真的收音、上傳或寄信。手機外面的按鈕是模擬事件，不屬於 App 畫面。卡片可以真的用滑鼠或手指拖曳：右滑、左滑、滑一半停住、長按 400ms。寄出流程畫到核對、寄出中、已寄出、寄送結果待查，真正寄送在 T3 實作。T1 不含會中即時提詞（T2）。本輪新增逐字稿校正：點任一句直接改整句、黃色虛線的可能聽錯詞就地改、記住的詞、改講者與全場改名。</p>
     <div class="flow-rail" id="flowRail"></div>
   </header>
 
@@ -493,7 +543,7 @@ body.shot .pager { position: absolute; }
         </table></div>
       </details>
       <details class="panel" id="qPanel">
-        <summary>待 Tom 確認的問題（4 題已定、10 題採示意稿預設）</summary>
+        <summary>待 Tom 確認的問題（4 題已定、16 題採示意稿預設）</summary>
         <ol class="qlist" id="qList"></ol>
       </details>
       <details class="panel">
@@ -549,6 +599,10 @@ const I = {
   wave: ic('<path d="M4 10v4M8 7v10M12 4v16M16 7v10M20 10v4"/>'),
   cloud: ic('<path d="M7 18.5h10a4 4 0 0 0 .4-8 6 6 0 0 0-11.6 1.6A3.3 3.3 0 0 0 7 18.5z"/>'),
   mail: ic('<rect x="3.5" y="5.5" width="17" height="13" rx="2.5"/><path d="M4.5 7l7.5 5.5L19.5 7"/>'),
+  pen: ic('<path d="M4 20l4.6-1 9.9-9.9a2.1 2.1 0 0 0-3-3L5.6 16z"/><path d="M13.6 6.6l3 3"/>'),
+  tag: ic('<path d="M4 5.5h8.6L20 12l-7.4 6.5H4z"/><circle cx="8.2" cy="12" r="1.3"/>'),
+  user: ic('<circle cx="12" cy="8.5" r="3.2"/><path d="M6 19c.9-3 3.2-4.6 6-4.6s5.1 1.6 6 4.6"/>'),
+  split: ic('<path d="M4 12h16M12 4v16"/>'),
 };
 function missySvg(width = 64, state = 'IDLE') {
   const h = Math.round(width * 0.642);
@@ -607,14 +661,36 @@ const TODOS = [
   { id: 't3', t: '下週三（12月16日）14:00 和林經理對欄位與導入起始日', due: '12月16日（三）', tc: '13:20', quote: '下週三下午兩點我這邊空著，我們直接對欄位跟導入起始日。' },
 ];
 const LATER = { todo: '下週一（12月14日）09:00', mail: '今天 17:00', facet: '12月16日（三）13:30 會前' };
-const TR = [
-  ['04:18', '我們目前兩家旗艦店先導入，POS 匯出格式只要對得上，總部這邊就能簽。'],
-  ['09:42', '門市店長平常很忙，導入第一週如果能遠端先幫我們把商品主檔對好，推廣會順利很多。'],
-  ['11:05', '週一我請資訊部把現在 POS 匯出的欄位範例整理一份給你。'],
-  ['13:20', '下週三下午兩點我這邊空著，我們直接對欄位跟導入起始日。'],
-  ['22:30', '會員點數這塊先不動，等第二階段再說。'],
-  ['31:05', '如果第一個月兩家店的客單有拉起來，其他六家就會跟。'],
+/* 逐字稿：講者分離的結果不完美，示範資料照轉寫常見失誤安排——
+   09:40–11:05 三段其實是客戶說的卻標成講者 1；31:05 那段把兩個人併成一段。 */
+const TR0 = [
+  { t: '04:12', sp: 's2', text: '我們現在線上店用九一APP，門市這邊是度度的 POS，會員點數放在 O card。' },
+  { t: '04:18', sp: 's2', text: 'POS 匯出格式只要對得上，總部這邊就能簽。' },
+  { t: '07:26', sp: 's1', text: '了解，那吳寧良那邊也是這樣接嗎？' },
+  { t: '09:40', sp: 's1', text: '對，他們之前也是用九一APP，後來才換掉。' },
+  { t: '09:42', sp: 's1', text: '門市店長平常很忙，導入第一週如果能遠端先幫我們把商品主檔對好，推廣會順利很多。' },
+  { t: '11:05', sp: 's1', text: '週一我請資訊部把現在 POS 匯出的欄位範例整理一份給你。' },
+  { t: '12:38', sp: 's2', text: '度度那邊的欄位名稱跟你們不一樣，要對一下。' },
+  { t: '13:20', sp: 's2', text: '下週三下午兩點我這邊空著，我們直接對欄位跟導入起始日。' },
+  { t: '16:52', sp: 's1', text: '好，O card 的會員點數我們會一起看。' },
+  { t: '18:05', sp: 's2', text: '九一APP 的訂單匯出也要對，不然會少一段。' },
+  { t: '21:14', sp: 's2', text: '吳寧良的門市比較多，他們當初導了三個月。' },
+  { t: '22:30', sp: 's1', text: '會員點數這塊先不動，等第二階段再說。' },
+  { t: '26:05', sp: 's2', text: 'O card 那邊我先問，看能不能匯出會員等級。' },
+  { t: '31:05', sp: 's2', text: '如果第一個月兩家店的客單有拉起來，其他六家就會跟。好，那我們下週三見。', split: '好，' },
 ];
+/* v0「已記住的用詞」承接：過去會議留下來的詞，之後轉寫會當提示。 */
+const VOC0 = [
+  { bad: '賽博', good: 'Cyberbiz', at: '11月20日（五）' },
+  { bad: '愛卡拉', good: 'iKala', at: '11月20日（五）' },
+  { bad: '小舖', good: 'Shopline', at: '12月2日（三）' },
+];
+const SPK0 = { s1: '講者 1', s2: '講者 2' };
+const BAD = ['九一APP', '吳寧良', '度度', 'O card'];
+const BAD_RE = new RegExp('(' + BAD.map(s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|') + ')', 'g');
+const suggFor = term => ({ '九一APP': '91APP', '吳寧良': '無印良品', '度度': '肚肚', 'O card': 'Ocard' }[term] || '');
+const clone = v => JSON.parse(JSON.stringify(v));
+
 const MAIL0 = {
   from: 'tom@missy.example', to: '林經理 <lin@qinghe.example>', cc: '', bcc: '',
   subj: '今日門市導入訪談重點與下週三對齊',
@@ -629,7 +705,7 @@ const MAIL0 = {
 const LINE0 = '林經理您好，謝謝今天撥空。我們先從兩家旗艦店開始，週一收到 POS 欄位範例後我會整理對照表給您，下週三（12月16日）14:00 再對欄位。';
 
 /* ======================= 狀態定義（同時驅動「狀態清單」） ======================= */
-const G = { A: '開始前', B: '收音中', C: '散會後處理', D: '草稿與待查', T: '待辦卡與手勢', W: '信稿與寄出', E: '保存期限' };
+const G = { A: '開始前', B: '收音中', C: '散會後處理', D: '草稿與待查', T: '待辦卡與手勢', W: '信稿與寄出', R: '逐字稿校正', E: '保存期限' };
 const ST = (id, g, name, step, enter, exit, shows, data) => ({ id, g, name, step, enter, exit, shows, data });
 const STATES = [
   ST('A1', 'A', '首頁・下一場可以錄', 0, '打開 App，行事曆有正在進行或 10 分鐘內開始的業務會議。', '按「開始錄音」→ A2（第一次）或 B1。',
@@ -735,7 +811,32 @@ const STATES = [
     '黃底「寄送結果待查」＋「可能已寄出。先到 Gmail 寄件備份查看，不要重寄」；信稿變唯讀；不冒充已寄出。', '雲端：send.status=hold_unknown、lastCheckedAt；對帳以 rfc822msgid 為主，退回收件人＋主旨＋時間窗＋正文雜湊。'),
   ST('D18', 'W', '離線時的寄出鍵', 5, '離線打開信稿。', '恢復網路 → D7。',
     '「寄出」維持主鈕位置但變停用樣式，旁邊一行「沒有網路，連上網路才能寄出」；右滑只彈同一句快訊。改稿仍可以離線做。', '本機：網路狀態。（核准外寄只准線上，contract/AGENTS.md §2。）'),
-  ST('D11', 'W', '正式逐字稿', 5, '切到「逐字稿」分頁。', '點時間碼 → E1。', '分段＋時間碼，內文墨黑；「逐字稿保留到 1月10日（日）」；缺段處虛線框。', '本機：transcriptSegments[{startMs, endMs, text}]、transcriptExpiresAt。'),
+  ST('D11', 'R', '正式逐字稿（含講者）', 5, '切到「逐字稿」分頁。', '點句子 → D11T；點黃色詞 → D11W；點講者 → D11S；「修正用詞」或「Missy 記住的詞」→ D11V；點時間碼 → E1。',
+    '逐字稿工具兩列：修正用詞、Missy 記住的詞（N 個）；每句有講者 chip 與時間碼；點任一句就能直接改字，可能聽錯的詞用黃色虛線標出、點一下就地改。', '本機：transcriptSegments[{speakerId, startMs, text, split?}]、transcriptExpiresAt、terminologyEntries[]。'),
+  ST('D11T', 'R', '點一句直接改', 5, '點逐字稿上任何一句的一般文字（不是黃色詞、講者或時間碼）。', '「完成」→ 只有這處就 D11A、還有別處就 D11G；「取消」→ D11。',
+    '該句原地變成輸入框：內容是原句、游標在最後、不全選；下方「取消／完成」。直接改聽錯的字，只改標點也可以。', '本機：inlineLineEdit{segmentId, draft, baseRevision}；不送雲端。'),
+  ST('D11G', 'R', '改完：別的句子也有一樣的詞', 5, '按「完成」後，改掉的詞在這場逐字稿還有別處。', '「改好」→ D11A；「取消」→ D11（這次改句不存）。',
+    '沿用改錯字卡：句子顯示你改好的版本；列出每一處時間碼與前後文、要不要「一起改這 N 處」、「只改這次／記住這個詞」（預設只改這次）。', '本機：lineCorrection{segmentId, base, replacement, all, remember}；不送雲端。'),
+  ST('D11W', 'R', '點錯字就地改', 5, '點逐字稿上黃色虛線的詞（例：九一APP）。', '「改好」→ D11A；「取消」或收合 → D11。',
+    '該句下方原地長出輸入框（游標在字尾、不全選）：Missy 覺得是 91APP、一起改 N 處（預設開）＋所有出現位置（時間碼＋前後文）、要不要記住「只改這次／記住這個詞」、說明與改好。', '本機：inlineCorrection{segmentId, occurrence, original, replacement, remember}；不送雲端。'),
+  ST('D11A', 'R', '已改好（可復原）', 5, '按詞卡的「改好」，或整句改完按「完成」。', '4 秒內「復原」→ 回到 D11；逾時 → D11。',
+    '該句與其他位置一起變成新詞；只改一句時直接存。底部快訊寫出改了哪個詞、幾處（或第幾句）＋4 秒復原；工具列的記住詞數加一。', '本機：transcriptCorrection{segmentId, spanIndex, occurrence, original, replacement, appliedAt}；remember → terminologyEntry。'),
+  ST('D11V', 'R', '修正用詞與記住的詞', 5, '點「修正用詞」（表單）或「Missy 記住的詞」（清單）。', '「套用修正」→ D11A；修改／移除 → D11E；關閉 → D11。',
+    '面板上半：原詞／正確的詞、所有出現位置、要不要記住、套用修正（承接 v0 習慣）；下半：Missy 記住的詞清單，每列原詞→正確詞、記住日期、修改／移除。', '本機：terminologyEntries[{original, replacement, rememberedAt}]；套用時比對逐字稿 revision。'),
+  ST('D11F', 'R', '修正用詞・列出所有位置', 5, '在「修正用詞」輸入原詞並按「看所有位置」。', '「套用修正」→ D11A；關閉 → D11。',
+    '表單填好原詞與正確詞，下面列出每一處的時間碼與前後文；說明「會一起改 N 處」。', '同 D11V。'),
+  ST('D11E', 'R', '修改記住的詞', 5, '在「Missy 記住的詞」按「修改」。', '「儲存」→ D11V；「取消」→ D11V。',
+    '該列原地變成兩個輸入框（原本聽到的詞、正確的詞）＋「只影響之後的轉寫；已改的逐字稿不動」；儲存後 4 秒復原。', 'terminologyEntry 更新；不回溯改既有逐字稿。'),
+  ST('D11S', 'R', '這段是誰說的', 5, '點逐字稿上的講者 chip。', '選另一位＋「改好」→ D11P；「改名」→ D11N；關閉 → D11。',
+    '面板：該句原文、改成講者 1／講者 2（各顯示段數）、套用範圍「只有這段／這 N 段一起改」、改名入口、講者分離說明與拆合入口。', '本機：segmentSpeaker{segmentId, speakerId}；改名另存 speakerMap。'),
+  ST('D11N', 'R', '講者改名（全場）', 5, '在講者面板按「改名」。', '「改好」→ D11Q；「返回」→ D11S。',
+    '面板內原地換成：講者名字輸入框（空白、游標可直接打）、「這場提到」林經理快選、全場 N 段說明、返回／改好。', '本機：speakerMap{speakerId, displayName}，套用到全場。'),
+  ST('D11P', 'R', '已改講者', 5, '在講者面板按「改好」。', '4 秒內「復原」→ D11；逾時 → D11。',
+    '被改的 N 段講者 chip 一起變成新講者；底部快訊「已把這 N 段改成講者 2」＋4 秒復原。', '本機：segmentSpeaker[] 變更；不重轉逐字稿。'),
+  ST('D11Q', 'R', '已改名（全場套用）', 5, '在改名面板按「改好」。', '4 秒內「復原」→ D11；逾時 → D11。',
+    '全場該講者的 chip 都變成人名；底部快訊「已把講者 2 改名為林經理，全場 N 段一起改」＋4 秒復原。', '本機：speakerMap；摘要與信稿的稱呼是否跟著改 <span class="tbd">待 Tom 確認</span>。'),
+  ST('D11D', 'R', '拆開兩個人（可復原）', 5, '在「可能有兩個人」那句的講者面板按「拆成兩段」。', '4 秒內「復原」→ D11；逾時 → D11。',
+    '同一時間碼下拆成兩列，各自有講者 chip；後半標「同段後半」，不捏造新時間碼；快訊＋4 秒復原。', '本機：segmentSplit{segmentId, partIndex, text}；兩段共用原段時間碼。'),
 
   ST('E1', 'E', '來源面板（原音還在）', 5, '點任何藍色時間碼。', '關閉面板。', '原話（藍字＋「」）、播放這段、「原音保留到 12月18日（五）」。', '本機：LocalSourceRef(deviceId, recordingId, startMs, endMs, localDigest)。'),
   ST('E2', 'E', '原音已過 7 天', 5, '原音已自動清除、逐字稿還在。', '關閉面板。', '「原音已在 12月18日（五）自動清除，逐字稿保留到 1月10日（日）」。', '本機：audioExpiresAt、transcriptExpiresAt。'),
@@ -760,6 +861,12 @@ const QUESTIONS = [
   ['麥克風被其他 App 搶走時要怎麼辦？', 'dflt', '照錄，只顯示提醒。'],
   ['今天整理額度用完時？', 'dflt', '額度恢復後（明天 00:00）自動整理。'],
   ['「待查」的句子，你處理後要變成什麼？', 'dflt', '原地補：確認無誤／改成你知道的／這場沒談到，送出後變「已補 · 你補的」並回存。'],
+  ['「記住這個詞」預設要不要開？', 'dflt', '預設只有這次；按「記住這個詞」才記住，和 v0 一樣。'],
+  ['記住的詞存在哪、會不會跨裝置？', 'dflt', '只存在這台手機；轉寫時當提示送出，雲端不另存一份清單。'],
+  ['講者改名要不要連摘要、信稿與待辦的稱呼一起改？', 'dflt', '只改逐字稿的講者標籤；摘要與信稿的稱呼由你寫，不動。'],
+  ['同一段兩個人說話，要不要拆成兩段？', 'dflt', '要；示意稿拆成兩段、共用原段開始時間，不捏造新的時間碼。'],
+  ['改字時同一份逐字稿的相同錯字預設一起改嗎？', 'dflt', '是，預設勾「一起改」，可以取消只改這一處。'],
+  ['記住的詞有上限嗎？', 'dflt', '沿用 v0：1,000 個，滿了就先不記住、只改這次。'],
 ];
 
 /* ======================= 可變狀態 ======================= */
@@ -772,6 +879,10 @@ function fresh() {
     other: null, otherText: '', t2due: null, undo: null, snack: null, mailMode: 'email', edit: null, mail: JSON.parse(JSON.stringify(MAIL0)),
     line: LINE0, lineEdit: false, mailEdited: false, synced: true, att: [], sheet: null, send: null, holdNext: false, receiptOpen: false,
     newSugg: false, sugg: null, revising: null, toTouched: false, homeExpand: false, pager: null, homeDone: false, from: null, mailLater: false, flashFacet: null,
+    tr: clone(TR0), vocab: clone(VOC0), spk: { ...SPK0 },
+    term: null, vocabEdit: null, vocabDraft: null, vocabScroll: false, sheetScroll: null, editLine: null, editDraft: '',
+    form: { base: '', good: '', found: '', remember: false },
+    spkLine: null, spkTarget: null, spkScope: 'one', spkRename: false, renameVal: '',
   };
 }
 function preset(id) {
@@ -811,7 +922,22 @@ function preset(id) {
   if (id === 'D16') S.send = 'sent';
   if (id === 'D17') S.send = 'hold';
   if (id === 'D18') S.offline = true;
-  if (id === 'D11') S.tab = 'tr';
+  if (id.startsWith('D11')) S.tab = 'tr';
+  if (id === 'D11T') { S.editLine = 0; S.editDraft = S.tr[0].text; S.scrollTo = '[data-line-edit="0"]'; }
+  if (id === 'D11G') {
+    const before = S.tr[0].text;
+    beginLineCard(0, before, before.replace('度度', '肚肚'), diffSpan(before, before.replace('度度', '肚肚')));
+  }
+  if (id === 'D11W') { S.term = { base: '九一APP', repl: '九一APP', line: 0, occ: 0, all: true, remember: false, open: true }; S.scrollTo = '[data-fk="term-edit"]'; }
+  if (id === 'D11A') { const snap = applyTermAll('九一APP', '91APP', true); S.undo = snap; }
+  if (id === 'D11V') S.sheet = 'vocab';
+  if (id === 'D11E') { S.sheet = 'vocab'; S.vocabEdit = 0; S.vocabDraft = clone(S.vocab[0]); S.vocabScroll = true; }
+  if (id === 'D11F') { S.sheet = 'vocab'; S.form = { base: '吳寧良', good: '無印良品', found: '吳寧良', remember: false }; }
+  if (id === 'D11S') { S.sheet = 'spk'; S.spkLine = 3; S.spkTarget = 's1'; S.spkScope = 'one'; }
+  if (id === 'D11N') { S.sheet = 'spk'; S.spkLine = 0; S.spkTarget = 's2'; S.spkScope = 'one'; S.spkRename = true; S.renameVal = ''; }
+  if (id === 'D11P') { S.undo = applySpkChange(3, 's2', 'run'); }
+  if (id === 'D11Q') { S.undo = applyRename('s2', '林經理'); }
+  if (id === 'D11D') { S.undo = splitLineAt(13); }
   if (id === 'D12') { resolveNow('q1', 'confirm'); resolveNow('q2', 'confirm'); S.added = new Set(['t1', 't3']); S.removed = new Set(['t2']); S.send = 'sent'; }
   if (id.startsWith('E')) S.sheet = id;
 }
@@ -954,7 +1080,7 @@ function procScreen() {
   const offBox = id === 'C2' ? `<div class="acts-row" style="margin-bottom:14px"><button class="pill">開啟網路設定</button></div>` : '';
   const peek = trDone
     ? `<div class="tr-peek"><div class="t-lbl">Missy 標出的客戶原話</div><div style="display:flex;flex-wrap:wrap;gap:4px 8px">${['04:18', '09:42', '13:20'].map(tc).join('')}</div></div>`
-    : `<div class="tr-peek"><div class="t-lbl">已轉好的逐字稿</div>${TR.slice(0, Math.max(1, Math.min(3, segDone))).map(([t, x]) => `<div class="t-meta" style="color:var(--ink)"><span class="tnum" style="color:var(--pen);font-weight:600">${t}</span> ${esc(x.slice(0, 26))}…</div>`).join('')}</div>`;
+    : `<div class="tr-peek"><div class="t-lbl">已轉好的逐字稿</div>${S.tr.slice(0, Math.max(1, Math.min(3, segDone))).map(l => `<div class="t-meta" style="color:var(--ink)"><span class="tnum" style="color:var(--pen);font-weight:600">${l.t}</span> ${esc(l.text.slice(0, 26))}…</div>`).join('')}</div>`;
   return `${sbar()}
     <header class="topbar has-back sub"><button class="ib" data-go="C8" aria-label="返回">${I.back}</button><h3 class="topbar-title">處理進度</h3><div class="topbar-right">${recChip()}</div></header>
     <div class="pscr no-nav">
@@ -1211,16 +1337,329 @@ function reviewSheet() {
     <div class="acts-row"><button class="pill" data-act="closeReview" ${sending ? 'disabled' : ''}>取消</button><button class="pill ink" data-act="confirmSend" ${sending ? 'disabled' : ''}>${sending ? '寄出中…' : '確認寄出'}</button></div>
   </div></div>`;
 }
-function trTab() {
-  const src = S.from ? TR.slice(0, 3) : TR;
-  const lines = src.map(([t, x]) => {
-    if (S.skipped && t === '22:30') return `<div class="tr-gap t-meta tnum">${no('20:00–30:00 沒有逐字稿（這段略過了）')}</div>`;
-    return `<div class="tr-line"><span>${tc(t)}</span><span style="padding-top:12px">${no(x)}</span></div>`;
+/* ======================= 逐字稿校正：改錯字、記住的詞、講者 ======================= */
+/* 承接 v0 `docs/design/screens/7.7-terminology.md`：改一個詞時列出所有出現位置、可選「記住這個詞」；
+   記住的詞清單可修改／移除，只影響之後的轉寫。v0 沒有的部分：點整句或句子裡的錯字就地改、講者段落改人、
+   全場改名、同段兩個人拆成兩段（共用原段時間碼，不捏造新時間）。 */
+const spkName = id => S.spk[id] || SPK0[id] || '講者';
+const spkCount = id => S.tr.filter(l => l.sp === id).length;
+function findTerm(base) {
+  const needle = String(base || '').trim();
+  if (!needle) return [];
+  const out = [];
+  S.tr.forEach((l, li) => {
+    let from = 0, n = 0;
+    while (from <= l.text.length - needle.length) {
+      const at = l.text.indexOf(needle, from);
+      if (at < 0) break;
+      out.push({
+        line: li, occ: n, t: l.t, match: needle,
+        before: l.text.slice(Math.max(0, at - 12), at),
+        after: l.text.slice(at + needle.length, at + needle.length + 12),
+      });
+      n++; from = at + needle.length;
+    }
+  });
+  return out;
+}
+function replaceOccurrences(text, base, repl, occIdxs) {
+  const offsets = [];
+  let from = 0, n = 0;
+  while (from <= text.length - base.length) {
+    const at = text.indexOf(base, from);
+    if (at < 0) break;
+    if (occIdxs.includes(n)) offsets.push(at);
+    n++; from = at + base.length;
+  }
+  offsets.sort((a, b) => b - a).forEach(at => { text = text.slice(0, at) + repl + text.slice(at + base.length); });
+  return text;
+}
+function correctTerm(base, repl, occ, remember) {
+  const snap = { kind: 'term', lines: {}, orig: {}, msg: '' };
+  const byLine = new Map();
+  occ.forEach(o => {
+    if (!byLine.has(o.line)) byLine.set(o.line, []);
+    byLine.get(o.line).push(o.occ);
+  });
+  for (const [li, idxs] of byLine) {
+    snap.lines[li] = S.tr[li].text;
+    snap.orig[li] = S.tr[li].orig || null;
+    S.tr[li].text = replaceOccurrences(S.tr[li].text, base, repl, idxs);
+    if (!S.tr[li].orig) S.tr[li].orig = snap.lines[li];
+  }
+  let msg = `已改 ${occ.length} 處「${base}」→「${repl}」`;
+  if (remember) {
+    rememberWord(snap, base, repl);
+    msg += '，並記住這個詞';
+  }
+  snap.msg = msg;
+  return snap;
+}
+function rememberWord(snap, base, repl) {
+  const i = S.vocab.findIndex(v => v.bad === base);
+  if (i >= 0) {
+    snap.prevVocab = { i, entry: clone(S.vocab[i]) };
+    S.vocab[i].good = repl; S.vocab[i].at = '12月11日（五）';
+  } else {
+    snap.newVocab = { bad: base, good: repl, at: '12月11日（五）' };
+    S.vocab.push(snap.newVocab);
+  }
+}
+function applyTermAll(base, repl, remember) { return correctTerm(base, repl, findTerm(base), remember); }
+function applySpkChange(line, target, scope) {
+  const n = scope === 'run' ? spkRun(line) : 1;
+  const lines = [];
+  for (let k = 0; k < n; k++) {
+    const i = line + k;
+    lines.push([i, S.tr[i].sp]);
+    S.tr[i].sp = target;
+  }
+  return { kind: 'spk', lines, msg: n > 1 ? `已把這 ${n} 段改成${spkName(target)}` : `已把這段改成${spkName(target)}` };
+}
+function applyRename(spk, name) {
+  const prev = S.spk[spk];
+  const n = spkCount(spk);
+  S.spk[spk] = name;
+  return { kind: 'rename', spk, prev, msg: `已把「${prev}」改名為「${name}」，全場 ${n} 段一起改` };
+}
+function splitLineAt(i) {
+  const l = S.tr[i];
+  if (!l || !l.split) return null;
+  const at = l.text.indexOf(l.split);
+  if (at <= 0) return null;
+  const oldText = l.text, oldSplit = l.split;
+  l.text = l.text.slice(0, at).trim();
+  delete l.split;
+  const other = l.sp === 's1' ? 's2' : 's1';
+  S.tr.splice(i + 1, 0, { t: l.t, cont: true, sp: other, text: oldText.slice(at).trim() });
+  return { kind: 'split', i, oldText, oldSplit, msg: '已拆成兩段；兩段可以各自改講者' };
+}
+function spkRun(i) {
+  if (i == null || !S.tr[i]) return 1;
+  const sp = S.tr[i].sp;
+  let n = 1;
+  while (i + n < S.tr.length && S.tr[i + n].sp === sp && !S.tr[i + n].cont) n++;
+  return n;
+}
+function trMarked(text, li) {
+  const seen = {};
+  return text.split(BAD_RE).map(p => {
+    if (BAD.includes(p)) {
+      const occ = seen[p] || 0;
+      seen[p] = occ + 1;
+      return `<button type="button" class="word-fix" data-act="fixWord" data-w="${esc(p)}" data-line="${li}" data-occ="${occ}" aria-label="${esc(p)}，可能聽錯，點一下就地改">${esc(p)}</button>`;
+    }
+    return no(p);
   }).join('');
-  return `<div class="keep-line t-meta" style="margin-bottom:8px">${I.clock}<span>${no(`逐字稿保留到 ${M.trUntil}，只在這支手機`)}</span></div>
-    ${S.from ? `<div class="t-meta" style="margin-bottom:8px">${no('還在轉，先顯示已轉好的段落')}</div>` : ''}
+}
+/* 點整句直接改：比對前後抓出改掉的詞；只有這場還有同一個詞才跳卡片。 */
+function diffSpan(before, after) {
+  const min = Math.min(before.length, after.length);
+  let p = 0, s = 0;
+  while (p < min && before[p] === after[p]) p++;
+  while (s < min - p && before[before.length - 1 - s] === after[after.length - 1 - s]) s++;
+  return { prefix: p, old: before.slice(p, before.length - s), next: after.slice(p, after.length - s) };
+}
+const PUNCT_ONLY = /^[\s\u3000.,，。、；;：:！!？?「」『』（）()［］\[\]｛｝{}〈〉《》…—–\-－~～·]+$/;
+function occBefore(text, needle, at) {
+  if (!needle) return 0;
+  let n = 0, from = 0, i;
+  while ((i = text.indexOf(needle, from)) >= 0 && i < at) { n++; from = i + needle.length; }
+  return n;
+}
+function beginLineCard(i, before, after, c) {
+  S.term = { base: c.old, repl: c.next, line: i, occ: occBefore(before, c.old, c.prefix), all: true, remember: false, open: true, fromLine: true, before, after };
+  S.editLine = null; S.editDraft = '';
+}
+function saveLineEdit(i, before, after, c) {
+  const clip = s => s.length > 12 ? s.slice(0, 12) + '…' : s;
+  const snap = { kind: 'term', lines: { [i]: before }, orig: { [i]: S.tr[i].orig || null }, msg: '' };
+  S.tr[i].text = after;
+  if (!S.tr[i].orig) S.tr[i].orig = before;
+  snap.msg = c && c.old && c.next ? `已改「${clip(c.old)}」→「${clip(c.next)}」` : `已改第 ${i + 1} 句`;
+  return snap;
+}
+function applyLineCard(t) {
+  const li = t.line, base = t.base, repl = t.repl;
+  const all = findTerm(base);
+  const snap = { kind: 'term', lines: {}, orig: {}, msg: '' };
+  snap.lines[li] = S.tr[li].text;
+  snap.orig[li] = S.tr[li].orig || null;
+  let text = t.after;
+  if (t.all) text = text.split(base).join(repl);
+  S.tr[li].text = text;
+  if (!S.tr[li].orig) S.tr[li].orig = snap.lines[li];
+  if (t.all) {
+    const byLine = new Map();
+    all.filter(o => o.line !== li).forEach(o => {
+      if (!byLine.has(o.line)) byLine.set(o.line, []);
+      byLine.get(o.line).push(o.occ);
+    });
+    for (const [l2, idxs] of byLine) {
+      snap.lines[l2] = S.tr[l2].text;
+      snap.orig[l2] = S.tr[l2].orig || null;
+      S.tr[l2].text = replaceOccurrences(S.tr[l2].text, base, repl, idxs);
+      if (!S.tr[l2].orig) S.tr[l2].orig = snap.lines[l2];
+    }
+  }
+  const n = t.all ? all.length : 1;
+  snap.msg = `已改 ${n} 處「${base}」→「${repl}」`;
+  if (t.remember) { rememberWord(snap, base, repl); snap.msg += '，並記住這個詞'; }
+  return snap;
+}
+function lineEditor(i) {
+  return `<div class="tr-edit" data-fk="line-edit" role="group" aria-label="改第 ${i + 1} 句">
+    <textarea class="inline-in line-edit" data-line-edit="${i}" rows="3" aria-label="第 ${i + 1} 句逐字稿，游標在最後，改好按完成">${esc(S.editDraft)}</textarea>
+    <div class="t-meta">直接改聽錯的字；只改標點也可以。</div>
+    <div class="acts-row"><button class="pill" data-act="cancelSentence">取消</button><button class="pill ink" data-act="doneSentence" ${S.editDraft.trim() ? '' : 'disabled'}>完成</button></div>
+  </div>`;
+}
+function termEditor() {
+  const t = S.term, occ = findTerm(t.base), count = occ.length;
+  const disabled = !t.repl.trim() || t.repl.trim() === t.base;
+  return `<div class="fill term-edit" data-fk="term-edit" role="group" aria-label="改錯字">
+    <div class="slot-row"><span class="t-lbl" style="color:var(--ink)">改錯字</span><button class="ib" data-act="closeTerm" aria-label="收合">${I.close}</button></div>
+    <div class="t-meta">${no(`「${t.base}」在這份逐字稿出現 ${count} 處`)}</div>
+    ${t.fromLine ? '<div class="t-meta">這句已照你改的版本；下面只決定其他位置要不要一起改。</div>' : ''}
+    <div><span class="t-lbl">改成</span></div>
+    <input class="inline-in" data-term="1" value="${esc(t.repl)}" aria-label="正確的詞">
+    ${suggFor(t.base) ? `<div class="term-sugg"><span class="t-micro">Missy 覺得是</span><button class="hit48" data-act="termSugg" data-v="${esc(suggFor(t.base))}"><span class="sugg-vis">${esc(suggFor(t.base))}</span></button></div>` : ''}
+    <button class="switch-row" role="checkbox" aria-checked="${t.all}" data-act="termAll">
+      <span class="switch-box" aria-hidden="true">${I.check}</span>
+      <span class="grow"><span class="t-row">${count > 1 ? `一起改這 ${count} 處` : '只改這一處'}</span><span class="t-meta">${count > 1 ? '同一份逐字稿裡一樣的錯字一次改掉' : '這份逐字稿只有這一處'}</span></span>
+    </button>
+    ${t.all && count ? `<div class="occ-list">${occ.map(o => `<div class="occ-row"><span class="occ-t tnum">${o.t}</span><span class="t-meta">…${no(o.before)}<b>${esc(o.match)}</b>${no(o.after)}…</span></div>`).join('')}</div>` : ''}
+    <div><span class="t-lbl">要不要記住</span>
+      <div class="segctl" style="margin:8px 0 0" role="group" aria-label="要不要記住這個詞">
+        <button class="${t.remember ? '' : 'on'}" data-act="termRemember" data-v="0" aria-pressed="${!t.remember}">只改這次</button>
+        <button class="${t.remember ? 'on' : ''}" data-act="termRemember" data-v="1" aria-pressed="${t.remember}">記住這個詞</button>
+      </div></div>
+    <div class="t-meta">記住後，下次開會轉逐字稿會把正確的詞當提示；只存在這台手機。</div>
+    <div class="acts-row"><button class="pill" data-act="closeTerm">取消</button><button class="pill ink" data-act="applyTerm" ${disabled ? 'disabled' : ''}>改好</button></div>
+  </div>`;
+}
+function trLine(l, i) {
+  if (S.skipped && l.t === '22:30') return `<div class="tr-gap t-meta tnum">${no('20:00–30:00 沒有逐字稿（這段略過了）')}</div>`;
+  const editing = S.term && S.term.open && S.term.line === i;
+  const lineEditing = S.editLine === i;
+  const meta = `<div class="tr-meta">
+    ${l.cont ? '<span class="tr-cont-label">同段後半</span>' : ''}<button class="spk-btn" data-act="spkSheet" data-line="${i}" aria-label="${esc(spkName(l.sp))}，點了改這段講者"><span class="spk-chip">${esc(spkName(l.sp))}${I.down.replace('class="i ', 'class="i i14 ')}</span></button>${l.cont ? '' : tc(l.t)}
+    ${l.split ? '<span class="chip chip-two">可能有兩個人</span>' : ''}</div>`;
+  const shown = editing && S.term.fromLine ? S.term.after : l.text;
+  const body = lineEditing ? lineEditor(i)
+    : `<div class="tr-text tr-hit" role="button" tabindex="0" data-act="lineEdit" data-line="${i}" title="點一下直接改這句">${editing ? no(shown) : trMarked(l.text, i)}</div>`;
+  return `<div class="tr-line ${editing || lineEditing ? 'editing' : ''}">${meta}${body}${editing ? termEditor() : ''}</div>`;
+}
+function trTab() {
+  const retention = `<div class="keep-line t-meta" style="margin-bottom:8px">${I.clock}<span>${no(`逐字稿保留到 ${M.trUntil}，只在這支手機`)}</span></div>`;
+  if (S.from) {
+    const lines = S.tr.slice(0, 3).map(l => `<div class="tr-line"><div class="tr-meta">${tc(l.t)}</div><div class="tr-text">${no(l.text)}</div></div>`).join('');
+    return `${retention}<div class="t-meta" style="margin-bottom:8px">${no('還在轉，先顯示已轉好的段落')}</div><div class="pt-list">${lines}</div>`;
+  }
+  const lines = S.tr.map(trLine).join('');
+  return `${retention}
+    <div class="tools-card">
+      <button class="tap-row" data-act="openVocab" data-anchor="form" aria-label="修正用詞：輸入原詞，列出所有位置">
+        ${I.pen}<span class="tap-row-body"><span class="t-row">修正用詞</span><span class="t-micro">輸入原詞，列出所有位置，一次改掉</span></span>${I.right}</button>
+      <button class="tap-row" data-act="openVocab" data-anchor="vocab" aria-label="Missy 記住的詞，${S.vocab.length} 個">
+        ${I.tag}<span class="tap-row-body"><span class="t-row">Missy 記住的詞 <span class="chip chip-sunk" style="margin-left:4px">${S.vocab.length}</span></span><span class="t-micro">之後轉逐字稿會把這些詞當提示</span></span>${I.right}</button>
+    </div>
+    <div class="tr-legend t-meta"><span class="word-fix" aria-hidden="true">可能聽錯</span><span>黃色虛線是可能聽錯的詞，點它會給建議；點任何一句都能直接改字。</span></div>
+    <div class="t-meta" style="margin:0 0 8px">${no('講者分錯、或要改名，點逐字稿上的講者。')}</div>
     <div class="pt-list">${lines}</div>`;
 }
+function customSheet(title, body) {
+  return `<div class="sheet-scrim" data-act="closeSheet2"></div>
+  <div class="missy-sheet sheet-in" role="dialog" aria-label="${esc(title)}"><div class="sheet-handle"></div>
+  <div class="sheet-head"><h4>${esc(title)}</h4><button class="ib" data-act="closeSheet2" aria-label="關閉">${I.close}</button></div>
+  <div class="sheet-body">${body}</div></div>`;
+}
+function vocabEditRow(v, i) {
+  const d = S.vocabDraft || { bad: v.bad, good: v.good };
+  const bad = !d.bad.trim() || !d.good.trim() || d.bad.trim() === d.good.trim();
+  return `<div class="vocab-edit">
+    <label class="field-lab" for="ve-bad">原本聽到的詞</label>
+    <input id="ve-bad" class="inline-in" data-vocab-bad="${i}" value="${esc(d.bad)}" aria-label="原本聽到的詞">
+    <label class="field-lab" for="ve-good">正確的詞</label>
+    <input id="ve-good" class="inline-in" data-vocab-good="${i}" value="${esc(d.good)}" aria-label="正確的詞">
+    <div class="t-meta">只影響之後的轉寫；已改的逐字稿不動。</div>
+    <div class="acts-row"><button class="pill" data-act="cancelVocab">取消</button><button class="pill ink" data-act="saveVocab" data-i="${i}" ${bad ? 'disabled' : ''}>儲存</button></div>
+  </div>`;
+}
+function vocabSheet() {
+  const rows = S.vocab.map((v, i) => S.vocabEdit === i
+    ? `<div class="vocab-row">${vocabEditRow(v, i)}</div>`
+    : `<div class="vocab-row">
+        <div class="vocab-pair"><span class="bad">${esc(v.bad)}</span><span class="arrow">→</span><span class="good">${esc(v.good)}</span></div>
+        <div class="t-micro">記住於 ${v.at} · 只在這台手機</div>
+        <div class="acts-row"><button class="pill" data-act="editVocab" data-i="${i}" aria-label="修改 ${esc(v.bad)} 的記法">修改</button><button class="pill" data-act="removeVocab" data-i="${i}" aria-label="移除 ${esc(v.bad)}">移除</button></div>
+      </div>`).join('');
+  const formOcc = S.form.found ? findTerm(S.form.found) : [];
+  const formBad = !S.form.base.trim() || !S.form.good.trim() || S.form.base.trim() === S.form.good.trim();
+  const form = `<div class="vocab-sec">
+    <div class="sheet-sub" style="margin-bottom:4px">改一個詞</div>
+    <div class="t-meta">輸入逐字稿上的原詞，就會列出所有出現的位置。快捷選項和自己打字效力相同。</div>
+    <label class="field-lab" for="v-base">原詞</label>
+    <input id="v-base" class="inline-in" data-form="base" value="${esc(S.form.base)}" placeholder="例如九一APP" aria-label="原本聽到的詞">
+    <label class="field-lab" for="v-good" style="margin-top:8px">正確的詞</label>
+    <input id="v-good" class="inline-in" data-form="good" value="${esc(S.form.good)}" placeholder="例如91APP" aria-label="正確的詞">
+    ${S.form.found ? (formOcc.length
+      ? `<div data-form-occ><div class="t-meta" style="color:var(--ink)">${no(`「${S.form.found}」出現 ${formOcc.length} 處，會一起改`)}</div><div class="occ-list">${formOcc.map(o => `<div class="occ-row"><span class="occ-t tnum">${o.t}</span><span class="t-meta">…${no(o.before)}<b>${esc(o.match)}</b>${no(o.after)}…</span></div>`).join('')}</div></div>`
+      : '<div data-form-occ><div class="field-hint">這段逐字稿沒有這個詞。</div></div>')
+      : ''}
+    <div><span class="t-lbl">要不要記住</span>
+      <div class="segctl" style="margin:8px 0 0" role="group" aria-label="要不要記住這個詞">
+        <button class="${S.form.remember ? '' : 'on'}" data-act="formRemember" data-v="0" aria-pressed="${!S.form.remember}">只改這次</button>
+        <button class="${S.form.remember ? 'on' : ''}" data-act="formRemember" data-v="1" aria-pressed="${S.form.remember}">記住這個詞</button>
+      </div></div>
+    <div class="t-meta">記住後，下次開會轉逐字稿會把正確的詞當提示；只存在這台手機。</div>
+    <div class="acts-row"><button class="pill" data-act="findForm" ${S.form.base.trim() ? '' : 'disabled'}>看所有位置</button><button class="pill ink" data-act="applyForm" ${formBad ? 'disabled' : ''}>套用修正</button></div>
+  </div>`;
+  const list = `<div class="vocab-sec" id="vocab-sec">
+    <div class="sheet-sub" style="margin-bottom:4px">Missy 記住的詞 · ${S.vocab.length} 個</div>
+    <div class="t-meta">之後的會議轉逐字稿，Missy 會把這些正確的詞當提示。只存在這台手機。</div>
+    ${S.vocab.length ? rows : '<div class="t-meta" style="padding:12px 0">還沒有記住的詞。</div>'}
+    ${S.vocab.length ? '<div class="t-meta" style="margin-top:8px">移除只影響之後的轉寫，已改的逐字稿不動。</div>' : ''}
+  </div>`;
+  return customSheet('修正用詞', form + list);
+}
+function renameBody(current) {
+  const other = current === 's1' ? 's2' : 's1';
+  const nm = S.renameVal.trim();
+  const bad = !nm || nm === spkName(current) || nm === spkName(other);
+  return `<div class="t-meta">${esc(spkName(current))} · 全場 ${spkCount(current)} 段</div>
+    <label class="field-lab" for="spk-name">講者的名字</label>
+    <input id="spk-name" class="inline-in" data-rename="1" value="${esc(S.renameVal)}" placeholder="輸入名字，例如林經理" aria-label="講者的名字">
+    <div class="term-sugg"><span class="t-micro">這場提到</span><button class="hit48" data-act="renameSugg" data-v="林經理"><span class="sugg-vis">林經理</span></button></div>
+    <div class="t-meta">改名會套用到全場 ${spkCount(current)} 段；名字不能和另一位講者一樣。之後新的一場會議會重新分講者。</div>
+    <div class="acts-row"><button class="pill" data-act="spkRenameBack">返回</button><button class="pill ink" data-act="applyRename" ${bad ? 'disabled' : ''}>改好</button></div>`;
+}
+function spkSheet() {
+  const i = S.spkLine, l = S.tr[i] || S.tr[0];
+  if (!l) return '';
+  if (S.spkRename) return customSheet('講者改名', renameBody(l.sp));
+  const current = l.sp, target = S.spkTarget || current, run = spkRun(i);
+  return customSheet('這段是誰說的？', `
+    <div class="t-meta tnum">${l.cont ? '同段後半' : l.t} · 第 ${i + 1} 句</div>
+    <div class="quote">「${no(l.text)}」</div>
+    <div class="sheet-sub" style="font-size:calc(16px * var(--k))">改成</div>
+    <div class="spk-list" role="radiogroup" aria-label="改成哪一位講者">
+      ${['s1', 's2'].map(id => `<button class="spk-opt ${target === id ? 'on' : ''}" data-act="spkTarget" data-v="${id}" role="radio" aria-checked="${target === id}">
+        <span class="radio-dot" aria-hidden="true"></span><span class="grow"><span class="t-row">${esc(spkName(id))}</span><span class="t-micro">${spkCount(id)} 段</span></span></button>`).join('')}
+    </div>
+    <div class="sheet-sub" style="font-size:calc(16px * var(--k))">套用範圍</div>
+    <div class="segctl" role="group" aria-label="套用範圍" style="margin-bottom:8px">
+      <button class="${S.spkScope === 'one' ? 'on' : ''}" data-act="spkScope" data-v="one" aria-pressed="${S.spkScope === 'one'}">只有這段</button>
+      <button class="${S.spkScope === 'run' ? 'on' : ''}" data-act="spkScope" data-v="run" aria-pressed="${S.spkScope === 'run'}" ${run < 2 ? 'disabled' : ''}>${run > 1 ? `這 ${run} 段一起改` : '後面沒有連續段落'}</button>
+    </div>
+    <div class="t-meta">${run > 1 ? no(`連後面一起改，會改到這 ${run} 段，直到下一個不同講者。`) : no('後面沒有連續同一位講者的段落。')}</div>
+    ${l.split ? `<div class="split-box"><div class="head">${I.alert}<div><div class="t-row">這段可能有兩個人</div><div class="t-meta" style="color:var(--ink)">後面「${esc(l.split)}…」聽起來是另一個人。</div></div></div><div class="acts-row"><button class="pill" data-act="splitLine">拆成兩段</button></div></div>` : ''}
+    <button class="tap-row" data-act="spkRename" style="border:1px solid var(--border-subtle);border-radius:16px"><span class="tap-row-body"><span class="t-row">${esc(spkName(current))} 不是這個名字？</span><span class="t-micro">改名，全場套用</span></span>${I.right}</button>
+    <div class="spk-note">${I.alert}<span>講者分離不一定準：快速對話時會標錯，兩個人也可能被併成一段。</span></div>
+    <div class="acts-row"><button class="pill" data-act="closeSheet2">取消</button><button class="pill ink" data-act="applySpk" ${target === current ? 'disabled' : ''}>改好</button></div>
+  `);
+}
+
 const TABS = () => [['sum', '摘要'], ['med', FRAME.name], ['todo', `待辦 ${TODOS.filter(t => !S.added.has(t.id) && !S.removed.has(t.id) && !S.later.has(t.id) && !S.gone.has(t.id)).length}`], ['mail', '信稿'], ['tr', '逐字稿']];
 const TAB_ID = { sum: 'D2', med: 'D13', todo: 'D5', mail: 'D7', tr: 'D11' };
 function snackHTML(noNav) {
@@ -1242,17 +1681,18 @@ function moreSheet() {
     <div class="sheet-head"><h4>更多動作</h4><button class="ib" data-act="closeSheet" aria-label="關閉">${I.close}</button></div><div class="sheet-body" style="gap:0">${rows}</div></div>`;
 }
 function sourceSheet(kind) {
-  const q = TR.find(x => x[0] === (S.srcTc || '04:18')) || TR[0];
+  const q = S.tr.find(x => x.t === (S.srcTc || '04:18')) || S.tr[0];
+  const corrected = q.orig ? `<div class="dcard-head" style="margin-bottom:8px"><span class="chip chip-sunk">逐字稿已校正</span></div><div class="t-meta">原音沒有重錄，播放時會聽到原本的發音。</div>` : '';
   const body = {
-    E1: `<div class="quote">「${no(q[1])}」</div>
-      <div class="player"><button class="ib" aria-label="播放 ${q[0]} 這段" style="color:var(--pen)">${I.play}</button><div class="bar"></div><span class="t-micro tnum" style="color:var(--pen)">${q[0]}</span></div>
+    E1: `<div class="quote">「${no(q.text)}」</div>${corrected}
+      <div class="player"><button class="ib" aria-label="播放 ${q.t} 這段" style="color:var(--pen)">${I.play}</button><div class="bar"></div><span class="t-micro tnum" style="color:var(--pen)">${q.t}</span></div>
       <div class="t-meta">${no('逐字稿中有這句話，無法辨識發言者')}</div>
       <div class="keep-line t-meta">${I.clock}<span>${no(`原音保留到 ${M.audioUntil}，之後只留逐字稿`)}</span></div>`,
-    E2: `<div class="quote">「${no(q[1])}」</div><div class="slot"><div class="keep-line">${I.clock}<span class="t-body">${no(`原音已在 ${M.audioUntil} 自動清除，逐字稿保留到 ${M.trUntil}。`)}</span></div></div>`,
+    E2: `<div class="quote">「${no(q.text)}」</div>${corrected}<div class="slot"><div class="keep-line">${I.clock}<span class="t-body">${no(`原音已在 ${M.audioUntil} 自動清除，逐字稿保留到 ${M.trUntil}。`)}</span></div></div>`,
     E3: `<div class="slot"><div class="keep-line">${I.clock}<span class="t-body">${no(`這段原話已在 ${M.trUntil} 隨逐字稿自動清除，摘要與待辦會保留。`)}</span></div></div>`,
     E4: `<div class="slot"><div class="keep-line">${I.lock}<span class="t-body">${no('原始音檔僅存於原錄音裝置，此處保留當時摘錄紀錄')}</span></div></div><div class="t-meta">當時摘錄：總部只看 POS 匯出格式對不對得上</div>`,
   }[kind];
-  return sheet(`來源 · ${q[0]}`, `<div class="t-meta tnum">${M.date} ${M.start} · ${esc(M.title)}</div>${body}`, 'CLOSESHEET');
+  return sheet(`來源 · ${q.cont ? '同段' : q.t}`, `<div class="t-meta tnum">${M.date} ${M.start} · ${esc(M.title)}</div>${body}`, 'CLOSESHEET');
 }
 function draftScreen() {
   if (S.from) return `${sbar()}
@@ -1267,6 +1707,8 @@ function draftScreen() {
   if (['E1', 'E2', 'E3', 'E4'].includes(S.sheet)) overlay = sourceSheet(S.sheet);
   if (S.sheet === 'review') overlay = reviewSheet();
   if (S.sheet === 'more') overlay = moreSheet();
+  if (S.sheet === 'vocab') overlay = vocabSheet();
+  if (S.sheet === 'spk') overlay = spkSheet();
   return `${sbar()}
     <header class="topbar has-back sub"><button class="ib" data-act="backHome" aria-label="返回">${I.back}</button><h3 class="topbar-title">會後草稿</h3><div class="topbar-right">${S.offline ? `<span class="offline-chip">${I.cloudOff}離線</span>` : ''}</div></header>
     <div class="pscr no-nav">
@@ -1357,7 +1799,6 @@ function render() {
   let tabsY = null;
   if (!same && vkey === lastV && old) { const t = old.querySelector('.sticky-tabs'); if (t) tabsY = visTop(t) - visTop(old) + oldTop; }
   scr.className = 'phone-screen' + (S.id.startsWith('B') && S.id !== 'B4' ? ' dark' : '');
-  document.getElementById('phone').classList.toggle('dark-bg', scr.classList.contains('dark'));
   scr.innerHTML = view();
   const pscr = scr.querySelector('.pscr');
   if (vkey !== lastV && !SHOT) { scr.classList.add('screen-in'); setTimeout(() => scr.classList.remove('screen-in'), 220); }
@@ -1384,12 +1825,17 @@ function render() {
   manageDialogFocus(scr);
   nudgeOnce(scr);
   scr.querySelectorAll('textarea.one').forEach(t => { t.style.height = 'auto'; t.style.height = t.scrollHeight + 3 + 'px'; });
-  if (S.scrollTo) {
+  if (S.scrollTo && !SHOT) {
     const el = scr.querySelector(S.scrollTo);
     if (el) el.scrollIntoView({ block: 'center' });
     const ta = el && el.querySelector('textarea');
     if (ta && !SHOT) focusEnd(ta, true);
     S.scrollTo = null;
+  }
+  if (!SHOT && (S.vocabScroll || S.sheetScroll)) {
+    const el = scr.querySelector(S.vocabScroll ? '#vocab-sec' : S.sheetScroll);
+    if (el) el.scrollIntoView({ block: 'start' });
+    S.vocabScroll = false; S.sheetScroll = null;
   }
   paintSide();
   if (!SHOT) autoAdvance();
@@ -1448,7 +1894,7 @@ function startUndo() {
   const bar = document.getElementById('snackBar');
   if (bar && !document.body.classList.contains('rm')) bar.animate([{ transform: 'scaleX(1)' }, { transform: 'scaleX(0)' }], { duration: 4000, easing: 'linear', fill: 'forwards' });
   const u = S.undo;
-  snackTimer = setTimeout(() => { if (S.undo !== u) return; S.undo = null; if (S.id === 'D5L' || S.id === 'D6') S.id = 'D5'; render(); }, 4000);
+  snackTimer = setTimeout(() => { if (S.undo !== u) return; S.undo = null; if (S.id === 'D5L' || S.id === 'D6') S.id = 'D5'; if (['D11A', 'D11P', 'D11Q', 'D11D'].includes(S.id)) S.id = 'D11'; render(); }, 4000);
 }
 
 /* ======================= 手勢引擎（滑鼠與觸控都能拖） ======================= */
@@ -1622,7 +2068,7 @@ scrEl.addEventListener('click', e => {
   if (!t || t.disabled) return;
   if (t.dataset.go) return navGo(t.dataset.go);
   const a = t.dataset.act, d = t.dataset;
-  lastOpener = `[data-act="${a}"]` + ['kind', 'id', 'q', 'tab', 'f', 'where', 'i'].filter(k => d[k] != null).map(k => `[data-${k}="${d[k]}"]`).join('');
+  lastOpener = `[data-act="${a}"]` + ['kind', 'id', 'q', 'tab', 'f', 'where', 'i', 'anchor', 'line', 'w', 'occ'].filter(k => d[k] != null).map(k => `[data-${k}="${d[k]}"]`).join('');
   const acts = {
     startRec: () => { S.id = S.firstTime ? 'A2' : 'B1'; render(); },
     consent: () => { S.firstTime = false; S.id = 'B1'; render(); },
@@ -1687,6 +2133,20 @@ scrEl.addEventListener('click', e => {
       if (u.kind === 'later') S.later.delete(u.id); if (u.kind === 'remove') S.removed.delete(u.id); if (u.kind === 'mailLater') S.mailLater = false;
       if (u.kind === 'sugg') { S.mail.paras[u.i] = u.prev; S.sugg = u.g; S.id = 'D7R'; }
       if (u.kind === 'skip') { S.fill[u.q] = { st: 'open' }; if (u.where !== 'pager') { S.fillAt = { q: u.q, where: u.where }; S.scrollTo = `[data-fill="${u.q}"]`; S.id = u.where === 'med' ? 'D13F' : 'D3'; } }
+      if (u.kind === 'term') {
+        for (const li in u.lines) {
+          S.tr[li].text = u.lines[li];
+          if (u.orig && u.orig[li]) S.tr[li].orig = u.orig[li]; else delete S.tr[li].orig;
+        }
+        if (u.newVocab) S.vocab = S.vocab.filter(v => !(v.bad === u.newVocab.bad && v.good === u.newVocab.good && v.at === u.newVocab.at));
+        if (u.prevVocab) S.vocab[u.prevVocab.i] = u.prevVocab.entry;
+        S.term = null; S.id = 'D11';
+      }
+      if (u.kind === 'vocabRemove') { S.vocab.splice(u.index, 0, u.entry); S.id = S.sheet === 'vocab' ? 'D11V' : 'D11'; }
+      if (u.kind === 'vocabEdit') { S.vocab[u.index] = u.prev; S.id = S.sheet === 'vocab' ? 'D11V' : 'D11'; }
+      if (u.kind === 'spk') { u.lines.forEach(([i, sp]) => { S.tr[i].sp = sp; }); S.id = 'D11'; }
+      if (u.kind === 'rename') { S.spk[u.spk] = u.prev; S.id = 'D11'; }
+      if (u.kind === 'split') { S.tr.splice(u.i + 1, 1); S.tr[u.i].text = u.oldText; S.tr[u.i].split = u.oldSplit; S.id = 'D11'; }
       if (S.id === 'D5L' || S.id === 'D6') S.id = 'D5'; render();
     },
     reason: () => { t.disabled = true; },
@@ -1738,6 +2198,145 @@ scrEl.addEventListener('click', e => {
     editLine: () => { S.lineEdit = true; render(); focusEnd(scrEl.querySelector('textarea[data-line]')); },
     doneLine: () => { S.lineEdit = false; render(); },
     copyLine: () => { S.snack = '已複製 LINE 訊息'; render(); },
+    lineEdit: () => {
+      if (S.editLine != null || (S.term && S.term.open)) return;
+      const i = +d.line;
+      if (!S.tr[i]) return;
+      S.term = null; S.editLine = i; S.editDraft = S.tr[i].text; S.id = 'D11T'; render();
+      focusEnd(scrEl.querySelector(`[data-line-edit="${i}"]`));
+    },
+    cancelSentence: () => { S.editLine = null; S.editDraft = ''; S.id = 'D11'; render(); },
+    doneSentence: () => {
+      const i = S.editLine;
+      if (i == null) return;
+      const before = S.tr[i].text, after = S.editDraft;
+      if (!after.trim()) return;
+      if (after === before) { S.editLine = null; S.editDraft = ''; S.id = 'D11'; return render(); }
+      const c = diffSpan(before, after);
+      const occ = occBefore(before, c.old, c.prefix);
+      const others = c.old && c.old.length >= 2 && !PUNCT_ONLY.test(c.old)
+        ? findTerm(c.old).filter(o => !(o.line === i && o.occ === occ)) : [];
+      if (others.length) {
+        beginLineCard(i, before, after, c);
+        S.id = 'D11G'; render();
+      } else {
+        S.undo = saveLineEdit(i, before, after, c);
+        S.editLine = null; S.editDraft = ''; S.id = 'D11A'; render();
+      }
+    },
+    fixWord: () => {
+      if (S.editLine != null || (S.term && S.term.fromLine)) return;
+      S.term = { base: d.w, repl: d.w, line: +d.line, occ: +d.occ, all: true, remember: false, open: true };
+      S.id = 'D11W'; render();
+      focusEnd(scrEl.querySelector('[data-term="1"]'));
+    },
+    closeTerm: () => { S.term = null; S.editLine = null; S.editDraft = ''; S.id = 'D11'; render(); },
+    termSugg: () => {
+      if (!S.term) return;
+      S.term.repl = d.v;
+      const inp = scrEl.querySelector('[data-term="1"]');
+      if (inp) { inp.value = d.v; focusEnd(inp); }
+      const b = scrEl.querySelector('[data-act="applyTerm"]');
+      if (b) b.disabled = false;
+    },
+    termAll: () => { if (S.term) { S.term.all = !S.term.all; render(); } },
+    termRemember: () => { if (S.term) { S.term.remember = d.v === '1'; render(); } },
+    applyTerm: () => {
+      const t = S.term; if (!t) return;
+      const repl = t.repl.trim();
+      if (!repl || repl === t.base) return;
+      if (t.fromLine) {
+        t.repl = repl;
+        S.undo = applyLineCard(t);
+        S.term = null; S.id = 'D11A'; render(); return;
+      }
+      const all = findTerm(t.base);
+      const chosen = t.all ? all : all.filter(o => o.line === t.line && o.occ === t.occ);
+      if (!chosen.length) return;
+      S.undo = correctTerm(t.base, repl, chosen, t.remember);
+      S.term = null; S.id = 'D11A'; render();
+    },
+    openVocab: () => {
+      S.sheet = 'vocab'; S.vocabEdit = null; S.vocabDraft = null; S.id = 'D11V';
+      S.form = { base: '', good: '', found: '', remember: false };
+      S.vocabScroll = d.anchor === 'vocab'; render();
+    },
+    closeSheet2: () => {
+      S.sheet = null; S.vocabEdit = null; S.vocabDraft = null; S.spkRename = false;
+      S.vocabScroll = false; S.sheetScroll = null;
+      if (S.id.startsWith('D11')) S.id = 'D11';
+      render();
+    },
+    editVocab: () => {
+      const i = +d.i;
+      S.vocabEdit = i; S.vocabDraft = clone(S.vocab[i]); S.id = 'D11E'; S.vocabScroll = true; render();
+    },
+    cancelVocab: () => { S.vocabEdit = null; S.vocabDraft = null; S.id = 'D11V'; render(); },
+    saveVocab: () => {
+      const i = +d.i, v = S.vocabDraft; if (!v) return;
+      const bad = v.bad.trim(), good = v.good.trim();
+      if (!bad || !good || bad === good) return;
+      const prev = clone(S.vocab[i]);
+      S.vocab[i] = { ...S.vocab[i], bad, good };
+      S.vocabEdit = null; S.vocabDraft = null; S.id = 'D11V';
+      S.undo = { kind: 'vocabEdit', index: i, prev, msg: `已更新「${bad} → ${good}」；只影響之後的轉寫` };
+      render();
+    },
+    removeVocab: () => {
+      const i = +d.i; if (!S.vocab[i]) return;
+      const entry = clone(S.vocab[i]);
+      S.vocab.splice(i, 1); S.id = 'D11V';
+      S.undo = { kind: 'vocabRemove', index: i, entry, msg: `已移除「${entry.bad} → ${entry.good}」；已改的逐字稿不動` };
+      render();
+    },
+    formRemember: () => { S.form.remember = d.v === '1'; render(); },
+    findForm: () => { S.form.found = S.form.base.trim(); render(); },
+    applyForm: () => {
+      const base = S.form.base.trim(), good = S.form.good.trim();
+      if (!base || !good || base === good) return;
+      const occ = findTerm(base);
+      if (!occ.length) { S.form.found = base; render(); return; }
+      S.undo = correctTerm(base, good, occ, S.form.remember);
+      S.sheet = null; S.vocabEdit = null; S.id = 'D11A';
+      S.form = { base: '', good: '', found: '', remember: false };
+      render();
+    },
+    spkSheet: () => {
+      const i = +d.line;
+      S.spkLine = i; S.spkTarget = S.tr[i].sp; S.spkScope = 'one'; S.spkRename = false; S.renameVal = '';
+      S.sheet = 'spk'; S.id = 'D11S'; render();
+    },
+    spkTarget: () => { S.spkTarget = d.v; render(); },
+    spkScope: () => { S.spkScope = d.v; render(); },
+    spkRename: () => {
+      S.spkRename = true; S.renameVal = ''; S.id = 'D11N'; render();
+      focusEnd(scrEl.querySelector('[data-rename="1"]'));
+    },
+    spkRenameBack: () => { S.spkRename = false; S.renameVal = ''; S.id = 'D11S'; render(); },
+    renameSugg: () => {
+      S.renameVal = d.v;
+      const inp = scrEl.querySelector('[data-rename="1"]');
+      if (inp) { inp.value = d.v; focusEnd(inp); }
+      const b = scrEl.querySelector('[data-act="applyRename"]');
+      if (b) b.disabled = false;
+    },
+    applyRename: () => {
+      const name = S.renameVal.trim(), cur = S.tr[S.spkLine].sp;
+      if (!name || name === spkName(cur)) return;
+      S.undo = applyRename(cur, name);
+      S.sheet = null; S.spkRename = false; S.renameVal = ''; S.id = 'D11Q'; render();
+    },
+    applySpk: () => {
+      const i = S.spkLine, target = S.spkTarget;
+      if (target == null || !S.tr[i] || target === S.tr[i].sp) return;
+      S.undo = applySpkChange(i, target, S.spkScope);
+      S.sheet = null; S.spkTarget = null; S.spkScope = 'one'; S.id = 'D11P'; render();
+    },
+    splitLine: () => {
+      const snap = splitLineAt(S.spkLine);
+      if (!snap) return;
+      S.undo = snap; S.sheet = null; S.spkRename = false; S.id = 'D11D'; render();
+    },
   };
   if (acts[a]) acts[a]();
 });
@@ -1762,6 +2361,41 @@ scrEl.addEventListener('input', e => {
   }
   if (el.dataset.line) S.line = el.value;
   if (el.dataset.f) { if (el.dataset.f === 'body') S.bodyDraft = el.value; else S.mail[el.dataset.f] = el.value; }
+  if (el.dataset.term) {
+    S.term.repl = el.value;
+    const b = scrEl.querySelector('[data-act="applyTerm"]');
+    if (b) b.disabled = !el.value.trim() || el.value.trim() === S.term.base;
+  }
+  if (el.dataset.lineEdit != null) {
+    S.editDraft = el.value;
+    const b = scrEl.querySelector('[data-act="doneSentence"]');
+    if (b) b.disabled = !el.value.trim();
+  }
+  if (el.dataset.form) {
+    S.form[el.dataset.form] = el.value;
+    if (el.dataset.form === 'base') {
+      S.form.found = '';
+      const w = el.closest('.vocab-sec') && el.closest('.vocab-sec').querySelector('[data-form-occ]');
+      if (w) w.remove();
+    }
+    const b = scrEl.querySelector('[data-act="applyForm"]');
+    if (b) b.disabled = !S.form.base.trim() || !S.form.good.trim() || S.form.base.trim() === S.form.good.trim();
+    const f = scrEl.querySelector('[data-act="findForm"]');
+    if (f) f.disabled = !S.form.base.trim();
+  }
+  if (el.dataset.vocabBad != null || el.dataset.vocabGood != null) {
+    const i = +(el.dataset.vocabBad != null ? el.dataset.vocabBad : el.dataset.vocabGood);
+    if (!S.vocabDraft) S.vocabDraft = clone(S.vocab[i]);
+    if (el.dataset.vocabBad != null) S.vocabDraft.bad = el.value; else S.vocabDraft.good = el.value;
+    const b = scrEl.querySelector('[data-act="saveVocab"]');
+    if (b) b.disabled = !S.vocabDraft.bad.trim() || !S.vocabDraft.good.trim() || S.vocabDraft.bad.trim() === S.vocabDraft.good.trim();
+  }
+  if (el.dataset.rename != null) {
+    S.renameVal = el.value;
+    const cur = S.tr[S.spkLine].sp, other = cur === 's1' ? 's2' : 's1';
+    const b = scrEl.querySelector('[data-act="applyRename"]');
+    if (b) b.disabled = !el.value.trim() || el.value.trim() === spkName(cur) || el.value.trim() === spkName(other);
+  }
   if (sendBtn) sendBtn.disabled = !el.value.trim();
   if (el.tagName === 'TEXTAREA' && (!el.classList.contains('inline-in') || el.classList.contains('one'))) { el.style.height = 'auto'; el.style.height = el.scrollHeight + 'px'; }
 });
@@ -1785,6 +2419,8 @@ scrEl.addEventListener('keydown', e => {
   if (e.target.matches('textarea.one') && e.key === 'Enter') { e.preventDefault(); return; }
   const p = e.target.closest('p[data-act="edit"]');
   if (p && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); p.click(); }
+  const line = e.target.closest('[data-act="lineEdit"]');
+  if (line && e.target.closest('[data-act]') === line && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); line.click(); }
 });
 document.getElementById('fileIn').addEventListener('change', e => {
   [...e.target.files].forEach(f => S.att.push({ name: f.name, size: f.size > 1024 * 1024 ? `${(f.size / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(f.size / 1024))} KB` }));
@@ -1845,20 +2481,41 @@ function buildSide() {
   document.getElementById('chkRm').onchange = e => document.body.classList.toggle('rm', e.target.checked);
 }
 
-const PRINCIPLES = [{"g": "§0 一、零思考", "t": "自解釋介面", "d": "", "s": "ok", "w": "A1 開始錄音、D1 逐項處理、D7 寄出：按鈕寫動詞，圖示只用通用隱喻（返回、關閉、⋯、迴紋針＝附件），全程不需要教學頁。"}, {"g": "§0 一、零思考", "t": "意符", "d": "", "s": "fix", "w": "本輪補強：第一次看到待辦卡（D5）與逐項處理卡（D1P）時，卡片輕推 40px 露出底下動作區，暗示可左右滑；可點的待查區塊寫「點這裡補」，可改的收件人、主旨、內文游標是文字游標。"}, {"g": "§0 一、零思考", "t": "識別優於回憶", "d": "", "s": "ok", "w": "D3 待查輸入有「確認無誤／改成我知道的／這場沒談到／不用再問」快選，「改成我知道的」帶入原句；D5 t2 有「這週五前／下週一前」；不給全空白輸入框。"}, {"g": "§0 一、零思考", "t": "審美與極簡設計", "d": "", "s": "ok", "w": "每個視窗一顆實心主鈕（D1「逐項處理」、D7「寄出」、D5 第一張卡「加入待辦」）；依據與原話收在展開層。本輪修正：改稿時「完成」與「寄出」原本同時是實心，改成只有「完成」實心（D7E）。"}, {"g": "§0 一、零思考", "t": "漸進式揭露", "d": "", "s": "ok", "w": "D1→D1X 原地展開；待辦卡點標題才展開原話；更多動作收在 ⋯／長按（D5M）；寄出前的完整欄位只在核對面板（D14）。"}, {"g": "§0 二、零焦慮", "t": "系統狀態可見性", "d": "", "s": "ok", "w": "C1「第 N／5 段」＋分段格；草稿頂部「待查 · 已補 N／2」；D1P「第 N／6 件」＋進度段；D15 寄出中；本輪補強 D7R「Missy 正在照「短一點」改寫」。"}, {"g": "§0 二、零焦慮", "t": "即時操作回饋", "d": "", "s": "fix", "w": "本輪補強：拖過 40% 時動作區變墨色並微震動（「鬆手就執行」），拉回 34% 以下恢復；確認動作時微震動。已有：按壓 0.97、Snackbar 2 秒／可復原 4 秒（D5L、D6）、已補／已加入待辦就地變化。"}, {"g": "§0 三、高容錯", "t": "防呆設計", "d": "", "s": "fix", "w": "本輪補強：收件人沒有 Email 時「寄出」反灰並寫原因，右滑也只出提示。已有：待查與「其他」沒打字時送出鈕反灰；寄出前必經核對面板（D14）；離線寄出停用（D18）；寄出中不能關面板、不能重按（D15）。"}, {"g": "§0 三、高容錯", "t": "輕鬆復原", "d": "", "s": "fix", "w": "本輪補強：已補的待查可按「改這筆」原地重開（D3S）；採用 Missy 改寫後 4 秒內可復原（D7R）。已有：稍後／移除 4 秒復原（D5L、D6）、每頁都有返回、逐項處理可關閉；寄送結果待查不給復原（DESIGN §1.2）。"}, {"g": "§0 四-1 操作手感與互動精度", "t": "觸控容差", "d": "區分點擊與拖曳的閾值", "s": "ok", "w": "手勢引擎：移動超過 8px 才取消點擊與長按、超過 10px 且橫向為主才算拖曳（D5、D13、D1P、D7）。"}, {"g": "§0 四-1 操作手感與互動精度", "t": "滯回機制", "d": "防邊緣抖動的遲滯區間", "s": "fix", "w": "本輪補強：拖過卡寬 40% 進入「鬆手就執行」，要退回 34% 以下才取消，邊緣不會來回閃（D5）。"}, {"g": "§0 四-1 操作手感與互動精度", "t": "輸入緩衝", "d": "提前快取操作防吞按鍵", "s": "ok", "w": "一張卡在飛出時，其他卡仍可立刻拖或點，各自的動作照順序生效，不會被動畫吞掉（D5 連續滑多張）。"}, {"g": "§0 四-1 操作手感與互動精度", "t": "手勢消歧", "d": "區分點擊、長按與滑動", "s": "ok", "w": "點擊、長按 400ms、橫滑三者分開判斷：一動就取消長按，橫向位移大於縱向 1.2 倍才算滑，拖過之後不觸發點擊（D5、D13）。"}, {"g": "§0 四-1 操作手感與互動精度", "t": "指針捕獲", "d": "拖出元素外也不脫手", "s": "ok", "w": "開始橫拖後 setPointerCapture，手指或滑鼠拖出卡片外也不脫手（D5、D7、D13、D1P、分頁內容）。"}, {"g": "§0 四-1 操作手感與互動精度", "t": "指針取消", "d": "按下拖走鬆手可反悔", "s": "ok", "w": "拖過門檻後再拉回起點鬆手就不執行，卡片滑回原位；pointercancel 也走同一條路（D5）。"}, {"g": "§0 四-1 操作手感與互動精度", "t": "觸覺回饋", "d": "檔位與確認的微震動", "s": "fix", "w": "本輪補強：拖過執行門檻時微震 8ms、手勢執行時微震 10ms；原本只有長按有。"}, {"g": "§0 四-1 操作手感與互動精度", "t": "慣性滾動", "d": "離手後的自然減速滑行", "s": "ok", "w": "捲動用系統原生捲動，離手自然減速；卡片橫滑用 touch-action: pan-y，不搶縱向捲動。"}, {"g": "§0 四-1 操作手感與互動精度", "t": "滾動吸附", "d": "停靠時自動精準對齊", "s": "ok", "w": "半滑放手會吸附到 128dp 動作區或回到原位，不停在中間（D5H）；逐項處理一次一整頁（D1P）。"}, {"g": "§0 四-1 操作手感與互動精度", "t": "橡皮筋效應", "d": "拉到邊界的彈性回彈", "s": "ok", "w": "分頁內容在第一個或最後一個分頁再往外拉，只跟手 25% 再彈回，不切頁（D2、D11）。"}, {"g": "§0 四-1 操作手感與互動精度", "t": "懸停意圖", "d": "區分路過與有意停留", "s": "na", "w": "手機觸控沒有懸停；示意稿不靠滑過來觸發任何東西。"}, {"g": "§0 四-1 操作手感與互動精度", "t": "安全三角", "d": "斜移子選單不意外收起", "s": "na", "w": "T1 沒有多層子選單；更多動作是底部面板。"}, {"g": "§0 四-1 操作手感與互動精度", "t": "熱區擴充", "d": "圖示不變、點選區變大", "s": "fix", "w": "本輪補強：收件人、主旨、內文段落的點擊區補到 48dp 高（原本 36dp）；時間碼 chip、證據條每段、待查進度段都是 48dp 熱區、圖形不變。"}, {"g": "§0 四-1 操作手感與互動精度", "t": "磁吸檔位", "d": "靠近關鍵值的輕吸附感", "s": "ok", "w": "半滑的 128dp 停點就是磁吸檔位：過 48px 未達 40% 時吸到 128dp（D5H）。"}, {"g": "§0 四-1 操作手感與互動精度", "t": "軸向鎖定", "d": "滑動時鎖定橫軸或縱軸", "s": "ok", "w": "判定為橫拖後鎖住橫軸並擋掉縱向捲動；判定為縱向就交給捲動（D5、分頁內容）。"}, {"g": "§0 四-1 操作手感與互動精度", "t": "滾動穿透遏制", "d": "彈跳窗滾到底不帶底層", "s": "fix", "w": "本輪補強：草稿頁、底部面板與逐項處理加 overscroll-behavior: contain，面板捲到底不帶動底層（D14、D5M、D1P）。"}, {"g": "§0 四-2 反應速度與動效", "t": "感知延遲", "d": "讓等待主觀上感覺更快", "s": "fix", "w": "待查送出後立刻顯示「Missy 正在套用」（D3）；本輪補強「請 Missy 改」立刻顯示「正在改寫」，不再只跳一句 Snackbar（D7R）。"}, {"g": "§0 四-2 反應速度與動效", "t": "幀間隔穩定性", "d": "幀率均勻不卡頓抖動", "s": "ok", "w": "所有動效只動 transform 與 opacity（DESIGN §6）；拖曳時關掉過渡，直接跟手。"}, {"g": "§0 四-2 反應速度與動效", "t": "彈簧動畫", "d": "真實物理彈性運動", "s": "part", "w": "示意稿照 DESIGN §6 的時長與曲線（滑回 200ms、飛出 260ms、升起 380ms）；真正的彈簧物理留給 Android 用 Compose spring 實作，HTML 不另外模擬。"}, {"g": "§0 四-2 反應速度與動效", "t": "可中斷動畫", "d": "播到一半也能隨時轉向", "s": "fix", "w": "本輪補強：卡片滑回途中被抓住，會從目前位置接著拖，不跳回原點；第一次的輕推提示一碰就停。"}, {"g": "§0 四-2 反應速度與動效", "t": "速度連續性", "d": "動畫無縫繼承手勢初速", "s": "fix", "w": "本輪補強：快甩時飛出時長＝剩下距離÷手指速度（120–260ms），接住手勢的速度；慢拖才用固定 260ms。"}, {"g": "§0 四-2 反應速度與動效", "t": "物件恆常性", "d": "切換視圖元素不瞬間消失", "s": "fix", "w": "本輪補強：待辦卡右滑後，同一張卡原地變成「已加入待辦」列並滑到新位置（FLIP），不是消失再出現；待查從輸入框原地變成已補。"}, {"g": "§0 四-2 反應速度與動效", "t": "空間連續性", "d": "頁面進出方向始終一致", "s": "fix", "w": "本輪補強：切到右邊的分頁時內容從右滑入，往左切從左滑入；原本整頁一律從下方淡入。"}, {"g": "§0 四-2 反應速度與動效", "t": "樂觀更新", "d": "不等介面先顯示成功態", "s": "ok", "w": "加入待辦、稍後、MEDDIC 確認都先顯示結果（D5、D13）；離線改稿先存手機並標「連上網路後同步」（D8、D9）。"}, {"g": "§0 四-2 反應速度與動效", "t": "漸進式渲染", "d": "核心首屏優先呈現", "s": "ok", "w": "還在轉逐字稿時就能看已轉好的段落（C1→D11）；摘要先出結論卡。"}, {"g": "§0 四-2 反應速度與動效", "t": "多爾蒂閾值", "d": "400ms 內部響應進入心流", "s": "ok", "w": "本機動作都在 400ms 內有反應（按壓 160ms、展開 200ms、飛出 260ms）；要等雲端的套用與改寫在 700ms 內有進度文字。"}, {"g": "§0 四-2 反應速度與動效", "t": "FLIP 動畫", "d": "高性能平滑佈局過渡", "s": "fix", "w": "本輪補強：卡片收掉或插入時，其餘卡片用 FLIP 在 320ms 內滑到新位置，不再瞬間跳位（D5、D5L、D6、D3S）。"}, {"g": "§0 四-2 反應速度與動效", "t": "共享元素轉場", "d": "跨頁面主體無縫變形", "s": "part", "w": "首頁卡進草稿頁目前用 200ms 淡入；品牌字標共享轉場（DESIGN §6 340ms）屬導覽骨架，T1 不新增，落到 Android 時一起做。"}, {"g": "§0 四-2 反應速度與動效", "t": "投機性預載", "d": "懸停時提前拉取數據", "s": "na", "w": "觸控沒有懸停可預判；草稿資料在本機，打開就是秒開。"}, {"g": "§0 四-2 反應速度與動效", "t": "防閃爍載入延遲", "d": "極快請求不閃轉圈", "s": "part", "w": "示意稿的雲端延遲固定 700ms，不會出現一閃而過；實作時 300ms 內完成的不顯示「正在套用」，寫進狀態清單 D3／D7R。"}, {"g": "§0 四-3 狀態管理與體驗連續性", "t": "滾動錨定", "d": "頂部插入內容不頂跳閱讀", "s": "fix", "w": "本輪補強：上方內容變高或變矮（待查套用、建議塊出現、卡片收掉）時，以畫面頂端第一個可見元素為錨，閱讀位置不跳（D2、D5、D7）。"}, {"g": "§0 四-3 狀態管理與體驗連續性", "t": "滾動位置恢復", "d": "返回清單精準回原位", "s": "fix", "w": "本輪補強：每個分頁各自記住捲動位置，切走再切回精準回原位；第一次打開的分頁停在分頁列，不跳回頁首。"}, {"g": "§0 四-3 狀態管理與體驗連續性", "t": "狀態持久化", "d": "重新整理重新啟動不遺失目前配置", "s": "fix", "w": "本輪補強：待查與「其他」還沒送出的文字存在本機，重新整理還在；正在改的內文在切分頁、返回、開核對面板時自動存入，不會遺失（DESIGN §5 第 3 點）。"}, {"g": "§0 四-3 狀態管理與體驗連續性", "t": "狀態恢復", "d": "重開應用程式無縫回到現場", "s": "fix", "w": "同上：重新打開會回到原本的狀態（網址帶 ?s=）並帶回未送出的文字；App 實作對應 SaveableStateHolder。"}, {"g": "§0 四-3 狀態管理與體驗連續性", "t": "焦點管理", "d": "精準控制鍵盤焦點去向", "s": "fix", "w": "點收件人／主旨／內文、待查「改成我知道的」都把游標放在文字最後（上一輪）；本輪補強：開面板時焦點移到面板標題。"}, {"g": "§0 四-3 狀態管理與體驗連續性", "t": "任務恢復延遲", "d": "被打斷後找回思路的耗時", "s": "ok", "w": "被打斷回來看「待查 · 已補 N／2」與分頁上的待辦數就知道剩什麼；「稍後」寫明回來的時間（D5L 下週一（12月14日）09:00）。"}, {"g": "§0 四-3 狀態管理與體驗連續性", "t": "焦點陷阱", "d": "彈窗內鎖住 Tab 不外逃", "s": "fix", "w": "本輪補強：核對面板、更多動作、來源面板、逐項處理裡按 Tab 只在面板內循環；Esc 關閉。"}, {"g": "§0 四-3 狀態管理與體驗連續性", "t": "焦點歸還", "d": "關彈窗焦點回到原按鈕", "s": "fix", "w": "本輪補強：關掉面板後焦點回到打開它的按鈕（例如關核對面板回到「寄出」，長按開的更多動作回到該卡的 ⋯）。"}, {"g": "§0 四-3 狀態管理與體驗連續性", "t": "漫遊索引", "d": "方向鍵在組件內有效率地遊走", "s": "fix", "w": "本輪補強：草稿分頁列與 Email／LINE 分段控制可用左右方向鍵、Home、End 移動並切換。"}, {"g": "§0 四-3 狀態管理與體驗連續性", "t": "URL 狀態真源", "d": "篩選條件進連結可分享", "s": "na", "w": "App 是原生 Android，沒有網址；示意稿用 ?s=狀態 讓 Tom 分享任一畫面。"}, {"g": "§0 四-4 軟體架構與可靠性", "t": "優雅降級", "d": "低配環境平滑退貨基礎版", "s": "ok", "w": "系統關掉動畫時全部改 150ms 淡入（勾「減少動態效果」可試）；裝置不支援震動就略過；沒網路時照常改稿。"}, {"g": "§0 四-4 軟體架構與可靠性", "t": "漸進增強", "d": "保底可用再疊加高級體驗", "s": "ok", "w": "每個手勢都有按鈕入口與 TalkBack 自訂動作，手勢是加在按鈕之上的捷徑（見手勢對照表）。"}, {"g": "§0 四-4 軟體架構與可靠性", "t": "本地優先", "d": "資料本地秒讀寫、後台同步", "s": "ok", "w": "原音與逐字稿只在手機（E1）；草稿從本機打開；改稿先寫本機（D8）。"}, {"g": "§0 四-4 軟體架構與可靠性", "t": "離線優先", "d": "斷網照常編輯、連網同步", "s": "ok", "w": "C2 斷網照常錄、等網路自動接著轉；D8／D9 斷網照常改稿，連網後同步；D18 只有寄出要等網路。"}, {"g": "§0 四-4 軟體架構與可靠性", "t": "冪等性", "d": "連點多次結果只生效一次", "s": "fix", "w": "本輪補強：卡片飛出期間再按同一張卡的按鈕不會重複執行（逐項處理不會一次翻兩頁）；寄出中再按「確認寄出」無效。外寄的冪等鍵見狀態清單 D14／D15。"}, {"g": "§0 四-4 軟體架構與可靠性", "t": "競態條件", "d": "舊請求晚到覆蓋新結果", "s": "fix", "w": "同上：飛出動畫與按鈕點擊不再搶著改狀態；4 秒復原計時器只收自己那一筆；改稿時雲端新建議不覆蓋你的字（D10→D7R）。"}, {"g": "§0 四-4 軟體架構與可靠性", "t": "最終一致性", "d": "多端同步後收斂為一致", "s": "ok", "w": "D9「已修改 · 連上網路後同步」→ 恢復網路後變「已修改」；寄送結果待查（D17）對帳成立後才變已寄出。"}, {"g": "§0 四-4 軟體架構與可靠性", "t": "有限狀態機", "d": "消滅非法的中間 UI 狀態", "s": "ok", "w": "狀態清單 52 個狀態＋每個寫明何時進入、何時離開；寄送只有 null→review→sending→sent／hold 幾條路，沒有中間態。"}, {"g": "§0 四-4 軟體架構與可靠性", "t": "CRDT 協同", "d": "多人即時無衝突同時編輯", "s": "na", "w": "T1 是單人草稿，沒有多人即時共編；衝突以 baseRevision＋人改欄位優先處理（狀態清單 D9、D10）。"}, {"g": "§0 四-4 軟體架構與可靠性", "t": "單一資料來源", "d": "資料只一處維護不打架", "s": "ok", "w": "同一筆待查只存一份，摘要、MEDDIC、信稿三處讀同一份（D3S）。"}, {"g": "§0 四-4 軟體架構與可靠性", "t": "過期重驗證", "d": "先秒開快取、後台靜默拉新", "s": "ok", "w": "草稿先從本機秒開，雲端新版在背景到達後用「有新建議」膠囊提示（D10），不直接蓋掉。"}, {"g": "§0 四-4 軟體架構與可靠性", "t": "虛擬化渲染", "d": "萬級清單只渲染視窗內", "s": "na", "w": "一場會議的待辦與段落都在 10 筆內，不需要虛擬化。"}, {"g": "§0 四-5 人機互動與認知", "t": "直接操縱", "d": "直接拖曳改對象、所見即所得", "s": "ok", "w": "收件人、主旨、內文點了就改（D7E）；卡片直接拖（D5）；待查原地補（D3）。"}, {"g": "§0 四-5 人機互動與認知", "t": "自然映射", "d": "控制項排布與結果方向一致", "s": "ok", "w": "右滑＝同意，露出左邊的「加入待辦」；左滑＝稍後，露出右邊的「稍後」；分頁往左滑去右邊的分頁。"}, {"g": "§0 四-5 人機互動與認知", "t": "可供性", "d": "物件客觀具備的操作可能", "s": "ok", "w": "卡片有陰影或白底浮在畫布上、膠囊按鈕有外框，看得出能點能拖（DESIGN §4 四處陰影內）。"}, {"g": "§0 四-5 人機互動與認知", "t": "意符", "d": "告訴使用者「點哪、怎麼用」的線索", "s": "fix", "w": "本輪補強：第一次看到待辦卡（D5）與逐項處理卡（D1P）時，卡片輕推 40px 露出底下動作區，暗示可左右滑；可點的待查區塊寫「點這裡補」，可改的收件人、主旨、內文游標是文字游標。"}, {"g": "§0 四-5 人機互動與認知", "t": "執行落差", "d": "想做卻不知怎麼點的落差", "s": "fix", "w": "每個手勢都有按鈕入口；本輪補強：待辦都處理完的空狀態補一顆「回下一步」（DESIGN §6 空狀態要一句現況＋一顆真動作鈕）。"}, {"g": "§0 四-5 人機互動與認知", "t": "評估鴻溝", "d": "點完卻不知成沒成的落差", "s": "fix", "w": "本輪補強：「有新建議 · 點此查看」原本只跳一句話、看不到建議，改成原地顯示差異（D7R）；拖曳時看得到「鬆手就執行」。已有：已補、已加入待辦、已寄出回執就地顯示。"}, {"g": "§0 四-5 人機互動與認知", "t": "模式錯誤", "d": "忘記目前模式所導致的誤操作", "s": "ok", "w": "編輯中的欄位是墨色外框輸入框＋「完成」；離線有「離線」chip；Email／LINE 用分段控制明確標示（D7E、D8、D7L）。"}, {"g": "§0 四-5 人機互動與認知", "t": "認知卸載", "d": "用介面替人腦記住訊息", "s": "ok", "w": "稍後寫明回來時間；待查進度條替你記住還剩幾筆；補過的資料存成品牌資料之後引用（D3S）。"}, {"g": "§0 四-5 人機互動與認知", "t": "認知黏滯性", "d": "修改已有決策的困擾程度", "s": "fix", "w": "本輪補強：已補的待查可以按「改這筆」重開修改（D3S），不再一補就定案。"}, {"g": "§0 四-5 人機互動與認知", "t": "過早承諾", "d": "資訊不全逼用戶做死決定", "s": "ok", "w": "待查可選「這場沒談到」；每張卡都能先「稍後」；寄出前還有核對面板（D14）。"}, {"g": "§0 四-5 人機互動與認知", "t": "心智模式", "d": "使用者腦中對產品的運作預期", "s": "ok", "w": "寄信流程照 Gmail 習慣：收件、主旨、附件、核對後寄出；寄送結果待查叫你去寄件備份查看（D17）。"}, {"g": "§0 四-5 人機互動與認知", "t": "希克定律", "d": "選項越多、決策越慢", "s": "ok", "w": "待查快選 4 個、待辦快速回覆 2 個＋其他，主動作一顆。"}, {"g": "§0 四-5 人機互動與認知", "t": "泰斯勒定律", "d": "複雜度應由系統替用戶扛", "s": "ok", "w": "分段轉逐字稿、整理摘要、信稿、待辦都由系統做完；你只補待查與核對（C1→D2）。"}, {"g": "§0 四-5 人機互動與認知", "t": "雅各定律", "d": "順應使用者已有的使用慣例", "s": "ok", "w": "右滑完成、左滑稍後、長按更多動作、點時間碼聽原音，都是常見手機慣例。"}, {"g": "§0 四-6 資訊架構與導航", "t": "資訊氣味", "d": "點進去前對內容價值的預判", "s": "ok", "w": "首頁合併卡寫「1 封信稿 · 3 張待辦卡 · 2 處待查」；分頁標「待辦 3」；展開列寫預覽內容（D1X）。"}, {"g": "§0 四-6 資訊架構與導航", "t": "資訊覓食", "d": "以效益成本比快速掃讀", "s": "ok", "w": "摘要第一張是墨色結論卡，下面是 MEDDIC 一列與重點，原話藏在時間碼後面（D2）。"}, {"g": "§0 四-6 資訊架構與導航", "t": "漸進式揭露", "d": "進階功能按需逐層展開", "s": "ok", "w": "D1→D1X 原地展開；待辦卡點標題才展開原話；更多動作收在 ⋯／長按（D5M）；寄出前的完整欄位只在核對面板（D14）。"}, {"g": "§0 四-6 資訊架構與導航", "t": "分面導航", "d": "多維度自由組合篩選", "s": "na", "w": "T1 只看單一一場會議，沒有需要多維度篩選的清單。"}, {"g": "§0 四-6 資訊架構與導航", "t": "語意距離", "d": "使用者口語與介面命名的差距", "s": "ok", "w": "用業務口語：「待查」「稍後」「寄出」「改成我知道的」，不出現工程詞。"}, {"g": "§0 四-6 資訊架構與導航", "t": "指令面板", "d": "⌘K 搜尋直達任意功能", "s": "na", "w": "手機 App 沒有 ⌘K；T1 也不做全域搜尋。"}, {"g": "§0 四-6 資訊架構與導航", "t": "尋路定位", "d": "隨時清楚“我在哪裡、能去哪”", "s": "ok", "w": "頂欄寫「會後草稿」＋返回；分頁底線標目前位置；逐項處理寫「第 N／6 件」＋關閉（D1P）。"}, {"g": "§0 四-6 資訊架構與導航", "t": "零結果救援", "d": "搜不到時給糾錯與推薦", "s": "na", "w": "T1 沒有搜尋或篩選；空狀態依 DESIGN §6 給一句現況＋一顆動作鈕（見「執行落差」）。"}, {"g": "§0 四-7 視覺感知與注意力", "t": "變化盲視", "d": "切屏瞬間的巨變常被忽略", "s": "ok", "w": "雲端收卡先蓋「已收掉」章 800ms 再收（D5X）；Missy 改過的字用 missy.tint 標（D3S、D5Q、D7R）；本輪的 FLIP 讓位移看得見。"}, {"g": "§0 四-7 視覺感知與注意力", "t": "無意視盲", "d": "專注時對眼前提示視而不見", "s": "ok", "w": "寄出不能按的原因直接寫在按鈕下一行（D18、收件人沒有 Email），不靠遠處提示。"}, {"g": "§0 四-7 視覺感知與注意力", "t": "注意力捕獲", "d": "閃爍彈跳窗強行搶走視線", "s": "ok", "w": "不閃爍、不彈跳；進度更新不響鈴，只有「會後草稿好了」一則不含內容的通知（D0）。"}, {"g": "§0 四-7 視覺感知與注意力", "t": "凸顯效應", "d": "單一特徵讓重點一眼跳出", "s": "ok", "w": "黃色只給待查，一眼找到要補的地方（D2、D3）。"}, {"g": "§0 四-7 視覺感知與注意力", "t": "圖底關係", "d": "前景主體與背景清楚分離", "s": "ok", "w": "面板用 36% 墨色遮罩＋白底，前後分明（D14、D5M）。"}, {"g": "§0 四-7 視覺感知與注意力", "t": "視覺重量", "d": "大小明暗帶來的主觀輕重感", "s": "fix", "w": "每視窗一顆實心主鈕；本輪修正改稿時兩顆實心鈕並存（D7E「完成」實心、「寄出」改外框）。"}, {"g": "§0 四-7 視覺感知與注意力", "t": "視覺節奏", "d": "間距比例構成的瀏覽節奏", "s": "fix", "w": "本輪補強：本流程新增元件的間距改回八階 4／8／12／16／20／24／28／32（原本有 2、6、10、14px）。"}, {"g": "§0 四-7 視覺感知與注意力", "t": "感知均勻性", "d": "數值等差對應人眼等差", "s": "na", "w": "顏色用 DESIGN §3 固定色票並已驗過 WCAG 對比；不在示意稿另做數值色階。"}, {"g": "§0 四-7 視覺感知與注意力", "t": "格式塔原則", "d": "靠近、相似即被視為一組", "s": "ok", "w": "同一張卡的期限、時間碼、按鈕靠在一起；待查輸入框整組框起來（D3）。"}, {"g": "§0 四-7 視覺感知與注意力", "t": "孤立效應", "d": "一堆相似項裡唯一不同的最搶眼", "s": "ok", "w": "一頁只有待查是黃底、只有主鈕是墨色實心。"}, {"g": "§0 四-7 視覺感知與注意力", "t": "旗幟盲點", "d": "自動過濾長得像廣告的區域", "s": "ok", "w": "「Missy 建議」用灰底＋燈泡小標，不做成廣告樣式的橫幅（D2、D7R）。"}, {"g": "§0 四-8 人體工學", "t": "菲茨定律", "d": "目標越大越近、越快", "s": "ok", "w": "主鈕在卡片右下、整張卡都能拖；半滑露出的動作區 128dp 寬。"}, {"g": "§0 四-8 人體工學", "t": "導引定律", "d": "通道越窄越長、指針越難滑", "s": "ok", "w": "半滑後點動作區即可執行，不用一路拖到底（D5H）。"}, {"g": "§0 四-8 人體工學", "t": "無限邊緣", "d": "貼螢幕邊緣「撞牆」極佳點", "s": "na", "w": "螢幕左右邊緣留給 Android 系統返回手勢，App 不在邊緣放動作。"}, {"g": "§0 四-8 人體工學", "t": "拇指熱區", "d": "單手握手機的自然舒適範圍", "s": "ok", "w": "主動作在卡片下緣與面板底部（D7 寄出、D14 確認寄出、D1 逐項處理）。"}, {"g": "§0 四-8 人體工學", "t": "最小觸控目標", "d": "觸控區不小於 48×48dp", "s": "fix", "w": "依 DESIGN 48×48dp。本輪補強：收件人／主旨（36→48）、內文段落、Email／LINE 分段（40→48）、待查進度段（44→48）。"}, {"g": "§0 四-8 人體工學", "t": "雙手非對稱分工", "d": "左手定基準、右手做精細", "s": "na", "w": "手機單手操作，沒有需要雙手分工的精細操作。"}, {"g": "§0 四-9 視覺工藝與字體排版", "t": "光學對齊", "d": "按視覺重心而非幾何座標對齊", "s": "ok", "w": "圖示在 48dp 方框內置中、字標與名稱首行頂端對齊（DESIGN §2 第 3 點，D2 頭部）。"}, {"g": "§0 四-9 視覺工藝與字體排版", "t": "光學居中", "d": "讓人眼真正“看著居中”", "s": "ok", "w": "送出箭頭、關閉、⋯ 都放在圓形或方形熱區的視覺中心。"}, {"g": "§0 四-9 視覺工藝與字體排版", "t": "光學尺寸", "d": "字號不同、筆畫粗細自動微調", "s": "na", "w": "用系統字型（Noto Sans CJK TC），字型本身處理不同字號的筆畫。"}, {"g": "§0 四-9 視覺工藝與字體排版", "t": "字形超調", "d": "圓字略探出基線才顯得齊平", "s": "na", "w": "由系統字型處理，不另調。"}, {"g": "§0 四-9 視覺工藝與字體排版", "t": "基線對齊", "d": "不同字號沿統一文字基線對齊", "s": "ok", "w": "信稿與核對面板的「收件／主旨」標籤和內容沿同一條基線（align-items: baseline）。"}, {"g": "§0 四-9 視覺工藝與字體排版", "t": "等寬數字", "d": "數字跳動時不左右晃動", "s": "fix", "w": "時間碼、計時、段數都用 tnum；本輪補上待查進度「已補 N／2」。"}, {"g": "§0 四-9 視覺工藝與字體排版", "t": "字偶間距", "d": "特定相鄰字元對的精細色調", "s": "na", "w": "中文用系統字型的預設字距，不做字對調整。"}, {"g": "§0 四-9 視覺工藝與字體排版", "t": "標點懸掛", "d": "引號句號微探出讓邊緣筆直", "s": "na", "w": "Android 與 Chromium 都不支援中文標點懸掛；以防孤字取代。"}, {"g": "§0 四-9 視覺工藝與字體排版", "t": "同心圓角", "d": "外圓角等於內圓角加內邊距", "s": "part", "w": "DESIGN §4 規定圓角階梯（例如「其他」輸入框固定 20），與同心公式衝突時依 DESIGN；其餘內層塊用 12 或 8。"}, {"g": "§0 四-9 視覺工藝與字體排版", "t": "超橢圓圓角", "d": "蘋果級無摺痕順滑圓角", "s": "na", "w": "HTML 示意稿無法畫超橢圓；Android 實作時再決定是否用平滑圓角。"}, {"g": "§0 四-9 視覺工藝與字體排版", "t": "OKLCH 色空間", "d": "同亮度參數人眼真正等亮", "s": "na", "w": "色彩由 DESIGN §3 固定色票決定並驗過對比，示意稿不改色彩空間。"}, {"g": "§0 四-9 視覺工藝與字體排版", "t": "同時對比", "d": "同色在深淺底上的明暗錯覺", "s": "ok", "w": "pen 藍字只放白底或 pen.tint、done 綠字只放 done.tint 或白底（DESIGN §3 禁區）。"}, {"g": "§0 四-9 視覺工藝與字體排版", "t": "孤字抑制", "d": "杜絕標題末尾孤零零掉一字", "s": "ok", "w": "所有句子經防孤字處理，日期與時刻不拆行（全部 104 張截圖目視檢查）。"}, {"g": "§0 四-10 無障礙與包容性設計", "t": "動態字號", "d": "隨系統字型縮放無損排版", "s": "ok", "w": "412px × 100%／130% 全部狀態截圖零溢出零裁切（report.json）。"}, {"g": "§0 四-10 無障礙與包容性設計", "t": "情境性能力受限", "d": "單手抱娃、戶外強光等受限場景", "s": "ok", "w": "單手：每個手勢都有按鈕；戶外：對比照 WCAG；沒網路：照常改稿（D8）。"}, {"g": "§0 四-10 無障礙與包容性設計", "t": "減弱動態效果", "d": "為易暈使用者降級大幅動畫", "s": "ok", "w": "勾「減少動態效果」或系統設定時，位移改 150ms 淡入、輕推提示與 FLIP 都不播。"}, {"g": "§0 四-10 無障礙與包容性設計", "t": "鍵盤焦點可見", "d": "滑鼠無感、Tab 清晰顯焦點環", "s": "ok", "w": "按鈕與輸入框有 2px 墨色焦點環（:focus-visible）；本輪的方向鍵與 Tab 循環都看得到焦點。"}, {"g": "§0 四-10 無障礙與包容性設計", "t": "非純色編碼", "d": "不只靠紅綠、輔以圖標文字", "s": "ok", "w": "待查、已補、已收掉、寄送結果待查都有文字 chip，不只靠顏色。"}, {"g": "§0 四-10 無障礙與包容性設計", "t": "鏡像佈局", "d": "適配從右到左語種與文字膨脹", "s": "na", "w": "T1 只有繁體中文，沒有從右到左的語言；文字膨脹以 130% 字級驗證。"}, {"g": "§0 四-11 AI 互動設計", "t": "混合主動性互動", "d": "人與 AI 交替主導推進任務", "s": "ok", "w": "Missy 先出草稿，你補待查、Missy 套用，再由你核對寄出（D2→D3→D14）。"}, {"g": "§0 四-11 AI 互動設計", "t": "可調式自主性", "d": "依風險調整 AI 建議或代執行", "s": "ok", "w": "Missy 只起草與建議；外寄一定由你核對並按確認（D14），不代寄。"}, {"g": "§0 四-11 AI 互動設計", "t": "信任校準", "d": "讓信任匹配 AI 真實能力不盲信", "s": "ok", "w": "Missy 不確定的地方標「待查」並寫原因與最接近的原話（D3）；MEDDIC 寫「4／6 有依據」。"}, {"g": "§0 四-11 AI 互動設計", "t": "人在迴路", "d": "關鍵節點由人類審核把關", "s": "ok", "w": "寄出前逐封核對面板（D14）；採用 Missy 改寫要你按「採用這段」（D7R）。"}, {"g": "§0 四-11 AI 互動設計", "t": "幽靈文字", "d": "低打擾行內灰字補全、Tab 接納", "s": "na", "w": "T1 不做行內灰字補全，改用快選與「改成我知道的」帶入原句。"}, {"g": "§0 四-11 AI 互動設計", "t": "差異審查", "d": "AI 改動作提案、支持逐塊採納", "s": "fix", "w": "本輪補強：「請 Missy 改」與雲端新建議都顯示第幾段、原句（刪除線）與新句，按「採用這段」或「保留原文」逐段決定（D7R）。"}, {"g": "§0 四-11 AI 互動設計", "t": "情境顯性化", "d": "明確告知 AI 目前看見了什麼", "s": "ok", "w": "草稿頭寫會議、時長與原音保留期；略過的段落用「部分內容」說明摘要沒用到哪段（D4）。"}, {"g": "§0 四-11 AI 互動設計", "t": "生成式介面", "d": "依任務即時組裝自訂互動控件", "s": "part", "w": "MEDDIC 分頁依框架資料組出面向清單（D13）；其餘畫面是固定元件。"}, {"g": "§0 四-12 容錯與回饋設計", "t": "撤銷優於確認", "d": "先執行給撤銷、少彈窗打斷", "s": "ok", "w": "稍後、移除、採用改寫都直接執行並給 4 秒復原（D5L、D6、D7R）；只有外寄用確認。"}, {"g": "§0 四-12 容錯與回饋設計", "t": "刻意摩擦", "d": "高風險不可逆操作前提高確認門檻", "s": "ok", "w": "外寄不可逆，所以右滑最多開核對面板，要再按「確認寄出」（D14）。"}, {"g": "§0 四-12 容錯與回饋設計", "t": "寬容輸入", "d": "自動相容空格、大小寫與多格式", "s": "fix", "w": "本輪補強：收件人自動整理全形＠＜＞、多餘空白與大小寫（「 林經理 ＜LIN＠Qinghe.Example＞ 」→「林經理 <lin@qinghe.example>」）。"}, {"g": "§0 四-12 容錯與回饋設計", "t": "早獎勵晚懲罰", "d": "輸錯失焦再提示、改對立刻綠", "s": "fix", "w": "本輪補強：收件人打字中不提示錯誤，離開欄位才提示；一改對提示立刻消失、寄出立刻可按。"}, {"g": "§0 四-12 容錯與回饋設計", "t": "打擾梯度", "d": "行內 → 輕提示 → 橫幅 → 彈跳窗", "s": "ok", "w": "行內一句（D18）→ Snackbar（D5L）→ 黃底橫幅（D17）→ 底部面板（D14），依嚴重度往上。"}, {"g": "§0 四-12 容錯與回饋設計", "t": "防呆設計", "d": "從互動結構源頭杜絕誤操作", "s": "fix", "w": "同上方「防呆設計」：收件人沒有 Email 寄出反灰；空白不能送出；寄出必經核對。"}, {"g": "§0 四-13 設計系統與行為倫理", "t": "語意設計令牌", "d": "解耦色值支援多主題演進", "s": "ok", "w": "顏色、間距、圓角都用 DESIGN token（CSS 變數），不寫死語義外的色碼。"}, {"g": "§0 四-13 設計系統與行為倫理", "t": "容器查詢", "d": "元件依父容器而非整螢幕自適應", "s": "part", "w": "卡片內容用 flex-wrap 依卡寬換行；示意稿只有 412px 一種寬，不另寫容器查詢。"}, {"g": "§0 四-13 設計系統與行為倫理", "t": "無頭組件", "d": "抽離互動與無障礙、樣式全定制", "s": "na", "w": "屬 Android 元件架構，HTML 示意稿不拆。"}, {"g": "§0 四-13 設計系統與行為倫理", "t": "峰終定律", "d": "整體記憶由峰值與結尾主導", "s": "ok", "w": "結尾是「這場都處理好了」＋ Missy 笑臉（D1P 最後一頁、D12）。"}, {"g": "§0 四-13 設計系統與行為倫理", "t": "冷靜技術", "d": "留在外圍注意力、不綁架用戶", "s": "ok", "w": "進度不響鈴，只發一則不含內容的通知（D0）；稍後就真的安靜到指定時間。"}, {"g": "§0 四-13 設計系統與行為倫理", "t": "暗黑模式反模式", "d": "警覺虛假緊迫感與誘導陷阱", "s": "ok", "w": "沒有倒數、紅點催促或預設勾選；「稍後」和主動作一樣容易按。"}];
+const PRINCIPLES = [{"g": "§0 一、零思考", "t": "自解釋介面", "d": "", "s": "ok", "w": "A1 開始錄音、D1 逐項處理、D7 寄出：按鈕寫動詞，圖示只用通用隱喻（返回、關閉、⋯、迴紋針＝附件），全程不需要教學頁。"}, {"g": "§0 一、零思考", "t": "意符", "d": "", "s": "fix", "w": "本輪補強：第一次看到待辦卡（D5）與逐項處理卡（D1P）時，卡片輕推 40px 露出底下動作區，暗示可左右滑；可點的待查區塊寫「點這裡補」，可改的收件人、主旨、內文游標是文字游標。"}, {"g": "§0 一、零思考", "t": "識別優於回憶", "d": "", "s": "ok", "w": "D3 待查輸入有「確認無誤／改成我知道的／這場沒談到／不用再問」快選，「改成我知道的」帶入原句；D5 t2 有「這週五前／下週一前」；不給全空白輸入框。"}, {"g": "§0 一、零思考", "t": "審美與極簡設計", "d": "", "s": "ok", "w": "每個視窗一顆實心主鈕（D1「逐項處理」、D7「寄出」、D5 第一張卡「加入待辦」）；依據與原話收在展開層。本輪修正：改稿時「完成」與「寄出」原本同時是實心，改成只有「完成」實心（D7E）。"}, {"g": "§0 一、零思考", "t": "漸進式揭露", "d": "", "s": "ok", "w": "D1→D1X 原地展開；待辦卡點標題才展開原話；更多動作收在 ⋯／長按（D5M）；寄出前的完整欄位只在核對面板（D14）。"}, {"g": "§0 二、零焦慮", "t": "系統狀態可見性", "d": "", "s": "ok", "w": "C1「第 N／5 段」＋分段格；草稿頂部「待查 · 已補 N／2」；D1P「第 N／6 件」＋進度段；D15 寄出中；本輪補強 D7R「Missy 正在照「短一點」改寫」。"}, {"g": "§0 二、零焦慮", "t": "即時操作回饋", "d": "", "s": "fix", "w": "本輪補強：拖過 40% 時動作區變墨色並微震動（「鬆手就執行」），拉回 34% 以下恢復；確認動作時微震動。已有：按壓 0.97、Snackbar 2 秒／可復原 4 秒（D5L、D6）、已補／已加入待辦就地變化。"}, {"g": "§0 三、高容錯", "t": "防呆設計", "d": "", "s": "fix", "w": "本輪補強：收件人沒有 Email 時「寄出」反灰並寫原因，右滑也只出提示。已有：待查與「其他」沒打字時送出鈕反灰；寄出前必經核對面板（D14）；離線寄出停用（D18）；寄出中不能關面板、不能重按（D15）。"}, {"g": "§0 三、高容錯", "t": "輕鬆復原", "d": "", "s": "fix", "w": "本輪補強：已補的待查可按「改這筆」原地重開（D3S）；採用 Missy 改寫後 4 秒內可復原（D7R）。已有：稍後／移除 4 秒復原（D5L、D6）、每頁都有返回、逐項處理可關閉；寄送結果待查不給復原（DESIGN §1.2）。"}, {"g": "§0 四-1 操作手感與互動精度", "t": "觸控容差", "d": "區分點擊與拖曳的閾值", "s": "ok", "w": "手勢引擎：移動超過 8px 才取消點擊與長按、超過 10px 且橫向為主才算拖曳（D5、D13、D1P、D7）。"}, {"g": "§0 四-1 操作手感與互動精度", "t": "滯回機制", "d": "防邊緣抖動的遲滯區間", "s": "fix", "w": "本輪補強：拖過卡寬 40% 進入「鬆手就執行」，要退回 34% 以下才取消，邊緣不會來回閃（D5）。"}, {"g": "§0 四-1 操作手感與互動精度", "t": "輸入緩衝", "d": "提前快取操作防吞按鍵", "s": "ok", "w": "一張卡在飛出時，其他卡仍可立刻拖或點，各自的動作照順序生效，不會被動畫吞掉（D5 連續滑多張）。"}, {"g": "§0 四-1 操作手感與互動精度", "t": "手勢消歧", "d": "區分點擊、長按與滑動", "s": "ok", "w": "點擊、長按 400ms、橫滑三者分開判斷：一動就取消長按，橫向位移大於縱向 1.2 倍才算滑，拖過之後不觸發點擊（D5、D13）。"}, {"g": "§0 四-1 操作手感與互動精度", "t": "指針捕獲", "d": "拖出元素外也不脫手", "s": "ok", "w": "開始橫拖後 setPointerCapture，手指或滑鼠拖出卡片外也不脫手（D5、D7、D13、D1P、分頁內容）。"}, {"g": "§0 四-1 操作手感與互動精度", "t": "指針取消", "d": "按下拖走鬆手可反悔", "s": "ok", "w": "拖過門檻後再拉回起點鬆手就不執行，卡片滑回原位；pointercancel 也走同一條路（D5）。"}, {"g": "§0 四-1 操作手感與互動精度", "t": "觸覺回饋", "d": "檔位與確認的微震動", "s": "fix", "w": "本輪補強：拖過執行門檻時微震 8ms、手勢執行時微震 10ms；原本只有長按有。"}, {"g": "§0 四-1 操作手感與互動精度", "t": "慣性滾動", "d": "離手後的自然減速滑行", "s": "ok", "w": "捲動用系統原生捲動，離手自然減速；卡片橫滑用 touch-action: pan-y，不搶縱向捲動。"}, {"g": "§0 四-1 操作手感與互動精度", "t": "滾動吸附", "d": "停靠時自動精準對齊", "s": "ok", "w": "半滑放手會吸附到 128dp 動作區或回到原位，不停在中間（D5H）；逐項處理一次一整頁（D1P）。"}, {"g": "§0 四-1 操作手感與互動精度", "t": "橡皮筋效應", "d": "拉到邊界的彈性回彈", "s": "ok", "w": "分頁內容在第一個或最後一個分頁再往外拉，只跟手 25% 再彈回，不切頁（D2、D11）。"}, {"g": "§0 四-1 操作手感與互動精度", "t": "懸停意圖", "d": "區分路過與有意停留", "s": "na", "w": "手機觸控沒有懸停；示意稿不靠滑過來觸發任何東西。"}, {"g": "§0 四-1 操作手感與互動精度", "t": "安全三角", "d": "斜移子選單不意外收起", "s": "na", "w": "T1 沒有多層子選單；更多動作是底部面板。"}, {"g": "§0 四-1 操作手感與互動精度", "t": "熱區擴充", "d": "圖示不變、點選區變大", "s": "fix", "w": "本輪補強：收件人、主旨、內文段落的點擊區補到 48dp 高（原本 36dp）；時間碼 chip、證據條每段、待查進度段都是 48dp 熱區、圖形不變。"}, {"g": "§0 四-1 操作手感與互動精度", "t": "磁吸檔位", "d": "靠近關鍵值的輕吸附感", "s": "ok", "w": "半滑的 128dp 停點就是磁吸檔位：過 48px 未達 40% 時吸到 128dp（D5H）。"}, {"g": "§0 四-1 操作手感與互動精度", "t": "軸向鎖定", "d": "滑動時鎖定橫軸或縱軸", "s": "ok", "w": "判定為橫拖後鎖住橫軸並擋掉縱向捲動；判定為縱向就交給捲動（D5、分頁內容）。"}, {"g": "§0 四-1 操作手感與互動精度", "t": "滾動穿透遏制", "d": "彈跳窗滾到底不帶底層", "s": "fix", "w": "本輪補強：草稿頁、底部面板與逐項處理加 overscroll-behavior: contain，面板捲到底不帶動底層（D14、D5M、D1P）。"}, {"g": "§0 四-2 反應速度與動效", "t": "感知延遲", "d": "讓等待主觀上感覺更快", "s": "fix", "w": "待查送出後立刻顯示「Missy 正在套用」（D3）；本輪補強「請 Missy 改」立刻顯示「正在改寫」，不再只跳一句 Snackbar（D7R）。"}, {"g": "§0 四-2 反應速度與動效", "t": "幀間隔穩定性", "d": "幀率均勻不卡頓抖動", "s": "ok", "w": "所有動效只動 transform 與 opacity（DESIGN §6）；拖曳時關掉過渡，直接跟手。"}, {"g": "§0 四-2 反應速度與動效", "t": "彈簧動畫", "d": "真實物理彈性運動", "s": "part", "w": "示意稿照 DESIGN §6 的時長與曲線（滑回 200ms、飛出 260ms、升起 380ms）；真正的彈簧物理留給 Android 用 Compose spring 實作，HTML 不另外模擬。"}, {"g": "§0 四-2 反應速度與動效", "t": "可中斷動畫", "d": "播到一半也能隨時轉向", "s": "fix", "w": "本輪補強：卡片滑回途中被抓住，會從目前位置接著拖，不跳回原點；第一次的輕推提示一碰就停。"}, {"g": "§0 四-2 反應速度與動效", "t": "速度連續性", "d": "動畫無縫繼承手勢初速", "s": "fix", "w": "本輪補強：快甩時飛出時長＝剩下距離÷手指速度（120–260ms），接住手勢的速度；慢拖才用固定 260ms。"}, {"g": "§0 四-2 反應速度與動效", "t": "物件恆常性", "d": "切換視圖元素不瞬間消失", "s": "fix", "w": "本輪補強：待辦卡右滑後，同一張卡原地變成「已加入待辦」列並滑到新位置（FLIP），不是消失再出現；待查從輸入框原地變成已補。"}, {"g": "§0 四-2 反應速度與動效", "t": "空間連續性", "d": "頁面進出方向始終一致", "s": "fix", "w": "本輪補強：切到右邊的分頁時內容從右滑入，往左切從左滑入；原本整頁一律從下方淡入。"}, {"g": "§0 四-2 反應速度與動效", "t": "樂觀更新", "d": "不等介面先顯示成功態", "s": "ok", "w": "加入待辦、稍後、MEDDIC 確認都先顯示結果（D5、D13）；離線改稿先存手機並標「連上網路後同步」（D8、D9）。"}, {"g": "§0 四-2 反應速度與動效", "t": "漸進式渲染", "d": "核心首屏優先呈現", "s": "ok", "w": "還在轉逐字稿時就能看已轉好的段落（C1→D11）；摘要先出結論卡。"}, {"g": "§0 四-2 反應速度與動效", "t": "多爾蒂閾值", "d": "400ms 內部響應進入心流", "s": "ok", "w": "本機動作都在 400ms 內有反應（按壓 160ms、展開 200ms、飛出 260ms）；要等雲端的套用與改寫在 700ms 內有進度文字。"}, {"g": "§0 四-2 反應速度與動效", "t": "FLIP 動畫", "d": "高性能平滑佈局過渡", "s": "fix", "w": "本輪補強：卡片收掉或插入時，其餘卡片用 FLIP 在 320ms 內滑到新位置，不再瞬間跳位（D5、D5L、D6、D3S）。"}, {"g": "§0 四-2 反應速度與動效", "t": "共享元素轉場", "d": "跨頁面主體無縫變形", "s": "part", "w": "首頁卡進草稿頁目前用 200ms 淡入；品牌字標共享轉場（DESIGN §6 340ms）屬導覽骨架，T1 不新增，落到 Android 時一起做。"}, {"g": "§0 四-2 反應速度與動效", "t": "投機性預載", "d": "懸停時提前拉取數據", "s": "na", "w": "觸控沒有懸停可預判；草稿資料在本機，打開就是秒開。"}, {"g": "§0 四-2 反應速度與動效", "t": "防閃爍載入延遲", "d": "極快請求不閃轉圈", "s": "part", "w": "示意稿的雲端延遲固定 700ms，不會出現一閃而過；實作時 300ms 內完成的不顯示「正在套用」，寫進狀態清單 D3／D7R。"}, {"g": "§0 四-3 狀態管理與體驗連續性", "t": "滾動錨定", "d": "頂部插入內容不頂跳閱讀", "s": "fix", "w": "本輪補強：上方內容變高或變矮（待查套用、建議塊出現、卡片收掉）時，以畫面頂端第一個可見元素為錨，閱讀位置不跳（D2、D5、D7）。"}, {"g": "§0 四-3 狀態管理與體驗連續性", "t": "滾動位置恢復", "d": "返回清單精準回原位", "s": "fix", "w": "本輪補強：每個分頁各自記住捲動位置，切走再切回精準回原位；第一次打開的分頁停在分頁列，不跳回頁首。"}, {"g": "§0 四-3 狀態管理與體驗連續性", "t": "狀態持久化", "d": "重新整理重新啟動不遺失目前配置", "s": "fix", "w": "本輪補強：待查與「其他」還沒送出的文字存在本機，重新整理還在；正在改的內文在切分頁、返回、開核對面板時自動存入，不會遺失（DESIGN §5 第 3 點）。"}, {"g": "§0 四-3 狀態管理與體驗連續性", "t": "狀態恢復", "d": "重開應用程式無縫回到現場", "s": "fix", "w": "同上：重新打開會回到原本的狀態（網址帶 ?s=）並帶回未送出的文字；App 實作對應 SaveableStateHolder。"}, {"g": "§0 四-3 狀態管理與體驗連續性", "t": "焦點管理", "d": "精準控制鍵盤焦點去向", "s": "fix", "w": "點收件人／主旨／內文、待查「改成我知道的」都把游標放在文字最後（上一輪）；本輪補強：開面板時焦點移到面板標題。"}, {"g": "§0 四-3 狀態管理與體驗連續性", "t": "任務恢復延遲", "d": "被打斷後找回思路的耗時", "s": "ok", "w": "被打斷回來看「待查 · 已補 N／2」與分頁上的待辦數就知道剩什麼；「稍後」寫明回來的時間（D5L 下週一（12月14日）09:00）。"}, {"g": "§0 四-3 狀態管理與體驗連續性", "t": "焦點陷阱", "d": "彈窗內鎖住 Tab 不外逃", "s": "fix", "w": "本輪補強：核對面板、更多動作、來源面板、逐項處理裡按 Tab 只在面板內循環；Esc 關閉。"}, {"g": "§0 四-3 狀態管理與體驗連續性", "t": "焦點歸還", "d": "關彈窗焦點回到原按鈕", "s": "fix", "w": "本輪補強：關掉面板後焦點回到打開它的按鈕（例如關核對面板回到「寄出」，長按開的更多動作回到該卡的 ⋯）。"}, {"g": "§0 四-3 狀態管理與體驗連續性", "t": "漫遊索引", "d": "方向鍵在組件內有效率地遊走", "s": "fix", "w": "本輪補強：草稿分頁列與 Email／LINE 分段控制可用左右方向鍵、Home、End 移動並切換。"}, {"g": "§0 四-3 狀態管理與體驗連續性", "t": "URL 狀態真源", "d": "篩選條件進連結可分享", "s": "na", "w": "App 是原生 Android，沒有網址；示意稿用 ?s=狀態 讓 Tom 分享任一畫面。"}, {"g": "§0 四-4 軟體架構與可靠性", "t": "優雅降級", "d": "低配環境平滑退貨基礎版", "s": "ok", "w": "系統關掉動畫時全部改 150ms 淡入（勾「減少動態效果」可試）；裝置不支援震動就略過；沒網路時照常改稿。"}, {"g": "§0 四-4 軟體架構與可靠性", "t": "漸進增強", "d": "保底可用再疊加高級體驗", "s": "ok", "w": "每個手勢都有按鈕入口與 TalkBack 自訂動作，手勢是加在按鈕之上的捷徑（見手勢對照表）。"}, {"g": "§0 四-4 軟體架構與可靠性", "t": "本地優先", "d": "資料本地秒讀寫、後台同步", "s": "ok", "w": "原音與逐字稿只在手機（E1）；草稿從本機打開；改稿先寫本機（D8）。"}, {"g": "§0 四-4 軟體架構與可靠性", "t": "離線優先", "d": "斷網照常編輯、連網同步", "s": "ok", "w": "C2 斷網照常錄、等網路自動接著轉；D8／D9 斷網照常改稿，連網後同步；D18 只有寄出要等網路。"}, {"g": "§0 四-4 軟體架構與可靠性", "t": "冪等性", "d": "連點多次結果只生效一次", "s": "fix", "w": "本輪補強：卡片飛出期間再按同一張卡的按鈕不會重複執行（逐項處理不會一次翻兩頁）；寄出中再按「確認寄出」無效。外寄的冪等鍵見狀態清單 D14／D15。"}, {"g": "§0 四-4 軟體架構與可靠性", "t": "競態條件", "d": "舊請求晚到覆蓋新結果", "s": "fix", "w": "同上：飛出動畫與按鈕點擊不再搶著改狀態；4 秒復原計時器只收自己那一筆；改稿時雲端新建議不覆蓋你的字（D10→D7R）。"}, {"g": "§0 四-4 軟體架構與可靠性", "t": "最終一致性", "d": "多端同步後收斂為一致", "s": "ok", "w": "D9「已修改 · 連上網路後同步」→ 恢復網路後變「已修改」；寄送結果待查（D17）對帳成立後才變已寄出。"}, {"g": "§0 四-4 軟體架構與可靠性", "t": "有限狀態機", "d": "消滅非法的中間 UI 狀態", "s": "ok", "w": "狀態清單 65 個狀態＋每個寫明何時進入、何時離開；寄送只有 null→review→sending→sent／hold 幾條路，沒有中間態。"}, {"g": "§0 四-4 軟體架構與可靠性", "t": "CRDT 協同", "d": "多人即時無衝突同時編輯", "s": "na", "w": "T1 是單人草稿，沒有多人即時共編；衝突以 baseRevision＋人改欄位優先處理（狀態清單 D9、D10）。"}, {"g": "§0 四-4 軟體架構與可靠性", "t": "單一資料來源", "d": "資料只一處維護不打架", "s": "ok", "w": "同一筆待查只存一份，摘要、MEDDIC、信稿三處讀同一份（D3S）。"}, {"g": "§0 四-4 軟體架構與可靠性", "t": "過期重驗證", "d": "先秒開快取、後台靜默拉新", "s": "ok", "w": "草稿先從本機秒開，雲端新版在背景到達後用「有新建議」膠囊提示（D10），不直接蓋掉。"}, {"g": "§0 四-4 軟體架構與可靠性", "t": "虛擬化渲染", "d": "萬級清單只渲染視窗內", "s": "na", "w": "一場會議的待辦與段落都在 10 筆內，不需要虛擬化。"}, {"g": "§0 四-5 人機互動與認知", "t": "直接操縱", "d": "直接拖曳改對象、所見即所得", "s": "ok", "w": "收件人、主旨、內文點了就改（D7E）；卡片直接拖（D5）；待查原地補（D3）。"}, {"g": "§0 四-5 人機互動與認知", "t": "自然映射", "d": "控制項排布與結果方向一致", "s": "ok", "w": "右滑＝同意，露出左邊的「加入待辦」；左滑＝稍後，露出右邊的「稍後」；分頁往左滑去右邊的分頁。"}, {"g": "§0 四-5 人機互動與認知", "t": "可供性", "d": "物件客觀具備的操作可能", "s": "ok", "w": "卡片有陰影或白底浮在畫布上、膠囊按鈕有外框，看得出能點能拖（DESIGN §4 四處陰影內）。"}, {"g": "§0 四-5 人機互動與認知", "t": "意符", "d": "告訴使用者「點哪、怎麼用」的線索", "s": "fix", "w": "本輪補強：第一次看到待辦卡（D5）與逐項處理卡（D1P）時，卡片輕推 40px 露出底下動作區，暗示可左右滑；可點的待查區塊寫「點這裡補」，可改的收件人、主旨、內文游標是文字游標。"}, {"g": "§0 四-5 人機互動與認知", "t": "執行落差", "d": "想做卻不知怎麼點的落差", "s": "fix", "w": "每個手勢都有按鈕入口；本輪補強：待辦都處理完的空狀態補一顆「回下一步」（DESIGN §6 空狀態要一句現況＋一顆真動作鈕）。"}, {"g": "§0 四-5 人機互動與認知", "t": "評估鴻溝", "d": "點完卻不知成沒成的落差", "s": "fix", "w": "本輪補強：「有新建議 · 點此查看」原本只跳一句話、看不到建議，改成原地顯示差異（D7R）；拖曳時看得到「鬆手就執行」。已有：已補、已加入待辦、已寄出回執就地顯示。"}, {"g": "§0 四-5 人機互動與認知", "t": "模式錯誤", "d": "忘記目前模式所導致的誤操作", "s": "ok", "w": "編輯中的欄位是墨色外框輸入框＋「完成」；離線有「離線」chip；Email／LINE 用分段控制明確標示（D7E、D8、D7L）。"}, {"g": "§0 四-5 人機互動與認知", "t": "認知卸載", "d": "用介面替人腦記住訊息", "s": "ok", "w": "稍後寫明回來時間；待查進度條替你記住還剩幾筆；補過的資料存成品牌資料之後引用（D3S）。"}, {"g": "§0 四-5 人機互動與認知", "t": "認知黏滯性", "d": "修改已有決策的困擾程度", "s": "fix", "w": "本輪補強：已補的待查可以按「改這筆」重開修改（D3S），不再一補就定案。"}, {"g": "§0 四-5 人機互動與認知", "t": "過早承諾", "d": "資訊不全逼用戶做死決定", "s": "ok", "w": "待查可選「這場沒談到」；每張卡都能先「稍後」；寄出前還有核對面板（D14）。"}, {"g": "§0 四-5 人機互動與認知", "t": "心智模式", "d": "使用者腦中對產品的運作預期", "s": "ok", "w": "寄信流程照 Gmail 習慣：收件、主旨、附件、核對後寄出；寄送結果待查叫你去寄件備份查看（D17）。"}, {"g": "§0 四-5 人機互動與認知", "t": "希克定律", "d": "選項越多、決策越慢", "s": "ok", "w": "待查快選 4 個、待辦快速回覆 2 個＋其他，主動作一顆。"}, {"g": "§0 四-5 人機互動與認知", "t": "泰斯勒定律", "d": "複雜度應由系統替用戶扛", "s": "ok", "w": "分段轉逐字稿、整理摘要、信稿、待辦都由系統做完；你只補待查與核對（C1→D2）。"}, {"g": "§0 四-5 人機互動與認知", "t": "雅各定律", "d": "順應使用者已有的使用慣例", "s": "ok", "w": "右滑完成、左滑稍後、長按更多動作、點時間碼聽原音，都是常見手機慣例。"}, {"g": "§0 四-6 資訊架構與導航", "t": "資訊氣味", "d": "點進去前對內容價值的預判", "s": "ok", "w": "首頁合併卡寫「1 封信稿 · 3 張待辦卡 · 2 處待查」；分頁標「待辦 3」；展開列寫預覽內容（D1X）。"}, {"g": "§0 四-6 資訊架構與導航", "t": "資訊覓食", "d": "以效益成本比快速掃讀", "s": "ok", "w": "摘要第一張是墨色結論卡，下面是 MEDDIC 一列與重點，原話藏在時間碼後面（D2）。"}, {"g": "§0 四-6 資訊架構與導航", "t": "漸進式揭露", "d": "進階功能按需逐層展開", "s": "ok", "w": "D1→D1X 原地展開；待辦卡點標題才展開原話；更多動作收在 ⋯／長按（D5M）；寄出前的完整欄位只在核對面板（D14）。"}, {"g": "§0 四-6 資訊架構與導航", "t": "分面導航", "d": "多維度自由組合篩選", "s": "na", "w": "T1 只看單一一場會議，沒有需要多維度篩選的清單。"}, {"g": "§0 四-6 資訊架構與導航", "t": "語意距離", "d": "使用者口語與介面命名的差距", "s": "ok", "w": "用業務口語：「待查」「稍後」「寄出」「改成我知道的」，不出現工程詞。"}, {"g": "§0 四-6 資訊架構與導航", "t": "指令面板", "d": "⌘K 搜尋直達任意功能", "s": "na", "w": "手機 App 沒有 ⌘K；T1 也不做全域搜尋。"}, {"g": "§0 四-6 資訊架構與導航", "t": "尋路定位", "d": "隨時清楚“我在哪裡、能去哪”", "s": "ok", "w": "頂欄寫「會後草稿」＋返回；分頁底線標目前位置；逐項處理寫「第 N／6 件」＋關閉（D1P）。"}, {"g": "§0 四-6 資訊架構與導航", "t": "零結果救援", "d": "搜不到時給糾錯與推薦", "s": "na", "w": "T1 沒有搜尋或篩選；空狀態依 DESIGN §6 給一句現況＋一顆動作鈕（見「執行落差」）。"}, {"g": "§0 四-7 視覺感知與注意力", "t": "變化盲視", "d": "切屏瞬間的巨變常被忽略", "s": "ok", "w": "雲端收卡先蓋「已收掉」章 800ms 再收（D5X）；Missy 改過的字用 missy.tint 標（D3S、D5Q、D7R）；本輪的 FLIP 讓位移看得見。"}, {"g": "§0 四-7 視覺感知與注意力", "t": "無意視盲", "d": "專注時對眼前提示視而不見", "s": "ok", "w": "寄出不能按的原因直接寫在按鈕下一行（D18、收件人沒有 Email），不靠遠處提示。"}, {"g": "§0 四-7 視覺感知與注意力", "t": "注意力捕獲", "d": "閃爍彈跳窗強行搶走視線", "s": "ok", "w": "不閃爍、不彈跳；進度更新不響鈴，只有「會後草稿好了」一則不含內容的通知（D0）。"}, {"g": "§0 四-7 視覺感知與注意力", "t": "凸顯效應", "d": "單一特徵讓重點一眼跳出", "s": "ok", "w": "黃色只給待查，一眼找到要補的地方（D2、D3）。"}, {"g": "§0 四-7 視覺感知與注意力", "t": "圖底關係", "d": "前景主體與背景清楚分離", "s": "ok", "w": "面板用 36% 墨色遮罩＋白底，前後分明（D14、D5M）。"}, {"g": "§0 四-7 視覺感知與注意力", "t": "視覺重量", "d": "大小明暗帶來的主觀輕重感", "s": "fix", "w": "每視窗一顆實心主鈕；本輪修正改稿時兩顆實心鈕並存（D7E「完成」實心、「寄出」改外框）。"}, {"g": "§0 四-7 視覺感知與注意力", "t": "視覺節奏", "d": "間距比例構成的瀏覽節奏", "s": "fix", "w": "本輪補強：本流程新增元件的間距改回八階 4／8／12／16／20／24／28／32（原本有 2、6、10、14px）。"}, {"g": "§0 四-7 視覺感知與注意力", "t": "感知均勻性", "d": "數值等差對應人眼等差", "s": "na", "w": "顏色用 DESIGN §3 固定色票並已驗過 WCAG 對比；不在示意稿另做數值色階。"}, {"g": "§0 四-7 視覺感知與注意力", "t": "格式塔原則", "d": "靠近、相似即被視為一組", "s": "ok", "w": "同一張卡的期限、時間碼、按鈕靠在一起；待查輸入框整組框起來（D3）。"}, {"g": "§0 四-7 視覺感知與注意力", "t": "孤立效應", "d": "一堆相似項裡唯一不同的最搶眼", "s": "ok", "w": "一頁只有待查是黃底、只有主鈕是墨色實心。"}, {"g": "§0 四-7 視覺感知與注意力", "t": "旗幟盲點", "d": "自動過濾長得像廣告的區域", "s": "ok", "w": "「Missy 建議」用灰底＋燈泡小標，不做成廣告樣式的橫幅（D2、D7R）。"}, {"g": "§0 四-8 人體工學", "t": "菲茨定律", "d": "目標越大越近、越快", "s": "ok", "w": "主鈕在卡片右下、整張卡都能拖；半滑露出的動作區 128dp 寬。"}, {"g": "§0 四-8 人體工學", "t": "導引定律", "d": "通道越窄越長、指針越難滑", "s": "ok", "w": "半滑後點動作區即可執行，不用一路拖到底（D5H）。"}, {"g": "§0 四-8 人體工學", "t": "無限邊緣", "d": "貼螢幕邊緣「撞牆」極佳點", "s": "na", "w": "螢幕左右邊緣留給 Android 系統返回手勢，App 不在邊緣放動作。"}, {"g": "§0 四-8 人體工學", "t": "拇指熱區", "d": "單手握手機的自然舒適範圍", "s": "ok", "w": "主動作在卡片下緣與面板底部（D7 寄出、D14 確認寄出、D1 逐項處理）。"}, {"g": "§0 四-8 人體工學", "t": "最小觸控目標", "d": "觸控區不小於 48×48dp", "s": "fix", "w": "依 DESIGN 48×48dp。本輪補強：收件人／主旨（36→48）、內文段落、Email／LINE 分段（40→48）、待查進度段（44→48）。"}, {"g": "§0 四-8 人體工學", "t": "雙手非對稱分工", "d": "左手定基準、右手做精細", "s": "na", "w": "手機單手操作，沒有需要雙手分工的精細操作。"}, {"g": "§0 四-9 視覺工藝與字體排版", "t": "光學對齊", "d": "按視覺重心而非幾何座標對齊", "s": "ok", "w": "圖示在 48dp 方框內置中、字標與名稱首行頂端對齊（DESIGN §2 第 3 點，D2 頭部）。"}, {"g": "§0 四-9 視覺工藝與字體排版", "t": "光學居中", "d": "讓人眼真正“看著居中”", "s": "ok", "w": "送出箭頭、關閉、⋯ 都放在圓形或方形熱區的視覺中心。"}, {"g": "§0 四-9 視覺工藝與字體排版", "t": "光學尺寸", "d": "字號不同、筆畫粗細自動微調", "s": "na", "w": "用系統字型（Noto Sans CJK TC），字型本身處理不同字號的筆畫。"}, {"g": "§0 四-9 視覺工藝與字體排版", "t": "字形超調", "d": "圓字略探出基線才顯得齊平", "s": "na", "w": "由系統字型處理，不另調。"}, {"g": "§0 四-9 視覺工藝與字體排版", "t": "基線對齊", "d": "不同字號沿統一文字基線對齊", "s": "ok", "w": "信稿與核對面板的「收件／主旨」標籤和內容沿同一條基線（align-items: baseline）。"}, {"g": "§0 四-9 視覺工藝與字體排版", "t": "等寬數字", "d": "數字跳動時不左右晃動", "s": "fix", "w": "時間碼、計時、段數都用 tnum；本輪補上待查進度「已補 N／2」。"}, {"g": "§0 四-9 視覺工藝與字體排版", "t": "字偶間距", "d": "特定相鄰字元對的精細色調", "s": "na", "w": "中文用系統字型的預設字距，不做字對調整。"}, {"g": "§0 四-9 視覺工藝與字體排版", "t": "標點懸掛", "d": "引號句號微探出讓邊緣筆直", "s": "na", "w": "Android 與 Chromium 都不支援中文標點懸掛；以防孤字取代。"}, {"g": "§0 四-9 視覺工藝與字體排版", "t": "同心圓角", "d": "外圓角等於內圓角加內邊距", "s": "part", "w": "DESIGN §4 規定圓角階梯（例如「其他」輸入框固定 20），與同心公式衝突時依 DESIGN；其餘內層塊用 12 或 8。"}, {"g": "§0 四-9 視覺工藝與字體排版", "t": "超橢圓圓角", "d": "蘋果級無摺痕順滑圓角", "s": "na", "w": "HTML 示意稿無法畫超橢圓；Android 實作時再決定是否用平滑圓角。"}, {"g": "§0 四-9 視覺工藝與字體排版", "t": "OKLCH 色空間", "d": "同亮度參數人眼真正等亮", "s": "na", "w": "色彩由 DESIGN §3 固定色票決定並驗過對比，示意稿不改色彩空間。"}, {"g": "§0 四-9 視覺工藝與字體排版", "t": "同時對比", "d": "同色在深淺底上的明暗錯覺", "s": "ok", "w": "pen 藍字只放白底或 pen.tint、done 綠字只放 done.tint 或白底（DESIGN §3 禁區）。"}, {"g": "§0 四-9 視覺工藝與字體排版", "t": "孤字抑制", "d": "杜絕標題末尾孤零零掉一字", "s": "ok", "w": "所有句子經防孤字處理，日期與時刻不拆行；本輪新增的字句沿用同一套 no() 處理。"}, {"g": "§0 四-10 無障礙與包容性設計", "t": "動態字號", "d": "隨系統字型縮放無損排版", "s": "ok", "w": "412px × 100%／130% 實測零橫向溢出；本輪新增面板的長內容以捲動呈現，不裁切。"}, {"g": "§0 四-10 無障礙與包容性設計", "t": "情境性能力受限", "d": "單手抱娃、戶外強光等受限場景", "s": "ok", "w": "單手：每個手勢都有按鈕；戶外：對比照 WCAG；沒網路：照常改稿（D8）。"}, {"g": "§0 四-10 無障礙與包容性設計", "t": "減弱動態效果", "d": "為易暈使用者降級大幅動畫", "s": "ok", "w": "勾「減少動態效果」或系統設定時，位移改 150ms 淡入、輕推提示與 FLIP 都不播。"}, {"g": "§0 四-10 無障礙與包容性設計", "t": "鍵盤焦點可見", "d": "滑鼠無感、Tab 清晰顯焦點環", "s": "ok", "w": "按鈕與輸入框有 2px 墨色焦點環（:focus-visible）；本輪的方向鍵與 Tab 循環都看得到焦點。"}, {"g": "§0 四-10 無障礙與包容性設計", "t": "非純色編碼", "d": "不只靠紅綠、輔以圖標文字", "s": "ok", "w": "待查、已補、已收掉、寄送結果待查都有文字 chip，不只靠顏色。"}, {"g": "§0 四-10 無障礙與包容性設計", "t": "鏡像佈局", "d": "適配從右到左語種與文字膨脹", "s": "na", "w": "T1 只有繁體中文，沒有從右到左的語言；文字膨脹以 130% 字級驗證。"}, {"g": "§0 四-11 AI 互動設計", "t": "混合主動性互動", "d": "人與 AI 交替主導推進任務", "s": "ok", "w": "Missy 先出草稿，你補待查、Missy 套用，再由你核對寄出（D2→D3→D14）。"}, {"g": "§0 四-11 AI 互動設計", "t": "可調式自主性", "d": "依風險調整 AI 建議或代執行", "s": "ok", "w": "Missy 只起草與建議；外寄一定由你核對並按確認（D14），不代寄。"}, {"g": "§0 四-11 AI 互動設計", "t": "信任校準", "d": "讓信任匹配 AI 真實能力不盲信", "s": "ok", "w": "Missy 不確定的地方標「待查」並寫原因與最接近的原話（D3）；MEDDIC 寫「4／6 有依據」。"}, {"g": "§0 四-11 AI 互動設計", "t": "人在迴路", "d": "關鍵節點由人類審核把關", "s": "ok", "w": "寄出前逐封核對面板（D14）；採用 Missy 改寫要你按「採用這段」（D7R）。"}, {"g": "§0 四-11 AI 互動設計", "t": "幽靈文字", "d": "低打擾行內灰字補全、Tab 接納", "s": "na", "w": "T1 不做行內灰字補全，改用快選與「改成我知道的」帶入原句。"}, {"g": "§0 四-11 AI 互動設計", "t": "差異審查", "d": "AI 改動作提案、支持逐塊採納", "s": "fix", "w": "本輪補強：「請 Missy 改」與雲端新建議都顯示第幾段、原句（刪除線）與新句，按「採用這段」或「保留原文」逐段決定（D7R）。"}, {"g": "§0 四-11 AI 互動設計", "t": "情境顯性化", "d": "明確告知 AI 目前看見了什麼", "s": "ok", "w": "草稿頭寫會議、時長與原音保留期；略過的段落用「部分內容」說明摘要沒用到哪段（D4）。"}, {"g": "§0 四-11 AI 互動設計", "t": "生成式介面", "d": "依任務即時組裝自訂互動控件", "s": "part", "w": "MEDDIC 分頁依框架資料組出面向清單（D13）；其餘畫面是固定元件。"}, {"g": "§0 四-12 容錯與回饋設計", "t": "撤銷優於確認", "d": "先執行給撤銷、少彈窗打斷", "s": "ok", "w": "稍後、移除、採用改寫都直接執行並給 4 秒復原（D5L、D6、D7R）；只有外寄用確認。"}, {"g": "§0 四-12 容錯與回饋設計", "t": "刻意摩擦", "d": "高風險不可逆操作前提高確認門檻", "s": "ok", "w": "外寄不可逆，所以右滑最多開核對面板，要再按「確認寄出」（D14）。"}, {"g": "§0 四-12 容錯與回饋設計", "t": "寬容輸入", "d": "自動相容空格、大小寫與多格式", "s": "fix", "w": "本輪補強：收件人自動整理全形＠＜＞、多餘空白與大小寫（「 林經理 ＜LIN＠Qinghe.Example＞ 」→「林經理 <lin@qinghe.example>」）。"}, {"g": "§0 四-12 容錯與回饋設計", "t": "早獎勵晚懲罰", "d": "輸錯失焦再提示、改對立刻綠", "s": "fix", "w": "本輪補強：收件人打字中不提示錯誤，離開欄位才提示；一改對提示立刻消失、寄出立刻可按。"}, {"g": "§0 四-12 容錯與回饋設計", "t": "打擾梯度", "d": "行內 → 輕提示 → 橫幅 → 彈跳窗", "s": "ok", "w": "行內一句（D18）→ Snackbar（D5L）→ 黃底橫幅（D17）→ 底部面板（D14），依嚴重度往上。"}, {"g": "§0 四-12 容錯與回饋設計", "t": "防呆設計", "d": "從互動結構源頭杜絕誤操作", "s": "fix", "w": "同上方「防呆設計」：收件人沒有 Email 寄出反灰；空白不能送出；寄出必經核對。"}, {"g": "§0 四-13 設計系統與行為倫理", "t": "語意設計令牌", "d": "解耦色值支援多主題演進", "s": "ok", "w": "顏色、間距、圓角都用 DESIGN token（CSS 變數），不寫死語義外的色碼。"}, {"g": "§0 四-13 設計系統與行為倫理", "t": "容器查詢", "d": "元件依父容器而非整螢幕自適應", "s": "part", "w": "卡片內容用 flex-wrap 依卡寬換行；示意稿只有 412px 一種寬，不另寫容器查詢。"}, {"g": "§0 四-13 設計系統與行為倫理", "t": "無頭組件", "d": "抽離互動與無障礙、樣式全定制", "s": "na", "w": "屬 Android 元件架構，HTML 示意稿不拆。"}, {"g": "§0 四-13 設計系統與行為倫理", "t": "峰終定律", "d": "整體記憶由峰值與結尾主導", "s": "ok", "w": "結尾是「這場都處理好了」＋ Missy 笑臉（D1P 最後一頁、D12）。"}, {"g": "§0 四-13 設計系統與行為倫理", "t": "冷靜技術", "d": "留在外圍注意力、不綁架用戶", "s": "ok", "w": "進度不響鈴，只發一則不含內容的通知（D0）；稍後就真的安靜到指定時間。"}, {"g": "§0 四-13 設計系統與行為倫理", "t": "暗黑模式反模式", "d": "警覺虛假緊迫感與誘導陷阱", "s": "ok", "w": "沒有倒數、紅點催促或預設勾選；「稍後」和主動作一樣容易按。"}];
+/* 修訂三：逐字稿校正新增的自我檢查（只列這次新增或改動的條目）。 */
+PRINCIPLES.push(
+  { g: '本輪新增：逐字稿校正', t: '意符', d: '', s: 'new', w: '逐字稿裡可能聽錯的詞用 highlighter 黃底＋虛線底線標出，看得出可以點；句首講者 chip 有 ▾，時間碼是藍色 chip；「修正用詞」「Missy 記住的詞」各是一整列可點（D11）。' },
+  { g: '本輪新增：逐字稿校正', t: '識別優於回憶', d: '', s: 'new', w: '改字時直接列出原詞在整份逐字稿的每一處（時間碼＋前後文）與 Missy 覺得的詞，不用自己找（D11W、D11F）；改名有「這場提到」林經理快選（D11N）。' },
+  { g: '本輪新增：逐字稿校正', t: '系統狀態可見性', d: '', s: 'new', w: '「一起改 3 處」直接寫出數量；記住的詞數在工具列；講者面板寫每位講者幾段、套用範圍會改幾段；改名寫全場段數（D11W、D11S、D11N、D11Q）。' },
+  { g: '本輪新增：逐字稿校正', t: '即時操作回饋', d: '', s: 'new', w: '按「改好」就地收合、句子立即變新詞，底部快訊寫出改了 N 處（D11A）；改講者後 chip 立即換人（D11P）；全場改名後所有 chip 立即換名字（D11Q）。' },
+  { g: '本輪新增：逐字稿校正', t: '防呆設計', d: '', s: 'new', w: '正確詞空白或和原詞相同時「改好」反灰（D11W、D11V）；改名空白時「改好」反灰（D11N）；找不到原詞時寫「這段逐字稿沒有這個詞」，不假裝套用（D11V）。' },
+  { g: '本輪新增：逐字稿校正', t: '輕鬆復原', d: '', s: 'new', w: '改字＋記住（D11A）、移除記住的詞（D11V）、修改記住的詞（D11E）、改講者（D11P）、全場改名（D11Q）、拆成兩段（D11D）全部 4 秒內可復原，復原也會把記住的詞一起還原。' },
+  { g: '本輪新增：逐字稿校正', t: '撤銷優於確認', d: '先執行給撤銷、少彈窗打斷', s: 'new', w: '逐字稿校正全部直接做、只給 4 秒復原，沒有「確定要改嗎」彈窗；外寄才保留核對面板（D11A、D11P、D11Q、D11D）。' },
+  { g: '本輪新增：逐字稿校正', t: '差異審查', d: 'AI 改動作提案、支持逐塊採納', s: 'new', w: '套用前看到每一處的時間碼與前後文，該詞以黃底標出（D11W、D11F）；改講者面板顯示目前段數與套用範圍，不是整份靜默改（D11S）。' },
+  { g: '本輪新增：逐字稿校正', t: '非純色編碼', d: '不只靠紅綠、輔以圖標文字', s: 'new', w: '可能聽錯的詞除了黃底還有虛線底線；「可能有兩個人」「逐字稿已校正」「Missy 記住的詞」都是文字 chip；講者與改字都有文字標籤（D11、D11S、E1）。' },
+  { g: '本輪新增：逐字稿校正', t: '最小觸控目標', d: '觸控區不小於 48×48dp', s: 'new', w: '講者 chip 與時間碼都有 48dp 高的按鈕外框；詞的熱區用 ::after 擴到約 50dp；文字不是唯一入口，另有「修正用詞」整列（≥56dp）與「Missy 記住的詞」整列（D11）。' },
+  { g: '本輪新增：逐字稿校正', t: '動態字號', d: '隨系統字型縮放無損排版', s: 'new', w: '412px × 100%／130% 全部新狀態實測零橫向溢出；面板內容可捲動，長句與時間碼會換行不裁切。' },
+  { g: '本輪新增：逐字稿校正', t: '認知卸載', d: '用介面替人腦記住訊息', s: 'new', w: 'Missy 記住的詞清單替使用者記住品牌詞，下次轉寫當提示；講者改名一次套用到全場，不用逐段改（D11V、D11Q）。' },
+  { g: '本輪新增：逐字稿校正', t: '冪等性', d: '連點多次結果只生效一次', s: 'new', w: '改字套用後原詞已不在，再按也找不到位置；改名與改講者重複按只會套用同一個結果；每次變更帶自己的復原快照（D11A、D11P、D11Q）。' },
+  { g: '本輪新增：點整句直接改', t: '直接操縱', d: '直接拖曳改對象、所見即所得', s: 'new', w: '點逐字稿任一句，原地變成輸入框（內容是原句、游標在字尾、不全選），改完按「完成」就存；黃色詞仍可單獨點（D11T、D11W）。' },
+  { g: '本輪新增：點整句直接改', t: '意符', d: '', s: 'new', w: '句子有文字游標、整句 48dp 熱區；黃色虛線旁加一句「可能聽錯的詞」圖例，說明點它會給建議、點任何一句都能直接改字（D11）。' },
+  { g: '本輪新增：點整句直接改', t: '差異審查', d: 'AI 改動作提案、支持逐塊採納', s: 'new', w: '按「完成」後比對前後，只抓出真正改掉的詞；這個詞在這場還有別處才跳卡，列出每一處時間碼與前後文，讓你選一起改或只改這處，不靜默全改（D11G）。' },
+  { g: '本輪新增：點整句直接改', t: '系統狀態可見性', d: '', s: 'new', w: '卡上寫「出現 N 處」與「一起改這 N 處／只改這一處」；套用後快訊寫出改了哪個詞與幾處；只改標點或沒有別處就直接存、不跳卡（D11G、D11A）。' },
+  { g: '本輪新增：點整句直接改', t: '輕鬆復原', d: '', s: 'new', w: '整句改字直接存，底部快訊 4 秒內可復原；卡上按取消則整次改句都不存，逐字稿回到原句（D11A、D11G）。' },
+  { g: '本輪新增：點整句直接改', t: '認知卸載', d: '用介面替人腦記住訊息', s: 'new', w: '「記住這個詞」預設不勾（只改這次）；勾了才進 Missy 記住的詞清單，之後轉寫當提示（D11G、D11V）。' },
+);
 function buildPrinciples() {
-  const L = { ok: '做到', fix: '本輪補強', part: '部分做到', na: '不適用' };
+  const L = { ok: '做到', fix: '本輪補強', new: '本輪新增', part: '部分做到', na: '不適用' };
   const c = k => PRINCIPLES.filter(p => p.s === k).length;
-  document.getElementById('pSum').textContent = `共 ${PRINCIPLES.length} 條：做到 ${c('ok')}、本輪補強 ${c('fix')}、部分做到 ${c('part')}、不適用 ${c('na')}。具體數值與元件以 DESIGN.md §1–§6 為準。`;
+  document.getElementById('pSum').textContent = `共 ${PRINCIPLES.length} 條：做到 ${c('ok')}、本輪補強 ${c('fix')}、本輪新增 ${c('new')}、部分做到 ${c('part')}、不適用 ${c('na')}。具體數值與元件以 DESIGN.md §1–§6 為準。`;
   let g = '', html = '<thead><tr><th>條目</th><th>結果</th><th>在哪裡做到／原因</th></tr></thead><tbody>';
   for (const p of PRINCIPLES) {
     if (p.g !== g) { g = p.g; html += `<tr class="cat"><td colspan="3">${esc(g)}</td></tr>`; }
-    html += `<tr><td>${esc(p.t)}${p.d ? `<br><span class="na">${esc(p.d)}</span>` : ''}</td><td class="${p.s === 'na' ? 'na' : p.s === 'fix' ? 'fix' : ''}">${L[p.s]}</td><td>${esc(p.w)}</td></tr>`;
+    html += `<tr><td>${esc(p.t)}${p.d ? `<br><span class="na">${esc(p.d)}</span>` : ''}</td><td class="${p.s === 'na' ? 'na' : p.s === 'fix' ? 'fix' : p.s === 'new' ? 'fixed' : ''}">${L[p.s]}</td><td>${esc(p.w)}</td></tr>`;
   }
   document.getElementById('pTable').innerHTML = html + '</tbody>';
 }
 /* ======================= 啟動 ======================= */
-if (SHOT) document.body.classList.add('shot');
 S.k = +(params.get('k') || 1); S.pw = +(params.get('w') || 412);
 buildSide();
 buildPrinciples();
