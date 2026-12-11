@@ -264,7 +264,7 @@ body.rm .wave-bars.live .wave-bar, body.shot .wave-bars.live .wave-bar { animati
 .pt { padding: 12px 0; display: grid; gap: 4px; }
 .pt + .pt { border-top: 1px solid var(--border-subtle); }
 .pt .src { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
-.check-box { background: var(--hl-tint); border-radius: 12px; padding: 10px 12px; display: grid; gap: 6px; }
+.check-box { background: var(--hl-tint); border-radius: 12px; padding: 12px; display: grid; gap: 8px; }
 .check-box .t-meta { color: var(--ink); }
 .check-btn { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 48px; border: 0; background: transparent; padding: 0; cursor: pointer; color: var(--hl-text); font-size: calc(13px * var(--k)); font-weight: 700; text-align: left; }
 .check-btn .grow { flex: 1; min-width: 0; }
@@ -279,7 +279,7 @@ body.rm .wave-bars.live .wave-bar, body.shot .wave-bars.live .wave-bar { animati
 .env-grid { display: grid; gap: 4px; font-size: calc(14px * var(--k)); line-height: 1.45; }
 .env-row { display: grid; grid-template-columns: calc(44px * var(--k)) minmax(0,1fr); gap: 8px; align-items: baseline; overflow-wrap: anywhere; }
 .hairline { height: 1px; background: var(--border-subtle); margin: 4px 0; }
-.mail-body p { margin: 0 0 10px; font-size: calc(15px * var(--k)); line-height: 1.7; overflow-wrap: anywhere; }
+.mail-body p { margin: 0 0 12px; font-size: calc(15px * var(--k)); line-height: 1.7; overflow-wrap: anywhere; }
 .mail-body p.flag { background: var(--hl-tint); border-radius: 12px; padding: 8px 10px; }
 .revise-box { background: var(--sunken); border-radius: 12px; padding: 10px 12px; display: grid; gap: 4px; }
 .qr-row { display: flex; flex-wrap: wrap; gap: 4px 8px; }
@@ -328,29 +328,29 @@ body.rm .screen-in, body.rm .sheet-in, body.shot .screen-in, body.shot .sheet-in
 .phone { height: 915px; }
 .seg-track { grid-template-columns: repeat(5, minmax(0,1fr)); }
 .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0,0,0,0); white-space: nowrap; border: 0; }
-.sw { position: relative; touch-action: pan-y; margin-bottom: 10px; border-radius: 16px; }
+.sw { position: relative; touch-action: pan-y; margin-bottom: 12px; border-radius: 16px; }
 .sw.r20 { border-radius: 20px; }
 .sw.r24 { border-radius: 24px; }
 .sw-fg { position: relative; z-index: 1; transition: transform 200ms var(--ease-enter); border-radius: inherit; }
 .sw.dragging .sw-fg { transition: none; }
 .sw-tray { position: absolute; inset: 0; display: flex; justify-content: space-between; border-radius: inherit; overflow: hidden; background: var(--sunken); }
-.sw-tray button { width: 128px; border: 0; display: grid; place-items: center; align-content: center; gap: 2px; font-size: calc(14px * var(--k)); font-weight: 700; line-height: 1.3; cursor: pointer; padding: 8px; text-align: center; }
+.sw-tray button { width: 128px; border: 0; display: grid; place-items: center; align-content: center; gap: 4px; font-size: calc(14px * var(--k)); font-weight: 700; line-height: 1.3; cursor: pointer; padding: 8px; text-align: center; transition: background-color 160ms, color 160ms; }
 .sw-tray .tr-r { background: var(--done-tint); color: var(--done); }
 .sw-tray .tr-l { background: var(--sunken); color: var(--ink); }
 .sw-tray small { font-weight: 400; font-size: calc(12px * var(--k)); }
 .ev-hit { flex: 1; min-height: 48px; display: flex; align-items: center; border: 0; background: transparent; padding: 0; cursor: pointer; }
 .ev-hit .ev-seg { width: 100%; }
 .ev-seg.manual { background: var(--ink); }
-.pend-strip { display: flex; flex-wrap: wrap; align-items: center; gap: 0 10px; background: var(--hl-tint); border-radius: 12px; padding: 0 12px; margin: 4px 0 8px; }
+.pend-strip { display: flex; flex-wrap: wrap; align-items: center; gap: 0 12px; background: var(--hl-tint); border-radius: 12px; padding: 0 12px; margin: 4px 0 8px; }
 .pend-strip.ok { background: var(--done-tint); }
 .pend-strip .lbl { font-size: calc(13px * var(--k)); font-weight: 700; color: var(--hl-text); flex: 1 0 auto; padding: 12px 0; }
 .pend-strip.ok .lbl { color: var(--done); }
-.pend-segs { display: flex; gap: 6px; }
-.pend-segs button { width: 44px; min-height: 48px; border: 0; background: transparent; padding: 0; display: flex; align-items: center; cursor: pointer; }
+.pend-segs { display: flex; gap: 8px; }
+.pend-segs button { width: 48px; min-height: 48px; border: 0; background: transparent; padding: 0; display: flex; align-items: center; cursor: pointer; }
 .pend-segs i { display: block; width: 100%; height: 8px; border-radius: 999px; background: var(--hl); box-shadow: inset 0 0 0 1.5px rgba(115,86,0,0.6); }
 .pend-segs i.done { background: var(--ink); box-shadow: none; }
 .check-box.tap { cursor: pointer; border: 0; width: 100%; text-align: left; font: inherit; }
-.fill { background: var(--raised); border: 1.5px solid var(--ink); border-radius: 20px; padding: 12px; display: grid; gap: 10px; margin-top: 8px; transform-origin: top; animation: grow 200ms var(--ease-enter); }
+.fill { background: var(--raised); border: 1.5px solid var(--ink); border-radius: 20px; padding: 12px; display: grid; gap: 12px; margin-top: 8px; transform-origin: top; animation: grow 200ms var(--ease-enter); }
 @keyframes grow { from { opacity: 0; transform: scaleY(0.92); } to { opacity: 1; transform: none; } }
 .q-row { display: flex; flex-wrap: wrap; gap: 0 8px; }
 .fill-in { display: flex; gap: 8px; align-items: flex-end; }
@@ -358,33 +358,33 @@ body.rm .screen-in, body.rm .sheet-in, body.shot .screen-in, body.shot .sheet-in
 .fill textarea:focus, .other-box textarea:focus { border-color: var(--ink); background: var(--raised); outline: none; }
 .send { width: 48px; height: 48px; border-radius: 24px; border: 0; background: var(--ink); color: var(--inv); display: grid; place-items: center; cursor: pointer; flex: none; }
 .send:disabled { background: var(--sunken); color: var(--mut); cursor: default; }
-.applying { display: flex; align-items: center; gap: 8px; padding: 10px 12px; background: var(--missy-tint); border-radius: 12px; margin-top: 8px; }
-.filled { display: grid; gap: 6px; background: var(--sunken); border-radius: 12px; padding: 10px 12px; margin-top: 6px; }
+.applying { display: flex; align-items: center; gap: 8px; padding: 12px; background: var(--missy-tint); border-radius: 12px; margin-top: 8px; }
+.filled { display: grid; gap: 8px; background: var(--sunken); border-radius: 12px; padding: 12px; margin-top: 8px; }
 .chip-ink { background: var(--ink); color: var(--inv); }
 .mark-new { background: var(--missy-tint); border-radius: 4px; padding: 0 2px; }
 .task-head { display: flex; gap: 4px; align-items: flex-start; }
 .task-head .grow { flex: 1; min-width: 0; }
-.tap-body { display: grid; gap: 6px; border: 0; background: transparent; padding: 0; text-align: left; cursor: pointer; width: 100%; font: inherit; color: inherit; }
-.quick-under { display: flex; flex-wrap: wrap; gap: 0 8px; padding: 0 4px; margin: -4px 0 10px; }
-.other-box { background: var(--raised); border: 1.5px solid var(--ink); border-radius: 20px; padding: 10px; display: flex; gap: 8px; align-items: flex-end; margin: -4px 0 10px; animation: grow 200ms var(--ease-enter); }
+.tap-body { display: grid; gap: 8px; border: 0; background: transparent; padding: 0; text-align: left; cursor: pointer; width: 100%; font: inherit; color: inherit; }
+.quick-under { display: flex; flex-wrap: wrap; gap: 0 8px; padding: 0 4px; margin: -4px 0 12px; }
+.other-box { background: var(--raised); border: 1.5px solid var(--ink); border-radius: 20px; padding: 12px; display: flex; gap: 8px; align-items: flex-end; margin: -4px 0 12px; animation: grow 200ms var(--ease-enter); }
 .stamp { position: absolute; inset: 0; z-index: 3; display: grid; place-items: center; background: rgba(255,255,255,0.78); border-radius: inherit; }
-.stamp span { border: 2px solid var(--ink); border-radius: 8px; padding: 4px 14px; font-weight: 700; font-size: calc(16px * var(--k)); transform: rotate(-6deg); background: var(--raised); animation: stampIn 200ms var(--ease-enter); }
+.stamp span { border: 2px solid var(--ink); border-radius: 8px; padding: 4px 16px; font-weight: 700; font-size: calc(16px * var(--k)); transform: rotate(-6deg); background: var(--raised); animation: stampIn 200ms var(--ease-enter); }
 @keyframes stampIn { from { transform: rotate(-6deg) scale(1.25); opacity: 0; } to { transform: rotate(-6deg) scale(1); opacity: 1; } }
 .segctl { display: flex; background: var(--sunken); border-radius: 14px; padding: 4px; gap: 4px; margin-bottom: 12px; }
-.segctl button { flex: 1; min-height: 40px; border: 0; border-radius: 10px; background: transparent; font-size: calc(14px * var(--k)); font-weight: 600; color: var(--mut); cursor: pointer; }
+.segctl button { flex: 1; min-height: 48px; border: 0; border-radius: 10px; background: transparent; font-size: calc(14px * var(--k)); font-weight: 600; color: var(--mut); cursor: pointer; }
 .segctl button.on { background: var(--raised); color: var(--ink); box-shadow: 0 1px 2px rgba(38,34,47,0.12); }
-.edit-hit { display: block; width: 100%; border: 0; background: transparent; padding: 4px 0; text-align: left; cursor: text; min-height: 36px; font: inherit; color: inherit; overflow-wrap: anywhere; }
-.inline-in { width: 100%; border: 1.5px solid var(--ink); border-radius: 12px; padding: 8px 10px; font-size: calc(15px * var(--k)); background: var(--raised); min-height: 44px; }
+.edit-hit { display: block; width: 100%; border: 0; background: transparent; padding: 12px 0; text-align: left; cursor: text; min-height: 48px; font: inherit; color: inherit; overflow-wrap: anywhere; }
+.inline-in { width: 100%; border: 1.5px solid var(--ink); border-radius: 12px; padding: 8px 12px; font-size: calc(15px * var(--k)); background: var(--raised); min-height: 48px; }
 textarea.inline-in { min-height: 240px; line-height: 1.7; resize: vertical; }
-textarea.inline-in.one { min-height: 44px; resize: none; line-height: 1.5; overflow: hidden; }
+textarea.inline-in.one { min-height: 48px; resize: none; line-height: 1.5; overflow: hidden; }
 .att-row { display: flex; flex-wrap: wrap; gap: 4px 8px; }
-.att { display: inline-flex; align-items: center; gap: 2px; background: var(--sunken); border-radius: 8px; padding-left: 10px; font-size: calc(13px * var(--k)); font-weight: 600; max-width: 100%; overflow-wrap: anywhere; }
-.receipt { background: var(--done-tint); border-radius: 14px; padding: 0 12px; margin-bottom: 14px; }
+.att { display: inline-flex; align-items: center; gap: 2px; background: var(--sunken); border-radius: 8px; padding-left: 12px; font-size: calc(13px * var(--k)); font-weight: 600; max-width: 100%; overflow-wrap: anywhere; }
+.receipt { background: var(--done-tint); border-radius: 14px; padding: 0 12px; margin-bottom: 16px; }
 .receipt > button { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 56px; border: 0; background: transparent; color: var(--done); font-weight: 600; font-size: calc(14px * var(--k)); text-align: left; cursor: pointer; padding: 8px 0; }
 .receipt > button span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
-.hold { background: var(--hl-tint); border-radius: 14px; padding: 12px 14px; display: grid; gap: 4px; margin-bottom: 12px; }
+.hold { background: var(--hl-tint); border-radius: 14px; padding: 12px 16px; display: grid; gap: 4px; margin-bottom: 12px; }
 .hold .t-row { color: var(--ink); }
-.review-grid { display: grid; gap: 6px; font-size: calc(14px * var(--k)); line-height: 1.5; }
+.review-grid { display: grid; gap: 8px; font-size: calc(14px * var(--k)); line-height: 1.5; }
 .review-grid .env-row { grid-template-columns: calc(64px * var(--k)) minmax(0,1fr); }
 .review-body { white-space: pre-line; font-size: calc(15px * var(--k)); line-height: 1.7; background: var(--sunken); border-radius: 12px; padding: 12px; overflow-wrap: anywhere; }
 .pager { position: absolute; inset: 0; z-index: 45; background: var(--canvas); display: flex; flex-direction: column; overflow: hidden; }
@@ -408,6 +408,21 @@ body.rm .pill:active { transform: none; }
 body.shot .missy-sheet { position: relative; left: auto; right: auto; bottom: auto; max-height: none; flex: none; margin-top: auto; }
 body.shot .pager { position: absolute; }
 .gtable td:first-child { white-space: normal; }
+/* 修訂三：設計原則補強 */
+.mail-body p[data-act="edit"] { margin: 0; padding: 8px 0; min-height: 48px; border-radius: 8px; }
+.pscr, .sheet-body, .missy-sheet, .pager-body { overscroll-behavior: contain; }
+.sw.armed .sw-tray .tr-r, .sw.armed .sw-tray .tr-l { background: var(--ink); color: var(--inv); }
+.sw.armed.to-r .sw-tray .tr-l, .sw.armed.to-l .sw-tray .tr-r { background: var(--sunken); color: var(--ink); }
+.field-hint { font-size: calc(14px * var(--k)); line-height: 1.5; font-weight: 700; color: var(--hl-text); }
+.sugg.diff { margin: 0 0 12px; display: grid; gap: 8px; }
+.sugg.diff del { color: var(--mut); text-decoration-thickness: 1px; }
+.revising { display: flex; align-items: center; gap: 8px; padding: 8px 0 0; }
+.ptable { width: 100%; border-collapse: collapse; font-size: 13px; line-height: 1.5; }
+.ptable th, .ptable td { text-align: left; vertical-align: top; padding: 4px 8px 4px 0; border-bottom: 1px solid var(--border-subtle); }
+.ptable .cat td { background: var(--sunken); font-weight: 700; padding: 4px 8px; }
+.ptable .na { color: var(--mut); }
+.ptable .fix { font-weight: 700; }
+.ptable td:nth-child(2) { white-space: nowrap; }
 </style>
 </head>
 <body>
@@ -443,6 +458,11 @@ body.shot .pager { position: absolute; }
         <summary>狀態清單（之後轉成 contract/）</summary>
         <p class="honest" style="margin:8px 0">「本機」＝只存在原錄音手機（原音、逐字稿、未同步的改稿）；「雲端」＝WorkspaceDO 輕量狀態。<span class="fixed">已定</span>＝Tom 已回答；<span class="dflt">採示意稿預設</span>＝先照示意稿；<span class="tbd">待 Tom 確認</span>＝還沒定案。</p>
         <div class="tscroll"><table class="slist" id="stateTable"></table></div>
+      </details>
+      <details class="panel" id="principlePanel">
+        <summary>設計原則自查（DESIGN.md §0）</summary>
+        <p class="honest" style="margin:8px 0" id="pSum"></p>
+        <div class="tscroll"><table class="ptable" id="pTable"></table></div>
       </details>
       <details class="panel" id="gesturePanel">
         <summary>手勢對照表（DESIGN §5 第 4 點）</summary>
@@ -661,7 +681,7 @@ const STATES = [
     '標頭（品牌、日期、長度、原音保留到）；<b>待查進度條「待查 · 已補 0／2」，每格可點</b>；分頁 摘要／MEDDIC／待辦／信稿／逐字稿；內容區可左右滑切分頁；結論卡、MEDDIC 證據列、重點附時間碼。',
     '雲端：summary{conclusion, points[{text, sourceRef?, pendingId?}]}、pending[{id, reason, nearestSourceRef, status}]。'),
   ST('D3', 'D', '待查原地長成輸入框', 5, '點待查區塊或待查進度條的那一格。', '快捷選項或送出 → Missy 套用中 → D3S；再點收合。',
-    '待查區塊原地長成輸入框（200ms、圓角 20、最多 5 行內捲）：快捷選項「確認無誤」「改成我知道的」「這場沒談到」＋自由輸入＋送出鈕。「改成我知道的」把原句放進輸入框讓你改，不跳頁。快捷選項和自己打字效力相同，都交給 Missy 處理。',
+    '待查區塊原地長成輸入框（200ms、圓角 20、最多 5 行內捲）：快捷選項「確認無誤」「改成我知道的」「這場沒談到」＋自由輸入＋送出鈕。「改成我知道的」把原句放進輸入框讓你改，不跳頁。快捷選項和自己打字效力相同，都交給 Missy 處理。300ms 內套用完成就不顯示「正在套用」，避免一閃而過。',
     '本機：未送出的文字（跟著這段持久化）。送出：pendingAnswer{pendingId, kind: quick|text, text, clientMutationId}。'),
   ST('D3S', 'D', '已補（你補的）', 5, 'Missy 套用完你的回覆。', '—（之後摘要、MEDDIC、信稿引用同一筆）。',
     '該段改成新句子（Missy 改的部分淡紫底）＋「已補」「你補的」兩個 chip＋你補的原文＋「已存成晴禾選品的資料，之後可以引用」。同一筆待查在 MEDDIC、信稿一起變已補；進度條格子變墨色。',
@@ -704,6 +724,7 @@ const STATES = [
   ST('D8', 'W', '離線改稿', 5, '離線時直接點欄位改稿。', '完成 → D9。', '原地編輯，頂端「離線 · 改好的內容先存在手機」。', '本機：pendingMutations。'),
   ST('D9', 'W', '改好了、還沒同步', 5, '離線改稿完成。', '連上網路同步成功 → 「已修改」；衝突 → D10。', '信件卡頂端「已修改 · 連上網路後同步」，內容即時顯示改後版本。', '雲端：回執 receipt{clientMutationId, revision}。'),
   ST('D10', 'W', '改稿時雲端有新建議', 5, '正在改稿時雲端產生新版。', '點膠囊 → 看差異、一鍵套用或不用。', '頂端輕量膠囊「有新建議 · 點此查看」；你的字和游標不跳。', '雲端：suggestionDiff{baseRevision, fields}。'),
+  ST('D7R', 'W', 'Missy 改寫的差異審查', 5, '按「請 Missy 改」（短一點／語氣正式一點），或點「有新建議」膠囊。', '「採用這段」→ 換掉該段並給 4 秒復原；「保留原文」→ 收掉建議。', '改寫中先顯示「Missy 正在照「短一點」改寫」；改好後在信稿內顯示 Missy 建議塊：第 N 段、原句（刪除線）、新句（missy.tint 標示）、「保留原文／採用這段」。你的字不被直接改。300ms 內改好就不顯示「正在改寫」。', '雲端：suggestionDiff{paraIndex, baseRevision, text}；採用＝本機改稿＋baseRevision。'),
   ST('D14', 'W', '寄出核對面板', 5, '信稿右滑或按「寄出」（只打開核對，不直接寄）。', '「確認寄出」→ D15；「取消」→ D7；核對打開後改稿 → 這份核對失效，要重新核對。',
     '面板「寄出這封信？」：寄件、收件、副本、密件副本、主旨、附件、正文全文（不截斷）；一行「確認後寄出的就是這一版（凍結稿 v2）」；底部「取消」「確認寄出」。',
     '雲端：approval{entityId, approvedRevision, payloadHash, idempotencyKey}；只准線上。'),
@@ -750,7 +771,7 @@ function fresh() {
     added: new Set(), later: new Set(), removed: new Set(), gone: new Set(), stamp: null, expand: new Set(), half: null, more: null,
     other: null, otherText: '', t2due: null, undo: null, snack: null, mailMode: 'email', edit: null, mail: JSON.parse(JSON.stringify(MAIL0)),
     line: LINE0, lineEdit: false, mailEdited: false, synced: true, att: [], sheet: null, send: null, holdNext: false, receiptOpen: false,
-    newSugg: false, homeExpand: false, pager: null, homeDone: false, from: null, mailLater: false, flashFacet: null,
+    newSugg: false, sugg: null, revising: null, toTouched: false, homeExpand: false, pager: null, homeDone: false, from: null, mailLater: false, flashFacet: null,
   };
 }
 function preset(id) {
@@ -783,6 +804,7 @@ function preset(id) {
   if (id === 'D7L') S.mailMode = 'line';
   if (id === 'D8') { S.offline = true; S.edit = 'body'; S.mailEdited = true; }
   if (id === 'D9') { S.offline = true; S.mailEdited = true; S.synced = false; S.mail.paras[2] = '週一收到 POS 欄位範例後，我會在當天整理對照表給您確認。'; }
+  if (id === 'D7R') S.sugg = { i: 1, ask: '短一點', text: REV['短一點'] };
   if (id === 'D10') { S.edit = 'body'; S.mailEdited = true; S.newSugg = true; }
   if (id === 'D14') { S.sheet = 'review'; S.send = 'review'; }
   if (id === 'D15') { S.sheet = 'review'; S.send = 'sending'; }
@@ -962,11 +984,12 @@ function qSentence(q) {
   if (f.st !== 'done' || f.how === 'confirm') return no(d.sentence);
   return `<span class="mark-new">${no(f.how === 'none' ? d.none : d.applied)}</span>`;
 }
-function filledBlock(q) {
+function filledBlock(q, where) {
   const f = S.fill[q];
   const what = f.how === 'text' ? `你補的：${esc(f.text)}` : f.how === 'confirm' ? '你確認這句沒問題' : '你說這場沒談到';
   return `<div class="filled"><div class="dcard-head"><span class="chip chip-done">已補</span><span class="chip chip-ink">你補的</span></div>
-    <div class="t-meta" style="color:var(--ink)">${what}</div><div class="t-meta">${no('已存成晴禾選品的資料，之後可以引用')}</div></div>`;
+    <div class="t-meta" style="color:var(--ink)">${what}</div><div class="t-meta">${no('已存成晴禾選品的資料，之後可以引用')}</div>
+    <div><button class="pill" data-act="refill" data-q="${q}" data-where="${where}">改這筆</button></div></div>`;
 }
 function fillBox(q, where) {
   const d = Q[q], txt = S.fillText[q] || '';
@@ -980,7 +1003,7 @@ function fillBox(q, where) {
 }
 function pendingBlock(q, where) {
   const f = S.fill[q];
-  if (f.st === 'done') return filledBlock(q);
+  if (f.st === 'done') return filledBlock(q, where);
   if (f.st === 'applying') return `<div class="applying"><span class="missy-dot"></span><span class="t-meta" style="color:var(--ink)">${no('Missy 正在套用你的回覆')}</span></div>`;
   if (S.fillAt && S.fillAt.q === q && S.fillAt.where === where) return fillBox(q, where);
   return `<button class="check-box tap" data-act="openFill" data-q="${q}" data-where="${where}" aria-label="待查：${Q[q].label}，點了原地補">
@@ -988,11 +1011,15 @@ function pendingBlock(q, where) {
     <span class="t-meta" style="color:var(--ink);display:block">${no(Q[q].reason)}</span></button>`;
 }
 function resolve(q, how, text) {
+  delete S.fillText[q]; saveUnsent();
   S.fill[q] = { st: 'applying', how, text };
   S.fillAt = null;
   render();
   setTimeout(() => { S.fill[q].st = 'done'; if (S.id === 'D3' || S.id === 'D2') S.id = 'D3S'; render(); }, SHOT ? 0 : 700);
 }
+const UNSENT = 'missy-t1-unsent';
+function saveUnsent() { if (SHOT) return; try { localStorage.setItem(UNSENT, JSON.stringify({ fillText: S.fillText, otherText: S.otherText })); } catch (_) {} }
+function loadUnsent() { if (SHOT) return; try { const u = JSON.parse(localStorage.getItem(UNSENT) || 'null'); if (u) { Object.assign(S.fillText, u.fillText || {}); S.otherText = u.otherText || ''; } } catch (_) {} }
 function resolveNow(q, how, text) { S.fill[q] = { st: 'done', how, text }; }
 function facetFill(i) {
   const txt = S.fillText['f' + i] || '';
@@ -1015,7 +1042,7 @@ function swipeWrap(kind, id, inner, cls = '') {
   const half = S.half && S.half.kind === kind && S.half.id === String(id);
   const tf = half ? `style="transform:translateX(${S.half.dir === 'r' ? 128 : -128}px)"` : '';
   const [r, l] = TRAY[kind];
-  return `<div class="sw ${cls}" data-swipe="${kind}" data-id="${id}" aria-roledescription="可滑動卡片">
+  return `<div class="sw ${cls}" data-swipe="${kind}" data-id="${id}" data-fk="${kind}-${id}" aria-roledescription="可滑動卡片">
     <div class="sw-tray" aria-hidden="${half ? 'false' : 'true'}"><button class="tr-r" data-act="tray" data-kind="${kind}" data-id="${id}" data-dir="r" tabindex="${half ? 0 : -1}">${r}</button><button class="tr-l" data-act="tray" data-kind="${kind}" data-id="${id}" data-dir="l" tabindex="${half ? 0 : -1}">${l}</button></div>
     <div class="sw-fg" ${tf}>${inner}<span class="sr-only">自訂動作：${A11Y[kind]}</span></div></div>`;
 }
@@ -1023,9 +1050,9 @@ function swipeWrap(kind, id, inner, cls = '') {
 /* ======================= 會後草稿 ======================= */
 const allDone = () => QKEYS.every(qDone) && TODOS.every(t => S.added.has(t.id) || S.removed.has(t.id) || S.later.has(t.id) || S.gone.has(t.id)) && (S.send === 'sent' || S.mailLater);
 function draftHead() {
-  return `<div style="display:flex;align-items:flex-start;gap:12px;margin-bottom:6px">
+  return `<div style="display:flex;align-items:flex-start;gap:12px;margin-bottom:8px">
       <span class="mono m40 b2">晴</span>
-      <div style="min-width:0;display:grid;gap:2px">
+      <div style="min-width:0;display:grid;gap:4px">
         <div class="t-entity">${no(M.title)}</div>
         <div class="t-meta tnum">${no(`${M.date} ${M.start} · ${M.len}`)}</div>
         ${S.skipped ? `<button class="partial-btn" data-act="partial">部分內容 ${I.right}</button>` : ''}
@@ -1040,14 +1067,14 @@ function pendStrip() {
 const facetSeg = (f, i) => f.q ? (qDone(f.q) ? 'manual' : 'hl') : (S.facetSt[i] && S.facetSt[i].st === 'user' ? 'manual' : 'pen');
 const covered = () => FRAME.facets.filter(f => !f.q || qDone(f.q)).length;
 function sumTab() {
-  return `${allDone() ? `<div class="empty-card" style="margin-bottom:14px;background:var(--done-tint);border-color:transparent"><span class="chip chip-done" style="background:var(--raised)">已處理</span><div class="t-row" style="color:var(--done)">${no('這場都處理好了')}</div></div>` : ''}
+  return `${allDone() ? `<div class="empty-card" style="margin-bottom:16px;background:var(--done-tint);border-color:transparent"><span class="chip chip-done" style="background:var(--raised)">已處理</span><div class="t-row" style="color:var(--done)">${no('這場都處理好了')}</div></div>` : ''}
     <div class="ink-card"><div class="t-micro" style="color:rgba(255,255,255,0.72)">結論</div>
       <div class="t-card" style="color:#FFF">${no('先以兩家旗艦門市導入，商品主檔由我們遠端協助匯入')}</div></div>
     <button class="ev-row" data-act="tab" data-tab="med"><span class="t-row">${FRAME.name}</span><span class="ev-bar mini" aria-hidden="true">${FRAME.facets.map((f, i) => `<span class="ev-seg ${facetSeg(f, i)}"></span>`).join('')}</span><span class="t-lbl tnum" style="flex:1 0 auto">${covered()}／${FRAME.facets.length} 有依據</span>${I.right}</button>
-    <div class="t-sec" style="margin:6px 0 8px">重點</div>
+    <div class="t-sec" style="margin:8px 0 8px">重點</div>
     <div class="pt-list">${POINTS.map(p => p.q
-      ? `<div class="pt"><div class="t-body">${qSentence(p.q)}</div>${pendingBlock(p.q, 'sum')}</div>`
-      : `<div class="pt"><div class="t-body">${no(p.t)}</div><div class="src">${tc(p.tc)}</div></div>`).join('')}</div>
+      ? `<div class="pt" data-fk="pt-${p.q}"><div class="t-body">${qSentence(p.q)}</div>${pendingBlock(p.q, 'sum')}</div>`
+      : `<div class="pt" data-fk="pt-${p.tc}"><div class="t-body">${no(p.t)}</div><div class="src">${tc(p.tc)}</div></div>`).join('')}</div>
     <div class="sugg"><div class="lbl">${I.bulb}Missy 建議</div><div class="t-body">${no('先回信確認週一會收到 POS 欄位範例，再約下週三的會。')}</div></div>`;
 }
 function medTab() {
@@ -1066,7 +1093,7 @@ function medTab() {
     }).join('')}`;
 }
 function todoCard(t) {
-  if (S.added.has(t.id)) return `<div class="task-row added"><div class="t-row">${no(t.t)}</div><div class="task-meta"><span class="chip chip-done" style="background:var(--raised)">已加入待辦</span><span class="t-meta tnum" style="color:var(--done)">${S.t2due && t.id === 't2' ? S.t2due : t.due}</span></div></div>`;
+  if (S.added.has(t.id)) return `<div class="task-row added" data-fk="todo-${t.id}"><div class="t-row">${no(t.t)}</div><div class="task-meta"><span class="chip chip-done" style="background:var(--raised)">已加入待辦</span><span class="t-meta tnum" style="color:var(--done)">${S.t2due && t.id === 't2' ? S.t2due : t.due}</span></div></div>`;
   const due = t.id === 't2' && S.t2due
     ? `<span class="t-meta tnum"><span class="mark-new">${S.t2due}</span></span>`
     : `<span class="t-meta tnum"${t.due === '期限待確認' ? ' style="color:var(--hl-text);font-weight:700"' : ''}>${t.due}</span>`;
@@ -1076,17 +1103,17 @@ function todoCard(t) {
         <button class="ib" data-act="more" data-kind="todo" data-id="${t.id}" aria-label="更多動作">${I.more}</button></div>
       <div class="task-meta">${due}${tc(t.tc)}</div>
       ${t.id === 't2' && S.t2due ? `<div class="t-meta">${no('已依你的回覆改期限')}</div>` : ''}
-      ${S.expand.has(t.id) ? `<div class="in-exp" style="padding:10px 12px"><div class="quote">「${no(t.quote)}」</div></div>` : ''}
+      ${S.expand.has(t.id) ? `<div class="in-exp" style="padding:12px"><div class="quote">「${no(t.quote)}」</div></div>` : ''}
       <div class="acts-row"><button class="pill" data-act="tray" data-kind="todo" data-id="${t.id}" data-dir="l">稍後</button><button class="pill ${firstOpen === t ? 'ink' : ''}" data-act="tray" data-kind="todo" data-id="${t.id}" data-dir="r">加入待辦</button></div>
       ${S.stamp === t.id ? '<div class="stamp"><span>已收掉</span></div>' : ''}
     </div>`;
-  const under = t.quick && !S.t2due ? `<div class="quick-under">${t.quick.map(v => `<button class="hit48" data-act="quickReply" data-id="${t.id}" data-v="${v}"><span class="sugg-vis">${v}</span></button>`).join('')}${S.other === t.id ? '' : `<button class="hit48" data-act="other" data-id="${t.id}"><span class="sugg-vis">其他</span></button>`}</div>` : '';
+  const under = t.quick && !S.t2due ? `<div class="quick-under" data-fk="qu-${t.id}">${t.quick.map(v => `<button class="hit48" data-act="quickReply" data-id="${t.id}" data-v="${v}"><span class="sugg-vis">${v}</span></button>`).join('')}${S.other === t.id ? '' : `<button class="hit48" data-act="other" data-id="${t.id}"><span class="sugg-vis">其他</span></button>`}</div>` : '';
   const other = S.other === t.id ? `<div class="other-box"><textarea rows="1" data-other="${t.id}" placeholder="跟 Missy 說怎麼改" aria-label="其他">${esc(S.otherText)}</textarea><button class="send" data-act="sendOther" data-id="${t.id}" aria-label="送出" ${S.otherText.trim() ? '' : 'disabled'}>${I.send}</button></div>` : '';
   return swipeWrap('todo', t.id, inner) + under + other;
 }
 function todoTab() {
   const list = TODOS.filter(t => !S.removed.has(t.id) && !S.later.has(t.id) && !S.gone.has(t.id));
-  if (!list.length) return `<div class="empty-card center"><div class="t-row">${no('這場的待辦卡都處理好了')}</div></div>`;
+  if (!list.length) return `<div class="empty-card center"><div class="t-row">${no('這場的待辦卡都處理好了')}</div><button class="pill" data-act="backHome">回下一步</button></div>`;
   return list.map(todoCard).join('');
 }
 const paraText = p => typeof p === 'string' ? p : (qDone(p.q) ? (S.fill[p.q].how === 'confirm' ? p.text : S.fill[p.q].how === 'none' ? p.none : p.applied) : p.text);
@@ -1094,6 +1121,21 @@ const mailBodyText = () => S.mail.paras.map(paraText).join('\n\n');
 function attRow(removable) {
   if (!S.att.length) return '';
   return `<div class="att-row">${S.att.map((a, i) => `<span class="att">${I.clip.replace('class="i ', 'class="i i14 ')}<span>${esc(a.name)} · ${a.size}</span>${removable ? `<button class="ib" data-act="rmAtt" data-i="${i}" aria-label="移除附件 ${esc(a.name)}">${I.close}</button>` : '<span style="width:8px"></span>'}</span>`).join('')}</div>`;
+}
+const normTo = v => String(v).replace(/＠/g, '@').replace(/＜/g, '<').replace(/＞/g, '>').replace(/\s+/g, ' ').trim().replace(/<\s*([^<>]*?)\s*>/, (_, a) => `<${a.toLowerCase()}>`).replace(/^([^\s<>]+@[^\s<>]+)$/, a => a.toLowerCase());
+const toOk = v => /[^\s<>@]+@[^\s<>@]+\.[a-z]{2,}/i.test(normTo(v));
+const REV = { '短一點': '謝謝撥空。先從兩家旗艦店導入，首週我們遠端協助匯入商品主檔。', '語氣正式一點': '感謝您今日撥冗。我們將先於兩家旗艦門市導入，商品主檔由我方於首週遠端協助匯入。' };
+function suggBlock() {
+  const g = S.sugg; if (!g) return '';
+  const orig = typeof S.mail.paras[g.i] === 'string' ? S.mail.paras[g.i] : paraText(S.mail.paras[g.i]);
+  return `<div class="sugg diff" data-fk="sugg" role="group" aria-label="Missy 建議的改寫"><div class="lbl">${I.bulb}${g.cloud ? 'Missy 的新建議' : `Missy 照「${esc(g.ask)}」改寫`} · 第 ${g.i + 1} 段</div>
+    <div class="t-meta"><del>${no(orig)}</del></div><div class="t-body"><span class="mark-new">${no(g.text)}</span></div>
+    <div class="acts-row" style="justify-content:flex-start"><button class="pill" data-act="suggNo">保留原文</button><button class="pill" data-act="suggYes">採用這段</button></div></div>`;
+}
+function commitEdit() {
+  if (S.edit === 'body' && S.bodyDraft != null) S.mail.paras = S.bodyDraft.split(/\n{2,}/).map(s => s.trim()).filter(Boolean);
+  if (S.edit === 'to') { S.mail.to = normTo(S.mail.to); S.toTouched = true; }
+  S.edit = null; S.bodyDraft = null;
 }
 function mailCard() {
   const m = S.mail, ed = S.edit;
@@ -1105,26 +1147,30 @@ function mailCard() {
     : `<div class="mail-body">${m.paras.map(p => typeof p === 'string'
         ? `<p role="button" tabindex="0" data-act="edit" data-f="body" style="cursor:text">${no(p)}</p>`
         : (qDone(p.q) ? `<p data-act="edit" data-f="body" role="button" tabindex="0" style="cursor:text">${S.fill[p.q].how === 'confirm' ? no(p.text) : `<span class="mark-new">${no(paraText(p))}</span>`}</p>`
-          : `<p style="margin-bottom:4px">${no(p.text)}</p><div style="margin-bottom:10px">${pendingBlock(p.q, 'mail')}</div>`)).join('')}</div>`;
+          : `<p style="margin-bottom:4px">${no(p.text)}</p><div style="margin-bottom:12px">${pendingBlock(p.q, 'mail')}</div>`)).join('')}</div>`;
+  const toBad = !toOk(m.to);
+  const toHint = `<div class="field-hint" id="toHint" ${toBad && S.toTouched ? '' : 'hidden'}>${no('收件人要有 Email，例如 lin@qinghe.example')}</div>`;
   const verChip = S.mailEdited ? `<span class="chip chip-sunk">${S.synced ? '已修改' : '已修改 · 連上網路後同步'}</span>` : '';
   const editing = ed != null;
   const inner = `<div class="mail-card" style="margin:0">
     <div class="slot-row"><div class="dcard-head"><span class="t-micro">信稿 · Email</span>${verChip}</div><button class="ib" data-act="more" data-kind="mail" data-id="m" aria-label="更多動作">${I.more}</button></div>
     ${S.newSugg ? `<div style="display:flex;justify-content:center"><button class="pill" data-act="seeSugg">有新建議 · 點此查看</button></div>` : ''}
     ${S.offline && editing ? `<div><span class="offline-chip">${I.cloudOff}${no('離線 · 改好的內容先存在手機')}</span></div>` : ''}
-    <div class="env-grid">${field('to', '收件')}${field('subj', '主旨')}</div>
+    <div class="env-grid">${field('to', '收件')}${toHint}${field('subj', '主旨')}</div>
     <div class="hairline"></div>
     ${body}
+    ${suggBlock()}
     ${editing ? `<div class="acts-row"><button class="pill ink" data-act="doneEdit">完成</button></div>` : ''}
     ${attRow(true)}
     <div class="revise-box"><span class="t-micro">請 Missy 改</span><div class="qr-row">
       <button class="hit48" data-act="revise" data-v="短一點"><span class="sugg-vis">短一點</span></button>
-      <button class="hit48" data-act="revise" data-v="語氣正式一點"><span class="sugg-vis">語氣正式一點</span></button></div></div>
+      <button class="hit48" data-act="revise" data-v="語氣正式一點"><span class="sugg-vis">語氣正式一點</span></button></div>
+      ${S.revising ? `<div class="revising" role="status"><span class="missy-dot"></span><span class="t-meta" style="color:var(--ink)">${no(`Missy 正在照「${S.revising}」改寫`)}</span></div>` : ''}</div>
     <div class="acts-row"><button class="pill" data-act="upload">${I.clip.replace('class="i ', 'class="i i14 ')}上傳附件</button>${S.offline
-      ? `<button class="pill ink" disabled>寄出</button>` : `<button class="pill ink" data-act="openReview">寄出</button>`}</div>
-    ${S.offline ? `<div class="t-meta">${no('沒有網路，連上網路才能寄出；可以先改稿')}</div>` : ''}
+      ? `<button class="pill ${editing ? '' : 'ink'}" disabled>寄出</button>` : `<button class="pill ${editing ? '' : 'ink'}" data-act="openReview" ${toBad ? 'disabled' : ''}>寄出</button>`}</div>
+    ${S.offline ? `<div class="t-meta">${no('沒有網路，連上網路才能寄出；可以先改稿')}</div>` : toBad ? `<div class="t-meta">${no('收件人還沒有 Email，補上才能寄出')}</div>` : ''}
   </div>`;
-  return editing ? `<div style="margin-bottom:10px">${inner}</div>` : swipeWrap('mail', 'm', inner, 'r20');
+  return editing ? `<div style="margin-bottom:12px">${inner}</div>` : swipeWrap('mail', 'm', inner, 'r20');
 }
 function mailTab() {
   const seg = `<div class="segctl" role="tablist" aria-label="信稿管道"><button role="tab" class="${S.mailMode === 'email' ? 'on' : ''}" aria-selected="${S.mailMode === 'email'}" data-act="mode" data-v="email">Email</button><button role="tab" class="${S.mailMode === 'line' ? 'on' : ''}" aria-selected="${S.mailMode === 'line'}" data-act="mode" data-v="line">LINE</button></div>`;
@@ -1267,7 +1313,7 @@ function pagerView() {
   } else {
     const t = TODOS.find(x => x.id === key);
     card = swipeWrap('pager', key, `<div class="pcard"><div class="t-micro">待辦</div><div class="t-card">${no(t.t)}</div>
-      <div class="task-meta"><span class="t-meta tnum">${t.due}</span>${tc(t.tc)}</div><div class="in-exp" style="padding:10px 12px"><div class="quote">「${no(t.quote)}」</div></div>
+      <div class="task-meta"><span class="t-meta tnum">${t.due}</span>${tc(t.tc)}</div><div class="in-exp" style="padding:12px"><div class="quote">「${no(t.quote)}」</div></div>
       <div class="acts-row"><button class="pill" data-act="tray" data-kind="pager" data-id="${key}" data-dir="l">稍後</button><button class="pill ink" data-act="tray" data-kind="pager" data-id="${key}" data-dir="r">加入待辦</button></div></div>`, 'r24 rise');
   }
   return `<div class="pager" role="dialog" aria-label="逐項處理">${sbar()}
@@ -1283,27 +1329,58 @@ const VIEW = id => {
   if (id.startsWith('C')) return procScreen;
   return draftScreen;
 };
-let timer = null, snackTimer = null, lastKey = '';
-function go(id) { preset(id); S.id = id; render(); }
+let timer = null, snackTimer = null, lastKey = '', lastV = '', lastTab = null;
+let scrollMem = {}, dlgStack = [], lastOpener = null;
+const nudged = {};
+function go(id) { preset(id); S.id = id; scrollMem = {}; render(); }
+const visTop = el => el.getBoundingClientRect().top;
 function render() {
   clearTimeout(timer);
   const scr = document.getElementById('screen');
   const view = VIEW(S.id);
-  const key = view.name + '|' + S.tab + '|' + (S.pager ? 'p' : '');
+  const vkey = view.name + '|' + (S.pager ? 'p' : '');
+  const key = vkey + '|' + S.tab;
+  const same = key === lastKey;
   const old = scr.querySelector('.pscr');
-  const keep = key === lastKey && old ? old.scrollTop : 0;
+  const oldTop = old ? old.scrollTop : 0;
+  if (old && lastKey) scrollMem[lastKey] = oldTop;
   const pOld = scr.querySelector('.pager-body');
-  const pKeep = key === lastKey && pOld ? pOld.scrollTop : 0;
+  const pKeep = same && pOld ? pOld.scrollTop : 0;
+  /* 列收起（FLIP）與滾動錨定：記下舊位置 */
+  const flip = {}, anchors = [];
+  if (same && old) {
+    const top = visTop(old);
+    old.querySelectorAll('[data-fk]').forEach(e => { const y = visTop(e); flip[e.dataset.fk] = y; if (e.getBoundingClientRect().bottom > top + 1) anchors.push([e.dataset.fk, y]); });
+  }
+  let tabsY = null;
+  if (!same && vkey === lastV && old) { const t = old.querySelector('.sticky-tabs'); if (t) tabsY = visTop(t) - visTop(old) + oldTop; }
   scr.className = 'phone-screen' + (S.id.startsWith('B') && S.id !== 'B4' ? ' dark' : '');
   document.getElementById('phone').classList.toggle('dark-bg', scr.classList.contains('dark'));
   scr.innerHTML = view();
-  if (key !== lastKey && !SHOT) { scr.classList.add('screen-in'); setTimeout(() => scr.classList.remove('screen-in'), 220); }
-  lastKey = key;
   const pscr = scr.querySelector('.pscr');
-  if (pscr && keep) pscr.scrollTop = keep;
+  if (vkey !== lastV && !SHOT) { scr.classList.add('screen-in'); setTimeout(() => scr.classList.remove('screen-in'), 220); }
+  else if (!same && lastTab && S.tab !== lastTab && !SHOT) {
+    const tb = scr.querySelector('.tab-body'), keys = TABS().map(t => t[0]);
+    const dir = keys.indexOf(S.tab) > keys.indexOf(lastTab) ? 1 : -1;
+    if (tb) tb.animate(reducedMotion() ? [{ opacity: 0 }, { opacity: 1 }] : [{ transform: `translateX(${dir * 32}px)`, opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: reducedMotion() ? 150 : 200, easing: 'cubic-bezier(0.2,0,0,1)' });
+  }
+  if (pscr) {
+    if (same) {
+      pscr.scrollTop = oldTop;
+      if (oldTop > 0) for (const [fk, y] of anchors) { const e = pscr.querySelector(`[data-fk="${fk}"]`); if (e) { pscr.scrollTop += visTop(e) - y; break; } }
+    } else if (scrollMem[key] != null) pscr.scrollTop = scrollMem[key];
+    else if (tabsY != null) pscr.scrollTop = Math.min(oldTop, tabsY);
+    if (same && !SHOT && !reducedMotion()) pscr.querySelectorAll('[data-fk]').forEach(e => {
+      const y0 = flip[e.dataset.fk]; if (y0 == null) return;
+      const dy = y0 - visTop(e); if (Math.abs(dy) > 1) e.animate([{ transform: `translateY(${dy}px)` }, { transform: 'none' }], { duration: 320, easing: 'cubic-bezier(0.2,0,0,1)' });
+    });
+  }
+  lastKey = key; lastV = vkey; lastTab = S.tab;
   const pb = scr.querySelector('.pager-body');
   if (pb && pKeep) pb.scrollTop = pKeep;
   bindGestures(scr);
+  manageDialogFocus(scr);
+  nudgeOnce(scr);
   scr.querySelectorAll('textarea.one').forEach(t => { t.style.height = 'auto'; t.style.height = t.scrollHeight + 3 + 'px'; });
   if (S.scrollTo) {
     const el = scr.querySelector(S.scrollTo);
@@ -1336,6 +1413,34 @@ function autoAdvance() {
     }, id === 'C5' ? 2600 : 2000);
   }
 }
+/* 焦點管理：開面板時焦點進面板，關掉時回到原按鈕 */
+function manageDialogFocus(scr) {
+  if (SHOT) return;
+  const dl = [...scr.querySelectorAll('[role="dialog"]')].map(d => d.getAttribute('aria-label'));
+  while (dlgStack.length > dl.length || (dlgStack.length && dlgStack[dlgStack.length - 1].label !== dl[dlgStack.length - 1])) {
+    const top = dlgStack.pop();
+    if (dlgStack.length < dl.length) break;
+    const o = top.opener && scr.querySelector(top.opener);
+    if (o) o.focus({ preventScroll: true });
+  }
+  while (dlgStack.length < dl.length) {
+    dlgStack.push({ label: dl[dlgStack.length], opener: lastOpener });
+    const d = [...scr.querySelectorAll('[role="dialog"]')][dlgStack.length - 1];
+    const h = d.querySelector('h4, .topbar-title');
+    if (h) { h.tabIndex = -1; h.focus({ preventScroll: true }); }
+  }
+}
+const FOCUSABLE = 'button:not([disabled]), textarea, input:not([type=file]), [tabindex="0"]';
+function innerDialog() { const ds = scrEl.querySelectorAll('[role="dialog"]'); return ds[ds.length - 1]; }
+/* 意符：第一次看到可滑卡片時輕推一下，露出底下的動作區 */
+function nudgeOnce(scr) {
+  if (SHOT || reducedMotion()) return;
+  const el = scr.querySelector('.tab-body [data-swipe="todo"], .pager [data-swipe="pager"]');
+  if (!el || nudged[el.dataset.swipe]) return;
+  nudged[el.dataset.swipe] = true;
+  const fg = el.querySelector(':scope > .sw-fg');
+  el._nudge = fg.animate([{ transform: 'translateX(0)' }, { transform: 'translateX(-40px)', offset: 0.4 }, { transform: 'translateX(0)' }], { duration: 900, delay: 400, easing: 'cubic-bezier(0.2,0,0,1)' });
+}
 function startUndo() {
   clearTimeout(snackTimer);
   const bar = document.getElementById('snackBar');
@@ -1347,23 +1452,31 @@ function startUndo() {
 /* ======================= 手勢引擎（滑鼠與觸控都能拖） ======================= */
 const SW_DIRS = { home: [], todo: ['r', 'l'], mail: ['r', 'l'], facet: ['r', 'l'], pager: ['r', 'l'] };
 const reducedMotion = () => document.body.classList.contains('rm') || matchMedia('(prefers-reduced-motion: reduce)').matches;
+let flingV = 0;
 function fly(el, dir, then) {
-  const fg = el.querySelector(':scope > .sw-fg');
+  const v = flingV; flingV = 0;
+  if (el) { if (el.dataset.busy) return; el.dataset.busy = '1'; }
+  const fg = el && el.querySelector(':scope > .sw-fg');
   if (!fg || reducedMotion() || SHOT) return then();
-  fg.style.transition = 'transform 260ms cubic-bezier(0.55,0,1,0.45), opacity 260ms';
+  /* 速度連續：快甩時用剩下距離÷手指速度決定時長（120–260ms） */
+  const rest = el.offsetWidth * 1.1 - Math.abs(new DOMMatrix(getComputedStyle(fg).transform).m41);
+  const dur = Math.abs(v) > 0.3 ? Math.max(120, Math.min(260, rest / Math.abs(v))) : 260;
+  fg.style.transition = `transform ${dur}ms ${Math.abs(v) > 0.3 ? 'cubic-bezier(0.3,0.7,0.6,1)' : 'cubic-bezier(0.55,0,1,0.45)'}, opacity ${dur}ms`;
   fg.style.transform = `translateX(${dir === 'r' ? 110 : -110}%)`;
   fg.style.opacity = '0';
-  setTimeout(then, 260);
+  setTimeout(then, dur);
 }
 function snapBack(el) { const fg = el && el.querySelector(':scope > .sw-fg'); if (fg) fg.style.transform = ''; S.half = null; }
 function commit(kind, id, dir, el) {
+  if (el && el.dataset.busy) return;
+  if (navigator.vibrate) try { navigator.vibrate(10); } catch (_) {}
   S.half = null;
   if (kind === 'todo') {
     if (dir === 'r') return fly(el, 'r', () => { S.added.add(id); S.id = 'D5'; render(); });
     return fly(el, 'l', () => { S.later.add(id); S.undo = { kind: 'later', id, msg: `已移到稍後 · ${LATER.todo} 再出現` }; S.id = 'D5L'; render(); });
   }
   if (kind === 'mail') {
-    if (dir === 'r') { snapBack(el); return openReview(); }
+    if (dir === 'r') { snapBack(el); lastOpener = '[data-act="openReview"]'; return openReview(); }
     return fly(el, 'l', () => { S.mailLater = true; S.undo = { kind: 'mailLater', msg: `信稿移到稍後 · ${LATER.mail} 再提醒` }; render(); });
   }
   if (kind === 'facet') {
@@ -1389,6 +1502,7 @@ function pagerAct(key, dir, el) {
 }
 function longPress(kind, id) {
   if (navigator.vibrate) try { navigator.vibrate(10); } catch (_) {}
+  lastOpener = kind === 'home' ? '[data-act="more"][data-kind="home"]' : `[data-act="more"][data-kind="${kind}"][data-id="${id}"]`;
   S.more = { kind, id: String(id) }; S.sheet = 'more';
   if (kind === 'todo') S.id = 'D5M';
   render();
@@ -1401,7 +1515,11 @@ function bindGestures(root) {
     el.addEventListener('pointerdown', e => {
       if (e.button > 0 || e.target.closest('textarea,input,.sw-tray')) return;
       const half = S.half && S.half.kind === kind && S.half.id === id;
-      const base = half ? (S.half.dir === 'r' ? 128 : -128) : 0;
+      if (el._nudge) { el._nudge.cancel(); el._nudge = null; }
+      /* 可中斷：卡片還在滑回時被抓住，就從目前位置接著拖，不跳回原點 */
+      const cur = fg ? new DOMMatrix(getComputedStyle(fg).transform).m41 : 0;
+      const base = half ? (S.half.dir === 'r' ? 128 : -128) : (Math.abs(cur) > 2 ? cur : 0);
+      if (fg && Math.abs(cur) > 2) { fg.style.transition = 'none'; fg.style.transform = `translateX(${cur}px)`; requestAnimationFrame(() => { fg.style.transition = ''; }); }
       st = { x: e.clientX, y: e.clientY, t: performance.now(), dx: base, base, drag: false, moved: false, pid: e.pointerId };
       st.lp = setTimeout(() => { if (st && !st.moved) { st.long = true; el.dataset.noclick = Date.now() + 2000; longPress(kind, id); st = null; } }, 400);
     });
@@ -1417,6 +1535,10 @@ function bindGestures(root) {
         if (!dirs.includes('r') && dx > 0) dx = 0;
         if (!dirs.includes('l') && dx < 0) dx = 0;
         st.dx = dx; fg.style.transform = `translateX(${dx}px)`;
+        /* 滯回：40% 進入「鬆手就執行」，退回 34% 以下才取消，避免邊緣抖動 */
+        const w = el.offsetWidth, armed = st.armed ? Math.abs(dx) > w * 0.34 : Math.abs(dx) > w * 0.4;
+        if (armed !== !!st.armed) { st.armed = armed; el.classList.toggle('armed', armed); if (armed && navigator.vibrate) try { navigator.vibrate(8); } catch (_) {} }
+        el.classList.toggle('to-r', dx > 0); el.classList.toggle('to-l', dx < 0);
         e.preventDefault();
       }
     });
@@ -1425,11 +1547,11 @@ function bindGestures(root) {
       clearTimeout(st.lp);
       const s = st; st = null;
       if (!s.drag) return;
-      el.classList.remove('dragging');
+      el.classList.remove('dragging', 'armed', 'to-r', 'to-l');
       el.dataset.noclick = Date.now() + 400;
-      const w = el.offsetWidth, dt = Math.max(1, performance.now() - s.t), v = (s.dx - s.base) / dt;
-      if (s.dx > w * 0.4 || (v > 0.6 && s.dx > 60)) commit(kind, id, 'r', el);
-      else if (s.dx < -w * 0.4 || (v < -0.6 && s.dx < -60)) commit(kind, id, 'l', el);
+      const dt = Math.max(1, performance.now() - s.t), v = (s.dx - s.base) / dt;
+      if ((s.armed && s.dx > 0) || (v > 0.6 && s.dx > 60)) { flingV = v; commit(kind, id, 'r', el); }
+      else if ((s.armed && s.dx < 0) || (v < -0.6 && s.dx < -60)) { flingV = v; commit(kind, id, 'l', el); }
       else if (Math.abs(s.dx) > 48) {
         S.half = { kind, id, dir: s.dx > 0 ? 'r' : 'l' };
         fg.style.transform = `translateX(${s.dx > 0 ? 128 : -128}px)`;
@@ -1465,11 +1587,14 @@ function bindGestures(root) {
   }
 }
 function switchTab(k) {
+  commitEdit();
   S.tab = k; S.sheet = null; S.edit = null; S.fillAt = null; S.facetBox = null; S.half = null;
   S.id = k === 'mail' ? (S.send === 'sent' ? 'D16' : S.send === 'hold' ? 'D17' : S.offline ? 'D18' : S.mailMode === 'line' ? 'D7L' : 'D7') : TAB_ID[k];
   render();
 }
 function openReview() {
+  commitEdit();
+  if (!toOk(S.mail.to)) { S.toTouched = true; S.snack = '收件人還沒有 Email，補上才能寄出'; return render(); }
   if (S.offline) { S.snack = '沒有網路，連上網路才能寄出'; return render(); }
   S.edit = null; S.sheet = 'review'; S.send = 'review'; S.id = 'D14'; render();
 }
@@ -1495,6 +1620,7 @@ scrEl.addEventListener('click', e => {
   if (!t || t.disabled) return;
   if (t.dataset.go) return navGo(t.dataset.go);
   const a = t.dataset.act, d = t.dataset;
+  lastOpener = `[data-act="${a}"]` + ['kind', 'id', 'q', 'tab', 'f', 'where', 'i'].filter(k => d[k] != null).map(k => `[data-${k}="${d[k]}"]`).join('');
   const acts = {
     startRec: () => { S.id = S.firstTime ? 'A2' : 'B1'; render(); },
     consent: () => { S.firstTime = false; S.id = 'B1'; render(); },
@@ -1510,7 +1636,7 @@ scrEl.addEventListener('click', e => {
     openPager: () => { S.pager = { i: 0 }; S.id = 'D1P'; render(); },
     closePager: () => { S.pager = null; S.sheet = null; S.id = allDone() ? 'D12' : 'D1'; S.homeDone = allDone(); render(); },
     pagerNext: () => { S.pager.i++; S.sheet = null; render(); },
-    backHome: () => { S.sheet = null; S.edit = null; S.homeDone = allDone(); S.id = S.homeDone ? 'D12' : 'D1'; render(); },
+    backHome: () => { commitEdit(); S.sheet = null; S.homeDone = allDone(); S.id = S.homeDone ? 'D12' : 'D1'; render(); },
     tab: () => switchTab(d.tab),
     partial: () => { S.sheet = 'partial'; S.id = 'D4'; render(); },
     retrySkipped: () => { S.sheet = null; S.skipped = false; S.id = 'D2'; render(); },
@@ -1551,11 +1677,12 @@ scrEl.addEventListener('click', e => {
     expandTodo: () => { S.expand.has(d.id) ? S.expand.delete(d.id) : S.expand.add(d.id); render(); },
     quickReply: () => { S.other = null; S.snack = `已送出「${d.v}」`; S.t2applying = true; S.t2due = d.v === '這週五前' ? '12月11日（五）' : '12月14日（一）'; S.id = 'D5Q'; render(); },
     other: () => { S.other = d.id; S.id = 'D5O'; render(); focusEnd(scrEl.querySelector('textarea[data-other]')); },
-    sendOther: () => { if (!S.otherText.trim()) return; S.other = null; S.t2due = '12月18日（五）'; S.otherText = ''; S.id = 'D5Q'; render(); },
+    sendOther: () => { if (!S.otherText.trim()) return; S.other = null; S.t2due = '12月18日（五）'; S.otherText = ''; saveUnsent(); S.id = 'D5Q'; render(); },
     removeTodo: () => { S.sheet = null; S.more = null; S.removed.add(d.id); S.undo = { kind: 'remove', id: d.id, msg: '已移除這張待辦卡', reasons: true }; S.id = 'D6'; render(); },
     undo: () => {
       clearTimeout(snackTimer); const u = S.undo; S.undo = null;
       if (u.kind === 'later') S.later.delete(u.id); if (u.kind === 'remove') S.removed.delete(u.id); if (u.kind === 'mailLater') S.mailLater = false;
+      if (u.kind === 'sugg') { S.mail.paras[u.i] = u.prev; S.sugg = u.g; S.id = 'D7R'; }
       if (S.id === 'D5L' || S.id === 'D6') S.id = 'D5'; render();
     },
     reason: () => { t.disabled = true; },
@@ -1567,19 +1694,32 @@ scrEl.addEventListener('click', e => {
       focusEnd(scrEl.querySelector(`[data-f="${d.f}"].inline-in`));
     },
     doneEdit: () => {
-      if (S.edit === 'body' && S.bodyDraft != null) S.mail.paras = S.bodyDraft.split(/\n{2,}/).map(s => s.trim()).filter(Boolean);
-      S.edit = null; S.bodyDraft = null; S.newSugg = false;
+      commitEdit(); S.newSugg = false;
       if (S.offline) { S.synced = false; S.id = 'D9'; } else S.id = 'D7';
       render();
     },
-    seeSugg: () => { S.newSugg = false; S.snack = '新建議收在信稿下方，你的字沒有被改'; render(); },
+    seeSugg: () => { S.newSugg = false; S.sugg = { i: 2, cloud: true, text: '週一收到 POS 欄位範例後，我會在當天整理對照表給您確認。' }; S.id = 'D7R'; render(); },
+    suggYes: () => {
+      commitEdit(); const g = S.sugg, prev = S.mail.paras[g.i];
+      S.mail.paras[g.i] = g.text; S.sugg = null; S.mailEdited = true;
+      S.undo = { kind: 'sugg', i: g.i, prev, g, msg: `已採用第 ${g.i + 1} 段的改寫` }; S.id = 'D7'; render();
+    },
+    suggNo: () => { S.sugg = null; S.snack = '保留你的原文'; S.id = S.edit ? 'D7E' : 'D7'; render(); },
+    refill: () => {
+      const f = S.fill[d.q]; S.fillText[d.q] = f.how === 'text' ? f.text : Q[d.q].sentence;
+      S.fill[d.q] = { st: 'open' }; S.fillAt = { q: d.q, where: d.where }; S.scrollTo = `[data-fill="${d.q}"]`; saveUnsent(); render();
+    },
     upload: () => document.getElementById('fileIn').click(),
     rmAtt: () => { S.att.splice(+d.i, 1); S.id = S.att.length ? 'D7A' : 'D7'; render(); },
-    revise: () => { S.snack = `已請 Missy「${d.v}」，改好會原地標出`; render(); },
+    revise: () => {
+      if (S.revising) return;
+      S.revising = d.v; S.sugg = null; render();
+      setTimeout(() => { S.revising = null; S.sugg = { i: 1, ask: d.v, text: REV[d.v] }; S.id = 'D7R'; render(); }, SHOT ? 0 : 700);
+    },
     openReview: () => openReview(),
     closeReview: () => { if (S.send === 'sending') return; S.sheet = null; S.send = null; S.id = S.pager ? 'D1P' : 'D7'; render(); },
     confirmSend: () => {
-      if (S.offline) return;
+      if (S.offline || S.send === 'sending') return;
       S.send = 'sending'; S.id = 'D15'; render();
       setTimeout(() => {
         S.sheet = null; S.send = S.holdNext ? 'hold' : 'sent'; S.holdNext = false;
@@ -1608,15 +1748,36 @@ function navGo(g) {
 }
 scrEl.addEventListener('input', e => {
   const el = e.target, sendBtn = el.parentElement && el.parentElement.querySelector('.send');
-  if (el.dataset.q) S.fillText[el.dataset.q] = el.value;
+  if (el.dataset.q) { S.fillText[el.dataset.q] = el.value; saveUnsent(); }
   if (el.dataset.fi) S.fillText['f' + el.dataset.fi] = el.value;
-  if (el.dataset.other) S.otherText = el.value;
+  if (el.dataset.other) { S.otherText = el.value; saveUnsent(); }
+  if (el.dataset.f === 'to') {
+    const ok = toOk(el.value), h = scrEl.querySelector('#toHint');
+    if (h && ok) h.hidden = true;
+    const sb = scrEl.querySelector('.mail-card [data-act="openReview"]'); if (sb) sb.disabled = !ok;
+  }
   if (el.dataset.line) S.line = el.value;
   if (el.dataset.f) { if (el.dataset.f === 'body') S.bodyDraft = el.value; else S.mail[el.dataset.f] = el.value; }
   if (sendBtn) sendBtn.disabled = !el.value.trim();
   if (el.tagName === 'TEXTAREA' && (!el.classList.contains('inline-in') || el.classList.contains('one'))) { el.style.height = 'auto'; el.style.height = el.scrollHeight + 'px'; }
 });
 scrEl.addEventListener('keydown', e => {
+  const dlg = innerDialog();
+  if (dlg && e.key === 'Tab') {
+    const f = [...dlg.querySelectorAll(FOCUSABLE)].filter(x => x.getClientRects().length && !x.closest('[aria-hidden="true"]'));
+    if (f.length) { const i = f.indexOf(document.activeElement); if (e.shiftKey && i <= 0) { e.preventDefault(); f[f.length - 1].focus(); } else if (!e.shiftKey && (i === -1 || i === f.length - 1)) { e.preventDefault(); f[0].focus(); } }
+    return;
+  }
+  if (dlg && e.key === 'Escape') { const c = dlg.querySelector('.sheet-head [data-act], .sheet-head [data-go], .topbar [data-act="closePager"]'); if (c) { e.preventDefault(); c.click(); } return; }
+  const tab = e.target.closest('[role="tab"]');
+  if (tab && (e.key === 'ArrowRight' || e.key === 'ArrowLeft' || e.key === 'Home' || e.key === 'End')) {
+    e.preventDefault();
+    const list = [...tab.parentElement.querySelectorAll('[role="tab"]')], i = list.indexOf(tab);
+    const j = e.key === 'Home' ? 0 : e.key === 'End' ? list.length - 1 : (i + (e.key === 'ArrowRight' ? 1 : -1) + list.length) % list.length;
+    const sel = list[j].dataset.tab ? `[role="tab"][data-tab="${list[j].dataset.tab}"]` : `[role="tab"][data-v="${list[j].dataset.v}"]`;
+    list[j].click(); const n = scrEl.querySelector(sel); if (n) n.focus();
+    return;
+  }
   if (e.target.matches('textarea.one') && e.key === 'Enter') { e.preventDefault(); return; }
   const p = e.target.closest('p[data-act="edit"]');
   if (p && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); p.click(); }
@@ -1676,17 +1837,31 @@ function buildSide() {
     seg('segK', 'k', S.k, v => { S.k = +v; applyGlobals(); });
   };
   applyGlobals();
-  document.getElementById('btnRestart').onclick = () => go('A1');
+  document.getElementById('btnRestart').onclick = () => { try { localStorage.removeItem(UNSENT); } catch (_) {} go('A1'); };
   document.getElementById('chkRm').onchange = e => document.body.classList.toggle('rm', e.target.checked);
 }
 
+const PRINCIPLES = [{"g": "§0 一、零思考", "t": "自解釋介面", "d": "", "s": "ok", "w": "A1 開始錄音、D1 逐項處理、D7 寄出：按鈕寫動詞，圖示只用通用隱喻（返回、關閉、⋯、迴紋針＝附件），全程不需要教學頁。"}, {"g": "§0 一、零思考", "t": "意符", "d": "", "s": "fix", "w": "本輪補強：第一次看到待辦卡（D5）與逐項處理卡（D1P）時，卡片輕推 40px 露出底下動作區，暗示可左右滑；可點的待查區塊寫「點這裡補」，可改的收件人、主旨、內文游標是文字游標。"}, {"g": "§0 一、零思考", "t": "識別優於回憶", "d": "", "s": "ok", "w": "D3 待查輸入有「確認無誤／改成我知道的／這場沒談到」快選，「改成我知道的」帶入原句；D5 t2 有「這週五前／下週一前」；不給全空白輸入框。"}, {"g": "§0 一、零思考", "t": "審美與極簡設計", "d": "", "s": "ok", "w": "每個視窗一顆實心主鈕（D1「逐項處理」、D7「寄出」、D5 第一張卡「加入待辦」）；依據與原話收在展開層。本輪修正：改稿時「完成」與「寄出」原本同時是實心，改成只有「完成」實心（D7E）。"}, {"g": "§0 一、零思考", "t": "漸進式揭露", "d": "", "s": "ok", "w": "D1→D1X 原地展開；待辦卡點標題才展開原話；更多動作收在 ⋯／長按（D5M）；寄出前的完整欄位只在核對面板（D14）。"}, {"g": "§0 二、零焦慮", "t": "系統狀態可見性", "d": "", "s": "ok", "w": "C1「第 N／5 段」＋分段格；草稿頂部「待查 · 已補 N／2」；D1P「第 N／6 件」＋進度段；D15 寄出中；本輪補強 D7R「Missy 正在照「短一點」改寫」。"}, {"g": "§0 二、零焦慮", "t": "即時操作回饋", "d": "", "s": "fix", "w": "本輪補強：拖過 40% 時動作區變墨色並微震動（「鬆手就執行」），拉回 34% 以下恢復；確認動作時微震動。已有：按壓 0.97、Snackbar 2 秒／可復原 4 秒（D5L、D6）、已補／已加入待辦就地變化。"}, {"g": "§0 三、高容錯", "t": "防呆設計", "d": "", "s": "fix", "w": "本輪補強：收件人沒有 Email 時「寄出」反灰並寫原因，右滑也只出提示。已有：待查與「其他」沒打字時送出鈕反灰；寄出前必經核對面板（D14）；離線寄出停用（D18）；寄出中不能關面板、不能重按（D15）。"}, {"g": "§0 三、高容錯", "t": "輕鬆復原", "d": "", "s": "fix", "w": "本輪補強：已補的待查可按「改這筆」原地重開（D3S）；採用 Missy 改寫後 4 秒內可復原（D7R）。已有：稍後／移除 4 秒復原（D5L、D6）、每頁都有返回、逐項處理可關閉；寄送結果待查不給復原（DESIGN §1.2）。"}, {"g": "§0 四-1 操作手感與互動精度", "t": "觸控容差", "d": "區分點擊與拖曳的閾值", "s": "ok", "w": "手勢引擎：移動超過 8px 才取消點擊與長按、超過 10px 且橫向為主才算拖曳（D5、D13、D1P、D7）。"}, {"g": "§0 四-1 操作手感與互動精度", "t": "滯回機制", "d": "防邊緣抖動的遲滯區間", "s": "fix", "w": "本輪補強：拖過卡寬 40% 進入「鬆手就執行」，要退回 34% 以下才取消，邊緣不會來回閃（D5）。"}, {"g": "§0 四-1 操作手感與互動精度", "t": "輸入緩衝", "d": "提前快取操作防吞按鍵", "s": "ok", "w": "一張卡在飛出時，其他卡仍可立刻拖或點，各自的動作照順序生效，不會被動畫吞掉（D5 連續滑多張）。"}, {"g": "§0 四-1 操作手感與互動精度", "t": "手勢消歧", "d": "區分點擊、長按與滑動", "s": "ok", "w": "點擊、長按 400ms、橫滑三者分開判斷：一動就取消長按，橫向位移大於縱向 1.2 倍才算滑，拖過之後不觸發點擊（D5、D13）。"}, {"g": "§0 四-1 操作手感與互動精度", "t": "指針捕獲", "d": "拖出元素外也不脫手", "s": "ok", "w": "開始橫拖後 setPointerCapture，手指或滑鼠拖出卡片外也不脫手（D5、D7、D13、D1P、分頁內容）。"}, {"g": "§0 四-1 操作手感與互動精度", "t": "指針取消", "d": "按下拖走鬆手可反悔", "s": "ok", "w": "拖過門檻後再拉回起點鬆手就不執行，卡片滑回原位；pointercancel 也走同一條路（D5）。"}, {"g": "§0 四-1 操作手感與互動精度", "t": "觸覺回饋", "d": "檔位與確認的微震動", "s": "fix", "w": "本輪補強：拖過執行門檻時微震 8ms、手勢執行時微震 10ms；原本只有長按有。"}, {"g": "§0 四-1 操作手感與互動精度", "t": "慣性滾動", "d": "離手後的自然減速滑行", "s": "ok", "w": "捲動用系統原生捲動，離手自然減速；卡片橫滑用 touch-action: pan-y，不搶縱向捲動。"}, {"g": "§0 四-1 操作手感與互動精度", "t": "滾動吸附", "d": "停靠時自動精準對齊", "s": "ok", "w": "半滑放手會吸附到 128dp 動作區或回到原位，不停在中間（D5H）；逐項處理一次一整頁（D1P）。"}, {"g": "§0 四-1 操作手感與互動精度", "t": "橡皮筋效應", "d": "拉到邊界的彈性回彈", "s": "ok", "w": "分頁內容在第一個或最後一個分頁再往外拉，只跟手 25% 再彈回，不切頁（D2、D11）。"}, {"g": "§0 四-1 操作手感與互動精度", "t": "懸停意圖", "d": "區分路過與有意停留", "s": "na", "w": "手機觸控沒有懸停；示意稿不靠滑過來觸發任何東西。"}, {"g": "§0 四-1 操作手感與互動精度", "t": "安全三角", "d": "斜移子選單不意外收起", "s": "na", "w": "T1 沒有多層子選單；更多動作是底部面板。"}, {"g": "§0 四-1 操作手感與互動精度", "t": "熱區擴充", "d": "圖示不變、點選區變大", "s": "fix", "w": "本輪補強：收件人、主旨、內文段落的點擊區補到 48dp 高（原本 36dp）；時間碼 chip、證據條每段、待查進度段都是 48dp 熱區、圖形不變。"}, {"g": "§0 四-1 操作手感與互動精度", "t": "磁吸檔位", "d": "靠近關鍵值的輕吸附感", "s": "ok", "w": "半滑的 128dp 停點就是磁吸檔位：過 48px 未達 40% 時吸到 128dp（D5H）。"}, {"g": "§0 四-1 操作手感與互動精度", "t": "軸向鎖定", "d": "滑動時鎖定橫軸或縱軸", "s": "ok", "w": "判定為橫拖後鎖住橫軸並擋掉縱向捲動；判定為縱向就交給捲動（D5、分頁內容）。"}, {"g": "§0 四-1 操作手感與互動精度", "t": "滾動穿透遏制", "d": "彈跳窗滾到底不帶底層", "s": "fix", "w": "本輪補強：草稿頁、底部面板與逐項處理加 overscroll-behavior: contain，面板捲到底不帶動底層（D14、D5M、D1P）。"}, {"g": "§0 四-2 反應速度與動效", "t": "感知延遲", "d": "讓等待主觀上感覺更快", "s": "fix", "w": "待查送出後立刻顯示「Missy 正在套用」（D3）；本輪補強「請 Missy 改」立刻顯示「正在改寫」，不再只跳一句 Snackbar（D7R）。"}, {"g": "§0 四-2 反應速度與動效", "t": "幀間隔穩定性", "d": "幀率均勻不卡頓抖動", "s": "ok", "w": "所有動效只動 transform 與 opacity（DESIGN §6）；拖曳時關掉過渡，直接跟手。"}, {"g": "§0 四-2 反應速度與動效", "t": "彈簧動畫", "d": "真實物理彈性運動", "s": "part", "w": "示意稿照 DESIGN §6 的時長與曲線（滑回 200ms、飛出 260ms、升起 380ms）；真正的彈簧物理留給 Android 用 Compose spring 實作，HTML 不另外模擬。"}, {"g": "§0 四-2 反應速度與動效", "t": "可中斷動畫", "d": "播到一半也能隨時轉向", "s": "fix", "w": "本輪補強：卡片滑回途中被抓住，會從目前位置接著拖，不跳回原點；第一次的輕推提示一碰就停。"}, {"g": "§0 四-2 反應速度與動效", "t": "速度連續性", "d": "動畫無縫繼承手勢初速", "s": "fix", "w": "本輪補強：快甩時飛出時長＝剩下距離÷手指速度（120–260ms），接住手勢的速度；慢拖才用固定 260ms。"}, {"g": "§0 四-2 反應速度與動效", "t": "物件恆常性", "d": "切換視圖元素不瞬間消失", "s": "fix", "w": "本輪補強：待辦卡右滑後，同一張卡原地變成「已加入待辦」列並滑到新位置（FLIP），不是消失再出現；待查從輸入框原地變成已補。"}, {"g": "§0 四-2 反應速度與動效", "t": "空間連續性", "d": "頁面進出方向始終一致", "s": "fix", "w": "本輪補強：切到右邊的分頁時內容從右滑入，往左切從左滑入；原本整頁一律從下方淡入。"}, {"g": "§0 四-2 反應速度與動效", "t": "樂觀更新", "d": "不等介面先顯示成功態", "s": "ok", "w": "加入待辦、稍後、MEDDIC 確認都先顯示結果（D5、D13）；離線改稿先存手機並標「連上網路後同步」（D8、D9）。"}, {"g": "§0 四-2 反應速度與動效", "t": "漸進式渲染", "d": "核心首屏優先呈現", "s": "ok", "w": "還在轉逐字稿時就能看已轉好的段落（C1→D11）；摘要先出結論卡。"}, {"g": "§0 四-2 反應速度與動效", "t": "多爾蒂閾值", "d": "400ms 內部響應進入心流", "s": "ok", "w": "本機動作都在 400ms 內有反應（按壓 160ms、展開 200ms、飛出 260ms）；要等雲端的套用與改寫在 700ms 內有進度文字。"}, {"g": "§0 四-2 反應速度與動效", "t": "FLIP 動畫", "d": "高性能平滑佈局過渡", "s": "fix", "w": "本輪補強：卡片收掉或插入時，其餘卡片用 FLIP 在 320ms 內滑到新位置，不再瞬間跳位（D5、D5L、D6、D3S）。"}, {"g": "§0 四-2 反應速度與動效", "t": "共享元素轉場", "d": "跨頁面主體無縫變形", "s": "part", "w": "首頁卡進草稿頁目前用 200ms 淡入；品牌字標共享轉場（DESIGN §6 340ms）屬導覽骨架，T1 不新增，落到 Android 時一起做。"}, {"g": "§0 四-2 反應速度與動效", "t": "投機性預載", "d": "懸停時提前拉取數據", "s": "na", "w": "觸控沒有懸停可預判；草稿資料在本機，打開就是秒開。"}, {"g": "§0 四-2 反應速度與動效", "t": "防閃爍載入延遲", "d": "極快請求不閃轉圈", "s": "part", "w": "示意稿的雲端延遲固定 700ms，不會出現一閃而過；實作時 300ms 內完成的不顯示「正在套用」，寫進狀態清單 D3／D7R。"}, {"g": "§0 四-3 狀態管理與體驗連續性", "t": "滾動錨定", "d": "頂部插入內容不頂跳閱讀", "s": "fix", "w": "本輪補強：上方內容變高或變矮（待查套用、建議塊出現、卡片收掉）時，以畫面頂端第一個可見元素為錨，閱讀位置不跳（D2、D5、D7）。"}, {"g": "§0 四-3 狀態管理與體驗連續性", "t": "滾動位置恢復", "d": "返回清單精準回原位", "s": "fix", "w": "本輪補強：每個分頁各自記住捲動位置，切走再切回精準回原位；第一次打開的分頁停在分頁列，不跳回頁首。"}, {"g": "§0 四-3 狀態管理與體驗連續性", "t": "狀態持久化", "d": "重新整理重新啟動不遺失目前配置", "s": "fix", "w": "本輪補強：待查與「其他」還沒送出的文字存在本機，重新整理還在；正在改的內文在切分頁、返回、開核對面板時自動存入，不會遺失（DESIGN §5 第 3 點）。"}, {"g": "§0 四-3 狀態管理與體驗連續性", "t": "狀態恢復", "d": "重開應用程式無縫回到現場", "s": "fix", "w": "同上：重新打開會回到原本的狀態（網址帶 ?s=）並帶回未送出的文字；App 實作對應 SaveableStateHolder。"}, {"g": "§0 四-3 狀態管理與體驗連續性", "t": "焦點管理", "d": "精準控制鍵盤焦點去向", "s": "fix", "w": "點收件人／主旨／內文、待查「改成我知道的」都把游標放在文字最後（上一輪）；本輪補強：開面板時焦點移到面板標題。"}, {"g": "§0 四-3 狀態管理與體驗連續性", "t": "任務恢復延遲", "d": "被打斷後找回思路的耗時", "s": "ok", "w": "被打斷回來看「待查 · 已補 N／2」與分頁上的待辦數就知道剩什麼；「稍後」寫明回來的時間（D5L 下週一（12月14日）09:00）。"}, {"g": "§0 四-3 狀態管理與體驗連續性", "t": "焦點陷阱", "d": "彈窗內鎖住 Tab 不外逃", "s": "fix", "w": "本輪補強：核對面板、更多動作、來源面板、逐項處理裡按 Tab 只在面板內循環；Esc 關閉。"}, {"g": "§0 四-3 狀態管理與體驗連續性", "t": "焦點歸還", "d": "關彈窗焦點回到原按鈕", "s": "fix", "w": "本輪補強：關掉面板後焦點回到打開它的按鈕（例如關核對面板回到「寄出」，長按開的更多動作回到該卡的 ⋯）。"}, {"g": "§0 四-3 狀態管理與體驗連續性", "t": "漫遊索引", "d": "方向鍵在組件內有效率地遊走", "s": "fix", "w": "本輪補強：草稿分頁列與 Email／LINE 分段控制可用左右方向鍵、Home、End 移動並切換。"}, {"g": "§0 四-3 狀態管理與體驗連續性", "t": "URL 狀態真源", "d": "篩選條件進連結可分享", "s": "na", "w": "App 是原生 Android，沒有網址；示意稿用 ?s=狀態 讓 Tom 分享任一畫面。"}, {"g": "§0 四-4 軟體架構與可靠性", "t": "優雅降級", "d": "低配環境平滑退貨基礎版", "s": "ok", "w": "系統關掉動畫時全部改 150ms 淡入（勾「減少動態效果」可試）；裝置不支援震動就略過；沒網路時照常改稿。"}, {"g": "§0 四-4 軟體架構與可靠性", "t": "漸進增強", "d": "保底可用再疊加高級體驗", "s": "ok", "w": "每個手勢都有按鈕入口與 TalkBack 自訂動作，手勢是加在按鈕之上的捷徑（見手勢對照表）。"}, {"g": "§0 四-4 軟體架構與可靠性", "t": "本地優先", "d": "資料本地秒讀寫、後台同步", "s": "ok", "w": "原音與逐字稿只在手機（E1）；草稿從本機打開；改稿先寫本機（D8）。"}, {"g": "§0 四-4 軟體架構與可靠性", "t": "離線優先", "d": "斷網照常編輯、連網同步", "s": "ok", "w": "C2 斷網照常錄、等網路自動接著轉；D8／D9 斷網照常改稿，連網後同步；D18 只有寄出要等網路。"}, {"g": "§0 四-4 軟體架構與可靠性", "t": "冪等性", "d": "連點多次結果只生效一次", "s": "fix", "w": "本輪補強：卡片飛出期間再按同一張卡的按鈕不會重複執行（逐項處理不會一次翻兩頁）；寄出中再按「確認寄出」無效。外寄的冪等鍵見狀態清單 D14／D15。"}, {"g": "§0 四-4 軟體架構與可靠性", "t": "競態條件", "d": "舊請求晚到覆蓋新結果", "s": "fix", "w": "同上：飛出動畫與按鈕點擊不再搶著改狀態；4 秒復原計時器只收自己那一筆；改稿時雲端新建議不覆蓋你的字（D10→D7R）。"}, {"g": "§0 四-4 軟體架構與可靠性", "t": "最終一致性", "d": "多端同步後收斂為一致", "s": "ok", "w": "D9「已修改 · 連上網路後同步」→ 恢復網路後變「已修改」；寄送結果待查（D17）對帳成立後才變已寄出。"}, {"g": "§0 四-4 軟體架構與可靠性", "t": "有限狀態機", "d": "消滅非法的中間 UI 狀態", "s": "ok", "w": "狀態清單 52 個狀態＋每個寫明何時進入、何時離開；寄送只有 null→review→sending→sent／hold 幾條路，沒有中間態。"}, {"g": "§0 四-4 軟體架構與可靠性", "t": "CRDT 協同", "d": "多人即時無衝突同時編輯", "s": "na", "w": "T1 是單人草稿，沒有多人即時共編；衝突以 baseRevision＋人改欄位優先處理（狀態清單 D9、D10）。"}, {"g": "§0 四-4 軟體架構與可靠性", "t": "單一資料來源", "d": "資料只一處維護不打架", "s": "ok", "w": "同一筆待查只存一份，摘要、MEDDIC、信稿三處讀同一份（D3S）。"}, {"g": "§0 四-4 軟體架構與可靠性", "t": "過期重驗證", "d": "先秒開快取、後台靜默拉新", "s": "ok", "w": "草稿先從本機秒開，雲端新版在背景到達後用「有新建議」膠囊提示（D10），不直接蓋掉。"}, {"g": "§0 四-4 軟體架構與可靠性", "t": "虛擬化渲染", "d": "萬級清單只渲染視窗內", "s": "na", "w": "一場會議的待辦與段落都在 10 筆內，不需要虛擬化。"}, {"g": "§0 四-5 人機互動與認知", "t": "直接操縱", "d": "直接拖曳改對象、所見即所得", "s": "ok", "w": "收件人、主旨、內文點了就改（D7E）；卡片直接拖（D5）；待查原地補（D3）。"}, {"g": "§0 四-5 人機互動與認知", "t": "自然映射", "d": "控制項排布與結果方向一致", "s": "ok", "w": "右滑＝同意，露出左邊的「加入待辦」；左滑＝稍後，露出右邊的「稍後」；分頁往左滑去右邊的分頁。"}, {"g": "§0 四-5 人機互動與認知", "t": "可供性", "d": "物件客觀具備的操作可能", "s": "ok", "w": "卡片有陰影或白底浮在畫布上、膠囊按鈕有外框，看得出能點能拖（DESIGN §4 四處陰影內）。"}, {"g": "§0 四-5 人機互動與認知", "t": "意符", "d": "告訴使用者「點哪、怎麼用」的線索", "s": "fix", "w": "本輪補強：第一次看到待辦卡（D5）與逐項處理卡（D1P）時，卡片輕推 40px 露出底下動作區，暗示可左右滑；可點的待查區塊寫「點這裡補」，可改的收件人、主旨、內文游標是文字游標。"}, {"g": "§0 四-5 人機互動與認知", "t": "執行落差", "d": "想做卻不知怎麼點的落差", "s": "fix", "w": "每個手勢都有按鈕入口；本輪補強：待辦都處理完的空狀態補一顆「回下一步」（DESIGN §6 空狀態要一句現況＋一顆真動作鈕）。"}, {"g": "§0 四-5 人機互動與認知", "t": "評估鴻溝", "d": "點完卻不知成沒成的落差", "s": "fix", "w": "本輪補強：「有新建議 · 點此查看」原本只跳一句話、看不到建議，改成原地顯示差異（D7R）；拖曳時看得到「鬆手就執行」。已有：已補、已加入待辦、已寄出回執就地顯示。"}, {"g": "§0 四-5 人機互動與認知", "t": "模式錯誤", "d": "忘記目前模式所導致的誤操作", "s": "ok", "w": "編輯中的欄位是墨色外框輸入框＋「完成」；離線有「離線」chip；Email／LINE 用分段控制明確標示（D7E、D8、D7L）。"}, {"g": "§0 四-5 人機互動與認知", "t": "認知卸載", "d": "用介面替人腦記住訊息", "s": "ok", "w": "稍後寫明回來時間；待查進度條替你記住還剩幾筆；補過的資料存成品牌資料之後引用（D3S）。"}, {"g": "§0 四-5 人機互動與認知", "t": "認知黏滯性", "d": "修改已有決策的困擾程度", "s": "fix", "w": "本輪補強：已補的待查可以按「改這筆」重開修改（D3S），不再一補就定案。"}, {"g": "§0 四-5 人機互動與認知", "t": "過早承諾", "d": "資訊不全逼用戶做死決定", "s": "ok", "w": "待查可選「這場沒談到」；每張卡都能先「稍後」；寄出前還有核對面板（D14）。"}, {"g": "§0 四-5 人機互動與認知", "t": "心智模式", "d": "使用者腦中對產品的運作預期", "s": "ok", "w": "寄信流程照 Gmail 習慣：收件、主旨、附件、核對後寄出；寄送結果待查叫你去寄件備份查看（D17）。"}, {"g": "§0 四-5 人機互動與認知", "t": "希克定律", "d": "選項越多、決策越慢", "s": "ok", "w": "待查快選 3 個、待辦快速回覆 2 個＋其他，主動作一顆。"}, {"g": "§0 四-5 人機互動與認知", "t": "泰斯勒定律", "d": "複雜度應由系統替用戶扛", "s": "ok", "w": "分段轉逐字稿、整理摘要、信稿、待辦都由系統做完；你只補待查與核對（C1→D2）。"}, {"g": "§0 四-5 人機互動與認知", "t": "雅各定律", "d": "順應使用者已有的使用慣例", "s": "ok", "w": "右滑完成、左滑稍後、長按更多動作、點時間碼聽原音，都是常見手機慣例。"}, {"g": "§0 四-6 資訊架構與導航", "t": "資訊氣味", "d": "點進去前對內容價值的預判", "s": "ok", "w": "首頁合併卡寫「1 封信稿 · 3 張待辦卡 · 2 處待查」；分頁標「待辦 3」；展開列寫預覽內容（D1X）。"}, {"g": "§0 四-6 資訊架構與導航", "t": "資訊覓食", "d": "以效益成本比快速掃讀", "s": "ok", "w": "摘要第一張是墨色結論卡，下面是 MEDDIC 一列與重點，原話藏在時間碼後面（D2）。"}, {"g": "§0 四-6 資訊架構與導航", "t": "漸進式揭露", "d": "進階功能按需逐層展開", "s": "ok", "w": "D1→D1X 原地展開；待辦卡點標題才展開原話；更多動作收在 ⋯／長按（D5M）；寄出前的完整欄位只在核對面板（D14）。"}, {"g": "§0 四-6 資訊架構與導航", "t": "分面導航", "d": "多維度自由組合篩選", "s": "na", "w": "T1 只看單一一場會議，沒有需要多維度篩選的清單。"}, {"g": "§0 四-6 資訊架構與導航", "t": "語意距離", "d": "使用者口語與介面命名的差距", "s": "ok", "w": "用業務口語：「待查」「稍後」「寄出」「改成我知道的」，不出現工程詞。"}, {"g": "§0 四-6 資訊架構與導航", "t": "指令面板", "d": "⌘K 搜尋直達任意功能", "s": "na", "w": "手機 App 沒有 ⌘K；T1 也不做全域搜尋。"}, {"g": "§0 四-6 資訊架構與導航", "t": "尋路定位", "d": "隨時清楚“我在哪裡、能去哪”", "s": "ok", "w": "頂欄寫「會後草稿」＋返回；分頁底線標目前位置；逐項處理寫「第 N／6 件」＋關閉（D1P）。"}, {"g": "§0 四-6 資訊架構與導航", "t": "零結果救援", "d": "搜不到時給糾錯與推薦", "s": "na", "w": "T1 沒有搜尋或篩選；空狀態依 DESIGN §6 給一句現況＋一顆動作鈕（見「執行落差」）。"}, {"g": "§0 四-7 視覺感知與注意力", "t": "變化盲視", "d": "切屏瞬間的巨變常被忽略", "s": "ok", "w": "雲端收卡先蓋「已收掉」章 800ms 再收（D5X）；Missy 改過的字用 missy.tint 標（D3S、D5Q、D7R）；本輪的 FLIP 讓位移看得見。"}, {"g": "§0 四-7 視覺感知與注意力", "t": "無意視盲", "d": "專注時對眼前提示視而不見", "s": "ok", "w": "寄出不能按的原因直接寫在按鈕下一行（D18、收件人沒有 Email），不靠遠處提示。"}, {"g": "§0 四-7 視覺感知與注意力", "t": "注意力捕獲", "d": "閃爍彈跳窗強行搶走視線", "s": "ok", "w": "不閃爍、不彈跳；進度更新不響鈴，只有「會後草稿好了」一則不含內容的通知（D0）。"}, {"g": "§0 四-7 視覺感知與注意力", "t": "凸顯效應", "d": "單一特徵讓重點一眼跳出", "s": "ok", "w": "黃色只給待查，一眼找到要補的地方（D2、D3）。"}, {"g": "§0 四-7 視覺感知與注意力", "t": "圖底關係", "d": "前景主體與背景清楚分離", "s": "ok", "w": "面板用 36% 墨色遮罩＋白底，前後分明（D14、D5M）。"}, {"g": "§0 四-7 視覺感知與注意力", "t": "視覺重量", "d": "大小明暗帶來的主觀輕重感", "s": "fix", "w": "每視窗一顆實心主鈕；本輪修正改稿時兩顆實心鈕並存（D7E「完成」實心、「寄出」改外框）。"}, {"g": "§0 四-7 視覺感知與注意力", "t": "視覺節奏", "d": "間距比例構成的瀏覽節奏", "s": "fix", "w": "本輪補強：本流程新增元件的間距改回八階 4／8／12／16／20／24／28／32（原本有 2、6、10、14px）。"}, {"g": "§0 四-7 視覺感知與注意力", "t": "感知均勻性", "d": "數值等差對應人眼等差", "s": "na", "w": "顏色用 DESIGN §3 固定色票並已驗過 WCAG 對比；不在示意稿另做數值色階。"}, {"g": "§0 四-7 視覺感知與注意力", "t": "格式塔原則", "d": "靠近、相似即被視為一組", "s": "ok", "w": "同一張卡的期限、時間碼、按鈕靠在一起；待查輸入框整組框起來（D3）。"}, {"g": "§0 四-7 視覺感知與注意力", "t": "孤立效應", "d": "一堆相似項裡唯一不同的最搶眼", "s": "ok", "w": "一頁只有待查是黃底、只有主鈕是墨色實心。"}, {"g": "§0 四-7 視覺感知與注意力", "t": "旗幟盲點", "d": "自動過濾長得像廣告的區域", "s": "ok", "w": "「Missy 建議」用灰底＋燈泡小標，不做成廣告樣式的橫幅（D2、D7R）。"}, {"g": "§0 四-8 人體工學", "t": "菲茨定律", "d": "目標越大越近、越快", "s": "ok", "w": "主鈕在卡片右下、整張卡都能拖；半滑露出的動作區 128dp 寬。"}, {"g": "§0 四-8 人體工學", "t": "導引定律", "d": "通道越窄越長、指針越難滑", "s": "ok", "w": "半滑後點動作區即可執行，不用一路拖到底（D5H）。"}, {"g": "§0 四-8 人體工學", "t": "無限邊緣", "d": "貼螢幕邊緣「撞牆」極佳點", "s": "na", "w": "螢幕左右邊緣留給 Android 系統返回手勢，App 不在邊緣放動作。"}, {"g": "§0 四-8 人體工學", "t": "拇指熱區", "d": "單手握手機的自然舒適範圍", "s": "ok", "w": "主動作在卡片下緣與面板底部（D7 寄出、D14 確認寄出、D1 逐項處理）。"}, {"g": "§0 四-8 人體工學", "t": "最小觸控目標", "d": "觸控區不小於 48×48dp", "s": "fix", "w": "依 DESIGN 48×48dp。本輪補強：收件人／主旨（36→48）、內文段落、Email／LINE 分段（40→48）、待查進度段（44→48）。"}, {"g": "§0 四-8 人體工學", "t": "雙手非對稱分工", "d": "左手定基準、右手做精細", "s": "na", "w": "手機單手操作，沒有需要雙手分工的精細操作。"}, {"g": "§0 四-9 視覺工藝與字體排版", "t": "光學對齊", "d": "按視覺重心而非幾何座標對齊", "s": "ok", "w": "圖示在 48dp 方框內置中、字標與名稱首行頂端對齊（DESIGN §2 第 3 點，D2 頭部）。"}, {"g": "§0 四-9 視覺工藝與字體排版", "t": "光學居中", "d": "讓人眼真正“看著居中”", "s": "ok", "w": "送出箭頭、關閉、⋯ 都放在圓形或方形熱區的視覺中心。"}, {"g": "§0 四-9 視覺工藝與字體排版", "t": "光學尺寸", "d": "字號不同、筆畫粗細自動微調", "s": "na", "w": "用系統字型（Noto Sans CJK TC），字型本身處理不同字號的筆畫。"}, {"g": "§0 四-9 視覺工藝與字體排版", "t": "字形超調", "d": "圓字略探出基線才顯得齊平", "s": "na", "w": "由系統字型處理，不另調。"}, {"g": "§0 四-9 視覺工藝與字體排版", "t": "基線對齊", "d": "不同字號沿統一文字基線對齊", "s": "ok", "w": "信稿與核對面板的「收件／主旨」標籤和內容沿同一條基線（align-items: baseline）。"}, {"g": "§0 四-9 視覺工藝與字體排版", "t": "等寬數字", "d": "數字跳動時不左右晃動", "s": "fix", "w": "時間碼、計時、段數都用 tnum；本輪補上待查進度「已補 N／2」。"}, {"g": "§0 四-9 視覺工藝與字體排版", "t": "字偶間距", "d": "特定相鄰字元對的精細色調", "s": "na", "w": "中文用系統字型的預設字距，不做字對調整。"}, {"g": "§0 四-9 視覺工藝與字體排版", "t": "標點懸掛", "d": "引號句號微探出讓邊緣筆直", "s": "na", "w": "Android 與 Chromium 都不支援中文標點懸掛；以防孤字取代。"}, {"g": "§0 四-9 視覺工藝與字體排版", "t": "同心圓角", "d": "外圓角等於內圓角加內邊距", "s": "part", "w": "DESIGN §4 規定圓角階梯（例如「其他」輸入框固定 20），與同心公式衝突時依 DESIGN；其餘內層塊用 12 或 8。"}, {"g": "§0 四-9 視覺工藝與字體排版", "t": "超橢圓圓角", "d": "蘋果級無摺痕順滑圓角", "s": "na", "w": "HTML 示意稿無法畫超橢圓；Android 實作時再決定是否用平滑圓角。"}, {"g": "§0 四-9 視覺工藝與字體排版", "t": "OKLCH 色空間", "d": "同亮度參數人眼真正等亮", "s": "na", "w": "色彩由 DESIGN §3 固定色票決定並驗過對比，示意稿不改色彩空間。"}, {"g": "§0 四-9 視覺工藝與字體排版", "t": "同時對比", "d": "同色在深淺底上的明暗錯覺", "s": "ok", "w": "pen 藍字只放白底或 pen.tint、done 綠字只放 done.tint 或白底（DESIGN §3 禁區）。"}, {"g": "§0 四-9 視覺工藝與字體排版", "t": "孤字抑制", "d": "杜絕標題末尾孤零零掉一字", "s": "ok", "w": "所有句子經防孤字處理，日期與時刻不拆行（全部 104 張截圖目視檢查）。"}, {"g": "§0 四-10 無障礙與包容性設計", "t": "動態字號", "d": "隨系統字型縮放無損排版", "s": "ok", "w": "412px × 100%／130% 全部狀態截圖零溢出零裁切（report.json）。"}, {"g": "§0 四-10 無障礙與包容性設計", "t": "情境性能力受限", "d": "單手抱娃、戶外強光等受限場景", "s": "ok", "w": "單手：每個手勢都有按鈕；戶外：對比照 WCAG；沒網路：照常改稿（D8）。"}, {"g": "§0 四-10 無障礙與包容性設計", "t": "減弱動態效果", "d": "為易暈使用者降級大幅動畫", "s": "ok", "w": "勾「減少動態效果」或系統設定時，位移改 150ms 淡入、輕推提示與 FLIP 都不播。"}, {"g": "§0 四-10 無障礙與包容性設計", "t": "鍵盤焦點可見", "d": "滑鼠無感、Tab 清晰顯焦點環", "s": "ok", "w": "按鈕與輸入框有 2px 墨色焦點環（:focus-visible）；本輪的方向鍵與 Tab 循環都看得到焦點。"}, {"g": "§0 四-10 無障礙與包容性設計", "t": "非純色編碼", "d": "不只靠紅綠、輔以圖標文字", "s": "ok", "w": "待查、已補、已收掉、寄送結果待查都有文字 chip，不只靠顏色。"}, {"g": "§0 四-10 無障礙與包容性設計", "t": "鏡像佈局", "d": "適配從右到左語種與文字膨脹", "s": "na", "w": "T1 只有繁體中文，沒有從右到左的語言；文字膨脹以 130% 字級驗證。"}, {"g": "§0 四-11 AI 互動設計", "t": "混合主動性互動", "d": "人與 AI 交替主導推進任務", "s": "ok", "w": "Missy 先出草稿，你補待查、Missy 套用，再由你核對寄出（D2→D3→D14）。"}, {"g": "§0 四-11 AI 互動設計", "t": "可調式自主性", "d": "依風險調整 AI 建議或代執行", "s": "ok", "w": "Missy 只起草與建議；外寄一定由你核對並按確認（D14），不代寄。"}, {"g": "§0 四-11 AI 互動設計", "t": "信任校準", "d": "讓信任匹配 AI 真實能力不盲信", "s": "ok", "w": "Missy 不確定的地方標「待查」並寫原因與最接近的原話（D3）；MEDDIC 寫「4／6 有依據」。"}, {"g": "§0 四-11 AI 互動設計", "t": "人在迴路", "d": "關鍵節點由人類審核把關", "s": "ok", "w": "寄出前逐封核對面板（D14）；採用 Missy 改寫要你按「採用這段」（D7R）。"}, {"g": "§0 四-11 AI 互動設計", "t": "幽靈文字", "d": "低打擾行內灰字補全、Tab 接納", "s": "na", "w": "T1 不做行內灰字補全，改用快選與「改成我知道的」帶入原句。"}, {"g": "§0 四-11 AI 互動設計", "t": "差異審查", "d": "AI 改動作提案、支持逐塊採納", "s": "fix", "w": "本輪補強：「請 Missy 改」與雲端新建議都顯示第幾段、原句（刪除線）與新句，按「採用這段」或「保留原文」逐段決定（D7R）。"}, {"g": "§0 四-11 AI 互動設計", "t": "情境顯性化", "d": "明確告知 AI 目前看見了什麼", "s": "ok", "w": "草稿頭寫會議、時長與原音保留期；略過的段落用「部分內容」說明摘要沒用到哪段（D4）。"}, {"g": "§0 四-11 AI 互動設計", "t": "生成式介面", "d": "依任務即時組裝自訂互動控件", "s": "part", "w": "MEDDIC 分頁依框架資料組出面向清單（D13）；其餘畫面是固定元件。"}, {"g": "§0 四-12 容錯與回饋設計", "t": "撤銷優於確認", "d": "先執行給撤銷、少彈窗打斷", "s": "ok", "w": "稍後、移除、採用改寫都直接執行並給 4 秒復原（D5L、D6、D7R）；只有外寄用確認。"}, {"g": "§0 四-12 容錯與回饋設計", "t": "刻意摩擦", "d": "高風險不可逆操作前提高確認門檻", "s": "ok", "w": "外寄不可逆，所以右滑最多開核對面板，要再按「確認寄出」（D14）。"}, {"g": "§0 四-12 容錯與回饋設計", "t": "寬容輸入", "d": "自動相容空格、大小寫與多格式", "s": "fix", "w": "本輪補強：收件人自動整理全形＠＜＞、多餘空白與大小寫（「 林經理 ＜LIN＠Qinghe.Example＞ 」→「林經理 <lin@qinghe.example>」）。"}, {"g": "§0 四-12 容錯與回饋設計", "t": "早獎勵晚懲罰", "d": "輸錯失焦再提示、改對立刻綠", "s": "fix", "w": "本輪補強：收件人打字中不提示錯誤，離開欄位才提示；一改對提示立刻消失、寄出立刻可按。"}, {"g": "§0 四-12 容錯與回饋設計", "t": "打擾梯度", "d": "行內 → 輕提示 → 橫幅 → 彈跳窗", "s": "ok", "w": "行內一句（D18）→ Snackbar（D5L）→ 黃底橫幅（D17）→ 底部面板（D14），依嚴重度往上。"}, {"g": "§0 四-12 容錯與回饋設計", "t": "防呆設計", "d": "從互動結構源頭杜絕誤操作", "s": "fix", "w": "同上方「防呆設計」：收件人沒有 Email 寄出反灰；空白不能送出；寄出必經核對。"}, {"g": "§0 四-13 設計系統與行為倫理", "t": "語意設計令牌", "d": "解耦色值支援多主題演進", "s": "ok", "w": "顏色、間距、圓角都用 DESIGN token（CSS 變數），不寫死語義外的色碼。"}, {"g": "§0 四-13 設計系統與行為倫理", "t": "容器查詢", "d": "元件依父容器而非整螢幕自適應", "s": "part", "w": "卡片內容用 flex-wrap 依卡寬換行；示意稿只有 412px 一種寬，不另寫容器查詢。"}, {"g": "§0 四-13 設計系統與行為倫理", "t": "無頭組件", "d": "抽離互動與無障礙、樣式全定制", "s": "na", "w": "屬 Android 元件架構，HTML 示意稿不拆。"}, {"g": "§0 四-13 設計系統與行為倫理", "t": "峰終定律", "d": "整體記憶由峰值與結尾主導", "s": "ok", "w": "結尾是「這場都處理好了」＋ Missy 笑臉（D1P 最後一頁、D12）。"}, {"g": "§0 四-13 設計系統與行為倫理", "t": "冷靜技術", "d": "留在外圍注意力、不綁架用戶", "s": "ok", "w": "進度不響鈴，只發一則不含內容的通知（D0）；稍後就真的安靜到指定時間。"}, {"g": "§0 四-13 設計系統與行為倫理", "t": "暗黑模式反模式", "d": "警覺虛假緊迫感與誘導陷阱", "s": "ok", "w": "沒有倒數、紅點催促或預設勾選；「稍後」和主動作一樣容易按。"}];
+function buildPrinciples() {
+  const L = { ok: '做到', fix: '本輪補強', part: '部分做到', na: '不適用' };
+  const c = k => PRINCIPLES.filter(p => p.s === k).length;
+  document.getElementById('pSum').textContent = `共 ${PRINCIPLES.length} 條：做到 ${c('ok')}、本輪補強 ${c('fix')}、部分做到 ${c('part')}、不適用 ${c('na')}。具體數值與元件以 DESIGN.md §1–§6 為準。`;
+  let g = '', html = '<thead><tr><th>條目</th><th>結果</th><th>在哪裡做到／原因</th></tr></thead><tbody>';
+  for (const p of PRINCIPLES) {
+    if (p.g !== g) { g = p.g; html += `<tr class="cat"><td colspan="3">${esc(g)}</td></tr>`; }
+    html += `<tr><td>${esc(p.t)}${p.d ? `<br><span class="na">${esc(p.d)}</span>` : ''}</td><td class="${p.s === 'na' ? 'na' : p.s === 'fix' ? 'fix' : ''}">${L[p.s]}</td><td>${esc(p.w)}</td></tr>`;
+  }
+  document.getElementById('pTable').innerHTML = html + '</tbody>';
+}
 /* ======================= 啟動 ======================= */
 if (SHOT) document.body.classList.add('shot');
 S.k = +(params.get('k') || 1); S.pw = +(params.get('w') || 412);
 buildSide();
+buildPrinciples();
 const start = params.get('s') || 'A1';
 preset(start); S.id = start;
 if (start === 'D12' && params.get('home') === '1') S.homeDone = true;
+loadUnsent();
 render();
 </script>
 </body>
