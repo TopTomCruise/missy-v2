@@ -9,7 +9,7 @@
 ## 2. 0ms 本地優先流暢度與畫布防跳動（Fluidity & Sync UX）
 - **UI Routing & Native Refresh Rate**：新增或修改畫面與動效前必走 `ui-routing` 技能；主執行緒零網路等待，維持裝置原生高更新率（如 Pixel 7 90Hz / 旗艦 120Hz）零掉幀可打斷物理彈簧，並支援系統「移除動畫」無障礙降級。
 - **Optimistic Rebase & No Cursor Jump**：所有區塊微調、滑卡（40% 門檻或快甩）、刪卡 4 秒復原佇列與選填原因膠囊皆 0ms 先寫本地待決佇列立即渲染；當用戶正開啟某區塊編輯時，雲端推來的新版建議一律以非阻斷提示條呈現，嚴禁在游標下直接替換文字或跳動捲軸。
-- **Token & Lint Discipline**：互動與體驗嚴守 [`../DESIGN-PRINCIPLES.md`](../DESIGN-PRINCIPLES.md)；完整遵循 [`../DESIGN.md`](../DESIGN.md) 之雙模式色票（日常霧灰 `#E9EBEC`／深墨紫 `#26222F` 與會中微暗收音 `#121215`）、字級圓角、動效曲線與元件紅線，並於首個 UI 切片轉為 `Theme.kt` 與靜態 `checkRules` 攔截裸色碼及未封裝 `TextButton`。
+- **Token & Lint Discipline**：互動與體驗嚴守 DESIGN.md §0 設計核心原則；完整遵循 [`../DESIGN.md`](../DESIGN.md) 之雙模式色票（日常霧灰 `#E9EBEC`／深墨紫 `#26222F` 與會中微暗收音 `#121215`）、字級圓角、動效曲線與元件紅線，並於首個 UI 切片轉為 `Theme.kt` 與靜態 `checkRules` 攔截裸色碼及未封裝 `TextButton`。
 
 ## 3. v0 雙軌安全並存與舊倉外科移植
 - **Coexistence & Escape Hatch**：包名固定 `com.toptomcruise.missy.v2`；過渡期預設關閉自動搶行事曆鬧鐘與 `recorder-helper` 通話攔截，保留 `isClientSilenced` 麥克風靜音告警與將本地音檔一鍵分享回舊版 v0 的逃生入口。

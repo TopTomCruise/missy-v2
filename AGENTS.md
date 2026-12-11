@@ -5,7 +5,7 @@
    - 實作 Worker 不得靠削弱斷言或自寫同構假測試驗收；獨立驗證 Worker 須在不依賴實作內部細節下，以純記憶體參考模型（`*.oracle.test.ts`）、跨端黃金向量、安全濫用 Fixtures（Prompt Injection／跨租戶竄改／舊版簽章重放）與裝置流暢度探針驗收。
    - 退修只認「跑出紅燈的可重現測試、靜態架構/Lint 違規或實測效能超標證據」，禁止無證據的空口挑刺。
 3. **Scoped Layer Rules（跨層與子目錄必讀）**：
-   - 跨平台視覺 Token、動效物理、元件禁令與 6 大業務區塊地圖：[`DESIGN.md`](DESIGN.md)；所有示意與前端實作另須嚴守 [`DESIGN-PRINCIPLES.md`](DESIGN-PRINCIPLES.md)
+   - 跨平台視覺 Token、動效物理、元件禁令與 6 大業務區塊地圖：[`DESIGN.md`](DESIGN.md)（§0 設計核心原則所有示意與前端代理必守）
    - 跨端 API、WebSocket、同步衝突、向後相容與測試向量：[`contract/AGENTS.md`](contract/AGENTS.md)
    - 雲端多租戶、認證/OAuth 保險箱、AI Harness、成本熔斷與維運：[`cloud/AGENTS.md`](cloud/AGENTS.md)
    - 手機端 UI、本地私密金庫、0ms 樂觀更新、舊倉零件移植與 v0 並存：[`android/AGENTS.md`](android/AGENTS.md)
