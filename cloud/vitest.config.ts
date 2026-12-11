@@ -13,6 +13,9 @@ export default defineConfig({
           // 音訊上限是全域計數：同一個測試檔共用 DO storage，若不調高，幾十段上傳就會撞到
           // 正式預設（240 分鐘）而讓不相關的測試紅掉。配額測試自己用 bindings 覆寫成小值。
           AUDIO_MINUTES_PER_DAY: "100000",
+          // 假金鑰：alarm 重試測試要讓 WorkspaceDO 建得起 Soniox cleanup client。
+          SONIOX_API_KEY: "test-soniox-key-not-real",
+          OPENDESIGN_API_KEY: "test-opendesign-key-not-real",
         },
       },
     }),

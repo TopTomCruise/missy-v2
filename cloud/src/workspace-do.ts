@@ -49,12 +49,6 @@ import {
   type TranscriptMeta,
 } from "../../contract/gen/ts/missy/v2/transcript_pb.js";
 import {
-  ForgetTermRequestSchema,
-  RememberedTermListSchema,
-  RememberedTermSchema,
-  RememberTermsRequestSchema,
-} from "../../contract/gen/ts/missy/v2/terminology_pb.js";
-import {
   TodoActionKind,
   TodoActionSchema,
   TodoCardSchema,
@@ -81,19 +75,33 @@ import {
   isSafeIdPart,
   letterIdFor,
   mintSuggestionId,
+  mintTraceId,
   pendingIdFor,
   todoIdFor,
   transcriptIdFor,
   WorkspaceId,
 } from "./ids";
+import { logUpstreamCleanupStuck } from "./log";
 import { migrate, type SqlExecutor } from "./migrations";
 import type { DraftPlan, PlanAttachment, PlanRecipient, PlanSourceRef } from "./providers/llm";
+import { createSonioxCleanupClient, type CleanupState, type SonioxCleanupClient } from "./providers/soniox-cleanup";
+import { ZdrEndpoint, whitelistedSpecs } from "./providers/zdr";
 
 type Row = Record<string, unknown>;
 
-/** 示意稿沿用 v0：記住的詞上限 1,000 個，滿了就只改這次。 */
-const MAX_REMEMBERED_TERMS = 1000;
-const MAX_TERM_LENGTH = 40;
+/** 上游刪不掉時的 alarm 退避：首次 1 分鐘，之後加倍，最多 1 小時；超過 24 小時算卡住。 */
+const CLEANUP_RETRY_BASE_MS = 60_000;
+const CLEANUP_RETRY_MAX_MS = 60 * 60_000;
+const CLEANUP_STUCK_MS = 24 * 60 * 60_000;
+
+export type CleanupResource = "transcription" | "file";
+
+/** 只帶 Soniox 的資源 id 與時間；沒有任何逐字稿、詞彙或音訊內容。 */
+export interface PendingCleanupInput {
+  readonly transcriptionId: string | null;
+  readonly fileId: string | null;
+  readonly createdAt: string;
+}
 
 /**
  * 手機的版本不會與雲端同步更新，客戶端多帶的新欄位必須被忽略（Additive-only），
@@ -406,94 +414,98 @@ export class WorkspaceDO extends DurableObject<Env> {
     });
   }
 
-  // ---------------------------------------------------------------- 記住的詞
+  // ---------------------------------------------------------------- 上游刪除待辦
 
   /**
-   * 「記住的詞」是 workspace 層級的輕量資料：只有原詞與正確的詞，沒有逐字稿、句子或時間碼。
-   * 每段轉寫時只把 replacement 當 Soniox context 提示送上游；詞彙是設定，不是會被 AI 覆寫的文件，
-   * 所以沒有 clientMutationId／版本鎖（重放 upsert 天然冪等）。
+   * 逐字稿取回後，Soniox 的轉寫與檔案必須刪掉（Soniox 沒有零留存開關）。
+   * 第一次刪不掉時把 id 記在這裡，用 DO alarm 退避重試；只存 id，不存任何內容。
    */
-  async listTerms(ctx: WorkspaceContext): Promise<string> {
+  async recordPendingCleanup(ctx: WorkspaceContext, input: PendingCleanupInput): Promise<void> {
     this.assertWorkspace(ctx);
-    return this.termListJson();
-  }
-
-  async upsertTerms(ctx: WorkspaceContext, raw: string): Promise<string> {
-    this.assertWorkspace(ctx);
-    const request = fromJson(RememberTermsRequestSchema, JSON.parse(raw) as JsonValue, JSON_READ);
-    if (request.terms.length === 0) throw ApiError.badRequest("至少要有一個記住的詞");
-    const cleaned: { original: string; replacement: string }[] = [];
-    for (const term of request.terms) {
-      const original = term.original.trim();
-      const replacement = term.replacement.trim();
-      const originalLength = [...original].length;
-      const replacementLength = [...replacement].length;
-      if (originalLength === 0 || originalLength > MAX_TERM_LENGTH) {
-        throw ApiError.badRequest(`原本聽到的詞長度必須是 1–${MAX_TERM_LENGTH} 字`);
-      }
-      if (replacementLength === 0 || replacementLength > MAX_TERM_LENGTH) {
-        throw ApiError.badRequest(`正確的詞長度必須是 1–${MAX_TERM_LENGTH} 字`);
-      }
-      cleaned.push({ original, replacement });
-    }
-
-    const existing = this.sql().exec("SELECT original FROM remembered_term").toArray();
-    const known = new Set(existing.map((row) => text(row, "original")));
-    const additions = cleaned.filter((term) => !known.has(term.original)).length;
-    if (existing.length + additions > MAX_REMEMBERED_TERMS) {
-      throw ApiError.badRequest(`記住的詞最多 ${MAX_REMEMBERED_TERMS} 個`);
-    }
-    const rememberedAt = new Date().toISOString();
+    const entries: { resource: CleanupResource; externalId: string }[] = [];
+    if (input.transcriptionId !== null) entries.push({ resource: "transcription", externalId: input.transcriptionId });
+    if (input.fileId !== null) entries.push({ resource: "file", externalId: input.fileId });
+    if (entries.length === 0) return;
     this.ctx.storage.transactionSync(() => {
-      for (const term of cleaned) {
+      for (const entry of entries) {
         this.sql().exec(
-          `INSERT INTO remembered_term (original, replacement, remembered_at) VALUES (?, ?, ?)
-           ON CONFLICT (original) DO UPDATE SET replacement = excluded.replacement, remembered_at = excluded.remembered_at`,
-          term.original,
-          term.replacement,
-          rememberedAt,
+          `INSERT OR IGNORE INTO pending_cleanup (resource, external_id, created_at, attempts) VALUES (?, ?, ?, 0)`,
+          entry.resource,
+          entry.externalId,
+          input.createdAt,
         );
       }
     });
-    return this.termListJson();
+    if ((await this.ctx.storage.getAlarm()) === null) {
+      await this.ctx.storage.setAlarm(Date.now() + CLEANUP_RETRY_BASE_MS);
+    }
   }
 
-  async forgetTerm(ctx: WorkspaceContext, raw: string): Promise<string> {
-    this.assertWorkspace(ctx);
-    const request = fromJson(ForgetTermRequestSchema, JSON.parse(raw) as JsonValue, JSON_READ);
-    const original = request.original.trim();
-    if (original.length === 0) throw ApiError.badRequest("缺少要忘掉的詞");
-    this.sql().exec("DELETE FROM remembered_term WHERE original = ?", original);
-    return this.termListJson();
-  }
-
-  /** 只給轉寫用的提示：正確的詞。上游 client 再限長、去重。 */
-  async termHints(ctx: WorkspaceContext): Promise<string[]> {
-    this.assertWorkspace(ctx);
-    return this.sql()
-      .exec("SELECT replacement FROM remembered_term ORDER BY remembered_at DESC, original LIMIT 200")
-      .toArray()
-      .map((row) => text(row, "replacement"));
-  }
-
-  private termListJson(): string {
-    const rows = this.sql().exec("SELECT * FROM remembered_term ORDER BY remembered_at, original").toArray();
-    return JSON.stringify(
-      toJson(
-        RememberedTermListSchema,
-        create(RememberedTermListSchema, {
+  /** DO alarm：重試所有待刪資源；成功就清掉，失敗就加倍退避，卡住超過 24 小時記一次事件。 */
+  override async alarm(): Promise<void> {
+    const rows = this.sql().exec("SELECT * FROM pending_cleanup ORDER BY created_at, resource").toArray();
+    if (rows.length === 0) return;
+    let client: SonioxCleanupClient | null = null;
+    try {
+      client = this.cleanupClient();
+    } catch {
+      // 缺金鑰或白名單壞掉時不能讓 alarm 直接爆掉；照樣計次，24 小時後留下卡住事件。
+      client = null;
+    }
+    const nowMs = Date.now();
+    const nowIso = new Date(nowMs).toISOString();
+    for (const row of rows) {
+      const resource = text(row, "resource") as CleanupResource;
+      const externalId = text(row, "external_id");
+      const attempts = num(row, "attempts") + 1;
+      let state: CleanupState = "failed";
+      if (client !== null) {
+        try {
+          const outcome =
+            resource === "transcription" ? await client.deleteTranscription(externalId) : await client.deleteFile(externalId);
+          state = outcome.state;
+        } catch {
+          state = "failed";
+        }
+      }
+      if (state === "deleted") {
+        this.sql().exec("DELETE FROM pending_cleanup WHERE resource = ? AND external_id = ?", resource, externalId);
+        continue;
+      }
+      const createdAt = Date.parse(text(row, "created_at"));
+      const stuckAt = maybeText(row, "stuck_at");
+      const stuck = Number.isFinite(createdAt) && nowMs - createdAt >= CLEANUP_STUCK_MS;
+      this.sql().exec(
+        "UPDATE pending_cleanup SET attempts = ?, stuck_at = ? WHERE resource = ? AND external_id = ?",
+        attempts,
+        stuck ? (stuckAt ?? nowIso) : stuckAt,
+        resource,
+        externalId,
+      );
+      if (stuck && stuckAt === null) {
+        logUpstreamCleanupStuck({
+          evt: "upstream_cleanup_stuck",
+          traceId: mintTraceId(),
           workspaceId: this.#workspaceId,
-          terms: rows.map((row) =>
-            create(RememberedTermSchema, {
-              workspaceId: this.#workspaceId,
-              original: text(row, "original"),
-              replacement: text(row, "replacement"),
-              rememberedAt: timestampFromDate(new Date(text(row, "remembered_at"))),
-            }),
-          ),
-        }),
-      ),
-    );
+          upstream: "soniox",
+          resource,
+          attempts,
+          errorClass: "delete_stuck",
+        });
+      }
+    }
+    const remaining = this.sql().exec("SELECT MAX(attempts) AS attempts FROM pending_cleanup").one() as Row | null;
+    const maxAttempts = remaining === null ? null : maybeNum(remaining, "attempts");
+    if (maxAttempts !== null) {
+      const delay = Math.min(CLEANUP_RETRY_BASE_MS * 2 ** Math.min(Math.max(maxAttempts - 1, 0), 6), CLEANUP_RETRY_MAX_MS);
+      await this.ctx.storage.setAlarm(Date.now() + delay);
+    }
+  }
+
+  private cleanupClient(): SonioxCleanupClient {
+    const spec = whitelistedSpecs().find((candidate) => candidate.kind === "stt");
+    if (spec === undefined) throw new Error("ZDR 白名單缺少 stt endpoint");
+    return createSonioxCleanupClient(ZdrEndpoint.approve(spec), { apiKey: this.env.SONIOX_API_KEY ?? "" });
   }
 
   // ---------------------------------------------------------------- 會後草稿

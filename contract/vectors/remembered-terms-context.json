@@ -1,19 +1,13 @@
 {
-  "name": "remembered-terms-become-stt-context",
-  "note": "「記住這個詞」只存 workspace 層級的 original→replacement，不含逐字稿正文；每段轉寫把 replacement 放進 Soniox context.terms 當提示，取回逐字稿後立刻刪轉寫與檔案。",
+  "name": "remembered-terms-travel-with-upload",
+  "note": "記住的詞只存在手機：每次分段上傳用 x-remembered-terms 標頭帶上，雲端只把 replacement 轉進 Soniox context.terms，不存清單、不印日誌。",
+  "header": {
+    "name": "x-remembered-terms",
+    "encoding": "base64url(JSON)"
+  },
   "terms": [
-    {
-      "workspace_id": "ws_qinghe",
-      "original": "九一APP",
-      "replacement": "91APP",
-      "remembered_at": "2026-12-11T07:05:00Z"
-    },
-    {
-      "workspace_id": "ws_qinghe",
-      "original": "歐卡",
-      "replacement": "Ocard",
-      "remembered_at": "2026-12-11T07:06:00Z"
-    }
+    { "original": "九一APP", "replacement": "91APP" },
+    { "original": "歐卡", "replacement": "Ocard" }
   ],
   "stt_request": {
     "model": "stt-async-v6",
@@ -26,8 +20,7 @@
   },
   "expect": {
     "context_terms": ["91APP", "Ocard"],
-    "transcript_in_cloud": false,
-    "delete_transcription_after_fetch": true,
-    "delete_file_after_fetch": true
+    "cloud_stores_terms": false,
+    "logs_include_terms": false
   }
 }

@@ -243,6 +243,26 @@ export async function storageContains(workspace: string, needle: string): Promis
   });
 }
 
+/** 讀出 WorkspaceDO 的待刪清單（只剩 id 與次數，沒有任何內容）。 */
+export async function pendingCleanupRows(workspace: string): Promise<
+  { resource: string; externalId: string; attempts: number; createdAt: string; stuckAt: string | null }[]
+> {
+  const { runInDurableObject } = await import("cloudflare:test");
+  const stub = env.WORKSPACE.get(env.WORKSPACE.idFromName(workspace));
+  return runInDurableObject(stub, (_instance, state) => {
+    const rows = state.storage.sql
+      .exec("SELECT resource, external_id, attempts, created_at, stuck_at FROM pending_cleanup ORDER BY resource")
+      .toArray() as { resource: string; external_id: string; attempts: number; created_at: string; stuck_at: string | null }[];
+    return rows.map((row) => ({
+      resource: row.resource,
+      externalId: row.external_id,
+      attempts: row.attempts,
+      createdAt: row.created_at,
+      stuckAt: row.stuck_at,
+    }));
+  });
+}
+
 /** 讀出當日全域用量（DirectoryDO），確認重送不會重複扣。 */
 export async function quotaUsage(): Promise<{ audioMs: number; tokens: number }> {
   const { runInDurableObject } = await import("cloudflare:test");

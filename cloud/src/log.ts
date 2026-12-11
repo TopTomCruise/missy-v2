@@ -12,9 +12,6 @@ export type RouteName =
   | "health"
   | "google_session"
   | "dev_session"
-  | "terms_list"
-  | "terms_upsert"
-  | "terms_forget"
   | "segment_put"
   | "transcription_get"
   | "draft_create"
@@ -61,5 +58,23 @@ export interface UpstreamCleanupEvent {
 }
 
 export function logUpstreamCleanup(event: UpstreamCleanupEvent): void {
+  console.log(JSON.stringify(event));
+}
+
+/**
+ * 待刪資源超過 24 小時仍刪不掉。只留資源種類與次數，沒有 id、詞彙或逐字稿；
+ * 由 WorkspaceDO 的 alarm 在第一次跨過 24 小時時記一次，避免每次重試都洗版。
+ */
+export interface UpstreamCleanupStuckEvent {
+  readonly evt: "upstream_cleanup_stuck";
+  readonly traceId: TraceId;
+  readonly workspaceId: WorkspaceId;
+  readonly upstream: "soniox";
+  readonly resource: "transcription" | "file";
+  readonly attempts: number;
+  readonly errorClass: "delete_stuck";
+}
+
+export function logUpstreamCleanupStuck(event: UpstreamCleanupStuckEvent): void {
   console.log(JSON.stringify(event));
 }

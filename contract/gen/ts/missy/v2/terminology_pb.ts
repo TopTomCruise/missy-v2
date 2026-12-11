@@ -4,46 +4,36 @@
 
 import type { GenFile, GenMessage } from "@bufbuild/protobuf/codegenv2";
 import { fileDesc, messageDesc } from "@bufbuild/protobuf/codegenv2";
-import type { Timestamp } from "@bufbuild/protobuf/wkt";
-import { file_google_protobuf_timestamp } from "@bufbuild/protobuf/wkt";
 import type { Message } from "@bufbuild/protobuf";
 
 /**
  * Describes the file missy/v2/terminology.proto.
  */
 export const file_missy_v2_terminology: GenFile = /*@__PURE__*/
-  fileDesc("ChptaXNzeS92Mi90ZXJtaW5vbG9neS5wcm90bxIIbWlzc3kudjIigAEKDlJlbWVtYmVyZWRUZXJtEhQKDHdvcmtzcGFjZV9pZBgBIAEoCRIQCghvcmlnaW5hbBgCIAEoCRITCgtyZXBsYWNlbWVudBgDIAEoCRIxCg1yZW1lbWJlcmVkX2F0GAQgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcCJTChJSZW1lbWJlcmVkVGVybUxpc3QSFAoMd29ya3NwYWNlX2lkGAEgASgJEicKBXRlcm1zGAIgAygLMhgubWlzc3kudjIuUmVtZW1iZXJlZFRlcm0iPwoUUmVtZW1iZXJUZXJtc1JlcXVlc3QSJwoFdGVybXMYASADKAsyGC5taXNzeS52Mi5SZW1lbWJlcmVkVGVybSIlChFGb3JnZXRUZXJtUmVxdWVzdBIQCghvcmlnaW5hbBgBIAEoCUJ0Ch9jb20udG9wdG9tY3J1aXNlLm1pc3N5Lm1pc3N5LnYyQhBUZXJtaW5vbG9neVByb3RvUAGiAgNNWFiqAghNaXNzeS5WMsoCCE1pc3N5XFYy4gIUTWlzc3lcVjJcR1BCTWV0YWRhdGHqAglNaXNzeTo6VjJiBnByb3RvMw", [file_google_protobuf_timestamp]);
+  fileDesc("ChptaXNzeS92Mi90ZXJtaW5vbG9neS5wcm90bxIIbWlzc3kudjIiNwoOUmVtZW1iZXJlZFRlcm0SEAoIb3JpZ2luYWwYASABKAkSEwoLcmVwbGFjZW1lbnQYAiABKAkiOgoPUmVtZW1iZXJlZFRlcm1zEicKBXRlcm1zGAEgAygLMhgubWlzc3kudjIuUmVtZW1iZXJlZFRlcm1CdAofY29tLnRvcHRvbWNydWlzZS5taXNzeS5taXNzeS52MkIQVGVybWlub2xvZ3lQcm90b1ABogIDTVhYqgIITWlzc3kuVjLKAghNaXNzeVxWMuICFE1pc3N5XFYyXEdQQk1ldGFkYXRh6gIJTWlzc3k6OlYyYgZwcm90bzM");
 
 /**
- * 「記住這個詞」（示意稿 D11A／D11W／D11V）在雲端只存詞本身：workspace 層級、不含逐字稿正文。
- * 逐字稿校正的其他狀態（點句就地改、一起改 N 處、改講者、講者改名）留在手機本機，不進契約。
+ * 「記住的詞」（示意稿 D11V／FAQ）只存在手機，雲端不另存清單：
+ * 每次分段上傳用 `x-remembered-terms` 標頭帶上（base64url(JSON)，形狀就是這裡的 RememberedTerms），
+ * 雲端只把 replacement 轉進 Soniox context 當提示，用完即丟。
+ * 因此這裡沒有 workspace_id、時間戳或任何持久化欄位。
  *
  * @generated from message missy.v2.RememberedTerm
  */
 export type RememberedTerm = Message<"missy.v2.RememberedTerm"> & {
   /**
-   * @generated from field: string workspace_id = 1;
-   */
-  workspaceId: string;
-
-  /**
    * 原本聽到的詞（例：九一APP）
    *
-   * @generated from field: string original = 2;
+   * @generated from field: string original = 1;
    */
   original: string;
 
   /**
-   * 正確的詞（例：91APP）；轉寫時放進 Soniox context 當提示
+   * 正確的詞（例：91APP）；送 Soniox context 的提示
    *
-   * @generated from field: string replacement = 3;
+   * @generated from field: string replacement = 2;
    */
   replacement: string;
-
-  /**
-   * @generated from field: google.protobuf.Timestamp remembered_at = 4;
-   */
-  rememberedAt?: Timestamp | undefined;
 };
 
 /**
@@ -54,63 +44,21 @@ export const RememberedTermSchema: GenMessage<RememberedTerm> = /*@__PURE__*/
   messageDesc(file_missy_v2_terminology, 0);
 
 /**
- * @generated from message missy.v2.RememberedTermList
+ * @generated from message missy.v2.RememberedTerms
  */
-export type RememberedTermList = Message<"missy.v2.RememberedTermList"> & {
+export type RememberedTerms = Message<"missy.v2.RememberedTerms"> & {
   /**
-   * @generated from field: string workspace_id = 1;
-   */
-  workspaceId: string;
-
-  /**
-   * @generated from field: repeated missy.v2.RememberedTerm terms = 2;
-   */
-  terms: RememberedTerm[];
-};
-
-/**
- * Describes the message missy.v2.RememberedTermList.
- * Use `create(RememberedTermListSchema)` to create a new message.
- */
-export const RememberedTermListSchema: GenMessage<RememberedTermList> = /*@__PURE__*/
-  messageDesc(file_missy_v2_terminology, 1);
-
-/**
- * 一次新增或更新 1..N 個詞：同一個 original 覆蓋 replacement，重放天然冪等。
- * 沒有 client_mutation_id 與版本鎖：詞彙是 workspace 層級的輕量設定，不是會被 AI 覆蓋的文件。
- *
- * @generated from message missy.v2.RememberTermsRequest
- */
-export type RememberTermsRequest = Message<"missy.v2.RememberTermsRequest"> & {
-  /**
+   * 上限 1,000 個、每個詞 1–40 字
+   *
    * @generated from field: repeated missy.v2.RememberedTerm terms = 1;
    */
   terms: RememberedTerm[];
 };
 
 /**
- * Describes the message missy.v2.RememberTermsRequest.
- * Use `create(RememberTermsRequestSchema)` to create a new message.
+ * Describes the message missy.v2.RememberedTerms.
+ * Use `create(RememberedTermsSchema)` to create a new message.
  */
-export const RememberTermsRequestSchema: GenMessage<RememberTermsRequest> = /*@__PURE__*/
-  messageDesc(file_missy_v2_terminology, 2);
-
-/**
- * 只忘掉這個原詞；已改過的逐字稿不動（示意稿 D11E）。
- *
- * @generated from message missy.v2.ForgetTermRequest
- */
-export type ForgetTermRequest = Message<"missy.v2.ForgetTermRequest"> & {
-  /**
-   * @generated from field: string original = 1;
-   */
-  original: string;
-};
-
-/**
- * Describes the message missy.v2.ForgetTermRequest.
- * Use `create(ForgetTermRequestSchema)` to create a new message.
- */
-export const ForgetTermRequestSchema: GenMessage<ForgetTermRequest> = /*@__PURE__*/
-  messageDesc(file_missy_v2_terminology, 3);
+export const RememberedTermsSchema: GenMessage<RememberedTerms> = /*@__PURE__*/
+  messageDesc(file_missy_v2_terminology, 1);
 

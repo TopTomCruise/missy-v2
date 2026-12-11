@@ -35,6 +35,23 @@ enum TranscriptionFailure {
   TRANSCRIPTION_FAILURE_UPSTREAM_UNAVAILABLE = 2;
 }
 
+// 上游講者分離的結果。只在分段上傳的回應裡出現（與 text 一樣是揮發態），雲端不存、日誌不印。
+// 時間碼已換算成整場錄音的毫秒（加上第 N 段的偏移），手機用它顯示時間碼、改講者與改名。
+message TranscriptSegment {
+  string speaker_label = 1; // 上游 cluster 標籤（例：講者 1）；手機可改成名字
+  int64 start_ms = 2;
+  int64 end_ms = 3;
+  string text = 4;
+}
+
+// 分段上傳的回應：text 與 segments 都只在這次回應，雲端不存。
+// 手機離線重送或轉寫失敗時沒有逐字稿，text 為 null、segments 為空。
+message SegmentUploadResponse {
+  RecordingSegment segment = 1;
+  string text = 2;
+  repeated TranscriptSegment segments = 3;
+}
+
 enum TranscriptionJobState {
   TRANSCRIPTION_JOB_STATE_UNSPECIFIED = 0;
   TRANSCRIPTION_JOB_STATE_ACTIVE = 1; // C1／C2／C8

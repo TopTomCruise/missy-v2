@@ -114,7 +114,7 @@ describe("Soniox stt-async-v6", () => {
     expect(JSON.stringify(upstream.requests.map((request) => request.body))).not.toContain("門市的欄位要再對一次");
 
     if (result.ok) {
-      expect(result.cleanup).toEqual({ transcription: "deleted", file: "deleted", attempts: 2 });
+      expect(result.cleanup).toEqual({ transcription: "deleted", file: "deleted", attempts: 2, pendingTranscriptionId: null, pendingFileId: null });
     }
   });
 
@@ -145,7 +145,7 @@ describe("Soniox stt-async-v6", () => {
       "/v1/transcriptions/tr_abc",
       "/v1/files/file_abc",
     ]);
-    if (result.ok) expect(result.cleanup).toEqual({ transcription: "deleted", file: "deleted", attempts: 3 });
+    if (result.ok) expect(result.cleanup).toEqual({ transcription: "deleted", file: "deleted", attempts: 3, pendingTranscriptionId: null, pendingFileId: null });
   });
 
   it("刪不掉時留下可觀測的錯誤分類（含重試次數），不是默默留著", async () => {
@@ -167,7 +167,7 @@ describe("Soniox stt-async-v6", () => {
 
       // 取回成功，但刪除失敗要能被發現：清理報告 + 兩個資源各一則錯誤事件。
       expect(result.ok).toBe(true);
-      if (result.ok) expect(result.cleanup).toEqual({ transcription: "failed", file: "failed", attempts: 6 });
+      if (result.ok) expect(result.cleanup).toEqual({ transcription: "failed", file: "failed", attempts: 6, pendingTranscriptionId: "tr_abc", pendingFileId: "file_abc" });
       const cleanupEvents = logs
         .map((line) => JSON.parse(line) as Record<string, unknown>)
         .filter((event) => event["evt"] === "upstream_cleanup");
@@ -205,7 +205,7 @@ describe("Soniox stt-async-v6", () => {
     expect(result.ok).toBe(false);
     if (!result.ok) {
       expect(result.failure).toBe(TranscriptionFailure.UPSTREAM_UNAVAILABLE);
-      expect(result.cleanup).toEqual({ transcription: "deleted", file: "deleted", attempts: 2 });
+      expect(result.cleanup).toEqual({ transcription: "deleted", file: "deleted", attempts: 2, pendingTranscriptionId: null, pendingFileId: null });
     }
     expect(
       upstream.requests

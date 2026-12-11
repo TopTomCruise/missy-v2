@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { equals, fromJson, toJson } from "@bufbuild/protobuf";
+import { equals, fromJson, toJson, type JsonValue } from "@bufbuild/protobuf";
 
 import { ReceiptSchema, ReceiptStatus, UndoWindowSchema } from "../gen/ts/missy/v2/mutation_pb.js";
 import {
@@ -35,7 +35,8 @@ import {
   SourceAvailabilitySchema,
 } from "../gen/ts/missy/v2/local_source_pb.js";
 import { DraftSchema } from "../gen/ts/missy/v2/draft_pb.js";
-import { RememberedTermListSchema } from "../gen/ts/missy/v2/terminology_pb.js";
+import { RememberedTermsSchema } from "../gen/ts/missy/v2/terminology_pb.js";
+import { SegmentUploadResponseSchema, TranscriptSegmentSchema } from "../gen/ts/missy/v2/transcription_pb.js";
 
 const VECTOR_DIR = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "vectors");
 const files = readdirSync(VECTOR_DIR).filter((file) => file.endsWith(".json")).sort();
@@ -215,12 +216,9 @@ test("只有日期的期限，序列化後不帶時刻", () => {
   assert.equal(vector.expect.reminder_time_in_contract, false);
 });
 
-test("記住的詞只存 workspace 層級的詞，轉寫時進 context.terms", () => {
+test("記住的詞只存在手機，上傳時用標頭帶進 context.terms", () => {
   const vector = read("remembered-terms-context.json");
-  const list = fromJson(RememberedTermListSchema, {
-    workspace_id: "ws_qinghe",
-    terms: vector.terms,
-  });
+  const terms = fromJson(RememberedTermsSchema, { terms: vector.terms });
   const request = vector.stt_request as {
     language_hints: string[];
     enable_language_identification: boolean;
@@ -228,20 +226,56 @@ test("記住的詞只存 workspace 層級的詞，轉寫時進 context.terms", (
     context: { terms: string[] };
   };
 
+  // 標頭是 base64url(JSON)，內容就是 RememberedTerms；雲端沒有 workspace_id 或時間戳可存。
+  const header = vector.header as { name: string; encoding: string };
+  assert.equal(header.name, "x-remembered-terms");
+  assert.equal(header.encoding, "base64url(JSON)");
+  const encoded = Buffer.from(JSON.stringify(toJson(RememberedTermsSchema, terms)), "utf8").toString("base64url");
+  const decoded = fromJson(RememberedTermsSchema, JSON.parse(Buffer.from(encoded, "base64url").toString("utf8")));
   assert.deepEqual(
-    list.terms.map((term) => term.replacement),
+    decoded.terms.map((term) => term.replacement),
     vector.expect.context_terms,
     "送 Soniox 的提示是正確的詞",
   );
+  for (const term of terms.terms) {
+    assert.deepEqual(Object.keys(term).sort(), ["$typeName", "original", "replacement"]);
+  }
+  assert.deepEqual(request.context.terms, vector.expect.context_terms);
   assert.deepEqual(request.language_hints, ["zh", "en"]);
   assert.equal(request.enable_language_identification, true);
   assert.equal(request.enable_speaker_diarization, true);
-  assert.deepEqual(request.context.terms, vector.expect.context_terms);
-  assert.equal(vector.expect.transcript_in_cloud, false, "逐字稿正文不進雲端");
-  assert.equal(vector.expect.delete_transcription_after_fetch, true);
-  assert.equal(vector.expect.delete_file_after_fetch, true);
-  // 詞彙只有原詞與正確的詞，沒有逐字稿、句子或時間碼欄位。
-  for (const term of list.terms) {
-    assert.deepEqual(Object.keys(term).sort(), ["$typeName", "original", "rememberedAt", "replacement", "workspaceId"]);
+  assert.equal(vector.expect.cloud_stores_terms, false, "雲端不另存詞彙清單");
+  assert.equal(vector.expect.logs_include_terms, false, "日誌不印詞彙內容");
+});
+
+test("講者分段只在回應裡：時間碼換成整場毫秒，雲端不存", () => {
+  const vector = read("transcript-speaker-segments.json");
+  const offset = Number(vector.segment_offset_ms);
+  const segments = (vector.expected_segments as Record<string, unknown>[]).map((segment) =>
+    fromJson(TranscriptSegmentSchema, segment as unknown as JsonValue),
+  );
+
+  assert.equal(segments.length, 2, "同一講者連續的 token 合成一段");
+  assert.equal(segments[0]?.speakerLabel, "講者 1");
+  assert.equal(segments[1]?.speakerLabel, "講者 2");
+  for (const segment of segments) {
+    assert.ok(Number(segment.startMs) >= offset, "時間碼是整場錄音的毫秒，不是這段音檔的相對時間");
+    assert.ok(segment.endMs > segment.startMs);
+    assert.deepEqual(Object.keys(toJson(TranscriptSegmentSchema, segment) as Record<string, unknown>).sort(), [
+      "endMs",
+      "speakerLabel",
+      "startMs",
+      "text",
+    ]);
   }
+  // 回應封裝的 repeated 欄位：手機可直接用 SegmentUploadResponse 解碼。
+  const response = fromJson(SegmentUploadResponseSchema, {
+    text: "我們先用POS。好，下週再對。",
+    segments: vector.expected_segments as JsonValue,
+  });
+  assert.equal(response.segments.length, 2);
+  assert.equal(response.segments[1]?.speakerLabel, "講者 2");
+  assert.equal(vector.expect.response_only, true);
+  assert.equal(vector.expect.stored_in_cloud, false);
+  assert.equal(vector.expect.logs_include_text, false);
 });

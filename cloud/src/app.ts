@@ -1,12 +1,14 @@
+import { fromJson, type JsonValue } from "@bufbuild/protobuf";
 import { Hono } from "hono";
 import type { Context } from "hono";
 
 import { LetterField } from "../../contract/gen/ts/missy/v2/letter_pb.js";
 import { SuggestionOrigin, RewriteAsk } from "../../contract/gen/ts/missy/v2/suggestion_pb.js";
 import { SummarizeFailure } from "../../contract/gen/ts/missy/v2/summarization_pb.js";
+import { RememberedTermsSchema, type RememberedTerms } from "../../contract/gen/ts/missy/v2/terminology_pb.js";
 import { SegmentState } from "../../contract/gen/ts/missy/v2/transcription_pb.js";
 
-import { contextFrom, requireBearerToken, signSessionToken, verifySessionToken } from "./auth";
+import { base64UrlDecode, contextFrom, requireBearerToken, signSessionToken, verifySessionToken } from "./auth";
 import type { WorkspaceContext } from "./auth";
 import { DIRECTORY_OBJECT_NAME } from "./directory-do";
 import { Ephemeral } from "./ephemeral";
@@ -25,6 +27,7 @@ import {
 } from "./ids";
 import { logRequest, type RouteName } from "./log";
 import { createProviders, type Providers } from "./providers/index";
+import type { CleanupReport, SpeakerSegment } from "./providers/stt";
 import { whitelistedSpecs } from "./providers/zdr";
 
 type AppEnv = {
@@ -48,6 +51,58 @@ export interface AppDeps {
 
 /** 模組層 JWKS 快取：同一個 isolate 內的登入不必每次抓 Google 憑證。 */
 const GOOGLE_JWKS = googleJwksFromNetwork();
+
+/** 示意稿沿用 v0：一次上傳最多 1,000 個「記住的詞」，每個 1–40 字。 */
+const MAX_REMEMBERED_TERMS = 1000;
+const MAX_TERM_LENGTH = 40;
+
+/**
+ * 「記住的詞」只存在手機，隨每次分段上傳放在 `x-remembered-terms` 標頭（base64url(JSON)）。
+ * 這裡只取出正確的寫法當 Soniox 提示；不寫入任何儲存，也不放進日誌或回應。
+ */
+function termHintsFromHeader(raw: string | undefined): string[] {
+  if (raw === undefined || raw.length === 0) return [];
+  const bytes = base64UrlDecode(raw);
+  if (bytes === null) throw ApiError.badRequest("x-remembered-terms 必須是 base64url(JSON)");
+  let parsed: JsonValue;
+  try {
+    parsed = JSON.parse(new TextDecoder().decode(bytes)) as JsonValue;
+  } catch {
+    throw ApiError.badRequest("x-remembered-terms 不是合法 JSON");
+  }
+  let request: RememberedTerms;
+  try {
+    request = fromJson(RememberedTermsSchema, parsed, { ignoreUnknownFields: true });
+  } catch {
+    throw ApiError.badRequest("x-remembered-terms 內容不符合契約");
+  }
+  if (request.terms.length > MAX_REMEMBERED_TERMS) {
+    throw ApiError.badRequest(`記住的詞最多 ${MAX_REMEMBERED_TERMS} 個`);
+  }
+  const hints: string[] = [];
+  for (const term of request.terms) {
+    const original = term.original.trim();
+    const replacement = term.replacement.trim();
+    if ([...original].length === 0 || [...original].length > MAX_TERM_LENGTH) {
+      throw ApiError.badRequest(`原本聽到的詞長度必須是 1–${MAX_TERM_LENGTH} 字`);
+    }
+    if ([...replacement].length === 0 || [...replacement].length > MAX_TERM_LENGTH) {
+      throw ApiError.badRequest(`正確的詞長度必須是 1–${MAX_TERM_LENGTH} 字`);
+    }
+    hints.push(replacement);
+  }
+  return hints;
+}
+
+/** 講者分段只在這次回應裡出現；時間碼用 proto JSON 的 int64 字串。 */
+function segmentsJson(segments: readonly SpeakerSegment[]): unknown[] {
+  return segments.map((segment) => ({
+    speakerLabel: segment.speakerLabel,
+    startMs: String(segment.startMs),
+    endMs: String(segment.endMs),
+    text: segment.text,
+  }));
+}
 
 const FIELD_BY_NAME: Record<string, LetterField> = {
   subject: LetterField.SUBJECT,
@@ -225,26 +280,6 @@ export function createApp(overrides: Partial<AppDeps> = {}): Hono<AppEnv> {
     return jsonResponse({ token, workspaceId }, 200);
   });
 
-  // ---------------------------------------------------------------- 記住的詞
-
-  /** workspace 層級、只有詞本身（不含逐字稿）；轉寫時把 replacement 當 Soniox context 提示。 */
-  app.get("/v1/terms", async (c) => {
-    c.set("route", "terms_list");
-    return jsonResponse(JSON.parse(await durableObject(c).listTerms(workspace(c))), 200);
-  });
-
-  app.post("/v1/terms", async (c) => {
-    c.set("route", "terms_upsert");
-    const raw = await bodyText(c);
-    return jsonResponse(JSON.parse(await durableObject(c).upsertTerms(workspace(c), raw)), 200);
-  });
-
-  app.post("/v1/terms/forget", async (c) => {
-    c.set("route", "terms_forget");
-    const raw = await bodyText(c);
-    return jsonResponse(JSON.parse(await durableObject(c).forgetTerm(workspace(c), raw)), 200);
-  });
-
   // ---------------------------------------------------------------- 分段上傳轉逐字稿
 
   app.put("/v1/recordings/:recordingId/segments/:index", async (c) => {
@@ -261,6 +296,15 @@ export function createApp(overrides: Partial<AppDeps> = {}): Hono<AppEnv> {
     if (endMs <= startMs) throw ApiError.badRequest("segment 時間範圍不合法");
 
     const stub = durableObject(c);
+    /** 最終刪不掉的上游資源只交 id 給 DO，用 alarm 退避重試；逐字稿照常回手機。 */
+    const rememberPendingCleanup = async (cleanup: CleanupReport): Promise<void> => {
+      if (cleanup.pendingTranscriptionId === null && cleanup.pendingFileId === null) return;
+      await stub.recordPendingCleanup(ctx, {
+        transcriptionId: cleanup.pendingTranscriptionId,
+        fileId: cleanup.pendingFileId,
+        createdAt: new Date(deps.now()).toISOString(),
+      });
+    };
     // 已經轉好的段落重送時不再呼叫 STT、也不重複扣音訊分鐘（離線重送冪等）。
     const existing = await stub.peekSegment(ctx, recordingId, index);
     if (existing?.state === SegmentState.TRANSCRIBED) {
@@ -275,9 +319,11 @@ export function createApp(overrides: Partial<AppDeps> = {}): Hono<AppEnv> {
         failure: null,
         transcribedAt: null,
       });
-      return jsonResponse({ segment: JSON.parse(segment), text: null }, 200);
+      return jsonResponse({ segment: JSON.parse(segment), text: null, segments: [] }, 200);
     }
 
+    // 重送已轉好的段落不呼叫 STT，也不需要解析詞彙；新段落才驗證標頭。
+    const hints = termHintsFromHeader(c.req.header("x-remembered-terms"));
     const declared = Number.parseInt(c.req.header("content-length") ?? "0", 10);
     if (declared > MAX_AUDIO_BYTES) throw new ApiError("bad_request", "單段音訊過大", { status: 413 });
     const bytes = new Uint8Array(await c.req.arrayBuffer());
@@ -287,9 +333,6 @@ export function createApp(overrides: Partial<AppDeps> = {}): Hono<AppEnv> {
     // 先把供應商建起來（缺金鑰會是設定錯誤），再扣額度：不讓設定壞掉也吃掉當日分鐘數。
     const providers = providersFor(c.env);
     await spendQuota(c, { audioMs: endMs - startMs, tokens: 0 });
-    // 記住的詞只影響提示，不進回應；詞在 DO，正文不在。
-    const hints = await stub.termHints(ctx);
-
     const result = await providers.stt.transcribe({
       workspaceId: ctx.workspaceId,
       traceId: c.get("traceId"),
@@ -299,6 +342,8 @@ export function createApp(overrides: Partial<AppDeps> = {}): Hono<AppEnv> {
       endMs,
       hints,
     });
+    // 先記待刪 id 再寫段落進度：就算後面的 DO 寫入失敗，上游刪除也不會只留在日誌。
+    await rememberPendingCleanup(result.cleanup);
     if (!result.ok) {
       const segment = await stub.ingestSegment(ctx, {
         recordingId,
@@ -311,7 +356,7 @@ export function createApp(overrides: Partial<AppDeps> = {}): Hono<AppEnv> {
         failure: result.failure,
         transcribedAt: null,
       });
-      return jsonResponse({ segment: JSON.parse(segment), text: null }, 200);
+      return jsonResponse({ segment: JSON.parse(segment), text: null, segments: [] }, 200);
     }
     const segment = await stub.ingestSegment(ctx, {
       recordingId,
@@ -324,8 +369,15 @@ export function createApp(overrides: Partial<AppDeps> = {}): Hono<AppEnv> {
       failure: null,
       transcribedAt: new Date(deps.now()).toISOString(),
     });
-    // 逐字稿正文只在這次回應裡出現，不寫進 DO。
-    return jsonResponse({ segment: JSON.parse(segment), text: result.text.use((value) => value) }, 200);
+    // 逐字稿正文與講者分段只在這次回應裡出現，不寫進 DO。
+    return jsonResponse(
+      {
+        segment: JSON.parse(segment),
+        text: result.text.use((value) => value),
+        segments: result.segments.use((items) => segmentsJson(items)),
+      },
+      200,
+    );
   });
 
   app.get("/v1/recordings/:recordingId/transcription", async (c) => {

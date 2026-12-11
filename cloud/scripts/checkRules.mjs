@@ -46,12 +46,13 @@ for (const file of files) {
     "src/index.ts",
     "src/providers/http.ts",
     "src/providers/stt.ts",
+    "src/providers/soniox-cleanup.ts",
     "src/providers/opendesign.ts",
     "src/google.ts",
   ]);
   if (/\bfetch(?:Impl)?\s*\(/.test(source) && !fetchAllowed.has(rel)) {
     failures.push(
-      `${rel}: 出現對外 fetch；外呼只能走 ZDR 白名單 client（providers/http.ts、stt.ts、opendesign.ts、google.ts）`,
+      `${rel}: 出現對外 fetch；外呼只能走 ZDR 白名單 client（providers/http.ts、stt.ts、soniox-cleanup.ts、opendesign.ts、google.ts）`,
     );
   }
 

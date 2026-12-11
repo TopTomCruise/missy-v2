@@ -12,7 +12,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file missy/v2/transcription.proto.
  */
 export const file_missy_v2_transcription: GenFile = /*@__PURE__*/
-  fileDesc("ChxtaXNzeS92Mi90cmFuc2NyaXB0aW9uLnByb3RvEghtaXNzeS52MiKjAgoQUmVjb3JkaW5nU2VnbWVudBIUCgx3b3Jrc3BhY2VfaWQYASABKAkSFAoMcmVjb3JkaW5nX2lkGAIgASgJEg0KBWluZGV4GAMgASgNEhAKCHN0YXJ0X21zGAQgASgDEg4KBmVuZF9tcxgFIAEoAxIUCgxsb2NhbF9kaWdlc3QYBiABKAkSJQoFc3RhdGUYByABKA4yFi5taXNzeS52Mi5TZWdtZW50U3RhdGUSEAoIYXR0ZW1wdHMYCCABKA0SLwoHZmFpbHVyZRgJIAEoDjIeLm1pc3N5LnYyLlRyYW5zY3JpcHRpb25GYWlsdXJlEjIKDnRyYW5zY3JpYmVkX2F0GAogASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcCL7AQoQVHJhbnNjcmlwdGlvbkpvYhIUCgx3b3Jrc3BhY2VfaWQYASABKAkSFAoMcmVjb3JkaW5nX2lkGAIgASgJEi4KBXN0YXRlGAMgASgOMh8ubWlzc3kudjIuVHJhbnNjcmlwdGlvbkpvYlN0YXRlEhYKDnNlZ21lbnRzX3RvdGFsGAQgASgNEhUKDXNlZ21lbnRzX2RvbmUYBSABKA0SLgoKc3RhcnRlZF9hdBgGIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASLAoIc2VnbWVudHMYByADKAsyGi5taXNzeS52Mi5SZWNvcmRpbmdTZWdtZW50KrYBCgxTZWdtZW50U3RhdGUSHQoZU0VHTUVOVF9TVEFURV9VTlNQRUNJRklFRBAAEhcKE1NFR01FTlRfU1RBVEVfTE9DQUwQARIaChZTRUdNRU5UX1NUQVRFX1VQTE9BREVEEAISHQoZU0VHTUVOVF9TVEFURV9UUkFOU0NSSUJFRBADEhgKFFNFR01FTlRfU1RBVEVfRkFJTEVEEAQSGQoVU0VHTUVOVF9TVEFURV9TS0lQUEVEEAUqmQEKFFRyYW5zY3JpcHRpb25GYWlsdXJlEiUKIVRSQU5TQ1JJUFRJT05fRkFJTFVSRV9VTlNQRUNJRklFRBAAEioKJlRSQU5TQ1JJUFRJT05fRkFJTFVSRV9BVURJT19VTlJFQURBQkxFEAESLgoqVFJBTlNDUklQVElPTl9GQUlMVVJFX1VQU1RSRUFNX1VOQVZBSUxBQkxFEAIqsAEKFVRyYW5zY3JpcHRpb25Kb2JTdGF0ZRInCiNUUkFOU0NSSVBUSU9OX0pPQl9TVEFURV9VTlNQRUNJRklFRBAAEiIKHlRSQU5TQ1JJUFRJT05fSk9CX1NUQVRFX0FDVElWRRABEiUKIVRSQU5TQ1JJUFRJT05fSk9CX1NUQVRFX0NPTVBMRVRFRBACEiMKH1RSQU5TQ1JJUFRJT05fSk9CX1NUQVRFX1BBUlRJQUwQA0J2Ch9jb20udG9wdG9tY3J1aXNlLm1pc3N5Lm1pc3N5LnYyQhJUcmFuc2NyaXB0aW9uUHJvdG9QAaICA01YWKoCCE1pc3N5LlYyygIITWlzc3lcVjLiAhRNaXNzeVxWMlxHUEJNZXRhZGF0YeoCCU1pc3N5OjpWMmIGcHJvdG8z", [file_google_protobuf_timestamp]);
+  fileDesc("ChxtaXNzeS92Mi90cmFuc2NyaXB0aW9uLnByb3RvEghtaXNzeS52MiKjAgoQUmVjb3JkaW5nU2VnbWVudBIUCgx3b3Jrc3BhY2VfaWQYASABKAkSFAoMcmVjb3JkaW5nX2lkGAIgASgJEg0KBWluZGV4GAMgASgNEhAKCHN0YXJ0X21zGAQgASgDEg4KBmVuZF9tcxgFIAEoAxIUCgxsb2NhbF9kaWdlc3QYBiABKAkSJQoFc3RhdGUYByABKA4yFi5taXNzeS52Mi5TZWdtZW50U3RhdGUSEAoIYXR0ZW1wdHMYCCABKA0SLwoHZmFpbHVyZRgJIAEoDjIeLm1pc3N5LnYyLlRyYW5zY3JpcHRpb25GYWlsdXJlEjIKDnRyYW5zY3JpYmVkX2F0GAogASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcCJaChFUcmFuc2NyaXB0U2VnbWVudBIVCg1zcGVha2VyX2xhYmVsGAEgASgJEhAKCHN0YXJ0X21zGAIgASgDEg4KBmVuZF9tcxgDIAEoAxIMCgR0ZXh0GAQgASgJIoEBChVTZWdtZW50VXBsb2FkUmVzcG9uc2USKwoHc2VnbWVudBgBIAEoCzIaLm1pc3N5LnYyLlJlY29yZGluZ1NlZ21lbnQSDAoEdGV4dBgCIAEoCRItCghzZWdtZW50cxgDIAMoCzIbLm1pc3N5LnYyLlRyYW5zY3JpcHRTZWdtZW50IvsBChBUcmFuc2NyaXB0aW9uSm9iEhQKDHdvcmtzcGFjZV9pZBgBIAEoCRIUCgxyZWNvcmRpbmdfaWQYAiABKAkSLgoFc3RhdGUYAyABKA4yHy5taXNzeS52Mi5UcmFuc2NyaXB0aW9uSm9iU3RhdGUSFgoOc2VnbWVudHNfdG90YWwYBCABKA0SFQoNc2VnbWVudHNfZG9uZRgFIAEoDRIuCgpzdGFydGVkX2F0GAYgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIsCghzZWdtZW50cxgHIAMoCzIaLm1pc3N5LnYyLlJlY29yZGluZ1NlZ21lbnQqtgEKDFNlZ21lbnRTdGF0ZRIdChlTRUdNRU5UX1NUQVRFX1VOU1BFQ0lGSUVEEAASFwoTU0VHTUVOVF9TVEFURV9MT0NBTBABEhoKFlNFR01FTlRfU1RBVEVfVVBMT0FERUQQAhIdChlTRUdNRU5UX1NUQVRFX1RSQU5TQ1JJQkVEEAMSGAoUU0VHTUVOVF9TVEFURV9GQUlMRUQQBBIZChVTRUdNRU5UX1NUQVRFX1NLSVBQRUQQBSqZAQoUVHJhbnNjcmlwdGlvbkZhaWx1cmUSJQohVFJBTlNDUklQVElPTl9GQUlMVVJFX1VOU1BFQ0lGSUVEEAASKgomVFJBTlNDUklQVElPTl9GQUlMVVJFX0FVRElPX1VOUkVBREFCTEUQARIuCipUUkFOU0NSSVBUSU9OX0ZBSUxVUkVfVVBTVFJFQU1fVU5BVkFJTEFCTEUQAiqwAQoVVHJhbnNjcmlwdGlvbkpvYlN0YXRlEicKI1RSQU5TQ1JJUFRJT05fSk9CX1NUQVRFX1VOU1BFQ0lGSUVEEAASIgoeVFJBTlNDUklQVElPTl9KT0JfU1RBVEVfQUNUSVZFEAESJQohVFJBTlNDUklQVElPTl9KT0JfU1RBVEVfQ09NUExFVEVEEAISIwofVFJBTlNDUklQVElPTl9KT0JfU1RBVEVfUEFSVElBTBADQnYKH2NvbS50b3B0b21jcnVpc2UubWlzc3kubWlzc3kudjJCElRyYW5zY3JpcHRpb25Qcm90b1ABogIDTVhYqgIITWlzc3kuVjLKAghNaXNzeVxWMuICFE1pc3N5XFYyXEdQQk1ldGFkYXRh6gIJTWlzc3k6OlYyYgZwcm90bzM", [file_google_protobuf_timestamp]);
 
 /**
  * 每段 10 分鐘。上傳的是加密聲音片段，轉完上游不留，雲端只留這筆狀態。
@@ -86,6 +86,73 @@ export const RecordingSegmentSchema: GenMessage<RecordingSegment> = /*@__PURE__*
   messageDesc(file_missy_v2_transcription, 0);
 
 /**
+ * 上游講者分離的結果。只在分段上傳的回應裡出現（與 text 一樣是揮發態），雲端不存、日誌不印。
+ * 時間碼已換算成整場錄音的毫秒（加上第 N 段的偏移），手機用它顯示時間碼、改講者與改名。
+ *
+ * @generated from message missy.v2.TranscriptSegment
+ */
+export type TranscriptSegment = Message<"missy.v2.TranscriptSegment"> & {
+  /**
+   * 上游 cluster 標籤（例：講者 1）；手機可改成名字
+   *
+   * @generated from field: string speaker_label = 1;
+   */
+  speakerLabel: string;
+
+  /**
+   * @generated from field: int64 start_ms = 2;
+   */
+  startMs: bigint;
+
+  /**
+   * @generated from field: int64 end_ms = 3;
+   */
+  endMs: bigint;
+
+  /**
+   * @generated from field: string text = 4;
+   */
+  text: string;
+};
+
+/**
+ * Describes the message missy.v2.TranscriptSegment.
+ * Use `create(TranscriptSegmentSchema)` to create a new message.
+ */
+export const TranscriptSegmentSchema: GenMessage<TranscriptSegment> = /*@__PURE__*/
+  messageDesc(file_missy_v2_transcription, 1);
+
+/**
+ * 分段上傳的回應：text 與 segments 都只在這次回應，雲端不存。
+ * 手機離線重送或轉寫失敗時沒有逐字稿，text 為 null、segments 為空。
+ *
+ * @generated from message missy.v2.SegmentUploadResponse
+ */
+export type SegmentUploadResponse = Message<"missy.v2.SegmentUploadResponse"> & {
+  /**
+   * @generated from field: missy.v2.RecordingSegment segment = 1;
+   */
+  segment?: RecordingSegment | undefined;
+
+  /**
+   * @generated from field: string text = 2;
+   */
+  text: string;
+
+  /**
+   * @generated from field: repeated missy.v2.TranscriptSegment segments = 3;
+   */
+  segments: TranscriptSegment[];
+};
+
+/**
+ * Describes the message missy.v2.SegmentUploadResponse.
+ * Use `create(SegmentUploadResponseSchema)` to create a new message.
+ */
+export const SegmentUploadResponseSchema: GenMessage<SegmentUploadResponse> = /*@__PURE__*/
+  messageDesc(file_missy_v2_transcription, 2);
+
+/**
  * @generated from message missy.v2.TranscriptionJob
  */
 export type TranscriptionJob = Message<"missy.v2.TranscriptionJob"> & {
@@ -130,7 +197,7 @@ export type TranscriptionJob = Message<"missy.v2.TranscriptionJob"> & {
  * Use `create(TranscriptionJobSchema)` to create a new message.
  */
 export const TranscriptionJobSchema: GenMessage<TranscriptionJob> = /*@__PURE__*/
-  messageDesc(file_missy_v2_transcription, 1);
+  messageDesc(file_missy_v2_transcription, 3);
 
 /**
  * @generated from enum missy.v2.SegmentState

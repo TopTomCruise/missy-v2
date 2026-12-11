@@ -163,10 +163,13 @@ const V2: readonly string[] = [
 
 // v3：記住的詞（workspace 層級、只有詞本身，不含逐字稿正文）。
 const V3: readonly string[] = [
-  `CREATE TABLE remembered_term (
-     original TEXT PRIMARY KEY,
-     replacement TEXT NOT NULL,
-     remembered_at TEXT NOT NULL
+  `CREATE TABLE pending_cleanup (
+     resource TEXT NOT NULL,
+     external_id TEXT NOT NULL,
+     created_at TEXT NOT NULL,
+     attempts INTEGER NOT NULL,
+     stuck_at TEXT,
+     PRIMARY KEY (resource, external_id)
    )`,
 ];
 

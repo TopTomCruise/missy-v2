@@ -4,6 +4,7 @@ import type { TraceId, WorkspaceId } from "../ids";
 import { TranscriptionFailure } from "../../../contract/gen/ts/missy/v2/transcription_pb.js";
 import { logUpstreamCleanup } from "../log";
 import { readJson, record, stringField, upstreamFetch, type RetryPolicy } from "./http";
+import { createSonioxCleanupClient, type CleanupState } from "./soniox-cleanup";
 import type { ZdrEndpoint } from "./zdr";
 
 /** 逐段轉寫的輸入：音訊只以 `Ephemeral` 進來，client 用完即丟。 */
@@ -14,26 +15,43 @@ export interface SttInput {
   readonly index: number;
   readonly startMs: number;
   readonly endMs: number;
-  /** 「記住的詞」的正確寫法；送上游當 context 提示，不是逐字稿內容。 */
+  /** 手機這次帶上來的「記住的詞」正確寫法；只送上游當 context，雲端不存。 */
   readonly hints: readonly string[];
 }
 
-/** 上游刪除的結果；`skipped` 代表那個資源根本沒建立（不是成功，也不是失敗）。 */
-export type CleanupState = "deleted" | "failed" | "skipped";
+/** 上游講者分離的一段。時間碼已換成整場錄音的毫秒（呼叫端加上段偏移）。 */
+export interface SpeakerSegment {
+  readonly speakerLabel: string;
+  readonly startMs: number;
+  readonly endMs: number;
+  readonly text: string;
+}
 
+/**
+ * 刪除結果。`pendingTranscriptionId`／`pendingFileId` 只在最終刪不掉時有值，
+ * 讓呼叫端把 id 交給 WorkspaceDO，用 alarm 退避重試到成功（只存 id，不存內容）。
+ */
 export interface CleanupReport {
   readonly transcription: CleanupState;
   readonly file: CleanupState;
   readonly attempts: number;
+  readonly pendingTranscriptionId: string | null;
+  readonly pendingFileId: string | null;
 }
 
 export type SttResult =
-  | { readonly ok: true; readonly text: Ephemeral<string>; readonly cleanup: CleanupReport }
+  | {
+      readonly ok: true;
+      readonly text: Ephemeral<string>;
+      /** 只在這次回應回手機；不進 DO、不進日誌。 */
+      readonly segments: Ephemeral<readonly SpeakerSegment[]>;
+      readonly cleanup: CleanupReport;
+    }
   | { readonly ok: false; readonly failure: TranscriptionFailure; readonly cleanup: CleanupReport };
 
 /**
  * 供應商介面：之後接真供應商只換實作，不改呼叫端。
- * 回傳的正文一樣是 `Ephemeral`，呼叫端只能把它交給手機，不能存。
+ * 回傳的正文與講者分段都是 `Ephemeral`，呼叫端只能把它交給手機，不能存。
  */
 export interface SttClient {
   transcribe(input: SttInput): Promise<SttResult>;
@@ -50,7 +68,13 @@ export interface FakeSttOptions {
 
 export const DEFAULT_FAKE_TRANSCRIPT = "（假 STT 固定輸出）門市這邊的欄位跟我們不太一樣，下週三再對一次。";
 
-const NO_CLEANUP: CleanupReport = { transcription: "skipped", file: "skipped", attempts: 0 };
+export const NO_CLEANUP: CleanupReport = {
+  transcription: "skipped",
+  file: "skipped",
+  attempts: 0,
+  pendingTranscriptionId: null,
+  pendingFileId: null,
+};
 
 async function sleep(ms: number): Promise<void> {
   if (ms <= 0) return;
@@ -60,10 +84,18 @@ async function sleep(ms: number): Promise<void> {
 export function createFakeSttClient(endpoint: ZdrEndpoint, options: FakeSttOptions = {}): SttClient {
   if (endpoint.kind !== "stt") throw new Error("STT client 只能用 kind=stt 的 ZDR endpoint 建構");
   return {
-    async transcribe() {
+    async transcribe(input) {
       await sleep(options.delayMs ?? 0);
       if (options.failure !== undefined) return { ok: false, failure: options.failure, cleanup: NO_CLEANUP };
-      return { ok: true, text: EphemeralValue.seal(options.transcript ?? DEFAULT_FAKE_TRANSCRIPT), cleanup: NO_CLEANUP };
+      const text = options.transcript ?? DEFAULT_FAKE_TRANSCRIPT;
+      return {
+        ok: true,
+        text: EphemeralValue.seal(text),
+        segments: EphemeralValue.seal([
+          { speakerLabel: "講者 1", startMs: input.startMs, endMs: input.endMs, text },
+        ]),
+        cleanup: NO_CLEANUP,
+      };
     },
   };
 }
@@ -80,6 +112,7 @@ export interface SonioxOptions {
   readonly cleanupAttempts?: number;
 }
 
+/** Soniox context 提示只帶前 200 個正確寫法；超過的留在手機，不影響逐字稿主流程。 */
 const MAX_CONTEXT_TERMS = 200;
 /** Soniox 對「這份音檔聽不懂」的狀態碼；其他一律算上游暫時不可用。 */
 const AUDIO_STATUS: ReadonlySet<number> = new Set([400, 413, 415, 422]);
@@ -116,47 +149,74 @@ function textOf(tokens: unknown): string | null {
 }
 
 /**
+ * 把 Soniox 的 token 串成講者分段：連續同一講者的 token 合成一段，時間碼加上這一場的偏移。
+ * 手機要顯示時間碼與改講者，所以分段只在回應裡出現，不寫進任何儲存。
+ */
+export function speakerSegments(tokens: unknown, offsetMs: number): SpeakerSegment[] {
+  if (!Array.isArray(tokens)) return [];
+  const segments: SpeakerSegment[] = [];
+  let current: { speaker: string; startMs: number; endMs: number; text: string } | null = null;
+  const flush = (): void => {
+    if (current === null) return;
+    const text = current.text.trim();
+    if (text.length > 0) {
+      segments.push({ speakerLabel: `講者 ${current.speaker}`, startMs: current.startMs, endMs: current.endMs, text });
+    }
+    current = null;
+  };
+  for (const token of tokens) {
+    const recordToken = record(token);
+    if (recordToken === null) continue;
+    const text = stringField(recordToken, "text");
+    const startMs = typeof recordToken["start_ms"] === "number" ? recordToken["start_ms"] : null;
+    const endMs = typeof recordToken["end_ms"] === "number" ? recordToken["end_ms"] : null;
+    if (text === null || startMs === null || endMs === null) continue;
+    const rawSpeaker = recordToken["speaker"];
+    const speaker =
+      typeof rawSpeaker === "string" && rawSpeaker.length > 0
+        ? rawSpeaker
+        : typeof rawSpeaker === "number"
+          ? String(rawSpeaker)
+          : "1";
+    if (current === null || current.speaker !== speaker) {
+      flush();
+      current = { speaker, startMs: startMs + offsetMs, endMs: endMs + offsetMs, text };
+    } else {
+      current.endMs = endMs + offsetMs;
+      current.text += text;
+    }
+  }
+  flush();
+  return segments;
+}
+
+/**
  * Soniox `stt-async-v6`（美國區）：上傳檔案 → 建轉寫 → 輪詢 → 取逐字稿 → 立刻刪轉寫與檔案。
  *
  * Soniox 沒有零留存開關（最長 30 天自動刪除），所以「上游不留」唯一能執行的是刪除；
- * 刪除用有界重試，最終失敗會留下 `upstream_cleanup` 日誌事件（含 resource／attempts／status），
- * 不允許默默把檔案留在上游。逐字稿本體只回手機，不進 DO 也不進日誌。
+ * 刪除先用有界重試，最終失敗把 id 放進 `CleanupReport`，由 WorkspaceDO 的 alarm 繼續退避重試。
+ * 逐字稿與講者分段只回手機，不進 DO 也不進日誌。
  */
 export function createSonioxSttClient(endpoint: ZdrEndpoint, options: SonioxOptions): SttClient {
   if (endpoint.kind !== "stt") throw new Error("STT client 只能用 kind=stt 的 ZDR endpoint 建構");
   if (options.apiKey.length === 0) throw new Error("Soniox client 缺少 SONIOX_API_KEY");
   const fetchImpl = options.fetch ?? fetch;
   const base = endpoint.endpoint.replace(/\/$/, "");
-  const apiKey = options.apiKey;
-  const headers: Record<string, string> = { authorization: `Bearer ${apiKey}` };
+  const headers: Record<string, string> = { authorization: `Bearer ${options.apiKey}` };
   const timeoutMs = options.requestTimeoutMs ?? 30_000;
   const retryDelayMs = options.retryDelayMs ?? 250;
-  // 讀取與刪除可重送；上傳檔案與建轉寫不是（重送會在 Soniox 多留一份），所以只送一次。
+  // 讀取可重送；上傳檔案與建轉寫不是（重送會在 Soniox 多留一份），所以只送一次。
   const readPolicy: RetryPolicy = { timeoutMs, attempts: 2, retryDelayMs };
   const oncePolicy: RetryPolicy = { timeoutMs, attempts: 1, retryDelayMs };
   const pollIntervalMs = options.pollIntervalMs ?? 1_000;
   const pollTimeoutMs = options.pollTimeoutMs ?? 10 * 60_000;
-  const cleanupAttempts = Math.max(1, Math.min(3, options.cleanupAttempts ?? 3));
-
-  /** 刪除單一資源；404 視為已刪（重試前可能已成功）。逾時也照重試，因為沒有副作用的 DELETE。 */
-  async function remove(path: string): Promise<{ state: CleanupState; attempts: number; status: number | null }> {
-    let status: number | null = null;
-    for (let attempt = 1; attempt <= cleanupAttempts; attempt++) {
-      const outcome = await upstreamFetch(fetchImpl, `${base}${path}`, { method: "DELETE", headers }, {
-        timeoutMs,
-        attempts: 1,
-        retryDelayMs: 0,
-      });
-      if (outcome.ok) {
-        status = outcome.response.status;
-        if (outcome.response.ok || outcome.response.status === 404) return { state: "deleted", attempts: attempt, status };
-      } else {
-        status = null;
-      }
-      if (attempt < cleanupAttempts) await sleep(retryDelayMs * attempt);
-    }
-    return { state: "failed", attempts: cleanupAttempts, status };
-  }
+  const cleanup = createSonioxCleanupClient(endpoint, {
+    apiKey: options.apiKey,
+    ...(options.fetch === undefined ? {} : { fetch: options.fetch }),
+    timeoutMs,
+    retryDelayMs,
+    attempts: options.cleanupAttempts ?? 3,
+  });
 
   async function pollCompleted(transcriptionId: string): Promise<{ completed: boolean; status: number | null }> {
     const deadline = Date.now() + pollTimeoutMs;
@@ -183,8 +243,15 @@ export function createSonioxSttClient(endpoint: ZdrEndpoint, options: SonioxOpti
       let fileId: string | null = null;
       let transcriptionId: string | null = null;
       let text: string | null = null;
+      let segments: readonly SpeakerSegment[] = [];
       let failure: TranscriptionFailure | null = null;
-      const cleanup = { transcription: "skipped" as CleanupState, file: "skipped" as CleanupState, attempts: 0 };
+      const report = {
+        transcription: "skipped" as CleanupState,
+        file: "skipped" as CleanupState,
+        attempts: 0,
+        pendingTranscriptionId: null as string | null,
+        pendingFileId: null as string | null,
+      };
 
       try {
         // 1. 上傳：multipart 的檔名固定，不帶會議名稱或客戶資訊。
@@ -231,7 +298,7 @@ export function createSonioxSttClient(endpoint: ZdrEndpoint, options: SonioxOpti
           }
         }
 
-        // 3. 輪詢完成，取回逐字稿本體（只放記憶體，交給手機）。
+        // 3. 輪詢完成，取回逐字稿與講者分段（只放記憶體，交給手機）。
         if (failure === null && transcriptionId !== null) {
           const polled = await pollCompleted(transcriptionId);
           if (!polled.completed) failure = TranscriptionFailure.UPSTREAM_UNAVAILABLE;
@@ -247,17 +314,19 @@ export function createSonioxSttClient(endpoint: ZdrEndpoint, options: SonioxOpti
             else {
               const transcriptBody = record(await readJson(fetched.response));
               text = transcriptBody === null ? null : stringField(transcriptBody, "text") ?? textOf(transcriptBody["tokens"]);
+              segments = transcriptBody === null ? [] : speakerSegments(transcriptBody["tokens"], input.startMs);
               if (text === null) failure = TranscriptionFailure.UPSTREAM_UNAVAILABLE;
             }
           }
         }
       } finally {
-        // 4. 無論成敗都要刪：轉寫先刪，檔案再刪；兩個都各自重試，任何一個失敗都留下可觀測事件。
+        // 4. 無論成敗都要刪：轉寫先刪，檔案再刪；最終失敗留下 id 讓 alarm 接手（只存 id，不存內容）。
         if (transcriptionId !== null) {
-          const removed = await remove(`/v1/transcriptions/${encodeURIComponent(transcriptionId)}`);
-          cleanup.transcription = removed.state;
-          cleanup.attempts += removed.attempts;
+          const removed = await cleanup.deleteTranscription(transcriptionId);
+          report.transcription = removed.state;
+          report.attempts += removed.attempts;
           if (removed.state === "failed") {
+            report.pendingTranscriptionId = transcriptionId;
             logUpstreamCleanup({
               evt: "upstream_cleanup",
               traceId: input.traceId,
@@ -271,10 +340,11 @@ export function createSonioxSttClient(endpoint: ZdrEndpoint, options: SonioxOpti
           }
         }
         if (fileId !== null) {
-          const removed = await remove(`/v1/files/${encodeURIComponent(fileId)}`);
-          cleanup.file = removed.state;
-          cleanup.attempts += removed.attempts;
+          const removed = await cleanup.deleteFile(fileId);
+          report.file = removed.state;
+          report.attempts += removed.attempts;
           if (removed.state === "failed") {
+            report.pendingFileId = fileId;
             logUpstreamCleanup({
               evt: "upstream_cleanup",
               traceId: input.traceId,
@@ -289,9 +359,16 @@ export function createSonioxSttClient(endpoint: ZdrEndpoint, options: SonioxOpti
         }
       }
 
-      const report: CleanupReport = { ...cleanup };
-      if (text === null) return { ok: false, failure: failure ?? TranscriptionFailure.UPSTREAM_UNAVAILABLE, cleanup: report };
-      return { ok: true, text: EphemeralValue.seal(text), cleanup: report };
+      const cleanupReport: CleanupReport = { ...report };
+      if (text === null) {
+        return { ok: false, failure: failure ?? TranscriptionFailure.UPSTREAM_UNAVAILABLE, cleanup: cleanupReport };
+      }
+      return {
+        ok: true,
+        text: EphemeralValue.seal(text),
+        segments: EphemeralValue.seal(segments),
+        cleanup: cleanupReport,
+      };
     },
   };
 }

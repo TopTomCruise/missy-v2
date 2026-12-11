@@ -43,8 +43,10 @@ describe("WorkspaceDO 結構遷移", () => {
         revision: number;
         ownership_json: string;
       };
+      const cleanupTable = sql.exec("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'pending_cleanup'").toArray();
+      // 「記住的詞」只存在手機：雲端不該有這張表。
       const termTable = sql.exec("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'remembered_term'").toArray();
-      return { atV1, atLatest, row, termTable };
+      return { atV1, atLatest, row, cleanupTable, termTable };
     });
 
     expect(result.atV1).toBe(1);
@@ -52,7 +54,8 @@ describe("WorkspaceDO 結構遷移", () => {
     expect(result.row.subject).toBe("舊版主旨");
     expect(result.row.revision).toBe(3);
     expect(result.row.ownership_json).toBe("[]");
-    expect(result.termTable.length).toBe(1);
+    expect(result.cleanupTable.length).toBe(1);
+    expect(result.termTable.length).toBe(0);
     expect(migrationVersions()).toEqual([1, 2, 3]);
   });
 

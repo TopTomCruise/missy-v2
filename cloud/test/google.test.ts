@@ -75,13 +75,12 @@ describe("Google 登入", () => {
     expect(login.status).toBe(200);
     expect(login.body.workspaceId).toMatch(/^ws_g[0-9a-f]{24}$/);
     expect(login.headers.get("x-trace-id")).toMatch(/^trace_/);
-    const terms = await call<{ workspaceId: string; terms: unknown[] }>(app, "GET", "/v1/terms", {
+    // 用同一個 token 打受保護路由：沒有這段錄音所以 404，代表不是 401。
+    const probe = await call<{ error: { code: string } }>(app, "GET", "/v1/recordings/rec_google_login_probe/transcription", {
       token: login.body.token,
     });
-    expect(terms.status).toBe(200);
-    expect(terms.body.workspaceId).toBe(login.body.workspaceId);
-    // proto3 JSON 會省略空 repeated 欄位：沒有記住的詞就是 undefined。
-    expect(terms.body.terms ?? []).toEqual([]);
+    expect(probe.status).toBe(404);
+    expect(probe.body.error.code).toBe("not_found");
   });
 
   it("同一個 Google 帳號重登入拿同一個 workspace；不同帳號不同 workspace", async () => {

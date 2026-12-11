@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import type { WorkspaceContext } from "../src/auth";
 import { Ephemeral } from "../src/ephemeral";
 import { BrandId, ClientMutationId, LetterId, WorkspaceId } from "../src/ids";
-import { logRequest, type UpstreamCleanupEvent } from "../src/log";
+import { logRequest, type UpstreamCleanupEvent, type UpstreamCleanupStuckEvent } from "../src/log";
 import type { SttClient } from "../src/providers/stt";
 import type { DraftIngest, SegmentIngest } from "../src/workspace-do";
 
@@ -16,10 +16,14 @@ type AssertFalse<T extends false> = T;
  * 這裡就會編譯失敗。
  */
 type _DraftIngestHasNoTranscript = AssertFalse<NoKey<DraftIngest, "transcript" | "audio" | "text">>;
-type _SegmentIngestHasNoAudio = AssertFalse<NoKey<SegmentIngest, "audio" | "transcript" | "text">>;
+type _SegmentIngestHasNoAudio = AssertFalse<NoKey<SegmentIngest, "audio" | "transcript" | "text" | "segments">>;
 type _LogHasNoDetailsBag = AssertFalse<NoKey<Parameters<typeof logRequest>[0], "details" | "transcript" | "letterBody" | "token" | "contact">>;
 // 上游刪除事件只能有資源、次數、狀態碼；內容與金鑰在型別上就進不來。
 type _CleanupEventHasNoContent = AssertFalse<NoKey<UpstreamCleanupEvent, "transcript" | "text" | "apiKey" | "terms">>;
+// 卡住事件也不能帶外部 id、詞彙或內容：只留資源種類與次數。
+type _StuckEventHasNoContent = AssertFalse<
+  NoKey<UpstreamCleanupStuckEvent, "externalId" | "id" | "transcript" | "text" | "apiKey" | "terms">
+>;
 // STT 輸入只帶音訊（Ephemeral）與詞的提示，不接受逐字稿正文或金鑰。
 type _SttInputHasNoTranscript = AssertFalse<
   NoKey<Parameters<SttClient["transcribe"]>[0], "transcript" | "text" | "apiKey">

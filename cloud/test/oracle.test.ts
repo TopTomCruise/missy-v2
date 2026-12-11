@@ -324,13 +324,11 @@ describe("Property oracle：隨機操作序列", () => {
 // ---------------------------------------------------------------- 全域上限與記住的詞
 
 /**
- * 第二份參考模型：只看契約語義（全域每日音訊分鐘 + workspace 詞彙表）。
- * 不 import 任何 `src/`；詞彙順序不在契約裡，所以投影前自己排序。
+ * 第二份參考模型：只看契約語義（全域每日音訊分鐘）。不 import 任何 `src/`。
  */
-class QuotaAndTermsModel {
+class QuotaModel {
   audioMs = 0;
   private readonly audioLimitMs = 3 * 60_000;
-  private readonly terms = new Map<string, string>();
 
   spend(minutes: number): boolean {
     const spend = minutes * 60_000;
@@ -339,100 +337,52 @@ class QuotaAndTermsModel {
     return true;
   }
 
-  remember(original: string, replacement: string): void {
-    this.terms.set(original, replacement);
-  }
-
-  forget(original: string): void {
-    this.terms.delete(original);
-  }
-
-  /** 契約 JSON 會省略空的 repeated 欄位，模型也照樣省略。 */
   projection(): string {
-    return JSON.stringify({
-      audioMs: this.audioMs,
-      terms: [...this.terms.entries()].sort(([left], [right]) => (left < right ? -1 : 1)),
-    });
+    return JSON.stringify({ audioMs: this.audioMs });
   }
 }
 
-const TERM_ORIGINALS = ["九一APP", "歐卡", "肚肚"] as const;
-const TERM_REPLACEMENTS = ["91APP", "Ocard", "肚肚"] as const;
-
 interface UsageOp {
-  readonly kind: "audio" | "remember" | "forget";
   readonly minutes: 1 | 2;
-  readonly index: 0 | 1 | 2;
-  readonly variant: 0 | 1;
 }
 
 const usageOpArb: fc.Arbitrary<UsageOp> = fc.record({
-  kind: fc.constantFrom<UsageOp["kind"]>("audio", "remember", "forget"),
   minutes: fc.constantFrom<UsageOp["minutes"]>(1, 2),
-  index: fc.constantFrom<UsageOp["index"]>(0, 1, 2),
-  variant: fc.constantFrom<UsageOp["variant"]>(0, 1),
 });
 
-describe("Property oracle：全域上限與記住的詞", () => {
-  it("模型與雲端在跨 workspace 上限、詞彙覆蓋與忘掉上完全一致", async () => {
+describe("Property oracle：全域每日上限", () => {
+  it("模型與雲端在跨 workspace 共用上限上完全一致", async () => {
     await fc.assert(
       fc.asyncProperty(fc.array(usageOpArb, { minLength: 2, maxLength: 6 }), async (ops) => {
         const app = makeApp();
         const token = await tokenFor(uniqueWorkspace("ws_oracle_usage"));
         const bindings = { AUDIO_MINUTES_PER_DAY: "3" };
         await resetGlobalUsage();
-        const model = new QuotaAndTermsModel();
+        const model = new QuotaModel();
 
         for (const [step, op] of ops.entries()) {
-          if (op.kind === "audio") {
-            const result = await call<{ error?: { code: string } }>(
-              app,
-              "PUT",
-              `/v1/recordings/rec_oracle_usage_${step}/segments/0`,
-              {
-                token,
-                bindings,
-                raw: new Uint8Array([step + 1]),
-                headers: {
-                  "x-local-digest": `sha256_oracle_${step}`,
-                  "x-segment-start-ms": "0",
-                  "x-segment-end-ms": String(op.minutes * 60_000),
-                },
+          const result = await call<{ error?: { code: string } }>(
+            app,
+            "PUT",
+            `/v1/recordings/rec_oracle_usage_${step}/segments/0`,
+            {
+              token,
+              bindings,
+              raw: new Uint8Array([step + 1]),
+              headers: {
+                "x-local-digest": `sha256_oracle_${step}`,
+                "x-segment-start-ms": "0",
+                "x-segment-end-ms": String(op.minutes * 60_000),
               },
-            );
-            const expected = model.spend(op.minutes);
-            expect(result.status, JSON.stringify({ step, op })).toBe(expected ? 200 : 429);
-            if (!expected) expect(result.body.error?.code).toBe("quota_exceeded");
-          } else {
-            const original = TERM_ORIGINALS[op.index];
-            if (original === undefined) throw new Error("模型缺少詞");
-            if (op.kind === "remember") {
-              const replacement = `${TERM_REPLACEMENTS[op.index]}${op.variant === 0 ? "" : "-v2"}`;
-              const response = await call(app, "POST", "/v1/terms", {
-                token,
-                json: { terms: [{ original, replacement }] },
-              });
-              expect(response.status).toBe(200);
-              model.remember(original, replacement);
-            } else {
-              const response = await call(app, "POST", "/v1/terms/forget", { token, json: { original } });
-              expect(response.status).toBe(200);
-              model.forget(original);
-            }
-          }
-
-          const terms = await call<{ terms?: { original: string; replacement: string }[] }>(app, "GET", "/v1/terms", {
-            token,
-          });
-          const usage = await quotaUsage();
-          const projection = JSON.stringify({
-            audioMs: usage.audioMs,
-            terms: (terms.body.terms ?? [])
-              .map((term) => [term.original, term.replacement])
-              .sort(([left], [right]) => (String(left) < String(right) ? -1 : 1)),
-          });
-          expect(projection, `第 ${step} 步後不一致（${op.kind}）`).toBe(model.projection());
+            },
+          );
+          const expected = model.spend(op.minutes);
+          expect(result.status, JSON.stringify({ step, op })).toBe(expected ? 200 : 429);
+          if (!expected) expect(result.body.error?.code).toBe("quota_exceeded");
         }
+
+        const usage = await quotaUsage();
+        expect(JSON.stringify({ audioMs: usage.audioMs })).toBe(model.projection());
       }),
       { numRuns: 8 },
     );

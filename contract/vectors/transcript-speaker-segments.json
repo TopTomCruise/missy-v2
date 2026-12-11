@@ -1,0 +1,22 @@
+{
+  "name": "speaker-segments-returned-not-stored",
+  "note": "Soniox 的講者分段只在分段上傳的回應裡回手機：時間碼換成整場毫秒（加上第 N 段的偏移），雲端與日誌都不留。",
+  "segment_offset_ms": "600000",
+  "soniox_tokens": [
+    { "text": "我們", "start_ms": 0, "end_ms": 400, "speaker": "1" },
+    { "text": "先用", "start_ms": 420, "end_ms": 800, "speaker": "1" },
+    { "text": "POS。", "start_ms": 820, "end_ms": 1200, "speaker": "1" },
+    { "text": "好，", "start_ms": 1500, "end_ms": 1900, "speaker": "2" },
+    { "text": "下週", "start_ms": 1920, "end_ms": 2300, "speaker": "2" },
+    { "text": "再對。", "start_ms": 2320, "end_ms": 2700, "speaker": "2" }
+  ],
+  "expected_segments": [
+    { "speaker_label": "講者 1", "start_ms": "600000", "end_ms": "601200", "text": "我們先用POS。" },
+    { "speaker_label": "講者 2", "start_ms": "601500", "end_ms": "602700", "text": "好，下週再對。" }
+  ],
+  "expect": {
+    "response_only": true,
+    "stored_in_cloud": false,
+    "logs_include_text": false
+  }
+}

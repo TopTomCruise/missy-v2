@@ -4,7 +4,7 @@ import { createFakeProviders } from "../src/providers/index";
 import { createSonioxSttClient } from "../src/providers/stt";
 import { whitelistedSpecs, ZdrEndpoint } from "../src/providers/zdr";
 import { fakeUpstream, type FakeReply, type RecordedRequest } from "./fake-upstream";
-import { call, makeApp, storageContains, tokenFor, uniqueWorkspace } from "./support";
+import { call, callStatus, makeApp, storageContains, tokenFor, uniqueWorkspace } from "./support";
 
 const RECORDING = "rec_qinghe_20261211";
 const API_KEY = "test-key-do-not-log-not-a-real-key";
@@ -12,12 +12,6 @@ const API_KEY = "test-key-do-not-log-not-a-real-key";
 interface TermJson {
   original: string;
   replacement: string;
-  rememberedAt?: string;
-}
-
-interface TermListJson {
-  workspaceId: string;
-  terms?: TermJson[];
 }
 
 function sonioxEndpoint(): ZdrEndpoint {
@@ -47,11 +41,12 @@ function appWithSoniox(fetchImpl: typeof fetch) {
   });
 }
 
-/** 契約沒有承諾清單順序；比對前自己排序。 */
-function termsOf(body: TermListJson): TermJson[] {
-  return (body.terms ?? [])
-    .map((term) => ({ original: term.original, replacement: term.replacement }))
-    .sort((left, right) => (left.original < right.original ? -1 : 1));
+/** 手機把 RememberedTerms 轉成 base64url(JSON) 放進標頭；Workers 沒有 Buffer，用 btoa。 */
+function termsHeader(terms: readonly TermJson[]): string {
+  const bytes = new TextEncoder().encode(JSON.stringify({ terms }));
+  let binary = "";
+  for (const byte of bytes) binary += String.fromCharCode(byte);
+  return btoa(binary).replaceAll("+", "-").replaceAll("/", "_").replace(/=+$/, "");
 }
 
 const vectorModules = import.meta.glob("../../contract/vectors/remembered-terms-context.json", {
@@ -66,31 +61,44 @@ function rememberedTermsVector(): Record<string, unknown> {
   return vector;
 }
 
-describe("記住的詞", () => {
-  it("契約向量重放：詞彙清單直接變成 Soniox context.terms", async () => {
+describe("記住的詞（只存在手機）", () => {
+  it("契約向量重放：上傳標頭直接變成 Soniox context.terms，雲端不存清單", async () => {
     const vector = rememberedTermsVector();
-    const terms = vector["terms"] as { original: string; replacement: string }[];
+    const terms = vector["terms"] as TermJson[];
     const expectBlock = vector["expect"] as { context_terms: string[] };
     const sttRequest = vector["stt_request"] as { language_hints: string[]; context: { terms: string[] } };
 
     const upstream = fakeUpstream(sonioxReplies);
     const app = appWithSoniox(upstream.fetch);
-    const token = await tokenFor(uniqueWorkspace());
+    const workspace = uniqueWorkspace();
+    const token = await tokenFor(workspace);
 
-    const added = await call<TermListJson>(app, "POST", "/v1/terms", { token, json: { terms } });
-    expect(added.status).toBe(200);
-    expect(termsOf(added.body).map((term) => term.replacement)).toEqual(expectBlock.context_terms);
-
-    const uploaded = await call(app, "PUT", `/v1/recordings/${RECORDING}/segments/0`, {
-      token,
-      raw: new Uint8Array([9, 9, 9]),
-      headers: {
-        "x-local-digest": "sha256_vector_terms",
-        "x-segment-start-ms": "0",
-        "x-segment-end-ms": "600000",
-      },
+    const logs: string[] = [];
+    const spy = vi.spyOn(console, "log").mockImplementation((line: unknown) => {
+      logs.push(String(line));
     });
+    let uploaded;
+    try {
+      uploaded = await call<{ text: string | null; segment: { state: string }; segments: unknown[] }>(
+        app,
+        "PUT",
+        `/v1/recordings/${RECORDING}/segments/0`,
+        {
+          token,
+          raw: new Uint8Array([9, 9, 9]),
+          headers: {
+            "x-local-digest": "sha256_vector_terms",
+            "x-segment-start-ms": "0",
+            "x-segment-end-ms": "600000",
+            "x-remembered-terms": termsHeader(terms),
+          },
+        },
+      );
+    } finally {
+      spy.mockRestore();
+    }
     expect(uploaded.status).toBe(200);
+    expect(uploaded.body.text).toBe("門市的欄位要再對一次");
 
     // 向量檔描述的請求形狀與真 client 送出的一致（語言、辨識、分離、context）。
     expect(sttRequest.language_hints).toEqual(["zh", "en"]);
@@ -106,132 +114,87 @@ describe("記住的詞", () => {
     expect(body.enable_language_identification).toBe(true);
     expect(body.enable_speaker_diarization).toBe(true);
     expect(body.context.terms).toEqual(expectBlock.context_terms);
-    // 向量要求：取回後刪轉寫與檔案，逐字稿不進雲端。
-    expect(upstream.requests.some((request) => request.method === "DELETE" && request.path === "/v1/transcriptions/tr_terms")).toBe(true);
-    expect(upstream.requests.some((request) => request.method === "DELETE" && request.path === "/v1/files/file_terms")).toBe(true);
-  });
 
-  it("新增、覆蓋同一個原詞、忘掉；清單是 workspace 層級", async () => {
-    const app = makeApp();
-    const workspace = uniqueWorkspace();
-    const other = uniqueWorkspace();
-    const token = await tokenFor(workspace);
-    const otherToken = await tokenFor(other);
-
-    const added = await call<TermListJson>(app, "POST", "/v1/terms", {
-      token,
-      json: {
-        terms: [
-          { original: "九一APP", replacement: "91APP" },
-          { original: "歐卡", replacement: "Ocard" },
-        ],
-      },
-    });
-    expect(added.status).toBe(200);
-    expect(termsOf(added.body)).toEqual([
-      { original: "九一APP", replacement: "91APP" },
-      { original: "歐卡", replacement: "Ocard" },
-    ]);
-    expect(added.body.workspaceId).toBe(workspace);
-
-    // 同一個原詞重送（例如重試）只覆蓋，不會長出第二列。
-    const updated = await call<TermListJson>(app, "POST", "/v1/terms", {
-      token,
-      json: { terms: [{ original: "九一APP", replacement: "91APP 股份有限公司" }] },
-    });
-    expect(termsOf(updated.body)).toEqual([
-      { original: "九一APP", replacement: "91APP 股份有限公司" },
-      { original: "歐卡", replacement: "Ocard" },
-    ]);
-
-    const forgotten = await call<TermListJson>(app, "POST", "/v1/terms/forget", {
-      token,
-      json: { original: "歐卡" },
-    });
-    expect(termsOf(forgotten.body)).toEqual([{ original: "九一APP", replacement: "91APP 股份有限公司" }]);
-
-    // 另一個 workspace 看不到，也不能被這裡的清單影響。
-    const foreign = await call<TermListJson>(app, "GET", "/v1/terms", { token: otherToken });
-    expect(termsOf(foreign.body)).toEqual([]);
-  });
-
-  it("詞的長度與空值會被擋下（不是默默存一個沒用的提示）", async () => {
-    const app = makeApp();
-    const token = await tokenFor(uniqueWorkspace());
-    const empty = await call<{ error: { code: string } }>(app, "POST", "/v1/terms", {
-      token,
-      json: { terms: [{ original: "  ", replacement: "91APP" }] },
-    });
-    const tooLong = await call<{ error: { code: string } }>(app, "POST", "/v1/terms", {
-      token,
-      json: { terms: [{ original: "九".repeat(41), replacement: "91APP" }] },
-    });
-    const noTerms = await call<{ error: { code: string } }>(app, "POST", "/v1/terms", { token, json: { terms: [] } });
-    expect(empty.status).toBe(400);
-    expect(tooLong.status).toBe(400);
-    expect(noTerms.status).toBe(400);
-  });
-
-  it("轉寫時把記住的詞放進 Soniox context，取回後刪轉寫與檔案；逐字稿不落地", async () => {
-    const upstream = fakeUpstream(sonioxReplies);
-    const app = appWithSoniox(upstream.fetch);
-    const workspace = uniqueWorkspace();
-    const token = await tokenFor(workspace);
-
-    await call<TermListJson>(app, "POST", "/v1/terms", {
-      token,
-      json: {
-        terms: [
-          { original: "九一APP", replacement: "91APP" },
-          { original: "歐卡", replacement: "Ocard" },
-        ],
-      },
-    });
-
-    const logs: string[] = [];
-    const spy = vi.spyOn(console, "log").mockImplementation((line: unknown) => {
-      logs.push(String(line));
-    });
-    let uploaded: Awaited<ReturnType<typeof call<{ text: string | null; segment: { state: string } }>>>;
-    try {
-      uploaded = await call<{ text: string | null; segment: { state: string } }>(
-        app,
-        "PUT",
-        `/v1/recordings/${RECORDING}/segments/0`,
-        {
-          token,
-          raw: new Uint8Array([1, 2, 3, 4]),
-          headers: {
-            "x-local-digest": "sha256_terms_seg_0",
-            "x-segment-start-ms": "0",
-            "x-segment-end-ms": "600000",
-          },
-        },
-      );
-    } finally {
-      spy.mockRestore();
-    }
-
-    // 結構化日誌只有 request／cleanup 分類：沒有逐字稿、沒有金鑰。
-    expect(logs.join("\n")).not.toContain("門市的欄位要再對一次");
+    // 詞彙是這次請求的輸入，不是雲端的資料：DO 裡沒有詞，日誌也沒有。
+    expect(await storageContains(workspace, "91APP")).toBe(false);
+    expect(await storageContains(workspace, "Ocard")).toBe(false);
+    expect(await storageContains(workspace, "九一APP")).toBe(false);
+    expect(logs.join("\n")).not.toContain("91APP");
     expect(logs.join("\n")).not.toContain(API_KEY);
-    expect(uploaded.status).toBe(200);
-    expect(uploaded.body.segment.state).toBe("SEGMENT_STATE_TRANSCRIBED");
-    expect(uploaded.body.text).toBe("門市的欄位要再對一次");
 
-    const created = upstream.requests.find((request) => request.method === "POST" && request.path === "/v1/transcriptions");
-    const body = JSON.parse(created?.body ?? "{}") as { context?: { terms?: string[] } };
-    expect(body.context?.terms).toEqual(["91APP", "Ocard"]);
-    // 取回後一定發出刪轉寫與刪檔。
+    // 取回後刪轉寫與檔案，逐字稿不進雲端。
     expect(
       upstream.requests
         .filter((request) => request.method === "DELETE")
         .map((request) => request.path)
         .sort(),
     ).toEqual(["/v1/files/file_terms", "/v1/transcriptions/tr_terms"]);
-
-    // 雲端只留詞（設定），不留逐字稿或音訊。
-    expect(await storageContains(workspace, "91APP")).toBe(true);
     expect(await storageContains(workspace, "門市的欄位要再對一次")).toBe(false);
+  });
+
+  it("沒帶標頭就不送 context.terms；同一段重送不呼叫 STT、也不補送詞", async () => {
+    const upstream = fakeUpstream(sonioxReplies);
+    const app = appWithSoniox(upstream.fetch);
+    const token = await tokenFor(uniqueWorkspace());
+    const headers = {
+      "x-local-digest": "sha256_terms_replay",
+      "x-segment-start-ms": "0",
+      "x-segment-end-ms": "600000",
+    };
+
+    const first = await call(app, "PUT", `/v1/recordings/${RECORDING}/segments/0`, {
+      token,
+      raw: new Uint8Array([1, 2, 3]),
+      headers,
+    });
+    expect(first.status).toBe(200);
+    const created = upstream.requests.find((request) => request.method === "POST" && request.path === "/v1/transcriptions");
+    expect(JSON.parse(created?.body ?? "{}")).not.toHaveProperty("context");
+
+    const requestsBefore = upstream.requests.length;
+    const replay = await call<{ text: string | null }>(app, "PUT", `/v1/recordings/${RECORDING}/segments/0`, {
+      token,
+      raw: new Uint8Array([1, 2, 3]),
+      headers: { ...headers, "x-remembered-terms": termsHeader([{ original: "歐卡", replacement: "Ocard" }]) },
+    });
+    expect(replay.status).toBe(200);
+    expect(replay.body.text).toBeNull();
+    expect(upstream.requests.length).toBe(requestsBefore);
+  });
+
+  it("標頭格式、數量與長度會被擋下，且不會偷偷呼叫上游", async () => {
+    const upstream = fakeUpstream(sonioxReplies);
+    const app = appWithSoniox(upstream.fetch);
+    const token = await tokenFor(uniqueWorkspace());
+    const put = (encoded: string) =>
+      call<{ error: { code: string } }>(app, "PUT", `/v1/recordings/${RECORDING}/segments/0`, {
+        token,
+        raw: new Uint8Array([1]),
+        headers: {
+          "x-local-digest": "sha256_terms_bad",
+          "x-segment-start-ms": "0",
+          "x-segment-end-ms": "1000",
+          "x-remembered-terms": encoded,
+        },
+      });
+
+    expect((await put("!!!not-base64url!!!")).status).toBe(400);
+    expect((await put(termsHeader([{ original: "九".repeat(41), replacement: "91APP" }]))).status).toBe(400);
+    expect((await put(termsHeader([{ original: "  ", replacement: "91APP" }]))).status).toBe(400);
+    expect((await put(termsHeader([{ original: "九一APP", replacement: "九".repeat(41) }]))).status).toBe(400);
+    const tooMany = Array.from({ length: 1001 }, (_value, index) => ({
+      original: `原詞${index}`,
+      replacement: `正確${index}`,
+    }));
+    expect((await put(termsHeader(tooMany))).status).toBe(400);
+    expect(upstream.requests.length).toBe(0);
+  });
+
+  it("舊的 /v1/terms 路由已移除（詞彙不是雲端資料）", async () => {
+    const app = makeApp();
+    const token = await tokenFor(uniqueWorkspace());
+    expect(await callStatus(app, "GET", "/v1/terms", { token })).toBe(404);
+    expect(await callStatus(app, "POST", "/v1/terms", { token })).toBe(404);
+    expect(await callStatus(app, "POST", "/v1/terms/forget", { token })).toBe(404);
   });
 });
