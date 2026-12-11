@@ -12,5 +12,5 @@ class_name = "WorkspaceDO"
 tag = "v1"
 new_sqlite_classes = ["WorkspaceDO"]
 
-[vars]
-ENV = "local"
+# 刻意不放 [vars]：ENV 只來自本機 .dev.vars 或測試的 miniflare bindings。
+# 部署時若忘了設 ENV，"local" 不會自動出現，/v1/dev/session 因此維持關閉（fail closed）。

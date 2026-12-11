@@ -47,6 +47,18 @@ interface TokenClaims {
 const TOKEN_VERSION = "m1";
 const encoder = new TextEncoder();
 
+/**
+ * 密鑰最短長度。少於這個長度（含未設定時的空字串）一律視為設定錯誤：
+ * HMAC 金鑰太短等於可被離線暴力破解，寧可整條認證 fail closed，也不能用弱金鑰繼續簽。
+ */
+export const MIN_SECRET_LENGTH = 32;
+
+function assertSigningSecret(secret: string): void {
+  if (typeof secret !== "string" || secret.length < MIN_SECRET_LENGTH) {
+    throw new ApiError("internal", `伺服器設定錯誤：DEV_TOKEN_SECRET 未設定或短於 ${MIN_SECRET_LENGTH} 字元`, { status: 500 });
+  }
+}
+
 function base64UrlEncode(bytes: Uint8Array): string {
   let binary = "";
   for (const byte of bytes) binary += String.fromCharCode(byte);
@@ -88,6 +100,7 @@ export async function signSessionToken(
   claims: { workspaceId: WorkspaceIdType; deviceId?: DeviceIdType | null; ttlSeconds?: number },
   nowSeconds: number = Math.floor(Date.now() / 1000),
 ): Promise<string> {
+  assertSigningSecret(secret);
   const payload: TokenClaims = {
     wid: claims.workspaceId,
     ...(claims.deviceId ? { did: claims.deviceId } : {}),
@@ -100,6 +113,7 @@ export async function signSessionToken(
 }
 
 export async function verifySessionToken(secret: string, token: string, nowSeconds: number): Promise<VerifiedSession> {
+  assertSigningSecret(secret);
   const parts = token.split(".");
   if (parts.length !== 3 || parts[0] !== TOKEN_VERSION) throw ApiError.unauthorized("session token 格式不正確");
   const body = parts[1] ?? "";

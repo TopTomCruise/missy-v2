@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { createFakeProviders } from "../src/providers/index";
 import { FIXED_DRAFT_PLAN } from "../src/providers/llm";
-import { signSessionToken } from "../src/auth";
+import { signSessionToken, verifySessionToken, MIN_SECRET_LENGTH } from "../src/auth";
 import { WorkspaceId } from "../src/ids";
 import {
   BRAND_QINGHE,
@@ -115,6 +115,59 @@ describe("濫用測試", () => {
     });
     const response = await app.fetch(request, stagingEnv as typeof env);
     expect(response.status).toBe(404);
+  });
+
+  it("ENV 未設定時 /v1/dev/session 維持關閉（不靠 wrangler.toml 的預設值）", async () => {
+    const app = makeApp();
+    const envWithoutEnv = { ...env } as Record<string, unknown>;
+    delete envWithoutEnv["ENV"];
+    const request = new Request("https://missy.test/v1/dev/session", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ workspaceId: "ws_qinghe" }),
+    });
+
+    const response = await app.fetch(request, envWithoutEnv as unknown as typeof env);
+    expect(response.status).toBe(404);
+    expect(await response.text()).not.toContain("m1.");
+  });
+
+  it("密鑰未設定或太短時，簽發與驗證一律拒絕", async () => {
+    const app = makeApp();
+    const workspace = uniqueWorkspace();
+    const workspaceId = WorkspaceId.parse(workspace);
+    if (!workspaceId) throw new Error("測試 workspace id 不合法");
+    const signedWithGoodSecret = await signSessionToken(SECRET, { workspaceId });
+    expect(SECRET.length).toBeGreaterThanOrEqual(MIN_SECRET_LENGTH);
+    expect(MIN_SECRET_LENGTH).toBe(32);
+
+    for (const secret of ["", "short-secret"]) {
+      const broken = { ...env, DEV_TOKEN_SECRET: secret } as typeof env;
+      const verification = await app.fetch(
+        new Request("https://missy.test/v1/drafts/draft_x", {
+          headers: { authorization: `Bearer ${signedWithGoodSecret}` },
+        }),
+        broken,
+      );
+      expect([401, 500]).toContain(verification.status);
+
+      const issued = await app.fetch(
+        new Request("https://missy.test/v1/dev/session", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ workspaceId: "ws_qinghe" }),
+        }),
+        broken,
+      );
+      expect(issued.status).toBe(500);
+      expect(await issued.text()).not.toContain("m1.");
+    }
+
+    // 直接呼叫也一樣：不能靠繞過路由另開入口用弱密鑰繼續簽。
+    await expect(signSessionToken("", { workspaceId })).rejects.toThrow(/DEV_TOKEN_SECRET/);
+    await expect(verifySessionToken("short", signedWithGoodSecret, Math.floor(Date.now() / 1000))).rejects.toThrow(
+      /DEV_TOKEN_SECRET/,
+    );
   });
 
   it("逐字稿裡的提示詞注入不會造成任何未授權變更或寄送", async () => {

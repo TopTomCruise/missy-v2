@@ -6,8 +6,8 @@ export default defineConfig({
     cloudflareTest({
       wrangler: { configPath: "./wrangler.toml" },
       miniflare: {
-        // 測試用固定密鑰；正式 dev token 密鑰只放本機 .dev.vars（不進版控）。
-        bindings: { DEV_TOKEN_SECRET: "test-secret-do-not-use-anywhere-else" },
+        // 測試用固定密鑰與 ENV：正式環境的 ENV 只來自部署設定，不寫在 wrangler.toml。
+        bindings: { ENV: "local", DEV_TOKEN_SECRET: "test-secret-do-not-use-anywhere-else" },
       },
     }),
   ],
