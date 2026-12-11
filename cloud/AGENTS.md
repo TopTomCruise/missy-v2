@@ -19,3 +19,5 @@
 
 ## 4. 屬性定律與濫用驗證（`*.oracle.test.ts`）
 - 核心業務轉移、同步冪等、跨租戶隔離與硬閘門，皆須配備純記憶體獨立參考模型＋`fast-check` 隨機序列轟炸＋濫用測試集（注入攻擊、跨租戶竄改、超時重試冪等）。
+- oracle 住 `cloud/oracle/`、跑在 Node：`npm run cloud:verify:oracle`（`npm test` 只掃 `cloud/test/`，兩套互不干擾）。
+- 每條 law 必附「改壞→紅燈」紀錄；沒有紅燈紀錄的 law 視為文件，一律刪除。

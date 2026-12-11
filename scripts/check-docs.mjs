@@ -56,7 +56,12 @@ for (const file of files) {
   if (path.toLowerCase().endsWith('.adr.md')) failures.push(`禁止檔案 ${path}：不建 *.adr.md。`);
 }
 
-const markdown = files.filter((file) => file.toLowerCase().endsWith('.md')).map(rel).sort();
+// `.agents/skills/` 是 vendored 的第三方技能（由 skills-lock.json 以 ref ＋ hash pin 住），不是 repo 散文，不列入預算。
+const VENDORED_SKILL_PREFIX = '.agents/skills/';
+const markdown = files
+  .map(rel)
+  .filter((path) => path.toLowerCase().endsWith('.md') && !path.startsWith(VENDORED_SKILL_PREFIX))
+  .sort();
 const actual = new Map(markdown.map((path) => [path, bytes(join(ROOT, path))]));
 
 let budget;

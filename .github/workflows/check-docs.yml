@@ -61,3 +61,5 @@ jobs:
       - run: npm run cloud:typecheck
       - run: npm run cloud:lint
       - run: npm run cloud:test
+      # oracle 跑在 Node（需要 node:async_hooks）；沒進 CI 的 law 等於沒人守。
+      - run: npm run cloud:verify:oracle

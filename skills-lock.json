@@ -1,0 +1,26 @@
+{
+  "version": 1,
+  "skills": {
+    "principle-prove-it-works": {
+      "source": "backnotprop/pstack",
+      "ref": "67d4f267d4a4c346d75fdfea0a00d278f00f7fbd",
+      "sourceType": "github",
+      "skillPath": "skills/principle-prove-it-works/SKILL.md",
+      "computedHash": "c995408ecad9431b772e6b5d3e35f75ba3bbfcc5b8f5340d1f1b573e93e27c25"
+    },
+    "principle-test-behavior-not-implementation": {
+      "source": "backnotprop/pstack",
+      "ref": "67d4f267d4a4c346d75fdfea0a00d278f00f7fbd",
+      "sourceType": "github",
+      "skillPath": "skills/principle-test-behavior-not-implementation/SKILL.md",
+      "computedHash": "92fbd80bee2881e65880bbd76356ace201db5026823af07d5c0db661048a1b75"
+    },
+    "typescript-best-practices": {
+      "source": "backnotprop/pstack",
+      "ref": "67d4f267d4a4c346d75fdfea0a00d278f00f7fbd",
+      "sourceType": "github",
+      "skillPath": "skills/typescript-best-practices/SKILL.md",
+      "computedHash": "911d2ef697bf05426d19472c5c22b07996c927d8d3b296efc82b0745eb15fe70"
+    }
+  }
+}
