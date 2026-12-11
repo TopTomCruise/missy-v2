@@ -9,7 +9,7 @@ import { uniqueWorkspace } from "./support";
  * 先把表全刪、回到 v1 的形狀，塞一列舊資料，再跑最新遷移確認資料升級而不是被重建。
  */
 describe("WorkspaceDO 結構遷移", () => {
-  it("v1 → v2 會補上 ownership_json 並保留舊資料", async () => {
+  it("v1 → 最新版會補上 ownership_json 與記住的詞表，並保留舊資料", async () => {
     const workspace = uniqueWorkspace();
     const stub = env.WORKSPACE.get(env.WORKSPACE.idFromName(workspace));
 
@@ -43,7 +43,8 @@ describe("WorkspaceDO 結構遷移", () => {
         revision: number;
         ownership_json: string;
       };
-      return { atV1, atLatest, row };
+      const termTable = sql.exec("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'remembered_term'").toArray();
+      return { atV1, atLatest, row, termTable };
     });
 
     expect(result.atV1).toBe(1);
@@ -51,7 +52,8 @@ describe("WorkspaceDO 結構遷移", () => {
     expect(result.row.subject).toBe("舊版主旨");
     expect(result.row.revision).toBe(3);
     expect(result.row.ownership_json).toBe("[]");
-    expect(migrationVersions()).toEqual([1, 2]);
+    expect(result.termTable.length).toBe(1);
+    expect(migrationVersions()).toEqual([1, 2, 3]);
   });
 
   it("重跑遷移是冪等的（不會重複建表或掉版本）", async () => {

@@ -8,9 +8,11 @@ import { SegmentState } from "../../contract/gen/ts/missy/v2/transcription_pb.js
 
 import { contextFrom, requireBearerToken, signSessionToken, verifySessionToken } from "./auth";
 import type { WorkspaceContext } from "./auth";
+import { DIRECTORY_OBJECT_NAME } from "./directory-do";
 import { Ephemeral } from "./ephemeral";
-import type { Env } from "./env";
+import { DEFAULT_AUDIO_MINUTES_PER_DAY, DEFAULT_LLM_TOKENS_PER_DAY, positiveInt, type Env } from "./env";
 import { ApiError, errorBody, toApiError, type ErrorClass } from "./errors";
+import { googleJwksFromNetwork, verifyGoogleIdToken, workspaceForGoogleAccount, type GoogleVerifier } from "./google";
 import {
   BrandId,
   DeviceId,
@@ -22,7 +24,8 @@ import {
   type TraceId,
 } from "./ids";
 import { logRequest, type RouteName } from "./log";
-import { createFakeProviders, type Providers } from "./providers/index";
+import { createProviders, type Providers } from "./providers/index";
+import { whitelistedSpecs } from "./providers/zdr";
 
 type AppEnv = {
   Bindings: Env;
@@ -35,11 +38,16 @@ type AppEnv = {
 };
 
 export interface AppDeps {
-  /** 供應商只有假的；測試可以注入失敗／延遲／腳本化輸出。 */
-  readonly providers: Providers;
+  /** 測試注入假供應商；留空就用 `.dev.vars` 的正式供應商（Soniox／opendesign）。 */
+  readonly providers?: Providers;
   /** 時間來源；測試要固定時間或配額日就換掉它。 */
   readonly now: () => number;
+  /** Google 驗簽來源；測試注入自建 JWKS 與 client ID，不連 Google。 */
+  readonly google?: GoogleVerifier;
 }
+
+/** 模組層 JWKS 快取：同一個 isolate 內的登入不必每次抓 Google 憑證。 */
+const GOOGLE_JWKS = googleJwksFromNetwork();
 
 const FIELD_BY_NAME: Record<string, LetterField> = {
   subject: LetterField.SUBJECT,
@@ -85,9 +93,11 @@ function mapSummarizeFailure(failure: SummarizeFailure): ApiError {
 
 export function createApp(overrides: Partial<AppDeps> = {}): Hono<AppEnv> {
   const deps: AppDeps = {
-    providers: overrides.providers ?? createFakeProviders(),
+    ...(overrides.providers === undefined ? {} : { providers: overrides.providers }),
     now: overrides.now ?? (() => Date.now()),
+    ...(overrides.google === undefined ? {} : { google: overrides.google }),
   };
+  const providersFor = (env: Env): Providers => deps.providers ?? createProviders(env);
   const app = new Hono<AppEnv>();
 
   app.use("*", async (c, next) => {
@@ -121,7 +131,8 @@ export function createApp(overrides: Partial<AppDeps> = {}): Hono<AppEnv> {
   /** 驗簽後才建 `WorkspaceContext`：路由拿不到裸 workspaceId。 */
   const authenticate = async (c: Context<AppEnv>, next: () => Promise<void>): Promise<void> => {
     const path = new URL(c.req.url).pathname;
-    if (path.startsWith("/v1/dev/")) {
+    // 登入端點自己驗證憑證（Google ID token／本機 dev token），不吃 Bearer session。
+    if (path.startsWith("/v1/dev/") || path.startsWith("/v1/auth/")) {
       await next();
       return;
     }
@@ -137,13 +148,41 @@ export function createApp(overrides: Partial<AppDeps> = {}): Hono<AppEnv> {
     const ctx = workspace(c);
     return c.env.WORKSPACE.get(c.env.WORKSPACE.idFromName(ctx.workspaceId));
   };
+  const directoryObject = (c: Context<AppEnv>) =>
+    c.env.DIRECTORY.get(c.env.DIRECTORY.idFromName(DIRECTORY_OBJECT_NAME));
 
-  app.get("/healthz", (c) => jsonResponse({ ok: true }, 200));
+  /** 全域每日上限（不是每 workspace）：跨租戶累計，超過回現有 429 信封。 */
+  const spendQuota = async (c: Context<AppEnv>, spend: { audioMs: number; tokens: number }): Promise<void> => {
+    const result = await directoryObject(c).spend({
+      audioMs: spend.audioMs,
+      tokens: spend.tokens,
+      audioLimitMs: positiveInt(c.env.AUDIO_MINUTES_PER_DAY, DEFAULT_AUDIO_MINUTES_PER_DAY) * 60_000,
+      tokenLimit: positiveInt(c.env.LLM_TOKENS_PER_DAY, DEFAULT_LLM_TOKENS_PER_DAY),
+      nowMs: deps.now(),
+    });
+    if (!result.ok) throw ApiError.quota(result.details);
+  };
+
+  // 只回白名單與信任等級（zdr／owner-accepted-risk）；沒有任何金鑰或客戶內容。
+  app.get("/healthz", (c) =>
+    jsonResponse(
+      {
+        ok: true,
+        providers: whitelistedSpecs().map((spec) => ({
+          kind: spec.kind,
+          endpoint: spec.endpoint,
+          model: spec.model,
+          region: spec.region,
+          trust: spec.trust,
+        })),
+      },
+      200,
+    ),
+  );
 
   /**
    * 本機開發用登入：只發 HMAC dev token，`ENV !== "local"` 一律 404。
-   * TODO(Tom)：正式登入還沒定案（Google OAuth／Apple／信箱連結？），
-   * 這裡不自行發明流程；定案後換掉這條路由與 `authenticate()` 的 token 解析即可。
+   * 正式登入在 `/v1/auth/google`（Tom 2026-12-11 定案）；這條只在 local 保留，兩者簽的是同一種 token。
    */
   app.post("/v1/dev/session", async (c) => {
     c.set("route", "dev_session");
@@ -161,6 +200,49 @@ export function createApp(overrides: Partial<AppDeps> = {}): Hono<AppEnv> {
       ...(ttl === undefined ? {} : { ttlSeconds: ttl }),
     });
     return jsonResponse({ token }, 200);
+  });
+
+  /**
+   * Google 登入：手機送 Google ID token → 驗簽（JWKS、aud、iss、exp、email_verified）
+   * → 對應到 workspace → 發 Missy 自己的 session token（沿用同一組 HMAC）。
+   * 一個 Google 帳號＝一個 workspace，首次登入就建立；sub 決定 workspace，重登入必得同一個。
+   */
+  app.post("/v1/auth/google", async (c) => {
+    c.set("route", "google_session");
+    const body = (await c.req.json()) as Record<string, unknown>;
+    const rawToken = body["idToken"] ?? body["id_token"];
+    if (typeof rawToken !== "string" || rawToken.length === 0) throw ApiError.badRequest("缺少 Google ID token");
+    const deviceIdRaw = body["deviceId"] ?? body["device_id"];
+    const deviceId = deviceIdRaw === undefined ? null : DeviceId.parse(deviceIdRaw);
+    if (deviceIdRaw !== undefined && !deviceId) throw ApiError.badRequest("deviceId 格式不正確（例：device_record_phone）");
+    const verifier: GoogleVerifier = deps.google ?? {
+      clientId: c.env.GOOGLE_OAUTH_CLIENT_ID ?? "",
+      jwks: GOOGLE_JWKS,
+    };
+    const identity = await verifyGoogleIdToken(verifier, rawToken, Math.floor(deps.now() / 1000));
+    const workspaceId = await workspaceForGoogleAccount(identity.subject);
+    const token = await signSessionToken(c.env.DEV_TOKEN_SECRET, { workspaceId, deviceId });
+    return jsonResponse({ token, workspaceId }, 200);
+  });
+
+  // ---------------------------------------------------------------- 記住的詞
+
+  /** workspace 層級、只有詞本身（不含逐字稿）；轉寫時把 replacement 當 Soniox context 提示。 */
+  app.get("/v1/terms", async (c) => {
+    c.set("route", "terms_list");
+    return jsonResponse(JSON.parse(await durableObject(c).listTerms(workspace(c))), 200);
+  });
+
+  app.post("/v1/terms", async (c) => {
+    c.set("route", "terms_upsert");
+    const raw = await bodyText(c);
+    return jsonResponse(JSON.parse(await durableObject(c).upsertTerms(workspace(c), raw)), 200);
+  });
+
+  app.post("/v1/terms/forget", async (c) => {
+    c.set("route", "terms_forget");
+    const raw = await bodyText(c);
+    return jsonResponse(JSON.parse(await durableObject(c).forgetTerm(workspace(c), raw)), 200);
   });
 
   // ---------------------------------------------------------------- 分段上傳轉逐字稿
@@ -202,15 +284,20 @@ export function createApp(overrides: Partial<AppDeps> = {}): Hono<AppEnv> {
     if (bytes.byteLength === 0) throw ApiError.badRequest("音訊片段是空的");
     if (bytes.byteLength > MAX_AUDIO_BYTES) throw new ApiError("bad_request", "單段音訊過大", { status: 413 });
 
-    const quota = await stub.spendQuota(ctx, { audioMs: endMs - startMs, tokens: 0 });
-    if (!quota.ok) throw ApiError.quota(quota.details);
+    // 先把供應商建起來（缺金鑰會是設定錯誤），再扣額度：不讓設定壞掉也吃掉當日分鐘數。
+    const providers = providersFor(c.env);
+    await spendQuota(c, { audioMs: endMs - startMs, tokens: 0 });
+    // 記住的詞只影響提示，不進回應；詞在 DO，正文不在。
+    const hints = await stub.termHints(ctx);
 
-    const result = await deps.providers.stt.transcribe({
+    const result = await providers.stt.transcribe({
       workspaceId: ctx.workspaceId,
+      traceId: c.get("traceId"),
       audio: Ephemeral.seal(bytes),
       index,
       startMs,
       endMs,
+      hints,
     });
     if (!result.ok) {
       const segment = await stub.ingestSegment(ctx, {
@@ -274,10 +361,10 @@ export function createApp(overrides: Partial<AppDeps> = {}): Hono<AppEnv> {
     const existing = await stub.peekDraft(ctx, recordingId);
     if (existing !== null) return jsonResponse(JSON.parse(existing), 200);
 
-    const quota = await stub.spendQuota(ctx, { audioMs: 0, tokens: estimateTokens(transcript) });
-    if (!quota.ok) throw ApiError.quota(quota.details);
+    const providers = providersFor(c.env);
+    await spendQuota(c, { audioMs: 0, tokens: estimateTokens(transcript) });
 
-    const drafted = await deps.providers.llm.draft({
+    const drafted = await providers.llm.draft({
       workspaceId: ctx.workspaceId,
       brandId,
       transcript: Ephemeral.seal(transcript),
@@ -335,10 +422,10 @@ export function createApp(overrides: Partial<AppDeps> = {}): Hono<AppEnv> {
 
     const stub = durableObject(c);
     const snapshot = await stub.readLetterField(ctx, letterId, field, paragraphIndex);
-    const quota = await stub.spendQuota(ctx, { audioMs: 0, tokens: estimateTokens(snapshot.originalText) });
-    if (!quota.ok) throw ApiError.quota(quota.details);
+    const providers = providersFor(c.env);
+    await spendQuota(c, { audioMs: 0, tokens: estimateTokens(snapshot.originalText) });
 
-    const rewritten = await deps.providers.llm.rewrite({
+    const rewritten = await providers.llm.rewrite({
       workspaceId: ctx.workspaceId,
       letterId,
       field: fieldName,

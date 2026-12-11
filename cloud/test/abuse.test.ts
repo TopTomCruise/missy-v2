@@ -22,10 +22,13 @@ import { env } from "cloudflare:test";
 const RECORDING = "rec_qinghe_20261211";
 const SECRET = env.DEV_TOKEN_SECRET;
 
-function flipLastCharacter(token: string): string {
-  const head = token.slice(0, -1);
-  const last = token.slice(-1);
-  return `${head}${last === "A" ? "B" : "A"}`;
+/** 改簽章的第一個字（不是最後一個）：base64url 最後一個字可能只帶被丟棄的補位，翻了也解出同一組位元組。 */
+function flipSignature(token: string): string {
+  const parts = token.split(".");
+  const signature = parts[2] ?? "";
+  if (signature.length === 0) throw new Error("token 少了簽章");
+  parts[2] = `${signature[0] === "A" ? "B" : "A"}${signature.slice(1)}`;
+  return parts.join(".");
 }
 
 describe("濫用測試", () => {
@@ -38,7 +41,7 @@ describe("濫用測試", () => {
     const expired = await signSessionToken(SECRET, { workspaceId, ttlSeconds: -10 });
 
     const missing = await call(app, "GET", `/v1/drafts/draft_x`, {});
-    const tampered = await call(app, "GET", `/v1/drafts/draft_x`, { token: flipLastCharacter(valid) });
+    const tampered = await call(app, "GET", `/v1/drafts/draft_x`, { token: flipSignature(valid) });
     const stale = await call(app, "GET", `/v1/drafts/draft_x`, { token: expired });
 
     expect(missing.status).toBe(401);

@@ -1,0 +1,30 @@
+syntax = "proto3";
+
+package missy.v2;
+
+import "google/protobuf/timestamp.proto";
+
+// 「記住這個詞」（示意稿 D11A／D11W／D11V）在雲端只存詞本身：workspace 層級、不含逐字稿正文。
+// 逐字稿校正的其他狀態（點句就地改、一起改 N 處、改講者、講者改名）留在手機本機，不進契約。
+message RememberedTerm {
+  string workspace_id = 1;
+  string original = 2; // 原本聽到的詞（例：九一APP）
+  string replacement = 3; // 正確的詞（例：91APP）；轉寫時放進 Soniox context 當提示
+  google.protobuf.Timestamp remembered_at = 4;
+}
+
+message RememberedTermList {
+  string workspace_id = 1;
+  repeated RememberedTerm terms = 2;
+}
+
+// 一次新增或更新 1..N 個詞：同一個 original 覆蓋 replacement，重放天然冪等。
+// 沒有 client_mutation_id 與版本鎖：詞彙是 workspace 層級的輕量設定，不是會被 AI 覆蓋的文件。
+message RememberTermsRequest {
+  repeated RememberedTerm terms = 1;
+}
+
+// 只忘掉這個原詞；已改過的逐字稿不動（示意稿 D11E）。
+message ForgetTermRequest {
+  string original = 1;
+}

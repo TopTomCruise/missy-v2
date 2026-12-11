@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it } from "vitest";
 import { SummarizeFailure } from "../../contract/gen/ts/missy/v2/summarization_pb.js";
 import { createFakeProviders } from "../src/providers/index";
 import {
@@ -6,6 +6,7 @@ import {
   call,
   createDraft,
   makeApp,
+  resetGlobalUsage,
   storageContains,
   tokenFor,
   uniqueWorkspace,
@@ -17,6 +18,8 @@ const RECORDING = "rec_qinghe_20261211";
 const NEEDLE = "機密原話-不可落地-9f2c";
 
 describe("會後草稿", () => {
+  // 全域 token 上限跨測試累計；每個測試從 0 開始，429 才是這個測試造成的。
+  beforeEach(resetGlobalUsage);
   it("一份草稿同時帶摘要、待查、待辦、兩封信稿與 MEDDIC", async () => {
     const workspace = uniqueWorkspace();
     const app = makeApp();

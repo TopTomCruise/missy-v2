@@ -35,6 +35,7 @@ import {
   SourceAvailabilitySchema,
 } from "../gen/ts/missy/v2/local_source_pb.js";
 import { DraftSchema } from "../gen/ts/missy/v2/draft_pb.js";
+import { RememberedTermListSchema } from "../gen/ts/missy/v2/terminology_pb.js";
 
 const VECTOR_DIR = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "vectors");
 const files = readdirSync(VECTOR_DIR).filter((file) => file.endsWith(".json")).sort();
@@ -212,4 +213,35 @@ test("只有日期的期限，序列化後不帶時刻", () => {
   assert.equal("dueAt" in (json.due ?? {}), false, "序列化後不能冒出 dueAt");
   assert.equal(JSON.stringify(json).includes("09:00"), false, "不能硬塞早上九點");
   assert.equal(vector.expect.reminder_time_in_contract, false);
+});
+
+test("記住的詞只存 workspace 層級的詞，轉寫時進 context.terms", () => {
+  const vector = read("remembered-terms-context.json");
+  const list = fromJson(RememberedTermListSchema, {
+    workspace_id: "ws_qinghe",
+    terms: vector.terms,
+  });
+  const request = vector.stt_request as {
+    language_hints: string[];
+    enable_language_identification: boolean;
+    enable_speaker_diarization: boolean;
+    context: { terms: string[] };
+  };
+
+  assert.deepEqual(
+    list.terms.map((term) => term.replacement),
+    vector.expect.context_terms,
+    "送 Soniox 的提示是正確的詞",
+  );
+  assert.deepEqual(request.language_hints, ["zh", "en"]);
+  assert.equal(request.enable_language_identification, true);
+  assert.equal(request.enable_speaker_diarization, true);
+  assert.deepEqual(request.context.terms, vector.expect.context_terms);
+  assert.equal(vector.expect.transcript_in_cloud, false, "逐字稿正文不進雲端");
+  assert.equal(vector.expect.delete_transcription_after_fetch, true);
+  assert.equal(vector.expect.delete_file_after_fetch, true);
+  // 詞彙只有原詞與正確的詞，沒有逐字稿、句子或時間碼欄位。
+  for (const term of list.terms) {
+    assert.deepEqual(Object.keys(term).sort(), ["$typeName", "original", "rememberedAt", "replacement", "workspaceId"]);
+  }
 });

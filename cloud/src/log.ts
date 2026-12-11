@@ -10,7 +10,11 @@ import type { TraceId, WorkspaceId } from "./ids";
  */
 export type RouteName =
   | "health"
+  | "google_session"
   | "dev_session"
+  | "terms_list"
+  | "terms_upsert"
+  | "terms_forget"
   | "segment_put"
   | "transcription_get"
   | "draft_create"
@@ -38,5 +42,24 @@ export interface LogEvent {
 }
 
 export function logRequest(event: LogEvent): void {
+  console.log(JSON.stringify(event));
+}
+
+/**
+ * 上游刪除失敗的專用事件。逐字稿與音訊取回後必須刪掉才符合「上游不留」，
+ * 刪不掉不能只吞掉錯誤：這裡留下資源種類、次數與狀態碼，但不含任何內容或金鑰。
+ */
+export interface UpstreamCleanupEvent {
+  readonly evt: "upstream_cleanup";
+  readonly traceId: TraceId;
+  readonly workspaceId: WorkspaceId;
+  readonly upstream: "soniox";
+  readonly resource: "transcription" | "file";
+  readonly status: number | null;
+  readonly attempts: number;
+  readonly errorClass: "delete_failed";
+}
+
+export function logUpstreamCleanup(event: UpstreamCleanupEvent): void {
   console.log(JSON.stringify(event));
 }

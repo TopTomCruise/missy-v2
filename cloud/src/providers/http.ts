@@ -1,0 +1,77 @@
+/**
+ * 上游 HTTP 的共同規則：一定有逾時，只重試「重送安全且可能自己好」的失敗。
+ *
+ * 為什麼集中在這裡：真供應商（Soniox／opendesign）與 Google JWKS 都是外呼，
+ * 逾時與重試若不統一，某一個 client 就會沒有上限地卡住或無限重試。
+ * `fetch` 只允許出現在這個目錄與 google.ts（見 scripts/checkRules.mjs）。
+ */
+export type FetchOutcome =
+  | { readonly ok: true; readonly response: Response; readonly attempts: number }
+  | { readonly ok: false; readonly failure: "timeout" | "network"; readonly attempts: number };
+
+export interface RetryPolicy {
+  /** 單次嘗試的逾時；逾時就 abort，不讓請求掛到平台極限。 */
+  readonly timeoutMs: number;
+  /** 總嘗試次數（1 = 不重試）；上限 3，避免一個 524 吃掉整個請求預算。 */
+  readonly attempts: number;
+  readonly retryDelayMs: number;
+}
+
+/** 524 是 Cloudflare 對「上游想太久」的回應，跟 5xx 一樣屬於可重試。 */
+const RETRYABLE_STATUS: ReadonlySet<number> = new Set([429, 500, 502, 503, 504, 524]);
+
+export function isRetryableStatus(status: number): boolean {
+  return RETRYABLE_STATUS.has(status);
+}
+
+function sleep(ms: number): Promise<void> {
+  return ms <= 0 ? Promise.resolve() : new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+export async function upstreamFetch(
+  fetchImpl: typeof fetch,
+  url: string,
+  init: RequestInit,
+  policy: RetryPolicy,
+): Promise<FetchOutcome> {
+  const attempts = Math.max(1, Math.min(3, Math.trunc(policy.attempts)));
+  let failure: "timeout" | "network" = "network";
+  for (let attempt = 1; attempt <= attempts; attempt++) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), Math.max(1, policy.timeoutMs));
+    try {
+      const response = await fetchImpl(url, { ...init, signal: controller.signal });
+      if (isRetryableStatus(response.status) && attempt < attempts) {
+        // 先釋放失敗回應的 body，否則 workerd 會保留整段上游內容。
+        await response.body?.cancel();
+        await sleep(policy.retryDelayMs * attempt);
+        continue;
+      }
+      return { ok: true, response, attempts: attempt };
+    } catch {
+      failure = controller.signal.aborted ? "timeout" : "network";
+      if (attempt < attempts) await sleep(policy.retryDelayMs * attempt);
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+  return { ok: false, failure, attempts };
+}
+
+/** 讀 JSON 但不信任形狀：呼叫端一律再驗一次（`unknown`，不用 any）。 */
+export async function readJson(response: Response): Promise<unknown> {
+  try {
+    return (await response.json()) as unknown;
+  } catch {
+    return null;
+  }
+}
+
+export function record(value: unknown): Record<string, unknown> | null {
+  return typeof value === "object" && value !== null ? (value as Record<string, unknown>) : null;
+}
+
+export function stringField(value: Record<string, unknown>, key: string): string | null {
+  const field = value[key];
+  return typeof field === "string" && field.length > 0 ? field : null;
+}

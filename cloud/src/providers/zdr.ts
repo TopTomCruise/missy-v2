@@ -1,26 +1,44 @@
 /**
- * ZDR（零資料留存）白名單。
+ * STT／LLM 的上游白名單。
  *
- * 規則：STT／LLM client 只能由 `ZdrEndpoint` 建出，而 `ZdrEndpoint` 只能由
- * `approve()` 針對白名單內「endpoint × model × region」三重條件產生。
- * 因此在型別上不可能出現「臨時接一個沒驗證過的供應商」這種寫法。
+ * 規則：client 只能由 `ZdrEndpoint` 建出，而 `ZdrEndpoint` 只能由 `approve()` 針對白名單內
+ * 「endpoint × model × region」三重條件產生。因此在型別上不可能出現「臨時接一個沒驗證過的供應商」。
  *
- * TODO(Tom)：正式 STT／LLM 供應商還沒選。選定後把已確認 ZDR 的
- * endpoint／model／region 由 Tom 逐筆加進 `ZDR_WHITELIST`，不從環境變數讀，
- * 避免部署時用設定繞過白名單。T1 白名單只有假供應商，不會連外。
+ * `trust` 分兩級：
+ * - `zdr`：書面保證不留存，或（Soniox）以「取回後立刻刪轉寫＋刪檔」執行不留承諾。
+ * - `owner-accepted-risk`：沒有零留存保證，由 Tom 於 2026-12-11 明確接受風險（ARCHITECTURE 4 的例外）。
+ * 兩級都能建 client；差別只在 `/healthz` 與日誌要說清楚是哪一種，不是執行期分支。
  */
 export type ProviderKind = "stt" | "llm";
+
+export type ProviderTrust = "zdr" | "owner-accepted-risk";
 
 export interface ZdrSpec {
   readonly kind: ProviderKind;
   readonly endpoint: string;
   readonly model: string;
   readonly region: string;
+  readonly trust: ProviderTrust;
 }
 
 const ZDR_WHITELIST: readonly ZdrSpec[] = [
-  { kind: "stt", endpoint: "https://zdr.invalid/fake-stt", model: "fake-stt-1", region: "local" },
-  { kind: "llm", endpoint: "https://zdr.invalid/fake-llm", model: "fake-llm-1", region: "local" },
+  {
+    kind: "stt",
+    endpoint: "https://api.soniox.com",
+    model: "stt-async-v6",
+    // Tom 的 Soniox 帳號在美國區；EU 是 api.eu.soniox.com，換區必須改這一行。
+    region: "us",
+    // Soniox 沒有零留存開關（最長 30 天自動刪除），不留是靠 stt.ts 取回後立刻刪轉寫與檔案執行。
+    trust: "zdr",
+  },
+  {
+    kind: "llm",
+    endpoint: "https://amr-link.open-design.ai/v1",
+    model: "deepseek-v4.1-flash",
+    region: "us",
+    // Tom 2026-12-11 接受 opendesign 不保證上游不留存；只准出現在這裡，不得默默改成 zdr。
+    trust: "owner-accepted-risk",
+  },
 ];
 
 export class ZdrEndpoint {
@@ -28,12 +46,14 @@ export class ZdrEndpoint {
   readonly endpoint: string;
   readonly model: string;
   readonly region: string;
+  readonly trust: ProviderTrust;
 
   private constructor(spec: ZdrSpec) {
     this.kind = spec.kind;
     this.endpoint = spec.endpoint;
     this.model = spec.model;
     this.region = spec.region;
+    this.trust = spec.trust;
   }
 
   static approve(spec: ZdrSpec): ZdrEndpoint {

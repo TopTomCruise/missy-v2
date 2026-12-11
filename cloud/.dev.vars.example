@@ -1,7 +1,17 @@
 # 複製成 .dev.vars 再改值；.dev.vars 已被根目錄 .gitignore 擋掉，不要 commit。
-# TODO(Tom)：正式登入（Google OAuth／Apple／信箱連結）還沒定案，這裡只有本機 dev token 密鑰。
-DEV_TOKEN_SECRET=replace-with-a-long-random-string
 ENV=local
-# 以下選填；不填就用程式預設（音訊 240 分鐘／日、LLM 400k tokens／日）。
+# Missy 自己的 session token（HMAC-SHA256）密鑰；Google 驗簽後用它簽 session。
+DEV_TOKEN_SECRET=replace-with-a-long-random-string
+
+# 手機送 Google ID token；雲端驗 Google JWKS 簽章與 aud＝這個 client ID。
+GOOGLE_OAUTH_CLIENT_ID=
+
+# Soniox STT（stt-async-v6，美國區）。只用於本機；CI 用假伺服器，不打真的 API。
+SONIOX_API_KEY=
+
+# opendesign（OpenAI 相容、deepseek-v4.1-flash）。Tom 已接受不保證上游不留存的風險。
+OPENDESIGN_API_KEY=
+
+# 以下選填；不填就用程式預設（全域音訊 240 分鐘／日、LLM 400k tokens／日）。
 # AUDIO_MINUTES_PER_DAY=240
 # LLM_TOKENS_PER_DAY=400000

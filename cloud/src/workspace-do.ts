@@ -49,6 +49,12 @@ import {
   type TranscriptMeta,
 } from "../../contract/gen/ts/missy/v2/transcript_pb.js";
 import {
+  ForgetTermRequestSchema,
+  RememberedTermListSchema,
+  RememberedTermSchema,
+  RememberTermsRequestSchema,
+} from "../../contract/gen/ts/missy/v2/terminology_pb.js";
+import {
   TodoActionKind,
   TodoActionSchema,
   TodoCardSchema,
@@ -59,8 +65,8 @@ import {
 } from "../../contract/gen/ts/missy/v2/todo_pb.js";
 
 import type { WorkspaceContext } from "./auth";
-import { DEFAULT_AUDIO_MINUTES_PER_DAY, DEFAULT_LLM_TOKENS_PER_DAY, positiveInt, type Env } from "./env";
-import { ApiError, type QuotaDetails } from "./errors";
+import type { Env } from "./env";
+import { ApiError } from "./errors";
 import {
   BrandId,
   DraftId,
@@ -84,6 +90,10 @@ import { migrate, type SqlExecutor } from "./migrations";
 import type { DraftPlan, PlanAttachment, PlanRecipient, PlanSourceRef } from "./providers/llm";
 
 type Row = Record<string, unknown>;
+
+/** 示意稿沿用 v0：記住的詞上限 1,000 個，滿了就只改這次。 */
+const MAX_REMEMBERED_TERMS = 1000;
+const MAX_TERM_LENGTH = 40;
 
 /**
  * 手機的版本不會與雲端同步更新，客戶端多帶的新欄位必須被忽略（Additive-only），
@@ -209,13 +219,6 @@ export interface DraftIngestResult {
   readonly created: boolean;
   readonly draftJson: string;
 }
-
-export interface QuotaSpend {
-  readonly audioMs: number;
-  readonly tokens: number;
-}
-
-export type QuotaResult = { readonly ok: true } | { readonly ok: false; readonly details: QuotaDetails };
 
 export interface LetterFieldSnapshot {
   readonly revision: number;
@@ -403,33 +406,94 @@ export class WorkspaceDO extends DurableObject<Env> {
     });
   }
 
-  // ---------------------------------------------------------------- 配額熔斷
+  // ---------------------------------------------------------------- 記住的詞
 
-  async spendQuota(ctx: WorkspaceContext, spend: QuotaSpend): Promise<QuotaResult> {
+  /**
+   * 「記住的詞」是 workspace 層級的輕量資料：只有原詞與正確的詞，沒有逐字稿、句子或時間碼。
+   * 每段轉寫時只把 replacement 當 Soniox context 提示送上游；詞彙是設定，不是會被 AI 覆寫的文件，
+   * 所以沒有 clientMutationId／版本鎖（重放 upsert 天然冪等）。
+   */
+  async listTerms(ctx: WorkspaceContext): Promise<string> {
     this.assertWorkspace(ctx);
-    if (spend.audioMs < 0 || spend.tokens < 0) throw ApiError.badRequest("配額不可為負");
-    const now = new Date();
-    const day = now.toISOString().slice(0, 10);
-    const resetsAt = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + 1)).toISOString();
-    const audioLimit = positiveInt(this.env.AUDIO_MINUTES_PER_DAY, DEFAULT_AUDIO_MINUTES_PER_DAY) * 60_000;
-    const tokenLimit = positiveInt(this.env.LLM_TOKENS_PER_DAY, DEFAULT_LLM_TOKENS_PER_DAY);
-    const row = this.sql().exec("SELECT audio_ms, tokens FROM quota_day WHERE day = ?", day).toArray()[0];
-    const usedAudio = row === undefined ? 0 : num(row, "audio_ms");
-    const usedTokens = row === undefined ? 0 : num(row, "tokens");
-    if (usedAudio + spend.audioMs > audioLimit) {
-      return { ok: false, details: { kind: "audio_minutes", limit: audioLimit, used: usedAudio, resetsAt } };
+    return this.termListJson();
+  }
+
+  async upsertTerms(ctx: WorkspaceContext, raw: string): Promise<string> {
+    this.assertWorkspace(ctx);
+    const request = fromJson(RememberTermsRequestSchema, JSON.parse(raw) as JsonValue, JSON_READ);
+    if (request.terms.length === 0) throw ApiError.badRequest("至少要有一個記住的詞");
+    const cleaned: { original: string; replacement: string }[] = [];
+    for (const term of request.terms) {
+      const original = term.original.trim();
+      const replacement = term.replacement.trim();
+      const originalLength = [...original].length;
+      const replacementLength = [...replacement].length;
+      if (originalLength === 0 || originalLength > MAX_TERM_LENGTH) {
+        throw ApiError.badRequest(`原本聽到的詞長度必須是 1–${MAX_TERM_LENGTH} 字`);
+      }
+      if (replacementLength === 0 || replacementLength > MAX_TERM_LENGTH) {
+        throw ApiError.badRequest(`正確的詞長度必須是 1–${MAX_TERM_LENGTH} 字`);
+      }
+      cleaned.push({ original, replacement });
     }
-    if (usedTokens + spend.tokens > tokenLimit) {
-      return { ok: false, details: { kind: "llm_tokens", limit: tokenLimit, used: usedTokens, resetsAt } };
+
+    const existing = this.sql().exec("SELECT original FROM remembered_term").toArray();
+    const known = new Set(existing.map((row) => text(row, "original")));
+    const additions = cleaned.filter((term) => !known.has(term.original)).length;
+    if (existing.length + additions > MAX_REMEMBERED_TERMS) {
+      throw ApiError.badRequest(`記住的詞最多 ${MAX_REMEMBERED_TERMS} 個`);
     }
-    this.sql().exec(
-      `INSERT INTO quota_day (day, audio_ms, tokens) VALUES (?, ?, ?)
-       ON CONFLICT (day) DO UPDATE SET audio_ms = excluded.audio_ms, tokens = excluded.tokens`,
-      day,
-      usedAudio + spend.audioMs,
-      usedTokens + spend.tokens,
+    const rememberedAt = new Date().toISOString();
+    this.ctx.storage.transactionSync(() => {
+      for (const term of cleaned) {
+        this.sql().exec(
+          `INSERT INTO remembered_term (original, replacement, remembered_at) VALUES (?, ?, ?)
+           ON CONFLICT (original) DO UPDATE SET replacement = excluded.replacement, remembered_at = excluded.remembered_at`,
+          term.original,
+          term.replacement,
+          rememberedAt,
+        );
+      }
+    });
+    return this.termListJson();
+  }
+
+  async forgetTerm(ctx: WorkspaceContext, raw: string): Promise<string> {
+    this.assertWorkspace(ctx);
+    const request = fromJson(ForgetTermRequestSchema, JSON.parse(raw) as JsonValue, JSON_READ);
+    const original = request.original.trim();
+    if (original.length === 0) throw ApiError.badRequest("缺少要忘掉的詞");
+    this.sql().exec("DELETE FROM remembered_term WHERE original = ?", original);
+    return this.termListJson();
+  }
+
+  /** 只給轉寫用的提示：正確的詞。上游 client 再限長、去重。 */
+  async termHints(ctx: WorkspaceContext): Promise<string[]> {
+    this.assertWorkspace(ctx);
+    return this.sql()
+      .exec("SELECT replacement FROM remembered_term ORDER BY remembered_at DESC, original LIMIT 200")
+      .toArray()
+      .map((row) => text(row, "replacement"));
+  }
+
+  private termListJson(): string {
+    const rows = this.sql().exec("SELECT * FROM remembered_term ORDER BY remembered_at, original").toArray();
+    return JSON.stringify(
+      toJson(
+        RememberedTermListSchema,
+        create(RememberedTermListSchema, {
+          workspaceId: this.#workspaceId,
+          terms: rows.map((row) =>
+            create(RememberedTermSchema, {
+              workspaceId: this.#workspaceId,
+              original: text(row, "original"),
+              replacement: text(row, "replacement"),
+              rememberedAt: timestampFromDate(new Date(text(row, "remembered_at"))),
+            }),
+          ),
+        }),
+      ),
     );
-    return { ok: true };
   }
 
   // ---------------------------------------------------------------- 會後草稿

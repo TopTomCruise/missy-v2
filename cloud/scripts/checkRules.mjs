@@ -36,19 +36,28 @@ for (const file of files) {
   }
 
   // 3. Durable Object 不得接收原音或逐字稿正文：Ephemeral 不能跨 RPC 邊界。
-  if (rel === "src/workspace-do.ts" && /Ephemeral/.test(source)) {
+  if ((rel === "src/workspace-do.ts" || rel === "src/directory-do.ts") && /Ephemeral/.test(source)) {
     failures.push(`${rel}: DO 不得引用 Ephemeral（正文只能留在 Worker 記憶體裡）`);
   }
 
-  // 4. T1 不接任何外部 API：供應商只有假的，程式裡不該出現對外 fetch。
-  //    Worker 自己的 `fetch(request, env, ctx)` 入口與 `app.fetch(...)` 不算外呼。
-  const externalFetch = source
-    .split("\n")
-    .filter((line) => /fetch\s*\(/.test(line))
-    .filter((line) => !/^\s*(async\s+)?fetch\s*\(/.test(line))
-    .filter((line) => !line.includes("app.fetch(") && !line.includes("appFetch("));
-  if (externalFetch.length > 0) {
-    failures.push(`${rel}: 出現對外 fetch；T1 只能走 ZDR 白名單的假供應商`);
+  // 4. 對外 fetch 只能出現在白名單 client 與 Google 憑證；其他檔案一律用假供應商或 DO。
+  const fetchAllowed = new Set([
+    // Worker 自己的入口 `fetch(request, env, ctx)` 不是外呼。
+    "src/index.ts",
+    "src/providers/http.ts",
+    "src/providers/stt.ts",
+    "src/providers/opendesign.ts",
+    "src/google.ts",
+  ]);
+  if (/\bfetch(?:Impl)?\s*\(/.test(source) && !fetchAllowed.has(rel)) {
+    failures.push(
+      `${rel}: 出現對外 fetch；外呼只能走 ZDR 白名單 client（providers/http.ts、stt.ts、opendesign.ts、google.ts）`,
+    );
+  }
+
+  // 4a. 上游 endpoint 只能寫在 ZDR 白名單（Google 憑證端點例外），不從環境變數或路由臨時拼。
+  if (/https:\/\//.test(source) && rel !== "src/providers/zdr.ts" && rel !== "src/google.ts") {
+    failures.push(`${rel}: 出現寫死的 URL；endpoint 只准放在 providers/zdr.ts（Google 憑證端點在 google.ts）`);
   }
 
   // 4b. 驗簽後的 session 只能由 auth.ts 產生，其他地方不得自行造一個。
@@ -87,4 +96,4 @@ if (failures.length > 0) {
   for (const failure of failures) console.error(`FAIL ${failure}`);
   process.exit(1);
 }
-console.log(`cloud lint：${files.length} 個檔案通過（無 any、日誌唯讀結構化欄位、DO 無正文、無外部 fetch、無寄送路由）。`);
+console.log(`cloud lint：${files.length} 個檔案通過（無 any、日誌唯讀結構化欄位、DO 無正文、外呼只在白名單、無寄送路由）。`);

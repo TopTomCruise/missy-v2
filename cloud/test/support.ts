@@ -2,6 +2,9 @@ import { createExecutionContext, env, waitOnExecutionContext } from "cloudflare:
 
 import { createApp, type AppDeps } from "../src/app";
 import { signSessionToken } from "../src/auth";
+import { createFakeProviders } from "../src/providers/index";
+import { DIRECTORY_OBJECT_NAME } from "../src/directory-do";
+import type { Env } from "../src/env";
 import { DeviceId, WorkspaceId } from "../src/ids";
 
 export type TestApp = ReturnType<typeof createApp>;
@@ -25,8 +28,9 @@ export function uniqueWorkspace(prefix = "ws_test"): string {
 export const BRAND_QINGHE = "brand_qinghe";
 export const BRAND_OTHER = "brand_other";
 
+/** 測試預設用假供應商（固定輸出、不打外部 API）；要驗真 client 的測試自己注入。 */
 export function makeApp(deps: Partial<AppDeps> = {}): TestApp {
-  return createApp(deps);
+  return createApp({ providers: createFakeProviders(), ...deps });
 }
 
 export async function tokenFor(workspace: string, device: string | null = DEVICE_A, ttlSeconds = 3600): Promise<string> {
@@ -42,6 +46,12 @@ export interface CallOptions {
   readonly json?: unknown;
   readonly raw?: Uint8Array;
   readonly headers?: Record<string, string>;
+  /** 單一請求覆寫綁定（例如把全域上限調小），不動其他測試共用的 env。 */
+  readonly bindings?: Partial<Env>;
+}
+
+function bindingsOf(options: CallOptions): typeof env {
+  return options.bindings === undefined ? env : ({ ...env, ...options.bindings } as typeof env);
 }
 
 export interface CallResult<T> {
@@ -66,7 +76,7 @@ export async function call<T = Record<string, unknown>>(
   }
   const request = new Request(`https://missy.test${path}`, { method, headers, ...(body === undefined ? {} : { body }) });
   const ctx = createExecutionContext();
-  const response = await app.fetch(request, env, ctx);
+  const response = await app.fetch(request, bindingsOf(options), ctx);
   await waitOnExecutionContext(ctx);
   const text = await response.text();
   let parsed: unknown;
@@ -89,7 +99,7 @@ export async function callStatus(
   if (options.token !== undefined) headers.set("authorization", `Bearer ${options.token}`);
   const request = new Request(`https://missy.test${path}`, { method, headers });
   const ctx = createExecutionContext();
-  const response = await app.fetch(request, env, ctx);
+  const response = await app.fetch(request, bindingsOf(options), ctx);
   await waitOnExecutionContext(ctx);
   return response.status;
 }
@@ -208,6 +218,15 @@ export async function createDraft(
   return result.body;
 }
 
+/** 全域計數跨測試累計（同一個測試檔共用 DO storage）；配額測試前先歸零才可重現。 */
+export async function resetGlobalUsage(): Promise<void> {
+  const { runInDurableObject } = await import("cloudflare:test");
+  const stub = env.DIRECTORY.get(env.DIRECTORY.idFromName(DIRECTORY_OBJECT_NAME));
+  await runInDurableObject(stub, (_instance, state) => {
+    state.storage.sql.exec("DELETE FROM quota_day");
+  });
+}
+
 /** 掃描這個 workspace 的 DO SQLite 全部表，確認敏感正文沒有落地。 */
 export async function storageContains(workspace: string, needle: string): Promise<boolean> {
   const { runInDurableObject } = await import("cloudflare:test");
@@ -224,10 +243,10 @@ export async function storageContains(workspace: string, needle: string): Promis
   });
 }
 
-/** 讀出當日配額用量，確認重送不會重複扣。 */
-export async function quotaUsage(workspace: string): Promise<{ audioMs: number; tokens: number }> {
+/** 讀出當日全域用量（DirectoryDO），確認重送不會重複扣。 */
+export async function quotaUsage(): Promise<{ audioMs: number; tokens: number }> {
   const { runInDurableObject } = await import("cloudflare:test");
-  const stub = env.WORKSPACE.get(env.WORKSPACE.idFromName(workspace));
+  const stub = env.DIRECTORY.get(env.DIRECTORY.idFromName(DIRECTORY_OBJECT_NAME));
   return runInDurableObject(stub, (_instance, state) => {
     const row = state.storage.sql.exec("SELECT audio_ms, tokens FROM quota_day").toArray()[0] as
       | { audio_ms: number; tokens: number }

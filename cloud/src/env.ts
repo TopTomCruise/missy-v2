@@ -1,16 +1,26 @@
+import type { DirectoryDO } from "./directory-do";
 import type { WorkspaceDO } from "./workspace-do";
 
 /**
  * 綁定與設定的唯一來源。`ENV` 只用來區分本機模擬與（未來）正式環境；
- * T1 只允許 `local`，其他值一律不啟用 dev 端點。
+ * T1 只允許 `local`，其他值一律不啟用 dev 端點（Google 登入不受此限）。
  */
 export interface Bindings {
   readonly WORKSPACE: DurableObjectNamespace<WorkspaceDO>;
+  /** 全域每日用量計數（音訊分鐘與 LLM token），跨 workspace 累計。 */
+  readonly DIRECTORY: DurableObjectNamespace<DirectoryDO>;
   readonly ENV: string;
+  /** Missy 自己的 session token（HMAC）密鑰；Google 驗簽後用它發 token。 */
   readonly DEV_TOKEN_SECRET: string;
-  /** 每 Workspace 每日音訊分鐘上限；留空用預設值。 */
+  /** Google OAuth client ID；ID token 的 `aud` 必須等於它。 */
+  readonly GOOGLE_OAUTH_CLIENT_ID?: string;
+  /** Soniox STT（stt-async-v6）；只從 `.dev.vars` 讀，不進版控。 */
+  readonly SONIOX_API_KEY?: string;
+  /** opendesign（OpenAI 相容）；只從 `.dev.vars` 讀，且接受 Tom 已接受的風險。 */
+  readonly OPENDESIGN_API_KEY?: string;
+  /** 整個服務每日音訊分鐘上限（不是每 workspace）；留空用預設值。 */
   readonly AUDIO_MINUTES_PER_DAY?: string;
-  /** 每 Workspace 每日 LLM token 上限；留空用預設值。 */
+  /** 整個服務每日 LLM token 上限（不是每 workspace）；留空用預設值。 */
   readonly LLM_TOKENS_PER_DAY?: string;
 }
 

@@ -7,6 +7,7 @@
   "scripts": {
     "cloud:typecheck": "npm run typecheck --workspace cloud",
     "cloud:lint": "npm run lint --workspace cloud",
-    "cloud:test": "npm run test --workspace cloud"
+    "cloud:test": "npm run test --workspace cloud",
+    "cloud:smoke": "node cloud/scripts/smoke.mjs"
   }
 }

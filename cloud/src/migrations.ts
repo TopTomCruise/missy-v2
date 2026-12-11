@@ -13,7 +13,7 @@ export interface SqlExecutor {
   exec(query: string, ...bindings: (string | number | null)[]): SqlCursor;
 }
 
-export const SCHEMA_VERSION = 2;
+export const SCHEMA_VERSION = 3;
 
 interface Migration {
   readonly version: number;
@@ -148,6 +148,8 @@ const V1: readonly string[] = [
      device_id TEXT,
      started_at TEXT NOT NULL
    )`,
+  // 舊的「每 workspace」每日配額表。上限已改成全域（DirectoryDO），這張表只留給既有 DO，
+  // 不再讀寫；不刪表是因為舊租戶的資料庫不能靠「改舊遷移」升級（cloud/AGENTS.md §3）。
   `CREATE TABLE quota_day (
      day TEXT PRIMARY KEY,
      audio_ms INTEGER NOT NULL,
@@ -159,9 +161,19 @@ const V2: readonly string[] = [
   `ALTER TABLE letter ADD COLUMN ownership_json TEXT NOT NULL DEFAULT '[]'`,
 ];
 
+// v3：記住的詞（workspace 層級、只有詞本身，不含逐字稿正文）。
+const V3: readonly string[] = [
+  `CREATE TABLE remembered_term (
+     original TEXT PRIMARY KEY,
+     replacement TEXT NOT NULL,
+     remembered_at TEXT NOT NULL
+   )`,
+];
+
 const MIGRATIONS: readonly Migration[] = [
   { version: 1, statements: V1 },
   { version: 2, statements: V2 },
+  { version: 3, statements: V3 },
 ];
 
 /** 版本號存在自家的表，不用 `PRAGMA user_version`（DO SQLite 對它回 SQLITE_AUTH）。 */

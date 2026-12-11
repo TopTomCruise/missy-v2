@@ -6,7 +6,7 @@ import { createFakeProviders } from "../src/providers/index";
 import { createFakeLlmClient, FIXED_DRAFT_PLAN } from "../src/providers/llm";
 import { createFakeSttClient } from "../src/providers/stt";
 import { whitelistedSpecs, ZdrEndpoint } from "../src/providers/zdr";
-import { WorkspaceId } from "../src/ids";
+import { TraceId, WorkspaceId } from "../src/ids";
 
 const STT_SPEC = whitelistedSpecs().find((spec) => spec.kind === "stt");
 const LLM_SPEC = whitelistedSpecs().find((spec) => spec.kind === "llm");
@@ -24,14 +24,18 @@ function llmEndpoint(): ZdrEndpoint {
 describe("供應商介面與 ZDR 白名單", () => {
   it("只有白名單內的 endpoint／model／region 能建出 client", () => {
     expect(sttEndpoint().kind).toBe("stt");
+    // 兩種信任等級都能建 client，但型別上分得出來：STT 走刪除保證，LLM 是 Tom 接受的風險。
+    expect(sttEndpoint().trust).toBe("zdr");
+    expect(llmEndpoint().trust).toBe("owner-accepted-risk");
+    expect(llmEndpoint().model).toBe("deepseek-v4.1-flash");
     expect(() =>
-      ZdrEndpoint.approve({ kind: "stt", endpoint: "https://api.openai.com/v1/audio", model: "whisper-1", region: "us" }),
+      ZdrEndpoint.approve({ kind: "stt", endpoint: "https://api.openai.com/v1/audio", model: "whisper-1", region: "us", trust: "zdr" }),
     ).toThrow(/ZDR/);
     expect(() =>
-      ZdrEndpoint.approve({ kind: "stt", endpoint: "https://zdr.invalid/fake-stt", model: "gpt-4o", region: "local" }),
+      ZdrEndpoint.approve({ kind: "stt", endpoint: "https://api.soniox.com", model: "gpt-4o", region: "us", trust: "zdr" }),
     ).toThrow(/ZDR/);
     expect(() =>
-      ZdrEndpoint.approve({ kind: "stt", endpoint: "https://zdr.invalid/fake-stt", model: "fake-stt-1", region: "eu" }),
+      ZdrEndpoint.approve({ kind: "stt", endpoint: "https://api.soniox.com", model: "stt-async-v6", region: "eu", trust: "zdr" }),
     ).toThrow(/ZDR/);
     // kind 不符不能拿來建另一種 client。
     expect(() => createFakeSttClient(llmEndpoint())).toThrow(/kind=stt/);
@@ -43,10 +47,12 @@ describe("供應商介面與 ZDR 白名單", () => {
     const startedAt = Date.now();
     const result = await client.transcribe({
       workspaceId: WorkspaceId.parse("ws_qinghe") as NonNullable<ReturnType<typeof WorkspaceId.parse>>,
+      traceId: TraceId.trust("trace_provider_test"),
       audio: Ephemeral.seal(new Uint8Array([1, 2, 3])),
       index: 0,
       startMs: 0,
       endMs: 600_000,
+      hints: ["91APP"],
     });
 
     expect(Date.now() - startedAt).toBeGreaterThanOrEqual(25);
@@ -56,10 +62,12 @@ describe("供應商介面與 ZDR 白名單", () => {
     const failing = createFakeSttClient(sttEndpoint(), { failure: TranscriptionFailure.AUDIO_UNREADABLE });
     const failed = await failing.transcribe({
       workspaceId: WorkspaceId.parse("ws_qinghe") as NonNullable<ReturnType<typeof WorkspaceId.parse>>,
+      traceId: TraceId.trust("trace_provider_test"),
       audio: Ephemeral.seal(new Uint8Array([1])),
       index: 0,
       startMs: 0,
       endMs: 1,
+      hints: [],
     });
     expect(failed.ok).toBe(false);
     if (!failed.ok) expect(failed.failure).toBe(TranscriptionFailure.AUDIO_UNREADABLE);

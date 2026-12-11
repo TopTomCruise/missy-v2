@@ -1,7 +1,17 @@
-import { describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it } from "vitest";
 import { TranscriptionFailure } from "../../contract/gen/ts/missy/v2/transcription_pb.js";
 import { createFakeProviders } from "../src/providers/index";
-import { call, callStatus, makeApp, quotaUsage, storageContains, tokenFor, uniqueWorkspace, uploadSegments } from "./support";
+import {
+  call,
+  callStatus,
+  makeApp,
+  quotaUsage,
+  resetGlobalUsage,
+  storageContains,
+  tokenFor,
+  uniqueWorkspace,
+  uploadSegments,
+} from "./support";
 
 const RECORDING = "rec_qinghe_20261211";
 
@@ -10,6 +20,8 @@ function audioWith(marker: string): Uint8Array {
 }
 
 describe("分段上傳轉逐字稿", () => {
+  // 全域配額跨測試累計；每個測試從 0 開始才驗得出「重送不重複扣」。
+  beforeEach(resetGlobalUsage);
   it("每段上傳回傳逐字結果，進度只存狀態不存正文", async () => {
     const workspace = uniqueWorkspace();
     const app = makeApp();
@@ -83,7 +95,7 @@ describe("分段上傳轉逐字稿", () => {
     expect(first.body.text).toContain("假 STT");
     expect(replay.body.text).toBeNull();
     expect(replay.body.segment.attempts ?? 0).toBe(0);
-    expect((await quotaUsage(workspace)).audioMs).toBe(600_000);
+    expect((await quotaUsage()).audioMs).toBe(600_000);
   });
 
   it("STT 失敗會記成 C3 的白話錯誤，重試只累加嘗試次數", async () => {
@@ -128,22 +140,23 @@ describe("分段上傳轉逐字稿", () => {
     expect(third.body.segment.attempts).toBe(2);
   });
 
-  it("超過每日音訊分鐘上限回 429 與明確配額資訊", async () => {
+  it("超過全域每日音訊分鐘上限回 429 與明確配額資訊", async () => {
     const workspace = uniqueWorkspace();
     const app = makeApp();
     const token = await tokenFor(workspace);
-    await uploadSegments(app, token, "rec_qinghe_quota", 1);
-    const tooLong = await call<{ error: { code: string; details: { kind: string } } }>(
+    // 把全域上限調成 1 分鐘，送一段 2 分鐘：額度資訊要說得出是哪一種、上限與已用量。
+    const tooLong = await call<{ error: { code: string; details: { kind: string; limit: number; used: number } } }>(
       app,
       "PUT",
-      `/v1/recordings/${RECORDING}/segments/1`,
+      `/v1/recordings/${RECORDING}/segments/0`,
       {
         token,
         raw: audioWith("quota"),
+        bindings: { AUDIO_MINUTES_PER_DAY: "1" },
         headers: {
           "x-local-digest": "sha256_seg_quota",
-          "x-segment-start-ms": "600000",
-          "x-segment-end-ms": String(600_000 + 240 * 60_000),
+          "x-segment-start-ms": "0",
+          "x-segment-end-ms": String(2 * 60_000),
         },
       },
     );
@@ -151,6 +164,8 @@ describe("分段上傳轉逐字稿", () => {
     expect(tooLong.status).toBe(429);
     expect(tooLong.body.error.code).toBe("quota_exceeded");
     expect(tooLong.body.error.details.kind).toBe("audio_minutes");
+    expect(tooLong.body.error.details.limit).toBe(60_000);
+    expect(tooLong.body.error.details.used).toBe(0);
   });
 
   it("逐字稿裡的提示詞注入只會被當成資料，不會變成任何變更", async () => {

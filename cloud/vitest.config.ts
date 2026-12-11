@@ -7,7 +7,13 @@ export default defineConfig({
       wrangler: { configPath: "./wrangler.toml" },
       miniflare: {
         // 測試用固定密鑰與 ENV：正式環境的 ENV 只來自部署設定，不寫在 wrangler.toml。
-        bindings: { ENV: "local", DEV_TOKEN_SECRET: "test-secret-do-not-use-anywhere-else" },
+        bindings: {
+          ENV: "local",
+          DEV_TOKEN_SECRET: "test-secret-do-not-use-anywhere-else",
+          // 音訊上限是全域計數：同一個測試檔共用 DO storage，若不調高，幾十段上傳就會撞到
+          // 正式預設（240 分鐘）而讓不相關的測試紅掉。配額測試自己用 bindings 覆寫成小值。
+          AUDIO_MINUTES_PER_DAY: "100000",
+        },
       },
     }),
   ],

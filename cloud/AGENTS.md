@@ -10,7 +10,7 @@
 ## 2. 薄 Harness、防提示詞注入與上游零留存（ZDR）
 - **Thin Harness & Untrusted Input Isolation**：客戶來信、逐字稿與名片文字一律標記為不可信資料區段，與系統指令隔離；高風險與不可逆工具（外寄、刪除、授權變更）由確定性程式碼查驗人類簽章回執，模型文字與 Prompt Injection 無法繞過。
 - **Ephemeral Audio/Transcript & ZDR**：會中串流音訊與完整逐字原話以不可序列化至永久儲存的 `Ephemeral` 容器處理，轉出提詞與結構化筆記後即刻釋放；上游 STT/LLM client 只能由已驗證 ZDR 的 endpoint／model／區域白名單建構。
-- **Per-Workspace Cost & Loop Breakers**：每個 Workspace 實作每日 Token／音訊分鐘數上限與單次 Agent 迴圈最大步數熔斷，超限優雅降級並回報明確狀態碼。
+- **Cost & Loop Breakers**：每日 Token／音訊分鐘數為全域上限（`DirectoryDO` 跨租戶累計），單輪迴圈步數按 Workspace 設上限；超限即降級回狀態碼。
 
 ## 3. 資料庫遷移、零個資觀測與環境隔離
 - **Schema Migration & Rollback**：所有雲端 SQLite（DO / D1）表結構變更必附向前遷移腳本與舊資料升級測試，禁止無遷移直接改表。
