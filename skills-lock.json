@@ -15,13 +15,6 @@
       "skillPath": "skills/principle-test-behavior-not-implementation/SKILL.md",
       "computedHash": "92fbd80bee2881e65880bbd76356ace201db5026823af07d5c0db661048a1b75"
     },
-    "tdd": {
-      "source": "backnotprop/pstack",
-      "ref": "67d4f267d4a4c346d75fdfea0a00d278f00f7fbd",
-      "sourceType": "github",
-      "skillPath": "skills/tdd/SKILL.md",
-      "computedHash": "a81183ba7da5121ff0948fa09acd40e2a8081799f1d1419b8dfc0dbd0f621068"
-    },
     "typescript-best-practices": {
       "source": "backnotprop/pstack",
       "ref": "67d4f267d4a4c346d75fdfea0a00d278f00f7fbd",
