@@ -37,13 +37,12 @@ android {
     }
 
     buildTypes {
-        // TODO(Tom) release 網址：local.properties 的 missy.cloudBaseUrlRelease；未設定時刻意用不可解析的網域，避免正式包默默打本機。
         debug {
             buildConfigField("String", "CLOUD_BASE_URL", "\"${localProperty("missy.cloudBaseUrl", "http://localhost:8787")}\"")
         }
         release {
             isMinifyEnabled = false
-            buildConfigField("String", "CLOUD_BASE_URL", "\"${localProperty("missy.cloudBaseUrlRelease", "https://app.example.invalid")}\"")
+            buildConfigField("String", "CLOUD_BASE_URL", "\"${localProperty("missy.cloudBaseUrlRelease", "https://missy-cloud-staging.shared-fund-line-bot.workers.dev")}\"")
         }
     }
 

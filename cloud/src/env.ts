@@ -25,7 +25,7 @@ export interface Bindings {
 }
 
 declare global {
-  // 讓 `cloudflare:test` / `cloudflare:workers` 的 `Cloudflare.Env` 與 wrangler 綁定一致。
+  // 讓 `cloudflare:test` / `cloudflare:workers` 的 `Cloudflare.Env` 與 Worker 綁定一致。
   namespace Cloudflare {
     interface Env extends Bindings {}
   }

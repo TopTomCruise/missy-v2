@@ -17,6 +17,7 @@ local.properties
 node_modules/
 dist/
 .wrangler/
+.cloudflare/
 coverage/
 *.tsbuildinfo
 

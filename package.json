@@ -9,6 +9,9 @@
     "cloud:lint": "npm run lint --workspace cloud",
     "cloud:test": "npm run test --workspace cloud",
     "cloud:verify:oracle": "npm run verify:oracle --workspace cloud",
+    "cloud:dev": "npm run dev --workspace cloud --",
+    "cloud:build:staging": "npm run build:staging --workspace cloud --",
+    "cloud:deploy:staging": "npm run deploy:staging --workspace cloud --",
     "cloud:smoke": "node cloud/scripts/smoke.mjs"
   }
 }

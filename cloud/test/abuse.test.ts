@@ -120,7 +120,7 @@ describe("濫用測試", () => {
     expect(response.status).toBe(404);
   });
 
-  it("ENV 未設定時 /v1/dev/session 維持關閉（不靠 wrangler.toml 的預設值）", async () => {
+  it("ENV 未設定時 /v1/dev/session 維持關閉", async () => {
     const app = makeApp();
     const envWithoutEnv = { ...env } as Record<string, unknown>;
     delete envWithoutEnv["ENV"];

@@ -4,9 +4,9 @@ import { cloudflareTest } from "@cloudflare/vitest-plugin";
 export default defineConfig({
   plugins: [
     cloudflareTest({
-      wrangler: { configPath: "./wrangler.toml" },
+      config: true,
       miniflare: {
-        // 測試用固定密鑰與 ENV：正式環境的 ENV 只來自部署設定，不寫在 wrangler.toml。
+        // Vitest 的模擬環境使用固定測試值，部署環境使用 cloudflare.config.ts 的 staging 設定。
         bindings: {
           ENV: "local",
           DEV_TOKEN_SECRET: "test-secret-do-not-use-anywhere-else",
