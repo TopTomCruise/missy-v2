@@ -1,10 +1,17 @@
 {
-  "AGENTS.md": 1587,
+  "AGENTS.md": 1676,
   "ARCHITECTURE.md": 3536,
+  "CLAUDE.md": 44,
+  "DESIGN-PRINCIPLES.md": 10517,
   "DESIGN.md": 19639,
   "README.md": 1939,
-  "android/AGENTS.md": 2469,
+  "android/AGENTS.md": 2546,
+  "android/CLAUDE.md": 11,
   "cloud/AGENTS.md": 2679,
+  "cloud/CLAUDE.md": 11,
   "contract/AGENTS.md": 2887,
+  "contract/CLAUDE.md": 11,
+  "design/AGENTS.md": 447,
+  "design/CLAUDE.md": 11,
   "design/plan-a-mock/README.md": 7816
 }
