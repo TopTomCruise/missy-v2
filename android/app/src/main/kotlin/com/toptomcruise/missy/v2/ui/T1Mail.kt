@@ -114,6 +114,7 @@ fun MailTab(ui: T1Ui, draft: DraftView, session: DraftSession, actions: T1Action
         // 寄出中時面板鎖住；底下仍保留凍結稿。
     }
     val mailShape = RoundedCornerShape(MissyRadii.card)
+    val emailCard: @Composable () -> Unit = {
     Column(
         Modifier
             .fillMaxWidth()
@@ -300,6 +301,31 @@ fun MailTab(ui: T1Ui, draft: DraftView, session: DraftSession, actions: T1Action
         } else if (!validRecipients(session.toDraft)) {
             Meta("收件人還沒有 Email，補上才能寄出")
         }
+    }
+    }
+    if (session.edit == null && session.sendStage == null) {
+        SwipeCard(
+            rightLabel = "核對寄出",
+            leftLabel = "稍後",
+            onRight = {
+                if (!validRecipients(session.toDraft)) {
+                    actions.notice("收件人還沒有 Email，補上才能寄出")
+                } else if (!ui.sync.online) {
+                    actions.notice("沒有網路，連上網路才能寄出")
+                } else {
+                    session.sendStage = SendStage.Review
+                }
+            },
+            onLeft = { session.notice = NoticeView("信稿移到稍後${NO_BREAK_SPACE}·${NO_BREAK_SPACE}今天 17:00 再提醒") },
+            onLongPress = {
+                session.moreKind = "mail"
+                session.moreId = email.id
+                session.sheet = SheetKind.More
+            },
+            corner = MissyRadii.card,
+        ) { emailCard() }
+    } else {
+        emailCard()
     }
 }
 
