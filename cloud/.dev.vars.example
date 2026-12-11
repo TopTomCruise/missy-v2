@@ -1,0 +1,7 @@
+# 複製成 .dev.vars 再改值；.dev.vars 已被根目錄 .gitignore 擋掉，不要 commit。
+# TODO(Tom)：正式登入（Google OAuth／Apple／信箱連結）還沒定案，這裡只有本機 dev token 密鑰。
+DEV_TOKEN_SECRET=replace-with-a-long-random-string
+ENV=local
+# 以下選填；不填就用程式預設（音訊 240 分鐘／日、LLM 400k tokens／日）。
+# AUDIO_MINUTES_PER_DAY=240
+# LLM_TOKENS_PER_DAY=400000

@@ -1,0 +1,77 @@
+import { describe, expect, it } from "vitest";
+
+import type { WorkspaceContext } from "../src/auth";
+import { Ephemeral } from "../src/ephemeral";
+import { BrandId, ClientMutationId, LetterId, WorkspaceId } from "../src/ids";
+import { logRequest } from "../src/log";
+import type { DraftIngest, SegmentIngest } from "../src/workspace-do";
+
+type NoKey<T, K extends string> = K extends keyof T ? true : false;
+type AssertFalse<T extends false> = T;
+
+/**
+ * 這些斷言在 `tsc` 就會紅，不是執行期測試；檔案裡放一行真的 `it()` 讓它被 vitest 執行。
+ * 任何一條防線被繞過（例如在日誌型別加 `details?: unknown`、或讓正文欄位進 DO），
+ * 這裡就會編譯失敗。
+ */
+type _DraftIngestHasNoTranscript = AssertFalse<NoKey<DraftIngest, "transcript" | "audio" | "text">>;
+type _SegmentIngestHasNoAudio = AssertFalse<NoKey<SegmentIngest, "audio" | "transcript" | "text">>;
+type _LogHasNoDetailsBag = AssertFalse<NoKey<Parameters<typeof logRequest>[0], "details" | "transcript" | "letterBody" | "token" | "contact">>;
+
+const sealed = Ephemeral.seal("完整逐字稿正文");
+const baseLog = {
+  evt: "request" as const,
+  traceId: WorkspaceId.parse("ws_x") as never,
+  workspaceId: WorkspaceId.parse("ws_x"),
+  route: "draft_create" as const,
+  method: "POST",
+  path: "/v1/recordings/rec_x/draft",
+  status: 201,
+  latencyMs: 12,
+  errorClass: "none" as const,
+  audioMs: null,
+  tokens: null,
+};
+
+function typeGuards(): void {
+  // @ts-expect-error 逐字稿正文不能進日誌（型別上沒有這個欄位）
+  logRequest({ ...baseLog, transcript: "客戶說預算在總部" });
+  // @ts-expect-error 信件正文不能進日誌
+  logRequest({ ...baseLog, letterBody: "林經理您好" });
+  // @ts-expect-error session token 不能進日誌
+  logRequest({ ...baseLog, token: "m1.abc.def" });
+  // @ts-expect-error 聯絡人個資不能進日誌
+  logRequest({ ...baseLog, contact: { email: "lin@qinghe.example" } });
+  // @ts-expect-error 沒有 details 逃生門
+  logRequest({ ...baseLog, details: { anything: sealed } });
+  // @ts-expect-error 裸字串不能冒充 workspace id
+  const forged: WorkspaceContext = { workspaceId: "ws_raw", deviceId: null, traceId: baseLog.traceId };
+  void forged;
+  // @ts-expect-error 裸字串不能冒充實體 id
+  const bareLetter: LetterId = "letter_qinghe_email";
+  void bareLetter;
+  // @ts-expect-error Ephemeral 不能當一般字串用
+  const leaked: string = sealed;
+  void leaked;
+}
+
+describe("型別防線", () => {
+  it("typeGuards 只是型別檢查；執行期只驗證 Ephemeral 不能被序列化", () => {
+    void typeGuards;
+    expect(typeof sealed.use((value) => value)).toBe("string");
+    expect(() => JSON.stringify(sealed)).toThrow(/Ephemeral/);
+    expect(() => JSON.stringify({ nested: sealed })).toThrow(/Ephemeral/);
+    // 結構化複製會丟掉私有欄位，正文過不了 DO 邊界。
+    expect(JSON.stringify(structuredClone(sealed))).toBe("{}");
+  });
+
+  it("id 只能由 parse／trust 產生，格式不對就回 null", () => {
+    expect(WorkspaceId.parse("ws_qinghe")).toBe("ws_qinghe");
+    expect(WorkspaceId.parse("qinqhe")).toBeNull();
+    expect(WorkspaceId.parse("ws_")).toBeNull();
+    expect(LetterId.parse("letter_qinghe_email_en")).toBe("letter_qinghe_email_en");
+    expect(BrandId.parse("brand_qinghe")).toBe("brand_qinghe");
+    expect(ClientMutationId.parse("cm_20261211_0001")).toBe("cm_20261211_0001");
+    expect(ClientMutationId.parse("cm 有空格")).toBeNull();
+  });
+});

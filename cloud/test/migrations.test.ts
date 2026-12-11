@@ -1,0 +1,71 @@
+import { env, runInDurableObject } from "cloudflare:test";
+import { describe, expect, it } from "vitest";
+
+import { migrate, migrationVersions, SCHEMA_VERSION, type SqlExecutor } from "../src/migrations";
+import { uniqueWorkspace } from "./support";
+
+/**
+ * 遷移要在真的 DO SQLite 上驗，不是假物件：舊租戶醒來時就是這條路徑。
+ * 先把表全刪、回到 v1 的形狀，塞一列舊資料，再跑最新遷移確認資料升級而不是被重建。
+ */
+describe("WorkspaceDO 結構遷移", () => {
+  it("v1 → v2 會補上 ownership_json 並保留舊資料", async () => {
+    const workspace = uniqueWorkspace();
+    const stub = env.WORKSPACE.get(env.WORKSPACE.idFromName(workspace));
+
+    const result = await runInDurableObject(stub, (_instance, state) => {
+      const sql = state.storage.sql as unknown as SqlExecutor;
+      const tables = sql
+        .exec("SELECT name FROM sqlite_master WHERE type = 'table'")
+        .toArray() as { name: string }[];
+      for (const table of tables) sql.exec(`DROP TABLE "${table.name}"`);
+
+      const atV1 = migrate(sql, 1);
+      sql.exec(
+        `INSERT INTO letter (letter_id, draft_id, channel, subject, revision, to_json, cc_json, bcc_json,
+                             paragraphs_json, attachments_json)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        "letter_old_email",
+        "draft_old",
+        1,
+        "舊版主旨",
+        3,
+        "[]",
+        "[]",
+        "[]",
+        "[]",
+        "[]",
+      );
+
+      const atLatest = migrate(sql);
+      const row = sql.exec("SELECT subject, revision, ownership_json FROM letter WHERE letter_id = ?", "letter_old_email").one() as {
+        subject: string;
+        revision: number;
+        ownership_json: string;
+      };
+      return { atV1, atLatest, row };
+    });
+
+    expect(result.atV1).toBe(1);
+    expect(result.atLatest).toBe(SCHEMA_VERSION);
+    expect(result.row.subject).toBe("舊版主旨");
+    expect(result.row.revision).toBe(3);
+    expect(result.row.ownership_json).toBe("[]");
+    expect(migrationVersions()).toEqual([1, 2]);
+  });
+
+  it("重跑遷移是冪等的（不會重複建表或掉版本）", async () => {
+    const workspace = uniqueWorkspace();
+    const stub = env.WORKSPACE.get(env.WORKSPACE.idFromName(workspace));
+    const versions = await runInDurableObject(stub, (_instance, state) => {
+      const sql = state.storage.sql as unknown as SqlExecutor;
+      const first = migrate(sql);
+      const second = migrate(sql);
+      const rows = sql.exec("SELECT COUNT(*) AS count FROM schema_migration").one() as { count: number };
+      return { first, second, rows: rows.count };
+    });
+    expect(versions.first).toBe(SCHEMA_VERSION);
+    expect(versions.second).toBe(SCHEMA_VERSION);
+    expect(versions.rows).toBe(SCHEMA_VERSION);
+  });
+});

@@ -1,0 +1,1342 @@
+import { DurableObject } from "cloudflare:workers";
+import { create, fromJson, toJson } from "@bufbuild/protobuf";
+import type { JsonValue } from "@bufbuild/protobuf";
+import { TimestampSchema, timestampFromDate } from "@bufbuild/protobuf/wkt";
+
+import { DraftItemKind, DraftSchema, DraftState } from "../../contract/gen/ts/missy/v2/draft_pb.js";
+import {
+  AttachmentEditAction,
+  AttachmentState,
+  FieldOwner,
+  LetterAttachmentEditSchema,
+  LetterChannel,
+  LetterSchema,
+  LetterEditSchema,
+  LetterField,
+  type FieldOwnership,
+  type LetterAttachment,
+  type LetterParagraph,
+  type Recipient,
+  FieldOwnershipSchema,
+  LetterAttachmentSchema,
+  LetterParagraphSchema,
+  RecipientSchema,
+} from "../../contract/gen/ts/missy/v2/letter_pb.js";
+import { LocalSourceRefSchema, type LocalSourceRef } from "../../contract/gen/ts/missy/v2/local_source_pb.js";
+import { FacetEvidenceSchema, FacetEvidenceStatus, MeddicFacetSchema, MeddicFrameworkSchema, type FacetEvidence } from "../../contract/gen/ts/missy/v2/meddic_pb.js";
+import { MutationRefSchema, ReceiptSchema, ReceiptStatus, type MutationRef } from "../../contract/gen/ts/missy/v2/mutation_pb.js";
+import {
+  PendingAnswerKind,
+  PendingAnswerSchema,
+  PendingQuestionSchema,
+  PendingStatus,
+  BrandFactSchema,
+  type PendingQuestion,
+} from "../../contract/gen/ts/missy/v2/pending_pb.js";
+import { SummaryPointSchema, SummarySchema } from "../../contract/gen/ts/missy/v2/summarization_pb.js";
+import { RewriteAsk, SuggestionDecisionKind, SuggestionDecisionSchema, SuggestionOrigin, SuggestionSchema, SuggestionState } from "../../contract/gen/ts/missy/v2/suggestion_pb.js";
+import {
+  SegmentState,
+  TranscriptionFailure,
+  TranscriptionJobSchema,
+  TranscriptionJobState,
+  type RecordingSegment,
+  RecordingSegmentSchema,
+} from "../../contract/gen/ts/missy/v2/transcription_pb.js";
+import {
+  TranscriptCoverage,
+  TranscriptMetaSchema,
+  type TranscriptMeta,
+} from "../../contract/gen/ts/missy/v2/transcript_pb.js";
+import {
+  TodoActionKind,
+  TodoActionSchema,
+  TodoCardSchema,
+  TodoDueSource,
+  TodoDueState,
+  TodoState,
+  type TodoCard,
+} from "../../contract/gen/ts/missy/v2/todo_pb.js";
+
+import type { WorkspaceContext } from "./auth";
+import { DEFAULT_AUDIO_MINUTES_PER_DAY, DEFAULT_LLM_TOKENS_PER_DAY, positiveInt, type Env } from "./env";
+import { ApiError, type QuotaDetails } from "./errors";
+import {
+  BrandId,
+  DraftId,
+  LetterId,
+  PendingId,
+  RecordingId,
+  SuggestionId,
+  TodoId,
+  brandFactIdFor,
+  draftIdFor,
+  evidenceIdFor,
+  isSafeIdPart,
+  letterIdFor,
+  mintSuggestionId,
+  pendingIdFor,
+  todoIdFor,
+  transcriptIdFor,
+  WorkspaceId,
+} from "./ids";
+import { migrate, type SqlExecutor } from "./migrations";
+import type { DraftPlan, PlanAttachment, PlanRecipient, PlanSourceRef } from "./providers/llm";
+
+type Row = Record<string, unknown>;
+
+/**
+ * 手機的版本不會與雲端同步更新，客戶端多帶的新欄位必須被忽略（Additive-only），
+ * 只有型別或列舉值真的認不得時才擋下。
+ */
+const JSON_READ = { ignoreUnknownFields: true } as const;
+
+function num(row: unknown, key: string): number {
+  const value = (row as Row)[key];
+  if (typeof value !== "number") throw new Error(`SQLite 欄位 ${key} 不是整數`);
+  return value;
+}
+
+function text(row: unknown, key: string): string {
+  const value = (row as Row)[key];
+  if (typeof value !== "string") throw new Error(`SQLite 欄位 ${key} 不是字串`);
+  return value;
+}
+
+function maybeNum(row: unknown, key: string): number | null {
+  const value = (row as Row)[key];
+  return typeof value === "number" ? value : null;
+}
+
+function maybeText(row: unknown, key: string): string | null {
+  const value = (row as Row)[key];
+  return typeof value === "string" ? value : null;
+}
+
+function jsonArray(raw: string): JsonValue[] {
+  const parsed = JSON.parse(raw) as JsonValue;
+  if (!Array.isArray(parsed)) throw new Error("SQLite 欄位不是 JSON 陣列");
+  return parsed;
+}
+
+function recipientsFrom(raw: string): Recipient[] {
+  return jsonArray(raw).map((item) => fromJson(RecipientSchema, item));
+}
+
+function paragraphsFrom(raw: string): LetterParagraph[] {
+  return jsonArray(raw).map((item) => fromJson(LetterParagraphSchema, item));
+}
+
+function attachmentsFrom(raw: string): LetterAttachment[] {
+  return jsonArray(raw).map((item) => fromJson(LetterAttachmentSchema, item));
+}
+
+function ownershipFrom(raw: string): FieldOwnership[] {
+  return jsonArray(raw).map((item) => fromJson(FieldOwnershipSchema, item));
+}
+
+function sourceRefFrom(raw: string | null): LocalSourceRef | null {
+  return raw === null ? null : fromJson(LocalSourceRefSchema, JSON.parse(raw) as JsonValue, JSON_READ);
+}
+
+function recipientsJson(recipients: readonly Recipient[]): string {
+  return JSON.stringify(recipients.map((recipient) => toJson(RecipientSchema, recipient)));
+}
+
+function paragraphsJson(paragraphs: readonly LetterParagraph[]): string {
+  return JSON.stringify(paragraphs.map((paragraph) => toJson(LetterParagraphSchema, paragraph)));
+}
+
+function attachmentsJson(attachments: readonly LetterAttachment[]): string {
+  return JSON.stringify(attachments.map((attachment) => toJson(LetterAttachmentSchema, attachment)));
+}
+
+function ownershipJson(ownership: readonly FieldOwnership[]): string {
+  return JSON.stringify(ownership.map((entry) => toJson(FieldOwnershipSchema, entry)));
+}
+
+const LETTER_FIELD_NAME: Record<LetterField, string> = {
+  [LetterField.UNSPECIFIED]: "unspecified",
+  [LetterField.TO]: "to",
+  [LetterField.CC]: "cc",
+  [LetterField.BCC]: "bcc",
+  [LetterField.SUBJECT]: "subject",
+  [LetterField.BODY]: "body",
+  [LetterField.ATTACHMENTS]: "attachments",
+};
+
+/** 把某個欄位標成人改過；同一欄位只留最後一次。 */
+function upsertOwnership(
+  ownership: readonly FieldOwnership[],
+  field: LetterField,
+  revision: number,
+): FieldOwnership[] {
+  const next = ownership.filter((entry) => entry.field !== field);
+  next.push(create(FieldOwnershipSchema, { field, owner: FieldOwner.HUMAN, revision: BigInt(revision) }));
+  return next;
+}
+
+export interface SegmentSnapshot {
+  readonly state: SegmentState;
+  readonly attempts: number;
+}
+
+export interface SegmentIngest {
+  readonly recordingId: RecordingId;
+  readonly index: number;
+  readonly deviceId: string | null;
+  readonly startMs: number;
+  readonly endMs: number;
+  readonly localDigest: string;
+  readonly state: SegmentState;
+  readonly failure: TranscriptionFailure | null;
+  readonly transcribedAt: string | null;
+}
+
+export interface DraftIngest {
+  readonly recordingId: RecordingId;
+  readonly brandId: BrandId;
+  readonly deviceId: string;
+  readonly plan: DraftPlan;
+  readonly durationMs: number;
+  readonly segmentCount: number;
+  readonly missingRanges: readonly { readonly startMs: number; readonly endMs: number }[];
+  readonly completedAt: string;
+}
+
+export interface DraftIngestResult {
+  /** false 代表同一場錄音已有草稿：重放不會產生第二份。 */
+  readonly created: boolean;
+  readonly draftJson: string;
+}
+
+export interface QuotaSpend {
+  readonly audioMs: number;
+  readonly tokens: number;
+}
+
+export type QuotaResult = { readonly ok: true } | { readonly ok: false; readonly details: QuotaDetails };
+
+export interface LetterFieldSnapshot {
+  readonly revision: number;
+  readonly originalText: string;
+}
+
+export interface SuggestionIngest {
+  readonly letterId: LetterId;
+  readonly field: LetterField;
+  readonly paragraphIndex: number;
+  readonly baseRevision: number;
+  readonly origin: SuggestionOrigin;
+  readonly ask: RewriteAsk;
+  readonly proposedText: string;
+  readonly proposedAttachments: readonly PlanAttachment[];
+  readonly proposedRecipients: readonly PlanRecipient[];
+}
+
+interface LetterRow {
+  letterId: LetterId;
+  draftId: DraftId;
+  channel: LetterChannel;
+  subject: string;
+  revision: number;
+  to: Recipient[];
+  cc: Recipient[];
+  bcc: Recipient[];
+  paragraphs: LetterParagraph[];
+  attachments: LetterAttachment[];
+  ownership: FieldOwnership[];
+}
+
+interface SuggestionRow {
+  suggestionId: SuggestionId;
+  letterId: LetterId;
+  field: LetterField;
+  paragraphIndex: number;
+  originalText: string;
+  proposedText: string;
+  proposedAttachments: LetterAttachment[];
+  proposedRecipients: Recipient[];
+  state: SuggestionState;
+  origin: SuggestionOrigin;
+  ask: RewriteAsk;
+  baseRevision: number;
+}
+
+/**
+ * 每個 Workspace 一個 DO：業務狀態只在這裡的 SQLite，租戶隔離靠「名字就是 workspace id」。
+ * 所有方法都收 `WorkspaceContext`，第一步就用自己的名字對帳；就算上層不小心把別人的
+ * context 送進來，這裡也只會看到自己的資料（回 404，不透露對方存在）。
+ */
+export class WorkspaceDO extends DurableObject<Env> {
+  readonly #workspaceId: WorkspaceId;
+
+  constructor(state: DurableObjectState, env: Env) {
+    super(state, env);
+    const name = state.id.name;
+    if (!name) throw new Error("WorkspaceDO 必須以 workspace id 建立（idFromName）");
+    const workspaceId = WorkspaceId.parse(name);
+    if (!workspaceId) throw new Error("WorkspaceDO 的名字不是合法 workspace id");
+    this.#workspaceId = workspaceId;
+    state.blockConcurrencyWhile(async () => {
+      migrate(this.sql());
+    });
+  }
+
+  private sql(): SqlExecutor {
+    // SqlStorage 與遷移用最小介面同構；轉一次讓 migrations 也能以純 SQLite 測試重用。
+    return this.ctx.storage.sql as unknown as SqlExecutor;
+  }
+
+  private assertWorkspace(ctx: WorkspaceContext): WorkspaceId {
+    if (ctx.workspaceId !== this.#workspaceId) throw ApiError.workspaceMismatch();
+    return ctx.workspaceId;
+  }
+
+  // ---------------------------------------------------------------- 轉寫進度
+
+  async peekSegment(ctx: WorkspaceContext, recordingId: string, index: number): Promise<SegmentSnapshot | null> {
+    this.assertWorkspace(ctx);
+    const row = this.sql()
+      .exec("SELECT state, attempts FROM segment WHERE recording_id = ? AND idx = ?", this.recording(recordingId), index)
+      .toArray()[0];
+    return row === undefined ? null : { state: num(row, "state") as SegmentState, attempts: num(row, "attempts") };
+  }
+
+  async ingestSegment(ctx: WorkspaceContext, input: SegmentIngest): Promise<string> {
+    this.assertWorkspace(ctx);
+    if (input.index < 0 || input.index > 48) throw ApiError.badRequest("segment index 超出範圍");
+    if (input.endMs <= input.startMs) throw ApiError.badRequest("segment 時間範圍不合法");
+
+    this.sql().exec(
+      "INSERT OR IGNORE INTO transcription_job (recording_id, device_id, started_at) VALUES (?, ?, ?)",
+      input.recordingId,
+      input.deviceId,
+      input.transcribedAt ?? new Date().toISOString(),
+    );
+    const existing = this.sql()
+      .exec("SELECT attempts FROM segment WHERE recording_id = ? AND idx = ?", input.recordingId, input.index)
+      .toArray()[0];
+    const attempts = (existing === undefined ? 0 : num(existing, "attempts")) + (input.state === SegmentState.FAILED ? 1 : 0);
+
+    this.sql().exec(
+      `INSERT INTO segment (recording_id, idx, device_id, start_ms, end_ms, local_digest, state, attempts, failure, transcribed_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+       ON CONFLICT (recording_id, idx) DO UPDATE SET
+         device_id = excluded.device_id,
+         start_ms = excluded.start_ms,
+         end_ms = excluded.end_ms,
+         local_digest = excluded.local_digest,
+         state = excluded.state,
+         attempts = excluded.attempts,
+         failure = excluded.failure,
+         -- 重送已完成的段落時不覆寫原本的完成時間（excluded 是 null）。
+         transcribed_at = COALESCE(excluded.transcribed_at, segment.transcribed_at)`,
+      input.recordingId,
+      input.index,
+      input.deviceId,
+      input.startMs,
+      input.endMs,
+      input.localDigest,
+      input.state,
+      attempts,
+      input.failure,
+      input.transcribedAt,
+    );
+    return JSON.stringify(this.segmentJson(input.recordingId, input.index));
+  }
+
+  async getTranscription(ctx: WorkspaceContext, recordingId: string): Promise<string> {
+    this.assertWorkspace(ctx);
+    const recording = this.recording(recordingId);
+    const job = this.sql().exec("SELECT started_at FROM transcription_job WHERE recording_id = ?", recording).toArray()[0];
+    if (job === undefined) throw ApiError.notFound("這場錄音還沒有任何轉寫紀錄");
+    const rows = this.sql().exec("SELECT * FROM segment WHERE recording_id = ? ORDER BY idx", recording).toArray();
+    const segments: RecordingSegment[] = rows.map((row) => this.segmentMessage(recording, row));
+    const lastIndex = rows.length === 0 ? -1 : num(rows[rows.length - 1] ?? {}, "idx");
+    const done = segments.filter((segment) => segment.state === SegmentState.TRANSCRIBED).length;
+    const skipped = segments.some((segment) => segment.state === SegmentState.SKIPPED);
+    const state =
+      segments.length > 0 && done + segments.filter((segment) => segment.state === SegmentState.SKIPPED).length === segments.length
+        ? skipped
+          ? TranscriptionJobState.PARTIAL
+          : TranscriptionJobState.COMPLETED
+        : TranscriptionJobState.ACTIVE;
+    return JSON.stringify(
+      toJson(
+        TranscriptionJobSchema,
+        create(TranscriptionJobSchema, {
+          workspaceId: this.#workspaceId,
+          recordingId: recording,
+          state,
+          segmentsTotal: lastIndex + 1,
+          segmentsDone: done,
+          startedAt: timestampFromDate(new Date(text(job, "started_at"))),
+          segments,
+        }),
+      ),
+    );
+  }
+
+  private segmentJson(recordingId: string, index: number): JsonValue {
+    const row = this.sql()
+      .exec("SELECT * FROM segment WHERE recording_id = ? AND idx = ?", recordingId, index)
+      .toArray()[0];
+    if (row === undefined) throw ApiError.notFound("找不到這段錄音");
+    return toJson(RecordingSegmentSchema, this.segmentMessage(recordingId, row));
+  }
+
+  private segmentMessage(recordingId: string, row: unknown): RecordingSegment {
+    const transcribedAt = maybeText(row, "transcribed_at");
+    const failure = maybeNum(row, "failure");
+    return create(RecordingSegmentSchema, {
+      workspaceId: this.#workspaceId,
+      recordingId,
+      index: num(row, "idx"),
+      startMs: BigInt(num(row, "start_ms")),
+      endMs: BigInt(num(row, "end_ms")),
+      localDigest: text(row, "local_digest"),
+      state: num(row, "state") as SegmentState,
+      attempts: num(row, "attempts"),
+      ...(failure === null ? {} : { failure: failure as TranscriptionFailure }),
+      ...(transcribedAt === null ? {} : { transcribedAt: timestampFromDate(new Date(transcribedAt)) }),
+    });
+  }
+
+  // ---------------------------------------------------------------- 配額熔斷
+
+  async spendQuota(ctx: WorkspaceContext, spend: QuotaSpend): Promise<QuotaResult> {
+    this.assertWorkspace(ctx);
+    if (spend.audioMs < 0 || spend.tokens < 0) throw ApiError.badRequest("配額不可為負");
+    const now = new Date();
+    const day = now.toISOString().slice(0, 10);
+    const resetsAt = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + 1)).toISOString();
+    const audioLimit = positiveInt(this.env.AUDIO_MINUTES_PER_DAY, DEFAULT_AUDIO_MINUTES_PER_DAY) * 60_000;
+    const tokenLimit = positiveInt(this.env.LLM_TOKENS_PER_DAY, DEFAULT_LLM_TOKENS_PER_DAY);
+    const row = this.sql().exec("SELECT audio_ms, tokens FROM quota_day WHERE day = ?", day).toArray()[0];
+    const usedAudio = row === undefined ? 0 : num(row, "audio_ms");
+    const usedTokens = row === undefined ? 0 : num(row, "tokens");
+    if (usedAudio + spend.audioMs > audioLimit) {
+      return { ok: false, details: { kind: "audio_minutes", limit: audioLimit, used: usedAudio, resetsAt } };
+    }
+    if (usedTokens + spend.tokens > tokenLimit) {
+      return { ok: false, details: { kind: "llm_tokens", limit: tokenLimit, used: usedTokens, resetsAt } };
+    }
+    this.sql().exec(
+      `INSERT INTO quota_day (day, audio_ms, tokens) VALUES (?, ?, ?)
+       ON CONFLICT (day) DO UPDATE SET audio_ms = excluded.audio_ms, tokens = excluded.tokens`,
+      day,
+      usedAudio + spend.audioMs,
+      usedTokens + spend.tokens,
+    );
+    return { ok: true };
+  }
+
+  // ---------------------------------------------------------------- 會後草稿
+
+  async createDraft(ctx: WorkspaceContext, input: DraftIngest): Promise<DraftIngestResult> {
+    this.assertWorkspace(ctx);
+    const draftId = draftIdFor(input.recordingId);
+    const existing = this.sql().exec("SELECT draft_id FROM draft WHERE recording_id = ?", input.recordingId).toArray()[0];
+    if (existing !== undefined) {
+      return { created: false, draftJson: this.draftJson(DraftId.trust(text(existing, "draft_id"))) };
+    }
+
+    const suppressed = new Set(
+      this.sql()
+        .exec("SELECT question_key FROM suppression WHERE brand_id = ?", input.brandId)
+        .toArray()
+        .map((row) => text(row, "question_key")),
+    );
+    const keptPending = input.plan.pending.filter((pending) => !suppressed.has(pending.questionKey));
+    const pendingIds = new Map<string, PendingId>();
+    for (const pending of keptPending) pendingIds.set(pending.questionKey, pendingIdFor(draftId, pending.questionKey));
+    const pendingRef = (key: string | undefined): string | null =>
+      key !== undefined && pendingIds.has(key) ? (pendingIds.get(key) as string) : null;
+
+    const createdAt = new Date().toISOString();
+    const sourceRef = (ref: PlanSourceRef | undefined): LocalSourceRef | undefined =>
+      ref === undefined
+        ? undefined
+        : create(LocalSourceRefSchema, {
+            deviceId: input.deviceId,
+            recordingId: input.recordingId,
+            startMs: BigInt(ref.startMs),
+            endMs: BigInt(ref.endMs),
+            // 用同一段錄音的 digest 指回手機本地檔案；找不到就留空，不捏造。
+            localDigest: this.digestAt(input.recordingId, ref.startMs),
+            excerpt: ref.excerpt,
+          });
+    this.ctx.storage.transactionSync(() => {
+      this.sql().exec(
+        `INSERT INTO draft (draft_id, recording_id, brand_id, revision, state, read_at, created_at, framework_json, transcript_meta_json)
+         VALUES (?, ?, ?, ?, ?, NULL, ?, ?, ?)`,
+        draftId,
+        input.recordingId,
+        input.brandId,
+        1,
+        DraftState.READY,
+        createdAt,
+        JSON.stringify(
+          toJson(
+            MeddicFrameworkSchema,
+            create(MeddicFrameworkSchema, {
+              workspaceId: this.#workspaceId,
+              frameworkId: input.plan.framework.frameworkId,
+              name: input.plan.framework.name,
+              version: input.plan.framework.version,
+              facets: input.plan.framework.facets.map((facet) =>
+                create(MeddicFacetSchema, { key: facet.key, label: facet.label, order: facet.order }),
+              ),
+            }),
+          ),
+        ),
+        JSON.stringify(
+          toJson(
+            TranscriptMetaSchema,
+            create(TranscriptMetaSchema, {
+              workspaceId: this.#workspaceId,
+              recordingId: input.recordingId,
+              transcriptId: transcriptIdFor(input.recordingId),
+              durationMs: BigInt(input.durationMs),
+              segmentCount: input.segmentCount,
+              coverage: input.missingRanges.length === 0 ? TranscriptCoverage.FULL : TranscriptCoverage.PARTIAL,
+              missingRanges: input.missingRanges.map((range) => ({
+                startMs: BigInt(range.startMs),
+                endMs: BigInt(range.endMs),
+              })),
+              completedAt: timestampFromDate(new Date(input.completedAt)),
+              transcriptExpiresAt: timestampFromDate(new Date(Date.parse(input.completedAt) + 30 * 24 * 60 * 60 * 1000)),
+            }),
+          ),
+        ),
+      );
+      this.sql().exec("INSERT INTO summary (draft_id, conclusion) VALUES (?, ?)", draftId, input.plan.summary.conclusion);
+      input.plan.summary.points.forEach((point, index) => {
+        const ref = sourceRef(point.sourceRef);
+        this.sql().exec(
+          "INSERT INTO summary_point (draft_id, idx, text, pending_id, source_ref_json) VALUES (?, ?, ?, ?, ?)",
+          draftId,
+          index,
+          point.text,
+          pendingRef(point.pendingKey),
+          ref ? JSON.stringify(toJson(LocalSourceRefSchema, ref)) : null,
+        );
+      });
+      for (const pending of keptPending) {
+        const pendingId = pendingIds.get(pending.questionKey) as PendingId;
+        const nearest = sourceRef(pending.nearest);
+        this.sql().exec(
+          `INSERT INTO pending (pending_id, draft_id, question_key, reason, status, brand_fact_id, nearest_source_ref_json, revision)
+           VALUES (?, ?, ?, ?, ?, NULL, ?, ?)`,
+          pendingId,
+          draftId,
+          pending.questionKey,
+          pending.reason,
+          PendingStatus.OPEN,
+          nearest ? JSON.stringify(toJson(LocalSourceRefSchema, nearest)) : null,
+          1,
+        );
+      }
+      input.plan.todos.forEach((todo, index) => {
+        const ref = sourceRef(todo.sourceRef);
+        this.sql().exec(
+          `INSERT INTO todo (todo_id, draft_id, text, due_state, due_at, due_date, due_source, state, snoozed_until,
+                             accepts_input, quick_replies_json, source_ref_json, removal_reason, revision)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?, ?, NULL, ?)`,
+          todoIdFor(draftId, index),
+          draftId,
+          todo.text,
+          todo.dueDate !== undefined || todo.dueAt !== undefined ? TodoDueState.FIXED : TodoDueState.PENDING,
+          todo.dueAt ?? null,
+          todo.dueDate ?? null,
+          TodoDueSource.AGENT,
+          TodoState.SUGGESTED,
+          todo.acceptsInput === true ? 1 : 0,
+          JSON.stringify(todo.quickReplies ?? []),
+          ref ? JSON.stringify(toJson(LocalSourceRefSchema, ref)) : null,
+          1,
+        );
+      });
+      for (const letter of input.plan.letters) {
+        const channel = letter.channel === LetterChannel.LINE ? "line" : "email";
+        const to = (letter.to ?? []).map((recipient) => create(RecipientSchema, { name: recipient.name, email: recipient.email }));
+        const cc = (letter.cc ?? []).map((recipient) => create(RecipientSchema, { name: recipient.name, email: recipient.email }));
+        const bcc = (letter.bcc ?? []).map((recipient) => create(RecipientSchema, { name: recipient.name, email: recipient.email }));
+        const paragraphs = letter.paragraphs.map((paragraph) => {
+          const ref = pendingRef(paragraph.pendingKey);
+          return create(LetterParagraphSchema, {
+            text: paragraph.text,
+            ...(ref === null ? {} : { pendingId: ref }),
+          });
+        });
+        const attachments = (letter.attachments ?? []).map((attachment) =>
+          create(LetterAttachmentSchema, {
+            attachmentId: attachment.attachmentId,
+            fileName: attachment.fileName,
+            sizeBytes: BigInt(attachment.sizeBytes),
+            state: AttachmentState.PRESENT,
+          }),
+        );
+        this.sql().exec(
+          `INSERT INTO letter (letter_id, draft_id, channel, subject, revision, to_json, cc_json, bcc_json,
+                               paragraphs_json, attachments_json, ownership_json)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          letterIdFor(draftId, channel),
+          draftId,
+          letter.channel,
+          letter.subject,
+          1,
+          recipientsJson(to),
+          recipientsJson(cc),
+          recipientsJson(bcc),
+          paragraphsJson(paragraphs),
+          attachmentsJson(attachments),
+          "[]",
+        );
+      }
+      input.plan.evidence.forEach((item, index) => {
+        const refs = (item.sourceRefs ?? []).map((ref) => sourceRef(ref));
+        this.sql().exec(
+          `INSERT INTO evidence (evidence_id, draft_id, facet_key, status, point, source_refs_json, pending_id, revision,
+                                 later_until, confirmed_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, NULL, NULL)`,
+          evidenceIdFor(draftId, item.facetKey, index),
+          draftId,
+          item.facetKey,
+          item.status,
+          item.point,
+          JSON.stringify(refs.filter((ref): ref is LocalSourceRef => ref !== undefined).map((ref) => toJson(LocalSourceRefSchema, ref))),
+          pendingRef(item.pendingKey),
+          1,
+        );
+      });
+    });
+
+    return { created: true, draftJson: this.draftJson(draftId) };
+  }
+
+  /** 重試前先看有沒有草稿：有的話直接回，不再呼叫 LLM、不重複扣 token。 */
+  async peekDraft(ctx: WorkspaceContext, recordingId: string): Promise<string | null> {
+    this.assertWorkspace(ctx);
+    const row = this.sql()
+      .exec("SELECT draft_id FROM draft WHERE recording_id = ?", this.recording(recordingId))
+      .toArray()[0];
+    return row === undefined ? null : this.draftJson(DraftId.trust(text(row, "draft_id")));
+  }
+
+  async getDraft(ctx: WorkspaceContext, draftId: string): Promise<string> {
+    this.assertWorkspace(ctx);
+    return this.draftJson(DraftId.trust(draftId));
+  }
+
+  /** 讓改寫流程先讀到目前文字與版本；AI 永遠不直接寫 Letter。 */
+  async readLetterField(
+    ctx: WorkspaceContext,
+    letterId: string,
+    field: LetterField,
+    paragraphIndex: number,
+  ): Promise<LetterFieldSnapshot> {
+    this.assertWorkspace(ctx);
+    const letter = this.loadLetter(LetterId.trust(letterId));
+    if (letter === null) throw ApiError.notFound("找不到這封信稿");
+    if (field === LetterField.SUBJECT) return { revision: letter.revision, originalText: letter.subject };
+    if (field === LetterField.BODY) {
+      const originalText =
+        paragraphIndex > 0
+          ? (letter.paragraphs[paragraphIndex]?.text ?? "")
+          : letter.paragraphs.map((paragraph) => paragraph.text).join("\n");
+      return { revision: letter.revision, originalText };
+    }
+    if (field === LetterField.ATTACHMENTS) {
+      return { revision: letter.revision, originalText: letter.attachments.map((item) => item.fileName).join("\n") };
+    }
+    return { revision: letter.revision, originalText: "" };
+  }
+
+  async createSuggestion(ctx: WorkspaceContext, input: SuggestionIngest): Promise<string> {
+    this.assertWorkspace(ctx);
+    const letter = this.loadLetter(input.letterId);
+    if (letter === null) throw ApiError.notFound("找不到這封信稿");
+    // 人看到舊版之後又改了字：新提案只能依現行版本重算，不套用過期版本。
+    if (letter.revision !== input.baseRevision) throw ApiError.conflict("信稿已更新，請依最新版本重新產生建議");
+    if (input.proposedText.length === 0 && input.proposedAttachments.length === 0) {
+      throw ApiError.badRequest("建議內容不可為空");
+    }
+    const suggestionId = mintSuggestionId();
+    const attachments = input.proposedAttachments.map((attachment) =>
+      create(LetterAttachmentSchema, {
+        attachmentId: attachment.attachmentId,
+        fileName: attachment.fileName,
+        sizeBytes: BigInt(attachment.sizeBytes),
+        state: AttachmentState.PRESENT,
+      }),
+    );
+    const recipients = input.proposedRecipients.map((recipient) =>
+      create(RecipientSchema, { name: recipient.name, email: recipient.email }),
+    );
+    const original = this.readLetterFieldSync(letter, input.field, input.paragraphIndex);
+    this.sql().exec(
+      `INSERT INTO suggestion (suggestion_id, letter_id, field, paragraph_index, original_text, proposed_text,
+                               proposed_attachments_json, proposed_recipients_json, state, origin, ask, base_revision)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      suggestionId,
+      input.letterId,
+      input.field,
+      input.paragraphIndex,
+      original,
+      input.proposedText,
+      attachmentsJson(attachments),
+      recipientsJson(recipients),
+      SuggestionState.PENDING,
+      input.origin,
+      input.ask,
+      input.baseRevision,
+    );
+    return JSON.stringify(this.suggestionJson(suggestionId));
+  }
+
+  async decideSuggestion(ctx: WorkspaceContext, suggestionIdRaw: string, raw: string): Promise<string> {
+    this.assertWorkspace(ctx);
+    const decision = fromJson(SuggestionDecisionSchema, JSON.parse(raw) as JsonValue, JSON_READ);
+    const mutation = this.mutationOf(decision.mutation);
+    const replayed = this.replayReceipt(mutation);
+    if (replayed !== null) return replayed;
+    const suggestionId = SuggestionId.parse(decision.suggestionId);
+    if (!suggestionId) throw ApiError.badRequest("suggestion_id 格式不正確");
+    if (suggestionId !== suggestionIdRaw) throw ApiError.badRequest("路徑與內容的 suggestion_id 不一致");
+    if (mutation.entityId !== suggestionId) throw ApiError.badRequest("mutation.entity_id 必須等於 suggestion_id");
+
+    const suggestion = this.loadSuggestion(suggestionId);
+    if (suggestion === null) throw ApiError.notFound("找不到這筆建議");
+    const letter = this.loadLetter(suggestion.letterId);
+    if (letter === null) throw ApiError.notFound("找不到這封信稿");
+    if (suggestion.state !== SuggestionState.PENDING || mutation.baseRevision !== BigInt(suggestion.baseRevision)) {
+      return this.saveReceipt(mutation, this.staleReceipt(mutation, "suggestion", letter.revision));
+    }
+
+    if (decision.kind === SuggestionDecisionKind.KEEP_ORIGINAL) {
+      this.sql().exec("UPDATE suggestion SET state = ? WHERE suggestion_id = ?", SuggestionState.KEPT_ORIGINAL, suggestionId);
+      return this.saveReceipt(mutation, this.appliedReceipt(mutation, letter.revision));
+    }
+    if (decision.kind !== SuggestionDecisionKind.ACCEPT) throw ApiError.badRequest("未知的建議決定");
+
+    if (letter.revision !== suggestion.baseRevision) {
+      return this.saveReceipt(mutation, this.staleReceipt(mutation, LETTER_FIELD_NAME[suggestion.field], letter.revision));
+    }
+
+    const applied = this.applySuggestionToLetter(letter, suggestion);
+    this.ctx.storage.transactionSync(() => {
+      this.saveLetter(applied);
+      this.sql().exec("UPDATE suggestion SET state = ? WHERE suggestion_id = ?", SuggestionState.ACCEPTED, suggestionId);
+    });
+    return this.saveReceipt(mutation, this.appliedReceipt(mutation, applied.revision));
+  }
+
+  // ---------------------------------------------------------------- 待查 / 待辦 / 信稿
+
+  async answerPending(ctx: WorkspaceContext, pendingIdRaw: string, raw: string): Promise<string> {
+    this.assertWorkspace(ctx);
+    const answer = fromJson(PendingAnswerSchema, JSON.parse(raw) as JsonValue, JSON_READ);
+    const mutation = this.mutationOf(answer.mutation);
+    const replayed = this.replayReceipt(mutation);
+    if (replayed !== null) return replayed;
+    const pendingId = PendingId.parse(answer.pendingId);
+    if (!pendingId) throw ApiError.badRequest("pending_id 格式不正確");
+    if (pendingId !== pendingIdRaw) throw ApiError.badRequest("路徑與內容的 pending_id 不一致");
+    if (mutation.entityId !== pendingId) throw ApiError.badRequest("mutation.entity_id 必須等於 pending_id");
+
+    const row = this.sql().exec("SELECT * FROM pending WHERE pending_id = ?", pendingId).toArray()[0];
+    if (row === undefined) throw ApiError.notFound("找不到這筆待查");
+    const revision = num(row, "revision");
+    if (mutation.baseRevision !== BigInt(revision)) {
+      return this.saveReceipt(mutation, this.staleReceipt(mutation, "status", revision));
+    }
+    const draftRow = this.sql().exec("SELECT brand_id FROM draft WHERE draft_id = ?", text(row, "draft_id")).one();
+    const brandId = BrandId.trust(text(draftRow, "brand_id"));
+    const createdAt = new Date().toISOString();
+
+    switch (answer.kind) {
+      case PendingAnswerKind.CONFIRM:
+      case PendingAnswerKind.TEXT: {
+        if (answer.text.trim().length === 0) throw ApiError.badRequest("這一題需要內容才能存成品牌事實");
+        const factId = brandFactIdFor(pendingId);
+        this.ctx.storage.transactionSync(() => {
+          this.sql().exec(
+            `INSERT INTO brand_fact (brand_fact_id, draft_id, brand_id, text, pending_id, created_at)
+             VALUES (?, ?, ?, ?, ?, ?)
+             ON CONFLICT (brand_fact_id) DO UPDATE SET text = excluded.text`,
+            factId,
+            text(row, "draft_id"),
+            brandId,
+            answer.text,
+            pendingId,
+            createdAt,
+          );
+          this.sql().exec(
+            "UPDATE pending SET status = ?, brand_fact_id = ?, revision = ? WHERE pending_id = ?",
+            PendingStatus.ANSWERED,
+            factId,
+            revision + 1,
+            pendingId,
+          );
+        });
+        return this.saveReceipt(mutation, this.appliedReceipt(mutation, revision + 1));
+      }
+      case PendingAnswerKind.NOT_DISCUSSED: {
+        this.sql().exec(
+          "UPDATE pending SET status = ?, revision = ? WHERE pending_id = ?",
+          PendingStatus.NOT_DISCUSSED,
+          revision + 1,
+          pendingId,
+        );
+        return this.saveReceipt(mutation, this.appliedReceipt(mutation, revision + 1));
+      }
+      case PendingAnswerKind.NEVER_ASK_AGAIN: {
+        // 抑制範圍只有「這個品牌 × 這一題」；不寫成負面事實（Q4）。
+        this.ctx.storage.transactionSync(() => {
+          this.sql().exec(
+            "UPDATE pending SET status = ?, revision = ? WHERE pending_id = ?",
+            PendingStatus.NEVER_ASK_AGAIN,
+            revision + 1,
+            pendingId,
+          );
+          this.sql().exec(
+            "INSERT OR IGNORE INTO suppression (brand_id, question_key, created_at) VALUES (?, ?, ?)",
+            brandId,
+            text(row, "question_key"),
+            createdAt,
+          );
+        });
+        return this.saveReceipt(mutation, this.appliedReceipt(mutation, revision + 1));
+      }
+      default:
+        throw ApiError.badRequest("未知的待查回答種類");
+    }
+  }
+
+  async applyTodoAction(ctx: WorkspaceContext, todoIdRaw: string, raw: string): Promise<string> {
+    this.assertWorkspace(ctx);
+    const action = fromJson(TodoActionSchema, JSON.parse(raw) as JsonValue, JSON_READ);
+    const mutation = this.mutationOf(action.mutation);
+    const replayed = this.replayReceipt(mutation);
+    if (replayed !== null) return replayed;
+    const todoId = TodoId.parse(mutation.entityId);
+    if (!todoId) throw ApiError.badRequest("todo_id 格式不正確");
+    if (todoId !== todoIdRaw) throw ApiError.badRequest("路徑與內容的 todo_id 不一致");
+    const row = this.sql().exec("SELECT * FROM todo WHERE todo_id = ?", todoId).toArray()[0];
+    if (row === undefined) throw ApiError.notFound("找不到這張待辦");
+    const revision = num(row, "revision");
+    if (mutation.baseRevision !== BigInt(revision)) {
+      return this.saveReceipt(mutation, this.staleReceipt(mutation, "state", revision));
+    }
+    const next = revision + 1;
+    switch (action.kind) {
+      case TodoActionKind.ADD:
+        this.sql().exec(
+          "UPDATE todo SET state = ?, snoozed_until = NULL, revision = ? WHERE todo_id = ?",
+          TodoState.ADDED,
+          next,
+          todoId,
+        );
+        return this.saveReceipt(mutation, this.appliedReceipt(mutation, next));
+      case TodoActionKind.SNOOZE: {
+        if (!action.snoozeUntil) throw ApiError.badRequest("稍後需要真實的喚回時間");
+        this.sql().exec(
+          "UPDATE todo SET state = ?, snoozed_until = ?, revision = ? WHERE todo_id = ?",
+          TodoState.SNOOZED,
+          toJson(TimestampSchema, action.snoozeUntil),
+          next,
+          todoId,
+        );
+        return this.saveReceipt(mutation, this.appliedReceipt(mutation, next));
+      }
+      case TodoActionKind.REMOVE: {
+        const brandId = BrandId.trust(
+          text(this.sql().exec("SELECT brand_id FROM draft WHERE draft_id = ?", text(row, "draft_id")).one(), "brand_id"),
+        );
+        this.ctx.storage.transactionSync(() => {
+          this.sql().exec("UPDATE todo SET state = ?, revision = ? WHERE todo_id = ?", TodoState.DISMISSED, next, todoId);
+          // 單次刪卡只抑制這一個投影、這一版，不泛化成全域靜默（ARCHITECTURE 8）。
+          this.sql().exec(
+            "INSERT OR IGNORE INTO suppression (brand_id, question_key, created_at) VALUES (?, ?, ?)",
+            brandId,
+            `projection:todo:${todoId}`,
+            new Date().toISOString(),
+          );
+        });
+        return this.saveReceipt(mutation, this.appliedReceipt(mutation, next));
+      }
+      case TodoActionKind.REPLY:
+        // D5Q：Missy 照回覆改期限需要另一輪 LLM 解析，屬 T2；T1 明確拒絕而不是靜默忽略。
+        throw ApiError.unsupported("待辦快捷回覆解析還沒做（T2）");
+      default:
+        throw ApiError.badRequest("未知的待辦動作");
+    }
+  }
+
+  async applyLetterEdit(ctx: WorkspaceContext, letterIdRaw: string, raw: string): Promise<string> {
+    this.assertWorkspace(ctx);
+    const edit = fromJson(LetterEditSchema, JSON.parse(raw) as JsonValue, JSON_READ);
+    const mutation = this.mutationOf(edit.mutation);
+    const replayed = this.replayReceipt(mutation);
+    if (replayed !== null) return replayed;
+    const letterId = LetterId.parse(mutation.entityId);
+    if (!letterId) throw ApiError.badRequest("letter_id 格式不正確");
+    if (letterId !== letterIdRaw) throw ApiError.badRequest("路徑與內容的 letter_id 不一致");
+    const letter = this.loadLetter(letterId);
+    if (letter === null) throw ApiError.notFound("找不到這封信稿");
+    if (edit.field === LetterField.ATTACHMENTS) throw ApiError.badRequest("附件請走 LetterAttachmentEdit");
+    const current = letter.revision;
+    if (mutation.baseRevision !== BigInt(current)) {
+      return this.saveReceipt(mutation, this.staleReceipt(mutation, LETTER_FIELD_NAME[edit.field], current));
+    }
+
+    const next: LetterRow = { ...letter, revision: current + 1 };
+    switch (edit.field) {
+      case LetterField.SUBJECT:
+        next.subject = edit.text;
+        break;
+      case LetterField.BODY:
+        next.paragraphs = applyBodyEdit(letter.paragraphs, edit.text, edit.paragraphIndex);
+        break;
+      case LetterField.TO:
+        next.to = [...edit.recipients];
+        break;
+      case LetterField.CC:
+        next.cc = [...edit.recipients];
+        break;
+      case LetterField.BCC:
+        next.bcc = [...edit.recipients];
+        break;
+      default:
+        throw ApiError.badRequest("未知的信稿欄位");
+    }
+    // 人碰過的欄位整欄歸人，AI 之後只能提建議（contract/AGENTS.md §2）。
+    next.ownership = upsertOwnership(letter.ownership, edit.field, next.revision);
+    this.saveLetter(next);
+    return this.saveReceipt(mutation, this.appliedReceipt(mutation, next.revision));
+  }
+
+  async applyLetterAttachmentEdit(ctx: WorkspaceContext, letterIdRaw: string, raw: string): Promise<string> {
+    this.assertWorkspace(ctx);
+    const edit = fromJson(LetterAttachmentEditSchema, JSON.parse(raw) as JsonValue, JSON_READ);
+    const mutation = this.mutationOf(edit.mutation);
+    const replayed = this.replayReceipt(mutation);
+    if (replayed !== null) return replayed;
+    const letterId = LetterId.parse(mutation.entityId);
+    if (!letterId) throw ApiError.badRequest("letter_id 格式不正確");
+    if (letterId !== letterIdRaw) throw ApiError.badRequest("路徑與內容的 letter_id 不一致");
+    const letter = this.loadLetter(letterId);
+    if (letter === null) throw ApiError.notFound("找不到這封信稿");
+    if (mutation.baseRevision !== BigInt(letter.revision)) {
+      return this.saveReceipt(mutation, this.staleReceipt(mutation, LETTER_FIELD_NAME[LetterField.ATTACHMENTS], letter.revision));
+    }
+    if (!isSafeIdPart(edit.attachmentId)) throw ApiError.badRequest("attachment_id 格式不正確");
+
+    const attachments = [...letter.attachments];
+    const index = attachments.findIndex((item) => item.attachmentId === edit.attachmentId);
+    if (edit.action === AttachmentEditAction.ADD) {
+      if (!edit.attachment) throw ApiError.badRequest("新增附件需要檔名與大小");
+      const added = create(LetterAttachmentSchema, {
+        attachmentId: edit.attachmentId,
+        fileName: edit.attachment.fileName,
+        sizeBytes: edit.attachment.sizeBytes,
+        state: AttachmentState.PRESENT,
+      });
+      // 人自己把移除的附件加回來是允許的；只有 AI 不能讓 tombstone 復活。
+      if (index >= 0) attachments[index] = added;
+      else attachments.push(added);
+    } else if (edit.action === AttachmentEditAction.REMOVE) {
+      const existing = index < 0 ? undefined : attachments[index];
+      if (!existing) throw ApiError.notFound("找不到這個附件");
+      attachments[index] = create(LetterAttachmentSchema, {
+        attachmentId: existing.attachmentId,
+        fileName: existing.fileName,
+        sizeBytes: existing.sizeBytes,
+        state: AttachmentState.REMOVED_BY_HUMAN,
+      });
+    } else {
+      throw ApiError.badRequest("未知的附件動作");
+    }
+    this.saveLetter({
+      ...letter,
+      revision: letter.revision + 1,
+      attachments,
+      ownership: upsertOwnership(letter.ownership, LetterField.ATTACHMENTS, letter.revision + 1),
+    });
+    return this.saveReceipt(mutation, this.appliedReceipt(mutation, letter.revision + 1));
+  }
+
+  // ---------------------------------------------------------------- 內部：回執
+
+  private mutationOf(raw: MutationRef | undefined): MutationRef {
+    const mutation = fromJson(MutationRefSchema, raw === undefined ? {} : toJson(MutationRefSchema, raw));
+    if (mutation.workspaceId !== this.#workspaceId) throw ApiError.workspaceMismatch();
+    if (mutation.clientMutationId.length === 0 || !isSafeIdPart(mutation.clientMutationId)) {
+      throw ApiError.badRequest("client_mutation_id 格式不正確");
+    }
+    if (mutation.entityId.length === 0) throw ApiError.badRequest("mutation.entity_id 不可為空");
+    return mutation;
+  }
+
+  private replayReceipt(mutation: MutationRef): string | null {
+    const row = this.sql()
+      .exec("SELECT receipt_json FROM receipt WHERE client_mutation_id = ?", mutation.clientMutationId)
+      .toArray()[0];
+    return row === undefined ? null : text(row, "receipt_json");
+  }
+
+  private appliedReceipt(mutation: MutationRef, revision: number): string {
+    return JSON.stringify(
+      toJson(
+        ReceiptSchema,
+        create(ReceiptSchema, {
+          workspaceId: this.#workspaceId,
+          mutation,
+          status: ReceiptStatus.APPLIED,
+          revision: BigInt(revision),
+          appliedAt: timestampFromDate(new Date()),
+        }),
+      ),
+    );
+  }
+
+  /** 版本衝突回執：base 用客戶端送來的版本（不是現行版本），server 才是現行版本。 */
+  private staleReceipt(mutation: MutationRef, field: string, serverRevision: number): string {
+    return this.conflictReceipt(mutation, field, Number(mutation.baseRevision), serverRevision, "");
+  }
+
+  private conflictReceipt(mutation: MutationRef, field: string, baseRevision: number, serverRevision: number, suggestionId: string): string {
+    return JSON.stringify(
+      toJson(
+        ReceiptSchema,
+        create(ReceiptSchema, {
+          workspaceId: this.#workspaceId,
+          mutation,
+          status: ReceiptStatus.CONFLICT,
+          revision: BigInt(serverRevision),
+          conflicts: [{ field, baseRevision: BigInt(baseRevision), serverRevision: BigInt(serverRevision), suggestionId }],
+          appliedAt: timestampFromDate(new Date()),
+        }),
+      ),
+    );
+  }
+
+  private saveReceipt(mutation: MutationRef, receiptJson: string): string {
+    this.sql().exec(
+      "INSERT OR REPLACE INTO receipt (client_mutation_id, receipt_json) VALUES (?, ?)",
+      mutation.clientMutationId,
+      receiptJson,
+    );
+    return receiptJson;
+  }
+
+  // ---------------------------------------------------------------- 內部：實體
+
+  private recording(raw: string): string {
+    const recordingId = RecordingId.parse(raw);
+    if (!recordingId) throw ApiError.badRequest("recording_id 格式不正確");
+    return recordingId;
+  }
+
+  private digestAt(recordingId: string, startMs: number): string {
+    const row = this.sql()
+      .exec(
+        "SELECT local_digest FROM segment WHERE recording_id = ? AND start_ms <= ? AND end_ms > ? ORDER BY idx LIMIT 1",
+        recordingId,
+        startMs,
+        startMs,
+      )
+      .toArray()[0];
+    return row === undefined ? "" : text(row, "local_digest");
+  }
+
+  private loadLetter(letterId: LetterId): LetterRow | null {
+    const row = this.sql().exec("SELECT * FROM letter WHERE letter_id = ?", letterId).toArray()[0];
+    if (row === undefined) return null;
+    return {
+      letterId,
+      draftId: DraftId.trust(text(row, "draft_id")),
+      channel: num(row, "channel") as LetterChannel,
+      subject: text(row, "subject"),
+      revision: num(row, "revision"),
+      to: recipientsFrom(text(row, "to_json")),
+      cc: recipientsFrom(text(row, "cc_json")),
+      bcc: recipientsFrom(text(row, "bcc_json")),
+      paragraphs: paragraphsFrom(text(row, "paragraphs_json")),
+      attachments: attachmentsFrom(text(row, "attachments_json")),
+      ownership: ownershipFrom(text(row, "ownership_json")),
+    };
+  }
+
+  private saveLetter(letter: LetterRow): void {
+    this.sql().exec(
+      `UPDATE letter SET subject = ?, revision = ?, to_json = ?, cc_json = ?, bcc_json = ?,
+                         paragraphs_json = ?, attachments_json = ?, ownership_json = ?
+       WHERE letter_id = ?`,
+      letter.subject,
+      letter.revision,
+      recipientsJson(letter.to),
+      recipientsJson(letter.cc),
+      recipientsJson(letter.bcc),
+      paragraphsJson(letter.paragraphs),
+      attachmentsJson(letter.attachments),
+      ownershipJson(letter.ownership),
+      letter.letterId,
+    );
+  }
+
+  private loadSuggestion(suggestionId: SuggestionId): SuggestionRow | null {
+    const row = this.sql().exec("SELECT * FROM suggestion WHERE suggestion_id = ?", suggestionId).toArray()[0];
+    if (row === undefined) return null;
+    return {
+      suggestionId,
+      letterId: LetterId.trust(text(row, "letter_id")),
+      field: num(row, "field") as LetterField,
+      paragraphIndex: num(row, "paragraph_index"),
+      originalText: text(row, "original_text"),
+      proposedText: text(row, "proposed_text"),
+      proposedAttachments: attachmentsFrom(text(row, "proposed_attachments_json")),
+      proposedRecipients: recipientsFrom(text(row, "proposed_recipients_json")),
+      state: num(row, "state") as SuggestionState,
+      origin: num(row, "origin") as SuggestionOrigin,
+      ask: num(row, "ask") as RewriteAsk,
+      baseRevision: num(row, "base_revision"),
+    };
+  }
+
+  private suggestionJson(suggestionId: SuggestionId): JsonValue {
+    const suggestion = this.loadSuggestion(suggestionId);
+    if (suggestion === null) throw ApiError.notFound("找不到這筆建議");
+    return toJson(
+      SuggestionSchema,
+      create(SuggestionSchema, {
+        workspaceId: this.#workspaceId,
+        suggestionId: suggestion.suggestionId,
+        letterId: suggestion.letterId,
+        baseRevision: BigInt(suggestion.baseRevision),
+        field: suggestion.field,
+        paragraphIndex: suggestion.paragraphIndex,
+        originalText: suggestion.originalText,
+        proposedText: suggestion.proposedText,
+        proposedAttachments: suggestion.proposedAttachments,
+        proposedRecipients: suggestion.proposedRecipients,
+        state: suggestion.state,
+        origin: suggestion.origin,
+        ask: suggestion.ask,
+      }),
+    );
+  }
+
+  private readLetterFieldSync(letter: LetterRow, field: LetterField, paragraphIndex: number): string {
+    if (field === LetterField.SUBJECT) return letter.subject;
+    if (field === LetterField.BODY) {
+      return paragraphIndex > 0
+        ? (letter.paragraphs[paragraphIndex]?.text ?? "")
+        : letter.paragraphs.map((paragraph) => paragraph.text).join("\n");
+    }
+    if (field === LetterField.ATTACHMENTS) return letter.attachments.map((item) => item.fileName).join("\n");
+    return "";
+  }
+
+  private applySuggestionToLetter(letter: LetterRow, suggestion: SuggestionRow): LetterRow {
+    const revision = letter.revision + 1;
+    const next: LetterRow = {
+      ...letter,
+      revision,
+      ownership: upsertOwnership(letter.ownership, suggestion.field, revision),
+    };
+    switch (suggestion.field) {
+      case LetterField.SUBJECT:
+        next.subject = suggestion.proposedText;
+        break;
+      case LetterField.BODY:
+        next.paragraphs = applyBodyEdit(letter.paragraphs, suggestion.proposedText, suggestion.paragraphIndex);
+        break;
+      case LetterField.TO:
+        next.to = suggestion.proposedRecipients;
+        break;
+      case LetterField.CC:
+        next.cc = suggestion.proposedRecipients;
+        break;
+      case LetterField.BCC:
+        next.bcc = suggestion.proposedRecipients;
+        break;
+      case LetterField.ATTACHMENTS: {
+        const attachments = [...letter.attachments];
+        for (const proposed of suggestion.proposedAttachments) {
+          const index = attachments.findIndex((item) => item.attachmentId === proposed.attachmentId);
+          const existing = index < 0 ? undefined : attachments[index];
+          // 被人移除的附件留 tombstone：即使建議裡有，也不會因為「採用」而復活。
+          if (existing?.state === AttachmentState.REMOVED_BY_HUMAN) continue;
+          if (existing) attachments[index] = proposed;
+          else attachments.push(proposed);
+        }
+        next.attachments = attachments;
+        break;
+      }
+      default:
+        throw ApiError.badRequest("未知的信稿欄位");
+    }
+    return next;
+  }
+
+  private draftJson(draftId: DraftId): string {
+    const row = this.sql().exec("SELECT * FROM draft WHERE draft_id = ?", draftId).toArray()[0];
+    if (row === undefined) throw ApiError.notFound("找不到這份草稿");
+    const summaryRow = this.sql().exec("SELECT conclusion FROM summary WHERE draft_id = ?", draftId).one();
+    const points = this.sql()
+      .exec("SELECT * FROM summary_point WHERE draft_id = ? ORDER BY idx", draftId)
+      .toArray();
+    const pendingRows = this.sql().exec("SELECT * FROM pending WHERE draft_id = ? ORDER BY rowid", draftId).toArray();
+    const todoRows = this.sql().exec("SELECT * FROM todo WHERE draft_id = ? ORDER BY rowid", draftId).toArray();
+    const letterRows = this.sql().exec("SELECT letter_id FROM letter WHERE draft_id = ? ORDER BY rowid", draftId).toArray();
+    const evidenceRows = this.sql().exec("SELECT * FROM evidence WHERE draft_id = ? ORDER BY rowid", draftId).toArray();
+    const factRows = this.sql().exec("SELECT * FROM brand_fact WHERE draft_id = ? ORDER BY rowid", draftId).toArray();
+
+    const summary = create(SummarySchema, {
+      workspaceId: this.#workspaceId,
+      conclusion: text(summaryRow, "conclusion"),
+      points: points.map((point) => {
+        const ref = sourceRefFrom(maybeText(point, "source_ref_json"));
+        return create(SummaryPointSchema, {
+          text: text(point, "text"),
+          pendingId: maybeText(point, "pending_id") ?? "",
+          ...(ref ? { sourceRef: ref } : {}),
+        });
+      }),
+    });
+    const pending: PendingQuestion[] = pendingRows.map((item) => {
+      const nearest = sourceRefFrom(maybeText(item, "nearest_source_ref_json"));
+      return create(PendingQuestionSchema, {
+        workspaceId: this.#workspaceId,
+        pendingId: text(item, "pending_id"),
+        draftId,
+        reason: text(item, "reason"),
+        ...(nearest ? { nearestSourceRef: nearest } : {}),
+        status: num(item, "status") as PendingStatus,
+        brandFactId: maybeText(item, "brand_fact_id") ?? "",
+        revision: BigInt(num(item, "revision")),
+        questionKey: text(item, "question_key"),
+      });
+    });
+    const todos: TodoCard[] = todoRows.map((item) => {
+      const dueAt = maybeText(item, "due_at");
+      const sourceRef = sourceRefFrom(maybeText(item, "source_ref_json"));
+      const snoozedUntil = maybeText(item, "snoozed_until");
+      const dueState = num(item, "due_state") as TodoDueState;
+      return create(TodoCardSchema, {
+        workspaceId: this.#workspaceId,
+        todoId: text(item, "todo_id"),
+        draftId,
+        text: text(item, "text"),
+        due: {
+          state: dueState,
+          source: num(item, "due_source") as TodoDueSource,
+          ...(dueAt === null ? {} : { dueAt: timestampFromDate(new Date(dueAt)) }),
+          ...(maybeText(item, "due_date") === null ? {} : { dueDate: maybeText(item, "due_date") ?? "" }),
+        },
+        state: num(item, "state") as TodoState,
+        ...(snoozedUntil === null ? {} : { snoozedUntil: timestampFromDate(new Date(snoozedUntil)) }),
+        acceptsInput: num(item, "accepts_input") === 1,
+        quickReplies: JSON.parse(text(item, "quick_replies_json")) as string[],
+        ...(sourceRef ? { sourceRef } : {}),
+        revision: BigInt(num(item, "revision")),
+      });
+    });
+    const letters = letterRows.map((item) => {
+      const letter = this.loadLetter(LetterId.trust(text(item, "letter_id")));
+      if (letter === null) throw new Error("草稿引用了不存在的信稿");
+      return create(LetterSchema, {
+        workspaceId: this.#workspaceId,
+        letterId: letter.letterId,
+        draftId,
+        channel: letter.channel,
+        revision: BigInt(letter.revision),
+        to: letter.to,
+        cc: letter.cc,
+        bcc: letter.bcc,
+        subject: letter.subject,
+        paragraphs: letter.paragraphs,
+        attachments: letter.attachments,
+        ownership: letter.ownership,
+      });
+    });
+    const evidence: FacetEvidence[] = evidenceRows.map((item) => {
+      const refs = jsonArray(text(item, "source_refs_json")).map((ref) => fromJson(LocalSourceRefSchema, ref));
+      const laterUntil = maybeText(item, "later_until");
+      const confirmedAt = maybeText(item, "confirmed_at");
+      return create(FacetEvidenceSchema, {
+        workspaceId: this.#workspaceId,
+        evidenceId: text(item, "evidence_id"),
+        draftId,
+        facetKey: text(item, "facet_key"),
+        status: num(item, "status") as FacetEvidenceStatus,
+        point: text(item, "point"),
+        sourceRefs: refs,
+        pendingId: maybeText(item, "pending_id") ?? "",
+        ...(laterUntil === null ? {} : { laterUntil: timestampFromDate(new Date(laterUntil)) }),
+        ...(confirmedAt === null ? {} : { confirmedAt: timestampFromDate(new Date(confirmedAt)) }),
+        revision: BigInt(num(item, "revision")),
+      });
+    });
+    const readAt = maybeText(row, "read_at");
+    const transcriptJson = maybeText(row, "transcript_meta_json");
+    const transcript: TranscriptMeta | undefined =
+      transcriptJson === null ? undefined : fromJson(TranscriptMetaSchema, JSON.parse(transcriptJson) as JsonValue);
+    const frameworkJson = text(row, "framework_json");
+
+    return JSON.stringify(
+      toJson(
+        DraftSchema,
+        create(DraftSchema, {
+          workspaceId: this.#workspaceId,
+          draftId,
+          recordingId: text(row, "recording_id"),
+          revision: BigInt(num(row, "revision")),
+          state: num(row, "state") as DraftState,
+          ...(readAt === null ? {} : { readAt: timestampFromDate(new Date(readAt)) }),
+          summary,
+          pending,
+          todos,
+          letters,
+          framework: fromJson(MeddicFrameworkSchema, JSON.parse(frameworkJson) as JsonValue),
+          evidence,
+          ...(transcript ? { transcript } : {}),
+          items: [
+            ...pending.map((item) => ({ kind: DraftItemKind.PENDING, itemId: item.pendingId })),
+            ...todos.map((item) => ({ kind: DraftItemKind.TODO, itemId: item.todoId })),
+            ...letters.map((item) => ({ kind: DraftItemKind.LETTER, itemId: item.letterId })),
+          ],
+          brandFacts: factRows.map((item) =>
+            create(BrandFactSchema, {
+              workspaceId: this.#workspaceId,
+              brandFactId: text(item, "brand_fact_id"),
+              brandId: text(item, "brand_id"),
+              text: text(item, "text"),
+              pendingId: maybeText(item, "pending_id") ?? "",
+              createdAt: timestampFromDate(new Date(text(item, "created_at"))),
+            }),
+          ),
+        }),
+      ),
+    );
+  }
+}
+
+/** 把整欄 BODY 的修改換成段落；`paragraphIndex = 0` 代表整欄，> 0 只改那一段並保留它的待查引用。 */
+export function applyBodyEdit(paragraphs: readonly LetterParagraph[], textValue: string, paragraphIndex: number): LetterParagraph[] {
+  if (paragraphIndex === 0) {
+    return textValue
+      .split("\n")
+      .filter((line, index, all) => line.length > 0 || index < all.length - 1)
+      .map((line) => create(LetterParagraphSchema, { text: line }));
+  }
+  const existing = paragraphs[paragraphIndex];
+  if (!existing) throw ApiError.badRequest("paragraph_index 超出範圍");
+  if (textValue.length === 0) throw ApiError.badRequest("段落不可清空");
+  const next = [...paragraphs];
+  next[paragraphIndex] = create(LetterParagraphSchema, { text: textValue, pendingId: existing.pendingId });
+  return next;
+}

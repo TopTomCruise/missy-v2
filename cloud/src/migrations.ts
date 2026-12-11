@@ -1,0 +1,197 @@
+/**
+ * `WorkspaceDO` 的 SQLite 結構。任何改表都要新增一版遷移，不能直接改舊語句：
+ * 部署後既有租戶的 DO 會帶著舊資料醒來，沒有遷移就等於資料壞掉（cloud/AGENTS.md §3）。
+ *
+ * 只存契約裡的結構化狀態：沒有原音、沒有逐字稿正文、沒有信件寄出狀態（T3 才會有）。
+ */
+export interface SqlCursor {
+  toArray(): unknown[];
+  one(): unknown;
+}
+
+export interface SqlExecutor {
+  exec(query: string, ...bindings: (string | number | null)[]): SqlCursor;
+}
+
+export const SCHEMA_VERSION = 2;
+
+interface Migration {
+  readonly version: number;
+  readonly statements: readonly string[];
+}
+
+const V1: readonly string[] = [
+  `CREATE TABLE schema_migration (
+     version INTEGER PRIMARY KEY
+   )`,
+  `CREATE TABLE draft (
+     draft_id TEXT PRIMARY KEY,
+     recording_id TEXT NOT NULL UNIQUE,
+     brand_id TEXT NOT NULL,
+     revision INTEGER NOT NULL,
+     state INTEGER NOT NULL,
+     read_at TEXT,
+     created_at TEXT NOT NULL,
+     framework_json TEXT NOT NULL,
+     transcript_meta_json TEXT
+   )`,
+  `CREATE TABLE summary (
+     draft_id TEXT PRIMARY KEY,
+     conclusion TEXT NOT NULL
+   )`,
+  `CREATE TABLE summary_point (
+     draft_id TEXT NOT NULL,
+     idx INTEGER NOT NULL,
+     text TEXT NOT NULL,
+     pending_id TEXT,
+     source_ref_json TEXT,
+     PRIMARY KEY (draft_id, idx)
+   )`,
+  `CREATE TABLE pending (
+     pending_id TEXT PRIMARY KEY,
+     draft_id TEXT NOT NULL,
+     question_key TEXT NOT NULL,
+     reason TEXT NOT NULL,
+     status INTEGER NOT NULL,
+     brand_fact_id TEXT,
+     nearest_source_ref_json TEXT,
+     revision INTEGER NOT NULL
+   )`,
+  `CREATE TABLE todo (
+     todo_id TEXT PRIMARY KEY,
+     draft_id TEXT NOT NULL,
+     text TEXT NOT NULL,
+     due_state INTEGER NOT NULL,
+     due_at TEXT,
+     due_date TEXT,
+     due_source INTEGER NOT NULL,
+     state INTEGER NOT NULL,
+     snoozed_until TEXT,
+     accepts_input INTEGER NOT NULL,
+     quick_replies_json TEXT NOT NULL,
+     source_ref_json TEXT,
+     removal_reason INTEGER,
+     revision INTEGER NOT NULL
+   )`,
+  // v1 還沒有欄位歸屬；v2 補上 ownership_json（人改過的欄位歸人）。
+  `CREATE TABLE letter (
+     letter_id TEXT PRIMARY KEY,
+     draft_id TEXT NOT NULL,
+     channel INTEGER NOT NULL,
+     subject TEXT NOT NULL,
+     revision INTEGER NOT NULL,
+     to_json TEXT NOT NULL,
+     cc_json TEXT NOT NULL,
+     bcc_json TEXT NOT NULL,
+     paragraphs_json TEXT NOT NULL,
+     attachments_json TEXT NOT NULL
+   )`,
+  `CREATE TABLE suggestion (
+     suggestion_id TEXT PRIMARY KEY,
+     letter_id TEXT NOT NULL,
+     field INTEGER NOT NULL,
+     paragraph_index INTEGER NOT NULL,
+     original_text TEXT NOT NULL,
+     proposed_text TEXT NOT NULL,
+     proposed_attachments_json TEXT NOT NULL,
+     proposed_recipients_json TEXT NOT NULL,
+     state INTEGER NOT NULL,
+     origin INTEGER NOT NULL,
+     ask INTEGER NOT NULL,
+     base_revision INTEGER NOT NULL
+   )`,
+  `CREATE TABLE evidence (
+     evidence_id TEXT PRIMARY KEY,
+     draft_id TEXT NOT NULL,
+     facet_key TEXT NOT NULL,
+     status INTEGER NOT NULL,
+     point TEXT NOT NULL,
+     source_refs_json TEXT NOT NULL,
+     pending_id TEXT,
+     revision INTEGER NOT NULL,
+     later_until TEXT,
+     confirmed_at TEXT
+   )`,
+  `CREATE TABLE brand_fact (
+     brand_fact_id TEXT PRIMARY KEY,
+     draft_id TEXT NOT NULL,
+     brand_id TEXT NOT NULL,
+     text TEXT NOT NULL,
+     pending_id TEXT,
+     created_at TEXT NOT NULL
+   )`,
+  `CREATE TABLE suppression (
+     brand_id TEXT NOT NULL,
+     question_key TEXT NOT NULL,
+     created_at TEXT NOT NULL,
+     PRIMARY KEY (brand_id, question_key)
+   )`,
+  `CREATE TABLE receipt (
+     client_mutation_id TEXT PRIMARY KEY,
+     receipt_json TEXT NOT NULL
+   )`,
+  `CREATE TABLE segment (
+     recording_id TEXT NOT NULL,
+     idx INTEGER NOT NULL,
+     device_id TEXT,
+     start_ms INTEGER NOT NULL,
+     end_ms INTEGER NOT NULL,
+     local_digest TEXT NOT NULL,
+     state INTEGER NOT NULL,
+     attempts INTEGER NOT NULL,
+     failure INTEGER,
+     transcribed_at TEXT,
+     PRIMARY KEY (recording_id, idx)
+   )`,
+  `CREATE TABLE transcription_job (
+     recording_id TEXT PRIMARY KEY,
+     device_id TEXT,
+     started_at TEXT NOT NULL
+   )`,
+  `CREATE TABLE quota_day (
+     day TEXT PRIMARY KEY,
+     audio_ms INTEGER NOT NULL,
+     tokens INTEGER NOT NULL
+   )`,
+];
+
+const V2: readonly string[] = [
+  `ALTER TABLE letter ADD COLUMN ownership_json TEXT NOT NULL DEFAULT '[]'`,
+];
+
+const MIGRATIONS: readonly Migration[] = [
+  { version: 1, statements: V1 },
+  { version: 2, statements: V2 },
+];
+
+/** 版本號存在自家的表，不用 `PRAGMA user_version`（DO SQLite 對它回 SQLITE_AUTH）。 */
+function currentVersion(sql: SqlExecutor): number {
+  try {
+    const row = sql.exec("SELECT MAX(version) AS version FROM schema_migration").one();
+    if (typeof row !== "object" || row === null) return 0;
+    const value = (row as Record<string, unknown>)["version"];
+    return typeof value === "number" ? value : 0;
+  } catch {
+    // 第一次啟動：還沒有版本表。
+    return 0;
+  }
+}
+
+/**
+ * 冪等地把資料庫推到 `target` 版；每版逐句執行，版本號最後才寫入，
+ * 中途失敗就維持舊版，下次啟動會重跑同一版（SQLite DDL 可重複執行）。
+ */
+export function migrate(sql: SqlExecutor, target: number = SCHEMA_VERSION): number {
+  let version = currentVersion(sql);
+  for (const migration of MIGRATIONS) {
+    if (migration.version <= version || migration.version > target) continue;
+    for (const statement of migration.statements) sql.exec(statement);
+    sql.exec("INSERT INTO schema_migration (version) VALUES (?)", migration.version);
+    version = migration.version;
+  }
+  return version;
+}
+
+export function migrationVersions(): readonly number[] {
+  return MIGRATIONS.map((migration) => migration.version);
+}

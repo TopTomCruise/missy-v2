@@ -1,0 +1,147 @@
+import { describe, expect, it } from "vitest";
+import { SummarizeFailure } from "../../contract/gen/ts/missy/v2/summarization_pb.js";
+import { createFakeProviders } from "../src/providers/index";
+import {
+  BRAND_QINGHE,
+  call,
+  createDraft,
+  makeApp,
+  storageContains,
+  tokenFor,
+  uniqueWorkspace,
+  uploadSegments,
+  type DraftJson,
+} from "./support";
+
+const RECORDING = "rec_qinghe_20261211";
+const NEEDLE = "機密原話-不可落地-9f2c";
+
+describe("會後草稿", () => {
+  it("一份草稿同時帶摘要、待查、待辦、兩封信稿與 MEDDIC", async () => {
+    const workspace = uniqueWorkspace();
+    const app = makeApp();
+    const token = await tokenFor(workspace);
+    await uploadSegments(app, token, RECORDING, 5);
+    const draft = await createDraft(app, token, RECORDING);
+
+    expect(draft.draftId).toBe("draft_qinghe_20261211");
+    expect(draft.revision).toBe("1");
+    expect(draft.summary.conclusion.length).toBeGreaterThan(0);
+    expect(draft.pending.map((item) => item.questionKey).sort()).toEqual(["budget_owner", "decision_process", "quant_target"]);
+    expect(draft.pending.every((item) => item.status === "PENDING_STATUS_OPEN")).toBe(true);
+    expect(draft.todos.length).toBe(2);
+    expect(draft.letters.map((letter) => letter.channel).sort()).toEqual(["LETTER_CHANNEL_EMAIL", "LETTER_CHANNEL_LINE"]);
+    expect(draft.evidence.map((item) => item.facetKey).sort()).toEqual(["E", "M"]);
+    expect(draft.items.map((item) => item.kind)).toEqual([
+      "DRAFT_ITEM_KIND_PENDING",
+      "DRAFT_ITEM_KIND_PENDING",
+      "DRAFT_ITEM_KIND_PENDING",
+      "DRAFT_ITEM_KIND_TODO",
+      "DRAFT_ITEM_KIND_TODO",
+      "DRAFT_ITEM_KIND_LETTER",
+      "DRAFT_ITEM_KIND_LETTER",
+    ]);
+    expect(draft.transcript?.coverage).toBe("TRANSCRIPT_COVERAGE_FULL");
+    expect(draft.brandFacts ?? []).toEqual([]);
+  });
+
+  it("引用一律用 LocalSourceRef（座標＋短摘錄＋段落 digest），不帶完整原話", async () => {
+    const workspace = uniqueWorkspace();
+    const app = makeApp();
+    const token = await tokenFor(workspace);
+    await uploadSegments(app, token, RECORDING, 5);
+    const draft = await createDraft(app, token, RECORDING, BRAND_QINGHE, `林經理：總部這邊就能簽。${NEEDLE}`);
+
+    const point = draft.summary.points.find((item) => item.pendingId !== undefined);
+    expect(point?.sourceRef).toMatchObject({
+      recordingId: RECORDING,
+      startMs: "258000",
+      endMs: "266000",
+      excerpt: "總部這邊就能簽",
+      deviceId: "device_record_phone",
+      localDigest: "sha256_seg_0",
+    });
+    const evidence = draft.evidence.find((item) => item.facetKey === "E");
+    expect(evidence?.sourceRefs[0]?.excerpt).toBe("總部這邊就能簽");
+    // 完整逐字稿不上雲：摘要引用只有短摘錄，正文不存在任何欄位。
+    expect(JSON.stringify(draft)).not.toContain(NEEDLE);
+    expect(await storageContains(workspace, NEEDLE)).toBe(false);
+  });
+
+  it("待辦只有日期時不帶時刻", async () => {
+    const workspace = uniqueWorkspace();
+    const app = makeApp();
+    const token = await tokenFor(workspace);
+    const draft = await createDraft(app, token, RECORDING);
+    const todo = draft.todos.find((item) => item.text.includes("POS 欄位對照表"));
+
+    expect(todo?.due?.state).toBe("TODO_DUE_STATE_FIXED");
+    expect(todo?.due?.dueDate).toBe("2026-12-14");
+    expect(todo?.due?.dueAt).toBeUndefined();
+    expect(JSON.stringify(todo)).not.toContain("09:00");
+    expect(todo?.quickReplies).toEqual(["這週五前", "下週一前"]);
+    expect(todo?.acceptsInput).toBe(true);
+  });
+
+  it("同一場錄音重送只回同一份草稿，不會產生第二份", async () => {
+    const workspace = uniqueWorkspace();
+    const app = makeApp();
+    const token = await tokenFor(workspace);
+    const first = await createDraft(app, token, RECORDING);
+    const replay = await call<DraftJson>(app, "POST", `/v1/recordings/${RECORDING}/draft`, {
+      token,
+      json: { brandId: BRAND_QINGHE, transcript: "不同的逐字稿", durationMs: 1, segmentCount: 1 },
+    });
+
+    expect(replay.status).toBe(200);
+    expect(replay.body.draftId).toBe(first.draftId);
+    expect(replay.body.revision).toBe(first.revision);
+    expect(replay.body.summary.conclusion).toBe(first.summary.conclusion);
+  });
+
+  it("LLM 失敗回 502 且不留半份草稿", async () => {
+    const workspace = uniqueWorkspace();
+    const token = await tokenFor(workspace);
+    const app = makeApp({ providers: createFakeProviders({ llm: { failure: SummarizeFailure.UPSTREAM_UNAVAILABLE } }) });
+    const failed = await call<{ error: { code: string } }>(app, "POST", `/v1/recordings/${RECORDING}/draft`, {
+      token,
+      json: { brandId: BRAND_QINGHE, transcript: "逐字稿", durationMs: 1, segmentCount: 1 },
+    });
+
+    expect(failed.status).toBe(502);
+    expect(failed.body.error.code).toBe("upstream_unavailable");
+    const missing = await call(app, "GET", `/v1/drafts/draft_qinghe_20261211`, { token });
+    expect(missing.status).toBe(404);
+  });
+
+  it("超過每日 token 上限回 429，之後小請求仍可正常整理", async () => {
+    const workspace = uniqueWorkspace();
+    const app = makeApp();
+    const token = await tokenFor(workspace);
+    const huge = "字".repeat(1_700_000);
+    const blocked = await call<{ error: { code: string; details: { kind: string } } }>(
+      app,
+      "POST",
+      `/v1/recordings/${RECORDING}/draft`,
+      { token, json: { brandId: BRAND_QINGHE, transcript: huge, durationMs: 1, segmentCount: 1 } },
+    );
+
+    expect(blocked.status).toBe(429);
+    expect(blocked.body.error.details.kind).toBe("llm_tokens");
+
+    const ok = await createDraft(app, token, RECORDING);
+    expect(ok.draftId).toBe("draft_qinghe_20261211");
+  });
+
+  it("token 沒有裝置 id 就拒絕建立草稿（才知道 LocalSourceRef 指回哪支手機）", async () => {
+    const workspace = uniqueWorkspace();
+    const token = await tokenFor(workspace, null);
+    const app = makeApp();
+    const result = await call<{ error: { code: string } }>(app, "POST", `/v1/recordings/${RECORDING}/draft`, {
+      token,
+      json: { brandId: BRAND_QINGHE, transcript: "逐字稿", durationMs: 1, segmentCount: 1 },
+    });
+    expect(result.status).toBe(400);
+    expect(result.body.error.code).toBe("bad_request");
+  });
+});

@@ -1,0 +1,12 @@
+{
+  "name": "missy-v2",
+  "private": true,
+  "type": "module",
+  "description": "npm workspace root：讓 contract/gen 與 cloud 共用同一份 @bufbuild/protobuf（否則型別會是兩份不相容的副本）",
+  "workspaces": ["cloud"],
+  "scripts": {
+    "cloud:typecheck": "npm run typecheck --workspace cloud",
+    "cloud:lint": "npm run lint --workspace cloud",
+    "cloud:test": "npm run test --workspace cloud"
+  }
+}

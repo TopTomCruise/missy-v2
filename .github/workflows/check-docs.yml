@@ -44,3 +44,20 @@ jobs:
         run: |
           npm run generate
           git diff --exit-code -- gen
+
+  cloud:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: package-lock.json
+      # 根目錄是 npm workspace：contract/gen 與 cloud 共用同一份 @bufbuild/protobuf，
+      # 否則兩份副本的型別互不相容，typecheck 會無聲退化成 any。
+      - run: npm ci
+      - run: npm run cloud:typecheck
+      - run: npm run cloud:lint
+      - run: npm run cloud:test

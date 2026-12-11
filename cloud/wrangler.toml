@@ -1,0 +1,16 @@
+# T1 只在本機 workerd 跑（wrangler dev／vitest）；staging/prod 要等 Tom 明確授權。
+name = "missy-cloud"
+main = "src/index.ts"
+compatibility_date = "2026-12-01"
+compatibility_flags = ["nodejs_compat"]
+
+[[durable_objects.bindings]]
+name = "WORKSPACE"
+class_name = "WorkspaceDO"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["WorkspaceDO"]
+
+[vars]
+ENV = "local"

@@ -1,0 +1,158 @@
+/**
+ * API 錯誤碼是契約的一部分（手機只認這些英文字串，不讀訊息文字）。
+ * 狀態碼在此固定，路由層不得各自決定，否則同一種失敗會出現兩種 HTTP 語義。
+ */
+export type ErrorCode =
+  | "unauthorized"
+  | "workspace_mismatch"
+  | "bad_request"
+  | "not_found"
+  | "conflict"
+  | "quota_exceeded"
+  | "unsupported_action"
+  | "upstream_unavailable"
+  | "internal";
+
+export type ErrorClass = "auth" | "validation" | "not_found" | "conflict" | "quota" | "unsupported" | "upstream" | "internal";
+
+export interface QuotaDetails {
+  readonly kind: "audio_minutes" | "llm_tokens";
+  readonly limit: number;
+  readonly used: number;
+  readonly resetsAt: string;
+}
+
+export class ApiError extends Error {
+  readonly code: ErrorCode;
+  readonly status: number;
+  readonly errorClass: ErrorClass;
+  readonly details: QuotaDetails | null;
+
+  constructor(code: ErrorCode, message: string, options: { status?: number; details?: QuotaDetails } = {}) {
+    super(message);
+    this.name = "ApiError";
+    this.code = code;
+    this.status = options.status ?? STATUS_BY_CODE[code];
+    this.errorClass = CLASS_BY_CODE[code];
+    this.details = options.details ?? null;
+  }
+
+  static unauthorized(reason: string): ApiError {
+    return new ApiError("unauthorized", reason);
+  }
+
+  /** mutation.workspace_id 與 token 不符：跨租戶寫入嘗試，一律拒絕且不透露對方狀態。 */
+  static workspaceMismatch(): ApiError {
+    return new ApiError("workspace_mismatch", "workspace_id 與登入憑證不符");
+  }
+
+  static badRequest(reason: string): ApiError {
+    return new ApiError("bad_request", reason);
+  }
+
+  static notFound(reason: string): ApiError {
+    return new ApiError("not_found", reason);
+  }
+
+  static conflict(reason: string): ApiError {
+    return new ApiError("conflict", reason);
+  }
+
+  static unsupported(reason: string): ApiError {
+    return new ApiError("unsupported_action", reason);
+  }
+
+  static quota(details: QuotaDetails): ApiError {
+    return new ApiError("quota_exceeded", "今日額度已用完", { details });
+  }
+}
+
+const STATUS_BY_CODE: Record<ErrorCode, number> = {
+  unauthorized: 401,
+  workspace_mismatch: 403,
+  bad_request: 400,
+  not_found: 404,
+  conflict: 409,
+  quota_exceeded: 429,
+  unsupported_action: 422,
+  upstream_unavailable: 502,
+  internal: 500,
+};
+
+const CLASS_BY_CODE: Record<ErrorCode, ErrorClass> = {
+  unauthorized: "auth",
+  workspace_mismatch: "auth",
+  bad_request: "validation",
+  not_found: "not_found",
+  conflict: "conflict",
+  quota_exceeded: "quota",
+  unsupported_action: "unsupported",
+  upstream_unavailable: "upstream",
+  internal: "internal",
+};
+
+export interface ApiErrorBody {
+  readonly error: {
+    readonly code: ErrorCode;
+    readonly message: string;
+    readonly details?: QuotaDetails;
+  };
+}
+
+const ERROR_CODES: readonly ErrorCode[] = [
+  "unauthorized",
+  "workspace_mismatch",
+  "bad_request",
+  "not_found",
+  "conflict",
+  "quota_exceeded",
+  "unsupported_action",
+  "upstream_unavailable",
+  "internal",
+];
+
+function isErrorCode(value: unknown): value is ErrorCode {
+  return typeof value === "string" && (ERROR_CODES as readonly string[]).includes(value);
+}
+
+function isQuotaDetails(value: unknown): value is QuotaDetails {
+  if (typeof value !== "object" || value === null) return false;
+  const record = value as Record<string, unknown>;
+  return (
+    (record["kind"] === "audio_minutes" || record["kind"] === "llm_tokens") &&
+    typeof record["limit"] === "number" &&
+    typeof record["used"] === "number" &&
+    typeof record["resetsAt"] === "string"
+  );
+}
+
+/**
+ * Durable Object RPC 會保留錯誤的自訂欄位但換掉原型；不轉回來的話，
+ * 路由會把「找不到這份草稿」當成 500，手機就分不出是可重試還是真的壞了。
+ */
+export function toApiError(error: unknown): ApiError {
+  if (error instanceof ApiError) return error;
+  // 手機送來壞掉的 JSON 或契約認不得的列舉值，是客戶端問題（400），不是伺服器壞了。
+  if (error instanceof SyntaxError) return ApiError.badRequest("請求本文不是合法 JSON");
+  if (error instanceof Error && error.message.startsWith("cannot decode message")) {
+    return ApiError.badRequest("請求內容不符合契約");
+  }
+  if (typeof error !== "object" || error === null) return new ApiError("internal", "伺服器內部錯誤");
+  const record = error as Record<string, unknown>;
+  const code = record["code"];
+  if (record["name"] !== "ApiError" || !isErrorCode(code)) return new ApiError("internal", "伺服器內部錯誤");
+  const message = typeof record["message"] === "string" ? record["message"] : "請求失敗";
+  const status = typeof record["status"] === "number" ? record["status"] : undefined;
+  const details = isQuotaDetails(record["details"]) ? record["details"] : undefined;
+  return new ApiError(code, message, { ...(status === undefined ? {} : { status }), ...(details === undefined ? {} : { details }) });
+}
+
+export function errorBody(error: ApiError): ApiErrorBody {
+  return {
+    error: {
+      code: error.code,
+      message: error.message,
+      ...(error.details ? { details: error.details } : {}),
+    },
+  };
+}

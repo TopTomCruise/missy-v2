@@ -1,0 +1,249 @@
+import { createExecutionContext, env, waitOnExecutionContext } from "cloudflare:test";
+
+import { createApp, type AppDeps } from "../src/app";
+import { signSessionToken } from "../src/auth";
+import { DeviceId, WorkspaceId } from "../src/ids";
+
+export type TestApp = ReturnType<typeof createApp>;
+
+export const WORKSPACE_A = "ws_qinghe";
+export const WORKSPACE_B = "ws_other";
+export const DEVICE_A = "device_record_phone";
+export const DEVICE_B = "device_second_phone";
+
+let workspaceCounter = 0;
+
+/**
+ * 每個測試用自己的 workspace：DO 的 SQLite 是正式儲存，測試之間不靠「清空資料庫」
+ * 保證獨立，而是靠不同租戶；這同時驗證租戶邊界真的靠 workspace id 分隔。
+ */
+export function uniqueWorkspace(prefix = "ws_test"): string {
+  workspaceCounter += 1;
+  return `${prefix}_${workspaceCounter}`;
+}
+
+export const BRAND_QINGHE = "brand_qinghe";
+export const BRAND_OTHER = "brand_other";
+
+export function makeApp(deps: Partial<AppDeps> = {}): TestApp {
+  return createApp(deps);
+}
+
+export async function tokenFor(workspace: string, device: string | null = DEVICE_A, ttlSeconds = 3600): Promise<string> {
+  const workspaceId = WorkspaceId.parse(workspace);
+  if (!workspaceId) throw new Error(`測試用了不合法的 workspace id：${workspace}`);
+  const deviceId = device === null ? null : DeviceId.parse(device);
+  if (device !== null && !deviceId) throw new Error(`測試用了不合法的 device id：${device}`);
+  return signSessionToken(env.DEV_TOKEN_SECRET, { workspaceId, deviceId, ttlSeconds });
+}
+
+export interface CallOptions {
+  readonly token?: string;
+  readonly json?: unknown;
+  readonly raw?: Uint8Array;
+  readonly headers?: Record<string, string>;
+}
+
+export interface CallResult<T> {
+  readonly status: number;
+  readonly body: T;
+  readonly headers: Headers;
+}
+
+export async function call<T = Record<string, unknown>>(
+  app: TestApp,
+  method: string,
+  path: string,
+  options: CallOptions = {},
+): Promise<CallResult<T>> {
+  const headers = new Headers(options.headers ?? {});
+  if (options.token !== undefined) headers.set("authorization", `Bearer ${options.token}`);
+  let body: BodyInit | undefined;
+  if (options.raw !== undefined) body = options.raw;
+  else if (options.json !== undefined) {
+    headers.set("content-type", "application/json");
+    body = JSON.stringify(options.json);
+  }
+  const request = new Request(`https://missy.test${path}`, { method, headers, ...(body === undefined ? {} : { body }) });
+  const ctx = createExecutionContext();
+  const response = await app.fetch(request, env, ctx);
+  await waitOnExecutionContext(ctx);
+  const text = await response.text();
+  let parsed: unknown;
+  try {
+    parsed = text.length === 0 ? undefined : JSON.parse(text);
+  } catch {
+    throw new Error(`回應不是 JSON（${response.status}）：${text.slice(0, 200)}`);
+  }
+  return { status: response.status, body: parsed as T, headers: response.headers };
+}
+
+/** 沒有 JSON 本文的回應（例如 Hono 預設 404）用這個看狀態碼。 */
+export async function callStatus(
+  app: TestApp,
+  method: string,
+  path: string,
+  options: CallOptions = {},
+): Promise<number> {
+  const headers = new Headers(options.headers ?? {});
+  if (options.token !== undefined) headers.set("authorization", `Bearer ${options.token}`);
+  const request = new Request(`https://missy.test${path}`, { method, headers });
+  const ctx = createExecutionContext();
+  const response = await app.fetch(request, env, ctx);
+  await waitOnExecutionContext(ctx);
+  return response.status;
+}
+
+export interface DraftJson {
+  draftId: string;
+  recordingId: string;
+  revision: string;
+  pending: PendingJson[];
+  todos: TodoJson[];
+  letters: LetterJson[];
+  summary: { conclusion: string; points: SummaryPointJson[] };
+  evidence: EvidenceJson[];
+  brandFacts: BrandFactJson[];
+  items: { kind: string; itemId: string }[];
+  transcript?: { coverage: string; segmentCount: number; transcriptId: string };
+}
+
+export interface PendingJson {
+  pendingId: string;
+  questionKey: string;
+  status: string;
+  revision: string;
+  brandFactId: string;
+}
+
+export interface TodoJson {
+  todoId: string;
+  text: string;
+  state: string;
+  revision: string;
+  due?: { state: string; dueDate?: string; dueAt?: string };
+  quickReplies: string[];
+  acceptsInput: boolean;
+}
+
+export interface LetterJson {
+  letterId: string;
+  channel: string;
+  subject: string;
+  revision: string;
+  paragraphs: { text: string; pendingId?: string }[];
+  attachments: { attachmentId: string; fileName: string; sizeBytes: string; state: string }[];
+  ownership?: { field: string; owner: string; revision: string }[];
+  to: { name: string; email: string }[];
+}
+
+export interface SummaryPointJson {
+  text: string;
+  pendingId?: string;
+  sourceRef?: { deviceId: string; recordingId: string; startMs: string; endMs: string; excerpt: string };
+}
+
+export interface EvidenceJson {
+  evidenceId: string;
+  facetKey: string;
+  status: string;
+  point: string;
+  pendingId?: string;
+  sourceRefs: { excerpt: string; deviceId: string }[];
+}
+
+export interface BrandFactJson {
+  brandFactId: string;
+  brandId: string;
+  text: string;
+  pendingId: string;
+}
+
+export interface ReceiptJson {
+  workspaceId: string;
+  status: string;
+  revision: string;
+  mutation: { clientMutationId: string; entityId: string; baseRevision: string };
+  conflicts: { field: string; baseRevision: string; serverRevision: string; suggestionId: string }[];
+  appliedAt: string;
+}
+
+/** 走完整條「上傳音訊段 → 假 STT → 記錄進度」的路徑。 */
+export async function uploadSegments(
+  app: TestApp,
+  token: string,
+  recordingId: string,
+  count: number,
+  options: { bytes?: Uint8Array } = {},
+): Promise<void> {
+  for (let index = 0; index < count; index++) {
+    const audio = options.bytes ?? new Uint8Array([index, 1, 2, 3]);
+    const result = await call(app, "PUT", `/v1/recordings/${recordingId}/segments/${index}`, {
+      token,
+      raw: audio,
+      headers: {
+        "x-local-digest": `sha256_seg_${index}`,
+        "x-segment-start-ms": String(index * 600_000),
+        "x-segment-end-ms": String(index * 600_000 + 600_000),
+      },
+    });
+    if (result.status !== 200) throw new Error(`上傳第 ${index} 段失敗：${result.status} ${JSON.stringify(result.body)}`);
+  }
+}
+
+export async function createDraft(
+  app: TestApp,
+  token: string,
+  recordingId: string,
+  brandId: string = BRAND_QINGHE,
+  transcript = "林經理：總部這邊就能簽。我們希望下週三再對一次欄位。",
+): Promise<DraftJson> {
+  const result = await call<DraftJson>(app, "POST", `/v1/recordings/${recordingId}/draft`, {
+    token,
+    json: { brandId, transcript, durationMs: 2_892_000, segmentCount: 5 },
+  });
+  if (result.status !== 201 && result.status !== 200) {
+    throw new Error(`建立草稿失敗：${result.status} ${JSON.stringify(result.body)}`);
+  }
+  return result.body;
+}
+
+/** 掃描這個 workspace 的 DO SQLite 全部表，確認敏感正文沒有落地。 */
+export async function storageContains(workspace: string, needle: string): Promise<boolean> {
+  const { runInDurableObject } = await import("cloudflare:test");
+  const stub = env.WORKSPACE.get(env.WORKSPACE.idFromName(workspace));
+  return runInDurableObject(stub, (_instance, state) => {
+    const tables = state.storage.sql
+      .exec("SELECT name FROM sqlite_master WHERE type = 'table'")
+      .toArray() as { name: string }[];
+    for (const table of tables) {
+      const rows = state.storage.sql.exec(`SELECT * FROM "${table.name}"`).toArray() as Record<string, unknown>[];
+      if (JSON.stringify(rows).includes(needle)) return true;
+    }
+    return false;
+  });
+}
+
+/** 讀出當日配額用量，確認重送不會重複扣。 */
+export async function quotaUsage(workspace: string): Promise<{ audioMs: number; tokens: number }> {
+  const { runInDurableObject } = await import("cloudflare:test");
+  const stub = env.WORKSPACE.get(env.WORKSPACE.idFromName(workspace));
+  return runInDurableObject(stub, (_instance, state) => {
+    const row = state.storage.sql.exec("SELECT audio_ms, tokens FROM quota_day").toArray()[0] as
+      | { audio_ms: number; tokens: number }
+      | undefined;
+    return { audioMs: row?.audio_ms ?? 0, tokens: row?.tokens ?? 0 };
+  });
+}
+
+export function letterOfChannel(draft: DraftJson, channel: "EMAIL" | "LINE"): LetterJson {
+  const letter = draft.letters.find((item) => item.channel === `LETTER_CHANNEL_${channel}`);
+  if (!letter) throw new Error(`草稿沒有 ${channel} 信稿`);
+  return letter;
+}
+
+export function pendingByKey(draft: DraftJson, questionKey: string): PendingJson {
+  const pending = draft.pending.find((item) => item.questionKey === questionKey);
+  if (!pending) throw new Error(`草稿沒有待查 ${questionKey}`);
+  return pending;
+}

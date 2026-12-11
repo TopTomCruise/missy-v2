@@ -1,0 +1,401 @@
+import { fromJson, toJson } from "@bufbuild/protobuf";
+import { describe, expect, it } from "vitest";
+
+import {
+  AttachmentState,
+} from "../../contract/gen/ts/missy/v2/letter_pb.js";
+import { ConsentRecordSchema } from "../../contract/gen/ts/missy/v2/consent_pb.js";
+import { PendingStatus } from "../../contract/gen/ts/missy/v2/pending_pb.js";
+import { ReceiptSchema, ReceiptStatus, UndoWindowSchema } from "../../contract/gen/ts/missy/v2/mutation_pb.js";
+import { SuggestionState } from "../../contract/gen/ts/missy/v2/suggestion_pb.js";
+import { TodoDueState, TodoState } from "../../contract/gen/ts/missy/v2/todo_pb.js";
+
+import { FIXED_DRAFT_PLAN } from "../src/providers/llm";
+import { createFakeProviders } from "../src/providers/index";
+import {
+  BRAND_OTHER,
+  BRAND_QINGHE,
+  call,
+  createDraft,
+  letterOfChannel,
+  makeApp,
+  pendingByKey,
+  tokenFor,
+  uniqueWorkspace,
+  type DraftJson,
+  type ReceiptJson,
+} from "./support";
+
+/**
+ * 契約向量在雲端實作上重放：同一份 `contract/vectors/*.json` 也由 Android 端斷言。
+ * 這裡刻意把向量當「情境腳本」：能用原文 payload 的地方就直接送進 API，
+ * 只有 `base_revision` 這種依賴當時伺服器狀態的欄位，先推進到同一個版本再重放。
+ */
+const modules = import.meta.glob("../../contract/vectors/*.json", { eager: true, import: "default" }) as Record<
+  string,
+  Record<string, unknown>
+>;
+
+function vector(fileName: string): Record<string, unknown> {
+  const key = Object.keys(modules).find((path) => path.endsWith(`/${fileName}`));
+  if (!key) throw new Error(`找不到向量檔 ${fileName}`);
+  const loaded = modules[key];
+  if (!loaded) throw new Error(`向量檔 ${fileName} 讀不到`);
+  return loaded;
+}
+
+function editBody(workspace: string, letterId: string, clientMutationId: string, baseRevision: string, text: string) {
+  return {
+    mutation: { workspace_id: workspace, client_mutation_id: clientMutationId, entity_id: letterId, base_revision: baseRevision },
+    field: "LETTER_FIELD_SUBJECT",
+    text,
+  };
+}
+
+/** 只改寫 workspace_id，其餘欄位保持向量原文（租戶由 token 決定，不信任客戶端字串）。 */
+function withLocalEntity<T>(payload: T, workspace: string, entityId: string): T {
+  const clone = structuredClone(payload) as unknown as Record<string, unknown>;
+  const mutation = clone["mutation"];
+  if (typeof mutation === "object" && mutation !== null) {
+    const record = mutation as Record<string, unknown>;
+    // 租戶與實體 id 由伺服器現況決定；向量給的是示意 id，語義照原文其餘欄位。
+    record["workspace_id"] = workspace;
+    record["entity_id"] = entityId;
+  }
+  return clone as unknown as T;
+}
+
+async function draftOf(app: ReturnType<typeof makeApp>, token: string, draftId: string): Promise<DraftJson> {
+  const result = await call<DraftJson>(app, "GET", `/v1/drafts/${draftId}`, { token });
+  expect(result.status).toBe(200);
+  return result.body;
+}
+
+describe("contract/vectors 在雲端重放", () => {
+  it("所有向量檔都有 name 與 note（雲端讀同一份目錄）", () => {
+    const files = Object.keys(modules);
+    expect(files.length).toBeGreaterThanOrEqual(9);
+    for (const file of files) {
+      const loaded = modules[file];
+      expect(typeof loaded?.["name"], file).toBe("string");
+      expect(typeof loaded?.["note"], file).toBe("string");
+    }
+  });
+
+  it("mutation-replay：同一 client_mutation_id 回同一張回執，版本只前進一次", async () => {
+    const data = vector("mutation-replay.json");
+    const edit = data["letter_edit"] as Record<string, unknown>;
+    const editMutation = edit["mutation"] as Record<string, string>;
+    const firstReceipt = fromJson(ReceiptSchema, data["first_receipt"] as never);
+    const workspace = uniqueWorkspace();
+    const token = await tokenFor(workspace);
+    const app = makeApp();
+    const draft = await createDraft(app, token, "rec_qinghe_20261211");
+    const letter = letterOfChannel(draft, "EMAIL");
+
+    // 向量的 base_revision 是 4；先把信稿推到同一版，重放才算同一情境。
+    for (let step = 1; step <= 3; step++) {
+      const bump = await call<ReceiptJson>(app, "POST", `/v1/letters/${letter.letterId}/edits`, {
+        token,
+        json: editBody(workspace, letter.letterId, `cm_replay_bump_${step}`, String(step), `版本 ${step + 1}`),
+      });
+      expect(bump.body.status, JSON.stringify(bump.body)).toBe("RECEIPT_STATUS_APPLIED");
+    }
+
+    const literal = withLocalEntity(edit, workspace, letter.letterId);
+    const first = await call<ReceiptJson>(app, "POST", `/v1/letters/${letter.letterId}/edits`, { token, json: literal });
+    const replay = await call<ReceiptJson>(app, "POST", `/v1/letters/${letter.letterId}/edits`, { token, json: literal });
+
+    expect(first.body.status).toBe("RECEIPT_STATUS_APPLIED");
+    expect(first.body.revision).toBe(`${(data["expect"] as Record<string, string>)["revision"]}`);
+    expect(first.body.mutation.clientMutationId).toBe(editMutation["client_mutation_id"]);
+    expect(firstReceipt.status).toBe(ReceiptStatus.APPLIED);
+    expect(replay.body).toEqual(first.body);
+    const after = await draftOf(app, token, draft.draftId);
+    expect(letterOfChannel(after, "EMAIL").subject).toBe(literal["text"]);
+    expect(letterOfChannel(after, "EMAIL").revision).toBe("5");
+  });
+
+  it("subject-human-wins：人改過主旨後，AI 新版只成建議", async () => {
+    const data = vector("subject-human-wins.json");
+    const aiSuggestion = data["ai_suggestion"] as Record<string, unknown>;
+    const expectations = data["expect"] as Record<string, string>;
+    const workspace = uniqueWorkspace();
+    const token = await tokenFor(workspace);
+    const app = makeApp({
+      providers: createFakeProviders({
+        llm: { rewrite: () => ({ proposedText: String(aiSuggestion["proposed_text"]) }) },
+      }),
+    });
+    const draft = await createDraft(app, token, "rec_qinghe_20261211");
+    const letter = letterOfChannel(draft, "EMAIL");
+
+    const human = await call<ReceiptJson>(app, "POST", `/v1/letters/${letter.letterId}/edits`, {
+      token,
+      json: editBody(workspace, letter.letterId, "cm_human_subject", letter.revision, expectations["human_subject"] ?? ""),
+    });
+    expect(human.body.status).toBe("RECEIPT_STATUS_APPLIED");
+
+    const suggestion = await call<{
+      state: string;
+      field: string;
+      baseRevision: string;
+      proposedText: string;
+    }>(app, "POST", `/v1/letters/${letter.letterId}/rewrite`, { token, json: { field: "subject" } });
+    const after = await draftOf(app, token, draft.draftId);
+    const current = letterOfChannel(after, "EMAIL");
+
+    expect(suggestion.body.state).toBe("SUGGESTION_STATE_PENDING");
+    expect(suggestion.body.field).toBe(expectations["suggestion_field"] ?? "LETTER_FIELD_SUBJECT");
+    expect(Number(suggestion.body.baseRevision)).toBe(Number(current.revision));
+    expect(suggestion.body.proposedText).toBe(aiSuggestion["proposed_text"]);
+    expect(suggestion.body.proposedText).not.toBe(current.subject);
+    expect(current.subject).toBe(expectations["human_subject"]);
+    expect((current.ownership ?? []).find((entry) => entry.field === "LETTER_FIELD_SUBJECT")?.owner).toBe(
+      expectations["subject_owner"],
+    );
+    expect(SuggestionState.PENDING).toBe(1);
+  });
+
+  it("attachments-no-resurrection：人移除的附件不會被 AI 復活", async () => {
+    const data = vector("attachments-no-resurrection.json");
+    const proposal = data["ai_proposal"] as {
+      proposed_attachments: { attachment_id: string; file_name: string; size_bytes: string }[];
+    };
+    const expectations = data["expect"] as Record<string, string>;
+    const workspace = uniqueWorkspace();
+    const token = await tokenFor(workspace);
+    const app = makeApp();
+    const draft = await createDraft(app, token, "rec_qinghe_20261211");
+    const letter = letterOfChannel(draft, "EMAIL");
+    const target = letter.attachments[0];
+    if (!target) throw new Error("假草稿應該有一個附件");
+
+    const removal = await call<ReceiptJson>(app, "POST", `/v1/letters/${letter.letterId}/attachments`, {
+      token,
+      json: {
+        mutation: {
+          workspace_id: workspace,
+          client_mutation_id: "cm_vector_attach_remove",
+          entity_id: letter.letterId,
+          base_revision: letter.revision,
+        },
+        attachment_id: target.attachmentId,
+        action: "ATTACHMENT_EDIT_ACTION_REMOVE",
+      },
+    });
+    expect(removal.body.status).toBe("RECEIPT_STATUS_APPLIED");
+    const tombstoned = letterOfChannel(await draftOf(app, token, draft.draftId), "EMAIL");
+    expect(tombstoned.attachments[0]?.state).toBe("ATTACHMENT_STATE_REMOVED_BY_HUMAN");
+    expect(AttachmentState.REMOVED_BY_HUMAN).toBe(2);
+    const revisionAfterRemoval = tombstoned.revision;
+
+    const proposing = makeApp({
+      providers: createFakeProviders({
+        llm: {
+          rewrite: () => ({
+            proposedText: "",
+            proposedAttachments: [
+              // 向量要求：AI 可以「提議」被人移除的那個附件，但只能停在建議。
+              { attachmentId: target.attachmentId, fileName: target.fileName, sizeBytes: Number(target.sizeBytes) },
+              { attachmentId: "att_case_study", fileName: "晴禾案例分享.pdf", sizeBytes: 102400 },
+            ],
+          }),
+        },
+      }),
+    });
+    const suggestion = await call<{ proposedAttachments: { attachmentId: string }[] }>(
+      proposing,
+      "POST",
+      `/v1/letters/${letter.letterId}/rewrite`,
+      { token, json: { field: "attachments" } },
+    );
+    expect(suggestion.status).toBe(201);
+    expect(suggestion.body.proposedAttachments.some((item) => item.attachmentId === target.attachmentId)).toBe(true);
+    expect(proposal.proposed_attachments.length).toBeGreaterThan(0);
+
+    const after = letterOfChannel(await draftOf(proposing, token, draft.draftId), "EMAIL");
+    expect(after.revision).toBe(revisionAfterRemoval);
+    expect(after.attachments.find((item) => item.attachmentId === target.attachmentId)?.state).toBe(
+      expectations["removed_state"],
+    );
+    expect(after.attachments.some((item) => item.attachmentId === expectations["ai_only_attachment_id"])).toBe(false);
+    // 向量本身也說 AI 不得直接送出任何變更。
+    expect((data["mutations"] as unknown[]).length).toBe(0);
+  });
+
+  it("pending-answer-one-source：一筆待查只補一次，三個畫面共用同一筆事實", async () => {
+    const data = vector("pending-answer-one-source.json");
+    const answer = data["answer"] as { pending_id: string; text: string };
+    const fact = data["brand_fact"] as { text: string; pending_id: string };
+    const workspace = uniqueWorkspace();
+    const token = await tokenFor(workspace);
+    const app = makeApp();
+    const draft = await createDraft(app, token, "rec_qinghe_20261211");
+    const pending = pendingByKey(draft, "budget_owner");
+
+    const receipt = await call<ReceiptJson>(app, "POST", `/v1/pending/${pending.pendingId}/answers`, {
+      token,
+      json: {
+        mutation: {
+          workspace_id: workspace,
+          client_mutation_id: "cm_vector_pending",
+          entity_id: pending.pendingId,
+          base_revision: pending.revision,
+        },
+        pending_id: pending.pendingId,
+        kind: "PENDING_ANSWER_KIND_TEXT",
+        text: answer.text,
+      },
+    });
+    expect(receipt.body.status).toBe("RECEIPT_STATUS_APPLIED");
+
+    const after = await draftOf(app, token, draft.draftId);
+    const answered = pendingByKey(after, "budget_owner");
+    expect(answered.status).toBe("PENDING_STATUS_ANSWERED");
+    expect(PendingStatus.ANSWERED).toBe(2);
+    expect(after.brandFacts[0]?.text).toBe(fact.text);
+    expect(after.brandFacts[0]?.pendingId).toBe(pending.pendingId);
+    for (const surface of [
+      after.summary.points.find((point) => point.pendingId !== undefined)?.pendingId,
+      after.evidence.find((item) => item.pendingId !== undefined)?.pendingId,
+      letterOfChannel(after, "EMAIL").paragraphs.find((item) => item.pendingId !== undefined)?.pendingId,
+    ]) {
+      expect(surface).toBe(pending.pendingId);
+    }
+    // 向量裡的 pending_id 是本機示意 id；雲端用 recording 衍生 id，語義相同：三處共用一筆。
+    expect(answer.pending_id).toBe("pending_budget_owner");
+  });
+
+  it("never-ask-again：只抑制同品牌同題，且不寫成負面事實", async () => {
+    const data = vector("never-ask-again.json");
+    const expectations = data["expect"] as Record<string, boolean | string>;
+    const workspace = uniqueWorkspace();
+    const token = await tokenFor(workspace);
+    const app = makeApp();
+    const draft = await createDraft(app, token, "rec_qinghe_20261211");
+    const pending = pendingByKey(draft, "budget_owner");
+
+    const receipt = await call<ReceiptJson>(app, "POST", `/v1/pending/${pending.pendingId}/answers`, {
+      token,
+      json: {
+        mutation: {
+          workspace_id: workspace,
+          client_mutation_id: "cm_vector_never",
+          entity_id: pending.pendingId,
+          base_revision: pending.revision,
+        },
+        pending_id: pending.pendingId,
+        kind: "PENDING_ANSWER_KIND_NEVER_ASK_AGAIN",
+      },
+    });
+    expect(receipt.body.status).toBe("RECEIPT_STATUS_APPLIED");
+    const answered = pendingByKey(await draftOf(app, token, draft.draftId), "budget_owner");
+    expect(answered.status).toBe("PENDING_STATUS_NEVER_ASK_AGAIN");
+    expect(answered.brandFactId ?? "").toBe("");
+
+    const sameBrand = await createDraft(app, token, "rec_qinghe_20261218", BRAND_QINGHE);
+    expect(sameBrand.pending.map((item) => item.questionKey)).not.toContain("budget_owner");
+    expect(sameBrand.pending.map((item) => item.questionKey)).toContain("quant_target");
+    const otherBrand = await createDraft(app, token, "rec_other_20261218", BRAND_OTHER);
+    expect(otherBrand.pending.map((item) => item.questionKey)).toContain("budget_owner");
+    expect(expectations["negative_brand_fact"]).toBe(false);
+    expect(otherBrand.brandFacts ?? []).toEqual([]);
+  });
+
+  it("todo-date-only：只有日期的期限序列化後不帶時刻", async () => {
+    const data = vector("todo-date-only.json");
+    const expectation = data["expect"] as Record<string, boolean>;
+    const workspace = uniqueWorkspace();
+    const token = await tokenFor(workspace);
+    const app = makeApp();
+    const draft = await createDraft(app, token, "rec_qinghe_20261211");
+    const todo = draft.todos.find((item) => item.text.includes("POS 欄位對照表"));
+    if (!todo) throw new Error("草稿缺少向量對應的待辦");
+
+    expect(todo.due?.state).toBe("TODO_DUE_STATE_FIXED");
+    expect(TodoDueState.FIXED).toBe(2);
+    expect(todo.due?.dueDate).toBe("2026-12-14");
+    expect(todo.due?.dueAt).toBeUndefined();
+    expect(expectation["has_due_date"]).toBe(true);
+    expect(expectation["has_due_at"]).toBe(false);
+    expect(JSON.stringify(todo)).not.toContain("09:00");
+  });
+
+  it("undo-window：4 秒內復原不送出，雲端收不到任何變更", async () => {
+    const data = vector("undo-window.json");
+    const window = fromJson(UndoWindowSchema, data["undo_window"] as never);
+    const workspace = uniqueWorkspace();
+    const token = await tokenFor(workspace);
+    const app = makeApp();
+    const draft = await createDraft(app, token, "rec_qinghe_20261211");
+    const todo = draft.todos[0];
+    if (!todo) throw new Error("草稿沒有待辦");
+
+    expect(window.windowMs).toBe(4000);
+    expect(Number(data["undone_after_ms"])).toBeLessThan(window.windowMs);
+    expect((data["sent_mutations"] as unknown[]).length).toBe(0);
+    // 手機沒有送出任何變更，雲端狀態就維持原樣（也沒有 Suppression）。
+    expect(todo.state).toBe((data["expect"] as Record<string, string>)["todo_state_after"]);
+    expect(TodoState.SUGGESTED).toBe(1);
+    const after = await draftOf(app, token, draft.draftId);
+    expect(after.todos[0]?.revision).toBe("1");
+    expect(after.todos[0]?.state).toBe("TODO_STATE_SUGGESTED");
+  });
+
+  it("other-device-excerpt：換手機仍看得到短摘錄，但不假裝能播放", async () => {
+    const data = vector("other-device-excerpt.json");
+    const sourceRef = data["source_ref"] as Record<string, string>;
+    const expectations = data["expect"] as Record<string, boolean>;
+    const workspace = uniqueWorkspace();
+    const token = await tokenFor(workspace);
+    const app = makeApp();
+    const draft = await createDraft(app, token, "rec_qinghe_20261211");
+    const point = draft.summary.points.find((item) => item.sourceRef !== undefined);
+    const evidence = draft.evidence.find((item) => item.sourceRefs.length > 0);
+
+    expect(point?.sourceRef?.excerpt).toBe(sourceRef["excerpt"]);
+    expect(point?.sourceRef?.deviceId).toBe(sourceRef["device_id"]);
+    expect(point?.sourceRef?.recordingId).toBe(sourceRef["recording_id"]);
+    expect(point?.sourceRef?.startMs).toBe(sourceRef["start_ms"]);
+    expect(point?.sourceRef?.endMs).toBe(sourceRef["end_ms"]);
+    expect(evidence?.sourceRefs[0]?.excerpt).toBe(sourceRef["excerpt"]);
+    expect(expectations["excerpt_kept"]).toBe(true);
+
+    // 雲端沒有音檔、也沒有完整逐字稿欄位，所以 E4 只能誠實顯示「僅存原錄音裝置」。
+    const serialized = JSON.stringify(draft);
+    expect(serialized).not.toContain("audioUrl");
+    const transcription = await call<{ segments: unknown[] }>(app, "GET", `/v1/recordings/rec_qinghe_20261211/transcription`, {
+      token,
+    });
+    expect(JSON.stringify(transcription.body)).not.toContain(sourceRef["excerpt"]);
+    expect(expectations["audio_playable"]).toBe(false);
+    expect(expectations["full_transcript_available"]).toBe(false);
+  });
+
+  it("consent-workspace-scope：同意紀錄只能是 workspace 範圍，雲端收不到裝置與告知全文", () => {
+    const data = vector("consent-workspace-scope.json");
+    const consent = fromJson(ConsentRecordSchema, data["consent"] as never);
+    const roundTripped = toJson(ConsentRecordSchema, consent);
+    const expectations = data["expect"] as Record<string, unknown>;
+
+    expect(consent.workspaceId).toBe("ws_qinghe");
+    expect(consent.noticeVersion).toBe(3);
+    expect(expectations["scope"]).toBe("workspace");
+    // 契約沒有這些欄位，雲端就算想存也存不到（T1 尚未有同意路由）。
+    expect(Object.keys(roundTripped as object)).not.toContain("deviceId");
+    expect(Object.keys(roundTripped as object)).not.toContain("noticeText");
+    expect(expectations["has_device_id"]).toBe(false);
+    expect(expectations["stores_notice_text"]).toBe(false);
+  });
+
+  it("FIXED_DRAFT_PLAN 的待查題目與向量一致，改版時兩邊一起紅", () => {
+    const pendingKeys = FIXED_DRAFT_PLAN.pending.map((item) => item.questionKey);
+    const never = vector("never-ask-again.json") as {
+      question: { question_key: string };
+      next_meeting_same_brand: { pending: { question_key: string }[] };
+    };
+    expect(pendingKeys).toContain(never.question.question_key);
+    expect(pendingKeys).toContain(never.next_meeting_same_brand.pending[0]?.question_key);
+  });
+});
