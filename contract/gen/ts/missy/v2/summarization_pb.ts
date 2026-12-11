@@ -83,8 +83,8 @@ export const SummarizeQuotaSchema: GenMessage<SummarizeQuota> = /*@__PURE__*/
   messageDesc(file_missy_v2_summarization, 1);
 
 /**
- * 摘要的每一點盡量帶 LocalSourceRef，讓手機能回到原話；沒有依據的重點就留空，
- * 不塞假時間碼（E3 的教訓：不以摘要冒充原話）。
+ * 摘要的每一點盡量帶 LocalSourceRef（含短摘錄），換手機後還看得到當時引用的一句；
+ * 沒有依據的重點就留空，不塞假時間碼（E3 的教訓：不以摘要冒充原話）。
  *
  * @generated from message missy.v2.SummaryPoint
  */

@@ -1,0 +1,48 @@
+{
+  "name": "other-device-keeps-short-excerpt",
+  "note": "換手機後原音與完整逐字稿都不在；摘要／MEDDIC 引用過的短摘錄仍要顯示，面板不能假裝能播放。",
+  "availability": "SOURCE_AVAILABILITY_OTHER_DEVICE",
+  "source_ref": {
+    "device_id": "device_record_phone",
+    "recording_id": "rec_qinghe_20261211",
+    "start_ms": "258000",
+    "end_ms": "266000",
+    "local_digest": "sha256:6f0e4c1b8a2d",
+    "excerpt": "總部這邊就能簽"
+  },
+  "summary_point": {
+    "text": "預算由總部核准",
+    "source_ref": {
+      "device_id": "device_record_phone",
+      "recording_id": "rec_qinghe_20261211",
+      "start_ms": "258000",
+      "end_ms": "266000",
+      "local_digest": "sha256:6f0e4c1b8a2d",
+      "excerpt": "總部這邊就能簽"
+    }
+  },
+  "facet_evidence": {
+    "workspace_id": "ws_qinghe",
+    "evidence_id": "evidence_budget_owner",
+    "draft_id": "draft_qinghe_20261211",
+    "facet_key": "E",
+    "status": "FACET_EVIDENCE_STATUS_EVIDENCE",
+    "point": "總部就能簽，但沒說是誰",
+    "source_refs": [
+      {
+        "device_id": "device_record_phone",
+        "recording_id": "rec_qinghe_20261211",
+        "start_ms": "258000",
+        "end_ms": "266000",
+        "local_digest": "sha256:6f0e4c1b8a2d",
+        "excerpt": "總部這邊就能簽"
+      }
+    ],
+    "revision": "3"
+  },
+  "expect": {
+    "excerpt_kept": true,
+    "audio_playable": false,
+    "full_transcript_available": false
+  }
+}

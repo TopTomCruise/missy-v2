@@ -45,7 +45,7 @@ message TodoCard {
   string draft_id = 3;
   string text = 4;
   TodoDue due = 5;
-  LocalSourceRef source_ref = 6; // 點標題展開原話；座標不是正文
+  LocalSourceRef source_ref = 6; // 點標題展開原話；只帶座標，待辦不存摘錄（Q3 限摘要／MEDDIC）
   TodoState state = 7;
   google.protobuf.Timestamp snoozed_until = 8; // 左滑稍後的真實喚回時間（D5L）
   bool accepts_input = 9; // 「其他」原地長成輸入框（D5O）

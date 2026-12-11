@@ -141,10 +141,7 @@ export const FieldConflictSchema: GenMessage<FieldConflict> = /*@__PURE__*/
 /**
  * 4 秒復原只存在手機：可逆動作先在本機暫扣這個長度，按「復原」就整筆不送，
  * 雲端因此收不到刪除或稍後，也就不會生出 Suppression（vectors/undo-window.json）。
- * TODO(Tom) 4 秒內要不要先不送出（示意稿目前預設：先不送）。
- *   選項 1：先不送。復原等於沒有痕跡，斷網也不會補送一筆已反悔的刪除。
- *   選項 2：先送，復原再送一筆補償。雲端會看到刪除，需要多一筆刪除與復原的配對交易。
- *   選項 3：只有「移除待辦卡」先不送，其他可逆動作先送。規則不一致，最容易實作錯。
+ * 12-11 定案：先不送出。復原等於沒有痕跡，斷網也不會補送一筆已反悔的刪除。
  *
  * @generated from message missy.v2.UndoWindow
  */

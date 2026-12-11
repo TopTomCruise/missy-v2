@@ -12,14 +12,12 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file missy/v2/consent.proto.
  */
 export const file_missy_v2_consent: GenFile = /*@__PURE__*/
-  fileDesc("ChZtaXNzeS92Mi9jb25zZW50LnByb3RvEghtaXNzeS52MiKBAQoNQ29uc2VudFJlY29yZBIUCgx3b3Jrc3BhY2VfaWQYASABKAkSEQoJZGV2aWNlX2lkGAIgASgJEhYKDm5vdGljZV92ZXJzaW9uGAMgASgNEi8KC2FjY2VwdGVkX2F0GAQgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcEJwCh9jb20udG9wdG9tY3J1aXNlLm1pc3N5Lm1pc3N5LnYyQgxDb25zZW50UHJvdG9QAaICA01YWKoCCE1pc3N5LlYyygIITWlzc3lcVjLiAhRNaXNzeVxWMlxHUEJNZXRhZGF0YeoCCU1pc3N5OjpWMmIGcHJvdG8z", [file_google_protobuf_timestamp]);
+  fileDesc("ChZtaXNzeS92Mi9jb25zZW50LnByb3RvEghtaXNzeS52MiJ/Cg1Db25zZW50UmVjb3JkEhQKDHdvcmtzcGFjZV9pZBgBIAEoCRIWCg5ub3RpY2VfdmVyc2lvbhgDIAEoDRIvCgthY2NlcHRlZF9hdBgEIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXBKBAgCEANSCWRldmljZV9pZEJwCh9jb20udG9wdG9tY3J1aXNlLm1pc3N5Lm1pc3N5LnYyQgxDb25zZW50UHJvdG9QAaICA01YWKoCCE1pc3N5LlYyygIITWlzc3lcVjLiAhRNaXNzeVxWMlxHUEJNZXRhZGF0YeoCCU1pc3N5OjpWMmIGcHJvdG8z", [file_google_protobuf_timestamp]);
 
 /**
+ * 12-11 定案：存在 workspace，換手機不再問同一份告知。
  * 只記「哪一版告知、什麼時候按了接受」；告知全文留在 App，雲端不存第二份可洩漏的個資。
- * TODO(Tom) A2 的同意紀錄要不要上雲（跨裝置）？示意稿目前寫「本機」。
- *   選項 1：只存手機。換手機後重看一次告知，雲端完全沒有同意紀錄。
- *   選項 2：存 workspace。換手機不再問，但雲端要能證明當時告知的是哪一版。
- *   選項 3：存 workspace + device。每支手機各自一份，成本最高但稽核最清楚。
+ * 既然是 workspace 層級，就不記 device_id（欄號保留，避免日後誤用）。
  *
  * @generated from message missy.v2.ConsentRecord
  */
@@ -28,11 +26,6 @@ export type ConsentRecord = Message<"missy.v2.ConsentRecord"> & {
    * @generated from field: string workspace_id = 1;
    */
   workspaceId: string;
-
-  /**
-   * @generated from field: string device_id = 2;
-   */
-  deviceId: string;
 
   /**
    * 告知文案版號；文案本身不進雲端

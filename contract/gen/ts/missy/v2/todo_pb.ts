@@ -84,7 +84,7 @@ export type TodoCard = Message<"missy.v2.TodoCard"> & {
   due?: TodoDue | undefined;
 
   /**
-   * 點標題展開原話；座標不是正文
+   * 點標題展開原話；只帶座標，待辦不存摘錄（Q3 限摘要／MEDDIC）
    *
    * @generated from field: missy.v2.LocalSourceRef source_ref = 6;
    */

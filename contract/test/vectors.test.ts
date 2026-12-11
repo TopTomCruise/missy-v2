@@ -21,6 +21,12 @@ import { TodoActionKind, TodoActionSchema } from "../gen/ts/missy/v2/todo_pb.js"
 import { BrandFactSchema, PendingAnswerKind, PendingAnswerSchema } from "../gen/ts/missy/v2/pending_pb.js";
 import { SummaryPointSchema } from "../gen/ts/missy/v2/summarization_pb.js";
 import { FacetEvidenceSchema } from "../gen/ts/missy/v2/meddic_pb.js";
+import { ConsentRecordSchema } from "../gen/ts/missy/v2/consent_pb.js";
+import {
+  LocalSourceRefSchema,
+  SourceAvailability,
+  SourceAvailabilitySchema,
+} from "../gen/ts/missy/v2/local_source_pb.js";
 
 const VECTOR_DIR = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "vectors");
 const files = readdirSync(VECTOR_DIR).filter((file) => file.endsWith(".json")).sort();
@@ -127,4 +133,31 @@ test("未知列舉值會被擋下，不在兩端各自猜", () => {
     () => fromJson(SuggestionSchema, { ...vector.ai_suggestion, state: "SUGGESTION_STATE_FROM_THE_FUTURE" }),
     /enum/,
   );
+});
+
+test("同意紀錄是 workspace 層級，不記裝置也不存告知內容", () => {
+  const vector = read("consent-workspace-scope.json");
+  const consent = fromJson(ConsentRecordSchema, vector.consent);
+
+  assert.equal(consent.workspaceId, "ws_qinghe");
+  assert.equal(consent.noticeVersion, 3);
+  assert.ok(consent.acceptedAt, "同意時間是必要欄位");
+  assert.equal("deviceId" in consent, false, "存 workspace 就不該再帶 device_id");
+  assert.equal("noticeText" in consent, false, "告知內容不進雲端");
+  assert.equal(vector.expect.scope, "workspace");
+});
+
+test("換手機後保留摘要與 MEDDIC 的短摘錄，但不假裝能播放", () => {
+  const vector = read("other-device-excerpt.json");
+  const ref = fromJson(LocalSourceRefSchema, vector.source_ref);
+  const point = fromJson(SummaryPointSchema, vector.summary_point);
+  const evidence = fromJson(FacetEvidenceSchema, vector.facet_evidence);
+
+  assert.equal(ref.excerpt, "總部這邊就能簽", "短摘錄要留著，換手機才看得到當時那句");
+  assert.equal(point.sourceRef?.excerpt, ref.excerpt);
+  assert.equal(evidence.sourceRefs[0]?.excerpt, ref.excerpt);
+  const availability = SourceAvailabilitySchema.values.find((value) => value.name === vector.availability);
+  assert.equal(availability?.number, SourceAvailability.OTHER_DEVICE);
+  assert.equal(vector.expect.audio_playable, false);
+  assert.equal(vector.expect.full_transcript_available, false);
 });

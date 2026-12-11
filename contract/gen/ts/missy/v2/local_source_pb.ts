@@ -10,11 +10,12 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file missy/v2/local_source.proto.
  */
 export const file_missy_v2_local_source: GenFile = /*@__PURE__*/
-  fileDesc("ChttaXNzeS92Mi9sb2NhbF9zb3VyY2UucHJvdG8SCG1pc3N5LnYyInEKDkxvY2FsU291cmNlUmVmEhEKCWRldmljZV9pZBgBIAEoCRIUCgxyZWNvcmRpbmdfaWQYAiABKAkSEAoIc3RhcnRfbXMYAyABKAMSDgoGZW5kX21zGAQgASgDEhQKDGxvY2FsX2RpZ2VzdBgFIAEoCSrXAQoSU291cmNlQXZhaWxhYmlsaXR5EiMKH1NPVVJDRV9BVkFJTEFCSUxJVFlfVU5TUEVDSUZJRUQQABIjCh9TT1VSQ0VfQVZBSUxBQklMSVRZX0xPQ0FMX0FVRElPEAESJQohU09VUkNFX0FWQUlMQUJJTElUWV9BVURJT19FWFBJUkVEEAISKgomU09VUkNFX0FWQUlMQUJJTElUWV9UUkFOU0NSSVBUX0VYUElSRUQQAxIkCiBTT1VSQ0VfQVZBSUxBQklMSVRZX09USEVSX0RFVklDRRAEQnQKH2NvbS50b3B0b21jcnVpc2UubWlzc3kubWlzc3kudjJCEExvY2FsU291cmNlUHJvdG9QAaICA01YWKoCCE1pc3N5LlYyygIITWlzc3lcVjLiAhRNaXNzeVxWMlxHUEJNZXRhZGF0YeoCCU1pc3N5OjpWMmIGcHJvdG8z");
+  fileDesc("ChttaXNzeS92Mi9sb2NhbF9zb3VyY2UucHJvdG8SCG1pc3N5LnYyIoIBCg5Mb2NhbFNvdXJjZVJlZhIRCglkZXZpY2VfaWQYASABKAkSFAoMcmVjb3JkaW5nX2lkGAIgASgJEhAKCHN0YXJ0X21zGAMgASgDEg4KBmVuZF9tcxgEIAEoAxIUCgxsb2NhbF9kaWdlc3QYBSABKAkSDwoHZXhjZXJwdBgGIAEoCSrXAQoSU291cmNlQXZhaWxhYmlsaXR5EiMKH1NPVVJDRV9BVkFJTEFCSUxJVFlfVU5TUEVDSUZJRUQQABIjCh9TT1VSQ0VfQVZBSUxBQklMSVRZX0xPQ0FMX0FVRElPEAESJQohU09VUkNFX0FWQUlMQUJJTElUWV9BVURJT19FWFBJUkVEEAISKgomU09VUkNFX0FWQUlMQUJJTElUWV9UUkFOU0NSSVBUX0VYUElSRUQQAxIkCiBTT1VSQ0VfQVZBSUxBQklMSVRZX09USEVSX0RFVklDRRAEQnQKH2NvbS50b3B0b21jcnVpc2UubWlzc3kubWlzc3kudjJCEExvY2FsU291cmNlUHJvdG9QAaICA01YWKoCCE1pc3N5LlYyygIITWlzc3lcVjLiAhRNaXNzeVxWMlxHUEJNZXRhZGF0YeoCCU1pc3N5OjpWMmIGcHJvdG8z");
 
 /**
- * 雲端只拿到「指向手機私密金庫的座標」，不拿原音或完整原話。
- * 座標換手機後仍然有效，但手機查不到 local_digest 對應的音檔時要誠實說看不到。
+ * 雲端只拿到「指向手機私密金庫的座標」與摘要／MEDDIC 引用的短摘錄；
+ * 完整原音與完整逐字稿不離開手機。座標換手機後仍然有效，
+ * 但手機查不到 local_digest 對應的音檔時要誠實說看不到。
  *
  * @generated from message missy.v2.LocalSourceRef
  */
@@ -47,6 +48,14 @@ export type LocalSourceRef = Message<"missy.v2.LocalSourceRef"> & {
    * @generated from field: string local_digest = 5;
    */
   localDigest: string;
+
+  /**
+   * Q3 定案：換手機時保留摘要與 MEDDIC 引用的那一句，來源面板才顯示得出當時的摘錄。
+   * 這是短摘錄（一句），不是完整逐字稿；待辦與待查的引用留空。
+   *
+   * @generated from field: string excerpt = 6;
+   */
+  excerpt: string;
 };
 
 /**
@@ -90,11 +99,8 @@ export enum SourceAvailability {
   TRANSCRIPT_EXPIRED = 3,
 
   /**
-   * E4：不是原錄音手機。
-   * TODO(Tom) 換手機後要不要保留當時的摘錄文字？
-   *   選項 1：不保留。面板只顯示「原始音檔僅存於原錄音裝置」，雲端不新增文字欄位。
-   *   選項 2：保留摘錄。要在摘要／MEDDIC 加一個摘錄文字欄位，但那段文字就離開手機了。
-   *   選項 3：保留摘要層級的改寫句、不保留逐字原話。新增欄位較少，但仍要說明不是原話。
+   * E4：不是原錄音手機。面板顯示 LocalSourceRef.excerpt（當時有存才顯示），
+   * 並明說「原始音檔僅存於原錄音裝置」，不假裝能播放。
    *
    * @generated from enum value: SOURCE_AVAILABILITY_OTHER_DEVICE = 4;
    */

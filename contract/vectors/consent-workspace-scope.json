@@ -1,0 +1,14 @@
+{
+  "name": "consent-recorded-per-workspace",
+  "note": "同意紀錄存在 workspace：只記告知版本與時間，不記裝置、不存告知內容，換手機不再問。",
+  "consent": {
+    "workspace_id": "ws_qinghe",
+    "notice_version": 3,
+    "accepted_at": "2026-12-11T05:55:00Z"
+  },
+  "expect": {
+    "scope": "workspace",
+    "has_device_id": false,
+    "stores_notice_text": false
+  }
+}

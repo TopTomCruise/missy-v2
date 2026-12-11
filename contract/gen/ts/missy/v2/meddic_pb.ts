@@ -95,7 +95,7 @@ export const MeddicFrameworkSchema: GenMessage<MeddicFramework> = /*@__PURE__*/
 
 /**
  * 一個面向可能有兩段以上原話（決策流程就有），所以 source_refs 是清單；
- * 只給座標，原話留在手機，換手機也不會把客戶原話帶到雲端。
+ * 完整原話留在手機，引用只帶座標與短摘錄（Q3），換手機時證據條仍看得到當時那句。
  *
  * @generated from message missy.v2.FacetEvidence
  */
