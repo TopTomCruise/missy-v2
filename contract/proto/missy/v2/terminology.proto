@@ -5,12 +5,14 @@ package missy.v2;
 // 「記住的詞」（示意稿 D11V／FAQ）只存在手機，雲端不另存清單：
 // 每次分段上傳用 `x-remembered-terms` 標頭帶上（base64url(JSON)，形狀就是這裡的 RememberedTerms），
 // 雲端只把 replacement 轉進 Soniox context 當提示，用完即丟。
-// 因此這裡沒有 workspace_id、時間戳或任何持久化欄位。
+// 標頭值（base64url 後）上限 8 KB；手機超過時從「最近記住的」開始取，取到 8 KB 為止，
+// 完整清單留在手機。因此這裡沒有 workspace_id、時間戳或任何持久化欄位。
 message RememberedTerm {
   string original = 1; // 原本聽到的詞（例：九一APP）
   string replacement = 2; // 正確的詞（例：91APP）；送 Soniox context 的提示
 }
 
 message RememberedTerms {
-  repeated RememberedTerm terms = 1; // 上限 1,000 個、每個詞 1–40 字
+  // 上限以 base64url 後的標頭 8 KB 為準，不另設數量上限；每個詞仍為 1–40 字。
+  repeated RememberedTerm terms = 1;
 }

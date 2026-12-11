@@ -227,10 +227,12 @@ test("記住的詞只存在手機，上傳時用標頭帶進 context.terms", () 
   };
 
   // 標頭是 base64url(JSON)，內容就是 RememberedTerms；雲端沒有 workspace_id 或時間戳可存。
-  const header = vector.header as { name: string; encoding: string };
+  const header = vector.header as { name: string; encoding: string; max_bytes: number };
   assert.equal(header.name, "x-remembered-terms");
   assert.equal(header.encoding, "base64url(JSON)");
+  assert.equal(header.max_bytes, 8192, "標頭值（base64url 後）上限 8 KB");
   const encoded = Buffer.from(JSON.stringify(toJson(RememberedTermsSchema, terms)), "utf8").toString("base64url");
+  assert.ok(Buffer.byteLength(encoded, "utf8") <= header.max_bytes);
   const decoded = fromJson(RememberedTermsSchema, JSON.parse(Buffer.from(encoded, "base64url").toString("utf8")));
   assert.deepEqual(
     decoded.terms.map((term) => term.replacement),

@@ -52,16 +52,21 @@ export interface AppDeps {
 /** 模組層 JWKS 快取：同一個 isolate 內的登入不必每次抓 Google 憑證。 */
 const GOOGLE_JWKS = googleJwksFromNetwork();
 
-/** 示意稿沿用 v0：一次上傳最多 1,000 個「記住的詞」，每個 1–40 字。 */
-const MAX_REMEMBERED_TERMS = 1000;
+/** 標頭值（base64url 後）上限 8 KB；手機超過時自己從最近記住的詞開始截，完整清單留在手機。 */
+const MAX_REMEMBERED_TERMS_HEADER_BYTES = 8 * 1024;
+/** 單一詞的長度上限；數量不另設限，總量只受 8 KB 標頭限制。 */
 const MAX_TERM_LENGTH = 40;
 
 /**
  * 「記住的詞」只存在手機，隨每次分段上傳放在 `x-remembered-terms` 標頭（base64url(JSON)）。
  * 這裡只取出正確的寫法當 Soniox 提示；不寫入任何儲存，也不放進日誌或回應。
+ * 大小驗證在解碼、扣配額與呼叫上游之前。
  */
 function termHintsFromHeader(raw: string | undefined): string[] {
   if (raw === undefined || raw.length === 0) return [];
+  if (new TextEncoder().encode(raw).byteLength > MAX_REMEMBERED_TERMS_HEADER_BYTES) {
+    throw ApiError.badRequest(`x-remembered-terms 超過 ${MAX_REMEMBERED_TERMS_HEADER_BYTES / 1024} KB；手機請從最近記住的詞開始取`);
+  }
   const bytes = base64UrlDecode(raw);
   if (bytes === null) throw ApiError.badRequest("x-remembered-terms 必須是 base64url(JSON)");
   let parsed: JsonValue;
@@ -75,9 +80,6 @@ function termHintsFromHeader(raw: string | undefined): string[] {
     request = fromJson(RememberedTermsSchema, parsed, { ignoreUnknownFields: true });
   } catch {
     throw ApiError.badRequest("x-remembered-terms 內容不符合契約");
-  }
-  if (request.terms.length > MAX_REMEMBERED_TERMS) {
-    throw ApiError.badRequest(`記住的詞最多 ${MAX_REMEMBERED_TERMS} 個`);
   }
   const hints: string[] = [];
   for (const term of request.terms) {

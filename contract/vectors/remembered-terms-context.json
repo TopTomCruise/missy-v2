@@ -1,9 +1,10 @@
 {
   "name": "remembered-terms-travel-with-upload",
-  "note": "記住的詞只存在手機：每次分段上傳用 x-remembered-terms 標頭帶上，雲端只把 replacement 轉進 Soniox context.terms，不存清單、不印日誌。",
+  "note": "記住的詞只存在手機：每次分段上傳用 x-remembered-terms 標頭帶上（base64url 後上限 8 KB；超過時從最近記住的詞開始取，完整清單留在手機），雲端只把 replacement 轉進 Soniox context.terms，不存清單、不印日誌。",
   "header": {
     "name": "x-remembered-terms",
-    "encoding": "base64url(JSON)"
+    "encoding": "base64url(JSON)",
+    "max_bytes": 8192
   },
   "terms": [
     { "original": "九一APP", "replacement": "91APP" },

@@ -4,7 +4,16 @@ import { createFakeProviders } from "../src/providers/index";
 import { createSonioxSttClient } from "../src/providers/stt";
 import { whitelistedSpecs, ZdrEndpoint } from "../src/providers/zdr";
 import { fakeUpstream, type FakeReply, type RecordedRequest } from "./fake-upstream";
-import { call, callStatus, makeApp, storageContains, tokenFor, uniqueWorkspace } from "./support";
+import {
+  call,
+  callStatus,
+  makeApp,
+  quotaUsage,
+  resetGlobalUsage,
+  storageContains,
+  tokenFor,
+  uniqueWorkspace,
+} from "./support";
 
 const RECORDING = "rec_qinghe_20261211";
 const API_KEY = "test-key-do-not-log-not-a-real-key";
@@ -47,6 +56,30 @@ function termsHeader(terms: readonly TermJson[]): string {
   let binary = "";
   for (const byte of bytes) binary += String.fromCharCode(byte);
   return btoa(binary).replaceAll("+", "-").replaceAll("/", "_").replace(/=+$/, "");
+}
+
+/** 組出 base64url 後剛好 `encodedBytes` bytes 的標頭（base64 長度必須是 4 的倍數）。 */
+function headerWithEncodedBytes(encodedBytes: number): string {
+  if (encodedBytes % 4 !== 0) throw new Error("base64url 長度必須是 4 的倍數");
+  const payloadBytes = (encodedBytes / 4) * 3;
+  const terms: TermJson[] = Array.from({ length: 80 }, () => ({ original: "a", replacement: "b" }));
+  let remaining = payloadBytes - new TextEncoder().encode(JSON.stringify({ terms })).byteLength;
+  for (const term of terms) {
+    if (remaining <= 0) break;
+    const growReplacement = Math.min(39, remaining);
+    term.replacement = "r".repeat(1 + growReplacement);
+    remaining -= growReplacement;
+    if (remaining <= 0) break;
+    const growOriginal = Math.min(39, remaining);
+    term.original = "o".repeat(1 + growOriginal);
+    remaining -= growOriginal;
+  }
+  if (remaining !== 0) throw new Error(`無法組出 ${encodedBytes} bytes 的標頭`);
+  const header = termsHeader(terms);
+  if (new TextEncoder().encode(header).byteLength !== encodedBytes) {
+    throw new Error(`標頭大小不是 ${encodedBytes} bytes`);
+  }
+  return header;
 }
 
 const vectorModules = import.meta.glob("../../contract/vectors/remembered-terms-context.json", {
@@ -162,7 +195,7 @@ describe("記住的詞（只存在手機）", () => {
     expect(upstream.requests.length).toBe(requestsBefore);
   });
 
-  it("標頭格式、數量與長度會被擋下，且不會偷偷呼叫上游", async () => {
+  it("標頭格式與單詞長度會被擋下，且不會偷偷呼叫上游", async () => {
     const upstream = fakeUpstream(sonioxReplies);
     const app = appWithSoniox(upstream.fetch);
     const token = await tokenFor(uniqueWorkspace());
@@ -182,12 +215,42 @@ describe("記住的詞（只存在手機）", () => {
     expect((await put(termsHeader([{ original: "九".repeat(41), replacement: "91APP" }]))).status).toBe(400);
     expect((await put(termsHeader([{ original: "  ", replacement: "91APP" }]))).status).toBe(400);
     expect((await put(termsHeader([{ original: "九一APP", replacement: "九".repeat(41) }]))).status).toBe(400);
-    const tooMany = Array.from({ length: 1001 }, (_value, index) => ({
-      original: `原詞${index}`,
-      replacement: `正確${index}`,
-    }));
-    expect((await put(termsHeader(tooMany))).status).toBe(400);
     expect(upstream.requests.length).toBe(0);
+  });
+
+  it("標頭剛好 8 KB 可以通過；超過 1 byte 在扣配額與呼叫上游前就回 400", async () => {
+    const upstream = fakeUpstream(sonioxReplies);
+    const app = appWithSoniox(upstream.fetch);
+    const token = await tokenFor(uniqueWorkspace());
+    const headers = {
+      "x-local-digest": "sha256_terms_8kb",
+      "x-segment-start-ms": "0",
+      "x-segment-end-ms": "600000",
+    };
+    const exact = headerWithEncodedBytes(8 * 1024);
+
+    const ok = await call<{ text: string | null }>(app, "PUT", `/v1/recordings/${RECORDING}/segments/0`, {
+      token,
+      raw: new Uint8Array([1, 2, 3]),
+      headers: { ...headers, "x-remembered-terms": exact },
+    });
+    expect(ok.status).toBe(200);
+    const created = upstream.requests.find((request) => request.method === "POST" && request.path === "/v1/transcriptions");
+    const body = JSON.parse(created?.body ?? "{}") as { context?: { terms?: string[] } };
+    expect((body.context?.terms ?? []).length).toBeGreaterThan(0);
+
+    // 配額歸零後再送超標 1 byte：必須在扣配額與呼叫上游之前擋下。
+    await resetGlobalUsage();
+    const requestsBefore = upstream.requests.length;
+    const over = await call<{ error: { code: string } }>(app, "PUT", `/v1/recordings/${RECORDING}/segments/1`, {
+      token,
+      raw: new Uint8Array([1, 2, 3]),
+      headers: { ...headers, "x-local-digest": "sha256_terms_8kb_over", "x-remembered-terms": `${exact}A` },
+    });
+    expect(over.status).toBe(400);
+    expect(over.body.error.code).toBe("bad_request");
+    expect(upstream.requests.length).toBe(requestsBefore);
+    expect(await quotaUsage()).toEqual({ audioMs: 0, tokens: 0 });
   });
 
   it("舊的 /v1/terms 路由已移除（詞彙不是雲端資料）", async () => {
