@@ -1,0 +1,446 @@
+package com.toptomcruise.missy.v2.ui
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import com.toptomcruise.missy.v2.FacetEvidenceStatus
+import com.toptomcruise.missy.v2.LetterChannel
+import com.toptomcruise.missy.v2.LetterField
+import com.toptomcruise.missy.v2.PendingStatus
+import com.toptomcruise.missy.v2.Recipient
+import com.toptomcruise.missy.v2.SourceAvailability
+import com.toptomcruise.missy.v2.TodoDueState
+import com.toptomcruise.missy.v2.TodoState
+import com.toptomcruise.missy.v2.designsystem.MissyColors
+import com.toptomcruise.missy.v2.designsystem.MissyTheme
+import com.toptomcruise.missy.v2.designsystem.NO_BREAK_SPACE
+
+/**
+ * 示意稿 65 個狀態的測試／預覽入口。真實 App 走 T1App + T1Presenter；
+ * 這裡只把同一批畫面元件用固定資料點亮，讓每個狀態都能單獨截圖與驗收。
+ */
+@Composable
+fun T1CatalogApp(id: T1StateId) {
+    val ui = catalogUi(id)
+    MissyTheme {
+        Box(Modifier.fillMaxSize().background(MissyColors.canvas).testTag("t1:${id.name}")) {
+            when {
+                id in setOf(T1StateId.A1, T1StateId.A2, T1StateId.A3, T1StateId.A4, T1StateId.B4, T1StateId.C8, T1StateId.D0, T1StateId.D1, T1StateId.D1X) ->
+                    HomeScreen(ui, NoActions)
+                id == T1StateId.B1 || id == T1StateId.B2 || id == T1StateId.B3 -> RecordingScreen(ui, NoActions)
+                id in setOf(T1StateId.C1, T1StateId.C2, T1StateId.C3, T1StateId.C4, T1StateId.C5, T1StateId.C6, T1StateId.C7) ->
+                    ProcessingScreen(ui, NoActions)
+                id == T1StateId.D1P -> PagerScreen(ui, NoActions)
+                else -> DraftScreen(ui, NoActions)
+            }
+        }
+    }
+}
+
+internal fun catalogUi(id: T1StateId): T1Ui {
+    val draft = draftFixture(id)
+    val transcript = transcriptFixture(id)
+    val processing = processingFixture(id)
+    val recording = recordingFixture(id)
+    val home = homeFixture(id, draft, processing)
+    var sync = SyncView(true, 0)
+    if (id == T1StateId.C2 || id == T1StateId.D18 || id == T1StateId.D8 || id == T1StateId.D9) {
+        sync = SyncView(false, 1)
+    }
+    val sheet = when (id) {
+        T1StateId.A2 -> SheetState(SheetKind.Consent)
+        T1StateId.A4 -> SheetState(SheetKind.Storage)
+        T1StateId.B3 -> SheetState(SheetKind.StopConfirm)
+        else -> null
+    }
+    return T1Ui(
+        screen = when {
+            id in setOf(T1StateId.A1, T1StateId.A2, T1StateId.A3, T1StateId.A4, T1StateId.B4, T1StateId.C8, T1StateId.D0, T1StateId.D1, T1StateId.D1X) -> T1Screen.Home
+            id in setOf(T1StateId.B1, T1StateId.B2, T1StateId.B3) -> T1Screen.Recording
+            id in setOf(T1StateId.C1, T1StateId.C2, T1StateId.C3, T1StateId.C4, T1StateId.C5, T1StateId.C6, T1StateId.C7) -> T1Screen.Processing
+            id == T1StateId.D1P -> T1Screen.Pager
+            else -> T1Screen.Draft
+        },
+        home = home,
+        recording = recording,
+        processing = processing,
+        draft = draft,
+        transcript = transcript,
+        consent = ConsentView(3, if (id == T1StateId.A2) 0 else 3, id == T1StateId.A2),
+        sync = sync,
+        sheet = sheet,
+        tab = when (id) {
+            T1StateId.D13, T1StateId.D13F -> DraftTab.Meddic
+            T1StateId.D5, T1StateId.D5H, T1StateId.D5L, T1StateId.D5O, T1StateId.D5Q, T1StateId.D5M, T1StateId.D5X, T1StateId.D6 -> DraftTab.Todo
+            T1StateId.D7, T1StateId.D7E, T1StateId.D7A, T1StateId.D7L, T1StateId.D8, T1StateId.D9, T1StateId.D10, T1StateId.D7R, T1StateId.D14, T1StateId.D15, T1StateId.D16, T1StateId.D17, T1StateId.D18 -> DraftTab.Mail
+            T1StateId.D11, T1StateId.D11T, T1StateId.D11G, T1StateId.D11W, T1StateId.D11A, T1StateId.D11V, T1StateId.D11F, T1StateId.D11E, T1StateId.D11S, T1StateId.D11N, T1StateId.D11P, T1StateId.D11Q, T1StateId.D11D -> DraftTab.Transcript
+            else -> DraftTab.Summary
+        },
+        mailMode = if (id == T1StateId.D7L) MailMode.Line else MailMode.Email,
+        homeExpanded = id == T1StateId.D1X,
+        notificationVisible = id == T1StateId.D0,
+        pagerIndex = if (id == T1StateId.D1P) 0 else null,
+        stateId = id,
+    )
+}
+
+private fun homeFixture(id: T1StateId, draft: DraftView?, processing: ProcessingView?): HomeView {
+    val meeting = HomeView(
+        meetingTitle = "晴禾選品門市導入訪談",
+        meetingStartLabel = "14:00",
+        meetingBrandLabel = "晴禾選品",
+        online = id != T1StateId.C2 && id != T1StateId.D18,
+        signedIn = true,
+    )
+    return when (id) {
+        T1StateId.A1, T1StateId.A2, T1StateId.A3, T1StateId.A4 -> meeting.copy(microphoneDenied = id == T1StateId.A3)
+        T1StateId.B1, T1StateId.B2 -> meeting.copy(recording = recordingFixture(id))
+        T1StateId.B3 -> meeting.copy(recording = recordingFixture(id))
+        T1StateId.B4 -> meeting.copy(
+            interrupted = InterruptedView(
+                recordingId = "rec_1",
+                savedDurationLabel = T1Format.durationShort(32 * 60_000L),
+                segmentsSaved = 3,
+                interruptedLabel = "錄音在 14:32 中斷",
+            ),
+        )
+        T1StateId.C1, T1StateId.C2, T1StateId.C3, T1StateId.C4, T1StateId.C5, T1StateId.C6, T1StateId.C7 ->
+            meeting.copy(processing = processing)
+        T1StateId.C8 -> meeting.copy(processing = processing)
+        T1StateId.D0, T1StateId.D1, T1StateId.D1X ->
+            meeting.copy(draft = draftCard(draft))
+        T1StateId.D12 -> meeting.copy(draft = draftCard(draft))
+        else -> meeting
+    }
+}
+
+private fun draftCard(draft: DraftView?): DraftCardView = DraftCardView(
+    draftId = draft?.draftId ?: "draft_1",
+    recordingId = "rec_1",
+    brand = "晴禾選品",
+    brandMonogram = "晴",
+    conclusion = draft?.summary?.conclusion ?: "先以兩家旗艦門市導入，商品主檔由我們遠端協助匯入",
+    pendingOpen = draft?.pending?.count { it.status == PendingStatus.PENDING_STATUS_OPEN } ?: 2,
+    pendingAnswered = draft?.pending?.count { it.status != PendingStatus.PENDING_STATUS_OPEN } ?: 0,
+    todoOpen = draft?.todos?.count { it.state != TodoState.TODO_STATE_ADDED } ?: 3,
+    letterCount = draft?.letters?.count { it.channel == LetterChannel.LETTER_CHANNEL_EMAIL } ?: 1,
+    handled = draft?.handled ?: false,
+)
+
+private fun recordingFixture(id: T1StateId): RecordingView? = when (id) {
+    T1StateId.B1, T1StateId.B2, T1StateId.B3, T1StateId.B4 -> RecordingView(
+        recordingId = "rec_1",
+        elapsedLabel = "48:12",
+        startedLabel = "14:00 開始",
+        autoStopLabel = "15:10 自動停止",
+        segmentsSaved = 5,
+        levels = listOf(
+            0.35f, 0.55f, 0.8f, 0.45f, 0.7f, 0.95f, 0.55f, 0.4f,
+            0.75f, 0.6f, 0.42f, 0.68f, 0.5f, 0.3f, 0.62f, 0.44f,
+        ),
+        silencedLabel = if (id == T1StateId.B2) {
+            "麥克風可能被其他 App 用走了，已 1${NO_BREAK_SPACE}分${NO_BREAK_SPACE}20${NO_BREAK_SPACE}秒沒收到聲音。"
+        } else {
+            null
+        },
+    )
+    else -> null
+}
+
+private fun processingFixture(id: T1StateId): ProcessingView? = when (id) {
+    T1StateId.C1, T1StateId.C2, T1StateId.C3, T1StateId.C4, T1StateId.C5, T1StateId.C6, T1StateId.C7, T1StateId.C8 -> {
+        val phase = when (id) {
+            T1StateId.C2 -> ProcessingPhases.Uploading
+            T1StateId.C4, T1StateId.C5 -> ProcessingPhases.Drafting
+            T1StateId.C6 -> ProcessingPhases.Failed
+            T1StateId.C7 -> ProcessingPhases.Quota
+            T1StateId.C8 -> ProcessingPhases.Uploading
+            else -> ProcessingPhases.Uploading
+        }
+        ProcessingView(
+            recordingId = "rec_1",
+            phase = phase,
+            headline = when (id) {
+                T1StateId.C2 -> "等網路中"
+                T1StateId.C3 -> "有一段轉不出來"
+                T1StateId.C4 -> "逐字稿好了，正在整理"
+                T1StateId.C5 -> "比平常久一點，還在整理"
+                T1StateId.C6 -> "摘要還沒整理出來"
+                T1StateId.C7 -> "今天的整理次數用完了"
+                T1StateId.C8 -> "正在整理這場會議"
+                else -> "正在轉逐字稿"
+            },
+            subline = when (id) {
+                T1StateId.C2 -> "錄好的聲音都安全存在手機，連上網路會自動接著轉"
+                T1StateId.C3 -> "其他段落照常繼續"
+                T1StateId.C6 -> "逐字稿已存好在手機"
+                T1StateId.C7 -> "逐字稿已存好在手機，明天 00:00 後會自動整理"
+                else -> "可以先離開這頁，好了會通知你"
+            },
+            segmentsTotal = 5,
+            segmentsDone = when (id) {
+                T1StateId.C8 -> 2
+                T1StateId.C4, T1StateId.C5, T1StateId.C6, T1StateId.C7 -> 5
+                else -> 2
+            },
+            segmentsSaved = 5,
+            failedSegments = if (id == T1StateId.C3) listOf(2) else emptyList(),
+            skippedSegments = emptyList(),
+            missingRanges = if (id == T1StateId.C3) listOf(RangeView(20 * 60_000L, 30 * 60_000L)) else emptyList(),
+            draftId = if (id in setOf(T1StateId.C4, T1StateId.C5, T1StateId.C6, T1StateId.C7)) "draft_1" else null,
+            quotaLabel = null,
+            detail = "",
+            durationLabel = T1Format.duration(48 * 60_000L + 12_000L),
+            transcriptUntilLabel = "1月10日（日）",
+        )
+    }
+    else -> null
+}
+
+private fun draftFixture(id: T1StateId): DraftView? {
+    val isDraftState = id.name.startsWith("D") || id.name.startsWith("E")
+    if (!isDraftState) return null
+    val answeredQ1 = id == T1StateId.D3S || id == T1StateId.D12
+    val answeredBoth = id == T1StateId.D12
+    val todos = listOf(
+        TodoView(
+            id = "t1",
+            text = "整理 POS 欄位對照表寄給林經理",
+            dueLabel = "12月14日（一）",
+            dueState = TodoDueState.TODO_DUE_STATE_FIXED,
+            timecode = "11:05",
+            quote = "週一我請資訊部把現在 POS 匯出的欄位範例整理一份給你。",
+            state = if (id == T1StateId.D12) TodoState.TODO_STATE_ADDED else TodoState.TODO_STATE_SUGGESTED,
+            snoozedUntil = null,
+            acceptsInput = false,
+            quickReplies = emptyList(),
+        ),
+        TodoView(
+            id = "t2",
+            text = "安排首週遠端協助匯入商品主檔",
+            dueLabel = "期限待確認",
+            dueState = TodoDueState.TODO_DUE_STATE_PENDING,
+            timecode = "09:42",
+            quote = "導入第一週如果能遠端先幫我們把商品主檔對好，推廣會順利很多。",
+            state = if (id == T1StateId.D12) TodoState.TODO_STATE_ADDED else TodoState.TODO_STATE_SUGGESTED,
+            snoozedUntil = null,
+            acceptsInput = true,
+            quickReplies = listOf("這週五前", "下週一前"),
+        ),
+        TodoView(
+            id = "t3",
+            text = "下週三（12月16日）14:00 和林經理對欄位與導入起始日",
+            dueLabel = "12月16日（三）",
+            dueState = TodoDueState.TODO_DUE_STATE_FIXED,
+            timecode = "13:20",
+            quote = "下週三下午兩點我這邊空著，我們直接對欄位跟導入起始日。",
+            state = if (id == T1StateId.D12) TodoState.TODO_STATE_ADDED else TodoState.TODO_STATE_SUGGESTED,
+            snoozedUntil = null,
+            acceptsInput = false,
+            quickReplies = emptyList(),
+        ),
+    )
+    val attachment = AttachmentView("att_1", "POS欄位對照表.xlsx", "48${NO_BREAK_SPACE}KB")
+    val withAttachment = id in setOf(
+        T1StateId.D7A, T1StateId.D14, T1StateId.D15, T1StateId.D16, T1StateId.D17,
+    )
+    val email = LetterView(
+        id = "letter_email",
+        channel = LetterChannel.LETTER_CHANNEL_EMAIL,
+        to = listOf(Recipient.newBuilder().setName("林經理").setEmail("lin@qinghe.example").build()),
+        cc = emptyList(),
+        bcc = emptyList(),
+        subject = "今日門市導入訪談重點與下週三對齊",
+        paragraphs = listOf(
+            ParagraphView("林經理您好：", null),
+            ParagraphView("謝謝今天撥空。我們先以兩家旗艦門市導入，商品主檔由我們在首週遠端協助匯入。", null),
+            ParagraphView("週一收到 POS 欄位範例後，我會整理對照表給您。", null),
+            ParagraphView("下週三（12月16日）14:00 我們再對欄位與導入起始日。", null),
+        ),
+        attachments = if (withAttachment) listOf(attachment) else emptyList(),
+        revision = 2,
+        editedByHuman = id in setOf(T1StateId.D9, T1StateId.D10),
+    )
+    val line = LetterView(
+        id = "letter_line",
+        channel = LetterChannel.LETTER_CHANNEL_LINE,
+        to = emptyList(),
+        cc = emptyList(),
+        bcc = emptyList(),
+        subject = "",
+        paragraphs = listOf(
+            ParagraphView(
+                "林經理您好，謝謝今天撥空。我們先從兩家旗艦店開始，週一收到 POS 欄位範例後我會整理對照表給您，下週三（12月16日）14:00 再對欄位。",
+                null,
+            ),
+        ),
+        attachments = emptyList(),
+        revision = 2,
+        editedByHuman = false,
+    )
+    val pending = listOf(
+        PendingView(
+            id = "q1",
+            label = "預算由誰核准",
+            sentence = "預算由總部財務長核准",
+            reason = "原話只說「總部這邊就能簽」，沒有提到是誰",
+            quote = "「總部這邊就能簽」",
+            timecode = "04:18",
+            status = when {
+                answeredBoth -> PendingStatus.PENDING_STATUS_ANSWERED
+                answeredQ1 -> PendingStatus.PENDING_STATUS_ANSWERED
+                else -> PendingStatus.PENDING_STATUS_OPEN
+            },
+            localAnswer = if (answeredQ1) "林經理說由總部營運長核准" else "",
+        ),
+        PendingView(
+            id = "q2",
+            label = "量化目標",
+            sentence = "目標是兩家店第一個月客單提升 15%",
+            reason = "原話只說「客單有沒有拉起來」，沒有提到數字",
+            quote = "「如果第一個月兩家店的客單有拉起來，其他六家就會跟」",
+            timecode = "31:05",
+            status = if (answeredBoth) PendingStatus.PENDING_STATUS_ANSWERED else PendingStatus.PENDING_STATUS_OPEN,
+            localAnswer = if (answeredBoth) "兩家店第一個月客單提升 10%" else "",
+        ),
+    )
+    val framework = FrameworkView(
+        name = "MEDDIC",
+        facets = listOf(
+            FacetView("M", "量化指標", "目標是兩家店第一個月客單提升 15%", emptyList(), "q2", FacetEvidenceStatus.FACET_EVIDENCE_STATUS_PENDING),
+            FacetView("E", "預算決策者", "預算由總部財務長核准", emptyList(), "q1", FacetEvidenceStatus.FACET_EVIDENCE_STATUS_PENDING),
+            FacetView("D", "決策標準", "POS 匯出格式對得上就能簽", listOf("04:18"), null, FacetEvidenceStatus.FACET_EVIDENCE_STATUS_EVIDENCE),
+            FacetView("D", "決策流程", "資訊部週一給欄位範例，下週三（12月16日）對欄位，再由總部簽", listOf("11:05", "13:20"), null, FacetEvidenceStatus.FACET_EVIDENCE_STATUS_EVIDENCE),
+            FacetView("I", "痛點", "店長很忙，導入首週需要遠端協助對好商品主檔", listOf("09:42"), null, FacetEvidenceStatus.FACET_EVIDENCE_STATUS_EVIDENCE),
+            FacetView("C", "支持者", "林經理主動約下週三對欄位與導入起始日", listOf("13:20"), null, FacetEvidenceStatus.FACET_EVIDENCE_STATUS_CONFIRMED),
+        ),
+    )
+    val suggestion = SuggestionView(
+        id = "sugg_1",
+        letterId = "letter_email",
+        field = LetterField.LETTER_FIELD_BODY,
+        paragraphIndex = 1,
+        originalText = "謝謝今天撥空。我們先以兩家旗艦門市導入，商品主檔由我們在首週遠端協助匯入。",
+        proposedText = "謝謝撥空。先從兩家旗艦店導入，首週我們遠端協助匯入商品主檔。",
+        askLabel = "短一點",
+        pending = true,
+    )
+    return DraftView(
+        draftId = "draft_1",
+        recordingId = "rec_1",
+        title = "晴禾選品門市導入訪談",
+        brand = "晴禾選品",
+        brandMonogram = "晴",
+        dateLabel = "12月11日（五）",
+        durationLabel = T1Format.duration(48 * 60_000L + 12_000L),
+        audioUntilLabel = "12月18日（五）",
+        transcriptUntilLabel = "1月10日（日）",
+        handled = id == T1StateId.D12,
+        skipped = id == T1StateId.D4,
+        summary = SummaryView(
+            conclusion = "先以兩家旗艦門市導入，商品主檔由我們遠端協助匯入",
+            points = listOf(
+                SummaryPointView("總部只看 POS 匯出格式對不對得上，對上就能簽", null, "04:18"),
+                SummaryPointView("店長很忙，首週希望我們遠端先把商品主檔對好", null, "09:42"),
+                SummaryPointView("資訊部週一（12月14日）會給 POS 欄位範例", null, "11:05"),
+                SummaryPointView(if (answeredQ1) "預算由總部營運長核准" else "預算由總部財務長核准", "q1", null),
+                SummaryPointView("下週三（12月16日）14:00 對欄位與導入起始日", null, "13:20"),
+            ),
+            suggestion = "先回信確認週一會收到 POS 欄位範例，再約下週三的會。",
+        ),
+        framework = framework,
+        pending = pending,
+        todos = todos,
+        letters = listOf(email, line),
+        suggestions = if (id in setOf(T1StateId.D7R, T1StateId.D10)) listOf(suggestion) else emptyList(),
+        transcript = null,
+        read = id != T1StateId.D0,
+    )
+}
+
+private fun transcriptFixture(id: T1StateId): TranscriptView? {
+    val isTranscriptState = id.name.startsWith("D11") || id.name.startsWith("E") ||
+        id in setOf(T1StateId.D2, T1StateId.D3, T1StateId.D3S, T1StateId.D4, T1StateId.D13, T1StateId.D13F,
+            T1StateId.C1, T1StateId.C2, T1StateId.C3, T1StateId.C4, T1StateId.C5, T1StateId.C6, T1StateId.C7)
+    if (!isTranscriptState) return null
+    val corrected = id == T1StateId.D11A
+    val speaker2Renamed = id == T1StateId.D11Q
+    val lines = listOf(
+        "我們現在線上店用${if (corrected) "91APP" else "九一APP"}，門市這邊是度度的 POS，會員點數放在 O card。",
+        "POS 匯出格式只要對得上，總部這邊就能簽。",
+        "了解，那吳寧良那邊也是這樣接嗎？",
+        "對，他們之前也是用九一APP，後來才換掉。",
+        "門市店長平常很忙，導入第一週如果能遠端先幫我們把商品主檔對好，推廣會順利很多。",
+        "週一我請資訊部把現在 POS 匯出的欄位範例整理一份給你。",
+        "度度那邊的欄位名稱跟你們不一樣，要對一下。",
+        "下週三下午兩點我這邊空著，我們直接對欄位跟導入起始日。",
+        "好，O card 的會員點數我們會一起看。",
+        "九一APP 的訂單匯出也要對，不然會少一段。",
+        "吳寧良的門市比較多，他們當初導了三個月。",
+        "會員點數這塊先不動，等第二階段再說。",
+        "O card 那邊我先問，看能不能匯出會員等級。",
+        "如果第一個月兩家店的客單有拉起來，其他六家就會跟。好，那我們下週三見。",
+    )
+    val times = listOf("04:12", "04:18", "07:26", "09:40", "09:42", "11:05", "12:38", "13:20", "16:52", "18:05", "21:14", "22:30", "26:05", "31:05")
+    val speakers = listOf("s2", "s2", "s1", "s1", "s1", "s1", "s2", "s2", "s1", "s2", "s2", "s1", "s2", "s2")
+    val linesView = lines.mapIndexed { index, text ->
+        val speaker = when {
+            id == T1StateId.D11P && index in 3..5 -> "s2"
+            else -> speakers[index]
+        }
+        TranscriptLineView(
+            ordinal = index,
+            speakerLabel = speaker,
+            speakerName = when {
+                id == T1StateId.D11Q && speaker == "s2" -> "林經理"
+                speaker == "s1" -> "講者 1"
+                else -> "講者 2"
+            },
+            startMs = times[index].split(":").let { it[0].toLong() * 60_000 + it[1].toLong() * 1000 },
+            timecode = times[index],
+            text = text,
+            humanEdited = corrected,
+            splitHint = if (index == 13) "好，" else null,
+        )
+    }
+    return TranscriptView(
+        recordingId = "rec_1",
+        lines = linesView,
+        missingRanges = if (id == T1StateId.D4) listOf(RangeView(20 * 60_000L, 30 * 60_000L)) else emptyList(),
+        audioExpiresLabel = "12月18日（五）",
+        transcriptExpiresLabel = "1月10日（日）",
+        audioRemoved = id == T1StateId.E2 || id == T1StateId.E3,
+        terms = listOf(
+            TermView("賽博", "Cyberbiz", "11月20日（五）"),
+            TermView("愛卡拉", "iKala", "11月20日（五）"),
+            TermView("小舖", "Shopline", "12月2日（三）"),
+        ),
+        suspectTerms = setOf("九一APP", "吳寧良", "度度", "O card"),
+        suggestions = mapOf(
+            "九一APP" to "91APP",
+            "吳寧良" to "無印良品",
+            "度度" to "肚肚",
+            "O card" to "Ocard",
+        ),
+        speakerSuggestions = listOf("林經理"),
+        audioExpiresAtMs = when (id) {
+            T1StateId.E2, T1StateId.E3 -> System.currentTimeMillis() - 86_400_000L
+            else -> System.currentTimeMillis() + 7L * 86_400_000L
+        },
+        transcriptExpiresAtMs = when (id) {
+            T1StateId.E3 -> System.currentTimeMillis() - 86_400_000L
+            else -> System.currentTimeMillis() + 30L * 86_400_000L
+        },
+    )
+}
+
+// Keep the source panel's availability readable for catalog snapshots.
+internal fun catalogSource(id: T1StateId): SourceAvailability = when (id) {
+    T1StateId.E1 -> SourceAvailability.SOURCE_AVAILABILITY_LOCAL_AUDIO
+    T1StateId.E2 -> SourceAvailability.SOURCE_AVAILABILITY_AUDIO_EXPIRED
+    T1StateId.E3 -> SourceAvailability.SOURCE_AVAILABILITY_TRANSCRIPT_EXPIRED
+    else -> SourceAvailability.SOURCE_AVAILABILITY_OTHER_DEVICE
+}

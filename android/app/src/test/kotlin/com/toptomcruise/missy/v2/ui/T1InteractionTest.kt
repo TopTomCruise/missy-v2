@@ -1,0 +1,180 @@
+package com.toptomcruise.missy.v2.ui
+
+import android.app.Application
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.toptomcruise.missy.v2.LetterField
+import com.toptomcruise.missy.v2.PendingAnswerKind
+import com.toptomcruise.missy.v2.TodoActionKind
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+@RunWith(AndroidJUnit4::class)
+@Config(sdk = [35], qualifiers = "w412dp-h915dp-xhdpi", application = Application::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@OptIn(ExperimentalTestApi::class)
+class T1InteractionTest {
+    @get:Rule
+    val compose = createAndroidComposeRule<T1TestHostActivity>()
+
+    private class Recorder : T1Actions {
+        val answers = mutableListOf<Triple<String, PendingAnswerKind, String>>()
+        val todos = mutableListOf<Pair<String, TodoActionKind>>()
+        var sends = 0
+        var consents = 0
+        var edits = mutableListOf<Triple<String, Int, String>>()
+        var remembered = 0
+        var undos = mutableListOf<String>()
+
+        override fun answerPending(pendingId: String, kind: PendingAnswerKind, text: String): String? {
+            answers += Triple(pendingId, kind, text)
+            return "cm_answer"
+        }
+
+        override fun todo(
+            todoId: String,
+            kind: TodoActionKind,
+            snoozeUntilMs: Long?,
+            replyText: String,
+            removalReason: com.toptomcruise.missy.v2.SuppressionReason?,
+        ): String? {
+            todos += todoId to kind
+            return "cm_todo"
+        }
+
+        override fun confirmSend() {
+            sends++
+        }
+
+        override fun acceptConsent() {
+            consents++
+        }
+
+        override fun editTranscriptLine(recordingId: String, ordinal: Int, text: String) {
+            edits += Triple(recordingId, ordinal, text)
+        }
+
+        override fun rememberTerm(original: String, replacement: String): Boolean {
+            remembered++
+            return true
+        }
+
+        override fun undo(clientMutationId: String) {
+            undos += clientMutationId
+        }
+    }
+
+    private fun hasNormalized(text: String): SemanticsMatcher =
+        SemanticsMatcher("文字等於 $text") { node ->
+            val values = node.config.getOrNull(SemanticsProperties.Text).orEmpty().map { it.text }.toMutableList()
+            node.config.getOrNull(SemanticsProperties.EditableText)?.text?.let { values += it }
+            values.any { it.replace("\u2060", "").replace("\u00A0", " ") == text }
+        }
+
+    @Test
+    fun pendingQuickOptionCallsRepository() {
+        val actions = Recorder()
+        compose.setContent { DraftScreen(catalogUi(T1StateId.D3), actions) }
+        compose.waitForIdle()
+        compose.onNode(hasNormalized("確認無誤") and hasClickAction()).performClick()
+        compose.waitForIdle()
+        assertEquals(1, actions.answers.size)
+        assertEquals("q1", actions.answers[0].first)
+        assertEquals(PendingAnswerKind.PENDING_ANSWER_KIND_CONFIRM, actions.answers[0].second)
+    }
+
+    @Test
+    fun todoAddButtonCallsRepository() {
+        val actions = Recorder()
+        compose.setContent { DraftScreen(catalogUi(T1StateId.D5), actions) }
+        compose.waitForIdle()
+        compose.onAllNodes(hasNormalized("加入待辦") and hasClickAction()).let { nodes ->
+            nodes[nodes.fetchSemanticsNodes().size - 1].performScrollTo().performClick()
+        }
+        compose.waitForIdle()
+        assertTrue(actions.todos.any { it.second == TodoActionKind.TODO_ACTION_KIND_ADD })
+    }
+
+    @Test
+    fun reviewConfirmCallsSend() {
+        val actions = Recorder()
+        compose.setContent { DraftScreen(catalogUi(T1StateId.D14), actions) }
+        compose.waitForIdle()
+        compose.waitUntilAtLeastOneExists(hasNormalized("確認寄出") and hasClickAction(), 5_000)
+        compose.onNode(hasNormalized("確認寄出") and hasClickAction())
+            .performSemanticsAction(SemanticsActions.OnClick)
+        compose.waitForIdle()
+        assertEquals(1, actions.sends)
+    }
+
+    @Test
+    fun mailSendButtonIsEnabledAndOpensReview() {
+        val session = DraftSession(catalogUi(T1StateId.D7))
+        assertTrue("to=${session.toDraft}", validRecipients(session.toDraft))
+        val actions = Recorder()
+        compose.setContent { DraftScreen(catalogUi(T1StateId.D7), actions) }
+        compose.waitForIdle()
+        compose.onNode(hasNormalized("寄出") and hasClickAction()).assertIsEnabled().performClick()
+        compose.mainClock.advanceTimeBy(1_500)
+        compose.waitForIdle()
+        compose.waitUntilAtLeastOneExists(hasNormalized("確認寄出") and hasClickAction(), 5_000)
+    }
+
+    @Test
+    fun termSuggestionAppliesCorrection() {
+        val actions = Recorder()
+        compose.setContent { DraftScreen(catalogUi(T1StateId.D11W), actions) }
+        compose.waitForIdle()
+        compose.onNode(hasNormalized("91APP") and hasClickAction()).performScrollTo().performClick()
+        compose.waitForIdle()
+        compose.onNode(hasNormalized("改好") and hasClickAction()).performScrollTo().performClick()
+        compose.waitForIdle()
+        assertTrue("edits=${actions.edits}", actions.edits.isNotEmpty())
+        assertTrue("edits=${actions.edits}", actions.edits.any { it.third.contains("91APP") })
+    }
+
+    @Test
+    fun consentSheetStartsWithConsent() {
+        val actions = Recorder()
+        compose.setContent { HomeScreen(catalogUi(T1StateId.A2), actions) }
+        compose.waitForIdle()
+        compose.onAllNodes(hasNormalized("開始錄音") and hasClickAction()).let { nodes ->
+            nodes[nodes.fetchSemanticsNodes().size - 1].performClick()
+        }
+        compose.waitForIdle()
+        assertEquals(1, actions.consents)
+    }
+
+    @Test
+    fun snoozeShowsUndoAndRestores() {
+        val actions = Recorder()
+        compose.setContent { DraftScreen(catalogUi(T1StateId.D5), actions) }
+        compose.waitForIdle()
+        compose.onAllNodes(hasNormalized("稍後") and hasClickAction()).let { nodes ->
+            nodes[nodes.fetchSemanticsNodes().size - 1].performScrollTo().performClick()
+        }
+        compose.waitForIdle()
+        assertTrue(actions.todos.any { it.second == TodoActionKind.TODO_ACTION_KIND_SNOOZE })
+        compose.waitUntilAtLeastOneExists(hasNormalized("復原") and hasClickAction(), 5_000)
+        compose.onNode(hasNormalized("復原") and hasClickAction()).performClick()
+        compose.waitForIdle()
+        assertTrue(actions.undos.contains("cm_todo"))
+    }
+}

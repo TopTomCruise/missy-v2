@@ -1,0 +1,344 @@
+package com.toptomcruise.missy.v2.ui
+
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import android.app.Application
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+/**
+ * 示意稿每個狀態都有一個測試；同一測試在 412dp 寬下跑 100% 與 130% 字級。
+ * 文字只要被截斷（hasVisualOverflow）就會進 LocalTextOverflowProbe，測試直接轉紅。
+ */
+@RunWith(AndroidJUnit4::class)
+@Config(sdk = [35], qualifiers = "w412dp-h915dp-xhdpi", application = Application::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@OptIn(ExperimentalTestApi::class)
+class T1CatalogRenderTest {
+    @get:Rule
+    val compose = createAndroidComposeRule<T1TestHostActivity>()
+
+    private val scale = mutableFloatStateOf(1f)
+    private val overflow = mutableStateListOf<String>()
+
+    private fun render(id: T1StateId) {
+        scale.floatValue = 1f
+        overflow.clear()
+        compose.setContent {
+            val density = LocalDensity.current
+            CompositionLocalProvider(
+                LocalDensity provides Density(density.density, scale.floatValue),
+                LocalTextOverflowProbe provides overflow,
+            ) {
+                T1CatalogApp(id)
+            }
+        }
+        verify(id, "100%")
+        scale.floatValue = 1.3f
+        overflow.clear()
+        compose.waitForIdle()
+        verify(id, "130%")
+    }
+
+    private fun verify(id: T1StateId, fontScale: String) {
+        val tag = "t1:${id.name}"
+        compose.waitUntilAtLeastOneExists(hasTestTag(tag), 5_000)
+        compose.onNodeWithTag(tag).assertIsDisplayed()
+        val marker = marker(id)
+        compose.waitUntil(5_000) {
+            compose.onAllNodes(markerMatcher(marker)).fetchSemanticsNodes().isNotEmpty()
+        }
+        assertTrue(
+            "${id.name} @$fontScale 有文字被截斷：${overflow.joinToString(" | ")}",
+            overflow.isEmpty(),
+        )
+    }
+
+    private fun marker(id: T1StateId): String = when (id) {
+        T1StateId.A1 -> "開始錄音"
+        T1StateId.A2 -> "開始錄音前"
+        T1StateId.A3 -> "沒有麥克風權限"
+        T1StateId.A4 -> "手機空間不太夠"
+        T1StateId.B1 -> "錄音中"
+        T1StateId.B2 -> "收不到聲音"
+        T1StateId.B3 -> "停止錄音？"
+        T1StateId.B4 -> "錄音在 14:32 中斷"
+        T1StateId.C1 -> "正在轉逐字稿"
+        T1StateId.C2 -> "等網路中"
+        T1StateId.C3 -> "有一段轉不出來"
+        T1StateId.C4 -> "逐字稿好了，正在整理"
+        T1StateId.C5 -> "比平常久一點"
+        T1StateId.C6 -> "摘要還沒整理出來"
+        T1StateId.C7 -> "今天的整理次數用完了"
+        T1StateId.C8 -> "正在整理這場會議"
+        T1StateId.D0 -> "會後草稿好了"
+        T1StateId.D1 -> "會後草稿好了"
+        T1StateId.D1X -> "看全文"
+        T1StateId.D1P -> "第 1／6 件"
+        T1StateId.D2 -> "待查"
+        T1StateId.D3 -> "確認無誤"
+        T1StateId.D3S -> "你補的"
+        T1StateId.D4 -> "部分內容"
+        T1StateId.D13 -> "MEDDIC"
+        T1StateId.D13F -> "改成我知道的"
+        T1StateId.D5, T1StateId.D5H -> "整理 POS 欄位對照表寄給林經理"
+        T1StateId.D5L -> "已移到稍後"
+        T1StateId.D5O -> "送出"
+        T1StateId.D5Q -> "已依你的回覆改期限"
+        T1StateId.D5M -> "移除這張待辦卡"
+        T1StateId.D5X -> "已收掉"
+        T1StateId.D6 -> "已移除這張待辦卡"
+        T1StateId.D12 -> "這場都處理好了"
+        T1StateId.D7 -> "今日門市導入訪談重點與下週三對齊"
+        T1StateId.D7E -> "主旨"
+        T1StateId.D7A -> "POS欄位對照表.xlsx"
+        T1StateId.D7L -> "由你在 LINE 送出"
+        T1StateId.D8 -> "離線"
+        T1StateId.D9 -> "已修改"
+        T1StateId.D10 -> "有新建議"
+        T1StateId.D7R -> "採用這段"
+        T1StateId.D14 -> "確認寄出"
+        T1StateId.D15 -> "寄出中"
+        T1StateId.D16 -> "已寄出"
+        T1StateId.D17 -> "寄送結果待查"
+        T1StateId.D18 -> "連上網路才能寄出"
+        T1StateId.D11 -> "Missy 記住的詞 3"
+        T1StateId.D11T -> "直接改聽錯的字"
+        T1StateId.D11G -> "改錯字"
+        T1StateId.D11W -> "改成"
+        T1StateId.D11A -> "已改 3 處"
+        T1StateId.D11V -> "修正用詞"
+        T1StateId.D11F -> "正確的詞"
+        T1StateId.D11E -> "原本聽到的詞"
+        T1StateId.D11S -> "這段是誰說的？"
+        T1StateId.D11N -> "講者改名"
+        T1StateId.D11P -> "已把這 3 段"
+        T1StateId.D11Q -> "改名為「林經理」"
+        T1StateId.D11D -> "已拆成兩段"
+        T1StateId.E1 -> "播放"
+        T1StateId.E2 -> "原音已在"
+        T1StateId.E3 -> "這段原話已在"
+        T1StateId.E4 -> "原始音檔僅存於原錄音裝置"
+    }
+
+    private fun markerMatcher(marker: String): SemanticsMatcher =
+        SemanticsMatcher("文字包含 $marker") { node ->
+            val texts = node.config.getOrNull(SemanticsProperties.Text).orEmpty().map { it.text }.toMutableList()
+            node.config.getOrNull(SemanticsProperties.EditableText)?.text?.let { texts += it }
+            texts.any { normalize(it).contains(normalize(marker)) }
+        }
+
+    private fun normalize(text: String): String = text.replace("\u2060", "").replace("\u00A0", " ")
+
+
+    @Test
+    fun a1() = render(T1StateId.A1)
+
+    @Test
+    fun a2() = render(T1StateId.A2)
+
+    @Test
+    fun a3() = render(T1StateId.A3)
+
+    @Test
+    fun a4() = render(T1StateId.A4)
+
+    @Test
+    fun b1() = render(T1StateId.B1)
+
+    @Test
+    fun b2() = render(T1StateId.B2)
+
+    @Test
+    fun b3() = render(T1StateId.B3)
+
+    @Test
+    fun b4() = render(T1StateId.B4)
+
+    @Test
+    fun c1() = render(T1StateId.C1)
+
+    @Test
+    fun c2() = render(T1StateId.C2)
+
+    @Test
+    fun c3() = render(T1StateId.C3)
+
+    @Test
+    fun c4() = render(T1StateId.C4)
+
+    @Test
+    fun c5() = render(T1StateId.C5)
+
+    @Test
+    fun c6() = render(T1StateId.C6)
+
+    @Test
+    fun c7() = render(T1StateId.C7)
+
+    @Test
+    fun c8() = render(T1StateId.C8)
+
+    @Test
+    fun d0() = render(T1StateId.D0)
+
+    @Test
+    fun d1() = render(T1StateId.D1)
+
+    @Test
+    fun d1x() = render(T1StateId.D1X)
+
+    @Test
+    fun d1p() = render(T1StateId.D1P)
+
+    @Test
+    fun d2() = render(T1StateId.D2)
+
+    @Test
+    fun d3() = render(T1StateId.D3)
+
+    @Test
+    fun d3s() = render(T1StateId.D3S)
+
+    @Test
+    fun d4() = render(T1StateId.D4)
+
+    @Test
+    fun d13() = render(T1StateId.D13)
+
+    @Test
+    fun d13f() = render(T1StateId.D13F)
+
+    @Test
+    fun d5() = render(T1StateId.D5)
+
+    @Test
+    fun d5h() = render(T1StateId.D5H)
+
+    @Test
+    fun d5l() = render(T1StateId.D5L)
+
+    @Test
+    fun d5o() = render(T1StateId.D5O)
+
+    @Test
+    fun d5q() = render(T1StateId.D5Q)
+
+    @Test
+    fun d5m() = render(T1StateId.D5M)
+
+    @Test
+    fun d5x() = render(T1StateId.D5X)
+
+    @Test
+    fun d6() = render(T1StateId.D6)
+
+    @Test
+    fun d12() = render(T1StateId.D12)
+
+    @Test
+    fun d7() = render(T1StateId.D7)
+
+    @Test
+    fun d7e() = render(T1StateId.D7E)
+
+    @Test
+    fun d7a() = render(T1StateId.D7A)
+
+    @Test
+    fun d7l() = render(T1StateId.D7L)
+
+    @Test
+    fun d8() = render(T1StateId.D8)
+
+    @Test
+    fun d9() = render(T1StateId.D9)
+
+    @Test
+    fun d10() = render(T1StateId.D10)
+
+    @Test
+    fun d7r() = render(T1StateId.D7R)
+
+    @Test
+    fun d14() = render(T1StateId.D14)
+
+    @Test
+    fun d15() = render(T1StateId.D15)
+
+    @Test
+    fun d16() = render(T1StateId.D16)
+
+    @Test
+    fun d17() = render(T1StateId.D17)
+
+    @Test
+    fun d18() = render(T1StateId.D18)
+
+    @Test
+    fun d11() = render(T1StateId.D11)
+
+    @Test
+    fun d11t() = render(T1StateId.D11T)
+
+    @Test
+    fun d11g() = render(T1StateId.D11G)
+
+    @Test
+    fun d11w() = render(T1StateId.D11W)
+
+    @Test
+    fun d11a() = render(T1StateId.D11A)
+
+    @Test
+    fun d11v() = render(T1StateId.D11V)
+
+    @Test
+    fun d11f() = render(T1StateId.D11F)
+
+    @Test
+    fun d11e() = render(T1StateId.D11E)
+
+    @Test
+    fun d11s() = render(T1StateId.D11S)
+
+    @Test
+    fun d11n() = render(T1StateId.D11N)
+
+    @Test
+    fun d11p() = render(T1StateId.D11P)
+
+    @Test
+    fun d11q() = render(T1StateId.D11Q)
+
+    @Test
+    fun d11d() = render(T1StateId.D11D)
+
+    @Test
+    fun e1() = render(T1StateId.E1)
+
+    @Test
+    fun e2() = render(T1StateId.E2)
+
+    @Test
+    fun e3() = render(T1StateId.E3)
+
+    @Test
+    fun e4() = render(T1StateId.E4)
+}

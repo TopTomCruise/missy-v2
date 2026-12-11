@@ -1,0 +1,520 @@
+package com.toptomcruise.missy.v2.ui
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.DateRange
+import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.Person
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.Text
+import androidx.compose.material3.ripple
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.Canvas
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.foundation.text.KeyboardOptions
+import com.toptomcruise.missy.v2.designsystem.MissyBorders
+import com.toptomcruise.missy.v2.designsystem.MissyColors
+import com.toptomcruise.missy.v2.designsystem.MissyRadii
+import com.toptomcruise.missy.v2.designsystem.MissyShadowSite
+import com.toptomcruise.missy.v2.designsystem.MissySizes
+import com.toptomcruise.missy.v2.designsystem.MissySpacing
+import com.toptomcruise.missy.v2.designsystem.MissyType
+import com.toptomcruise.missy.v2.designsystem.missyShadow
+import com.toptomcruise.missy.v2.designsystem.noOrphan
+
+/** 測試用：每個 Text 若被截斷就把原文記進來；畫面本身不讀這個值。 */
+val LocalTextOverflowProbe = staticCompositionLocalOf<MutableList<String>?> { null }
+
+@Composable
+fun T1Text(
+    text: String,
+    style: TextStyle,
+    color: Color = MissyColors.textPrimary,
+    modifier: Modifier = Modifier,
+    maxLines: Int = Int.MAX_VALUE,
+    overflow: TextOverflow = TextOverflow.Clip,
+    textAlign: TextAlign? = null,
+) {
+    val probe = LocalTextOverflowProbe.current
+    Text(
+        text = noOrphan(text),
+        style = style,
+        color = color,
+        modifier = modifier,
+        maxLines = maxLines,
+        overflow = overflow,
+        textAlign = textAlign,
+        onTextLayout = { result -> if (result.hasVisualOverflow) probe?.add(text) },
+    )
+}
+
+@Composable
+fun T1IconButton(
+    description: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    icon: @Composable () -> Unit,
+) {
+    IconButton(onClick = onClick, modifier = modifier.size(MissySizes.minTouch)) {
+        Box(Modifier.clearAndSetSemantics { contentDescription = description }) { icon() }
+    }
+}
+
+@Composable
+fun T1BackIcon(onClick: () -> Unit) = T1IconButton("返回", onClick) {
+    Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = null, tint = MissyColors.textPrimary)
+}
+
+@Composable
+fun T1MoreIcon(onClick: () -> Unit, description: String = "更多動作") = T1IconButton(description, onClick) {
+    Icon(Icons.Rounded.MoreVert, contentDescription = null, tint = MissyColors.textPrimary)
+}
+
+@Composable
+fun StatusChip(recording: Boolean, onClick: () -> Unit = {}) {
+    Row(
+        modifier = Modifier
+            .heightIn(min = MissySizes.minTouch)
+            .clickable(role = Role.Button, onClick = onClick)
+            .padding(horizontal = MissySpacing.x8),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Row(
+            modifier = Modifier
+                .clip(RoundedCornerShape(percent = 50))
+                .background(MissyColors.raised)
+                .border(
+                    1.dp,
+                    if (recording) Color.Transparent else MissyColors.borderSubtle,
+                    RoundedCornerShape(percent = 50),
+                )
+                .padding(horizontal = 10.dp, vertical = 5.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Box(
+                Modifier
+                    .size(8.dp)
+                    .then(
+                        if (recording) {
+                            Modifier.background(MissyColors.record, CircleShape)
+                        } else {
+                            Modifier.border(MissyBorders.emphasis, MissyColors.textPrimary, CircleShape)
+                        },
+                    ),
+            )
+            T1Text(
+                if (recording) "錄音中" else "待錄",
+                MissyType.label,
+                MissyColors.textPrimary,
+            )
+        }
+    }
+}
+
+@Composable
+fun TopBar(
+    title: String,
+    recording: Boolean,
+    onBack: (() -> Unit)? = null,
+    onCalendar: (() -> Unit)? = null,
+    onSettings: (() -> Unit)? = null,
+    sub: Boolean = false,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = MissySizes.rowMinHeight)
+            .padding(
+                start = if (onBack != null) MissySpacing.x4 else MissySpacing.x16,
+                end = MissySpacing.x4,
+                top = MissySpacing.x4,
+                bottom = MissySpacing.x4,
+            ),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (onBack != null) T1BackIcon(onBack)
+        T1Text(
+            title,
+            if (sub) MissyType.titleSection else MissyType.titlePage,
+            modifier = Modifier
+                .weight(1f)
+                .padding(start = if (onBack != null) 0.dp else MissySpacing.x4)
+                .semantics { heading() },
+        )
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            StatusChip(recording)
+            onCalendar?.let {
+                T1IconButton("行事曆", it) {
+                    Icon(Icons.Rounded.DateRange, contentDescription = null, tint = MissyColors.textPrimary)
+                }
+            }
+            onSettings?.let {
+                T1IconButton("設定", it) {
+                    Icon(Icons.Rounded.Settings, contentDescription = null, tint = MissyColors.textPrimary)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun ScreenColumn(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+    Column(modifier.fillMaxWidth().background(MissyColors.canvas)) { content() }
+}
+
+@Composable
+fun SectionLabel(text: String) {
+    T1Text(
+        text,
+        MissyType.titleSection,
+        modifier = Modifier.padding(top = MissySpacing.x24, bottom = MissySpacing.x8),
+    )
+}
+
+@Composable
+fun Meta(text: String, modifier: Modifier = Modifier, color: Color = MissyColors.textSecondary) =
+    T1Text(text, MissyType.meta, color, modifier)
+
+/** DESIGN 的輸入框：墨色 1.5dp 外框、圓角 12、內文 16/24、最多五行內捲；不用 M3 OutlinedTextField。 */
+@Composable
+fun T1Input(
+    value: String,
+    onValueChange: (String) -> Unit,
+    modifier: Modifier = Modifier,
+    placeholder: String = "",
+    singleLine: Boolean = false,
+    minHeight: androidx.compose.ui.unit.Dp = MissySizes.minTouch,
+    maxLines: Int = 5,
+    error: Boolean = false,
+    autoFocus: Boolean = false,
+) {
+    val focusRequester = androidx.compose.runtime.remember { androidx.compose.ui.focus.FocusRequester() }
+    androidx.compose.runtime.LaunchedEffect(autoFocus) {
+        if (autoFocus) focusRequester.requestFocus()
+    }
+    BasicTextField(
+        value = value,
+        onValueChange = onValueChange,
+        modifier = modifier
+            .fillMaxWidth()
+            .heightIn(min = minHeight)
+            .clip(RoundedCornerShape(MissyRadii.compactMin))
+            .background(MissyColors.raised)
+            .border(
+                MissyBorders.emphasis,
+                if (error) MissyColors.record else MissyColors.textPrimary,
+                RoundedCornerShape(MissyRadii.compactMin),
+            )
+            .padding(horizontal = MissySpacing.x12, vertical = MissySpacing.x8)
+            .focusRequester(focusRequester),
+        textStyle = MissyType.body.copy(color = MissyColors.textPrimary),
+        cursorBrush = SolidColor(MissyColors.textPrimary),
+        singleLine = singleLine,
+        maxLines = if (singleLine) 1 else maxLines,
+        keyboardOptions = KeyboardOptions(
+            capitalization = KeyboardCapitalization.Sentences,
+            imeAction = if (singleLine) ImeAction.Done else ImeAction.Default,
+        ),
+        decorationBox = { inner ->
+            Box {
+                if (value.isEmpty() && placeholder.isNotEmpty()) {
+                    Text(placeholder, style = MissyType.body, color = MissyColors.textSecondary)
+                }
+                inner()
+            }
+        },
+    )
+}
+
+@Composable
+fun Body(text: String, modifier: Modifier = Modifier, color: Color = MissyColors.textPrimary) =
+    T1Text(text, MissyType.body, color, modifier)
+
+@Composable
+fun RowText(text: String, modifier: Modifier = Modifier, color: Color = MissyColors.textPrimary) =
+    T1Text(text, MissyType.titleRow, color, modifier)
+
+@Composable
+fun BrandMonogram(text: String, size: Int = 28, tone: Int = 2) {
+    val (ink, tint) = when (tone) {
+        1 -> MissyColors.brand1Ink to MissyColors.brand1Tint
+        3 -> MissyColors.brand3Ink to MissyColors.brand3Tint
+        else -> MissyColors.brand2Ink to MissyColors.brand2Tint
+    }
+    Box(
+        modifier = Modifier
+            .size(size.dp)
+            .background(tint, CircleShape),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text = text.take(1),
+            fontSize = (size * 0.44f).sp,
+            lineHeight = (size * 0.44f).sp,
+            fontWeight = androidx.compose.ui.text.font.FontWeight.Medium,
+            color = ink,
+            maxLines = 1,
+            softWrap = false,
+            overflow = TextOverflow.Visible,
+        )
+    }
+}
+
+@Composable
+fun Chip(text: String, tint: Color, ink: Color, outlined: Boolean = false) {
+    Row(
+        modifier = Modifier
+            .clip(RoundedCornerShape(MissyRadii.chip))
+            .background(tint)
+            .then(
+                if (outlined) Modifier.border(MissyBorders.emphasis, MissyColors.textPrimary, RoundedCornerShape(MissyRadii.chip))
+                else Modifier,
+            )
+            .padding(horizontal = MissySpacing.x8, vertical = 3.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        T1Text(text, MissyType.micro, ink)
+    }
+}
+
+@Composable
+fun PendingChip() = Chip("待查", MissyColors.highlighterTint, MissyColors.highlighterText)
+
+@Composable
+fun DoneChip(text: String = "已處理") = Chip(text, MissyColors.doneTint, MissyColors.done)
+
+@Composable
+fun TimecodeChip(timecode: String, onClick: () -> Unit) {
+    Box(
+        modifier = Modifier
+            .heightIn(min = MissySizes.minTouch)
+            .clickable(role = Role.Button, onClick = onClick)
+            .padding(vertical = MissySpacing.x8),
+        contentAlignment = Alignment.CenterStart,
+    ) {
+        Row(
+            modifier = Modifier
+                .clip(RoundedCornerShape(MissyRadii.chip))
+                .background(MissyColors.penTint)
+                .padding(horizontal = MissySpacing.x8, vertical = 3.dp),
+        ) {
+            T1Text(timecode, MissyType.label, MissyColors.pen)
+        }
+    }
+}
+
+@Composable
+fun EvidenceBar(
+    segments: List<EvidenceTone>,
+    modifier: Modifier = Modifier,
+    full: Boolean = false,
+    onSegment: ((Int) -> Unit)? = null,
+) {
+    Row(
+        modifier = modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        segments.forEachIndexed { index, tone ->
+            val cell = Modifier
+                .weight(1f)
+                .height(if (full) 10.dp else 6.dp)
+                .clip(RoundedCornerShape(percent = 50))
+                .then(
+                    when (tone) {
+                        EvidenceTone.Pen -> Modifier.background(MissyColors.pen)
+                        EvidenceTone.Pending -> Modifier
+                            .background(MissyColors.highlighter)
+                            .border(
+                                MissyBorders.emphasis,
+                                MissyColors.highlighterText.copy(alpha = 0.6f),
+                                RoundedCornerShape(percent = 50),
+                            )
+                        EvidenceTone.Manual -> Modifier.background(MissyColors.textPrimary)
+                        EvidenceTone.Gap -> Modifier.border(
+                            MissyBorders.emphasis,
+                            MissyColors.borderUi,
+                            RoundedCornerShape(percent = 50),
+                        )
+                    },
+                )
+            if (onSegment != null) {
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .heightIn(min = MissySizes.minTouch)
+                        .clickable(role = Role.Button) { onSegment(index) },
+                    contentAlignment = Alignment.Center,
+                ) { Box(cell.fillMaxWidth()) }
+            } else {
+                Spacer(cell)
+            }
+        }
+    }
+}
+
+enum class EvidenceTone { Pen, Pending, Manual, Gap }
+
+@Composable
+fun RecordPillButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    Box(
+        modifier = modifier
+            .heightIn(min = MissySizes.minTouch)
+            .clip(RoundedCornerShape(percent = 50))
+            .background(MissyColors.record)
+            .clickable(role = Role.Button, onClick = onClick)
+            .padding(horizontal = MissySpacing.x20, vertical = MissySpacing.x12),
+        contentAlignment = Alignment.Center,
+    ) {
+        T1Text(text, MissyType.titleRow, MissyColors.textInverse)
+    }
+}
+
+/** 首頁底部導覽：DESIGN 只允許「下一步／品牌」兩頁，T1 只做下一步，品牌是未來入口。 */
+@Composable
+fun BottomNav(onMissy: () -> Unit = {}) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(MissyColors.navGlassFallback)
+            .padding(horizontal = MissySpacing.x8, vertical = MissySpacing.x8),
+        horizontalArrangement = Arrangement.SpaceAround,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        NavTab("下一步", selected = true, icon = { Icon(Icons.Rounded.Check, contentDescription = null, tint = MissyColors.textInverse) })
+        Box(
+            modifier = Modifier
+                .size(64.dp)
+                .missyShadow(MissyShadowSite.MissyEntry, CircleShape)
+                .clip(CircleShape)
+                .background(MissyColors.navGlassFallback)
+                .border(MissyBorders.emphasis, MissyColors.raised, CircleShape)
+                .clickable(role = Role.Button, onClick = onMissy),
+            contentAlignment = Alignment.Center,
+        ) { MissyMark(40.dp, MissyMood.Idle) }
+        NavTab("品牌", selected = false, icon = { Icon(Icons.Rounded.Person, contentDescription = null, tint = MissyColors.textSecondary) })
+    }
+}
+
+@Composable
+private fun NavTab(text: String, selected: Boolean, icon: @Composable () -> Unit) {
+    Column(
+        modifier = Modifier
+            .width(96.dp)
+            .heightIn(min = 56.dp)
+            .clickable(role = Role.Button, onClick = {}),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+    ) {
+        Box(
+            modifier = Modifier
+                .width(56.dp)
+                .height(30.dp)
+                .clip(RoundedCornerShape(percent = 50))
+                .background(if (selected) MissyColors.textPrimary else Color.Transparent),
+            contentAlignment = Alignment.Center,
+        ) { icon() }
+        T1Text(text, MissyType.micro, if (selected) MissyColors.textPrimary else MissyColors.textSecondary)
+    }
+}
+
+enum class MissyMood { Idle, Listen, Think, Done, Fix }
+
+/** Missy 的向量小蛇：身體三段、頭、腮紅；只在處理中與錄音頁出現。 */
+@Composable
+fun MissyMark(size: androidx.compose.ui.unit.Dp, mood: MissyMood) {
+    val body = if (mood == MissyMood.Fix) MissyColors.textSecondary else MissyColors.missy
+    Canvas(modifier = Modifier.size(size)) {
+        val w = this.size.width
+        val h = this.size.height
+        fun x(v: Float) = w * v
+        fun y(v: Float) = h * v
+        val under = Path().apply {
+            moveTo(x(0.11f), y(0.83f))
+            cubicTo(x(0.20f), y(0.86f), x(0.23f), y(0.60f), x(0.31f), y(0.60f))
+            cubicTo(x(0.39f), y(0.60f), x(0.39f), y(0.87f), x(0.47f), y(0.87f))
+            cubicTo(x(0.54f), y(0.87f), x(0.54f), y(0.60f), x(0.62f), y(0.60f))
+            cubicTo(x(0.70f), y(0.60f), x(0.71f), y(0.87f), x(0.80f), y(0.87f))
+            cubicTo(x(0.90f), y(0.87f), x(0.92f), y(0.69f), x(0.92f), y(0.34f))
+        }
+        drawPath(under, MissyColors.missyTint, style = Stroke(width = w * 0.10f, cap = StrokeCap.Round))
+        val main = Path().apply {
+            moveTo(x(0.07f), y(0.73f))
+            cubicTo(x(0.14f), y(0.82f), x(0.21f), y(0.48f), x(0.31f), y(0.48f))
+            cubicTo(x(0.39f), y(0.48f), x(0.41f), y(0.75f), x(0.47f), y(0.75f))
+            cubicTo(x(0.53f), y(0.75f), x(0.55f), y(0.47f), x(0.62f), y(0.47f))
+            cubicTo(x(0.70f), y(0.47f), x(0.72f), y(0.75f), x(0.79f), y(0.75f))
+            cubicTo(x(0.86f), y(0.75f), x(0.86f), y(0.59f), x(0.86f), y(0.32f))
+        }
+        drawPath(main, body, style = Stroke(width = w * 0.22f, cap = StrokeCap.Round))
+        drawCircle(body, radius = w * 0.19f, center = androidx.compose.ui.geometry.Offset(x(0.87f), y(0.20f)))
+        drawCircle(MissyColors.missyBlush, radius = w * 0.035f, center = androidx.compose.ui.geometry.Offset(x(0.82f), y(0.23f)))
+        drawCircle(MissyColors.missyBlush, radius = w * 0.033f, center = androidx.compose.ui.geometry.Offset(x(0.97f), y(0.17f)))
+        if (mood == MissyMood.Done) {
+            drawLine(
+                MissyColors.textPrimary,
+                androidx.compose.ui.geometry.Offset(x(0.80f), y(0.17f)),
+                androidx.compose.ui.geometry.Offset(x(0.84f), y(0.13f)),
+                strokeWidth = w * 0.02f,
+                cap = StrokeCap.Round,
+            )
+            drawLine(
+                MissyColors.textPrimary,
+                androidx.compose.ui.geometry.Offset(x(0.93f), y(0.14f)),
+                androidx.compose.ui.geometry.Offset(x(0.97f), y(0.10f)),
+                strokeWidth = w * 0.02f,
+                cap = StrokeCap.Round,
+            )
+        } else {
+            drawCircle(MissyColors.textPrimary, radius = w * 0.022f, center = androidx.compose.ui.geometry.Offset(x(0.84f), y(0.16f)))
+            drawCircle(MissyColors.textPrimary, radius = w * 0.022f, center = androidx.compose.ui.geometry.Offset(x(0.94f), y(0.13f)))
+        }
+    }
+}

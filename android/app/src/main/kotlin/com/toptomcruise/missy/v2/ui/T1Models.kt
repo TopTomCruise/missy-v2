@@ -1,0 +1,426 @@
+package com.toptomcruise.missy.v2.ui
+
+import com.toptomcruise.missy.v2.FacetEvidenceStatus
+import com.toptomcruise.missy.v2.LetterChannel
+import com.toptomcruise.missy.v2.LetterField
+import com.toptomcruise.missy.v2.LocalSourceRef
+import com.toptomcruise.missy.v2.PendingAnswerKind
+import com.toptomcruise.missy.v2.PendingStatus
+import com.toptomcruise.missy.v2.Recipient
+import com.toptomcruise.missy.v2.SourceAvailability
+import com.toptomcruise.missy.v2.SuppressionReason
+import com.toptomcruise.missy.v2.TodoActionKind
+import com.toptomcruise.missy.v2.TodoDueState
+import com.toptomcruise.missy.v2.TodoState
+
+/** 示意稿右側狀態清單；順序與 HTML 相同，測試會逐一走過。 */
+enum class T1StateId(val group: String, val label: String) {
+    A1("A", "首頁・下一場可以錄"),
+    A2("A", "第一次錄音告知"),
+    A3("A", "沒有麥克風權限"),
+    A4("A", "手機空間不夠"),
+    B1("B", "錄音中"),
+    B2("B", "收不到聲音"),
+    B3("B", "停止確認"),
+    B4("B", "錄音被中斷後回來"),
+    C1("C", "逐段轉逐字稿中"),
+    C2("C", "沒有網路，等網路"),
+    C3("C", "某段轉不出來"),
+    C4("C", "正式逐字稿好了，雲端整理中"),
+    C5("C", "比平常久"),
+    C6("C", "整理失敗"),
+    C7("C", "今天的整理額度用完"),
+    C8("C", "離開處理頁後的首頁"),
+    D0("D", "手機通知：草稿好了"),
+    D1("D", "首頁草稿卡（合併卡）"),
+    D1X("D", "首頁草稿卡原地展開"),
+    D1P("D", "逐項處理（全螢幕逐件翻）"),
+    D2("D", "會後草稿・摘要"),
+    D3("D", "待查原地長成輸入框"),
+    D3S("D", "已補（你補的）"),
+    D4("D", "部分內容"),
+    D13("D", "會後草稿・MEDDIC"),
+    D13F("D", "MEDDIC 點進度條 → 面向輸入框"),
+    D5("T", "待辦卡"),
+    D5H("T", "待辦卡滑一半"),
+    D5L("T", "左滑稍後"),
+    D5O("T", "卡上「其他」原地長成輸入框"),
+    D5Q("T", "快捷回覆送出後"),
+    D5M("T", "長按更多動作"),
+    D5X("T", "雲端收卡：「已收掉」章"),
+    D6("T", "移除後 4\u00A0秒內可復原"),
+    D12("T", "都處理好了"),
+    D7("W", "信稿・Email"),
+    D7E("W", "點主旨直接原地編輯"),
+    D7A("W", "上傳附件"),
+    D7L("W", "信稿・LINE 訊息"),
+    D8("W", "離線改稿"),
+    D9("W", "改好了、還沒同步"),
+    D10("W", "改稿時雲端有新建議"),
+    D7R("W", "Missy 改寫的差異審查"),
+    D14("W", "寄出核對面板"),
+    D15("W", "寄出中"),
+    D16("W", "已寄出收據"),
+    D17("W", "寄送結果待查"),
+    D18("W", "離線時的寄出鍵"),
+    D11("R", "正式逐字稿（含講者）"),
+    D11T("R", "點一句直接改"),
+    D11G("R", "改完：別的句子也有一樣的詞"),
+    D11W("R", "點錯字就地改"),
+    D11A("R", "已改好（可復原）"),
+    D11V("R", "修正用詞與記住的詞"),
+    D11F("R", "修正用詞・列出所有位置"),
+    D11E("R", "修改記住的詞"),
+    D11S("R", "這段是誰說的"),
+    D11N("R", "講者改名（全場）"),
+    D11P("R", "已改講者"),
+    D11Q("R", "已改名（全場套用）"),
+    D11D("R", "拆開兩個人（可復原）"),
+    E1("E", "來源面板（原音還在）"),
+    E2("E", "原音已過 7\u00A0天"),
+    E3("E", "逐字稿也已過 30\u00A0天"),
+    E4("E", "換手機後"),
+}
+
+enum class T1Screen { Home, Recording, Processing, Draft, Pager }
+
+enum class DraftTab(val title: String) {
+    Summary("摘要"),
+    Meddic("MEDDIC"),
+    Todo("待辦"),
+    Mail("信稿"),
+    Transcript("逐字稿"),
+}
+
+enum class MailMode { Email, Line }
+
+enum class LetterFieldUi { To, Cc, Bcc, Subject, Body }
+
+enum class SpeakerScope { One, Run }
+
+enum class SendStage { Review, Sending, Sent, Hold }
+
+enum class SheetKind { Consent, Storage, StopConfirm, Partial, Review, More, Vocab, Speaker, SpeakerRename, Source }
+
+data class SheetState(
+    val kind: SheetKind,
+    val moreKind: String? = null,
+    val moreId: String? = null,
+    val speakerLine: Int? = null,
+    val source: SourceView? = null,
+)
+
+data class HomeView(
+    val meetingTitle: String? = null,
+    val meetingStartLabel: String? = null,
+    val meetingBrandLabel: String? = null,
+    val online: Boolean = true,
+    val signedIn: Boolean = true,
+    val recording: RecordingView? = null,
+    val interrupted: InterruptedView? = null,
+    val processing: ProcessingView? = null,
+    val draft: DraftCardView? = null,
+    val microphoneDenied: Boolean = false,
+)
+
+data class InterruptedView(
+    val recordingId: String,
+    val savedDurationLabel: String,
+    val segmentsSaved: Int,
+    val interruptedLabel: String,
+)
+
+data class DraftCardView(
+    val draftId: String,
+    val recordingId: String,
+    val brand: String?,
+    val brandMonogram: String,
+    val conclusion: String,
+    val pendingOpen: Int,
+    val pendingAnswered: Int,
+    val todoOpen: Int,
+    val letterCount: Int,
+    val handled: Boolean,
+)
+
+data class RecordingView(
+    val recordingId: String,
+    val elapsedLabel: String,
+    val startedLabel: String,
+    val autoStopLabel: String,
+    val segmentsSaved: Int,
+    val levels: List<Float>,
+    val silencedLabel: String? = null,
+    val error: String? = null,
+)
+
+data class ProcessingView(
+    val recordingId: String,
+    val phase: String,
+    val headline: String,
+    val subline: String,
+    val segmentsTotal: Int,
+    val segmentsDone: Int,
+    val segmentsSaved: Int,
+    val failedSegments: List<Int>,
+    val skippedSegments: List<Int>,
+    val missingRanges: List<RangeView>,
+    val draftId: String?,
+    val quotaLabel: String?,
+    val detail: String,
+    val durationLabel: String?,
+    val transcriptUntilLabel: String?,
+)
+
+data class RangeView(val startMs: Long, val endMs: Long)
+
+data class DraftView(
+    val draftId: String,
+    val recordingId: String,
+    val title: String,
+    val brand: String?,
+    val brandMonogram: String,
+    val dateLabel: String?,
+    val durationLabel: String?,
+    val audioUntilLabel: String?,
+    val transcriptUntilLabel: String?,
+    val handled: Boolean,
+    val skipped: Boolean,
+    val summary: SummaryView,
+    val framework: FrameworkView,
+    val pending: List<PendingView>,
+    val todos: List<TodoView>,
+    val letters: List<LetterView>,
+    val suggestions: List<SuggestionView>,
+    val transcript: TranscriptView?,
+    val read: Boolean,
+)
+
+data class SummaryView(
+    val conclusion: String,
+    val points: List<SummaryPointView>,
+    val suggestion: String?,
+)
+
+data class SummaryPointView(
+    val text: String,
+    val pendingId: String?,
+    val timecode: String?,
+    val sourceRef: LocalSourceRef? = null,
+)
+
+data class PendingView(
+    val id: String,
+    val label: String?,
+    val sentence: String,
+    val reason: String,
+    val quote: String,
+    val timecode: String?,
+    val status: PendingStatus,
+    val localAnswer: String,
+    val sourceRef: LocalSourceRef? = null,
+)
+
+data class FrameworkView(
+    val name: String,
+    val facets: List<FacetView>,
+)
+
+data class FacetView(
+    val key: String,
+    val label: String,
+    val point: String,
+    val timecodes: List<String>,
+    val pendingId: String?,
+    val status: FacetEvidenceStatus,
+    val note: String = "",
+    val sourceRefs: List<LocalSourceRef> = emptyList(),
+)
+
+data class TodoView(
+    val id: String,
+    val text: String,
+    val dueLabel: String,
+    val dueState: TodoDueState,
+    val timecode: String?,
+    val quote: String,
+    val state: TodoState,
+    val snoozedUntil: Long?,
+    val acceptsInput: Boolean,
+    val quickReplies: List<String>,
+    val sourceRef: LocalSourceRef? = null,
+)
+
+data class LetterView(
+    val id: String,
+    val channel: LetterChannel,
+    val to: List<Recipient>,
+    val cc: List<Recipient>,
+    val bcc: List<Recipient>,
+    val subject: String,
+    val paragraphs: List<ParagraphView>,
+    val attachments: List<AttachmentView>,
+    val revision: Long,
+    val editedByHuman: Boolean,
+)
+
+data class ParagraphView(
+    val text: String,
+    val pendingId: String?,
+)
+
+data class AttachmentView(val id: String, val name: String, val sizeLabel: String)
+
+data class SuggestionView(
+    val id: String,
+    val letterId: String,
+    val field: LetterField,
+    val paragraphIndex: Int,
+    val originalText: String,
+    val proposedText: String,
+    val askLabel: String?,
+    val pending: Boolean,
+)
+
+data class TranscriptView(
+    val recordingId: String,
+    val lines: List<TranscriptLineView>,
+    val missingRanges: List<RangeView>,
+    val audioExpiresLabel: String?,
+    val transcriptExpiresLabel: String?,
+    val audioRemoved: Boolean,
+    val terms: List<TermView>,
+    val suspectTerms: Set<String> = emptySet(),
+    val suggestions: Map<String, String> = emptyMap(),
+    val speakerSuggestions: List<String> = emptyList(),
+    val audioExpiresAtMs: Long = 0,
+    val transcriptExpiresAtMs: Long = 0,
+)
+
+data class TranscriptLineView(
+    val ordinal: Int,
+    val speakerLabel: String,
+    val speakerName: String,
+    val startMs: Long,
+    val timecode: String,
+    val text: String,
+    val humanEdited: Boolean,
+    val splitHint: String? = null,
+)
+
+data class TermView(
+    val original: String,
+    val replacement: String,
+    val rememberedLabel: String,
+)
+
+data class SourceView(
+    val availability: SourceAvailability,
+    val timecode: String,
+    val text: String,
+    val excerpt: String,
+    val title: String,
+    val dateLabel: String?,
+    val audioUntilLabel: String?,
+    val transcriptUntilLabel: String?,
+    val audioPath: String? = null,
+)
+
+data class ConsentView(
+    val requiredVersion: Int = 3,
+    val acceptedVersion: Int = 0,
+    val requiresAcceptance: Boolean = true,
+)
+
+data class SyncView(val online: Boolean = true, val pendingMutations: Int = 0)
+
+data class SourceTargetView(val recordingId: String, val startMs: Long, val endMs: Long, val digest: String, val excerpt: String, val deviceId: String)
+
+/** Data layer capability result; screens only render what these say. */
+data class UndoView(val clientMutationId: String, val message: String, val reasons: Boolean = false)
+
+data class NoticeView(val message: String, val undo: UndoView? = null, val reasons: List<String> = emptyList())
+
+/** All calls the screens make; the real app routes them to MissyRepository. */
+interface T1Actions {
+    fun startRecording() = Unit
+    fun startRecordingAnyway() = Unit
+    fun openStopConfirm() = Unit
+    fun acceptConsent() = Unit
+    fun stopRecording() = Unit
+    fun extendRecording() = Unit
+    fun resumeRecording(recordingId: String) = Unit
+    fun finishInterrupted(recordingId: String) = Unit
+    fun retrySegment(recordingId: String, index: Int) = Unit
+    fun skipSegment(recordingId: String, index: Int) = Unit
+    fun retryProcessing(recordingId: String) = Unit
+    fun openDraft(tab: DraftTab) = Unit
+    fun openDraftTab(tab: DraftTab) = Unit
+    fun openProcessing(recordingId: String) = Unit
+    fun openRecording() = Unit
+    fun toggleHomeExpand() = Unit
+    fun dismissNotification() = Unit
+    fun openPager() = Unit
+    fun closePager() = Unit
+    fun nextPager() = Unit
+    fun backHome() = Unit
+    fun dismissSheet() = Unit
+    fun openReview() = Unit
+    fun answerPending(pendingId: String, kind: PendingAnswerKind, text: String): String? = null
+    fun todo(
+        todoId: String,
+        kind: TodoActionKind,
+        snoozeUntilMs: Long? = null,
+        replyText: String = "",
+        removalReason: SuppressionReason? = null,
+    ): String? = null
+    fun editLetter(
+        letterId: String,
+        field: LetterField,
+        text: String = "",
+        recipients: List<com.toptomcruise.missy.v2.Recipient> = emptyList(),
+        paragraphIndex: Int = 0,
+    ): String? = null
+    fun addAttachment(letterId: String, attachmentId: String, fileName: String, sizeBytes: Long): String? = null
+    fun removeAttachment(letterId: String, attachmentId: String): String? = null
+    fun rewrite(letterId: String, field: LetterField, paragraphIndex: Int, ask: String): String? = null
+    fun decideSuggestion(suggestionId: String, accept: Boolean): String? = null
+    fun editTranscriptLine(recordingId: String, ordinal: Int, text: String) = Unit
+    fun renameSpeaker(recordingId: String, speakerLabel: String, displayName: String) = Unit
+    fun rememberTerm(original: String, replacement: String): Boolean = true
+    fun forgetTerm(original: String) = Unit
+    fun source(ref: SourceTargetView): SourceView? = null
+    fun undo(clientMutationId: String) = Unit
+    fun refreshDraft(draftId: String) = Unit
+    fun confirmSend() = Unit
+    fun copyToClipboard(text: String) = Unit
+    fun playAudio(path: String?) = Unit
+    fun notice(message: String) = Unit
+    fun unsupported(message: String) = Unit
+    fun clearNotice() = Unit
+    fun setDraftTab(tab: DraftTab) = Unit
+    fun setMailMode(mode: MailMode) = Unit
+}
+
+object NoActions : T1Actions
+
+data class T1Ui(
+    val screen: T1Screen = T1Screen.Home,
+    val home: HomeView = HomeView(),
+    val recording: RecordingView? = null,
+    val processing: ProcessingView? = null,
+    val draft: DraftView? = null,
+    val transcript: TranscriptView? = null,
+    val consent: ConsentView = ConsentView(),
+    val sync: SyncView = SyncView(),
+    val sheet: SheetState? = null,
+    val notice: NoticeView? = null,
+    val tab: DraftTab = DraftTab.Summary,
+    val mailMode: MailMode = MailMode.Email,
+    val sendStage: SendStage? = null,
+    val pagerIndex: Int? = null,
+    val notificationVisible: Boolean = false,
+    val homeExpanded: Boolean = false,
+    val busy: Boolean = false,
+    val stateId: T1StateId? = null,
+)

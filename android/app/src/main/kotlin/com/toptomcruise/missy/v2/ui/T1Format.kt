@@ -1,0 +1,64 @@
+package com.toptomcruise.missy.v2.ui
+
+import com.toptomcruise.missy.v2.designsystem.NO_BREAK_SPACE
+import com.toptomcruise.missy.v2.designsystem.numberWithUnit
+import java.time.Instant
+import java.time.ZoneId
+import java.util.Locale
+
+object T1Format {
+    private val weekdays = listOf("一", "二", "三", "四", "五", "六", "日")
+
+    fun timecode(ms: Long): String {
+        val total = (ms.coerceAtLeast(0) / 1000).toInt()
+        return String.format(Locale.TAIWAN, "%02d:%02d", total / 60, total % 60)
+    }
+
+    fun clock(ms: Long): String {
+        val local = Instant.ofEpochMilli(ms).atZone(ZoneId.systemDefault())
+        return String.format(Locale.TAIWAN, "%02d:%02d", local.hour, local.minute)
+    }
+
+    fun date(ms: Long): String {
+        val local = Instant.ofEpochMilli(ms).atZone(ZoneId.systemDefault())
+        return "${local.monthValue}月${local.dayOfMonth}日（${weekdays[local.dayOfWeek.value - 1]}）"
+    }
+
+    fun duration(ms: Long): String {
+        val seconds = (ms.coerceAtLeast(0) / 1000).toInt()
+        val hours = seconds / 3600
+        val minutes = (seconds % 3600) / 60
+        val rest = seconds % 60
+        return buildString {
+            if (hours > 0) append(numberWithUnit(hours, "小時"))
+            if (hours > 0) append(NO_BREAK_SPACE)
+            append(numberWithUnit(minutes, "分"))
+            append(NO_BREAK_SPACE)
+            append(numberWithUnit(rest, "秒"))
+        }
+    }
+
+    fun durationShort(ms: Long): String {
+        val minutes = (ms.coerceAtLeast(0) / 60_000).toInt()
+        return numberWithUnit(minutes, "分鐘")
+    }
+
+    fun size(bytes: Long): String = when {
+        bytes >= 1024 * 1024 -> String.format(Locale.TAIWAN, "%.1f MB", bytes / 1048576.0)
+        else -> numberWithUnit(maxOf(1, (bytes / 1024).toInt()), "KB")
+    }
+
+    fun timer(ms: Long): String {
+        val total = (ms.coerceAtLeast(0) / 1000).toInt()
+        val hours = total / 3600
+        val minutes = (total % 3600) / 60
+        val seconds = total % 60
+        return if (hours > 0) {
+            String.format(Locale.TAIWAN, "%d:%02d:%02d", hours, minutes, seconds)
+        } else {
+            String.format(Locale.TAIWAN, "%02d:%02d", minutes, seconds)
+        }
+    }
+
+    fun range(startMs: Long, endMs: Long): String = "${timecode(startMs)}–${timecode(endMs)}"
+}

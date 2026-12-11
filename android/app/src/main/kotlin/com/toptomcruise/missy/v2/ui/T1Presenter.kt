@@ -1,0 +1,721 @@
+package com.toptomcruise.missy.v2.ui
+
+import android.content.Context
+import android.content.Intent
+import android.media.MediaPlayer
+import android.net.Uri
+import com.toptomcruise.missy.v2.DraftState
+import com.toptomcruise.missy.v2.FacetEvidenceStatus
+import com.toptomcruise.missy.v2.LetterChannel
+import com.toptomcruise.missy.v2.LetterField
+import com.toptomcruise.missy.v2.LocalSourceRef
+import com.toptomcruise.missy.v2.PendingAnswerKind
+import com.toptomcruise.missy.v2.PendingStatus
+import com.toptomcruise.missy.v2.Recipient
+import com.toptomcruise.missy.v2.SourceAvailability
+import com.toptomcruise.missy.v2.TodoDueState
+import com.toptomcruise.missy.v2.TodoState
+import com.toptomcruise.missy.v2.TranscriptCoverage
+import com.toptomcruise.missy.v2.data.state.ConsentUi
+import com.toptomcruise.missy.v2.data.state.DraftUi
+import com.toptomcruise.missy.v2.data.state.HomeUi
+import com.toptomcruise.missy.v2.data.state.MissyRepository
+import com.toptomcruise.missy.v2.data.state.ProcessingUi
+import com.toptomcruise.missy.v2.data.state.RecordingUi
+import com.toptomcruise.missy.v2.data.state.SourcePanelUi
+import com.toptomcruise.missy.v2.data.state.TranscriptUi
+import com.toptomcruise.missy.v2.data.state.SyncUi
+import com.toptomcruise.missy.v2.data.upload.ProcessingCoordinator
+import com.toptomcruise.missy.v2.designsystem.NO_BREAK_SPACE
+import com.toptomcruise.missy.v2.localSourceRef
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.launchIn
+import kotlinx.coroutines.flow.onEach
+import kotlinx.coroutines.launch
+import java.time.LocalDate
+import java.time.LocalDateTime
+import java.time.LocalTime
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.util.Locale
+
+/**
+ * 資料層與畫面之間的唯一轉接頭：只讀 MissyRepository 的 Flow、只呼叫它的動作函式。
+ * 畫面不碰網路與資料庫；T1 的寄出只示範畫面，confirmSend 不會送出任何東西。
+ */
+class T1Presenter(
+    private val repository: MissyRepository,
+    private val context: Context,
+    private val scope: CoroutineScope,
+) : T1Actions {
+    private val _ui = MutableStateFlow(T1Ui())
+    val ui: StateFlow<T1Ui> = _ui.asStateFlow()
+
+    var requestMicrophone: () -> Unit = {}
+    private var micDenied = false
+    private var home: HomeUi? = null
+    private var processing: ProcessingUi? = null
+    private var draft: DraftUi? = null
+    private var transcript: TranscriptUi? = null
+    private var recording: RecordingUi? = null
+    private var sync = SyncUi(true, 0)
+    private var consent = ConsentUi(0, 3, true)
+    private val draftId = MutableStateFlow<String?>(null)
+    private val processingId = MutableStateFlow<String?>(null)
+    private val recordingId = MutableStateFlow<String?>(null)
+    private var noticeJob: Job? = null
+    private var player: MediaPlayer? = null
+
+    init {
+        repository.consent.onEach {
+            consent = it
+            rebuild()
+        }.launchIn(scope)
+        repository.recording.onEach {
+            recording = it
+            if (it != null) _ui.value = _ui.value.copy(screen = T1Screen.Recording)
+            rebuild()
+        }.launchIn(scope)
+        repository.sync().onEach {
+            sync = it
+            rebuild()
+        }.launchIn(scope)
+        repository.home().onEach {
+            home = it
+            if (_ui.value.screen == T1Screen.Home && it.liveRecording != null) {
+                _ui.value = _ui.value.copy(screen = T1Screen.Recording)
+            }
+            rebuild()
+        }.launchIn(scope)
+        draftId.flatMapLatest { id -> if (id == null) flowOf<DraftUi?>(null) else repository.draft(id) }
+            .onEach {
+                draft = it
+                if (it != null) {
+                    recordingId.value = it.draft.recordingId.ifEmpty { null }
+                }
+                rebuild()
+            }.launchIn(scope)
+        processingId.flatMapLatest { id -> if (id == null) flowOf<ProcessingUi?>(null) else repository.processing(id) }
+            .onEach {
+                processing = it
+                rebuild()
+            }.launchIn(scope)
+        recordingId.flatMapLatest { id -> if (id == null) flowOf<TranscriptUi?>(null) else repository.transcript(id) }
+            .onEach {
+                transcript = it
+                rebuild()
+            }.launchIn(scope)
+    }
+
+    private fun rebuild() {
+        val homeView = home?.let { toHome(it) } ?: HomeView()
+        val draftView = draft?.let { toDraft(it) }
+        val processingView = processing?.let { toProcessing(it) }
+        _ui.value = _ui.value.copy(
+            home = homeView.copy(microphoneDenied = micDenied || (homeView.recording?.error != null)),
+            recording = recording?.let { toRecording(it) },
+            processing = processingView,
+            draft = draftView,
+            transcript = transcript?.let { toTranscript(it, draft) },
+            consent = ConsentView(consent.requiredVersion, consent.acceptedVersion, consent.requiresAcceptance),
+            sync = SyncView(sync.online, sync.pendingMutations),
+        )
+    }
+
+    // ------------------------------------------------------------ 錄音
+
+    override fun startRecording() {
+        if (!repository.hasMicrophonePermission()) {
+            micDenied = true
+            rebuild()
+            notice("先開啟麥克風權限才能錄音")
+            requestMicrophone()
+            return
+        }
+        micDenied = false
+        rebuild()
+        if (consent.requiresAcceptance) {
+            _ui.value = _ui.value.copy(sheet = SheetState(SheetKind.Consent))
+            return
+        }
+        if (repository.availableRecordingMinutes() in 0..29) {
+            _ui.value = _ui.value.copy(sheet = SheetState(SheetKind.Storage))
+            return
+        }
+        startNow()
+    }
+
+    private fun startNow() {
+        val meeting = home?.nextMeeting
+        val id = repository.startRecording(meeting?.meetingId.orEmpty(), meeting?.brandId.orEmpty())
+        if (id == null) {
+            notice("現在無法開始錄音")
+            return
+        }
+        _ui.value = _ui.value.copy(screen = T1Screen.Recording, sheet = null)
+    }
+
+    override fun acceptConsent() {
+        repository.acceptConsent()
+        _ui.value = _ui.value.copy(sheet = null)
+        startNow()
+    }
+
+    override fun startRecordingAnyway() {
+        _ui.value = _ui.value.copy(sheet = null)
+        startNow()
+    }
+
+    override fun openStopConfirm() {
+        _ui.value = _ui.value.copy(sheet = SheetState(SheetKind.StopConfirm))
+    }
+
+    override fun stopRecording() {
+        val id = recording?.recordingId
+        repository.stopRecording()
+        _ui.value = _ui.value.copy(sheet = null, screen = T1Screen.Processing)
+        if (id != null) processingId.value = id
+    }
+
+    override fun extendRecording() = repository.extendRecording()
+
+    override fun resumeRecording(recordingId: String) {
+        repository.resumeRecording(recordingId)
+        _ui.value = _ui.value.copy(screen = T1Screen.Recording, sheet = null)
+    }
+
+    override fun finishInterrupted(recordingId: String) {
+        repository.finishInterrupted(recordingId)
+        processingId.value = recordingId
+        _ui.value = _ui.value.copy(screen = T1Screen.Processing)
+    }
+
+    override fun retrySegment(recordingId: String, index: Int) = repository.retrySegment(recordingId, index)
+
+    override fun skipSegment(recordingId: String, index: Int) = repository.skipSegment(recordingId, index)
+
+    override fun retryProcessing(recordingId: String) = repository.retryProcessing(recordingId)
+
+    override fun openRecording() {
+        _ui.value = _ui.value.copy(screen = T1Screen.Recording)
+    }
+
+    override fun openProcessing(recordingId: String) {
+        processingId.value = recordingId
+        _ui.value = _ui.value.copy(screen = T1Screen.Processing)
+    }
+
+    // ------------------------------------------------------------ 導覽
+
+    override fun openDraft(tab: DraftTab) {
+        val id = draft?.draft?.draftId ?: home?.draftCard?.draftId ?: repository.latestDraftId()
+        if (id == null) {
+            notice("目前沒有草稿")
+            return
+        }
+        draftId.value = id
+        repository.markDraftRead(id)
+        _ui.value = _ui.value.copy(screen = T1Screen.Draft, tab = tab, sheet = null, sendStage = null)
+    }
+
+    override fun openDraftTab(tab: DraftTab) {
+        _ui.value = _ui.value.copy(tab = tab)
+    }
+
+    override fun openPager() {
+        val id = draft?.draft?.draftId ?: home?.draftCard?.draftId ?: repository.latestDraftId()
+        if (id == null) {
+            notice("目前沒有草稿")
+            return
+        }
+        draftId.value = id
+        _ui.value = _ui.value.copy(screen = T1Screen.Pager, pagerIndex = 0)
+    }
+
+    override fun closePager() {
+        _ui.value = _ui.value.copy(screen = T1Screen.Home, pagerIndex = null)
+    }
+
+    override fun nextPager() {
+        val current = _ui.value.pagerIndex ?: 0
+        _ui.value = _ui.value.copy(pagerIndex = current + 1)
+    }
+
+    override fun backHome() {
+        _ui.value = _ui.value.copy(screen = T1Screen.Home, sheet = null, sendStage = null, pagerIndex = null)
+    }
+
+    override fun toggleHomeExpand() {
+        _ui.value = _ui.value.copy(homeExpanded = !_ui.value.homeExpanded)
+    }
+
+    override fun dismissNotification() {
+        _ui.value = _ui.value.copy(notificationVisible = false)
+    }
+
+    override fun dismissSheet() {
+        _ui.value = _ui.value.copy(sheet = null)
+    }
+
+    override fun openReview() {
+        _ui.value = _ui.value.copy(sheet = SheetState(SheetKind.Review))
+    }
+
+    override fun setDraftTab(tab: DraftTab) {
+        _ui.value = _ui.value.copy(tab = tab)
+    }
+
+    override fun setMailMode(mode: MailMode) {
+        _ui.value = _ui.value.copy(mailMode = mode)
+    }
+
+    // ------------------------------------------------------------ 待查、待辦、信稿
+
+    override fun answerPending(pendingId: String, kind: PendingAnswerKind, text: String): String? {
+        val id = repository.answerPending(pendingId, kind, text)
+        if (id != null && kind == PendingAnswerKind.PENDING_ANSWER_KIND_NEVER_ASK_AGAIN) {
+            noticeWithUndo("之後不再問這題", id)
+        }
+        return id
+    }
+
+    override fun todo(
+        todoId: String,
+        kind: com.toptomcruise.missy.v2.TodoActionKind,
+        snoozeUntilMs: Long?,
+        replyText: String,
+        removalReason: com.toptomcruise.missy.v2.SuppressionReason?,
+    ): String? {
+        val id = repository.todoAction(todoId, kind, snoozeUntilMs, replyText, removalReason)
+        if (id != null) {
+            when (kind) {
+                com.toptomcruise.missy.v2.TodoActionKind.TODO_ACTION_KIND_SNOOZE ->
+                    noticeWithUndo("已移到稍後${NO_BREAK_SPACE}·${NO_BREAK_SPACE}${snoozeUntilMs?.let { T1Format.date(it) + " " + T1Format.clock(it) } ?: "下週一"} 再出現", id)
+                com.toptomcruise.missy.v2.TodoActionKind.TODO_ACTION_KIND_REMOVE ->
+                    noticeWithUndo("已移除這張待辦卡", id, reasons = listOf("已私下處理", "時機太早", "以後別推這類"))
+                com.toptomcruise.missy.v2.TodoActionKind.TODO_ACTION_KIND_ADD -> notice("已加入待辦")
+                else -> Unit
+            }
+        }
+        return id
+    }
+
+    override fun editLetter(
+        letterId: String,
+        field: LetterField,
+        text: String,
+        recipients: List<Recipient>,
+        paragraphIndex: Int,
+    ): String? {
+        val id = repository.editLetterField(letterId, field, text, recipients, paragraphIndex)
+        if (id == null) notice("這次修改沒有存進去")
+        return id
+    }
+
+    override fun addAttachment(letterId: String, attachmentId: String, fileName: String, sizeBytes: Long): String? =
+        repository.addAttachment(letterId, attachmentId, fileName, sizeBytes)?.also {
+            notice("已加上附件 $fileName")
+        }
+
+    override fun removeAttachment(letterId: String, attachmentId: String): String? =
+        repository.removeAttachment(letterId, attachmentId)
+
+    override fun rewrite(letterId: String, field: LetterField, paragraphIndex: Int, ask: String): String? {
+        scope.launch {
+            delay(300)
+            runCatching { repository.rewrite(letterId, field, paragraphIndex, ask) }
+                .onSuccess { if (it == null) notice("Missy 這次沒有改出來") }
+                .onFailure { notice("改寫沒有成功，原文沒有動") }
+        }
+        return null
+    }
+
+    override fun decideSuggestion(suggestionId: String, accept: Boolean): String? {
+        val id = repository.decideSuggestion(
+            suggestionId,
+            if (accept) com.toptomcruise.missy.v2.SuggestionDecisionKind.SUGGESTION_DECISION_KIND_ACCEPT
+            else com.toptomcruise.missy.v2.SuggestionDecisionKind.SUGGESTION_DECISION_KIND_KEEP_ORIGINAL,
+        )
+        return id
+    }
+
+    override fun editTranscriptLine(recordingId: String, ordinal: Int, text: String) {
+        repository.editTranscriptLine(recordingId, ordinal, text)
+    }
+
+    override fun renameSpeaker(recordingId: String, speakerLabel: String, displayName: String) {
+        repository.renameSpeaker(recordingId, speakerLabel, displayName)
+    }
+
+    override fun rememberTerm(original: String, replacement: String): Boolean {
+        val ok = repository.rememberTerm(original, replacement)
+        if (!ok) notice("記住的詞已滿，這次只改字")
+        return ok
+    }
+
+    override fun forgetTerm(original: String) = repository.forgetTerm(original)
+
+    override fun source(ref: SourceTargetView): SourceView? {
+        val local = localSourceRef {
+            deviceId = ref.deviceId
+            recordingId = ref.recordingId
+            startMs = ref.startMs
+            endMs = ref.endMs
+            localDigest = ref.digest
+            excerpt = ref.excerpt
+        }
+        return sourcePanel(local, ref)
+    }
+
+    private fun sourcePanel(local: LocalSourceRef, ref: SourceTargetView): SourceView {
+        val panel = repository.sourcePanel(local)
+        val draftView = draft?.let { toDraft(it) }
+        return SourceView(
+            availability = panel.availability,
+            timecode = T1Format.timecode(local.startMs),
+            text = panel.excerpt.ifEmpty { ref.excerpt },
+            excerpt = panel.excerpt.ifEmpty { ref.excerpt },
+            title = draftView?.title.orEmpty(),
+            dateLabel = draftView?.dateLabel,
+            audioUntilLabel = panel.expiresAtMs?.takeIf { panel.availability == SourceAvailability.SOURCE_AVAILABILITY_LOCAL_AUDIO }?.let { T1Format.date(it) },
+            transcriptUntilLabel = draftView?.transcriptUntilLabel,
+            audioPath = panel.audioPath,
+        )
+    }
+
+    override fun undo(clientMutationId: String) {
+        if (!repository.undo(clientMutationId)) notice("超過 4${NO_BREAK_SPACE}秒就不能復原了")
+    }
+
+    override fun refreshDraft(draftId: String) {
+        scope.launch { runCatching { repository.refreshDraft(draftId) } }
+    }
+
+    override fun confirmSend() {
+        _ui.value = _ui.value.copy(sendStage = SendStage.Sending)
+        scope.launch {
+            delay(1_200)
+            _ui.value = _ui.value.copy(sendStage = null)
+            notice("寄出功能會在 T3 接上，這封還沒有寄出")
+        }
+    }
+
+    override fun copyToClipboard(text: String) {
+        val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? android.content.ClipboardManager
+        clipboard?.setPrimaryClip(android.content.ClipData.newPlainText("Missy", text))
+    }
+
+    override fun playAudio(path: String?) {
+        if (path == null) {
+            notice("這個段落的原音不在這支手機")
+            return
+        }
+        player?.release()
+        player = MediaPlayer().apply {
+            runCatching {
+                setDataSource(path)
+                prepare()
+                start()
+            }.onFailure {
+                notice("這段原音暫時打不開")
+            }
+        }
+    }
+
+    override fun notice(message: String) {
+        noticeJob?.cancel()
+        _ui.value = _ui.value.copy(notice = NoticeView(message))
+        noticeJob = scope.launch {
+            delay(2_000)
+            if (_ui.value.notice?.undo == null) _ui.value = _ui.value.copy(notice = null)
+        }
+    }
+
+    override fun unsupported(message: String) = notice(message)
+
+    override fun clearNotice() {
+        noticeJob?.cancel()
+        _ui.value = _ui.value.copy(notice = null)
+    }
+
+    private fun noticeWithUndo(message: String, clientMutationId: String, reasons: List<String> = emptyList()) {
+        noticeJob?.cancel()
+        _ui.value = _ui.value.copy(notice = NoticeView(message, UndoView(clientMutationId, message), reasons))
+        noticeJob = scope.launch {
+            delay(4_000)
+            _ui.value = _ui.value.copy(notice = null)
+        }
+    }
+
+    fun openLatestDraft() {
+        val id = repository.latestDraftId() ?: return
+        openDraft(DraftTab.Summary)
+    }
+
+    // ------------------------------------------------------------ 映射
+
+    private fun toRecording(ui: RecordingUi): RecordingView = RecordingView(
+        recordingId = ui.recordingId,
+        elapsedLabel = T1Format.timer(ui.elapsedMs),
+        startedLabel = ui.startedAtMs.takeIf { it > 0 }?.let { T1Format.clock(it) + " 開始" }.orEmpty(),
+        autoStopLabel = ui.autoStopAtMs.takeIf { it > 0 }?.let { T1Format.clock(it) + " 自動停止" }.orEmpty(),
+        segmentsSaved = ui.segmentsSaved,
+        levels = ui.levels,
+        silencedLabel = ui.silencedSinceMs?.let {
+            "麥克風可能被其他 App 用走了，已 ${T1Format.duration(System.currentTimeMillis() - it)} 沒收到聲音。"
+        },
+        error = ui.error,
+    )
+
+    private fun toProcessing(ui: ProcessingUi): ProcessingView {
+        val failedSeg = ui.failedSegments.firstOrNull()
+        val headline: String
+        val subline: String
+        when {
+            failedSeg != null -> {
+                headline = "有一段轉不出來"
+                subline = "其他段落照常繼續"
+            }
+            ui.phase == ProcessingCoordinator.PHASE_QUOTA -> {
+                headline = "今天的整理次數用完了"
+                subline = "逐字稿已存好在手機，明天 00:00 後會自動整理"
+            }
+            ui.phase == ProcessingCoordinator.PHASE_FAILED -> {
+                headline = "摘要還沒整理出來"
+                subline = "逐字稿已存好在手機"
+            }
+            ui.phase == ProcessingCoordinator.PHASE_DRAFTING || ui.phase == ProcessingCoordinator.PHASE_READY -> {
+                headline = if (System.currentTimeMillis() - ui.startedAtMs > 3 * 60_000) "比平常久一點，還在整理" else "逐字稿好了，正在整理"
+                subline = "可以先離開這頁，好了會通知你"
+            }
+            !sync.online -> {
+                headline = "等網路中"
+                subline = "錄好的聲音都安全存在手機，連上網路會自動接著轉"
+            }
+            else -> {
+                headline = "正在轉逐字稿"
+                subline = "可以先離開這頁，好了會通知你"
+            }
+        }
+        return ProcessingView(
+            recordingId = ui.recordingId,
+            phase = ui.phase,
+            headline = headline,
+            subline = subline,
+            segmentsTotal = ui.segmentsTotal,
+            segmentsDone = ui.segmentsDone,
+            segmentsSaved = ui.segmentsSaved,
+            failedSegments = ui.failedSegments,
+            skippedSegments = ui.skippedSegments,
+            missingRanges = ui.missingRanges.map { RangeView(it.startMs, it.endMs) },
+            draftId = ui.draftId,
+            quotaLabel = ui.quotaResetsAt,
+            detail = ui.detail,
+            durationLabel = null,
+            transcriptUntilLabel = null,
+        )
+    }
+
+    private fun toHome(ui: HomeUi): HomeView {
+        val meeting = ui.nextMeeting
+        val card = ui.draftCard
+        return HomeView(
+            meetingTitle = meeting?.title,
+            meetingStartLabel = meeting?.startAt?.let { T1Format.clock(it.seconds * 1000) + NO_BREAK_SPACE + "·" + NO_BREAK_SPACE + "現在" },
+            meetingBrandLabel = null,
+            online = ui.online,
+            signedIn = ui.signedIn,
+            recording = ui.liveRecording?.let { toRecording(it) },
+            interrupted = ui.interrupted?.let {
+                InterruptedView(
+                    recordingId = it.recordingId,
+                    savedDurationLabel = T1Format.duration(it.savedDurationMs),
+                    segmentsSaved = it.segmentsSaved,
+                    interruptedLabel = "錄音在 ${T1Format.clock(it.interruptedAtMs)} 中斷",
+                )
+            },
+            processing = ui.processing?.let { toProcessing(it) },
+            draft = card?.let {
+                DraftCardView(
+                    draftId = it.draftId,
+                    recordingId = it.recordingId,
+                    brand = null,
+                    brandMonogram = "會",
+                    conclusion = it.conclusion,
+                    pendingOpen = it.pendingOpen,
+                    pendingAnswered = it.pendingAnswered,
+                    todoOpen = it.todoOpen,
+                    letterCount = it.letterCount,
+                    handled = it.state == DraftState.DRAFT_STATE_HANDLED.name,
+                )
+            },
+            microphoneDenied = micDenied,
+        )
+    }
+
+    private fun toDraft(ui: DraftUi): DraftView {
+        val d = ui.draft
+        val letters = ui.letters.map { toLetter(it, ui) }
+        val pending = ui.pending.map { p ->
+            val sentence = d.summary.pointsList.firstOrNull { it.pendingId == p.pendingId }?.text
+                ?: d.evidenceList.firstOrNull { it.pendingId == p.pendingId }?.point
+                ?: p.reason
+            PendingView(
+                id = p.pendingId,
+                label = null,
+                sentence = sentence,
+                reason = p.reason,
+                quote = p.nearestSourceRef.excerpt,
+                timecode = p.nearestSourceRef.takeIf { it.startMs > 0 }?.let { T1Format.timecode(it.startMs) },
+                status = p.status,
+                localAnswer = ui.localAnswers[p.pendingId].orEmpty(),
+                sourceRef = p.nearestSourceRef.takeIf { it.startMs > 0 },
+            )
+        }
+        val facets = mutableListOf<FacetView>()
+        for (facet in d.framework.facetsList) {
+            val evidence = d.evidenceList.firstOrNull { it.facetKey == facet.key }
+            facets += FacetView(
+                key = facet.key,
+                label = facet.label,
+                point = evidence?.point.orEmpty(),
+                timecodes = evidence?.sourceRefsList?.map { T1Format.timecode(it.startMs) }.orEmpty(),
+                pendingId = evidence?.pendingId?.takeIf { it.isNotEmpty() },
+                status = evidence?.status ?: FacetEvidenceStatus.FACET_EVIDENCE_STATUS_UNSPECIFIED,
+                sourceRefs = evidence?.sourceRefsList.orEmpty(),
+            )
+        }
+        val started = processing?.takeIf { it.recordingId == d.recordingId }?.startedAtMs?.takeIf { it > 0 }
+        val transcriptView = transcript?.let { toTranscript(it, ui, d) }
+        return DraftView(
+            draftId = d.draftId,
+            recordingId = d.recordingId,
+            title = "這場會議的草稿",
+            brand = null,
+            brandMonogram = "會",
+            dateLabel = started?.let { T1Format.date(it) },
+            durationLabel = d.transcript.durationMs.takeIf { it > 0 }?.let { T1Format.duration(it) },
+            audioUntilLabel = transcriptView?.audioExpiresLabel,
+            transcriptUntilLabel = transcriptView?.transcriptExpiresLabel,
+            handled = d.state == DraftState.DRAFT_STATE_HANDLED,
+            skipped = d.transcript.coverage == TranscriptCoverage.TRANSCRIPT_COVERAGE_PARTIAL,
+            summary = SummaryView(
+                conclusion = d.summary.conclusion,
+                points = d.summary.pointsList.map {
+                    SummaryPointView(
+                        text = it.text,
+                        pendingId = it.pendingId.takeIf { id -> id.isNotEmpty() },
+                        timecode = it.sourceRef.takeIf { ref -> ref.startMs > 0 }?.let { ref -> T1Format.timecode(ref.startMs) },
+                        sourceRef = it.sourceRef.takeIf { ref -> ref.startMs > 0 },
+                    )
+                },
+                suggestion = null,
+            ),
+            framework = FrameworkView(d.framework.name, facets),
+            pending = pending,
+            todos = ui.todos.map { toTodo(it) },
+            letters = letters,
+            suggestions = ui.suggestions.filter { it.state.name == "SUGGESTION_STATE_PENDING" }.map {
+                SuggestionView(
+                    id = it.suggestionId,
+                    letterId = it.letterId,
+                    field = it.field,
+                    paragraphIndex = it.paragraphIndex.toInt(),
+                    originalText = it.originalText,
+                    proposedText = it.proposedText,
+                    askLabel = when (it.ask.name) {
+                        "REWRITE_ASK_SHORTER" -> "短一點"
+                        "REWRITE_ASK_MORE_FORMAL" -> "語氣正式一點"
+                        else -> null
+                    },
+                    pending = true,
+                )
+            },
+            transcript = transcriptView,
+            read = d.hasReadAt(),
+        )
+    }
+
+    private fun toTranscript(ui: TranscriptUi, draftUi: DraftUi?): TranscriptView = toTranscript(ui, draftUi, draftUi?.draft)
+
+    private fun toTranscript(
+        ui: TranscriptUi,
+        draftUi: DraftUi?,
+        d: com.toptomcruise.missy.v2.Draft?,
+    ): TranscriptView = TranscriptView(
+        recordingId = ui.recordingId,
+        lines = ui.lines.map { line ->
+            TranscriptLineView(
+                ordinal = line.ordinal,
+                speakerLabel = line.speakerLabel,
+                speakerName = line.speakerName,
+                startMs = line.startMs,
+                timecode = T1Format.timecode(line.startMs),
+                text = line.text,
+                humanEdited = line.humanEdited,
+            )
+        },
+        missingRanges = ui.missingRanges.map { RangeView(it.startMs, it.endMs) },
+        audioExpiresLabel = ui.audioExpiresAtMs.takeIf { it > 0 }?.let { T1Format.date(it) },
+        transcriptExpiresLabel = ui.transcriptExpiresAtMs.takeIf { it > 0 }?.let { T1Format.date(it) },
+        audioRemoved = ui.audioRemoved,
+        audioExpiresAtMs = ui.audioExpiresAtMs,
+        transcriptExpiresAtMs = ui.transcriptExpiresAtMs,
+        terms = ui.terms.map {
+            TermView(
+                original = it.original,
+                replacement = it.replacement,
+                rememberedLabel = "",
+            )
+        },
+    )
+
+    private fun toTodo(todo: com.toptomcruise.missy.v2.TodoCard): TodoView {
+        val due = todo.due
+        val dueLabel = when {
+            due.dueDate.isNotEmpty() -> formatDueDate(due.dueDate)
+            due.hasDueAt() && due.dueAt.seconds > 0 -> T1Format.date(due.dueAt.seconds * 1000)
+            else -> "期限待確認"
+        }
+        return TodoView(
+            id = todo.todoId,
+            text = todo.text,
+            dueLabel = dueLabel,
+            dueState = due.state,
+            timecode = todo.sourceRef.takeIf { it.startMs > 0 }?.let { T1Format.timecode(it.startMs) },
+            quote = todo.sourceRef.excerpt,
+            state = todo.state,
+            snoozedUntil = if (todo.hasSnoozedUntil()) todo.snoozedUntil.seconds * 1000 else null,
+            acceptsInput = todo.acceptsInput,
+            quickReplies = todo.quickRepliesList,
+            sourceRef = todo.sourceRef.takeIf { it.startMs > 0 },
+        )
+    }
+
+    private fun toLetter(letter: com.toptomcruise.missy.v2.Letter, ui: DraftUi): LetterView = LetterView(
+        id = letter.letterId,
+        channel = letter.channel,
+        to = letter.toList,
+        cc = letter.ccList,
+        bcc = letter.bccList,
+        subject = letter.subject,
+        paragraphs = letter.paragraphsList.map { ParagraphView(it.text, it.pendingId.takeIf { id -> id.isNotEmpty() }) },
+        attachments = letter.attachmentsList.filter { it.state.name != "ATTACHMENT_STATE_REMOVED_BY_HUMAN" }
+            .map { AttachmentView(it.attachmentId, it.fileName, T1Format.size(it.sizeBytes)) },
+        revision = letter.revision,
+        editedByHuman = ui.humanFields[letter.letterId].orEmpty().isNotEmpty(),
+    )
+
+    private fun formatDueDate(date: String): String = runCatching {
+        val parsed = LocalDate.parse(date, DateTimeFormatter.ISO_LOCAL_DATE)
+        val week = listOf("一", "二", "三", "四", "五", "六", "日")[parsed.dayOfWeek.value - 1]
+        "${parsed.monthValue}月${parsed.dayOfMonth}日（$week）"
+    }.getOrDefault(date)
+}

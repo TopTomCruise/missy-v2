@@ -1,23 +1,60 @@
 package com.toptomcruise.missy.v2
 
-import android.app.Activity
+import android.Manifest
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Bundle
-import android.view.Gravity
-import android.widget.TextView
+import android.provider.Settings
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.activity.result.contract.ActivityResultContracts
+import com.toptomcruise.missy.v2.designsystem.MissyTheme
+import com.toptomcruise.missy.v2.ui.T1App
+import com.toptomcruise.missy.v2.ui.T1Presenter
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 
-/**
- * T1 只交付資料層；畫面下一段由另一位實作者依示意稿做。
- * 這裡保留一個能啟動的殼，讓 assembleDebug 與日後的 Compose 入口有地方接。
- */
-class MainActivity : Activity() {
+/** T1 的唯一入口；畫面只透過 T1Presenter 讀寫 MissyRepository。 */
+class MainActivity : ComponentActivity() {
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private lateinit var presenter: T1Presenter
+    private val microphone = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) presenter.startRecording() else presenter.notice("沒有麥克風權限，無法錄音")
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        setContentView(
-            TextView(this).apply {
-                text = getString(R.string.app_name)
-                gravity = Gravity.CENTER
-                textSize = 22f
-            },
-        )
+        val repository = (application as MissyApp).container.repository
+        presenter = T1Presenter(repository, applicationContext, scope)
+        presenter.requestMicrophone = { microphone.launch(Manifest.permission.RECORD_AUDIO) }
+        setContent {
+            MissyTheme {
+                T1App(
+                    presenter = presenter,
+                    onOpenSettings = {
+                        startActivity(
+                            Intent(
+                                Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                                Uri.fromParts("package", packageName, null),
+                            ),
+                        )
+                    },
+                )
+            }
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        // 通知本體只帶「草稿好了」；點進來開最新一份草稿，內容留在 App 裡才載入。
+        presenter.openLatestDraft()
+    }
+
+    override fun onDestroy() {
+        scope.cancel()
+        super.onDestroy()
     }
 }

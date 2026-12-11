@@ -18,12 +18,18 @@
 
         <activity
             android:name=".MainActivity"
-            android:exported="true">
+            android:exported="true"
+            android:launchMode="singleTop"
+            android:windowSoftInputMode="adjustResize">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <activity
+            android:name=".ui.T1TestHostActivity"
+            android:exported="false" />
 
         <!-- 前景收音；錄音中不上傳，停止後才排 WorkManager（recording.proto）。 -->
         <service

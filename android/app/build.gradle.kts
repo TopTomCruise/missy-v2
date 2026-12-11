@@ -56,6 +56,13 @@ android {
         buildConfig = true
     }
 
+    testOptions {
+        unitTests {
+            // Compose UI tests run on Robolectric, which needs the merged resources/manifest.
+            isIncludeAndroidResources = true
+        }
+    }
+
     sourceSets["main"].java.srcDir(rootProject.file("../contract/gen/kotlin"))
 
     lint {
@@ -86,6 +93,7 @@ dependencies {
     implementation(libs.compose.foundation)
     implementation(libs.compose.material3)
     implementation(libs.compose.material.icons.core)
+    implementation(libs.activity.compose)
     implementation(libs.compose.ui.tooling.preview)
     debugImplementation(libs.compose.ui.tooling)
     lintChecks(project(":lint-rules"))
@@ -107,11 +115,18 @@ dependencies {
     testImplementation(libs.kotlin.test)
     testImplementation(platform(libs.junit.bom))
     testImplementation(libs.junit.jupiter)
+    testImplementation(libs.junit4)
+    testRuntimeOnly(libs.junit.vintage)
     testImplementation(libs.okhttp.mockwebserver)
     testImplementation(libs.coroutines.test)
     testImplementation(libs.sqldelight.sqlite.driver)
     testImplementation(libs.jqwik)
     testImplementation(libs.org.json)
+    testImplementation(libs.robolectric)
+    testImplementation(libs.androidx.test.core)
+    testImplementation(libs.androidx.test.junit)
+    testImplementation(platform(libs.compose.bom))
+    testImplementation(libs.compose.ui.test.junit4)
     testRuntimeOnly(libs.junit.platform.launcher)
 }
 
