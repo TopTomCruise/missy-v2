@@ -65,7 +65,7 @@ fun MailTab(ui: T1Ui, draft: DraftView, session: DraftSession, actions: T1Action
         actions.setMailMode(it)
     }
     if (session.mailMode == MailMode.Line && line != null) {
-        LineLetterCard(line, draft.letterSync[line.id] ?: MutationSyncView.Synced, session, actions)
+        LineLetterCard(line, draft.letterSync[line.id] ?: MutationSyncView.Synced, ui.sync.online, session, actions)
         return
     }
     if (email == null) {
@@ -137,7 +137,7 @@ fun MailTab(ui: T1Ui, draft: DraftView, session: DraftSession, actions: T1Action
                 session.sheet = SheetKind.More
             })
         }
-        MutationSyncBlock(letterSync, actions, waitingText = "已記在手機，連上網路後同步")
+        MutationSyncBlock(letterSync, actions, online = ui.sync.online)
         if (session.newSuggestion) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
                 SecondaryPillButton("有新建議${NO_BREAK_SPACE}·${NO_BREAK_SPACE}點此查看", onClick = {
@@ -497,7 +497,7 @@ private fun AttachmentPicker(letter: LetterView, actions: T1Actions, button: (@C
 }
 
 @Composable
-private fun LineLetterCard(letter: LetterView, sync: MutationSyncView, session: DraftSession, actions: T1Actions) {
+private fun LineLetterCard(letter: LetterView, sync: MutationSyncView, online: Boolean, session: DraftSession, actions: T1Actions) {
     val shape = RoundedCornerShape(MissyRadii.card)
     Column(
         Modifier
@@ -509,7 +509,7 @@ private fun LineLetterCard(letter: LetterView, sync: MutationSyncView, session: 
         verticalArrangement = Arrangement.spacedBy(MissySpacing.x12),
     ) {
         T1Text("LINE 訊息", MissyType.micro)
-        MutationSyncBlock(sync, actions, waitingText = "已記在手機，連上網路後同步")
+        MutationSyncBlock(sync, actions, online = online)
         if (session.edit == LetterFieldUi.Body) {
             T1Input(
                 value = session.bodyDraft ?: letterBody(letter),

@@ -76,7 +76,7 @@ internal fun catalogUi(id: T1StateId): T1Ui {
         sheet = sheet,
         tab = when (id) {
             T1StateId.D13, T1StateId.D13F, T1StateId.D13N -> DraftTab.Meddic
-            T1StateId.D5, T1StateId.D5H, T1StateId.D5L, T1StateId.D5O, T1StateId.D5Q, T1StateId.D5R, T1StateId.D5M, T1StateId.D5X, T1StateId.D6 -> DraftTab.Todo
+            T1StateId.D5, T1StateId.D5H, T1StateId.D5L, T1StateId.D5O, T1StateId.D5Q, T1StateId.D5R, T1StateId.D5A, T1StateId.D5M, T1StateId.D5X, T1StateId.D6 -> DraftTab.Todo
             T1StateId.D7, T1StateId.D7E, T1StateId.D7A, T1StateId.D7L, T1StateId.D8, T1StateId.D9, T1StateId.D10, T1StateId.D7R, T1StateId.D14, T1StateId.D15, T1StateId.D16, T1StateId.D17, T1StateId.D18 -> DraftTab.Mail
             T1StateId.D11, T1StateId.D11T, T1StateId.D11G, T1StateId.D11W, T1StateId.D11A, T1StateId.D11V, T1StateId.D11F, T1StateId.D11E, T1StateId.D11S, T1StateId.D11N, T1StateId.D11P, T1StateId.D11Q, T1StateId.D11D -> DraftTab.Transcript
             else -> DraftTab.Summary
@@ -228,7 +228,7 @@ private fun draftFixture(id: T1StateId): DraftView? {
             timecode = "11:05",
             quote = "週一我請資訊部把現在 POS 匯出的欄位範例整理一份給你。",
             state = when (id) {
-                T1StateId.D12 -> TodoState.TODO_STATE_ADDED
+                T1StateId.D12, T1StateId.D5A -> TodoState.TODO_STATE_ADDED
                 T1StateId.D5L -> TodoState.TODO_STATE_SNOOZED
                 else -> TodoState.TODO_STATE_SUGGESTED
             },
@@ -396,8 +396,8 @@ private fun draftFixture(id: T1StateId): DraftView? {
         } else {
             emptyMap()
         },
-        todoSync = if (id == T1StateId.D5R) {
-            mapOf(
+        todoSync = when (id) {
+            T1StateId.D5R -> mapOf(
                 "t2" to MutationSyncView(
                     MutationSyncStateUi.REJECTED,
                     "cm_demo_reject",
@@ -405,8 +405,14 @@ private fun draftFixture(id: T1StateId): DraftView? {
                     replyText = "提前到這週五",
                 ),
             )
-        } else {
-            emptyMap()
+            T1StateId.D5A -> mapOf(
+                "t1" to MutationSyncView(
+                    MutationSyncStateUi.REJECTED,
+                    "cm_demo_add_reject",
+                    MutationRejectionUi.VERSION_CONFLICT,
+                ),
+            )
+            else -> emptyMap()
         },
         letterSync = if (id == T1StateId.D8 || id == T1StateId.D9) {
             mapOf("letter_email" to MutationSyncView(MutationSyncStateUi.WAITING))

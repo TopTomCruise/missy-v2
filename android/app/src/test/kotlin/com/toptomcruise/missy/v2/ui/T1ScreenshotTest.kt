@@ -47,6 +47,7 @@ class T1ScreenshotTest {
         val ids = listOf(
             T1StateId.D2W,
             T1StateId.D5R,
+            T1StateId.D5A,
             T1StateId.D5Q,
             T1StateId.D13N,
             T1StateId.D3,

@@ -217,8 +217,8 @@ private fun StepCard(processing: ProcessingView, transcribed: Boolean, emptyTran
                 else -> StepState.Active
             },
             last = false,
-            segments = if (transcribed || emptyTranscript) null else {
-                { SegmentCells(processing) }
+            segments = if (transcribed || emptyTranscript || processing.segmentsDone <= 0) null else {
+                { SegmentCells(processing, online) }
             },
         )
         StepRow(
@@ -260,7 +260,7 @@ private fun StepCard(processing: ProcessingView, transcribed: Boolean, emptyTran
 private enum class StepState { Done, Active, Fix, Wait }
 
 @Composable
-private fun SegmentCells(processing: ProcessingView) {
+private fun SegmentCells(processing: ProcessingView, online: Boolean) {
     Row(
         Modifier.fillMaxWidth().padding(top = MissySpacing.x4),
         horizontalArrangement = Arrangement.spacedBy(3.dp),
@@ -269,7 +269,7 @@ private fun SegmentCells(processing: ProcessingView) {
             val tone = when {
                 processing.failedSegments.contains(index) -> MissyColors.highlighter
                 index < processing.segmentsDone -> MissyColors.textPrimary
-                index == processing.segmentsDone && processing.failedSegments.isEmpty() -> MissyColors.missy
+                online && index == processing.segmentsDone && processing.failedSegments.isEmpty() -> MissyColors.missy
                 else -> MissyColors.borderStrong
             }
             Box(

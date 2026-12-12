@@ -80,7 +80,7 @@ class DraftSession(ui: T1Ui) {
     var tab by mutableStateOf(
         when {
             ui.stateId == T1StateId.D13 || ui.stateId == T1StateId.D13F || ui.stateId == T1StateId.D13N -> DraftTab.Meddic
-            ui.stateId in setOf(T1StateId.D5, T1StateId.D5H, T1StateId.D5L, T1StateId.D5O, T1StateId.D5Q, T1StateId.D5R, T1StateId.D5M, T1StateId.D5X, T1StateId.D6) -> DraftTab.Todo
+            ui.stateId in setOf(T1StateId.D5, T1StateId.D5H, T1StateId.D5L, T1StateId.D5O, T1StateId.D5Q, T1StateId.D5R, T1StateId.D5A, T1StateId.D5M, T1StateId.D5X, T1StateId.D6) -> DraftTab.Todo
             ui.stateId in setOf(T1StateId.D7, T1StateId.D7E, T1StateId.D7A, T1StateId.D7L, T1StateId.D8, T1StateId.D9, T1StateId.D10, T1StateId.D7R, T1StateId.D14, T1StateId.D15, T1StateId.D16, T1StateId.D17, T1StateId.D18) -> DraftTab.Mail
             ui.stateId in setOf(T1StateId.D11, T1StateId.D11T, T1StateId.D11G, T1StateId.D11W, T1StateId.D11A, T1StateId.D11V, T1StateId.D11F, T1StateId.D11E, T1StateId.D11S, T1StateId.D11N, T1StateId.D11P, T1StateId.D11Q, T1StateId.D11D) -> DraftTab.Transcript
             else -> ui.tab
@@ -720,9 +720,6 @@ private fun MeddicTab(ui: T1Ui, draft: DraftView, session: DraftSession, actions
                 if (statement != null && statement.trim() != facet.point.trim()) {
                     ConfirmSentenceBlock(statement)
                 }
-                if (pendingId != null && canAnswer && statement == null) {
-                    Meta("這題還沒有可確認的句子，先補答")
-                }
                 if (pendingId != null) {
                     val pending = draft.pending.firstOrNull { it.id == pendingId }
                     if (pending != null) PendingBlock(pending, facet.point, ui, session, actions, "med")
@@ -744,6 +741,7 @@ fun PendingBlock(
 ) {
     val sync = ui.draft?.pendingSync?.get(pending.id) ?: MutationSyncView.Synced
     val statement = ui.draft?.confirmableStatements?.get(pending.id)
+    val online = ui.sync.online
     val open = pending.status == PendingStatus.PENDING_STATUS_OPEN
     if (!open) {
         val how = when (pending.status) {
@@ -777,22 +775,22 @@ fun PendingBlock(
             when (how) {
                 "text" -> {
                     T1Text("你補的：${pending.localAnswer}", MissyType.meta, MissyColors.textPrimary)
-                    if (!answered) MutationSyncBlock(sync, actions)
+                    if (!answered) MutationSyncBlock(sync, actions, online = online)
                 }
                 "confirm" -> {
                     T1Text(if (answered) "你確認這句沒問題" else "你確認的句子", MissyType.meta, MissyColors.textPrimary)
                     statement?.let { Body(it) }
-                    if (!answered) MutationSyncBlock(sync, actions)
+                    if (!answered) MutationSyncBlock(sync, actions, online = online)
                 }
                 "none" -> {
                     T1Text("你說這場沒談到", MissyType.meta, MissyColors.textPrimary)
                     T1Text("這一場沒談到，不會記成品牌事實", MissyType.meta)
-                    if (!answered) MutationSyncBlock(sync, actions)
+                    if (!answered) MutationSyncBlock(sync, actions, online = online)
                 }
                 else -> {
                     T1Text("你說這題不重要", MissyType.meta, MissyColors.textPrimary)
                     T1Text("之後不再問這題", MissyType.meta)
-                    if (!answered) MutationSyncBlock(sync, actions)
+                    if (!answered) MutationSyncBlock(sync, actions, online = online)
                 }
             }
             if (answered) {
@@ -815,7 +813,7 @@ fun PendingBlock(
         return
     }
     if (session.fillOpen == pending.id) {
-        PendingFillBox(pending, statement, sync, session, actions)
+        PendingFillBox(pending, statement, sync, session, actions, ui.sync.online)
     } else {
         Column(
             Modifier
@@ -832,7 +830,7 @@ fun PendingBlock(
                 T1Text("點這裡補", MissyType.label, MissyColors.highlighterText)
             }
             T1Text(pending.reason, MissyType.meta, MissyColors.textPrimary)
-            MutationSyncBlock(sync, actions)
+            MutationSyncBlock(sync, actions, online = online)
         }
     }
 }
@@ -844,6 +842,7 @@ private fun PendingFillBox(
     sync: MutationSyncView,
     session: DraftSession,
     actions: T1Actions,
+    online: Boolean,
 ) {
     Column(
         Modifier
@@ -866,7 +865,7 @@ private fun PendingFillBox(
         T1Text(pending.quote.ifEmpty { pending.sentence }, MissyType.body, MissyColors.pen)
         pending.timecode?.let { TimecodeChip(it) { actions.unsupported("來源面板在逐字稿分頁") } }
         statement?.let { ConfirmSentenceBlock(it) }
-        MutationSyncBlock(sync, actions)
+        MutationSyncBlock(sync, actions, online = online)
         Row(horizontalArrangement = Arrangement.spacedBy(MissySpacing.x4)) {
             val options = buildList {
                 if (statement != null) add("確認無誤")

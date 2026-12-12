@@ -178,16 +178,25 @@ class T1InteractionTest {
     }
 
     @Test
-    fun rejectedTodoOffersRetryAndDiscard() {
+    fun rejectedTodoReplyOnlyOffersDiscardAndKeepsInput() {
         val actions = Recorder()
         compose.setContent { DraftScreen(catalogUi(T1StateId.D5R), actions) }
         compose.waitForIdle()
-        compose.onNode(hasNormalized("再送一次") and hasClickAction()).performScrollTo().performClick()
-        compose.waitForIdle()
-        assertEquals(listOf("cm_demo_reject"), actions.retried)
+        compose.onAllNodes(hasNormalized("再送一次") and hasClickAction()).assertCountEquals(0)
         compose.onNode(hasNormalized("放棄修改") and hasClickAction()).performScrollTo().performClick()
         compose.waitForIdle()
         assertEquals(listOf("cm_demo_reject"), actions.discarded)
+        assertTrue(actions.retried.isEmpty())
+    }
+
+    @Test
+    fun rejectedAddedTodoCanRetryWithRealActions() {
+        val actions = Recorder()
+        compose.setContent { DraftScreen(catalogUi(T1StateId.D5A), actions) }
+        compose.waitForIdle()
+        compose.onNode(hasNormalized("再送一次") and hasClickAction()).performScrollTo().performClick()
+        compose.waitForIdle()
+        assertEquals(listOf("cm_demo_add_reject"), actions.retried)
     }
 
     @Test
@@ -198,6 +207,14 @@ class T1InteractionTest {
             rejectionMessage(MutationRejectionUi.INVALID_INPUT, "看不出是哪一天，換個說法再送。"),
         )
         assertTrue(rejectionMessage(MutationRejectionUi.VERSION_CONFLICT).contains("這裡在別處改過"))
+        assertTrue(
+            rejectionMessage(MutationRejectionUi.VERSION_CONFLICT, canRetry = true)
+                .contains("再送一次會用你的內容"),
+        )
+        assertTrue(
+            rejectionMessage(MutationRejectionUi.VERSION_CONFLICT, canRetry = false)
+                .contains("按送出會用你的內容"),
+        )
         assertTrue(
             listOf(
                 MutationRejectionUi.VERSION_CONFLICT,

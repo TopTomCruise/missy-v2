@@ -623,8 +623,8 @@ fun PagerScreen(ui: T1Ui, actions: T1Actions) {
                 when {
                     index >= items.size -> DonePager(actions)
                     items[index].kind == PagerKind.Pending -> PendingPagerCard(ui, items[index].id, session, actions)
-                    items[index].kind == PagerKind.Todo -> TodoPagerCard(draft, items[index].id, actions)
-                    else -> MailPagerCard(draft, { reviewOpen = true }, actions)
+                    items[index].kind == PagerKind.Todo -> TodoPagerCard(draft, items[index].id, ui.sync.online, actions)
+                    else -> MailPagerCard(draft, { reviewOpen = true }, ui.sync.online, actions)
                 }
             }
         }
@@ -688,7 +688,7 @@ private fun PendingPagerCard(ui: T1Ui, pendingId: String, session: DraftSession,
 }
 
 @Composable
-private fun TodoPagerCard(draft: DraftView?, todoId: String, actions: T1Actions) {
+private fun TodoPagerCard(draft: DraftView?, todoId: String, online: Boolean, actions: T1Actions) {
     val current = draft ?: return
     val todo = current.todos.firstOrNull { it.id == todoId } ?: return
     PagerCardShell {
@@ -708,6 +708,7 @@ private fun TodoPagerCard(draft: DraftView?, todoId: String, actions: T1Actions)
         MutationSyncBlock(
             current.todoSync[todo.id] ?: MutationSyncView.Synced,
             actions,
+            online = online,
             invalidInputText = "看不出是哪一天，換個說法再送。",
         )
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(MissySpacing.x8, Alignment.End)) {
@@ -722,7 +723,7 @@ private fun TodoPagerCard(draft: DraftView?, todoId: String, actions: T1Actions)
 }
 
 @Composable
-private fun MailPagerCard(draft: DraftView?, onReview: () -> Unit, actions: T1Actions) {
+private fun MailPagerCard(draft: DraftView?, onReview: () -> Unit, online: Boolean, actions: T1Actions) {
     val current = draft ?: return
     val letter = current.letters.firstOrNull { it.channel == com.toptomcruise.missy.v2.LetterChannel.LETTER_CHANNEL_EMAIL } ?: return
     PagerCardShell {
@@ -730,7 +731,7 @@ private fun MailPagerCard(draft: DraftView?, onReview: () -> Unit, actions: T1Ac
         T1Text(letter.subject, MissyType.titleRow)
         Body(letter.paragraphs.getOrNull(1)?.text ?: letter.paragraphs.firstOrNull()?.text.orEmpty())
         letter.attachments.forEach { AttachmentChip(it, removable = false, onRemove = {}) }
-        MutationSyncBlock(current.letterSync[letter.id] ?: MutationSyncView.Synced, actions, waitingText = "已記在手機，連上網路後同步")
+        MutationSyncBlock(current.letterSync[letter.id] ?: MutationSyncView.Synced, actions, online = online)
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(MissySpacing.x8, Alignment.End)) {
             SecondaryPillButton("跳過這件", onClick = { actions.nextPager() })
             PrimaryPillButton("核對寄出", onClick = onReview)

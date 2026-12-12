@@ -99,18 +99,19 @@ class T1CatalogRenderTest {
         T1StateId.D1X -> "看全文"
         T1StateId.D1P -> "第 1／6 件"
         T1StateId.D2 -> "待查"
-        T1StateId.D2W -> "已記在手機"
+        T1StateId.D2W -> "正在送出"
         T1StateId.D3 -> "確認無誤"
         T1StateId.D3S -> "你補的"
         T1StateId.D4 -> "部分內容"
         T1StateId.D13 -> "MEDDIC"
         T1StateId.D13F -> "改成我知道的"
-        T1StateId.D13N -> "先補答"
+        T1StateId.D13N -> "預算決策者"
         T1StateId.D5, T1StateId.D5H -> "整理 POS 欄位對照表寄給林經理"
         T1StateId.D5L -> "已移到稍後"
         T1StateId.D5O -> "送出"
         T1StateId.D5Q -> "已依你的回覆改期限"
         T1StateId.D5R -> "這裡在別處改過"
+        T1StateId.D5A -> "再送一次會用你的內容"
         T1StateId.D5M -> "移除這張待辦卡"
         T1StateId.D5X -> "已收掉"
         T1StateId.D6 -> "已移除這張待辦卡"
@@ -273,6 +274,9 @@ class T1CatalogRenderTest {
 
     @Test
     fun d5r() = render(T1StateId.D5R)
+
+    @Test
+    fun d5a() = render(T1StateId.D5A)
 
     @Test
     fun d5m() = render(T1StateId.D5M)

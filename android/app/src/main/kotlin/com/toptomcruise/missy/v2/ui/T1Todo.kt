@@ -70,7 +70,7 @@ fun TodoTab(ui: T1Ui, draft: DraftView, session: DraftSession, actions: T1Action
     val firstOpen = visible.firstOrNull { it.state != TodoState.TODO_STATE_ADDED }
     visible.forEach { todo ->
         if (todo.state == TodoState.TODO_STATE_ADDED) {
-            AddedTodoRow(todo, draft.todoSync[todo.id] ?: MutationSyncView.Synced)
+            AddedTodoRow(todo, draft.todoSync[todo.id] ?: MutationSyncView.Synced, actions, ui.sync.online)
         } else {
             TodoCard(
                 todo = todo,
@@ -93,7 +93,8 @@ fun TodoTab(ui: T1Ui, draft: DraftView, session: DraftSession, actions: T1Action
 @Composable
 internal fun TodoDue(todo: TodoView, sync: MutationSyncView, modifier: Modifier = Modifier) {
     val waitingForReply = todo.dueState == TodoDueState.TODO_DUE_STATE_PENDING &&
-        sync.state == MutationSyncStateUi.WAITING
+        sync.state == MutationSyncStateUi.WAITING &&
+        sync.replyText != null
     val fromReply = todo.dueSource == TodoDueSource.TODO_DUE_SOURCE_AGENT_FROM_USER_REPLY
     Column(modifier, verticalArrangement = Arrangement.spacedBy(MissySpacing.x4)) {
         when {
@@ -222,14 +223,8 @@ private fun TodoCard(
                 MutationSyncBlock(
                     sync,
                     actions,
+                    online = ui.sync.online,
                     invalidInputText = "看不出是哪一天，換個說法再送。",
-                    onRetry = {
-                        if (sync.replyText != null) {
-                            session.other = null
-                            session.otherText = ""
-                            session.replyDraft = session.replyDraft - todo.id
-                        }
-                    },
                     onDiscard = {
                         session.other = null
                         session.otherText = ""
@@ -326,7 +321,7 @@ private fun TodoCard(
 }
 
 @Composable
-private fun AddedTodoRow(todo: TodoView, sync: MutationSyncView) {
+private fun AddedTodoRow(todo: TodoView, sync: MutationSyncView, actions: T1Actions, online: Boolean) {
     Column(
         Modifier
             .fillMaxWidth()
@@ -343,7 +338,7 @@ private fun AddedTodoRow(todo: TodoView, sync: MutationSyncView) {
             TodoDue(todo, sync)
         }
         if (sync.state != MutationSyncStateUi.SYNCED) {
-            MutationSyncBlock(sync, NoActions)
+            MutationSyncBlock(sync, actions, online = online)
         }
     }
 }

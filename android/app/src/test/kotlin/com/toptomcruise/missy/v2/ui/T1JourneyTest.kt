@@ -31,6 +31,8 @@ import com.toptomcruise.missy.v2.FacetEvidenceStatus
 import com.toptomcruise.missy.v2.PendingAnswer
 import com.toptomcruise.missy.v2.SegmentState
 import com.toptomcruise.missy.v2.SegmentUploadResponse
+import com.toptomcruise.missy.v2.TodoAction
+import com.toptomcruise.missy.v2.TodoActionKind
 import com.toptomcruise.missy.v2.TodoDueSource
 import com.toptomcruise.missy.v2.TodoDueState
 import com.toptomcruise.missy.v2.TodoState
@@ -296,8 +298,8 @@ class T1JourneyTest {
         waitForText(statement)
         compose.onAllNodes(hasText("確認無誤") and hasClickAction())[0].performScrollTo().performClick()
 
-        // 資料層還在等同步：不能先出現完成字樣，但要看得到已記在手機。
-        waitForText("已記在手機，連上網就送出")
+        // 資料層還在等同步：不能先出現完成字樣，但要看得到正在送出。
+        waitForText("正在送出")
         compose.onAllNodes(hasTextExact("已補")).assertCountEquals(0)
 
         journey.flushMutations()
@@ -319,7 +321,7 @@ class T1JourneyTest {
         waitForText("確認這句")
         waitForText(statement)
         compose.onNode(hasCustomAction("確認無誤")).performCustomAccessibilityActionWithLabel("確認無誤")
-        waitForText("已記在手機，連上網就送出")
+        waitForText("正在送出")
 
         journey.flushMutations()
         compose.waitForIdle()
@@ -341,7 +343,7 @@ class T1JourneyTest {
         compose.onAllNodes(hasText("確認無誤") and hasClickAction()).let { nodes ->
             nodes[nodes.fetchSemanticsNodes().lastIndex].performClick()
         }
-        waitForText("已記在手機，連上網就送出")
+        waitForText("正在送出")
 
         journey.flushMutations()
         compose.waitForIdle()
@@ -375,7 +377,7 @@ class T1JourneyTest {
         )
         showJourney()
         openSeededDraft(DraftTab.Meddic)
-        waitForText("先補答")
+        waitForText("點這裡補")
         compose.onAllNodes(hasText("確認無誤") and hasClickAction()).assertCountEquals(0)
 
         compose.onNode(hasCustomAction("補答")).performCustomAccessibilityActionWithLabel("補答")
@@ -385,7 +387,7 @@ class T1JourneyTest {
     }
 
     @Test
-    fun rejectedTodoReplyShowsReasonAndKeepsTheTypedText() {
+    fun rejectedTodoReplyKeepsEditedTextAndNeverRetriesOldReply() {
         journey.seedReadyDraft()
         showJourney()
         openSeededDraft(DraftTab.Todo)
@@ -399,18 +401,80 @@ class T1JourneyTest {
         compose.waitForIdle()
 
         waitForText("這裡在別處改過")
-        waitForText("再送一次")
+        compose.onAllNodes(hasText("畫面已換成最新的")).assertCountEquals(0)
+        waitForText("放棄就換成最新的")
         waitForText("放棄修改")
         waitForText("今天寄出")
+        compose.onAllNodes(hasText("再送一次") and hasClickAction()).assertCountEquals(0)
         compose.onAllNodes(hasText("已依你的回覆改期限")).assertCountEquals(0)
 
+        // 重開 App 後原文仍在；改成新的日期再送，CloudApi 必須收到改過的字。
         rebuildTo(DraftTab.Todo)
         waitForText("這裡在別處改過")
         waitForText("今天寄出")
 
+        compose.onNode(hasSetTextAction()).performTextReplacement("下週三前")
+        compose.onNode(hasText("送出") and hasClickAction()).performClick()
+        compose.waitForIdle()
+        journey.api.conflictEveryThing = false
+        journey.flushMutations()
+        compose.waitForIdle()
+
+        assertEquals("下週三前", journey.sentTodoReplies().last().replyText)
+    }
+
+    @Test
+    fun addedTodoRejectedDiscardReturnsToUndecided() {
+        journey.seedReadyDraft()
+        showJourney()
+        openSeededDraft(DraftTab.Todo)
+        val first = journey.draft.todosList[0]
+        waitForText(first.text)
+
+        compose.onNode(cardActionMatcher(first.text, "加入待辦"))
+            .performCustomAccessibilityActionWithLabel("加入待辦")
+        waitForText("正在送出")
+        journey.api.conflictEveryThing = true
+        journey.flushMutations()
+        compose.waitForIdle()
+
+        waitForText("這裡在別處改過")
+        waitForText("再送一次會用你的內容")
+        waitForText("放棄就換成最新的")
+        assertEquals(
+            TodoState.TODO_STATE_ADDED,
+            journey.vault.todo(first.todoId)?.state,
+        )
+
         compose.onNode(hasText("放棄修改") and hasClickAction()).performScrollTo().performClick()
         compose.waitForIdle()
+
+        assertEquals(
+            TodoState.TODO_STATE_SUGGESTED,
+            journey.vault.todo(first.todoId)?.state,
+        )
+        waitForText("加入待辦")
         compose.onAllNodes(hasText("這裡在別處改過")).assertCountEquals(0)
+    }
+
+    @Test
+    fun todoAddWaitingDoesNotClaimReplyDueAndShowsOnlineText() {
+        journey.seedReadyDraft()
+        showJourney()
+        openSeededDraft(DraftTab.Todo)
+        val third = journey.draft.todosList[2]
+        waitForText(third.text)
+        waitForText("期限待確認")
+
+        compose.onNode(cardActionMatcher(third.text, "加入待辦"))
+            .performCustomAccessibilityActionWithLabel("加入待辦")
+        waitForText("正在送出")
+        compose.onAllNodes(hasText("等 Missy 確認期限")).assertCountEquals(0)
+        waitForText("期限待確認")
+
+        journey.network.setOnline(false)
+        waitForText("已記在手機，連上網就送出")
+        compose.onAllNodes(hasText("等 Missy 確認期限")).assertCountEquals(0)
     }
 
     @Test
@@ -936,6 +1000,13 @@ class T1JourneyTest {
         fun sentPendingAnswers(): List<PendingAnswer> = api.sentMutations
             .filter { it.kind == MutationKind.PENDING_ANSWER }
             .map { PendingAnswer.newBuilder().also { answer -> ProtoJson.parseInto(it.bodyJson, answer) }.build() }
+
+        fun sentTodoReplies(): List<TodoAction> = api.sentMutations
+            .filter { it.kind == MutationKind.TODO_ACTION }
+            .mapNotNull { row ->
+                runCatching { TodoAction.newBuilder().also { action -> ProtoJson.parseInto(row.bodyJson, action) }.build() }.getOrNull()
+            }
+            .filter { it.kind == TodoActionKind.TODO_ACTION_KIND_REPLY }
 
         fun lines(): List<TranscriptSegment> = buildTranscriptLines(draft)
 
