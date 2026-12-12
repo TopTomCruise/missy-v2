@@ -15,14 +15,6 @@ class DraftOpeningPolicyTest {
     }
 
     @Test
-    fun processingTranscriptUsesItsOwnRecordingNotLatest() {
-        assertEquals(
-            "rec_B",
-            DraftOpeningPolicy.transcriptRecordingId("rec_B", latestRecordingId = "rec_A"),
-        )
-    }
-
-    @Test
     fun processingHasNoDraftFallback() {
         assertNull(DraftOpeningPolicy.draftId(T1Screen.Processing, loadedDraftId = "draft_A", homeDraftId = null))
     }

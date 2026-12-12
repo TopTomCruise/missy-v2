@@ -9,8 +9,4 @@ internal object DraftOpeningPolicy {
         T1Screen.Draft, T1Screen.Pager -> loadedDraftId
         else -> null
     }
-
-    @Suppress("UNUSED_PARAMETER")
-    fun transcriptRecordingId(processingRecordingId: String, latestRecordingId: String?): String =
-        processingRecordingId
 }

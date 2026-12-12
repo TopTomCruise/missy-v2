@@ -243,7 +243,8 @@ class DraftSession(ui: T1Ui) {
 }
 
 @Composable
-fun DraftScreen(ui: T1Ui, actions: T1Actions) {    val draft = ui.draft ?: return
+fun DraftScreen(ui: T1Ui, actions: T1Actions) {
+    val draft = ui.draft ?: return
     val transcript = ui.transcript ?: draft.transcript
     val session = remember(ui.stateId, draft.draftId) { DraftSession(ui) }
     LaunchedEffect(ui.sendStage) { if (ui.sendStage != null) session.sendStage = ui.sendStage }
