@@ -96,9 +96,10 @@ data class MutationSyncUi(
 
 /** 把佇列上的變更收成畫面看得懂的三態；同一實體多筆時，被拒絕優先於等待中。 */
 object MutationSync {
+    /** [rows] 照寫入順序（Vault 的查詢順序），最後一筆就是使用者最後一次輸入。 */
     fun of(rows: List<PendingMutation>): MutationSyncUi {
         val replyText = replyTextOf(rows)
-        val rejected = rows.filter { it.status == MutationStatus.REJECTED }.maxByOrNull { it.createdAt }
+        val rejected = rows.lastOrNull { it.status == MutationStatus.REJECTED }
         if (rejected != null) {
             return MutationSyncUi(
                 state = MutationSyncState.REJECTED,
@@ -115,11 +116,10 @@ object MutationSync {
 
     /** 等待中或被拒絕的 REPLY 原文；沒有就 null。佇列裡唯一，所以重開 App 也還在。 */
     private fun replyTextOf(rows: List<PendingMutation>): String? =
-        rows.filter {
+        rows.lastOrNull {
             it.kind == com.toptomcruise.missy.v2.data.draft.MutationKind.TODO_ACTION &&
                 (it.status == MutationStatus.PENDING || it.status == MutationStatus.REJECTED)
         }
-            .maxByOrNull { it.createdAt }
             ?.let { row ->
                 runCatching {
                     com.toptomcruise.missy.v2.TodoAction.newBuilder()

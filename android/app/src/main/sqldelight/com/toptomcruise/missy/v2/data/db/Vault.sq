@@ -327,8 +327,9 @@ VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
 selectMutation:
 SELECT * FROM mutation WHERE client_mutation_id = ?;
 
+-- 照寫入順序，不照時間：id 是亂數、時鐘會同一毫秒或被往回校正，順序錯了後改的會被先改的蓋掉。
 selectMutations:
-SELECT * FROM mutation ORDER BY created_at, client_mutation_id;
+SELECT * FROM mutation ORDER BY rowid;
 
 deleteMutation:
 DELETE FROM mutation WHERE client_mutation_id = ?;
@@ -341,7 +342,7 @@ rejectMutation:
 UPDATE mutation SET status = ?, last_error = ? WHERE client_mutation_id = ?;
 
 selectMutationsForEntity:
-SELECT * FROM mutation WHERE entity_id = ? ORDER BY created_at, client_mutation_id;
+SELECT * FROM mutation WHERE entity_id = ? ORDER BY rowid;
 
 CREATE TABLE receipt (
   client_mutation_id TEXT NOT NULL PRIMARY KEY,

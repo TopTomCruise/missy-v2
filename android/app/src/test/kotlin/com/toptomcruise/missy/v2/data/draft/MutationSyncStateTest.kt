@@ -178,6 +178,27 @@ class MutationSyncStateTest {
     }
 
     @Test
+    fun `送出順序是輸入順序：id 是亂數、時鐘同一毫秒或被往回校正都一樣`() = runBlocking {
+        for (clockStepMs in listOf(0L, -60_000L)) {
+            setUp()
+            var descending = 9
+            editor = DraftEditor(vault, cloud, clock, {}) { "cm_random_${descending--}" }
+            editor.answerPending(PENDING_ID, PendingAnswerKind.PENDING_ANSWER_KIND_TEXT, "第一次")
+            editor.todoAction(TODO_ID, TodoActionKind.TODO_ACTION_KIND_REPLY, replyText = "這週五前")
+            clock.now += clockStepMs
+            editor.answerPending(PENDING_ID, PendingAnswerKind.PENDING_ANSWER_KIND_TEXT, "第二次")
+            editor.todoAction(TODO_ID, TodoActionKind.TODO_ACTION_KIND_REPLY, replyText = "下週一前")
+
+            val replies = vault.mutationsForEntity(TODO_ID)
+            assertEquals("下週一前", MutationSync.of(replies).replyText, "畫面拿到最後一次回覆：時鐘差 $clockStepMs")
+            clock.now += 120_000
+            sender.flush()
+            assertEquals("第二次", cloud.facts.values.single(), "雲端留下最後一次輸入：時鐘差 $clockStepMs")
+            assertTrue(vault.mutationsForEntity(PENDING_ID).isEmpty(), "不會自己撞版本：時鐘差 $clockStepMs")
+        }
+    }
+
+    @Test
     fun `回應遺失後重送只有一筆事實`() = runBlocking {
         cloud.loseNextResponse = true
         editor.answerPending(PENDING_ID, PendingAnswerKind.PENDING_ANSWER_KIND_TEXT, "總部財務長核准")!!
