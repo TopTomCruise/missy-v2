@@ -377,6 +377,34 @@ function parseDue(value: unknown, timeZone: string, dropped: DraftDrop[]): { due
   return { dueAt: at.toISOString() };
 }
 
+export interface ParsedDue {
+  readonly dueDate?: string;
+  readonly dueAt?: string;
+}
+
+/**
+ * 使用者回覆或模型輸出裡的期限字串：只容忍格式小差異（斜線、單月單日、T 寫成空白），
+ * 真的取不到日期就回 null，不用關鍵字或預設值猜。
+ */
+export function parseDueText(value: string, timeZone: string): ParsedDue | null {
+  const normalized = normalizeDueText(value);
+  if (normalized.length === 0) return null;
+  const dropped: DraftDrop[] = [];
+  const parsed = parseDue(normalized, timeZone, dropped);
+  if (dropped.length > 0) return null;
+  if (parsed.dueDate === undefined && parsed.dueAt === undefined) return null;
+  return parsed;
+}
+
+function normalizeDueText(value: string): string {
+  const trimmed = value.trim().replace(/[／/]/g, "-").replace(/\s+T\s*/, "T");
+  const match = /^(\d{4})-(\d{1,2})-(\d{1,2})(?:[T\s](\d{1,2}):(\d{2}))?$/.exec(trimmed);
+  if (match === null) return trimmed;
+  const pad = (part: string): string => part.padStart(2, "0");
+  const date = `${match[1]}-${pad(match[2] ?? "")}-${pad(match[3] ?? "")}`;
+  return match[4] === undefined ? date : `${date}T${pad(match[4])}:${match[5] ?? "00"}`;
+}
+
 function parseRecipients(value: unknown, dropped: DraftDrop[]): PlanRecipient[] {
   if (value === undefined || value === null) return [];
   const items = asArray(value);

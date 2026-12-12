@@ -131,7 +131,7 @@ export interface TodoJson {
   text: string;
   state: string;
   revision: string;
-  due?: { state: string; dueDate?: string; dueAt?: string };
+  due?: { state: string; source?: string; dueDate?: string; dueAt?: string };
   quickReplies: string[];
   acceptsInput: boolean;
 }
