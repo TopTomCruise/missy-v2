@@ -31,6 +31,7 @@ private static final long serialVersionUID = 0L;
     kind_ = 0;
     replyText_ = "";
     removalReason_ = 0;
+    timezone_ = "";
   }
 
   public static final com.google.protobuf.Descriptors.Descriptor
@@ -202,6 +203,94 @@ private static final long serialVersionUID = 0L;
     return result == null ? com.toptomcruise.missy.v2.SuppressionReason.UNRECOGNIZED : result;
   }
 
+  public static final int REPLIED_AT_FIELD_NUMBER = 6;
+  private com.google.protobuf.Timestamp repliedAt_;
+  /**
+   * <pre>
+   * REPLY 才用：使用者按下回覆的時間。離線時週五回「這週五前」、週一才送達，
+   * 期限要以按下的時間算；缺這個欄位時雲端用收到的時間。
+   * </pre>
+   *
+   * <code>.google.protobuf.Timestamp replied_at = 6 [json_name = "repliedAt"];</code>
+   * @return Whether the repliedAt field is set.
+   */
+  @java.lang.Override
+  public boolean hasRepliedAt() {
+    return ((bitField0_ & 0x00000004) != 0);
+  }
+  /**
+   * <pre>
+   * REPLY 才用：使用者按下回覆的時間。離線時週五回「這週五前」、週一才送達，
+   * 期限要以按下的時間算；缺這個欄位時雲端用收到的時間。
+   * </pre>
+   *
+   * <code>.google.protobuf.Timestamp replied_at = 6 [json_name = "repliedAt"];</code>
+   * @return The repliedAt.
+   */
+  @java.lang.Override
+  public com.google.protobuf.Timestamp getRepliedAt() {
+    return repliedAt_ == null ? com.google.protobuf.Timestamp.getDefaultInstance() : repliedAt_;
+  }
+  /**
+   * <pre>
+   * REPLY 才用：使用者按下回覆的時間。離線時週五回「這週五前」、週一才送達，
+   * 期限要以按下的時間算；缺這個欄位時雲端用收到的時間。
+   * </pre>
+   *
+   * <code>.google.protobuf.Timestamp replied_at = 6 [json_name = "repliedAt"];</code>
+   */
+  @java.lang.Override
+  public com.google.protobuf.TimestampOrBuilder getRepliedAtOrBuilder() {
+    return repliedAt_ == null ? com.google.protobuf.Timestamp.getDefaultInstance() : repliedAt_;
+  }
+
+  public static final int TIMEZONE_FIELD_NUMBER = 7;
+  @SuppressWarnings("serial")
+  private volatile java.lang.Object timezone_ = "";
+  /**
+   * <pre>
+   * REPLY 才用：使用者裝置的 IANA 時區（例如 Asia/Taipei）。缺這個欄位時雲端用 Asia/Taipei。
+   * </pre>
+   *
+   * <code>string timezone = 7 [json_name = "timezone"];</code>
+   * @return The timezone.
+   */
+  @java.lang.Override
+  public java.lang.String getTimezone() {
+    java.lang.Object ref = timezone_;
+    if (ref instanceof java.lang.String) {
+      return (java.lang.String) ref;
+    } else {
+      com.google.protobuf.ByteString bs = 
+          (com.google.protobuf.ByteString) ref;
+      java.lang.String s = bs.toStringUtf8();
+      timezone_ = s;
+      return s;
+    }
+  }
+  /**
+   * <pre>
+   * REPLY 才用：使用者裝置的 IANA 時區（例如 Asia/Taipei）。缺這個欄位時雲端用 Asia/Taipei。
+   * </pre>
+   *
+   * <code>string timezone = 7 [json_name = "timezone"];</code>
+   * @return The bytes for timezone.
+   */
+  @java.lang.Override
+  public com.google.protobuf.ByteString
+      getTimezoneBytes() {
+    java.lang.Object ref = timezone_;
+    if (ref instanceof java.lang.String) {
+      com.google.protobuf.ByteString b = 
+          com.google.protobuf.ByteString.copyFromUtf8(
+              (java.lang.String) ref);
+      timezone_ = b;
+      return b;
+    } else {
+      return (com.google.protobuf.ByteString) ref;
+    }
+  }
+
   private byte memoizedIsInitialized = -1;
   @java.lang.Override
   public final boolean isInitialized() {
@@ -231,6 +320,12 @@ private static final long serialVersionUID = 0L;
     if (removalReason_ != com.toptomcruise.missy.v2.SuppressionReason.SUPPRESSION_REASON_UNSPECIFIED.getNumber()) {
       output.writeEnum(5, removalReason_);
     }
+    if (((bitField0_ & 0x00000004) != 0)) {
+      output.writeMessage(6, getRepliedAt());
+    }
+    if (!com.google.protobuf.GeneratedMessage.isStringEmpty(timezone_)) {
+      com.google.protobuf.GeneratedMessage.writeString(output, 7, timezone_);
+    }
     getUnknownFields().writeTo(output);
   }
 
@@ -258,6 +353,13 @@ private static final long serialVersionUID = 0L;
     if (removalReason_ != com.toptomcruise.missy.v2.SuppressionReason.SUPPRESSION_REASON_UNSPECIFIED.getNumber()) {
       size += com.google.protobuf.CodedOutputStream
         .computeEnumSize(5, removalReason_);
+    }
+    if (((bitField0_ & 0x00000004) != 0)) {
+      size += com.google.protobuf.CodedOutputStream
+        .computeMessageSize(6, getRepliedAt());
+    }
+    if (!com.google.protobuf.GeneratedMessage.isStringEmpty(timezone_)) {
+      size += com.google.protobuf.GeneratedMessage.computeStringSize(7, timezone_);
     }
     size += getUnknownFields().getSerializedSize();
     memoizedSize = size;
@@ -288,6 +390,13 @@ private static final long serialVersionUID = 0L;
     if (!getReplyText()
         .equals(other.getReplyText())) return false;
     if (removalReason_ != other.removalReason_) return false;
+    if (hasRepliedAt() != other.hasRepliedAt()) return false;
+    if (hasRepliedAt()) {
+      if (!getRepliedAt()
+          .equals(other.getRepliedAt())) return false;
+    }
+    if (!getTimezone()
+        .equals(other.getTimezone())) return false;
     if (!getUnknownFields().equals(other.getUnknownFields())) return false;
     return true;
   }
@@ -313,6 +422,12 @@ private static final long serialVersionUID = 0L;
     hash = (53 * hash) + getReplyText().hashCode();
     hash = (37 * hash) + REMOVAL_REASON_FIELD_NUMBER;
     hash = (53 * hash) + removalReason_;
+    if (hasRepliedAt()) {
+      hash = (37 * hash) + REPLIED_AT_FIELD_NUMBER;
+      hash = (53 * hash) + getRepliedAt().hashCode();
+    }
+    hash = (37 * hash) + TIMEZONE_FIELD_NUMBER;
+    hash = (53 * hash) + getTimezone().hashCode();
     hash = (29 * hash) + getUnknownFields().hashCode();
     memoizedHashCode = hash;
     return hash;
@@ -445,6 +560,7 @@ private static final long serialVersionUID = 0L;
               .alwaysUseFieldBuilders) {
         internalGetMutationFieldBuilder();
         internalGetSnoozeUntilFieldBuilder();
+        internalGetRepliedAtFieldBuilder();
       }
     }
     @java.lang.Override
@@ -464,6 +580,12 @@ private static final long serialVersionUID = 0L;
       }
       replyText_ = "";
       removalReason_ = 0;
+      repliedAt_ = null;
+      if (repliedAtBuilder_ != null) {
+        repliedAtBuilder_.dispose();
+        repliedAtBuilder_ = null;
+      }
+      timezone_ = "";
       return this;
     }
 
@@ -519,6 +641,15 @@ private static final long serialVersionUID = 0L;
       if (((from_bitField0_ & 0x00000010) != 0)) {
         result.removalReason_ = removalReason_;
       }
+      if (((from_bitField0_ & 0x00000020) != 0)) {
+        result.repliedAt_ = repliedAtBuilder_ == null
+            ? repliedAt_
+            : repliedAtBuilder_.build();
+        to_bitField0_ |= 0x00000004;
+      }
+      if (((from_bitField0_ & 0x00000040) != 0)) {
+        result.timezone_ = timezone_;
+      }
       result.bitField0_ |= to_bitField0_;
     }
 
@@ -550,6 +681,14 @@ private static final long serialVersionUID = 0L;
       }
       if (other.removalReason_ != 0) {
         setRemovalReasonValue(other.getRemovalReasonValue());
+      }
+      if (other.hasRepliedAt()) {
+        mergeRepliedAt(other.getRepliedAt());
+      }
+      if (!other.getTimezone().isEmpty()) {
+        timezone_ = other.timezone_;
+        bitField0_ |= 0x00000040;
+        onChanged();
       }
       this.mergeUnknownFields(other.getUnknownFields());
       onChanged();
@@ -606,6 +745,18 @@ private static final long serialVersionUID = 0L;
               bitField0_ |= 0x00000010;
               break;
             } // case 40
+            case 50: {
+              input.readMessage(
+                  internalGetRepliedAtFieldBuilder().getBuilder(),
+                  extensionRegistry);
+              bitField0_ |= 0x00000020;
+              break;
+            } // case 50
+            case 58: {
+              timezone_ = input.readStringRequireUtf8();
+              bitField0_ |= 0x00000040;
+              break;
+            } // case 58
             default: {
               if (!super.parseUnknownField(input, extensionRegistry, tag)) {
                 done = true; // was an endgroup tag
@@ -1111,6 +1262,264 @@ private static final long serialVersionUID = 0L;
     public Builder clearRemovalReason() {
       bitField0_ = (bitField0_ & ~0x00000010);
       removalReason_ = 0;
+      onChanged();
+      return this;
+    }
+
+    private com.google.protobuf.Timestamp repliedAt_;
+    private com.google.protobuf.SingleFieldBuilder<
+        com.google.protobuf.Timestamp, com.google.protobuf.Timestamp.Builder, com.google.protobuf.TimestampOrBuilder> repliedAtBuilder_;
+    /**
+     * <pre>
+     * REPLY 才用：使用者按下回覆的時間。離線時週五回「這週五前」、週一才送達，
+     * 期限要以按下的時間算；缺這個欄位時雲端用收到的時間。
+     * </pre>
+     *
+     * <code>.google.protobuf.Timestamp replied_at = 6 [json_name = "repliedAt"];</code>
+     * @return Whether the repliedAt field is set.
+     */
+    public boolean hasRepliedAt() {
+      return ((bitField0_ & 0x00000020) != 0);
+    }
+    /**
+     * <pre>
+     * REPLY 才用：使用者按下回覆的時間。離線時週五回「這週五前」、週一才送達，
+     * 期限要以按下的時間算；缺這個欄位時雲端用收到的時間。
+     * </pre>
+     *
+     * <code>.google.protobuf.Timestamp replied_at = 6 [json_name = "repliedAt"];</code>
+     * @return The repliedAt.
+     */
+    public com.google.protobuf.Timestamp getRepliedAt() {
+      if (repliedAtBuilder_ == null) {
+        return repliedAt_ == null ? com.google.protobuf.Timestamp.getDefaultInstance() : repliedAt_;
+      } else {
+        return repliedAtBuilder_.getMessage();
+      }
+    }
+    /**
+     * <pre>
+     * REPLY 才用：使用者按下回覆的時間。離線時週五回「這週五前」、週一才送達，
+     * 期限要以按下的時間算；缺這個欄位時雲端用收到的時間。
+     * </pre>
+     *
+     * <code>.google.protobuf.Timestamp replied_at = 6 [json_name = "repliedAt"];</code>
+     */
+    public Builder setRepliedAt(com.google.protobuf.Timestamp value) {
+      if (repliedAtBuilder_ == null) {
+        if (value == null) {
+          throw new NullPointerException();
+        }
+        repliedAt_ = value;
+      } else {
+        repliedAtBuilder_.setMessage(value);
+      }
+      bitField0_ |= 0x00000020;
+      onChanged();
+      return this;
+    }
+    /**
+     * <pre>
+     * REPLY 才用：使用者按下回覆的時間。離線時週五回「這週五前」、週一才送達，
+     * 期限要以按下的時間算；缺這個欄位時雲端用收到的時間。
+     * </pre>
+     *
+     * <code>.google.protobuf.Timestamp replied_at = 6 [json_name = "repliedAt"];</code>
+     */
+    public Builder setRepliedAt(
+        com.google.protobuf.Timestamp.Builder builderForValue) {
+      if (repliedAtBuilder_ == null) {
+        repliedAt_ = builderForValue.build();
+      } else {
+        repliedAtBuilder_.setMessage(builderForValue.build());
+      }
+      bitField0_ |= 0x00000020;
+      onChanged();
+      return this;
+    }
+    /**
+     * <pre>
+     * REPLY 才用：使用者按下回覆的時間。離線時週五回「這週五前」、週一才送達，
+     * 期限要以按下的時間算；缺這個欄位時雲端用收到的時間。
+     * </pre>
+     *
+     * <code>.google.protobuf.Timestamp replied_at = 6 [json_name = "repliedAt"];</code>
+     */
+    public Builder mergeRepliedAt(com.google.protobuf.Timestamp value) {
+      if (repliedAtBuilder_ == null) {
+        if (((bitField0_ & 0x00000020) != 0) &&
+          repliedAt_ != null &&
+          repliedAt_ != com.google.protobuf.Timestamp.getDefaultInstance()) {
+          getRepliedAtBuilder().mergeFrom(value);
+        } else {
+          repliedAt_ = value;
+        }
+      } else {
+        repliedAtBuilder_.mergeFrom(value);
+      }
+      if (repliedAt_ != null) {
+        bitField0_ |= 0x00000020;
+        onChanged();
+      }
+      return this;
+    }
+    /**
+     * <pre>
+     * REPLY 才用：使用者按下回覆的時間。離線時週五回「這週五前」、週一才送達，
+     * 期限要以按下的時間算；缺這個欄位時雲端用收到的時間。
+     * </pre>
+     *
+     * <code>.google.protobuf.Timestamp replied_at = 6 [json_name = "repliedAt"];</code>
+     */
+    public Builder clearRepliedAt() {
+      bitField0_ = (bitField0_ & ~0x00000020);
+      repliedAt_ = null;
+      if (repliedAtBuilder_ != null) {
+        repliedAtBuilder_.dispose();
+        repliedAtBuilder_ = null;
+      }
+      onChanged();
+      return this;
+    }
+    /**
+     * <pre>
+     * REPLY 才用：使用者按下回覆的時間。離線時週五回「這週五前」、週一才送達，
+     * 期限要以按下的時間算；缺這個欄位時雲端用收到的時間。
+     * </pre>
+     *
+     * <code>.google.protobuf.Timestamp replied_at = 6 [json_name = "repliedAt"];</code>
+     */
+    public com.google.protobuf.Timestamp.Builder getRepliedAtBuilder() {
+      bitField0_ |= 0x00000020;
+      onChanged();
+      return internalGetRepliedAtFieldBuilder().getBuilder();
+    }
+    /**
+     * <pre>
+     * REPLY 才用：使用者按下回覆的時間。離線時週五回「這週五前」、週一才送達，
+     * 期限要以按下的時間算；缺這個欄位時雲端用收到的時間。
+     * </pre>
+     *
+     * <code>.google.protobuf.Timestamp replied_at = 6 [json_name = "repliedAt"];</code>
+     */
+    public com.google.protobuf.TimestampOrBuilder getRepliedAtOrBuilder() {
+      if (repliedAtBuilder_ != null) {
+        return repliedAtBuilder_.getMessageOrBuilder();
+      } else {
+        return repliedAt_ == null ?
+            com.google.protobuf.Timestamp.getDefaultInstance() : repliedAt_;
+      }
+    }
+    /**
+     * <pre>
+     * REPLY 才用：使用者按下回覆的時間。離線時週五回「這週五前」、週一才送達，
+     * 期限要以按下的時間算；缺這個欄位時雲端用收到的時間。
+     * </pre>
+     *
+     * <code>.google.protobuf.Timestamp replied_at = 6 [json_name = "repliedAt"];</code>
+     */
+    private com.google.protobuf.SingleFieldBuilder<
+        com.google.protobuf.Timestamp, com.google.protobuf.Timestamp.Builder, com.google.protobuf.TimestampOrBuilder> 
+        internalGetRepliedAtFieldBuilder() {
+      if (repliedAtBuilder_ == null) {
+        repliedAtBuilder_ = new com.google.protobuf.SingleFieldBuilder<
+            com.google.protobuf.Timestamp, com.google.protobuf.Timestamp.Builder, com.google.protobuf.TimestampOrBuilder>(
+                getRepliedAt(),
+                getParentForChildren(),
+                isClean());
+        repliedAt_ = null;
+      }
+      return repliedAtBuilder_;
+    }
+
+    private java.lang.Object timezone_ = "";
+    /**
+     * <pre>
+     * REPLY 才用：使用者裝置的 IANA 時區（例如 Asia/Taipei）。缺這個欄位時雲端用 Asia/Taipei。
+     * </pre>
+     *
+     * <code>string timezone = 7 [json_name = "timezone"];</code>
+     * @return The timezone.
+     */
+    public java.lang.String getTimezone() {
+      java.lang.Object ref = timezone_;
+      if (!(ref instanceof java.lang.String)) {
+        com.google.protobuf.ByteString bs =
+            (com.google.protobuf.ByteString) ref;
+        java.lang.String s = bs.toStringUtf8();
+        timezone_ = s;
+        return s;
+      } else {
+        return (java.lang.String) ref;
+      }
+    }
+    /**
+     * <pre>
+     * REPLY 才用：使用者裝置的 IANA 時區（例如 Asia/Taipei）。缺這個欄位時雲端用 Asia/Taipei。
+     * </pre>
+     *
+     * <code>string timezone = 7 [json_name = "timezone"];</code>
+     * @return The bytes for timezone.
+     */
+    public com.google.protobuf.ByteString
+        getTimezoneBytes() {
+      java.lang.Object ref = timezone_;
+      if (ref instanceof String) {
+        com.google.protobuf.ByteString b = 
+            com.google.protobuf.ByteString.copyFromUtf8(
+                (java.lang.String) ref);
+        timezone_ = b;
+        return b;
+      } else {
+        return (com.google.protobuf.ByteString) ref;
+      }
+    }
+    /**
+     * <pre>
+     * REPLY 才用：使用者裝置的 IANA 時區（例如 Asia/Taipei）。缺這個欄位時雲端用 Asia/Taipei。
+     * </pre>
+     *
+     * <code>string timezone = 7 [json_name = "timezone"];</code>
+     * @param value The timezone to set.
+     * @return This builder for chaining.
+     */
+    public Builder setTimezone(
+        java.lang.String value) {
+      if (value == null) { throw new NullPointerException(); }
+      timezone_ = value;
+      bitField0_ |= 0x00000040;
+      onChanged();
+      return this;
+    }
+    /**
+     * <pre>
+     * REPLY 才用：使用者裝置的 IANA 時區（例如 Asia/Taipei）。缺這個欄位時雲端用 Asia/Taipei。
+     * </pre>
+     *
+     * <code>string timezone = 7 [json_name = "timezone"];</code>
+     * @return This builder for chaining.
+     */
+    public Builder clearTimezone() {
+      timezone_ = getDefaultInstance().getTimezone();
+      bitField0_ = (bitField0_ & ~0x00000040);
+      onChanged();
+      return this;
+    }
+    /**
+     * <pre>
+     * REPLY 才用：使用者裝置的 IANA 時區（例如 Asia/Taipei）。缺這個欄位時雲端用 Asia/Taipei。
+     * </pre>
+     *
+     * <code>string timezone = 7 [json_name = "timezone"];</code>
+     * @param value The bytes for timezone to set.
+     * @return This builder for chaining.
+     */
+    public Builder setTimezoneBytes(
+        com.google.protobuf.ByteString value) {
+      if (value == null) { throw new NullPointerException(); }
+      checkByteStringIsUtf8(value);
+      timezone_ = value;
+      bitField0_ |= 0x00000040;
       onChanged();
       return this;
     }

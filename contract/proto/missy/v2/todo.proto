@@ -66,4 +66,9 @@ message TodoAction {
   google.protobuf.Timestamp snooze_until = 3;
   string reply_text = 4; // REPLY 才用；送出後不進 4 秒佇列（D5O）
   SuppressionReason removal_reason = 5; // 選填；只有 REMOVE 用
+  // REPLY 才用：使用者按下回覆的時間。離線時週五回「這週五前」、週一才送達，
+  // 期限要以按下的時間算；缺這個欄位時雲端用收到的時間。
+  google.protobuf.Timestamp replied_at = 6;
+  // REPLY 才用：使用者裝置的 IANA 時區（例如 Asia/Taipei）。缺這個欄位時雲端用 Asia/Taipei。
+  string timezone = 7;
 }
