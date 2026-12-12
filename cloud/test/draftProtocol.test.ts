@@ -78,6 +78,62 @@ describe("會後草稿協定：逐項收與行號查表", () => {
     expect(sourceRefsFromLineNumbers([2, 1, 2], LINES)).toHaveLength(1);
   });
 
+  it("同一個 channel 只留第一封，未知 channel 整封丟掉", () => {
+    const result = materializeDraftPlanWithDiagnostics(
+      draft({
+        letters: [
+          { channel: "email", subject: "第一封", paragraphs: [{ text: "第一封內容" }] },
+          { channel: "email", subject: "第二封", paragraphs: [{ text: "第二封內容" }] },
+          { channel: "line", subject: "", paragraphs: [{ text: "LINE 內容" }] },
+          { channel: "carrier-pigeon", subject: "未知", paragraphs: [{ text: "未知內容" }] },
+        ],
+      }),
+      LINES,
+      "Asia/Taipei",
+    );
+
+    expect(result.plan?.letters.map((letter) => letter.subject)).toEqual(["第一封", ""]);
+    expect(result.plan?.letters[0]?.paragraphs[0]?.text).toBe("第一封內容");
+    expect(result.dropped).toContainEqual({ kind: "letter", reason: "duplicate_channel" });
+    expect(result.dropped).toContainEqual({ kind: "letter", reason: "unknown_channel" });
+  });
+
+  it("待查 reason 空白就丟掉那一題，所有指向它的連結一併消失", () => {
+    const result = materializeDraftPlanWithDiagnostics(
+      draft({
+        pending: [
+          { key: "blank_reason", reason: "   " },
+          { key: "real_reason", reason: "還沒確認預算" },
+        ],
+        points: [{ text: "有連結", pendingKey: "real_reason" }],
+        letters: [{ channel: "email", subject: "", paragraphs: [{ text: "段落", pendingKey: "blank_reason" }] }],
+        meddic: [{ facet: "E", status: "evidence", point: "證據", pendingKey: "blank_reason" }],
+      }),
+      LINES,
+      "Asia/Taipei",
+    );
+
+    expect(result.plan?.pending.map((item) => item.questionKey)).toEqual(["real_reason"]);
+    expect(result.plan?.summary.points[0]?.pendingKey).toBe("real_reason");
+    expect(result.plan?.letters[0]?.paragraphs[0]?.pendingKey).toBeUndefined();
+    expect(result.plan?.evidence[0]?.pendingKey).toBeUndefined();
+    expect(result.dropped).toContainEqual({ kind: "pending", reason: "missing_reason" });
+  });
+
+  it("quickReplies 超過 12 字整個丟掉，不截成半句", () => {
+    const result = materializeDraftPlanWithDiagnostics(
+      draft({
+        todos: [
+          { text: "回覆期限", quickReplies: ["這週五前", "123456789012", "1234567890123"] },
+        ],
+      }),
+      LINES,
+      "Asia/Taipei",
+    );
+    expect(result.plan?.todos[0]?.quickReplies).toEqual(["這週五前", "123456789012"]);
+    expect(result.dropped).toContainEqual({ kind: "quick_reply", reason: "too_long" });
+  });
+
   it("時間碼：未滿一小時 mm:ss，滿一小時 h:mm:ss；空講者補「講者」", () => {
     expect(formatTimecode(5_000)).toBe("00:05");
     expect(formatTimecode(3_600_000)).toBe("1:00:00");

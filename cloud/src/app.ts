@@ -12,7 +12,7 @@ import { SegmentState } from "../../contract/gen/ts/missy/v2/transcription_pb.js
 import { base64UrlDecode, contextFrom, requireBearerToken, signSessionToken, verifySessionToken } from "./auth";
 import type { WorkspaceContext } from "./auth";
 import { DIRECTORY_OBJECT_NAME } from "./directory-do";
-import { compileDraftLines, estimateDraftTokens } from "./draftProtocol";
+import { compileDraftLines, estimateDraftTokens, estimateTextTokens } from "./draftProtocol";
 import { Ephemeral } from "./ephemeral";
 import { DEFAULT_AUDIO_MINUTES_PER_DAY, DEFAULT_LLM_TOKENS_PER_DAY, positiveInt, type Env } from "./env";
 import { ApiError, errorBody, toApiError, type ErrorClass } from "./errors";
@@ -162,11 +162,6 @@ async function bodyText(c: Context<AppEnv>): Promise<string> {
   const raw = await c.req.text();
   if (raw.trim().length === 0) throw ApiError.badRequest("請求本文是空的");
   return raw;
-}
-
-/** 粗略 token 估算：假 LLM 不需要精準，配額熔斷只需要穩定、非負的數字。 */
-function estimateTokens(text: string): number {
-  return Math.ceil(text.length / 4) + 800;
 }
 
 /** 不信任客戶端的 start／end：先依位元組數預留可證上界，取回後再用實際長度結算。 */
@@ -466,7 +461,9 @@ export function createApp(overrides: Partial<AppDeps> = {}): Hono<AppEnv> {
     // 用錄音派生的穩定品牌鍵；每場錄音各自一個，重試得到同一個值。
     const brandId = request.brandId === "" ? brandIdFor(recordingId) : BrandId.parse(request.brandId);
     if (!brandId) throw ApiError.badRequest("brandId 格式不正確");
-    if (request.transcript.length === 0) throw ApiError.badRequest("缺少逐字稿");
+    if (request.transcript.length === 0 || request.transcript.every((segment) => segment.text.trim().length === 0)) {
+      throw ApiError.badRequest("缺少逐字稿");
+    }
     if (request.startedAt === undefined || request.timezone.trim().length === 0) {
       throw ApiError.badRequest("缺少會議時間或時區");
     }
@@ -562,7 +559,8 @@ export function createApp(overrides: Partial<AppDeps> = {}): Hono<AppEnv> {
     const stub = durableObject(c);
     const snapshot = await stub.readLetterField(ctx, letterId, field, paragraphIndex);
     const providers = providersFor(c.env);
-    await spendQuota(c, { audioMs: 0, tokens: estimateTokens(snapshot.originalText) });
+    const reservedTokens = estimateTextTokens(snapshot.originalText);
+    const reservedDay = await spendQuota(c, { audioMs: 0, tokens: reservedTokens });
 
     const rewritten = await providers.llm.rewrite({
       workspaceId: ctx.workspaceId,
@@ -572,6 +570,7 @@ export function createApp(overrides: Partial<AppDeps> = {}): Hono<AppEnv> {
       originalText: snapshot.originalText,
       ask,
     });
+    await settleTokenQuota(c, reservedDay, reservedTokens, rewritten.ok ? (rewritten.usage?.totalTokens ?? null) : null);
     if (!rewritten.ok) throw mapSummarizeFailure(rewritten.failure);
 
     const suggestion = await stub.createSuggestion(ctx, {

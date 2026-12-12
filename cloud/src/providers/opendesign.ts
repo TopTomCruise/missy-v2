@@ -1,5 +1,3 @@
-import { FacetEvidenceStatus } from "../../../contract/gen/ts/missy/v2/meddic_pb.js";
-import { LetterChannel } from "../../../contract/gen/ts/missy/v2/letter_pb.js";
 import { SummarizeFailure } from "../../../contract/gen/ts/missy/v2/summarization_pb.js";
 import { RewriteAsk } from "../../../contract/gen/ts/missy/v2/suggestion_pb.js";
 import {
@@ -7,7 +5,6 @@ import {
   buildDraftUserMessage,
   materializeDraftPlan,
   type DraftTranscriptLine,
-  type DraftPlan as ProtocolDraftPlan,
   type TokenUsage,
 } from "../draftProtocol";
 import type { DraftPlan, LlmClient, LlmResult } from "./llm";
@@ -26,10 +23,8 @@ export interface OpendesignOptions {
   readonly fetch?: typeof fetch;
   /** 串流卡住多久沒有任何位元組就放棄（預設 30 秒）。 */
   readonly idleTimeoutMs?: number;
-  /** 單次串流總上限（預設 240 秒；27 分鐘的會議約 67 秒）。 */
+  /** 整個 draft／rewrite（含重試）共用的總上限（預設 240 秒）。 */
   readonly totalTimeoutMs?: number;
-  /** 舊版單次逾時名稱；保留給既有注入，對應 totalTimeoutMs。 */
-  readonly timeoutMs?: number;
   /** 總嘗試次數（預設 2）；解析失敗或網路中斷才重做，400／422 不重做。 */
   readonly attempts?: number;
   readonly retryDelayMs?: number;
@@ -78,22 +73,6 @@ function sleep(ms: number): Promise<void> {
   return ms <= 0 ? Promise.resolve() : new Promise((resolve) => setTimeout(resolve, ms));
 }
 
-/** 把模型輸出的字串通道／狀態換成契約 enum；內容本身已在 draftProtocol 逐項整理。 */
-function toLlmPlan(plan: ProtocolDraftPlan | null): DraftPlan | null {
-  if (plan === null) return null;
-  return {
-    ...plan,
-    letters: plan.letters.map((letter) => ({
-      ...letter,
-      channel: letter.channel === "line" ? LetterChannel.LINE : LetterChannel.EMAIL,
-    })),
-    evidence: plan.evidence.map((evidence) => ({
-      ...evidence,
-      status: evidence.status === "pending" ? FacetEvidenceStatus.PENDING : FacetEvidenceStatus.EVIDENCE,
-    })),
-  };
-}
-
 export function createOpendesignLlmClient(endpoint: ZdrEndpoint, options: OpendesignOptions): LlmClient {
   if (endpoint.kind !== "llm") throw new Error("LLM client 只能用 kind=llm 的 ZDR endpoint 建構");
   if (options.apiKey.length === 0) throw new Error("opendesign client 缺少 OPENDESIGN_API_KEY");
@@ -104,12 +83,12 @@ export function createOpendesignLlmClient(endpoint: ZdrEndpoint, options: Opende
     "content-type": "application/json",
   };
   const idleTimeoutMs = Math.max(1, options.idleTimeoutMs ?? 30_000);
-  const totalTimeoutMs = Math.max(1, options.totalTimeoutMs ?? options.timeoutMs ?? 240_000);
+  const totalTimeoutMs = Math.max(1, options.totalTimeoutMs ?? 240_000);
   const attempts = Math.max(1, Math.min(3, Math.trunc(options.attempts ?? 2)));
   const retryDelayMs = Math.max(0, options.retryDelayMs ?? 500);
 
-  /** 一次 SSE 呼叫；任何位元組進來就重設 idle timer，總時間仍有硬上限。 */
-  async function streamOnce(system: string, user: string): Promise<StreamAttempt> {
+  /** 一次 SSE 呼叫；送出請求就開始算 idle，headers 到與每個 chunk 都重設，總時間由呼叫端給。 */
+  async function streamOnce(system: string, user: string, totalMs: number): Promise<StreamAttempt> {
     const body = {
       model: endpoint.model,
       messages: [
@@ -125,12 +104,13 @@ export function createOpendesignLlmClient(endpoint: ZdrEndpoint, options: Opende
     const controller = new AbortController();
     let idleTimer: ReturnType<typeof setTimeout> | undefined;
     let totalTimer: ReturnType<typeof setTimeout> | undefined;
+    const idleBudget = Math.max(1, Math.min(idleTimeoutMs, totalMs));
     const armIdle = (): void => {
       if (idleTimer !== undefined) clearTimeout(idleTimer);
-      idleTimer = setTimeout(() => controller.abort(), idleTimeoutMs);
+      idleTimer = setTimeout(() => controller.abort(), idleBudget);
     };
     armIdle();
-    totalTimer = setTimeout(() => controller.abort(), totalTimeoutMs);
+    totalTimer = setTimeout(() => controller.abort(), Math.max(1, totalMs));
     try {
       const response = await fetchImpl(`${base}/chat/completions`, {
         method: "POST",
@@ -152,7 +132,7 @@ export function createOpendesignLlmClient(endpoint: ZdrEndpoint, options: Opende
         return { ok: false, failure: "retryable" };
       }
       if (response.body === null) return { ok: false, failure: "retryable" };
-      // headers 到了才開始算「沒有位元組」的 30 秒；上游排隊時間由總上限管。
+      // headers 到達也算一次進展；之後每個 chunk 都會重設。
       armIdle();
 
       const reader = response.body.getReader();
@@ -234,18 +214,22 @@ export function createOpendesignLlmClient(endpoint: ZdrEndpoint, options: Opende
     user: string,
     accept: (value: unknown) => T | null,
   ): Promise<LlmResult<T>> {
+    // 重試共用同一個 deadline；手機只有 300 秒，不能每次嘗試各拿 240 秒。
+    const deadlineAt = Date.now() + totalTimeoutMs;
+    const remaining = (): number => deadlineAt - Date.now();
     for (let attempt = 1; attempt <= attempts; attempt++) {
-      const streamed = await streamOnce(system, user);
+      if (remaining() <= 0) break;
+      const streamed = await streamOnce(system, user, remaining());
       if (!streamed.ok) {
         if (streamed.failure === "input_rejected") return { ok: false, failure: SummarizeFailure.INPUT_REJECTED };
-        if (attempt < attempts) await sleep(retryDelayMs * attempt);
+        if (attempt < attempts && remaining() > 0) await sleep(Math.min(retryDelayMs * attempt, remaining()));
         continue;
       }
       let parsed: unknown;
       try {
         parsed = JSON.parse(streamed.value.content) as unknown;
       } catch {
-        if (attempt < attempts) await sleep(retryDelayMs * attempt);
+        if (attempt < attempts && remaining() > 0) await sleep(Math.min(retryDelayMs * attempt, remaining()));
         continue;
       }
       const value = accept(parsed);
@@ -256,7 +240,7 @@ export function createOpendesignLlmClient(endpoint: ZdrEndpoint, options: Opende
           ...(streamed.value.usage === undefined ? {} : { usage: streamed.value.usage }),
         };
       }
-      if (attempt < attempts) await sleep(retryDelayMs * attempt);
+      if (attempt < attempts && remaining() > 0) await sleep(Math.min(retryDelayMs * attempt, remaining()));
     }
     return { ok: false, failure: SummarizeFailure.UPSTREAM_UNAVAILABLE };
   }
@@ -265,7 +249,7 @@ export function createOpendesignLlmClient(endpoint: ZdrEndpoint, options: Opende
     async draft(request) {
       const lines: readonly DraftTranscriptLine[] = request.transcript.use((value) => value);
       const user = buildDraftUserMessage(lines, { startedAt: request.startedAt, timezone: request.timezone });
-      return complete(DRAFT_SYSTEM, user, (raw) => toLlmPlan(materializeDraftPlan(raw, lines, request.timezone)));
+      return complete(DRAFT_SYSTEM, user, (raw) => materializeDraftPlan(raw, lines, request.timezone));
     },
     async rewrite(request) {
       const ask =

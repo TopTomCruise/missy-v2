@@ -10,6 +10,7 @@ import {
   draftRequestJson,
   makeApp,
   pendingByKey,
+  quotaUsage,
   resetGlobalUsage,
   storageContains,
   tokenFor,
@@ -80,8 +81,16 @@ describe("會後草稿", () => {
   it("模型不能把 MEDDIC 證據寫成 user／confirmed", async () => {
     const plan = structuredClone(FIXED_DRAFT_PLAN) as Mutable<DraftPlan>;
     plan.evidence.push(
-      { facetKey: "D1", status: FacetEvidenceStatus.USER, point: "應該是使用者補的" },
-      { facetKey: "C", status: FacetEvidenceStatus.CONFIRMED, point: "應該是確認過的" },
+      {
+        facetKey: "D1",
+        status: FacetEvidenceStatus.USER as unknown as DraftPlan["evidence"][number]["status"],
+        point: "應該是使用者補的",
+      },
+      {
+        facetKey: "C",
+        status: FacetEvidenceStatus.CONFIRMED as unknown as DraftPlan["evidence"][number]["status"],
+        point: "應該是確認過的",
+      },
     );
     const app = makeApp({ providers: createFakeProviders({ llm: { plan } }) });
     const token = await tokenFor(uniqueWorkspace());
@@ -274,6 +283,51 @@ describe("會後草稿", () => {
     expect(secondAfter.body.brandFacts).toHaveLength(1);
     expect(secondAfter.body.brandFacts[0]?.brandId).toBe("brand_unspecified_b");
     expect(secondAfter.body.brandFacts[0]?.text).toBe("第二場才有的品牌事實");
+  });
+
+  it("同一 channel 的第二封信不會撞主鍵，DO 只寫第一封", async () => {
+    const plan = structuredClone(FIXED_DRAFT_PLAN) as Mutable<DraftPlan>;
+    const first = plan.letters[0];
+    if (first === undefined) throw new Error("固定草稿缺少第一封");
+    plan.letters = [first, { ...first, subject: "第二封 email 不該寫入" }, ...plan.letters.slice(1)];
+    const app = makeApp({ providers: createFakeProviders({ llm: { plan } }) });
+    const token = await tokenFor(uniqueWorkspace());
+
+    const result = await call<DraftJson>(app, "POST", `/v1/recordings/${RECORDING}/draft`, {
+      token,
+      json: draftRequestJson("逐字稿", BRAND_QINGHE, { durationMs: 1, segmentCount: 1 }),
+    });
+
+    expect(result.status).toBe(201);
+    expect(result.body.letters.filter((letter) => letter.channel === "LETTER_CHANNEL_EMAIL")).toHaveLength(1);
+    expect(result.body.letters.find((letter) => letter.channel === "LETTER_CHANNEL_EMAIL")?.subject).toBe(first.subject);
+  });
+
+  it("全部逐字稿行都是空白：400、不呼叫模型、不扣額度", async () => {
+    let calls = 0;
+    const providers = createFakeProviders();
+    const app = makeApp({
+      providers: {
+        stt: providers.stt,
+        llm: {
+          async draft() {
+            calls += 1;
+            return { ok: true, value: FIXED_DRAFT_PLAN };
+          },
+          rewrite: providers.llm.rewrite,
+        },
+      },
+    });
+    const token = await tokenFor(uniqueWorkspace());
+    const result = await call<{ error: { code: string } }>(app, "POST", `/v1/recordings/${RECORDING}/draft`, {
+      token,
+      json: draftRequestJson("   \n  ", BRAND_QINGHE, { durationMs: 1, segmentCount: 1 }),
+    });
+
+    expect(result.status).toBe(400);
+    expect(result.body.error.code).toBe("bad_request");
+    expect(calls).toBe(0);
+    expect((await quotaUsage()).tokens).toBe(0);
   });
 
   it("LLM 失敗回 502 且不留半份草稿", async () => {

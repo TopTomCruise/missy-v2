@@ -644,8 +644,13 @@ export class WorkspaceDO extends DurableObject<Env> {
           1,
         );
       });
+      const seenLetterChannels = new Set<unknown>();
       for (const letter of input.plan.letters) {
-        const channel = letter.channel === LetterChannel.LINE ? "line" : "email";
+        // 契約的 letter_id 由 channel 決定；同一 channel 的第二封不進 INSERT，避免整份草稿 500。
+        if (seenLetterChannels.has(letter.channel)) continue;
+        seenLetterChannels.add(letter.channel);
+        const channel = letter.channel;
+        const channelValue = channel === "line" ? LetterChannel.LINE : LetterChannel.EMAIL;
         const to = (letter.to ?? []).map((recipient) => create(RecipientSchema, { name: recipient.name, email: recipient.email }));
         const cc = (letter.cc ?? []).map((recipient) => create(RecipientSchema, { name: recipient.name, email: recipient.email }));
         const bcc = (letter.bcc ?? []).map((recipient) => create(RecipientSchema, { name: recipient.name, email: recipient.email }));
@@ -670,7 +675,7 @@ export class WorkspaceDO extends DurableObject<Env> {
            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
           letterIdFor(draftId, channel),
           draftId,
-          letter.channel,
+          channelValue,
           letter.subject,
           1,
           recipientsJson(to),
@@ -683,7 +688,8 @@ export class WorkspaceDO extends DurableObject<Env> {
       }
       input.plan.evidence.forEach((item, index) => {
         // 防線：就算供應商繞過 parser 直接回傳 USER／CONFIRMED，也不能寫進 evidence。
-        if (item.status !== FacetEvidenceStatus.EVIDENCE && item.status !== FacetEvidenceStatus.PENDING) return;
+        const status = item.status as string;
+        if (status !== "evidence" && status !== "pending") return;
         const refs = (item.sourceRefs ?? []).map((ref) => sourceRef(ref));
         this.sql().exec(
           `INSERT INTO evidence (evidence_id, draft_id, facet_key, status, point, source_refs_json, pending_id, revision,
@@ -692,7 +698,7 @@ export class WorkspaceDO extends DurableObject<Env> {
           evidenceIdFor(draftId, item.facetKey, index),
           draftId,
           item.facetKey,
-          item.status,
+          status === "pending" ? FacetEvidenceStatus.PENDING : FacetEvidenceStatus.EVIDENCE,
           item.point,
           JSON.stringify(refs.filter((ref): ref is LocalSourceRef => ref !== undefined).map((ref) => toJson(LocalSourceRefSchema, ref))),
           pendingRef(item.pendingKey),

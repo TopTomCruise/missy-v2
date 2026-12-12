@@ -1,11 +1,25 @@
 import type { Ephemeral } from "../ephemeral";
-import type { DraftTranscriptLine, TokenUsage } from "../draftProtocol";
+import type { DraftPlan, DraftTranscriptLine, PlanAttachment, PlanRecipient, TokenUsage } from "../draftProtocol";
+import { MEDDIC_FRAMEWORK } from "../draftProtocol";
 import type { BrandId, WorkspaceId } from "../ids";
-import { FacetEvidenceStatus } from "../../../contract/gen/ts/missy/v2/meddic_pb.js";
-import { LetterChannel } from "../../../contract/gen/ts/missy/v2/letter_pb.js";
 import { SummarizeFailure } from "../../../contract/gen/ts/missy/v2/summarization_pb.js";
 import { RewriteAsk } from "../../../contract/gen/ts/missy/v2/suggestion_pb.js";
 import type { ZdrEndpoint } from "./zdr";
+
+export type {
+  DraftPlan,
+  PlanAttachment,
+  PlanEvidence,
+  PlanFramework,
+  PlanFrameworkFacet,
+  PlanLetter,
+  PlanParagraph,
+  PlanPending,
+  PlanRecipient,
+  PlanSourceRef,
+  PlanSummaryPoint,
+  PlanTodo,
+} from "../draftProtocol";
 
 /**
  * 模型只被允許提出「內容」：文字、時間碼範圍、短摘錄。
@@ -15,90 +29,6 @@ import type { ZdrEndpoint } from "./zdr";
  */
 /** 摘要與 MEDDIC 只保留一句短摘錄；待辦與待查的引用不帶摘錄（local_source.proto）。 */
 export { MAX_SOURCE_EXCERPT_CHARS } from "../draftProtocol";
-
-export interface PlanSourceRef {
-  readonly startMs: number;
-  readonly endMs: number;
-  /** 契約允許保留的一句短摘錄（Q3）；完整逐字稿不落雲端。 */
-  readonly excerpt: string;
-}
-
-export interface PlanSummaryPoint {
-  readonly text: string;
-  readonly pendingKey?: string;
-  readonly sourceRef?: PlanSourceRef;
-}
-
-export interface PlanPending {
-  readonly questionKey: string;
-  readonly reason: string;
-  readonly nearest?: PlanSourceRef;
-}
-
-export interface PlanTodo {
-  readonly text: string;
-  readonly dueDate?: string;
-  readonly dueAt?: string;
-  readonly quickReplies?: readonly string[];
-  readonly acceptsInput?: boolean;
-  readonly sourceRef?: PlanSourceRef;
-}
-
-export interface PlanParagraph {
-  readonly text: string;
-  readonly pendingKey?: string;
-}
-
-export interface PlanAttachment {
-  readonly attachmentId: string;
-  readonly fileName: string;
-  readonly sizeBytes: number;
-}
-
-export interface PlanRecipient {
-  readonly name: string;
-  readonly email: string;
-}
-
-export interface PlanLetter {
-  readonly channel: LetterChannel.EMAIL | LetterChannel.LINE;
-  readonly subject: string;
-  readonly paragraphs: readonly PlanParagraph[];
-  readonly to?: readonly PlanRecipient[];
-  readonly cc?: readonly PlanRecipient[];
-  readonly bcc?: readonly PlanRecipient[];
-  readonly attachments?: readonly PlanAttachment[];
-}
-
-export interface PlanEvidence {
-  readonly facetKey: string;
-  readonly status: FacetEvidenceStatus;
-  readonly point: string;
-  readonly pendingKey?: string;
-  readonly sourceRefs?: readonly PlanSourceRef[];
-}
-
-export interface PlanFrameworkFacet {
-  readonly key: string;
-  readonly label: string;
-  readonly order: number;
-}
-
-export interface PlanFramework {
-  readonly frameworkId: string;
-  readonly name: string;
-  readonly version: number;
-  readonly facets: readonly PlanFrameworkFacet[];
-}
-
-export interface DraftPlan {
-  readonly summary: { readonly conclusion: string; readonly points: readonly PlanSummaryPoint[] };
-  readonly pending: readonly PlanPending[];
-  readonly todos: readonly PlanTodo[];
-  readonly letters: readonly PlanLetter[];
-  readonly framework: PlanFramework;
-  readonly evidence: readonly PlanEvidence[];
-}
 
 export type LlmResult<T> =
   | { readonly ok: true; readonly value: T; readonly usage?: TokenUsage }
@@ -142,15 +72,6 @@ export interface FakeLlmOptions {
   readonly plan?: DraftPlan;
   readonly rewrite?: (request: RewriteRequest) => RewriteProposal | SummarizeFailure;
 }
-
-const MEDDIC_FACETS: readonly PlanFrameworkFacet[] = [
-  { key: "M", label: "量化指標", order: 1 },
-  { key: "E", label: "經濟決策者", order: 2 },
-  { key: "D1", label: "決策標準", order: 3 },
-  { key: "D2", label: "決策流程", order: 4 },
-  { key: "I", label: "識別痛點", order: 5 },
-  { key: "C", label: "擁護者", order: 6 },
-];
 
 /**
  * 固定輸出：晴禾選品門市 POS 導入的會後草稿。
@@ -201,7 +122,7 @@ export const FIXED_DRAFT_PLAN: DraftPlan = {
   ],
   letters: [
     {
-      channel: LetterChannel.EMAIL,
+      channel: "email",
       subject: "今日門市導入訪談重點與下週三對齊",
       to: [{ name: "林經理", email: "lin@qinghe.example" }],
       paragraphs: [
@@ -213,7 +134,7 @@ export const FIXED_DRAFT_PLAN: DraftPlan = {
       attachments: [{ attachmentId: "att_pos_fields", fileName: "POS欄位對照表.xlsx", sizeBytes: 49152 }],
     },
     {
-      channel: LetterChannel.LINE,
+      channel: "line",
       subject: "",
       paragraphs: [
         { text: "林經理好，今天聊到的三點整理如下。" },
@@ -221,18 +142,18 @@ export const FIXED_DRAFT_PLAN: DraftPlan = {
       ],
     },
   ],
-  framework: { frameworkId: "meddic", name: "MEDDIC", version: 2, facets: MEDDIC_FACETS },
+  framework: MEDDIC_FRAMEWORK,
   evidence: [
     {
       facetKey: "E",
-      status: FacetEvidenceStatus.EVIDENCE,
+      status: "evidence",
       point: "總部就能簽，但沒說是誰",
       pendingKey: "budget_owner",
       sourceRefs: [{ startMs: 258000, endMs: 266000, excerpt: "總部這邊就能簽" }],
     },
     {
       facetKey: "M",
-      status: FacetEvidenceStatus.PENDING,
+      status: "pending",
       point: "量化目標待補",
       pendingKey: "quant_target",
     },

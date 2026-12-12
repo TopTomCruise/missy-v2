@@ -5,6 +5,7 @@ import { TranscriptionFailure } from "../../../contract/gen/ts/missy/v2/transcri
 import { logUpstreamCleanup } from "../log";
 import { readJson, record, stringField, upstreamFetch, type RetryPolicy } from "./http";
 import { createSonioxCleanupClient, type CleanupResource, type CleanupState } from "./soniox-cleanup";
+import { toTaiwanTraditional } from "./opencc";
 import type { ZdrEndpoint } from "./zdr";
 
 /** 供應商拿到上游 id 就登記、刪除成功才銷帳；由 app 接到 WorkspaceDO。 */
@@ -347,6 +348,11 @@ export function createSonioxSttClient(endpoint: ZdrEndpoint, options: SonioxOpti
                   typeof reported === "number" && Number.isFinite(reported) && reported >= 0 ? Math.round(reported) : null;
               }
               if (text === null) failure = TranscriptionFailure.UPSTREAM_UNAVAILABLE;
+              else {
+                // 逐字稿行與全文都在回手機前轉正體；時間碼與講者不動。
+                text = toTaiwanTraditional(text);
+                segments = segments.map((segment) => ({ ...segment, text: toTaiwanTraditional(segment.text) }));
+              }
             }
           }
         }

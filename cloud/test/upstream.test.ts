@@ -1,7 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
 
-import { FacetEvidenceStatus } from "../../contract/gen/ts/missy/v2/meddic_pb.js";
-import { LetterChannel } from "../../contract/gen/ts/missy/v2/letter_pb.js";
 import { SummarizeFailure } from "../../contract/gen/ts/missy/v2/summarization_pb.js";
 import { TranscriptionFailure } from "../../contract/gen/ts/missy/v2/transcription_pb.js";
 import { Ephemeral } from "../src/ephemeral";
@@ -57,15 +55,9 @@ function modelPlanJson(): string {
     summary: FIXED_DRAFT_PLAN.summary,
     pending: FIXED_DRAFT_PLAN.pending,
     todos: FIXED_DRAFT_PLAN.todos,
-    letters: FIXED_DRAFT_PLAN.letters.map((letter) => ({
-      ...letter,
-      channel: letter.channel === LetterChannel.LINE ? "line" : "email",
-    })),
+    letters: FIXED_DRAFT_PLAN.letters,
     framework: FIXED_DRAFT_PLAN.framework,
-    evidence: FIXED_DRAFT_PLAN.evidence.map((item) => ({
-      ...item,
-      status: item.status === FacetEvidenceStatus.EVIDENCE ? "evidence" : "pending",
-    })),
+    evidence: FIXED_DRAFT_PLAN.evidence,
   };
   return JSON.stringify(plan);
 }
@@ -117,6 +109,42 @@ describe("Soniox stt-async-v6", () => {
     if (result.ok) {
       expect(result.cleanup).toEqual({ transcription: "deleted", file: "deleted", attempts: 2, pendingTranscriptionId: null, pendingFileId: null });
     }
+  });
+
+  it("Soniox 的簡體逐字稿在回手機前轉成台灣正體，時間碼與講者不變", async () => {
+    const tokens = [
+      { text: "头发 ", start_ms: 0, end_ms: 1_000, speaker: 1 },
+      { text: "发票 ", start_ms: 1_000, end_ms: 2_000, speaker: 1 },
+      { text: "然后 皇后 里面 公里 无印良品 91APP", start_ms: 2_000, end_ms: 5_000, speaker: 2 },
+    ];
+    const upstream = fakeUpstream((request) => {
+      if (request.method === "GET" && request.path === "/v1/transcriptions/tr_abc/transcript") {
+        return { json: { text: "头发 发票 然后 皇后 里面 公里 无印良品 91APP", tokens } };
+      }
+      return sonioxReplies()(request);
+    });
+    const client = createSonioxSttClient(endpointOf("stt"), {
+      apiKey: API_KEY,
+      fetch: upstream.fetch,
+      pollIntervalMs: 1,
+      retryDelayMs: 1,
+    });
+
+    const result = await client.transcribe(sttInput(["無印良品", "91APP"]));
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    // cn→tw 只做字形；已是正體、英文與品牌名不動。whole-line 轉換讓一對多字選對。
+    expect(result.text.use((value) => value)).toBe("頭髮 發票 然後 皇后 裡面 公里 無印良品 91APP");
+    const segments = result.segments.use((value) => value);
+    expect(segments.map((segment) => segment.text)).toEqual([
+      "頭髮 發票",
+      "然後 皇后 裡面 公里 無印良品 91APP",
+    ]);
+    expect(segments.map((segment) => segment.speakerLabel)).toEqual(["講者 1", "講者 2"]);
+    expect(segments.map((segment) => [segment.startMs, segment.endMs])).toEqual([
+      [0, 2_000],
+      [2_000, 5_000],
+    ]);
   });
 
   it("第一次刪轉寫失敗會重試成功，刪檔照樣執行", async () => {
@@ -274,7 +302,10 @@ function draftInput(transcript = "林經理：總部這邊就能簽。我們希�
   };
 }
 
-function llmClient(fetchImpl: typeof fetch, overrides: { readonly attempts?: number; readonly idleTimeoutMs?: number } = {}) {
+function llmClient(
+  fetchImpl: typeof fetch,
+  overrides: { readonly attempts?: number; readonly idleTimeoutMs?: number; readonly totalTimeoutMs?: number } = {},
+) {
   return createOpendesignLlmClient(endpointOf("llm"), {
     apiKey: API_KEY,
     fetch: fetchImpl,
@@ -336,6 +367,19 @@ describe("opendesign deepseek-v4.1-flash（串流）", () => {
     const result = await llmClient(upstream.fetch, { attempts: 2, idleTimeoutMs: 20 }).draft(draftInput());
 
     expect(upstream.requests.length).toBe(2);
+    expect(result.ok).toBe(false);
+    if (!result.ok) expect(result.failure).toBe(SummarizeFailure.UPSTREAM_UNAVAILABLE);
+  });
+
+  it("重試共用一個總時限：第一次就用完 240 秒就不再重試", async () => {
+    const upstream = fakeUpstream(() => ({ sse: [`data: ${JSON.stringify({ choices: [{ delta: { content: '{"summary"' } }] })}\n\n`], stall: true }));
+    const result = await llmClient(upstream.fetch, {
+      attempts: 2,
+      totalTimeoutMs: 20,
+      idleTimeoutMs: 1_000,
+    }).draft(draftInput());
+
+    expect(upstream.requests.length).toBe(1);
     expect(result.ok).toBe(false);
     if (!result.ok) expect(result.failure).toBe(SummarizeFailure.UPSTREAM_UNAVAILABLE);
   });

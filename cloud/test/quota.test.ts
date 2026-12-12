@@ -11,8 +11,10 @@ import { fakeUpstream, type FakeReply, type RecordedRequest } from "./fake-upstr
 import {
   BRAND_QINGHE,
   call,
+  createDraft,
   DEVICE_A,
   draftRequestJson,
+  letterOfChannel,
   makeApp,
   quotaDays,
   quotaUsage,
@@ -165,6 +167,46 @@ describe("全域每日上限（不是每 workspace）", () => {
     expect(days).toHaveLength(1);
     expect(days[0]?.day).toBe("2026-12-11");
     expect(days[0]?.tokens).toBe(3);
+  });
+
+  it("rewrite 也用上游 usage 結算，不再固定只留舊估算", async () => {
+    await resetGlobalUsage();
+    const app = makeApp({
+      providers: createFakeProviders({
+        llm: { usage: { promptTokens: 1, completionTokens: 2, totalTokens: 3 } },
+      }),
+    });
+    const token = await tokenFor(uniqueWorkspace());
+    const draft = await createDraft(app, token, "rec_rewrite_usage");
+    await resetGlobalUsage();
+    const letter = letterOfChannel(draft, "EMAIL");
+
+    const response = await call(app, "POST", `/v1/letters/${letter.letterId}/rewrite`, {
+      token,
+      json: { field: "subject", ask: "shorter" },
+    });
+
+    expect(response.status).toBe(201);
+    expect((await quotaUsage()).tokens).toBe(3);
+  });
+
+  it("rewrite 用 0.7 token／字＋10k 預留，超過上限先回 429", async () => {
+    const app = makeApp();
+    const token = await tokenFor(uniqueWorkspace());
+    const draft = await createDraft(app, token, "rec_rewrite_reserve");
+    await resetGlobalUsage();
+    const letter = letterOfChannel(draft, "EMAIL");
+
+    const blocked = await call<{ error: { code: string; details: { kind: string } } }>(
+      app,
+      "POST",
+      `/v1/letters/${letter.letterId}/rewrite`,
+      { token, bindings: { LLM_TOKENS_PER_DAY: "10000" }, json: { field: "subject", ask: "shorter" } },
+    );
+
+    expect(blocked.status).toBe(429);
+    expect(blocked.body.error.code).toBe("quota_exceeded");
+    expect(blocked.body.error.details.kind).toBe("llm_tokens");
   });
 
   it("跨日重新計算：同一個測試裡換日就換一份額度", async () => {

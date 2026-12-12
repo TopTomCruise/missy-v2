@@ -265,8 +265,12 @@ export function buildDraftUserMessage(lines: readonly DraftTranscriptLine[], mee
 }
 
 /** 配額預留：中文約 0.7 token／字，加上最長輸出的 10k 餘裕。 */
+export function estimateTextTokens(text: string): number {
+  return Math.ceil(text.length * 0.7) + 10_000;
+}
+
 export function estimateDraftTokens(lines: readonly DraftTranscriptLine[], meeting: DraftMeeting): number {
-  return Math.ceil(buildDraftUserMessage(lines, meeting).length * 0.7) + 10_000;
+  return estimateTextTokens(buildDraftUserMessage(lines, meeting));
 }
 
 /** 模型給的行號只留合法整數，去重、排序後把相鄰行合成一段。 */
@@ -424,7 +428,11 @@ function parsePending(
       continue;
     }
     seen.add(key);
-    const reason = entry === null ? "" : (asText(entry["reason"]) ?? "");
+    const reason = entry === null ? null : asText(entry["reason"]);
+    if (reason === null || reason.length === 0) {
+      dropped.push({ kind: "pending", reason: "missing_reason" });
+      continue;
+    }
     const nearest = entry === null ? undefined : firstRef(entry["lines"], lines);
     pending.push({ questionKey: key, reason, ...(nearest === undefined ? {} : { nearest }) });
   }
@@ -481,7 +489,11 @@ function parseTodos(
       for (const reply of replies) {
         const textValue = asText(reply);
         if (textValue === null || textValue.length === 0) continue;
-        quickReplies.push(clip(textValue, 12));
+        if ([...textValue].length > 12) {
+          dropped.push({ kind: "quick_reply", reason: "too_long" });
+          continue;
+        }
+        quickReplies.push(textValue);
       }
     }
     const sourceRef = entry === null ? undefined : firstRef(entry["lines"], lines);
@@ -504,13 +516,19 @@ function parseLetters(
   const items = asArray(value);
   if (items === null) return [];
   const letters: PlanLetter[] = [];
+  const seenChannels = new Set<PlanLetterKind>();
   for (const item of items) {
     const entry = asObject(item);
     if (entry === null) {
       dropped.push({ kind: "letter", reason: "not_an_object" });
       continue;
     }
-    const channel: PlanLetterKind = entry["channel"] === "line" ? "line" : "email";
+    const channelRaw = asText(entry["channel"]);
+    if (channelRaw !== "email" && channelRaw !== "line") {
+      dropped.push({ kind: "letter", reason: "unknown_channel" });
+      continue;
+    }
+    const channel: PlanLetterKind = channelRaw;
     const subject = asText(entry["subject"]) ?? "";
     const paragraphsRaw = asArray(entry["paragraphs"]);
     const paragraphs: PlanParagraph[] = [];
@@ -531,6 +549,11 @@ function parseLetters(
       dropped.push({ kind: "letter", reason: "no_paragraphs" });
       continue;
     }
+    if (seenChannels.has(channel)) {
+      dropped.push({ kind: "letter", reason: "duplicate_channel" });
+      continue;
+    }
+    seenChannels.add(channel);
     const to = parseRecipients(entry["to"], dropped);
     const cc = parseRecipients(entry["cc"], dropped);
     const bcc = parseRecipients(entry["bcc"], dropped);
