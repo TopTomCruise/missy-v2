@@ -39,8 +39,11 @@ class MutationSender(
         val now = clock.nowMs()
         var sent = 0
         var retryWithBackoff = false
+        // 5xx 只停同一個實體後面的變更（同一實體的版本是串聯的），其他實體照送；斷網才整批停。
+        val stoppedEntities = mutableSetOf<String>()
         for (mutation in vault.mutations()) {
             if (mutation.status != MutationStatus.PENDING) continue
+            if (mutation.entityId in stoppedEntities) continue
             if (mutation.notBefore > now) continue
             val receipt = try {
                 api.sendMutation(mutation)
@@ -50,7 +53,9 @@ class MutationSender(
                 if (error.retryable) {
                     // 失聯或 5xx：同一個 id 原封不動留著重送，最後只會落一筆（伺服器冪等）。
                     retryWithBackoff = true
-                    break
+                    if (error.code == ApiException.CODE_NETWORK) break
+                    stoppedEntities += mutation.entityId
+                    continue
                 }
                 // 4xx：伺服器明確拒絕，重送同一個內容不會成功。保留使用者的輸入，標成被拒絕。
                 vault.rejectMutation(mutation.clientMutationId, error.code)

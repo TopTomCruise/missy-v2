@@ -519,6 +519,14 @@ class Vault(
 
     fun setting(key: String): String? = q.selectSetting(key).executeAsOneOrNull()
 
+    fun setSetting(key: String, value: String) {
+        q.putSetting(key, value)
+    }
+
+    fun clearSetting(key: String) {
+        q.deleteSetting(key)
+    }
+
     fun putProcessing(recordingId: String, phase: String, detail: String) {
         q.putProcessingState(recordingId, phase, detail, clock.nowMs())
     }

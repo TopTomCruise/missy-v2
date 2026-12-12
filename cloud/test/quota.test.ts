@@ -151,6 +151,7 @@ describe("全域每日上限（不是每 workspace）", () => {
             return { ok: true, value: FIXED_DRAFT_PLAN, usage: { promptTokens: 1, completionTokens: 2, totalTokens: 3 } };
           },
           rewrite: providers.llm.rewrite,
+          todoReply: providers.llm.todoReply,
         },
       },
     });
@@ -207,6 +208,84 @@ describe("全域每日上限（不是每 workspace）", () => {
     expect(blocked.status).toBe(429);
     expect(blocked.body.error.code).toBe("quota_exceeded");
     expect(blocked.body.error.details.kind).toBe("llm_tokens");
+  });
+
+  it("待辦回覆也預留與結算，重放不再花額度", async () => {
+    await resetGlobalUsage();
+    const app = makeApp({
+      providers: createFakeProviders({
+        llm: { usage: { promptTokens: 1, completionTokens: 2, totalTokens: 3 } },
+      }),
+    });
+    const workspace = uniqueWorkspace();
+    const token = await tokenFor(workspace);
+    const draft = await createDraft(app, token, "rec_todo_reply_quota");
+    const todo = draft.todos[0];
+    if (!todo) throw new Error("草稿沒有待辦");
+    await resetGlobalUsage();
+    const body = {
+      mutation: {
+        workspace_id: workspace,
+        client_mutation_id: "cm_todo_reply_quota",
+        entity_id: todo.todoId,
+        base_revision: todo.revision,
+      },
+      kind: "TODO_ACTION_KIND_REPLY",
+      reply_text: "2026-12-14",
+    };
+
+    const first = await call(app, "POST", `/v1/todos/${todo.todoId}/actions`, { token, json: body });
+    expect(first.status).toBe(200);
+    expect((await quotaUsage()).tokens).toBe(3);
+    const replay = await call(app, "POST", `/v1/todos/${todo.todoId}/actions`, { token, json: body });
+    expect(replay.status).toBe(200);
+    // 重放先查到回執，不再呼叫模型，也就不能再預留或結算一次。
+    expect((await quotaUsage()).tokens).toBe(3);
+  });
+
+  it("待辦回覆的預留也擋得住：上限不夠就先回 429，不呼叫模型", async () => {
+    await resetGlobalUsage();
+    let calls = 0;
+    const app = makeApp({
+      providers: createFakeProviders({
+        llm: {
+          todoReply: () => {
+            calls += 1;
+            return { dueDate: "2026-12-14" };
+          },
+        },
+      }),
+    });
+    const workspace = uniqueWorkspace();
+    const token = await tokenFor(workspace);
+    const draft = await createDraft(app, token, "rec_todo_reply_quota_block");
+    const todo = draft.todos[0];
+    if (!todo) throw new Error("草稿沒有待辦");
+
+    const blocked = await call<{ error: { code: string; details: { kind: string } } }>(
+      app,
+      "POST",
+      `/v1/todos/${todo.todoId}/actions`,
+      {
+        token,
+        bindings: { LLM_TOKENS_PER_DAY: "10000" },
+        json: {
+          mutation: {
+            workspace_id: workspace,
+            client_mutation_id: "cm_todo_reply_quota_block",
+            entity_id: todo.todoId,
+            base_revision: todo.revision,
+          },
+          kind: "TODO_ACTION_KIND_REPLY",
+          reply_text: "2026-12-14",
+        },
+      },
+    );
+
+    expect(blocked.status).toBe(429);
+    expect(blocked.body.error.code).toBe("quota_exceeded");
+    expect(blocked.body.error.details.kind).toBe("llm_tokens");
+    expect(calls).toBe(0);
   });
 
   it("跨日重新計算：同一個測試裡換日就換一份額度", async () => {

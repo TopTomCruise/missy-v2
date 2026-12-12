@@ -68,31 +68,33 @@ public final class TodoProto {
       " \001(\0132\032.google.protobuf.TimestampR\014snooze" +
       "dUntil\022#\n\raccepts_input\030\t \001(\010R\014acceptsIn" +
       "put\022#\n\rquick_replies\030\n \003(\tR\014quickReplies" +
-      "\022\032\n\010revision\030\013 \001(\003R\010revision\"\217\002\n\nTodoAct" +
+      "\022\032\n\010revision\030\013 \001(\003R\010revision\"\346\002\n\nTodoAct" +
       "ion\0221\n\010mutation\030\001 \001(\0132\025.missy.v2.Mutatio" +
       "nRefR\010mutation\022,\n\004kind\030\002 \001(\0162\030.missy.v2." +
       "TodoActionKindR\004kind\022=\n\014snooze_until\030\003 \001" +
       "(\0132\032.google.protobuf.TimestampR\013snoozeUn" +
       "til\022\035\n\nreply_text\030\004 \001(\tR\treplyText\022B\n\016re" +
       "moval_reason\030\005 \001(\0162\033.missy.v2.Suppressio" +
-      "nReasonR\rremovalReason*\236\001\n\tTodoState\022\032\n\026" +
-      "TODO_STATE_UNSPECIFIED\020\000\022\030\n\024TODO_STATE_S" +
-      "UGGESTED\020\001\022\024\n\020TODO_STATE_ADDED\020\002\022\026\n\022TODO" +
-      "_STATE_SNOOZED\020\003\022\023\n\017TODO_STATE_DONE\020\004\022\030\n" +
-      "\024TODO_STATE_DISMISSED\020\005*d\n\014TodoDueState\022" +
-      "\036\n\032TODO_DUE_STATE_UNSPECIFIED\020\000\022\032\n\026TODO_" +
-      "DUE_STATE_PENDING\020\001\022\030\n\024TODO_DUE_STATE_FI" +
-      "XED\020\002*\221\001\n\rTodoDueSource\022\037\n\033TODO_DUE_SOUR" +
-      "CE_UNSPECIFIED\020\000\022\031\n\025TODO_DUE_SOURCE_AGEN" +
-      "T\020\001\022\031\n\025TODO_DUE_SOURCE_HUMAN\020\002\022)\n%TODO_D" +
-      "UE_SOURCE_AGENT_FROM_USER_REPLY\020\003*\242\001\n\016To" +
-      "doActionKind\022 \n\034TODO_ACTION_KIND_UNSPECI" +
-      "FIED\020\000\022\030\n\024TODO_ACTION_KIND_ADD\020\001\022\033\n\027TODO" +
-      "_ACTION_KIND_SNOOZE\020\002\022\033\n\027TODO_ACTION_KIN" +
-      "D_REMOVE\020\003\022\032\n\026TODO_ACTION_KIND_REPLY\020\004Bg" +
-      "\n\031com.toptomcruise.missy.v2B\tTodoProtoP\001" +
-      "\242\002\003MXX\252\002\010Missy.V2\312\002\010Missy\\V2\342\002\024Missy\\V2\\" +
-      "GPBMetadata\352\002\tMissy::V2b\006proto3"
+      "nReasonR\rremovalReason\0229\n\nreplied_at\030\006 \001" +
+      "(\0132\032.google.protobuf.TimestampR\trepliedA" +
+      "t\022\032\n\010timezone\030\007 \001(\tR\010timezone*\236\001\n\tTodoSt" +
+      "ate\022\032\n\026TODO_STATE_UNSPECIFIED\020\000\022\030\n\024TODO_" +
+      "STATE_SUGGESTED\020\001\022\024\n\020TODO_STATE_ADDED\020\002\022" +
+      "\026\n\022TODO_STATE_SNOOZED\020\003\022\023\n\017TODO_STATE_DO" +
+      "NE\020\004\022\030\n\024TODO_STATE_DISMISSED\020\005*d\n\014TodoDu" +
+      "eState\022\036\n\032TODO_DUE_STATE_UNSPECIFIED\020\000\022\032" +
+      "\n\026TODO_DUE_STATE_PENDING\020\001\022\030\n\024TODO_DUE_S" +
+      "TATE_FIXED\020\002*\221\001\n\rTodoDueSource\022\037\n\033TODO_D" +
+      "UE_SOURCE_UNSPECIFIED\020\000\022\031\n\025TODO_DUE_SOUR" +
+      "CE_AGENT\020\001\022\031\n\025TODO_DUE_SOURCE_HUMAN\020\002\022)\n" +
+      "%TODO_DUE_SOURCE_AGENT_FROM_USER_REPLY\020\003" +
+      "*\242\001\n\016TodoActionKind\022 \n\034TODO_ACTION_KIND_" +
+      "UNSPECIFIED\020\000\022\030\n\024TODO_ACTION_KIND_ADD\020\001\022" +
+      "\033\n\027TODO_ACTION_KIND_SNOOZE\020\002\022\033\n\027TODO_ACT" +
+      "ION_KIND_REMOVE\020\003\022\032\n\026TODO_ACTION_KIND_RE" +
+      "PLY\020\004Bg\n\031com.toptomcruise.missy.v2B\tTodo" +
+      "ProtoP\001\242\002\003MXX\252\002\010Missy.V2\312\002\010Missy\\V2\342\002\024Mi" +
+      "ssy\\V2\\GPBMetadata\352\002\tMissy::V2b\006proto3"
     };
     descriptor = com.google.protobuf.Descriptors.FileDescriptor
       .internalBuildGeneratedFileFrom(descriptorData,
@@ -119,7 +121,7 @@ public final class TodoProto {
     internal_static_missy_v2_TodoAction_fieldAccessorTable = new
       com.google.protobuf.GeneratedMessage.FieldAccessorTable(
         internal_static_missy_v2_TodoAction_descriptor,
-        new java.lang.String[] { "Mutation", "Kind", "SnoozeUntil", "ReplyText", "RemovalReason", });
+        new java.lang.String[] { "Mutation", "Kind", "SnoozeUntil", "ReplyText", "RemovalReason", "RepliedAt", "Timezone", });
     descriptor.resolveAllFeaturesImmutable();
     com.google.protobuf.TimestampProto.getDescriptor();
     com.toptomcruise.missy.v2.CardProto.getDescriptor();

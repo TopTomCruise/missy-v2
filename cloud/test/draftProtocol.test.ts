@@ -9,6 +9,7 @@ import {
   formatTimecode,
   materializeDraftPlan,
   materializeDraftPlanWithDiagnostics,
+  parseDueText,
   sourceRefsFromLineNumbers,
 } from "../src/draftProtocol";
 
@@ -265,5 +266,30 @@ describe("會後草稿協定：逐項收與行號查表", () => {
       }),
       { numRuns: 200 },
     );
+  });
+});
+
+describe("回覆的期限字串：只容忍格式小差異", () => {
+  it("ISO 日期與日期時間都收，單月單日、斜線、空白分隔都補正", () => {
+    expect(parseDueText("2026-12-14", "Asia/Taipei")).toEqual({ dueDate: "2026-12-14" });
+    expect(parseDueText(" 2026-12-14 ", "Asia/Taipei")).toEqual({ dueDate: "2026-12-14" });
+    expect(parseDueText("2026/12/14", "Asia/Taipei")).toEqual({ dueDate: "2026-12-14" });
+    expect(parseDueText("2026-1-4", "Asia/Taipei")).toEqual({ dueDate: "2026-01-04" });
+    expect(parseDueText("2026/1/4", "Asia/Taipei")).toEqual({ dueDate: "2026-01-04" });
+    expect(parseDueText("2026-12-14 09:30", "Asia/Taipei")).toEqual({ dueAt: "2026-12-14T01:30:00.000Z" });
+    expect(parseDueText("2026-12-14T09:30", "Asia/Taipei")).toEqual({ dueAt: "2026-12-14T01:30:00.000Z" });
+  });
+
+  it("取不到日期就是 null（不猜今天、不把「一月初」硬塞成 1 號）", () => {
+    expect(parseDueText("", "Asia/Taipei")).toBeNull();
+    expect(parseDueText("這週五前", "Asia/Taipei")).toBeNull();
+    expect(parseDueText("一月初", "Asia/Taipei")).toBeNull();
+    expect(parseDueText("2026-13-40", "Asia/Taipei")).toBeNull();
+    expect(parseDueText("2026-12-14 25:00", "Asia/Taipei")).toBeNull();
+  });
+
+  it("日期時間換算用給的時區，不是伺服器時區", () => {
+    expect(parseDueText("2026-12-14T09:30", "Asia/Tokyo")).toEqual({ dueAt: "2026-12-14T00:30:00.000Z" });
+    expect(parseDueText("2026-12-14T09:30", "UTC")).toEqual({ dueAt: "2026-12-14T09:30:00.000Z" });
   });
 });

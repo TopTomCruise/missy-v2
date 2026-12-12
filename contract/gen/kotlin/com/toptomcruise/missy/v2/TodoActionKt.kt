@@ -174,6 +174,73 @@ public object TodoActionKt {
     public fun clearRemovalReason() {
       _builder.clearRemovalReason()
     }
+
+    /**
+     * ```
+     * REPLY 才用：使用者按下回覆的時間。離線時週五回「這週五前」、週一才送達，
+     * 期限要以按下的時間算；缺這個欄位時雲端用收到的時間。
+     * ```
+     *
+     * `.google.protobuf.Timestamp replied_at = 6 [json_name = "repliedAt"];`
+     */
+    public var repliedAt: com.google.protobuf.Timestamp
+      @kotlin.jvm.JvmName("getRepliedAt")
+        get() = _builder.repliedAt
+      @kotlin.jvm.JvmName("setRepliedAt")
+        set(value) {
+        _builder.repliedAt = value
+      }
+    /**
+     * ```
+     * REPLY 才用：使用者按下回覆的時間。離線時週五回「這週五前」、週一才送達，
+     * 期限要以按下的時間算；缺這個欄位時雲端用收到的時間。
+     * ```
+     *
+     * `.google.protobuf.Timestamp replied_at = 6 [json_name = "repliedAt"];`
+     */
+    public fun clearRepliedAt() {
+      _builder.clearRepliedAt()
+    }
+    /**
+     * ```
+     * REPLY 才用：使用者按下回覆的時間。離線時週五回「這週五前」、週一才送達，
+     * 期限要以按下的時間算；缺這個欄位時雲端用收到的時間。
+     * ```
+     *
+     * `.google.protobuf.Timestamp replied_at = 6 [json_name = "repliedAt"];`
+     * @return Whether the repliedAt field is set.
+     */
+    public fun hasRepliedAt(): kotlin.Boolean {
+      return _builder.hasRepliedAt()
+    }
+
+    public val TodoActionKt.Dsl.repliedAtOrNull: com.google.protobuf.Timestamp?
+      get() = _builder.repliedAtOrNull
+
+    /**
+     * ```
+     * REPLY 才用：使用者裝置的 IANA 時區（例如 Asia/Taipei）。缺這個欄位時雲端用 Asia/Taipei。
+     * ```
+     *
+     * `string timezone = 7 [json_name = "timezone"];`
+     */
+    public var timezone: kotlin.String
+      @kotlin.jvm.JvmName("getTimezone")
+        get() = _builder.timezone
+      @kotlin.jvm.JvmName("setTimezone")
+        set(value) {
+        _builder.timezone = value
+      }
+    /**
+     * ```
+     * REPLY 才用：使用者裝置的 IANA 時區（例如 Asia/Taipei）。缺這個欄位時雲端用 Asia/Taipei。
+     * ```
+     *
+     * `string timezone = 7 [json_name = "timezone"];`
+     */
+    public fun clearTimezone() {
+      _builder.clearTimezone()
+    }
   }
 }
 @kotlin.jvm.JvmSynthetic
@@ -185,4 +252,7 @@ public val com.toptomcruise.missy.v2.TodoActionOrBuilder.mutationOrNull: com.top
 
 public val com.toptomcruise.missy.v2.TodoActionOrBuilder.snoozeUntilOrNull: com.google.protobuf.Timestamp?
   get() = if (hasSnoozeUntil()) getSnoozeUntil() else null
+
+public val com.toptomcruise.missy.v2.TodoActionOrBuilder.repliedAtOrNull: com.google.protobuf.Timestamp?
+  get() = if (hasRepliedAt()) getRepliedAt() else null
 

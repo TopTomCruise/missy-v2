@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { SummarizeFailure } from "../../contract/gen/ts/missy/v2/summarization_pb.js";
 import { createFakeProviders } from "../src/providers/index";
 import {
   BRAND_OTHER,
@@ -298,7 +299,7 @@ describe("變更：版本鎖與冪等", () => {
     expect(otherBrand.pending.map((item) => item.questionKey)).toContain("budget_owner");
   });
 
-  it("待辦手勢走版本鎖；快速回覆解析屬 T2，明確拒絕", async () => {
+  it("待辦手勢走版本鎖；回覆改期限由模型讀懂（D5Q）", async () => {
     const workspace = uniqueWorkspace();
     const token = await tokenFor(workspace);
     const app = makeApp();
@@ -338,15 +339,177 @@ describe("變更：版本鎖與冪等", () => {
     expect(removed.body.status).toBe("RECEIPT_STATUS_APPLIED");
     expect((await getDraft(app, token, draft.draftId)).todos[0]?.state).toBe("TODO_STATE_DISMISSED");
 
-    const reply = await call<{ error: { code: string } }>(app, "POST", `/v1/todos/${todo.todoId}/actions`, {
+    const reply = await call<ReceiptJson>(app, "POST", `/v1/todos/${todo.todoId}/actions`, {
       token,
       json: {
         mutation: mutation(todo.todoId, workspace, "cm_todo_reply", "4"),
         kind: "TODO_ACTION_KIND_REPLY",
-        reply_text: "下週一前",
+        reply_text: "2026-12-14",
+        replied_at: "2026-12-11T10:00:00Z",
+        timezone: "Asia/Taipei",
       },
     });
-    expect(reply.status).toBe(422);
-    expect(reply.body.error.code).toBe("unsupported_action");
+    expect(reply.body.status).toBe("RECEIPT_STATUS_APPLIED");
+
+    // 只換期限與來源；待辦文字與 state 不動。
+    const replied = (await getDraft(app, token, draft.draftId)).todos[0];
+    expect(replied?.text).toBe(todo.text);
+    expect(replied?.state).toBe("TODO_STATE_DISMISSED");
+    expect(replied?.due).toMatchObject({
+      state: "TODO_DUE_STATE_FIXED",
+      source: "TODO_DUE_SOURCE_AGENT_FROM_USER_REPLY",
+      dueDate: "2026-12-14",
+    });
+  });
+});
+
+describe("待辦回覆（D5Q）：模型讀懂人話、重放不花額度", () => {
+  interface ReplySeen {
+    readonly todoText: string;
+    readonly currentDue: string;
+    readonly repliedAt: Date;
+    readonly timezone: string;
+    readonly replyText: string;
+  }
+
+  async function setup(
+    options: {
+      readonly due?: { dueDate?: string; dueAt?: string };
+      readonly seen?: ReplySeen[];
+      readonly gate?: Promise<void>;
+      readonly fail?: SummarizeFailure;
+    } = {},
+  ) {
+    const providers = createFakeProviders({
+      llm: {
+        async todoReply(request) {
+          options.seen?.push(request);
+          if (options.gate !== undefined) await options.gate;
+          if (options.fail !== undefined) return options.fail;
+          return options.due ?? { dueDate: "2026-12-14" };
+        },
+      },
+    });
+    const workspace = uniqueWorkspace();
+    const token = await tokenFor(workspace);
+    const app = makeApp({ providers });
+    const draft = await createDraft(app, token, RECORDING);
+    const todo = draft.todos[0];
+    if (!todo) throw new Error("草稿沒有待辦");
+    return { app, token, workspace, draft, todo };
+  }
+
+  function replyBody(todoId: string, workspace: string, clientMutationId: string, baseRevision: string, extra: Record<string, unknown> = {}) {
+    return {
+      mutation: mutation(todoId, workspace, clientMutationId, baseRevision),
+      kind: "TODO_ACTION_KIND_REPLY",
+      reply_text: "這週五前",
+      ...extra,
+    };
+  }
+
+  it("同一 client_mutation_id 重放：回同一張回執、不再呼叫模型", async () => {
+    const seen: ReplySeen[] = [];
+    const { app, token, workspace, draft, todo } = await setup({ seen });
+    const body = replyBody(todo.todoId, workspace, "cm_reply_replay", todo.revision);
+
+    const first = await call<ReceiptJson>(app, "POST", `/v1/todos/${todo.todoId}/actions`, { token, json: body });
+    const replay = await call<ReceiptJson>(app, "POST", `/v1/todos/${todo.todoId}/actions`, { token, json: body });
+
+    expect(first.status).toBe(200);
+    expect(first.body.status).toBe("RECEIPT_STATUS_APPLIED");
+    expect(replay.body).toEqual(first.body);
+    expect(seen).toHaveLength(1);
+    // 只前進一次版本、只有一個期限。
+    const after = (await getDraft(app, token, draft.draftId)).todos[0];
+    expect(after?.revision).toBe("2");
+    expect(after?.due?.dueDate).toBe("2026-12-14");
+  });
+
+  it("呼叫模型期間版本被推進：回衝突、不改期限", async () => {
+    let release = (): void => undefined;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const { app, token, workspace, draft, todo } = await setup({ gate });
+
+    const pending = call<ReceiptJson>(app, "POST", `/v1/todos/${todo.todoId}/actions`, {
+      token,
+      json: replyBody(todo.todoId, workspace, "cm_reply_race", todo.revision),
+    });
+    // 模型還在跑：別人先把這張待辦改成「稍後」（版本 +1）。
+    const snoozed = await call<ReceiptJson>(app, "POST", `/v1/todos/${todo.todoId}/actions`, {
+      token,
+      json: {
+        mutation: mutation(todo.todoId, workspace, "cm_snooze_race", "1"),
+        kind: "TODO_ACTION_KIND_SNOOZE",
+        snooze_until: "2026-12-15T01:00:00Z",
+      },
+    });
+    expect(snoozed.body.status).toBe("RECEIPT_STATUS_APPLIED");
+    release();
+
+    const reply = await pending;
+    expect(reply.body.status).toBe("RECEIPT_STATUS_CONFLICT");
+    const after = (await getDraft(app, token, draft.draftId)).todos[0];
+    // 期限仍是原本那一份，沒有被這次回覆蓋掉。
+    expect(after?.due?.source).toBe("TODO_DUE_SOURCE_AGENT");
+    expect(after?.due?.dueDate).toBe(todo.due?.dueDate);
+    expect(after?.state).toBe("TODO_STATE_SNOOZED");
+  });
+
+  it("看不出期限：400、狀態與版本都不變", async () => {
+    const { app, token, workspace, draft, todo } = await setup({ due: {} });
+    const reply = await call<{ error: { code: string } }>(app, "POST", `/v1/todos/${todo.todoId}/actions`, {
+      token,
+      json: replyBody(todo.todoId, workspace, "cm_reply_nodate", todo.revision),
+    });
+
+    expect(reply.status).toBe(400);
+    expect(reply.body.error.code).toBe("bad_request");
+    const after = (await getDraft(app, token, draft.draftId)).todos[0];
+    expect(after?.revision).toBe(todo.revision);
+    expect(after?.due).toEqual(todo.due);
+  });
+
+  it("上游失敗：可重試的錯誤、狀態不變、不存回執", async () => {
+    const { app, token, workspace, draft, todo } = await setup({ fail: SummarizeFailure.UPSTREAM_UNAVAILABLE });
+    const body = replyBody(todo.todoId, workspace, "cm_reply_upstream", todo.revision);
+    const failed = await call<{ error: { code: string } }>(app, "POST", `/v1/todos/${todo.todoId}/actions`, {
+      token,
+      json: body,
+    });
+
+    expect(failed.status).toBe(502);
+    expect(failed.body.error.code).toBe("upstream_unavailable");
+    const after = (await getDraft(app, token, draft.draftId)).todos[0];
+    expect(after?.revision).toBe(todo.revision);
+    expect(after?.due).toEqual(todo.due);
+  });
+
+  it("以按下的時間與裝置時區算期限；缺欄位時用收到時間與 Asia/Taipei", async () => {
+    const seen: ReplySeen[] = [];
+    const { app, token, workspace, todo } = await setup({ seen });
+    const repliedAt = "2026-12-11T10:00:00Z";
+
+    await call(app, "POST", `/v1/todos/${todo.todoId}/actions`, {
+      token,
+      json: replyBody(todo.todoId, workspace, "cm_reply_tz", todo.revision, { replied_at: repliedAt, timezone: "Asia/Tokyo" }),
+    });
+    expect(seen[0]?.repliedAt.getTime()).toBe(Date.parse(repliedAt));
+    expect(seen[0]?.timezone).toBe("Asia/Tokyo");
+    expect(seen[0]?.replyText).toBe("這週五前");
+    expect(seen[0]?.todoText).toBe(todo.text);
+
+    // 舊版手機沒有這兩個欄位：用伺服器收到的時間與預設時區，不擋。
+    const draft2 = await createDraft(app, token, RECORDING_NEXT);
+    const todo2 = draft2.todos[0];
+    if (!todo2) throw new Error("草稿沒有待辦");
+    await call(app, "POST", `/v1/todos/${todo2.todoId}/actions`, {
+      token,
+      json: replyBody(todo2.todoId, workspace, "cm_reply_default_tz", todo2.revision),
+    });
+    expect(seen[1]?.timezone).toBe("Asia/Taipei");
+    expect(Math.abs(seen[1]!.repliedAt.getTime() - Date.now())).toBeLessThan(60_000);
   });
 });

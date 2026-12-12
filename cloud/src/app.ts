@@ -8,6 +8,7 @@ import { SuggestionOrigin, RewriteAsk } from "../../contract/gen/ts/missy/v2/sug
 import { SummarizeFailure } from "../../contract/gen/ts/missy/v2/summarization_pb.js";
 import { RememberedTermsSchema, type RememberedTerms } from "../../contract/gen/ts/missy/v2/terminology_pb.js";
 import { SegmentState, TranscriptionFailure } from "../../contract/gen/ts/missy/v2/transcription_pb.js";
+import { TodoActionKind, TodoActionSchema } from "../../contract/gen/ts/missy/v2/todo_pb.js";
 
 import { base64UrlDecode, contextFrom, requireBearerToken, signSessionToken, verifySessionToken } from "./auth";
 import type { WorkspaceContext } from "./auth";
@@ -595,8 +596,44 @@ export function createApp(overrides: Partial<AppDeps> = {}): Hono<AppEnv> {
 
   app.post("/v1/todos/:todoId/actions", async (c) => {
     c.set("route", "todo_action");
+    const ctx = workspace(c);
+    const todoId = c.req.param("todoId");
     const raw = await bodyText(c);
-    const receipt = await durableObject(c).applyTodoAction(workspace(c), c.req.param("todoId"), raw);
+    const stub = durableObject(c);
+    const action = fromJson(TodoActionSchema, JSON.parse(raw) as JsonValue, { ignoreUnknownFields: true });
+    if (action.kind !== TodoActionKind.REPLY) {
+      const receipt = await stub.applyTodoAction(ctx, todoId, raw);
+      return jsonResponse(JSON.parse(receipt), 200);
+    }
+
+    // D5Q：回覆要聽懂人話。先查回執與版本（重放不再花模型額度），再呼叫模型，寫入前重查一次。
+    const replyText = action.replyText.trim();
+    if (replyText.length === 0) throw ApiError.badRequest("回覆內容不可為空");
+    const prepared = await stub.prepareTodoReply(ctx, todoId, raw);
+    if ("receipt" in prepared) return jsonResponse(JSON.parse(prepared.receipt), 200);
+
+    const providers = providersFor(c.env);
+    const reservedTokens = estimateTextTokens(prepared.todoText) + estimateTextTokens(replyText);
+    const reservedDay = await spendQuota(c, { audioMs: 0, tokens: reservedTokens });
+    // 離線時週五回「這週五前」、週一才送達：期限依按下的時間與裝置時區算。
+    const repliedAtMs = action.repliedAt === undefined ? deps.now() : Number(action.repliedAt.seconds) * 1000;
+    const timezone = action.timezone.length === 0 ? "Asia/Taipei" : action.timezone;
+    const parsed = await providers.llm.todoReply({
+      workspaceId: ctx.workspaceId,
+      todoId,
+      todoText: prepared.todoText,
+      currentDue: prepared.currentDue,
+      repliedAt: new Date(repliedAtMs),
+      timezone,
+      replyText,
+    });
+    await settleTokenQuota(c, reservedDay, reservedTokens, parsed.ok ? (parsed.usage?.totalTokens ?? null) : null);
+    if (!parsed.ok) throw new ApiError("upstream_unavailable", "期限解析暫時不可用，請稍後再送");
+    if (parsed.value.dueDate === undefined && parsed.value.dueAt === undefined) {
+      // 看不出期限是使用者要處理的（改個說法），不是伺服器壞了：4xx、不改任何狀態。
+      throw ApiError.badRequest("看不出回覆裡的期限，換句話說再送一次");
+    }
+    const receipt = await stub.finishTodoReply(ctx, todoId, raw, parsed.value);
     return jsonResponse(JSON.parse(receipt), 200);
   });
 

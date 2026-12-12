@@ -56,6 +56,7 @@ import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
 import java.io.File
 
 /**
@@ -133,7 +134,10 @@ class MissyRepository(
         vault.pendingFlow(draftId),
         vault.suggestionsFlow(draftId),
         vault.mutationsFlow(),
-    ).map { snapshotDraft(draftId) }.distinctUntilChanged()
+    ).onStart {
+        // 上次回執成功但補拉失敗（斷線）：下次開這份草稿時再補一次，不擋畫面先顯示本機資料。
+        scope.launch(Dispatchers.IO) { runCatching { editor.refreshIfNeeded(draftId) } }
+    }.map { snapshotDraft(draftId) }.distinctUntilChanged()
 
     fun latestDraftId(): String? = vault.latestDraft()?.draft_id
 
@@ -255,7 +259,20 @@ class MissyRepository(
     fun retryRejected(clientMutationId: String): String? = editor.retry(clientMutationId)
 
     /** B：放弃被拒絕的變更，回到雲端版本；回 false 代表那一筆已不在佇列。 */
-    fun discardRejected(clientMutationId: String): Boolean = editor.discard(clientMutationId)
+    fun discardRejected(clientMutationId: String): Boolean {
+        val draftId = editor.discard(clientMutationId) ?: return false
+        // 回到 preimage 後補拉雲端版本；補拉失敗就等下次開草稿再補（下一次編輯會拿到衝突，不會靜默覆蓋）。
+        scope.launch(Dispatchers.IO) {
+            try {
+                editor.refresh(draftId)
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                editor.markRefreshNeeded(draftId)
+            }
+        }
+        return true
+    }
 
     suspend fun refreshDraft(draftId: String) = editor.refresh(draftId)
 
@@ -374,9 +391,8 @@ class MissyRepository(
             conclusion = draft.summary.conclusion,
             pendingOpen = pending.count { it.status == PendingStatus.PENDING_STATUS_OPEN },
             pendingAnswered = pending.count { it.status != PendingStatus.PENDING_STATUS_OPEN },
-            todoOpen = vault.todos(row.draft_id).count {
-                it.state != TodoState.TODO_STATE_DONE && it.state != TodoState.TODO_STATE_DISMISSED
-            },
+            // 首頁張數與草稿頁用同一個判斷：稍後到期就回來，沒到期的不算。
+            todoOpen = com.toptomcruise.missy.v2.data.domain.TodoSnooze.openCount(vault.todos(row.draft_id), clock.nowMs()),
             letterCount = vault.letters(row.draft_id).size,
             items = draft.itemsList,
             readAt = draft.readAtOrNull?.let { java.time.Instant.ofEpochSecond(it.seconds, it.nanos.toLong()).toString() },
@@ -429,7 +445,8 @@ class MissyRepository(
         val queued = mutations.map { it.entityId }.toSet()
         val byEntity = mutations.groupBy { it.entityId }
         fun syncOf(entityId: String): MutationSyncUi = MutationSync.of(byEntity[entityId].orEmpty())
-        val todos = vault.todos(draftId)
+        // 稍後到期就回到還沒決定（讀取時用注入的時鐘判定，不加 worker、不加鬧鐘）。
+        val todos = com.toptomcruise.missy.v2.data.domain.TodoSnooze.visible(vault.todos(draftId), clock.nowMs())
         return DraftUi(
             draft = draft,
             pending = pending,

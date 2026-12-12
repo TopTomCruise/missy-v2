@@ -211,30 +211,76 @@ class LocalCloudIntegrationTest {
     }
 
     @Test
-    fun `伺服器明確拒絕 4xx 時輸入留著，可以放棄回到雲端版本`() {
+    fun `待辦回覆：模型讀懂後改期限，回執後補拉，新期限出現`() {
         val session = newSession()
         try {
             val todo = session.draft.todosList.first()
-            // TODO_ACTION_KIND_REPLY 是 T2；伺服器回 422（4xx），手機不能把使用者的字刪掉。
+            val baseState = todo.state
             val id = session.editor.todoAction(
                 todo.todoId,
                 TodoActionKind.TODO_ACTION_KIND_REPLY,
-                replyText = "下週五前",
+                replyText = "這週五前",
+            )!!
+            // 手機沒有自己算期限：送出前本機期限還是原本那一份。
+            assertEquals(todo.due.dueDate, session.vault.todo(todo.todoId)!!.due.dueDate)
+
+            val result = runBlocking { session.sender.flush() }
+            assertEquals(1, result.sent)
+            assertNull(session.vault.mutation(id))
+
+            // 回執成功後補拉：新期限、來源是「照你的回覆改」；待辦文字與 state 不動。
+            val local = session.vault.todo(todo.todoId)!!
+            assertEquals("2026-01-09", local.due.dueDate)
+            assertEquals(com.toptomcruise.missy.v2.TodoDueSource.TODO_DUE_SOURCE_AGENT_FROM_USER_REPLY, local.due.source)
+            assertEquals(baseState, local.state)
+            assertEquals(todo.text, local.text)
+
+            // 雲端也是同一份。
+            val server = session.serverDraft().todosList.first { it.todoId == todo.todoId }
+            assertEquals("2026-01-09", server.due.dueDate)
+            assertEquals(com.toptomcruise.missy.v2.TodoDueSource.TODO_DUE_SOURCE_AGENT_FROM_USER_REPLY, server.due.source)
+
+            // 重開 App 之後期限還在（補拉已寫進本機草稿）。
+            val (reopened, driver) = session.reopen()
+            try {
+                assertEquals("2026-01-09", reopened.todo(todo.todoId)!!.due.dueDate)
+            } finally {
+                driver.close()
+            }
+        } finally {
+            session.close()
+        }
+    }
+
+    @Test
+    fun `看不出期限時伺服器回 4xx、期限不變、輸入留著可以放棄`() {
+        val session = newSession()
+        try {
+            val todo = session.draft.todosList.first()
+            val id = session.editor.todoAction(
+                todo.todoId,
+                TodoActionKind.TODO_ACTION_KIND_REPLY,
+                replyText = "再看看",
             )!!
             val result = runBlocking { session.sender.flush() }
             assertEquals(0, result.sent)
             assertEquals(0, result.pending)
             val rejected = session.vault.mutation(id)!!
             assertEquals(MutationStatus.REJECTED, rejected.status)
-            assertEquals("unsupported_action", rejected.lastError)
+            assertEquals("bad_request", rejected.lastError)
             assertTrue(rejected.preImageJson.isNotEmpty())
-            assertEquals(
-                MutationRejection.INVALID_INPUT,
-                MutationSync.of(session.vault.mutationsForEntity(todo.todoId)).rejection,
-            )
+            val sync = MutationSync.of(session.vault.mutationsForEntity(todo.todoId))
+            assertEquals(MutationRejection.INVALID_INPUT, sync.rejection)
+            // 使用者打的字還在（畫面才有東西可改）。
+            assertEquals("再看看", sync.replyText)
+
+            // 伺服器什麼都沒改。
+            val server = session.serverDraft().todosList.first { it.todoId == todo.todoId }
+            assertEquals(todo.due.dueDate, server.due.dueDate)
+            assertEquals(todo.revision, server.revision)
 
             // 放棄：回到雲端版本，佇列清空。
-            assertTrue(session.editor.discard(id))
+            assertNotNull(session.editor.discard(id))
             assertTrue(session.vault.mutations().isEmpty())
             assertEquals(TodoState.TODO_STATE_SUGGESTED, session.vault.todo(todo.todoId)!!.state)
         } finally {

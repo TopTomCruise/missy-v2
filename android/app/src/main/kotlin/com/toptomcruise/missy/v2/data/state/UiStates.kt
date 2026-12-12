@@ -81,8 +81,13 @@ data class MutationSyncUi(
     val state: MutationSyncState,
     /** 被拒絕時要交給 retryRejected／discardRejected 的那一筆；其他狀態是 null。 */
     val clientMutationId: String? = null,
-    /** 被拒絕的可顯示原因類別（版本衝突、內容不合法、找不到、無權限、其他）。 */
+    /** 被拒絕的可顯示原因類別（版本衝突、內容不合法、找不到、無權限、額度用完、其他）。 */
     val rejection: MutationRejection? = null,
+    /**
+     * 這一張待辦有等待中或被拒絕的 REPLY 時，使用者送出的原文（重開 App 也在，因為存在佇列裡）。
+     * 畫面用它把「Missy 正在照你的回覆改期限」寫回卡片；其他狀態是 null。
+     */
+    val replyText: String? = null,
 ) {
     companion object {
         val Synced = MutationSyncUi(MutationSyncState.SYNCED)
@@ -92,17 +97,38 @@ data class MutationSyncUi(
 /** 把佇列上的變更收成畫面看得懂的三態；同一實體多筆時，被拒絕優先於等待中。 */
 object MutationSync {
     fun of(rows: List<PendingMutation>): MutationSyncUi {
+        val replyText = replyTextOf(rows)
         val rejected = rows.filter { it.status == MutationStatus.REJECTED }.maxByOrNull { it.createdAt }
         if (rejected != null) {
             return MutationSyncUi(
                 state = MutationSyncState.REJECTED,
                 clientMutationId = rejected.clientMutationId,
                 rejection = MutationRejection.of(rejected.lastError),
+                replyText = replyText,
             )
         }
-        if (rows.any { it.status == MutationStatus.PENDING }) return MutationSyncUi(MutationSyncState.WAITING)
+        if (rows.any { it.status == MutationStatus.PENDING }) {
+            return MutationSyncUi(MutationSyncState.WAITING, replyText = replyText)
+        }
         return MutationSyncUi.Synced
     }
+
+    /** 等待中或被拒絕的 REPLY 原文；沒有就 null。佇列裡唯一，所以重開 App 也還在。 */
+    private fun replyTextOf(rows: List<PendingMutation>): String? =
+        rows.filter {
+            it.kind == com.toptomcruise.missy.v2.data.draft.MutationKind.TODO_ACTION &&
+                (it.status == MutationStatus.PENDING || it.status == MutationStatus.REJECTED)
+        }
+            .maxByOrNull { it.createdAt }
+            ?.let { row ->
+                runCatching {
+                    com.toptomcruise.missy.v2.TodoAction.newBuilder()
+                        .also { com.toptomcruise.missy.v2.data.net.ProtoJson.parseInto(row.bodyJson, it) }
+                        .build()
+                }.getOrNull()?.takeIf {
+                    it.kind == com.toptomcruise.missy.v2.TodoActionKind.TODO_ACTION_KIND_REPLY && it.replyText.isNotBlank()
+                }?.replyText
+            }
 }
 
 data class DraftUi(

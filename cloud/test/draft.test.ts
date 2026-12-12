@@ -315,6 +315,7 @@ describe("會後草稿", () => {
             return { ok: true, value: FIXED_DRAFT_PLAN };
           },
           rewrite: providers.llm.rewrite,
+          todoReply: providers.llm.todoReply,
         },
       },
     });

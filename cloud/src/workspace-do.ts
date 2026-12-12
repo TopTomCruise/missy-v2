@@ -964,11 +964,80 @@ export class WorkspaceDO extends DurableObject<Env> {
         return this.saveReceipt(mutation, this.appliedReceipt(mutation, next));
       }
       case TodoActionKind.REPLY:
-        // D5Q：Missy 照回覆改期限需要另一輪 LLM 解析，屬 T2；T1 明確拒絕而不是靜默忽略。
-        throw ApiError.unsupported("待辦快捷回覆解析還沒做（T2）");
+        // D5Q：回覆要交給模型讀懂（路由層先呼叫模型，再走 finishTodoReply 寫入）；
+        // 直接送到這裡代表呼叫端沒有先解析期限，不能靜默改成別的東西。
+        throw ApiError.badRequest("待辦回覆要先解析期限");
       default:
         throw ApiError.badRequest("未知的待辦動作");
     }
+  }
+
+  /**
+   * 待辦回覆的第一階段：只查回執與版本，不花模型額度。
+   * 重放回同一張回執、版本被推進回衝突，兩種都不必再呼叫模型。
+   */
+  async prepareTodoReply(
+    ctx: WorkspaceContext,
+    todoIdRaw: string,
+    raw: string,
+  ): Promise<{ receipt: string } | { todoText: string; currentDue: string; revision: number }> {
+    this.assertWorkspace(ctx);
+    const action = fromJson(TodoActionSchema, JSON.parse(raw) as JsonValue, JSON_READ);
+    const mutation = this.mutationOf(action.mutation);
+    const replayed = this.replayReceipt(mutation);
+    if (replayed !== null) return { receipt: replayed };
+    const todoId = TodoId.parse(mutation.entityId);
+    if (!todoId) throw ApiError.badRequest("todo_id 格式不正確");
+    if (todoId !== todoIdRaw) throw ApiError.badRequest("路徑與內容的 todo_id 不一致");
+    const row = this.sql().exec("SELECT * FROM todo WHERE todo_id = ?", todoId).toArray()[0];
+    if (row === undefined) throw ApiError.notFound("找不到這張待辦");
+    const revision = num(row, "revision");
+    if (mutation.baseRevision !== BigInt(revision)) {
+      return { receipt: this.saveReceipt(mutation, this.staleReceipt(mutation, "state", revision)) };
+    }
+    return {
+      todoText: text(row, "text"),
+      currentDue: maybeText(row, "due_date") ?? maybeText(row, "due_at") ?? "",
+      revision,
+    };
+  }
+
+  /**
+   * 待辦回覆的第二階段：模型回來後重查回執與版本才寫入。
+   * 模型呼叫期間別人推進了版本，就回衝突（不是拿舊版本覆蓋）；同一個 client_mutation_id 只生效一次。
+   */
+  async finishTodoReply(
+    ctx: WorkspaceContext,
+    todoIdRaw: string,
+    raw: string,
+    due: { readonly dueDate?: string; readonly dueAt?: string },
+  ): Promise<string> {
+    this.assertWorkspace(ctx);
+    const action = fromJson(TodoActionSchema, JSON.parse(raw) as JsonValue, JSON_READ);
+    const mutation = this.mutationOf(action.mutation);
+    const replayed = this.replayReceipt(mutation);
+    if (replayed !== null) return replayed;
+    const todoId = TodoId.parse(mutation.entityId);
+    if (!todoId) throw ApiError.badRequest("todo_id 格式不正確");
+    if (todoId !== todoIdRaw) throw ApiError.badRequest("路徑與內容的 todo_id 不一致");
+    const row = this.sql().exec("SELECT * FROM todo WHERE todo_id = ?", todoId).toArray()[0];
+    if (row === undefined) throw ApiError.notFound("找不到這張待辦");
+    const revision = num(row, "revision");
+    if (mutation.baseRevision !== BigInt(revision)) {
+      return this.saveReceipt(mutation, this.staleReceipt(mutation, "state", revision));
+    }
+    const next = revision + 1;
+    // 只換期限與來源；待辦文字與 state 不動（回覆不是重新命名，也不是加入／稍後）。
+    this.sql().exec(
+      "UPDATE todo SET due_state = ?, due_date = ?, due_at = ?, due_source = ?, revision = ? WHERE todo_id = ?",
+      TodoDueState.FIXED,
+      due.dueDate ?? null,
+      due.dueAt ?? null,
+      TodoDueSource.AGENT_FROM_USER_REPLY,
+      next,
+      todoId,
+    );
+    return this.saveReceipt(mutation, this.appliedReceipt(mutation, next));
   }
 
   async applyLetterEdit(ctx: WorkspaceContext, letterIdRaw: string, raw: string): Promise<string> {

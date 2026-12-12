@@ -1,6 +1,8 @@
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 
+import { createFakeProviders } from "../src/providers/index";
+import type { TodoReplyRequest } from "../src/providers/llm";
 import {
   call,
   createDraft,
@@ -236,7 +238,12 @@ describe("Property oracle：隨機操作序列", () => {
               ...(action === "snooze" ? { snooze_until: "2026-12-15T01:00:00Z" } : {}),
               ...(action === "remove" ? { removal_reason: "SUPPRESSION_REASON_TOO_EARLY" } : {}),
             };
-            const receipt = await call<ReceiptJson>(app, "POST", `/v1/todos/${todo.todoId}/actions`, { token, json: body });
+            const receipt = await call<ReceiptJson & { error?: { code: string } }>(
+            app,
+            "POST",
+            `/v1/todos/${todo.todoId}/actions`,
+            { token, json: body },
+          );
             const expected = model.todoAction(base, action);
             expect(receipt.body.status, JSON.stringify({ op, body })).toBe(expected.status);
             expect(Number(receipt.body.revision)).toBe(expected.revision);
@@ -488,6 +495,155 @@ describe("Property oracle：待查事實的唯一性", () => {
           expect(facts.map((fact) => fact.text), JSON.stringify({ op })).toEqual(
             expectedText === undefined ? [] : [expectedText],
           );
+        }
+      }),
+      { numRuns: 8 },
+    );
+  });
+});
+
+// ---------------------------------------------------------------- 待辦：回覆改期限、稍後、放棄
+
+/**
+ * 第四份參考模型：只看待辦動作的契約語義（版本鎖、回覆只改期限與來源、看不出期限不改狀態）。
+ * 回覆的「讀懂」由假模型負責（固定回日期或看不出），模型本身的行為不在這裡驗。
+ */
+class TodoModel {
+  revision = 1;
+  dueDate = "2026-12-14";
+  dueSource = "TODO_DUE_SOURCE_AGENT";
+  state = "TODO_STATE_SUGGESTED";
+  readonly receipts = new Map<string, { status: string; revision: string }>();
+  modelCalls = 0;
+  private operations = 0;
+
+  nextMutationId(): string {
+    this.operations += 1;
+    return `cm_oracle_todo_${this.operations}`;
+  }
+
+  apply(clientMutationId: string, base: number, kind: "reply" | "snooze" | "add" | "remove", dueDate: string | null) {
+    const replayed = this.receipts.get(clientMutationId);
+    if (replayed !== undefined) return { status: replayed.status, revision: Number(replayed.revision) };
+    if (base !== this.revision) {
+      const conflict = { status: "RECEIPT_STATUS_CONFLICT", revision: this.revision };
+      this.receipts.set(clientMutationId, { status: conflict.status, revision: String(conflict.revision) });
+      return conflict;
+    }
+    if (kind === "reply") {
+      this.modelCalls += 1;
+      if (dueDate === null) return { status: "REFUSED", revision: this.revision };
+      this.dueDate = dueDate;
+      this.dueSource = "TODO_DUE_SOURCE_AGENT_FROM_USER_REPLY";
+    } else if (kind === "snooze") {
+      this.state = "TODO_STATE_SNOOZED";
+    } else if (kind === "add") {
+      this.state = "TODO_STATE_ADDED";
+    } else {
+      this.state = "TODO_STATE_DISMISSED";
+    }
+    this.revision += 1;
+    const applied = { status: "RECEIPT_STATUS_APPLIED", revision: this.revision };
+    this.receipts.set(clientMutationId, { status: applied.status, revision: String(applied.revision) });
+    return applied;
+  }
+}
+
+interface TodoOp {
+  readonly kind: "reply" | "snooze" | "add" | "remove";
+  readonly offset: -1 | 0 | 0 | 0 | 1;
+  readonly dueDate: string | null;
+  readonly replay: boolean;
+}
+
+const todoOpArb: fc.Arbitrary<TodoOp> = fc.record({
+  kind: fc.constantFrom<TodoOp["kind"]>("reply", "reply", "snooze", "add", "remove"),
+  offset: fc.constantFrom(-1, 0, 0, 0, 1),
+  dueDate: fc.constantFrom<string | null>(null, "2026-12-15", "2026-12-31"),
+  replay: fc.boolean(),
+});
+
+describe("Property oracle：待辦回覆只改期限，重放不花額度", () => {
+  it("隨機動作序列：版本鎖、回覆只改期限與來源、看不出期限不改狀態、重放不再呼叫模型", async () => {
+    await fc.assert(
+      fc.asyncProperty(fc.array(todoOpArb, { minLength: 1, maxLength: 8 }), async (ops) => {
+        let calls = 0;
+        const app = makeApp({
+          providers: createFakeProviders({
+            llm: {
+              todoReply: (request: TodoReplyRequest) => {
+                calls += 1;
+                const marker = "due:";
+                if (!request.replyText.startsWith(marker)) return {};
+                return { dueDate: request.replyText.slice(marker.length) };
+              },
+            },
+          }),
+        });
+        const workspace = uniqueWorkspace("ws_oracle_todo");
+        const token = await tokenFor(workspace);
+        const draft = await createDraft(app, token, "rec_oracle_todo");
+        const todo = draft.todos[0];
+        if (!todo) throw new Error("草稿沒有待辦");
+        const model = new TodoModel();
+        const clientMutationIds: string[] = [];
+
+        for (const [index, op] of ops.entries()) {
+          const context = JSON.stringify({ op, index });
+          const clientMutationId = op.replay && clientMutationIds.length > 0
+            ? (clientMutationIds[clientMutationIds.length - 1] as string)
+            : model.nextMutationId();
+          if (!op.replay || clientMutationIds.length === 0) clientMutationIds.push(clientMutationId);
+          const base = Math.max(0, model.revision + op.offset);
+          const replyText = op.kind !== "reply" ? "" : op.dueDate === null ? "再看看" : `due:${op.dueDate}`;
+          const body: Record<string, unknown> = {
+            mutation: {
+              workspace_id: workspace,
+              client_mutation_id: clientMutationId,
+              entity_id: todo.todoId,
+              base_revision: String(base),
+            },
+            kind:
+              op.kind === "reply"
+                ? "TODO_ACTION_KIND_REPLY"
+                : op.kind === "snooze"
+                  ? "TODO_ACTION_KIND_SNOOZE"
+                  : op.kind === "add"
+                    ? "TODO_ACTION_KIND_ADD"
+                    : "TODO_ACTION_KIND_REMOVE",
+            reply_text: replyText,
+            ...(op.kind === "snooze" ? { snooze_until: "2026-12-20T01:00:00Z" } : {}),
+            ...(op.kind === "remove" ? { removal_reason: "SUPPRESSION_REASON_TOO_EARLY" } : {}),
+            ...(op.kind === "reply" ? { replied_at: "2026-12-11T10:00:00Z", timezone: "Asia/Taipei" } : {}),
+          };
+
+          const receipt = await call<ReceiptJson & { error?: { code: string } }>(
+            app,
+            "POST",
+            `/v1/todos/${todo.todoId}/actions`,
+            { token, json: body },
+          );
+          const expected = model.apply(clientMutationId, base, op.kind, op.kind === "reply" ? op.dueDate : null);
+
+          if (expected.status === "REFUSED") {
+            expect(receipt.status, context).toBe(400);
+            expect(receipt.body.error?.code, context).toBe("bad_request");
+          } else {
+            expect(receipt.body.status, context).toBe(expected.status);
+            expect(Number(receipt.body.revision), context).toBe(expected.revision);
+          }
+
+          // 重放不得再呼叫模型（先查回執才花額度）。
+          expect(model.modelCalls, context).toBe(calls);
+
+          const projection = await call<DraftJson>(app, "GET", `/v1/drafts/${draft.draftId}`, { token });
+          const projected = projection.body.todos[0];
+          expect(projected?.revision, context).toBe(String(model.revision));
+          expect(projected?.state, context).toBe(model.state);
+          expect(projected?.due?.source, context).toBe(model.dueSource);
+          expect(projected?.due?.dueDate ?? "2026-12-14", context).toBe(model.dueDate);
+          // 待辦文字不會被任何動作改掉。
+          expect(projected?.text, context).toBe(todo.text);
         }
       }),
       { numRuns: 8 },

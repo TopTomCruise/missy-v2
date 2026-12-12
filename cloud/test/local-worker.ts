@@ -12,7 +12,14 @@ import { createFakeProviders } from "../src/providers/index";
 export const LOCAL_TEST_SECRET = "missy-local-integration-secret-not-a-real-key";
 export const LOCAL_TEST_ENV: Env["ENV"] = "local";
 
-const app = createApp({ providers: createFakeProviders() });
+// 假的期限解析：說「再看看」算看不出（4xx），其餘回固定日期，讓跨端測試能分別走成功與被拒絕。
+const app = createApp({
+  providers: createFakeProviders({
+    llm: {
+      todoReply: (request) => (request.replyText.includes("再看看") ? {} : { dueDate: "2026-01-09" }),
+    },
+  }),
+});
 
 export { WorkspaceDO } from "../src/workspace-do";
 export { DirectoryDO } from "../src/directory-do";

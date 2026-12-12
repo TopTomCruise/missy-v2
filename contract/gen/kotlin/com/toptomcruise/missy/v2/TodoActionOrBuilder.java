@@ -101,4 +101,54 @@ public interface TodoActionOrBuilder extends
    * @return The removalReason.
    */
   com.toptomcruise.missy.v2.SuppressionReason getRemovalReason();
+
+  /**
+   * <pre>
+   * REPLY 才用：使用者按下回覆的時間。離線時週五回「這週五前」、週一才送達，
+   * 期限要以按下的時間算；缺這個欄位時雲端用收到的時間。
+   * </pre>
+   *
+   * <code>.google.protobuf.Timestamp replied_at = 6 [json_name = "repliedAt"];</code>
+   * @return Whether the repliedAt field is set.
+   */
+  boolean hasRepliedAt();
+  /**
+   * <pre>
+   * REPLY 才用：使用者按下回覆的時間。離線時週五回「這週五前」、週一才送達，
+   * 期限要以按下的時間算；缺這個欄位時雲端用收到的時間。
+   * </pre>
+   *
+   * <code>.google.protobuf.Timestamp replied_at = 6 [json_name = "repliedAt"];</code>
+   * @return The repliedAt.
+   */
+  com.google.protobuf.Timestamp getRepliedAt();
+  /**
+   * <pre>
+   * REPLY 才用：使用者按下回覆的時間。離線時週五回「這週五前」、週一才送達，
+   * 期限要以按下的時間算；缺這個欄位時雲端用收到的時間。
+   * </pre>
+   *
+   * <code>.google.protobuf.Timestamp replied_at = 6 [json_name = "repliedAt"];</code>
+   */
+  com.google.protobuf.TimestampOrBuilder getRepliedAtOrBuilder();
+
+  /**
+   * <pre>
+   * REPLY 才用：使用者裝置的 IANA 時區（例如 Asia/Taipei）。缺這個欄位時雲端用 Asia/Taipei。
+   * </pre>
+   *
+   * <code>string timezone = 7 [json_name = "timezone"];</code>
+   * @return The timezone.
+   */
+  java.lang.String getTimezone();
+  /**
+   * <pre>
+   * REPLY 才用：使用者裝置的 IANA 時區（例如 Asia/Taipei）。缺這個欄位時雲端用 Asia/Taipei。
+   * </pre>
+   *
+   * <code>string timezone = 7 [json_name = "timezone"];</code>
+   * @return The bytes for timezone.
+   */
+  com.google.protobuf.ByteString
+      getTimezoneBytes();
 }

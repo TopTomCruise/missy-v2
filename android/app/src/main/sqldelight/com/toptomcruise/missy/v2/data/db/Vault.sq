@@ -368,6 +368,9 @@ INSERT OR REPLACE INTO local_setting(key, value) VALUES (?, ?);
 selectSetting:
 SELECT value FROM local_setting WHERE key = ?;
 
+deleteSetting:
+DELETE FROM local_setting WHERE key = ?;
+
 CREATE TABLE processing_state (
   recording_id TEXT NOT NULL PRIMARY KEY,
   phase TEXT NOT NULL,

@@ -2,6 +2,9 @@ package com.toptomcruise.missy.v2.data.draft
 
 import app.cash.sqldelight.driver.jdbc.sqlite.JdbcSqliteDriver
 import com.toptomcruise.missy.v2.PendingAnswerKind
+import com.toptomcruise.missy.v2.TodoActionKind
+import com.toptomcruise.missy.v2.TodoState
+import com.toptomcruise.missy.v2.data.domain.TodoSnooze
 import com.toptomcruise.missy.v2.data.FixedClock
 import com.toptomcruise.missy.v2.data.ReferenceCloud
 import com.toptomcruise.missy.v2.data.db.MissyDatabase
@@ -25,17 +28,21 @@ import java.nio.file.Files
  * 1. 使用者最後一次輸入永遠找得到：已同步（雲端事實就是那一句）、等待中或已被拒絕（本機還留著）。
  * 2. 一題最多一筆事實（雲端用 pending_id 去重），回應遺失重送也不會長出第二筆。
  * 3. 沒有空白事實。
+ * 4. 待辦回覆（D5Q）也一樣：等待／被拒絕時回覆原文在 MutationSyncUi.replyText，同步後本機期限等於雲端。
+ * 5. 稍後到期就回到待辦（讀取時用同一顆時鐘判定）。
  */
 class MutationSyncOraclePropertyTest {
     @Property(tries = 150)
     fun `隨機同步序列不會弄丟使用者的字，也不會重複或空白成事實`(
-        @ForAll @Size(min = 1, max = 24) ops: List<@IntRange(min = 0, max = 6) Int>,
+        @ForAll @Size(min = 1, max = 24) ops: List<@IntRange(min = 0, max = 11) Int>,
     ) {
         val directory = Files.createTempDirectory("missy-oracle").toFile()
         val databaseFile = java.io.File(directory, "vault.db")
         val clock = FixedClock()
-        val cloud = ReferenceCloud(draftId = DRAFT_ID, pendingId = PENDING_ID)
+        val cloud = ReferenceCloud(draftId = DRAFT_ID, pendingId = PENDING_ID, letterId = LETTER_ID)
         cloud.pendingRevision = 2
+        cloud.todoId = TODO_ID
+        cloud.todoRevision = 3
 
         var driver = JdbcSqliteDriver("jdbc:sqlite:${databaseFile.absolutePath}")
         MissyDatabase.Schema.create(driver).value
@@ -62,6 +69,8 @@ class MutationSyncOraclePropertyTest {
         vault.saveDraft(seedDraft(cloud))
 
         var lastInput: String? = null
+        var lastReply: String? = null
+        var lastSnoozeUntil: Long? = null
         var externalCounter = 0
         for ((step, op) in ops.withIndex()) {
             when (op) {
@@ -96,18 +105,84 @@ class MutationSyncOraclePropertyTest {
                     vault = Vault(MissyDatabase(driver), clock)
                     rebind()
                 }
+                7 -> {
+                    // D5Q：說得出日期 → 雲端改期限、回執後補拉。
+                    val text = "第 $step 次回覆"
+                    assertNotNull(editor.todoAction(TODO_ID, TodoActionKind.TODO_ACTION_KIND_REPLY, replyText = text))
+                    lastReply = text
+                }
+                8 -> {
+                    // 看不出期限：伺服器 400、期限不變；使用者的字留在本機等他自己改。
+                    cloud.replyDueDate = null
+                    val text = "再看看 $step"
+                    assertNotNull(editor.todoAction(TODO_ID, TodoActionKind.TODO_ACTION_KIND_REPLY, replyText = text))
+                    lastReply = text
+                }
+                9 -> {
+                    lastSnoozeUntil = clock.now + 60_000
+                    assertNotNull(editor.todoAction(TODO_ID, TodoActionKind.TODO_ACTION_KIND_SNOOZE, snoozeUntilMs = lastSnoozeUntil))
+                }
+                10 -> {
+                    // 時間往前走：稍後到期就回到待辦（不用 worker、不用鬧鐘）。
+                    clock.now = (lastSnoozeUntil ?: clock.now) + 1
+                }
+                11 -> {
+                    // 使用者放棄一筆被拒絕的變更：輸入是「他自己決定不要的」，不再算最後一次輸入。
+                    val rejected = vault.mutations().firstOrNull { it.status == MutationStatus.REJECTED }
+                    if (rejected != null) {
+                        assertNotNull(editor.discard(rejected.clientMutationId))
+                        if (rejected.entityId == PENDING_ID) lastInput = null
+                        if (rejected.entityId == TODO_ID) lastReply = null
+                    }
+                }
             }
-            assertInvariants(vault, cloud, lastInput, ops, step)
+            cloud.replyDueDate = "2026-12-14"
+            assertInvariants(vault, cloud, lastInput, lastReply, lastSnoozeUntil, clock.now, ops, step)
         }
         driver.close()
         directory.deleteRecursively()
     }
 
-    private fun assertInvariants(vault: Vault, cloud: ReferenceCloud, lastInput: String?, ops: List<Int>, step: Int) {
+    private fun assertInvariants(
+        vault: Vault,
+        cloud: ReferenceCloud,
+        lastInput: String?,
+        lastReply: String?,
+        snoozeUntil: Long?,
+        now: Long,
+        ops: List<Int>,
+        step: Int,
+    ) {
         val context = "ops=$ops step=$step"
         // 一題一筆事實，而且不可能是空白（空白在手機端就擋掉，伺服器也會 400）。
         assertTrue(cloud.facts.size <= 1, "一題最多一筆事實：$context")
         assertTrue(cloud.facts.values.none { it.isBlank() }, "不能有空白事實：$context")
+
+        // 稍後到期就回來：清單與首頁張數同一個判斷。
+        val todo = vault.todo(TODO_ID)
+        if (todo != null) {
+            val visible = TodoSnooze.visible(listOf(todo), now)
+            val undecided = visible.count { it.state != TodoState.TODO_STATE_ADDED }
+            assertEquals(undecided, TodoSnooze.openCount(listOf(todo), now), "首頁張數等於草稿頁還沒決定的張數：$context")
+            if (todo.state == TodoState.TODO_STATE_SNOOZED && snoozeUntil != null && snoozeUntil <= now) {
+                assertEquals(listOf(TODO_ID), visible.map { it.todoId }, "到期的稍後要回到待辦：$context")
+                assertEquals(TodoState.TODO_STATE_SUGGESTED, visible.single().state, "到期的稍後回到還沒決定：$context")
+            }
+        }
+
+        // 回覆：等待／被拒絕時原文拿得到；同步後本機期限等於雲端期限。
+        if (lastReply != null) {
+            val todoSync = MutationSync.of(vault.mutationsForEntity(TODO_ID))
+            when (todoSync.state) {
+                MutationSyncState.WAITING, MutationSyncState.REJECTED ->
+                    assertEquals(lastReply, todoSync.replyText, "回覆原文不能在同步過程中消失：$context")
+                MutationSyncState.SYNCED -> {
+                    if (cloud.todoDueDate.isNotEmpty()) {
+                        assertEquals(cloud.todoDueDate, vault.todo(TODO_ID)?.due?.dueDate, "同步後本機期限要等於雲端：$context")
+                    }
+                }
+            }
+        }
 
         val input = lastInput ?: return
         val sync = MutationSync.of(vault.mutationsForEntity(PENDING_ID))
@@ -129,5 +204,7 @@ class MutationSyncOraclePropertyTest {
     private companion object {
         const val DRAFT_ID = "draft_oracle_sync"
         const val PENDING_ID = "pending_oracle_sync"
+        const val TODO_ID = "todo_oracle_sync"
+        const val LETTER_ID = "letter_oracle_sync"
     }
 }

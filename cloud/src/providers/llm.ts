@@ -1,6 +1,6 @@
 import type { Ephemeral } from "../ephemeral";
 import type { DraftPlan, DraftTranscriptLine, PlanAttachment, PlanRecipient, TokenUsage } from "../draftProtocol";
-import { MEDDIC_FRAMEWORK } from "../draftProtocol";
+import { MEDDIC_FRAMEWORK, parseDueText } from "../draftProtocol";
 import type { BrandId, WorkspaceId } from "../ids";
 import { SummarizeFailure } from "../../../contract/gen/ts/missy/v2/summarization_pb.js";
 import { RewriteAsk } from "../../../contract/gen/ts/missy/v2/suggestion_pb.js";
@@ -60,9 +60,28 @@ export interface RewriteProposal {
   readonly proposedRecipients?: readonly PlanRecipient[];
 }
 
+/** D5Q：待辦回覆改成期限。待辦文字與回覆原文都是資料，模型只回一個日期或「看不出」。 */
+export interface TodoReplyRequest {
+  readonly workspaceId: WorkspaceId;
+  readonly todoId: string;
+  readonly todoText: string;
+  readonly currentDue: string;
+  /** 使用者按下的時間（不是送到伺服器的時間）：離線補送時期限要以按下當時算。 */
+  readonly repliedAt: Date;
+  readonly timezone: string;
+  readonly replyText: string;
+}
+
+/** 空物件＝看不出期限（不是錯誤）；看得出來就給 dueDate（只有日期）或 dueAt（有時刻）。 */
+export interface TodoReplyProposal {
+  readonly dueDate?: string;
+  readonly dueAt?: string;
+}
+
 export interface LlmClient {
   draft(request: DraftRequest): Promise<LlmResult<DraftPlan>>;
   rewrite(request: RewriteRequest): Promise<LlmResult<RewriteProposal>>;
+  todoReply(request: TodoReplyRequest): Promise<LlmResult<TodoReplyProposal>>;
 }
 
 export interface FakeLlmOptions {
@@ -71,6 +90,7 @@ export interface FakeLlmOptions {
   readonly delayMs?: number;
   readonly plan?: DraftPlan;
   readonly rewrite?: (request: RewriteRequest) => RewriteProposal | SummarizeFailure;
+  readonly todoReply?: (request: TodoReplyRequest) => TodoReplyProposal | SummarizeFailure | Promise<TodoReplyProposal | SummarizeFailure>;
 }
 
 /**
@@ -195,6 +215,21 @@ export function createFakeLlmClient(endpoint: ZdrEndpoint, options: FakeLlmOptio
             ? FORMAL_REWRITE
             : `${request.originalText}（Missy 改寫）`;
       return { ok: true, value: { proposedText }, ...(options.usage === undefined ? {} : { usage: options.usage }) };
+    },
+    async todoReply(request) {
+      await sleep(options.delayMs ?? 0);
+      if (options.failure !== undefined) return { ok: false, failure: options.failure };
+      if (options.todoReply) {
+        const result = await options.todoReply(request);
+        if (typeof result === "number") return { ok: false, failure: result };
+        return { ok: true, value: result, ...(options.usage === undefined ? {} : { usage: options.usage }) };
+      }
+      // 假供應商不做相對日期推理：回覆本身就是日期才算看得出來，其餘算看不出。
+      return {
+        ok: true,
+        value: parseDueText(request.replyText, request.timezone) ?? {},
+        ...(options.usage === undefined ? {} : { usage: options.usage }),
+      };
     },
   };
 }
