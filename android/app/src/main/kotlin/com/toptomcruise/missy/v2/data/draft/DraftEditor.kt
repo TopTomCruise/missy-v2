@@ -48,15 +48,24 @@ class DraftEditor(
 ) {
     // ---------------------------------------------------------------- 待查
 
+    /**
+     * A：事實只能來自使用者認可的明確陳述。
+     * `CONFIRM`／`TEXT` 的文字空白時不寫本機、不進佇列、回 null（雲端也會回 400，不能先假裝補好）。
+     * `NOT_DISCUSSED`／`NEVER_ASK_AGAIN` 一律不帶文字，也不會產生品牌事實。
+     */
     fun answerPending(pendingId: String, kind: PendingAnswerKind, text: String): String? {
         val row = vault.pendingRow(pendingId) ?: return null
         val pending = PendingQuestion.newBuilder().also { ProtoJson.parseInto(row.payload_json, it) }.build()
-        val status = when (kind) {
+        val (status, factText) = when (kind) {
             PendingAnswerKind.PENDING_ANSWER_KIND_CONFIRM,
             PendingAnswerKind.PENDING_ANSWER_KIND_TEXT,
-            -> PendingStatus.PENDING_STATUS_ANSWERED
-            PendingAnswerKind.PENDING_ANSWER_KIND_NOT_DISCUSSED -> PendingStatus.PENDING_STATUS_NOT_DISCUSSED
-            PendingAnswerKind.PENDING_ANSWER_KIND_NEVER_ASK_AGAIN -> PendingStatus.PENDING_STATUS_NEVER_ASK_AGAIN
+            -> {
+                val statement = text.trim()
+                if (statement.isEmpty()) return null
+                PendingStatus.PENDING_STATUS_ANSWERED to statement
+            }
+            PendingAnswerKind.PENDING_ANSWER_KIND_NOT_DISCUSSED -> PendingStatus.PENDING_STATUS_NOT_DISCUSSED to ""
+            PendingAnswerKind.PENDING_ANSWER_KIND_NEVER_ASK_AGAIN -> PendingStatus.PENDING_STATUS_NEVER_ASK_AGAIN to ""
             else -> return null
         }
         val id = ids.nextClientMutationId()
@@ -64,7 +73,7 @@ class DraftEditor(
             Mutations.ref(pending.workspaceId, id, pendingId, pending.revision),
             pendingId,
             kind,
-            text,
+            factText,
         )
         vault.insertMutation(
             mutation(
@@ -78,9 +87,17 @@ class DraftEditor(
                 deferMs = if (kind == PendingAnswerKind.PENDING_ANSWER_KIND_NEVER_ASK_AGAIN) UndoWindow.WINDOW_MS else 0,
             ),
         )
-        vault.updatePending(pendingId, status, pending.revision, text)
+        // 與信稿一樣先推進本機版本：離線再改一次時，第二次的 base_revision 才是伺服器套用第一次後的版本。
+        vault.updatePending(pendingId, status, pending.revision + 1, factText)
         schedule(if (kind == PendingAnswerKind.PENDING_ANSWER_KIND_NEVER_ASK_AGAIN) UndoWindow.WINDOW_MS else 0)
         return id
+    }
+
+    /** 只在這一題真的有可確認的陳述時才送 CONFIRM；沒有陳述就不假裝補好（回 null）。 */
+    fun confirmPending(pendingId: String): String? {
+        val draftId = vault.pendingDraftId(pendingId) ?: return null
+        val statement = vault.confirmableStatement(draftId, pendingId) ?: return null
+        return answerPending(pendingId, PendingAnswerKind.PENDING_ANSWER_KIND_CONFIRM, statement)
     }
 
     // ---------------------------------------------------------------- 待辦手勢

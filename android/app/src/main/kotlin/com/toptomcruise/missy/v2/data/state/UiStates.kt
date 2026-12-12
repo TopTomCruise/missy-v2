@@ -77,6 +77,11 @@ data class DraftUi(
     val suggestions: List<Suggestion>,
     val humanFields: Map<String, Set<String>>,
     val pendingEntities: Set<String>,
+    /**
+     * pendingId → 可確認的陳述（A）。沒有可確認的陳述時查不到（等於 null），
+     * 畫面不要自己從 reason、問句或摘要字面推那句話。
+     */
+    val confirmableStatements: Map<String, String> = emptyMap(),
 )
 
 data class TranscriptLineUi(

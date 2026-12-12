@@ -221,6 +221,11 @@ class MissyRepository(
     fun answerPending(pendingId: String, kind: PendingAnswerKind, text: String = ""): String? =
         editor.answerPending(pendingId, kind, text)
 
+    /**
+     * A：「確認無誤」一律走這裡。資料層自己取可確認的陳述；沒有陳述就回 null，不假裝補好。
+     */
+    fun confirmPending(pendingId: String): String? = editor.confirmPending(pendingId)
+
     fun todoAction(
         todoId: String,
         kind: TodoActionKind,
@@ -430,6 +435,7 @@ class MissyRepository(
             suggestions = vault.suggestions(draftId),
             humanFields = letters.associate { it.letterId to vault.humanFields(it.letterId) },
             pendingEntities = queued,
+            confirmableStatements = com.toptomcruise.missy.v2.data.domain.ConfirmableStatement.of(draft),
         )
     }
 

@@ -380,6 +380,12 @@ class Vault(
 
     fun pendingRow(pendingId: String): PendingRow? = q.selectPendingQuestion(pendingId).executeAsOneOrNull()
 
+    /** A：這一題可確認的陳述（沒有就是 null）；畫面只拿這個值，不自己推。 */
+    fun confirmableStatement(draftId: String, pendingId: String): String? {
+        val row = q.selectDraft(draftId).executeAsOneOrNull() ?: return null
+        return com.toptomcruise.missy.v2.data.domain.ConfirmableStatement.of(parseDraft(row.payload_json), pendingId)
+    }
+
     fun savePending(pending: PendingQuestion, localAnswer: String) {
         q.insertPendingQuestion(
             pending_id = pending.pendingId,

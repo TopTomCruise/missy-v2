@@ -1,0 +1,128 @@
+package com.toptomcruise.missy.v2.data.draft
+
+import com.toptomcruise.missy.v2.Draft
+import com.toptomcruise.missy.v2.PendingAnswerKind
+import com.toptomcruise.missy.v2.PendingStatus
+import com.toptomcruise.missy.v2.data.FakeCloudApi
+import com.toptomcruise.missy.v2.data.FixedClock
+import com.toptomcruise.missy.v2.data.db.Vault
+import com.toptomcruise.missy.v2.data.net.ProtoJson
+import com.toptomcruise.missy.v2.data.testVault
+import com.toptomcruise.missy.v2.pendingQuestion
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertNull
+import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.BeforeEach
+import org.junit.jupiter.api.Test
+
+/**
+ * A：事實只能來自使用者看見並認可的明確陳述。
+ * `CONFIRM`／`TEXT` 空白時手機端什麼都不寫（不寫本機、不進佇列、回 null）；
+ * `NOT_DISCUSSED`／`NEVER_ASK_AGAIN` 一律不帶文字，也不會產生事實。
+ */
+class PendingAnswerFactTest {
+    private lateinit var vault: Vault
+    private lateinit var clock: FixedClock
+    private lateinit var editor: DraftEditor
+    private val scheduled = mutableListOf<Long>()
+    private var counter = 0
+
+    @BeforeEach
+    fun setUp() {
+        clock = FixedClock()
+        vault = testVault(clock)
+        counter = 0
+        editor = DraftEditor(vault, FakeCloudApi(), clock, { scheduled += it }) { "cm_fact_${counter++}" }
+        vault.saveDraft(
+            Draft.newBuilder()
+                .setWorkspaceId("ws_test")
+                .setDraftId(DRAFT_ID)
+                .setRecordingId("rec_test")
+                .setRevision(1)
+                .addPending(
+                    pendingQuestion {
+                        workspaceId = "ws_test"
+                        pendingId = PENDING_ID
+                        draftId = DRAFT_ID
+                        reason = "沒有提到是誰"
+                        status = PendingStatus.PENDING_STATUS_OPEN
+                        revision = 2
+                        questionKey = "budget_owner"
+                    },
+                )
+                .build(),
+        )
+    }
+
+    @Test
+    fun `CONFIRM 空白不寫本機、不進佇列、回 null`() {
+        assertNull(editor.answerPending(PENDING_ID, PendingAnswerKind.PENDING_ANSWER_KIND_CONFIRM, ""))
+        assertNull(editor.answerPending(PENDING_ID, PendingAnswerKind.PENDING_ANSWER_KIND_CONFIRM, "   \n"))
+
+        val row = vault.pendingRow(PENDING_ID)!!
+        assertEquals(PendingStatus.PENDING_STATUS_OPEN.name, row.status)
+        assertEquals("", row.local_answer)
+        assertEquals(2, row.revision)
+        assertTrue(vault.mutations().isEmpty())
+        assertTrue(scheduled.isEmpty())
+    }
+
+    @Test
+    fun `TEXT 空白同樣擋下`() {
+        assertNull(editor.answerPending(PENDING_ID, PendingAnswerKind.PENDING_ANSWER_KIND_TEXT, "\t "))
+        assertEquals(PendingStatus.PENDING_STATUS_OPEN.name, vault.pendingRow(PENDING_ID)!!.status)
+        assertTrue(vault.mutations().isEmpty())
+    }
+
+    @Test
+    fun `NOT_DISCUSSED 與 NEVER_ASK_AGAIN 一律不帶文字`() {
+        val notDiscussed = editor.answerPending(
+            PENDING_ID,
+            PendingAnswerKind.PENDING_ANSWER_KIND_NOT_DISCUSSED,
+            "畫面誤帶進來的字",
+        )!!
+        assertEquals("", pendingAnswer(notDiscussed).text)
+        assertEquals("", vault.pendingRow(PENDING_ID)!!.local_answer)
+
+        val never = editor.answerPending(
+            PENDING_ID,
+            PendingAnswerKind.PENDING_ANSWER_KIND_NEVER_ASK_AGAIN,
+            "畫面誤帶進來的字",
+        )!!
+        assertEquals("", pendingAnswer(never).text)
+        assertEquals("", vault.pendingRow(PENDING_ID)!!.local_answer)
+    }
+
+    @Test
+    fun `CONFIRM 把那一句寫進待送事實，離線再改一次用新版本當基礎`() {
+        val first = editor.answerPending(
+            PENDING_ID,
+            PendingAnswerKind.PENDING_ANSWER_KIND_CONFIRM,
+            "預算由總部營運長核准",
+        )!!
+        val firstBody = pendingAnswer(first)
+        assertEquals("預算由總部營運長核准", firstBody.text)
+        assertEquals(2, firstBody.mutation.baseRevision)
+        // 與信稿一樣先推進本機版本，第二次離線修改才不會拿舊的 base_revision。
+        assertEquals(3, vault.pendingRow(PENDING_ID)!!.revision)
+        assertEquals("預算由總部營運長核准", vault.pendingRow(PENDING_ID)!!.local_answer)
+
+        val second = editor.answerPending(
+            PENDING_ID,
+            PendingAnswerKind.PENDING_ANSWER_KIND_TEXT,
+            "改成總部財務長核准",
+        )!!
+        assertEquals(3, pendingAnswer(second).mutation.baseRevision)
+        assertEquals("改成總部財務長核准", vault.pendingRow(PENDING_ID)!!.local_answer)
+    }
+
+    private fun pendingAnswer(id: String): com.toptomcruise.missy.v2.PendingAnswer =
+        com.toptomcruise.missy.v2.PendingAnswer.newBuilder()
+            .also { ProtoJson.parseInto(vault.mutation(id)!!.bodyJson, it) }
+            .build()
+
+    private companion object {
+        const val DRAFT_ID = "draft_fact"
+        const val PENDING_ID = "pending_fact"
+    }
+}
