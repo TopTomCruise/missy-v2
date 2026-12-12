@@ -397,7 +397,14 @@ private fun draftFixture(id: T1StateId): DraftView? {
             emptyMap()
         },
         todoSync = if (id == T1StateId.D5R) {
-            mapOf("t2" to MutationSyncView(MutationSyncStateUi.REJECTED, "cm_demo_reject", MutationRejectionUi.VERSION_CONFLICT))
+            mapOf(
+                "t2" to MutationSyncView(
+                    MutationSyncStateUi.REJECTED,
+                    "cm_demo_reject",
+                    MutationRejectionUi.VERSION_CONFLICT,
+                    replyText = "提前到這週五",
+                ),
+            )
         } else {
             emptyMap()
         },

@@ -781,11 +781,12 @@ class T1Presenter(
 
     private fun toSync(ui: MutationSyncUi): MutationSyncView = when (ui.state) {
         MutationSyncState.SYNCED -> MutationSyncView.Synced
-        MutationSyncState.WAITING -> MutationSyncView(MutationSyncStateUi.WAITING)
+        MutationSyncState.WAITING -> MutationSyncView(MutationSyncStateUi.WAITING, replyText = ui.replyText)
         MutationSyncState.REJECTED -> MutationSyncView(
             state = MutationSyncStateUi.REJECTED,
             clientMutationId = ui.clientMutationId,
             rejection = ui.rejection?.let(::toRejection),
+            replyText = ui.replyText,
         )
     }
 
@@ -794,6 +795,7 @@ class T1Presenter(
         MutationRejection.INVALID_INPUT -> MutationRejectionUi.INVALID_INPUT
         MutationRejection.NOT_FOUND -> MutationRejectionUi.NOT_FOUND
         MutationRejection.FORBIDDEN -> MutationRejectionUi.FORBIDDEN
+        MutationRejection.QUOTA -> MutationRejectionUi.QUOTA
         else -> MutationRejectionUi.OTHER
     }
 

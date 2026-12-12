@@ -222,6 +222,7 @@ private fun TodoCard(
                 MutationSyncBlock(
                     sync,
                     actions,
+                    invalidInputText = "看不出是哪一天，換個說法再送。",
                     onDiscard = {
                         session.other = null
                         session.otherText = ""

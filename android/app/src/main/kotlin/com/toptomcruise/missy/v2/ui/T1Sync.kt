@@ -27,6 +27,7 @@ fun MutationSyncBlock(
     actions: T1Actions,
     modifier: Modifier = Modifier,
     waitingText: String = "已記在手機，連上網就送出",
+    invalidInputText: String = "雲端看不懂這次修改，換個寫法再送一次。",
     onDiscard: (() -> Unit)? = null,
 ) {
     when (sync?.state) {
@@ -43,7 +44,7 @@ fun MutationSyncBlock(
                 verticalArrangement = Arrangement.spacedBy(MissySpacing.x8),
             ) {
                 Chip("沒有送出", MissyColors.raised, MissyColors.highlighterText)
-                Body(rejectionMessage(sync.rejection), color = MissyColors.textPrimary)
+                Body(rejectionMessage(sync.rejection, invalidInputText), color = MissyColors.textPrimary)
                 Row(horizontalArrangement = Arrangement.spacedBy(MissySpacing.x8)) {
                     SmallPillButton(
                         "再送一次",
@@ -63,11 +64,15 @@ fun MutationSyncBlock(
     }
 }
 
-fun rejectionMessage(rejection: MutationRejectionUi?): String = when (rejection) {
+fun rejectionMessage(
+    rejection: MutationRejectionUi?,
+    invalidInputText: String = "雲端看不懂這次修改，換個寫法再送一次。",
+): String = when (rejection) {
     MutationRejectionUi.VERSION_CONFLICT -> "這裡在別處改過，畫面已換成最新的；再送一次會用你現在的內容。"
-    MutationRejectionUi.INVALID_INPUT -> "雲端看不懂這次修改，換個寫法再送一次。"
+    MutationRejectionUi.INVALID_INPUT -> invalidInputText
     MutationRejectionUi.NOT_FOUND -> "雲端找不到這筆資料，可能已經被收掉；可以放棄這次修改。"
     MutationRejectionUi.FORBIDDEN -> "這個工作區沒有權限改這筆，可以放棄這次修改。"
+    MutationRejectionUi.QUOTA -> "今天的用量到上限，明天再送。"
     else -> "送出沒有成功，可以再送一次或放棄這次修改。"
 }
 

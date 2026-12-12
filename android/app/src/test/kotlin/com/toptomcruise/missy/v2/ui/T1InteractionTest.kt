@@ -191,6 +191,26 @@ class T1InteractionTest {
     }
 
     @Test
+    fun rejectionMessagesArePlainAndQuotaSaysTomorrow() {
+        assertEquals("今天的用量到上限，明天再送。", rejectionMessage(MutationRejectionUi.QUOTA))
+        assertEquals(
+            "看不出是哪一天，換個說法再送。",
+            rejectionMessage(MutationRejectionUi.INVALID_INPUT, "看不出是哪一天，換個說法再送。"),
+        )
+        assertTrue(rejectionMessage(MutationRejectionUi.VERSION_CONFLICT).contains("這裡在別處改過"))
+        assertTrue(
+            listOf(
+                MutationRejectionUi.VERSION_CONFLICT,
+                MutationRejectionUi.INVALID_INPUT,
+                MutationRejectionUi.NOT_FOUND,
+                MutationRejectionUi.FORBIDDEN,
+                MutationRejectionUi.QUOTA,
+                MutationRejectionUi.OTHER,
+            ).map(::rejectionMessage).none { it.contains("_") || it.contains("HTTP") },
+        )
+    }
+
+    @Test
     fun todoAddButtonCallsRepository() {
         val actions = Recorder()
         compose.setContent { DraftScreen(catalogUi(T1StateId.D5), actions) }

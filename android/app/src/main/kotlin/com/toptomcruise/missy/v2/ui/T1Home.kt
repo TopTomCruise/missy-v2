@@ -705,7 +705,11 @@ private fun TodoPagerCard(draft: DraftView?, todoId: String, actions: T1Actions)
                 .background(MissyColors.sunken)
                 .padding(MissySpacing.x12),
         ) { T1Text("「${todo.quote}」", MissyType.body, MissyColors.pen) }
-        MutationSyncBlock(current.todoSync[todo.id] ?: MutationSyncView.Synced, actions)
+        MutationSyncBlock(
+            current.todoSync[todo.id] ?: MutationSyncView.Synced,
+            actions,
+            invalidInputText = "看不出是哪一天，換個說法再送。",
+        )
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(MissySpacing.x8, Alignment.End)) {
             SecondaryPillButton("跳過這件", onClick = { actions.nextPager() })
             PrimaryPillButton("加入待辦", onClick = {

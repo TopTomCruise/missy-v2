@@ -400,6 +400,10 @@ class T1JourneyTest {
         waitForText("今天寄出")
         compose.onAllNodes(hasText("已依你的回覆改期限")).assertCountEquals(0)
 
+        rebuildTo(DraftTab.Todo)
+        waitForText("這裡在別處改過")
+        waitForText("今天寄出")
+
         compose.onNode(hasText("放棄修改") and hasClickAction()).performScrollTo().performClick()
         compose.waitForIdle()
         compose.onAllNodes(hasText("這裡在別處改過")).assertCountEquals(0)

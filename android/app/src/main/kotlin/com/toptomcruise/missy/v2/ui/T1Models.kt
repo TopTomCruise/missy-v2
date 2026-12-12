@@ -214,7 +214,7 @@ data class DraftView(
 enum class MutationSyncStateUi { SYNCED, WAITING, REJECTED }
 
 /** 被拒絕的原因類別；畫面只翻白話，不顯示錯誤碼。 */
-enum class MutationRejectionUi { VERSION_CONFLICT, INVALID_INPUT, NOT_FOUND, FORBIDDEN, OTHER }
+enum class MutationRejectionUi { VERSION_CONFLICT, INVALID_INPUT, NOT_FOUND, FORBIDDEN, QUOTA, OTHER }
 
 data class MutationSyncView(
     val state: MutationSyncStateUi = MutationSyncStateUi.SYNCED,
