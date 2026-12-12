@@ -20,6 +20,8 @@ import com.toptomcruise.missy.v2.data.state.ConsentUi
 import com.toptomcruise.missy.v2.data.state.DraftUi
 import com.toptomcruise.missy.v2.data.state.HomeUi
 import com.toptomcruise.missy.v2.data.state.MissyRepository
+import com.toptomcruise.missy.v2.data.state.MutationSyncState
+import com.toptomcruise.missy.v2.data.state.MutationSyncUi
 import com.toptomcruise.missy.v2.data.state.ProcessingUi
 import com.toptomcruise.missy.v2.data.state.RecordingUi
 import com.toptomcruise.missy.v2.data.state.SourcePanelUi
@@ -28,6 +30,7 @@ import com.toptomcruise.missy.v2.data.state.SyncUi
 import com.toptomcruise.missy.v2.data.auth.AuthRepository
 import com.toptomcruise.missy.v2.data.auth.AuthState
 import com.toptomcruise.missy.v2.data.auth.SignInFailure
+import com.toptomcruise.missy.v2.data.draft.MutationRejection
 import com.toptomcruise.missy.v2.data.upload.ProcessingCoordinator
 import com.toptomcruise.missy.v2.designsystem.NO_BREAK_SPACE
 import com.toptomcruise.missy.v2.localSourceRef
@@ -398,6 +401,12 @@ class T1Presenter(
         return id
     }
 
+    override fun confirmPending(pendingId: String): String? = repository.confirmPending(pendingId)
+
+    override fun retryRejected(clientMutationId: String): String? = repository.retryRejected(clientMutationId)
+
+    override fun discardRejected(clientMutationId: String): Boolean = repository.discardRejected(clientMutationId)
+
     override fun todo(
         todoId: String,
         kind: com.toptomcruise.missy.v2.TodoActionKind,
@@ -409,7 +418,11 @@ class T1Presenter(
         if (id != null) {
             when (kind) {
                 com.toptomcruise.missy.v2.TodoActionKind.TODO_ACTION_KIND_SNOOZE ->
-                    noticeWithUndo("已移到稍後${NO_BREAK_SPACE}·${NO_BREAK_SPACE}${snoozeUntilMs?.let { T1Format.date(it) + " " + T1Format.clock(it) } ?: "下週一"} 再出現", id)
+                    noticeWithUndo(
+                        snoozeUntilMs?.let { "已移到稍後${NO_BREAK_SPACE}·${NO_BREAK_SPACE}${T1Format.date(it)} ${T1Format.clock(it)} 再出現" }
+                            ?: "已移到稍後",
+                        id,
+                    )
                 com.toptomcruise.missy.v2.TodoActionKind.TODO_ACTION_KIND_REMOVE ->
                     noticeWithUndo("已移除這張待辦卡", id, reasons = listOf("已私下處理", "時機太早", "以後別推這類"))
                 com.toptomcruise.missy.v2.TodoActionKind.TODO_ACTION_KIND_ADD -> notice("已加入待辦")
@@ -489,6 +502,9 @@ class T1Presenter(
     private fun sourcePanel(local: LocalSourceRef, ref: SourceTargetView): SourceView {
         val panel = repository.sourcePanel(local)
         val draftView = draft?.let { toDraft(it) }
+        val line = transcript?.takeIf { it.recordingId == local.recordingId }
+            ?.lines
+            ?.firstOrNull { local.startMs >= it.startMs && local.startMs < it.endMs }
         return SourceView(
             availability = panel.availability,
             timecode = T1Format.timecode(local.startMs),
@@ -499,6 +515,7 @@ class T1Presenter(
             audioUntilLabel = panel.expiresAtMs?.takeIf { panel.availability == SourceAvailability.SOURCE_AVAILABILITY_LOCAL_AUDIO }?.let { T1Format.date(it) },
             transcriptUntilLabel = draftView?.transcriptUntilLabel,
             audioPath = panel.audioPath,
+            speakerName = line?.speakerName?.takeIf { it.isNotBlank() },
         )
     }
 
@@ -593,6 +610,10 @@ class T1Presenter(
             ui.phase == ProcessingCoordinator.PHASE_QUOTA -> {
                 headline = "今天的整理次數用完了"
                 subline = "逐字稿已存好在手機，明天 00:00 後會自動整理"
+            }
+            ui.phase == ProcessingCoordinator.PHASE_FAILED && ui.detail == ProcessingCoordinator.DRAFT_EMPTY_TRANSCRIPT -> {
+                headline = "這段錄音沒有聽到說話"
+                subline = "麥克風有開著，但沒有收到能轉成文字的聲音。這場沒有摘要、信稿與待辦。"
             }
             ui.phase == ProcessingCoordinator.PHASE_FAILED -> {
                 headline = "摘要還沒整理出來"
@@ -751,7 +772,29 @@ class T1Presenter(
             },
             transcript = transcriptView,
             read = d.hasReadAt(),
+            confirmableStatements = ui.confirmableStatements,
+            pendingSync = ui.pendingSync.mapValues { toSync(it.value) },
+            todoSync = ui.todoSync.mapValues { toSync(it.value) },
+            letterSync = ui.letterSync.mapValues { toSync(it.value) },
         )
+    }
+
+    private fun toSync(ui: MutationSyncUi): MutationSyncView = when (ui.state) {
+        MutationSyncState.SYNCED -> MutationSyncView.Synced
+        MutationSyncState.WAITING -> MutationSyncView(MutationSyncStateUi.WAITING)
+        MutationSyncState.REJECTED -> MutationSyncView(
+            state = MutationSyncStateUi.REJECTED,
+            clientMutationId = ui.clientMutationId,
+            rejection = ui.rejection?.let(::toRejection),
+        )
+    }
+
+    private fun toRejection(rejection: MutationRejection): MutationRejectionUi = when (rejection) {
+        MutationRejection.VERSION_CONFLICT -> MutationRejectionUi.VERSION_CONFLICT
+        MutationRejection.INVALID_INPUT -> MutationRejectionUi.INVALID_INPUT
+        MutationRejection.NOT_FOUND -> MutationRejectionUi.NOT_FOUND
+        MutationRejection.FORBIDDEN -> MutationRejectionUi.FORBIDDEN
+        else -> MutationRejectionUi.OTHER
     }
 
     private fun toTranscript(ui: TranscriptUi, draftUi: DraftUi?): TranscriptView = toTranscript(ui, draftUi, draftUi?.draft)
@@ -800,6 +843,7 @@ class T1Presenter(
             text = todo.text,
             dueLabel = dueLabel,
             dueState = due.state,
+            dueSource = due.source,
             timecode = todo.sourceRef.takeIf { it.startMs > 0 }?.let { T1Format.timecode(it.startMs) },
             quote = todo.sourceRef.excerpt,
             state = todo.state,

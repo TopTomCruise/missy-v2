@@ -30,8 +30,9 @@ fun T1CatalogApp(id: T1StateId, insets: androidx.compose.foundation.layout.Windo
                     id in setOf(T1StateId.A0, T1StateId.A0E, T1StateId.A1, T1StateId.A2, T1StateId.A3, T1StateId.A4, T1StateId.B4, T1StateId.C8, T1StateId.D0, T1StateId.D1, T1StateId.D1X) ->
                         HomeScreen(ui, NoActions)
                     id == T1StateId.B1 || id == T1StateId.B2 || id == T1StateId.B3 -> RecordingScreen(ui, NoActions)
-                    id in setOf(T1StateId.C1, T1StateId.C2, T1StateId.C3, T1StateId.C4, T1StateId.C5, T1StateId.C6, T1StateId.C7) ->
+                    id in setOf(T1StateId.C1, T1StateId.C2, T1StateId.C3, T1StateId.C4, T1StateId.C5, T1StateId.C6, T1StateId.C7, T1StateId.C9, T1StateId.C10) ->
                         ProcessingScreen(ui, NoActions)
+                    id == T1StateId.C9T -> TranscriptOnlyScreen(ui, NoActions)
                     id == T1StateId.D1P -> PagerScreen(ui, NoActions)
                     else -> DraftScreen(ui, NoActions)
                 }
@@ -47,7 +48,7 @@ internal fun catalogUi(id: T1StateId): T1Ui {
     val recording = recordingFixture(id)
     val home = homeFixture(id, draft, processing)
     var sync = SyncView(true, 0)
-    if (id == T1StateId.C2 || id == T1StateId.D18 || id == T1StateId.D8 || id == T1StateId.D9) {
+    if (id == T1StateId.C2 || id == T1StateId.C10 || id == T1StateId.D18 || id == T1StateId.D8 || id == T1StateId.D9) {
         sync = SyncView(false, 1)
     }
     val sheet = when (id) {
@@ -60,7 +61,8 @@ internal fun catalogUi(id: T1StateId): T1Ui {
         screen = when {
             id in setOf(T1StateId.A0, T1StateId.A0E, T1StateId.A1, T1StateId.A2, T1StateId.A3, T1StateId.A4, T1StateId.B4, T1StateId.C8, T1StateId.D0, T1StateId.D1, T1StateId.D1X) -> T1Screen.Home
             id in setOf(T1StateId.B1, T1StateId.B2, T1StateId.B3) -> T1Screen.Recording
-            id in setOf(T1StateId.C1, T1StateId.C2, T1StateId.C3, T1StateId.C4, T1StateId.C5, T1StateId.C6, T1StateId.C7) -> T1Screen.Processing
+            id in setOf(T1StateId.C1, T1StateId.C2, T1StateId.C3, T1StateId.C4, T1StateId.C5, T1StateId.C6, T1StateId.C7, T1StateId.C9, T1StateId.C10) -> T1Screen.Processing
+            id == T1StateId.C9T -> T1Screen.Transcript
             id == T1StateId.D1P -> T1Screen.Pager
             else -> T1Screen.Draft
         },
@@ -73,8 +75,8 @@ internal fun catalogUi(id: T1StateId): T1Ui {
         sync = sync,
         sheet = sheet,
         tab = when (id) {
-            T1StateId.D13, T1StateId.D13F -> DraftTab.Meddic
-            T1StateId.D5, T1StateId.D5H, T1StateId.D5L, T1StateId.D5O, T1StateId.D5Q, T1StateId.D5M, T1StateId.D5X, T1StateId.D6 -> DraftTab.Todo
+            T1StateId.D13, T1StateId.D13F, T1StateId.D13N -> DraftTab.Meddic
+            T1StateId.D5, T1StateId.D5H, T1StateId.D5L, T1StateId.D5O, T1StateId.D5Q, T1StateId.D5R, T1StateId.D5M, T1StateId.D5X, T1StateId.D6 -> DraftTab.Todo
             T1StateId.D7, T1StateId.D7E, T1StateId.D7A, T1StateId.D7L, T1StateId.D8, T1StateId.D9, T1StateId.D10, T1StateId.D7R, T1StateId.D14, T1StateId.D15, T1StateId.D16, T1StateId.D17, T1StateId.D18 -> DraftTab.Mail
             T1StateId.D11, T1StateId.D11T, T1StateId.D11G, T1StateId.D11W, T1StateId.D11A, T1StateId.D11V, T1StateId.D11F, T1StateId.D11E, T1StateId.D11S, T1StateId.D11N, T1StateId.D11P, T1StateId.D11Q, T1StateId.D11D -> DraftTab.Transcript
             else -> DraftTab.Summary
@@ -109,8 +111,8 @@ private fun homeFixture(id: T1StateId, draft: DraftView?, processing: Processing
                 interruptedLabel = "錄音在 14:32 中斷",
             ),
         )
-        T1StateId.C1, T1StateId.C2, T1StateId.C3, T1StateId.C4, T1StateId.C5, T1StateId.C6, T1StateId.C7 ->
-            meeting.copy(processing = processing)
+        T1StateId.C1, T1StateId.C2, T1StateId.C3, T1StateId.C4, T1StateId.C5, T1StateId.C6, T1StateId.C7, T1StateId.C9, T1StateId.C10 ->
+            meeting.copy(processing = processing, online = id != T1StateId.C10)
         T1StateId.C8 -> meeting.copy(processing = processing)
         T1StateId.D0, T1StateId.D1, T1StateId.D1X ->
             meeting.copy(draft = draftCard(draft))
@@ -153,48 +155,57 @@ private fun recordingFixture(id: T1StateId): RecordingView? = when (id) {
 }
 
 private fun processingFixture(id: T1StateId): ProcessingView? = when (id) {
-    T1StateId.C1, T1StateId.C2, T1StateId.C3, T1StateId.C4, T1StateId.C5, T1StateId.C6, T1StateId.C7, T1StateId.C8 -> {
+    T1StateId.C1, T1StateId.C2, T1StateId.C3, T1StateId.C4, T1StateId.C5, T1StateId.C6, T1StateId.C7, T1StateId.C8, T1StateId.C9, T1StateId.C9T, T1StateId.C10 -> {
+        val empty = id == T1StateId.C9 || id == T1StateId.C9T
+        val offline = id == T1StateId.C10
         val phase = when (id) {
-            T1StateId.C2 -> ProcessingPhases.Uploading
+            T1StateId.C2, T1StateId.C10 -> ProcessingPhases.Uploading
             T1StateId.C4, T1StateId.C5 -> ProcessingPhases.Drafting
             T1StateId.C6 -> ProcessingPhases.Failed
             T1StateId.C7 -> ProcessingPhases.Quota
             T1StateId.C8 -> ProcessingPhases.Uploading
+            T1StateId.C9, T1StateId.C9T -> ProcessingPhases.Failed
             else -> ProcessingPhases.Uploading
         }
         ProcessingView(
             recordingId = "rec_1",
             phase = phase,
-            headline = when (id) {
-                T1StateId.C2 -> "等網路中"
-                T1StateId.C3 -> "有一段轉不出來"
-                T1StateId.C4 -> "逐字稿好了，正在整理"
-                T1StateId.C5 -> "比平常久一點，還在整理"
-                T1StateId.C6 -> "摘要還沒整理出來"
-                T1StateId.C7 -> "今天的整理次數用完了"
-                T1StateId.C8 -> "正在整理這場會議"
+            headline = when {
+                empty -> "這段錄音沒有聽到說話"
+                offline -> "等網路中"
+                id == T1StateId.C2 -> "等網路中"
+                id == T1StateId.C3 -> "有一段轉不出來"
+                id == T1StateId.C4 -> "逐字稿好了，正在整理"
+                id == T1StateId.C5 -> "比平常久一點，還在整理"
+                id == T1StateId.C6 -> "摘要還沒整理出來"
+                id == T1StateId.C7 -> "今天的整理次數用完了"
+                id == T1StateId.C8 -> "正在整理這場會議"
                 else -> "正在轉逐字稿"
             },
-            subline = when (id) {
-                T1StateId.C2 -> "錄好的聲音都安全存在手機，連上網路會自動接著轉"
-                T1StateId.C3 -> "其他段落照常繼續"
-                T1StateId.C6 -> "逐字稿已存好在手機"
-                T1StateId.C7 -> "逐字稿已存好在手機，明天 00:00 後會自動整理"
+            subline = when {
+                empty -> "麥克風有開著，但沒有收到能轉成文字的聲音。這場沒有摘要、信稿與待辦。"
+                offline -> "聲音都安全存在手機，連上網路會自動接著轉"
+                id == T1StateId.C2 -> "錄好的聲音都安全存在手機，連上網路會自動接著轉"
+                id == T1StateId.C3 -> "其他段落照常繼續"
+                id == T1StateId.C6 -> "逐字稿已存好在手機"
+                id == T1StateId.C7 -> "逐字稿已存好在手機，明天 00:00 後會自動整理"
                 else -> "可以先離開這頁，好了會通知你"
             },
-            segmentsTotal = 5,
-            segmentsDone = when (id) {
-                T1StateId.C8 -> 2
-                T1StateId.C4, T1StateId.C5, T1StateId.C6, T1StateId.C7 -> 5
+            segmentsTotal = if (empty || offline) 1 else 5,
+            segmentsDone = when {
+                empty -> 1
+                offline -> 0
+                id == T1StateId.C8 -> 2
+                id in setOf(T1StateId.C4, T1StateId.C5, T1StateId.C6, T1StateId.C7) -> 5
                 else -> 2
             },
-            segmentsSaved = 5,
+            segmentsSaved = if (empty || offline) 1 else 5,
             failedSegments = if (id == T1StateId.C3) listOf(2) else emptyList(),
             skippedSegments = emptyList(),
             missingRanges = if (id == T1StateId.C3) listOf(RangeView(20 * 60_000L, 30 * 60_000L)) else emptyList(),
             draftId = if (id in setOf(T1StateId.C4, T1StateId.C5, T1StateId.C6, T1StateId.C7)) "draft_1" else null,
             quotaLabel = null,
-            detail = "",
+            detail = if (empty) ProcessingPhases.EmptyTranscript else "",
             durationLabel = T1Format.duration(48 * 60_000L + 12_000L),
             transcriptUntilLabel = "1月10日（日）",
         )
@@ -205,8 +216,9 @@ private fun processingFixture(id: T1StateId): ProcessingView? = when (id) {
 private fun draftFixture(id: T1StateId): DraftView? {
     val isDraftState = id.name.startsWith("D") || id.name.startsWith("E")
     if (!isDraftState) return null
-    val answeredQ1 = id == T1StateId.D3S || id == T1StateId.D12
+    val answeredQ1 = id == T1StateId.D3S || id == T1StateId.D12 || id == T1StateId.D2W
     val answeredBoth = id == T1StateId.D12
+    val q1Statement = if (answeredQ1) "預算由總部營運長核准" else "預算由總部財務長核准"
     val todos = listOf(
         TodoView(
             id = "t1",
@@ -215,19 +227,28 @@ private fun draftFixture(id: T1StateId): DraftView? {
             dueState = TodoDueState.TODO_DUE_STATE_FIXED,
             timecode = "11:05",
             quote = "週一我請資訊部把現在 POS 匯出的欄位範例整理一份給你。",
-            state = if (id == T1StateId.D12) TodoState.TODO_STATE_ADDED else TodoState.TODO_STATE_SUGGESTED,
-            snoozedUntil = null,
+            state = when (id) {
+                T1StateId.D12 -> TodoState.TODO_STATE_ADDED
+                T1StateId.D5L -> TodoState.TODO_STATE_SNOOZED
+                else -> TodoState.TODO_STATE_SUGGESTED
+            },
+            snoozedUntil = if (id == T1StateId.D5L) 1_766_000_000_000L else null,
             acceptsInput = false,
             quickReplies = emptyList(),
         ),
         TodoView(
             id = "t2",
             text = "安排首週遠端協助匯入商品主檔",
-            dueLabel = "期限待確認",
-            dueState = TodoDueState.TODO_DUE_STATE_PENDING,
+            dueLabel = if (id == T1StateId.D5Q) "12月14日（一）" else "期限待確認",
+            dueState = if (id == T1StateId.D5Q) TodoDueState.TODO_DUE_STATE_FIXED else TodoDueState.TODO_DUE_STATE_PENDING,
+            dueSource = if (id == T1StateId.D5Q) com.toptomcruise.missy.v2.TodoDueSource.TODO_DUE_SOURCE_AGENT_FROM_USER_REPLY else com.toptomcruise.missy.v2.TodoDueSource.TODO_DUE_SOURCE_AGENT,
             timecode = "09:42",
             quote = "導入第一週如果能遠端先幫我們把商品主檔對好，推廣會順利很多。",
-            state = if (id == T1StateId.D12) TodoState.TODO_STATE_ADDED else TodoState.TODO_STATE_SUGGESTED,
+            state = when (id) {
+                T1StateId.D12 -> TodoState.TODO_STATE_ADDED
+                T1StateId.D6 -> TodoState.TODO_STATE_DISMISSED
+                else -> TodoState.TODO_STATE_SUGGESTED
+            },
             snoozedUntil = null,
             acceptsInput = true,
             quickReplies = listOf("這週五前", "下週一前"),
@@ -296,7 +317,11 @@ private fun draftFixture(id: T1StateId): DraftView? {
                 answeredQ1 -> PendingStatus.PENDING_STATUS_ANSWERED
                 else -> PendingStatus.PENDING_STATUS_OPEN
             },
-            localAnswer = if (answeredQ1) "林經理說由總部營運長核准" else "",
+            localAnswer = when {
+                id == T1StateId.D2W -> ""
+                answeredQ1 -> "林經理說由總部營運長核准"
+                else -> ""
+            },
         ),
         PendingView(
             id = "q2",
@@ -330,6 +355,11 @@ private fun draftFixture(id: T1StateId): DraftView? {
         askLabel = "短一點",
         pending = true,
     )
+    val statements = buildMap {
+        put("q1", q1Statement)
+        put("q2", "目標是兩家店第一個月客單提升 15%")
+        if (id == T1StateId.D13N) remove("q1")
+    }
     return DraftView(
         draftId = "draft_1",
         recordingId = "rec_1",
@@ -348,7 +378,7 @@ private fun draftFixture(id: T1StateId): DraftView? {
                 SummaryPointView("總部只看 POS 匯出格式對不對得上，對上就能簽", null, "04:18"),
                 SummaryPointView("店長很忙，首週希望我們遠端先把商品主檔對好", null, "09:42"),
                 SummaryPointView("資訊部週一（12月14日）會給 POS 欄位範例", null, "11:05"),
-                SummaryPointView(if (answeredQ1) "預算由總部營運長核准" else "預算由總部財務長核准", "q1", null),
+                SummaryPointView(q1Statement, "q1", null),
                 SummaryPointView("下週三（12月16日）14:00 對欄位與導入起始日", null, "13:20"),
             ),
             suggestion = "先回信確認週一會收到 POS 欄位範例，再約下週三的會。",
@@ -360,10 +390,39 @@ private fun draftFixture(id: T1StateId): DraftView? {
         suggestions = if (id in setOf(T1StateId.D7R, T1StateId.D10)) listOf(suggestion) else emptyList(),
         transcript = null,
         read = id != T1StateId.D0,
+        confirmableStatements = statements,
+        pendingSync = if (id == T1StateId.D2W) {
+            mapOf("q1" to MutationSyncView(MutationSyncStateUi.WAITING))
+        } else {
+            emptyMap()
+        },
+        todoSync = if (id == T1StateId.D5R) {
+            mapOf("t2" to MutationSyncView(MutationSyncStateUi.REJECTED, "cm_demo_reject", MutationRejectionUi.VERSION_CONFLICT))
+        } else {
+            emptyMap()
+        },
+        letterSync = if (id == T1StateId.D8 || id == T1StateId.D9) {
+            mapOf("letter_email" to MutationSyncView(MutationSyncStateUi.WAITING))
+        } else {
+            emptyMap()
+        },
     )
 }
 
 private fun transcriptFixture(id: T1StateId): TranscriptView? {
+    if (id == T1StateId.C9T) {
+        return TranscriptView(
+            recordingId = "rec_1",
+            lines = emptyList(),
+            missingRanges = emptyList(),
+            audioExpiresLabel = "12月18日（五）",
+            transcriptExpiresLabel = "1月10日（日）",
+            audioRemoved = false,
+            terms = emptyList(),
+            audioExpiresAtMs = System.currentTimeMillis() + 7L * 86_400_000L,
+            transcriptExpiresAtMs = System.currentTimeMillis() + 30L * 86_400_000L,
+        )
+    }
     val isTranscriptState = id.name.startsWith("D11") || id.name.startsWith("E") ||
         id in setOf(T1StateId.D2, T1StateId.D3, T1StateId.D3S, T1StateId.D4, T1StateId.D13, T1StateId.D13F,
             T1StateId.C1, T1StateId.C2, T1StateId.C3, T1StateId.C4, T1StateId.C5, T1StateId.C6, T1StateId.C7)

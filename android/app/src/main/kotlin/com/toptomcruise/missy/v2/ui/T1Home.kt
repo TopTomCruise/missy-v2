@@ -82,6 +82,7 @@ fun HomeScreen(
                         !home.signedIn -> "先登入才能開始錄音"
                         home.microphoneDenied -> "要先開麥克風才能錄"
                         home.interrupted != null -> "上一場錄音中斷了"
+                        home.processing?.detail == ProcessingPhases.EmptyTranscript -> "這場錄音沒有聽到說話"
                         home.processing != null && !home.readyDraftVisible() -> "我在整理這場會議"
                         home.draft != null -> "這場會議的草稿好了"
                         home.recording != null -> "正在錄音"
@@ -306,8 +307,10 @@ private fun InterruptedCard(interrupted: InterruptedView, actions: T1Actions) {
 @Composable
 private fun ProcessingHomeCard(processing: ProcessingView, online: Boolean, actions: T1Actions) {
     val failed = processing.failedSegments.isNotEmpty()
-    val failure = failed || processing.phase == ProcessingPhases.Failed
+    val empty = processing.detail == ProcessingPhases.EmptyTranscript
+    val failure = (failed || processing.phase == ProcessingPhases.Failed) && !empty
     val headline = when {
+        empty -> "這段錄音沒有聽到說話"
         failed -> "有一段轉不出來"
         processing.phase == ProcessingPhases.Quota -> "今天的整理次數用完了"
         processing.phase == ProcessingPhases.Failed -> "摘要還沒整理出來"
@@ -317,6 +320,7 @@ private fun ProcessingHomeCard(processing: ProcessingView, online: Boolean, acti
         else -> "正在轉逐字稿"
     }
     val meta = when {
+        empty -> "沒有產生摘要、信稿與待辦"
         failed -> metaLine(listOf("第 ${processing.failedSegments.first() + 1} 段", "點進來重試或略過"))
         processing.phase == ProcessingPhases.Quota -> "逐字稿已存好，明天 00:00 後會自動整理"
         processing.phase == ProcessingPhases.Failed -> metaLine(listOf("逐字稿已存好", "點進來再試一次"))
@@ -351,8 +355,7 @@ private fun ProcessingHomeCard(processing: ProcessingView, online: Boolean, acti
             SecondaryPillButton(
                 if (failure) "處理" else "查看",
                 onClick = { actions.openProcessing(processing.recordingId) },
-            )
-        }
+            )        }
     }
 }
 
@@ -409,12 +412,9 @@ private fun BundleCard(ui: T1Ui, actions: T1Actions) {
             }
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(MissySpacing.x8, Alignment.End)) {
-            SecondaryPillButton(
-                if (ui.homeExpanded) "看全文" else "稍後",
-                onClick = {
-                    if (ui.homeExpanded) actions.openDraft(DraftTab.Summary) else actions.notice("已移到稍後")
-                },
-            )
+            if (ui.homeExpanded) {
+                SecondaryPillButton("看全文", onClick = { actions.openDraft(DraftTab.Summary) })
+            }
             PrimaryPillButton("逐項處理（${numberWithUnit(items, "項")}）", onClick = actions::openPager)
         }
         Row(Modifier.fillMaxWidth()) {
@@ -652,7 +652,9 @@ private fun pagerItems(draft: DraftView?): List<PagerItem> {
         .map { PagerItem(PagerKind.Pending, it.id) }
     val todos = draft.todos.filter {
         it.state != com.toptomcruise.missy.v2.TodoState.TODO_STATE_ADDED &&
-            it.state != com.toptomcruise.missy.v2.TodoState.TODO_STATE_DISMISSED
+            it.state != com.toptomcruise.missy.v2.TodoState.TODO_STATE_DISMISSED &&
+            it.state != com.toptomcruise.missy.v2.TodoState.TODO_STATE_SNOOZED &&
+            it.state != com.toptomcruise.missy.v2.TodoState.TODO_STATE_DONE
     }.map { PagerItem(PagerKind.Todo, it.id) }
     val letters = draft.letters.filter { it.channel == com.toptomcruise.missy.v2.LetterChannel.LETTER_CHANNEL_EMAIL }
         .map { PagerItem(PagerKind.Mail, it.id) }
@@ -680,7 +682,6 @@ private fun PendingPagerCard(ui: T1Ui, pendingId: String, session: DraftSession,
         T1Text(pending.sentence, MissyType.titleCard)
         PendingBlock(pending, pending.sentence, ui, session, actions, "pager")
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(MissySpacing.x8, Alignment.End)) {
-            SecondaryPillButton("稍後", onClick = { actions.nextPager() })
             PrimaryPillButton("下一件", onClick = actions::nextPager)
         }
     }
@@ -688,12 +689,13 @@ private fun PendingPagerCard(ui: T1Ui, pendingId: String, session: DraftSession,
 
 @Composable
 private fun TodoPagerCard(draft: DraftView?, todoId: String, actions: T1Actions) {
-    val todo = draft?.todos?.firstOrNull { it.id == todoId } ?: return
+    val current = draft ?: return
+    val todo = current.todos.firstOrNull { it.id == todoId } ?: return
     PagerCardShell {
         T1Text("待辦", MissyType.micro)
         T1Text(todo.text, MissyType.titleCard)
         Row(horizontalArrangement = Arrangement.spacedBy(MissySpacing.x8)) {
-            Meta(todo.dueLabel)
+            TodoDue(todo, current.todoSync[todo.id] ?: MutationSyncView.Synced)
             todo.timecode?.let { TimecodeChip(it) {} }
         }
         Column(
@@ -703,23 +705,30 @@ private fun TodoPagerCard(draft: DraftView?, todoId: String, actions: T1Actions)
                 .background(MissyColors.sunken)
                 .padding(MissySpacing.x12),
         ) { T1Text("「${todo.quote}」", MissyType.body, MissyColors.pen) }
+        MutationSyncBlock(current.todoSync[todo.id] ?: MutationSyncView.Synced, actions)
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(MissySpacing.x8, Alignment.End)) {
-            SecondaryPillButton("稍後", onClick = { actions.nextPager() })
-            PrimaryPillButton("加入待辦", onClick = { actions.nextPager() })
+            SecondaryPillButton("跳過這件", onClick = { actions.nextPager() })
+            PrimaryPillButton("加入待辦", onClick = {
+                if (actions.todo(todo.id, com.toptomcruise.missy.v2.TodoActionKind.TODO_ACTION_KIND_ADD) != null) {
+                    actions.nextPager()
+                }
+            })
         }
     }
 }
 
 @Composable
 private fun MailPagerCard(draft: DraftView?, onReview: () -> Unit, actions: T1Actions) {
-    val letter = draft?.letters?.firstOrNull { it.channel == com.toptomcruise.missy.v2.LetterChannel.LETTER_CHANNEL_EMAIL } ?: return
+    val current = draft ?: return
+    val letter = current.letters.firstOrNull { it.channel == com.toptomcruise.missy.v2.LetterChannel.LETTER_CHANNEL_EMAIL } ?: return
     PagerCardShell {
         T1Text("信稿${NO_BREAK_SPACE}·${NO_BREAK_SPACE}Email", MissyType.micro)
         T1Text(letter.subject, MissyType.titleRow)
         Body(letter.paragraphs.getOrNull(1)?.text ?: letter.paragraphs.firstOrNull()?.text.orEmpty())
         letter.attachments.forEach { AttachmentChip(it, removable = false, onRemove = {}) }
+        MutationSyncBlock(current.letterSync[letter.id] ?: MutationSyncView.Synced, actions, waitingText = "已記在手機，連上網路後同步")
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(MissySpacing.x8, Alignment.End)) {
-            SecondaryPillButton("稍後", onClick = { actions.nextPager() })
+            SecondaryPillButton("跳過這件", onClick = { actions.nextPager() })
             PrimaryPillButton("核對寄出", onClick = onReview)
         }
     }

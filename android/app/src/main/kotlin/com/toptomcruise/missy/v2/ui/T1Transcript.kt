@@ -94,6 +94,27 @@ fun TranscriptTab(
     actions: T1Actions,
 ) {
     if (transcript == null || transcript.lines.isEmpty()) {
+        val live = transcript?.let { view -> ui.processing?.takeIf { it.recordingId == view.recordingId } }
+        val emptyTranscript = live?.detail == ProcessingPhases.EmptyTranscript
+        val active = live?.phase == ProcessingPhases.Uploading || live?.phase == ProcessingPhases.Drafting
+        val title = when {
+            transcript == null -> "正在讀取逐字稿"
+            emptyTranscript -> "這段錄音沒有聽到說話"
+            !ui.sync.online -> "等網路中"
+            active -> "逐字稿還在轉"
+            live?.phase == ProcessingPhases.Failed -> "逐字稿沒有轉出來"
+            live?.phase == ProcessingPhases.Quota -> "今天的整理次數用完了"
+            else -> "這裡還沒有逐字稿"
+        }
+        val meta = when {
+            transcript == null -> "好了就會顯示在這裡。"
+            emptyTranscript -> "麥克風有開著，但沒有收到能轉成文字的聲音。"
+            !ui.sync.online -> "連上網路就會自動接著轉，轉好會出現在這裡。"
+            active -> "轉好之後，這裡可以點句子直接改字。"
+            live?.phase == ProcessingPhases.Failed -> "這段聲音還在手機，回處理頁可以看到原因。"
+            live?.phase == ProcessingPhases.Quota -> "明天 00:00 後會自動接著轉。"
+            else -> "轉好之後，這裡可以點句子直接改字。"
+        }
         Column(
             Modifier
                 .fillMaxWidth()
@@ -102,8 +123,8 @@ fun TranscriptTab(
                 .padding(MissySpacing.x20),
             verticalArrangement = Arrangement.spacedBy(MissySpacing.x8),
         ) {
-            RowText("逐字稿還在轉")
-            Meta("轉好之後，這裡可以點句子直接改字。")
+            RowText(title)
+            Meta(meta)
         }
         return
     }

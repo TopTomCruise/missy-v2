@@ -7,6 +7,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -15,6 +16,7 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import android.app.Application
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -89,20 +91,26 @@ class T1CatalogRenderTest {
         T1StateId.C6 -> "摘要還沒整理出來"
         T1StateId.C7 -> "今天的整理次數用完了"
         T1StateId.C8 -> "正在轉逐字稿"
+        T1StateId.C9 -> "這段錄音沒有聽到說話"
+        T1StateId.C9T -> "這段錄音沒有聽到說話"
+        T1StateId.C10 -> "等網路中"
         T1StateId.D0 -> "會後草稿好了"
         T1StateId.D1 -> "會後草稿好了"
         T1StateId.D1X -> "看全文"
         T1StateId.D1P -> "第 1／6 件"
         T1StateId.D2 -> "待查"
+        T1StateId.D2W -> "已記在手機"
         T1StateId.D3 -> "確認無誤"
         T1StateId.D3S -> "你補的"
         T1StateId.D4 -> "部分內容"
         T1StateId.D13 -> "MEDDIC"
         T1StateId.D13F -> "改成我知道的"
+        T1StateId.D13N -> "先補答"
         T1StateId.D5, T1StateId.D5H -> "整理 POS 欄位對照表寄給林經理"
         T1StateId.D5L -> "已移到稍後"
         T1StateId.D5O -> "送出"
         T1StateId.D5Q -> "已依你的回覆改期限"
+        T1StateId.D5R -> "這裡在別處改過"
         T1StateId.D5M -> "移除這張待辦卡"
         T1StateId.D5X -> "已收掉"
         T1StateId.D6 -> "已移除這張待辦卡"
@@ -112,7 +120,7 @@ class T1CatalogRenderTest {
         T1StateId.D7A -> "POS欄位對照表.xlsx"
         T1StateId.D7L -> "由你在 LINE 送出"
         T1StateId.D8 -> "離線"
-        T1StateId.D9 -> "已修改"
+        T1StateId.D9 -> "已記在手機"
         T1StateId.D10 -> "有新建議"
         T1StateId.D7R -> "採用這段"
         T1StateId.D14 -> "確認寄出"
@@ -204,6 +212,15 @@ class T1CatalogRenderTest {
     fun c8() = render(T1StateId.C8)
 
     @Test
+    fun c9() = render(T1StateId.C9)
+
+    @Test
+    fun c9t() = render(T1StateId.C9T)
+
+    @Test
+    fun c10() = render(T1StateId.C10)
+
+    @Test
     fun d0() = render(T1StateId.D0)
 
     @Test
@@ -217,6 +234,9 @@ class T1CatalogRenderTest {
 
     @Test
     fun d2() = render(T1StateId.D2)
+
+    @Test
+    fun d2w() = render(T1StateId.D2W)
 
     @Test
     fun d3() = render(T1StateId.D3)
@@ -234,6 +254,9 @@ class T1CatalogRenderTest {
     fun d13f() = render(T1StateId.D13F)
 
     @Test
+    fun d13n() = render(T1StateId.D13N)
+
+    @Test
     fun d5() = render(T1StateId.D5)
 
     @Test
@@ -247,6 +270,9 @@ class T1CatalogRenderTest {
 
     @Test
     fun d5q() = render(T1StateId.D5Q)
+
+    @Test
+    fun d5r() = render(T1StateId.D5R)
 
     @Test
     fun d5m() = render(T1StateId.D5M)
@@ -349,4 +375,44 @@ class T1CatalogRenderTest {
 
     @Test
     fun e4() = render(T1StateId.E4)
+
+    @Test
+    fun d5QuickRepliesKeepOneLineAt130() {
+        compose.setContent {
+            val density = LocalDensity.current
+            CompositionLocalProvider(LocalDensity provides Density(density.density, 1.3f)) {
+                T1CatalogApp(T1StateId.D5)
+            }
+        }
+        compose.waitForIdle()
+        val reply = compose.onNode(hasClickAction() and hasTextIn("這週五前")).fetchSemanticsNode().boundsInRoot
+        val other = compose.onNode(hasClickAction() and hasTextIn("其他")).fetchSemanticsNode().boundsInRoot
+        assertEquals("「其他」應該和其他快捷回覆一樣高（單行）", reply.height, other.height, 1f)
+    }
+
+    @Test
+    fun tabLabelsShareTheSameBottomAt130() {
+        compose.setContent {
+            val density = LocalDensity.current
+            CompositionLocalProvider(LocalDensity provides Density(density.density, 1.3f)) {
+                T1CatalogApp(T1StateId.D2)
+            }
+        }
+        compose.waitForIdle()
+        val meddic = compose.onNode(hasTextIn("MEDDIC") and isTab()).fetchSemanticsNode().boundsInRoot
+        val todo = compose.onNode(hasTextIn("待辦 3") and isTab()).fetchSemanticsNode().boundsInRoot
+        assertEquals("分頁列的文字底線應該對齊", todo.bottom, meddic.bottom, 1f)
+    }
+
+    private fun isTab(): SemanticsMatcher =
+        SemanticsMatcher("Role 是 Tab") { node ->
+            node.config.getOrNull(SemanticsProperties.Role) == androidx.compose.ui.semantics.Role.Tab
+        }
+
+    private fun hasTextIn(text: String): SemanticsMatcher =
+        SemanticsMatcher("文字包含 $text") { node ->
+            val texts = node.config.getOrNull(SemanticsProperties.Text).orEmpty().map { it.text }.toMutableList()
+            node.config.getOrNull(SemanticsProperties.EditableText)?.text?.let { texts += it }
+            texts.any { normalize(it).contains(normalize(text)) }
+        }
 }

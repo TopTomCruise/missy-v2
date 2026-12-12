@@ -65,7 +65,7 @@ fun MailTab(ui: T1Ui, draft: DraftView, session: DraftSession, actions: T1Action
         actions.setMailMode(it)
     }
     if (session.mailMode == MailMode.Line && line != null) {
-        LineLetterCard(line, session, actions)
+        LineLetterCard(line, draft.letterSync[line.id] ?: MutationSyncView.Synced, session, actions)
         return
     }
     if (email == null) {
@@ -113,6 +113,7 @@ fun MailTab(ui: T1Ui, draft: DraftView, session: DraftSession, actions: T1Action
     if (sending) {
         // 寄出中時面板鎖住；底下仍保留凍結稿。
     }
+    val letterSync = draft.letterSync[email.id] ?: MutationSyncView.Synced
     val mailShape = RoundedCornerShape(MissyRadii.card)
     val emailCard: @Composable () -> Unit = {
     Column(
@@ -126,12 +127,8 @@ fun MailTab(ui: T1Ui, draft: DraftView, session: DraftSession, actions: T1Action
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(MissySpacing.x8)) {
             T1Text("信稿${NO_BREAK_SPACE}·${NO_BREAK_SPACE}Email", MissyType.micro)
-            if (session.mailEdited) {
-                Chip(
-                    if (session.synced) "已修改" else "已修改${NO_BREAK_SPACE}·${NO_BREAK_SPACE}連上網路後同步",
-                    MissyColors.sunken,
-                    MissyColors.textPrimary,
-                )
+            if (email.editedByHuman && letterSync.state == MutationSyncStateUi.SYNCED) {
+                Chip("已修改", MissyColors.sunken, MissyColors.textPrimary)
             }
             Spacer(Modifier.weight(1f))
             T1MoreIcon(onClick = {
@@ -140,6 +137,7 @@ fun MailTab(ui: T1Ui, draft: DraftView, session: DraftSession, actions: T1Action
                 session.sheet = SheetKind.More
             })
         }
+        MutationSyncBlock(letterSync, actions, waitingText = "已記在手機，連上網路後同步")
         if (session.newSuggestion) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
                 SecondaryPillButton("有新建議${NO_BREAK_SPACE}·${NO_BREAK_SPACE}點此查看", onClick = {
@@ -162,7 +160,6 @@ fun MailTab(ui: T1Ui, draft: DraftView, session: DraftSession, actions: T1Action
             onStart = {
                 session.toDraft = email.to.joinToString(", ") { recipientLabel(it) }
                 session.edit = LetterFieldUi.To
-                session.mailEdited = true
             },
             autoFocus = session.edit == LetterFieldUi.To,
             keyboardTypeEmail = true,
@@ -179,7 +176,6 @@ fun MailTab(ui: T1Ui, draft: DraftView, session: DraftSession, actions: T1Action
             onStart = {
                 session.subjectDraft = email.subject
                 session.edit = LetterFieldUi.Subject
-                session.mailEdited = true
             },
             autoFocus = session.edit == LetterFieldUi.Subject,
         )
@@ -203,7 +199,6 @@ fun MailTab(ui: T1Ui, draft: DraftView, session: DraftSession, actions: T1Action
                             .clickable(role = Role.Button) {
                                 session.bodyDraft = letterBody(email)
                                 session.edit = LetterFieldUi.Body
-                                session.mailEdited = true
                             }
                             .padding(vertical = MissySpacing.x8),
                     ) {
@@ -230,7 +225,6 @@ fun MailTab(ui: T1Ui, draft: DraftView, session: DraftSession, actions: T1Action
                 onAccept = {
                     val id = actions.decideSuggestion(suggestion.id, true)
                     session.suggestion = null
-                    session.mailEdited = true
                     session.notice = NoticeView(
                         "已採用這段改寫",
                         id?.let { UndoView(it, "已採用這段改寫") },
@@ -306,7 +300,7 @@ fun MailTab(ui: T1Ui, draft: DraftView, session: DraftSession, actions: T1Action
     if (session.edit == null && session.sendStage == null) {
         SwipeCard(
             rightLabel = "核對寄出",
-            leftLabel = "稍後",
+            leftLabel = null,
             onRight = {
                 if (!validRecipients(session.toDraft)) {
                     actions.notice("收件人還沒有 Email，補上才能寄出")
@@ -316,7 +310,7 @@ fun MailTab(ui: T1Ui, draft: DraftView, session: DraftSession, actions: T1Action
                     session.sendStage = SendStage.Review
                 }
             },
-            onLeft = { session.notice = NoticeView("信稿移到稍後") },
+            onLeft = null,
             onLongPress = {
                 session.moreKind = "mail"
                 session.moreId = email.id
@@ -503,7 +497,7 @@ private fun AttachmentPicker(letter: LetterView, actions: T1Actions, button: (@C
 }
 
 @Composable
-private fun LineLetterCard(letter: LetterView, session: DraftSession, actions: T1Actions) {
+private fun LineLetterCard(letter: LetterView, sync: MutationSyncView, session: DraftSession, actions: T1Actions) {
     val shape = RoundedCornerShape(MissyRadii.card)
     Column(
         Modifier
@@ -515,6 +509,7 @@ private fun LineLetterCard(letter: LetterView, session: DraftSession, actions: T
         verticalArrangement = Arrangement.spacedBy(MissySpacing.x12),
     ) {
         T1Text("LINE 訊息", MissyType.micro)
+        MutationSyncBlock(sync, actions, waitingText = "已記在手機，連上網路後同步")
         if (session.edit == LetterFieldUi.Body) {
             T1Input(
                 value = session.bodyDraft ?: letterBody(letter),
@@ -671,18 +666,16 @@ private fun commitEmail(session: DraftSession, letter: LetterView, actions: T1Ac
     }
     session.edit = null
     session.bodyDraft = null
-    session.mailEdited = true
 }
 
 private fun effectiveLetter(letter: LetterView, session: DraftSession): LetterView = letter.copy(
-    to = if (session.mailEdited) parseRecipients(session.toDraft) else letter.to,
-    subject = if (session.mailEdited) session.subjectDraft else letter.subject,
+    to = if (session.edit == LetterFieldUi.To) parseRecipients(session.toDraft) else letter.to,
+    subject = if (session.edit == LetterFieldUi.Subject) session.subjectDraft else letter.subject,
     paragraphs = if (session.edit == LetterFieldUi.Body && session.bodyDraft != null) {
         session.bodyDraft.orEmpty().split("\n\n").map { ParagraphView(it, null) }
     } else {
         letter.paragraphs
     },
-    revision = if (session.mailEdited) letter.revision + 1 else letter.revision,
 )
 
 fun letterBody(letter: LetterView): String = letter.paragraphs.joinToString("\n\n") { it.text }
@@ -704,8 +697,11 @@ fun parseRecipients(text: String): List<Recipient> =
             }
         }
 
-fun recipientLabel(recipient: Recipient): String =
-    if (recipient.name.isBlank()) recipient.email else "${recipient.name} <${recipient.email}>"
+fun recipientLabel(recipient: Recipient): String = when {
+    recipient.email.isBlank() -> recipient.name
+    recipient.name.isBlank() -> recipient.email
+    else -> "${recipient.name} <${recipient.email}>"
+}
 
 fun validRecipients(text: String): Boolean {
     val list = parseRecipients(text)

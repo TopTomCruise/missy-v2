@@ -56,22 +56,24 @@ import kotlin.math.roundToInt
  */
 @Composable
 fun SwipeCard(
-    rightLabel: String,
-    leftLabel: String,
-    onRight: () -> Unit,
-    onLeft: () -> Unit,
+    rightLabel: String? = null,
+    leftLabel: String? = null,
+    onRight: (() -> Unit)? = null,
+    onLeft: (() -> Unit)? = null,
     onLongPress: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
     corner: androidx.compose.ui.unit.Dp = MissyRadii.row,
     initialHalf: Boolean = false,
     content: @Composable () -> Unit,
 ) {
+    val rightEnabled = rightLabel != null && onRight != null
+    val leftEnabled = leftLabel != null && onLeft != null
     val density = LocalDensity.current
     val haptics = LocalHapticFeedback.current
     val scope = rememberCoroutineScope()
     val halfPx = with(density) { 128.dp.toPx() }
     var widthPx by remember { mutableIntStateOf(0) }
-    var offsetX by remember { mutableFloatStateOf(if (initialHalf) -halfPx else 0f) }
+    var offsetX by remember { mutableFloatStateOf(if (initialHalf && leftEnabled) -halfPx else 0f) }
     var animation by remember { mutableStateOf<Job?>(null) }
     var dragging by remember { mutableStateOf(false) }
 
@@ -85,6 +87,11 @@ fun SwipeCard(
     }
 
     fun fire(direction: Int) {
+        val action = if (direction > 0) onRight else onLeft
+        if (action == null) {
+            settle(0f)
+            return
+        }
         val target = if (direction > 0) widthPx * 1.1f else -widthPx * 1.1f
         animation?.cancel()
         animation = scope.launch {
@@ -92,7 +99,7 @@ fun SwipeCard(
                 offsetX = value
             }
             offsetX = 0f
-            if (direction > 0) onRight() else onLeft()
+            action()
         }
     }
 
@@ -103,53 +110,65 @@ fun SwipeCard(
                 .clip(RoundedCornerShape(corner))
                 .background(MissyColors.sunken),
         ) {
-            TrayAction(
-                label = rightLabel,
-                background = MissyColors.doneTint,
-                ink = MissyColors.done,
-                modifier = Modifier.align(Alignment.CenterVertically),
-                onClick = { fire(1) },
-            )
+            if (rightEnabled) {
+                TrayAction(
+                    label = rightLabel.orEmpty(),
+                    background = MissyColors.doneTint,
+                    ink = MissyColors.done,
+                    modifier = Modifier.align(Alignment.CenterVertically),
+                    onClick = { fire(1) },
+                )
+            }
             Box(Modifier.weight(1f))
-            TrayAction(
-                label = leftLabel,
-                background = MissyColors.sunken,
-                ink = MissyColors.textPrimary,
-                modifier = Modifier.align(Alignment.CenterVertically),
-                onClick = { fire(-1) },
-            )
+            if (leftEnabled) {
+                TrayAction(
+                    label = leftLabel.orEmpty(),
+                    background = MissyColors.sunken,
+                    ink = MissyColors.textPrimary,
+                    modifier = Modifier.align(Alignment.CenterVertically),
+                    onClick = { fire(-1) },
+                )
+            }
         }
         Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .offset { IntOffset(offsetX.roundToInt(), 0) }
                 .onSizeChanged { widthPx = it.width }
-                .draggable(
-                    state = rememberDraggableState { delta ->
-                        if (widthPx == 0) return@rememberDraggableState
-                        offsetX = (offsetX + delta).coerceIn(-widthPx * 0.9f, widthPx * 0.9f)
-                    },
-                    orientation = Orientation.Horizontal,
-                    onDragStarted = {
-                        animation?.cancel()
-                        dragging = true
-                    },
-                    onDragStopped = { velocity ->
-                        dragging = false
-                        val threshold = widthPx * 0.4f
-                        when {
-                            offsetX > threshold || (velocity > 600 && offsetX > 60) -> fire(1)
-                            offsetX < -threshold || (velocity < -600 && offsetX < -60) -> fire(-1)
-                            abs(offsetX) > with(density) { 48.dp.toPx() } ->
-                                if (offsetX > 0) settle(halfPx) else settle(-halfPx)
-                            else -> settle(0f)
-                        }
+                .then(
+                    if (rightEnabled || leftEnabled) {
+                        Modifier.draggable(
+                            state = rememberDraggableState { delta ->
+                                if (widthPx == 0) return@rememberDraggableState
+                                val maxRight = if (rightEnabled) widthPx * 0.9f else 0f
+                                val maxLeft = if (leftEnabled) -widthPx * 0.9f else 0f
+                                offsetX = (offsetX + delta).coerceIn(maxLeft, maxRight)
+                            },
+                            orientation = Orientation.Horizontal,
+                            onDragStarted = {
+                                animation?.cancel()
+                                dragging = true
+                            },
+                            onDragStopped = { velocity ->
+                                dragging = false
+                                val threshold = widthPx * 0.4f
+                                when {
+                                    rightEnabled && (offsetX > threshold || (velocity > 600 && offsetX > 60)) -> fire(1)
+                                    leftEnabled && (offsetX < -threshold || (velocity < -600 && offsetX < -60)) -> fire(-1)
+                                    abs(offsetX) > with(density) { 48.dp.toPx() } ->
+                                        if (offsetX > 0) settle(halfPx) else settle(-halfPx)
+                                    else -> settle(0f)
+                                }
+                            },
+                        )
+                    } else {
+                        Modifier
                     },
                 )
                 .semantics {
                     customActions = buildList {
-                        add(CustomAccessibilityAction(rightLabel) { onRight(); true })
-                        add(CustomAccessibilityAction(leftLabel) { onLeft(); true })
+                        if (rightEnabled) add(CustomAccessibilityAction(rightLabel.orEmpty()) { onRight?.invoke(); true })
+                        if (leftEnabled) add(CustomAccessibilityAction(leftLabel.orEmpty()) { onLeft?.invoke(); true })
                         onLongPress?.let { add(CustomAccessibilityAction("更多動作") { it(); true }) }
                     }
                 }

@@ -79,8 +79,8 @@ class DraftSession(ui: T1Ui) {
     val state = ui.stateId
     var tab by mutableStateOf(
         when {
-            ui.stateId == T1StateId.D13 || ui.stateId == T1StateId.D13F -> DraftTab.Meddic
-            ui.stateId in setOf(T1StateId.D5, T1StateId.D5H, T1StateId.D5L, T1StateId.D5O, T1StateId.D5Q, T1StateId.D5M, T1StateId.D5X, T1StateId.D6) -> DraftTab.Todo
+            ui.stateId == T1StateId.D13 || ui.stateId == T1StateId.D13F || ui.stateId == T1StateId.D13N -> DraftTab.Meddic
+            ui.stateId in setOf(T1StateId.D5, T1StateId.D5H, T1StateId.D5L, T1StateId.D5O, T1StateId.D5Q, T1StateId.D5R, T1StateId.D5M, T1StateId.D5X, T1StateId.D6) -> DraftTab.Todo
             ui.stateId in setOf(T1StateId.D7, T1StateId.D7E, T1StateId.D7A, T1StateId.D7L, T1StateId.D8, T1StateId.D9, T1StateId.D10, T1StateId.D7R, T1StateId.D14, T1StateId.D15, T1StateId.D16, T1StateId.D17, T1StateId.D18) -> DraftTab.Mail
             ui.stateId in setOf(T1StateId.D11, T1StateId.D11T, T1StateId.D11G, T1StateId.D11W, T1StateId.D11A, T1StateId.D11V, T1StateId.D11F, T1StateId.D11E, T1StateId.D11S, T1StateId.D11N, T1StateId.D11P, T1StateId.D11Q, T1StateId.D11D) -> DraftTab.Transcript
             else -> ui.tab
@@ -131,8 +131,6 @@ class DraftSession(ui: T1Ui) {
     var toDraft by mutableStateOf(
         ui.draft?.letters?.firstOrNull { it.channel == LetterChannel.LETTER_CHANNEL_EMAIL }?.to?.joinToString(", ") { recipientLabel(it) }.orEmpty(),
     )
-    var mailEdited by mutableStateOf(ui.stateId in setOf(T1StateId.D7E, T1StateId.D8, T1StateId.D9, T1StateId.D10))
-    var synced by mutableStateOf(ui.stateId != T1StateId.D9)
     var newSuggestion by mutableStateOf(ui.stateId == T1StateId.D10)
     var suggestion by mutableStateOf<SuggestionView?>(
         if (ui.stateId == T1StateId.D7R) ui.draft?.suggestions?.firstOrNull() else null,
@@ -184,6 +182,7 @@ class DraftSession(ui: T1Ui) {
                 audioUntilLabel = ui.draft?.audioUntilLabel,
                 transcriptUntilLabel = ui.draft?.transcriptUntilLabel,
                 audioPath = null,
+                speakerName = line?.speakerName?.takeIf { it.isNotBlank() },
             )
         } else {
             null
@@ -191,7 +190,7 @@ class DraftSession(ui: T1Ui) {
     )
     var notice by mutableStateOf<NoticeView?>(
         when (ui.stateId) {
-            T1StateId.D5L -> NoticeView("已移到稍後${NO_BREAK_SPACE}·${NO_BREAK_SPACE}下週一再出現", UndoView("demo-later", "已移到稍後"))
+            T1StateId.D5L -> NoticeView("已移到稍後${NO_BREAK_SPACE}·${NO_BREAK_SPACE}12月14日（一）09:00 再出現", UndoView("demo-later", "已移到稍後"))
             T1StateId.D6 -> NoticeView(
                 "已移除這張待辦卡",
                 UndoView("demo-remove", "已移除這張待辦卡"),
@@ -218,19 +217,24 @@ class DraftSession(ui: T1Ui) {
     )
     var localUndo: (() -> Unit)? = null
     var undoReasons by mutableStateOf(emptyList<String>())
-    var added by mutableStateOf<Set<String>>(emptySet())
-    var removed by mutableStateOf(
-        if (ui.stateId == T1StateId.D6) setOf(ui.draft?.todos?.getOrNull(1)?.id.orEmpty()) else emptySet(),
-    )
-    var later by mutableStateOf(if (ui.stateId == T1StateId.D5L) setOf(ui.draft?.todos?.firstOrNull()?.id.orEmpty()) else emptySet())
     var stamp by mutableStateOf<String?>(if (ui.stateId == T1StateId.D5X) ui.draft?.todos?.firstOrNull()?.id else null)
     var half by mutableStateOf(ui.stateId == T1StateId.D5H)
-    var other by mutableStateOf<String?>(if (ui.stateId == T1StateId.D5O) ui.draft?.todos?.getOrNull(1)?.id else null)
-    var otherText by mutableStateOf(if (ui.stateId == T1StateId.D5O) "等他們資訊部回覆後再排" else "")
-    var todoExpanded by mutableStateOf<Set<String>>(emptySet())
-    var todoDueOverride by mutableStateOf<Map<String, String>>(
-        if (ui.stateId == T1StateId.D5Q) mapOf((ui.draft?.todos?.getOrNull(1)?.id ?: "") to "下週一") else emptyMap(),
+    var other by mutableStateOf<String?>(
+        when (ui.stateId) {
+            T1StateId.D5O, T1StateId.D5R -> ui.draft?.todos?.getOrNull(1)?.id
+            else -> null
+        },
     )
+    var otherText by mutableStateOf(
+        when (ui.stateId) {
+            T1StateId.D5O -> "等他們資訊部回覆後再排"
+            T1StateId.D5R -> "提前到這週五"
+            else -> ""
+        },
+    )
+    /** 待辦回覆送出後先留著原文；被拒絕時放回輸入框，資料層有 replyText 就以它為準。 */
+    var replyDraft by mutableStateOf<Map<String, String>>(emptyMap())
+    var todoExpanded by mutableStateOf<Set<String>>(emptySet())
     var meetingStarted by mutableStateOf(false)
 
     fun commitBody(actions: T1Actions, letter: LetterView?) {
@@ -366,9 +370,12 @@ private fun DraftHeader(draft: DraftView, onPartial: () -> Unit) {
 
 @Composable
 private fun PendingStrip(draft: DraftView, session: DraftSession) {
-    val open = draft.pending.count { it.status == PendingStatus.PENDING_STATUS_OPEN }
-    val answered = draft.pending.size - open
-    val done = open == 0
+    val total = draft.pending.size
+    val syncedDone = draft.pending.count {
+        it.status != PendingStatus.PENDING_STATUS_OPEN &&
+            (draft.pendingSync[it.id]?.state ?: MutationSyncStateUi.SYNCED) == MutationSyncStateUi.SYNCED
+    }
+    val done = syncedDone == total
     Row(
         Modifier
             .fillMaxWidth()
@@ -379,14 +386,15 @@ private fun PendingStrip(draft: DraftView, session: DraftSession) {
         horizontalArrangement = Arrangement.spacedBy(MissySpacing.x12),
     ) {
         T1Text(
-            if (done) "待查都補好了${NO_BREAK_SPACE}·${NO_BREAK_SPACE}$answered／${draft.pending.size}" else "待查${NO_BREAK_SPACE}·${NO_BREAK_SPACE}已補 $answered／${draft.pending.size}",
+            if (done) "待查都補好了${NO_BREAK_SPACE}·${NO_BREAK_SPACE}$syncedDone／$total" else "待查${NO_BREAK_SPACE}·${NO_BREAK_SPACE}已補 $syncedDone／$total",
             MissyType.label,
             if (done) MissyColors.done else MissyColors.highlighterText,
             Modifier.weight(1f),
         )
         Row(horizontalArrangement = Arrangement.spacedBy(MissySpacing.x8)) {
             draft.pending.forEach { pending ->
-                val isDone = pending.status != PendingStatus.PENDING_STATUS_OPEN
+                val isDone = pending.status != PendingStatus.PENDING_STATUS_OPEN &&
+                    (draft.pendingSync[pending.id]?.state ?: MutationSyncStateUi.SYNCED) == MutationSyncStateUi.SYNCED
                 Box(
                     modifier = Modifier
                         .size(width = MissySizes.minTouch, height = MissySizes.minTouch)
@@ -420,7 +428,10 @@ private fun PendingStrip(draft: DraftView, session: DraftSession) {
 @Composable
 private fun DraftTabs(draft: DraftView, session: DraftSession, actions: T1Actions) {
     val openTodos = draft.todos.count {
-        it.state != TodoState.TODO_STATE_ADDED && it.state != TodoState.TODO_STATE_DISMISSED && it.id !in session.removed
+        it.state != TodoState.TODO_STATE_ADDED &&
+            it.state != TodoState.TODO_STATE_DISMISSED &&
+            it.state != TodoState.TODO_STATE_SNOOZED &&
+            it.state != TodoState.TODO_STATE_DONE
     }
     val tabs = listOf(
         DraftTab.Summary to "摘要",
@@ -435,6 +446,7 @@ private fun DraftTabs(draft: DraftView, session: DraftSession, actions: T1Action
             .horizontalScroll(rememberScrollState())
             .padding(bottom = MissySpacing.x8),
         horizontalArrangement = Arrangement.spacedBy(MissySpacing.x4),
+        verticalAlignment = Alignment.Bottom,
     ) {
         tabs.forEach { (tab, label) ->
             Column(
@@ -640,26 +652,41 @@ private fun MeddicTab(ui: T1Ui, draft: DraftView, session: DraftSession, actions
                 session.tab = DraftTab.Meddic
                 session.fillOpen = facet.pendingId
                 session.facetBox = null
-            } else {
-                session.facetBox = index
-                session.fillOpen = null
             }
         },
     )
     Spacer(Modifier.height(MissySpacing.x12))
     facets.forEachIndexed { index, facet ->
-        SwipeCard(
-            rightLabel = "確認無誤",
-            leftLabel = "稍後",
-            onRight = {
-                val pendingId = facet.pendingId
-                if (pendingId != null) {
-                    actions.answerPending(pendingId, PendingAnswerKind.PENDING_ANSWER_KIND_CONFIRM, "")
-                } else {
-                    actions.unsupported("這一版還不能確認這個面向")
+        val pendingId = facet.pendingId
+        val pending = pendingId?.let { id -> draft.pending.firstOrNull { it.id == id } }
+        val canAnswer = pending?.status == PendingStatus.PENDING_STATUS_OPEN
+        val statement = pendingId?.takeIf { canAnswer }?.let { draft.confirmableStatements[it] }
+        val rightLabel = when {
+            statement != null -> "確認無誤"
+            pendingId != null && canAnswer -> "補答"
+            else -> null
+        }
+        val onRight: (() -> Unit)? = when {
+            statement != null && pendingId != null -> {
+                {
+                    actions.confirmPending(pendingId)
+                    session.fillOpen = null
                 }
-            },
-            onLeft = { actions.notice("已移到稍後，會前再提醒") },
+            }
+            pendingId != null && canAnswer -> {
+                {
+                    session.tab = DraftTab.Meddic
+                    session.fillOpen = pendingId
+                    session.facetBox = null
+                }
+            }
+            else -> null
+        }
+        SwipeCard(
+            rightLabel = rightLabel,
+            leftLabel = null,
+            onRight = onRight,
+            onLeft = null,
             onLongPress = {
                 session.moreKind = "facet"
                 session.moreId = facet.key + ":" + index
@@ -695,40 +722,18 @@ private fun MeddicTab(ui: T1Ui, draft: DraftView, session: DraftSession, actions
                         TimecodeChip(stamp) { openSource(facet.sourceRefs.getOrNull(index), stamp, facet.point, draft, session, actions) }
                     }
                 }
-                if (facet.pendingId != null) {
-                    val pending = draft.pending.firstOrNull { it.id == facet.pendingId }
+                if (statement != null && statement.trim() != facet.point.trim()) {
+                    ConfirmSentenceBlock(statement)
+                }
+                if (pendingId != null && canAnswer && statement == null) {
+                    Meta("這題還沒有可確認的句子，先補答")
+                }
+                if (pendingId != null) {
+                    val pending = draft.pending.firstOrNull { it.id == pendingId }
                     if (pending != null) PendingBlock(pending, facet.point, ui, session, actions, "med")
                 }
-                if (session.facetBox == index) {
-                    FacetFillBox(facet, session, actions)
-                }
             }
         }
-    }
-}
-
-@Composable
-private fun FacetFillBox(facet: FacetView, session: DraftSession, actions: T1Actions) {
-    Column(
-        Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(MissyRadii.card))
-            .border(MissyBorders.emphasis, MissyColors.textPrimary, RoundedCornerShape(MissyRadii.card))
-            .background(MissyColors.raised)
-            .padding(MissySpacing.x12),
-        verticalArrangement = Arrangement.spacedBy(MissySpacing.x12),
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            T1Text("確認或補充", MissyType.label, modifier = Modifier.weight(1f))
-            T1IconButton("收合", { session.facetBox = null }) {
-                Icon(Icons.Rounded.Close, contentDescription = null, tint = MissyColors.textPrimary)
-            }
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(MissySpacing.x8)) {
-            SmallPillButton("確認無誤", onClick = { actions.unsupported("這一版還不能確認這個面向") })
-            SmallPillButton("補充說明", onClick = { actions.unsupported("這一版還不能儲存面向補充") })
-        }
-        T1Input(value = session.facetText, onValueChange = { session.facetText = it }, placeholder = "補充你知道的")
     }
 }
 
@@ -742,6 +747,8 @@ fun PendingBlock(
     where: String,
     compact: Boolean = false,
 ) {
+    val sync = ui.draft?.pendingSync?.get(pending.id) ?: MutationSyncView.Synced
+    val statement = ui.draft?.confirmableStatements?.get(pending.id)
     val open = pending.status == PendingStatus.PENDING_STATUS_OPEN
     if (!open) {
         val how = when (pending.status) {
@@ -749,14 +756,7 @@ fun PendingBlock(
             PendingStatus.PENDING_STATUS_NOT_DISCUSSED -> "none"
             else -> "skip"
         }
-        val chips = when (how) {
-            "skip" -> listOf("不再問" to (MissyColors.sunken to MissyColors.textPrimary))
-            "none" -> listOf("這場沒談到" to (MissyColors.sunken to MissyColors.textPrimary))
-            else -> listOf(
-                "已補" to (MissyColors.doneTint to MissyColors.done),
-                "你補的" to (MissyColors.textPrimary to MissyColors.textInverse),
-            )
-        }
+        val answered = sync.state == MutationSyncStateUi.SYNCED
         Column(
             Modifier
                 .fillMaxWidth()
@@ -766,33 +766,61 @@ fun PendingBlock(
                 .padding(MissySpacing.x12),
             verticalArrangement = Arrangement.spacedBy(MissySpacing.x8),
         ) {
-            Row(horizontalArrangement = Arrangement.spacedBy(MissySpacing.x4)) {
-                chips.forEach { (label, colors) -> Chip(label, colors.first, colors.second) }
+            if (answered) {
+                Row(horizontalArrangement = Arrangement.spacedBy(MissySpacing.x4)) {
+                    val chips = when (how) {
+                        "skip" -> listOf("不再問" to (MissyColors.sunken to MissyColors.textPrimary))
+                        "none" -> listOf("這場沒談到" to (MissyColors.sunken to MissyColors.textPrimary))
+                        else -> listOf(
+                            "已補" to (MissyColors.doneTint to MissyColors.done),
+                            "你補的" to (MissyColors.textPrimary to MissyColors.textInverse),
+                        )
+                    }
+                    chips.forEach { (label, colors) -> Chip(label, colors.first, colors.second) }
+                }
             }
-            val answer = when (how) {
-                "text" -> "你補的：${pending.localAnswer}"
-                "confirm" -> "你確認這句沒問題"
-                "none" -> "你說這場沒談到"
-                else -> "你說這題不重要"
+            when (how) {
+                "text" -> {
+                    T1Text("你補的：${pending.localAnswer}", MissyType.meta, MissyColors.textPrimary)
+                    if (!answered) MutationSyncBlock(sync, actions)
+                }
+                "confirm" -> {
+                    T1Text(if (answered) "你確認這句沒問題" else "你確認的句子", MissyType.meta, MissyColors.textPrimary)
+                    statement?.let { Body(it) }
+                    if (!answered) MutationSyncBlock(sync, actions)
+                }
+                "none" -> {
+                    T1Text("你說這場沒談到", MissyType.meta, MissyColors.textPrimary)
+                    T1Text("這一場沒談到，不會記成品牌事實", MissyType.meta)
+                    if (!answered) MutationSyncBlock(sync, actions)
+                }
+                else -> {
+                    T1Text("你說這題不重要", MissyType.meta, MissyColors.textPrimary)
+                    T1Text("之後不再問這題", MissyType.meta)
+                    if (!answered) MutationSyncBlock(sync, actions)
+                }
             }
-            T1Text(answer, MissyType.meta, MissyColors.textPrimary)
-            T1Text(
-                when (how) {
-                    "skip" -> "之後不再問這題"
-                    "none" -> "只代表這一場，下次開會再提醒你"
-                    else -> "已存成這場會議的資料，之後可以引用"
-                },
-                MissyType.meta,
-            )
-            SmallPillButton("改這筆", onClick = {
-                session.fillOpen = pending.id
-                session.fillText = pending.localAnswer
-            })
+            if (answered) {
+                T1Text(
+                    when (how) {
+                        "skip" -> "之後不再問這題"
+                        "none" -> "只存在這一場的紀錄裡"
+                        else -> "已存成這場會議的資料，之後可以引用"
+                    },
+                    MissyType.meta,
+                )
+            }
+            if (sync.state != MutationSyncStateUi.REJECTED) {
+                SmallPillButton("改這筆", onClick = {
+                    session.fillOpen = pending.id
+                    session.fillText = pending.localAnswer
+                })
+            }
         }
         return
     }
     if (session.fillOpen == pending.id) {
-        PendingFillBox(pending, session, actions, where)
+        PendingFillBox(pending, statement, sync, session, actions)
     } else {
         Column(
             Modifier
@@ -809,12 +837,19 @@ fun PendingBlock(
                 T1Text("點這裡補", MissyType.label, MissyColors.highlighterText)
             }
             T1Text(pending.reason, MissyType.meta, MissyColors.textPrimary)
+            MutationSyncBlock(sync, actions)
         }
     }
 }
 
 @Composable
-private fun PendingFillBox(pending: PendingView, session: DraftSession, actions: T1Actions, where: String) {
+private fun PendingFillBox(
+    pending: PendingView,
+    statement: String?,
+    sync: MutationSyncView,
+    session: DraftSession,
+    actions: T1Actions,
+) {
     Column(
         Modifier
             .fillMaxWidth()
@@ -835,18 +870,29 @@ private fun PendingFillBox(pending: PendingView, session: DraftSession, actions:
         T1Text(pending.reason, MissyType.meta, MissyColors.textPrimary)
         T1Text(pending.quote.ifEmpty { pending.sentence }, MissyType.body, MissyColors.pen)
         pending.timecode?.let { TimecodeChip(it) { actions.unsupported("來源面板在逐字稿分頁") } }
+        statement?.let { ConfirmSentenceBlock(it) }
+        MutationSyncBlock(sync, actions)
         Row(horizontalArrangement = Arrangement.spacedBy(MissySpacing.x4)) {
-            listOf("確認無誤", "改成我知道的", "這場沒談到", "不用再問").forEach { option ->
+            val options = buildList {
+                if (statement != null) add("確認無誤")
+                add("改成我知道的")
+                add("這場沒談到")
+                add("不用再問")
+            }
+            options.forEach { option ->
                 SmallPillButton(option, onClick = {
                     when (option) {
                         "確認無誤" -> {
-                            actions.answerPending(pending.id, PendingAnswerKind.PENDING_ANSWER_KIND_CONFIRM, "")
-                            session.fillOpen = null
+                            if (actions.confirmPending(pending.id) != null) {
+                                session.fillText = ""
+                                session.fillOpen = null
+                            }
                         }
                         "改成我知道的" -> session.fillText = pending.sentence
                         "這場沒談到" -> {
-                            actions.answerPending(pending.id, PendingAnswerKind.PENDING_ANSWER_KIND_NOT_DISCUSSED, "")
-                            session.fillOpen = null
+                            if (actions.answerPending(pending.id, PendingAnswerKind.PENDING_ANSWER_KIND_NOT_DISCUSSED, "") != null) {
+                                session.fillOpen = null
+                            }
                         }
                         else -> {
                             val id = actions.answerPending(pending.id, PendingAnswerKind.PENDING_ANSWER_KIND_NEVER_ASK_AGAIN, "")
@@ -855,8 +901,8 @@ private fun PendingFillBox(pending: PendingView, session: DraftSession, actions:
                                     "之後不再問這題",
                                     UndoView(id, "之後不再問這題"),
                                 )
+                                session.fillOpen = null
                             }
-                            session.fillOpen = null
                         }
                     }
                 })
@@ -877,9 +923,11 @@ private fun PendingFillBox(pending: PendingView, session: DraftSession, actions:
                     .clip(RoundedCornerShape(percent = 50))
                     .background(if (enabled) MissyColors.textPrimary else MissyColors.sunken)
                     .clickable(enabled = enabled, role = Role.Button) {
-                        actions.answerPending(pending.id, PendingAnswerKind.PENDING_ANSWER_KIND_TEXT, session.fillText.trim())
-                        session.fillText = ""
-                        session.fillOpen = null
+                        val id = actions.answerPending(pending.id, PendingAnswerKind.PENDING_ANSWER_KIND_TEXT, session.fillText.trim())
+                        if (id != null) {
+                            session.fillText = ""
+                            session.fillOpen = null
+                        }
                     },
                 contentAlignment = Alignment.Center,
             ) {
@@ -947,7 +995,6 @@ private fun MoreSheet(ui: T1Ui, draft: DraftView, session: DraftSession, actions
                 val todo = draft.todos.firstOrNull { it.id == session.moreId } ?: draft.todos.firstOrNull()
                 if (todo != null) {
                     MoreRow("移除這張待辦卡") {
-                        session.removed = session.removed + todo.id
                         session.sheet = null
                         val id = actions.todo(todo.id, com.toptomcruise.missy.v2.TodoActionKind.TODO_ACTION_KIND_REMOVE)
                         session.notice = NoticeView(
@@ -969,30 +1016,23 @@ private fun MoreSheet(ui: T1Ui, draft: DraftView, session: DraftSession, actions
                     actions.copyToClipboard(draft.letters.firstOrNull { it.channel == LetterChannel.LETTER_CHANNEL_EMAIL }?.let { fullLetterText(it) }.orEmpty())
                     actions.notice("已複製信稿全文")
                 }
-                MoreRow("稍後（會再提醒）") {
-                    session.sheet = null
-                    session.notice = NoticeView("信稿移到稍後")
-                }
             }
             "facet" -> {
                 val index = session.moreId?.substringAfterLast(":")?.toIntOrNull() ?: 0
                 val facet = draft.framework.facets.getOrNull(index)
-                MoreRow("確認無誤") {
-                    session.sheet = null
-                    val pendingId = facet?.pendingId
-                    if (pendingId != null) {
-                        actions.answerPending(pendingId, PendingAnswerKind.PENDING_ANSWER_KIND_CONFIRM, "")
-                    } else {
-                        actions.unsupported("這一版還不能確認這個面向")
+                val pendingId = facet?.pendingId
+                val canAnswer = pendingId?.let { id -> draft.pending.firstOrNull { it.id == id }?.status == PendingStatus.PENDING_STATUS_OPEN } == true
+                val statement = pendingId?.takeIf { canAnswer }?.let { draft.confirmableStatements[it] }
+                if (statement != null && pendingId != null) {
+                    MoreRow("確認無誤") {
+                        session.sheet = null
+                        actions.confirmPending(pendingId)
                     }
-                }
-                MoreRow("補充說明") {
-                    session.sheet = null
-                    session.facetBox = index
-                }
-                MoreRow("稍後（會前提醒）") {
-                    session.sheet = null
-                    actions.notice("已移到稍後，會前再提醒")
+                } else if (pendingId != null) {
+                    MoreRow("補答") {
+                        session.sheet = null
+                        session.fillOpen = pendingId
+                    }
                 }
             }
         }
@@ -1041,7 +1081,7 @@ internal fun SourceSheet(session: DraftSession, actions: T1Actions) {
                     )
                     T1Text(source.timecode, MissyType.micro, MissyColors.pen)
                 }
-                Meta("逐字稿中有這句話，無法辨識發言者")
+                Meta(source.speakerName?.let { "這句是 $it 說的" } ?: "逐字稿中有這句話，無法辨識發言者")
                 Meta(source.audioUntilLabel?.let { "原音保留到 $it，之後只留逐字稿" } ?: "原音保留在手機")
             }
             SourceAvailability.SOURCE_AVAILABILITY_AUDIO_EXPIRED -> {
@@ -1198,6 +1238,7 @@ internal fun openSource(
         dateLabel = draft.dateLabel,
         audioUntilLabel = draft.audioUntilLabel,
         transcriptUntilLabel = draft.transcriptUntilLabel,
+        speakerName = draft.transcript?.lines?.firstOrNull { it.timecode == timecode }?.speakerName?.takeIf { it.isNotBlank() },
     )
     session.sheet = SheetKind.Source
 }

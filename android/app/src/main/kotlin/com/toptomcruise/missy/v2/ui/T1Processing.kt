@@ -45,12 +45,19 @@ import com.toptomcruise.missy.v2.designsystem.numberWithUnit
 fun ProcessingScreen(ui: T1Ui, actions: T1Actions) {
     val processing = ui.processing ?: return
     val failedSegment = processing.failedSegments.firstOrNull()
+    val emptyTranscript = processing.detail == ProcessingPhases.EmptyTranscript
+    val hasTranscript = !ui.transcript?.lines.isNullOrEmpty()
     val transcribed = processing.draftId != null ||
         processing.phase == ProcessingPhases.Drafting ||
         processing.phase == ProcessingPhases.Ready ||
         processing.phase == ProcessingPhases.Quota ||
         (processing.segmentsTotal > 0 && processing.segmentsDone >= processing.segmentsTotal)
-    val cloudFailed = processing.phase == ProcessingPhases.Failed && failedSegment == null
+    val cloudFailed = processing.phase == ProcessingPhases.Failed && failedSegment == null && !emptyTranscript
+    val mark = when {
+        emptyTranscript -> MissyMood.Idle
+        cloudFailed || failedSegment != null -> MissyMood.Fix
+        else -> MissyMood.Think
+    }
     Box(Modifier.fillMaxSize().background(MissyColors.canvas)) {
         Column(Modifier.fillMaxSize()) {
             TopBar(title = "處理進度", recording = false, onBack = actions::backHome, sub = true)
@@ -66,7 +73,7 @@ fun ProcessingScreen(ui: T1Ui, actions: T1Actions) {
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(MissySpacing.x8),
                 ) {
-                    MissyMark(72.dp, if (cloudFailed || failedSegment != null) MissyMood.Fix else MissyMood.Think)
+                    MissyMark(72.dp, mark)
                     T1Text(processing.headline, MissyType.titleSection)
                     T1Text(
                         processing.subline,
@@ -91,21 +98,23 @@ fun ProcessingScreen(ui: T1Ui, actions: T1Actions) {
                         Modifier.fillMaxWidth().padding(bottom = MissySpacing.x16),
                         horizontalArrangement = Arrangement.spacedBy(MissySpacing.x8, Alignment.End),
                     ) {
-                        SecondaryPillButton("看逐字稿", onClick = { actions.openTranscript(processing.recordingId) })
+                        if (hasTranscript) {
+                            SecondaryPillButton("看逐字稿", onClick = { actions.openTranscript(processing.recordingId) })
+                        }
                         PrimaryPillButton("再試一次", onClick = { actions.retryProcessing(processing.recordingId) })
                     }
                 }
-                if (processing.phase == ProcessingPhases.Quota) {
+                if (processing.phase == ProcessingPhases.Quota && hasTranscript) {
                     Row(Modifier.fillMaxWidth().padding(bottom = MissySpacing.x16)) {
                         SecondaryPillButton("看逐字稿", onClick = { actions.openTranscript(processing.recordingId) })
                     }
                 }
-                if (!ui.sync.online) {
+                if (!ui.sync.online && !emptyTranscript) {
                     Row(Modifier.fillMaxWidth().padding(bottom = MissySpacing.x16)) {
                         SecondaryPillButton("開啟網路設定", onClick = { actions.notice("到系統設定開啟網路") })
                     }
                 }
-                StepCard(processing, transcribed)
+                StepCard(processing, transcribed, emptyTranscript, ui.sync.online)
                 if (processing.phase == ProcessingPhases.Ready && processing.draftId != null) {
                     Spacer(Modifier.height(MissySpacing.x16))
                     PrimaryPillButton(
@@ -117,7 +126,7 @@ fun ProcessingScreen(ui: T1Ui, actions: T1Actions) {
                 }
                 Spacer(Modifier.height(MissySpacing.x16))
                 PeekCard(ui, transcribed)
-                if (!transcribed) {
+                if (!transcribed && hasTranscript) {
                     SecondaryPillButton(
                         "看已轉好的逐字稿",
                         onClick = { actions.openTranscript(processing.recordingId) },
@@ -136,6 +145,7 @@ object ProcessingPhases {
     const val Ready = "READY"
     const val Quota = "QUOTA"
     const val Failed = "SEGMENT_STATE_FAILED"
+    const val EmptyTranscript = "empty_transcript"
 }
 
 @Composable
@@ -169,7 +179,7 @@ private fun FixCard(
 }
 
 @Composable
-private fun StepCard(processing: ProcessingView, transcribed: Boolean) {
+private fun StepCard(processing: ProcessingView, transcribed: Boolean, emptyTranscript: Boolean, online: Boolean) {
     Column(
         Modifier
             .fillMaxWidth()
@@ -192,40 +202,54 @@ private fun StepCard(processing: ProcessingView, transcribed: Boolean) {
         StepRow(
             title = "逐段轉成逐字稿",
             meta = when {
+                emptyTranscript -> "${processing.segmentsTotal}／${processing.segmentsTotal} 段${NO_BREAK_SPACE}·${NO_BREAK_SPACE}沒有聽到說話"
+                !online -> "等網路中"
                 transcribed -> "${processing.segmentsDone}／${processing.segmentsTotal} 段${NO_BREAK_SPACE}·${NO_BREAK_SPACE}轉完不留"
                 processing.failedSegments.isNotEmpty() ->
                     "第 ${processing.segmentsDone + 1}／${processing.segmentsTotal} 段${NO_BREAK_SPACE}·${NO_BREAK_SPACE}有一段失敗"
                 else -> "第 ${(processing.segmentsDone + 1).coerceAtMost(processing.segmentsTotal)}／${processing.segmentsTotal} 段"
             },
             state = when {
+                emptyTranscript -> StepState.Done
+                !online -> StepState.Wait
                 transcribed -> StepState.Done
                 processing.failedSegments.isNotEmpty() -> StepState.Fix
                 else -> StepState.Active
             },
             last = false,
-            segments = if (transcribed) null else {
+            segments = if (transcribed || emptyTranscript) null else {
                 { SegmentCells(processing) }
             },
         )
         StepRow(
             title = "在手機產出正式逐字稿",
-            meta = if (transcribed) "已存好" else "轉完才開始",
-            state = if (transcribed) StepState.Done else StepState.Wait,
+            meta = when {
+                emptyTranscript -> "沒有可產出的逐字稿"
+                transcribed -> "已存好"
+                else -> "轉完才開始"
+            },
+            state = when {
+                emptyTranscript -> StepState.Wait
+                transcribed -> StepState.Done
+                else -> StepState.Wait
+            },
             last = false,
         )
         StepRow(
             title = "整理摘要、信稿與待辦",
-            meta = when (processing.phase) {
-                ProcessingPhases.Failed -> "沒有完成"
-                ProcessingPhases.Quota -> "明天 00:00 後會自動整理"
-                ProcessingPhases.Drafting -> "雲端整理中，整理完不留逐字稿"
-                ProcessingPhases.Ready -> "已整理好"
+            meta = when {
+                emptyTranscript -> "沒有可整理的內容"
+                processing.phase == ProcessingPhases.Failed -> "沒有完成"
+                processing.phase == ProcessingPhases.Quota -> "明天 00:00 後會自動整理"
+                processing.phase == ProcessingPhases.Drafting -> "雲端整理中，整理完不留逐字稿"
+                processing.phase == ProcessingPhases.Ready -> "已整理好"
                 else -> "轉完自動開始"
             },
-            state = when (processing.phase) {
-                ProcessingPhases.Failed, ProcessingPhases.Quota -> StepState.Fix
-                ProcessingPhases.Ready -> StepState.Done
-                ProcessingPhases.Drafting -> StepState.Active
+            state = when {
+                emptyTranscript -> StepState.Wait
+                processing.phase == ProcessingPhases.Failed || processing.phase == ProcessingPhases.Quota -> StepState.Fix
+                processing.phase == ProcessingPhases.Ready -> StepState.Done
+                processing.phase == ProcessingPhases.Drafting -> StepState.Active
                 else -> StepState.Wait
             },
             last = true,

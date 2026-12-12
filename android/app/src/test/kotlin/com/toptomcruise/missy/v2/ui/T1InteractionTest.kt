@@ -4,6 +4,7 @@ import android.app.Application
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -37,6 +38,9 @@ class T1InteractionTest {
 
     private class Recorder : T1Actions {
         val answers = mutableListOf<Triple<String, PendingAnswerKind, String>>()
+        val confirmations = mutableListOf<String>()
+        val retried = mutableListOf<String>()
+        val discarded = mutableListOf<String>()
         val todos = mutableListOf<Pair<String, TodoActionKind>>()
         var sends = 0
         var consents = 0
@@ -48,6 +52,21 @@ class T1InteractionTest {
         override fun answerPending(pendingId: String, kind: PendingAnswerKind, text: String): String? {
             answers += Triple(pendingId, kind, text)
             return "cm_answer"
+        }
+
+        override fun confirmPending(pendingId: String): String? {
+            confirmations += pendingId
+            return "cm_confirm"
+        }
+
+        override fun retryRejected(clientMutationId: String): String? {
+            retried += clientMutationId
+            return "cm_retry"
+        }
+
+        override fun discardRejected(clientMutationId: String): Boolean {
+            discarded += clientMutationId
+            return true
         }
 
         override fun todo(
@@ -142,9 +161,33 @@ class T1InteractionTest {
         compose.waitForIdle()
         compose.onNode(hasNormalized("確認無誤") and hasClickAction()).performScrollTo().performClick()
         compose.waitForIdle()
-        assertEquals(1, actions.answers.size)
-        assertEquals("q1", actions.answers[0].first)
-        assertEquals(PendingAnswerKind.PENDING_ANSWER_KIND_CONFIRM, actions.answers[0].second)
+        assertEquals(listOf("q1"), actions.confirmations)
+    }
+
+    @Test
+    fun pendingWithoutConfirmableStatementHasNoConfirmAction() {
+        val actions = Recorder()
+        val ui = catalogUi(T1StateId.D3)
+        val draft = ui.draft ?: error("D3 需要草稿")
+        compose.setContent {
+            DraftScreen(ui.copy(draft = draft.copy(confirmableStatements = emptyMap())), actions)
+        }
+        compose.waitForIdle()
+        compose.onAllNodes(hasNormalized("確認無誤") and hasClickAction()).assertCountEquals(0)
+        assertTrue(actions.confirmations.isEmpty())
+    }
+
+    @Test
+    fun rejectedTodoOffersRetryAndDiscard() {
+        val actions = Recorder()
+        compose.setContent { DraftScreen(catalogUi(T1StateId.D5R), actions) }
+        compose.waitForIdle()
+        compose.onNode(hasNormalized("再送一次") and hasClickAction()).performScrollTo().performClick()
+        compose.waitForIdle()
+        assertEquals(listOf("cm_demo_reject"), actions.retried)
+        compose.onNode(hasNormalized("放棄修改") and hasClickAction()).performScrollTo().performClick()
+        compose.waitForIdle()
+        assertEquals(listOf("cm_demo_reject"), actions.discarded)
     }
 
     @Test

@@ -9,6 +9,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.ExperimentalTestApi
@@ -19,14 +20,20 @@ import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performCustomAccessibilityActionWithLabel
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.unit.Density
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.toptomcruise.missy.v2.Draft
+import com.toptomcruise.missy.v2.FacetEvidenceStatus
+import com.toptomcruise.missy.v2.PendingAnswer
 import com.toptomcruise.missy.v2.SegmentState
 import com.toptomcruise.missy.v2.SegmentUploadResponse
+import com.toptomcruise.missy.v2.TodoDueSource
+import com.toptomcruise.missy.v2.TodoDueState
+import com.toptomcruise.missy.v2.TodoState
 import com.toptomcruise.missy.v2.TranscriptSegment
 import com.toptomcruise.missy.v2.data.FakeCloudApi
 import com.toptomcruise.missy.v2.data.FixedClock
@@ -38,6 +45,8 @@ import com.toptomcruise.missy.v2.data.db.Recording_segment
 import com.toptomcruise.missy.v2.data.db.Recording_session
 import com.toptomcruise.missy.v2.data.db.Vault
 import com.toptomcruise.missy.v2.data.draft.DraftEditor
+import com.toptomcruise.missy.v2.data.draft.MutationKind
+import com.toptomcruise.missy.v2.data.draft.MutationSender
 import com.toptomcruise.missy.v2.data.net.ProtoJson
 import com.toptomcruise.missy.v2.data.platform.NetworkMonitor
 import com.toptomcruise.missy.v2.data.recording.RecorderState
@@ -202,6 +211,7 @@ class T1JourneyTest {
         waitForText("會員整合方案與 12/22 會議安排")
 
         waitForText("收件人還沒有 Email，補上才能寄出")
+        compose.onAllNodes(hasText("林經理 <>")).assertCountEquals(0)
     }
 
     @Test
@@ -214,6 +224,41 @@ class T1JourneyTest {
         val line = journey.lines().first { it.startMs == 7_230L }.text
         compose.onNode(hasText("00:07") and hasClickAction()).performScrollTo().performClick()
         waitForText(line)
+        waitForText("這句是 講者 1 說的")
+    }
+
+    @Test
+    fun silentRecordingSaysSoAndOffersNoRetryOrTranscript() {
+        val recordingId = journey.seedSilentRecording()
+        showJourney()
+        presenterState.value.openProcessing(recordingId)
+
+        waitForText("這段錄音沒有聽到說話")
+        compose.onAllNodes(hasText("再試一次") and hasClickAction()).assertCountEquals(0)
+        compose.onAllNodes(hasText("看逐字稿") and hasClickAction()).assertCountEquals(0)
+        compose.onAllNodes(hasText("看已轉好的逐字稿") and hasClickAction()).assertCountEquals(0)
+        compose.onAllNodes(hasText("已存好")).assertCountEquals(0)
+
+        presenterState.value.openTranscript(recordingId)
+        waitForText("這段錄音沒有聽到說話")
+        compose.onAllNodes(hasText("逐字稿還在轉")).assertCountEquals(0)
+    }
+
+    @Test
+    fun offlineWhileWaitingSaysSoAndUpdatesWhenNetworkReturns() {
+        val recordingId = journey.seedWaitingRecording()
+        journey.network.setOnline(false)
+        showJourney()
+
+        waitForText("等網路中")
+        compose.onAllNodes(hasText("看已轉好的逐字稿") and hasClickAction()).assertCountEquals(0)
+
+        journey.network.setOnline(true)
+        waitForText("正在轉逐字稿")
+
+        journey.network.setOnline(false)
+        presenterState.value.openProcessing(recordingId)
+        waitForText("等網路中")
     }
 
     @Test
@@ -226,10 +271,194 @@ class T1JourneyTest {
         compose.onAllNodes(hasText("點這裡補") and hasClickAction())[0].performScrollTo().performClick()
         waitForText("確認無誤")
         compose.onAllNodes(hasText("確認無誤") and hasClickAction())[0].performScrollTo().performClick()
-        waitForText("你確認這句沒問題")
+        waitForText("你確認的句子")
 
         rebuildTo(DraftTab.Summary)
-        waitForText("你確認這句沒問題")
+        waitForText("你確認的句子")
+    }
+
+    @Test
+    fun summaryConfirmShowsAndSendsTheSentenceOnScreen() {
+        journey.seedReadyDraft()
+        showJourney()
+        openSeededDraft()
+        waitForText("客戶痛點明確")
+
+        val pending = journey.draft.pendingList.first { it.questionKey == "launch_deadline" }
+        val statement = statementFor(pending.pendingId)
+
+        compose.onAllNodes(hasText("點這裡補") and hasClickAction())[0].performScrollTo().performClick()
+        waitForText("確認這句")
+        waitForText(statement)
+        compose.onAllNodes(hasText("確認無誤") and hasClickAction())[0].performScrollTo().performClick()
+
+        // 資料層還在等同步：不能先出現完成字樣，但要看得到已記在手機。
+        waitForText("已記在手機，連上網就送出")
+        compose.onAllNodes(hasTextExact("已補")).assertCountEquals(0)
+
+        journey.flushMutations()
+        compose.waitForIdle()
+        assertEquals("送出的就是畫面上那一句", statement, journey.sentPendingAnswers().last().text)
+        waitForText("已補")
+    }
+
+    @Test
+    fun meddicSwipeConfirmSendsTheSentenceOnScreen() {
+        val pending = journey.draft.pendingList.first { it.questionKey == "launch_deadline" }
+        val statement = statementFor(pending.pendingId)
+        journey.seedReadyDraft()
+        journey.saveDraft(withFacetPending("M", pending.pendingId))
+        showJourney()
+        openSeededDraft(DraftTab.Meddic)
+
+        waitForText("12 間門市、8 萬會員")
+        waitForText("確認這句")
+        waitForText(statement)
+        compose.onNode(hasCustomAction("確認無誤")).performCustomAccessibilityActionWithLabel("確認無誤")
+        waitForText("已記在手機，連上網就送出")
+
+        journey.flushMutations()
+        compose.waitForIdle()
+        assertEquals(statement, journey.sentPendingAnswers().last().text)
+    }
+
+    @Test
+    fun meddicMoreConfirmSendsTheSentenceOnScreen() {
+        val pending = journey.draft.pendingList.first { it.questionKey == "launch_deadline" }
+        val statement = statementFor(pending.pendingId)
+        journey.seedReadyDraft()
+        journey.saveDraft(withFacetPending("M", pending.pendingId))
+        showJourney()
+        openSeededDraft(DraftTab.Meddic)
+        waitForText("12 間門市、8 萬會員")
+
+        compose.onAllNodes(hasContentDescription("更多動作") and hasClickAction())[0].performScrollTo().performClick()
+        waitForText("更多動作")
+        compose.onAllNodes(hasText("確認無誤") and hasClickAction()).let { nodes ->
+            nodes[nodes.fetchSemanticsNodes().lastIndex].performClick()
+        }
+        waitForText("已記在手機，連上網就送出")
+
+        journey.flushMutations()
+        compose.waitForIdle()
+        assertEquals(statement, journey.sentPendingAnswers().last().text)
+    }
+
+    @Test
+    fun noConfirmableStatementHidesConfirmEverywhere() {
+        journey.seedReadyDraft()
+        journey.saveDraft(withoutStatements())
+        showJourney()
+        openSeededDraft()
+
+        compose.onAllNodes(hasText("點這裡補") and hasClickAction())[0].performScrollTo().performClick()
+        waitForText("改成我知道的")
+        compose.onAllNodes(hasText("確認無誤") and hasClickAction()).assertCountEquals(0)
+
+        openTab("MEDDIC")
+        waitForText("12 間門市、8 萬會員")
+        compose.onAllNodes(hasText("確認無誤") and hasClickAction()).assertCountEquals(0)
+        compose.onAllNodes(hasText("補答") and hasClickAction()).assertCountEquals(0)
+    }
+
+    @Test
+    fun pendingWithoutStatementOffersAnswerInputInsteadOfConfirm() {
+        val pending = journey.draft.pendingList.first { it.questionKey == "launch_deadline" }
+        journey.seedReadyDraft()
+        journey.saveDraft(
+            withFacetPending("M", pending.pendingId, FacetEvidenceStatus.FACET_EVIDENCE_STATUS_PENDING)
+                .withoutStatementFor(pending.pendingId),
+        )
+        showJourney()
+        openSeededDraft(DraftTab.Meddic)
+        waitForText("先補答")
+        compose.onAllNodes(hasText("確認無誤") and hasClickAction()).assertCountEquals(0)
+
+        compose.onNode(hasCustomAction("補答")).performCustomAccessibilityActionWithLabel("補答")
+        compose.waitForIdle()
+        waitForText("改成我知道的")
+        compose.onAllNodes(hasText("確認無誤") and hasClickAction()).assertCountEquals(0)
+    }
+
+    @Test
+    fun rejectedTodoReplyShowsReasonAndKeepsTheTypedText() {
+        journey.seedReadyDraft()
+        showJourney()
+        openSeededDraft(DraftTab.Todo)
+        val third = journey.draft.todosList[2]
+        waitForText(third.text)
+
+        compose.onNode(hasText("今天寄出") and hasClickAction()).performScrollTo().performClick()
+        waitForText("等 Missy 確認期限")
+        journey.api.conflictEveryThing = true
+        journey.flushMutations()
+        compose.waitForIdle()
+
+        waitForText("這裡在別處改過")
+        waitForText("再送一次")
+        waitForText("放棄修改")
+        waitForText("今天寄出")
+        compose.onAllNodes(hasText("已依你的回覆改期限")).assertCountEquals(0)
+
+        compose.onNode(hasText("放棄修改") and hasClickAction()).performScrollTo().performClick()
+        compose.waitForIdle()
+        compose.onAllNodes(hasText("這裡在別處改過")).assertCountEquals(0)
+    }
+
+    @Test
+    fun todoDueOnlyChangesWhenRepositoryGivesTheNewDue() {
+        journey.seedReadyDraft()
+        showJourney()
+        openSeededDraft(DraftTab.Todo)
+        val third = journey.draft.todosList[2]
+        waitForText(third.text)
+        waitForText("期限待確認")
+
+        compose.onNode(hasText("今天寄出") and hasClickAction()).performScrollTo().performClick()
+        waitForText("等 Missy 確認期限")
+        compose.onAllNodes(hasText("期限待確認")).assertCountEquals(0)
+
+        journey.flushMutations()
+        compose.waitForIdle()
+        waitForText("期限待確認")
+
+        val stored = journey.vault.todo(third.todoId)!!
+        journey.vault.saveTodo(
+            stored.toBuilder()
+                .setDue(
+                    stored.due.toBuilder()
+                        .setState(TodoDueState.TODO_DUE_STATE_FIXED)
+                        .setSource(TodoDueSource.TODO_DUE_SOURCE_AGENT_FROM_USER_REPLY)
+                        .setDueDate("2026-12-18"),
+                )
+                .build(),
+        )
+        waitForText("12月18日（五）")
+        waitForText("已依你的回覆改期限")
+    }
+
+    @Test
+    fun snoozedTodoReturnsWhenRepositoryReopensIt() {
+        journey.seedReadyDraft()
+        showJourney()
+        openSeededDraft(DraftTab.Todo)
+        val second = journey.draft.todosList[1]
+        waitForText(second.text)
+
+        compose.onNode(cardActionMatcher(second.text, "稍後"))
+            .performCustomAccessibilityActionWithLabel("稍後")
+        compose.waitUntil(5_000) {
+            compose.onAllNodes(hasText(second.text)).fetchSemanticsNodes().isEmpty()
+        }
+
+        val snoozed = journey.vault.todo(second.todoId)!!
+        journey.vault.saveTodo(
+            snoozed.toBuilder()
+                .setState(TodoState.TODO_STATE_SUGGESTED)
+                .clearSnoozedUntil()
+                .build(),
+        )
+        waitForText(second.text)
     }
 
     @Test
@@ -241,15 +470,15 @@ class T1JourneyTest {
         val second = journey.draft.todosList[1]
         waitForText(first.text)
 
-        compose.onAllNodes(hasText("加入待辦") and hasClickAction()).let { nodes ->
-            nodes[nodes.fetchSemanticsNodes().lastIndex].performScrollTo().performClick()
-        }
+        compose.onNode(cardActionMatcher(first.text, "加入待辦"))
+            .performCustomAccessibilityActionWithLabel("加入待辦")
         waitForText("已加入待辦")
-        compose.onAllNodes(hasText("稍後") and hasClickAction()).let { nodes ->
-            nodes[nodes.fetchSemanticsNodes().lastIndex].performScrollTo().performClick()
-        }
+        compose.onNode(cardActionMatcher(second.text, "稍後"))
+            .performCustomAccessibilityActionWithLabel("稍後")
         waitForText("已移到稍後")
         compose.onNode(hasText("復原") and hasClickAction()).performClick()
+        compose.waitForIdle()
+        journey.flushMutations()
         compose.waitForIdle()
 
         assertTrue(
@@ -317,6 +546,43 @@ class T1JourneyTest {
     }
 
     // ---------------------------------------------------------------- 旅程駕駛
+
+    private fun statementFor(pendingId: String): String =
+        journey.draft.summary.pointsList.first { it.pendingId == pendingId }.text
+
+    private fun withFacetPending(
+        facetKey: String,
+        pendingId: String,
+        status: FacetEvidenceStatus = FacetEvidenceStatus.FACET_EVIDENCE_STATUS_EVIDENCE,
+    ): Draft {
+        val evidence = journey.draft.evidenceList.map { row ->
+            if (row.facetKey == facetKey) row.toBuilder().setPendingId(pendingId).setStatus(status).build() else row
+        }
+        return journey.draft.toBuilder().clearEvidence().addAllEvidence(evidence).build()
+    }
+
+    private fun withoutStatements(): Draft {
+        val summary = journey.draft.summary.toBuilder().clearPoints()
+        journey.draft.summary.pointsList.forEach { summary.addPoints(it.toBuilder().clearSourceRef().build()) }
+        return journey.draft.toBuilder().setSummary(summary).build()
+    }
+
+    private fun Draft.withoutStatementFor(pendingId: String): Draft {
+        val nextSummary = summary.toBuilder().clearPoints()
+        summary.pointsList.forEach {
+            nextSummary.addPoints(if (it.pendingId == pendingId) it.toBuilder().clearSourceRef().build() else it)
+        }
+        return toBuilder().setSummary(nextSummary).build()
+    }
+
+    private fun cardActionMatcher(cardText: String, label: String): SemanticsMatcher {
+        val card = compose.onAllNodes(hasText(cardText)).fetchSemanticsNodes().first().boundsInRoot
+        return SemanticsMatcher("$label at $cardText") { node ->
+            node.config.getOrNull(SemanticsActions.CustomActions)?.any { it.label == label } == true &&
+                node.boundsInRoot.top <= card.center.y &&
+                node.boundsInRoot.bottom >= card.center.y
+        }
+    }
 
     private fun stopRecordingFromUi() {
         compose.onNode(hasText("停止") and hasClickAction()).performClick()
@@ -437,6 +703,11 @@ class T1JourneyTest {
             values.any { normalize(it) == normalize(text) }
         }
 
+    private fun hasCustomAction(label: String): SemanticsMatcher =
+        SemanticsMatcher("有自訂動作 $label") { node ->
+            node.config.getOrNull(SemanticsActions.CustomActions)?.any { it.label == label } == true
+        }
+
     private fun waitForText(text: String) {
         compose.waitUntilAtLeastOneExists(hasText(text), 10_000)
     }
@@ -480,7 +751,10 @@ class T1JourneyTest {
     private class FakeNetwork : NetworkMonitor {
         private val state = MutableStateFlow(true)
         override val online: Flow<Boolean> = state
-        override fun isOnlineNow(): Boolean = true
+        override fun isOnlineNow(): Boolean = state.value
+        fun setOnline(value: Boolean) {
+            state.value = value
+        }
     }
 
     private inner class Journey {
@@ -499,6 +773,7 @@ class T1JourneyTest {
         )
         val editor = DraftEditor(vault, api, clock, schedule = {})
         val uploader = SegmentUploader(api) { vault.rememberedTerms() }
+        val network = FakeNetwork()
         val coordinator = ProcessingCoordinator(
             vault = vault,
             api = api,
@@ -513,11 +788,18 @@ class T1JourneyTest {
             processor = coordinator,
             clock = clock,
             appContext = context,
-            connectivity = FakeNetwork(),
+            connectivity = network,
             sessionStore = FakeIdentity(),
             auth = auth,
             recovery = RecordingRecovery(dir, vault),
             scope = repositoryScope,
+        )
+        val sender = MutationSender(
+            vault = vault,
+            api = api,
+            clock = clock,
+            onReceipt = { mutation, receipt -> editor.applyReceipt(mutation, receipt) },
+            onRejected = { mutation, serverRevision -> editor.onMutationRejected(mutation, serverRevision) },
         )
         val draft: Draft = run {
             val json = jar("e2e-draft.json")
@@ -601,7 +883,51 @@ class T1JourneyTest {
             }
             vault.saveDraft(draft)
             vault.putProcessing(draft.recordingId, ProcessingCoordinator.PHASE_READY, draft.draftId)
+            api.draft = draft
         }
+
+        fun seedSilentRecording(): String {
+            seedRecording()
+            vault.finishSession(
+                recordingId = draft.recordingId,
+                endedAt = clock.nowMs(),
+                durationMs = 44_600,
+                segmentCount = 1,
+                interruptedAt = null,
+            )
+            vault.putProcessing(
+                draft.recordingId,
+                ProcessingCoordinator.PHASE_FAILED,
+                ProcessingCoordinator.DRAFT_EMPTY_TRANSCRIPT,
+            )
+            return draft.recordingId
+        }
+
+        fun seedWaitingRecording(): String {
+            seedRecording()
+            vault.finishSession(
+                recordingId = draft.recordingId,
+                endedAt = clock.nowMs(),
+                durationMs = 44_600,
+                segmentCount = 1,
+                interruptedAt = null,
+            )
+            vault.putProcessing(draft.recordingId, ProcessingCoordinator.PHASE_UPLOADING, "")
+            return draft.recordingId
+        }
+
+        fun flushMutations() {
+            runBlocking { sender.flush() }
+        }
+
+        fun saveDraft(custom: Draft) {
+            vault.saveDraft(custom)
+            api.draft = custom
+        }
+
+        fun sentPendingAnswers(): List<PendingAnswer> = api.sentMutations
+            .filter { it.kind == MutationKind.PENDING_ANSWER }
+            .map { PendingAnswer.newBuilder().also { answer -> ProtoJson.parseInto(it.bodyJson, answer) }.build() }
 
         fun lines(): List<TranscriptSegment> = buildTranscriptLines(draft)
 

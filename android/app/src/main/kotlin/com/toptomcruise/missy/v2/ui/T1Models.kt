@@ -10,6 +10,7 @@ import com.toptomcruise.missy.v2.Recipient
 import com.toptomcruise.missy.v2.SourceAvailability
 import com.toptomcruise.missy.v2.SuppressionReason
 import com.toptomcruise.missy.v2.TodoActionKind
+import com.toptomcruise.missy.v2.TodoDueSource
 import com.toptomcruise.missy.v2.TodoDueState
 import com.toptomcruise.missy.v2.TodoState
 
@@ -33,21 +34,27 @@ enum class T1StateId(val group: String, val label: String) {
     C6("C", "整理失敗"),
     C7("C", "今天的整理額度用完"),
     C8("C", "離開處理頁後的首頁"),
+    C9("C", "整場沒人說話"),
+    C9T("C", "整場沒人說話・逐字稿"),
+    C10("C", "停錄時已離線"),
     D0("D", "手機通知：草稿好了"),
     D1("D", "首頁草稿卡（合併卡）"),
     D1X("D", "首頁草稿卡原地展開"),
     D1P("D", "逐項處理（全螢幕逐件翻）"),
     D2("D", "會後草稿・摘要"),
+    D2W("D", "待查・已記在手機"),
     D3("D", "待查原地長成輸入框"),
     D3S("D", "已補（你補的）"),
     D4("D", "部分內容"),
     D13("D", "會後草稿・MEDDIC"),
     D13F("D", "MEDDIC 點進度條 → 面向輸入框"),
+    D13N("D", "MEDDIC・沒有可確認的句子"),
     D5("T", "待辦卡"),
     D5H("T", "待辦卡滑一半"),
     D5L("T", "左滑稍後"),
     D5O("T", "卡上「其他」原地長成輸入框"),
     D5Q("T", "快捷回覆送出後"),
+    D5R("T", "待辦回覆被拒絕"),
     D5M("T", "長按更多動作"),
     D5X("T", "雲端收卡：「已收掉」章"),
     D6("T", "移除後 4\u00A0秒內可復原"),
@@ -196,7 +203,30 @@ data class DraftView(
     val suggestions: List<SuggestionView>,
     val transcript: TranscriptView?,
     val read: Boolean,
+    /** pendingId → 資料層給的可確認陳述；查不到就代表這題沒有「確認無誤」。 */
+    val confirmableStatements: Map<String, String> = emptyMap(),
+    val pendingSync: Map<String, MutationSyncView> = emptyMap(),
+    val todoSync: Map<String, MutationSyncView> = emptyMap(),
+    val letterSync: Map<String, MutationSyncView> = emptyMap(),
 )
+
+/** 每一筆變更在畫面上的三態；SYNCED 不特別標示。 */
+enum class MutationSyncStateUi { SYNCED, WAITING, REJECTED }
+
+/** 被拒絕的原因類別；畫面只翻白話，不顯示錯誤碼。 */
+enum class MutationRejectionUi { VERSION_CONFLICT, INVALID_INPUT, NOT_FOUND, FORBIDDEN, OTHER }
+
+data class MutationSyncView(
+    val state: MutationSyncStateUi = MutationSyncStateUi.SYNCED,
+    val clientMutationId: String? = null,
+    val rejection: MutationRejectionUi? = null,
+    /** 待辦回覆還沒生效時，使用者送出的原文（Pi 的資料層會給）。 */
+    val replyText: String? = null,
+) {
+    companion object {
+        val Synced = MutationSyncView()
+    }
+}
 
 data class SummaryView(
     val conclusion: String,
@@ -244,6 +274,7 @@ data class TodoView(
     val text: String,
     val dueLabel: String,
     val dueState: TodoDueState,
+    val dueSource: TodoDueSource = TodoDueSource.TODO_DUE_SOURCE_UNSPECIFIED,
     val timecode: String?,
     val quote: String,
     val state: TodoState,
@@ -326,6 +357,7 @@ data class SourceView(
     val audioUntilLabel: String?,
     val transcriptUntilLabel: String?,
     val audioPath: String? = null,
+    val speakerName: String? = null,
 )
 
 data class ConsentView(
@@ -379,6 +411,9 @@ interface T1Actions {
     fun dismissSheet() = Unit
     fun openReview() = Unit
     fun answerPending(pendingId: String, kind: PendingAnswerKind, text: String): String? = null
+    fun confirmPending(pendingId: String): String? = null
+    fun retryRejected(clientMutationId: String): String? = null
+    fun discardRejected(clientMutationId: String): Boolean = false
     fun todo(
         todoId: String,
         kind: TodoActionKind,

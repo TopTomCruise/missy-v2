@@ -6,6 +6,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -17,14 +19,14 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.KeyboardArrowRight
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
-import com.toptomcruise.missy.v2.SuppressionReason
 import com.toptomcruise.missy.v2.TodoActionKind
+import com.toptomcruise.missy.v2.TodoDueSource
 import com.toptomcruise.missy.v2.TodoDueState
 import com.toptomcruise.missy.v2.TodoState
 import com.toptomcruise.missy.v2.designsystem.MissyBorders
@@ -33,10 +35,8 @@ import com.toptomcruise.missy.v2.designsystem.MissyRadii
 import com.toptomcruise.missy.v2.designsystem.MissySpacing
 import com.toptomcruise.missy.v2.designsystem.MissyType
 import com.toptomcruise.missy.v2.designsystem.NO_BREAK_SPACE
-import com.toptomcruise.missy.v2.designsystem.PrimaryPillButton
 import com.toptomcruise.missy.v2.designsystem.SecondaryPillButton
 import com.toptomcruise.missy.v2.designsystem.SmallPillButton
-import com.toptomcruise.missy.v2.designsystem.metaLine
 import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.LocalTime
@@ -46,10 +46,9 @@ import java.time.ZonedDateTime
 @Composable
 fun TodoTab(ui: T1Ui, draft: DraftView, session: DraftSession, actions: T1Actions) {
     val visible = draft.todos.filter { todo ->
-        todo.id !in session.removed &&
-            todo.id !in session.later &&
-            todo.state != TodoState.TODO_STATE_DISMISSED &&
-            todo.state != TodoState.TODO_STATE_SNOOZED
+        todo.state != TodoState.TODO_STATE_DISMISSED &&
+            todo.state != TodoState.TODO_STATE_SNOOZED &&
+            todo.state != TodoState.TODO_STATE_DONE
     }
     if (visible.isEmpty()) {
         Column(
@@ -64,15 +63,14 @@ fun TodoTab(ui: T1Ui, draft: DraftView, session: DraftSession, actions: T1Action
             verticalArrangement = Arrangement.spacedBy(MissySpacing.x12),
         ) {
             RowText("這場的待辦卡都處理好了")
-            SecondaryPillButton("回下一步", onClick = actions::backHome)
+            com.toptomcruise.missy.v2.designsystem.SecondaryPillButton("回下一步", onClick = actions::backHome)
         }
         return
     }
     val firstOpen = visible.firstOrNull { it.state != TodoState.TODO_STATE_ADDED }
     visible.forEach { todo ->
-        val added = todo.state == TodoState.TODO_STATE_ADDED || todo.id in session.added
-        if (added) {
-            AddedTodoRow(todo, session)
+        if (todo.state == TodoState.TODO_STATE_ADDED) {
+            AddedTodoRow(todo, draft.todoSync[todo.id] ?: MutationSyncView.Synced)
         } else {
             TodoCard(
                 todo = todo,
@@ -88,6 +86,38 @@ fun TodoTab(ui: T1Ui, draft: DraftView, session: DraftSession, actions: T1Action
     }
 }
 
+/**
+ * 期限只從資料層來：待辦回覆還沒生效時顯示「等 Missy 確認期限」；
+ * 資料層標成 AGENT_FROM_USER_REPLY 才說「已依你的回覆改期限」。
+ */
+@Composable
+internal fun TodoDue(todo: TodoView, sync: MutationSyncView, modifier: Modifier = Modifier) {
+    val waitingForReply = todo.dueState == TodoDueState.TODO_DUE_STATE_PENDING &&
+        sync.state == MutationSyncStateUi.WAITING
+    val fromReply = todo.dueSource == TodoDueSource.TODO_DUE_SOURCE_AGENT_FROM_USER_REPLY
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(MissySpacing.x4)) {
+        when {
+            waitingForReply -> Meta("等 Missy 確認期限")
+            fromReply -> Box(
+                Modifier
+                    .clip(RoundedCornerShape(MissyRadii.chip))
+                    .background(MissyColors.missyTint)
+                    .padding(horizontal = MissySpacing.x8, vertical = 3.dp),
+            ) {
+                T1Text(todo.dueLabel, MissyType.meta, MissyColors.textPrimary)
+            }
+            else -> Meta(
+                todo.dueLabel,
+                color = if (todo.dueState == TodoDueState.TODO_DUE_STATE_PENDING) MissyColors.highlighterText else MissyColors.textSecondary,
+            )
+        }
+        if (fromReply && !waitingForReply) {
+            Meta("已依你的回覆改期限")
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun TodoCard(
     todo: TodoView,
@@ -98,38 +128,46 @@ private fun TodoCard(
     actions: T1Actions,
     initialHalf: Boolean,
 ) {
-    val due = session.todoDueOverride[todo.id] ?: todo.dueLabel
-    val duePending = todo.dueState == TodoDueState.TODO_DUE_STATE_PENDING && session.todoDueOverride[todo.id] == null
+    val sync = draft.todoSync[todo.id] ?: MutationSyncView.Synced
+    val keptReply = sync.replyText ?: session.replyDraft[todo.id]
+    LaunchedEffect(sync.state, keptReply, sync.clientMutationId) {
+        if (sync.state == MutationSyncStateUi.REJECTED && keptReply != null && session.other == null) {
+            session.other = todo.id
+            session.otherText = keptReply
+        }
+    }
+    fun sendReply(text: String): String? {
+        val id = actions.todo(todo.id, TodoActionKind.TODO_ACTION_KIND_REPLY, replyText = text)
+        if (id != null) session.replyDraft = session.replyDraft + (todo.id to text)
+        return id
+    }
     fun add() {
-        actions.todo(todo.id, TodoActionKind.TODO_ACTION_KIND_ADD)
-        session.added = session.added + todo.id
-        session.notice = NoticeView("已加入待辦")
+        val id = actions.todo(todo.id, TodoActionKind.TODO_ACTION_KIND_ADD)
+        if (id != null) session.notice = NoticeView("已加入待辦")
     }
     fun snooze() {
         val target = nextMondayAtNine()
         val id = actions.todo(todo.id, TodoActionKind.TODO_ACTION_KIND_SNOOZE, target)
-        session.later = session.later + todo.id
+        if (id == null) return
         session.localUndo = {
-            session.later = session.later - todo.id
-            id?.let { actions.undo(it) }
+            actions.undo(id)
             session.localUndo = null
         }
         session.notice = NoticeView(
             "已移到稍後${NO_BREAK_SPACE}·${NO_BREAK_SPACE}${snoozeLabel(target)} 再出現",
-            id?.let { UndoView(it, "已移到稍後") },
+            UndoView(id, "已移到稍後"),
         )
     }
     fun remove() {
         val id = actions.todo(todo.id, TodoActionKind.TODO_ACTION_KIND_REMOVE)
-        session.removed = session.removed + todo.id
+        if (id == null) return
         session.localUndo = {
-            session.removed = session.removed - todo.id
-            id?.let { actions.undo(it) }
+            actions.undo(id)
             session.localUndo = null
         }
         session.notice = NoticeView(
             "已移除這張待辦卡",
-            id?.let { UndoView(it, "已移除這張待辦卡") },
+            UndoView(id, "已移除這張待辦卡"),
             reasons = listOf("已私下處理", "時機太早", "以後別推這類"),
         )
     }
@@ -178,16 +216,18 @@ private fun TodoCard(
                     })
                 }
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(MissySpacing.x8)) {
-                    T1Text(
-                        due,
-                        MissyType.meta,
-                        if (duePending) MissyColors.highlighterText else MissyColors.textSecondary,
-                    )
+                    TodoDue(todo, sync)
                     todo.timecode?.let { TimecodeChip(it) { openSource(todo.sourceRef, it, todo.quote, draft, session, actions) } }
                 }
-                if (session.todoDueOverride[todo.id] != null) {
-                    T1Text("已依你的回覆改期限", MissyType.meta)
-                }
+                MutationSyncBlock(
+                    sync,
+                    actions,
+                    onDiscard = {
+                        session.other = null
+                        session.otherText = ""
+                        session.replyDraft = session.replyDraft - todo.id
+                    },
+                )
                 if (todo.id in session.todoExpanded) {
                     Column(
                         Modifier
@@ -226,7 +266,7 @@ private fun TodoCard(
             }
         }
     }
-    if (todo.id !in session.added && todo.id !in session.removed) {
+    if (todo.state != TodoState.TODO_STATE_ADDED) {
         if (todo.acceptsInput && todo.dueState == TodoDueState.TODO_DUE_STATE_PENDING) {
             if (session.other == todo.id) {
                 Row(
@@ -253,31 +293,22 @@ private fun TodoCard(
                             .clip(RoundedCornerShape(percent = 50))
                             .background(if (enabled) MissyColors.textPrimary else MissyColors.sunken)
                             .clickable(enabled = enabled, role = Role.Button) {
-                                actions.todo(todo.id, TodoActionKind.TODO_ACTION_KIND_REPLY, replyText = session.otherText.trim())
-                                session.todoDueOverride = session.todoDueOverride + (todo.id to "已送出，等 Missy 確認期限")
-                                session.other = null
-                                session.otherText = ""
+                                if (sendReply(session.otherText.trim()) != null) {
+                                    session.other = null
+                                    session.otherText = ""
+                                }
                             },
                         contentAlignment = Alignment.Center,
                     ) { T1Text("送出", MissyType.micro, if (enabled) MissyColors.textInverse else MissyColors.textSecondary) }
                 }
             } else {
-                Row(
+                FlowRow(
                     Modifier.fillMaxWidth().padding(top = MissySpacing.x4, start = MissySpacing.x4),
                     horizontalArrangement = Arrangement.spacedBy(MissySpacing.x8),
-                    verticalAlignment = Alignment.CenterVertically,
+                    verticalArrangement = Arrangement.spacedBy(MissySpacing.x8),
                 ) {
                     todo.quickReplies.forEach { reply ->
-                        SmallPillButton(reply, onClick = {
-                            val label = when (reply) {
-                                "這週五前" -> T1Format.date(dayAtNine(DayOfWeek.FRIDAY)) + " 前"
-                                "下週一前" -> T1Format.date(nextMondayAtNine()) + " 前"
-                                else -> reply
-                            }
-                            actions.todo(todo.id, TodoActionKind.TODO_ACTION_KIND_REPLY, replyText = reply)
-                            session.todoDueOverride = session.todoDueOverride + (todo.id to label)
-                            session.notice = NoticeView("已送出「$reply」")
-                        })
+                        SmallPillButton(reply, onClick = { sendReply(reply) })
                     }
                     SmallPillButton("其他", onClick = { session.other = todo.id })
                 }
@@ -287,7 +318,7 @@ private fun TodoCard(
 }
 
 @Composable
-private fun AddedTodoRow(todo: TodoView, session: DraftSession) {
+private fun AddedTodoRow(todo: TodoView, sync: MutationSyncView) {
     Column(
         Modifier
             .fillMaxWidth()
@@ -298,8 +329,13 @@ private fun AddedTodoRow(todo: TodoView, session: DraftSession) {
     ) {
         RowText(todo.text)
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(MissySpacing.x8)) {
-            Chip("已加入待辦", MissyColors.raised, MissyColors.done)
-            Meta(session.todoDueOverride[todo.id] ?: todo.dueLabel, color = MissyColors.done)
+            if (sync.state == MutationSyncStateUi.SYNCED) {
+                Chip("已加入待辦", MissyColors.raised, MissyColors.done)
+            }
+            TodoDue(todo, sync)
+        }
+        if (sync.state != MutationSyncStateUi.SYNCED) {
+            MutationSyncBlock(sync, NoActions)
         }
     }
 }
@@ -307,13 +343,6 @@ private fun AddedTodoRow(todo: TodoView, session: DraftSession) {
 fun nextMondayAtNine(): Long {
     val today = LocalDate.now()
     val days = ((DayOfWeek.MONDAY.value - today.dayOfWeek.value + 7) % 7).let { if (it == 0) 7 else it }
-    return ZonedDateTime.of(today.plusDays(days.toLong()), LocalTime.of(9, 0), ZoneId.systemDefault())
-        .toInstant().toEpochMilli()
-}
-
-fun dayAtNine(day: DayOfWeek): Long {
-    val today = LocalDate.now()
-    val days = ((day.value - today.dayOfWeek.value + 7) % 7)
     return ZonedDateTime.of(today.plusDays(days.toLong()), LocalTime.of(9, 0), ZoneId.systemDefault())
         .toInstant().toEpochMilli()
 }
