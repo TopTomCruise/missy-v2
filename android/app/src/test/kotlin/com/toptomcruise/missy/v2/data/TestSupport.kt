@@ -12,6 +12,7 @@ import com.toptomcruise.missy.v2.data.db.MissyDatabase
 import com.toptomcruise.missy.v2.data.db.Vault
 import com.toptomcruise.missy.v2.data.draft.PendingMutation
 import com.toptomcruise.missy.v2.data.net.CloudApi
+import com.toptomcruise.missy.v2.data.net.GoogleSession
 import com.toptomcruise.missy.v2.data.time.Clock
 import java.nio.file.Files
 import java.util.concurrent.atomic.AtomicInteger
@@ -40,6 +41,7 @@ class FakeCloudApi : CloudApi {
     val receivedIds = mutableListOf<String>()
     var uploadResponse: (UploadCall) -> SegmentUploadResponse = { error("沒有設定上傳回應") }
     var draft: Draft? = null
+    var googleSessionResult: GoogleSession = GoogleSession("token", "ws_test")
     var revision = 4L
     var conflictEveryThing = false
     var nextConflictField: String = "subject"
@@ -58,7 +60,7 @@ class FakeCloudApi : CloudApi {
 
     override suspend fun devSession(workspaceId: String): String = "token"
 
-    override suspend fun googleSession(idToken: String): String = "token"
+    override suspend fun googleSession(idToken: String): GoogleSession = googleSessionResult
 
     override suspend fun uploadSegment(
         recordingId: String,

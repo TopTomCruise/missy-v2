@@ -25,6 +25,9 @@ import com.toptomcruise.missy.v2.data.state.RecordingUi
 import com.toptomcruise.missy.v2.data.state.SourcePanelUi
 import com.toptomcruise.missy.v2.data.state.TranscriptUi
 import com.toptomcruise.missy.v2.data.state.SyncUi
+import com.toptomcruise.missy.v2.data.auth.AuthRepository
+import com.toptomcruise.missy.v2.data.auth.AuthState
+import com.toptomcruise.missy.v2.data.auth.SignInFailure
 import com.toptomcruise.missy.v2.data.upload.ProcessingCoordinator
 import com.toptomcruise.missy.v2.designsystem.NO_BREAK_SPACE
 import com.toptomcruise.missy.v2.localSourceRef
@@ -52,6 +55,7 @@ import java.util.Locale
  */
 class T1Presenter(
     private val repository: MissyRepository,
+    private val auth: AuthRepository,
     private val context: Context,
     private val scope: CoroutineScope,
 ) : T1Actions {
@@ -67,6 +71,7 @@ class T1Presenter(
     private var recording: RecordingUi? = null
     private var sync = SyncUi(true, 0)
     private var consent = ConsentUi(0, 3, true)
+    private var authState: AuthState = auth.state.value
     private val draftId = MutableStateFlow<String?>(null)
     private val processingId = MutableStateFlow<String?>(null)
     private val recordingId = MutableStateFlow<String?>(null)
@@ -74,8 +79,16 @@ class T1Presenter(
     private var player: MediaPlayer? = null
 
     init {
+        _ui.value = _ui.value.copy(
+            home = HomeView(signedIn = auth.state.value.signedIn),
+            login = LoginView(canSignIn = !auth.state.value.missingClientId),
+        )
         repository.consent.onEach {
             consent = it
+            rebuild()
+        }.launchIn(scope)
+        auth.state.onEach {
+            authState = it
             rebuild()
         }.launchIn(scope)
         repository.recording.onEach {
@@ -126,7 +139,32 @@ class T1Presenter(
             transcript = transcript?.let { toTranscript(it, draft) },
             consent = ConsentView(consent.requiredVersion, consent.acceptedVersion, consent.requiresAcceptance),
             sync = SyncView(sync.online, sync.pendingMutations),
+            login = _ui.value.login.copy(canSignIn = !authState.missingClientId),
         )
+    }
+
+    // ------------------------------------------------------------ 登入
+
+    override fun signInWithGoogle() {
+        if (_ui.value.login.signingIn) return
+        _ui.value = _ui.value.copy(login = _ui.value.login.copy(signingIn = true, message = null))
+        scope.launch {
+            val failure = auth.signInWithGoogle()
+            _ui.value = _ui.value.copy(
+                login = LoginView(
+                    signingIn = false,
+                    message = failure?.let(::loginMessage),
+                    canSignIn = !auth.state.value.missingClientId,
+                ),
+            )
+        }
+    }
+
+    private fun loginMessage(failure: SignInFailure): String = when (failure) {
+        SignInFailure.Cancelled -> "登入被取消，再試一次就好"
+        SignInFailure.Network -> "沒有網路，連上網路再試一次"
+        SignInFailure.Other -> "登入沒有成功，再試一次"
+        SignInFailure.MissingClientId -> "這個版本還沒設定 Google 登入"
     }
 
     // ------------------------------------------------------------ 錄音

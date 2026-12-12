@@ -25,9 +25,18 @@ import java.util.concurrent.TimeUnit
  * 所有請求本文都是契約 proto JSON（ProtoJson），回應也直接解析成契約型別。
  * 抽成介面是為了 JVM 測試能注入假的雲端，不必為每個測試開 MockWebServer。
  */
+/**
+ * Google 登入回傳的 session：token 給 Authorization，workspaceId 讓 startRecording 知道要錄到哪個租戶。
+ * 雲端 `POST /v1/auth/google` 兩者一起回；少存 workspaceId 會讓登入成功卻永遠被當成未登入。
+ */
+data class GoogleSession(
+    val token: String,
+    val workspaceId: String,
+)
+
 interface CloudApi {
     suspend fun devSession(workspaceId: String): String
-    suspend fun googleSession(idToken: String): String
+    suspend fun googleSession(idToken: String): GoogleSession
     suspend fun uploadSegment(
         recordingId: String,
         index: Int,
@@ -67,10 +76,14 @@ class ApiClient(
         JSONObject(response).getString("token")
     }
 
-    override suspend fun googleSession(idToken: String): String = withContext(Dispatchers.IO) {
+    override suspend fun googleSession(idToken: String): GoogleSession = withContext(Dispatchers.IO) {
         val body = JSONObject().put("idToken", idToken).put("deviceId", deviceId.deviceId())
         val response = execute(request("/v1/auth/google").post(body.toString().toRequestBody(jsonMedia)))
-        JSONObject(response).getString("token")
+        val json = JSONObject(response)
+        GoogleSession(
+            token = json.getString("token"),
+            workspaceId = json.getString("workspaceId"),
+        )
     }
 
     override suspend fun uploadSegment(

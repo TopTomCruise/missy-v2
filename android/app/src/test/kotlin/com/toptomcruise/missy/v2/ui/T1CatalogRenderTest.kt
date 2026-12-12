@@ -71,6 +71,8 @@ class T1CatalogRenderTest {
     }
 
     private fun marker(id: T1StateId): String = when (id) {
+        T1StateId.A0 -> "用 Google 登入"
+        T1StateId.A0E -> "登入沒有成功"
         T1StateId.A1 -> "開始錄音"
         T1StateId.A2 -> "開始錄音前"
         T1StateId.A3 -> "沒有麥克風權限"
@@ -146,6 +148,12 @@ class T1CatalogRenderTest {
 
     private fun normalize(text: String): String = text.replace("\u2060", "").replace("\u00A0", " ")
 
+
+    @Test
+    fun a0() = render(T1StateId.A0)
+
+    @Test
+    fun a0e() = render(T1StateId.A0E)
 
     @Test
     fun a1() = render(T1StateId.A1)

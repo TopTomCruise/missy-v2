@@ -27,8 +27,8 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val repository = (application as MissyApp).container.repository
-        presenter = T1Presenter(repository, applicationContext, scope)
+        val container = (application as MissyApp).container
+        presenter = T1Presenter(container.repository, container.auth, applicationContext, scope)
         presenter.requestMicrophone = { microphone.launch(Manifest.permission.RECORD_AUDIO) }
         setContent {
             MissyTheme {

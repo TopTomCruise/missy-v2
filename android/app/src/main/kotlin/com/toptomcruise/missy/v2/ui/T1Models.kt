@@ -15,6 +15,8 @@ import com.toptomcruise.missy.v2.TodoState
 
 /** 示意稿右側狀態清單；順序與 HTML 相同，測試會逐一走過。 */
 enum class T1StateId(val group: String, val label: String) {
+    A0("A", "未登入"),
+    A0E("A", "登入失敗"),
     A1("A", "首頁・下一場可以錄"),
     A2("A", "第一次錄音告知"),
     A3("A", "沒有麥克風權限"),
@@ -334,6 +336,13 @@ data class ConsentView(
 
 data class SyncView(val online: Boolean = true, val pendingMutations: Int = 0)
 
+/** A0/A0E：登入入口只顯示結果與一句人話，不把 exception 或 HTTP 碼帶到畫面。 */
+data class LoginView(
+    val signingIn: Boolean = false,
+    val message: String? = null,
+    val canSignIn: Boolean = true,
+)
+
 data class SourceTargetView(val recordingId: String, val startMs: Long, val endMs: Long, val digest: String, val excerpt: String, val deviceId: String)
 
 /** Data layer capability result; screens only render what these say. */
@@ -345,6 +354,7 @@ data class NoticeView(val message: String, val undo: UndoView? = null, val reaso
 interface T1Actions {
     fun startRecording() = Unit
     fun startRecordingAnyway() = Unit
+    fun signInWithGoogle() = Unit
     fun openStopConfirm() = Unit
     fun acceptConsent() = Unit
     fun stopRecording() = Unit
@@ -413,6 +423,7 @@ data class T1Ui(
     val transcript: TranscriptView? = null,
     val consent: ConsentView = ConsentView(),
     val sync: SyncView = SyncView(),
+    val login: LoginView = LoginView(),
     val sheet: SheetState? = null,
     val notice: NoticeView? = null,
     val tab: DraftTab = DraftTab.Summary,

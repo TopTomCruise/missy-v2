@@ -28,7 +28,7 @@ fun T1CatalogApp(id: T1StateId) {
     MissyTheme {
         Box(Modifier.fillMaxSize().background(MissyColors.canvas).testTag("t1:${id.name}")) {
             when {
-                id in setOf(T1StateId.A1, T1StateId.A2, T1StateId.A3, T1StateId.A4, T1StateId.B4, T1StateId.C8, T1StateId.D0, T1StateId.D1, T1StateId.D1X) ->
+                id in setOf(T1StateId.A0, T1StateId.A0E, T1StateId.A1, T1StateId.A2, T1StateId.A3, T1StateId.A4, T1StateId.B4, T1StateId.C8, T1StateId.D0, T1StateId.D1, T1StateId.D1X) ->
                     HomeScreen(ui, NoActions)
                 id == T1StateId.B1 || id == T1StateId.B2 || id == T1StateId.B3 -> RecordingScreen(ui, NoActions)
                 id in setOf(T1StateId.C1, T1StateId.C2, T1StateId.C3, T1StateId.C4, T1StateId.C5, T1StateId.C6, T1StateId.C7) ->
@@ -58,7 +58,7 @@ internal fun catalogUi(id: T1StateId): T1Ui {
     }
     return T1Ui(
         screen = when {
-            id in setOf(T1StateId.A1, T1StateId.A2, T1StateId.A3, T1StateId.A4, T1StateId.B4, T1StateId.C8, T1StateId.D0, T1StateId.D1, T1StateId.D1X) -> T1Screen.Home
+            id in setOf(T1StateId.A0, T1StateId.A0E, T1StateId.A1, T1StateId.A2, T1StateId.A3, T1StateId.A4, T1StateId.B4, T1StateId.C8, T1StateId.D0, T1StateId.D1, T1StateId.D1X) -> T1Screen.Home
             id in setOf(T1StateId.B1, T1StateId.B2, T1StateId.B3) -> T1Screen.Recording
             id in setOf(T1StateId.C1, T1StateId.C2, T1StateId.C3, T1StateId.C4, T1StateId.C5, T1StateId.C6, T1StateId.C7) -> T1Screen.Processing
             id == T1StateId.D1P -> T1Screen.Pager
@@ -80,6 +80,7 @@ internal fun catalogUi(id: T1StateId): T1Ui {
             else -> DraftTab.Summary
         },
         mailMode = if (id == T1StateId.D7L) MailMode.Line else MailMode.Email,
+        login = if (id == T1StateId.A0E) LoginView(message = "登入沒有成功，再試一次") else LoginView(),
         homeExpanded = id == T1StateId.D1X,
         notificationVisible = id == T1StateId.D0,
         pagerIndex = if (id == T1StateId.D1P) 0 else null,
@@ -96,6 +97,7 @@ private fun homeFixture(id: T1StateId, draft: DraftView?, processing: Processing
         signedIn = true,
     )
     return when (id) {
+        T1StateId.A0, T1StateId.A0E -> meeting.copy(signedIn = false)
         T1StateId.A1, T1StateId.A2, T1StateId.A3, T1StateId.A4 -> meeting.copy(microphoneDenied = id == T1StateId.A3)
         T1StateId.B1, T1StateId.B2 -> meeting.copy(recording = recordingFixture(id))
         T1StateId.B3 -> meeting.copy(recording = recordingFixture(id))

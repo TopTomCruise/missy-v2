@@ -6,6 +6,7 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.performClick
@@ -42,6 +43,7 @@ class T1InteractionTest {
         var edits = mutableListOf<Triple<String, Int, String>>()
         var remembered = 0
         var undos = mutableListOf<String>()
+        var signIns = 0
 
         override fun answerPending(pendingId: String, kind: PendingAnswerKind, text: String): String? {
             answers += Triple(pendingId, kind, text)
@@ -79,6 +81,10 @@ class T1InteractionTest {
         override fun undo(clientMutationId: String) {
             undos += clientMutationId
         }
+
+        override fun signInWithGoogle() {
+            signIns++
+        }
     }
 
     private fun hasNormalized(text: String): SemanticsMatcher =
@@ -87,6 +93,47 @@ class T1InteractionTest {
             node.config.getOrNull(SemanticsProperties.EditableText)?.text?.let { values += it }
             values.any { it.replace("\u2060", "").replace("\u00A0", " ") == text }
         }
+
+    @Test
+    fun loginButtonCallsGoogleSignIn() {
+        val actions = Recorder()
+        compose.setContent { HomeScreen(catalogUi(T1StateId.A0), actions) }
+        compose.waitForIdle()
+        compose.onNode(hasNormalized("用 Google 登入") and hasClickAction()).performClick()
+        compose.waitForIdle()
+        assertEquals(1, actions.signIns)
+    }
+
+    @Test
+    fun loginButtonShowsLoadingAndIsDisabled() {
+        val actions = Recorder()
+        val ui = catalogUi(T1StateId.A0).copy(login = LoginView(signingIn = true))
+        compose.setContent { HomeScreen(ui, actions) }
+        compose.waitForIdle()
+        compose.onNode(hasNormalized("登入中…") and hasClickAction()).assertIsNotEnabled()
+    }
+
+    @Test
+    fun loginButtonShowsMissingClientId() {
+        val actions = Recorder()
+        val ui = catalogUi(T1StateId.A0).copy(login = LoginView(canSignIn = false))
+        compose.setContent { HomeScreen(ui, actions) }
+        compose.waitForIdle()
+        compose.onNode(hasNormalized("用 Google 登入") and hasClickAction()).assertIsNotEnabled()
+        compose.waitUntilAtLeastOneExists(hasNormalized("這個版本還沒設定 Google 登入"), 5_000)
+    }
+
+    @Test
+    fun loginEntryExistsWithoutMeeting() {
+        val actions = Recorder()
+        val ui = catalogUi(T1StateId.A0).copy(home = HomeView(signedIn = false))
+        compose.setContent { HomeScreen(ui, actions) }
+        compose.waitForIdle()
+        compose.waitUntilAtLeastOneExists(hasNormalized("先登入才能開始錄音"), 5_000)
+        compose.onNode(hasNormalized("用 Google 登入") and hasClickAction()).performClick()
+        compose.waitForIdle()
+        assertEquals(1, actions.signIns)
+    }
 
     @Test
     fun pendingQuickOptionCallsRepository() {

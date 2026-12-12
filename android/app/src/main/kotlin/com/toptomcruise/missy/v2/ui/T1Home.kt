@@ -80,6 +80,7 @@ fun HomeScreen(
             ) {
                 OneLiner(
                     when {
+                        !home.signedIn -> "先登入才能開始錄音"
                         home.microphoneDenied -> "要先開麥克風才能錄"
                         home.interrupted != null -> "上一場錄音中斷了"
                         home.processing != null -> "我在整理這場會議"
@@ -161,6 +162,9 @@ private fun OneLiner(text: String) {
 private fun HomeCard(ui: T1Ui, actions: T1Actions, onRequestMicrophone: () -> Unit, onOpenSettings: () -> Unit) {
     val home = ui.home
     when {
+        !home.signedIn -> {
+            if (home.meetingTitle != null) NextMeetingCard(ui, home, actions, onRequestMicrophone) else LoginCard(ui, actions)
+        }
         home.microphoneDenied || home.recording?.error != null -> MicFixCard(home, actions, onOpenSettings)
         home.recording != null -> RecordingHomeCard(home, actions)
         home.interrupted != null -> InterruptedCard(home.interrupted, actions)
@@ -168,13 +172,13 @@ private fun HomeCard(ui: T1Ui, actions: T1Actions, onRequestMicrophone: () -> Un
         home.draft != null -> {
             if (home.draft.handled) HandledCard(home.draft) else BundleCard(ui, actions)
         }
-        home.meetingTitle != null -> NextMeetingCard(home, actions, onRequestMicrophone)
+        home.meetingTitle != null -> NextMeetingCard(ui, home, actions, onRequestMicrophone)
         else -> EmptyCard(actions)
     }
 }
 
 @Composable
-private fun NextMeetingCard(home: HomeView, actions: T1Actions, onRequestMicrophone: () -> Unit) {
+private fun NextMeetingCard(ui: T1Ui, home: HomeView, actions: T1Actions, onRequestMicrophone: () -> Unit) {
     val shape = RoundedCornerShape(MissyRadii.hero)
     Column(
         modifier = Modifier
@@ -205,10 +209,42 @@ private fun NextMeetingCard(home: HomeView, actions: T1Actions, onRequestMicroph
             }
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-            RecordPillButton("開始錄音", onClick = {
-                if (home.microphoneDenied) onRequestMicrophone() else actions.startRecording()
-            })
+            if (!home.signedIn) {
+                LoginAction(ui, actions)
+            } else {
+                RecordPillButton("開始錄音", onClick = {
+                    if (home.microphoneDenied) onRequestMicrophone() else actions.startRecording()
+                })
+            }
         }
+    }
+}
+
+@Composable
+private fun LoginAction(ui: T1Ui, actions: T1Actions) {
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(MissySpacing.x8)) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+            PrimaryPillButton(
+                text = if (ui.login.signingIn) "登入中…" else "用 Google 登入",
+                onClick = actions::signInWithGoogle,
+                enabled = !ui.login.signingIn && ui.login.canSignIn,
+            )
+        }
+        val message = ui.login.message ?: if (!ui.login.canSignIn) "這個版本還沒設定 Google 登入" else null
+        message?.let { Meta(it) }
+    }
+}
+
+@Composable
+private fun LoginCard(ui: T1Ui, actions: T1Actions) {
+    HomeRaisedCard {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(MissySpacing.x8)) {
+            BrandMonogram("M", 28)
+            Meta("Missy")
+        }
+        T1Text("登入 Missy", MissyType.titleCard)
+        Meta("用 Google 帳號登入，會議會進到你的工作區。")
+        LoginAction(ui, actions)
     }
 }
 
