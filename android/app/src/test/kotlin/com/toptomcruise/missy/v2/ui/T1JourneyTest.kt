@@ -2,6 +2,7 @@ package com.toptomcruise.missy.v2.ui
 
 import android.app.Application
 import android.content.Context
+import android.os.Looper
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.key
@@ -78,8 +79,11 @@ import org.junit.runner.RunWith
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import org.robolectric.shadows.ShadowMediaPlayer
+import org.robolectric.shadows.util.DataSource
 import java.io.DataOutputStream
 import java.io.File
+import java.time.Duration
 
 /**
  * 真實資料層到畫面的 T1 旅程：
@@ -227,6 +231,132 @@ class T1JourneyTest {
         compose.onNode(hasText("00:07") and hasClickAction()).performScrollTo().performClick()
         waitForText(line)
         waitForText("這句是 講者 1 說的")
+    }
+
+    @Test
+    fun transcriptTimecodeOpensTheSameSourcePanel() {
+        journey.seedReadyDraft()
+        showJourney()
+        openSeededDraft(DraftTab.Transcript)
+        val line = journey.lines().first { it.startMs == 7_230L }
+        waitForText(line.text)
+
+        compose.onNode(hasText(T1Format.timecode(line.startMs)) and hasClickAction()).performScrollTo().performClick()
+        waitForText("這句是 講者 1 說的")
+        waitForText("播放")
+    }
+
+    @Test
+    fun secondSegmentSourcePanelUsesSegmentStartForPlaybackOffset() {
+        journey.seedReadyDraft()
+        val (lineStart, digest) = journey.addSecondSegment("第二段錄音裡的一句話。")
+        showJourney()
+        presenterState.value.openDraftById(journey.draft.draftId, DraftTab.Transcript)
+        waitForText("第二段錄音裡的一句話。")
+
+        val line = presenterState.value.ui.value.transcript?.lines?.firstOrNull { it.startMs == lineStart }
+            ?: error("第二段逐字稿沒有載入")
+        val ref = line.sourceRef ?: error("第二段逐字稿沒有來源座標")
+        assertEquals(digest, ref.localDigest)
+        val source = presenterState.value.source(
+            SourceTargetView(
+                recordingId = ref.recordingId,
+                startMs = ref.startMs,
+                endMs = ref.endMs,
+                digest = ref.localDigest,
+                excerpt = ref.excerpt,
+                deviceId = ref.deviceId,
+            ),
+        ) ?: error("來源面板沒有回傳")
+        assertEquals(123_000L, source.audioStartMs)
+        assertEquals(150_000L, source.audioEndMs)
+        assertTrue(source.audioPath != null)
+    }
+
+    @Test
+    fun playingSourceChangesButtonToStop() {
+        journey.seedReadyDraft()
+        showJourney()
+        openSeededDraft()
+        waitForText("客戶痛點明確")
+
+        val lineRef = presenterState.value.ui.value.transcript?.lines?.first { it.startMs == 7_230L }?.sourceRef
+            ?: error("逐字稿沒有來源座標")
+        val source = presenterState.value.source(
+            SourceTargetView(
+                recordingId = lineRef.recordingId,
+                startMs = lineRef.startMs,
+                endMs = lineRef.endMs,
+                digest = lineRef.localDigest,
+                excerpt = lineRef.excerpt,
+                deviceId = lineRef.deviceId,
+            ),
+        ) ?: error("來源面板沒有回傳")
+        ShadowMediaPlayer.addMediaInfo(
+            DataSource.toDataSource(source.audioPath ?: error("沒有音檔")),
+            ShadowMediaPlayer.MediaInfo(120_000, 0),
+        )
+
+        compose.onNode(hasText("00:07") and hasClickAction()).performScrollTo().performClick()
+        waitForText("播放")
+        compose.onNode(hasText("播放") and hasClickAction()).performClick()
+        compose.waitForIdle()
+        waitForText("停止")
+        assertTrue("播放狀態沒有進到 presenter", presenterState.value.ui.value.playback?.playing == true)
+        val media = presenterState.value.activePlayerForTest() ?: error("沒有播放器")
+        shadowOf(media).setCurrentPosition(source.audioStartMs.toInt() + 3_000)
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(400))
+        assertTrue(
+            "進度沒有跟著播放位置走：${presenterState.value.ui.value.playback}",
+            (presenterState.value.ui.value.playback?.positionMs ?: 0) >= 3_000,
+        )
+
+        compose.onNode(hasText("停止") and hasClickAction()).performClick()
+        compose.waitForIdle()
+        waitForText("播放")
+    }
+
+    @Test
+    fun todoMoreOriginalQuoteOpensSourcePanel() {
+        journey.seedReadyDraft()
+        showJourney()
+        openSeededDraft(DraftTab.Todo)
+        val first = journey.draft.todosList[0]
+        waitForText(first.text)
+
+        compose.onAllNodes(hasContentDescription("更多動作") and hasClickAction())[0].performScrollTo().performClick()
+        waitForText("更多動作")
+        compose.onNode(hasText("看原話") and hasClickAction()).performClick()
+        waitForText("播放")
+        waitForText("這句是 講者")
+    }
+
+    @Test
+    fun pendingEditKeepsLastTextOffline() {
+        journey.seedReadyDraft()
+        showJourney()
+        openSeededDraft()
+        waitForText("客戶痛點明確")
+        journey.network.setOnline(false)
+        val pending = journey.draft.pendingList.first { it.questionKey == "launch_deadline" }
+
+        compose.onAllNodes(hasText("點這裡補") and hasClickAction())[0].performScrollTo().performClick()
+        waitForText("改成我知道的")
+        compose.onNode(hasSetTextAction()).performTextReplacement("王副總核准")
+        compose.onNode(hasText("送出") and hasClickAction()).performClick()
+        waitForText("你補的：王副總核准")
+
+        compose.onNode(hasText("改這筆") and hasClickAction()).performScrollTo().performClick()
+        waitForText("改成我知道的")
+        compose.onNode(hasSetTextAction()).performTextReplacement("總經理核准")
+        compose.onNode(hasText("送出") and hasClickAction()).performClick()
+        waitForText("你補的：總經理核准")
+
+        journey.network.setOnline(true)
+        journey.flushMutations()
+        compose.waitForIdle()
+        assertEquals("總經理核准", journey.sentPendingAnswers().last().text)
+        assertEquals("總經理核准", journey.vault.pendingRow(pending.pendingId)?.local_answer)
     }
 
     @Test
@@ -986,6 +1116,73 @@ class T1JourneyTest {
             )
             vault.putProcessing(draft.recordingId, ProcessingCoordinator.PHASE_UPLOADING, "")
             return draft.recordingId
+        }
+
+        /** 第二段錄音：10 分鐘後才開始，檔內位置要用「來源時間減這段 start_ms」。 */
+        fun addSecondSegment(): String {
+            val recordingId = draft.recordingId
+            vault.saveSegment(
+                Recording_segment(
+                    recording_id = recordingId,
+                    idx = 1,
+                    start_ms = 600_000,
+                    end_ms = 1_200_000,
+                    file_path = audio.absolutePath,
+                    local_digest = "digest_second_segment",
+                    state = ProcessingCoordinator.PHASE_TRANSCRIBED,
+                    attempts = 1,
+                    failure = null,
+                    transcribed_at = clock.nowMs(),
+                    audio_removed = 0,
+                ),
+            )
+            val ordinal = vault.transcriptLines(recordingId).size
+            vault.appendTranscriptLine(
+                recordingId = recordingId,
+                ordinal = ordinal,
+                segmentIndex = 1,
+                speakerLabel = "s2",
+                startMs = 723_000,
+                endMs = 750_000,
+                text = "第二段錄音裡的第二句",
+            )
+            vault.saveTranscriptMeta(
+                recordingId = recordingId,
+                durationMs = 1_200_000,
+                segmentCount = 2,
+                missingRanges = "",
+                completedAt = clock.nowMs(),
+            )
+            return recordingId
+        }
+
+        fun addSecondSegment(lineText: String): Pair<Long, String> {
+            val digest = "digest_second_segment"
+            vault.saveSegment(
+                Recording_segment(
+                    recording_id = draft.recordingId,
+                    idx = 1,
+                    start_ms = 600_000,
+                    end_ms = 1_200_000,
+                    file_path = audio.absolutePath,
+                    local_digest = digest,
+                    state = ProcessingCoordinator.PHASE_TRANSCRIBED,
+                    attempts = 1,
+                    failure = null,
+                    transcribed_at = clock.nowMs(),
+                    audio_removed = 0,
+                ),
+            )
+            vault.appendTranscriptLine(
+                recordingId = draft.recordingId,
+                ordinal = 100,
+                segmentIndex = 1,
+                speakerLabel = "講者 1",
+                startMs = 723_000,
+                endMs = 750_000,
+                text = lineText,
+            )
+            return 723_000L to digest
         }
 
         fun flushMutations() {

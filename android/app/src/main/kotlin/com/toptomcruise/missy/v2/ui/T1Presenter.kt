@@ -82,7 +82,9 @@ class T1Presenter(
     private val processingId = MutableStateFlow<String?>(null)
     private val recordingId = MutableStateFlow<String?>(null)
     private var noticeJob: Job? = null
+    private var playbackJob: Job? = null
     private var player: MediaPlayer? = null
+    internal fun activePlayerForTest(): MediaPlayer? = player
     private val recordingNavigation = RecordingNavigation()
 
     init {
@@ -505,6 +507,8 @@ class T1Presenter(
         val line = transcript?.takeIf { it.recordingId == local.recordingId }
             ?.lines
             ?.firstOrNull { local.startMs >= it.startMs && local.startMs < it.endMs }
+        val clipStart = (local.startMs - panel.segmentStartMs).coerceAtLeast(0)
+        val clipEnd = (local.endMs - panel.segmentStartMs).coerceAtLeast(clipStart)
         return SourceView(
             availability = panel.availability,
             timecode = T1Format.timecode(local.startMs),
@@ -516,6 +520,8 @@ class T1Presenter(
             transcriptUntilLabel = draftView?.transcriptUntilLabel,
             audioPath = panel.audioPath,
             speakerName = line?.speakerName?.takeIf { it.isNotBlank() },
+            audioStartMs = clipStart,
+            audioEndMs = clipEnd,
         )
     }
 
@@ -541,21 +547,62 @@ class T1Presenter(
         clipboard?.setPrimaryClip(android.content.ClipData.newPlainText("Missy", text))
     }
 
-    override fun playAudio(path: String?) {
+    override fun playAudio(path: String?, timecode: String, startMs: Long, endMs: Long) {
+        stopPlayback()
+        val start = startMs.coerceAtLeast(0)
+        val duration = (endMs - start).coerceAtLeast(1)
         if (path == null) {
-            notice("這個段落的原音不在這支手機")
+            _ui.value = _ui.value.copy(
+                playback = PlaybackView(timecode, playing = false, positionMs = 0, durationMs = duration, error = "這個段落的原音不在這支手機"),
+            )
             return
         }
-        player?.release()
-        player = MediaPlayer().apply {
-            runCatching {
-                setDataSource(path)
-                prepare()
-                start()
-            }.onFailure {
-                notice("這段原音暫時打不開")
+        val media = MediaPlayer()
+        val prepared = runCatching {
+            media.setDataSource(path)
+            media.prepare()
+            media.seekTo(start.toInt())
+            media.start()
+        }.isSuccess
+        if (!prepared) {
+            runCatching { media.release() }
+            _ui.value = _ui.value.copy(
+                playback = PlaybackView(timecode, playing = false, positionMs = 0, durationMs = duration, error = "這段原音暫時打不開"),
+            )
+            return
+        }
+        player = media
+        _ui.value = _ui.value.copy(playback = PlaybackView(timecode, playing = true, positionMs = 0, durationMs = duration))
+        playbackJob = scope.launch {
+            while (true) {
+                delay(100)
+                val current = player ?: break
+                val position = (current.currentPosition - start).coerceIn(0, duration)
+                val playing = runCatching { current.isPlaying }.getOrDefault(false)
+                _ui.value = _ui.value.copy(
+                    playback = PlaybackView(timecode, playing = playing && position < duration, positionMs = position, durationMs = duration),
+                )
+                if (!playing || position >= duration) {
+                    if (position >= duration) runCatching { current.pause() }
+                    _ui.value = _ui.value.copy(
+                        playback = PlaybackView(timecode, playing = false, positionMs = position.coerceAtMost(duration), durationMs = duration),
+                    )
+                    break
+                }
             }
         }
+    }
+
+    override fun stopAudio() {
+        stopPlayback()
+    }
+
+    private fun stopPlayback() {
+        playbackJob?.cancel()
+        playbackJob = null
+        player?.release()
+        player = null
+        _ui.value = _ui.value.copy(playback = null)
     }
 
     override fun notice(message: String) {
@@ -816,6 +863,7 @@ class T1Presenter(
                 timecode = T1Format.timecode(line.startMs),
                 text = line.text,
                 humanEdited = line.humanEdited,
+                sourceRef = line.sourceRef,
             )
         },
         missingRanges = ui.missingRanges.map { RangeView(it.startMs, it.endMs) },

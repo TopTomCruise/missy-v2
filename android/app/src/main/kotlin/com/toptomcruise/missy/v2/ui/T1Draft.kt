@@ -27,6 +27,7 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -89,18 +90,25 @@ class DraftSession(ui: T1Ui) {
     var fillOpen by mutableStateOf<String?>(
         when (ui.stateId) {
             T1StateId.D3 -> "q1"
+            T1StateId.D3E -> "q1"
             T1StateId.D13F -> "q2"
             else -> null
         },
     )
-    var fillText by mutableStateOf("")
+    var fillText by mutableStateOf(
+        if (ui.stateId == T1StateId.D3E) {
+            ui.draft?.pending?.firstOrNull { it.id == "q1" }?.localAnswer.orEmpty()
+        } else {
+            ""
+        },
+    )
     var sheet by mutableStateOf<SheetKind?>(
         when (ui.stateId) {
             T1StateId.D4 -> SheetKind.Partial
             T1StateId.D5M -> SheetKind.More
             T1StateId.D11V, T1StateId.D11F, T1StateId.D11E -> SheetKind.Vocab
             T1StateId.D11S, T1StateId.D11N -> SheetKind.Speaker
-            T1StateId.E1, T1StateId.E2, T1StateId.E3, T1StateId.E4 -> SheetKind.Source
+            T1StateId.E1, T1StateId.E1P, T1StateId.E1F, T1StateId.E2, T1StateId.E3, T1StateId.E4 -> SheetKind.Source
             else -> ui.sheet?.kind
         },
     )
@@ -158,16 +166,14 @@ class DraftSession(ui: T1Ui) {
             else -> null
         },
     )
-    var spkTarget by mutableStateOf<String?>(if (ui.stateId == T1StateId.D11S) "s2" else "s2")
-    var spkScope by mutableStateOf(SpeakerScope.One)
     var spkRename by mutableStateOf(ui.stateId == T1StateId.D11N)
     var renameDraft by mutableStateOf("")
     var source by mutableStateOf<SourceView?>(
-        if (ui.stateId in setOf(T1StateId.E1, T1StateId.E2, T1StateId.E3, T1StateId.E4)) {
+        if (ui.stateId in setOf(T1StateId.E1, T1StateId.E1P, T1StateId.E1F, T1StateId.E2, T1StateId.E3, T1StateId.E4)) {
             val line = ui.transcript?.lines?.firstOrNull()
             SourceView(
                 availability = when (ui.stateId) {
-                    T1StateId.E1 -> SourceAvailability.SOURCE_AVAILABILITY_LOCAL_AUDIO
+                    T1StateId.E1, T1StateId.E1P, T1StateId.E1F -> SourceAvailability.SOURCE_AVAILABILITY_LOCAL_AUDIO
                     T1StateId.E2 -> SourceAvailability.SOURCE_AVAILABILITY_AUDIO_EXPIRED
                     T1StateId.E3 -> SourceAvailability.SOURCE_AVAILABILITY_TRANSCRIPT_EXPIRED
                     else -> SourceAvailability.SOURCE_AVAILABILITY_OTHER_DEVICE
@@ -396,7 +402,10 @@ private fun PendingStrip(draft: DraftView, session: DraftSession) {
                 Box(
                     modifier = Modifier
                         .size(width = MissySizes.minTouch, height = MissySizes.minTouch)
-                        .clickable(role = Role.Button) {
+                        .clickable(
+                            enabled = session.fillOpen != pending.id,
+                            role = Role.Button,
+                        ) {
                             session.fillOpen = pending.id
                             session.tab = if (draft.summary.points.any { it.pendingId == pending.id }) DraftTab.Summary else DraftTab.Meddic
                         },
@@ -650,6 +659,9 @@ private fun MeddicTab(ui: T1Ui, draft: DraftView, session: DraftSession, actions
                 session.fillOpen = facet.pendingId
             }
         },
+        enabledIndices = facets.indices
+            .filter { facets[it].pendingId != null && facets[it].pendingId != session.fillOpen }
+            .toSet(),
     )
     Spacer(Modifier.height(MissySpacing.x12))
     facets.forEachIndexed { index, facet ->
@@ -743,6 +755,10 @@ fun PendingBlock(
     val statement = ui.draft?.confirmableStatements?.get(pending.id)
     val online = ui.sync.online
     val open = pending.status == PendingStatus.PENDING_STATUS_OPEN
+    if (session.fillOpen == pending.id) {
+        PendingFillBox(pending, statement, sync, session, actions, online, ui.draft)
+        return
+    }
     if (!open) {
         val how = when (pending.status) {
             PendingStatus.PENDING_STATUS_ANSWERED -> if (pending.localAnswer.isNotEmpty()) "text" else "confirm"
@@ -812,26 +828,22 @@ fun PendingBlock(
         }
         return
     }
-    if (session.fillOpen == pending.id) {
-        PendingFillBox(pending, statement, sync, session, actions, ui.sync.online)
-    } else {
-        Column(
-            Modifier
-                .fillMaxWidth()
-                .padding(top = MissySpacing.x8)
-                .clip(RoundedCornerShape(MissyRadii.compactMin))
-                .clickable(role = Role.Button) { session.fillOpen = pending.id }
-                .background(MissyColors.highlighterTint)
-                .padding(MissySpacing.x12),
-            verticalArrangement = Arrangement.spacedBy(MissySpacing.x4),
-        ) {
-            Row(horizontalArrangement = Arrangement.spacedBy(MissySpacing.x8), verticalAlignment = Alignment.CenterVertically) {
-                Chip("待查", MissyColors.raised, MissyColors.textPrimary)
-                T1Text("點這裡補", MissyType.label, MissyColors.highlighterText)
-            }
-            T1Text(pending.reason, MissyType.meta, MissyColors.textPrimary)
-            MutationSyncBlock(sync, actions, online = online)
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .padding(top = MissySpacing.x8)
+            .clip(RoundedCornerShape(MissyRadii.compactMin))
+            .clickable(role = Role.Button) { session.fillOpen = pending.id }
+            .background(MissyColors.highlighterTint)
+            .padding(MissySpacing.x12),
+        verticalArrangement = Arrangement.spacedBy(MissySpacing.x4),
+    ) {
+        Row(horizontalArrangement = Arrangement.spacedBy(MissySpacing.x8), verticalAlignment = Alignment.CenterVertically) {
+            Chip("待查", MissyColors.raised, MissyColors.textPrimary)
+            T1Text("點這裡補", MissyType.label, MissyColors.highlighterText)
         }
+        T1Text(pending.reason, MissyType.meta, MissyColors.textPrimary)
+        MutationSyncBlock(sync, actions, online = online)
     }
 }
 
@@ -843,6 +855,7 @@ private fun PendingFillBox(
     session: DraftSession,
     actions: T1Actions,
     online: Boolean,
+    draft: DraftView?,
 ) {
     Column(
         Modifier
@@ -863,7 +876,18 @@ private fun PendingFillBox(
         }
         T1Text(pending.reason, MissyType.meta, MissyColors.textPrimary)
         T1Text(pending.quote.ifEmpty { pending.sentence }, MissyType.body, MissyColors.pen)
-        pending.timecode?.let { TimecodeChip(it) { actions.unsupported("來源面板在逐字稿分頁") } }
+        pending.timecode?.let { timecode ->
+            TimecodeChip(timecode) {
+                openSource(
+                    pending.sourceRef,
+                    timecode,
+                    pending.quote.ifEmpty { pending.sentence },
+                    draft,
+                    session,
+                    actions,
+                )
+            }
+        }
         statement?.let { ConfirmSentenceBlock(it) }
         MutationSyncBlock(sync, actions, online = online)
         Row(horizontalArrangement = Arrangement.spacedBy(MissySpacing.x4)) {
@@ -962,7 +986,7 @@ private fun DraftSheets(
         SheetKind.More -> MoreSheet(ui, draft, session, actions)
         SheetKind.Vocab -> VocabSheet(draft, transcript, session, actions)
         SheetKind.Speaker -> SpeakerSheet(ui, draft, transcript, session, actions)
-        SheetKind.Source -> SourceSheet(session, actions)
+        SheetKind.Source -> SourceSheet(ui, session, actions)
         else -> Unit
     }
     if (session.sendStage == SendStage.Review || session.sendStage == SendStage.Sending) {
@@ -999,8 +1023,12 @@ private fun MoreSheet(ui: T1Ui, draft: DraftView, session: DraftSession, actions
                     }
                     MoreRow("看原話") {
                         session.sheet = null
-                        session.tab = DraftTab.Transcript
-                        actions.unsupported("請到逐字稿點時間碼看原話")
+                        val timecode = todo.timecode
+                        if (timecode != null) {
+                            openSource(todo.sourceRef, timecode, todo.quote, draft, session, actions)
+                        } else {
+                            session.todoExpanded = session.todoExpanded + todo.id
+                        }
                     }
                 }
             }
@@ -1050,8 +1078,13 @@ private fun MoreRow(label: String, onClick: () -> Unit) {
 }
 
 @Composable
-internal fun SourceSheet(session: DraftSession, actions: T1Actions) {
+internal fun SourceSheet(ui: T1Ui, session: DraftSession, actions: T1Actions) {
     val source = session.source ?: return
+    val playback = ui.playback?.takeIf { it.timecode == source.timecode }
+    val playing = playback?.playing == true
+    DisposableEffect(Unit) {
+        onDispose { actions.stopAudio() }
+    }
     MissyBottomSheet(title = "來源${NO_BREAK_SPACE}·${NO_BREAK_SPACE}${source.timecode}", onDismissRequest = { session.sheet = null }) {
         Meta(metaLine(listOf(source.dateLabel, source.title)))
         when (source.availability) {
@@ -1066,15 +1099,35 @@ internal fun SourceSheet(session: DraftSession, actions: T1Actions) {
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(MissySpacing.x8),
                 ) {
-                    SmallPillButton("播放", onClick = { actions.playAudio(source.audioPath) })
+                    SmallPillButton(if (playing) "停止" else "播放", onClick = {
+                        if (playing) {
+                            actions.stopAudio()
+                        } else {
+                            actions.playAudio(source.audioPath, source.timecode, source.audioStartMs, source.audioEndMs)
+                        }
+                    })
+                    val duration = playback?.durationMs?.takeIf { it > 0 }
+                        ?: (source.audioEndMs - source.audioStartMs).coerceAtLeast(1)
+                    val fraction = (playback?.positionMs ?: 0L).toFloat().div(duration.toFloat()).coerceIn(0f, 1f)
                     Box(
                         Modifier
                             .weight(1f)
                             .height(6.dp)
                             .clip(RoundedCornerShape(percent = 50))
                             .background(MissyColors.pen.copy(alpha = 0.25f)),
-                    )
+                    ) {
+                        Box(
+                            Modifier
+                                .fillMaxWidth(fraction)
+                                .height(6.dp)
+                                .clip(RoundedCornerShape(percent = 50))
+                                .background(MissyColors.pen),
+                        )
+                    }
                     T1Text(source.timecode, MissyType.micro, MissyColors.pen)
+                }
+                playback?.error?.let { error ->
+                    T1Text(error, MissyType.meta, MissyColors.highlighterText)
                 }
                 Meta(source.speakerName?.let { "這句是 $it 說的" } ?: "逐字稿中有這句話，無法辨識發言者")
                 Meta(source.audioUntilLabel?.let { "原音保留到 $it，之後只留逐字稿" } ?: "原音保留在手機")
@@ -1160,7 +1213,7 @@ fun TranscriptOnlyScreen(ui: T1Ui, actions: T1Actions) {
         when (session.sheet) {
             SheetKind.Vocab -> VocabSheet(null, transcript, session, actions)
             SheetKind.Speaker -> SpeakerSheet(ui, null, transcript, session, actions)
-            SheetKind.Source -> SourceSheet(session, actions)
+            SheetKind.Source -> SourceSheet(ui, session, actions)
             else -> Unit
         }
         session.notice?.let { notice ->
@@ -1190,21 +1243,12 @@ fun fullLetterText(letter: LetterView): String = buildString {
     }
 }
 
-internal fun sourceAvailability(transcript: TranscriptView): SourceAvailability {
-    val now = System.currentTimeMillis()
-    return when {
-        !transcript.audioRemoved && transcript.audioExpiresAtMs > now -> SourceAvailability.SOURCE_AVAILABILITY_LOCAL_AUDIO
-        transcript.transcriptExpiresAtMs > now -> SourceAvailability.SOURCE_AVAILABILITY_AUDIO_EXPIRED
-        else -> SourceAvailability.SOURCE_AVAILABILITY_TRANSCRIPT_EXPIRED
-    }
-}
-
 /** 藍色時間碼的唯一入口：有 LocalSourceRef 就交給資料層判斷 E1～E4，沒有就只顯示摘錄。 */
 internal fun openSource(
     ref: LocalSourceRef?,
     timecode: String,
     text: String,
-    draft: DraftView,
+    draft: DraftView?,
     session: DraftSession,
     actions: T1Actions,
 ) {
@@ -1221,19 +1265,15 @@ internal fun openSource(
         )
     }
     session.source = resolved ?: SourceView(
-        availability = if (draft.transcript?.audioRemoved == true) {
-            SourceAvailability.SOURCE_AVAILABILITY_AUDIO_EXPIRED
-        } else {
-            SourceAvailability.SOURCE_AVAILABILITY_LOCAL_AUDIO
-        },
+        availability = SourceAvailability.SOURCE_AVAILABILITY_OTHER_DEVICE,
         timecode = timecode,
         text = text,
         excerpt = text,
-        title = draft.title,
-        dateLabel = draft.dateLabel,
-        audioUntilLabel = draft.audioUntilLabel,
-        transcriptUntilLabel = draft.transcriptUntilLabel,
-        speakerName = draft.transcript?.lines?.firstOrNull { it.timecode == timecode }?.speakerName?.takeIf { it.isNotBlank() },
+        title = draft?.title.orEmpty(),
+        dateLabel = draft?.dateLabel,
+        audioUntilLabel = draft?.audioUntilLabel,
+        transcriptUntilLabel = draft?.transcriptUntilLabel,
+        speakerName = draft?.transcript?.lines?.firstOrNull { it.timecode == timecode }?.speakerName?.takeIf { it.isNotBlank() },
     )
     session.sheet = SheetKind.Source
 }

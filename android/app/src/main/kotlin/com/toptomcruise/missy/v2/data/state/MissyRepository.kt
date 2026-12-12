@@ -37,6 +37,7 @@ import com.toptomcruise.missy.v2.data.time.Clock
 import com.toptomcruise.missy.v2.data.upload.ProcessingCoordinator
 import com.toptomcruise.missy.v2.data.upload.ProcessingScheduler
 import com.toptomcruise.missy.v2.readAtOrNull
+import com.toptomcruise.missy.v2.localSourceRef
 import com.toptomcruise.missy.v2.timeRange
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -323,6 +324,8 @@ class MissyRepository(
             excerpt = localLine?.text?.takeIf { it.isNotBlank() } ?: resolved.excerpt,
             expiresAtMs = resolved.expiresAtMs,
             audioPath = if (resolved.availability == SourceAvailability.SOURCE_AVAILABILITY_LOCAL_AUDIO) segment?.file_path else null,
+            segmentStartMs = segment?.start_ms ?: 0,
+            segmentEndMs = segment?.end_ms ?: 0,
         )
     }
 
@@ -468,18 +471,30 @@ class MissyRepository(
         val names = vault.speakerNames(recordingId)
         val segments = vault.segments(recordingId)
         val missing = segments.filter { it.state == ProcessingCoordinator.PHASE_SKIPPED }
+        val transcriptRecordingId = recordingId
         return TranscriptUi(
             recordingId = recordingId,
-            lines = vault.transcriptLines(recordingId).map {
+            lines = vault.transcriptLines(recordingId).map { line ->
+                val segment = segments.firstOrNull { line.start_ms >= it.start_ms && line.start_ms < it.end_ms }
                 TranscriptLineUi(
-                    ordinal = it.ordinal.toInt(),
-                    segmentIndex = it.segment_index.toInt(),
-                    speakerLabel = it.speaker_label,
-                    speakerName = names[it.speaker_label] ?: it.speaker_label,
-                    startMs = it.start_ms,
-                    endMs = it.end_ms,
-                    text = it.text,
-                    humanEdited = it.human_edited == 1L,
+                    ordinal = line.ordinal.toInt(),
+                    segmentIndex = line.segment_index.toInt(),
+                    speakerLabel = line.speaker_label,
+                    speakerName = names[line.speaker_label] ?: line.speaker_label,
+                    startMs = line.start_ms,
+                    endMs = line.end_ms,
+                    text = line.text,
+                    humanEdited = line.human_edited == 1L,
+                    sourceRef = segment?.let { seg ->
+                        localSourceRef {
+                            deviceId = session?.device_id.orEmpty()
+                            this.recordingId = transcriptRecordingId
+                            startMs = line.start_ms
+                            endMs = line.end_ms
+                            localDigest = seg.local_digest
+                            excerpt = line.text
+                        }
+                    },
                 )
             },
             missingRanges = missing.map {

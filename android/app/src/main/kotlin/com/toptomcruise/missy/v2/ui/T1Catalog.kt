@@ -21,20 +21,26 @@ import com.toptomcruise.missy.v2.designsystem.NO_BREAK_SPACE
  * 這裡只把同一批畫面元件用固定資料點亮，讓每個狀態都能單獨截圖與驗收。
  */
 @Composable
-fun T1CatalogApp(id: T1StateId, insets: androidx.compose.foundation.layout.WindowInsets? = null) {
+fun T1CatalogApp(
+    id: T1StateId,
+    insets: androidx.compose.foundation.layout.WindowInsets? = null,
+    actions: T1Actions = NoActions,
+    onOpenSettings: () -> Unit = {},
+    onRequestMicrophone: () -> Unit = {},
+) {
     val ui = catalogUi(id)
     MissyTheme {
         Box(Modifier.fillMaxSize().testTag("t1:${id.name}")) {
             T1InsetsFrame(dark = ui.screen == T1Screen.Recording, insets = insets) {
                 when {
                     id in setOf(T1StateId.A0, T1StateId.A0E, T1StateId.A1, T1StateId.A2, T1StateId.A3, T1StateId.A4, T1StateId.B4, T1StateId.C8, T1StateId.D0, T1StateId.D1, T1StateId.D1X) ->
-                        HomeScreen(ui, NoActions)
-                    id == T1StateId.B1 || id == T1StateId.B2 || id == T1StateId.B3 -> RecordingScreen(ui, NoActions)
+                        HomeScreen(ui, actions, onOpenSettings = onOpenSettings, onRequestMicrophone = onRequestMicrophone)
+                    id == T1StateId.B1 || id == T1StateId.B2 || id == T1StateId.B3 -> RecordingScreen(ui, actions)
                     id in setOf(T1StateId.C1, T1StateId.C2, T1StateId.C3, T1StateId.C4, T1StateId.C5, T1StateId.C6, T1StateId.C7, T1StateId.C9, T1StateId.C10) ->
-                        ProcessingScreen(ui, NoActions)
-                    id == T1StateId.C9T -> TranscriptOnlyScreen(ui, NoActions)
-                    id == T1StateId.D1P -> PagerScreen(ui, NoActions)
-                    else -> DraftScreen(ui, NoActions)
+                        ProcessingScreen(ui, actions)
+                    id == T1StateId.C9T -> TranscriptOnlyScreen(ui, actions)
+                    id == T1StateId.D1P -> PagerScreen(ui, actions)
+                    else -> DraftScreen(ui, actions)
                 }
             }
         }
@@ -86,6 +92,11 @@ internal fun catalogUi(id: T1StateId): T1Ui {
         homeExpanded = id == T1StateId.D1X,
         notificationVisible = id == T1StateId.D0,
         pagerIndex = if (id == T1StateId.D1P) 0 else null,
+        playback = when (id) {
+            T1StateId.E1P -> PlaybackView("04:12", playing = true, positionMs = 3_000, durationMs = 8_000)
+            T1StateId.E1F -> PlaybackView("04:12", playing = false, positionMs = 0, durationMs = 8_000, error = "這段原音暫時打不開")
+            else -> null
+        },
         stateId = id,
     )
 }
@@ -216,7 +227,7 @@ private fun processingFixture(id: T1StateId): ProcessingView? = when (id) {
 private fun draftFixture(id: T1StateId): DraftView? {
     val isDraftState = id.name.startsWith("D") || id.name.startsWith("E")
     if (!isDraftState) return null
-    val answeredQ1 = id == T1StateId.D3S || id == T1StateId.D12 || id == T1StateId.D2W
+    val answeredQ1 = id == T1StateId.D3S || id == T1StateId.D3E || id == T1StateId.D12 || id == T1StateId.D2W
     val answeredBoth = id == T1StateId.D12
     val q1Statement = if (answeredQ1) "預算由總部營運長核准" else "預算由總部財務長核准"
     val todos = listOf(
@@ -380,7 +391,10 @@ private fun draftFixture(id: T1StateId): DraftView? {
                 SummaryPointView("資訊部週一（12月14日）會給 POS 欄位範例", null, "11:05"),
                 SummaryPointView(q1Statement, "q1", null),
                 SummaryPointView("下週三（12月16日）14:00 對欄位與導入起始日", null, "13:20"),
-            ),
+            ).let { points ->
+                // 示意「改這筆」的截圖把要改的那一題放第一，編輯框才在首屏。
+                if (id == T1StateId.D3E) points.filter { it.pendingId == "q1" } else points
+            },
             suggestion = "先回信確認週一會收到 POS 欄位範例，再約下週三的會。",
         ),
         framework = framework,

@@ -67,7 +67,6 @@ fun HomeScreen(
             TopBar(
                 title = "下一步",
                 recording = home.recording != null,
-                onCalendar = {},
                 onSettings = onOpenSettings,
             )
             Column(

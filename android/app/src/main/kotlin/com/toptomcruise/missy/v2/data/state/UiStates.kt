@@ -162,6 +162,7 @@ data class TranscriptLineUi(
     val endMs: Long,
     val text: String,
     val humanEdited: Boolean,
+    val sourceRef: LocalSourceRef? = null,
 )
 
 data class TranscriptUi(
@@ -179,6 +180,9 @@ data class SourcePanelUi(
     val excerpt: String,
     val expiresAtMs: Long?,
     val audioPath: String?,
+    /** 這一段錄音在整場時間軸的起訖；播放時用來換算檔內位置。 */
+    val segmentStartMs: Long = 0,
+    val segmentEndMs: Long = 0,
 )
 
 data class ConsentUi(

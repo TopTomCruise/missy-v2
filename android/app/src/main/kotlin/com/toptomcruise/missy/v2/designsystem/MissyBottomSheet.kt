@@ -63,6 +63,7 @@ fun MissyBottomSheet(
     title: String,
     onDismissRequest: () -> Unit,
     modifier: Modifier = Modifier,
+    dismissEnabled: Boolean = true,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -70,7 +71,8 @@ fun MissyBottomSheet(
     val offset = remember { Animatable(0f) }
     val threshold = with(LocalDensity.current) { MissySizes.sheetDismissDrag.toPx() }
     val close: () -> Unit = {
-        scope.launch { sheetState.hide() }.invokeOnCompletion { if (!sheetState.isVisible) onDismissRequest() }
+        scope.launch { sheetState.hide() }
+        onDismissRequest()
     }
     ModalBottomSheet(
         onDismissRequest = onDismissRequest,
@@ -87,6 +89,7 @@ fun MissyBottomSheet(
         MissySheetLayout(
             title = title,
             onClose = close,
+            closeEnabled = dismissEnabled,
             modifier = Modifier.graphicsLayer { translationY = offset.value },
             dragZone = Modifier.draggable(
                 state = rememberDraggableState { delta ->
@@ -108,6 +111,7 @@ internal fun MissySheetLayout(
     title: String,
     onClose: () -> Unit,
     modifier: Modifier = Modifier,
+    closeEnabled: Boolean = true,
     dragZone: Modifier = Modifier,
     content: @Composable ColumnScope.() -> Unit,
 ) {
@@ -140,7 +144,7 @@ internal fun MissySheetLayout(
                     color = MissyColors.textPrimary,
                     modifier = Modifier.weight(1f).semantics { heading() },
                 )
-                IconButton(onClick = onClose, modifier = Modifier.size(MissySizes.minTouch)) {
+                IconButton(onClick = onClose, enabled = closeEnabled, modifier = Modifier.size(MissySizes.minTouch)) {
                     Icon(
                         imageVector = Icons.Rounded.Close,
                         contentDescription = stringResource(R.string.missy_close),

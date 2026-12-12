@@ -245,8 +245,6 @@ private fun TranscriptLine(
                     .heightIn(min = MissySizes.minTouch)
                     .clickable(role = Role.Button) {
                         session.spkLine = index
-                        session.spkTarget = line.speakerLabel
-                        session.spkScope = SpeakerScope.One
                         session.spkRename = false
                         session.sheet = SheetKind.Speaker
                     }
@@ -265,17 +263,7 @@ private fun TranscriptLine(
                 }
             }
             TimecodeChip(line.timecode) {
-                session.source = SourceView(
-                    availability = sourceAvailability(transcript),
-                    timecode = line.timecode,
-                    text = line.text,
-                    excerpt = line.text,
-                    title = draft?.title.orEmpty(),
-                    dateLabel = draft?.dateLabel,
-                    audioUntilLabel = draft?.audioUntilLabel,
-                    transcriptUntilLabel = draft?.transcriptUntilLabel,
-                )
-                session.sheet = SheetKind.Source
+                openSource(line.sourceRef, line.timecode, line.text, draft, session, actions)
             }
             line.splitHint?.let {
                 Chip("可能有兩個人", MissyColors.highlighterTint, MissyColors.highlighterText)
@@ -348,7 +336,9 @@ private fun TranscriptLine(
             val annotated = buildAnnotatedString {
                 var from = 0
                 val pattern = Regex(transcript.suspectTerms.joinToString("|") { Regex.escape(it) })
-                if (transcript.suspectTerms.isEmpty()) {
+                if (editingTerm) {
+                    append(noOrphan(line.text))
+                } else if (transcript.suspectTerms.isEmpty()) {
                     append(noOrphan(line.text))
                 } else {
                     pattern.findAll(line.text).forEach { match ->
@@ -430,7 +420,11 @@ private fun TermEditor(transcript: TranscriptView, session: DraftSession, action
         transcript.suggestions[term.base]?.let { suggestion ->
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(MissySpacing.x8)) {
                 T1Text("Missy 覺得是", MissyType.micro)
-                SmallPillButton(suggestion, onClick = { session.term = term.copy(replacement = suggestion) })
+                SmallPillButton(
+                    suggestion,
+                    onClick = { session.term = term.copy(replacement = suggestion) },
+                    enabled = term.replacement != suggestion,
+                )
             }
         }
         SwitchRow(
@@ -697,69 +691,10 @@ fun SpeakerSheet(
         }
         return
     }
-    val run = runLength(transcript.lines, lineIndex)
-    val target = session.spkTarget ?: line.speakerLabel
-    val targetName = speakers.firstOrNull { it.first == target }?.second ?: target
     MissyBottomSheet(title = "這段是誰說的？", onDismissRequest = { session.sheet = null }) {
         Meta(metaLine(listOf(line.timecode, "第 ${lineIndex + 1} 句")))
         T1Text("「${line.text}」", MissyType.body, MissyColors.pen)
-        T1Text("改成", MissyType.titleSection)
-        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(MissySpacing.x8)) {
-            speakers.forEach { (label, name) ->
-                val selected = target == label
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = MissySizes.rowMinHeight)
-                        .clip(RoundedCornerShape(MissyRadii.row))
-                        .border(
-                            if (selected) MissyBorders.emphasis else MissyBorders.glass,
-                            if (selected) MissyColors.textPrimary else MissyColors.borderSubtle,
-                            RoundedCornerShape(MissyRadii.row),
-                        )
-                        .background(MissyColors.raised)
-                        .clickable(role = Role.RadioButton) { session.spkTarget = label }
-                        .padding(MissySpacing.x12),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(MissySpacing.x8),
-                ) {
-                    Box(
-                        Modifier
-                            .size(20.dp)
-                            .clip(RoundedCornerShape(percent = 50))
-                            .border(MissyBorders.emphasis, if (selected) MissyColors.textPrimary else MissyColors.borderUi, RoundedCornerShape(percent = 50)),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        if (selected) Box(Modifier.size(10.dp).background(MissyColors.textPrimary, RoundedCornerShape(percent = 50)))
-                    }
-                    Column(Modifier.weight(1f)) {
-                        RowText(name)
-                        T1Text("${transcript.lines.count { it.speakerLabel == label }} 段", MissyType.micro)
-                    }
-                }
-            }
-        }
-        T1Text("套用範圍", MissyType.titleSection)
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(MissyRadii.compactMax))
-                .background(MissyColors.sunken)
-                .padding(4.dp),
-        ) {
-            listOf(SpeakerScope.One to "只有這段", SpeakerScope.Run to if (run > 1) "這 $run 段一起改" else "後面沒有連續段落").forEach { (scope, label) ->
-                Box(
-                    Modifier
-                        .weight(1f)
-                        .heightIn(min = MissySizes.minTouch)
-                        .clip(RoundedCornerShape(MissyRadii.compactMin))
-                        .background(if (session.spkScope == scope) MissyColors.raised else MissyColors.sunken)
-                        .clickable(enabled = scope == SpeakerScope.One || run > 1, role = Role.Tab) { session.spkScope = scope },
-                    contentAlignment = Alignment.Center,
-                ) { T1Text(label, MissyType.label) }
-            }
-        }
-        Meta(if (run > 1) "連後面一起改，會改到這 $run 段，直到下一個不同講者。" else "後面沒有連續同一位講者的段落。")
+        T1Text("目前標成：${line.speakerName}", MissyType.label)
         line.splitHint?.let { hint ->
             Column(
                 Modifier
@@ -776,7 +711,6 @@ fun SpeakerSheet(
                         T1Text("後面「$hint…」聽起來是另一個人。", MissyType.meta, MissyColors.textPrimary)
                     }
                 }
-                SecondaryPillButton("拆成兩段", onClick = { actions.unsupported("這一版還不能拆段") })
             }
         }
         Row(
@@ -800,10 +734,7 @@ fun SpeakerSheet(
         }
         Meta("講者分離不一定準：快速對話時會標錯，兩個人也可能被併成一段。")
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(MissySpacing.x8, Alignment.End)) {
-            SecondaryPillButton("取消", onClick = { session.sheet = null })
-            PrimaryPillButton("改好", enabled = target != line.speakerLabel, onClick = {
-                actions.unsupported("這一版還不能改這段講者")
-            })
+            SecondaryPillButton("關閉", onClick = { session.sheet = null })
         }
     }
 }
@@ -901,13 +832,6 @@ private fun replaceOccurrence(text: String, base: String, replacement: String, o
         if (index < 0) return text
     }
     return text.substring(0, index) + replacement + text.substring(index + base.length)
-}
-
-private fun runLength(lines: List<TranscriptLineView>, index: Int): Int {
-    val speaker = lines.getOrNull(index)?.speakerLabel ?: return 1
-    var n = 1
-    while (index + n < lines.size && lines[index + n].speakerLabel == speaker) n++
-    return n
 }
 
 private data class DiffSpan(val prefix: Int, val old: String, val next: String)

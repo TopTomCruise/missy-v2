@@ -125,7 +125,7 @@ fun ProcessingScreen(ui: T1Ui, actions: T1Actions) {
                     )
                 }
                 Spacer(Modifier.height(MissySpacing.x16))
-                PeekCard(ui, transcribed)
+                PeekCard(ui, transcribed, actions)
                 if (!transcribed && hasTranscript) {
                     SecondaryPillButton(
                         "看已轉好的逐字稿",
@@ -367,7 +367,7 @@ private fun StepWave(done: Boolean) {
 }
 
 @Composable
-private fun PeekCard(ui: T1Ui, transcribed: Boolean) {
+private fun PeekCard(ui: T1Ui, transcribed: Boolean, actions: T1Actions) {
     val transcript = ui.transcript
     if (transcript == null || transcript.lines.isEmpty()) return
     Column(
@@ -382,7 +382,7 @@ private fun PeekCard(ui: T1Ui, transcribed: Boolean) {
             T1Text("Missy 標出的客戶原話", MissyType.label)
             Row(horizontalArrangement = Arrangement.spacedBy(MissySpacing.x8)) {
                 transcript.lines.take(3).forEach { line ->
-                    TimecodeChip(line.timecode) {}
+                    TimecodeChip(line.timecode) { actions.openTranscript(transcript.recordingId) }
                 }
             }
         } else {

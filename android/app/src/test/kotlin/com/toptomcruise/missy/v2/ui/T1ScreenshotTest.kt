@@ -18,6 +18,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import org.robolectric.shadows.ShadowDialog
 import java.io.File
 
 /**
@@ -51,10 +52,13 @@ class T1ScreenshotTest {
             T1StateId.D5Q,
             T1StateId.D13N,
             T1StateId.D3,
+            T1StateId.D3E,
             T1StateId.D2,
             T1StateId.D5,
             T1StateId.D9,
             T1StateId.E1,
+            T1StateId.E1P,
+            T1StateId.E1F,
             T1StateId.C9,
             T1StateId.C9T,
             T1StateId.C10,
@@ -70,6 +74,18 @@ class T1ScreenshotTest {
                 compose.runOnUiThread { view.draw(Canvas(bitmap)) }
                 val file = File(out, "t1-${id.name}-${(fontScale * 100).toInt()}.png")
                 file.outputStream().use { stream -> bitmap.compress(Bitmap.CompressFormat.PNG, 100, stream) }
+
+                val dialog = ShadowDialog.getLatestDialog()?.takeIf { it.isShowing }?.window?.decorView
+                if (dialog != null && dialog.width > 0 && dialog.height > 0) {
+                    val sheet = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
+                    compose.runOnUiThread {
+                        val canvas = Canvas(sheet)
+                        view.draw(canvas)
+                        dialog.draw(canvas)
+                    }
+                    val sheetFile = File(out, "t1-${id.name}-${(fontScale * 100).toInt()}-sheet.png")
+                    sheetFile.outputStream().use { stream -> sheet.compress(Bitmap.CompressFormat.PNG, 100, stream) }
+                }
             }
         }
         println("T1 screenshots: ${out.absolutePath}")

@@ -102,6 +102,7 @@ class T1CatalogRenderTest {
         T1StateId.D2W -> "正在送出"
         T1StateId.D3 -> "確認無誤"
         T1StateId.D3S -> "你補的"
+        T1StateId.D3E -> "改成我知道的"
         T1StateId.D4 -> "部分內容"
         T1StateId.D13 -> "MEDDIC"
         T1StateId.D13F -> "改成我知道的"
@@ -143,6 +144,8 @@ class T1CatalogRenderTest {
         T1StateId.D11Q -> "全場 7 段一起改"
         T1StateId.D11D -> "已拆成兩段"
         T1StateId.E1 -> "播放"
+        T1StateId.E1P -> "停止"
+        T1StateId.E1F -> "這段原音暫時打不開"
         T1StateId.E2 -> "原音已在"
         T1StateId.E3 -> "這段原話已在"
         T1StateId.E4 -> "原始音檔僅存於原錄音裝置"
@@ -244,6 +247,9 @@ class T1CatalogRenderTest {
 
     @Test
     fun d3s() = render(T1StateId.D3S)
+
+    @Test
+    fun d3e() = render(T1StateId.D3E)
 
     @Test
     fun d4() = render(T1StateId.D4)
@@ -370,6 +376,12 @@ class T1CatalogRenderTest {
 
     @Test
     fun e1() = render(T1StateId.E1)
+
+    @Test
+    fun e1p() = render(T1StateId.E1P)
+
+    @Test
+    fun e1f() = render(T1StateId.E1F)
 
     @Test
     fun e2() = render(T1StateId.E2)

@@ -45,6 +45,7 @@ enum class T1StateId(val group: String, val label: String) {
     D2W("D", "待查・已記在手機"),
     D3("D", "待查原地長成輸入框"),
     D3S("D", "已補（你補的）"),
+    D3E("D", "已補・改這筆"),
     D4("D", "部分內容"),
     D13("D", "會後草稿・MEDDIC"),
     D13F("D", "MEDDIC 點進度條 → 面向輸入框"),
@@ -87,6 +88,8 @@ enum class T1StateId(val group: String, val label: String) {
     D11Q("R", "已改名（全場套用）"),
     D11D("R", "拆開兩個人（可復原）"),
     E1("E", "來源面板（原音還在）"),
+    E1P("E", "來源面板・播放中"),
+    E1F("E", "來源面板・播放失敗"),
     E2("E", "原音已過 7\u00A0天"),
     E3("E", "逐字稿也已過 30\u00A0天"),
     E4("E", "換手機後"),
@@ -105,8 +108,6 @@ enum class DraftTab(val title: String) {
 enum class MailMode { Email, Line }
 
 enum class LetterFieldUi { To, Cc, Bcc, Subject, Body }
-
-enum class SpeakerScope { One, Run }
 
 enum class SendStage { Review, Sending, Sent, Hold }
 
@@ -340,6 +341,7 @@ data class TranscriptLineView(
     val text: String,
     val humanEdited: Boolean,
     val splitHint: String? = null,
+    val sourceRef: LocalSourceRef? = null,
 )
 
 data class TermView(
@@ -359,6 +361,9 @@ data class SourceView(
     val transcriptUntilLabel: String?,
     val audioPath: String? = null,
     val speakerName: String? = null,
+    /** 檔內播放起訖（毫秒）：來源時間減這一段錄音的開始時間。 */
+    val audioStartMs: Long = 0,
+    val audioEndMs: Long = 0,
 )
 
 data class ConsentView(
@@ -368,6 +373,15 @@ data class ConsentView(
 )
 
 data class SyncView(val online: Boolean = true, val pendingMutations: Int = 0)
+
+/** 來源面板的播放狀態；timecode 對應目前面板，避免別的來源沿用。 */
+data class PlaybackView(
+    val timecode: String,
+    val playing: Boolean,
+    val positionMs: Long,
+    val durationMs: Long,
+    val error: String? = null,
+)
 
 /** A0/A0E：登入入口只顯示結果與一句人話，不把 exception 或 HTTP 碼帶到畫面。 */
 data class LoginView(
@@ -442,7 +456,8 @@ interface T1Actions {
     fun refreshDraft(draftId: String) = Unit
     fun confirmSend() = Unit
     fun copyToClipboard(text: String) = Unit
-    fun playAudio(path: String?) = Unit
+    fun playAudio(path: String?, timecode: String = "", startMs: Long = 0, endMs: Long = 0) = Unit
+    fun stopAudio() = Unit
     fun notice(message: String) = Unit
     fun unsupported(message: String) = Unit
     fun clearNotice() = Unit
@@ -464,6 +479,7 @@ data class T1Ui(
     val login: LoginView = LoginView(),
     val sheet: SheetState? = null,
     val notice: NoticeView? = null,
+    val playback: PlaybackView? = null,
     val tab: DraftTab = DraftTab.Summary,
     val mailMode: MailMode = MailMode.Email,
     val sendStage: SendStage? = null,

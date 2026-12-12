@@ -118,11 +118,10 @@ fun T1MoreIcon(onClick: () -> Unit, description: String = "更多動作") = T1Ic
 }
 
 @Composable
-fun StatusChip(recording: Boolean, onClick: () -> Unit = {}) {
+fun StatusChip(recording: Boolean) {
     Row(
         modifier = Modifier
             .heightIn(min = MissySizes.minTouch)
-            .clickable(role = Role.Button, onClick = onClick)
             .padding(horizontal = MissySpacing.x8),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -357,6 +356,7 @@ fun EvidenceBar(
     modifier: Modifier = Modifier,
     full: Boolean = false,
     onSegment: ((Int) -> Unit)? = null,
+    enabledIndices: Set<Int>? = null,
 ) {
     Row(
         modifier = modifier.fillMaxWidth(),
@@ -385,12 +385,13 @@ fun EvidenceBar(
                         )
                     },
                 )
-            if (onSegment != null) {
+            val clickable = onSegment != null && (enabledIndices == null || index in enabledIndices)
+            if (clickable) {
                 Box(
                     modifier = Modifier
                         .weight(1f)
                         .heightIn(min = MissySizes.minTouch)
-                        .clickable(role = Role.Button) { onSegment(index) },
+                        .clickable(role = Role.Button) { onSegment?.invoke(index) },
                     contentAlignment = Alignment.Center,
                 ) { Box(cell.fillMaxWidth()) }
             } else {
@@ -419,7 +420,7 @@ fun RecordPillButton(text: String, onClick: () -> Unit, modifier: Modifier = Mod
 
 /** 首頁底部導覽：DESIGN 只允許「下一步／品牌」兩頁，T1 只做下一步，品牌是未來入口。 */
 @Composable
-fun BottomNav(onMissy: () -> Unit = {}) {
+fun BottomNav(onMissy: (() -> Unit)? = null) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -436,7 +437,7 @@ fun BottomNav(onMissy: () -> Unit = {}) {
                 .clip(CircleShape)
                 .background(MissyColors.navGlassFallback)
                 .border(MissyBorders.emphasis, MissyColors.raised, CircleShape)
-                .clickable(role = Role.Button, onClick = onMissy),
+                .then(if (onMissy != null) Modifier.clickable(role = Role.Button, onClick = onMissy) else Modifier),
             contentAlignment = Alignment.Center,
         ) { MissyMark(40.dp, MissyMood.Idle) }
         NavTab("品牌", selected = false, icon = { Icon(Icons.Rounded.Person, contentDescription = null, tint = MissyColors.textSecondary) })
@@ -448,8 +449,7 @@ private fun NavTab(text: String, selected: Boolean, icon: @Composable () -> Unit
     Column(
         modifier = Modifier
             .width(96.dp)
-            .heightIn(min = 56.dp)
-            .clickable(role = Role.Button, onClick = {}),
+            .heightIn(min = 56.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
