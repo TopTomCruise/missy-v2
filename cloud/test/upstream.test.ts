@@ -111,6 +111,33 @@ describe("Soniox stt-async-v6", () => {
     }
   });
 
+  it("上游完成但文字是空的：成功回零行，不是轉寫失敗", async () => {
+    const upstream = fakeUpstream(
+      sonioxReplies((request) => {
+        if (request.method === "GET" && request.path === "/v1/transcriptions/tr_abc/transcript") {
+          return { json: { text: "", tokens: [] } };
+        }
+        return null;
+      }),
+    );
+    const client = createSonioxSttClient(endpointOf("stt"), {
+      apiKey: API_KEY,
+      fetch: upstream.fetch,
+      pollIntervalMs: 1,
+      retryDelayMs: 1,
+    });
+
+    const result = await client.transcribe(sttInput());
+
+    expect(result.ok).toBe(true);
+    if (result.ok) {
+      expect(result.text.use((value) => value)).toBe("");
+      expect(result.segments.use((value) => value)).toEqual([]);
+      expect(result.cleanup).toEqual({ transcription: "deleted", file: "deleted", attempts: 2, pendingTranscriptionId: null, pendingFileId: null });
+    }
+    expect(upstream.requests.filter((request) => request.method === "DELETE")).toHaveLength(2);
+  });
+
   it("Soniox 的簡體逐字稿在回手機前轉成台灣正體，時間碼與講者不變", async () => {
     const tokens = [
       { text: "头发 ", start_ms: 0, end_ms: 1_000, speaker: 1 },

@@ -147,6 +147,20 @@ class ProcessingCoordinatorTest {
         assertEquals(ProcessingCoordinator.PHASE_TRANSCRIBED, vault.segment("rec_test", 0)!!.state)
         assertEquals(1, vault.transcriptLines("rec_test").size)
         assertEquals(1L, vault.transcriptLines("rec_test").single().segment_index)
+        assertEquals(1, api.draftCalls.size)
+    }
+
+    @Test
+    fun `整場都沒有內容時維持 empty transcript，且不呼叫草稿 API`() = runBlocking {
+        api.uploadResponse = { silentTranscribed() }
+
+        assertTrue(coordinator.process("rec_test") is ProcessOutcome.Failed)
+        assertEquals(ProcessingCoordinator.PHASE_TRANSCRIBED, vault.segment("rec_test", 0)!!.state)
+        assertTrue(vault.transcriptLines("rec_test").isEmpty())
+        assertTrue(api.draftCalls.isEmpty())
+        val processing = vault.processing("rec_test")!!
+        assertEquals(ProcessingCoordinator.PHASE_FAILED, processing.phase)
+        assertEquals(ProcessingCoordinator.DRAFT_EMPTY_TRANSCRIPT, processing.detail)
     }
 
     @Test

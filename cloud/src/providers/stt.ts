@@ -156,15 +156,27 @@ export function contextTerms(hints: readonly string[]): string[] {
   return terms;
 }
 
-function textOf(tokens: unknown): string | null {
-  if (!Array.isArray(tokens)) return null;
-  let text = "";
-  for (const token of tokens) {
-    const recordToken = record(token);
-    const piece = recordToken === null ? null : stringField(recordToken, "text");
-    if (piece !== null) text += piece;
+/**
+ * 逐字稿正文：`text` 或 `tokens` 有出現且形狀正常就是成功，空字串／空陣列代表這段真的沒人聲。
+ * 只有兩個欄位都缺失或型別壞掉才回 null（呼叫端記成上游失敗）。
+ */
+function transcriptText(body: Record<string, unknown>): string | null {
+  const rawText = body["text"];
+  if (typeof rawText === "string" && rawText.length > 0) return rawText;
+  const tokens = body["tokens"];
+  if (tokens !== undefined && !Array.isArray(tokens)) return null;
+  if (Array.isArray(tokens)) {
+    let text = "";
+    for (const token of tokens) {
+      const recordToken = record(token);
+      if (recordToken === null) return null;
+      const piece = recordToken["text"];
+      if (typeof piece !== "string") return null;
+      text += piece;
+    }
+    if (text.length > 0) return text;
   }
-  return text.length === 0 ? null : text;
+  return typeof rawText === "string" || Array.isArray(tokens) ? "" : null;
 }
 
 /**
@@ -340,8 +352,9 @@ export function createSonioxSttClient(endpoint: ZdrEndpoint, options: SonioxOpti
             else if (!fetched.response.ok) failure = failureFor(fetched.response.status);
             else {
               const transcriptBody = record(await readJson(fetched.response));
-              text = transcriptBody === null ? null : stringField(transcriptBody, "text") ?? textOf(transcriptBody["tokens"]);
-              segments = transcriptBody === null ? [] : speakerSegments(transcriptBody["tokens"], input.startMs);
+              const tokens = transcriptBody === null ? undefined : transcriptBody["tokens"];
+              text = transcriptBody === null ? null : transcriptText(transcriptBody);
+              segments = Array.isArray(tokens) ? speakerSegments(tokens, input.startMs) : [];
               if (audioMs === null && transcriptBody !== null) {
                 const reported = transcriptBody["audio_duration_ms"];
                 audioMs =
