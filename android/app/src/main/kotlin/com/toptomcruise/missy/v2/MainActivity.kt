@@ -16,6 +16,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
 
 /** T1 的唯一入口；畫面只透過 T1Presenter 讀寫 MissyRepository。 */
 class MainActivity : ComponentActivity() {
@@ -30,6 +31,12 @@ class MainActivity : ComponentActivity() {
         val container = (application as MissyApp).container
         presenter = T1Presenter(container.repository, container.auth, applicationContext, scope)
         presenter.requestMicrophone = { microphone.launch(Manifest.permission.RECORD_AUDIO) }
+        presenter.requestGoogleSignIn = {
+            scope.launch {
+                val failure = container.auth.signInWithGoogle(this@MainActivity)
+                presenter.finishGoogleSignIn(failure)
+            }
+        }
         setContent {
             MissyTheme {
                 T1App(

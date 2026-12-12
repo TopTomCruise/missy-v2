@@ -1,5 +1,6 @@
 package com.toptomcruise.missy.v2.data.auth
 
+import androidx.credentials.exceptions.GetCredentialCancellationException
 import com.toptomcruise.missy.v2.data.FakeCloudApi
 import com.toptomcruise.missy.v2.data.net.ApiClient
 import com.toptomcruise.missy.v2.data.net.ApiException
@@ -60,11 +61,11 @@ class GoogleAuthTest {
         val auth = AuthRepository(
             api = api,
             session = store,
-            googleToken = { "google-id-token" },
+            googleToken = { _, _ -> "google-id-token" },
             clientId = "client-id",
         )
 
-        val failure = auth.signInWithGoogle()
+        val failure = auth.signInWithGoogle { "google-id-token" }
 
         assertNull(failure)
         assertEquals("t", store.token)
@@ -84,7 +85,7 @@ class GoogleAuthTest {
         val auth = AuthRepository(
             api = FakeCloudApi(),
             session = store,
-            googleToken = { "google-id-token" },
+            googleToken = { _, _ -> "google-id-token" },
             clientId = "client-id",
         )
 
@@ -98,11 +99,11 @@ class GoogleAuthTest {
         val auth = AuthRepository(
             api = FakeCloudApi(),
             session = store,
-            googleToken = { throw ApiException("credential_unavailable", 0, "取消登入") },
+            googleToken = { _, _ -> throw GetCredentialCancellationException() },
             clientId = "client-id",
         )
 
-        assertEquals(SignInFailure.Cancelled, auth.signInWithGoogle())
+        assertEquals(SignInFailure.Cancelled, auth.signInWithGoogle { throw GetCredentialCancellationException() })
         assertNull(store.token)
         assertFalse(auth.state.value.signedIn)
     }
@@ -114,14 +115,14 @@ class GoogleAuthTest {
         val auth = AuthRepository(
             api = FakeCloudApi(),
             session = store,
-            googleToken = {
+            googleToken = { _, _ ->
                 called = true
                 "google-id-token"
             },
             clientId = "",
         )
 
-        assertEquals(SignInFailure.MissingClientId, auth.signInWithGoogle())
+        assertEquals(SignInFailure.MissingClientId, auth.signInWithGoogle { called = true; "google-id-token" })
         assertFalse(called)
         assertTrue(auth.state.value.missingClientId)
     }
@@ -132,19 +133,19 @@ class GoogleAuthTest {
         val network = AuthRepository(
             api = FakeCloudApi(),
             session = store,
-            googleToken = { throw ApiException.network(IOException("offline")) },
+            googleToken = { _, _ -> throw ApiException.network(IOException("offline")) },
             clientId = "client-id",
         )
-        assertEquals(SignInFailure.Network, network.signInWithGoogle())
+        assertEquals(SignInFailure.Network, network.signInWithGoogle { throw ApiException.network(IOException("offline")) })
         assertNull(store.token)
 
         val other = AuthRepository(
             api = FakeCloudApi(),
             session = store,
-            googleToken = { throw IllegalStateException("boom") },
+            googleToken = { _, _ -> throw IllegalStateException("boom") },
             clientId = "client-id",
         )
-        assertEquals(SignInFailure.Other, other.signInWithGoogle())
+        assertEquals(SignInFailure.Other, other.signInWithGoogle { throw IllegalStateException("boom") })
         assertNull(store.token)
         assertFalse(other.state.value.signedIn)
     }

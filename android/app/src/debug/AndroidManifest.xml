@@ -1,6 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
-    <!-- debug 預設打本機 wrangler（http://localhost:8787 + adb reverse）；release 不開明文。 -->
-    <application android:usesCleartextTraffic="true" />
+    <!-- debug 只給 wrangler(http://localhost:8787 + adb reverse)；release 不開 cleartext。 -->
+    <application android:usesCleartextTraffic="true">
+
+        <!-- 模擬器沒有 Google Play 服務：adb 指定 ws_dev_ workspace 走本機登入。 -->
+        <activity
+            android:name=".DebugLoginActivity"
+            android:exported="true"
+            android:excludeFromRecents="true" />
+    </application>
 </manifest>

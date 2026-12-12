@@ -145,23 +145,28 @@ class T1Presenter(
 
     // ------------------------------------------------------------ 登入
 
+    /** MainActivity 在按下時提供 Activity 給 Credential Manager；Presenter 不保存 Activity。 */
+    var requestGoogleSignIn: () -> Unit = {}
+
     override fun signInWithGoogle() {
         if (_ui.value.login.signingIn) return
         _ui.value = _ui.value.copy(login = _ui.value.login.copy(signingIn = true, message = null))
-        scope.launch {
-            val failure = auth.signInWithGoogle()
-            _ui.value = _ui.value.copy(
-                login = LoginView(
-                    signingIn = false,
-                    message = failure?.let(::loginMessage),
-                    canSignIn = !auth.state.value.missingClientId,
-                ),
-            )
-        }
+        requestGoogleSignIn()
+    }
+
+    fun finishGoogleSignIn(failure: SignInFailure?) {
+        _ui.value = _ui.value.copy(
+            login = LoginView(
+                signingIn = false,
+                message = failure?.let(::loginMessage),
+                canSignIn = !auth.state.value.missingClientId,
+            ),
+        )
     }
 
     private fun loginMessage(failure: SignInFailure): String = when (failure) {
         SignInFailure.Cancelled -> "登入被取消，再試一次就好"
+        SignInFailure.NoGoogleAccount -> "這台手機還沒有 Google 帳號，先到系統設定加入"
         SignInFailure.Network -> "沒有網路，連上網路再試一次"
         SignInFailure.Other -> "登入沒有成功，再試一次"
         SignInFailure.MissingClientId -> "這個版本還沒設定 Google 登入"

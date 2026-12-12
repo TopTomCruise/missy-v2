@@ -1,5 +1,9 @@
 package com.toptomcruise.missy.v2.data.auth
 
+import android.app.Activity
+import androidx.credentials.exceptions.GetCredentialCancellationException
+import androidx.credentials.exceptions.GetCredentialException
+import androidx.credentials.exceptions.NoCredentialException
 import com.toptomcruise.missy.v2.BuildConfig
 import com.toptomcruise.missy.v2.data.net.ApiClient
 import com.toptomcruise.missy.v2.data.net.ApiException
@@ -16,9 +20,10 @@ data class AuthState(
     val missingClientId: Boolean,
 )
 
-/** 登入失敗只分使用者看得懂的三類；missingClientId 是設定問題，不呼叫 Google。 */
+/** 登入失敗分成使用者看得懂的幾類；missingClientId 是設定問題，不呼叫 Google。 */
 enum class SignInFailure {
     Cancelled,
+    NoGoogleAccount,
     Network,
     Other,
     MissingClientId,
@@ -42,7 +47,7 @@ private class StoreSession(private val store: SessionStore) : SessionAccess {
 class AuthRepository internal constructor(
     private val api: CloudApi,
     private val session: SessionAccess,
-    private val googleToken: suspend (String) -> String,
+    private val googleToken: suspend (Activity, String) -> String,
     private val clientId: String,
 ) {
     constructor(api: ApiClient, store: SessionStore, google: GoogleSignIn) : this(
@@ -57,26 +62,33 @@ class AuthRepository internal constructor(
 
     /**
      * Google 登入：ID token 只交給 /v1/auth/google，換回 Missy token 與 workspaceId。
-     * workspaceId 必須一起存；startRecording 讀它，漏存會讓登入成功卻永遠顯示未登入。
+     * Activity 只在這次呼叫中傳給 Credential Manager，不會被存進這個 Repository。
      */
-    suspend fun signInWithGoogle(): SignInFailure? {
+    suspend fun signInWithGoogle(activity: Activity): SignInFailure? =
+        signIn { googleToken(activity, clientId) }
+
+    /** JVM 測試用：直接注入取 token 的步驟，不必真的開 Credential Manager 或 Activity。 */
+    internal suspend fun signInWithGoogle(fetchToken: suspend () -> String): SignInFailure? =
+        signIn(fetchToken)
+
+    private suspend fun signIn(fetchToken: suspend () -> String): SignInFailure? {
         if (clientId.isEmpty()) {
             _state.value = current().copy(missingClientId = true)
             return SignInFailure.MissingClientId
         }
         val idToken = try {
-            googleToken(clientId)
+            fetchToken()
         } catch (cancel: CancellationException) {
             throw cancel
         } catch (failure: Exception) {
-            return classify(failure)
+            return classifySignInFailure(failure)
         }
         val google = try {
             api.googleSession(idToken)
         } catch (cancel: CancellationException) {
             throw cancel
         } catch (failure: Exception) {
-            return classify(failure)
+            return classifySignInFailure(failure)
         }
         if (google.workspaceId.isBlank()) return SignInFailure.Other
         session.save(google.token, google.workspaceId)
@@ -110,11 +122,18 @@ class AuthRepository internal constructor(
             missingClientId = clientId.isEmpty(),
         )
     }
+}
 
-    private fun classify(failure: Throwable): SignInFailure = when {
-        failure is ApiException && failure.code == "credential_unavailable" -> SignInFailure.Cancelled
-        failure is ApiException && failure.code == "network_unavailable" -> SignInFailure.Network
-        failure is IOException -> SignInFailure.Network
-        else -> SignInFailure.Other
-    }
+/**
+ * 登入失敗分類：Credential Manager 的取消、沒有帳號、其他錯誤要分開。
+ * 舊版把全部 GetCredentialException 包成 credential_unavailable 再當成取消；
+ * 現在 credential_unavailable 若真的從舊路徑出現，只能算 Other，不能冒充使用者取消。
+ */
+internal fun classifySignInFailure(failure: Throwable): SignInFailure = when (failure) {
+    is GetCredentialCancellationException -> SignInFailure.Cancelled
+    is NoCredentialException -> SignInFailure.NoGoogleAccount
+    is GetCredentialException -> SignInFailure.Other
+    is ApiException -> if (failure.code == "network_unavailable") SignInFailure.Network else SignInFailure.Other
+    is IOException -> SignInFailure.Network
+    else -> SignInFailure.Other
 }

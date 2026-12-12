@@ -48,7 +48,7 @@ class AppContainer(context: Context) {
             deviceId = DeviceIdProvider { sessionStore.deviceId() },
         )
     }
-    val auth: AuthRepository by lazy { AuthRepository(api, sessionStore, GoogleSignIn(appContext)) }
+    val auth: AuthRepository by lazy { AuthRepository(api, sessionStore, GoogleSignIn()) }
     val uploader: SegmentUploader by lazy { SegmentUploader(api, { vault.rememberedTerms() }) }
     val processing: ProcessingCoordinator by lazy {
         ProcessingCoordinator(vault, api, uploader, clock) { notifier.notifyDraftReady() }
