@@ -75,6 +75,8 @@ class DraftEditor(
             PendingAnswerKind.PENDING_ANSWER_KIND_NEVER_ASK_AGAIN -> PendingStatus.PENDING_STATUS_NEVER_ASK_AGAIN to ""
             else -> return null
         }
+        // 「確認無誤」沒有使用者打的字：本機答案留空，畫面才分得出「你確認這句沒問題」與「你補的：…」。
+        val localAnswer = if (kind == PendingAnswerKind.PENDING_ANSWER_KIND_CONFIRM) "" else factText
         val id = ids.nextClientMutationId()
         val body = Mutations.pendingAnswer(
             Mutations.ref(pending.workspaceId, id, pendingId, pending.revision),
@@ -95,7 +97,7 @@ class DraftEditor(
             ),
         )
         // 與信稿一樣先推進本機版本：離線再改一次時，第二次的 base_revision 才是伺服器套用第一次後的版本。
-        vault.updatePending(pendingId, status, pending.revision + 1, factText)
+        vault.updatePending(pendingId, status, pending.revision + 1, localAnswer)
         schedule(if (kind == PendingAnswerKind.PENDING_ANSWER_KIND_NEVER_ASK_AGAIN) UndoWindow.WINDOW_MS else 0)
         return id
     }
@@ -542,9 +544,17 @@ class DraftEditor(
                 val stored = PendingAnswer.newBuilder().also { ProtoJson.parseInto(row.bodyJson, it) }.build()
                 val needsText = stored.kind == PendingAnswerKind.PENDING_ANSWER_KIND_CONFIRM ||
                     stored.kind == PendingAnswerKind.PENDING_ANSWER_KIND_TEXT
-                val text = vault.pendingRow(row.entityId)?.local_answer?.trim().orEmpty()
-                if (needsText && text.isEmpty()) return null
-                Mutations.pendingAnswer(ref, row.entityId, stored.kind, if (needsText) text else "")
+                if (needsText && stored.kind == PendingAnswerKind.PENDING_ANSWER_KIND_CONFIRM) {
+                    // 確認無誤重送的是目前那一題的可確認陳述（仍取自資料層，不自己推）。
+                    val statement = vault.pendingDraftId(row.entityId)
+                        ?.let { vault.confirmableStatement(it, row.entityId) }
+                        ?: return null
+                    Mutations.pendingAnswer(ref, row.entityId, stored.kind, statement)
+                } else {
+                    val text = vault.pendingRow(row.entityId)?.local_answer?.trim().orEmpty()
+                    if (needsText && text.isEmpty()) return null
+                    Mutations.pendingAnswer(ref, row.entityId, stored.kind, if (needsText) text else "")
+                }
             }
             MutationKind.TODO_ACTION -> {
                 val stored = TodoAction.newBuilder().also { ProtoJson.parseInto(row.bodyJson, it) }.build()

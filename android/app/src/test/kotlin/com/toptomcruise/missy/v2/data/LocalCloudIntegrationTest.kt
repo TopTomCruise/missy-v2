@@ -76,6 +76,11 @@ class LocalCloudIntegrationTest {
 
             val id = session.editor.confirmPending(budget.pendingId)
             assertNotNull(id)
+            // 送出去的內容就是資料層給畫面的那一句。
+            val sentText = PendingAnswer.newBuilder()
+                .also { ProtoJson.parseInto(session.vault.mutation(id!!)!!.bodyJson, it) }
+                .build()
+            assertEquals(statement, sentText.text)
             val result = runBlocking { session.sender.flush() }
             assertEquals(1, result.sent)
             assertEquals(0, result.pending)
@@ -87,7 +92,8 @@ class LocalCloudIntegrationTest {
             // 重建 Vault 連線（App 重開）：本機答案與回執都還在。
             val (reopened, driver) = session.reopen()
             try {
-                assertEquals(expected, reopened.pendingRow(budget.pendingId)!!.local_answer)
+                // 確認無誤沒有打的字，本機答案留空；狀態與雲端事實才是事實的來源。
+                assertEquals("", reopened.pendingRow(budget.pendingId)!!.local_answer)
                 assertEquals(PendingStatus.PENDING_STATUS_ANSWERED.name, reopened.pendingRow(budget.pendingId)!!.status)
                 assertNotNull(reopened.receipt(id!!))
             } finally {
