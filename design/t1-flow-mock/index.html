@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Missy V2 T1 會後草稿 — 使用流程互動示意稿</title>
+<title>Missy V2 T1 會後草稿＋期限提醒 — 使用流程互動示意稿</title>
 <style>
 /* Tokens：DESIGN.md §3 / android designsystem/MissyColors.kt，一字不改。 */
 :root {
@@ -473,13 +473,67 @@ textarea.inline-in.line-edit { min-height: 120px; max-height: calc(15px * var(--
 .sheet-sub { font-size: calc(18px * var(--k)); line-height: 1.44; font-weight: 600; margin: 0; }
 .spk-note { display: flex; align-items: flex-start; gap: 8px; font-size: calc(14px * var(--k)); line-height: 1.5; color: var(--ink); }
 .spk-note svg.i { width: 18px; height: 18px; color: var(--icon-muted); margin-top: 2px; flex: none; }
+
+/* ---------- 期限提醒（本輪新增，既有狀態不動） ---------- */
+.lock-bg { position: absolute; inset: 0; z-index: 0; pointer-events: none; background: linear-gradient(180deg, var(--sky-day-0) 0%, var(--sky-day-1) 46%, var(--canvas) 100%); }
+.lock-screen { position: absolute; inset: 0; z-index: 1; display: flex; flex-direction: column; }
+.lock-clock { flex: none; padding: 24px 24px 0; text-align: center; }
+.lock-time { font-size: calc(84px * var(--k)); line-height: 1.05; font-weight: 500; letter-spacing: -2px; font-variant-numeric: tabular-nums; }
+.lock-date { font-size: calc(16px * var(--k)); line-height: 1.5; font-weight: 500; color: var(--mut); }
+.lock-notifs { flex: 1; min-height: 0; padding: 20px 12px 0; display: grid; gap: 8px; align-content: start; overflow-y: auto; overscroll-behavior: contain; }
+.lock-notifs .notif { margin: 0; }
+.lock-note-wrap { flex: none; padding: 16px 24px 24px; display: grid; gap: 6px; text-align: center; }
+.lock-note { display: inline-flex; align-items: center; justify-content: center; gap: 6px; font-size: calc(14px * var(--k)); line-height: 1.5; font-weight: 700; color: var(--mut); }
+.lock-note svg.i { width: 16px; height: 16px; }
+.lock-hint { font-size: calc(14px * var(--k)); line-height: 1.5; color: var(--mut); }
+.notif .notif-meta { grid-column: 2; font-size: calc(12px * var(--k)); line-height: 1.33; color: var(--mut); }
+
+.notice-card { background: var(--raised); border: 1px solid var(--border-subtle); border-radius: 20px; padding: 16px; display: grid; gap: 8px; margin-bottom: 14px; }
+.notice-card .head { display: flex; align-items: center; gap: 8px; }
+.notice-card .head svg.i { width: 22px; height: 22px; color: var(--icon-muted); flex: none; }
+.notice-card .acts-row { margin-top: 0; }
+.due-row { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 72px; padding: 12px; border: 1px solid var(--border-subtle); border-radius: 16px; background: var(--raised); text-align: left; cursor: pointer; margin-bottom: 8px; }
+.due-row:active { background: var(--stack-1); }
+.due-row-body { flex: 1; min-width: 0; display: grid; gap: 4px; }
+.due-row .t-meta { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.due-row > svg.i { color: var(--icon-muted); }
+.due-section { margin-bottom: 14px; }
+
+.due-card { margin: 0; grid-template-columns: minmax(0, 1fr); min-width: 0; }
+.due-card .tap-body { padding-top: 8px; }
+.due-status { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
+.hit48:disabled { cursor: default; }
+.hit48:disabled .sugg-vis { opacity: 0.45; }
+.due-src { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.due-acts { display: flex; align-items: center; gap: 8px; flex-wrap: nowrap; min-width: 0; margin-top: 8px; }
+.due-left, .due-right { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.due-right { margin-left: auto; }
+.due-acts .pill { white-space: nowrap; flex: none; }
+.due-editor { background: var(--sunken); border-radius: 12px; padding: 12px; display: grid; gap: 10px; min-width: 0; }
+.due-quick { display: flex; flex-wrap: wrap; gap: 0 4px; margin: 0 -2px; }
+.due-quick .hit48 { padding: 0 2px; }
+.due-quick .sugg-vis { white-space: nowrap; }
+.due-input-row { display: flex; gap: 8px; align-items: flex-end; min-width: 0; }
+.due-in { flex: 1; width: 0; min-width: 0; min-height: 48px; border: 1.5px solid var(--border-strong); border-radius: 12px; padding: 8px 12px; font-size: calc(16px * var(--k)); line-height: 1.5; background: var(--canvas); }
+.due-in:focus { border-color: var(--ink); background: var(--raised); outline: none; }
+.due-sending { display: flex; gap: 10px; align-items: flex-start; background: var(--missy-tint); border-radius: 12px; padding: 10px 12px; }
+.due-sending .missy-dot { margin-top: 8px; }
+.due-error { display: flex; gap: 10px; align-items: flex-start; background: var(--hl-tint); border-radius: 12px; padding: 10px 12px; }
+.due-error svg.i { width: 20px; height: 20px; color: var(--hl-text); margin-top: 2px; flex: none; }
+.due-offline { display: flex; gap: 10px; align-items: flex-start; background: var(--raised); border: 1px solid var(--border-subtle); border-radius: 12px; padding: 10px 12px; }
+.due-offline svg.i { width: 20px; height: 20px; color: var(--icon-muted); margin-top: 2px; flex: none; }
+.due-success { display: flex; gap: 10px; align-items: flex-start; background: var(--done-tint); border-radius: 12px; padding: 10px 12px; }
+.due-success svg.i { width: 20px; height: 20px; color: var(--done); margin-top: 2px; flex: none; }
+.due-past { display: flex; gap: 8px; align-items: flex-start; color: var(--mut); font-size: calc(14px * var(--k)); line-height: 1.5; }
+.due-past svg.i { width: 18px; height: 18px; margin-top: 2px; flex: none; color: var(--icon-muted); }
+.done-card { background: var(--done-tint); border-radius: 20px; padding: 16px; display: grid; gap: 10px; }
 </style>
 </head>
 <body>
 <div class="page">
   <header class="page-head">
-    <h1>Missy V2 · T1 會後草稿 — 使用流程互動示意稿（修訂三）</h1>
-    <p class="honest"><b>這是給 Tom 確認流程的示意稿，不是 App。</b>資料全是虛構（晴禾選品 <span class="nw">qinghe.example</span>）；不會真的收音、上傳或寄信。手機外面的按鈕是模擬事件，不屬於 App 畫面。卡片可以真的用滑鼠或手指拖曳：右滑、左滑、滑一半停住、長按 400ms。寄出流程畫到核對、寄出中、已寄出、寄送結果待查，真正寄送在 T3 實作。T1 不含會中即時提詞（T2）。本輪新增逐字稿校正：點任一句直接改整句、黃色虛線的可能聽錯詞就地改、記住的詞、改講者與全場改名。</p>
+    <h1>Missy V2 · T1 會後草稿 — 使用流程互動示意稿（修訂四・加上期限提醒）</h1>
+    <p class="honest"><b>這是給 Tom 確認流程的示意稿，不是 App。</b>資料全是虛構（晴禾選品 <span class="nw">qinghe.example</span>）；不會真的收音、上傳或寄信。手機外面的按鈕是模擬事件，不屬於 App 畫面。卡片可以真的用滑鼠或手指拖曳：右滑、左滑、滑一半停住、長按 400ms。寄出流程畫到核對、寄出中、已寄出、寄送結果待查，真正寄送在 T3 實作。T1 不含會中即時提詞（T2）。本輪新增逐字稿校正：點任一句直接改整句、黃色虛線的可能聽錯詞就地改、記住的詞、改講者與全場改名。本輪再加期限提醒：每個期限當天早上各提醒一次，改了期限，新期限當天早上再提醒一次；沒改、沒處理就不再響。改期限在卡片裡原地做，送出中、看不懂、沒網路都保留你打的字；按鈕收成一列，稍後只回到首頁、不另外通知。</p>
     <div class="flow-rail" id="flowRail"></div>
   </header>
 
@@ -495,8 +549,8 @@ textarea.inline-in.line-edit { min-height: 120px; max-height: calc(15px * var(--
     <div class="phone" id="phone"><div class="phone-screen" id="screen"></div></div>
 
     <aside class="side">
-      <section class="panel cur-state" id="curState" aria-live="polite"></section>
-      <section class="panel">
+      <section class="panel cur-state" id="curState" data-od-id="current-state" aria-live="polite"></section>
+      <section class="panel" data-od-id="sim-events">
         <h3>模擬事件（手機外，非 App 畫面）</h3>
         <div class="sim-row" id="simRow"></div>
       </section>
@@ -545,6 +599,26 @@ textarea.inline-in.line-edit { min-height: 120px; max-height: calc(15px * var(--
       <details class="panel" id="qPanel">
         <summary>待 Tom 確認的問題（4 題已定、16 題採示意稿預設）</summary>
         <ol class="qlist" id="qList"></ol>
+      </details>
+      <details class="panel" id="duePanel">
+        <summary>期限提醒：設計決定與還沒定的地方（本輪新增）</summary>
+        <ol class="qlist">
+          <li><b>按鈕一列</b>：N3、N7、N12 左邊「稍後」「移除」，右邊「改期限」「完成」，完成是唯一實心；不換兩排、不縮字。130% 若真的放不下，才把「改期限」改成點期限那一行（期限旁有可點的樣子）。</li>
+          <li><b>提醒規則</b>：每個期限當天早上各提醒一次；改了期限，新期限當天早上會再提醒一次；沒改期限、沒處理就不再響。N7 寫出下次提醒日（例：12月23日早上再提醒你一次）。</li>
+          <li><b>隔天還沒處理</b>：卡片標「昨天到期」，不寫「逾期 1 天」也不加紅字；一句「今天不會再提醒」說實話，不用倒數或催促。一次只放一張，處理完再換下一張，不把三張同時堆上來。</li>
+          <li><b>同一天多件</b>：一則通知對一件，點哪則就進哪一件；不把三件併成一個清單通知。</li>
+          <li><b>通知內容</b>：鎖定畫面只放動作與主題，不放人名、公司名與金額；完整標題與原話在點進來後才看到。這樣在捷運上亮屏也不會露出客戶名字。</li>
+          <li><b>沒有通知權限</b>：首頁照樣列「今天到期」，上方只說現況與一顆「去開啟通知」，不責怪、不擋住待辦；清單底下不放灰色骨架。</li>
+          <li><b>今天沒有到期</b>：鎖定畫面什麼都不出現；前一晚改期限、完成或移除，也一樣。</li>
+          <li><b>改期限兩條路</b>：快捷日期與自己打字都送同一段「Missy 正在讀懂」，都需要網路；看得懂「延兩天」「月底前」「12/20」「下週三下午」。送出中、看不懂、沒網路時，卡片上的期限仍是原本的，不先假裝改好。</li>
+          <li><b>看不懂與沒網路</b>：看不懂的例子是「再看看」「等客戶回我再說」，保留你打的字；只留送出箭頭當重試，右上 × 關閉，沒有底部取消，也沒有第二顆「再試一次」。</li>
+          <li><b>稍後</b>：在這張卡上就是今天晚一點再出現在首頁，不另外發通知；文案寫「再出現」，不寫「再提醒」。</li>
+          <li><b>完成</b>：先顯示已完成、底部 4 秒復原；這件完成後不再提醒。移除也給 4 秒復原。</li>
+          <li><b>手勢</b>：待辦卡右滑完成、左滑改期限，和卡片上的按鈕同一組動作；改期限在卡片裡原地長出，不跳頁。</li>
+          <li><b>提醒不寄信</b>：這個流程只對待辦動作；信稿永遠留在草稿，寄出仍由你逐封按。</li>
+          <li><b>首頁清單</b>：今天到期這一組沒有灰色骨架；清單就是全部，不假裝還在載入。</li>
+          <li><span class="tbd">待 Tom 確認</span>：鎖定畫面要不要顯示待辦文字（目前遮掉人名）；同一天多件要不要再給一則「3 件」的彙總通知；「稍後」的實際時間（目前示意今天晚一點）。</li>
+        </ol>
       </details>
       <details class="panel">
         <summary>沿用 v0 的操作（無痛銜接）</summary>
@@ -622,6 +696,8 @@ Object.assign(I, {
   send: ic('<path d="M12 19V6M6.5 11.5L12 6l5.5 5.5"/>'),
   clip: ic('<path d="M8.5 12.5l6-6a3 3 0 0 1 4.2 4.2l-7.6 7.6a4.8 4.8 0 0 1-6.8-6.8l7-7"/>'),
   check14: ic('<path d="M5.5 12.5l4 4 9-9"/>', 'i14'),
+  bell: ic('<path d="M6.5 16.5V11a5.5 5.5 0 0 1 11 0v5.5l1.5 2H5z"/><path d="M10 20a2 2 0 0 0 4 0"/>'),
+  bellOff: ic('<path d="M6.5 16.5V11a5.5 5.5 0 0 1 11 0v5.5l1.5 2H5z"/><path d="M10 20a2 2 0 0 0 4 0"/><path d="M4 4l16 16"/>'),
 });
 
 /* ======================= 虛構資料 ======================= */
@@ -661,6 +737,48 @@ const TODOS = [
   { id: 't3', t: '下週三（12月16日）14:00 和林經理對欄位與導入起始日', due: '12月16日（三）', tc: '13:20', quote: '下週三下午兩點我這邊空著，我們直接對欄位跟導入起始日。' },
 ];
 const LATER = { todo: '下週一（12月14日）09:00', mail: '今天 17:00', facet: '12月16日（三）13:30 會前' };
+/* 期限提醒（本輪新增）：期限只有日期，沒有時刻；12月14日（一）是提醒當天。 */
+const DUE = {
+  d1: { id: 'd1', t: '整理 POS 欄位對照表寄給林經理', due: '12月14日（一）', tc: '11:05', quote: '週一我請資訊部把現在 POS 匯出的欄位範例整理一份給你。', from: '12月11日（五）晴禾選品門市導入訪談' },
+  d2: { id: 'd2', t: '請吳寧良確認 91APP 訂單匯出格式', due: '12月14日（一）', tc: '18:05', quote: '九一APP 的訂單匯出也要對，不然會少一段。', from: '12月11日（五）晴禾選品門市導入訪談' },
+  d3: { id: 'd3', t: '安排首週遠端協助匯入商品主檔', due: '12月14日（一）', tc: '09:42', quote: '導入第一週如果能遠端先幫我們把商品主檔對好，推廣會順利很多。', from: '12月11日（五）晴禾選品門市導入訪談' },
+};
+const DUE_ORDER = ['d1', 'd2', 'd3'];
+const DUE_QUICK = ['明天（12月15日）', '這週五（12月18日）', '下週一（12月21日）'];
+const DUE_REL = {
+  '今天': 0, '明天': 1, '後天': 2,
+  '這週一': 0, '這週二': 1, '這週三': 2, '這週四': 3, '這週五': 4, '這週六': 5, '這週日': 6,
+  '下週一': 7, '下週二': 8, '下週三': 9, '下週四': 10, '下週五': 11, '下週六': 12, '下週日': 13,
+  '週一': 0, '週二': 1, '週三': 2, '週四': 3, '週五': 4, '週六': 5, '週日': 6,
+};
+const fmtDue = d => `${d.getMonth() + 1}月${d.getDate()}日（${'日一二三四五六'[d.getDay()]}）`;
+const dueDate = off => fmtDue(new Date(2026, 11, 14 + off));
+const dueObj = label => { const m = String(label).match(/(\d{1,2})月(\d{1,2})日/); return m ? new Date(2026, +m[1] - 1, +m[2]) : new Date(2026, 11, 14); };
+const CN_NUM = { '一': 1, '二': 2, '兩': 2, '三': 3, '四': 4, '五': 5, '六': 6, '七': 7, '八': 8, '九': 9, '十': 10 };
+function parseDue(raw, base) {
+  const s = String(raw || '').replace(/\s+/g, '');
+  if (!s || /再看看|等客戶回|看情況|再說|有空|不確定|還沒|下個月/.test(s)) return null;
+  const baseDate = base || new Date(2026, 11, 14);
+  if (/月底/.test(s)) return fmtDue(new Date(baseDate.getFullYear(), baseDate.getMonth() + 1, 0));
+  const extend = s.match(/延(?:後)?([一二三四五六七八九十兩\d]+)天/);
+  if (extend) {
+    const n = /\d/.test(extend[1]) ? +extend[1] : CN_NUM[extend[1]];
+    if (!n) return null;
+    return fmtDue(new Date(baseDate.getFullYear(), baseDate.getMonth(), baseDate.getDate() + n));
+  }
+  const m = s.match(/(\d{1,2})月(\d{1,2})日/) || s.match(/(\d{1,2})[\/／](\d{1,2})/);
+  if (m) {
+    const mm = +m[1], dd = +m[2];
+    const d = new Date(2026, mm - 1, dd);
+    if (d.getFullYear() !== 2026 || d.getMonth() !== mm - 1 || d.getDate() !== dd) return null;
+    if (d < new Date(2026, 11, 14)) return null;
+    return fmtDue(d);
+  }
+  const key = Object.keys(DUE_REL).find(k => s.includes(k));
+  return key ? dueDate(DUE_REL[key]) : null;
+}
+const dueList = (includeLater) => DUE_ORDER.filter(id => !S.doneDue.has(id) && !S.dueGone.has(id) && (includeLater || !S.dueLater.has(id))).map(id => DUE[id]);
+const dueItem = id => DUE[id] || DUE.d1;
 /* 逐字稿：講者分離的結果不完美，示範資料照轉寫常見失誤安排——
    09:40–11:05 三段其實是客戶說的卻標成講者 1；31:05 那段把兩個人併成一段。 */
 const TR0 = [
@@ -705,7 +823,7 @@ const MAIL0 = {
 const LINE0 = '林經理您好，謝謝今天撥空。我們先從兩家旗艦店開始，週一收到 POS 欄位範例後我會整理對照表給您，下週三（12月16日）14:00 再對欄位。';
 
 /* ======================= 狀態定義（同時驅動「狀態清單」） ======================= */
-const G = { A: '開始前', B: '收音中', C: '散會後處理', D: '草稿與待查', T: '待辦卡與手勢', W: '信稿與寄出', R: '逐字稿校正', E: '保存期限' };
+const G = { A: '開始前', B: '收音中', C: '散會後處理', D: '草稿與待查', T: '待辦卡與手勢', W: '信稿與寄出', R: '逐字稿校正', E: '保存期限', N: '期限提醒' };
 const ST = (id, g, name, step, enter, exit, shows, data) => ({ id, g, name, step, enter, exit, shows, data });
 const STATES = [
   ST('A1', 'A', '首頁・下一場可以錄', 0, '打開 App，行事曆有正在進行或 10 分鐘內開始的業務會議。', '按「開始錄音」→ A2（第一次）或 B1。',
@@ -842,6 +960,21 @@ const STATES = [
   ST('E2', 'E', '原音已過 7 天', 5, '原音已自動清除、逐字稿還在。', '關閉面板。', '「原音已在 12月18日（五）自動清除，逐字稿保留到 1月10日（日）」。', '本機：audioExpiresAt、transcriptExpiresAt。'),
   ST('E3', 'E', '逐字稿也已過 30 天', 5, '逐字稿也清除了。', '關閉面板。', '「這段原話已隨逐字稿自動清除，摘要與待辦會保留」；不以摘要冒充原話。', '本機：transcriptExpiresAt。'),
   ST('E4', 'E', '換手機後', 5, '在不是原錄音的手機上點時間碼。', '關閉面板。', 'DESIGN 原句：「原始音檔僅存於原錄音裝置，此處保留當時摘錄紀錄」。', 'deviceId 不符。是否保留摘錄文字 <span class="tbd">待 Tom 確認</span>。'),
+
+  ST('N0', 'N', '鎖定畫面・今天沒有到期', 5, '今天沒有到期的待辦；或前一晚把期限改掉、完成、移除。', '沒有通知可點；打開 App → N13（通知已開）或 N11（通知沒開）。', '鎖定畫面只有時間與日期，沒有任何 Missy 通知。', '本機：localReminder.date、todoIds=[]；不發出通知。'),
+  ST('N1', 'N', '鎖定畫面・一件到期', 5, '12月14日（一）07:30，手機自己發出本機提醒；沒網路也會響。', '點通知 → N3。', '一則 Missy 通知：「今天到期」＋待辦主題；不顯示人名與公司名。', '本機：localReminder{date, todoIds:[d1], firedAt}；不經雲端。每個期限當天早上各提醒一次；改了期限，新期限當天早上再提醒一次。'),
+  ST('N2', 'N', '鎖定畫面・同一天多件', 5, '同一天有 3 件到期。', '點任一則 → 那一件（N3）。', '三則 Missy 通知，各自對到一件；點哪則就進哪件。', '本機：localReminder{date, todoIds:[d1,d2,d3]}。每個期限當天早上各提醒一次；改了期限，新期限當天早上再提醒一次。'),
+  ST('N3', 'N', '點通知進來的那一件', 5, '點鎖定畫面通知，或首頁「今天到期」任一列。', '完成 → N10；改期限 → N4；看原話 → 來源面板；返回 → 首頁。', '待辦卡：今天到期、待辦標題、原話與時間碼；按鈕一列，左「稍後」「移除」、右「改期限」「完成」，完成唯一實心；右滑完成、左滑改期限。稍後＝今天晚一點再回到首頁，不另外通知。', '雲端：todo{id, text, dueDate, sourceRef, state}；本機：deepLink{todoId}、snooze{until:今天晚一點, notify:false}。'),
+  ST('N4', 'N', '改期限・快捷選項', 5, '按「改期限」或左滑卡片。', '點一天 → N6；自己打字 → N5；右上 × → N3。', '卡片原地長出改期限區：三個快捷日期＋自己打；目前期限留在上方 chip；右上 × 關閉，沒有底部取消；不跳頁。', '雲端：dueDateChange{rawText, source:quick}；送出前不改顯示。'),
+  ST('N5', 'N', '改期限・自己打字', 5, '在改期限區點輸入框打字（例：延兩天、12/20、下週三下午）。', '送出 → N6；右上 × → N3。', '輸入框有焦點、送出可按；卡片上的期限仍是原本的。', '同 N4，source:text。'),
+  ST('N6', 'N', '改期限・送出中', 5, '按快捷日期或送出自己打的字；需要網路。', '讀懂 → N7；讀不懂 → N8；沒網路 → N9。', '卡片上的期限還是原本的；改期限區寫「Missy 正在讀懂」與你選／打的內容；送出箭頭是唯一送出。', '雲端：dueDateChange.status=parsing；要連網路，通常幾秒。'),
+  ST('N7', 'N', '改期限・改好了', 5, 'Missy 讀懂新期限。', '—（期限已改；新期限當天早上再提醒一次）', '卡片期限換成新日期並標「已改好」；寫出 Missy 讀成哪一天與下次提醒日（例：12月23日早上再提醒你一次）。', '雲端：todo.dueDate=newDate、revision；提醒重新排到新期限當天早上。'),
+  ST('N8', 'N', '改期限・看不懂', 5, 'Missy 無法從文字判斷是哪一天（例：再看看、等客戶回我再說）。', '改字再送 → N6；選快捷 → N6；右上 × → N3。', '原地黃底說明「我還看不出是哪一天」，保留你打的字，讓你再改；沒有底部取消，只有右上 ×。', '雲端：dueDateChange.status=unparsed；不改 todo.dueDate。'),
+  ST('N9', 'N', '改期限・沒網路', 5, '按送出時手機沒網路。', '恢復網路再按送出 → N6；右上 × → N3。', '原地說明「現在沒有網路」，保留你打的字；送出箭頭就是重試，沒有第二顆「再試一次」。', '本機：network=offline；不改 todo.dueDate。'),
+  ST('N10', 'N', '完成後・4 秒復原', 5, '按「完成」或右滑卡片。', '4 秒內「復原」→ N3；逾時 → 這件不再出現。', '卡片換成「已完成」收據；底部快訊「已完成…」＋4 秒復原；不再提醒。', '雲端：todo.state=done、completedAt；4 秒內可撤回。'),
+  ST('N11', 'N', '首頁・通知沒開', 5, '手機沒有給通知權限；打開 App。', '點「今天到期」任一列 → N3；去開啟通知 → 系統設定。', '首頁「今天到期」清單仍在；上方只說現況與一顆「去開啟通知」，不責怪；清單底下沒有灰色骨架。', '本機：notificationPermission=denied；今日到期清單由本機資料算，不顯示載入骨架。'),
+  ST('N12', 'N', '隔天還沒處理', 5, '12月15日（二）早上，昨天到期的待辦還沒完成。', '完成 → 原地完成；改期限 → 原地改；移除 → 原地移除；稍後 → 今天晚一點再出現在首頁，不另外通知。', '待辦卡標「昨天到期」；一句「今天不會再提醒」；沒有紅字、沒有倒數、沒有第二次通知。一次只放一張，處理完再換下一張；按鈕一列。', '本機：reminderFiredAt=12月14日；沒改期限、沒處理就不再發；改了期限，新期限當天早上再提醒一次。'),
+  ST('N13', 'N', '首頁・今天到期（通知已開）', 5, '打開 App；今天有到期的事。', '點一列 → N3。', '首頁「今天到期」3 件清單，沒有權限提示；清單底下沒有灰色骨架。', '本機：localReminder + todayDue list。'),
 ];
 const STEPS = ['前景收音', '每 10 分鐘一段加密存手機', '片段加密送雲端轉逐字稿', '本機正式逐字稿', '雲端整理', '可編輯草稿'];
 
@@ -883,9 +1016,12 @@ function fresh() {
     term: null, vocabEdit: null, vocabDraft: null, vocabScroll: false, sheetScroll: null, editLine: null, editDraft: '',
     form: { base: '', good: '', found: '', remember: false },
     spkLine: null, spkTarget: null, spkScope: 'one', spkRename: false, renameVal: '',
+    dueId: 'd1', dueFrom: 'N13', dueSurface: 'item', dueExpanded: true, dueEdit: null, dueDraft: '', dueChoice: '', dueDates: {}, dueDoneFrom: 'N3',
+    doneDue: new Set(), dueGone: new Set(), dueLater: new Set(), dueDay: 'today', duePermission: true,
   };
 }
 function preset(id) {
+  dueReq++;
   Object.assign(S, fresh());
   S.firstTime = id === 'A1' || id === 'A2';
   if (id === 'C2') S.offline = true;
@@ -940,10 +1076,22 @@ function preset(id) {
   if (id === 'D11D') { S.undo = splitLineAt(13); }
   if (id === 'D12') { resolveNow('q1', 'confirm'); resolveNow('q2', 'confirm'); S.added = new Set(['t1', 't3']); S.removed = new Set(['t2']); S.send = 'sent'; }
   if (id.startsWith('E')) S.sheet = id;
+  if (id.startsWith('N')) {
+    S.dueId = 'd1'; S.dueFrom = 'N13'; S.dueExpanded = true; S.dueSurface = 'item';
+    if (id === 'N4') { S.dueEdit = 'quick'; S.dueExpanded = false; }
+    if (id === 'N5') { S.dueEdit = 'typing'; S.dueDraft = '下週三'; S.dueExpanded = false; }
+    if (id === 'N6') { S.dueEdit = 'sending'; S.dueDraft = '這週五（12月18日）'; S.dueChoice = '這週五（12月18日）'; S.dueExpanded = false; }
+    if (id === 'N7') { S.dueEdit = 'done'; S.dueDraft = '下週三'; S.dueDates = { d1: '12月23日（三）' }; S.dueExpanded = false; }
+    if (id === 'N8') { S.dueEdit = 'error'; S.dueDraft = '再看看'; S.dueExpanded = false; }
+    if (id === 'N9') { S.dueEdit = 'offline'; S.dueDraft = '下週三'; S.offline = true; S.dueExpanded = false; }
+    if (id === 'N10') { S.doneDue.add('d1'); S.dueDoneFrom = 'N3'; S.undo = { kind: 'dueDone', id: 'd1', msg: `已完成「${DUE.d1.t}」` }; }
+    if (id === 'N11') S.duePermission = false;
+    if (id === 'N12') { S.dueDay = 'next'; S.dueExpanded = false; }
+  }
 }
 
 /* ======================= 共用畫面片段 ======================= */
-const sbar = () => `<div class="sbar"><span>${S.id.startsWith('B') ? '14:48' : '14:50'}</span><span>${S.offline ? '離線' : '82%'}</span></div>`;
+const sbar = () => `<div class="sbar"><span>${S.id === 'N10' ? '07:32' : S.id.startsWith('N') ? '07:30' : S.id.startsWith('B') ? '14:48' : '14:50'}</span><span>${S.offline ? '離線' : '82%'}</span></div>`;
 const recChip = () => S.id.startsWith('B') && S.id !== 'B4'
   ? '<button class="status-chip dark" data-go="B1" aria-label="錄音中"><span class="chip-pill"><span class="status-dot rec"></span>錄音中</span></button>'
   : '<button class="status-chip" aria-label="待錄"><span class="chip-pill"><span class="status-dot armed"></span>待錄</span></button>';
@@ -1009,6 +1157,207 @@ function homeScreen() {
     <div class="sec-label"><span class="t-sec">待辦</span></div>
     <div class="skel-card" aria-label="其他待辦（示意稿不展開）"><div class="skel-bar h22" style="width:70%"></div><div class="skel-bar" style="width:45%"></div></div>
     </div>${bnav()}${overlay}${S.pager ? pagerView() : ''}${S.sheet === 'more' && !S.pager ? moreSheet() : ''}${snackHTML(false)}`;
+}
+
+/* ======================= 期限提醒（本輪新增） ======================= */
+let dueReq = 0;
+function dueNow(item) { return S.dueDates[item.id] || item.due; }
+function dueChip(item) {
+  const changed = !!S.dueDates[item.id];
+  const date = changed ? S.dueDates[item.id] : item.due;
+  if (changed) return `<span class="chip chip-done">${I.check.replace('class="i ', 'class="i i14 ')}已改好</span><span class="t-meta tnum nw">${date}</span>`;
+  if (S.dueLater.has(item.id)) return `<span class="chip chip-sunk">稍後 · 今天晚一點</span><span class="t-meta tnum nw">${date}</span>`;
+  if (S.dueDay === 'next') return `<span class="chip chip-sunk">昨天到期</span><span class="t-meta tnum nw">${date}</span>`;
+  return `<span class="chip chip-sunk">今天到期</span><span class="t-meta tnum nw">${date}</span>`;
+}
+const dueTc = t => `<button type="button" class="hit48" data-act="dueSource" data-tc="${t}" aria-label="看 ${t} 的原話"><span class="timecode-vis tnum">${t}</span></button>`;
+function dueActions(item) {
+  const id = item.id;
+  return `<div class="due-acts">
+    <div class="due-left"><button class="pill" data-act="dueLater" data-id="${id}">稍後</button><button class="pill" data-act="dueRemove" data-id="${id}" aria-label="移除這件待辦">移除</button></div>
+    <div class="due-right"><button class="pill" data-act="openDueEdit" data-id="${id}">改期限</button><button class="pill ink" data-act="dueDone" data-id="${id}">完成</button></div>
+  </div>`;
+}
+function dueEditor(item) {
+  const sending = S.dueEdit === 'sending';
+  const offline = S.dueEdit === 'offline' && S.offline;
+  const error = S.dueEdit === 'error';
+  const val = S.dueDraft || '';
+  return `<div class="due-editor" data-fk="due-edit" role="group" aria-label="改期限">
+    <div class="slot-row"><span class="t-lbl" style="color:var(--ink)">改期限</span>${sending ? '' : `<button class="ib" data-act="closeDueEdit" aria-label="關閉">${I.close}</button>`}</div>
+    ${sending ? '' : `<div class="due-quick">${DUE_QUICK.map(q => `<button class="hit48" data-act="quickDue" data-id="${item.id}" data-v="${esc(q)}" ${offline ? 'disabled' : ''}><span class="sugg-vis">${no(q)}</span></button>`).join('')}</div>
+    <div class="t-meta" style="margin:0">或自己打</div>
+    <div class="due-input-row">
+      <input class="due-in" data-due-input="1" value="${esc(val)}" placeholder="例如：延兩天、12/20" aria-label="自己打新的期限">
+      <button class="send" data-act="sendDue" data-id="${item.id}" aria-label="送出新的期限" ${(!val.trim()) ? 'disabled' : ''}>${I.send}</button>
+    </div>`}
+    ${sending ? `<div class="due-sending" role="status"><span class="missy-dot"></span><div><div class="t-row">Missy 正在讀懂你說的期限</div><div class="t-meta">${no(S.dueChoice || `你打的：${val}`)} · 要連網路，通常幾秒</div></div></div>` : ''}
+    ${error ? `<div class="due-error" role="alert">${I.alert}<div><div class="t-row">我還看不出是哪一天</div><div class="t-meta" style="color:var(--ink)">你打的「${esc(val)}」先留著。換個說法，或直接選一天。</div></div></div>` : ''}
+    ${offline ? `<div class="due-offline" role="status">${I.cloudOff}<div><div class="t-row">現在沒有網路</div><div class="t-meta" style="color:var(--ink)">你打的「${esc(val)}」先留著，連上網路再按送出。</div></div></div>` : ''}
+  </div>`;
+}
+function dueCard(item) {
+  const id = item.id;
+  if (S.doneDue.has(id) || S.dueGone.has(id)) return '';
+  const expanded = !!S.dueExpanded && S.dueId === id;
+  const editing = S.dueEdit && S.dueId === id && ['quick', 'typing', 'sending', 'error', 'offline'].includes(S.dueEdit);
+  const doneEdit = S.dueEdit === 'done' && S.dueId === id;
+  const changedDate = S.dueDates[item.id];
+  const changedPlain = changedDate ? changedDate.replace(/（.）$/, '') : '';
+  const inner = `<div class="task-row due-card" data-fk="due-${id}" style="margin:0">
+    <div class="dcard-head"><span class="mono m28 b2">晴</span><span class="t-meta">晴禾選品</span></div>
+    <div class="due-status">${dueChip(item)}</div>
+    <div class="task-head"><button class="tap-body grow" data-act="toggleDueQuote" data-id="${id}" aria-expanded="${expanded}" aria-label="${esc(item.t)}，${expanded ? '收合' : '展開'}原話"><span class="t-card">${no(item.t)}</span></button></div>
+    <div class="due-src">${dueTc(item.tc)}<span class="t-meta">原話</span></div>
+    ${expanded ? `<div class="in-exp" style="padding:12px"><div class="quote">「${no(item.quote)}」</div><div class="t-meta">${no(item.from)}</div></div>` : ''}
+    ${doneEdit ? `<div class="due-success">${I.check}<div><div class="t-row">Missy 讀成 <b class="nw tnum">${changedDate}</b></div><div class="t-meta" style="color:var(--ink)">${changedPlain}早上再提醒你一次。</div></div></div>` : ''}
+    ${editing ? dueEditor(item) : ''}
+    ${S.dueDay === 'next' && !S.dueDates[item.id] ? `<div class="due-past">${I.clock}<span>${no('今天不會再提醒。')}</span></div>` : ''}
+    ${editing ? '' : dueActions(item)}
+  </div>`;
+  return editing ? inner : swipeWrap('due', id, inner, 'r20');
+}
+function dueEmptyCard(msg, btn, sub) {
+  return `<div class="empty-card"><div class="t-row">${no(msg)}</div><div class="t-meta">${no(sub || '這件不會再提醒。')}</div>${btn || '<button class="pill ink" data-act="dueBack">回下一步</button>'}</div>`;
+}
+function doneDueCard(item) {
+  const others = dueList().filter(x => x.id !== item.id).length;
+  return `<div class="done-card">
+    <div class="dcard-head"><span class="chip chip-done">${I.check.replace('class="i ', 'class="i i14 ')}已完成</span><span class="t-meta tnum">今天 07:32</span></div>
+    <div class="t-card">${no(item.t)}</div>
+    <div class="t-meta">${no('這件不會再提醒。')}</div>
+    <div class="acts-row"><button class="pill" data-act="dueBack">回下一步</button></div>
+  </div>${others ? `<button class="due-row" data-act="dueBack" style="margin-top:14px"><span class="due-row-body"><span class="t-row">還有 ${others} 件今天到期</span><span class="t-meta">回下一步看</span></span>${I.right}</button>` : ''}`;
+}
+function lockNotif(item, n, total) {
+  const title = n ? `今天到期 · ${n}／${total}` : '今天到期';
+  const text = item.id === 'd1' ? '整理 POS 欄位對照表' : item.id === 'd2' ? '確認 91APP 訂單匯出格式' : '安排首週遠端協助';
+  return `<button class="notif" data-act="openDue" data-id="${item.id}" data-from="N13" aria-label="Missy 通知：${esc(title)}，${esc(text)}">
+    <span class="ico">${missySvg(28, 'IDLE')}</span>
+    <span class="app"><span>Missy</span><span>·</span><span>07:30</span></span>
+    <span class="ttl">${esc(title)}</span>
+    <span class="txt">${esc(text)}</span>
+    <span class="notif-meta">點一下處理</span>
+  </button>`;
+}
+function lockScreen() {
+  const many = S.id === 'N2', one = S.id === 'N1';
+  const notifs = many ? DUE_ORDER.map((id, i) => lockNotif(DUE[id], i + 1, DUE_ORDER.length)).join('') : one ? lockNotif(DUE.d1) : '';
+  return `<div class="lock-bg"></div><div class="lock-screen">
+    ${sbar()}
+    <div class="lock-clock"><div class="lock-time tnum">07:30</div><div class="lock-date">${no('12月14日（一）')}</div></div>
+    <div class="lock-notifs">${notifs}</div>
+    <div class="lock-note-wrap">
+      <div class="lock-note">${I.lock}<span>${no('手機自己發的提醒 · 沒網路也會響')}</span></div>
+      ${S.id === 'N0' ? '' : `<div class="lock-hint">${no('點通知直接到那一件 · 往上滑打開')}</div>`}
+    </div>
+  </div>`;
+}
+function dueHomeRow(item) {
+  return `<button class="due-row" data-act="openDue" data-id="${item.id}" data-from="${S.id}" aria-label="${esc(item.t)}，今天到期，點了看原話與動作">
+    <span class="mono m28 b2">晴</span>
+    <span class="due-row-body"><span class="t-row">${no(item.t)}</span><span class="t-meta"><span class="chip chip-sunk">今天</span><span class="tnum">${no(item.due)}</span></span></span>
+    ${I.right}
+  </button>`;
+}
+function dueHomeScreen() {
+  const next = S.id === 'N12';
+  const items = next ? dueList(true) : dueList();
+  const permission = S.duePermission !== false;
+  const line = next
+    ? '昨天到期的還在。'
+    : items.length
+      ? `今天有 ${items.length} 件到期。`
+      : '今天沒有到期的事。';
+  const ghost = items.length ? String(items.length) : '✓';
+  const banner = !next && !permission ? `<div class="notice-card">
+    <div class="head">${I.bellOff}<span class="t-row">通知沒開</span></div>
+    <div class="t-meta">${no('今天到期的事還是會出現在首頁。')}</div>
+    <div class="acts-row"><button class="pill" data-act="openNotifSettings">去開啟通知</button></div>
+  </div>` : '';
+  const emptyMsg = next ? (S.dueGone.has('d1') ? '這件已移除' : '昨天到期的都處理好了') : '今天沒有到期的事';
+  const rows = next
+    ? (items.length ? dueCard(items[0]) : dueEmptyCard(emptyMsg, '<button class="pill ink" data-go="N13">回下一步</button>', '今天不會再提醒。'))
+    : (items.length ? `<div class="due-section">${items.map(dueHomeRow).join('')}</div>` : dueEmptyCard(emptyMsg, '<button class="pill ink" data-go="N13">回下一步</button>', '沒有提醒，也不用處理。'));
+  const section = next
+    ? `<div class="sec-label"><span class="t-sec">待辦</span></div>${rows}`
+    : `<div class="sec-label"><span class="t-sec">今天到期</span><span class="t-lbl tnum">${items.length} 件</span></div>${rows}`;
+  return `<div class="sky-bg"></div><div class="ghost-word" aria-hidden="true">${ghost}</div>${sbar()}
+    <header class="topbar"><h3 class="topbar-title">下一步</h3><div class="topbar-right">${recChip()}<button class="ib" aria-label="行事曆">${I.cal}</button><button class="ib" aria-label="設定">${I.tune}</button></div></header>
+    <div class="pscr"><div class="one-liner"><span class="missy-dot"></span><span class="t-row" style="font-weight:400">${no(line)}</span></div>
+      ${banner}${section}
+    </div>${bnav()}${['E1', 'E2', 'E3', 'E4'].includes(S.sheet) ? sourceSheet(S.sheet) : ''}${snackHTML(false)}`;
+}
+function dueScreen() {
+  const item = dueItem(S.dueId);
+  const gone = S.dueGone.has(item.id), done = S.doneDue.has(item.id);
+  let body;
+  if (gone) body = dueEmptyCard('這件已移除');
+  else if (done) body = doneDueCard(item);
+  else body = dueCard(item);
+  return `${sbar()}
+    <header class="topbar has-back sub"><button class="ib" data-act="dueBack" aria-label="返回">${I.back}</button><h3 class="topbar-title">待辦</h3></header>
+    <div class="pscr no-nav">
+      <div class="t-meta" style="margin:0 0 8px">${no(S.dueDay === 'next' ? '12月15日（二）· 昨天到期' : '12月14日（一）· 今天')}</div>
+      ${body}
+    </div>${['E1', 'E2', 'E3', 'E4'].includes(S.sheet) ? sourceSheet(S.sheet) : ''}${snackHTML(true)}`;
+}
+function completeDue(id) {
+  const item = dueItem(id);
+  if (!item || S.doneDue.has(id)) return;
+  const from = S.id === 'N12' ? 'N12' : 'N3';
+  S.dueDoneFrom = from;
+  S.doneDue.add(id);
+  S.dueEdit = null; S.dueDraft = ''; S.dueChoice = '';
+  S.undo = { kind: 'dueDone', id, msg: `已完成「${item.t}」` };
+  if (from !== 'N12') S.id = 'N10';
+  render();
+}
+function removeDue(id) {
+  const item = dueItem(id);
+  if (!item || S.dueGone.has(id)) return;
+  S.dueGone.add(id);
+  S.dueEdit = null; S.dueDraft = ''; S.dueChoice = '';
+  if (['N4', 'N5', 'N6', 'N7', 'N8', 'N9'].includes(S.id)) S.id = 'N3';
+  S.undo = { kind: 'dueRemove', id, msg: '已移除這件待辦' };
+  render();
+}
+function laterDue(id) {
+  const item = dueItem(id);
+  if (!item) return;
+  S.dueLater.add(id);
+  S.dueEdit = null; S.dueDraft = ''; S.dueChoice = '';
+  if (['N4', 'N5', 'N6', 'N7', 'N8', 'N9'].includes(S.id)) S.id = 'N3';
+  S.undo = { kind: 'dueLater', id, msg: '已稍後 · 今天晚一點再出現在首頁，不另外通知' };
+  render();
+}
+function submitDue(item, raw, choice) {
+  const text = String(raw || '').trim();
+  if (!text) return;
+  S.dueId = item.id; S.dueDraft = text; S.dueChoice = choice || '';
+  const surface = S.dueSurface === 'home' ? 'home' : 'item';
+  if (S.offline) {
+    S.dueEdit = 'offline';
+    if (surface === 'item') S.id = 'N9';
+    return render();
+  }
+  S.dueEdit = 'sending';
+  if (surface === 'item') S.id = 'N6';
+  const req = ++dueReq;
+  render();
+  setTimeout(() => {
+    if (req !== dueReq) return;
+    const parsed = parseDue(text, dueObj(dueNow(item)));
+    if (!parsed) {
+      S.dueEdit = 'error';
+      if (surface === 'item') S.id = 'N8';
+      return render();
+    }
+    S.dueDates[item.id] = parsed;
+    S.dueEdit = 'done';
+    if (surface === 'item') S.id = 'N7';
+    render();
+  }, SHOT ? 0 : 1100);
 }
 
 /* ======================= 錄音 ======================= */
@@ -1164,8 +1513,9 @@ const TRAY = {
   mail: ['核對寄出', `稍後<small>${LATER.mail}</small>`],
   facet: ['確認無誤', '稍後<small>會前提醒</small>'],
   pager: ['同意', '稍後'],
+  due: ['完成', '改期限'],
 };
-const A11Y = { todo: '加入待辦、稍後、更多動作', mail: '核對寄出、稍後、更多動作', facet: '確認無誤、稍後、更多動作', pager: '同意、稍後' };
+const A11Y = { todo: '加入待辦、稍後、更多動作', mail: '核對寄出、稍後、更多動作', facet: '確認無誤、稍後、更多動作', pager: '同意、稍後', due: '完成、改期限' };
 function swipeWrap(kind, id, inner, cls = '') {
   const half = S.half && S.half.kind === kind && S.half.id === String(id);
   const tf = half ? `style="transform:translateX(${S.half.dir === 'r' ? 128 : -128}px)"` : '';
@@ -1768,6 +2118,11 @@ function pagerView() {
 /* ======================= 路由 ======================= */
 const HOME_IDS = ['B4', 'C8', 'D0', 'D1', 'D1X', 'D1P'];
 const VIEW = id => {
+  if (id.startsWith('N')) {
+    if (['N0', 'N1', 'N2'].includes(id)) return lockScreen;
+    if (['N11', 'N12', 'N13'].includes(id)) return dueHomeScreen;
+    return dueScreen;
+  }
   if (id.startsWith('A') || HOME_IDS.includes(id) || (id === 'D12' && S.homeDone)) return homeScreen;
   if (id.startsWith('B')) return recScreen;
   if (id.startsWith('C')) return procScreen;
@@ -1883,7 +2238,7 @@ function innerDialog() { const ds = scrEl.querySelectorAll('[role="dialog"]'); r
 /* 意符：第一次看到可滑卡片時輕推一下，露出底下的動作區 */
 function nudgeOnce(scr) {
   if (SHOT || reducedMotion()) return;
-  const el = scr.querySelector('.tab-body [data-swipe="todo"], .pager [data-swipe="pager"]');
+  const el = scr.querySelector('.tab-body [data-swipe="todo"], .pager [data-swipe="pager"], .pscr [data-swipe="due"]');
   if (!el || nudged[el.dataset.swipe]) return;
   nudged[el.dataset.swipe] = true;
   const fg = el.querySelector(':scope > .sw-fg');
@@ -1898,7 +2253,7 @@ function startUndo() {
 }
 
 /* ======================= 手勢引擎（滑鼠與觸控都能拖） ======================= */
-const SW_DIRS = { home: [], todo: ['r', 'l'], mail: ['r', 'l'], facet: ['r', 'l'], pager: ['r', 'l'] };
+const SW_DIRS = { home: [], todo: ['r', 'l'], mail: ['r', 'l'], facet: ['r', 'l'], pager: ['r', 'l'], due: ['r', 'l'] };
 const reducedMotion = () => document.body.classList.contains('rm') || matchMedia('(prefers-reduced-motion: reduce)').matches;
 let flingV = 0;
 function fly(el, dir, then) {
@@ -1932,6 +2287,15 @@ function commit(kind, id, dir, el) {
     const i = +id, f = FRAME.facets[i];
     if (dir === 'r') { if (f.q) return resolve(f.q, 'confirm'); S.facetSt[i] = { st: 'confirmed' }; return render(); }
     S.facetLater[i] = true; S.snack = `稍後 · ${LATER.facet}提醒`; return render();
+  }
+  if (kind === 'due') {
+    if (dir === 'r') return fly(el, 'r', () => completeDue(id));
+    snapBack(el);
+    S.dueId = id;
+    S.dueSurface = S.id === 'N12' ? 'home' : 'item';
+    S.dueEdit = 'quick'; S.dueDraft = ''; S.dueChoice = '';
+    if (S.dueSurface === 'item') S.id = 'N4';
+    return render();
   }
   if (kind === 'pager') return pagerAct(id, dir, el);
 }
@@ -1969,7 +2333,7 @@ function bindGestures(root) {
       const base = half ? (S.half.dir === 'r' ? 128 : -128) : (Math.abs(cur) > 2 ? cur : 0);
       if (fg && Math.abs(cur) > 2) { fg.style.transition = 'none'; fg.style.transform = `translateX(${cur}px)`; requestAnimationFrame(() => { fg.style.transition = ''; }); }
       st = { x: e.clientX, y: e.clientY, t: performance.now(), dx: base, base, drag: false, moved: false, pid: e.pointerId };
-      st.lp = setTimeout(() => { if (st && !st.moved) { st.long = true; el.dataset.noclick = Date.now() + 2000; longPress(kind, id); st = null; } }, 400);
+      if (kind !== 'due') st.lp = setTimeout(() => { if (st && !st.moved) { st.long = true; el.dataset.noclick = Date.now() + 2000; longPress(kind, id); st = null; } }, 400);
     });
     el.addEventListener('pointermove', e => {
       if (!st) return;
@@ -2080,6 +2444,39 @@ scrEl.addEventListener('click', e => {
     openNotif: () => { S.id = 'D2'; S.tab = 'sum'; render(); },
     homeExpand: () => { S.homeExpand = !S.homeExpand; S.id = S.homeExpand ? 'D1X' : 'D1'; render(); },
     homeLater: () => { S.snack = '稍後提醒 · 今天 17:00'; render(); },
+    openDue: () => {
+      S.dueId = d.id; S.dueFrom = d.from || 'N13'; S.dueExpanded = true;
+      S.dueEdit = null; S.dueDraft = ''; S.dueChoice = ''; S.sheet = null;
+      S.id = 'N3'; render();
+    },
+    dueBack: () => {
+      S.sheet = null; S.dueEdit = null; S.dueDraft = ''; S.dueChoice = '';
+      S.id = S.dueFrom || 'N13'; render();
+    },
+    toggleDueQuote: () => {
+      S.dueId = d.id; S.dueExpanded = !S.dueExpanded; render();
+    },
+    openDueEdit: () => {
+      const id = d.id || S.dueId;
+      S.dueId = id;
+      S.dueSurface = S.id === 'N12' ? 'home' : 'item';
+      S.dueEdit = 'quick'; S.dueDraft = ''; S.dueChoice = '';
+      if (S.dueSurface === 'item') S.id = 'N4';
+      render();
+    },
+    closeDueEdit: () => {
+      if (S.dueEdit === 'sending') return;
+      S.dueEdit = null; S.dueDraft = ''; S.dueChoice = '';
+      if (S.dueSurface === 'item') S.id = 'N3';
+      render();
+    },
+    quickDue: () => { submitDue(dueItem(d.id), d.v, `你選的：${d.v}`); },
+    sendDue: () => { const raw = (S.dueDraft || '').trim(); if (raw) submitDue(dueItem(d.id), raw, `你打的：${raw}`); },
+    dueDone: () => completeDue(d.id),
+    dueRemove: () => removeDue(d.id),
+    dueLater: () => laterDue(d.id),
+    dueSource: () => { S.srcTc = d.tc; S.sheet = 'E1'; render(); },
+    openNotifSettings: () => { S.snack = '到系統設定開啟 Missy 的通知'; render(); },
     openDraft: () => { S.sheet = null; S.more = null; S.tab = d.tab || 'sum'; S.homeExpand = false; S.id = TAB_ID[S.tab]; render(); },
     openPager: () => { S.pager = { i: 0 }; S.id = 'D1P'; render(); },
     closePager: () => { S.pager = null; S.sheet = null; S.id = allDone() ? 'D12' : 'D1'; S.homeDone = allDone(); render(); },
@@ -2147,6 +2544,9 @@ scrEl.addEventListener('click', e => {
       if (u.kind === 'spk') { u.lines.forEach(([i, sp]) => { S.tr[i].sp = sp; }); S.id = 'D11'; }
       if (u.kind === 'rename') { S.spk[u.spk] = u.prev; S.id = 'D11'; }
       if (u.kind === 'split') { S.tr.splice(u.i + 1, 1); S.tr[u.i].text = u.oldText; S.tr[u.i].split = u.oldSplit; S.id = 'D11'; }
+      if (u.kind === 'dueDone') { S.doneDue.delete(u.id); S.id = S.dueDoneFrom || 'N3'; S.dueEdit = null; }
+      if (u.kind === 'dueRemove') { S.dueGone.delete(u.id); }
+      if (u.kind === 'dueLater') { S.dueLater.delete(u.id); }
       if (S.id === 'D5L' || S.id === 'D6') S.id = 'D5'; render();
     },
     reason: () => { t.disabled = true; },
@@ -2354,6 +2754,7 @@ scrEl.addEventListener('input', e => {
   if (el.dataset.q) { S.fillText[el.dataset.q] = el.value; saveUnsent(); }
   if (el.dataset.fi) S.fillText['f' + el.dataset.fi] = el.value;
   if (el.dataset.other) { S.otherText = el.value; saveUnsent(); }
+  if (el.dataset.dueInput != null) S.dueDraft = el.value;
   if (el.dataset.f === 'to') {
     const ok = toOk(el.value), h = scrEl.querySelector('#toHint');
     if (h && ok) h.hidden = true;
@@ -2432,7 +2833,7 @@ document.getElementById('fileIn').addEventListener('change', e => {
 const SIMS = [
   ['滑掉通知', () => { S.id = 'D1'; render(); }, () => S.id === 'D0'],
   ['斷網', () => { S.offline = true; if (S.id === 'C1') S.id = 'C2'; if (S.id === 'D7') S.id = 'D18'; render(); }, () => !S.offline],
-  ['恢復網路', () => { S.offline = false; if (S.id === 'C2') S.id = 'C1'; if (!S.synced) { S.synced = true; } if (['D9', 'D18', 'D8'].includes(S.id)) S.id = 'D7'; render(); }, () => S.offline],
+  ['恢復網路', () => { S.offline = false; if (S.id === 'C2') S.id = 'C1'; if (!S.synced) { S.synced = true; } if (['D9', 'D18', 'D8'].includes(S.id)) S.id = 'D7'; if (S.id === 'N9') { S.dueEdit = 'typing'; S.id = 'N5'; } render(); }, () => S.offline],
   ['下一段會失敗', () => { S.failSeg = true; if (S.seg > 2) S.seg = 2; render(); }, () => S.id === 'C1'],
   ['麥克風被搶', () => go('B2'), () => S.id === 'B1'],
   ['錄音被中斷', () => go('B4'), () => S.id === 'B1'],
@@ -2503,6 +2904,22 @@ PRINCIPLES.push(
   { g: '本輪新增：點整句直接改', t: '系統狀態可見性', d: '', s: 'new', w: '卡上寫「出現 N 處」與「一起改這 N 處／只改這一處」；套用後快訊寫出改了哪個詞與幾處；只改標點或沒有別處就直接存、不跳卡（D11G、D11A）。' },
   { g: '本輪新增：點整句直接改', t: '輕鬆復原', d: '', s: 'new', w: '整句改字直接存，底部快訊 4 秒內可復原；卡上按取消則整次改句都不存，逐字稿回到原句（D11A、D11G）。' },
   { g: '本輪新增：點整句直接改', t: '認知卸載', d: '用介面替人腦記住訊息', s: 'new', w: '「記住這個詞」預設不勾（只改這次）；勾了才進 Missy 記住的詞清單，之後轉寫當提示（D11G、D11V）。' },
+);
+/* 本輪新增：期限提醒（只列這次新增或改動的條目）。 */
+PRINCIPLES.push(
+  { g: '本輪新增：期限提醒', t: '系統狀態可見性', d: '', s: 'new', w: '送出中卡片上的期限仍是原本的；讀懂後才換上新日期，並寫出讀成哪一天與下次提醒日（N6、N7）。沒改期限、沒處理就不再響；改了期限，新期限當天早上再提醒一次（N1、N2、N12）。' },
+  { g: '本輪新增：期限提醒', t: '防呆設計', d: '', s: 'new', w: '空白不能送出；送出中不能再按；看不懂與沒網路都不改期限，保留你打的字；只留送出箭頭當重試，右上 × 關閉，沒有底部取消（N5、N6、N8、N9）。' },
+  { g: '本輪新增：期限提醒', t: '輕鬆復原', d: '', s: 'new', w: '完成與移除都先執行、底部 4 秒復原；稍後也可復原；改期限成功後仍可按「改期限」再改（N10、N3、N7）。' },
+  { g: '本輪新增：期限提醒', t: '離線優先', d: '斷網照常編輯、連網同步', s: 'new', w: '提醒由手機自己發，鎖定畫面明寫「沒網路也會響」；改期限需要網路時如實說「現在沒有網路」，送出箭頭就是重試（N1、N9）。' },
+  { g: '本輪新增：期限提醒', t: '冷靜技術', d: '留在外圍注意力、不綁架用戶', s: 'new', w: '隔天只標「昨天到期」，不加紅字、倒數或第二次通知；一句「今天不會再提醒」說實話；稍後只讓它今天晚一點回到首頁，不另外通知（N12、N3）。' },
+  { g: '本輪新增：期限提醒', t: '認知卸載', d: '用介面替人腦記住訊息', s: 'new', w: '鎖定畫面直接寫待辦主題，點哪則就進哪件；首頁「今天到期」清單替你看見今天要處理的事（N1、N2、N11、N13）。' },
+  { g: '本輪新增：期限提醒', t: '人在迴路', d: '關鍵節點由人類審核把關', s: 'new', w: '提醒只對待辦動作，不會替你寄任何信；信稿永遠留在草稿，寄出仍由你逐封按（N3、N10）。' },
+  { g: '本輪新增：期限提醒', t: '意符', d: '告訴使用者點哪、怎麼用', s: 'new', w: '待辦卡第一次出現時輕推 40px 露出「改期限」；右滑完成、左滑改期限；按鈕一列，左「稍後」「移除」、右「改期限」「完成」，卡片上也有同義按鈕（N3、N4）。' },
+  { g: '本輪新增：期限提醒', t: '最小觸控目標', d: '觸控區不小於 48×48dp', s: 'new', w: '快捷日期、自己打的送出、完成、移除、原話時間碼都是 48dp 熱區；按鈕一列在 412px 100%／130% 都放得下；移除放在「稍後」旁邊（N3、N4）。' },
+  { g: '本輪新增：期限提醒', t: '非純色編碼', d: '不只靠紅綠、輔以圖標文字', s: 'new', w: '今天到期／昨天到期／已改好／已完成／看不出是哪一天都有文字 chip 或說明，不只靠顏色（N1、N8、N10、N12）。' },
+  { g: '本輪新增：期限提醒', t: '差異審查', d: 'AI 改動作提案、支持逐塊採納', s: 'new', w: '改期限成功後明寫「Missy 讀成 12月23日（三）」與「12月23日早上再提醒你一次」；看不懂時也不猜（N7、N8）。' },
+  { g: '本輪新增：期限提醒', t: '信任校準', d: '讓信任匹配 AI 真實能力不盲信', s: 'new', w: '鎖定畫面通知只放動作與主題，不放人名、公司名與金額；完整標題與原話點進來才看到（N1、N2、N3）。' },
+  { g: '本輪新增：期限提醒', t: '動態字號', d: '隨系統字型縮放無損排版', s: 'new', w: '412px × 100%／130% 全部新狀態實測；一列按鈕在 130% 仍放得下；首頁清單拿掉灰色骨架，內容可捲動、不裁切（N0～N13）。' },
 );
 function buildPrinciples() {
   const L = { ok: '做到', fix: '本輪補強', new: '本輪新增', part: '部分做到', na: '不適用' };
