@@ -492,7 +492,6 @@ class DraftEditor(
         if (row.status != MutationStatus.REJECTED) return null
         val family = vault.mutationsForEntity(row.entityId)
             .filter { it.status == MutationStatus.REJECTED }
-            .sortedBy { it.createdAt }
         val oldest = family.firstOrNull() ?: row
         restorePreimage(oldest)
         for (rejected in family.ifEmpty { listOf(oldest) }) vault.deleteMutation(rejected.clientMutationId)
