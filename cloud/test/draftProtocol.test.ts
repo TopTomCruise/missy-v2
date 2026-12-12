@@ -78,6 +78,17 @@ describe("會後草稿協定：逐項收與行號查表", () => {
     expect(sourceRefsFromLineNumbers([2, 1, 2], LINES)).toHaveLength(1);
   });
 
+  it("只放得下一個來源時，用模型排最前面的那一行，不是時間最早的提問", () => {
+    const result = materializeDraftPlanWithDiagnostics(
+      { conclusion: "結論", points: [{ text: "重點", lines: [99, 3, 2] }], todos: [{ text: "待辦", lines: [2, 1] }] },
+      LINES,
+      "Asia/Taipei",
+    );
+    expect(result.plan?.summary.points[0]?.sourceRef?.startMs).toBe(LINES[2]?.startMs);
+    expect(result.plan?.summary.points[0]?.sourceRef?.excerpt).toBe(LINES[2]?.text);
+    expect(result.plan?.todos[0]?.sourceRef?.startMs).toBe(LINES[1]?.startMs);
+  });
+
   it("同一個 channel 只留第一封，未知 channel 整封丟掉", () => {
     const result = materializeDraftPlanWithDiagnostics(
       draft({
