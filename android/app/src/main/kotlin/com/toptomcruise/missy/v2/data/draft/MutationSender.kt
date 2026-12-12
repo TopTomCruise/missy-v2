@@ -45,6 +45,7 @@ class MutationSender(
             if (mutation.status != MutationStatus.PENDING) continue
             if (mutation.entityId in stoppedEntities) continue
             if (mutation.notBefore > now) continue
+            val older = vault.mutationsForEntity(mutation.entityId).takeWhile { it.clientMutationId != mutation.clientMutationId }
             val receipt = try {
                 api.sendMutation(mutation)
             } catch (error: ApiException) {
@@ -75,6 +76,7 @@ class MutationSender(
                 onRejected(mutation, receipt.revision)
                 continue
             }
+            vault.deleteSupersededRejections(older, mutation.kind, mutation.field)
             vault.deleteMutation(mutation.clientMutationId)
             sent++
             onReceipt(mutation, receipt)

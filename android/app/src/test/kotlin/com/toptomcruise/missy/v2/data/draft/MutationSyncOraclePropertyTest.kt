@@ -2,6 +2,7 @@ package com.toptomcruise.missy.v2.data.draft
 
 import app.cash.sqldelight.driver.jdbc.sqlite.JdbcSqliteDriver
 import com.toptomcruise.missy.v2.PendingAnswerKind
+import com.toptomcruise.missy.v2.ReceiptStatus
 import com.toptomcruise.missy.v2.TodoActionKind
 import com.toptomcruise.missy.v2.TodoState
 import com.toptomcruise.missy.v2.data.domain.TodoSnooze
@@ -34,7 +35,7 @@ import java.nio.file.Files
 class MutationSyncOraclePropertyTest {
     @Property(tries = 150)
     fun `隨機同步序列不會弄丟使用者的字，也不會重複或空白成事實`(
-        @ForAll @Size(min = 1, max = 24) ops: List<@IntRange(min = 0, max = 11) Int>,
+        @ForAll @Size(min = 1, max = 24) ops: List<@IntRange(min = 0, max = 13) Int>,
     ) {
         val directory = Files.createTempDirectory("missy-oracle").toFile()
         val databaseFile = java.io.File(directory, "vault.db")
@@ -70,6 +71,7 @@ class MutationSyncOraclePropertyTest {
 
         var lastInput: String? = null
         var lastReply: String? = null
+        var lastReplyId: String? = null
         var lastSnoozeUntil: Long? = null
         var externalCounter = 0
         for ((step, op) in ops.withIndex()) {
@@ -93,8 +95,16 @@ class MutationSyncOraclePropertyTest {
                     // 只有本機還有沒送出的變更時才可能撞版本（別的裝置先補了同一題）。
                     if (vault.mutations().any { it.status == MutationStatus.PENDING }) {
                         externalCounter += 1
+                        // 我的答案已經送達（或只是回應遺失），別的裝置才又改：後改的那一句才是事實，重新讀取就要看到它。
+                        val delivered = vault.mutationsForEntity(PENDING_ID).all {
+                            it.status == MutationStatus.PENDING && cloud.receipts[it.clientMutationId]?.status == ReceiptStatus.RECEIPT_STATUS_APPLIED
+                        }
                         cloud.advanceExternally("別的裝置補的 $externalCounter")
-                        runBlocking { sender.flush() }
+                        runBlocking {
+                            sender.flush()
+                            if (delivered) editor.refresh(DRAFT_ID)
+                        }
+                        if (delivered) lastInput = "別的裝置補的 $externalCounter"
                     }
                 }
                 5 -> runBlocking { editor.refresh(DRAFT_ID) }
@@ -108,14 +118,16 @@ class MutationSyncOraclePropertyTest {
                 7 -> {
                     // D5Q：說得出日期 → 雲端改期限、回執後補拉。
                     val text = "第 $step 次回覆"
-                    assertNotNull(editor.todoAction(TODO_ID, TodoActionKind.TODO_ACTION_KIND_REPLY, replyText = text))
+                    lastReplyId = editor.todoAction(TODO_ID, TodoActionKind.TODO_ACTION_KIND_REPLY, replyText = text)
+                    assertNotNull(lastReplyId)
                     lastReply = text
                 }
                 8 -> {
                     // 看不出期限：伺服器 400、期限不變；使用者的字留在本機等他自己改。
                     cloud.replyDueDate = null
                     val text = "再看看 $step"
-                    assertNotNull(editor.todoAction(TODO_ID, TodoActionKind.TODO_ACTION_KIND_REPLY, replyText = text))
+                    lastReplyId = editor.todoAction(TODO_ID, TodoActionKind.TODO_ACTION_KIND_REPLY, replyText = text)
+                    assertNotNull(lastReplyId)
                     lastReply = text
                 }
                 9 -> {
@@ -132,12 +144,24 @@ class MutationSyncOraclePropertyTest {
                     if (rejected != null) {
                         assertNotNull(editor.discard(rejected.clientMutationId))
                         if (rejected.entityId == PENDING_ID) lastInput = null
-                        if (rejected.entityId == TODO_ID) lastReply = null
+                        if (rejected.clientMutationId == lastReplyId) lastReply = null
                     }
                 }
+                12 -> {
+                    // 按「不用再問」又在 4 秒內復原：原本補的字要原樣回來。
+                    val id = editor.answerPending(PENDING_ID, PendingAnswerKind.PENDING_ANSWER_KIND_NEVER_ASK_AGAIN, "")!!
+                    assertTrue(editor.undo(id))
+                }
+                13 -> {
+                    // 回覆送達後才復原「稍後」：只取消稍後，不能把期限一起倒回去。
+                    val id = editor.todoAction(TODO_ID, TodoActionKind.TODO_ACTION_KIND_SNOOZE, snoozeUntilMs = clock.now + 60_000)!!
+                    runBlocking { sender.flush() }
+                    assertTrue(editor.undo(id))
+                }
+                else -> error("隨機操作超出範圍，這一步不會測到任何東西：$op")
             }
             cloud.replyDueDate = "2026-12-14"
-            assertInvariants(vault, cloud, lastInput, lastReply, lastSnoozeUntil, clock.now, ops, step)
+            assertInvariants(vault, cloud, lastInput, lastReply, lastReplyId, lastSnoozeUntil, clock.now, ops, step)
         }
         driver.close()
         directory.deleteRecursively()
@@ -148,6 +172,7 @@ class MutationSyncOraclePropertyTest {
         cloud: ReferenceCloud,
         lastInput: String?,
         lastReply: String?,
+        lastReplyId: String?,
         snoozeUntil: Long?,
         now: Long,
         ops: List<Int>,
@@ -170,22 +195,20 @@ class MutationSyncOraclePropertyTest {
             }
         }
 
-        // 回覆：等待／被拒絕時原文拿得到；同步後本機期限等於雲端期限。
+        // 回覆：還沒送達（等待或被拒絕）時原文一定看得到，後面又按了別的動作也一樣；送達後本機期限等於雲端。
         if (lastReply != null) {
-            val todoSync = MutationSync.of(vault.mutationsForEntity(TODO_ID))
-            when (todoSync.state) {
-                MutationSyncState.WAITING, MutationSyncState.REJECTED ->
-                    assertEquals(lastReply, todoSync.replyText, "回覆原文不能在同步過程中消失：$context")
-                MutationSyncState.SYNCED -> {
-                    if (cloud.todoDueDate.isNotEmpty()) {
-                        assertEquals(cloud.todoDueDate, vault.todo(TODO_ID)?.due?.dueDate, "同步後本機期限要等於雲端：$context")
-                    }
-                }
+            val undelivered = vault.mutation(lastReplyId!!)?.status in setOf(MutationStatus.PENDING, MutationStatus.REJECTED)
+            if (undelivered) {
+                assertEquals(lastReply, MutationSync.of(vault.mutationsForEntity(TODO_ID)).replyText, "還沒送達的回覆原文不能消失：$context")
+            } else if (cloud.todoDueDate.isNotEmpty()) {
+                assertEquals(cloud.todoDueDate, vault.todo(TODO_ID)?.due?.dueDate, "送達後本機期限要等於雲端：$context")
             }
         }
 
         val input = lastInput ?: return
         val sync = MutationSync.of(vault.mutationsForEntity(PENDING_ID))
+        // 不管同步到哪一步、重新讀取幾次，畫面上都是他打的那一句，不能變成「你確認這句沒問題」。
+        assertEquals(input, vault.pendingRow(PENDING_ID)!!.local_answer, "畫面上的答案不是使用者打的那一句：$context")
         when (sync.state) {
             // 已同步：雲端事實就是使用者最後輸入的那一句。
             MutationSyncState.SYNCED -> assertEquals(input, cloud.facts[PENDING_ID], "已同步代表雲端事實就是那一句：$context")
@@ -193,7 +216,6 @@ class MutationSyncOraclePropertyTest {
             MutationSyncState.WAITING,
             MutationSyncState.REJECTED,
             -> {
-                assertEquals(input, vault.pendingRow(PENDING_ID)!!.local_answer, "本機的答案不能在同步過程中消失：$context")
                 if (sync.state == MutationSyncState.REJECTED) assertNotNull(sync.rejection, "被拒絕要附可顯示的原因類別：$context")
             }
         }

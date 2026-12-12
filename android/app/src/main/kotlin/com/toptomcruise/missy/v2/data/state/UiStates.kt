@@ -99,7 +99,12 @@ object MutationSync {
     /** [rows] 照寫入順序（Vault 的查詢順序），最後一筆就是使用者最後一次輸入。 */
     fun of(rows: List<PendingMutation>): MutationSyncUi {
         val replyText = replyTextOf(rows)
-        val rejected = rows.lastOrNull { it.status == MutationStatus.REJECTED }
+        // 後面又有同一個意圖的新變更在等，舊的拒絕就由它取代，不再要求處理。
+        val rejected = rows.withIndex().lastOrNull { (index, row) ->
+            row.status == MutationStatus.REJECTED && rows.drop(index + 1).none {
+                it.status == MutationStatus.PENDING && it.kind == row.kind && it.field == row.field
+            }
+        }?.value
         if (rejected != null) {
             return MutationSyncUi(
                 state = MutationSyncState.REJECTED,
@@ -114,13 +119,13 @@ object MutationSync {
         return MutationSyncUi.Synced
     }
 
-    /** 等待中或被拒絕的 REPLY 原文；沒有就 null。佇列裡唯一，所以重開 App 也還在。 */
+    /** 等待中或被拒絕的最後一則 REPLY 原文；回覆後又按了「稍後」或「加入待辦」也還看得到。 */
     private fun replyTextOf(rows: List<PendingMutation>): String? =
-        rows.lastOrNull {
+        rows.asReversed().filter {
             it.kind == com.toptomcruise.missy.v2.data.draft.MutationKind.TODO_ACTION &&
                 (it.status == MutationStatus.PENDING || it.status == MutationStatus.REJECTED)
         }
-            ?.let { row ->
+            .firstNotNullOfOrNull { row ->
                 runCatching {
                     com.toptomcruise.missy.v2.TodoAction.newBuilder()
                         .also { com.toptomcruise.missy.v2.data.net.ProtoJson.parseInto(row.bodyJson, it) }

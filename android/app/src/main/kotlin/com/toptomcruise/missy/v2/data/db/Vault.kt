@@ -320,9 +320,17 @@ class Vault(
             for (todo in draft.todosList) saveTodo(todo)
             q.deletePendingQuestionsForDraft(draft.draftId)
             // 等待中／被拒絕的答案不能被較舊的回應清掉：呼叫端把要保留的 local_answer 傳進來。
-            for (pending in draft.pendingList) savePending(pending, localAnswer = localAnswers[pending.pendingId] ?: "")
+            for (pending in draft.pendingList) savePending(pending, localAnswer = localAnswers[pending.pendingId] ?: answerFromFact(draft, pending))
             for (fact in draft.brandFactsList) saveBrandFact(fact)
         }
+    }
+
+    /** 已送達的補答從雲端事實還原，重新讀取或換手機才不會變成「你確認這句沒問題」；確認的那一句不算他打的字。 */
+    private fun answerFromFact(draft: Draft, pending: PendingQuestion): String {
+        if (pending.status != PendingStatus.PENDING_STATUS_ANSWERED) return ""
+        val fact = draft.brandFactsList.firstOrNull { it.pendingId == pending.pendingId }?.text.orEmpty()
+        val confirmed = com.toptomcruise.missy.v2.data.domain.ConfirmableStatement.of(draft, pending.pendingId)
+        return if (fact == confirmed) "" else fact
     }
 
     fun draftRow(draftId: String): DraftRow? = q.selectDraft(draftId).executeAsOneOrNull()
@@ -496,6 +504,13 @@ class Vault(
 
     fun deleteMutation(id: String) {
         q.deleteMutation(id)
+    }
+
+    /** 同一個意圖有了更新的變更：[rows] 裡較舊、被拒絕的就不用再處理。 */
+    fun deleteSupersededRejections(rows: List<PendingMutation>, kind: MutationKind, field: String) {
+        for (row in rows) {
+            if (row.kind == kind && row.field == field && row.status == MutationStatus.REJECTED) deleteMutation(row.clientMutationId)
+        }
     }
 
     fun noteMutationAttempt(id: String, attempts: Int, error: String?) {

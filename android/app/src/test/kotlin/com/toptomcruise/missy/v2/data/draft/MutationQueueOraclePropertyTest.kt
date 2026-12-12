@@ -97,6 +97,7 @@ class MutationQueueOraclePropertyTest {
                     assertEquals(revisionBefore, reference.revision)
                     assertEquals(receiptCountBefore, reference.receiptCount)
                 }
+                else -> error("隨機操作超出範圍，這一步不會測到任何東西：$op")
             }
             assertQueue(vault, reference)
             assertEquals(reference.state, vault.todo(TODO_ID)!!.state, "todo 狀態不一致，ops=$ops")
@@ -127,12 +128,14 @@ class MutationQueueOraclePropertyTest {
         var state = TodoState.TODO_STATE_SUGGESTED
         var queued: String? = null
         var notBefore = 0L
+        private var stateBeforeQueued = state
         var receiptCount = 0
         var lastApplied: String? = null
 
         fun enqueue(id: String, now: Long) {
             queued = id
             notBefore = now + UndoWindow.WINDOW_MS
+            stateBeforeQueued = state
             state = TodoState.TODO_STATE_DISMISSED
             // 樂觀版本先前進，下一次編輯才有正確的 base_revision。
             revision += 1
@@ -142,7 +145,8 @@ class MutationQueueOraclePropertyTest {
             val id = queued ?: return false
             if (now >= notBefore) return false
             queued = null
-            state = TodoState.TODO_STATE_SUGGESTED
+            // 復原只取消最後這一次，不會連更早已送出的移除一起取消。
+            state = stateBeforeQueued
             revision -= 1
             return true
         }

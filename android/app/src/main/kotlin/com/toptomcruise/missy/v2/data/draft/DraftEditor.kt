@@ -78,7 +78,12 @@ class DraftEditor(
             else -> return null
         }
         // 「確認無誤」沒有使用者打的字：本機答案留空，畫面才分得出「你確認這句沒問題」與「你補的：…」。
-        val localAnswer = if (kind == PendingAnswerKind.PENDING_ANSWER_KIND_CONFIRM) "" else factText
+        // 「不用再問」可以復原，原本補的字先留著，復原才拿得回來。
+        val localAnswer = when (kind) {
+            PendingAnswerKind.PENDING_ANSWER_KIND_CONFIRM -> ""
+            PendingAnswerKind.PENDING_ANSWER_KIND_NEVER_ASK_AGAIN -> row.local_answer
+            else -> factText
+        }
         val id = ids.nextClientMutationId()
         val body = Mutations.pendingAnswer(
             Mutations.ref(pending.workspaceId, id, pendingId, pending.revision),
@@ -352,11 +357,13 @@ class DraftEditor(
     fun undo(clientMutationId: String): Boolean {
         val row = vault.mutation(clientMutationId) ?: return false
         if (row.notBefore <= clock.nowMs()) return false
+        // 後面又接了新動作：新動作以這一筆為基礎，單獨抽掉會讓它撞版本。
+        if (vault.mutationsForEntity(row.entityId).last().clientMutationId != clientMutationId) return false
         when (row.kind) {
-            MutationKind.TODO_ACTION -> vault.saveTodo(TodoCard.newBuilder().also { ProtoJson.parseInto(row.preImageJson, it) }.build())
+            MutationKind.TODO_ACTION -> restoreTodo(row)
             MutationKind.PENDING_ANSWER -> {
                 val pending = PendingQuestion.newBuilder().also { ProtoJson.parseInto(row.preImageJson, it) }.build()
-                vault.updatePending(pending.pendingId, pending.status, pending.revision, "")
+                vault.updatePending(pending.pendingId, pending.status, pending.revision, vault.pendingRow(pending.pendingId)?.local_answer.orEmpty())
             }
             MutationKind.LETTER_EDIT, MutationKind.LETTER_ATTACHMENT -> vault.saveLetter(
                 Letter.newBuilder().also { ProtoJson.parseInto(row.preImageJson, it) }.build(),
@@ -534,6 +541,15 @@ class DraftEditor(
         return serverRevision + waiting
     }
 
+    /** 期限只有雲端會改：還原手勢時留著目前的期限，不把剛讀懂的新期限倒回去。 */
+    private fun restoreTodo(row: PendingMutation) {
+        val before = TodoCard.newBuilder().also { ProtoJson.parseInto(row.preImageJson, it) }.build()
+        vault.saveTodo(withDueOf(vault.todo(row.entityId) ?: before, before))
+    }
+
+    private fun withDueOf(source: TodoCard, card: TodoCard): TodoCard =
+        card.toBuilder().apply { if (source.hasDue()) due = source.due else clearDue() }.build()
+
     /** preimage 已經是完整快照，版本號就照它自己的（不是「看起來最新」的版本）。 */
     private fun restorePreimage(row: PendingMutation) {
         when (row.kind) {
@@ -541,9 +557,7 @@ class DraftEditor(
                 val pending = PendingQuestion.newBuilder().also { ProtoJson.parseInto(row.preImageJson, it) }.build()
                 vault.updatePending(pending.pendingId, pending.status, pending.revision, "")
             }
-            MutationKind.TODO_ACTION -> vault.saveTodo(
-                TodoCard.newBuilder().also { ProtoJson.parseInto(row.preImageJson, it) }.build(),
-            )
+            MutationKind.TODO_ACTION -> restoreTodo(row)
             MutationKind.LETTER_EDIT, MutationKind.LETTER_ATTACHMENT -> vault.saveLetter(
                 Letter.newBuilder().also { ProtoJson.parseInto(row.preImageJson, it) }.build(),
             )
@@ -676,7 +690,7 @@ class DraftEditor(
         }
         merged.clearTodos()
         for (todo in server.todosList) {
-            merged.addTodos(if (todo.todoId in busy) vault.todo(todo.todoId) ?: todo else todo)
+            merged.addTodos(if (todo.todoId in busy) withDueOf(todo, vault.todo(todo.todoId) ?: todo) else todo)
         }
         val localAnswers = vault.pendingRows(draftId)
             .filter { it.pending_id in busy }
@@ -730,13 +744,13 @@ class DraftEditor(
         preImage: String,
         deferMs: Long,
     ): PendingMutation {
-        // 使用者又改了同一個意圖：舊的被拒絕版本由這次取代，不再要求他處理過期的拒絕。
-        for (older in vault.mutationsForEntity(entityId)) {
-            if (older.kind == kind && older.field == field && older.status == MutationStatus.REJECTED) {
-                vault.deleteMutation(older.clientMutationId)
-            }
-        }
         val now = clock.nowMs()
+        val queued = vault.mutationsForEntity(entityId)
+        // 使用者又改了同一個意圖：舊的被拒絕版本由這次取代，不再要求他處理過期的拒絕。
+        // 還能復原的動作先不取代（復原要回到原樣），真的送出時由 MutationSender 清掉。
+        if (deferMs == 0L) vault.deleteSupersededRejections(queued, kind, field)
+        // 同一個實體的版本是串聯的：前一筆還在復原窗內，這一筆就等它一起送，不能搶先。
+        val afterQueued = queued.filter { it.status == MutationStatus.PENDING }.maxOfOrNull { it.notBefore } ?: 0L
         return PendingMutation(
             clientMutationId = id,
             entityId = entityId,
@@ -744,7 +758,7 @@ class DraftEditor(
             field = field,
             baseRevision = baseRevision,
             bodyJson = ProtoJson.write(body),
-            notBefore = now + deferMs,
+            notBefore = maxOf(now + deferMs, afterQueued),
             status = MutationStatus.PENDING,
             attempts = 0,
             lastError = null,

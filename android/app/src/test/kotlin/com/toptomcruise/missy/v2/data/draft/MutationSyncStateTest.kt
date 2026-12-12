@@ -95,6 +95,38 @@ class MutationSyncStateTest {
     }
 
     @Test
+    fun `被拒絕後按不用再問又復原，拒絕與輸入都回來；過了 4 秒才真的取代`() = runBlocking {
+        cloud.rejectNext = true
+        val rejected = editor.answerPending(PENDING_ID, PendingAnswerKind.PENDING_ANSWER_KIND_TEXT, "總部財務長核准")!!
+        sender.flush()
+
+        val undone = editor.answerPending(PENDING_ID, PendingAnswerKind.PENDING_ANSWER_KIND_NEVER_ASK_AGAIN, "")!!
+        assertEquals(MutationSyncState.WAITING, MutationSync.of(vault.mutationsForEntity(PENDING_ID)).state)
+        assertTrue(editor.undo(undone))
+        val back = MutationSync.of(vault.mutationsForEntity(PENDING_ID))
+        assertEquals(MutationSyncState.REJECTED, back.state)
+        assertEquals(rejected, back.clientMutationId)
+        assertEquals("總部財務長核准", vault.pendingRow(PENDING_ID)!!.local_answer)
+
+        editor.answerPending(PENDING_ID, PendingAnswerKind.PENDING_ANSWER_KIND_NEVER_ASK_AGAIN, "")
+        clock.now += UndoWindow.WINDOW_MS
+        assertEquals(1, sender.flush().sent)
+        assertEquals(0, vault.mutations().size)
+    }
+
+    @Test
+    fun `稍後的 4 秒內又回覆：照順序送，兩個都生效，不會被誤判成版本衝突`() = runBlocking {
+        val snoozed = editor.todoAction(TODO_ID, TodoActionKind.TODO_ACTION_KIND_SNOOZE, snoozeUntilMs = clock.now + 60_000)!!
+        editor.todoAction(TODO_ID, TodoActionKind.TODO_ACTION_KIND_REPLY, replyText = "下週一")
+        assertEquals(0, sender.flush().sent)
+        // 後面已經接了新動作，前一個就不能單獨抽掉。
+        assertFalse(editor.undo(snoozed))
+        clock.now += UndoWindow.WINDOW_MS
+        assertEquals(2, sender.flush().sent)
+        assertEquals(MutationSyncState.SYNCED, MutationSync.of(vault.mutationsForEntity(TODO_ID)).state)
+    }
+
+    @Test
     fun `版本衝突：留著，標成被拒絕並附衝突類別`() = runBlocking {
         val id = editor.answerPending(PENDING_ID, PendingAnswerKind.PENDING_ANSWER_KIND_TEXT, "總部財務長核准")!!
         // 別人先把這一題推進到 5。

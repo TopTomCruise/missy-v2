@@ -85,6 +85,10 @@ sqldelight {
 
 kotlin {
     jvmToolchain(17)
+    compilerOptions {
+        // jqwik 靠型別註解限定隨機範圍；少了這個，List<@IntRange Int> 會產生任意整數，操作全部空轉。
+        freeCompilerArgs.add("-Xemit-jvm-type-annotations")
+    }
 }
 
 dependencies {
