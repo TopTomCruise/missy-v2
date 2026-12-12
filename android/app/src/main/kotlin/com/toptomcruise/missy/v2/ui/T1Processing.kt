@@ -27,6 +27,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.unit.dp
 import com.toptomcruise.missy.v2.designsystem.MissyBorders
 import com.toptomcruise.missy.v2.designsystem.MissyColors
@@ -104,6 +106,15 @@ fun ProcessingScreen(ui: T1Ui, actions: T1Actions) {
                     }
                 }
                 StepCard(processing, transcribed)
+                if (processing.phase == ProcessingPhases.Ready && processing.draftId != null) {
+                    Spacer(Modifier.height(MissySpacing.x16))
+                    PrimaryPillButton(
+                        "打開草稿",
+                        onClick = { actions.openDraftById(processing.draftId, DraftTab.Summary) },
+                        modifier = Modifier.fillMaxWidth(),
+                        fill = true,
+                    )
+                }
                 Spacer(Modifier.height(MissySpacing.x16))
                 PeekCard(ui, transcribed)
                 if (!transcribed) {
@@ -213,7 +224,8 @@ private fun StepCard(processing: ProcessingView, transcribed: Boolean) {
             },
             state = when (processing.phase) {
                 ProcessingPhases.Failed, ProcessingPhases.Quota -> StepState.Fix
-                ProcessingPhases.Drafting, ProcessingPhases.Ready -> StepState.Active
+                ProcessingPhases.Ready -> StepState.Done
+                ProcessingPhases.Drafting -> StepState.Active
                 else -> StepState.Wait
             },
             last = true,
@@ -277,7 +289,15 @@ private fun StepRow(
                             else -> Color.Transparent
                         },
                         RoundedCornerShape(percent = 50),
-                    ),
+                    )
+                    .clearAndSetSemantics {
+                        contentDescription = when (state) {
+                            StepState.Done -> "已完成"
+                            StepState.Active -> "進行中"
+                            StepState.Fix -> "需要處理"
+                            StepState.Wait -> "等待中"
+                        }
+                    },
                 contentAlignment = Alignment.Center,
             ) {
                 if (state == StepState.Done) {

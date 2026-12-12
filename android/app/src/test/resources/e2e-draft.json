@@ -1,0 +1,512 @@
+{
+ "workspaceId": "ws_dev_e2e",
+ "draftId": "draft_e2e9644d437",
+ "recordingId": "rec_e2e9644d437",
+ "revision": "1",
+ "state": "DRAFT_STATE_READY",
+ "summary": {
+  "workspaceId": "ws_dev_e2e",
+  "conclusion": "客戶痛點明確：8 萬會員中有 3 成跨通路消費、每月 200 多件點數客訴；但預算要等總經理一月初開會決定，因此這一週的關鍵，是在 12/16 前交出方案與報價，並確認自開發收銀系統能否串接。",
+  "points": [
+   {
+    "text": "現況：12 間門市，門市與官網會員分開、點數不能共用；8 萬會員中約 3 成跨通路消費，每月 200 多件客服在處理點數問題。",
+    "sourceRef": {
+     "deviceId": "device_e2e",
+     "recordingId": "rec_e2e9644d437",
+     "startMs": "7230",
+     "endMs": "15090",
+     "localDigest": "e938f577ae21ace819abbfe136bd0bc9fb1825323f91d034452bdb3987ef2772",
+     "excerpt": "我們現在有12間門市，門市跟官網的會員是分開的，客人常常抱怨點數不能共用。"
+    }
+   },
+   {
+    "text": "時程壓力：客戶希望明年 3 月週年慶前上線，否則活動又要靠人工兌點。",
+    "sourceRef": {
+     "deviceId": "device_e2e",
+     "recordingId": "rec_e2e9644d437",
+     "startMs": "36330",
+     "endMs": "42690",
+     "localDigest": "e938f577ae21ace819abbfe136bd0bc9fb1825323f91d034452bdb3987ef2772",
+     "excerpt": "最好在明年3月週年慶之前上線，不然活動又要用人工兌點數。"
+    },
+    "pendingId": "pending_e2e9644d437_launch_deadline"
+   },
+   {
+    "text": "決策方式：林經理負責評估廠商，總經理最後決定，預算要等總經理一月初開會才有結論。",
+    "sourceRef": {
+     "deviceId": "device_e2e",
+     "recordingId": "rec_e2e9644d437",
+     "startMs": "43290",
+     "endMs": "55710",
+     "localDigest": "e938f577ae21ace819abbfe136bd0bc9fb1825323f91d034452bdb3987ef2772",
+     "excerpt": "預算的部分有一個範圍嗎？"
+    },
+    "pendingId": "pending_e2e9644d437_budget_amount"
+   },
+   {
+    "text": "我答應下週三前寄出會員整合方案與報價，內含 2 個同業案例與系統串接時程表。",
+    "sourceRef": {
+     "deviceId": "device_e2e",
+     "recordingId": "rec_e2e9644d437",
+     "startMs": "56310",
+     "endMs": "75270",
+     "localDigest": "e938f577ae21ace819abbfe136bd0bc9fb1825323f91d034452bdb3987ef2772",
+     "excerpt": "好，那我下週三之前寄一份會員整合的方案跟報價給你，裡面會放2個同業的案例。"
+    }
+   },
+   {
+    "text": "客戶的收銀系統是自行開發的，能否串接我要跟工程師確認，這週五前回覆。",
+    "sourceRef": {
+     "deviceId": "device_e2e",
+     "recordingId": "rec_e2e9644d437",
+     "startMs": "65790",
+     "endMs": "82290",
+     "localDigest": "e938f577ae21ace819abbfe136bd0bc9fb1825323f91d034452bdb3987ef2772",
+     "excerpt": "可以，麻煩也附上系統串接的時程表。 另外我們的收銀系統是自己開發的，想確認能不能串。"
+    },
+    "pendingId": "pending_e2e9644d437_pos_integration"
+   },
+   {
+    "text": "12/22 下午 2 點再開一次會，資訊部主管會一起參加，會議邀請由我寄出。",
+    "sourceRef": {
+     "deviceId": "device_e2e",
+     "recordingId": "rec_e2e9644d437",
+     "startMs": "82890",
+     "endMs": "96930",
+     "localDigest": "e938f577ae21ace819abbfe136bd0bc9fb1825323f91d034452bdb3987ef2772",
+     "excerpt": "好，那我們12月22號下午2點再開一次會，我會請資訊部的主管一起參加。"
+    }
+   }
+  ]
+ },
+ "pending": [
+  {
+   "workspaceId": "ws_dev_e2e",
+   "pendingId": "pending_e2e9644d437_budget_amount",
+   "draftId": "draft_e2e9644d437",
+   "reason": "預算尚未定案，要等總經理一月初開會，金額多寡決定方案範圍與能不能成案。",
+   "nearestSourceRef": {
+    "deviceId": "device_e2e",
+    "recordingId": "rec_e2e9644d437",
+    "startMs": "43290",
+    "endMs": "55710",
+    "localDigest": "e938f577ae21ace819abbfe136bd0bc9fb1825323f91d034452bdb3987ef2772"
+   },
+   "status": "PENDING_STATUS_OPEN",
+   "revision": "1",
+   "questionKey": "budget_amount"
+  },
+  {
+   "workspaceId": "ws_dev_e2e",
+   "pendingId": "pending_e2e9644d437_pos_integration",
+   "draftId": "draft_e2e9644d437",
+   "reason": "客戶的收銀系統是自行開發的，能不能串接還沒確認，直接影響能不能交付與時程。",
+   "nearestSourceRef": {
+    "deviceId": "device_e2e",
+    "recordingId": "rec_e2e9644d437",
+    "startMs": "65790",
+    "endMs": "82290",
+    "localDigest": "e938f577ae21ace819abbfe136bd0bc9fb1825323f91d034452bdb3987ef2772"
+   },
+   "status": "PENDING_STATUS_OPEN",
+   "revision": "1",
+   "questionKey": "pos_integration"
+  },
+  {
+   "workspaceId": "ws_dev_e2e",
+   "pendingId": "pending_e2e9644d437_launch_deadline",
+   "draftId": "draft_e2e9644d437",
+   "reason": "只說「明年 3 月週年慶前」，確切上線日未定，會影響導入排程與報價。",
+   "nearestSourceRef": {
+    "deviceId": "device_e2e",
+    "recordingId": "rec_e2e9644d437",
+    "startMs": "36330",
+    "endMs": "42690",
+    "localDigest": "e938f577ae21ace819abbfe136bd0bc9fb1825323f91d034452bdb3987ef2772"
+   },
+   "status": "PENDING_STATUS_OPEN",
+   "revision": "1",
+   "questionKey": "launch_deadline"
+  }
+ ],
+ "todos": [
+  {
+   "workspaceId": "ws_dev_e2e",
+   "todoId": "todo_e2e9644d437_0",
+   "draftId": "draft_e2e9644d437",
+   "text": "寄出會員整合方案與報價給林經理，內容含 2 個同業案例與系統串接時程表",
+   "due": {
+    "state": "TODO_DUE_STATE_FIXED",
+    "source": "TODO_DUE_SOURCE_AGENT",
+    "dueDate": "2026-12-16"
+   },
+   "sourceRef": {
+    "deviceId": "device_e2e",
+    "recordingId": "rec_e2e9644d437",
+    "startMs": "56310",
+    "endMs": "75270",
+    "localDigest": "e938f577ae21ace819abbfe136bd0bc9fb1825323f91d034452bdb3987ef2772"
+   },
+   "state": "TODO_STATE_SUGGESTED",
+   "acceptsInput": true,
+   "quickReplies": [
+    "12/16 前",
+    "提前到這週五",
+    "12/22 開會當天給"
+   ],
+   "revision": "1"
+  },
+  {
+   "workspaceId": "ws_dev_e2e",
+   "todoId": "todo_e2e9644d437_1",
+   "draftId": "draft_e2e9644d437",
+   "text": "與工程師確認自行開發的收銀系統能否串接，回覆林經理",
+   "due": {
+    "state": "TODO_DUE_STATE_FIXED",
+    "source": "TODO_DUE_SOURCE_AGENT",
+    "dueDate": "2026-12-18"
+   },
+   "sourceRef": {
+    "deviceId": "device_e2e",
+    "recordingId": "rec_e2e9644d437",
+    "startMs": "65790",
+    "endMs": "82290",
+    "localDigest": "e938f577ae21ace819abbfe136bd0bc9fb1825323f91d034452bdb3987ef2772"
+   },
+   "state": "TODO_STATE_SUGGESTED",
+   "acceptsInput": true,
+   "quickReplies": [
+    "這週五前",
+    "12/16 前",
+    "下週一前"
+   ],
+   "revision": "1"
+  },
+  {
+   "workspaceId": "ws_dev_e2e",
+   "todoId": "todo_e2e9644d437_2",
+   "draftId": "draft_e2e9644d437",
+   "text": "寄出 12/22 下午 2 點的會議邀請，並確認資訊部主管一同參加",
+   "due": {
+    "state": "TODO_DUE_STATE_PENDING",
+    "source": "TODO_DUE_SOURCE_AGENT"
+   },
+   "sourceRef": {
+    "deviceId": "device_e2e",
+    "recordingId": "rec_e2e9644d437",
+    "startMs": "82890",
+    "endMs": "96930",
+    "localDigest": "e938f577ae21ace819abbfe136bd0bc9fb1825323f91d034452bdb3987ef2772"
+   },
+   "state": "TODO_STATE_SUGGESTED",
+   "acceptsInput": true,
+   "quickReplies": [
+    "今天寄出",
+    "下週一前",
+    "12/19 前"
+   ],
+   "revision": "1"
+  }
+ ],
+ "letters": [
+  {
+   "workspaceId": "ws_dev_e2e",
+   "letterId": "letter_e2e9644d437_email",
+   "draftId": "draft_e2e9644d437",
+   "channel": "LETTER_CHANNEL_EMAIL",
+   "revision": "1",
+   "to": [
+    {
+     "name": "林經理"
+    }
+   ],
+   "subject": "會員整合方案與 12/22 會議安排（12/12 會議後續）",
+   "paragraphs": [
+    {
+     "text": "林經理您好，謝謝今天撥空說明會員系統的現況。門市與官網會員目前分開，點數無法共用，每月約有 200 多件客服案件在處理點數問題，這部分我們理解為這次要優先解決的重點。"
+    },
+    {
+     "text": "我預計在下週三（12/16）前寄出會員整合方案與報價，內容會包含 2 個同業案例，以及系統串接的時程表，方便您一併評估。"
+    },
+    {
+     "text": "關於貴公司自行開發的收銀系統能否串接，我這週五（12/18）前會與工程師確認後回覆您。",
+     "pendingId": "pending_e2e9644d437_pos_integration"
+    },
+    {
+     "text": "預算方面，了解需等總經理一月初開會後才有結論；我們先提供方案與報價供您內部評估，後續再依確定的範圍調整。",
+     "pendingId": "pending_e2e9644d437_budget_amount"
+    },
+    {
+     "text": "12 月 22 日（週二）下午 2 點的第二次會議，我會寄出會議邀請，再請資訊部主管一起參加。若時間需要調整，請隨時告訴我。"
+    }
+   ]
+  },
+  {
+   "workspaceId": "ws_dev_e2e",
+   "letterId": "letter_e2e9644d437_line",
+   "draftId": "draft_e2e9644d437",
+   "channel": "LETTER_CHANNEL_LINE",
+   "revision": "1",
+   "to": [
+    {
+     "name": "林經理"
+    }
+   ],
+   "paragraphs": [
+    {
+     "text": "林經理您好，謝謝今天的說明。我下週三（12/16）前會寄上會員整合方案與報價，含 2 個同業案例與串接時程表。"
+    },
+    {
+     "text": "收銀系統能否串接，我這週五（12/18）前跟工程師確認後回覆您。12/22 下午 2 點的會議邀請我會另外寄出，再請資訊部主管一同參加。",
+     "pendingId": "pending_e2e9644d437_pos_integration"
+    }
+   ]
+  }
+ ],
+ "framework": {
+  "workspaceId": "ws_dev_e2e",
+  "frameworkId": "meddic",
+  "name": "MEDDIC",
+  "version": 2,
+  "facets": [
+   {
+    "key": "M",
+    "label": "量化指標",
+    "order": 1
+   },
+   {
+    "key": "E",
+    "label": "經濟決策者",
+    "order": 2
+   },
+   {
+    "key": "D1",
+    "label": "決策標準",
+    "order": 3
+   },
+   {
+    "key": "D2",
+    "label": "決策流程",
+    "order": 4
+   },
+   {
+    "key": "I",
+    "label": "識別痛點",
+    "order": 5
+   },
+   {
+    "key": "C",
+    "label": "擁護者",
+    "order": 6
+   }
+  ]
+ },
+ "evidence": [
+  {
+   "workspaceId": "ws_dev_e2e",
+   "evidenceId": "evidence_e2e9644d437_M_0",
+   "draftId": "draft_e2e9644d437",
+   "facetKey": "M",
+   "status": "FACET_EVIDENCE_STATUS_EVIDENCE",
+   "point": "12 間門市、8 萬會員，約 3 成同時在門市與官網消費；每月客服處理 200 多件點數問題。",
+   "sourceRefs": [
+    {
+     "deviceId": "device_e2e",
+     "recordingId": "rec_e2e9644d437",
+     "startMs": "7230",
+     "endMs": "15090",
+     "localDigest": "e938f577ae21ace819abbfe136bd0bc9fb1825323f91d034452bdb3987ef2772",
+     "excerpt": "我們現在有12間門市，門市跟官網的會員是分開的，客人常常抱怨點數不能共用。"
+    },
+    {
+     "deviceId": "device_e2e",
+     "recordingId": "rec_e2e9644d437",
+     "startMs": "21030",
+     "endMs": "31230",
+     "localDigest": "e938f577ae21ace819abbfe136bd0bc9fb1825323f91d034452bdb3987ef2772",
+     "excerpt": "會員總共大概8萬人，其中3成會同時在門市跟官網買東西。 每個月客服要處理200多件點數問題。"
+    }
+   ],
+   "revision": "1"
+  },
+  {
+   "workspaceId": "ws_dev_e2e",
+   "evidenceId": "evidence_e2e9644d437_E_1",
+   "draftId": "draft_e2e9644d437",
+   "facetKey": "E",
+   "status": "FACET_EVIDENCE_STATUS_EVIDENCE",
+   "point": "總經理最後決定預算與成案，林經理負責評估廠商；總經理未出席本次會議。",
+   "sourceRefs": [
+    {
+     "deviceId": "device_e2e",
+     "recordingId": "rec_e2e9644d437",
+     "startMs": "46650",
+     "endMs": "55710",
+     "localDigest": "e938f577ae21ace819abbfe136bd0bc9fb1825323f91d034452bdb3987ef2772",
+     "excerpt": "預算還沒有定案，要等總經理1月初開會決定。 最後是總經理拍板，我負責評估廠商。"
+    }
+   ],
+   "revision": "1"
+  },
+  {
+   "workspaceId": "ws_dev_e2e",
+   "evidenceId": "evidence_e2e9644d437_D1_2",
+   "draftId": "draft_e2e9644d437",
+   "facetKey": "D1",
+   "status": "FACET_EVIDENCE_STATUS_EVIDENCE",
+   "point": "須趕在明年 3 月週年慶前上線；要求提供同業案例、系統串接時程表，並確認自開發收銀系統可串接。",
+   "sourceRefs": [
+    {
+     "deviceId": "device_e2e",
+     "recordingId": "rec_e2e9644d437",
+     "startMs": "36330",
+     "endMs": "42690",
+     "localDigest": "e938f577ae21ace819abbfe136bd0bc9fb1825323f91d034452bdb3987ef2772",
+     "excerpt": "最好在明年3月週年慶之前上線，不然活動又要用人工兌點數。"
+    },
+    {
+     "deviceId": "device_e2e",
+     "recordingId": "rec_e2e9644d437",
+     "startMs": "56310",
+     "endMs": "75270",
+     "localDigest": "e938f577ae21ace819abbfe136bd0bc9fb1825323f91d034452bdb3987ef2772",
+     "excerpt": "好，那我下週三之前寄一份會員整合的方案跟報價給你，裡面會放2個同業的案例。"
+    }
+   ],
+   "revision": "1"
+  },
+  {
+   "workspaceId": "ws_dev_e2e",
+   "evidenceId": "evidence_e2e9644d437_D2_3",
+   "draftId": "draft_e2e9644d437",
+   "facetKey": "D2",
+   "status": "FACET_EVIDENCE_STATUS_EVIDENCE",
+   "point": "林經理先評估廠商，總經理一月初開會決定預算並最後決定；12/22 下午 2 點二次會議邀資訊部主管參與。",
+   "sourceRefs": [
+    {
+     "deviceId": "device_e2e",
+     "recordingId": "rec_e2e9644d437",
+     "startMs": "46650",
+     "endMs": "55710",
+     "localDigest": "e938f577ae21ace819abbfe136bd0bc9fb1825323f91d034452bdb3987ef2772",
+     "excerpt": "預算還沒有定案，要等總經理1月初開會決定。 最後是總經理拍板，我負責評估廠商。"
+    },
+    {
+     "deviceId": "device_e2e",
+     "recordingId": "rec_e2e9644d437",
+     "startMs": "82890",
+     "endMs": "90750",
+     "localDigest": "e938f577ae21ace819abbfe136bd0bc9fb1825323f91d034452bdb3987ef2772",
+     "excerpt": "好，那我們12月22號下午2點再開一次會，我會請資訊部的主管一起參加。"
+    }
+   ],
+   "revision": "1"
+  },
+  {
+   "workspaceId": "ws_dev_e2e",
+   "evidenceId": "evidence_e2e9644d437_I_4",
+   "draftId": "draft_e2e9644d437",
+   "facetKey": "I",
+   "status": "FACET_EVIDENCE_STATUS_EVIDENCE",
+   "point": "門市與官網會員分開、點數不能共用，客訴多，活動只能靠人工兌點。",
+   "sourceRefs": [
+    {
+     "deviceId": "device_e2e",
+     "recordingId": "rec_e2e9644d437",
+     "startMs": "7230",
+     "endMs": "15090",
+     "localDigest": "e938f577ae21ace819abbfe136bd0bc9fb1825323f91d034452bdb3987ef2772",
+     "excerpt": "我們現在有12間門市，門市跟官網的會員是分開的，客人常常抱怨點數不能共用。"
+    },
+    {
+     "deviceId": "device_e2e",
+     "recordingId": "rec_e2e9644d437",
+     "startMs": "21030",
+     "endMs": "31230",
+     "localDigest": "e938f577ae21ace819abbfe136bd0bc9fb1825323f91d034452bdb3987ef2772",
+     "excerpt": "會員總共大概8萬人，其中3成會同時在門市跟官網買東西。 每個月客服要處理200多件點數問題。"
+    },
+    {
+     "deviceId": "device_e2e",
+     "recordingId": "rec_e2e9644d437",
+     "startMs": "36330",
+     "endMs": "42690",
+     "localDigest": "e938f577ae21ace819abbfe136bd0bc9fb1825323f91d034452bdb3987ef2772",
+     "excerpt": "最好在明年3月週年慶之前上線，不然活動又要用人工兌點數。"
+    }
+   ],
+   "revision": "1"
+  },
+  {
+   "workspaceId": "ws_dev_e2e",
+   "evidenceId": "evidence_e2e9644d437_C_5",
+   "draftId": "draft_e2e9644d437",
+   "facetKey": "C",
+   "status": "FACET_EVIDENCE_STATUS_EVIDENCE",
+   "point": "林經理主動要求串接時程表，並安排資訊部主管參加下次會議，是主要內部推手。",
+   "sourceRefs": [
+    {
+     "deviceId": "device_e2e",
+     "recordingId": "rec_e2e9644d437",
+     "startMs": "65790",
+     "endMs": "75270",
+     "localDigest": "e938f577ae21ace819abbfe136bd0bc9fb1825323f91d034452bdb3987ef2772",
+     "excerpt": "可以，麻煩也附上系統串接的時程表。 另外我們的收銀系統是自己開發的，想確認能不能串。"
+    },
+    {
+     "deviceId": "device_e2e",
+     "recordingId": "rec_e2e9644d437",
+     "startMs": "82890",
+     "endMs": "90750",
+     "localDigest": "e938f577ae21ace819abbfe136bd0bc9fb1825323f91d034452bdb3987ef2772",
+     "excerpt": "好，那我們12月22號下午2點再開一次會，我會請資訊部的主管一起參加。"
+    }
+   ],
+   "revision": "1"
+  }
+ ],
+ "transcript": {
+  "workspaceId": "ws_dev_e2e",
+  "recordingId": "rec_e2e9644d437",
+  "transcriptId": "transcript_e2e9644d437",
+  "durationMs": "97610",
+  "segmentCount": 1,
+  "coverage": "TRANSCRIPT_COVERAGE_FULL",
+  "completedAt": "2026-12-12T04:00:24.996Z",
+  "transcriptExpiresAt": "2027-01-11T04:00:24.996Z"
+ },
+ "items": [
+  {
+   "kind": "DRAFT_ITEM_KIND_PENDING",
+   "itemId": "pending_e2e9644d437_budget_amount"
+  },
+  {
+   "kind": "DRAFT_ITEM_KIND_PENDING",
+   "itemId": "pending_e2e9644d437_pos_integration"
+  },
+  {
+   "kind": "DRAFT_ITEM_KIND_PENDING",
+   "itemId": "pending_e2e9644d437_launch_deadline"
+  },
+  {
+   "kind": "DRAFT_ITEM_KIND_TODO",
+   "itemId": "todo_e2e9644d437_0"
+  },
+  {
+   "kind": "DRAFT_ITEM_KIND_TODO",
+   "itemId": "todo_e2e9644d437_1"
+  },
+  {
+   "kind": "DRAFT_ITEM_KIND_TODO",
+   "itemId": "todo_e2e9644d437_2"
+  },
+  {
+   "kind": "DRAFT_ITEM_KIND_LETTER",
+   "itemId": "letter_e2e9644d437_email"
+  },
+  {
+   "kind": "DRAFT_ITEM_KIND_LETTER",
+   "itemId": "letter_e2e9644d437_line"
+  }
+ ]
+}

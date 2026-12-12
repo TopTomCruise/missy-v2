@@ -63,6 +63,9 @@ class T1Presenter(
     val ui: StateFlow<T1Ui> = _ui.asStateFlow()
 
     var requestMicrophone: () -> Unit = {}
+    var requestNotifications: (() -> Unit)? = null
+    private var notificationAsked = false
+    private var pendingStartAfterNotification = false
     private var micDenied = false
     private var home: HomeUi? = null
     private var processing: ProcessingUi? = null
@@ -201,6 +204,28 @@ class T1Presenter(
             _ui.value = _ui.value.copy(sheet = SheetState(SheetKind.Storage))
             return
         }
+        beginRecording()
+    }
+
+    /**
+     * Android 13+ 的通知權限在使用者第一次要錄音時問，時機才說得通；
+     * 拒絕也照常開始錄音，草稿仍在首頁，不擋主流程。
+     */
+    private fun beginRecording() {
+        if (pendingStartAfterNotification) return
+        val request = requestNotifications
+        if (!notificationAsked && request != null) {
+            notificationAsked = true
+            pendingStartAfterNotification = true
+            runCatching { request() }.onFailure { finishNotificationPermission() }
+            return
+        }
+        startNow()
+    }
+
+    fun finishNotificationPermission() {
+        if (!pendingStartAfterNotification) return
+        pendingStartAfterNotification = false
         startNow()
     }
 
@@ -218,12 +243,12 @@ class T1Presenter(
     override fun acceptConsent() {
         repository.acceptConsent()
         _ui.value = _ui.value.copy(sheet = null)
-        startNow()
+        beginRecording()
     }
 
     override fun startRecordingAnyway() {
         _ui.value = _ui.value.copy(sheet = null)
-        startNow()
+        beginRecording()
     }
 
     override fun openStopConfirm() {
@@ -279,9 +304,23 @@ class T1Presenter(
             notice("目前沒有草稿")
             return
         }
-        draftId.value = id
-        repository.markDraftRead(id)
+        openDraftById(id, tab)
+    }
+
+    /** 知道是哪一份草稿時只開那一份；通知、處理頁完成鈕都走這裡，不退回最新一份。 */
+    override fun openDraftById(draftId: String, tab: DraftTab) {
+        if (draftId.isBlank()) {
+            notice("目前沒有草稿")
+            return
+        }
+        if (draft?.draft?.draftId != draftId) {
+            draft = null
+            transcript = null
+        }
+        this.draftId.value = draftId
+        repository.markDraftRead(draftId)
         _ui.value = _ui.value.copy(screen = T1Screen.Draft, tab = tab, sheet = null, sendStage = null)
+        rebuild()
     }
 
     /** 從處理頁看逐字稿：一律用這一場 recordingId；沒有草稿也能進逐字稿頁。 */
@@ -527,13 +566,6 @@ class T1Presenter(
         }
     }
 
-    fun openLatestDraft() {
-        val id = repository.latestDraftId() ?: return
-        draftId.value = id
-        repository.markDraftRead(id)
-        _ui.value = _ui.value.copy(screen = T1Screen.Draft, tab = DraftTab.Summary, sheet = null, sendStage = null)
-    }
-
     // ------------------------------------------------------------ 映射
 
     private fun toRecording(ui: RecordingUi): RecordingView = RecordingView(
@@ -556,7 +588,7 @@ class T1Presenter(
         when {
             failedSeg != null -> {
                 headline = "有一段轉不出來"
-                subline = "其他段落照常繼續"
+                subline = "點進來選重試或略過這段"
             }
             ui.phase == ProcessingCoordinator.PHASE_QUOTA -> {
                 headline = "今天的整理次數用完了"
@@ -564,9 +596,13 @@ class T1Presenter(
             }
             ui.phase == ProcessingCoordinator.PHASE_FAILED -> {
                 headline = "摘要還沒整理出來"
-                subline = "逐字稿已存好在手機"
+                subline = "逐字稿已存好在手機，可以再試一次"
             }
-            ui.phase == ProcessingCoordinator.PHASE_DRAFTING || ui.phase == ProcessingCoordinator.PHASE_READY -> {
+            ui.phase == ProcessingCoordinator.PHASE_READY -> {
+                headline = "草稿好了"
+                subline = "打開就能看這場的摘要、待辦與信稿"
+            }
+            ui.phase == ProcessingCoordinator.PHASE_DRAFTING -> {
                 headline = if (System.currentTimeMillis() - ui.startedAtMs > 3 * 60_000) "比平常久一點，還在整理" else "逐字稿好了，正在整理"
                 subline = "可以先離開這頁，好了會通知你"
             }

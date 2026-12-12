@@ -13,7 +13,8 @@ import com.toptomcruise.missy.v2.MainActivity
  * 權限被拒就不發，草稿仍在首頁卡（不影響主流程）。
  */
 class DraftNotifier(private val context: Context) {
-    fun notifyDraftReady() {
+    fun notifyDraftReady(draftId: String, recordingId: String) {
+        if (draftId.isBlank()) return
         if (context.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return
         val manager = context.getSystemService(NotificationManager::class.java) ?: return
         manager.createNotificationChannel(
@@ -24,9 +25,11 @@ class DraftNotifier(private val context: Context) {
         )
         val open = PendingIntent.getActivity(
             context,
-            0,
-            Intent(context, MainActivity::class.java),
-            PendingIntent.FLAG_IMMUTABLE,
+            draftId.hashCode(),
+            Intent(context, MainActivity::class.java)
+                .putExtra(EXTRA_DRAFT_ID, draftId)
+                .putExtra(EXTRA_RECORDING_ID, recordingId),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
         val notification = android.app.Notification.Builder(context, CHANNEL_ID)
             .setSmallIcon(android.R.drawable.ic_dialog_info)
@@ -38,8 +41,10 @@ class DraftNotifier(private val context: Context) {
         manager.notify(NOTIFICATION_ID, notification)
     }
 
-    private companion object {
-        const val CHANNEL_ID = "draft_ready"
-        const val NOTIFICATION_ID = 4102
+    companion object {
+        const val EXTRA_DRAFT_ID = "com.toptomcruise.missy.v2.extra.DRAFT_ID"
+        const val EXTRA_RECORDING_ID = "com.toptomcruise.missy.v2.extra.RECORDING_ID"
+        private const val CHANNEL_ID = "draft_ready"
+        private const val NOTIFICATION_ID = 4102
     }
 }

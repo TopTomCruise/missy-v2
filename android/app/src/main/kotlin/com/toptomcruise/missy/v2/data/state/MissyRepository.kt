@@ -21,14 +21,14 @@ import com.toptomcruise.missy.v2.TodoCard
 import com.toptomcruise.missy.v2.TodoState
 import com.toptomcruise.missy.v2.UpcomingMeeting
 import com.toptomcruise.missy.v2.data.auth.AuthRepository
-import com.toptomcruise.missy.v2.data.auth.SessionStore
+import com.toptomcruise.missy.v2.data.auth.SessionIdentity
 import com.toptomcruise.missy.v2.data.db.Draft as DraftRow
 import com.toptomcruise.missy.v2.data.db.Vault
 import com.toptomcruise.missy.v2.data.domain.SegmentPlan
 import com.toptomcruise.missy.v2.data.domain.SourcePanel
 import com.toptomcruise.missy.v2.data.draft.DraftEditor
 import com.toptomcruise.missy.v2.data.net.ProtoJson
-import com.toptomcruise.missy.v2.data.platform.Connectivity
+import com.toptomcruise.missy.v2.data.platform.NetworkMonitor
 import com.toptomcruise.missy.v2.data.recording.RecorderState
 import com.toptomcruise.missy.v2.data.recording.RecordingRecovery
 import com.toptomcruise.missy.v2.data.recording.RecordingRuntime
@@ -68,8 +68,8 @@ class MissyRepository(
     private val processor: ProcessingCoordinator,
     private val clock: Clock,
     private val appContext: Context,
-    private val connectivity: Connectivity,
-    private val sessionStore: SessionStore,
+    private val connectivity: NetworkMonitor,
+    private val sessionStore: SessionIdentity,
     private val auth: AuthRepository,
     private val recovery: RecordingRecovery,
     private val scope: CoroutineScope,
@@ -277,7 +277,8 @@ class MissyRepository(
         val session = vault.session(ref.recordingId)
         val segment = vault.segments(ref.recordingId).firstOrNull { it.local_digest == ref.localDigest }
         val audioExists = segment != null && segment.audio_removed == 0L && File(segment.file_path).isFile
-        val transcriptExists = vault.transcriptLines(ref.recordingId).isNotEmpty()
+        val transcriptLines = vault.transcriptLines(ref.recordingId)
+        val transcriptExists = transcriptLines.isNotEmpty()
         val resolved = SourcePanel.resolve(
             ref = ref,
             currentDeviceId = sessionStore.deviceId(),
@@ -287,9 +288,11 @@ class MissyRepository(
             transcriptExpiresAtMs = session?.transcript_expires_at,
             nowMs = clock.nowMs(),
         )
+        val localLine = transcriptLines.firstOrNull { ref.startMs >= it.start_ms && ref.startMs < it.end_ms }
         return SourcePanelUi(
             availability = resolved.availability,
-            excerpt = resolved.excerpt,
+            // 原話以手機上的逐字稿為準；雲端摘錄只在本地找不到對應句子時墊著用。
+            excerpt = localLine?.text?.takeIf { it.isNotBlank() } ?: resolved.excerpt,
             expiresAtMs = resolved.expiresAtMs,
             audioPath = if (resolved.availability == SourceAvailability.SOURCE_AVAILABILITY_LOCAL_AUDIO) segment?.file_path else null,
         )
@@ -322,7 +325,8 @@ class MissyRepository(
 
     private fun snapshotHome(): HomeUi {
         val session = vault.latestSession()
-        val draftRow = vault.latestDraft()
+        val latestSessionDraft = session?.takeIf { it.ended_at != null }?.let { vault.draftForRecording(it.recording_id) }
+        val draftRow = latestSessionDraft ?: vault.latestDraft()
         val live = RecordingRuntime.live.value
         val capturing = RecorderState.capturing
         val interrupted = session?.takeIf { it.ended_at == null && !capturing }?.let {
@@ -333,12 +337,18 @@ class MissyRepository(
                 interruptedAtMs = it.interrupted_at ?: it.started_at,
             )
         }
+        val processing = session?.takeIf { it.ended_at != null }?.let { snapshotProcessing(it.recording_id) }
+        val draftCard = draftRow?.let { card(it) }
+        // 這一場已經整理完、草稿也落地了，首頁就交棒給草稿卡；不要讓 READY 還停在處理卡。
+        val readyWithDraft = processing?.phase == ProcessingCoordinator.PHASE_READY &&
+            processing.draftId != null &&
+            processing.draftId == draftCard?.draftId
         return HomeUi(
             nextMeeting = _nextMeeting.value,
             liveRecording = live?.toUi(RecordingRuntime.lastError.value),
             interrupted = interrupted,
-            processing = session?.takeIf { it.ended_at != null }?.let { snapshotProcessing(it.recording_id) },
-            draftCard = draftRow?.let { card(it) },
+            processing = processing?.takeUnless { readyWithDraft },
+            draftCard = draftCard,
             online = online.value,
             signedIn = auth.state.value.signedIn,
         )

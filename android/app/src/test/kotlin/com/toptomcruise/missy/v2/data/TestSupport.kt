@@ -19,6 +19,8 @@ import java.nio.file.Files
 import java.util.concurrent.atomic.AtomicInteger
 
 fun testDatabase(): MissyDatabase {
+    // Robolectric 的 sandbox classloader 不一定會觸發 JDBC ServiceLoader；明確載入一次。
+    Class.forName("org.sqlite.JDBC")
     val driver = JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY)
     MissyDatabase.Schema.create(driver).value
     return MissyDatabase(driver)

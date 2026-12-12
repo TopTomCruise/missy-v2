@@ -140,7 +140,7 @@ class T1InteractionTest {
         val actions = Recorder()
         compose.setContent { DraftScreen(catalogUi(T1StateId.D3), actions) }
         compose.waitForIdle()
-        compose.onNode(hasNormalized("確認無誤") and hasClickAction()).performClick()
+        compose.onNode(hasNormalized("確認無誤") and hasClickAction()).performScrollTo().performClick()
         compose.waitForIdle()
         assertEquals(1, actions.answers.size)
         assertEquals("q1", actions.answers[0].first)
@@ -178,7 +178,7 @@ class T1InteractionTest {
         val actions = Recorder()
         compose.setContent { DraftScreen(catalogUi(T1StateId.D7), actions) }
         compose.waitForIdle()
-        compose.onNode(hasNormalized("寄出") and hasClickAction()).assertIsEnabled().performClick()
+        compose.onNode(hasNormalized("寄出") and hasClickAction()).performScrollTo().assertIsEnabled().performClick()
         compose.mainClock.advanceTimeBy(1_500)
         compose.waitForIdle()
         compose.waitUntilAtLeastOneExists(hasNormalized("確認寄出") and hasClickAction(), 5_000)

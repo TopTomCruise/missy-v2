@@ -2,15 +2,17 @@ package com.toptomcruise.missy.v2
 
 import android.Manifest
 import android.content.Intent
-import android.content.pm.PackageManager
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import com.toptomcruise.missy.v2.data.platform.DraftNotifier
 import com.toptomcruise.missy.v2.designsystem.MissyTheme
+import com.toptomcruise.missy.v2.ui.DraftTab
 import com.toptomcruise.missy.v2.ui.T1App
 import com.toptomcruise.missy.v2.ui.T1Presenter
 import kotlinx.coroutines.CoroutineScope
@@ -26,6 +28,9 @@ class MainActivity : ComponentActivity() {
     private val microphone = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted) presenter.startRecording() else presenter.notice("沒有麥克風權限，無法錄音")
     }
+    private val notifications = registerForActivityResult(ActivityResultContracts.RequestPermission()) {
+        presenter.finishNotificationPermission()
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -37,6 +42,14 @@ class MainActivity : ComponentActivity() {
             scope.launch {
                 val failure = container.auth.signInWithGoogle(this@MainActivity)
                 presenter.finishGoogleSignIn(failure)
+            }
+        }
+        // 第一次要錄音時才問通知權限；拒絕也照常錄，草稿卡仍在首頁。
+        presenter.requestNotifications = {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                notifications.launch(Manifest.permission.POST_NOTIFICATIONS)
+            } else {
+                presenter.finishNotificationPermission()
             }
         }
         setContent {
@@ -54,12 +67,20 @@ class MainActivity : ComponentActivity() {
                 )
             }
         }
+        openDraftFromNotification(intent)
     }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        // 通知本體只帶「草稿好了」；點進來開最新一份草稿，內容留在 App 裡才載入。
-        presenter.openLatestDraft()
+        setIntent(intent)
+        // 通知只帶 draftId；點進來就開那一份，不退回「最新草稿」。
+        openDraftFromNotification(intent)
+    }
+
+    private fun openDraftFromNotification(intent: Intent?) {
+        val draftId = intent?.getStringExtra(DraftNotifier.EXTRA_DRAFT_ID) ?: return
+        intent.removeExtra(DraftNotifier.EXTRA_DRAFT_ID)
+        presenter.openDraftById(draftId, DraftTab.Summary)
     }
 
     override fun onDestroy() {

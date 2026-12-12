@@ -10,8 +10,8 @@ import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 
 /** C2／D8／D18 只分「有／沒有」網路；行動網路也算有（示意稿已定：任何網路都自動送出）。 */
-class Connectivity(private val context: Context) {
-    val online: Flow<Boolean> = callbackFlow {
+class Connectivity(private val context: Context) : NetworkMonitor {
+    override val online: Flow<Boolean> = callbackFlow {
         val manager = context.getSystemService(ConnectivityManager::class.java)
         fun current(): Boolean {
             val network = manager?.activeNetwork ?: return false
@@ -36,7 +36,7 @@ class Connectivity(private val context: Context) {
         awaitClose { manager?.unregisterNetworkCallback(callback) }
     }.distinctUntilChanged()
 
-    fun isOnlineNow(): Boolean {
+    override fun isOnlineNow(): Boolean {
         val manager = context.getSystemService(ConnectivityManager::class.java) ?: return false
         val network = manager.activeNetwork ?: return false
         return manager.getNetworkCapabilities(network)?.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) == true

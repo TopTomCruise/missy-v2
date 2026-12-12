@@ -316,7 +316,7 @@ fun MailTab(ui: T1Ui, draft: DraftView, session: DraftSession, actions: T1Action
                     session.sendStage = SendStage.Review
                 }
             },
-            onLeft = { session.notice = NoticeView("信稿移到稍後${NO_BREAK_SPACE}·${NO_BREAK_SPACE}今天 17:00 再提醒") },
+            onLeft = { session.notice = NoticeView("信稿移到稍後") },
             onLongPress = {
                 session.moreKind = "mail"
                 session.moreId = email.id

@@ -650,7 +650,7 @@ fun SpeakerSheet(
         MissyBottomSheet(title = "講者改名", onDismissRequest = { session.sheet = null }) {
             Meta("$currentName${NO_BREAK_SPACE}·${NO_BREAK_SPACE}全場 ${transcript.lines.count { it.speakerLabel == current }} 段")
             T1Text("講者的名字", MissyType.label)
-            T1Input(value = session.renameDraft, onValueChange = { session.renameDraft = it }, singleLine = true, placeholder = "輸入名字，例如林經理", autoFocus = true)
+            T1Input(value = session.renameDraft, onValueChange = { session.renameDraft = it }, singleLine = true, placeholder = "輸入名字", autoFocus = true)
             if (transcript.speakerSuggestions.isNotEmpty()) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(MissySpacing.x8)) {
                     T1Text("這場提到", MissyType.micro)

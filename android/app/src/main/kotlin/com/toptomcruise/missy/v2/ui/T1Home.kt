@@ -82,7 +82,7 @@ fun HomeScreen(
                         !home.signedIn -> "先登入才能開始錄音"
                         home.microphoneDenied -> "要先開麥克風才能錄"
                         home.interrupted != null -> "上一場錄音中斷了"
-                        home.processing != null -> "我在整理這場會議"
+                        home.processing != null && !home.readyDraftVisible() -> "我在整理這場會議"
                         home.draft != null -> "這場會議的草稿好了"
                         home.recording != null -> "正在錄音"
                         home.meetingTitle != null -> "會議要開始了"
@@ -164,7 +164,7 @@ private fun HomeCard(ui: T1Ui, actions: T1Actions, onRequestMicrophone: () -> Un
         home.microphoneDenied || home.recording?.error != null -> MicFixCard(home, actions, onOpenSettings)
         home.recording != null -> RecordingHomeCard(home, actions)
         home.interrupted != null -> InterruptedCard(home.interrupted, actions)
-        home.processing != null -> ProcessingHomeCard(home.processing, actions)
+        home.processing != null && !home.readyDraftVisible() -> ProcessingHomeCard(home.processing, home.online, actions)
         home.draft != null -> {
             if (home.draft.handled) HandledCard(home.draft) else BundleCard(ui, actions)
         }
@@ -172,6 +172,10 @@ private fun HomeCard(ui: T1Ui, actions: T1Actions, onRequestMicrophone: () -> Un
         else -> EmptyCard(actions)
     }
 }
+
+/** 處理頁的 READY 與草稿卡指向同一份草稿時，首頁以草稿卡為準。 */
+private fun HomeView.readyDraftVisible(): Boolean =
+    draft != null && processing?.phase == ProcessingPhases.Ready && processing.draftId == draft.draftId
 
 @Composable
 private fun NextMeetingCard(ui: T1Ui, home: HomeView, actions: T1Actions, onRequestMicrophone: () -> Unit) {
@@ -286,7 +290,7 @@ private fun RecordingHomeCard(home: HomeView, actions: T1Actions) {
 private fun InterruptedCard(interrupted: InterruptedView, actions: T1Actions) {
     HomeRaisedCard {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(MissySpacing.x8)) {
-            BrandMonogram("晴", 28)
+            BrandMonogram("會", 28)
             Meta("這場會議")
             Chip("需要你", MissyColors.highlighterTint, MissyColors.highlighterText)
         }
@@ -300,10 +304,34 @@ private fun InterruptedCard(interrupted: InterruptedView, actions: T1Actions) {
 }
 
 @Composable
-private fun ProcessingHomeCard(processing: ProcessingView, actions: T1Actions) {
+private fun ProcessingHomeCard(processing: ProcessingView, online: Boolean, actions: T1Actions) {
+    val failed = processing.failedSegments.isNotEmpty()
+    val failure = failed || processing.phase == ProcessingPhases.Failed
+    val headline = when {
+        failed -> "有一段轉不出來"
+        processing.phase == ProcessingPhases.Quota -> "今天的整理次數用完了"
+        processing.phase == ProcessingPhases.Failed -> "摘要還沒整理出來"
+        processing.phase == ProcessingPhases.Drafting -> "正在整理摘要與待辦"
+        processing.phase == ProcessingPhases.Ready -> "草稿好了"
+        !online -> "等網路中"
+        else -> "正在轉逐字稿"
+    }
+    val meta = when {
+        failed -> metaLine(listOf("第 ${processing.failedSegments.first() + 1} 段", "點進來重試或略過"))
+        processing.phase == ProcessingPhases.Quota -> "逐字稿已存好，明天 00:00 後會自動整理"
+        processing.phase == ProcessingPhases.Failed -> metaLine(listOf("逐字稿已存好", "點進來再試一次"))
+        processing.phase == ProcessingPhases.Drafting -> "逐字稿好了，雲端整理中"
+        processing.phase == ProcessingPhases.Ready -> "點進來打開草稿"
+        !online -> "聲音都安全存在手機，連上網路會自動接著轉"
+        processing.segmentsTotal <= 0 -> "已存好 ${processing.segmentsSaved} 段"
+        else -> {
+            val current = (processing.segmentsDone + 1).coerceAtMost(processing.segmentsTotal)
+            "第 $current／${processing.segmentsTotal} 段"
+        }
+    }
     HomeRaisedCard {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(MissySpacing.x8)) {
-            BrandMonogram("晴", 28)
+            BrandMonogram("會", 28)
             Meta("這場會議")
         }
         Row(
@@ -317,10 +345,13 @@ private fun ProcessingHomeCard(processing: ProcessingView, actions: T1Actions) {
         ) {
             MissyMark(48.dp, MissyMood.Think)
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                RowText("正在整理這場會議")
-                Meta("轉逐字稿 第 ${processing.segmentsDone + 1}／${processing.segmentsTotal} 段")
+                RowText(headline)
+                Meta(meta)
             }
-            SecondaryPillButton("查看", onClick = { actions.openProcessing(processing.recordingId) })
+            SecondaryPillButton(
+                if (failure) "處理" else "查看",
+                onClick = { actions.openProcessing(processing.recordingId) },
+            )
         }
     }
 }
@@ -381,7 +412,7 @@ private fun BundleCard(ui: T1Ui, actions: T1Actions) {
             SecondaryPillButton(
                 if (ui.homeExpanded) "看全文" else "稍後",
                 onClick = {
-                    if (ui.homeExpanded) actions.openDraft(DraftTab.Summary) else actions.notice("稍後提醒${NO_BREAK_SPACE}·${NO_BREAK_SPACE}今天 17:00")
+                    if (ui.homeExpanded) actions.openDraft(DraftTab.Summary) else actions.notice("已移到稍後")
                 },
             )
             PrimaryPillButton("逐項處理（${numberWithUnit(items, "項")}）", onClick = actions::openPager)

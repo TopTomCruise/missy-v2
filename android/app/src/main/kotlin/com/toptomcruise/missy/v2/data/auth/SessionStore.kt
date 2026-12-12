@@ -10,7 +10,7 @@ import java.util.UUID
  * session token 只存在這台手機：EncryptedSharedPreferences（Keystore 包住的金鑰）比自組
  * EncryptedFile 少一條出錯路徑。沒有 token 就沒有雲端呼叫，登出即整個清掉。
  */
-class SessionStore(context: Context) {
+class SessionStore(context: Context) : SessionIdentity {
     private val prefs: SharedPreferences = EncryptedSharedPreferences.create(
         context,
         FILE_NAME,
@@ -21,10 +21,10 @@ class SessionStore(context: Context) {
 
     fun token(): String? = prefs.getString(KEY_TOKEN, null)
 
-    fun workspaceId(): String? = prefs.getString(KEY_WORKSPACE, null)
+    override fun workspaceId(): String? = prefs.getString(KEY_WORKSPACE, null)
 
     /** 只有這支手機有原音；換手機時 E4 靠這個 id 判斷（local_source.proto）。 */
-    fun deviceId(): String {
+    override fun deviceId(): String {
         prefs.getString(KEY_DEVICE, null)?.let { return it }
         val generated = "device_record_" + UUID.randomUUID().toString().replace("-", "")
         prefs.edit().putString(KEY_DEVICE, generated).apply()

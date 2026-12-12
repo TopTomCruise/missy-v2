@@ -52,7 +52,9 @@ class AppContainer(context: Context) {
     val auth: AuthRepository by lazy { AuthRepository(api, sessionStore, GoogleSignIn()) }
     val uploader: SegmentUploader by lazy { SegmentUploader(api, { vault.rememberedTerms() }) }
     val processing: ProcessingCoordinator by lazy {
-        ProcessingCoordinator(vault, api, uploader, clock) { notifier.notifyDraftReady() }
+        ProcessingCoordinator(vault, api, uploader, clock) { draft ->
+            notifier.notifyDraftReady(draft.draftId, draft.recordingId)
+        }
     }
     val draftEditor: DraftEditor by lazy {
         DraftEditor(vault, api, clock, { delay -> MutationScheduler.schedule(appContext, delay) })

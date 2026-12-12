@@ -365,6 +365,7 @@ interface T1Actions {
     fun skipSegment(recordingId: String, index: Int) = Unit
     fun retryProcessing(recordingId: String) = Unit
     fun openDraft(tab: DraftTab) = Unit
+    fun openDraftById(draftId: String, tab: DraftTab = DraftTab.Summary) = Unit
     fun openTranscript(recordingId: String) = Unit
     fun openDraftTab(tab: DraftTab) = Unit
     fun openProcessing(recordingId: String) = Unit

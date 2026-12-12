@@ -191,7 +191,7 @@ class DraftSession(ui: T1Ui) {
     )
     var notice by mutableStateOf<NoticeView?>(
         when (ui.stateId) {
-            T1StateId.D5L -> NoticeView("已移到稍後${NO_BREAK_SPACE}·${NO_BREAK_SPACE}下週一（12月14日）09:00 再出現", UndoView("demo-later", "已移到稍後"))
+            T1StateId.D5L -> NoticeView("已移到稍後${NO_BREAK_SPACE}·${NO_BREAK_SPACE}下週一再出現", UndoView("demo-later", "已移到稍後"))
             T1StateId.D6 -> NoticeView(
                 "已移除這張待辦卡",
                 UndoView("demo-remove", "已移除這張待辦卡"),
@@ -206,7 +206,7 @@ class DraftSession(ui: T1Ui) {
                 UndoView("demo-speaker", "已把這 3 段改成講者 2"),
             )
             T1StateId.D11Q -> NoticeView(
-                "已把「講者 2」改名為「林經理」，全場 7 段一起改",
+                "已把「講者 2」改名，全場 7 段一起改",
                 UndoView("demo-rename", "已改名"),
             )
             T1StateId.D11D -> NoticeView(
@@ -229,7 +229,7 @@ class DraftSession(ui: T1Ui) {
     var otherText by mutableStateOf(if (ui.stateId == T1StateId.D5O) "等他們資訊部回覆後再排" else "")
     var todoExpanded by mutableStateOf<Set<String>>(emptySet())
     var todoDueOverride by mutableStateOf<Map<String, String>>(
-        if (ui.stateId == T1StateId.D5Q) mapOf((ui.draft?.todos?.getOrNull(1)?.id ?: "") to "12月11日（五）") else emptyMap(),
+        if (ui.stateId == T1StateId.D5Q) mapOf((ui.draft?.todos?.getOrNull(1)?.id ?: "") to "下週一") else emptyMap(),
     )
     var meetingStarted by mutableStateOf(false)
 
@@ -497,12 +497,14 @@ private fun TabContent(
                 )
             },
     ) {
-        when (session.tab) {
-            DraftTab.Summary -> SummaryTab(ui, draft, session, actions)
-            DraftTab.Meddic -> MeddicTab(ui, draft, session, actions)
-            DraftTab.Todo -> TodoTab(ui, draft, session, actions)
-            DraftTab.Mail -> MailTab(ui, draft, session, actions)
-            DraftTab.Transcript -> TranscriptTab(ui, draft, transcript, session, actions)
+        Column(Modifier.fillMaxWidth()) {
+            when (session.tab) {
+                DraftTab.Summary -> SummaryTab(ui, draft, session, actions)
+                DraftTab.Meddic -> MeddicTab(ui, draft, session, actions)
+                DraftTab.Todo -> TodoTab(ui, draft, session, actions)
+                DraftTab.Mail -> MailTab(ui, draft, session, actions)
+                DraftTab.Transcript -> TranscriptTab(ui, draft, transcript, session, actions)
+            }
         }
     }
 }
@@ -657,7 +659,7 @@ private fun MeddicTab(ui: T1Ui, draft: DraftView, session: DraftSession, actions
                     actions.unsupported("這一版還不能確認這個面向")
                 }
             },
-            onLeft = { actions.notice("稍後${NO_BREAK_SPACE}·${NO_BREAK_SPACE}12月16日（三）13:30 會前提醒") },
+            onLeft = { actions.notice("已移到稍後，會前再提醒") },
             onLongPress = {
                 session.moreKind = "facet"
                 session.moreId = facet.key + ":" + index
@@ -967,9 +969,9 @@ private fun MoreSheet(ui: T1Ui, draft: DraftView, session: DraftSession, actions
                     actions.copyToClipboard(draft.letters.firstOrNull { it.channel == LetterChannel.LETTER_CHANNEL_EMAIL }?.let { fullLetterText(it) }.orEmpty())
                     actions.notice("已複製信稿全文")
                 }
-                MoreRow("稍後（今天 17:00 再提醒）") {
+                MoreRow("稍後（會再提醒）") {
                     session.sheet = null
-                    session.notice = NoticeView("信稿移到稍後${NO_BREAK_SPACE}·${NO_BREAK_SPACE}今天 17:00 再提醒")
+                    session.notice = NoticeView("信稿移到稍後")
                 }
             }
             "facet" -> {
@@ -990,7 +992,7 @@ private fun MoreSheet(ui: T1Ui, draft: DraftView, session: DraftSession, actions
                 }
                 MoreRow("稍後（會前提醒）") {
                     session.sheet = null
-                    actions.notice("稍後${NO_BREAK_SPACE}·${NO_BREAK_SPACE}12月16日（三）13:30 會前提醒")
+                    actions.notice("已移到稍後，會前再提醒")
                 }
             }
         }
