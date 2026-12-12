@@ -42,11 +42,18 @@ class ReferenceCloud(
     /** 下一次送出先套用、再把回應弄丟（模擬斷線）：重送同一個 id 會拿到同一張回執。 */
     var loseNextResponse = false
 
+    /** 下一次送出回指定的可重試錯誤（不套用）：模擬上游 5xx／斷網。 */
+    var failNext: ApiException? = null
+
     /** 下一次送出回 400（不套用）：使用者的字必須留在手機上。 */
     var rejectNext = false
 
     override suspend fun sendMutation(mutation: PendingMutation): Receipt {
         attempts += mutation
+        failNext?.let {
+            failNext = null
+            throw it
+        }
         if (rejectNext) {
             rejectNext = false
             throw ApiException("bad_request", 400, "伺服器拒絕這次內容")

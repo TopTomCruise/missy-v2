@@ -28,14 +28,15 @@ enum class MutationKind {
 enum class MutationStatus { PENDING, SENT, REJECTED }
 
 /**
- * 被拒絕的可顯示原因類別（B）：畫面依這五類對文案，不直接顯示伺服器訊息。
- * `VERSION_CONFLICT` 來自版本衝突回執，其餘來自 4xx 錯誤碼。
+ * 被拒絕的可顯示原因類別（B）：畫面依這幾類對文案，不直接顯示伺服器訊息。
+ * `VERSION_CONFLICT` 來自版本衝突回執，`QUOTA` 來自 429（例如待辦回覆要呼叫模型），其餘來自 4xx 錯誤碼。
  */
 enum class MutationRejection {
     VERSION_CONFLICT,
     INVALID_INPUT,
     NOT_FOUND,
     FORBIDDEN,
+    QUOTA,
     OTHER,
     ;
 
@@ -48,6 +49,7 @@ enum class MutationRejection {
             "bad_request", "unsupported_action" -> INVALID_INPUT
             "not_found" -> NOT_FOUND
             "workspace_mismatch" -> FORBIDDEN
+            "quota_exceeded" -> QUOTA
             else -> OTHER
         }
     }

@@ -290,6 +290,32 @@ class MutationSyncStateTest {
     }
 
     @Test
+    fun `回覆原文在等待與被拒絕時都看得到`() = runBlocking {
+        // 伺服器明確拒絕：原文要留在畫面，使用者才不用重打。
+        cloud.rejectNext = true
+        editor.todoAction(TODO_ID, TodoActionKind.TODO_ACTION_KIND_REPLY, replyText = "這週五前")
+        sender.flush()
+        val rejected = MutationSync.of(vault.mutationsForEntity(TODO_ID))
+        assertEquals(MutationSyncState.REJECTED, rejected.state)
+        assertEquals("這週五前", rejected.replyText)
+
+        // 使用者再回一次；上游 5xx（等待同步），原文同樣看得到。
+        clock.now += 1_000
+        cloud.failNext = com.toptomcruise.missy.v2.data.net.ApiException("upstream_unavailable", 502, "上游掛了")
+        val retriedId = editor.todoAction(TODO_ID, TodoActionKind.TODO_ACTION_KIND_REPLY, replyText = "下週一前")!!
+        assertEquals(0, sender.flush().sent)
+        assertEquals(MutationStatus.PENDING, vault.mutation(retriedId)!!.status)
+        val waiting = MutationSync.of(vault.mutationsForEntity(TODO_ID))
+        assertEquals(MutationSyncState.WAITING, waiting.state)
+        assertEquals("下週一前", waiting.replyText)
+    }
+
+    @Test
+    fun `額度用完是被拒絕的一種可顯示原因`() {
+        assertEquals(MutationRejection.QUOTA, MutationRejection.of("quota_exceeded"))
+    }
+
+    @Test
     fun `待辦被拒絕後可以先重送再成功`() = runBlocking {
         cloud.rejectNext = true
         val id = editor.todoAction(TODO_ID, TodoActionKind.TODO_ACTION_KIND_ADD)!!
