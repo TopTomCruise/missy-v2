@@ -7,6 +7,12 @@ import kotlinx.coroutines.flow.asStateFlow
 /**
  * 錄音中的即時狀態只留在手機（recording.proto：錄音中不上傳）。
  * Service 是唯一寫入者；畫面的 B1／B2／B3／B4 都讀 [live] 與 [lastError]。
+ *
+ * 停止錄音時 AudioRecordingCallback 仍可能在 main thread 晚一步執行，
+ * 所以「這場結束了沒」由這裡的狀態擋，不靠 Service 的呼叫順序：
+ * [end] 之後同一個 recordingId 的 [publish] 一律丟掉；下一場或 B4 接著錄
+ * 同一場要先 [begin] 才會再接受。狀態檢查與寫入在同一個鎖內完成，
+ * 避免 capture thread 與 main thread 交錯時把已清掉的 live 寫回來。
  */
 object RecordingRuntime {
     data class Live(
@@ -22,19 +28,43 @@ object RecordingRuntime {
 
     const val LEVEL_BARS = 24
 
+    private val lock = Any()
+    private var activeRecordingId: String? = null
+    private var ended = false
+
     private val _live = MutableStateFlow<Live?>(null)
     val live: StateFlow<Live?> = _live.asStateFlow()
 
     private val _lastError = MutableStateFlow<String?>(null)
     val lastError: StateFlow<String?> = _lastError.asStateFlow()
 
-    fun publish(value: Live) {
-        _live.value = value
+    /** 開始（或 B4 重新開始）一場錄音；即使是同一個 recordingId 也重新開放 publish。 */
+    fun begin(recordingId: String) {
+        synchronized(lock) {
+            activeRecordingId = recordingId
+            ended = false
+            _live.value = null
+        }
     }
 
-    fun clear() {
-        _live.value = null
+    /** 只有目前這場、還沒結束的狀態可以寫入；遲到的回呼會落在這個判斷外。 */
+    fun publish(value: Live) {
+        synchronized(lock) {
+            if (ended || activeRecordingId != value.recordingId) return
+            _live.value = value
+        }
     }
+
+    /** 結束這場；live 立刻變 null，之後同一場的 publish 都被拒絕直到下一次 [begin]。 */
+    fun end(recordingId: String) {
+        synchronized(lock) {
+            if (activeRecordingId != recordingId) return
+            ended = true
+            _live.value = null
+        }
+    }
+
+    fun isActive(recordingId: String): Boolean = synchronized(lock) { !ended && activeRecordingId == recordingId }
 
     fun fail(message: String) {
         _lastError.value = message
@@ -42,5 +72,14 @@ object RecordingRuntime {
 
     fun clearError() {
         _lastError.value = null
+    }
+
+    internal fun reset() {
+        synchronized(lock) {
+            activeRecordingId = null
+            ended = false
+            _live.value = null
+            _lastError.value = null
+        }
     }
 }

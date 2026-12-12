@@ -60,8 +60,27 @@ class WavSegmentWriter(val file: File, private val sampleRate: Int = SAMPLE_RATE
     companion object {
         const val SAMPLE_RATE = 16_000
         const val BYTES_PER_FRAME = 2
-        private const val HEADER_BYTES = 44
+        const val HEADER_BYTES = 44
         private const val SYNC_EVERY_SECONDS = 5L
+
+        /**
+         * 行程被殺後沒有 close，標頭可能還停在 0 秒。依檔案實際長度重寫 RIFF／data 大小，
+         * 回傳完整幀數；不足一個標頭或 0 幀回 0（呼叫端不登記）。不建立新檔。
+         */
+        fun repairHeader(file: File, sampleRate: Int = SAMPLE_RATE): Long {
+            if (!file.isFile) return 0
+            RandomAccessFile(file, "rw").use { raf ->
+                val length = raf.length()
+                if (length < HEADER_BYTES) return 0
+                val frames = (length - HEADER_BYTES) / BYTES_PER_FRAME
+                val dataBytes = frames * BYTES_PER_FRAME
+                if (length != HEADER_BYTES + dataBytes) raf.setLength(HEADER_BYTES + dataBytes)
+                raf.seek(0)
+                raf.write(header(sampleRate, dataBytes))
+                raf.fd.sync()
+                return frames
+            }
+        }
 
         private fun header(sampleRate: Int, dataBytes: Long): ByteArray {
             val out = ByteBuffer.allocate(HEADER_BYTES).order(ByteOrder.LITTLE_ENDIAN)

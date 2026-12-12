@@ -5,7 +5,7 @@ import { LetterChannel } from "../../contract/gen/ts/missy/v2/letter_pb.js";
 import { SummarizeFailure } from "../../contract/gen/ts/missy/v2/summarization_pb.js";
 import { TranscriptionFailure } from "../../contract/gen/ts/missy/v2/transcription_pb.js";
 import { Ephemeral } from "../src/ephemeral";
-import { BrandId, TraceId, WorkspaceId } from "../src/ids";
+import { BrandId, RecordingId, TraceId, WorkspaceId, brandIdFor } from "../src/ids";
 import { FIXED_DRAFT_PLAN } from "../src/providers/llm";
 import { createOpendesignLlmClient } from "../src/providers/opendesign";
 import { upstreamFetch } from "../src/providers/http";
@@ -277,6 +277,26 @@ describe("opendesign deepseek-v4.1-flash", () => {
     expect(upstream.requests[0]?.authorization).toBe(`Bearer ${API_KEY}`);
     // 逐字稿是請求內容，但不會落進日誌或回應。
     expect(upstream.requests[0]?.body).toContain("總部這邊就能簽");
+  });
+
+  it("由錄音派生的品牌 id 不會被拼進 LLM 請求內容", async () => {
+    const upstream = fakeUpstream(() => chatResponse(modelPlanJson()));
+    const client = createOpendesignLlmClient(endpointOf("llm"), {
+      apiKey: API_KEY,
+      fetch: upstream.fetch,
+      retryDelayMs: 1,
+    });
+    const derived = brandIdFor(RecordingId.trust("rec_unspecified_a"));
+
+    const result = await client.draft({
+      workspaceId: WORKSPACE,
+      brandId: derived,
+      transcript: Ephemeral.seal("林經理：總部這邊就能簽。"),
+    });
+
+    expect(result.ok).toBe(true);
+    // id 只是抑制與事實的鍵；提示詞看不到它，也不能被當成品牌名顯示。
+    expect(upstream.requests[0]?.body).not.toContain(derived);
   });
 
   it("一直 524 就停在上限（3 次）並回 UPSTREAM_UNAVAILABLE", async () => {

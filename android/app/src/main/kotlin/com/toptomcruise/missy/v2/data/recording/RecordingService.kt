@@ -34,19 +34,23 @@ class RecordingService : Service() {
     private val container: AppContainer get() = (application as com.toptomcruise.missy.v2.MissyApp).container
     private val stopRequested = MutableStateFlow(false)
     private var captureThread: Thread? = null
-    private var recorder: SegmentRecorder? = null
-    private var audioRecord: AudioRecord? = null
+    // capture thread 與 main thread（AudioRecordingCallback／onDestroy）都會碰這些欄位：
+    // 用 @Volatile 保證看得到最新值，避免 silencedSince 之類的狀態卡在舊快照。
+    @Volatile private var recorder: SegmentRecorder? = null
+    @Volatile private var audioRecord: AudioRecord? = null
     private var audioManager: AudioManager? = null
     private var recordingCallback: AudioManager.AudioRecordingCallback? = null
-    private var silencedSince: Long? = null
-    private var autoStopAt = 0L
-    private var startedAt = 0L
-    private var recordingId = ""
-    private var workspaceId = ""
+    @Volatile private var silencedSince: Long? = null
+    @Volatile private var autoStopAt = 0L
+    @Volatile private var startedAt = 0L
+    @Volatile private var recordingId = ""
+    @Volatile private var workspaceId = ""
     private var meetingId = ""
     private var brandId = ""
     private var consentVersion = 0
     private val recentLevels = ArrayDeque<Float>()
+    // ArrayDeque 只能在 capture thread 改；main thread 讀這份不可變快照，避免同時走訪。
+    @Volatile private var levelsSnapshot: List<Float> = emptyList()
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -164,6 +168,8 @@ class RecordingService : Service() {
         }
         this.recorder = recorder
         recorder.start(recordingId, firstIndex)
+        // 從狀態開放這一場的 publish；B4 沿用同一個 recordingId 時也會重新開放。
+        RecordingRuntime.begin(recordingId)
         captureThread = Thread({ captureLoop() }, "missy-capture").also { it.start() }
         registerSilenceMonitor()
     }
@@ -198,6 +204,7 @@ class RecordingService : Service() {
                 recorder?.write(buffer, 0, read)
                 recentLevels.addLast(level(buffer, read))
                 if (recentLevels.size > RecordingRuntime.LEVEL_BARS) recentLevels.removeFirst()
+                levelsSnapshot = recentLevels.toList()
                 publishLive(recentLevels.lastOrNull() ?: 0f)
             }
         } catch (failure: Throwable) {
@@ -232,12 +239,13 @@ class RecordingService : Service() {
                 elapsedMs = elapsed,
                 segmentsSaved = recorder?.segmentsSaved ?: 0,
                 silencedSinceMs = silencedSince,
-                levels = recentLevels.toList(),
+                levels = levelsSnapshot,
                 autoStopAtMs = autoStopAt,
             ),
         )
     }
 
+    @Synchronized
     private fun finishRecording(interrupted: Boolean) {
         val recorder = this.recorder ?: return
         this.recorder = null
@@ -251,7 +259,9 @@ class RecordingService : Service() {
             interruptedAt = if (interrupted) System.currentTimeMillis() else null,
         )
         unregisterSilenceMonitor()
-        RecordingRuntime.clear()
+        // 從狀態擋掉遲到的 AudioRecordingCallback：同一場結束後 publish 一律被拒絕，
+        // 直到下一場（或 B4 接著錄同一場）呼叫 begin。
+        RecordingRuntime.end(recordingId)
         RecorderState.capturing = false
         if (!interrupted) {
             // B3／C1：停止後才排上傳；任何網路（含行動網路）都自動送出。

@@ -16,6 +16,7 @@ import com.toptomcruise.missy.v2.data.net.DeviceIdProvider
 import com.toptomcruise.missy.v2.data.net.TokenProvider
 import com.toptomcruise.missy.v2.data.platform.Connectivity
 import com.toptomcruise.missy.v2.data.platform.DraftNotifier
+import com.toptomcruise.missy.v2.data.recording.RecordingRecovery
 import com.toptomcruise.missy.v2.data.state.MissyRepository
 import com.toptomcruise.missy.v2.data.time.Clock
 import com.toptomcruise.missy.v2.data.upload.ProcessingCoordinator
@@ -66,6 +67,17 @@ class AppContainer(context: Context) {
         )
     }
     val repository: MissyRepository by lazy {
-        MissyRepository(vault, draftEditor, processing, clock, appContext, connectivity, sessionStore, auth, scope)
+        MissyRepository(
+            vault = vault,
+            editor = draftEditor,
+            processor = processing,
+            clock = clock,
+            appContext = appContext,
+            connectivity = connectivity,
+            sessionStore = sessionStore,
+            auth = auth,
+            recovery = RecordingRecovery(appContext.filesDir, vault),
+            scope = scope,
+        )
     }
 }

@@ -72,6 +72,15 @@ export function draftIdFor(recordingId: RecordingId): DraftId {
   return DraftId.trust(`draft_${recordingId.slice("rec_".length)}`);
 }
 
+/**
+ * 未指定品牌（brandId 缺欄位或空字串）時，用錄音派生一個穩定品牌鍵。
+ * 每場錄音各自一個：suppression 與品牌事實都以 brand_id 為鍵，共用會讓 A 場的
+ * 事實與「不用再問」跑到 B 場。這個值只是儲存鍵，不進 LLM prompt，也不當品牌名顯示。
+ */
+export function brandIdFor(recordingId: RecordingId): BrandId {
+  return BrandId.trust(`brand_${recordingId.slice("rec_".length)}`);
+}
+
 export function pendingIdFor(draftId: DraftId, questionKey: string): PendingId {
   return PendingId.trust(`pending_${draftId.slice("draft_".length)}_${questionKey}`);
 }

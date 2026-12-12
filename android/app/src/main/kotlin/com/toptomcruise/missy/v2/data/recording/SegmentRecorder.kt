@@ -24,7 +24,7 @@ class SegmentRecorder(
     private val onSegmentClosed: (SegmentFile) -> Unit,
 ) {
     private var recordingId: String = ""
-    private var index = 0
+    @Volatile private var index = 0
     private var frames = 0L
     private var segmentFrames = 0L
     private var writer: WavSegmentWriter? = null
@@ -32,13 +32,16 @@ class SegmentRecorder(
 
     val segmentsSaved: Int get() = index
 
+    @Synchronized
     fun start(recordingId: String, firstIndex: Int = 0) {
         this.recordingId = recordingId
-        index = firstIndex
         directory.mkdirs()
+        // B4 接著錄：即使呼叫端沿用舊的 firstIndex，也不能蓋掉磁碟上已救回的分段。
+        index = maxOf(firstIndex, nextFreeIndex())
         openSegment()
     }
 
+    @Synchronized
     fun write(samples: ShortArray, offset: Int, count: Int) {
         if (count <= 0 || closed) return
         var remaining = count
@@ -57,6 +60,7 @@ class SegmentRecorder(
     }
 
     /** 停止錄音；最後一段不補滿，回傳它（若不足一個緩衝大小仍保留，避免丟掉尾段）。 */
+    @Synchronized
     fun finish() {
         if (closed) return
         closed = true
@@ -85,7 +89,7 @@ class SegmentRecorder(
                     startMs = startMs,
                     endMs = startMs + durationMs,
                     file = current.file,
-                    digest = "sha256:" + sha256(current.file),
+                    digest = segmentDigest(current.file),
                     durationMs = durationMs,
                 ),
             )
@@ -94,21 +98,33 @@ class SegmentRecorder(
         if (complete) openSegment()
     }
 
-    private fun sha256(file: File): String {
-        val digest = MessageDigest.getInstance("SHA-256")
-        file.inputStream().use { input ->
-            val buffer = ByteArray(64 * 1024)
-            while (true) {
-                val read = input.read(buffer)
-                if (read <= 0) break
-                digest.update(buffer, 0, read)
-            }
-        }
-        return digest.digest().joinToString("") { "%02x".format(it) }
+    /** 磁碟上已存在的段號之後才算空位：恢復後接著錄不能覆寫還沒登記的檔案。 */
+    private fun nextFreeIndex(): Int {
+        val maxOnDisk = directory.listFiles()
+            ?.mapNotNull { file -> WAV_NAME.matchEntire(file.name)?.groupValues?.get(1)?.toIntOrNull() }
+            ?.maxOrNull()
+            ?: -1
+        return maxOnDisk + 1
     }
 
     companion object {
         /** v0 的錄音檔名格式是 missy-<recordingId>；這裡多一層目錄，清理時整場刪。 */
         fun directoryFor(base: File, recordingId: String): File = File(File(base, "recordings"), recordingId)
+
+        private val WAV_NAME = Regex("""(\d{5})\.wav""")
     }
+}
+
+/** 分段檔的 x-local-digest；恢復與正常關檔用同一個算法。 */
+internal fun segmentDigest(file: File): String {
+    val digest = MessageDigest.getInstance("SHA-256")
+    file.inputStream().use { input ->
+        val buffer = ByteArray(64 * 1024)
+        while (true) {
+            val read = input.read(buffer)
+            if (read <= 0) break
+            digest.update(buffer, 0, read)
+        }
+    }
+    return "sha256:" + digest.digest().joinToString("") { "%02x".format(it) }
 }

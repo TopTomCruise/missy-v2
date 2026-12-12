@@ -8,6 +8,7 @@ import {
   call,
   createDraft,
   makeApp,
+  pendingByKey,
   resetGlobalUsage,
   storageContains,
   tokenFor,
@@ -160,6 +161,118 @@ describe("會後草稿", () => {
     expect(replay.body.draftId).toBe(first.draftId);
     expect(replay.body.revision).toBe(first.revision);
     expect(replay.body.summary.conclusion).toBe(first.summary.conclusion);
+  });
+
+  it("沒有指定品牌是合法狀態：空與缺欄位都建立草稿，品牌 id 由錄音派生且重試不變", async () => {
+    const workspace = uniqueWorkspace();
+    const app = makeApp();
+    const token = await tokenFor(workspace);
+    const missing = await call<DraftJson>(app, "POST", "/v1/recordings/rec_unspecified_a/draft", {
+      token,
+      json: { transcript: "林經理：總部這邊就能簽。", durationMs: 60_000, segmentCount: 1 },
+    });
+
+    expect(missing.status).toBe(201);
+    expect(missing.body.draftId).toBe("draft_unspecified_a");
+
+    // 同一場重試（明確送空字串）拿到同一份草稿，派生品牌 id 也一樣。
+    const replay = await call<DraftJson>(app, "POST", "/v1/recordings/rec_unspecified_a/draft", {
+      token,
+      json: { brandId: "", transcript: "重試的逐字稿", durationMs: 60_000, segmentCount: 1 },
+    });
+    expect(replay.status).toBe(200);
+    expect(replay.body.draftId).toBe(missing.body.draftId);
+
+    const pending = pendingByKey(missing.body, "budget_owner");
+    const answer = await call(app, "POST", `/v1/pending/${pending.pendingId}/answers`, {
+      token,
+      json: {
+        mutation: {
+          workspace_id: workspace,
+          client_mutation_id: "cm_unspecified_fact",
+          entity_id: pending.pendingId,
+          base_revision: pending.revision,
+        },
+        pending_id: pending.pendingId,
+        kind: "PENDING_ANSWER_KIND_TEXT",
+        text: "林經理說由總部營運長核准",
+      },
+    });
+    expect(answer.status).toBe(200);
+
+    const after = await call<DraftJson>(app, "GET", `/v1/drafts/${missing.body.draftId}`, { token });
+    expect(after.body.brandFacts).toHaveLength(1);
+    expect(after.body.brandFacts[0]?.brandId).toBe("brand_unspecified_a");
+  });
+
+  it("非空但格式錯誤的 brandId 仍回 400", async () => {
+    const app = makeApp();
+    const token = await tokenFor(uniqueWorkspace());
+    const result = await call<{ error: { code: string } }>(app, "POST", `/v1/recordings/${RECORDING}/draft`, {
+      token,
+      json: { brandId: "not_a_brand", transcript: "逐字稿", durationMs: 1, segmentCount: 1 },
+    });
+
+    expect(result.status).toBe(400);
+    expect(result.body.error.code).toBe("bad_request");
+  });
+
+  it("兩場未指定品牌的錄音，抑制與品牌事實互不影響", async () => {
+    const workspace = uniqueWorkspace();
+    const app = makeApp();
+    const token = await tokenFor(workspace);
+    const first = await call<DraftJson>(app, "POST", "/v1/recordings/rec_unspecified_a/draft", {
+      token,
+      json: { transcript: "第一場逐字稿", durationMs: 60_000, segmentCount: 1 },
+    });
+    expect(first.status).toBe(201);
+    const budget = pendingByKey(first.body, "budget_owner");
+    const never = await call(app, "POST", `/v1/pending/${budget.pendingId}/answers`, {
+      token,
+      json: {
+        mutation: {
+          workspace_id: workspace,
+          client_mutation_id: "cm_unspecified_never",
+          entity_id: budget.pendingId,
+          base_revision: budget.revision,
+        },
+        pending_id: budget.pendingId,
+        kind: "PENDING_ANSWER_KIND_NEVER_ASK_AGAIN",
+      },
+    });
+    expect(never.status).toBe(200);
+
+    // 另一場未指定品牌的錄音仍要問同一題：抑制鍵是各自派生的 brand_id，不是共用「未指定」。
+    const second = await call<DraftJson>(app, "POST", "/v1/recordings/rec_unspecified_b/draft", {
+      token,
+      json: { brandId: "", transcript: "第二場逐字稿", durationMs: 60_000, segmentCount: 1 },
+    });
+    expect(second.status).toBe(201);
+    expect(second.body.pending.map((item) => item.questionKey)).toContain("budget_owner");
+
+    const quant = pendingByKey(second.body, "quant_target");
+    const answered = await call(app, "POST", `/v1/pending/${quant.pendingId}/answers`, {
+      token,
+      json: {
+        mutation: {
+          workspace_id: workspace,
+          client_mutation_id: "cm_unspecified_second_fact",
+          entity_id: quant.pendingId,
+          base_revision: quant.revision,
+        },
+        pending_id: quant.pendingId,
+        kind: "PENDING_ANSWER_KIND_TEXT",
+        text: "第二場才有的品牌事實",
+      },
+    });
+    expect(answered.status).toBe(200);
+
+    const firstAfter = await call<DraftJson>(app, "GET", `/v1/drafts/${first.body.draftId}`, { token });
+    expect(firstAfter.body.brandFacts ?? []).toEqual([]);
+    const secondAfter = await call<DraftJson>(app, "GET", `/v1/drafts/${second.body.draftId}`, { token });
+    expect(secondAfter.body.brandFacts).toHaveLength(1);
+    expect(secondAfter.body.brandFacts[0]?.brandId).toBe("brand_unspecified_b");
+    expect(secondAfter.body.brandFacts[0]?.text).toBe("第二場才有的品牌事實");
   });
 
   it("LLM 失敗回 502 且不留半份草稿", async () => {

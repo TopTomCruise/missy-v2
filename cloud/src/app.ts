@@ -21,6 +21,7 @@ import {
   LetterId,
   RecordingId,
   WorkspaceId,
+  brandIdFor,
   isSafeIdPart,
   mintTraceId,
   type TraceId,
@@ -442,7 +443,13 @@ export function createApp(overrides: Partial<AppDeps> = {}): Hono<AppEnv> {
     if (!recordingId) throw ApiError.badRequest("recording_id 格式不正確");
     if (!ctx.deviceId) throw ApiError.badRequest("session token 少了裝置 id（原錄音手機）");
     const body = (await c.req.json()) as Record<string, unknown>;
-    const brandId = BrandId.parse(body["brandId"] ?? body["brand_id"]);
+    // 品牌可以還沒指定（例如沒有行事曆也沒有品牌清單）：缺欄位或空字串都算未指定，
+    // 用錄音派生的穩定品牌鍵；每場錄音各自一個，重試得到同一個值。
+    const rawBrandId = body["brandId"] ?? body["brand_id"];
+    const brandId =
+      rawBrandId === undefined || rawBrandId === null || rawBrandId === ""
+        ? brandIdFor(recordingId)
+        : BrandId.parse(rawBrandId);
     if (!brandId) throw ApiError.badRequest("brandId 格式不正確");
     const transcript = body["transcript"];
     if (typeof transcript !== "string" || transcript.trim().length === 0) throw ApiError.badRequest("缺少逐字稿");

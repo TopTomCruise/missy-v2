@@ -30,6 +30,7 @@ import com.toptomcruise.missy.v2.data.draft.DraftEditor
 import com.toptomcruise.missy.v2.data.net.ProtoJson
 import com.toptomcruise.missy.v2.data.platform.Connectivity
 import com.toptomcruise.missy.v2.data.recording.RecorderState
+import com.toptomcruise.missy.v2.data.recording.RecordingRecovery
 import com.toptomcruise.missy.v2.data.recording.RecordingRuntime
 import com.toptomcruise.missy.v2.data.recording.RecordingService
 import com.toptomcruise.missy.v2.data.time.Clock
@@ -38,6 +39,7 @@ import com.toptomcruise.missy.v2.data.upload.ProcessingScheduler
 import com.toptomcruise.missy.v2.readAtOrNull
 import com.toptomcruise.missy.v2.timeRange
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -45,7 +47,10 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.flow.onStart
@@ -66,6 +71,7 @@ class MissyRepository(
     private val connectivity: Connectivity,
     private val sessionStore: SessionStore,
     private val auth: AuthRepository,
+    private val recovery: RecordingRecovery,
     private val scope: CoroutineScope,
 ) {
     private val online = connectivity.online.stateIn(scope, SharingStarted.WhileSubscribed(5_000), connectivity.isOnlineNow())
@@ -87,7 +93,14 @@ class MissyRepository(
     }.stateIn(scope, SharingStarted.WhileSubscribed(5_000), null)
 
     /** A1／A4／B4／C8／D1：首頁看到的下一場、中斷場次、整理進度與草稿合併卡。 */
-    fun home(): Flow<HomeUi> = vault.latestSessionFlow().flatMapLatest { session ->
+    fun home(): Flow<HomeUi> = flow {
+        // App 啟動（或回到首頁）時先補登記被殺前已寫到磁碟、但沒進資料庫的分段，
+        // 這樣 B4 的「已存好 N 分」與接著錄的段號都看得到它們。
+        recovery.recoverInterrupted()
+        emitAll(homeSnapshots())
+    }.flowOn(Dispatchers.IO)
+
+    private fun homeSnapshots(): Flow<HomeUi> = vault.latestSessionFlow().flatMapLatest { session ->
         val detail = if (session == null) {
             flowOf(Unit)
         } else {
@@ -173,12 +186,15 @@ class MissyRepository(
 
     /** B4：中斷後選「接著錄」；同一場沿用 recordingId，段落接在後面。 */
     fun resumeRecording(recordingId: String) {
+        // 先把被殺前寫到磁碟的分段補登記，再讓 Service 從已登記的最大段號之後開始。
+        recovery.recover(recordingId)
         val session = vault.session(recordingId) ?: return
         RecordingService.start(appContext, recordingId, session.workspace_id, session.meeting_id, session.brand_id, session.consent_version.toInt())
     }
 
     /** B4：中斷後選「用這段整理」：把未結束場次收尾，排上傳。 */
     fun finishInterrupted(recordingId: String) {
+        recovery.recover(recordingId)
         val session = vault.session(recordingId) ?: return
         val segments = vault.segments(recordingId)
         val duration = segments.maxOfOrNull { it.end_ms } ?: 0
