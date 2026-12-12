@@ -1492,15 +1492,20 @@ export class WorkspaceDO extends DurableObject<Env> {
 
 /** 整封內文：段落之間空一行。跟 `applyBodyEdit` 互逆，手機端 `LetterBody` 用同一條規則。 */
 export function letterBodyText(paragraphs: readonly LetterParagraph[]): string {
-  return paragraphs.map((paragraph) => paragraph.text).join("\n\n");
+  return paragraphs
+    .map((paragraph) => paragraph.text)
+    .filter((value) => value.trim().length > 0)
+    .join("\n\n");
 }
 
 /** 把整欄 BODY 的修改換成段落（空行才分段，待查引用跟著段落走）；`paragraphIndex = 0` 代表整欄，> 0 只改那一段並保留它的待查引用。 */
 export function applyBodyEdit(paragraphs: readonly LetterParagraph[], textValue: string, paragraphIndex: number): LetterParagraph[] {
   if (paragraphIndex === 0) {
+    // 舊資料的空段落不算一段，待查引用才對得到原本那一段。
+    const current = paragraphs.filter((item) => item.text.trim().length > 0);
     const texts = textValue.trim().length === 0 ? [] : textValue.trim().split(/\n[ \t]*\n\s*/);
     return texts.map((value, index) => {
-      const source = texts.length === paragraphs.length ? paragraphs[index] : paragraphs.find((item) => item.text === value);
+      const source = texts.length === current.length ? current[index] : current.find((item) => item.text === value);
       return create(LetterParagraphSchema, { text: value, pendingId: source?.pendingId ?? "" });
     });
   }

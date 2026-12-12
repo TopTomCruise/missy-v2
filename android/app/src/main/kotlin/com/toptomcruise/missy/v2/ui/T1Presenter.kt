@@ -911,7 +911,14 @@ class T1Presenter(
         cc = letter.ccList,
         bcc = letter.bccList,
         subject = letter.subject,
-        paragraphs = letter.paragraphsList.map { ParagraphView(it.text, it.pendingId.takeIf { id -> id.isNotEmpty() }) },
+        paragraphs = letter.paragraphsList.mapNotNull { paragraph ->
+            val pendingId = paragraph.pendingId.takeIf { it.isNotEmpty() }
+            if (paragraph.text.isBlank() && pendingId == null) {
+                null
+            } else {
+                ParagraphView(paragraph.text, pendingId)
+            }
+        },
         attachments = letter.attachmentsList.filter { it.state.name != "ATTACHMENT_STATE_REMOVED_BY_HUMAN" }
             .map { AttachmentView(it.attachmentId, it.fileName, T1Format.size(it.sizeBytes)) },
         revision = letter.revision,

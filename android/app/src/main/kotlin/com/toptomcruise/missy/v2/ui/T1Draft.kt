@@ -82,7 +82,7 @@ class DraftSession(ui: T1Ui) {
         when {
             ui.stateId == T1StateId.D13 || ui.stateId == T1StateId.D13F || ui.stateId == T1StateId.D13N -> DraftTab.Meddic
             ui.stateId in setOf(T1StateId.D5, T1StateId.D5H, T1StateId.D5L, T1StateId.D5O, T1StateId.D5Q, T1StateId.D5R, T1StateId.D5A, T1StateId.D5M, T1StateId.D5X, T1StateId.D6) -> DraftTab.Todo
-            ui.stateId in setOf(T1StateId.D7, T1StateId.D7E, T1StateId.D7A, T1StateId.D7L, T1StateId.D8, T1StateId.D9, T1StateId.D10, T1StateId.D7R, T1StateId.D14, T1StateId.D15, T1StateId.D16, T1StateId.D17, T1StateId.D18) -> DraftTab.Mail
+            ui.stateId in setOf(T1StateId.D7, T1StateId.D7G, T1StateId.D7E, T1StateId.D7A, T1StateId.D7L, T1StateId.D8, T1StateId.D9, T1StateId.D10, T1StateId.D7R, T1StateId.D14, T1StateId.D15, T1StateId.D16, T1StateId.D17, T1StateId.D18) -> DraftTab.Mail
             ui.stateId in setOf(T1StateId.D11, T1StateId.D11T, T1StateId.D11G, T1StateId.D11W, T1StateId.D11A, T1StateId.D11V, T1StateId.D11F, T1StateId.D11E, T1StateId.D11S, T1StateId.D11N, T1StateId.D11P, T1StateId.D11Q, T1StateId.D11D) -> DraftTab.Transcript
             else -> ui.tab
         },
@@ -591,8 +591,9 @@ private fun SummaryTab(ui: T1Ui, draft: DraftView, session: DraftSession, action
             .padding(horizontal = MissySpacing.x16),
     ) {
         draft.summary.points.forEach { point ->
-            Column(Modifier.padding(vertical = MissySpacing.x12)) {
-                Body(point.text)
+            if (point.text.isBlank() && point.pendingId == null && point.timecode == null) return@forEach
+            Column(Modifier.padding(vertical = MissySpacing.x4)) {
+                if (point.text.isNotBlank()) Body(point.text)
                 point.pendingId?.let { pendingId ->
                     val pending = draft.pending.firstOrNull { it.id == pendingId }
                     if (pending != null) {
@@ -723,7 +724,7 @@ private fun MeddicTab(ui: T1Ui, draft: DraftView, session: DraftSession, actions
                         session.sheet = SheetKind.More
                     })
                 }
-                Body(facet.point)
+                if (facet.point.isNotBlank()) Body(facet.point)
                 Row(horizontalArrangement = Arrangement.spacedBy(MissySpacing.x4)) {
                     facet.timecodes.forEachIndexed { index, stamp ->
                         TimecodeChip(stamp) { openSource(facet.sourceRefs.getOrNull(index), stamp, facet.point, draft, session, actions) }
