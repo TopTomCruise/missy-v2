@@ -151,12 +151,12 @@ export const DRAFT_SYSTEM = `你是 Missy，B2B 業務的會後助理。讀完�
 
 要整理的東西：
 - 摘要：一句結論，加上業務會想回頭看的重點。
-- 待辦：業務這邊答應要做、或必須主動跟進的事。客戶自己要做的事不是業務的待辦。一件事一張，對同一件事的補充併在一起。due 是業務要完成這件事的期限，不是會議或活動發生的時間。quickReplies 是改期限時可直接點的短選項，每個 12 字以內。
+- 待辦：業務這邊答應要做、或必須主動跟進的事。客戶自己要做的事不是業務的待辦。一件事一張，對同一件事的補充併在一起。text 只寫要做的事，期限放 due，不要在文字裡解釋日期怎麼算。due 是業務要完成這件事的期限，不是會議或活動發生的時間。quickReplies 是改期限時可直接點的短選項，每個 12 字以內。
 - 信稿：一封會後 email，確認共識與下一步；語氣自然、簡短、可以直接寄。另給一則更短的 LINE。信裡只寫會議裡有依據的事，沒有依據的不要承諾；內部的事（例如還不能公開的資訊、對客戶的評估）不要寫進信裡。
 - MEDDIC：M 量化指標、E 經濟決策者、D1 決策標準、D2 決策流程、I 痛點、C 內部推手。有原話支持的寫 evidence；會影響推進、但這場沒講清楚的寫 pending，並連到一題待查。
 - 待查：業務需要知道、但逐字稿沒有答案或說得含糊的事。只問真正影響成交或交付的，最重要的排前面；逐字稿已經有答案的不要問。
 
-依據用行號表示：lines 填支持這句話的行號。沒有單一依據就給空陣列，不要湊。
+依據用行號表示：lines 填支持這句話的行號，最直接講出這件事的那一行放第一個（是回答，不是提問）。沒有單一依據就給空陣列，不要湊。
 日期依會議當天換算；只說得出大概時間（例如「一月初」）就把 due 留 null，原話寫進文字裡。
 
 只輸出一個 JSON 物件：
@@ -304,8 +304,13 @@ export function sourceRefsFromLineNumbers(value: unknown, lines: readonly DraftT
   return refs;
 }
 
+/** 畫面只放得下一個來源時，用模型排最前面的那一行；照時間取最早的常常只拿到提問，看不到答案。 */
 function firstRef(value: unknown, lines: readonly DraftTranscriptLine[]): PlanSourceRef | undefined {
-  return sourceRefsFromLineNumbers(value, lines)[0];
+  for (const item of asArray(value) ?? []) {
+    const ref = sourceRefsFromLineNumbers([item], lines)[0];
+    if (ref !== undefined) return ref;
+  }
+  return undefined;
 }
 
 function daysInMonth(year: number, month: number): number {
