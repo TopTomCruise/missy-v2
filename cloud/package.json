@@ -8,6 +8,7 @@
     "test": "vitest run",
     "verify:oracle": "vitest run --config vitest.oracle.config.ts",
     "dev": "cf dev",
+    "dev:integration": "vite --config vite.integration.config.mts",
     "build:staging": "cf build --mode staging",
     "deploy:staging": "cf deploy --mode staging"
   },

@@ -1,0 +1,344 @@
+package com.toptomcruise.missy.v2.data
+
+import app.cash.sqldelight.driver.jdbc.sqlite.JdbcSqliteDriver
+import com.toptomcruise.missy.v2.Draft
+import com.toptomcruise.missy.v2.PendingAnswer
+import com.toptomcruise.missy.v2.PendingAnswerKind
+import com.toptomcruise.missy.v2.PendingStatus
+import com.toptomcruise.missy.v2.ReceiptStatus
+import com.toptomcruise.missy.v2.TodoActionKind
+import com.toptomcruise.missy.v2.TodoState
+import com.toptomcruise.missy.v2.data.db.MissyDatabase
+import com.toptomcruise.missy.v2.data.db.Vault
+import com.toptomcruise.missy.v2.data.domain.ConfirmableStatement
+import com.toptomcruise.missy.v2.data.draft.DraftEditor
+import com.toptomcruise.missy.v2.data.draft.MutationKind
+import com.toptomcruise.missy.v2.data.draft.MutationRejection
+import com.toptomcruise.missy.v2.data.draft.MutationSender
+import com.toptomcruise.missy.v2.data.draft.MutationStatus
+import com.toptomcruise.missy.v2.data.draft.Mutations
+import com.toptomcruise.missy.v2.data.draft.PendingMutation
+import com.toptomcruise.missy.v2.data.net.ApiClient
+import com.toptomcruise.missy.v2.data.net.ApiException
+import com.toptomcruise.missy.v2.data.net.DeviceIdProvider
+import com.toptomcruise.missy.v2.data.net.ProtoJson
+import com.toptomcruise.missy.v2.data.net.TokenProvider
+import com.toptomcruise.missy.v2.data.state.MutationSync
+import com.toptomcruise.missy.v2.data.state.MutationSyncState
+import com.toptomcruise.missy.v2.transcriptSegment
+import kotlinx.coroutines.runBlocking
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertNotNull
+import org.junit.jupiter.api.Assertions.assertNull
+import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.Assumptions.assumeTrue
+import org.junit.jupiter.api.BeforeEach
+import org.junit.jupiter.api.Test
+import java.io.File
+import java.nio.file.Files
+import java.util.UUID
+
+/**
+ * D：跨端整合測試（真的是 ApiClient ＋ Vault ＋ MutationSender，對本機 Worker 跑 HTTP）。
+ *
+ * 預設略過。先啟動本機 Worker（假的 STT／LLM、自編測試密鑰、跑 8797）：
+ *
+ * ```
+ * cd cloud && npm run dev:integration
+ * ```
+ *
+ * 再帶位址跑這一個測試：
+ *
+ * ```
+ * android\gradlew.bat -p android :app:testDebugUnitTest --tests "*LocalCloudIntegrationTest*" -Dmissy.localCloudUrl=http://localhost:8797
+ * ```
+ *
+ * （也可以設環境變數 MISSY_LOCAL_CLOUD_URL；8787 是本機開發用，不要指過去。）
+ */
+class LocalCloudIntegrationTest {
+    @BeforeEach
+    fun requireLocalWorker() {
+        assumeTrue(!BASE_URL.isNullOrBlank()) {
+            "跨端整合測試預設略過：先 cd cloud && npm run dev:integration，再帶 -Dmissy.localCloudUrl=http://localhost:8797"
+        }
+    }
+
+    @Test
+    fun `確認一句後雲端事實等於那一句，重開 Vault 仍在`() {
+        val session = newSession()
+        try {
+            val budget = session.pendingByKey("budget_owner")
+            val statement = ConfirmableStatement.of(session.draft, budget.pendingId)
+            assertNotNull(statement, "假 LLM 的預算題有具來源依據的摘要重點")
+            // 另外兩題沒有可確認的陳述：畫面不該自己推。
+            assertNull(ConfirmableStatement.of(session.draft, session.pendingByKey("quant_target").pendingId))
+            assertNull(ConfirmableStatement.of(session.draft, session.pendingByKey("decision_process").pendingId))
+
+            val id = session.editor.confirmPending(budget.pendingId)
+            assertNotNull(id)
+            val result = runBlocking { session.sender.flush() }
+            assertEquals(1, result.sent)
+            assertEquals(0, result.pending)
+
+            val expected = statement!!
+            assertEquals(listOf(budget.pendingId to expected), session.serverFacts())
+            assertEquals(PendingStatus.PENDING_STATUS_ANSWERED, session.serverPending(budget.pendingId).status)
+
+            // 重建 Vault 連線（App 重開）：本機答案與回執都還在。
+            val (reopened, driver) = session.reopen()
+            try {
+                assertEquals(expected, reopened.pendingRow(budget.pendingId)!!.local_answer)
+                assertEquals(PendingStatus.PENDING_STATUS_ANSWERED.name, reopened.pendingRow(budget.pendingId)!!.status)
+                assertNotNull(reopened.receipt(id!!))
+            } finally {
+                driver.close()
+            }
+            assertEquals(listOf(budget.pendingId to expected), session.serverFacts())
+        } finally {
+            session.close()
+        }
+    }
+
+    @Test
+    fun `空白被擋：本機不進佇列，伺服器也拒絕空白事實`() {
+        val session = newSession()
+        try {
+            val budget = session.pendingByKey("budget_owner")
+            assertNull(session.editor.answerPending(budget.pendingId, PendingAnswerKind.PENDING_ANSWER_KIND_CONFIRM, "   "))
+            assertTrue(session.vault.mutations().isEmpty())
+            assertEquals(PendingStatus.PENDING_STATUS_OPEN.name, session.vault.pendingRow(budget.pendingId)!!.status)
+
+            // 繞過手機直接打伺服器：空白 CONFIRM 是 400，也不會留下事實。
+            val blank = Mutations.pendingAnswer(
+                Mutations.ref(session.workspace, "cm_it_blank_${session.suffix}", budget.pendingId, budget.revision),
+                budget.pendingId,
+                PendingAnswerKind.PENDING_ANSWER_KIND_CONFIRM,
+                "",
+            )
+            val refused = runCatching {
+                runBlocking { session.api.sendMutation(session.pendingMutation(budget.pendingId, blank, budget.revision)) }
+            }.exceptionOrNull()
+            assertTrue(refused is ApiException, "伺服器要明確拒絕空白事實")
+            refused as ApiException
+            assertEquals(400, refused.status)
+            assertEquals("bad_request", refused.code)
+            assertTrue(session.serverFacts().isEmpty())
+        } finally {
+            session.close()
+        }
+    }
+
+    @Test
+    fun `同一筆回應遺失後重送只有一筆事實`() {
+        val session = newSession()
+        try {
+            val target = session.pendingByKey("decision_process")
+            val text = "由資訊部副總簽核"
+            val id = session.editor.answerPending(target.pendingId, PendingAnswerKind.PENDING_ANSWER_KIND_TEXT, text)!!
+            val mutation = session.vault.mutation(id)!!
+
+            // 伺服器已套用，但回應在網路途中遺失（手機沒拿到回執、佇列沒刪）。
+            val applied = runBlocking { session.api.sendMutation(mutation) }
+            assertEquals(ReceiptStatus.RECEIPT_STATUS_APPLIED, applied.status)
+            assertEquals(MutationStatus.PENDING, session.vault.mutation(id)!!.status)
+
+            // 重送同一個 client_mutation_id：伺服器回同一張回執，版本不再前進。
+            val result = runBlocking { session.sender.flush() }
+            assertEquals(1, result.sent)
+            assertTrue(session.vault.mutations().isEmpty())
+            assertEquals(listOf(target.pendingId to text), session.serverFacts().filter { it.first == target.pendingId })
+        } finally {
+            session.close()
+        }
+    }
+
+    @Test
+    fun `衝突後輸入還在，重送用最新版本送達`() {
+        val session = newSession()
+        try {
+            val target = session.pendingByKey("decision_process")
+            val mine = "我補的內容"
+            val id = session.editor.answerPending(target.pendingId, PendingAnswerKind.PENDING_ANSWER_KIND_TEXT, mine)!!
+
+            // 另一支手機先用同一版本補了這題。
+            val theirs = Mutations.pendingAnswer(
+                Mutations.ref(session.workspace, "cm_it_other_${session.suffix}", target.pendingId, target.revision),
+                target.pendingId,
+                PendingAnswerKind.PENDING_ANSWER_KIND_TEXT,
+                "別人先補的",
+            )
+            val other = runBlocking {
+                session.api.sendMutation(session.pendingMutation(target.pendingId, theirs, target.revision))
+            }
+            assertEquals(ReceiptStatus.RECEIPT_STATUS_APPLIED, other.status)
+
+            // 手機送出 → 版本衝突：留著使用者的字，標成被拒絕（不自動重送）。
+            val result = runBlocking { session.sender.flush() }
+            assertEquals(0, result.sent)
+            val rejected = session.vault.mutation(id)!!
+            assertEquals(MutationStatus.REJECTED, rejected.status)
+            assertEquals(MutationRejection.CODE_CONFLICT, rejected.lastError)
+            assertEquals(mine, session.vault.pendingRow(target.pendingId)!!.local_answer)
+            val sync = MutationSync.of(session.vault.mutationsForEntity(target.pendingId))
+            assertEquals(MutationSyncState.REJECTED, sync.state)
+            assertEquals(MutationRejection.VERSION_CONFLICT, sync.rejection)
+
+            // App 重開後被拒絕的狀態還在，版本已對到伺服器最新。
+            val (reopened, driver) = session.reopen()
+            try {
+                assertEquals(MutationStatus.REJECTED, reopened.mutation(id)!!.status)
+                assertEquals(mine, reopened.pendingRow(target.pendingId)!!.local_answer)
+                assertEquals(other.revision, reopened.pendingRow(target.pendingId)!!.revision)
+            } finally {
+                driver.close()
+            }
+
+            // 用新內容再送一次：新的 id、以伺服器最新版本為基礎。
+            val retried = session.editor.retry(id)!!
+            assertTrue(retried != id)
+            assertEquals(1, runBlocking { session.sender.flush() }.sent)
+            assertEquals(listOf(target.pendingId to mine), session.serverFacts().filter { it.first == target.pendingId })
+            assertEquals(PendingStatus.PENDING_STATUS_ANSWERED, session.serverPending(target.pendingId).status)
+        } finally {
+            session.close()
+        }
+    }
+
+    @Test
+    fun `伺服器明確拒絕 4xx 時輸入留著，可以放棄回到雲端版本`() {
+        val session = newSession()
+        try {
+            val todo = session.draft.todosList.first()
+            // TODO_ACTION_KIND_REPLY 是 T2；伺服器回 422（4xx），手機不能把使用者的字刪掉。
+            val id = session.editor.todoAction(
+                todo.todoId,
+                TodoActionKind.TODO_ACTION_KIND_REPLY,
+                replyText = "下週五前",
+            )!!
+            val result = runBlocking { session.sender.flush() }
+            assertEquals(0, result.sent)
+            assertEquals(0, result.pending)
+            val rejected = session.vault.mutation(id)!!
+            assertEquals(MutationStatus.REJECTED, rejected.status)
+            assertEquals("unsupported_action", rejected.lastError)
+            assertTrue(rejected.preImageJson.isNotEmpty())
+            assertEquals(
+                MutationRejection.INVALID_INPUT,
+                MutationSync.of(session.vault.mutationsForEntity(todo.todoId)).rejection,
+            )
+
+            // 放棄：回到雲端版本，佇列清空。
+            assertTrue(session.editor.discard(id))
+            assertTrue(session.vault.mutations().isEmpty())
+            assertEquals(TodoState.TODO_STATE_SUGGESTED, session.vault.todo(todo.todoId)!!.state)
+        } finally {
+            session.close()
+        }
+    }
+
+    // ---------------------------------------------------------------- 測試大廳
+
+    private class Session(
+        val workspace: String,
+        val suffix: String,
+        val api: ApiClient,
+        val vault: Vault,
+        val editor: DraftEditor,
+        val sender: MutationSender,
+        val draft: Draft,
+        private val driver: JdbcSqliteDriver,
+        private val databaseFile: File,
+    ) {
+        fun pendingByKey(key: String) = draft.pendingList.first { it.questionKey == key }
+
+        fun serverDraft(): Draft = runBlocking { api.getDraft(draft.draftId) }
+
+        fun serverFacts(): List<Pair<String, String>> = serverDraft().brandFactsList.map { it.pendingId to it.text }
+
+        fun serverPending(pendingId: String) = serverDraft().pendingList.first { it.pendingId == pendingId }
+
+        fun pendingMutation(entityId: String, body: PendingAnswer, baseRevision: Long) = PendingMutation(
+            clientMutationId = body.mutation.clientMutationId,
+            entityId = entityId,
+            kind = MutationKind.PENDING_ANSWER,
+            field = "status",
+            baseRevision = baseRevision,
+            bodyJson = ProtoJson.write(body),
+            notBefore = 0,
+            status = MutationStatus.PENDING,
+            attempts = 0,
+            lastError = null,
+            preImageJson = "{}",
+            createdAt = 0,
+        )
+
+        /** 模擬 App 重開：同一份 SQLite 檔、新的驅動與 Vault；用完由呼叫端關閉驅動。 */
+        fun reopen(): Pair<Vault, JdbcSqliteDriver> {
+            val reopenedDriver = JdbcSqliteDriver("jdbc:sqlite:${databaseFile.absolutePath}")
+            return Vault(MissyDatabase(reopenedDriver), FixedClock()) to reopenedDriver
+        }
+
+        fun close() {
+            driver.close()
+            databaseFile.parentFile?.deleteRecursively()
+        }
+    }
+
+    private fun newSession(): Session {
+        val suffix = UUID.randomUUID().toString().replace("-", "").take(12)
+        val workspace = "ws_dev_it_$suffix"
+        val device = "device_it_$suffix"
+        var token: String? = null
+        val api = ApiClient(BASE_URL!!, TokenProvider { token }, DeviceIdProvider { device })
+        token = runBlocking { api.devSession(workspace) }
+
+        val clock = FixedClock()
+        val directory = Files.createTempDirectory("missy-it").toFile()
+        val databaseFile = File(directory, "vault.db")
+        val driver = JdbcSqliteDriver("jdbc:sqlite:${databaseFile.absolutePath}")
+        MissyDatabase.Schema.create(driver).value
+        val vault = Vault(MissyDatabase(driver), clock)
+        var counter = 0
+        val editor = DraftEditor(vault, api, clock, {}) { "cm_it_${suffix}_${counter++}" }
+        val sender = MutationSender(
+            vault = vault,
+            api = api,
+            clock = clock,
+            onReceipt = { mutation, receipt -> editor.applyReceipt(mutation, receipt) },
+            onRejected = { mutation, serverRevision -> editor.onMutationRejected(mutation, serverRevision) },
+        )
+        val draft = runBlocking {
+            api.createDraft(
+                recordingId = "rec_it_$suffix",
+                brandId = "brand_it_$suffix",
+                transcript = listOf(
+                    transcriptSegment {
+                        speakerLabel = "講者 1"
+                        startMs = 0
+                        endMs = 125_000
+                        text = "你們的欄位跟我們門市不太一樣"
+                    },
+                    transcriptSegment {
+                        speakerLabel = "講者 1"
+                        startMs = 258_000
+                        endMs = 266_000
+                        text = "總部這邊就能簽"
+                    },
+                ),
+                startedAtMs = 1_765_000_000_000,
+                timezone = "Asia/Taipei",
+                durationMs = 600_000,
+                segmentCount = 2,
+                missingRanges = emptyList(),
+            )
+        }
+        vault.saveDraft(draft)
+        return Session(workspace, suffix, api, vault, editor, sender, draft, driver, databaseFile)
+    }
+
+    private companion object {
+        /** 本機 Worker（假的 STT／LLM）：`cd cloud && npm run dev:integration`。 */
+        val BASE_URL: String? = System.getenv("MISSY_LOCAL_CLOUD_URL")
+            ?: System.getProperty("missy.localCloudUrl")
+    }
+}

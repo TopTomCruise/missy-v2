@@ -140,6 +140,9 @@ tasks.withType<Test>().configureEach {
     // Contract vectors are language neutral; the Android replay reads the same files cloud/vitest reads.
     inputs.dir(rootProject.layout.projectDirectory.dir("../contract/vectors")).withPathSensitivity(PathSensitivity.RELATIVE)
     systemProperty("missy.contractVectors", rootProject.layout.projectDirectory.dir("../contract/vectors").asFile.absolutePath)
+    // 跨端整合測試預設略過；明確給了本機 Worker 位址才跑（見 LocalCloudIntegrationTest）。
+    providers.systemProperty("missy.localCloudUrl").orNull?.let { systemProperty("missy.localCloudUrl", it) }
+    providers.environmentVariable("MISSY_LOCAL_CLOUD_URL").orNull?.let { environment("MISSY_LOCAL_CLOUD_URL", it) }
     testLogging {
         events("passed", "failed", "skipped")
         exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL

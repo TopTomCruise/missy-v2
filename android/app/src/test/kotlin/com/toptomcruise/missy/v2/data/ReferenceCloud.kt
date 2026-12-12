@@ -25,8 +25,8 @@ import java.io.IOException
  * 這份是同步 Oracle 的參考模型：雲端語義寫在這裡一次，測試端不再各自複製。
  */
 class ReferenceCloud(
-    private val draftId: String = "draft_reference",
-    private val pendingId: String = "pending_reference",
+    val draftId: String = "draft_reference",
+    val pendingId: String = "pending_reference",
     val statement: String? = "預算由總部營運長核准",
     val fallback: FakeCloudApi = FakeCloudApi(),
 ) : CloudApi by fallback {
@@ -83,6 +83,13 @@ class ReferenceCloud(
             throw ApiException.network(IOException("回應在網路途中遺失"))
         }
         return receipt
+    }
+
+    /** 另一支手機補了同一題：伺服器版本前進，之後拿舊版本送出的變更會被判衝突。 */
+    fun advanceExternally(text: String) {
+        facts[pendingId] = text
+        pendingStatus = PendingStatus.PENDING_STATUS_ANSWERED
+        pendingRevision += 1
     }
 
     override suspend fun getDraft(draftId: String): Draft = serverDraft()

@@ -16,5 +16,5 @@
     "skipLibCheck": true,
     "noEmit": true
   },
-  "include": ["src/**/*.ts", "test/**/*.ts", "oracle/**/*.ts", "cloudflare.config.ts", "vite.config.mts"]
+  "include": ["src/**/*.ts", "test/**/*.ts", "oracle/**/*.ts", "cloudflare.config.ts", "vite.config.mts", "vite.integration.config.mts"]
 }

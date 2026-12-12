@@ -389,3 +389,108 @@ describe("Property oracle：全域每日上限", () => {
     );
   });
 });
+
+// ---------------------------------------------------------------- 待查事實：一題一筆、不空白
+
+/**
+ * 第三份參考模型：只看待查回答的契約語義（版本鎖、一題一筆事實、空白不可成事實）。
+ * 不 import 任何 `src/`；每一步都把模型與雲端草稿投影比對。
+ */
+class FactModel {
+  revision = 1;
+  /** pending_id → 事實文字；一題最多一筆，重複回答只覆蓋。 */
+  readonly facts = new Map<string, string>();
+  private operations = 0;
+
+  nextMutationId(): string {
+    this.operations += 1;
+    return `cm_oracle_fact_${this.operations}`;
+  }
+
+  answer(
+    pendingId: string,
+    base: number,
+    kind: "confirm" | "text" | "not_discussed" | "never_ask_again",
+    text: string,
+  ): { refused: true } | { refused: false; status: ReceiptStatus; revision: number } {
+    if (base !== this.revision) return { refused: false, status: "RECEIPT_STATUS_CONFLICT", revision: this.revision };
+    if ((kind === "confirm" || kind === "text") && text.trim().length === 0) return { refused: true };
+    if (kind === "confirm" || kind === "text") this.facts.set(pendingId, text);
+    this.revision += 1;
+    return { refused: false, status: "RECEIPT_STATUS_APPLIED", revision: this.revision };
+  }
+}
+
+interface FactOp {
+  readonly kind: "confirm" | "text" | "not_discussed" | "never_ask_again";
+  readonly offset: -1 | 0 | 0 | 0 | 1;
+  readonly blank: boolean;
+}
+
+const factOpArb: fc.Arbitrary<FactOp> = fc.record({
+  kind: fc.constantFrom<FactOp["kind"]>("confirm", "text", "not_discussed", "never_ask_again"),
+  offset: fc.constantFrom(-1, 0, 0, 0, 1),
+  blank: fc.boolean(),
+});
+
+describe("Property oracle：待查事實的唯一性", () => {
+  it("一題最多一筆事實、沒有空白事實、被拒絕的請求不改任何狀態", async () => {
+    await fc.assert(
+      fc.asyncProperty(fc.array(factOpArb, { minLength: 1, maxLength: 6 }), async (ops) => {
+        const workspace = uniqueWorkspace("ws_oracle_fact");
+        const token = await tokenFor(workspace);
+        const app = makeApp();
+        const draft = await createDraft(app, token, "rec_oracle_fact");
+        const pending = pendingByKey(draft, "budget_owner");
+        const model = new FactModel();
+
+        for (const [index, op] of ops.entries()) {
+          const base = Math.max(0, model.revision + op.offset);
+          const text = op.blank ? "   " : `補的答案 ${index}`;
+          const body = {
+            mutation: {
+              workspace_id: workspace,
+              client_mutation_id: model.nextMutationId(),
+              entity_id: pending.pendingId,
+              base_revision: String(base),
+            },
+            pending_id: pending.pendingId,
+            kind:
+              op.kind === "confirm"
+                ? "PENDING_ANSWER_KIND_CONFIRM"
+                : op.kind === "text"
+                  ? "PENDING_ANSWER_KIND_TEXT"
+                  : op.kind === "not_discussed"
+                    ? "PENDING_ANSWER_KIND_NOT_DISCUSSED"
+                    : "PENDING_ANSWER_KIND_NEVER_ASK_AGAIN",
+            text,
+          };
+          const receipt = await call<ReceiptJson>(app, "POST", `/v1/pending/${pending.pendingId}/answers`, {
+            token,
+            json: body,
+          });
+          const expected = model.answer(pending.pendingId, base, op.kind, text);
+          if (expected.refused) {
+            expect(receipt.status, JSON.stringify({ op, body })).toBe(400);
+          } else {
+            expect(receipt.body.status, JSON.stringify({ op, body })).toBe(expected.status);
+            expect(Number(receipt.body.revision)).toBe(expected.revision);
+          }
+
+          // 一題一筆、不空白：雲端事實只能有模型知道的那一筆。
+          const projection = await call<DraftJson>(app, "GET", `/v1/drafts/${draft.draftId}`, { token });
+          expect(projection.status).toBe(200);
+          // 空清單在 proto JSON 會被省略，讀不到就當沒有事實。
+          const facts = (projection.body.brandFacts ?? []).filter((fact) => fact.pendingId === pending.pendingId);
+          expect(facts.length, JSON.stringify({ op, facts })).toBeLessThanOrEqual(1);
+          for (const fact of facts) expect(fact.text.trim(), JSON.stringify({ op, fact })).not.toBe("");
+          const expectedText = model.facts.get(pending.pendingId);
+          expect(facts.map((fact) => fact.text), JSON.stringify({ op })).toEqual(
+            expectedText === undefined ? [] : [expectedText],
+          );
+        }
+      }),
+      { numRuns: 8 },
+    );
+  });
+});
