@@ -50,6 +50,8 @@ class T1ScreenshotTest {
             T1StateId.D5Q,
             T1StateId.D13N,
             T1StateId.D3,
+            T1StateId.D2,
+            T1StateId.D5,
             T1StateId.D9,
             T1StateId.E1,
             T1StateId.C9,

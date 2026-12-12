@@ -1023,6 +1023,7 @@ private fun MoreSheet(ui: T1Ui, draft: DraftView, session: DraftSession, actions
                 val pendingId = facet?.pendingId
                 val canAnswer = pendingId?.let { id -> draft.pending.firstOrNull { it.id == id }?.status == PendingStatus.PENDING_STATUS_OPEN } == true
                 val statement = pendingId?.takeIf { canAnswer }?.let { draft.confirmableStatements[it] }
+                if (statement != null) ConfirmSentenceBlock(statement)
                 if (statement != null && pendingId != null) {
                     MoreRow("確認無誤") {
                         session.sheet = null

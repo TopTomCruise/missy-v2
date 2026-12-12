@@ -256,8 +256,12 @@ class T1JourneyTest {
         journey.network.setOnline(true)
         waitForText("正在轉逐字稿")
 
-        journey.network.setOnline(false)
         presenterState.value.openProcessing(recordingId)
+        waitForText("正在轉逐字稿")
+        journey.network.setOnline(false)
+        waitForText("等網路中")
+
+        presenterState.value.backHome()
         waitForText("等網路中")
     }
 
