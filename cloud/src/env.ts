@@ -33,6 +33,32 @@ declare global {
 
 export type Env = Bindings;
 
+/**
+ * Worker 必需在 `cloudflare.config.ts` 宣告的設定名稱：cf 只把宣告過的 binding 帶進 Worker，
+ * 少宣告一個，本機與 staging 都會靜默拿不到值（`.dev.vars` 填了也一樣）。
+ * 型別把清單與 `Bindings` 綁死：新增非 optional 的設定卻沒列進來，`MissingRequiredBindingNames`
+ * 就不再是 `never`，下面那行會編不過。
+ */
+export const REQUIRED_BINDING_NAMES = [
+  "ENV",
+  "DEV_TOKEN_SECRET",
+  "GOOGLE_OAUTH_CLIENT_ID",
+  "SONIOX_API_KEY",
+  "OPENDESIGN_API_KEY",
+  "WORKSPACE",
+  "DIRECTORY",
+] as const satisfies readonly (keyof Bindings)[];
+
+type OptionalKeys<T> = { [K in keyof T]-?: undefined extends T[K] ? K : never }[keyof T];
+type MissingRequiredBindingNames = Exclude<
+  Exclude<keyof Bindings, OptionalKeys<Bindings>>,
+  (typeof REQUIRED_BINDING_NAMES)[number]
+>;
+type MustBeNever<T extends never> = T;
+
+/** 只是型別斷言：漏列必要設定時，這行就會因為 `MissingRequiredBindingNames` 不是 `never` 而噴錯。 */
+export type RequiredBindingNamesCoverage = MustBeNever<MissingRequiredBindingNames>;
+
 export const DEFAULT_AUDIO_MINUTES_PER_DAY = 240;
 export const DEFAULT_LLM_TOKENS_PER_DAY = 400_000;
 

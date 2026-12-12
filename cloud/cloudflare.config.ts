@@ -11,7 +11,14 @@ export default defineConfig(({ mode }) => ({
     workersDev: true,
     previewUrls: false,
     env: {
-      ENV: mode === "staging" ? bindings.text("staging") : undefined,
+      // staging 的 `ENV` 由這裡決定；其他 mode 一律當 secret 宣告，值只能來自 `.dev.vars`，
+      // 沒給值就不是 `local`，維持 fail closed——寫死成 `local` 會讓打錯 mode 的 deploy 打開 dev 登入。
+      ENV: mode === "staging" ? bindings.text("staging") : bindings.secret(),
+      // cf 只把這裡宣告過的 binding 帶進 Worker；漏一個就是本機與 staging 都靜默拿不到值。
+      DEV_TOKEN_SECRET: bindings.secret(),
+      GOOGLE_OAUTH_CLIENT_ID: bindings.secret(),
+      SONIOX_API_KEY: bindings.secret(),
+      OPENDESIGN_API_KEY: bindings.secret(),
       WORKSPACE: bindings.durableObject({ worker: workerName, exportName: "WorkspaceDO" }),
       DIRECTORY: bindings.durableObject({ worker: workerName, exportName: "DirectoryDO" }),
     },
