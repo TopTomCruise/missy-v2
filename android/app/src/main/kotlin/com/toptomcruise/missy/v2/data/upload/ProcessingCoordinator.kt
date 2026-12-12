@@ -3,6 +3,7 @@ package com.toptomcruise.missy.v2.data.upload
 import com.toptomcruise.missy.v2.Draft
 import com.toptomcruise.missy.v2.TimeRange
 import com.toptomcruise.missy.v2.TranscriptSegment
+import com.toptomcruise.missy.v2.data.db.TranscriptLineInput
 import com.toptomcruise.missy.v2.data.db.Vault
 import com.toptomcruise.missy.v2.data.net.CloudApi
 import com.toptomcruise.missy.v2.data.net.ApiException
@@ -38,18 +39,23 @@ class ProcessingCoordinator(
                 PHASE_FAILED -> continue
             }
             when (val outcome = uploader.upload(segment)) {
-                is UploadOutcome.Transcribed -> {
-                    if (outcome.text != null || outcome.lines.isNotEmpty()) appendLines(recordingId, segment.idx.toInt(), outcome)
-                    vault.updateSegment(
-                        recordingId = recordingId,
-                        index = segment.idx.toInt(),
-                        state = PHASE_TRANSCRIBED,
-                        attempts = segment.attempts.toInt() + 1,
-                        failure = null,
-                        transcribedAt = clock.nowMs(),
-                        audioRemoved = segment.audio_removed == 1L,
-                    )
-                }
+                is UploadOutcome.Transcribed -> vault.replaceSegmentTranscript(
+                    recordingId = recordingId,
+                    segmentIndex = segment.idx.toInt(),
+                    lines = outcome.lines.map {
+                        TranscriptLineInput(
+                            speakerLabel = it.speakerLabel,
+                            startMs = it.startMs,
+                            endMs = it.endMs,
+                            text = it.text,
+                        )
+                    },
+                    state = PHASE_TRANSCRIBED,
+                    attempts = segment.attempts.toInt() + 1,
+                    failure = null,
+                    transcribedAt = clock.nowMs(),
+                    audioRemoved = segment.audio_removed == 1L,
+                )
                 is UploadOutcome.Failed -> {
                     val attempts = segment.attempts.toInt() + 1
                     if (outcome.retryable && UploadRetry.canRetry(attempts)) {
@@ -156,22 +162,6 @@ class ProcessingCoordinator(
         )
         writeMeta(recordingId, vault.segments(recordingId), vault.session(recordingId)?.duration_ms ?: 0)
         vault.putProcessing(recordingId, PHASE_UPLOADING, "")
-    }
-
-    private fun appendLines(recordingId: String, segmentIndex: Int, outcome: UploadOutcome.Transcribed) {
-        var ordinal = (vault.transcriptLines(recordingId).maxOfOrNull { it.ordinal } ?: -1) + 1
-        for (line in outcome.lines) {
-            vault.appendTranscriptLine(
-                recordingId = recordingId,
-                ordinal = ordinal.toInt(),
-                segmentIndex = segmentIndex,
-                speakerLabel = line.speakerLabel,
-                startMs = line.startMs,
-                endMs = line.endMs,
-                text = line.text,
-            )
-            ordinal++
-        }
     }
 
     /** 逐字稿的唯一真相在手機：送講者（使用者改過的名字）＋時間＋原話，行號由雲端依序產生。 */

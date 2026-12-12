@@ -36,6 +36,14 @@ import com.toptomcruise.missy.v2.readAtOrNull
 import com.toptomcruise.missy.v2.rememberedTerm
 import com.toptomcruise.missy.v2.snoozedUntilOrNull
 
+/** 一次寫入某段的逐字稿行；ordinal 由 Vault 在 transaction 內分配，呼叫端不需自己算。 */
+data class TranscriptLineInput(
+    val speakerLabel: String,
+    val startMs: Long,
+    val endMs: Long,
+    val text: String,
+)
+
 /**
  * 本機金庫唯一的寫入點：Repository 不直接碰 SQL，畫面也不碰資料庫。
  * 原型訊息以 proto JSON 存進 payload_json，避免為每個契約欄位手寫一份 Kotlin 資料類別；
@@ -197,6 +205,48 @@ class Vault(
             text = text,
             human_edited = 0,
         )
+    }
+
+    /**
+     * 以整段取代該段的逐字稿，並在同一個 transaction 更新段落狀態。
+     * 只刪這一段的行，其他段（含人工編輯）不動；ordinal 用目前最大值往後配，
+     * 舊 ordinal 不會被新行重用，避免畫面快照或 undo 指到別行。
+     */
+    fun replaceSegmentTranscript(
+        recordingId: String,
+        segmentIndex: Int,
+        lines: List<TranscriptLineInput>,
+        state: String,
+        attempts: Int,
+        failure: String?,
+        transcribedAt: Long?,
+        audioRemoved: Boolean,
+    ) {
+        q.transaction {
+            val nextOrdinal = (q.selectTranscriptLines(recordingId).executeAsList().maxOfOrNull { it.ordinal } ?: -1L) + 1L
+            q.deleteTranscriptLinesForSegment(recordingId, segmentIndex.toLong())
+            lines.forEachIndexed { offset, line ->
+                q.insertTranscriptLine(
+                    recording_id = recordingId,
+                    ordinal = nextOrdinal + offset,
+                    segment_index = segmentIndex.toLong(),
+                    speaker_label = line.speakerLabel,
+                    start_ms = line.startMs,
+                    end_ms = line.endMs,
+                    text = line.text,
+                    human_edited = 0,
+                )
+            }
+            q.updateSegmentState(
+                state = state,
+                attempts = attempts.toLong(),
+                failure = failure,
+                transcribed_at = transcribedAt,
+                audio_removed = if (audioRemoved) 1 else 0,
+                recording_id = recordingId,
+                idx = segmentIndex.toLong(),
+            )
+        }
     }
 
     /** 人改過的句子不因重轉而被蓋掉（D11T：只改這句，不送雲端）。 */

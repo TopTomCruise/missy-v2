@@ -150,6 +150,71 @@ class ProcessingCoordinatorTest {
     }
 
     @Test
+    fun `缺段補上後逐字稿依時間排序，既有段落的人工修改留在原行`() = runBlocking {
+        val second = File(tempDir(), "00001.wav").apply { writeBytes(ByteArray(16)) }
+        vault.saveSegment(
+            Recording_segment(
+                recording_id = "rec_test",
+                idx = 1,
+                start_ms = 600_000,
+                end_ms = 1_200_000,
+                file_path = second.absolutePath,
+                local_digest = "sha256:def",
+                state = ProcessingCoordinator.PHASE_LOCAL,
+                attempts = 0,
+                failure = null,
+                transcribed_at = null,
+                audio_removed = 0,
+            ),
+        )
+        var firstSegmentCalls = 0
+        api.uploadResponse = { call ->
+            if (call.index == 0) {
+                firstSegmentCalls++
+                if (firstSegmentCalls == 1) failed() else transcribed(text = "第一段補上。")
+            } else {
+                transcribed(index = 1, startMs = 600_000, text = "第二段先到。")
+            }
+        }
+
+        assertEquals(ProcessOutcome.Retry, coordinator.process("rec_test"))
+        val edited = vault.transcriptLines("rec_test").single()
+        val editedOrdinal = edited.ordinal
+        vault.editTranscriptLine("rec_test", editedOrdinal.toInt(), "第二段改過。")
+
+        assertTrue(coordinator.process("rec_test") is ProcessOutcome.Ready)
+        val lines = vault.transcriptLines("rec_test")
+        assertEquals(listOf("第一段補上。", "第二段改過。"), lines.map { it.text })
+        assertEquals(listOf(0L, 600_000L), lines.map { it.start_ms })
+        assertEquals(editedOrdinal, lines.single { it.text == "第二段改過。" }.ordinal)
+        assertEquals(1L, lines.single { it.text == "第二段改過。" }.human_edited)
+
+        val sent = api.draftCalls.single().transcript
+        assertEquals(listOf("第一段補上。", "第二段改過。"), sent.map { it.text })
+        assertEquals(listOf(0L, 600_000L), sent.map { it.startMs })
+    }
+
+    @Test
+    fun `同一段寫入兩次只保留一份逐字稿`() = runBlocking {
+        api.uploadResponse = { transcribed(text = "同一段。") }
+        assertTrue(coordinator.process("rec_test") is ProcessOutcome.Ready)
+        assertEquals(1, vault.transcriptLines("rec_test").size)
+
+        vault.updateSegment(
+            recordingId = "rec_test",
+            index = 0,
+            state = ProcessingCoordinator.PHASE_LOCAL,
+            attempts = 0,
+            failure = null,
+            transcribedAt = null,
+            audioRemoved = false,
+        )
+        assertTrue(coordinator.process("rec_test") is ProcessOutcome.Ready)
+        assertEquals(1, vault.transcriptLines("rec_test").size)
+        assertEquals("同一段。", vault.transcriptLines("rec_test").single().text)
+    }
+
+    @Test
     fun `草稿請求送結構化逐字稿：講者、時間、原話與會議時區，不再送扁平字串`() = runBlocking {
         api.uploadResponse = { transcribed() }
         assertTrue(coordinator.process("rec_test") is ProcessOutcome.Ready)
@@ -207,22 +272,22 @@ class ProcessingCoordinatorTest {
         assertEquals(ProcessingCoordinator.PHASE_SKIPPED, vault.segment("rec_test", 0)!!.state)
     }
 
-    private fun transcribed() = segmentUploadResponse {
+    private fun transcribed(index: Int = 0, startMs: Long = 0, text: String = "我們先用POS。") = segmentUploadResponse {
         segment = recordingSegment {
             workspaceId = "ws_test"
             recordingId = "rec_test"
-            index = 0
-            startMs = 0
-            endMs = 600_000
-            localDigest = "sha256:abc"
+            this.index = index
+            this.startMs = startMs
+            endMs = startMs + 600_000
+            localDigest = if (index == 0) "sha256:abc" else "sha256:def"
             state = SegmentState.SEGMENT_STATE_TRANSCRIBED
         }
-        text = "我們先用POS。"
+        this.text = text
         segments.add(transcriptSegment {
             speakerLabel = "講者 1"
-            startMs = 0
-            endMs = 1_200
-            text = "我們先用POS。"
+            this.startMs = startMs
+            endMs = startMs + 1_200
+            this.text = text
         })
     }
 

@@ -88,7 +88,7 @@ INSERT OR REPLACE INTO transcript_line(recording_id, ordinal, segment_index, spe
 VALUES (?, ?, ?, ?, ?, ?, ?, ?);
 
 selectTranscriptLines:
-SELECT * FROM transcript_line WHERE recording_id = ? ORDER BY ordinal;
+SELECT * FROM transcript_line WHERE recording_id = ? ORDER BY start_ms, ordinal;
 
 updateTranscriptLineText:
 UPDATE transcript_line SET text = ?, human_edited = 1 WHERE recording_id = ? AND ordinal = ?;
@@ -98,6 +98,9 @@ UPDATE transcript_line SET speaker_label = ? WHERE recording_id = ? AND speaker_
 
 deleteTranscriptLines:
 DELETE FROM transcript_line WHERE recording_id = ?;
+
+deleteTranscriptLinesForSegment:
+DELETE FROM transcript_line WHERE recording_id = ? AND segment_index = ?;
 
 CREATE TABLE transcript_meta (
   recording_id TEXT NOT NULL PRIMARY KEY,
