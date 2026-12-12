@@ -25,7 +25,33 @@ enum class MutationKind {
     SUGGESTION_DECISION,
 }
 
-enum class MutationStatus { PENDING, SENT }
+enum class MutationStatus { PENDING, SENT, REJECTED }
+
+/**
+ * 被拒絕的可顯示原因類別（B）：畫面依這五類對文案，不直接顯示伺服器訊息。
+ * `VERSION_CONFLICT` 來自版本衝突回執，其餘來自 4xx 錯誤碼。
+ */
+enum class MutationRejection {
+    VERSION_CONFLICT,
+    INVALID_INPUT,
+    NOT_FOUND,
+    FORBIDDEN,
+    OTHER,
+    ;
+
+    companion object {
+        /** 衝突回執沒有錯誤碼，用這個固定字串與其他原因一起存進 mutation.last_error。 */
+        const val CODE_CONFLICT = "conflict"
+
+        fun of(code: String?): MutationRejection = when (code) {
+            CODE_CONFLICT -> VERSION_CONFLICT
+            "bad_request", "unsupported_action" -> INVALID_INPUT
+            "not_found" -> NOT_FOUND
+            "workspace_mismatch" -> FORBIDDEN
+            else -> OTHER
+        }
+    }
+}
 
 data class PendingMutation(
     val clientMutationId: String,

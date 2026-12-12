@@ -46,7 +46,7 @@ class MutationQueueTest {
             api = api,
             clock = clock,
             onReceipt = { mutation, receipt -> editor.applyReceipt(mutation, receipt) },
-            onConflict = { mutation, _ -> editor.refreshAfterConflict(mutation) },
+            onRejected = { mutation, serverRevision -> editor.onMutationRejected(mutation, serverRevision) },
         )
         seedDraft()
     }
@@ -104,14 +104,15 @@ class MutationQueueTest {
     }
 
     @Test
-    fun `衝突時人改的欄位留人的版本`() = runBlocking {
+    fun `衝突時留著被拒絕的變更，人改的欄位不被蓋掉`() = runBlocking {
         api.conflictEveryThing = true
         api.draft = draft(subject = "AI 想改的主旨", revision = 4)
         val id = editor.editLetterField(LETTER_ID, LetterField.LETTER_FIELD_SUBJECT, "我改的主旨")!!
         assertNotNull(id)
         assertEquals("我改的主旨", vault.letter(LETTER_ID)!!.subject)
-        assertEquals(1, sender.flush().sent)
-        // 回執是 CONFLICT，DraftEditor 拉回伺服器版本再合併；人改過的主旨不能被蓋掉。
+        // 版本衝突不是「送出成功」：留著讓使用者決定重送或放棄，不自動重送。
+        assertEquals(0, sender.flush().sent)
+        assertEquals(MutationStatus.REJECTED, vault.mutation(id)!!.status)
         assertEquals("我改的主旨", vault.letter(LETTER_ID)!!.subject)
         assertEquals(FieldOwner.FIELD_OWNER_HUMAN, vault.letter(LETTER_ID)!!.ownershipList.single().owner)
     }

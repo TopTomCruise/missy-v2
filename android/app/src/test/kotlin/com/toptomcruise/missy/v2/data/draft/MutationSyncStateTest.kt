@@ -1,0 +1,375 @@
+package com.toptomcruise.missy.v2.data.draft
+
+import app.cash.sqldelight.driver.jdbc.sqlite.JdbcSqliteDriver
+import com.toptomcruise.missy.v2.Draft
+import com.toptomcruise.missy.v2.FieldOwner
+import com.toptomcruise.missy.v2.LetterField
+import com.toptomcruise.missy.v2.LetterChannel
+import com.toptomcruise.missy.v2.PendingAnswerKind
+import com.toptomcruise.missy.v2.PendingStatus
+import com.toptomcruise.missy.v2.TodoActionKind
+import com.toptomcruise.missy.v2.TodoState
+import com.toptomcruise.missy.v2.data.FixedClock
+import com.toptomcruise.missy.v2.data.ReferenceCloud
+import com.toptomcruise.missy.v2.data.db.MissyDatabase
+import com.toptomcruise.missy.v2.data.db.Vault
+import com.toptomcruise.missy.v2.data.draft.MutationRejection
+import com.toptomcruise.missy.v2.data.state.MutationSync
+import com.toptomcruise.missy.v2.data.state.MutationSyncState
+import com.toptomcruise.missy.v2.data.state.MutationSyncUi
+import com.toptomcruise.missy.v2.data.testVault
+import com.toptomcruise.missy.v2.fieldOwnership
+import com.toptomcruise.missy.v2.letter
+import com.toptomcruise.missy.v2.letterParagraph
+import com.toptomcruise.missy.v2.pendingQuestion
+import com.toptomcruise.missy.v2.todoCard
+import kotlinx.coroutines.runBlocking
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertNull
+import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.BeforeEach
+import org.junit.jupiter.api.Test
+import java.nio.file.Files
+
+/**
+ * B：每筆修改的同步狀態。被拒絕要留著輸入與 preimage、不自動重送；
+ * 等待中與被拒絕的項目不被較舊的回應蓋掉；上游失敗用退避；重開 App 後狀態還在。
+ */
+class MutationSyncStateTest {
+    private lateinit var vault: Vault
+    private lateinit var clock: FixedClock
+    private lateinit var cloud: ReferenceCloud
+    private lateinit var editor: DraftEditor
+    private lateinit var sender: MutationSender
+    private var counter = 0
+
+    @BeforeEach
+    fun setUp() {
+        clock = FixedClock()
+        vault = testVault(clock)
+        cloud = ReferenceCloud()
+        // 種子草稿的這一題在伺服器上是第 2 版。
+        cloud.pendingRevision = 2
+        counter = 0
+        editor = DraftEditor(vault, cloud, clock, {}) { "cm_sync_${counter++}" }
+        sender = MutationSender(
+            vault = vault,
+            api = cloud,
+            clock = clock,
+            onReceipt = { mutation, receipt -> editor.applyReceipt(mutation, receipt) },
+            onRejected = { mutation, serverRevision -> editor.onMutationRejected(mutation, serverRevision) },
+        )
+        vault.saveDraft(draftOf(subject = "原本的主旨", letterRevision = 4, human = false))
+    }
+
+    @Test
+    fun `400 被拒絕：輸入與 preimage 留著，不自動重送`() = runBlocking {
+        cloud.rejectNext = true
+        val id = editor.answerPending(PENDING_ID, PendingAnswerKind.PENDING_ANSWER_KIND_TEXT, "總部財務長核准")!!
+        val result = sender.flush()
+
+        assertEquals(0, result.sent)
+        assertEquals(0, result.pending)
+        assertFalse(result.retryWithBackoff)
+        val rejected = vault.mutation(id)!!
+        assertEquals(MutationStatus.REJECTED, rejected.status)
+        assertEquals("bad_request", rejected.lastError)
+        assertTrue(rejected.preImageJson.isNotEmpty())
+        assertEquals("總部財務長核准", vault.pendingRow(PENDING_ID)!!.local_answer)
+        // 版本對回伺服器知道的版本，下一次重送不會又用過舊的 base_revision。
+        assertEquals(2, vault.pendingRow(PENDING_ID)!!.revision)
+
+        // 不再自動重送：再 flush 一次也不會打伺服器。
+        val before = cloud.attempts.size
+        sender.flush()
+        assertEquals(before, cloud.attempts.size)
+        val sync = MutationSync.of(vault.mutations())
+        assertEquals(MutationSyncState.REJECTED, sync.state)
+        assertEquals(MutationRejection.INVALID_INPUT, sync.rejection)
+    }
+
+    @Test
+    fun `版本衝突：留著，標成被拒絕並附衝突類別`() = runBlocking {
+        val id = editor.answerPending(PENDING_ID, PendingAnswerKind.PENDING_ANSWER_KIND_TEXT, "總部財務長核准")!!
+        // 別人先把這一題推進到 5。
+        cloud.pendingRevision = 5
+        val result = sender.flush()
+
+        assertEquals(0, result.sent)
+        assertEquals(MutationStatus.REJECTED, vault.mutation(id)!!.status)
+        assertEquals(MutationRejection.CODE_CONFLICT, vault.mutation(id)!!.lastError)
+        assertEquals("總部財務長核准", vault.pendingRow(PENDING_ID)!!.local_answer)
+        // 回執留著，重送時以伺服器最新版本為基礎。
+        assertEquals(5, vault.receipt(id)!!.revision)
+        assertEquals(5, vault.pendingRow(PENDING_ID)!!.revision)
+        val sync = MutationSync.of(vault.mutations())
+        assertEquals(MutationSyncState.REJECTED, sync.state)
+        assertEquals(MutationRejection.VERSION_CONFLICT, sync.rejection)
+        assertEquals(id, sync.clientMutationId)
+    }
+
+    @Test
+    fun `用新內容再送一次：新的 id、最新版本、原本被拒絕的內容`() = runBlocking {
+        cloud.rejectNext = true
+        val rejectedId = editor.answerPending(PENDING_ID, PendingAnswerKind.PENDING_ANSWER_KIND_TEXT, "被拒絕的內容")!!
+        sender.flush()
+        assertEquals(MutationStatus.REJECTED, vault.mutation(rejectedId)!!.status)
+
+        val retried = editor.retry(rejectedId)!!
+        assertTrue(retried != rejectedId)
+        assertNull(vault.mutation(rejectedId))
+        assertEquals(MutationStatus.PENDING, vault.mutation(retried)!!.status)
+        // 以伺服器知道的版本為基礎，不是被拒絕當時先樂觀推進的版本。
+        assertEquals(2, vault.mutation(retried)!!.baseRevision)
+
+        val result = sender.flush()
+        assertEquals(1, result.sent)
+        assertEquals("被拒絕的內容", cloud.facts[PENDING_ID])
+        assertEquals(MutationSyncState.SYNCED, MutationSync.of(vault.mutations()).state)
+    }
+
+    @Test
+    fun `被拒絕後使用者又改一次：新內容取代舊的拒絕，送達最後一次輸入`() = runBlocking {
+        cloud.rejectNext = true
+        val rejectedId = editor.answerPending(PENDING_ID, PendingAnswerKind.PENDING_ANSWER_KIND_TEXT, "第一版內容")!!
+        sender.flush()
+        assertEquals(MutationStatus.REJECTED, vault.mutation(rejectedId)!!.status)
+
+        val newer = editor.answerPending(PENDING_ID, PendingAnswerKind.PENDING_ANSWER_KIND_TEXT, "第二版內容")!!
+        // 同一個意圖的新編輯取代過期的拒絕，使用者不必再處理那一筆。
+        assertNull(vault.mutation(rejectedId))
+        assertEquals(2, vault.mutation(newer)!!.baseRevision)
+
+        val result = sender.flush()
+        assertEquals(1, result.sent)
+        assertEquals("第二版內容", cloud.facts[PENDING_ID])
+        assertEquals(MutationSyncState.SYNCED, MutationSync.of(vault.mutations()).state)
+    }
+
+    @Test
+    fun `放棄回到雲端版本，佇列清空`() = runBlocking {
+        cloud.rejectNext = true
+        val id = editor.editLetterField(LETTER_ID, LetterField.LETTER_FIELD_SUBJECT, "我亂改的主旨")!!
+        assertEquals("我亂改的主旨", vault.letter(LETTER_ID)!!.subject)
+        sender.flush()
+        assertEquals(MutationStatus.REJECTED, vault.mutation(id)!!.status)
+
+        assertTrue(editor.discard(id))
+        assertEquals("原本的主旨", vault.letter(LETTER_ID)!!.subject)
+        assertTrue(vault.mutations().isEmpty())
+        assertFalse(editor.discard(id))
+    }
+
+    @Test
+    fun `同一題離線改兩次，最後一次的內容送達雲端`() = runBlocking {
+        val first = editor.answerPending(PENDING_ID, PendingAnswerKind.PENDING_ANSWER_KIND_TEXT, "第一版")!!
+        val second = editor.answerPending(PENDING_ID, PendingAnswerKind.PENDING_ANSWER_KIND_TEXT, "第二版")!!
+        assertEquals(2, vault.mutation(first)!!.baseRevision)
+        assertEquals(3, vault.mutation(second)!!.baseRevision)
+
+        assertEquals(2, sender.flush().sent)
+        assertEquals("第二版", cloud.facts[PENDING_ID])
+        assertEquals(4, cloud.pendingRevision)
+    }
+
+    @Test
+    fun `回應遺失後重送只有一筆事實`() = runBlocking {
+        cloud.loseNextResponse = true
+        editor.answerPending(PENDING_ID, PendingAnswerKind.PENDING_ANSWER_KIND_TEXT, "總部財務長核准")!!
+        val first = sender.flush()
+        assertTrue(first.retryWithBackoff)
+        assertEquals(1, first.pending)
+        assertEquals(mapOf(PENDING_ID to "總部財務長核准"), cloud.facts)
+
+        val again = sender.flush()
+        assertEquals(1, again.sent)
+        assertEquals(0, again.pending)
+        assertEquals(mapOf(PENDING_ID to "總部財務長核准"), cloud.facts)
+        assertEquals(3, cloud.pendingRevision)
+    }
+
+    @Test
+    fun `上游失敗時 worker 交給 WorkManager 退避，不立刻重排自己`() {
+        assertEquals(
+            MutationSyncNext.Backoff,
+            MutationSyncDecision.next(FlushResult(sent = 0, pending = 1, earliestDueInMs = 0, retryWithBackoff = true)),
+        )
+        // 只有 4 秒復原窗沒過：照剩餘時間排下一次。
+        assertEquals(
+            MutationSyncNext.Schedule(3_000),
+            MutationSyncDecision.next(FlushResult(sent = 0, pending = 1, earliestDueInMs = 3_000)),
+        )
+        assertEquals(MutationSyncNext.Done, MutationSyncDecision.next(FlushResult(sent = 1, pending = 0, earliestDueInMs = null)))
+    }
+
+    @Test
+    fun `重新讀取草稿不蓋掉等待中的項目`() = runBlocking {
+        editor.editLetterField(LETTER_ID, LetterField.LETTER_FIELD_SUBJECT, "我改的主旨")
+        editor.answerPending(PENDING_ID, PendingAnswerKind.PENDING_ANSWER_KIND_TEXT, "我補的答案")
+        editor.todoAction(TODO_ID, TodoActionKind.TODO_ACTION_KIND_REMOVE)
+
+        // 伺服器回一份舊回應（主旨、待查、待辦都還是原本的）。
+        editor.refresh(DRAFT_ID)
+
+        assertEquals("我改的主旨", vault.letter(LETTER_ID)!!.subject)
+        assertEquals("我補的答案", vault.pendingRow(PENDING_ID)!!.local_answer)
+        assertEquals(PendingStatus.PENDING_STATUS_ANSWERED.name, vault.pendingRow(PENDING_ID)!!.status)
+        assertEquals(TodoState.TODO_STATE_DISMISSED, vault.todo(TODO_ID)!!.state)
+        for (entity in listOf(LETTER_ID, PENDING_ID, TODO_ID)) {
+            assertEquals(MutationSyncState.WAITING, MutationSync.of(vault.mutationsForEntity(entity)).state, entity)
+        }
+    }
+
+    @Test
+    fun `被拒絕的項目不被較新的雲端版本蓋掉`() = runBlocking {
+        cloud.rejectNext = true
+        val id = editor.editLetterField(LETTER_ID, LetterField.LETTER_FIELD_SUBJECT, "我改的主旨")!!
+        sender.flush()
+        assertEquals(MutationStatus.REJECTED, vault.mutation(id)!!.status)
+
+        // 雲端已推進到別的版本，而且主旨是別人（人）改的。
+        cloud.fallback.draft = draftOf(subject = "別人的新主旨", letterRevision = 12, human = true)
+        editor.refresh(DRAFT_ID)
+
+        assertEquals("我改的主旨", vault.letter(LETTER_ID)!!.subject)
+        assertEquals(MutationSyncState.REJECTED, MutationSync.of(vault.mutationsForEntity(LETTER_ID)).state)
+    }
+
+    @Test
+    fun `重開 App 後被拒絕與等待中的狀態都還在`() {
+        val file = Files.createTempDirectory("missy-sync").resolve("missy.db").toFile()
+        val driver = JdbcSqliteDriver("jdbc:sqlite:${file.absolutePath}")
+        MissyDatabase.Schema.create(driver).value
+        val first = Vault(MissyDatabase(driver), clock)
+        val firstCloud = ReferenceCloud()
+        var localCounter = 0
+        val firstEditor = DraftEditor(first, firstCloud, clock, {}) { "cm_restart_${localCounter++}" }
+        val firstSender = MutationSender(
+            vault = first,
+            api = firstCloud,
+            clock = clock,
+            onReceipt = { mutation, receipt -> firstEditor.applyReceipt(mutation, receipt) },
+            onRejected = { mutation, serverRevision -> firstEditor.onMutationRejected(mutation, serverRevision) },
+        )
+        first.saveDraft(draftOf(subject = "原本的主旨", letterRevision = 4, human = false))
+        firstCloud.rejectNext = true
+        val rejectedId = firstEditor.answerPending(PENDING_ID, PendingAnswerKind.PENDING_ANSWER_KIND_TEXT, "重開前的內容")!!
+        runBlocking { firstSender.flush() }
+        firstEditor.editLetterField(LETTER_ID, LetterField.LETTER_FIELD_SUBJECT, "等待中的主旨")
+        driver.close()
+
+        // 重開：同一份 SQLite 檔、新的 Vault 與佇列。
+        val reopenedDriver = JdbcSqliteDriver("jdbc:sqlite:${file.absolutePath}")
+        val reopened = Vault(MissyDatabase(reopenedDriver), clock)
+        val rejected = reopened.mutation(rejectedId)!!
+        assertEquals(MutationStatus.REJECTED, rejected.status)
+        assertEquals("重開前的內容", reopened.pendingRow(PENDING_ID)!!.local_answer)
+        assertEquals(MutationSyncState.REJECTED, MutationSync.of(reopened.mutationsForEntity(PENDING_ID)).state)
+        assertEquals(MutationSyncState.WAITING, MutationSync.of(reopened.mutationsForEntity(LETTER_ID)).state)
+        assertEquals("等待中的主旨", reopened.letter(LETTER_ID)!!.subject)
+        // preimage 也還在：放棄時要能回到雲端那一版。
+        val waiting = reopened.mutationsForEntity(LETTER_ID).single()
+        val preimage = com.toptomcruise.missy.v2.Letter.newBuilder()
+            .also { com.toptomcruise.missy.v2.data.net.ProtoJson.parseInto(waiting.preImageJson, it) }
+            .build()
+        assertEquals("原本的主旨", preimage.subject)
+        reopenedDriver.close()
+    }
+
+    @Test
+    fun `同步狀態三態：已同步、等待、被拒絕`() {
+        assertEquals(MutationSyncUi(MutationSyncState.SYNCED), MutationSync.of(emptyList()))
+        val waiting = mutation(id = "cm_1", status = MutationStatus.PENDING, createdAt = 1)
+        assertEquals(MutationSyncState.WAITING, MutationSync.of(listOf(waiting)).state)
+        val rejected = mutation(id = "cm_2", status = MutationStatus.REJECTED, createdAt = 2, error = "conflict")
+        val sync = MutationSync.of(listOf(waiting, rejected))
+        assertEquals(MutationSyncState.REJECTED, sync.state)
+        assertEquals("cm_2", sync.clientMutationId)
+        assertEquals(MutationRejection.VERSION_CONFLICT, sync.rejection)
+    }
+
+    @Test
+    fun `待辦被拒絕後可以先重送再成功`() = runBlocking {
+        cloud.rejectNext = true
+        val id = editor.todoAction(TODO_ID, TodoActionKind.TODO_ACTION_KIND_ADD)!!
+        sender.flush()
+        assertEquals(MutationStatus.REJECTED, vault.mutation(id)!!.status)
+        assertEquals(TodoState.TODO_STATE_ADDED, vault.todo(TODO_ID)!!.state)
+
+        val retried = editor.retry(id)!!
+        assertEquals(MutationStatus.PENDING, vault.mutation(retried)!!.status)
+        assertEquals(0, sender.flush().pending)
+        assertTrue(vault.mutations().isEmpty())
+    }
+
+    private fun mutation(id: String, status: MutationStatus, createdAt: Long, error: String? = null) = PendingMutation(
+        clientMutationId = id,
+        entityId = PENDING_ID,
+        kind = MutationKind.PENDING_ANSWER,
+        field = "status",
+        baseRevision = 2,
+        bodyJson = "{}",
+        notBefore = 0,
+        status = status,
+        attempts = 1,
+        lastError = error,
+        preImageJson = "{}",
+        createdAt = createdAt,
+    )
+
+    private fun draftOf(subject: String, letterRevision: Long, human: Boolean): Draft = Draft.newBuilder()
+        .setWorkspaceId("ws_test")
+        .setDraftId(DRAFT_ID)
+        .setRecordingId("rec_test")
+        .setRevision(1)
+        .addLetters(
+            letter {
+                workspaceId = "ws_test"
+                letterId = LETTER_ID
+                draftId = DRAFT_ID
+                channel = LetterChannel.LETTER_CHANNEL_EMAIL
+                this.revision = letterRevision
+                this.subject = subject
+                paragraphs.add(letterParagraph { text = "林經理您好：" })
+                if (human) {
+                    ownership.add(
+                        fieldOwnership {
+                            field = LetterField.LETTER_FIELD_SUBJECT
+                            owner = FieldOwner.FIELD_OWNER_HUMAN
+                            this.revision = letterRevision
+                        },
+                    )
+                }
+            },
+        )
+        .addPending(
+            pendingQuestion {
+                workspaceId = "ws_test"
+                pendingId = PENDING_ID
+                draftId = DRAFT_ID
+                reason = "沒有提到是誰"
+                status = PendingStatus.PENDING_STATUS_OPEN
+                revision = 2
+                questionKey = "budget_owner"
+            },
+        )
+        .addTodos(
+            todoCard {
+                workspaceId = "ws_test"
+                todoId = TODO_ID
+                draftId = DRAFT_ID
+                text = "整理 POS 欄位對照表"
+                state = TodoState.TODO_STATE_SUGGESTED
+                revision = 3
+            },
+        )
+        .build()
+
+    private companion object {
+        const val DRAFT_ID = "draft_sync"
+        const val LETTER_ID = "letter_sync"
+        const val TODO_ID = "todo_sync"
+        const val PENDING_ID = "pending_sync"
+    }
+}

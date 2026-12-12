@@ -30,6 +30,23 @@ object LetterMerge {
         return builder.build()
     }
 
+    /**
+     * 有等待中／被拒絕的變更時，人改過的欄位一律留本機版本：
+     * 即使伺服器版本比較新（例如衝突後已經推進），使用者的字也要留到他決定重送或放棄。
+     */
+    fun keepLocalHumanFields(local: Letter, merged: Letter): Letter {
+        val builder = merged.toBuilder()
+        val localOwnership = local.ownershipList.associateBy { it.field }
+        for (field in LetterField.values()) {
+            if (field == LetterField.LETTER_FIELD_UNSPECIFIED) continue
+            if (field == LetterField.LETTER_FIELD_ATTACHMENTS) continue
+            if (localOwnership[field]?.owner != FieldOwner.FIELD_OWNER_HUMAN) continue
+            copyField(local, builder, field)
+        }
+        builder.revision = maxOf(local.revision, merged.revision)
+        return builder.build()
+    }
+
     private fun mergeAttachments(local: Letter, server: Letter): List<LetterAttachment> {
         val merged = LinkedHashMap<String, LetterAttachment>()
         for (attachment in server.attachmentsList) merged[attachment.attachmentId] = attachment

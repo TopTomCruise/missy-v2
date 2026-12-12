@@ -10,6 +10,9 @@ import com.toptomcruise.missy.v2.Suggestion
 import com.toptomcruise.missy.v2.TimeRange
 import com.toptomcruise.missy.v2.TodoCard
 import com.toptomcruise.missy.v2.UpcomingMeeting
+import com.toptomcruise.missy.v2.data.draft.MutationRejection
+import com.toptomcruise.missy.v2.data.draft.MutationStatus
+import com.toptomcruise.missy.v2.data.draft.PendingMutation
 
 /** 畫面只讀這些型別；repo 之外的網路、資料庫細節都不外流（android/AGENTS.md §2）。 */
 data class HomeUi(
@@ -68,6 +71,40 @@ data class DraftCardUi(
     val state: String,
 )
 
+/**
+ * B：每一筆變更的同步狀態。已同步＝這個實體沒有等待中或被拒絕的變更。
+ * 畫面靠這三態分辨「已同步、等待同步、被拒絕」，不必自己數仟列。
+ */
+enum class MutationSyncState { SYNCED, WAITING, REJECTED }
+
+data class MutationSyncUi(
+    val state: MutationSyncState,
+    /** 被拒絕時要交給 retryRejected／discardRejected 的那一筆；其他狀態是 null。 */
+    val clientMutationId: String? = null,
+    /** 被拒絕的可顯示原因類別（版本衝突、內容不合法、找不到、無權限、其他）。 */
+    val rejection: MutationRejection? = null,
+) {
+    companion object {
+        val Synced = MutationSyncUi(MutationSyncState.SYNCED)
+    }
+}
+
+/** 把佇列上的變更收成畫面看得懂的三態；同一實體多筆時，被拒絕優先於等待中。 */
+object MutationSync {
+    fun of(rows: List<PendingMutation>): MutationSyncUi {
+        val rejected = rows.filter { it.status == MutationStatus.REJECTED }.maxByOrNull { it.createdAt }
+        if (rejected != null) {
+            return MutationSyncUi(
+                state = MutationSyncState.REJECTED,
+                clientMutationId = rejected.clientMutationId,
+                rejection = MutationRejection.of(rejected.lastError),
+            )
+        }
+        if (rows.any { it.status == MutationStatus.PENDING }) return MutationSyncUi(MutationSyncState.WAITING)
+        return MutationSyncUi.Synced
+    }
+}
+
 data class DraftUi(
     val draft: Draft,
     val pending: List<PendingQuestion>,
@@ -82,6 +119,12 @@ data class DraftUi(
      * 畫面不要自己從 reason、問句或摘要字面推那句話。
      */
     val confirmableStatements: Map<String, String> = emptyMap(),
+    /** pendingId → 同步狀態（B）。每題都有一筆，預設 SYNCED。 */
+    val pendingSync: Map<String, MutationSyncUi> = emptyMap(),
+    /** todoId → 同步狀態（B）。每張卡都有一筆，預設 SYNCED。 */
+    val todoSync: Map<String, MutationSyncUi> = emptyMap(),
+    /** letterId → 同步狀態（B）。每封信都有一筆，預設 SYNCED。 */
+    val letterSync: Map<String, MutationSyncUi> = emptyMap(),
 )
 
 data class TranscriptLineUi(

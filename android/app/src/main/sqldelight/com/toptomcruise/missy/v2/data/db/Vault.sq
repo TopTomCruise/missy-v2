@@ -336,6 +336,13 @@ DELETE FROM mutation WHERE client_mutation_id = ?;
 noteMutationAttempt:
 UPDATE mutation SET attempts = ?, last_error = ? WHERE client_mutation_id = ?;
 
+-- 被伺服器拒絕（4xx 或版本衝突）：保留使用者的輸入與 preimage，等使用者決定重送或放棄。
+rejectMutation:
+UPDATE mutation SET status = ?, last_error = ? WHERE client_mutation_id = ?;
+
+selectMutationsForEntity:
+SELECT * FROM mutation WHERE entity_id = ? ORDER BY created_at, client_mutation_id;
+
 CREATE TABLE receipt (
   client_mutation_id TEXT NOT NULL PRIMARY KEY,
   receipt_json TEXT NOT NULL,

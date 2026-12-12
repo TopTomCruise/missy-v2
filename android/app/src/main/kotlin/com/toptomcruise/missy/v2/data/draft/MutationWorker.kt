@@ -30,12 +30,15 @@ class MutationWorker(context: Context, params: WorkerParameters) : CoroutineWork
     override suspend fun doWork(): Result {
         val container = (applicationContext as MissyApp).container
         return try {
-            val result = container.mutationSender.flush()
-            if (result.pending == 0) {
-                Result.success()
-            } else {
-                MutationScheduler.schedule(applicationContext, result.earliestDueInMs ?: 0)
-                Result.success()
+            when (val next = MutationSyncDecision.next(container.mutationSender.flush())) {
+                // 上游暫時失敗：交給 WorkManager 指數退避重試（同一個 client_mutation_id），
+                // 不能再用 0 延遲把自己排回來，那樣會一直打上游。
+                MutationSyncNext.Backoff -> Result.retry()
+                MutationSyncNext.Done -> Result.success()
+                is MutationSyncNext.Schedule -> {
+                    MutationScheduler.schedule(applicationContext, next.delayMs)
+                    Result.success()
+                }
             }
         } catch (error: com.toptomcruise.missy.v2.data.net.ApiException) {
             if (error.isUnauthorized) Result.failure() else Result.retry()

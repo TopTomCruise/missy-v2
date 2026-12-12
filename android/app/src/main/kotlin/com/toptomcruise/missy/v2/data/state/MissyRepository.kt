@@ -251,6 +251,12 @@ class MissyRepository(
     /** 4 秒內按復原：整筆不送；超過就回 false，畫面只要重畫即可。 */
     fun undo(clientMutationId: String): Boolean = editor.undo(clientMutationId)
 
+    /** B：被拒絕的變更用新內容再送一次（新的 id、最新版本）；不自動呼叫。 */
+    fun retryRejected(clientMutationId: String): String? = editor.retry(clientMutationId)
+
+    /** B：放弃被拒絕的變更，回到雲端版本；回 false 代表那一筆已不在佇列。 */
+    fun discardRejected(clientMutationId: String): Boolean = editor.discard(clientMutationId)
+
     suspend fun refreshDraft(draftId: String) = editor.refresh(draftId)
 
     fun markDraftRead(draftId: String) {
@@ -419,23 +425,24 @@ class MissyRepository(
         val draft = runCatching { parseDraft(row.payload_json) }.getOrNull() ?: return null
         val letters = vault.letters(draftId)
         val pending = vault.pending(draftId)
-        val queued = vault.mutations().filter {
-            it.kind == com.toptomcruise.missy.v2.data.draft.MutationKind.PENDING_ANSWER ||
-                it.kind == com.toptomcruise.missy.v2.data.draft.MutationKind.TODO_ACTION ||
-                it.kind == com.toptomcruise.missy.v2.data.draft.MutationKind.LETTER_EDIT ||
-                it.kind == com.toptomcruise.missy.v2.data.draft.MutationKind.LETTER_ATTACHMENT ||
-                it.kind == com.toptomcruise.missy.v2.data.draft.MutationKind.SUGGESTION_DECISION
-        }.map { it.entityId }.toSet()
+        val mutations = vault.mutations()
+        val queued = mutations.map { it.entityId }.toSet()
+        val byEntity = mutations.groupBy { it.entityId }
+        fun syncOf(entityId: String): MutationSyncUi = MutationSync.of(byEntity[entityId].orEmpty())
+        val todos = vault.todos(draftId)
         return DraftUi(
             draft = draft,
             pending = pending,
             localAnswers = vault.pendingRows(draftId).associate { it.pending_id to it.local_answer },
-            todos = vault.todos(draftId),
+            todos = todos,
             letters = letters,
             suggestions = vault.suggestions(draftId),
             humanFields = letters.associate { it.letterId to vault.humanFields(it.letterId) },
             pendingEntities = queued,
             confirmableStatements = com.toptomcruise.missy.v2.data.domain.ConfirmableStatement.of(draft),
+            pendingSync = pending.associate { it.pendingId to syncOf(it.pendingId) },
+            todoSync = todos.associate { it.todoId to syncOf(it.todoId) },
+            letterSync = letters.associate { it.letterId to syncOf(it.letterId) },
         )
     }
 

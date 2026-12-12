@@ -296,7 +296,7 @@ class Vault(
 
     // ---------------------------------------------------------------- 草稿與其投影
 
-    fun saveDraft(draft: Draft, fetchedAt: Long = clock.nowMs()) {
+    fun saveDraft(draft: Draft, fetchedAt: Long = clock.nowMs(), localAnswers: Map<String, String> = emptyMap()) {
         q.transaction {
             q.insertDraft(
                 draft_id = draft.draftId,
@@ -319,7 +319,8 @@ class Vault(
             q.deleteTodoCardsForDraft(draft.draftId)
             for (todo in draft.todosList) saveTodo(todo)
             q.deletePendingQuestionsForDraft(draft.draftId)
-            for (pending in draft.pendingList) savePending(pending, localAnswer = "")
+            // 等待中／被拒絕的答案不能被較舊的回應清掉：呼叫端把要保留的 local_answer 傳進來。
+            for (pending in draft.pendingList) savePending(pending, localAnswer = localAnswers[pending.pendingId] ?: "")
             for (fact in draft.brandFactsList) saveBrandFact(fact)
         }
     }
@@ -487,6 +488,10 @@ class Vault(
 
     fun mutations(): List<PendingMutation> = q.selectMutations().executeAsList().map { it.toDomain() }
 
+    /** 同一個實體上的所有變更（含等待中與被拒絕）；重送與放棄都要看整組。 */
+    fun mutationsForEntity(entityId: String): List<PendingMutation> =
+        q.selectMutationsForEntity(entityId).executeAsList().map { it.toDomain() }
+
     fun mutation(id: String): PendingMutation? = q.selectMutation(id).executeAsOneOrNull()?.toDomain()
 
     fun deleteMutation(id: String) {
@@ -495,6 +500,11 @@ class Vault(
 
     fun noteMutationAttempt(id: String, attempts: Int, error: String?) {
         q.noteMutationAttempt(attempts.toLong(), error, id)
+    }
+
+    /** 被拒絕的變更不刪（使用者的字還在），只標狀態與可顯示的原因類別。 */
+    fun rejectMutation(id: String, reason: String) {
+        q.rejectMutation(status = MutationStatus.REJECTED.name, last_error = reason, client_mutation_id = id)
     }
 
     fun insertReceipt(id: String, receiptJson: String, status: String, revision: Long, appliedAt: Long) {
