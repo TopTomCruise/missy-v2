@@ -41,6 +41,7 @@ import androidx.compose.ui.unit.dp
 import com.toptomcruise.missy.v2.LetterChannel
 import com.toptomcruise.missy.v2.LetterField
 import com.toptomcruise.missy.v2.Recipient
+import com.toptomcruise.missy.v2.data.draft.LetterBody
 import com.toptomcruise.missy.v2.designsystem.MissyBottomSheet
 import com.toptomcruise.missy.v2.designsystem.MissyBorders
 import com.toptomcruise.missy.v2.designsystem.MissyColors
@@ -682,7 +683,7 @@ private fun effectiveLetter(letter: LetterView, session: DraftSession): LetterVi
     },
 )
 
-fun letterBody(letter: LetterView): String = letter.paragraphs.joinToString("\n\n") { it.text }
+fun letterBody(letter: LetterView): String = LetterBody.text(letter.paragraphs.map { it.text })
 
 fun parseRecipients(text: String): List<Recipient> =
     text.split(',', ';', '，', '、')

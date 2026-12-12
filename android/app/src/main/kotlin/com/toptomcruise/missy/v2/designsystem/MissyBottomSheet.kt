@@ -71,8 +71,7 @@ fun MissyBottomSheet(
     val offset = remember { Animatable(0f) }
     val threshold = with(LocalDensity.current) { MissySizes.sheetDismissDrag.toPx() }
     val close: () -> Unit = {
-        scope.launch { sheetState.hide() }
-        onDismissRequest()
+        scope.launch { sheetState.hide() }.invokeOnCompletion { if (!sheetState.isVisible) onDismissRequest() }
     }
     ModalBottomSheet(
         onDismissRequest = onDismissRequest,

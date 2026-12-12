@@ -4,6 +4,7 @@ import app.cash.sqldelight.driver.jdbc.sqlite.JdbcSqliteDriver
 import com.toptomcruise.missy.v2.Draft
 import com.toptomcruise.missy.v2.FieldOwner
 import com.toptomcruise.missy.v2.LetterField
+import com.toptomcruise.missy.v2.LetterParagraph
 import com.toptomcruise.missy.v2.LetterChannel
 import com.toptomcruise.missy.v2.PendingAnswerKind
 import com.toptomcruise.missy.v2.PendingStatus
@@ -226,6 +227,18 @@ class MutationSyncStateTest {
             MutationSyncDecision.next(FlushResult(sent = 0, pending = 1, earliestDueInMs = 3_000)),
         )
         assertEquals(MutationSyncNext.Done, MutationSyncDecision.next(FlushResult(sent = 1, pending = 0, earliestDueInMs = null)))
+    }
+
+    @Test
+    fun `信稿照畫面內容存回，段落與待查引用都不變`() {
+        val paragraphs = listOf("林經理您好" to "", "預算等總經理確認" to PENDING_ID, "王小明\n業務部" to "")
+            .map { (text, pending) -> LetterParagraph.newBuilder().setText(text).setPendingId(pending).build() }
+        vault.saveLetter(vault.letter(LETTER_ID)!!.toBuilder().clearParagraphs().addAllParagraphs(paragraphs).build())
+        repeat(2) {
+            val shown = vault.letter(LETTER_ID)!!.paragraphsList.joinToString("\n\n") { it.text }
+            editor.editLetterField(LETTER_ID, LetterField.LETTER_FIELD_BODY, shown)
+            assertEquals(paragraphs, vault.letter(LETTER_ID)!!.paragraphsList)
+        }
     }
 
     @Test

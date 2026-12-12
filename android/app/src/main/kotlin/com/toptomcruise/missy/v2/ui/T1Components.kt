@@ -36,6 +36,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -444,12 +445,16 @@ fun BottomNav(onMissy: (() -> Unit)? = null) {
     }
 }
 
+/** 品牌頁還沒做，淡掉才不會看起來能按。 */
+private const val DISABLED_ALPHA = 0.38f
+
 @Composable
 private fun NavTab(text: String, selected: Boolean, icon: @Composable () -> Unit) {
     Column(
         modifier = Modifier
             .width(96.dp)
-            .heightIn(min = 56.dp),
+            .heightIn(min = 56.dp)
+            .alpha(if (selected) 1f else DISABLED_ALPHA),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {

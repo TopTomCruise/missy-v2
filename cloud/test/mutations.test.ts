@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { SummarizeFailure } from "../../contract/gen/ts/missy/v2/summarization_pb.js";
 import { createFakeProviders } from "../src/providers/index";
+import { create } from "@bufbuild/protobuf";
+import { LetterParagraphSchema } from "../../contract/gen/ts/missy/v2/letter_pb.js";
+import { applyBodyEdit } from "../src/workspace-do";
 import {
   BRAND_OTHER,
   BRAND_QINGHE,
@@ -511,5 +514,27 @@ describe("待辦回覆（D5Q）：模型讀懂人話、重放不花額度", () =
     });
     expect(seen[1]?.timezone).toBe("Asia/Taipei");
     expect(Math.abs(seen[1]!.repliedAt.getTime() - Date.now())).toBeLessThan(60_000);
+  });
+});
+
+describe("整封信稿的段落", () => {
+  const letter = [
+    create(LetterParagraphSchema, { text: "林經理您好" }),
+    create(LetterParagraphSchema, { text: "預算等總經理確認", pendingId: "pd_budget" }),
+    create(LetterParagraphSchema, { text: "王小明\n業務部" }),
+  ];
+  const asShown = (paragraphs: readonly { text: string }[]) => paragraphs.map((item) => item.text).join("\n\n");
+
+  it("照畫面上的內容原樣存回，存幾次段落都不變", () => {
+    const once = applyBodyEdit(letter, asShown(letter), 0);
+    expect(once).toEqual(letter);
+    expect(applyBodyEdit(once, asShown(once), 0)).toEqual(letter);
+  });
+
+  it("改了有待查的那一段，待查引用還在；刪掉一段不會張冠李戴", () => {
+    const edited = applyBodyEdit(letter, asShown(letter).replace("預算等總經理確認", "預算一月初定案"), 0);
+    expect(edited[1]).toMatchObject({ text: "預算一月初定案", pendingId: "pd_budget" });
+    const removed = applyBodyEdit(letter, asShown(letter.slice(1)), 0);
+    expect(removed.map((item) => item.pendingId)).toEqual(["pd_budget", ""]);
   });
 });

@@ -191,8 +191,9 @@ class DraftEditor(
                 LetterField.LETTER_FIELD_SUBJECT -> subject = text
                 LetterField.LETTER_FIELD_BODY -> {
                     if (paragraphIndex == 0) {
+                        val next = LetterBody.paragraphs(paragraphsList, text)
                         clearParagraphs()
-                        text.split("\n").forEach { line -> addParagraphs(LetterParagraph.newBuilder().setText(line).build()) }
+                        addAllParagraphs(next)
                     } else {
                         val existing = getParagraphs(paragraphIndex)
                         setParagraphs(
@@ -619,7 +620,7 @@ class DraftEditor(
                 val text = when (stored.field) {
                     LetterField.LETTER_FIELD_SUBJECT -> letter.subject
                     LetterField.LETTER_FIELD_BODY -> if (stored.paragraphIndex == 0) {
-                        letter.paragraphsList.joinToString("\n") { it.text }
+                        LetterBody.text(letter.paragraphsList.map { it.text })
                     } else {
                         letter.paragraphsList.getOrNull(stored.paragraphIndex)?.text ?: return null
                     }
