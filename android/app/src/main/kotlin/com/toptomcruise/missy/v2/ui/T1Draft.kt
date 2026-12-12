@@ -588,7 +588,7 @@ private fun SummaryTab(ui: T1Ui, draft: DraftView, session: DraftSession, action
             .clip(RoundedCornerShape(MissyRadii.card))
             .border(MissyBorders.glass, MissyColors.borderSubtle, RoundedCornerShape(MissyRadii.card))
             .background(MissyColors.raised)
-            .padding(horizontal = MissySpacing.x16),
+            .padding(horizontal = MissySpacing.x16, vertical = MissySpacing.x8),
     ) {
         draft.summary.points.forEach { point ->
             if (point.text.isBlank() && point.pendingId == null && point.timecode == null) return@forEach
