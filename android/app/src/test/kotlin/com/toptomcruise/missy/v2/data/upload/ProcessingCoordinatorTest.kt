@@ -8,6 +8,7 @@ import com.toptomcruise.missy.v2.data.db.Recording_segment
 import com.toptomcruise.missy.v2.data.db.Recording_session
 import com.toptomcruise.missy.v2.data.db.Vault
 import com.toptomcruise.missy.v2.data.domain.Retention
+import com.toptomcruise.missy.v2.data.net.ApiException
 import com.toptomcruise.missy.v2.data.testVault
 import com.toptomcruise.missy.v2.data.tempDir
 import com.toptomcruise.missy.v2.recordingSegment
@@ -19,6 +20,7 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import java.io.File
+import java.io.IOException
 
 class ProcessingCoordinatorTest {
     private lateinit var vault: Vault
@@ -101,6 +103,53 @@ class ProcessingCoordinatorTest {
     }
 
     @Test
+    fun `第一次回應遺失，第二次 process 仍補回完整逐字稿`() = runBlocking {
+        var calls = 0
+        api.uploadResponse = {
+            calls++
+            if (calls == 1) throw ApiException.network(IOException("回應在網路上遺失"))
+            transcribed()
+        }
+
+        assertEquals(ProcessOutcome.Retry, coordinator.process("rec_test"))
+        assertEquals(ProcessingCoordinator.PHASE_LOCAL, vault.segment("rec_test", 0)!!.state)
+        assertEquals(1, vault.segment("rec_test", 0)!!.attempts)
+
+        assertTrue(coordinator.process("rec_test") is ProcessOutcome.Ready)
+        assertEquals(ProcessingCoordinator.PHASE_TRANSCRIBED, vault.segment("rec_test", 0)!!.state)
+        assertEquals(1, vault.transcriptLines("rec_test").size)
+        assertEquals("我們先用POS。", vault.transcriptLines("rec_test").single().text)
+        assertEquals(2, api.uploads.size)
+    }
+
+    @Test
+    fun `雲端成功但沒有聲音的段落仍是 transcribed，不是失敗`() = runBlocking {
+        val second = File(tempDir(), "00001.wav").apply { writeBytes(ByteArray(16)) }
+        vault.saveSegment(
+            Recording_segment(
+                recording_id = "rec_test",
+                idx = 1,
+                start_ms = 600_000,
+                end_ms = 1_200_000,
+                file_path = second.absolutePath,
+                local_digest = "sha256:def",
+                state = ProcessingCoordinator.PHASE_TRANSCRIBED,
+                attempts = 1,
+                failure = null,
+                transcribed_at = 1,
+                audio_removed = 0,
+            ),
+        )
+        vault.appendTranscriptLine("rec_test", 0, 1, "講者 1", 600_000, 601_200, "第二段有轉到")
+        api.uploadResponse = { silentTranscribed() }
+
+        assertTrue(coordinator.process("rec_test") is ProcessOutcome.Ready)
+        assertEquals(ProcessingCoordinator.PHASE_TRANSCRIBED, vault.segment("rec_test", 0)!!.state)
+        assertEquals(1, vault.transcriptLines("rec_test").size)
+        assertEquals(1L, vault.transcriptLines("rec_test").single().segment_index)
+    }
+
+    @Test
     fun `草稿請求送結構化逐字稿：講者、時間、原話與會議時區，不再送扁平字串`() = runBlocking {
         api.uploadResponse = { transcribed() }
         assertTrue(coordinator.process("rec_test") is ProcessOutcome.Ready)
@@ -175,6 +224,19 @@ class ProcessingCoordinatorTest {
             endMs = 1_200
             text = "我們先用POS。"
         })
+    }
+
+    private fun silentTranscribed() = segmentUploadResponse {
+        segment = recordingSegment {
+            workspaceId = "ws_test"
+            recordingId = "rec_test"
+            index = 0
+            startMs = 0
+            endMs = 600_000
+            localDigest = "sha256:abc"
+            state = SegmentState.SEGMENT_STATE_TRANSCRIBED
+        }
+        text = ""
     }
 
     private fun failed() = segmentUploadResponse {

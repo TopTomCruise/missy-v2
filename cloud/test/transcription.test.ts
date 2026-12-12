@@ -71,10 +71,22 @@ describe("分段上傳轉逐字稿", () => {
     expect(await storageContains(workspace, "AUDIO-NEEDLE-1234")).toBe(false);
   });
 
-  it("同一段重送不會再呼叫 STT，也不重複扣音訊分鐘", async () => {
+  it("同一段重送會重新轉寫，回完整正文，DO 仍只有一筆", async () => {
     const workspace = uniqueWorkspace();
-    const app = makeApp();
     const token = await tokenFor(workspace);
+    const fake = createFakeProviders();
+    let calls = 0;
+    const app = makeApp({
+      providers: {
+        ...fake,
+        stt: {
+          async transcribe(input) {
+            calls += 1;
+            return fake.stt.transcribe(input);
+          },
+        },
+      },
+    });
     const headers = {
       "x-local-digest": "sha256_seg_0",
       "x-segment-start-ms": "0",
@@ -85,17 +97,77 @@ describe("分段上傳轉逐字稿", () => {
       raw: audioWith("first"),
       headers,
     });
-    const replay = await call<{ text: string | null; segment: { attempts: number } }>(
-      app,
-      "PUT",
-      `/v1/recordings/${RECORDING}/segments/0`,
-      { token, raw: audioWith("second"), headers },
-    );
+    const replay = await call<{
+      text: string | null;
+      segments: { text: string }[];
+      segment: { attempts: number; state: string };
+    }>(app, "PUT", `/v1/recordings/${RECORDING}/segments/0`, {
+      token,
+      raw: audioWith("second"),
+      headers,
+    });
 
     expect(first.body.text).toContain("假 STT");
-    expect(replay.body.text).toBeNull();
+    expect(replay.body.text).toContain("假 STT");
+    expect(replay.body.segments.length).toBeGreaterThan(0);
+    expect(replay.body.segment.state).toBe("SEGMENT_STATE_TRANSCRIBED");
     expect(replay.body.segment.attempts ?? 0).toBe(0);
-    expect((await quotaUsage()).audioMs).toBe(600_000);
+    expect(calls).toBe(2);
+    // 重送代表手機沒拿到正文，雲端必須重新轉寫，音訊分鐘也照實再算一次。
+    expect((await quotaUsage()).audioMs).toBe(1_200_000);
+
+    const job = await call<{ segmentsTotal: number; segments: { index: number }[] }>(
+      app,
+      "GET",
+      `/v1/recordings/${RECORDING}/transcription`,
+      { token },
+    );
+    expect(job.body.segmentsTotal).toBe(1);
+    expect(job.body.segments).toHaveLength(1);
+  });
+
+  it("重轉失敗不會把已完成段落降級，但回應仍是可重試的失敗", async () => {
+    const workspace = uniqueWorkspace();
+    const token = await tokenFor(workspace);
+    const headers = {
+      "x-local-digest": "sha256_seg_0",
+      "x-segment-start-ms": "0",
+      "x-segment-end-ms": "600000",
+    };
+    const healthy = makeApp();
+    const first = await call<{ text: string | null }>(healthy, "PUT", `/v1/recordings/${RECORDING}/segments/0`, {
+      token,
+      raw: audioWith("first"),
+      headers,
+    });
+    expect(first.body.text).toContain("假 STT");
+
+    const failing = makeApp({
+      providers: createFakeProviders({ stt: { failure: TranscriptionFailure.UPSTREAM_UNAVAILABLE } }),
+    });
+    const replay = await call<{
+      text: string | null;
+      segment: { state: string; failure: string };
+    }>(failing, "PUT", `/v1/recordings/${RECORDING}/segments/0`, {
+      token,
+      raw: audioWith("second"),
+      headers,
+    });
+
+    expect(replay.status).toBe(200);
+    expect(replay.body.text).toBeNull();
+    expect(replay.body.segment.state).toBe("SEGMENT_STATE_FAILED");
+    expect(replay.body.segment.failure).toBe("TRANSCRIPTION_FAILURE_UPSTREAM_UNAVAILABLE");
+
+    const job = await call<{ segments: { state: string; attempts: number }[] }>(
+      failing,
+      "GET",
+      `/v1/recordings/${RECORDING}/transcription`,
+      { token },
+    );
+    expect(job.body.segments).toHaveLength(1);
+    expect(job.body.segments[0]?.state).toBe("SEGMENT_STATE_TRANSCRIBED");
+    expect(job.body.segments[0]?.attempts ?? 0).toBe(0);
   });
 
   it("STT 失敗會記成 C3 的白話錯誤，重試只累加嘗試次數", async () => {

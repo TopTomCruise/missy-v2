@@ -7,9 +7,9 @@ class ApiException(
     override val message: String,
     val resetsAt: String? = null,
 ) : Exception(message) {
-    /** 5xx／上游暫時不可用才重試；4xx 重送一百次也不會成功。 */
+    /** 5xx、上游暫時不可用與斷網才重試；4xx 重送一百次也不會成功。 */
     val retryable: Boolean
-        get() = status >= 500 || code == "upstream_unavailable" || code == "internal"
+        get() = status >= 500 || code == "upstream_unavailable" || code == "internal" || code == "network_unavailable"
 
     val isQuota: Boolean get() = code == "quota_exceeded" || status == 429
     val isUnauthorized: Boolean get() = status == 401 || code == "unauthorized"

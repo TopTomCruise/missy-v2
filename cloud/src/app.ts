@@ -7,7 +7,7 @@ import { LetterField } from "../../contract/gen/ts/missy/v2/letter_pb.js";
 import { SuggestionOrigin, RewriteAsk } from "../../contract/gen/ts/missy/v2/suggestion_pb.js";
 import { SummarizeFailure } from "../../contract/gen/ts/missy/v2/summarization_pb.js";
 import { RememberedTermsSchema, type RememberedTerms } from "../../contract/gen/ts/missy/v2/terminology_pb.js";
-import { SegmentState } from "../../contract/gen/ts/missy/v2/transcription_pb.js";
+import { SegmentState, TranscriptionFailure } from "../../contract/gen/ts/missy/v2/transcription_pb.js";
 
 import { base64UrlDecode, contextFrom, requireBearerToken, signSessionToken, verifySessionToken } from "./auth";
 import type { WorkspaceContext } from "./auth";
@@ -167,6 +167,13 @@ async function bodyText(c: Context<AppEnv>): Promise<string> {
 /** 不信任客戶端的 start／end：先依位元組數預留可證上界，取回後再用實際長度結算。 */
 function audioReservationMs(bytes: number): number {
   return Math.max(1, Math.min(MAX_SEGMENT_MS, Math.ceil((bytes * 8 * 1000) / AUDIO_BITS_PER_SECOND_FLOOR)));
+}
+
+/** 回應 JSON 用的列舉名稱；狀態在 DO 仍保留 TRANSCRIBED，只有這次回應標成失敗。 */
+function transcriptionFailureName(failure: TranscriptionFailure): string {
+  return failure === TranscriptionFailure.AUDIO_UNREADABLE
+    ? "TRANSCRIPTION_FAILURE_AUDIO_UNREADABLE"
+    : "TRANSCRIPTION_FAILURE_UPSTREAM_UNAVAILABLE";
 }
 
 function mapSummarizeFailure(failure: SummarizeFailure): ApiError {
@@ -355,24 +362,8 @@ export function createApp(overrides: Partial<AppDeps> = {}): Hono<AppEnv> {
     if (endMs - startMs > MAX_SEGMENT_MS) throw ApiError.badRequest("單段音訊超過 10 分鐘");
 
     const stub = durableObject(c);
-    // 已經轉好的段落重送時不再呼叫 STT、也不重複扣音訊分鐘（離線重送冪等）。
-    const existing = await stub.peekSegment(ctx, recordingId, index);
-    if (existing?.state === SegmentState.TRANSCRIBED) {
-      const segment = await stub.ingestSegment(ctx, {
-        recordingId,
-        index,
-        deviceId: ctx.deviceId,
-        startMs,
-        endMs,
-        localDigest: digest,
-        state: SegmentState.TRANSCRIBED,
-        failure: null,
-        transcribedAt: null,
-      });
-      return jsonResponse({ segment: JSON.parse(segment), text: null, segments: [] }, 200);
-    }
-
-    // 重送已轉好的段落不呼叫 STT，也不需要解析詞彙；新段落才驗證標頭。
+    // 重送代表手機沒拿到逐字稿；雲端不存正文，所以一律重新轉寫並回完整結果。
+    // 音訊額度照實再算一次：這一次確實又用了上游的轉寫資源。
     const hints = termHintsFromHeader(c.req.header("x-remembered-terms"));
     const declared = Number.parseInt(c.req.header("content-length") ?? "0", 10);
     if (declared > MAX_AUDIO_BYTES) throw new ApiError("bad_request", "單段音訊過大", { status: 413 });
@@ -401,18 +392,26 @@ export function createApp(overrides: Partial<AppDeps> = {}): Hono<AppEnv> {
     // Soniox 回報實際長度後多退少補；沒有回報就保留保守預留。
     await settleAudioQuota(c, reservedDay, reservedMs, result.audioMs);
     if (!result.ok) {
-      const segment = await stub.ingestSegment(ctx, {
-        recordingId,
-        index,
-        deviceId: ctx.deviceId,
-        startMs,
-        endMs,
-        localDigest: digest,
-        state: SegmentState.FAILED,
-        failure: result.failure,
-        transcribedAt: null,
-      });
-      return jsonResponse({ segment: JSON.parse(segment), text: null, segments: [] }, 200);
+      const segment = JSON.parse(
+        await stub.ingestSegment(ctx, {
+          recordingId,
+          index,
+          deviceId: ctx.deviceId,
+          startMs,
+          endMs,
+          localDigest: digest,
+          state: SegmentState.FAILED,
+          failure: result.failure,
+          transcribedAt: null,
+        }),
+      ) as Record<string, unknown>;
+      // 已完成的段落不能因這次重轉失敗而退回 FAILED；但這次回應仍要讓手機知道
+      // 沒拿到逐字稿、下次會重試，否則會把空正文當成功而默默漏掉一段。
+      if (segment["state"] === "SEGMENT_STATE_TRANSCRIBED") {
+        segment["state"] = "SEGMENT_STATE_FAILED";
+        segment["failure"] = transcriptionFailureName(result.failure);
+      }
+      return jsonResponse({ segment, text: null, segments: [] }, 200);
     }
     const segment = await stub.ingestSegment(ctx, {
       recordingId,

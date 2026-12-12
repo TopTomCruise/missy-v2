@@ -165,7 +165,7 @@ describe("記住的詞（只存在手機）", () => {
     expect(await storageContains(workspace, "門市的欄位要再對一次")).toBe(false);
   });
 
-  it("沒帶標頭就不送 context.terms；同一段重送不呼叫 STT、也不補送詞", async () => {
+  it("重送會重新轉寫並補送這次的詞；每次上游資源都清理", async () => {
     const upstream = fakeUpstream(sonioxReplies);
     const app = appWithSoniox(upstream.fetch);
     const token = await tokenFor(uniqueWorkspace());
@@ -184,15 +184,22 @@ describe("記住的詞（只存在手機）", () => {
     const created = upstream.requests.find((request) => request.method === "POST" && request.path === "/v1/transcriptions");
     expect(JSON.parse(created?.body ?? "{}")).not.toHaveProperty("context");
 
-    const requestsBefore = upstream.requests.length;
     const replay = await call<{ text: string | null }>(app, "PUT", `/v1/recordings/${RECORDING}/segments/0`, {
       token,
       raw: new Uint8Array([1, 2, 3]),
       headers: { ...headers, "x-remembered-terms": termsHeader([{ original: "歐卡", replacement: "Ocard" }]) },
     });
     expect(replay.status).toBe(200);
-    expect(replay.body.text).toBeNull();
-    expect(upstream.requests.length).toBe(requestsBefore);
+    expect(replay.body.text).toBe("門市的欄位要再對一次");
+
+    const transcriptions = upstream.requests.filter(
+      (request) => request.method === "POST" && request.path === "/v1/transcriptions",
+    );
+    expect(transcriptions).toHaveLength(2);
+    const replayBody = JSON.parse(transcriptions[1]?.body ?? "{}") as { context?: { terms?: string[] } };
+    expect(replayBody.context?.terms).toEqual(["Ocard"]);
+    // 重轉一樣要刪掉這次的轉寫與檔案，不能沿用上一次的清理結果。
+    expect(upstream.requests.filter((request) => request.method === "DELETE")).toHaveLength(4);
   });
 
   it("標頭格式與單詞長度會被擋下，且不會偷偷呼叫上游", async () => {

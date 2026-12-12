@@ -191,11 +191,6 @@ function upsertOwnership(
   return next;
 }
 
-export interface SegmentSnapshot {
-  readonly state: SegmentState;
-  readonly attempts: number;
-}
-
 export interface SegmentIngest {
   readonly recordingId: RecordingId;
   readonly index: number;
@@ -303,14 +298,6 @@ export class WorkspaceDO extends DurableObject<Env> {
 
   // ---------------------------------------------------------------- 轉寫進度
 
-  async peekSegment(ctx: WorkspaceContext, recordingId: string, index: number): Promise<SegmentSnapshot | null> {
-    this.assertWorkspace(ctx);
-    const row = this.sql()
-      .exec("SELECT state, attempts FROM segment WHERE recording_id = ? AND idx = ?", this.recording(recordingId), index)
-      .toArray()[0];
-    return row === undefined ? null : { state: num(row, "state") as SegmentState, attempts: num(row, "attempts") };
-  }
-
   async ingestSegment(ctx: WorkspaceContext, input: SegmentIngest): Promise<string> {
     this.assertWorkspace(ctx);
     if (input.index < 0 || input.index > 48) throw ApiError.badRequest("segment index 超出範圍");
@@ -323,8 +310,23 @@ export class WorkspaceDO extends DurableObject<Env> {
       input.transcribedAt ?? new Date().toISOString(),
     );
     const existing = this.sql()
-      .exec("SELECT attempts FROM segment WHERE recording_id = ? AND idx = ?", input.recordingId, input.index)
+      .exec(
+        "SELECT local_digest, state, attempts FROM segment WHERE recording_id = ? AND idx = ?",
+        input.recordingId,
+        input.index,
+      )
       .toArray()[0];
+    if (existing !== undefined) {
+      const existingState = num(existing, "state") as SegmentState;
+      // 同一段、同一 digest 的重送是同一筆：不再更新，也不累加 attempts。
+      if (text(existing, "local_digest") === input.localDigest && existingState === SegmentState.TRANSCRIBED) {
+        return JSON.stringify(this.segmentJson(input.recordingId, input.index));
+      }
+      // 已完成的段落不能因重轉失敗而倒退；保留原本的完成時間與狀態，回應由 app 標成失敗。
+      if (existingState === SegmentState.TRANSCRIBED && input.state === SegmentState.FAILED) {
+        return JSON.stringify(this.segmentJson(input.recordingId, input.index));
+      }
+    }
     const attempts = (existing === undefined ? 0 : num(existing, "attempts")) + (input.state === SegmentState.FAILED ? 1 : 0);
 
     this.sql().exec(

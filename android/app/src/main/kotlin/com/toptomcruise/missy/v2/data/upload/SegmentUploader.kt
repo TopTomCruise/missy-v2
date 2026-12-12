@@ -9,7 +9,7 @@ import com.toptomcruise.missy.v2.TranscriptSegment
 import java.io.File
 
 sealed class UploadOutcome {
-    data class Transcribed(val text: String?, val lines: List<TranscriptSegment>, val alreadyTranscribed: Boolean) : UploadOutcome()
+    data class Transcribed(val text: String?, val lines: List<TranscriptSegment>) : UploadOutcome()
     data class Failed(val failure: String, val retryable: Boolean) : UploadOutcome()
 }
 
@@ -49,7 +49,6 @@ class SegmentUploader(
                 SegmentState.SEGMENT_STATE_TRANSCRIBED -> UploadOutcome.Transcribed(
                     text = response.text.ifEmpty { null },
                     lines = response.segmentsList,
-                    alreadyTranscribed = response.text.isEmpty(),
                 )
                 else -> UploadOutcome.Failed(
                     failure = response.segment.failure.name.ifEmpty { FAILURE_UPSTREAM },

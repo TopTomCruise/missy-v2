@@ -233,7 +233,7 @@ describe("濫用測試", () => {
     expect(await callStatus(app, "POST", "/v1/send", { token })).toBe(404);
   });
 
-  it("超時重試：同一段重送不重複扣分鐘，同一場草稿不重複產生也不重複扣 token", async () => {
+  it("超時重試：同一場草稿不重複產生也不重複扣 token", async () => {
     const workspace = uniqueWorkspace();
     const token = await tokenFor(workspace);
     const app = makeApp({ providers: createFakeProviders({ stt: { delayMs: 5 }, llm: { delayMs: 5 } }) });
