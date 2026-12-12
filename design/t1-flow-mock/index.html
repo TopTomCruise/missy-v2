@@ -505,7 +505,7 @@ textarea.inline-in.line-edit { min-height: 120px; max-height: calc(15px * var(--
 .hit48:disabled { cursor: default; }
 .hit48:disabled .sugg-vis { opacity: 0.45; }
 .due-src { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-.due-acts { display: flex; align-items: center; gap: 8px; flex-wrap: nowrap; min-width: 0; }
+.due-acts { display: flex; align-items: center; gap: 8px; flex-wrap: nowrap; min-width: 0; margin-top: 8px; }
 .due-left, .due-right { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .due-right { margin-left: auto; }
 .due-acts .pill { white-space: nowrap; flex: none; }
@@ -1212,7 +1212,7 @@ function dueCard(item) {
     ${expanded ? `<div class="in-exp" style="padding:12px"><div class="quote">「${no(item.quote)}」</div><div class="t-meta">${no(item.from)}</div></div>` : ''}
     ${doneEdit ? `<div class="due-success">${I.check}<div><div class="t-row">Missy 讀成 <b class="nw tnum">${changedDate}</b></div><div class="t-meta" style="color:var(--ink)">${changedPlain}早上再提醒你一次。</div></div></div>` : ''}
     ${editing ? dueEditor(item) : ''}
-    ${S.dueDay === 'next' && !S.dueDates[item.id] ? `<div class="due-past">${I.clock}<span>${no('今天不會再提醒。完成、改期限或移除都在卡片上。')}</span></div>` : ''}
+    ${S.dueDay === 'next' && !S.dueDates[item.id] ? `<div class="due-past">${I.clock}<span>${no('今天不會再提醒。')}</span></div>` : ''}
     ${editing ? '' : dueActions(item)}
   </div>`;
   return editing ? inner : swipeWrap('due', id, inner, 'r20');
