@@ -118,6 +118,7 @@ class T1CatalogRenderTest {
         T1StateId.D6 -> "已移除這張待辦卡"
         T1StateId.D12 -> "這場都處理好了"
         T1StateId.D7 -> "今日門市導入訪談重點與下週三對齊"
+        T1StateId.D7G -> "謝謝今天撥空"
         T1StateId.D7E -> "主旨"
         T1StateId.D7A -> "POS欄位對照表.xlsx"
         T1StateId.D7L -> "由你在 LINE 送出"
@@ -298,6 +299,9 @@ class T1CatalogRenderTest {
 
     @Test
     fun d7() = render(T1StateId.D7)
+
+    @Test
+    fun d7g() = render(T1StateId.D7G)
 
     @Test
     fun d7e() = render(T1StateId.D7E)

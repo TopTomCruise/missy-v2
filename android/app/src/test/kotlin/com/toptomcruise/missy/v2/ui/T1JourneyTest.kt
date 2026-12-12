@@ -29,6 +29,7 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.toptomcruise.missy.v2.Draft
 import com.toptomcruise.missy.v2.FacetEvidenceStatus
+import com.toptomcruise.missy.v2.LetterField
 import com.toptomcruise.missy.v2.PendingAnswer
 import com.toptomcruise.missy.v2.SegmentState
 import com.toptomcruise.missy.v2.SegmentUploadResponse
@@ -218,6 +219,23 @@ class T1JourneyTest {
 
         waitForText("收件人還沒有 Email，補上才能寄出")
         compose.onAllNodes(hasText("林經理 <>")).assertCountEquals(0)
+    }
+
+    @Test
+    fun mailBodyEditKeepsOneParagraphPerBlock() {
+        journey.seedReadyDraft()
+        showJourney()
+        openSeededDraft(DraftTab.Mail)
+        val letter = journey.draft.lettersList.first { it.channel.name == "LETTER_CHANNEL_EMAIL" }
+        waitForText(letter.subject)
+
+        val body = letter.paragraphsList.joinToString("\n\n") { it.text }
+        presenterState.value.editLetter(letter.letterId, LetterField.LETTER_FIELD_BODY, body)
+        compose.waitForIdle()
+
+        val stored = journey.vault.letter(letter.letterId)!!
+        assertEquals(letter.paragraphsCount, stored.paragraphsCount)
+        assertTrue(stored.paragraphsList.none { it.text.isBlank() })
     }
 
     @Test

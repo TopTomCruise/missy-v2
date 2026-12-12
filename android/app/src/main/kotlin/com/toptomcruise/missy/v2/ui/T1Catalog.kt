@@ -17,7 +17,7 @@ import com.toptomcruise.missy.v2.designsystem.MissyTheme
 import com.toptomcruise.missy.v2.designsystem.NO_BREAK_SPACE
 
 /**
- * 示意稿 67 個狀態的測試／預覽入口。真實 App 走 T1App + T1Presenter；
+ * 示意稿 68 個狀態的測試／預覽入口。真實 App 走 T1App + T1Presenter；
  * 這裡只把同一批畫面元件用固定資料點亮，讓每個狀態都能單獨截圖與驗收。
  */
 @Composable
@@ -83,7 +83,7 @@ internal fun catalogUi(id: T1StateId): T1Ui {
         tab = when (id) {
             T1StateId.D13, T1StateId.D13F, T1StateId.D13N -> DraftTab.Meddic
             T1StateId.D5, T1StateId.D5H, T1StateId.D5L, T1StateId.D5O, T1StateId.D5Q, T1StateId.D5R, T1StateId.D5A, T1StateId.D5M, T1StateId.D5X, T1StateId.D6 -> DraftTab.Todo
-            T1StateId.D7, T1StateId.D7E, T1StateId.D7A, T1StateId.D7L, T1StateId.D8, T1StateId.D9, T1StateId.D10, T1StateId.D7R, T1StateId.D14, T1StateId.D15, T1StateId.D16, T1StateId.D17, T1StateId.D18 -> DraftTab.Mail
+            T1StateId.D7, T1StateId.D7G, T1StateId.D7E, T1StateId.D7A, T1StateId.D7L, T1StateId.D8, T1StateId.D9, T1StateId.D10, T1StateId.D7R, T1StateId.D14, T1StateId.D15, T1StateId.D16, T1StateId.D17, T1StateId.D18 -> DraftTab.Mail
             T1StateId.D11, T1StateId.D11T, T1StateId.D11G, T1StateId.D11W, T1StateId.D11A, T1StateId.D11V, T1StateId.D11F, T1StateId.D11E, T1StateId.D11S, T1StateId.D11N, T1StateId.D11P, T1StateId.D11Q, T1StateId.D11D -> DraftTab.Transcript
             else -> DraftTab.Summary
         },
@@ -281,6 +281,12 @@ private fun draftFixture(id: T1StateId): DraftView? {
     val withAttachment = id in setOf(
         T1StateId.D7A, T1StateId.D14, T1StateId.D15, T1StateId.D16, T1StateId.D17,
     )
+    val emailParagraphs = listOf(
+        ParagraphView("林經理您好：", null),
+        ParagraphView("謝謝今天撥空。我們先以兩家旗艦門市導入，商品主檔由我們在首週遠端協助匯入。", null),
+        ParagraphView("週一收到 POS 欄位範例後，我會整理對照表給您。", null),
+        ParagraphView("下週三（12月16日）14:00 我們再對欄位與導入起始日。", null),
+    )
     val email = LetterView(
         id = "letter_email",
         channel = LetterChannel.LETTER_CHANNEL_EMAIL,
@@ -288,12 +294,19 @@ private fun draftFixture(id: T1StateId): DraftView? {
         cc = emptyList(),
         bcc = emptyList(),
         subject = "今日門市導入訪談重點與下週三對齊",
-        paragraphs = listOf(
-            ParagraphView("林經理您好：", null),
-            ParagraphView("謝謝今天撥空。我們先以兩家旗艦門市導入，商品主檔由我們在首週遠端協助匯入。", null),
-            ParagraphView("週一收到 POS 欄位範例後，我會整理對照表給您。", null),
-            ParagraphView("下週三（12月16日）14:00 我們再對欄位與導入起始日。", null),
-        ),
+        // D7G 是空段落回歸情境：資料層曾把空行拆成一段，畫面必須自己濾掉。
+        paragraphs = if (id == T1StateId.D7G) {
+            listOf(
+                emailParagraphs[0],
+                ParagraphView("", null),
+                emailParagraphs[1],
+                ParagraphView("   ", null),
+                emailParagraphs[2],
+                emailParagraphs[3],
+            )
+        } else {
+            emailParagraphs
+        },
         attachments = if (withAttachment) listOf(attachment) else emptyList(),
         revision = 2,
         editedByHuman = id in setOf(T1StateId.D9, T1StateId.D10),

@@ -192,7 +192,11 @@ class DraftEditor(
                 LetterField.LETTER_FIELD_BODY -> {
                     if (paragraphIndex == 0) {
                         clearParagraphs()
-                        text.split("\n").forEach { line -> addParagraphs(LetterParagraph.newBuilder().setText(line).build()) }
+                        // 內文用空行分段；單一換行是段內換行，不能被拆成空段落。
+                        text.split(Regex("\\n{2,}"))
+                            .map { it.trim() }
+                            .filter { it.isNotEmpty() }
+                            .forEach { block -> addParagraphs(LetterParagraph.newBuilder().setText(block).build()) }
                     } else {
                         val existing = getParagraphs(paragraphIndex)
                         setParagraphs(

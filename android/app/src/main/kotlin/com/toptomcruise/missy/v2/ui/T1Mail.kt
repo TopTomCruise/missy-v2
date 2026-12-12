@@ -190,22 +190,23 @@ fun MailTab(ui: T1Ui, draft: DraftView, session: DraftSession, actions: T1Action
                 autoFocus = true,
             )
         } else {
-            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(MissySpacing.x8)) {
+            Column(Modifier.fillMaxWidth()) {
                 email.paragraphs.forEach { paragraph ->
-                    Column(
-                        Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(MissyRadii.chip))
-                            .clickable(role = Role.Button) {
-                                session.bodyDraft = letterBody(email)
-                                session.edit = LetterFieldUi.Body
-                            }
-                            .padding(vertical = MissySpacing.x8),
-                    ) {
-                        Body(
-                            paragraph.text,
-                            color = if (paragraph.text.isNotEmpty()) MissyColors.textPrimary else MissyColors.textSecondary,
-                        )
+                    if (paragraph.text.isNotBlank()) {
+                        Column(
+                            Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = MissySizes.minTouch)
+                                .clip(RoundedCornerShape(MissyRadii.chip))
+                                .clickable(role = Role.Button) {
+                                    session.bodyDraft = letterBody(email)
+                                    session.edit = LetterFieldUi.Body
+                                }
+                                .padding(vertical = MissySpacing.x8),
+                            verticalArrangement = Arrangement.Center,
+                        ) {
+                            Body(paragraph.text, color = MissyColors.textPrimary)
+                        }
                     }
                     paragraph.pendingId?.let { pendingId ->
                         val pending = draft.pending.firstOrNull { it.id == pendingId }
@@ -676,13 +677,17 @@ private fun effectiveLetter(letter: LetterView, session: DraftSession): LetterVi
     to = if (session.edit == LetterFieldUi.To) parseRecipients(session.toDraft) else letter.to,
     subject = if (session.edit == LetterFieldUi.Subject) session.subjectDraft else letter.subject,
     paragraphs = if (session.edit == LetterFieldUi.Body && session.bodyDraft != null) {
-        session.bodyDraft.orEmpty().split("\n\n").map { ParagraphView(it, null) }
+        session.bodyDraft.orEmpty().split(Regex("\\n{2,}"))
+            .map { it.trim() }
+            .filter { it.isNotEmpty() }
+            .map { ParagraphView(it, null) }
     } else {
-        letter.paragraphs
+        letter.paragraphs.filter { it.text.isNotBlank() }
     },
 )
 
-fun letterBody(letter: LetterView): String = letter.paragraphs.joinToString("\n\n") { it.text }
+fun letterBody(letter: LetterView): String =
+    letter.paragraphs.filter { it.text.isNotBlank() }.joinToString("\n\n") { it.text }
 
 fun parseRecipients(text: String): List<Recipient> =
     text.split(',', ';', '，', '、')

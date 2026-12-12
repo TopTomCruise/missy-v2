@@ -62,6 +62,7 @@ enum class T1StateId(val group: String, val label: String) {
     D6("T", "移除後 4\u00A0秒內可復原"),
     D12("T", "都處理好了"),
     D7("W", "信稿・Email"),
+    D7G("W", "信稿・空段落已清"),
     D7E("W", "點主旨直接原地編輯"),
     D7A("W", "上傳附件"),
     D7L("W", "信稿・LINE 訊息"),
