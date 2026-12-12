@@ -88,7 +88,7 @@ private fun occurrences(lines: List<TranscriptLineView>, needle: String): List<O
 @Composable
 fun TranscriptTab(
     ui: T1Ui,
-    draft: DraftView,
+    draft: DraftView?,
     transcript: TranscriptView?,
     session: DraftSession,
     actions: T1Actions,
@@ -202,7 +202,7 @@ private fun ToolRow(title: String, subtitle: String, onClick: () -> Unit) {
 @Composable
 private fun TranscriptLine(
     ui: T1Ui,
-    draft: DraftView,
+    draft: DraftView?,
     transcript: TranscriptView,
     line: TranscriptLineView,
     index: Int,
@@ -249,10 +249,10 @@ private fun TranscriptLine(
                     timecode = line.timecode,
                     text = line.text,
                     excerpt = line.text,
-                    title = draft.title,
-                    dateLabel = draft.dateLabel,
-                    audioUntilLabel = draft.audioUntilLabel,
-                    transcriptUntilLabel = draft.transcriptUntilLabel,
+                    title = draft?.title.orEmpty(),
+                    dateLabel = draft?.dateLabel,
+                    audioUntilLabel = draft?.audioUntilLabel,
+                    transcriptUntilLabel = draft?.transcriptUntilLabel,
                 )
                 session.sheet = SheetKind.Source
             }
@@ -484,7 +484,7 @@ private fun TermEditor(transcript: TranscriptView, session: DraftSession, action
 }
 
 @Composable
-fun VocabSheet(draft: DraftView, transcript: TranscriptView?, session: DraftSession, actions: T1Actions) {
+fun VocabSheet(draft: DraftView?, transcript: TranscriptView?, session: DraftSession, actions: T1Actions) {
     val terms = transcript?.terms.orEmpty()
     if (transcript == null) return
     val found = if (session.vocabFound.isBlank()) emptyList() else occurrences(transcript.lines, session.vocabFound)
@@ -632,7 +632,7 @@ fun VocabSheet(draft: DraftView, transcript: TranscriptView?, session: DraftSess
 @Composable
 fun SpeakerSheet(
     ui: T1Ui,
-    draft: DraftView,
+    draft: DraftView?,
     transcript: TranscriptView?,
     session: DraftSession,
     actions: T1Actions,

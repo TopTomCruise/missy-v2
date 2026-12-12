@@ -29,6 +29,7 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
@@ -42,6 +43,15 @@ import kotlinx.coroutines.launch
 
 /** DESIGN.md §6: a sheet that was not dragged far enough slides back in 200ms. */
 private const val SETTLE_MILLIS = 200
+
+/**
+ * 底部面板內容要避開系統導覽列／鍵盤；由共用 T1InsetsFrame 提供目前螢幕的 bottom inset，
+ * 面板在另一個視窗也能拿到同一個值。預覽預設 0。
+ */
+val LocalMissySheetBottomInset = staticCompositionLocalOf { 0.dp }
+
+/** 高面板可能頂到狀態列；T1InsetsFrame 提供 top inset，面板內容才不會被狀態列蓋住。 */
+val LocalMissySheetTopInset = staticCompositionLocalOf { 0.dp }
 
 /**
  * DESIGN.md §5.5 bottom panel: raised fill, 36×4dp handle, 24dp top corners, 48dp close at the top right, scrim
@@ -101,7 +111,14 @@ internal fun MissySheetLayout(
     dragZone: Modifier = Modifier,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    Column(modifier.fillMaxWidth()) {
+    Column(
+        modifier
+            .fillMaxWidth()
+            .padding(
+                top = LocalMissySheetTopInset.current,
+                bottom = LocalMissySheetBottomInset.current,
+            ),
+    ) {
         Column(dragZone.fillMaxWidth()) {
             Box(
                 Modifier

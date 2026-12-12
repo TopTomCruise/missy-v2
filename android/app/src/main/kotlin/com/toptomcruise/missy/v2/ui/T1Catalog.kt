@@ -1,6 +1,5 @@
 package com.toptomcruise.missy.v2.ui
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
@@ -14,27 +13,28 @@ import com.toptomcruise.missy.v2.Recipient
 import com.toptomcruise.missy.v2.SourceAvailability
 import com.toptomcruise.missy.v2.TodoDueState
 import com.toptomcruise.missy.v2.TodoState
-import com.toptomcruise.missy.v2.designsystem.MissyColors
 import com.toptomcruise.missy.v2.designsystem.MissyTheme
 import com.toptomcruise.missy.v2.designsystem.NO_BREAK_SPACE
 
 /**
- * 示意稿 65 個狀態的測試／預覽入口。真實 App 走 T1App + T1Presenter；
+ * 示意稿 67 個狀態的測試／預覽入口。真實 App 走 T1App + T1Presenter；
  * 這裡只把同一批畫面元件用固定資料點亮，讓每個狀態都能單獨截圖與驗收。
  */
 @Composable
-fun T1CatalogApp(id: T1StateId) {
+fun T1CatalogApp(id: T1StateId, insets: androidx.compose.foundation.layout.WindowInsets? = null) {
     val ui = catalogUi(id)
     MissyTheme {
-        Box(Modifier.fillMaxSize().background(MissyColors.canvas).testTag("t1:${id.name}")) {
-            when {
-                id in setOf(T1StateId.A0, T1StateId.A0E, T1StateId.A1, T1StateId.A2, T1StateId.A3, T1StateId.A4, T1StateId.B4, T1StateId.C8, T1StateId.D0, T1StateId.D1, T1StateId.D1X) ->
-                    HomeScreen(ui, NoActions)
-                id == T1StateId.B1 || id == T1StateId.B2 || id == T1StateId.B3 -> RecordingScreen(ui, NoActions)
-                id in setOf(T1StateId.C1, T1StateId.C2, T1StateId.C3, T1StateId.C4, T1StateId.C5, T1StateId.C6, T1StateId.C7) ->
-                    ProcessingScreen(ui, NoActions)
-                id == T1StateId.D1P -> PagerScreen(ui, NoActions)
-                else -> DraftScreen(ui, NoActions)
+        Box(Modifier.fillMaxSize().testTag("t1:${id.name}")) {
+            T1InsetsFrame(dark = ui.screen == T1Screen.Recording, insets = insets) {
+                when {
+                    id in setOf(T1StateId.A0, T1StateId.A0E, T1StateId.A1, T1StateId.A2, T1StateId.A3, T1StateId.A4, T1StateId.B4, T1StateId.C8, T1StateId.D0, T1StateId.D1, T1StateId.D1X) ->
+                        HomeScreen(ui, NoActions)
+                    id == T1StateId.B1 || id == T1StateId.B2 || id == T1StateId.B3 -> RecordingScreen(ui, NoActions)
+                    id in setOf(T1StateId.C1, T1StateId.C2, T1StateId.C3, T1StateId.C4, T1StateId.C5, T1StateId.C6, T1StateId.C7) ->
+                        ProcessingScreen(ui, NoActions)
+                    id == T1StateId.D1P -> PagerScreen(ui, NoActions)
+                    else -> DraftScreen(ui, NoActions)
+                }
             }
         }
     }

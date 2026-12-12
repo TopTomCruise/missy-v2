@@ -42,7 +42,6 @@ import com.toptomcruise.missy.v2.designsystem.MissyColors
 import com.toptomcruise.missy.v2.designsystem.MissyRadii
 import com.toptomcruise.missy.v2.designsystem.MissyShadowSite
 import com.toptomcruise.missy.v2.designsystem.MissySizes
-import com.toptomcruise.missy.v2.designsystem.MissySkeletonCard
 import com.toptomcruise.missy.v2.designsystem.MissySpacing
 import com.toptomcruise.missy.v2.designsystem.MissyType
 import com.toptomcruise.missy.v2.designsystem.NO_BREAK_SPACE
@@ -91,9 +90,6 @@ fun HomeScreen(
                     },
                 )
                 HomeCard(ui, actions, onRequestMicrophone, onOpenSettings)
-                SectionLabel("待辦")
-                MissySkeletonCard(contentDescription = "其他待辦", lines = 2)
-                Spacer(Modifier.height(8.dp))
             }
         }
         Box(Modifier.align(Alignment.BottomCenter)) { BottomNav() }

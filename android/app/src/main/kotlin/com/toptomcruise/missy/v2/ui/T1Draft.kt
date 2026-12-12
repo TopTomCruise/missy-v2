@@ -243,8 +243,7 @@ class DraftSession(ui: T1Ui) {
 }
 
 @Composable
-fun DraftScreen(ui: T1Ui, actions: T1Actions) {
-    val draft = ui.draft ?: return
+fun DraftScreen(ui: T1Ui, actions: T1Actions) {    val draft = ui.draft ?: return
     val transcript = ui.transcript ?: draft.transcript
     val session = remember(ui.stateId, draft.draftId) { DraftSession(ui) }
     LaunchedEffect(ui.sendStage) { if (ui.sendStage != null) session.sendStage = ui.sendStage }
@@ -1013,7 +1012,7 @@ private fun MoreRow(label: String, onClick: () -> Unit) {
 }
 
 @Composable
-private fun SourceSheet(session: DraftSession, actions: T1Actions) {
+internal fun SourceSheet(session: DraftSession, actions: T1Actions) {
     val source = session.source ?: return
     MissyBottomSheet(title = "來源${NO_BREAK_SPACE}·${NO_BREAK_SPACE}${source.timecode}", onDismissRequest = { session.sheet = null }) {
         Meta(metaLine(listOf(source.dateLabel, source.title)))
@@ -1076,6 +1075,70 @@ private fun SourceSheet(session: DraftSession, actions: T1Actions) {
                     Body("原始音檔僅存於原錄音裝置，此處保留當時摘錄紀錄")
                 }
                 Meta("當時摘錄：${source.excerpt}")
+            }
+        }
+    }
+}
+
+/**
+ * 處理頁「看逐字稿」的獨立畫面：只靠 recordingId 載入這一場逐字稿，
+ * 沒有草稿也能改字、改講者與記住詞；不借用任何其他場次的草稿。
+ */
+@Composable
+fun TranscriptOnlyScreen(ui: T1Ui, actions: T1Actions) {
+    val transcript = ui.transcript
+    val session = remember(ui.transcript?.recordingId) {
+        DraftSession(ui.copy(draft = null, transcript = transcript, stateId = null, tab = DraftTab.Transcript))
+    }
+    LaunchedEffect(ui.notice) {
+        if (ui.notice != null) {
+            session.localUndo = null
+            session.notice = ui.notice
+        }
+    }
+    LaunchedEffect(session.notice) {
+        val current = session.notice
+        if (current != null) {
+            delay(MissySnackbarTimingUi.UNDO_MILLIS)
+            if (session.notice === current) {
+                session.notice = null
+                session.localUndo = null
+            }
+        }
+    }
+    Box(Modifier.fillMaxSize().background(MissyColors.canvas)) {
+        Column(Modifier.fillMaxSize()) {
+            TopBar(title = "逐字稿", recording = false, onBack = actions::backHome, sub = true)
+            Column(
+                Modifier
+                    .fillMaxSize()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = MissySpacing.pageGutter)
+                    .padding(bottom = 112.dp),
+            ) {
+                TranscriptTab(ui, draft = null, transcript = transcript, session, actions)
+            }
+        }
+        when (session.sheet) {
+            SheetKind.Vocab -> VocabSheet(null, transcript, session, actions)
+            SheetKind.Speaker -> SpeakerSheet(ui, null, transcript, session, actions)
+            SheetKind.Source -> SourceSheet(session, actions)
+            else -> Unit
+        }
+        session.notice?.let { notice ->
+            Box(Modifier.align(Alignment.BottomCenter).padding(horizontal = MissySpacing.x12, vertical = 92.dp)) {
+                NoticeBar(
+                    notice = notice,
+                    onUndo = {
+                        if (session.localUndo != null) session.localUndo?.invoke() else notice.undo?.let { actions.undo(it.clientMutationId) }
+                        session.notice = null
+                        session.localUndo = null
+                    },
+                    onReason = { reason ->
+                        session.notice = session.notice?.copy(reasons = emptyList())
+                        actions.notice("已記下原因：$reason")
+                    },
+                )
             }
         }
     }

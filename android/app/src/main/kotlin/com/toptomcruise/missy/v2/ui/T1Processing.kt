@@ -89,13 +89,13 @@ fun ProcessingScreen(ui: T1Ui, actions: T1Actions) {
                         Modifier.fillMaxWidth().padding(bottom = MissySpacing.x16),
                         horizontalArrangement = Arrangement.spacedBy(MissySpacing.x8, Alignment.End),
                     ) {
-                        SecondaryPillButton("看逐字稿", onClick = { actions.openDraft(DraftTab.Transcript) })
+                        SecondaryPillButton("看逐字稿", onClick = { actions.openTranscript(processing.recordingId) })
                         PrimaryPillButton("再試一次", onClick = { actions.retryProcessing(processing.recordingId) })
                     }
                 }
                 if (processing.phase == ProcessingPhases.Quota) {
                     Row(Modifier.fillMaxWidth().padding(bottom = MissySpacing.x16)) {
-                        SecondaryPillButton("看逐字稿", onClick = { actions.openDraft(DraftTab.Transcript) })
+                        SecondaryPillButton("看逐字稿", onClick = { actions.openTranscript(processing.recordingId) })
                     }
                 }
                 if (!ui.sync.online) {
@@ -109,7 +109,7 @@ fun ProcessingScreen(ui: T1Ui, actions: T1Actions) {
                 if (!transcribed) {
                     SecondaryPillButton(
                         "看已轉好的逐字稿",
-                        onClick = { actions.openDraft(DraftTab.Transcript) },
+                        onClick = { actions.openTranscript(processing.recordingId) },
                         modifier = Modifier.fillMaxWidth(),
                         fill = true,
                     )

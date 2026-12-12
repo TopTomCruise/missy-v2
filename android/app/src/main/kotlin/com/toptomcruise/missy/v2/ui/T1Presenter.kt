@@ -77,6 +77,7 @@ class T1Presenter(
     private val recordingId = MutableStateFlow<String?>(null)
     private var noticeJob: Job? = null
     private var player: MediaPlayer? = null
+    private val recordingNavigation = RecordingNavigation()
 
     init {
         _ui.value = _ui.value.copy(
@@ -93,7 +94,18 @@ class T1Presenter(
         }.launchIn(scope)
         repository.recording.onEach {
             recording = it
-            if (it != null) _ui.value = _ui.value.copy(screen = T1Screen.Recording)
+            when (val event = recordingNavigation.onRecording(it, _ui.value.screen)) {
+                RecordingNavigationEvent.EnterRecording -> {
+                    if (_ui.value.screen == T1Screen.Home) {
+                        _ui.value = _ui.value.copy(screen = T1Screen.Recording)
+                    }
+                }
+                is RecordingNavigationEvent.ProcessEnded -> {
+                    processingId.value = event.recordingId
+                    _ui.value = _ui.value.copy(screen = T1Screen.Processing, sheet = null)
+                }
+                null -> Unit
+            }
             rebuild()
         }.launchIn(scope)
         repository.sync().onEach {
@@ -102,9 +114,6 @@ class T1Presenter(
         }.launchIn(scope)
         repository.home().onEach {
             home = it
-            if (_ui.value.screen == T1Screen.Home && it.liveRecording != null) {
-                _ui.value = _ui.value.copy(screen = T1Screen.Recording)
-            }
             rebuild()
         }.launchIn(scope)
         draftId.flatMapLatest { id -> if (id == null) flowOf<DraftUi?>(null) else repository.draft(id) }
@@ -202,6 +211,7 @@ class T1Presenter(
             notice("現在無法開始錄音")
             return
         }
+        recordingNavigation.onUserStart(id)
         _ui.value = _ui.value.copy(screen = T1Screen.Recording, sheet = null)
     }
 
@@ -222,6 +232,7 @@ class T1Presenter(
 
     override fun stopRecording() {
         val id = recording?.recordingId
+        recordingNavigation.onUserStop(id)
         repository.stopRecording()
         _ui.value = _ui.value.copy(sheet = null, screen = T1Screen.Processing)
         if (id != null) processingId.value = id
@@ -230,6 +241,7 @@ class T1Presenter(
     override fun extendRecording() = repository.extendRecording()
 
     override fun resumeRecording(recordingId: String) {
+        recordingNavigation.onUserStart(recordingId)
         repository.resumeRecording(recordingId)
         _ui.value = _ui.value.copy(screen = T1Screen.Recording, sheet = null)
     }
@@ -258,7 +270,11 @@ class T1Presenter(
     // ------------------------------------------------------------ 導覽
 
     override fun openDraft(tab: DraftTab) {
-        val id = draft?.draft?.draftId ?: home?.draftCard?.draftId ?: repository.latestDraftId()
+        val id = DraftOpeningPolicy.draftId(
+            screen = _ui.value.screen,
+            loadedDraftId = draft?.draft?.draftId,
+            homeDraftId = home?.draftCard?.draftId,
+        )
         if (id == null) {
             notice("目前沒有草稿")
             return
@@ -268,12 +284,26 @@ class T1Presenter(
         _ui.value = _ui.value.copy(screen = T1Screen.Draft, tab = tab, sheet = null, sendStage = null)
     }
 
+    /** 從處理頁看逐字稿：一律用這一場 recordingId；沒有草稿也能進逐字稿頁。 */
+    override fun openTranscript(recordingId: String) {
+        draftId.value = null
+        draft = null
+        transcript = null
+        this.recordingId.value = recordingId
+        _ui.value = _ui.value.copy(screen = T1Screen.Transcript, tab = DraftTab.Transcript, sheet = null, sendStage = null)
+        rebuild()
+    }
+
     override fun openDraftTab(tab: DraftTab) {
         _ui.value = _ui.value.copy(tab = tab)
     }
 
     override fun openPager() {
-        val id = draft?.draft?.draftId ?: home?.draftCard?.draftId ?: repository.latestDraftId()
+        val id = DraftOpeningPolicy.draftId(
+            screen = _ui.value.screen,
+            loadedDraftId = draft?.draft?.draftId,
+            homeDraftId = home?.draftCard?.draftId,
+        )
         if (id == null) {
             notice("目前沒有草稿")
             return
@@ -499,7 +529,9 @@ class T1Presenter(
 
     fun openLatestDraft() {
         val id = repository.latestDraftId() ?: return
-        openDraft(DraftTab.Summary)
+        draftId.value = id
+        repository.markDraftRead(id)
+        _ui.value = _ui.value.copy(screen = T1Screen.Draft, tab = DraftTab.Summary, sheet = null, sendStage = null)
     }
 
     // ------------------------------------------------------------ 映射

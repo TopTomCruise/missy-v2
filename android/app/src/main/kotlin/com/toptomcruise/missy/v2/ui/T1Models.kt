@@ -84,7 +84,7 @@ enum class T1StateId(val group: String, val label: String) {
     E4("E", "換手機後"),
 }
 
-enum class T1Screen { Home, Recording, Processing, Draft, Pager }
+enum class T1Screen { Home, Recording, Processing, Draft, Pager, Transcript }
 
 enum class DraftTab(val title: String) {
     Summary("摘要"),
@@ -365,6 +365,7 @@ interface T1Actions {
     fun skipSegment(recordingId: String, index: Int) = Unit
     fun retryProcessing(recordingId: String) = Unit
     fun openDraft(tab: DraftTab) = Unit
+    fun openTranscript(recordingId: String) = Unit
     fun openDraftTab(tab: DraftTab) = Unit
     fun openProcessing(recordingId: String) = Unit
     fun openRecording() = Unit
