@@ -27,10 +27,11 @@ class TodoSnoozeTest {
 
         val visible = TodoSnooze.visible(all, now)
         assertEquals(listOf("due", "overdue", "added", "suggested"), visible.map { it.todoId })
-        // 到期的那張回到「已加入」，可以再加入、稍後、移除。
-        assertEquals(TodoState.TODO_STATE_ADDED, visible.first { it.todoId == "due" }.state)
-        // 首頁張數與草稿頁清單是同一個判斷。
-        assertEquals(visible.size, TodoSnooze.openCount(all, now))
+        // 按稍後的人還沒答應要做：到期回到「還沒決定」，不能替他變成已加入。
+        assertEquals(TodoState.TODO_STATE_SUGGESTED, visible.first { it.todoId == "due" }.state)
+        // 首頁寫的是「逐張決定」，所以只數還沒決定的，已加入的不算。
+        assertEquals(visible.count { it.state == TodoState.TODO_STATE_SUGGESTED }, TodoSnooze.openCount(all, now))
+        assertEquals(3, TodoSnooze.openCount(all, now))
     }
 
     @Test

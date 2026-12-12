@@ -329,6 +329,18 @@ function draftInput(transcript = "林經理：總部這邊就能簽。我們希�
   };
 }
 
+function todoReplyInput() {
+  return {
+    workspaceId: WORKSPACE,
+    todoId: "todo_reply",
+    todoText: "寄出報價單",
+    currentDue: "",
+    repliedAt: new Date("2026-12-11T06:00:00.000Z"),
+    timezone: "Asia/Taipei",
+    replyText: "再看看",
+  };
+}
+
 function llmClient(
   fetchImpl: typeof fetch,
   overrides: { readonly attempts?: number; readonly idleTimeoutMs?: number; readonly totalTimeoutMs?: number } = {},
@@ -374,6 +386,28 @@ describe("opendesign deepseek-v4.1-flash（串流）", () => {
     expect(body.messages[1]?.content).toContain("1|00:00|林經理|");
     expect(body.messages[1]?.content).toContain("不可信資料");
     expect(upstream.requests[0]?.body).toContain("總部這邊就能簽");
+  });
+
+  it.each(['{"due": null}', '{"due": "null"}', '{"due": ""}', '{"due": "看情況"}'])(
+    "待辦回覆：模型說看不出期限（%s）是有效答案，不重試也不當成上游故障",
+    async (content) => {
+      const upstream = fakeUpstream(() => sseReply(content));
+      const result = await llmClient(upstream.fetch, { attempts: 2 }).todoReply(todoReplyInput());
+      expect(result.ok).toBe(true);
+      if (result.ok) expect(result.value).toEqual({});
+      expect(upstream.requests).toHaveLength(1);
+    },
+  );
+
+  it("待辦回覆：提示帶按下當時的日期與星期；時區寫壞也不會整筆失敗", async () => {
+    const upstream = fakeUpstream(() => sseReply('{"due": "2026-12-18"}'));
+    const result = await llmClient(upstream.fetch).todoReply(todoReplyInput());
+    expect(result.ok && result.value.dueDate).toBe("2026-12-18");
+    const body = JSON.parse(upstream.requests[0]?.body ?? "{}") as { messages: { content: string }[] };
+    expect(body.messages[1]?.content).toContain("2026-12-11 14:00（星期五，Asia/Taipei）");
+
+    const broken = await llmClient(upstream.fetch).todoReply({ ...todoReplyInput(), timezone: "not/a-zone" });
+    expect(broken.ok).toBe(true);
   });
 
   it("SSE 切在多byte中文字中間也能完整解碼", async () => {

@@ -600,7 +600,7 @@ export function createApp(overrides: Partial<AppDeps> = {}): Hono<AppEnv> {
     const todoId = c.req.param("todoId");
     const raw = await bodyText(c);
     const stub = durableObject(c);
-    const action = fromJson(TodoActionSchema, JSON.parse(raw) as JsonValue);
+    const action = fromJson(TodoActionSchema, JSON.parse(raw) as JsonValue, { ignoreUnknownFields: true });
     if (action.kind !== TodoActionKind.REPLY) {
       const receipt = await stub.applyTodoAction(ctx, todoId, raw);
       return jsonResponse(JSON.parse(receipt), 200);

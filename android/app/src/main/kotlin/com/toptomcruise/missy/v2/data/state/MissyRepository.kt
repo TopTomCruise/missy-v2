@@ -445,7 +445,7 @@ class MissyRepository(
         val queued = mutations.map { it.entityId }.toSet()
         val byEntity = mutations.groupBy { it.entityId }
         fun syncOf(entityId: String): MutationSyncUi = MutationSync.of(byEntity[entityId].orEmpty())
-        // 稍後到期就視為已加入（讀取時用注入的時鐘判定，不加 worker、不加鬧鐘）。
+        // 稍後到期就回到還沒決定（讀取時用注入的時鐘判定，不加 worker、不加鬧鐘）。
         val todos = com.toptomcruise.missy.v2.data.domain.TodoSnooze.visible(vault.todos(draftId), clock.nowMs())
         return DraftUi(
             draft = draft,

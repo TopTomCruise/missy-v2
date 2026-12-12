@@ -162,10 +162,11 @@ class MutationSyncOraclePropertyTest {
         val todo = vault.todo(TODO_ID)
         if (todo != null) {
             val visible = TodoSnooze.visible(listOf(todo), now)
-            assertEquals(TodoSnooze.openCount(listOf(todo), now), visible.size, "首頁張數與草稿頁同一個判斷：$context")
+            val undecided = visible.count { it.state != TodoState.TODO_STATE_ADDED }
+            assertEquals(undecided, TodoSnooze.openCount(listOf(todo), now), "首頁張數等於草稿頁還沒決定的張數：$context")
             if (todo.state == TodoState.TODO_STATE_SNOOZED && snoozeUntil != null && snoozeUntil <= now) {
                 assertEquals(listOf(TODO_ID), visible.map { it.todoId }, "到期的稍後要回到待辦：$context")
-                assertEquals(TodoState.TODO_STATE_ADDED, visible.single().state, "到期的稍後是已加入：$context")
+                assertEquals(TodoState.TODO_STATE_SUGGESTED, visible.single().state, "到期的稍後回到還沒決定：$context")
             }
         }
 
