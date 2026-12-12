@@ -22,6 +22,13 @@ class RuleFixturesTest {
     private val issues: List<Issue> = missyIssues
     private val fixtures = File(System.getProperty("missy.ruleFixtures") ?: "../rule-fixtures")
 
+    /** SDK 位置由 Gradle 提供（見 build.gradle.kts）：沒有它就沒有可信的紅綠結果。 */
+    private val sdkHome: File by lazy {
+        val path = System.getProperty("missy.androidSdkDir")
+        require(!path.isNullOrEmpty()) { "找不到 Android SDK，請設 ANDROID_HOME 或 local.properties 的 sdk.dir" }
+        File(path)
+    }
+
     @Test
     fun `every issue has fixtures and every fixture folder names an issue`() {
         val folders = fixtures.listFiles()?.filter { it.isDirectory }?.map { it.name }?.toSet().orEmpty()
@@ -81,7 +88,7 @@ class RuleFixturesTest {
             .files(*(stubs + files.map(::testFile)).toTypedArray())
             .issues(issue)
             .allowCompilationErrors()
-            .allowMissingSdk()
+            .sdkHome(sdkHome)
             .testModes(TestMode.DEFAULT)
             .run()
             .check(TestResultChecker { output = it })
