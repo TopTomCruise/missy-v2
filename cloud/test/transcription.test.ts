@@ -20,7 +20,7 @@ function audioWith(marker: string): Uint8Array {
 }
 
 describe("分段上傳轉逐字稿", () => {
-  // 全域配額跨測試累計；每個測試從 0 開始才驗得出「重送不重複扣」。
+  // 全域配額跨測試累計；每個測試從 0 開始才驗得出這次實際扣了多少音訊分鐘。
   beforeEach(resetGlobalUsage);
   it("每段上傳回傳逐字結果，進度只存狀態不存正文", async () => {
     const workspace = uniqueWorkspace();
