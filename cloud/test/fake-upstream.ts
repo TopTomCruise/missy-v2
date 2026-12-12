@@ -15,6 +15,10 @@ export interface FakeReply {
   readonly json?: unknown;
   /** 不回應，等到 client 的逾時 abort。 */
   readonly hang?: boolean;
+  /** 直接回 SSE bytes；可切在多位元字元中間，或用 stall／errorAfterChunks 模擬斷線。 */
+  readonly sse?: readonly (string | Uint8Array)[];
+  readonly stall?: boolean;
+  readonly errorAfterChunks?: boolean;
 }
 
 export interface FakeUpstream {
@@ -43,6 +47,31 @@ export function fakeUpstream(handler: (request: RecordedRequest, index: number) 
         const abort = () => reject(new DOMException("aborted", "AbortError"));
         if (signal.aborted) abort();
         else signal.addEventListener("abort", abort, { once: true });
+      });
+    }
+    if (reply.sse !== undefined) {
+      const signal = init?.signal;
+      const encoder = new TextEncoder();
+      const stream = new ReadableStream<Uint8Array>({
+        start(controller) {
+          for (const chunk of reply.sse ?? []) controller.enqueue(typeof chunk === "string" ? encoder.encode(chunk) : chunk);
+          if (reply.stall === true) {
+            if (!signal) throw new Error("stall 需要 AbortSignal");
+            const abort = () => controller.error(new DOMException("aborted", "AbortError"));
+            if (signal.aborted) abort();
+            else signal.addEventListener("abort", abort, { once: true });
+            return;
+          }
+          if (reply.errorAfterChunks === true) {
+            controller.error(new Error("上游串流中斷"));
+            return;
+          }
+          controller.close();
+        },
+      });
+      return new Response(stream, {
+        status: reply.status ?? 200,
+        headers: { "content-type": "text/event-stream" },
       });
     }
     return new Response(reply.json === undefined ? null : JSON.stringify(reply.json), {

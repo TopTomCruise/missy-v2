@@ -6,6 +6,7 @@ import com.toptomcruise.missy.v2.RewriteAsk
 import com.toptomcruise.missy.v2.SegmentUploadResponse
 import com.toptomcruise.missy.v2.Suggestion
 import com.toptomcruise.missy.v2.TimeRange
+import com.toptomcruise.missy.v2.TranscriptSegment
 import com.toptomcruise.missy.v2.TranscriptionJob
 import com.toptomcruise.missy.v2.data.draft.MutationKind
 import com.toptomcruise.missy.v2.data.draft.PendingMutation
@@ -50,7 +51,9 @@ interface CloudApi {
     suspend fun createDraft(
         recordingId: String,
         brandId: String,
-        transcript: String,
+        transcript: List<TranscriptSegment>,
+        startedAtMs: Long,
+        timezone: String,
         durationMs: Long,
         segmentCount: Int,
         missingRanges: List<TimeRange>,
@@ -69,6 +72,8 @@ class ApiClient(
     private val base = baseUrl.trimEnd('/')
     private val jsonMedia = "application/json; charset=utf-8".toMediaType()
     private val audioMedia = "application/octet-stream".toMediaType()
+    /** 草稿與改寫要等模型串流整場會議；其他請求維持原本的 180 秒。 */
+    private val longReadHttp = http.newBuilder().readTimeout(300, TimeUnit.SECONDS).build()
 
     override suspend fun devSession(workspaceId: String): String = withContext(Dispatchers.IO) {
         val body = JSONObject().put("workspaceId", workspaceId).put("deviceId", deviceId.deviceId())
@@ -113,20 +118,37 @@ class ApiClient(
     override suspend fun createDraft(
         recordingId: String,
         brandId: String,
-        transcript: String,
+        transcript: List<TranscriptSegment>,
+        startedAtMs: Long,
+        timezone: String,
         durationMs: Long,
         segmentCount: Int,
         missingRanges: List<TimeRange>,
     ): Draft = withContext(Dispatchers.IO) {
         val ranges = JSONArray()
         for (range in missingRanges) ranges.put(JSONObject().put("startMs", range.startMs).put("endMs", range.endMs))
+        val lines = JSONArray()
+        for (line in transcript) {
+            lines.put(
+                JSONObject()
+                    .put("speakerLabel", line.speakerLabel)
+                    .put("startMs", line.startMs)
+                    .put("endMs", line.endMs)
+                    .put("text", line.text),
+            )
+        }
         val body = JSONObject()
             .put("brandId", brandId)
-            .put("transcript", transcript)
+            .put("transcript", lines)
+            .put("startedAt", java.time.Instant.ofEpochMilli(startedAtMs).toString())
+            .put("timezone", timezone)
             .put("durationMs", durationMs)
             .put("segmentCount", segmentCount)
             .put("missingRanges", ranges)
-        val response = execute(request("/v1/recordings/$recordingId/draft").post(body.toString().toRequestBody(jsonMedia)))
+        val response = execute(
+            request("/v1/recordings/$recordingId/draft").post(body.toString().toRequestBody(jsonMedia)),
+            longReadHttp,
+        )
         Draft.newBuilder().also { ProtoJson.parseInto(response, it) }.build()
     }
 
@@ -149,7 +171,10 @@ class ApiClient(
 
     override suspend fun rewrite(letterId: String, field: String, paragraphIndex: Int, ask: RewriteAsk, askName: String): Suggestion = withContext(Dispatchers.IO) {
         val body = JSONObject().put("field", field).put("paragraphIndex", paragraphIndex).put("ask", askName)
-        val response = execute(request("/v1/letters/$letterId/rewrite").post(body.toString().toRequestBody(jsonMedia)))
+        val response = execute(
+            request("/v1/letters/$letterId/rewrite").post(body.toString().toRequestBody(jsonMedia)),
+            longReadHttp,
+        )
         Suggestion.newBuilder().also { ProtoJson.parseInto(response, it) }.build()
     }
 
@@ -159,9 +184,9 @@ class ApiClient(
         return builder
     }
 
-    private fun execute(builder: Request.Builder): String {
+    private fun execute(builder: Request.Builder, client: OkHttpClient = http): String {
         val response = try {
-            http.newCall(builder.build()).execute()
+            client.newCall(builder.build()).execute()
         } catch (failure: IOException) {
             throw ApiException.network(failure)
         }

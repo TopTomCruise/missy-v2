@@ -4,7 +4,7 @@ import { TranscriptionFailure } from "../../contract/gen/ts/missy/v2/transcripti
 import { Ephemeral } from "../src/ephemeral";
 import { createFakeProviders } from "../src/providers/index";
 import { createFakeLlmClient, FIXED_DRAFT_PLAN } from "../src/providers/llm";
-import { parseDraftPlan } from "../src/providers/opendesign";
+import { compileDraftLines, materializeDraftPlan } from "../src/draftProtocol";
 import { createFakeSttClient } from "../src/providers/stt";
 import { whitelistedSpecs, ZdrEndpoint } from "../src/providers/zdr";
 import { TraceId, WorkspaceId } from "../src/ids";
@@ -24,19 +24,24 @@ function llmEndpoint(): ZdrEndpoint {
 
 describe("供應商介面與 ZDR 白名單", () => {
   it("模型輸出的 USER／CONFIRMED 證據在 parser 就被丟掉，不整份拒收", () => {
-    const plan = parseDraftPlan({
-      summary: { conclusion: "測試", points: [] },
-      pending: [],
-      todos: [],
-      letters: [],
-      framework: { frameworkId: "meddic", name: "MEDDIC", version: 1, facets: [] },
-      evidence: [
-        { facetKey: "E", status: "evidence", point: "有原話" },
-        { facetKey: "M", status: "pending", point: "待查" },
-        { facetKey: "D", status: "user", point: "人補的" },
-        { facetKey: "C", status: "confirmed", point: "已確認" },
-      ],
-    });
+    const lines = compileDraftLines([{ speakerLabel: "講者", startMs: 0, endMs: 1_000, text: "測試" }]);
+    const plan = materializeDraftPlan(
+      {
+        conclusion: "測試",
+        points: [],
+        pending: [],
+        todos: [],
+        letters: [],
+        meddic: [
+          { facet: "E", status: "evidence", point: "有原話" },
+          { facet: "M", status: "pending", point: "待查" },
+          { facet: "D1", status: "user", point: "人補的" },
+          { facet: "C", status: "confirmed", point: "已確認" },
+        ],
+      },
+      lines,
+      "Asia/Taipei",
+    );
 
     expect(plan).not.toBeNull();
     expect(plan?.evidence.map((item) => item.point)).toEqual(["有原話", "待查"]);
@@ -99,7 +104,9 @@ describe("供應商介面與 ZDR 白名單", () => {
     const result = await client.draft({
       workspaceId: WorkspaceId.parse("ws_qinghe") as NonNullable<ReturnType<typeof WorkspaceId.parse>>,
       brandId: "brand_qinghe" as NonNullable<ReturnType<typeof import("../src/ids").BrandId.parse>>,
-      transcript: Ephemeral.seal("逐字稿"),
+      transcript: Ephemeral.seal([{ lineNo: 1, startMs: 0, endMs: 1_000, speaker: "講者", text: "逐字稿" }]),
+      startedAt: new Date("2026-12-11T06:00:00.000Z"),
+      timezone: "Asia/Taipei",
     });
     expect(Date.now() - startedAt).toBeGreaterThanOrEqual(5);
     expect(result.ok).toBe(true);

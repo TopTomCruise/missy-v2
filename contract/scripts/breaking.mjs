@@ -6,6 +6,7 @@ import { execFileSync, spawnSync } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import process from "node:process";
 import { fileURLToPath } from "node:url";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
@@ -30,12 +31,17 @@ if (!files.split("\n").some((path) => path.endsWith(".proto"))) {
 const temp = mkdtempSync(join(tmpdir(), "missy-contract-baseline-"));
 try {
   const archive = execFileSync("git", ["archive", baseline, "proto"], { cwd: root });
-  const untar = spawnSync("tar", ["-x", "-C", temp], { input: archive, stdio: ["pipe", "ignore", "inherit"] });
+  // 用 cwd 而不是 -C：Windows 的 tar 會把 C:\ 誤認成遠端主機。
+  const untar = spawnSync("tar", ["-x"], { cwd: temp, input: archive, stdio: ["pipe", "ignore", "inherit"] });
   if (untar.status !== 0) {
     console.error("解不開 main 的契約快照，無法比對。");
     process.exit(1);
   }
-  execFileSync("buf", ["breaking", "--against", join(temp, "proto")], { cwd: root, stdio: "inherit" });
+  const buf =
+    process.platform === "win32"
+      ? join(root, "node_modules", "@bufbuild", "buf-win32-x64", "bin", "buf.exe")
+      : "buf";
+  execFileSync(buf, ["breaking", "--against", join(temp, "proto")], { cwd: root, stdio: "inherit" });
 } finally {
   rmSync(temp, { recursive: true, force: true });
 }

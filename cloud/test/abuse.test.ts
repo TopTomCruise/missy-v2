@@ -8,6 +8,7 @@ import {
   call,
   callStatus,
   createDraft,
+  draftRequestJson,
   letterOfChannel,
   makeApp,
   tokenFor,
@@ -240,7 +241,7 @@ describe("濫用測試", () => {
     const first = await createDraft(app, token, RECORDING);
     const replay = await call<DraftJson>(app, "POST", `/v1/recordings/${RECORDING}/draft`, {
       token,
-      json: { brandId: BRAND_QINGHE, transcript: "重試送出的逐字稿", durationMs: 1, segmentCount: 1 },
+      json: draftRequestJson("重試送出的逐字稿", BRAND_QINGHE, { durationMs: 1, segmentCount: 1 }),
     });
     const descriptor = await call<{ segments: { attempts: number }[] }>(
       app,

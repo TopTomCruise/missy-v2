@@ -1,0 +1,213 @@
+import fc from "fast-check";
+import { describe, expect, it } from "vitest";
+
+import {
+  DRAFT_SYSTEM,
+  MEDDIC_FACETS,
+  buildDraftUserMessage,
+  compileDraftLines,
+  formatTimecode,
+  materializeDraftPlan,
+  materializeDraftPlanWithDiagnostics,
+  sourceRefsFromLineNumbers,
+} from "../src/draftProtocol";
+
+const LINES = compileDraftLines([
+  { speakerLabel: "林經理", startMs: 0, endMs: 12_000, text: "我們門市的欄位跟你們不太一樣。" },
+  { speakerLabel: "業務", startMs: 12_000, endMs: 24_000, text: "那我下週三帶欄位對照表過去。" },
+  { speakerLabel: "林經理", startMs: 24_000, endMs: 36_000, text: "預算總部這邊就能簽，但要先確認是誰。" },
+  { speakerLabel: "", startMs: 3_600_000, endMs: 3_612_000, text: "超過一小時的時間碼。" },
+]);
+
+function draft(overrides: Record<string, unknown> = {}): Record<string, unknown> {
+  return {
+    conclusion: "晴禾選品要導入門市 POS，下週三再對欄位。",
+    points: [{ text: "門市欄位要先對照", lines: [1] }],
+    pending: [],
+    todos: [],
+    letters: [],
+    meddic: [],
+    ...overrides,
+  };
+}
+
+describe("會後草稿協定：逐項收與行號查表", () => {
+  it("原始情境：只有稱呼、沒有 email 的收件者不再讓整份草稿變 400", () => {
+    const result = materializeDraftPlanWithDiagnostics(
+      draft({
+        letters: [
+          {
+            channel: "email",
+            subject: "下週三對欄位",
+            to: [{ name: "林經理", email: "" }],
+            paragraphs: [{ text: "林經理您好，下週三再對一次欄位。" }],
+          },
+        ],
+      }),
+      LINES,
+      "Asia/Taipei",
+    );
+
+    expect(result.plan).not.toBeNull();
+    expect(result.plan?.letters[0]?.to).toEqual([{ name: "林經理", email: "" }]);
+  });
+
+  it("超出範圍、重複、非整數的行號只丟行號，內容仍保留", () => {
+    const result = materializeDraftPlanWithDiagnostics(
+      draft({
+        points: [{ text: "保留這句", lines: [999, -1, 1.5, 3, 3] }],
+        pending: [{ key: "budget_owner", reason: "沒說是誰", lines: [999] }],
+      }),
+      LINES,
+      "Asia/Taipei",
+    );
+
+    expect(result.plan?.summary.points[0]?.text).toBe("保留這句");
+    expect(result.plan?.summary.points[0]?.sourceRef).toMatchObject({
+      startMs: 24_000,
+      endMs: 36_000,
+      excerpt: "預算總部這邊就能簽，但要先確認是誰。",
+    });
+    expect(result.plan?.pending[0]?.reason).toBe("沒說是誰");
+    expect(result.plan?.pending[0]?.nearest).toBeUndefined();
+  });
+
+  it("相鄰行合併；不相鄰的行各自成一段", () => {
+    expect(sourceRefsFromLineNumbers([1, 2], LINES)).toHaveLength(1);
+    expect(sourceRefsFromLineNumbers([1, 3], LINES)).toHaveLength(2);
+    expect(sourceRefsFromLineNumbers([2, 1, 2], LINES)).toHaveLength(1);
+  });
+
+  it("時間碼：未滿一小時 mm:ss，滿一小時 h:mm:ss；空講者補「講者」", () => {
+    expect(formatTimecode(5_000)).toBe("00:05");
+    expect(formatTimecode(3_600_000)).toBe("1:00:00");
+    const message = buildDraftUserMessage(LINES, {
+      startedAt: new Date("2026-12-11T06:00:00.000Z"),
+      timezone: "Asia/Taipei",
+    });
+    expect(message).toContain("會議時間：2026-12-11 14:00（星期五，Asia/Taipei）");
+    expect(message).toContain("1|00:00|林經理|");
+    expect(message).toContain("4|1:00:00|講者|");
+  });
+
+  it("無法解析的期限只丟期限，待辦文字保留", () => {
+    const result = materializeDraftPlanWithDiagnostics(
+      draft({ todos: [{ text: "寄欄位對照表", due: "一月初", lines: [2] }] }),
+      LINES,
+      "Asia/Taipei",
+    );
+    expect(result.plan?.todos[0]?.text).toBe("寄欄位對照表");
+    expect(result.plan?.todos[0]?.dueDate).toBeUndefined();
+    expect(result.plan?.todos[0]?.dueAt).toBeUndefined();
+    expect(result.dropped).toContainEqual({ kind: "due", reason: "unparseable_due" });
+  });
+
+  it("日期與會議時區的牆上時間都換成 due_date／due_at", () => {
+    const result = materializeDraftPlanWithDiagnostics(
+      draft({
+        todos: [
+          { text: "寄欄位表", due: "2026-12-14" },
+          { text: "對齊欄位", due: "2026-12-16T09:30" },
+          { text: "不存在的日期", due: "2026-02-30" },
+        ],
+      }),
+      LINES,
+      "Asia/Taipei",
+    );
+    expect(result.plan?.todos[0]?.dueDate).toBe("2026-12-14");
+    expect(result.plan?.todos[0]?.dueAt).toBeUndefined();
+    expect(result.plan?.todos[1]?.dueAt).toBe("2026-12-16T01:30:00.000Z");
+    expect(result.plan?.todos[2]?.dueDate).toBeUndefined();
+    expect(result.plan?.todos[2]?.text).toBe("不存在的日期");
+  });
+
+  it("未知的 pendingKey 只丟連結，重點文字保留", () => {
+    const result = materializeDraftPlanWithDiagnostics(
+      draft({
+        pending: [{ key: "budget_owner", reason: "沒說是誰" }],
+        points: [
+          { text: "有對到", lines: [1], pendingKey: "budget_owner" },
+          { text: "對不到", lines: [2], pendingKey: "does_not_exist" },
+        ],
+      }),
+      LINES,
+      "Asia/Taipei",
+    );
+    expect(result.plan?.summary.points[0]?.pendingKey).toBe("budget_owner");
+    expect(result.plan?.summary.points[1]?.text).toBe("對不到");
+    expect(result.plan?.summary.points[1]?.pendingKey).toBeUndefined();
+    expect(result.dropped).toContainEqual({ kind: "point", reason: "unknown_pending_key" });
+  });
+
+  it("模型不能寫 user／confirmed；那一筆丟掉，其他內容照收", () => {
+    const result = materializeDraftPlanWithDiagnostics(
+      draft({
+        meddic: [
+          { facet: "D1", status: "evidence", point: "標準是現有 POS 欄位", lines: [1] },
+          { facet: "D2", status: "user", point: "人補的" },
+          { facet: "C", status: "confirmed", point: "已確認" },
+          { facet: "X", status: "evidence", point: "不存在的 facet" },
+          { facet: "E", status: "evidence", point: "", lines: [3] },
+        ],
+      }),
+      LINES,
+      "Asia/Taipei",
+    );
+    expect(result.plan?.evidence.map((item) => item.point)).toEqual(["標準是現有 POS 欄位"]);
+    expect(result.plan?.evidence[0]?.facetKey).toBe("D1");
+    expect(result.plan?.evidence[0]?.sourceRefs?.[0]?.excerpt).toBe("我們門市的欄位跟你們不太一樣。");
+    expect(result.dropped.filter((item) => item.kind === "meddic")).toHaveLength(4);
+  });
+
+  it("MEDDIC 的兩個 D 用 D1／D2，keyed 投影不會互相覆蓋", () => {
+    expect(MEDDIC_FACETS.map((facet) => facet.key)).toEqual(["M", "E", "D1", "D2", "I", "C"]);
+    expect(new Set(MEDDIC_FACETS.map((facet) => facet.key)).size).toBe(MEDDIC_FACETS.length);
+    expect(DRAFT_SYSTEM).toContain("D1 決策標準、D2 決策流程");
+  });
+
+  it("只有整份空掉才算失敗；單一信稿壞掉不拖垮其他內容", () => {
+    expect(materializeDraftPlan({}, LINES, "Asia/Taipei")).toBeNull();
+    expect(materializeDraftPlan(draft({ conclusion: "", points: [], todos: [], letters: [] }), LINES, "Asia/Taipei")).toBeNull();
+    const partial = materializeDraftPlanWithDiagnostics(
+      draft({
+        conclusion: "",
+        points: [],
+        letters: [{ channel: "email", subject: "沒有段落", paragraphs: [] }],
+        todos: [{ text: "保留的待辦" }],
+      }),
+      LINES,
+      "Asia/Taipei",
+    );
+    expect(partial.plan?.todos[0]?.text).toBe("保留的待辦");
+    expect(partial.plan?.letters).toEqual([]);
+    expect(partial.dropped).toContainEqual({ kind: "letter", reason: "no_paragraphs" });
+  });
+
+  it("任意行號陣列：回傳的時間範圍一定落在逐字稿內，摘錄一定是某一行原話的子字串", () => {
+    const lineArb = fc.record({
+      speakerLabel: fc.string({ maxLength: 8 }),
+      startMs: fc.nat({ max: 20_000_000 }),
+      endMs: fc.nat({ max: 20_000_000 }),
+      text: fc.string({ minLength: 1, maxLength: 100 }).map((text) => `字${text}`),
+    });
+    fc.assert(
+      fc.property(fc.array(lineArb, { maxLength: 30 }), fc.array(fc.integer({ min: -5, max: 40 }), { maxLength: 30 }), (rawLines, numbers) => {
+        const lines = compileDraftLines(rawLines.map((line) => ({ ...line, endMs: Math.max(line.startMs, line.endMs) })));
+        const refs = sourceRefsFromLineNumbers(numbers, lines);
+        for (const ref of refs) {
+          expect(ref.startMs).toBeGreaterThanOrEqual(0);
+          expect(ref.endMs).toBeGreaterThanOrEqual(ref.startMs);
+          expect(ref.endMs).toBeLessThanOrEqual(Math.max(0, ...lines.map((line) => line.endMs)));
+          expect(ref.excerpt.length).toBeLessThanOrEqual(60);
+          expect(lines.some((line) => line.text.includes(ref.excerpt))).toBe(true);
+        }
+        const valid = [...new Set(numbers.filter((value) => Number.isInteger(value) && value >= 1 && value <= lines.length))].sort(
+          (left, right) => left - right,
+        );
+        const groups = valid.filter((value, index) => index === 0 || value !== (valid[index - 1] as number) + 1).length;
+        expect(refs).toHaveLength(groups);
+      }),
+      { numRuns: 200 },
+    );
+  });
+});

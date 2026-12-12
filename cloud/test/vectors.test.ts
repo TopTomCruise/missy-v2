@@ -82,6 +82,19 @@ describe("contract/vectors 在雲端重放", () => {
     }
   });
 
+  it("draft-request-transcript-lines：原封不動送進 API，空 brand_id 由錄音派生", async () => {
+    const data = vector("draft-request-transcript-lines.json");
+    const token = await tokenFor(uniqueWorkspace());
+    const app = makeApp();
+    const response = await call<DraftJson>(app, "POST", "/v1/recordings/rec_vector_lines/draft", {
+      token,
+      json: data["request"],
+    });
+    expect(response.status).toBe(201);
+    expect(response.body.draftId).toBe("draft_vector_lines");
+    expect(response.body.transcript?.segmentCount).toBe(5);
+  });
+
   it("mutation-replay：同一 client_mutation_id 回同一張回執，版本只前進一次", async () => {
     const data = vector("mutation-replay.json");
     const edit = data["letter_edit"] as Record<string, unknown>;

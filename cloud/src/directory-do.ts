@@ -25,6 +25,8 @@ export interface QuotaSettle {
   readonly day: string;
   /** 實際用量 − 預留量；可為負（退還多扣的分鐘）。 */
   readonly audioMsDelta: number;
+  /** 實際 token − 預留 token；可為負；省略等於只結算音訊。 */
+  readonly tokensDelta?: number;
 }
 
 /** 固定名字：全域只有這一個 counter，不需要列舉或探索。 */
@@ -101,7 +103,7 @@ export class DirectoryDO extends DurableObject<Env> {
          ON CONFLICT (day) DO UPDATE SET audio_ms = excluded.audio_ms, tokens = excluded.tokens`,
         day,
         Math.max(0, usedAudio + Math.trunc(input.audioMsDelta)),
-        usedTokens,
+        Math.max(0, usedTokens + Math.trunc(input.tokensDelta ?? 0)),
       );
     });
   }

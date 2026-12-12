@@ -676,7 +676,7 @@ private fun MeddicTab(ui: T1Ui, draft: DraftView, session: DraftSession, actions
                 verticalArrangement = Arrangement.spacedBy(MissySpacing.x8),
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(MissySpacing.x8)) {
-                    T1Text(facet.key, MissyType.titleCard, MissyColors.textPrimary)
+                    T1Text(facet.key.take(1), MissyType.titleCard, MissyColors.textPrimary)
                     T1Text(facet.label, MissyType.label, modifier = Modifier.weight(1f))
                     if (facet.status == FacetEvidenceStatus.FACET_EVIDENCE_STATUS_CONFIRMED) {
                         Chip("已確認", MissyColors.sunken, MissyColors.textPrimary)

@@ -7,6 +7,7 @@ import com.toptomcruise.missy.v2.RewriteAsk
 import com.toptomcruise.missy.v2.SegmentUploadResponse
 import com.toptomcruise.missy.v2.Suggestion
 import com.toptomcruise.missy.v2.TimeRange
+import com.toptomcruise.missy.v2.TranscriptSegment
 import com.toptomcruise.missy.v2.TranscriptionJob
 import com.toptomcruise.missy.v2.data.db.MissyDatabase
 import com.toptomcruise.missy.v2.data.db.Vault
@@ -38,6 +39,7 @@ class FixedClock(var now: Long = 1_700_000_000_000L) : Clock {
 class FakeCloudApi : CloudApi {
     val uploads = mutableListOf<UploadCall>()
     val sentMutations = mutableListOf<PendingMutation>()
+    val draftCalls = mutableListOf<DraftCall>()
     val receivedIds = mutableListOf<String>()
     var uploadResponse: (UploadCall) -> SegmentUploadResponse = { error("沒有設定上傳回應") }
     var draft: Draft? = null
@@ -47,6 +49,17 @@ class FakeCloudApi : CloudApi {
     var nextConflictField: String = "subject"
     private val receipts = mutableMapOf<String, Receipt>()
     private val calls = AtomicInteger()
+
+    data class DraftCall(
+        val recordingId: String,
+        val brandId: String,
+        val transcript: List<TranscriptSegment>,
+        val startedAtMs: Long,
+        val timezone: String,
+        val durationMs: Long,
+        val segmentCount: Int,
+        val missingRanges: List<TimeRange>,
+    )
 
     data class UploadCall(
         val recordingId: String,
@@ -81,11 +94,16 @@ class FakeCloudApi : CloudApi {
     override suspend fun createDraft(
         recordingId: String,
         brandId: String,
-        transcript: String,
+        transcript: List<TranscriptSegment>,
+        startedAtMs: Long,
+        timezone: String,
         durationMs: Long,
         segmentCount: Int,
         missingRanges: List<TimeRange>,
-    ): Draft = draft ?: error("沒有設定草稿")
+    ): Draft {
+        draftCalls += DraftCall(recordingId, brandId, transcript, startedAtMs, timezone, durationMs, segmentCount, missingRanges)
+        return draft ?: error("沒有設定草稿")
+    }
 
     override suspend fun getDraft(draftId: String): Draft = draft ?: error("沒有設定草稿")
 

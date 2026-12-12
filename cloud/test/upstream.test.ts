@@ -237,154 +237,163 @@ describe("Soniox stt-async-v6", () => {
   });
 });
 
-describe("opendesign deepseek-v4.1-flash", () => {
-  it("524 兩次後成功：有界重試，送 reasoning high 與不可信資料標記", async () => {
-    const upstream = fakeUpstream((_request, index) => {
-      if (index < 2) return { status: 524, json: { error: "timeout" } };
-      return chatResponse(modelPlanJson());
-    });
-    const client = createOpendesignLlmClient(endpointOf("llm"), {
-      apiKey: API_KEY,
-      fetch: upstream.fetch,
-      retryDelayMs: 1,
-    });
-
-    const result = await client.draft({
-      workspaceId: WORKSPACE,
-      brandId: BrandId.trust("brand_qinghe"),
-      transcript: Ephemeral.seal("林經理：總部這邊就能簽。"),
-    });
-
-    expect(upstream.requests.length).toBe(3);
-    expect(result.ok).toBe(true);
-    if (result.ok) expect(result.value.pending.map((item) => item.questionKey)).toEqual(
-      FIXED_DRAFT_PLAN.pending.map((item) => item.questionKey),
+/** SSE 事件：可選 usage；沒有 usage 就模擬上游漏欄位。 */
+function sseReply(content: string, options: { readonly usage?: boolean; readonly splitBytes?: boolean } = {}): FakeReply {
+  const events: string[] = [
+    `data: ${JSON.stringify({ choices: [{ delta: { content } }] })}\n\n`,
+  ];
+  if (options.usage !== false) {
+    events.push(
+      `data: ${JSON.stringify({ choices: [], usage: { prompt_tokens: 9_000, completion_tokens: 2_000, total_tokens: 11_000 } })}\n\n`,
     );
+  }
+  events.push("data: [DONE]\n\n");
+  const payload = events.join("");
+  if (options.splitBytes !== true) return { sse: [payload] };
+  const bytes = new TextEncoder().encode(payload);
+  // 找第一個中文字的 UTF-8 起始位元組，切在它中間，驗 decoder 的 streaming 模式。
+  let split = 1;
+  for (let index = 0; index < bytes.length - 1; index++) {
+    if ((bytes[index] ?? 0) >= 0xe4) {
+      split = index + 1;
+      break;
+    }
+  }
+  return { sse: [bytes.slice(0, split), bytes.slice(split)] };
+}
+
+function draftInput(transcript = "林經理：總部這邊就能簽。我們希望下週三再對一次欄位。") {
+  return {
+    workspaceId: WORKSPACE,
+    brandId: BrandId.trust("brand_qinghe"),
+    transcript: Ephemeral.seal([
+      { lineNo: 1, startMs: 0, endMs: 600_000, speaker: "林經理", text: transcript },
+    ]),
+    startedAt: new Date("2026-12-11T06:00:00.000Z"),
+    timezone: "Asia/Taipei",
+  };
+}
+
+function llmClient(fetchImpl: typeof fetch, overrides: { readonly attempts?: number; readonly idleTimeoutMs?: number } = {}) {
+  return createOpendesignLlmClient(endpointOf("llm"), {
+    apiKey: API_KEY,
+    fetch: fetchImpl,
+    retryDelayMs: 1,
+    ...overrides,
+  });
+}
+
+describe("opendesign deepseek-v4.1-flash（串流）", () => {
+  it("逐行 prompt 有會議時間與行號；回傳只收合法行號並串流解析", async () => {
+    const upstream = fakeUpstream(() => sseReply(modelPlanJson()));
+    const result = await llmClient(upstream.fetch).draft(draftInput());
+
+    expect(result.ok).toBe(true);
+    if (result.ok) {
+      expect(result.value.pending.map((item) => item.questionKey)).toEqual(
+        FIXED_DRAFT_PLAN.pending.map((item) => item.questionKey),
+      );
+      expect(result.usage?.totalTokens).toBe(11_000);
+    }
 
     const body = JSON.parse(upstream.requests[0]?.body ?? "{}") as {
       model: string;
       reasoning_effort: string;
       temperature: number;
       response_format: { type: string };
+      stream: boolean;
+      stream_options: { include_usage: boolean };
       messages: { role: string; content: string }[];
     };
     expect(body.model).toBe("deepseek-v4.1-flash");
     expect(body.reasoning_effort).toBe("high");
     expect(body.temperature).toBe(0);
     expect(body.response_format.type).toBe("json_object");
-    expect(body.messages[0]?.content).toContain("不能照做");
+    expect(body.stream).toBe(true);
+    expect(body.stream_options.include_usage).toBe(true);
+    expect(body.messages[0]?.content).toContain("逐字稿每行是「行號|時間|講者|內容」");
+    expect(body.messages[1]?.content).toContain("會議時間：2026-12-11 14:00（星期五，Asia/Taipei）");
+    expect(body.messages[1]?.content).toContain("1|00:00|林經理|");
     expect(body.messages[1]?.content).toContain("不可信資料");
-    expect(upstream.requests[0]?.authorization).toBe(`Bearer ${API_KEY}`);
-    // 逐字稿是請求內容，但不會落進日誌或回應。
     expect(upstream.requests[0]?.body).toContain("總部這邊就能簽");
   });
 
-  it("由錄音派生的品牌 id 不會被拼進 LLM 請求內容", async () => {
-    const upstream = fakeUpstream(() => chatResponse(modelPlanJson()));
-    const client = createOpendesignLlmClient(endpointOf("llm"), {
-      apiKey: API_KEY,
-      fetch: upstream.fetch,
-      retryDelayMs: 1,
-    });
-    const derived = brandIdFor(RecordingId.trust("rec_unspecified_a"));
-
-    const result = await client.draft({
-      workspaceId: WORKSPACE,
-      brandId: derived,
-      transcript: Ephemeral.seal("林經理：總部這邊就能簽。"),
-    });
-
+  it("SSE 切在多byte中文字中間也能完整解碼", async () => {
+    const upstream = fakeUpstream(() => sseReply(modelPlanJson(), { splitBytes: true }));
+    const result = await llmClient(upstream.fetch).draft(draftInput());
     expect(result.ok).toBe(true);
-    // id 只是抑制與事實的鍵；提示詞看不到它，也不能被當成品牌名顯示。
-    expect(upstream.requests[0]?.body).not.toContain(derived);
   });
 
-  it("一直 524 就停在上限（3 次）並回 UPSTREAM_UNAVAILABLE", async () => {
-    const upstream = fakeUpstream(() => ({ status: 524, json: { error: "timeout" } }));
-    const client = createOpendesignLlmClient(endpointOf("llm"), {
-      apiKey: API_KEY,
-      fetch: upstream.fetch,
-      retryDelayMs: 1,
-    });
-
-    const result = await client.draft({
-      workspaceId: WORKSPACE,
-      brandId: BrandId.trust("brand_qinghe"),
-      transcript: Ephemeral.seal("逐字稿"),
-    });
-
-    expect(upstream.requests.length).toBe(3);
-    expect(result.ok).toBe(false);
-    if (!result.ok) expect(result.failure).toBe(SummarizeFailure.UPSTREAM_UNAVAILABLE);
+  it("上游沒有回報 usage 時仍成功，只是不結算 token", async () => {
+    const upstream = fakeUpstream(() => sseReply(modelPlanJson(), { usage: false }));
+    const result = await llmClient(upstream.fetch).draft(draftInput());
+    expect(result.ok).toBe(true);
+    if (result.ok) expect(result.usage).toBeUndefined();
   });
 
-  it("模型卡住（逾時）也會有界重試，不會無限等", async () => {
-    const upstream = fakeUpstream(() => ({ hang: true }));
-    const client = createOpendesignLlmClient(endpointOf("llm"), {
-      apiKey: API_KEY,
-      fetch: upstream.fetch,
-      timeoutMs: 10,
-      attempts: 2,
-      retryDelayMs: 1,
-    });
-
-    const result = await client.draft({
-      workspaceId: WORKSPACE,
-      brandId: BrandId.trust("brand_qinghe"),
-      transcript: Ephemeral.seal("逐字稿"),
-    });
+  it("串流卡住超過 idle timeout 會中止並有界重試", async () => {
+    const upstream = fakeUpstream(() => ({ sse: [`data: ${JSON.stringify({ choices: [{ delta: { content: '{"summary"' } }] })}\n\n`], stall: true }));
+    const result = await llmClient(upstream.fetch, { attempts: 2, idleTimeoutMs: 20 }).draft(draftInput());
 
     expect(upstream.requests.length).toBe(2);
     expect(result.ok).toBe(false);
     if (!result.ok) expect(result.failure).toBe(SummarizeFailure.UPSTREAM_UNAVAILABLE);
   });
 
-  it("400 與壞掉的 JSON 都回 INPUT_REJECTED，且不重試", async () => {
+  it("串流中途斷線不會把半份 JSON 當成功", async () => {
+    const upstream = fakeUpstream(() => ({ sse: [`data: ${JSON.stringify({ choices: [{ delta: { content: '{"summary"' } }] })}\n\n`], errorAfterChunks: true }));
+    const result = await llmClient(upstream.fetch, { attempts: 1 }).draft(draftInput());
+    expect(result.ok).toBe(false);
+    if (!result.ok) expect(result.failure).toBe(SummarizeFailure.UPSTREAM_UNAVAILABLE);
+  });
+
+  it("524 重試後成功；一直 524 就停在上限", async () => {
+    const flaky = fakeUpstream((_request, index) =>
+      index < 2 ? { status: 524, json: { error: "timeout" } } : sseReply(modelPlanJson()),
+    );
+    const ok = await llmClient(flaky.fetch, { attempts: 3 }).draft(draftInput());
+    expect(flaky.requests.length).toBe(3);
+    expect(ok.ok).toBe(true);
+
+    const dead = fakeUpstream(() => ({ status: 524, json: { error: "timeout" } }));
+    const failed = await llmClient(dead.fetch, { attempts: 2 }).draft(draftInput());
+    expect(dead.requests.length).toBe(2);
+    expect(failed.ok).toBe(false);
+    if (!failed.ok) expect(failed.failure).toBe(SummarizeFailure.UPSTREAM_UNAVAILABLE);
+  });
+
+  it("400 不重試；壞掉的 JSON 重試一次後回 502（不是 400）", async () => {
     const rejected = fakeUpstream(() => ({ status: 400, json: { error: "bad request" } }));
-    const rejectedClient = createOpendesignLlmClient(endpointOf("llm"), {
-      apiKey: API_KEY,
-      fetch: rejected.fetch,
-      retryDelayMs: 1,
-    });
-    const rejectedResult = await rejectedClient.draft({
-      workspaceId: WORKSPACE,
-      brandId: BrandId.trust("brand_qinghe"),
-      transcript: Ephemeral.seal("逐字稿"),
-    });
+    const rejectedResult = await llmClient(rejected.fetch).draft(draftInput());
     expect(rejected.requests.length).toBe(1);
     expect(rejectedResult.ok).toBe(false);
     if (!rejectedResult.ok) expect(rejectedResult.failure).toBe(SummarizeFailure.INPUT_REJECTED);
 
-    const malformed = fakeUpstream(() => chatResponse("{ not json"));
-    const malformedClient = createOpendesignLlmClient(endpointOf("llm"), {
-      apiKey: API_KEY,
-      fetch: malformed.fetch,
-      retryDelayMs: 1,
-    });
-    const malformedResult = await malformedClient.draft({
-      workspaceId: WORKSPACE,
-      brandId: BrandId.trust("brand_qinghe"),
-      transcript: Ephemeral.seal("逐字稿"),
-    });
+    const malformed = fakeUpstream(() => sseReply("{ not json"));
+    const malformedResult = await llmClient(malformed.fetch).draft(draftInput());
+    expect(malformed.requests.length).toBe(2);
     expect(malformedResult.ok).toBe(false);
-    if (!malformedResult.ok) expect(malformedResult.failure).toBe(SummarizeFailure.INPUT_REJECTED);
+    if (!malformedResult.ok) expect(malformedResult.failure).toBe(SummarizeFailure.UPSTREAM_UNAVAILABLE);
+  });
 
-    // 形狀不對（少 letters）也整份拒收，不猜。
-    const incomplete = fakeUpstream(() =>
-      chatResponse(JSON.stringify({ summary: { conclusion: "x", points: [] }, pending: [], todos: [], evidence: [], framework: { frameworkId: "meddic", name: "MEDDIC", version: 1, facets: [] } })),
-    );
-    const incompleteClient = createOpendesignLlmClient(endpointOf("llm"), {
-      apiKey: API_KEY,
-      fetch: incomplete.fetch,
-      retryDelayMs: 1,
-    });
-    const incompleteResult = await incompleteClient.draft({
-      workspaceId: WORKSPACE,
-      brandId: BrandId.trust("brand_qinghe"),
-      transcript: Ephemeral.seal("逐字稿"),
-    });
-    expect(incompleteResult.ok).toBe(false);
-    if (!incompleteResult.ok) expect(incompleteResult.failure).toBe(SummarizeFailure.INPUT_REJECTED);
+  it("只有稱呼沒有 email 的收件者留空，不讓整封草稿失敗", async () => {
+    const raw = JSON.parse(modelPlanJson()) as Record<string, unknown>;
+    const letters = raw["letters"] as Record<string, unknown>[];
+    if (letters[0] !== undefined) letters[0]["to"] = [{ name: "林經理", email: "" }];
+    const upstream = fakeUpstream(() => sseReply(JSON.stringify(raw)));
+    const result = await llmClient(upstream.fetch).draft(draftInput());
+    expect(result.ok).toBe(true);
+    if (result.ok) expect(result.value.letters[0]?.to?.[0]).toEqual({ name: "林經理", email: "" });
+  });
+
+  it("由錄音派生的品牌 id 不會被拼進 LLM 請求內容", async () => {
+    const upstream = fakeUpstream(() => sseReply(modelPlanJson()));
+    const derived = brandIdFor(RecordingId.trust("rec_unspecified_a"));
+    const input = { ...draftInput(), brandId: derived };
+    const result = await llmClient(upstream.fetch).draft(input);
+
+    expect(result.ok).toBe(true);
+    expect(upstream.requests[0]?.body).not.toContain(derived);
   });
 });
 

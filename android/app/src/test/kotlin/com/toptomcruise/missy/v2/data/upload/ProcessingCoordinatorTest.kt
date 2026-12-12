@@ -70,7 +70,13 @@ class ProcessingCoordinatorTest {
             .setRecordingId("rec_test")
             .setRevision(1)
             .build()
-        coordinator = ProcessingCoordinator(vault, api, SegmentUploader(api, { emptyList() }), clock)
+        coordinator = ProcessingCoordinator(
+            vault,
+            api,
+            SegmentUploader(api, { emptyList() }),
+            clock,
+            timezone = { "Asia/Taipei" },
+        )
     }
 
     @Test
@@ -92,6 +98,25 @@ class ProcessingCoordinatorTest {
         assertEquals(ProcessingCoordinator.PHASE_TRANSCRIBED, vault.segment("rec_test", 0)!!.state)
         assertEquals("我們先用POS。", vault.transcriptLines("rec_test").single().text)
         assertEquals("draft_test", vault.latestDraft()!!.draft_id)
+    }
+
+    @Test
+    fun `草稿請求送結構化逐字稿：講者、時間、原話與會議時區，不再送扁平字串`() = runBlocking {
+        api.uploadResponse = { transcribed() }
+        assertTrue(coordinator.process("rec_test") is ProcessOutcome.Ready)
+
+        val call = api.draftCalls.single()
+        assertEquals("rec_test", call.recordingId)
+        assertEquals("brand_1", call.brandId)
+        assertEquals(1_700_000_000_000L, call.startedAtMs)
+        assertEquals("Asia/Taipei", call.timezone)
+        assertEquals(600_000L, call.durationMs)
+        assertEquals(1, call.segmentCount)
+        assertEquals(1, call.transcript.size)
+        assertEquals("講者 1", call.transcript.single().speakerLabel)
+        assertEquals(0L, call.transcript.single().startMs)
+        assertEquals(1_200L, call.transcript.single().endMs)
+        assertEquals("我們先用POS。", call.transcript.single().text)
     }
 
     @Test

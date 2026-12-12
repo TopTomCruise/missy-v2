@@ -1,4 +1,5 @@
 import type { Ephemeral } from "../ephemeral";
+import type { DraftTranscriptLine, TokenUsage } from "../draftProtocol";
 import type { BrandId, WorkspaceId } from "../ids";
 import { FacetEvidenceStatus } from "../../../contract/gen/ts/missy/v2/meddic_pb.js";
 import { LetterChannel } from "../../../contract/gen/ts/missy/v2/letter_pb.js";
@@ -13,7 +14,7 @@ import type { ZdrEndpoint } from "./zdr";
  * 變更只能走帶 `client_mutation_id` 與版本鎖的路由。
  */
 /** 摘要與 MEDDIC 只保留一句短摘錄；待辦與待查的引用不帶摘錄（local_source.proto）。 */
-export const MAX_SOURCE_EXCERPT_CHARS = 60;
+export { MAX_SOURCE_EXCERPT_CHARS } from "../draftProtocol";
 
 export interface PlanSourceRef {
   readonly startMs: number;
@@ -100,13 +101,16 @@ export interface DraftPlan {
 }
 
 export type LlmResult<T> =
-  | { readonly ok: true; readonly value: T }
+  | { readonly ok: true; readonly value: T; readonly usage?: TokenUsage }
   | { readonly ok: false; readonly failure: SummarizeFailure };
 
 export interface DraftRequest {
   readonly workspaceId: WorkspaceId;
   readonly brandId: BrandId;
-  readonly transcript: Ephemeral<string>;
+  /** 逐字稿只在這次請求內使用；模型看到的是伺服器產生的行號，不是可自由解讀的字串。 */
+  readonly transcript: Ephemeral<readonly DraftTranscriptLine[]>;
+  readonly startedAt: Date;
+  readonly timezone: string;
 }
 
 export interface RewriteRequest {
@@ -133,6 +137,7 @@ export interface LlmClient {
 
 export interface FakeLlmOptions {
   readonly failure?: SummarizeFailure;
+  readonly usage?: TokenUsage;
   readonly delayMs?: number;
   readonly plan?: DraftPlan;
   readonly rewrite?: (request: RewriteRequest) => RewriteProposal | SummarizeFailure;
@@ -141,8 +146,8 @@ export interface FakeLlmOptions {
 const MEDDIC_FACETS: readonly PlanFrameworkFacet[] = [
   { key: "M", label: "量化指標", order: 1 },
   { key: "E", label: "經濟決策者", order: 2 },
-  { key: "D", label: "決策標準", order: 3 },
-  { key: "D", label: "決策流程", order: 4 },
+  { key: "D1", label: "決策標準", order: 3 },
+  { key: "D2", label: "決策流程", order: 4 },
   { key: "I", label: "識別痛點", order: 5 },
   { key: "C", label: "擁護者", order: 6 },
 ];
@@ -216,7 +221,7 @@ export const FIXED_DRAFT_PLAN: DraftPlan = {
       ],
     },
   ],
-  framework: { frameworkId: "meddic", name: "MEDDIC", version: 1, facets: MEDDIC_FACETS },
+  framework: { frameworkId: "meddic", name: "MEDDIC", version: 2, facets: MEDDIC_FACETS },
   evidence: [
     {
       facetKey: "E",
@@ -248,7 +253,11 @@ export function createFakeLlmClient(endpoint: ZdrEndpoint, options: FakeLlmOptio
     async draft() {
       await sleep(options.delayMs ?? 0);
       if (options.failure !== undefined) return { ok: false, failure: options.failure };
-      return { ok: true, value: options.plan ?? FIXED_DRAFT_PLAN };
+      return {
+        ok: true,
+        value: options.plan ?? FIXED_DRAFT_PLAN,
+        ...(options.usage === undefined ? {} : { usage: options.usage }),
+      };
     },
     async rewrite(request) {
       await sleep(options.delayMs ?? 0);
@@ -256,7 +265,7 @@ export function createFakeLlmClient(endpoint: ZdrEndpoint, options: FakeLlmOptio
       if (options.rewrite) {
         const result = options.rewrite(request);
         if (typeof result === "number") return { ok: false, failure: result };
-        return { ok: true, value: result };
+        return { ok: true, value: result, ...(options.usage === undefined ? {} : { usage: options.usage }) };
       }
       const proposedText =
         request.ask === RewriteAsk.SHORTER
@@ -264,7 +273,7 @@ export function createFakeLlmClient(endpoint: ZdrEndpoint, options: FakeLlmOptio
           : request.ask === RewriteAsk.MORE_FORMAL
             ? FORMAL_REWRITE
             : `${request.originalText}（Missy 改寫）`;
-      return { ok: true, value: { proposedText } };
+      return { ok: true, value: { proposedText }, ...(options.usage === undefined ? {} : { usage: options.usage }) };
     },
   };
 }

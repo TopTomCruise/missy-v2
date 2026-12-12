@@ -314,8 +314,8 @@ private fun draftFixture(id: T1StateId): DraftView? {
         facets = listOf(
             FacetView("M", "量化指標", "目標是兩家店第一個月客單提升 15%", emptyList(), "q2", FacetEvidenceStatus.FACET_EVIDENCE_STATUS_PENDING),
             FacetView("E", "預算決策者", "預算由總部財務長核准", emptyList(), "q1", FacetEvidenceStatus.FACET_EVIDENCE_STATUS_PENDING),
-            FacetView("D", "決策標準", "POS 匯出格式對得上就能簽", listOf("04:18"), null, FacetEvidenceStatus.FACET_EVIDENCE_STATUS_EVIDENCE),
-            FacetView("D", "決策流程", "資訊部週一給欄位範例，下週三（12月16日）對欄位，再由總部簽", listOf("11:05", "13:20"), null, FacetEvidenceStatus.FACET_EVIDENCE_STATUS_EVIDENCE),
+            FacetView("D1", "決策標準", "POS 匯出格式對得上就能簽", listOf("04:18"), null, FacetEvidenceStatus.FACET_EVIDENCE_STATUS_EVIDENCE),
+            FacetView("D2", "決策流程", "資訊部週一給欄位範例，下週三（12月16日）對欄位，再由總部簽", listOf("11:05", "13:20"), null, FacetEvidenceStatus.FACET_EVIDENCE_STATUS_EVIDENCE),
             FacetView("I", "痛點", "店長很忙，導入首週需要遠端協助對好商品主檔", listOf("09:42"), null, FacetEvidenceStatus.FACET_EVIDENCE_STATUS_EVIDENCE),
             FacetView("C", "支持者", "林經理主動約下週三對欄位與導入起始日", listOf("13:20"), null, FacetEvidenceStatus.FACET_EVIDENCE_STATUS_CONFIRMED),
         ),

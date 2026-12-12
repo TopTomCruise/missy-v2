@@ -2,6 +2,7 @@ package com.toptomcruise.missy.v2.data.upload
 
 import com.toptomcruise.missy.v2.Draft
 import com.toptomcruise.missy.v2.TimeRange
+import com.toptomcruise.missy.v2.TranscriptSegment
 import com.toptomcruise.missy.v2.data.db.Vault
 import com.toptomcruise.missy.v2.data.net.CloudApi
 import com.toptomcruise.missy.v2.data.net.ApiException
@@ -24,6 +25,7 @@ class ProcessingCoordinator(
     private val api: CloudApi,
     private val uploader: SegmentUploader,
     private val clock: Clock = Clock.System,
+    private val timezone: () -> String = { java.time.ZoneId.systemDefault().id },
     private val onDraftReady: (Draft) -> Unit = {},
 ) {
     suspend fun process(recordingId: String): ProcessOutcome {
@@ -93,7 +95,7 @@ class ProcessingCoordinator(
         }
 
         vault.putProcessing(recordingId, PHASE_DRAFTING, "")
-        val transcript = transcriptText(recordingId)
+        val transcript = draftTranscript(recordingId)
         if (transcript.isEmpty()) {
             vault.putProcessing(recordingId, PHASE_FAILED, DRAFT_EMPTY_TRANSCRIPT)
             return ProcessOutcome.Failed(PHASE_FAILED, DRAFT_EMPTY_TRANSCRIPT)
@@ -103,6 +105,8 @@ class ProcessingCoordinator(
                 recordingId = recordingId,
                 brandId = session.brand_id,
                 transcript = transcript,
+                startedAtMs = session.started_at,
+                timezone = timezone(),
                 durationMs = session.duration_ms,
                 segmentCount = segments.size,
                 missingRanges = missingRanges(recordingId, segments),
@@ -170,8 +174,16 @@ class ProcessingCoordinator(
         }
     }
 
-    private fun transcriptText(recordingId: String): String =
-        vault.transcriptLines(recordingId).joinToString("\n") { it.text }
+    /** 逐字稿的唯一真相在手機：送講者（使用者改過的名字）＋時間＋原話，行號由雲端依序產生。 */
+    private fun draftTranscript(recordingId: String): List<TranscriptSegment> =
+        vault.transcriptLines(recordingId).map { line ->
+            TranscriptSegment.newBuilder()
+                .setSpeakerLabel(line.speaker_label)
+                .setStartMs(line.start_ms)
+                .setEndMs(line.end_ms)
+                .setText(line.text)
+                .build()
+        }
 
     private fun writeMeta(recordingId: String, segments: List<com.toptomcruise.missy.v2.data.db.Recording_segment>, durationMs: Long) {
         vault.saveTranscriptMeta(

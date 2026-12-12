@@ -35,6 +35,7 @@ import {
   SourceAvailabilitySchema,
 } from "../gen/ts/missy/v2/local_source_pb.js";
 import { DraftSchema } from "../gen/ts/missy/v2/draft_pb.js";
+import { CreateDraftRequestSchema } from "../gen/ts/missy/v2/draft_request_pb.js";
 import { RememberedTermsSchema } from "../gen/ts/missy/v2/terminology_pb.js";
 import { SegmentUploadResponseSchema, TranscriptSegmentSchema } from "../gen/ts/missy/v2/transcription_pb.js";
 
@@ -53,6 +54,29 @@ test("向量檔都有 name 與 note，且名稱不重複", () => {
     assert.ok(!names.has(vector.name), `${file} 的 name 重複：${vector.name}`);
     names.add(vector.name);
   }
+});
+
+test("會後草稿請求用結構化行，空 brand_id 代表尚未指定品牌", () => {
+  const vector = read("draft-request-transcript-lines.json");
+  const request = fromJson(CreateDraftRequestSchema, vector.request);
+
+  assert.equal(request.brandId, "");
+  assert.equal(request.transcript.length, vector.expect.line_count);
+  assert.equal(request.transcript[0]?.speakerLabel, vector.expect.first_speaker);
+  assert.equal(request.transcript[0]?.startMs, BigInt(vector.expect.first_start_ms));
+  assert.equal(request.startedAt?.seconds, 1796968800n);
+  assert.equal(request.timezone, vector.expect.timezone);
+  assert.equal(request.durationMs, BigInt(vector.expect.duration_ms));
+  assert.equal(request.segmentCount, vector.expect.segment_count);
+  assert.equal(request.missingRanges.length, vector.expect.missing_range_count);
+  assert.equal(request.brandId.length === 0, vector.expect.brand_id_empty_means_derived);
+
+  const roundTrip = fromJson(CreateDraftRequestSchema, toJson(CreateDraftRequestSchema, request) as JsonValue);
+  assert.ok(equals(CreateDraftRequestSchema, request, roundTrip));
+  assert.deepEqual(
+    Object.keys(toJson(CreateDraftRequestSchema, request) as Record<string, unknown>).sort(),
+    ["durationMs", "missingRanges", "segmentCount", "startedAt", "timezone", "transcript"],
+  );
 });
 
 test("同一個 client_mutation_id 重放得到同一張回執", () => {

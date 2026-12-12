@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 
 import type { Env } from "../src/env";
 import { Ephemeral } from "../src/ephemeral";
+import { FIXED_DRAFT_PLAN } from "../src/providers/llm";
 import { createFakeProviders } from "../src/providers/index";
 import { createSonioxSttClient, NO_CLEANUP, type SttClient } from "../src/providers/stt";
 import { whitelistedSpecs, ZdrEndpoint } from "../src/providers/zdr";
@@ -11,6 +12,7 @@ import {
   BRAND_QINGHE,
   call,
   DEVICE_A,
+  draftRequestJson,
   makeApp,
   quotaDays,
   quotaUsage,
@@ -108,7 +110,7 @@ describe("全域每日上限（不是每 workspace）", () => {
     const app = makeApp();
     const tokenA = await tokenFor(uniqueWorkspace());
     const tokenB = await tokenFor(uniqueWorkspace());
-    const bindings = { LLM_TOKENS_PER_DAY: "2000" };
+    const bindings = { LLM_TOKENS_PER_DAY: "15000" };
     const transcript = (count: number) => "字".repeat(count);
     const draft = (token: string, recording: string) =>
       call<DraftJson & { error: { code: string; details: { kind: string; used: number } } }>(
@@ -118,17 +120,51 @@ describe("全域每日上限（不是每 workspace）", () => {
         {
           token,
           bindings,
-          json: { brandId: BRAND_QINGHE, transcript: transcript(4000), durationMs: 1, segmentCount: 1 },
+          json: draftRequestJson(transcript(4000), BRAND_QINGHE, { durationMs: 1, segmentCount: 1 }),
         },
       );
 
-    // estimateTokens = 4000/4 + 800 = 1800，兩人各一次就超過 2000。
+    // 新制預留約 0.7 token／字＋10k 輸出；4000 字兩人各一次就超過 15000。
     const first = await draft(tokenA, "rec_token_a");
     expect(first.status).toBe(201);
+    const used = (await quotaUsage()).tokens;
+    expect(used).toBeGreaterThan(10_000);
     const blocked = await draft(tokenB, "rec_token_b");
     expect(blocked.status).toBe(429);
-    expect(blocked.body.error.details).toMatchObject({ kind: "llm_tokens", used: 1800 });
-    expect((await quotaUsage()).tokens).toBe(1800);
+    expect(blocked.body.error.details).toMatchObject({ kind: "llm_tokens", used });
+    expect((await quotaUsage()).tokens).toBe(used);
+  });
+
+  it("上游回報 usage 後以實際 token 結算，跨午夜仍記回預留當天", async () => {
+    await resetGlobalUsage();
+    let nowMs = Date.parse("2026-12-11T23:59:59Z");
+    const providers = createFakeProviders();
+    const app = makeApp({
+      now: () => nowMs,
+      providers: {
+        stt: providers.stt,
+        llm: {
+          async draft() {
+            nowMs = Date.parse("2026-12-12T00:00:01Z");
+            return { ok: true, value: FIXED_DRAFT_PLAN, usage: { promptTokens: 1, completionTokens: 2, totalTokens: 3 } };
+          },
+          rewrite: providers.llm.rewrite,
+        },
+      },
+    });
+    const ttlSeconds = Math.max(3600, Math.floor(Date.parse("2027-01-01") / 1000) - Math.floor(Date.now() / 1000));
+    const token = await tokenFor(uniqueWorkspace(), DEVICE_A, ttlSeconds);
+    const response = await call<DraftJson>(app, "POST", "/v1/recordings/rec_token_midnight/draft", {
+      token,
+      bindings: { LLM_TOKENS_PER_DAY: "1000000" },
+      json: draftRequestJson("逐字稿", BRAND_QINGHE, { durationMs: 1, segmentCount: 1 }),
+    });
+
+    expect(response.status).toBe(201);
+    const days = await quotaDays();
+    expect(days).toHaveLength(1);
+    expect(days[0]?.day).toBe("2026-12-11");
+    expect(days[0]?.tokens).toBe(3);
   });
 
   it("跨日重新計算：同一個測試裡換日就換一份額度", async () => {

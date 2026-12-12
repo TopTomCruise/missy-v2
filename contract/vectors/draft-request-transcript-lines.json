@@ -1,0 +1,48 @@
+{
+  "name": "draft-request-transcript-lines",
+  "note": "手機會後草稿請求只送結構化逐字稿行（講者、時間、原話）與會議時間；行號由伺服器依陣列位置從 1 起算，模型只回行號。brand_id 空字串代表尚未指定品牌，由錄音派生穩定鍵。",
+  "request": {
+    "brand_id": "",
+    "transcript": [
+      {
+        "speaker_label": "林經理",
+        "start_ms": "0",
+        "end_ms": "12000",
+        "text": "我們門市的欄位跟你們不太一樣。"
+      },
+      {
+        "speaker_label": "業務",
+        "start_ms": "12000",
+        "end_ms": "24000",
+        "text": "那我下週三帶欄位對照表過去。"
+      },
+      {
+        "speaker_label": "林經理",
+        "start_ms": "258000",
+        "end_ms": "266000",
+        "text": "預算總部這邊就能簽，但要先確認是誰。"
+      }
+    ],
+    "started_at": "2026-12-11T06:00:00Z",
+    "timezone": "Asia/Taipei",
+    "duration_ms": "2892000",
+    "segment_count": 5,
+    "missing_ranges": [
+      {
+        "start_ms": "600000",
+        "end_ms": "660000"
+      }
+    ]
+  },
+  "expect": {
+    "line_count": 3,
+    "first_line_no": 1,
+    "first_speaker": "林經理",
+    "first_start_ms": "0",
+    "timezone": "Asia/Taipei",
+    "duration_ms": "2892000",
+    "segment_count": 5,
+    "missing_range_count": 1,
+    "brand_id_empty_means_derived": true
+  }
+}

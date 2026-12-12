@@ -2,6 +2,7 @@ import { fromJson, type JsonValue } from "@bufbuild/protobuf";
 import { Hono } from "hono";
 import type { Context } from "hono";
 
+import { CreateDraftRequestSchema, type CreateDraftRequest } from "../../contract/gen/ts/missy/v2/draft_request_pb.js";
 import { LetterField } from "../../contract/gen/ts/missy/v2/letter_pb.js";
 import { SuggestionOrigin, RewriteAsk } from "../../contract/gen/ts/missy/v2/suggestion_pb.js";
 import { SummarizeFailure } from "../../contract/gen/ts/missy/v2/summarization_pb.js";
@@ -11,6 +12,7 @@ import { SegmentState } from "../../contract/gen/ts/missy/v2/transcription_pb.js
 import { base64UrlDecode, contextFrom, requireBearerToken, signSessionToken, verifySessionToken } from "./auth";
 import type { WorkspaceContext } from "./auth";
 import { DIRECTORY_OBJECT_NAME } from "./directory-do";
+import { compileDraftLines, estimateDraftTokens } from "./draftProtocol";
 import { Ephemeral } from "./ephemeral";
 import { DEFAULT_AUDIO_MINUTES_PER_DAY, DEFAULT_LLM_TOKENS_PER_DAY, positiveInt, type Env } from "./env";
 import { ApiError, errorBody, toApiError, type ErrorClass } from "./errors";
@@ -264,6 +266,17 @@ export function createApp(overrides: Partial<AppDeps> = {}): Hono<AppEnv> {
     await directoryObject(c).settle({ day: reservedDay, audioMsDelta: actualMs - reservedMs });
   };
 
+  /** LLM 上游有回報 usage 才結算；失敗或沒回報就保留原本的保守預留。 */
+  const settleTokenQuota = async (
+    c: Context<AppEnv>,
+    reservedDay: string,
+    reservedTokens: number,
+    actualTokens: number | null,
+  ): Promise<void> => {
+    if (actualTokens === null || actualTokens === reservedTokens) return;
+    await directoryObject(c).settle({ day: reservedDay, audioMsDelta: 0, tokensDelta: actualTokens - reservedTokens });
+  };
+
   // 只回白名單與信任等級（zdr／owner-accepted-risk）；沒有任何金鑰或客戶內容。
   app.get("/healthz", (c) => {
     c.set("route", "health");
@@ -442,25 +455,40 @@ export function createApp(overrides: Partial<AppDeps> = {}): Hono<AppEnv> {
     const recordingId = RecordingId.parse(c.req.param("recordingId"));
     if (!recordingId) throw ApiError.badRequest("recording_id 格式不正確");
     if (!ctx.deviceId) throw ApiError.badRequest("session token 少了裝置 id（原錄音手機）");
-    const body = (await c.req.json()) as Record<string, unknown>;
-    // 品牌可以還沒指定（例如沒有行事曆也沒有品牌清單）：缺欄位或空字串都算未指定，
+
+    let request: CreateDraftRequest;
+    try {
+      request = fromJson(CreateDraftRequestSchema, (await c.req.json()) as JsonValue);
+    } catch {
+      throw ApiError.badRequest("草稿請求格式不正確");
+    }
+    // 品牌可以還沒指定（例如沒有行事曆也沒有品牌清單）：空字串算未指定，
     // 用錄音派生的穩定品牌鍵；每場錄音各自一個，重試得到同一個值。
-    const rawBrandId = body["brandId"] ?? body["brand_id"];
-    const brandId =
-      rawBrandId === undefined || rawBrandId === null || rawBrandId === ""
-        ? brandIdFor(recordingId)
-        : BrandId.parse(rawBrandId);
+    const brandId = request.brandId === "" ? brandIdFor(recordingId) : BrandId.parse(request.brandId);
     if (!brandId) throw ApiError.badRequest("brandId 格式不正確");
-    const transcript = body["transcript"];
-    if (typeof transcript !== "string" || transcript.trim().length === 0) throw ApiError.badRequest("缺少逐字稿");
-    const durationMs = typeof body["durationMs"] === "number" ? body["durationMs"] : 0;
-    const segmentCount = typeof body["segmentCount"] === "number" ? body["segmentCount"] : 0;
-    const missingRanges = Array.isArray(body["missingRanges"])
-      ? (body["missingRanges"] as { startMs?: unknown; endMs?: unknown }[]).map((range) => ({
-          startMs: typeof range.startMs === "number" ? range.startMs : 0,
-          endMs: typeof range.endMs === "number" ? range.endMs : 0,
-        }))
-      : [];
+    if (request.transcript.length === 0) throw ApiError.badRequest("缺少逐字稿");
+    if (request.startedAt === undefined || request.timezone.trim().length === 0) {
+      throw ApiError.badRequest("缺少會議時間或時區");
+    }
+    const startedAt = new Date(Number(request.startedAt.seconds) * 1000 + Math.floor(request.startedAt.nanos / 1_000_000));
+    if (!Number.isFinite(startedAt.getTime())) throw ApiError.badRequest("會議時間格式不正確");
+    const durationMs = Number(request.durationMs);
+    if (!Number.isSafeInteger(durationMs) || durationMs < 0) throw ApiError.badRequest("durationMs 格式不正確");
+    const missingRanges = request.missingRanges.map((range) => ({
+      startMs: Number(range.startMs),
+      endMs: Number(range.endMs),
+    }));
+    const lines = compileDraftLines(
+      request.transcript.map((segment) => ({
+        speakerLabel: segment.speakerLabel,
+        startMs: Number(segment.startMs),
+        endMs: Number(segment.endMs),
+        text: segment.text,
+      })),
+    );
+    if (lines.some((line) => !Number.isSafeInteger(line.startMs) || !Number.isSafeInteger(line.endMs))) {
+      throw ApiError.badRequest("逐字稿時間碼格式不正確");
+    }
 
     const stub = durableObject(c);
     // 超時重試：同一場錄音已有草稿就直接回，不再花一次 LLM 額度。
@@ -468,13 +496,18 @@ export function createApp(overrides: Partial<AppDeps> = {}): Hono<AppEnv> {
     if (existing !== null) return jsonResponse(JSON.parse(existing), 200);
 
     const providers = providersFor(c.env);
-    await spendQuota(c, { audioMs: 0, tokens: estimateTokens(transcript) });
+    const meeting = { startedAt, timezone: request.timezone };
+    const reservedTokens = estimateDraftTokens(lines, meeting);
+    const reservedDay = await spendQuota(c, { audioMs: 0, tokens: reservedTokens });
 
     const drafted = await providers.llm.draft({
       workspaceId: ctx.workspaceId,
       brandId,
-      transcript: Ephemeral.seal(transcript),
+      transcript: Ephemeral.seal(lines),
+      startedAt,
+      timezone: request.timezone,
     });
+    await settleTokenQuota(c, reservedDay, reservedTokens, drafted.ok ? (drafted.usage?.totalTokens ?? null) : null);
     if (!drafted.ok) throw mapSummarizeFailure(drafted.failure);
 
     const result = await stub.createDraft(ctx, {
@@ -483,7 +516,7 @@ export function createApp(overrides: Partial<AppDeps> = {}): Hono<AppEnv> {
       deviceId: ctx.deviceId,
       plan: drafted.value,
       durationMs,
-      segmentCount,
+      segmentCount: request.segmentCount,
       missingRanges,
       completedAt: new Date(deps.now()).toISOString(),
     });

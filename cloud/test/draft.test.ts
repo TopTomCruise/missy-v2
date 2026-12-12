@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { FacetEvidenceStatus } from "../../contract/gen/ts/missy/v2/meddic_pb.js";
 import { SummarizeFailure } from "../../contract/gen/ts/missy/v2/summarization_pb.js";
 import { createFakeProviders } from "../src/providers/index";
@@ -7,6 +7,7 @@ import {
   BRAND_QINGHE,
   call,
   createDraft,
+  draftRequestJson,
   makeApp,
   pendingByKey,
   resetGlobalUsage,
@@ -79,7 +80,7 @@ describe("會後草稿", () => {
   it("模型不能把 MEDDIC 證據寫成 user／confirmed", async () => {
     const plan = structuredClone(FIXED_DRAFT_PLAN) as Mutable<DraftPlan>;
     plan.evidence.push(
-      { facetKey: "D", status: FacetEvidenceStatus.USER, point: "應該是使用者補的" },
+      { facetKey: "D1", status: FacetEvidenceStatus.USER, point: "應該是使用者補的" },
       { facetKey: "C", status: FacetEvidenceStatus.CONFIRMED, point: "應該是確認過的" },
     );
     const app = makeApp({ providers: createFakeProviders({ llm: { plan } }) });
@@ -154,7 +155,7 @@ describe("會後草稿", () => {
     const first = await createDraft(app, token, RECORDING);
     const replay = await call<DraftJson>(app, "POST", `/v1/recordings/${RECORDING}/draft`, {
       token,
-      json: { brandId: BRAND_QINGHE, transcript: "不同的逐字稿", durationMs: 1, segmentCount: 1 },
+      json: draftRequestJson("不同的逐字稿", BRAND_QINGHE, { durationMs: 1, segmentCount: 1 }),
     });
 
     expect(replay.status).toBe(200);
@@ -169,7 +170,7 @@ describe("會後草稿", () => {
     const token = await tokenFor(workspace);
     const missing = await call<DraftJson>(app, "POST", "/v1/recordings/rec_unspecified_a/draft", {
       token,
-      json: { transcript: "林經理：總部這邊就能簽。", durationMs: 60_000, segmentCount: 1 },
+      json: draftRequestJson("林經理：總部這邊就能簽。", undefined, { durationMs: 60_000, segmentCount: 1 }),
     });
 
     expect(missing.status).toBe(201);
@@ -178,7 +179,7 @@ describe("會後草稿", () => {
     // 同一場重試（明確送空字串）拿到同一份草稿，派生品牌 id 也一樣。
     const replay = await call<DraftJson>(app, "POST", "/v1/recordings/rec_unspecified_a/draft", {
       token,
-      json: { brandId: "", transcript: "重試的逐字稿", durationMs: 60_000, segmentCount: 1 },
+      json: draftRequestJson("重試的逐字稿", "", { durationMs: 60_000, segmentCount: 1 }),
     });
     expect(replay.status).toBe(200);
     expect(replay.body.draftId).toBe(missing.body.draftId);
@@ -210,7 +211,7 @@ describe("會後草稿", () => {
     const token = await tokenFor(uniqueWorkspace());
     const result = await call<{ error: { code: string } }>(app, "POST", `/v1/recordings/${RECORDING}/draft`, {
       token,
-      json: { brandId: "not_a_brand", transcript: "逐字稿", durationMs: 1, segmentCount: 1 },
+      json: draftRequestJson("逐字稿", "not_a_brand", { durationMs: 1, segmentCount: 1 }),
     });
 
     expect(result.status).toBe(400);
@@ -223,7 +224,7 @@ describe("會後草稿", () => {
     const token = await tokenFor(workspace);
     const first = await call<DraftJson>(app, "POST", "/v1/recordings/rec_unspecified_a/draft", {
       token,
-      json: { transcript: "第一場逐字稿", durationMs: 60_000, segmentCount: 1 },
+      json: draftRequestJson("第一場逐字稿", undefined, { durationMs: 60_000, segmentCount: 1 }),
     });
     expect(first.status).toBe(201);
     const budget = pendingByKey(first.body, "budget_owner");
@@ -245,7 +246,7 @@ describe("會後草稿", () => {
     // 另一場未指定品牌的錄音仍要問同一題：抑制鍵是各自派生的 brand_id，不是共用「未指定」。
     const second = await call<DraftJson>(app, "POST", "/v1/recordings/rec_unspecified_b/draft", {
       token,
-      json: { brandId: "", transcript: "第二場逐字稿", durationMs: 60_000, segmentCount: 1 },
+      json: draftRequestJson("第二場逐字稿", "", { durationMs: 60_000, segmentCount: 1 }),
     });
     expect(second.status).toBe(201);
     expect(second.body.pending.map((item) => item.questionKey)).toContain("budget_owner");
@@ -281,13 +282,32 @@ describe("會後草稿", () => {
     const app = makeApp({ providers: createFakeProviders({ llm: { failure: SummarizeFailure.UPSTREAM_UNAVAILABLE } }) });
     const failed = await call<{ error: { code: string } }>(app, "POST", `/v1/recordings/${RECORDING}/draft`, {
       token,
-      json: { brandId: BRAND_QINGHE, transcript: "逐字稿", durationMs: 1, segmentCount: 1 },
+      json: draftRequestJson("逐字稿", BRAND_QINGHE, { durationMs: 1, segmentCount: 1 }),
     });
 
     expect(failed.status).toBe(502);
     expect(failed.body.error.code).toBe("upstream_unavailable");
     const missing = await call(app, "GET", `/v1/drafts/draft_qinghe_20261211`, { token });
     expect(missing.status).toBe(404);
+  });
+
+  it("草稿失敗的回應與結構化日誌都不含逐字稿或模型內容", async () => {
+    const marker = "客戶說預算只有三百萬-不可外洩-6a1b";
+    const logs: string[] = [];
+    const spy = vi.spyOn(console, "log").mockImplementation((line: unknown) => {
+      logs.push(String(line));
+    });
+    const app = makeApp({ providers: createFakeProviders({ llm: { failure: SummarizeFailure.UPSTREAM_UNAVAILABLE } }) });
+    const token = await tokenFor(uniqueWorkspace());
+    const result = await call(app, "POST", `/v1/recordings/${RECORDING}/draft`, {
+      token,
+      json: draftRequestJson(`林經理：${marker}`, BRAND_QINGHE, { durationMs: 1, segmentCount: 1 }),
+    });
+    spy.mockRestore();
+
+    expect(result.status).toBe(502);
+    expect(JSON.stringify(result.body)).not.toContain(marker);
+    expect(logs.join("\n")).not.toContain(marker);
   });
 
   it("超過每日 token 上限回 429，之後小請求仍可正常整理", async () => {
@@ -299,7 +319,7 @@ describe("會後草稿", () => {
       app,
       "POST",
       `/v1/recordings/${RECORDING}/draft`,
-      { token, json: { brandId: BRAND_QINGHE, transcript: huge, durationMs: 1, segmentCount: 1 } },
+      { token, json: draftRequestJson(huge, BRAND_QINGHE, { durationMs: 1, segmentCount: 1 }) },
     );
 
     expect(blocked.status).toBe(429);
@@ -315,7 +335,7 @@ describe("會後草稿", () => {
     const app = makeApp();
     const result = await call<{ error: { code: string } }>(app, "POST", `/v1/recordings/${RECORDING}/draft`, {
       token,
-      json: { brandId: BRAND_QINGHE, transcript: "逐字稿", durationMs: 1, segmentCount: 1 },
+      json: draftRequestJson("逐字稿", BRAND_QINGHE, { durationMs: 1, segmentCount: 1 }),
     });
     expect(result.status).toBe(400);
     expect(result.body.error.code).toBe("bad_request");

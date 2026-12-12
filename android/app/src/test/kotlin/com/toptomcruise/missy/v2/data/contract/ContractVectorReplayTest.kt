@@ -2,6 +2,7 @@ package com.toptomcruise.missy.v2.data.contract
 
 import com.google.protobuf.Message
 import com.toptomcruise.missy.v2.AttachmentState
+import com.toptomcruise.missy.v2.CreateDraftRequest
 import com.toptomcruise.missy.v2.Draft
 import com.toptomcruise.missy.v2.FieldOwner
 import com.toptomcruise.missy.v2.Letter
@@ -81,6 +82,23 @@ class ContractVectorReplayTest {
         api = FakeCloudApi()
         editor = DraftEditor(vault, api, clock, {})
         sender = MutationSender(vault, api, clock, onReceipt = { m, r -> editor.applyReceipt(m, r) })
+    }
+
+    @Test
+    fun `draft-request-transcript-lines：空 brand_id 與結構化逐字稿行跨端一致`() {
+        val vector = vector("draft-request-transcript-lines.json")
+        val request = parseOf<CreateDraftRequest>(vector.getJSONObject("request"))
+        val expect = vector.getJSONObject("expect")
+
+        assertEquals("", request.brandId)
+        assertEquals(expect.getInt("line_count"), request.transcriptCount)
+        assertEquals(expect.getString("first_speaker"), request.getTranscript(0).speakerLabel)
+        assertEquals(expect.getString("first_start_ms").toLong(), request.getTranscript(0).startMs)
+        assertEquals(expect.getString("timezone"), request.timezone)
+        assertEquals(expect.getString("duration_ms").toLong(), request.durationMs)
+        assertEquals(expect.getInt("segment_count"), request.segmentCount)
+        assertEquals(expect.getInt("missing_range_count"), request.missingRangesCount)
+        assertTrue(request.brandId.isEmpty() && expect.getBoolean("brand_id_empty_means_derived"))
     }
 
     @Test

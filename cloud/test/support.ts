@@ -201,6 +201,24 @@ export async function uploadSegments(
   }
 }
 
+/** 新協定的最小請求：一段逐字稿、固定會議時間；測試要特別形狀時再覆寫。 */
+export function draftRequestJson(
+  transcript = "林經理：總部這邊就能簽。我們希望下週三再對一次欄位。",
+  brandId?: string,
+  overrides: Record<string, unknown> = {},
+): Record<string, unknown> {
+  return {
+    ...(brandId === undefined ? {} : { brandId }),
+    transcript: [{ speakerLabel: "講者", startMs: 0, endMs: 2_892_000, text: transcript }],
+    startedAt: "2026-12-11T06:00:00.000Z",
+    timezone: "Asia/Taipei",
+    durationMs: 2_892_000,
+    segmentCount: 5,
+    missingRanges: [],
+    ...overrides,
+  };
+}
+
 export async function createDraft(
   app: TestApp,
   token: string,
@@ -210,7 +228,7 @@ export async function createDraft(
 ): Promise<DraftJson> {
   const result = await call<DraftJson>(app, "POST", `/v1/recordings/${recordingId}/draft`, {
     token,
-    json: { brandId, transcript, durationMs: 2_892_000, segmentCount: 5 },
+    json: draftRequestJson(transcript, brandId),
   });
   if (result.status !== 201 && result.status !== 200) {
     throw new Error(`建立草稿失敗：${result.status} ${JSON.stringify(result.body)}`);
