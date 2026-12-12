@@ -116,13 +116,26 @@ object Mutations {
             .setText(text)
             .build()
 
-    fun todoAction(ref: MutationRef, kind: TodoActionKind, snoozeUntilEpochMs: Long?, replyText: String, removalReason: SuppressionReason?): TodoAction {
+    fun todoAction(
+        ref: MutationRef,
+        kind: TodoActionKind,
+        snoozeUntilEpochMs: Long?,
+        replyText: String,
+        removalReason: SuppressionReason?,
+        repliedAtEpochMs: Long? = null,
+        timezone: String = "",
+    ): TodoAction {
         val builder = TodoAction.newBuilder()
             .setMutation(ref)
             .setKind(kind)
             .setReplyText(replyText)
         snoozeUntilEpochMs?.let { builder.snoozeUntil = timestampFromEpochMillis(it) }
         removalReason?.let { builder.removalReason = it }
+        // 離線時週五回「這週五前」、週一才送達：期限要以按下的時間與裝置時區算（D5Q）。
+        if (kind == TodoActionKind.TODO_ACTION_KIND_REPLY) {
+            repliedAtEpochMs?.let { builder.repliedAt = timestampFromEpochMillis(it) }
+            builder.timezone = timezone
+        }
         return builder.build()
     }
 

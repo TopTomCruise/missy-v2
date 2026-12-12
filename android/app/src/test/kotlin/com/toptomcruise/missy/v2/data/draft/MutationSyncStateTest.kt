@@ -13,6 +13,7 @@ import com.toptomcruise.missy.v2.data.FixedClock
 import com.toptomcruise.missy.v2.data.ReferenceCloud
 import com.toptomcruise.missy.v2.data.db.MissyDatabase
 import com.toptomcruise.missy.v2.data.db.Vault
+import com.toptomcruise.missy.v2.data.net.CloudApi
 import com.toptomcruise.missy.v2.data.draft.MutationRejection
 import com.toptomcruise.missy.v2.data.state.MutationSync
 import com.toptomcruise.missy.v2.data.state.MutationSyncState
@@ -48,9 +49,12 @@ class MutationSyncStateTest {
     fun setUp() {
         clock = FixedClock()
         vault = testVault(clock)
-        cloud = ReferenceCloud()
+        cloud = ReferenceCloud(draftId = DRAFT_ID, pendingId = PENDING_ID, letterId = LETTER_ID)
         // 種子草稿的這一題在伺服器上是第 2 版。
         cloud.pendingRevision = 2
+        cloud.todoId = TODO_ID
+        cloud.todoRevision = 3
+        cloud.todoText = "整理 POS 欄位對照表"
         counter = 0
         editor = DraftEditor(vault, cloud, clock, {}) { "cm_sync_${counter++}" }
         sender = MutationSender(
@@ -155,10 +159,10 @@ class MutationSyncStateTest {
         sender.flush()
         assertEquals(MutationStatus.REJECTED, vault.mutation(id)!!.status)
 
-        assertTrue(editor.discard(id))
+        assertEquals(DRAFT_ID, editor.discard(id))
         assertEquals("原本的主旨", vault.letter(LETTER_ID)!!.subject)
         assertTrue(vault.mutations().isEmpty())
-        assertFalse(editor.discard(id))
+        assertNull(editor.discard(id))
     }
 
     @Test
@@ -327,6 +331,113 @@ class MutationSyncStateTest {
         assertEquals(MutationStatus.PENDING, vault.mutation(retried)!!.status)
         assertEquals(0, sender.flush().pending)
         assertTrue(vault.mutations().isEmpty())
+    }
+
+    @Test
+    fun `回覆帶上按下的時間與裝置時區（離線補送也以按下時間算）`() = runBlocking {
+        clock.now = 1_700_000_123_000L
+        val id = editor.todoAction(TODO_ID, TodoActionKind.TODO_ACTION_KIND_REPLY, replyText = "這週五前")!!
+        val body = com.toptomcruise.missy.v2.TodoAction.newBuilder()
+            .also { com.toptomcruise.missy.v2.data.net.ProtoJson.parseInto(vault.mutation(id)!!.bodyJson, it) }
+            .build()
+        assertEquals(1_700_000_123_000L, body.repliedAt.toEpochMs())
+        assertEquals("Asia/Taipei", body.timezone)
+        // 回覆不進 4 秒復原窗：按下去就送，不能 undo 掉。
+        assertEquals(clock.now, vault.mutation(id)!!.notBefore)
+        assertFalse(editor.undo(id))
+    }
+
+    @Test
+    fun `回覆成功後補拉草稿，新期限才會出現`() = runBlocking {
+        val id = editor.todoAction(TODO_ID, TodoActionKind.TODO_ACTION_KIND_REPLY, replyText = "這週五前")!!
+        sender.flush()
+        assertNull(vault.mutation(id))
+        assertEquals("2026-12-14", vault.todo(TODO_ID)!!.due.dueDate)
+        assertEquals(
+            com.toptomcruise.missy.v2.TodoDueSource.TODO_DUE_SOURCE_AGENT_FROM_USER_REPLY,
+            vault.todo(TODO_ID)!!.due.source,
+        )
+        assertEquals(4, vault.todo(TODO_ID)!!.revision)
+    }
+
+    @Test
+    fun `補拉失敗不讓回執變失敗，下次開草稿再補`() = runBlocking {
+        var failNextFetch = true
+        // 回執成功、但補拉失敗（斷線）：佇列清掉、本機期限還是舊的，下次開草稿要再補。
+        val broken = object : CloudApi by cloud {
+            override suspend fun getDraft(draftId: String): Draft {
+                if (failNextFetch) {
+                    failNextFetch = false
+                    throw com.toptomcruise.missy.v2.data.net.ApiException.network(java.io.IOException("斷線"))
+                }
+                return cloud.getDraft(draftId)
+            }
+        }
+        val editorWithBrokenFetch = DraftEditor(vault, broken, clock, {}, timezone = { "Asia/Taipei" }) { "cm_broken_${counter++}" }
+        val senderWithBrokenFetch = MutationSender(
+            vault = vault,
+            api = broken,
+            clock = clock,
+            onReceipt = { m, r -> editorWithBrokenFetch.applyReceipt(m, r) },
+            onRejected = { m, beside -> editorWithBrokenFetch.onMutationRejected(m, beside) },
+        )
+        editor.todoAction(TODO_ID, TodoActionKind.TODO_ACTION_KIND_REPLY, replyText = "這週五前")
+        senderWithBrokenFetch.flush()
+        assertTrue(vault.mutations().isEmpty())
+        assertEquals("", vault.todo(TODO_ID)!!.due.dueDate)
+
+        assertTrue(editor.refreshIfNeeded(DRAFT_ID))
+        assertEquals("2026-12-14", vault.todo(TODO_ID)!!.due.dueDate)
+        assertFalse(editor.refreshIfNeeded(DRAFT_ID))
+    }
+
+    @Test
+    fun `5xx 只擋同一個實體，其他實體照送；斷網才整批停`() = runBlocking {
+        editor.answerPending(PENDING_ID, PendingAnswerKind.PENDING_ANSWER_KIND_TEXT, "總部財務長核准")
+        editor.editLetterField(LETTER_ID, LetterField.LETTER_FIELD_SUBJECT, "我改的主旨")
+        cloud.failEntity = PENDING_ID
+        val first = sender.flush()
+        // 待查那一筆 5xx：留著等退避，但信稿那一筆照樣送出去。
+        assertEquals(1, first.sent)
+        assertEquals(1, first.pending)
+        assertTrue(first.retryWithBackoff)
+        assertEquals(1, vault.mutationsForEntity(PENDING_ID).count { it.status == MutationStatus.PENDING })
+        assertTrue(vault.mutationsForEntity(LETTER_ID).isEmpty())
+
+        // 斷網：整個批次停下來，不一個一個打。
+        editor.editLetterField(LETTER_ID, LetterField.LETTER_FIELD_SUBJECT, "第二次改")
+        cloud.failEntity = PENDING_ID
+        cloud.failOnce = com.toptomcruise.missy.v2.data.net.ApiException.network(java.io.IOException("沒有網路"))
+        val before = cloud.attempts.count { it.entityId == PENDING_ID }
+        val letterBefore = cloud.attempts.count { it.entityId == LETTER_ID }
+        val offline = sender.flush()
+        assertEquals(0, offline.sent)
+        assertTrue(offline.retryWithBackoff)
+        // 只打了那一個實體一次就整批停：信稿那次連送都沒送。
+        assertEquals(before + 1, cloud.attempts.count { it.entityId == PENDING_ID })
+        assertEquals(letterBefore, cloud.attempts.count { it.entityId == LETTER_ID })
+    }
+
+    @Test
+    fun `衝突後放棄：preimage 用它自己的版本，下一次編輯會再衝突而不是蓋掉別人`() = runBlocking {
+        val id = editor.editLetterField(LETTER_ID, LetterField.LETTER_FIELD_SUBJECT, "我改的主旨")!!
+        // 雲端已被別人（人）改成第 12 版：這次變更被判衝突。
+        cloud.fallback.draft = draftOf(subject = "別人的新主旨", letterRevision = 12, human = true)
+        cloud.fallback.conflictEveryThing = true
+        cloud.fallback.revision = 12
+        sender.flush()
+        assertEquals(MutationStatus.REJECTED, vault.mutation(id)!!.status)
+
+        assertEquals(DRAFT_ID, editor.discard(id))
+        // 回到 preimage：主旨是原本的，版本是 preimage 自己的第 4 版（不是伺服器的 12）。
+        assertEquals("原本的主旨", vault.letter(LETTER_ID)!!.subject)
+        assertEquals(4, vault.letter(LETTER_ID)!!.revision)
+
+        // 放棄後補拉失敗或還沒拉到：下一次編輯用第 4 版為基礎，雲端會判衝突，不會靜默覆蓋別人的字。
+        editor.editLetterField(LETTER_ID, LetterField.LETTER_FIELD_SUBJECT, "我又改")
+        sender.flush()
+        assertEquals(MutationStatus.REJECTED, vault.mutationsForEntity(LETTER_ID).single().status)
+        assertEquals(MutationRejection.VERSION_CONFLICT, MutationRejection.of(vault.mutationsForEntity(LETTER_ID).single().lastError))
     }
 
     private fun mutation(id: String, status: MutationStatus, createdAt: Long, error: String? = null) = PendingMutation(

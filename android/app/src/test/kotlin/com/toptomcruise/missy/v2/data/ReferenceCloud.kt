@@ -16,6 +16,7 @@ import com.toptomcruise.missy.v2.localSourceRef
 import com.toptomcruise.missy.v2.pendingQuestion
 import com.toptomcruise.missy.v2.summary
 import com.toptomcruise.missy.v2.summaryPoint
+import com.toptomcruise.missy.v2.data.draft.timestampFromEpochMillis
 import java.io.IOException
 
 /**
@@ -29,6 +30,7 @@ class ReferenceCloud(
     val pendingId: String = "pending_reference",
     val statement: String? = "預算由總部營運長核准",
     val fallback: FakeCloudApi = FakeCloudApi(),
+    val letterId: String = "letter_reference",
 ) : CloudApi by fallback {
     val receipts = mutableMapOf<String, Receipt>()
 
@@ -38,6 +40,22 @@ class ReferenceCloud(
 
     var pendingRevision = 1L
     var pendingStatus = PendingStatus.PENDING_STATUS_OPEN
+
+    /** 待辦：REPLY 要把期限真的改掉（D5Q），其餘動作仍交給 fallback。 */
+    var todoId: String = "todo_reference"
+    var todoRevision = 3L
+    var todoState = com.toptomcruise.missy.v2.TodoState.TODO_STATE_SUGGESTED
+    var todoText: String = "整理 POS 欄位對照表"
+    var todoDueDate: String = ""
+    var todoDueSource = com.toptomcruise.missy.v2.TodoDueSource.TODO_DUE_SOURCE_AGENT
+    var todoSnoozedUntilMs: Long? = null
+
+    /** 回覆要模型讀懂；這份假模型只認「看不出」與固定日期，讓測試能分別踩兩條路。 */
+    var replyDueDate: String? = "2026-12-14"
+
+    /** 指定某個實體的下一次送出要失敗（測 5xx 只擋同一個實體）。 */
+    var failEntity: String? = null
+    var failOnce: ApiException? = null
 
     /** 下一次送出先套用、再把回應弄丟（模擬斷線）：重送同一個 id 會拿到同一張回執。 */
     var loseNextResponse = false
@@ -50,6 +68,12 @@ class ReferenceCloud(
 
     override suspend fun sendMutation(mutation: PendingMutation): Receipt {
         attempts += mutation
+        if (failEntity != null && mutation.entityId == failEntity) {
+            val error = failOnce ?: ApiException("upstream_unavailable", 502, "上游掛了")
+            failEntity = null
+            failOnce = null
+            throw error
+        }
         failNext?.let {
             failNext = null
             throw it
@@ -58,7 +82,10 @@ class ReferenceCloud(
             rejectNext = false
             throw ApiException("bad_request", 400, "伺服器拒絕這次內容")
         }
-        // 只有待查回答由這裡模擬；信稿與待辦沿用 FakeCloudApi 的版本語義。
+        if (mutation.kind == com.toptomcruise.missy.v2.data.draft.MutationKind.TODO_ACTION) {
+            return sendTodo(mutation)
+        }
+        // 只有待查回答與待辦回覆由這裡模擬；信稿沿用 FakeCloudApi 的版本語義。
         if (mutation.kind != com.toptomcruise.missy.v2.data.draft.MutationKind.PENDING_ANSWER) {
             return fallback.sendMutation(mutation)
         }
@@ -92,6 +119,31 @@ class ReferenceCloud(
         return receipt
     }
 
+    private suspend fun sendTodo(mutation: PendingMutation): Receipt {
+        receipts[mutation.clientMutationId]?.let { return it }
+        val action = com.toptomcruise.missy.v2.TodoAction.newBuilder()
+            .also { ProtoJson.parseInto(mutation.bodyJson, it) }
+            .build()
+        if (mutation.baseRevision != todoRevision) {
+            return receipt(mutation, ReceiptStatus.RECEIPT_STATUS_CONFLICT, todoRevision).also {
+                receipts[mutation.clientMutationId] = it
+            }
+        }
+        when (action.kind) {
+            com.toptomcruise.missy.v2.TodoActionKind.TODO_ACTION_KIND_REPLY -> {
+                val due = replyDueDate
+                    ?: throw ApiException("bad_request", 400, "看不出回覆裡的期限")
+                todoDueDate = due
+                todoDueSource = com.toptomcruise.missy.v2.TodoDueSource.TODO_DUE_SOURCE_AGENT_FROM_USER_REPLY
+            }
+            else -> return fallback.sendMutation(mutation)
+        }
+        todoRevision += 1
+        val applied = receipt(mutation, ReceiptStatus.RECEIPT_STATUS_APPLIED, todoRevision)
+        receipts[mutation.clientMutationId] = applied
+        return applied
+    }
+
     /** 另一支手機補了同一題：伺服器版本前進，之後拿舊版本送出的變更會被判衝突。 */
     fun advanceExternally(text: String) {
         facts[pendingId] = text
@@ -99,7 +151,7 @@ class ReferenceCloud(
         pendingRevision += 1
     }
 
-    override suspend fun getDraft(draftId: String): Draft = serverDraft()
+    override suspend fun getDraft(draftId: String): Draft = fallback.draft ?: serverDraft()
 
     fun serverDraft(): Draft {
         val builder = Draft.newBuilder()
@@ -137,6 +189,37 @@ class ReferenceCloud(
                 status = pendingStatus
                 revision = pendingRevision
                 questionKey = "budget_owner"
+            },
+        )
+        builder.addLetters(
+            com.toptomcruise.missy.v2.letter {
+                workspaceId = WORKSPACE
+                this.letterId = this@ReferenceCloud.letterId
+                this.draftId = this@ReferenceCloud.draftId
+                channel = com.toptomcruise.missy.v2.LetterChannel.LETTER_CHANNEL_EMAIL
+                revision = 4
+                subject = "原本的主旨"
+                paragraphs.add(com.toptomcruise.missy.v2.letterParagraph { text = "林經理您好：" })
+            },
+        )
+        builder.addTodos(
+            com.toptomcruise.missy.v2.todoCard {
+                workspaceId = WORKSPACE
+                this.todoId = this@ReferenceCloud.todoId
+                this.draftId = this@ReferenceCloud.draftId
+                text = todoText
+                state = todoState
+                revision = todoRevision
+                due = com.toptomcruise.missy.v2.todoDue {
+                    state = if (todoDueDate.isEmpty()) {
+                        com.toptomcruise.missy.v2.TodoDueState.TODO_DUE_STATE_PENDING
+                    } else {
+                        com.toptomcruise.missy.v2.TodoDueState.TODO_DUE_STATE_FIXED
+                    }
+                    source = todoDueSource
+                    dueDate = todoDueDate
+                }
+                todoSnoozedUntilMs?.let { snoozedUntil = timestampFromEpochMillis(it) }
             },
         )
         builder.addEvidence(

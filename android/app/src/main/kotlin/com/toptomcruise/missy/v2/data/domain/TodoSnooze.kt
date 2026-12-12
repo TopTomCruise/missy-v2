@@ -1,0 +1,35 @@
+package com.toptomcruise.missy.v2.data.domain
+
+import com.toptomcruise.missy.v2.TodoCard
+import com.toptomcruise.missy.v2.TodoState
+import com.toptomcruise.missy.v2.data.draft.toEpochMs
+
+/**
+ * 「稍後」到期就回到待辦：讀取時以注入的時鐘判斷，不加 worker、不加鬧鐘。
+ *
+ * 同一條規則同時給草稿頁的清單（[visible]）與首頁的張數（[openCount]），
+ * 兩邊才不會一個顯示、一個不數。
+ */
+object TodoSnooze {
+    /** 到期（或本來就不是稍後）的卡算待處理；已完成、已移除、還沒到時間的不算。 */
+    fun isOpen(todo: TodoCard, nowMs: Long): Boolean = when (todo.state) {
+        TodoState.TODO_STATE_DONE, TodoState.TODO_STATE_DISMISSED -> false
+        TodoState.TODO_STATE_SNOOZED -> todo.hasSnoozedUntil() && todo.snoozedUntil.toEpochMs() <= nowMs
+        else -> true
+    }
+
+    /** 畫面上要看得到的卡：到期的稍後回到「已加入」，其餘狀態照原樣。 */
+    fun visible(todos: List<TodoCard>, nowMs: Long): List<TodoCard> = todos.mapNotNull { todo ->
+        if (isOpen(todo, nowMs)) {
+            if (todo.state == TodoState.TODO_STATE_SNOOZED) {
+                todo.toBuilder().setState(TodoState.TODO_STATE_ADDED).clearSnoozedUntil().build()
+            } else {
+                todo
+            }
+        } else {
+            null
+        }
+    }
+
+    fun openCount(todos: List<TodoCard>, nowMs: Long): Int = todos.count { isOpen(it, nowMs) }
+}

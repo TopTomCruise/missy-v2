@@ -15,8 +15,11 @@ class ApiException(
     val isUnauthorized: Boolean get() = status == 401 || code == "unauthorized"
 
     companion object {
+        /** 斷網是整台手機的事：佇列要整批停下來，不是只停某個實體。 */
+        const val CODE_NETWORK = "network_unavailable"
+
         fun network(cause: Throwable): ApiException =
-            ApiException("network_unavailable", 0, cause.message ?: "沒有網路", null)
+            ApiException(CODE_NETWORK, 0, cause.message ?: "沒有網路", null)
     }
 }
 
