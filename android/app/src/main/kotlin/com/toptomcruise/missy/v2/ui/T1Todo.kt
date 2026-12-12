@@ -223,6 +223,13 @@ private fun TodoCard(
                     sync,
                     actions,
                     invalidInputText = "看不出是哪一天，換個說法再送。",
+                    onRetry = {
+                        if (sync.replyText != null) {
+                            session.other = null
+                            session.otherText = ""
+                            session.replyDraft = session.replyDraft - todo.id
+                        }
+                    },
                     onDiscard = {
                         session.other = null
                         session.otherText = ""

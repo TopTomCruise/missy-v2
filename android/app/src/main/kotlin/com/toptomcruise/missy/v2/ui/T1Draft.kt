@@ -94,8 +94,6 @@ class DraftSession(ui: T1Ui) {
         },
     )
     var fillText by mutableStateOf("")
-    var facetBox by mutableStateOf<Int?>(null)
-    var facetText by mutableStateOf("")
     var sheet by mutableStateOf<SheetKind?>(
         when (ui.stateId) {
             T1StateId.D4 -> SheetKind.Partial
@@ -456,7 +454,6 @@ private fun DraftTabs(draft: DraftView, session: DraftSession, actions: T1Action
                         session.commitBody(actions, draft.letters.firstOrNull())
                         session.tab = tab
                         session.fillOpen = null
-                        session.facetBox = null
                         actions.setDraftTab(tab)
                     }
                     .padding(horizontal = MissySpacing.x12),
@@ -651,7 +648,6 @@ private fun MeddicTab(ui: T1Ui, draft: DraftView, session: DraftSession, actions
             if (facet.pendingId != null) {
                 session.tab = DraftTab.Meddic
                 session.fillOpen = facet.pendingId
-                session.facetBox = null
             }
         },
     )
@@ -677,7 +673,6 @@ private fun MeddicTab(ui: T1Ui, draft: DraftView, session: DraftSession, actions
                 {
                     session.tab = DraftTab.Meddic
                     session.fillOpen = pendingId
-                    session.facetBox = null
                 }
             }
             else -> null

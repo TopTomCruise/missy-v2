@@ -28,6 +28,7 @@ fun MutationSyncBlock(
     modifier: Modifier = Modifier,
     waitingText: String = "已記在手機，連上網就送出",
     invalidInputText: String = "雲端看不懂這次修改，換個寫法再送一次。",
+    onRetry: (() -> Unit)? = null,
     onDiscard: (() -> Unit)? = null,
 ) {
     when (sync?.state) {
@@ -48,7 +49,9 @@ fun MutationSyncBlock(
                 Row(horizontalArrangement = Arrangement.spacedBy(MissySpacing.x8)) {
                     SmallPillButton(
                         "再送一次",
-                        onClick = { mutationId?.let(actions::retryRejected) },
+                        onClick = {
+                            if (mutationId != null && actions.retryRejected(mutationId) != null) onRetry?.invoke()
+                        },
                         enabled = mutationId != null,
                     )
                     SmallPillButton(
