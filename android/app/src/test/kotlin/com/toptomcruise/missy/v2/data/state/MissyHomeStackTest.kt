@@ -9,6 +9,7 @@ import com.toptomcruise.missy.v2.TodoState
 import com.toptomcruise.missy.v2.data.FakeCloudApi
 import com.toptomcruise.missy.v2.data.FixedClock
 import com.toptomcruise.missy.v2.data.domain.HomeDraftRules
+import com.toptomcruise.missy.v2.data.domain.HomeRecordingRules
 import com.toptomcruise.missy.v2.data.db.Recording_segment
 import com.toptomcruise.missy.v2.data.db.Recording_session
 import com.toptomcruise.missy.v2.data.auth.AuthRepository
@@ -262,6 +263,64 @@ class MissyHomeStackTest {
         assertTrue(requested)
         presenter.finishNotificationPermission()
         assertEquals(null, org.robolectric.Shadows.shadowOf(context).nextStartedService?.action)
+    }
+
+    @Test
+    fun badDraftReadDoesNotKillHomeOrHideTheRecordingSlot() {
+        seedDraft("r", "a")
+        seedDraft("s", "b")
+        val good = vault.todo("t_a")!!
+        vault.queries.updateTodoCard(good.state.name, null, 1, "{", "t_a")
+        val errors = java.util.concurrent.ConcurrentLinkedQueue<Throwable>()
+        val observed = CoroutineScope(
+            scope.coroutineContext + kotlinx.coroutines.CoroutineExceptionHandler { _, error -> errors.add(error) },
+        )
+        val presenter = T1Presenter(
+            repository,
+            AuthRepository(FakeCloudApi(), FakeSession(), { _, _ -> "id-token" }, "client-id"),
+            context,
+            observed,
+        )
+        awaitReady { errors.isNotEmpty() || presenter.ui.value.home.loaded }
+        assertTrue("首頁壞一份草稿也必須載入完成：${errors}", presenter.ui.value.home.loaded && errors.isEmpty())
+        assertEquals(listOf("b"), presenter.ui.value.home.drafts.map { it.draftId })
+        assertTrue(HomeRecordingRules.canStart(HomeRecordingRules.slot(
+            loaded = true,
+            signedIn = true,
+            microphoneDenied = false,
+            recording = presenter.ui.value.home.recording != null,
+            interrupted = presenter.ui.value.home.interrupted != null,
+        )))
+
+        // 同一份資料修好後，首頁自己會回來，不用重開或手動 refresh。
+        vault.saveTodo(good)
+        awaitReady { presenter.ui.value.home.drafts.map { it.draftId } == listOf("b", "a") }
+        assertEquals(null, repository.unfinishedRecordingId())
+    }
+
+    @Test
+    fun todoWakesDuringOpenDetailUpdatesDetailAndHomeTogether() {
+        seedDraft("r", "a")
+        vault.updatePending("q_a", PendingStatus.PENDING_STATUS_ANSWERED, 2, "ok")
+        val wake = clock.nowMs() + 60_000
+        vault.saveTodo(
+            vault.todo("t_a")!!.toBuilder()
+                .setState(TodoState.TODO_STATE_SNOOZED)
+                .setSnoozedUntil(timestampFromEpochMillis(wake))
+                .build(),
+        )
+        val presenter = presenter()
+        presenter.openDraftById("a")
+        awaitReady { presenter.ui.value.home.handledToday.size == 1 && presenter.ui.value.draft?.handled == true }
+
+        val main = org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper())
+        repeat(50) { main.idle(); Thread.sleep(10) }
+        clock.now = wake + 1
+        Thread.sleep(31_000) // 首頁與詳情共用的 30 秒心跳
+        awaitReady { presenter.ui.value.home.drafts.singleOrNull()?.todoOpen == 1 }
+        repeat(50) { main.idle(); Thread.sleep(10) }
+        assertEquals(false, presenter.ui.value.draft!!.handled)
+        assertEquals(1, presenter.ui.value.draft!!.todos.size)
     }
 
     @Test

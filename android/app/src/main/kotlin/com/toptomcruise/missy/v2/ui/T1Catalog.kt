@@ -13,6 +13,7 @@ import com.toptomcruise.missy.v2.Recipient
 import com.toptomcruise.missy.v2.SourceAvailability
 import com.toptomcruise.missy.v2.TodoDueState
 import com.toptomcruise.missy.v2.TodoState
+import com.toptomcruise.missy.v2.data.upload.ProcessingCoordinator
 import com.toptomcruise.missy.v2.designsystem.MissyTheme
 import com.toptomcruise.missy.v2.designsystem.NO_BREAK_SPACE
 
@@ -271,6 +272,14 @@ private fun processingFixture(id: T1StateId): ProcessingView? = when (id) {
             T1StateId.C9, T1StateId.C9T -> ProcessingPhases.Failed
             else -> ProcessingPhases.Uploading
         }
+        val total = if (empty || offline) 1 else 5
+        val done = when {
+            empty -> 1
+            offline -> 0
+            id == T1StateId.C8 -> 2
+            id in setOf(T1StateId.C4, T1StateId.C5, T1StateId.C6, T1StateId.C7) -> 5
+            else -> 2
+        }
         ProcessingView(
             recordingId = "rec_1",
             phase = phase,
@@ -295,15 +304,17 @@ private fun processingFixture(id: T1StateId): ProcessingView? = when (id) {
                 id == T1StateId.C7 -> "逐字稿已存好在手機，明天 00:00 後會自動整理"
                 else -> "可以先離開這頁，好了會通知你"
             },
-            segmentsTotal = if (empty || offline) 1 else 5,
-            segmentsDone = when {
-                empty -> 1
-                offline -> 0
-                id == T1StateId.C8 -> 2
-                id in setOf(T1StateId.C4, T1StateId.C5, T1StateId.C6, T1StateId.C7) -> 5
-                else -> 2
+            segmentsTotal = total,
+            segmentsDone = done,
+            segmentsSaved = total,
+            segmentStates = (0 until total).map { index ->
+                when {
+                    id == T1StateId.C3 && index == 2 -> ProcessingCoordinator.PHASE_FAILED
+                    index < done -> ProcessingCoordinator.PHASE_TRANSCRIBED
+                    index == done -> ProcessingCoordinator.PHASE_UPLOADING
+                    else -> ProcessingCoordinator.PHASE_LOCAL
+                }
             },
-            segmentsSaved = if (empty || offline) 1 else 5,
             failedSegments = if (id == T1StateId.C3) listOf(2) else emptyList(),
             skippedSegments = emptyList(),
             missingRanges = if (id == T1StateId.C3) listOf(RangeView(20 * 60_000L, 30 * 60_000L)) else emptyList(),

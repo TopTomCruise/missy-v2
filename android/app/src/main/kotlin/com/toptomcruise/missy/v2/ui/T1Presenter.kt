@@ -235,7 +235,8 @@ class T1Presenter(
 
     private fun startNow() {
         // 冷啟動或通知／空間回呼之後都可能拖了一段時間；真正開新場前再查一次。
-        if (repository.unfinishedRecordingId() != null) {
+        // 查不到未結束場次時也一律不開，未知狀態不能放行第二場。
+        if (!repository.canStartNewRecording()) {
             _ui.value = _ui.value.copy(screen = T1Screen.Home, sheet = null)
             repository.refreshHome()
             return
@@ -718,6 +719,7 @@ class T1Presenter(
             segmentsTotal = ui.segmentsTotal,
             segmentsDone = ui.segmentsDone,
             segmentsSaved = ui.segmentsSaved,
+            segmentStates = ui.segmentStates,
             failedSegments = ui.failedSegments,
             skippedSegments = ui.skippedSegments,
             missingRanges = ui.missingRanges.map { RangeView(it.startMs, it.endMs) },

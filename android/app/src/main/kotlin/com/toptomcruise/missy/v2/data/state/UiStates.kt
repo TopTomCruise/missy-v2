@@ -59,6 +59,8 @@ data class ProcessingUi(
     val segmentsTotal: Int,
     val segmentsSaved: Int,
     val segmentsDone: Int,
+    /** 每段自己的狀態（SEGMENT_STATE_*）；進度條照這個畫，不從完成數推算。 */
+    val segmentStates: List<String>,
     val failedSegments: List<Int>,
     val skippedSegments: List<Int>,
     val missingRanges: List<TimeRange>,

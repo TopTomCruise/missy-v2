@@ -174,6 +174,8 @@ class Vault(
     fun todosFlow(draftId: String): Flow<List<TodoRow>> =
         q.selectTodoCardsForDraft(draftId).asFlow().mapToList(Dispatchers.IO)
 
+    fun allTodosFlow(): Flow<List<TodoRow>> = q.selectAllTodoCards().asFlow().mapToList(Dispatchers.IO)
+
     fun pendingFlow(draftId: String): Flow<List<PendingRow>> =
         q.selectPendingQuestionsForDraft(draftId).asFlow().mapToList(Dispatchers.IO)
 

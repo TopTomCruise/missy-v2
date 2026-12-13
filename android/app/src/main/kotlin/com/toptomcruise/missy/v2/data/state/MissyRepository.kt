@@ -120,18 +120,24 @@ class MissyRepository(
         vault.allSessionsFlow(),
         vault.allDraftsFlow(),
         vault.allProcessingFlow(),
+        vault.allTodosFlow(),
         vault.mutationsFlow(),
         homeRevision,
-        clockTicks(),
+        clockTick,
         online,
         auth.state,
     ).map { snapshotHome() }.distinctUntilChanged()
 
-    /** 待辦稍後只存到期時間，沒有 worker；App 開著時用慢速心跳讓卡片到點自己回來。 */
-    private fun clockTicks(): Flow<Unit> = flow {
-        while (true) {
-            emit(Unit)
-            delay(HOME_TICK_MILLIS)
+    /**
+     * 待辦稍後只存到期時間，沒有 worker；首頁與詳情共用同一個慢速心跳，
+     * 到點時兩邊用同一個時鐘來源各自重算。
+     */
+    private val clockTick = MutableStateFlow(clock.nowMs()).also { tick ->
+        scope.launch(Dispatchers.Default) {
+            while (true) {
+                delay(HOME_TICK_MILLIS)
+                tick.value = clock.nowMs()
+            }
         }
     }
 
@@ -151,6 +157,7 @@ class MissyRepository(
         vault.pendingFlow(draftId),
         vault.suggestionsFlow(draftId),
         vault.mutationsFlow(),
+        clockTick,
     ).onStart {
         // 上次回執成功但補拉失敗（斷線）：下次開這份草稿時再補一次，不擋畫面先顯示本機資料。
         scope.launch(Dispatchers.IO) { runCatching { editor.refreshIfNeeded(draftId) } }
@@ -179,6 +186,11 @@ class MissyRepository(
         recovery.recoverInterrupted()
         return vault.interruptedSession()?.recording_id
     }
+
+    /** 查不到時一律當作「現在不能開新場」，不讓未知狀態放行第二場。 */
+    fun canStartNewRecording(): Boolean = runCatching {
+        unfinishedRecordingId() == null
+    }.getOrDefault(false)
 
     fun startRecording(meetingId: String = "", brandId: String = "", consentVersion: Int = 1): String? {
         val workspaceId = auth.state.value.workspaceId ?: sessionStore.workspaceId()
@@ -379,11 +391,30 @@ class MissyRepository(
     private fun snapshotHome(): HomeUi {
         val nowMs = clock.nowMs()
         val sessions = vault.allSessions()
+        // 錄音槽先從場次獨立算，不經過任何草稿 payload。
+        val live = RecordingRuntime.live.value
+        val capturing = RecorderState.capturing
+        val openSession = sessions.firstOrNull { it.ended_at == null }
+        val interrupted = openSession
+            ?.takeIf { !capturing && live == null }
+            ?.let {
+                InterruptedUi(
+                    recordingId = it.recording_id,
+                    savedDurationMs = vault.segments(it.recording_id).maxOfOrNull { segment -> segment.end_ms } ?: 0,
+                    segmentsSaved = vault.segments(it.recording_id).size,
+                    interruptedAtMs = it.interrupted_at ?: it.started_at,
+                )
+            }
+
         val drafts = vault.allDrafts()
         val settings = vault.settings()
         val sessionByRecording = sessions.associateBy { it.recording_id }
         val draftByRecording = drafts.groupBy { it.recording_id }.mapValues { it.value.first() }
-        val cards = drafts.mapNotNull { card(it, sessionByRecording[it.recording_id]?.started_at, settings, nowMs) }
+        // 一份草稿的壞資料（待辦、信稿、待查）只讓那一份消失，不終止整條首頁資料流；
+        // 原始 row 不動，修好或重新同步後下一次快照就會回來。
+        val cards = drafts.mapNotNull { row ->
+            runCatching { card(row, sessionByRecording[row.recording_id]?.started_at, settings, nowMs) }.getOrNull()
+        }
         val byId = cards.associateBy { it.draftId }
         val buckets = HomeDraftRules.buckets(
             cards.map { draft ->
@@ -401,19 +432,6 @@ class MissyRepository(
             },
             nowMs,
         )
-        val live = RecordingRuntime.live.value
-        val capturing = RecorderState.capturing
-        val openSession = sessions.firstOrNull { it.ended_at == null }
-        val interrupted = openSession
-            ?.takeIf { !capturing && live == null }
-            ?.let {
-                InterruptedUi(
-                    recordingId = it.recording_id,
-                    savedDurationMs = vault.segments(it.recording_id).maxOfOrNull { segment -> segment.end_ms } ?: 0,
-                    segmentsSaved = vault.segments(it.recording_id).size,
-                    interruptedAtMs = it.interrupted_at ?: it.started_at,
-                )
-            }
         // 一場只要草稿落地，首頁就交棒給草稿卡或收據；不要讓 READY 還停在處理卡。
         // 其他還在轉、失敗、等額度、等網路的場次各自留在首頁，彼此不互相蓋掉。
         val processings = sessions
@@ -536,6 +554,7 @@ class MissyRepository(
             segmentsTotal = segments.size,
             segmentsSaved = segments.size,
             segmentsDone = segments.count { it.state == ProcessingCoordinator.PHASE_TRANSCRIBED },
+            segmentStates = segments.map { it.state },
             failedSegments = segments.filter { it.state == ProcessingCoordinator.PHASE_FAILED }.map { it.idx.toInt() },
             skippedSegments = segments.filter { it.state == ProcessingCoordinator.PHASE_SKIPPED }.map { it.idx.toInt() },
             missingRanges = missingRanges(processing?.detail, segments),

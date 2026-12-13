@@ -51,6 +51,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.toptomcruise.missy.v2.data.domain.HomeRecordingRules
 import com.toptomcruise.missy.v2.data.domain.HomeRecordingSlot
+import com.toptomcruise.missy.v2.data.upload.ProcessingCoordinator
 import com.toptomcruise.missy.v2.designsystem.MissyBottomSheet
 import com.toptomcruise.missy.v2.designsystem.MissyBorders
 import com.toptomcruise.missy.v2.designsystem.MissyColors
@@ -778,23 +779,32 @@ private fun ProcessingHomeCard(processing: ProcessingView, online: Boolean, acti
     }
 }
 
-/** 真實段數的進度條：已轉＝墨色、現在＝Missy、失敗＝待查黃加描邊、未到＝外框灰。 */
+/** 真實段數的進度條：每格照該段狀態畫，不從完成總數推算。 */
 @Composable
 private fun ProcessingProgressBar(processing: ProcessingView) {
     val total = processing.segmentsTotal.coerceAtLeast(0)
     val done = processing.segmentsDone.coerceIn(0, total)
     val failed = processing.failedSegments.toSet()
+    val states = processing.segmentStates
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(3.dp),
     ) {
         repeat(total) { index ->
-            val isFailed = index in failed
+            val state = states.getOrNull(index)
+            val isFailed = state == ProcessingCoordinator.PHASE_FAILED || (states.isEmpty() && index in failed)
             val draft = RoundedCornerShape(percent = 50)
-            val background = when {
-                isFailed -> MissyColors.highlighter
-                index < done -> MissyColors.textPrimary
-                index == done -> MissyColors.missy
+            val background = when (state) {
+                ProcessingCoordinator.PHASE_TRANSCRIBED -> MissyColors.textPrimary
+                ProcessingCoordinator.PHASE_FAILED -> MissyColors.highlighter
+                ProcessingCoordinator.PHASE_UPLOADING -> MissyColors.missy
+                null -> when {
+                    // 只拿到總數的舊資料：用整體比例呈現。
+                    isFailed -> MissyColors.highlighter
+                    index < done -> MissyColors.textPrimary
+                    index == done -> MissyColors.missy
+                    else -> MissyColors.borderStrong
+                }
                 else -> MissyColors.borderStrong
             }
             Box(

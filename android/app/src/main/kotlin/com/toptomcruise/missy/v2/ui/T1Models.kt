@@ -200,6 +200,8 @@ data class ProcessingView(
     val segmentsTotal: Int,
     val segmentsDone: Int,
     val segmentsSaved: Int,
+    /** 每段自己的狀態；空清單代表只拿到總數，畫面退回整體比例。 */
+    val segmentStates: List<String> = emptyList(),
     val failedSegments: List<Int>,
     val skippedSegments: List<Int>,
     val missingRanges: List<RangeView>,

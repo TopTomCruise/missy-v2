@@ -33,7 +33,7 @@ class HomeDraftFeedOraclePropertyTest {
 
     @Property(tries = 40)
     fun `random home sequence matches the reference model`(
-        @ForAll @Size(min = 8, max = 35) ops: List<@IntRange(min = 0, max = 11) Int>,
+        @ForAll @Size(min = 8, max = 40) ops: List<@IntRange(min = 0, max = 13) Int>,
     ) {
         val clock = FixedClock(1_766_000_000_000L)
         val vault: Vault = testVault(clock)
@@ -68,6 +68,17 @@ class HomeDraftFeedOraclePropertyTest {
                 "每份草稿只能出現在首頁一次：${projected.buckets.allDraftIds}",
             )
             assertEquals(projected.drafts.size, projected.buckets.allDraftIds.size)
+            val rawIds = vault.allDrafts().map { it.draft_id }.toSet()
+            assertEquals(
+                reference.drafts.map { it.draftId }.toSet(),
+                rawIds,
+                "讀不出來的草稿只能跳過投影，原始資料不能刪",
+            )
+            assertEquals(
+                rawIds - reference.broken,
+                projected.drafts.map { it.draftId }.toSet(),
+                "壞一份只影響那一份；其他草稿一份都不能少",
+            )
         }
         assertTrue(
             executed * 2 >= ops.size,
@@ -106,6 +117,8 @@ class HomeDraftFeedOraclePropertyTest {
         )
 
         val drafts = mutableListOf<RefDraft>()
+        /** 目前讀不出來、首頁應跳過但原始 row 還在的草稿。 */
+        val broken = mutableSetOf<String>()
         val ended = mutableListOf<RefSession>()
         var open: RefSession? = null
         private var counter = 0
@@ -139,7 +152,9 @@ class HomeDraftFeedOraclePropertyTest {
 
         fun handled(d: RefDraft): Boolean = d.read && d.pendingOpen == 0 && d.todoOpen == 0
 
-        private fun sorted() = drafts.sortedWith(compareByDescending<RefDraft> { it.startedAt }.thenByDescending { it.draftId })
+        private fun sorted() = drafts
+            .filter { it.draftId !in broken }
+            .sortedWith(compareByDescending<RefDraft> { it.startedAt }.thenByDescending { it.draftId })
 
         fun activeIds(): List<String> =
             sorted().filter { !handled(it) && !(it.snoozedUntilMs != null && it.snoozedUntilMs!! > nowMs) }
@@ -162,14 +177,15 @@ class HomeDraftFeedOraclePropertyTest {
 
     private class Harness(private val vault: Vault, private val clock: FixedClock, private val reference: Reference) {
         private var sessions = 0
+        private val brokenBackups = mutableMapOf<String, Draft>()
 
         fun project(): Project {
             val sessionRows = vault.allSessions()
             val settings = vault.settings()
             val drafts = vault.allDrafts().mapNotNull { row ->
+                // 與首頁一樣：一份草稿的壞資料只跳過那一份，其他照常投影。
                 runCatching {
-                    Draft.newBuilder().also { ProtoJson.parseInto(row.payload_json, it) }.build()
-                }.getOrNull()?.let { draft ->
+                    val draft = Draft.newBuilder().also { ProtoJson.parseInto(row.payload_json, it) }.build()
                     val startedAt = sessionRows.firstOrNull { it.recording_id == draft.recordingId }?.started_at ?: 0
                     val pending = vault.pending(draft.draftId)
                     HomeDraft(
@@ -183,7 +199,7 @@ class HomeDraftFeedOraclePropertyTest {
                         read = row.read_at != null,
                         snoozedUntilMs = HomeDraftRules.wakeAtMs(settings, draft.draftId),
                     )
-                }
+                }.getOrNull()
             }
             return Project(
                 drafts = drafts,
@@ -255,13 +271,15 @@ class HomeDraftFeedOraclePropertyTest {
                 true
             }
             4 -> {
-                val draft = reference.drafts.firstOrNull { !it.read } ?: arriveDraft()
+                val draft = reference.drafts.firstOrNull { !it.read && it.draftId !in reference.broken } ?: arriveDraft()
                 vault.markDraftRead(draft.draftId, Instant.ofEpochMilli(clock.nowMs()).toString())
                 draft.read = true
                 true
             }
             5 -> {
-                val draft = reference.drafts.firstOrNull { it.pendingOpen > 0 } ?: arriveDraft()
+                val draft = reference.drafts.firstOrNull {
+                    it.pendingOpen > 0 && it.draftId !in reference.broken
+                } ?: arriveDraft()
                 vault.updatePending(
                     pendingId = "q_${draft.draftId}",
                     status = PendingStatus.PENDING_STATUS_ANSWERED,
@@ -272,7 +290,9 @@ class HomeDraftFeedOraclePropertyTest {
                 true
             }
             6 -> {
-                val draft = reference.drafts.firstOrNull { it.todoOpen > 0 } ?: arriveDraft()
+                val draft = reference.drafts.firstOrNull {
+                    it.todoOpen > 0 && it.draftId !in reference.broken
+                } ?: arriveDraft()
                 val todo = vault.todo("t_${draft.draftId}") ?: error("剛建立的待辦不見了")
                 vault.saveTodo(todo.toBuilder().setState(TodoState.TODO_STATE_ADDED).build())
                 draft.todoOpen = 0
@@ -280,7 +300,8 @@ class HomeDraftFeedOraclePropertyTest {
             }
             7 -> {
                 val draft = reference.drafts.firstOrNull {
-                    !reference.handled(it) && (it.snoozedUntilMs == null || it.snoozedUntilMs!! <= clock.nowMs())
+                    it.draftId !in reference.broken &&
+                        !reference.handled(it) && (it.snoozedUntilMs == null || it.snoozedUntilMs!! <= clock.nowMs())
                 } ?: arriveDraft()
                 val wakeAt = HomeDraftRules.snoozeUntilMs(clock.nowMs())
                 vault.setSetting(HomeDraftRules.snoozeKey(draft.draftId), wakeAt.toString())
@@ -288,7 +309,9 @@ class HomeDraftFeedOraclePropertyTest {
                 true
             }
             8 -> {
-                val draft = reference.drafts.firstOrNull { it.snoozedUntilMs != null } ?: run {
+                val draft = reference.drafts.firstOrNull {
+                    it.snoozedUntilMs != null && it.draftId !in reference.broken
+                } ?: run {
                     val fresh = arriveDraft()
                     val wakeAt = HomeDraftRules.snoozeUntilMs(clock.nowMs())
                     vault.setSetting(HomeDraftRules.snoozeKey(fresh.draftId), wakeAt.toString())
@@ -310,16 +333,47 @@ class HomeDraftFeedOraclePropertyTest {
                 arriveDraft()
                 true
             }
-            else -> {
+            11 -> {
                 // 補拉同一份草稿（雲端 payload 沒有 readAt）：本機已看過必須保留。
                 // 只挑待查／待辦都還没動過的草稿，避免用子表較舊的 payload 蓋掉後續決定。
                 val draft = reference.drafts.firstOrNull {
-                    it.read && it.pendingOpen == 1 && it.todoOpen == 1
+                    it.draftId !in reference.broken && it.read && it.pendingOpen == 1 && it.todoOpen == 1
                 }
                 if (draft == null) {
                     false
                 } else {
                     vault.saveDraft(vault.draft(draft.draftId).toBuilder().clearReadAt().build())
+                    true
+                }
+            }
+            12 -> {
+                // 某份草稿的待辦 JSON 壞掉：首頁只跳過那一份，原始 row 留著。
+                val draft = reference.drafts.firstOrNull {
+                    it.draftId !in reference.broken && it.pendingOpen == 1 && it.todoOpen == 1
+                }
+                if (draft == null) {
+                    false
+                } else {
+                    val todo = vault.todo("t_${draft.draftId}")
+                    if (todo == null) {
+                        false
+                    } else {
+                        brokenBackups[draft.draftId] = vault.draft(draft.draftId)
+                        vault.queries.updateTodoCard(todo.state.name, null, 1, "{", todo.todoId)
+                        reference.broken += draft.draftId
+                        true
+                    }
+                }
+            }
+            else -> {
+                // 修好或重新同步後，那一份要自己回到首頁。
+                val draftId = reference.broken.firstOrNull()
+                val backup = draftId?.let(brokenBackups::remove)
+                if (draftId == null || backup == null) {
+                    false
+                } else {
+                    vault.saveDraft(backup)
+                    reference.broken -= draftId
                     true
                 }
             }

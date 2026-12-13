@@ -323,6 +323,30 @@ class HomeDraftStackUiTest {
     }
 
     @Test
+    fun completedSegmentAfterAFailedOneIsDrawnAsCompletedNotTreating() {
+        val row = processing(
+            "r",
+            "有一段轉不出來",
+            phase = ProcessingPhases.Failed,
+            segmentsTotal = 2,
+            segmentsDone = 1,
+        ).copy(
+            failedSegments = listOf(0),
+            segmentStates = listOf(
+                com.toptomcruise.missy.v2.data.upload.ProcessingCoordinator.PHASE_FAILED,
+                com.toptomcruise.missy.v2.data.upload.ProcessingCoordinator.PHASE_TRANSCRIBED,
+            ),
+        )
+        render(HomeView(processings = listOf(row)))
+        val second = compose.onNodeWithTag("processing-progress:r:1", useUnmergedTree = true)
+            .performScrollTo()
+            .fetchSemanticsNode()
+        val pixels = capture(second)
+        assertTrue("第 2 段已轉好，應畫完成色", pixels.any { it == MissyColors.textPrimary.toArgb() })
+        assertTrue("第 2 段不該畫處理中色", pixels.none { it == MissyColors.missy.toArgb() })
+    }
+
+    @Test
     fun loadingHomeDoesNotOfferStartRecording() {
         render(HomeView(loaded = false))
         compose.onAllNodes(textContains("正在讀取首頁")).assertCountEquals(2)

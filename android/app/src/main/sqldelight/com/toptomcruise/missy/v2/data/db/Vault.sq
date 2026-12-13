@@ -255,6 +255,10 @@ VALUES (?, ?, ?, ?, ?, ?);
 selectTodoCardsForDraft:
 SELECT * FROM todo_card WHERE draft_id = ? ORDER BY rowid;
 
+-- 首頁：任何一張待辦修好或改變都要重算，壞掉的一份不影響其他草稿。
+selectAllTodoCards:
+SELECT * FROM todo_card;
+
 selectTodoCard:
 SELECT * FROM todo_card WHERE todo_id = ?;
 
