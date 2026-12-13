@@ -57,7 +57,7 @@ class MutationSyncStateTest {
         cloud.todoRevision = 3
         cloud.todoText = "整理 POS 欄位對照表"
         counter = 0
-        editor = DraftEditor(vault, cloud, clock, {}) { "cm_sync_${counter++}" }
+        editor = DraftEditor(vault, cloud, clock, {}, timezone = { "Asia/Taipei" }) { "cm_sync_${counter++}" }
         sender = MutationSender(
             vault = vault,
             api = cloud,
