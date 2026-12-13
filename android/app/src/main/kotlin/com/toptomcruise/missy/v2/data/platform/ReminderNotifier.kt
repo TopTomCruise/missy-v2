@@ -6,7 +6,6 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
-import com.toptomcruise.missy.v2.MainActivity
 import com.toptomcruise.missy.v2.data.domain.DueReminderItem
 import com.toptomcruise.missy.v2.data.reminder.DueReminderNotifier
 
@@ -28,7 +27,7 @@ class ReminderNotifier(private val context: Context) : DueReminderNotifier {
         val open = PendingIntent.getActivity(
             context,
             notificationId(item),
-            Intent(context, MainActivity::class.java).putExtra(EXTRA_TODO_ID, item.todoId),
+            Intent().setClassName(context, NOTIFICATION_ENTRY).putExtra(EXTRA_TODO_ID, item.todoId),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
         val notification = Notification.Builder(context, CHANNEL_ID)
@@ -37,6 +36,8 @@ class ReminderNotifier(private val context: Context) : DueReminderNotifier {
             .setContentText(item.title)
             .setStyle(Notification.BigTextStyle().bigText(item.title))
             .setContentIntent(open)
+            // 同一個 tag 重貼（例如崩潰後重跑）不該再震動／響鈴一次。
+            .setOnlyAlertOnce(true)
             .setAutoCancel(true)
             .build()
         manager.notify(tagOf(item), notificationId(item), notification)
@@ -48,6 +49,9 @@ class ReminderNotifier(private val context: Context) : DueReminderNotifier {
 
     companion object {
         const val EXTRA_TODO_ID = "com.toptomcruise.missy.v2.extra.TODO_ID"
+
+        /** 非公開入口：manifest 的 exported=false activity-alias，公開的 MainActivity 不認這個 extra。 */
+        const val NOTIFICATION_ENTRY = "com.toptomcruise.missy.v2.NotificationEntry"
         private const val CHANNEL_ID = "due_reminder"
 
         fun tagOf(item: DueReminderItem): String = tagOf(item.todoId, item.dueDate)

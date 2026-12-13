@@ -31,6 +31,12 @@
             </intent-filter>
         </activity>
 
+        <!-- 期限提醒的點擊入口：只給自家的 immutable PendingIntent 用，外部 App 不能直接啟動。 -->
+        <activity-alias
+            android:name=".NotificationEntry"
+            android:exported="false"
+            android:targetActivity=".MainActivity" />
+
         <activity
             android:name=".ui.T1TestHostActivity"
             android:exported="false" />

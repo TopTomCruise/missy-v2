@@ -188,7 +188,7 @@ class DraftEditor(
                 deferMs = defer,
             ),
         )
-        if (next !== todo) vault.saveTodo(next)
+        if (next !== todo) vault.saveTodo(next, kind)
         schedule(defer)
         return id
     }
@@ -409,7 +409,12 @@ class DraftEditor(
             }
             MutationKind.TODO_ACTION -> {
                 val todo = vault.todo(mutation.entityId) ?: return
-                vault.saveTodo(todo.toBuilder().setRevision(revisionWithWaiting(mutation, revision)).build())
+                val saved = todo.toBuilder().setRevision(revisionWithWaiting(mutation, revision)).build()
+                vault.saveTodo(saved)
+                // 回執代表這一筆操作已是雲端權威；只套這一筆，不把後面還沒送出的樂觀狀態寫進快照。
+                if (replyKindOf(mutation) != TodoActionKind.TODO_ACTION_KIND_REPLY) {
+                    vault.applyConfirmedTodoAction(mutation, revision)
+                }
             }
             MutationKind.LETTER_EDIT, MutationKind.LETTER_ATTACHMENT -> {
                 val letter = vault.letter(mutation.entityId) ?: return
@@ -423,23 +428,29 @@ class DraftEditor(
         }
         // 回覆的期限是雲端讀懂後才算的：回執成功就補拉一次，新期限才會出現。
         if (mutation.kind == MutationKind.TODO_ACTION && replyKindOf(mutation) == TodoActionKind.TODO_ACTION_KIND_REPLY) {
-            refetchAfterReply(mutation)
+            // 新期限還不知道之前，舊日期的提醒一律先隔離；補拉失敗也不能讓它照舊響。
+            vault.markDueUnconfirmed(mutation.entityId)
+            if (!refetchAfterReply(mutation)) {
+                // 不等使用者點開：Worker 失敗會退避重試，這裡只記下待補拉。
+                vault.todoDraftId(mutation.entityId)?.let(::markRefreshNeeded)
+            }
         }
     }
 
     /** 補拉失敗不能讓回執變失敗（只是期限還沒更新）：記下來，下次開草稿再補。 */
-    private suspend fun refetchAfterReply(mutation: PendingMutation) {
-        val draftId = vault.todoDraftId(mutation.entityId) ?: return
-        try {
+    private suspend fun refetchAfterReply(mutation: PendingMutation): Boolean {
+        val draftId = vault.todoDraftId(mutation.entityId) ?: return true
+        return try {
             refresh(draftId)
+            true
         } catch (cancelled: kotlinx.coroutines.CancellationException) {
             throw cancelled
         } catch (_: Exception) {
-            markRefreshNeeded(draftId)
+            false
         }
     }
 
-    /** 上次補拉沒成功（斷線、5xx）：下次開這份草稿時再補一次。 */
+    /** 上次補拉沒成功（斷線、5xx）：下次開這份草稿或 Worker 重試時再補一次。 */
     suspend fun refreshIfNeeded(draftId: String): Boolean {
         if (vault.setting(refreshKey(draftId)) != "1") return false
         return try {
@@ -450,6 +461,15 @@ class DraftEditor(
         } catch (_: Exception) {
             false
         }
+    }
+
+    /** 自己重試所有補拉失敗的草稿；回 false 代表還有沒補成功的，Worker 要退避再試。 */
+    suspend fun refreshPendingDrafts(): Boolean {
+        var all = true
+        for (draftId in vault.pendingRefreshDraftIds()) {
+            if (!refreshIfNeeded(draftId)) all = false
+        }
+        return all
     }
 
     fun markRefreshNeeded(draftId: String) {
@@ -743,12 +763,15 @@ class DraftEditor(
         }
         merged.clearTodos()
         for (todo in server.todosList) {
+            // 畫面仍保留被拒絕／等待中的本機字與狀態；提醒另外看權威快照（Vault.reminderTodos）。
             merged.addTodos(if (todo.todoId in busy) withDueOf(todo, vault.todo(todo.todoId) ?: todo) else todo)
         }
         val localAnswers = vault.pendingRows(draftId)
             .filter { it.pending_id in busy }
             .associate { it.pending_id to it.local_answer }
-        vault.saveDraft(merged.build(), localAnswers = localAnswers)
+        // 提醒看的是雲端這一版（不是畫面上保留的本機字）；快照與草稿在同一個交易寫入。
+        vault.saveDraft(merged.build(), localAnswers = localAnswers, confirmedTodos = server.todosList)
+        for (todo in server.todosList) vault.clearDueUnconfirmed(todo.todoId)
     }
 
     private fun localPending(server: PendingQuestion): PendingQuestion? {

@@ -1051,8 +1051,11 @@ export class WorkspaceDO extends DurableObject<Env> {
     }
     const next = revision + 1;
     // 只換期限與來源；待辦文字與 state 不動（回覆不是重新命名，也不是加入／稍後）。
+    // 已加入（ADDED）的稍後只是晚點再看，改期就清掉；還沒決定（SNOOZED）的稍後是喚回時間，
+    // 改期不能把它清成「永遠不回來的稍後」，保留時間讓手機端的可見性規則接手。
     this.sql().exec(
-      "UPDATE todo SET due_state = ?, due_date = ?, due_at = ?, due_source = ?, snoozed_until = NULL, revision = ? WHERE todo_id = ?",
+      "UPDATE todo SET due_state = ?, due_date = ?, due_at = ?, due_source = ?, " +
+        "snoozed_until = CASE WHEN state = 2 THEN NULL ELSE snoozed_until END, revision = ? WHERE todo_id = ?",
       TodoDueState.FIXED,
       due.dueDate ?? null,
       due.dueAt ?? null,

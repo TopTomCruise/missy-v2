@@ -14,6 +14,7 @@ import {
   letterOfChannel,
   makeApp,
   pendingByKey,
+  resetGlobalUsage,
   tokenFor,
   uniqueWorkspace,
   type DraftJson,
@@ -412,6 +413,43 @@ describe("變更：版本鎖與冪等", () => {
     });
   });
 
+  it("未決待辦的稍後過期後再改期，仍要看得見（不能留下沒有喚回時間的 SNOOZED）", async () => {
+    const workspace = uniqueWorkspace();
+    const token = await tokenFor(workspace);
+    const app = makeApp();
+    const draft = await createDraft(app, token, RECORDING);
+    const todo = draft.todos[1];
+    if (!todo) throw new Error("草稿沒有第二張待辦");
+    const url = `/v1/todos/${todo.todoId}/actions`;
+
+    const snoozed = await call<ReceiptJson>(app, "POST", url, {
+      token,
+      json: {
+        mutation: mutation(todo.todoId, workspace, "cm_undecided_snooze", todo.revision),
+        kind: "TODO_ACTION_KIND_SNOOZE",
+        snooze_until: "2026-01-01T01:00:00Z",
+      },
+    });
+    expect(snoozed.body.status).toBe("RECEIPT_STATUS_APPLIED");
+
+    const replied = await call<ReceiptJson>(app, "POST", url, {
+      token,
+      json: {
+        mutation: mutation(todo.todoId, workspace, "cm_undecided_reply", snoozed.body.revision),
+        kind: "TODO_ACTION_KIND_REPLY",
+        reply_text: "2026-12-19",
+        replied_at: "2026-12-11T10:00:00Z",
+        timezone: "Asia/Taipei",
+      },
+    });
+    expect(replied.body.status).toBe("RECEIPT_STATUS_APPLIED");
+
+    const after = (await getDraft(app, token, draft.draftId)).todos.find((x) => x.todoId === todo.todoId);
+    expect(after?.due?.dueDate).toBe("2026-12-19");
+    // 保留原本的喚回時間（或回到 SUGGESTED），不能是「SNOOZED 但沒有時間」而永久消失。
+    expect([after?.state, after?.snoozedUntil ?? "missing"]).not.toEqual(["TODO_STATE_SNOOZED", "missing"]);
+  });
+
   it("已加入的待辦稍後維持 ADDED；完成是 DONE、不寫 Suppression、重送回同一張回執", async () => {
     const workspace = uniqueWorkspace();
     const token = await tokenFor(workspace);
@@ -642,6 +680,8 @@ describe("待辦回覆（D5Q）：模型讀懂人話、重放不花額度", () =
   });
 
   it("以按下的時間與裝置時區算期限；缺欄位時用收到時間與 Asia/Taipei", async () => {
+    // 這個測試會建第二份草稿；全域用量跨測試累計，先歸零才不會被前面的測試擠爆配額。
+    await resetGlobalUsage();
     const seen: ReplySeen[] = [];
     const { app, token, workspace, todo } = await setup({ seen });
     const repliedAt = "2026-12-11T10:00:00Z";

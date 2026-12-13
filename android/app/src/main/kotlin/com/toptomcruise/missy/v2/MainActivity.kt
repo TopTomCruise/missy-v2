@@ -93,10 +93,10 @@ class MainActivity : ComponentActivity() {
         presenter.openDraftById(draftId, DraftTab.Summary)
     }
 
-    /** 期限提醒帶 todo_id：開那一件所屬的草稿待辦頁；資料庫查詢放到 IO。 */
+    /** 期限提醒帶 todo_id：只認非公開的 activity-alias 入口；公開的 MainActivity 直接忽略這個 extra。 */
     private fun openTodoFromNotification(intent: Intent?) {
-        val todoId = intent?.getStringExtra(ReminderNotifier.EXTRA_TODO_ID) ?: return
-        intent.removeExtra(ReminderNotifier.EXTRA_TODO_ID)
+        val todoId = notificationTodoId(intent) ?: return
+        intent?.removeExtra(ReminderNotifier.EXTRA_TODO_ID)
         scope.launch {
             val draftId = withContext(Dispatchers.IO) { container.vault.todoDraftId(todoId) } ?: return@launch
             presenter.openDraftById(draftId, DraftTab.Todo)
@@ -107,4 +107,10 @@ class MainActivity : ComponentActivity() {
         scope.cancel()
         super.onDestroy()
     }
+}
+
+/** 只有從 exported=false 的通知入口進來才讀 todo_id；外部直接開 MainActivity 帶 extra 也不生效。 */
+internal fun notificationTodoId(intent: Intent?): String? {
+    if (intent?.component?.className != ReminderNotifier.NOTIFICATION_ENTRY) return null
+    return intent.getStringExtra(ReminderNotifier.EXTRA_TODO_ID)
 }

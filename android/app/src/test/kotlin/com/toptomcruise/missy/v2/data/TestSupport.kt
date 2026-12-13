@@ -26,7 +26,8 @@ fun testDatabase(): MissyDatabase {
     return MissyDatabase(driver)
 }
 
-fun testVault(clock: Clock = FixedClock()): Vault = Vault(testDatabase(), clock)
+fun testVault(clock: Clock = FixedClock(), zone: java.time.ZoneId = java.time.ZoneId.of("Asia/Taipei")): Vault =
+    Vault(testDatabase(), clock, { zone })
 
 fun tempDir(): java.io.File = Files.createTempDirectory("missy-test").toFile()
 

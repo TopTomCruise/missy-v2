@@ -43,13 +43,21 @@ class DueReminderCoordinator(
     @Synchronized
     fun run(): Outcome {
         val now = clock.nowMs()
-        val plan = DueReminder.plan(vault.allTodos(), vault.dueReminders(), now, zone())
+        // 回覆已送出、新期限還沒補拉回來：舊日期的待辦先隔離，不讓它照舊響。
+        val unconfirmed = vault.unconfirmedDueTodos()
+        val plan = DueReminder.plan(
+            vault.reminderTodos().filter { it.todoId !in unconfirmed },
+            vault.dueReminders(),
+            now,
+            zone(),
+        )
         for (item in plan.start) vault.putDueReminder(item.todoId, item.dueDate, DueReminderState.PENDING)
         for (item in plan.skip) vault.putDueReminder(item.todoId, item.dueDate, DueReminderState.SKIPPED)
         val fired = executeFires(plan)
         for (key in plan.cancel) notifier.cancel(key.todoId, key.dueDate)
-        alarms.cancel()
-        plan.nextAtMs?.let { alarms.scheduleAt(it) }
+        // 直接更新同一個 PendingIntent：先 cancel 再排，中途被殺會兩頭空。
+        val next = plan.nextAtMs
+        if (next != null) alarms.scheduleAt(next) else alarms.cancel()
         return Outcome(
             started = plan.start.size,
             fired = fired,
@@ -76,7 +84,8 @@ class DueReminderCoordinator(
     }
 
     private fun stillDue(item: DueReminderItem): Boolean {
-        val todo = vault.todo(item.todoId) ?: return false
+        // 看權威快照＋等待中操作，不看畫面上被拒絕操作留下的樂觀狀態。
+        val todo = vault.reminderTodo(item.todoId) ?: return false
         return todo.state == TodoState.TODO_STATE_ADDED &&
             DueReminder.dueDateOf(todo, zone())?.toString() == item.dueDate
     }

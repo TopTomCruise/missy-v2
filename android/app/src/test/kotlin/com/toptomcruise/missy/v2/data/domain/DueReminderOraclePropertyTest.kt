@@ -49,8 +49,9 @@ class DueReminderOraclePropertyTest {
         @ForAll @Size(min = 0, max = 60) ops: List<@IntRange(min = 0, max = 13) Int>,
     ) {
         val clock = FixedClock(base)
-        val vault: Vault = testVault(clock)
         var zone = taipei
+        // Vault 與排程器用同一個可變時區：寫入資格（加入／改期）與之後的重算才不會各算一天。
+        val vault: Vault = Vault(com.toptomcruise.missy.v2.data.testDatabase(), clock) { zone }
         var allowed = true
         val notifier = RecordingNotifier()
         val alarms = RecordingAlarms()
@@ -60,7 +61,7 @@ class DueReminderOraclePropertyTest {
         val editor = DraftEditor(vault, api, clock, {}) { "cm_${counter++}" }
         val sender = MutationSender(vault, api, clock, onReceipt = { mutation, receipt -> editor.applyReceipt(mutation, receipt) })
         seed(vault, clock)
-        val reference = Reference(listOf(TODO_A, TODO_B))
+        val reference = Reference()
 
         // 開 App：先把已加入的那件排進 PENDING，之後的鬧鐘才可能響。
         runOnce(coordinator, reference, notifier, vault, clock, zone, allowed, "startup")
@@ -70,31 +71,49 @@ class DueReminderOraclePropertyTest {
         for ((index, op) in ops.withIndex()) {
             val todoId = if (index % 2 == 0) TODO_A else TODO_B
             when (op) {
-                0 -> editor.todoAction(todoId, TodoActionKind.TODO_ACTION_KIND_ADD)
-                1 -> editor.todoAction(todoId, TodoActionKind.TODO_ACTION_KIND_COMPLETE)
-                2 -> editor.todoAction(todoId, TodoActionKind.TODO_ACTION_KIND_REMOVE)
-                3 -> editor.todoAction(todoId, TodoActionKind.TODO_ACTION_KIND_SNOOZE, snoozeUntilMs = clock.now + 2 * 60 * 60 * 1000)
-                4 -> rescheduleDate(vault, todoId, today(clock, zone).plusDays(offset(index, clock)))
-                5 -> rescheduleAt(vault, todoId, today(clock, zone), hour = if (index % 2 == 0) 6 else 23)
+                0 -> {
+                    editor.todoAction(todoId, TodoActionKind.TODO_ACTION_KIND_ADD)
+                }
+                1 -> {
+                    editor.todoAction(todoId, TodoActionKind.TODO_ACTION_KIND_COMPLETE)
+                }
+                2 -> {
+                    editor.todoAction(todoId, TodoActionKind.TODO_ACTION_KIND_REMOVE)
+                }
+                3 -> {
+                    editor.todoAction(todoId, TodoActionKind.TODO_ACTION_KIND_SNOOZE, snoozeUntilMs = clock.now + 2 * 60 * 60 * 1000)
+                }
+                4 -> {
+                    rescheduleDate(vault, todoId, today(clock, zone).plusDays(offset(index, clock)))
+                }
+                5 -> {
+                    rescheduleAt(vault, todoId, today(clock, zone), hour = if (index % 2 == 0) 6 else 23)
+                }
                 6 -> clock.now += (index * 37 % 360 + 10) * 60_000L
                 7 -> {
-                    runOnce(coordinator, reference, notifier, vault, clock, zone, allowed, todoId)
+                    runOnce(coordinator, reference, notifier, vault, clock, zone, allowed, "$todoId@$index/${ops.joinToString(",")}")
                     runs++
                 }
                 8 -> {
                     // 鬧鐘重複觸發：同一時刻跑兩次，第二次不該再響。
-                    runOnce(coordinator, reference, notifier, vault, clock, zone, allowed, todoId)
-                    runOnce(coordinator, reference, notifier, vault, clock, zone, allowed, todoId)
+                    runOnce(coordinator, reference, notifier, vault, clock, zone, allowed, "$todoId@$index/${ops.joinToString(",")}")
+                    runOnce(coordinator, reference, notifier, vault, clock, zone, allowed, "$todoId@$index#2/${ops.joinToString(",")}")
                     runs += 2
                 }
-                9 -> undoNewest(vault, editor)
-                10 -> runBlocking { sender.flush() }
-                11 -> zone = if (zone == taipei) utc else taipei
+                9 -> {
+                    undoNewest(vault, editor)
+                }
+                10 -> {
+                    runBlocking { sender.flush() }
+                }
+                11 -> {
+                    zone = if (zone == taipei) utc else taipei
+                }
                 12 -> allowed = !allowed
                 13 -> {
                     // 關機一段時間再開機：中間沒有排程器觀察，醒來只補當天的。
                     clock.now += (index * 53 % 30 + 6) * 60L * 60 * 1000
-                    runOnce(coordinator, reference, notifier, vault, clock, zone, allowed, todoId)
+                    runOnce(coordinator, reference, notifier, vault, clock, zone, allowed, "$todoId@$index/${ops.joinToString(",")}")
                     runs++
                 }
             }
@@ -116,6 +135,116 @@ class DueReminderOraclePropertyTest {
             "期限提醒序列 steps=$executed mutationOps=$mutationOps coordinatorRuns=$runs " +
                 "delivered=${notifier.deliveries.size} keys=${notifier.deliveries.toSet().size}",
         )
+    }
+
+    @Property(tries = 30)
+    fun `同步結果不讓提醒誤響：衝突、拒絕、補拉失敗、遠端完成、離線多動作`(
+        @ForAll @IntRange(min = 0, max = 5) scenario: Int,
+        @ForAll @IntRange(min = 0, max = 30) minutesAfter: Int,
+    ) {
+        val due = LocalDate.of(2026, 12, 14)
+        val clock = FixedClock(ZonedDateTime.of(due.minusDays(1), LocalTime.of(6, 30), taipei).toInstant().toEpochMilli())
+        val vault = Vault(com.toptomcruise.missy.v2.data.testDatabase(), clock) { taipei }
+        val api = FakeCloudApi().apply { revision = 1 }
+        var counter = 0
+        val editor = DraftEditor(vault, api, clock, {}, timezone = { "Asia/Taipei" }) { "cm_sync_${counter++}" }
+        val sender = MutationSender(
+            vault,
+            api,
+            clock,
+            onReceipt = { mutation, receipt -> editor.applyReceipt(mutation, receipt) },
+            onRejected = { mutation, revision -> editor.onMutationRejected(mutation, revision) },
+        )
+        val notifier = RecordingNotifier()
+        val coordinator = DueReminderCoordinator(vault, notifier, RecordingAlarms(), clock, { taipei }, { true })
+        val confirmed = card(TODO_A, TodoState.TODO_STATE_ADDED, due.toString())
+        vault.saveDraft(
+            Draft.newBuilder().setWorkspaceId("ws_test").setDraftId(DRAFT).setRecordingId("rec_test")
+                .setRevision(1).addTodos(confirmed).build(),
+        )
+        coordinator.run()
+
+        fun remote(state: TodoState, date: String = due.toString(), revision: Long = 2) {
+            api.draft = Draft.newBuilder().setWorkspaceId("ws_test").setDraftId(DRAFT).setRecordingId("rec_test")
+                .setRevision(1)
+                .addTodos(confirmed.toBuilder().setState(state).setRevision(revision)
+                    .setDue(todoDue { this.state = TodoDueState.TODO_DUE_STATE_FIXED; source = TodoDueSource.TODO_DUE_SOURCE_AGENT; dueDate = date }))
+                .build()
+        }
+
+        var expectFire = false
+        when (scenario) {
+            0 -> {
+                // 本機先按稍後（ADDED 維持 ADDED），另一支手機先完成：衝突後畫面留著本機的稍後給人重試，提醒看 DONE。
+                editor.todoAction(TODO_A, TodoActionKind.TODO_ACTION_KIND_SNOOZE, snoozeUntilMs = clock.now + 60_000)
+                api.conflictEveryThing = true
+                api.revision = 2
+                remote(TodoState.TODO_STATE_DONE)
+                clock.now += 5_000
+                runBlocking { sender.flush() }
+                api.conflictEveryThing = false
+                assertEquals(TodoState.TODO_STATE_DONE, vault.reminderTodo(TODO_A)!!.state)
+            }
+            1 -> {
+                // 遠端先完成，本機沒有等待中的操作。
+                remote(TodoState.TODO_STATE_DONE)
+                runBlocking { editor.refresh(DRAFT) }
+                assertEquals(TodoState.TODO_STATE_DONE, vault.todo(TODO_A)!!.state)
+            }
+            2 -> {
+                // 回覆回執成功但補拉失敗：舊日期不能響；補拉自己重試後，新日期才排。
+                api.draft = null
+                editor.todoAction(TODO_A, TodoActionKind.TODO_ACTION_KIND_REPLY, replyText = "2026-12-19")
+                runBlocking { sender.flush() }
+                assertTrue(TODO_A in vault.unconfirmedDueTodos())
+            }
+            3 -> {
+                // 離線連按：稍後（ADDED 維持 ADDED）再完成，最後是 DONE，不響。
+                editor.todoAction(TODO_A, TodoActionKind.TODO_ACTION_KIND_SNOOZE, snoozeUntilMs = clock.now + 60_000)
+                editor.todoAction(TODO_A, TodoActionKind.TODO_ACTION_KIND_COMPLETE)
+                clock.now += 5_000
+                assertEquals(2, runBlocking { sender.flush() }.sent)
+            }
+            4 -> {
+                // 離線連按：稍後（ADDED 維持 ADDED）再按加入，最後仍是 ADDED，要響。
+                editor.todoAction(TODO_A, TodoActionKind.TODO_ACTION_KIND_SNOOZE, snoozeUntilMs = clock.now + 60_000)
+                editor.todoAction(TODO_A, TodoActionKind.TODO_ACTION_KIND_ADD)
+                clock.now += 5_000
+                assertEquals(2, runBlocking { sender.flush() }.sent)
+                expectFire = true
+            }
+            5 -> {
+                // 被拒絕的改期不影響舊期限：稍後成功送達後，舊日期照樣響。
+                remote(TodoState.TODO_STATE_ADDED, revision = 1)
+                api.conflictEveryThing = true
+                api.revision = 2
+                editor.todoAction(TODO_A, TodoActionKind.TODO_ACTION_KIND_REPLY, replyText = "看不出日期")
+                runBlocking { sender.flush() }
+                api.conflictEveryThing = false
+                clock.now += 5_000
+                editor.todoAction(TODO_A, TodoActionKind.TODO_ACTION_KIND_SNOOZE, snoozeUntilMs = clock.now + 60_000)
+                runBlocking { sender.flush() }
+                expectFire = true
+            }
+        }
+
+        clock.now = ZonedDateTime.of(due, LocalTime.of(7, 30), taipei).toInstant().toEpochMilli() + minutesAfter * 60_000L
+        coordinator.run()
+        assertEquals(
+            if (expectFire) listOf(TODO_A to due.toString()) else emptyList(),
+            notifier.deliveries,
+        )
+
+        if (scenario == 2) {
+            // 補拉自己重試成功：新期限 12/19 才進排程，並在當天 07:30 響一次。
+            remote(TodoState.TODO_STATE_ADDED, "2026-12-19", revision = 2)
+            assertTrue(runBlocking { editor.refreshPendingDrafts() })
+            assertTrue(vault.unconfirmedDueTodos().isEmpty())
+            clock.now = ZonedDateTime.of(LocalDate.of(2026, 12, 19), LocalTime.of(7, 30), taipei).toInstant().toEpochMilli()
+            coordinator.run()
+            assertEquals(listOf(TODO_A to "2026-12-19"), notifier.deliveries)
+        }
+        assertNoDuplicateDeliveries(notifier)
     }
 
     private fun seed(vault: Vault, clock: FixedClock) {
@@ -196,6 +325,7 @@ class DueReminderOraclePropertyTest {
             zone = zone,
             allowed = allowed,
             todos = listOfNotNull(vault.todo(TODO_A), vault.todo(TODO_B)),
+            records = vault.dueReminders(),
         )
         coordinator.run()
         val delivered = notifier.deliveries.drop(before)
@@ -217,36 +347,35 @@ class DueReminderOraclePropertyTest {
         )
     }
 
-    /** 參考模型：只記第一次被排程器看到、是否已響／已跳過，規則自己寫一次。 */
-    private class Reference(private val todoIds: List<String>) {
-        private val firstSeen = mutableMapOf<Pair<String, String>, Long>()
-        private val dead = mutableSetOf<Pair<String, String>>()
+    /**
+     * 參考模型：只實作 07:30 的時間規則，資格（PENDING／SKIPPED／SHOWN）用寫入時已定的紀錄。
+     * A6 的「設定當下就決定資格」由 DueReminderTest 的 deterministic 測試獨立驗證。
+     */
+    private class Reference {
         val delivered = mutableSetOf<Pair<String, String>>()
 
-        fun run(nowMs: Long, zone: ZoneId, allowed: Boolean, todos: List<TodoCard>): List<Pair<String, String>> {
-            val live = todos.mapNotNull { todo ->
-                if (todo.state != TodoState.TODO_STATE_ADDED) return@mapNotNull null
-                dueDateOf(todo, zone)?.let { todo.todoId to it.toString() }
-            }
+        fun run(
+            nowMs: Long,
+            zone: ZoneId,
+            allowed: Boolean,
+            todos: List<TodoCard>,
+            records: List<DueReminderRecord>,
+        ): List<Pair<String, String>> {
+            val known = records.associateBy { it.todoId to it.dueDate }
             val result = mutableListOf<Pair<String, String>>()
             val now = Instant.ofEpochMilli(nowMs).atZone(zone)
-            for (key in live) {
-                if (key in dead || key in delivered) continue
-                val seen = firstSeen.getOrPut(key) { nowMs }
-                val due = LocalDate.parse(key.second)
-                val at = due.atTime(7, 30).atZone(zone).toInstant().toEpochMilli()
-                val seenDate = Instant.ofEpochMilli(seen).atZone(zone).toLocalDate()
-                when {
-                    // 第一次看到時已經過了期限日或當天 07:30：這一天不補響。
-                    seenDate.isAfter(due) || (seenDate == due && seen >= at) -> dead += key
-                    now.toLocalDate().isAfter(due) -> dead += key
-                    nowMs >= at -> if (allowed) {
-                        delivered += key
-                        result += key
-                    } else {
-                        dead += key
-                    }
-                    else -> Unit
+            for (todo in todos) {
+                if (todo.state != TodoState.TODO_STATE_ADDED) continue
+                val date = dueDateOf(todo, zone) ?: continue
+                val key = todo.todoId to date.toString()
+                if (key in delivered) continue
+                if (known[key]?.state != DueReminderState.PENDING) continue
+                val at = date.atTime(7, 30).atZone(zone).toInstant().toEpochMilli()
+                if (now.toLocalDate().isAfter(date)) continue
+                if (nowMs < at) continue
+                if (allowed) {
+                    delivered += key
+                    result += key
                 }
             }
             return result

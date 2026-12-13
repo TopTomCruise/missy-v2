@@ -13,6 +13,7 @@ import com.toptomcruise.missy.v2.todoCard
 import com.toptomcruise.missy.v2.todoDue
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNull
+import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import java.time.LocalDate
@@ -193,6 +194,96 @@ class DueReminderTest {
     }
 
     @Test
+    fun `期限在第一次排程前就設好，程序被殺後 07_30 仍要補響`() {
+        // 06:30 加入時就把提醒資格寫進同一個交易；背景排程還沒跑就被殺，重啟後不能當成「太晚設定」。
+        val clock = FixedClock(at(6, 30))
+        val vault = testVault(clock)
+        vault.saveDraft(draftWith(todo()))
+        clock.now = at(7, 30) + 1_000
+        val notifier = FakeNotifier()
+        DueReminderCoordinator(vault, notifier, FakeAlarms(), clock, { zone }, { true }).run()
+        assertEquals(listOf("todo_1"), notifier.delivered)
+    }
+
+    @Test
+    fun `重排鬧鐘直接更新，中途被殺也不先取消`() {
+        val clock = FixedClock(at(6, 0))
+        val vault = testVault(clock)
+        vault.saveDraft(draftWith(todo()))
+        val alarms = FakeAlarms()
+        val coordinator = DueReminderCoordinator(vault, FakeNotifier(), alarms, clock, { zone }, { true })
+        coordinator.run()
+        assertEquals(at(7, 30), alarms.at)
+
+        alarms.failSchedule = true
+        assertThrows(IllegalStateException::class.java) { coordinator.run() }
+        // 沒有先 cancel：排程失敗時舊鬧鐘還在，不會兩頭空。
+        assertEquals(at(7, 30), alarms.at)
+        assertEquals(0, alarms.cancelCalls)
+    }
+
+    @Test
+    fun `改期再改回今天，過了 07_30 不會補響`() {
+        val clock = FixedClock(at(6, 30))
+        val vault = testVault(clock)
+        vault.saveDraft(draftWith(todo()))
+        val notifier = FakeNotifier()
+        val coordinator = DueReminderCoordinator(vault, notifier, FakeAlarms(), clock, { zone }, { true })
+        coordinator.run()
+
+        val tomorrow = date.plusDays(1).toString()
+        vault.saveTodo(todo(dueDate = tomorrow))
+        coordinator.run()
+        clock.now = at(8, 30)
+        vault.saveTodo(todo())
+        coordinator.run()
+        assertEquals(emptyList<String>(), notifier.delivered)
+    }
+
+    @Test
+    fun `回覆已送出但新期限還沒補拉：舊日期的提醒不響`() {
+        val clock = FixedClock(at(6, 30))
+        val vault = testVault(clock)
+        vault.saveDraft(draftWith(todo()))
+        vault.markDueUnconfirmed("todo_1")
+        clock.now = at(7, 30)
+        val notifier = FakeNotifier()
+        DueReminderCoordinator(vault, notifier, FakeAlarms(), clock, { zone }, { true }).run()
+        assertEquals(emptyList<String>(), notifier.delivered)
+    }
+
+    @Test
+    fun `完成後 4 秒內復原，原本的提醒資格還在`() {
+        val clock = FixedClock(at(6, 30))
+        val vault = testVault(clock)
+        vault.saveDraft(draftWith(todo()))
+        val notifier = FakeNotifier()
+        val coordinator = DueReminderCoordinator(vault, notifier, FakeAlarms(), clock, { zone }, { true })
+        coordinator.run()
+        vault.saveTodo(todo(initialState = TodoState.TODO_STATE_DONE))
+        vault.saveTodo(todo())
+        clock.now = at(7, 30)
+        coordinator.run()
+        assertEquals(listOf("todo_1"), notifier.delivered)
+    }
+
+    @Test
+    fun `加入後 4 秒內收回，之後再加入不會補響`() {
+        val clock = FixedClock(at(6, 30))
+        val vault = testVault(clock)
+        vault.saveDraft(draftWith(todo(initialState = TodoState.TODO_STATE_SUGGESTED)))
+        val notifier = FakeNotifier()
+        val coordinator = DueReminderCoordinator(vault, notifier, FakeAlarms(), clock, { zone }, { true })
+        coordinator.run()
+        vault.saveTodo(todo())
+        vault.saveTodo(todo(initialState = TodoState.TODO_STATE_SUGGESTED))
+        clock.now = at(8, 0)
+        vault.saveTodo(todo())
+        coordinator.run()
+        assertEquals(emptyList<String>(), notifier.delivered)
+    }
+
+    @Test
     fun `下一個鬧鐘只排一個，完成的待辦會被收掉`() {
         val clock = FixedClock(at(6, 0))
         val vault = testVault(clock)
@@ -240,14 +331,18 @@ class DueReminderTest {
 
     private class FakeAlarms : DueReminderAlarms {
         var at: Long? = null
+        var failSchedule = false
+        var cancelCalls = 0
         val scheduled = mutableListOf<Long?>()
 
         override fun scheduleAt(epochMs: Long) {
+            if (failSchedule) error("排程中途被殺")
             at = epochMs
             scheduled += epochMs
         }
 
         override fun cancel() {
+            cancelCalls++
             at = null
             scheduled += null
         }

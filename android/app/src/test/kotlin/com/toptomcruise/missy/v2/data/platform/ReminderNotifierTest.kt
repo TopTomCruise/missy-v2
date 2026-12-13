@@ -4,11 +4,16 @@ import android.app.Application
 import android.app.Notification
 import android.app.NotificationManager
 import android.content.Context
+import android.content.Intent
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.toptomcruise.missy.v2.MainActivity
 import com.toptomcruise.missy.v2.data.domain.DueReminderItem
+import com.toptomcruise.missy.v2.notificationTodoId
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Shadows.shadowOf
@@ -36,9 +41,22 @@ class ReminderNotifierTest {
         assertEquals("整理欄位對照表", notification.extras.getString(Notification.EXTRA_TEXT))
         val intent = shadowOf(notification.contentIntent).savedIntent
         assertEquals("todo_1", intent.getStringExtra(ReminderNotifier.EXTRA_TODO_ID))
+        assertEquals(ReminderNotifier.NOTIFICATION_ENTRY, intent.component?.className)
+        assertTrue(notification.flags and Notification.FLAG_ONLY_ALERT_ONCE != 0)
         val shown = "${notification.extras.getString(Notification.EXTRA_TITLE)} ${notification.extras.getString(Notification.EXTRA_TEXT)}"
         assertFalse(shown.contains("林經理"))
         assertFalse(shown.contains("晴禾"))
+    }
+
+    @Test
+    fun `公開的 MainActivity 忽略 todo_id；只有不公開的通知入口才讀`() {
+        val direct = Intent(app, MainActivity::class.java)
+            .putExtra(ReminderNotifier.EXTRA_TODO_ID, "todo_spoof")
+        assertNull(notificationTodoId(direct))
+
+        val entry = Intent().setClassName(app, ReminderNotifier.NOTIFICATION_ENTRY)
+            .putExtra(ReminderNotifier.EXTRA_TODO_ID, "todo_1")
+        assertEquals("todo_1", notificationTodoId(entry))
     }
 
     @Test

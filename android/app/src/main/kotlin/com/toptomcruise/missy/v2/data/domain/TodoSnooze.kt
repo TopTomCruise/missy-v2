@@ -12,7 +12,8 @@ import com.toptomcruise.missy.v2.data.draft.toEpochMs
 object TodoSnooze {
     private fun isVisible(todo: TodoCard, nowMs: Long): Boolean = when (todo.state) {
         TodoState.TODO_STATE_DONE, TodoState.TODO_STATE_DISMISSED -> false
-        TodoState.TODO_STATE_SNOOZED -> todo.hasSnoozedUntil() && todo.snoozedUntil.toEpochMs() <= nowMs
+        // 舊資料可能留下「已稍後但沒有喚回時間」的卡：不能讓它永久消失，當成還沒決定。
+        TodoState.TODO_STATE_SNOOZED -> !todo.hasSnoozedUntil() || todo.snoozedUntil.toEpochMs() <= nowMs
         else -> true
     }
 

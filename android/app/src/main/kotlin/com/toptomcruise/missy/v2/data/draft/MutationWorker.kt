@@ -31,10 +31,12 @@ class MutationWorker(context: Context, params: WorkerParameters) : CoroutineWork
         val container = (applicationContext as MissyApp).container
         return try {
             when (val next = MutationSyncDecision.next(container.mutationSender.flush())) {
+                // 回執成功但補拉失敗（例如斷線）：不要等使用者點開草稿，Worker 自己退避重試。
+                MutationSyncNext.Done ->
+                    if (container.draftEditor.refreshPendingDrafts()) Result.success() else Result.retry()
                 // 上游暫時失敗：交給 WorkManager 指數退避重試（同一個 client_mutation_id），
                 // 不能再用 0 延遲把自己排回來，那樣會一直打上游。
                 MutationSyncNext.Backoff -> Result.retry()
-                MutationSyncNext.Done -> Result.success()
                 is MutationSyncNext.Schedule -> {
                     MutationScheduler.schedule(applicationContext, next.delayMs)
                     Result.success()

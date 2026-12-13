@@ -277,8 +277,14 @@ CREATE TABLE due_reminder (
 insertDueReminder:
 INSERT OR REPLACE INTO due_reminder(todo_id, due_date, state, updated_at) VALUES (?, ?, ?, ?);
 
+insertDueReminderIfAbsent:
+INSERT OR IGNORE INTO due_reminder(todo_id, due_date, state, updated_at) VALUES (?, ?, ?, ?);
+
 updateDueReminderState:
 UPDATE due_reminder SET state = ?, updated_at = ? WHERE todo_id = ? AND due_date = ?;
+
+deletePendingDueReminder:
+DELETE FROM due_reminder WHERE todo_id = ? AND due_date = ? AND state = 'PENDING';
 
 selectDueReminders:
 SELECT * FROM due_reminder;
@@ -398,6 +404,9 @@ INSERT OR REPLACE INTO local_setting(key, value) VALUES (?, ?);
 
 selectSetting:
 SELECT value FROM local_setting WHERE key = ?;
+
+selectSettingKeysWithPrefix:
+SELECT key FROM local_setting WHERE key LIKE ? || '%';
 
 deleteSetting:
 DELETE FROM local_setting WHERE key = ?;

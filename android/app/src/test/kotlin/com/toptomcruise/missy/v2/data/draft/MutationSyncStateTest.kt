@@ -9,6 +9,8 @@ import com.toptomcruise.missy.v2.LetterChannel
 import com.toptomcruise.missy.v2.PendingAnswerKind
 import com.toptomcruise.missy.v2.PendingStatus
 import com.toptomcruise.missy.v2.TodoActionKind
+import com.toptomcruise.missy.v2.TodoDueSource
+import com.toptomcruise.missy.v2.TodoDueState
 import com.toptomcruise.missy.v2.TodoState
 import com.toptomcruise.missy.v2.data.FixedClock
 import com.toptomcruise.missy.v2.data.ReferenceCloud
@@ -25,6 +27,11 @@ import com.toptomcruise.missy.v2.letter
 import com.toptomcruise.missy.v2.letterParagraph
 import com.toptomcruise.missy.v2.pendingQuestion
 import com.toptomcruise.missy.v2.todoCard
+import com.toptomcruise.missy.v2.todoDue
+import com.toptomcruise.missy.v2.data.domain.DueReminderItem
+import com.toptomcruise.missy.v2.data.reminder.DueReminderAlarms
+import com.toptomcruise.missy.v2.data.reminder.DueReminderCoordinator
+import com.toptomcruise.missy.v2.data.reminder.DueReminderNotifier
 import kotlinx.coroutines.runBlocking
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
@@ -33,6 +40,10 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import java.nio.file.Files
+import java.time.LocalDate
+import java.time.LocalTime
+import java.time.ZoneId
+import java.time.ZonedDateTime
 
 /**
  * B：每筆修改的同步狀態。被拒絕要留著輸入與 preimage、不自動重送；
@@ -537,6 +548,105 @@ class MutationSyncStateTest {
         createdAt = createdAt,
     )
 
+    @Test
+    fun `遠端先完成後本機的稍後才被拒：提醒看雲端 DONE，不響`() = runBlocking {
+        val due = LocalDate.of(2026, 12, 14)
+        clock.now = ZonedDateTime.of(due.minusDays(1), LocalTime.of(6, 30), ZONE).toInstant().toEpochMilli()
+        vault.saveTodo(
+            vault.todo(TODO_ID)!!.toBuilder()
+                .setState(TodoState.TODO_STATE_ADDED)
+                .setDue(todoDue {
+                    state = TodoDueState.TODO_DUE_STATE_FIXED
+                    source = TodoDueSource.TODO_DUE_SOURCE_AGENT
+                    dueDate = due.toString()
+                })
+                .build(),
+        )
+        cloud.todoState = TodoState.TODO_STATE_ADDED
+        cloud.todoDueDate = due.toString()
+        cloud.todoRevision = 3
+
+        editor.todoAction(TODO_ID, TodoActionKind.TODO_ACTION_KIND_SNOOZE, snoozeUntilMs = clock.now + 60_000)
+        // 另一支手機先完成：本機的稍後以舊版本送出，收到衝突。
+        cloud.todoState = TodoState.TODO_STATE_DONE
+        cloud.todoRevision = 4
+        clock.now += 5_000
+        sender.flush()
+
+        assertEquals(
+            MutationStatus.REJECTED,
+            vault.mutations().single { it.entityId == TODO_ID }.status,
+        )
+        // 畫面保留被拒絕的稍後（ADDED）給人重試，但提醒看的是雲端確認的 DONE。
+        assertEquals(TodoState.TODO_STATE_ADDED, vault.todo(TODO_ID)!!.state)
+        assertEquals(TodoState.TODO_STATE_DONE, vault.reminderTodo(TODO_ID)!!.state)
+
+        val delivered = mutableListOf<String>()
+        val coordinator = reminderCoordinator(clock) { delivered += it }
+        clock.now = ZonedDateTime.of(due, LocalTime.of(7, 30), ZONE).toInstant().toEpochMilli()
+        coordinator.run()
+        assertEquals(emptyList<String>(), delivered, "被拒絕的稍後不能讓它照本機的 ADDED 響")
+    }
+
+    @Test
+    fun `回覆回執成功但補拉失敗：舊日期不響，Worker 重試後新日期才排`() = runBlocking {
+        val oldDue = LocalDate.of(2026, 12, 14)
+        clock.now = ZonedDateTime.of(oldDue.minusDays(1), LocalTime.of(6, 30), ZONE).toInstant().toEpochMilli()
+        vault.saveTodo(
+            vault.todo(TODO_ID)!!.toBuilder()
+                .setState(TodoState.TODO_STATE_ADDED)
+                .setDue(todoDue {
+                    state = TodoDueState.TODO_DUE_STATE_FIXED
+                    source = TodoDueSource.TODO_DUE_SOURCE_AGENT
+                    dueDate = oldDue.toString()
+                })
+                .build(),
+        )
+        cloud.todoState = TodoState.TODO_STATE_ADDED
+        cloud.todoDueDate = oldDue.toString()
+        cloud.todoRevision = 3
+        cloud.replyDueDate = "2026-12-19"
+        editor.todoAction(TODO_ID, TodoActionKind.TODO_ACTION_KIND_REPLY, replyText = "2026-12-19")
+
+        // 回執套用了新期限，但補拉失敗：本機還看不到新日期。
+        cloud.failGetDraft = true
+        sender.flush()
+        assertEquals("1", vault.setting("draft_needs_refresh:$DRAFT_ID"))
+        assertTrue(TODO_ID in vault.unconfirmedDueTodos())
+
+        val delivered = mutableListOf<String>()
+        val coordinator = reminderCoordinator(clock) { delivered += it }
+        clock.now = ZonedDateTime.of(oldDue, LocalTime.of(7, 30), ZONE).toInstant().toEpochMilli()
+        coordinator.run()
+        assertEquals(emptyList<String>(), delivered, "新期限還沒確認前，舊日期不能響")
+
+        // 不等使用者點開：補拉自己重試成功，新日期才進排程。
+        cloud.failGetDraft = false
+        assertTrue(editor.refreshPendingDrafts())
+        assertNull(vault.setting("draft_needs_refresh:$DRAFT_ID"))
+        assertTrue(vault.unconfirmedDueTodos().isEmpty())
+        assertEquals("2026-12-19", vault.todo(TODO_ID)!!.due.dueDate)
+
+        clock.now = ZonedDateTime.of(LocalDate.of(2026, 12, 19), LocalTime.of(7, 30), ZONE).toInstant().toEpochMilli()
+        coordinator.run()
+        assertEquals(listOf(TODO_ID), delivered)
+    }
+
+    private fun reminderCoordinator(clock: FixedClock, onNotify: (String) -> Unit) = DueReminderCoordinator(
+        vault = vault,
+        notifier = object : DueReminderNotifier {
+            override fun notify(item: DueReminderItem) = onNotify(item.todoId)
+            override fun cancel(todoId: String, dueDate: String) = Unit
+        },
+        alarms = object : DueReminderAlarms {
+            override fun scheduleAt(epochMs: Long) = Unit
+            override fun cancel() = Unit
+        },
+        clock = clock,
+        zone = { ZONE },
+        notificationsAllowed = { true },
+    )
+
     private fun draftOf(subject: String, letterRevision: Long, human: Boolean): Draft = Draft.newBuilder()
         .setWorkspaceId("ws_test")
         .setDraftId(DRAFT_ID)
@@ -590,5 +700,6 @@ class MutationSyncStateTest {
         const val LETTER_ID = "letter_sync"
         const val TODO_ID = "todo_sync"
         const val PENDING_ID = "pending_sync"
+        val ZONE: ZoneId = ZoneId.of("Asia/Taipei")
     }
 }

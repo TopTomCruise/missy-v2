@@ -159,7 +159,13 @@ class ReferenceCloud(
         pendingRevision += 1
     }
 
-    override suspend fun getDraft(draftId: String): Draft = fallback.draft ?: serverDraft()
+    /** 回執成功後補拉失敗：模擬套用完成但回應期間斷線。 */
+    var failGetDraft = false
+
+    override suspend fun getDraft(draftId: String): Draft {
+        if (failGetDraft) throw IOException("補拉失敗")
+        return fallback.draft ?: serverDraft()
+    }
 
     fun serverDraft(): Draft {
         val builder = Draft.newBuilder()
