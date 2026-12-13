@@ -182,6 +182,8 @@ SELECT * FROM draft ORDER BY fetched_at DESC LIMIT 1;
 updateDraftReadAt:
 UPDATE draft SET read_at = ? WHERE draft_id = ?;
 
+-- 草稿子清單（信稿／待辦／待查）順序＝雲端草稿給的順序：saveDraft 先刪再依 list 順序插入，
+-- 個別更新一律走 UPDATE（不換 rowid），三張表查詢都用 ORDER BY rowid，不靠 id 字串排序。
 CREATE TABLE letter (
   letter_id TEXT NOT NULL PRIMARY KEY,
   draft_id TEXT NOT NULL,
@@ -196,7 +198,7 @@ INSERT OR REPLACE INTO letter(letter_id, draft_id, channel, revision, human_fiel
 VALUES (?, ?, ?, ?, ?, ?);
 
 selectLettersForDraft:
-SELECT * FROM letter WHERE draft_id = ?;
+SELECT * FROM letter WHERE draft_id = ? ORDER BY rowid;
 
 selectLetter:
 SELECT * FROM letter WHERE letter_id = ?;
@@ -243,7 +245,7 @@ INSERT OR REPLACE INTO todo_card(todo_id, draft_id, state, snoozed_until, revisi
 VALUES (?, ?, ?, ?, ?, ?);
 
 selectTodoCardsForDraft:
-SELECT * FROM todo_card WHERE draft_id = ?;
+SELECT * FROM todo_card WHERE draft_id = ? ORDER BY rowid;
 
 selectTodoCard:
 SELECT * FROM todo_card WHERE todo_id = ?;
@@ -274,13 +276,13 @@ INSERT OR REPLACE INTO pending_question(pending_id, draft_id, workspace_id, ques
 VALUES (?, ?, ?, ?, ?, ?, ?, ?);
 
 selectPendingQuestionsForDraft:
-SELECT * FROM pending_question WHERE draft_id = ?;
+SELECT * FROM pending_question WHERE draft_id = ? ORDER BY rowid;
 
 selectPendingQuestion:
 SELECT * FROM pending_question WHERE pending_id = ?;
 
 updatePendingQuestionState:
-UPDATE pending_question SET status = ?, revision = ?, local_answer = ? WHERE pending_id = ?;
+UPDATE pending_question SET status = ?, revision = ?, local_answer = ?, payload_json = ? WHERE pending_id = ?;
 
 deletePendingQuestionsForDraft:
 DELETE FROM pending_question WHERE draft_id = ?;

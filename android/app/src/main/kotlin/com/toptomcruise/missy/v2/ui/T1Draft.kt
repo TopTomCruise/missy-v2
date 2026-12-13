@@ -554,13 +554,8 @@ private fun SummaryTab(ui: T1Ui, draft: DraftView, session: DraftSession, action
         T1Text(draft.summary.conclusion, MissyType.titleCard, MissyColors.textInverse)
     }
     Spacer(Modifier.height(MissySpacing.x16))
-    val facets = draft.framework.facets
-    val covered = facets.count { facet ->
-        when {
-            facet.pendingId != null -> draft.pending.firstOrNull { it.id == facet.pendingId }?.status != PendingStatus.PENDING_STATUS_OPEN
-            else -> facet.status != FacetEvidenceStatus.FACET_EVIDENCE_STATUS_PENDING
-        }
-    }
+    val total = draft.framework.facets.size
+    val basis = facetBasis(draft)
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -575,10 +570,10 @@ private fun SummaryTab(ui: T1Ui, draft: DraftView, session: DraftSession, action
         T1Text(draft.framework.name, MissyType.titleRow)
         Box(Modifier.width(120.dp)) {
             EvidenceBar(
-                segments = facets.map { facetTone(it, draft) },
+                segments = basis.tones,
             )
         }
-        T1Text("$covered／${facets.size} 有依據", MissyType.label, modifier = Modifier.weight(1f))
+        T1Text("${basis.covered}／$total 有依據", MissyType.label, modifier = Modifier.weight(1f))
         Icon(Icons.Rounded.KeyboardArrowRight, contentDescription = null, tint = MissyColors.iconMuted)
     }
     SectionLabel("重點")
@@ -635,23 +630,29 @@ private fun facetTone(facet: FacetView, draft: DraftView): EvidenceTone = when {
     else -> EvidenceTone.Pen
 }
 
+/** 摘要與 MEDDIC 共用同一份判斷：進度條畫的 tones 與「N／6 有依據」的 covered 出自同一張清單。 */
+private class FacetBasis(val tones: List<EvidenceTone>, val covered: Int)
+
+private fun facetBasis(draft: DraftView): FacetBasis {
+    val tones = draft.framework.facets.map { facetTone(it, draft) }
+    return FacetBasis(
+        tones = tones,
+        covered = tones.count { it == EvidenceTone.Pen || it == EvidenceTone.Manual },
+    )
+}
+
 @Composable
 private fun MeddicTab(ui: T1Ui, draft: DraftView, session: DraftSession, actions: T1Actions) {
     val facets = draft.framework.facets
-    val covered = facets.count { facet ->
-        when {
-            facet.pendingId != null -> draft.pending.firstOrNull { it.id == facet.pendingId }?.status != PendingStatus.PENDING_STATUS_OPEN
-            else -> facet.status != FacetEvidenceStatus.FACET_EVIDENCE_STATUS_PENDING
-        }
-    }
+    val basis = facetBasis(draft)
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(MissySpacing.x8)) {
         T1Text("框架", MissyType.label)
         Chip(draft.framework.name, MissyColors.sunken, MissyColors.textPrimary)
-        T1Text("$covered／${facets.size} 有依據", MissyType.label)
+        T1Text("${basis.covered}／${facets.size} 有依據", MissyType.label)
     }
     Spacer(Modifier.height(MissySpacing.x8))
     EvidenceBar(
-        segments = facets.map { facetTone(it, draft) },
+        segments = basis.tones,
         full = true,
         onSegment = { index ->
             val facet = facets[index]

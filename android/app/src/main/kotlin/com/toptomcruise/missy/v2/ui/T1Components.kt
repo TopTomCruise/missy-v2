@@ -362,6 +362,8 @@ fun EvidenceBar(
     Row(
         modifier = modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(4.dp),
+        // 可點格外框是 48dp 熱區、不可點格只有 10dp；置中後兩者的可見墨跡才在同一條基線。
+        verticalAlignment = Alignment.CenterVertically,
     ) {
         segments.forEachIndexed { index, tone ->
             val cell = Modifier

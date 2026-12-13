@@ -353,14 +353,24 @@ class Vault(
     /** 人改過的欄位整欄歸人；humans 這個集合是合併衝突時的唯一依據。 */
     fun saveLetter(letter: Letter) {
         val human = letter.ownershipList.filter { it.owner == com.toptomcruise.missy.v2.FieldOwner.FIELD_OWNER_HUMAN }.joinToString(",") { it.field.name }
-        q.insertLetter(
-            letter_id = letter.letterId,
-            draft_id = letter.draftId,
-            channel = letter.channel.name,
-            revision = letter.revision,
-            human_fields = human,
-            payload_json = ProtoJson.write(letter),
-        )
+        // 既有信稿走 UPDATE，rowid 不變，清單順序才留得住（INSERT OR REPLACE 會換 rowid 排到最後）。
+        if (q.selectLetter(letter.letterId).executeAsOneOrNull() != null) {
+            q.updateLetter(
+                revision = letter.revision,
+                human_fields = human,
+                payload_json = ProtoJson.write(letter),
+                letter_id = letter.letterId,
+            )
+        } else {
+            q.insertLetter(
+                letter_id = letter.letterId,
+                draft_id = letter.draftId,
+                channel = letter.channel.name,
+                revision = letter.revision,
+                human_fields = human,
+                payload_json = ProtoJson.write(letter),
+            )
+        }
     }
 
     fun humanFields(letterId: String): Set<String> =
@@ -370,14 +380,25 @@ class Vault(
         q.selectTodoCardsForDraft(draftId).executeAsList().map { parseTodo(it.payload_json) }
 
     fun saveTodo(todo: TodoCard) {
-        q.insertTodoCard(
-            todo_id = todo.todoId,
-            draft_id = todo.draftId,
-            state = todo.state.name,
-            snoozed_until = todo.snoozedUntilOrNull?.toEpochMs(),
-            revision = todo.revision,
-            payload_json = ProtoJson.write(todo),
-        )
+        // 稍後／復原只是改狀態：走 UPDATE 保留 rowid，卡片才回到原位而不是清單最後。
+        if (q.selectTodoCard(todo.todoId).executeAsOneOrNull() != null) {
+            q.updateTodoCard(
+                state = todo.state.name,
+                snoozed_until = todo.snoozedUntilOrNull?.toEpochMs(),
+                revision = todo.revision,
+                payload_json = ProtoJson.write(todo),
+                todo_id = todo.todoId,
+            )
+        } else {
+            q.insertTodoCard(
+                todo_id = todo.todoId,
+                draft_id = todo.draftId,
+                state = todo.state.name,
+                snoozed_until = todo.snoozedUntilOrNull?.toEpochMs(),
+                revision = todo.revision,
+                payload_json = ProtoJson.write(todo),
+            )
+        }
     }
 
     fun todo(todoId: String): TodoCard? = q.selectTodoCard(todoId).executeAsOneOrNull()?.let { parseTodo(it.payload_json) }
@@ -409,18 +430,9 @@ class Vault(
     }
 
     fun updatePending(pendingId: String, status: PendingStatus, revision: Long, localAnswer: String) {
-        q.updatePendingQuestionState(
-            status = status.name,
-            revision = revision,
-            local_answer = localAnswer,
-            pending_id = pendingId,
-        )
         val row = q.selectPendingQuestion(pendingId).executeAsOneOrNull() ?: return
-        q.insertPendingQuestion(
-            pending_id = row.pending_id,
-            draft_id = row.draft_id,
-            workspace_id = row.workspace_id,
-            question_key = row.question_key,
+        // UPDATE 連 payload_json 一起換，不重插一列：待查順序照雲端草稿，不因補答跳到最後。
+        q.updatePendingQuestionState(
             status = status.name,
             revision = revision,
             local_answer = localAnswer,
@@ -430,6 +442,7 @@ class Vault(
                     .setRevision(revision)
                     .build(),
             ),
+            pending_id = pendingId,
         )
     }
 
