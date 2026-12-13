@@ -366,7 +366,11 @@ private fun HomeDraftCard(
     onMore: () -> Unit,
     actions: T1Actions,
 ) {
-    val items = draft.pendingOpen + draft.todoOpen + draft.letterCount
+    val items = com.toptomcruise.missy.v2.data.domain.HomeDraftRules.actionableItemCount(
+        pendingOpen = draft.pendingOpen,
+        todoOpen = draft.todoOpen,
+        emailLetterCount = draft.letterCount,
+    )
     SwipeCard(
         leftLabel = "稍後",
         onLeft = onSnooze,
@@ -1010,7 +1014,8 @@ private fun pagerItems(draft: DraftView?): List<PagerItem> {
             it.state != com.toptomcruise.missy.v2.TodoState.TODO_STATE_SNOOZED &&
             it.state != com.toptomcruise.missy.v2.TodoState.TODO_STATE_DONE
     }.map { PagerItem(PagerKind.Todo, it.id) }
-    val letters = draft.letters.filter { it.channel == com.toptomcruise.missy.v2.LetterChannel.LETTER_CHANNEL_EMAIL }
+    val letters = draft.letters
+        .filter { com.toptomcruise.missy.v2.data.domain.HomeDraftRules.isEmail(it.channel) }
         .map { PagerItem(PagerKind.Mail, it.id) }
     return pending + todos + letters
 }

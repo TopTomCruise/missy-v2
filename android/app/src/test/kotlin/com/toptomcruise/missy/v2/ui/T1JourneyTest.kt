@@ -29,8 +29,10 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.toptomcruise.missy.v2.Draft
 import com.toptomcruise.missy.v2.FacetEvidenceStatus
+import com.toptomcruise.missy.v2.LetterChannel
 import com.toptomcruise.missy.v2.LetterField
 import com.toptomcruise.missy.v2.PendingAnswer
+import com.toptomcruise.missy.v2.PendingStatus
 import com.toptomcruise.missy.v2.SegmentState
 import com.toptomcruise.missy.v2.SegmentUploadResponse
 import com.toptomcruise.missy.v2.TodoAction
@@ -62,7 +64,11 @@ import com.toptomcruise.missy.v2.data.state.MissyRepository
 import com.toptomcruise.missy.v2.data.upload.ProcessingCoordinator
 import com.toptomcruise.missy.v2.data.upload.SegmentUploader
 import com.toptomcruise.missy.v2.designsystem.MissyTheme
+import com.toptomcruise.missy.v2.letter
+import com.toptomcruise.missy.v2.letterParagraph
+import com.toptomcruise.missy.v2.pendingQuestion
 import com.toptomcruise.missy.v2.recordingSegment
+import com.toptomcruise.missy.v2.todoCard
 import com.toptomcruise.missy.v2.segmentUploadResponse
 import com.toptomcruise.missy.v2.transcriptSegment
 import kotlinx.coroutines.CoroutineScope
@@ -197,6 +203,39 @@ class T1JourneyTest {
 
         waitForText("會後草稿好了")
         waitForText("客戶痛點明確")
+    }
+
+    @Test
+    fun homeItemCountsUseEmailLettersAndMatchThePager() {
+        val counted = journey.seedCountedDraft()
+        showJourney()
+        waitForText("逐項處理（6 項）")
+        compose.onNode(hasContentDescription("展開明細") and hasClickAction()).performScrollTo().performClick()
+        waitForText("信稿 1 封")
+
+        compose.onNode(hasText("逐項處理（6 項）") and hasClickAction()).performScrollTo().performClick()
+        waitForText("第 1／6")
+        presenterState.value.backHome()
+
+        journey.markCountedDraftHandled(counted)
+        waitForText("還有 1 封信稿沒寄")
+
+        // LINE 不進件數，但仍要在全文的信稿分頁看得到、複製得到。
+        presenterState.value.openDraftById(counted.draftId, DraftTab.Mail)
+        waitForText("Email")
+        compose.onNode(hasTextExact("LINE") and hasClickAction()).performClick()
+        waitForText("LINE 訊息留在全文分頁")
+    }
+
+    @Test
+    fun receiptDoesNotCountLineAsAnUnsentLetter() {
+        val lineOnly = journey.seedCountedDraft(includeEmail = false)
+        showJourney()
+        waitForText("逐項處理（5 項）")
+
+        journey.markCountedDraftHandled(lineOnly)
+        waitForText("待查與待辦都處理完了")
+        compose.onAllNodes(hasText("沒寄")).assertCountEquals(0)
     }
 
     @Test
@@ -1147,6 +1186,93 @@ class T1JourneyTest {
             vault.saveDraft(draft)
             vault.putProcessing(draft.recordingId, ProcessingCoordinator.PHASE_READY, draft.draftId)
             api.draft = draft
+        }
+
+        /** 1 封 email（可關）、1 則 LINE、2 張待辦、3 題待查：首頁、逐項處理與收據共用件數。 */
+        fun seedCountedDraft(includeEmail: Boolean = true): Draft {
+            seedRecording()
+            vault.finishSession(
+                recordingId = draft.recordingId,
+                endedAt = clock.nowMs(),
+                durationMs = 97_610,
+                segmentCount = 1,
+                interruptedAt = null,
+            )
+            val counted = draft.toBuilder()
+                .setDraftId("draft_counts")
+                .clearPending()
+                .clearTodos()
+                .clearLetters()
+                .addAllPending(
+                    (1..3).map { index ->
+                        pendingQuestion {
+                            workspaceId = draft.workspaceId
+                            pendingId = "pending_count_$index"
+                            draftId = "draft_counts"
+                            questionKey = "count_$index"
+                            reason = "第 $index 題待查"
+                            status = PendingStatus.PENDING_STATUS_OPEN
+                            revision = 1
+                        }
+                    },
+                )
+                .addAllTodos(
+                    (1..2).map { index ->
+                        todoCard {
+                            workspaceId = draft.workspaceId
+                            todoId = "todo_count_$index"
+                            draftId = "draft_counts"
+                            text = "第 $index 張待辦"
+                            state = TodoState.TODO_STATE_SUGGESTED
+                            revision = 1
+                        }
+                    },
+                )
+                .apply {
+                    if (includeEmail) {
+                        addLetters(
+                            letter {
+                                workspaceId = draft.workspaceId
+                                letterId = "letter_count_email"
+                                draftId = "draft_counts"
+                                channel = LetterChannel.LETTER_CHANNEL_EMAIL
+                                revision = 1
+                                subject = "唯一一封 email"
+                                paragraphs.add(letterParagraph { text = "Email 訊息留在信稿分頁" })
+                            },
+                        )
+                    }
+                }
+                .addLetters(
+                    letter {
+                        workspaceId = draft.workspaceId
+                        letterId = "letter_count_line"
+                        draftId = "draft_counts"
+                        channel = LetterChannel.LETTER_CHANNEL_LINE
+                        revision = 1
+                        paragraphs.add(letterParagraph { text = "LINE 訊息留在全文分頁" })
+                    },
+                )
+                .build()
+            vault.saveDraft(counted)
+            vault.putProcessing(draft.recordingId, ProcessingCoordinator.PHASE_READY, counted.draftId)
+            api.draft = counted
+            return counted
+        }
+
+        fun markCountedDraftHandled(counted: Draft) {
+            vault.markDraftRead(counted.draftId, java.time.Instant.ofEpochMilli(clock.nowMs()).toString())
+            counted.pendingList.forEach { pending ->
+                vault.updatePending(
+                    pendingId = pending.pendingId,
+                    status = PendingStatus.PENDING_STATUS_ANSWERED,
+                    revision = pending.revision + 1,
+                    localAnswer = "ok",
+                )
+            }
+            counted.todosList.forEach { todo ->
+                vault.saveTodo(todo.toBuilder().setState(TodoState.TODO_STATE_ADDED).build())
+            }
         }
 
         fun seedSilentRecording(): String {

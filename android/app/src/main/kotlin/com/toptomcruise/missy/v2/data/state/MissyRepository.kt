@@ -509,6 +509,7 @@ class MissyRepository(
         val todoOpen = com.toptomcruise.missy.v2.data.domain.TodoSnooze.openCount(vault.todos(row.draft_id), nowMs)
         val read = row.read_at != null || draft.hasReadAt()
         val snoozeAt = HomeDraftRules.wakeAtMs(settings, row.draft_id)
+        val emailLetterCount = HomeDraftRules.emailLetterCount(vault.letters(row.draft_id))
         val handled = HomeDraftRules.handled(
             HomeDraft(
                 draftId = row.draft_id,
@@ -517,7 +518,7 @@ class MissyRepository(
                 conclusion = draft.summary.conclusion,
                 pendingOpen = pendingOpen,
                 todoOpen = todoOpen,
-                letterCount = vault.letters(row.draft_id).size,
+                letterCount = emailLetterCount,
                 read = read,
                 snoozedUntilMs = snoozeAt,
             ),
@@ -530,7 +531,7 @@ class MissyRepository(
             pendingOpen = pendingOpen,
             pendingAnswered = pending.count { it.status != PendingStatus.PENDING_STATUS_OPEN },
             todoOpen = todoOpen,
-            letterCount = vault.letters(row.draft_id).size,
+            letterCount = emailLetterCount,
             read = read,
             snoozedUntilMs = snoozeAt,
             handled = handled,
