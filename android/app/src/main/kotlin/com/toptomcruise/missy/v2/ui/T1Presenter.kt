@@ -88,7 +88,7 @@ class T1Presenter(
 
     init {
         _ui.value = _ui.value.copy(
-            home = HomeView(signedIn = auth.state.value.signedIn),
+            home = HomeView(signedIn = auth.state.value.signedIn, loaded = false),
             login = LoginView(canSignIn = !auth.state.value.missingClientId),
         )
         repository.consent.onEach {
@@ -144,7 +144,7 @@ class T1Presenter(
     }
 
     private fun rebuild() {
-        val homeView = home?.let { toHome(it) } ?: HomeView()
+        val homeView = home?.let { toHome(it) } ?: HomeView(signedIn = authState.signedIn, loaded = false)
         val draftView = draft?.let { toDraft(it) }
         val processingView = processing?.let { toProcessing(it) }
         _ui.value = _ui.value.copy(
@@ -234,6 +234,12 @@ class T1Presenter(
     }
 
     private fun startNow() {
+        // 冷啟動或通知／空間回呼之後都可能拖了一段時間；真正開新場前再查一次。
+        if (repository.unfinishedRecordingId() != null) {
+            _ui.value = _ui.value.copy(screen = T1Screen.Home, sheet = null)
+            repository.refreshHome()
+            return
+        }
         val meeting = home?.nextMeeting
         val id = repository.startRecording(meeting?.meetingId.orEmpty(), meeting?.brandId.orEmpty())
         if (id == null) {
@@ -746,6 +752,7 @@ class T1Presenter(
             meetingTitle = meeting?.title,
             meetingStartLabel = meeting?.startAt?.let { T1Format.upcoming(it.seconds * 1000, nowMs) },
             meetingBrandLabel = null,
+            loaded = true,
             online = ui.online,
             signedIn = ui.signedIn,
             recording = ui.liveRecording?.let { toRecording(it) },
@@ -757,9 +764,7 @@ class T1Presenter(
                     interruptedLabel = "錄音在 ${T1Format.clock(it.interruptedAtMs)} 中斷",
                 )
             },
-            processing = ui.processings.firstOrNull()?.let { toProcessing(it) },
             processings = ui.processings.map { toProcessing(it) },
-            draft = ui.drafts.firstOrNull()?.let { card(it) },
             drafts = ui.drafts.map { card(it) },
             snoozedDrafts = ui.snoozedDrafts.map { card(it) },
             handledToday = ui.handledToday.map { card(it) },
@@ -813,7 +818,8 @@ class T1Presenter(
         // 處理完即時推導，沿用 contract 對 DRAFT_STATE_HANDLED 的定義，不看雲端旗標。
         val openPending = pending.count { it.status == PendingStatus.PENDING_STATUS_OPEN }
         val openTodos = ui.todos.count { it.state != TodoState.TODO_STATE_ADDED }
-        val handled = d.hasReadAt() && openPending == 0 && openTodos == 0
+        // 與首頁收據共用同一個判定，且吃本機 read_at（不只看雲端 payload）。
+        val handled = com.toptomcruise.missy.v2.data.domain.HomeDraftRules.handled(ui.read, openPending, openTodos)
         return DraftView(
             draftId = d.draftId,
             recordingId = d.recordingId,
@@ -859,7 +865,7 @@ class T1Presenter(
                 )
             },
             transcript = transcriptView,
-            read = d.hasReadAt(),
+            read = ui.read,
             confirmableStatements = ui.confirmableStatements,
             pendingSync = ui.pendingSync.mapValues { toSync(it.value) },
             todoSync = ui.todoSync.mapValues { toSync(it.value) },

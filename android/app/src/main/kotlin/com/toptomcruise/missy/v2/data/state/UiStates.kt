@@ -150,6 +150,8 @@ object MutationSync {
 
 data class DraftUi(
     val draft: Draft,
+    /** 本機 read_at；補拉雲端 payload 時不能被洗掉。 */
+    val read: Boolean,
     val pending: List<PendingQuestion>,
     val localAnswers: Map<String, String>,
     val todos: List<TodoCard>,

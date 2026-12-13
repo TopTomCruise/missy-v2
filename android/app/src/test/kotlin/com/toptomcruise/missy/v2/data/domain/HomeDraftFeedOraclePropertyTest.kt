@@ -33,7 +33,7 @@ class HomeDraftFeedOraclePropertyTest {
 
     @Property(tries = 40)
     fun `random home sequence matches the reference model`(
-        @ForAll @Size(min = 8, max = 35) ops: List<@IntRange(min = 0, max = 10) Int>,
+        @ForAll @Size(min = 8, max = 35) ops: List<@IntRange(min = 0, max = 11) Int>,
     ) {
         val clock = FixedClock(1_766_000_000_000L)
         val vault: Vault = testVault(clock)
@@ -77,6 +77,10 @@ class HomeDraftFeedOraclePropertyTest {
     }
 
     private fun assertMatches(projected: Project, reference: Reference) {
+        val referenceRead = reference.drafts.associate { it.draftId to it.read }
+        projected.drafts.forEach { draft ->
+            assertEquals(referenceRead[draft.draftId], draft.read, "${draft.draftId} 的本機已讀不能被補拉洗掉")
+        }
         assertEquals(reference.activeIds(), projected.buckets.active.map { it.draftId }, "待處理")
         assertEquals(reference.snoozedIds(projected.nowMs), projected.buckets.snoozed.map { it.draftId }, "稍後")
         assertEquals(reference.handledTodayIds(projected.nowMs, zone), projected.buckets.handledToday.map { it.draftId }, "今天收據")
@@ -301,10 +305,23 @@ class HomeDraftFeedOraclePropertyTest {
                 reference.advance(advance)
                 true
             }
-            else -> {
+            10 -> {
                 // 沒有錄音時，另一場處理完、草稿自己到達。
                 arriveDraft()
                 true
+            }
+            else -> {
+                // 補拉同一份草稿（雲端 payload 沒有 readAt）：本機已看過必須保留。
+                // 只挑待查／待辦都還没動過的草稿，避免用子表較舊的 payload 蓋掉後續決定。
+                val draft = reference.drafts.firstOrNull {
+                    it.read && it.pendingOpen == 1 && it.todoOpen == 1
+                }
+                if (draft == null) {
+                    false
+                } else {
+                    vault.saveDraft(vault.draft(draft.draftId).toBuilder().clearReadAt().build())
+                    true
+                }
             }
         }
 

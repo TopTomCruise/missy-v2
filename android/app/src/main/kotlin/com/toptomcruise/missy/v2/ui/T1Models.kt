@@ -136,15 +136,13 @@ data class HomeView(
     val meetingBrandLabel: String? = null,
     val online: Boolean = true,
     val signedIn: Boolean = true,
+    /** 首次首頁快照還沒到：錄音槽只顯示載入中，不提供開始。 */
+    val loaded: Boolean = true,
     val recording: RecordingView? = null,
     val interrupted: InterruptedView? = null,
-    /** 相容舊測試／目錄的單場欄位；首頁實際讀 [processings]。 */
-    val processing: ProcessingView? = null,
     /** 首頁每場沒做完的處理各自一張。 */
     val processings: List<ProcessingView> = emptyList(),
-    /** 相容舊測試／目錄的單張欄位；首頁實際讀 [drafts]。 */
-    val draft: DraftCardView? = null,
-    /** 待處理草稿，新的在前。 */
+    /** 待處理草稿，新的在前；畫面只讀這一份分組結果。 */
     val drafts: List<DraftCardView> = emptyList(),
     val snoozedDrafts: List<DraftCardView> = emptyList(),
     val handledToday: List<DraftCardView> = emptyList(),
@@ -152,12 +150,7 @@ data class HomeView(
     /** 現在按「稍後」會回來的時間（例：今天 17:00）。 */
     val nextSnoozeLabel: String = "",
     val microphoneDenied: Boolean = false,
-) {
-    val allProcessings: List<ProcessingView> = if (processings.isEmpty()) listOfNotNull(processing) else processings
-    val allDrafts: List<DraftCardView> = if (drafts.isEmpty()) listOfNotNull(draft) else drafts
-    val allSnoozed: List<DraftCardView> = if (snoozedDrafts.isNotEmpty()) snoozedDrafts else listOfNotNull(draft?.takeIf { it.snoozedUntilMs != null })
-    val allHandledToday: List<DraftCardView> = if (handledToday.isNotEmpty()) handledToday else listOfNotNull(draft?.takeIf { it.handled })
-}
+)
 
 data class InterruptedView(
     val recordingId: String,

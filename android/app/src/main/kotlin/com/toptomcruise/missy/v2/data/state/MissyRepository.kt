@@ -174,6 +174,12 @@ class MissyRepository(
 
     // ---------------------------------------------------------------- 錄音動作（A1～B4）
 
+    /** 真正開新場之前再查一次：有任何尚未結束的場次就先不要開新的。 */
+    fun unfinishedRecordingId(): String? {
+        recovery.recoverInterrupted()
+        return vault.interruptedSession()?.recording_id
+    }
+
     fun startRecording(meetingId: String = "", brandId: String = "", consentVersion: Int = 1): String? {
         val workspaceId = auth.state.value.workspaceId ?: sessionStore.workspaceId()
         if (workspaceId.isNullOrEmpty()) {
@@ -567,6 +573,7 @@ class MissyRepository(
         val todos = com.toptomcruise.missy.v2.data.domain.TodoSnooze.visible(vault.todos(draftId), clock.nowMs())
         return DraftUi(
             draft = draft,
+            read = row.read_at != null || draft.hasReadAt(),
             pending = pending,
             localAnswers = vault.pendingRows(draftId).associate { it.pending_id to it.local_answer },
             todos = todos,

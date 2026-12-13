@@ -32,16 +32,18 @@ data class HomeDraftBuckets(
         (active + snoozed + handledToday + handledEarlier).map { it.draftId }
 }
 
-/** 首頁錄音槽只有這五種；沒在錄音時一定有一個能開始錄音的入口。 */
-enum class HomeRecordingSlot { SignedOut, MicrophoneDenied, Recording, Interrupted, Start }
+/** 首頁錄音槽只有這幾種；載入完成且沒在錄音時，一定有一個能開始錄音的入口。 */
+enum class HomeRecordingSlot { Loading, SignedOut, MicrophoneDenied, Recording, Interrupted, Start }
 
 object HomeRecordingRules {
     fun slot(
+        loaded: Boolean = true,
         signedIn: Boolean,
         microphoneDenied: Boolean,
         recording: Boolean,
         interrupted: Boolean,
     ): HomeRecordingSlot = when {
+        !loaded -> HomeRecordingSlot.Loading
         !signedIn -> HomeRecordingSlot.SignedOut
         microphoneDenied -> HomeRecordingSlot.MicrophoneDenied
         recording -> HomeRecordingSlot.Recording
@@ -54,8 +56,11 @@ object HomeRecordingRules {
 
 object HomeDraftRules {
     /** 處理完＝看過、沒有未答的待查、沒有還沒決定的待辦。信稿不擋處理完。 */
+    fun handled(read: Boolean, pendingOpen: Int, todoOpen: Int): Boolean =
+        read && pendingOpen == 0 && todoOpen == 0
+
     fun handled(draft: HomeDraft): Boolean =
-        draft.read && draft.pendingOpen == 0 && draft.todoOpen == 0
+        handled(draft.read, draft.pendingOpen, draft.todoOpen)
 
     /** 到期的稍後就回到待處理；還沒到期才留在稍後那一列。 */
     fun isSnoozed(draft: HomeDraft, nowMs: Long): Boolean =

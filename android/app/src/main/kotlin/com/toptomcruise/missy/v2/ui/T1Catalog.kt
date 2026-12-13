@@ -125,11 +125,11 @@ private fun homeFixture(id: T1StateId, draft: DraftView?, processing: Processing
             ),
         )
         T1StateId.C1, T1StateId.C2, T1StateId.C3, T1StateId.C4, T1StateId.C5, T1StateId.C6, T1StateId.C7, T1StateId.C9, T1StateId.C10 ->
-            meeting.copy(processing = processing, online = id != T1StateId.C10)
-        T1StateId.C8 -> meeting.copy(processing = processing)
+            meeting.copy(processings = listOfNotNull(processing), online = id != T1StateId.C10)
+        T1StateId.C8 -> meeting.copy(processings = listOfNotNull(processing))
         T1StateId.D0, T1StateId.D1, T1StateId.D1X ->
-            meeting.copy(draft = draftCard(draft))
-        T1StateId.D12 -> meeting.copy(draft = draftCard(draft))
+            meeting.copy(drafts = listOf(draftCard(draft)))
+        T1StateId.D12 -> meeting.copy(drafts = listOf(draftCard(draft)))
         T1StateId.F1 -> meeting.copy(
             meetingTitle = "晴禾選品門市導入訪談",
             meetingStartLabel = "09:30${NO_BREAK_SPACE}·${NO_BREAK_SPACE}35${NO_BREAK_SPACE}分鐘後",

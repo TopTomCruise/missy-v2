@@ -10,11 +10,14 @@ import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTouchInput
@@ -261,6 +264,69 @@ class HomeDraftStackUiTest {
             .performTouchInput { swipeLeft() }
         compose.waitForIdle()
         assertEquals(listOf("snoozeDraft:a"), actions.calls)
+    }
+
+    @Test
+    fun swipeKeepsTargetWhenAnotherDraftIsInserted() {
+        val a = card("a", "第一場結論")
+        val b = card("b", "第二場結論")
+        val rows = androidx.compose.runtime.mutableStateOf(listOf(a))
+        compose.setContent { HomeScreen(T1Ui(home = HomeView(drafts = rows.value)), actions) }
+        val node = compose.onNode(textContains("第一場結論") and hasClickAction()).performScrollTo()
+        node.performTouchInput { down(centerRight); moveTo(centerLeft, 100) }
+        compose.runOnIdle { rows.value = listOf(b, a) }
+        compose.waitForIdle()
+        compose.onRoot().performTouchInput { up() }
+        compose.waitForIdle()
+        assertEquals(listOf("snoozeDraft:a"), actions.calls)
+    }
+
+    @Test
+    fun longPressKeepsTargetWhenAnotherDraftIsInserted() {
+        val a = card("a", "第一場結論")
+        val b = card("b", "第二場結論")
+        val rows = androidx.compose.runtime.mutableStateOf(listOf(a))
+        compose.setContent { HomeScreen(T1Ui(home = HomeView(drafts = rows.value)), actions) }
+        compose.onNode(textContains("第一場結論") and hasClickAction())
+            .performScrollTo()
+            .performTouchInput { click() }
+        compose.waitForIdle()
+        compose.runOnIdle { rows.value = listOf(b, a) }
+        compose.onNode(textContains("第二場結論") and hasClickAction())
+            .performScrollTo()
+            .performTouchInput { longClick() }
+        compose.onNode(textContains("再回來") and hasClickAction()).performClick()
+        assertEquals(listOf("snoozeDraft:b"), actions.calls)
+    }
+
+    @Test
+    fun snoozedRowShowsActualWakeTimeInsteadOfNextSnoozeTime() {
+        val a = card("a", "第一場結論", snoozed = true).copy(snoozedUntilLabel = "今天 09:00")
+        render(HomeView(snoozedDrafts = listOf(a), nextSnoozeLabel = "今天 17:00"))
+        compose.onAllNodes(textContains("今天 17:00")).assertCountEquals(0)
+        compose.onNode(textContains("今天 09:00")).assertExists()
+    }
+
+    @Test
+    fun fiftyDraftRecompositionTiming() {
+        val rows = androidx.compose.runtime.mutableStateOf(List(50) { index ->
+            card("perf_$index", "第 $index 場結論", pending = 1, todos = 1, letters = 1)
+        })
+        compose.setContent { HomeScreen(T1Ui(home = HomeView(drafts = rows.value)), actions) }
+        compose.waitForIdle()
+        val started = System.nanoTime()
+        compose.runOnIdle { rows.value = rows.value.drop(1) }
+        compose.waitForIdle()
+        val elapsedMs = (System.nanoTime() - started) / 1_000_000
+        println("PERF recompose50to49=${elapsedMs}ms")
+        compose.onAllNodes(textContains("第 0 場結論")).assertCountEquals(0)
+    }
+
+    @Test
+    fun loadingHomeDoesNotOfferStartRecording() {
+        render(HomeView(loaded = false))
+        compose.onAllNodes(textContains("正在讀取首頁")).assertCountEquals(2)
+        compose.onAllNodes(textContains("開始錄音") and hasClickAction()).assertCountEquals(0)
     }
 
     @Test

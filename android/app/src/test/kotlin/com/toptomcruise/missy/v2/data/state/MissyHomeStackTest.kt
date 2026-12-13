@@ -27,6 +27,8 @@ import com.toptomcruise.missy.v2.data.upload.ProcessingCoordinator
 import com.toptomcruise.missy.v2.data.upload.SegmentUploader
 import com.toptomcruise.missy.v2.pendingQuestion
 import com.toptomcruise.missy.v2.todoCard
+import com.toptomcruise.missy.v2.ui.SheetKind
+import com.toptomcruise.missy.v2.ui.T1Presenter
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -187,6 +189,95 @@ class MissyHomeStackTest {
         }
         assertEquals(listOf("draft_todo"), returned.drafts.map { it.draftId })
         assertEquals(emptyList<String>(), returned.handledToday.map { it.draftId })
+    }
+
+    private fun presenter() = T1Presenter(
+        repository,
+        AuthRepository(FakeCloudApi(), FakeSession(), { _, _ -> "id-token" }, "client-id"),
+        context,
+        scope,
+    )
+
+    private fun awaitReady(condition: () -> Boolean) {
+        val main = org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper())
+        repeat(300) {
+            main.idle()
+            if (condition()) return
+            Thread.sleep(10)
+        }
+        error("state did not arrive")
+    }
+
+    @Test
+    fun receiptDetailUsesTheSameHandledRuleAsHome() {
+        seedDraft("r", "a")
+        vault.saveDraft(vault.draft("a").toBuilder().clearPending().clearTodos().build())
+        val presenter = presenter()
+        presenter.openDraftById("a")
+        awaitReady { presenter.ui.value.home.handledToday.size == 1 && presenter.ui.value.draft != null }
+        assertEquals(true, presenter.ui.value.draft!!.handled)
+    }
+
+    @Test
+    fun refreshAfterReadKeepsLocalReadAt() = runBlocking {
+        seedDraft("r", "a")
+        val remote = vault.draft("a").toBuilder().clearPending().clearTodos().build()
+        vault.saveDraft(remote)
+        repository.markDraftRead("a")
+        assertEquals(1, repository.home().first().handledToday.size)
+        val api = FakeCloudApi().apply { draft = remote }
+        DraftEditor(vault, api, clock, schedule = {}).refresh("a")
+        assertEquals(1, repository.home().first().handledToday.size)
+    }
+
+    @Test
+    fun expiredSnoozeDoesNotDuplicateOnTheSameHomeSubscription() {
+        seedDraft("r", "a")
+        val presenter = presenter()
+        awaitReady { presenter.ui.value.home.drafts.size == 1 }
+        presenter.snoozeDraft("a")
+        awaitReady { presenter.ui.value.home.snoozedDrafts.size == 1 }
+        clock.now = HomeDraftRules.snoozeUntilMs(clock.nowMs()) + 1
+        presenter.refreshHome()
+        awaitReady { presenter.ui.value.home.drafts.size == 1 }
+        val home = presenter.ui.value.home
+        assertEquals(listOf("a"), (home.drafts + home.snoozedDrafts).map { it.draftId })
+    }
+
+    @Test
+    fun coldStartDoesNotStartANewRecordingOverAnInterruptedOne() {
+        vault.saveSession(session("original", clock.nowMs() - 60_000, null))
+        org.robolectric.Shadows.shadowOf(context).grantPermissions(android.Manifest.permission.RECORD_AUDIO)
+        repository.acceptConsent()
+        val presenter = presenter()
+        val initial = presenter.ui.value.home
+        assertTrue(initial.signedIn && initial.recording == null && initial.interrupted == null && !initial.microphoneDenied)
+        var requested = false
+        presenter.requestNotifications = { requested = true }
+        presenter.startRecording()
+        awaitReady { presenter.ui.value.home.interrupted?.recordingId == "original" }
+        if (presenter.ui.value.sheet?.kind == SheetKind.Storage) {
+            presenter.startRecordingAnyway()
+        }
+        assertTrue(requested)
+        presenter.finishNotificationPermission()
+        assertEquals(null, org.robolectric.Shadows.shadowOf(context).nextStartedService?.action)
+    }
+
+    @Test
+    fun fiftyDraftHomeSnapshotTiming() = runBlocking {
+        repeat(50) { index ->
+            seedDraft(
+                recordingId = "rec_perf_$index",
+                draftId = "draft_perf_$index",
+                startedAt = clock.nowMs() - index * 60_000L,
+            )
+        }
+        val started = System.nanoTime()
+        val home = withTimeout(30_000) { repository.home().first { it.drafts.size == 50 } }
+        val elapsedMs = (System.nanoTime() - started) / 1_000_000
+        println("PERF homeSnapshot50=${elapsedMs}ms thread=JUnit (home() flowOn Dispatchers.IO)")
+        assertEquals(50, home.drafts.size)
     }
 
     @Test

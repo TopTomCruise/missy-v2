@@ -28,6 +28,7 @@ import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -77,10 +78,13 @@ fun HomeScreen(
     onRequestMicrophone: () -> Unit = {},
 ) {
     val home = ui.home
-    val drafts = home.allDrafts
-    val receiptsToday = home.allHandledToday
+    val drafts = home.drafts
+    val receiptsToday = home.handledToday
     val receiptsEarlier = home.handledEarlier
-    val snoozed = home.allSnoozed
+    val snoozed = home.snoozedDrafts
+    val snoozedWakeLabel = snoozed
+        .minByOrNull { it.snoozedUntilMs ?: Long.MAX_VALUE }
+        ?.snoozedUntilLabel
     var expanded by remember { mutableStateOf(if (ui.homeExpanded) drafts.map { it.draftId }.toSet() else emptySet<String>()) }
     var earlierOpen by remember { mutableStateOf(false) }
     var snoozedOpen by remember { mutableStateOf(false) }
@@ -119,10 +123,12 @@ fun HomeScreen(
                 OneLiner(homeLine(home))
                 // 錄音入口固定在最上面：草稿、處理中、斷網都不會把它擠掉。
                 RecordingSlot(ui, actions, onRequestMicrophone, onOpenSettings)
-                if (home.allProcessings.isNotEmpty()) {
+                if (home.processings.isNotEmpty()) {
                     HomeSection(title = "正在處理", meta = "不用等")
-                    home.allProcessings.forEach { processing ->
-                        ProcessingHomeCard(processing, home.online, actions)
+                    home.processings.forEach { processing ->
+                        key(processing.recordingId) {
+                            ProcessingHomeCard(processing, home.online, actions)
+                        }
                     }
                 }
                 val draftsTitle = when {
@@ -131,39 +137,53 @@ fun HomeScreen(
                     else -> "待處理的草稿（${drafts.size}）"
                 }
                 HomeSection(title = draftsTitle, meta = if (drafts.isNotEmpty()) "處理完就收掉" else null)
-                receiptsToday.forEach { ReceiptRow(it, actions) }
+                receiptsToday.forEach { draft ->
+                    key("receipt:${draft.draftId}") { ReceiptRow(draft, actions) }
+                }
                 if (receiptsEarlier.isNotEmpty()) {
                     GroupRow(
                         title = "之前處理好的 ${numberWithUnit(receiptsEarlier.size, "場")}",
                         open = earlierOpen,
                         onClick = { earlierOpen = !earlierOpen },
                     )
-                    if (earlierOpen) receiptsEarlier.forEach { ReceiptRow(it, actions) }
+                    if (earlierOpen) {
+                        receiptsEarlier.forEach { draft ->
+                            key("earlier:${draft.draftId}") { ReceiptRow(draft, actions) }
+                        }
+                    }
                 }
                 if (drafts.isNotEmpty()) {
                     drafts.forEach { draft ->
-                        HomeDraftCard(
-                            draft = draft,
-                            expanded = draft.draftId in expanded,
-                            onToggle = {
-                                expanded = if (draft.draftId in expanded) expanded - draft.draftId else expanded + draft.draftId
-                            },
-                            onSnooze = { snooze(draft) },
-                            onMore = { moreFor = draft.draftId },
-                            actions = actions,
-                        )
+                        key(draft.draftId) {
+                            HomeDraftCard(
+                                draft = draft,
+                                expanded = draft.draftId in expanded,
+                                onToggle = {
+                                    expanded = if (draft.draftId in expanded) expanded - draft.draftId else expanded + draft.draftId
+                                },
+                                onSnooze = { snooze(draft) },
+                                onMore = { moreFor = draft.draftId },
+                                actions = actions,
+                            )
+                        }
                     }
                 }
                 if (snoozed.isNotEmpty()) {
                     GroupRow(
                         title = "稍後${NO_BREAK_SPACE}·${NO_BREAK_SPACE}${numberWithUnit(snoozed.size, "場")}",
-                        meta = home.nextSnoozeLabel,
+                        meta = when {
+                            snoozedWakeLabel == null -> null
+                            snoozed.size > 1 -> "最早 $snoozedWakeLabel"
+                            else -> snoozedWakeLabel
+                        },
                         open = snoozedOpen,
                         onClick = { snoozedOpen = !snoozedOpen },
                     )
                     if (snoozedOpen) {
                         snoozed.forEach { draft ->
-                            SnoozedDraftRow(draft, onRestore = { actions.restoreDraft(draft.draftId) })
+                            key("snoozed:${draft.draftId}") {
+                                SnoozedDraftRow(draft, onRestore = { actions.restoreDraft(draft.draftId) })
+                            }
                         }
                     }
                 }
@@ -223,14 +243,15 @@ fun HomeScreen(
 }
 
 private fun homeLine(home: HomeView): String = when {
+    !home.loaded -> "正在讀取首頁…"
     !home.signedIn -> "先登入才能開始錄音"
     home.microphoneDenied -> "要先開麥克風才能錄"
     home.recording != null -> "正在錄音"
     home.interrupted != null -> "上一場錄音中斷了"
-    home.allProcessings.any { it.detail == ProcessingPhases.EmptyTranscript } -> "這場錄音沒有聽到說話"
-    home.allProcessings.isNotEmpty() -> "我在整理這場會議"
-    home.allDrafts.isNotEmpty() -> "今天有 ${numberWithUnit(home.allDrafts.size, "場")}草稿要處理"
-    home.allHandledToday.isNotEmpty() || home.handledEarlier.isNotEmpty() -> "今天的草稿都處理好了"
+    home.processings.any { it.detail == ProcessingPhases.EmptyTranscript } -> "這場錄音沒有聽到說話"
+    home.processings.isNotEmpty() -> "我在整理這場會議"
+    home.drafts.isNotEmpty() -> "今天有 ${numberWithUnit(home.drafts.size, "場")}草稿要處理"
+    home.handledToday.isNotEmpty() || home.handledEarlier.isNotEmpty() -> "今天的草稿都處理好了"
     home.meetingTitle != null -> "會議要開始了"
     else -> "目前沒有要錄的會議"
 }
@@ -245,17 +266,27 @@ private fun RecordingSlot(
     val home = ui.home
     // 資料層說「現在是哪一種槽」，畫面只負責長出對應的入口；不在這裡另寫一套判斷。
     when (HomeRecordingRules.slot(
+        loaded = home.loaded,
         signedIn = home.signedIn,
         microphoneDenied = home.microphoneDenied || home.recording?.error != null,
         recording = home.recording != null,
         interrupted = home.interrupted != null,
     )) {
+        HomeRecordingSlot.Loading -> LoadingHomeCard()
         HomeRecordingSlot.SignedOut ->
             if (home.meetingTitle != null) NextMeetingCard(ui, home, actions, onRequestMicrophone) else LoginCard(ui, actions)
         HomeRecordingSlot.MicrophoneDenied -> MicFixCard(home, actions, onOpenSettings)
         HomeRecordingSlot.Recording -> RecordingHomeCard(home, actions)
         HomeRecordingSlot.Interrupted -> InterruptedCard(home.interrupted!!, actions)
         HomeRecordingSlot.Start -> NextMeetingCard(ui, home, actions, onRequestMicrophone)
+    }
+}
+
+@Composable
+private fun LoadingHomeCard() {
+    HomeRaisedCard {
+        RowText("正在讀取首頁…")
+        Meta("先確認有沒有上一場還沒結束的錄音。")
     }
 }
 

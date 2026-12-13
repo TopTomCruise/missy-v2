@@ -309,13 +309,23 @@ class Vault(
 
     fun saveDraft(draft: Draft, fetchedAt: Long = clock.nowMs(), localAnswers: Map<String, String> = emptyMap()) {
         q.transaction {
+            // 補拉同一份草稿時，雲端 payload 沒有本機的「已看過」；保留較新的本機 read_at。
+            val existingReadAt = q.selectDraft(draft.draftId).executeAsOneOrNull()?.read_at
+            val remoteReadAt = draft.readAtOrNull
+            val localReadAtMs = readAtMillis(existingReadAt)
+            val remoteReadAtMs = remoteReadAt?.toEpochMs()
+            val readAt = when {
+                remoteReadAt == null -> existingReadAt
+                localReadAtMs != null && localReadAtMs >= (remoteReadAtMs ?: Long.MIN_VALUE) -> existingReadAt
+                else -> ProtoJson.write(remoteReadAt)
+            }
             q.insertDraft(
                 draft_id = draft.draftId,
                 workspace_id = draft.workspaceId,
                 recording_id = draft.recordingId,
                 revision = draft.revision,
                 state = draft.state.name,
-                read_at = draft.readAtOrNull?.let { ProtoJson.write(it) },
+                read_at = readAt,
                 summary_json = ProtoJson.write(draft.summary),
                 framework_json = ProtoJson.write(draft.framework),
                 evidence_json = draft.evidenceList.joinToString(",") { ProtoJson.write(it) },
@@ -334,6 +344,11 @@ class Vault(
             for (pending in draft.pendingList) savePending(pending, localAnswer = localAnswers[pending.pendingId] ?: answerFromFact(draft, pending))
             for (fact in draft.brandFactsList) saveBrandFact(fact)
         }
+    }
+
+    /** 本機 read_at 可能是 markDraftRead 寫的 ISO 或舊版 ProtoJson 的 RFC3339（含引號）。 */
+    private fun readAtMillis(raw: String?): Long? = raw?.trim()?.trim('"')?.let {
+        runCatching { java.time.Instant.parse(it).toEpochMilli() }.getOrNull()
     }
 
     /** 已送達的補答從雲端事實還原，重新讀取或換手機才不會變成「你確認這句沒問題」；確認的那一句不算他打的字。 */
