@@ -53,6 +53,8 @@ import com.toptomcruise.missy.v2.data.db.Recording_session
 import com.toptomcruise.missy.v2.data.db.Vault
 import com.toptomcruise.missy.v2.data.draft.DraftEditor
 import com.toptomcruise.missy.v2.data.draft.MutationKind
+import com.toptomcruise.missy.v2.data.draft.MutationStatus
+import com.toptomcruise.missy.v2.data.draft.PendingMutation
 import com.toptomcruise.missy.v2.data.draft.timestampFromEpochMillis
 import com.toptomcruise.missy.v2.data.draft.MutationSender
 import com.toptomcruise.missy.v2.data.net.ProtoJson
@@ -236,6 +238,30 @@ class T1JourneyTest {
         journey.markCountedDraftHandled(lineOnly)
         waitForText("待查與待辦都處理完了")
         compose.onAllNodes(hasText("沒寄")).assertCountEquals(0)
+    }
+
+    @Test
+    fun stoppedTodosCountOnHomeAndOpenInThePager() {
+        val stopped = journey.seedStoppedTodos()
+        showJourney()
+        waitForText("逐項處理（4 項）")
+
+        compose.onNode(hasText("逐項處理（4 項）") and hasClickAction()).performScrollTo().performClick()
+        waitForText("第 1／4")
+
+        presenterState.value.openDraftById(stopped.draftId, DraftTab.Todo)
+        waitForText("停住的待辦 3")
+        compose.onAllNodes(hasText("沒有送出")).assertCountEquals(4)
+
+        // 重試原地把被拒那一筆變回等待中，卡片自己更新，不用重開。
+        compose.onAllNodes(hasText("再送一次") and hasClickAction())[1].performScrollTo().performClick()
+        compose.waitForIdle()
+        assertEquals(
+            MutationStatus.PENDING,
+            journey.vault.mutationsForEntity("todo_stopped_added").single().status,
+        )
+        compose.waitUntilAtLeastOneExists(hasText("正在送出"), 5_000)
+        compose.onAllNodes(hasText("沒有送出")).assertCountEquals(3)
     }
 
     @Test
@@ -617,7 +643,7 @@ class T1JourneyTest {
     }
 
     @Test
-    fun rejectedTodoReplyKeepsEditedTextAndNeverRetriesOldReply() {
+    fun rejectedTodoReplyKeepsEditedTextAndSendsEditedTextAfterConflict() {
         journey.seedReadyDraft()
         showJourney()
         openSeededDraft(DraftTab.Todo)
@@ -635,7 +661,7 @@ class T1JourneyTest {
         waitForText("放棄就換成最新的")
         waitForText("放棄修改")
         waitForText("今天寄出")
-        compose.onAllNodes(hasText("再送一次") and hasClickAction()).assertCountEquals(0)
+        compose.onAllNodes(hasText("再送一次") and hasClickAction()).assertCountEquals(1)
         compose.onAllNodes(hasText("已依你的回覆改期限")).assertCountEquals(0)
 
         // 重開 App 後原文仍在；改成新的日期再送，CloudApi 必須收到改過的字。
@@ -1258,6 +1284,67 @@ class T1JourneyTest {
             vault.putProcessing(draft.recordingId, ProcessingCoordinator.PHASE_READY, counted.draftId)
             api.draft = counted
             return counted
+        }
+
+        /** 四種本機狀態各一張停住的待辦（版本衝突），首頁與逐項處理都要看得到。 */
+        fun seedStoppedTodos(): Draft {
+            seedRecording()
+            vault.finishSession(
+                recordingId = draft.recordingId,
+                endedAt = clock.nowMs(),
+                durationMs = 97_610,
+                segmentCount = 1,
+                interruptedAt = null,
+            )
+            val draftId = "draft_stopped"
+            val specs = listOf(
+                "todo_stopped_open" to TodoState.TODO_STATE_SUGGESTED,
+                "todo_stopped_added" to TodoState.TODO_STATE_ADDED,
+                "todo_stopped_snoozed" to TodoState.TODO_STATE_SNOOZED,
+                "todo_stopped_removed" to TodoState.TODO_STATE_DISMISSED,
+            )
+            val saved = draft.toBuilder()
+                .setDraftId(draftId)
+                .clearPending()
+                .clearTodos()
+                .clearLetters()
+                .addAllTodos(
+                    specs.mapIndexed { index, (todoId, state) ->
+                        todoCard {
+                            workspaceId = draft.workspaceId
+                            this.todoId = todoId
+                            this.draftId = draftId
+                            text = "停住的待辦 $index"
+                            this.state = state
+                            revision = 1
+                        }
+                    },
+                )
+                .build()
+            vault.saveDraft(saved)
+            vault.putProcessing(draft.recordingId, ProcessingCoordinator.PHASE_READY, saved.draftId)
+            saved.todosList.forEachIndexed { index, todo ->
+                vault.insertMutation(
+                    PendingMutation(
+                        clientMutationId = "cm_stopped_$index",
+                        entityId = todo.todoId,
+                        kind = MutationKind.TODO_ACTION,
+                        field = "state",
+                        baseRevision = 0,
+                        bodyJson = ProtoJson.write(TodoAction.newBuilder().build()),
+                        notBefore = clock.nowMs(),
+                        status = MutationStatus.REJECTED,
+                        attempts = 1,
+                        lastError = "conflict",
+                        preImageJson = ProtoJson.write(
+                            todo.toBuilder().setState(TodoState.TODO_STATE_SUGGESTED).build(),
+                        ),
+                        createdAt = clock.nowMs() + index,
+                    ),
+                )
+            }
+            api.draft = saved
+            return saved
         }
 
         fun markCountedDraftHandled(counted: Draft) {

@@ -3,6 +3,8 @@ package com.toptomcruise.missy.v2.ui
 import android.app.Application
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import com.toptomcruise.missy.v2.TodoDueState
+import com.toptomcruise.missy.v2.TodoState
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -91,6 +93,62 @@ class T1ScreenshotTest {
         }
         println("T1 screenshots: ${out.absolutePath}")
     }
+
+    @Test
+    @Config(sdk = [35], qualifiers = "w412dp-h2400dp-xhdpi", application = Application::class)
+    fun captureStoppedTodoRetryAndDiscard() {
+        val base = catalogUi(T1StateId.D5)
+        val draft = base.draft ?: error("D5 需要草稿")
+        val todos = listOf(
+            stoppedTodo("todo_stopped_open", "還沒決定的停住", TodoState.TODO_STATE_SUGGESTED),
+            stoppedTodo("todo_stopped_added", "已加入的停住", TodoState.TODO_STATE_ADDED),
+            stoppedTodo("todo_stopped_snoozed", "稍後的停住", TodoState.TODO_STATE_SNOOZED),
+            stoppedTodo("todo_stopped_removed", "移除的停住", TodoState.TODO_STATE_DISMISSED),
+        )
+        val ui = base.copy(
+            draft = draft.copy(
+                todos = todos,
+                todoSync = todos.associate {
+                    it.id to MutationSyncView(
+                        MutationSyncStateUi.REJECTED,
+                        "cm_${it.id}",
+                        MutationRejectionUi.VERSION_CONFLICT,
+                    )
+                },
+            ),
+        )
+        compose.setContent {
+            val density = LocalDensity.current
+            CompositionLocalProvider(LocalDensity provides Density(density.density, scale.floatValue)) {
+                DraftScreen(ui, object : T1Actions {})
+            }
+        }
+        val out = File("build/reports/todo-retry").apply { mkdirs() }
+        listOf(1f, 1.3f).forEach { fontScale ->
+            scale.floatValue = fontScale
+            compose.waitForIdle()
+            val view = compose.activity.window.decorView
+            assertTrue("待辦畫面還沒有尺寸", view.width > 0 && view.height > 0)
+            val bitmap = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
+            compose.runOnUiThread { view.draw(Canvas(bitmap)) }
+            File(out, "stopped-todos-${(fontScale * 100).toInt()}.png").outputStream().use { stream ->
+                bitmap.compress(Bitmap.CompressFormat.PNG, 100, stream)
+            }
+        }
+    }
+
+    private fun stoppedTodo(id: String, text: String, state: TodoState) = TodoView(
+        id = id,
+        text = text,
+        dueLabel = "期限待確認",
+        dueState = TodoDueState.TODO_DUE_STATE_PENDING,
+        timecode = null,
+        quote = "",
+        state = state,
+        snoozedUntil = null,
+        acceptsInput = false,
+        quickReplies = emptyList(),
+    )
 
     @Test
     fun captureHomeStackStates() {

@@ -28,6 +28,10 @@ fun MutationSyncBlock(
     online: Boolean,
     modifier: Modifier = Modifier,
     invalidInputText: String = "雲端看不懂這次修改，換個寫法再送一次。",
+    /** 這張卡剛才做了什麼；只有被拒絕時顯示，例如「你移除了這件待辦，還沒送出。」 */
+    activity: String? = null,
+    /** 放棄前先講清楚會丟掉什麼；只有被拒絕時顯示。 */
+    discardWarning: String? = null,
     onDiscard: (() -> Unit)? = null,
 ) {
     when (sync?.state) {
@@ -35,8 +39,8 @@ fun MutationSyncBlock(
         MutationSyncStateUi.WAITING -> Meta(if (online) "正在送出" else "已記在手機，連上網就送出", modifier)
         MutationSyncStateUi.REJECTED -> {
             val mutationId = sync.clientMutationId
-            // 待辦回覆的原文已經放回輸入框：用輸入框的「送出」送目前的字，不再給會送舊原文的「再送一次」。
-            val canRetry = sync.replyText == null
+            // 待辦回覆的原文放回輸入框時，4xx 仍要請使用者改文字；只有版本衝突直接給「再送一次」。
+            val canRetry = sync.replyText == null || sync.rejection == MutationRejectionUi.VERSION_CONFLICT
             Column(
                 modifier
                     .fillMaxWidth()
@@ -46,7 +50,9 @@ fun MutationSyncBlock(
                 verticalArrangement = Arrangement.spacedBy(MissySpacing.x8),
             ) {
                 Chip("沒有送出", MissyColors.raised, MissyColors.highlighterText)
+                activity?.let { Body(it, color = MissyColors.textPrimary) }
                 Body(rejectionMessage(sync.rejection, invalidInputText, canRetry), color = MissyColors.textPrimary)
+                discardWarning?.let { Meta(it) }
                 Row(horizontalArrangement = Arrangement.spacedBy(MissySpacing.x8)) {
                     if (canRetry) {
                         SmallPillButton(

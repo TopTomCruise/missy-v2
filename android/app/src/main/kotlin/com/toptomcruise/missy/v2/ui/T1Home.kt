@@ -1008,11 +1008,14 @@ private fun pagerItems(draft: DraftView?): List<PagerItem> {
     if (draft == null) return emptyList()
     val pending = draft.pending.filter { it.status == com.toptomcruise.missy.v2.PendingStatus.PENDING_STATUS_OPEN }
         .map { PagerItem(PagerKind.Pending, it.id) }
+    // 停住的待辦也算一件，即使本機已加入、稍後或移除；首頁件數才和逐項處理一致。
+    val stopped = draft.todoSync.filterValues { it.state == MutationSyncStateUi.REJECTED }.keys
     val todos = draft.todos.filter {
-        it.state != com.toptomcruise.missy.v2.TodoState.TODO_STATE_ADDED &&
-            it.state != com.toptomcruise.missy.v2.TodoState.TODO_STATE_DISMISSED &&
-            it.state != com.toptomcruise.missy.v2.TodoState.TODO_STATE_SNOOZED &&
-            it.state != com.toptomcruise.missy.v2.TodoState.TODO_STATE_DONE
+        it.id in stopped ||
+            (it.state != com.toptomcruise.missy.v2.TodoState.TODO_STATE_ADDED &&
+                it.state != com.toptomcruise.missy.v2.TodoState.TODO_STATE_DISMISSED &&
+                it.state != com.toptomcruise.missy.v2.TodoState.TODO_STATE_SNOOZED &&
+                it.state != com.toptomcruise.missy.v2.TodoState.TODO_STATE_DONE)
     }.map { PagerItem(PagerKind.Todo, it.id) }
     val letters = draft.letters
         .filter { com.toptomcruise.missy.v2.data.domain.HomeDraftRules.isEmail(it.channel) }

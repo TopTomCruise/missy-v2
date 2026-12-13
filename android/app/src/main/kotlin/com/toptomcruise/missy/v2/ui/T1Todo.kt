@@ -45,10 +45,13 @@ import java.time.ZonedDateTime
 
 @Composable
 fun TodoTab(ui: T1Ui, draft: DraftView, session: DraftSession, actions: T1Actions) {
+    // 停住的待辦不論本機已加入、稍後或移除都要看得到，才有地方重試或放棄。
+    val stopped = draft.todoSync.filterValues { it.state == MutationSyncStateUi.REJECTED }.keys
     val visible = draft.todos.filter { todo ->
-        todo.state != TodoState.TODO_STATE_DISMISSED &&
-            todo.state != TodoState.TODO_STATE_SNOOZED &&
-            todo.state != TodoState.TODO_STATE_DONE
+        todo.id in stopped ||
+            (todo.state != TodoState.TODO_STATE_DISMISSED &&
+                todo.state != TodoState.TODO_STATE_SNOOZED &&
+                todo.state != TodoState.TODO_STATE_DONE)
     }
     if (visible.isEmpty()) {
         Column(
@@ -225,6 +228,8 @@ private fun TodoCard(
                     actions,
                     online = ui.sync.online,
                     invalidInputText = "看不出是哪一天，換個說法再送。",
+                    activity = stoppedActivity(todo, sync),
+                    discardWarning = TODO_DISCARD_WARNING,
                     onDiscard = {
                         session.other = null
                         session.otherText = ""
@@ -338,8 +343,28 @@ private fun AddedTodoRow(todo: TodoView, sync: MutationSyncView, actions: T1Acti
             TodoDue(todo, sync)
         }
         if (sync.state != MutationSyncStateUi.SYNCED) {
-            MutationSyncBlock(sync, actions, online = online)
+            MutationSyncBlock(
+                sync,
+                actions,
+                online = online,
+                activity = stoppedActivity(todo, sync),
+                discardWarning = TODO_DISCARD_WARNING,
+            )
         }
+    }
+}
+
+private const val TODO_DISCARD_WARNING = "放棄會丟掉這張待辦所有還沒送出的修改。"
+
+/** 被拒絕時說清楚剛才做的是哪個動作；只看本機狀態，不另外解析佇列內容。 */
+private fun stoppedActivity(todo: TodoView, sync: MutationSyncView): String? {
+    if (sync.state != MutationSyncStateUi.REJECTED) return null
+    return when {
+        sync.replyText != null -> "你回了這件待辦的期限，還沒送出。"
+        todo.state == TodoState.TODO_STATE_ADDED -> "你加入了這件待辦，還沒送出。"
+        todo.state == TodoState.TODO_STATE_SNOOZED -> "你把這件待辦改成稍後，還沒送出。"
+        todo.state == TodoState.TODO_STATE_DISMISSED -> "你移除了這件待辦，還沒送出。"
+        else -> "你改了這件待辦的期限，還沒送出。"
     }
 }
 
