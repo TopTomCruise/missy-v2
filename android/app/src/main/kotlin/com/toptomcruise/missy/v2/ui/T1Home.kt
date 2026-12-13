@@ -1,5 +1,7 @@
 package com.toptomcruise.missy.v2.ui
 
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -18,30 +20,45 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.toptomcruise.missy.v2.data.domain.HomeRecordingRules
+import com.toptomcruise.missy.v2.data.domain.HomeRecordingSlot
+import com.toptomcruise.missy.v2.data.upload.ProcessingCoordinator
 import com.toptomcruise.missy.v2.designsystem.MissyBottomSheet
 import com.toptomcruise.missy.v2.designsystem.MissyBorders
 import com.toptomcruise.missy.v2.designsystem.MissyColors
 import com.toptomcruise.missy.v2.designsystem.MissyRadii
 import com.toptomcruise.missy.v2.designsystem.MissyShadowSite
 import com.toptomcruise.missy.v2.designsystem.MissySizes
+import com.toptomcruise.missy.v2.designsystem.MissySnackbarHost
 import com.toptomcruise.missy.v2.designsystem.MissySpacing
 import com.toptomcruise.missy.v2.designsystem.MissyType
 import com.toptomcruise.missy.v2.designsystem.NO_BREAK_SPACE
@@ -51,6 +68,8 @@ import com.toptomcruise.missy.v2.designsystem.metaLine
 import com.toptomcruise.missy.v2.designsystem.missyShadow
 import com.toptomcruise.missy.v2.designsystem.noOrphan
 import com.toptomcruise.missy.v2.designsystem.numberWithUnit
+import com.toptomcruise.missy.v2.designsystem.showMissySnackbar
+import kotlinx.coroutines.launch
 
 @Composable
 fun HomeScreen(
@@ -60,9 +79,35 @@ fun HomeScreen(
     onRequestMicrophone: () -> Unit = {},
 ) {
     val home = ui.home
+    val drafts = home.drafts
+    val receiptsToday = home.handledToday
+    val receiptsEarlier = home.handledEarlier
+    val snoozed = home.snoozedDrafts
+    val snoozedWakeLabel = snoozed
+        .minByOrNull { it.snoozedUntilMs ?: Long.MAX_VALUE }
+        ?.snoozedUntilLabel
+    var expanded by remember { mutableStateOf(if (ui.homeExpanded) drafts.map { it.draftId }.toSet() else emptySet<String>()) }
+    var earlierOpen by remember { mutableStateOf(false) }
+    var snoozedOpen by remember { mutableStateOf(false) }
+    var moreFor by remember { mutableStateOf<String?>(null) }
+    val snackbar = remember { SnackbarHostState() }
+    val scope = rememberCoroutineScope()
+    fun snooze(draft: DraftCardView) {
+        // 先寫本機設定、畫面 0ms 反應；4 秒內可按復原拿回來。
+        actions.snoozeDraft(draft.draftId)
+        scope.launch {
+            val result = snackbar.showMissySnackbar(
+                "已稍後${NO_BREAK_SPACE}·${NO_BREAK_SPACE}${home.nextSnoozeLabel} 再出現",
+                undoLabel = "復原",
+            )
+            if (result == androidx.compose.material3.SnackbarResult.ActionPerformed) {
+                actions.restoreDraft(draft.draftId)
+            }
+        }
+    }
     Box(Modifier.fillMaxSize().background(MissyColors.canvas)) {
         Sky()
-        GhostWord(if (home.draft?.handled == true) "✓" else "1")
+        GhostWord(if (drafts.isNotEmpty()) drafts.size.toString() else if (receiptsToday.isNotEmpty() || receiptsEarlier.isNotEmpty()) "✓" else "1")
         Column(Modifier.fillMaxSize()) {
             TopBar(
                 title = "下一步",
@@ -76,27 +121,173 @@ fun HomeScreen(
                     .padding(start = MissySpacing.pageGutter, end = MissySpacing.pageGutter, bottom = 112.dp),
                 verticalArrangement = Arrangement.spacedBy(MissySpacing.x16),
             ) {
-                OneLiner(
-                    when {
-                        !home.signedIn -> "先登入才能開始錄音"
-                        home.microphoneDenied -> "要先開麥克風才能錄"
-                        home.interrupted != null -> "上一場錄音中斷了"
-                        home.processing?.detail == ProcessingPhases.EmptyTranscript -> "這場錄音沒有聽到說話"
-                        home.processing != null && !home.readyDraftVisible() -> "我在整理這場會議"
-                        home.draft != null -> "這場會議的草稿好了"
-                        home.recording != null -> "正在錄音"
-                        home.meetingTitle != null -> "會議要開始了"
-                        else -> "目前沒有要錄的會議"
-                    },
-                )
-                HomeCard(ui, actions, onRequestMicrophone, onOpenSettings)
+                OneLiner(homeLine(home))
+                // 錄音入口固定在最上面：草稿、處理中、斷網都不會把它擠掉。
+                RecordingSlot(ui, actions, onRequestMicrophone, onOpenSettings)
+                if (home.processings.isNotEmpty()) {
+                    HomeSection(title = "正在處理", meta = "不用等")
+                    home.processings.forEach { processing ->
+                        key(processing.recordingId) {
+                            ProcessingHomeCard(processing, home.online, actions)
+                        }
+                    }
+                }
+                val draftsTitle = when {
+                    drafts.isEmpty() -> "今天的草稿"
+                    drafts.all { it.startedToday } -> "今天的草稿（${drafts.size}）"
+                    else -> "待處理的草稿（${drafts.size}）"
+                }
+                HomeSection(title = draftsTitle, meta = if (drafts.isNotEmpty()) "處理完就收掉" else null)
+                receiptsToday.forEach { draft ->
+                    key("receipt:${draft.draftId}") { ReceiptRow(draft, actions) }
+                }
+                if (receiptsEarlier.isNotEmpty()) {
+                    GroupRow(
+                        title = "之前處理好的 ${numberWithUnit(receiptsEarlier.size, "場")}",
+                        open = earlierOpen,
+                        onClick = { earlierOpen = !earlierOpen },
+                    )
+                    if (earlierOpen) {
+                        receiptsEarlier.forEach { draft ->
+                            key("earlier:${draft.draftId}") { ReceiptRow(draft, actions) }
+                        }
+                    }
+                }
+                if (drafts.isNotEmpty()) {
+                    drafts.forEach { draft ->
+                        key(draft.draftId) {
+                            HomeDraftCard(
+                                draft = draft,
+                                expanded = draft.draftId in expanded,
+                                onToggle = {
+                                    expanded = if (draft.draftId in expanded) expanded - draft.draftId else expanded + draft.draftId
+                                },
+                                onSnooze = { snooze(draft) },
+                                onMore = { moreFor = draft.draftId },
+                                actions = actions,
+                            )
+                        }
+                    }
+                }
+                if (snoozed.isNotEmpty()) {
+                    GroupRow(
+                        title = "稍後${NO_BREAK_SPACE}·${NO_BREAK_SPACE}${numberWithUnit(snoozed.size, "場")}",
+                        meta = when {
+                            snoozedWakeLabel == null -> null
+                            snoozed.size > 1 -> "最早 $snoozedWakeLabel"
+                            else -> snoozedWakeLabel
+                        },
+                        open = snoozedOpen,
+                        onClick = { snoozedOpen = !snoozedOpen },
+                    )
+                    if (snoozedOpen) {
+                        snoozed.forEach { draft ->
+                            key("snoozed:${draft.draftId}") {
+                                SnoozedDraftRow(draft, onRestore = { actions.restoreDraft(draft.draftId) })
+                            }
+                        }
+                    }
+                }
+                if (drafts.isEmpty() && receiptsToday.isEmpty() && receiptsEarlier.isEmpty()) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(MissyRadii.row))
+                            .background(MissyColors.raisedGlass)
+                            .padding(MissySpacing.x16),
+                    ) {
+                        Meta(if (snoozed.isEmpty()) "今天還沒有草稿。散會後會出現在這裡。" else "草稿都先收起來了。")
+                    }
+                }
             }
         }
         Box(Modifier.align(Alignment.BottomCenter)) { BottomNav() }
+        Box(
+            Modifier
+                .align(Alignment.BottomCenter)
+                .padding(horizontal = MissySpacing.x12, vertical = 92.dp),
+        ) { MissySnackbarHost(snackbar) }
+        moreFor?.let { id ->
+            val draft = (drafts + snoozed + receiptsToday + receiptsEarlier).firstOrNull { it.draftId == id }
+            if (draft != null) {
+                MissyBottomSheet(title = "更多動作", onDismissRequest = { moreFor = null }) {
+                    HomeSheetRow("看全文", "打開這場的摘要") {
+                        moreFor = null
+                        actions.openDraftById(draft.draftId, DraftTab.Summary)
+                    }
+                    HomeSheetRow(
+                        if (draft.draftId in expanded) "收起明細" else "展開明細",
+                        "留在這頁看結論與數量",
+                    ) {
+                        moreFor = null
+                        expanded = if (draft.draftId in expanded) expanded - draft.draftId else expanded + draft.draftId
+                    }
+                    HomeSheetRow("逐項處理", "一項一項處理待查、待辦與信稿") {
+                        moreFor = null
+                        actions.openPagerById(draft.draftId)
+                    }
+                    HomeSheetRow("稍後", "${home.nextSnoozeLabel} 再回來") {
+                        moreFor = null
+                        snooze(draft)
+                    }
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                        SecondaryPillButton("取消", onClick = { moreFor = null })
+                    }
+                }
+            }
+        }
         if (ui.notificationVisible) {
             NotificationOverlay(onOpen = { actions.openDraft(DraftTab.Summary); actions.dismissNotification() })
         }
         HomeSheets(ui, actions, onRequestMicrophone)
+    }
+}
+
+private fun homeLine(home: HomeView): String = when {
+    !home.loaded -> "正在讀取首頁…"
+    !home.signedIn -> "先登入才能開始錄音"
+    home.microphoneDenied -> "要先開麥克風才能錄"
+    home.recording != null -> "正在錄音"
+    home.interrupted != null -> "上一場錄音中斷了"
+    home.processings.any { it.detail == ProcessingPhases.EmptyTranscript } -> "這場錄音沒有聽到說話"
+    home.processings.isNotEmpty() -> "我在整理這場會議"
+    home.drafts.isNotEmpty() -> "今天有 ${numberWithUnit(home.drafts.size, "場")}草稿要處理"
+    home.handledToday.isNotEmpty() || home.handledEarlier.isNotEmpty() -> "今天的草稿都處理好了"
+    home.meetingTitle != null -> "會議要開始了"
+    else -> "目前沒有要錄的會議"
+}
+
+@Composable
+private fun RecordingSlot(
+    ui: T1Ui,
+    actions: T1Actions,
+    onRequestMicrophone: () -> Unit,
+    onOpenSettings: () -> Unit,
+) {
+    val home = ui.home
+    // 資料層說「現在是哪一種槽」，畫面只負責長出對應的入口；不在這裡另寫一套判斷。
+    when (HomeRecordingRules.slot(
+        loaded = home.loaded,
+        signedIn = home.signedIn,
+        microphoneDenied = home.microphoneDenied || home.recording?.error != null,
+        recording = home.recording != null,
+        interrupted = home.interrupted != null,
+    )) {
+        HomeRecordingSlot.Loading -> LoadingHomeCard()
+        HomeRecordingSlot.SignedOut ->
+            if (home.meetingTitle != null) NextMeetingCard(ui, home, actions, onRequestMicrophone) else LoginCard(ui, actions)
+        HomeRecordingSlot.MicrophoneDenied -> MicFixCard(home, actions, onOpenSettings)
+        HomeRecordingSlot.Recording -> RecordingHomeCard(home, actions)
+        HomeRecordingSlot.Interrupted -> InterruptedCard(home.interrupted!!, actions)
+        HomeRecordingSlot.Start -> NextMeetingCard(ui, home, actions, onRequestMicrophone)
+    }
+}
+
+@Composable
+private fun LoadingHomeCard() {
+    HomeRaisedCard {
+        RowText("正在讀取首頁…")
+        Meta("先確認有沒有上一場還沒結束的錄音。")
     }
 }
 
@@ -155,27 +346,226 @@ private fun OneLiner(text: String) {
 }
 
 @Composable
-private fun HomeCard(ui: T1Ui, actions: T1Actions, onRequestMicrophone: () -> Unit, onOpenSettings: () -> Unit) {
-    val home = ui.home
-    when {
-        !home.signedIn -> {
-            if (home.meetingTitle != null) NextMeetingCard(ui, home, actions, onRequestMicrophone) else LoginCard(ui, actions)
-        }
-        home.microphoneDenied || home.recording?.error != null -> MicFixCard(home, actions, onOpenSettings)
-        home.recording != null -> RecordingHomeCard(home, actions)
-        home.interrupted != null -> InterruptedCard(home.interrupted, actions)
-        home.processing != null && !home.readyDraftVisible() -> ProcessingHomeCard(home.processing, home.online, actions)
-        home.draft != null -> {
-            if (home.draft.handled) HandledCard(home.draft) else BundleCard(ui, actions)
-        }
-        home.meetingTitle != null -> NextMeetingCard(ui, home, actions, onRequestMicrophone)
-        else -> EmptyCard(actions)
+private fun HomeSection(title: String, meta: String? = null) {
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(top = MissySpacing.x12),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        T1Text(title, MissyType.titleSection, modifier = Modifier.weight(1f))
+        meta?.let { Meta(it) }
     }
 }
 
-/** 處理頁的 READY 與草稿卡指向同一份草稿時，首頁以草稿卡為準。 */
-private fun HomeView.readyDraftVisible(): Boolean =
-    draft != null && processing?.phase == ProcessingPhases.Ready && processing.draftId == draft.draftId
+/** 每場草稿一張卡：點卡身展開、左滑或「稍後」收起、卡片按鈕都對到這張的 draft_id。 */
+@Composable
+private fun HomeDraftCard(
+    draft: DraftCardView,
+    expanded: Boolean,
+    onToggle: () -> Unit,
+    onSnooze: () -> Unit,
+    onMore: () -> Unit,
+    actions: T1Actions,
+) {
+    val items = draft.pendingOpen + draft.todoOpen + draft.letterCount
+    SwipeCard(
+        leftLabel = "稍後",
+        onLeft = onSnooze,
+        onLongPress = onMore,
+        corner = MissyRadii.hero,
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(MissyRadii.hero))
+                .background(MissyColors.raised)
+                .animateContentSize(animationSpec = tween(200))
+                .padding(MissySpacing.draftCardPadding),
+            verticalArrangement = Arrangement.spacedBy(MissySpacing.x12),
+        ) {
+            Row(verticalAlignment = Alignment.Top) {
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clickable(
+                            role = Role.Button,
+                            onClickLabel = if (expanded) "收起明細" else "展開明細",
+                            onClick = onToggle,
+                        )
+                        .semantics { contentDescription = if (expanded) "收起明細" else "展開明細" },
+                    verticalArrangement = Arrangement.spacedBy(MissySpacing.x8),
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(MissySpacing.x8)) {
+                        BrandMonogram(draft.brandMonogram, 28)
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Meta(draft.startedLabel.ifBlank { "這場會議" }, color = MissyColors.textPrimary)
+                            T1Text("會後草稿好了", MissyType.titleCard)
+                        }
+                    }
+                    Body(draft.conclusion)
+                    DraftCounts(draft)
+                }
+                T1MoreIcon(onClick = onMore, description = "草稿卡更多動作")
+            }
+            if (expanded) {
+                Column(
+                    Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(MissyRadii.compactMin))
+                        .background(MissyColors.sunken),
+                ) {
+                    BundleRow("看全文", "打開這場的摘要") {
+                        actions.openDraftById(draft.draftId, DraftTab.Summary)
+                    }
+                    if (draft.pendingOpen > 0) {
+                        BundleRow("待查 ${numberWithUnit(draft.pendingOpen, "處")}", "看還缺哪些資料") {
+                            actions.openDraftById(draft.draftId, DraftTab.Summary)
+                        }
+                    }
+                    if (draft.todoOpen > 0) {
+                        BundleRow("待辦 ${numberWithUnit(draft.todoOpen, "張")}", "逐張決定加入或稍後") {
+                            actions.openDraftById(draft.draftId, DraftTab.Todo)
+                        }
+                    }
+                    if (draft.letterCount > 0) {
+                        BundleRow("信稿 ${numberWithUnit(draft.letterCount, "封")}", "核對後寄出") {
+                            actions.openDraftById(draft.draftId, DraftTab.Mail)
+                        }
+                    }
+                }
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                SecondaryPillButton("稍後", onClick = onSnooze)
+                SecondaryPillButton("逐項處理（${numberWithUnit(items, "項")}）", onClick = {
+                    actions.openPagerById(draft.draftId)
+                })
+            }
+        }
+    }
+}
+
+@Composable
+private fun ReceiptRow(draft: DraftCardView, actions: T1Actions) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = MissySizes.rowMinHeight)
+            .clip(RoundedCornerShape(MissyRadii.row))
+            .background(MissyColors.doneTint)
+            .clickable(role = Role.Button) { actions.openDraftById(draft.draftId, DraftTab.Summary) }
+            .padding(horizontal = MissySpacing.x12, vertical = MissySpacing.x8),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(MissySpacing.x8),
+    ) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            RowText(draft.conclusion)
+            Meta(metaLine(listOf(draft.startedLabel, "已處理")))
+            Meta(
+                if (draft.letterCount > 0) {
+                    "還有 ${numberWithUnit(draft.letterCount, "封信稿")}沒寄"
+                } else {
+                    "待查與待辦都處理完了"
+                },
+            )
+        }
+        Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = null, tint = MissyColors.iconMuted)
+    }
+}
+
+@Composable
+private fun GroupRow(title: String, meta: String? = null, open: Boolean, onClick: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = MissySizes.rowMinHeight)
+            .clip(RoundedCornerShape(MissyRadii.row))
+            .background(MissyColors.raisedGlass)
+            .clickable(role = Role.Button, onClick = onClick)
+            .padding(horizontal = MissySpacing.x12, vertical = MissySpacing.x8),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(MissySpacing.x8),
+    ) {
+        T1Text(title, MissyType.titleRow, modifier = Modifier.weight(1f))
+        meta?.let { Meta(it) }
+        Icon(
+            if (open) Icons.Rounded.KeyboardArrowDown else Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+            contentDescription = null,
+            tint = MissyColors.iconMuted,
+        )
+    }
+}
+
+@Composable
+private fun SnoozedDraftRow(draft: DraftCardView, onRestore: () -> Unit) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(MissyRadii.row))
+            .background(MissyColors.raised)
+            .padding(MissySpacing.x12),
+        verticalArrangement = Arrangement.spacedBy(MissySpacing.x8),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(MissySpacing.x8)) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Meta(draft.startedLabel.ifBlank { "這場會議" }, color = MissyColors.textPrimary)
+                T1Text(draft.conclusion, MissyType.titleRow)
+            }
+            SecondaryPillButton("拿回來", onClick = onRestore)
+        }
+        DraftCounts(draft)
+        draft.snoozedUntilLabel?.let { Meta("$it 再出現") }
+    }
+}
+
+@Composable
+private fun HomeSheetRow(title: String, meta: String, onClick: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = MissySizes.rowMinHeight)
+            .clickable(role = Role.Button, onClick = onClick)
+            .padding(vertical = MissySpacing.x8),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            RowText(title)
+            Meta(meta)
+        }
+        Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = null, tint = MissyColors.iconMuted)
+    }
+}
+
+/** 只有待查要長出 highlighter 色與 700 字重；0 處時不強調。 */
+@Composable
+private fun DraftCounts(draft: DraftCardView) {
+    Text(
+        text = draftCountsText(draft),
+        style = MissyType.meta,
+        color = MissyColors.textSecondary,
+        modifier = Modifier.testTag("draft-counts:${draft.draftId}"),
+    )
+}
+
+private fun draftCountsText(draft: DraftCardView) = buildAnnotatedString {
+    val plain = listOf(
+        draft.letterCount.takeIf { it > 0 }?.let { numberWithUnit(it, "封信稿") },
+        draft.todoOpen.takeIf { it > 0 }?.let { numberWithUnit(it, "張待辦卡") },
+    ).filterNotNull()
+    plain.forEachIndexed { index, part ->
+        if (index > 0) append("${NO_BREAK_SPACE}·${NO_BREAK_SPACE}")
+        append(noOrphan(part))
+    }
+    if (draft.pendingOpen > 0) {
+        if (plain.isNotEmpty()) append("${NO_BREAK_SPACE}·${NO_BREAK_SPACE}")
+        withStyle(SpanStyle(color = MissyColors.highlighterText, fontWeight = FontWeight.Bold)) {
+            append(noOrphan(numberWithUnit(draft.pendingOpen, "處待查")))
+        }
+    }
+    if (plain.isEmpty() && draft.pendingOpen == 0) append("沒有待處理的項目")
+}
 
 @Composable
 private fun NextMeetingCard(ui: T1Ui, home: HomeView, actions: T1Actions, onRequestMicrophone: () -> Unit) {
@@ -190,31 +580,41 @@ private fun NextMeetingCard(ui: T1Ui, home: HomeView, actions: T1Actions, onRequ
         verticalArrangement = Arrangement.spacedBy(MissySpacing.x12),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(MissySpacing.x8)) {
-            T1Text("下一場", MissyType.label, MissyColors.nowText)
-            T1Text(metaLine(listOf(home.meetingStartLabel, "現在")), MissyType.label)
+            T1Text(if (home.meetingTitle != null) "下一場" else "現在沒有排定的會議", MissyType.label, MissyColors.nowText)
+            if (home.meetingTitle != null) T1Text(home.meetingStartLabel.orEmpty(), MissyType.label)
         }
-        T1Text(home.meetingTitle.orEmpty(), MissyType.titleCard)
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(MissySpacing.x8)) {
-            Box(
-                Modifier
-                    .clip(RoundedCornerShape(percent = 50))
-                    .background(MissyColors.raised)
-                    .border(MissyBorders.emphasis, MissyColors.borderStrong, RoundedCornerShape(percent = 50))
-                    .padding(horizontal = MissySpacing.x8, vertical = 4.dp),
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(MissySpacing.x8)) {
-                    BrandMonogram(home.meetingBrandLabel?.take(1) ?: "會", 22)
-                    T1Text(home.meetingBrandLabel ?: "會議", MissyType.label)
-                }
-            }
+        T1Text(home.meetingTitle ?: "隨時可以開始錄音", MissyType.titleCard)
+        if (home.meetingTitle == null) {
+            Meta("不在行事曆上的會議也可以直接錄。")
         }
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+        Row(Modifier.fillMaxWidth()) {
             if (!home.signedIn) {
                 LoginAction(ui, actions)
             } else {
-                RecordPillButton("開始錄音", onClick = {
-                    if (home.microphoneDenied) onRequestMicrophone() else actions.startRecording()
-                })
+                RecordPillButton(
+                    "開始錄音",
+                    onClick = {
+                        if (home.microphoneDenied) onRequestMicrophone() else actions.startRecording()
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        }
+        if (home.meetingTitle != null) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = MissySizes.rowMinHeight)
+                    .clip(RoundedCornerShape(MissyRadii.row))
+                    .clickable(role = Role.Button) {
+                        if (home.microphoneDenied) onRequestMicrophone() else actions.startRecording()
+                    }
+                    .padding(horizontal = MissySpacing.x8),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(MissySpacing.x8),
+            ) {
+                Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = null, tint = MissyColors.iconMuted)
+                RowText("不在行事曆上？現在錄一場")
             }
         }
     }
@@ -278,10 +678,22 @@ private fun RecordingHomeCard(home: HomeView, actions: T1Actions) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(MissySpacing.x12)) {
             MissyMark(48.dp, MissyMood.Listen)
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                RowText("正在錄音")
-                Meta(metaLine(listOf("已錄", recording.elapsedLabel, "已存", numberWithUnit(recording.segmentsSaved, "段"))))
+                RowText("錄音中")
+                Meta(
+                    metaLine(
+                        listOf(
+                            recording.startedLabel,
+                            "已錄${NO_BREAK_SPACE}${recording.elapsedLabel}",
+                            "已存${NO_BREAK_SPACE}${numberWithUnit(recording.segmentsSaved, "段")}",
+                        ),
+                    ),
+                )
+                Meta("其他草稿不會受影響，停止後才會開始轉逐字稿。")
             }
-            SecondaryPillButton("回到錄音", onClick = actions::openRecording)
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(MissySpacing.x8, Alignment.End)) {
+            SecondaryPillButton("停止", onClick = actions::openStopConfirm)
+            RecordPillButton("回到錄音", onClick = actions::openRecording)
         }
     }
 }
@@ -335,7 +747,7 @@ private fun ProcessingHomeCard(processing: ProcessingView, online: Boolean, acti
     HomeRaisedCard {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(MissySpacing.x8)) {
             BrandMonogram("會", 28)
-            Meta("這場會議")
+            Meta(processing.startedLabel.ifBlank { "這場會議" })
         }
         Row(
             modifier = Modifier
@@ -354,73 +766,52 @@ private fun ProcessingHomeCard(processing: ProcessingView, online: Boolean, acti
             SecondaryPillButton(
                 if (failure) "處理" else "查看",
                 onClick = { actions.openProcessing(processing.recordingId) },
-            )        }
+            )
+        }
+        val showProgress = processing.segmentsTotal > 0 &&
+            !empty &&
+            processing.phase != ProcessingPhases.Drafting &&
+            processing.phase != ProcessingPhases.Ready
+        if (showProgress) ProcessingProgressBar(processing)
+        if (!failure && !empty && online && processing.phase != ProcessingPhases.Quota) {
+            Meta("可以先離開，好了會出現在這裡。")
+        }
     }
 }
 
+/** 真實段數的進度條：每格照該段狀態畫，不從完成總數推算。 */
 @Composable
-private fun BundleCard(ui: T1Ui, actions: T1Actions) {
-    val draft = ui.home.draft ?: return
-    val shape = RoundedCornerShape(MissyRadii.hero)
-    val items = draft.pendingOpen + draft.todoOpen + draft.letterCount
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .missyShadow(MissyShadowSite.NextMeetingCard, shape)
-            .clip(shape)
-            .background(MissyColors.raised)
-            .padding(MissySpacing.cardPadding),
-        verticalArrangement = Arrangement.spacedBy(MissySpacing.x12),
+private fun ProcessingProgressBar(processing: ProcessingView) {
+    val total = processing.segmentsTotal.coerceAtLeast(0)
+    val states = processing.segmentStates
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(3.dp),
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(MissySpacing.x8)) {
-            BrandMonogram(draft.brandMonogram, 28)
-            Meta(draft.brand ?: "會議")
-            Spacer(Modifier.weight(1f))
-            T1MoreIcon(onClick = { actions.notice("更多動作") }, description = "草稿卡更多動作")
-        }
-        Column(
-            Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(MissyRadii.row))
-                .background(MissyColors.raised)
-                .padding(vertical = MissySpacing.x4),
-            verticalArrangement = Arrangement.spacedBy(MissySpacing.x4),
-        ) {
-            T1Text("會後草稿好了", MissyType.titleCard)
-            Body(draft.conclusion)
-            Meta(
-                metaLine(
-                    listOf(
-                        numberWithUnit(draft.letterCount, "封信稿"),
-                        numberWithUnit(draft.todoOpen, "張待辦卡"),
-                        numberWithUnit(draft.pendingOpen, "處待查"),
-                    ),
-                ),
-            )
-        }
-        if (ui.homeExpanded) {
-            Column(
+        repeat(total) { index ->
+            val state = states.getOrNull(index)
+            val isFailed = state == ProcessingCoordinator.PHASE_FAILED
+            val draft = RoundedCornerShape(percent = 50)
+            val background = when (state) {
+                ProcessingCoordinator.PHASE_TRANSCRIBED -> MissyColors.textPrimary
+                ProcessingCoordinator.PHASE_FAILED -> MissyColors.highlighter
+                ProcessingCoordinator.PHASE_UPLOADING -> MissyColors.missy
+                else -> MissyColors.borderStrong
+            }
+            Box(
                 Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(MissyRadii.compactMin))
-                    .background(MissyColors.sunken),
-            ) {
-                BundleRow("待查 ${numberWithUnit(draft.pendingOpen, "處")}", "看還缺哪些資料", { actions.openDraft(DraftTab.Summary) })
-                BundleRow("待辦 ${numberWithUnit(draft.todoOpen, "張")}", "逐張決定加入或稍後", { actions.openDraft(DraftTab.Todo) })
-                BundleRow("信稿 ${numberWithUnit(draft.letterCount, "封")}", "核對後寄出", { actions.openDraft(DraftTab.Mail) })
-            }
-        }
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(MissySpacing.x8, Alignment.End)) {
-            if (ui.homeExpanded) {
-                SecondaryPillButton("看全文", onClick = { actions.openDraft(DraftTab.Summary) })
-            }
-            PrimaryPillButton("逐項處理（${numberWithUnit(items, "項")}）", onClick = actions::openPager)
-        }
-        Row(Modifier.fillMaxWidth()) {
-            SecondaryPillButton(
-                if (ui.homeExpanded) "收起" else "展開明細",
-                onClick = actions::toggleHomeExpand,
-                modifier = Modifier.fillMaxWidth(),
+                    .weight(1f)
+                    .height(8.dp)
+                    .clip(draft)
+                    .background(background)
+                    .then(
+                        if (isFailed) {
+                            Modifier.border(MissyBorders.emphasis, MissyColors.highlighterText, draft)
+                        } else {
+                            Modifier
+                        },
+                    )
+                    .testTag("processing-progress:${processing.recordingId}:$index"),
             )
         }
     }
@@ -440,43 +831,7 @@ private fun BundleRow(title: String, meta: String, onClick: () -> Unit) {
             RowText(title)
             Meta(meta)
         }
-        Icon(Icons.Rounded.KeyboardArrowRight, contentDescription = null, tint = MissyColors.iconMuted)
-    }
-}
-
-@Composable
-private fun HandledCard(draft: DraftCardView) {
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(MissyRadii.card))
-            .background(MissyColors.raised)
-            .border(MissyBorders.glass, MissyColors.borderSubtle, RoundedCornerShape(MissyRadii.card))
-            .padding(MissySpacing.x20),
-        verticalArrangement = Arrangement.spacedBy(MissySpacing.x8),
-    ) {
-        DoneChip("已處理")
-        RowText("${draft.brand ?: "這場"}都處理好了")
-        Meta("待查、待辦與信稿都處理完了。")
-    }
-}
-
-@Composable
-private fun EmptyCard(actions: T1Actions) {
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(MissyRadii.card))
-            .background(MissyColors.raised)
-            .border(MissyBorders.glass, MissyColors.borderSubtle, RoundedCornerShape(MissyRadii.card))
-            .padding(MissySpacing.x20),
-        verticalArrangement = Arrangement.spacedBy(MissySpacing.x8),
-    ) {
-        RowText("目前沒有要錄的會議")
-        Meta("下一場會議開始前，這裡會出現錄音入口。")
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-            RecordPillButton("開始錄音", onClick = { actions.startRecording() })
-        }
+        Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = null, tint = MissyColors.iconMuted)
     }
 }
 

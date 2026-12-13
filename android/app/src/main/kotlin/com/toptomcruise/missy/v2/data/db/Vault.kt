@@ -91,6 +91,9 @@ class Vault(
 
     fun latestSession(): SessionRow? = q.selectLatestRecordingSession().executeAsOneOrNull()
 
+    /** 首頁多場：所有場次，新的在前。 */
+    fun allSessions(): List<SessionRow> = q.selectAllRecordingSessions().executeAsList()
+
     fun interruptedSession(): SessionRow? = q.selectInterruptedRecordingSession().executeAsOneOrNull()
 
     fun expiredAudioSessions(nowMs: Long): List<SessionRow> = q.selectExpiredAudioSessions(nowMs).executeAsList()
@@ -142,6 +145,9 @@ class Vault(
 
     fun latestSessionFlow(): Flow<SessionRow?> = q.selectLatestRecordingSession().asFlow().mapToOneOrNull(Dispatchers.IO)
 
+    fun allSessionsFlow(): Flow<List<SessionRow>> =
+        q.selectAllRecordingSessions().asFlow().mapToList(Dispatchers.IO)
+
     fun sessionFlow(recordingId: String): Flow<SessionRow?> =
         q.selectRecordingSession(recordingId).asFlow().mapToOneOrNull(Dispatchers.IO)
 
@@ -151,6 +157,10 @@ class Vault(
     fun segmentsFlow(recordingId: String): Flow<List<SegmentRow>> =
         q.selectRecordingSegments(recordingId).asFlow().mapToList(Dispatchers.IO)
 
+    /** 首頁所有場次的逐段狀態：單段完成就要讓進度格跟著動。 */
+    fun allSegmentsFlow(): Flow<List<SegmentRow>> =
+        q.selectAllRecordingSegments().asFlow().mapToList(Dispatchers.IO)
+
     fun transcriptLinesFlow(recordingId: String): Flow<List<TranscriptLineRow>> =
         q.selectTranscriptLines(recordingId).asFlow().mapToList(Dispatchers.IO)
 
@@ -159,6 +169,8 @@ class Vault(
 
     fun latestDraftFlow(): Flow<DraftRow?> = q.selectLatestDraft().asFlow().mapToOneOrNull(Dispatchers.IO)
 
+    fun allDraftsFlow(): Flow<List<DraftRow>> = q.selectAllDrafts().asFlow().mapToList(Dispatchers.IO)
+
     fun draftFlow(draftId: String): Flow<DraftRow?> = q.selectDraft(draftId).asFlow().mapToOneOrNull(Dispatchers.IO)
 
     fun lettersFlow(draftId: String): Flow<List<LetterRow>> =
@@ -166,6 +178,8 @@ class Vault(
 
     fun todosFlow(draftId: String): Flow<List<TodoRow>> =
         q.selectTodoCardsForDraft(draftId).asFlow().mapToList(Dispatchers.IO)
+
+    fun allTodosFlow(): Flow<List<TodoRow>> = q.selectAllTodoCards().asFlow().mapToList(Dispatchers.IO)
 
     fun pendingFlow(draftId: String): Flow<List<PendingRow>> =
         q.selectPendingQuestionsForDraft(draftId).asFlow().mapToList(Dispatchers.IO)
@@ -180,6 +194,9 @@ class Vault(
 
     fun processingFlow(recordingId: String): Flow<ProcessingRow?> =
         q.selectProcessingState(recordingId).asFlow().mapToOneOrNull(Dispatchers.IO)
+
+    fun allProcessingFlow(): Flow<List<ProcessingRow>> =
+        q.selectAllProcessingStates().asFlow().mapToList(Dispatchers.IO)
 
     fun termsFlow(): Flow<List<Remembered_term>> = q.selectRememberedTerms().asFlow().mapToList(Dispatchers.IO)
 
@@ -299,13 +316,23 @@ class Vault(
 
     fun saveDraft(draft: Draft, fetchedAt: Long = clock.nowMs(), localAnswers: Map<String, String> = emptyMap()) {
         q.transaction {
+            // 補拉同一份草稿時，雲端 payload 沒有本機的「已看過」；保留較新的本機 read_at。
+            val existingReadAt = q.selectDraft(draft.draftId).executeAsOneOrNull()?.read_at
+            val remoteReadAt = draft.readAtOrNull
+            val localReadAtMs = readAtMillis(existingReadAt)
+            val remoteReadAtMs = remoteReadAt?.toEpochMs()
+            val readAt = when {
+                remoteReadAt == null -> existingReadAt
+                localReadAtMs != null && localReadAtMs >= (remoteReadAtMs ?: Long.MIN_VALUE) -> existingReadAt
+                else -> ProtoJson.write(remoteReadAt)
+            }
             q.insertDraft(
                 draft_id = draft.draftId,
                 workspace_id = draft.workspaceId,
                 recording_id = draft.recordingId,
                 revision = draft.revision,
                 state = draft.state.name,
-                read_at = draft.readAtOrNull?.let { ProtoJson.write(it) },
+                read_at = readAt,
                 summary_json = ProtoJson.write(draft.summary),
                 framework_json = ProtoJson.write(draft.framework),
                 evidence_json = draft.evidenceList.joinToString(",") { ProtoJson.write(it) },
@@ -326,6 +353,11 @@ class Vault(
         }
     }
 
+    /** 本機 read_at 可能是 markDraftRead 寫的 ISO 或舊版 ProtoJson 的 RFC3339（含引號）。 */
+    private fun readAtMillis(raw: String?): Long? = raw?.trim()?.trim('"')?.let {
+        runCatching { java.time.Instant.parse(it).toEpochMilli() }.getOrNull()
+    }
+
     /** 已送達的補答從雲端事實還原，重新讀取或換手機才不會變成「你確認這句沒問題」；確認的那一句不算他打的字。 */
     private fun answerFromFact(draft: Draft, pending: PendingQuestion): String {
         if (pending.status != PendingStatus.PENDING_STATUS_ANSWERED) return ""
@@ -339,6 +371,8 @@ class Vault(
     fun draftForRecording(recordingId: String): DraftRow? = q.selectDraftForRecording(recordingId).executeAsOneOrNull()
 
     fun latestDraft(): DraftRow? = q.selectLatestDraft().executeAsOneOrNull()
+
+    fun allDrafts(): List<DraftRow> = q.selectAllDrafts().executeAsList()
 
     fun draft(draftId: String): Draft = draftRow(draftId)?.let { parseDraft(it.payload_json) } ?: error("找不到草稿 $draftId")
 
@@ -582,6 +616,9 @@ class Vault(
     fun putSetting(key: String, value: String) = q.putSetting(key, value)
 
     fun setting(key: String): String? = q.selectSetting(key).executeAsOneOrNull()
+
+    fun settings(): Map<String, String> =
+        q.selectAllSettings().executeAsList().associate { it.key to it.value_ }
 
     fun setSetting(key: String, value: String) {
         q.putSetting(key, value)
