@@ -3,6 +3,7 @@ package com.toptomcruise.missy.v2.ui
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -35,15 +36,22 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.toptomcruise.missy.v2.data.domain.HomeRecordingRules
 import com.toptomcruise.missy.v2.data.domain.HomeRecordingSlot
 import com.toptomcruise.missy.v2.designsystem.MissyBottomSheet
+import com.toptomcruise.missy.v2.designsystem.MissyBorders
 import com.toptomcruise.missy.v2.designsystem.MissyColors
 import com.toptomcruise.missy.v2.designsystem.MissyRadii
 import com.toptomcruise.missy.v2.designsystem.MissyShadowSite
@@ -56,6 +64,7 @@ import com.toptomcruise.missy.v2.designsystem.PrimaryPillButton
 import com.toptomcruise.missy.v2.designsystem.SecondaryPillButton
 import com.toptomcruise.missy.v2.designsystem.metaLine
 import com.toptomcruise.missy.v2.designsystem.missyShadow
+import com.toptomcruise.missy.v2.designsystem.noOrphan
 import com.toptomcruise.missy.v2.designsystem.numberWithUnit
 import com.toptomcruise.missy.v2.designsystem.showMissySnackbar
 import kotlinx.coroutines.launch
@@ -116,7 +125,12 @@ fun HomeScreen(
                         ProcessingHomeCard(processing, home.online, actions)
                     }
                 }
-                HomeSection(title = "今天的草稿", meta = if (drafts.isNotEmpty()) "處理完就收掉" else null)
+                val draftsTitle = when {
+                    drafts.isEmpty() -> "今天的草稿"
+                    drafts.all { it.startedToday } -> "今天的草稿（${drafts.size}）"
+                    else -> "待處理的草稿（${drafts.size}）"
+                }
+                HomeSection(title = draftsTitle, meta = if (drafts.isNotEmpty()) "處理完就收掉" else null)
                 receiptsToday.forEach { ReceiptRow(it, actions) }
                 if (receiptsEarlier.isNotEmpty()) {
                     GroupRow(
@@ -179,6 +193,13 @@ fun HomeScreen(
                     HomeSheetRow("看全文", "打開這場的摘要") {
                         moreFor = null
                         actions.openDraftById(draft.draftId, DraftTab.Summary)
+                    }
+                    HomeSheetRow(
+                        if (draft.draftId in expanded) "收起明細" else "展開明細",
+                        "留在這頁看結論與數量",
+                    ) {
+                        moreFor = null
+                        expanded = if (draft.draftId in expanded) expanded - draft.draftId else expanded + draft.draftId
                     }
                     HomeSheetRow("逐項處理", "一項一項處理待查、待辦與信稿") {
                         moreFor = null
@@ -329,22 +350,29 @@ private fun HomeDraftCard(
                 .padding(MissySpacing.draftCardPadding),
             verticalArrangement = Arrangement.spacedBy(MissySpacing.x12),
         ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clickable(role = Role.Button, onClick = onToggle),
-                verticalArrangement = Arrangement.spacedBy(MissySpacing.x8),
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(MissySpacing.x8)) {
-                    BrandMonogram(draft.brandMonogram, 28)
-                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Meta(draft.startedLabel.ifBlank { "這場會議" }, color = MissyColors.textPrimary)
-                        T1Text("會後草稿好了", MissyType.titleCard)
+            Row(verticalAlignment = Alignment.Top) {
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clickable(
+                            role = Role.Button,
+                            onClickLabel = if (expanded) "收起明細" else "展開明細",
+                            onClick = onToggle,
+                        )
+                        .semantics { contentDescription = if (expanded) "收起明細" else "展開明細" },
+                    verticalArrangement = Arrangement.spacedBy(MissySpacing.x8),
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(MissySpacing.x8)) {
+                        BrandMonogram(draft.brandMonogram, 28)
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Meta(draft.startedLabel.ifBlank { "這場會議" }, color = MissyColors.textPrimary)
+                            T1Text("會後草稿好了", MissyType.titleCard)
+                        }
                     }
-                    T1MoreIcon(onClick = onMore, description = "草稿卡更多動作")
+                    Body(draft.conclusion)
+                    DraftCounts(draft)
                 }
-                Body(draft.conclusion)
-                Meta(draftCounts(draft), color = MissyColors.textPrimary)
+                T1MoreIcon(onClick = onMore, description = "草稿卡更多動作")
             }
             if (expanded) {
                 Column(
@@ -373,18 +401,15 @@ private fun HomeDraftCard(
                     }
                 }
             }
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(MissySpacing.x8, Alignment.End)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
                 SecondaryPillButton("稍後", onClick = onSnooze)
                 SecondaryPillButton("逐項處理（${numberWithUnit(items, "項")}）", onClick = {
                     actions.openPagerById(draft.draftId)
                 })
-            }
-            Row(Modifier.fillMaxWidth()) {
-                SecondaryPillButton(
-                    if (expanded) "收起" else "展開明細",
-                    onClick = onToggle,
-                    modifier = Modifier.fillMaxWidth(),
-                )
             }
         }
     }
@@ -458,7 +483,8 @@ private fun SnoozedDraftRow(draft: DraftCardView, onRestore: () -> Unit) {
             }
             SecondaryPillButton("拿回來", onClick = onRestore)
         }
-        Meta(metaLine(listOf(draftCounts(draft), draft.snoozedUntilLabel?.let { "$it 再出現" })))
+        DraftCounts(draft)
+        draft.snoozedUntilLabel?.let { Meta("$it 再出現") }
     }
 }
 
@@ -480,13 +506,34 @@ private fun HomeSheetRow(title: String, meta: String, onClick: () -> Unit) {
     }
 }
 
-private fun draftCounts(draft: DraftCardView): String = metaLine(
-    listOf(
+/** 只有待查要長出 highlighter 色與 700 字重；0 處時不強調。 */
+@Composable
+private fun DraftCounts(draft: DraftCardView) {
+    Text(
+        text = draftCountsText(draft),
+        style = MissyType.meta,
+        color = MissyColors.textSecondary,
+        modifier = Modifier.testTag("draft-counts:${draft.draftId}"),
+    )
+}
+
+private fun draftCountsText(draft: DraftCardView) = buildAnnotatedString {
+    val plain = listOf(
         draft.letterCount.takeIf { it > 0 }?.let { numberWithUnit(it, "封信稿") },
         draft.todoOpen.takeIf { it > 0 }?.let { numberWithUnit(it, "張待辦卡") },
-        draft.pendingOpen.takeIf { it > 0 }?.let { numberWithUnit(it, "處待查") },
-    ),
-).ifEmpty { "沒有待處理的項目" }
+    ).filterNotNull()
+    plain.forEachIndexed { index, part ->
+        if (index > 0) append("${NO_BREAK_SPACE}·${NO_BREAK_SPACE}")
+        append(noOrphan(part))
+    }
+    if (draft.pendingOpen > 0) {
+        if (plain.isNotEmpty()) append("${NO_BREAK_SPACE}·${NO_BREAK_SPACE}")
+        withStyle(SpanStyle(color = MissyColors.highlighterText, fontWeight = FontWeight.Bold)) {
+            append(noOrphan(numberWithUnit(draft.pendingOpen, "處待查")))
+        }
+    }
+    if (plain.isEmpty() && draft.pendingOpen == 0) append("沒有待處理的項目")
+}
 
 @Composable
 private fun NextMeetingCard(ui: T1Ui, home: HomeView, actions: T1Actions, onRequestMicrophone: () -> Unit) {
@@ -687,7 +734,54 @@ private fun ProcessingHomeCard(processing: ProcessingView, online: Boolean, acti
             SecondaryPillButton(
                 if (failure) "處理" else "查看",
                 onClick = { actions.openProcessing(processing.recordingId) },
-            )        }
+            )
+        }
+        val showProgress = processing.segmentsTotal > 0 &&
+            !empty &&
+            processing.phase != ProcessingPhases.Drafting &&
+            processing.phase != ProcessingPhases.Ready
+        if (showProgress) ProcessingProgressBar(processing)
+        if (!failure && !empty && online && processing.phase != ProcessingPhases.Quota) {
+            Meta("可以先離開，好了會出現在這裡。")
+        }
+    }
+}
+
+/** 真實段數的進度條：已轉＝墨色、現在＝Missy、失敗＝待查黃加描邊、未到＝外框灰。 */
+@Composable
+private fun ProcessingProgressBar(processing: ProcessingView) {
+    val total = processing.segmentsTotal.coerceAtLeast(0)
+    val done = processing.segmentsDone.coerceIn(0, total)
+    val failed = processing.failedSegments.toSet()
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(3.dp),
+    ) {
+        repeat(total) { index ->
+            val isFailed = index in failed
+            val draft = RoundedCornerShape(percent = 50)
+            val background = when {
+                isFailed -> MissyColors.highlighter
+                index < done -> MissyColors.textPrimary
+                index == done -> MissyColors.missy
+                else -> MissyColors.borderStrong
+            }
+            Box(
+                Modifier
+                    .weight(1f)
+                    .height(8.dp)
+                    .clip(draft)
+                    .background(background)
+                    .then(
+                        if (isFailed) {
+                            Modifier.border(MissyBorders.emphasis, MissyColors.highlighterText, draft)
+                        } else {
+                            Modifier
+                        },
+                    )
+                    .testTag("processing-progress:${processing.recordingId}:$index"),
+            )
+        }
     }
 }
 

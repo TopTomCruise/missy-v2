@@ -173,6 +173,8 @@ data class DraftCardView(
     val brandMonogram: String,
     /** 開會時間＝錄音開始；不是今天就加日期。 */
     val startedLabel: String = "",
+    /** 開會日是不是今天；首頁標題與「今天」判斷用，不從顯示字串猜。 */
+    val startedToday: Boolean = true,
     val conclusion: String,
     val pendingOpen: Int,
     val pendingAnswered: Int,

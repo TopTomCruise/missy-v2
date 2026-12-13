@@ -732,6 +732,7 @@ class T1Presenter(
             brand = null,
             brandMonogram = "會",
             startedLabel = T1Format.started(it.startedAtMs, nowMs),
+            startedToday = T1Format.isToday(it.startedAtMs, nowMs),
             conclusion = it.conclusion,
             pendingOpen = it.pendingOpen,
             pendingAnswered = it.pendingAnswered,
@@ -743,7 +744,7 @@ class T1Presenter(
         )
         return HomeView(
             meetingTitle = meeting?.title,
-            meetingStartLabel = meeting?.startAt?.let { T1Format.clock(it.seconds * 1000) + NO_BREAK_SPACE + "·" + NO_BREAK_SPACE + "現在" },
+            meetingStartLabel = meeting?.startAt?.let { T1Format.upcoming(it.seconds * 1000, nowMs) },
             meetingBrandLabel = null,
             online = ui.online,
             signedIn = ui.signedIn,

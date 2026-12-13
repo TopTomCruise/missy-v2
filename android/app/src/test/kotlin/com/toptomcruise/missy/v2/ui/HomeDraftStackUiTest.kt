@@ -1,6 +1,9 @@
 package com.toptomcruise.missy.v2.ui
 
 import android.app.Application
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.ExperimentalTestApi
@@ -9,7 +12,9 @@ import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTouchInput
@@ -17,6 +22,8 @@ import androidx.compose.ui.test.swipeLeft
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.toptomcruise.missy.v2.PendingAnswerKind
 import com.toptomcruise.missy.v2.TodoActionKind
+import com.toptomcruise.missy.v2.designsystem.MissyColors
+import org.junit.Assert.assertTrue
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -42,6 +49,7 @@ class HomeDraftStackUiTest {
         id: String,
         conclusion: String,
         startedLabel: String = "今天 09:30",
+        startedToday: Boolean = true,
         pending: Int = 0,
         todos: Int = 0,
         letters: Int = 0,
@@ -53,6 +61,7 @@ class HomeDraftStackUiTest {
         brand = null,
         brandMonogram = "會",
         startedLabel = startedLabel,
+        startedToday = startedToday,
         conclusion = conclusion,
         pendingOpen = pending,
         pendingAnswered = 0,
@@ -150,11 +159,86 @@ class HomeDraftStackUiTest {
     }
 
     @Test
+    fun draftCardHasOneActionRowAndNoStandaloneExpandButton() {
+        render(HomeView(drafts = listOf(card("a", "第一場結論"))))
+        // 示意稿只有「稍後｜逐項處理」一列；展開靠卡身。
+        compose.onAllNodes(textContains("展開明細") and hasClickAction()).assertCountEquals(0)
+        compose.onNode(textContains("第一場結論") and hasClickAction() and hasContentDescription("展開明細"))
+            .performScrollTo()
+            .assertIsDisplayed()
+        compose.onNode(textContains("第一場結論") and hasClickAction()).performClick()
+        compose.onNode(hasContentDescription("收起明細") and hasClickAction()).assertExists()
+        compose.onNode(textContains("看全文") and hasClickAction()).performScrollTo().assertIsDisplayed()
+    }
+
+    @Test
     fun moreMenuIsARealMenuAndTargetsTheSameDraft() {
         render(HomeView(drafts = listOf(card("a", "第一場結論"), card("b", "第二場結論"))))
         compose.onAllNodes(hasContentDescription("草稿卡更多動作"))[1].performScrollTo().performClick()
         compose.onNode(textContains("看全文") and hasClickAction()).performClick()
         assertEquals(listOf("openDraftById:b"), actions.calls)
+    }
+
+    @Test
+    fun moreMenuCanExpandTheCard() {
+        render(HomeView(drafts = listOf(card("a", "第一場結論"))))
+        compose.onAllNodes(hasContentDescription("草稿卡更多動作"))[0].performScrollTo().performClick()
+        compose.onNode(textContains("展開明細") and hasClickAction()).performClick()
+        compose.onNode(textContains("看全文") and hasClickAction()).performScrollTo().assertIsDisplayed()
+        compose.onNode(hasContentDescription("收起明細") and hasClickAction()).assertExists()
+    }
+
+    @Test
+    fun draftSectionShowsCountWhenAllAreToday() {
+        render(HomeView(drafts = listOf(card("a", "第一場結論"), card("b", "第二場結論"))))
+        compose.onNode(textContains("今天的草稿（2）")).assertExists()
+    }
+
+    @Test
+    fun draftSectionIsNotCalledTodayWhenAnOlderDraftIsPending() {
+        render(
+            HomeView(
+                drafts = listOf(
+                    card("a", "今天那一場", startedLabel = "今天 09:30"),
+                    card("b", "上週那一場", startedLabel = "12月5日（六）09:30", startedToday = false),
+                ),
+            ),
+        )
+        compose.onNode(textContains("待處理的草稿（2）")).performScrollTo().assertIsDisplayed()
+        compose.onAllNodes(textContains("今天的草稿")).assertCountEquals(0)
+    }
+
+    @Test
+    fun pendingCountUsesEmphasisOnlyWhenItIsNotZero() {
+        render(HomeView(drafts = listOf(card("a", "有待查的", pending = 2))))
+        val node = compose.onNodeWithTag("draft-counts:a", useUnmergedTree = true)
+            .performScrollTo()
+            .fetchSemanticsNode()
+        assertTrue("待查數量要用 highlighter.text", capture(node).any { it == MissyColors.highlighterText.toArgb() })
+    }
+
+    @Test
+    fun zeroPendingCountIsNotEmphasized() {
+        render(HomeView(drafts = listOf(card("a", "沒有待查的", pending = 0, todos = 2))))
+        val node = compose.onNodeWithTag("draft-counts:a", useUnmergedTree = true)
+            .performScrollTo()
+            .fetchSemanticsNode()
+        assertTrue("0 處待查不該用待查色", capture(node).none { it == MissyColors.highlighterText.toArgb() })
+    }
+
+    @Test
+    fun processingCardShowsRealSegmentCountAndLeaveNote() {
+        render(
+            HomeView(
+                processings = listOf(
+                    processing("rec_progress", "正在轉逐字稿", segmentsTotal = 3, segmentsDone = 1),
+                ),
+            ),
+        )
+        compose.onNode(textContains("可以先離開，好了會出現在這裡。")).performScrollTo().assertIsDisplayed()
+        compose.onNode(hasTestTag("processing-progress:rec_progress:0")).assertExists()
+        compose.onNode(hasTestTag("processing-progress:rec_progress:2")).assertExists()
+        compose.onAllNodes(hasTestTag("processing-progress:rec_progress:3")).assertCountEquals(0)
     }
 
     @Test
@@ -217,15 +301,17 @@ class HomeDraftStackUiTest {
         headline: String,
         subline: String = "",
         phase: String = ProcessingPhases.Uploading,
+        segmentsTotal: Int = 5,
+        segmentsDone: Int = 2,
     ) = ProcessingView(
         recordingId = recordingId,
         phase = phase,
         startedLabel = "今天 14:00",
         headline = headline,
         subline = subline,
-        segmentsTotal = 5,
-        segmentsDone = 2,
-        segmentsSaved = 5,
+        segmentsTotal = segmentsTotal,
+        segmentsDone = segmentsDone,
+        segmentsSaved = segmentsTotal,
         failedSegments = emptyList(),
         skippedSegments = emptyList(),
         missingRanges = emptyList(),
@@ -235,6 +321,20 @@ class HomeDraftStackUiTest {
         durationLabel = null,
         transcriptUntilLabel = null,
     )
+
+    private fun capture(node: androidx.compose.ui.semantics.SemanticsNode): List<Int> {
+        val view = compose.activity.window.decorView
+        val bitmap = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
+        compose.runOnUiThread { view.draw(Canvas(bitmap)) }
+        val bounds = node.boundsInRoot
+        val pixels = mutableListOf<Int>()
+        for (x in bounds.left.toInt().coerceAtLeast(0) until bounds.right.toInt().coerceAtMost(view.width)) {
+            for (y in bounds.top.toInt().coerceAtLeast(0) until bounds.bottom.toInt().coerceAtMost(view.height)) {
+                pixels += bitmap.getPixel(x, y)
+            }
+        }
+        return pixels
+    }
 
     /** 設計稿用 U+00A0 綁數字與單位；測試只看人眼文字。 */
     private fun textContains(needle: String): SemanticsMatcher =

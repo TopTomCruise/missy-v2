@@ -132,12 +132,12 @@ private fun homeFixture(id: T1StateId, draft: DraftView?, processing: Processing
         T1StateId.D12 -> meeting.copy(draft = draftCard(draft))
         T1StateId.F1 -> meeting.copy(
             meetingTitle = "晴禾選品門市導入訪談",
-            meetingStartLabel = "09:30${NO_BREAK_SPACE}·${NO_BREAK_SPACE}現在",
+            meetingStartLabel = "09:30${NO_BREAK_SPACE}·${NO_BREAK_SPACE}35${NO_BREAK_SPACE}分鐘後",
             nextSnoozeLabel = "今天 17:00",
         )
         T1StateId.F2 -> meeting.copy(
             meetingTitle = "山霧設計品牌合作討論",
-            meetingStartLabel = "14:00${NO_BREAK_SPACE}·${NO_BREAK_SPACE}現在",
+            meetingStartLabel = "14:00${NO_BREAK_SPACE}·${NO_BREAK_SPACE}10${NO_BREAK_SPACE}分鐘後",
             drafts = listOf(homeDraftCard("draft_a", "今天 09:30", "先以兩家旗艦門市導入，商品主檔由我們遠端協助匯入。", pending = 2, todos = 3, letters = 1)),
             nextSnoozeLabel = "今天 17:00",
         )
@@ -152,7 +152,7 @@ private fun homeFixture(id: T1StateId, draft: DraftView?, processing: Processing
         )
         T1StateId.F4 -> meeting.copy(
             meetingTitle = "泓宇科技季度回顧",
-            meetingStartLabel = "16:30${NO_BREAK_SPACE}·${NO_BREAK_SPACE}現在",
+            meetingStartLabel = "16:30${NO_BREAK_SPACE}·${NO_BREAK_SPACE}1${NO_BREAK_SPACE}小時${NO_BREAK_SPACE}50${NO_BREAK_SPACE}分鐘後",
             processings = listOf(processingFixture(T1StateId.C1)!!.copy(startedLabel = "今天 14:00")),
             drafts = listOf(homeDraftCard("draft_a", "今天 09:30", "先以兩家旗艦門市導入，商品主檔由我們遠端協助匯入。", pending = 2, todos = 3, letters = 1)),
             nextSnoozeLabel = "今天 17:00",
@@ -169,7 +169,7 @@ private fun homeFixture(id: T1StateId, draft: DraftView?, processing: Processing
         )
         T1StateId.F6 -> meeting.copy(
             meetingTitle = "泓宇科技季度回顧",
-            meetingStartLabel = "16:30${NO_BREAK_SPACE}·${NO_BREAK_SPACE}現在",
+            meetingStartLabel = "16:30${NO_BREAK_SPACE}·${NO_BREAK_SPACE}1${NO_BREAK_SPACE}小時${NO_BREAK_SPACE}5${NO_BREAK_SPACE}分鐘後",
             handledToday = listOf(
                 homeDraftCard("draft_done", "今天 09:30", "先以兩家旗艦門市導入，商品主檔由我們遠端協助匯入。", pending = 0, todos = 0, letters = 1, handled = true),
             ),
@@ -190,7 +190,7 @@ private fun homeFixture(id: T1StateId, draft: DraftView?, processing: Processing
         )
         T1StateId.FP -> meeting.copy(
             meetingTitle = "山霧設計品牌合作討論",
-            meetingStartLabel = "14:00${NO_BREAK_SPACE}·${NO_BREAK_SPACE}現在",
+            meetingStartLabel = "14:00${NO_BREAK_SPACE}·${NO_BREAK_SPACE}10${NO_BREAK_SPACE}分鐘後",
             drafts = listOf(homeDraftCard("draft_a", "今天 09:30", "先以兩家旗艦門市導入，商品主檔由我們遠端協助匯入。", pending = 2, todos = 3, letters = 1)),
             nextSnoozeLabel = "今天 17:00",
         )
@@ -207,12 +207,14 @@ private fun homeDraftCard(
     letters: Int,
     handled: Boolean = false,
     brand: String? = null,
+    startedToday: Boolean = true,
 ): DraftCardView = DraftCardView(
     draftId = id,
     recordingId = "rec_$id",
     brand = brand,
     brandMonogram = brand?.take(1) ?: "會",
     startedLabel = startedLabel,
+    startedToday = startedToday,
     conclusion = conclusion,
     pendingOpen = pending,
     pendingAnswered = 0,
