@@ -118,16 +118,19 @@ export const FIXED_DRAFT_PLAN: DraftPlan = {
     {
       questionKey: "budget_owner",
       reason: "原話只說「總部這邊就能簽」，沒有提到是誰",
+      confirmable: true,
       nearest: { startMs: 258000, endMs: 266000, excerpt: "總部這邊就能簽" },
     },
     {
       questionKey: "quant_target",
       reason: "有提到想去化，但沒有說目標數字",
+      confirmable: false,
       nearest: { startMs: 402000, endMs: 409000, excerpt: "希望能省一點人力" },
     },
     {
       questionKey: "decision_process",
       reason: "沒有說明最後由誰簽核",
+      confirmable: false,
     },
   ],
   todos: [

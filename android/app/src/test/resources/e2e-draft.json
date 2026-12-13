@@ -94,7 +94,8 @@
    },
    "status": "PENDING_STATUS_OPEN",
    "revision": "1",
-   "questionKey": "budget_amount"
+   "questionKey": "budget_amount",
+   "confirmable": true
   },
   {
    "workspaceId": "ws_dev_e2e",
@@ -110,7 +111,8 @@
    },
    "status": "PENDING_STATUS_OPEN",
    "revision": "1",
-   "questionKey": "pos_integration"
+   "questionKey": "pos_integration",
+   "confirmable": true
   },
   {
    "workspaceId": "ws_dev_e2e",
@@ -126,7 +128,8 @@
    },
    "status": "PENDING_STATUS_OPEN",
    "revision": "1",
-   "questionKey": "launch_deadline"
+   "questionKey": "launch_deadline",
+   "confirmable": true
   }
  ],
  "todos": [

@@ -36,6 +36,9 @@ message PendingQuestion {
   string brand_fact_id = 7; // 補完後指回那一筆品牌事實；換手機也找得到
   int64 revision = 8; // 回執與 base_revision 對帳用
   string question_key = 9; // 同一題跨場不變（例：budget_owner）；抑制用 brand_id + 這個 key
+  // 產生草稿時由模型標記：連到這題、使用者看到的那一句是完整陳述，按「確認」就能當事實。
+  // 問句、占位字或沒有合適的一句時為 false；缺欄位（舊草稿）也一律 false，只能補答。
+  bool confirmable = 10;
 }
 
 message PendingAnswer {

@@ -363,6 +363,10 @@ DELETE FROM mutation WHERE client_mutation_id = ?;
 noteMutationAttempt:
 UPDATE mutation SET attempts = ?, last_error = ? WHERE client_mutation_id = ?;
 
+-- 前一筆結果出來後，後面等待中的變更要以實際版本重新排隊；只改基底，內容不動。
+rebaseMutation:
+UPDATE mutation SET base_revision = ?, body_json = ? WHERE client_mutation_id = ?;
+
 -- 被伺服器拒絕（4xx 或版本衝突）：保留使用者的輸入與 preimage，等使用者決定重送或放棄。
 rejectMutation:
 UPDATE mutation SET status = ?, last_error = ? WHERE client_mutation_id = ?;

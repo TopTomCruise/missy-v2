@@ -234,6 +234,33 @@ public object PendingQuestionKt {
     public fun clearQuestionKey() {
       _builder.clearQuestionKey()
     }
+
+    /**
+     * ```
+     * 產生草稿時由模型標記：連到這題、使用者看到的那一句是完整陳述，按「確認」就能當事實。
+     * 問句、占位字或沒有合適的一句時為 false；缺欄位（舊草稿）也一律 false，只能補答。
+     * ```
+     *
+     * `bool confirmable = 10 [json_name = "confirmable"];`
+     */
+    public var confirmable: kotlin.Boolean
+      @kotlin.jvm.JvmName("getConfirmable")
+        get() = _builder.confirmable
+      @kotlin.jvm.JvmName("setConfirmable")
+        set(value) {
+        _builder.confirmable = value
+      }
+    /**
+     * ```
+     * 產生草稿時由模型標記：連到這題、使用者看到的那一句是完整陳述，按「確認」就能當事實。
+     * 問句、占位字或沒有合適的一句時為 false；缺欄位（舊草稿）也一律 false，只能補答。
+     * ```
+     *
+     * `bool confirmable = 10 [json_name = "confirmable"];`
+     */
+    public fun clearConfirmable() {
+      _builder.clearConfirmable()
+    }
   }
 }
 @kotlin.jvm.JvmSynthetic

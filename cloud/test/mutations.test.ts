@@ -2,6 +2,7 @@ import { env, runInDurableObject } from "cloudflare:test";
 import { describe, expect, it } from "vitest";
 import { SummarizeFailure } from "../../contract/gen/ts/missy/v2/summarization_pb.js";
 import { createFakeProviders } from "../src/providers/index";
+import { FIXED_DRAFT_PLAN } from "../src/providers/llm";
 import { create } from "@bufbuild/protobuf";
 import { LetterParagraphSchema } from "../../contract/gen/ts/missy/v2/letter_pb.js";
 import { applyBodyEdit } from "../src/workspace-do";
@@ -260,6 +261,50 @@ describe("變更：版本鎖與冪等", () => {
     expect(after.summary.points.some((point) => point.pendingId === pending.pendingId)).toBe(true);
     expect(after.evidence.some((item) => item.pendingId === pending.pendingId)).toBe(true);
     expect(letterOfChannel(after, "EMAIL").paragraphs.some((item) => item.pendingId === pending.pendingId)).toBe(true);
+  });
+
+  it("模型標成不可確認的問句：CONFIRM 被拒、不寫事實，草稿照常保留", async () => {
+    const question = "預算是誰核准的？";
+    const providers = createFakeProviders({
+      llm: {
+        plan: {
+          ...FIXED_DRAFT_PLAN,
+          summary: {
+            ...FIXED_DRAFT_PLAN.summary,
+            points: FIXED_DRAFT_PLAN.summary.points.map((point) =>
+              point.pendingKey === "budget_owner" ? { ...point, text: question } : point,
+            ),
+          },
+          pending: FIXED_DRAFT_PLAN.pending.map((pending) =>
+            pending.questionKey === "budget_owner" ? { ...pending, confirmable: false } : pending,
+          ),
+        },
+      },
+    });
+    const workspace = uniqueWorkspace();
+    const token = await tokenFor(workspace);
+    const app = makeApp({ providers });
+    const draft = await createDraft(app, token, RECORDING);
+    const pending = pendingByKey(draft, "budget_owner");
+    expect(pending.confirmable ?? false).toBe(false);
+    const point = draft.summary.points.find((item) => item.pendingId === pending.pendingId);
+    expect(point?.text).toBe(question);
+
+    const refused = await call<{ error: { code: string } }>(app, "POST", `/v1/pending/${pending.pendingId}/answers`, {
+      token,
+      json: {
+        mutation: mutation(pending.pendingId, workspace, "cm_pending_question", pending.revision),
+        pending_id: pending.pendingId,
+        kind: "PENDING_ANSWER_KIND_CONFIRM",
+        text: question,
+      },
+    });
+    expect(refused.status).toBe(400);
+    expect(refused.body.error.code).toBe("bad_request");
+    const after = await getDraft(app, token, draft.draftId);
+    expect(after.brandFacts ?? []).toEqual([]);
+    expect(pendingByKey(after, "budget_owner").status).toBe("PENDING_STATUS_OPEN");
+    expect(after.summary.points.find((item) => item.pendingId === pending.pendingId)?.text).toBe(question);
   });
 
   it("「這場沒談到」不建事實也不抑制；「不用再問」只抑制同品牌同題", async () => {

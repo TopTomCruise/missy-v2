@@ -9,7 +9,7 @@ import { uniqueWorkspace } from "./support";
  * 先把表全刪、回到 v1 的形狀，塞一列舊資料，再跑最新遷移確認資料升級而不是被重建。
  */
 describe("WorkspaceDO 結構遷移", () => {
-  it("v1 → 最新版會補上 ownership_json 與記住的詞表，並保留舊資料", async () => {
+  it("v1 → 最新版會補上 ownership_json、confirmable、reminder_title 與記住的詞表，並保留舊資料", async () => {
     const workspace = uniqueWorkspace();
     const stub = env.WORKSPACE.get(env.WORKSPACE.idFromName(workspace));
 
@@ -36,7 +36,7 @@ describe("WorkspaceDO 結構遷移", () => {
         "[]",
         "[]",
       );
-      // v1 的 todo 沒有 reminder_title；升級後舊待辦要留空，不能被重建或清掉。
+      // v1 的 todo 沒有 reminder_title、pending 沒有 confirmable；升級後都要有安全的預設值。
       sql.exec(
         `INSERT INTO todo (todo_id, draft_id, text, due_state, due_at, due_date, due_source, state, snoozed_until,
                            accepts_input, quick_replies_json, source_ref_json, removal_reason, revision)
@@ -56,6 +56,16 @@ describe("WorkspaceDO 結構遷移", () => {
         null,
         1,
       );
+      sql.exec(
+        `INSERT INTO pending (pending_id, draft_id, question_key, reason, status, brand_fact_id, nearest_source_ref_json, revision)
+         VALUES (?, ?, ?, ?, ?, NULL, NULL, ?)`,
+        "pending_old",
+        "draft_old",
+        "budget_owner",
+        "舊版的待查",
+        1,
+        1,
+      );
 
       const atLatest = migrate(sql);
       const row = sql.exec("SELECT subject, revision, ownership_json FROM letter WHERE letter_id = ?", "letter_old_email").one() as {
@@ -68,10 +78,13 @@ describe("WorkspaceDO 結構遷移", () => {
         state: number;
         reminder_title: string;
       };
+      const pendingRow = sql
+        .exec("SELECT reason, revision, confirmable FROM pending WHERE pending_id = ?", "pending_old")
+        .one() as { reason: string; revision: number; confirmable: number };
       const cleanupTable = sql.exec("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'pending_cleanup'").toArray();
       // 「記住的詞」只存在手機：雲端不該有這張表。
       const termTable = sql.exec("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'remembered_term'").toArray();
-      return { atV1, atLatest, row, todo, cleanupTable, termTable };
+      return { atV1, atLatest, row, todo, pendingRow, cleanupTable, termTable };
     });
 
     expect(result.atV1).toBe(1);
@@ -80,9 +93,13 @@ describe("WorkspaceDO 結構遷移", () => {
     expect(result.row.revision).toBe(3);
     expect(result.row.ownership_json).toBe("[]");
     expect(result.todo).toEqual({ text: "舊待辦", state: 2, reminder_title: "" });
+    expect(result.pendingRow.reason).toBe("舊版的待查");
+    expect(result.pendingRow.revision).toBe(1);
+    // 舊草稿沒有語意旗標：一律不可確認，只能補答。
+    expect(result.pendingRow.confirmable).toBe(0);
     expect(result.cleanupTable.length).toBe(1);
     expect(result.termTable.length).toBe(0);
-    expect(migrationVersions()).toEqual([1, 2, 3, 4]);
+    expect(migrationVersions()).toEqual([1, 2, 3, 4, 5]);
   });
 
   it("重跑遷移是冪等的（不會重複建表或掉版本）", async () => {

@@ -208,6 +208,25 @@ describe("會後草稿協定：逐項收與行號查表", () => {
     expect(result.plan?.todos[2]?.text).toBe("不存在的日期");
   });
 
+  it("confirmable 只認 true；缺欄位或標 false 的題目只能補答", () => {
+    const result = materializeDraftPlan(
+      draft({
+        pending: [
+          { key: "statement", reason: "有完整陳述", confirmable: true },
+          { key: "question", reason: "那一句是問句", confirmable: false },
+          { key: "legacy", reason: "舊模型沒給欄位" },
+        ],
+      }),
+      LINES,
+      "Asia/Taipei",
+    );
+    expect(result?.pending.map((item) => [item.questionKey, item.confirmable])).toEqual([
+      ["statement", true],
+      ["question", false],
+      ["legacy", false],
+    ]);
+  });
+
   it("未知的 pendingKey 只丟連結，重點文字保留", () => {
     const result = materializeDraftPlanWithDiagnostics(
       draft({

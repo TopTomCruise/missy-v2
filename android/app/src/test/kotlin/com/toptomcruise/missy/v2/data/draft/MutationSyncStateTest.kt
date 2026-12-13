@@ -381,6 +381,22 @@ class MutationSyncStateTest {
     }
 
     @Test
+    fun `被拒絕的改期原文，不會被後來的稍後成功清掉`() = runBlocking {
+        cloud.rejectNext = true
+        editor.todoAction(TODO_ID, TodoActionKind.TODO_ACTION_KIND_REPLY, replyText = "這週五前")
+        sender.flush()
+        assertEquals(MutationSyncState.REJECTED, MutationSync.of(vault.mutationsForEntity(TODO_ID)).state)
+        assertEquals("這週五前", MutationSync.of(vault.mutationsForEntity(TODO_ID)).replyText)
+
+        // 稍後是另一個意圖；它成功送達只代表狀態同步，不取代還沒處理的期限回覆。
+        clock.now += 1_000
+        editor.todoAction(TODO_ID, TodoActionKind.TODO_ACTION_KIND_SNOOZE, clock.now + 60_000)
+        clock.now += 5_000
+        assertEquals(1, sender.flush().sent)
+        assertEquals("這週五前", MutationSync.of(vault.mutationsForEntity(TODO_ID)).replyText)
+    }
+
+    @Test
     fun `額度用完是被拒絕的一種可顯示原因`() {
         assertEquals(MutationRejection.QUOTA, MutationRejection.of("quota_exceeded"))
     }

@@ -39,6 +39,11 @@ describe("會後草稿", () => {
     expect(draft.summary.conclusion.length).toBeGreaterThan(0);
     expect(draft.pending.map((item) => item.questionKey).sort()).toEqual(["budget_owner", "decision_process", "quant_target"]);
     expect(draft.pending.every((item) => item.status === "PENDING_STATUS_OPEN")).toBe(true);
+    // 模型標的可確認旗標要原樣帶給手機：陳述 true，問句／占位 false。
+    expect(pendingByKey(draft, "budget_owner").confirmable).toBe(true);
+    // proto3 JSON 會省略預設值 false；手機讀不到就是 false。
+    expect(pendingByKey(draft, "quant_target").confirmable ?? false).toBe(false);
+    expect(pendingByKey(draft, "decision_process").confirmable ?? false).toBe(false);
     expect(draft.todos.length).toBe(2);
     expect(draft.letters.map((letter) => letter.channel).sort()).toEqual(["LETTER_CHANNEL_EMAIL", "LETTER_CHANNEL_LINE"]);
     expect(draft.evidence.map((item) => item.facetKey).sort()).toEqual(["E", "M"]);
