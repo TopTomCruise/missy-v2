@@ -528,7 +528,7 @@ textarea.inline-in.line-edit { min-height: 120px; max-height: calc(15px * var(--
 .due-past svg.i { width: 18px; height: 18px; margin-top: 2px; flex: none; color: var(--icon-muted); }
 .done-card { background: var(--done-tint); border-radius: 20px; padding: 16px; display: grid; gap: 10px; }
 
-/* ---------- 首頁多場草稿（本輪新增，甲／乙兩版；既有狀態不動） ---------- */
+/* ---------- 首頁多場草稿（本輪新增，甲版；既有狀態不動） ---------- */
 .b1 { background: #F6E9DC; color: #8A5426; }
 .b3 { background: #F5E3DF; color: #9A3F2E; }
 .mono.dash { background: var(--raised); border: 1.5px dashed var(--border-ui); color: var(--mut); font-weight: 700; }
@@ -589,15 +589,14 @@ textarea.inline-in.line-edit { min-height: 120px; max-height: calc(15px * var(--
 <body>
 <div class="page">
   <header class="page-head">
-    <h1>Missy V2 · T1 會後草稿 — 使用流程互動示意稿（修訂五・加上首頁多場草稿甲／乙兩版）</h1>
-    <p class="honest"><b>這是給 Tom 確認流程的示意稿，不是 App。</b>資料全是虛構（晴禾選品 <span class="nw">qinghe.example</span>）；不會真的收音、上傳或寄信。手機外面的按鈕是模擬事件，不屬於 App 畫面。卡片可以真的用滑鼠或手指拖曳：右滑、左滑、滑一半停住、長按 400ms。寄出流程畫到核對、寄出中、已寄出、寄送結果待查，真正寄送在 T3 實作。T1 不含會中即時提詞（T2）。本輪新增逐字稿校正：點任一句直接改整句、黃色虛線的可能聽錯詞就地改、記住的詞、改講者與全場改名。本輪再加期限提醒：每個期限當天早上各提醒一次，改了期限，新期限當天早上再提醒一次；沒改、沒處理就不再響。改期限在卡片裡原地做，送出中、看不懂、沒網路都保留你打的字；按鈕收成一列，稍後只回到首頁、不另外通知。<b>最後一輪新增首頁多場草稿兩版</b>：同一組今天三場資料，甲版錄音卡固定最上面、每場草稿一張往下排；乙版一次只放一張、左滑或「稍後」換下一張，錄音在右上「待錄」。用工具列的「多場草稿版本」切甲／乙，狀態清單最後兩組 F／O 就是這七個狀態。</p>
+    <h1>Missy V2 · T1 會後草稿 — 使用流程互動示意稿（修訂六・首頁多場草稿定案甲版）</h1>
+    <p class="honest"><b>這是給 Tom 確認流程的示意稿，不是 App。</b>資料全是虛構（晴禾選品 <span class="nw">qinghe.example</span>）；不會真的收音、上傳或寄信。手機外面的按鈕是模擬事件，不屬於 App 畫面。卡片可以真的用滑鼠或手指拖曳：右滑、左滑、滑一半停住、長按 400ms。寄出流程畫到核對、寄出中、已寄出、寄送結果待查，真正寄送在 T3 實作。T1 不含會中即時提詞（T2）。本輪新增逐字稿校正：點任一句直接改整句、黃色虛線的可能聽錯詞就地改、記住的詞、改講者與全場改名。本輪再加期限提醒：每個期限當天早上各提醒一次，改了期限，新期限當天早上再提醒一次；沒改、沒處理就不再響。改期限在卡片裡原地做，送出中、看不懂、沒網路都保留你打的字；按鈕收成一列，稍後只回到首頁、不另外通知。<b>最後一輪新增首頁多場草稿（定案甲版）</b>：同一組今天三場資料，錄音卡固定最上面、每場草稿一張往下排。狀態清單最後一組 F1–F7 就是這七個狀態，FP 是逐項處理。</p>
     <div class="flow-rail" id="flowRail"></div>
   </header>
 
   <div class="ctrl" role="toolbar" aria-label="示意稿控制">
     <label>寬度 <span class="seg" id="segW"><button data-w="412">412（Pixel 7）</button></span></label>
     <label>字級 <span class="seg" id="segK"><button data-k="1">100%</button><button data-k="1.3">130%</button></span></label>
-    <label>多場草稿版本 <span class="seg" id="segV"><button data-v="F">甲</button><button data-v="O">乙</button></span></label>
     <label>狀態 <select id="jump" aria-label="跳到狀態"></select></label>
     <button class="mbtn" id="btnRestart">從頭走一次</button>
     <label><input type="checkbox" id="chkRm"> 減少動態效果</label>
@@ -690,52 +689,47 @@ textarea.inline-in.line-edit { min-height: 120px; max-height: calc(15px * var(--
         </ul>
       </details>
       <details class="panel">
-        <summary>首頁多場草稿：兩版規則、主動作與手勢（本輪新增）</summary>
-        <h3>兩版的差別</h3>
+        <summary>首頁多場草稿：規則、主動作與手勢（本輪新增・定案甲版）</summary>
+        <h3>甲版規則</h3>
         <ul class="qlist">
           <li><b>同一組資料（今天三場）</b>：09:30 晴禾選品 門市導入訪談（草稿 6 項）；14:00 品牌合作討論（還沒選品牌，草稿 4 項）；16:30 泓宇科技 季度回顧（下一場，錄完會有 3 項草稿）。</li>
           <li><b>甲版（F）</b>：錄音卡永遠是草稿清單最上面那一張，每場草稿一張往下排，處理完就收掉。看你今天有幾場、每一場是什麼，一眼看到底；要錄音永遠在同一頁的同一顆。</li>
-          <li><b>乙版（O）</b>：一次只放一張草稿，左滑或按「稍後」換下一張，後面露出卡疊與「還有 N 張」；錄音縮到右上角 48dp 的「待錄」。畫面乾淨，但今天有幾場只能靠「還有 N 張」與左上那句。卡片槽是草稿、而且沒有錄音在跑時，右上「待錄」就是錄音入口，點一下直接開始；錄音中或中斷時，右上只當狀態，入口在錄音卡或上方那條 strip，避免同一畫面出現兩個一樣的入口。</li>
         </ul>
         <h3>同一畫面只有一個最主要的動作</h3>
         <ul class="qlist">
           <li><b>甲版：錄音</b>（紅實心）。理由：錄音有時間窗，會議開始沒按就沒了；草稿沒有期限，晚一點處理還在。所以草稿卡的「逐項處理」是 48dp 大字外框，不是實心。</li>
-          <li><b>乙版：眼前這張卡</b>（逐項處理，墨色實心）。理由：乙版刻意把「現在唯一要處理的事」放到眼前；錄音縮成右上「待錄」但仍是一步可達。例外：正在錄音、上一場中斷，或下一場 10 分鐘內，錄音卡會是卡片槽的主角，實心回到錄音／接著錄。</li>
-          <li>兩版都不會出現兩顆實心：錄音中就不能開第二場，暫停／中斷也只能「接著錄」或「用這段整理」。</li>
+          <li>同一個畫面不會出現兩顆實心：錄音中就不能開第二場，暫停／中斷也只能「接著錄」或「用這段整理」。</li>
         </ul>
         <h3>手勢（新卡片；每個手勢都有同義按鈕）</h3>
         <div class="tscroll"><table class="slist gtable">
           <thead><tr><th>哪張卡</th><th>手勢</th><th>做什麼</th><th>按鈕替代入口</th></tr></thead>
           <tbody>
-            <tr><td>草稿卡（甲、乙）</td><td>點卡身</td><td>原地往下長 200ms：待查 N／待辦 N／信稿 1，未選品牌多一列「選品牌」</td><td>卡身本身就是按鈕</td></tr>
-            <tr><td></td><td>左滑（拖過 40% 或快甩）</td><td>稍後：卡飛出 260ms，下一張升起；底部 4 秒「復原」；寫出回來時間</td><td>「稍後」</td></tr>
+            <tr><td>草稿卡（甲）</td><td>點卡身</td><td>原地往下長 200ms：待查 N／待辦 N／信稿 1</td><td>卡身本身就是按鈕</td></tr>
+            <tr><td></td><td>左滑（拖過 40% 或快甩）</td><td>稍後：卡飛出 260ms，底部 4 秒「復原」；寫出回來時間</td><td>「稍後」</td></tr>
             <tr><td></td><td>右滑</td><td>不提供。合併草稿卡沒有整組同意（DESIGN §5.2）；拖右邊會彈回</td><td>「逐項處理」逐件處理</td></tr>
             <tr><td></td><td>拖一半</td><td>停在 128dp，露出「稍後 · 今天 17:00」，點了才執行</td><td>同上</td></tr>
-            <tr><td>錄音卡（甲固定／乙卡片槽）</td><td>點</td><td>開始錄音、回到錄音、接著錄；停止後才開始轉逐字稿</td><td>同一顆膠囊</td></tr>
-            <tr><td>乙版卡片槽</td><td>左滑</td><td>換下一張（＝稍後這張）</td><td>「稍後」</td></tr>
+            <tr><td>錄音卡（甲固定）</td><td>點</td><td>開始錄音、回到錄音、接著錄；停止後才開始轉逐字稿</td><td>同一顆膠囊</td></tr>
           </tbody>
         </table></div>
         <h3>怎麼走到每個狀態</h3>
         <ul class="qlist">
-          <li>工具列「多場草稿版本」切甲／乙，會停在同一號狀態（例如 F3 ↔ O3）。狀態清單最後兩組 F1–F7、O1–O7 就是七個狀態，FP／OP 是逐項處理。</li>
-          <li>1 什麼都沒有：F1／O1。錄音卡按「開始錄音」→ 同頁錄音中；按「不在行事曆上？現在錄一場」→ 未排定的會議。</li>
-          <li>2 一張草稿＋下一場 10 分鐘後：F2／O2。點草稿卡展開；「逐項處理」→ FP／OP；「稍後」或左滑 → 卡收進稍後，4 秒可復原；乙版會換下一張。</li>
-          <li>3 兩張草稿、沒有排定會議：F3／O3。乙版左滑換到 14:00 未選品牌那張，再左滑回到錄音卡；甲版兩張都看得到。</li>
-          <li>4 一場轉逐字稿＋一張草稿：F4／O4。側欄「轉好了，開始整理」→「整理好了，草稿出現」；「某一段轉不出來」→ 重試這段／略過這段；「斷網」→ 等網路。</li>
-          <li>5 錄音中＋草稿：F5／O5。「停止」→ 轉逐字稿（F4／O4）；「回到錄音」→ 既有 B1，側欄「回到首頁（錄音中）」可回來。</li>
-          <li>6 處理完一場：F6／O6。可從 FP／OP 走完 6 件後回首頁，或側欄「把最上面那張草稿拿去逐項處理」再走完。卡片收掉，只留一列收據。</li>
-          <li>7 上一場中斷＋草稿：F7／O7。「接著錄」或「用這段整理」；乙版點下方「還有 1 張草稿」切到草稿卡。</li>
+          <li>狀態清單最後一組 F1–F7 就是七個狀態，FP 是逐項處理。</li>
+          <li>1 什麼都沒有：F1。錄音卡按「開始錄音」→ 同頁錄音中；按「不在行事曆上？現在錄一場」→ 未排定的會議。</li>
+          <li>2 一張草稿＋下一場 10 分鐘後：F2。點草稿卡展開；「逐項處理」→ FP；「稍後」或左滑 → 卡收進稍後，4 秒可復原。</li>
+          <li>3 兩張草稿、沒有排定會議：F3。兩張都看得到，各自展開或逐項處理。</li>
+          <li>4 一場轉逐字稿＋一張草稿：F4。側欄「轉好了，開始整理」→「整理好了，草稿出現」；「某一段轉不出來」→ 重試這段／略過這段；「斷網」→ 等網路。</li>
+          <li>5 錄音中＋草稿：F5。「停止」→ 轉逐字稿（F4）；「回到錄音」→ 既有 B1，側欄「回到首頁（錄音中）」可回來。</li>
+          <li>6 處理完一場：F6。可從 FP 走完 6 件後回首頁，或側欄「把最上面那張草稿拿去逐項處理」再走完。卡片收掉，只留一列收據。</li>
+          <li>7 上一場中斷＋草稿：F7。「接著錄」或「用這段整理」。</li>
         </ul>
         <h3>設計決定與理由</h3>
         <ul class="qlist">
           <li><b>多場怎麼分得出</b>：每張草稿卡都帶會議時間與會議名，未選品牌用虛線 ? 與「未選品牌」，不靠品牌色也能分；選了品牌才長出品牌字標。</li>
-          <li><b>「開始錄音」不再消失</b>：甲版把它固定成清單第一張，乙版固定在右上待錄；兩版都能在首頁一步開始。錄音中與中斷時，錄音卡取代它，不另外長第二顆。</li>
+          <li><b>「開始錄音」不再消失</b>：把它固定成清單第一張，首頁一步開始。錄音中與中斷時，錄音卡取代它，不另外長第二顆。</li>
           <li><b>「稍後」是延後，不是刪掉</b>：卡片先收起，底部 4 秒復原，並寫出今天 17:00 再出現；首頁不會假裝沒有這張。</li>
           <li><b>轉逐字稿／整理不給假進度</b>：只寫第 N／5 段與「可以先離開」，不猜幾分鐘；失敗只給重試與略過，離線說等網路，不假裝完成。</li>
-          <li><b>乙版錄音中的草稿只留一行</b>：錄音是當下的事，草稿縮成「還有 2 張草稿」；點開仍可看，錄音 strip 留在上面，不會誤以為錄音停了。</li>
-          <li><b>左滑稍後的邊界</b>：DESIGN §5.2 禁止合併卡外層「整組滑動／整組同意」。這裡的左滑沒有同意或處理任何一項，只把整張卡延後，且與「稍後」按鈕同義；右滑不提供。若 Tom 認為連稍後都不該用手勢，甲版可直接拿掉左滑，按鈕仍在。</li>
-          <li><b>推薦甲版</b>：Tom 一天多場，問題是「看不到今天有幾場、錄音入口會消失」。甲版用一張清單同時回答這兩個問題，錄音永遠同一位置；乙版畫面漂亮但把待處理數量藏成「還有 N 張」，而且「稍後」會把草稿移出視線，對多場的一天更容易漏。乙版適合「一次只想看一件事」的人。</li>
-          <li><span class="tbd">待 Tom 確認</span>：甲版最多幾張草稿要開始收成「還有 N 張」；乙版「稍後」的實際時間（目前今天 17:00）；頂欄「待錄」在乙版直接開始錄音、不先確認，可不可以；未選品牌的草稿要不要在整理時就自動帶入日曆上的客戶名。</li>
+          <li><b>左滑稍後的邊界</b>：DESIGN §5.2 禁止合併卡外層「整組滑動／整組同意」。這裡的左滑沒有同意或處理任何一項，只把整張卡延後，且與「稍後」按鈕同義；右滑不提供。</li>
+          <li><span class="tbd">待 Tom 確認</span>：甲版最多幾張草稿要開始收成「還有 N 張」；整張草稿的「稍後」實際時間（目前今天 17:00）；未選品牌的草稿要不要在整理時就自動帶入日曆上的客戶名。</li>
           <li><b>沒做到</b>：不是真的上傳、轉寫或寄信；上傳與轉寫在示意稿合成「第 N／5 段」這一段，真正的上傳進度留給 T1 實作；品牌選擇只有三個示意選項；草稿內容沿用 T1 既有的晴禾資料與本輪新增的兩場示意；沒有做跨裝置同步與衝突。</li>
         </ul>
       </details>
@@ -931,7 +925,7 @@ const MAIL0 = {
 const LINE0 = '林經理您好，謝謝今天撥空。我們先從兩家旗艦店開始，週一收到 POS 欄位範例後我會整理對照表給您，下週三（12月16日）14:00 再對欄位。';
 
 /* ======================= 狀態定義（同時驅動「狀態清單」） ======================= */
-const G = { A: '開始前', B: '收音中', C: '散會後處理', D: '草稿與待查', T: '待辦卡與手勢', W: '信稿與寄出', R: '逐字稿校正', E: '保存期限', N: '期限提醒', F: '首頁多場・甲版（錄音卡固定）', O: '首頁多場・乙版（一次一張）' };
+const G = { A: '開始前', B: '收音中', C: '散會後處理', D: '草稿與待查', T: '待辦卡與手勢', W: '信稿與寄出', R: '逐字稿校正', E: '保存期限', N: '期限提醒', F: '首頁多場・甲版（錄音卡固定）' };
 const ST = (id, g, name, step, enter, exit, shows, data) => ({ id, g, name, step, enter, exit, shows, data });
 const STATES = [
   ST('A1', 'A', '首頁・下一場可以錄', 0, '打開 App，行事曆有正在進行或 10 分鐘內開始的業務會議。', '按「開始錄音」→ A2（第一次）或 B1。',
@@ -1084,7 +1078,7 @@ const STATES = [
   ST('N12', 'N', '隔天還沒處理', 5, '12月15日（二）早上，昨天到期的待辦還沒完成。', '完成 → 原地完成；改期限 → 原地改；移除 → 原地移除；稍後 → 今天晚一點再出現在首頁，不另外通知。', '待辦卡標「昨天到期」；一句「今天不會再提醒」；沒有紅字、沒有倒數、沒有第二次通知。一次只放一張，處理完再換下一張；按鈕一列。', '本機：reminderFiredAt=12月14日；沒改期限、沒處理就不再發；改了期限，新期限當天早上再提醒一次。'),
   ST('N13', 'N', '首頁・今天到期（通知已開）', 5, '打開 App；今天有到期的事。', '點一列 → N3。', '首頁「今天到期」3 件清單，沒有權限提示；清單底下沒有灰色骨架。', '本機：localReminder + todayDue list。'),
 
-  /* ===== 本輪新增：首頁多場草稿（甲版 F／乙版 O；兩版共用同一組今天三場資料） ===== */
+  /* ===== 本輪新增：首頁多場草稿（甲版 F；今天三場資料） ===== */
   ST('F1', 'F', '甲・只有錄音入口', -1, '08:55，今天三場還沒開始，沒有任何草稿。', '「開始錄音」→ 同一頁的錄音卡變錄音中；「不在行事曆上？現在錄一場」→ 錄一場未排定的。',
     '只有一張錄音卡：下一場 09:30 晴禾選品門市導入訪談、開始錄音；下方一句「今天還沒有草稿」。頂欄「待錄」只是狀態。',
     '雲端：nextMeeting、今日會議清單、draft[]。本機：麥克風權限、是否看過錄音告知。'),
@@ -1110,30 +1104,6 @@ const STATES = [
     '全螢幕逐件翻：頂部 6 段進度、第 N／6 件；每件一張卡（待查可確認、待辦可加入、信稿核對寄出）；示意稿不真的送出。',
     '同 F2；每件動作帶 clientMutationId。'),
 
-  ST('O1', 'O', '乙・只有錄音入口', -1, '08:55，今天三場還沒開始，沒有任何草稿。', '卡片「開始錄音」→ 錄音中；右上「待錄」也是一步開始錄音。',
-    '卡片槽只有一張錄音卡（下一場 09:30、開始錄音、不在行事曆上也能錄）；右上待錄只當狀態，卡片本身是唯一的錄音入口。',
-    '同 F1。'),
-  ST('O2', 'O', '乙・一張草稿＋下一場 10 分鐘後', -1, '13:50，09:30 草稿好了，下一場 14:00 剩 10 分鐘。', '「逐項處理」→ OP，處理完卡片收掉（結果同 O6）；「稍後」或左滑 → 下一張（沒了只剩錄音卡）；右上「待錄」→ 直接開始錄音。',
-    '一次只放 09:30 晴禾選品草稿（實心逐項處理）；卡右上寫真實「還有 N 張」；左上待錄 chip 是錄音入口；一句話寫下一場 10 分鐘後。',
-    '同 F2；queue 的前後順序由 drafts 排序決定。'),
-  ST('O3', 'O', '乙・兩張草稿，沒有排定會議', -1, '15:20，兩場草稿都在，16:30 取消。', '左滑或「稍後」→ 14:00 未選品牌那張；再稍後 → 錄音卡；4 秒內可復原。',
-    '只放第一張，後面露出 stack.1／stack.2 兩層與「還有 1 張」；稍後後換成 14:00 未選品牌（虛線 ?、時間、會議名），一眼分得出。',
-    '同 F3。'),
-  ST('O4', 'O', '乙・一場轉逐字稿＋一張草稿', -1, '14:40，14:00 在轉第 2／5 段；09:30 草稿還在；下一場 16:30。', '「逐項處理」→ OP；右上「待錄」→ 先錄新的一場；轉好後 14:00 草稿排進佇列。',
-    '上面一條處理中 strip（Missy 想、第 2／5 段、失敗可重試、離線可用網路），下面一張 09:30 草稿（實心逐項處理）。',
-    '同 F4。'),
-  ST('O5', 'O', '乙・錄音中＋兩張草稿', -1, '16:42，正在錄 16:30 泓宇科技；兩張草稿都在。', '錄音卡「回到錄音」→ B1；「停止」→ 處理 strip；錄音中不能開第二場。',
-    '卡片槽換成錄音卡（紅實心回到錄音、停止）；兩張草稿只收成一行「還有 2 張草稿」，點開才變成草稿卡，錄音 strip 留在上面。右上錄音中只當狀態。',
-    '同 F5。'),
-  ST('O6', 'O', '乙・處理完一場，卡片收掉', -1, '15:25，09:30 處理完；14:00 草稿還在；下一場 16:30 泓宇科技。', '14:00 照常處理；右上「待錄」隨時可按。',
-    '09:30 只剩一列收據；卡片槽是 14:00 草稿（實心逐項處理）；待錄 chip 在右上；錄音入口沒消失。',
-    '同 F6。'),
-  ST('O7', 'O', '乙・上一場中斷＋一張草稿', -1, '15:05，14:00 在 14:32 中斷；09:30 草稿還在。', '「接著錄」→ 錄音中；「用這段整理」→ 處理；下方「還有 1 張草稿」→ 切到草稿卡（中斷 strip 留在上面）。',
-    '卡片槽是中斷卡（接著錄紅實心、用這段整理外框）；下方一行 09:30 草稿；切過去後中斷變成上方 strip。',
-    '同 F7。'),
-  ST('OP', 'O', '乙・逐項處理一張草稿', -1, '在草稿卡按「逐項處理」。', '全部處理完 → 回首頁（O6，卡片收掉）；✕ → 回原狀態。',
-    '同 FP；乙版背後的佇列不動，處理完只收掉那一張，下一張仍在。',
-    '同 F2。'),
 ];
 const STEPS = ['前景收音', '每 10 分鐘一段加密存手機', '片段加密送雲端轉逐字稿', '本機正式逐字稿', '雲端整理', '可編輯草稿'];
 
@@ -1247,23 +1217,17 @@ function preset(id) {
     if (id === 'N11') S.duePermission = false;
     if (id === 'N12') { S.dueDay = 'next'; S.dueExpanded = false; }
   }
-  if (id.startsWith('F') || id.startsWith('O')) hsPreset(id);
+  if (id.startsWith('F')) hsPreset(id);
 }
 
 /* ======================= 共用畫面片段 ======================= */
-const sbar = () => (S.id.startsWith('F') || S.id.startsWith('O'))
+const sbar = () => S.id.startsWith('F')
   ? `<div class="sbar"><span class="tnum">${HS ? HS.clock : '14:50'}</span><span>${S.offline ? '離線' : '82%'}</span></div>`
   : `<div class="sbar"><span>${S.id === 'N10' ? '07:32' : S.id.startsWith('N') ? '07:30' : S.id.startsWith('B') ? '14:48' : '14:50'}</span><span>${S.offline ? '離線' : '82%'}</span></div>`;
 const recChip = () => {
-  /* 首頁多場草稿：甲版是狀態（DESIGN 頂欄狀態 chip），乙版是錄音入口（Tom 指定右上「待錄」）。 */
-  if (S.id.startsWith('F') || S.id.startsWith('O')) {
+  /* 首頁多場草稿甲版：頂欄「錄音中／待錄」只當狀態。 */
+  if (S.id.startsWith('F')) {
     const rec = !!(HS && HS.rec && HS.rec.mode === 'rec');
-    const slotRec = !HS || !HS.slot || !HS.slot.startsWith('draft:');
-    if (S.id.startsWith('O')) {
-      if (rec) return '<span class="status-chip" role="status" aria-label="錄音中"><span class="chip-pill"><span class="status-dot rec"></span>錄音中</span></span>';
-      if (!slotRec) return '<button class="status-chip" data-act="hdStart" aria-label="待錄，開始錄音"><span class="chip-pill"><span class="status-dot armed"></span>待錄</span></button>';
-      return '<span class="status-chip" role="status" aria-label="待錄"><span class="chip-pill"><span class="status-dot armed"></span>待錄</span></span>';
-    }
     return rec
       ? '<span class="status-chip" role="status" aria-label="錄音中"><span class="chip-pill"><span class="status-dot rec"></span>錄音中</span></span>'
       : '<span class="status-chip" role="status" aria-label="待錄"><span class="chip-pill"><span class="status-dot armed"></span>待錄</span></span>';
@@ -1274,7 +1238,7 @@ const recChip = () => {
 };
 const bnav = () => `<nav class="bnav" aria-label="主要導覽">
   <button class="bnav-tab on" data-go="A1"><span class="np">${I.go}</span>下一步</button>
-  <button class="missy-nav-btn" aria-label="Missy">${missySvg(40, 'IDLE')}${['D0', 'D1', 'D1X', 'D1P'].includes(S.id) || ((S.id.startsWith('F') || S.id.startsWith('O')) && HS && HS.drafts.length) ? '<span class="corner-dot" aria-hidden="true"></span>' : ''}</button>
+  <button class="missy-nav-btn" aria-label="Missy">${missySvg(40, 'IDLE')}${['D0', 'D1', 'D1X', 'D1P'].includes(S.id) || (S.id.startsWith('F') && HS && HS.drafts.length) ? '<span class="corner-dot" aria-hidden="true"></span>' : ''}</button>
   <button class="bnav-tab"><span class="np">${I.brands}</span>品牌</button></nav>`;
 const sheet = (title, body, closeGo) => `<div class="sheet-scrim" data-go="${closeGo}"></div>
   <div class="missy-sheet sheet-in" role="dialog" aria-label="${esc(title)}"><div class="sheet-handle"></div>
@@ -2295,9 +2259,9 @@ function pagerView() {
 /* ======================= 路由 ======================= */
 const HOME_IDS = ['B4', 'C8', 'D0', 'D1', 'D1X', 'D1P'];
 const VIEW = id => {
-  if (id.startsWith('F') || id.startsWith('O')) {
-    if (id === 'FP' || id === 'OP') return hdPagerScreen;
-    return id.startsWith('F') ? homePinScreen : homeOneScreen;
+  if (id.startsWith('F')) {
+    if (id === 'FP') return hdPagerScreen;
+    return homePinScreen;
   }
   if (id.startsWith('N')) {
     if (['N0', 'N1', 'N2'].includes(id)) return lockScreen;
@@ -3056,12 +3020,11 @@ const SIMS = [
   ['逐字稿過 30 天', () => { S.sheet = 'E3'; S.id = 'E3'; render(); }, () => S.id === 'E1' || S.id === 'E2'],
   ['換一支手機看', () => { S.sheet = 'E4'; S.id = 'E4'; render(); }, () => S.id.startsWith('E')],
 ];
-/* ======================= 首頁多場草稿（本輪新增：甲／乙兩版；既有狀態不動） =======================
+/* ======================= 首頁多場草稿（本輪新增：定案甲版；既有狀態不動） =======================
    問題：首頁一次只顯示一種卡。錄完第一場後「開始錄音」消失，處理完也不回來；
    錄第二場，第一場的草稿從首頁消失。Tom 一天開好幾場會議。
    甲 F1–F7：錄音卡固定在草稿清單最上面，每場草稿一張往下排，處理完收掉。
-   乙 O1–O7：一次只放一張草稿，左滑或「稍後」換下一張（後面露出卡疊）；錄音在右上「待錄」。
-   兩版共用同一組資料：今天三場（09:30 晴禾選品、14:00 山霧設計・未選品牌、16:30 泓宇科技）。
+   今天三場：09:30 晴禾選品、14:00 山霧設計・未選品牌、16:30 泓宇科技。
    ============================================================================================= */
 const HBRAND = { '晴禾選品': ['晴', 'b2'], '山霧設計': ['山', 'b1'], '泓宇科技': ['泓', 'b3'] };
 const HB = {
@@ -3107,8 +3070,7 @@ const HB = {
 };
 let HS = null;
 let hdSnackTimer = null;
-const hdInGroup = () => !!(S.id && (S.id.startsWith('F') || S.id.startsWith('O')));
-const hdVer = id => (id || S.id).startsWith('O') ? 'O' : 'F';
+const hdInGroup = () => !!(S.id && S.id.startsWith('F'));
 const hdN = d => ({
   p: d.items.filter(i => i.k === '待查').length,
   t: d.items.filter(i => i.k === '待辦').length,
@@ -3121,49 +3083,43 @@ const hdMono = d => d.brand
 
 function hsFresh() {
   return {
-    ver: 'F', clock: '08:55', drafts: [], next: null, rec: { mode: 'idle' }, interrupted: null, proc: null,
+    clock: '08:55', drafts: [], next: null, rec: { mode: 'idle' }, interrupted: null, proc: null,
     done: [], snoozed: [], expand: new Set(), pager: null, pagerFrom: null, sheet: null, brandFor: null,
-    snack: null, undo: null, slot: 'rec', line: '', backId: null
+    snack: null, undo: null, line: '', backId: null
   };
 }
 function hsPreset(id) {
   clearTimeout(hdSnackTimer);
-  const v = hdVer(id);
-  HS = hsFresh(); HS.ver = v;
+  HS = hsFresh();
   const D = ids => ids.map(i => clone(HB[i]));
-  if (id === 'F1' || id === 'O1') {
+  if (id === 'F1') {
     HS.clock = '08:55'; HS.next = { id: 'm1', in: '35 分鐘後' };
     HS.line = '今天三場。第一場 09:30 開始。';
-  } else if (id === 'F2' || id === 'O2') {
-    HS.clock = '13:50'; HS.drafts = D(['m1']); HS.next = { id: 'm2', in: '10 分鐘後' }; HS.slot = 'draft:m1';
+  } else if (id === 'F2') {
+    HS.clock = '13:50'; HS.drafts = D(['m1']); HS.next = { id: 'm2', in: '10 分鐘後' };
     HS.line = '下一場 10 分鐘後。09:30 的草稿還在。';
-  } else if (id === 'F3' || id === 'O3') {
-    HS.clock = '15:20'; HS.drafts = D(['m1', 'm2']); HS.slot = 'draft:m1';
+  } else if (id === 'F3') {
+    HS.clock = '15:20'; HS.drafts = D(['m1', 'm2']);
     HS.line = '兩場草稿好了。16:30 那場取消，現在沒有會議。';
-  } else if (id === 'F4' || id === 'O4') {
-    HS.clock = '14:40'; HS.drafts = D(['m1']); HS.slot = 'draft:m1'; HS.next = { id: 'm3', in: '1 小時 50 分後' };
+  } else if (id === 'F4') {
+    HS.clock = '14:40'; HS.drafts = D(['m1']); HS.next = { id: 'm3', in: '1 小時 50 分後' };
     HS.proc = { id: 'm2', stage: 'tr', seg: 2 };
     HS.line = '14:00 那場在轉逐字稿。09:30 的草稿還在。';
-  } else if (id === 'F5' || id === 'O5') {
-    HS.clock = '16:42'; HS.drafts = D(['m1', 'm2']); HS.slot = 'rec';
+  } else if (id === 'F5') {
+    HS.clock = '16:42'; HS.drafts = D(['m1', 'm2']);
     HS.rec = { mode: 'rec', id: 'm3', elapsed: '12:40', segs: 2 };
-    HS.line = id.startsWith('O') ? '正在錄 16:30 泓宇科技。草稿先收著，錄完再看。' : '正在錄 16:30 泓宇科技。草稿都還在，錄音不會中斷。';
-  } else if (id === 'F6' || id === 'O6') {
-    HS.clock = '15:25'; HS.drafts = D(['m2']); HS.done = ['m1']; HS.slot = 'draft:m2'; HS.next = { id: 'm3', in: '1 小時 5 分後' };
+    HS.line = '正在錄 16:30 泓宇科技。草稿都還在，錄音不會中斷。';
+  } else if (id === 'F6') {
+    HS.clock = '15:25'; HS.drafts = D(['m2']); HS.done = ['m1']; HS.next = { id: 'm3', in: '1 小時 5 分後' };
     HS.line = '09:30 那場處理完了。16:30 還有下一場。';
-  } else if (id === 'F7' || id === 'O7') {
-    HS.clock = '15:05'; HS.drafts = D(['m1']); HS.slot = 'rec';
+  } else if (id === 'F7') {
+    HS.clock = '15:05'; HS.drafts = D(['m1']);
     HS.interrupted = { id: 'm2', at: '14:32', saved: '32 分鐘' };
     HS.line = '14:00 那場錄音中斷了。09:30 的草稿還在。';
-  } else if (id === 'FP' || id === 'OP') {
-    HS.clock = '15:20'; HS.drafts = D(['m1', 'm2']); HS.pager = { id: 'm1', i: 0 }; HS.pagerFrom = v + '3';
+  } else if (id === 'FP') {
+    HS.clock = '15:20'; HS.drafts = D(['m1', 'm2']); HS.pager = { id: 'm1', i: 0 }; HS.pagerFrom = 'F3';
     HS.line = '09:30 那場有 6 項，一項一項來。';
   }
-  if (HS.drafts.length && HS.slot !== 'rec') HS.slot = 'draft:' + HS.drafts[0].id;
-  if (id.startsWith('O') && HS.drafts.length && HS.slot === 'rec' && !HS.rec.mode.startsWith('rec') && !HS.interrupted) {
-    HS.slot = 'draft:' + HS.drafts[0].id;
-  }
-  HS.slot = id === 'O1' ? 'rec' : HS.slot;
 }
 
 /* ---------- 卡片 ---------- */
@@ -3253,41 +3209,6 @@ function hdProcCard() {
     <div class="t-meta">${no(note)}</div>${acts}</div>`;
 }
 
-function hdProcStrip() {
-  const p = HS.proc, d = HB[p.id];
-  const fail = p.stage === 'fail', sum = p.stage === 'sum', off = S.offline;
-  const head = fail ? '有一段轉不出來' : sum ? '逐字稿好了，正在整理' : '正在轉逐字稿';
-  const sub = sum ? '整理中' : `第 ${Math.min((p.seg || 2) + 1, 5)}／5 段`;
-  const act = off
-    ? `<button class="pill" data-act="hdNet">${no('開啟網路設定')}</button>`
-    : fail ? `<span style="display:flex;gap:8px;flex-wrap:wrap;margin-left:auto"><button class="pill" data-act="hdSkipSeg">${no('略過')}</button><button class="pill" data-act="hdRetrySeg">${no('重試這段')}</button></span>` : '';
-  return `<div class="hd-strip${fail ? ' wait' : ''}">${missySvg(28, fail ? 'FIX' : 'THINK')}<div class="grow">
-    <div class="t-row">${no(head)}${off ? no(' · 等網路') : ''}</div>
-    <div class="t-meta">${no(d.time + ' ' + (d.brand || '未選品牌') + ' · ' + sub)}</div>
-  </div>${act}</div>`;
-}
-
-function hdStrips() {
-  let h = '';
-  if (HS.proc) h += hdProcStrip();
-  const onDraft = HS.slot.startsWith('draft:');
-  if (onDraft && HS.rec.mode === 'rec') {
-    const m = HB[HS.rec.id] || HB.adhoc;
-    h += `<div class="hd-strip rec"><span class="dot"></span><div class="grow"><div class="t-row">${no('錄音中 ' + HS.rec.elapsed)}</div><div class="t-meta">${no((m.brand ? m.brand + ' ' : '') + m.title)}</div></div><button class="pill" data-act="hdBackRec">${no('回到錄音')}</button></div>`;
-  }
-  if (onDraft && HS.interrupted) {
-    h += `<div class="hd-strip wait">${I.alert}<div class="grow"><div class="t-row">${no('上一場錄音中斷')}</div><div class="t-meta">${no(HS.interrupted.at + ' 中斷 · 已存 ' + HS.interrupted.saved)}</div></div><button class="pill" data-act="hdShowRec">${no('接著錄')}</button></div>`;
-  }
-  return h;
-}
-
-function hdQueueRow() {
-  const ds = hdActiveDrafts();
-  if (!ds.length) return '';
-  const d = ds[0];
-  return `<button class="hd-row hd-queue" data-act="hdShowDraft" data-id="${d.id}">${hdMono(d)}<span class="tap-row-body"><span class="t-row">${no('還有 ' + ds.length + ' 張草稿')}</span><span class="t-meta">${no((d.brand || '未選品牌') + ' · ' + d.time + ' · ' + d.items.length + ' 項')}</span></span>${I.right}</button>`;
-}
-
 const hdSnoozeLine = () => (HS && HS.snoozed.length)
   ? `<div class="hd-empty">${no(HS.snoozed.length + ' 張草稿在稍後，今天 17:00 再出現。')}</div>` : '';
 
@@ -3335,26 +3256,6 @@ function homePinScreen() {
     </div>${bnav()}${hdBrandSheet()}${hdSnackHTML()}`;
 }
 
-function homeOneScreen() {
-  const ds = hdActiveDrafts();
-  const cur = HS.slot.startsWith('draft:') ? ds.find(d => d.id === HS.slot.slice(6)) : null;
-  let body;
-  if (cur) {
-    body = `${hdStrips()}
-      <div class="hd-stack">${ds.length > 1 ? '<span class="hd-deck"></span><span class="hd-deck d2"></span>' : ''}${hdDraftCard(cur, { front: true, solid: true, more: Math.max(0, ds.length - 1) })}</div>
-      <div class="hd-sec"><span class="t-micro">${no('左滑或按「稍後」換下一張')}</span><span class="t-micro tnum">${no(ds.length + ' 張待處理')}</span></div>`;
-  } else {
-    body = `${hdStrips()}${hdRecCard()}${hdQueueRow()}${hdSnoozeLine()}`;
-  }
-  return `<div class="sky-bg"></div><div class="ghost-word" aria-hidden="true">${ds.length || '✓'}</div>${sbar()}
-    <header class="topbar"><h3 class="topbar-title">下一步</h3><div class="topbar-right">${recChip()}<button class="ib" aria-label="行事曆">${I.cal}</button><button class="ib" aria-label="設定">${I.tune}</button></div></header>
-    <div class="pscr">
-      <div class="one-liner"><span class="missy-dot"></span><span class="t-row" style="font-weight:400">${no(HS.line)}</span></div>
-      ${hdReceipts()}${body}
-      ${ds.length && !cur ? `<div class="hd-empty">${no('點那張草稿就能看。')}</div>` : ''}
-    </div>${bnav()}${hdBrandSheet()}${hdSnackHTML()}`;
-}
-
 function hdPagerScreen() {
   const P = HS.pager || { id: 'm1', i: 0 };
   const d = HS.drafts.find(x => x.id === P.id) || clone(HB[P.id]);
@@ -3392,7 +3293,7 @@ function hdStart(adhoc) {
   }
   const id = adhoc ? 'adhoc' : (HS.next ? HS.next.id : 'adhoc');
   HS.rec = { mode: 'rec', id, elapsed: '00:04', segs: 1 };
-  HS.interrupted = null; HS.next = null; HS.slot = 'rec'; HS.backId = S.id;
+  HS.interrupted = null; HS.next = null; HS.backId = S.id;
   hdNotify('開始錄音。草稿都還在，停止後才會開始轉。', null, 2600);
   render();
 }
@@ -3402,8 +3303,6 @@ function hdStop() {
   if (!HS || HS.rec.mode !== 'rec') return;
   const id = HS.rec.id;
   HS.rec = { mode: 'idle' }; HS.proc = { id, stage: 'tr', seg: 2 };
-  const ds = hdActiveDrafts();
-  HS.slot = ds.length ? 'draft:' + ds[0].id : 'rec';
   hdNotify('已停止。開始轉逐字稿，好了會出現在這裡。', null, 2600);
   render();
 }
@@ -3411,7 +3310,7 @@ function hdResume() {
   if (!HS || !HS.interrupted) return;
   const id = HS.interrupted.id;
   HS.rec = { mode: 'rec', id, elapsed: '00:06', segs: 3 };
-  HS.interrupted = null; HS.slot = 'rec';
+  HS.interrupted = null;
   hdNotify('接著錄。中斷前的 32 分鐘都還在。', null, 2600);
   render();
 }
@@ -3419,8 +3318,6 @@ function hdUseInterrupted() {
   if (!HS || !HS.interrupted) return;
   const id = HS.interrupted.id;
   HS.proc = { id, stage: 'tr', seg: 3 }; HS.interrupted = null;
-  const ds = hdActiveDrafts();
-  HS.slot = ds.length ? 'draft:' + ds[0].id : 'rec';
   hdNotify('用中斷前的 32 分鐘開始整理。', null, 2600);
   render();
 }
@@ -3433,10 +3330,6 @@ function hdSnooze(id) {
   if (!HS || !id) return;
   if (!HS.snoozed.includes(id)) HS.snoozed.push(id);
   const undo = { kind: 'hdLater', id };
-  if (S.id.startsWith('O') && HS.slot === 'draft:' + id) {
-    const ds = hdActiveDrafts();
-    HS.slot = ds.length ? 'draft:' + ds[0].id : 'rec';
-  }
   hdNotify('已稍後 · 今天 17:00 再出現', undo);
   render();
 }
@@ -3445,7 +3338,6 @@ function hdUndo() {
   clearTimeout(hdSnackTimer);
   const u = HS.undo;
   HS.snoozed = HS.snoozed.filter(x => x !== u.id);
-  if (S.id.startsWith('O')) HS.slot = 'draft:' + u.id;
   HS.snack = null; HS.undo = null;
   render();
 }
@@ -3453,7 +3345,7 @@ function hdOpenPager(id, i) {
   if (!HS) return;
   HS.pager = { id, i: Math.max(0, +i || 0) };
   HS.pagerFrom = S.id; HS.sheet = null; HS.expand.delete(id);
-  S.id = HS.ver + 'P'; render();
+  S.id = 'FP'; render();
 }
 function hdPagerNext() {
   if (!HS || !HS.pager) return;
@@ -3470,7 +3362,7 @@ function hdPagerLater() {
 }
 function hdPagerClose() {
   if (!HS) return;
-  const back = HS.pagerFrom || HS.ver + '3';
+  const back = HS.pagerFrom || 'F3';
   HS.pager = null; S.id = back; render();
 }
 function hdPagerFinish() {
@@ -3479,10 +3371,8 @@ function hdPagerFinish() {
   HS.drafts = HS.drafts.filter(x => x.id !== id);
   if (!HS.done.includes(id)) HS.done.push(id);
   HS.pager = null; HS.expand.delete(id); HS.rec = { mode: 'idle' }; HS.interrupted = null;
-  const left = hdActiveDrafts();
-  HS.slot = left.length ? 'draft:' + left[0].id : 'rec';
   HS.line = d.time + ' ' + (d.brand || '未選品牌') + '那場處理完了。' + (HS.next ? HB[HS.next.id].time + ' 還有下一場。' : '要錄音隨時可以。');
-  S.id = HS.ver + '6';
+  S.id = 'F6';
   hdNotify('已收掉 ' + d.time + ' 的草稿', null, 2600);
   render();
 }
@@ -3498,8 +3388,7 @@ function hdPickBrand(name) {
   HS.sheet = null; render();
 }
 function hdCloseSheet() { if (!HS) return; HS.sheet = null; render(); }
-function hdShowDraft(id) { if (!HS) return; HS.slot = 'draft:' + id; render(); }
-function hdShowRec() { if (!HS) return; HS.slot = 'rec'; render(); }
+
 function hdRetrySeg() {
   if (!HS || !HS.proc) return;
   if (S.offline) { hdNotify('先連上網路，重試才有用。', null, 2200); return render(); }
@@ -3516,7 +3405,6 @@ function hdProcDone() {
   const id = HS.proc.id;
   if (!HS.drafts.some(d => d.id === id)) HS.drafts.push(clone(HB[id]));
   HS.proc = null;
-  if (S.id.startsWith('O')) HS.slot = 'draft:' + id;
   hdNotify(HB[id].time + ' ' + (HB[id].brand || '未選品牌') + ' 的草稿好了', null, 2600);
   render();
 }
@@ -3537,7 +3425,7 @@ SIMS.push(
   ['某一段轉不出來', () => { HS.proc.stage = 'fail'; render(); }, () => hdInGroup() && HS && HS.proc && HS.proc.stage === 'tr'],
   ['把最上面那張草稿拿去逐項處理', () => { const d = hdActiveDrafts()[0]; if (d) hdOpenPager(d.id, 0); }, () => hdInGroup() && HS && !HS.pager && hdActiveDrafts().length > 0],
   ['停止錄音，開始轉逐字稿', () => { hdStop(); }, () => hdInGroup() && HS && HS.rec.mode === 'rec'],
-  ['回到首頁（錄音中）', () => { S.id = HS.backId || (HS.ver + '5'); render(); }, () => S.id === 'B1' && HS && HS.rec.mode === 'rec']
+  ['回到首頁（錄音中）', () => { S.id = HS.backId || 'F5'; render(); }, () => S.id === 'B1' && HS && HS.rec.mode === 'rec']
 );
 
 function paintSide() {
@@ -3549,7 +3437,6 @@ function paintSide() {
   document.getElementById('simRow').innerHTML = avail.length ? avail.map(s => `<button class="mbtn" data-sim="${SIMS.indexOf(s)}">${s[0]}</button>`).join('') : '<span class="honest" style="margin:0">這個狀態沒有可模擬的事件，請在手機裡點或拖曳。</span>';
   document.querySelectorAll('#stateNav button').forEach(b => b.classList.toggle('on', b.dataset.s === S.id));
   document.getElementById('jump').value = S.id;
-  document.querySelectorAll('#segV button').forEach(b => b.classList.toggle('on', (S.id.startsWith('F') || S.id.startsWith('O')) && b.dataset.v === hdVer(S.id)));
 }
 document.getElementById('simRow').addEventListener('click', e => { const b = e.target.closest('[data-sim]'); if (b) SIMS[+b.dataset.sim][1](); });
 function buildSide() {
@@ -3570,13 +3457,6 @@ function buildSide() {
   applyGlobals();
   document.getElementById('btnRestart').onclick = () => { try { localStorage.removeItem(UNSENT); } catch (_) {} go('A1'); };
   document.getElementById('chkRm').onchange = e => document.body.classList.toggle('rm', e.target.checked);
-  const segV = document.getElementById('segV');
-  segV.onclick = e => {
-    const b = e.target.closest('button');
-    if (!b) return;
-    const n = (S.id.startsWith('F') || S.id.startsWith('O')) ? S.id.slice(1) : '2';
-    go(b.dataset.v + n);
-  };
 }
 
 const PRINCIPLES = [{"g": "§0 一、零思考", "t": "自解釋介面", "d": "", "s": "ok", "w": "A1 開始錄音、D1 逐項處理、D7 寄出：按鈕寫動詞，圖示只用通用隱喻（返回、關閉、⋯、迴紋針＝附件），全程不需要教學頁。"}, {"g": "§0 一、零思考", "t": "意符", "d": "", "s": "fix", "w": "本輪補強：第一次看到待辦卡（D5）與逐項處理卡（D1P）時，卡片輕推 40px 露出底下動作區，暗示可左右滑；可點的待查區塊寫「點這裡補」，可改的收件人、主旨、內文游標是文字游標。"}, {"g": "§0 一、零思考", "t": "識別優於回憶", "d": "", "s": "ok", "w": "D3 待查輸入有「確認無誤／改成我知道的／這場沒談到／不用再問」快選，「改成我知道的」帶入原句；D5 t2 有「這週五前／下週一前」；不給全空白輸入框。"}, {"g": "§0 一、零思考", "t": "審美與極簡設計", "d": "", "s": "ok", "w": "每個視窗一顆實心主鈕（D1「逐項處理」、D7「寄出」、D5 第一張卡「加入待辦」）；依據與原話收在展開層。本輪修正：改稿時「完成」與「寄出」原本同時是實心，改成只有「完成」實心（D7E）。"}, {"g": "§0 一、零思考", "t": "漸進式揭露", "d": "", "s": "ok", "w": "D1→D1X 原地展開；待辦卡點標題才展開原話；更多動作收在 ⋯／長按（D5M）；寄出前的完整欄位只在核對面板（D14）。"}, {"g": "§0 二、零焦慮", "t": "系統狀態可見性", "d": "", "s": "ok", "w": "C1「第 N／5 段」＋分段格；草稿頂部「待查 · 已補 N／2」；D1P「第 N／6 件」＋進度段；D15 寄出中；本輪補強 D7R「Missy 正在照「短一點」改寫」。"}, {"g": "§0 二、零焦慮", "t": "即時操作回饋", "d": "", "s": "fix", "w": "本輪補強：拖過 40% 時動作區變墨色並微震動（「鬆手就執行」），拉回 34% 以下恢復；確認動作時微震動。已有：按壓 0.97、Snackbar 2 秒／可復原 4 秒（D5L、D6）、已補／已加入待辦就地變化。"}, {"g": "§0 三、高容錯", "t": "防呆設計", "d": "", "s": "fix", "w": "本輪補強：收件人沒有 Email 時「寄出」反灰並寫原因，右滑也只出提示。已有：待查與「其他」沒打字時送出鈕反灰；寄出前必經核對面板（D14）；離線寄出停用（D18）；寄出中不能關面板、不能重按（D15）。"}, {"g": "§0 三、高容錯", "t": "輕鬆復原", "d": "", "s": "fix", "w": "本輪補強：已補的待查可按「改這筆」原地重開（D3S）；採用 Missy 改寫後 4 秒內可復原（D7R）。已有：稍後／移除 4 秒復原（D5L、D6）、每頁都有返回、逐項處理可關閉；寄送結果待查不給復原（DESIGN §1.2）。"}, {"g": "§0 四-1 操作手感與互動精度", "t": "觸控容差", "d": "區分點擊與拖曳的閾值", "s": "ok", "w": "手勢引擎：移動超過 8px 才取消點擊與長按、超過 10px 且橫向為主才算拖曳（D5、D13、D1P、D7）。"}, {"g": "§0 四-1 操作手感與互動精度", "t": "滯回機制", "d": "防邊緣抖動的遲滯區間", "s": "fix", "w": "本輪補強：拖過卡寬 40% 進入「鬆手就執行」，要退回 34% 以下才取消，邊緣不會來回閃（D5）。"}, {"g": "§0 四-1 操作手感與互動精度", "t": "輸入緩衝", "d": "提前快取操作防吞按鍵", "s": "ok", "w": "一張卡在飛出時，其他卡仍可立刻拖或點，各自的動作照順序生效，不會被動畫吞掉（D5 連續滑多張）。"}, {"g": "§0 四-1 操作手感與互動精度", "t": "手勢消歧", "d": "區分點擊、長按與滑動", "s": "ok", "w": "點擊、長按 400ms、橫滑三者分開判斷：一動就取消長按，橫向位移大於縱向 1.2 倍才算滑，拖過之後不觸發點擊（D5、D13）。"}, {"g": "§0 四-1 操作手感與互動精度", "t": "指針捕獲", "d": "拖出元素外也不脫手", "s": "ok", "w": "開始橫拖後 setPointerCapture，手指或滑鼠拖出卡片外也不脫手（D5、D7、D13、D1P、分頁內容）。"}, {"g": "§0 四-1 操作手感與互動精度", "t": "指針取消", "d": "按下拖走鬆手可反悔", "s": "ok", "w": "拖過門檻後再拉回起點鬆手就不執行，卡片滑回原位；pointercancel 也走同一條路（D5）。"}, {"g": "§0 四-1 操作手感與互動精度", "t": "觸覺回饋", "d": "檔位與確認的微震動", "s": "fix", "w": "本輪補強：拖過執行門檻時微震 8ms、手勢執行時微震 10ms；原本只有長按有。"}, {"g": "§0 四-1 操作手感與互動精度", "t": "慣性滾動", "d": "離手後的自然減速滑行", "s": "ok", "w": "捲動用系統原生捲動，離手自然減速；卡片橫滑用 touch-action: pan-y，不搶縱向捲動。"}, {"g": "§0 四-1 操作手感與互動精度", "t": "滾動吸附", "d": "停靠時自動精準對齊", "s": "ok", "w": "半滑放手會吸附到 128dp 動作區或回到原位，不停在中間（D5H）；逐項處理一次一整頁（D1P）。"}, {"g": "§0 四-1 操作手感與互動精度", "t": "橡皮筋效應", "d": "拉到邊界的彈性回彈", "s": "ok", "w": "分頁內容在第一個或最後一個分頁再往外拉，只跟手 25% 再彈回，不切頁（D2、D11）。"}, {"g": "§0 四-1 操作手感與互動精度", "t": "懸停意圖", "d": "區分路過與有意停留", "s": "na", "w": "手機觸控沒有懸停；示意稿不靠滑過來觸發任何東西。"}, {"g": "§0 四-1 操作手感與互動精度", "t": "安全三角", "d": "斜移子選單不意外收起", "s": "na", "w": "T1 沒有多層子選單；更多動作是底部面板。"}, {"g": "§0 四-1 操作手感與互動精度", "t": "熱區擴充", "d": "圖示不變、點選區變大", "s": "fix", "w": "本輪補強：收件人、主旨、內文段落的點擊區補到 48dp 高（原本 36dp）；時間碼 chip、證據條每段、待查進度段都是 48dp 熱區、圖形不變。"}, {"g": "§0 四-1 操作手感與互動精度", "t": "磁吸檔位", "d": "靠近關鍵值的輕吸附感", "s": "ok", "w": "半滑的 128dp 停點就是磁吸檔位：過 48px 未達 40% 時吸到 128dp（D5H）。"}, {"g": "§0 四-1 操作手感與互動精度", "t": "軸向鎖定", "d": "滑動時鎖定橫軸或縱軸", "s": "ok", "w": "判定為橫拖後鎖住橫軸並擋掉縱向捲動；判定為縱向就交給捲動（D5、分頁內容）。"}, {"g": "§0 四-1 操作手感與互動精度", "t": "滾動穿透遏制", "d": "彈跳窗滾到底不帶底層", "s": "fix", "w": "本輪補強：草稿頁、底部面板與逐項處理加 overscroll-behavior: contain，面板捲到底不帶動底層（D14、D5M、D1P）。"}, {"g": "§0 四-2 反應速度與動效", "t": "感知延遲", "d": "讓等待主觀上感覺更快", "s": "fix", "w": "待查送出後立刻顯示「Missy 正在套用」（D3）；本輪補強「請 Missy 改」立刻顯示「正在改寫」，不再只跳一句 Snackbar（D7R）。"}, {"g": "§0 四-2 反應速度與動效", "t": "幀間隔穩定性", "d": "幀率均勻不卡頓抖動", "s": "ok", "w": "所有動效只動 transform 與 opacity（DESIGN §6）；拖曳時關掉過渡，直接跟手。"}, {"g": "§0 四-2 反應速度與動效", "t": "彈簧動畫", "d": "真實物理彈性運動", "s": "part", "w": "示意稿照 DESIGN §6 的時長與曲線（滑回 200ms、飛出 260ms、升起 380ms）；真正的彈簧物理留給 Android 用 Compose spring 實作，HTML 不另外模擬。"}, {"g": "§0 四-2 反應速度與動效", "t": "可中斷動畫", "d": "播到一半也能隨時轉向", "s": "fix", "w": "本輪補強：卡片滑回途中被抓住，會從目前位置接著拖，不跳回原點；第一次的輕推提示一碰就停。"}, {"g": "§0 四-2 反應速度與動效", "t": "速度連續性", "d": "動畫無縫繼承手勢初速", "s": "fix", "w": "本輪補強：快甩時飛出時長＝剩下距離÷手指速度（120–260ms），接住手勢的速度；慢拖才用固定 260ms。"}, {"g": "§0 四-2 反應速度與動效", "t": "物件恆常性", "d": "切換視圖元素不瞬間消失", "s": "fix", "w": "本輪補強：待辦卡右滑後，同一張卡原地變成「已加入待辦」列並滑到新位置（FLIP），不是消失再出現；待查從輸入框原地變成已補。"}, {"g": "§0 四-2 反應速度與動效", "t": "空間連續性", "d": "頁面進出方向始終一致", "s": "fix", "w": "本輪補強：切到右邊的分頁時內容從右滑入，往左切從左滑入；原本整頁一律從下方淡入。"}, {"g": "§0 四-2 反應速度與動效", "t": "樂觀更新", "d": "不等介面先顯示成功態", "s": "ok", "w": "加入待辦、稍後、MEDDIC 確認都先顯示結果（D5、D13）；離線改稿先存手機並標「連上網路後同步」（D8、D9）。"}, {"g": "§0 四-2 反應速度與動效", "t": "漸進式渲染", "d": "核心首屏優先呈現", "s": "ok", "w": "還在轉逐字稿時就能看已轉好的段落（C1→D11）；摘要先出結論卡。"}, {"g": "§0 四-2 反應速度與動效", "t": "多爾蒂閾值", "d": "400ms 內部響應進入心流", "s": "ok", "w": "本機動作都在 400ms 內有反應（按壓 160ms、展開 200ms、飛出 260ms）；要等雲端的套用與改寫在 700ms 內有進度文字。"}, {"g": "§0 四-2 反應速度與動效", "t": "FLIP 動畫", "d": "高性能平滑佈局過渡", "s": "fix", "w": "本輪補強：卡片收掉或插入時，其餘卡片用 FLIP 在 320ms 內滑到新位置，不再瞬間跳位（D5、D5L、D6、D3S）。"}, {"g": "§0 四-2 反應速度與動效", "t": "共享元素轉場", "d": "跨頁面主體無縫變形", "s": "part", "w": "首頁卡進草稿頁目前用 200ms 淡入；品牌字標共享轉場（DESIGN §6 340ms）屬導覽骨架，T1 不新增，落到 Android 時一起做。"}, {"g": "§0 四-2 反應速度與動效", "t": "投機性預載", "d": "懸停時提前拉取數據", "s": "na", "w": "觸控沒有懸停可預判；草稿資料在本機，打開就是秒開。"}, {"g": "§0 四-2 反應速度與動效", "t": "防閃爍載入延遲", "d": "極快請求不閃轉圈", "s": "part", "w": "示意稿的雲端延遲固定 700ms，不會出現一閃而過；實作時 300ms 內完成的不顯示「正在套用」，寫進狀態清單 D3／D7R。"}, {"g": "§0 四-3 狀態管理與體驗連續性", "t": "滾動錨定", "d": "頂部插入內容不頂跳閱讀", "s": "fix", "w": "本輪補強：上方內容變高或變矮（待查套用、建議塊出現、卡片收掉）時，以畫面頂端第一個可見元素為錨，閱讀位置不跳（D2、D5、D7）。"}, {"g": "§0 四-3 狀態管理與體驗連續性", "t": "滾動位置恢復", "d": "返回清單精準回原位", "s": "fix", "w": "本輪補強：每個分頁各自記住捲動位置，切走再切回精準回原位；第一次打開的分頁停在分頁列，不跳回頁首。"}, {"g": "§0 四-3 狀態管理與體驗連續性", "t": "狀態持久化", "d": "重新整理重新啟動不遺失目前配置", "s": "fix", "w": "本輪補強：待查與「其他」還沒送出的文字存在本機，重新整理還在；正在改的內文在切分頁、返回、開核對面板時自動存入，不會遺失（DESIGN §5 第 3 點）。"}, {"g": "§0 四-3 狀態管理與體驗連續性", "t": "狀態恢復", "d": "重開應用程式無縫回到現場", "s": "fix", "w": "同上：重新打開會回到原本的狀態（網址帶 ?s=）並帶回未送出的文字；App 實作對應 SaveableStateHolder。"}, {"g": "§0 四-3 狀態管理與體驗連續性", "t": "焦點管理", "d": "精準控制鍵盤焦點去向", "s": "fix", "w": "點收件人／主旨／內文、待查「改成我知道的」都把游標放在文字最後（上一輪）；本輪補強：開面板時焦點移到面板標題。"}, {"g": "§0 四-3 狀態管理與體驗連續性", "t": "任務恢復延遲", "d": "被打斷後找回思路的耗時", "s": "ok", "w": "被打斷回來看「待查 · 已補 N／2」與分頁上的待辦數就知道剩什麼；「稍後」寫明回來的時間（D5L 下週一（12月14日）09:00）。"}, {"g": "§0 四-3 狀態管理與體驗連續性", "t": "焦點陷阱", "d": "彈窗內鎖住 Tab 不外逃", "s": "fix", "w": "本輪補強：核對面板、更多動作、來源面板、逐項處理裡按 Tab 只在面板內循環；Esc 關閉。"}, {"g": "§0 四-3 狀態管理與體驗連續性", "t": "焦點歸還", "d": "關彈窗焦點回到原按鈕", "s": "fix", "w": "本輪補強：關掉面板後焦點回到打開它的按鈕（例如關核對面板回到「寄出」，長按開的更多動作回到該卡的 ⋯）。"}, {"g": "§0 四-3 狀態管理與體驗連續性", "t": "漫遊索引", "d": "方向鍵在組件內有效率地遊走", "s": "fix", "w": "本輪補強：草稿分頁列與 Email／LINE 分段控制可用左右方向鍵、Home、End 移動並切換。"}, {"g": "§0 四-3 狀態管理與體驗連續性", "t": "URL 狀態真源", "d": "篩選條件進連結可分享", "s": "na", "w": "App 是原生 Android，沒有網址；示意稿用 ?s=狀態 讓 Tom 分享任一畫面。"}, {"g": "§0 四-4 軟體架構與可靠性", "t": "優雅降級", "d": "低配環境平滑退貨基礎版", "s": "ok", "w": "系統關掉動畫時全部改 150ms 淡入（勾「減少動態效果」可試）；裝置不支援震動就略過；沒網路時照常改稿。"}, {"g": "§0 四-4 軟體架構與可靠性", "t": "漸進增強", "d": "保底可用再疊加高級體驗", "s": "ok", "w": "每個手勢都有按鈕入口與 TalkBack 自訂動作，手勢是加在按鈕之上的捷徑（見手勢對照表）。"}, {"g": "§0 四-4 軟體架構與可靠性", "t": "本地優先", "d": "資料本地秒讀寫、後台同步", "s": "ok", "w": "原音與逐字稿只在手機（E1）；草稿從本機打開；改稿先寫本機（D8）。"}, {"g": "§0 四-4 軟體架構與可靠性", "t": "離線優先", "d": "斷網照常編輯、連網同步", "s": "ok", "w": "C2 斷網照常錄、等網路自動接著轉；D8／D9 斷網照常改稿，連網後同步；D18 只有寄出要等網路。"}, {"g": "§0 四-4 軟體架構與可靠性", "t": "冪等性", "d": "連點多次結果只生效一次", "s": "fix", "w": "本輪補強：卡片飛出期間再按同一張卡的按鈕不會重複執行（逐項處理不會一次翻兩頁）；寄出中再按「確認寄出」無效。外寄的冪等鍵見狀態清單 D14／D15。"}, {"g": "§0 四-4 軟體架構與可靠性", "t": "競態條件", "d": "舊請求晚到覆蓋新結果", "s": "fix", "w": "同上：飛出動畫與按鈕點擊不再搶著改狀態；4 秒復原計時器只收自己那一筆；改稿時雲端新建議不覆蓋你的字（D10→D7R）。"}, {"g": "§0 四-4 軟體架構與可靠性", "t": "最終一致性", "d": "多端同步後收斂為一致", "s": "ok", "w": "D9「已修改 · 連上網路後同步」→ 恢復網路後變「已修改」；寄送結果待查（D17）對帳成立後才變已寄出。"}, {"g": "§0 四-4 軟體架構與可靠性", "t": "有限狀態機", "d": "消滅非法的中間 UI 狀態", "s": "ok", "w": "狀態清單 65 個狀態＋每個寫明何時進入、何時離開；寄送只有 null→review→sending→sent／hold 幾條路，沒有中間態。"}, {"g": "§0 四-4 軟體架構與可靠性", "t": "CRDT 協同", "d": "多人即時無衝突同時編輯", "s": "na", "w": "T1 是單人草稿，沒有多人即時共編；衝突以 baseRevision＋人改欄位優先處理（狀態清單 D9、D10）。"}, {"g": "§0 四-4 軟體架構與可靠性", "t": "單一資料來源", "d": "資料只一處維護不打架", "s": "ok", "w": "同一筆待查只存一份，摘要、MEDDIC、信稿三處讀同一份（D3S）。"}, {"g": "§0 四-4 軟體架構與可靠性", "t": "過期重驗證", "d": "先秒開快取、後台靜默拉新", "s": "ok", "w": "草稿先從本機秒開，雲端新版在背景到達後用「有新建議」膠囊提示（D10），不直接蓋掉。"}, {"g": "§0 四-4 軟體架構與可靠性", "t": "虛擬化渲染", "d": "萬級清單只渲染視窗內", "s": "na", "w": "一場會議的待辦與段落都在 10 筆內，不需要虛擬化。"}, {"g": "§0 四-5 人機互動與認知", "t": "直接操縱", "d": "直接拖曳改對象、所見即所得", "s": "ok", "w": "收件人、主旨、內文點了就改（D7E）；卡片直接拖（D5）；待查原地補（D3）。"}, {"g": "§0 四-5 人機互動與認知", "t": "自然映射", "d": "控制項排布與結果方向一致", "s": "ok", "w": "右滑＝同意，露出左邊的「加入待辦」；左滑＝稍後，露出右邊的「稍後」；分頁往左滑去右邊的分頁。"}, {"g": "§0 四-5 人機互動與認知", "t": "可供性", "d": "物件客觀具備的操作可能", "s": "ok", "w": "卡片有陰影或白底浮在畫布上、膠囊按鈕有外框，看得出能點能拖（DESIGN §4 四處陰影內）。"}, {"g": "§0 四-5 人機互動與認知", "t": "意符", "d": "告訴使用者「點哪、怎麼用」的線索", "s": "fix", "w": "本輪補強：第一次看到待辦卡（D5）與逐項處理卡（D1P）時，卡片輕推 40px 露出底下動作區，暗示可左右滑；可點的待查區塊寫「點這裡補」，可改的收件人、主旨、內文游標是文字游標。"}, {"g": "§0 四-5 人機互動與認知", "t": "執行落差", "d": "想做卻不知怎麼點的落差", "s": "fix", "w": "每個手勢都有按鈕入口；本輪補強：待辦都處理完的空狀態補一顆「回下一步」（DESIGN §6 空狀態要一句現況＋一顆真動作鈕）。"}, {"g": "§0 四-5 人機互動與認知", "t": "評估鴻溝", "d": "點完卻不知成沒成的落差", "s": "fix", "w": "本輪補強：「有新建議 · 點此查看」原本只跳一句話、看不到建議，改成原地顯示差異（D7R）；拖曳時看得到「鬆手就執行」。已有：已補、已加入待辦、已寄出回執就地顯示。"}, {"g": "§0 四-5 人機互動與認知", "t": "模式錯誤", "d": "忘記目前模式所導致的誤操作", "s": "ok", "w": "編輯中的欄位是墨色外框輸入框＋「完成」；離線有「離線」chip；Email／LINE 用分段控制明確標示（D7E、D8、D7L）。"}, {"g": "§0 四-5 人機互動與認知", "t": "認知卸載", "d": "用介面替人腦記住訊息", "s": "ok", "w": "稍後寫明回來時間；待查進度條替你記住還剩幾筆；補過的資料存成品牌資料之後引用（D3S）。"}, {"g": "§0 四-5 人機互動與認知", "t": "認知黏滯性", "d": "修改已有決策的困擾程度", "s": "fix", "w": "本輪補強：已補的待查可以按「改這筆」重開修改（D3S），不再一補就定案。"}, {"g": "§0 四-5 人機互動與認知", "t": "過早承諾", "d": "資訊不全逼用戶做死決定", "s": "ok", "w": "待查可選「這場沒談到」；每張卡都能先「稍後」；寄出前還有核對面板（D14）。"}, {"g": "§0 四-5 人機互動與認知", "t": "心智模式", "d": "使用者腦中對產品的運作預期", "s": "ok", "w": "寄信流程照 Gmail 習慣：收件、主旨、附件、核對後寄出；寄送結果待查叫你去寄件備份查看（D17）。"}, {"g": "§0 四-5 人機互動與認知", "t": "希克定律", "d": "選項越多、決策越慢", "s": "ok", "w": "待查快選 4 個、待辦快速回覆 2 個＋其他，主動作一顆。"}, {"g": "§0 四-5 人機互動與認知", "t": "泰斯勒定律", "d": "複雜度應由系統替用戶扛", "s": "ok", "w": "分段轉逐字稿、整理摘要、信稿、待辦都由系統做完；你只補待查與核對（C1→D2）。"}, {"g": "§0 四-5 人機互動與認知", "t": "雅各定律", "d": "順應使用者已有的使用慣例", "s": "ok", "w": "右滑完成、左滑稍後、長按更多動作、點時間碼聽原音，都是常見手機慣例。"}, {"g": "§0 四-6 資訊架構與導航", "t": "資訊氣味", "d": "點進去前對內容價值的預判", "s": "ok", "w": "首頁合併卡寫「1 封信稿 · 3 張待辦卡 · 2 處待查」；分頁標「待辦 3」；展開列寫預覽內容（D1X）。"}, {"g": "§0 四-6 資訊架構與導航", "t": "資訊覓食", "d": "以效益成本比快速掃讀", "s": "ok", "w": "摘要第一張是墨色結論卡，下面是 MEDDIC 一列與重點，原話藏在時間碼後面（D2）。"}, {"g": "§0 四-6 資訊架構與導航", "t": "漸進式揭露", "d": "進階功能按需逐層展開", "s": "ok", "w": "D1→D1X 原地展開；待辦卡點標題才展開原話；更多動作收在 ⋯／長按（D5M）；寄出前的完整欄位只在核對面板（D14）。"}, {"g": "§0 四-6 資訊架構與導航", "t": "分面導航", "d": "多維度自由組合篩選", "s": "na", "w": "T1 只看單一一場會議，沒有需要多維度篩選的清單。"}, {"g": "§0 四-6 資訊架構與導航", "t": "語意距離", "d": "使用者口語與介面命名的差距", "s": "ok", "w": "用業務口語：「待查」「稍後」「寄出」「改成我知道的」，不出現工程詞。"}, {"g": "§0 四-6 資訊架構與導航", "t": "指令面板", "d": "⌘K 搜尋直達任意功能", "s": "na", "w": "手機 App 沒有 ⌘K；T1 也不做全域搜尋。"}, {"g": "§0 四-6 資訊架構與導航", "t": "尋路定位", "d": "隨時清楚“我在哪裡、能去哪”", "s": "ok", "w": "頂欄寫「會後草稿」＋返回；分頁底線標目前位置；逐項處理寫「第 N／6 件」＋關閉（D1P）。"}, {"g": "§0 四-6 資訊架構與導航", "t": "零結果救援", "d": "搜不到時給糾錯與推薦", "s": "na", "w": "T1 沒有搜尋或篩選；空狀態依 DESIGN §6 給一句現況＋一顆動作鈕（見「執行落差」）。"}, {"g": "§0 四-7 視覺感知與注意力", "t": "變化盲視", "d": "切屏瞬間的巨變常被忽略", "s": "ok", "w": "雲端收卡先蓋「已收掉」章 800ms 再收（D5X）；Missy 改過的字用 missy.tint 標（D3S、D5Q、D7R）；本輪的 FLIP 讓位移看得見。"}, {"g": "§0 四-7 視覺感知與注意力", "t": "無意視盲", "d": "專注時對眼前提示視而不見", "s": "ok", "w": "寄出不能按的原因直接寫在按鈕下一行（D18、收件人沒有 Email），不靠遠處提示。"}, {"g": "§0 四-7 視覺感知與注意力", "t": "注意力捕獲", "d": "閃爍彈跳窗強行搶走視線", "s": "ok", "w": "不閃爍、不彈跳；進度更新不響鈴，只有「會後草稿好了」一則不含內容的通知（D0）。"}, {"g": "§0 四-7 視覺感知與注意力", "t": "凸顯效應", "d": "單一特徵讓重點一眼跳出", "s": "ok", "w": "黃色只給待查，一眼找到要補的地方（D2、D3）。"}, {"g": "§0 四-7 視覺感知與注意力", "t": "圖底關係", "d": "前景主體與背景清楚分離", "s": "ok", "w": "面板用 36% 墨色遮罩＋白底，前後分明（D14、D5M）。"}, {"g": "§0 四-7 視覺感知與注意力", "t": "視覺重量", "d": "大小明暗帶來的主觀輕重感", "s": "fix", "w": "每視窗一顆實心主鈕；本輪修正改稿時兩顆實心鈕並存（D7E「完成」實心、「寄出」改外框）。"}, {"g": "§0 四-7 視覺感知與注意力", "t": "視覺節奏", "d": "間距比例構成的瀏覽節奏", "s": "fix", "w": "本輪補強：本流程新增元件的間距改回八階 4／8／12／16／20／24／28／32（原本有 2、6、10、14px）。"}, {"g": "§0 四-7 視覺感知與注意力", "t": "感知均勻性", "d": "數值等差對應人眼等差", "s": "na", "w": "顏色用 DESIGN §3 固定色票並已驗過 WCAG 對比；不在示意稿另做數值色階。"}, {"g": "§0 四-7 視覺感知與注意力", "t": "格式塔原則", "d": "靠近、相似即被視為一組", "s": "ok", "w": "同一張卡的期限、時間碼、按鈕靠在一起；待查輸入框整組框起來（D3）。"}, {"g": "§0 四-7 視覺感知與注意力", "t": "孤立效應", "d": "一堆相似項裡唯一不同的最搶眼", "s": "ok", "w": "一頁只有待查是黃底、只有主鈕是墨色實心。"}, {"g": "§0 四-7 視覺感知與注意力", "t": "旗幟盲點", "d": "自動過濾長得像廣告的區域", "s": "ok", "w": "「Missy 建議」用灰底＋燈泡小標，不做成廣告樣式的橫幅（D2、D7R）。"}, {"g": "§0 四-8 人體工學", "t": "菲茨定律", "d": "目標越大越近、越快", "s": "ok", "w": "主鈕在卡片右下、整張卡都能拖；半滑露出的動作區 128dp 寬。"}, {"g": "§0 四-8 人體工學", "t": "導引定律", "d": "通道越窄越長、指針越難滑", "s": "ok", "w": "半滑後點動作區即可執行，不用一路拖到底（D5H）。"}, {"g": "§0 四-8 人體工學", "t": "無限邊緣", "d": "貼螢幕邊緣「撞牆」極佳點", "s": "na", "w": "螢幕左右邊緣留給 Android 系統返回手勢，App 不在邊緣放動作。"}, {"g": "§0 四-8 人體工學", "t": "拇指熱區", "d": "單手握手機的自然舒適範圍", "s": "ok", "w": "主動作在卡片下緣與面板底部（D7 寄出、D14 確認寄出、D1 逐項處理）。"}, {"g": "§0 四-8 人體工學", "t": "最小觸控目標", "d": "觸控區不小於 48×48dp", "s": "fix", "w": "依 DESIGN 48×48dp。本輪補強：收件人／主旨（36→48）、內文段落、Email／LINE 分段（40→48）、待查進度段（44→48）。"}, {"g": "§0 四-8 人體工學", "t": "雙手非對稱分工", "d": "左手定基準、右手做精細", "s": "na", "w": "手機單手操作，沒有需要雙手分工的精細操作。"}, {"g": "§0 四-9 視覺工藝與字體排版", "t": "光學對齊", "d": "按視覺重心而非幾何座標對齊", "s": "ok", "w": "圖示在 48dp 方框內置中、字標與名稱首行頂端對齊（DESIGN §2 第 3 點，D2 頭部）。"}, {"g": "§0 四-9 視覺工藝與字體排版", "t": "光學居中", "d": "讓人眼真正“看著居中”", "s": "ok", "w": "送出箭頭、關閉、⋯ 都放在圓形或方形熱區的視覺中心。"}, {"g": "§0 四-9 視覺工藝與字體排版", "t": "光學尺寸", "d": "字號不同、筆畫粗細自動微調", "s": "na", "w": "用系統字型（Noto Sans CJK TC），字型本身處理不同字號的筆畫。"}, {"g": "§0 四-9 視覺工藝與字體排版", "t": "字形超調", "d": "圓字略探出基線才顯得齊平", "s": "na", "w": "由系統字型處理，不另調。"}, {"g": "§0 四-9 視覺工藝與字體排版", "t": "基線對齊", "d": "不同字號沿統一文字基線對齊", "s": "ok", "w": "信稿與核對面板的「收件／主旨」標籤和內容沿同一條基線（align-items: baseline）。"}, {"g": "§0 四-9 視覺工藝與字體排版", "t": "等寬數字", "d": "數字跳動時不左右晃動", "s": "fix", "w": "時間碼、計時、段數都用 tnum；本輪補上待查進度「已補 N／2」。"}, {"g": "§0 四-9 視覺工藝與字體排版", "t": "字偶間距", "d": "特定相鄰字元對的精細色調", "s": "na", "w": "中文用系統字型的預設字距，不做字對調整。"}, {"g": "§0 四-9 視覺工藝與字體排版", "t": "標點懸掛", "d": "引號句號微探出讓邊緣筆直", "s": "na", "w": "Android 與 Chromium 都不支援中文標點懸掛；以防孤字取代。"}, {"g": "§0 四-9 視覺工藝與字體排版", "t": "同心圓角", "d": "外圓角等於內圓角加內邊距", "s": "part", "w": "DESIGN §4 規定圓角階梯（例如「其他」輸入框固定 20），與同心公式衝突時依 DESIGN；其餘內層塊用 12 或 8。"}, {"g": "§0 四-9 視覺工藝與字體排版", "t": "超橢圓圓角", "d": "蘋果級無摺痕順滑圓角", "s": "na", "w": "HTML 示意稿無法畫超橢圓；Android 實作時再決定是否用平滑圓角。"}, {"g": "§0 四-9 視覺工藝與字體排版", "t": "OKLCH 色空間", "d": "同亮度參數人眼真正等亮", "s": "na", "w": "色彩由 DESIGN §3 固定色票決定並驗過對比，示意稿不改色彩空間。"}, {"g": "§0 四-9 視覺工藝與字體排版", "t": "同時對比", "d": "同色在深淺底上的明暗錯覺", "s": "ok", "w": "pen 藍字只放白底或 pen.tint、done 綠字只放 done.tint 或白底（DESIGN §3 禁區）。"}, {"g": "§0 四-9 視覺工藝與字體排版", "t": "孤字抑制", "d": "杜絕標題末尾孤零零掉一字", "s": "ok", "w": "所有句子經防孤字處理，日期與時刻不拆行；本輪新增的字句沿用同一套 no() 處理。"}, {"g": "§0 四-10 無障礙與包容性設計", "t": "動態字號", "d": "隨系統字型縮放無損排版", "s": "ok", "w": "412px × 100%／130% 實測零橫向溢出；本輪新增面板的長內容以捲動呈現，不裁切。"}, {"g": "§0 四-10 無障礙與包容性設計", "t": "情境性能力受限", "d": "單手抱娃、戶外強光等受限場景", "s": "ok", "w": "單手：每個手勢都有按鈕；戶外：對比照 WCAG；沒網路：照常改稿（D8）。"}, {"g": "§0 四-10 無障礙與包容性設計", "t": "減弱動態效果", "d": "為易暈使用者降級大幅動畫", "s": "ok", "w": "勾「減少動態效果」或系統設定時，位移改 150ms 淡入、輕推提示與 FLIP 都不播。"}, {"g": "§0 四-10 無障礙與包容性設計", "t": "鍵盤焦點可見", "d": "滑鼠無感、Tab 清晰顯焦點環", "s": "ok", "w": "按鈕與輸入框有 2px 墨色焦點環（:focus-visible）；本輪的方向鍵與 Tab 循環都看得到焦點。"}, {"g": "§0 四-10 無障礙與包容性設計", "t": "非純色編碼", "d": "不只靠紅綠、輔以圖標文字", "s": "ok", "w": "待查、已補、已收掉、寄送結果待查都有文字 chip，不只靠顏色。"}, {"g": "§0 四-10 無障礙與包容性設計", "t": "鏡像佈局", "d": "適配從右到左語種與文字膨脹", "s": "na", "w": "T1 只有繁體中文，沒有從右到左的語言；文字膨脹以 130% 字級驗證。"}, {"g": "§0 四-11 AI 互動設計", "t": "混合主動性互動", "d": "人與 AI 交替主導推進任務", "s": "ok", "w": "Missy 先出草稿，你補待查、Missy 套用，再由你核對寄出（D2→D3→D14）。"}, {"g": "§0 四-11 AI 互動設計", "t": "可調式自主性", "d": "依風險調整 AI 建議或代執行", "s": "ok", "w": "Missy 只起草與建議；外寄一定由你核對並按確認（D14），不代寄。"}, {"g": "§0 四-11 AI 互動設計", "t": "信任校準", "d": "讓信任匹配 AI 真實能力不盲信", "s": "ok", "w": "Missy 不確定的地方標「待查」並寫原因與最接近的原話（D3）；MEDDIC 寫「4／6 有依據」。"}, {"g": "§0 四-11 AI 互動設計", "t": "人在迴路", "d": "關鍵節點由人類審核把關", "s": "ok", "w": "寄出前逐封核對面板（D14）；採用 Missy 改寫要你按「採用這段」（D7R）。"}, {"g": "§0 四-11 AI 互動設計", "t": "幽靈文字", "d": "低打擾行內灰字補全、Tab 接納", "s": "na", "w": "T1 不做行內灰字補全，改用快選與「改成我知道的」帶入原句。"}, {"g": "§0 四-11 AI 互動設計", "t": "差異審查", "d": "AI 改動作提案、支持逐塊採納", "s": "fix", "w": "本輪補強：「請 Missy 改」與雲端新建議都顯示第幾段、原句（刪除線）與新句，按「採用這段」或「保留原文」逐段決定（D7R）。"}, {"g": "§0 四-11 AI 互動設計", "t": "情境顯性化", "d": "明確告知 AI 目前看見了什麼", "s": "ok", "w": "草稿頭寫會議、時長與原音保留期；略過的段落用「部分內容」說明摘要沒用到哪段（D4）。"}, {"g": "§0 四-11 AI 互動設計", "t": "生成式介面", "d": "依任務即時組裝自訂互動控件", "s": "part", "w": "MEDDIC 分頁依框架資料組出面向清單（D13）；其餘畫面是固定元件。"}, {"g": "§0 四-12 容錯與回饋設計", "t": "撤銷優於確認", "d": "先執行給撤銷、少彈窗打斷", "s": "ok", "w": "稍後、移除、採用改寫都直接執行並給 4 秒復原（D5L、D6、D7R）；只有外寄用確認。"}, {"g": "§0 四-12 容錯與回饋設計", "t": "刻意摩擦", "d": "高風險不可逆操作前提高確認門檻", "s": "ok", "w": "外寄不可逆，所以右滑最多開核對面板，要再按「確認寄出」（D14）。"}, {"g": "§0 四-12 容錯與回饋設計", "t": "寬容輸入", "d": "自動相容空格、大小寫與多格式", "s": "fix", "w": "本輪補強：收件人自動整理全形＠＜＞、多餘空白與大小寫（「 林經理 ＜LIN＠Qinghe.Example＞ 」→「林經理 <lin@qinghe.example>」）。"}, {"g": "§0 四-12 容錯與回饋設計", "t": "早獎勵晚懲罰", "d": "輸錯失焦再提示、改對立刻綠", "s": "fix", "w": "本輪補強：收件人打字中不提示錯誤，離開欄位才提示；一改對提示立刻消失、寄出立刻可按。"}, {"g": "§0 四-12 容錯與回饋設計", "t": "打擾梯度", "d": "行內 → 輕提示 → 橫幅 → 彈跳窗", "s": "ok", "w": "行內一句（D18）→ Snackbar（D5L）→ 黃底橫幅（D17）→ 底部面板（D14），依嚴重度往上。"}, {"g": "§0 四-12 容錯與回饋設計", "t": "防呆設計", "d": "從互動結構源頭杜絕誤操作", "s": "fix", "w": "同上方「防呆設計」：收件人沒有 Email 寄出反灰；空白不能送出；寄出必經核對。"}, {"g": "§0 四-13 設計系統與行為倫理", "t": "語意設計令牌", "d": "解耦色值支援多主題演進", "s": "ok", "w": "顏色、間距、圓角都用 DESIGN token（CSS 變數），不寫死語義外的色碼。"}, {"g": "§0 四-13 設計系統與行為倫理", "t": "容器查詢", "d": "元件依父容器而非整螢幕自適應", "s": "part", "w": "卡片內容用 flex-wrap 依卡寬換行；示意稿只有 412px 一種寬，不另寫容器查詢。"}, {"g": "§0 四-13 設計系統與行為倫理", "t": "無頭組件", "d": "抽離互動與無障礙、樣式全定制", "s": "na", "w": "屬 Android 元件架構，HTML 示意稿不拆。"}, {"g": "§0 四-13 設計系統與行為倫理", "t": "峰終定律", "d": "整體記憶由峰值與結尾主導", "s": "ok", "w": "結尾是「這場都處理好了」＋ Missy 笑臉（D1P 最後一頁、D12）。"}, {"g": "§0 四-13 設計系統與行為倫理", "t": "冷靜技術", "d": "留在外圍注意力、不綁架用戶", "s": "ok", "w": "進度不響鈴，只發一則不含內容的通知（D0）；稍後就真的安靜到指定時間。"}, {"g": "§0 四-13 設計系統與行為倫理", "t": "暗黑模式反模式", "d": "警覺虛假緊迫感與誘導陷阱", "s": "ok", "w": "沒有倒數、紅點催促或預設勾選；「稍後」和主動作一樣容易按。"}];
@@ -3618,24 +3498,24 @@ PRINCIPLES.push(
   { g: '本輪新增：期限提醒', t: '信任校準', d: '讓信任匹配 AI 真實能力不盲信', s: 'new', w: '鎖定畫面通知只放動作與主題，不放人名、公司名與金額；完整標題與原話點進來才看到（N1、N2、N3）。' },
   { g: '本輪新增：期限提醒', t: '動態字號', d: '隨系統字型縮放無損排版', s: 'new', w: '412px × 100%／130% 全部新狀態實測；一列按鈕在 130% 仍放得下；首頁清單拿掉灰色骨架，內容可捲動、不裁切（N0～N13）。' },
 );
-/* 本輪新增：首頁多場草稿（甲／乙兩版，只列這次新增或改動的條目）。 */
+/* 本輪新增：首頁多場草稿（定案甲版，只列這次新增或改動的條目）。 */
 PRINCIPLES.push(
-  { g: '本輪新增：首頁多場草稿', t: '自解釋介面／意符', d: '', s: 'new', w: '甲版錄音卡永遠在最上面，紅色「開始錄音」就是唯一實心；草稿卡用外框 48dp「逐項處理」。乙版後面露出 stack.1／stack.2 兩層，卡右上寫「還有 N 張」，下方寫「左滑或按稍後換下一張」；第一次看到草稿卡會輕推 40px 露出「稍後 · 今天 17:00」（F2、O3）。' },
-  { g: '本輪新增：首頁多場草稿', t: '識別優於回憶', d: '', s: 'new', w: '多場並排時每張草稿都帶會議時間與會議名（09:30 門市導入訪談／14:00 品牌合作討論），未選品牌也有虛線 ? 與「未選品牌」，不用記哪張是哪場（F3、O3）；首頁一句話寫出下一場剩多久（F2、O2）。' },
-  { g: '本輪新增：首頁多場草稿', t: '一個主角與清楚的下一步', d: '', s: 'new', w: '每個狀態只有一顆實心：甲版永遠是錄音（錄音中＝回到錄音、中斷＝接著錄），乙版是眼前那張卡的逐項處理；草稿卡的「稍後」與「逐項處理」收成一排，130% 字級仍不換行（F2、F5、O2、O5）。' },
-  { g: '本輪新增：首頁多場草稿', t: '系統狀態可見性', d: '', s: 'new', w: '錄音中寫 12:40 與已存 2 段；轉逐字稿寫第 2／5 段與 5 格進度；稍後寫出今天 17:00 再出現；處理完一張留一列「已處理，卡片收掉了」；乙版卡右上寫真實「還有 N 張」（F4、F5、F6、O3）。' },
+  { g: '本輪新增：首頁多場草稿', t: '自解釋介面／意符', d: '', s: 'new', w: '甲版錄音卡永遠在最上面，紅色「開始錄音」就是唯一實心；草稿卡用外框 48dp「逐項處理」；第一次看到草稿卡會輕推 40px 露出「稍後 · 今天 17:00」（F2）。' },
+  { g: '本輪新增：首頁多場草稿', t: '識別優於回憶', d: '', s: 'new', w: '多場並排時每張草稿都帶會議時間與會議名（09:30 門市導入訪談／14:00 品牌合作討論），未選品牌也有虛線 ? 與「未選品牌」，不用記哪張是哪場（F3）；首頁一句話寫出下一場剩多久（F2）。' },
+  { g: '本輪新增：首頁多場草稿', t: '一個主角與清楚的下一步', d: '', s: 'new', w: '每個狀態只有一顆實心：甲版永遠是錄音（錄音中＝回到錄音、中斷＝接著錄）；草稿卡的「稍後」與「逐項處理」收成一排，130% 字級仍不換行（F2、F5）。' },
+  { g: '本輪新增：首頁多場草稿', t: '系統狀態可見性', d: '', s: 'new', w: '錄音中寫 12:40 與已存 2 段；轉逐字稿寫第 2／5 段與 5 格進度；稍後寫出今天 17:00 再出現；處理完一張留一列「已處理，卡片收掉了」（F4、F5、F6）。' },
   { g: '本輪新增：首頁多場草稿', t: '防呆設計', d: '', s: 'new', w: '錄音中沒有第二顆開始錄音，只能停止或回到錄音；中斷時只能接著錄或用這段整理；轉寫失敗只給重試與略過，離線時重試會先說「先連上網路」（F5、F7、F4）。' },
-  { g: '本輪新增：首頁多場草稿', t: '輕鬆復原', d: '', s: 'new', w: '「稍後」與左滑先執行，底部 4 秒復原；復原會把卡片放回佇列最前面（乙版）或回到原位（甲版），不會一滑就消失（F2、O3）。' },
+  { g: '本輪新增：首頁多場草稿', t: '輕鬆復原', d: '', s: 'new', w: '「稍後」與左滑先執行，底部 4 秒復原；復原會把卡片放回原位，不會一滑就消失（F2）。' },
   { g: '本輪新增：首頁多場草稿', t: '手勢消歧／滯回機制', d: '', s: 'new', w: '沿用同一套手勢引擎：8px 才取消點擊、10px 且橫向為主才拖、拖過 40% 進入鬆手就執行、退回 34% 才取消；草稿卡只允許左滑，右滑會彈回（DESIGN §5.2 不做整組同意）。' },
-  { g: '本輪新增：首頁多場草稿', t: '物件恆常性／FLIP', d: '', s: 'new', w: '乙版稍後一張後，下一張用 380ms 升起，卡疊層數與「還有 N 張」一起更新；甲版處理完一張時，收據留在原位、其餘卡片用 320ms FLIP 補位（F6）。' },
-  { g: '本輪新增：首頁多場草稿', t: '本地優先／離線優先', d: '斷網照常編輯、連網同步', s: 'new', w: '錄音中不上傳；轉寫失敗與離線都保留已存好的聲音與逐字稿，畫面寫「等網路會自動接著做」；首頁在任何狀態都能看到草稿，不因沒網路消失（F4、O4）。' },
-  { g: '本輪新增：首頁多場草稿', t: '認知卸載', d: '用介面替人腦記住訊息', s: 'new', w: '甲版把今天所有待處理草稿攤在同一頁，乙版用「還有 N 張」與左滑換卡；稍後寫回來時間，轉寫寫段數，不用記剛剛錄到第幾段（F3、O3）。' },
-  { g: '本輪新增：首頁多場草稿', t: '雅各定律／自然映射', d: '', s: 'new', w: '左滑＝稍後（DESIGN §1.2），往左推走的就是「先不要處理」；卡片往下排就是往下處理；乙版往左換下一張與卡片堆疊方向一致。' },
-  { g: '本輪新增：首頁多場草稿', t: '非純色編碼', d: '', s: 'new', w: '錄音中／待錄／需要你／已處理／未選品牌都有文字，不只靠紅點或顏色；未選品牌除虛線 ? 還有「未選品牌」四個字（F1、F7、O3）。' },
-  { g: '本輪新增：首頁多場草稿', t: '最小觸控目標／動態字號', d: '', s: 'new', w: '所有按鈕 48dp（膠囊用 ::after 擴熱區）；412px × 100% 與 130% 實測零橫向溢出，草稿卡按鈕一排在 130% 仍不換行（F2、F3、O2、O3）。' },
-  { g: '本輪新增：首頁多場草稿', t: '冷靜技術', d: '留在外圍注意力、不綁架用戶', s: 'new', w: '首頁不跳通知、不倒數；下一場只寫「10 分鐘後」，不催促；乙版錄音中把草稿收成一行，不讓處理草稿的按鈕跟錄音搶注意力（F2、O5）。' },
+  { g: '本輪新增：首頁多場草稿', t: '物件恆常性／FLIP', d: '', s: 'new', w: '甲版處理完一張時，收據留在原位、其餘卡片用 320ms FLIP 補位（F6）。' },
+  { g: '本輪新增：首頁多場草稿', t: '本地優先／離線優先', d: '斷網照常編輯、連網同步', s: 'new', w: '錄音中不上傳；轉寫失敗與離線都保留已存好的聲音與逐字稿，畫面寫「等網路會自動接著做」；首頁在任何狀態都能看到草稿，不因沒網路消失（F4）。' },
+  { g: '本輪新增：首頁多場草稿', t: '認知卸載', d: '用介面替人腦記住訊息', s: 'new', w: '甲版把今天所有待處理草稿攤在同一頁；稍後寫回來時間，轉寫寫段數，不用記剛剛錄到第幾段（F3）。' },
+  { g: '本輪新增：首頁多場草稿', t: '雅各定律／自然映射', d: '', s: 'new', w: '左滑＝稍後（DESIGN §1.2），往左推走的就是「先不要處理」；卡片往下排就是往下處理。' },
+  { g: '本輪新增：首頁多場草稿', t: '非純色編碼', d: '', s: 'new', w: '錄音中／待錄／需要你／已處理／未選品牌都有文字，不只靠紅點或顏色；未選品牌除虛線 ? 還有「未選品牌」四個字（F1、F7）。' },
+  { g: '本輪新增：首頁多場草稿', t: '最小觸控目標／動態字號', d: '', s: 'new', w: '所有按鈕 48dp（膠囊用 ::after 擴熱區）；412px × 100% 與 130% 實測零橫向溢出，草稿卡按鈕一排在 130% 仍不換行（F2、F3）。' },
+  { g: '本輪新增：首頁多場草稿', t: '冷靜技術', d: '留在外圍注意力、不綁架用戶', s: 'new', w: '首頁不跳通知、不倒數；下一場只寫「10 分鐘後」，不催促（F2、F5）。' },
   { g: '本輪新增：首頁多場草稿', t: '整組滑動的邊界', d: 'DESIGN §5.2：合併卡外層無整組滑動／整組同意', s: 'new', w: '草稿卡左滑只做「稍後」這一件事，沒有同意或處理任何一項，且與按鈕同義；右滑不提供。這是本輪唯一與既有手勢對照表不同的地方，理由寫在側欄面板，若 Tom 不認可直接拿掉左滑，按鈕仍在。' },
-  { g: '本輪新增：首頁多場草稿', t: '未做到', d: '', s: 'part', w: '不是真的上傳、轉寫、寄信；品牌只有三個示意選項；草稿數量大於 3 張時的收納（例如「還有 N 張」的門檻）還沒定；乙版「待錄」直接開始錄音是否要先確認，待 Tom 決定。' }
+  { g: '本輪新增：首頁多場草稿', t: '未做到', d: '', s: 'part', w: '不是真的上傳、轉寫、寄信；品牌只有三個示意選項；草稿數量大於 3 張時的收納（例如「還有 N 張」的門檻）還沒定。' }
 );
 function buildPrinciples() {
   const L = { ok: '做到', fix: '本輪補強', new: '本輪新增', part: '部分做到', na: '不適用' };
