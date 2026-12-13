@@ -12,6 +12,8 @@ import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeLeft
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.toptomcruise.missy.v2.PendingAnswerKind
 import com.toptomcruise.missy.v2.TodoActionKind
@@ -165,6 +167,16 @@ class HomeDraftStackUiTest {
         compose.waitUntilAtLeastOneExists(textContains("復原") and hasClickAction(), 5_000)
         compose.onNode(textContains("復原") and hasClickAction()).performClick()
         assertEquals(listOf("snoozeDraft:a", "restoreDraft:a"), actions.calls)
+    }
+
+    @Test
+    fun leftSwipeSnoozesTheSameCard() {
+        render(HomeView(drafts = listOf(card("a", "第一場結論"))))
+        compose.onNode(textContains("第一場結論") and hasClickAction())
+            .performScrollTo()
+            .performTouchInput { swipeLeft() }
+        compose.waitForIdle()
+        assertEquals(listOf("snoozeDraft:a"), actions.calls)
     }
 
     @Test
