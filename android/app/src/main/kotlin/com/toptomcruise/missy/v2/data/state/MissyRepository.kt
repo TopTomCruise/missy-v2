@@ -2,6 +2,7 @@ package com.toptomcruise.missy.v2.data.state
 
 import android.content.Context
 import android.os.StatFs
+import android.util.Log
 import com.toptomcruise.missy.v2.AttachmentEditAction
 import com.toptomcruise.missy.v2.Draft
 import com.toptomcruise.missy.v2.Letter
@@ -41,6 +42,7 @@ import com.toptomcruise.missy.v2.data.upload.ProcessingScheduler
 import com.toptomcruise.missy.v2.readAtOrNull
 import com.toptomcruise.missy.v2.localSourceRef
 import com.toptomcruise.missy.v2.timeRange
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -106,27 +108,59 @@ class MissyRepository(
     fun home(): Flow<HomeUi> = flow {
         // App 啟動（或回到首頁）時先補登記被殺前已寫到磁碟、但沒進資料庫的分段，
         // 這樣 B4 的「已存好 N 分」與接著錄的段號都看得到它們。
-        recovery.recoverInterrupted()
-        clearExpiredSnoozes()
-        scheduleSnoozeWakes()
-        emitAll(homeSnapshots())
+        // 啟動修復若暫時讀取失敗，維持「不能開新場」並在下一個失效訊號重試，
+        // 不讓整個首頁訂閱就此結束。
+        var prepared = false
+        suspend fun prepareOnce() {
+            if (prepared) return
+            recovery.recoverInterrupted()
+            clearExpiredSnoozes()
+            scheduleSnoozeWakes()
+            prepared = true
+        }
+        emitAll(
+            snapshots(
+                vault.allSessionsFlow(),
+                vault.allDraftsFlow(),
+                vault.allProcessingFlow(),
+                vault.allSegmentsFlow(),
+                vault.allTodosFlow(),
+                vault.mutationsFlow(),
+                homeRevision,
+                clockTick,
+                online,
+                auth.state,
+                label = "home",
+                entityId = "home",
+            ) {
+                prepareOnce()
+                snapshotHome()
+            },
+        )
     }.flowOn(Dispatchers.IO)
 
     /**
-     * 首頁不再只追「最新一場」：所有場次、所有草稿與各自的處理進度都要各自更新，
-     * 所以每一份 flow 都是失效訊號，不是資料來源。
+     * 畫面資料流的失效訊號；成功才更新畫面，暫時讀不到就保留上一份快照，
+     * 等同一份訂閱的下一個訊號再試。
      */
-    private fun homeSnapshots(): Flow<HomeUi> = invalidate(
-        vault.allSessionsFlow(),
-        vault.allDraftsFlow(),
-        vault.allProcessingFlow(),
-        vault.allTodosFlow(),
-        vault.mutationsFlow(),
-        homeRevision,
-        clockTick,
-        online,
-        auth.state,
-    ).map { snapshotHome() }.distinctUntilChanged()
+    private fun <T> snapshots(
+        vararg signals: Flow<*>,
+        label: String,
+        entityId: String,
+        snapshot: suspend () -> T,
+    ): Flow<T> = flow {
+        invalidate(*signals).collect {
+            val value = try {
+                snapshot()
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (failure: Exception) {
+                logRefreshFailure(label, entityId, failure)
+                return@collect
+            }
+            emit(value)
+        }
+    }.distinctUntilChanged()
 
     /**
      * 待辦稍後只存到期時間，沒有 worker；首頁與詳情共用同一個慢速心跳，
@@ -142,15 +176,16 @@ class MissyRepository(
     }
 
     /** C1～C8：每段狀態、已存段數、缺段、草稿 id、額度重置時間。 */
-    fun processing(recordingId: String): Flow<ProcessingUi> =
-        invalidate(
-            vault.sessionFlow(recordingId),
-            vault.segmentsFlow(recordingId),
-            vault.processingFlow(recordingId),
-        ).map { snapshotProcessing(recordingId) }.distinctUntilChanged()
+    fun processing(recordingId: String): Flow<ProcessingUi> = snapshots(
+        vault.sessionFlow(recordingId),
+        vault.segmentsFlow(recordingId),
+        vault.processingFlow(recordingId),
+        label = "processing",
+        entityId = recordingId,
+    ) { snapshotProcessing(recordingId) }
 
     /** D1／D2／D13／D5／D7：草稿本身；畫面依 items 分頁。 */
-    fun draft(draftId: String): Flow<DraftUi?> = invalidate(
+    fun draft(draftId: String): Flow<DraftUi?> = snapshots(
         vault.draftFlow(draftId),
         vault.lettersFlow(draftId),
         vault.todosFlow(draftId),
@@ -158,21 +193,35 @@ class MissyRepository(
         vault.suggestionsFlow(draftId),
         vault.mutationsFlow(),
         clockTick,
-    ).onStart {
+        label = "draft",
+        entityId = draftId,
+    ) { snapshotDraft(draftId) }.onStart {
         // 上次回執成功但補拉失敗（斷線）：下次開這份草稿時再補一次，不擋畫面先顯示本機資料。
         scope.launch(Dispatchers.IO) { runCatching { editor.refreshIfNeeded(draftId) } }
-    }.map { snapshotDraft(draftId) }.distinctUntilChanged()
+    }
+
+    /** 通知／收據要開詳情前先確認整份可讀；只讀不寫，讀不到就不導覽、不標已讀。 */
+    fun canOpenDraft(draftId: String): Boolean = try {
+        snapshotDraft(draftId) != null
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (failure: Exception) {
+        logRefreshFailure("draft", draftId, failure)
+        false
+    }
 
     fun latestDraftId(): String? = vault.latestDraft()?.draft_id
 
     /** D11／E1～E4：正式逐字稿、講者改名、到期日、記住的詞。 */
-    fun transcript(recordingId: String): Flow<TranscriptUi> = invalidate(
+    fun transcript(recordingId: String): Flow<TranscriptUi> = snapshots(
         vault.sessionFlow(recordingId),
         vault.transcriptLinesFlow(recordingId),
         vault.transcriptMetaFlow(recordingId),
         vault.speakerNamesFlow(recordingId),
         vault.termsFlow(),
-    ).map { snapshotTranscript(recordingId) }.distinctUntilChanged()
+        label = "transcript",
+        entityId = recordingId,
+    ) { snapshotTranscript(recordingId) }
 
     /** D9：待同步筆數；D8/D18 用 online 判斷。 */
     fun sync(): Flow<SyncUi> = invalidate(vault.mutationsFlow(), online).map {
@@ -666,7 +715,13 @@ class MissyRepository(
         return merge(*unitFlows.toTypedArray()).onStart { emit(Unit) }
     }
 
+    /** 每次失敗一行：只留例外型別與 id，不記內容。 */
+    private fun logRefreshFailure(label: String, entityId: String, failure: Exception) {
+        Log.w(TAG, "$label refresh failed: ${failure.javaClass.simpleName} id=$entityId")
+    }
+
     private companion object {
+        const val TAG = "MissyRepository"
         const val KEY_NEXT_MEETING = "next_meeting"
         const val KEY_CONSENT_VERSION = "consent_version"
         const val SNOOZE_PREFIX = "draft_snooze:"

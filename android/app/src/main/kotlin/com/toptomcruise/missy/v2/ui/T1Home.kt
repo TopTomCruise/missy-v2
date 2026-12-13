@@ -783,8 +783,6 @@ private fun ProcessingHomeCard(processing: ProcessingView, online: Boolean, acti
 @Composable
 private fun ProcessingProgressBar(processing: ProcessingView) {
     val total = processing.segmentsTotal.coerceAtLeast(0)
-    val done = processing.segmentsDone.coerceIn(0, total)
-    val failed = processing.failedSegments.toSet()
     val states = processing.segmentStates
     Row(
         modifier = Modifier.fillMaxWidth(),
@@ -792,19 +790,12 @@ private fun ProcessingProgressBar(processing: ProcessingView) {
     ) {
         repeat(total) { index ->
             val state = states.getOrNull(index)
-            val isFailed = state == ProcessingCoordinator.PHASE_FAILED || (states.isEmpty() && index in failed)
+            val isFailed = state == ProcessingCoordinator.PHASE_FAILED
             val draft = RoundedCornerShape(percent = 50)
             val background = when (state) {
                 ProcessingCoordinator.PHASE_TRANSCRIBED -> MissyColors.textPrimary
                 ProcessingCoordinator.PHASE_FAILED -> MissyColors.highlighter
                 ProcessingCoordinator.PHASE_UPLOADING -> MissyColors.missy
-                null -> when {
-                    // 只拿到總數的舊資料：用整體比例呈現。
-                    isFailed -> MissyColors.highlighter
-                    index < done -> MissyColors.textPrimary
-                    index == done -> MissyColors.missy
-                    else -> MissyColors.borderStrong
-                }
                 else -> MissyColors.borderStrong
             }
             Box(

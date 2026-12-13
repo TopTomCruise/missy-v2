@@ -324,6 +324,12 @@ class T1Presenter(
             notice("目前沒有草稿")
             return
         }
+        // 通知可能在首頁隔離壞草稿後才被點開；讀不到內容就留在原畫面，
+        // 不先標已讀、也不換成空白詳情。
+        if (!repository.canOpenDraft(draftId)) {
+            notice("這份草稿暫時打不開")
+            return
+        }
         if (draft?.draft?.draftId != draftId) {
             draft = null
             transcript = null
@@ -365,6 +371,10 @@ class T1Presenter(
     override fun openPagerById(draftId: String) {
         if (draftId.isBlank()) {
             notice("目前沒有草稿")
+            return
+        }
+        if (!repository.canOpenDraft(draftId)) {
+            notice("這份草稿暫時打不開")
             return
         }
         if (draft?.draft?.draftId != draftId) {

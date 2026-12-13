@@ -22,14 +22,15 @@ import com.toptomcruise.missy.v2.data.recording.RecorderState
 import com.toptomcruise.missy.v2.data.recording.RecordingRecovery
 import com.toptomcruise.missy.v2.data.recording.RecordingRuntime
 import com.toptomcruise.missy.v2.data.recording.RecordingService
-import com.toptomcruise.missy.v2.data.testVault
 import com.toptomcruise.missy.v2.data.time.Clock
 import com.toptomcruise.missy.v2.data.upload.ProcessingCoordinator
 import com.toptomcruise.missy.v2.data.upload.SegmentUploader
 import com.toptomcruise.missy.v2.pendingQuestion
 import com.toptomcruise.missy.v2.todoCard
+import com.toptomcruise.missy.v2.ui.DraftTab
 import com.toptomcruise.missy.v2.ui.SheetKind
 import com.toptomcruise.missy.v2.ui.T1Presenter
+import com.toptomcruise.missy.v2.ui.T1Screen
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -57,8 +58,34 @@ import org.robolectric.annotation.Config
 class MissyHomeStackTest {
     private val context: Application = ApplicationProvider.getApplicationContext()
     private val clock = FixedClock(1_766_000_000_000L)
-    private val vault = testVault(clock)
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private val failOnce = java.util.concurrent.atomic.AtomicBoolean(false)
+    private val errors = java.util.concurrent.ConcurrentLinkedQueue<Throwable>()
+
+    /** 指定故障注入：只讓第一次「未結束場次」查詢失敗一次，其餘照常。 */
+    private val vault = run {
+        Class.forName("org.sqlite.JDBC")
+        val raw = app.cash.sqldelight.driver.jdbc.sqlite.JdbcSqliteDriver("jdbc:sqlite:")
+        com.toptomcruise.missy.v2.data.db.MissyDatabase.Schema.create(raw).value
+        val type = app.cash.sqldelight.db.SqlDriver::class.java
+        val proxy = java.lang.reflect.Proxy.newProxyInstance(type.classLoader, arrayOf(type)) { _, method, args ->
+            if (method.name == "executeQuery" &&
+                args?.any { it is String && it.contains("WHERE ended_at IS NULL") } == true &&
+                failOnce.compareAndSet(true, false)) {
+                throw android.database.sqlite.SQLiteException("one transient interrupted-session query failure")
+            }
+            method.invoke(raw, *(args ?: emptyArray()))
+        } as app.cash.sqldelight.db.SqlDriver
+        com.toptomcruise.missy.v2.data.db.Vault(
+            com.toptomcruise.missy.v2.data.db.MissyDatabase(proxy),
+            clock,
+        )
+    }
+
+    private val scope = CoroutineScope(
+        SupervisorJob() + Dispatchers.Main.immediate + kotlinx.coroutines.CoroutineExceptionHandler { _, error ->
+            errors.add(error)
+        },
+    )
     private lateinit var repository: MissyRepository
 
     @Before
@@ -296,6 +323,90 @@ class MissyHomeStackTest {
         vault.saveTodo(good)
         awaitReady { presenter.ui.value.home.drafts.map { it.draftId } == listOf("b", "a") }
         assertEquals(null, repository.unfinishedRecordingId())
+    }
+
+    @Test
+    fun unreadableDraftFromNotificationStaysOnHomeWithoutMarkingItRead() {
+        seedDraft("r", "a")
+        val good = vault.todo("t_a")!!
+        vault.queries.updateTodoCard(good.state.name, null, 1, "{", "t_a")
+        val errors = java.util.concurrent.ConcurrentLinkedQueue<Throwable>()
+        val observed = CoroutineScope(
+            scope.coroutineContext + kotlinx.coroutines.CoroutineExceptionHandler { _, error -> errors.add(error) },
+        )
+        try {
+            val presenter = T1Presenter(
+                repository,
+                AuthRepository(FakeCloudApi(), FakeSession(), { _, _ -> "id-token" }, "client-id"),
+                context,
+                observed,
+            )
+            awaitReady { presenter.ui.value.home.loaded }
+            presenter.openDraftById("a", DraftTab.Summary)
+            val main = org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper())
+            repeat(20) { main.idle(); Thread.sleep(10) }
+            assertTrue("壞草稿不能丟未處理例外：$errors", errors.isEmpty())
+            assertEquals(T1Screen.Home, presenter.ui.value.screen)
+            assertEquals("這份草稿暫時打不開", presenter.ui.value.notice?.message)
+            assertEquals(null, vault.draftRow("a")!!.read_at)
+            assertEquals("{", vault.queries.selectTodoCard("t_a").executeAsOne().payload_json)
+        } finally {
+            observed.cancel()
+        }
+    }
+
+    @Test
+    fun segmentStateChangesRefreshHomeWithoutWaitingForTheNextClockTick() {
+        seedProcessing("r")
+        val first = vault.segments("r").single().copy(state = ProcessingCoordinator.PHASE_LOCAL)
+        vault.saveSegment(first)
+        vault.saveSegment(first.copy(idx = 1, start_ms = first.end_ms, end_ms = first.end_ms * 2))
+        vault.saveSegment(first.copy(idx = 2, start_ms = first.end_ms * 2, end_ms = first.end_ms * 3))
+        val presenter = presenter()
+        awaitReady { presenter.ui.value.home.processings.singleOrNull()?.segmentsTotal == 3 }
+
+        val main = org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper())
+        repeat(100) { main.idle(); Thread.sleep(10) }
+        vault.updateSegment("r", 0, ProcessingCoordinator.PHASE_FAILED, 3, "test", null, false)
+        vault.replaceSegmentTranscript(
+            "r",
+            1,
+            emptyList(),
+            ProcessingCoordinator.PHASE_TRANSCRIBED,
+            1,
+            null,
+            clock.nowMs(),
+            false,
+        )
+        awaitReady { presenter.ui.value.home.processings.single().segmentsDone == 1 }
+        assertEquals(
+            listOf(
+                ProcessingCoordinator.PHASE_FAILED,
+                ProcessingCoordinator.PHASE_TRANSCRIBED,
+                ProcessingCoordinator.PHASE_LOCAL,
+            ),
+            presenter.ui.value.home.processings.single().segmentStates,
+        )
+    }
+
+    @Test
+    fun homeBecomesLoadedAfterRefreshWhenTheStartupReadFailedOnce() {
+        failOnce.set(true)
+        val presenter = presenter()
+        awaitReady { !failOnce.get() }
+        assertTrue(repository.canStartNewRecording())
+        presenter.refreshHome()
+        awaitReady { presenter.ui.value.home.loaded }
+        assertTrue("冷啟動失敗要能原地恢復：$errors", errors.isEmpty())
+
+        org.robolectric.Shadows.shadowOf(context).grantPermissions(android.Manifest.permission.RECORD_AUDIO)
+        repository.acceptConsent()
+        presenter.startRecording()
+        if (presenter.ui.value.sheet?.kind == SheetKind.Storage) presenter.startRecordingAnyway()
+        assertEquals(
+            RecordingService.ACTION_START,
+            org.robolectric.Shadows.shadowOf(context).nextStartedService?.action,
+        )
     }
 
     @Test

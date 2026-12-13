@@ -71,6 +71,10 @@ WHERE recording_id = ? AND idx = ?;
 selectRecordingSegments:
 SELECT * FROM recording_segment WHERE recording_id = ? ORDER BY idx;
 
+-- 首頁逐段進度：段落狀態變更也要喚醒首頁快照，不必等整場狀態或 30 秒心跳。
+selectAllRecordingSegments:
+SELECT * FROM recording_segment ORDER BY recording_id, idx;
+
 selectRecordingSegment:
 SELECT * FROM recording_segment WHERE recording_id = ? AND idx = ?;
 

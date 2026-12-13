@@ -156,6 +156,10 @@ class Vault(
     fun segmentsFlow(recordingId: String): Flow<List<SegmentRow>> =
         q.selectRecordingSegments(recordingId).asFlow().mapToList(Dispatchers.IO)
 
+    /** 首頁所有場次的逐段狀態：單段完成就要讓進度格跟著動。 */
+    fun allSegmentsFlow(): Flow<List<SegmentRow>> =
+        q.selectAllRecordingSegments().asFlow().mapToList(Dispatchers.IO)
+
     fun transcriptLinesFlow(recordingId: String): Flow<List<TranscriptLineRow>> =
         q.selectTranscriptLines(recordingId).asFlow().mapToList(Dispatchers.IO)
 
