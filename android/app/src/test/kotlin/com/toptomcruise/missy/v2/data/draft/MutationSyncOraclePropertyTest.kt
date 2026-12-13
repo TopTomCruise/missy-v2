@@ -139,12 +139,14 @@ class MutationSyncOraclePropertyTest {
                     clock.now = (lastSnoozeUntil ?: clock.now) + 1
                 }
                 11 -> {
-                    // 使用者放棄一筆被拒絕的變更：輸入是「他自己決定不要的」，不再算最後一次輸入。
+                    // 使用者放棄一筆被拒絕的變更：整個同步實體所有還沒送的修改一起收掉，
+                    // 包含之後才打的字；那些都不再算「最後一次輸入」。
                     val rejected = vault.mutations().firstOrNull { it.status == MutationStatus.REJECTED }
                     if (rejected != null) {
+                        val entity = vault.syncEntityId(rejected)
                         assertNotNull(editor.discard(rejected.clientMutationId))
-                        if (rejected.entityId == PENDING_ID) lastInput = null
-                        if (rejected.clientMutationId == lastReplyId) lastReply = null
+                        if (entity == PENDING_ID) lastInput = null
+                        if (entity == TODO_ID) lastReply = null
                     }
                 }
                 12 -> {

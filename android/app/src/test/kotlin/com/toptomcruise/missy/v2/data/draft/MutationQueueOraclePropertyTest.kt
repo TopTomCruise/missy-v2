@@ -1,10 +1,12 @@
 package com.toptomcruise.missy.v2.data.draft
 
+import com.toptomcruise.missy.v2.AttachmentEditAction
+import com.toptomcruise.missy.v2.AttachmentState
 import com.toptomcruise.missy.v2.Draft
-import com.toptomcruise.missy.v2.FieldOwner
-import com.toptomcruise.missy.v2.LetterChannel
+import com.toptomcruise.missy.v2.LetterAttachmentEdit
 import com.toptomcruise.missy.v2.LetterEdit
 import com.toptomcruise.missy.v2.LetterField
+import com.toptomcruise.missy.v2.PendingAnswerKind
 import com.toptomcruise.missy.v2.Receipt
 import com.toptomcruise.missy.v2.ReceiptStatus
 import com.toptomcruise.missy.v2.SuggestionDecision
@@ -19,8 +21,8 @@ import com.toptomcruise.missy.v2.data.net.ApiException
 import com.toptomcruise.missy.v2.data.net.CloudApi
 import com.toptomcruise.missy.v2.data.net.ProtoJson
 import com.toptomcruise.missy.v2.data.testVault
-import com.toptomcruise.missy.v2.fieldOwnership
 import com.toptomcruise.missy.v2.letter
+import com.toptomcruise.missy.v2.letterAttachment
 import com.toptomcruise.missy.v2.letterParagraph
 import com.toptomcruise.missy.v2.recipient
 import com.toptomcruise.missy.v2.suggestion
@@ -31,13 +33,15 @@ import net.jqwik.api.Property
 import net.jqwik.api.constraints.IntRange
 import net.jqwik.api.constraints.Size
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertNotNull
+import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import java.io.IOException
 
 /**
- * Oracle 屬性測試：待決佇列的隨機操作序列（排隊／復原／推進時鐘／送出／重放）
- * 在 SQLite 實作與純記憶體參考模型上必須逐步一致。參考模型刻意寫得笨，
- * 只保留「什麼時候可以送、復原後還在不在、版本何時前進」三件事。
+ * Oracle 屬性測試：待決佇列的隨機操作序列在真的 Vault 上跑，對照一份只保留規則的參考模型。
+ * 佇列不存預測版號；卡片版本＝已確認的雲端版本，base 在送出那一刻才填。
  */
 class MutationQueueOraclePropertyTest {
     @Property(tries = 40)
@@ -100,7 +104,7 @@ class MutationQueueOraclePropertyTest {
                             entityId = TODO_ID,
                             kind = MutationKind.TODO_ACTION,
                             field = "state",
-                            baseRevision = reference.revision,
+                            baseRevision = 0,
                             bodyJson = "{}",
                             notBefore = clock.now,
                             status = MutationStatus.PENDING,
@@ -127,178 +131,349 @@ class MutationQueueOraclePropertyTest {
     }
 
     /**
-     * A8／B4 的屬性：離線連改、別處插入新版本、回執遺失、拒絕、重試、放棄、復原、採用建議任意交錯。
-     * 兩個永遠成立的條件：
-     * 1. 別處插入新版本時已經在佇列裡的修改，在使用者按重試或自己重新改字之前，
-     *    不會有任何一筆被雲端套用（也就是不會沒看過就蓋掉別處的版本）。
-     * 2. 使用者打過的字：還在佇列（等待或被拒）時畫面一定看得到；離開佇列一定是已生效；
-     *    只有自己放棄或復原、或被下一筆同欄位修改取代才算改掉。
+     * 新規則的屬性：隨機交錯欄位修改、附件加減、採用建議、4 秒復原、遠端推版、遺失回執、
+     * 4xx、中斷重開、重試、放棄、補拉。每一步都驗：
+     * a. 送出時的 base 一定是當下卡片已確認的版本；衝突只可能是雲端真的比較新（含自己遺失的回執）。
+     * b. 遠端推版時已在佇列裡的修改，使用者按重試前不會被任何一次送出套用。
+     * c. 沒被放棄或復原的修改，不是還在佇列就是剛好生效一次；送出的順序不超車。
+     * d. 畫面＝使用者已確認的內容＋佇列裡還沒送的修改。
      */
-    @Property(tries = 120)
-    fun `衝突與重試交錯時不自動蓋掉別處，也不弄丟打的字`(
-        @ForAll @Size(min = 1, max = 30) ops: List<@IntRange(min = 0, max = 11) Int>,
+    @Property(tries = 100)
+    fun `遠端推版與重試放棄復原交錯也不蓋掉別處或弄丟字`(
+        @ForAll @Size(min = 1, max = 40) ops: List<@IntRange(min = 0, max = 15) Int>,
     ) {
         val clock = FixedClock()
         val vault: Vault = testVault(clock)
-        val cloud = LetterCloud()
+        val cloud = StrictCloud()
         var counter = 0
-        val editor = DraftEditor(vault, cloud, clock, {}) { "cm_conflict_${counter++}" }
-        val sender = MutationSender(
-            vault = vault,
-            api = cloud,
-            clock = clock,
-            onReceipt = { mutation, receipt -> editor.applyReceipt(mutation, receipt) },
-            onRejected = { mutation, revision -> editor.onMutationRejected(mutation, revision) },
-        )
+        fun newEditor() = DraftEditor(vault, cloud, clock, {}) { "cm_${counter++}" }
+        var crashOnReject = false
+        fun newSender(editor: DraftEditor) = MutationSender(vault, cloud, clock, editor::applyReceipt) { m, r ->
+            if (crashOnReject) {
+                crashOnReject = false
+                throw java.io.EOFException()
+            }
+            editor.onMutationRejected(m, r)
+        }
+        var editor = newEditor()
+        var sender = newSender(editor)
+        fun rebind() {
+            editor = newEditor()
+            sender = newSender(editor)
+        }
         vault.saveDraft(cloud.draft())
 
-        var typedSubject: String? = null
-        var typedSubjectId: String? = null
-        var typedCc: String? = null
-        var typedCcId: String? = null
-        var awaitingConsent = false
-        var staleIds = emptySet<String>()
-        var appliedAtRemote = 0
-        var accepted: AcceptedSuggestion? = null
+        var confirmedSubject = "original"
+        var confirmedCc = emptyList<String>()
+        var confirmedAttachments = emptyMap<String, Boolean>()
+        val staleIds = mutableSetOf<String>()
+        val logical = mutableListOf<Logical>()
+        val realToLogical = mutableMapOf<String, Int>()
+
+        fun applyEffect(entry: Logical) {
+            when (entry.kind) {
+                Logical.Kind.SUBJECT -> confirmedSubject = entry.text
+                Logical.Kind.CC -> confirmedCc = entry.emails
+                Logical.Kind.ATTACHMENT -> confirmedAttachments = confirmedAttachments + (entry.attachmentId to entry.present)
+                Logical.Kind.SUGGESTION -> if (entry.accept) confirmedSubject = entry.proposal
+            }
+        }
+
+        fun addLogical(newId: String, entry: Logical) {
+            realToLogical[newId] = logical.size
+            logical += entry
+        }
+
+        fun localAttachments(): Map<String, Boolean> = vault.letter(LETTER_ID)!!.attachmentsList.associate {
+            it.attachmentId to (it.state == AttachmentState.ATTACHMENT_STATE_PRESENT)
+        }
+
+        fun assertScreen(context: String) {
+            var subject = confirmedSubject
+            var cc = confirmedCc
+            val attachments = confirmedAttachments.toMutableMap()
+            for (row in vault.mutationsForSyncEntity(LETTER_ID)) {
+                when (row.kind) {
+                    MutationKind.LETTER_EDIT -> {
+                        val edit = LetterEdit.newBuilder().also { ProtoJson.parseInto(row.bodyJson, it) }.build()
+                        when (edit.field) {
+                            LetterField.LETTER_FIELD_SUBJECT -> subject = edit.text
+                            LetterField.LETTER_FIELD_CC -> cc = edit.recipientsList.map { it.email }
+                            else -> Unit
+                        }
+                    }
+                    MutationKind.LETTER_ATTACHMENT -> {
+                        val edit = LetterAttachmentEdit.newBuilder().also { ProtoJson.parseInto(row.bodyJson, it) }.build()
+                        attachments[edit.attachmentId] = edit.action == AttachmentEditAction.ATTACHMENT_EDIT_ACTION_ADD
+                    }
+                    MutationKind.SUGGESTION_DECISION -> {
+                        val decision = SuggestionDecision.newBuilder().also { ProtoJson.parseInto(row.bodyJson, it) }.build()
+                        if (decision.kind == SuggestionDecisionKind.SUGGESTION_DECISION_KIND_ACCEPT) {
+                            val proposal = vault.suggestion(decision.suggestionId)?.proposedText
+                            if (proposal != null) subject = proposal
+                        }
+                    }
+                    else -> Unit
+                }
+            }
+            val letter = vault.letter(LETTER_ID)!!
+            assertEquals(subject, letter.subject, "畫面主旨不等於已確認內容＋佇列：$context")
+            assertEquals(cc, letter.ccList.map { it.email }, "畫面副本不等於已確認內容＋佇列：$context")
+            assertEquals(attachments, localAttachments(), "畫面附件不等於已確認內容＋佇列：$context")
+        }
+
+        /** 被下一筆同欄位修改取代、或已生效而刪列的，從對帳表收掉；消失但沒生效才算取消。 */
+        fun reconcile(context: String) {
+            val live = vault.mutationsForSyncEntity(LETTER_ID).map { it.clientMutationId }.toSet()
+            for ((realId, index) in realToLogical.toList()) {
+                if (realId in live) continue
+                if (logical[index].applied) {
+                    realToLogical.remove(realId)
+                } else {
+                    logical[index].cancelled = true
+                    realToLogical.remove(realId)
+                }
+            }
+            assertScreen(context)
+        }
+
+        cloud.beforeSend = { mutation ->
+            // 建議決定的 base 是建議自己的版本；其他修改是信稿卡片已確認的版本。
+            val expectedBase = if (mutation.kind == MutationKind.SUGGESTION_DECISION) {
+                vault.suggestion(mutation.entityId)?.baseRevision
+            } else {
+                vault.letter(LETTER_ID)!!.revision
+            }
+            assertEquals(
+                expectedBase,
+                mutation.baseRevision,
+                "送出時的 base 不是已確認版本：ops=$ops id=${mutation.clientMutationId}",
+            )
+            val rows = vault.mutationsForSyncEntity(LETTER_ID)
+            val index = rows.indexOfFirst { it.clientMutationId == mutation.clientMutationId }
+            if (index >= 0) {
+                assertTrue(
+                    rows.take(index).none { it.status == MutationStatus.PENDING },
+                    "後面排的修改搶在前一筆 PENDING 之前送出：ops=$ops",
+                )
+            }
+        }
+        cloud.onApplied = { mutation ->
+            val index = realToLogical[mutation.clientMutationId] ?: error("生效的修改不在對帳表：${mutation.clientMutationId}")
+            val entry = logical[index]
+            if (!entry.applied) {
+                entry.applied = true
+                applyEffect(entry)
+            }
+        }
+        cloud.onConflict = { mutation ->
+            val index = realToLogical[mutation.clientMutationId] ?: error("衝突的修改不在對帳表：${mutation.clientMutationId}")
+            // 遺失回執、或建議產生後信稿又被改過，都會讓決定變舊；這兩種是合法衝突，不是預測版號造成。
+            val staleSuggestion = mutation.kind == MutationKind.SUGGESTION_DECISION &&
+                vault.suggestion(mutation.entityId)?.baseRevision != vault.letter(LETTER_ID)!!.revision
+            assertTrue(
+                cloud.revision > vault.letter(LETTER_ID)!!.revision || staleSuggestion,
+                "雲端沒有比卡片新卻回衝突：ops=$ops id=${mutation.clientMutationId} " +
+                    "cloud=${cloud.revision} card=${vault.letter(LETTER_ID)!!.revision}",
+            )
+        }
 
         for ((step, op) in ops.withIndex()) {
             val context = "ops=$ops step=$step"
             when (op) {
                 0 -> {
-                    typedSubject = "主旨 $step"
-                    typedSubjectId = editor.editLetterField(LETTER_ID, LetterField.LETTER_FIELD_SUBJECT, typedSubject)
-                    accepted = null
+                    val text = "主旨 $step"
+                    val id = editor.editLetterField(LETTER_ID, LetterField.LETTER_FIELD_SUBJECT, text)!!
+                    addLogical(id, Logical(id, Logical.Kind.SUBJECT, text = text))
+                    reconcile(context)
                 }
                 1 -> {
-                    typedCc = "cc$step@example.com"
-                    typedCcId = editor.editLetterField(
+                    val email = "cc$step@example.com"
+                    val id = editor.editLetterField(
                         LETTER_ID,
                         LetterField.LETTER_FIELD_CC,
-                        recipients = listOf(recipient { email = typedCc }),
-                    )
+                        recipients = listOf(recipient { this.email = email }),
+                    )!!
+                    addLogical(id, Logical(id, Logical.Kind.CC, emails = listOf(email)))
+                    reconcile(context)
                 }
-                2 -> clock.now += 5_000
-                3 -> runBlocking { sender.flush() }
+                2 -> {
+                    val attachmentId = "att_$step"
+                    if (localAttachments()[attachmentId] != true) {
+                        val id = editor.editAttachment(
+                            LETTER_ID,
+                            attachmentId,
+                            AttachmentEditAction.ATTACHMENT_EDIT_ACTION_ADD,
+                            attachmentId,
+                            10,
+                        )!!
+                        addLogical(
+                            id,
+                            Logical(id, Logical.Kind.ATTACHMENT, attachmentId = attachmentId, present = true),
+                        )
+                    }
+                    reconcile(context)
+                }
+                3 -> {
+                    val attachmentId = localAttachments().filterValues { it }.keys.firstOrNull()
+                    if (attachmentId != null) {
+                        val id = editor.editAttachment(LETTER_ID, attachmentId, AttachmentEditAction.ATTACHMENT_EDIT_ACTION_REMOVE)!!
+                        addLogical(
+                            id,
+                            Logical(id, Logical.Kind.ATTACHMENT, attachmentId = attachmentId, present = false),
+                        )
+                    }
+                    reconcile(context)
+                }
                 4 -> {
-                    // 另一支手機直接改掉主旨：伺服器版本前進，本地完全沒看到。
-                    // 採用建議還沒送出時信稿版本是「預測」的（決定屬另一個實體）；那個跨實體組合由
-                    // B4 的固定測試守，這裡不把它混進來，才測得到 A8 這條「同一實體排好的修改」。
-                    val awaitingSuggestion = vault.mutations().any {
-                        it.kind == MutationKind.SUGGESTION_DECISION && it.status == MutationStatus.PENDING
+                    // 使用者看著已確認的版本請 AI 改寫，並立刻採用；有佇列時 UI 不會給這條路。
+                    if (vault.mutationsForSyncEntity(LETTER_ID).isEmpty() &&
+                        cloud.revision == vault.letter(LETTER_ID)!!.revision
+                    ) {
+                        val suggestionId = "sugg_$step"
+                        val proposal = "建議 $step"
+                        val base = vault.letter(LETTER_ID)!!.revision
+                        vault.saveSuggestion(
+                            suggestion {
+                                workspaceId = "ws_test"
+                                letterId = LETTER_ID
+                                this.suggestionId = suggestionId
+                                field = LetterField.LETTER_FIELD_SUBJECT
+                                baseRevision = base
+                                proposedText = proposal
+                                state = SuggestionState.SUGGESTION_STATE_PENDING
+                            },
+                        )
+                        cloud.suggestions[suggestionId] = CloudSuggestion(base, proposal)
+                        val id = editor.decideSuggestion(
+                            suggestionId,
+                            SuggestionDecisionKind.SUGGESTION_DECISION_KIND_ACCEPT,
+                        )!!
+                        addLogical(
+                            id,
+                            Logical(
+                                id,
+                                Logical.Kind.SUGGESTION,
+                                proposal = proposal,
+                                accept = true,
+                            ),
+                        )
                     }
-                    if (!awaitingSuggestion) {
-                        cloud.advanceExternally("別處 $step")
-                        awaitingConsent = true
-                        staleIds = vault.mutations()
-                            .filter { it.entityId == LETTER_ID }
-                            .map { it.clientMutationId }
-                            .toSet()
-                        appliedAtRemote = cloud.applied.size
-                    }
+                    reconcile(context)
                 }
-                5 -> cloud.loseNextResponse = true
-                6 -> cloud.rejectNext = true
-                7 -> {
-                    // 重試＝看過並同意用最新版本；被擋下的那一筆要找最早撞版本的那一筆當起點。
-                    val rejected = vault.mutationsForEntity(LETTER_ID).lastOrNull { it.status == MutationStatus.REJECTED }
-                    if (rejected != null) {
-                        val retried = editor.retry(rejected.clientMutationId)
-                        if (retried != null) {
-                            awaitingConsent = false
-                            // 重試的是最早撞版本的那一筆（可能不是使用者按的那一筆），追蹤要照實際那一筆。
-                            val retriedRow = vault.mutation(retried)!!
-                            if (retriedRow.field == "subject" && retriedRow.kind == MutationKind.LETTER_EDIT) typedSubjectId = retried
-                            if (retriedRow.field == "cc" && retriedRow.kind == MutationKind.LETTER_EDIT) typedCcId = retried
+                5 -> {
+                    // 4 秒內復原最後一個還沒送出的採用；內容已經被改掉或窗過了就照實回 false。
+                    val target = logical.lastOrNull {
+                        it.kind == Logical.Kind.SUGGESTION && !it.cancelled && !it.applied &&
+                            vault.mutation(it.realId) != null
+                    }
+                    if (target != null) {
+                        val undone = editor.undo(target.realId)
+                        if (undone) {
+                            target.cancelled = true
+                            realToLogical.remove(target.realId)
                         }
                     }
+                    reconcile(context)
+                }
+                6 -> clock.now += if (step % 3 == 0) 1_000 else 5_000
+                7 -> {
+                    runBlocking { sender.flush() }
+                    reconcile(context)
                 }
                 8 -> {
-                    val rejected = vault.mutationsForEntity(LETTER_ID).lastOrNull { it.status == MutationStatus.REJECTED }
-                    if (rejected != null) {
-                        editor.discard(rejected.clientMutationId)
-                        awaitingConsent = false
-                        // 放棄是使用者自己決定的：整封信稿回到 preimage，被放棄的字不再算「打的字」。
-                        typedSubject = null
-                        typedCc = null
-                        accepted = null
-                    }
+                    // 已經在雲端生效的（含回執遺失、本機還留著的那筆）不算「推版後才送出去的舊修改」。
+                    staleIds += vault.mutationsForSyncEntity(LETTER_ID)
+                        .map { it.clientMutationId }
+                        .filter { it !in cloud.appliedIds }
+                    cloud.advanceExternally("別處 $step")
+                    reconcile(context)
                 }
                 9 -> {
-                    val target = accepted
-                    val decision = target?.let { vault.mutation(it.decisionId) }
-                    if (target != null && decision != null && decision.notBefore > clock.now) {
-                        val current = vault.letter(LETTER_ID)!!.subject
-                        val undoable = current == target.proposal
-                        assertEquals(undoable, editor.undo(target.decisionId), "復原採用建議只看內容：$context")
-                        if (undoable) {
-                            assertEquals(target.preAcceptSubject, vault.letter(LETTER_ID)!!.subject, "只還原建議動到的那個欄位：$context")
-                        } else {
-                            assertEquals(current, vault.letter(LETTER_ID)!!.subject, "不能蓋掉後打的字：$context")
-                        }
-                        accepted = null
-                    } else {
-                        if (target != null && decision == null) accepted = null
-                        val last = vault.mutationsForEntity(LETTER_ID).lastOrNull { it.status == MutationStatus.PENDING }
-                        if (last != null && editor.undo(last.clientMutationId)) {
-                            if (last.field == "subject") typedSubject = null
-                            if (last.field == "cc") typedCc = null
-                        }
-                    }
+                    cloud.loseNextResponse = true
+                    runBlocking { sender.flush() }
+                    reconcile(context)
                 }
                 10 -> {
-                    // 採用一條以目前信稿版本為基礎的建議；採用的內容不是使用者打的字。
-                    val proposal = "建議 $step"
-                    val suggestionId = "sugg_$step"
-                    vault.saveSuggestion(
-                        suggestion {
-                            workspaceId = "ws_test"
-                            letterId = LETTER_ID
-                            this.suggestionId = suggestionId
-                            field = LetterField.LETTER_FIELD_SUBJECT
-                            baseRevision = vault.letter(LETTER_ID)!!.revision
-                            proposedText = proposal
-                            state = SuggestionState.SUGGESTION_STATE_PENDING
-                        },
-                    )
-                    cloud.proposals[suggestionId] = proposal
-                    val before = vault.letter(LETTER_ID)!!.subject
-                    val decision = editor.decideSuggestion(suggestionId, SuggestionDecisionKind.SUGGESTION_DECISION_KIND_ACCEPT)
-                    if (decision != null) {
-                        typedSubject = null
-                        typedSubjectId = null
-                        accepted = AcceptedSuggestion(decision, proposal, before)
-                    }
+                    cloud.rejectNext = true
+                    runBlocking { sender.flush() }
+                    reconcile(context)
                 }
-                11 -> runBlocking { editor.refresh(DRAFT_ID) }
+                11 -> {
+                    crashOnReject = true
+                    try {
+                        runBlocking { sender.flush() }
+                    } catch (_: java.io.EOFException) {
+                        rebind()
+                    } finally {
+                        crashOnReject = false
+                    }
+                    reconcile(context)
+                }
+                12 -> {
+                    val rejected = com.toptomcruise.missy.v2.data.state.MutationSync
+                        .of(vault.mutationsForSyncEntity(LETTER_ID)).clientMutationId
+                    if (rejected != null) {
+                        val index = realToLogical[rejected]
+                        val newId = editor.retry(rejected)
+                        if (newId != null && index != null) {
+                            realToLogical.remove(rejected)
+                            logical[index].realId = newId
+                            realToLogical[newId] = index
+                            // 使用者按了重試：整個實體目前排隊的內容都算同意送出，不再算「偷送」。
+                            staleIds.removeAll(vault.mutationsForSyncEntity(LETTER_ID).map { it.clientMutationId }.toSet())
+                        }
+                    }
+                    reconcile(context)
+                }
+                13 -> {
+                    val rejected = com.toptomcruise.missy.v2.data.state.MutationSync
+                        .of(vault.mutationsForSyncEntity(LETTER_ID)).clientMutationId
+                    if (rejected != null) {
+                        val doomed = vault.mutationsForSyncEntity(LETTER_ID).map { it.clientMutationId }
+                        val draftId = editor.discard(rejected)
+                        if (draftId != null) {
+                            for (id in doomed) {
+                                // 回執遺失但雲端已生效的那筆，放棄只是不再留佇列；效果已在雲端，不能算取消。
+                                realToLogical.remove(id)?.let { if (!logical[it].applied) logical[it].cancelled = true }
+                            }
+                            runBlocking { editor.refresh(DRAFT_ID) }
+                            confirmedSubject = cloud.subject
+                            confirmedCc = cloud.cc
+                            confirmedAttachments = cloud.attachments.toMap()
+                        }
+                    }
+                    reconcile(context)
+                }
+                14 -> {
+                    runBlocking { editor.refresh(DRAFT_ID) }
+                    if (vault.mutationsForSyncEntity(LETTER_ID).isEmpty()) {
+                        confirmedSubject = cloud.subject
+                        confirmedCc = cloud.cc
+                        confirmedAttachments = cloud.attachments.toMap()
+                    }
+                    reconcile(context)
+                }
+                15 -> {
+                    rebind()
+                    reconcile(context)
+                }
                 else -> error("隨機操作超出範圍：$op")
             }
 
-            if (awaitingConsent) {
-                val applied = cloud.applied.drop(appliedAtRemote).map { it.clientMutationId }
-                assertTrue(
-                    applied.none { it in staleIds },
-                    "使用者沒同意就套用了撞到別處版本的舊修改：$context applied=$applied stale=$staleIds",
-                )
-            }
-            typedSubject?.let { typed ->
-                val row = typedSubjectId?.let { vault.mutation(it) }
-                if (row != null) {
-                    assertEquals(typed, vault.letter(LETTER_ID)!!.subject, "等待或被拒時畫面上要是打的字：$context")
-                } else {
-                    assertTrue(
-                        typedSubjectId in cloud.appliedIds,
-                        "打過的字既不在佇列也沒生效：$context typed=$typed applied=${cloud.appliedIds}",
-                    )
+            assertTrue(
+                cloud.appliedIds.none { it in staleIds },
+                "使用者沒按重試就套用了遠端推版前已在佇列的修改：$context",
+            )
+            for (entry in logical) {
+                if (entry.cancelled) {
+                    assertFalse(entry.applied, "放棄或復原的修改仍然生效：$context id=${entry.realId}")
+                    assertNull(vault.mutation(entry.realId), "放棄或復原的修改還在佇列：$context id=${entry.realId}")
+                } else if (!entry.applied) {
+                    assertNotNull(vault.mutation(entry.realId), "沒被放棄或復原的修改從佇列消失：$context id=${entry.realId}")
                 }
             }
-            typedCc?.let { typed ->
-                val row = typedCcId?.let { vault.mutation(it) }
-                if (row != null) {
-                    assertEquals(listOf(typed), vault.letter(LETTER_ID)!!.ccList.map { it.email }, "等待或被拒時畫面上要是打的字：$context")
-                } else {
-                    assertTrue(typedCcId in cloud.appliedIds, "打過的副本既不在佇列也沒生效：$context typed=$typed")
-                }
-            }
+            assertEquals(cloud.appliedIds.size, cloud.applied.size, "同一筆修改生效不只一次：$context")
         }
     }
 
@@ -331,17 +506,14 @@ class MutationQueueOraclePropertyTest {
             notBefore = now + UndoWindow.WINDOW_MS
             stateBeforeQueued = state
             state = TodoState.TODO_STATE_DISMISSED
-            // 樂觀版本先前進，下一次編輯才有正確的 base_revision。
-            revision += 1
+            // 本機版本不推進：送出的 base 是送出那一刻已確認的版本。
         }
 
         fun undo(now: Long): Boolean {
             val id = queued ?: return false
             if (now >= notBefore) return false
             queued = null
-            // 復原只取消最後這一次，不會連更早已送出的移除一起取消。
             state = stateBeforeQueued
-            revision -= 1
             return true
         }
 
@@ -352,101 +524,120 @@ class MutationQueueOraclePropertyTest {
             receiptCount += 1
             lastApplied = id
             state = TodoState.TODO_STATE_DISMISSED
+            revision += 1
             return 1
         }
     }
 
-    /** 採用建議當下的狀態：建議文字、採用前的主旨、決定的佇列 id。 */
-    private data class AcceptedSuggestion(val decisionId: String, val proposal: String, val preAcceptSubject: String)
+    private data class Logical(
+        var realId: String,
+        val kind: Kind,
+        val text: String = "",
+        val emails: List<String> = emptyList(),
+        val attachmentId: String = "",
+        val present: Boolean = false,
+        val proposal: String = "",
+        val accept: Boolean = true,
+        var applied: Boolean = false,
+        var cancelled: Boolean = false,
+    ) {
+        enum class Kind { SUBJECT, CC, ATTACHMENT, SUGGESTION }
+    }
 
-    /**
-     * 信稿的假雲端：版本鎖、同一個 client_mutation_id 回同一張回執、
-     * 別處可以直接插入新版本。只認這個屬性測試會用的信稿修改與建議決定。
-     */
-    private class LetterCloud : CloudApi by FakeCloudApi() {
-        var revision = 4L
-        var subject = "原本的主旨"
+    private data class CloudSuggestion(val base: Long, val proposal: String, var state: String = "PENDING")
+
+    /** 嚴格比版本的假雲端：先查回執（同 id 重送回同一張），再比版本；只認信稿與建議決定。 */
+    private class StrictCloud : CloudApi by FakeCloudApi() {
+        var revision = 1L
+        var subject = "original"
         var cc = emptyList<String>()
-        private var subjectHumanRevision = 3L
-        private var ccHumanRevision = 3L
+        val attachments = linkedMapOf<String, Boolean>()
+        val suggestions = mutableMapOf<String, CloudSuggestion>()
         val receipts = mutableMapOf<String, Receipt>()
-        val attempts = mutableListOf<PendingMutation>()
-
-        /** 實際在雲端生效過的 mutation（含重放拿到同一張回執），不是「收到了」。 */
         val applied = mutableListOf<PendingMutation>()
         val appliedIds = mutableSetOf<String>()
-        val proposals = mutableMapOf<String, String>()
         var loseNextResponse = false
         var rejectNext = false
+        var beforeSend: (PendingMutation) -> Unit = {}
+        var onApplied: (PendingMutation) -> Unit = {}
+        var onConflict: (PendingMutation) -> Unit = {}
 
         override suspend fun sendMutation(mutation: PendingMutation): Receipt {
-            attempts += mutation
+            beforeSend(mutation)
             receipts[mutation.clientMutationId]?.let { return it }
             if (rejectNext) {
                 rejectNext = false
                 throw ApiException("bad_request", 400, "伺服器看不懂這次內容")
             }
-            return when (mutation.kind) {
+            val receipt = when (mutation.kind) {
                 MutationKind.LETTER_EDIT -> sendLetterEdit(mutation)
-                MutationKind.SUGGESTION_DECISION -> sendSuggestionDecision(mutation)
+                MutationKind.LETTER_ATTACHMENT -> sendAttachment(mutation)
+                MutationKind.SUGGESTION_DECISION -> sendDecision(mutation)
                 else -> error("這個屬性測試不送其他種類：${mutation.kind}")
             }
-        }
-
-        private fun sendLetterEdit(mutation: PendingMutation): Receipt {
-            val edit = LetterEdit.newBuilder().also { ProtoJson.parseInto(mutation.bodyJson, it) }.build()
-            if (mutation.baseRevision != revision) return saveConflict(mutation)
-            when (edit.field) {
-                LetterField.LETTER_FIELD_SUBJECT -> {
-                    subject = edit.text
-                    subjectHumanRevision = revision + 1
-                }
-                LetterField.LETTER_FIELD_CC -> {
-                    cc = edit.recipientsList.map { it.email }
-                    ccHumanRevision = revision + 1
-                }
-                else -> error("這個屬性測試只改主旨與副本：${edit.field}")
-            }
-            revision += 1
-            return saveApplied(mutation)
-        }
-
-        private fun sendSuggestionDecision(mutation: PendingMutation): Receipt {
-            val decision = SuggestionDecision.newBuilder().also { ProtoJson.parseInto(mutation.bodyJson, it) }.build()
-            if (mutation.baseRevision != revision) return saveConflict(mutation)
-            if (decision.kind == SuggestionDecisionKind.SUGGESTION_DECISION_KIND_ACCEPT) {
-                proposals[decision.suggestionId]?.let { proposal ->
-                    subject = proposal
-                    subjectHumanRevision = revision + 1
-                }
-                revision += 1
-            }
-            return saveApplied(mutation)
-        }
-
-        private fun saveApplied(mutation: PendingMutation): Receipt {
-            val receipt = receipt(mutation, ReceiptStatus.RECEIPT_STATUS_APPLIED, revision)
-            receipts[mutation.clientMutationId] = receipt
-            applied += mutation
-            appliedIds += mutation.clientMutationId
-            if (loseNextResponse) {
+            if (receipt.status == ReceiptStatus.RECEIPT_STATUS_APPLIED && loseNextResponse) {
                 loseNextResponse = false
                 throw ApiException.network(IOException("回應在網路途中遺失"))
             }
             return receipt
         }
 
-        private fun saveConflict(mutation: PendingMutation): Receipt {
-            val receipt = receipt(mutation, ReceiptStatus.RECEIPT_STATUS_CONFLICT, revision)
+        private fun sendLetterEdit(mutation: PendingMutation): Receipt {
+            val edit = LetterEdit.newBuilder().also { ProtoJson.parseInto(mutation.bodyJson, it) }.build()
+            if (mutation.baseRevision != revision) return conflict(mutation)
+            when (edit.field) {
+                LetterField.LETTER_FIELD_SUBJECT -> subject = edit.text
+                LetterField.LETTER_FIELD_CC -> cc = edit.recipientsList.map { it.email }
+                else -> error("這個屬性測試只改主旨與副本：${edit.field}")
+            }
+            revision += 1
+            return applied(mutation)
+        }
+
+        private fun sendAttachment(mutation: PendingMutation): Receipt {
+            val edit = LetterAttachmentEdit.newBuilder().also { ProtoJson.parseInto(mutation.bodyJson, it) }.build()
+            if (mutation.baseRevision != revision) return conflict(mutation)
+            attachments[edit.attachmentId] = edit.action == AttachmentEditAction.ATTACHMENT_EDIT_ACTION_ADD
+            revision += 1
+            return applied(mutation)
+        }
+
+        private fun sendDecision(mutation: PendingMutation): Receipt {
+            val decision = SuggestionDecision.newBuilder().also { ProtoJson.parseInto(mutation.bodyJson, it) }.build()
+            val suggestion = suggestions[decision.suggestionId] ?: return conflict(mutation)
+            if (suggestion.state != "PENDING" || mutation.baseRevision != suggestion.base || revision != suggestion.base) {
+                return conflict(mutation)
+            }
+            if (decision.kind == SuggestionDecisionKind.SUGGESTION_DECISION_KIND_ACCEPT) {
+                subject = suggestion.proposal
+                revision += 1
+                suggestion.state = "ACCEPTED"
+            } else {
+                suggestion.state = "KEPT"
+            }
+            return applied(mutation)
+        }
+
+        private fun applied(mutation: PendingMutation): Receipt {
+            val receipt = receipt(mutation, ReceiptStatus.RECEIPT_STATUS_APPLIED, revision)
             receipts[mutation.clientMutationId] = receipt
+            applied += mutation
+            appliedIds += mutation.clientMutationId
+            onApplied(mutation)
             return receipt
         }
 
-        /** 另一支手機直接改了主旨：版本前進，本地完全沒看到。 */
+        private fun conflict(mutation: PendingMutation): Receipt {
+            val receipt = receipt(mutation, ReceiptStatus.RECEIPT_STATUS_CONFLICT, revision)
+            receipts[mutation.clientMutationId] = receipt
+            onConflict(mutation)
+            return receipt
+        }
+
+        /** 另一支手機直接改主旨：版本前進，本地完全沒看到。 */
         fun advanceExternally(text: String) {
             subject = text
             revision += 1
-            subjectHumanRevision = revision
         }
 
         override suspend fun getDraft(draftId: String): Draft = draft()
@@ -461,26 +652,21 @@ class MutationQueueOraclePropertyTest {
                     workspaceId = "ws_test"
                     letterId = LETTER_ID
                     this.draftId = DRAFT_ID
-                    channel = LetterChannel.LETTER_CHANNEL_EMAIL
-                    revision = this@LetterCloud.revision
-                    subject = this@LetterCloud.subject
+                    revision = this@StrictCloud.revision
+                    subject = this@StrictCloud.subject
                     cc.clear()
-                    cc.addAll(this@LetterCloud.cc.map { email -> recipient { this.email = email } })
-                    paragraphs.add(letterParagraph { text = "林經理您好：" })
-                    ownership.add(
-                        fieldOwnership {
-                            field = LetterField.LETTER_FIELD_SUBJECT
-                            owner = FieldOwner.FIELD_OWNER_HUMAN
-                            revision = subjectHumanRevision
-                        },
-                    )
-                    ownership.add(
-                        fieldOwnership {
-                            field = LetterField.LETTER_FIELD_CC
-                            owner = FieldOwner.FIELD_OWNER_HUMAN
-                            revision = ccHumanRevision
-                        },
-                    )
+                    cc.addAll(this@StrictCloud.cc.map { email -> recipient { this.email = email } })
+                    for ((id, present) in this@StrictCloud.attachments) {
+                        attachments.add(
+                            letterAttachment {
+                                attachmentId = id
+                                fileName = id
+                                sizeBytes = 10
+                                state = if (present) AttachmentState.ATTACHMENT_STATE_PRESENT else AttachmentState.ATTACHMENT_STATE_REMOVED_BY_HUMAN
+                            },
+                        )
+                    }
+                    paragraphs.add(letterParagraph { text = "hello" })
                 },
             )
             .build()

@@ -27,6 +27,7 @@ import com.toptomcruise.missy.v2.data.db.Vault
 import com.toptomcruise.missy.v2.data.domain.SegmentPlan
 import com.toptomcruise.missy.v2.data.domain.SourcePanel
 import com.toptomcruise.missy.v2.data.draft.DraftEditor
+import com.toptomcruise.missy.v2.data.draft.MutationStatus
 import com.toptomcruise.missy.v2.data.net.ProtoJson
 import com.toptomcruise.missy.v2.data.platform.NetworkMonitor
 import com.toptomcruise.missy.v2.data.recording.RecorderState
@@ -445,11 +446,16 @@ class MissyRepository(
         val letters = vault.letters(draftId)
         val pending = vault.pending(draftId)
         val mutations = vault.mutations()
-        val queued = mutations.map { it.entityId }.toSet()
-        val byEntity = mutations.groupBy { it.entityId }
-        fun syncOf(entityId: String): MutationSyncUi = MutationSync.of(byEntity[entityId].orEmpty())
+        val queued = mutations.map { vault.syncEntityId(it) }.toSet()
+        fun syncOf(entityId: String): MutationSyncUi = MutationSync.of(vault.mutationsForSyncEntity(entityId))
         // 稍後到期就回到還沒決定（讀取時用注入的時鐘判定，不加 worker、不加鬧鐘）。
-        val todos = com.toptomcruise.missy.v2.data.domain.TodoSnooze.visible(vault.todos(draftId), clock.nowMs())
+        val visibleTodos = com.toptomcruise.missy.v2.data.domain.TodoSnooze.forList(
+            vault.todos(draftId),
+            mutations.filter { it.status == MutationStatus.REJECTED }.map { it.entityId }.toSet(),
+            clock.nowMs(),
+        )
+        // 停住的待辦即使本機狀態已移除／稍後，也要留在列表資料裡，否則沒有入口可以重試或放棄。
+        val todos = visibleTodos
         return DraftUi(
             draft = draft,
             pending = pending,

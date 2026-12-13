@@ -1,6 +1,15 @@
 package com.toptomcruise.missy.v2.data.draft
 
+import app.cash.sqldelight.driver.jdbc.sqlite.JdbcSqliteDriver
+import com.toptomcruise.missy.v2.AttachmentEditAction
+import com.toptomcruise.missy.v2.AttachmentState
 import com.toptomcruise.missy.v2.Draft
+import com.toptomcruise.missy.v2.LetterAttachmentEdit
+import com.toptomcruise.missy.v2.SuggestionState
+import com.toptomcruise.missy.v2.data.db.MissyDatabase
+import com.toptomcruise.missy.v2.data.net.ProtoJson
+import com.toptomcruise.missy.v2.letterAttachment
+import com.toptomcruise.missy.v2.suggestion
 import com.toptomcruise.missy.v2.FieldOwner
 import com.toptomcruise.missy.v2.LetterChannel
 import com.toptomcruise.missy.v2.LetterField
@@ -25,6 +34,7 @@ import kotlinx.coroutines.runBlocking
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNotNull
+import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
@@ -114,11 +124,11 @@ class MutationQueueTest {
         // 稍後是以「回覆會成功」的版本排的；回覆撞到別處的第 5 版，稍後不能自動改用第 5 版送出去。
         assertEquals(listOf(3L), api.sentMutations.map { it.baseRevision })
         val rows = vault.mutationsForEntity(TODO_ID)
-        assertEquals(listOf(MutationStatus.REJECTED, MutationStatus.REJECTED), rows.map { it.status })
+        assertEquals(listOf(MutationStatus.REJECTED, MutationStatus.PENDING), rows.map { it.status })
         assertEquals(MutationRejection.CODE_CONFLICT, rows[0].lastError)
-        assertEquals(MutationRejection.CODE_BLOCKED, rows[1].lastError)
-        // 被擋下的那一筆保留原本的 base，重試時才照最新版本重排。
-        assertEquals(4L, rows[1].baseRevision)
+        assertNull(rows[1].lastError)
+        // 後面的修改留在原位等重試，沒有偷偷用新版本送出去；版本在送出那一刻才填。
+        assertEquals(0L, rows[1].baseRevision)
         // 兩筆的文字都還在（畫面看得到），只是等使用者決定。
         assertEquals("下週五前", MutationSync.of(rows).replyText)
         assertEquals(MutationSyncState.REJECTED, MutationSync.of(rows).state)
@@ -151,7 +161,9 @@ class MutationQueueTest {
         assertEquals(9L, server.revision)
         assertEquals("c", vault.letter(LETTER_ID)!!.subject)
         val rows = vault.mutationsForEntity(LETTER_ID)
-        assertEquals(listOf(MutationRejection.CODE_CONFLICT, MutationRejection.CODE_BLOCKED), rows.map { it.lastError })
+        assertEquals(listOf(MutationStatus.REJECTED, MutationStatus.PENDING), rows.map { it.status })
+        assertEquals(MutationRejection.CODE_CONFLICT, rows[0].lastError)
+        assertNull(rows[1].lastError)
         assertEquals(MutationSyncState.REJECTED, MutationSync.of(rows).state)
     }
 
@@ -171,7 +183,8 @@ class MutationQueueTest {
 
         // 衝突後使用者又改了內文（另一個欄位），還沒送出去：重試時要排在重試那一筆後面，不能插隊。
         val late = editor.editLetterField(LETTER_ID, LetterField.LETTER_FIELD_BODY, "衝突後寫的段落", paragraphIndex = 0)!!
-        assertEquals(9L, vault.mutation(late)!!.baseRevision)
+        assertEquals(9L, vault.letter(LETTER_ID)!!.revision)
+        assertEquals(0L, vault.mutation(late)!!.baseRevision)
 
         // 使用者看過並按重試：主旨先用最新版本送出，副本與內文照原順序接在它後面。
         api.conflictEveryThing = false
@@ -205,34 +218,6 @@ class MutationQueueTest {
     }
 
     @Test
-    fun `衝突後版本降回來，復原採用建議仍不蓋掉後打的字`() = runBlocking {
-        vault.saveSuggestion(
-            com.toptomcruise.missy.v2.suggestion {
-                workspaceId = "ws_test"
-                letterId = LETTER_ID
-                suggestionId = "sugg_test"
-                field = LetterField.LETTER_FIELD_SUBJECT
-                baseRevision = 4
-                proposedText = "建議的主旨"
-                state = com.toptomcruise.missy.v2.SuggestionState.SUGGESTION_STATE_PENDING
-            },
-        )
-        val id = editor.decideSuggestion("sugg_test", com.toptomcruise.missy.v2.SuggestionDecisionKind.SUGGESTION_DECISION_KIND_ACCEPT)!!
-        editor.editLetterField(LETTER_ID, LetterField.LETTER_FIELD_SUBJECT, "採用後打的字")
-        // 雲端還在原本的第 4 版：手改撞版本，本機版本被降回 4；版本號看不出有沒有後續修改。
-        api.revision = 4
-        api.draft = draft(subject = "原本的主旨", revision = 4)
-        api.conflictEveryThing = true
-        sender.flush()
-        assertEquals(listOf(5L), api.sentMutations.map { it.baseRevision })
-        assertEquals("採用後打的字", vault.letter(LETTER_ID)!!.subject)
-
-        // 看內容：主旨已經不是採用時寫入的那一句，就不動它，也不回報成功。
-        assertFalse(editor.undo(id))
-        assertEquals("採用後打的字", vault.letter(LETTER_ID)!!.subject)
-    }
-
-    @Test
     fun `採用建議後復原只還原那個欄位，其他欄位不動`() {
         vault.saveSuggestion(
             com.toptomcruise.missy.v2.suggestion {
@@ -252,6 +237,227 @@ class MutationQueueTest {
         assertEquals("原本的主旨", vault.letter(LETTER_ID)!!.subject)
         assertEquals("採用後寫的段落", vault.letter(LETTER_ID)!!.paragraphsList.single().text)
         assertEquals(MutationStatus.PENDING, vault.mutationsForEntity(LETTER_ID).single().status)
+    }
+
+    // ---------------------------------------------------------------- 第三次審查的紅燈（review-20b）
+
+    private fun remote(version: Long) {
+        api.revision = version
+        api.draft = draft(subject = "remote", revision = version)
+        api.conflictEveryThing = true
+    }
+
+    private fun subject() = editor.editLetterField(LETTER_ID, LetterField.LETTER_FIELD_SUBJECT, "mine")
+
+    private fun body() = editor.editLetterField(LETTER_ID, LetterField.LETTER_FIELD_BODY, "later", paragraphIndex = 0)
+
+    private fun stopped() = MutationSync.of(vault.mutations()).clientMutationId!!
+
+    /** 兩段正文：採用第二段改寫，重現 review-20b 的單機序列。 */
+    private fun acceptBody(): String {
+        val letter = vault.letter(LETTER_ID)!!.toBuilder()
+            .clearParagraphs()
+            .addParagraphs(letterParagraph { text = "start" })
+            .addParagraphs(letterParagraph { text = "old" })
+            .build()
+        vault.saveLetter(letter)
+        vault.saveSuggestion(
+            suggestion {
+                workspaceId = "ws_test"
+                letterId = LETTER_ID
+                suggestionId = "suggestion_review"
+                field = LetterField.LETTER_FIELD_BODY
+                paragraphIndex = 1
+                baseRevision = letter.revision
+                proposedText = "proposal"
+                state = SuggestionState.SUGGESTION_STATE_PENDING
+            },
+        )
+        return editor.decideSuggestion(
+            "suggestion_review",
+            com.toptomcruise.missy.v2.SuggestionDecisionKind.SUGGESTION_DECISION_KIND_ACCEPT,
+        )!!
+    }
+
+    @Test
+    fun `復原後才送出的其他修改用已確認版本，不會撞自己的版本`() = runBlocking {
+        val id = acceptBody()
+        subject()
+        assertTrue(editor.undo(id))
+        assertEquals("old", vault.letter(LETTER_ID)!!.getParagraphs(1).text)
+        assertEquals("mine", vault.letter(LETTER_ID)!!.subject)
+        api.draft = draft(subject = "原本的主旨", revision = 4)
+        val strict = object : CloudApi by api {
+            override suspend fun sendMutation(mutation: PendingMutation): Receipt {
+                api.conflictEveryThing = mutation.baseRevision != api.revision
+                return api.sendMutation(mutation)
+            }
+        }
+        val result = MutationSender(vault, strict, clock, editor::applyReceipt, editor::onMutationRejected).flush()
+        assertEquals(1, result.sent, "bases=" + api.sentMutations.map { it.baseRevision })
+    }
+
+    @Test
+    fun `重試後不同附件的動作照原順序送，不會只剩第一個`() = runBlocking {
+        remote(5)
+        for (name in listOf("att_a", "att_b")) {
+            editor.editAttachment(LETTER_ID, name, AttachmentEditAction.ATTACHMENT_EDIT_ACTION_ADD, name, 10)
+        }
+        sender.flush()
+        assertEquals(2, vault.mutations().size)
+        assertNotNull(editor.retry(stopped()))
+        api.conflictEveryThing = false
+        sender.flush()
+        assertTrue(vault.mutations().isEmpty())
+        assertEquals(
+            listOf("att_a", "att_b"),
+            api.sentMutations.drop(1).map { row ->
+                LetterAttachmentEdit.newBuilder().also { ProtoJson.parseInto(row.bodyJson, it) }.build().attachmentId
+            },
+        )
+    }
+
+    @Test
+    fun `放棄停住的實體會連停住後才打的字一起收掉，補拉後回到雲端版本`() = runBlocking {
+        remote(5)
+        subject()
+        editor.editLetterField(
+            LETTER_ID,
+            LetterField.LETTER_FIELD_TO,
+            recipients = listOf(com.toptomcruise.missy.v2.recipient { email = "a@example.com" }),
+        )
+        sender.flush()
+        body()
+        assertEquals(3, vault.mutations().size)
+        val id = editor.discard(stopped())!!
+        editor.refresh(id)
+        assertTrue(vault.mutations().isEmpty())
+        assertEquals("remote", vault.letter(LETTER_ID)!!.subject)
+    }
+
+    @Test
+    fun `建議所在的段落已刪除時，復原要如實回報沒還原`() {
+        val id = acceptBody()
+        body()
+        assertEquals(1, vault.letter(LETTER_ID)!!.paragraphsCount)
+        assertFalse(editor.undo(id))
+    }
+
+    @Test
+    fun `同一台手機採用建議又復原後，兩個附件都送達，版本各前進一次`() = runBlocking {
+        val id = acceptBody()
+        editor.editAttachment(LETTER_ID, "att_a", AttachmentEditAction.ATTACHMENT_EDIT_ACTION_ADD, "first", 10)
+        assertTrue(editor.undo(id))
+        editor.editAttachment(LETTER_ID, "att_b", AttachmentEditAction.ATTACHMENT_EDIT_ACTION_ADD, "second", 10)
+        api.draft = draft(subject = "原本的主旨", revision = 4)
+        val strict = object : CloudApi by api {
+            override suspend fun sendMutation(mutation: PendingMutation): Receipt {
+                api.conflictEveryThing = mutation.baseRevision != api.revision
+                return api.sendMutation(mutation)
+            }
+        }
+        val strictSender = MutationSender(vault, strict, clock, editor::applyReceipt, editor::onMutationRejected)
+        strictSender.flush()
+        if (vault.mutations().isNotEmpty()) {
+            assertNotNull(editor.retry(stopped()))
+            strictSender.flush()
+        }
+        assertTrue(vault.mutations().isEmpty())
+        assertEquals(6L, api.revision, "sent=" + api.sentMutations.map { it.baseRevision })
+    }
+
+    @Test
+    fun `先移除再新增附件也照順序送，版本各前進一次`() = runBlocking {
+        vault.saveLetter(
+            vault.letter(LETTER_ID)!!.toBuilder().addAttachments(
+                letterAttachment {
+                    attachmentId = "att_a"
+                    fileName = "first"
+                    sizeBytes = 10
+                    state = AttachmentState.ATTACHMENT_STATE_PRESENT
+                },
+            ).build(),
+        )
+        val id = acceptBody()
+        editor.editAttachment(LETTER_ID, "att_a", AttachmentEditAction.ATTACHMENT_EDIT_ACTION_REMOVE)
+        assertTrue(editor.undo(id))
+        editor.editAttachment(LETTER_ID, "att_b", AttachmentEditAction.ATTACHMENT_EDIT_ACTION_ADD, "second", 10)
+        api.draft = draft(subject = "原本的主旨", revision = 4)
+        val strict = object : CloudApi by api {
+            override suspend fun sendMutation(mutation: PendingMutation): Receipt {
+                api.conflictEveryThing = mutation.baseRevision != api.revision
+                return api.sendMutation(mutation)
+            }
+        }
+        val strictSender = MutationSender(vault, strict, clock, editor::applyReceipt, editor::onMutationRejected)
+        strictSender.flush()
+        if (vault.mutations().isNotEmpty()) {
+            assertNotNull(editor.retry(stopped()))
+            strictSender.flush()
+        }
+        assertTrue(vault.mutations().isEmpty())
+        assertEquals(6L, api.revision, "sent=" + api.sentMutations.map { it.baseRevision })
+    }
+
+    @Test
+    fun `衝突已記錄但還沒停住後筆時中斷，重開不會偷送後面的修改`() = runBlocking {
+        restart(interrupt = true)
+    }
+
+    @Test
+    fun `停住後正常關閉再開，重試或放棄都由使用者決定`() = runBlocking {
+        restart(interrupt = false)
+    }
+
+    private suspend fun restart(interrupt: Boolean) {
+        val file = java.io.File.createTempFile("review20b", ".sqlite")
+        fun driver() = JdbcSqliteDriver("jdbc:sqlite:" + file.absolutePath)
+        val firstDriver = driver()
+        MissyDatabase.Schema.create(firstDriver).value
+        val firstVault = Vault(MissyDatabase(firstDriver), clock)
+        firstVault.saveDraft(draft(subject = "original", revision = 1))
+        val firstApi = FakeCloudApi().apply {
+            revision = 2
+            draft = draft(subject = "remote", revision = 2)
+            conflictEveryThing = true
+        }
+        val firstEditor = DraftEditor(firstVault, firstApi, clock, {}) { "cm_restart_${idCounter++}" }
+        firstEditor.editLetterField(LETTER_ID, LetterField.LETTER_FIELD_SUBJECT, "a")
+        firstEditor.editLetterField(LETTER_ID, LetterField.LETTER_FIELD_SUBJECT, "b")
+        try {
+            MutationSender(firstVault, firstApi, clock, firstEditor::applyReceipt, { m, r ->
+                if (interrupt) throw java.io.EOFException()
+                firstEditor.onMutationRejected(m, r)
+            }).flush()
+        } catch (_: java.io.EOFException) {
+            assertTrue(interrupt)
+        }
+        firstDriver.close()
+        val reopenedDriver = driver()
+        try {
+            val reopened = Vault(MissyDatabase(reopenedDriver), clock)
+            val reopenedEditor = DraftEditor(reopened, firstApi, clock, {}) { "cm_restart_${idCounter++}" }
+            val reopenedSender = MutationSender(
+                reopened,
+                firstApi,
+                clock,
+                reopenedEditor::applyReceipt,
+                reopenedEditor::onMutationRejected,
+            )
+            firstApi.conflictEveryThing = false
+            val attemptsBefore = firstApi.sentMutations.size
+            assertEquals(0, reopenedSender.flush().sent, "revision=${firstApi.revision} remaining=${reopened.mutations().size}")
+            assertEquals(attemptsBefore, firstApi.sentMutations.size, "停住後重開不該再打伺服器")
+            assertEquals("b", reopened.letter(LETTER_ID)!!.subject)
+            val id = MutationSync.of(reopened.mutations()).clientMutationId!!
+            assertEquals(DRAFT_ID, reopenedEditor.discard(id))
+            reopenedEditor.refresh(DRAFT_ID)
+            assertTrue(reopened.mutations().isEmpty())
+            assertEquals("remote", reopened.letter(LETTER_ID)!!.subject)
+        } finally {
+            reopenedDriver.close()
+            file.delete()
+        }
     }
 
     @Test
@@ -299,11 +505,34 @@ class MutationQueueTest {
     }
 
     @Test
-    fun `改信稿先在本機 0ms 生效並帶人改欄位`() {
+    fun `衝突停住後又改同一個欄位，新內容取代整個欄位舊意圖`() = runBlocking {
+        api.conflictEveryThing = true
+        api.draft = draft(subject = "別處的主旨", revision = 4)
+        val conflictId = editor.editLetterField(LETTER_ID, LetterField.LETTER_FIELD_SUBJECT, "我的主旨")!!
+        assertEquals(0, sender.flush().sent)
+        assertEquals(MutationStatus.REJECTED, vault.mutation(conflictId)!!.status)
+        assertEquals(4L, vault.letter(LETTER_ID)!!.revision)
+
+        // 同一個欄位又打了一次：這是使用者看過衝突後的完整新內容，舊的衝突與排隊版本都收掉，
+        // 不能留下任何一筆會在重試時偷偷送出的舊字。
+        val laterId = editor.editLetterField(LETTER_ID, LetterField.LETTER_FIELD_SUBJECT, "我的第二版")!!
+        assertNull(vault.mutation(conflictId))
+        assertEquals(listOf(laterId), vault.mutations().map { it.clientMutationId })
+        assertEquals(MutationSyncState.WAITING, MutationSync.of(vault.mutations()).state)
+
+        // 不用按重試：這次是明確的新輸入，直接用衝突回執的版本送出。
+        api.conflictEveryThing = false
+        assertEquals(1, sender.flush().sent)
+        assertEquals(emptyList<String>(), vault.mutations().map { it.clientMutationId })
+        assertEquals("我的第二版", vault.letter(LETTER_ID)!!.subject)
+    }
+
+    @Test
+    fun `改信稿先在本機 0ms 生效並帶人改欄位，版本仍是已確認的雲端版本`() {
         val before = vault.letter(LETTER_ID)!!.revision
         val id = editor.editLetterField(LETTER_ID, LetterField.LETTER_FIELD_SUBJECT, "新的主旨")!!
         val after = vault.letter(LETTER_ID)!!
-        assertEquals(before + 1, after.revision)
+        assertEquals(before, after.revision)
         assertEquals("新的主旨", after.subject)
         assertEquals(FieldOwner.FIELD_OWNER_HUMAN, after.ownershipList.single().owner)
         assertEquals(0, scheduled.single())
