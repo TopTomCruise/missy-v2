@@ -53,6 +53,34 @@ describe("會後草稿協定：逐項收與行號查表", () => {
     expect(result.plan?.letters[0]?.to).toEqual([{ name: "林經理", email: "" }]);
   });
 
+  it("收件人只放聽得到的姓名：prompt 範例不放「稱呼」，並要求聽不出就留空陣列", () => {
+    expect(DRAFT_SYSTEM).not.toContain("收件人稱呼");
+    expect(DRAFT_SYSTEM).toContain("聽不出對方叫什麼");
+    expect(DRAFT_SYSTEM).toContain("空陣列");
+    expect(DRAFT_SYSTEM).toContain("不要填問候語");
+  });
+
+  it("模型還是填了問候語時，解析層照收不擋整份草稿（對齊靠 prompt，不在程式比對字串）", () => {
+    const result = materializeDraftPlanWithDiagnostics(
+      draft({
+        letters: [
+          {
+            channel: "email",
+            subject: "下週三對欄位",
+            to: [{ name: "客戶您好", email: "" }],
+            paragraphs: [{ text: "下週三再對一次欄位。" }],
+          },
+        ],
+      }),
+      LINES,
+      "Asia/Taipei",
+    );
+
+    expect(result.plan).not.toBeNull();
+    expect(result.plan?.letters[0]?.to).toEqual([{ name: "客戶您好", email: "" }]);
+    expect(result.dropped).toEqual([]);
+  });
+
   it("超出範圍、重複、非整數的行號只丟行號，內容仍保留", () => {
     const result = materializeDraftPlanWithDiagnostics(
       draft({
