@@ -136,6 +136,7 @@ export const FIXED_DRAFT_PLAN: DraftPlan = {
       dueDate: "2026-12-14",
       quickReplies: ["這週五前", "下週一前"],
       acceptsInput: true,
+      reminderTitle: "整理 POS 欄位對照表",
       sourceRef: { startMs: 125000, endMs: 131000, excerpt: "你們的欄位跟我們門市不太一樣" },
     },
     { text: "約下週三對齊匯入欄位", dueDate: "2026-12-16" },

@@ -16,14 +16,20 @@ import com.toptomcruise.missy.v2.data.net.DeviceIdProvider
 import com.toptomcruise.missy.v2.data.net.TokenProvider
 import com.toptomcruise.missy.v2.data.platform.Connectivity
 import com.toptomcruise.missy.v2.data.platform.DraftNotifier
+import com.toptomcruise.missy.v2.data.platform.ReminderNotifier
 import com.toptomcruise.missy.v2.data.recording.RecordingRecovery
+import com.toptomcruise.missy.v2.data.reminder.DueReminderCoordinator
+import com.toptomcruise.missy.v2.data.reminder.ReminderAlarms
 import com.toptomcruise.missy.v2.data.state.MissyRepository
 import com.toptomcruise.missy.v2.data.time.Clock
 import com.toptomcruise.missy.v2.data.upload.ProcessingCoordinator
 import com.toptomcruise.missy.v2.data.upload.SegmentUploader
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
+import java.time.ZoneId
 
 /**
  * 手動組裝（不用 DI 框架）：T1 的物件圖只有十幾個節點，這裡一次看得完誰依賴誰。
@@ -82,4 +88,34 @@ class AppContainer(context: Context) {
             scope = scope,
         )
     }
+
+    // ---------------------------------------------------------------- 期限提醒
+
+    val reminderNotifier: ReminderNotifier by lazy { ReminderNotifier(appContext) }
+    val reminderAlarms: ReminderAlarms by lazy { ReminderAlarms(appContext) }
+
+    val reminders: DueReminderCoordinator by lazy {
+        DueReminderCoordinator(
+            vault = vault,
+            notifier = reminderNotifier,
+            alarms = reminderAlarms,
+            clock = clock,
+            zone = { ZoneId.systemDefault() },
+            notificationsAllowed = { notificationsAllowed() },
+        ).also { coordinator ->
+            // 任何待辦寫入（加入、稍後、完成、移除、復原、改期、補拉草稿）都重算一次。
+            vault.todosChangedListener = { requestReminderReschedule() }
+        }
+    }
+
+    private var reminderJob: Job? = null
+
+    /** 背景重算；合併短時間內多次待辦變動，只留最後一次排程。 */
+    fun requestReminderReschedule() {
+        reminderJob?.cancel()
+        reminderJob = scope.launch(Dispatchers.IO) { runCatching { reminders.run() } }
+    }
+
+    fun notificationsAllowed(): Boolean = appContext.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) ==
+        android.content.pm.PackageManager.PERMISSION_GRANTED
 }

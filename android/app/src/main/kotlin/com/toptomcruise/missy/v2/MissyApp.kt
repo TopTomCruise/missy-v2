@@ -3,13 +3,20 @@ package com.toptomcruise.missy.v2
 import android.app.Application
 import com.toptomcruise.missy.v2.data.AppContainer
 import com.toptomcruise.missy.v2.data.upload.CleanupScheduler
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 
 class MissyApp : Application() {
     val container: AppContainer by lazy { AppContainer(this) }
+    private val startup = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     override fun onCreate() {
         super.onCreate()
         // 每日清理排一次；WorkManager 會保存排程，重開 App 不會疊出第二個。
         CleanupScheduler.enqueue(this)
+        // App 每次啟動都重算提醒：程序被殺、鬧鐘被系統清掉，都以 Vault 現況補回。
+        startup.launch { container.requestReminderReschedule() }
     }
 }

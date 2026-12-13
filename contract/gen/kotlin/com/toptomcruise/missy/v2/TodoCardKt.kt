@@ -364,6 +364,33 @@ public object TodoCardKt {
     public fun clearRevision() {
       _builder.clearRevision()
     }
+
+    /**
+     * ```
+     * 產生草稿時由模型順便寫的短主題，只給鎖定畫面用；沒有人名、公司名、金額。
+     * 模型沒給就留空，手機顯示「有一件待辦今天到期」；不得因此丟掉整張待辦。
+     * ```
+     *
+     * `string reminder_title = 12 [json_name = "reminderTitle"];`
+     */
+    public var reminderTitle: kotlin.String
+      @kotlin.jvm.JvmName("getReminderTitle")
+        get() = _builder.reminderTitle
+      @kotlin.jvm.JvmName("setReminderTitle")
+        set(value) {
+        _builder.reminderTitle = value
+      }
+    /**
+     * ```
+     * 產生草稿時由模型順便寫的短主題，只給鎖定畫面用；沒有人名、公司名、金額。
+     * 模型沒給就留空，手機顯示「有一件待辦今天到期」；不得因此丟掉整張待辦。
+     * ```
+     *
+     * `string reminder_title = 12 [json_name = "reminderTitle"];`
+     */
+    public fun clearReminderTitle() {
+      _builder.clearReminderTitle()
+    }
   }
 }
 @kotlin.jvm.JvmSynthetic

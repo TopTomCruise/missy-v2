@@ -47,6 +47,14 @@ public enum TodoActionKind
    * <code>TODO_ACTION_KIND_REPLY = 4;</code>
    */
   TODO_ACTION_KIND_REPLY(4),
+  /**
+   * <pre>
+   * 完成；雲端狀態 DONE，不寫 Suppression
+   * </pre>
+   *
+   * <code>TODO_ACTION_KIND_COMPLETE = 5;</code>
+   */
+  TODO_ACTION_KIND_COMPLETE(5),
   UNRECOGNIZED(-1),
   ;
 
@@ -95,6 +103,14 @@ public enum TodoActionKind
    * <code>TODO_ACTION_KIND_REPLY = 4;</code>
    */
   public static final int TODO_ACTION_KIND_REPLY_VALUE = 4;
+  /**
+   * <pre>
+   * 完成；雲端狀態 DONE，不寫 Suppression
+   * </pre>
+   *
+   * <code>TODO_ACTION_KIND_COMPLETE = 5;</code>
+   */
+  public static final int TODO_ACTION_KIND_COMPLETE_VALUE = 5;
 
 
   public final int getNumber() {
@@ -126,6 +142,7 @@ public enum TodoActionKind
       case 2: return TODO_ACTION_KIND_SNOOZE;
       case 3: return TODO_ACTION_KIND_REMOVE;
       case 4: return TODO_ACTION_KIND_REPLY;
+      case 5: return TODO_ACTION_KIND_COMPLETE;
       default: return null;
     }
   }

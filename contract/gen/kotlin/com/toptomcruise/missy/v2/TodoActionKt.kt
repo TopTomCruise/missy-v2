@@ -92,6 +92,10 @@ public object TodoActionKt {
     }
 
     /**
+     * ```
+     * SNOOZE 對已加入（ADDED）的待辦只設喚回時間、狀態維持 ADDED；對還沒決定的才轉 SNOOZED。
+     * ```
+     *
      * `.google.protobuf.Timestamp snooze_until = 3 [json_name = "snoozeUntil"];`
      */
     public var snoozeUntil: com.google.protobuf.Timestamp
@@ -102,12 +106,20 @@ public object TodoActionKt {
         _builder.snoozeUntil = value
       }
     /**
+     * ```
+     * SNOOZE 對已加入（ADDED）的待辦只設喚回時間、狀態維持 ADDED；對還沒決定的才轉 SNOOZED。
+     * ```
+     *
      * `.google.protobuf.Timestamp snooze_until = 3 [json_name = "snoozeUntil"];`
      */
     public fun clearSnoozeUntil() {
       _builder.clearSnoozeUntil()
     }
     /**
+     * ```
+     * SNOOZE 對已加入（ADDED）的待辦只設喚回時間、狀態維持 ADDED；對還沒決定的才轉 SNOOZED。
+     * ```
+     *
      * `.google.protobuf.Timestamp snooze_until = 3 [json_name = "snoozeUntil"];`
      * @return Whether the snoozeUntil field is set.
      */

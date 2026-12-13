@@ -194,4 +194,26 @@ public interface TodoCardOrBuilder extends
    * @return The revision.
    */
   long getRevision();
+
+  /**
+   * <pre>
+   * 產生草稿時由模型順便寫的短主題，只給鎖定畫面用；沒有人名、公司名、金額。
+   * 模型沒給就留空，手機顯示「有一件待辦今天到期」；不得因此丟掉整張待辦。
+   * </pre>
+   *
+   * <code>string reminder_title = 12 [json_name = "reminderTitle"];</code>
+   * @return The reminderTitle.
+   */
+  java.lang.String getReminderTitle();
+  /**
+   * <pre>
+   * 產生草稿時由模型順便寫的短主題，只給鎖定畫面用；沒有人名、公司名、金額。
+   * 模型沒給就留空，手機顯示「有一件待辦今天到期」；不得因此丟掉整張待辦。
+   * </pre>
+   *
+   * <code>string reminder_title = 12 [json_name = "reminderTitle"];</code>
+   * @return The bytes for reminderTitle.
+   */
+  com.google.protobuf.ByteString
+      getReminderTitleBytes();
 }

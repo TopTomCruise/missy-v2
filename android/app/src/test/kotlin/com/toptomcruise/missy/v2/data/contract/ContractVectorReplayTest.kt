@@ -322,6 +322,21 @@ class ContractVectorReplayTest {
     }
 
     @Test
+    fun `todo-reminder-title：新欄位可讀、不認得的欄位被忽略，COMPLETE 是新的動作`() {
+        val vector = vector("todo-reminder-title.json")
+        val todo = parseOf<TodoCard>(vector.getJSONObject("todo"))
+        assertEquals("整理 POS 欄位對照表", todo.reminderTitle)
+        assertEquals(TodoState.TODO_STATE_ADDED, todo.state)
+        assertEquals(5, TodoActionKind.TODO_ACTION_KIND_COMPLETE.number)
+        assertTrue(vector.getJSONObject("expect").getBoolean("unknown_field_ignored"))
+
+        // 舊版 App 收到不認得的新欄位：忽略而不是整包失敗。
+        val withUnknown = JSONObject(vector.getJSONObject("todo").toString()).put("future_additive_field", "x")
+        val parsed = parseOf<TodoCard>(withUnknown)
+        assertEquals(todo, parsed)
+    }
+
+    @Test
     fun `other-device-excerpt：換手機保留摘錄但不假裝能播放`() {
         val vector = vector("other-device-excerpt.json")
         val ref = parseOf<LocalSourceRef>(vector.getJSONObject("source_ref"))

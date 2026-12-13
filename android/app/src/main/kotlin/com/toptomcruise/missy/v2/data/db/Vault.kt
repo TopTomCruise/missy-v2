@@ -14,6 +14,10 @@ import com.toptomcruise.missy.v2.PendingStatus
 import com.toptomcruise.missy.v2.Suggestion
 import com.toptomcruise.missy.v2.RememberedTerm
 import com.toptomcruise.missy.v2.TodoCard
+import com.toptomcruise.missy.v2.TodoState
+import com.toptomcruise.missy.v2.data.domain.DueReminder
+import com.toptomcruise.missy.v2.data.domain.DueReminderRecord
+import com.toptomcruise.missy.v2.data.domain.DueReminderState
 import com.toptomcruise.missy.v2.data.draft.MutationKind
 import com.toptomcruise.missy.v2.data.draft.MutationStatus
 import com.toptomcruise.missy.v2.data.draft.PendingMutation
@@ -53,6 +57,9 @@ class Vault(
     private val db: MissyDatabase,
     private val clock: Clock = Clock.System,
 ) {
+    /** 待辦寫入後通知提醒排程器重算；提醒只依 Vault 當下資料決定，不在這裡推。 */
+    var todosChangedListener: (() -> Unit)? = null
+
     val queries get() = db.vaultQueries
     private val q get() = db.vaultQueries
 
@@ -317,12 +324,13 @@ class Vault(
             q.deleteLettersForDraft(draft.draftId)
             for (letter in draft.lettersList) saveLetter(letter)
             q.deleteTodoCardsForDraft(draft.draftId)
-            for (todo in draft.todosList) saveTodo(todo)
+            for (todo in draft.todosList) saveTodoRow(todo)
             q.deletePendingQuestionsForDraft(draft.draftId)
             // 等待中／被拒絕的答案不能被較舊的回應清掉：呼叫端把要保留的 local_answer 傳進來。
             for (pending in draft.pendingList) savePending(pending, localAnswer = localAnswers[pending.pendingId] ?: answerFromFact(draft, pending))
             for (fact in draft.brandFactsList) saveBrandFact(fact)
         }
+        notifyTodosChanged()
     }
 
     /** 已送達的補答從雲端事實還原，重新讀取或換手機才不會變成「你確認這句沒問題」；確認的那一句不算他打的字。 */
@@ -380,28 +388,76 @@ class Vault(
         q.selectTodoCardsForDraft(draftId).executeAsList().map { parseTodo(it.payload_json) }
 
     fun saveTodo(todo: TodoCard) {
+        saveTodoRow(todo)
+        notifyTodosChanged()
+    }
+
+    private fun saveTodoRow(todo: TodoCard) {
+        // ADDED 的「稍後」只是晚點再看：時間到就等於沒設，不把過期時間帶到畫面。
+        val now = clock.nowMs()
+        val saved = if (
+            todo.state == TodoState.TODO_STATE_ADDED &&
+            todo.hasSnoozedUntil() &&
+            todo.snoozedUntil.toEpochMs() <= now
+        ) {
+            todo.toBuilder().clearSnoozedUntil().build()
+        } else {
+            todo
+        }
         // 稍後／復原只是改狀態：走 UPDATE 保留 rowid，卡片才回到原位而不是清單最後。
-        if (q.selectTodoCard(todo.todoId).executeAsOneOrNull() != null) {
+        if (q.selectTodoCard(saved.todoId).executeAsOneOrNull() != null) {
             q.updateTodoCard(
-                state = todo.state.name,
-                snoozed_until = todo.snoozedUntilOrNull?.toEpochMs(),
-                revision = todo.revision,
-                payload_json = ProtoJson.write(todo),
-                todo_id = todo.todoId,
+                state = saved.state.name,
+                snoozed_until = saved.snoozedUntilOrNull?.toEpochMs(),
+                revision = saved.revision,
+                payload_json = ProtoJson.write(saved),
+                todo_id = saved.todoId,
             )
         } else {
             q.insertTodoCard(
-                todo_id = todo.todoId,
-                draft_id = todo.draftId,
-                state = todo.state.name,
-                snoozed_until = todo.snoozedUntilOrNull?.toEpochMs(),
-                revision = todo.revision,
-                payload_json = ProtoJson.write(todo),
+                todo_id = saved.todoId,
+                draft_id = saved.draftId,
+                state = saved.state.name,
+                snoozed_until = saved.snoozedUntilOrNull?.toEpochMs(),
+                revision = saved.revision,
+                payload_json = ProtoJson.write(saved),
             )
         }
     }
 
+    private fun notifyTodosChanged() {
+        todosChangedListener?.invoke()
+    }
+
     fun todo(todoId: String): TodoCard? = q.selectTodoCard(todoId).executeAsOneOrNull()?.let { parseTodo(it.payload_json) }
+
+    fun allTodos(): List<TodoCard> = q.selectTodoCards().executeAsList().map { parseTodo(it.payload_json) }
+
+    /** 之後首頁用：今天到期、過期未處理都只算仍「已加入」的；期限日只存在 payload，日期比較在記憶體。 */
+    fun todosDueOn(date: java.time.LocalDate, zone: java.time.ZoneId): List<TodoCard> = addedTodos()
+        .filter { DueReminder.dueDateOf(it, zone) == date }
+        .sortedWith(compareBy({ it.due.dueDate }, { it.todoId }))
+
+    fun overdueTodos(today: java.time.LocalDate, zone: java.time.ZoneId): List<TodoCard> = addedTodos()
+        .filter { DueReminder.dueDateOf(it, zone)?.isBefore(today) == true }
+        .sortedWith(compareBy({ it.due.dueDate }, { it.todoId }))
+
+    // ---------------------------------------------------------------- 期限提醒紀錄
+
+    private fun addedTodos(): List<TodoCard> =
+        q.selectAddedTodoCards().executeAsList().map { parseTodo(it.payload_json) }
+
+    fun dueReminders(): List<DueReminderRecord> = q.selectDueReminders().executeAsList().map {
+        DueReminderRecord(todoId = it.todo_id, dueDate = it.due_date, state = DueReminderState.valueOf(it.state))
+    }
+
+    fun putDueReminder(todoId: String, dueDate: String, state: DueReminderState) {
+        q.insertDueReminder(todo_id = todoId, due_date = dueDate, state = state.name, updated_at = clock.nowMs())
+    }
+
+    fun setDueReminderState(todoId: String, dueDate: String, state: DueReminderState) {
+        q.updateDueReminderState(state = state.name, updated_at = clock.nowMs(), todo_id = todoId, due_date = dueDate)
+    }
 
     fun pending(draftId: String): List<PendingQuestion> =
         q.selectPendingQuestionsForDraft(draftId).executeAsList().map { parsePending(it.payload_json) }
@@ -569,7 +625,19 @@ class Vault(
 
     private fun parseLetter(json: String): Letter = Letter.newBuilder().also { ProtoJson.parseInto(json, it) }.build()
 
-    private fun parseTodo(json: String): TodoCard = TodoCard.newBuilder().also { ProtoJson.parseInto(json, it) }.build()
+    private fun parseTodo(json: String): TodoCard {
+        val todo = TodoCard.newBuilder().also { ProtoJson.parseInto(json, it) }.build()
+        // 已加入的「稍後」時間到就等於沒設；不清狀態、不影響提醒。
+        return if (
+            todo.state == TodoState.TODO_STATE_ADDED &&
+            todo.hasSnoozedUntil() &&
+            todo.snoozedUntil.toEpochMs() <= clock.nowMs()
+        ) {
+            todo.toBuilder().clearSnoozedUntil().build()
+        } else {
+            todo
+        }
+    }
 
     private fun parsePending(json: String): PendingQuestion =
         PendingQuestion.newBuilder().also { ProtoJson.parseInto(json, it) }.build()

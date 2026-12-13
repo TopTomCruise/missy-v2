@@ -1,0 +1,8 @@
+-- 舊手機的 Vault 沒有 due_reminder；升到新版本時補上，不動其他資料。
+CREATE TABLE due_reminder (
+  todo_id TEXT NOT NULL,
+  due_date TEXT NOT NULL,
+  state TEXT NOT NULL,
+  updated_at INTEGER NOT NULL,
+  PRIMARY KEY (todo_id, due_date)
+);

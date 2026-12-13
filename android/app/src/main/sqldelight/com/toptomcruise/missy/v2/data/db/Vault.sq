@@ -259,6 +259,30 @@ DELETE FROM todo_card WHERE draft_id = ?;
 deleteTodoCard:
 DELETE FROM todo_card WHERE todo_id = ?;
 
+selectTodoCards:
+SELECT * FROM todo_card ORDER BY draft_id, rowid;
+
+selectAddedTodoCards:
+SELECT * FROM todo_card WHERE state = 'TODO_STATE_ADDED' ORDER BY rowid;
+
+-- 期限提醒紀錄：每個（待辦, 期限日）最多一列；狀態 PENDING／SHOWN／SKIPPED。
+CREATE TABLE due_reminder (
+  todo_id TEXT NOT NULL,
+  due_date TEXT NOT NULL,
+  state TEXT NOT NULL,
+  updated_at INTEGER NOT NULL,
+  PRIMARY KEY (todo_id, due_date)
+);
+
+insertDueReminder:
+INSERT OR REPLACE INTO due_reminder(todo_id, due_date, state, updated_at) VALUES (?, ?, ?, ?);
+
+updateDueReminderState:
+UPDATE due_reminder SET state = ?, updated_at = ? WHERE todo_id = ? AND due_date = ?;
+
+selectDueReminders:
+SELECT * FROM due_reminder;
+
 CREATE TABLE pending_question (
   pending_id TEXT NOT NULL PRIMARY KEY,
   draft_id TEXT NOT NULL,

@@ -36,6 +36,26 @@ describe("WorkspaceDO 結構遷移", () => {
         "[]",
         "[]",
       );
+      // v1 的 todo 沒有 reminder_title；升級後舊待辦要留空，不能被重建或清掉。
+      sql.exec(
+        `INSERT INTO todo (todo_id, draft_id, text, due_state, due_at, due_date, due_source, state, snoozed_until,
+                           accepts_input, quick_replies_json, source_ref_json, removal_reason, revision)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        "todo_old",
+        "draft_old",
+        "舊待辦",
+        2,
+        null,
+        "2026-12-14",
+        1,
+        2,
+        null,
+        1,
+        "[]",
+        null,
+        null,
+        1,
+      );
 
       const atLatest = migrate(sql);
       const row = sql.exec("SELECT subject, revision, ownership_json FROM letter WHERE letter_id = ?", "letter_old_email").one() as {
@@ -43,10 +63,15 @@ describe("WorkspaceDO 結構遷移", () => {
         revision: number;
         ownership_json: string;
       };
+      const todo = sql.exec("SELECT text, state, reminder_title FROM todo WHERE todo_id = ?", "todo_old").one() as {
+        text: string;
+        state: number;
+        reminder_title: string;
+      };
       const cleanupTable = sql.exec("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'pending_cleanup'").toArray();
       // 「記住的詞」只存在手機：雲端不該有這張表。
       const termTable = sql.exec("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'remembered_term'").toArray();
-      return { atV1, atLatest, row, cleanupTable, termTable };
+      return { atV1, atLatest, row, todo, cleanupTable, termTable };
     });
 
     expect(result.atV1).toBe(1);
@@ -54,9 +79,10 @@ describe("WorkspaceDO 結構遷移", () => {
     expect(result.row.subject).toBe("舊版主旨");
     expect(result.row.revision).toBe(3);
     expect(result.row.ownership_json).toBe("[]");
+    expect(result.todo).toEqual({ text: "舊待辦", state: 2, reminder_title: "" });
     expect(result.cleanupTable.length).toBe(1);
     expect(result.termTable.length).toBe(0);
-    expect(migrationVersions()).toEqual([1, 2, 3]);
+    expect(migrationVersions()).toEqual([1, 2, 3, 4]);
   });
 
   it("重跑遷移是冪等的（不會重複建表或掉版本）", async () => {

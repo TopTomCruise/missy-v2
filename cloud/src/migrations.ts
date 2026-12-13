@@ -13,7 +13,7 @@ export interface SqlExecutor {
   exec(query: string, ...bindings: (string | number | null)[]): SqlCursor;
 }
 
-export const SCHEMA_VERSION = 3;
+export const SCHEMA_VERSION = 4;
 
 interface Migration {
   readonly version: number;
@@ -173,10 +173,16 @@ const V3: readonly string[] = [
    )`,
 ];
 
+// v4：待辦多一個給鎖定畫面用的短主題；舊租戶的既有待辦留空（手機顯示通用句）。
+const V4: readonly string[] = [
+  `ALTER TABLE todo ADD COLUMN reminder_title TEXT NOT NULL DEFAULT ''`,
+];
+
 const MIGRATIONS: readonly Migration[] = [
   { version: 1, statements: V1 },
   { version: 2, statements: V2 },
   { version: 3, statements: V3 },
+  { version: 4, statements: V4 },
 ];
 
 /** 版本號存在自家的表，不用 `PRAGMA user_version`（DO SQLite 對它回 SQLITE_AUTH）。 */

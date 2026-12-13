@@ -135,12 +135,21 @@ class DraftEditor(
                 .build()
             TodoActionKind.TODO_ACTION_KIND_SNOOZE -> {
                 requireNotNull(snoozeUntilMs) { "稍後需要真實的喚回時間" }
+                // 已加入的待辦：狀態維持 ADDED，只把「晚點再看」的時間往後推；
+                // 還沒決定的才轉 SNOOZED（稍後到期回到還沒決定）。
                 todo.toBuilder()
-                    .setState(TodoState.TODO_STATE_SNOOZED)
+                    .setState(
+                        if (todo.state == TodoState.TODO_STATE_ADDED) TodoState.TODO_STATE_ADDED else TodoState.TODO_STATE_SNOOZED,
+                    )
                     .setSnoozedUntil(timestampFromEpochMillis(snoozeUntilMs))
                     .setRevision(base + 1)
                     .build()
             }
+            TodoActionKind.TODO_ACTION_KIND_COMPLETE -> todo.toBuilder()
+                .setState(TodoState.TODO_STATE_DONE)
+                .clearSnoozedUntil()
+                .setRevision(base + 1)
+                .build()
             TodoActionKind.TODO_ACTION_KIND_REMOVE -> todo.toBuilder()
                 .setState(TodoState.TODO_STATE_DISMISSED)
                 .setRevision(base + 1)
@@ -159,7 +168,10 @@ class DraftEditor(
             timezone = if (kind == TodoActionKind.TODO_ACTION_KIND_REPLY) timezone() else "",
         )
         val defer = when (kind) {
-            TodoActionKind.TODO_ACTION_KIND_REMOVE, TodoActionKind.TODO_ACTION_KIND_SNOOZE -> UndoWindow.WINDOW_MS
+            TodoActionKind.TODO_ACTION_KIND_REMOVE,
+            TodoActionKind.TODO_ACTION_KIND_SNOOZE,
+            TodoActionKind.TODO_ACTION_KIND_COMPLETE,
+            -> UndoWindow.WINDOW_MS
             else -> 0
         }
         vault.insertMutation(

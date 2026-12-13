@@ -146,6 +146,25 @@ describe("會後草稿協定：逐項收與行號查表", () => {
     expect(result.dropped).toContainEqual({ kind: "quick_reply", reason: "too_long" });
   });
 
+  it("reminderTitle 只截短不丟待辦；模型沒給就留空", () => {
+    const result = materializeDraftPlanWithDiagnostics(
+      draft({
+        todos: [
+          { text: "寄欄位對照表給林經理", reminderTitle: "寄欄位對照表" },
+          { text: "約對方對齊匯入欄位" },
+          { text: "整理報價", reminderTitle: "123456789012345678901234567890" },
+        ],
+      }),
+      LINES,
+      "Asia/Taipei",
+    );
+    expect(result.plan?.todos[0]?.reminderTitle).toBe("寄欄位對照表");
+    expect(result.plan?.todos[1]?.reminderTitle).toBeUndefined();
+    expect(result.plan?.todos[2]?.text).toBe("整理報價");
+    expect([...(result.plan?.todos[2]?.reminderTitle ?? "")]).toHaveLength(24);
+    expect(result.dropped).not.toContainEqual({ kind: "todo", reason: "missing_text" });
+  });
+
   it("時間碼：未滿一小時 mm:ss，滿一小時 h:mm:ss；空講者補「講者」", () => {
     expect(formatTimecode(5_000)).toBe("00:05");
     expect(formatTimecode(3_600_000)).toBe("1:00:00");
