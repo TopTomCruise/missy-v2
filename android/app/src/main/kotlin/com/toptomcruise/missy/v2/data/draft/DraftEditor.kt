@@ -188,7 +188,7 @@ class DraftEditor(
                 deferMs = defer,
             ),
         )
-        if (next !== todo) vault.saveTodo(next, kind)
+        if (next !== todo) vault.saveTodo(next)
         schedule(defer)
         return id
     }
@@ -409,12 +409,8 @@ class DraftEditor(
             }
             MutationKind.TODO_ACTION -> {
                 val todo = vault.todo(mutation.entityId) ?: return
-                val saved = todo.toBuilder().setRevision(revisionWithWaiting(mutation, revision)).build()
-                vault.saveTodo(saved)
-                // 回執代表這一筆操作已是雲端權威；只套這一筆，不把後面還沒送出的樂觀狀態寫進快照。
-                if (replyKindOf(mutation) != TodoActionKind.TODO_ACTION_KIND_REPLY) {
-                    vault.applyConfirmedTodoAction(mutation, revision)
-                }
+                // 回執只對版本；動作套用到「目前最新卡片」由 PR #20 的版號/重試重寫處理（規則 5）。
+                vault.saveTodo(todo.toBuilder().setRevision(revisionWithWaiting(mutation, revision)).build())
             }
             MutationKind.LETTER_EDIT, MutationKind.LETTER_ATTACHMENT -> {
                 val letter = vault.letter(mutation.entityId) ?: return
@@ -428,12 +424,9 @@ class DraftEditor(
         }
         // 回覆的期限是雲端讀懂後才算的：回執成功就補拉一次，新期限才會出現。
         if (mutation.kind == MutationKind.TODO_ACTION && replyKindOf(mutation) == TodoActionKind.TODO_ACTION_KIND_REPLY) {
-            // 新期限還不知道之前，舊日期的提醒一律先隔離；補拉失敗也不能讓它照舊響。
-            vault.markDueUnconfirmed(mutation.entityId)
-            if (!refetchAfterReply(mutation)) {
-                // 不等使用者點開：Worker 失敗會退避重試，這裡只記下待補拉。
-                vault.todoDraftId(mutation.entityId)?.let(::markRefreshNeeded)
-            }
+            // GET 之前先落地記號：取消、斷網、被殺都由同一個入口補完。
+            vault.todoDraftId(mutation.entityId)?.let(vault::markDraftNeedsRefresh)
+            refetchAfterReply(mutation)
         }
     }
 
@@ -478,7 +471,11 @@ class DraftEditor(
 
     private fun refreshKey(draftId: String) = "draft_needs_refresh:$draftId"
 
-    private fun replyKindOf(mutation: PendingMutation): TodoActionKind? = runCatching {
+    private fun replyKindOf(mutation: PendingMutation): TodoActionKind? = todoKindOf(mutation)
+
+    private fun isAdd(mutation: PendingMutation): Boolean = todoKindOf(mutation) == TodoActionKind.TODO_ACTION_KIND_ADD
+
+    private fun todoKindOf(mutation: PendingMutation): TodoActionKind? = runCatching {
         TodoAction.newBuilder().also { ProtoJson.parseInto(mutation.bodyJson, it) }.build().kind
     }.getOrNull()
 
@@ -496,6 +493,7 @@ class DraftEditor(
         }
         alignRevision(mutation, serverRevision)
         val draftId = draftIdOf(mutation) ?: return
+        vault.markDraftNeedsRefresh(draftId)
         refresh(draftId)
     }
 
@@ -746,8 +744,16 @@ class DraftEditor(
      */
     suspend fun refresh(draftId: String) {
         val server = api.getDraft(draftId)
-        vault.clearSetting(refreshKey(draftId))
         val busy = vault.mutations().map { it.entityId }.toSet()
+        // 還沒送出的動作保留畫面樂觀狀態；被拒絕的「加入」也留著（使用者看得到自己新增的卡），
+        // 其餘被拒絕的更新回到雲端最新版，避免提醒照著已過時的狀態響。
+        val localTodos = vault.mutations()
+            .filter {
+                it.kind == MutationKind.TODO_ACTION &&
+                    (it.status == MutationStatus.PENDING || (it.status == MutationStatus.REJECTED && isAdd(it)))
+            }
+            .map { it.entityId }
+            .toSet()
         val merged = server.toBuilder()
         merged.clearLetters()
         for (serverLetter in server.lettersList) {
@@ -763,15 +769,13 @@ class DraftEditor(
         }
         merged.clearTodos()
         for (todo in server.todosList) {
-            // 畫面仍保留被拒絕／等待中的本機字與狀態；提醒另外看權威快照（Vault.reminderTodos）。
-            merged.addTodos(if (todo.todoId in busy) withDueOf(todo, vault.todo(todo.todoId) ?: todo) else todo)
+            merged.addTodos(if (todo.todoId in localTodos) withDueOf(todo, vault.todo(todo.todoId) ?: todo) else todo)
         }
         val localAnswers = vault.pendingRows(draftId)
             .filter { it.pending_id in busy }
             .associate { it.pending_id to it.local_answer }
-        // 提醒看的是雲端這一版（不是畫面上保留的本機字）；快照與草稿在同一個交易寫入。
-        vault.saveDraft(merged.build(), localAnswers = localAnswers, confirmedTodos = server.todosList)
-        for (todo in server.todosList) vault.clearDueUnconfirmed(todo.todoId)
+        // 草稿與待補拉記號同一個交易：存妥才清記號，通知排在交易後。
+        vault.saveDraft(merged.build(), localAnswers = localAnswers, clearRefreshFor = draftId)
     }
 
     private fun localPending(server: PendingQuestion): PendingQuestion? {

@@ -283,8 +283,8 @@ INSERT OR IGNORE INTO due_reminder(todo_id, due_date, state, updated_at) VALUES 
 updateDueReminderState:
 UPDATE due_reminder SET state = ?, updated_at = ? WHERE todo_id = ? AND due_date = ?;
 
-deletePendingDueReminder:
-DELETE FROM due_reminder WHERE todo_id = ? AND due_date = ? AND state = 'PENDING';
+deleteUnshownDueReminder:
+DELETE FROM due_reminder WHERE todo_id = ? AND due_date = ? AND state != 'SHOWN';
 
 selectDueReminders:
 SELECT * FROM due_reminder;

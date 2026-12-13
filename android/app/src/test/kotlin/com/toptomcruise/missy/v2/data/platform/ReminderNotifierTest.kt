@@ -60,6 +60,17 @@ class ReminderNotifierTest {
     }
 
     @Test
+    fun `兩個待辦的點擊資料各自獨立，不因 32 位元 hash 碰撞互換`() {
+        notifier.notify(DueReminderItem("todo_an_0", "draft_an", "2026-12-14", 0, "第一件"))
+        val first = shadowOf(manager).allNotifications.single().contentIntent
+        assertEquals("todo_an_0", notificationTodoId(shadowOf(first).savedIntent))
+
+        notifier.notify(DueReminderItem("todo_c0_0", "draft_c0", "2026-12-14", 0, "第二件"))
+        assertEquals(2, shadowOf(manager).allNotifications.size)
+        assertEquals("todo_an_0", notificationTodoId(shadowOf(first).savedIntent))
+    }
+
+    @Test
     fun `同一天兩件各一則，收掉其中一件只留另一件`() {
         notifier.notify(DueReminderItem("todo_1", "draft_1", "2026-12-14", 0, "整理欄位對照表"))
         notifier.notify(DueReminderItem("todo_2", "draft_1", "2026-12-14", 0, "約對齊匯入欄位"))

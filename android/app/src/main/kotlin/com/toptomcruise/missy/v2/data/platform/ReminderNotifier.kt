@@ -6,6 +6,7 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
 import com.toptomcruise.missy.v2.data.domain.DueReminderItem
 import com.toptomcruise.missy.v2.data.reminder.DueReminderNotifier
 
@@ -27,7 +28,11 @@ class ReminderNotifier(private val context: Context) : DueReminderNotifier {
         val open = PendingIntent.getActivity(
             context,
             notificationId(item),
-            Intent().setClassName(context, NOTIFICATION_ENTRY).putExtra(EXTRA_TODO_ID, item.todoId),
+            Intent()
+                .setClassName(context, NOTIFICATION_ENTRY)
+                // 完整（待辦, 期限日）當 data：同一天兩張卡的 32 位元 hash 碰撞時才不會互相覆寫。
+                .setData(Uri.Builder().scheme("missy").authority("due").appendPath(item.todoId).appendPath(item.dueDate).build())
+                .putExtra(EXTRA_TODO_ID, item.todoId),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
         val notification = Notification.Builder(context, CHANNEL_ID)

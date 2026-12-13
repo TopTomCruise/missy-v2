@@ -13,8 +13,6 @@ import com.toptomcruise.missy.v2.PendingQuestion
 import com.toptomcruise.missy.v2.PendingStatus
 import com.toptomcruise.missy.v2.Suggestion
 import com.toptomcruise.missy.v2.RememberedTerm
-import com.toptomcruise.missy.v2.TodoAction
-import com.toptomcruise.missy.v2.TodoActionKind
 import com.toptomcruise.missy.v2.TodoCard
 import com.toptomcruise.missy.v2.TodoState
 import com.toptomcruise.missy.v2.data.domain.DueReminder
@@ -311,7 +309,8 @@ class Vault(
         draft: Draft,
         fetchedAt: Long = clock.nowMs(),
         localAnswers: Map<String, String> = emptyMap(),
-        confirmedTodos: List<TodoCard> = draft.todosList,
+        /** 補拉資料已存妥；同一個交易清掉待補拉記號，通知排在交易之後。 */
+        clearRefreshFor: String? = null,
     ) {
         q.transaction {
             q.insertDraft(
@@ -336,13 +335,12 @@ class Vault(
             val previousTodos = q.selectTodoCardsForDraft(draft.draftId).executeAsList()
                 .associate { it.todo_id to parseTodo(it.payload_json) }
             q.deleteTodoCardsForDraft(draft.draftId)
-            for (todo in draft.todosList) saveTodoRow(todo, previousTodos[todo.todoId], fromServer = true)
+            for (todo in draft.todosList) saveTodoRow(todo, previousTodos[todo.todoId])
             q.deletePendingQuestionsForDraft(draft.draftId)
             // 等待中／被拒絕的答案不能被較舊的回應清掉：呼叫端把要保留的 local_answer 傳進來。
             for (pending in draft.pendingList) savePending(pending, localAnswer = localAnswers[pending.pendingId] ?: answerFromFact(draft, pending))
             for (fact in draft.brandFactsList) saveBrandFact(fact)
-            // 這份草稿是雲端來的（或測試種子）：記下權威快照，提醒才不會被後來的樂觀本機狀態帶偏。
-            for (todo in confirmedTodos) saveConfirmedTodo(todo)
+            if (clearRefreshFor != null) clearSetting("draft_needs_refresh:$clearRefreshFor")
         }
         notifyTodosChanged()
     }
@@ -401,30 +399,13 @@ class Vault(
     fun todos(draftId: String): List<TodoCard> =
         q.selectTodoCardsForDraft(draftId).executeAsList().map { parseTodo(it.payload_json) }
 
-    fun saveTodo(todo: TodoCard, action: TodoActionKind? = null) {
-        q.transaction {
-            val saved = saveTodoRow(todo, todo(todo.todoId), action = action)
-            val confirmed = confirmedTodo(saved.todoId)
-            // 直接改期限（不是待送出的狀態操作）時，權威快照的期限也要跟上；狀態仍以雲端為底。
-            if (confirmed != null && confirmed.due != saved.due) {
-                saveConfirmedTodo(confirmed.toBuilder().setDue(saved.due).build())
-            }
-            // 沒有未決操作時，這次寫入就是本機的權威狀態（測試直接改期、復原都走這裡）。
-            if (mutationsForEntity(saved.todoId).isEmpty()) saveConfirmedTodo(saved)
-        }
+    fun saveTodo(todo: TodoCard) {
+        q.transaction { saveTodoRow(todo, todo(todo.todoId)) }
         notifyTodosChanged()
     }
 
-    /**
-     * 寫卡與「提醒資格」在同一個交易：加入或設定期限時就決定這一對是 PENDING 還是 SKIPPED，
-     * 程序在第一次排程前被殺，重啟後才分得出「早上七點半前設的」與「下午才設的」。
-     */
-    private fun saveTodoRow(
-        todo: TodoCard,
-        previous: TodoCard?,
-        action: TodoActionKind? = null,
-        fromServer: Boolean = false,
-    ): TodoCard {
+    /** 寫卡與提醒資格同一個交易：加入／設期限時就決定這一對在當天 07:30 前是否已成立。 */
+    private fun saveTodoRow(todo: TodoCard, previous: TodoCard?): TodoCard {
         // ADDED 的「稍後」只是晚點再看：時間到就等於沒設，不把過期時間帶到畫面。
         val now = clock.nowMs()
         val saved = if (
@@ -455,59 +436,24 @@ class Vault(
                 payload_json = ProtoJson.write(saved),
             )
         }
-        rememberReminderEligibility(saved, previous, action, fromServer)
+        rememberReminderEligibility(saved, previous)
         return saved
     }
 
-    private fun rememberReminderEligibility(
-        saved: TodoCard,
-        previous: TodoCard?,
-        action: TodoActionKind?,
-        fromServer: Boolean,
-    ) {
+    private fun rememberReminderEligibility(saved: TodoCard, previous: TodoCard?) {
         val zone = zone()
-        val confirmed = confirmedTodo(saved.todoId)
-        val wasAdded = confirmed?.state == TodoState.TODO_STATE_ADDED ||
-            (confirmed == null && previous?.state == TodoState.TODO_STATE_ADDED)
-        // 期限是否真的改了，看期限本身，不看 state：完成／移除不改期限，4 秒內復原要留著資格。
-        val oldDate = previous?.let { DueReminder.dueDateOf(it, zone) } ?: confirmed?.let { DueReminder.dueDateOf(it, zone) }
-        val newDue = DueReminder.dueDateOf(saved, zone)
-        if (oldDate != null && oldDate != newDue) {
-            // 真的改期（或期限被拿掉）：舊日期的待排提醒失效；已響的 SHOWN 一律留著去重。
-            q.deletePendingDueReminder(saved.todoId, oldDate.toString())
+        val newDate = DueReminder.dueDateOf(saved, zone)
+        val oldDate = previous?.let { DueReminder.dueDateOf(it, zone) }
+        if (oldDate != null && oldDate != newDate) {
+            // 改到別天：舊日期還沒響過的列作廢；響過的留著去重。
+            q.deleteUnshownDueReminder(saved.todoId, oldDate.toString())
         }
-        val isAdded = saved.state == TodoState.TODO_STATE_ADDED
-        // 同一張卡連按兩次加入（第一個加入還在等待中）不是新的一次加入，不能把先前的資格重設。
-        val forTodo = mutationsForEntity(saved.todoId)
-        val pendingAdds = forTodo.count {
-            it.status != MutationStatus.REJECTED && todoKindOf(it) == TodoActionKind.TODO_ACTION_KIND_ADD
+        if (saved.state == TodoState.TODO_STATE_SUGGESTED || saved.state == TodoState.TODO_STATE_DISMISSED) {
+            // 退回未決／移除：還沒響過的不再排；完成不刪，4 秒內復原仍可補響。
+            newDate?.let { q.deleteUnshownDueReminder(saved.todoId, it.toString()) }
+            return
         }
-        // 只有「這次真的是加入」才算新加入：action=ADD、直接從未決寫成已加入，或雲端補拉且本機沒有等待中的加入。
-        val freshAdd = isAdded && !wasAdded &&
-            (
-                previous?.state != TodoState.TODO_STATE_ADDED ||
-                    action == TodoActionKind.TODO_ACTION_KIND_ADD ||
-                    (fromServer && pendingAdds == 0)
-                ) &&
-            pendingAdds <= 1
-        if (newDue != null) {
-            when {
-                // 新的一次加入（含被拒絕後重按、復原後再加）：先收回舊資格，再依現在時間重算。
-                freshAdd -> q.deletePendingDueReminder(saved.todoId, newDue.toString())
-                // 復原回「還沒決定」（例如 4 秒內收回加入）：原本就沒有資格，不能留下待排紀錄。
-                !isAdded && saved.state == TodoState.TODO_STATE_SUGGESTED &&
-                    (wasAdded || previous?.state == TodoState.TODO_STATE_ADDED) ->
-                    q.deletePendingDueReminder(saved.todoId, newDue.toString())
-            }
-        }
-        val newDate = if (isAdded) newDue else null
-        if (newDate == null) return
-        val firstEligible = if (confirmed == null) {
-            previous == null || previous.state != TodoState.TODO_STATE_ADDED || oldDate != newDate
-        } else {
-            freshAdd || oldDate != newDate
-        }
-        if (!firstEligible) return
+        if (saved.state != TodoState.TODO_STATE_ADDED || newDate == null) return
         val state = if (clock.nowMs() < DueReminder.reminderAtMs(newDate, zone)) {
             DueReminderState.PENDING
         } else {
@@ -555,98 +501,25 @@ class Vault(
         q.updateDueReminderState(state = state.name, updated_at = clock.nowMs(), todo_id = todoId, due_date = dueDate)
     }
 
-    /** 回覆回執成功但新期限還沒補拉回來：先隔離舊日期的提醒，不要讓它照舊響。 */
-    fun markDueUnconfirmed(todoId: String) {
-        setSetting("due_unconfirmed:$todoId", "1")
+    /** 回執或衝突後需要補拉：先落地記號，GET 成功存妥後由 saveDraft 同交易清掉。 */
+    fun markDraftNeedsRefresh(draftId: String) {
+        setSetting("draft_needs_refresh:$draftId", "1")
     }
 
-    fun clearDueUnconfirmed(todoId: String) {
-        clearSetting("due_unconfirmed:$todoId")
+    fun markDraftNeedsRefresh(mutation: PendingMutation) {
+        val draftId = when (mutation.kind) {
+            MutationKind.LETTER_EDIT, MutationKind.LETTER_ATTACHMENT -> letterDraftId(mutation.entityId)
+            MutationKind.PENDING_ANSWER -> pendingDraftId(mutation.entityId)
+            MutationKind.TODO_ACTION -> todoDraftId(mutation.entityId)
+            MutationKind.SUGGESTION_DECISION -> suggestionDraftId(mutation.entityId)
+        }
+        if (draftId != null) markDraftNeedsRefresh(draftId)
     }
-
-    fun unconfirmedDueTodos(): Set<String> =
-        q.selectSettingKeysWithPrefix("due_unconfirmed:").executeAsList()
-            .map { it.removePrefix("due_unconfirmed:") }
-            .toSet()
 
     /** 回執成功、補拉失敗的草稿；下次 Worker／開 App 自己再試，不等使用者點開。 */
     fun pendingRefreshDraftIds(): List<String> =
         q.selectSettingKeysWithPrefix("draft_needs_refresh:").executeAsList()
             .map { it.removePrefix("draft_needs_refresh:") }
-
-    /**
-     * 提醒的資料來源：雲端最後確認的快照＋還在等送出的操作。
-     * 畫面可以保留被拒絕的本機字，但被拒絕的操作不能讓提醒誤響（A4／A5）。
-     */
-    fun reminderTodos(): List<TodoCard> = allTodos().map { reminderOf(it) }
-
-    fun reminderTodo(todoId: String): TodoCard? = todo(todoId)?.let { reminderOf(it) }
-
-    fun saveConfirmedTodo(todo: TodoCard) {
-        setSetting("confirmed_todo:${todo.todoId}", ProtoJson.write(todo))
-    }
-
-    /**
-     * 回執套用後推進權威快照：只套「這一筆」操作到既有快照上。
-     * 不能拿本機卡片（可能已被後面還沒送出的操作改過）當權威，否則後一筆被拒絕時會留下錯的狀態。
-     */
-    fun applyConfirmedTodoAction(mutation: PendingMutation, revision: Long) {
-        val action = TodoAction.newBuilder().also { ProtoJson.parseInto(mutation.bodyJson, it) }.build()
-        val base = confirmedTodo(mutation.entityId) ?: todo(mutation.entityId) ?: return
-        val next = when (action.kind) {
-            TodoActionKind.TODO_ACTION_KIND_ADD -> base.toBuilder()
-                .setState(TodoState.TODO_STATE_ADDED)
-                .clearSnoozedUntil()
-            TodoActionKind.TODO_ACTION_KIND_SNOOZE -> base.toBuilder()
-                .setState(if (base.state == TodoState.TODO_STATE_ADDED) TodoState.TODO_STATE_ADDED else TodoState.TODO_STATE_SNOOZED)
-                .apply { if (action.hasSnoozeUntil()) snoozedUntil = action.snoozeUntil }
-            TodoActionKind.TODO_ACTION_KIND_COMPLETE -> base.toBuilder()
-                .setState(TodoState.TODO_STATE_DONE)
-                .clearSnoozedUntil()
-            TodoActionKind.TODO_ACTION_KIND_REMOVE -> base.toBuilder()
-                .setState(TodoState.TODO_STATE_DISMISSED)
-            else -> return // REPLY 的新期限要等補拉
-        }.setRevision(revision).build()
-        saveConfirmedTodo(next)
-    }
-
-    private fun confirmedTodo(todoId: String): TodoCard? {
-        val json = setting("confirmed_todo:$todoId") ?: return null
-        return runCatching {
-            TodoCard.newBuilder().also { ProtoJson.parseInto(json, it) }.build()
-        }.getOrNull()
-    }
-
-    private fun reminderOf(local: TodoCard): TodoCard {
-        val base = confirmedTodo(local.todoId) ?: local
-        // REJECTED 留給人重試，但不參與提醒；SENT 還在等回執，仍算有效。
-        val waiting = mutationsForEntity(local.todoId).filter { it.status != MutationStatus.REJECTED }
-        if (waiting.isEmpty()) return base
-        var state = base.state
-        var snoozed: com.google.protobuf.Timestamp? = if (base.hasSnoozedUntil()) base.snoozedUntil else null
-        for (mutation in waiting) {
-            when (todoKindOf(mutation)) {
-                TodoActionKind.TODO_ACTION_KIND_ADD -> {
-                    state = TodoState.TODO_STATE_ADDED
-                    snoozed = null
-                }
-                TodoActionKind.TODO_ACTION_KIND_SNOOZE -> {
-                    if (state != TodoState.TODO_STATE_ADDED) state = TodoState.TODO_STATE_SNOOZED
-                    if (local.hasSnoozedUntil()) snoozed = local.snoozedUntil
-                }
-                TodoActionKind.TODO_ACTION_KIND_REMOVE -> state = TodoState.TODO_STATE_DISMISSED
-                TodoActionKind.TODO_ACTION_KIND_COMPLETE -> state = TodoState.TODO_STATE_DONE
-                else -> Unit // REPLY 的期限等補拉，先不猜
-            }
-        }
-        val card = base.toBuilder().setState(state)
-        if (snoozed != null) card.setSnoozedUntil(snoozed) else card.clearSnoozedUntil()
-        return card.build()
-    }
-
-    private fun todoKindOf(mutation: PendingMutation): TodoActionKind? = runCatching {
-        TodoAction.newBuilder().also { ProtoJson.parseInto(mutation.bodyJson, it) }.build().kind
-    }.getOrNull()
 
     fun pending(draftId: String): List<PendingQuestion> =
         q.selectPendingQuestionsForDraft(draftId).executeAsList().map { parsePending(it.payload_json) }

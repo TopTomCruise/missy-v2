@@ -62,7 +62,9 @@ class MutationSender(
                     continue
                 }
                 // 4xx：伺服器明確拒絕，重送同一個內容不會成功。保留使用者的輸入，標成被拒絕。
+                // 先落地待補拉記號，onRejected 的 GET 取消或失敗後還能由 Worker／開 App 補完。
                 vault.rejectMutation(mutation.clientMutationId, error.code)
+                vault.markDraftNeedsRefresh(mutation)
                 onRejected(mutation, mutation.baseRevision)
                 continue
             }
@@ -76,6 +78,7 @@ class MutationSender(
             if (receipt.status == ReceiptStatus.RECEIPT_STATUS_CONFLICT) {
                 // 版本衝突也是拒絕：留著等使用者決定，不自動用新版本重送。
                 vault.rejectMutation(mutation.clientMutationId, MutationRejection.CODE_CONFLICT)
+                vault.markDraftNeedsRefresh(mutation)
                 onRejected(mutation, receipt.revision)
                 continue
             }

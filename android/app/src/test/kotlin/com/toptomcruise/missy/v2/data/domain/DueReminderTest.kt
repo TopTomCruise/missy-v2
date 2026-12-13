@@ -241,15 +241,23 @@ class DueReminderTest {
     }
 
     @Test
-    fun `回覆已送出但新期限還沒補拉：舊日期的提醒不響`() {
+    fun `回覆已送出但新期限還沒補拉：舊日期最多響一次，補拉後改響新日期`() {
         val clock = FixedClock(at(6, 30))
         val vault = testVault(clock)
         vault.saveDraft(draftWith(todo()))
-        vault.markDueUnconfirmed("todo_1")
         clock.now = at(7, 30)
         val notifier = FakeNotifier()
-        DueReminderCoordinator(vault, notifier, FakeAlarms(), clock, { zone }, { true }).run()
-        assertEquals(emptyList<String>(), notifier.delivered)
+        val coordinator = DueReminderCoordinator(vault, notifier, FakeAlarms(), clock, { zone }, { true })
+        coordinator.run()
+        assertEquals(listOf("todo_1"), notifier.delivered)
+        coordinator.run()
+        assertEquals(1, notifier.delivered.size)
+
+        // 補拉成功後卡片換到新日期：舊日期已響過不重響，新日期有自己的資格。
+        vault.saveTodo(todo(dueDate = date.plusDays(1).toString()))
+        clock.now = at(7, 30) + 86_400_000
+        coordinator.run()
+        assertEquals(2, notifier.delivered.size)
     }
 
     @Test
@@ -281,6 +289,56 @@ class DueReminderTest {
         vault.saveTodo(todo())
         coordinator.run()
         assertEquals(emptyList<String>(), notifier.delivered)
+    }
+
+    @Test
+    fun `離線加入後跨過 07_30 完成再復原，原本的資格仍要補響`() {
+        val clock = FixedClock(at(6, 30))
+        val vault = testVault(clock)
+        vault.saveDraft(draftWith(todo(initialState = TodoState.TODO_STATE_SUGGESTED)))
+        vault.saveTodo(todo())
+        val notifier = FakeNotifier()
+        val coordinator = DueReminderCoordinator(vault, notifier, FakeAlarms(), clock, { zone }, { true })
+        coordinator.run()
+        clock.now = at(7, 29).let { it + 59_000 }
+        vault.saveTodo(todo(initialState = TodoState.TODO_STATE_DONE))
+        clock.now = at(7, 30) + 1_000
+        vault.saveTodo(todo())
+        coordinator.run()
+        assertEquals(listOf("todo_1"), notifier.delivered)
+    }
+
+    @Test
+    fun `07_30 後才收到加入回執，不會把先前的資格重設成太晚`() {
+        val clock = FixedClock(at(6, 30))
+        val vault = testVault(clock)
+        vault.saveDraft(draftWith(todo(initialState = TodoState.TODO_STATE_SUGGESTED)))
+        vault.saveTodo(todo())
+        clock.now = at(7, 30) + 1_000
+        // 回執／補拉把同一張卡再寫一次：日期與狀態沒變，資格仍是 06:30 那次。
+        vault.saveDraft(draftWith(todo()))
+        val notifier = FakeNotifier()
+        DueReminderCoordinator(vault, notifier, FakeAlarms(), clock, { zone }, { true }).run()
+        assertEquals(listOf("todo_1"), notifier.delivered)
+        DueReminderCoordinator(vault, notifier, FakeAlarms(), clock, { zone }, { true }).run()
+        assertEquals(1, notifier.delivered.size)
+    }
+
+    @Test
+    fun `已響的日期改走再改回，不重響`() {
+        val clock = FixedClock(at(6, 30))
+        val vault = testVault(clock)
+        vault.saveDraft(draftWith(todo()))
+        val notifier = FakeNotifier()
+        val coordinator = DueReminderCoordinator(vault, notifier, FakeAlarms(), clock, { zone }, { true })
+        clock.now = at(7, 30)
+        coordinator.run()
+        assertEquals(listOf("todo_1"), notifier.delivered)
+        vault.saveTodo(todo(dueDate = date.plusDays(1).toString()))
+        vault.saveTodo(todo())
+        coordinator.run()
+        assertEquals(1, notifier.delivered.size)
+        assertEquals(DueReminderState.SHOWN, vault.dueReminders().single { it.dueDate == date.toString() }.state)
     }
 
     @Test
