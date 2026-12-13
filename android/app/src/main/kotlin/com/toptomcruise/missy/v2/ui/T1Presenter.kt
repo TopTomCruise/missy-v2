@@ -526,7 +526,7 @@ class T1Presenter(
     }
 
     override fun undo(clientMutationId: String) {
-        if (!repository.undo(clientMutationId)) notice("超過 4${NO_BREAK_SPACE}秒就不能復原了")
+        if (!repository.undo(clientMutationId)) notice("沒有復原：可能超過 4${NO_BREAK_SPACE}秒，或後面已經改過")
     }
 
     override fun refreshDraft(draftId: String) {

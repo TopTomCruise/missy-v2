@@ -44,8 +44,11 @@ enum class MutationRejection {
         /** 衝突回執沒有錯誤碼，用這個固定字串與其他原因一起存進 mutation.last_error。 */
         const val CODE_CONFLICT = "conflict"
 
+        /** 前一筆撞到別處的新版本：這一筆跟著停下等使用者決定，還沒送出。 */
+        const val CODE_BLOCKED = "conflict_blocked"
+
         fun of(code: String?): MutationRejection = when (code) {
-            CODE_CONFLICT -> VERSION_CONFLICT
+            CODE_CONFLICT, CODE_BLOCKED -> VERSION_CONFLICT
             "bad_request", "unsupported_action" -> INVALID_INPUT
             "not_found" -> NOT_FOUND
             "workspace_mismatch" -> FORBIDDEN
