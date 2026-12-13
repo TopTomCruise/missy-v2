@@ -29,13 +29,20 @@ object TodoSnooze {
         }
     }
 
-    /** 還沒決定的張數；已加入的仍在草稿頁，但不用再處理。 */
-    fun openCount(todos: List<TodoCard>, nowMs: Long): Int =
-        visible(todos, nowMs).count { it.state != TodoState.TODO_STATE_ADDED }
+    /**
+     * 還沒決定的張數；已加入的仍在草稿頁，但不用再處理。
+     * 停住的卡（[stoppedIds]）一律算一張，即使本機已加入、已移除或還沒到喚回時間：
+     * 首頁才不會把「有修改等著重試或放棄」的草稿歸成已處理。
+     */
+    fun openCount(todos: List<TodoCard>, nowMs: Long, stoppedIds: Set<String> = emptySet()): Int {
+        val open = visible(todos, nowMs).filter { it.state != TodoState.TODO_STATE_ADDED }.map { it.todoId }.toSet()
+        val stopped = todos.map { it.todoId }.filter { it in stoppedIds }.toSet()
+        return (open + stopped).size
+    }
 
     /**
      * 清單要看得見的卡：一般可見的，加上還有被拒絕修改的（即使本機已移除、或稍後還沒到時間）。
-     * 停住的卡沒有入口就無法重試或放棄；首頁張數仍用 [openCount]，不把隱藏的停住卡算進去。
+     * 停住的卡沒有入口就無法重試或放棄；首頁張數用 [openCount] 並傳入同一組停住 id。
      */
     fun forList(todos: List<TodoCard>, stoppedIds: Set<String>, nowMs: Long): List<TodoCard> {
         val visible = visible(todos, nowMs)

@@ -56,6 +56,8 @@ class TodoSnoozeTest {
         // 沒有停住的隱藏卡照舊不出現；首頁張數也不因為停住而多算。
         assertEquals(emptyList<String>(), TodoSnooze.forList(all, emptySet(), now).map { it.todoId })
         assertEquals(0, TodoSnooze.openCount(all, now))
+        // 但停住的卡一定要算進首頁張數，否則這份草稿會被歸成已處理、找不到重試入口。
+        assertEquals(2, TodoSnooze.openCount(all, now, setOf("dismissed", "later")))
     }
 
     private fun todo(id: String, state: TodoState, snoozedUntilMs: Long?) = todoCard {

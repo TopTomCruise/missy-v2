@@ -30,6 +30,7 @@ import com.toptomcruise.missy.v2.data.domain.HomeDraftRules
 import com.toptomcruise.missy.v2.data.domain.SegmentPlan
 import com.toptomcruise.missy.v2.data.domain.SourcePanel
 import com.toptomcruise.missy.v2.data.draft.DraftEditor
+import com.toptomcruise.missy.v2.data.draft.MutationKind
 import com.toptomcruise.missy.v2.data.draft.MutationStatus
 import com.toptomcruise.missy.v2.data.net.ProtoJson
 import com.toptomcruise.missy.v2.data.platform.NetworkMonitor
@@ -507,7 +508,13 @@ class MissyRepository(
         val pending = vault.pending(row.draft_id)
         val pendingOpen = pending.count { it.status == PendingStatus.PENDING_STATUS_OPEN }
         // 首頁張數與草稿頁用同一個判斷：稍後到期就回來，沒到期的不算。
-        val todoOpen = com.toptomcruise.missy.v2.data.domain.TodoSnooze.openCount(vault.todos(row.draft_id), nowMs)
+        // 停住的待辦也要算一張（含本機已移除／已加入），否則首頁會把它歸成已處理、沒有入口重試。
+        val todos = vault.todos(row.draft_id)
+        val stoppedTodoIds = vault.mutations()
+            .filter { it.status == MutationStatus.REJECTED && it.kind == MutationKind.TODO_ACTION }
+            .map { it.entityId }
+            .toSet()
+        val todoOpen = com.toptomcruise.missy.v2.data.domain.TodoSnooze.openCount(todos, nowMs, stoppedTodoIds)
         val read = row.read_at != null || draft.hasReadAt()
         val snoozeAt = HomeDraftRules.wakeAtMs(settings, row.draft_id)
         val handled = HomeDraftRules.handled(
