@@ -24,6 +24,8 @@ import com.toptomcruise.missy.v2.data.auth.AuthRepository
 import com.toptomcruise.missy.v2.data.auth.SessionIdentity
 import com.toptomcruise.missy.v2.data.db.Draft as DraftRow
 import com.toptomcruise.missy.v2.data.db.Vault
+import com.toptomcruise.missy.v2.data.domain.HomeDraft
+import com.toptomcruise.missy.v2.data.domain.HomeDraftRules
 import com.toptomcruise.missy.v2.data.domain.SegmentPlan
 import com.toptomcruise.missy.v2.data.domain.SourcePanel
 import com.toptomcruise.missy.v2.data.draft.DraftEditor
@@ -41,6 +43,8 @@ import com.toptomcruise.missy.v2.localSourceRef
 import com.toptomcruise.missy.v2.timeRange
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -80,6 +84,10 @@ class MissyRepository(
     private val _nextMeeting = MutableStateFlow(readNextMeeting())
     val nextMeeting: StateFlow<UpcomingMeeting?> = _nextMeeting.asStateFlow()
 
+    /** 首頁資料的額外失效訊號：稍後／拿回來、或稍後到點時不必重開 App。 */
+    private val homeRevision = MutableStateFlow(0L)
+    private val snoozeJobs = java.util.concurrent.ConcurrentHashMap<String, Job>()
+
     /** B1／B2：收音中的計時、波形、被靜音時間、已存段數。 */
     /** A3：權限被拒時畫面顯示原因；與 [recording] 分開，因為沒有收音時也要看得到。 */
     val recordingError: StateFlow<String?> = RecordingRuntime.lastError
@@ -99,24 +107,32 @@ class MissyRepository(
         // App 啟動（或回到首頁）時先補登記被殺前已寫到磁碟、但沒進資料庫的分段，
         // 這樣 B4 的「已存好 N 分」與接著錄的段號都看得到它們。
         recovery.recoverInterrupted()
+        clearExpiredSnoozes()
+        scheduleSnoozeWakes()
         emitAll(homeSnapshots())
     }.flowOn(Dispatchers.IO)
 
-    private fun homeSnapshots(): Flow<HomeUi> = vault.latestSessionFlow().flatMapLatest { session ->
-        val detail = if (session == null) {
-            flowOf(Unit)
-        } else {
-            merge(
-                vault.segmentsFlow(session.recording_id).map { },
-                vault.processingFlow(session.recording_id).map { },
-            )
+    /**
+     * 首頁不再只追「最新一場」：所有場次、所有草稿與各自的處理進度都要各自更新，
+     * 所以每一份 flow 都是失效訊號，不是資料來源。
+     */
+    private fun homeSnapshots(): Flow<HomeUi> = invalidate(
+        vault.allSessionsFlow(),
+        vault.allDraftsFlow(),
+        vault.allProcessingFlow(),
+        vault.mutationsFlow(),
+        homeRevision,
+        clockTicks(),
+        online,
+        auth.state,
+    ).map { snapshotHome() }.distinctUntilChanged()
+
+    /** 待辦稍後只存到期時間，沒有 worker；App 開著時用慢速心跳讓卡片到點自己回來。 */
+    private fun clockTicks(): Flow<Unit> = flow {
+        while (true) {
+            emit(Unit)
+            delay(HOME_TICK_MILLIS)
         }
-        merge(
-            detail,
-            vault.latestDraftFlow().map { },
-            online.map { },
-            auth.state.map { },
-        ).onStart { emit(Unit) }.map { snapshotHome() }.distinctUntilChanged()
     }
 
     /** C1～C8：每段狀態、已存段數、缺段、草稿 id、額度重置時間。 */
@@ -355,52 +371,151 @@ class MissyRepository(
     )
 
     private fun snapshotHome(): HomeUi {
-        val session = vault.latestSession()
-        val latestSessionDraft = session?.takeIf { it.ended_at != null }?.let { vault.draftForRecording(it.recording_id) }
-        val draftRow = latestSessionDraft ?: vault.latestDraft()
+        val nowMs = clock.nowMs()
+        val sessions = vault.allSessions()
+        val drafts = vault.allDrafts()
+        val settings = vault.settings()
+        val sessionByRecording = sessions.associateBy { it.recording_id }
+        val draftByRecording = drafts.groupBy { it.recording_id }.mapValues { it.value.first() }
+        val cards = drafts.mapNotNull { card(it, sessionByRecording[it.recording_id]?.started_at, settings, nowMs) }
+        val byId = cards.associateBy { it.draftId }
+        val buckets = HomeDraftRules.buckets(
+            cards.map { draft ->
+                HomeDraft(
+                    draftId = draft.draftId,
+                    recordingId = draft.recordingId,
+                    startedAtMs = draft.startedAtMs,
+                    conclusion = draft.conclusion,
+                    pendingOpen = draft.pendingOpen,
+                    todoOpen = draft.todoOpen,
+                    letterCount = draft.letterCount,
+                    read = draft.read,
+                    snoozedUntilMs = draft.snoozedUntilMs,
+                )
+            },
+            nowMs,
+        )
         val live = RecordingRuntime.live.value
         val capturing = RecorderState.capturing
-        val interrupted = session?.takeIf { it.ended_at == null && !capturing }?.let {
-            InterruptedUi(
-                recordingId = it.recording_id,
-                savedDurationMs = vault.segments(it.recording_id).maxOfOrNull { segment -> segment.end_ms } ?: 0,
-                segmentsSaved = vault.segments(it.recording_id).size,
-                interruptedAtMs = it.interrupted_at ?: it.started_at,
-            )
-        }
-        val processing = session?.takeIf { it.ended_at != null }?.let { snapshotProcessing(it.recording_id) }
-        val draftCard = draftRow?.let { card(it) }
-        // 這一場已經整理完、草稿也落地了，首頁就交棒給草稿卡；不要讓 READY 還停在處理卡。
-        val readyWithDraft = processing?.phase == ProcessingCoordinator.PHASE_READY &&
-            processing.draftId != null &&
-            processing.draftId == draftCard?.draftId
+        val openSession = sessions.firstOrNull { it.ended_at == null }
+        val interrupted = openSession
+            ?.takeIf { !capturing && live == null }
+            ?.let {
+                InterruptedUi(
+                    recordingId = it.recording_id,
+                    savedDurationMs = vault.segments(it.recording_id).maxOfOrNull { segment -> segment.end_ms } ?: 0,
+                    segmentsSaved = vault.segments(it.recording_id).size,
+                    interruptedAtMs = it.interrupted_at ?: it.started_at,
+                )
+            }
+        // 一場只要草稿落地，首頁就交棒給草稿卡或收據；不要讓 READY 還停在處理卡。
+        // 其他還在轉、失敗、等額度、等網路的場次各自留在首頁，彼此不互相蓋掉。
+        val processings = sessions
+            .filter { it.ended_at != null && draftByRecording[it.recording_id] == null }
+            .map { snapshotProcessing(it.recording_id) }
         return HomeUi(
             nextMeeting = _nextMeeting.value,
             liveRecording = live?.toUi(RecordingRuntime.lastError.value),
             interrupted = interrupted,
-            processing = processing?.takeUnless { readyWithDraft },
-            draftCard = draftCard,
+            processings = processings,
+            drafts = buckets.active.mapNotNull { byId[it.draftId] },
+            snoozedDrafts = buckets.snoozed.mapNotNull { byId[it.draftId] },
+            handledToday = buckets.handledToday.mapNotNull { byId[it.draftId] },
+            handledEarlier = buckets.handledEarlier.mapNotNull { byId[it.draftId] },
+            nowMs = nowMs,
             online = online.value,
             signedIn = auth.state.value.signedIn,
         )
     }
 
-    private fun card(row: DraftRow): DraftCardUi? {
+    private fun card(row: DraftRow, startedAtMs: Long?, settings: Map<String, String>, nowMs: Long): DraftCardUi? {
         val draft = runCatching { parseDraft(row.payload_json) }.getOrNull() ?: return null
         val pending = vault.pending(row.draft_id)
+        val pendingOpen = pending.count { it.status == PendingStatus.PENDING_STATUS_OPEN }
+        // 首頁張數與草稿頁用同一個判斷：稍後到期就回來，沒到期的不算。
+        val todoOpen = com.toptomcruise.missy.v2.data.domain.TodoSnooze.openCount(vault.todos(row.draft_id), nowMs)
+        val read = row.read_at != null || draft.hasReadAt()
+        val snoozeAt = HomeDraftRules.wakeAtMs(settings, row.draft_id)
+        val handled = HomeDraftRules.handled(
+            HomeDraft(
+                draftId = row.draft_id,
+                recordingId = draft.recordingId,
+                startedAtMs = startedAtMs ?: 0,
+                conclusion = draft.summary.conclusion,
+                pendingOpen = pendingOpen,
+                todoOpen = todoOpen,
+                letterCount = vault.letters(row.draft_id).size,
+                read = read,
+                snoozedUntilMs = snoozeAt,
+            ),
+        )
         return DraftCardUi(
             draftId = draft.draftId,
             recordingId = draft.recordingId,
+            startedAtMs = startedAtMs ?: 0,
             conclusion = draft.summary.conclusion,
-            pendingOpen = pending.count { it.status == PendingStatus.PENDING_STATUS_OPEN },
+            pendingOpen = pendingOpen,
             pendingAnswered = pending.count { it.status != PendingStatus.PENDING_STATUS_OPEN },
-            // 首頁張數與草稿頁用同一個判斷：稍後到期就回來，沒到期的不算。
-            todoOpen = com.toptomcruise.missy.v2.data.domain.TodoSnooze.openCount(vault.todos(row.draft_id), clock.nowMs()),
+            todoOpen = todoOpen,
             letterCount = vault.letters(row.draft_id).size,
-            items = draft.itemsList,
-            readAt = draft.readAtOrNull?.let { java.time.Instant.ofEpochSecond(it.seconds, it.nanos.toLong()).toString() },
-            state = draft.state.name,
+            read = read,
+            snoozedUntilMs = snoozeAt,
+            handled = handled,
         )
+    }
+
+    // ---------------------------------------------------------------- 首頁稍後（只存手機）
+
+    /** 整張草稿的稍後只寫 `draft_snooze:<id>` 本機設定，不進 draft 表、不送雲端。 */
+    fun snoozeDraft(draftId: String) {
+        if (vault.draftRow(draftId) == null) return
+        val wakeAt = HomeDraftRules.snoozeUntilMs(clock.nowMs())
+        vault.setSetting(HomeDraftRules.snoozeKey(draftId), wakeAt.toString())
+        scheduleSnoozeWake(draftId, wakeAt)
+        homeRevision.value += 1
+    }
+
+    fun restoreDraft(draftId: String) {
+        vault.clearSetting(HomeDraftRules.snoozeKey(draftId))
+        snoozeJobs.remove(draftId)?.cancel()
+        homeRevision.value += 1
+    }
+
+    fun refreshHome() {
+        homeRevision.value += 1
+    }
+
+    private fun clearExpiredSnoozes() {
+        val nowMs = clock.nowMs()
+        vault.settings().forEach { (key, value) ->
+            if (!key.startsWith(SNOOZE_PREFIX)) return
+            val wakeAt = value.toLongOrNull() ?: return
+            if (wakeAt <= nowMs) vault.clearSetting(key)
+        }
+    }
+
+    private fun scheduleSnoozeWakes() {
+        vault.settings().forEach { (key, value) ->
+            if (!key.startsWith(SNOOZE_PREFIX)) return
+            val draftId = key.removePrefix(SNOOZE_PREFIX)
+            val wakeAt = value.toLongOrNull() ?: return
+            scheduleSnoozeWake(draftId, wakeAt)
+        }
+    }
+
+    private fun scheduleSnoozeWake(draftId: String, wakeAtMs: Long) {
+        snoozeJobs.remove(draftId)?.cancel()
+        val remaining = wakeAtMs - clock.nowMs()
+        if (remaining <= 0) return
+        snoozeJobs[draftId] = scope.launch(Dispatchers.IO) {
+            delay(remaining)
+            val key = HomeDraftRules.snoozeKey(draftId)
+            if (vault.setting(key)?.toLongOrNull() == wakeAtMs) {
+                vault.clearSetting(key)
+                homeRevision.value += 1
+            }
+            snoozeJobs.remove(draftId)
+        }
     }
 
     private fun snapshotProcessing(recordingId: String): ProcessingUi {
@@ -528,6 +643,8 @@ class MissyRepository(
     private companion object {
         const val KEY_NEXT_MEETING = "next_meeting"
         const val KEY_CONSENT_VERSION = "consent_version"
+        const val SNOOZE_PREFIX = "draft_snooze:"
+        const val HOME_TICK_MILLIS = 30_000L
         const val NOTICE_VERSION = 3
         const val MAX_TERMS = 1_000
         const val BYTES_PER_MINUTE = 16_000L * 2 * 60

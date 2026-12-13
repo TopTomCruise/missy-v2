@@ -33,13 +33,14 @@ fun T1CatalogApp(
         Box(Modifier.fillMaxSize().testTag("t1:${id.name}")) {
             T1InsetsFrame(dark = ui.screen == T1Screen.Recording, insets = insets) {
                 when {
-                    id in setOf(T1StateId.A0, T1StateId.A0E, T1StateId.A1, T1StateId.A2, T1StateId.A3, T1StateId.A4, T1StateId.B4, T1StateId.C8, T1StateId.D0, T1StateId.D1, T1StateId.D1X) ->
+                    id in setOf(T1StateId.A0, T1StateId.A0E, T1StateId.A1, T1StateId.A2, T1StateId.A3, T1StateId.A4, T1StateId.B4, T1StateId.C8, T1StateId.D0, T1StateId.D1, T1StateId.D1X) ||
+                        id in setOf(T1StateId.F1, T1StateId.F2, T1StateId.F3, T1StateId.F4, T1StateId.F5, T1StateId.F6, T1StateId.F7) ->
                         HomeScreen(ui, actions, onOpenSettings = onOpenSettings, onRequestMicrophone = onRequestMicrophone)
                     id == T1StateId.B1 || id == T1StateId.B2 || id == T1StateId.B3 -> RecordingScreen(ui, actions)
                     id in setOf(T1StateId.C1, T1StateId.C2, T1StateId.C3, T1StateId.C4, T1StateId.C5, T1StateId.C6, T1StateId.C7, T1StateId.C9, T1StateId.C10) ->
                         ProcessingScreen(ui, actions)
                     id == T1StateId.C9T -> TranscriptOnlyScreen(ui, actions)
-                    id == T1StateId.D1P -> PagerScreen(ui, actions)
+                    id == T1StateId.D1P || id == T1StateId.FP -> PagerScreen(ui, actions)
                     else -> DraftScreen(ui, actions)
                 }
             }
@@ -65,11 +66,12 @@ internal fun catalogUi(id: T1StateId): T1Ui {
     }
     return T1Ui(
         screen = when {
-            id in setOf(T1StateId.A0, T1StateId.A0E, T1StateId.A1, T1StateId.A2, T1StateId.A3, T1StateId.A4, T1StateId.B4, T1StateId.C8, T1StateId.D0, T1StateId.D1, T1StateId.D1X) -> T1Screen.Home
+            id in setOf(T1StateId.A0, T1StateId.A0E, T1StateId.A1, T1StateId.A2, T1StateId.A3, T1StateId.A4, T1StateId.B4, T1StateId.C8, T1StateId.D0, T1StateId.D1, T1StateId.D1X) ||
+                id in setOf(T1StateId.F1, T1StateId.F2, T1StateId.F3, T1StateId.F4, T1StateId.F5, T1StateId.F6, T1StateId.F7) -> T1Screen.Home
             id in setOf(T1StateId.B1, T1StateId.B2, T1StateId.B3) -> T1Screen.Recording
             id in setOf(T1StateId.C1, T1StateId.C2, T1StateId.C3, T1StateId.C4, T1StateId.C5, T1StateId.C6, T1StateId.C7, T1StateId.C9, T1StateId.C10) -> T1Screen.Processing
             id == T1StateId.C9T -> T1Screen.Transcript
-            id == T1StateId.D1P -> T1Screen.Pager
+            id == T1StateId.D1P || id == T1StateId.FP -> T1Screen.Pager
             else -> T1Screen.Draft
         },
         home = home,
@@ -91,7 +93,7 @@ internal fun catalogUi(id: T1StateId): T1Ui {
         login = if (id == T1StateId.A0E) LoginView(message = "登入沒有成功，再試一次") else LoginView(),
         homeExpanded = id == T1StateId.D1X,
         notificationVisible = id == T1StateId.D0,
-        pagerIndex = if (id == T1StateId.D1P) 0 else null,
+        pagerIndex = if (id == T1StateId.D1P || id == T1StateId.FP) 0 else null,
         playback = when (id) {
             T1StateId.E1P -> PlaybackView("04:12", playing = true, positionMs = 3_000, durationMs = 8_000)
             T1StateId.E1F -> PlaybackView("04:12", playing = false, positionMs = 0, durationMs = 8_000, error = "這段原音暫時打不開")
@@ -128,9 +130,98 @@ private fun homeFixture(id: T1StateId, draft: DraftView?, processing: Processing
         T1StateId.D0, T1StateId.D1, T1StateId.D1X ->
             meeting.copy(draft = draftCard(draft))
         T1StateId.D12 -> meeting.copy(draft = draftCard(draft))
+        T1StateId.F1 -> meeting.copy(
+            meetingTitle = "晴禾選品門市導入訪談",
+            meetingStartLabel = "09:30${NO_BREAK_SPACE}·${NO_BREAK_SPACE}現在",
+            nextSnoozeLabel = "今天 17:00",
+        )
+        T1StateId.F2 -> meeting.copy(
+            meetingTitle = "山霧設計品牌合作討論",
+            meetingStartLabel = "14:00${NO_BREAK_SPACE}·${NO_BREAK_SPACE}現在",
+            drafts = listOf(homeDraftCard("draft_a", "今天 09:30", "先以兩家旗艦門市導入，商品主檔由我們遠端協助匯入。", pending = 2, todos = 3, letters = 1)),
+            nextSnoozeLabel = "今天 17:00",
+        )
+        T1StateId.F3 -> meeting.copy(
+            meetingTitle = null,
+            meetingStartLabel = null,
+            drafts = listOf(
+                homeDraftCard("draft_a", "今天 09:30", "先以兩家旗艦門市導入，商品主檔由我們遠端協助匯入。", pending = 2, todos = 3, letters = 1),
+                homeDraftCard("draft_b", "今天 14:00", "先合作一檔換季活動，費用與檔期下週再談。", pending = 1, todos = 2, letters = 1, brand = "山霧設計"),
+            ),
+            nextSnoozeLabel = "今天 17:00",
+        )
+        T1StateId.F4 -> meeting.copy(
+            meetingTitle = "泓宇科技季度回顧",
+            meetingStartLabel = "16:30${NO_BREAK_SPACE}·${NO_BREAK_SPACE}現在",
+            processings = listOf(processingFixture(T1StateId.C1)!!.copy(startedLabel = "今天 14:00")),
+            drafts = listOf(homeDraftCard("draft_a", "今天 09:30", "先以兩家旗艦門市導入，商品主檔由我們遠端協助匯入。", pending = 2, todos = 3, letters = 1)),
+            nextSnoozeLabel = "今天 17:00",
+        )
+        T1StateId.F5 -> meeting.copy(
+            meetingTitle = "泓宇科技季度回顧",
+            meetingStartLabel = "16:30${NO_BREAK_SPACE}·${NO_BREAK_SPACE}現在",
+            recording = recordingFixture(T1StateId.B1)!!.copy(elapsedLabel = "12:40", segmentsSaved = 2),
+            drafts = listOf(
+                homeDraftCard("draft_a", "今天 09:30", "先以兩家旗艦門市導入，商品主檔由我們遠端協助匯入。", pending = 2, todos = 3, letters = 1),
+                homeDraftCard("draft_b", "今天 14:00", "先合作一檔換季活動，費用與檔期下週再談。", pending = 1, todos = 2, letters = 1, brand = "山霧設計"),
+            ),
+            nextSnoozeLabel = "今天 17:00",
+        )
+        T1StateId.F6 -> meeting.copy(
+            meetingTitle = "泓宇科技季度回顧",
+            meetingStartLabel = "16:30${NO_BREAK_SPACE}·${NO_BREAK_SPACE}現在",
+            handledToday = listOf(
+                homeDraftCard("draft_done", "今天 09:30", "先以兩家旗艦門市導入，商品主檔由我們遠端協助匯入。", pending = 0, todos = 0, letters = 1, handled = true),
+            ),
+            drafts = listOf(homeDraftCard("draft_b", "今天 14:00", "先合作一檔換季活動，費用與檔期下週再談。", pending = 1, todos = 2, letters = 1, brand = "山霧設計")),
+            nextSnoozeLabel = "今天 17:00",
+        )
+        T1StateId.F7 -> meeting.copy(
+            meetingTitle = null,
+            meetingStartLabel = null,
+            interrupted = InterruptedView(
+                recordingId = "rec_1",
+                savedDurationLabel = T1Format.durationShort(32 * 60_000L),
+                segmentsSaved = 3,
+                interruptedLabel = "錄音在 14:32 中斷",
+            ),
+            drafts = listOf(homeDraftCard("draft_a", "今天 09:30", "先以兩家旗艦門市導入，商品主檔由我們遠端協助匯入。", pending = 2, todos = 3, letters = 1)),
+            nextSnoozeLabel = "今天 17:00",
+        )
+        T1StateId.FP -> meeting.copy(
+            meetingTitle = "山霧設計品牌合作討論",
+            meetingStartLabel = "14:00${NO_BREAK_SPACE}·${NO_BREAK_SPACE}現在",
+            drafts = listOf(homeDraftCard("draft_a", "今天 09:30", "先以兩家旗艦門市導入，商品主檔由我們遠端協助匯入。", pending = 2, todos = 3, letters = 1)),
+            nextSnoozeLabel = "今天 17:00",
+        )
         else -> meeting
     }
 }
+
+private fun homeDraftCard(
+    id: String,
+    startedLabel: String,
+    conclusion: String,
+    pending: Int,
+    todos: Int,
+    letters: Int,
+    handled: Boolean = false,
+    brand: String? = null,
+): DraftCardView = DraftCardView(
+    draftId = id,
+    recordingId = "rec_$id",
+    brand = brand,
+    brandMonogram = brand?.take(1) ?: "會",
+    startedLabel = startedLabel,
+    conclusion = conclusion,
+    pendingOpen = pending,
+    pendingAnswered = 0,
+    todoOpen = todos,
+    letterCount = letters,
+    handled = handled,
+    snoozedUntilMs = null,
+    snoozedUntilLabel = null,
+)
 
 private fun draftCard(draft: DraftView?): DraftCardView = DraftCardView(
     draftId = draft?.draftId ?: "draft_1",
@@ -225,7 +316,7 @@ private fun processingFixture(id: T1StateId): ProcessingView? = when (id) {
 }
 
 private fun draftFixture(id: T1StateId): DraftView? {
-    val isDraftState = id.name.startsWith("D") || id.name.startsWith("E")
+    val isDraftState = id.name.startsWith("D") || id.name.startsWith("E") || id == T1StateId.FP
     if (!isDraftState) return null
     val answeredQ1 = id == T1StateId.D3S || id == T1StateId.D3E || id == T1StateId.D12 || id == T1StateId.D2W
     val answeredBoth = id == T1StateId.D12

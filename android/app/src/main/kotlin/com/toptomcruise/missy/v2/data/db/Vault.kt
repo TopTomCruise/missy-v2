@@ -90,6 +90,9 @@ class Vault(
 
     fun latestSession(): SessionRow? = q.selectLatestRecordingSession().executeAsOneOrNull()
 
+    /** 首頁多場：所有場次，新的在前。 */
+    fun allSessions(): List<SessionRow> = q.selectAllRecordingSessions().executeAsList()
+
     fun interruptedSession(): SessionRow? = q.selectInterruptedRecordingSession().executeAsOneOrNull()
 
     fun expiredAudioSessions(nowMs: Long): List<SessionRow> = q.selectExpiredAudioSessions(nowMs).executeAsList()
@@ -141,6 +144,9 @@ class Vault(
 
     fun latestSessionFlow(): Flow<SessionRow?> = q.selectLatestRecordingSession().asFlow().mapToOneOrNull(Dispatchers.IO)
 
+    fun allSessionsFlow(): Flow<List<SessionRow>> =
+        q.selectAllRecordingSessions().asFlow().mapToList(Dispatchers.IO)
+
     fun sessionFlow(recordingId: String): Flow<SessionRow?> =
         q.selectRecordingSession(recordingId).asFlow().mapToOneOrNull(Dispatchers.IO)
 
@@ -157,6 +163,8 @@ class Vault(
         q.selectTranscriptMeta(recordingId).asFlow().mapToOneOrNull(Dispatchers.IO)
 
     fun latestDraftFlow(): Flow<DraftRow?> = q.selectLatestDraft().asFlow().mapToOneOrNull(Dispatchers.IO)
+
+    fun allDraftsFlow(): Flow<List<DraftRow>> = q.selectAllDrafts().asFlow().mapToList(Dispatchers.IO)
 
     fun draftFlow(draftId: String): Flow<DraftRow?> = q.selectDraft(draftId).asFlow().mapToOneOrNull(Dispatchers.IO)
 
@@ -179,6 +187,9 @@ class Vault(
 
     fun processingFlow(recordingId: String): Flow<ProcessingRow?> =
         q.selectProcessingState(recordingId).asFlow().mapToOneOrNull(Dispatchers.IO)
+
+    fun allProcessingFlow(): Flow<List<ProcessingRow>> =
+        q.selectAllProcessingStates().asFlow().mapToList(Dispatchers.IO)
 
     fun termsFlow(): Flow<List<Remembered_term>> = q.selectRememberedTerms().asFlow().mapToList(Dispatchers.IO)
 
@@ -338,6 +349,8 @@ class Vault(
     fun draftForRecording(recordingId: String): DraftRow? = q.selectDraftForRecording(recordingId).executeAsOneOrNull()
 
     fun latestDraft(): DraftRow? = q.selectLatestDraft().executeAsOneOrNull()
+
+    fun allDrafts(): List<DraftRow> = q.selectAllDrafts().executeAsList()
 
     fun draft(draftId: String): Draft = draftRow(draftId)?.let { parseDraft(it.payload_json) } ?: error("找不到草稿 $draftId")
 
@@ -546,6 +559,9 @@ class Vault(
     fun putSetting(key: String, value: String) = q.putSetting(key, value)
 
     fun setting(key: String): String? = q.selectSetting(key).executeAsOneOrNull()
+
+    fun settings(): Map<String, String> =
+        q.selectAllSettings().executeAsList().associate { it.key to it.value_ }
 
     fun setSetting(key: String, value: String) {
         q.putSetting(key, value)

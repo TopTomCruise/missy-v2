@@ -24,6 +24,30 @@ object T1Format {
         return "${local.monthValue}月${local.dayOfMonth}日（${weekdays[local.dayOfWeek.value - 1]}）"
     }
 
+    /** 首頁開會時間：今天只寫「今天 09:30」，更早／更晚就加日期，不捏造會議名。 */
+    fun started(ms: Long, nowMs: Long = System.currentTimeMillis()): String {
+        if (ms <= 0) return ""
+        val local = Instant.ofEpochMilli(ms).atZone(ZoneId.systemDefault())
+        val today = Instant.ofEpochMilli(nowMs).atZone(ZoneId.systemDefault()).toLocalDate()
+        return when (local.toLocalDate()) {
+            today -> "今天 ${clock(ms)}"
+            today.minusDays(1) -> "昨天 ${clock(ms)}"
+            today.plusDays(1) -> "明天 ${clock(ms)}"
+            else -> "${date(ms)} ${clock(ms)}"
+        }
+    }
+
+    /** 稍後什麼時候回來：今天／明天只寫相對日，其他寫日期。 */
+    fun snoozeWake(ms: Long, nowMs: Long = System.currentTimeMillis()): String {
+        val local = Instant.ofEpochMilli(ms).atZone(ZoneId.systemDefault())
+        val today = Instant.ofEpochMilli(nowMs).atZone(ZoneId.systemDefault()).toLocalDate()
+        return when (local.toLocalDate()) {
+            today -> "今天 ${clock(ms)}"
+            today.plusDays(1) -> "明天 ${clock(ms)}"
+            else -> "${date(ms)} ${clock(ms)}"
+        }
+    }
+
     fun duration(ms: Long): String {
         val seconds = (ms.coerceAtLeast(0) / 1000).toInt()
         val hours = seconds / 3600

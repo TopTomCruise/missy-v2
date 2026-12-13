@@ -1,0 +1,301 @@
+package com.toptomcruise.missy.v2.data.state
+
+import android.app.Application
+import androidx.test.core.app.ApplicationProvider
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.toptomcruise.missy.v2.Draft
+import com.toptomcruise.missy.v2.PendingStatus
+import com.toptomcruise.missy.v2.TodoState
+import com.toptomcruise.missy.v2.data.FakeCloudApi
+import com.toptomcruise.missy.v2.data.FixedClock
+import com.toptomcruise.missy.v2.data.domain.HomeDraftRules
+import com.toptomcruise.missy.v2.data.db.Recording_segment
+import com.toptomcruise.missy.v2.data.db.Recording_session
+import com.toptomcruise.missy.v2.data.auth.AuthRepository
+import com.toptomcruise.missy.v2.data.auth.SessionAccess
+import com.toptomcruise.missy.v2.data.auth.SessionIdentity
+import com.toptomcruise.missy.v2.data.draft.DraftEditor
+import com.toptomcruise.missy.v2.data.draft.timestampFromEpochMillis
+import com.toptomcruise.missy.v2.data.platform.NetworkMonitor
+import com.toptomcruise.missy.v2.data.recording.RecorderState
+import com.toptomcruise.missy.v2.data.recording.RecordingRecovery
+import com.toptomcruise.missy.v2.data.recording.RecordingRuntime
+import com.toptomcruise.missy.v2.data.recording.RecordingService
+import com.toptomcruise.missy.v2.data.testVault
+import com.toptomcruise.missy.v2.data.time.Clock
+import com.toptomcruise.missy.v2.data.upload.ProcessingCoordinator
+import com.toptomcruise.missy.v2.data.upload.SegmentUploader
+import com.toptomcruise.missy.v2.pendingQuestion
+import com.toptomcruise.missy.v2.todoCard
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.annotation.Config
+
+/**
+ * 根因回歸：首頁資料不是「最新一份」的互斥 when。
+ * 一份草稿、一場還在轉、一場正在錄，三個要同時出現在同一份 HomeUi。
+ */
+@RunWith(AndroidJUnit4::class)
+@Config(sdk = [35], application = Application::class)
+class MissyHomeStackTest {
+    private val context: Application = ApplicationProvider.getApplicationContext()
+    private val clock = FixedClock(1_766_000_000_000L)
+    private val vault = testVault(clock)
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private lateinit var repository: MissyRepository
+
+    @Before
+    fun setUp() {
+        RecordingRuntime.reset()
+        RecorderState.capturing = false
+        val api = FakeCloudApi()
+        val auth = AuthRepository(
+            api = api,
+            session = FakeSession(),
+            googleToken = { _, _ -> "id-token" },
+            clientId = "client-id",
+        )
+        val editor = DraftEditor(vault, api, clock, schedule = {})
+        val temp = java.nio.file.Files.createTempDirectory("missy-home-stack").toFile()
+        repository = MissyRepository(
+            vault = vault,
+            editor = editor,
+            processor = ProcessingCoordinator(
+                vault = vault,
+                api = api,
+                uploader = SegmentUploader(api) { emptyList() },
+                clock = clock,
+                timezone = { "Asia/Taipei" },
+                onDraftReady = {},
+            ),
+            clock = clock,
+            appContext = context,
+            connectivity = FakeNetwork(),
+            sessionStore = FakeIdentity(),
+            auth = auth,
+            recovery = RecordingRecovery(temp, vault),
+            scope = scope,
+        )
+        cleanup += { temp.deleteRecursively() }
+    }
+
+    @After
+    fun tearDown() {
+        RecordingService.stop(context)
+        RecordingRuntime.reset()
+        RecorderState.capturing = false
+        scope.cancel()
+        cleanup.forEach { it() }
+        cleanup.clear()
+    }
+
+    private val cleanup = mutableListOf<() -> Unit>()
+
+    @Test
+    fun draftProcessingAndRecordingAllAppearOnHomeTogether() = runBlocking {
+        seedDraft(recordingId = "rec_draft", draftId = "draft_done_is_not_handled")
+        seedProcessing(recordingId = "rec_processing")
+        RecordingRuntime.begin("rec_live")
+        RecordingRuntime.publish(live("rec_live"))
+        RecorderState.capturing = true
+
+        val home = withTimeout(10_000) { repository.home().first { it.drafts.isNotEmpty() } }
+
+        assertEquals(listOf("draft_done_is_not_handled"), home.drafts.map { it.draftId })
+        assertEquals(listOf("rec_processing"), home.processings.map { it.recordingId })
+        assertEquals("rec_live", home.liveRecording?.recordingId)
+        assertTrue("另一場還在轉，不能因此藏掉錄音", home.liveRecording != null)
+    }
+
+    @Test
+    fun draftDoesNotBlockStartingAnotherRecording() = runBlocking {
+        seedDraft(recordingId = "rec_draft", draftId = "draft_existing")
+        val home = withTimeout(10_000) { repository.home().first { it.drafts.isNotEmpty() } }
+        assertEquals(1, home.drafts.size)
+
+        // 根因是畫面把「開始錄音」和草稿卡做成互斥；資料層本來就能再開一場。
+        val recordingId = repository.startRecording()
+        assertNotNull("已有草稿時仍要能開始第二場", recordingId)
+        RecordingService.stop(context)
+    }
+
+    @Test
+    fun snoozedDraftComesBackAfterTheClockPassesTheWakeTime() = runBlocking {
+        seedDraft(recordingId = "rec_a", draftId = "draft_a")
+        val initial = withTimeout(10_000) { repository.home().first { it.drafts.isNotEmpty() } }
+        val wakeAt = HomeDraftRules.snoozeUntilMs(clock.nowMs())
+        repository.snoozeDraft("draft_a")
+
+        val snoozed = withTimeout(10_000) {
+            repository.home().first { it.snoozedDrafts.isNotEmpty() }
+        }
+        assertEquals(emptyList<String>(), snoozed.drafts.map { it.draftId })
+        assertEquals(listOf("draft_a"), snoozed.snoozedDrafts.map { it.draftId })
+        assertNotNull("稍後只存本機設定", vault.setting(HomeDraftRules.snoozeKey("draft_a")))
+
+        clock.now = wakeAt + 1
+        val returned = withTimeout(10_000) {
+            repository.home().first { home -> home.drafts.any { it.draftId == "draft_a" } }
+        }
+        assertEquals(listOf("draft_a"), returned.drafts.map { it.draftId })
+        assertEquals(emptyList<String>(), returned.snoozedDrafts.map { it.draftId })
+        assertEquals(null, vault.setting(HomeDraftRules.snoozeKey("draft_a")))
+        assertTrue(initial.drafts.isNotEmpty())
+    }
+
+    @Test
+    fun snoozedTodoBringsTheHandledCardBackAtItsWakeTime() = runBlocking {
+        seedDraft(recordingId = "rec_todo", draftId = "draft_todo")
+        vault.markDraftRead("draft_todo", java.time.Instant.ofEpochMilli(clock.nowMs()).toString())
+        vault.updatePending(
+            pendingId = "q_draft_todo",
+            status = PendingStatus.PENDING_STATUS_ANSWERED,
+            revision = 2,
+            localAnswer = "你補的",
+        )
+        val wakeAt = clock.nowMs() + 30 * 60_000
+        val todo = vault.todo("t_draft_todo") ?: error("缺少待辦")
+        vault.saveTodo(
+            todo.toBuilder()
+                .setState(TodoState.TODO_STATE_SNOOZED)
+                .setSnoozedUntil(timestampFromEpochMillis(wakeAt))
+                .build(),
+        )
+
+        val handled = withTimeout(10_000) {
+            repository.home().first { it.handledToday.any { card -> card.draftId == "draft_todo" } }
+        }
+        assertEquals(emptyList<String>(), handled.drafts.map { it.draftId })
+
+        clock.now = wakeAt + 1
+        val returned = withTimeout(10_000) {
+            repository.home().first { home -> home.drafts.any { it.draftId == "draft_todo" } }
+        }
+        assertEquals(listOf("draft_todo"), returned.drafts.map { it.draftId })
+        assertEquals(emptyList<String>(), returned.handledToday.map { it.draftId })
+    }
+
+    @Test
+    fun twoDraftsAreBothProjectedNewestFirst() = runBlocking {
+        seedDraft(recordingId = "rec_old", draftId = "draft_old", startedAt = clock.nowMs() - 2 * 60 * 60_000)
+        seedDraft(recordingId = "rec_new", draftId = "draft_new", startedAt = clock.nowMs() - 60_000)
+
+        val home = withTimeout(10_000) {
+            repository.home().first { it.drafts.size == 2 }
+        }
+        assertEquals(listOf("draft_new", "draft_old"), home.drafts.map { it.draftId })
+    }
+
+    private fun seedDraft(recordingId: String, draftId: String, startedAt: Long = clock.nowMs() - 60_000) {
+        vault.saveSession(session(recordingId, startedAt, endedAt = startedAt + 60_000))
+        vault.saveDraft(
+            Draft.newBuilder()
+                .setWorkspaceId("ws_test")
+                .setDraftId(draftId)
+                .setRecordingId(recordingId)
+                .setRevision(1)
+                .setSummary(com.toptomcruise.missy.v2.summary { conclusion = "這一場的結論" })
+                .addPending(
+                    pendingQuestion {
+                        pendingId = "q_$draftId"
+                        this.draftId = draftId
+                        workspaceId = "ws_test"
+                        questionKey = "budget"
+                        status = PendingStatus.PENDING_STATUS_OPEN
+                        revision = 1
+                    },
+                )
+                .addTodos(
+                    todoCard {
+                        todoId = "t_$draftId"
+                        this.draftId = draftId
+                        workspaceId = "ws_test"
+                        text = "整理欄位對照表"
+                        state = TodoState.TODO_STATE_SUGGESTED
+                        revision = 1
+                    },
+                )
+                .build(),
+        )
+    }
+
+    private fun seedProcessing(recordingId: String) {
+        val startedAt = clock.nowMs() - 40 * 60_000
+        vault.saveSession(session(recordingId, startedAt, endedAt = startedAt + 30 * 60_000))
+        vault.saveSegment(
+            Recording_segment(
+                recording_id = recordingId,
+                idx = 0,
+                start_ms = 0,
+                end_ms = 30 * 60_000,
+                file_path = "/tmp/segment.wav",
+                local_digest = "digest",
+                state = "UPLOADED",
+                attempts = 1,
+                failure = null,
+                transcribed_at = null,
+                audio_removed = 0,
+            ),
+        )
+        vault.putProcessing(recordingId, "UPLOADING", "")
+    }
+
+    private fun session(recordingId: String, startedAt: Long, endedAt: Long?) = Recording_session(
+        recording_id = recordingId,
+        workspace_id = "ws_test",
+        device_id = "device_test",
+        meeting_id = "",
+        brand_id = "",
+        started_at = startedAt,
+        ended_at = endedAt,
+        duration_ms = (endedAt ?: startedAt) - startedAt,
+        segment_count = 1,
+        consent_version = 3,
+        audio_expires_at = startedAt + 7L * 24 * 60 * 60_000,
+        transcript_expires_at = startedAt + 30L * 24 * 60 * 60_000,
+        interrupted_at = null,
+    )
+
+    private fun live(recordingId: String) = RecordingRuntime.Live(
+        recordingId = recordingId,
+        workspaceId = "ws_test",
+        startedAtMs = clock.nowMs() - 12 * 60_000,
+        elapsedMs = 12 * 60_000,
+        segmentsSaved = 2,
+        silencedSinceMs = null,
+        levels = listOf(0.2f, 0.6f),
+        autoStopAtMs = clock.nowMs() + 60 * 60_000,
+    )
+
+    private class FakeNetwork : NetworkMonitor {
+        private val state = MutableStateFlow(true)
+        override val online: Flow<Boolean> = state
+        override fun isOnlineNow(): Boolean = state.value
+    }
+
+    private class FakeIdentity : SessionIdentity {
+        override fun workspaceId(): String = "ws_test"
+        override fun deviceId(): String = "device_test"
+    }
+
+    private class FakeSession : SessionAccess {
+        override fun token(): String? = "token"
+        override fun workspaceId(): String? = "ws_test"
+        override fun save(token: String, workspaceId: String?) = Unit
+        override fun clear() = Unit
+    }
+}

@@ -4,7 +4,6 @@ import android.content.Context
 import android.content.Intent
 import android.media.MediaPlayer
 import android.net.Uri
-import com.toptomcruise.missy.v2.DraftState
 import com.toptomcruise.missy.v2.FacetEvidenceStatus
 import com.toptomcruise.missy.v2.LetterChannel
 import com.toptomcruise.missy.v2.LetterField
@@ -303,7 +302,7 @@ class T1Presenter(
         val id = DraftOpeningPolicy.draftId(
             screen = _ui.value.screen,
             loadedDraftId = draft?.draft?.draftId,
-            homeDraftId = home?.draftCard?.draftId,
+            homeDraftId = latestHomeDraftId(),
         )
         if (id == null) {
             notice("目前沒有草稿")
@@ -346,15 +345,36 @@ class T1Presenter(
         val id = DraftOpeningPolicy.draftId(
             screen = _ui.value.screen,
             loadedDraftId = draft?.draft?.draftId,
-            homeDraftId = home?.draftCard?.draftId,
+            homeDraftId = latestHomeDraftId(),
         )
         if (id == null) {
             notice("目前沒有草稿")
             return
         }
-        draftId.value = id
-        _ui.value = _ui.value.copy(screen = T1Screen.Pager, pagerIndex = 0)
+        openPagerById(id)
     }
+
+    /** 逐項處理只翻點到的那一份；從這裡進去也算看過。 */
+    override fun openPagerById(draftId: String) {
+        if (draftId.isBlank()) {
+            notice("目前沒有草稿")
+            return
+        }
+        if (draft?.draft?.draftId != draftId) {
+            draft = null
+            transcript = null
+        }
+        this.draftId.value = draftId
+        repository.markDraftRead(draftId)
+        _ui.value = _ui.value.copy(screen = T1Screen.Pager, pagerIndex = 0)
+        rebuild()
+    }
+
+    override fun snoozeDraft(draftId: String) = repository.snoozeDraft(draftId)
+
+    override fun restoreDraft(draftId: String) = repository.restoreDraft(draftId)
+
+    override fun refreshHome() = repository.refreshHome()
 
     override fun closePager() {
         _ui.value = _ui.value.copy(screen = T1Screen.Home, pagerIndex = null)
@@ -686,6 +706,7 @@ class T1Presenter(
         return ProcessingView(
             recordingId = ui.recordingId,
             phase = ui.phase,
+            startedLabel = T1Format.started(ui.startedAtMs),
             headline = headline,
             subline = subline,
             segmentsTotal = ui.segmentsTotal,
@@ -704,7 +725,22 @@ class T1Presenter(
 
     private fun toHome(ui: HomeUi): HomeView {
         val meeting = ui.nextMeeting
-        val card = ui.draftCard
+        val nowMs = ui.nowMs
+        fun card(it: com.toptomcruise.missy.v2.data.state.DraftCardUi) = DraftCardView(
+            draftId = it.draftId,
+            recordingId = it.recordingId,
+            brand = null,
+            brandMonogram = "會",
+            startedLabel = T1Format.started(it.startedAtMs, nowMs),
+            conclusion = it.conclusion,
+            pendingOpen = it.pendingOpen,
+            pendingAnswered = it.pendingAnswered,
+            todoOpen = it.todoOpen,
+            letterCount = it.letterCount,
+            handled = it.handled,
+            snoozedUntilMs = it.snoozedUntilMs,
+            snoozedUntilLabel = it.snoozedUntilMs?.let { wake -> T1Format.snoozeWake(wake, nowMs) },
+        )
         return HomeView(
             meetingTitle = meeting?.title,
             meetingStartLabel = meeting?.startAt?.let { T1Format.clock(it.seconds * 1000) + NO_BREAK_SPACE + "·" + NO_BREAK_SPACE + "現在" },
@@ -720,24 +756,24 @@ class T1Presenter(
                     interruptedLabel = "錄音在 ${T1Format.clock(it.interruptedAtMs)} 中斷",
                 )
             },
-            processing = ui.processing?.let { toProcessing(it) },
-            draft = card?.let {
-                DraftCardView(
-                    draftId = it.draftId,
-                    recordingId = it.recordingId,
-                    brand = null,
-                    brandMonogram = "會",
-                    conclusion = it.conclusion,
-                    pendingOpen = it.pendingOpen,
-                    pendingAnswered = it.pendingAnswered,
-                    todoOpen = it.todoOpen,
-                    letterCount = it.letterCount,
-                    handled = it.state == DraftState.DRAFT_STATE_HANDLED.name,
-                )
-            },
+            processing = ui.processings.firstOrNull()?.let { toProcessing(it) },
+            processings = ui.processings.map { toProcessing(it) },
+            draft = ui.drafts.firstOrNull()?.let { card(it) },
+            drafts = ui.drafts.map { card(it) },
+            snoozedDrafts = ui.snoozedDrafts.map { card(it) },
+            handledToday = ui.handledToday.map { card(it) },
+            handledEarlier = ui.handledEarlier.map { card(it) },
+            nextSnoozeLabel = T1Format.snoozeWake(
+                com.toptomcruise.missy.v2.data.domain.HomeDraftRules.snoozeUntilMs(nowMs),
+                nowMs,
+            ),
             microphoneDenied = micDenied,
         )
     }
+
+    private fun latestHomeDraftId(): String? =
+        home?.let { it.drafts.firstOrNull() ?: it.snoozedDrafts.firstOrNull() ?: it.handledToday.firstOrNull() ?: it.handledEarlier.firstOrNull() }
+            ?.draftId
 
     private fun toDraft(ui: DraftUi): DraftView {
         val d = ui.draft
@@ -773,6 +809,10 @@ class T1Presenter(
         }
         val started = processing?.takeIf { it.recordingId == d.recordingId }?.startedAtMs?.takeIf { it > 0 }
         val transcriptView = transcript?.let { toTranscript(it, ui, d) }
+        // 處理完即時推導，沿用 contract 對 DRAFT_STATE_HANDLED 的定義，不看雲端旗標。
+        val openPending = pending.count { it.status == PendingStatus.PENDING_STATUS_OPEN }
+        val openTodos = ui.todos.count { it.state != TodoState.TODO_STATE_ADDED }
+        val handled = d.hasReadAt() && openPending == 0 && openTodos == 0
         return DraftView(
             draftId = d.draftId,
             recordingId = d.recordingId,
@@ -783,7 +823,7 @@ class T1Presenter(
             durationLabel = d.transcript.durationMs.takeIf { it > 0 }?.let { T1Format.duration(it) },
             audioUntilLabel = transcriptView?.audioExpiresLabel,
             transcriptUntilLabel = transcriptView?.transcriptExpiresLabel,
-            handled = d.state == DraftState.DRAFT_STATE_HANDLED,
+            handled = handled,
             skipped = d.transcript.coverage == TranscriptCoverage.TRANSCRIPT_COVERAGE_PARTIAL,
             summary = SummaryView(
                 conclusion = d.summary.conclusion,

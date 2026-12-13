@@ -94,6 +94,14 @@ enum class T1StateId(val group: String, val label: String) {
     E2("E", "原音已過 7\u00A0天"),
     E3("E", "逐字稿也已過 30\u00A0天"),
     E4("E", "換手機後"),
+    F1("F", "甲・只有錄音入口"),
+    F2("F", "甲・一張草稿＋下一場 10\u00A0分鐘後"),
+    F3("F", "甲・兩張草稿，沒有排定會議"),
+    F4("F", "甲・一場轉逐字稿＋一張草稿"),
+    F5("F", "甲・錄音中＋兩張草稿"),
+    F6("F", "甲・處理完一場，卡片收掉"),
+    F7("F", "甲・上一場中斷＋一張草稿"),
+    FP("F", "甲・逐項處理一張草稿"),
 }
 
 enum class T1Screen { Home, Recording, Processing, Draft, Pager, Transcript }
@@ -130,10 +138,26 @@ data class HomeView(
     val signedIn: Boolean = true,
     val recording: RecordingView? = null,
     val interrupted: InterruptedView? = null,
+    /** 相容舊測試／目錄的單場欄位；首頁實際讀 [processings]。 */
     val processing: ProcessingView? = null,
+    /** 首頁每場沒做完的處理各自一張。 */
+    val processings: List<ProcessingView> = emptyList(),
+    /** 相容舊測試／目錄的單張欄位；首頁實際讀 [drafts]。 */
     val draft: DraftCardView? = null,
+    /** 待處理草稿，新的在前。 */
+    val drafts: List<DraftCardView> = emptyList(),
+    val snoozedDrafts: List<DraftCardView> = emptyList(),
+    val handledToday: List<DraftCardView> = emptyList(),
+    val handledEarlier: List<DraftCardView> = emptyList(),
+    /** 現在按「稍後」會回來的時間（例：今天 17:00）。 */
+    val nextSnoozeLabel: String = "",
     val microphoneDenied: Boolean = false,
-)
+) {
+    val allProcessings: List<ProcessingView> = if (processings.isEmpty()) listOfNotNull(processing) else processings
+    val allDrafts: List<DraftCardView> = if (drafts.isEmpty()) listOfNotNull(draft) else drafts
+    val allSnoozed: List<DraftCardView> = if (snoozedDrafts.isNotEmpty()) snoozedDrafts else listOfNotNull(draft?.takeIf { it.snoozedUntilMs != null })
+    val allHandledToday: List<DraftCardView> = if (handledToday.isNotEmpty()) handledToday else listOfNotNull(draft?.takeIf { it.handled })
+}
 
 data class InterruptedView(
     val recordingId: String,
@@ -147,12 +171,17 @@ data class DraftCardView(
     val recordingId: String,
     val brand: String?,
     val brandMonogram: String,
+    /** 開會時間＝錄音開始；不是今天就加日期。 */
+    val startedLabel: String = "",
     val conclusion: String,
     val pendingOpen: Int,
     val pendingAnswered: Int,
     val todoOpen: Int,
     val letterCount: Int,
     val handled: Boolean,
+    /** 稍後喚回時間；有值才顯示在「稍後」那一列。 */
+    val snoozedUntilMs: Long? = null,
+    val snoozedUntilLabel: String? = null,
 )
 
 data class RecordingView(
@@ -169,6 +198,8 @@ data class RecordingView(
 data class ProcessingView(
     val recordingId: String,
     val phase: String,
+    /** 開會時間；首頁多場時用來分辨是哪一場。 */
+    val startedLabel: String = "",
     val headline: String,
     val subline: String,
     val segmentsTotal: Int,
@@ -421,6 +452,12 @@ interface T1Actions {
     fun toggleHomeExpand() = Unit
     fun dismissNotification() = Unit
     fun openPager() = Unit
+    /** 知道是哪一份草稿時，逐項處理只翻那一份。 */
+    fun openPagerById(draftId: String) = Unit
+    /** 整張草稿稍後：只存手機設定。 */
+    fun snoozeDraft(draftId: String) = Unit
+    fun restoreDraft(draftId: String) = Unit
+    fun refreshHome() = Unit
     fun closePager() = Unit
     fun nextPager() = Unit
     fun backHome() = Unit

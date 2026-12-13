@@ -1,7 +1,6 @@
 package com.toptomcruise.missy.v2.data.state
 
 import com.toptomcruise.missy.v2.Draft
-import com.toptomcruise.missy.v2.DraftItem
 import com.toptomcruise.missy.v2.Letter
 import com.toptomcruise.missy.v2.LocalSourceRef
 import com.toptomcruise.missy.v2.PendingQuestion
@@ -19,8 +18,18 @@ data class HomeUi(
     val nextMeeting: UpcomingMeeting?,
     val liveRecording: RecordingUi?,
     val interrupted: InterruptedUi?,
-    val processing: ProcessingUi?,
-    val draftCard: DraftCardUi?,
+    /** 首頁每場沒做完的處理各自一張，不再只看最新一場。 */
+    val processings: List<ProcessingUi>,
+    /** 待處理的草稿，新的在前。 */
+    val drafts: List<DraftCardUi>,
+    /** 已按稍後、還沒到喚回時間的草稿。 */
+    val snoozedDrafts: List<DraftCardUi>,
+    /** 已處理收據：今天的場次一場一列。 */
+    val handledToday: List<DraftCardUi>,
+    /** 已處理收據：更早的場次，首頁收成一列。 */
+    val handledEarlier: List<DraftCardUi>,
+    /** 這份快照所用的時鐘；畫面格式化「今天／明天」用。 */
+    val nowMs: Long,
     val online: Boolean,
     val signedIn: Boolean,
 )
@@ -61,14 +70,17 @@ data class ProcessingUi(
 data class DraftCardUi(
     val draftId: String,
     val recordingId: String,
+    /** 開會時間＝錄音開始時間；首頁據此排序與判斷是不是今天。 */
+    val startedAtMs: Long,
     val conclusion: String,
     val pendingOpen: Int,
     val pendingAnswered: Int,
     val todoOpen: Int,
     val letterCount: Int,
-    val items: List<DraftItem>,
-    val readAt: String?,
-    val state: String,
+    val read: Boolean,
+    val snoozedUntilMs: Long?,
+    /** 即時推導：看過＋沒有未答待查＋沒有還沒決定的待辦。 */
+    val handled: Boolean,
 )
 
 /**
