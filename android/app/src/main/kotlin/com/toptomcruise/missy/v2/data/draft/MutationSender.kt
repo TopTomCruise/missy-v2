@@ -41,9 +41,12 @@ class MutationSender(
         var retryWithBackoff = false
         // 5xx 只停同一個實體後面的變更（同一實體的版本是串聯的），其他實體照送；斷網才整批停。
         val stoppedEntities = mutableSetOf<String>()
-        for (mutation in vault.mutations()) {
+        for (queued in vault.mutations()) {
+            if (queued.status != MutationStatus.PENDING) continue
+            if (queued.entityId in stoppedEntities) continue
+            // 前一筆的結果可能剛把這一筆重新排過版本；送之前重讀，不用佇列開始時的舊基底。
+            val mutation = vault.mutation(queued.clientMutationId) ?: continue
             if (mutation.status != MutationStatus.PENDING) continue
-            if (mutation.entityId in stoppedEntities) continue
             if (mutation.notBefore > now) continue
             val older = vault.mutationsForEntity(mutation.entityId).takeWhile { it.clientMutationId != mutation.clientMutationId }
             val receipt = try {

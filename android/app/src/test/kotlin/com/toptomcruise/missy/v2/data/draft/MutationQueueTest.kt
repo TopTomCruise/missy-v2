@@ -74,6 +74,62 @@ class MutationQueueTest {
     }
 
     @Test
+    fun `離線先回覆再按稍後，第二筆用前一筆套用後的版本`() = runBlocking {
+        api.revision = 3
+        editor.todoAction(TODO_ID, TodoActionKind.TODO_ACTION_KIND_REPLY, replyText = "下週五前")
+        editor.todoAction(TODO_ID, TodoActionKind.TODO_ACTION_KIND_SNOOZE, clock.now + 60_000)
+        clock.now += 5_000
+        sender.flush()
+        assertEquals(listOf(3L, 4L), api.sentMutations.map { it.baseRevision })
+    }
+
+    @Test
+    fun `前一筆改期被拒時，後一筆動作改用伺服器版本`() = runBlocking {
+        api.revision = 5
+        api.conflictEveryThing = true
+        api.draft = Draft.newBuilder()
+            .setWorkspaceId("ws_test")
+            .setDraftId(DRAFT_ID)
+            .setRecordingId("rec_test")
+            .setRevision(1)
+            .addTodos(
+                todoCard {
+                    workspaceId = "ws_test"
+                    todoId = TODO_ID
+                    draftId = DRAFT_ID
+                    text = "整理 POS 欄位對照表"
+                    state = TodoState.TODO_STATE_SUGGESTED
+                    revision = 5
+                },
+            )
+            .build()
+        editor.todoAction(TODO_ID, TodoActionKind.TODO_ACTION_KIND_REPLY, replyText = "下週五前")
+        editor.todoAction(TODO_ID, TodoActionKind.TODO_ACTION_KIND_SNOOZE, clock.now + 60_000)
+        clock.now += 5_000
+        sender.flush()
+        assertEquals(listOf(3L, 5L), api.sentMutations.map { it.baseRevision })
+    }
+
+    @Test
+    fun `採用建議後又手改同一封，復原不蓋掉後打的字`() {
+        vault.saveSuggestion(
+            com.toptomcruise.missy.v2.suggestion {
+                workspaceId = "ws_test"
+                letterId = LETTER_ID
+                suggestionId = "sugg_test"
+                field = LetterField.LETTER_FIELD_SUBJECT
+                baseRevision = 4
+                proposedText = "建議的主旨"
+                state = com.toptomcruise.missy.v2.SuggestionState.SUGGESTION_STATE_PENDING
+            },
+        )
+        val id = editor.decideSuggestion("sugg_test", com.toptomcruise.missy.v2.SuggestionDecisionKind.SUGGESTION_DECISION_KIND_ACCEPT)!!
+        editor.editLetterField(LETTER_ID, LetterField.LETTER_FIELD_SUBJECT, "採用後又打的字")
+        assertFalse(editor.undo(id))
+        assertEquals("採用後又打的字", vault.letter(LETTER_ID)!!.subject)
+    }
+
+    @Test
     fun `同一張回執重放版本只前進一次`() = runBlocking {
         val id = editor.editLetterField(LETTER_ID, LetterField.LETTER_FIELD_SUBJECT, "我改的主旨")!!
         assertEquals(1, sender.flush().sent)

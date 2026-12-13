@@ -13,7 +13,7 @@ export interface SqlExecutor {
   exec(query: string, ...bindings: (string | number | null)[]): SqlCursor;
 }
 
-export const SCHEMA_VERSION = 3;
+export const SCHEMA_VERSION = 4;
 
 interface Migration {
   readonly version: number;
@@ -173,10 +173,16 @@ const V3: readonly string[] = [
    )`,
 ];
 
+// v4：待查多一個「可確認」標記；舊資料一律 false（只能補答，不能直接確認）。
+const V4: readonly string[] = [
+  `ALTER TABLE pending ADD COLUMN confirmable INTEGER NOT NULL DEFAULT 0`,
+];
+
 const MIGRATIONS: readonly Migration[] = [
   { version: 1, statements: V1 },
   { version: 2, statements: V2 },
   { version: 3, statements: V3 },
+  { version: 4, statements: V4 },
 ];
 
 /** 版本號存在自家的表，不用 `PRAGMA user_version`（DO SQLite 對它回 SQLITE_AUTH）。 */

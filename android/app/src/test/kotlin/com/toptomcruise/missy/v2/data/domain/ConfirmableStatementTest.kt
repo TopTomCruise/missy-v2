@@ -63,20 +63,18 @@ class ConfirmableStatementTest {
 
     @Test
     fun `reason 與問句本身不會變成事實`() {
-        val draft = draft().toBuilder()
-            .addPending(
-                pendingQuestion {
-                    pendingId = PENDING
-                    draftId = DRAFT_ID
-                    reason = "原話只說「總部這邊就能簽」，沒有提到是誰"
-                    status = com.toptomcruise.missy.v2.PendingStatus.PENDING_STATUS_OPEN
-                    revision = 2
-                    questionKey = "budget_owner"
-                },
-            )
-            .build()
+        val draft = draft(confirmable = false)
         assertNull(ConfirmableStatement.of(draft, PENDING))
         assertTrue(ConfirmableStatement.of(draft).isEmpty())
+    }
+
+    @Test
+    fun `模型標成不可確認的問句，即使有來源也不能確認`() {
+        val draft = draft(
+            points = listOf(point("預算是誰核准的？", PENDING, withSource = true)),
+            confirmable = false,
+        )
+        assertNull(ConfirmableStatement.of(draft, PENDING))
     }
 
     @Test
@@ -85,8 +83,7 @@ class ConfirmableStatementTest {
             points = listOf(point("預算由總部核准", PENDING, withSource = true)),
             evidence = listOf(evidence("量化目標待補", "pending_quant", FacetEvidenceStatus.FACET_EVIDENCE_STATUS_PENDING)),
         ).toBuilder()
-            .addPending(pending { pendingId = PENDING; questionKey = "budget_owner" })
-            .addPending(pending { pendingId = "pending_quant"; questionKey = "quant_target" })
+            .addPending(pending { pendingId = "pending_quant"; questionKey = "quant_target"; confirmable = false })
             .build()
         assertEquals(mapOf(PENDING to "預算由總部核准"), ConfirmableStatement.of(draft))
     }
@@ -101,8 +98,7 @@ class ConfirmableStatementTest {
             points = listOf(point("預算由總部核准", PENDING, withSource = true)),
         ).toBuilder()
             .setState(com.toptomcruise.missy.v2.DraftState.DRAFT_STATE_READY)
-            .addPending(pending { pendingId = PENDING; questionKey = "budget_owner" })
-            .addPending(pending { pendingId = "pending_quant"; questionKey = "quant_target" })
+            .addPending(pending { pendingId = "pending_quant"; questionKey = "quant_target"; confirmable = false })
             .build()
         vault.saveDraft(draft)
 
@@ -124,6 +120,7 @@ class ConfirmableStatementTest {
         reason = "沒有提到是誰"
         status = com.toptomcruise.missy.v2.PendingStatus.PENDING_STATUS_OPEN
         revision = 2
+        confirmable = true
         block()
     }
 
@@ -155,6 +152,7 @@ class ConfirmableStatementTest {
     private fun draft(
         points: List<com.toptomcruise.missy.v2.SummaryPoint> = emptyList(),
         evidence: List<com.toptomcruise.missy.v2.FacetEvidence> = emptyList(),
+        confirmable: Boolean = true,
     ): Draft = Draft.newBuilder()
         .setWorkspaceId("ws_test")
         .setDraftId(DRAFT_ID)
@@ -162,6 +160,7 @@ class ConfirmableStatementTest {
         .setRevision(1)
         .setSummary(summary { points.forEach { this.points.add(it) } })
         .addAllEvidence(evidence)
+        .addPending(pending { pendingId = PENDING; questionKey = "budget_owner"; this.confirmable = confirmable })
         .build()
 
     private companion object {

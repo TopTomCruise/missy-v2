@@ -615,8 +615,8 @@ export class WorkspaceDO extends DurableObject<Env> {
         const pendingId = pendingIds.get(pending.questionKey) as PendingId;
         const nearest = sourceRef(pending.nearest, false);
         this.sql().exec(
-          `INSERT INTO pending (pending_id, draft_id, question_key, reason, status, brand_fact_id, nearest_source_ref_json, revision)
-           VALUES (?, ?, ?, ?, ?, NULL, ?, ?)`,
+          `INSERT INTO pending (pending_id, draft_id, question_key, reason, status, brand_fact_id, nearest_source_ref_json, revision, confirmable)
+           VALUES (?, ?, ?, ?, ?, NULL, ?, ?, ?)`,
           pendingId,
           draftId,
           pending.questionKey,
@@ -624,6 +624,7 @@ export class WorkspaceDO extends DurableObject<Env> {
           PendingStatus.OPEN,
           nearest ? JSON.stringify(toJson(LocalSourceRefSchema, nearest)) : null,
           1,
+          pending.confirmable === true ? 1 : 0,
         );
       }
       input.plan.todos.forEach((todo, index) => {
@@ -847,6 +848,10 @@ export class WorkspaceDO extends DurableObject<Env> {
     const revision = num(row, "revision");
     if (mutation.baseRevision !== BigInt(revision)) {
       return this.saveReceipt(mutation, this.staleReceipt(mutation, "status", revision));
+    }
+    // 只有模型標成「完整陳述」的題目才能按確認；問句／占位字一律只能補答。
+    if (answer.kind === PendingAnswerKind.CONFIRM && num(row, "confirmable") !== 1) {
+      throw ApiError.badRequest("這一題沒有可確認的陳述");
     }
     const draftRow = this.sql().exec("SELECT brand_id FROM draft WHERE draft_id = ?", text(row, "draft_id")).one();
     const brandId = BrandId.trust(text(draftRow, "brand_id"));
@@ -1384,6 +1389,7 @@ export class WorkspaceDO extends DurableObject<Env> {
         brandFactId: maybeText(item, "brand_fact_id") ?? "",
         revision: BigInt(num(item, "revision")),
         questionKey: text(item, "question_key"),
+        confirmable: num(item, "confirmable") === 1,
       });
     });
     const todos: TodoCard[] = todoRows.map((item) => {

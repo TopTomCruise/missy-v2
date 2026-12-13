@@ -373,6 +373,22 @@ private static final long serialVersionUID = 0L;
     }
   }
 
+  public static final int CONFIRMABLE_FIELD_NUMBER = 10;
+  private boolean confirmable_ = false;
+  /**
+   * <pre>
+   * 產生草稿時由模型標記：連到這題、使用者看到的那一句是完整陳述，按「確認」就能當事實。
+   * 問句、占位字或沒有合適的一句時為 false；缺欄位（舊草稿）也一律 false，只能補答。
+   * </pre>
+   *
+   * <code>bool confirmable = 10 [json_name = "confirmable"];</code>
+   * @return The confirmable.
+   */
+  @java.lang.Override
+  public boolean getConfirmable() {
+    return confirmable_;
+  }
+
   private byte memoizedIsInitialized = -1;
   @java.lang.Override
   public final boolean isInitialized() {
@@ -414,6 +430,9 @@ private static final long serialVersionUID = 0L;
     if (!com.google.protobuf.GeneratedMessage.isStringEmpty(questionKey_)) {
       com.google.protobuf.GeneratedMessage.writeString(output, 9, questionKey_);
     }
+    if (confirmable_ != false) {
+      output.writeBool(10, confirmable_);
+    }
     getUnknownFields().writeTo(output);
   }
 
@@ -453,6 +472,10 @@ private static final long serialVersionUID = 0L;
     if (!com.google.protobuf.GeneratedMessage.isStringEmpty(questionKey_)) {
       size += com.google.protobuf.GeneratedMessage.computeStringSize(9, questionKey_);
     }
+    if (confirmable_ != false) {
+      size += com.google.protobuf.CodedOutputStream
+        .computeBoolSize(10, confirmable_);
+    }
     size += getUnknownFields().getSerializedSize();
     memoizedSize = size;
     return size;
@@ -488,6 +511,8 @@ private static final long serialVersionUID = 0L;
         != other.getRevision()) return false;
     if (!getQuestionKey()
         .equals(other.getQuestionKey())) return false;
+    if (getConfirmable()
+        != other.getConfirmable()) return false;
     if (!getUnknownFields().equals(other.getUnknownFields())) return false;
     return true;
   }
@@ -520,6 +545,9 @@ private static final long serialVersionUID = 0L;
         getRevision());
     hash = (37 * hash) + QUESTION_KEY_FIELD_NUMBER;
     hash = (53 * hash) + getQuestionKey().hashCode();
+    hash = (37 * hash) + CONFIRMABLE_FIELD_NUMBER;
+    hash = (53 * hash) + com.google.protobuf.Internal.hashBoolean(
+        getConfirmable());
     hash = (29 * hash) + getUnknownFields().hashCode();
     memoizedHashCode = hash;
     return hash;
@@ -675,6 +703,7 @@ private static final long serialVersionUID = 0L;
       brandFactId_ = "";
       revision_ = 0L;
       questionKey_ = "";
+      confirmable_ = false;
       return this;
     }
 
@@ -739,6 +768,9 @@ private static final long serialVersionUID = 0L;
       if (((from_bitField0_ & 0x00000100) != 0)) {
         result.questionKey_ = questionKey_;
       }
+      if (((from_bitField0_ & 0x00000200) != 0)) {
+        result.confirmable_ = confirmable_;
+      }
       result.bitField0_ |= to_bitField0_;
     }
 
@@ -792,6 +824,9 @@ private static final long serialVersionUID = 0L;
         questionKey_ = other.questionKey_;
         bitField0_ |= 0x00000100;
         onChanged();
+      }
+      if (other.getConfirmable() != false) {
+        setConfirmable(other.getConfirmable());
       }
       this.mergeUnknownFields(other.getUnknownFields());
       onChanged();
@@ -866,6 +901,11 @@ private static final long serialVersionUID = 0L;
               bitField0_ |= 0x00000100;
               break;
             } // case 74
+            case 80: {
+              confirmable_ = input.readBool();
+              bitField0_ |= 0x00000200;
+              break;
+            } // case 80
             default: {
               if (!super.parseUnknownField(input, extensionRegistry, tag)) {
                 done = true; // was an endgroup tag
@@ -1587,6 +1627,53 @@ private static final long serialVersionUID = 0L;
       checkByteStringIsUtf8(value);
       questionKey_ = value;
       bitField0_ |= 0x00000100;
+      onChanged();
+      return this;
+    }
+
+    private boolean confirmable_ ;
+    /**
+     * <pre>
+     * 產生草稿時由模型標記：連到這題、使用者看到的那一句是完整陳述，按「確認」就能當事實。
+     * 問句、占位字或沒有合適的一句時為 false；缺欄位（舊草稿）也一律 false，只能補答。
+     * </pre>
+     *
+     * <code>bool confirmable = 10 [json_name = "confirmable"];</code>
+     * @return The confirmable.
+     */
+    @java.lang.Override
+    public boolean getConfirmable() {
+      return confirmable_;
+    }
+    /**
+     * <pre>
+     * 產生草稿時由模型標記：連到這題、使用者看到的那一句是完整陳述，按「確認」就能當事實。
+     * 問句、占位字或沒有合適的一句時為 false；缺欄位（舊草稿）也一律 false，只能補答。
+     * </pre>
+     *
+     * <code>bool confirmable = 10 [json_name = "confirmable"];</code>
+     * @param value The confirmable to set.
+     * @return This builder for chaining.
+     */
+    public Builder setConfirmable(boolean value) {
+
+      confirmable_ = value;
+      bitField0_ |= 0x00000200;
+      onChanged();
+      return this;
+    }
+    /**
+     * <pre>
+     * 產生草稿時由模型標記：連到這題、使用者看到的那一句是完整陳述，按「確認」就能當事實。
+     * 問句、占位字或沒有合適的一句時為 false；缺欄位（舊草稿）也一律 false，只能補答。
+     * </pre>
+     *
+     * <code>bool confirmable = 10 [json_name = "confirmable"];</code>
+     * @return This builder for chaining.
+     */
+    public Builder clearConfirmable() {
+      bitField0_ = (bitField0_ & ~0x00000200);
+      confirmable_ = false;
       onChanged();
       return this;
     }

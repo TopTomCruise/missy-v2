@@ -530,6 +530,10 @@ class Vault(
         q.noteMutationAttempt(attempts.toLong(), error, id)
     }
 
+    fun rebaseMutation(id: String, baseRevision: Long, bodyJson: String) {
+        q.rebaseMutation(base_revision = baseRevision, body_json = bodyJson, client_mutation_id = id)
+    }
+
     /** 被拒絕的變更不刪（使用者的字還在），只標狀態與可顯示的原因類別。 */
     fun rejectMutation(id: String, reason: String) {
         q.rejectMutation(status = MutationStatus.REJECTED.name, last_error = reason, client_mutation_id = id)
