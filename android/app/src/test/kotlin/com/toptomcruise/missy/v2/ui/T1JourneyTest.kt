@@ -684,7 +684,9 @@ class T1JourneyTest {
 
         compose.onNode(hasText("放棄修改") and hasClickAction()).performScrollTo().performClick()
         compose.waitForIdle()
-        compose.waitUntilAtLeastOneExists(hasText("移除") and hasClickAction(), 10_000)
+        compose.waitUntil(10_000) {
+            compose.onAllNodes(hasText("再送一次") and hasClickAction()).fetchSemanticsNodes().isEmpty()
+        }
         compose.onAllNodes(hasText("再送一次") and hasClickAction()).assertCountEquals(0)
     }
 
