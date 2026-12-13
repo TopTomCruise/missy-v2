@@ -617,11 +617,11 @@ private fun SummaryTab(ui: T1Ui, draft: DraftView, session: DraftSession, action
 
 private fun facetTone(facet: FacetView, draft: DraftView): EvidenceTone = when {
     facet.pendingId != null -> {
-        val pending = draft.pending.firstOrNull { it.id == facet.pendingId }
-        if (pending != null && pending.status != PendingStatus.PENDING_STATUS_OPEN) {
-            if (pending.status == PendingStatus.PENDING_STATUS_NEVER_ASK_AGAIN) EvidenceTone.Gap else EvidenceTone.Manual
-        } else {
-            EvidenceTone.Pending
+        when (draft.pending.firstOrNull { it.id == facet.pendingId }?.status) {
+            PendingStatus.PENDING_STATUS_ANSWERED -> EvidenceTone.Manual
+            // 只是結束這一題，沒有多出依據。
+            PendingStatus.PENDING_STATUS_NOT_DISCUSSED, PendingStatus.PENDING_STATUS_NEVER_ASK_AGAIN -> EvidenceTone.Gap
+            else -> EvidenceTone.Pending
         }
     }
     facet.note.isNotEmpty() || facet.status == FacetEvidenceStatus.FACET_EVIDENCE_STATUS_USER -> EvidenceTone.Manual

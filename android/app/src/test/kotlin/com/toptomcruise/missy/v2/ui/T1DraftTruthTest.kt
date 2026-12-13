@@ -77,7 +77,7 @@ class T1DraftTruthTest {
     }
 
     @Test
-    fun neverAskAgainPendingIsNotBasisOnSummaryOrMeddic() {
+    fun closedWithoutAnswerIsNotBasisOnSummaryOrMeddic() {
         val base = draftWithFacets(
             facets = listOf(
                 facet("M", "量化指標", FacetEvidenceStatus.FACET_EVIDENCE_STATUS_PENDING, pendingId = "q1"),
@@ -88,19 +88,17 @@ class T1DraftTruthTest {
                 facet("C", "支持者", FacetEvidenceStatus.FACET_EVIDENCE_STATUS_EVIDENCE),
             ),
         )
-        val draft = base.copy(
-            pending = base.pending.map {
-                if (it.id == "q1") it.copy(status = PendingStatus.PENDING_STATUS_NEVER_ASK_AGAIN) else it
-            },
-        )
-        var ui by mutableStateOf(catalogUi(T1StateId.D2).copy(draft = draft))
+        var ui by mutableStateOf(catalogUi(T1StateId.D2).copy(draft = base))
         compose.setContent { MissyTheme { DraftScreen(ui, NoActions) } }
-        compose.waitForIdle()
-        assertBasisCount("5／6 有依據")
-
-        ui = catalogUi(T1StateId.D13).copy(draft = draft)
-        compose.waitForIdle()
-        assertBasisCount("5／6 有依據")
+        // 「不用再問」「這場沒談到」都只是結束這一題，沒有多出任何依據。
+        listOf(PendingStatus.PENDING_STATUS_NEVER_ASK_AGAIN, PendingStatus.PENDING_STATUS_NOT_DISCUSSED).forEach { status ->
+            val draft = base.copy(pending = base.pending.map { if (it.id == "q1") it.copy(status = status) else it })
+            listOf(T1StateId.D2, T1StateId.D13).forEach { tab ->
+                ui = catalogUi(tab).copy(draft = draft)
+                compose.waitForIdle()
+                assertBasisCount("5／6 有依據")
+            }
+        }
     }
 
     @Test
