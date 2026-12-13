@@ -209,8 +209,15 @@ class MutationQueueOraclePropertyTest {
                     MutationKind.SUGGESTION_DECISION -> {
                         val decision = SuggestionDecision.newBuilder().also { ProtoJson.parseInto(row.bodyJson, it) }.build()
                         if (decision.kind == SuggestionDecisionKind.SUGGESTION_DECISION_KIND_ACCEPT) {
-                            val proposal = vault.suggestion(decision.suggestionId)?.proposedText
-                            if (proposal != null) subject = proposal
+                            // 被拒的採用只是「沒送成」的舊本機寫入；後面又有主旨寫入時，畫面以最後那筆為準。
+                            val index = realToLogical[row.clientMutationId]
+                            val overwritten = index != null && logical.drop(index + 1).any {
+                                !it.cancelled && (it.kind == Logical.Kind.SUBJECT || (it.kind == Logical.Kind.SUGGESTION && it.accept))
+                            }
+                            if (!overwritten) {
+                                val proposal = vault.suggestion(decision.suggestionId)?.proposedText
+                                if (proposal != null) subject = proposal
+                            }
                         }
                     }
                     else -> Unit
