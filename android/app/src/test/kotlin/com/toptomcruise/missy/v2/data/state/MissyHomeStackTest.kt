@@ -319,8 +319,13 @@ class MissyHomeStackTest {
         org.robolectric.Shadows.shadowOf(context).grantPermissions(android.Manifest.permission.RECORD_AUDIO)
         repository.acceptConsent()
         val presenter = presenter()
+        awaitReady { presenter.ui.value.home.loaded }
         val initial = presenter.ui.value.home
-        assertTrue(initial.signedIn && initial.recording == null && initial.interrupted == null && !initial.microphoneDenied)
+        assertTrue(
+            "signedIn=${initial.signedIn} recording=${initial.recording} mic=${initial.microphoneDenied}",
+            initial.signedIn && initial.recording == null && !initial.microphoneDenied,
+        )
+        assertEquals("original", initial.interrupted?.recordingId)
         var requested = false
         presenter.requestNotifications = { requested = true }
         presenter.startRecording()
