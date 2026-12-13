@@ -13,15 +13,9 @@
    - 雲端多租戶、認證/OAuth 保險箱、AI Harness、成本熔斷與維運：[`cloud/AGENTS.md`](cloud/AGENTS.md)
    - 手機端 UI、本地私密金庫、0ms 樂觀更新、舊倉零件移植與 v0 並存：[`android/AGENTS.md`](android/AGENTS.md)
 4. **Environment & Secrets Safety**：預設僅操作 `local` 模擬環境；未獲 Tom 當次明確授權，嚴禁部署正式環境、觸碰真實客戶資料或提交任何金鑰／PII。
-5. **分工（Tom 2026-12-13 定；全部不開 fast，表上沒有的角色先問 Tom）**：
-
-| 工作 | 負責 |
-|---|---|
-| 統籌、架構、派工、合併 main | Andrj |
-| 示意稿審查 | Andrj |
-| 程式審查（不分大小，合併前必過） | Codex `gpt-6.2-sol` high；剩 1% 額度改 Antigravity Neon high |
-| 示意稿、Android 畫面 | opencode2 `deepseek-v4.1-flash` max |
-| 非畫面程式、真模型驗收 | Pi `deepseek-v4.1-flash` max |
-| 模擬器驗收 | Antigravity Neon medium；沒額度改 Codex `gpt-6.1-terra` |
-| 安全審查、模型評測、部署 | Antigravity Neon high；沒額度改 Codex `gpt-6.2-sol` high |
-| 選示意稿、Pixel 7 實測、重大決定 | Tom |
+5. **分工（Tom 定，不開 fast）**：
+   - Andrj：統籌、示意稿審查、合併。
+   - Codex `gpt-6.2-sol` high：所有程式審查，過了才合併。
+   - `deepseek-v4.1-flash` max：opencode2 做示意稿與畫面，Pi 做其餘程式與真模型驗收。
+   - Antigravity Neon：medium 驗模擬器（備援 `gpt-6.1-terra`），high 做安全審查、模型評測、部署（與 Sol 互為備援）。
+   - Tom：選示意稿、實機、重大決定。
