@@ -31,6 +31,10 @@ SELECT * FROM recording_session WHERE recording_id = ?;
 selectLatestRecordingSession:
 SELECT * FROM recording_session ORDER BY started_at DESC LIMIT 1;
 
+-- 首頁多場：一場錄音狀態之外，所有場次都要能各自出現在處理／收據；不改既有表。
+selectAllRecordingSessions:
+SELECT * FROM recording_session ORDER BY started_at DESC;
+
 selectInterruptedRecordingSession:
 SELECT * FROM recording_session WHERE ended_at IS NULL ORDER BY started_at DESC LIMIT 1;
 
@@ -66,6 +70,10 @@ WHERE recording_id = ? AND idx = ?;
 
 selectRecordingSegments:
 SELECT * FROM recording_segment WHERE recording_id = ? ORDER BY idx;
+
+-- 首頁逐段進度：段落狀態變更也要喚醒首頁快照，不必等整場狀態或 30 秒心跳。
+selectAllRecordingSegments:
+SELECT * FROM recording_segment ORDER BY recording_id, idx;
 
 selectRecordingSegment:
 SELECT * FROM recording_segment WHERE recording_id = ? AND idx = ?;
@@ -179,6 +187,10 @@ SELECT * FROM draft WHERE recording_id = ? ORDER BY fetched_at DESC LIMIT 1;
 selectLatestDraft:
 SELECT * FROM draft ORDER BY fetched_at DESC LIMIT 1;
 
+-- 首頁多場草稿：每份草稿各自一張卡，不再只看最新一份。
+selectAllDrafts:
+SELECT * FROM draft ORDER BY fetched_at DESC;
+
 updateDraftReadAt:
 UPDATE draft SET read_at = ? WHERE draft_id = ?;
 
@@ -246,6 +258,10 @@ VALUES (?, ?, ?, ?, ?, ?);
 
 selectTodoCardsForDraft:
 SELECT * FROM todo_card WHERE draft_id = ? ORDER BY rowid;
+
+-- 首頁：任何一張待辦修好或改變都要重算，壞掉的一份不影響其他草稿。
+selectAllTodoCards:
+SELECT * FROM todo_card;
 
 selectTodoCard:
 SELECT * FROM todo_card WHERE todo_id = ?;
@@ -371,6 +387,10 @@ INSERT OR REPLACE INTO local_setting(key, value) VALUES (?, ?);
 selectSetting:
 SELECT value FROM local_setting WHERE key = ?;
 
+-- 首頁稍後：一次讀出所有 `draft_snooze:<id>`，不逐張查。
+selectAllSettings:
+SELECT * FROM local_setting;
+
 deleteSetting:
 DELETE FROM local_setting WHERE key = ?;
 
@@ -389,3 +409,7 @@ SELECT * FROM processing_state WHERE recording_id = ?;
 
 selectLatestProcessingState:
 SELECT * FROM processing_state ORDER BY updated_at DESC LIMIT 1;
+
+-- 首頁多場：每一場的處理進度各自顯示。
+selectAllProcessingStates:
+SELECT * FROM processing_state ORDER BY updated_at DESC;

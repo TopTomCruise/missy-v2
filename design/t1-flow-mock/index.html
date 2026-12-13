@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Missy V2 T1 會後草稿＋期限提醒 — 使用流程互動示意稿</title>
+<title>Missy V2 T1 會後草稿＋期限提醒＋首頁多場草稿 — 使用流程互動示意稿</title>
 <style>
 /* Tokens：DESIGN.md §3 / android designsystem/MissyColors.kt，一字不改。 */
 :root {
@@ -527,13 +527,70 @@ textarea.inline-in.line-edit { min-height: 120px; max-height: calc(15px * var(--
 .due-past { display: flex; gap: 8px; align-items: flex-start; color: var(--mut); font-size: calc(14px * var(--k)); line-height: 1.5; }
 .due-past svg.i { width: 18px; height: 18px; margin-top: 2px; flex: none; color: var(--icon-muted); }
 .done-card { background: var(--done-tint); border-radius: 20px; padding: 16px; display: grid; gap: 10px; }
+
+/* ---------- 首頁多場草稿（本輪新增，甲版；既有狀態不動） ---------- */
+.b1 { background: #F6E9DC; color: #8A5426; }
+.b3 { background: #F5E3DF; color: #9A3F2E; }
+.mono.dash { background: var(--raised); border: 1.5px dashed var(--border-ui); color: var(--mut); font-weight: 700; }
+.hd-rec { gap: 10px; }
+.hd-rec .t-card { font-size: calc(21px * var(--k)); }
+.hd-kick { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: calc(13px * var(--k)); line-height: 1.38; font-weight: 700; color: var(--mut); }
+.hd-kick .dot { width: 8px; height: 8px; border-radius: 50%; background: currentColor; flex: none; }
+.hd-kick.now { color: var(--now-text); }
+.hd-kick.rec { color: var(--rec); }
+.hd-kick.wait { color: var(--hl-text); }
+.hd-row { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 56px; padding: 8px 4px 8px 0; border: 0; background: transparent; text-align: left; cursor: pointer; color: var(--ink); border-radius: 12px; }
+.hd-row > svg.i { color: var(--icon-muted); flex: none; }
+.hd-row .t-row { font-weight: 500; }
+.hd-rec .hd-row { border-top: 1px solid var(--border-subtle); padding-top: 8px; }
+.hd-list { display: grid; gap: 12px; }
+.hd-card { margin: 0; }
+.hd-meet { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
+.hd-time { display: inline-flex; align-items: center; min-height: 24px; padding: 3px 8px; border-radius: 8px; background: var(--sunken); color: var(--ink); font-size: calc(13px * var(--k)); line-height: 1.3; font-weight: 700; font-variant-numeric: tabular-nums; }
+.hd-acts { flex-wrap: nowrap; gap: 8px; }
+.hd-acts .pill { white-space: nowrap; flex: none; }
+.hd-acts .main { margin-left: auto; }
+.hd-more { display: flex; justify-content: flex-end; margin: -2px 0 -4px; }
+.hd-more .t-micro { color: var(--mut); }
+.hd-stack { position: relative; padding-bottom: 26px; }
+.hd-deck { position: absolute; left: 8px; right: 8px; bottom: 13px; height: 26px; border-radius: 0 0 22px 22px; background: var(--stack-1); border: 1px solid var(--border-strong); border-top: 0; z-index: 0; }
+.hd-deck.d2 { left: 16px; right: 16px; bottom: 0; height: 24px; background: var(--stack-2); border-color: var(--border-subtle); }
+.hd-stack .sw { position: relative; z-index: 1; margin: 0; }
+.hd-stack .hd-more { margin-top: 0; }
+.hd-sec { display: flex; align-items: baseline; justify-content: space-between; gap: 6px 8px; margin: 20px 0 8px; flex-wrap: wrap; }
+.hd-sec .t-micro { color: var(--mut); }
+.hd-empty { font-size: calc(14px * var(--k)); line-height: 1.5; color: var(--mut); padding: 8px 2px 0; }
+.hd-proc { background: var(--raised); border: 1px solid var(--border-subtle); border-radius: 20px; padding: 14px 16px; display: grid; gap: 10px; }
+.hd-proc-head { display: flex; gap: 12px; align-items: center; }
+.hd-proc-head .grow { flex: 1; min-width: 0; display: grid; gap: 2px; }
+.hd-proc .seg-track { margin: 0; }
+.hd-strip { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; border-radius: 16px; padding: 10px 12px; background: var(--sunken); margin-bottom: 10px; }
+.hd-strip.rec { background: rgba(212,47,37,0.08); }
+.hd-strip.wait { background: var(--hl-tint); }
+.hd-strip > svg.i { width: 20px; height: 20px; flex: none; }
+.hd-strip .grow { flex: 1; min-width: 0; display: grid; gap: 2px; }
+.hd-strip .pill { margin-left: auto; }
+.hd-strip .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--rec); flex: none; }
+.hd-strip .seg-track { margin: 2px 0 0; }
+.hd-receipt { background: var(--done-tint); border-radius: 14px; padding: 0 12px; margin-bottom: 8px; }
+.hd-receipt > button { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 56px; border: 0; background: transparent; color: var(--done); font-weight: 600; font-size: calc(14px * var(--k)); text-align: left; cursor: pointer; padding: 8px 0; }
+.hd-receipt > button span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.hd-receipt svg.i { width: 18px; height: 18px; flex: none; }
+.hd-opt { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 56px; padding: 8px 12px; border: 1.5px solid var(--border-subtle); border-radius: 16px; background: var(--raised); text-align: left; font: inherit; cursor: pointer; }
+.hd-opt .grow { flex: 1; min-width: 0; }
+.hd-opt:active { background: var(--stack-1); }
+.hd-pager-note { display: flex; gap: 8px; align-items: flex-start; background: var(--missy-tint); border-radius: 12px; padding: 10px 12px; }
+.hd-pager-note svg.i { width: 18px; height: 18px; margin-top: 2px; flex: none; color: var(--icon-muted); }
+.sw-tray.single { justify-content: flex-end; }
+.hd-queue { background: var(--raised); border: 1px solid var(--border-subtle); border-radius: 16px; padding: 10px 12px; margin-top: 10px; }
+@media (max-width: 380px) { .hd-acts { flex-wrap: wrap; } }
 </style>
 </head>
 <body>
 <div class="page">
   <header class="page-head">
-    <h1>Missy V2 · T1 會後草稿 — 使用流程互動示意稿（修訂四・加上期限提醒）</h1>
-    <p class="honest"><b>這是給 Tom 確認流程的示意稿，不是 App。</b>資料全是虛構（晴禾選品 <span class="nw">qinghe.example</span>）；不會真的收音、上傳或寄信。手機外面的按鈕是模擬事件，不屬於 App 畫面。卡片可以真的用滑鼠或手指拖曳：右滑、左滑、滑一半停住、長按 400ms。寄出流程畫到核對、寄出中、已寄出、寄送結果待查，真正寄送在 T3 實作。T1 不含會中即時提詞（T2）。本輪新增逐字稿校正：點任一句直接改整句、黃色虛線的可能聽錯詞就地改、記住的詞、改講者與全場改名。本輪再加期限提醒：每個期限當天早上各提醒一次，改了期限，新期限當天早上再提醒一次；沒改、沒處理就不再響。改期限在卡片裡原地做，送出中、看不懂、沒網路都保留你打的字；按鈕收成一列，稍後只回到首頁、不另外通知。</p>
+    <h1>Missy V2 · T1 會後草稿 — 使用流程互動示意稿（修訂六・首頁多場草稿定案甲版）</h1>
+    <p class="honest"><b>這是給 Tom 確認流程的示意稿，不是 App。</b>資料全是虛構（晴禾選品 <span class="nw">qinghe.example</span>）；不會真的收音、上傳或寄信。手機外面的按鈕是模擬事件，不屬於 App 畫面。卡片可以真的用滑鼠或手指拖曳：右滑、左滑、滑一半停住、長按 400ms。寄出流程畫到核對、寄出中、已寄出、寄送結果待查，真正寄送在 T3 實作。T1 不含會中即時提詞（T2）。本輪新增逐字稿校正：點任一句直接改整句、黃色虛線的可能聽錯詞就地改、記住的詞、改講者與全場改名。本輪再加期限提醒：每個期限當天早上各提醒一次，改了期限，新期限當天早上再提醒一次；沒改、沒處理就不再響。改期限在卡片裡原地做，送出中、看不懂、沒網路都保留你打的字；按鈕收成一列，稍後只回到首頁、不另外通知。<b>最後一輪新增首頁多場草稿（定案甲版）</b>：同一組今天三場資料，錄音卡固定最上面、每場草稿一張往下排。狀態清單最後一組 F1–F7 就是這七個狀態，FP 是逐項處理。</p>
     <div class="flow-rail" id="flowRail"></div>
   </header>
 
@@ -629,6 +686,51 @@ textarea.inline-in.line-edit { min-height: 120px; max-height: calc(15px * var(--
           <li>整理完成後首頁仍由決定卡告訴你「好了」（另加一則不含內容的手機通知）。</li>
           <li>MEDDIC 分頁位置同 v0 會議紀錄的第 2 分頁，摘要裡保留 v0 的「MEDDIC＋證據條＋N／6 有依據 ›」那一列。</li>
           <li>信稿仍保留「請 Missy 改：短一點／語氣正式一點」；寄出前一樣逐封核對（v0 的「寄出這封信？」面板）。</li>
+        </ul>
+      </details>
+      <details class="panel">
+        <summary>首頁多場草稿：規則、主動作與手勢（本輪新增・定案甲版）</summary>
+        <h3>甲版規則</h3>
+        <ul class="qlist">
+          <li><b>同一組資料（今天三場）</b>：09:30 晴禾選品 門市導入訪談（草稿 6 項）；14:00 品牌合作討論（還沒選品牌，草稿 4 項）；16:30 泓宇科技 季度回顧（下一場，錄完會有 3 項草稿）。</li>
+          <li><b>甲版（F）</b>：錄音卡永遠是草稿清單最上面那一張，每場草稿一張往下排，處理完就收掉。看你今天有幾場、每一場是什麼，一眼看到底；要錄音永遠在同一頁的同一顆。</li>
+        </ul>
+        <h3>同一畫面只有一個最主要的動作</h3>
+        <ul class="qlist">
+          <li><b>甲版：錄音</b>（紅實心）。理由：錄音有時間窗，會議開始沒按就沒了；草稿沒有期限，晚一點處理還在。所以草稿卡的「逐項處理」是 48dp 大字外框，不是實心。</li>
+          <li>同一個畫面不會出現兩顆實心：錄音中就不能開第二場，暫停／中斷也只能「接著錄」或「用這段整理」。</li>
+        </ul>
+        <h3>手勢（新卡片；每個手勢都有同義按鈕）</h3>
+        <div class="tscroll"><table class="slist gtable">
+          <thead><tr><th>哪張卡</th><th>手勢</th><th>做什麼</th><th>按鈕替代入口</th></tr></thead>
+          <tbody>
+            <tr><td>草稿卡（甲）</td><td>點卡身</td><td>原地往下長 200ms：待查 N／待辦 N／信稿 1</td><td>卡身本身就是按鈕</td></tr>
+            <tr><td></td><td>左滑（拖過 40% 或快甩）</td><td>稍後：卡飛出 260ms，底部 4 秒「復原」；寫出回來時間</td><td>「稍後」</td></tr>
+            <tr><td></td><td>右滑</td><td>不提供。合併草稿卡沒有整組同意（DESIGN §5.2）；拖右邊會彈回</td><td>「逐項處理」逐件處理</td></tr>
+            <tr><td></td><td>拖一半</td><td>停在 128dp，露出「稍後 · 今天 17:00」，點了才執行</td><td>同上</td></tr>
+            <tr><td>錄音卡（甲固定）</td><td>點</td><td>開始錄音、回到錄音、接著錄；停止後才開始轉逐字稿</td><td>同一顆膠囊</td></tr>
+          </tbody>
+        </table></div>
+        <h3>怎麼走到每個狀態</h3>
+        <ul class="qlist">
+          <li>狀態清單最後一組 F1–F7 就是七個狀態，FP 是逐項處理。</li>
+          <li>1 什麼都沒有：F1。錄音卡按「開始錄音」→ 同頁錄音中；按「不在行事曆上？現在錄一場」→ 未排定的會議。</li>
+          <li>2 一張草稿＋下一場 10 分鐘後：F2。點草稿卡展開；「逐項處理」→ FP；「稍後」或左滑 → 卡收進稍後，4 秒可復原。</li>
+          <li>3 兩張草稿、沒有排定會議：F3。兩張都看得到，各自展開或逐項處理。</li>
+          <li>4 一場轉逐字稿＋一張草稿：F4。側欄「轉好了，開始整理」→「整理好了，草稿出現」；「某一段轉不出來」→ 重試這段／略過這段；「斷網」→ 等網路。</li>
+          <li>5 錄音中＋草稿：F5。「停止」→ 轉逐字稿（F4）；「回到錄音」→ 既有 B1，側欄「回到首頁（錄音中）」可回來。</li>
+          <li>6 處理完一場：F6。可從 FP 走完 6 件後回首頁，或側欄「把最上面那張草稿拿去逐項處理」再走完。卡片收掉，只留一列收據。</li>
+          <li>7 上一場中斷＋草稿：F7。「接著錄」或「用這段整理」。</li>
+        </ul>
+        <h3>設計決定與理由</h3>
+        <ul class="qlist">
+          <li><b>多場怎麼分得出</b>：每張草稿卡都帶會議時間與會議名，未選品牌用虛線 ? 與「未選品牌」，不靠品牌色也能分；選了品牌才長出品牌字標。</li>
+          <li><b>「開始錄音」不再消失</b>：把它固定成清單第一張，首頁一步開始。錄音中與中斷時，錄音卡取代它，不另外長第二顆。</li>
+          <li><b>「稍後」是延後，不是刪掉</b>：卡片先收起，底部 4 秒復原，並寫出今天 17:00 再出現；首頁不會假裝沒有這張。</li>
+          <li><b>轉逐字稿／整理不給假進度</b>：只寫第 N／5 段與「可以先離開」，不猜幾分鐘；失敗只給重試與略過，離線說等網路，不假裝完成。</li>
+          <li><b>左滑稍後的邊界</b>：DESIGN §5.2 禁止合併卡外層「整組滑動／整組同意」。這裡的左滑沒有同意或處理任何一項，只把整張卡延後，且與「稍後」按鈕同義；右滑不提供。</li>
+          <li><span class="tbd">待 Tom 確認</span>：甲版最多幾張草稿要開始收成「還有 N 張」；整張草稿的「稍後」實際時間（目前今天 17:00）；未選品牌的草稿要不要在整理時就自動帶入日曆上的客戶名。</li>
+          <li><b>沒做到</b>：不是真的上傳、轉寫或寄信；上傳與轉寫在示意稿合成「第 N／5 段」這一段，真正的上傳進度留給 T1 實作；品牌選擇只有三個示意選項；草稿內容沿用 T1 既有的晴禾資料與本輪新增的兩場示意；沒有做跨裝置同步與衝突。</li>
         </ul>
       </details>
     </aside>
@@ -823,7 +925,7 @@ const MAIL0 = {
 const LINE0 = '林經理您好，謝謝今天撥空。我們先從兩家旗艦店開始，週一收到 POS 欄位範例後我會整理對照表給您，下週三（12月16日）14:00 再對欄位。';
 
 /* ======================= 狀態定義（同時驅動「狀態清單」） ======================= */
-const G = { A: '開始前', B: '收音中', C: '散會後處理', D: '草稿與待查', T: '待辦卡與手勢', W: '信稿與寄出', R: '逐字稿校正', E: '保存期限', N: '期限提醒' };
+const G = { A: '開始前', B: '收音中', C: '散會後處理', D: '草稿與待查', T: '待辦卡與手勢', W: '信稿與寄出', R: '逐字稿校正', E: '保存期限', N: '期限提醒', F: '首頁多場・甲版（錄音卡固定）' };
 const ST = (id, g, name, step, enter, exit, shows, data) => ({ id, g, name, step, enter, exit, shows, data });
 const STATES = [
   ST('A1', 'A', '首頁・下一場可以錄', 0, '打開 App，行事曆有正在進行或 10 分鐘內開始的業務會議。', '按「開始錄音」→ A2（第一次）或 B1。',
@@ -975,6 +1077,33 @@ const STATES = [
   ST('N11', 'N', '首頁・通知沒開', 5, '手機沒有給通知權限；打開 App。', '點「今天到期」任一列 → N3；去開啟通知 → 系統設定。', '首頁「今天到期」清單仍在；上方只說現況與一顆「去開啟通知」，不責怪；清單底下沒有灰色骨架。', '本機：notificationPermission=denied；今日到期清單由本機資料算，不顯示載入骨架。'),
   ST('N12', 'N', '隔天還沒處理', 5, '12月15日（二）早上，昨天到期的待辦還沒完成。', '完成 → 原地完成；改期限 → 原地改；移除 → 原地移除；稍後 → 今天晚一點再出現在首頁，不另外通知。', '待辦卡標「昨天到期」；一句「今天不會再提醒」；沒有紅字、沒有倒數、沒有第二次通知。一次只放一張，處理完再換下一張；按鈕一列。', '本機：reminderFiredAt=12月14日；沒改期限、沒處理就不再發；改了期限，新期限當天早上再提醒一次。'),
   ST('N13', 'N', '首頁・今天到期（通知已開）', 5, '打開 App；今天有到期的事。', '點一列 → N3。', '首頁「今天到期」3 件清單，沒有權限提示；清單底下沒有灰色骨架。', '本機：localReminder + todayDue list。'),
+
+  /* ===== 本輪新增：首頁多場草稿（甲版 F；今天三場資料） ===== */
+  ST('F1', 'F', '甲・只有錄音入口', -1, '08:55，今天三場還沒開始，沒有任何草稿。', '「開始錄音」→ 同一頁的錄音卡變錄音中；「不在行事曆上？現在錄一場」→ 錄一場未排定的。',
+    '只有一張錄音卡：下一場 09:30 晴禾選品門市導入訪談、開始錄音；下方一句「今天還沒有草稿」。頂欄「待錄」只是狀態。',
+    '雲端：nextMeeting、今日會議清單、draft[]。本機：麥克風權限、是否看過錄音告知。'),
+  ST('F2', 'F', '甲・一張草稿＋下一場 10 分鐘後', -1, '13:50，09:30 那場的草稿好了，下一場 14:00 剩 10 分鐘。', '「開始錄音」→ 錄音中；草稿卡點開原地展開；「逐項處理」→ FP，處理完卡片收掉（結果同 F6）；「稍後」或左滑 → 卡收進稍後。',
+    '錄音卡在最上面（紅色開始錄音，唯一實心）；下面一張 09:30 晴禾選品草稿（品牌、會後草稿好了、結論、1 封信稿 · 3 張待辦卡 · 2 處待查、稍後＋逐項處理外框）。下一場 14:00 還沒選品牌，錄音卡顯示虛線 ? 與未選品牌。',
+    '雲端：drafts[{id, meetingId, brandId?, state, counts}]；本機：未送出的展開狀態。'),
+  ST('F3', 'F', '甲・兩張草稿，沒有排定會議', -1, '15:20，09:30 與 14:00 兩場的草稿都在；16:30 那場取消。', '兩張各自展開或逐項處理；處理完一張 → 卡片收掉（結果同 F6 的收據）。',
+    '錄音卡寫「現在沒有排定的會議／隨時可以開始錄音」；下面兩張草稿：09:30 有品牌、14:00 未選品牌（虛線 ?＋14:00＋品牌合作討論，一眼分得出）。',
+    '雲端：drafts 兩筆、calendar 今天已無 upcoming。本機：取消的會議不影響已錄草稿。'),
+  ST('F4', 'F', '甲・一場轉逐字稿＋一張草稿', -1, '14:40，14:00 那場剛停止，正在轉第 2／5 段；09:30 的草稿還在，下一場 16:30。', '「開始錄音」→ 錄音中（可以先錄新的一場）；轉好 → 14:00 草稿加入同頁；失敗 → 重試這段；斷網 → 等網路。',
+    '錄音卡（下一場 16:30，開始錄音）＋「正在處理」卡（Missy 想、第 2／5 段、5 格進度、可以先離開）＋09:30 草稿卡。',
+    '雲端：transcriptionJob{meetingId, segmentsDone, total}。本機：已轉好的段落、網路狀態。'),
+  ST('F5', 'F', '甲・錄音中＋兩張草稿', -1, '16:42，正在錄 16:30 泓宇科技；09:30 與 14:00 的草稿都還在。', '「回到錄音」→ B1；「停止」→ 錄音卡變處理卡（F4）；錄音中不能開第二場。',
+    '最上面錄音卡：錄音中 12:40、已存 2 段、停止＋回到錄音（紅實心）；下面兩張草稿照常顯示（外框逐項處理），並寫明不會受影響。',
+    '本機：recordingId、elapsedMs、segmentsSaved。雲端：錄音中不上傳。'),
+  ST('F6', 'F', '甲・處理完一場，卡片收掉', -1, '15:25，09:30 那場逐項處理完；14:00 的草稿還在；下一場 16:30 泓宇科技。', '另一張照常處理；「開始錄音」隨時可按。',
+    '09:30 只剩一列 done.tint 收據（已處理，卡片收掉了）；錄音卡仍在最上面（下一場 16:30）；14:00 草稿一張。',
+    '雲端：draft.state=handled、receipt 由已處理實體投影。'),
+  ST('F7', 'F', '甲・上一場中斷＋一張草稿', -1, '15:05，14:00 那場在 14:32 中斷（已存 32 分鐘）；09:30 的草稿還在。', '「接著錄」→ 錄音中；「用這段整理」→ 處理卡；草稿照常處理。',
+    '最上面是中斷卡（需要你、錄音在 14:32 中斷、已存好 32 分鐘、用這段整理＋接著錄紅實心）；下面 09:30 草稿。',
+    '本機：interruptedAt、savedDurationMs、segmentsSaved。雲端：未上傳。'),
+  ST('FP', 'F', '甲・逐項處理一張草稿', -1, '在草稿卡按「逐項處理（6 項）」。', '每項按主鈕 → 下一件；全部處理完 → 回首頁（F6，卡片收掉）；✕ → 回原狀態。',
+    '全螢幕逐件翻：頂部 6 段進度、第 N／6 件；每件一張卡（待查可確認、待辦可加入、信稿核對寄出）；示意稿不真的送出。',
+    '同 F2；每件動作帶 clientMutationId。'),
+
 ];
 const STEPS = ['前景收音', '每 10 分鐘一段加密存手機', '片段加密送雲端轉逐字稿', '本機正式逐字稿', '雲端整理', '可編輯草稿'];
 
@@ -1088,16 +1217,28 @@ function preset(id) {
     if (id === 'N11') S.duePermission = false;
     if (id === 'N12') { S.dueDay = 'next'; S.dueExpanded = false; }
   }
+  if (id.startsWith('F')) hsPreset(id);
 }
 
 /* ======================= 共用畫面片段 ======================= */
-const sbar = () => `<div class="sbar"><span>${S.id === 'N10' ? '07:32' : S.id.startsWith('N') ? '07:30' : S.id.startsWith('B') ? '14:48' : '14:50'}</span><span>${S.offline ? '離線' : '82%'}</span></div>`;
-const recChip = () => S.id.startsWith('B') && S.id !== 'B4'
-  ? '<button class="status-chip dark" data-go="B1" aria-label="錄音中"><span class="chip-pill"><span class="status-dot rec"></span>錄音中</span></button>'
-  : '<button class="status-chip" aria-label="待錄"><span class="chip-pill"><span class="status-dot armed"></span>待錄</span></button>';
+const sbar = () => S.id.startsWith('F')
+  ? `<div class="sbar"><span class="tnum">${HS ? HS.clock : '14:50'}</span><span>${S.offline ? '離線' : '82%'}</span></div>`
+  : `<div class="sbar"><span>${S.id === 'N10' ? '07:32' : S.id.startsWith('N') ? '07:30' : S.id.startsWith('B') ? '14:48' : '14:50'}</span><span>${S.offline ? '離線' : '82%'}</span></div>`;
+const recChip = () => {
+  /* 首頁多場草稿甲版：頂欄「錄音中／待錄」只當狀態。 */
+  if (S.id.startsWith('F')) {
+    const rec = !!(HS && HS.rec && HS.rec.mode === 'rec');
+    return rec
+      ? '<span class="status-chip" role="status" aria-label="錄音中"><span class="chip-pill"><span class="status-dot rec"></span>錄音中</span></span>'
+      : '<span class="status-chip" role="status" aria-label="待錄"><span class="chip-pill"><span class="status-dot armed"></span>待錄</span></span>';
+  }
+  return S.id.startsWith('B') && S.id !== 'B4'
+    ? '<button class="status-chip dark" data-go="B1" aria-label="錄音中"><span class="chip-pill"><span class="status-dot rec"></span>錄音中</span></button>'
+    : '<button class="status-chip" aria-label="待錄"><span class="chip-pill"><span class="status-dot armed"></span>待錄</span></button>';
+};
 const bnav = () => `<nav class="bnav" aria-label="主要導覽">
   <button class="bnav-tab on" data-go="A1"><span class="np">${I.go}</span>下一步</button>
-  <button class="missy-nav-btn" aria-label="Missy">${missySvg(40, 'IDLE')}${['D0', 'D1', 'D1X', 'D1P'].includes(S.id) ? '<span class="corner-dot" aria-hidden="true"></span>' : ''}</button>
+  <button class="missy-nav-btn" aria-label="Missy">${missySvg(40, 'IDLE')}${['D0', 'D1', 'D1X', 'D1P'].includes(S.id) || (S.id.startsWith('F') && HS && HS.drafts.length) ? '<span class="corner-dot" aria-hidden="true"></span>' : ''}</button>
   <button class="bnav-tab"><span class="np">${I.brands}</span>品牌</button></nav>`;
 const sheet = (title, body, closeGo) => `<div class="sheet-scrim" data-go="${closeGo}"></div>
   <div class="missy-sheet sheet-in" role="dialog" aria-label="${esc(title)}"><div class="sheet-handle"></div>
@@ -2118,6 +2259,10 @@ function pagerView() {
 /* ======================= 路由 ======================= */
 const HOME_IDS = ['B4', 'C8', 'D0', 'D1', 'D1X', 'D1P'];
 const VIEW = id => {
+  if (id.startsWith('F')) {
+    if (id === 'FP') return hdPagerScreen;
+    return homePinScreen;
+  }
   if (id.startsWith('N')) {
     if (['N0', 'N1', 'N2'].includes(id)) return lockScreen;
     if (['N11', 'N12', 'N13'].includes(id)) return dueHomeScreen;
@@ -2238,7 +2383,7 @@ function innerDialog() { const ds = scrEl.querySelectorAll('[role="dialog"]'); r
 /* 意符：第一次看到可滑卡片時輕推一下，露出底下的動作區 */
 function nudgeOnce(scr) {
   if (SHOT || reducedMotion()) return;
-  const el = scr.querySelector('.tab-body [data-swipe="todo"], .pager [data-swipe="pager"], .pscr [data-swipe="due"]');
+  const el = scr.querySelector('.tab-body [data-swipe="todo"], .pager [data-swipe="pager"], .pscr [data-swipe="due"], .pscr [data-swipe="hdraft"]');
   if (!el || nudged[el.dataset.swipe]) return;
   nudged[el.dataset.swipe] = true;
   const fg = el.querySelector(':scope > .sw-fg');
@@ -2253,7 +2398,7 @@ function startUndo() {
 }
 
 /* ======================= 手勢引擎（滑鼠與觸控都能拖） ======================= */
-const SW_DIRS = { home: [], todo: ['r', 'l'], mail: ['r', 'l'], facet: ['r', 'l'], pager: ['r', 'l'], due: ['r', 'l'] };
+const SW_DIRS = { home: [], todo: ['r', 'l'], mail: ['r', 'l'], facet: ['r', 'l'], pager: ['r', 'l'], due: ['r', 'l'], hdraft: ['l'] };
 const reducedMotion = () => document.body.classList.contains('rm') || matchMedia('(prefers-reduced-motion: reduce)').matches;
 let flingV = 0;
 function fly(el, dir, then) {
@@ -2298,6 +2443,7 @@ function commit(kind, id, dir, el) {
     return render();
   }
   if (kind === 'pager') return pagerAct(id, dir, el);
+  if (kind === 'hdraft') return fly(el, 'l', () => hdSnooze(id));
 }
 function pagerAct(key, dir, el) {
   const next = () => { S.pager.i++; S.sheet = null; render(); };
@@ -2436,6 +2582,29 @@ scrEl.addEventListener('click', e => {
   const acts = {
     startRec: () => { S.id = S.firstTime ? 'A2' : 'B1'; render(); },
     consent: () => { S.firstTime = false; S.id = 'B1'; render(); },
+    hdStart: () => hdStart(false),
+    hdStartAdhoc: () => hdStart(true),
+    hdBackRec: () => hdBackRec(),
+    hdStop: () => hdStop(),
+    hdResume: () => hdResume(),
+    hdUseInterrupted: () => hdUseInterrupted(),
+    hdExpand: () => hdExpand(d.id),
+    hdLater: () => hdSnooze(d.id),
+    hdUndo: () => hdUndo(),
+    hdOpenPager: () => hdOpenPager(d.id, d.i),
+    hdPagerNext: () => hdPagerNext(),
+    hdPagerLater: () => hdPagerLater(),
+    hdPagerClose: () => hdPagerClose(),
+    hdPagerFinish: () => hdPagerFinish(),
+    hdBrand: () => hdBrand(d.id),
+    hdPickBrand: () => hdPickBrand(d.b),
+    hdCloseSheet: () => hdCloseSheet(),
+    hdShowDraft: () => hdShowDraft(d.id),
+    hdShowRec: () => hdShowRec(),
+    hdRetrySeg: () => hdRetrySeg(),
+    hdSkipSeg: () => hdSkipSeg(),
+    hdNet: () => hdNet(),
+    hdReceipt: () => hdReceiptInfo(),
     extend: () => {},
     stop: () => { S.seg = 0; S.sheet = null; S.id = S.offline ? 'C2' : 'C1'; render(); },
     skip: () => { S.failSeg = false; S.skipped = true; S.seg = 5; S.id = 'C4'; render(); },
@@ -2851,9 +3020,417 @@ const SIMS = [
   ['逐字稿過 30 天', () => { S.sheet = 'E3'; S.id = 'E3'; render(); }, () => S.id === 'E1' || S.id === 'E2'],
   ['換一支手機看', () => { S.sheet = 'E4'; S.id = 'E4'; render(); }, () => S.id.startsWith('E')],
 ];
+/* ======================= 首頁多場草稿（本輪新增：定案甲版；既有狀態不動） =======================
+   問題：首頁一次只顯示一種卡。錄完第一場後「開始錄音」消失，處理完也不回來；
+   錄第二場，第一場的草稿從首頁消失。Tom 一天開好幾場會議。
+   甲 F1–F7：錄音卡固定在草稿清單最上面，每場草稿一張往下排，處理完收掉。
+   今天三場：09:30 晴禾選品、14:00 山霧設計・未選品牌、16:30 泓宇科技。
+   ============================================================================================= */
+const HBRAND = { '晴禾選品': ['晴', 'b2'], '山霧設計': ['山', 'b1'], '泓宇科技': ['泓', 'b3'] };
+const HB = {
+  m1: {
+    id: 'm1', time: '09:30', len: '48 分鐘', brand: '晴禾選品', mono: '晴', bcls: 'b2', title: '門市導入訪談',
+    verdict: '先以兩家旗艦門市導入，商品主檔由我們遠端協助匯入。',
+    items: [
+      { k: '待查', t: '預算由誰核准', m: '原話只說「總部這邊就能簽」，沒說是誰核准。', q: '「總部這邊就能簽」', act: '確認無誤' },
+      { k: '待查', t: '量化目標', m: '原話沒有提到數字。', q: '「如果第一個月兩家店的客單有拉起來，其他六家就會跟」', act: '確認無誤' },
+      { k: '待辦', t: '整理 POS 欄位對照表寄給林經理', m: '12月14日（一）', act: '加入待辦' },
+      { k: '待辦', t: '安排首週遠端協助匯入商品主檔', m: '期限待確認', act: '加入待辦' },
+      { k: '待辦', t: '下週三（12月16日）14:00 對欄位與導入起始日', m: '12月16日（三）', act: '加入待辦' },
+      { k: '信稿', t: '給林經理的信稿', m: '主旨：今天訪談重點與下週三對齊', act: '核對寄出' }
+    ]
+  },
+  m2: {
+    id: 'm2', time: '14:00', len: '31 分鐘', brand: '', mono: '?', bcls: 'dash', title: '品牌合作討論',
+    verdict: '先合作一檔換季活動，費用與檔期下週再談。',
+    items: [
+      { k: '待查', t: '合作費用由誰決定', m: '原話只說「費用再談」，沒說誰拍板。', q: '「費用的部分我們再談」', act: '確認無誤' },
+      { k: '待辦', t: '下週把合作檔期與費用寄給窗口', m: '12月18日（五）', act: '加入待辦' },
+      { k: '待辦', t: '整理換季活動的品項清單', m: '12月21日（一）', act: '加入待辦' },
+      { k: '信稿', t: '給合作窗口的信稿', m: '主旨：換季活動合作初稿', act: '核對寄出' }
+    ]
+  },
+  m3: {
+    id: 'm3', time: '16:30', len: '42 分鐘', brand: '泓宇科技', mono: '泓', bcls: 'b3', title: '季度回顧',
+    verdict: '下一季先守住兩家店的回購率，再談擴點。',
+    items: [
+      { k: '待辦', t: '寄第四季回顧簡報給泓宇', m: '12月15日（二）', act: '加入待辦' },
+      { k: '待辦', t: '下季回購率資料下週三前給', m: '12月23日（三）', act: '加入待辦' },
+      { k: '信稿', t: '給泓宇科技的信稿', m: '主旨：第四季回顧與下季安排', act: '核對寄出' }
+    ]
+  },
+  adhoc: {
+    id: 'adhoc', time: '現在', len: '未命名', brand: '', mono: '?', bcls: 'dash', title: '未排定的會議',
+    verdict: '這場還沒命名，整理好後可以自己改標題。',
+    items: [
+      { k: '待辦', t: '把這場會議補上名稱與品牌', m: '整理好後再做就好', act: '加入待辦' },
+      { k: '待辦', t: '確認這場有沒有要寄的信', m: '沒有就略過', act: '加入待辦' }
+    ]
+  }
+};
+let HS = null;
+let hdSnackTimer = null;
+const hdInGroup = () => !!(S.id && S.id.startsWith('F'));
+const hdN = d => ({
+  p: d.items.filter(i => i.k === '待查').length,
+  t: d.items.filter(i => i.k === '待辦').length,
+  m: d.items.filter(i => i.k === '信稿').length
+});
+const hdActiveDrafts = () => HS ? HS.drafts.filter(d => !HS.snoozed.includes(d.id)) : [];
+const hdMono = d => d.brand
+  ? `<span class="mono m28 ${d.bcls}">${esc(d.mono)}</span>`
+  : '<span class="mono m28 dash" aria-hidden="true">?</span>';
+
+function hsFresh() {
+  return {
+    clock: '08:55', drafts: [], next: null, rec: { mode: 'idle' }, interrupted: null, proc: null,
+    done: [], snoozed: [], expand: new Set(), pager: null, pagerFrom: null, sheet: null, brandFor: null,
+    snack: null, undo: null, line: '', backId: null
+  };
+}
+function hsPreset(id) {
+  clearTimeout(hdSnackTimer);
+  HS = hsFresh();
+  const D = ids => ids.map(i => clone(HB[i]));
+  if (id === 'F1') {
+    HS.clock = '08:55'; HS.next = { id: 'm1', in: '35 分鐘後' };
+    HS.line = '今天三場。第一場 09:30 開始。';
+  } else if (id === 'F2') {
+    HS.clock = '13:50'; HS.drafts = D(['m1']); HS.next = { id: 'm2', in: '10 分鐘後' };
+    HS.line = '下一場 10 分鐘後。09:30 的草稿還在。';
+  } else if (id === 'F3') {
+    HS.clock = '15:20'; HS.drafts = D(['m1', 'm2']);
+    HS.line = '兩場草稿好了。16:30 那場取消，現在沒有會議。';
+  } else if (id === 'F4') {
+    HS.clock = '14:40'; HS.drafts = D(['m1']); HS.next = { id: 'm3', in: '1 小時 50 分後' };
+    HS.proc = { id: 'm2', stage: 'tr', seg: 2 };
+    HS.line = '14:00 那場在轉逐字稿。09:30 的草稿還在。';
+  } else if (id === 'F5') {
+    HS.clock = '16:42'; HS.drafts = D(['m1', 'm2']);
+    HS.rec = { mode: 'rec', id: 'm3', elapsed: '12:40', segs: 2 };
+    HS.line = '正在錄 16:30 泓宇科技。草稿都還在，錄音不會中斷。';
+  } else if (id === 'F6') {
+    HS.clock = '15:25'; HS.drafts = D(['m2']); HS.done = ['m1']; HS.next = { id: 'm3', in: '1 小時 5 分後' };
+    HS.line = '09:30 那場處理完了。16:30 還有下一場。';
+  } else if (id === 'F7') {
+    HS.clock = '15:05'; HS.drafts = D(['m1']);
+    HS.interrupted = { id: 'm2', at: '14:32', saved: '32 分鐘' };
+    HS.line = '14:00 那場錄音中斷了。09:30 的草稿還在。';
+  } else if (id === 'FP') {
+    HS.clock = '15:20'; HS.drafts = D(['m1', 'm2']); HS.pager = { id: 'm1', i: 0 }; HS.pagerFrom = 'F3';
+    HS.line = '09:30 那場有 6 項，一項一項來。';
+  }
+}
+
+/* ---------- 卡片 ---------- */
+function hdRecCard() {
+  const R = HS.rec || { mode: 'idle' };
+  const kick = (cls, text, extra) => `<div class="hd-kick ${cls}"><span class="dot"></span><span>${text}</span>${extra ? `<span style="font-weight:400;color:var(--mut)">· ${extra}</span>` : ''}</div>`;
+  if (R.mode === 'rec') {
+    const m = HB[R.id] || HB.adhoc;
+    return `<div class="dcard next hd-rec">
+      ${kick('rec', '錄音中', `${R.elapsed} · 已存 ${R.segs} 段`)}
+      <h4 class="t-card">${no((m.brand ? m.brand + ' ' : '') + m.title)}</h4>
+      <div class="t-meta">${no('其他草稿不會受影響。停止後才會開始轉逐字稿。')}</div>
+      <div class="acts-row"><button class="pill" data-act="hdStop">${no('停止')}</button><button class="pill rec main" data-act="hdBackRec">${no('回到錄音')}</button></div>
+    </div>`;
+  }
+  if (HS.interrupted) {
+    const it = HS.interrupted, m = HB[it.id];
+    return `<div class="dcard next hd-rec">
+      ${kick('wait', '需要你', '上一場錄音')}
+      <h4 class="t-card">${no('錄音在 ' + it.at + ' 中斷')}</h4>
+      <div class="t-meta">${no(m.time + ' ' + (m.brand || '未選品牌') + ' · ' + m.title)}</div>
+      <div class="t-body">${no('已存好 ' + it.saved + '，不會遺失。')}</div>
+      <div class="acts-row"><button class="pill" data-act="hdUseInterrupted">${no('用這段整理')}</button><button class="pill rec main" data-act="hdResume">${no('接著錄')}</button></div>
+    </div>`;
+  }
+  const nx = HS.next;
+  if (nx) {
+    const m = HB[nx.id];
+    return `<div class="dcard next hd-rec">
+      ${kick('now', '下一場', nx.in)}
+      <h4 class="t-card">${no(m.title)}</h4>
+      <div class="hd-meet">${hdMono(m)}<span class="t-meta">${no((m.brand || '未選品牌') + ' · ' + m.time + ' 開始')}</span></div>
+      <button class="pill rec lg full" data-act="hdStart">${no('開始錄音')}</button>
+      <button class="hd-row" data-act="hdStartAdhoc">${I.wave}<span class="t-row">${no('不在行事曆上？現在錄一場')}</span>${I.right}</button>
+    </div>`;
+  }
+  return `<div class="dcard next hd-rec">
+    ${kick('', '現在沒有排定的會議')}
+    <h4 class="t-card">${no('隨時可以開始錄音')}</h4>
+    <div class="t-meta">${no('不在行事曆上的會議也可以直接錄。')}</div>
+    <button class="pill rec lg full" data-act="hdStart">${no('開始錄音')}</button>
+  </div>`;
+}
+
+function hdDraftCard(d, o) {
+  o = o || {};
+  const n = hdN(d), exp = HS.expand.has(d.id);
+  const cnt = `${n.m ? '1 封信稿 · ' : ''}${n.t} 張待辦卡${n.p ? ` · <b style="color:var(--hl-text);font-weight:700">${n.p} 處待查</b>` : ''}`;
+  const rows = [];
+  if (n.p) rows.push(`<button class="tap-row" data-act="hdOpenPager" data-id="${d.id}" data-i="0"><span class="tap-row-body"><span class="t-row">${no('待查 ' + n.p + ' 處')}</span><span class="t-meta">${no('補一句就好')}</span></span>${I.right}</button>`);
+  if (n.t) rows.push(`<button class="tap-row" data-act="hdOpenPager" data-id="${d.id}" data-i="${n.p}"><span class="tap-row-body"><span class="t-row">${no('待辦 ' + n.t + ' 張')}</span><span class="t-meta">${no('加入後就在待辦清單')}</span></span>${I.right}</button>`);
+  if (n.m) rows.push(`<button class="tap-row" data-act="hdOpenPager" data-id="${d.id}" data-i="${n.p + n.t}"><span class="tap-row-body"><span class="t-row">${no('信稿 1 封')}</span><span class="t-meta">${no('核對後才寄出')}</span></span>${I.right}</button>`);
+  if (!d.brand) rows.push(`<button class="tap-row" data-act="hdBrand" data-id="${d.id}"><span class="tap-row-body"><span class="t-row">${no('選品牌')}</span><span class="t-meta">${no('選了之後，這張卡更好認')}</span></span>${I.right}</button>`);
+  return `<div class="sw r24 hd-card" data-swipe="hdraft" data-id="${d.id}" data-fk="hd-${d.id}" aria-roledescription="草稿卡">
+    <div class="sw-tray single"><button class="tr-l" data-act="tray" data-kind="hdraft" data-id="${d.id}" data-dir="l" tabindex="-1">${no('稍後')}<small>${no('今天 17:00')}</small></button></div>
+    <div class="sw-fg"><div class="dcard ${o.front ? 'next' : 'flat'}">
+      ${o.more ? `<div class="hd-more"><span class="t-micro">${no('還有 ' + o.more + ' 張')}</span></div>` : ''}
+      <button class="tap-body" data-act="hdExpand" data-id="${d.id}" aria-expanded="${exp}">
+        <span class="dcard-head">${hdMono(d)}<span class="t-meta" style="color:var(--ink);font-weight:500">${esc(d.brand || '未選品牌')}</span></span>
+        <span class="hd-meet"><span class="hd-time tnum">${d.time}</span><span class="t-meta">${no(d.title + ' · ' + d.len)}</span></span>
+        <span class="t-card">${no('會後草稿好了')}</span>
+        <span class="t-body">${no(d.verdict)}</span>
+        <span class="t-meta tnum">${cnt}</span>
+      </button>
+      ${exp ? `<div class="in-exp">${rows.join('')}</div>` : ''}
+      <div class="acts-row hd-acts"><button class="pill" data-act="hdLater" data-id="${d.id}">${no('稍後')}</button><button class="pill lg ${o.solid ? 'ink' : ''} main" data-act="hdOpenPager" data-id="${d.id}">${no('逐項處理（' + d.items.length + ' 項）')}</button></div>
+    </div></div></div>`;
+}
+
+function hdProcCard() {
+  const p = HS.proc, d = HB[p.id];
+  const fail = p.stage === 'fail', sum = p.stage === 'sum', off = S.offline;
+  const total = 5, seg = p.seg || 2;
+  const cells = Array.from({ length: total }, (_, i) => `<i class="${i < seg ? 'ok' : i === seg ? 'now' : ''}"></i>`).join('');
+  const head = fail ? '有一段轉不出來' : sum ? '逐字稿好了，正在整理' : '正在轉逐字稿';
+  const note = off ? '現在沒有網路，等連上網路會自動接著做。' : fail ? '其他段落都好了，這段重試一次就好。' : '可以先離開，好了會出現在這裡。';
+  const acts = off
+    ? `<div class="acts-row"><button class="pill" data-act="hdNet">${no('開啟網路設定')}</button></div>`
+    : fail ? `<div class="acts-row"><button class="pill" data-act="hdSkipSeg">${no('略過這段')}</button><button class="pill" data-act="hdRetrySeg">${no('重試這段')}</button></div>` : '';
+  return `<div class="hd-proc">
+    <div class="hd-proc-head">${missySvg(40, fail ? 'FIX' : 'THINK')}<div class="grow">
+      <div class="t-lbl">${no(d.time + ' ' + (d.brand || '未選品牌') + ' · ' + d.title)}</div>
+      <div class="t-row">${no(head)}</div>
+      <div class="t-meta tnum">${sum ? no('整理這一步不用你等') : no('第 ' + Math.min(seg + 1, total) + '／' + total + ' 段')}</div>
+    </div></div>
+    ${sum ? '' : `<div class="seg-track" aria-hidden="true">${cells}</div>`}
+    <div class="t-meta">${no(note)}</div>${acts}</div>`;
+}
+
+const hdSnoozeLine = () => (HS && HS.snoozed.length)
+  ? `<div class="hd-empty">${no(HS.snoozed.length + ' 張草稿在稍後，今天 17:00 再出現。')}</div>` : '';
+
+function hdReceipts() {
+  return (HS ? HS.done : []).map(id => {
+    const d = HB[id];
+    return `<div class="hd-receipt"><button data-act="hdReceipt" data-id="${id}">${I.check.replace('class="i ', 'class="i i14 ')}<span>${no(d.time + ' ' + (d.brand || '未選品牌') + ' · 已處理，卡片收掉了')}</span></button></div>`;
+  }).join('');
+}
+
+function hdBrandSheet() {
+  if (!HS || HS.sheet !== 'brand') return '';
+  const d = HS.drafts.find(x => x.id === HS.brandFor);
+  return `<div class="sheet-scrim" data-act="hdCloseSheet"></div>
+   <div class="missy-sheet sheet-in" role="dialog" aria-label="選品牌">
+    <div class="sheet-handle"></div>
+    <div class="sheet-head"><h4>${no('這場是哪個品牌？')}</h4><button class="ib" data-act="hdCloseSheet" aria-label="關閉">${I.close}</button></div>
+    <div class="sheet-body">
+      <div class="t-meta">${no('選好之後會顯示品牌字標。沒選也能用時間和會議名分得出來。')}</div>
+      ${Object.keys(HBRAND).map(name => `<button class="hd-opt" data-act="hdPickBrand" data-b="${name}"><span class="mono m28 ${HBRAND[name][1]}">${HBRAND[name][0]}</span><span class="grow"><span class="t-row">${name}</span></span>${d && d.brand === name ? I.check : ''}</button>`).join('')}
+      <div class="acts-row"><button class="pill" data-act="hdCloseSheet">${no('先不選')}</button></div>
+    </div>
+   </div>`;
+}
+
+function hdSnackHTML() {
+  if (!HS || !HS.snack || HS.sheet) return '';
+  return `<div class="snack-wrap"><div class="snack"><span>${no(HS.snack)}</span>${HS.undo ? `<button class="pill" data-act="hdUndo">${no('復原')}</button>` : ''}</div></div>`;
+}
+
+/* ---------- 兩個首頁 ---------- */
+function homePinScreen() {
+  const ds = hdActiveDrafts();
+  const empty = HS.snoozed.length ? '草稿都先收起來了。' : '今天還沒有草稿。散會後會出現在這裡。';
+  return `<div class="sky-bg"></div><div class="ghost-word" aria-hidden="true">${ds.length || '✓'}</div>${sbar()}
+    <header class="topbar"><h3 class="topbar-title">下一步</h3><div class="topbar-right">${recChip()}<button class="ib" aria-label="行事曆">${I.cal}</button><button class="ib" aria-label="設定">${I.tune}</button></div></header>
+    <div class="pscr">
+      <div class="one-liner"><span class="missy-dot"></span><span class="t-row" style="font-weight:400">${no(HS.line)}</span></div>
+      ${hdRecCard()}
+      ${HS.proc ? `<div class="hd-sec"><span class="t-lbl">${no('正在處理')}</span><span class="t-micro">${no('不用等')}</span></div>${hdProcCard()}` : ''}
+      <div class="hd-sec"><span class="t-lbl">${no('今天的草稿')}${ds.length ? ` <span class="tnum">（${ds.length}）</span>` : ''}</span>${ds.length ? `<span class="t-micro">${no('處理完就收掉')}</span>` : ''}</div>
+      ${hdReceipts()}
+      ${ds.length ? `<div class="hd-list">${ds.map(d => hdDraftCard(d, { solid: false })).join('')}</div>` : `<div class="hd-empty">${no(empty)}</div>`}
+      ${hdSnoozeLine()}
+    </div>${bnav()}${hdBrandSheet()}${hdSnackHTML()}`;
+}
+
+function hdPagerScreen() {
+  const P = HS.pager || { id: 'm1', i: 0 };
+  const d = HS.drafts.find(x => x.id === P.id) || clone(HB[P.id]);
+  const items = d.items, done = P.i >= items.length;
+  const it = items[Math.min(P.i, items.length - 1)];
+  const segs = `<div class="pager-segs" aria-hidden="true">${items.map((_, k) => `<i class="${k <= P.i ? 'lit' : ''}"></i>`).join('')}</div>`;
+  const card = done
+    ? `<div class="pcard rise" style="text-align:center;justify-items:center">${missySvg(64, 'DONE')}<div class="t-sec">${no('這場都處理好了')}</div><div class="t-meta">${no(d.time + ' ' + (d.brand || '未選品牌') + ' · ' + items.length + ' 項都處理完了。')}</div><button class="pill ink" data-act="hdPagerFinish">${no('回首頁')}</button></div>`
+    : `<div class="pcard rise"><div class="t-micro">${esc(it.k)}</div><div class="t-card">${no(it.t)}</div><div class="t-meta">${no(it.m || '')}</div>
+      ${it.q ? `<div class="in-exp" style="padding:12px;background:var(--pen-tint)"><div class="quote">${no(it.q)}</div></div>` : ''}
+      <div class="hd-pager-note">${I.bulb}<div class="t-meta" style="color:var(--ink)">${no(it.k === '待查' ? '只有這段沒把握，確認或改一句就好。' : it.k === '信稿' ? '寄出前會再給你核對一次，示意稿不會真的寄。' : '加入後會出現在待辦清單。')}</div></div>
+      <div class="acts-row"><button class="pill" data-act="hdPagerLater">${no('稍後')}</button><button class="pill ink main" data-act="hdPagerNext">${no(it.act)}</button></div></div>`;
+  return `<div class="pager" role="dialog" aria-label="逐項處理">${sbar()}
+    <header class="topbar sub"><h3 class="topbar-title">${no('逐項處理')}</h3><div class="topbar-right"><span class="t-lbl tnum" style="padding-right:4px">${done ? no('完成') : no('第 ' + (P.i + 1) + '／' + items.length + ' 件')}</span><button class="ib" data-act="hdPagerClose" aria-label="關閉">${I.close}</button></div></header>
+    ${segs}
+    <div class="pager-body">
+      <div class="hd-meet" style="margin-bottom:8px"><span class="hd-time tnum">${d.time}</span><span class="t-meta">${no((d.brand || '未選品牌') + ' · ' + d.title)}</span></div>
+      ${card}
+      <div class="t-micro" style="margin-top:16px">${no('示意稿：加入待辦與寄出都不會真的送出。')}</div>
+    </div>${hdSnackHTML()}</div>`;
+}
+
+/* ---------- 動作 ---------- */
+function hdNotify(msg, undo, ms) {
+  HS.snack = msg; HS.undo = undo || null;
+  clearTimeout(hdSnackTimer);
+  if (!SHOT) hdSnackTimer = setTimeout(() => { if (!HS) return; HS.snack = null; HS.undo = null; render(); }, ms || (undo ? 4000 : 2400));
+}
+function hdStart(adhoc) {
+  if (!HS || HS.rec.mode === 'rec') return;
+  if (HS.interrupted) {
+    HS.slot = 'rec';
+    hdNotify('上一場還沒處理，先接著錄或用這段整理。', null, 2600);
+    return render();
+  }
+  const id = adhoc ? 'adhoc' : (HS.next ? HS.next.id : 'adhoc');
+  HS.rec = { mode: 'rec', id, elapsed: '00:04', segs: 1 };
+  HS.interrupted = null; HS.next = null; HS.backId = S.id;
+  hdNotify('開始錄音。草稿都還在，停止後才會開始轉。', null, 2600);
+  render();
+}
+function hdStartAdhoc() { hdStart(true); }
+function hdBackRec() { if (!HS) return; HS.backId = S.id; S.id = 'B1'; render(); }
+function hdStop() {
+  if (!HS || HS.rec.mode !== 'rec') return;
+  const id = HS.rec.id;
+  HS.rec = { mode: 'idle' }; HS.proc = { id, stage: 'tr', seg: 2 };
+  hdNotify('已停止。開始轉逐字稿，好了會出現在這裡。', null, 2600);
+  render();
+}
+function hdResume() {
+  if (!HS || !HS.interrupted) return;
+  const id = HS.interrupted.id;
+  HS.rec = { mode: 'rec', id, elapsed: '00:06', segs: 3 };
+  HS.interrupted = null;
+  hdNotify('接著錄。中斷前的 32 分鐘都還在。', null, 2600);
+  render();
+}
+function hdUseInterrupted() {
+  if (!HS || !HS.interrupted) return;
+  const id = HS.interrupted.id;
+  HS.proc = { id, stage: 'tr', seg: 3 }; HS.interrupted = null;
+  hdNotify('用中斷前的 32 分鐘開始整理。', null, 2600);
+  render();
+}
+function hdExpand(id) {
+  if (!HS) return;
+  HS.expand.has(id) ? HS.expand.delete(id) : HS.expand.add(id);
+  render();
+}
+function hdSnooze(id) {
+  if (!HS || !id) return;
+  if (!HS.snoozed.includes(id)) HS.snoozed.push(id);
+  const undo = { kind: 'hdLater', id };
+  hdNotify('已稍後 · 今天 17:00 再出現', undo);
+  render();
+}
+function hdUndo() {
+  if (!HS || !HS.undo) return;
+  clearTimeout(hdSnackTimer);
+  const u = HS.undo;
+  HS.snoozed = HS.snoozed.filter(x => x !== u.id);
+  HS.snack = null; HS.undo = null;
+  render();
+}
+function hdOpenPager(id, i) {
+  if (!HS) return;
+  HS.pager = { id, i: Math.max(0, +i || 0) };
+  HS.pagerFrom = S.id; HS.sheet = null; HS.expand.delete(id);
+  S.id = 'FP'; render();
+}
+function hdPagerNext() {
+  if (!HS || !HS.pager) return;
+  const d = HS.drafts.find(x => x.id === HS.pager.id) || HB[HS.pager.id];
+  HS.pager.i = Math.min(HS.pager.i + 1, d.items.length);
+  render();
+}
+function hdPagerLater() {
+  if (!HS || !HS.pager) return;
+  const d = HS.drafts.find(x => x.id === HS.pager.id) || HB[HS.pager.id];
+  HS.pager.i = Math.min(HS.pager.i + 1, d.items.length);
+  hdNotify('已稍後 · 今天 17:00', null, 2000);
+  render();
+}
+function hdPagerClose() {
+  if (!HS) return;
+  const back = HS.pagerFrom || 'F3';
+  HS.pager = null; S.id = back; render();
+}
+function hdPagerFinish() {
+  if (!HS || !HS.pager) return;
+  const id = HS.pager.id, d = HB[id];
+  HS.drafts = HS.drafts.filter(x => x.id !== id);
+  if (!HS.done.includes(id)) HS.done.push(id);
+  HS.pager = null; HS.expand.delete(id); HS.rec = { mode: 'idle' }; HS.interrupted = null;
+  HS.line = d.time + ' ' + (d.brand || '未選品牌') + '那場處理完了。' + (HS.next ? HB[HS.next.id].time + ' 還有下一場。' : '要錄音隨時可以。');
+  S.id = 'F6';
+  hdNotify('已收掉 ' + d.time + ' 的草稿', null, 2600);
+  render();
+}
+function hdBrand(id) { if (!HS) return; HS.brandFor = id; HS.sheet = 'brand'; render(); }
+function hdPickBrand(name) {
+  if (!HS) return;
+  const d = HS.drafts.find(x => x.id === HS.brandFor);
+  if (d) {
+    const b = HBRAND[name];
+    d.brand = name; d.mono = b[0]; d.bcls = b[1];
+    hdNotify('已選 ' + name, null, 2000);
+  }
+  HS.sheet = null; render();
+}
+function hdCloseSheet() { if (!HS) return; HS.sheet = null; render(); }
+
+function hdRetrySeg() {
+  if (!HS || !HS.proc) return;
+  if (S.offline) { hdNotify('先連上網路，重試才有用。', null, 2200); return render(); }
+  HS.proc.stage = 'tr'; render();
+}
+function hdSkipSeg() {
+  if (!HS || !HS.proc) return;
+  HS.proc.stage = 'sum'; render();
+}
+function hdNet() { hdNotify('到系統設定開啟網路', null, 2200); render(); }
+function hdReceiptInfo() { hdNotify('這張卡已經收掉了，只留這一列。', null, 2200); render(); }
+function hdProcDone() {
+  if (!HS || !HS.proc) return;
+  const id = HS.proc.id;
+  if (!HS.drafts.some(d => d.id === id)) HS.drafts.push(clone(HB[id]));
+  HS.proc = null;
+  hdNotify(HB[id].time + ' ' + (HB[id].brand || '未選品牌') + ' 的草稿好了', null, 2600);
+  render();
+}
+function hdBadge() {
+  if (!HS) return '';
+  const bits = [];
+  if (HS.rec && HS.rec.mode === 'rec') bits.push('畫面目前：錄音中');
+  if (HS.interrupted) bits.push('上一場錄音中斷');
+  if (HS.proc) bits.push(HS.proc.stage === 'sum' ? '有一場在整理' : HS.proc.stage === 'fail' ? '有一段轉不出來' : '有一場在轉逐字稿');
+  if (HS.pager) bits.push('逐項處理第 ' + (HS.pager.i + 1) + ' 件');
+  return bits.length ? ` <span class="tbd">${esc(bits.join(' · '))}</span>` : '';
+}
+
+/* 只在本輪新增的狀態出現的模擬事件（手機外，非 App 畫面） */
+SIMS.push(
+  ['轉好了，開始整理', () => { HS.proc.stage = 'sum'; render(); }, () => hdInGroup() && HS && HS.proc && HS.proc.stage === 'tr' && !S.offline],
+  ['整理好了，草稿出現', () => { hdProcDone(); }, () => hdInGroup() && HS && HS.proc && HS.proc.stage === 'sum' && !S.offline],
+  ['某一段轉不出來', () => { HS.proc.stage = 'fail'; render(); }, () => hdInGroup() && HS && HS.proc && HS.proc.stage === 'tr'],
+  ['把最上面那張草稿拿去逐項處理', () => { const d = hdActiveDrafts()[0]; if (d) hdOpenPager(d.id, 0); }, () => hdInGroup() && HS && !HS.pager && hdActiveDrafts().length > 0],
+  ['停止錄音，開始轉逐字稿', () => { hdStop(); }, () => hdInGroup() && HS && HS.rec.mode === 'rec'],
+  ['回到首頁（錄音中）', () => { S.id = HS.backId || 'F5'; render(); }, () => S.id === 'B1' && HS && HS.rec.mode === 'rec']
+);
+
 function paintSide() {
   const st = STATES.find(s => s.id === S.id) || STATES[0];
-  document.getElementById('curState').innerHTML = `<div class="t-lbl" style="font-size:12px">${G[st.g]} · ${st.id}</div><b>${st.name}</b>${S.holdNext ? ' <span class="tbd">已設定：下次寄送結果無法確認</span>' : ''}
+  document.getElementById('curState').innerHTML = `<div class="t-lbl" style="font-size:12px">${G[st.g]} · ${st.id}</div><b>${st.name}</b>${hdInGroup() ? hdBadge() : ''}${S.holdNext ? ' <span class="tbd">已設定：下次寄送結果無法確認</span>' : ''}
     <dl><dt>何時進入</dt><dd>${st.enter}</dd><dt>何時離開</dt><dd>${st.exit}</dd><dt>畫面顯示</dt><dd>${st.shows}</dd><dt>需要資料</dt><dd>${st.data}</dd></dl>`;
   document.getElementById('flowRail').innerHTML = STEPS.map((s, i) => `<span class="${i === st.step || (st.step === 3 && i === 2) ? 'on' : ''}">${i + 1}. ${s}</span>`).join('');
   const avail = SIMS.filter(s => { try { return s[2](); } catch (_) { return false; } });
@@ -2920,6 +3497,25 @@ PRINCIPLES.push(
   { g: '本輪新增：期限提醒', t: '差異審查', d: 'AI 改動作提案、支持逐塊採納', s: 'new', w: '改期限成功後明寫「Missy 讀成 12月23日（三）」與「12月23日早上再提醒你一次」；看不懂時也不猜（N7、N8）。' },
   { g: '本輪新增：期限提醒', t: '信任校準', d: '讓信任匹配 AI 真實能力不盲信', s: 'new', w: '鎖定畫面通知只放動作與主題，不放人名、公司名與金額；完整標題與原話點進來才看到（N1、N2、N3）。' },
   { g: '本輪新增：期限提醒', t: '動態字號', d: '隨系統字型縮放無損排版', s: 'new', w: '412px × 100%／130% 全部新狀態實測；一列按鈕在 130% 仍放得下；首頁清單拿掉灰色骨架，內容可捲動、不裁切（N0～N13）。' },
+);
+/* 本輪新增：首頁多場草稿（定案甲版，只列這次新增或改動的條目）。 */
+PRINCIPLES.push(
+  { g: '本輪新增：首頁多場草稿', t: '自解釋介面／意符', d: '', s: 'new', w: '甲版錄音卡永遠在最上面，紅色「開始錄音」就是唯一實心；草稿卡用外框 48dp「逐項處理」；第一次看到草稿卡會輕推 40px 露出「稍後 · 今天 17:00」（F2）。' },
+  { g: '本輪新增：首頁多場草稿', t: '識別優於回憶', d: '', s: 'new', w: '多場並排時每張草稿都帶會議時間與會議名（09:30 門市導入訪談／14:00 品牌合作討論），未選品牌也有虛線 ? 與「未選品牌」，不用記哪張是哪場（F3）；首頁一句話寫出下一場剩多久（F2）。' },
+  { g: '本輪新增：首頁多場草稿', t: '一個主角與清楚的下一步', d: '', s: 'new', w: '每個狀態只有一顆實心：甲版永遠是錄音（錄音中＝回到錄音、中斷＝接著錄）；草稿卡的「稍後」與「逐項處理」收成一排，130% 字級仍不換行（F2、F5）。' },
+  { g: '本輪新增：首頁多場草稿', t: '系統狀態可見性', d: '', s: 'new', w: '錄音中寫 12:40 與已存 2 段；轉逐字稿寫第 2／5 段與 5 格進度；稍後寫出今天 17:00 再出現；處理完一張留一列「已處理，卡片收掉了」（F4、F5、F6）。' },
+  { g: '本輪新增：首頁多場草稿', t: '防呆設計', d: '', s: 'new', w: '錄音中沒有第二顆開始錄音，只能停止或回到錄音；中斷時只能接著錄或用這段整理；轉寫失敗只給重試與略過，離線時重試會先說「先連上網路」（F5、F7、F4）。' },
+  { g: '本輪新增：首頁多場草稿', t: '輕鬆復原', d: '', s: 'new', w: '「稍後」與左滑先執行，底部 4 秒復原；復原會把卡片放回原位，不會一滑就消失（F2）。' },
+  { g: '本輪新增：首頁多場草稿', t: '手勢消歧／滯回機制', d: '', s: 'new', w: '沿用同一套手勢引擎：8px 才取消點擊、10px 且橫向為主才拖、拖過 40% 進入鬆手就執行、退回 34% 才取消；草稿卡只允許左滑，右滑會彈回（DESIGN §5.2 不做整組同意）。' },
+  { g: '本輪新增：首頁多場草稿', t: '物件恆常性／FLIP', d: '', s: 'new', w: '甲版處理完一張時，收據留在原位、其餘卡片用 320ms FLIP 補位（F6）。' },
+  { g: '本輪新增：首頁多場草稿', t: '本地優先／離線優先', d: '斷網照常編輯、連網同步', s: 'new', w: '錄音中不上傳；轉寫失敗與離線都保留已存好的聲音與逐字稿，畫面寫「等網路會自動接著做」；首頁在任何狀態都能看到草稿，不因沒網路消失（F4）。' },
+  { g: '本輪新增：首頁多場草稿', t: '認知卸載', d: '用介面替人腦記住訊息', s: 'new', w: '甲版把今天所有待處理草稿攤在同一頁；稍後寫回來時間，轉寫寫段數，不用記剛剛錄到第幾段（F3）。' },
+  { g: '本輪新增：首頁多場草稿', t: '雅各定律／自然映射', d: '', s: 'new', w: '左滑＝稍後（DESIGN §1.2），往左推走的就是「先不要處理」；卡片往下排就是往下處理。' },
+  { g: '本輪新增：首頁多場草稿', t: '非純色編碼', d: '', s: 'new', w: '錄音中／待錄／需要你／已處理／未選品牌都有文字，不只靠紅點或顏色；未選品牌除虛線 ? 還有「未選品牌」四個字（F1、F7）。' },
+  { g: '本輪新增：首頁多場草稿', t: '最小觸控目標／動態字號', d: '', s: 'new', w: '所有按鈕 48dp（膠囊用 ::after 擴熱區）；412px × 100% 與 130% 實測零橫向溢出，草稿卡按鈕一排在 130% 仍不換行（F2、F3）。' },
+  { g: '本輪新增：首頁多場草稿', t: '冷靜技術', d: '留在外圍注意力、不綁架用戶', s: 'new', w: '首頁不跳通知、不倒數；下一場只寫「10 分鐘後」，不催促（F2、F5）。' },
+  { g: '本輪新增：首頁多場草稿', t: '整組滑動的邊界', d: 'DESIGN §5.2：合併卡外層無整組滑動／整組同意', s: 'new', w: '草稿卡左滑只做「稍後」這一件事，沒有同意或處理任何一項，且與按鈕同義；右滑不提供。這是本輪唯一與既有手勢對照表不同的地方，理由寫在側欄面板，若 Tom 不認可直接拿掉左滑，按鈕仍在。' },
+  { g: '本輪新增：首頁多場草稿', t: '未做到', d: '', s: 'part', w: '不是真的上傳、轉寫、寄信；品牌只有三個示意選項；草稿數量大於 3 張時的收納（例如「還有 N 張」的門檻）還沒定。' }
 );
 function buildPrinciples() {
   const L = { ok: '做到', fix: '本輪補強', new: '本輪新增', part: '部分做到', na: '不適用' };

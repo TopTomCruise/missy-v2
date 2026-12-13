@@ -150,6 +150,14 @@ class T1CatalogRenderTest {
         T1StateId.E2 -> "原音已在"
         T1StateId.E3 -> "這段原話已在"
         T1StateId.E4 -> "原始音檔僅存於原錄音裝置"
+        T1StateId.F1 -> "開始錄音"
+        T1StateId.F2 -> "先以兩家旗艦門市導入"
+        T1StateId.F3 -> "先合作一檔換季活動"
+        T1StateId.F4 -> "正在轉逐字稿"
+        T1StateId.F5 -> "正在錄音"
+        T1StateId.F6 -> "還有 1 封信稿沒寄"
+        T1StateId.F7 -> "錄音在 14:32 中斷"
+        T1StateId.FP -> "第 1／6 件"
     }
 
     private fun markerMatcher(marker: String): SemanticsMatcher =
@@ -395,6 +403,30 @@ class T1CatalogRenderTest {
 
     @Test
     fun e4() = render(T1StateId.E4)
+
+    @Test
+    fun f1() = render(T1StateId.F1)
+
+    @Test
+    fun f2() = render(T1StateId.F2)
+
+    @Test
+    fun f3() = render(T1StateId.F3)
+
+    @Test
+    fun f4() = render(T1StateId.F4)
+
+    @Test
+    fun f5() = render(T1StateId.F5)
+
+    @Test
+    fun f6() = render(T1StateId.F6)
+
+    @Test
+    fun f7() = render(T1StateId.F7)
+
+    @Test
+    fun fp() = render(T1StateId.FP)
 
     @Test
     fun d5QuickRepliesKeepOneLineAt130() {

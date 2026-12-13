@@ -91,4 +91,39 @@ class T1ScreenshotTest {
         }
         println("T1 screenshots: ${out.absolutePath}")
     }
+
+    @Test
+    fun captureHomeStackStates() {
+        compose.setContent {
+            val density = LocalDensity.current
+            CompositionLocalProvider(LocalDensity provides Density(density.density, scale.floatValue)) {
+                key(current.value, scale.floatValue) { T1CatalogApp(current.value) }
+            }
+        }
+        val out = File("build/reports/t1-home-stack").apply { mkdirs() }
+        val ids = listOf(
+            T1StateId.F1,
+            T1StateId.F2,
+            T1StateId.F3,
+            T1StateId.F4,
+            T1StateId.F5,
+            T1StateId.F6,
+            T1StateId.F7,
+            T1StateId.FP,
+        )
+        ids.forEach { id ->
+            listOf(1f, 1.3f).forEach { fontScale ->
+                scale.floatValue = fontScale
+                current.value = id
+                compose.waitForIdle()
+                val view = compose.activity.window.decorView
+                assertTrue("${id.name} 畫面還沒有尺寸", view.width > 0 && view.height > 0)
+                val bitmap = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
+                compose.runOnUiThread { view.draw(Canvas(bitmap)) }
+                val file = File(out, "t1-${id.name}-${(fontScale * 100).toInt()}.png")
+                file.outputStream().use { stream -> bitmap.compress(Bitmap.CompressFormat.PNG, 100, stream) }
+            }
+        }
+        println("T1 home stack screenshots: ${out.absolutePath}")
+    }
 }
