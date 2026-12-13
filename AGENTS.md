@@ -15,7 +15,7 @@
 4. **Environment & Secrets Safety**：預設僅操作 `local` 模擬環境；未獲 Tom 當次明確授權，嚴禁部署正式環境、觸碰真實客戶資料或提交任何金鑰／PII。
 5. **分工（Tom 定，不開 fast）**：
    - Andrj：統籌、示意稿審查、合併。
-   - Codex `gpt-6.2-sol` high：所有程式審查，過了才合併。
+   - Codex `gpt-6.3-astra` medium：所有程式審查，過了才合併。
    - `deepseek-v4.1-flash` max：opencode2 做示意稿與畫面，Pi 做其餘程式與真模型驗收。
-   - Antigravity Neon：medium 驗模擬器（備援 `gpt-6.1-terra`），high 做安全審查、模型評測、部署（與 Sol 互為備援）。
+   - Antigravity Neon：medium 驗模擬器（備援 `gpt-6.1-terra`），high 做安全審查、模型評測、部署（與 Astra 互為備援）。
    - Tom：選示意稿、實機、重大決定。
