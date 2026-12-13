@@ -157,11 +157,12 @@ class MutationSyncStateTest {
         assertTrue(retried != rejectedId)
         assertNull(vault.mutation(rejectedId))
         assertEquals(MutationStatus.PENDING, vault.mutation(retried)!!.status)
-        // 以伺服器知道的版本為基礎，不是被拒絕當時先樂觀推進的版本。
-        assertEquals(2, vault.mutation(retried)!!.baseRevision)
+        // 佇列不存預測版號：送出時才填目前已確認的版本。
+        assertEquals(0, vault.mutation(retried)!!.baseRevision)
 
         val result = sender.flush()
         assertEquals(1, result.sent)
+        assertEquals(2, cloud.attempts.last().baseRevision)
         assertEquals("被拒絕的內容", cloud.facts[PENDING_ID])
         assertEquals(MutationSyncState.SYNCED, MutationSync.of(vault.mutations()).state)
     }
@@ -176,10 +177,11 @@ class MutationSyncStateTest {
         val newer = editor.answerPending(PENDING_ID, PendingAnswerKind.PENDING_ANSWER_KIND_TEXT, "第二版內容")!!
         // 同一個意圖的新編輯取代過期的拒絕，使用者不必再處理那一筆。
         assertNull(vault.mutation(rejectedId))
-        assertEquals(2, vault.mutation(newer)!!.baseRevision)
+        assertEquals(0, vault.mutation(newer)!!.baseRevision)
 
         val result = sender.flush()
         assertEquals(1, result.sent)
+        assertEquals(2, cloud.attempts.last().baseRevision)
         assertEquals("第二版內容", cloud.facts[PENDING_ID])
         assertEquals(MutationSyncState.SYNCED, MutationSync.of(vault.mutations()).state)
     }
@@ -202,10 +204,11 @@ class MutationSyncStateTest {
     fun `同一題離線改兩次，最後一次的內容送達雲端`() = runBlocking {
         val first = editor.answerPending(PENDING_ID, PendingAnswerKind.PENDING_ANSWER_KIND_TEXT, "第一版")!!
         val second = editor.answerPending(PENDING_ID, PendingAnswerKind.PENDING_ANSWER_KIND_TEXT, "第二版")!!
-        assertEquals(2, vault.mutation(first)!!.baseRevision)
-        assertEquals(3, vault.mutation(second)!!.baseRevision)
+        assertEquals(0, vault.mutation(first)!!.baseRevision)
+        assertEquals(0, vault.mutation(second)!!.baseRevision)
 
         assertEquals(2, sender.flush().sent)
+        assertEquals(listOf(2L, 3L), cloud.attempts.map { it.baseRevision })
         assertEquals("第二版", cloud.facts[PENDING_ID])
         assertEquals(4, cloud.pendingRevision)
     }
@@ -378,6 +381,22 @@ class MutationSyncStateTest {
         val waiting = MutationSync.of(vault.mutationsForEntity(TODO_ID))
         assertEquals(MutationSyncState.WAITING, waiting.state)
         assertEquals("下週一前", waiting.replyText)
+    }
+
+    @Test
+    fun `被拒絕的改期原文，不會被後來的稍後成功清掉`() = runBlocking {
+        cloud.rejectNext = true
+        editor.todoAction(TODO_ID, TodoActionKind.TODO_ACTION_KIND_REPLY, replyText = "這週五前")
+        sender.flush()
+        assertEquals(MutationSyncState.REJECTED, MutationSync.of(vault.mutationsForEntity(TODO_ID)).state)
+        assertEquals("這週五前", MutationSync.of(vault.mutationsForEntity(TODO_ID)).replyText)
+
+        // 稍後是另一個意圖；它成功送達只代表狀態同步，不取代還沒處理的期限回覆。
+        clock.now += 1_000
+        editor.todoAction(TODO_ID, TodoActionKind.TODO_ACTION_KIND_SNOOZE, clock.now + 60_000)
+        clock.now += 5_000
+        assertEquals(1, sender.flush().sent)
+        assertEquals("這週五前", MutationSync.of(vault.mutationsForEntity(TODO_ID)).replyText)
     }
 
     @Test

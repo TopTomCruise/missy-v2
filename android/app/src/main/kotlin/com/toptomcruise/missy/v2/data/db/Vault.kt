@@ -15,6 +15,7 @@ import com.toptomcruise.missy.v2.Suggestion
 import com.toptomcruise.missy.v2.RememberedTerm
 import com.toptomcruise.missy.v2.TodoCard
 import com.toptomcruise.missy.v2.data.draft.MutationKind
+import com.toptomcruise.missy.v2.data.draft.MutationRejection
 import com.toptomcruise.missy.v2.data.draft.MutationStatus
 import com.toptomcruise.missy.v2.data.draft.PendingMutation
 import com.toptomcruise.missy.v2.data.draft.toEpochMs
@@ -543,6 +544,13 @@ class Vault(
 
     fun mutations(): List<PendingMutation> = q.selectMutations().executeAsList().map { it.toDomain() }
 
+    /** 同一個同步實體的變更：信稿、附件與對它的建議決定算同一組，嚴格照寫入順序。 */
+    fun mutationsForSyncEntity(entityId: String): List<PendingMutation> =
+        mutations().filter { syncEntityId(it) == entityId }
+
+    fun syncEntityId(row: PendingMutation): String =
+        if (row.kind == MutationKind.SUGGESTION_DECISION) suggestion(row.entityId)?.letterId ?: row.entityId else row.entityId
+
     /** 同一個實體上的所有變更（含等待中與被拒絕）；重送與放棄都要看整組。 */
     fun mutationsForEntity(entityId: String): List<PendingMutation> =
         q.selectMutationsForEntity(entityId).executeAsList().map { it.toDomain() }
@@ -553,15 +561,43 @@ class Vault(
         q.deleteMutation(id)
     }
 
-    /** 同一個意圖有了更新的變更：[rows] 裡較舊、被拒絕的就不用再處理。 */
-    fun deleteSupersededRejections(rows: List<PendingMutation>, kind: MutationKind, field: String) {
+    /** 同一個實體、同一個意圖有了更新的變更：[rows] 裡較舊、被拒絕的就不用再處理。
+     *  版本衝突是「這個實體停住」的記號，只能由使用者重試或放棄清掉，不能被下一次編輯默默取代。 */
+    fun deleteSupersededRejections(entityId: String, rows: List<PendingMutation>, kind: MutationKind, field: String) {
         for (row in rows) {
-            if (row.kind == kind && row.field == field && row.status == MutationStatus.REJECTED) deleteMutation(row.clientMutationId)
+            if (row.entityId == entityId && row.kind == kind && row.field == field &&
+                row.status == MutationStatus.REJECTED && row.lastError != MutationRejection.CODE_CONFLICT
+            ) {
+                deleteMutation(row.clientMutationId)
+            }
         }
     }
 
     fun noteMutationAttempt(id: String, attempts: Int, error: String?) {
         q.noteMutationAttempt(attempts.toLong(), error, id)
+    }
+
+    /** 重試：同一個 rowid 換新 id，內容與 preimage 不動，所以附件不會少。 */
+    fun retryMutation(oldId: String, newId: String, notBefore: Long) {
+        q.retryMutation(
+            new_id = newId,
+            not_before = notBefore,
+            status = MutationStatus.PENDING.name,
+            old_id = oldId,
+        )
+    }
+
+    fun updateMutationNotBefore(id: String, notBefore: Long) {
+        q.updateMutationNotBefore(notBefore, id)
+    }
+
+    fun updateMutationPreImage(id: String, json: String) {
+        q.updateMutationPreImage(json, id)
+    }
+
+    /** 把「對版本與佇列的改動」放進同一個 SQLite 交易：重試與放棄都不會只做一半。 */
+    fun transaction(block: () -> Unit) {
+        q.transaction { block() }
     }
 
     /** 被拒絕的變更不刪（使用者的字還在），只標狀態與可顯示的原因類別。 */

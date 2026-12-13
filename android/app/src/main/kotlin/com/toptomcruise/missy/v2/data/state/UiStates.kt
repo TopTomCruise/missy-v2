@@ -113,8 +113,12 @@ object MutationSync {
     /** [rows] 照寫入順序（Vault 的查詢順序），最後一筆就是使用者最後一次輸入。 */
     fun of(rows: List<PendingMutation>): MutationSyncUi {
         val replyText = replyTextOf(rows)
-        // 後面又有同一個意圖的新變更在等，舊的拒絕就由它取代，不再要求處理。
-        val rejected = rows.withIndex().lastOrNull { (index, row) ->
+        // 版本衝突是「這個實體停住」的記號：即使後面又排了同欄位的修改，也要讓使用者看得到重試／放棄。
+        val conflict = rows.firstOrNull {
+            it.status == MutationStatus.REJECTED && it.lastError == MutationRejection.CODE_CONFLICT
+        }
+        // 後面又有同一個意圖的新變更在等，舊的 4xx 拒絕就由它取代，不再要求處理。
+        val rejected = conflict ?: rows.withIndex().lastOrNull { (index, row) ->
             row.status == MutationStatus.REJECTED && rows.drop(index + 1).none {
                 it.status == MutationStatus.PENDING && it.kind == row.kind && it.field == row.field
             }
