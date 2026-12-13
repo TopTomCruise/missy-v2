@@ -248,8 +248,12 @@ class T1JourneyTest {
 
         compose.onNode(hasText("逐項處理（4 項）") and hasClickAction()).performScrollTo().performClick()
         waitForText("第 1／4")
+        // 停住的卡只留重試與放棄，不給會再排一筆的「跳過這件／加入待辦」。
+        compose.onAllNodes(hasText("跳過這件") and hasClickAction()).assertCountEquals(0)
+        compose.onAllNodes(hasText("加入待辦") and hasClickAction()).assertCountEquals(0)
 
         presenterState.value.openDraftById(stopped.draftId, DraftTab.Todo)
+        waitForText("待辦 4")
         waitForText("停住的待辦 3")
         compose.onAllNodes(hasText("沒有送出")).assertCountEquals(4)
 
@@ -262,6 +266,15 @@ class T1JourneyTest {
         )
         compose.waitUntilAtLeastOneExists(hasText("正在送出"), 5_000)
         compose.onAllNodes(hasText("沒有送出")).assertCountEquals(3)
+    }
+
+    @Test
+    fun todoTabCountIncludesStoppedTodos() {
+        val stopped = journey.seedStoppedTodos()
+        showJourney()
+        presenterState.value.openDraftById(stopped.draftId, DraftTab.Todo)
+        waitForText("停住的待辦 3")
+        waitForText("待辦 4")
     }
 
     @Test
@@ -643,7 +656,7 @@ class T1JourneyTest {
     }
 
     @Test
-    fun rejectedTodoReplyKeepsEditedTextAndSendsEditedTextAfterConflict() {
+    fun rejectedTodoReplyVersionConflictOnlyOffersRetryAndDiscard() {
         journey.seedReadyDraft()
         showJourney()
         openSeededDraft(DraftTab.Todo)
@@ -660,23 +673,19 @@ class T1JourneyTest {
         compose.onAllNodes(hasText("畫面已換成最新的")).assertCountEquals(0)
         waitForText("放棄就換成最新的")
         waitForText("放棄修改")
-        waitForText("今天寄出")
         compose.onAllNodes(hasText("再送一次") and hasClickAction()).assertCountEquals(1)
         compose.onAllNodes(hasText("已依你的回覆改期限")).assertCountEquals(0)
+        // 版本衝突算停住：輸入框先收起，只能重試或放棄，避免又排一筆送不出去的回覆。
+        compose.onAllNodes(hasSetTextAction()).assertCountEquals(0)
 
-        // 重開 App 後原文仍在；改成新的日期再送，CloudApi 必須收到改過的字。
         rebuildTo(DraftTab.Todo)
         waitForText("這裡在別處改過")
-        waitForText("今天寄出")
+        compose.onAllNodes(hasSetTextAction()).assertCountEquals(0)
 
-        compose.onNode(hasSetTextAction()).performTextReplacement("下週三前")
-        compose.onNode(hasText("送出") and hasClickAction()).performClick()
+        compose.onNode(hasText("放棄修改") and hasClickAction()).performScrollTo().performClick()
         compose.waitForIdle()
-        journey.api.conflictEveryThing = false
-        journey.flushMutations()
-        compose.waitForIdle()
-
-        assertEquals("下週三前", journey.sentTodoReplies().last().replyText)
+        compose.waitUntilAtLeastOneExists(hasText("移除") and hasClickAction(), 10_000)
+        compose.onAllNodes(hasText("再送一次") and hasClickAction()).assertCountEquals(0)
     }
 
     @Test

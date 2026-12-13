@@ -46,7 +46,7 @@ import java.time.ZonedDateTime
 @Composable
 fun TodoTab(ui: T1Ui, draft: DraftView, session: DraftSession, actions: T1Actions) {
     // 停住的待辦不論本機已加入、稍後或移除都要看得到，才有地方重試或放棄。
-    val stopped = draft.todoSync.filterValues { it.state == MutationSyncStateUi.REJECTED }.keys
+    val stopped = draft.stoppedTodoIds()
     val visible = draft.todos.filter { todo ->
         todo.id in stopped ||
             (todo.state != TodoState.TODO_STATE_DISMISSED &&
@@ -133,6 +133,7 @@ private fun TodoCard(
     initialHalf: Boolean,
 ) {
     val sync = draft.todoSync[todo.id] ?: MutationSyncView.Synced
+    val stopped = sync.stopped
     val keptReply = sync.replyText ?: session.replyDraft[todo.id]
     LaunchedEffect(sync.state, keptReply, sync.clientMutationId) {
         if (sync.state == MutationSyncStateUi.REJECTED && keptReply != null && session.other == null) {
@@ -176,14 +177,18 @@ private fun TodoCard(
         )
     }
     SwipeCard(
-        rightLabel = "加入待辦",
-        leftLabel = "稍後",
-        onRight = ::add,
-        onLeft = ::snooze,
-        onLongPress = {
-            session.moreKind = "todo"
-            session.moreId = todo.id
-            session.sheet = SheetKind.More
+        rightLabel = if (stopped) null else "加入待辦",
+        leftLabel = if (stopped) null else "稍後",
+        onRight = if (stopped) null else ::add,
+        onLeft = if (stopped) null else ::snooze,
+        onLongPress = if (stopped) {
+            null
+        } else {
+            {
+                session.moreKind = "todo"
+                session.moreId = todo.id
+                session.sheet = SheetKind.More
+            }
         },
         corner = MissyRadii.row,
         initialHalf = initialHalf,
@@ -213,11 +218,13 @@ private fun TodoCard(
                     ) {
                         RowText(todo.text)
                     }
-                    T1MoreIcon(onClick = {
-                        session.moreKind = "todo"
-                        session.moreId = todo.id
-                        session.sheet = SheetKind.More
-                    })
+                    if (!stopped) {
+                        T1MoreIcon(onClick = {
+                            session.moreKind = "todo"
+                            session.moreId = todo.id
+                            session.sheet = SheetKind.More
+                        })
+                    }
                 }
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(MissySpacing.x8)) {
                     TodoDue(todo, sync)
@@ -228,7 +235,7 @@ private fun TodoCard(
                     actions,
                     online = ui.sync.online,
                     invalidInputText = "看不出是哪一天，換個說法再送。",
-                    activity = stoppedActivity(todo, sync),
+                    activity = stoppedTodoActivity(todo, sync),
                     discardWarning = TODO_DISCARD_WARNING,
                     onDiscard = {
                         session.other = null
@@ -247,13 +254,15 @@ private fun TodoCard(
                         T1Text("「${todo.quote}」", MissyType.body, MissyColors.pen)
                     }
                 }
-                Row(
-                    Modifier.fillMaxWidth().padding(top = MissySpacing.x4),
-                    horizontalArrangement = Arrangement.spacedBy(MissySpacing.x8, Alignment.End),
-                ) {
-                    SmallPillButton("稍後", onClick = ::snooze)
-                    SmallPillButton("移除", onClick = ::remove)
-                    SmallPillButton("加入待辦", onClick = ::add, filled = primary)
+                if (!stopped) {
+                    Row(
+                        Modifier.fillMaxWidth().padding(top = MissySpacing.x4),
+                        horizontalArrangement = Arrangement.spacedBy(MissySpacing.x8, Alignment.End),
+                    ) {
+                        SmallPillButton("稍後", onClick = ::snooze)
+                        SmallPillButton("移除", onClick = ::remove)
+                        SmallPillButton("加入待辦", onClick = ::add, filled = primary)
+                    }
                 }
             }
             if (session.stamp == todo.id) {
@@ -274,7 +283,7 @@ private fun TodoCard(
             }
         }
     }
-    if (todo.state != TodoState.TODO_STATE_ADDED) {
+    if (!stopped && todo.state != TodoState.TODO_STATE_ADDED) {
         if (todo.acceptsInput && todo.dueState == TodoDueState.TODO_DUE_STATE_PENDING) {
             if (session.other == todo.id) {
                 Row(
@@ -347,17 +356,17 @@ private fun AddedTodoRow(todo: TodoView, sync: MutationSyncView, actions: T1Acti
                 sync,
                 actions,
                 online = online,
-                activity = stoppedActivity(todo, sync),
+                activity = stoppedTodoActivity(todo, sync),
                 discardWarning = TODO_DISCARD_WARNING,
             )
         }
     }
 }
 
-private const val TODO_DISCARD_WARNING = "放棄會丟掉這張待辦所有還沒送出的修改。"
+internal const val TODO_DISCARD_WARNING = "放棄會丟掉這張待辦所有還沒送出的修改。"
 
 /** 被拒絕時說清楚剛才做的是哪個動作；只看本機狀態，不另外解析佇列內容。 */
-private fun stoppedActivity(todo: TodoView, sync: MutationSyncView): String? {
+internal fun stoppedTodoActivity(todo: TodoView, sync: MutationSyncView): String? {
     if (sync.state != MutationSyncStateUi.REJECTED) return null
     return when {
         sync.replyText != null -> "你回了這件待辦的期限，還沒送出。"

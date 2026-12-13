@@ -9,6 +9,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
@@ -212,6 +213,9 @@ class T1InteractionTest {
         compose.onAllNodes(hasNormalized("再送一次") and hasClickAction()).assertCountEquals(0)
         compose.waitUntilAtLeastOneExists(hasNormalized("看不出是哪一天，換個說法再送。"), 5_000)
         assertTrue(actions.retried.isEmpty())
+        // 看不懂的期限不算停住：一般待辦動作與更多選單照原樣留著。
+        assertTrue(compose.onAllNodes(hasNormalized("移除") and hasClickAction()).fetchSemanticsNodes().isNotEmpty())
+        assertTrue(compose.onAllNodes(hasContentDescription("更多動作") and hasClickAction()).fetchSemanticsNodes().isNotEmpty())
     }
 
     @Test
@@ -244,6 +248,12 @@ class T1InteractionTest {
         compose.onAllNodes(hasNormalized("你把這件待辦改成稍後，還沒送出。")).assertCountEquals(1)
         compose.onAllNodes(hasNormalized("你加入了這件待辦，還沒送出。")).assertCountEquals(1)
         compose.onAllNodes(hasNormalized("你改了這件待辦的期限，還沒送出。")).assertCountEquals(1)
+
+        // 停住的卡只留重試與放棄：下面那排與右上更多選單都先收起。
+        compose.onAllNodes(hasNormalized("稍後") and hasClickAction()).assertCountEquals(0)
+        compose.onAllNodes(hasNormalized("移除") and hasClickAction()).assertCountEquals(0)
+        compose.onAllNodes(hasNormalized("加入待辦") and hasClickAction()).assertCountEquals(0)
+        compose.onAllNodes(hasContentDescription("更多動作") and hasClickAction()).assertCountEquals(0)
 
         // 卡片順序＝上面的四種狀態；點「已加入」的重試、「稍後」的放棄，確認各帶自己的 id。
         compose.onAllNodes(hasNormalized("再送一次") and hasClickAction())[1].performScrollTo().performClick()

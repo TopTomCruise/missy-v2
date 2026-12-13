@@ -434,12 +434,7 @@ private fun PendingStrip(draft: DraftView, session: DraftSession) {
 
 @Composable
 private fun DraftTabs(draft: DraftView, session: DraftSession, actions: T1Actions) {
-    val openTodos = draft.todos.count {
-        it.state != TodoState.TODO_STATE_ADDED &&
-            it.state != TodoState.TODO_STATE_DISMISSED &&
-            it.state != TodoState.TODO_STATE_SNOOZED &&
-            it.state != TodoState.TODO_STATE_DONE
-    }
+    val openTodos = draft.openTodoIds().size
     val tabs = listOf(
         DraftTab.Summary to "摘要",
         DraftTab.Meddic to "MEDDIC",
