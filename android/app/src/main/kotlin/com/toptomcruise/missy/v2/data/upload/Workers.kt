@@ -28,11 +28,26 @@ object ProcessingScheduler {
 
     /**
      * 排一次處理，帶著排它的帳號：醒來時才分得出是不是自己的。
-     * 同一個場次已經排著就不再疊一個（登回來幾次都一樣），跑完的那一個不會擋住新的。
+     * 排著的那一個還沒有結果也要排進去：使用者按的重試、略過、整理，以及切回來的重排，
+     * 都不能被「剛好還在跑的那一個」吃掉（它會因為身分不符提早結束，之後就沒有人接手）。
      */
     fun enqueue(context: Context, workspaceId: String, recordingId: String) {
+        enqueue(context, workspaceId, recordingId, ExistingWorkPolicy.APPEND_OR_REPLACE)
+    }
+
+    /** App 啟動時的重排：已經排著就不再疊一個（離線時每開一次 App 都多一個）。 */
+    fun enqueueIfPending(context: Context, workspaceId: String, recordingId: String) {
+        enqueue(context, workspaceId, recordingId, ExistingWorkPolicy.KEEP)
+    }
+
+    private fun enqueue(
+        context: Context,
+        workspaceId: String,
+        recordingId: String,
+        policy: ExistingWorkPolicy,
+    ) {
         WorkManager.getInstance(context)
-            .enqueueUniqueWork(workName(recordingId), ExistingWorkPolicy.KEEP, request(workspaceId, recordingId))
+            .enqueueUniqueWork(workName(recordingId), policy, request(workspaceId, recordingId))
     }
 
     internal fun workName(recordingId: String): String = PREFIX + recordingId

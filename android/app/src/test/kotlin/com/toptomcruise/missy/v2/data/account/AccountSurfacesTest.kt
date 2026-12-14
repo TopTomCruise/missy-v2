@@ -169,6 +169,122 @@ class AccountSurfacesTest : AccountSwitchTestBase() {
         assertTrue("重開後甲的鬧鐘不能留著", alarms().isEmpty())
     }
 
+    /**
+     * 甲的提醒和草稿通知都在，系統在背景把程序殺掉再叫起來（上傳、每日清理、鬧鐘都會）：
+     * 還是甲，通知一則都不能動，也不能再響一次。
+     */
+    @Test
+    fun 同一個帳號重開App通知一則都不動也不會再響一次() = runBlocking {
+        val app = launchApp()
+        setClock(6)
+        app.signIn("ws_jia")
+        val jia = app.currentAccount()
+        seedDraft(jia)
+        seedDraftReady(jia, "rec_jia_1")
+        seedDueTodo(jia, "todo_jia_today", "2025-12-18")
+        setClock(9)
+        jia.rescheduleNow()
+        assertEquals(
+            "甲的草稿通知與今天的提醒各一則",
+            setOf("draft_ws_jia", "todo_jia_today"),
+            posted().flatMap { it.notificationOwners() }.toSet(),
+        )
+        val before = posted().toSet()
+
+        // 程序被關掉，背景工作把它叫起來：session 還是甲。
+        val restarted = launchApp()
+        restarted.awaitAccount("ws_jia")
+        assertEquals(
+            "同一個帳號重開，兩則都還在",
+            setOf("draft_ws_jia", "todo_jia_today"),
+            posted().flatMap { it.notificationOwners() }.toSet(),
+        )
+        assertEquals("已經貼出去的不重貼一次", before, posted().toSet())
+        assertTrue("已經響過的沒有下一個鬧鐘", alarms().isEmpty())
+    }
+
+    /** 切換到乙的每一步之間被關掉：重開後沒有甲的通知、沒有甲的鬧鐘。 */
+    @Test
+    fun 切換到一半被關掉重開後沒有甲的通知也沒有甲的鬧鐘() = runBlocking {
+        val app = launchApp()
+        setClock(6)
+        app.signIn("ws_jia")
+        val jia = app.currentAccount()
+        seedDraft(jia)
+        seedDraftReady(jia, "rec_jia_1")
+        seedDueTodo(jia, "todo_jia_tomorrow", "2025-12-19")
+        jia.rescheduleNow()
+        assertEquals(1, posted().size)
+        assertEquals(1, alarms().size)
+
+        // 換到乙，收完之前被系統殺掉：session 已經是乙，紀錄停在「切換中」，甲的通知與鬧鐘還在手機上。
+        simulateKilledMidSwitch()
+        session.saved = SessionPair("token_ws_yi", "ws_yi")
+        val restarted = launchApp()
+        restarted.awaitAccount("ws_yi")
+        assertTrue("甲的通知不能留著：${posted().flatMap { it.notificationOwners() }}", posted().isEmpty())
+        assertTrue("甲的鬧鐘不能留著", alarms().isEmpty())
+    }
+
+    /** 紀錄停在「切換中」，重開後登入的還是甲：也一樣要收乾淨（分不出那幾則是不是切換前留下的）。 */
+    @Test
+    fun 紀錄停在切換中時登入的還是甲也要收乾淨() = runBlocking {
+        val app = launchApp()
+        setClock(6)
+        app.signIn("ws_jia")
+        val jia = app.currentAccount()
+        seedDraft(jia)
+        seedDraftReady(jia, "rec_jia_1")
+        seedDueTodo(jia, "todo_jia_tomorrow", "2025-12-19")
+        jia.rescheduleNow()
+        assertEquals(1, posted().size)
+
+        simulateKilledMidSwitch()
+        val restarted = launchApp()
+        restarted.awaitAccount("ws_jia")
+        assertTrue("切換中留下的通知不能留著：${posted().flatMap { it.notificationOwners() }}", posted().isEmpty())
+    }
+
+    /** 甲登出後程序重啟，沒人登入：沒有通知、沒有鬧鐘。 */
+    @Test
+    fun 甲登出後程序重啟沒人登入時沒有通知也沒有鬧鐘() = runBlocking {
+        val app = launchApp()
+        setClock(6)
+        app.signIn("ws_jia")
+        val jia = app.currentAccount()
+        seedDraft(jia)
+        seedDraftReady(jia, "rec_jia_1")
+        seedDueTodo(jia, "todo_jia_tomorrow", "2025-12-19")
+        jia.rescheduleNow()
+        assertEquals(1, posted().size)
+        assertEquals(1, alarms().size)
+
+        // session 已經清掉，但程序是在登出的收尾之前被殺掉的。
+        session.saved = null
+        val restarted = launchApp()
+        assertNull("重開後沒人登入", restarted.account)
+        assertTrue("沒人登入時通知列要是空的：${posted().flatMap { it.notificationOwners() }}", posted().isEmpty())
+        assertTrue("沒人登入時不能有鬧鐘", alarms().isEmpty())
+    }
+
+    /** 更新到這一版第一次啟動：還沒有紀錄，分不出那幾則是不是上一個人留下的，收一次。 */
+    @Test
+    fun 更新到這版第一次啟動沒有紀錄就收一次() = runBlocking {
+        val app = launchApp()
+        setClock(6)
+        app.signIn("ws_jia")
+        val jia = app.currentAccount()
+        seedDraft(jia)
+        seedDraftReady(jia, "rec_jia_1")
+        assertEquals(1, posted().size)
+
+        // 上一版沒有這份紀錄：清掉它，等於更新後第一次啟動。
+        surfacePrefs.edit().clear().commit()
+        val restarted = launchApp()
+        restarted.awaitAccount("ws_jia")
+        assertTrue("沒有紀錄就收一次：${posted().flatMap { it.notificationOwners() }}", posted().isEmpty())
+    }
+
     // ---------------------------------------------------------------- 測試資料
 
     /** 把整支手機的時間搬到這個時刻（測試的固定時鐘）。 */

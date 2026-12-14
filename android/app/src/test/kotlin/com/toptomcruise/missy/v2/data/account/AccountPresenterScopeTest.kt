@@ -76,6 +76,7 @@ class AccountPresenterScopeTest : AccountSwitchTestBase() {
             accountFiles = AccountDatabases(accountPrefs, databaseDir, ::legacyWorkspaceOf),
             scheduleFlush = { delayMs -> flushRequests += delayMs },
             googleToken = { _, idToken -> idToken },
+            surfaceOwnership = com.toptomcruise.missy.v2.data.platform.SurfaceOwnership(surfacePrefs),
         )
     }
 

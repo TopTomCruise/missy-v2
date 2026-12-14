@@ -63,6 +63,18 @@ abstract class AccountSwitchTestBase {
         }
     }
 
+    /** 手機上通知是誰的：跟帳號對照表一樣，每個測試從乾淨的開始。 */
+    protected val surfacePrefs by lazy {
+        context.getSharedPreferences("missy_surfaces_test", android.content.Context.MODE_PRIVATE).also {
+            it.edit().clear().commit()
+        }
+    }
+
+    /** 「上一次切換做到一半」＝紀錄停在切換中（模擬收完之前被系統殺掉）。 */
+    protected fun simulateKilledMidSwitch() {
+        com.toptomcruise.missy.v2.data.platform.SurfaceOwnership(surfacePrefs).markSwitching()
+    }
+
     protected class TestSession(var saved: SessionPair? = null) : SessionAccess {
         override fun session(): SessionPair? = saved
         override fun deviceId(): String = "device_test"
@@ -229,6 +241,7 @@ abstract class AccountSwitchTestBase {
         googleToken = { _, idToken -> idToken },
         clock = appClock,
         zone = { appZone },
+        surfaceOwnership = com.toptomcruise.missy.v2.data.platform.SurfaceOwnership(surfacePrefs),
     )
 
     /**
@@ -441,12 +454,12 @@ abstract class AccountSwitchTestBase {
         java.io.File(vault.segment(recordingId, index)!!.file_path)
 
     /** 等背景佇列出現這一場的處理工作（換回來之後自己接著傳）。 */
-    protected fun awaitQueuedProcessing(recordingId: String) {
+    protected fun awaitQueuedProcessing(recordingId: String, count: Int = 1) {
         repeat(400) {
-            if (queuedProcessing(recordingId).isNotEmpty()) return
+            if (queuedProcessing(recordingId).size >= count) return
             Thread.sleep(5)
         }
-        error("沒有排進 $recordingId 的處理工作")
+        error("排在 $recordingId 的處理工作不到 $count 個")
     }
 
     /** 目前帳號的那一組排著的處理工作（真的 WorkManager 佇列）。 */

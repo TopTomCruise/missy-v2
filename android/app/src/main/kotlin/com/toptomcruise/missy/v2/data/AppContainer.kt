@@ -22,6 +22,7 @@ import com.toptomcruise.missy.v2.data.net.TokenProvider
 import com.toptomcruise.missy.v2.data.platform.Connectivity
 import com.toptomcruise.missy.v2.data.platform.DeviceSurfaces
 import com.toptomcruise.missy.v2.data.platform.DraftNotifier
+import com.toptomcruise.missy.v2.data.platform.SurfaceOwnership
 import com.toptomcruise.missy.v2.data.platform.ReminderNotifier
 import com.toptomcruise.missy.v2.data.recording.RecorderState
 import com.toptomcruise.missy.v2.data.reminder.DueReminderCoordinator
@@ -59,6 +60,10 @@ class AppContainer(
     googleToken: suspend (Activity, String) -> String = { activity, clientId -> GoogleSignIn().idToken(activity, clientId) },
     val clock: Clock = Clock.System,
     private val zone: () -> ZoneId = { ZoneId.systemDefault() },
+    /** 手機上的通知是誰的：程序被關掉也還在，測試用自己那一份。 */
+    surfaceOwnership: SurfaceOwnership = SurfaceOwnership(
+        context.applicationContext.getSharedPreferences("missy_surfaces", Context.MODE_PRIVATE),
+    ),
 ) {
     val appContext: Context = context.applicationContext
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
@@ -70,7 +75,7 @@ class AppContainer(
     val reminderAlarms: ReminderAlarms = ReminderAlarms(appContext)
 
     /** 通知列與鬧鐘的唯一入口：只有目前帳號那一組能動。 */
-    private val surfaces = DeviceSurfaces(notifier, reminderNotifier, reminderAlarms)
+    private val surfaces = DeviceSurfaces(notifier, reminderNotifier, reminderAlarms, surfaceOwnership)
 
     private val files: AccountDatabases = accountFiles ?: AccountDatabases(
         prefs = appContext.getSharedPreferences("missy_accounts", Context.MODE_PRIVATE),

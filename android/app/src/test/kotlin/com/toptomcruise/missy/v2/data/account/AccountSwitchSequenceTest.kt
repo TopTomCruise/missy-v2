@@ -108,6 +108,8 @@ class AccountSwitchSequenceTest : AccountSwitchTestBase() {
         val models = listOf("ws_jia", "ws_yi").associateWith { Model() }
         val held = mutableMapOf<String, AccountData>()
         var recordingCounter = 0
+        // 這串裡真的有「帶著通知重開 App」的一次，下面那條斷言才不是空的。
+        var restartsWithNotifications = 0
 
         for ((sampleIndex, ops) in sampleOps(SEED).withIndex()) {
             for ((step, op) in ops.withIndex()) {
@@ -234,8 +236,16 @@ class AccountSwitchSequenceTest : AccountSwitchTestBase() {
                     }
                     8 -> {
                         val workspace = app.account?.workspaceId
+                        // 同一個帳號重開（系統在背景把 App 關掉再叫起來）：還在的通知一則都不能被收掉。
+                        val before = posted().flatMap { it.notificationOwners() }.toSet()
                         app = launchApp()
                         app.awaitAccount(workspace)
+                        assertEquals(
+                            "同一個帳號重開，通知跟重開前一樣（$where）",
+                            before,
+                            posted().flatMap { it.notificationOwners() }.toSet(),
+                        )
+                        if (before.isNotEmpty()) restartsWithNotifications++
                         held.clear()
                         app.account?.let { held[it.workspaceId] = it }
                     }
@@ -251,6 +261,7 @@ class AccountSwitchSequenceTest : AccountSwitchTestBase() {
 
         // 守門：這一串裡真的出現過通知與上傳，上面的斷言才不是空的。
         assertTrue("這串動作裡要有真的通知", models.values.any { it.notificationSeen })
+        assertTrue("這串動作裡要有一次帶著通知重開 App", restartsWithNotifications > 0)
         assertTrue("這串動作裡要有真的上傳", models.values.any { it.uploaded.isNotEmpty() })
     }
 

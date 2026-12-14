@@ -69,7 +69,7 @@ class AccountWorkTest : AccountSwitchTestBase() {
             ProcessingScheduler.request("ws_jia", "rec_jia_1").workSpec.input.getString(ProcessingWorker.KEY_WORKSPACE_ID),
         )
         jia.resumeProcessing()
-        assertEquals("再回來一次不會多排一個", 1, queuedProcessing("rec_jia_1").size)
+        assertEquals("切回來會再排一個：新的一次不能被還在收尾的舊工作吃掉", 2, queuedProcessing("rec_jia_1").size)
 
         assertEquals(ListenableWorker.Result.success(), processingWork(app.accounts, "ws_jia", "rec_jia_1"))
         assertEquals("只送還沒傳完的那一段", listOf("rec_jia_1#1"), jiaCloud.uploads.map { "${it.recordingId}#${it.index}" })
@@ -103,6 +103,71 @@ class AccountWorkTest : AccountSwitchTestBase() {
             processingWork(app.accounts, null, "rec_jia_1"),
         )
         assertEquals("不會多送一段", 1, jiaCloud.uploads.size)
+    }
+
+    /** 排著的那一個還沒有人做時按「重試這一段」：新排的那一次一定還會再跑。 */
+    @Test
+    fun 工作還沒跑完時按重試之後一定會再排一次() = runBlocking {
+        val app = launchApp()
+        app.signIn("ws_jia")
+        val jia = app.currentAccount()
+        jia.seedRecording("rec_jia_1", localSegments = listOf(0))
+        jia.resumeProcessing()
+        awaitQueuedProcessing("rec_jia_1")
+        assertEquals("排著一個還沒跑完的", 1, queuedProcessing("rec_jia_1").size)
+
+        // 使用者按了「重試這一段」：不能因為前一個還沒跑完就沒有人做。
+        jia.repository.retrySegment("rec_jia_1", 0)
+        assertEquals("按了重試之後一定還會再跑一次", 2, queuedProcessing("rec_jia_1").size)
+
+        // 真的有人接著做：用甲的身分，段真的傳出去。
+        val jiaCloud = cloud("ws_jia")
+        jiaCloud.reference.fallback.uploadResponse = { call -> transcribed("ws_jia", call.recordingId, call.index, call.startMs, call.endMs, call.digest) }
+        jiaCloud.reference.fallback.draft = jiaCloud.reference.serverDraft().toBuilder().setRecordingId("rec_jia_1").build()
+        assertEquals(ListenableWorker.Result.success(), processingWork(app.accounts, "ws_jia", "rec_jia_1"))
+        assertEquals(listOf("token_ws_jia"), jiaCloud.uploads.map { it.token })
+    }
+
+    /** 甲→乙→甲 切得很快：甲回來排的那一個不能被還在收尾的舊工作吃掉。 */
+    @Test
+    fun 甲乙甲很快切回來沒傳完的會被再排一次() = runBlocking {
+        val app = launchApp()
+        app.signIn("ws_jia")
+        val jia = app.currentAccount()
+        jia.seedRecording("rec_jia_1", localSegments = listOf(0))
+        jia.resumeProcessing()
+        awaitQueuedProcessing("rec_jia_1")
+
+        app.signIn("ws_yi")
+        assertEquals("甲舊的那一個還在佇列裡（醒來會因身分不符結束）", 1, queuedProcessing("rec_jia_1").size)
+
+        app.signIn("ws_jia")
+        awaitQueuedProcessing("rec_jia_1", 2)
+        assertEquals("甲回來排的那一個不能被還在收尾的舊工作吃掉", 2, queuedProcessing("rec_jia_1").size)
+
+        // 舊工作因為身分不符結束之後，新的那一個還是會跑：段落真的傳出去。
+        val jiaCloud = cloud("ws_jia")
+        jiaCloud.reference.fallback.uploadResponse = { call -> transcribed("ws_jia", call.recordingId, call.index, call.startMs, call.endMs, call.digest) }
+        jiaCloud.reference.fallback.draft = jiaCloud.reference.serverDraft().toBuilder().setRecordingId("rec_jia_1").build()
+        assertEquals(ListenableWorker.Result.success(), processingWork(app.accounts, "ws_jia", "rec_jia_1"))
+        assertEquals("用甲的身分送出", listOf("token_ws_jia"), jiaCloud.uploads.map { it.token })
+    }
+
+    /** App 啟動時的重排仍用 KEEP：離線時每開一次 App 不會多疊一個。 */
+    @Test
+    fun App啟動時的重排不會每開一次就疊一個() = runBlocking {
+        val app = launchApp()
+        app.signIn("ws_jia")
+        app.currentAccount().seedRecording("rec_jia_1", localSegments = listOf(0))
+
+        val first = launchApp()
+        first.awaitAccount("ws_jia")
+        awaitQueuedProcessing("rec_jia_1")
+        assertEquals("啟動時排一次", 1, queuedProcessing("rec_jia_1").size)
+
+        val second = launchApp()
+        second.awaitAccount("ws_jia")
+        assertEquals("再開一次不會多疊一個", 1, queuedProcessing("rec_jia_1").size)
     }
 
     private fun transcribed(

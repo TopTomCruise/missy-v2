@@ -284,14 +284,19 @@ class MissyRepository(
      * 登回來時：把沒傳完的場次排回背景佇列。已傳的段不會重傳，已有草稿的也不會再產生一份；
      * 還沒結束的場次不排（使用者要先選接著錄或用這段整理）。
      */
-    fun resumePendingProcessing() {
+    fun resumePendingProcessing(ifPending: Boolean = false) {
         for (session in vault.allSessions()) {
             if (session.ended_at == null) continue
             val phase = vault.processing(session.recording_id)?.phase
             val unfinished = vault.segments(session.recording_id).any { it.state == ProcessingCoordinator.PHASE_LOCAL } ||
                 phase == ProcessingCoordinator.PHASE_UPLOADING ||
                 phase == ProcessingCoordinator.PHASE_DRAFTING
-            if (unfinished) ProcessingScheduler.enqueue(appContext, workspaceId, session.recording_id)
+            if (!unfinished) continue
+            if (ifPending) {
+                ProcessingScheduler.enqueueIfPending(appContext, workspaceId, session.recording_id)
+            } else {
+                ProcessingScheduler.enqueue(appContext, workspaceId, session.recording_id)
+            }
         }
     }
 

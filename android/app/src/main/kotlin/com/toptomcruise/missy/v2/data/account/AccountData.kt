@@ -57,8 +57,11 @@ class AccountData internal constructor(
         surfaces.onlyFor(workspaceId) { reminders.run() }
     }
 
-    /** 登回來：沒傳完的場次自己排回背景佇列；已傳的段與已有的草稿不會重做。 */
-    fun resumeProcessing() = repository.resumePendingProcessing()
+    /**
+     * 登回來：沒傳完的場次自己排回背景佇列；已傳的段與已有的草稿不會重做。
+     * [ifPending]：App 啟動時的重排，已經排著就不疊一個。
+     */
+    fun resumeProcessing(ifPending: Boolean = false) = repository.resumePendingProcessing(ifPending)
 }
 
 /** 跟帳號無關、整個 process 共用；每一組只從這裡拿自己需要的東西。 */
@@ -133,7 +136,7 @@ class Accounts(
             // 回來就自己接著送：佇列裡還沒送出的修改用同一個 id 收尾，雲端只生效一次。
             env.scheduleFlush(0)
             it.requestReminderReschedule()
-            it.resumeProcessing()
+            it.resumeProcessing(ifPending = startup)
         }
     }
 
