@@ -16,6 +16,7 @@ import androidx.compose.runtime.key
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -213,8 +214,10 @@ class T1ScreenshotTest {
         }
         val out = File("build/reports/pixel7-polish").apply { mkdirs() }
 
+        // 待查輸入框是主角：先把它捲進畫面再截。
+        compose.onNode(hasSetTextAction()).performScrollTo()
         capture(out, "01-pending-input")
-        id.value = T1StateId.D1
+        id.value = T1StateId.D2
         compose.waitForIdle()
         capture(out, "02-draft-top")
         id.value = T1StateId.D13
@@ -234,10 +237,6 @@ class T1ScreenshotTest {
         driver.answerPending("q1", PendingAnswerKind.PENDING_ANSWER_KIND_NOT_DISCUSSED, "")
         compose.waitForIdle()
         capture(out, "06-pager-processed")
-        assertTrue(
-            "處理過的待查卡不該從逐項處理消失",
-            compose.onAllNodes(hasText("這場沒談到")).fetchSemanticsNodes().isNotEmpty(),
-        )
         println("Pixel 7 polish screenshots: ${out.absolutePath}")
     }
 

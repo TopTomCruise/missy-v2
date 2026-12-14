@@ -40,6 +40,7 @@ import com.toptomcruise.missy.v2.designsystem.MissyRadii
 import com.toptomcruise.missy.v2.designsystem.MissySizes
 import com.toptomcruise.missy.v2.designsystem.MissySpacing
 import com.toptomcruise.missy.v2.designsystem.MissyType
+import com.toptomcruise.missy.v2.designsystem.NO_BREAK_SPACE
 import com.toptomcruise.missy.v2.designsystem.PrimaryPillButton
 import com.toptomcruise.missy.v2.designsystem.SecondaryPillButton
 import com.toptomcruise.missy.v2.designsystem.SmallPillButton
@@ -154,7 +155,7 @@ private fun PagerProgress(count: Int, index: Int, done: (Int) -> Boolean) {
                 contentDescription = if (count == 0) {
                     "沒有要逐項處理的事"
                 } else {
-                    "共 $count 件，第 ${(index + 1).coerceAtMost(count)} 件"
+                    "共 ${numberWithUnit(count, "件")}，第 ${(index + 1).coerceAtMost(count)}${NO_BREAK_SPACE}件"
                 }
             },
         horizontalArrangement = Arrangement.spacedBy(MissySpacing.x4),
@@ -183,9 +184,9 @@ private fun PagerProgress(count: Int, index: Int, done: (Int) -> Boolean) {
                     )
                     .clearAndSetSemantics {
                         contentDescription = when (state) {
-                            1 -> "第 ${i + 1} 件，現在這件"
-                            2 -> "第 ${i + 1} 件，處理好了"
-                            else -> "第 ${i + 1} 件，還沒處理"
+                            1 -> "第 ${i + 1}${NO_BREAK_SPACE}件，現在這件"
+                            2 -> "第 ${i + 1}${NO_BREAK_SPACE}件，處理好了"
+                            else -> "第 ${i + 1}${NO_BREAK_SPACE}件，還沒處理"
                         }
                     }
                     .testTag("pager-seg:$i"),

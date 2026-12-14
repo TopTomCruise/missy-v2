@@ -295,6 +295,7 @@ fun DraftScreen(ui: T1Ui, actions: T1Actions) {
     val draft = ui.draft ?: return
     val transcript = ui.transcript ?: draft.transcript
     val session = remember(ui.stateId, draft.draftId) { DraftSession(ui) }
+    val tabSwitch = remember { mutableStateOf<((DraftTab) -> Unit)?>(null) }
     LaunchedEffect(ui.sendStage) { if (ui.sendStage != null) session.sendStage = ui.sendStage }
     LaunchedEffect(ui.tab) { session.tab = ui.tab }
     LaunchedEffect(ui.mailMode) { session.mailMode = ui.mailMode }
@@ -343,8 +344,26 @@ fun DraftScreen(ui: T1Ui, actions: T1Actions) {
                 if (draft.pending.isNotEmpty()) {
                     PendingStrip(draft) { actions.openPagerById(draft.draftId) }
                 }
-                DraftTabs(draft, session, actions)
-                TabContent(ui, draft, transcript, session, actions)
+                DraftTabs(draft, session, actions) { tab ->
+                    val switch = tabSwitch.value
+                    if (switch != null) {
+                        switch(tab)
+                    } else {
+                        // 內容還沒量到寬度（極少數第一幀就點）：直接換，不留死按鈕。
+                        session.commitBody(actions, draft.letters.firstOrNull())
+                        session.tab = tab
+                        session.fillOpen = null
+                        actions.setDraftTab(tab)
+                    }
+                }
+                TabContent(
+                    ui = ui,
+                    draft = draft,
+                    transcript = transcript,
+                    session = session,
+                    actions = actions,
+                    onSwitchReady = { tabSwitch.value = it },
+                )
             }
         }
         DraftSheets(ui, draft, transcript, session, actions)
@@ -436,7 +455,12 @@ private fun PendingStrip(draft: DraftView, onOpen: () -> Unit) {
 }
 
 @Composable
-private fun DraftTabs(draft: DraftView, session: DraftSession, actions: T1Actions) {
+private fun DraftTabs(
+    draft: DraftView,
+    session: DraftSession,
+    actions: T1Actions,
+    onTabClick: (DraftTab) -> Unit,
+) {
     val openTodos = draft.openTodoIds().size
     val tabs = listOf(
         DraftTab.Summary to "摘要",
@@ -457,12 +481,8 @@ private fun DraftTabs(draft: DraftView, session: DraftSession, actions: T1Action
             Column(
                 modifier = Modifier
                     .heightIn(min = MissySizes.minTouch)
-                    .clickable(role = Role.Tab) {
-                        session.commitBody(actions, draft.letters.firstOrNull())
-                        session.tab = tab
-                        session.fillOpen = null
-                        actions.setDraftTab(tab)
-                    }
+                    .clickable(role = Role.Tab) { onTabClick(tab) }
+                    .testTag("draft-tab:${tab.name}")
                     .padding(horizontal = MissySpacing.x12),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Bottom,
@@ -491,6 +511,7 @@ private fun TabContent(
     transcript: TranscriptView?,
     session: DraftSession,
     actions: T1Actions,
+    onSwitchReady: ((DraftTab) -> Unit) -> Unit,
 ) {
     val tabs = DraftTab.entries
     val reduced = LocalMissyReducedMotion.current
@@ -506,6 +527,42 @@ private fun TabContent(
         session.tab = next
         session.fillOpen = null
         actions.setDraftTab(next)
+    }
+
+    // 點分頁名稱也走同一個換頁動畫：內容先照方向出去，再從另一側接回。
+    // 用直接註冊的函式而不是 state，點擊當下就能啟動，不必等下一次重組。
+    androidx.compose.runtime.SideEffect {
+        onSwitchReady { target ->
+            if (width <= 0) return@onSwitchReady
+            if (target == session.tab) {
+                // 已經在這一頁：回一個明確動作，並把半途的位移收回原位。
+                actions.setDraftTab(target)
+                scope.launch {
+                    androidx.compose.animation.core.animate(
+                        shift,
+                        0f,
+                        animationSpec = MissyMotion.settle(),
+                    ) { value, _ -> shift = value }
+                }
+                return@onSwitchReady
+            }
+            val direction = if (tabs.indexOf(target) > tabs.indexOf(session.tab)) 1 else -1
+            animJob?.cancel()
+            animJob = scope.launch {
+                androidx.compose.animation.core.animate(
+                    shift,
+                    -direction * width.toFloat(),
+                    animationSpec = tween(missyMillis(MissyMotion.POP_MILLIS, reduced)),
+                ) { value, _ -> shift = value }
+                shift = direction * width.toFloat()
+                commit(target)
+                androidx.compose.animation.core.animate(
+                    shift,
+                    0f,
+                    animationSpec = tween(missyMillis(MissyMotion.POP_MILLIS, reduced)),
+                ) { value, _ -> shift = value }
+            }
+        }
     }
 
     Box(
