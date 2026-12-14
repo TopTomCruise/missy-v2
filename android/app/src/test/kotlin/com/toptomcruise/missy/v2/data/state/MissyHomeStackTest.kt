@@ -348,8 +348,7 @@ class MissyHomeStackTest {
     fun badDraftReadDoesNotKillHomeOrHideTheRecordingSlot() {
         seedDraft("r", "a")
         seedDraft("s", "b")
-        val good = vault.todo("t_a")!!
-        vault.queries.updateTodoCard(good.state.name, null, 1, "{", "t_a")
+        corruptDraftPayload("a")
         val errors = java.util.concurrent.ConcurrentLinkedQueue<Throwable>()
         val observed = CoroutineScope(
             scope.coroutineContext + kotlinx.coroutines.CoroutineExceptionHandler { _, error -> errors.add(error) },
@@ -372,7 +371,15 @@ class MissyHomeStackTest {
         )))
 
         // 同一份資料修好後，首頁自己會回來，不用重開或手動 refresh。
-        vault.saveTodo(good)
+        vault.saveDraft(
+            Draft.newBuilder()
+                .setWorkspaceId("ws_test")
+                .setDraftId("a")
+                .setRecordingId("r")
+                .setRevision(1)
+                .setSummary(com.toptomcruise.missy.v2.summary { conclusion = "修好的草稿" })
+                .build(),
+        )
         awaitReady { presenter.ui.value.home.drafts.map { it.draftId } == listOf("b", "a") }
         assertEquals(null, repository.unfinishedRecordingId())
     }
@@ -380,8 +387,7 @@ class MissyHomeStackTest {
     @Test
     fun unreadableDraftFromNotificationStaysOnHomeWithoutMarkingItRead() {
         seedDraft("r", "a")
-        val good = vault.todo("t_a")!!
-        vault.queries.updateTodoCard(good.state.name, null, 1, "{", "t_a")
+        corruptDraftPayload("a")
         val errors = java.util.concurrent.ConcurrentLinkedQueue<Throwable>()
         val observed = CoroutineScope(
             scope.coroutineContext + kotlinx.coroutines.CoroutineExceptionHandler { _, error -> errors.add(error) },
@@ -401,10 +407,31 @@ class MissyHomeStackTest {
             assertEquals(T1Screen.Home, presenter.ui.value.screen)
             assertEquals("這份草稿暫時打不開", presenter.ui.value.notice?.message)
             assertEquals(null, vault.draftRow("a")!!.read_at)
-            assertEquals("{", vault.queries.selectTodoCard("t_a").executeAsOne().payload_json)
+            assertEquals("{", vault.draftRow("a")!!.payload_json)
         } finally {
             observed.cancel()
         }
+    }
+
+    /** 整份草稿的 payload 換成讀不出來的內容；row 還在，測試修好後能回來。 */
+    private fun corruptDraftPayload(draftId: String) {
+        val row = vault.draftRow(draftId) ?: return
+        vault.queries.insertDraft(
+            draft_id = row.draft_id,
+            workspace_id = row.workspace_id,
+            recording_id = row.recording_id,
+            revision = row.revision,
+            state = row.state,
+            read_at = row.read_at,
+            summary_json = row.summary_json,
+            framework_json = row.framework_json,
+            evidence_json = row.evidence_json,
+            transcript_meta_json = row.transcript_meta_json,
+            items_json = row.items_json,
+            brand_facts_json = row.brand_facts_json,
+            payload_json = "{",
+            fetched_at = row.fetched_at,
+        )
     }
 
     @Test

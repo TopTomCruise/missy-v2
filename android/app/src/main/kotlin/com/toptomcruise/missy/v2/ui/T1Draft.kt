@@ -1295,13 +1295,18 @@ private fun MoreRow(label: String, onClick: () -> Unit) {
 
 @Composable
 internal fun SourceSheet(ui: T1Ui, session: DraftSession, actions: T1Actions) {
-    val source = session.source ?: return
+    SourceSheet(ui, session.source, { session.sheet = null }, actions)
+}
+
+@Composable
+internal fun SourceSheet(ui: T1Ui, source: SourceView?, onDismiss: () -> Unit, actions: T1Actions) {
+    source ?: return
     val playback = ui.playback?.takeIf { it.timecode == source.timecode }
     val playing = playback?.playing == true
     DisposableEffect(Unit) {
         onDispose { actions.stopAudio() }
     }
-    MissyBottomSheet(title = "來源${NO_BREAK_SPACE}·${NO_BREAK_SPACE}${source.timecode}", onDismissRequest = { session.sheet = null }) {
+    MissyBottomSheet(title = "來源${NO_BREAK_SPACE}·${NO_BREAK_SPACE}${source.timecode}", onDismissRequest = onDismiss) {
         Meta(metaLine(listOf(source.dateLabel, source.title)))
         when (source.availability) {
             SourceAvailability.SOURCE_AVAILABILITY_LOCAL_AUDIO -> {
@@ -1469,6 +1474,20 @@ internal fun openSource(
     session: DraftSession,
     actions: T1Actions,
 ) {
+    openSource(ref, timecode, text, draft, actions) { resolved ->
+        session.source = resolved
+        session.sheet = SheetKind.Source
+    }
+}
+
+internal fun openSource(
+    ref: LocalSourceRef?,
+    timecode: String,
+    text: String,
+    draft: DraftView?,
+    actions: T1Actions,
+    onOpen: (SourceView) -> Unit,
+) {
     val resolved = ref?.let {
         actions.source(
             SourceTargetView(
@@ -1481,18 +1500,19 @@ internal fun openSource(
             ),
         )
     }
-    session.source = resolved ?: SourceView(
-        availability = SourceAvailability.SOURCE_AVAILABILITY_OTHER_DEVICE,
-        timecode = timecode,
-        text = text,
-        excerpt = text,
-        title = draft?.title.orEmpty(),
-        dateLabel = draft?.dateLabel,
-        audioUntilLabel = draft?.audioUntilLabel,
-        transcriptUntilLabel = draft?.transcriptUntilLabel,
-        speakerName = draft?.transcript?.lines?.firstOrNull { it.timecode == timecode }?.speakerName?.takeIf { it.isNotBlank() },
+    onOpen(
+        resolved ?: SourceView(
+            availability = SourceAvailability.SOURCE_AVAILABILITY_OTHER_DEVICE,
+            timecode = timecode,
+            text = text,
+            excerpt = text,
+            title = draft?.title.orEmpty(),
+            dateLabel = draft?.dateLabel,
+            audioUntilLabel = draft?.audioUntilLabel,
+            transcriptUntilLabel = draft?.transcriptUntilLabel,
+            speakerName = draft?.transcript?.lines?.firstOrNull { it.timecode == timecode }?.speakerName?.takeIf { it.isNotBlank() },
+        ),
     )
-    session.sheet = SheetKind.Source
 }
 
 

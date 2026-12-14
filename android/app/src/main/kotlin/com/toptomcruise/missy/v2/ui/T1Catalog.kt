@@ -55,6 +55,7 @@ fun T1CatalogScreen(
                             T1Screen.Transcript -> TranscriptOnlyScreen(ui, actions)
                             T1Screen.Pager -> PagerScreen(ui, actions)
                             T1Screen.Draft -> DraftScreen(ui, actions)
+                            T1Screen.Due -> DueScreen(ui, actions)
                         }
                     }
                 }

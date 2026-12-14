@@ -1,9 +1,12 @@
 package com.toptomcruise.missy.v2.data.domain
 
+import com.toptomcruise.missy.v2.TodoActionKind
 import com.toptomcruise.missy.v2.TodoDueSource
 import com.toptomcruise.missy.v2.TodoDueState
 import com.toptomcruise.missy.v2.TodoState
+import com.toptomcruise.missy.v2.data.FakeCloudApi
 import com.toptomcruise.missy.v2.data.FixedClock
+import com.toptomcruise.missy.v2.data.draft.DraftEditor
 import com.toptomcruise.missy.v2.data.draft.timestampFromEpochMillis
 import com.toptomcruise.missy.v2.data.reminder.DueReminderAlarms
 import com.toptomcruise.missy.v2.data.reminder.DueReminderCoordinator
@@ -375,6 +378,43 @@ class DueReminderTest {
         assertEquals(at(7, 30), alarms.at)
         assertEquals(1, alarms.scheduled.filterNotNull().size)
         assertTrue(notifier.visible.isEmpty())
+    }
+
+    /** 一筆壞掉的本機待辦只丟那一筆，其他待辦照常提醒。 */
+    @Test
+    fun `一筆待辦資料壞掉其他照常提醒`() {
+        val clock = FixedClock(at(6, 30))
+        val vault = testVault(clock)
+        vault.saveDraft(draftWith(todo()))
+        vault.queries.insertTodoCard(
+            todo_id = "broken",
+            draft_id = "draft_test",
+            state = TodoState.TODO_STATE_ADDED.name,
+            snoozed_until = null,
+            revision = 1,
+            payload_json = "{ not a todo",
+        )
+        clock.now = at(7, 30)
+        val notifier = FakeNotifier()
+        DueReminderCoordinator(vault, notifier, FakeAlarms(), clock, { zone }, { true }).run()
+        assertEquals(listOf("todo_1"), notifier.delivered)
+    }
+
+    /** 完成後復原跨過 07:30：完成只是暫時的，復原後原本那天的提醒仍要補響。 */
+    @Test
+    fun `07_30 前一秒按完成、過了 07_30 才復原，原本那天的提醒仍要響`() {
+        val clock = FixedClock(at(7, 29) + 59_000)
+        val vault = testVault(clock)
+        vault.saveDraft(draftWith(todo()))
+        val editor = DraftEditor(vault, FakeCloudApi(), clock, {}, timezone = { "Asia/Taipei" }) { "cm_complete_before_0730" }
+        val id = editor.todoAction("todo_1", TodoActionKind.TODO_ACTION_KIND_COMPLETE)!!
+
+        clock.now = at(7, 30) + 1_000
+        assertTrue(editor.undo(id))
+
+        val notifier = FakeNotifier()
+        DueReminderCoordinator(vault, notifier, FakeAlarms(), clock, { zone }, { true }).run()
+        assertEquals(listOf("todo_1"), notifier.delivered)
     }
 
     private fun draftWith(vararg todos: com.toptomcruise.missy.v2.TodoCard) =

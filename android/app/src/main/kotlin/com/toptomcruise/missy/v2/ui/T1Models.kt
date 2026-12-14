@@ -104,7 +104,7 @@ enum class T1StateId(val group: String, val label: String) {
     FP("F", "甲・逐項處理一張草稿"),
 }
 
-enum class T1Screen { Home, Recording, Processing, Draft, Pager, Transcript }
+enum class T1Screen { Home, Recording, Processing, Draft, Pager, Transcript, Due }
 
 enum class DraftTab(val title: String) {
     Summary("摘要"),
@@ -279,6 +279,29 @@ data class MutationSyncView(
         val Synced = MutationSyncView()
     }
 }
+
+/** 點期限提醒進來的那一件：頁面上只看得到這一張卡。 */
+data class DueView(
+    val todoId: String,
+    val draftId: String,
+    val text: String,
+    /** 今天到期／昨天到期／直接寫日期；沒有期限就是期限待確認。 */
+    val dueChip: String,
+    /** 期限是今天／昨天時，chip 旁再寫一次日期。 */
+    val dueDateLabel: String?,
+    /** 頁面上方那一天＋相對日（12月14日（一）· 今天）。 */
+    val todayLabel: String,
+    val timecode: String?,
+    val quote: String,
+    val sourceRef: LocalSourceRef?,
+    val state: TodoState,
+    val done: Boolean,
+    val removed: Boolean,
+    val sync: MutationSyncView,
+    /** 已完成時「還有 N 件今天到期」；點了直接到這一件。 */
+    val nextTodoId: String?,
+    val othersCount: Int,
+)
 
 data class SummaryView(
     val conclusion: String,
@@ -463,6 +486,8 @@ interface T1Actions {
     fun retryProcessing(recordingId: String) = Unit
     fun openDraft(tab: DraftTab) = Unit
     fun openDraftById(draftId: String, tab: DraftTab = DraftTab.Summary) = Unit
+    /** 通知帶 todo_id：只開那一件；讀不到就留在原畫面用現有提示。 */
+    fun openTodoById(todoId: String) = Unit
     fun openTranscript(recordingId: String) = Unit
     fun openDraftTab(tab: DraftTab) = Unit
     fun openProcessing(recordingId: String) = Unit
@@ -533,6 +558,7 @@ data class T1Ui(
     val recording: RecordingView? = null,
     val processing: ProcessingView? = null,
     val draft: DraftView? = null,
+    val due: DueView? = null,
     val transcript: TranscriptView? = null,
     val consent: ConsentView = ConsentView(),
     val sync: SyncView = SyncView(),

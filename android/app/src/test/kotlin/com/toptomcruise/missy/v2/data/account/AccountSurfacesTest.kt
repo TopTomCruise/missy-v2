@@ -287,6 +287,59 @@ class AccountSurfacesTest : AccountSwitchTestBase() {
 
     // ---------------------------------------------------------------- 測試資料
 
+    /** 按完成就收掉通知列上這一件那一則；其他待辦的通知不動。 */
+    @Test
+    fun 按完成收掉通知列上那一件其他待辦照常留著() = runBlocking {
+        val app = launchApp()
+        setClock(6)
+        app.signIn("ws_jia")
+        val jia = app.currentAccount()
+        seedDraft(jia)
+        seedDueTodo(jia, "todo_jia_today", "2025-12-18")
+        seedDueTodo(jia, "todo_jia_today_2", "2025-12-18")
+        setClock(9)
+        jia.rescheduleNow()
+        assertEquals(
+            setOf("todo_jia_today", "todo_jia_today_2"),
+            posted().flatMap { it.notificationOwners() }.toSet(),
+        )
+
+        assertNotNull("完成要進佇列", jia.repository.completeTodo("todo_jia_today"))
+
+        assertEquals(TodoState.TODO_STATE_DONE, jia.vault.todo("todo_jia_today")!!.state)
+        assertEquals(
+            "只收掉完成的那一件",
+            setOf("todo_jia_today_2"),
+            posted().flatMap { it.notificationOwners() }.toSet(),
+        )
+    }
+
+    /** App 被強制停止：手機上的鬧鐘被系統清掉，重開後照 Vault 現況重新排好。 */
+    @Test
+    fun 強制停止後再開還沒到的提醒重新排好() = runBlocking {
+        val app = launchApp()
+        setClock(6)
+        app.signIn("ws_jia")
+        val jia = app.currentAccount()
+        seedDraft(jia)
+        seedDueTodo(jia, "todo_jia_tomorrow", "2025-12-19")
+        jia.rescheduleNow()
+        assertEquals(listOf(at(7, 30, "2025-12-19")), alarms().map { it.triggerAtTime })
+
+        // 程序被殺、系統把鬧鐘清掉：App 沒跑，手機上不留任何提醒。
+        com.toptomcruise.missy.v2.data.reminder.ReminderAlarms(context).cancel()
+        assertTrue("被關掉後沒有鬧鐘", alarms().isEmpty())
+
+        val restarted = launchApp()
+        restarted.awaitAccount("ws_jia")
+        var waited = 0
+        while (alarms().isEmpty() && waited < 1_000) {
+            Thread.sleep(10)
+            waited++
+        }
+        assertEquals("重開後要自己排回下一個 07:30", listOf(at(7, 30, "2025-12-19")), alarms().map { it.triggerAtTime })
+    }
+
     /** 把整支手機的時間搬到這個時刻（測試的固定時鐘）。 */
     private fun setClock(hour: Int, minute: Int = 0, date: String = "2025-12-18") {
         clock.now = at(hour, minute, date)
