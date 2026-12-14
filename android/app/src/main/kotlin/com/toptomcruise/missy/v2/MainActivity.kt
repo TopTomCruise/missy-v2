@@ -94,7 +94,7 @@ class MainActivity : ComponentActivity() {
     private fun openTodoFromNotification(intent: Intent?) {
         val todoId = notificationTodoId(intent) ?: return
         intent?.removeExtra(ReminderNotifier.EXTRA_TODO_ID)
-        // 只開那一件；讀不到（前一個帳號的通知、已經不在）由 presenter 留在原畫面提示。
+        // 只開那一件；讀不到（前一個帳號的通知、已經不在）由 presenter 提示，正在錄音時留在錄音頁。
         presenter.openTodoById(todoId)
     }
 

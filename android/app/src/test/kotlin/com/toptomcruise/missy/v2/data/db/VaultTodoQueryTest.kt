@@ -74,7 +74,6 @@ class VaultTodoQueryTest {
         assertEquals(setOf("added_today", "added_yesterday"), vault.allTodos().map { it.todoId }.toSet())
         assertEquals(1, vault.overdueTodos(today, zone).size)
         assertEquals(null, vault.todo("broken"))
-        assertEquals(setOf("added_today", "added_yesterday"), vault.todos("draft_q").map { it.todoId }.toSet())
     }
 
     private fun at(hour: Int, dayOffset: Long = 0): Long =

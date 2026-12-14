@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -167,7 +168,7 @@ private fun DueOpenCard(
                 actions,
                 online = online,
                 invalidInputText = "看不出是哪一天，換個說法再送。",
-                activity = if (stopped) "你完成了這件待辦，還沒送出。" else null,
+                activity = stoppedTodoActivity(due.state, due.sync),
                 discardWarning = TODO_DISCARD_WARNING,
             )
             MissyFoldContainer(expanded = expanded && canExpand) {
@@ -177,7 +178,8 @@ private fun DueOpenCard(
                         .testTag("due-quote")
                         .padding(top = MissySpacing.x4)
                         .clip(RoundedCornerShape(MissyRadii.compactMin))
-                        .background(MissyColors.sunken)
+                        // sunken 底禁放 pen 藍字（DESIGN §3）；原話用 penTint 底。
+                        .background(MissyColors.penTint)
                         .padding(MissySpacing.x12),
                     verticalArrangement = Arrangement.spacedBy(MissySpacing.x4),
                 ) {
@@ -223,7 +225,7 @@ private fun DueDoneCard(due: DueView, actions: T1Actions, online: Boolean) {
                 due.sync,
                 actions,
                 online = false,
-                activity = "你完成了這件待辦，還沒送出。",
+                activity = stoppedTodoActivity(due.state, due.sync),
                 discardWarning = TODO_DISCARD_WARNING,
             )
         }
@@ -255,6 +257,7 @@ private fun DueNextRow(due: DueView, actions: T1Actions) {
     Row(
         Modifier
             .fillMaxWidth()
+            .heightIn(min = MissySizes.rowMinHeight)
             .clip(RoundedCornerShape(MissyRadii.card))
             .background(MissyColors.raised)
             .border(MissyBorders.glass, MissyColors.borderSubtle, RoundedCornerShape(MissyRadii.card))

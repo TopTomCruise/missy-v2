@@ -158,6 +158,9 @@ class T1CatalogRenderTest {
         T1StateId.F6 -> "還有 1 封信稿沒寄"
         T1StateId.F7 -> "錄音在 14:32 中斷"
         T1StateId.FP -> "逐項處理"
+        T1StateId.N3 -> "整理 POS 欄位對照表"
+        T1StateId.N10 -> "這件不會再提醒。"
+        T1StateId.N12 -> "這件已移除"
     }
 
     private fun markerMatcher(marker: String): SemanticsMatcher =
@@ -427,6 +430,15 @@ class T1CatalogRenderTest {
 
     @Test
     fun fp() = render(T1StateId.FP)
+
+    @Test
+    fun n3() = render(T1StateId.N3)
+
+    @Test
+    fun n10() = render(T1StateId.N10)
+
+    @Test
+    fun n12() = render(T1StateId.N12)
 
     @Test
     fun d5QuickRepliesKeepOneLineAt130() {

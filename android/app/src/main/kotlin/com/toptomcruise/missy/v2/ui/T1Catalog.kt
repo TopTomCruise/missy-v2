@@ -17,6 +17,7 @@ import com.toptomcruise.missy.v2.data.upload.ProcessingCoordinator
 import com.toptomcruise.missy.v2.designsystem.MissyTheme
 import com.toptomcruise.missy.v2.designsystem.MissyScreenSwap
 import com.toptomcruise.missy.v2.designsystem.NO_BREAK_SPACE
+import com.toptomcruise.missy.v2.localSourceRef
 
 /**
  * 示意稿 68 個狀態的測試／預覽入口。真實 App 走 T1App + T1Presenter；
@@ -88,12 +89,14 @@ internal fun catalogUi(id: T1StateId): T1Ui {
             id in setOf(T1StateId.C1, T1StateId.C2, T1StateId.C3, T1StateId.C4, T1StateId.C5, T1StateId.C6, T1StateId.C7, T1StateId.C9, T1StateId.C10) -> T1Screen.Processing
             id == T1StateId.C9T -> T1Screen.Transcript
             id == T1StateId.D1P || id == T1StateId.FP -> T1Screen.Pager
+            id in setOf(T1StateId.N3, T1StateId.N10, T1StateId.N12) -> T1Screen.Due
             else -> T1Screen.Draft
         },
         home = home,
         recording = recording,
         processing = processing,
         draft = draft,
+        due = dueFixture(id),
         transcript = transcript,
         consent = ConsentView(3, if (id == T1StateId.A2) 0 else 3, id == T1StateId.A2),
         sync = sync,
@@ -116,6 +119,40 @@ internal fun catalogUi(id: T1StateId): T1Ui {
             else -> null
         },
         stateId = id,
+    )
+}
+
+private fun dueFixture(id: T1StateId): DueView? {
+    if (id != T1StateId.N3 && id != T1StateId.N10 && id != T1StateId.N12) return null
+    val done = id == T1StateId.N10
+    val removed = id == T1StateId.N12
+    return DueView(
+        todoId = "todo_catalog",
+        draftId = "draft_1",
+        text = "整理 POS 欄位對照表",
+        dueChip = "今天到期",
+        dueDateLabel = "12月14日（一）",
+        todayLabel = "12月14日（一）${NO_BREAK_SPACE}·${NO_BREAK_SPACE}今天",
+        timecode = "04:12",
+        quote = "總部只看 POS 匯出格式對不對得上",
+        sourceRef = localSourceRef {
+            deviceId = "device_test"
+            recordingId = "rec_1"
+            startMs = 252_000
+            endMs = 260_000
+            localDigest = "digest_1"
+            excerpt = "總部只看 POS 匯出格式對不對得上"
+        },
+        state = when {
+            removed -> TodoState.TODO_STATE_DISMISSED
+            done -> TodoState.TODO_STATE_DONE
+            else -> TodoState.TODO_STATE_ADDED
+        },
+        done = done,
+        removed = removed,
+        sync = MutationSyncView.Synced,
+        nextTodoId = if (done) "todo_catalog_next" else null,
+        othersCount = if (done) 1 else 0,
     )
 }
 

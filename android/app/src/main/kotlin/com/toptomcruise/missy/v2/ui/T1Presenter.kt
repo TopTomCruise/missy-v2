@@ -432,6 +432,7 @@ class T1Presenter(
     /**
      * 點期限提醒：先確認那一件真的讀得到（換過帳號的舊通知、已經不在的都留在原畫面），
      * 再換到只顯示這一張的頁面。連續點兩則時只有最後一次生效。
+     * 這一頁只看一件待辦，不算看過整份草稿，所以不標已讀。
      */
     override fun openTodoById(todoId: String) {
         if (todoId.isBlank()) return
@@ -444,10 +445,12 @@ class T1Presenter(
             val target = withContext(Dispatchers.IO) { runCatching { data.dueTarget(todoId) }.getOrNull() }
             if (request != dueRequest) return@launch
             if (target == null) {
-                // 讀不到：不開空白詳情，回到首頁用現有提示說一次。
+                // 讀不到：正在錄音時留在錄音頁只跳提示；其他情況回首頁用現有提示說一次。
                 dueTodoId.value = null
                 due = null
-                _ui.value = _ui.value.copy(screen = T1Screen.Home, due = null, sheet = null, sendStage = null)
+                if (_ui.value.screen != T1Screen.Recording) {
+                    _ui.value = _ui.value.copy(screen = T1Screen.Home, due = null, sheet = null, sendStage = null)
+                }
                 notice("這件待辦暫時打不開")
                 return@launch
             }
@@ -458,8 +461,7 @@ class T1Presenter(
             }
             draftId.value = target.draftId
             dueTodoId.value = todoId
-            data.markDraftRead(target.draftId)
-            _ui.value = _ui.value.copy(screen = T1Screen.Due, sheet = null, sendStage = null)
+            _ui.value = _ui.value.copy(screen = T1Screen.Due, sheet = null, sendStage = null, pagerIndex = null)
             rebuild()
         }
     }
@@ -588,17 +590,22 @@ class T1Presenter(
     /** 一次「再送一次」的兩段：請求還在跑，以及已成功、等原稿的新快照換掉舊 id。 */
     private enum class RetryStage { RUNNING, WAITING_FOR_REFRESH }
 
-    private class RetryAttempt(val ownerDraftId: String, var stage: RetryStage = RetryStage.RUNNING)
+    private class RetryAttempt(
+        val ownerDraftId: String,
+        val entityId: String?,
+        var stage: RetryStage = RetryStage.RUNNING,
+    )
 
     /**
      * 重試先在原地顯示「正在送出」，不讓同一張卡再按一次；
      * 補拉失敗才回到停住並用既有 notice 說內容還在。
+     * 歸屬從佇列那一筆問，單件頁不必先載到整份草稿才能重試。
      */
     override fun retryRejected(clientMutationId: String): String? {
         if (clientMutationId in retries) return null
         val data = repository ?: return null
-        val ownerDraftId = draft?.draft?.draftId ?: return null
-        val attempt = RetryAttempt(ownerDraftId)
+        val ownerDraftId = data.draftIdOfMutation(clientMutationId) ?: return null
+        val attempt = RetryAttempt(ownerDraftId, data.mutationEntityId(clientMutationId))
         retries[clientMutationId] = attempt
         rebuild()
         boundScope.launch {
@@ -623,20 +630,30 @@ class T1Presenter(
 
     /**
      * 成功的那一次，只在「原本那份草稿的新快照」不再看到舊 id 時收起「正在送出」。
+     * 單件頁沒有整份草稿時，只看畫面上這一件的同步狀態；其他實體的請求照樣留著。
      * 請求還在跑的那一筆不看畫面：稍後把舊的那筆暫時蓋住，也照樣擋著不讓再按。
      */
     private fun pruneFinishedRetries() {
         if (retries.isEmpty()) return
-        val current = draft ?: return
-        val draftId = current.draft.draftId
-        val visible = mutableSetOf<String>()
-        current.pendingSync.values.mapNotNullTo(visible) { it.clientMutationId }
-        current.todoSync.values.mapNotNullTo(visible) { it.clientMutationId }
-        current.letterSync.values.mapNotNullTo(visible) { it.clientMutationId }
+        val current = draft
+        val dueNow = due
+        val draftVisible = mutableSetOf<String>()
+        if (current != null) {
+            current.pendingSync.values.mapNotNullTo(draftVisible) { it.clientMutationId }
+            current.todoSync.values.mapNotNullTo(draftVisible) { it.clientMutationId }
+            current.letterSync.values.mapNotNullTo(draftVisible) { it.clientMutationId }
+        }
         retries.entries.removeAll { (mutationId, attempt) ->
-            attempt.stage == RetryStage.WAITING_FOR_REFRESH &&
-                attempt.ownerDraftId == draftId &&
-                mutationId !in visible
+            if (attempt.stage != RetryStage.WAITING_FOR_REFRESH) return@removeAll false
+            if (current != null && attempt.ownerDraftId == current.draft.draftId) {
+                // 草稿頁看得到整個實體的同步狀態。
+                return@removeAll mutationId !in draftVisible
+            }
+            if (dueNow != null && attempt.ownerDraftId == dueNow.draftId && attempt.entityId == dueNow.todoId) {
+                // 單件頁只看得到這一件：舊 id 已經不在它的同步狀態就代表結束了。
+                return@removeAll dueNow.sync.clientMutationId != mutationId
+            }
+            false
         }
     }
 
@@ -1218,12 +1235,7 @@ class T1Presenter(
             dueDate == today || dueDate == today.minusDays(1) -> T1Format.date(dueDate)
             else -> null
         }
-        val dayRelation = when {
-            dueDate == null || today == null -> null
-            dueDate == today -> "今天"
-            dueDate == today.minusDays(1) -> "昨天到期"
-            else -> null
-        }
+        val dayRelation = if (dueDate != null && today != null && dueDate == today) "今天" else null
         val todayLabel = metaLine(listOf(today?.let(T1Format::date), dayRelation))
         return DueView(
             todoId = ui.todoId,
@@ -1266,8 +1278,6 @@ class T1Presenter(
     )
 
     private fun formatDueDate(date: String): String = runCatching {
-        val parsed = LocalDate.parse(date, DateTimeFormatter.ISO_LOCAL_DATE)
-        val week = listOf("一", "二", "三", "四", "五", "六", "日")[parsed.dayOfWeek.value - 1]
-        "${parsed.monthValue}月${parsed.dayOfMonth}日（$week）"
+        T1Format.date(LocalDate.parse(date, DateTimeFormatter.ISO_LOCAL_DATE))
     }.getOrDefault(date)
 }

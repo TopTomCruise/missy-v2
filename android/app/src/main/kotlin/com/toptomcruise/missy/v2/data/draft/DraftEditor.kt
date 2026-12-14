@@ -124,6 +124,11 @@ class DraftEditor(
         }
         val id = vault.transactionResult {
             val todo = vault.todo(todoId) ?: return@transactionResult null
+            // 完成是單向的：已經完成（含第一下已寫進本機、或別台已完成）就不再排第二筆，
+            // 否則 4 秒復原只會刪掉最後一筆，畫面收掉卻還有另一筆會送出去。
+            if (kind == TodoActionKind.TODO_ACTION_KIND_COMPLETE && todo.state == TodoState.TODO_STATE_DONE) {
+                return@transactionResult null
+            }
             val id = ids.nextClientMutationId()
             val body = Mutations.todoAction(
                 Mutations.ref(todo.workspaceId, id, todoId, 0),

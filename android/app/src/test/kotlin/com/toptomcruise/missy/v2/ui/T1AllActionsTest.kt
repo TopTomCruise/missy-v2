@@ -179,6 +179,7 @@ class T1AllActionsTest {
         override fun retryProcessing(recordingId: String) = record("retryProcessing")
         override fun openDraft(tab: DraftTab) = record("openDraft")
         override fun openDraftById(draftId: String, tab: DraftTab) = record("openDraftById")
+        override fun openTodoById(todoId: String) = record("openTodoById")
         override fun openTranscript(recordingId: String) = record("openTranscript")
         override fun openDraftTab(tab: DraftTab) = record("openDraftTab")
         override fun openProcessing(recordingId: String) = record("openProcessing")

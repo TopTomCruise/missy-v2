@@ -80,11 +80,9 @@ class HomeDraftFeedOraclePropertyTest {
                 "壞一份只影響那一份；其他草稿一份都不能少",
             )
         }
-        // 13 是「把壞掉的那份修回來」：沒有壞掉的就一定是空轉，不列入比例。
-        val workable = ops.count { it != 13 }
         assertTrue(
-            executed * 2 >= workable,
-            "隨機操作大多被略過（executed=$executed / ${ops.size}，可執行 $workable）：$ops",
+            executed * 2 >= ops.size,
+            "隨機操作大多被略過（executed=$executed / ${ops.size}）",
         )
         println("home-stack oracle steps executed=$executed / ${ops.size}")
     }
@@ -347,17 +345,22 @@ class HomeDraftFeedOraclePropertyTest {
                 }
             }
             12 -> {
-                // 某份草稿本身的 payload 壞掉：首頁只跳過那一份，原始 row 留著。
+                // 某份草稿的待辦 JSON 壞掉：首頁只跳過那一份，原始 row 留著。
                 val draft = reference.drafts.firstOrNull {
                     it.draftId !in reference.broken && it.pendingOpen == 1 && it.todoOpen == 1
                 }
                 if (draft == null) {
                     false
                 } else {
-                    brokenBackups[draft.draftId] = vault.draft(draft.draftId)
-                    corruptDraftPayload(draft.draftId)
-                    reference.broken += draft.draftId
-                    true
+                    val todo = vault.todo("t_${draft.draftId}")
+                    if (todo == null) {
+                        false
+                    } else {
+                        brokenBackups[draft.draftId] = vault.draft(draft.draftId)
+                        vault.queries.updateTodoCard(todo.state.name, null, 1, "{", todo.todoId)
+                        reference.broken += draft.draftId
+                        true
+                    }
                 }
             }
             else -> {
@@ -413,28 +416,8 @@ class HomeDraftFeedOraclePropertyTest {
             )
         }
 
-        /** 把整份草稿的 payload 換成讀不出來的內容；row 還在，首頁只跳過這一張。 */
-        private fun corruptDraftPayload(draftId: String) {
-            val row = vault.draftRow(draftId) ?: return
-            vault.queries.insertDraft(
-                draft_id = row.draft_id,
-                workspace_id = row.workspace_id,
-                recording_id = row.recording_id,
-                revision = row.revision,
-                state = row.state,
-                read_at = row.read_at,
-                summary_json = row.summary_json,
-                framework_json = row.framework_json,
-                evidence_json = row.evidence_json,
-                transcript_meta_json = row.transcript_meta_json,
-                items_json = row.items_json,
-                brand_facts_json = row.brand_facts_json,
-                payload_json = "{",
-                fetched_at = row.fetched_at,
-            )
-        }
-
-        private fun saveDraft(draftId: String, recordingId: String) {            val pending = pendingQuestion {
+        private fun saveDraft(draftId: String, recordingId: String) {
+            val pending = pendingQuestion {
                 pendingId = "q_$draftId"
                 this.draftId = draftId
                 workspaceId = "ws_test"

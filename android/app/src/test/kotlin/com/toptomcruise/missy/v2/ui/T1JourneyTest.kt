@@ -1429,7 +1429,14 @@ class T1JourneyTest {
         waitForText("沒有送出")
         compose.onAllNodes(hasTextExact("已完成")).assertCountEquals(0)
         waitForText(todo.text)
+        waitForText("你完成了這件待辦，還沒送出。")
         compose.onAllNodes(hasText("再送一次") and hasClickAction()).assertCountEquals(1)
+
+        // 草稿頁的同一張卡說同一句，而且說對是完成，不是改期限。
+        presenterState.value.openDraftById(seeded.draftId, DraftTab.Todo)
+        waitForText("你完成了這件待辦，還沒送出。")
+        presenterState.value.openTodoById(todo.todoId)
+        waitForText("再送一次")
 
         // 重送要先補拉雲端內容；補拉回來的是同一件（雲端還沒完成），按了會再排一筆。
         journey.api.conflictEveryThing = false
@@ -1590,6 +1597,7 @@ class T1JourneyTest {
         journey.vault.saveTodo(todo)
 
         waitForText("昨天到期")
+        compose.onAllNodes(hasText("昨天到期")).assertCountEquals(1)
         compose.onAllNodes(hasText("今天到期")).assertCountEquals(0)
     }
 

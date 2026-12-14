@@ -435,6 +435,11 @@ class MissyRepository(
             vault.mutation(clientMutationId)?.status != MutationStatus.REJECTED
     }
 
+    /** 重試要用的歸屬：從佇列那一筆問，不看目前畫面有沒有載到草稿。 */
+    fun draftIdOfMutation(clientMutationId: String): String? = editor.draftIdOfMutation(clientMutationId)
+
+    fun mutationEntityId(clientMutationId: String): String? = vault.mutation(clientMutationId)?.entityId
+
     /** B：放弃被拒絕的變更，回到雲端版本；回 false 代表那一筆已不在佇列。 */
     fun discardRejected(clientMutationId: String): Boolean {
         val draftId = editor.discard(clientMutationId) ?: return false

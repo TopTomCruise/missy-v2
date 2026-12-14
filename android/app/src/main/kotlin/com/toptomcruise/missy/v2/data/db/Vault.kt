@@ -463,7 +463,7 @@ class Vault(
         q.selectLetter(letterId).executeAsOneOrNull()?.human_fields?.split(",")?.filter { it.isNotEmpty() }?.toSet() ?: emptySet()
 
     fun todos(draftId: String): List<TodoCard> =
-        q.selectTodoCardsForDraft(draftId).executeAsList().mapNotNull { parseTodoOrNull(it.payload_json) }
+        q.selectTodoCardsForDraft(draftId).executeAsList().map { parseTodo(it.payload_json) }
 
     fun saveTodo(todo: TodoCard) {
         // 壞掉的本機 payload 不能讓一次修復寫入整個失敗；解析不到就當沒有前一張卡。

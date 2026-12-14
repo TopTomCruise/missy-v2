@@ -102,6 +102,10 @@ enum class T1StateId(val group: String, val label: String) {
     F6("F", "甲・處理完一場，卡片收掉"),
     F7("F", "甲・上一場中斷＋一張草稿"),
     FP("F", "甲・逐項處理一張草稿"),
+
+    N3("N", "待辦・單件"),
+    N10("N", "待辦・已完成＋還有下一件"),
+    N12("N", "待辦・已移除"),
 }
 
 enum class T1Screen { Home, Recording, Processing, Draft, Pager, Transcript, Due }
