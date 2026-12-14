@@ -13,4 +13,4 @@
 
 ## 3. v0 雙軌安全並存與舊倉外科移植
 - **Coexistence & Escape Hatch**：包名固定 `com.toptomcruise.missy.v2`；過渡期預設關閉自動搶行事曆鬧鐘與 `recorder-helper` 通話攔截，保留 `isClientSilenced` 麥克風靜音告警與將本地音檔一鍵分享回舊版 v0 的逃生入口。
-- **Surgical Reuse**：實作 `recording/`、`ocr/`（含 ONNX Runtime，可兼跑本地 VAD）、`audioimport/`、`lineimport/`、`calendar/` 與基礎滑卡元件前，先唯讀檢視 `C:/Users/bsowh/Projects/Missy-App/app/src/main/kotlin/com/toptomcruise/missy/` 乾淨移植，嚴禁引入舊 `core/` 的 `AgentWork.kt`。
+- **Surgical Reuse**：實作 `recording/`、`ocr/`、`audioimport/`、`lineimport/`、`calendar/`、過場與滑卡（`ui/`：`UiMotion`、`FeedGestures`、`DecisionDeck`、`OriginItemPager`）前，唯讀檢視 `C:/Users/bsowh/Projects/Missy-App/app/src/main/kotlin/com/toptomcruise/missy/` 移植，禁搬 `AgentWork.kt`。

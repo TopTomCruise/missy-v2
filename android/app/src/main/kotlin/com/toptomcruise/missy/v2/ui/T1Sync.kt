@@ -34,6 +34,10 @@ fun MutationSyncBlock(
     discardWarning: String? = null,
     onDiscard: (() -> Unit)? = null,
 ) {
+    if (sync?.retrying == true) {
+        Meta("正在送出", modifier)
+        return
+    }
     when (sync?.state) {
         null, MutationSyncStateUi.SYNCED -> Unit
         MutationSyncStateUi.WAITING -> Meta(if (online) "正在送出" else "已記在手機，連上網就送出", modifier)

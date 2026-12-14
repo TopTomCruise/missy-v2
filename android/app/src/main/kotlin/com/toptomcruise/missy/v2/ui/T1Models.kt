@@ -268,6 +268,8 @@ data class MutationSyncView(
     val rejection: MutationRejectionUi? = null,
     /** 待辦回覆還沒生效時，使用者送出的原文（Pi 的資料層會給）。 */
     val replyText: String? = null,
+    /** 這次重試正在補拉／重排；同一張卡不能按第二次。 */
+    val retrying: Boolean = false,
 ) {
     /** 版本衝突才是停住；看不懂的期限（4xx）仍算一般修改。 */
     val stopped: Boolean

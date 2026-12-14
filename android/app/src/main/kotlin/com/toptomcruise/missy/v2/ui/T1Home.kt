@@ -443,9 +443,11 @@ private fun HomeDraftCard(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 SecondaryPillButton("稍後", onClick = onSnooze)
-                SecondaryPillButton("逐項處理（${numberWithUnit(items, "項")}）", onClick = {
-                    actions.openPagerById(draft.draftId)
-                })
+                if (items > 0) {
+                    SecondaryPillButton("逐項處理（${numberWithUnit(items, "項")}）", onClick = {
+                        actions.openPagerById(draft.draftId)
+                    })
+                }
             }
         }
     }
