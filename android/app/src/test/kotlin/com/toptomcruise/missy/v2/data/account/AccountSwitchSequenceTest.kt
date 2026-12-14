@@ -59,6 +59,7 @@ class AccountSwitchSequenceTest : AccountSwitchTestBase() {
         for ((sampleIndex, ops) in sampleOps(SEED).withIndex()) {
             for ((step, op) in ops.withIndex()) {
                 val where = "seed=$SEED sample=$sampleIndex step=$step ops=$ops"
+                retryBusy {
                 when (op) {
                     0, 1 -> {
                         val workspace = if (op == 0) "ws_jia" else "ws_yi"
@@ -67,7 +68,7 @@ class AccountSwitchSequenceTest : AccountSwitchTestBase() {
                         seedDraft(workspace, models.getValue(workspace), held.getValue(workspace).vault)
                     }
                     2 -> {
-                        val account = app.account ?: continue
+                        val account = app.account ?: return@retryBusy
                         val model = models.getValue(account.workspaceId)
                         val draft = ownDraft(account, model)
                         val pendingId = draft.pendingList.first().pendingId
@@ -79,7 +80,7 @@ class AccountSwitchSequenceTest : AccountSwitchTestBase() {
                         }
                     }
                     3 -> {
-                        val account = app.account ?: continue
+                        val account = app.account ?: return@retryBusy
                         val model = models.getValue(account.workspaceId)
                         val draft = ownDraft(account, model)
                         val letterId = draft.lettersList.first().letterId
@@ -93,14 +94,14 @@ class AccountSwitchSequenceTest : AccountSwitchTestBase() {
                     }
                     // 送出：模擬背景被叫醒，手上每一組的佇列都試一次（不是目前那一組會被擋下、留著）。
                     4 -> for (workspace in models.keys) {
-                        val group = held[workspace] ?: continue
+                        val group = held[workspace] ?: return@retryBusy
                         runCatching { group.mutationSender.flush() }
                     }
                     5 -> offline = true
                     6 -> offline = false
                     // 錄一場：場次記在開始錄的那一組；收尾之後就結束，不再讀「目前帳號」。
                     7 -> {
-                        val account = app.account ?: continue
+                        val account = app.account ?: return@retryBusy
                         val model = models.getValue(account.workspaceId)
                         val id = "rec_${account.workspaceId}_${recordingCounter++}"
                         account.vault.saveSession(
@@ -141,7 +142,8 @@ class AccountSwitchSequenceTest : AccountSwitchTestBase() {
                         app.account?.let { held[it.workspaceId] = it }
                     }
                 }
-                assertInvariants(app, models, where)
+                }
+                retryBusy { assertInvariants(app, models, where) }
             }
         }
     }

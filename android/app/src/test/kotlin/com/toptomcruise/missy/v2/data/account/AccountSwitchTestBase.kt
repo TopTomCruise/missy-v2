@@ -117,8 +117,18 @@ abstract class AccountSwitchTestBase {
         }
     }
 
+    /** 這次測試開過的資料庫連線：重開 App 時上一個 process 的連線不會還在。 */
+    private val openDrivers = mutableListOf<JdbcSqliteDriver>()
+
     /** 一次「App 啟動」：同一個測試裡再建一個就是重開，session 與資料庫檔都留著。 */
-    protected fun launchApp(): AppContainer = AppContainer(
+    protected fun launchApp(): AppContainer {
+        // 重開 App＝上一個 process 的連線不會還在。
+        openDrivers.forEach { runCatching { it.close() } }
+        openDrivers.clear()
+        return buildApp()
+    }
+
+    private fun buildApp(): AppContainer = AppContainer(
         context = context,
         session = session,
         authApi = loginCloud,
@@ -167,8 +177,13 @@ abstract class AccountSwitchTestBase {
         file.parentFile?.mkdirs()
         // 重開 App 時舊連線還開著（正式環境是 AndroidSqliteDriver）：給寫入一點等待時間，不要立刻 locked。
         val properties = java.util.Properties().apply { setProperty("busy_timeout", "5000") }
-        val driver = JdbcSqliteDriver("jdbc:sqlite:${file.absolutePath}", properties)
-        if (created.add(name)) MissyDatabase.Schema.create(driver).value
+        val driver = JdbcSqliteDriver("jdbc:sqlite:${file.absolutePath}?busy_timeout=10000", properties)
+        openDrivers += driver
+        if (created.add(name)) {
+            MissyDatabase.Schema.create(driver).value
+            // 正式環境（AndroidSqliteDriver）預設 WAL：重開 App 時舊連線還開著也不互相卡住。
+            driver.execute(null, "PRAGMA journal_mode=WAL", 0)
+        }
         return MissyDatabase(driver)
     }
 
@@ -212,6 +227,24 @@ abstract class AccountSwitchTestBase {
         )
         assertEquals("三種修改都要進佇列", 3, ids.size)
         return ids
+    }
+
+    /**
+     * 測試的 JDBC driver 是每個執行緒各一條連線（正式環境的 AndroidSqliteDriver 共用一條、內部排隊），
+     * 背景提醒與測試執行緒同時寫同一個檔時會拿到 SQLITE_BUSY：這不是產品行為，重試到它讓開。
+     */
+    protected suspend fun <T> retryBusy(block: suspend () -> T): T {
+        var last: java.sql.SQLException? = null
+        repeat(40) {
+            try {
+                return block()
+            } catch (busy: java.sql.SQLException) {
+                if (busy.message?.contains("SQLITE_BUSY") != true) throw busy
+                last = busy
+                kotlinx.coroutines.delay(50)
+            }
+        }
+        throw last ?: IllegalStateException("retryBusy 沒有結果")
     }
 
     protected fun assertOnlyOwnIdentity(account: AccountData) {
