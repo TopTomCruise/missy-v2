@@ -343,6 +343,21 @@ fun T1Input(
 fun Body(text: String, modifier: Modifier = Modifier, color: Color = MissyColors.textPrimary) =
     T1Text(text, MissyType.body, color, modifier)
 
+/** 回覆期限的 48dp 送出鍵：待辦卡與單件待辦頁共用同一顆（T1Todo.kt、T1Due.kt）。 */
+@Composable
+fun ReplySendButton(enabled: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    Box(
+        modifier = modifier
+            .size(MissySizes.minTouch)
+            .clip(RoundedCornerShape(percent = 50))
+            .background(if (enabled) MissyColors.textPrimary else MissyColors.sunken)
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        T1Text("送出", MissyType.micro, if (enabled) MissyColors.textInverse else MissyColors.textSecondary)
+    }
+}
+
 @Composable
 fun RowText(text: String, modifier: Modifier = Modifier, color: Color = MissyColors.textPrimary) =
     T1Text(text, MissyType.titleRow, color, modifier)

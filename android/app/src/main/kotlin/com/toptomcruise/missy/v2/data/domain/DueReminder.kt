@@ -134,4 +134,21 @@ object DueReminder {
             nextAtMs = nextAtMs,
         )
     }
+
+    /**
+     * 改了期限之後，那天的 07:30 還會不會再響一次。答案只從上面同一條規則與已記錄的提醒來：
+     * 新日期會排（start）或已經排著（PENDING 且還沒到）才算；已響過、已跳過、今天已過 07:30、改成過去都不算。
+     */
+    fun willRemindAgain(
+        todo: TodoCard,
+        records: List<DueReminderRecord>,
+        nowMs: Long,
+        zone: ZoneId,
+    ): Boolean {
+        val date = dueDateOf(todo, zone) ?: return false
+        val key = DueReminderKey(todo.todoId, date.toString())
+        if (plan(listOf(todo), records, nowMs, zone).start.any { it.key == key }) return true
+        val record = records.firstOrNull { it.todoId == key.todoId && it.dueDate == key.dueDate }
+        return record?.state == DueReminderState.PENDING && nowMs < reminderAtMs(date, zone)
+    }
 }

@@ -1,0 +1,617 @@
+package com.toptomcruise.missy.v2.data.state
+
+import android.app.Application
+import androidx.test.core.app.ApplicationProvider
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.toptomcruise.missy.v2.TodoActionKind
+import com.toptomcruise.missy.v2.TodoCard
+import com.toptomcruise.missy.v2.TodoDueState
+import com.toptomcruise.missy.v2.TodoState
+import com.toptomcruise.missy.v2.data.FixedClock
+import com.toptomcruise.missy.v2.data.ReferenceCloud
+import com.toptomcruise.missy.v2.data.account.TestDatabaseDirs
+import com.toptomcruise.missy.v2.data.auth.AuthRepository
+import com.toptomcruise.missy.v2.data.auth.SessionAccess
+import com.toptomcruise.missy.v2.data.auth.SessionPair
+import com.toptomcruise.missy.v2.data.db.Vault
+import com.toptomcruise.missy.v2.data.domain.DueReminder
+import com.toptomcruise.missy.v2.data.domain.DueReminderItem
+import com.toptomcruise.missy.v2.data.domain.DueReminderRecord
+import com.toptomcruise.missy.v2.data.domain.DueReminderState
+import com.toptomcruise.missy.v2.data.domain.DueReminderKey
+import com.toptomcruise.missy.v2.data.draft.DraftEditor
+import com.toptomcruise.missy.v2.data.draft.MutationSender
+import com.toptomcruise.missy.v2.data.draft.MutationStatus
+import com.toptomcruise.missy.v2.data.platform.NetworkMonitor
+import com.toptomcruise.missy.v2.data.recording.RecorderState
+import com.toptomcruise.missy.v2.data.recording.RecordingRecovery
+import com.toptomcruise.missy.v2.data.recording.RecordingRuntime
+import com.toptomcruise.missy.v2.data.reminder.DueReminderAlarms
+import com.toptomcruise.missy.v2.data.reminder.DueReminderCoordinator
+import com.toptomcruise.missy.v2.data.reminder.DueReminderNotifier
+import com.toptomcruise.missy.v2.data.upload.ProcessingCoordinator
+import com.toptomcruise.missy.v2.data.upload.SegmentUploader
+import com.toptomcruise.missy.v2.todoCard
+import com.toptomcruise.missy.v2.todoDue
+import com.toptomcruise.missy.v2.ui.DueEditPhase
+import com.toptomcruise.missy.v2.ui.MutationRejectionUi
+import com.toptomcruise.missy.v2.ui.MutationSyncStateUi
+import com.toptomcruise.missy.v2.ui.T1Presenter
+import com.toptomcruise.missy.v2.ui.T1Screen
+import java.time.Instant
+import java.time.ZoneId
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.runBlocking
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.annotation.Config
+
+/**
+ * 從提醒改期限：等待、讀懂、看不懂、沒網路、被拒絕與重開後看到什麼。
+ * 走真的資料層（ReferenceCloud 會把 REPLY 讀成日期或回 4xx），畫面只讀 T1Presenter 的結果。
+ */
+@RunWith(AndroidJUnit4::class)
+@Config(sdk = [35], application = Application::class)
+class DueEditBehaviorTest {
+    private val context: Application = ApplicationProvider.getApplicationContext()
+    private val taipei = ZoneId.of("Asia/Taipei")
+    private val todoId = "todo_reference"
+
+    /** 2026-12-14（一）06:00 台北；期限就是今天。 */
+    private val clock = FixedClock(Instant.parse("2026-12-13T22:00:00Z").toEpochMilli())
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private var presenterScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+
+    private var allowNotifications = true
+    private var reschedules = 0
+
+    private lateinit var vault: Vault
+    private lateinit var cloud: ReferenceCloud
+    private lateinit var auth: AuthRepository
+    private lateinit var editor: DraftEditor
+    private lateinit var sender: MutationSender
+    private lateinit var repository: MissyRepository
+    private lateinit var presenter: T1Presenter
+    private val network = FakeNetwork()
+
+    @Before
+    fun setUp() {
+        RecordingRuntime.reset()
+        RecorderState.capturing = false
+        allowNotifications = true
+        reschedules = 0
+
+        vault = com.toptomcruise.missy.v2.data.testVault(clock, taipei)
+        vault.todosChangedListener = { reschedules++ }
+        cloud = ReferenceCloud().apply {
+            todoId = "todo_reference"
+            todoState = TodoState.TODO_STATE_ADDED
+            todoDueDate = "2026-12-14"
+            todoRevision = 3
+            replyDueDate = "2026-12-23"
+        }
+        editor = DraftEditor(vault, cloud, clock, schedule = {})
+        auth = AuthRepository(
+            api = cloud,
+            session = FakeSession("ws_test"),
+            googleToken = { _, _ -> "id-token" },
+            clientId = "client-id",
+        )
+        sender = MutationSender(
+            vault = vault,
+            api = cloud,
+            clock = clock,
+            onReceipt = { mutation, receipt -> editor.applyReceipt(mutation, receipt) },
+            onRejected = { mutation, revision -> editor.onMutationRejected(mutation, revision) },
+        )
+        repository = MissyRepository(
+            vault = vault,
+            editor = editor,
+            processor = ProcessingCoordinator(
+                vault = vault,
+                api = cloud,
+                uploader = SegmentUploader(cloud) { emptyList() },
+                clock = clock,
+                timezone = { "Asia/Taipei" },
+                onDraftReady = {},
+            ),
+            clock = clock,
+            appContext = context,
+            connectivity = network,
+            workspaceId = "ws_test",
+            deviceId = { "dev_test" },
+            auth = auth,
+            recovery = RecordingRecovery(TestDatabaseDirs.newDir("due-edit-"), vault),
+            scope = scope,
+            zone = { taipei },
+            notificationsAllowed = { allowNotifications },
+        )
+        presenter = T1Presenter(repository, auth, context, presenterScope)
+    }
+
+    @After
+    fun tearDown() {
+        presenterScope.cancel()
+        scope.cancel()
+        RecordingRuntime.reset()
+        RecorderState.capturing = false
+    }
+
+    // ---------------------------------------------------------------- 改期限
+
+    @Test
+    fun `按改期限只是打開編輯區，什麼都還沒送`() = runBlocking {
+        seed()
+        openDuePage()
+
+        presenter.openDueEdit()
+
+        assertEquals(DueEditPhase.Editing, presenter.ui.value.dueEdit?.phase)
+        assertTrue(vault.mutations().isEmpty())
+        assertEquals("2026-12-14", presenter.ui.value.due?.dueDateIso)
+    }
+
+    @Test
+    fun `送出後在雲端讀懂前不改本機期限`() = runBlocking {
+        seed()
+        openDuePage()
+
+        submit("下週三")
+
+        assertEquals(DueEditPhase.Waiting, presenter.ui.value.dueEdit?.phase)
+        assertEquals("下週三", presenter.ui.value.dueEdit?.text)
+        assertEquals("2026-12-14", vault.todo(todoId)!!.due.dueDate)
+        assertEquals(1, vault.mutationsForEntity(todoId).size)
+        assertTrue("還沒送出就不算已送", cloud.attempts.isEmpty())
+    }
+
+    @Test
+    fun `送出鍵連點只排一筆`() = runBlocking {
+        seed()
+        openDuePage()
+        presenter.openDueEdit()
+        presenter.setDueText("下週三")
+
+        presenter.submitDue()
+        presenter.submitDue()
+        presenter.submitDue()
+
+        assertEquals(1, vault.mutationsForEntity(todoId).size)
+        assertEquals(DueEditPhase.Waiting, presenter.ui.value.dueEdit?.phase)
+    }
+
+    @Test
+    fun `讀懂後換上新日期、標已改好並說哪天再提醒`() = runBlocking {
+        seed(replyDue = "2026-12-23")
+        openDuePage()
+
+        submit("下週三")
+        sender.flush()
+        awaitEdit(DueEditPhase.Done)
+
+        val edit = presenter.ui.value.dueEdit!!
+        assertEquals(DueEditPhase.Done, edit.phase)
+        assertEquals("2026-12-23", presenter.ui.value.due?.dueDateIso)
+        assertTrue("未來的新期限那天會再響一次", presenter.ui.value.due!!.remindAgain)
+        assertTrue(vault.mutations().isEmpty())
+        assertTrue("補拉後本機期限真的換了", reschedules > 0)
+    }
+
+    @Test
+    fun `讀成同一天而且那天已經響過，不再寫再提醒一次`() = runBlocking {
+        clock.now = at(8, 0)
+        seed(replyDue = "2026-12-14")
+        vault.putDueReminder(todoId, "2026-12-14", DueReminderState.SHOWN)
+        openDuePage()
+
+        submit("今天")
+        sender.flush()
+        awaitEdit(DueEditPhase.Done)
+
+        assertEquals("2026-12-14", presenter.ui.value.due?.dueDateIso)
+        assertFalse(presenter.ui.value.due!!.remindAgain)
+    }
+
+    @Test
+    fun `改成今天但已過 07_30 不補響也不寫再提醒`() = runBlocking {
+        clock.now = at(8, 0)
+        seed(replyDue = "2026-12-14")
+        openDuePage()
+
+        submit("今天")
+        sender.flush()
+        awaitEdit(DueEditPhase.Done)
+
+        assertFalse(presenter.ui.value.due!!.remindAgain)
+    }
+
+    @Test
+    fun `改成過去不補響`() = runBlocking {
+        clock.now = at(8, 0)
+        seed(replyDue = "2026-12-13")
+        openDuePage()
+
+        submit("昨天")
+        sender.flush()
+        awaitEdit(DueEditPhase.Done)
+
+        val plan = DueReminder.plan(listOf(vault.todo(todoId)!!), vault.dueReminders(), clock.nowMs(), taipei)
+        assertTrue("改成過去不能排提醒", plan.start.isEmpty() && plan.fire.isEmpty())
+        assertFalse(presenter.ui.value.due!!.remindAgain)
+    }
+
+    @Test
+    fun `沒開通知權限照樣能改期限但不寫再提醒`() = runBlocking {
+        allowNotifications = false
+        seed(replyDue = "2026-12-23")
+        openDuePage()
+
+        submit("下週三")
+        sender.flush()
+        awaitEdit(DueEditPhase.Done)
+
+        assertEquals("2026-12-23", vault.todo(todoId)!!.due.dueDate)
+        assertFalse(presenter.ui.value.due!!.remindAgain)
+    }
+
+    @Test
+    fun `看不懂時原地保留文字，期限不變`() = runBlocking {
+        seed(replyDue = null)
+        openDuePage()
+
+        submit("再看看")
+        sender.flush()
+        awaitEdit(DueEditPhase.Rejected)
+
+        val edit = presenter.ui.value.dueEdit!!
+        assertEquals("再看看", edit.text)
+        assertEquals(MutationRejectionUi.INVALID_INPUT, edit.rejection)
+        assertNotNull(edit.rejectedMutationId)
+        assertEquals("2026-12-14", presenter.ui.value.due?.dueDateIso)
+        assertEquals(1, vault.mutationsForEntity(todoId).count { it.status == MutationStatus.REJECTED })
+    }
+
+    @Test
+    fun `看不懂後改字再送會用新的字並成功`() = runBlocking {
+        seed(replyDue = null)
+        openDuePage()
+        submit("再看看")
+        sender.flush()
+        awaitEdit(DueEditPhase.Rejected)
+
+        cloud.replyDueDate = "2026-12-21"
+        presenter.setDueText("下週一")
+        presenter.submitDue()
+        sender.flush()
+        awaitEdit(DueEditPhase.Done)
+
+        assertEquals("2026-12-21", presenter.ui.value.due?.dueDateIso)
+        assertEquals(
+            listOf("再看看", "下週一"),
+            cloud.attempts.filter { it.kind == com.toptomcruise.missy.v2.data.draft.MutationKind.TODO_ACTION }
+                .mapNotNull { row ->
+                    com.toptomcruise.missy.v2.TodoAction.newBuilder()
+                        .also { com.toptomcruise.missy.v2.data.net.ProtoJson.parseInto(row.bodyJson, it) }
+                        .build().replyText
+                },
+        )
+        assertTrue(vault.mutations().isEmpty())
+    }
+
+    @Test
+    fun `按送出時沒有網路不排待送、字留著，連上網再按就送`() = runBlocking {
+        seed()
+        openDuePage()
+        presenter.openDueEdit()
+        presenter.setDueText("下週三")
+        network.setOnline(false)
+        awaitCondition { !presenter.ui.value.sync.online }
+
+        presenter.submitDue()
+        composeIdle()
+        assertEquals(DueEditPhase.Offline, presenter.ui.value.dueEdit?.phase)
+        assertEquals("下週三", presenter.ui.value.dueEdit?.text)
+        assertTrue(vault.mutations().isEmpty())
+
+        network.setOnline(true)
+        presenter.submitDue()
+        awaitEdit(DueEditPhase.Waiting)
+        assertEquals(1, vault.mutationsForEntity(todoId).size)
+    }
+
+    // ---------------------------------------------------------------- 佇列與拒絕
+
+    @Test
+    fun `等待時完成要能按，完成被拒或回覆被拒都不會有任何一筆默默消失`() = runBlocking {
+        seed(replyDue = null)
+        openDuePage()
+        submit("再看看")
+        val completeId = presenter.todo(todoId, TodoActionKind.TODO_ACTION_KIND_COMPLETE)
+        assertNotNull("等待改期限時仍要能按完成", completeId)
+
+        sender.flush()
+        awaitEdit(DueEditPhase.Rejected)
+
+        assertEquals("回覆被拒絕要看得見", MutationSyncStateUi.REJECTED, presenter.ui.value.due?.sync?.state)
+        assertEquals("回覆還沒送出，不能把這件說成已完成", false, presenter.ui.value.due?.done)
+        assertEquals("文字還在", "再看看", presenter.ui.value.dueEdit?.text)
+        val rows = vault.mutationsForEntity(todoId)
+        assertEquals("回覆被拒絕，還沒送的完成也要留著", 2, rows.size)
+        assertTrue(rows.any { it.clientMutationId != completeId && it.status == MutationStatus.REJECTED })
+        assertTrue(rows.any { it.clientMutationId == completeId && it.status == MutationStatus.PENDING })
+    }
+
+    @Test
+    fun `版本衝突時送出鍵就是重試`() = runBlocking {
+        seed(replyDue = "2026-12-23")
+        openDuePage()
+        submit("下週三")
+        cloud.todoRevision = 4
+        sender.flush()
+        awaitEdit(DueEditPhase.Rejected)
+        assertEquals(MutationRejectionUi.VERSION_CONFLICT, presenter.ui.value.dueEdit?.rejection)
+
+        presenter.submitDue()
+        awaitCondition {
+            vault.mutationsForEntity(todoId).any { it.status == MutationStatus.PENDING }
+        }
+        sender.flush()
+        awaitEdit(DueEditPhase.Done)
+
+        assertEquals("2026-12-23", presenter.ui.value.due?.dueDateIso)
+        assertEquals("只重試一次，不會留下第二筆", 1, cloud.appliedIds.size)
+    }
+
+    @Test
+    fun `被拒絕後按叉等於放棄這次修改，原本期限與提醒都回來`() = runBlocking {
+        seed(replyDue = null)
+        openDuePage()
+        submit("再看看")
+        sender.flush()
+        awaitEdit(DueEditPhase.Rejected)
+
+        presenter.closeDueEdit()
+
+        awaitCondition { presenter.ui.value.dueEdit == null }
+        assertEquals("2026-12-14", presenter.ui.value.due?.dueDateIso)
+        assertTrue(vault.mutations().isEmpty())
+        assertTrue("原本那天的提醒照樣響", presenter.ui.value.due?.remindAgain == true)
+    }
+
+    // ---------------------------------------------------------------- 重開與換件
+
+    @Test
+    fun `送出後離開這頁再進來，等待中還是等待、打的字還在`() = runBlocking {
+        seed()
+        openDuePage()
+        submit("下週三")
+        awaitEdit(DueEditPhase.Waiting)
+
+        presenter = reopen()
+        openDuePage()
+
+        assertEquals(DueEditPhase.Waiting, presenter.ui.value.dueEdit?.phase)
+        assertEquals("下週三", presenter.ui.value.dueEdit?.text)
+    }
+
+    @Test
+    fun `送出後離開這頁再進來，被拒絕還是被拒絕、打的字還在`() = runBlocking {
+        seed(replyDue = null)
+        openDuePage()
+        submit("再看看")
+        sender.flush()
+        awaitEdit(DueEditPhase.Rejected)
+
+        presenter = reopen()
+        openDuePage()
+
+        assertEquals(DueEditPhase.Rejected, presenter.ui.value.dueEdit?.phase)
+        assertEquals("再看看", presenter.ui.value.dueEdit?.text)
+        assertEquals(MutationRejectionUi.INVALID_INPUT, presenter.ui.value.dueEdit?.rejection)
+    }
+
+    @Test
+    fun `已經改好之後再點進來，照一般期限標籤顯示`() = runBlocking {
+        seed(replyDue = "2026-12-23")
+        openDuePage()
+        submit("下週三")
+        sender.flush()
+        awaitEdit(DueEditPhase.Done)
+
+        presenter = reopen()
+        openDuePage()
+
+        assertNull("已改好只屬於當時那一次打開", presenter.ui.value.dueEdit)
+        assertEquals("2026-12-23", presenter.ui.value.due?.dueDateIso)
+    }
+
+    @Test
+    fun `已改好後可以再改一次`() = runBlocking {
+        seed(replyDue = "2026-12-23")
+        openDuePage()
+        submit("下週三")
+        sender.flush()
+        awaitEdit(DueEditPhase.Done)
+
+        presenter.openDueEdit()
+
+        assertEquals(DueEditPhase.Editing, presenter.ui.value.dueEdit?.phase)
+        assertEquals("", presenter.ui.value.dueEdit?.text)
+    }
+
+    @Test
+    fun `換成另一件待辦，改期限區與打的字不帶過去`() = runBlocking {
+        seed()
+        val second = "todo_second"
+        vault.saveDraft(
+            cloud.serverDraft().toBuilder().addTodos(
+                todoCard {
+                    workspaceId = "ws_test"
+                    todoId = second
+                    draftId = cloud.draftId
+                    text = "另一件待辦"
+                    state = TodoState.TODO_STATE_ADDED
+                    revision = 1
+                    due = todoDue {
+                        state = TodoDueState.TODO_DUE_STATE_FIXED
+                        dueDate = "2026-12-14"
+                    }
+                },
+            ).build(),
+        )
+        openDuePage()
+        presenter.openDueEdit()
+        presenter.setDueText("下週三")
+
+        presenter.openTodoById(second)
+        awaitCondition { presenter.ui.value.due?.todoId == second }
+
+        assertNull(presenter.ui.value.dueEdit)
+    }
+
+    @Test
+    fun `改期成功後提醒改成新日期，舊日期的不再排`() = runBlocking {
+        seed(replyDue = "2026-12-15")
+        val notifier = FakeNotifier()
+        val alarms = FakeAlarms()
+        val coordinator = DueReminderCoordinator(vault, notifier, alarms, clock, { taipei }, { true })
+        coordinator.run()
+        assertEquals("原本今天 07:30 排著", reminderAt(14), alarms.at)
+
+        openDuePage()
+        submit("明天")
+        sender.flush()
+        awaitEdit(DueEditPhase.Done)
+        coordinator.run()
+
+        assertEquals("鬧鐘改到新期限", reminderAt(15), alarms.at)
+        assertEquals(
+            listOf(DueReminderRecord(todoId, "2026-12-15", DueReminderState.PENDING)),
+            vault.dueReminders(),
+        )
+        assertTrue(notifier.visible.keys.none { it.endsWith("2026-12-14") })
+    }
+
+    @Test
+    fun `07_30 前送出、還沒讀懂時原本期限照樣響一次`() = runBlocking {
+        seed(replyDue = "2026-12-23")
+        val notifier = FakeNotifier()
+        val coordinator = DueReminderCoordinator(vault, notifier, FakeAlarms(), clock, { taipei }, { true })
+        coordinator.run()
+
+        openDuePage()
+        submit("下週三")
+        clock.now = at(7, 30)
+        coordinator.run()
+
+        assertEquals(listOf(todoId), notifier.delivered)
+    }
+
+    // ---------------------------------------------------------------- 測試資料
+
+    private fun seed(dueDate: String = "2026-12-14", replyDue: String? = "2026-12-23") {
+        cloud.todoDueDate = dueDate
+        cloud.replyDueDate = replyDue
+        vault.saveDraft(cloud.serverDraft())
+    }
+
+    private fun openDuePage() {
+        presenter.openTodoById(todoId)
+        awaitCondition { presenter.ui.value.screen == T1Screen.Due && presenter.ui.value.due?.todoId == todoId }
+    }
+
+    private fun submit(text: String) {
+        presenter.openDueEdit()
+        presenter.setDueText(text)
+        presenter.submitDue()
+    }
+
+    private fun reopen(): T1Presenter {
+        presenterScope.cancel()
+        presenterScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+        return T1Presenter(repository, auth, context, presenterScope)
+    }
+
+    private fun awaitEdit(phase: DueEditPhase) = awaitCondition { presenter.ui.value.dueEdit?.phase == phase }
+
+    private fun composeIdle() {
+        org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+    }
+
+    private fun awaitCondition(timeoutMs: Long = 3_000, predicate: () -> Boolean) {
+        val deadline = System.currentTimeMillis() + timeoutMs
+        while (System.currentTimeMillis() < deadline) {
+            org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+            if (predicate()) return
+            Thread.sleep(10)
+        }
+        assertTrue("逾時未滿足條件", predicate())
+    }
+
+    private fun at(hour: Int, minute: Int, day: Int = 14): Long =
+        java.time.ZonedDateTime.of(
+            java.time.LocalDate.of(2026, 12, day),
+            java.time.LocalTime.of(hour, minute),
+            taipei,
+        ).toInstant().toEpochMilli()
+
+    private fun reminderAt(day: Int): Long = at(DueReminder.HOUR, DueReminder.MINUTE, day)
+
+    private class FakeSession(private val workspaceId: String) : SessionAccess {
+        private var current: SessionPair? = SessionPair("tok", workspaceId)
+        override fun session(): SessionPair? = current
+        override fun deviceId(): String = "dev_test"
+        override fun save(session: SessionPair) {
+            current = session
+        }
+
+        override fun clear() {
+            current = null
+        }
+    }
+
+    private class FakeNetwork : NetworkMonitor {
+        private val state = MutableStateFlow(true)
+        override val online: Flow<Boolean> = state
+        override fun isOnlineNow(): Boolean = state.value
+        fun setOnline(value: Boolean) {
+            state.value = value
+        }
+    }
+
+    private class FakeNotifier : DueReminderNotifier {
+        val delivered = mutableListOf<String>()
+        val visible = mutableMapOf<String, DueReminderItem>()
+        override fun notify(item: DueReminderItem) {
+            delivered += item.todoId
+            visible["due:${item.todoId}:${item.dueDate}"] = item
+        }
+
+        override fun cancel(todoId: String, dueDate: String) {
+            visible.remove("due:$todoId:$dueDate")
+        }
+    }
+
+    private class FakeAlarms : DueReminderAlarms {
+        var at: Long? = null
+        override fun scheduleAt(epochMs: Long) {
+            at = epochMs
+        }
+
+        override fun cancel() {
+            at = null
+        }
+    }
+}

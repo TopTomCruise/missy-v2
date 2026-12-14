@@ -91,9 +91,16 @@ class T1Presenter(
     private val processingId = MutableStateFlow<String?>(null)
     private val recordingId = MutableStateFlow<String?>(null)
     private var noticeJob: Job? = null
-    /** clientMutationId → 那一次重試；換頁或換草稿都不清，換帳號整組丟掉。 */
     /** 已經按過重試、還在等快照換掉的舊 clientMutationId；成功後永遠留著，換帳號整組清掉。 */
     private val retries = mutableSetOf<String>()
+    /** 單件待辦頁的改期限區；狀態都在資料層的佇列裡，這裡只留畫面上那一次打開的選擇。 */
+    private var dueEdit: DueEditView? = null
+    /** 送出後正在等雲端讀懂；親眼看過佇列上的回覆才算，不然剛送出時的舊快照會被當成已讀完。 */
+    private var dueAwaiting = false
+    /** 送出當下的本機版號：回覆真的被雲端讀懂，版號才會前進。 */
+    private var dueSubmittedRevision: Long? = null
+    /** 這一頁第一次拿到資料時，從佇列還原等待／被拒絕；之後收起來就不會自己再長回來。 */
+    private var dueEditDerived = false
     private var playbackJob: Job? = null
     private var player: MediaPlayer? = null
     internal fun activePlayerForTest(): MediaPlayer? = player
@@ -132,6 +139,10 @@ class T1Presenter(
         home = null
         draft = null
         due = null
+        dueEdit = null
+        dueAwaiting = false
+        dueSubmittedRevision = null
+        dueEditDerived = false
         processing = null
         transcript = null
         recording = null
@@ -220,6 +231,7 @@ class T1Presenter(
     }
 
     private fun rebuild() {
+        syncDueEdit()
         val homeView = home?.let { toHome(it) }
             ?: HomeView(signedIn = authState.signedIn, loaded = repository == null)
         val draftView = draft?.let { toDraft(it) }
@@ -230,12 +242,91 @@ class T1Presenter(
             processing = processingView,
             draft = draftView,
             due = due?.let(::toDue),
+            dueEdit = dueEdit,
             transcript = transcript?.let { toTranscript(it, draft) },
             consent = ConsentView(consent.requiredVersion, consent.acceptedVersion, consent.requiresAcceptance),
             sync = SyncView(sync.online, sync.pendingMutations),
             login = _ui.value.login.copy(canSignIn = !authState.missingClientId),
         )
     }
+
+    /**
+     * 改期限區的狀態由資料層推導，畫面不自己記一份：
+     * 佇列裡還有等待中的回覆就顯示等待、被拒絕就顯示被拒絕（原文一起帶回來）；
+     * 回覆送出後本機版號真的前進，才算雲端讀完、才有「已改好」，而且只屬於這次打開。
+     * 重新進來時，佇列裡還有回覆也照實回到等待或被拒絕，打過的字還在。
+     */
+    private fun syncDueEdit() {
+        val current = due
+        if (current == null) {
+            dueEdit = null
+            dueAwaiting = false
+            dueSubmittedRevision = null
+            dueEditDerived = false
+            return
+        }
+        val reply = current.sync.replyText
+        val rejected = reply != null && current.sync.state == MutationSyncState.REJECTED && !isRetrying(current.sync)
+        // 第一次拿到這一頁的資料：佇列裡還有回覆就照實回到等待或被拒絕，打過的字還在。
+        if (!dueEditDerived) {
+            dueEditDerived = true
+            if (dueEdit == null && reply != null) {
+                dueEdit = DueEditView(
+                    text = reply,
+                    phase = if (rejected) DueEditPhase.Rejected else DueEditPhase.Waiting,
+                    rejection = if (rejected) current.sync.rejection?.let(::toRejection) else null,
+                    rejectedMutationId = if (rejected) current.sync.clientMutationId else null,
+                )
+                dueAwaiting = !rejected
+                dueSubmittedRevision = current.revision
+            }
+        }
+        val edit = dueEdit ?: return
+        if (edit.phase == DueEditPhase.Done) return
+        when {
+            // 等待中的回覆被拒絕：原地說原因，打的字（佇列原文）留著；使用者改過的字不被蓋回去。
+            rejected -> {
+                dueEdit = if (edit.phase == DueEditPhase.Rejected) {
+                    edit.copy(
+                        rejection = current.sync.rejection?.let(::toRejection),
+                        rejectedMutationId = current.sync.clientMutationId,
+                    )
+                } else {
+                    DueEditView(
+                        text = reply.orEmpty(),
+                        phase = DueEditPhase.Rejected,
+                        rejection = current.sync.rejection?.let(::toRejection),
+                        rejectedMutationId = current.sync.clientMutationId,
+                    )
+                }
+                dueAwaiting = false
+                dueSubmittedRevision = null
+            }
+            // 還有等待中的回覆（自己送的，或另一頁送的；重試中也算）：顯示等待；字以佇列為準。
+            reply != null -> {
+                if (edit.phase != DueEditPhase.Waiting || edit.text != reply) {
+                    dueEdit = DueEditView(text = reply, phase = DueEditPhase.Waiting)
+                }
+                dueAwaiting = true
+                if (dueSubmittedRevision == null) dueSubmittedRevision = current.revision
+            }
+            // 佇列裡沒有回覆了，而且版號真的前進：雲端讀完，換上讀成的日期。
+            edit.phase == DueEditPhase.Waiting && dueAwaiting &&
+                dueSubmittedRevision != null && current.revision > dueSubmittedRevision!! -> {
+                dueEdit = DueEditView(text = edit.text, phase = DueEditPhase.Done)
+                dueAwaiting = false
+                dueSubmittedRevision = null
+            }
+            // 被拒絕的那一筆在別處被重試或放棄：回到編輯，字還留著。
+            edit.phase == DueEditPhase.Rejected -> {
+                dueEdit = edit.copy(phase = DueEditPhase.Editing, rejection = null, rejectedMutationId = null)
+            }
+        }
+    }
+
+    /** 已經按過重試、還在等快照換掉：這段期間仍算等待，不能跳成被拒絕。 */
+    private fun isRetrying(ui: MutationSyncUi): Boolean =
+        ui.clientMutationId != null && ui.clientMutationId in retries
 
     // ------------------------------------------------------------ 登入
 
@@ -441,6 +532,12 @@ class T1Presenter(
             notice("這件待辦暫時打不開")
             return
         }
+        // 換一件（或再點同一件）就是重新打開：改期限區與打過的字都不帶過去，
+        // 等待中／被拒絕的狀態會從佇列重新推導。
+        dueEdit = null
+        dueAwaiting = false
+        dueSubmittedRevision = null
+        dueEditDerived = false
         val request = ++dueRequest
         boundScope.launch {
             val target = withContext(Dispatchers.IO) { runCatching { data.dueTarget(todoId) }.getOrNull() }
@@ -549,7 +646,11 @@ class T1Presenter(
     override fun backHome() {
         dueTodoId.value = null
         due = null
-        _ui.value = _ui.value.copy(screen = T1Screen.Home, sheet = null, sendStage = null, pagerIndex = null, due = null)
+        dueEdit = null
+        dueAwaiting = false
+        dueSubmittedRevision = null
+        dueEditDerived = false
+        _ui.value = _ui.value.copy(screen = T1Screen.Home, sheet = null, sendStage = null, pagerIndex = null, due = null, dueEdit = null)
     }
 
     override fun toggleHomeExpand() {
@@ -624,6 +725,86 @@ class T1Presenter(
 
 
     override fun discardRejected(clientMutationId: String): Boolean = repository?.discardRejected(clientMutationId) == true
+
+    // ------------------------------------------------------------ 單件待辦：改期限
+
+    override fun openDueEdit() {
+        val current = due ?: return
+        // 送出中不能再開另一個編輯區；已經改好則可以再改一次。
+        if (dueEdit?.phase == DueEditPhase.Waiting) return
+        // 已完成、已移除的卡沒有期限可改（被拒絕的不算完成，仍可重試或放棄）。
+        val rejected = current.sync.state == MutationSyncState.REJECTED
+        val done = current.state == TodoState.TODO_STATE_DONE && !rejected
+        val removed = current.state == TodoState.TODO_STATE_DISMISSED && !rejected
+        if (done || removed) return
+        val reply = current.sync.replyText
+        dueEdit = DueEditView(
+            text = reply.orEmpty(),
+            phase = if (rejected && reply != null) DueEditPhase.Rejected else DueEditPhase.Editing,
+            rejection = if (rejected && reply != null) current.sync.rejection?.let(::toRejection) else null,
+            rejectedMutationId = if (rejected && reply != null) current.sync.clientMutationId else null,
+        )
+        dueAwaiting = false
+        dueSubmittedRevision = null
+        dueEditDerived = true
+        rebuild()
+    }
+
+    override fun closeDueEdit() {
+        val edit = dueEdit ?: return
+        // 送出中的回覆不能默默收掉：它會自己讀懂，或變成被拒絕讓使用者決定。
+        if (edit.phase == DueEditPhase.Waiting) return
+        if (edit.phase == DueEditPhase.Rejected && edit.rejectedMutationId != null) {
+            // 等於放棄這次修改：回到原本期限，原本那天的提醒照樣響。
+            repository?.discardRejected(edit.rejectedMutationId)
+        }
+        dueEdit = null
+        dueAwaiting = false
+        dueSubmittedRevision = null
+        dueEditDerived = true
+        rebuild()
+    }
+
+    override fun setDueText(text: String) {
+        val edit = dueEdit ?: return
+        if (edit.phase == DueEditPhase.Waiting || edit.phase == DueEditPhase.Done) return
+        dueEdit = edit.copy(text = text, phase = if (edit.phase == DueEditPhase.Offline) DueEditPhase.Editing else edit.phase)
+        rebuild()
+    }
+
+    override fun submitDue() {
+        val current = due ?: return
+        val edit = dueEdit ?: return
+        val text = edit.text.trim()
+        if (text.isEmpty()) return
+        if (edit.phase == DueEditPhase.Waiting || edit.phase == DueEditPhase.Done) return
+        if (!sync.online) {
+            // 沒網路不排進待送：字留著，連上網後再按一次送出。
+            dueEdit = edit.copy(text = text, phase = DueEditPhase.Offline)
+            rebuild()
+            return
+        }
+        if (edit.phase == DueEditPhase.Rejected && edit.rejection == MutationRejectionUi.VERSION_CONFLICT) {
+            // 版本衝突：送出鍵就是現有規則的重試（先補拉，再用最新版本送同一個內容）。
+            val rejectedId = edit.rejectedMutationId
+            if (rejectedId == null) {
+                rebuild()
+                return
+            }
+            retryRejected(rejectedId)
+        } else {
+            // 看不懂、額度或其他拒絕：改字再送就是新的回覆，舊的拒絕由新的一筆取代。
+            val id = todo(current.todoId, com.toptomcruise.missy.v2.TodoActionKind.TODO_ACTION_KIND_REPLY, replyText = text)
+            if (id == null) {
+                rebuild()
+                return
+            }
+        }
+        dueEdit = DueEditView(text = text, phase = DueEditPhase.Waiting)
+        dueAwaiting = true
+        dueSubmittedRevision = current.revision
+        rebuild()
+    }
 
     override fun todo(
         todoId: String,
@@ -1210,6 +1391,9 @@ class T1Presenter(
             dueChip = dueChip,
             dueDateLabel = dueDateLabel,
             todayLabel = todayLabel,
+            dueDateIso = ui.dueDate,
+            todayIso = ui.todayIso,
+            remindAgain = ui.remindAgain,
             timecode = ui.startMs?.let(T1Format::timecode),
             quote = ui.quote,
             sourceRef = ui.sourceRef,

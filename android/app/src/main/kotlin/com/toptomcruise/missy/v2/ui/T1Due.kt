@@ -6,6 +6,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -13,6 +15,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.KeyboardArrowRight
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
@@ -23,6 +26,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import com.toptomcruise.missy.v2.designsystem.MissyBorders
@@ -36,17 +40,21 @@ import com.toptomcruise.missy.v2.designsystem.MissyType
 import com.toptomcruise.missy.v2.designsystem.SecondaryPillButton
 import com.toptomcruise.missy.v2.designsystem.SmallPillButton
 import com.toptomcruise.missy.v2.designsystem.numberWithUnit
+import java.time.LocalDate
 
 /**
- * 點期限提醒進來的那一件：只有品牌、期限、完整標題、原話時間碼與「完成」。
- * 改期限／稍後／移除是後面的票，這裡只留一列右側的動作位，之後加按鈕不用重排。
- * 卡片原地換成「已完成」；4 秒復原由資料層與共用快訊負責。
+ * 點期限提醒進來的那一件：品牌、期限、完整標題、原話時間碼與「完成」，可以原地改期限。
+ * 改期限區長在同一張卡裡；送出後先等雲端讀懂，讀懂才換上新日期並標「已改好」。
+ * 稍後／移除是後面的票，這裡不放。
  */
 @Composable
 fun DueScreen(ui: T1Ui, actions: T1Actions) {
     val due = ui.due ?: return
     var expanded by remember(due.todoId) { mutableStateOf(false) }
     var source by remember(due.todoId) { mutableStateOf<SourceView?>(null) }
+    // 收合動畫期間還要用最後一次看到的內容，不然一收起就整塊變空白。
+    var lastEdit by remember(due.todoId) { mutableStateOf(ui.dueEdit) }
+    ui.dueEdit?.let { lastEdit = it }
     Box(Modifier.fillMaxSize().background(MissyColors.canvas)) {
         Column(Modifier.fillMaxSize()) {
             TopBar(
@@ -67,6 +75,8 @@ fun DueScreen(ui: T1Ui, actions: T1Actions) {
                     expanded = expanded,
                     onToggleQuote = { expanded = !expanded },
                     onSource = { source = it },
+                    edit = ui.dueEdit,
+                    shown = lastEdit,
                 )
             }
         }
@@ -84,6 +94,8 @@ private fun DueStageSwap(
     expanded: Boolean,
     onToggleQuote: () -> Unit,
     onSource: (SourceView) -> Unit,
+    edit: DueEditView?,
+    shown: DueEditView?,
 ) {
     val stage = when {
         due.removed -> DueStage.Removed
@@ -92,7 +104,7 @@ private fun DueStageSwap(
     }
     MissyInPlaceSwap(target = stage, modifier = Modifier.fillMaxWidth()) { target ->
         when (target) {
-            DueStage.Open -> DueOpenCard(due, actions, online, expanded, onToggleQuote, onSource)
+            DueStage.Open -> DueOpenCard(due, actions, online, expanded, onToggleQuote, onSource, edit, shown)
             DueStage.Done -> Column(verticalArrangement = Arrangement.spacedBy(MissySpacing.x16)) {
                 DueDoneCard(due, actions, online)
                 if (due.nextTodoId != null) DueNextRow(due, actions)
@@ -102,6 +114,7 @@ private fun DueStageSwap(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun DueOpenCard(
     due: DueView,
@@ -110,13 +123,26 @@ private fun DueOpenCard(
     expanded: Boolean,
     onToggleQuote: () -> Unit,
     onSource: (SourceView) -> Unit,
+    edit: DueEditView?,
+    shown: DueEditView?,
 ) {
-    val stopped = due.sync.state == MutationSyncStateUi.REJECTED
+    val rejected = due.sync.state == MutationSyncStateUi.REJECTED
+    val phase = edit?.phase
+    val done = phase == DueEditPhase.Done
+    // 編輯區開著（含送出後等待、被拒絕）不給滑動；送出中的「完成」由按鈕提供。
+    val canSwipe = edit == null || done
+    val stopped = rejected && phase != DueEditPhase.Rejected
     // 沒有原話就沒有東西可展開；只有時間碼時點標題不該長出一塊空白。
     val canExpand = due.quote.isNotBlank()
     SwipeCard(
-        rightLabel = if (stopped) null else "完成",
-        onRight = if (stopped) null else { { actions.todo(due.todoId, com.toptomcruise.missy.v2.TodoActionKind.TODO_ACTION_KIND_COMPLETE) } },
+        rightLabel = if (canSwipe && !stopped) "完成" else null,
+        onRight = if (canSwipe && !stopped) {
+            { actions.todo(due.todoId, com.toptomcruise.missy.v2.TodoActionKind.TODO_ACTION_KIND_COMPLETE) }
+        } else {
+            null
+        },
+        leftLabel = if (canSwipe) "改期限" else null,
+        onLeft = if (canSwipe) actions::openDueEdit else null,
         corner = MissyRadii.card,
         modifier = Modifier.testTag("due-swipe"),
     ) {
@@ -134,10 +160,7 @@ private fun DueOpenCard(
                 BrandMonogram("會", 28)
                 Meta("這場會議")
             }
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(MissySpacing.x8)) {
-                Chip(due.dueChip, MissyColors.sunken, MissyColors.textPrimary)
-                due.dueDateLabel?.let { Meta(it) }
-            }
+            DueChipRow(due, edit)
             Row(verticalAlignment = Alignment.Top) {
                 Column(
                     Modifier
@@ -163,14 +186,17 @@ private fun DueOpenCard(
                     Meta("原話")
                 }
             }
-            MutationSyncBlock(
-                due.sync,
-                actions,
-                online = online,
-                invalidInputText = "看不出是哪一天，換個說法再送。",
-                activity = stoppedTodoActivity(due.state, due.sync),
-                discardWarning = TODO_DISCARD_WARNING,
-            )
+            // 改期限區用自己的說法；只有完成等其他變更還走共用的同步說明。
+            if (edit == null || done) {
+                MutationSyncBlock(
+                    due.sync,
+                    actions,
+                    online = online,
+                    invalidInputText = "看不出是哪一天，換個說法再送。",
+                    activity = stoppedTodoActivity(due.state, due.sync),
+                    discardWarning = TODO_DISCARD_WARNING,
+                )
+            }
             MissyFoldContainer(expanded = expanded && canExpand) {
                 Column(
                     Modifier
@@ -188,22 +214,226 @@ private fun DueOpenCard(
                     }
                 }
             }
-            if (!stopped) {
-                Row(
-                    Modifier.fillMaxWidth().padding(top = MissySpacing.x4),
-                    horizontalArrangement = Arrangement.spacedBy(MissySpacing.x8, Alignment.End),
-                ) {
-                    SmallPillButton(
-                        "完成",
-                        onClick = { actions.todo(due.todoId, com.toptomcruise.missy.v2.TodoActionKind.TODO_ACTION_KIND_COMPLETE) },
-                        modifier = Modifier.testTag("due-complete"),
-                        filled = true,
-                    )
-                }
+            DueEditArea(due, actions, online, edit, shown, phase, stopped)
+        }
+    }
+}
+
+/** 期限 chip：一般顯示原本期限，讀懂後換成「已改好」與新日期；換的時候原地淡入。 */
+@Composable
+private fun DueChipRow(due: DueView, edit: DueEditView?) {
+    val done = edit?.phase == DueEditPhase.Done
+    // 換成「已改好」時，淡出的那一張仍要顯示換之前看到的期限，不能先跳成新日期再淡出。
+    var lastChip by remember { mutableStateOf(due.dueChip) }
+    var lastDate by remember { mutableStateOf(due.dueDateLabel) }
+    if (!done) {
+        lastChip = due.dueChip
+        lastDate = due.dueDateLabel
+    }
+    MissyInPlaceSwap(target = done, modifier = Modifier.fillMaxWidth()) { changed ->
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(MissySpacing.x8)) {
+            if (changed) {
+                Chip("已改好", MissyColors.doneTint, MissyColors.done)
+                due.dueDateIso?.let(::localDateOrNull)?.let { Meta(T1Format.date(it)) }
+            } else {
+                Chip(lastChip, MissyColors.sunken, MissyColors.textPrimary)
+                lastDate?.let { Meta(it) }
             }
         }
     }
 }
+
+/** 改期限區：編輯／等待／被拒絕／沒網路／已改好共用同一個原地展開的位置，按鈕列也一起收合。 */
+@Composable
+private fun DueEditArea(
+    due: DueView,
+    actions: T1Actions,
+    online: Boolean,
+    edit: DueEditView?,
+    shown: DueEditView?,
+    phase: DueEditPhase?,
+    stopped: Boolean,
+) {
+    MissyFoldContainer(expanded = edit != null) {
+        MissyInPlaceSwap(target = phase) { target ->
+            val view = shown ?: return@MissyInPlaceSwap
+            when (target) {
+                null -> Unit
+                DueEditPhase.Done -> {
+                    val date = due.dueDateIso?.let(::localDateOrNull)
+                    DueNotice(
+                        tag = "due-changed",
+                        tint = MissyColors.doneTint,
+                        title = date?.let { "Missy 讀成 ${T1Format.date(it)}" } ?: "Missy 已經讀懂新的期限",
+                        lines = if (date != null && due.remindAgain) {
+                            listOf("${T1Format.monthDay(date)}早上再提醒你一次。")
+                        } else {
+                            emptyList()
+                        },
+                    )
+                }
+                DueEditPhase.Waiting -> DueNotice(
+                    tag = "due-waiting",
+                    tint = MissyColors.missyTint,
+                    title = "Missy 正在讀懂你說的期限",
+                    lines = listOf(
+                        if (view.text in quickOptionLabels(due)) "你選的：${view.text}" else "你打的：${view.text}",
+                        if (online) "正在送出" else "已記在手機，連上網就送出",
+                    ),
+                )
+                else -> DueEditorBlock(due, view, actions)
+            }
+        }
+    }
+    // 送出中：完成仍要能按，不然這一件會卡在等待；其他時候可以再改一次。
+    val showActions = when {
+        phase == DueEditPhase.Waiting -> !stopped
+        edit == null || phase == DueEditPhase.Done -> !stopped
+        else -> false
+    }
+    MissyFoldContainer(expanded = showActions) {
+        DueActions(due.todoId, actions, showEdit = phase != DueEditPhase.Waiting)
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun DueEditorBlock(due: DueView, edit: DueEditView, actions: T1Actions) {
+    // 版本衝突只能重送原本的內容；快捷日期會換掉文字，這裡不給，免得按了跟送出的不一致。
+    val conflict = edit.phase == DueEditPhase.Rejected && edit.rejection == MutationRejectionUi.VERSION_CONFLICT
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .testTag("due-edit")
+            .clip(RoundedCornerShape(MissyRadii.compactMin))
+            .background(MissyColors.sunken)
+            .padding(MissySpacing.x12),
+        verticalArrangement = Arrangement.spacedBy(MissySpacing.x8),
+    ) {
+        Row(
+            Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            T1Text("改期限", MissyType.titleRow)
+            T1IconButton("關閉", actions::closeDueEdit) {
+                Icon(Icons.Rounded.Close, contentDescription = null, tint = MissyColors.textPrimary)
+            }
+        }
+        if (!conflict) {
+            FlowRow(
+                Modifier.fillMaxWidth().testTag("due-quick"),
+                horizontalArrangement = Arrangement.spacedBy(MissySpacing.x8),
+                verticalArrangement = Arrangement.spacedBy(MissySpacing.x4),
+            ) {
+                quickOptionLabels(due).forEachIndexed { index, label ->
+                    SmallPillButton(
+                        label,
+                        onClick = {
+                            actions.setDueText(label)
+                            actions.submitDue()
+                        },
+                        modifier = Modifier.testTag("due-quick:$index"),
+                    )
+                }
+            }
+        }
+        Meta("或自己打")
+        T1Input(
+            value = edit.text,
+            onValueChange = actions::setDueText,
+            modifier = Modifier.testTag("due-input"),
+            placeholder = "例如：延兩天、12/20",
+            action = {
+                ReplySendButton(
+                    enabled = edit.text.isNotBlank(),
+                    onClick = actions::submitDue,
+                    modifier = Modifier.testTag("due-send"),
+                )
+            },
+        )
+        val offline = edit.phase == DueEditPhase.Offline
+        val message = when (edit.phase) {
+            DueEditPhase.Rejected -> rejectionMessage(edit.rejection, "我還看不出是哪一天", canRetry = conflict)
+            DueEditPhase.Offline -> "現在沒有網路"
+            else -> null
+        }
+        if (message != null) {
+            DueNotice(
+                tag = if (offline) "due-offline" else "due-rejected",
+                tint = MissyColors.highlighterTint,
+                title = message,
+                lines = listOfNotNull(
+                    when {
+                        offline -> "你打的字先留著，連上網路再按送出。"
+                        edit.rejection == MutationRejectionUi.INVALID_INPUT -> "你打的字先留著，換個說法，或直接選一天。"
+                        else -> null
+                    },
+                    // × 等於放棄整個同步實體還沒送出的修改：先講清楚會丟掉什麼。
+                    TODO_DISCARD_WARNING.takeUnless { offline },
+                ),
+                outlined = offline,
+            )
+        }
+    }
+}
+
+/** 改期限區的原地說明：等待、沒網路、被拒絕、已改好共用一個框。 */
+@Composable
+private fun DueNotice(
+    tag: String,
+    tint: Color,
+    title: String,
+    lines: List<String>,
+    outlined: Boolean = false,
+) {
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .testTag(tag)
+            .clip(RoundedCornerShape(MissyRadii.compactMin))
+            .then(
+                if (outlined) {
+                    Modifier
+                        .background(MissyColors.raised)
+                        .border(MissyBorders.glass, MissyColors.borderSubtle, RoundedCornerShape(MissyRadii.compactMin))
+                } else {
+                    Modifier.background(tint)
+                },
+            )
+            .padding(MissySpacing.x12),
+        verticalArrangement = Arrangement.spacedBy(MissySpacing.x4),
+    ) {
+        Body(title)
+        lines.forEach { Meta(it) }
+    }
+}
+
+/** 卡片右下角的動作列；等待中只留「完成」，其他時候可以再改一次。 */
+@Composable
+private fun DueActions(todoId: String, actions: T1Actions, showEdit: Boolean) {
+    Row(
+        Modifier.fillMaxWidth().padding(top = MissySpacing.x4).testTag("due-actions"),
+        horizontalArrangement = Arrangement.spacedBy(MissySpacing.x8, Alignment.End),
+    ) {
+        if (showEdit) {
+            SmallPillButton("改期限", onClick = actions::openDueEdit, modifier = Modifier.testTag("due-change"))
+        }
+        SmallPillButton(
+            "完成",
+            onClick = { actions.todo(todoId, com.toptomcruise.missy.v2.TodoActionKind.TODO_ACTION_KIND_COMPLETE) },
+            modifier = Modifier.testTag("due-complete"),
+            filled = true,
+        )
+    }
+}
+
+private fun quickOptionLabels(due: DueView): List<String> {
+    val today = localDateOrNull(due.todayIso) ?: return emptyList()
+    return DueQuickDates.options(today, due.dueDateIso?.let(::localDateOrNull)).map { it.label }
+}
+
+private fun localDateOrNull(raw: String): LocalDate? = runCatching { LocalDate.parse(raw) }.getOrNull()
 
 @Composable
 private fun DueDoneCard(due: DueView, actions: T1Actions, online: Boolean) {
