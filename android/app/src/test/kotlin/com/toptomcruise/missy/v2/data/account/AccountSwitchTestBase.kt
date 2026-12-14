@@ -321,7 +321,12 @@ abstract class AccountSwitchTestBase {
         val main = org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper())
         repeat(1000) {
             main.idle()
-            if (account?.workspaceId == workspace) return
+            if (account?.workspaceId == workspace) {
+                // 換組的尾巴（排重排、重算提醒、收掉舊的通知）在同一個鎖裡：擋到它跑完才交還，
+                // 不然測試接著種資料時，尾巴才看到、多排一個工作（CI 上就會紅）。
+                accounts.resync()
+                return
+            }
             Thread.sleep(10)
         }
         assertEquals("目前帳號沒有換過去", workspace, account?.workspaceId)
