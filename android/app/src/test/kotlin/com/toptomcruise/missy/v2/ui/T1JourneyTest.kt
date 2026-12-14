@@ -455,6 +455,50 @@ class T1JourneyTest {
         compose.onAllNodes(hasText("再送一次") and hasClickAction()).assertCountEquals(4)
     }
 
+    /**
+     * 重試還在等補拉時按「稍後」，只是把停住的那一筆暫時蓋掉。
+     * 復原後要回到同一張還在送的卡：不能再按，也不會多抓一次資料。
+     */
+    @Test
+    fun snoozeThenUndoDuringRetryKeepsTheSameSendingState() {
+        journey.seedReadyDraft()
+        val first = journey.draft.todosList[0]
+        val stopped = journey.editor.todoAction(first.todoId, TodoActionKind.TODO_ACTION_KIND_REMOVE)!!
+        journey.clock.now += 5_000
+        journey.vault.rejectMutation(stopped, "bad_request")
+        showJourney()
+        openSeededDraft(DraftTab.Todo)
+        waitForText("再送一次")
+
+        // 開稿時不補拉，重試才補拉一次；補拉停在半路，才有「正在送出」可看。
+        journey.editor.markRefreshNeeded(journey.draft.draftId)
+        val gate = holdRetryPull()
+        hitRetry()
+        waitForText("正在送出")
+        compose.waitUntil(5_000) { journey.api.getDraftCalls == 1 }
+
+        // 「稍後」寫下一筆同欄位的新修改，把停住的那一筆暫時從卡片上蓋掉；第一個請求還在等。
+        compose.onNode(cardActionMatcher(first.text, "稍後"))
+            .performCustomAccessibilityActionWithLabel("稍後")
+        waitForText("已移到稍後")
+        compose.waitUntil(5_000) { todoSyncOf(first.todoId)?.state == MutationSyncStateUi.WAITING }
+
+        // 復原把舊的那一筆放回畫面，但請求還沒結束：同一張卡還是「正在送出」，不能再按。
+        compose.onNode(hasText("復原") and hasClickAction()).performClick()
+        compose.waitUntil(5_000) { todoSyncOf(first.todoId)?.clientMutationId == stopped }
+        compose.onAllNodes(hasText("正在送出")).assertCountEquals(1)
+        compose.onAllNodes(hasText("再送一次") and hasClickAction()).assertCountEquals(0)
+        assertTrue("同一個舊 id 應該還在送出", todoSyncOf(first.todoId)?.retrying == true)
+
+        // 這次重試自己結束才回到「再送一次」，內容與提示都還在。
+        gate.complete(Unit)
+        compose.waitUntilAtLeastOneExists(hasText("現在連不上，內容還在，等一下再送一次"), 10_000)
+        waitForText("沒有送出")
+        compose.onAllNodes(hasText("正在送出")).assertCountEquals(0)
+        compose.onAllNodes(hasText("再送一次") and hasClickAction()).assertCountEquals(1)
+        assertEquals(MutationStatus.REJECTED, journey.vault.mutation(stopped)!!.status)
+    }
+
     @Test
     fun retryingStoppedLetterKeepsTheSameSendingLifecycle() {
         journey.seedReadyDraft()
@@ -1252,6 +1296,12 @@ class T1JourneyTest {
 
     private fun hitRetry() {
         compose.onAllNodes(hasText("再送一次") and hasClickAction())[0].performScrollTo().performClick()
+    }
+
+    /** 這張卡現在顯示的三態；只用來等畫面跟上資料層，不拿它當結果斷言。 */
+    private fun todoSyncOf(todoId: String): MutationSyncView? {
+        shadowOf(Looper.getMainLooper()).idle()
+        return presenterState.value.ui.value.draft?.todoSync?.get(todoId)
     }
 
     private fun saveOtherDraft() {
