@@ -178,6 +178,25 @@ data class DraftUi(
     val letterSync: Map<String, MutationSyncUi> = emptyMap(),
 )
 
+/**
+ * 點期限提醒進來的那一件待辦：只顯示這一張卡需要的資料。
+ * 期限日與今天都用 ISO 當地日期，畫面才不用自己換時區；[othersDueToday] 是「還有 N 件」的來源。
+ */
+data class DueUi(
+    val todoId: String,
+    val draftId: String,
+    val text: String,
+    val dueDate: String?,
+    val todayIso: String,
+    val state: com.toptomcruise.missy.v2.TodoState,
+    /** 原話起點；沒有座標時為 null，就不畫時間碼。 */
+    val startMs: Long?,
+    val quote: String,
+    val sourceRef: LocalSourceRef?,
+    val sync: MutationSyncUi,
+    val othersDueToday: List<String>,
+)
+
 data class TranscriptLineUi(
     val ordinal: Int,
     val segmentIndex: Int,

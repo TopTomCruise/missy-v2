@@ -17,12 +17,14 @@ import com.toptomcruise.missy.v2.TodoState
 import com.toptomcruise.missy.v2.TranscriptCoverage
 import com.toptomcruise.missy.v2.data.state.ConsentUi
 import com.toptomcruise.missy.v2.data.state.DraftUi
+import com.toptomcruise.missy.v2.data.state.DueUi
 import com.toptomcruise.missy.v2.data.state.HomeUi
 import com.toptomcruise.missy.v2.data.state.MissyRepository
 import com.toptomcruise.missy.v2.data.state.MutationSyncState
 import com.toptomcruise.missy.v2.data.state.MutationSyncUi
 import com.toptomcruise.missy.v2.data.state.ProcessingUi
 import com.toptomcruise.missy.v2.data.state.RecordingUi
+import com.toptomcruise.missy.v2.data.state.RetryOutcome
 import com.toptomcruise.missy.v2.data.state.SourcePanelUi
 import com.toptomcruise.missy.v2.data.state.TranscriptUi
 import com.toptomcruise.missy.v2.data.state.SyncUi
@@ -32,8 +34,10 @@ import com.toptomcruise.missy.v2.data.auth.SignInFailure
 import com.toptomcruise.missy.v2.data.draft.MutationRejection
 import com.toptomcruise.missy.v2.data.upload.ProcessingCoordinator
 import com.toptomcruise.missy.v2.designsystem.NO_BREAK_SPACE
+import com.toptomcruise.missy.v2.designsystem.metaLine
 import com.toptomcruise.missy.v2.localSourceRef
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -45,6 +49,7 @@ import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.plus
+import kotlinx.coroutines.withContext
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.LocalTime
@@ -73,17 +78,22 @@ class T1Presenter(
     private var home: HomeUi? = null
     private var processing: ProcessingUi? = null
     private var draft: DraftUi? = null
+    private var due: DueUi? = null
     private var transcript: TranscriptUi? = null
     private var recording: RecordingUi? = null
     private var sync = SyncUi(true, 0)
     private var consent = ConsentUi(0, 3, true)
     private var authState: AuthState = auth.state.value
     private val draftId = MutableStateFlow<String?>(null)
+    /** 通知點進來的那一件；null 代表不在那一頁。 */
+    private val dueTodoId = MutableStateFlow<String?>(null)
+    private var dueRequest = 0
     private val processingId = MutableStateFlow<String?>(null)
     private val recordingId = MutableStateFlow<String?>(null)
     private var noticeJob: Job? = null
     /** clientMutationId → 那一次重試；換頁或換草稿都不清，換帳號整組丟掉。 */
-    private val retries = mutableMapOf<String, RetryAttempt>()
+    /** 已經按過重試、還在等快照換掉的舊 clientMutationId；成功後永遠留著，換帳號整組清掉。 */
+    private val retries = mutableSetOf<String>()
     private var playbackJob: Job? = null
     private var player: MediaPlayer? = null
     internal fun activePlayerForTest(): MediaPlayer? = player
@@ -121,10 +131,13 @@ class T1Presenter(
         repository = next
         home = null
         draft = null
+        due = null
         processing = null
         transcript = null
         recording = null
         draftId.value = null
+        dueTodoId.value = null
+        dueRequest = 0
         processingId.value = null
         recordingId.value = null
         retries.clear()
@@ -183,6 +196,17 @@ class T1Presenter(
                 }
                 rebuild()
             }.launchIn(jobs)
+        dueTodoId.flatMapLatest { id -> if (id == null) flowOf<DueUi?>(null) else source.due(id) }
+            .onEach { value ->
+                due = value
+                if (value == null && dueTodoId.value != null && _ui.value.screen == T1Screen.Due) {
+                    // 那一件在頁面上被收掉或本機資料讀不到：留在首頁，用現有提示說一次。
+                    dueTodoId.value = null
+                    _ui.value = _ui.value.copy(screen = T1Screen.Home, due = null)
+                    notice("這件待辦暫時打不開")
+                }
+                rebuild()
+            }.launchIn(jobs)
         processingId.flatMapLatest { id -> if (id == null) flowOf<ProcessingUi?>(null) else source.processing(id) }
             .onEach {
                 processing = it
@@ -196,7 +220,6 @@ class T1Presenter(
     }
 
     private fun rebuild() {
-        pruneFinishedRetries()
         val homeView = home?.let { toHome(it) }
             ?: HomeView(signedIn = authState.signedIn, loaded = repository == null)
         val draftView = draft?.let { toDraft(it) }
@@ -206,6 +229,7 @@ class T1Presenter(
             recording = recording?.let { toRecording(it) },
             processing = processingView,
             draft = draftView,
+            due = due?.let(::toDue),
             transcript = transcript?.let { toTranscript(it, draft) },
             consent = ConsentView(consent.requiredVersion, consent.acceptedVersion, consent.requiresAcceptance),
             sync = SyncView(sync.online, sync.pendingMutations),
@@ -406,6 +430,43 @@ class T1Presenter(
         rebuild()
     }
 
+    /**
+     * 點期限提醒：先確認那一件真的讀得到，再換到只顯示這一張的頁面。
+     * 讀不到時正在錄音就留在錄音頁、其他情況回首頁，都用現有提示。
+     * 連續點兩則時只有最後一次生效。這一頁只看一件待辦，不算看過整份草稿，所以不標已讀。
+     */
+    override fun openTodoById(todoId: String) {
+        if (todoId.isBlank()) return
+        val data = repository ?: run {
+            notice("這件待辦暫時打不開")
+            return
+        }
+        val request = ++dueRequest
+        boundScope.launch {
+            val target = withContext(Dispatchers.IO) { runCatching { data.dueTarget(todoId) }.getOrNull() }
+            if (request != dueRequest) return@launch
+            if (target == null) {
+                // 讀不到：正在錄音時留在錄音頁只跳提示；其他情況回首頁用現有提示說一次。
+                dueTodoId.value = null
+                due = null
+                if (_ui.value.screen != T1Screen.Recording) {
+                    _ui.value = _ui.value.copy(screen = T1Screen.Home, due = null, sheet = null, sendStage = null)
+                }
+                notice("這件待辦暫時打不開")
+                return@launch
+            }
+            due = target
+            if (draft?.draft?.draftId != target.draftId) {
+                draft = null
+                transcript = null
+            }
+            draftId.value = target.draftId
+            dueTodoId.value = todoId
+            _ui.value = _ui.value.copy(screen = T1Screen.Due, sheet = null, sendStage = null, pagerIndex = null)
+            rebuild()
+        }
+    }
+
     /** 從處理頁看逐字稿：一律用這一場 recordingId；沒有草稿也能進逐字稿頁。 */
     override fun openTranscript(recordingId: String) {
         draftId.value = null
@@ -486,7 +547,9 @@ class T1Presenter(
     }
 
     override fun backHome() {
-        _ui.value = _ui.value.copy(screen = T1Screen.Home, sheet = null, sendStage = null, pagerIndex = null)
+        dueTodoId.value = null
+        due = null
+        _ui.value = _ui.value.copy(screen = T1Screen.Home, sheet = null, sendStage = null, pagerIndex = null, due = null)
     }
 
     override fun toggleHomeExpand() {
@@ -525,60 +588,40 @@ class T1Presenter(
 
     override fun confirmPending(pendingId: String): String? = repository?.confirmPending(pendingId)
 
-    /** 一次「再送一次」的兩段：請求還在跑，以及已成功、等原稿的新快照換掉舊 id。 */
-    private enum class RetryStage { RUNNING, WAITING_FOR_REFRESH }
-
-    private class RetryAttempt(val ownerDraftId: String, var stage: RetryStage = RetryStage.RUNNING)
-
     /**
-     * 重試先在原地顯示「正在送出」，不讓同一張卡再按一次；
-     * 補拉失敗才回到停住並用既有 notice 說內容還在。
+     * 重試只在原地顯示「正在送出」，不讓同一張卡再按一次。
+     * 一次重試成功，舊 id 就作廢（`DraftEditor.retry` 一定換新 id）：舊 id 留在集合裡不用收，
+     * 哪一頁的快照還拿著它就會顯示「正在送出」，換成新 id 自然解鎖。
+     * 只有失敗、或按下去時那一筆其實已經不是被拒絕（id 沒有換），才把它拿掉；
+     * 這樣同一個 id 之後再被拒絕時還能再按。
      */
     override fun retryRejected(clientMutationId: String): String? {
         if (clientMutationId in retries) return null
         val data = repository ?: return null
-        val ownerDraftId = draft?.draft?.draftId ?: return null
-        val attempt = RetryAttempt(ownerDraftId)
-        retries[clientMutationId] = attempt
+        retries += clientMutationId
         rebuild()
         boundScope.launch {
-            val ok = try {
+            val outcome = try {
                 data.retryRejected(clientMutationId)
             } catch (cancelled: kotlinx.coroutines.CancellationException) {
                 throw cancelled
             } catch (_: Exception) {
-                false
+                RetryOutcome.FAILED
             }
-            if (ok) {
-                // 只有請求自己結束才走到這裡；接下來才看原稿的新快照換掉了舊 id 沒。
-                attempt.stage = RetryStage.WAITING_FOR_REFRESH
-            } else {
-                if (retries[clientMutationId] === attempt) retries.remove(clientMutationId)
-                notice("現在連不上，內容還在，等一下再送一次")
+            when (outcome) {
+                // 舊 id 作廢：留著，等每一頁的快照換成新 id。
+                RetryOutcome.RETRIED -> Unit
+                RetryOutcome.NOT_REJECTED -> retries.remove(clientMutationId)
+                RetryOutcome.FAILED -> {
+                    retries.remove(clientMutationId)
+                    notice("現在連不上，內容還在，等一下再送一次")
+                }
             }
             rebuild()
         }
         return null
     }
 
-    /**
-     * 成功的那一次，只在「原本那份草稿的新快照」不再看到舊 id 時收起「正在送出」。
-     * 請求還在跑的那一筆不看畫面：稍後把舊的那筆暫時蓋住，也照樣擋著不讓再按。
-     */
-    private fun pruneFinishedRetries() {
-        if (retries.isEmpty()) return
-        val current = draft ?: return
-        val draftId = current.draft.draftId
-        val visible = mutableSetOf<String>()
-        current.pendingSync.values.mapNotNullTo(visible) { it.clientMutationId }
-        current.todoSync.values.mapNotNullTo(visible) { it.clientMutationId }
-        current.letterSync.values.mapNotNullTo(visible) { it.clientMutationId }
-        retries.entries.removeAll { (mutationId, attempt) ->
-            attempt.stage == RetryStage.WAITING_FOR_REFRESH &&
-                attempt.ownerDraftId == draftId &&
-                mutationId !in visible
-        }
-    }
 
     override fun discardRejected(clientMutationId: String): Boolean = repository?.discardRejected(clientMutationId) == true
 
@@ -589,7 +632,12 @@ class T1Presenter(
         replyText: String,
         removalReason: com.toptomcruise.missy.v2.SuppressionReason?,
     ): String? {
-        val id = repository?.todoAction(todoId, kind, snoozeUntilMs, replyText, removalReason)
+        val data = repository
+        val id = if (kind == com.toptomcruise.missy.v2.TodoActionKind.TODO_ACTION_KIND_COMPLETE) {
+            data?.completeTodo(todoId)
+        } else {
+            data?.todoAction(todoId, kind, snoozeUntilMs, replyText, removalReason)
+        }
         if (id != null) {
             when (kind) {
                 com.toptomcruise.missy.v2.TodoActionKind.TODO_ACTION_KIND_SNOOZE ->
@@ -601,6 +649,12 @@ class T1Presenter(
                 com.toptomcruise.missy.v2.TodoActionKind.TODO_ACTION_KIND_REMOVE ->
                     noticeWithUndo("已移除這張待辦卡", id, reasons = listOf("已私下處理", "時機太早", "以後別推這類"))
                 com.toptomcruise.missy.v2.TodoActionKind.TODO_ACTION_KIND_ADD -> notice("已加入待辦")
+                com.toptomcruise.missy.v2.TodoActionKind.TODO_ACTION_KIND_COMPLETE -> {
+                    val title = due?.takeIf { it.todoId == todoId }?.text
+                        ?: draft?.todos?.firstOrNull { it.todoId == todoId }?.text
+                        ?: "這件待辦"
+                    noticeWithUndo("已完成「$title」", id)
+                }
                 else -> Unit
             }
         }
@@ -713,7 +767,14 @@ class T1Presenter(
     }
 
     override fun undo(clientMutationId: String) {
-        if (repository?.undo(clientMutationId) != true) notice("沒有復原：可能超過 4${NO_BREAK_SPACE}秒，或後面已經改過")
+        if (repository?.undo(clientMutationId) != true) {
+            notice("沒有復原：可能超過 4${NO_BREAK_SPACE}秒，或後面已經改過")
+            return
+        }
+        if (_ui.value.notice?.undo?.clientMutationId == clientMutationId) {
+            noticeJob?.cancel()
+            _ui.value = _ui.value.copy(notice = null)
+        }
     }
 
     override fun refreshDraft(draftId: String) {
@@ -1037,7 +1098,7 @@ class T1Presenter(
     }
 
     private fun toSync(ui: MutationSyncUi): MutationSyncView {
-        val retrying = ui.clientMutationId != null && retries.containsKey(ui.clientMutationId)
+        val retrying = ui.clientMutationId != null && ui.clientMutationId in retries
         return when (ui.state) {
             MutationSyncState.SYNCED -> MutationSyncView.Synced
             MutationSyncState.WAITING -> MutationSyncView(MutationSyncStateUi.WAITING, replyText = ui.replyText)
@@ -1118,6 +1179,49 @@ class T1Presenter(
         )
     }
 
+    /**
+     * 單件待辦頁的顯示規則：期限只認資料層給的日期；被拒絕的完成不能顯示成已完成，
+     * 讓使用者看得到「沒有送出」與重送。
+     */
+    private fun toDue(ui: DueUi): DueView {
+        val today = runCatching { LocalDate.parse(ui.todayIso) }.getOrNull()
+        val dueDate = ui.dueDate?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
+        val rejected = ui.sync.state == MutationSyncState.REJECTED
+        val done = ui.state == TodoState.TODO_STATE_DONE && !rejected
+        val removed = ui.state == TodoState.TODO_STATE_DISMISSED && !rejected
+        val dueChip = when {
+            dueDate == null -> "期限待確認"
+            today == null -> T1Format.date(dueDate)
+            dueDate == today -> "今天到期"
+            dueDate == today.minusDays(1) -> "昨天到期"
+            else -> T1Format.date(dueDate)
+        }
+        val dueDateLabel = when {
+            dueDate == null || today == null -> null
+            dueDate == today || dueDate == today.minusDays(1) -> T1Format.date(dueDate)
+            else -> null
+        }
+        val dayRelation = if (dueDate != null && today != null && dueDate == today) "今天" else null
+        val todayLabel = metaLine(listOf(today?.let(T1Format::date), dayRelation))
+        return DueView(
+            todoId = ui.todoId,
+            draftId = ui.draftId,
+            text = ui.text,
+            dueChip = dueChip,
+            dueDateLabel = dueDateLabel,
+            todayLabel = todayLabel,
+            timecode = ui.startMs?.let(T1Format::timecode),
+            quote = ui.quote,
+            sourceRef = ui.sourceRef,
+            state = ui.state,
+            done = done,
+            removed = removed,
+            sync = toSync(ui.sync),
+            nextTodoId = ui.othersDueToday.firstOrNull(),
+            othersCount = ui.othersDueToday.size,
+        )
+    }
+
     private fun toLetter(letter: com.toptomcruise.missy.v2.Letter, ui: DraftUi): LetterView = LetterView(
         id = letter.letterId,
         channel = letter.channel,
@@ -1140,8 +1244,6 @@ class T1Presenter(
     )
 
     private fun formatDueDate(date: String): String = runCatching {
-        val parsed = LocalDate.parse(date, DateTimeFormatter.ISO_LOCAL_DATE)
-        val week = listOf("一", "二", "三", "四", "五", "六", "日")[parsed.dayOfWeek.value - 1]
-        "${parsed.monthValue}月${parsed.dayOfMonth}日（$week）"
+        T1Format.date(LocalDate.parse(date, DateTimeFormatter.ISO_LOCAL_DATE))
     }.getOrDefault(date)
 }

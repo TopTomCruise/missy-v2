@@ -32,6 +32,7 @@ fun T1App(
                             T1Screen.Draft -> DraftScreen(ui, presenter)
                             T1Screen.Transcript -> TranscriptOnlyScreen(ui, presenter)
                             T1Screen.Pager -> PagerScreen(ui, presenter)
+                            T1Screen.Due -> DueScreen(ui, presenter)
                         }
                     }
                 }
@@ -60,6 +61,6 @@ fun T1App(
 /** 頁面深淺：用來決定推入方向。回來時反向，空間連續性才對得上。 */
 internal fun screenRank(screen: T1Screen): Int = when (screen) {
     T1Screen.Home -> 0
-    T1Screen.Recording, T1Screen.Processing, T1Screen.Draft, T1Screen.Transcript -> 1
+    T1Screen.Recording, T1Screen.Processing, T1Screen.Draft, T1Screen.Transcript, T1Screen.Due -> 1
     T1Screen.Pager -> 2
 }

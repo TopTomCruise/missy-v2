@@ -22,7 +22,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 
 /** T1 的唯一入口；畫面只透過 T1Presenter 讀寫 MissyRepository。 */
 class MainActivity : ComponentActivity() {
@@ -95,10 +94,8 @@ class MainActivity : ComponentActivity() {
     private fun openTodoFromNotification(intent: Intent?) {
         val todoId = notificationTodoId(intent) ?: return
         intent?.removeExtra(ReminderNotifier.EXTRA_TODO_ID)
-        scope.launch {
-            val draftId = withContext(Dispatchers.IO) { container.account?.vault?.todoDraftId(todoId) } ?: return@launch
-            presenter.openDraftById(draftId, DraftTab.Todo)
-        }
+        // 只開那一件；讀不到（前一個帳號的通知、已經不在）由 presenter 提示，正在錄音時留在錄音頁。
+        presenter.openTodoById(todoId)
     }
 
     override fun onDestroy() {

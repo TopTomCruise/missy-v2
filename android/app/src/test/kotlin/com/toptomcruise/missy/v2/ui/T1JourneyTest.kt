@@ -7,6 +7,7 @@ import android.os.Looper
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
@@ -17,6 +18,7 @@ import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertHasNoClickAction
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasSetTextAction
@@ -74,6 +76,7 @@ import com.toptomcruise.missy.v2.letterParagraph
 import com.toptomcruise.missy.v2.pendingQuestion
 import com.toptomcruise.missy.v2.recordingSegment
 import com.toptomcruise.missy.v2.todoCard
+import com.toptomcruise.missy.v2.todoDue
 import com.toptomcruise.missy.v2.segmentUploadResponse
 import com.toptomcruise.missy.v2.transcriptSegment
 import kotlinx.coroutines.CompletableDeferred
@@ -1297,6 +1300,442 @@ class T1JourneyTest {
         assertTabsAt(1.3f)
     }
 
+    // ---------------------------------------------------------------- 通知點进来的那一件待辦
+
+    @Test
+    fun notificationOpensOnlyThatTodoWithQuoteAndSource() {
+        val seeded = journey.seedDueTodos()
+        val first = seeded.todosList[0]
+        val second = seeded.todosList[1]
+        showJourney()
+
+        presenterState.value.openTodoById(first.todoId)
+        waitForText("待辦")
+        waitForText(first.text)
+        compose.onAllNodes(hasText(second.text)).assertCountEquals(0)
+        waitForText("今天到期")
+        waitForText("原話")
+
+        compose.onNodeWithTag("todo-open:${first.todoId}").performClick()
+        compose.waitUntilAtLeastOneExists(hasText(first.sourceRef.excerpt), 5_000)
+        compose.onNode(hasText(T1Format.timecode(first.sourceRef.startMs)) and hasClickAction()).performClick()
+        waitForText("播放")
+        waitForText("這句是 講者 1 說的")
+
+        compose.onNode(hasContentDescription("返回") and hasClickAction()).performClick()
+        waitForText("會後草稿好了")
+    }
+
+    @Test
+    fun twoNotificationsInARowLandOnTheSecondOne() {
+        val seeded = journey.seedDueTodos()
+        val first = seeded.todosList[0]
+        val second = seeded.todosList[1]
+        showJourney()
+
+        presenterState.value.openTodoById(first.todoId)
+        presenterState.value.openTodoById(second.todoId)
+        waitForText(second.text)
+        compose.onAllNodes(hasText(first.text)).assertCountEquals(0)
+        waitForText("今天到期")
+    }
+
+    @Test
+    fun completingKeepsTheCardInPlaceAndUndoBringsItBack() {
+        val seeded = journey.seedDueTodos()
+        val todo = seeded.todosList[0]
+        showJourney()
+        presenterState.value.openTodoById(todo.todoId)
+        waitForText(todo.text)
+
+        compose.onNodeWithTag("due-complete").performClick()
+        waitForText("已完成")
+        waitForText("這件不會再提醒。")
+        assertEquals(TodoState.TODO_STATE_DONE, journey.vault.todo(todo.todoId)?.state)
+
+        compose.onNode(hasText("復原") and hasClickAction()).performClick()
+        waitForText(todo.text)
+        compose.waitUntil(5_000) { journey.vault.todo(todo.todoId)?.state == TodoState.TODO_STATE_ADDED }
+        compose.onAllNodes(hasText("已完成")).assertCountEquals(0)
+    }
+
+    @Test
+    fun rightSwipeAlsoCompletes() {
+        val seeded = journey.seedDueTodos()
+        val todo = seeded.todosList[0]
+        showJourney()
+        presenterState.value.openTodoById(todo.todoId)
+        waitForText(todo.text)
+
+        compose.onNode(hasCustomAction("完成")).performCustomAccessibilityActionWithLabel("完成")
+        waitForText("已完成")
+        assertEquals(TodoState.TODO_STATE_DONE, journey.vault.todo(todo.todoId)?.state)
+    }
+
+    @Test
+    fun afterFourSecondsTheCompletionIsSent() {
+        val seeded = journey.seedDueTodos()
+        val todo = seeded.todosList[0]
+        showJourney()
+        presenterState.value.openTodoById(todo.todoId)
+        waitForText(todo.text)
+
+        compose.onNodeWithTag("due-complete").performClick()
+        waitForText("已完成")
+        journey.clock.now += 4_000
+        compose.mainClock.advanceTimeBy(4_200)
+        journey.flushMutations()
+        compose.waitUntil(5_000) {
+            journey.sentTodoActions().any { it.mutation.entityId == todo.todoId && it.kind == TodoActionKind.TODO_ACTION_KIND_COMPLETE }
+        }
+        assertEquals(1, journey.sentTodoActions().count { it.kind == TodoActionKind.TODO_ACTION_KIND_COMPLETE })
+        waitForText("已完成")
+    }
+
+    @Test
+    fun completingOfflineSaysItWillSendWhenOnline() {
+        val seeded = journey.seedDueTodos()
+        val todo = seeded.todosList[0]
+        showJourney()
+        presenterState.value.openTodoById(todo.todoId)
+        waitForText(todo.text)
+        journey.network.setOnline(false)
+
+        compose.onNodeWithTag("due-complete").performClick()
+        waitForText("已完成")
+        waitForText("已記在手機，連上網就送出")
+
+        journey.network.setOnline(true)
+        journey.clock.now += 4_000
+        journey.flushMutations()
+        compose.waitUntil(5_000) {
+            journey.sentTodoActions().any { it.kind == TodoActionKind.TODO_ACTION_KIND_COMPLETE }
+        }
+    }
+
+    @Test
+    fun rejectedCompletionIsNotShownAsDoneAndCanBeRetried() {
+        val seeded = journey.seedDueTodos()
+        val todo = seeded.todosList[0]
+        showJourney()
+        presenterState.value.openTodoById(todo.todoId)
+        waitForText(todo.text)
+
+        journey.api.conflictEveryThing = true
+        compose.onNodeWithTag("due-complete").performClick()
+        waitForText("已完成")
+        journey.clock.now += 4_000
+        journey.flushMutations()
+        waitForText("沒有送出")
+        compose.onAllNodes(hasTextExact("已完成")).assertCountEquals(0)
+        waitForText(todo.text)
+        waitForText("你完成了這件待辦，還沒送出。")
+        compose.onAllNodes(hasText("再送一次") and hasClickAction()).assertCountEquals(1)
+
+        // 草稿頁的同一張卡說同一句，而且說對是完成，不是改期限。
+        presenterState.value.openDraftById(seeded.draftId, DraftTab.Todo)
+        waitForText("你完成了這件待辦，還沒送出。")
+        presenterState.value.openTodoById(todo.todoId)
+        waitForText("再送一次")
+
+        // 重送要先補拉雲端內容；補拉回來的是同一件（雲端還沒完成），按了會再排一筆。
+        journey.api.conflictEveryThing = false
+        compose.onNode(hasText("再送一次") and hasClickAction()).performClick()
+        compose.waitUntil(5_000) {
+            journey.vault.mutationsForEntity(todo.todoId).any { it.status == MutationStatus.PENDING }
+        }
+        // 雲端套用完成：補拉回來的是已完成，重送後畫面才不會被舊卡蓋回去。
+        journey.api.draft = journey.api.draft!!.toBuilder()
+            .clearTodos()
+            .addTodos(todo.toBuilder().setState(TodoState.TODO_STATE_DONE).build())
+            .build()
+        journey.flushMutations()
+        compose.waitUntil(5_000) {
+            journey.vault.todo(todo.todoId)?.state == TodoState.TODO_STATE_DONE && journey.vault.mutations().isEmpty()
+        }
+        compose.waitUntilAtLeastOneExists(hasTextExact("已完成"), 5_000)
+    }
+
+    @Test
+    fun openingAnAlreadyCompletedTodoShowsTheDoneCard() {
+        val seeded = journey.seedDueTodos()
+        val todo = seeded.todosList[0]
+        journey.vault.saveTodo(todo.toBuilder().setState(TodoState.TODO_STATE_DONE).build())
+        showJourney()
+
+        presenterState.value.openTodoById(todo.todoId)
+        waitForText("已完成")
+        waitForText("這件不會再提醒。")
+        waitForText(todo.text)
+    }
+
+    @Test
+    fun openingARemovedTodoSaysItWasRemoved() {
+        val seeded = journey.seedDueTodos()
+        val todo = seeded.todosList[0]
+        journey.vault.saveTodo(todo.toBuilder().setState(TodoState.TODO_STATE_DISMISSED).build())
+        showJourney()
+
+        presenterState.value.openTodoById(todo.todoId)
+        waitForText("這件已移除")
+    }
+
+    @Test
+    fun openingATodoThatMovedToAnotherDayShowsTheNewDate() {
+        val seeded = journey.seedDueTodos()
+        val todo = seeded.todosList[0]
+        val tomorrow = journey.today().plusDays(1)
+        journey.vault.saveTodo(
+            todo.toBuilder()
+                .setDue(todo.due.toBuilder().setDueDate(tomorrow.toString()))
+                .build(),
+        )
+        showJourney()
+
+        presenterState.value.openTodoById(todo.todoId)
+        waitForText(T1Format.date(tomorrow))
+        compose.onAllNodes(hasText("今天到期")).assertCountEquals(0)
+    }
+
+    @Test
+    fun titleWithoutQuoteCannotGrowAnEmptyPanel() {
+        val seeded = journey.seedDueTodos(count = 1)
+        val todo = seeded.todosList[0]
+        journey.vault.saveTodo(
+            todo.toBuilder().setSourceRef(todo.sourceRef.toBuilder().clearExcerpt()).build(),
+        )
+        showJourney()
+        presenterState.value.openTodoById(todo.todoId)
+        waitForText(todo.text)
+        waitForText("原話")
+
+        compose.onNode(hasTestTag("todo-open:${todo.todoId}")).assertHasNoClickAction()
+        compose.onAllNodes(hasTestTag("due-quote")).assertCountEquals(0)
+    }
+
+    @Test
+    fun missingTodoFromAnotherDraftGoesBackHomeWithTheMessage() {
+        journey.seedDueTodos()
+        showJourney()
+        presenterState.value.openDraftById(journey.draft.draftId, DraftTab.Summary)
+        waitForText("客戶痛點明確")
+
+        presenterState.value.openTodoById("todo_left_behind_by_another_account")
+        waitForText("這件待辦暫時打不開")
+        assertEquals(T1Screen.Home, presenterState.value.ui.value.screen)
+    }
+
+    @Test
+    fun openingFromAnotherDraftLandsOnTheDueTodo() {
+        val seeded = journey.seedDueTodos()
+        val todo = seeded.todosList[0]
+        showJourney()
+        presenterState.value.openDraftById(journey.draft.draftId, DraftTab.Summary)
+        waitForText("客戶痛點明確")
+
+        presenterState.value.openTodoById(todo.todoId)
+        waitForText(todo.text)
+        waitForText("今天到期")
+        assertEquals(T1Screen.Due, presenterState.value.ui.value.screen)
+    }
+
+    @Test
+    fun anotherBrokenTodoDoesNotStopThisOneFromOpening() {
+        val seeded = journey.seedDueTodos()
+        val todo = seeded.todosList[0]
+        journey.vault.queries.insertTodoCard(
+            todo_id = "todo_broken_sibling",
+            draft_id = seeded.draftId,
+            state = TodoState.TODO_STATE_ADDED.name,
+            snoozed_until = null,
+            revision = 1,
+            payload_json = "{ not a todo",
+        )
+        showJourney()
+
+        presenterState.value.openTodoById(todo.todoId)
+        waitForText(todo.text)
+        waitForText("今天到期")
+        assertEquals(T1Screen.Due, presenterState.value.ui.value.screen)
+    }
+
+    @Test
+    fun missingTodoStaysOnHomeWithTheExistingMessage() {
+        showJourney()
+        presenterState.value.openTodoById("todo_left_behind_by_another_account")
+        waitForText("這件待辦暫時打不開")
+        assertEquals(T1Screen.Home, presenterState.value.ui.value.screen)
+    }
+
+    @Test
+    fun doneCardLeadsToTheNextDueTodo() {
+        val seeded = journey.seedDueTodos()
+        val first = seeded.todosList[0]
+        val second = seeded.todosList[1]
+        showJourney()
+        presenterState.value.openTodoById(first.todoId)
+        waitForText(first.text)
+
+        compose.onNodeWithTag("due-complete").performClick()
+        waitForText("還有 1 件今天到期")
+        compose.onNodeWithTag("due-next").performClick()
+        waitForText(second.text)
+        compose.onAllNodes(hasTextExact(first.text)).assertCountEquals(0)
+        waitForText("今天到期")
+    }
+
+    @Test
+    fun stayingOnThePagePastMidnightRelabelsItAsYesterday() {
+        val seeded = journey.seedDueTodos()
+        val todo = seeded.todosList[0]
+        showJourney()
+        presenterState.value.openTodoById(todo.todoId)
+        waitForText("今天到期")
+
+        journey.clock.now += 24 * 60 * 60_000L
+        // 任何一筆本機待辦變動都會讓這一頁用同一個時鐘重算（正式路徑是 30 秒心跳）。
+        journey.vault.saveTodo(todo)
+
+        waitForText("昨天到期")
+        compose.onAllNodes(hasText("昨天到期")).assertCountEquals(1)
+        compose.onAllNodes(hasText("今天到期")).assertCountEquals(0)
+    }
+
+    @Test
+    fun completionAndUndoShowBothCardsMidAnimation() {
+        val seeded = journey.seedDueTodos()
+        val todo = seeded.todosList[0]
+        showJourney()
+        presenterState.value.openTodoById(todo.todoId)
+        waitForText(todo.text)
+
+        compose.mainClock.autoAdvance = false
+        compose.onNodeWithTag("due-complete").performClick()
+        // 等資料層送來新狀態；畫面一出現就停在過場的第一幀，才看得到兩張卡同時在。
+        assertTrue("等不到已完成的卡", waitForDueFrame("due-card-done"))
+        compose.mainClock.advanceTimeBy(80)
+        assertTrue(
+            "完成過場中途要看得到原本那張卡",
+            compose.onAllNodes(hasTestTag("due-card-open")).fetchSemanticsNodes().isNotEmpty(),
+        )
+        assertTrue(
+            "完成過場中途要看得到已完成那張卡",
+            compose.onAllNodes(hasTestTag("due-card-done")).fetchSemanticsNodes().isNotEmpty(),
+        )
+
+        compose.mainClock.advanceTimeBy(400)
+        compose.waitForIdle()
+        compose.onAllNodes(hasTestTag("due-card-open")).assertCountEquals(0)
+
+        // 復原也是原地換回：中途兩張都在，結束只剩原本那張。
+        compose.onNode(hasText("復原") and hasClickAction()).performClick()
+        assertTrue("等不到原本那張卡", waitForDueFrame("due-card-open"))
+        compose.mainClock.advanceTimeBy(80)
+        assertTrue(
+            "復原過場中途要看得到已完成那張卡",
+            compose.onAllNodes(hasTestTag("due-card-done")).fetchSemanticsNodes().isNotEmpty(),
+        )
+        compose.mainClock.advanceTimeBy(400)
+        compose.waitForIdle()
+        compose.onAllNodes(hasTestTag("due-card-done")).assertCountEquals(0)
+        compose.mainClock.autoAdvance = true
+    }
+
+    /** 時鐘不能自動跑的時候，一幀一幀往前推，直到那個標籤真的畫出來。 */
+    private fun waitForDueFrame(tag: String): Boolean {
+        repeat(240) {
+            compose.mainClock.advanceTimeByFrame()
+            shadowOf(Looper.getMainLooper()).idle()
+            if (compose.onAllNodes(hasTestTag(tag)).fetchSemanticsNodes().isNotEmpty()) return true
+            Thread.sleep(2)
+        }
+        return false
+    }
+
+    // ---------------------------------------------------------------- 截圖（412dp、100%／130%）
+
+    @Test
+    fun captureDueStates() {
+        val seeded = journey.seedDueTodos(count = 2)
+        val first = seeded.todosList[0]
+        val waiter = journey.newPresenter()
+        presenterState = mutableStateOf(waiter)
+        val scale = mutableFloatStateOf(1f)
+        compose.setContent {
+            val density = LocalDensity.current
+            CompositionLocalProvider(LocalDensity provides Density(density.density, scale.floatValue)) {
+                MissyTheme {
+                    key(presenterGeneration.intValue) { T1App(presenterState.value) }
+                }
+            }
+        }
+        val out = File("build/reports/due-complete").apply { mkdirs() }
+        presenterState.value.openTodoById(first.todoId)
+        waitForText(first.text)
+
+        listOf(1f, 1.3f).forEach { fontScale ->
+            scale.floatValue = fontScale
+            compose.waitForIdle()
+            capture(out, "01-due-card-${(fontScale * 100).toInt()}")
+        }
+
+        // 展開原話
+        scale.floatValue = 1f
+        compose.waitForIdle()
+        compose.onNodeWithTag("todo-open:${first.todoId}").performClick()
+        compose.waitUntilAtLeastOneExists(hasTestTag("due-quote"), 5_000)
+        listOf(1f, 1.3f).forEach { fontScale ->
+            scale.floatValue = fontScale
+            compose.waitForIdle()
+            capture(out, "02-due-quote-${(fontScale * 100).toInt()}")
+        }
+
+        // 已完成＋4 秒復原（同一天還有另一件，但這一張先看復原）
+        scale.floatValue = 1f
+        compose.waitForIdle()
+        compose.onNodeWithTag("due-complete").performClick()
+        waitForText("已完成")
+        listOf(1f, 1.3f).forEach { fontScale ->
+            scale.floatValue = fontScale
+            compose.waitForIdle()
+            capture(out, "03-due-done-undo-${(fontScale * 100).toInt()}")
+        }
+
+        // 還有 N 件今天到期（把快訊收掉才看得到那一列）
+        presenterState.value.clearNotice()
+        listOf(1f, 1.3f).forEach { fontScale ->
+            scale.floatValue = fontScale
+            compose.waitForIdle()
+            capture(out, "04-due-next-${(fontScale * 100).toInt()}")
+        }
+
+        // 復原後斷網再完成：待送說法
+        scale.floatValue = 1f
+        compose.waitForIdle()
+        presenterState.value.openTodoById(seeded.todosList[1].todoId)
+        waitForText(seeded.todosList[1].text)
+        journey.network.setOnline(false)
+        compose.onNodeWithTag("due-complete").performClick()
+        waitForText("已記在手機，連上網就送出")
+        listOf(1f, 1.3f).forEach { fontScale ->
+            scale.floatValue = fontScale
+            compose.waitForIdle()
+            capture(out, "05-due-offline-${(fontScale * 100).toInt()}")
+        }
+        println("Due screenshots: ${out.absolutePath}")
+    }
+
+    private fun capture(out: File, name: String) {
+        compose.waitForIdle()
+        val view = compose.activity.window.decorView
+        assertTrue("$name 畫面還沒有尺寸", view.width > 0 && view.height > 0)
+        val bitmap = android.graphics.Bitmap.createBitmap(view.width, view.height, android.graphics.Bitmap.Config.ARGB_8888)
+        compose.runOnUiThread { view.draw(android.graphics.Canvas(bitmap)) }
+        File(out, "$name.png").outputStream().use { stream ->
+            bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, stream)
+        }
+    }
+
     // ---------------------------------------------------------------- 旅程駕駛
 
     private fun statementFor(pendingId: String): String =
@@ -1590,6 +2029,7 @@ class T1JourneyTest {
             auth = auth,
             recovery = RecordingRecovery(dir, vault),
             scope = repositoryScope,
+            zone = { java.time.ZoneId.of("Asia/Taipei") },
         )
         val sender = MutationSender(
             vault = vault,
@@ -1947,6 +2387,50 @@ class T1JourneyTest {
                 runCatching { TodoAction.newBuilder().also { action -> ProtoJson.parseInto(row.bodyJson, action) }.build() }.getOrNull()
             }
             .filter { it.kind == TodoActionKind.TODO_ACTION_KIND_REPLY }
+
+        /** 真的送出去的待辦動作（含完成）；body 的 entity 欄位不在 TodoAction 裡，對回佇列那一筆。 */
+        fun sentTodoActions(): List<TodoAction> = api.sentMutations
+            .filter { it.kind == MutationKind.TODO_ACTION }
+            .mapNotNull { row ->
+                runCatching {
+                    val action = TodoAction.newBuilder().also { builder -> ProtoJson.parseInto(row.bodyJson, builder) }.build()
+                    action.toBuilder().setMutation(action.mutation.toBuilder().setEntityId(row.entityId)).build()
+                }.getOrNull()
+            }
+
+        fun today(): java.time.LocalDate =
+            java.time.Instant.ofEpochMilli(clock.now).atZone(java.time.ZoneId.of("Asia/Taipei")).toLocalDate()
+
+        fun seedDueTodos(): Draft {
+            return seedDueTodos(2)
+        }
+
+        /** [count] 件今天到期、已加入的待辦，各自帶原話座標；照真實通知的形狀給單件頁。 */
+        fun seedDueTodos(count: Int): Draft {
+            seedReadyDraft()
+            val today = today()
+            val source = draft.summary.pointsList.first().sourceRef
+            val titles = listOf("整理 POS 欄位對照表", "確認 91APP 訂單匯出格式", "安排首週遠端協助")
+            val todos = titles.take(count).mapIndexed { index, title ->
+                todoCard {
+                    workspaceId = draft.workspaceId
+                    todoId = "todo_due_$index"
+                    draftId = draft.draftId
+                    text = title
+                    state = TodoState.TODO_STATE_ADDED
+                    revision = 1
+                    this.sourceRef = source
+                    due = todoDue {
+                        state = TodoDueState.TODO_DUE_STATE_FIXED
+                        this.source = TodoDueSource.TODO_DUE_SOURCE_AGENT
+                        dueDate = today.toString()
+                    }
+                }
+            }
+            val seeded = draft.toBuilder().clearTodos().addAllTodos(todos).build()
+            saveDraft(seeded)
+            return seeded
+        }
 
         fun lines(): List<TranscriptSegment> = buildTranscriptLines(draft)
 

@@ -539,9 +539,15 @@ class Vault(
         todosChangedListener?.invoke()
     }
 
-    fun todo(todoId: String): TodoCard? = q.selectTodoCard(todoId).executeAsOneOrNull()?.let { parseTodo(it.payload_json) }
+    fun todo(todoId: String): TodoCard? =
+        q.selectTodoCard(todoId).executeAsOneOrNull()?.let { parseTodoOrNull(it.payload_json) }
 
-    fun allTodos(): List<TodoCard> = q.selectTodoCards().executeAsList().map { parseTodo(it.payload_json) }
+    fun allTodos(): List<TodoCard> =
+        q.selectTodoCards().executeAsList().mapNotNull { parseTodoOrNull(it.payload_json) }
+
+    /** 單件待辦的變動（完成／復原／改期）：那一頁只訂閱這一列。 */
+    fun todoFlow(todoId: String): Flow<TodoRow?> =
+        q.selectTodoCard(todoId).asFlow().mapToOneOrNull(Dispatchers.IO)
 
     /** 之後首頁用：今天到期、過期未處理都只算仍「已加入」的；期限日只存在 payload，日期比較在記憶體。 */
     fun todosDueOn(date: java.time.LocalDate, zone: java.time.ZoneId): List<TodoCard> = addedTodos()
@@ -555,7 +561,7 @@ class Vault(
     // ---------------------------------------------------------------- 期限提醒紀錄
 
     private fun addedTodos(): List<TodoCard> =
-        q.selectAddedTodoCards().executeAsList().map { parseTodo(it.payload_json) }
+        q.selectAddedTodoCards().executeAsList().mapNotNull { parseTodoOrNull(it.payload_json) }
 
     fun dueReminders(): List<DueReminderRecord> = q.selectDueReminders().executeAsList().map {
         DueReminderRecord(todoId = it.todo_id, dueDate = it.due_date, state = DueReminderState.valueOf(it.state))
@@ -822,6 +828,9 @@ class Vault(
             todo
         }
     }
+
+    /** 一筆壞掉只丟那一筆：清單、提醒與單件頁面都照常，不讓整個帳號的待辦一起消失。 */
+    private fun parseTodoOrNull(json: String): TodoCard? = runCatching { parseTodo(json) }.getOrNull()
 
     private fun parsePending(json: String): PendingQuestion =
         PendingQuestion.newBuilder().also { ProtoJson.parseInto(json, it) }.build()

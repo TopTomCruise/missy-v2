@@ -48,6 +48,34 @@ class VaultTodoQueryTest {
         assertEquals("2026-12-14", vault.todo("added_today")?.due?.dueDate)
     }
 
+    /** 一筆壞掉的本機待辦只丟那一筆：其他照常讀、照常算今天到期，單件查詢回 null 不丟例外。 */
+    @Test
+    fun `一筆待辦資料壞掉其他照常讀也照常算今天到期`() {
+        vault.saveDraft(
+            Draft.newBuilder()
+                .setWorkspaceId("ws_test")
+                .setDraftId("draft_q")
+                .setRecordingId("rec_q")
+                .setRevision(1)
+                .addTodos(card("added_today", TodoState.TODO_STATE_ADDED, "2026-12-14"))
+                .addTodos(card("added_yesterday", TodoState.TODO_STATE_ADDED, "2026-12-13"))
+                .build(),
+        )
+        vault.queries.insertTodoCard(
+            todo_id = "broken",
+            draft_id = "draft_q",
+            state = TodoState.TODO_STATE_ADDED.name,
+            snoozed_until = null,
+            revision = 1,
+            payload_json = "{ not a todo",
+        )
+
+        assertEquals(setOf("added_today"), vault.todosDueOn(today, zone).map { it.todoId }.toSet())
+        assertEquals(setOf("added_today", "added_yesterday"), vault.allTodos().map { it.todoId }.toSet())
+        assertEquals(1, vault.overdueTodos(today, zone).size)
+        assertEquals(null, vault.todo("broken"))
+    }
+
     private fun at(hour: Int, dayOffset: Long = 0): Long =
         ZonedDateTime.of(today.plusDays(dayOffset), java.time.LocalTime.of(hour, 0), zone).toInstant().toEpochMilli()
 

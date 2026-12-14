@@ -226,6 +226,8 @@ class Accounts(
             auth = auth,
             recovery = RecordingRecovery(env.context.filesDir, vault),
             scope = env.scope,
+            zone = env.zone,
+            surfaces = env.surfaces,
         )
         val data = AccountData(
             workspaceId = workspaceId,
