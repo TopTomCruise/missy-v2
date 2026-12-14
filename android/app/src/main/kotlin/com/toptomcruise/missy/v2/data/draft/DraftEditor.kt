@@ -535,8 +535,6 @@ class DraftEditor(
 
     /** 重試前只換這一實體的已確認內容與版本，不動停住記號；補拉失敗回 false，維持停住。 */
     private suspend fun pullEntity(entity: String, draftId: String): Boolean {
-        // GET 之前先落地記號：拉到一半被取消或斷網，下次仍會補。
-        markRefreshNeeded(draftId)
         val server = try {
             api.getDraft(draftId)
         } catch (cancelled: kotlinx.coroutines.CancellationException) {

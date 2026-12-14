@@ -366,7 +366,11 @@ private fun HomeDraftCard(
     onMore: () -> Unit,
     actions: T1Actions,
 ) {
-    val items = draft.pendingOpen + draft.todoOpen + draft.letterCount
+    val items = com.toptomcruise.missy.v2.data.domain.HomeDraftRules.actionableItemCount(
+        pendingOpen = draft.pendingOpen,
+        todoOpen = draft.todoOpen,
+        emailLetterCount = draft.letterCount,
+    )
     SwipeCard(
         leftLabel = "稍後",
         onLeft = onSnooze,
@@ -439,9 +443,11 @@ private fun HomeDraftCard(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 SecondaryPillButton("稍後", onClick = onSnooze)
-                SecondaryPillButton("逐項處理（${numberWithUnit(items, "項")}）", onClick = {
-                    actions.openPagerById(draft.draftId)
-                })
+                if (items > 0) {
+                    SecondaryPillButton("逐項處理（${numberWithUnit(items, "項")}）", onClick = {
+                        actions.openPagerById(draft.draftId)
+                    })
+                }
             }
         }
     }
@@ -1004,13 +1010,12 @@ private fun pagerItems(draft: DraftView?): List<PagerItem> {
     if (draft == null) return emptyList()
     val pending = draft.pending.filter { it.status == com.toptomcruise.missy.v2.PendingStatus.PENDING_STATUS_OPEN }
         .map { PagerItem(PagerKind.Pending, it.id) }
-    val todos = draft.todos.filter {
-        it.state != com.toptomcruise.missy.v2.TodoState.TODO_STATE_ADDED &&
-            it.state != com.toptomcruise.missy.v2.TodoState.TODO_STATE_DISMISSED &&
-            it.state != com.toptomcruise.missy.v2.TodoState.TODO_STATE_SNOOZED &&
-            it.state != com.toptomcruise.missy.v2.TodoState.TODO_STATE_DONE
-    }.map { PagerItem(PagerKind.Todo, it.id) }
-    val letters = draft.letters.filter { it.channel == com.toptomcruise.missy.v2.LetterChannel.LETTER_CHANNEL_EMAIL }
+    // 與首頁、待辦分頁標題共用同一組件數：停住的全算，其他只算還沒決定的。
+    val openTodos = draft.openTodoIds()
+    val todos = draft.todos.filter { it.id in openTodos }
+        .map { PagerItem(PagerKind.Todo, it.id) }
+    val letters = draft.letters
+        .filter { com.toptomcruise.missy.v2.data.domain.HomeDraftRules.isEmail(it.channel) }
         .map { PagerItem(PagerKind.Mail, it.id) }
     return pending + todos + letters
 }
@@ -1045,11 +1050,12 @@ private fun PendingPagerCard(ui: T1Ui, pendingId: String, session: DraftSession,
 private fun TodoPagerCard(draft: DraftView?, todoId: String, online: Boolean, actions: T1Actions) {
     val current = draft ?: return
     val todo = current.todos.firstOrNull { it.id == todoId } ?: return
+    val sync = current.todoSync[todo.id] ?: MutationSyncView.Synced
     PagerCardShell {
         T1Text("待辦", MissyType.micro)
         T1Text(todo.text, MissyType.titleCard)
         Row(horizontalArrangement = Arrangement.spacedBy(MissySpacing.x8)) {
-            TodoDue(todo, current.todoSync[todo.id] ?: MutationSyncView.Synced)
+            TodoDue(todo, sync)
             todo.timecode?.let { TimecodeChip(it) {} }
         }
         Column(
@@ -1060,18 +1066,22 @@ private fun TodoPagerCard(draft: DraftView?, todoId: String, online: Boolean, ac
                 .padding(MissySpacing.x12),
         ) { T1Text("「${todo.quote}」", MissyType.body, MissyColors.pen) }
         MutationSyncBlock(
-            current.todoSync[todo.id] ?: MutationSyncView.Synced,
+            sync,
             actions,
             online = online,
             invalidInputText = "看不出是哪一天，換個說法再送。",
+            activity = stoppedTodoActivity(todo, sync),
+            discardWarning = TODO_DISCARD_WARNING,
         )
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(MissySpacing.x8, Alignment.End)) {
-            SecondaryPillButton("跳過這件", onClick = { actions.nextPager() })
-            PrimaryPillButton("加入待辦", onClick = {
-                if (actions.todo(todo.id, com.toptomcruise.missy.v2.TodoActionKind.TODO_ACTION_KIND_ADD) != null) {
-                    actions.nextPager()
-                }
-            })
+        if (!sync.stopped) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(MissySpacing.x8, Alignment.End)) {
+                SecondaryPillButton("跳過這件", onClick = { actions.nextPager() })
+                PrimaryPillButton("加入待辦", onClick = {
+                    if (actions.todo(todo.id, com.toptomcruise.missy.v2.TodoActionKind.TODO_ACTION_KIND_ADD) != null) {
+                        actions.nextPager()
+                    }
+                })
+            }
         }
     }
 }

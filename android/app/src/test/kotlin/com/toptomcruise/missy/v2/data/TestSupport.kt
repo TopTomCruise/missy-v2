@@ -24,6 +24,7 @@ import com.toptomcruise.missy.v2.data.net.ProtoJson
 import com.toptomcruise.missy.v2.data.net.CloudApi
 import com.toptomcruise.missy.v2.data.net.GoogleSession
 import com.toptomcruise.missy.v2.data.time.Clock
+import kotlinx.coroutines.CompletableDeferred
 import java.nio.file.Files
 import java.util.concurrent.atomic.AtomicInteger
 
@@ -55,6 +56,9 @@ class FakeCloudApi : CloudApi {
     val receivedIds = mutableListOf<String>()
     var uploadResponse: (UploadCall) -> SegmentUploadResponse = { error("沒有設定上傳回應") }
     var draft: Draft? = null
+    var getDraftGate: CompletableDeferred<Unit>? = null
+    var getDraftFailure: Boolean = false
+    var getDraftCalls: Int = 0
     var googleSessionResult: GoogleSession = GoogleSession("token", "ws_test")
     var revision = 4L
     var conflictEveryThing = false
@@ -117,7 +121,12 @@ class FakeCloudApi : CloudApi {
         return draft ?: error("沒有設定草稿")
     }
 
-    override suspend fun getDraft(draftId: String): Draft = draft ?: error("沒有設定草稿")
+    override suspend fun getDraft(draftId: String): Draft {
+        getDraftCalls++
+        getDraftGate?.await()
+        if (getDraftFailure) error("getDraft failed")
+        return draft ?: error("沒有設定草稿")
+    }
 
     override suspend fun sendMutation(mutation: PendingMutation): Receipt {
         sentMutations += mutation

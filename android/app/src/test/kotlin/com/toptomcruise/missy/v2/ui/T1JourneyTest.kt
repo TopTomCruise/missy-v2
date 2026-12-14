@@ -29,8 +29,10 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.toptomcruise.missy.v2.Draft
 import com.toptomcruise.missy.v2.FacetEvidenceStatus
+import com.toptomcruise.missy.v2.LetterChannel
 import com.toptomcruise.missy.v2.LetterField
 import com.toptomcruise.missy.v2.PendingAnswer
+import com.toptomcruise.missy.v2.PendingStatus
 import com.toptomcruise.missy.v2.SegmentState
 import com.toptomcruise.missy.v2.SegmentUploadResponse
 import com.toptomcruise.missy.v2.TodoAction
@@ -51,6 +53,8 @@ import com.toptomcruise.missy.v2.data.db.Recording_session
 import com.toptomcruise.missy.v2.data.db.Vault
 import com.toptomcruise.missy.v2.data.draft.DraftEditor
 import com.toptomcruise.missy.v2.data.draft.MutationKind
+import com.toptomcruise.missy.v2.data.draft.MutationStatus
+import com.toptomcruise.missy.v2.data.draft.PendingMutation
 import com.toptomcruise.missy.v2.data.draft.timestampFromEpochMillis
 import com.toptomcruise.missy.v2.data.draft.MutationSender
 import com.toptomcruise.missy.v2.data.net.ProtoJson
@@ -62,9 +66,14 @@ import com.toptomcruise.missy.v2.data.state.MissyRepository
 import com.toptomcruise.missy.v2.data.upload.ProcessingCoordinator
 import com.toptomcruise.missy.v2.data.upload.SegmentUploader
 import com.toptomcruise.missy.v2.designsystem.MissyTheme
+import com.toptomcruise.missy.v2.letter
+import com.toptomcruise.missy.v2.letterParagraph
+import com.toptomcruise.missy.v2.pendingQuestion
 import com.toptomcruise.missy.v2.recordingSegment
+import com.toptomcruise.missy.v2.todoCard
 import com.toptomcruise.missy.v2.segmentUploadResponse
 import com.toptomcruise.missy.v2.transcriptSegment
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -197,6 +206,327 @@ class T1JourneyTest {
 
         waitForText("會後草稿好了")
         waitForText("客戶痛點明確")
+    }
+
+    @Test
+    fun homeItemCountsUseEmailLettersAndMatchThePager() {
+        val counted = journey.seedCountedDraft()
+        showJourney()
+        waitForText("逐項處理（6 項）")
+        compose.onNode(hasContentDescription("展開明細") and hasClickAction()).performScrollTo().performClick()
+        waitForText("信稿 1 封")
+
+        compose.onNode(hasText("逐項處理（6 項）") and hasClickAction()).performScrollTo().performClick()
+        waitForText("第 1／6")
+        presenterState.value.backHome()
+
+        journey.markCountedDraftHandled(counted)
+        waitForText("還有 1 封信稿沒寄")
+
+        // LINE 不進件數，但仍要在全文的信稿分頁看得到、複製得到。
+        presenterState.value.openDraftById(counted.draftId, DraftTab.Mail)
+        waitForText("Email")
+        compose.onNode(hasTextExact("LINE") and hasClickAction()).performClick()
+        waitForText("LINE 訊息留在全文分頁")
+    }
+
+    @Test
+    fun receiptDoesNotCountLineAsAnUnsentLetter() {
+        val lineOnly = journey.seedCountedDraft(includeEmail = false)
+        showJourney()
+        waitForText("逐項處理（5 項）")
+
+        journey.markCountedDraftHandled(lineOnly)
+        waitForText("待查與待辦都處理完了")
+        compose.onAllNodes(hasText("沒寄")).assertCountEquals(0)
+    }
+
+    @Test
+    fun stoppedTodosCountOnHomeAndOpenInThePager() {
+        val stopped = journey.seedStoppedTodos()
+        showJourney()
+        waitForText("逐項處理（4 項）")
+
+        compose.onNode(hasText("逐項處理（4 項）") and hasClickAction()).performScrollTo().performClick()
+        waitForText("第 1／4")
+        // 停住的卡只留重試與放棄，不給會再排一筆的「跳過這件／加入待辦」。
+        compose.onAllNodes(hasText("跳過這件") and hasClickAction()).assertCountEquals(0)
+        compose.onAllNodes(hasText("加入待辦") and hasClickAction()).assertCountEquals(0)
+
+        presenterState.value.openDraftById(stopped.draftId, DraftTab.Todo)
+        waitForText("待辦 4")
+        waitForText("停住的待辦 3")
+        compose.onAllNodes(hasText("沒有送出")).assertCountEquals(4)
+
+        // 重試原地把被拒那一筆變回等待中，卡片自己更新，不用重開。
+        compose.onAllNodes(hasText("再送一次") and hasClickAction())[1].performScrollTo().performClick()
+        // 等那一列真的被換成新 id 的 PENDING，再斷言；不靠 waitForIdle 猜 IO 已完成。
+        compose.waitUntil(5_000) {
+            journey.vault.mutationsForEntity("todo_stopped_added").singleOrNull()?.status == MutationStatus.PENDING
+        }
+        assertEquals(
+            MutationStatus.PENDING,
+            journey.vault.mutationsForEntity("todo_stopped_added").single().status,
+        )
+        compose.waitUntilAtLeastOneExists(hasText("正在送出"), 5_000)
+        compose.onAllNodes(hasText("沒有送出")).assertCountEquals(3)
+    }
+
+    @Test
+    fun retryStoppedTodoShowsSendingThenKeepsContentWhenPullFails() {
+        openStoppedTodos()
+        val gate = holdRetryPull()
+
+        compose.onAllNodes(hasText("再送一次") and hasClickAction())[0].performScrollTo().performClick()
+        waitForText("正在送出")
+        compose.onAllNodes(hasText("沒有送出")).assertCountEquals(3)
+        compose.onAllNodes(hasText("再送一次") and hasClickAction()).assertCountEquals(3)
+
+        gate.complete(Unit)
+        compose.waitUntilAtLeastOneExists(hasText("現在連不上，內容還在，等一下再送一次"), 10_000)
+        waitForText("沒有送出")
+        compose.onAllNodes(hasText("再送一次") and hasClickAction()).assertCountEquals(4)
+        compose.onAllNodes(hasText("放棄修改") and hasClickAction()).assertCountEquals(4)
+    }
+
+    @Test
+    fun sendingRetryCannotBeStartedTwice() {
+        openStoppedTodos()
+        holdRetryPull()
+
+        compose.onAllNodes(hasText("再送一次") and hasClickAction())[0].performScrollTo().performClick()
+        waitForText("正在送出")
+        // 第一張已沒有第二次可按；其他三張不受影響。
+        compose.onAllNodes(hasText("再送一次") and hasClickAction()).assertCountEquals(3)
+        assertEquals(1, journey.api.getDraftCalls)
+    }
+
+    @Test
+    fun leavingAndReopeningDuringRetryKeepsTheRealSendingState() {
+        val stopped = openStoppedTodos()
+        val gate = holdRetryPull()
+
+        compose.onAllNodes(hasText("再送一次") and hasClickAction())[0].performScrollTo().performClick()
+        waitForText("正在送出")
+        presenterState.value.backHome()
+        waitForText("會後草稿好了")
+        presenterState.value.openDraftById(stopped.draftId, DraftTab.Todo)
+        waitForText("正在送出")
+
+        gate.complete(Unit)
+        compose.waitUntilAtLeastOneExists(hasText("現在連不上，內容還在，等一下再送一次"), 10_000)
+        waitForText("沒有送出")
+        compose.onAllNodes(hasText("再送一次") and hasClickAction()).assertCountEquals(4)
+    }
+
+    @Test
+    fun reopeningAfterRetryDuringSendingShowsNotSentAgain() {
+        val stopped = openStoppedTodos()
+        holdRetryPull()
+
+        compose.onAllNodes(hasText("再送一次") and hasClickAction())[0].performScrollTo().performClick()
+        waitForText("正在送出")
+        rebuildTo(DraftTab.Todo, stopped.draftId)
+        waitForText("停住的待辦 0")
+        waitForText("沒有送出")
+        compose.onAllNodes(hasText("正在送出")).assertCountEquals(0)
+        compose.onAllNodes(hasText("再送一次") and hasClickAction()).assertCountEquals(4)
+    }
+
+    @Test
+    fun retryingOneStoppedTodoDoesNotChangeTheOther() {
+        openStoppedTodos()
+        val gate = holdRetryPull()
+
+        compose.onAllNodes(hasText("再送一次") and hasClickAction())[0].performScrollTo().performClick()
+        waitForText("正在送出")
+        compose.onAllNodes(hasText("正在送出")).assertCountEquals(1)
+        compose.onAllNodes(hasText("沒有送出")).assertCountEquals(3)
+        compose.onAllNodes(hasText("再送一次") and hasClickAction()).assertCountEquals(3)
+
+        gate.complete(Unit)
+        compose.waitUntilAtLeastOneExists(hasText("現在連不上，內容還在，等一下再送一次"), 10_000)
+        compose.onAllNodes(hasText("再送一次") and hasClickAction()).assertCountEquals(4)
+    }
+
+    @Test
+    fun switchingToAnotherDraftKeepsTheSameRetryRunning() {
+        val stopped = openStoppedTodos()
+        val gate = holdRetryPull()
+        hitRetry()
+        waitForText("正在送出")
+        compose.waitUntil(5_000) { journey.api.getDraftCalls == 1 }
+
+        switchToOtherDraft()
+        returnToStopped(stopped)
+        compose.onAllNodes(hasText("正在送出")).assertCountEquals(1)
+        compose.onAllNodes(hasText("再送一次") and hasClickAction()).assertCountEquals(3)
+        assertEquals(1, journey.api.getDraftCalls)
+
+        gate.complete(Unit)
+        compose.waitUntilAtLeastOneExists(hasText("現在連不上，內容還在，等一下再送一次"), 10_000)
+        waitForText("沒有送出")
+        compose.onAllNodes(hasText("再送一次") and hasClickAction()).assertCountEquals(4)
+    }
+
+    @Test
+    fun openingTranscriptKeepsTheSameRetryRunning() {
+        val stopped = openStoppedTodos()
+        val gate = holdRetryPull()
+        hitRetry()
+        waitForText("正在送出")
+        compose.waitUntil(5_000) { journey.api.getDraftCalls == 1 }
+
+        presenterState.value.openTranscript(stopped.recordingId)
+        compose.waitForIdle()
+        presenterState.value.openDraftById(stopped.draftId, DraftTab.Todo)
+        waitForText("正在送出")
+        compose.onAllNodes(hasText("再送一次") and hasClickAction()).assertCountEquals(3)
+        assertEquals(1, journey.api.getDraftCalls)
+
+        gate.complete(Unit)
+        compose.waitUntilAtLeastOneExists(hasText("現在連不上，內容還在，等一下再送一次"), 10_000)
+        waitForText("沒有送出")
+    }
+
+    @Test
+    fun failureWhileViewingAnotherDraftReturnsToNotSent() {
+        val stopped = openStoppedTodos()
+        val gate = holdRetryPull()
+        hitRetry()
+        waitForText("正在送出")
+        switchToOtherDraft()
+
+        gate.complete(Unit)
+        compose.waitUntilAtLeastOneExists(hasText("現在連不上，內容還在，等一下再送一次"), 10_000)
+        returnToStopped(stopped)
+        waitForText("沒有送出")
+        compose.onAllNodes(hasText("再送一次") and hasClickAction()).assertCountEquals(4)
+    }
+
+    @Test
+    fun successWhileViewingAnotherDraftDoesNotFlashTheOldRetry() {
+        val stopped = openStoppedTodos()
+        val gate = holdRetryPull()
+        journey.api.getDraftFailure = false
+        hitRetry()
+        waitForText("正在送出")
+        switchToOtherDraft()
+
+        gate.complete(Unit)
+        compose.waitUntil(8_000) {
+            journey.vault.mutationsForEntity("todo_stopped_open").singleOrNull()?.status == MutationStatus.PENDING
+        }
+        journey.api.getDraftGate = null
+        journey.api.getDraftFailure = false
+        journey.flushMutations()
+        compose.waitUntil(8_000) {
+            journey.vault.mutationsForEntity("todo_stopped_open").none { it.status == MutationStatus.PENDING }
+        }
+        returnToStopped(stopped)
+        waitForText("停住的待辦 0")
+        compose.onAllNodes(hasText("正在送出")).assertCountEquals(0)
+        compose.onAllNodes(hasText("再送一次") and hasClickAction()).assertCountEquals(3)
+    }
+
+    @Test
+    fun retrySuccessThenImmediateRejectionOffersRetryAgain() {
+        openStoppedTodos()
+        val gate = holdRetryPull()
+        journey.api.getDraftFailure = false
+        hitRetry()
+        waitForText("正在送出")
+        gate.complete(Unit)
+        compose.waitUntil(8_000) {
+            journey.vault.mutationsForEntity("todo_stopped_open").singleOrNull()?.status == MutationStatus.PENDING
+        }
+        val newId = journey.vault.mutationsForEntity("todo_stopped_open").single().clientMutationId
+        journey.vault.rejectMutation(newId, "conflict")
+        compose.waitUntil(5_000) {
+            compose.onAllNodes(hasText("再送一次") and hasClickAction()).fetchSemanticsNodes().size == 4
+        }
+        waitForText("沒有送出")
+        compose.onAllNodes(hasText("正在送出")).assertCountEquals(0)
+        compose.onAllNodes(hasText("再送一次") and hasClickAction()).assertCountEquals(4)
+    }
+
+    @Test
+    fun retryingStoppedLetterKeepsTheSameSendingLifecycle() {
+        journey.seedReadyDraft()
+        val letter = journey.draft.lettersList.first { it.channel == LetterChannel.LETTER_CHANNEL_EMAIL }
+        val id = journey.editor.editLetterField(letter.letterId, LetterField.LETTER_FIELD_SUBJECT, "新版主旨")!!
+        journey.vault.rejectMutation(id, "conflict")
+        showJourney()
+        openSeededDraft(DraftTab.Mail)
+        waitForText("再送一次")
+
+        val gate = holdRetryPull()
+        hitRetry()
+        waitForText("正在送出")
+        gate.complete(Unit)
+        waitForText("現在連不上，內容還在，等一下再送一次")
+        waitForText("再送一次")
+        waitForText("放棄修改")
+        assertEquals(MutationStatus.REJECTED, journey.vault.mutation(id)!!.status)
+
+        journey.api.getDraftGate = null
+        journey.api.getDraftFailure = false
+        hitRetry()
+        compose.waitUntil(8_000) { journey.vault.mutation(id) == null }
+        assertEquals(MutationStatus.PENDING, journey.vault.mutations().single().status)
+    }
+
+    @Test
+    fun retryingStoppedPendingKeepsTheSameSendingLifecycle() {
+        journey.seedReadyDraft()
+        val pending = journey.draft.pendingList.first { it.questionKey == "launch_deadline" }
+        val id = journey.editor.answerPending(
+            pending.pendingId,
+            com.toptomcruise.missy.v2.PendingAnswerKind.PENDING_ANSWER_KIND_TEXT,
+            "王副總核准",
+        )!!
+        journey.vault.rejectMutation(id, "conflict")
+        showJourney()
+        openSeededDraft()
+        waitForText("再送一次")
+
+        val gate = holdRetryPull()
+        hitRetry()
+        waitForText("正在送出")
+        gate.complete(Unit)
+        waitForText("現在連不上，內容還在，等一下再送一次")
+        waitForText("再送一次")
+        waitForText("放棄修改")
+        assertEquals(MutationStatus.REJECTED, journey.vault.mutation(id)!!.status)
+
+        journey.api.getDraftGate = null
+        journey.api.getDraftFailure = false
+        hitRetry()
+        compose.waitUntil(8_000) { journey.vault.mutation(id) == null }
+        assertEquals(MutationStatus.PENDING, journey.vault.mutations().single().status)
+    }
+
+    @Test
+    fun lineOnlyDraftHasNoZeroItemPagerButton() {
+        val lineOnly = journey.seedCountedDraft(includeEmail = false)
+            .toBuilder()
+            .clearPending()
+            .clearTodos()
+            .clearItems()
+            .build()
+        journey.saveDraft(lineOnly)
+        showJourney()
+        waitForText("會後草稿好了")
+        compose.onAllNodes(hasText("逐項處理（0 項）") and hasClickAction()).assertCountEquals(0)
+    }
+
+    @Test
+    fun todoTabCountIncludesStoppedTodos() {
+        val stopped = journey.seedStoppedTodos()
+        showJourney()
+        presenterState.value.openDraftById(stopped.draftId, DraftTab.Todo)
+        waitForText("停住的待辦 3")
+        waitForText("待辦 4")
     }
 
     @Test
@@ -578,7 +908,7 @@ class T1JourneyTest {
     }
 
     @Test
-    fun rejectedTodoReplyKeepsEditedTextAndNeverRetriesOldReply() {
+    fun rejectedTodoReplyVersionConflictOnlyOffersRetryAndDiscard() {
         journey.seedReadyDraft()
         showJourney()
         openSeededDraft(DraftTab.Todo)
@@ -595,33 +925,38 @@ class T1JourneyTest {
         compose.onAllNodes(hasText("畫面已換成最新的")).assertCountEquals(0)
         waitForText("放棄就換成最新的")
         waitForText("放棄修改")
-        waitForText("今天寄出")
-        compose.onAllNodes(hasText("再送一次") and hasClickAction()).assertCountEquals(0)
+        compose.onAllNodes(hasText("再送一次") and hasClickAction()).assertCountEquals(1)
         compose.onAllNodes(hasText("已依你的回覆改期限")).assertCountEquals(0)
+        // 版本衝突算停住：輸入框先收起，只能重試或放棄，避免又排一筆送不出去的回覆。
+        compose.onAllNodes(hasSetTextAction()).assertCountEquals(0)
 
-        // 重開 App 後原文仍在；停住時改同一個欄位不會解鎖，改字只留在本機。
-        rebuildTo(DraftTab.Todo)
-        waitForText("這裡在別處改過")
-        waitForText("今天寄出")
-
-        compose.onNode(hasSetTextAction()).performTextReplacement("下週三前")
-        compose.onNode(hasText("送出") and hasClickAction()).performClick()
-        compose.waitForIdle()
+        // 停住時資料層再排一筆新回覆，不會越過停住的那一筆偷跑出去。
+        journey.editor.todoAction(
+            third.todoId,
+            com.toptomcruise.missy.v2.TodoActionKind.TODO_ACTION_KIND_REPLY,
+            replyText = "下週三前",
+        )
         journey.flushMutations()
         compose.waitForIdle()
-        // 停住的那一筆沒有被重送，新字也沒有偷跑出去：雲端從頭到尾只收到原本那一筆。
         assertEquals("今天寄出", journey.sentTodoReplies().last().replyText)
         assertEquals(1, journey.sentTodoReplies().count { it.replyText == "今天寄出" })
 
-        // 使用者選擇放棄停住的舊回覆、回到雲端最新，再重新回覆新的日期。
-        compose.onNode(hasText("放棄修改") and hasClickAction()).performClick()
+        // 重開 App 後仍停住，輸入框仍收起。
+        rebuildTo(DraftTab.Todo)
+        waitForText("這裡在別處改過")
+        compose.onAllNodes(hasSetTextAction()).assertCountEquals(0)
+
+        // 放棄停住的舊回覆，卡片回到最新；之後才能重新回覆新日期。
+        compose.onNode(hasText("放棄修改") and hasClickAction()).performScrollTo().performClick()
         compose.waitForIdle()
+        compose.waitUntil(10_000) {
+            compose.onAllNodes(hasText("再送一次") and hasClickAction()).fetchSemanticsNodes().isEmpty()
+        }
+        compose.onAllNodes(hasText("再送一次") and hasClickAction()).assertCountEquals(0)
         journey.api.conflictEveryThing = false
         journey.flushMutations()
         compose.waitForIdle()
-        waitForText("今天寄出")
 
-        // 放棄後回到雲端最新，重新用自由輸入回覆新日期。
         journey.editor.todoAction(
             third.todoId,
             com.toptomcruise.missy.v2.TodoActionKind.TODO_ACTION_KIND_REPLY,
@@ -665,6 +1000,9 @@ class T1JourneyTest {
             journey.vault.todo(first.todoId)?.state,
         )
         waitForText("加入待辦")
+        compose.waitUntil(5_000) {
+            compose.onAllNodes(hasText("這裡在別處改過")).fetchSemanticsNodes().isEmpty()
+        }
         compose.onAllNodes(hasText("這裡在別處改過")).assertCountEquals(0)
     }
 
@@ -888,10 +1226,59 @@ class T1JourneyTest {
         presenterState.value.openDraftById(journey.draft.draftId, tab)
     }
 
+    private fun openStoppedTodos(): Draft {
+        val stopped = journey.seedStoppedTodos()
+        showJourney()
+        presenterState.value.openDraftById(stopped.draftId, DraftTab.Todo)
+        waitForText("停住的待辦 0")
+        return stopped
+    }
+
+    /** 讓重試的補拉停在半路，才能看到「正在送出」；完成後以離線失敗收尾。 */
+    private fun holdRetryPull(): CompletableDeferred<Unit> {
+        val gate = CompletableDeferred<Unit>()
+        journey.api.getDraftGate = gate
+        journey.api.getDraftFailure = true
+        return gate
+    }
+
+    private fun hitRetry() {
+        compose.onAllNodes(hasText("再送一次") and hasClickAction())[0].performScrollTo().performClick()
+    }
+
+    private fun saveOtherDraft() {
+        journey.vault.saveDraft(
+            journey.draft.toBuilder()
+                .setDraftId("draft_retry_other")
+                .setRecordingId("rec_retry_other")
+                .clearLetters()
+                .clearPending()
+                .clearTodos()
+                .clearItems()
+                .setSummary(journey.draft.summary.toBuilder().setConclusion("另一份草稿的結論"))
+                .build(),
+        )
+    }
+
+    private fun switchToOtherDraft() {
+        saveOtherDraft()
+        presenterState.value.backHome()
+        waitForText("會後草稿好了")
+        presenterState.value.openDraftById("draft_retry_other", DraftTab.Summary)
+        waitForText("另一份草稿的結論")
+    }
+
+    private fun returnToStopped(stopped: Draft) {
+        presenterState.value.backHome()
+        waitForText("會後草稿好了")
+        presenterState.value.openDraftById(stopped.draftId, DraftTab.Todo)
+        waitForText("停住的待辦 0")
+    }
+
     /** 模擬 App 重開：舊 presenter 的 scope 停掉，新 presenter 從 Vault 重新載入同一份草稿。 */
-    private fun rebuildTo(tab: DraftTab) {
+    private fun rebuildTo(tab: DraftTab, draftId: String = journey.draft.draftId) {
         val next = journey.newPresenter()
-        next.openDraftById(journey.draft.draftId, tab)
+        next.openDraftById(draftId, tab)
         presenterGeneration.intValue++
         presenterState.value = next
         compose.waitForIdle()
@@ -1167,6 +1554,154 @@ class T1JourneyTest {
             vault.saveDraft(draft)
             vault.putProcessing(draft.recordingId, ProcessingCoordinator.PHASE_READY, draft.draftId)
             api.draft = draft
+        }
+
+        /** 1 封 email（可關）、1 則 LINE、2 張待辦、3 題待查：首頁、逐項處理與收據共用件數。 */
+        fun seedCountedDraft(includeEmail: Boolean = true): Draft {
+            seedRecording()
+            vault.finishSession(
+                recordingId = draft.recordingId,
+                endedAt = clock.nowMs(),
+                durationMs = 97_610,
+                segmentCount = 1,
+                interruptedAt = null,
+            )
+            val counted = draft.toBuilder()
+                .setDraftId("draft_counts")
+                .clearPending()
+                .clearTodos()
+                .clearLetters()
+                .addAllPending(
+                    (1..3).map { index ->
+                        pendingQuestion {
+                            workspaceId = draft.workspaceId
+                            pendingId = "pending_count_$index"
+                            draftId = "draft_counts"
+                            questionKey = "count_$index"
+                            reason = "第 $index 題待查"
+                            status = PendingStatus.PENDING_STATUS_OPEN
+                            revision = 1
+                        }
+                    },
+                )
+                .addAllTodos(
+                    (1..2).map { index ->
+                        todoCard {
+                            workspaceId = draft.workspaceId
+                            todoId = "todo_count_$index"
+                            draftId = "draft_counts"
+                            text = "第 $index 張待辦"
+                            state = TodoState.TODO_STATE_SUGGESTED
+                            revision = 1
+                        }
+                    },
+                )
+                .apply {
+                    if (includeEmail) {
+                        addLetters(
+                            letter {
+                                workspaceId = draft.workspaceId
+                                letterId = "letter_count_email"
+                                draftId = "draft_counts"
+                                channel = LetterChannel.LETTER_CHANNEL_EMAIL
+                                revision = 1
+                                subject = "唯一一封 email"
+                                paragraphs.add(letterParagraph { text = "Email 訊息留在信稿分頁" })
+                            },
+                        )
+                    }
+                }
+                .addLetters(
+                    letter {
+                        workspaceId = draft.workspaceId
+                        letterId = "letter_count_line"
+                        draftId = "draft_counts"
+                        channel = LetterChannel.LETTER_CHANNEL_LINE
+                        revision = 1
+                        paragraphs.add(letterParagraph { text = "LINE 訊息留在全文分頁" })
+                    },
+                )
+                .build()
+            vault.saveDraft(counted)
+            vault.putProcessing(draft.recordingId, ProcessingCoordinator.PHASE_READY, counted.draftId)
+            api.draft = counted
+            return counted
+        }
+
+        /** 四種本機狀態各一張停住的待辦（版本衝突），首頁與逐項處理都要看得到。 */
+        fun seedStoppedTodos(): Draft {
+            seedRecording()
+            vault.finishSession(
+                recordingId = draft.recordingId,
+                endedAt = clock.nowMs(),
+                durationMs = 97_610,
+                segmentCount = 1,
+                interruptedAt = null,
+            )
+            val draftId = "draft_stopped"
+            val specs = listOf(
+                "todo_stopped_open" to TodoState.TODO_STATE_SUGGESTED,
+                "todo_stopped_added" to TodoState.TODO_STATE_ADDED,
+                "todo_stopped_snoozed" to TodoState.TODO_STATE_SNOOZED,
+                "todo_stopped_removed" to TodoState.TODO_STATE_DISMISSED,
+            )
+            val saved = draft.toBuilder()
+                .setDraftId(draftId)
+                .clearPending()
+                .clearTodos()
+                .clearLetters()
+                .addAllTodos(
+                    specs.mapIndexed { index, (todoId, state) ->
+                        todoCard {
+                            workspaceId = draft.workspaceId
+                            this.todoId = todoId
+                            this.draftId = draftId
+                            text = "停住的待辦 $index"
+                            this.state = state
+                            revision = 1
+                        }
+                    },
+                )
+                .build()
+            vault.saveDraft(saved)
+            vault.putProcessing(draft.recordingId, ProcessingCoordinator.PHASE_READY, saved.draftId)
+            saved.todosList.forEachIndexed { index, todo ->
+                vault.insertMutation(
+                    PendingMutation(
+                        clientMutationId = "cm_stopped_$index",
+                        entityId = todo.todoId,
+                        kind = MutationKind.TODO_ACTION,
+                        field = "state",
+                        baseRevision = 0,
+                        bodyJson = ProtoJson.write(TodoAction.newBuilder().build()),
+                        notBefore = clock.nowMs(),
+                        status = MutationStatus.REJECTED,
+                        attempts = 1,
+                        lastError = "conflict",
+                        preImageJson = ProtoJson.write(
+                            todo.toBuilder().setState(TodoState.TODO_STATE_SUGGESTED).build(),
+                        ),
+                        createdAt = clock.nowMs() + index,
+                    ),
+                )
+            }
+            api.draft = saved
+            return saved
+        }
+
+        fun markCountedDraftHandled(counted: Draft) {
+            vault.markDraftRead(counted.draftId, java.time.Instant.ofEpochMilli(clock.nowMs()).toString())
+            counted.pendingList.forEach { pending ->
+                val card = vault.pendingCard(pending.pendingId) ?: return@forEach
+                vault.updatePending(
+                    card.withStatus(PendingStatus.PENDING_STATUS_ANSWERED)
+                        .withRevision(card.revision + 1)
+                        .withAnswer("ok"),
+                )
+            }
+            counted.todosList.forEach { todo ->
+                vault.saveTodo(todo.toBuilder().setState(TodoState.TODO_STATE_ADDED).build())
+            }
         }
 
         fun seedSilentRecording(): String {

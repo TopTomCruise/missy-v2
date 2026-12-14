@@ -241,6 +241,21 @@ data class DraftView(
     val letterSync: Map<String, MutationSyncView> = emptyMap(),
 )
 
+/** 停住的待辦 id：只要佇列還有被拒絕的修改，不論本機狀態都要留在清單裡。 */
+internal fun DraftView.stoppedTodoIds(): Set<String> =
+    todoSync.filterValues { it.state == MutationSyncStateUi.REJECTED }.keys
+
+/** 首頁、逐項處理與分頁標題共用的待辦件數：停住的全算，其他只算還沒決定的。 */
+internal fun DraftView.openTodoIds(): Set<String> =
+    stoppedTodoIds() + todos
+        .filter {
+            it.state != TodoState.TODO_STATE_ADDED &&
+                it.state != TodoState.TODO_STATE_DISMISSED &&
+                it.state != TodoState.TODO_STATE_SNOOZED &&
+                it.state != TodoState.TODO_STATE_DONE
+        }
+        .map { it.id }
+
 /** 每一筆變更在畫面上的三態；SYNCED 不特別標示。 */
 enum class MutationSyncStateUi { SYNCED, WAITING, REJECTED }
 
@@ -253,7 +268,13 @@ data class MutationSyncView(
     val rejection: MutationRejectionUi? = null,
     /** 待辦回覆還沒生效時，使用者送出的原文（Pi 的資料層會給）。 */
     val replyText: String? = null,
+    /** 這次重試正在補拉／重排；同一張卡不能按第二次。 */
+    val retrying: Boolean = false,
 ) {
+    /** 版本衝突才是停住；看不懂的期限（4xx）仍算一般修改。 */
+    val stopped: Boolean
+        get() = state == MutationSyncStateUi.REJECTED && rejection == MutationRejectionUi.VERSION_CONFLICT
+
     companion object {
         val Synced = MutationSyncView()
     }
