@@ -340,7 +340,13 @@ class MissyRepository(
     fun decideSuggestion(suggestionId: String, kind: SuggestionDecisionKind): String? = editor.decideSuggestion(suggestionId, kind)
 
     /** 4 秒內按復原：整筆不送；超過就回 false，畫面只要重畫即可。 */
-    fun undo(clientMutationId: String): Boolean = editor.undo(clientMutationId)
+    fun undo(clientMutationId: String): Boolean {
+        val draftId = editor.draftIdOfMutation(clientMutationId)
+        if (!editor.undo(clientMutationId)) return false
+        // 復原後記號還在、這份草稿沒有等待中的列：立刻補拉；失敗留記號，下次開稿再補。
+        if (draftId != null) pullIfMarked(draftId)
+        return true
+    }
 
     /**
      * B：被拒絕的變更先補拉已確認內容，再換新 id 重送。
@@ -356,17 +362,14 @@ class MissyRepository(
     /** B：放弃被拒絕的變更，回到雲端版本；回 false 代表那一筆已不在佇列。 */
     fun discardRejected(clientMutationId: String): Boolean {
         val draftId = editor.discard(clientMutationId) ?: return false
-        // 回到 preimage 後補拉雲端版本；補拉失敗就等下次開草稿再補（下一次編輯會拿到衝突，不會靜默覆蓋）。
-        scope.launch(Dispatchers.IO) {
-            try {
-                editor.refresh(draftId)
-            } catch (cancelled: kotlinx.coroutines.CancellationException) {
-                throw cancelled
-            } catch (_: Exception) {
-                editor.markRefreshNeeded(draftId)
-            }
-        }
+        // 回到 preimage 後立刻補拉雲端版本；失敗留記號，下次開草稿再補。
+        pullIfMarked(draftId)
         return true
+    }
+
+    /** 記號還在、這份草稿沒有等待中的列：立刻補拉一次（復原、放棄共用）。 */
+    private fun pullIfMarked(draftId: String) {
+        scope.launch(Dispatchers.IO) { runCatching { editor.refreshIfMarkedAndIdle(draftId) } }
     }
 
     suspend fun refreshDraft(draftId: String) = editor.refresh(draftId)
