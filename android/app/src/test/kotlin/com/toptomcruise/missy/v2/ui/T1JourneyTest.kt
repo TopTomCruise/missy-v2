@@ -442,8 +442,9 @@ class T1JourneyTest {
         }
         val newId = journey.vault.mutationsForEntity("todo_stopped_open").single().clientMutationId
         journey.vault.rejectMutation(newId, "conflict")
-        compose.waitForIdle()
-
+        compose.waitUntil(5_000) {
+            compose.onAllNodes(hasText("再送一次") and hasClickAction()).fetchSemanticsNodes().size == 4
+        }
         waitForText("沒有送出")
         compose.onAllNodes(hasText("正在送出")).assertCountEquals(0)
         compose.onAllNodes(hasText("再送一次") and hasClickAction()).assertCountEquals(4)
