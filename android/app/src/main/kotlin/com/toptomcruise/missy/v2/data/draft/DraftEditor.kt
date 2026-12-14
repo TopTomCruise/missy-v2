@@ -1,6 +1,7 @@
 package com.toptomcruise.missy.v2.data.draft
 
 import com.toptomcruise.missy.v2.AttachmentEditAction
+import com.toptomcruise.missy.v2.Draft
 import com.toptomcruise.missy.v2.AttachmentState
 import com.toptomcruise.missy.v2.FieldOwnership
 import com.toptomcruise.missy.v2.FieldOwner
@@ -22,6 +23,7 @@ import com.toptomcruise.missy.v2.TodoAction
 import com.toptomcruise.missy.v2.TodoActionKind
 import com.toptomcruise.missy.v2.TodoCard
 import com.toptomcruise.missy.v2.TodoState
+import com.toptomcruise.missy.v2.data.db.PreparedDraft
 import com.toptomcruise.missy.v2.data.db.Vault
 import com.toptomcruise.missy.v2.data.net.CloudApi
 import com.toptomcruise.missy.v2.data.net.ProtoJson
@@ -58,7 +60,6 @@ class DraftEditor(
      * `NOT_DISCUSSED`／`NEVER_ASK_AGAIN` 一律不帶文字，也不會產生品牌事實。
      */
     fun answerPending(pendingId: String, kind: PendingAnswerKind, text: String): String? {
-        val confirmed = confirmedPending(pendingId) ?: return null
         val factText = when (kind) {
             PendingAnswerKind.PENDING_ANSWER_KIND_CONFIRM,
             PendingAnswerKind.PENDING_ANSWER_KIND_TEXT,
@@ -68,34 +69,40 @@ class DraftEditor(
             -> ""
             else -> return null
         }
-        val id = ids.nextClientMutationId()
-        val body = Mutations.pendingAnswer(
-            Mutations.ref(confirmed.question.workspaceId, id, pendingId, 0),
-            pendingId,
-            kind,
-            factText,
-        )
-        vault.insertMutation(
-            mutation(
-                id = id,
-                entityId = pendingId,
-                kind = MutationKind.PENDING_ANSWER,
-                field = "status",
-                body = body,
-                preImage = confirmed.preImageJson(),
-                deferMs = if (kind == PendingAnswerKind.PENDING_ANSWER_KIND_NEVER_ASK_AGAIN) UndoWindow.WINDOW_MS else 0,
-            ),
-        )
-        recomputePending(pendingId)
-        schedule(if (kind == PendingAnswerKind.PENDING_ANSWER_KIND_NEVER_ASK_AGAIN) UndoWindow.WINDOW_MS else 0)
+        val defer = if (kind == PendingAnswerKind.PENDING_ANSWER_KIND_NEVER_ASK_AGAIN) UndoWindow.WINDOW_MS else 0
+        // 讀已確認卡、插佇列、重算畫面在同一個交易：背景補拉的舊決定不能插在中間。
+        val id = vault.transactionResult {
+            val confirmed = confirmedPending(pendingId) ?: return@transactionResult null
+            val id = ids.nextClientMutationId()
+            val body = Mutations.pendingAnswer(
+                Mutations.ref(confirmed.question.workspaceId, id, pendingId, 0),
+                pendingId,
+                kind,
+                factText,
+            )
+            vault.insertMutation(
+                mutation(
+                    id = id,
+                    entityId = pendingId,
+                    kind = MutationKind.PENDING_ANSWER,
+                    field = "status",
+                    body = body,
+                    preImage = confirmed.preImageJson(),
+                    deferMs = defer,
+                ),
+            )
+            recomputePending(pendingId)
+            id
+        } ?: return null
+        schedule(defer)
         return id
     }
 
     /** 只在這一題真的有可確認的陳述時才送 CONFIRM；沒有陳述就不假裝補好（回 null）。 */
-    fun confirmPending(pendingId: String): String? {
-        val draftId = vault.pendingDraftId(pendingId) ?: return null
-        val statement = vault.confirmableStatement(draftId, pendingId) ?: return null
-        return answerPending(pendingId, PendingAnswerKind.PENDING_ANSWER_KIND_CONFIRM, statement)
+    fun confirmPending(pendingId: String): String? = vault.transactionResult {
+        val draftId = vault.pendingDraftId(pendingId) ?: return@transactionResult null
+        val statement = vault.confirmableStatement(draftId, pendingId) ?: return@transactionResult null
+        answerPending(pendingId, PendingAnswerKind.PENDING_ANSWER_KIND_CONFIRM, statement)
     }
 
     // ---------------------------------------------------------------- 待辦手勢
@@ -107,18 +114,7 @@ class DraftEditor(
         replyText: String = "",
         removalReason: com.toptomcruise.missy.v2.SuppressionReason? = null,
     ): String? {
-        val todo = vault.todo(todoId) ?: return null
         if (kind == TodoActionKind.TODO_ACTION_KIND_SNOOZE) requireNotNull(snoozeUntilMs) { "稍後需要真實的喚回時間" }
-        val id = ids.nextClientMutationId()
-        val body = Mutations.todoAction(
-            Mutations.ref(todo.workspaceId, id, todoId, 0),
-            kind,
-            snoozeUntilMs,
-            replyText,
-            removalReason,
-            repliedAtEpochMs = if (kind == TodoActionKind.TODO_ACTION_KIND_REPLY) clock.nowMs() else null,
-            timezone = if (kind == TodoActionKind.TODO_ACTION_KIND_REPLY) timezone() else "",
-        )
         val defer = when (kind) {
             TodoActionKind.TODO_ACTION_KIND_REMOVE,
             TodoActionKind.TODO_ACTION_KIND_SNOOZE,
@@ -126,19 +122,33 @@ class DraftEditor(
             -> UndoWindow.WINDOW_MS
             else -> 0
         }
-        vault.insertMutation(
-            mutation(
-                id = id,
-                entityId = todoId,
-                kind = MutationKind.TODO_ACTION,
-                // 期限回覆和狀態操作是兩件事：新的狀態不取代被拒絕的改期原文。
-                field = if (kind == TodoActionKind.TODO_ACTION_KIND_REPLY) "due" else "state",
-                body = body,
-                preImage = ProtoJson.write(todo),
-                deferMs = defer,
-            ),
-        )
-        recomputeTodo(todoId)
+        val id = vault.transactionResult {
+            val todo = vault.todo(todoId) ?: return@transactionResult null
+            val id = ids.nextClientMutationId()
+            val body = Mutations.todoAction(
+                Mutations.ref(todo.workspaceId, id, todoId, 0),
+                kind,
+                snoozeUntilMs,
+                replyText,
+                removalReason,
+                repliedAtEpochMs = if (kind == TodoActionKind.TODO_ACTION_KIND_REPLY) clock.nowMs() else null,
+                timezone = if (kind == TodoActionKind.TODO_ACTION_KIND_REPLY) timezone() else "",
+            )
+            vault.insertMutation(
+                mutation(
+                    id = id,
+                    entityId = todoId,
+                    kind = MutationKind.TODO_ACTION,
+                    // 期限回覆和狀態操作是兩件事：新的狀態不取代被拒絕的改期原文。
+                    field = if (kind == TodoActionKind.TODO_ACTION_KIND_REPLY) "due" else "state",
+                    body = body,
+                    preImage = ProtoJson.write(todo),
+                    deferMs = defer,
+                ),
+            )
+            recomputeTodo(todoId)
+            id
+        } ?: return null
         schedule(defer)
         return id
     }
@@ -152,27 +162,30 @@ class DraftEditor(
         recipients: List<Recipient> = emptyList(),
         paragraphIndex: Int = 0,
     ): String? {
-        val letter = vault.letter(letterId) ?: return null
-        val id = ids.nextClientMutationId()
-        val body = Mutations.letterEdit(
-            Mutations.ref(letter.workspaceId, id, letterId, 0),
-            field.name,
-            text,
-            recipients,
-            paragraphIndex,
-        )
-        vault.insertMutation(
-            mutation(
-                id = id,
-                entityId = letterId,
-                kind = MutationKind.LETTER_EDIT,
-                field = serverFieldName(field),
-                body = body,
-                preImage = ProtoJson.write(letter),
-                deferMs = 0,
-            ),
-        )
-        recomputeLetter(letterId)
+        val id = vault.transactionResult {
+            val letter = vault.letter(letterId) ?: return@transactionResult null
+            val id = ids.nextClientMutationId()
+            val body = Mutations.letterEdit(
+                Mutations.ref(letter.workspaceId, id, letterId, 0),
+                field.name,
+                text,
+                recipients,
+                paragraphIndex,
+            )
+            vault.insertMutation(
+                mutation(
+                    id = id,
+                    entityId = letterId,
+                    kind = MutationKind.LETTER_EDIT,
+                    field = serverFieldName(field),
+                    body = body,
+                    preImage = ProtoJson.write(letter),
+                    deferMs = 0,
+                ),
+            )
+            recomputeLetter(letterId)
+            id
+        } ?: return null
         schedule(0)
         return id
     }
@@ -184,30 +197,33 @@ class DraftEditor(
         fileName: String = "",
         sizeBytes: Long = 0,
     ): String? {
-        val letter = vault.letter(letterId) ?: return null
-        if (action == AttachmentEditAction.ATTACHMENT_EDIT_ACTION_REMOVE &&
-            letter.attachmentsList.none { it.attachmentId == attachmentId }
-        ) return null
-        val id = ids.nextClientMutationId()
-        val body = Mutations.attachmentEdit(
-            Mutations.ref(letter.workspaceId, id, letterId, 0),
-            attachmentId,
-            action,
-            fileName,
-            sizeBytes,
-        )
-        vault.insertMutation(
-            mutation(
-                id = id,
-                entityId = letterId,
-                kind = MutationKind.LETTER_ATTACHMENT,
-                field = "attachments",
-                body = body,
-                preImage = ProtoJson.write(letter),
-                deferMs = 0,
-            ),
-        )
-        recomputeLetter(letterId)
+        val id = vault.transactionResult {
+            val letter = vault.letter(letterId) ?: return@transactionResult null
+            if (action == AttachmentEditAction.ATTACHMENT_EDIT_ACTION_REMOVE &&
+                letter.attachmentsList.none { it.attachmentId == attachmentId }
+            ) return@transactionResult null
+            val id = ids.nextClientMutationId()
+            val body = Mutations.attachmentEdit(
+                Mutations.ref(letter.workspaceId, id, letterId, 0),
+                attachmentId,
+                action,
+                fileName,
+                sizeBytes,
+            )
+            vault.insertMutation(
+                mutation(
+                    id = id,
+                    entityId = letterId,
+                    kind = MutationKind.LETTER_ATTACHMENT,
+                    field = "attachments",
+                    body = body,
+                    preImage = ProtoJson.write(letter),
+                    deferMs = 0,
+                ),
+            )
+            recomputeLetter(letterId)
+            id
+        } ?: return null
         schedule(0)
         return id
     }
@@ -226,77 +242,78 @@ class DraftEditor(
     }
 
     fun decideSuggestion(suggestionId: String, kind: SuggestionDecisionKind): String? {
-        val suggestion = vault.suggestion(suggestionId) ?: return null
-        if (suggestion.state != SuggestionState.SUGGESTION_STATE_PENDING) return null
-        val letter = vault.letter(suggestion.letterId) ?: return null
-        val accepted = kind == SuggestionDecisionKind.SUGGESTION_DECISION_KIND_ACCEPT
-        // 只有已確認內容剛好是建議產生的那一版，本機才看得到「採用」；佇列裡的舊版不算。
-        val apply = accepted && confirmedLetter(suggestion.letterId)?.revision == suggestion.baseRevision
-        val defer = if (apply) UndoWindow.WINDOW_MS else 0
-        vault.saveSuggestion(
-            suggestion.toBuilder()
-                .setState(if (accepted) SuggestionState.SUGGESTION_STATE_ACCEPTED else SuggestionState.SUGGESTION_STATE_KEPT_ORIGINAL)
-                .build(),
-        )
-        val id = ids.nextClientMutationId()
-        val body = Mutations.suggestionDecision(
-            Mutations.ref(suggestion.workspaceId, id, suggestionId, 0),
-            suggestionId,
-            kind,
-        )
-        vault.insertMutation(
-            mutation(
-                id = id,
-                entityId = suggestionId,
-                kind = MutationKind.SUGGESTION_DECISION,
-                field = "suggestion",
-                body = body,
-                preImage = ProtoJson.write(confirmedLetter(suggestion.letterId) ?: letter),
-                deferMs = defer,
-            ),
-        )
-        recomputeLetter(suggestion.letterId)
-        schedule(defer)
-        return id
+        val result = vault.transactionResult {
+            val suggestion = vault.suggestion(suggestionId) ?: return@transactionResult null
+            if (suggestion.state != SuggestionState.SUGGESTION_STATE_PENDING) return@transactionResult null
+            val letter = vault.letter(suggestion.letterId) ?: return@transactionResult null
+            val accepted = kind == SuggestionDecisionKind.SUGGESTION_DECISION_KIND_ACCEPT
+            // 只有已確認內容剛好是建議產生的那一版，本機才看得到「採用」；佇列裡的舊版不算。
+            val apply = accepted && confirmedLetter(suggestion.letterId)?.revision == suggestion.baseRevision
+            val defer = if (apply) UndoWindow.WINDOW_MS else 0
+            vault.saveSuggestion(
+                suggestion.toBuilder()
+                    .setState(if (accepted) SuggestionState.SUGGESTION_STATE_ACCEPTED else SuggestionState.SUGGESTION_STATE_KEPT_ORIGINAL)
+                    .build(),
+            )
+            val id = ids.nextClientMutationId()
+            val body = Mutations.suggestionDecision(
+                Mutations.ref(suggestion.workspaceId, id, suggestionId, 0),
+                suggestionId,
+                kind,
+            )
+            vault.insertMutation(
+                mutation(
+                    id = id,
+                    entityId = suggestionId,
+                    kind = MutationKind.SUGGESTION_DECISION,
+                    field = "suggestion",
+                    body = body,
+                    preImage = ProtoJson.write(confirmedLetter(suggestion.letterId) ?: letter),
+                    deferMs = defer,
+                ),
+            )
+            recomputeLetter(suggestion.letterId)
+            id to defer
+        } ?: return null
+        schedule(result.second)
+        return result.first
     }
 
     // ---------------------------------------------------------------- 復原與回執
 
     /** 只有還在 4 秒窗內、且尚未送出的那筆能復原；回 false 代表重新整理畫面即可。 */
-    fun undo(clientMutationId: String): Boolean {
-        val row = vault.mutation(clientMutationId) ?: return false
-        if (row.notBefore <= clock.nowMs()) return false
+    fun undo(clientMutationId: String): Boolean = vault.transactionResult {
+        val row = vault.mutation(clientMutationId) ?: return@transactionResult false
+        if (row.notBefore <= clock.nowMs()) return@transactionResult false
         val rows = vault.mutationsForSyncEntity(vault.syncEntityId(row))
         if (row.kind == MutationKind.SUGGESTION_DECISION) {
-            if (!canUndoSuggestion(row, rows)) return false
+            if (!canUndoSuggestion(row, rows)) return@transactionResult false
         } else if (rows.last().clientMutationId != clientMutationId) {
             // 後面又接了同一實體的新動作：單獨抽掉會讓畫面對不上。
-            return false
+            return@transactionResult false
         }
         val remaining = rows.filter { it.clientMutationId != clientMutationId }
-        vault.transaction {
-            // 待辦直接從剩下的佇列重算：先寫回 preimage 會短暫變成 SUGGESTED，把提醒資格刪掉。
-            if (row.kind != MutationKind.PENDING_ANSWER && row.kind != MutationKind.TODO_ACTION) restorePreimage(row)
-            if (row.kind == MutationKind.SUGGESTION_DECISION) {
-                vault.suggestion(row.entityId)?.let {
-                    vault.saveSuggestion(it.toBuilder().setState(SuggestionState.SUGGESTION_STATE_PENDING).build())
-                }
-            }
-            // 復原的是佇列裡最後一筆時，才回到它的 preimage；前面還有答案時，畫面用剩下的佇列重算。
-            // 前一筆刪掉後，後面只是為了等它才延後的立即動作可以馬上送；自己的 4 秒窗要留著。
-            // 要在刪列前做：刪掉後就看不到那筆的 notBefore，後面的等待放不掉。
-            releaseWaitingAfterUndo(row)
-            vault.deleteMutation(clientMutationId)
-            when (row.kind) {
-                MutationKind.TODO_ACTION -> if (remaining.isEmpty()) restorePreimage(row) else recomputeTodo(row.entityId)
-                MutationKind.LETTER_EDIT, MutationKind.LETTER_ATTACHMENT -> recomputeLetter(row.entityId)
-                MutationKind.SUGGESTION_DECISION -> vault.suggestion(row.entityId)?.let { recomputeLetter(it.letterId) }
-                MutationKind.PENDING_ANSWER -> {
-                    if (remaining.isEmpty()) restorePreimage(row) else recomputePending(row.entityId)
-                }
+        // 待辦直接從剩下的佇列重算：先寫回 preimage 會短暫變成 SUGGESTED，把提醒資格刪掉。
+        if (row.kind != MutationKind.PENDING_ANSWER && row.kind != MutationKind.TODO_ACTION) restorePreimage(row)
+        if (row.kind == MutationKind.SUGGESTION_DECISION) {
+            vault.suggestion(row.entityId)?.let {
+                vault.saveSuggestion(it.toBuilder().setState(SuggestionState.SUGGESTION_STATE_PENDING).build())
             }
         }
-        return true
+        // 復原的是佇列裡最後一筆時，才回到它的 preimage；前面還有答案時，畫面用剩下的佇列重算。
+        // 前一筆刪掉後，後面只是為了等它才延後的立即動作可以馬上送；自己的 4 秒窗要留著。
+        // 要在刪列前做：刪掉後就看不到那筆的 notBefore，後面的等待放不掉。
+        releaseWaitingAfterUndo(row)
+        vault.deleteMutation(clientMutationId)
+        when (row.kind) {
+            MutationKind.TODO_ACTION -> if (remaining.isEmpty()) restorePreimage(row) else recomputeTodo(row.entityId)
+            MutationKind.LETTER_EDIT, MutationKind.LETTER_ATTACHMENT -> recomputeLetter(row.entityId)
+            MutationKind.SUGGESTION_DECISION -> vault.suggestion(row.entityId)?.let { recomputeLetter(it.letterId) }
+            MutationKind.PENDING_ANSWER -> {
+                if (remaining.isEmpty()) restorePreimage(row) else recomputePending(row.entityId)
+            }
+        }
+        true
     }
 
     suspend fun applyReceipt(mutation: PendingMutation, receipt: com.toptomcruise.missy.v2.Receipt) {
@@ -320,15 +337,8 @@ class DraftEditor(
             // 中間有別處的版本：先補拉，換上雲端內容再讓後面的停住等使用者決定。
             else -> resolveCloudOnly(mutation, receipt, draftId, selfApplied = false)
         }
-        if (vault.setting(refreshKey(draftId)) == "1" && vault.mutations().none { draftIdOf(it) == draftId }) {
-            try {
-                refresh(draftId)
-            } catch (cancelled: kotlinx.coroutines.CancellationException) {
-                throw cancelled
-            } catch (_: Exception) {
-                // 留著記號，下次開草稿再補。
-            }
-        }
+        // 送達後跟復原、放棄走同一個出口：記號還在、這份草稿沒有等待中的列就立刻補拉。
+        refreshIfMarkedAndIdle(draftId)
     }
 
     /** 自己造成的新版：把那一筆套到 preimage 上，內容與版號一起換，後面的 preimage 跟著更新。 */
@@ -417,7 +427,7 @@ class DraftEditor(
 
     /** 上次補拉沒成功（斷線、5xx）：下次開這份草稿時再補一次。 */
     suspend fun refreshIfNeeded(draftId: String): Boolean {
-        if (vault.setting(refreshKey(draftId)) != "1") return false
+        if (!needsRefresh(draftId)) return false
         return try {
             refresh(draftId)
             true
@@ -436,6 +446,29 @@ class DraftEditor(
         }
         return all
     }
+
+    /**
+     * 復原、放棄、送達之後：記號還在、這份草稿沒有等待中的列，就立刻補拉一次。
+     * 只有這個函式負責「立刻補拉」；失敗記號留著，下次開稿再由 [refreshIfNeeded] 補。
+     */
+    suspend fun refreshIfMarkedAndIdle(draftId: String): Boolean {
+        if (!needsRefresh(draftId)) return false
+        if (vault.mutations().any { draftIdOf(it) == draftId && it.status == MutationStatus.PENDING }) return false
+        return try {
+            refresh(draftId)
+            true
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    fun needsRefresh(draftId: String): Boolean = vault.setting(refreshKey(draftId)) == "1"
+
+    /** 給 UI／Repository 在復原後找這份草稿：那一列可能已被刪掉，先在手上前查。 */
+    fun draftIdOfMutation(clientMutationId: String): String? =
+        vault.mutation(clientMutationId)?.let { draftIdOf(it) }
 
     fun markRefreshNeeded(draftId: String) {
         vault.setSetting(refreshKey(draftId), "1")
@@ -463,14 +496,16 @@ class DraftEditor(
      * 版本衝突只標停住、留下待補拉記號，版號不動；等使用者重試或放棄。
      */
     suspend fun onMutationRejected(mutation: PendingMutation, serverRevision: Long) {
-        if (mutation.kind == MutationKind.SUGGESTION_DECISION) {
-            vault.suggestion(mutation.entityId)?.let {
-                vault.saveSuggestion(it.toBuilder().setState(SuggestionState.SUGGESTION_STATE_PENDING).build())
+        vault.transaction {
+            if (mutation.kind == MutationKind.SUGGESTION_DECISION) {
+                vault.suggestion(mutation.entityId)?.let {
+                    vault.saveSuggestion(it.toBuilder().setState(SuggestionState.SUGGESTION_STATE_PENDING).build())
+                }
             }
-        }
-        // 4xx 沒有新版本；衝突回執的版號沒有內容，不能寫進卡片，只留待補拉記號。
-        if (vault.mutation(mutation.clientMutationId)?.lastError == MutationRejection.CODE_CONFLICT) {
-            draftIdOf(mutation)?.let { markRefreshNeeded(it) }
+            // 4xx 沒有新版本；衝突回執的版號沒有內容，不能寫進卡片，只留待補拉記號。
+            if (vault.mutation(mutation.clientMutationId)?.lastError == MutationRejection.CODE_CONFLICT) {
+                draftIdOf(mutation)?.let { markRefreshNeeded(it) }
+            }
         }
     }
 
@@ -488,11 +523,14 @@ class DraftEditor(
         if (mustPull && !pullEntity(vault.syncEntityId(row), draftId)) {
             return null
         }
-        if (vault.mutation(clientMutationId)?.status != MutationStatus.REJECTED) return null
         val id = ids.nextClientMutationId()
-        vault.transaction { vault.retryMutation(clientMutationId, id, clock.nowMs()) }
+        val queued = vault.transactionResult {
+            if (vault.mutation(clientMutationId)?.status != MutationStatus.REJECTED) return@transactionResult null
+            vault.retryMutation(clientMutationId, id, clock.nowMs())
+            id
+        } ?: return null
         schedule(0)
-        return id
+        return queued
     }
 
     /** 重試前只換這一實體的已確認內容與版本，不動停住記號；補拉失敗回 false，維持停住。 */
@@ -516,24 +554,24 @@ class DraftEditor(
         }
         val pendingCard = pending?.let { PendingCard(it, vault.answerFromFact(server, it)) }
         val serverRevision = letter?.revision ?: todo?.revision ?: pendingCard!!.revision
-        val confirmedRevision = vault.mutationsForSyncEntity(entity).firstOrNull()?.let { confirmedRevisionOf(it) }
-            ?: return false
-        // 伺服器比本機已確認的版本舊（例如同一次 flush 前面那筆剛換過）：不要倒回去。
-        if (serverRevision < confirmedRevision) return true
         val confirmedJson = when {
             letter != null -> ProtoJson.write(letter)
             todo != null -> ProtoJson.write(todo)
             else -> pendingCard!!.preImageJson()
         }
-        vault.transaction {
+        return vault.transactionResult {
+            val confirmedRevision = vault.mutationsForSyncEntity(entity).firstOrNull()?.let { confirmedRevisionOf(it) }
+                ?: return@transactionResult false
+            // 伺服器比本機已確認的版本舊（例如同一次 flush 前面那筆剛換過）：不要倒回去。
+            if (serverRevision < confirmedRevision) return@transactionResult true
             rebaseRows(entity, confirmedJson)
             when {
                 letter != null -> recomputeLetter(entity)
                 todo != null -> recomputeTodo(entity)
                 else -> recomputePending(entity)
             }
+            true
         }
-        return true
     }
 
     /**
@@ -541,26 +579,24 @@ class DraftEditor(
      * 畫面在同一個交易回到最舊那筆的 preimage，先寫下待補拉記號；補拉成功後顯示雲端版本。
      * 不可以留下「畫面已經沒有、卻還會送出」的內容。
      */
-    fun discard(clientMutationId: String): String? {
-        val row = vault.mutation(clientMutationId) ?: return null
-        if (row.status != MutationStatus.REJECTED) return null
+    fun discard(clientMutationId: String): String? = vault.transactionResult {
+        val row = vault.mutation(clientMutationId) ?: return@transactionResult null
+        if (row.status != MutationStatus.REJECTED) return@transactionResult null
         val rows = vault.mutationsForSyncEntity(vault.syncEntityId(row))
-        val oldest = rows.firstOrNull() ?: return null
-        val draftId = draftIdOf(oldest) ?: return null
-        vault.transaction {
-            markRefreshNeeded(draftId)
-            restorePreimage(oldest)
-            if (oldest.kind == MutationKind.TODO_ACTION) vault.forgetPassedReminder(oldest.entityId)
-            for (other in rows) {
-                if (other.kind == MutationKind.SUGGESTION_DECISION) {
-                    vault.suggestion(other.entityId)?.let {
-                        vault.saveSuggestion(it.toBuilder().setState(SuggestionState.SUGGESTION_STATE_PENDING).build())
-                    }
+        val oldest = rows.firstOrNull() ?: return@transactionResult null
+        val draftId = draftIdOf(oldest) ?: return@transactionResult null
+        markRefreshNeeded(draftId)
+        restorePreimage(oldest)
+        if (oldest.kind == MutationKind.TODO_ACTION) vault.forgetPassedReminder(oldest.entityId)
+        for (other in rows) {
+            if (other.kind == MutationKind.SUGGESTION_DECISION) {
+                vault.suggestion(other.entityId)?.let {
+                    vault.saveSuggestion(it.toBuilder().setState(SuggestionState.SUGGESTION_STATE_PENDING).build())
                 }
-                vault.deleteMutation(other.clientMutationId)
             }
+            vault.deleteMutation(other.clientMutationId)
         }
-        return draftId
+        draftId
     }
 
     // ---------------------------------------------------------------- 已確認內容、套用與重算
@@ -765,48 +801,62 @@ class DraftEditor(
         // 先記下「這一刻之後的卡要以雲端為準」：GET 途中被殺或斷網，下次仍會重補。
         markRefreshNeeded(draftId)
         val server = api.getDraft(draftId)
-        val busy = vault.mutations().map { vault.syncEntityId(it) }.toSet()
+        // 記號跟新內容在同一個交易清；GET 前先留，途中被殺或斷網才會再補。
+        vault.saveDraftPrepared { mergeFromServer(draftId, server) }
+    }
+
+    /**
+     * 補拉的讀取、決定與寫入都在同一個交易裡：佇列與本機卡片到這裡才讀，
+     * 網路快照只是輸入。只看這份草稿的列；任何一張卡比手機已知的舊，就留本機並留記號。
+     */
+    private fun mergeFromServer(draftId: String, server: Draft): PreparedDraft {
+        val busy = vault.mutations()
+            .filter { draftIdOf(it) == draftId }
+            .map { vault.syncEntityId(it) }
+            .toSet()
         var held = false
         for (letter in server.lettersList) {
             val rows = vault.mutationsForSyncEntity(letter.letterId)
+            val local = vault.letter(letter.letterId)
+            if (local != null && local.revision > letter.revision) held = true
             if (rows.isEmpty()) continue
-            if (rows.any { it.status == MutationStatus.PENDING }) {
+            val confirmed = letterOf(rows.first().preImageJson).revision
+            if (rows.any { it.status == MutationStatus.PENDING } || letter.revision < confirmed) {
                 held = true
-            } else if (letter.revision > letterOf(rows.first().preImageJson).revision) {
-                vault.transaction {
-                    rebaseRows(letter.letterId, ProtoJson.write(letter))
-                    recomputeLetter(letter.letterId)
-                }
+            } else if (letter.revision > confirmed) {
+                rebaseRows(letter.letterId, ProtoJson.write(letter))
+                recomputeLetter(letter.letterId)
             }
         }
         for (todo in server.todosList) {
             val rows = vault.mutationsForSyncEntity(todo.todoId)
+            val local = vault.todo(todo.todoId)
+            if (local != null && local.revision > todo.revision) held = true
             if (rows.isEmpty()) continue
-            if (rows.any { it.status == MutationStatus.PENDING }) {
+            val confirmed = todoOf(rows.first().preImageJson).revision
+            if (rows.any { it.status == MutationStatus.PENDING } || todo.revision < confirmed) {
                 held = true
-            } else if (todo.revision > todoOf(rows.first().preImageJson).revision) {
-                vault.transaction {
-                    rebaseRows(todo.todoId, ProtoJson.write(todo))
-                    recomputeTodo(todo.todoId)
-                }
+            } else if (todo.revision > confirmed) {
+                rebaseRows(todo.todoId, ProtoJson.write(todo))
+                recomputeTodo(todo.todoId)
             }
         }
         for (pending in server.pendingList) {
             val rows = vault.mutationsForSyncEntity(pending.pendingId)
+            val local = vault.pendingCard(pending.pendingId)
+            if (local != null && local.revision > pending.revision) held = true
             if (rows.isEmpty()) continue
-            if (rows.any { it.status == MutationStatus.PENDING }) {
+            val confirmed = pendingCardOf(rows.first().preImageJson)?.revision ?: 0
+            if (rows.any { it.status == MutationStatus.PENDING } || pending.revision < confirmed) {
                 held = true
-            } else if (pending.revision > (pendingCardOf(rows.first().preImageJson)?.revision ?: 0)) {
+            } else if (pending.revision > confirmed) {
                 val card = PendingCard(pending, vault.answerFromFact(server, pending))
-                vault.transaction {
-                    rebaseRows(pending.pendingId, card.preImageJson())
-                    recomputePending(pending.pendingId)
-                }
+                rebaseRows(pending.pendingId, card.preImageJson())
+                recomputePending(pending.pendingId)
             }
         }
         val serverIds = server.lettersList.map { it.letterId } + server.todosList.map { it.todoId } + server.pendingList.map { it.pendingId }
         if (busy.any { it !in serverIds }) held = true
-        if (held) markRefreshNeeded(draftId)
         val merged = server.toBuilder()
         merged.clearLetters()
         for (serverLetter in server.lettersList) {
@@ -829,10 +879,25 @@ class DraftEditor(
             val useLocal = local != null && (todo.todoId in busy || local.revision > todo.revision)
             merged.addTodos(if (useLocal) local!! else todo)
         }
+        // 這份草稿還有修改（等待中或停住）、雲端這次沒給那張卡：留手機的卡，記號也留著。
+        // 沒有修改的卡不在此列，照雲端移除；別份草稿的列不在 busy 裡。
+        for (missingId in busy - serverIds) {
+            vault.letter(missingId)?.let { merged.addLetters(it) }
+            vault.todo(missingId)?.let { merged.addTodos(it) }
+            vault.pendingCard(missingId)?.let {
+                cards[it.pendingId] = it
+                merged.addPending(it.question)
+            }
+        }
         // 每一題整張二選一（問題＋狀態＋版號＋答案）：忙碌或本機版號較新用本機卡，否則用雲端卡。
         // 空字也是答案，不因為是空的就回頭找事實或畫面上的舊字。
-        // 草稿與待補拉記號同一個交易：存妥才清記號；還有停住的實體時留著下次再補。
-        vault.saveDraft(merged.build(), cards = cards, clearRefreshFor = if (held) null else draftId)
+        return PreparedDraft(
+            draft = merged.build(),
+            cards = cards,
+            clearSettingKey = if (held) null else refreshKey(draftId),
+            // 快照過期（本機卡片較新）也要把記號寫回來：前面另一個補拉可能已經把它清掉。
+            markSettingKey = if (held) refreshKey(draftId) else null,
+        )
     }
 
     private fun applySuggestion(letter: Letter, suggestion: Suggestion): Letter =

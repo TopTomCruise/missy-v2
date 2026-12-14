@@ -4,6 +4,7 @@ import android.app.Application
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.toptomcruise.missy.v2.Draft
+import com.toptomcruise.missy.v2.PendingAnswerKind
 import com.toptomcruise.missy.v2.PendingStatus
 import com.toptomcruise.missy.v2.TodoState
 import com.toptomcruise.missy.v2.data.FakeCloudApi
@@ -38,6 +39,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
@@ -90,19 +92,21 @@ class MissyHomeStackTest {
         },
     )
     private lateinit var repository: MissyRepository
+    private lateinit var api: FakeCloudApi
+    private lateinit var editor: DraftEditor
 
     @Before
     fun setUp() {
         RecordingRuntime.reset()
         RecorderState.capturing = false
-        val api = FakeCloudApi()
+        api = FakeCloudApi()
         val auth = AuthRepository(
             api = api,
             session = FakeSession(),
             googleToken = { _, _ -> "id-token" },
             clientId = "client-id",
         )
-        val editor = DraftEditor(vault, api, clock, schedule = {})
+        editor = DraftEditor(vault, api, clock, schedule = {})
         val temp = java.nio.file.Files.createTempDirectory("missy-home-stack").toFile()
         repository = MissyRepository(
             vault = vault,
@@ -500,6 +504,37 @@ class MissyHomeStackTest {
             repository.home().first { it.drafts.size == 2 }
         }
         assertEquals(listOf("draft_new", "draft_old"), home.drafts.map { it.draftId })
+    }
+
+    @Test
+    fun undoWithinHeldRefreshPullsWithoutReopeningTheDraft() = runBlocking {
+        val draftId = "draft_undo_mark"
+        seedDraft("rec_undo_mark", draftId)
+        val pendingId = "q_$draftId"
+        vault.updatePending(
+            vault.pendingCard(pendingId)!!
+                .withStatus(PendingStatus.PENDING_STATUS_ANSWERED)
+                .withRevision(2)
+                .withAnswer("A"),
+        )
+        api.draft = vault.draft(draftId).toBuilder()
+            .setPending(
+                0,
+                vault.pendingCard(pendingId)!!.question.toBuilder()
+                    .setStatus(PendingStatus.PENDING_STATUS_NOT_DISCUSSED)
+                    .setRevision(3),
+            )
+            .build()
+        val id = editor.answerPending(pendingId, PendingAnswerKind.PENDING_ANSWER_KIND_NEVER_ASK_AGAIN, "")!!
+        editor.refresh(draftId)
+        assertTrue("4 秒窗內補拉被擋下時要留記號", editor.needsRefresh(draftId))
+
+        assertTrue(repository.undo(id))
+        withTimeout(5_000) {
+            while (vault.setting("draft_needs_refresh:$draftId") != null) delay(10)
+        }
+        assertEquals(PendingStatus.PENDING_STATUS_NOT_DISCUSSED.name, vault.pendingRow(pendingId)!!.status)
+        assertEquals(3L, vault.pendingRow(pendingId)!!.revision)
     }
 
     private fun seedDraft(recordingId: String, draftId: String, startedAt: Long = clock.nowMs() - 60_000) {
