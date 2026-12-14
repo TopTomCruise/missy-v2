@@ -1,5 +1,7 @@
 package com.toptomcruise.missy.v2.data.domain
 
+import com.toptomcruise.missy.v2.Letter
+import com.toptomcruise.missy.v2.LetterChannel
 import java.time.Instant
 import java.time.LocalTime
 import java.time.ZoneId
@@ -55,6 +57,18 @@ object HomeRecordingRules {
 }
 
 object HomeDraftRules {
+    /** 首頁卡、收據與逐項處理共用的件數：只看未答待查、還沒決定的待辦與 email 信稿。 */
+    fun actionableItemCount(pendingOpen: Int, todoOpen: Int, emailLetterCount: Int): Int =
+        pendingOpen + todoOpen + emailLetterCount
+
+    /**
+     * 真正要寄出的信稿只有 email；LINE 是複製貼上，留在信稿分頁，
+     * 不算「N 封信稿」也不進逐項處理，更不會永遠卡在未寄。
+     */
+    fun isEmail(channel: LetterChannel): Boolean = channel == LetterChannel.LETTER_CHANNEL_EMAIL
+
+    fun emailLetterCount(letters: List<Letter>): Int = letters.count { isEmail(it.channel) }
+
     /** 處理完＝看過、沒有未答的待查、沒有還沒決定的待辦。信稿不擋處理完。 */
     fun handled(read: Boolean, pendingOpen: Int, todoOpen: Int): Boolean =
         read && pendingOpen == 0 && todoOpen == 0

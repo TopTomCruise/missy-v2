@@ -9,6 +9,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
@@ -20,6 +21,8 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.toptomcruise.missy.v2.LetterField
 import com.toptomcruise.missy.v2.PendingAnswerKind
 import com.toptomcruise.missy.v2.TodoActionKind
+import com.toptomcruise.missy.v2.TodoDueState
+import com.toptomcruise.missy.v2.TodoState
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -178,16 +181,100 @@ class T1InteractionTest {
     }
 
     @Test
-    fun rejectedTodoReplyOnlyOffersDiscardAndKeepsInput() {
+    fun rejectedTodoReplyVersionConflictOffersRetryAndDiscard() {
         val actions = Recorder()
         compose.setContent { DraftScreen(catalogUi(T1StateId.D5R), actions) }
         compose.waitForIdle()
-        compose.onAllNodes(hasNormalized("再送一次") and hasClickAction()).assertCountEquals(0)
+        compose.onNode(hasNormalized("再送一次") and hasClickAction()).performScrollTo().performClick()
+        compose.waitForIdle()
+        assertEquals(listOf("cm_demo_reject"), actions.retried)
         compose.onNode(hasNormalized("放棄修改") and hasClickAction()).performScrollTo().performClick()
         compose.waitForIdle()
         assertEquals(listOf("cm_demo_reject"), actions.discarded)
-        assertTrue(actions.retried.isEmpty())
     }
+
+    @Test
+    fun invalidTodoReplyStillAsksForEditedTextInsteadOfRetryingOldText() {
+        val actions = Recorder()
+        val base = catalogUi(T1StateId.D5R)
+        val draft = base.draft ?: error("D5R 需要草稿")
+        val invalid = draft.copy(
+            todoSync = mapOf(
+                "t2" to MutationSyncView(
+                    MutationSyncStateUi.REJECTED,
+                    "cm_demo_reject",
+                    MutationRejectionUi.INVALID_INPUT,
+                    replyText = "下週五前",
+                ),
+            ),
+        )
+        compose.setContent { DraftScreen(base.copy(draft = invalid), actions) }
+        compose.waitForIdle()
+        compose.onAllNodes(hasNormalized("再送一次") and hasClickAction()).assertCountEquals(0)
+        compose.waitUntilAtLeastOneExists(hasNormalized("看不出是哪一天，換個說法再送。"), 5_000)
+        assertTrue(actions.retried.isEmpty())
+        // 看不懂的期限不算停住：一般待辦動作與更多選單照原樣留著。
+        assertTrue(compose.onAllNodes(hasNormalized("移除") and hasClickAction()).fetchSemanticsNodes().isNotEmpty())
+        assertTrue(compose.onAllNodes(hasContentDescription("更多動作") and hasClickAction()).fetchSemanticsNodes().isNotEmpty())
+    }
+
+    @Test
+    fun stoppedTodosInEveryLocalStateStayVisibleWithTheirOwnRetryAndDiscard() {
+        val actions = Recorder()
+        val base = catalogUi(T1StateId.D5)
+        val draft = base.draft ?: error("D5 需要草稿")
+        val todos = listOf(
+            stoppedTodo("todo_stopped_open", "還沒決定的停住", TodoState.TODO_STATE_SUGGESTED),
+            stoppedTodo("todo_stopped_added", "已加入的停住", TodoState.TODO_STATE_ADDED),
+            stoppedTodo("todo_stopped_snoozed", "稍後的停住", TodoState.TODO_STATE_SNOOZED),
+            stoppedTodo("todo_stopped_removed", "移除的停住", TodoState.TODO_STATE_DISMISSED),
+        )
+        val sync = todos.associate {
+            it.id to MutationSyncView(
+                MutationSyncStateUi.REJECTED,
+                "cm_${it.id}",
+                MutationRejectionUi.VERSION_CONFLICT,
+            )
+        }
+        compose.setContent { DraftScreen(base.copy(draft = draft.copy(todos = todos, todoSync = sync)), actions) }
+        compose.waitForIdle()
+
+        todos.forEach { compose.onNode(hasNormalized(it.text)).performScrollTo().assertIsDisplayed() }
+        compose.onAllNodes(hasNormalized("沒有送出")).assertCountEquals(4)
+        compose.onAllNodes(hasNormalized("再送一次") and hasClickAction()).assertCountEquals(4)
+        compose.onAllNodes(hasNormalized("放棄修改") and hasClickAction()).assertCountEquals(4)
+        compose.onAllNodes(hasNormalized("放棄會丟掉這張待辦所有還沒送出的修改。")).assertCountEquals(4)
+        compose.onAllNodes(hasNormalized("你移除了這件待辦，還沒送出。")).assertCountEquals(1)
+        compose.onAllNodes(hasNormalized("你把這件待辦改成稍後，還沒送出。")).assertCountEquals(1)
+        compose.onAllNodes(hasNormalized("你加入了這件待辦，還沒送出。")).assertCountEquals(1)
+        compose.onAllNodes(hasNormalized("你改了這件待辦的期限，還沒送出。")).assertCountEquals(1)
+
+        // 停住的卡只留重試與放棄：下面那排與右上更多選單都先收起。
+        compose.onAllNodes(hasNormalized("稍後") and hasClickAction()).assertCountEquals(0)
+        compose.onAllNodes(hasNormalized("移除") and hasClickAction()).assertCountEquals(0)
+        compose.onAllNodes(hasNormalized("加入待辦") and hasClickAction()).assertCountEquals(0)
+        compose.onAllNodes(hasContentDescription("更多動作") and hasClickAction()).assertCountEquals(0)
+
+        // 卡片順序＝上面的四種狀態；點「已加入」的重試、「稍後」的放棄，確認各帶自己的 id。
+        compose.onAllNodes(hasNormalized("再送一次") and hasClickAction())[1].performScrollTo().performClick()
+        assertEquals(listOf("cm_todo_stopped_added"), actions.retried)
+        compose.onAllNodes(hasNormalized("放棄修改") and hasClickAction())[2].performScrollTo().performClick()
+        assertEquals(listOf("cm_todo_stopped_snoozed"), actions.discarded)
+    }
+
+    private fun stoppedTodo(id: String, text: String, state: TodoState) = TodoView(
+        id = id,
+        text = text,
+        dueLabel = "期限待確認",
+        dueState = TodoDueState.TODO_DUE_STATE_PENDING,
+        timecode = null,
+        quote = "",
+        state = state,
+        snoozedUntil = null,
+        acceptsInput = false,
+        quickReplies = emptyList(),
+    )
+
 
     @Test
     fun rejectedAddedTodoCanRetryWithRealActions() {
