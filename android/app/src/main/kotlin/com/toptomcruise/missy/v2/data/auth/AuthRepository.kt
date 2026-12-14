@@ -47,9 +47,10 @@ class AuthRepository internal constructor(
 
     /**
      * 由「目前是哪一個帳號」的擁有者接上；沒接就沒有限制（單帳號測試與本機登入）。
-     * 回 false 代表這次登入不能換過去，session 原封不動。
+     * 回 false 代表這次不能換過去，session 原封不動：登入傳目標帳號，登出傳 null，
+     * 錄音中兩者都擋（先停止錄音，再換帳號）。
      */
-    var canSwitchTo: (workspaceId: String) -> Boolean = { true }
+    var canSwitchTo: (workspaceId: String?) -> Boolean = { true }
 
     private val _state = MutableStateFlow(current())
     val state: StateFlow<AuthState> = _state.asStateFlow()
@@ -108,9 +109,15 @@ class AuthRepository internal constructor(
         return null
     }
 
-    fun signOut() {
+    /** 錄音中不能登出；擋下來時 session 原封不動，回 [SignInFailure.RecordingActive]。 */
+    fun signOut(): SignInFailure? {
+        if (!canSwitchTo(null)) {
+            _state.value = current()
+            return SignInFailure.RecordingActive
+        }
         session.clear()
         _state.value = current()
+        return null
     }
 
     private fun current(): AuthState {

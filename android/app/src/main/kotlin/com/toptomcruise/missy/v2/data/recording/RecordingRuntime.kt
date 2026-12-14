@@ -35,8 +35,31 @@ object RecordingRuntime {
     private val _live = MutableStateFlow<Live?>(null)
     val live: StateFlow<Live?> = _live.asStateFlow()
 
-    private val _lastError = MutableStateFlow<String?>(null)
-    val lastError: StateFlow<String?> = _lastError.asStateFlow()
+    /** 錯誤帶著帳號：甲的收音錯誤只給甲看，換成乙不會在乙的畫面出現。 */
+    data class Failure(val workspaceId: String, val message: String)
+
+    const val NO_WORKSPACE = ""
+
+    /**
+     * 不知道帳號的錯誤（舊呼叫端）歸給「當下登入的那個帳號」，由 [com.toptomcruise.missy.v2.data.account.Accounts]
+     * 接上；沒有人登入就記成不屬於任何帳號，任何畫面都看不到。
+     */
+    @Volatile
+    var currentWorkspace: () -> String? = { null }
+
+    private val _failure = MutableStateFlow<Failure?>(null)
+    val failure: StateFlow<Failure?> = _failure.asStateFlow()
+
+    /** 每個帳號自己看得到的那一則錯誤；同步更新，讀 `.value` 不會拿到上一則。 */
+    private val perWorkspace = java.util.concurrent.ConcurrentHashMap<String, MutableStateFlow<String?>>()
+
+    fun errorFor(workspaceId: String): StateFlow<String?> =
+        perWorkspace.getOrPut(workspaceId) { MutableStateFlow(messageFor(workspaceId)) }
+
+    private fun messageFor(workspaceId: String): String? =
+        _failure.value
+            ?.takeIf { workspaceId != NO_WORKSPACE && it.workspaceId == workspaceId }
+            ?.message
 
     /** 開始（或 B4 重新開始）一場錄音；即使是同一個 recordingId 也重新開放 publish。 */
     fun begin(recordingId: String) {
@@ -66,12 +89,17 @@ object RecordingRuntime {
 
     fun isActive(recordingId: String): Boolean = synchronized(lock) { !ended && activeRecordingId == recordingId }
 
-    fun fail(message: String) {
-        _lastError.value = message
+    fun fail(workspaceId: String, message: String) {
+        _failure.value = Failure(workspaceId, message)
+        perWorkspace.forEach { (workspace, flow) -> flow.value = messageFor(workspace) }
     }
 
+    /** 不知道帳號的呼叫端（測試、舊路徑）：歸給當下登入的帳號；沒人就誰都看不到。 */
+    fun fail(message: String) = fail(currentWorkspace() ?: NO_WORKSPACE, message)
+
     fun clearError() {
-        _lastError.value = null
+        _failure.value = null
+        perWorkspace.forEach { (workspace, flow) -> flow.value = messageFor(workspace) }
     }
 
     internal fun reset() {
@@ -79,7 +107,8 @@ object RecordingRuntime {
             activeRecordingId = null
             ended = false
             _live.value = null
-            _lastError.value = null
+            _failure.value = null
+            perWorkspace.values.forEach { it.value = null }
         }
     }
 }

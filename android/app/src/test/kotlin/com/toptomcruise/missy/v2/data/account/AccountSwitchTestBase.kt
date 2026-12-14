@@ -39,6 +39,9 @@ abstract class AccountSwitchTestBase {
     /** 同一個帳號的雲端跨登出／登入都留著：回執與事實是伺服器端的東西。 */
     private val clouds = mutableMapOf<String, RecordingCloud>()
 
+    /** 斷線：雲端直接回網路錯誤，佇列留著等下一次連線。 */
+    protected var offline: Boolean = false
+
     /** 送出佇列什麼時候要跑（正式路徑是 WorkManager）；測試只記下來，需要時自己叫。 */
     protected val flushRequests = mutableListOf<Long>()
 
@@ -46,10 +49,10 @@ abstract class AccountSwitchTestBase {
     private val created = mutableSetOf<String>()
 
     /** 每個測試自己的資料庫目錄：Robolectric 同一個 JVM 的資料目錄是共用的。 */
-    private val databaseDir: java.io.File = java.nio.file.Files.createTempDirectory("missy-accounts").toFile()
+    protected val databaseDir: java.io.File = java.nio.file.Files.createTempDirectory("missy-accounts").toFile()
 
     /** 對照表也每個測試從乾淨的開始。 */
-    private val accountPrefs by lazy {
+    protected val accountPrefs by lazy {
         context.getSharedPreferences("missy_accounts_test", android.content.Context.MODE_PRIVATE).also {
             it.edit().clear().commit()
         }
@@ -74,8 +77,8 @@ abstract class AccountSwitchTestBase {
         val workspaceId: String,
         private val tokens: TokenProvider,
         val reference: ReferenceCloud = ReferenceCloud(),
+        val received: MutableList<Received> = mutableListOf(),
     ) : CloudApi by reference {
-        val received = mutableListOf<Received>()
 
         /** 回應還沒回來的閘門：測試用它把「已送出、還沒回來」的空檔拉長。 */
         var gate: kotlinx.coroutines.CompletableDeferred<Unit>? = null
@@ -85,6 +88,7 @@ abstract class AccountSwitchTestBase {
          * 拿到的是別人的 token 才會出門（伺服器再 401，什麼都不套用）。
          */
         override suspend fun sendMutation(mutation: PendingMutation): Receipt {
+            if (offline) throw ApiException(ApiException.CODE_NETWORK, 0, "連不上")
             val token = tokens.sessionToken()
                 ?: throw ApiException(ApiException.CODE_UNAUTHORIZED, 401, "目前不是這個帳號")
             received += Received(workspaceId, token, mutation.clientMutationId)
@@ -118,16 +122,39 @@ abstract class AccountSwitchTestBase {
         context = context,
         session = session,
         authApi = loginCloud,
-        apiFor = { workspaceId, tokens -> clouds.getOrPut(workspaceId) { RecordingCloud(workspaceId, tokens) } },
+        // 每一組拿到的是「帶自己那一組 TokenProvider」的連線；重開時換成新的 provider，
+        // 但雲端收到的紀錄與伺服器端事實沿用，所以「換帳號後誰送了什麼」看得到全部。
+        apiFor = { workspaceId, tokens ->
+            val previous = clouds[workspaceId]
+            RecordingCloud(workspaceId, tokens, previous?.reference ?: referenceFor(workspaceId), previous?.received ?: mutableListOf())
+                .also { clouds[workspaceId] = it }
+        },
         openDatabase = ::openDatabase,
         accountFiles = AccountDatabases(accountPrefs, databaseDir, ::legacyWorkspaceOf),
         scheduleFlush = { delayMs -> flushRequests += delayMs },
         googleToken = { _, idToken -> idToken },
     )
 
+    /**
+     * 這個帳號的雲端紀錄。還沒登入過就先用一個拿不到 token 的；第一次啟動那一組時
+     * [launchApp] 會換成帶真的 [TokenProvider] 的那一個（紀錄沿用，不會整場鎖在拿不到 token）。
+     */
     protected fun cloud(workspaceId: String): RecordingCloud = clouds.getOrPut(workspaceId) {
-        // 這個帳號還沒登入過；先給它一個拿不到 token 的連線，登入後會換成真的那一個。
-        RecordingCloud(workspaceId, TokenProvider { null })
+        RecordingCloud(workspaceId, TokenProvider { null }, reference = referenceFor(workspaceId))
+    }
+
+    /** 每個帳號的伺服器事實用自己的 id：兩個帳號的模型才不會撞在一起、斷言才有意義。 */
+    protected fun referenceFor(workspaceId: String): ReferenceCloud = ReferenceCloud(
+        draftId = "draft_$workspaceId",
+        pendingId = "pending_$workspaceId",
+        letterId = "letter_$workspaceId",
+    )
+
+    /** 測試跑完把自己開的暫存資料夾刪掉，不在系統暫存區留下一批 `missy-*`。 */
+    @org.junit.After
+    fun removeTemporaryDatabases() {
+        offline = false
+        runCatching { databaseDir.deleteRecursively() }
     }
 
     /** 測試自己要先做一份「舊版那一個檔」時也走同一個入口，才不會重複建表。 */
@@ -138,7 +165,9 @@ abstract class AccountSwitchTestBase {
         Class.forName("org.sqlite.JDBC")
         val file = java.io.File(databaseDir, name)
         file.parentFile?.mkdirs()
-        val driver = JdbcSqliteDriver("jdbc:sqlite:${file.absolutePath}")
+        // 重開 App 時舊連線還開著（正式環境是 AndroidSqliteDriver）：給寫入一點等待時間，不要立刻 locked。
+        val properties = java.util.Properties().apply { setProperty("busy_timeout", "5000") }
+        val driver = JdbcSqliteDriver("jdbc:sqlite:${file.absolutePath}", properties)
         if (created.add(name)) MissyDatabase.Schema.create(driver).value
         return MissyDatabase(driver)
     }

@@ -45,6 +45,8 @@ class RecordingService : Service() {
     @Volatile private var startedAt = 0L
     @Volatile private var recordingId = ""
     @Volatile private var workspaceId = ""
+    /** 這一場從頭到尾屬於開始錄音的那個帳號：收尾也只寫回它，不再讀「目前帳號」。 */
+    @Volatile private var sessionVault: com.toptomcruise.missy.v2.data.db.Vault? = null
     private var meetingId = ""
     private var brandId = ""
     private var consentVersion = 0
@@ -74,28 +76,30 @@ class RecordingService : Service() {
         brandId = start.getStringExtra(EXTRA_BRAND_ID).orEmpty()
         consentVersion = start.getIntExtra(EXTRA_CONSENT_VERSION, 0)
         if (recordingId.isEmpty() || workspaceId.isEmpty()) {
-            RecordingRuntime.fail("缺少錄音場次")
+            RecordingRuntime.fail(workspaceId, "缺少錄音場次")
             stopSelf()
             return START_NOT_STICKY
         }
         if (checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
             // A3：權限被拒時由畫面引導去系統設定；服務不假裝開始錄音。
-            RecordingRuntime.fail("沒有麥克風權限")
+            RecordingRuntime.fail(workspaceId, "沒有麥克風權限")
             stopSelf()
             return START_NOT_STICKY
         }
         // 場次寫進當初開始它的那個帳號那一組；現在不是它就不錄（錄音中不能換帳號）。
         val vault = container.account?.takeIf { it.workspaceId == workspaceId }?.vault
         if (vault == null) {
-            RecordingRuntime.fail("先停止錄音，再換帳號")
+            RecordingRuntime.fail(workspaceId, "先停止錄音，再換帳號")
             stopSelf()
             return START_NOT_STICKY
         }
+        sessionVault = vault
         val existing = vault.session(recordingId)
         // B4「接著錄」沿用同一場：時間從原本的 started_at 算，段落接在既有段號之後。
         startedAt = existing?.started_at ?: System.currentTimeMillis()
         autoStopAt = startedAt + AUTO_STOP_MS
         RecorderState.capturing = true
+        RecorderState.workspaceId = workspaceId
         stopRequested.value = false
         startForegroundWithType()
         val session = existing ?: com.toptomcruise.missy.v2.data.db.Recording_session(
@@ -153,8 +157,8 @@ class RecordingService : Service() {
     }
 
     private fun startCapture() {
-        // 這一場一定寫進目前登入那一組的資料庫；錄音中不能換帳號，所以錄到一半不會換人。
-        val vault = container.account?.vault ?: return
+        // 這一場一定寫進開始錄音那一組的資料庫；錄音中不能換帳號，收尾也不再看「目前帳號」。
+        val vault = sessionVault ?: return
         val firstIndex = (vault.segments(recordingId).maxOfOrNull { it.idx }?.plus(1) ?: 0L).toInt()
         val recorder = SegmentRecorder(SegmentRecorder.directoryFor(filesDir, recordingId)) { segment ->
             // 段落一關檔就落庫；之後上傳只讀這裡，不依賴行程記憶體。
@@ -200,7 +204,7 @@ class RecordingService : Service() {
                 minBuffer,
             )
         } catch (failure: Throwable) {
-            RecordingRuntime.fail("麥克風打不開")
+            RecordingRuntime.fail(workspaceId, "麥克風打不開")
             finishRecording(interrupted = true)
             return
         }
@@ -218,7 +222,7 @@ class RecordingService : Service() {
             }
         } catch (failure: Throwable) {
             Log.w(TAG, "收音中斷", failure)
-            RecordingRuntime.fail("收音中斷")
+            RecordingRuntime.fail(workspaceId, "收音中斷")
         } finally {
             runCatching { record.stop() }
             runCatching { record.release() }
@@ -260,7 +264,7 @@ class RecordingService : Service() {
         this.recorder = null
         runCatching { recorder.finish() }
         val duration = if (startedAt == 0L) 0 else System.currentTimeMillis() - startedAt
-        val vault = container.account?.vault
+        val vault = sessionVault
         vault?.finishSession(
             recordingId = recordingId,
             endedAt = if (interrupted) null else System.currentTimeMillis(),
@@ -273,6 +277,8 @@ class RecordingService : Service() {
         // 直到下一場（或 B4 接著錄同一場）呼叫 begin。
         RecordingRuntime.end(recordingId)
         RecorderState.capturing = false
+        RecorderState.workspaceId = null
+        sessionVault = null
         if (!interrupted) {
             // B3／C1：停止後才排上傳；任何網路（含行動網路）都自動送出。
             ProcessingScheduler.enqueue(this, recordingId)
@@ -356,4 +362,10 @@ class RecordingService : Service() {
 internal object RecorderState {
     @Volatile
     var capturing: Boolean = false
+
+    /** 這一場是誰的：別的帳號讀不到「正在錄音」，換帳號的擋門仍看整個 process 的旗標。 */
+    @Volatile
+    var workspaceId: String? = null
+
+    fun capturingFor(workspaceId: String): Boolean = capturing && (this.workspaceId == null || this.workspaceId == workspaceId)
 }

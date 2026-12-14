@@ -13,13 +13,17 @@ import java.util.UUID
  * token 與 workspace 寫在同一個 key：一次讀就是一對，不會讀到換帳號換到一半的組合。
  * 舊版把兩個值分開存；第一次讀到舊格式就搬成一個 key，之後那兩個舊 key 不再存在。
  */
-class SessionStore(context: Context) : SessionAccess {
-    private val prefs: SharedPreferences = EncryptedSharedPreferences.create(
-        context,
-        FILE_NAME,
-        MasterKey.Builder(context).setKeyScheme(MasterKey.KeyScheme.AES256_GCM).build(),
-        EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
-        EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM,
+class SessionStore internal constructor(
+    private val prefs: SharedPreferences,
+) : SessionAccess {
+    constructor(context: Context) : this(
+        EncryptedSharedPreferences.create(
+            context,
+            FILE_NAME,
+            MasterKey.Builder(context).setKeyScheme(MasterKey.KeyScheme.AES256_GCM).build(),
+            EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
+            EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM,
+        ),
     )
 
     override fun session(): SessionPair? {
@@ -39,16 +43,17 @@ class SessionStore(context: Context) : SessionAccess {
     }
 
     override fun save(session: SessionPair) {
+        // 先落盤再換組：半途被殺掉，重開也只會是完整的一個帳號。
         prefs.edit()
             .putString(KEY_SESSION, encode(session))
             .remove(LEGACY_TOKEN)
             .remove(LEGACY_WORKSPACE)
-            .apply()
+            .commit()
     }
 
     override fun clear() {
         val device = deviceId()
-        prefs.edit().clear().putString(KEY_DEVICE, device).apply()
+        prefs.edit().clear().putString(KEY_DEVICE, device).commit()
     }
 
     private fun migrate(session: SessionPair) = save(session)

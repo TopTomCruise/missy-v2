@@ -19,8 +19,12 @@ fun T1AccountHost(
     onOpenSettings: () -> Unit = {},
 ) {
     val account by accounts.current.collectAsState()
+    val bound by presenter.boundWorkspace.collectAsState()
     LaunchedEffect(account) { presenter.bind(account?.repository) }
     key(account?.workspaceId) {
-        T1App(presenter = presenter, onOpenSettings = onOpenSettings)
+        // 畫面的帳號與 presenter 綁的帳號還沒對上：這一幀什麼都不畫，不留上一個帳號的內容。
+        if (bound == account?.workspaceId) {
+            T1App(presenter = presenter, onOpenSettings = onOpenSettings)
+        }
     }
 }

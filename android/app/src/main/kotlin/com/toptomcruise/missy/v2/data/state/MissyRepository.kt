@@ -80,7 +80,7 @@ class MissyRepository(
     private val appContext: Context,
     private val connectivity: NetworkMonitor,
     /** 這一組自己的帳號：錄音場次記在它名下，不是「目前 session 的 workspace」。 */
-    private val workspaceId: String,
+    val workspaceId: String,
     private val deviceId: () -> String,
     private val auth: AuthRepository,
     private val recovery: RecordingRecovery,
@@ -96,7 +96,7 @@ class MissyRepository(
 
     /** B1／B2：收音中的計時、波形、被靜音時間、已存段數。 */
     /** A3：權限被拒時畫面顯示原因；與 [recording] 分開，因為沒有收音時也要看得到。 */
-    val recordingError: StateFlow<String?> = RecordingRuntime.lastError
+    val recordingError: StateFlow<String?> = RecordingRuntime.errorFor(workspaceId)
 
     /** A2：告知版號存在本機；換手機重問一次是刻意的（雲端不存裝置層同意）。 */
     private val consentState = MutableStateFlow(
@@ -104,8 +104,8 @@ class MissyRepository(
     )
     val consent: StateFlow<ConsentUi> = consentState.asStateFlow()
 
-    val recording: StateFlow<RecordingUi?> = combine(RecordingRuntime.live, RecordingRuntime.lastError) { live, error ->
-        live?.toUi(error)
+    val recording: StateFlow<RecordingUi?> = combine(RecordingRuntime.live, recordingError) { live, error ->
+        live?.takeIf { it.workspaceId == workspaceId }?.toUi(error)
     }.stateIn(scope, SharingStarted.WhileSubscribed(5_000), null)
 
     /** A1／A4／B4／C8／D1：首頁看到的下一場、中斷場次、整理進度與草稿合併卡。 */
@@ -452,8 +452,8 @@ class MissyRepository(
         val nowMs = clock.nowMs()
         val sessions = vault.allSessions()
         // 錄音槽先從場次獨立算，不經過任何草稿 payload。
-        val live = RecordingRuntime.live.value
-        val capturing = RecorderState.capturing
+        val live = RecordingRuntime.live.value?.takeIf { it.workspaceId == workspaceId }
+        val capturing = RecorderState.capturingFor(workspaceId)
         val openSession = sessions.firstOrNull { it.ended_at == null }
         val interrupted = openSession
             ?.takeIf { !capturing && live == null }
@@ -499,7 +499,7 @@ class MissyRepository(
             .map { snapshotProcessing(it.recording_id) }
         return HomeUi(
             nextMeeting = _nextMeeting.value,
-            liveRecording = live?.toUi(RecordingRuntime.lastError.value),
+            liveRecording = live?.toUi(recordingError.value),
             interrupted = interrupted,
             processings = processings,
             drafts = buckets.active.mapNotNull { byId[it.draftId] },

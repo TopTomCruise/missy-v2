@@ -91,6 +91,11 @@ class T1Presenter(
     /** 目前帳號那一組的資料入口；沒登入就是 null，畫面只停在上面的登入卡。 */
     private var repository: MissyRepository? = null
     private var bound: Job? = null
+    /** 這次綁定開始、在換組時一起取消的範圍：跟帳號有關的協程都跑在這裡。 */
+    private var boundScope: CoroutineScope = CoroutineScope(Job())
+    private val _boundWorkspace = MutableStateFlow<String?>(null)
+    /** 畫面用來確認「畫的這一組就是 presenter 綁的那一組」；還沒對上就不畫上一個帳號的內容。 */
+    val boundWorkspace: StateFlow<String?> = _boundWorkspace.asStateFlow()
 
     init {
         _ui.value = _ui.value.copy(
@@ -124,6 +129,7 @@ class T1Presenter(
         recordingId.value = null
         retryInFlight.clear()
         recordingNavigation = RecordingNavigation()
+        pendingStartAfterNotification = false
         consent = ConsentUi(0, 3, true)
         sync = SyncUi(true, 0)
         _ui.value = T1Ui(
@@ -131,10 +137,16 @@ class T1Presenter(
             home = HomeView(signedIn = authState.signedIn, loaded = next == null),
             login = LoginView(canSignIn = !authState.missingClientId),
         )
-        val source = next ?: return
+        val source = next ?: run {
+            _boundWorkspace.value = null
+            boundScope = CoroutineScope(Job())
+            return
+        }
+        _boundWorkspace.value = source.workspaceId
         val subscriptions = Job(scope.coroutineContext[Job])
         bound = subscriptions
         val jobs = scope + subscriptions
+        boundScope = CoroutineScope(scope.coroutineContext + subscriptions)
         source.consent.onEach {
             consent = it
             rebuild()
@@ -513,7 +525,7 @@ class T1Presenter(
         val ownerDraftId = draft?.draft?.draftId ?: return null
         retryInFlight[clientMutationId] = ownerDraftId
         rebuild()
-        scope.launch {
+        boundScope.launch {
             val ok = try {
                 data.retryRejected(clientMutationId)
             } catch (cancelled: kotlinx.coroutines.CancellationException) {
@@ -595,9 +607,11 @@ class T1Presenter(
         repository?.removeAttachment(letterId, attachmentId)
 
     override fun rewrite(letterId: String, field: LetterField, paragraphIndex: Int, ask: String): String? {
-        scope.launch {
+        // 一開始就拿定這一組：換帳號後恢復執行也不再用新帳號的 repository 送舊帳號的信。
+        val data = repository ?: return null
+        boundScope.launch {
             delay(300)
-            runCatching { repository?.rewrite(letterId, field, paragraphIndex, ask) }
+            runCatching { data.rewrite(letterId, field, paragraphIndex, ask) }
                 .onSuccess { if (it == null) notice("Missy 這次沒有改出來") }
                 .onFailure { notice("改寫沒有成功，原文沒有動") }
         }
@@ -682,12 +696,13 @@ class T1Presenter(
     }
 
     override fun refreshDraft(draftId: String) {
-        scope.launch { runCatching { repository?.refreshDraft(draftId) } }
+        val data = repository ?: return
+        boundScope.launch { runCatching { data.refreshDraft(draftId) } }
     }
 
     override fun confirmSend() {
         _ui.value = _ui.value.copy(sendStage = SendStage.Sending)
-        scope.launch {
+        boundScope.launch {
             delay(1_200)
             _ui.value = _ui.value.copy(sendStage = null)
             notice("寄出功能會在 T3 接上，這封還沒有寄出")

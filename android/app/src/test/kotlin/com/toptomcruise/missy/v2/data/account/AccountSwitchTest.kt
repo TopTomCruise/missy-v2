@@ -245,6 +245,84 @@ class AccountSwitchTest : AccountSwitchTestBase() {
         }
     }
 
+    /**
+     * 舊檔裡沒有任何錄音紀錄時，主人也只能判一次：登出更新後乙先登入並建立自己的資料，
+     * 重開 App 之後乙不能拿到甲的舊檔，也不能把自己原本那份弄丟。
+     */
+    @Test
+    fun 登出更新且舊庫沒有錄音紀錄時乙重開不會搶走舊庫也不會丟掉自己的資料() = runBlocking {
+        val legacyVault = Vault(database("missy.db"), clock)
+        legacyVault.saveDraft(
+            com.toptomcruise.missy.v2.Draft.newBuilder()
+                .setWorkspaceId("ws_jia")
+                .setDraftId(LEGACY_DRAFT)
+                .setRecordingId("rec_missing")
+                .setRevision(1)
+                .setSummary(com.toptomcruise.missy.v2.summary { conclusion = "甲的舊草稿（舊檔裡沒有錄音紀錄）" })
+                .build(),
+        )
+        legacyVault.rememberTerm("甲舊詞", "甲新詞")
+
+        val firstLaunch = launchApp()
+        assertNull("更新後第一次開是登出狀態", firstLaunch.account)
+
+        firstLaunch.signIn("ws_yi")
+        val yiFirst = firstLaunch.currentAccount()
+        assertNull("乙不該看到舊檔的草稿", yiFirst.vault.draftRow(LEGACY_DRAFT))
+        yiFirst.vault.saveDraft(
+            com.toptomcruise.missy.v2.Draft.newBuilder()
+                .setWorkspaceId("ws_yi")
+                .setDraftId("draft_yi_own")
+                .setRecordingId("rec_yi_1")
+                .setRevision(1)
+                .setSummary(com.toptomcruise.missy.v2.summary { conclusion = "乙自己的草稿" })
+                .build(),
+        )
+
+        val restarted = launchApp()
+        restarted.awaitAccount("ws_yi")
+        val yiAfterRestart = restarted.currentAccount()
+        assertNull("重開後乙不能拿到甲的舊檔", yiAfterRestart.vault.draftRow(LEGACY_DRAFT))
+        assertTrue("乙自己的資料要還在", yiAfterRestart.vault.draftRow("draft_yi_own") != null)
+        assertTrue("乙不該讀到甲舊檔記住的詞", yiAfterRestart.vault.rememberedTerms().isEmpty())
+    }
+
+    /** 錄音中連登出都不行：session 與那一組都留在甲，同樣的提示。 */
+    @Test
+    fun 錄音中不能登出也不能換成另一個帳號() = runBlocking {
+        val app = launchApp()
+        app.signIn("ws_jia")
+        RecorderState.capturing = true
+        RecorderState.workspaceId = "ws_jia"
+        try {
+            assertEquals(SignInFailure.RecordingActive, app.auth.signOut())
+            assertEquals("登出被擋下，還在甲", "ws_jia", app.account?.workspaceId)
+            assertEquals("session 也不能被清掉", "ws_jia", session.session()?.workspaceId)
+
+            assertEquals(SignInFailure.RecordingActive, app.auth.signInWithGoogle { "sign:ws_yi" })
+            assertEquals("要停在原帳號", "ws_jia", app.account?.workspaceId)
+        } finally {
+            RecorderState.capturing = false
+            RecorderState.workspaceId = null
+        }
+    }
+
+    /** 甲的錄音錯誤帶著帳號：換成乙之後，乙的畫面不會出現甲留下的那一則。 */
+    @Test
+    fun 甲的錄音錯誤不會跟著換到乙() = runBlocking {
+        val app = launchApp()
+        app.signIn("ws_jia")
+        val jia = app.currentAccount()
+        com.toptomcruise.missy.v2.data.recording.RecordingRuntime.fail("麥克風打不開")
+        assertEquals("甲自己要看得到", "麥克風打不開", jia.repository.recordingError.value)
+
+        app.signIn("ws_yi")
+        assertNull("乙不該看到甲留下的錄音錯誤", app.currentAccount().repository.recordingError.value)
+
+        app.signIn("ws_jia")
+        assertEquals("甲回來還看得到自己的那一則", "麥克風打不開", app.currentAccount().repository.recordingError.value)
+    }
+
     /** 甲的一場錄音＋草稿：走真的 Repository 與 Vault，雲端是 [ReferenceCloud]。 */
     private fun seedDraft(account: AccountData): com.toptomcruise.missy.v2.Draft {
         val draft = cloud(account.workspaceId).reference.serverDraft()

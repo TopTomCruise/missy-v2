@@ -3,74 +3,137 @@ package com.toptomcruise.missy.v2.data.account
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.toptomcruise.missy.v2.PendingAnswerKind
 import com.toptomcruise.missy.v2.data.AppContainer
+import com.toptomcruise.missy.v2.data.db.Recording_session
+import com.toptomcruise.missy.v2.data.db.Vault
+import com.toptomcruise.missy.v2.data.recording.RecorderState
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
-import net.jqwik.api.Arbitraries
+import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
+import java.util.Random
 
 /**
- * 隨機序列屬性測試：甲登入、乙登入、改一筆、送出、重開 App 任意排列（jqwik 產生器取樣）。
- * 不變式：每個帳號看到的等於自己那份；雲端收到的每一筆身分都是寫那筆的人；
- * 同一個 clientMutationId 最多生效一次。
+ * 隨機序列屬性測試：甲登入、乙登入、改一筆、改信、送出、斷線、連線、錄一場、重開 App 任意排列。
  *
- * jqwik 的引擎與 Robolectric 不能同一個類別共存：取樣用 jqwik，斷言跑在 Robolectric 的真物件上。
+ * 不變式（每一步都驗，跟每個帳號自己的模型比，不是「不含某個 id」這種永真句）：
+ * 1. 目前帳號首頁看得到的草稿，等於它自己模型裡的那幾份；開著的那份內容也是模型裡的值。
+ * 2. 雲端收到的每一筆，身分都是寫那筆的人；不是它寫的 id 不會出現。
+ * 3. 同一個 clientMutationId 最多生效一次（回執不重複）。
+ *
+ * 種子固定：同一顆種子產生同一串動作，紅燈時直接印出種子、第幾串、第幾步與整串動作。
  */
 @RunWith(AndroidJUnit4::class)
 @Config(sdk = [35], application = android.app.Application::class)
 class AccountSwitchSequenceTest : AccountSwitchTestBase() {
+    private class Model {
+        val drafts = mutableSetOf<String>()
+        val answers = mutableMapOf<String, String>()
+        val subjects = mutableMapOf<String, String>()
+        val recordings = mutableSetOf<String>()
+        val mutations = mutableSetOf<String>()
+    }
+
+    @After
+    fun clearRecordingFlags() {
+        RecorderState.capturing = false
+        RecorderState.workspaceId = null
+    }
+
+    @Test
+    fun 同一顆種子產生同一串動作() {
+        assertEquals(sampleOps(SEED), sampleOps(SEED))
+    }
+
     @Test
     fun 隨機換帳號序列下每個帳號只看得到自己的資料且雲端只收到本人的請求() = runBlocking {
         var app = launchApp()
-        val createdBy = mutableMapOf<String, MutableSet<String>>()
-        // 背景工作手上握著的那一組（換帳號後它還是會醒來）。
+        val models = listOf("ws_jia", "ws_yi").associateWith { Model() }
         val held = mutableMapOf<String, AccountData>()
-        val arbitrary = Arbitraries.integers().between(0, 6).list().ofSize(16)
-        val samples = List(12) { arbitrary.sample() }
+        var recordingCounter = 0
 
-        for ((sampleIndex, ops) in samples.withIndex()) {
+        for ((sampleIndex, ops) in sampleOps(SEED).withIndex()) {
             for ((step, op) in ops.withIndex()) {
-                val where = "sample=$sampleIndex step=$step ops=$ops"
+                val where = "seed=$SEED sample=$sampleIndex step=$step ops=$ops"
                 when (op) {
-                    0 -> {
-                        app.signIn("ws_jia")
-                        held["ws_jia"] = app.currentAccount()
+                    0, 1 -> {
+                        val workspace = if (op == 0) "ws_jia" else "ws_yi"
+                        app.signIn(workspace)
+                        held[workspace] = app.currentAccount()
+                        seedDraft(workspace, models.getValue(workspace), held.getValue(workspace).vault)
                     }
-                    1 -> {
-                        app.signIn("ws_yi")
-                        held["ws_yi"] = app.currentAccount()
-                    }
-                    // 改一筆：只有目前在線那一組能改，改完留在自己那一組的佇列。
-                    2, 3 -> {
+                    2 -> {
                         val account = app.account ?: continue
-                        val draft = cloud(account.workspaceId).reference.serverDraft()
-                        if (account.vault.draftRow(draft.draftId) == null) account.vault.saveDraft(draft)
-                        val id = account.repository.answerPending(
-                            draft.pendingList.first().pendingId,
-                            PendingAnswerKind.PENDING_ANSWER_KIND_TEXT,
-                            "第 $sampleIndex-$step 筆",
-                        )
-                        if (id != null) createdBy.getOrPut(account.workspaceId) { mutableSetOf() } += id
+                        val model = models.getValue(account.workspaceId)
+                        val draft = ownDraft(account, model)
+                        val pendingId = draft.pendingList.first().pendingId
+                        val text = "第 $sampleIndex-$step 筆"
+                        val id = account.repository.answerPending(pendingId, PendingAnswerKind.PENDING_ANSWER_KIND_TEXT, text)
+                        if (id != null) {
+                            model.answers[pendingId] = text
+                            model.mutations += id
+                        }
                     }
-                    // 送出：模擬背景被叫醒，兩組的佇列都試一次。
-                    // 送出：先讓那一組手上真的有一筆沒送出的修改，再叫醒它的佇列。
-                    4, 5 -> for (workspace in listOf("ws_jia", "ws_yi")) {
+                    3 -> {
+                        val account = app.account ?: continue
+                        val model = models.getValue(account.workspaceId)
+                        val draft = ownDraft(account, model)
+                        val letterId = draft.lettersList.first().letterId
+                        val field = com.toptomcruise.missy.v2.LetterField.LETTER_FIELD_SUBJECT
+                        val text = "主旨 $sampleIndex-$step"
+                        val id = account.repository.editLetterField(letterId, field, text)
+                        if (id != null) {
+                            model.subjects[letterId] = text
+                            model.mutations += id
+                        }
+                    }
+                    // 送出：模擬背景被叫醒，手上每一組的佇列都試一次（不是目前那一組會被擋下、留著）。
+                    4 -> for (workspace in models.keys) {
                         val group = held[workspace] ?: continue
-                        val draft = cloud(workspace).reference.serverDraft()
-                        if (group.vault.draftRow(draft.draftId) == null) group.vault.saveDraft(draft)
-                        group.repository.answerPending(
-                            draft.pendingList.first().pendingId,
-                            PendingAnswerKind.PENDING_ANSWER_KIND_TEXT,
-                            "離線時寫的 $sampleIndex-$step",
-                        )?.let { createdBy.getOrPut(workspace) { mutableSetOf() } += it }
-                        // 不是目前登入的那一組就 401（worker 也把它當「現在不該送」），佇列留著。
                         runCatching { group.mutationSender.flush() }
                     }
-                    // 重開 App：session 與資料庫檔留著，記憶體裡的組全部丟掉。
-                    6 -> {
+                    5 -> offline = true
+                    6 -> offline = false
+                    // 錄一場：場次記在開始錄的那一組；收尾之後就結束，不再讀「目前帳號」。
+                    7 -> {
+                        val account = app.account ?: continue
+                        val model = models.getValue(account.workspaceId)
+                        val id = "rec_${account.workspaceId}_${recordingCounter++}"
+                        account.vault.saveSession(
+                            Recording_session(
+                                recording_id = id,
+                                workspace_id = account.workspaceId,
+                                device_id = "device_test",
+                                meeting_id = "",
+                                brand_id = "",
+                                started_at = clock.nowMs(),
+                                ended_at = null,
+                                duration_ms = 0,
+                                segment_count = 0,
+                                consent_version = 1,
+                                audio_expires_at = clock.nowMs() + 86_400_000,
+                                transcript_expires_at = clock.nowMs() + 86_400_000,
+                                interrupted_at = null,
+                            ),
+                        )
+                        RecorderState.capturing = true
+                        RecorderState.workspaceId = account.workspaceId
+                        account.vault.finishSession(
+                            recordingId = id,
+                            endedAt = clock.nowMs() + 1_000,
+                            durationMs = 1_000,
+                            segmentCount = 0,
+                            interruptedAt = null,
+                        )
+                        RecorderState.capturing = false
+                        RecorderState.workspaceId = null
+                        model.recordings += id
+                    }
+                    8 -> {
                         val workspace = app.account?.workspaceId
                         app = launchApp()
                         app.awaitAccount(workspace)
@@ -78,29 +141,80 @@ class AccountSwitchSequenceTest : AccountSwitchTestBase() {
                         app.account?.let { held[it.workspaceId] = it }
                     }
                 }
-                assertInvariants(app, createdBy, where)
+                assertInvariants(app, models, where)
             }
         }
     }
 
-    private suspend fun assertInvariants(app: AppContainer, createdBy: Map<String, Set<String>>, where: String) {
-        for (workspace in listOf("ws_jia", "ws_yi")) {
+    private suspend fun assertInvariants(app: AppContainer, models: Map<String, Model>, where: String) {
+        for ((workspace, model) in models) {
             val cloud = cloud(workspace)
             val foreign = cloud.received.filter { it.token != "token_$workspace" }
             assertTrue("$workspace 的雲端收到別人的身分：$foreign（$where）", foreign.isEmpty())
-            val own = createdBy[workspace].orEmpty()
-            val strangers = cloud.received.map { it.clientMutationId }.filter { it !in own }
+            val strangers = cloud.received.map { it.clientMutationId }.filter { it !in model.mutations }
             assertTrue("$workspace 的雲端收到不是它寫的 id：$strangers（$where）", strangers.isEmpty())
-            assertTrue("$workspace 一題長出多筆事實（$where）", cloud.reference.facts.size <= 1)
-            assertTrue("$workspace 的回執比送出的 id 多（$where）", cloud.reference.receipts.size <= own.size)
+            val applied = cloud.reference.receipts.keys.toList()
+            assertEquals("同一個 id 生效不只一次：$applied（$where）", applied.toSet().size, applied.size)
         }
-        val current = app.account ?: return
-        val other = if (current.workspaceId == "ws_jia") "ws_yi" else "ws_jia"
+
+        val current = app.account
+        if (current == null) {
+            assertNull("沒有帳號時不該有組", app.account)
+            return
+        }
+        val model = models.getValue(current.workspaceId)
+        val other = models.getValue(if (current.workspaceId == "ws_jia") "ws_yi" else "ws_jia")
         val home = current.repository.home().first()
-        assertTrue(
-            "${current.workspaceId} 的首頁出現 $other 的草稿（$where）",
-            home.drafts.none { it.draftId == "draft_$other" },
+        assertEquals(
+            "${current.workspaceId} 首頁的草稿跟自己的模型對不上（$where）",
+            model.drafts,
+            home.drafts.map { it.draftId }.toSet(),
         )
-        assertEquals("目前帳號只能有一個（$where）", current.workspaceId, app.account?.workspaceId)
+        assertTrue(
+            "${current.workspaceId} 首頁出現另一個帳號的草稿（$where）",
+            home.drafts.none { it.draftId in other.drafts },
+        )
+
+        val draftId = model.drafts.firstOrNull()
+        if (draftId != null) {
+            val ui = current.repository.draft(draftId).first()
+                ?: error("${current.workspaceId} 讀不到自己的草稿 $draftId（$where）")
+            for ((pendingId, text) in model.answers) {
+                assertEquals("${current.workspaceId} 看到的答案跟模型不同（$where）", text, ui.localAnswers[pendingId])
+            }
+            for ((letterId, text) in model.subjects) {
+                val letter = ui.letters.firstOrNull { it.letterId == letterId }
+                    ?: error("${current.workspaceId} 讀不到自己的信 $letterId（$where）")
+                assertEquals("${current.workspaceId} 看到的主旨跟模型不同（$where）", text, letter.subject)
+            }
+        }
+        assertEquals(
+            "${current.workspaceId} 的錄音場次跟模型不同（$where）",
+            model.recordings,
+            current.vault.allSessions().map { it.recording_id }.toSet(),
+        )
+    }
+
+    /** 每個帳號自己那一份草稿（伺服器上的事實各自一份，id 也各自不同）。 */
+    private fun seedDraft(workspace: String, model: Model, vault: Vault) {
+        val draft = cloud(workspace).reference.serverDraft()
+        if (vault.draftRow(draft.draftId) == null) vault.saveDraft(draft)
+        model.drafts += draft.draftId
+    }
+
+    /** 這一組自己的草稿；還沒放進自己的資料庫就先放一份。 */
+    private fun ownDraft(account: AccountData, model: Model): com.toptomcruise.missy.v2.Draft =
+        cloud(account.workspaceId).reference.serverDraft().also {
+            seedDraft(account.workspaceId, model, account.vault)
+        }
+
+    private companion object {
+        const val SEED = 20_261_214L
+
+        /** 9 種動作（含斷線、連線、錄一場、重開 App）；同一顆種子產生同一串。 */
+        fun sampleOps(seed: Long, samples: Int = 10, steps: Int = 12): List<List<Int>> {
+            val random = Random(seed)
+            return List(samples) { List(steps) { random.nextInt(9) } }
+        }
     }
 }

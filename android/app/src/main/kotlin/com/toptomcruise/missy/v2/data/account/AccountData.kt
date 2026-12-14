@@ -77,6 +77,7 @@ class Accounts(
     /** 現在有沒有在錄音：錄音中不能換成另一個帳號。 */
     private val recording: () -> Boolean,
 ) {
+    private val switchLock = Any()
     private val groups = mutableMapOf<String, AccountData>()
     private val _current = MutableStateFlow<AccountData?>(null)
     val current: StateFlow<AccountData?> = _current.asStateFlow()
@@ -85,6 +86,8 @@ class Accounts(
 
     init {
         auth.canSwitchTo = ::canSwitchTo
+        // 舊呼叫端留下的錄音錯誤歸給當下登入的帳號，不會跟著使用者換過去。
+        com.toptomcruise.missy.v2.data.recording.RecordingRuntime.currentWorkspace = { _current.value?.workspaceId }
         // 更新後第一次開：先把舊檔歸給一個帳號，之後才有人開資料庫。
         files.attributeLegacy(auth.state.value.workspaceId)
         resync()
@@ -92,15 +95,19 @@ class Accounts(
     }
 
     /**
-     * 錄音中不能換成另一個帳號：停在原帳號，先停止錄音。同一個帳號重新登入不受限；
-     * 登入過期沒換人時 session 沒動，這一組照常看得到資料。
+     * 錄音中不能換成另一個帳號，也不能登出：停在原帳號，先停止錄音。
+     * 同一個帳號重新登入不受限；先登出再登入別人也一樣被擋（登出本身就擋掉了）。
      */
-    fun canSwitchTo(workspaceId: String): Boolean {
-        val now = _current.value ?: return true
-        return now.workspaceId == workspaceId || !recording()
+    fun canSwitchTo(workspaceId: String?): Boolean {
+        if (!recording()) return true
+        return workspaceId != null && _current.value?.workspaceId == workspaceId
     }
 
-    /** 依 session 決定目前那一組；沒登入就沒有組，也就不開任何人的資料庫。 */
+    /**
+     * 依 session 決定目前那一組；沒登入就沒有組，也就不開任何人的資料庫。
+     * 只有這一個入口、一次跑一個：同一時間兩次切換不會把同一個帳號建出兩組。
+     */
+    @Synchronized
     fun resync() {
         val state = auth.state.value
         val wanted = state.workspaceId?.takeIf { state.signedIn }
