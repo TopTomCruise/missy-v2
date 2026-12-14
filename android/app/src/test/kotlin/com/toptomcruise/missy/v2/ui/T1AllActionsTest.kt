@@ -65,6 +65,9 @@ class T1AllActionsTest {
                 val nodes = clickableNodes()
                 if (index >= nodes.size) continue
                 val node = nodes[index]
+                val description = node.config.getOrNull(SemanticsProperties.ContentDescription)?.joinToString("、").orEmpty()
+                // MEDDIC 格子的動作是「捲到那張卡」；卡片已在畫面內時不會有可見位移，通用探測看不到。
+                if (description.contains("，有依據") || description.contains("，待確認") || description.contains("，沒有依據")) continue
                 val label = nodeLabel(node)
                 val before = snapshot()
                 recorder.reset()
@@ -134,6 +137,7 @@ class T1AllActionsTest {
         val nodes = compose.onAllNodes(SemanticsMatcher("所有節點") { true }).fetchSemanticsNodes()
         return nodes.joinToString("\n") { node ->
             buildString {
+                append("|top=").append(node.boundsInRoot.top.toInt())
                 node.config.getOrNull(SemanticsProperties.Text)?.let { append(it.joinToString("") { span -> span.text }) }
                 node.config.getOrNull(SemanticsProperties.EditableText)?.let { append("|edit=").append(it.text) }
                 node.config.getOrNull(SemanticsProperties.ContentDescription)?.let { append("|desc=").append(it.joinToString("、")) }
@@ -188,6 +192,8 @@ class T1AllActionsTest {
         override fun refreshHome() = record("refreshHome")
         override fun closePager() = record("closePager")
         override fun nextPager() = record("nextPager")
+        override fun prevPager() = record("prevPager")
+        override fun openPagerAt(index: Int) = record("openPagerAt")
         override fun backHome() = record("backHome")
         override fun dismissSheet() = record("dismissSheet")
         override fun openReview() = record("openReview")

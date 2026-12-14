@@ -18,31 +18,40 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
+import com.toptomcruise.missy.v2.designsystem.LocalMissyImeBottom
+import com.toptomcruise.missy.v2.designsystem.LocalMissyImeVisible
+import com.toptomcruise.missy.v2.designsystem.LocalMissyReducedMotion
 import com.toptomcruise.missy.v2.designsystem.LocalMissySheetBottomInset
 import com.toptomcruise.missy.v2.designsystem.LocalMissySheetTopInset
 import com.toptomcruise.missy.v2.designsystem.MissyColors
 import com.toptomcruise.missy.v2.designsystem.RecordingColors
+import com.toptomcruise.missy.v2.designsystem.rememberMissyReducedMotion
 
 /**
- * App 共用骨架：背景延伸到系統列後面，內容與可點區一次避開狀態列、導覽列、瀏海與鍵盤。
- * 面板在另一個視窗，會透過 LocalMissySheetBottomInset 拿到同一個底部安全距離。
+ * App 共用骨架：背景延伸到系統列後面，內容與可點區一次避開狀態列、導覽列與瀏海。
+ *
+ * 鍵盤只由 [LocalMissyImeBottom] 往下傳，不在這裡把整個畫面往上縮：以前把 ime 併進 root padding，
+ * 鍵盤一開整個 App（含頂欄）就變矮。現在每個可捲動的頁面把捲動視窗縮到鍵盤上方（[com.toptomcruise.missy.v2.designsystem.missyImeRoom] 放在 verticalScroll 外側），
+ * 共用輸入元件負責把游標那一行與送出鍵捲進可見範圍。
  */
 @Composable
 fun T1InsetsFrame(
     dark: Boolean,
     modifier: Modifier = Modifier,
     insets: WindowInsets? = null,
+    imeBottom: Dp? = null,
     content: @Composable () -> Unit,
 ) {
-    val effective = insets
-        ?: WindowInsets.systemBars
-            .union(WindowInsets.displayCutout)
-            .union(WindowInsets.ime)
+    val safe = insets ?: WindowInsets.systemBars.union(WindowInsets.displayCutout)
     val view = LocalView.current
     val density = LocalDensity.current
-    val top = with(density) { effective.getTop(this).toDp() }
-    val bottom = with(density) { effective.getBottom(this).toDp() }
+    val top = with(density) { safe.getTop(this).toDp() }
+    val bottom = with(density) { safe.getBottom(this).toDp() }
+    val keyboard = imeBottom ?: with(density) { WindowInsets.ime.getBottom(this).toDp() }
+    val keyboardOpen = keyboard > 0.dp
 
     SideEffect {
         val activity = view.context.findActivity() ?: return@SideEffect
@@ -59,8 +68,11 @@ fun T1InsetsFrame(
         CompositionLocalProvider(
             LocalMissySheetBottomInset provides bottom,
             LocalMissySheetTopInset provides top,
+            LocalMissyImeBottom provides keyboard,
+            LocalMissyImeVisible provides keyboardOpen,
+            LocalMissyReducedMotion provides rememberMissyReducedMotion(),
         ) {
-            Box(modifier.fillMaxSize().windowInsetsPadding(effective)) {
+            Box(modifier.fillMaxSize().windowInsetsPadding(safe)) {
                 content()
             }
         }

@@ -10,9 +10,12 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
@@ -114,12 +117,14 @@ internal fun MissySheetLayout(
     dragZone: Modifier = Modifier,
     content: @Composable ColumnScope.() -> Unit,
 ) {
+    // 面板是另一個視窗：鍵盤高度從這個視窗自己的 ime inset 來，面板才不會被鍵盤蓋住。
+    val keyboard = WindowInsets.ime.asPaddingValues().calculateBottomPadding()
     Column(
         modifier
             .fillMaxWidth()
             .padding(
                 top = LocalMissySheetTopInset.current,
-                bottom = LocalMissySheetBottomInset.current,
+                bottom = LocalMissySheetBottomInset.current + keyboard,
             ),
     ) {
         Column(dragZone.fillMaxWidth()) {
