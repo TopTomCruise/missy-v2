@@ -20,11 +20,11 @@ import java.io.File
 @Config(sdk = [35], application = Application::class)
 class AccountDatabasesSchemaTest {
     private val context: Application = ApplicationProvider.getApplicationContext()
-    private val dir: File = java.nio.file.Files.createTempDirectory("missy-accounts-schema").toFile()
+    private val dir: File = TestDatabaseDirs.newDir("schema-")
 
     @After
     fun removeDatabase() {
-        dir.deleteRecursively()
+        TestDatabaseDirs.release(dir)
     }
 
     @Test

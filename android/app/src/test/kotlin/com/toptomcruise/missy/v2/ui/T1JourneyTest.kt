@@ -1,5 +1,6 @@
 package com.toptomcruise.missy.v2.ui
 
+import com.toptomcruise.missy.v2.data.account.TestDatabaseDirs
 import android.app.Application
 import android.content.Context
 import android.os.Looper
@@ -1428,7 +1429,7 @@ class T1JourneyTest {
         val clock = FixedClock(1_766_000_000_000L)
         val vault: Vault = testVault(clock)
         val api = FakeCloudApi()
-        val dir: File = java.nio.file.Files.createTempDirectory("missy-journey").toFile()
+        val dir: File = TestDatabaseDirs.newDir("journey-")
         val repositoryScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
         private var presenterScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
         val auth = AuthRepository(

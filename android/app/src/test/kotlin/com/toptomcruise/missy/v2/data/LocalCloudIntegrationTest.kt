@@ -1,5 +1,6 @@
 package com.toptomcruise.missy.v2.data
 
+import com.toptomcruise.missy.v2.data.account.TestDatabaseDirs
 import app.cash.sqldelight.driver.jdbc.sqlite.JdbcSqliteDriver
 import com.toptomcruise.missy.v2.Draft
 import com.toptomcruise.missy.v2.PendingAnswer
@@ -345,7 +346,7 @@ class LocalCloudIntegrationTest {
         token = runBlocking { api.devSession(workspace) }
 
         val clock = FixedClock()
-        val directory = Files.createTempDirectory("missy-it").toFile()
+        val directory = TestDatabaseDirs.newDir("it-")
         val databaseFile = File(directory, "vault.db")
         val driver = JdbcSqliteDriver("jdbc:sqlite:${databaseFile.absolutePath}")
         MissyDatabase.Schema.create(driver).value

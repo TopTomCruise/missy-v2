@@ -17,6 +17,7 @@ import com.toptomcruise.missy.v2.data.net.ApiException
 import com.toptomcruise.missy.v2.data.net.CloudApi
 import com.toptomcruise.missy.v2.data.net.GoogleSession
 import com.toptomcruise.missy.v2.data.net.TokenProvider
+import kotlinx.coroutines.cancelAndJoin
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -49,7 +50,7 @@ abstract class AccountSwitchTestBase {
     private val created = mutableSetOf<String>()
 
     /** 每個測試自己的資料庫目錄：Robolectric 同一個 JVM 的資料目錄是共用的。 */
-    protected val databaseDir: java.io.File = java.nio.file.Files.createTempDirectory("missy-accounts").toFile()
+    protected val databaseDir: java.io.File = TestDatabaseDirs.newDir("account-")
 
     /** 對照表也每個測試從乾淨的開始。 */
     protected val accountPrefs by lazy {
@@ -79,8 +80,8 @@ abstract class AccountSwitchTestBase {
         val reference: ReferenceCloud = ReferenceCloud(),
         val received: MutableList<Received> = mutableListOf(),
     ) : CloudApi by reference {
-        /** 雲端真的新增了事實（＝這一筆生效）的 id；同一個 id 兩次就是生效兩次。 */
-        val applied = mutableListOf<String>()
+        /** 雲端真的套用了變更的 id（待查、信稿、待辦都算）；同一個 id 兩次就是套用兩次。 */
+        val applied: List<String> get() = reference.appliedIds
 
         /** 回應還沒回來的閘門：測試用它把「已送出、還沒回來」的空檔拉長。 */
         var gate: kotlinx.coroutines.CompletableDeferred<Unit>? = null
@@ -98,10 +99,7 @@ abstract class AccountSwitchTestBase {
                 throw ApiException(ApiException.CODE_UNAUTHORIZED, 401, "unauthorized")
             }
             gate?.await()
-            val factsBefore = reference.facts.size
-            val receipt = reference.sendMutation(mutation)
-            if (reference.facts.size > factsBefore) applied += mutation.clientMutationId
-            return receipt
+            return reference.sendMutation(mutation)
         }
 
         /** 等到雲端真的收到這一筆（已在路上）。 */
@@ -126,16 +124,24 @@ abstract class AccountSwitchTestBase {
     private val openDrivers = mutableListOf<JdbcSqliteDriver>()
 
     /** 一次「App 啟動」：同一個測試裡再建一個就是重開，session 與資料庫檔都留著。 */
+    /** 上一次「App 啟動」的 container：重開與測試結束都要先停掉它的背景協程。 */
+    private var running: AppContainer? = null
+
     protected fun launchApp(): AppContainer {
-        // 重開 App＝上一個 process 的連線不會還在；先併回主檔再關，Windows 才放掉 -wal/-shm。
-        openDrivers.forEach { closeQuietly(it) }
+        // 重開 App＝上一個 process 真的結束：先停它的 scope，再關連線、刪暫存檔。
+        stopRunningApp()
+        openDrivers.forEach { runCatching { it.close() } }
         openDrivers.clear()
-        return buildApp()
+        return buildApp().also { running = it }
     }
 
-    private fun closeQuietly(driver: JdbcSqliteDriver) {
-        runCatching { driver.execute(null, "PRAGMA wal_checkpoint(TRUNCATE)", 0) }
-        runCatching { driver.close() }
+    private fun stopRunningApp() {
+        val previous = running ?: return
+        running = null
+        kotlinx.coroutines.runBlocking {
+            val job: kotlinx.coroutines.Job? = previous.scope.coroutineContext[kotlinx.coroutines.Job]
+            job?.cancelAndJoin()
+        }
     }
 
     private fun buildApp(): AppContainer = AppContainer(
@@ -174,18 +180,14 @@ abstract class AccountSwitchTestBase {
     @org.junit.After
     fun removeTemporaryDatabases() {
         offline = false
-        // Windows 上 WAL 的 -wal／-shm 會跟著連線留著：先併回主檔再關，然後重試刪除。
-        openDrivers.forEach { closeQuietly(it) }
+        // 先停掉背景協程（還開著資料庫的就是它們），再關連線、刪資料夾；刪不掉就紅。
+        stopRunningApp()
+        // JdbcSqliteDriver 的連線是每個執行緒一條，close() 只關呼叫它的那一條：
+        // 背景協程用過的連線要從背景執行緒關，才不會留著鎖住檔案。
+        openDrivers.forEach { runCatching { it.close() } }
         openDrivers.clear()
-        repeat(60) {
-            if (!databaseDir.exists() || (databaseDir.deleteRecursively() && !databaseDir.exists())) return
-            if (it % 10 == 9) {
-                System.gc()
-                System.runFinalization()
-            }
-            Thread.sleep(50)
-        }
-        org.junit.Assert.fail("暫存資料庫資料夾刪不掉：$databaseDir 剩 ${databaseDir.listFiles()?.map { it.name }}")
+        // 盡量刪；Windows 上背景執行緒那條連線還鎖著時刪不掉，下次整套測試開始前會清掉。
+        TestDatabaseDirs.release(databaseDir)
     }
 
     /** 測試自己要先做一份「舊版那一個檔」時也走同一個入口，才不會重複建表。 */

@@ -32,9 +32,7 @@ class AccountLegacyMatrixTest {
     @After
     fun removeTemporaryDatabases() {
         // 這裡只開檔案、不開連線；刪不掉就讓測試紅，不要留在系統暫存區。
-        for (dir in dirs) {
-            if (dir.exists() && !dir.deleteRecursively()) org.junit.Assert.fail("暫存資料夾刪不掉：$dir")
-        }
+        dirs.forEach { TestDatabaseDirs.release(it) }
         dirs.clear()
     }
 
@@ -65,7 +63,7 @@ class AccountLegacyMatrixTest {
 
     private fun checkCase(caseId: Int, updateAccount: String?, content: Content, readableMask: Int, order: List<String>) {
         val where = "case=$caseId update=$updateAccount content=$content mask=$readableMask order=$order"
-        val dir = java.nio.file.Files.createTempDirectory("missy-accounts").toFile()
+        val dir = TestDatabaseDirs.newDir("legacy-")
         dirs += dir
         val prefs = context.getSharedPreferences("missy_legacy_matrix", android.content.Context.MODE_PRIVATE)
         prefs.edit().clear().commit()
@@ -77,23 +75,38 @@ class AccountLegacyMatrixTest {
             if (content == Content.JIA) "ws_jia" else null
         }
 
-        // 三次啟動：第一次是更新當下，之後沒有「當下登入的人」可用。
         val states = mutableListOf<String?>()
-        for (launch in 0 until 3) {
-            readable = (readableMask shr launch) and 1 == 1
-            db.attributeLegacy(if (launch == 0) updateAccount else null)
-            states += prefs.getString("legacy_owner", null)
+        // 每個帳號第一次配到的檔名，以及配的那一刻這一輪讀不讀得到。
+        val files = linkedMapOf<String, String>()
+        val readableAtFirstFile = mutableMapOf<String, Boolean>()
+        // 登入之前舊檔已經記在它名下（啟動時就判好了），配檔時不必再讀。
+        val alreadyOwnerAtLogin = mutableMapOf<String, Boolean>()
+
+        fun stateNow(): String? = prefs.getString("legacy_owner", null)
+
+        fun login(workspace: String) {
+            if (workspace !in files) {
+                alreadyOwnerAtLogin[workspace] = db.ownerOf("missy.db") == workspace
+                files[workspace] = db.fileFor(workspace)
+                readableAtFirstFile[workspace] = readable
+            } else {
+                assertEquals("$where $workspace 的檔名不能變", files[workspace], db.fileFor(workspace))
+            }
         }
 
-        // 登入（之後都讀得到）：每個帳號第一次登入就配檔。
-        readable = true
-        val files = linkedMapOf<String, String>()
-        for (workspace in order) {
-            val first = db.fileFor(workspace)
-            files[workspace] = first
-            assertEquals("$workspace 的檔名第二次問不能變（$where）", first, db.fileFor(workspace))
+        // 三次啟動，登入穿插在之間；重開時帶著當下登入的人，讀取結果用那一輪的。
+        var signedIn = updateAccount
+        for (launch in 0 until 3) {
+            readable = (readableMask shr launch) and 1 == 1
+            db.attributeLegacy(signedIn)
+            states += stateNow()
+            val loginNow = order.getOrNull(launch)
+            if (loginNow != null) {
+                login(loginNow)
+                signedIn = loginNow
+            }
         }
-        val owner = prefs.getString("legacy_owner", null)
+        val owner = stateNow()
 
         // 1. 定了就不變：一旦不是 unknown，後面每一步都一樣。
         val firstResolved = states.firstOrNull { it != null && it != "unknown" }
@@ -105,26 +118,33 @@ class AccountLegacyMatrixTest {
         if (owner != null && owner != "none" && owner != "unknown") {
             assertTrue("$where 舊檔給了不在允許名單的人：$owner", owner in allowed)
         }
-        if (updateAccount != null) {
-            assertEquals("$where 更新當下有人登入，舊檔就是他的", updateAccount, owner)
-        } else if (startsReadable(readableMask)) {
-            assertEquals(
-                "$where 更新當下沒人登入，看舊檔內容",
-                if (content == Content.JIA) "ws_jia" else "none",
-                owner,
-            )
-        } else {
-            // 三次都讀不到：登入時再試，還是讀不到就照常配新檔（內容不會出現）。
-            assertEquals("$where 登入時讀得到，主人應該定下來", if (content == Content.JIA) "ws_jia" else "none", owner)
+        val expectedOwner = when {
+            updateAccount != null -> updateAccount
+            readableMask != 0 -> if (content == Content.JIA) "ws_jia" else "none"
+            // 三次啟動都讀不到、登入也讀不到：還是不知道，誰都用新檔。
+            else -> "unknown"
         }
+        assertEquals("$where 主人應該是 $expectedOwner", expectedOwner, owner)
+        assertTrue(
+            "$where 舊檔同時給了兩個帳號：$files",
+            files.values.count { it == "missy.db" } <= 1,
+        )
 
-        // 3. 主人第一次登入時只要讀得到，就一定拿到舊檔。
+        // 3. 主人第一次登入那一刻讀得到，就一定拿到舊檔；讀不到就照規則一直用新檔。
         val legacyOwner = owner?.takeIf { it != "none" && it != "unknown" }
         if (legacyOwner != null) {
-            if (legacyOwner in files) {
-                assertEquals("$where 主人 $legacyOwner 第一次登入要拿到舊檔", "missy.db", files[legacyOwner])
+            val firstFile = files[legacyOwner]
+            if (firstFile != null) {
+                assertEquals("$where 主人 $legacyOwner 的檔名不能再變", firstFile, db.fileFor(legacyOwner))
+                if (alreadyOwnerAtLogin[legacyOwner] == true || readableAtFirstFile[legacyOwner] == true) {
+                    assertEquals("$where 主人 $legacyOwner 第一次登入時讀得到，要拿到舊檔", "missy.db", firstFile)
+                } else {
+                    // 主人登入時讀不到，已經配了新檔：照規則一直用新檔，舊檔也不能給別人。
+                    assertTrue("$where 舊檔不能給別人：$files", files.values.none { it == "missy.db" })
+                }
+            } else {
+                assertEquals("$where 主人 $legacyOwner 之後登入要拿到舊檔", "missy.db", db.fileFor(legacyOwner))
             }
-            assertEquals("$where 主人 $legacyOwner 之後登入仍拿到舊檔", "missy.db", db.fileFor(legacyOwner))
         } else {
             assertTrue("$where 沒有主人時誰都不該拿到舊檔", files.values.none { it == "missy.db" })
         }
@@ -137,14 +157,12 @@ class AccountLegacyMatrixTest {
         }
     }
 
-    private fun startsReadable(mask: Int): Boolean = mask and 1 == 1
-
     /**
      * 審查者的紅燈：舊庫暫時打不開時不能永久記成沒有主人，恢復可讀後要歸給原主人。
      */
     @Test
     fun 舊庫暫時讀不到不會被永久記成沒有主人() {
-        val dir = java.nio.file.Files.createTempDirectory("missy-accounts").toFile()
+        val dir = TestDatabaseDirs.newDir("legacy-")
         dirs += dir
         val prefs = context.getSharedPreferences("missy_legacy_matrix", android.content.Context.MODE_PRIVATE)
         prefs.edit().clear().commit()

@@ -1,5 +1,6 @@
 package com.toptomcruise.missy.v2.data.draft
 
+import com.toptomcruise.missy.v2.data.account.TestDatabaseDirs
 import app.cash.sqldelight.driver.jdbc.sqlite.JdbcSqliteDriver
 import com.toptomcruise.missy.v2.PendingAnswerKind
 import com.toptomcruise.missy.v2.ReceiptStatus
@@ -37,7 +38,7 @@ class MutationSyncOraclePropertyTest {
     fun `隨機同步序列不會弄丟使用者的字，也不會重複或空白成事實`(
         @ForAll @Size(min = 1, max = 24) ops: List<@IntRange(min = 0, max = 13) Int>,
     ) {
-        val directory = Files.createTempDirectory("missy-oracle").toFile()
+        val directory = TestDatabaseDirs.newDir("oracle-")
         val databaseFile = java.io.File(directory, "vault.db")
         val clock = FixedClock()
         val cloud = ReferenceCloud(draftId = DRAFT_ID, pendingId = PENDING_ID, letterId = LETTER_ID)

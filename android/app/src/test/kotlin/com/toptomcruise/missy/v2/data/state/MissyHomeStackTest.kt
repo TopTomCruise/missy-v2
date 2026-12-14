@@ -1,5 +1,6 @@
 package com.toptomcruise.missy.v2.data.state
 
+import com.toptomcruise.missy.v2.data.account.TestDatabaseDirs
 import android.app.Application
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -107,7 +108,7 @@ class MissyHomeStackTest {
             clientId = "client-id",
         )
         editor = DraftEditor(vault, api, clock, schedule = {})
-        val temp = java.nio.file.Files.createTempDirectory("missy-home-stack").toFile()
+        val temp = TestDatabaseDirs.newDir("home-stack-")
         repository = MissyRepository(
             vault = vault,
             editor = editor,

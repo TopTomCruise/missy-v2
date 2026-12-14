@@ -1,5 +1,6 @@
 package com.toptomcruise.missy.v2.data
 
+import com.toptomcruise.missy.v2.data.account.TestDatabaseDirs
 import app.cash.sqldelight.driver.jdbc.sqlite.JdbcSqliteDriver
 import com.toptomcruise.missy.v2.BrandFact
 import com.toptomcruise.missy.v2.Draft
@@ -39,7 +40,7 @@ fun testDatabase(): MissyDatabase {
 fun testVault(clock: Clock = FixedClock(), zone: java.time.ZoneId = java.time.ZoneId.of("Asia/Taipei")): Vault =
     Vault(testDatabase(), clock, { zone })
 
-fun tempDir(): java.io.File = Files.createTempDirectory("missy-test").toFile()
+fun tempDir(): java.io.File = TestDatabaseDirs.newDir("tmp-")
 
 class FixedClock(var now: Long = 1_700_000_000_000L) : Clock {
     override fun nowMs(): Long = now

@@ -44,6 +44,38 @@ class AccountSwitchSequenceTest : AccountSwitchTestBase() {
         RecorderState.workspaceId = null
     }
 
+    /**
+     * 守門：雲端忘記收過這個 id（同一個 id 真的被套用兩次）時，計數要抓得到。
+     * 這條紅就代表「同一個 id 最多生效一次」的斷言其實抓不到重複套用。
+     */
+    @Test
+    fun 同一筆真的被雲端套用兩次時計數抓得到() = runBlocking {
+        val app = launchApp()
+        app.signIn("ws_jia")
+        val jia = app.currentAccount()
+        val jiaCloud = cloud("ws_jia")
+        val draft = jiaCloud.reference.serverDraft()
+        jia.vault.saveDraft(draft)
+        val pendingId = draft.pendingList.first().pendingId
+
+        val id = jia.repository.answerPending(pendingId, PendingAnswerKind.PENDING_ANSWER_KIND_TEXT, "第一次")!!
+        jia.mutationSender.flush()
+        assertEquals("第一次套用只記一次", listOf(id), jiaCloud.applied)
+
+        // 雲端忘記收過這個 id：清掉回執，同一個 id 用對得上的版本再送一次，真的會再套用。
+        val revisionBefore = jiaCloud.reference.pendingRevision
+        val mutation = jiaCloud.reference.attempts.first()
+        jiaCloud.reference.receipts.clear()
+        val receipt = jiaCloud.sendMutation(mutation.copy(baseRevision = revisionBefore))
+        assertEquals("雲端確實再次套用了同一個 id", revisionBefore + 1, receipt.revision)
+
+        val appliedTwice = jiaCloud.applied.groupingBy { it }.eachCount().filterValues { it > 1 }
+        assertTrue(
+            "同一個 id 被套用兩次時計數要抓得到（實際 applied=${jiaCloud.applied}）",
+            appliedTwice.isNotEmpty(),
+        )
+    }
+
     @Test
     fun 同一顆種子產生同一串動作() {
         assertEquals(sampleOps(SEED), sampleOps(SEED))

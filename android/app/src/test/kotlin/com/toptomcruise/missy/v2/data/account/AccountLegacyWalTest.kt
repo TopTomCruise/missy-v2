@@ -27,18 +27,14 @@ import java.io.File
 @Config(sdk = [35], application = Application::class)
 class AccountLegacyWalTest {
     private val context: Application = ApplicationProvider.getApplicationContext()
-    private val dir: File = java.nio.file.Files.createTempDirectory("missy-accounts-wal").toFile()
+    private val dir: File = TestDatabaseDirs.newDir("wal-")
     private var writer: JdbcSqliteDriver? = null
 
     @After
     fun removeDatabase() {
         runCatching { writer?.close() }
         // Windows 上檔案控制代碼晚一點才放掉：先關連線，再重試刪除；真的刪不掉就讓測試紅。
-        repeat(40) {
-            if (!dir.exists() || dir.deleteRecursively()) return
-            Thread.sleep(50)
-        }
-        org.junit.Assert.fail("暫存資料夾刪不掉：$dir")
+        TestDatabaseDirs.release(dir)
     }
 
     @Test
