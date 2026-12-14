@@ -380,11 +380,11 @@ class DraftEditor(
         draftId: String,
         selfApplied: Boolean,
     ): Boolean {
-        // GET 之前先落地記號：取消、斷網、被殺都由同一個入口補完。
-        markRefreshNeeded(draftId)
         val server = try {
             api.getDraft(draftId)
         } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            // Worker 被取消（App 被關掉）：佇列那一列還在，但先把記號落地，重開才會主動補。
+            markRefreshNeeded(draftId)
             throw cancelled
         } catch (_: Exception) {
             markRefreshNeeded(draftId)

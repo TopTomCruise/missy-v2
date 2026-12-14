@@ -8,6 +8,7 @@ import android.content.Intent
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.toptomcruise.missy.v2.MainActivity
+import com.toptomcruise.missy.v2.data.domain.DueReminder
 import com.toptomcruise.missy.v2.data.domain.DueReminderItem
 import com.toptomcruise.missy.v2.notificationTodoId
 import org.junit.Assert.assertEquals
@@ -46,6 +47,31 @@ class ReminderNotifierTest {
         val shown = "${notification.extras.getString(Notification.EXTRA_TITLE)} ${notification.extras.getString(Notification.EXTRA_TEXT)}"
         assertFalse(shown.contains("林經理"))
         assertFalse(shown.contains("晴禾"))
+    }
+
+    @Test
+    fun `系統隱藏敏感通知時，鎖定畫面只顯示通用句`() {
+        val unsafe = "寄晴禾林經理30萬報價"
+        notifier.notify(DueReminderItem("todo_1", "draft_1", "2026-12-14", 0, unsafe))
+
+        val notification = shadowOf(manager).allNotifications.single()
+        assertEquals(Notification.VISIBILITY_PRIVATE, notification.visibility)
+        // 一般版本（解鎖後）仍顯示模型寫的短主題。
+        assertEquals("今天到期", notification.extras.getString(Notification.EXTRA_TITLE))
+        assertEquals(unsafe, notification.extras.getString(Notification.EXTRA_TEXT))
+        assertEquals(unsafe, notification.extras.getCharSequence(Notification.EXTRA_BIG_TEXT).toString())
+
+        val publicVersion = notification.publicVersion
+        assertEquals("今天到期", publicVersion.extras.getString(Notification.EXTRA_TITLE))
+        assertEquals(DueReminder.FALLBACK_TITLE, publicVersion.extras.getString(Notification.EXTRA_TEXT))
+        assertEquals(
+            DueReminder.FALLBACK_TITLE,
+            publicVersion.extras.getCharSequence(Notification.EXTRA_BIG_TEXT).toString(),
+        )
+        assertEquals(notification.channelId, publicVersion.channelId)
+        val shown = listOf(Notification.EXTRA_TITLE, Notification.EXTRA_TEXT, Notification.EXTRA_BIG_TEXT)
+            .joinToString(" ") { publicVersion.extras.getCharSequence(it)?.toString().orEmpty() }
+        listOf("晴禾", "林經理", "30萬").forEach { assertFalse(shown, it in shown) }
     }
 
     @Test

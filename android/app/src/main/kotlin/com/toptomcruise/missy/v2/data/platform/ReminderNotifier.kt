@@ -11,8 +11,8 @@ import com.toptomcruise.missy.v2.data.domain.DueReminderItem
 import com.toptomcruise.missy.v2.data.reminder.DueReminderNotifier
 
 /**
- * 鎖定畫面提醒：一則通知對一件待辦，只放短主題（模型寫的 reminder_title，沒有就通用句），
- * 不放人名、公司名、金額。點通知帶 todo_id 開 App。
+ * 期限提醒：一則通知對一件待辦。短主題是模型寫的 reminder_title，程式只 trim，不保證內容；
+ * 系統設定「隱藏敏感通知」時，鎖定畫面只顯示通用句，解鎖後才顯示短主題。點通知帶 todo_id 開 App。
  *
  * tag 固定為 todo_id＋日期：同一個（待辦, 期限日）重跑只會換掉原本那一則，不會多一則。
  */
@@ -35,12 +35,23 @@ class ReminderNotifier(private val context: Context) : DueReminderNotifier {
                 .putExtra(EXTRA_TODO_ID, item.todoId),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
+        val icon = android.R.drawable.ic_dialog_info
+        // 鎖定畫面若設定隱藏敏感內容，Android 只會顯示這一版：不含模型寫的短主題。
+        val publicVersion = Notification.Builder(context, CHANNEL_ID)
+            .setSmallIcon(icon)
+            .setContentTitle("今天到期")
+            .setContentText(com.toptomcruise.missy.v2.data.domain.DueReminder.FALLBACK_TITLE)
+            .setStyle(Notification.BigTextStyle().bigText(com.toptomcruise.missy.v2.data.domain.DueReminder.FALLBACK_TITLE))
+            .setContentIntent(open)
+            .build()
         val notification = Notification.Builder(context, CHANNEL_ID)
-            .setSmallIcon(android.R.drawable.ic_dialog_info)
+            .setSmallIcon(icon)
             .setContentTitle("今天到期")
             .setContentText(item.title)
             .setStyle(Notification.BigTextStyle().bigText(item.title))
             .setContentIntent(open)
+            .setVisibility(Notification.VISIBILITY_PRIVATE)
+            .setPublicVersion(publicVersion)
             // 同一個 tag 重貼（例如崩潰後重跑）不該再震動／響鈴一次。
             .setOnlyAlertOnce(true)
             .setAutoCancel(true)

@@ -64,7 +64,10 @@ object DueReminder {
     fun reminderAtMs(date: LocalDate, zone: ZoneId): Long =
         date.atTime(HOUR, MINUTE).atZone(zone).toInstant().toEpochMilli()
 
-    /** 鎖定畫面只放模型寫的短主題；沒給就顯示通用句（不拿待辦全文，避免人名公司名）。 */
+    /**
+     * 短主題由模型負責；程式只 trim，不保證沒有人名／金額。模型沒給就顯示通用句。
+     * 手機設定隱藏敏感通知時，[com.toptomcruise.missy.v2.data.platform.ReminderNotifier] 的鎖定畫面只放通用句。
+     */
     fun titleOf(todo: TodoCard): String = todo.reminderTitle.trim().ifEmpty { FALLBACK_TITLE }
 
     fun plan(
