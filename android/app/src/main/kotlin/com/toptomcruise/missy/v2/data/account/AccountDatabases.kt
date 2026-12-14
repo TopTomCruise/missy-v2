@@ -13,11 +13,20 @@ internal fun legacyWorkspaceOf(file: File): String? =
         file.path,
         null,
         android.database.sqlite.SQLiteDatabase.OPEN_READONLY,
+        KeepCorruptFile,
     ).use { db ->
         WORKSPACE_TABLES.asSequence()
             .mapNotNull { table -> firstWorkspace(db, table) }
             .firstOrNull { it.isNotBlank() }
     }
+
+/**
+ * 讀不懂的檔不能刪：預設的錯誤處理器遇到壞檔會把檔刪掉重建成空的（那是別人的資料）。
+ * 這裡什麼都不做，損壞的那次呼叫自己會丟錯，呼叫端記成「還不知道」或跳過。
+ */
+private object KeepCorruptFile : android.database.DatabaseErrorHandler {
+    override fun onCorruption(db: android.database.sqlite.SQLiteDatabase) = Unit
+}
 
 private fun firstWorkspace(db: android.database.sqlite.SQLiteDatabase, table: String): String? =
     try {
@@ -47,7 +56,7 @@ internal val WORKSPACE_TABLES = listOf("recording_session", "draft", "brand_fact
  */
 class AccountDatabases(
     private val prefs: SharedPreferences,
-    databaseDir: File,
+    private val databaseDir: File,
     private val readLegacyWorkspace: (File) -> String?,
 ) {
     private val legacy = File(databaseDir, LEGACY_FILE)
@@ -105,6 +114,17 @@ class AccountDatabases(
             ?.key
             ?.takeIf { it.startsWith(PREFIX) }
             ?.removePrefix(PREFIX)
+    }
+
+    /**
+     * 這支手機上的每一個資料庫檔（含沒有主人與還不知道主人的舊檔）；只列檔名，不開檔。
+     * 清理走這一份，跟現在誰登入無關。
+     */
+    @Synchronized
+    fun allFiles(): List<String> {
+        val named = prefs.all.entries.filter { it.key.startsWith(PREFIX) }.map { it.value as String }
+        val legacyPresent = if (legacy.isFile) listOf(LEGACY_FILE) else emptyList()
+        return (named + legacyPresent).distinct().filter { File(databaseDir, it).isFile }
     }
 
     private fun legacyState(): LegacyState {

@@ -31,7 +31,7 @@ class AccountLegacyMatrixTest {
 
     @After
     fun removeTemporaryDatabases() {
-        // 這裡只開檔案、不開連線；刪不掉就讓測試紅，不要留在系統暫存區。
+        // 這裡只開檔案、不開連線；盡量刪掉，留下來的下次整套測試開始前會清掉。
         dirs.forEach { TestDatabaseDirs.release(it) }
         dirs.clear()
     }

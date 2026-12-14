@@ -10,12 +10,14 @@ import com.toptomcruise.missy.v2.data.draft.DraftEditor
 import com.toptomcruise.missy.v2.data.draft.MutationSender
 import com.toptomcruise.missy.v2.data.net.CloudApi
 import com.toptomcruise.missy.v2.data.net.TokenProvider
+import com.toptomcruise.missy.v2.data.platform.DeviceSurfaces
 import com.toptomcruise.missy.v2.data.platform.NetworkMonitor
 import com.toptomcruise.missy.v2.data.recording.RecordingRecovery
 import com.toptomcruise.missy.v2.data.reminder.DueReminderCoordinator
 import com.toptomcruise.missy.v2.data.state.MissyRepository
 import com.toptomcruise.missy.v2.data.time.Clock
 import com.toptomcruise.missy.v2.data.upload.ProcessingCoordinator
+import com.toptomcruise.missy.v2.data.upload.RetentionCleanup
 import com.toptomcruise.missy.v2.data.upload.SegmentUploader
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -31,6 +33,7 @@ import kotlinx.coroutines.launch
  */
 class AccountData internal constructor(
     val workspaceId: String,
+    val fileName: String,
     val database: MissyDatabase,
     val vault: Vault,
     val draftEditor: DraftEditor,
@@ -38,14 +41,37 @@ class AccountData internal constructor(
     val processing: ProcessingCoordinator,
     val repository: MissyRepository,
     val reminders: DueReminderCoordinator,
+    private val surfaces: DeviceSurfaces,
     private val scope: CoroutineScope,
 ) {
     private var reminderJob: Job? = null
+    private var resumeJob: Job? = null
 
-    /** 這一組的待辦變了、或剛登回來：只用自己這份資料重算提醒。 */
+    /** 這一組的待辦變了、或剛登回來：只用自己這份資料重算提醒；不是目前帳號就什麼都不動。 */
     fun requestReminderReschedule() {
         reminderJob?.cancel()
-        reminderJob = scope.launch(Dispatchers.IO) { runCatching { reminders.run() } }
+        reminderJob = scope.launch(Dispatchers.IO) { runCatching { rescheduleNow() } }
+    }
+
+    /** 同步重算一次（鬧鐘響了要等它做完）；換帳號的判斷與貼出在同一個鎖內。 */
+    fun rescheduleNow() {
+        surfaces.onlyFor(workspaceId) { reminders.run() }
+    }
+
+    /**
+     * 登回來：沒傳完的場次自己排回背景佇列（跟提醒重算一樣在背景，不在主執行緒、也不在 Accounts 的鎖裡掃）。
+     * 已傳的段與已有的草稿不會重做；[ifPending]＝App 啟動時的重排，已經排著就不疊一個。
+     */
+    fun resumeProcessing(ifPending: Boolean = false) {
+        resumeJob?.cancel()
+        resumeJob = scope.launch(Dispatchers.IO) {
+            runCatching { repository.resumePendingProcessing(ifPending) }
+        }
+    }
+
+    /** 測試用：等背景重排真的做完（正式路徑沒有人等它，畫面不等這件事）。 */
+    internal suspend fun awaitResume() {
+        resumeJob?.join()
     }
 }
 
@@ -53,12 +79,18 @@ class AccountData internal constructor(
 class AccountEnvironment(
     val context: Context,
     val clock: Clock,
+    /** 提醒與期限都用這個時區算；正式路徑是手機時區。 */
+    val zone: () -> java.time.ZoneId,
     val session: SessionAccess,
     val connectivity: NetworkMonitor,
     val scope: CoroutineScope,
-    val onDraftReady: (draftId: String, recordingId: String) -> Unit,
+    /** 通知列與鬧鐘的唯一入口：只有目前帳號那一組能動。 */
+    val surfaces: DeviceSurfaces,
+    val onDraftReady: (workspaceId: String, draftId: String, recordingId: String) -> Unit,
     val scheduleFlush: (delayMs: Long) -> Unit,
-    val openDatabase: (fileName: String) -> MissyDatabase,
+    val openDatabase: (fileName: String) -> OpenedDatabase,
+    /** 只讀既有的檔（清理、判主人用）：壞檔不能被系統刪掉重建成空的。 */
+    val openExistingDatabase: (fileName: String) -> OpenedDatabase,
     /** 這一組的雲端身分：只有目前登入的就是它時，[TokenProvider] 才拿得到 token。 */
     val api: (workspaceId: String, tokens: TokenProvider) -> CloudApi,
     val reminders: (Vault) -> DueReminderCoordinator,
@@ -87,7 +119,7 @@ class Accounts(
         auth.canSwitchTo = ::canSwitchTo
         // 更新後第一次開：先把舊檔歸給一個帳號，之後才有人開資料庫。
         files.attributeLegacy(auth.state.value.workspaceId)
-        resync()
+        resync(startup = true)
         env.scope.launch { auth.state.collect { resync() } }
     }
 
@@ -103,17 +135,57 @@ class Accounts(
     /**
      * 依 session 決定目前那一組；沒登入就沒有組，也就不開任何人的資料庫。
      * 只有這一個入口、一次跑一個：同一時間兩次切換不會把同一個帳號建出兩組。
+     * 換帳號先收掉手機上全部的通知與鬧鐘，再從新的一組自己的資料重算。
+     * [startup]：一次啟動也重算（程序被殺、鬧鐘被系統清掉，都回到「只剩目前帳號」）。
      */
     @Synchronized
-    fun resync() {
+    fun resync(startup: Boolean = false) {
         val state = auth.state.value
         val wanted = state.workspaceId?.takeIf { state.signedIn }
-        if (_current.value?.workspaceId == wanted) return
+        if (!startup && _current.value?.workspaceId == wanted) return
+        env.surfaces.switchTo(wanted)
         _current.value = wanted?.let(::group)
         _current.value?.let {
             // 回來就自己接著送：佇列裡還沒送出的修改用同一個 id 收尾，雲端只生效一次。
             env.scheduleFlush(0)
             it.requestReminderReschedule()
+            it.resumeProcessing(ifPending = startup)
+        }
+    }
+
+    /**
+     * 背景工作醒來要動哪一組：帶著帳號的只有目前就是它才做（不是就安靜結束，不算失敗）；
+     * 更新前排進來、沒帶帳號的舊工作，目前這一組看得到那一場才做。
+     */
+    fun accountForWork(owner: String?, recordingId: String): AccountData? {
+        val current = _current.value ?: return null
+        if (owner != null) return current.takeIf { it.workspaceId == owner }
+        return current.takeIf { it.vault.session(recordingId) != null }
+    }
+
+    /**
+     * 保留期限跟登入無關：走過這支手機每一個帳號的資料庫，含沒有主人的舊檔。
+     * 只開資料庫、不建整組（建 Repository 會啟動背景迴圈與錄音復原）；
+     * 已經被某一組開著的檔沿用同一個連線，自己開的用完就關。
+     * 開不起來的那一個跳過，其他帳號照清，下次再試；它的檔不刪。
+     */
+    @Synchronized
+    fun cleanupExpired(nowMs: Long) {
+        for (fileName in files.allFiles()) {
+            val open = groups.values.firstOrNull { it.fileName == fileName }
+            if (open != null) {
+                runCatching { RetentionCleanup.run(open.vault, env.context.filesDir, nowMs) }
+                continue
+            }
+            // 只開不建、壞檔不刪：這是別人的帳號（或還不知道主人）的檔。
+            val opened = runCatching { env.openExistingDatabase(fileName) }.getOrNull() ?: continue
+            try {
+                RetentionCleanup.run(Vault(opened.database, env.clock), env.context.filesDir, nowMs)
+            } catch (failure: Exception) {
+                // 這一個讀不到（壞檔、權限）：跳過，下次再試。
+            } finally {
+                opened.close()
+            }
         }
     }
 
@@ -122,15 +194,16 @@ class Accounts(
     }
 
     private fun group(workspaceId: String): AccountData = groups.getOrPut(workspaceId) {
-        val database = env.openDatabase(files.fileFor(workspaceId))
-        val vault = Vault(database, env.clock)
+        val fileName = files.fileFor(workspaceId)
+        val database = env.openDatabase(fileName).database
+        val vault = Vault(database, env.clock, env.zone)
         val api = env.api(workspaceId) { tokensFor(workspaceId) }
         val processing = ProcessingCoordinator(
             vault = vault,
             api = api,
             uploader = SegmentUploader(api) { vault.rememberedTerms() },
             clock = env.clock,
-            onDraftReady = { draft -> env.onDraftReady(draft.draftId, draft.recordingId) },
+            onDraftReady = { draft -> env.onDraftReady(workspaceId, draft.draftId, draft.recordingId) },
         )
         val editor = DraftEditor(vault, api, env.clock, env.scheduleFlush)
         val sender = MutationSender(
@@ -156,6 +229,7 @@ class Accounts(
         )
         val data = AccountData(
             workspaceId = workspaceId,
+            fileName = fileName,
             database = database,
             vault = vault,
             draftEditor = editor,
@@ -163,6 +237,7 @@ class Accounts(
             processing = processing,
             repository = repository,
             reminders = env.reminders(vault),
+            surfaces = env.surfaces,
             scope = env.scope,
         )
         vault.todosChangedListener = { data.requestReminderReschedule() }

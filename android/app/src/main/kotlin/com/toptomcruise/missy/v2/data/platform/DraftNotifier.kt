@@ -41,6 +41,11 @@ class DraftNotifier(private val context: Context) {
         manager.notify(NOTIFICATION_ID, notification)
     }
 
+    /** 換帳號或登出：上一個帳號的草稿通知收掉（通知不帶內容，收掉不影響任何資料）。 */
+    fun cancel() {
+        context.getSystemService(NotificationManager::class.java)?.cancel(NOTIFICATION_ID)
+    }
+
     companion object {
         const val EXTRA_DRAFT_ID = "com.toptomcruise.missy.v2.extra.DRAFT_ID"
         const val EXTRA_RECORDING_ID = "com.toptomcruise.missy.v2.extra.RECORDING_ID"

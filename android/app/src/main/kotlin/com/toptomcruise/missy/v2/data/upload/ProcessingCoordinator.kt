@@ -83,14 +83,26 @@ class ProcessingCoordinator(
                 }
             }
         }
+        // 重新讀一次：這一輪跑的時候使用者可能把某一段按回待傳（開始時抓的清單看不到它）。
         val segments = vault.segments(recordingId)
         val failed = segments.any { it.state == PHASE_FAILED }
+        val pending = segments.any { it.state == PHASE_LOCAL }
         writeMeta(recordingId, segments, session.duration_ms)
         if (retry) {
             vault.putProcessing(recordingId, PHASE_UPLOADING, "retrying")
             return ProcessOutcome.Retry
         }
-        if (failed && segments.none { it.state == PHASE_LOCAL }) {
+        if (pending) {
+            // 這一輪的清單是開始時抓的，看不到剛被按回待傳的那一段：這一輪到這裡就好（那個人已經排了新工作），
+            // 不拿缺段的逐字稿去產生草稿。
+            if (failed) {
+                vault.putProcessing(recordingId, PHASE_FAILED, SEGMENT_FAILED)
+            } else {
+                vault.putProcessing(recordingId, PHASE_UPLOADING, "retrying")
+            }
+            return ProcessOutcome.NothingToDo
+        }
+        if (failed) {
             // C3：等使用者選「重試這段」或「略過這段繼續」；不要自動送一份缺段的草稿。
             vault.putProcessing(recordingId, PHASE_FAILED, SEGMENT_FAILED)
             return ProcessOutcome.Failed(PHASE_FAILED, SEGMENT_FAILED)

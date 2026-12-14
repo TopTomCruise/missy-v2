@@ -38,8 +38,8 @@ private fun BroadcastReceiver.runReminders(context: Context) {
     val app = context.applicationContext as MissyApp
     CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
         try {
-            // 只有目前登入那一組有提醒要算；沒登入就沒事可做。
-            app.container.account?.reminders?.run()
+            // 只有目前登入那一組有提醒要算；沒登入就沒事可做，換了帳號也不會動到別人的。
+            app.container.account?.rescheduleNow()
         } finally {
             pending.finish()
         }

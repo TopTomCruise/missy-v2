@@ -27,7 +27,7 @@ import org.robolectric.annotation.Config
  * 驗收只從兩邊看：Repository 對外讀寫，以及雲端（[RecordingCloud]）實際收到的請求。
  */
 @RunWith(AndroidJUnit4::class)
-@Config(sdk = [35], application = android.app.Application::class)
+@Config(sdk = [35], application = TestWorkApp::class)
 class AccountSwitchTest : AccountSwitchTestBase() {
     /** 1. 甲有草稿，乙登入：首頁是乙的，甲的什麼都讀不到。 */
     @Test

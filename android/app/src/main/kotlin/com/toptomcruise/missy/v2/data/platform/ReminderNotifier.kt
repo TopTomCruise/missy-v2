@@ -63,6 +63,11 @@ class ReminderNotifier(private val context: Context) : DueReminderNotifier {
         context.getSystemService(NotificationManager::class.java)?.cancel(tagOf(todoId, dueDate), notificationId(todoId, dueDate))
     }
 
+    /** 換帳號或登出：通知列上這一支手機的到期提醒一次收掉；tag 由 todo_id 組成，不逐一追。 */
+    fun cancelAll() {
+        context.getSystemService(NotificationManager::class.java)?.cancelAll()
+    }
+
     companion object {
         const val EXTRA_TODO_ID = "com.toptomcruise.missy.v2.extra.TODO_ID"
 

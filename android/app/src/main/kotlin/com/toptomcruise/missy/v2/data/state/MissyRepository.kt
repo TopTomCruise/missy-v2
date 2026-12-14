@@ -280,6 +280,26 @@ class MissyRepository(
         RecordingService.start(appContext, recordingId, session.workspace_id, session.meeting_id, session.brand_id, session.consent_version.toInt())
     }
 
+    /**
+     * 登回來時：把沒傳完的場次排回背景佇列。已傳的段不會重傳，已有草稿的也不會再產生一份；
+     * 還沒結束的場次不排（使用者要先選接著錄或用這段整理）。
+     */
+    fun resumePendingProcessing(ifPending: Boolean = false) {
+        for (session in vault.allSessions()) {
+            if (session.ended_at == null) continue
+            val phase = vault.processing(session.recording_id)?.phase
+            val unfinished = vault.segments(session.recording_id).any { it.state == ProcessingCoordinator.PHASE_LOCAL } ||
+                phase == ProcessingCoordinator.PHASE_UPLOADING ||
+                phase == ProcessingCoordinator.PHASE_DRAFTING
+            if (!unfinished) continue
+            if (ifPending) {
+                ProcessingScheduler.enqueueIfPending(appContext, workspaceId, session.recording_id)
+            } else {
+                ProcessingScheduler.enqueue(appContext, workspaceId, session.recording_id)
+            }
+        }
+    }
+
     /** B4：中斷後選「用這段整理」：把未結束場次收尾，排上傳。 */
     fun finishInterrupted(recordingId: String) {
         recovery.recover(recordingId)
@@ -287,22 +307,22 @@ class MissyRepository(
         val segments = vault.segments(recordingId)
         val duration = segments.maxOfOrNull { it.end_ms } ?: 0
         vault.finishSession(recordingId, endedAt = clock.nowMs(), durationMs = duration, segmentCount = segments.size, interruptedAt = null)
-        ProcessingScheduler.enqueue(appContext, recordingId)
+        ProcessingScheduler.enqueue(appContext, workspaceId, recordingId)
     }
 
     // ---------------------------------------------------------------- 處理動作（C3）
 
     fun retrySegment(recordingId: String, index: Int) {
         processor.retrySegment(recordingId, index)
-        ProcessingScheduler.enqueue(appContext, recordingId)
+        ProcessingScheduler.enqueue(appContext, workspaceId, recordingId)
     }
 
     fun skipSegment(recordingId: String, index: Int) {
         processor.skipSegment(recordingId, index)
-        ProcessingScheduler.enqueue(appContext, recordingId)
+        ProcessingScheduler.enqueue(appContext, workspaceId, recordingId)
     }
 
-    fun retryProcessing(recordingId: String) = ProcessingScheduler.enqueue(appContext, recordingId)
+    fun retryProcessing(recordingId: String) = ProcessingScheduler.enqueue(appContext, workspaceId, recordingId)
 
     // ---------------------------------------------------------------- 待查、待辦、信稿（D3/D5/D7）
 
