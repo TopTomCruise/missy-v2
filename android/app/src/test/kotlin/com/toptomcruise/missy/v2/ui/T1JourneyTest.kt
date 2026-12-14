@@ -86,6 +86,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -453,6 +454,128 @@ class T1JourneyTest {
         waitForText("沒有送出")
         compose.onAllNodes(hasText("正在送出")).assertCountEquals(0)
         compose.onAllNodes(hasText("再送一次") and hasClickAction()).assertCountEquals(4)
+    }
+
+    /**
+     * 重試還在等補拉時按「稍後」，只是把停住的那一筆暫時蓋掉。
+     * 復原後要回到同一張還在送的卡：不能再按，也不會多抓一次資料。
+     */
+    @Test
+    fun snoozeThenUndoDuringRetryKeepsTheSameSendingState() {
+        journey.seedReadyDraft()
+        val first = journey.draft.todosList[0]
+        val stopped = journey.editor.todoAction(first.todoId, TodoActionKind.TODO_ACTION_KIND_REMOVE)!!
+        journey.clock.now += 5_000
+        journey.vault.rejectMutation(stopped, "bad_request")
+        showJourney()
+        openSeededDraft(DraftTab.Todo)
+        waitForText("再送一次")
+
+        // 開稿時不補拉，重試才補拉一次；補拉停在半路，才有「正在送出」可看。
+        journey.editor.markRefreshNeeded(journey.draft.draftId)
+        val gate = holdRetryPull()
+        hitRetry()
+        waitForText("正在送出")
+        compose.waitUntil(5_000) { journey.api.getDraftCalls == 1 }
+
+        // 「稍後」寫下一筆同欄位的新修改，把停住的那一筆暫時從卡片上蓋掉；第一個請求還在等。
+        compose.onNode(cardActionMatcher(first.text, "稍後"))
+            .performCustomAccessibilityActionWithLabel("稍後")
+        waitForText("已移到稍後")
+        compose.waitUntil(5_000) { todoSyncOf(first.todoId)?.state == MutationSyncStateUi.WAITING }
+
+        // 復原把舊的那一筆放回畫面，但請求還沒結束：同一張卡還是「正在送出」，不能再按。
+        compose.onNode(hasText("復原") and hasClickAction()).performClick()
+        compose.waitUntil(5_000) { todoSyncOf(first.todoId)?.clientMutationId == stopped }
+        compose.onAllNodes(hasText("正在送出")).assertCountEquals(1)
+        compose.onAllNodes(hasText("再送一次") and hasClickAction()).assertCountEquals(0)
+        assertTrue("同一個舊 id 應該還在送出", todoSyncOf(first.todoId)?.retrying == true)
+
+        // 這次重試自己結束才回到「再送一次」，內容與提示都還在。
+        gate.complete(Unit)
+        compose.waitUntilAtLeastOneExists(hasText("現在連不上，內容還在，等一下再送一次"), 10_000)
+        waitForText("沒有送出")
+        compose.onAllNodes(hasText("正在送出")).assertCountEquals(0)
+        compose.onAllNodes(hasText("再送一次") and hasClickAction()).assertCountEquals(1)
+        assertEquals(MutationStatus.REJECTED, journey.vault.mutation(stopped)!!.status)
+    }
+
+    /**
+     * 重試成功之前畫面已經換新：補拉還被攔著時，舊的那筆先從佇列與畫面消失，再放行請求。
+     * 這條守的是使用者看得到的結果：成功後沒有「正在送出」、沒有「沒有送出」、也沒有錯誤提示。
+     * presenter 內部殘留的重試記號在畫面上看不到，也不會再被任何一筆用到，所以測不到。
+     */
+    @Test
+    fun retrySuccessAfterTheOldRowIsGoneLeavesNoSendingState() {
+        journey.seedReadyDraft()
+        val first = journey.draft.todosList[0]
+        val stopped = journey.editor.todoAction(first.todoId, TodoActionKind.TODO_ACTION_KIND_REMOVE)!!
+        journey.clock.now += 5_000
+        journey.vault.rejectMutation(stopped, "conflict")
+        showJourney()
+        openSeededDraft(DraftTab.Todo)
+        waitForText("再送一次")
+
+        val gate = holdRetryPull()
+        hitRetry()
+        waitForText("正在送出")
+        compose.waitUntil(5_000) { journey.api.getDraftCalls == 1 }
+
+        // 補拉還被攔著時，這筆停住的修改先結束：舊的那筆已經不在佇列，畫面上也看不到。
+        journey.clock.now += 5_000
+        journey.editor.discard(stopped)
+        compose.waitUntil(5_000) { todoSyncOf(first.todoId)?.clientMutationId == null }
+        compose.onAllNodes(hasText("正在送出")).assertCountEquals(0)
+        compose.onAllNodes(hasText("沒有送出")).assertCountEquals(0)
+
+        // 放行讓請求回來；雲端那邊也已經沒有這一筆，所以這次重試算成功結束。
+        journey.api.getDraftFailure = false
+        journey.api.draft = journey.draft.toBuilder().clearTodos().build()
+        gate.complete(Unit)
+        compose.waitUntil(5_000) {
+            shadowOf(Looper.getMainLooper()).idle()
+            journey.editor.needsRefresh(journey.draft.draftId)
+        }
+        compose.waitForIdle()
+
+        compose.onAllNodes(hasText("正在送出")).assertCountEquals(0)
+        compose.onAllNodes(hasText("沒有送出")).assertCountEquals(0)
+        compose.onAllNodes(hasText("再送一次") and hasClickAction()).assertCountEquals(0)
+        assertNull("成功結束不該跳錯誤提示", presenterState.value.ui.value.notice)
+    }
+
+    /**
+     * 重試還在等補拉時換成別的帳號再換回來：前一次的記號不留著，照當下資料顯示，
+     * 同一筆停住的修改還是看得到「再送一次」，也按得下去。
+     */
+    @Test
+    fun switchingAccountsDuringRetryLeavesNoSendingStateBehind() {
+        val stopped = openStoppedTodos()
+        val gate = holdRetryPull()
+        hitRetry()
+        waitForText("正在送出")
+        compose.waitUntil(5_000) { journey.api.getDraftCalls == 1 }
+
+        // 換到別的帳號再換回來：presenter 現有的入口就是 bind，整組重試記號要跟著丟掉。
+        presenterState.value.bind(null)
+        compose.waitForIdle()
+        presenterState.value.bind(journey.repository)
+        presenterState.value.openDraftById(stopped.draftId, DraftTab.Todo)
+        waitForText("停住的待辦 0")
+
+        compose.onAllNodes(hasText("正在送出")).assertCountEquals(0)
+        compose.onAllNodes(hasText("再送一次") and hasClickAction()).assertCountEquals(4)
+        assertEquals(MutationStatus.REJECTED, journey.vault.mutation("cm_stopped_0")!!.status)
+
+        // 同一筆要真的按得下去：再按一次會再補拉一次（第二次也先攔住，才看得到「正在送出」）。
+        val second = CompletableDeferred<Unit>()
+        journey.api.getDraftGate = second
+        hitRetry()
+        waitForText("正在送出")
+        compose.waitUntil(5_000) { journey.api.getDraftCalls == 2 }
+        second.complete(Unit)
+        compose.waitUntilAtLeastOneExists(hasText("現在連不上，內容還在，等一下再送一次"), 10_000)
+        gate.complete(Unit)
     }
 
     @Test
@@ -1252,6 +1375,12 @@ class T1JourneyTest {
 
     private fun hitRetry() {
         compose.onAllNodes(hasText("再送一次") and hasClickAction())[0].performScrollTo().performClick()
+    }
+
+    /** 這張卡現在顯示的三態；只用來等畫面跟上資料層，不拿它當結果斷言。 */
+    private fun todoSyncOf(todoId: String): MutationSyncView? {
+        shadowOf(Looper.getMainLooper()).idle()
+        return presenterState.value.ui.value.draft?.todoSync?.get(todoId)
     }
 
     private fun saveOtherDraft() {
