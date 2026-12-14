@@ -281,7 +281,7 @@ class RecordingService : Service() {
         sessionVault = null
         if (!interrupted) {
             // B3／C1：停止後才排上傳；任何網路（含行動網路）都自動送出。
-            ProcessingScheduler.enqueue(this, recordingId)
+            ProcessingScheduler.enqueue(this, workspaceId, recordingId)
         }
         stopForeground(STOP_FOREGROUND_REMOVE)
         stopSelf()

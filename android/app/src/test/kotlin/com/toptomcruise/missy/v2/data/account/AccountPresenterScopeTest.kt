@@ -31,7 +31,7 @@ import org.robolectric.annotation.Config
  * 也不得把舊帳號的結果或提示畫在新帳號的畫面上。
  */
 @RunWith(AndroidJUnit4::class)
-@Config(sdk = [35], application = android.app.Application::class)
+@Config(sdk = [35], application = TestWorkApp::class)
 class AccountPresenterScopeTest : AccountSwitchTestBase() {
     private fun appWith(calls: MutableList<Triple<String, String?, String>>, gate: CompletableDeferred<Unit>? = null): AppContainer {
         val login = object : CloudApi by ReferenceCloud() {
@@ -72,7 +72,7 @@ class AccountPresenterScopeTest : AccountSwitchTestBase() {
                     }
                 }
             },
-            openDatabase = { name -> database(name) },
+            openDatabase = ::openedDatabase,
             accountFiles = AccountDatabases(accountPrefs, databaseDir, ::legacyWorkspaceOf),
             scheduleFlush = { delayMs -> flushRequests += delayMs },
             googleToken = { _, idToken -> idToken },

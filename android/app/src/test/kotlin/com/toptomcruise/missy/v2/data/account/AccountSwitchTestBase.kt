@@ -31,7 +31,7 @@ import org.robolectric.annotation.Config
  * 驗收只從兩邊看：Repository 對外讀寫（首頁／草稿／佇列），以及雲端實際收到的請求（身分與 id）。
  */
 @RunWith(AndroidJUnit4::class)
-@Config(sdk = [35], application = Application::class)
+@Config(sdk = [35], application = TestWorkApp::class)
 abstract class AccountSwitchTestBase {
     protected val context: Application = ApplicationProvider.getApplicationContext()
     protected val clock = FixedClock(1_766_000_000_000L)
@@ -51,6 +51,10 @@ abstract class AccountSwitchTestBase {
 
     /** 每個測試自己的資料庫目錄：Robolectric 同一個 JVM 的資料目錄是共用的。 */
     protected val databaseDir: java.io.File = TestDatabaseDirs.newDir("account-")
+
+    /** 正式路徑用系統時鐘與時區；要驗提醒時間的測試換成固定的，其他測試不受影響。 */
+    protected open val appClock: com.toptomcruise.missy.v2.data.time.Clock get() = com.toptomcruise.missy.v2.data.time.Clock.System
+    protected open val appZone: java.time.ZoneId get() = java.time.ZoneId.systemDefault()
 
     /** 對照表也每個測試從乾淨的開始。 */
     protected val accountPrefs by lazy {
@@ -74,17 +78,66 @@ abstract class AccountSwitchTestBase {
     /** 雲端收到的每一筆請求都留下「哪一個帳號的連線、帶誰的 token」。 */
     protected data class Received(val workspaceId: String, val token: String?, val clientMutationId: String)
 
+    /** 雲端收到的每一段錄音：帶著誰的身分、哪一場的第幾段。 */
+    protected data class Upload(val workspaceId: String, val token: String?, val recordingId: String, val index: Int)
+
     protected inner class RecordingCloud(
         val workspaceId: String,
         private val tokens: TokenProvider,
         val reference: ReferenceCloud = ReferenceCloud(),
         val received: MutableList<Received> = mutableListOf(),
+        val uploads: MutableList<Upload> = mutableListOf(),
+        val drafts: MutableList<Received> = mutableListOf(),
     ) : CloudApi by reference {
         /** 雲端真的套用了變更的 id（待查、信稿、待辦都算）；同一個 id 兩次就是套用兩次。 */
         val applied: List<String> get() = reference.appliedIds
 
         /** 回應還沒回來的閘門：測試用它把「已送出、還沒回來」的空檔拉長。 */
         var gate: kotlinx.coroutines.CompletableDeferred<Unit>? = null
+
+        /** 整理草稿的閘門：甲的在路上，換成乙之後才回來（這一段是「回來才貼通知」的關鍵）。 */
+        var draftGate: kotlinx.coroutines.CompletableDeferred<Unit>? = null
+
+        override suspend fun uploadSegment(
+            recordingId: String,
+            index: Int,
+            audio: ByteArray,
+            startMs: Long,
+            endMs: Long,
+            localDigest: String,
+            rememberedTermsHeader: String,
+        ): com.toptomcruise.missy.v2.SegmentUploadResponse {
+            val token = tokenOrFail()
+            uploads += Upload(workspaceId, token, recordingId, index)
+            return reference.uploadSegment(recordingId, index, audio, startMs, endMs, localDigest, rememberedTermsHeader)
+        }
+
+        override suspend fun createDraft(
+            recordingId: String,
+            brandId: String,
+            transcript: List<com.toptomcruise.missy.v2.TranscriptSegment>,
+            startedAtMs: Long,
+            timezone: String,
+            durationMs: Long,
+            segmentCount: Int,
+            missingRanges: List<com.toptomcruise.missy.v2.TimeRange>,
+        ): com.toptomcruise.missy.v2.Draft {
+            val token = tokenOrFail()
+            drafts += Received(workspaceId, token, recordingId)
+            draftGate?.await()
+            return reference.createDraft(
+                recordingId, brandId, transcript, startedAtMs, timezone, durationMs, segmentCount, missingRanges,
+            )
+        }
+
+        /** 跟真的 ApiClient 一樣：拿不到這一組的 token 就沒送出，拿到別人的才會出門再 401。 */
+        private fun tokenOrFail(): String {
+            if (offline) throw ApiException(ApiException.CODE_NETWORK, 0, "連不上")
+            val token = tokens.sessionToken()
+                ?: throw ApiException(ApiException.CODE_UNAUTHORIZED, 401, "目前不是這個帳號")
+            if (token != "token_$workspaceId") throw ApiException(ApiException.CODE_UNAUTHORIZED, 401, "unauthorized")
+            return token
+        }
 
         /**
          * 跟真的 ApiClient 同一個邊界：拿不到這一組的 token 就根本沒送出去；
@@ -100,6 +153,15 @@ abstract class AccountSwitchTestBase {
             }
             gate?.await()
             return reference.sendMutation(mutation)
+        }
+
+        /** 等到雲端真的開始整理這一場（已在路上）。 */
+        fun awaitDraftRequest(recordingId: String) {
+            repeat(400) {
+                if (drafts.any { it.clientMutationId == recordingId }) return
+                Thread.sleep(5)
+            }
+            error("雲端沒有開始整理 $recordingId")
         }
 
         /** 等到雲端真的收到這一筆（已在路上）。 */
@@ -152,13 +214,21 @@ abstract class AccountSwitchTestBase {
         // 但雲端收到的紀錄與伺服器端事實沿用，所以「換帳號後誰送了什麼」看得到全部。
         apiFor = { workspaceId, tokens ->
             val previous = clouds[workspaceId]
-            RecordingCloud(workspaceId, tokens, previous?.reference ?: referenceFor(workspaceId), previous?.received ?: mutableListOf())
-                .also { clouds[workspaceId] = it }
+            RecordingCloud(
+                workspaceId = workspaceId,
+                tokens = tokens,
+                reference = previous?.reference ?: referenceFor(workspaceId),
+                received = previous?.received ?: mutableListOf(),
+                uploads = previous?.uploads ?: mutableListOf(),
+                drafts = previous?.drafts ?: mutableListOf(),
+            ).also { clouds[workspaceId] = it }
         },
-        openDatabase = ::openDatabase,
+        openDatabase = ::openedDatabase,
         accountFiles = AccountDatabases(accountPrefs, databaseDir, ::legacyWorkspaceOf),
         scheduleFlush = { delayMs -> flushRequests += delayMs },
         googleToken = { _, idToken -> idToken },
+        clock = appClock,
+        zone = { appZone },
     )
 
     /**
@@ -177,10 +247,28 @@ abstract class AccountSwitchTestBase {
     )
 
     /** 測試跑完把自己開的暫存資料夾刪掉，不在系統暫存區留下一批 `missy-*`。 */
+    /**
+     * 每個測試重新初始化一次官方的測試 WorkManager：真的佇列、真的 WorkDatabase，
+     * 內部工作都在呼叫執行緒上跑完，查詢不會卡在背景執行緒；工作本身要測試自己叫才會跑。
+     */
+    @org.junit.Before
+    fun startWorkManager() {
+        androidx.work.testing.WorkManagerTestInitHelper.initializeTestWorkManager(
+            context,
+            androidx.work.Configuration.Builder()
+                .setExecutor(androidx.work.testing.SynchronousExecutor())
+                .setTaskExecutor(androidx.work.testing.SynchronousExecutor())
+                .build(),
+        )
+    }
+
+    @org.junit.Before
+    fun allowNotificationsBeforeEachTest() = allowNotifications()
+
     @org.junit.After
     fun removeTemporaryDatabases() {
         offline = false
-        // 先停掉背景協程（還開著資料庫的就是它們），再關連線、刪資料夾；刪不掉就紅。
+        // 先停掉背景協程（還開著資料庫的就是它們），再關連線、盡量刪掉資料夾。
         stopRunningApp()
         // JdbcSqliteDriver 的連線是每個執行緒一條，close() 只關呼叫它的那一條：
         // 背景協程用過的連線要從背景執行緒關，才不會留著鎖住檔案。
@@ -191,9 +279,10 @@ abstract class AccountSwitchTestBase {
     }
 
     /** 測試自己要先做一份「舊版那一個檔」時也走同一個入口，才不會重複建表。 */
-    protected fun database(name: String): MissyDatabase = openDatabase(name)
+    protected fun database(name: String): MissyDatabase = openedDatabase(name).database
 
-    private fun openDatabase(name: String): MissyDatabase {
+    /** 連線由這個測試統一關（[removeTemporaryDatabases]），所以這裡的 close 是空的。 */
+    protected fun openedDatabase(name: String): OpenedDatabase {
         // Robolectric 的 sandbox classloader 不一定會觸發 JDBC ServiceLoader；背景執行緒開檔前明確載入一次。
         Class.forName("org.sqlite.JDBC")
         val file = java.io.File(databaseDir, name)
@@ -203,7 +292,7 @@ abstract class AccountSwitchTestBase {
         val driver = JdbcSqliteDriver("jdbc:sqlite:${file.absolutePath}?busy_timeout=10000", properties)
         openDrivers += driver
         if (created.add(name)) MissyDatabase.Schema.create(driver).value
-        return MissyDatabase(driver)
+        return OpenedDatabase(MissyDatabase(driver)) {}
     }
 
     /** 走真的登入路徑（AuthRepository → session → Accounts 換組），再等新的一組接上。 */
@@ -265,6 +354,106 @@ abstract class AccountSwitchTestBase {
         }
         throw last ?: IllegalStateException("retryBusy 沒有結果")
     }
+
+    // ---------------------------------------------------------------- 系統那一側（真的通知、鬧鐘、WorkManager）
+
+    protected val notificationManager: android.app.NotificationManager
+        get() = context.getSystemService(android.content.Context.NOTIFICATION_SERVICE) as android.app.NotificationManager
+
+    /** 通知列上現在有哪幾則；換帳號之後只看得到目前帳號的。 */
+    protected fun posted(): List<android.app.Notification> =
+        org.robolectric.Shadows.shadowOf(notificationManager).allNotifications
+
+    /** 系統裡排著的鬧鐘（整支手機的提醒只有一個）。 */
+    protected fun alarms(): List<org.robolectric.shadows.ShadowAlarmManager.ScheduledAlarm> =
+        org.robolectric.Shadows.shadowOf(context.getSystemService(android.app.AlarmManager::class.java)).scheduledAlarms
+
+    /** 貼出的是誰的通知：草稿通知帶 draft_id，到期提醒帶 todo_id。 */
+    protected fun android.app.Notification.notificationOwners(): List<String> =
+        listOfNotNull(
+            org.robolectric.Shadows.shadowOf(contentIntent).savedIntent?.getStringExtra(
+                com.toptomcruise.missy.v2.data.platform.DraftNotifier.EXTRA_DRAFT_ID,
+            ),
+            org.robolectric.Shadows.shadowOf(contentIntent).savedIntent?.getStringExtra(
+                com.toptomcruise.missy.v2.data.platform.ReminderNotifier.EXTRA_TODO_ID,
+            ),
+        )
+
+    protected fun allowNotifications() {
+        org.robolectric.Shadows.shadowOf(context).grantPermissions(android.Manifest.permission.POST_NOTIFICATIONS)
+    }
+
+    /**
+     * 一場結束了、還沒傳完的錄音：每個段各一列，音檔寫在測試資料夾裡。
+     * 已轉好的段留一行逐字稿，整理草稿時才有內容；沒傳完的段留在 LOCAL。
+     */
+    protected fun AccountData.seedRecording(
+        recordingId: String,
+        localSegments: List<Int>,
+        transcribedSegments: List<Int> = emptyList(),
+        startedAtMs: Long = clock.nowMs() - 600_000,
+    ) {
+        val dir = java.io.File(databaseDir, "recordings/$recordingId").apply { mkdirs() }
+        val started = startedAtMs
+        vault.saveSession(
+            com.toptomcruise.missy.v2.data.db.Recording_session(
+                recording_id = recordingId,
+                workspace_id = workspaceId,
+                device_id = "device_test",
+                meeting_id = "",
+                brand_id = "brand_1",
+                started_at = started,
+                ended_at = clock.nowMs(),
+                duration_ms = 600_000,
+                segment_count = (localSegments + transcribedSegments).size.toLong(),
+                consent_version = 3,
+                audio_expires_at = com.toptomcruise.missy.v2.data.domain.Retention.audioExpiresAt(started),
+                transcript_expires_at = com.toptomcruise.missy.v2.data.domain.Retention.transcriptExpiresAt(started),
+                interrupted_at = null,
+            ),
+        )
+        for ((index, state) in localSegments.map { it to com.toptomcruise.missy.v2.data.upload.ProcessingCoordinator.PHASE_LOCAL } +
+            transcribedSegments.map { it to com.toptomcruise.missy.v2.data.upload.ProcessingCoordinator.PHASE_TRANSCRIBED }) {
+            val file = java.io.File(dir, "%05d.wav".format(index)).apply { writeBytes(ByteArray(16)) }
+            vault.saveSegment(
+                com.toptomcruise.missy.v2.data.db.Recording_segment(
+                    recording_id = recordingId,
+                    idx = index.toLong(),
+                    start_ms = index * 60_000L,
+                    end_ms = index * 60_000L + 60_000L,
+                    file_path = file.absolutePath,
+                    local_digest = "sha256:$recordingId:$index",
+                    state = state,
+                    attempts = 0,
+                    failure = null,
+                    transcribed_at = null,
+                    audio_removed = 0,
+                ),
+            )
+            if (state == com.toptomcruise.missy.v2.data.upload.ProcessingCoordinator.PHASE_TRANSCRIBED) {
+                vault.appendTranscriptLine(recordingId, index, index, "講者 1", index * 60_000L, index * 60_000L + 1_200, "第 $index 段先在這裡")
+            }
+        }
+    }
+
+    /** 這一段的音檔路徑（清理測試要看它有沒有被刪掉）。 */
+    protected fun AccountData.audioFileOf(recordingId: String, index: Int): java.io.File =
+        java.io.File(vault.segment(recordingId, index)!!.file_path)
+
+    /** 等背景佇列出現這一場的處理工作（換回來之後自己接著傳）。 */
+    protected fun awaitQueuedProcessing(recordingId: String) {
+        repeat(400) {
+            if (queuedProcessing(recordingId).isNotEmpty()) return
+            Thread.sleep(5)
+        }
+        error("沒有排進 $recordingId 的處理工作")
+    }
+
+    /** 目前帳號的那一組排著的處理工作（真的 WorkManager 佇列）。 */
+    protected fun queuedProcessing(recordingId: String): List<androidx.work.WorkInfo> =
+        androidx.work.WorkManager.getInstance(context)
+            .getWorkInfosForUniqueWork(com.toptomcruise.missy.v2.data.upload.ProcessingScheduler.workName(recordingId))
+            .get(10, java.util.concurrent.TimeUnit.SECONDS)
 
     protected fun assertOnlyOwnIdentity(account: AccountData) {
         val foreign = account.received().filter { it.token != "token_${account.workspaceId}" }

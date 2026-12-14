@@ -129,6 +129,8 @@ dependencies {
     testImplementation(libs.robolectric)
     testImplementation(libs.androidx.test.core)
     testImplementation(libs.androidx.test.junit)
+    // 測試裡的 WorkManager 要用官方初始化（SynchronousExecutor）：真的佇列，但不靠背景執行緒。
+    testImplementation(libs.work.testing)
     testImplementation(platform(libs.compose.bom))
     testImplementation(libs.compose.ui.test.junit4)
     testRuntimeOnly(libs.junit.platform.launcher)

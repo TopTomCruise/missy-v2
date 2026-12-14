@@ -47,7 +47,7 @@ internal val WORKSPACE_TABLES = listOf("recording_session", "draft", "brand_fact
  */
 class AccountDatabases(
     private val prefs: SharedPreferences,
-    databaseDir: File,
+    private val databaseDir: File,
     private val readLegacyWorkspace: (File) -> String?,
 ) {
     private val legacy = File(databaseDir, LEGACY_FILE)
@@ -105,6 +105,17 @@ class AccountDatabases(
             ?.key
             ?.takeIf { it.startsWith(PREFIX) }
             ?.removePrefix(PREFIX)
+    }
+
+    /**
+     * 這支手機上的每一個資料庫檔（含沒有主人與還不知道主人的舊檔）；只列檔名，不開檔。
+     * 清理走這一份，跟現在誰登入無關。
+     */
+    @Synchronized
+    fun allFiles(): List<String> {
+        val named = prefs.all.entries.filter { it.key.startsWith(PREFIX) }.map { it.value as String }
+        val legacyPresent = if (legacy.isFile) listOf(LEGACY_FILE) else emptyList()
+        return (named + legacyPresent).distinct().filter { File(databaseDir, it).isFile }
     }
 
     private fun legacyState(): LegacyState {

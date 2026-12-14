@@ -7,6 +7,7 @@ import com.toptomcruise.missy.v2.BuildConfig
 import com.toptomcruise.missy.v2.data.account.AccountDatabases
 import com.toptomcruise.missy.v2.data.account.AccountEnvironment
 import com.toptomcruise.missy.v2.data.account.Accounts
+import com.toptomcruise.missy.v2.data.account.OpenedDatabase
 import com.toptomcruise.missy.v2.data.account.legacyWorkspaceOf
 import com.toptomcruise.missy.v2.data.auth.AuthRepository
 import com.toptomcruise.missy.v2.data.auth.GoogleSignIn
@@ -19,6 +20,7 @@ import com.toptomcruise.missy.v2.data.net.CloudApi
 import com.toptomcruise.missy.v2.data.net.DeviceIdProvider
 import com.toptomcruise.missy.v2.data.net.TokenProvider
 import com.toptomcruise.missy.v2.data.platform.Connectivity
+import com.toptomcruise.missy.v2.data.platform.DeviceSurfaces
 import com.toptomcruise.missy.v2.data.platform.DraftNotifier
 import com.toptomcruise.missy.v2.data.platform.ReminderNotifier
 import com.toptomcruise.missy.v2.data.recording.RecorderState
@@ -35,7 +37,7 @@ import java.time.ZoneId
  * 通知與鬧鐘），一個帳號一組的在 [Accounts] 裡，依 session 整組換掉。
  * Workers 與 Service 都從 Application 拿同一個 container，所以永遠看到同一個目前帳號。
  *
- * 建構子的預設值就是正式路徑；只有測試會換掉 session、雲端與資料庫驅動這三個 Android 邊界。
+ * 建構子的預設值就是正式路徑；只有測試會換掉 session、雲端、資料庫驅動、時鐘與時區。
  */
 class AppContainer(
     context: Context,
@@ -48,15 +50,17 @@ class AppContainer(
     apiFor: (workspaceId: String, tokens: TokenProvider) -> CloudApi = { _, tokens ->
         ApiClient(BuildConfig.CLOUD_BASE_URL, tokens, DeviceIdProvider { session.deviceId() })
     },
-    openDatabase: (fileName: String) -> MissyDatabase = { name ->
-        MissyDatabase(AndroidSqliteDriver(MissyDatabase.Schema, context.applicationContext, name))
+    openDatabase: (fileName: String) -> OpenedDatabase = { name ->
+        val driver = AndroidSqliteDriver(MissyDatabase.Schema, context.applicationContext, name)
+        OpenedDatabase(MissyDatabase(driver)) { driver.close() }
     },
     private val accountFiles: AccountDatabases? = null,
     scheduleFlush: (delayMs: Long) -> Unit = { delayMs -> MutationScheduler.schedule(context.applicationContext, delayMs) },
     googleToken: suspend (Activity, String) -> String = { activity, clientId -> GoogleSignIn().idToken(activity, clientId) },
+    val clock: Clock = Clock.System,
+    private val zone: () -> ZoneId = { ZoneId.systemDefault() },
 ) {
     val appContext: Context = context.applicationContext
-    val clock: Clock = Clock.System
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
     private val session: SessionAccess = session
@@ -64,6 +68,9 @@ class AppContainer(
     val notifier: DraftNotifier = DraftNotifier(appContext)
     val reminderNotifier: ReminderNotifier = ReminderNotifier(appContext)
     val reminderAlarms: ReminderAlarms = ReminderAlarms(appContext)
+
+    /** 通知列與鬧鐘的唯一入口：只有目前帳號那一組能動。 */
+    private val surfaces = DeviceSurfaces(notifier, reminderNotifier, reminderAlarms)
 
     private val files: AccountDatabases = accountFiles ?: AccountDatabases(
         prefs = appContext.getSharedPreferences("missy_accounts", Context.MODE_PRIVATE),
@@ -76,10 +83,15 @@ class AppContainer(
         env = AccountEnvironment(
             context = appContext,
             clock = clock,
+            zone = zone,
             session = session,
             connectivity = connectivity,
             scope = scope,
-            onDraftReady = { draftId, recordingId -> notifier.notifyDraftReady(draftId, recordingId) },
+            surfaces = surfaces,
+            onDraftReady = { workspaceId, draftId, recordingId ->
+                // 甲在乙登入後才處理好：只留在甲的資料，不跳通知；甲登回來在首頁看到那張卡。
+                surfaces.onlyFor(workspaceId) { notifier.notifyDraftReady(draftId, recordingId) }
+            },
             scheduleFlush = scheduleFlush,
             openDatabase = openDatabase,
             api = apiFor,
@@ -89,7 +101,7 @@ class AppContainer(
                     notifier = reminderNotifier,
                     alarms = reminderAlarms,
                     clock = clock,
-                    zone = { ZoneId.systemDefault() },
+                    zone = zone,
                     notificationsAllowed = { notificationsAllowed() },
                 )
             },
