@@ -15,7 +15,13 @@ import com.toptomcruise.missy.v2.LetterChannel
 import com.toptomcruise.missy.v2.Letter
 import com.toptomcruise.missy.v2.LetterEdit
 import com.toptomcruise.missy.v2.LetterField
+import com.toptomcruise.missy.v2.PendingAnswer
 import com.toptomcruise.missy.v2.PendingAnswerKind
+import com.toptomcruise.missy.v2.brandFact
+import com.toptomcruise.missy.v2.localSourceRef
+import com.toptomcruise.missy.v2.mutationRef
+import com.toptomcruise.missy.v2.summary
+import com.toptomcruise.missy.v2.summaryPoint
 import com.toptomcruise.missy.v2.PendingStatus
 import com.toptomcruise.missy.v2.Receipt
 import com.toptomcruise.missy.v2.TodoActionKind
@@ -483,6 +489,234 @@ class MutationQueueTest {
             reopenedDriver.close()
             file.delete()
         }
+    }
+
+    // ---------------------------------------------------------------- 第六次審查：待查卡（問題、狀態、版號、答案一起換）
+
+    /** 雲端待查快照：只有 ANSWERED 才有事實；事實等於可確認原句時畫面顯示「你確認這句沒問題」。 */
+    private fun pendingSnapshot(
+        answer: String?,
+        revision: Long,
+        status: PendingStatus = PendingStatus.PENDING_STATUS_ANSWERED,
+        statement: String = "總部核准",
+    ): Draft = Draft.newBuilder()
+        .setWorkspaceId("ws_test")
+        .setDraftId(DRAFT_ID)
+        .setRecordingId("rec_test")
+        .setRevision(1)
+        .addPending(
+            pendingQuestion {
+                workspaceId = "ws_test"
+                pendingId = PENDING_ID
+                draftId = DRAFT_ID
+                reason = "沒有提到是誰"
+                this.status = status
+                this.revision = revision
+                questionKey = "budget_owner"
+                confirmable = true
+            },
+        )
+        .setSummary(
+            summary {
+                points.add(
+                    summaryPoint {
+                        pendingId = PENDING_ID
+                        text = statement
+                        sourceRef = localSourceRef { recordingId = "rec_test" }
+                    },
+                )
+            },
+        )
+        .apply {
+            if (answer != null) {
+                addBrandFacts(
+                    brandFact {
+                        workspaceId = "ws_test"
+                        brandFactId = "bf_1"
+                        pendingId = PENDING_ID
+                        text = answer
+                    },
+                )
+            }
+        }
+        .build()
+
+    private fun display() = vault.pendingRow(PENDING_ID)!!.local_answer
+    private fun pendingRevision() = vault.pendingRow(PENDING_ID)!!.revision
+
+    @Test
+    fun `按確認無誤後回應遺失重送再補拉，畫面仍是你確認這句沒問題`() = runBlocking {
+        val snap = pendingSnapshot(answer = "總部核准", revision = 2)
+        vault.saveDraft(snap)
+        assertEquals("", display(), "第一次寫入就要分辨「確認」與「你補的」")
+        api.draft = snap
+        editor.refresh(DRAFT_ID)
+        assertEquals("", display(), "同一份快照再補拉一次仍是確認")
+
+        api.revision = 2
+        editor.confirmPending(PENDING_ID)
+        assertEquals("", display())
+        assertEquals(1, strictSender().flush().sent)
+        assertEquals("", display())
+        api.draft = snap.toBuilder().setPending(0, snap.getPending(0).toBuilder().setRevision(3)).build()
+        editor.refresh(DRAFT_ID)
+        assertEquals("", display(), "送達後補拉不可變成「你補的：總部核准」")
+    }
+
+    @Test
+    fun `新答案送達後較早的舊快照才到，畫面保留新答案與新版本`() = runBlocking {
+        val old = pendingSnapshot(answer = "A", revision = 2)
+        vault.saveDraft(old)
+        api.revision = 2
+        editor.answerPending(PENDING_ID, PendingAnswerKind.PENDING_ANSWER_KIND_TEXT, "B")
+        assertEquals(1, strictSender().flush().sent)
+        assertEquals("B", display())
+        assertEquals(3L, pendingRevision())
+        api.draft = old
+        editor.refresh(DRAFT_ID)
+        assertEquals("B", display(), "舊快照不可蓋掉較新的本機答案")
+        assertEquals(3L, pendingRevision())
+    }
+
+    @Test
+    fun `確認原句待送時補拉舊答案，空字仍是空字`() = runBlocking {
+        val old = pendingSnapshot(answer = "A", revision = 2)
+        vault.saveDraft(old)
+        api.revision = 2
+        api.draft = old
+        editor.confirmPending(PENDING_ID)
+        assertEquals("", display())
+        editor.refresh(DRAFT_ID)
+        assertEquals("", display(), "忙碌中要用本機整張卡，不能拿雲端的舊答案")
+        assertEquals(1, strictSender().flush().sent)
+        assertEquals(3L, pendingRevision())
+        assertEquals("", display(), "送達後確認原句仍是空的（你確認這句沒問題）")
+    }
+
+    @Test
+    fun `沒談到補拉後改這筆不會預填舊答案`() = runBlocking {
+        val old = pendingSnapshot(answer = "A", revision = 2)
+        vault.saveDraft(old)
+        api.revision = 2
+        editor.answerPending(PENDING_ID, PendingAnswerKind.PENDING_ANSWER_KIND_NOT_DISCUSSED, "")
+        assertEquals(1, strictSender().flush().sent)
+        val none = old.toBuilder()
+            .setPending(
+                0,
+                old.getPending(0).toBuilder()
+                    .setStatus(PendingStatus.PENDING_STATUS_NOT_DISCUSSED)
+                    .setRevision(3),
+            )
+            .build()
+        api.draft = none
+        editor.refresh(DRAFT_ID)
+        assertEquals(PendingStatus.PENDING_STATUS_NOT_DISCUSSED, pendingStatus())
+        assertEquals("", display(), "沒談到不可回填上一次的事實")
+    }
+
+    @Test
+    fun `被拒絕的答案離線放棄後，馬上回到上一句已送達的答案`() = runBlocking {
+        val old = pendingSnapshot(answer = "A", revision = 2)
+        vault.saveDraft(old)
+        api.revision = 2
+        editor.answerPending(PENDING_ID, PendingAnswerKind.PENDING_ANSWER_KIND_TEXT, "A")
+        assertEquals(1, strictSender().flush().sent)
+        assertEquals(3L, pendingRevision())
+
+        val id = editor.answerPending(PENDING_ID, PendingAnswerKind.PENDING_ANSWER_KIND_TEXT, "B")!!
+        val reject = object : CloudApi by api {
+            override suspend fun sendMutation(mutation: PendingMutation): Receipt =
+                throw com.toptomcruise.missy.v2.data.net.ApiException("bad_request", 400, "rejected")
+        }
+        MutationSender(vault, reject, clock, editor::applyReceipt, editor::onMutationRejected).flush()
+        assertEquals("B", display())
+
+        assertEquals(DRAFT_ID, editor.discard(id))
+        assertEquals("A", display(), "離線放棄要馬上回到 A，不能留著被拒的 B")
+        api.draft = null
+        assertFalse(editor.refreshIfNeeded(DRAFT_ID))
+        assertEquals("A", display())
+    }
+
+    @Test
+    fun `復原不用再問時先補拉過舊快照，打過的字仍回來`() = runBlocking {
+        val old = pendingSnapshot(answer = "A", revision = 2)
+        vault.saveDraft(old)
+        api.revision = 2
+        editor.answerPending(PENDING_ID, PendingAnswerKind.PENDING_ANSWER_KIND_TEXT, "A")
+        assertEquals(1, strictSender().flush().sent)
+        val id = editor.answerPending(PENDING_ID, PendingAnswerKind.PENDING_ANSWER_KIND_NEVER_ASK_AGAIN, "")!!
+        api.draft = old
+        editor.refresh(DRAFT_ID)
+        assertTrue(editor.undo(id))
+        assertEquals("A", display())
+    }
+
+    @Test
+    fun `確認後接不用再問，補拉再復原仍是確認的空字`() = runBlocking {
+        val old = pendingSnapshot(answer = "A", revision = 2)
+        vault.saveDraft(old)
+        api.draft = old
+        editor.confirmPending(PENDING_ID)
+        val id = editor.answerPending(PENDING_ID, PendingAnswerKind.PENDING_ANSWER_KIND_NEVER_ASK_AGAIN, "")!!
+        editor.refresh(DRAFT_ID)
+        assertTrue(editor.undo(id))
+        assertEquals(1, vault.mutations().size)
+        assertEquals(PendingStatus.PENDING_STATUS_ANSWERED, pendingStatus())
+        assertEquals("", display())
+    }
+
+    @Test
+    fun `衝突後重試保留自己的答案，補拉後照新版本送出`() = runBlocking {
+        vault.saveDraft(pendingSnapshot(answer = "A", revision = 2))
+        api.revision = 3
+        api.draft = pendingSnapshot(answer = "C", revision = 3)
+        val id = editor.answerPending(PENDING_ID, PendingAnswerKind.PENDING_ANSWER_KIND_TEXT, "B")!!
+        assertEquals(0, strictSender().flush().sent)
+        assertEquals(id, stopped())
+        assertEquals("B", display())
+
+        assertNotNull(editor.retry(id))
+        assertEquals("B", display(), "補拉後要留下自己的 B，不是別處的 C")
+        api.draft = pendingSnapshot(answer = "B", revision = 4)
+        assertEquals(1, strictSender().flush().sent)
+        assertEquals(4L, pendingRevision())
+        assertEquals("B", display())
+    }
+
+    @Test
+    fun `舊格式的佇列列讀得出答案，照本機草稿的規則`() {
+        vault.saveDraft(pendingSnapshot(answer = "A", revision = 2))
+        val body = PendingAnswer.newBuilder()
+            .setMutation(
+                mutationRef {
+                    workspaceId = "ws_test"
+                    clientMutationId = "cm_legacy"
+                    entityId = PENDING_ID
+                    baseRevision = 0
+                },
+            )
+            .setPendingId(PENDING_ID)
+            .setKind(PendingAnswerKind.PENDING_ANSWER_KIND_NEVER_ASK_AGAIN)
+            .build()
+        vault.insertMutation(
+            PendingMutation(
+                clientMutationId = "cm_legacy",
+                entityId = PENDING_ID,
+                kind = MutationKind.PENDING_ANSWER,
+                field = "status",
+                baseRevision = 0,
+                bodyJson = ProtoJson.write(body),
+                notBefore = clock.nowMs() + 4_000,
+                status = MutationStatus.PENDING,
+                attempts = 0,
+                lastError = null,
+                preImageJson = ProtoJson.write(vault.pendingCard(PENDING_ID)!!.question),
+                createdAt = clock.nowMs(),
+            ),
+        )
+        assertTrue(editor.undo("cm_legacy"))
+        assertEquals("A", display(), "舊格式要能讀，答案照本機草稿的事實規則取")
     }
 
     // ---------------------------------------------------------------- 第四次審查的紅燈（review-20d）

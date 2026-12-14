@@ -1,7 +1,11 @@
 package com.toptomcruise.missy.v2.data
 
 import app.cash.sqldelight.driver.jdbc.sqlite.JdbcSqliteDriver
+import com.toptomcruise.missy.v2.BrandFact
 import com.toptomcruise.missy.v2.Draft
+import com.toptomcruise.missy.v2.PendingAnswer
+import com.toptomcruise.missy.v2.PendingAnswerKind
+import com.toptomcruise.missy.v2.PendingStatus
 import com.toptomcruise.missy.v2.LetterEdit
 import com.toptomcruise.missy.v2.LetterField
 import com.toptomcruise.missy.v2.Receipt
@@ -157,6 +161,7 @@ class FakeCloudApi : CloudApi {
         calls.incrementAndGet()
         if (receipt.status == com.toptomcruise.missy.v2.ReceiptStatus.RECEIPT_STATUS_APPLIED) {
             applyToDraft(mutation)
+            applyPendingToDraft(mutation)
             // 真的雲端補拉會拿到剛套用的那一版；假雲端把內容套進草稿，補拉才不會把使用者剛送出的字蓋回去。
             draft = draft?.toBuilder()?.apply {
                 revision = this@FakeCloudApi.revision
@@ -212,6 +217,38 @@ class FakeCloudApi : CloudApi {
             }
         }.build()
         draft = current.toBuilder().setLetters(index, letter).build()
+    }
+
+    /** 待查也要照真雲端套用：狀態、事實一起換；沒談到／不用再問只改狀態，事實留著。 */
+    private fun applyPendingToDraft(mutation: PendingMutation) {
+        val current = draft ?: return
+        if (mutation.kind != MutationKind.PENDING_ANSWER) return
+        val index = current.pendingList.indexOfFirst { it.pendingId == mutation.entityId }
+        if (index < 0) return
+        val answer = PendingAnswer.newBuilder().also { ProtoJson.parseInto(mutation.bodyJson, it) }.build()
+        val status = when (answer.kind) {
+            PendingAnswerKind.PENDING_ANSWER_KIND_CONFIRM,
+            PendingAnswerKind.PENDING_ANSWER_KIND_TEXT,
+            -> PendingStatus.PENDING_STATUS_ANSWERED
+            PendingAnswerKind.PENDING_ANSWER_KIND_NOT_DISCUSSED -> PendingStatus.PENDING_STATUS_NOT_DISCUSSED
+            PendingAnswerKind.PENDING_ANSWER_KIND_NEVER_ASK_AGAIN -> PendingStatus.PENDING_STATUS_NEVER_ASK_AGAIN
+            else -> return
+        }
+        val next = current.toBuilder()
+            .setPending(index, current.getPending(index).toBuilder().setStatus(status).build())
+        if (status == PendingStatus.PENDING_STATUS_ANSWERED) {
+            val facts = next.brandFactsList.toMutableList()
+            val factIndex = facts.indexOfFirst { it.pendingId == mutation.entityId }
+            val fact = (if (factIndex >= 0) facts[factIndex] else BrandFact.newBuilder()
+                .setWorkspaceId("ws_test")
+                .setBrandFactId("fact_${mutation.entityId}")
+                .setPendingId(mutation.entityId)
+                .build()
+                ).toBuilder().setText(answer.text).build()
+            if (factIndex >= 0) facts[factIndex] = fact else facts += fact
+            next.clearBrandFacts().addAllBrandFacts(facts)
+        }
+        draft = next.build()
     }
 
     override suspend fun rewrite(letterId: String, field: String, paragraphIndex: Int, ask: RewriteAsk, askName: String): Suggestion =

@@ -2,7 +2,6 @@ package com.toptomcruise.missy.v2.data.draft
 
 import com.toptomcruise.missy.v2.Letter
 import com.toptomcruise.missy.v2.LetterAttachmentEdit
-import com.toptomcruise.missy.v2.PendingQuestion
 import com.toptomcruise.missy.v2.Receipt
 import com.toptomcruise.missy.v2.ReceiptStatus
 import com.toptomcruise.missy.v2.TodoCard
@@ -151,8 +150,7 @@ class MutationSender(
         when (oldest.kind) {
             MutationKind.TODO_ACTION -> TodoCard.newBuilder()
                 .also { ProtoJson.parseInto(oldest.preImageJson, it) }.build().revision
-            MutationKind.PENDING_ANSWER -> PendingQuestion.newBuilder()
-                .also { ProtoJson.parseInto(oldest.preImageJson, it) }.build().revision
+            MutationKind.PENDING_ANSWER -> PendingCard.questionOf(oldest.preImageJson)?.revision ?: return null
             else -> Letter.newBuilder()
                 .also { ProtoJson.parseInto(oldest.preImageJson, it) }.build().revision
         }

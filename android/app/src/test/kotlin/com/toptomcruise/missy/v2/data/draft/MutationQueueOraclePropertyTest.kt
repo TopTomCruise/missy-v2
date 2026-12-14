@@ -597,6 +597,8 @@ class MutationQueueOraclePropertyTest {
         }
 
         fun assertSettled(context: String) {
+            // 佇列空了但留著補拉記號時，App 開稿會先補拉；這裡照同一條路走，再比「清空後等於雲端」。
+            if (vault.mutations().isEmpty()) runBlocking { editor.refreshIfNeeded(DRAFT_ID) }
             if (vault.mutations().isNotEmpty()) return
             val letter = vault.letter(LETTER_ID)!!
             assertEquals(cloud.content(), cloud.contentOf(letter), "信稿內容與雲端不同：$context")
@@ -627,7 +629,7 @@ class MutationQueueOraclePropertyTest {
                     replyText = "12月${step}日",
                 )
                 6 -> editor.answerPending(PENDING_ID, PendingAnswerKind.PENDING_ANSWER_KIND_TEXT, "答案 $step")
-                7 -> editor.answerPending(PENDING_ID, PendingAnswerKind.PENDING_ANSWER_KIND_CONFIRM, "答案 $step")
+                7 -> editor.answerPending(PENDING_ID, PendingAnswerKind.PENDING_ANSWER_KIND_CONFIRM, "總部核准")
                 8 -> editor.answerPending(PENDING_ID, PendingAnswerKind.PENDING_ANSWER_KIND_NOT_DISCUSSED, "")
                 9 -> editor.answerPending(
                     PENDING_ID,
@@ -672,6 +674,37 @@ class MutationQueueOraclePropertyTest {
         assertNotStopped("收尾")
         assertSettled("收尾")
         assertTrue(vault.mutations().isEmpty(), "收尾後佇列仍非空：$ops")
+    }
+
+    @net.jqwik.api.Example
+    fun `確認原句後補拉，答案仍是空的（review 固定序列 7,12）`() {
+        `三種卡片交錯時，清空後等於雲端，沒有別處改動就不停住`(listOf(7, 12))
+    }
+
+    @net.jqwik.api.Example
+    fun `確認送達後補拉，答案仍是空的（review 固定序列 7,11,11,12）`() {
+        `三種卡片交錯時，清空後等於雲端，沒有別處改動就不停住`(listOf(7, 11, 11, 12))
+    }
+
+    @net.jqwik.api.Example
+    fun `改答再確認，舊答案不會回填（review 固定序列 6,11,7,12,11）`() {
+        `三種卡片交錯時，清空後等於雲端，沒有別處改動就不停住`(listOf(6, 11, 7, 12, 11))
+    }
+
+    @net.jqwik.api.Example
+    fun `較舊的快照在後面才到，較新的答案與版號都留著`() {
+        val clock = FixedClock()
+        val vault: Vault = testVault(clock)
+        val cloud = StrictCloud()
+        var counter = 0
+        val editor = DraftEditor(vault, cloud, clock, {}) { "cm_stale_${counter++}" }
+        vault.saveDraft(cloud.draft())
+        val old = cloud.draft()
+        editor.answerPending(PENDING_ID, PendingAnswerKind.PENDING_ANSWER_KIND_TEXT, "B")
+        cloud.nextDraft = old
+        runBlocking { editor.refresh(DRAFT_ID) }
+        assertEquals("B", vault.pendingRow(PENDING_ID)!!.local_answer, "舊快照不可蓋掉新答案")
+        assertEquals(1L, vault.pendingRow(PENDING_ID)!!.revision)
     }
 
     private fun assertQueue(vault: Vault, reference: Reference, context: String = "") {
@@ -754,6 +787,9 @@ class MutationQueueOraclePropertyTest {
         var todoSnoozedUntil: Long? = null
         var pendingRevision = 1L
         var pendingStatus = PendingStatus.PENDING_STATUS_OPEN
+        var fact = ""
+        var typed = ""
+        var nextDraft: Draft? = null
         var subject = "original"
         var cc = emptyList<String>()
         var paragraphs = listOf("hello")
@@ -787,7 +823,7 @@ class MutationQueueOraclePropertyTest {
             val revision: Long,
         )
 
-        data class PendingContent(val status: PendingStatus, val revision: Long)
+        data class PendingContent(val status: PendingStatus, val revision: Long, val answer: String)
 
         fun todoContent(): TodoContent =
             TodoContent(todoState, todoDueState, todoDueSource, todoDueDate, todoSnoozedUntil, todoRevision)
@@ -801,10 +837,14 @@ class MutationQueueOraclePropertyTest {
             todo.revision,
         )
 
-        fun pendingContent(): PendingContent = PendingContent(pendingStatus, pendingRevision)
+        fun pendingContent(): PendingContent = PendingContent(
+            pendingStatus,
+            pendingRevision,
+            if (pendingStatus == PendingStatus.PENDING_STATUS_ANSWERED) typed else "",
+        )
 
         fun pendingContentOf(row: PendingRow): PendingContent =
-            PendingContent(PendingStatus.valueOf(row.status), row.revision)
+            PendingContent(PendingStatus.valueOf(row.status), row.revision, row.local_answer)
 
         init {
             versionContent[1] = content()
@@ -930,6 +970,13 @@ class MutationQueueOraclePropertyTest {
         private fun sendPendingAnswer(mutation: PendingMutation): Receipt {
             val answer = PendingAnswer.newBuilder().also { ProtoJson.parseInto(mutation.bodyJson, it) }.build()
             if (mutation.baseRevision != pendingRevision) return conflict(mutation, pendingRevision)
+            if (answer.kind == PendingAnswerKind.PENDING_ANSWER_KIND_TEXT ||
+                answer.kind == PendingAnswerKind.PENDING_ANSWER_KIND_CONFIRM
+            ) {
+                // 真的雲端存品牌事實；CONFIRM 的事實就是可確認原句，畫面顯示「你確認這句沒問題」。
+                fact = answer.text
+                typed = if (answer.kind == PendingAnswerKind.PENDING_ANSWER_KIND_TEXT) answer.text else ""
+            }
             pendingStatus = when (answer.kind) {
                 PendingAnswerKind.PENDING_ANSWER_KIND_CONFIRM,
                 PendingAnswerKind.PENDING_ANSWER_KIND_TEXT,
@@ -976,13 +1023,44 @@ class MutationQueueOraclePropertyTest {
             pendingRevision += 1
         }
 
-        override suspend fun getDraft(draftId: String): Draft = draft()
+        override suspend fun getDraft(draftId: String): Draft {
+            // 可以指定下一次補拉先回一份較舊的快照（別台裝置的回應比較慢）。
+            val queued = nextDraft
+            if (queued != null) {
+                nextDraft = null
+                return queued
+            }
+            return draft()
+        }
 
         fun draft(): Draft = Draft.newBuilder()
             .setWorkspaceId("ws_test")
             .setDraftId(DRAFT_ID)
             .setRecordingId("rec_test")
             .setRevision(1)
+            .setSummary(
+                com.toptomcruise.missy.v2.summary {
+                    points.add(
+                        com.toptomcruise.missy.v2.summaryPoint {
+                            pendingId = PENDING_ID
+                            text = "總部核准"
+                            sourceRef = com.toptomcruise.missy.v2.localSourceRef { recordingId = "rec_test" }
+                        },
+                    )
+                },
+            )
+            .apply {
+                if (fact.isNotEmpty()) {
+                    addBrandFacts(
+                        com.toptomcruise.missy.v2.BrandFact.newBuilder()
+                            .setWorkspaceId("ws_test")
+                            .setBrandFactId("fact_$PENDING_ID")
+                            .setBrandId("brand_test")
+                            .setPendingId(PENDING_ID)
+                            .setText(fact),
+                    )
+                }
+            }
             .addTodos(
                 todoCard {
                     workspaceId = "ws_test"
@@ -1013,7 +1091,7 @@ class MutationQueueOraclePropertyTest {
                     status = this@StrictCloud.pendingStatus
                     revision = this@StrictCloud.pendingRevision
                     questionKey = "budget_owner"
-                    confirmable = false
+                    confirmable = true
                 },
             )
             .addLetters(
