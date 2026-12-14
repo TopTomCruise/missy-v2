@@ -1,5 +1,6 @@
 package com.toptomcruise.missy.v2.data.state
 
+import com.toptomcruise.missy.v2.data.account.TestDatabaseDirs
 import android.app.Application
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -15,7 +16,7 @@ import com.toptomcruise.missy.v2.data.db.Recording_segment
 import com.toptomcruise.missy.v2.data.db.Recording_session
 import com.toptomcruise.missy.v2.data.auth.AuthRepository
 import com.toptomcruise.missy.v2.data.auth.SessionAccess
-import com.toptomcruise.missy.v2.data.auth.SessionIdentity
+import com.toptomcruise.missy.v2.data.auth.SessionPair
 import com.toptomcruise.missy.v2.data.draft.DraftEditor
 import com.toptomcruise.missy.v2.data.draft.MutationKind
 import com.toptomcruise.missy.v2.data.draft.MutationStatus
@@ -107,7 +108,7 @@ class MissyHomeStackTest {
             clientId = "client-id",
         )
         editor = DraftEditor(vault, api, clock, schedule = {})
-        val temp = java.nio.file.Files.createTempDirectory("missy-home-stack").toFile()
+        val temp = TestDatabaseDirs.newDir("home-stack-")
         repository = MissyRepository(
             vault = vault,
             editor = editor,
@@ -122,7 +123,8 @@ class MissyHomeStackTest {
             clock = clock,
             appContext = context,
             connectivity = FakeNetwork(),
-            sessionStore = FakeIdentity(),
+            workspaceId = "ws_test",
+            deviceId = { "device_test" },
             auth = auth,
             recovery = RecordingRecovery(temp, vault),
             scope = scope,
@@ -629,15 +631,17 @@ class MissyHomeStackTest {
         override fun isOnlineNow(): Boolean = state.value
     }
 
-    private class FakeIdentity : SessionIdentity {
-        override fun workspaceId(): String = "ws_test"
-        override fun deviceId(): String = "device_test"
-    }
-
     private class FakeSession : SessionAccess {
-        override fun token(): String? = "token"
-        override fun workspaceId(): String? = "ws_test"
-        override fun save(token: String, workspaceId: String?) = Unit
-        override fun clear() = Unit
+        var saved: SessionPair? = SessionPair(token = "token", workspaceId = "ws_test")
+
+        override fun session(): SessionPair? = saved
+        override fun deviceId(): String = "device_test"
+        override fun save(session: SessionPair) {
+            saved = session
+        }
+
+        override fun clear() {
+            saved = null
+        }
     }
 }

@@ -19,19 +19,16 @@ import org.junit.jupiter.api.Test
 /** Google 登入必須把雲端回傳的 workspaceId 一起存下來，否則 startRecording 會一直當成未登入。 */
 class GoogleAuthTest {
     private class FakeSession : SessionAccess {
-        var token: String? = null
-        var workspace: String? = null
+        var saved: SessionPair? = null
 
-        override fun token(): String? = token
-        override fun workspaceId(): String? = workspace
-        override fun save(token: String, workspaceId: String?) {
-            this.token = token
-            this.workspace = workspaceId
+        override fun session(): SessionPair? = saved
+        override fun deviceId(): String = "device_test"
+        override fun save(session: SessionPair) {
+            saved = session
         }
 
         override fun clear() {
-            token = null
-            workspace = null
+            saved = null
         }
     }
 
@@ -68,8 +65,8 @@ class GoogleAuthTest {
         val failure = auth.signInWithGoogle { "google-id-token" }
 
         assertNull(failure)
-        assertEquals("t", store.token)
-        assertEquals("ws_gabc", store.workspace)
+        assertEquals("t", store.saved?.token)
+        assertEquals("ws_gabc", store.saved?.workspaceId)
         assertEquals("ws_gabc", auth.state.value.workspaceId)
         assertTrue(auth.state.value.signedIn)
         // MissyRepository.startRecording 讀 auth.state.value.workspaceId；非 null 才不會回「先登入才能錄音」。
@@ -78,10 +75,8 @@ class GoogleAuthTest {
 
     @Test
     fun tokenWithoutWorkspaceIsNotTreatedAsSignedIn() {
-        val store = FakeSession().apply {
-            token = "old-token"
-            workspace = null
-        }
+        // 只有 token、沒有 workspace 的舊 session 不能算登入：startRecording 會沒有租戶可用。
+        val store = FakeSession().apply { saved = SessionPair(token = "old-token", workspaceId = "") }
         val auth = AuthRepository(
             api = FakeCloudApi(),
             session = store,
@@ -104,7 +99,7 @@ class GoogleAuthTest {
         )
 
         assertEquals(SignInFailure.Cancelled, auth.signInWithGoogle { throw GetCredentialCancellationException() })
-        assertNull(store.token)
+        assertNull(store.saved)
         assertFalse(auth.state.value.signedIn)
     }
 
@@ -137,7 +132,7 @@ class GoogleAuthTest {
             clientId = "client-id",
         )
         assertEquals(SignInFailure.Network, network.signInWithGoogle { throw ApiException.network(IOException("offline")) })
-        assertNull(store.token)
+        assertNull(store.saved)
 
         val other = AuthRepository(
             api = FakeCloudApi(),
@@ -146,7 +141,7 @@ class GoogleAuthTest {
             clientId = "client-id",
         )
         assertEquals(SignInFailure.Other, other.signInWithGoogle { throw IllegalStateException("boom") })
-        assertNull(store.token)
+        assertNull(store.saved)
         assertFalse(other.state.value.signedIn)
     }
 }

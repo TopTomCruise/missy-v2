@@ -15,7 +15,7 @@ import com.toptomcruise.missy.v2.data.platform.DraftNotifier
 import com.toptomcruise.missy.v2.data.platform.ReminderNotifier
 import com.toptomcruise.missy.v2.designsystem.MissyTheme
 import com.toptomcruise.missy.v2.ui.DraftTab
-import com.toptomcruise.missy.v2.ui.T1App
+import com.toptomcruise.missy.v2.ui.T1AccountHost
 import com.toptomcruise.missy.v2.ui.T1Presenter
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -42,7 +42,8 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         container = (application as MissyApp).container
-        presenter = T1Presenter(container.repository, container.auth, applicationContext, scope)
+        // 沒登入就沒有帳號那一組：畫面只顯示登入卡，presenter 不綁任何人的資料庫。
+        presenter = T1Presenter(container.account?.repository, container.auth, applicationContext, scope)
         presenter.requestMicrophone = { microphone.launch(Manifest.permission.RECORD_AUDIO) }
         presenter.requestGoogleSignIn = {
             scope.launch {
@@ -60,17 +61,14 @@ class MainActivity : ComponentActivity() {
         }
         setContent {
             MissyTheme {
-                T1App(
-                    presenter = presenter,
-                    onOpenSettings = {
-                        startActivity(
-                            Intent(
-                                Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-                                Uri.fromParts("package", packageName, null),
-                            ),
-                        )
-                    },
-                )
+                T1AccountHost(container.accounts, presenter) {
+                    startActivity(
+                        Intent(
+                            Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                            Uri.fromParts("package", packageName, null),
+                        ),
+                    )
+                }
             }
         }
         openDraftFromNotification(intent)
@@ -98,7 +96,7 @@ class MainActivity : ComponentActivity() {
         val todoId = notificationTodoId(intent) ?: return
         intent?.removeExtra(ReminderNotifier.EXTRA_TODO_ID)
         scope.launch {
-            val draftId = withContext(Dispatchers.IO) { container.vault.todoDraftId(todoId) } ?: return@launch
+            val draftId = withContext(Dispatchers.IO) { container.account?.vault?.todoDraftId(todoId) } ?: return@launch
             presenter.openDraftById(draftId, DraftTab.Todo)
         }
     }

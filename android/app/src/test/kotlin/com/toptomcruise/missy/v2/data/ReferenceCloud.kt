@@ -36,6 +36,12 @@ class ReferenceCloud(
 
     /** 一題一筆事實：pendingId → text。 */
     val facts = mutableMapOf<String, String>()
+
+    /**
+     * 雲端真的套用了哪些 clientMutationId（待查、信稿、待辦都算），同一個 id 套用兩次就出現兩次。
+     * 冪等回同一張回執的那一次不算套用。
+     */
+    val appliedIds = mutableListOf<String>()
     val attempts = mutableListOf<PendingMutation>()
 
     var pendingRevision = 1L
@@ -87,7 +93,9 @@ class ReferenceCloud(
         }
         // 只有待查回答與待辦回覆由這裡模擬；信稿沿用 FakeCloudApi 的版本語義。
         if (mutation.kind != com.toptomcruise.missy.v2.data.draft.MutationKind.PENDING_ANSWER) {
-            return fallback.sendMutation(mutation)
+            val applied = fallback.sendMutation(mutation)
+            if (applied.status == ReceiptStatus.RECEIPT_STATUS_APPLIED) appliedIds += mutation.clientMutationId
+            return applied
         }
         receipts[mutation.clientMutationId]?.let { return it }
         val answer = PendingAnswer.newBuilder().also { ProtoJson.parseInto(mutation.bodyJson, it) }.build()
@@ -110,6 +118,7 @@ class ReferenceCloud(
         }
         pendingStatus = fact
         pendingRevision += 1
+        appliedIds += mutation.clientMutationId
         val receipt = receipt(mutation, ReceiptStatus.RECEIPT_STATUS_APPLIED, pendingRevision)
         receipts[mutation.clientMutationId] = receipt
         if (loseNextResponse) {
@@ -147,6 +156,7 @@ class ReferenceCloud(
             else -> return fallback.sendMutation(mutation)
         }
         todoRevision += 1
+        appliedIds += mutation.clientMutationId
         val applied = receipt(mutation, ReceiptStatus.RECEIPT_STATUS_APPLIED, todoRevision)
         receipts[mutation.clientMutationId] = applied
         return applied

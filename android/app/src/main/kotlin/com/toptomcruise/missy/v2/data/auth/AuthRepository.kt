@@ -27,21 +27,9 @@ enum class SignInFailure {
     Network,
     Other,
     MissingClientId,
-}
 
-/** 測試用最小 session 介面；正式路徑由 SessionStore 實作（EncryptedSharedPreferences）。 */
-internal interface SessionAccess {
-    fun token(): String?
-    fun workspaceId(): String?
-    fun save(token: String, workspaceId: String?)
-    fun clear()
-}
-
-private class StoreSession(private val store: SessionStore) : SessionAccess {
-    override fun token(): String? = store.token()
-    override fun workspaceId(): String? = store.workspaceId()
-    override fun save(token: String, workspaceId: String?) = store.save(token, workspaceId)
-    override fun clear() = store.clear()
+    /** 錄音中不能換成另一個帳號：停在原帳號，先停止錄音。 */
+    RecordingActive,
 }
 
 class AuthRepository internal constructor(
@@ -52,10 +40,17 @@ class AuthRepository internal constructor(
 ) {
     constructor(api: ApiClient, store: SessionStore, google: GoogleSignIn) : this(
         api = api,
-        session = StoreSession(store),
+        session = store,
         googleToken = google::idToken,
         clientId = BuildConfig.GOOGLE_WEB_CLIENT_ID,
     )
+
+    /**
+     * 由「目前是哪一個帳號」的擁有者接上；沒接就沒有限制（單帳號測試與本機登入）。
+     * 回 false 代表這次不能換過去，session 原封不動：登入傳目標帳號，登出傳 null，
+     * 錄音中兩者都擋（先停止錄音，再換帳號）。
+     */
+    var canSwitchTo: (workspaceId: String?) -> Boolean = { true }
 
     private val _state = MutableStateFlow(current())
     val state: StateFlow<AuthState> = _state.asStateFlow()
@@ -91,7 +86,12 @@ class AuthRepository internal constructor(
             return classifySignInFailure(failure)
         }
         if (google.workspaceId.isBlank()) return SignInFailure.Other
-        session.save(google.token, google.workspaceId)
+        if (!canSwitchTo(google.workspaceId)) {
+            // 錄音中：停在原帳號，連 token 都不換，否則停止錄音後會用錯的身分寫回。
+            _state.value = current()
+            return SignInFailure.RecordingActive
+        }
+        session.save(SessionPair(token = google.token, workspaceId = google.workspaceId))
         _state.value = current()
         return null
     }
@@ -100,25 +100,32 @@ class AuthRepository internal constructor(
      * 只在 debug build 可用：正式站（ENV !== local）這條路由回 404。
      * workspace 必須是 ws_dev_ 開頭，避免誤用本機登入打正式資料。
      */
-    suspend fun signInDev(workspaceId: String) {
+    suspend fun signInDev(workspaceId: String): SignInFailure? {
         check(BuildConfig.DEBUG) { "dev 登入只在 debug build" }
+        if (!canSwitchTo(workspaceId)) return SignInFailure.RecordingActive
         val token = api.devSession(workspaceId)
-        session.save(token, workspaceId)
+        session.save(SessionPair(token = token, workspaceId = workspaceId))
         _state.value = current()
+        return null
     }
 
-    fun signOut() {
+    /** 錄音中不能登出；擋下來時 session 原封不動，回 [SignInFailure.RecordingActive]。 */
+    fun signOut(): SignInFailure? {
+        if (!canSwitchTo(null)) {
+            _state.value = current()
+            return SignInFailure.RecordingActive
+        }
         session.clear()
         _state.value = current()
+        return null
     }
 
     private fun current(): AuthState {
-        val token = session.token()
-        val workspace = session.workspaceId()
+        // 一對一起讀：只有 token 或只有 workspace 的舊 session 不算登入。
+        val session = session.session()?.takeIf { it.workspaceId.isNotBlank() }
         return AuthState(
-            // 只有 token、沒有 workspace 的舊 session 不能算登入：startRecording 會沒有租戶可用。
-            signedIn = token != null && workspace != null,
-            workspaceId = workspace,
+            signedIn = session != null,
+            workspaceId = session?.workspaceId,
             missingClientId = clientId.isEmpty(),
         )
     }

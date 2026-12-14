@@ -77,13 +77,13 @@ class ApiClient(
 
     override suspend fun devSession(workspaceId: String): String = withContext(Dispatchers.IO) {
         val body = JSONObject().put("workspaceId", workspaceId).put("deviceId", deviceId.deviceId())
-        val response = execute(request("/v1/dev/session").post(body.toString().toRequestBody(jsonMedia)))
+        val response = execute(unauthenticated("/v1/dev/session").post(body.toString().toRequestBody(jsonMedia)))
         JSONObject(response).getString("token")
     }
 
     override suspend fun googleSession(idToken: String): GoogleSession = withContext(Dispatchers.IO) {
         val body = JSONObject().put("idToken", idToken).put("deviceId", deviceId.deviceId())
-        val response = execute(request("/v1/auth/google").post(body.toString().toRequestBody(jsonMedia)))
+        val response = execute(unauthenticated("/v1/auth/google").post(body.toString().toRequestBody(jsonMedia)))
         val json = JSONObject(response)
         GoogleSession(
             token = json.getString("token"),
@@ -179,10 +179,15 @@ class ApiClient(
     }
 
     private fun request(path: String): Request.Builder {
-        val builder = Request.Builder().url(base + path).header("accept", "application/json")
-        tokens.sessionToken()?.let { builder.header("authorization", "Bearer $it") }
-        return builder
+        // 規則：拿不到這一組的 token 就不送。帶音檔或草稿的請求不能以「沒帶身分」的
+        // 形式出去（雲端只會 401，但內容已在路上了）。
+        val token = tokens.sessionToken() ?: throw ApiException(ApiException.CODE_UNAUTHORIZED, 401, "目前不是這個帳號")
+        return unauthenticated(path).header("authorization", "Bearer $token")
     }
+
+    /** 登入用的兩條路由（/v1/auth/google、/v1/dev/session）還沒有身分可帶。 */
+    private fun unauthenticated(path: String): Request.Builder =
+        Request.Builder().url(base + path).header("accept", "application/json")
 
     private fun execute(builder: Request.Builder, client: OkHttpClient = http): String {
         val response = try {

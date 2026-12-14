@@ -18,6 +18,9 @@ class ApiException(
         /** 斷網是整台手機的事：佇列要整批停下來，不是只停某個實體。 */
         const val CODE_NETWORK = "network_unavailable"
 
+        /** 目前登入的不是這個帳號：不送，佇列原封不動留給它回來。 */
+        const val CODE_UNAUTHORIZED = "unauthorized"
+
         fun network(cause: Throwable): ApiException =
             ApiException(CODE_NETWORK, 0, cause.message ?: "沒有網路", null)
     }

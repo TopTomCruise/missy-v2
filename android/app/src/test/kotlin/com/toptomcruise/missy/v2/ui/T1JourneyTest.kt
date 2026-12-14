@@ -1,5 +1,6 @@
 package com.toptomcruise.missy.v2.ui
 
+import com.toptomcruise.missy.v2.data.account.TestDatabaseDirs
 import android.app.Application
 import android.content.Context
 import android.os.Looper
@@ -49,7 +50,7 @@ import com.toptomcruise.missy.v2.data.FixedClock
 import com.toptomcruise.missy.v2.data.testVault
 import com.toptomcruise.missy.v2.data.auth.AuthRepository
 import com.toptomcruise.missy.v2.data.auth.SessionAccess
-import com.toptomcruise.missy.v2.data.auth.SessionIdentity
+import com.toptomcruise.missy.v2.data.auth.SessionPair
 import com.toptomcruise.missy.v2.data.db.Recording_segment
 import com.toptomcruise.missy.v2.data.db.Recording_session
 import com.toptomcruise.missy.v2.data.db.Vault
@@ -300,6 +301,7 @@ class T1JourneyTest {
         waitForText("正在送出")
         // 第一張已沒有第二次可按；其他三張不受影響。
         compose.onAllNodes(hasText("再送一次") and hasClickAction()).assertCountEquals(3)
+        // 「正在送出」是同步畫的，補拉是下一個排隊的工作：等它真的出去再一次。
         compose.waitUntil(5_000) { journey.api.getDraftCalls == 1 }
         assertEquals(1, journey.api.getDraftCalls)
     }
@@ -1400,28 +1402,17 @@ class T1JourneyTest {
     // ---------------------------------------------------------------- 測試替身
 
     private class FakeSession(
-        var token: String? = "test-token",
-        var workspace: String? = "ws_dev_e2e",
+        var saved: SessionPair? = SessionPair(token = "test-token", workspaceId = "ws_dev_e2e"),
     ) : SessionAccess {
-        override fun token(): String? = token
-        override fun workspaceId(): String? = workspace
-        override fun save(token: String, workspaceId: String?) {
-            this.token = token
-            this.workspace = workspaceId
+        override fun session(): SessionPair? = saved
+        override fun deviceId(): String = "device_e2e"
+        override fun save(session: SessionPair) {
+            saved = session
         }
 
         override fun clear() {
-            token = null
-            workspace = null
+            saved = null
         }
-    }
-
-    private class FakeIdentity(
-        private val workspace: String = "ws_dev_e2e",
-        private val device: String = "device_e2e",
-    ) : SessionIdentity {
-        override fun workspaceId(): String = workspace
-        override fun deviceId(): String = device
     }
 
     private class FakeNetwork : NetworkMonitor {
@@ -1438,7 +1429,7 @@ class T1JourneyTest {
         val clock = FixedClock(1_766_000_000_000L)
         val vault: Vault = testVault(clock)
         val api = FakeCloudApi()
-        val dir: File = java.nio.file.Files.createTempDirectory("missy-journey").toFile()
+        val dir: File = TestDatabaseDirs.newDir("journey-")
         val repositoryScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
         private var presenterScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
         val auth = AuthRepository(
@@ -1465,7 +1456,8 @@ class T1JourneyTest {
             clock = clock,
             appContext = context,
             connectivity = network,
-            sessionStore = FakeIdentity(),
+            workspaceId = "ws_dev_e2e",
+            deviceId = { "device_e2e" },
             auth = auth,
             recovery = RecordingRecovery(dir, vault),
             scope = repositoryScope,

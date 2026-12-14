@@ -1,5 +1,6 @@
 package com.toptomcruise.missy.v2.data.draft
 
+import com.toptomcruise.missy.v2.data.account.TestDatabaseDirs
 import app.cash.sqldelight.driver.jdbc.sqlite.JdbcSqliteDriver
 import com.toptomcruise.missy.v2.Draft
 import com.toptomcruise.missy.v2.FieldOwner
@@ -325,7 +326,7 @@ class MutationSyncStateTest {
 
     @Test
     fun `重開 App 後被拒絕與等待中的狀態都還在`() {
-        val file = Files.createTempDirectory("missy-sync").resolve("missy.db").toFile()
+        val file = TestDatabaseDirs.newDir("sync-").resolve("missy.db")
         val driver = JdbcSqliteDriver("jdbc:sqlite:${file.absolutePath}")
         MissyDatabase.Schema.create(driver).value
         val first = Vault(MissyDatabase(driver), clock)
