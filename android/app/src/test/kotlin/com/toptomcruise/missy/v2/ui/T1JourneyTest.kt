@@ -999,6 +999,9 @@ class T1JourneyTest {
             journey.vault.todo(first.todoId)?.state,
         )
         waitForText("加入待辦")
+        compose.waitUntil(5_000) {
+            compose.onAllNodes(hasText("這裡在別處改過")).fetchSemanticsNodes().isEmpty()
+        }
         compose.onAllNodes(hasText("這裡在別處改過")).assertCountEquals(0)
     }
 
