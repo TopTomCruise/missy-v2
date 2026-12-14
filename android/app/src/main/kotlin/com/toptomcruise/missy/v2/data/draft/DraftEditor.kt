@@ -856,6 +856,16 @@ class DraftEditor(
             val useLocal = local != null && (todo.todoId in busy || local.revision > todo.revision)
             merged.addTodos(if (useLocal) local!! else todo)
         }
+        // 這份草稿還有修改（等待中或停住）、雲端這次沒給那張卡：留手機的卡，記號也留著。
+        // 沒有修改的卡不在此列，照雲端移除；別份草稿的列不在 busy 裡。
+        for (missingId in busy - serverIds) {
+            vault.letter(missingId)?.let { merged.addLetters(it) }
+            vault.todo(missingId)?.let { merged.addTodos(it) }
+            vault.pendingCard(missingId)?.let {
+                cards[it.pendingId] = it
+                merged.addPending(it.question)
+            }
+        }
         // 每一題整張二選一（問題＋狀態＋版號＋答案）：忙碌或本機版號較新用本機卡，否則用雲端卡。
         // 空字也是答案，不因為是空的就回頭找事實或畫面上的舊字。
         return PreparedDraft(

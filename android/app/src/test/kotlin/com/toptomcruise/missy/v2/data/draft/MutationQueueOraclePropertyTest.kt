@@ -571,7 +571,7 @@ class MutationQueueOraclePropertyTest {
      */
     @Property(tries = 40)
     fun `三種卡片交錯時，清空後等於雲端，沒有別處改動就不停住`(
-        @ForAll @Size(min = 1, max = 30) ops: List<@IntRange(min = 0, max = 13) Int>,
+        @ForAll @Size(min = 1, max = 30) ops: List<@IntRange(min = 0, max = 14) Int>,
     ) = runBlocking {
         val clock = HookClock()
         val vault: Vault = testVault(clock)
@@ -702,6 +702,22 @@ class MutationQueueOraclePropertyTest {
                         )
                     }
                 }
+                14 -> {
+                    // 雲端這次漏給一張卡：這份草稿還有修改時，卡與記號都要留著，重試/放棄才找得到。
+                    val victim = vault.mutations().lastOrNull()?.let { vault.syncEntityId(it) }
+                    if (victim != null) {
+                        cloud.omitNext = victim
+                        runBlocking { editor.refresh(DRAFT_ID) }
+                        val exists = when (victim) {
+                            LETTER_ID -> vault.letter(LETTER_ID) != null
+                            TODO_ID -> vault.todo(TODO_ID) != null
+                            PENDING_ID -> vault.pendingCard(PENDING_ID) != null
+                            else -> true
+                        }
+                        assertTrue(exists, "雲端漏給還有修改的卡，卡不能消失：$context")
+                        assertTrue(editor.needsRefresh(DRAFT_ID), "雲端漏給還有修改的卡，記號不能清：$context")
+                    }
+                }
                 else -> error("隨機操作超出範圍：$op")
             }
             assertNotStopped(context)
@@ -731,6 +747,11 @@ class MutationQueueOraclePropertyTest {
     @net.jqwik.api.Example
     fun `補拉網路回來後才補答，存檔不能蓋掉（review 固定序列 13,11）`() {
         `三種卡片交錯時，清空後等於雲端，沒有別處改動就不停住`(listOf(13, 11))
+    }
+
+    @net.jqwik.api.Example
+    fun `雲端漏給還有修改的卡，卡與記號都要留著（review 固定序列 6,14）`() {
+        `三種卡片交錯時，清空後等於雲端，沒有別處改動就不停住`(listOf(6, 14))
     }
 
     @net.jqwik.api.Example
@@ -1092,10 +1113,24 @@ class MutationQueueOraclePropertyTest {
             pendingRevision += 1
         }
 
+        /** 下一次補拉故意漏給這張卡（雲端沒有刪卡的程式，但使用者的字不能靠這個假設）。 */
+        var omitNext: String? = null
+
         override suspend fun getDraft(draftId: String): Draft {
             // 可以指定下一次補拉先回一份較舊的快照（別台裝置的回應比較慢）。
-            val queued = nextDraft?.also { nextDraft = null } ?: draft()
-            return queued
+            val base = nextDraft?.also { nextDraft = null } ?: draft()
+            val omit = omitNext.also { omitNext = null } ?: return base
+            return base.toBuilder().apply {
+                val letters = lettersList.filter { it.letterId != omit }
+                clearLetters()
+                addAllLetters(letters)
+                val todos = todosList.filter { it.todoId != omit }
+                clearTodos()
+                addAllTodos(todos)
+                val pendings = pendingList.filter { it.pendingId != omit }
+                clearPending()
+                addAllPending(pendings)
+            }.build()
         }
 
         fun draft(): Draft = Draft.newBuilder()
