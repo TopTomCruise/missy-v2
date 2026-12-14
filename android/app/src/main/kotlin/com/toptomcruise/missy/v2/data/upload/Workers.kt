@@ -27,9 +27,8 @@ object ProcessingScheduler {
     private const val PREFIX = "processing:"
 
     /**
-     * 排一次處理，帶著排它的帳號：醒來時才分得出是不是自己的。
-     * 排著的那一個還沒有結果也要排進去：使用者按的重試、略過、整理，以及切回來的重排，
-     * 都不能被「剛好還在跑的那一個」吃掉（它會因為身分不符提早結束，之後就沒有人接手）。
+     * 排一次處理，帶著排它的帳號：醒來時才分得出是不是自己的。使用者按的重試、略過、整理與切回來的重排，
+     * 都不能被「剛好還在跑的那一個」吃掉（它會因身分不符提早結束，之後就沒有人接手）。
      */
     fun enqueue(context: Context, workspaceId: String, recordingId: String) {
         enqueue(context, workspaceId, recordingId, ExistingWorkPolicy.APPEND_OR_REPLACE)
@@ -69,7 +68,8 @@ object ProcessingScheduler {
 class ProcessingWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
     override suspend fun doWork(): Result {
         val container = (applicationContext as MissyApp).container
-        val recordingId = inputData.getString(KEY_RECORDING_ID) ?: return Result.failure()
+        // 沒有場次的工作沒事可做：一樣安靜結束（不能回 failure，會連累排在後面的工作）。
+        val recordingId = inputData.getString(KEY_RECORDING_ID) ?: return Result.success()
         return processingWork(container.accounts, inputData.getString(KEY_WORKSPACE_ID), recordingId)
     }
 
@@ -80,19 +80,22 @@ class ProcessingWorker(context: Context, params: WorkerParameters) : CoroutineWo
 }
 
 /**
- * 工作醒來做什麼：帶著帳號的工作，醒來時不是目前那一組就安靜結束——不改任何人的資料，也不算失敗；
- * 更新前排進來、沒帶帳號的舊工作，目前這一組看得到那一場才做。
+ * 工作醒來做什麼：只回答「這一輪做完了」或「等一下再叫我」，永遠不回 failure——
+ * 回 failure 會讓 WorkManager 把排在後面的工作（正是使用者剛按的重試）一起作廢。
+ * 失敗已經寫進資料庫；不是目前那一組、或登入過期，都安靜結束、不算失敗。
  */
 internal suspend fun processingWork(accounts: Accounts, owner: String?, recordingId: String): ListenableWorker.Result {
     val account = accounts.accountForWork(owner, recordingId) ?: return ListenableWorker.Result.success()
     return try {
         when (account.processing.process(recordingId)) {
             is ProcessOutcome.Ready, ProcessOutcome.NothingToDo -> ListenableWorker.Result.success()
+            // 還有段落沒傳完或網路錯：等一下再試。
             ProcessOutcome.Retry -> ListenableWorker.Result.retry()
-            is ProcessOutcome.Failed -> ListenableWorker.Result.failure()
+            // 失敗與額度用完都已經記在資料庫，這一輪結束；重新登入或使用者按重試會再排一次。
+            is ProcessOutcome.Failed -> ListenableWorker.Result.success()
         }
     } catch (error: ApiException) {
-        if (error.isUnauthorized) ListenableWorker.Result.failure() else ListenableWorker.Result.retry()
+        if (error.isUnauthorized) ListenableWorker.Result.success() else ListenableWorker.Result.retry()
     }
 }
 

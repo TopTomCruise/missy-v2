@@ -13,11 +13,20 @@ internal fun legacyWorkspaceOf(file: File): String? =
         file.path,
         null,
         android.database.sqlite.SQLiteDatabase.OPEN_READONLY,
+        KeepCorruptFile,
     ).use { db ->
         WORKSPACE_TABLES.asSequence()
             .mapNotNull { table -> firstWorkspace(db, table) }
             .firstOrNull { it.isNotBlank() }
     }
+
+/**
+ * 讀不懂的檔不能刪：預設的錯誤處理器遇到壞檔會把檔刪掉重建成空的（那是別人的資料）。
+ * 這裡什麼都不做，損壞的那次呼叫自己會丟錯，呼叫端記成「還不知道」或跳過。
+ */
+private object KeepCorruptFile : android.database.DatabaseErrorHandler {
+    override fun onCorruption(db: android.database.sqlite.SQLiteDatabase) = Unit
+}
 
 private fun firstWorkspace(db: android.database.sqlite.SQLiteDatabase, table: String): String? =
     try {

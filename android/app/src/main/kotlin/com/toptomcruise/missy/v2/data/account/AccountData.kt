@@ -45,6 +45,7 @@ class AccountData internal constructor(
     private val scope: CoroutineScope,
 ) {
     private var reminderJob: Job? = null
+    private var resumeJob: Job? = null
 
     /** 這一組的待辦變了、或剛登回來：只用自己這份資料重算提醒；不是目前帳號就什麼都不動。 */
     fun requestReminderReschedule() {
@@ -58,10 +59,20 @@ class AccountData internal constructor(
     }
 
     /**
-     * 登回來：沒傳完的場次自己排回背景佇列；已傳的段與已有的草稿不會重做。
-     * [ifPending]：App 啟動時的重排，已經排著就不疊一個。
+     * 登回來：沒傳完的場次自己排回背景佇列（跟提醒重算一樣在背景，不在主執行緒、也不在 Accounts 的鎖裡掃）。
+     * 已傳的段與已有的草稿不會重做；[ifPending]＝App 啟動時的重排，已經排著就不疊一個。
      */
-    fun resumeProcessing(ifPending: Boolean = false) = repository.resumePendingProcessing(ifPending)
+    fun resumeProcessing(ifPending: Boolean = false) {
+        resumeJob?.cancel()
+        resumeJob = scope.launch(Dispatchers.IO) {
+            runCatching { repository.resumePendingProcessing(ifPending) }
+        }
+    }
+
+    /** 測試用：等背景重排真的做完（正式路徑沒有人等它，畫面不等這件事）。 */
+    internal suspend fun awaitResume() {
+        resumeJob?.join()
+    }
 }
 
 /** 跟帳號無關、整個 process 共用；每一組只從這裡拿自己需要的東西。 */
@@ -78,6 +89,8 @@ class AccountEnvironment(
     val onDraftReady: (workspaceId: String, draftId: String, recordingId: String) -> Unit,
     val scheduleFlush: (delayMs: Long) -> Unit,
     val openDatabase: (fileName: String) -> OpenedDatabase,
+    /** 只讀既有的檔（清理、判主人用）：壞檔不能被系統刪掉重建成空的。 */
+    val openExistingDatabase: (fileName: String) -> OpenedDatabase,
     /** 這一組的雲端身分：只有目前登入的就是它時，[TokenProvider] 才拿得到 token。 */
     val api: (workspaceId: String, tokens: TokenProvider) -> CloudApi,
     val reminders: (Vault) -> DueReminderCoordinator,
@@ -164,7 +177,8 @@ class Accounts(
                 runCatching { RetentionCleanup.run(open.vault, env.context.filesDir, nowMs) }
                 continue
             }
-            val opened = runCatching { env.openDatabase(fileName) }.getOrNull() ?: continue
+            // 只開不建、壞檔不刪：這是別人的帳號（或還不知道主人）的檔。
+            val opened = runCatching { env.openExistingDatabase(fileName) }.getOrNull() ?: continue
             try {
                 RetentionCleanup.run(Vault(opened.database, env.clock), env.context.filesDir, nowMs)
             } catch (failure: Exception) {

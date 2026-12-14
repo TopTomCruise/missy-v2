@@ -55,6 +55,8 @@ class AppContainer(
         val driver = AndroidSqliteDriver(MissyDatabase.Schema, context.applicationContext, name)
         OpenedDatabase(MissyDatabase(driver)) { driver.close() }
     },
+    /** 不是目前帳號的檔（清理用）：只開不建、壞檔不刪。 */
+    openExistingDatabase: (fileName: String) -> OpenedDatabase = { name -> openKeepingCorrupt(context.applicationContext, name) },
     private val accountFiles: AccountDatabases? = null,
     scheduleFlush: (delayMs: Long) -> Unit = { delayMs -> MutationScheduler.schedule(context.applicationContext, delayMs) },
     googleToken: suspend (Activity, String) -> String = { activity, clientId -> GoogleSignIn().idToken(activity, clientId) },
@@ -99,6 +101,7 @@ class AppContainer(
             },
             scheduleFlush = scheduleFlush,
             openDatabase = openDatabase,
+            openExistingDatabase = openExistingDatabase,
             api = apiFor,
             reminders = { vault ->
                 DueReminderCoordinator(
@@ -130,4 +133,24 @@ class AppContainer(
     fun notificationsAllowed(): Boolean = appContext.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) ==
         android.content.pm.PackageManager.PERMISSION_GRANTED
 
+}
+
+/** 開既有的檔：壞檔不能被系統刪掉重建成空的（預設的錯誤處理器會刪），那是別人的資料。 */
+private fun openKeepingCorrupt(context: Context, name: String): OpenedDatabase {
+    val driver = AndroidSqliteDriver(
+        schema = MissyDatabase.Schema,
+        context = context,
+        name = name,
+        callback = object : androidx.sqlite.db.SupportSQLiteOpenHelper.Callback(MissyDatabase.Schema.version.toInt()) {
+            // 這個檔本來就該在：不見了就別建（建一個空庫等於蓋掉別人的東西）。
+            override fun onCreate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
+                throw IllegalStateException("資料庫檔不見了，不重建")
+            }
+
+            // 只讀既有的資料：結構沒跟上就讓查詢失敗、跳過這一個；壞檔不刪（損壞的那次呼叫自己會丟錯）。
+            override fun onUpgrade(db: androidx.sqlite.db.SupportSQLiteDatabase, oldVersion: Int, newVersion: Int) = Unit
+            override fun onCorruption(db: androidx.sqlite.db.SupportSQLiteDatabase) = Unit
+        },
+    )
+    return OpenedDatabase(MissyDatabase(driver)) { driver.close() }
 }

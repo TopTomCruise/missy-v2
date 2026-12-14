@@ -6,6 +6,8 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import app.cash.sqldelight.driver.jdbc.sqlite.JdbcSqliteDriver
 import com.toptomcruise.missy.v2.Receipt
 import com.toptomcruise.missy.v2.data.AppContainer
+import com.toptomcruise.missy.v2.data.upload.ProcessingWorker
+import com.toptomcruise.missy.v2.data.upload.processingWork
 import com.toptomcruise.missy.v2.data.FakeCloudApi
 import com.toptomcruise.missy.v2.data.FixedClock
 import com.toptomcruise.missy.v2.data.ReferenceCloud
@@ -110,6 +112,12 @@ abstract class AccountSwitchTestBase {
         /** 整理草稿的閘門：甲的在路上，換成乙之後才回來（這一段是「回來才貼通知」的關鍵）。 */
         var draftGate: kotlinx.coroutines.CompletableDeferred<Unit>? = null
 
+        /** 下一次整理草稿要丟的錯（額度用完、模型拒絕）。 */
+        var draftFailure: ApiException? = null
+
+        /** 雲端真的開始整理草稿的那一刻：測試用它確認「產生草稿時每一段都已經傳好」。 */
+        var beforeDraft: (() -> Unit)? = null
+
         override suspend fun uploadSegment(
             recordingId: String,
             index: Int,
@@ -136,6 +144,8 @@ abstract class AccountSwitchTestBase {
         ): com.toptomcruise.missy.v2.Draft {
             val token = tokenOrFail()
             drafts += Received(workspaceId, token, recordingId)
+            beforeDraft?.invoke()
+            draftFailure?.let { throw it }
             draftGate?.await()
             return reference.createDraft(
                 recordingId, brandId, transcript, startedAtMs, timezone, durationMs, segmentCount, missingRanges,
@@ -194,6 +204,9 @@ abstract class AccountSwitchTestBase {
         }
     }
 
+    /** 真的 WorkManager 用的執行緒池：測試結束要收掉。 */
+    private val realExecutors = mutableListOf<java.util.concurrent.ExecutorService>()
+
     /** 這次測試開過的資料庫連線：重開 App 時上一個 process 的連線不會還在。 */
     private val openDrivers = mutableListOf<JdbcSqliteDriver>()
 
@@ -236,6 +249,7 @@ abstract class AccountSwitchTestBase {
             ).also { clouds[workspaceId] = it }
         },
         openDatabase = ::openedDatabase,
+        openExistingDatabase = ::openedDatabase,
         accountFiles = AccountDatabases(accountPrefs, databaseDir, ::legacyWorkspaceOf),
         scheduleFlush = { delayMs -> flushRequests += delayMs },
         googleToken = { _, idToken -> idToken },
@@ -281,6 +295,8 @@ abstract class AccountSwitchTestBase {
     @org.junit.After
     fun removeTemporaryDatabases() {
         offline = false
+        realExecutors.forEach { runCatching { it.shutdownNow() } }
+        realExecutors.clear()
         // 先停掉背景協程（還開著資料庫的就是它們），再關連線、盡量刪掉資料夾。
         stopRunningApp()
         // JdbcSqliteDriver 的連線是每個執行緒一條，close() 只關呼叫它的那一條：
@@ -322,9 +338,10 @@ abstract class AccountSwitchTestBase {
         repeat(1000) {
             main.idle()
             if (account?.workspaceId == workspace) {
-                // 換組的尾巴（排重排、重算提醒、收掉舊的通知）在同一個鎖裡：擋到它跑完才交還，
-                // 不然測試接著種資料時，尾巴才看到、多排一個工作（CI 上就會紅）。
+                // 換組的尾巴（排重排、重算提醒、收掉舊的通知）在鎖裡；重排是背景的，
+                // 要另外等它自己做完，不然測試接著種資料時尾巴才看到、多排一個工作。
                 accounts.resync()
+                kotlinx.coroutines.runBlocking { account?.awaitResume() }
                 return
             }
             Thread.sleep(10)
@@ -465,6 +482,92 @@ abstract class AccountSwitchTestBase {
             Thread.sleep(5)
         }
         error("排在 $recordingId 的處理工作不到 $count 個")
+    }
+
+    /**
+     * 真的 WorkManager：真的執行緒池、真的把工作跑到終態（不是只數佇列裡有幾個）。
+     * 工作本體就是產品那條 `processingWork`；`ProcessingWorker` 讀 `MissyApp.container`，
+     * 測試裡把它換成目前這個 container，其餘行為與正式路徑相同。
+     */
+    protected fun startRealProcessingWorker(accounts: () -> Accounts) {
+        val executor = java.util.concurrent.Executors.newFixedThreadPool(2)
+        realExecutors += executor
+        androidx.work.testing.WorkManagerTestInitHelper.initializeTestWorkManager(
+            context,
+            androidx.work.Configuration.Builder()
+                .setExecutor(executor)
+                .setTaskExecutor(executor)
+                .setWorkerFactory(
+                    object : androidx.work.WorkerFactory() {
+                        override fun createWorker(
+                            appContext: android.content.Context,
+                            workerClassName: String,
+                            workerParameters: androidx.work.WorkerParameters,
+                        ): androidx.work.ListenableWorker? {
+                            if (workerClassName != ProcessingWorker::class.java.name) return null
+                            return object : androidx.work.CoroutineWorker(appContext, workerParameters) {
+                                override suspend fun doWork(): Result {
+                                    workerRuns.incrementAndGet()
+                                    val recordingId = inputData.getString(ProcessingWorker.KEY_RECORDING_ID)
+                                        ?: return Result.success()
+                                    return processingWork(
+                                        accounts(),
+                                        inputData.getString(ProcessingWorker.KEY_WORKSPACE_ID),
+                                        recordingId,
+                                    )
+                                }
+                            }
+                        }
+                    },
+                )
+                .build(),
+        )
+    }
+
+    /** 真的跑起來的工作跑了幾次（測試證明「排在後面的那個真的跑了」）。 */
+    protected val workerRuns = java.util.concurrent.atomic.AtomicInteger(0)
+
+    protected val testDriver: androidx.work.testing.TestDriver
+        get() = requireNotNull(androidx.work.testing.WorkManagerTestInitHelper.getTestDriver(context)) {
+            "這一條測試要先呼叫 startRealProcessingWorker"
+        }
+
+    /** 等一個「新的」處理工作出現（前一個已經跑完時，APPEND_OR_REPLACE 會把它換掉，不是多一個）。 */
+    protected fun awaitNewProcessing(recordingId: String, previous: java.util.UUID): java.util.UUID {
+        repeat(1000) {
+            queuedProcessing(recordingId).firstOrNull { it.id != previous }?.let { return it.id }
+            Thread.sleep(10)
+        }
+        error("沒有排出新的 $recordingId 處理工作")
+    }
+
+    /** 讓真的 WorkManager 把這一個工作跑起來（前一個結束、約束滿足之後才動）。 */
+    protected fun runWork(id: java.util.UUID) {
+        val main = org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper())
+        repeat(1000) {
+            main.idle()
+            val state = workState(id)
+            if (state.isFinished || state == androidx.work.WorkInfo.State.RUNNING) return
+            runCatching { testDriver.setAllConstraintsMet(id) }
+            Thread.sleep(10)
+        }
+        error("工作沒有開始跑（停在 ${workState(id)}）")
+    }
+
+    protected fun workState(id: java.util.UUID): androidx.work.WorkInfo.State =
+        requireNotNull(
+            androidx.work.WorkManager.getInstance(context).getWorkInfoById(id).get(10, java.util.concurrent.TimeUnit.SECONDS),
+        ) { "沒有這個工作：$id" }.state
+
+    /** 等工作真的走到終態（WorkManager 在背景執行緒跑，不能只看佇列）。 */
+    protected fun awaitWorksFinished(vararg ids: java.util.UUID) {
+        val main = org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper())
+        repeat(1000) {
+            main.idle()
+            if (ids.all { workState(it).isFinished }) return
+            Thread.sleep(10)
+        }
+        error("工作沒有跑完：" + ids.map { it to workState(it) })
     }
 
     /** 目前帳號的那一組排著的處理工作（真的 WorkManager 佇列）。 */
