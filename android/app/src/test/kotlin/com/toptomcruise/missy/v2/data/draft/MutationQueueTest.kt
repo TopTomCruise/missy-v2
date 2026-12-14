@@ -504,6 +504,54 @@ class MutationQueueTest {
     }
 
     @Test
+    fun `補答成功後卡片存下雲端的新版號，第二次改答案不會撞自己`() = runBlocking {
+        api.revision = 2
+        editor.answerPending(PENDING_ID, PendingAnswerKind.PENDING_ANSWER_KIND_TEXT, "Mary")
+        assertEquals(1, strictSender().flush().sent)
+        assertTrue(vault.mutations().isEmpty())
+        assertEquals(3L, vault.pendingRow(PENDING_ID)!!.revision)
+
+        editor.answerPending(PENDING_ID, PendingAnswerKind.PENDING_ANSWER_KIND_TEXT, "Lynn")
+        assertEquals(1, strictSender().flush().sent, "bases=" + api.sentMutations.map { it.baseRevision } + " error=" + vault.mutations().firstOrNull()?.lastError)
+        assertTrue(vault.mutations().isEmpty())
+        assertEquals(listOf(2L, 3L), api.sentMutations.map { it.baseRevision })
+        assertEquals(4L, vault.pendingRow(PENDING_ID)!!.revision)
+        assertEquals(PendingStatus.PENDING_STATUS_ANSWERED.name, vault.pendingRow(PENDING_ID)!!.status)
+    }
+
+    @Test
+    fun `復原不用再問後，畫面用還在佇列的補答重算，使用者打過的字留著`() {
+        editor.answerPending(PENDING_ID, PendingAnswerKind.PENDING_ANSWER_KIND_TEXT, "Mary")
+        val id = editor.answerPending(PENDING_ID, PendingAnswerKind.PENDING_ANSWER_KIND_NEVER_ASK_AGAIN, "")!!
+        assertTrue(editor.undo(id))
+        assertEquals(1, vault.mutations().size)
+        val row = vault.pendingRow(PENDING_ID)!!
+        assertEquals(PendingStatus.PENDING_STATUS_ANSWERED.name, row.status)
+        assertEquals("Mary", row.local_answer)
+    }
+
+    @Test
+    fun `衝突寫進資料庫但記號還沒寫就中斷，重試仍先補拉才解鎖`() = runBlocking {
+        remote(5)
+        subject()
+        try {
+            MutationSender(
+                vault,
+                api,
+                clock,
+                editor::applyReceipt,
+                { _, _ -> throw java.io.EOFException("中斷") },
+            ).flush()
+        } catch (_: java.io.EOFException) {
+        }
+        val key = stopped()
+        api.draft = null
+        val fresh = DraftEditor(vault, api, clock, {})
+        assertNull(fresh.retry(key))
+        assertEquals(key, stopped())
+    }
+
+    @Test
     fun `復原第二段建議會如實回 false，送出的全文仍與畫面相同`() = runBlocking {
         val id = acceptBody()
         editor.editLetterField(LETTER_ID, LetterField.LETTER_FIELD_BODY, "edited\n\nproposal")

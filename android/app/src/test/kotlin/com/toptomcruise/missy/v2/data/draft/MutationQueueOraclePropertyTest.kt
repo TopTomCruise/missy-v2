@@ -7,16 +7,23 @@ import com.toptomcruise.missy.v2.LetterAttachmentEdit
 import com.toptomcruise.missy.v2.Letter
 import com.toptomcruise.missy.v2.LetterEdit
 import com.toptomcruise.missy.v2.LetterField
+import com.toptomcruise.missy.v2.PendingAnswer
 import com.toptomcruise.missy.v2.PendingAnswerKind
+import com.toptomcruise.missy.v2.PendingStatus
 import com.toptomcruise.missy.v2.Receipt
 import com.toptomcruise.missy.v2.ReceiptStatus
 import com.toptomcruise.missy.v2.SuggestionDecision
 import com.toptomcruise.missy.v2.SuggestionDecisionKind
 import com.toptomcruise.missy.v2.SuggestionState
+import com.toptomcruise.missy.v2.TodoAction
 import com.toptomcruise.missy.v2.TodoActionKind
+import com.toptomcruise.missy.v2.TodoCard
+import com.toptomcruise.missy.v2.TodoDueSource
+import com.toptomcruise.missy.v2.TodoDueState
 import com.toptomcruise.missy.v2.TodoState
 import com.toptomcruise.missy.v2.data.FakeCloudApi
 import com.toptomcruise.missy.v2.data.FixedClock
+import com.toptomcruise.missy.v2.data.db.Pending_question as PendingRow
 import com.toptomcruise.missy.v2.data.db.Vault
 import com.toptomcruise.missy.v2.data.net.ApiException
 import com.toptomcruise.missy.v2.data.net.CloudApi
@@ -25,7 +32,10 @@ import com.toptomcruise.missy.v2.data.testVault
 import com.toptomcruise.missy.v2.letter
 import com.toptomcruise.missy.v2.letterAttachment
 import com.toptomcruise.missy.v2.letterParagraph
+import com.toptomcruise.missy.v2.pendingQuestion
 import com.toptomcruise.missy.v2.recipient
+import com.toptomcruise.missy.v2.snoozedUntilOrNull
+import com.toptomcruise.missy.v2.todoDue
 import com.toptomcruise.missy.v2.suggestion
 import com.toptomcruise.missy.v2.todoCard
 import kotlinx.coroutines.runBlocking
@@ -553,6 +563,117 @@ class MutationQueueOraclePropertyTest {
         )
     }
 
+    /**
+     * 三種卡片（信稿、待辦含期限回覆、待查）交錯的隨機序列。兩條永遠成立：
+     * 佇列清空而且有網路時，手機每一張卡片的內容與版號都等於雲端；
+     * 沒有別處改動時，任何一筆都不會被停住（版本衝突）。
+     */
+    @Property(tries = 40)
+    fun `三種卡片交錯時，清空後等於雲端，沒有別處改動就不停住`(
+        @ForAll @Size(min = 1, max = 30) ops: List<@IntRange(min = 0, max = 12) Int>,
+    ) = runBlocking {
+        val clock = FixedClock()
+        val vault: Vault = testVault(clock)
+        val cloud = StrictCloud()
+        var counter = 0
+        val editor = DraftEditor(vault, cloud, clock, {}) { "cm_mix_${counter++}" }
+        val sender = MutationSender(
+            vault = vault,
+            api = cloud,
+            clock = clock,
+            onReceipt = editor::applyReceipt,
+            onRejected = editor::onMutationRejected,
+            onUnknown = editor::onUnknown,
+        )
+        vault.saveDraft(cloud.draft())
+        var remoteTouched = false
+
+        fun assertNotStopped(context: String) {
+            if (remoteTouched) return
+            val stopped = vault.mutations().firstOrNull {
+                it.status == MutationStatus.REJECTED && it.lastError == MutationRejection.CODE_CONFLICT
+            }
+            assertNull(stopped, "沒有別處改動卻停住：$context id=${stopped?.clientMutationId}")
+        }
+
+        fun assertSettled(context: String) {
+            if (vault.mutations().isNotEmpty()) return
+            val letter = vault.letter(LETTER_ID)!!
+            assertEquals(cloud.content(), cloud.contentOf(letter), "信稿內容與雲端不同：$context")
+            assertEquals(cloud.revision, letter.revision, "信稿版號與雲端不同：$context")
+            val todo = vault.todo(TODO_ID)!!
+            assertEquals(cloud.todoContent(), cloud.todoContentOf(todo), "待辦狀態與雲端不同：$context")
+            assertEquals(cloud.todoRevision, todo.revision, "待辦版號與雲端不同：$context")
+            val pending = vault.pendingRow(PENDING_ID)!!
+            assertEquals(cloud.pendingContent(), cloud.pendingContentOf(pending), "待查狀態與雲端不同：$context")
+            assertEquals(cloud.pendingRevision, pending.revision, "待查版號與雲端不同：$context")
+        }
+
+        for ((step, op) in ops.withIndex()) {
+            val context = "ops=$ops step=$step op=$op"
+            when (op) {
+                0 -> editor.editLetterField(LETTER_ID, LetterField.LETTER_FIELD_SUBJECT, "主旨 $step")
+                1 -> editor.editLetterField(LETTER_ID, LetterField.LETTER_FIELD_BODY, "正文 $step")
+                2 -> editor.todoAction(TODO_ID, TodoActionKind.TODO_ACTION_KIND_REMOVE)
+                3 -> editor.todoAction(
+                    TODO_ID,
+                    TodoActionKind.TODO_ACTION_KIND_SNOOZE,
+                    snoozeUntilMs = clock.nowMs() + 60_000,
+                )
+                4 -> editor.todoAction(TODO_ID, TodoActionKind.TODO_ACTION_KIND_ADD)
+                5 -> editor.todoAction(
+                    TODO_ID,
+                    TodoActionKind.TODO_ACTION_KIND_REPLY,
+                    replyText = "12月${step}日",
+                )
+                6 -> editor.answerPending(PENDING_ID, PendingAnswerKind.PENDING_ANSWER_KIND_TEXT, "答案 $step")
+                7 -> editor.answerPending(PENDING_ID, PendingAnswerKind.PENDING_ANSWER_KIND_CONFIRM, "答案 $step")
+                8 -> editor.answerPending(PENDING_ID, PendingAnswerKind.PENDING_ANSWER_KIND_NOT_DISCUSSED, "")
+                9 -> editor.answerPending(
+                    PENDING_ID,
+                    PendingAnswerKind.PENDING_ANSWER_KIND_NEVER_ASK_AGAIN,
+                    "",
+                )
+                10 -> {
+                    // 復原佇列裡最後一筆、還在 4 秒窗內的動作（待辦移除／稍後、待查不用再問）。
+                    val target = vault.mutations().lastOrNull { row ->
+                        row.notBefore > clock.nowMs() &&
+                            vault.mutationsForSyncEntity(vault.syncEntityId(row)).lastOrNull()
+                                ?.clientMutationId == row.clientMutationId
+                    }
+                    if (target != null) editor.undo(target.clientMutationId)
+                }
+                11 -> runBlocking { sender.flush() }
+                12 -> {
+                    when (step % 3) {
+                        0 -> cloud.advanceExternally("別處 $step")
+                        1 -> cloud.advanceTodoExternally()
+                        else -> cloud.advancePendingExternally()
+                    }
+                    remoteTouched = true
+                    runBlocking { editor.refresh(DRAFT_ID) }
+                }
+                else -> error("隨機操作超出範圍：$op")
+            }
+            assertNotStopped(context)
+            assertSettled(context)
+        }
+
+        // 收尾：跨過 4 秒窗、補送、必要時重試衝突，讓「清空後等於雲端」一定被驗到。
+        clock.now += 5_000
+        for (i in 0 until 3) {
+            runBlocking { sender.flush() }
+            if (vault.mutations().isEmpty()) break
+            val rejected = com.toptomcruise.missy.v2.data.state.MutationSync
+                .of(vault.mutations()).clientMutationId ?: continue
+            runBlocking { editor.retry(rejected) } ?: continue
+        }
+        runBlocking { sender.flush() }
+        assertNotStopped("收尾")
+        assertSettled("收尾")
+        assertTrue(vault.mutations().isEmpty(), "收尾後佇列仍非空：$ops")
+    }
+
     private fun assertQueue(vault: Vault, reference: Reference, context: String = "") {
         val rows = vault.mutations()
         if (reference.queued == null) {
@@ -625,6 +746,14 @@ class MutationQueueOraclePropertyTest {
     /** 嚴格比版本的假雲端：先查回執（同 id 重送回同一張），再比版本；只認信稿與建議決定。 */
     private class StrictCloud : CloudApi by FakeCloudApi() {
         var revision = 1L
+        var todoRevision = 1L
+        var todoState = TodoState.TODO_STATE_SUGGESTED
+        var todoDueState = TodoDueState.TODO_DUE_STATE_PENDING
+        var todoDueSource = TodoDueSource.TODO_DUE_SOURCE_UNSPECIFIED
+        var todoDueDate = ""
+        var todoSnoozedUntil: Long? = null
+        var pendingRevision = 1L
+        var pendingStatus = PendingStatus.PENDING_STATUS_OPEN
         var subject = "original"
         var cc = emptyList<String>()
         var paragraphs = listOf("hello")
@@ -648,6 +777,34 @@ class MutationQueueOraclePropertyTest {
         )
 
         val versionContent = mutableMapOf<Long, Content>()
+
+        data class TodoContent(
+            val state: TodoState,
+            val dueState: TodoDueState,
+            val dueSource: TodoDueSource,
+            val dueDate: String,
+            val snoozedUntil: Long?,
+            val revision: Long,
+        )
+
+        data class PendingContent(val status: PendingStatus, val revision: Long)
+
+        fun todoContent(): TodoContent =
+            TodoContent(todoState, todoDueState, todoDueSource, todoDueDate, todoSnoozedUntil, todoRevision)
+
+        fun todoContentOf(todo: TodoCard): TodoContent = TodoContent(
+            todo.state,
+            todo.due.state,
+            todo.due.source,
+            todo.due.dueDate,
+            todo.snoozedUntilOrNull?.let { it.seconds * 1000 + it.nanos / 1_000_000 },
+            todo.revision,
+        )
+
+        fun pendingContent(): PendingContent = PendingContent(pendingStatus, pendingRevision)
+
+        fun pendingContentOf(row: PendingRow): PendingContent =
+            PendingContent(PendingStatus.valueOf(row.status), row.revision)
 
         init {
             versionContent[1] = content()
@@ -681,6 +838,8 @@ class MutationQueueOraclePropertyTest {
                 MutationKind.LETTER_EDIT -> sendLetterEdit(mutation)
                 MutationKind.LETTER_ATTACHMENT -> sendAttachment(mutation)
                 MutationKind.SUGGESTION_DECISION -> sendDecision(mutation)
+                MutationKind.TODO_ACTION -> sendTodo(mutation)
+                MutationKind.PENDING_ANSWER -> sendPendingAnswer(mutation)
                 else -> error("這個屬性測試不送其他種類：${mutation.kind}")
             }
             if (receipt.status == ReceiptStatus.RECEIPT_STATUS_APPLIED && loseNextResponse) {
@@ -738,7 +897,52 @@ class MutationQueueOraclePropertyTest {
             return applied(mutation)
         }
 
-        private fun applied(mutation: PendingMutation): Receipt {
+        private fun sendTodo(mutation: PendingMutation): Receipt {
+            val action = TodoAction.newBuilder().also { ProtoJson.parseInto(mutation.bodyJson, it) }.build()
+            if (mutation.baseRevision != todoRevision) return conflict(mutation, todoRevision)
+            when (action.kind) {
+                TodoActionKind.TODO_ACTION_KIND_REMOVE -> todoState = TodoState.TODO_STATE_DISMISSED
+                TodoActionKind.TODO_ACTION_KIND_SNOOZE -> {
+                    todoState = TodoState.TODO_STATE_SNOOZED
+                    todoSnoozedUntil = if (action.hasSnoozeUntil()) {
+                        action.snoozeUntil.seconds * 1000 + action.snoozeUntil.nanos / 1_000_000
+                    } else {
+                        null
+                    }
+                }
+                TodoActionKind.TODO_ACTION_KIND_ADD -> {
+                    todoState = TodoState.TODO_STATE_ADDED
+                    todoSnoozedUntil = null
+                }
+                TodoActionKind.TODO_ACTION_KIND_REPLY -> {
+                    // 期限由雲端照回覆改；手機收到回執後補拉才看到，跟真的雲端一樣。
+                    todoDueState = TodoDueState.TODO_DUE_STATE_FIXED
+                    todoDueSource = TodoDueSource.TODO_DUE_SOURCE_AGENT_FROM_USER_REPLY
+                    todoDueDate = "2026-12-19"
+                    todoSnoozedUntil = null
+                }
+                else -> error("這個屬性測試不送其他待辦動作：${action.kind}")
+            }
+            todoRevision += 1
+            return applied(mutation, todoRevision)
+        }
+
+        private fun sendPendingAnswer(mutation: PendingMutation): Receipt {
+            val answer = PendingAnswer.newBuilder().also { ProtoJson.parseInto(mutation.bodyJson, it) }.build()
+            if (mutation.baseRevision != pendingRevision) return conflict(mutation, pendingRevision)
+            pendingStatus = when (answer.kind) {
+                PendingAnswerKind.PENDING_ANSWER_KIND_CONFIRM,
+                PendingAnswerKind.PENDING_ANSWER_KIND_TEXT,
+                -> PendingStatus.PENDING_STATUS_ANSWERED
+                PendingAnswerKind.PENDING_ANSWER_KIND_NOT_DISCUSSED -> PendingStatus.PENDING_STATUS_NOT_DISCUSSED
+                PendingAnswerKind.PENDING_ANSWER_KIND_NEVER_ASK_AGAIN -> PendingStatus.PENDING_STATUS_NEVER_ASK_AGAIN
+                else -> error("這個屬性測試不送其他補答：${answer.kind}")
+            }
+            pendingRevision += 1
+            return applied(mutation, pendingRevision)
+        }
+
+        private fun applied(mutation: PendingMutation, revision: Long = this.revision): Receipt {
             val receipt = receipt(mutation, ReceiptStatus.RECEIPT_STATUS_APPLIED, revision)
             receipts[mutation.clientMutationId] = receipt
             applied += mutation
@@ -747,7 +951,7 @@ class MutationQueueOraclePropertyTest {
             return receipt
         }
 
-        private fun conflict(mutation: PendingMutation): Receipt {
+        private fun conflict(mutation: PendingMutation, revision: Long = this.revision): Receipt {
             val receipt = receipt(mutation, ReceiptStatus.RECEIPT_STATUS_CONFLICT, revision)
             receipts[mutation.clientMutationId] = receipt
             onConflict(mutation)
@@ -761,6 +965,17 @@ class MutationQueueOraclePropertyTest {
             versionContent[revision] = content()
         }
 
+        fun advanceTodoExternally() {
+            todoState = TodoState.TODO_STATE_ADDED
+            todoSnoozedUntil = null
+            todoRevision += 1
+        }
+
+        fun advancePendingExternally() {
+            pendingStatus = PendingStatus.PENDING_STATUS_NOT_DISCUSSED
+            pendingRevision += 1
+        }
+
         override suspend fun getDraft(draftId: String): Draft = draft()
 
         fun draft(): Draft = Draft.newBuilder()
@@ -768,6 +983,39 @@ class MutationQueueOraclePropertyTest {
             .setDraftId(DRAFT_ID)
             .setRecordingId("rec_test")
             .setRevision(1)
+            .addTodos(
+                todoCard {
+                    workspaceId = "ws_test"
+                    todoId = TODO_ID
+                    this.draftId = DRAFT_ID
+                    text = "寄出提案"
+                    state = this@StrictCloud.todoState
+                    revision = this@StrictCloud.todoRevision
+                    due = todoDue {
+                        state = this@StrictCloud.todoDueState
+                        source = this@StrictCloud.todoDueSource
+                        dueDate = this@StrictCloud.todoDueDate
+                    }
+                    this@StrictCloud.todoSnoozedUntil?.let { ms ->
+                        snoozedUntil = com.google.protobuf.Timestamp.newBuilder()
+                            .setSeconds(ms / 1000)
+                            .setNanos(((ms % 1000) * 1_000_000).toInt())
+                            .build()
+                    }
+                },
+            )
+            .addPending(
+                pendingQuestion {
+                    workspaceId = "ws_test"
+                    pendingId = PENDING_ID
+                    this.draftId = DRAFT_ID
+                    reason = "總部誰能簽"
+                    status = this@StrictCloud.pendingStatus
+                    revision = this@StrictCloud.pendingRevision
+                    questionKey = "budget_owner"
+                    confirmable = false
+                },
+            )
             .addLetters(
                 letter {
                     workspaceId = "ws_test"
@@ -810,5 +1058,6 @@ class MutationQueueOraclePropertyTest {
         const val DRAFT_ID = "draft_oracle"
         const val TODO_ID = "todo_oracle"
         const val LETTER_ID = "letter_oracle"
+        const val PENDING_ID = "pending_oracle"
     }
 }

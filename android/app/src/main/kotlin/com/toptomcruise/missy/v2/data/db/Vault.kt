@@ -359,7 +359,7 @@ class Vault(
     }
 
     /** 已送達的補答從雲端事實還原，重新讀取或換手機才不會變成「你確認這句沒問題」；確認的那一句不算他打的字。 */
-    private fun answerFromFact(draft: Draft, pending: PendingQuestion): String {
+    fun answerFromFact(draft: Draft, pending: PendingQuestion): String {
         if (pending.status != PendingStatus.PENDING_STATUS_ANSWERED) return ""
         val fact = draft.brandFactsList.firstOrNull { it.pendingId == pending.pendingId }?.text.orEmpty()
         val confirmed = com.toptomcruise.missy.v2.data.domain.ConfirmableStatement.of(draft, pending.pendingId)
