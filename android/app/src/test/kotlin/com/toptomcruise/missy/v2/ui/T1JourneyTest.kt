@@ -818,8 +818,9 @@ class T1JourneyTest {
         val statement = statementFor(pending.pendingId)
 
         compose.onNodeWithTag("pending-open:${pending.pendingId}").performScrollTo().performClick()
-        waitForText("確認這句")
+        // 卡片標題就是這一句：確認框不再重複顯示，句子仍在畫面上看得到。
         waitForText(statement)
+        compose.onAllNodes(hasText("確認這句")).assertCountEquals(0)
         compose.onAllNodes(hasText("確認無誤") and hasClickAction())[0].performScrollTo().performClick()
 
         // 資料層還在等同步：不能先出現完成字樣，但要看得到正在送出。
