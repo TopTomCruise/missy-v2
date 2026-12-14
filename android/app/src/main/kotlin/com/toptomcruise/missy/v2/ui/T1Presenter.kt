@@ -44,6 +44,7 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.plus
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.LocalTime
@@ -56,7 +57,7 @@ import java.util.Locale
  * 畫面不碰網路與資料庫；T1 的寄出只示範畫面，confirmSend 不會送出任何東西。
  */
 class T1Presenter(
-    private val repository: MissyRepository,
+    repository: MissyRepository?,
     private val auth: AuthRepository,
     private val context: Context,
     private val scope: CoroutineScope,
@@ -86,22 +87,59 @@ class T1Presenter(
     private var playbackJob: Job? = null
     private var player: MediaPlayer? = null
     internal fun activePlayerForTest(): MediaPlayer? = player
-    private val recordingNavigation = RecordingNavigation()
+    private var recordingNavigation = RecordingNavigation()
+    /** 目前帳號那一組的資料入口；沒登入就是 null，畫面只停在上面的登入卡。 */
+    private var repository: MissyRepository? = null
+    private var bound: Job? = null
 
     init {
         _ui.value = _ui.value.copy(
             home = HomeView(signedIn = auth.state.value.signedIn, loaded = false),
             login = LoginView(canSignIn = !auth.state.value.missingClientId),
         )
-        repository.consent.onEach {
-            consent = it
-            rebuild()
-        }.launchIn(scope)
         auth.state.onEach {
             authState = it
             rebuild()
         }.launchIn(scope)
-        repository.recording.onEach {
+        bind(repository)
+    }
+
+    /**
+     * 綁到目前帳號那一組。換帳號時整份畫面狀態都丟掉：回首頁，開著的草稿、打到一半的字、
+     * 稍後與送出中都不得留到下一組。沒登入就沒有資料來源。
+     */
+    fun bind(next: MissyRepository?) {
+        if (next === repository) return
+        bound?.cancel()
+        stopPlayback()
+        noticeJob?.cancel()
+        repository = next
+        home = null
+        draft = null
+        processing = null
+        transcript = null
+        recording = null
+        draftId.value = null
+        processingId.value = null
+        recordingId.value = null
+        retryInFlight.clear()
+        recordingNavigation = RecordingNavigation()
+        consent = ConsentUi(0, 3, true)
+        sync = SyncUi(true, 0)
+        _ui.value = T1Ui(
+            // 沒登入就沒有要讀的東西：直接顯示登入卡，不要卡在「正在讀取首頁」。
+            home = HomeView(signedIn = authState.signedIn, loaded = next == null),
+            login = LoginView(canSignIn = !authState.missingClientId),
+        )
+        val source = next ?: return
+        val subscriptions = Job(scope.coroutineContext[Job])
+        bound = subscriptions
+        val jobs = scope + subscriptions
+        source.consent.onEach {
+            consent = it
+            rebuild()
+        }.launchIn(jobs)
+        source.recording.onEach {
             recording = it
             when (val event = recordingNavigation.onRecording(it, _ui.value.screen)) {
                 RecordingNavigationEvent.EnterRecording -> {
@@ -116,38 +154,39 @@ class T1Presenter(
                 null -> Unit
             }
             rebuild()
-        }.launchIn(scope)
-        repository.sync().onEach {
+        }.launchIn(jobs)
+        source.sync().onEach {
             sync = it
             rebuild()
-        }.launchIn(scope)
-        repository.home().onEach {
+        }.launchIn(jobs)
+        source.home().onEach {
             home = it
             rebuild()
-        }.launchIn(scope)
-        draftId.flatMapLatest { id -> if (id == null) flowOf<DraftUi?>(null) else repository.draft(id) }
+        }.launchIn(jobs)
+        draftId.flatMapLatest { id -> if (id == null) flowOf<DraftUi?>(null) else source.draft(id) }
             .onEach {
                 draft = it
                 if (it != null) {
                     recordingId.value = it.draft.recordingId.ifEmpty { null }
                 }
                 rebuild()
-            }.launchIn(scope)
-        processingId.flatMapLatest { id -> if (id == null) flowOf<ProcessingUi?>(null) else repository.processing(id) }
+            }.launchIn(jobs)
+        processingId.flatMapLatest { id -> if (id == null) flowOf<ProcessingUi?>(null) else source.processing(id) }
             .onEach {
                 processing = it
                 rebuild()
-            }.launchIn(scope)
-        recordingId.flatMapLatest { id -> if (id == null) flowOf<TranscriptUi?>(null) else repository.transcript(id) }
+            }.launchIn(jobs)
+        recordingId.flatMapLatest { id -> if (id == null) flowOf<TranscriptUi?>(null) else source.transcript(id) }
             .onEach {
                 transcript = it
                 rebuild()
-            }.launchIn(scope)
+            }.launchIn(jobs)
     }
 
     private fun rebuild() {
         pruneFinishedRetries()
-        val homeView = home?.let { toHome(it) } ?: HomeView(signedIn = authState.signedIn, loaded = false)
+        val homeView = home?.let { toHome(it) }
+            ?: HomeView(signedIn = authState.signedIn, loaded = repository == null)
         val draftView = draft?.let { toDraft(it) }
         val processingView = processing?.let { toProcessing(it) }
         _ui.value = _ui.value.copy(
@@ -189,12 +228,14 @@ class T1Presenter(
         SignInFailure.Network -> "沒有網路，連上網路再試一次"
         SignInFailure.Other -> "登入沒有成功，再試一次"
         SignInFailure.MissingClientId -> "這個版本還沒設定 Google 登入"
+        SignInFailure.RecordingActive -> "先停止錄音，再換帳號"
     }
 
     // ------------------------------------------------------------ 錄音
 
     override fun startRecording() {
-        if (!repository.hasMicrophonePermission()) {
+        val data = repository ?: return
+        if (!data.hasMicrophonePermission()) {
             micDenied = true
             rebuild()
             notice("先開啟麥克風權限才能錄音")
@@ -207,7 +248,7 @@ class T1Presenter(
             _ui.value = _ui.value.copy(sheet = SheetState(SheetKind.Consent))
             return
         }
-        if (repository.availableRecordingMinutes() in 0..29) {
+        if (data.availableRecordingMinutes() in 0..29) {
             _ui.value = _ui.value.copy(sheet = SheetState(SheetKind.Storage))
             return
         }
@@ -237,15 +278,16 @@ class T1Presenter(
     }
 
     private fun startNow() {
+        val data = repository ?: return
         // 冷啟動或通知／空間回呼之後都可能拖了一段時間；真正開新場前再查一次。
         // 查不到未結束場次時也一律不開，未知狀態不能放行第二場。
-        if (!repository.canStartNewRecording()) {
+        if (!data.canStartNewRecording()) {
             _ui.value = _ui.value.copy(screen = T1Screen.Home, sheet = null)
-            repository.refreshHome()
+            data.refreshHome()
             return
         }
         val meeting = home?.nextMeeting
-        val id = repository.startRecording(meeting?.meetingId.orEmpty(), meeting?.brandId.orEmpty())
+        val id = data.startRecording(meeting?.meetingId.orEmpty(), meeting?.brandId.orEmpty())
         if (id == null) {
             notice("現在無法開始錄音")
             return
@@ -255,7 +297,7 @@ class T1Presenter(
     }
 
     override fun acceptConsent() {
-        repository.acceptConsent()
+        repository?.acceptConsent()
         _ui.value = _ui.value.copy(sheet = null)
         beginRecording()
     }
@@ -272,30 +314,38 @@ class T1Presenter(
     override fun stopRecording() {
         val id = recording?.recordingId
         recordingNavigation.onUserStop(id)
-        repository.stopRecording()
+        repository?.stopRecording()
         _ui.value = _ui.value.copy(sheet = null, screen = T1Screen.Processing)
         if (id != null) processingId.value = id
     }
 
-    override fun extendRecording() = repository.extendRecording()
+    override fun extendRecording() {
+        repository?.extendRecording()
+    }
 
     override fun resumeRecording(recordingId: String) {
         recordingNavigation.onUserStart(recordingId)
-        repository.resumeRecording(recordingId)
+        repository?.resumeRecording(recordingId)
         _ui.value = _ui.value.copy(screen = T1Screen.Recording, sheet = null)
     }
 
     override fun finishInterrupted(recordingId: String) {
-        repository.finishInterrupted(recordingId)
+        repository?.finishInterrupted(recordingId)
         processingId.value = recordingId
         _ui.value = _ui.value.copy(screen = T1Screen.Processing)
     }
 
-    override fun retrySegment(recordingId: String, index: Int) = repository.retrySegment(recordingId, index)
+    override fun retrySegment(recordingId: String, index: Int) {
+        repository?.retrySegment(recordingId, index)
+    }
 
-    override fun skipSegment(recordingId: String, index: Int) = repository.skipSegment(recordingId, index)
+    override fun skipSegment(recordingId: String, index: Int) {
+        repository?.skipSegment(recordingId, index)
+    }
 
-    override fun retryProcessing(recordingId: String) = repository.retryProcessing(recordingId)
+    override fun retryProcessing(recordingId: String) {
+        repository?.retryProcessing(recordingId)
+    }
 
     override fun openRecording() {
         _ui.value = _ui.value.copy(screen = T1Screen.Recording)
@@ -328,8 +378,9 @@ class T1Presenter(
             return
         }
         // 通知可能在首頁隔離壞草稿後才被點開；讀不到內容就留在原畫面，
-        // 不先標已讀、也不換成空白詳情。
-        if (!repository.canOpenDraft(draftId)) {
+        // 不先標已讀、也不換成空白詳情。換成別的帳號後甲的舊通知也會走到這裡。
+        val data = repository ?: return
+        if (!data.canOpenDraft(draftId)) {
             notice("這份草稿暫時打不開")
             return
         }
@@ -338,7 +389,7 @@ class T1Presenter(
             transcript = null
         }
         this.draftId.value = draftId
-        repository.markDraftRead(draftId)
+        data.markDraftRead(draftId)
         _ui.value = _ui.value.copy(screen = T1Screen.Draft, tab = tab, sheet = null, sendStage = null)
         rebuild()
     }
@@ -376,7 +427,8 @@ class T1Presenter(
             notice("目前沒有草稿")
             return
         }
-        if (!repository.canOpenDraft(draftId)) {
+        val data = repository ?: return
+        if (!data.canOpenDraft(draftId)) {
             notice("這份草稿暫時打不開")
             return
         }
@@ -385,16 +437,22 @@ class T1Presenter(
             transcript = null
         }
         this.draftId.value = draftId
-        repository.markDraftRead(draftId)
+        data.markDraftRead(draftId)
         _ui.value = _ui.value.copy(screen = T1Screen.Pager, pagerIndex = 0)
         rebuild()
     }
 
-    override fun snoozeDraft(draftId: String) = repository.snoozeDraft(draftId)
+    override fun snoozeDraft(draftId: String) {
+        repository?.snoozeDraft(draftId)
+    }
 
-    override fun restoreDraft(draftId: String) = repository.restoreDraft(draftId)
+    override fun restoreDraft(draftId: String) {
+        repository?.restoreDraft(draftId)
+    }
 
-    override fun refreshHome() = repository.refreshHome()
+    override fun refreshHome() {
+        repository?.refreshHome()
+    }
 
     override fun closePager() {
         _ui.value = _ui.value.copy(screen = T1Screen.Home, pagerIndex = null)
@@ -436,14 +494,14 @@ class T1Presenter(
     // ------------------------------------------------------------ 待查、待辦、信稿
 
     override fun answerPending(pendingId: String, kind: PendingAnswerKind, text: String): String? {
-        val id = repository.answerPending(pendingId, kind, text)
+        val id = repository?.answerPending(pendingId, kind, text)
         if (id != null && kind == PendingAnswerKind.PENDING_ANSWER_KIND_NEVER_ASK_AGAIN) {
             noticeWithUndo("之後不再問這題", id)
         }
         return id
     }
 
-    override fun confirmPending(pendingId: String): String? = repository.confirmPending(pendingId)
+    override fun confirmPending(pendingId: String): String? = repository?.confirmPending(pendingId)
 
     /**
      * 重試先在原地顯示「正在送出」，不讓同一張卡再按一次；
@@ -451,12 +509,13 @@ class T1Presenter(
      */
     override fun retryRejected(clientMutationId: String): String? {
         if (clientMutationId in retryInFlight) return null
+        val data = repository ?: return null
         val ownerDraftId = draft?.draft?.draftId ?: return null
         retryInFlight[clientMutationId] = ownerDraftId
         rebuild()
         scope.launch {
             val ok = try {
-                repository.retryRejected(clientMutationId)
+                data.retryRejected(clientMutationId)
             } catch (cancelled: kotlinx.coroutines.CancellationException) {
                 throw cancelled
             } catch (_: Exception) {
@@ -488,7 +547,7 @@ class T1Presenter(
         }
     }
 
-    override fun discardRejected(clientMutationId: String): Boolean = repository.discardRejected(clientMutationId)
+    override fun discardRejected(clientMutationId: String): Boolean = repository?.discardRejected(clientMutationId) == true
 
     override fun todo(
         todoId: String,
@@ -497,7 +556,7 @@ class T1Presenter(
         replyText: String,
         removalReason: com.toptomcruise.missy.v2.SuppressionReason?,
     ): String? {
-        val id = repository.todoAction(todoId, kind, snoozeUntilMs, replyText, removalReason)
+        val id = repository?.todoAction(todoId, kind, snoozeUntilMs, replyText, removalReason)
         if (id != null) {
             when (kind) {
                 com.toptomcruise.missy.v2.TodoActionKind.TODO_ACTION_KIND_SNOOZE ->
@@ -522,23 +581,23 @@ class T1Presenter(
         recipients: List<Recipient>,
         paragraphIndex: Int,
     ): String? {
-        val id = repository.editLetterField(letterId, field, text, recipients, paragraphIndex)
+        val id = repository?.editLetterField(letterId, field, text, recipients, paragraphIndex)
         if (id == null) notice("這次修改沒有存進去")
         return id
     }
 
     override fun addAttachment(letterId: String, attachmentId: String, fileName: String, sizeBytes: Long): String? =
-        repository.addAttachment(letterId, attachmentId, fileName, sizeBytes)?.also {
+        repository?.addAttachment(letterId, attachmentId, fileName, sizeBytes)?.also {
             notice("已加上附件 $fileName")
         }
 
     override fun removeAttachment(letterId: String, attachmentId: String): String? =
-        repository.removeAttachment(letterId, attachmentId)
+        repository?.removeAttachment(letterId, attachmentId)
 
     override fun rewrite(letterId: String, field: LetterField, paragraphIndex: Int, ask: String): String? {
         scope.launch {
             delay(300)
-            runCatching { repository.rewrite(letterId, field, paragraphIndex, ask) }
+            runCatching { repository?.rewrite(letterId, field, paragraphIndex, ask) }
                 .onSuccess { if (it == null) notice("Missy 這次沒有改出來") }
                 .onFailure { notice("改寫沒有成功，原文沒有動") }
         }
@@ -546,7 +605,7 @@ class T1Presenter(
     }
 
     override fun decideSuggestion(suggestionId: String, accept: Boolean): String? {
-        val id = repository.decideSuggestion(
+        val id = repository?.decideSuggestion(
             suggestionId,
             if (accept) com.toptomcruise.missy.v2.SuggestionDecisionKind.SUGGESTION_DECISION_KIND_ACCEPT
             else com.toptomcruise.missy.v2.SuggestionDecisionKind.SUGGESTION_DECISION_KIND_KEEP_ORIGINAL,
@@ -555,20 +614,22 @@ class T1Presenter(
     }
 
     override fun editTranscriptLine(recordingId: String, ordinal: Int, text: String) {
-        repository.editTranscriptLine(recordingId, ordinal, text)
+        repository?.editTranscriptLine(recordingId, ordinal, text)
     }
 
     override fun renameSpeaker(recordingId: String, speakerLabel: String, displayName: String) {
-        repository.renameSpeaker(recordingId, speakerLabel, displayName)
+        repository?.renameSpeaker(recordingId, speakerLabel, displayName)
     }
 
     override fun rememberTerm(original: String, replacement: String): Boolean {
-        val ok = repository.rememberTerm(original, replacement)
+        val ok = repository?.rememberTerm(original, replacement) == true
         if (!ok) notice("記住的詞已滿，這次只改字")
         return ok
     }
 
-    override fun forgetTerm(original: String) = repository.forgetTerm(original)
+    override fun forgetTerm(original: String) {
+        repository?.forgetTerm(original)
+    }
 
     override fun source(ref: SourceTargetView): SourceView? {
         val local = localSourceRef {
@@ -583,7 +644,17 @@ class T1Presenter(
     }
 
     private fun sourcePanel(local: LocalSourceRef, ref: SourceTargetView): SourceView {
-        val panel = repository.sourcePanel(local)
+        val panel = repository?.sourcePanel(local)
+            ?: return SourceView(
+                availability = SourceAvailability.SOURCE_AVAILABILITY_UNSPECIFIED,
+                timecode = T1Format.timecode(local.startMs),
+                text = ref.excerpt,
+                excerpt = ref.excerpt,
+                title = "",
+                dateLabel = null,
+                audioUntilLabel = null,
+                transcriptUntilLabel = null,
+            )
         val draftView = draft?.let { toDraft(it) }
         val line = transcript?.takeIf { it.recordingId == local.recordingId }
             ?.lines
@@ -607,11 +678,11 @@ class T1Presenter(
     }
 
     override fun undo(clientMutationId: String) {
-        if (!repository.undo(clientMutationId)) notice("沒有復原：可能超過 4${NO_BREAK_SPACE}秒，或後面已經改過")
+        if (repository?.undo(clientMutationId) != true) notice("沒有復原：可能超過 4${NO_BREAK_SPACE}秒，或後面已經改過")
     }
 
     override fun refreshDraft(draftId: String) {
-        scope.launch { runCatching { repository.refreshDraft(draftId) } }
+        scope.launch { runCatching { repository?.refreshDraft(draftId) } }
     }
 
     override fun confirmSend() {

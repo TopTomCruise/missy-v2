@@ -9,8 +9,11 @@ import java.util.UUID
 /**
  * session token 只存在這台手機：EncryptedSharedPreferences（Keystore 包住的金鑰）比自組
  * EncryptedFile 少一條出錯路徑。沒有 token 就沒有雲端呼叫，登出即整個清掉。
+ *
+ * token 與 workspace 寫在同一個 key：一次讀就是一對，不會讀到換帳號換到一半的組合。
+ * 舊版把兩個值分開存；第一次讀到舊格式就搬成一個 key，之後那兩個舊 key 不再存在。
  */
-class SessionStore(context: Context) : SessionIdentity {
+class SessionStore(context: Context) : SessionAccess {
     private val prefs: SharedPreferences = EncryptedSharedPreferences.create(
         context,
         FILE_NAME,
@@ -19,9 +22,13 @@ class SessionStore(context: Context) : SessionIdentity {
         EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM,
     )
 
-    fun token(): String? = prefs.getString(KEY_TOKEN, null)
-
-    override fun workspaceId(): String? = prefs.getString(KEY_WORKSPACE, null)
+    override fun session(): SessionPair? {
+        prefs.getString(KEY_SESSION, null)?.let { return decode(it) }
+        // 舊版：token 與 workspace 各一個 key；有缺就不算登入（沒有租戶可錄音）。
+        val token = prefs.getString(LEGACY_TOKEN, null) ?: return null
+        val workspace = prefs.getString(LEGACY_WORKSPACE, null) ?: return null
+        return SessionPair(token, workspace).also { migrate(it) }
+    }
 
     /** 只有這支手機有原音；換手機時 E4 靠這個 id 判斷（local_source.proto）。 */
     override fun deviceId(): String {
@@ -31,21 +38,38 @@ class SessionStore(context: Context) : SessionIdentity {
         return generated
     }
 
-    fun save(token: String, workspaceId: String?) {
-        prefs.edit().putString(KEY_TOKEN, token).apply {
-            if (workspaceId != null) putString(KEY_WORKSPACE, workspaceId)
-        }.apply()
+    override fun save(session: SessionPair) {
+        prefs.edit()
+            .putString(KEY_SESSION, encode(session))
+            .remove(LEGACY_TOKEN)
+            .remove(LEGACY_WORKSPACE)
+            .apply()
     }
 
-    fun clear() {
+    override fun clear() {
         val device = deviceId()
         prefs.edit().clear().putString(KEY_DEVICE, device).apply()
     }
 
+    private fun migrate(session: SessionPair) = save(session)
+
+    private fun encode(session: SessionPair): String = session.workspaceId + SEPARATOR + session.token
+
+    private fun decode(raw: String): SessionPair? {
+        val split = raw.indexOf(SEPARATOR)
+        if (split <= 0) return null
+        val token = raw.substring(split + 1)
+        if (token.isEmpty()) return null
+        return SessionPair(token = token, workspaceId = raw.substring(0, split))
+    }
+
     private companion object {
         const val FILE_NAME = "missy_session"
-        const val KEY_TOKEN = "session_token"
-        const val KEY_WORKSPACE = "workspace_id"
+        const val KEY_SESSION = "session_pair"
         const val KEY_DEVICE = "device_id"
+        const val LEGACY_TOKEN = "session_token"
+        const val LEGACY_WORKSPACE = "workspace_id"
+        /** workspace 只用 `ws_` 開頭的安全字元；token 是英數與符號，不會有換行。 */
+        const val SEPARATOR = '\n'
     }
 }

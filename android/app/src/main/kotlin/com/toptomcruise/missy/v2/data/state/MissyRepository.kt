@@ -22,7 +22,6 @@ import com.toptomcruise.missy.v2.TodoCard
 import com.toptomcruise.missy.v2.TodoState
 import com.toptomcruise.missy.v2.UpcomingMeeting
 import com.toptomcruise.missy.v2.data.auth.AuthRepository
-import com.toptomcruise.missy.v2.data.auth.SessionIdentity
 import com.toptomcruise.missy.v2.data.db.Draft as DraftRow
 import com.toptomcruise.missy.v2.data.db.Vault
 import com.toptomcruise.missy.v2.data.domain.HomeDraft
@@ -80,7 +79,9 @@ class MissyRepository(
     private val clock: Clock,
     private val appContext: Context,
     private val connectivity: NetworkMonitor,
-    private val sessionStore: SessionIdentity,
+    /** 這一組自己的帳號：錄音場次記在它名下，不是「目前 session 的 workspace」。 */
+    private val workspaceId: String,
+    private val deviceId: () -> String,
     private val auth: AuthRepository,
     private val recovery: RecordingRecovery,
     private val scope: CoroutineScope,
@@ -245,12 +246,8 @@ class MissyRepository(
     }.getOrDefault(false)
 
     fun startRecording(meetingId: String = "", brandId: String = "", consentVersion: Int = 1): String? {
-        val workspaceId = auth.state.value.workspaceId ?: sessionStore.workspaceId()
-        if (workspaceId.isNullOrEmpty()) {
-            RecordingRuntime.fail("先登入才能錄音")
-            return null
-        }
         val recordingId = "rec_" + java.util.UUID.randomUUID().toString().replace("-", "")
+        // 場次的身分就是這一組的帳號；RecordingService 會再確認目前帳號還是它。
         RecordingService.start(appContext, recordingId, workspaceId, meetingId, brandId, consentVersion)
         return recordingId
     }
@@ -407,7 +404,7 @@ class MissyRepository(
         val transcriptExists = transcriptLines.isNotEmpty()
         val resolved = SourcePanel.resolve(
             ref = ref,
-            currentDeviceId = sessionStore.deviceId(),
+            currentDeviceId = deviceId(),
             audioExists = audioExists,
             transcriptExists = transcriptExists,
             audioExpiresAtMs = session?.audio_expires_at,
@@ -511,7 +508,8 @@ class MissyRepository(
             handledEarlier = buckets.handledEarlier.mapNotNull { byId[it.draftId] },
             nowMs = nowMs,
             online = online.value,
-            signedIn = auth.state.value.signedIn,
+            // 這一組代表的帳號還登入著嗎；換成別的帳號後這個畫面就不會被讀到。
+            signedIn = auth.state.value.signedIn && auth.state.value.workspaceId == workspaceId,
         )
     }
 

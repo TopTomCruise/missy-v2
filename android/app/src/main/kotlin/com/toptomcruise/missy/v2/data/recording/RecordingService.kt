@@ -84,7 +84,14 @@ class RecordingService : Service() {
             stopSelf()
             return START_NOT_STICKY
         }
-        val existing = container.vault.session(recordingId)
+        // 場次寫進當初開始它的那個帳號那一組；現在不是它就不錄（錄音中不能換帳號）。
+        val vault = container.account?.takeIf { it.workspaceId == workspaceId }?.vault
+        if (vault == null) {
+            RecordingRuntime.fail("先停止錄音，再換帳號")
+            stopSelf()
+            return START_NOT_STICKY
+        }
+        val existing = vault.session(recordingId)
         // B4「接著錄」沿用同一場：時間從原本的 started_at 算，段落接在既有段號之後。
         startedAt = existing?.started_at ?: System.currentTimeMillis()
         autoStopAt = startedAt + AUTO_STOP_MS
@@ -94,7 +101,7 @@ class RecordingService : Service() {
         val session = existing ?: com.toptomcruise.missy.v2.data.db.Recording_session(
             recording_id = recordingId,
             workspace_id = workspaceId,
-            device_id = container.sessionStore.deviceId(),
+            device_id = container.deviceId,
             meeting_id = meetingId,
             brand_id = brandId,
             started_at = startedAt,
@@ -106,7 +113,7 @@ class RecordingService : Service() {
             transcript_expires_at = Retention.transcriptExpiresAt(startedAt),
             interrupted_at = null,
         )
-        container.vault.saveSession(session)
+        vault.saveSession(session)
         startCapture()
         return START_STICKY
     }
@@ -146,10 +153,12 @@ class RecordingService : Service() {
     }
 
     private fun startCapture() {
-        val firstIndex = (container.vault.segments(recordingId).maxOfOrNull { it.idx }?.plus(1) ?: 0L).toInt()
+        // 這一場一定寫進目前登入那一組的資料庫；錄音中不能換帳號，所以錄到一半不會換人。
+        val vault = container.account?.vault ?: return
+        val firstIndex = (vault.segments(recordingId).maxOfOrNull { it.idx }?.plus(1) ?: 0L).toInt()
         val recorder = SegmentRecorder(SegmentRecorder.directoryFor(filesDir, recordingId)) { segment ->
             // 段落一關檔就落庫；之後上傳只讀這裡，不依賴行程記憶體。
-            container.vault.saveSegment(
+            vault.saveSegment(
                 com.toptomcruise.missy.v2.data.db.Recording_segment(
                     recording_id = recordingId,
                     idx = segment.index.toLong(),
@@ -251,11 +260,12 @@ class RecordingService : Service() {
         this.recorder = null
         runCatching { recorder.finish() }
         val duration = if (startedAt == 0L) 0 else System.currentTimeMillis() - startedAt
-        container.vault.finishSession(
+        val vault = container.account?.vault
+        vault?.finishSession(
             recordingId = recordingId,
             endedAt = if (interrupted) null else System.currentTimeMillis(),
             durationMs = duration,
-            segmentCount = container.vault.segments(recordingId).size,
+            segmentCount = vault.segments(recordingId).size,
             interruptedAt = if (interrupted) System.currentTimeMillis() else null,
         )
         unregisterSilenceMonitor()

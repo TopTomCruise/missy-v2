@@ -18,8 +18,8 @@ class MissyApp : Application() {
         CleanupScheduler.enqueue(this)
         // App 每次啟動都重算提醒：程序被殺、鬧鐘被系統清掉，都以 Vault 現況補回。
         startup.launch {
-            // 上次回執成功但補拉失敗的草稿，先自己補一次；失敗也不擋提醒重算（舊日期已被隔離）。
-            runCatching { container.draftEditor.refreshPendingDrafts() }
+            // 上次回執成功但補拉失敗的草稿，先自己補一次；沒登入就沒有那一組。
+            runCatching { container.account?.draftEditor?.refreshPendingDrafts() }
             container.requestReminderReschedule()
         }
     }

@@ -34,8 +34,10 @@ class ProcessingWorker(context: Context, params: WorkerParameters) : CoroutineWo
     override suspend fun doWork(): Result {
         val container = (applicationContext as MissyApp).container
         val recordingId = inputData.getString(KEY_RECORDING_ID) ?: return Result.failure()
+        // 只有目前登入那一組才看得到這一場；不是就安靜結束，不動別人的資料。
+        val account = container.account ?: return Result.success()
         return try {
-            when (container.processing.process(recordingId)) {
+            when (account.processing.process(recordingId)) {
                 is ProcessOutcome.Ready, ProcessOutcome.NothingToDo -> Result.success()
                 ProcessOutcome.Retry -> Result.retry()
                 is ProcessOutcome.Failed -> Result.failure()
@@ -66,11 +68,13 @@ class CleanupWorker(context: Context, params: WorkerParameters) : CoroutineWorke
     override suspend fun doWork(): Result {
         val container = (applicationContext as MissyApp).container
         val now = container.clock.nowMs()
-        for (session in container.vault.expiredAudioSessions(now)) {
-            for (segment in container.vault.segments(session.recording_id)) {
+        // 每日清理跟在目前帳號那一組上（跨帳號的清理排程留給 #26）。
+        val vault = container.account?.vault ?: return Result.success()
+        for (session in vault.expiredAudioSessions(now)) {
+            for (segment in vault.segments(session.recording_id)) {
                 if (segment.audio_removed == 1L) continue
                 runCatching { java.io.File(segment.file_path).delete() }
-                container.vault.updateSegment(
+                vault.updateSegment(
                     recordingId = session.recording_id,
                     index = segment.idx.toInt(),
                     state = segment.state,
@@ -82,11 +86,11 @@ class CleanupWorker(context: Context, params: WorkerParameters) : CoroutineWorke
             }
             java.io.File(container.appContext.filesDir, "recordings/${session.recording_id}").deleteRecursively()
         }
-        for (session in container.vault.expiredTranscriptSessions(now)) {
-            container.vault.deleteTranscript(session.recording_id)
+        for (session in vault.expiredTranscriptSessions(now)) {
+            vault.deleteTranscript(session.recording_id)
             // 結構化筆記（草稿）依契約保留；只清逐字稿本體。
         }
-        container.vault.putSetting(KEY_LAST_CLEANUP, now.toString())
+        vault.putSetting(KEY_LAST_CLEANUP, now.toString())
         return Result.success()
     }
 
