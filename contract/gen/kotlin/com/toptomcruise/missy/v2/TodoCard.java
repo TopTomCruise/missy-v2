@@ -412,8 +412,9 @@ private static final long serialVersionUID = 0L;
   private volatile java.lang.Object reminderTitle_ = "";
   /**
    * <pre>
-   * 產生草稿時由模型順便寫的短主題，只給鎖定畫面用；沒有人名、公司名、金額。
+   * 產生草稿時由模型順便寫的短主題，給提醒的通知用；模型應避免人名、公司名、金額，程式不保證。
    * 模型沒給就留空，手機顯示「有一件待辦今天到期」；不得因此丟掉整張待辦。
+   * 手機設定隱藏敏感通知時，鎖定畫面只顯示通用句，解鎖後才顯示短主題。
    * </pre>
    *
    * <code>string reminder_title = 12 [json_name = "reminderTitle"];</code>
@@ -434,8 +435,9 @@ private static final long serialVersionUID = 0L;
   }
   /**
    * <pre>
-   * 產生草稿時由模型順便寫的短主題，只給鎖定畫面用；沒有人名、公司名、金額。
+   * 產生草稿時由模型順便寫的短主題，給提醒的通知用；模型應避免人名、公司名、金額，程式不保證。
    * 模型沒給就留空，手機顯示「有一件待辦今天到期」；不得因此丟掉整張待辦。
+   * 手機設定隱藏敏感通知時，鎖定畫面只顯示通用句，解鎖後才顯示短主題。
    * </pre>
    *
    * <code>string reminder_title = 12 [json_name = "reminderTitle"];</code>
@@ -2076,8 +2078,9 @@ private static final long serialVersionUID = 0L;
     private java.lang.Object reminderTitle_ = "";
     /**
      * <pre>
-     * 產生草稿時由模型順便寫的短主題，只給鎖定畫面用；沒有人名、公司名、金額。
+     * 產生草稿時由模型順便寫的短主題，給提醒的通知用；模型應避免人名、公司名、金額，程式不保證。
      * 模型沒給就留空，手機顯示「有一件待辦今天到期」；不得因此丟掉整張待辦。
+     * 手機設定隱藏敏感通知時，鎖定畫面只顯示通用句，解鎖後才顯示短主題。
      * </pre>
      *
      * <code>string reminder_title = 12 [json_name = "reminderTitle"];</code>
@@ -2097,8 +2100,9 @@ private static final long serialVersionUID = 0L;
     }
     /**
      * <pre>
-     * 產生草稿時由模型順便寫的短主題，只給鎖定畫面用；沒有人名、公司名、金額。
+     * 產生草稿時由模型順便寫的短主題，給提醒的通知用；模型應避免人名、公司名、金額，程式不保證。
      * 模型沒給就留空，手機顯示「有一件待辦今天到期」；不得因此丟掉整張待辦。
+     * 手機設定隱藏敏感通知時，鎖定畫面只顯示通用句，解鎖後才顯示短主題。
      * </pre>
      *
      * <code>string reminder_title = 12 [json_name = "reminderTitle"];</code>
@@ -2119,8 +2123,9 @@ private static final long serialVersionUID = 0L;
     }
     /**
      * <pre>
-     * 產生草稿時由模型順便寫的短主題，只給鎖定畫面用；沒有人名、公司名、金額。
+     * 產生草稿時由模型順便寫的短主題，給提醒的通知用；模型應避免人名、公司名、金額，程式不保證。
      * 模型沒給就留空，手機顯示「有一件待辦今天到期」；不得因此丟掉整張待辦。
+     * 手機設定隱藏敏感通知時，鎖定畫面只顯示通用句，解鎖後才顯示短主題。
      * </pre>
      *
      * <code>string reminder_title = 12 [json_name = "reminderTitle"];</code>
@@ -2137,8 +2142,9 @@ private static final long serialVersionUID = 0L;
     }
     /**
      * <pre>
-     * 產生草稿時由模型順便寫的短主題，只給鎖定畫面用；沒有人名、公司名、金額。
+     * 產生草稿時由模型順便寫的短主題，給提醒的通知用；模型應避免人名、公司名、金額，程式不保證。
      * 模型沒給就留空，手機顯示「有一件待辦今天到期」；不得因此丟掉整張待辦。
+     * 手機設定隱藏敏感通知時，鎖定畫面只顯示通用句，解鎖後才顯示短主題。
      * </pre>
      *
      * <code>string reminder_title = 12 [json_name = "reminderTitle"];</code>
@@ -2152,8 +2158,9 @@ private static final long serialVersionUID = 0L;
     }
     /**
      * <pre>
-     * 產生草稿時由模型順便寫的短主題，只給鎖定畫面用；沒有人名、公司名、金額。
+     * 產生草稿時由模型順便寫的短主題，給提醒的通知用；模型應避免人名、公司名、金額，程式不保證。
      * 模型沒給就留空，手機顯示「有一件待辦今天到期」；不得因此丟掉整張待辦。
+     * 手機設定隱藏敏感通知時，鎖定畫面只顯示通用句，解鎖後才顯示短主題。
      * </pre>
      *
      * <code>string reminder_title = 12 [json_name = "reminderTitle"];</code>
