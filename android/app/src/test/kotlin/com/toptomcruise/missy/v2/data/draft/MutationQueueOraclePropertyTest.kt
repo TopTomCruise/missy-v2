@@ -597,8 +597,11 @@ class MutationQueueOraclePropertyTest {
         }
 
         fun assertSettled(context: String) {
-            // 佇列空了但留著補拉記號時，App 開稿會先補拉；這裡照同一條路走，再比「清空後等於雲端」。
-            if (vault.mutations().isEmpty()) runBlocking { editor.refreshIfNeeded(DRAFT_ID) }
+            // 佇列空掉的那一步（復原、放棄、送達）App 會立刻補拉；記號還在就是有一條路沒接上。
+            // 這裡不再主動補拉，否則會蓋掉「復原後畫面還停在舊版」這種錯。
+            if (vault.mutations().isEmpty()) {
+                assertNull(vault.setting("draft_needs_refresh:$DRAFT_ID"), "佇列空了還留著補拉記號：$context")
+            }
             if (vault.mutations().isNotEmpty()) return
             val letter = vault.letter(LETTER_ID)!!
             assertEquals(cloud.content(), cloud.contentOf(letter), "信稿內容與雲端不同：$context")
@@ -643,7 +646,16 @@ class MutationQueueOraclePropertyTest {
                             vault.mutationsForSyncEntity(vault.syncEntityId(row)).lastOrNull()
                                 ?.clientMutationId == row.clientMutationId
                     }
-                    if (target != null) editor.undo(target.clientMutationId)
+                    if (target != null) {
+                        editor.undo(target.clientMutationId)
+                        // App 的復原：佇列空了、記號還在就立刻補拉（規則 2 的唯一出口）。
+                        if (vault.mutations().isEmpty() && editor.needsRefresh(DRAFT_ID)) {
+                            assertTrue(
+                                runBlocking { editor.refreshIfMarkedAndIdle(DRAFT_ID) },
+                                "復原後佇列空了，要立刻補拉清掉記號：$context",
+                            )
+                        }
+                    }
                 }
                 11 -> runBlocking { sender.flush() }
                 12 -> {
@@ -674,6 +686,11 @@ class MutationQueueOraclePropertyTest {
         assertNotStopped("收尾")
         assertSettled("收尾")
         assertTrue(vault.mutations().isEmpty(), "收尾後佇列仍非空：$ops")
+    }
+
+    @net.jqwik.api.Example
+    fun `不用再問後別處改了同一題，復原會立刻補拉（review 固定序列 9,11,12,10）`() {
+        `三種卡片交錯時，清空後等於雲端，沒有別處改動就不停住`(listOf(9, 11, 12, 10))
     }
 
     @net.jqwik.api.Example

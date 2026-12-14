@@ -315,7 +315,12 @@ class Vault(
 
     // ---------------------------------------------------------------- 草稿與其投影
 
-    fun saveDraft(draft: Draft, fetchedAt: Long = clock.nowMs(), cards: Map<String, PendingCard> = emptyMap()) {
+    fun saveDraft(
+        draft: Draft,
+        fetchedAt: Long = clock.nowMs(),
+        cards: Map<String, PendingCard> = emptyMap(),
+        clearSettingOnSave: String? = null,
+    ) {
         q.transaction {
             // 補拉同一份草稿時，雲端 payload 沒有本機的「已看過」；保留較新的本機 read_at。
             val existingReadAt = q.selectDraft(draft.draftId).executeAsOneOrNull()?.read_at
@@ -353,6 +358,8 @@ class Vault(
                 savePending(cards[pending.pendingId] ?: PendingCard(pending, answerFromFact(draft, pending)))
             }
             for (fact in draft.brandFactsList) saveBrandFact(fact)
+            // 補拉記號只能跟新內容在同一個交易清：中斷時兩個一起留著，下次開稿會再補。
+            if (clearSettingOnSave != null) q.deleteSetting(clearSettingOnSave)
         }
     }
 

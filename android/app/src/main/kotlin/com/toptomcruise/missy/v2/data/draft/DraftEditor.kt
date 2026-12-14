@@ -316,15 +316,8 @@ class DraftEditor(
             // 中間有別處的版本：先補拉，換上雲端內容再讓後面的停住等使用者決定。
             else -> resolveCloudOnly(mutation, receipt, draftId, selfApplied = false)
         }
-        if (vault.setting(refreshKey(draftId)) == "1" && vault.mutations().none { draftIdOf(it) == draftId }) {
-            try {
-                refresh(draftId)
-            } catch (cancelled: kotlinx.coroutines.CancellationException) {
-                throw cancelled
-            } catch (_: Exception) {
-                // 留著記號，下次開草稿再補。
-            }
-        }
+        // 送達後跟復原、放棄走同一個出口：記號還在、這份草稿沒有等待中的列就立刻補拉。
+        refreshIfMarkedAndIdle(draftId)
     }
 
     /** 自己造成的新版：把那一筆套到 preimage 上，內容與版號一起換，後面的 preimage 跟著更新。 */
@@ -421,6 +414,29 @@ class DraftEditor(
             false
         }
     }
+
+    /**
+     * 復原、放棄、送達之後：記號還在、這份草稿沒有等待中的列，就立刻補拉一次。
+     * 只有這個函式負責「立刻補拉」；失敗記號留著，下次開稿再由 [refreshIfNeeded] 補。
+     */
+    suspend fun refreshIfMarkedAndIdle(draftId: String): Boolean {
+        if (vault.setting(refreshKey(draftId)) != "1") return false
+        if (vault.mutations().any { draftIdOf(it) == draftId && it.status == MutationStatus.PENDING }) return false
+        return try {
+            refresh(draftId)
+            true
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    fun needsRefresh(draftId: String): Boolean = vault.setting(refreshKey(draftId)) == "1"
+
+    /** 給 UI／Repository 在復原後找這份草稿：那一列可能已被刪掉，先在手上前查。 */
+    fun draftIdOfMutation(clientMutationId: String): String? =
+        vault.mutation(clientMutationId)?.let { draftIdOf(it) }
 
     fun markRefreshNeeded(draftId: String) {
         vault.setSetting(refreshKey(draftId), "1")
@@ -782,7 +798,7 @@ class DraftEditor(
         }
         val serverIds = server.lettersList.map { it.letterId } + server.todosList.map { it.todoId } + server.pendingList.map { it.pendingId }
         if (busy.any { it !in serverIds }) held = true
-        if (held) markRefreshNeeded(draftId) else vault.clearSetting(refreshKey(draftId))
+        markRefreshNeeded(draftId) // 一進來就標記：補拉到一半被關掉，下次開稿一定再補。
         val merged = server.toBuilder()
         merged.clearLetters()
         for (serverLetter in server.lettersList) {
@@ -807,7 +823,17 @@ class DraftEditor(
         }
         // 每一題整張二選一（問題＋狀態＋版號＋答案）：忙碌或本機版號較新用本機卡，否則用雲端卡。
         // 空字也是答案，不因為是空的就回頭找事實或畫面上的舊字。
-        vault.saveDraft(merged.build(), cards = cards)
+        try {
+            // 記號跟新內容在同一個交易清（held 時不清）；存檔失敗就留記號，下次開稿再補。
+            vault.saveDraft(
+                merged.build(),
+                cards = cards,
+                clearSettingOnSave = if (held) null else refreshKey(draftId),
+            )
+        } catch (failure: Exception) {
+            markRefreshNeeded(draftId)
+            throw failure
+        }
     }
 
     private fun applySuggestion(letter: Letter, suggestion: Suggestion): Letter =
