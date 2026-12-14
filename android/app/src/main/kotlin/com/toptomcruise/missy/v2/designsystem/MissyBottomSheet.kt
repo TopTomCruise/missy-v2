@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -37,6 +36,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -47,9 +47,13 @@ import kotlinx.coroutines.launch
 /** DESIGN.md §6: a sheet that was not dragged far enough slides back in 200ms. */
 private const val SETTLE_MILLIS = 200
 
+/** 測試量面板把手上緣與捲動區，才量得到「邊界只讓一次」。 */
+internal const val SHEET_HANDLE_TAG = "missy-sheet-handle"
+internal const val SHEET_BODY_TAG = "missy-sheet-body"
+
 /**
- * 底部面板內容要避開系統導覽列／鍵盤；由共用 T1InsetsFrame 提供目前螢幕的 bottom inset，
- * 面板在另一個視窗也能拿到同一個值。預覽預設 0。
+ * 面板內容要讓開狀態列與導覽列；由共用 T1InsetsFrame 提供目前螢幕的值，面板在另一個視窗也能拿到同一份。
+ * 預覽預設 0。
  */
 val LocalMissySheetBottomInset = staticCompositionLocalOf { 0.dp }
 
@@ -59,6 +63,9 @@ val LocalMissySheetTopInset = staticCompositionLocalOf { 0.dp }
 /**
  * DESIGN.md §5.5 bottom panel: raised fill, 36×4dp handle, 24dp top corners, 48dp close at the top right, scrim
  * behind, and a drag past 110dp closes it. The handle and title row are the drag zone so the body can scroll.
+ *
+ * 每一種邊界只讓一次：鍵盤交給 [ModalBottomSheet] 自己的 imePadding（面板底邊就貼在鍵盤上），
+ * 狀態列與導覽列由 [MissySheetLayout] 各補一次。
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -87,6 +94,8 @@ fun MissyBottomSheet(
         tonalElevation = 0.dp,
         scrimColor = MissyColors.scrim,
         dragHandle = null,
+        // 預設值會再補一次安全區，面板就讓了兩次；鍵盤、狀態列、導覽列各有單一來源（見 MissySheetLayout）。
+        contentWindowInsets = { WindowInsets(0, 0, 0, 0) },
     ) {
         MissySheetLayout(
             title = title,
@@ -117,14 +126,17 @@ internal fun MissySheetLayout(
     dragZone: Modifier = Modifier,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    // 面板是另一個視窗：鍵盤高度從這個視窗自己的 ime inset 來，面板才不會被鍵盤蓋住。
-    val keyboard = WindowInsets.ime.asPaddingValues().calculateBottomPadding()
+    // 鍵盤高度從面板這個視窗自己的 ime inset 來（ModalBottomSheet 已經用它把面板底邊抬到鍵盤上）。
+    // 導覽列只在鍵盤沒開、真的露出來的時候才讓；鍵盤開著時再讓一次就多一段固定空白，
+    // 面板底邊要貼在鍵盤上，捲動才滑得到最後一顆按鈕。
+    val keyboard = with(LocalDensity.current) { WindowInsets.ime.getBottom(this).toDp() }
+    val navBar = LocalMissySheetBottomInset.current
     Column(
         modifier
             .fillMaxWidth()
             .padding(
                 top = LocalMissySheetTopInset.current,
-                bottom = LocalMissySheetBottomInset.current + keyboard,
+                bottom = (navBar - keyboard).coerceAtLeast(0.dp),
             ),
     ) {
         Column(dragZone.fillMaxWidth()) {
@@ -133,6 +145,7 @@ internal fun MissySheetLayout(
                     .padding(top = MissySpacing.x8, bottom = MissySpacing.x4)
                     .size(MissySizes.sheetHandleWidth, MissySizes.sheetHandleHeight)
                     .background(MissyColors.borderStrong, RoundedCornerShape(percent = 50))
+                    .testTag(SHEET_HANDLE_TAG)
                     .align(Alignment.CenterHorizontally),
             )
             Row(
@@ -162,6 +175,7 @@ internal fun MissySheetLayout(
             Modifier
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState())
+                .testTag(SHEET_BODY_TAG)
                 .padding(
                     start = MissySpacing.x16,
                     end = MissySpacing.x16,
