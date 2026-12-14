@@ -71,6 +71,12 @@ import kotlinx.coroutines.withContext
 import java.io.File
 
 /**
+ * 重試的結果：成功了（舊 id 作廢）、那一筆已經不是被拒絕（id 沒有換）、或補拉／重排失敗。
+ * 畫面只留舊 id 的「正在送出」到快照真的換掉為止；失敗與沒換 id 才需要解鎖。
+ */
+enum class RetryOutcome { RETRIED, NOT_REJECTED, FAILED }
+
+/**
  * 畫面唯一的資料入口：每個示意稿狀態讀一個 Flow，動作只呼叫這裡的函式。
  * 這裡不直接碰 OkHttp 或 SQL；所有寫入都經過 Vault／DraftEditor（單一資料來源）。
  */
@@ -426,19 +432,17 @@ class MissyRepository(
 
     /**
      * B：被拒絕的變更先補拉已確認內容，再換新 id 重送。
-     * 回 true 代表已重排或那一筆已不在；false 代表補拉失敗、維持停住。
+     * RETRIED 代表舊 id 已作廢（`DraftEditor.retry` 一定換新 id）；
+     * NOT_REJECTED 代表按下去時那一筆已經不是被拒絕、id 沒有換；
+     * FAILED 代表補拉或重排失敗，維持停住。
      */
-    suspend fun retryRejected(clientMutationId: String): Boolean = withContext(Dispatchers.IO) {
-        val before = vault.mutation(clientMutationId) ?: return@withContext true
-        if (before.status != MutationStatus.REJECTED) return@withContext true
-        editor.retry(clientMutationId) != null ||
-            vault.mutation(clientMutationId)?.status != MutationStatus.REJECTED
+    suspend fun retryRejected(clientMutationId: String): RetryOutcome = withContext(Dispatchers.IO) {
+        val before = vault.mutation(clientMutationId) ?: return@withContext RetryOutcome.NOT_REJECTED
+        if (before.status != MutationStatus.REJECTED) return@withContext RetryOutcome.NOT_REJECTED
+        if (editor.retry(clientMutationId) != null) return@withContext RetryOutcome.RETRIED
+        val after = vault.mutation(clientMutationId)
+        if (after == null || after.status != MutationStatus.REJECTED) RetryOutcome.NOT_REJECTED else RetryOutcome.FAILED
     }
-
-    /** 重試要用的歸屬：從佇列那一筆問，不看目前畫面有沒有載到草稿。 */
-    fun draftIdOfMutation(clientMutationId: String): String? = editor.draftIdOfMutation(clientMutationId)
-
-    fun mutationEntityId(clientMutationId: String): String? = vault.mutation(clientMutationId)?.entityId
 
     /** B：放弃被拒絕的變更，回到雲端版本；回 false 代表那一筆已不在佇列。 */
     fun discardRejected(clientMutationId: String): Boolean {

@@ -6,6 +6,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import app.cash.sqldelight.driver.jdbc.sqlite.JdbcSqliteDriver
 import com.toptomcruise.missy.v2.Draft
 import com.toptomcruise.missy.v2.LetterChannel
+import com.toptomcruise.missy.v2.TodoAction
 import com.toptomcruise.missy.v2.TodoActionKind
 import com.toptomcruise.missy.v2.TodoDueSource
 import com.toptomcruise.missy.v2.TodoDueState
@@ -20,8 +21,12 @@ import com.toptomcruise.missy.v2.data.db.MissyDatabase
 import com.toptomcruise.missy.v2.data.db.Recording_session
 import com.toptomcruise.missy.v2.data.db.Vault
 import com.toptomcruise.missy.v2.data.draft.DraftEditor
+import com.toptomcruise.missy.v2.data.draft.MutationKind
 import com.toptomcruise.missy.v2.data.draft.MutationSender
 import com.toptomcruise.missy.v2.data.draft.MutationStatus
+import com.toptomcruise.missy.v2.data.draft.PendingMutation
+import com.toptomcruise.missy.v2.data.net.CloudApi
+import com.toptomcruise.missy.v2.data.net.ProtoJson
 import com.toptomcruise.missy.v2.data.platform.NetworkMonitor
 import com.toptomcruise.missy.v2.data.recording.RecorderState
 import com.toptomcruise.missy.v2.data.recording.RecordingRecovery
@@ -39,6 +44,7 @@ import com.toptomcruise.missy.v2.ui.TodoView
 import com.toptomcruise.missy.v2.ui.stoppedTodoActivity
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.Flow
@@ -48,6 +54,7 @@ import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -59,6 +66,7 @@ import java.time.Instant
 import java.time.ZoneId
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
 
 /**
@@ -76,9 +84,14 @@ class DueNotificationBehaviorTest {
     private val delayTodoId = AtomicReference<String?>(null)
     private val delayEntered = AtomicReference<CountDownLatch?>(null)
     private val delayRelease = AtomicReference<CountDownLatch?>(null)
+    private val blockDueQuery = AtomicBoolean(false)
+    private val dueQueryBlocked = AtomicReference<CountDownLatch?>(null)
+    private val dueQueryRelease = AtomicReference<CountDownLatch?>(null)
+    private val getDraftGate = AtomicReference<CompletableDeferred<Unit>?>(null)
 
     private lateinit var vault: Vault
     private lateinit var api: FakeCloudApi
+    private lateinit var gatedApi: CloudApi
     private lateinit var editor: DraftEditor
     private lateinit var sender: MutationSender
     private lateinit var repository: MissyRepository
@@ -91,11 +104,16 @@ class DueNotificationBehaviorTest {
         delayTodoId.set(null)
         delayEntered.set(null)
         delayRelease.set(null)
+        blockDueQuery.set(false)
+        dueQueryBlocked.set(null)
+        dueQueryRelease.set(null)
+        getDraftGate.set(null)
 
         Class.forName("org.sqlite.JDBC")
         val raw = JdbcSqliteDriver("jdbc:sqlite:")
         MissyDatabase.Schema.create(raw).value
-        // 測試閘門：指定某一件時，第一次查那一件會停在 IO，讓「先點的那則晚回來」可控。
+        // 測試閘門一：指定某一件時，第一次查那一件會停在 IO，讓「先點的那則晚回來」可控。
+        // 測試閘門二：只擋 due 快照的查詢，讓 draft 先刷新、due 晚到。
         val type = app.cash.sqldelight.db.SqlDriver::class.java
         val proxy = java.lang.reflect.Proxy.newProxyInstance(type.classLoader, arrayOf(type)) { _, method, args ->
             val target = delayTodoId.get()
@@ -107,21 +125,34 @@ class DueNotificationBehaviorTest {
                 delayRelease.get()?.await(5, TimeUnit.SECONDS)
                 return@newProxyInstance result
             }
+            if (blockDueQuery.get() && method.name == "executeQuery" &&
+                args?.any { it is String && it.contains("FROM todo_card WHERE todo_id = ?") } == true &&
+                Thread.currentThread().stackTrace.any { it.methodName == "snapshotDue" }
+            ) {
+                dueQueryBlocked.getAndSet(null)?.countDown()
+                dueQueryRelease.get()?.await(5, TimeUnit.SECONDS)
+            }
             method.invoke(raw, *(args ?: emptyArray()))
         } as app.cash.sqldelight.db.SqlDriver
 
         vault = Vault(MissyDatabase(proxy), clock, { taipei })
         api = FakeCloudApi()
+        gatedApi = object : CloudApi by api {
+            override suspend fun getDraft(draftId: String): Draft {
+                getDraftGate.getAndSet(null)?.await()
+                return api.getDraft(draftId)
+            }
+        }
         val auth = AuthRepository(
-            api = api,
+            api = gatedApi,
             session = FakeSession("ws_test"),
             googleToken = { _, _ -> "id-token" },
             clientId = "client-id",
         )
-        editor = DraftEditor(vault, api, clock, schedule = {})
+        editor = DraftEditor(vault, gatedApi, clock, schedule = {})
         sender = MutationSender(
             vault = vault,
-            api = api,
+            api = gatedApi,
             clock = clock,
             onReceipt = { mutation, receipt -> editor.applyReceipt(mutation, receipt) },
             onRejected = { mutation, revision -> editor.onMutationRejected(mutation, revision) },
@@ -132,8 +163,8 @@ class DueNotificationBehaviorTest {
             editor = editor,
             processor = ProcessingCoordinator(
                 vault = vault,
-                api = api,
-                uploader = SegmentUploader(api) { emptyList() },
+                api = gatedApi,
+                uploader = SegmentUploader(gatedApi) { emptyList() },
                 clock = clock,
                 timezone = { "Asia/Taipei" },
                 onDraftReady = {},
@@ -153,6 +184,8 @@ class DueNotificationBehaviorTest {
 
     @After
     fun tearDown() {
+        dueQueryRelease.get()?.countDown()
+        getDraftGate.get()?.complete(Unit)
         scope.cancel()
         RecordingRuntime.reset()
         RecorderState.capturing = false
@@ -197,14 +230,137 @@ class DueNotificationBehaviorTest {
         awaitCondition { presenter.ui.value.screen == T1Screen.Due }
 
         val firstId = presenter.todo("todo_double", TodoActionKind.TODO_ACTION_KIND_COMPLETE)
-        val secondId = presenter.todo("todo_double", TodoActionKind.TODO_ACTION_KIND_COMPLETE)
+        val firstNotice = presenter.ui.value.notice
         assertNotNull(firstId)
-        assertEquals("同一張待辦連點兩次完成只排一筆", 1, vault.mutationsForEntity("todo_double").size)
-        assertNull("已經完成的待辦第二次呼叫完成是 no-op", secondId)
+        assertNotNull("第一次完成應顯示已完成＋復原提示", firstNotice)
+        assertEquals(firstId, firstNotice!!.undo?.clientMutationId)
 
-        presenter.undo(presenter.ui.value.notice!!.undo!!.clientMutationId)
+        val secondId = presenter.todo("todo_double", TodoActionKind.TODO_ACTION_KIND_COMPLETE)
+        assertNull("已經完成的待辦第二次呼叫完成是 no-op", secondId)
+        assertEquals("重複完成被擋下後，第一次的提示不能被蓋掉", firstNotice, presenter.ui.value.notice)
+        assertEquals("同一張待辦連點兩次完成只排一筆", 1, vault.mutationsForEntity("todo_double").size)
+
+        presenter.undo(firstId!!)
+        assertNull(presenter.ui.value.notice)
         assertEquals("4 秒內按復原要回到 ADDED", TodoState.TODO_STATE_ADDED, vault.todo("todo_double")!!.state)
         assertTrue("復原後佇列要清空，不能殘留另一筆完成", vault.mutationsForEntity("todo_double").isEmpty())
+
+        val thirdId = presenter.todo("todo_double", TodoActionKind.TODO_ACTION_KIND_COMPLETE)
+        assertNotNull("復原後再完成要能正常排入", thirdId)
+        assertNotEquals(firstId, thirdId)
+        assertEquals(1, vault.mutationsForEntity("todo_double").size)
+        assertEquals(TodoState.TODO_STATE_DONE, vault.todo("todo_double")!!.state)
+        assertEquals(thirdId, presenter.ui.value.notice?.undo?.clientMutationId)
+    }
+
+    @Test
+    fun `草稿讀得到時單件頁重試不會在due快照換新前提早解鎖`() = runBlocking {
+        val seeded = seedDraft("draft_early", "todo_early")
+        api.draft = seeded
+        presenter.openTodoById("todo_early")
+        awaitCondition {
+            presenter.ui.value.screen == T1Screen.Due &&
+                presenter.ui.value.due?.todoId == "todo_early" &&
+                presenter.ui.value.draft?.draftId == "draft_early"
+        }
+
+        api.conflictEveryThing = true
+        presenter.todo("todo_early", TodoActionKind.TODO_ACTION_KIND_COMPLETE)
+        clock.now += 4_000
+        sender.flush()
+        awaitCondition {
+            presenter.ui.value.due?.sync?.state == MutationSyncStateUi.REJECTED &&
+                presenter.ui.value.draft?.todoSync?.get("todo_early")?.state == MutationSyncStateUi.REJECTED
+        }
+        val oldId = presenter.ui.value.due!!.sync.clientMutationId!!
+
+        // 重試的補拉先過，但在 due 的下一次 IO 快照前擋住 due 查詢；draft 在主執行緒先刷新。
+        api.conflictEveryThing = false
+        val gate = CompletableDeferred<Unit>()
+        getDraftGate.set(gate)
+        presenter.retryRejected(oldId)
+        assertTrue("重試中單件頁應顯示 retrying", presenter.ui.value.due!!.sync.retrying)
+
+        val dueBlocked = CountDownLatch(1)
+        val dueRelease = CountDownLatch(1)
+        dueQueryBlocked.set(dueBlocked)
+        dueQueryRelease.set(dueRelease)
+        blockDueQuery.set(true)
+
+        gate.complete(Unit)
+        awaitCondition(timeoutMs = 3_000) {
+            presenter.ui.value.draft?.todoSync?.get("todo_early")?.clientMutationId != oldId
+        }
+        repeat(20) {
+            org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+            Thread.sleep(10)
+        }
+
+        val dueSyncBeforeDueRefresh = presenter.ui.value.due!!.sync
+        try {
+            if (dueSyncBeforeDueRefresh.state == MutationSyncStateUi.REJECTED &&
+                dueSyncBeforeDueRefresh.clientMutationId == oldId
+            ) {
+                assertTrue(
+                    "due 快照還沒更新（仍拿著舊 id=$oldId）時，不能因為 draft 先刷新就提早解鎖！實際=$dueSyncBeforeDueRefresh",
+                    dueSyncBeforeDueRefresh.retrying,
+                )
+            }
+        } finally {
+            blockDueQuery.set(false)
+            dueRelease.countDown()
+        }
+
+        awaitCondition { presenter.ui.value.due?.sync?.state == MutationSyncStateUi.WAITING }
+        assertFalse(presenter.ui.value.due!!.sync.retrying)
+    }
+
+    @Test
+    fun `按下去時那一筆已經不是被拒絕之後同一個id再被拒絕仍能再按`() = runBlocking {
+        val seeded = seedDraft("draft_not_rejected", "todo_not_rejected")
+        api.draft = seeded
+        val todo = vault.todo("todo_not_rejected")!!
+        val id = "cm_not_rejected_yet"
+        vault.insertMutation(
+            PendingMutation(
+                clientMutationId = id,
+                entityId = "todo_not_rejected",
+                kind = MutationKind.TODO_ACTION,
+                field = "state",
+                baseRevision = 0,
+                bodyJson = ProtoJson.write(
+                    TodoAction.newBuilder().setKind(TodoActionKind.TODO_ACTION_KIND_COMPLETE).build(),
+                ),
+                notBefore = clock.nowMs(),
+                status = MutationStatus.PENDING,
+                attempts = 0,
+                lastError = null,
+                preImageJson = ProtoJson.write(todo),
+                createdAt = clock.nowMs(),
+            ),
+        )
+        presenter.openTodoById("todo_not_rejected")
+        awaitCondition { presenter.ui.value.due?.todoId == "todo_not_rejected" }
+
+        // 按下去時那一筆已經是 PENDING（不是被拒絕）：id 沒有換，要解鎖。
+        presenter.retryRejected(id)
+        repeat(20) {
+            org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+            Thread.sleep(10)
+        }
+
+        // 同一個 id 之後真的被拒絕：還能再按，而且會換成新 id 重排。
+        vault.rejectMutation(id, "conflict")
+        presenter.retryRejected(id)
+        awaitCondition(timeoutMs = 2_000) {
+            vault.mutationsForEntity("todo_not_rejected").any {
+                it.status == MutationStatus.PENDING && it.clientMutationId != id
+            }
+        }
+        assertTrue(
+            "id 沒換的那一次解鎖後，同一個 id 再被拒絕仍要能重試",
+            vault.mutationsForEntity("todo_not_rejected").any { it.clientMutationId != id },
+        )
     }
 
     @Test

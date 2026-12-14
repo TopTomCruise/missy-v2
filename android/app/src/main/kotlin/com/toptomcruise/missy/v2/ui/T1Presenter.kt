@@ -24,6 +24,7 @@ import com.toptomcruise.missy.v2.data.state.MutationSyncState
 import com.toptomcruise.missy.v2.data.state.MutationSyncUi
 import com.toptomcruise.missy.v2.data.state.ProcessingUi
 import com.toptomcruise.missy.v2.data.state.RecordingUi
+import com.toptomcruise.missy.v2.data.state.RetryOutcome
 import com.toptomcruise.missy.v2.data.state.SourcePanelUi
 import com.toptomcruise.missy.v2.data.state.TranscriptUi
 import com.toptomcruise.missy.v2.data.state.SyncUi
@@ -91,7 +92,8 @@ class T1Presenter(
     private val recordingId = MutableStateFlow<String?>(null)
     private var noticeJob: Job? = null
     /** clientMutationId → 那一次重試；換頁或換草稿都不清，換帳號整組丟掉。 */
-    private val retries = mutableMapOf<String, RetryAttempt>()
+    /** 已經按過重試、還在等快照換掉的舊 clientMutationId；成功後永遠留著，換帳號整組清掉。 */
+    private val retries = mutableSetOf<String>()
     private var playbackJob: Job? = null
     private var player: MediaPlayer? = null
     internal fun activePlayerForTest(): MediaPlayer? = player
@@ -218,7 +220,6 @@ class T1Presenter(
     }
 
     private fun rebuild() {
-        pruneFinishedRetries()
         val homeView = home?.let { toHome(it) }
             ?: HomeView(signedIn = authState.signedIn, loaded = repository == null)
         val draftView = draft?.let { toDraft(it) }
@@ -430,9 +431,9 @@ class T1Presenter(
     }
 
     /**
-     * 點期限提醒：先確認那一件真的讀得到（換過帳號的舊通知、已經不在的都留在原畫面），
-     * 再換到只顯示這一張的頁面。連續點兩則時只有最後一次生效。
-     * 這一頁只看一件待辦，不算看過整份草稿，所以不標已讀。
+     * 點期限提醒：先確認那一件真的讀得到，再換到只顯示這一張的頁面。
+     * 讀不到時正在錄音就留在錄音頁、其他情況回首頁，都用現有提示。
+     * 連續點兩則時只有最後一次生效。這一頁只看一件待辦，不算看過整份草稿，所以不標已讀。
      */
     override fun openTodoById(todoId: String) {
         if (todoId.isBlank()) return
@@ -587,75 +588,40 @@ class T1Presenter(
 
     override fun confirmPending(pendingId: String): String? = repository?.confirmPending(pendingId)
 
-    /** 一次「再送一次」的兩段：請求還在跑，以及已成功、等原稿的新快照換掉舊 id。 */
-    private enum class RetryStage { RUNNING, WAITING_FOR_REFRESH }
-
-    private class RetryAttempt(
-        val ownerDraftId: String,
-        val entityId: String?,
-        var stage: RetryStage = RetryStage.RUNNING,
-    )
-
     /**
-     * 重試先在原地顯示「正在送出」，不讓同一張卡再按一次；
-     * 補拉失敗才回到停住並用既有 notice 說內容還在。
-     * 歸屬從佇列那一筆問，單件頁不必先載到整份草稿才能重試。
+     * 重試只在原地顯示「正在送出」，不讓同一張卡再按一次。
+     * 一次重試成功，舊 id 就作廢（`DraftEditor.retry` 一定換新 id）：舊 id 留在集合裡不用收，
+     * 哪一頁的快照還拿著它就會顯示「正在送出」，換成新 id 自然解鎖。
+     * 只有失敗、或按下去時那一筆其實已經不是被拒絕（id 沒有換），才把它拿掉；
+     * 這樣同一個 id 之後再被拒絕時還能再按。
      */
     override fun retryRejected(clientMutationId: String): String? {
         if (clientMutationId in retries) return null
         val data = repository ?: return null
-        val ownerDraftId = data.draftIdOfMutation(clientMutationId) ?: return null
-        val attempt = RetryAttempt(ownerDraftId, data.mutationEntityId(clientMutationId))
-        retries[clientMutationId] = attempt
+        retries += clientMutationId
         rebuild()
         boundScope.launch {
-            val ok = try {
+            val outcome = try {
                 data.retryRejected(clientMutationId)
             } catch (cancelled: kotlinx.coroutines.CancellationException) {
                 throw cancelled
             } catch (_: Exception) {
-                false
+                RetryOutcome.FAILED
             }
-            if (ok) {
-                // 只有請求自己結束才走到這裡；接下來才看原稿的新快照換掉了舊 id 沒。
-                attempt.stage = RetryStage.WAITING_FOR_REFRESH
-            } else {
-                if (retries[clientMutationId] === attempt) retries.remove(clientMutationId)
-                notice("現在連不上，內容還在，等一下再送一次")
+            when (outcome) {
+                // 舊 id 作廢：留著，等每一頁的快照換成新 id。
+                RetryOutcome.RETRIED -> Unit
+                RetryOutcome.NOT_REJECTED -> retries.remove(clientMutationId)
+                RetryOutcome.FAILED -> {
+                    retries.remove(clientMutationId)
+                    notice("現在連不上，內容還在，等一下再送一次")
+                }
             }
             rebuild()
         }
         return null
     }
 
-    /**
-     * 成功的那一次，只在「原本那份草稿的新快照」不再看到舊 id 時收起「正在送出」。
-     * 單件頁沒有整份草稿時，只看畫面上這一件的同步狀態；其他實體的請求照樣留著。
-     * 請求還在跑的那一筆不看畫面：稍後把舊的那筆暫時蓋住，也照樣擋著不讓再按。
-     */
-    private fun pruneFinishedRetries() {
-        if (retries.isEmpty()) return
-        val current = draft
-        val dueNow = due
-        val draftVisible = mutableSetOf<String>()
-        if (current != null) {
-            current.pendingSync.values.mapNotNullTo(draftVisible) { it.clientMutationId }
-            current.todoSync.values.mapNotNullTo(draftVisible) { it.clientMutationId }
-            current.letterSync.values.mapNotNullTo(draftVisible) { it.clientMutationId }
-        }
-        retries.entries.removeAll { (mutationId, attempt) ->
-            if (attempt.stage != RetryStage.WAITING_FOR_REFRESH) return@removeAll false
-            if (current != null && attempt.ownerDraftId == current.draft.draftId) {
-                // 草稿頁看得到整個實體的同步狀態。
-                return@removeAll mutationId !in draftVisible
-            }
-            if (dueNow != null && attempt.ownerDraftId == dueNow.draftId && attempt.entityId == dueNow.todoId) {
-                // 單件頁只看得到這一件：舊 id 已經不在它的同步狀態就代表結束了。
-                return@removeAll dueNow.sync.clientMutationId != mutationId
-            }
-            false
-        }
-    }
 
     override fun discardRejected(clientMutationId: String): Boolean = repository?.discardRejected(clientMutationId) == true
 
@@ -1132,7 +1098,7 @@ class T1Presenter(
     }
 
     private fun toSync(ui: MutationSyncUi): MutationSyncView {
-        val retrying = ui.clientMutationId != null && retries.containsKey(ui.clientMutationId)
+        val retrying = ui.clientMutationId != null && ui.clientMutationId in retries
         return when (ui.state) {
             MutationSyncState.SYNCED -> MutationSyncView.Synced
             MutationSyncState.WAITING -> MutationSyncView(MutationSyncStateUi.WAITING, replyText = ui.replyText)
