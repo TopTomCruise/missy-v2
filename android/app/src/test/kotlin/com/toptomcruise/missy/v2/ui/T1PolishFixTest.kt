@@ -209,6 +209,41 @@ class T1PolishFixTest {
         assertTrue("時間碼要在原話框裡：quote=$quote timecode=${timecode.boundsInRoot}", quote.contains(timecode.boundsInRoot.topLeft))
     }
 
+    @Test
+    fun meddicExpandedConfirmBoxAppearsOnce() {
+        val base = catalogUi(T1StateId.D13F)
+        val draft = base.draft ?: error("D13F 需要草稿")
+        compose.setContent {
+            T1CatalogScreen(base.copy(draft = draft.copy(confirmableStatements = mapOf("q2" to "另一種說法"))))
+        }
+        compose.waitForIdle()
+        // 展開時由輸入框顯示一次，外層不再重複。
+        compose.onAllNodes(hasNormalized("確認這句")).assertCountEquals(1)
+    }
+
+    @Test
+    fun pagerNextButtonUsesSharedFlipTransition() {
+        val state = mutableStateOf(catalogUi(T1StateId.FP))
+        compose.setContent { T1CatalogScreen(state.value, actions = Driver(state)) }
+        compose.waitForIdle()
+        val width = screenWidth()
+
+        compose.mainClock.autoAdvance = false
+        currentTag("pager-next-outline").performClick()
+        compose.mainClock.advanceTimeBy(130)
+        val left = compose.onNodeWithTag("pager-card-0").fetchSemanticsNode().boundsInRoot.left
+        compose.mainClock.autoAdvance = true
+        assertTrue("「下一件」要飛出過場：left=$left width=$width", left < -1f && left > -width + 1f)
+    }
+
+    @Test
+    fun pagerTodoQuoteKeepsCustomerQuoteMarks() {
+        val state = mutableStateOf(catalogUi(T1StateId.FP).copy(pagerIndex = 2))
+        compose.setContent { T1CatalogScreen(state.value, actions = Driver(state)) }
+        compose.waitForIdle()
+        currentText("「週一我請資訊部把現在 POS 匯出的欄位範例整理一份給你。」").assertExists()
+    }
+
     private class Driver(private val state: MutableState<T1Ui>) : T1Actions {
         private fun update(block: (T1Ui) -> T1Ui) {
             state.value = block(state.value)

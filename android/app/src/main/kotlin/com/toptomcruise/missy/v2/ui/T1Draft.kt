@@ -895,7 +895,8 @@ private fun MeddicTab(ui: T1Ui, draft: DraftView, session: DraftSession, actions
                         TimecodeChip(stamp) { openSource(facet.sourceRefs.getOrNull(index), stamp, facet.point, draft, session, actions) }
                     }
                 }
-                if (statement != null && statement.trim() != facet.point.trim()) {
+                // 展開時由輸入框顯示一次；收合時才在這裡補給使用者看。
+                if (statement != null && statement.trim() != facet.point.trim() && session.fillOpen != pendingId) {
                     ConfirmSentenceBlock(statement)
                 }
                 if (pendingId != null) {

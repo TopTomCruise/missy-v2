@@ -199,7 +199,7 @@ private fun PagerCard(
         PagerCardShell(
             prevEnabled = controls.canPrev,
             onPrev = controls::prev,
-            primary = { PagerPrimary(item, draft, actions, onReview) },
+            primary = { PagerPrimary(item, draft, actions, controls, onReview) },
         ) {
             when (item.kind) {
                 PagerKind.Pending -> PendingPagerCard(ui, item.id, session, actions)
@@ -253,16 +253,24 @@ private fun PagerCardShell(
 
 /** 卡片右下角的主要動作：這一頁能做的事用按鈕，不靠滑動改資料。 */
 @Composable
-private fun PagerPrimary(item: PagerItem, draft: DraftView?, actions: T1Actions, onReview: () -> Unit) {
+private fun PagerPrimary(
+    item: PagerItem,
+    draft: DraftView?,
+    actions: T1Actions,
+    controls: MissyPagerControls,
+    onReview: () -> Unit,
+) {
+    // 走共用翻頁容器，才有飛出 260ms／升起 380ms；最後一件才直接進完成頁。
+    val next: () -> Unit = { if (controls.canNext) controls.next() else actions.nextPager() }
     val mailLetter = draft?.letters?.firstOrNull { it.channel == LetterChannel.LETTER_CHANNEL_EMAIL }
     when (item.kind) {
         PagerKind.Pending -> {
             val pending = draft?.pending?.firstOrNull { it.id == item.id }
             val done = pending?.status != PendingStatus.PENDING_STATUS_OPEN
             if (done) {
-                PrimaryPillButton("下一件", onClick = actions::nextPager, modifier = Modifier.testTag("pager-next-filled"))
+                PrimaryPillButton("下一件", onClick = next, modifier = Modifier.testTag("pager-next-filled"))
             } else {
-                SecondaryPillButton("下一件", onClick = actions::nextPager, modifier = Modifier.testTag("pager-next-outline"))
+                SecondaryPillButton("下一件", onClick = next, modifier = Modifier.testTag("pager-next-outline"))
             }
         }
         PagerKind.Todo -> {
@@ -270,13 +278,13 @@ private fun PagerPrimary(item: PagerItem, draft: DraftView?, actions: T1Actions,
             val stopped = draft?.todoSync?.get(item.id)?.stopped == true
             val done = todo?.state != TodoState.TODO_STATE_SUGGESTED
             if (done || stopped) {
-                PrimaryPillButton("下一件", onClick = actions::nextPager)
+                PrimaryPillButton("下一件", onClick = next)
             } else {
                 Row(horizontalArrangement = Arrangement.spacedBy(MissySpacing.x8)) {
-                    SecondaryPillButton("跳過這件", onClick = actions::nextPager)
+                    SecondaryPillButton("跳過這件", onClick = next)
                     PrimaryPillButton("加入待辦", onClick = {
                         if (actions.todo(item.id, com.toptomcruise.missy.v2.TodoActionKind.TODO_ACTION_KIND_ADD) != null) {
-                            actions.nextPager()
+                            next()
                         }
                     })
                 }
@@ -284,10 +292,10 @@ private fun PagerPrimary(item: PagerItem, draft: DraftView?, actions: T1Actions,
         }
         PagerKind.Mail -> {
             if (mailLetter == null) {
-                PrimaryPillButton("下一件", onClick = actions::nextPager)
+                PrimaryPillButton("下一件", onClick = next)
             } else {
                 Row(horizontalArrangement = Arrangement.spacedBy(MissySpacing.x8)) {
-                    SecondaryPillButton("跳過這件", onClick = actions::nextPager)
+                    SecondaryPillButton("跳過這件", onClick = next)
                     PrimaryPillButton("核對寄出", onClick = onReview)
                 }
             }
@@ -328,7 +336,7 @@ private fun TodoPagerCard(draft: DraftView?, todoId: String, online: Boolean, ac
             verticalArrangement = Arrangement.spacedBy(MissySpacing.x4),
         ) {
             todo.timecode?.let { TimecodeChip(it) }
-            if (todo.quote.isNotBlank()) T1Text(todo.quote, MissyType.body, MissyColors.pen)
+            if (todo.quote.isNotBlank()) T1Text("「${todo.quote.trim('「', '」')}」", MissyType.body, MissyColors.pen)
         }
     }
     MutationSyncBlock(
