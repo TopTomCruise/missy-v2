@@ -50,7 +50,7 @@ class T1HomeProcessingCopyTest {
     fun cloudFailureIsActionable() {
         render(phase = ProcessingPhases.Failed)
         assertText("摘要還沒整理出來")
-        assertText("點進來再試一次")
+        assertText("逐字稿已存好")
         compose.onNode(hasText("處理") and hasClickAction()).assertExists()
     }
 
@@ -58,7 +58,7 @@ class T1HomeProcessingCopyTest {
     fun segmentFailureIsActionable() {
         render(phase = ProcessingPhases.Uploading, failed = listOf(2))
         assertText("有一段轉不出來")
-        assertText("點進來重試或略過")
+        assertText("第 3 段")
         compose.onNode(hasText("處理") and hasClickAction()).assertExists()
     }
 

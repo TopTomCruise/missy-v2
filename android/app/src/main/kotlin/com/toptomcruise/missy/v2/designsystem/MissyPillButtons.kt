@@ -141,6 +141,7 @@ internal fun PillButton(
                 style = if (size == PillSize.Large) MissyType.titleRow else MissyType.label,
                 color = content,
                 textAlign = TextAlign.Center,
+                modifier = if (fill) Modifier.fillMaxWidth() else Modifier,
             )
         }
     }

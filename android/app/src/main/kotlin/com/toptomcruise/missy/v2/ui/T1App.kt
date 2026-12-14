@@ -8,7 +8,9 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
+import com.toptomcruise.missy.v2.designsystem.MissyScreenSwap
 import com.toptomcruise.missy.v2.designsystem.MissySpacing
 import com.toptomcruise.missy.v2.designsystem.MissyTheme
 
@@ -21,13 +23,17 @@ fun T1App(
     MissyTheme {
         T1InsetsFrame(dark = ui.screen == T1Screen.Recording) {
             Box(Modifier.fillMaxSize()) {
-                when (ui.screen) {
-                    T1Screen.Home -> HomeScreen(ui, presenter, onOpenSettings = onOpenSettings)
-                    T1Screen.Recording -> RecordingScreen(ui, presenter)
-                    T1Screen.Processing -> ProcessingScreen(ui, presenter)
-                    T1Screen.Draft -> DraftScreen(ui, presenter)
-                    T1Screen.Transcript -> TranscriptOnlyScreen(ui, presenter)
-                    T1Screen.Pager -> PagerScreen(ui, presenter)
+                MissyScreenSwap(ui.screen, rank = ::screenRank, modifier = Modifier.fillMaxSize()) { screen ->
+                    Box(Modifier.fillMaxSize().testTag("missy-screen:${screen.name}")) {
+                        when (screen) {
+                            T1Screen.Home -> HomeScreen(ui, presenter, onOpenSettings = onOpenSettings)
+                            T1Screen.Recording -> RecordingScreen(ui, presenter)
+                            T1Screen.Processing -> ProcessingScreen(ui, presenter)
+                            T1Screen.Draft -> DraftScreen(ui, presenter)
+                            T1Screen.Transcript -> TranscriptOnlyScreen(ui, presenter)
+                            T1Screen.Pager -> PagerScreen(ui, presenter)
+                        }
+                    }
                 }
                 if (ui.screen != T1Screen.Draft && ui.screen != T1Screen.Transcript) {
                     ui.notice?.let { notice ->
@@ -49,4 +55,11 @@ fun T1App(
             }
         }
     }
+}
+
+/** 頁面深淺：用來決定推入方向。回來時反向，空間連續性才對得上。 */
+internal fun screenRank(screen: T1Screen): Int = when (screen) {
+    T1Screen.Home -> 0
+    T1Screen.Recording, T1Screen.Processing, T1Screen.Draft, T1Screen.Transcript -> 1
+    T1Screen.Pager -> 2
 }

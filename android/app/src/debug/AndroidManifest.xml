@@ -9,5 +9,14 @@
             android:name=".DebugLoginActivity"
             android:exported="true"
             android:excludeFromRecents="true" />
+
+        <!-- 只在 debug 建置存在：直接開某一個示範狀態，用測試資料在模擬器上看畫面與手感。
+             正式版沒有這個入口，資料層、正式流程都不受影響。 -->
+        <activity
+            android:name=".ui.CatalogHostActivity"
+            android:exported="true"
+            android:label="Missy 示範畫面"
+            android:theme="@style/Theme.Missy"
+            android:windowSoftInputMode="adjustResize" />
     </application>
 </manifest>

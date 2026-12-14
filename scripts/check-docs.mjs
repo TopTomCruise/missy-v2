@@ -2,7 +2,7 @@
 // 文件只能變少：禁 ADR／規格目錄、.md byte ratchet、ARCHITECTURE.md 每條限 150 code points。
 // 用法：node scripts/check-docs.mjs [--update]
 // --update 只會下調 docs-budget.json；新增檔案或放寬預算一律手改該檔，讓改動留在 diff。
-import { readFileSync, writeFileSync, readdirSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync, readdirSync } from 'node:fs';
 import { dirname, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -93,6 +93,63 @@ architecture.forEach((line, index) => {
   const codePoints = [...line.trim()].length;
   if (codePoints > LIMIT) failures.push(`ARCHITECTURE.md:${index + 1} 條列 ${codePoints} code points > ${LIMIT}。`);
 });
+
+// 第 7 條點名的技能、skills-lock.json 的項目、.agents/skills/ 的資料夾必須三邊對得上：
+// 點名了就要有檔案，lock 有就要有檔案，檔案在就要有 lock 的一筆，ref 與 hash 才 pin 得住。
+const SKILLS_DIR = join(ROOT, '.agents', 'skills');
+const SKILL_NAME = /^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/;
+const skillFile = (name) => join(SKILLS_DIR, name, 'SKILL.md');
+
+/** 取 AGENTS.md 第 7 條本文（到下一條編號或檔尾）。 */
+function skillRuleText() {
+  const lines = readFileSync(join(ROOT, 'AGENTS.md'), 'utf8').replace(/\r\n?/g, '\n').split('\n');
+  const start = lines.findIndex((line) => /^7\.\s/.test(line) && line.includes('技能'));
+  if (start === -1) return null;
+  const rest = lines.slice(start + 1);
+  const end = rest.findIndex((line) => /^\d+\.\s/.test(line));
+  return lines.slice(start, end === -1 ? undefined : start + 1 + end).join('\n');
+}
+
+const namedSkills = new Set();
+const ruleText = skillRuleText();
+if (ruleText === null) {
+  failures.push('AGENTS.md 找不到第 7 條技能清單：每個代理要知道動手前讀哪一份 SKILL.md。');
+} else {
+  // 只收純技能名稱；`.agents/skills/<名稱>/SKILL.md` 這種路徑不算。
+  for (const [, token] of ruleText.matchAll(/`([^`]+)`/g)) if (SKILL_NAME.test(token)) namedSkills.add(token);
+}
+
+let lockSkills = new Map();
+try {
+  const lock = JSON.parse(readFileSync(join(ROOT, 'skills-lock.json'), 'utf8'));
+  const entries = lock?.skills;
+  if (entries === null || typeof entries !== 'object' || Array.isArray(entries)) throw new Error('skills 必須是物件');
+  lockSkills = new Map(Object.entries(entries));
+} catch (error) {
+  failures.push(`讀不到 skills-lock.json 的 skills：${error.message}`);
+}
+
+const skillFolders = existsSync(SKILLS_DIR)
+  ? readdirSync(SKILLS_DIR, { withFileTypes: true }).filter((entry) => entry.isDirectory()).map((entry) => entry.name)
+  : [];
+if (!existsSync(SKILLS_DIR)) failures.push('缺少 .agents/skills/：技能要複製進 repo 才驗得了版本。');
+
+const sorted = (values) => [...values].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
+for (const name of sorted(namedSkills)) {
+  if (!existsSync(skillFile(name))) {
+    failures.push(`AGENTS.md 第 7 條點名 ${name}，但 .agents/skills/${name}/SKILL.md 不存在：照 skills-lock.json 的 ref 重新安裝。`);
+  }
+}
+for (const name of sorted(lockSkills.keys())) {
+  if (!existsSync(skillFile(name))) {
+    failures.push(`skills-lock.json 有 ${name}，但 .agents/skills/${name}/SKILL.md 不存在：照 lock 的 ref 重新安裝。`);
+  }
+}
+for (const name of sorted(skillFolders)) {
+  if (!lockSkills.has(name)) {
+    failures.push(`.agents/skills/${name}/ 沒有在 skills-lock.json：固定版本的技能要進 lock（ref 與 computedHash 才對得起來）。`);
+  }
+}
 
 if (failures.length) {
   for (const failure of failures) console.error(`FAIL ${failure}`);

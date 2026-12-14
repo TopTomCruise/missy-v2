@@ -3,15 +3,25 @@ package com.toptomcruise.missy.v2.ui
 import android.app.Application
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import com.toptomcruise.missy.v2.PendingAnswerKind
+import com.toptomcruise.missy.v2.PendingStatus
+import com.toptomcruise.missy.v2.TodoActionKind
 import com.toptomcruise.missy.v2.TodoDueState
 import com.toptomcruise.missy.v2.TodoState
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.key
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.unit.Density
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import org.junit.Assert.assertTrue
@@ -214,5 +224,116 @@ class T1ScreenshotTest {
             }
         }
         println("T1 home stack screenshots: ${out.absolutePath}")
+    }
+
+    /**
+     * 這一輪要看的六個畫面（412dp、100%）：待查輸入框、草稿上方、MEDDIC、逐項處理第一件／中間／已處理過的。
+     * 逐項處理的「已處理過的」是互動後才有的狀態：先把第一題答掉，它留在清單原位並顯示剛才的結果。
+     */
+    @Test
+    fun capturePixel7PolishStates() {
+        val catalog = mutableStateOf(true)
+        val id = mutableStateOf(T1StateId.D3E)
+        val pager = mutableStateOf(catalogUi(T1StateId.FP))
+        val driver = PagerDriver(pager)
+        compose.setContent {
+            if (catalog.value) {
+                key(id.value) { T1CatalogApp(id.value) }
+            } else {
+                T1CatalogScreen(pager.value, actions = driver)
+            }
+        }
+        val out = File("build/reports/pixel7-polish").apply { mkdirs() }
+
+        // 待查輸入框是主角：先把它捲進畫面再截。
+        compose.onNode(hasSetTextAction()).performScrollTo()
+        capture(out, "01-pending-input")
+        id.value = T1StateId.D2
+        compose.waitForIdle()
+        capture(out, "02-draft-top")
+        id.value = T1StateId.D13
+        compose.waitForIdle()
+        capture(out, "03-meddic")
+
+        catalog.value = false
+        compose.waitForIdle()
+        capture(out, "04-pager-first")
+        pager.value = pager.value.copy(pagerIndex = 2)
+        compose.waitForIdle()
+        capture(out, "05-pager-middle")
+
+        // 回到第一件，把它答掉：卡片留在原位，狀態變成處理好了。
+        pager.value = pager.value.copy(pagerIndex = 0)
+        compose.waitForIdle()
+        driver.answerPending("q1", PendingAnswerKind.PENDING_ANSWER_KIND_NOT_DISCUSSED, "")
+        compose.waitForIdle()
+        // 翻到下一件再翻回來：進度段要看得出「現在這件」也是「處理好了」。
+        pager.value = pager.value.copy(pagerIndex = 1)
+        compose.waitForIdle()
+        pager.value = pager.value.copy(pagerIndex = 0)
+        compose.waitForIdle()
+        capture(out, "06-pager-processed")
+        println("Pixel 7 polish screenshots: ${out.absolutePath}")
+    }
+
+    private fun capture(out: File, name: String) {
+        compose.waitForIdle()
+        val view = compose.activity.window.decorView
+        assertTrue("$name 畫面還沒有尺寸", view.width > 0 && view.height > 0)
+        val bitmap = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
+        compose.runOnUiThread { view.draw(Canvas(bitmap)) }
+        File(out, "$name.png").outputStream().use { stream ->
+            bitmap.compress(Bitmap.CompressFormat.PNG, 100, stream)
+        }
+    }
+
+    /** 示意稿的逐項處理：只改畫面狀態，不寫資料層。 */
+    private class PagerDriver(private val state: MutableState<T1Ui>) : T1Actions {
+        override fun openPagerAt(index: Int) {
+            state.value = state.value.copy(pagerIndex = index.coerceAtLeast(0))
+        }
+
+        override fun nextPager() {
+            state.value = state.value.copy(pagerIndex = (state.value.pagerIndex ?: 0) + 1)
+        }
+
+        override fun prevPager() {
+            state.value = state.value.copy(pagerIndex = ((state.value.pagerIndex ?: 0) - 1).coerceAtLeast(0))
+        }
+
+        override fun closePager() {
+            state.value = state.value.copy(screen = T1Screen.Home, pagerIndex = null)
+        }
+
+        override fun answerPending(pendingId: String, kind: PendingAnswerKind, text: String): String? {
+            val ui = state.value
+            val draft = ui.draft ?: return null
+            val status = when (kind) {
+                PendingAnswerKind.PENDING_ANSWER_KIND_NOT_DISCUSSED -> PendingStatus.PENDING_STATUS_NOT_DISCUSSED
+                PendingAnswerKind.PENDING_ANSWER_KIND_NEVER_ASK_AGAIN -> PendingStatus.PENDING_STATUS_NEVER_ASK_AGAIN
+                else -> PendingStatus.PENDING_STATUS_ANSWERED
+            }
+            state.value = ui.copy(
+                draft = draft.copy(
+                    pending = draft.pending.map {
+                        if (it.id == pendingId) it.copy(status = status, localAnswer = text) else it
+                    },
+                ),
+            )
+            return "cm_$pendingId"
+        }
+
+        override fun confirmPending(pendingId: String): String? =
+            answerPending(pendingId, PendingAnswerKind.PENDING_ANSWER_KIND_TEXT, "")
+
+        override fun todo(
+            todoId: String,
+            kind: TodoActionKind,
+            snoozeUntilMs: Long?,
+            replyText: String,
+            removalReason: com.toptomcruise.missy.v2.SuppressionReason?,
+        ): String? = "cm_$todoId"
+
+        override fun openReview() = Unit
     }
 }

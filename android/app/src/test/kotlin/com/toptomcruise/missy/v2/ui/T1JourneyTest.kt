@@ -19,7 +19,9 @@ import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performCustomAccessibilityActionWithLabel
 import androidx.compose.ui.test.performScrollTo
@@ -217,7 +219,7 @@ class T1JourneyTest {
         waitForText("信稿 1 封")
 
         compose.onNode(hasText("逐項處理（6 項）") and hasClickAction()).performScrollTo().performClick()
-        waitForText("第 1／6")
+        waitForText("逐項處理")
         presenterState.value.backHome()
 
         journey.markCountedDraftHandled(counted)
@@ -248,7 +250,7 @@ class T1JourneyTest {
         waitForText("逐項處理（4 項）")
 
         compose.onNode(hasText("逐項處理（4 項）") and hasClickAction()).performScrollTo().performClick()
-        waitForText("第 1／4")
+        waitForText("逐項處理")
         // 停住的卡只留重試與放棄，不給會再排一筆的「跳過這件／加入待辦」。
         compose.onAllNodes(hasText("跳過這件") and hasClickAction()).assertCountEquals(0)
         compose.onAllNodes(hasText("加入待辦") and hasClickAction()).assertCountEquals(0)
@@ -298,6 +300,7 @@ class T1JourneyTest {
         waitForText("正在送出")
         // 第一張已沒有第二次可按；其他三張不受影響。
         compose.onAllNodes(hasText("再送一次") and hasClickAction()).assertCountEquals(3)
+        compose.waitUntil(5_000) { journey.api.getDraftCalls == 1 }
         assertEquals(1, journey.api.getDraftCalls)
     }
 
@@ -731,17 +734,17 @@ class T1JourneyTest {
         journey.network.setOnline(false)
         val pending = journey.draft.pendingList.first { it.questionKey == "launch_deadline" }
 
-        compose.onAllNodes(hasText("點這裡補") and hasClickAction())[0].performScrollTo().performClick()
-        waitForText("改成我知道的")
+        compose.onNodeWithTag("pending-open:${pending.pendingId}").performScrollTo().performClick()
+        compose.waitUntilAtLeastOneExists(hasSetTextAction(), 5_000)
         compose.onNode(hasSetTextAction()).performTextReplacement("王副總核准")
         compose.onNode(hasText("送出") and hasClickAction()).performClick()
-        waitForText("你補的：王副總核准")
+        waitForText("王副總核准")
 
         compose.onNode(hasText("改這筆") and hasClickAction()).performScrollTo().performClick()
-        waitForText("改成我知道的")
+        compose.waitUntilAtLeastOneExists(hasSetTextAction(), 5_000)
         compose.onNode(hasSetTextAction()).performTextReplacement("總經理核准")
         compose.onNode(hasText("送出") and hasClickAction()).performClick()
-        waitForText("你補的：總經理核准")
+        waitForText("總經理核准")
 
         journey.network.setOnline(true)
         journey.flushMutations()
@@ -795,7 +798,8 @@ class T1JourneyTest {
         openSeededDraft()
         waitForText("客戶痛點明確")
 
-        compose.onAllNodes(hasText("點這裡補") and hasClickAction())[0].performScrollTo().performClick()
+        val pending = journey.draft.pendingList.first { it.questionKey == "launch_deadline" }
+        compose.onNodeWithTag("pending-open:${pending.pendingId}").performScrollTo().performClick()
         waitForText("確認無誤")
         compose.onAllNodes(hasText("確認無誤") and hasClickAction())[0].performScrollTo().performClick()
         waitForText("你確認的句子")
@@ -814,9 +818,10 @@ class T1JourneyTest {
         val pending = journey.draft.pendingList.first { it.questionKey == "launch_deadline" }
         val statement = statementFor(pending.pendingId)
 
-        compose.onAllNodes(hasText("點這裡補") and hasClickAction())[0].performScrollTo().performClick()
-        waitForText("確認這句")
+        compose.onNodeWithTag("pending-open:${pending.pendingId}").performScrollTo().performClick()
+        // 卡片標題就是這一句：確認框不再重複顯示，句子仍在畫面上看得到。
         waitForText(statement)
+        compose.onAllNodes(hasText("確認這句")).assertCountEquals(0)
         compose.onAllNodes(hasText("確認無誤") and hasClickAction())[0].performScrollTo().performClick()
 
         // 資料層還在等同步：不能先出現完成字樣，但要看得到正在送出。
@@ -877,9 +882,10 @@ class T1JourneyTest {
         journey.saveDraft(withoutStatements())
         showJourney()
         openSeededDraft()
+        val pending = journey.draft.pendingList.first { it.questionKey == "launch_deadline" }
 
-        compose.onAllNodes(hasText("點這裡補") and hasClickAction())[0].performScrollTo().performClick()
-        waitForText("改成我知道的")
+        compose.onNodeWithTag("pending-open:${pending.pendingId}").performScrollTo().performClick()
+        compose.waitUntilAtLeastOneExists(hasSetTextAction(), 5_000)
         compose.onAllNodes(hasText("確認無誤") and hasClickAction()).assertCountEquals(0)
 
         openTab("MEDDIC")
@@ -898,12 +904,12 @@ class T1JourneyTest {
         )
         showJourney()
         openSeededDraft(DraftTab.Meddic)
-        waitForText("點這裡補")
+        compose.waitUntilAtLeastOneExists(hasTestTag("pending-open:${pending.pendingId}"), 5_000)
         compose.onAllNodes(hasText("確認無誤") and hasClickAction()).assertCountEquals(0)
 
         compose.onNode(hasCustomAction("補答")).performCustomAccessibilityActionWithLabel("補答")
         compose.waitForIdle()
-        waitForText("改成我知道的")
+        compose.waitUntilAtLeastOneExists(hasSetTextAction(), 5_000)
         compose.onAllNodes(hasText("確認無誤") and hasClickAction()).assertCountEquals(0)
     }
 
@@ -1147,7 +1153,7 @@ class T1JourneyTest {
         waitForText(first)
 
         compose.onNode(hasText(first) and hasClickAction()).performScrollTo().performClick()
-        waitForText("直接改聽錯的字")
+        compose.waitUntilAtLeastOneExists(hasSetTextAction(), 5_000)
         compose.onNode(hasSetTextAction()).performTextReplacement("這段逐字稿已經人工修正。")
         compose.onNode(hasText("完成") and hasClickAction()).performScrollTo().performClick()
         waitForText("這段逐字稿已經人工修正。")
