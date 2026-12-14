@@ -15,6 +15,7 @@ import com.toptomcruise.missy.v2.SuggestionDecisionKind
 import com.toptomcruise.missy.v2.SuppressionReason
 import com.toptomcruise.missy.v2.TodoAction
 import com.toptomcruise.missy.v2.TodoActionKind
+import com.toptomcruise.missy.v2.data.net.ProtoJson
 
 /** 五種會改伺服器狀態的動作；kind 決定要打哪一條路由（cloud/src/app.ts）。 */
 enum class MutationKind {
@@ -145,6 +146,39 @@ object Mutations {
             .setSuggestionId(suggestionId)
             .setKind(kind)
             .build()
+
+    /**
+     * 送出前才把 id 與版本寫進內容：佇列只存「要做什麼」，不存預測的版號。
+     * 同一個 id 重送靠雲端先查回執；重試換新 id 後這裡也要換，否則只會拿回舊回執。
+     */
+    fun withRef(row: PendingMutation, baseRevision: Long): String {
+        fun MutationRef.filled() = toBuilder()
+            .setClientMutationId(row.clientMutationId)
+            .setBaseRevision(baseRevision)
+            .build()
+        return when (row.kind) {
+            MutationKind.PENDING_ANSWER -> {
+                val body = PendingAnswer.newBuilder().also { ProtoJson.parseInto(row.bodyJson, it) }.build()
+                ProtoJson.write(body.toBuilder().setMutation(body.mutation.filled()).build())
+            }
+            MutationKind.TODO_ACTION -> {
+                val body = TodoAction.newBuilder().also { ProtoJson.parseInto(row.bodyJson, it) }.build()
+                ProtoJson.write(body.toBuilder().setMutation(body.mutation.filled()).build())
+            }
+            MutationKind.LETTER_EDIT -> {
+                val body = LetterEdit.newBuilder().also { ProtoJson.parseInto(row.bodyJson, it) }.build()
+                ProtoJson.write(body.toBuilder().setMutation(body.mutation.filled()).build())
+            }
+            MutationKind.LETTER_ATTACHMENT -> {
+                val body = LetterAttachmentEdit.newBuilder().also { ProtoJson.parseInto(row.bodyJson, it) }.build()
+                ProtoJson.write(body.toBuilder().setMutation(body.mutation.filled()).build())
+            }
+            MutationKind.SUGGESTION_DECISION -> {
+                val body = SuggestionDecision.newBuilder().also { ProtoJson.parseInto(row.bodyJson, it) }.build()
+                ProtoJson.write(body.toBuilder().setMutation(body.mutation.filled()).build())
+            }
+        }
+    }
 }
 
 /** 契約的 int64 一律毫秒；proto 的 Timestamp 要換算，避免秒／毫秒混用。 */

@@ -58,7 +58,7 @@ public final class PendingProto {
       "\n\026missy/v2/pending.proto\022\010missy.v2\032\037goog" +
       "le/protobuf/timestamp.proto\032\033missy/v2/lo" +
       "cal_source.proto\032\027missy/v2/mutation.prot" +
-      "o\"\342\002\n\017PendingQuestion\022!\n\014workspace_id\030\001 " +
+      "o\"\204\003\n\017PendingQuestion\022!\n\014workspace_id\030\001 " +
       "\001(\tR\013workspaceId\022\035\n\npending_id\030\002 \001(\tR\tpe" +
       "ndingId\022\031\n\010draft_id\030\003 \001(\tR\007draftId\022\026\n\006re" +
       "ason\030\004 \001(\tR\006reason\022F\n\022nearest_source_ref" +
@@ -66,34 +66,35 @@ public final class PendingProto {
       "tSourceRef\022/\n\006status\030\006 \001(\0162\027.missy.v2.Pe" +
       "ndingStatusR\006status\022\"\n\rbrand_fact_id\030\007 \001" +
       "(\tR\013brandFactId\022\032\n\010revision\030\010 \001(\003R\010revis" +
-      "ion\022!\n\014question_key\030\t \001(\tR\013questionKey\"\246" +
-      "\001\n\rPendingAnswer\0221\n\010mutation\030\001 \001(\0132\025.mis" +
-      "sy.v2.MutationRefR\010mutation\022\035\n\npending_i" +
-      "d\030\002 \001(\tR\tpendingId\022/\n\004kind\030\003 \001(\0162\033.missy" +
-      ".v2.PendingAnswerKindR\004kind\022\022\n\004text\030\004 \001(" +
-      "\tR\004text\"\270\001\n\032PendingQuestionSuppression\022!" +
-      "\n\014workspace_id\030\001 \001(\tR\013workspaceId\022\031\n\010bra" +
-      "nd_id\030\002 \001(\tR\007brandId\022!\n\014question_key\030\003 \001" +
-      "(\tR\013questionKey\0229\n\ncreated_at\030\004 \001(\0132\032.go" +
-      "ogle.protobuf.TimestampR\tcreatedAt\"\333\001\n\tB" +
-      "randFact\022!\n\014workspace_id\030\001 \001(\tR\013workspac" +
-      "eId\022\"\n\rbrand_fact_id\030\002 \001(\tR\013brandFactId\022" +
-      "\031\n\010brand_id\030\003 \001(\tR\007brandId\022\022\n\004text\030\004 \001(\t" +
-      "R\004text\022\035\n\npending_id\030\005 \001(\tR\tpendingId\0229\n" +
-      "\ncreated_at\030\006 \001(\0132\032.google.protobuf.Time" +
-      "stampR\tcreatedAt*\253\001\n\rPendingStatus\022\036\n\032PE" +
-      "NDING_STATUS_UNSPECIFIED\020\000\022\027\n\023PENDING_ST" +
-      "ATUS_OPEN\020\001\022\033\n\027PENDING_STATUS_ANSWERED\020\002" +
-      "\022 \n\034PENDING_STATUS_NOT_DISCUSSED\020\003\022\"\n\036PE" +
-      "NDING_STATUS_NEVER_ASK_AGAIN\020\004*\307\001\n\021Pendi" +
-      "ngAnswerKind\022#\n\037PENDING_ANSWER_KIND_UNSP" +
-      "ECIFIED\020\000\022\037\n\033PENDING_ANSWER_KIND_CONFIRM" +
-      "\020\001\022\034\n\030PENDING_ANSWER_KIND_TEXT\020\002\022%\n!PEND" +
-      "ING_ANSWER_KIND_NOT_DISCUSSED\020\003\022\'\n#PENDI" +
-      "NG_ANSWER_KIND_NEVER_ASK_AGAIN\020\004Bj\n\031com." +
-      "toptomcruise.missy.v2B\014PendingProtoP\001\242\002\003" +
-      "MXX\252\002\010Missy.V2\312\002\010Missy\\V2\342\002\024Missy\\V2\\GPB" +
-      "Metadata\352\002\tMissy::V2b\006proto3"
+      "ion\022!\n\014question_key\030\t \001(\tR\013questionKey\022 " +
+      "\n\013confirmable\030\n \001(\010R\013confirmable\"\246\001\n\rPen" +
+      "dingAnswer\0221\n\010mutation\030\001 \001(\0132\025.missy.v2." +
+      "MutationRefR\010mutation\022\035\n\npending_id\030\002 \001(" +
+      "\tR\tpendingId\022/\n\004kind\030\003 \001(\0162\033.missy.v2.Pe" +
+      "ndingAnswerKindR\004kind\022\022\n\004text\030\004 \001(\tR\004tex" +
+      "t\"\270\001\n\032PendingQuestionSuppression\022!\n\014work" +
+      "space_id\030\001 \001(\tR\013workspaceId\022\031\n\010brand_id\030" +
+      "\002 \001(\tR\007brandId\022!\n\014question_key\030\003 \001(\tR\013qu" +
+      "estionKey\0229\n\ncreated_at\030\004 \001(\0132\032.google.p" +
+      "rotobuf.TimestampR\tcreatedAt\"\333\001\n\tBrandFa" +
+      "ct\022!\n\014workspace_id\030\001 \001(\tR\013workspaceId\022\"\n" +
+      "\rbrand_fact_id\030\002 \001(\tR\013brandFactId\022\031\n\010bra" +
+      "nd_id\030\003 \001(\tR\007brandId\022\022\n\004text\030\004 \001(\tR\004text" +
+      "\022\035\n\npending_id\030\005 \001(\tR\tpendingId\0229\n\ncreat" +
+      "ed_at\030\006 \001(\0132\032.google.protobuf.TimestampR" +
+      "\tcreatedAt*\253\001\n\rPendingStatus\022\036\n\032PENDING_" +
+      "STATUS_UNSPECIFIED\020\000\022\027\n\023PENDING_STATUS_O" +
+      "PEN\020\001\022\033\n\027PENDING_STATUS_ANSWERED\020\002\022 \n\034PE" +
+      "NDING_STATUS_NOT_DISCUSSED\020\003\022\"\n\036PENDING_" +
+      "STATUS_NEVER_ASK_AGAIN\020\004*\307\001\n\021PendingAnsw" +
+      "erKind\022#\n\037PENDING_ANSWER_KIND_UNSPECIFIE" +
+      "D\020\000\022\037\n\033PENDING_ANSWER_KIND_CONFIRM\020\001\022\034\n\030" +
+      "PENDING_ANSWER_KIND_TEXT\020\002\022%\n!PENDING_AN" +
+      "SWER_KIND_NOT_DISCUSSED\020\003\022\'\n#PENDING_ANS" +
+      "WER_KIND_NEVER_ASK_AGAIN\020\004Bj\n\031com.toptom" +
+      "cruise.missy.v2B\014PendingProtoP\001\242\002\003MXX\252\002\010" +
+      "Missy.V2\312\002\010Missy\\V2\342\002\024Missy\\V2\\GPBMetada" +
+      "ta\352\002\tMissy::V2b\006proto3"
     };
     descriptor = com.google.protobuf.Descriptors.FileDescriptor
       .internalBuildGeneratedFileFrom(descriptorData,
@@ -107,7 +108,7 @@ public final class PendingProto {
     internal_static_missy_v2_PendingQuestion_fieldAccessorTable = new
       com.google.protobuf.GeneratedMessage.FieldAccessorTable(
         internal_static_missy_v2_PendingQuestion_descriptor,
-        new java.lang.String[] { "WorkspaceId", "PendingId", "DraftId", "Reason", "NearestSourceRef", "Status", "BrandFactId", "Revision", "QuestionKey", });
+        new java.lang.String[] { "WorkspaceId", "PendingId", "DraftId", "Reason", "NearestSourceRef", "Status", "BrandFactId", "Revision", "QuestionKey", "Confirmable", });
     internal_static_missy_v2_PendingAnswer_descriptor =
       getDescriptor().getMessageTypes().get(1);
     internal_static_missy_v2_PendingAnswer_fieldAccessorTable = new

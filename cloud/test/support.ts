@@ -124,6 +124,7 @@ export interface PendingJson {
   status: string;
   revision: string;
   brandFactId: string;
+  confirmable?: boolean;
 }
 
 export interface TodoJson {

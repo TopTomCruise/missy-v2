@@ -16,6 +16,8 @@ import com.toptomcruise.missy.v2.FacetEvidenceStatus
 object ConfirmableStatement {
     fun of(draft: Draft, pendingId: String): String? {
         if (pendingId.isEmpty()) return null
+        // 只有模型標成「完整陳述」的題目才能確認；舊草稿預設 false，只能補答。
+        if (draft.pendingList.none { it.pendingId == pendingId && it.confirmable }) return null
         val point = draft.summary.pointsList.firstOrNull { it.pendingId == pendingId && it.hasSourceRef() && it.text.isNotBlank() }
         if (point != null) return point.text
         val evidence = draft.evidenceList.firstOrNull {

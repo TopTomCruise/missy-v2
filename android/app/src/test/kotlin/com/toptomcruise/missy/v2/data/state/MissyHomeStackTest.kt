@@ -16,6 +16,9 @@ import com.toptomcruise.missy.v2.data.auth.AuthRepository
 import com.toptomcruise.missy.v2.data.auth.SessionAccess
 import com.toptomcruise.missy.v2.data.auth.SessionIdentity
 import com.toptomcruise.missy.v2.data.draft.DraftEditor
+import com.toptomcruise.missy.v2.data.draft.MutationKind
+import com.toptomcruise.missy.v2.data.draft.MutationStatus
+import com.toptomcruise.missy.v2.data.draft.PendingMutation
 import com.toptomcruise.missy.v2.data.draft.timestampFromEpochMillis
 import com.toptomcruise.missy.v2.data.platform.NetworkMonitor
 import com.toptomcruise.missy.v2.data.recording.RecorderState
@@ -188,14 +191,52 @@ class MissyHomeStackTest {
     }
 
     @Test
+    fun stoppedTodoKeepsTheHandledCardOnTheHomeList() = runBlocking {
+        seedDraft(recordingId = "rec_stopped", draftId = "draft_stopped")
+        vault.markDraftRead("draft_stopped", java.time.Instant.ofEpochMilli(clock.nowMs()).toString())
+        vault.updatePending(
+            vault.pendingCard("q_draft_stopped")!!
+                .withStatus(PendingStatus.PENDING_STATUS_ANSWERED)
+                .withRevision(2)
+                .withAnswer("答了"),
+        )
+        val todo = vault.todo("t_draft_stopped") ?: error("缺少待辦")
+        vault.saveTodo(todo.toBuilder().setState(TodoState.TODO_STATE_DISMISSED).build())
+        // 本機看起來已處理完，但佇列還有一筆被拒絕的待辦修改：首頁要留著，才有地方重試或放棄。
+        vault.insertMutation(
+            PendingMutation(
+                clientMutationId = "cm_stopped",
+                entityId = "t_draft_stopped",
+                kind = MutationKind.TODO_ACTION,
+                field = "state",
+                baseRevision = 0,
+                bodyJson = "{}",
+                notBefore = clock.nowMs(),
+                status = MutationStatus.REJECTED,
+                attempts = 1,
+                lastError = "bad_request",
+                preImageJson = "{}",
+                createdAt = clock.nowMs(),
+            ),
+        )
+
+        val home = withTimeout(10_000) {
+            repository.home().first { home -> home.drafts.any { it.draftId == "draft_stopped" } }
+        }
+        assertEquals(listOf("draft_stopped"), home.drafts.map { it.draftId })
+        assertEquals(1, home.drafts.single().todoOpen)
+        assertEquals(emptyList<String>(), home.handledToday.map { it.draftId })
+    }
+
+    @Test
     fun snoozedTodoBringsTheHandledCardBackAtItsWakeTime() = runBlocking {
         seedDraft(recordingId = "rec_todo", draftId = "draft_todo")
         vault.markDraftRead("draft_todo", java.time.Instant.ofEpochMilli(clock.nowMs()).toString())
         vault.updatePending(
-            pendingId = "q_draft_todo",
-            status = PendingStatus.PENDING_STATUS_ANSWERED,
-            revision = 2,
-            localAnswer = "你補的",
+            vault.pendingCard("q_draft_todo")!!
+                .withStatus(PendingStatus.PENDING_STATUS_ANSWERED)
+                .withRevision(2)
+                .withAnswer("你補的"),
         )
         val wakeAt = clock.nowMs() + 30 * 60_000
         val todo = vault.todo("t_draft_todo") ?: error("缺少待辦")
@@ -412,7 +453,7 @@ class MissyHomeStackTest {
     @Test
     fun todoWakesDuringOpenDetailUpdatesDetailAndHomeTogether() {
         seedDraft("r", "a")
-        vault.updatePending("q_a", PendingStatus.PENDING_STATUS_ANSWERED, 2, "ok")
+        vault.updatePending(vault.pendingCard("q_a")!!.withStatus(PendingStatus.PENDING_STATUS_ANSWERED).withRevision(2).withAnswer("ok"))
         val wake = clock.nowMs() + 60_000
         vault.saveTodo(
             vault.todo("t_a")!!.toBuilder()

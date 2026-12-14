@@ -189,18 +189,18 @@ class LocalCloudIntegrationTest {
             assertEquals(MutationSyncState.REJECTED, sync.state)
             assertEquals(MutationRejection.VERSION_CONFLICT, sync.rejection)
 
-            // App 重開後被拒絕的狀態還在，版本已對到伺服器最新。
+            // App 重開後被拒絕的狀態還在；衝突回執沒有內容，版號仍停在已確認的那一版。
             val (reopened, driver) = session.reopen()
             try {
                 assertEquals(MutationStatus.REJECTED, reopened.mutation(id)!!.status)
                 assertEquals(mine, reopened.pendingRow(target.pendingId)!!.local_answer)
-                assertEquals(other.revision, reopened.pendingRow(target.pendingId)!!.revision)
+                assertEquals(target.revision, reopened.pendingRow(target.pendingId)!!.revision)
             } finally {
                 driver.close()
             }
 
-            // 用新內容再送一次：新的 id、以伺服器最新版本為基礎。
-            val retried = session.editor.retry(id)!!
+            // 用新內容再送一次：先補拉伺服器最新版本，再以它為基礎。
+            val retried = runBlocking { session.editor.retry(id) }!!
             assertTrue(retried != id)
             assertEquals(1, runBlocking { session.sender.flush() }.sent)
             assertEquals(listOf(target.pendingId to mine), session.serverFacts().filter { it.first == target.pendingId })

@@ -322,6 +322,7 @@ JOIN pending_question ON pending_question.pending_id = brand_fact.pending_id
 WHERE pending_question.draft_id = ?;
 
 -- 待決 mutation：先寫本機、4 秒後才可能送出；送出後以 client_mutation_id 去重。
+-- base_revision 只是舊資料的欄位：新版在送出那一刻才填真正要送的版本。
 CREATE TABLE mutation (
   client_mutation_id TEXT NOT NULL PRIMARY KEY,
   entity_id TEXT NOT NULL,
@@ -358,6 +359,18 @@ UPDATE mutation SET attempts = ?, last_error = ? WHERE client_mutation_id = ?;
 -- 被伺服器拒絕（4xx 或版本衝突）：保留使用者的輸入與 preimage，等使用者決定重送或放棄。
 rejectMutation:
 UPDATE mutation SET status = ?, last_error = ? WHERE client_mutation_id = ?;
+
+-- 重試留在原位（rowid 不變）：換一個新的 id 讓雲端重新判定，內容不動。
+retryMutation:
+UPDATE mutation SET client_mutation_id = :new_id, base_revision = 0, not_before = :not_before,
+  status = :status, attempts = 0, last_error = NULL
+WHERE client_mutation_id = :old_id;
+
+updateMutationNotBefore:
+UPDATE mutation SET not_before = ? WHERE client_mutation_id = ?;
+
+updateMutationPreImage:
+UPDATE mutation SET pre_image_json = ? WHERE client_mutation_id = ?;
 
 selectMutationsForEntity:
 SELECT * FROM mutation WHERE entity_id = ? ORDER BY rowid;

@@ -102,9 +102,9 @@ class PendingAnswerFactTest {
         )!!
         val firstBody = pendingAnswer(first)
         assertEquals("預算由總部營運長核准", firstBody.text)
-        assertEquals(2, firstBody.mutation.baseRevision)
-        // 與信稿一樣先推進本機版本，第二次離線修改才不會拿舊的 base_revision。
-        assertEquals(3, vault.pendingRow(PENDING_ID)!!.revision)
+        assertEquals(0, firstBody.mutation.baseRevision)
+        // 本機版本仍是已確認的雲端版本；第二次離線修改的 base 在送出時才填。
+        assertEquals(2, vault.pendingRow(PENDING_ID)!!.revision)
         assertEquals(PendingStatus.PENDING_STATUS_ANSWERED.name, vault.pendingRow(PENDING_ID)!!.status)
         // 確認無誤沒有「打的字」：本機答案留空，畫面才分得出確認與自行輸入。
         assertEquals("", vault.pendingRow(PENDING_ID)!!.local_answer)
@@ -114,7 +114,7 @@ class PendingAnswerFactTest {
             PendingAnswerKind.PENDING_ANSWER_KIND_TEXT,
             "改成總部財務長核准",
         )!!
-        assertEquals(3, pendingAnswer(second).mutation.baseRevision)
+        assertEquals(0, pendingAnswer(second).mutation.baseRevision)
         assertEquals("改成總部財務長核准", vault.pendingRow(PENDING_ID)!!.local_answer)
     }
 
