@@ -342,6 +342,28 @@ class DueReminderTest {
     }
 
     @Test
+    fun `補拉後期限變了：舊鬧鐘取消，新鬧鐘排上`() {
+        val clock = FixedClock(at(6, 0))
+        val vault = testVault(clock)
+        vault.saveDraft(draftWith(todo()))
+        val notifier = FakeNotifier()
+        val alarms = FakeAlarms()
+        val coordinator = DueReminderCoordinator(vault, notifier, alarms, clock, { zone }, { true })
+        coordinator.run()
+        assertEquals(at(7, 30), alarms.at)
+
+        // 補拉換到新日期：舊日期的不再排、通知收掉，新日期照同一條 07:30 規則。
+        vault.saveDraft(draftWith(todo(dueDate = date.plusDays(1).toString())))
+        coordinator.run()
+        assertEquals(at(7, 30, date.plusDays(1)), alarms.at)
+        assertTrue(notifier.visible.keys.none { it.endsWith(date.toString()) })
+        assertEquals(
+            listOf(DueReminderRecord("todo_1", date.plusDays(1).toString(), DueReminderState.PENDING)),
+            vault.dueReminders(),
+        )
+    }
+
+    @Test
     fun `下一個鬧鐘只排一個，完成的待辦會被收掉`() {
         val clock = FixedClock(at(6, 0))
         val vault = testVault(clock)

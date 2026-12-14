@@ -36,6 +36,7 @@ import com.toptomcruise.missy.v2.data.reminder.DueReminderNotifier
 import kotlinx.coroutines.runBlocking
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertNotNull
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
@@ -150,9 +151,9 @@ class MutationSyncStateTest {
         assertEquals(MutationStatus.REJECTED, vault.mutation(id)!!.status)
         assertEquals(MutationRejection.CODE_CONFLICT, vault.mutation(id)!!.lastError)
         assertEquals("總部財務長核准", vault.pendingRow(PENDING_ID)!!.local_answer)
-        // 回執留著，重送時以伺服器最新版本為基礎。
+        // 回執留著，但版號沒有內容不可以先動；按重試補拉成功後才會變成第 5 版。
         assertEquals(5, vault.receipt(id)!!.revision)
-        assertEquals(5, vault.pendingRow(PENDING_ID)!!.revision)
+        assertEquals(2, vault.pendingRow(PENDING_ID)!!.revision)
         val sync = MutationSync.of(vault.mutations())
         assertEquals(MutationSyncState.REJECTED, sync.state)
         assertEquals(MutationRejection.VERSION_CONFLICT, sync.rejection)
@@ -170,11 +171,12 @@ class MutationSyncStateTest {
         assertTrue(retried != rejectedId)
         assertNull(vault.mutation(rejectedId))
         assertEquals(MutationStatus.PENDING, vault.mutation(retried)!!.status)
-        // 以伺服器知道的版本為基礎，不是被拒絕當時先樂觀推進的版本。
-        assertEquals(2, vault.mutation(retried)!!.baseRevision)
+        // 佇列不存預測版號：送出時才填目前已確認的版本。
+        assertEquals(0, vault.mutation(retried)!!.baseRevision)
 
         val result = sender.flush()
         assertEquals(1, result.sent)
+        assertEquals(2, cloud.attempts.last().baseRevision)
         assertEquals("被拒絕的內容", cloud.facts[PENDING_ID])
         assertEquals(MutationSyncState.SYNCED, MutationSync.of(vault.mutations()).state)
     }
@@ -189,10 +191,11 @@ class MutationSyncStateTest {
         val newer = editor.answerPending(PENDING_ID, PendingAnswerKind.PENDING_ANSWER_KIND_TEXT, "第二版內容")!!
         // 同一個意圖的新編輯取代過期的拒絕，使用者不必再處理那一筆。
         assertNull(vault.mutation(rejectedId))
-        assertEquals(2, vault.mutation(newer)!!.baseRevision)
+        assertEquals(0, vault.mutation(newer)!!.baseRevision)
 
         val result = sender.flush()
         assertEquals(1, result.sent)
+        assertEquals(2, cloud.attempts.last().baseRevision)
         assertEquals("第二版內容", cloud.facts[PENDING_ID])
         assertEquals(MutationSyncState.SYNCED, MutationSync.of(vault.mutations()).state)
     }
@@ -215,10 +218,11 @@ class MutationSyncStateTest {
     fun `同一題離線改兩次，最後一次的內容送達雲端`() = runBlocking {
         val first = editor.answerPending(PENDING_ID, PendingAnswerKind.PENDING_ANSWER_KIND_TEXT, "第一版")!!
         val second = editor.answerPending(PENDING_ID, PendingAnswerKind.PENDING_ANSWER_KIND_TEXT, "第二版")!!
-        assertEquals(2, vault.mutation(first)!!.baseRevision)
-        assertEquals(3, vault.mutation(second)!!.baseRevision)
+        assertEquals(0, vault.mutation(first)!!.baseRevision)
+        assertEquals(0, vault.mutation(second)!!.baseRevision)
 
         assertEquals(2, sender.flush().sent)
+        assertEquals(listOf(2L, 3L), cloud.attempts.map { it.baseRevision })
         assertEquals("第二版", cloud.facts[PENDING_ID])
         assertEquals(4, cloud.pendingRevision)
     }
@@ -458,9 +462,9 @@ class MutationSyncStateTest {
     }
 
     @Test
-    fun `補拉失敗不讓回執變失敗，下次開草稿再補`() = runBlocking {
+    fun `回覆成功但補拉斷線，重開後同 id 補拉，期限只生效一次`() = runBlocking {
         var failNextFetch = true
-        // 回執成功、但補拉失敗（斷線）：佇列清掉、本機期限還是舊的，下次開草稿要再補。
+        // 回執成功、但補拉失敗（斷線）：那一列留著，重開後同 id 重送會拿回同一張回執再補拉。
         val broken = object : CloudApi by cloud {
             override suspend fun getDraft(draftId: String): Draft {
                 if (failNextFetch) {
@@ -477,15 +481,29 @@ class MutationSyncStateTest {
             clock = clock,
             onReceipt = { m, r -> editorWithBrokenFetch.applyReceipt(m, r) },
             onRejected = { m, beside -> editorWithBrokenFetch.onMutationRejected(m, beside) },
+            onUnknown = { m -> editorWithBrokenFetch.onUnknown(m) },
         )
-        editor.todoAction(TODO_ID, TodoActionKind.TODO_ACTION_KIND_REPLY, replyText = "這週五前")
+        editorWithBrokenFetch.todoAction(TODO_ID, TodoActionKind.TODO_ACTION_KIND_REPLY, replyText = "這週五前")
         senderWithBrokenFetch.flush()
-        assertTrue(vault.mutations().isEmpty())
+        assertEquals(1, vault.mutations().count { it.status == MutationStatus.PENDING })
         assertEquals("", vault.todo(TODO_ID)!!.due.dueDate)
+        assertEquals(4, cloud.todoRevision)
 
-        assertTrue(editor.refreshIfNeeded(DRAFT_ID))
+        // 重開（同一份 SQLite、新的 editor/sender）後，同 id 重送回同一張回執，補拉成功才刪列。
+        val recoveredEditor = DraftEditor(vault, cloud, clock, {}, timezone = { "Asia/Taipei" }) { "cm_recovered_${counter++}" }
+        val recoveredSender = MutationSender(
+            vault = vault,
+            api = cloud,
+            clock = clock,
+            onReceipt = { m, r -> recoveredEditor.applyReceipt(m, r) },
+            onRejected = { m, beside -> recoveredEditor.onMutationRejected(m, beside) },
+            onUnknown = { m -> recoveredEditor.onUnknown(m) },
+        )
+        recoveredSender.flush()
+        assertTrue(vault.mutations().isEmpty())
         assertEquals("2026-12-14", vault.todo(TODO_ID)!!.due.dueDate)
-        assertFalse(editor.refreshIfNeeded(DRAFT_ID))
+        // 同一個 id 重放回同一張回執：期限只往前一次。
+        assertEquals(4, cloud.todoRevision)
     }
 
     @Test
@@ -577,18 +595,23 @@ class MutationSyncStateTest {
         clock.now += 5_000
         sender.flush()
 
-        assertEquals(
-            MutationStatus.REJECTED,
-            vault.mutations().single { it.entityId == TODO_ID }.status,
-        )
-        // 補拉成功後畫面回到雲端確認的 DONE；被拒絕的稍後只留在佇列等重試。
-        assertEquals(TodoState.TODO_STATE_DONE, vault.todo(TODO_ID)!!.state)
+        val rejected = vault.mutations().single { it.entityId == TODO_ID }
+        assertEquals(MutationStatus.REJECTED, rejected.status)
+        // 停住的稍後仍在畫面上（佇列是畫面唯一來源），不是 ADDED，所以不會響。
+        assertEquals(TodoState.TODO_STATE_SNOOZED, vault.todo(TODO_ID)!!.state)
 
         val delivered = mutableListOf<String>()
         val coordinator = reminderCoordinator(clock) { delivered += it }
         clock.now = ZonedDateTime.of(due, LocalTime.of(7, 30), ZONE).toInstant().toEpochMilli()
         coordinator.run()
         assertEquals(emptyList<String>(), delivered, "被拒絕的稍後不能讓它照本機的 ADDED 響")
+
+        // 放棄並補拉後才回到雲端確認的 DONE；DONE 更不會響。
+        editor.discard(rejected.clientMutationId)
+        assertTrue(editor.refreshPendingDrafts())
+        assertEquals(TodoState.TODO_STATE_DONE, vault.todo(TODO_ID)!!.state)
+        coordinator.run()
+        assertEquals(emptyList<String>(), delivered)
     }
 
     @Test
@@ -623,8 +646,9 @@ class MutationSyncStateTest {
         // 新期限還沒確認前，手機只知道舊日期：依規則 2 寧可響一次。
         assertEquals(listOf(TODO_ID), delivered)
 
-        // 不等使用者點開：補拉自己重試成功，新日期才進排程；舊日期已響過不再重響。
+        // 不等使用者點開：同一個 id 重送回同一張回執，補拉成功後新日期才進排程；舊日期已響過不再重響。
         cloud.failGetDraft = false
+        sender.flush()
         assertTrue(editor.refreshPendingDrafts())
         assertNull(vault.setting("draft_needs_refresh:$DRAFT_ID"))
         assertEquals("2026-12-19", vault.todo(TODO_ID)!!.due.dueDate)
@@ -664,6 +688,8 @@ class MutationSyncStateTest {
         assertFalse(vault.pendingRefreshDraftIds().isEmpty())
         cloud.todoDueDate = next
         cloud.todoRevision = 4
+        // 重開後 Worker 先用同一個 id 拿回回執，補拉入口才看得到沒有等待中的列。
+        sender.flush()
         assertTrue(editor.refreshPendingDrafts())
         assertTrue(vault.pendingRefreshDraftIds().isEmpty())
         assertEquals(next, vault.todo(TODO_ID)!!.due.dueDate)
@@ -740,15 +766,18 @@ class MutationSyncStateTest {
             senderWith(offline).flush()
         } catch (_: com.toptomcruise.missy.v2.data.net.ApiException) {
         }
-        assertEquals(TodoState.TODO_STATE_ADDED, vault.todo(TODO_ID)!!.state)
+        // 手機只知道本機的稍後（不是 ADDED）：這一天不響，恢復後也不會補響。
+        assertEquals(TodoState.TODO_STATE_SNOOZED, vault.todo(TODO_ID)!!.state)
         val delivered = mutableListOf<String>()
         clock.now = ZonedDateTime.of(due, LocalTime.of(7, 30), ZONE).toInstant().toEpochMilli()
         reminderCoordinator(clock) { delivered += it }.run()
-        assertEquals(listOf(TODO_ID), delivered)
+        assertEquals(emptyList<String>(), delivered)
+        val rejected = vault.mutations().single { it.entityId == TODO_ID }
+        editor.discard(rejected.clientMutationId)
         assertTrue(editor.refreshPendingDrafts())
         assertEquals(TodoState.TODO_STATE_DONE, vault.todo(TODO_ID)!!.state)
         reminderCoordinator(clock) { delivered += it }.run()
-        assertEquals(1, delivered.size)
+        assertEquals(emptyList<String>(), delivered)
     }
 
     @Test
@@ -766,6 +795,11 @@ class MutationSyncStateTest {
             interrupted.flush()
         } catch (_: kotlinx.coroutines.CancellationException) {
         }
+        // 回執已落地、套用前被殺：佇列那一列還在，重開後同一個 id 會拿回同一張回執。
+        assertNotNull(vault.receipt(id))
+        assertNotNull(vault.mutation(id))
+        assertEquals(TodoState.TODO_STATE_ADDED, vault.todo(TODO_ID)!!.state)
+        sender.flush()
         assertNull(vault.mutation(id))
         assertEquals(TodoState.TODO_STATE_ADDED, vault.todo(TODO_ID)!!.state)
         val delivered = mutableListOf<String>()
@@ -775,7 +809,7 @@ class MutationSyncStateTest {
     }
 
     @Test
-    fun `衝突拉回 DONE 後重試稍後：不回到 ADDED、不響（規則 5 等 PR #20）`() = runBlocking {
+    fun `衝突拉回 DONE 後重試稍後：不回到 ADDED、不響`() = runBlocking {
         val due = LocalDate.of(2026, 12, 14)
         clock.now = ZonedDateTime.of(due.minusDays(1), LocalTime.of(6, 30), ZONE).toInstant().toEpochMilli()
         vault.saveTodo(vault.todo(TODO_ID)!!.toBuilder().setState(TodoState.TODO_STATE_ADDED).setDue(todoDue {
@@ -791,11 +825,13 @@ class MutationSyncStateTest {
         cloud.todoState = TodoState.TODO_STATE_DONE
         cloud.todoRevision = 4
         sender.flush()
-        assertEquals(TodoState.TODO_STATE_DONE, vault.todo(TODO_ID)!!.state)
+        // 停住的稍後留在畫面上；重試補拉前不是 DONE。
+        assertEquals(TodoState.TODO_STATE_SNOOZED, vault.todo(TODO_ID)!!.state)
         val rejected = vault.mutations().single()
         editor.retry(rejected.clientMutationId)
         assertEquals(1, sender.flush().sent)
-        assertEquals(TodoState.TODO_STATE_DONE, vault.todo(TODO_ID)!!.state)
+        // 重試的稍後套在補拉回來的 DONE 上；不是 ADDED，所以不響。
+        assertEquals(TodoState.TODO_STATE_SNOOZED, vault.todo(TODO_ID)!!.state)
         val delivered = mutableListOf<String>()
         clock.now = ZonedDateTime.of(due, LocalTime.of(7, 30), ZONE).toInstant().toEpochMilli()
         reminderCoordinator(clock) { delivered += it }.run()
@@ -841,6 +877,107 @@ class MutationSyncStateTest {
         assertEquals(1, sender.flush().sent)
         assertTrue(vault.pendingRefreshDraftIds().isEmpty())
         assertEquals(ZonedDateTime.of(due.plusDays(1), LocalTime.of(7, 30), ZONE).toInstant().toEpochMilli(), alarm)
+    }
+
+    @Test
+    fun `完成後 4 秒內復原：提醒回來且只響一次`() = runBlocking {
+        val due = LocalDate.of(2026, 12, 14)
+        clock.now = ZonedDateTime.of(due, LocalTime.of(6, 30), ZONE).toInstant().toEpochMilli()
+        seedAddedTodo(due)
+        val complete = editor.todoAction(TODO_ID, TodoActionKind.TODO_ACTION_KIND_COMPLETE)!!
+        assertTrue(editor.undo(complete))
+        val delivered = mutableListOf<String>()
+        clock.now = ZonedDateTime.of(due, LocalTime.of(7, 30), ZONE).toInstant().toEpochMilli()
+        reminderCoordinator(clock) { delivered += it }.run()
+        reminderCoordinator(clock) { delivered += it }.run()
+        assertEquals(listOf(TODO_ID), delivered)
+    }
+
+    @Test
+    fun `離線完成還沒送出就過 07_30：卡片已完成，不響`() = runBlocking {
+        val due = LocalDate.of(2026, 12, 14)
+        clock.now = ZonedDateTime.of(due, LocalTime.of(6, 30), ZONE).toInstant().toEpochMilli()
+        seedAddedTodo(due)
+        editor.todoAction(TODO_ID, TodoActionKind.TODO_ACTION_KIND_COMPLETE)
+        // 沒 flush：完成只在本機，07:30 前沒有送出，但卡片已經是 DONE。
+        clock.now = ZonedDateTime.of(due, LocalTime.of(7, 31), ZONE).toInstant().toEpochMilli()
+        val delivered = mutableListOf<String>()
+        reminderCoordinator(clock) { delivered += it }.run()
+        assertEquals(emptyList<String>(), delivered)
+        assertEquals(TodoState.TODO_STATE_DONE, vault.todo(TODO_ID)!!.state)
+    }
+
+    @Test
+    fun `完成被拒後放棄：卡片回到已加入，07_30 前仍會響`() = runBlocking {
+        val due = LocalDate.of(2026, 12, 14)
+        clock.now = ZonedDateTime.of(due, LocalTime.of(6, 30), ZONE).toInstant().toEpochMilli()
+        seedAddedTodo(due)
+        cloud.rejectNext = true
+        val complete = editor.todoAction(TODO_ID, TodoActionKind.TODO_ACTION_KIND_COMPLETE)!!
+        clock.now += UndoWindow.WINDOW_MS
+        sender.flush()
+        assertEquals(MutationStatus.REJECTED, vault.mutation(complete)!!.status)
+        assertEquals(TodoState.TODO_STATE_DONE, vault.todo(TODO_ID)!!.state)
+        assertEquals(DRAFT_ID, editor.discard(complete))
+        assertEquals(TodoState.TODO_STATE_ADDED, vault.todo(TODO_ID)!!.state)
+        val delivered = mutableListOf<String>()
+        clock.now = ZonedDateTime.of(due, LocalTime.of(7, 30), ZONE).toInstant().toEpochMilli()
+        reminderCoordinator(clock) { delivered += it }.run()
+        assertEquals(listOf(TODO_ID), delivered)
+    }
+
+    @Test
+    fun `完成被拒後過了 07_30 才放棄：卡片回來但不補響`() = runBlocking {
+        val due = LocalDate.of(2026, 12, 14)
+        clock.now = ZonedDateTime.of(due, LocalTime.of(6, 30), ZONE).toInstant().toEpochMilli()
+        seedAddedTodo(due)
+        cloud.rejectNext = true
+        val complete = editor.todoAction(TODO_ID, TodoActionKind.TODO_ACTION_KIND_COMPLETE)!!
+        clock.now += UndoWindow.WINDOW_MS
+        sender.flush()
+        clock.now = ZonedDateTime.of(due, LocalTime.of(7, 31), ZONE).toInstant().toEpochMilli()
+        editor.discard(complete)
+        assertEquals(TodoState.TODO_STATE_ADDED, vault.todo(TODO_ID)!!.state)
+        val delivered = mutableListOf<String>()
+        reminderCoordinator(clock) { delivered += it }.run()
+        assertEquals(emptyList<String>(), delivered)
+    }
+
+    @Test
+    fun `離線改期還沒送出：先照卡片上的舊日期響，雲端算出新日期才改響新日期`() = runBlocking {
+        val due = LocalDate.of(2026, 12, 14)
+        val next = "2026-12-15"
+        clock.now = ZonedDateTime.of(due, LocalTime.of(6, 30), ZONE).toInstant().toEpochMilli()
+        seedAddedTodo(due)
+        cloud.replyDueDate = next
+        editor.todoAction(TODO_ID, TodoActionKind.TODO_ACTION_KIND_REPLY, replyText = next)
+        // 還沒送出：卡片仍是舊日期，07:30 先照它響一次。
+        val delivered = mutableListOf<String>()
+        clock.now = ZonedDateTime.of(due, LocalTime.of(7, 30), ZONE).toInstant().toEpochMilli()
+        reminderCoordinator(clock) { delivered += it }.run()
+        assertEquals(listOf(TODO_ID), delivered)
+        // 回線後雲端才算出新日期；舊日期已響過，新日期才有自己的資格。
+        clock.now += 5_000
+        sender.flush()
+        assertEquals(next, vault.todo(TODO_ID)!!.due.dueDate)
+        clock.now = ZonedDateTime.of(LocalDate.parse(next), LocalTime.of(7, 30), ZONE).toInstant().toEpochMilli()
+        reminderCoordinator(clock) { delivered += it }.run()
+        assertEquals(listOf(TODO_ID, TODO_ID), delivered)
+    }
+
+    private fun seedAddedTodo(due: LocalDate) {
+        vault.saveTodo(
+            vault.todo(TODO_ID)!!.toBuilder().setState(TodoState.TODO_STATE_ADDED).setDue(
+                todoDue {
+                    state = TodoDueState.TODO_DUE_STATE_FIXED
+                    source = TodoDueSource.TODO_DUE_SOURCE_AGENT
+                    dueDate = due.toString()
+                },
+            ).build(),
+        )
+        cloud.todoState = TodoState.TODO_STATE_ADDED
+        cloud.todoDueDate = due.toString()
+        cloud.todoRevision = 3
     }
 
     private fun senderWith(client: CloudApi): MutationSender {

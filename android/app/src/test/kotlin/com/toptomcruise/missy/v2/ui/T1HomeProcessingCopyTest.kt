@@ -81,7 +81,7 @@ class T1HomeProcessingCopyTest {
                 ui = T1Ui(
                     home = HomeView(
                         online = online,
-                        processing = ProcessingView(
+                        processings = listOf(ProcessingView(
                             recordingId = "rec_copy",
                             phase = phase,
                             headline = "",
@@ -97,7 +97,7 @@ class T1HomeProcessingCopyTest {
                             detail = "",
                             durationLabel = null,
                             transcriptUntilLabel = null,
-                        ),
+                        )),
                     ),
                 ),
                 actions = NoActions,

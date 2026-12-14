@@ -92,13 +92,14 @@ class MutationSyncOraclePropertyTest {
                     runBlocking { sender.flush() }
                 }
                 4 -> {
-                    // 只有本機還有沒送出的變更時才可能撞版本（別的裝置先補了同一題）。
-                    if (vault.mutations().any { it.status == MutationStatus.PENDING }) {
+                    // 只有這一題還有沒送出的變更時才可能撞版本（別的裝置先補了同一題）。
+                    if (vault.mutationsForEntity(PENDING_ID).any { it.status == MutationStatus.PENDING }) {
                         externalCounter += 1
                         // 我的答案已經送達（或只是回應遺失），別的裝置才又改：後改的那一句才是事實，重新讀取就要看到它。
-                        val delivered = vault.mutationsForEntity(PENDING_ID).all {
-                            it.status == MutationStatus.PENDING && cloud.receipts[it.clientMutationId]?.status == ReceiptStatus.RECEIPT_STATUS_APPLIED
-                        }
+                        // 看最後一筆等待中的意圖；前面被 4xx 拒絕的舊意圖不影響「這一筆已送達」。
+                        val delivered = vault.mutationsForEntity(PENDING_ID)
+                            .lastOrNull { it.status == MutationStatus.PENDING }
+                            ?.let { cloud.receipts[it.clientMutationId]?.status == ReceiptStatus.RECEIPT_STATUS_APPLIED } == true
                         cloud.advanceExternally("別的裝置補的 $externalCounter")
                         runBlocking {
                             sender.flush()
@@ -139,12 +140,14 @@ class MutationSyncOraclePropertyTest {
                     clock.now = (lastSnoozeUntil ?: clock.now) + 1
                 }
                 11 -> {
-                    // 使用者放棄一筆被拒絕的變更：輸入是「他自己決定不要的」，不再算最後一次輸入。
+                    // 使用者放棄一筆被拒絕的變更：整個同步實體所有還沒送的修改一起收掉，
+                    // 包含之後才打的字；那些都不再算「最後一次輸入」。
                     val rejected = vault.mutations().firstOrNull { it.status == MutationStatus.REJECTED }
                     if (rejected != null) {
+                        val entity = vault.syncEntityId(rejected)
                         assertNotNull(editor.discard(rejected.clientMutationId))
-                        if (rejected.entityId == PENDING_ID) lastInput = null
-                        if (rejected.clientMutationId == lastReplyId) lastReply = null
+                        if (entity == PENDING_ID) lastInput = null
+                        if (entity == TODO_ID) lastReply = null
                     }
                 }
                 12 -> {

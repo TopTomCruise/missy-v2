@@ -1,0 +1,11 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  "model": "commandcode/deepseek/deepseek-v4.1-flash",
+  "provider": {
+    "commandcode": {
+      "models": {
+        "deepseek/deepseek-v4.1-flash": { "name": "DeepSeek V4.1 Flash", "options": { "reasoningEffort": "max" } }
+      }
+    }
+  }
+}

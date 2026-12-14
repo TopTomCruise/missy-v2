@@ -44,6 +44,25 @@ class TodoSnoozeTest {
         assertEquals(1, TodoSnooze.openCount(listOf(broken), now))
     }
 
+    @Test
+    fun `停住的待辦即使已移除或還沒到喚回時間也要留在清單`() {
+        val all = listOf(
+            todo("dismissed", TodoState.TODO_STATE_DISMISSED, null),
+            todo("later", TodoState.TODO_STATE_SNOOZED, now + 60_000),
+            todo("done", TodoState.TODO_STATE_DONE, null),
+        )
+        // 有被拒絕的修改：本機雖然已移除／稍後，清單仍要拿得到，才有重試或放棄的入口。
+        assertEquals(
+            listOf("dismissed", "later"),
+            TodoSnooze.forList(all, setOf("dismissed", "later"), now).map { it.todoId },
+        )
+        // 沒有停住的隱藏卡照舊不出現；首頁張數也不因為停住而多算。
+        assertEquals(emptyList<String>(), TodoSnooze.forList(all, emptySet(), now).map { it.todoId })
+        assertEquals(0, TodoSnooze.openCount(all, now))
+        // 但停住的卡一定要算進首頁張數，否則這份草稿會被歸成已處理、找不到重試入口。
+        assertEquals(2, TodoSnooze.openCount(all, now, setOf("dismissed", "later")))
+    }
+
     private fun todo(id: String, state: TodoState, snoozedUntilMs: Long?) = todoCard {
         todoId = id
         draftId = "draft_snooze"

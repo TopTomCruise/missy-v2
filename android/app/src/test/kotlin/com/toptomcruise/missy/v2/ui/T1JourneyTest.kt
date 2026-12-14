@@ -39,6 +39,7 @@ import com.toptomcruise.missy.v2.TodoDueSource
 import com.toptomcruise.missy.v2.TodoDueState
 import com.toptomcruise.missy.v2.TodoState
 import com.toptomcruise.missy.v2.TranscriptSegment
+import com.toptomcruise.missy.v2.UpcomingMeeting
 import com.toptomcruise.missy.v2.data.FakeCloudApi
 import com.toptomcruise.missy.v2.data.FixedClock
 import com.toptomcruise.missy.v2.data.testVault
@@ -50,6 +51,7 @@ import com.toptomcruise.missy.v2.data.db.Recording_session
 import com.toptomcruise.missy.v2.data.db.Vault
 import com.toptomcruise.missy.v2.data.draft.DraftEditor
 import com.toptomcruise.missy.v2.data.draft.MutationKind
+import com.toptomcruise.missy.v2.data.draft.timestampFromEpochMillis
 import com.toptomcruise.missy.v2.data.draft.MutationSender
 import com.toptomcruise.missy.v2.data.net.ProtoJson
 import com.toptomcruise.missy.v2.data.platform.NetworkMonitor
@@ -141,10 +143,51 @@ class T1JourneyTest {
         // 回到首頁：完成的那一場要變成草稿卡，而不是永遠停在「正在整理」。
         presenter.backHome()
         waitForText("會後草稿好了")
-        compose.onNode(hasText("展開明細") and hasClickAction()).performScrollTo().performClick()
+        compose.onNode(hasContentDescription("展開明細") and hasClickAction()).performScrollTo().performClick()
         waitForText("看全文")
         compose.onNode(hasText("看全文") and hasClickAction()).performScrollTo().performClick()
         waitForText("客戶痛點明確")
+    }
+
+    @Test
+    fun nextMeetingBeforeItsStartNeverSaysNow() {
+        val startAt = journey.clock.now + 10 * 60_000
+        journey.repository.setNextMeeting(
+            UpcomingMeeting.newBuilder()
+                .setWorkspaceId("ws_dev_e2e")
+                .setMeetingId("meeting_next")
+                .setTitle("品牌合作討論")
+                .setStartAt(timestampFromEpochMillis(startAt))
+                .build(),
+        )
+        showJourney()
+
+        waitForText("品牌合作討論")
+        waitForText("10 分鐘後")
+        val label = presenterState.value.ui.value.home.meetingStartLabel.orEmpty()
+        val readable = label.replace('\u00A0', ' ').replace("\u2060", "")
+        assertTrue("會議還沒開始，不該寫現在：$label", !label.contains("現在"))
+        assertTrue("應該寫實際還有多久：$label", readable.contains("10 分鐘後"))
+    }
+
+    @Test
+    fun nextMeetingAtItsStartSaysNow() {
+        val startAt = journey.clock.now
+        journey.repository.setNextMeeting(
+            UpcomingMeeting.newBuilder()
+                .setWorkspaceId("ws_dev_e2e")
+                .setMeetingId("meeting_now")
+                .setTitle("品牌合作討論")
+                .setStartAt(timestampFromEpochMillis(startAt))
+                .build(),
+        )
+        showJourney()
+
+        waitForText("品牌合作討論")
+        val label = presenterState.value.ui.value.home.meetingStartLabel.orEmpty()
+        val readable = label.replace('\u00A0', ' ').replace("\u2060", "")
+        assertTrue("到開始時間要寫現在：$label", readable.contains("現在"))
+        assertTrue("到開始時間不該再寫幾分鐘後：$label", !readable.contains("分鐘後"))
     }
 
     @Test
@@ -556,7 +599,7 @@ class T1JourneyTest {
         compose.onAllNodes(hasText("再送一次") and hasClickAction()).assertCountEquals(0)
         compose.onAllNodes(hasText("已依你的回覆改期限")).assertCountEquals(0)
 
-        // 重開 App 後原文仍在；改成新的日期再送，CloudApi 必須收到改過的字。
+        // 重開 App 後原文仍在；停住時改同一個欄位不會解鎖，改字只留在本機。
         rebuildTo(DraftTab.Todo)
         waitForText("這裡在別處改過")
         waitForText("今天寄出")
@@ -564,11 +607,31 @@ class T1JourneyTest {
         compose.onNode(hasSetTextAction()).performTextReplacement("下週三前")
         compose.onNode(hasText("送出") and hasClickAction()).performClick()
         compose.waitForIdle()
+        journey.flushMutations()
+        compose.waitForIdle()
+        // 停住的那一筆沒有被重送，新字也沒有偷跑出去：雲端從頭到尾只收到原本那一筆。
+        assertEquals("今天寄出", journey.sentTodoReplies().last().replyText)
+        assertEquals(1, journey.sentTodoReplies().count { it.replyText == "今天寄出" })
+
+        // 使用者選擇放棄停住的舊回覆、回到雲端最新，再重新回覆新的日期。
+        compose.onNode(hasText("放棄修改") and hasClickAction()).performClick()
+        compose.waitForIdle()
         journey.api.conflictEveryThing = false
+        journey.flushMutations()
+        compose.waitForIdle()
+        waitForText("今天寄出")
+
+        // 放棄後回到雲端最新，重新用自由輸入回覆新日期。
+        journey.editor.todoAction(
+            third.todoId,
+            com.toptomcruise.missy.v2.TodoActionKind.TODO_ACTION_KIND_REPLY,
+            replyText = "下週三前",
+        )
         journey.flushMutations()
         compose.waitForIdle()
 
         assertEquals("下週三前", journey.sentTodoReplies().last().replyText)
+        assertEquals(1, journey.sentTodoReplies().count { it.replyText == "今天寄出" })
     }
 
     @Test

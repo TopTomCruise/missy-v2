@@ -944,12 +944,9 @@ export class WorkspaceDO extends DurableObject<Env> {
         return this.saveReceipt(mutation, this.appliedReceipt(mutation, next));
       case TodoActionKind.SNOOZE: {
         if (!action.snoozeUntil) throw ApiError.badRequest("稍後需要真實的喚回時間");
-        // 已加入（ADDED）的待辦按稍後只是「晚點再回到眼前」：狀態維持 ADDED，只設喚回時間。
-        // 不可以因此退回「還沒決定」，提醒也不受影響；時間到或下一次動作就清掉（projection 不顯示過期的）。
-        const state = num(row, "state") === TodoState.ADDED ? TodoState.ADDED : TodoState.SNOOZED;
         this.sql().exec(
           "UPDATE todo SET state = ?, snoozed_until = ?, revision = ? WHERE todo_id = ?",
-          state,
+          TodoState.SNOOZED,
           toJson(TimestampSchema, action.snoozeUntil),
           next,
           todoId,
@@ -1051,11 +1048,8 @@ export class WorkspaceDO extends DurableObject<Env> {
     }
     const next = revision + 1;
     // 只換期限與來源；待辦文字與 state 不動（回覆不是重新命名，也不是加入／稍後）。
-    // 已加入（ADDED）的稍後只是晚點再看，改期就清掉；還沒決定（SNOOZED）的稍後是喚回時間，
-    // 改期不能把它清成「永遠不回來的稍後」，保留時間讓手機端的可見性規則接手。
     this.sql().exec(
-      "UPDATE todo SET due_state = ?, due_date = ?, due_at = ?, due_source = ?, " +
-        "snoozed_until = CASE WHEN state = 2 THEN NULL ELSE snoozed_until END, revision = ? WHERE todo_id = ?",
+      "UPDATE todo SET due_state = ?, due_date = ?, due_at = ?, due_source = ?, revision = ? WHERE todo_id = ?",
       TodoDueState.FIXED,
       due.dueDate ?? null,
       due.dueAt ?? null,
@@ -1418,12 +1412,6 @@ export class WorkspaceDO extends DurableObject<Env> {
       const sourceRef = sourceRefFrom(maybeText(item, "source_ref_json"));
       const snoozedUntil = maybeText(item, "snoozed_until");
       const dueState = num(item, "due_state") as TodoDueState;
-      const state = num(item, "state") as TodoState;
-      // ADDED 的「稍後」只是晚點再回到眼前；時間到就等於沒設，狀態不退回還沒決定。
-      const snooze =
-        snoozedUntil !== null && !(state === TodoState.ADDED && Date.parse(snoozedUntil) <= Date.now())
-          ? snoozedUntil
-          : null;
       const reminderTitle = maybeText(item, "reminder_title");
       return create(TodoCardSchema, {
         workspaceId: this.#workspaceId,
@@ -1436,8 +1424,8 @@ export class WorkspaceDO extends DurableObject<Env> {
           ...(dueAt === null ? {} : { dueAt: timestampFromDate(new Date(dueAt)) }),
           ...(maybeText(item, "due_date") === null ? {} : { dueDate: maybeText(item, "due_date") ?? "" }),
         },
-        state,
-        ...(snooze === null ? {} : { snoozedUntil: timestampFromDate(new Date(snooze)) }),
+        state: num(item, "state") as TodoState,
+        ...(snoozedUntil === null ? {} : { snoozedUntil: timestampFromDate(new Date(snoozedUntil)) }),
         acceptsInput: num(item, "accepts_input") === 1,
         quickReplies: JSON.parse(text(item, "quick_replies_json")) as string[],
         ...(sourceRef ? { sourceRef } : {}),

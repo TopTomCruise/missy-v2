@@ -24,6 +24,57 @@ object T1Format {
         return "${local.monthValue}月${local.dayOfMonth}日（${weekdays[local.dayOfWeek.value - 1]}）"
     }
 
+    /** 首頁開會時間：今天只寫「今天 09:30」，更早／更晚就加日期，不捏造會議名。 */
+    fun started(ms: Long, nowMs: Long = System.currentTimeMillis()): String {
+        if (ms <= 0) return ""
+        val local = Instant.ofEpochMilli(ms).atZone(ZoneId.systemDefault())
+        val today = Instant.ofEpochMilli(nowMs).atZone(ZoneId.systemDefault()).toLocalDate()
+        return when (local.toLocalDate()) {
+            today -> "今天 ${clock(ms)}"
+            today.minusDays(1) -> "昨天 ${clock(ms)}"
+            today.plusDays(1) -> "明天 ${clock(ms)}"
+            else -> "${date(ms)} ${clock(ms)}"
+        }
+    }
+
+    fun isToday(ms: Long, nowMs: Long): Boolean =
+        Instant.ofEpochMilli(ms).atZone(ZoneId.systemDefault()).toLocalDate() ==
+            Instant.ofEpochMilli(nowMs).atZone(ZoneId.systemDefault()).toLocalDate()
+
+    /**
+     * 下一場的開始時間＋相對時間。沒到開始時間只寫「N 分鐘後」，到點才寫「現在」；
+     * 不拿「現在」假裝還沒開始的會議已經開始。
+     */
+    fun upcoming(startMs: Long, nowMs: Long): String {
+        val start = clock(startMs)
+        val remaining = startMs - nowMs
+        val relative = when {
+            remaining <= 0 -> "現在"
+            remaining < 60 * 60_000 -> "${((remaining + 59_999) / 60_000)}${NO_BREAK_SPACE}分鐘後"
+            else -> {
+                val hours = remaining / (60 * 60_000)
+                val minutes = (remaining % (60 * 60_000) + 59_999) / 60_000
+                if (minutes > 0) {
+                    "${hours}${NO_BREAK_SPACE}小時${minutes}${NO_BREAK_SPACE}分鐘後"
+                } else {
+                    "${hours}${NO_BREAK_SPACE}小時後"
+                }
+            }
+        }
+        return "$start${NO_BREAK_SPACE}·${NO_BREAK_SPACE}$relative"
+    }
+
+    /** 稍後什麼時候回來：今天／明天只寫相對日，其他寫日期。 */
+    fun snoozeWake(ms: Long, nowMs: Long = System.currentTimeMillis()): String {
+        val local = Instant.ofEpochMilli(ms).atZone(ZoneId.systemDefault())
+        val today = Instant.ofEpochMilli(nowMs).atZone(ZoneId.systemDefault()).toLocalDate()
+        return when (local.toLocalDate()) {
+            today -> "今天 ${clock(ms)}"
+            today.plusDays(1) -> "明天 ${clock(ms)}"
+            else -> "${date(ms)} ${clock(ms)}"
+        }
+    }
+
     fun duration(ms: Long): String {
         val seconds = (ms.coerceAtLeast(0) / 1000).toInt()
         val hours = seconds / 3600

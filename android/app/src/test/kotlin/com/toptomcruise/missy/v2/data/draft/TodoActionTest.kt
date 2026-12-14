@@ -8,6 +8,7 @@ import com.toptomcruise.missy.v2.TodoState
 import com.toptomcruise.missy.v2.data.FakeCloudApi
 import com.toptomcruise.missy.v2.data.FixedClock
 import com.toptomcruise.missy.v2.data.db.Vault
+import com.toptomcruise.missy.v2.data.domain.TodoSnooze
 import com.toptomcruise.missy.v2.data.testVault
 import com.toptomcruise.missy.v2.snoozedUntilOrNull
 import com.toptomcruise.missy.v2.todoCard
@@ -18,32 +19,33 @@ import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
-/** 待辦動作的本機語義：已加入的稍後不退狀態、完成是 DONE、兩者都走 4 秒復原。 */
+/** 待辦動作的本機語義：稍後轉 SNOOZED、完成是 DONE、兩者都走 4 秒復原。 */
 class TodoActionTest {
     private val clock = FixedClock()
     private val vault: Vault = testVault(clock)
     private val editor = DraftEditor(vault, FakeCloudApi(), clock, {})
 
     @Test
-    fun `已加入的待辦按稍後維持 ADDED，時間到或再動作就清掉`() {
+    fun `已加入的待辦按稍後轉 SNOOZED，4 秒內復原回到 ADDED`() {
         seed(TodoState.TODO_STATE_ADDED)
 
         val id = editor.todoAction(Id, TodoActionKind.TODO_ACTION_KIND_SNOOZE, snoozeUntilMs = clock.now + 60_000)!!
         val snoozed = vault.todo(Id)!!
-        assertEquals(TodoState.TODO_STATE_ADDED, snoozed.state, "不可以退回還沒決定")
+        assertEquals(TodoState.TODO_STATE_SNOOZED, snoozed.state)
         assertTrue(snoozed.hasSnoozedUntil())
         assertTrue(vault.mutation(id)!!.notBefore > clock.now, "稍後要留 4 秒復原")
 
-        // 4 秒內復原：整筆不送，喚回時間也還原。
+        // 4 秒內復原：整筆不送，卡片回到已加入、喚回時間也還原。
         assertTrue(editor.undo(id))
+        assertEquals(TodoState.TODO_STATE_ADDED, vault.todo(Id)!!.state)
         assertFalse(vault.todo(Id)!!.hasSnoozedUntil())
         assertEquals(0, vault.mutations().size)
 
-        // 再按一次稍後，時間過了就等於沒設（讀取時清掉），狀態仍是 ADDED。
+        // 時間過了就等於沒設：畫面讀取時回到還沒決定（主線的稍後語義）。
         editor.todoAction(Id, TodoActionKind.TODO_ACTION_KIND_SNOOZE, snoozeUntilMs = clock.now + 60_000)
         clock.now += 120_000
-        assertNull(vault.todo(Id)!!.snoozedUntilOrNull)
-        assertEquals(TodoState.TODO_STATE_ADDED, vault.todo(Id)!!.state)
+        val visible = TodoSnooze.visible(listOf(vault.todo(Id)!!), clock.now).single()
+        assertEquals(TodoState.TODO_STATE_SUGGESTED, visible.state)
     }
 
     @Test

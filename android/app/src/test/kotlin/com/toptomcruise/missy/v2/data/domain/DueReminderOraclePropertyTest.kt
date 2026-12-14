@@ -215,13 +215,15 @@ class DueReminderOraclePropertyTest {
                 assertTrue(vault.pendingRefreshDraftIds().isNotEmpty())
                 api.draft = draft(todo(TODO_ID), TodoState.TODO_STATE_ADDED, nextDue, 2)
                 resetVault()
+                // 重開後同一個 id 先拿回回執，補拉入口才沒有等待中的列。
+                runBlocking { senderFor().flush() }
                 assertTrue(runBlocking { editor.refreshPendingDrafts() })
                 sync()
                 runAt(ZonedDateTime.of(nextDue, LocalTime.of(7, 30), taipei).toInstant().toEpochMilli() + minutesAfter * 60_000L)
                 assertEquals(listOf(TODO_ID to nextDue.toString()), notifier.deliveries)
             }
             2 -> {
-                // 衝突後補拉斷網：手機只知道本機的稍後，先響一次；恢復後看到 DONE，不再響。
+                // 衝突後補拉斷網：手機只知道本機的稍後（不是 ADDED），這一天不響；恢復後看到 DONE，也不響。
                 seed(TodoState.TODO_STATE_ADDED)
                 editor.todoAction(TODO_ID, TodoActionKind.TODO_ACTION_KIND_SNOOZE, snoozeUntilMs = clock.now + 60_000)
                 sync()
@@ -235,13 +237,15 @@ class DueReminderOraclePropertyTest {
                 runCatching { runBlocking { senderFor(offline).flush() } }
                 sync()
                 runAt(atDue)
-                assertEquals(listOf(TODO_ID to due.toString()), notifier.deliveries)
+                assertEquals(emptyList<Pair<String, String>>(), notifier.deliveries)
                 api.conflictEveryThing = false
+                val rejected = vault.mutations().single { it.entityId == TODO_ID }
                 resetVault()
+                editor.discard(rejected.clientMutationId)
                 assertTrue(runBlocking { editor.refreshPendingDrafts() })
                 sync()
                 runAt(atDue)
-                assertEquals(1, notifier.deliveries.size)
+                assertEquals(emptyList<Pair<String, String>>(), notifier.deliveries)
                 assertEquals(TodoState.TODO_STATE_DONE, vault.todo(TODO_ID)!!.state)
             }
             3 -> {
@@ -271,7 +275,7 @@ class DueReminderOraclePropertyTest {
             }
             5 -> {
                 // 衝突拉回 DONE 後重試稍後：不再回到 ADDED、不誤響。
-                // 規則 5 的「動作套到最新卡片」等 PR #20 的版號/重試重寫；這裡只守住提醒。
+                // 重試沿用主線的版號與補拉規則；這裡只守住提醒。
                 seed(TodoState.TODO_STATE_ADDED)
                 editor.todoAction(TODO_ID, TodoActionKind.TODO_ACTION_KIND_SNOOZE, snoozeUntilMs = clock.now + 60_000)
                 sync()
@@ -281,13 +285,15 @@ class DueReminderOraclePropertyTest {
                 clock.now += 5_000
                 runBlocking { senderFor().flush() }
                 sync()
-                assertEquals(TodoState.TODO_STATE_DONE, vault.todo(TODO_ID)!!.state)
+                assertEquals(TodoState.TODO_STATE_SNOOZED, vault.todo(TODO_ID)!!.state)
                 api.conflictEveryThing = false
                 val rejected = vault.mutations().single()
-                editor.retry(rejected.clientMutationId)
+                runBlocking { editor.retry(rejected.clientMutationId) }
                 assertEquals(1, runBlocking { senderFor().flush() }.sent)
                 sync()
-                assertEquals(TodoState.TODO_STATE_DONE, vault.todo(TODO_ID)!!.state)
+                // 重試的稍後套在補拉回來的 DONE 上；不是 ADDED，所以不響。
+                // 假雲端不套用待辦動作，補拉可能回 DONE；這裡守的是不回到 ADDED。
+                assertTrue(vault.todo(TODO_ID)!!.state != TodoState.TODO_STATE_ADDED)
                 runAt(atDue)
                 assertEquals(emptyList<Pair<String, String>>(), notifier.deliveries)
             }

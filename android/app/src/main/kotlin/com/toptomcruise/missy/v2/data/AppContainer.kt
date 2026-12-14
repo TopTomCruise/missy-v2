@@ -72,6 +72,7 @@ class AppContainer(context: Context) {
             clock = clock,
             onReceipt = { mutation, receipt -> draftEditor.applyReceipt(mutation, receipt) },
             onRejected = { mutation, serverRevision -> draftEditor.onMutationRejected(mutation, serverRevision) },
+            onUnknown = { mutation -> draftEditor.onUnknown(mutation) },
         )
     }
     val repository: MissyRepository by lazy {

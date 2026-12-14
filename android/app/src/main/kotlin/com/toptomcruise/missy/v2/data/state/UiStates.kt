@@ -1,7 +1,6 @@
 package com.toptomcruise.missy.v2.data.state
 
 import com.toptomcruise.missy.v2.Draft
-import com.toptomcruise.missy.v2.DraftItem
 import com.toptomcruise.missy.v2.Letter
 import com.toptomcruise.missy.v2.LocalSourceRef
 import com.toptomcruise.missy.v2.PendingQuestion
@@ -19,8 +18,18 @@ data class HomeUi(
     val nextMeeting: UpcomingMeeting?,
     val liveRecording: RecordingUi?,
     val interrupted: InterruptedUi?,
-    val processing: ProcessingUi?,
-    val draftCard: DraftCardUi?,
+    /** 首頁每場沒做完的處理各自一張，不再只看最新一場。 */
+    val processings: List<ProcessingUi>,
+    /** 待處理的草稿，新的在前。 */
+    val drafts: List<DraftCardUi>,
+    /** 已按稍後、還沒到喚回時間的草稿。 */
+    val snoozedDrafts: List<DraftCardUi>,
+    /** 已處理收據：今天的場次一場一列。 */
+    val handledToday: List<DraftCardUi>,
+    /** 已處理收據：更早的場次，首頁收成一列。 */
+    val handledEarlier: List<DraftCardUi>,
+    /** 這份快照所用的時鐘；畫面格式化「今天／明天」用。 */
+    val nowMs: Long,
     val online: Boolean,
     val signedIn: Boolean,
 )
@@ -50,6 +59,8 @@ data class ProcessingUi(
     val segmentsTotal: Int,
     val segmentsSaved: Int,
     val segmentsDone: Int,
+    /** 每段自己的狀態（SEGMENT_STATE_*）；進度條照這個畫，不從完成數推算。 */
+    val segmentStates: List<String>,
     val failedSegments: List<Int>,
     val skippedSegments: List<Int>,
     val missingRanges: List<TimeRange>,
@@ -61,14 +72,17 @@ data class ProcessingUi(
 data class DraftCardUi(
     val draftId: String,
     val recordingId: String,
+    /** 開會時間＝錄音開始時間；首頁據此排序與判斷是不是今天。 */
+    val startedAtMs: Long,
     val conclusion: String,
     val pendingOpen: Int,
     val pendingAnswered: Int,
     val todoOpen: Int,
     val letterCount: Int,
-    val items: List<DraftItem>,
-    val readAt: String?,
-    val state: String,
+    val read: Boolean,
+    val snoozedUntilMs: Long?,
+    /** 即時推導：看過＋沒有未答待查＋沒有還沒決定的待辦。 */
+    val handled: Boolean,
 )
 
 /**
@@ -99,8 +113,12 @@ object MutationSync {
     /** [rows] 照寫入順序（Vault 的查詢順序），最後一筆就是使用者最後一次輸入。 */
     fun of(rows: List<PendingMutation>): MutationSyncUi {
         val replyText = replyTextOf(rows)
-        // 後面又有同一個意圖的新變更在等，舊的拒絕就由它取代，不再要求處理。
-        val rejected = rows.withIndex().lastOrNull { (index, row) ->
+        // 版本衝突是「這個實體停住」的記號：即使後面又排了同欄位的修改，也要讓使用者看得到重試／放棄。
+        val conflict = rows.firstOrNull {
+            it.status == MutationStatus.REJECTED && it.lastError == MutationRejection.CODE_CONFLICT
+        }
+        // 後面又有同一個意圖的新變更在等，舊的 4xx 拒絕就由它取代，不再要求處理。
+        val rejected = conflict ?: rows.withIndex().lastOrNull { (index, row) ->
             row.status == MutationStatus.REJECTED && rows.drop(index + 1).none {
                 it.status == MutationStatus.PENDING && it.kind == row.kind && it.field == row.field
             }
@@ -138,6 +156,8 @@ object MutationSync {
 
 data class DraftUi(
     val draft: Draft,
+    /** 本機 read_at；補拉雲端 payload 時不能被洗掉。 */
+    val read: Boolean,
     val pending: List<PendingQuestion>,
     val localAnswers: Map<String, String>,
     val todos: List<TodoCard>,

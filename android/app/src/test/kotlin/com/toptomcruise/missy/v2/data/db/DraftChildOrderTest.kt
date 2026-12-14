@@ -41,7 +41,12 @@ class DraftChildOrderTest {
         vault.saveLetter(letter.toBuilder().setRevision(letter.revision + 1).build())
         assertEquals(letterIds(), vault.letters(DRAFT_ID).map { it.letterId }, "信稿改欄位後要留在原位")
 
-        vault.updatePending("pending_2", PendingStatus.PENDING_STATUS_ANSWERED, revision = 3, localAnswer = "總部營運長核准")
+        vault.updatePending(
+            vault.pendingCard("pending_2")!!
+                .withStatus(PendingStatus.PENDING_STATUS_ANSWERED)
+                .withRevision(3)
+                .withAnswer("總部營運長核准"),
+        )
         assertEquals(pendingIds(), vault.pending(DRAFT_ID).map { it.pendingId }, "待查補答後要留在原位")
 
         // 重開草稿（新的 Vault 對同一個資料庫）順序仍要一致。

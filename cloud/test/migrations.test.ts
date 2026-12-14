@@ -102,6 +102,51 @@ describe("WorkspaceDO 結構遷移", () => {
     expect(migrationVersions()).toEqual([1, 2, 3, 4, 5]);
   });
 
+  it("v4 → v5 只補 todo.reminder_title，既有待辦與版本原封不動", async () => {
+    const workspace = uniqueWorkspace();
+    const stub = env.WORKSPACE.get(env.WORKSPACE.idFromName(workspace));
+
+    const result = await runInDurableObject(stub, (_instance, state) => {
+      const sql = state.storage.sql as unknown as SqlExecutor;
+      const tables = sql.exec("SELECT name FROM sqlite_master WHERE type = 'table'").toArray() as { name: string }[];
+      for (const table of tables) sql.exec(`DROP TABLE "${table.name}"`);
+
+      const atV4 = migrate(sql, 4);
+      sql.exec(
+        `INSERT INTO todo (todo_id, draft_id, text, due_state, due_at, due_date, due_source, state, snoozed_until,
+                           accepts_input, quick_replies_json, source_ref_json, removal_reason, revision)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        "todo_v4",
+        "draft_v4",
+        "v4 的待辦",
+        2,
+        null,
+        "2026-12-14",
+        1,
+        2,
+        null,
+        1,
+        "[]",
+        null,
+        null,
+        7,
+      );
+
+      const atLatest = migrate(sql);
+      const todo = sql.exec("SELECT text, state, revision, reminder_title FROM todo WHERE todo_id = ?", "todo_v4").one() as {
+        text: string;
+        state: number;
+        revision: number;
+        reminder_title: string;
+      };
+      return { atV4, atLatest, todo };
+    });
+
+    expect(result.atV4).toBe(4);
+    expect(result.atLatest).toBe(SCHEMA_VERSION);
+    expect(result.todo).toEqual({ text: "v4 的待辦", state: 2, revision: 7, reminder_title: "" });
+  });
+
   it("重跑遷移是冪等的（不會重複建表或掉版本）", async () => {
     const workspace = uniqueWorkspace();
     const stub = env.WORKSPACE.get(env.WORKSPACE.idFromName(workspace));

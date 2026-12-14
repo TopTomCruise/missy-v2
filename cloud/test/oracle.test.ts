@@ -76,15 +76,8 @@ class ReferenceModel {
   todoAction(base: number, action: "add" | "snooze" | "remove"): { status: ReceiptStatus; revision: number } {
     if (base !== this.todoRevision) return { status: "RECEIPT_STATUS_CONFLICT", revision: this.todoRevision };
     this.todoRevision += 1;
-    // 已加入的「稍後」只是晚點再看：維持 ADDED，不退回還沒決定（#4）。
     this.todoState =
-      action === "add"
-        ? "TODO_STATE_ADDED"
-        : action === "snooze"
-          ? this.todoState === "TODO_STATE_ADDED"
-            ? "TODO_STATE_ADDED"
-            : "TODO_STATE_SNOOZED"
-          : "TODO_STATE_DISMISSED";
+      action === "add" ? "TODO_STATE_ADDED" : action === "snooze" ? "TODO_STATE_SNOOZED" : "TODO_STATE_DISMISSED";
     return { status: "RECEIPT_STATUS_APPLIED", revision: this.todoRevision };
   }
 
