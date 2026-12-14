@@ -300,6 +300,7 @@ class T1JourneyTest {
         waitForText("正在送出")
         // 第一張已沒有第二次可按；其他三張不受影響。
         compose.onAllNodes(hasText("再送一次") and hasClickAction()).assertCountEquals(3)
+        compose.waitUntil(5_000) { journey.api.getDraftCalls == 1 }
         assertEquals(1, journey.api.getDraftCalls)
     }
 
