@@ -33,6 +33,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import com.toptomcruise.missy.v2.TodoActionKind
@@ -251,6 +252,7 @@ private fun TodoCard(
                                     session.todoExpanded + todo.id
                                 }
                             }
+                            .testTag("todo-open:${todo.id}")
                             .padding(top = MissySpacing.x8),
                     ) {
                         RowText(todo.text)
@@ -265,7 +267,6 @@ private fun TodoCard(
                 }
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(MissySpacing.x8)) {
                     TodoDue(todo, sync)
-                    todo.timecode?.let { TimecodeChip(it) { openSource(todo.sourceRef, it, todo.quote, draft, session, actions) } }
                 }
                 MutationSyncBlock(
                     sync,
@@ -284,10 +285,15 @@ private fun TodoCard(
                     Column(
                         Modifier
                             .fillMaxWidth()
+                            .testTag("todo-quote")
                             .clip(RoundedCornerShape(MissyRadii.compactMin))
                             .background(MissyColors.sunken)
                             .padding(MissySpacing.x12),
+                        verticalArrangement = Arrangement.spacedBy(MissySpacing.x4),
                     ) {
+                        todo.timecode?.let {
+                            TimecodeChip(it) { openSource(todo.sourceRef, it, todo.quote, draft, session, actions) }
+                        }
                         if (todo.quote.isNotBlank()) {
                             T1Text("「${todo.quote}」", MissyType.body, MissyColors.pen)
                         }

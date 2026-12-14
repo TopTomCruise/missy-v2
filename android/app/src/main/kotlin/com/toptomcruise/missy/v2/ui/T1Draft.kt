@@ -565,55 +565,64 @@ private fun TabContent(
         }
     }
 
+    fun settleFrom(velocity: Float) {
+        val index = tabs.indexOf(session.tab)
+        val threshold = width * 0.22f
+        val direction = when {
+            shift < -threshold || (velocity < -fling && shift < -24f) -> 1
+            shift > threshold || (velocity > fling && shift > 24f) -> -1
+            else -> 0
+        }
+        val next = index + direction
+        animJob?.cancel()
+        animJob = scope.launch {
+            if (direction != 0 && next in tabs.indices) {
+                // 跟手：內容照手指方向出去，換頁後從另一側接回，方向一致。
+                androidx.compose.animation.core.animate(
+                    shift,
+                    -direction * width.toFloat(),
+                    animationSpec = tween(missyMillis(MissyMotion.POP_MILLIS, reduced)),
+                ) { value, _ -> shift = value }
+                shift = direction * width.toFloat()
+                commit(tabs[next])
+                androidx.compose.animation.core.animate(
+                    shift,
+                    0f,
+                    animationSpec = tween(missyMillis(MissyMotion.POP_MILLIS, reduced)),
+                ) { value, _ -> shift = value }
+            } else {
+                androidx.compose.animation.core.animate(
+                    shift,
+                    0f,
+                    initialVelocity = velocity,
+                    animationSpec = MissyMotion.settle(),
+                ) { value, _ -> shift = value }
+            }
+        }
+    }
+
     Box(
         Modifier
             .fillMaxWidth()
             .onSizeChanged { width = it.width }
-            .draggable(
-                state = rememberDraggableState { delta ->
-                    if (keyboardOpen || reduced) return@rememberDraggableState
-                    // 跟手：直接更新位移，不經過協程排隊，畫面才不會慢半拍。
-                    shift += delta
-                },
-                orientation = Orientation.Horizontal,
-                enabled = !keyboardOpen && !reduced,
-                onDragStarted = { animJob?.cancel() },
-                onDragStopped = { velocity ->
-                    val index = tabs.indexOf(session.tab)
-                    val threshold = width * 0.22f
-                    val direction = when {
-                        shift < -threshold || (velocity < -fling && shift < -24f) -> 1
-                        shift > threshold || (velocity > fling && shift > 24f) -> -1
-                        else -> 0
-                    }
-                    val next = index + direction
-                    animJob?.cancel()
-                    animJob = scope.launch {
-                        if (direction != 0 && next in tabs.indices) {
-                            // 跟手：內容照手指方向出去，換頁後從另一側接回，方向一致。
-                            androidx.compose.animation.core.animate(
-                                shift,
-                                -direction * width.toFloat(),
-                                animationSpec = tween(missyMillis(MissyMotion.POP_MILLIS, reduced)),
-                            ) { value, _ -> shift = value }
-                            shift = direction * width.toFloat()
-                            commit(tabs[next])
-                            androidx.compose.animation.core.animate(
-                                shift,
-                                0f,
-                                animationSpec = tween(missyMillis(MissyMotion.POP_MILLIS, reduced)),
-                            ) { value, _ -> shift = value }
-                        } else {
-                            androidx.compose.animation.core.animate(
-                                shift,
-                                0f,
-                                initialVelocity = velocity,
-                                animationSpec = MissyMotion.settle(),
-                            ) { value, _ -> shift = value }
-                        }
-                    }
-                },
-            ),
+            .pointerInput(keyboardOpen, reduced, width) {
+                if (keyboardOpen || reduced || width == 0) return@pointerInput
+                val tracker = androidx.compose.ui.input.pointer.util.VelocityTracker()
+                detectHorizontalDragGestures(
+                    onDragStart = {
+                        animJob?.cancel()
+                        tracker.resetTracking()
+                    },
+                    onHorizontalDrag = { change, delta ->
+                        change.consume()
+                        tracker.addPosition(change.uptimeMillis, change.position)
+                        // 跟手：直接更新位移，不經過協程排隊，畫面才不會慢半拍。
+                        shift += delta
+                    },
+                    onDragEnd = { settleFrom(tracker.calculateVelocity().x) },
+                    onDragCancel = { settleFrom(0f) },
+                )
+            },
     ) {
         val leaving = if (width > 0) (abs(shift) / width).coerceIn(0f, 1f) else 0f
         Column(
@@ -675,11 +684,6 @@ private fun SummaryTab(ui: T1Ui, draft: DraftView, session: DraftSession, action
         horizontalArrangement = Arrangement.spacedBy(MissySpacing.x12),
     ) {
         T1Text(draft.framework.name, MissyType.titleRow)
-        Box(Modifier.width(120.dp)) {
-            EvidenceBar(
-                segments = basis.tones,
-            )
-        }
         T1Text("${basis.covered}／$total 有依據", MissyType.label, modifier = Modifier.weight(1f))
         Icon(Icons.Rounded.KeyboardArrowRight, contentDescription = null, tint = MissyColors.iconMuted)
     }
@@ -699,7 +703,7 @@ private fun SummaryTab(ui: T1Ui, draft: DraftView, session: DraftSession, action
                 point.pendingId?.let { pendingId ->
                     val pending = draft.pending.firstOrNull { it.id == pendingId }
                     if (pending != null) {
-                        PendingBlock(pending, ui, session, actions)
+                        PendingBlock(pending, point.text, ui, session, actions)
                     }
                 }
                 point.timecode?.let { TimecodeChip(it) { openSource(point.sourceRef, it, point.text, draft, session, actions) } }
@@ -813,8 +817,6 @@ private fun MeddicTab(ui: T1Ui, draft: DraftView, session: DraftSession, actions
     val facets = draft.framework.facets
     val basis = facetBasis(draft)
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(MissySpacing.x8)) {
-        T1Text("框架", MissyType.label)
-        Chip(draft.framework.name, MissyColors.sunken, MissyColors.textPrimary)
         T1Text("${basis.covered}／${facets.size} 有依據", MissyType.label)
     }
     Spacer(Modifier.height(MissySpacing.x8))
@@ -898,32 +900,53 @@ private fun MeddicTab(ui: T1Ui, draft: DraftView, session: DraftSession, actions
                 }
                 if (pendingId != null) {
                     val pending = draft.pending.firstOrNull { it.id == pendingId }
-                    if (pending != null) PendingBlock(pending, ui, session, actions)
+                    if (pending != null) PendingBlock(pending, facet.point, ui, session, actions)
                 }
             }
         }
     }
 }
 
+/** 說明文字已經含客戶原話時，不再另外放一行藍字；用字串包含判斷，不猜語意。 */
+private fun quoteAlreadyInReason(reason: String, quote: String): Boolean {
+    val q = quote.trim('「', '」').trim()
+    return q.isNotEmpty() && reason.contains(q)
+}
+
 @Composable
 fun PendingBlock(
     pending: PendingView,
+    sentence: String,
     ui: T1Ui,
     session: DraftSession,
     actions: T1Actions,
+    autoOpen: Boolean = false,
+    showClose: Boolean = true,
+    sourceEnabled: Boolean = true,
 ) {
     val sync = ui.draft?.pendingSync?.get(pending.id) ?: MutationSyncView.Synced
     val statement = ui.draft?.confirmableStatements?.get(pending.id)
     val online = ui.sync.online
     val open = pending.status == PendingStatus.PENDING_STATUS_OPEN
     val stage = when {
-        session.fillOpen == pending.id -> 2
+        session.fillOpen == pending.id || (autoOpen && open) -> 2
         !open -> 1
         else -> 0
     }
     MissyInPlaceSwap(stage, modifier = Modifier.testTag("pending-inplace")) { target ->
         when (target) {
-            2 -> PendingFillBox(pending, statement, sync, session, actions, online, ui.draft)
+            2 -> PendingFillBox(
+                pending,
+                sentence,
+                statement,
+                sync,
+                session,
+                actions,
+                online,
+                ui.draft,
+                showClose,
+                sourceEnabled,
+            )
             1 -> AnsweredPendingBlock(pending, statement, sync, online, session, actions)
             else -> OpenPendingBlock(pending, sync, online, session)
         }
@@ -954,7 +977,7 @@ private fun OpenPendingBlock(
             Icon(Icons.Rounded.KeyboardArrowRight, contentDescription = null, tint = MissyColors.highlighterText)
         }
         // 藍字只給客戶原話；沒有原話就只留上面那句原因，不拿 Missy 自己的句子頂替。
-        if (pending.quote.isNotBlank()) {
+        if (pending.quote.isNotBlank() && !quoteAlreadyInReason(pending.reason, pending.quote)) {
             T1Text("「${pending.quote.trim('「', '」')}」", MissyType.meta, MissyColors.pen)
         }
         MutationSyncBlock(sync, actions = NoActions, online = online)
@@ -1023,17 +1046,21 @@ private fun AnsweredPendingBlock(
 @Composable
 private fun PendingFillBox(
     pending: PendingView,
+    sentence: String,
     statement: String?,
     sync: MutationSyncView,
     session: DraftSession,
     actions: T1Actions,
     online: Boolean,
     draft: DraftView?,
+    showClose: Boolean = true,
+    sourceEnabled: Boolean = true,
 ) {
     Column(
         Modifier
             .fillMaxWidth()
             .padding(top = MissySpacing.x8)
+            .testTag("pending-fill")
             .clip(RoundedCornerShape(MissyRadii.card))
             .border(MissyBorders.emphasis, MissyColors.textPrimary, RoundedCornerShape(MissyRadii.card))
             .background(MissyColors.raised)
@@ -1043,28 +1070,36 @@ private fun PendingFillBox(
         Row(verticalAlignment = Alignment.CenterVertically) {
             PendingChip()
             Spacer(Modifier.weight(1f))
-            T1IconButton("收合", { session.fillOpen = null }) {
-                Icon(Icons.Rounded.Close, contentDescription = null, tint = MissyColors.textPrimary)
+            if (showClose) {
+                T1IconButton("收合", { session.fillOpen = null }) {
+                    Icon(Icons.Rounded.Close, contentDescription = null, tint = MissyColors.textPrimary)
+                }
             }
         }
         T1Text(pending.reason, MissyType.meta, MissyColors.textPrimary)
         // 藍字只給客戶原話；沒有原話就不放藍字，也不拿 Missy 自己的句子頂替。
-        if (pending.quote.isNotBlank()) {
+        if (pending.quote.isNotBlank() && !quoteAlreadyInReason(pending.reason, pending.quote)) {
             T1Text("「${pending.quote.trim('「', '」')}」", MissyType.body, MissyColors.pen)
         }
         pending.timecode?.let { timecode ->
-            TimecodeChip(timecode) {
-                openSource(
-                    pending.sourceRef,
-                    timecode,
-                    pending.quote.ifEmpty { pending.sentence },
-                    draft,
-                    session,
-                    actions,
-                )
+            if (sourceEnabled) {
+                TimecodeChip(timecode) {
+                    openSource(
+                        pending.sourceRef,
+                        timecode,
+                        pending.quote.ifEmpty { pending.sentence },
+                        draft,
+                        session,
+                        actions,
+                    )
+                }
+            } else {
+                // 逐項處理的快速卡沒有來源面板，時間碼只顯示不假裝可點。
+                TimecodeChip(timecode)
             }
         }
-        statement?.let { ConfirmSentenceBlock(it) }
+        // 卡片標題已經寫了同一句時不再重放；不一樣才顯示確認框。
+        if (statement != null && statement.trim() != sentence.trim()) ConfirmSentenceBlock(statement)
         MutationSyncBlock(sync, actions, online = online)
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(MissySpacing.x8)) {
             val options = buildList {
@@ -1458,6 +1493,7 @@ internal fun openSource(
     )
     session.sheet = SheetKind.Source
 }
+
 
 
 

@@ -2,6 +2,7 @@ package com.toptomcruise.missy.v2.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -24,6 +25,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -142,54 +144,36 @@ fun PagerScreen(ui: T1Ui, actions: T1Actions) {
 }
 
 /**
- * 進度段：處理好了（實心墨色）、現在這件（墨色外框、空心）、還沒處理（淺灰）。
- * 三種都講得出來，不是只有顏色深淺。
+ * 進度段：高度＝現在這件（8dp，其他 4dp）；深色實心＝處理好了，淺灰＝還沒處理。
+ * 不再用空心外框，所以翻回處理過的那一件時，看高度就知道現在在哪。
  */
 @Composable
 private fun PagerProgress(count: Int, index: Int, done: (Int) -> Boolean) {
     Row(
         Modifier
             .fillMaxWidth()
-            .padding(horizontal = MissySpacing.pageGutter, vertical = MissySpacing.x8)
-            .clearAndSetSemantics {
-                contentDescription = if (count == 0) {
-                    "沒有要逐項處理的事"
-                } else {
-                    "共 ${numberWithUnit(count, "件")}，第 ${(index + 1).coerceAtMost(count)}${NO_BREAK_SPACE}件"
-                }
-            },
+            .padding(horizontal = MissySpacing.pageGutter, vertical = MissySpacing.x8),
         horizontalArrangement = Arrangement.spacedBy(MissySpacing.x4),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
         val shape = RoundedCornerShape(percent = 50)
         repeat(count) { i ->
-            val state = when {
-                // 處理過的就是處理好了，即使現在停在它上面；位置仍由「第幾件」與卡片內容看得出來。
-                done(i) -> 2
-                i == index -> 1
-                else -> 0
-            }
+            val current = i == index
+            val finished = done(i)
             Box(
                 Modifier
                     .weight(1f)
-                    .height(4.dp)
+                    .height(if (current) 8.dp else 4.dp)
                     .clip(shape)
-                    .then(
-                        when (state) {
-                            1 -> Modifier
-                                .background(MissyColors.raised)
-                                .border(1.5.dp, MissyColors.textPrimary, shape)
-                            2 -> Modifier.background(MissyColors.textPrimary)
-                            else -> Modifier.background(MissyColors.borderStrong)
-                        },
-                    )
-                    .clearAndSetSemantics {
-                        contentDescription = when (state) {
-                            1 -> "第 ${i + 1}${NO_BREAK_SPACE}件，現在這件"
-                            2 -> "第 ${i + 1}${NO_BREAK_SPACE}件，處理好了"
-                            else -> "第 ${i + 1}${NO_BREAK_SPACE}件，還沒處理"
+                    .background(if (finished) MissyColors.textPrimary else MissyColors.borderStrong)
+                    .testTag("pager-seg:$i")
+                    .semantics {
+                        contentDescription = buildString {
+                            append("第 ${i + 1}${NO_BREAK_SPACE}件")
+                            if (current) append("，現在這件")
+                            append(if (finished) "，處理好了" else "，還沒處理")
                         }
-                    }
-                    .testTag("pager-seg:$i"),
+                    },
             )
         }
     }
@@ -248,10 +232,17 @@ private fun PagerCardShell(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(MissySpacing.x8),
         ) {
-            // 左下角：不搶眼的「上一件」；主要動作留在右下。
+            // 左下角：不搶眼的純文字「上一件」；主要動作留在右下。
             if (prevEnabled) {
-                Box(Modifier.testTag("pager-prev")) {
-                    SmallPillButton("上一件", onClick = onPrev)
+                Box(
+                    Modifier
+                        .heightIn(min = MissySizes.minTouch)
+                        .clickable(role = Role.Button, onClick = onPrev)
+                        .testTag("pager-prev-text")
+                        .padding(horizontal = MissySpacing.x8),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    T1Text("上一件", MissyType.label, MissyColors.textSecondary)
                 }
             }
             Spacer(Modifier.weight(1f))
@@ -265,7 +256,15 @@ private fun PagerCardShell(
 private fun PagerPrimary(item: PagerItem, draft: DraftView?, actions: T1Actions, onReview: () -> Unit) {
     val mailLetter = draft?.letters?.firstOrNull { it.channel == LetterChannel.LETTER_CHANNEL_EMAIL }
     when (item.kind) {
-        PagerKind.Pending -> PrimaryPillButton("下一件", onClick = actions::nextPager)
+        PagerKind.Pending -> {
+            val pending = draft?.pending?.firstOrNull { it.id == item.id }
+            val done = pending?.status != PendingStatus.PENDING_STATUS_OPEN
+            if (done) {
+                PrimaryPillButton("下一件", onClick = actions::nextPager, modifier = Modifier.testTag("pager-next-filled"))
+            } else {
+                SecondaryPillButton("下一件", onClick = actions::nextPager, modifier = Modifier.testTag("pager-next-outline"))
+            }
+        }
         PagerKind.Todo -> {
             val todo = draft?.todos?.firstOrNull { it.id == item.id }
             val stopped = draft?.todoSync?.get(item.id)?.stopped == true
@@ -305,7 +304,7 @@ private fun PendingPagerCard(ui: T1Ui, pendingId: String, session: DraftSession,
     }
     T1Text(pending.label ?: "待查", MissyType.micro)
     T1Text(pending.sentence, MissyType.titleCard)
-    PendingBlock(pending, ui, session, actions)
+    PendingBlock(pending, pending.sentence, ui, session, actions, autoOpen = true, showClose = false, sourceEnabled = false)
 }
 
 @Composable
@@ -317,16 +316,20 @@ private fun TodoPagerCard(draft: DraftView?, todoId: String, online: Boolean, ac
     T1Text(todo.text, MissyType.titleCard)
     Row(horizontalArrangement = Arrangement.spacedBy(MissySpacing.x8)) {
         TodoDue(todo, sync)
-        todo.timecode?.let { TimecodeChip(it) {} }
     }
-    if (todo.quote.isNotBlank()) {
+    if (todo.quote.isNotBlank() || todo.timecode != null) {
         Column(
             Modifier
                 .fillMaxWidth()
+                .testTag("todo-quote")
                 .clip(RoundedCornerShape(MissyRadii.compactMin))
                 .background(MissyColors.sunken)
                 .padding(MissySpacing.x12),
-        ) { T1Text(todo.quote, MissyType.body, MissyColors.pen) }
+            verticalArrangement = Arrangement.spacedBy(MissySpacing.x4),
+        ) {
+            todo.timecode?.let { TimecodeChip(it) }
+            if (todo.quote.isNotBlank()) T1Text(todo.quote, MissyType.body, MissyColors.pen)
+        }
     }
     MutationSyncBlock(
         sync,

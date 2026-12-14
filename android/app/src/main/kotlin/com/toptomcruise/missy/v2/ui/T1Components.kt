@@ -54,6 +54,7 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -396,11 +397,17 @@ fun PendingChip() = Chip("待查", MissyColors.highlighterTint, MissyColors.high
 fun DoneChip(text: String = "已處理") = Chip(text, MissyColors.doneTint, MissyColors.done)
 
 @Composable
-fun TimecodeChip(timecode: String, onClick: () -> Unit) {
+fun TimecodeChip(timecode: String, onClick: (() -> Unit)? = null) {
     Box(
         modifier = Modifier
             .heightIn(min = MissySizes.minTouch)
-            .clickable(role = Role.Button, onClick = onClick)
+            .then(
+                if (onClick != null) {
+                    Modifier.clickable(role = Role.Button, onClick = onClick)
+                } else {
+                    Modifier
+                },
+            )
             .padding(vertical = MissySpacing.x8),
         contentAlignment = Alignment.CenterStart,
     ) {
@@ -424,7 +431,7 @@ fun EvidenceBar(
     enabledIndices: Set<Int>? = null,
 ) {
     Row(
-        modifier = modifier.fillMaxWidth(),
+        modifier = modifier.fillMaxWidth().testTag("evidence-bar"),
         horizontalArrangement = Arrangement.spacedBy(4.dp),
         // 可點格外框是 48dp 熱區、不可點格只有 10dp；置中後兩者的可見墨跡才在同一條基線。
         verticalAlignment = Alignment.CenterVertically,

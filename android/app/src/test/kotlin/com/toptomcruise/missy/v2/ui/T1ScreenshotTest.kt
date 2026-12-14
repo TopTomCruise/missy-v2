@@ -236,6 +236,11 @@ class T1ScreenshotTest {
         compose.waitForIdle()
         driver.answerPending("q1", PendingAnswerKind.PENDING_ANSWER_KIND_NOT_DISCUSSED, "")
         compose.waitForIdle()
+        // 翻到下一件再翻回來：進度段要看得出「現在這件」也是「處理好了」。
+        pager.value = pager.value.copy(pagerIndex = 1)
+        compose.waitForIdle()
+        pager.value = pager.value.copy(pagerIndex = 0)
+        compose.waitForIdle()
         capture(out, "06-pager-processed")
         println("Pixel 7 polish screenshots: ${out.absolutePath}")
     }

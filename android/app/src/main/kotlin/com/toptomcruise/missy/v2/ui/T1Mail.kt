@@ -213,7 +213,7 @@ fun MailTab(ui: T1Ui, draft: DraftView, session: DraftSession, actions: T1Action
                     }
                     paragraph.pendingId?.let { pendingId ->
                         val pending = draft.pending.firstOrNull { it.id == pendingId }
-                        if (pending != null) PendingBlock(pending, ui, session, actions)
+                        if (pending != null) PendingBlock(pending, paragraph.text, ui, session, actions)
                     }
                 }
             }

@@ -15,17 +15,17 @@ import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.toptomcruise.missy.v2.PendingAnswerKind
 import com.toptomcruise.missy.v2.TodoActionKind
-import com.toptomcruise.missy.v2.designsystem.MissyInPlaceSwap
 import com.toptomcruise.missy.v2.designsystem.MissyTheme
 import org.junit.Assert.assertTrue
-import org.junit.Ignore
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -45,6 +45,8 @@ class T1MotionTest {
     val compose = createAndroidComposeRule<T1TestHostActivity>()
 
     private fun bounds(tag: String) = compose.onNodeWithTag(tag).fetchSemanticsNode().boundsInRoot
+
+    private fun unclipped(tag: String) = compose.onNodeWithTag(tag).getUnclippedBoundsInRoot()
 
     private fun screenWidth() = compose.onRoot().fetchSemanticsNode().size.width.toFloat()
 
@@ -77,7 +79,6 @@ class T1MotionTest {
         compose.mainClock.autoAdvance = true
     }
 
-    @Ignore("分頁切換動畫在 Robolectric 測試時鐘下還沒找到可穩定斷言的中途幀；真機手勢已實作，待補測試")
     @Test
     fun draftTabSwipeShowsMidFrameAndReverseDoesNotJump() {
         compose.setContent {
@@ -86,26 +87,50 @@ class T1MotionTest {
             }
         }
         compose.waitForIdle()
-        val width = screenWidth()
+        val restLeft = unclipped("draft-tab-content").left
 
         compose.mainClock.autoAdvance = false
-        compose.onNodeWithTag("draft-tab:Meddic").performClick()
+        // 反向：往左拖再往右拖，放手前要停在手指位置，不能瞬間跳 0。
+        compose.onNodeWithTag("draft-tab-content").performTouchInput {
+            down(center)
+            moveBy(Offset(-180f, 0f))
+            moveBy(Offset(300f, 0f))
+        }
+        compose.mainClock.advanceTimeByFrame()
+        val reversed = unclipped("draft-tab-content").left
+        assertTrue("反向後要跟著手指到右側，left=$reversed（原本 $restLeft）", reversed > restLeft + 1.dp)
+        assertTrue("不該被甩到頁外，left=$reversed", reversed < restLeft + 247.dp)
+        compose.onNodeWithTag("draft-tab-content").performTouchInput { up() }
+        compose.mainClock.advanceTimeBy(500)
+        compose.waitForIdle()
+        assertTrue(
+            "沒過門檻要回原位",
+            kotlin.math.abs((unclipped("draft-tab-content").left - restLeft).value) < 1f,
+        )
+
+        // 往左拖：手指還按著時內容要跟手，放手後中途介於起點和終點之間。
+        compose.onNodeWithTag("draft-tab-content").performTouchInput {
+            down(center)
+            moveBy(Offset(-260f, 0f))
+            moveBy(Offset(-260f, 0f))
+        }
+        compose.mainClock.advanceTimeByFrame()
+        val dragLeft = unclipped("draft-tab-content").left
+        assertTrue("手指按著時內容要跟手，left=$dragLeft（原本 $restLeft）", dragLeft < restLeft - 50.dp)
+
+        compose.onNodeWithTag("draft-tab-content").performTouchInput { up() }
         compose.mainClock.advanceTimeByFrame()
         compose.mainClock.advanceTimeBy(100)
-        val midLeft = bounds("draft-tab-content").left
-        assertTrue("分頁切換中途應往左移動，實際 left=$midLeft", midLeft < -1f)
-        assertTrue("分頁切換中途不該已經換好，實際 left=$midLeft", midLeft > -width + 1f)
-
-        // 中途按回摘要：要從目前位置接回去，不能瞬間跳回 0 或跳到另一側。
-        compose.onNodeWithTag("draft-tab:Summary").performClick()
-        compose.mainClock.advanceTimeByFrame()
-        compose.mainClock.advanceTimeBy(60)
-        val reversedLeft = bounds("draft-tab-content").left
-        assertTrue("反向後要往原位移動，實際 left=$reversedLeft（原本 $midLeft）", reversedLeft > midLeft + 1f)
-        assertTrue("反向後不該瞬間跳回 0，實際 left=$reversedLeft", reversedLeft < -1f)
+        val midLeft = unclipped("draft-tab-content").left
+        assertTrue("放手後 200ms 的換頁中途應往左，left=$midLeft", midLeft < restLeft - 1.dp)
+        assertTrue("不該已經換好，left=$midLeft", midLeft > restLeft - 412.dp + 1.dp)
 
         compose.mainClock.advanceTimeBy(500)
-        assertTrue("回到原位", kotlin.math.abs(bounds("draft-tab-content").left) < 1f)
+        compose.waitForIdle()
+        assertTrue(
+            "換好後停在新的一頁",
+            kotlin.math.abs((unclipped("draft-tab-content").left - restLeft).value) < 1f,
+        )
         compose.mainClock.autoAdvance = true
     }
 
@@ -143,38 +168,22 @@ class T1MotionTest {
 
     @Test
     fun pendingInputGrowsInPlaceMidFrame() {
-        // 待查輸入框用的共用展開容器：高度要在中途那一幀介於原卡片與輸入框之間。
-        val expanded = mutableStateOf(false)
-        compose.setContent {
-            MissyTheme {
-                MissyInPlaceSwap(
-                    target = if (expanded.value) 1 else 0,
-                    modifier = Modifier.testTag("pending-inplace"),
-                ) { target ->
-                    Box(
-                        Modifier
-                            .fillMaxWidth()
-                            .height(if (target == 1) 400.dp else 120.dp)
-                            .testTag("inplace-content-$target"),
-                    )
-                }
-            }
-        }
+        compose.setContent { MissyTheme { DraftScreen(catalogUi(T1StateId.D2), NoActions) } }
         compose.waitForIdle()
+        compose.onNodeWithTag("pending-open:q1").performScrollTo()
         val outerTop = bounds("pending-inplace").top
 
         compose.mainClock.autoAdvance = false
-        expanded.value = true
+        compose.onNodeWithTag("pending-open:q1").performClick()
         compose.waitForIdle()
         compose.mainClock.advanceTimeByFrame()
+        val start = bounds("pending-fill").top - outerTop
         compose.mainClock.advanceTimeBy(90)
-        val midOffset = bounds("inplace-content-1").top - outerTop
-        assertTrue("長成輸入框時要從下方補位，實際位移=$midOffset", midOffset > 1f)
-
+        val mid = bounds("pending-fill").top - outerTop
         compose.mainClock.advanceTimeBy(300)
-        val endOffset = bounds("inplace-content-1").top - outerTop
-        assertTrue("中途位移要介於起點和終點之間，mid=$midOffset end=$endOffset", midOffset > endOffset + 1f)
-        assertTrue("動畫結束要回到定位，實際位移=$endOffset", kotlin.math.abs(endOffset) < 1f)
+        val end = bounds("pending-fill").top - outerTop
+        assertTrue("起點要比終點低：start=$start end=$end", start > end + 1f)
+        assertTrue("中途要介於起點和終點之間：mid=$mid start=$start end=$end", mid > end + 0.5f && mid < start - 0.5f)
         compose.mainClock.autoAdvance = true
     }
 
@@ -217,3 +226,4 @@ class T1MotionTest {
         override fun openReview() = Unit
     }
 }
+
