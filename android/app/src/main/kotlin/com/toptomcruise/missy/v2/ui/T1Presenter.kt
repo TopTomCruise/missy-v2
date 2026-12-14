@@ -402,6 +402,16 @@ class T1Presenter(
         _ui.value = _ui.value.copy(pagerIndex = current + 1)
     }
 
+    override fun prevPager() {
+        val current = _ui.value.pagerIndex ?: 0
+        _ui.value = _ui.value.copy(pagerIndex = (current - 1).coerceAtLeast(0))
+    }
+
+    override fun openPagerAt(index: Int) {
+        if (_ui.value.screen != T1Screen.Pager) return
+        _ui.value = _ui.value.copy(pagerIndex = index.coerceAtLeast(0))
+    }
+
     override fun backHome() {
         _ui.value = _ui.value.copy(screen = T1Screen.Home, sheet = null, sendStage = null, pagerIndex = null)
     }

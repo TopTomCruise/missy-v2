@@ -18,21 +18,43 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.DateRange
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.mutableIntStateOf
+import kotlin.math.roundToInt
+import kotlin.math.abs
+import com.toptomcruise.missy.v2.designsystem.missyMillis
+import com.toptomcruise.missy.v2.designsystem.MissyMotion
+import com.toptomcruise.missy.v2.designsystem.LocalMissyReducedMotion
+import com.toptomcruise.missy.v2.designsystem.LocalMissyImeVisible
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.gestures.rememberDraggableState
+import androidx.compose.foundation.gestures.draggable
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.Animatable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -52,12 +74,20 @@ import com.toptomcruise.missy.v2.TodoState
 import com.toptomcruise.missy.v2.designsystem.MissyBorders
 import com.toptomcruise.missy.v2.designsystem.MissyBottomSheet
 import com.toptomcruise.missy.v2.designsystem.MissyColors
+import com.toptomcruise.missy.v2.designsystem.MissyInPlaceSwap
+import com.toptomcruise.missy.v2.designsystem.missyImeRoom
 import com.toptomcruise.missy.v2.designsystem.MissyRadii
 import com.toptomcruise.missy.v2.designsystem.MissySizes
 import com.toptomcruise.missy.v2.designsystem.MissySnackbar
 import com.toptomcruise.missy.v2.designsystem.MissySpacing
 import com.toptomcruise.missy.v2.designsystem.MissyType
 import com.toptomcruise.missy.v2.designsystem.NO_BREAK_SPACE
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
+import com.toptomcruise.missy.v2.designsystem.missyDashedBorder
+import kotlinx.coroutines.launch
+import androidx.compose.runtime.rememberCoroutineScope
 import com.toptomcruise.missy.v2.designsystem.PrimaryPillButton
 import com.toptomcruise.missy.v2.designsystem.SecondaryPillButton
 import com.toptomcruise.missy.v2.designsystem.SmallPillButton
@@ -76,7 +106,7 @@ data class TermEditState(
     val editedAfter: String? = null,
 )
 
-class DraftSession(ui: T1Ui) {
+class DraftSession(private val ui: T1Ui) {
     val state = ui.stateId
     var tab by mutableStateOf(
         when {
@@ -102,6 +132,16 @@ class DraftSession(ui: T1Ui) {
             ""
         },
     )
+    /** 每一題各自留住打到一半的字：翻走再翻回來還在，不會把上一題的字帶過來。 */
+    private val fillDrafts = mutableStateMapOf<String, String>()
+
+    fun draftOf(pendingId: String): String =
+        fillDrafts[pendingId] ?: if (ui.stateId == T1StateId.D3E && pendingId == "q1") fillText else ""
+
+    fun setDraft(pendingId: String, text: String) {
+        fillDrafts[pendingId] = text
+        if (ui.stateId == T1StateId.D3E && pendingId == "q1") fillText = text
+    }
     var sheet by mutableStateOf<SheetKind?>(
         when (ui.stateId) {
             T1StateId.D4 -> SheetKind.Partial
@@ -294,13 +334,14 @@ fun DraftScreen(ui: T1Ui, actions: T1Actions) {
             Column(
                 Modifier
                     .fillMaxSize()
+                    .missyImeRoom()
                     .verticalScroll(rememberScrollState())
                     .padding(horizontal = MissySpacing.pageGutter)
                     .padding(bottom = 112.dp),
             ) {
                 DraftHeader(draft, onPartial = { session.sheet = SheetKind.Partial })
                 if (draft.pending.isNotEmpty()) {
-                    PendingStrip(draft, session)
+                    PendingStrip(draft) { actions.openPagerById(draft.draftId) }
                 }
                 DraftTabs(draft, session, actions)
                 TabContent(ui, draft, transcript, session, actions)
@@ -373,61 +414,23 @@ private fun DraftHeader(draft: DraftView, onPartial: () -> Unit) {
 }
 
 @Composable
-private fun PendingStrip(draft: DraftView, session: DraftSession) {
-    val total = draft.pending.size
-    val syncedDone = draft.pending.count {
-        it.status != PendingStatus.PENDING_STATUS_OPEN &&
-            (draft.pendingSync[it.id]?.state ?: MutationSyncStateUi.SYNCED) == MutationSyncStateUi.SYNCED
-    }
-    val done = syncedDone == total
+private fun PendingStrip(draft: DraftView, onOpen: () -> Unit) {
+    val open = draft.pending.count { it.status == PendingStatus.PENDING_STATUS_OPEN }
+    // 全部答完就不顯示，不留一條「都補好了」。
+    if (open <= 0) return
     Row(
         Modifier
             .fillMaxWidth()
+            .heightIn(min = MissySizes.rowMinHeight)
             .clip(RoundedCornerShape(MissyRadii.compactMin))
-            .background(if (done) MissyColors.doneTint else MissyColors.highlighterTint)
-            .padding(horizontal = MissySpacing.x12, vertical = MissySpacing.x4),
+            .background(MissyColors.highlighterTint)
+            .clickable(role = Role.Button, onClick = onOpen)
+            .padding(horizontal = MissySpacing.x12, vertical = MissySpacing.x8),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(MissySpacing.x12),
+        horizontalArrangement = Arrangement.spacedBy(MissySpacing.x8),
     ) {
-        T1Text(
-            if (done) "待查都補好了${NO_BREAK_SPACE}·${NO_BREAK_SPACE}$syncedDone／$total" else "待查${NO_BREAK_SPACE}·${NO_BREAK_SPACE}已補 $syncedDone／$total",
-            MissyType.label,
-            if (done) MissyColors.done else MissyColors.highlighterText,
-            Modifier.weight(1f),
-        )
-        Row(horizontalArrangement = Arrangement.spacedBy(MissySpacing.x8)) {
-            draft.pending.forEach { pending ->
-                val isDone = pending.status != PendingStatus.PENDING_STATUS_OPEN &&
-                    (draft.pendingSync[pending.id]?.state ?: MutationSyncStateUi.SYNCED) == MutationSyncStateUi.SYNCED
-                Box(
-                    modifier = Modifier
-                        .size(width = MissySizes.minTouch, height = MissySizes.minTouch)
-                        .clickable(
-                            enabled = session.fillOpen != pending.id,
-                            role = Role.Button,
-                        ) {
-                            session.fillOpen = pending.id
-                            session.tab = if (draft.summary.points.any { it.pendingId == pending.id }) DraftTab.Summary else DraftTab.Meddic
-                        },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Box(
-                        Modifier
-                            .fillMaxWidth(0.6f)
-                            .height(8.dp)
-                            .clip(RoundedCornerShape(percent = 50))
-                            .background(if (isDone) MissyColors.textPrimary else MissyColors.highlighter)
-                            .then(
-                                if (isDone) Modifier else Modifier.border(
-                                    MissyBorders.emphasis,
-                                    MissyColors.highlighterText.copy(alpha = 0.6f),
-                                    RoundedCornerShape(percent = 50),
-                                ),
-                            ),
-                    )
-                }
-            }
-        }
+        T1Text("還有 ${numberWithUnit(open, "題")}待查", MissyType.label, MissyColors.highlighterText, Modifier.weight(1f))
+        Icon(Icons.Rounded.KeyboardArrowRight, contentDescription = null, tint = MissyColors.highlighterText)
     }
     Spacer(Modifier.height(MissySpacing.x12))
 }
@@ -490,27 +493,79 @@ private fun TabContent(
     actions: T1Actions,
 ) {
     val tabs = DraftTab.entries
+    val reduced = LocalMissyReducedMotion.current
+    val keyboardOpen = LocalMissyImeVisible.current
+    val scope = rememberCoroutineScope()
+    var shift by remember { androidx.compose.runtime.mutableFloatStateOf(0f) }
+    var animJob by remember { androidx.compose.runtime.mutableStateOf<kotlinx.coroutines.Job?>(null) }
+    var width by remember { mutableIntStateOf(0) }
+    val fling = with(LocalDensity.current) { MissyMotion.SWIPE_FLING_DP_PER_SEC.dp.toPx() }
+
+    fun commit(next: DraftTab) {
+        session.commitBody(actions, draft.letters.firstOrNull())
+        session.tab = next
+        session.fillOpen = null
+        actions.setDraftTab(next)
+    }
+
     Box(
         Modifier
             .fillMaxWidth()
-            .pointerInput(session.tab) {
-                var total = 0f
-                detectHorizontalDragGestures(
-                    onDragEnd = {
-                        val index = tabs.indexOf(session.tab)
-                        val next = if (total < -80f) index + 1 else if (total > 80f) index - 1 else index
-                        if (next in tabs.indices && next != index) {
-                            session.commitBody(actions, draft.letters.firstOrNull())
-                            session.tab = tabs[next]
-                            actions.setDraftTab(tabs[next])
+            .onSizeChanged { width = it.width }
+            .draggable(
+                state = rememberDraggableState { delta ->
+                    if (keyboardOpen || reduced) return@rememberDraggableState
+                    // 跟手：直接更新位移，不經過協程排隊，畫面才不會慢半拍。
+                    shift += delta
+                },
+                orientation = Orientation.Horizontal,
+                enabled = !keyboardOpen && !reduced,
+                onDragStarted = { animJob?.cancel() },
+                onDragStopped = { velocity ->
+                    val index = tabs.indexOf(session.tab)
+                    val threshold = width * 0.22f
+                    val direction = when {
+                        shift < -threshold || (velocity < -fling && shift < -24f) -> 1
+                        shift > threshold || (velocity > fling && shift > 24f) -> -1
+                        else -> 0
+                    }
+                    val next = index + direction
+                    animJob?.cancel()
+                    animJob = scope.launch {
+                        if (direction != 0 && next in tabs.indices) {
+                            // 跟手：內容照手指方向出去，換頁後從另一側接回，方向一致。
+                            androidx.compose.animation.core.animate(
+                                shift,
+                                -direction * width.toFloat(),
+                                animationSpec = tween(missyMillis(MissyMotion.POP_MILLIS, reduced)),
+                            ) { value, _ -> shift = value }
+                            shift = direction * width.toFloat()
+                            commit(tabs[next])
+                            androidx.compose.animation.core.animate(
+                                shift,
+                                0f,
+                                animationSpec = tween(missyMillis(MissyMotion.POP_MILLIS, reduced)),
+                            ) { value, _ -> shift = value }
+                        } else {
+                            androidx.compose.animation.core.animate(
+                                shift,
+                                0f,
+                                initialVelocity = velocity,
+                                animationSpec = MissyMotion.settle(),
+                            ) { value, _ -> shift = value }
                         }
-                        total = 0f
-                    },
-                    onHorizontalDrag = { _, delta -> total += delta },
-                )
-            },
+                    }
+                },
+            ),
     ) {
-        Column(Modifier.fillMaxWidth()) {
+        val leaving = if (width > 0) (abs(shift) / width).coerceIn(0f, 1f) else 0f
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .offset { IntOffset(shift.roundToInt(), 0) }
+                .alpha(1f - leaving * 0.4f)
+                .testTag("draft-tab-content"),
+        ) {
             when (session.tab) {
                 DraftTab.Summary -> SummaryTab(ui, draft, session, actions)
                 DraftTab.Meddic -> MeddicTab(ui, draft, session, actions)
@@ -587,7 +642,7 @@ private fun SummaryTab(ui: T1Ui, draft: DraftView, session: DraftSession, action
                 point.pendingId?.let { pendingId ->
                     val pending = draft.pending.firstOrNull { it.id == pendingId }
                     if (pending != null) {
-                        PendingBlock(pending, point.text, ui, session, actions, "sum")
+                        PendingBlock(pending, ui, session, actions)
                     }
                 }
                 point.timecode?.let { TimecodeChip(it) { openSource(point.sourceRef, it, point.text, draft, session, actions) } }
@@ -628,6 +683,66 @@ private fun facetTone(facet: FacetView, draft: DraftView): EvidenceTone = when {
 /** 摘要與 MEDDIC 共用同一份判斷：進度條畫的 tones 與「N／6 有依據」的 covered 出自同一張清單。 */
 private class FacetBasis(val tones: List<EvidenceTone>, val covered: Int)
 
+/**
+ * MEDDIC 六個有字的格子：M E D D I C。
+ * 有依據＝實心（客戶原話 pen、你補的墨色）＋白勾；待確認＝highlighter 底加描邊＋問號；缺口＝虛線空心。
+ * 顏色之外，填色與勾／問號／虛線三種形狀也分得出來；點一格會捲到那一張卡。
+ */
+@Composable
+private fun FacetCells(facets: List<FacetView>, tones: List<EvidenceTone>, onPick: (Int) -> Unit) {
+    Row(
+        Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(MissySpacing.x4),
+    ) {
+        facets.forEachIndexed { index, facet ->
+            val tone = tones.getOrNull(index) ?: EvidenceTone.Gap
+            val shape = RoundedCornerShape(MissyRadii.chip)
+            val (fill, ink) = when (tone) {
+                EvidenceTone.Pen -> MissyColors.pen to MissyColors.textInverse
+                EvidenceTone.Manual -> MissyColors.textPrimary to MissyColors.textInverse
+                EvidenceTone.Pending -> MissyColors.highlighterTint to MissyColors.highlighterText
+                EvidenceTone.Gap -> MissyColors.raised to MissyColors.textSecondary
+            }
+            val state = when (tone) {
+                EvidenceTone.Pen, EvidenceTone.Manual -> "有依據"
+                EvidenceTone.Pending -> "待確認"
+                EvidenceTone.Gap -> "沒有依據"
+            }
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .heightIn(min = MissySizes.minTouch)
+                    .clip(shape)
+                    .background(fill)
+                    .then(
+                        when (tone) {
+                            EvidenceTone.Pending -> Modifier.border(
+                                MissyBorders.emphasis,
+                                MissyColors.highlighterText.copy(alpha = 0.6f),
+                                shape,
+                            )
+                            EvidenceTone.Gap -> Modifier.missyDashedBorder(MissyColors.borderUi, cornerRadius = MissyRadii.chip)
+                            else -> Modifier
+                        },
+                    )
+                    .clickable(role = Role.Button, onClick = { onPick(index) })
+                    .semantics { contentDescription = "${facet.key.take(1)} ${facet.label}，$state" }
+                    .padding(vertical = MissySpacing.x8, horizontal = MissySpacing.x4),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center,
+            ) {
+                T1Text(facet.key.take(1), MissyType.titleRow, ink)
+                when (tone) {
+                    EvidenceTone.Pen, EvidenceTone.Manual ->
+                        Icon(Icons.Rounded.Check, contentDescription = null, tint = ink, modifier = Modifier.size(14.dp))
+                    EvidenceTone.Pending -> T1Text("?", MissyType.micro, ink)
+                    EvidenceTone.Gap -> Box(Modifier.height(14.dp))
+                }
+            }
+        }
+    }
+}
+
 private fun facetBasis(draft: DraftView): FacetBasis {
     val tones = draft.framework.facets.map { facetTone(it, draft) }
     return FacetBasis(
@@ -646,20 +761,13 @@ private fun MeddicTab(ui: T1Ui, draft: DraftView, session: DraftSession, actions
         T1Text("${basis.covered}／${facets.size} 有依據", MissyType.label)
     }
     Spacer(Modifier.height(MissySpacing.x8))
-    EvidenceBar(
-        segments = basis.tones,
-        full = true,
-        onSegment = { index ->
-            val facet = facets[index]
-            if (facet.pendingId != null) {
-                session.tab = DraftTab.Meddic
-                session.fillOpen = facet.pendingId
-            }
-        },
-        enabledIndices = facets.indices
-            .filter { facets[it].pendingId != null && facets[it].pendingId != session.fillOpen }
-            .toSet(),
-    )
+    val scope = rememberCoroutineScope()
+    val reveals = remember(facets.size) { List(facets.size) { BringIntoViewRequester() } }
+    FacetCells(facets, basis.tones) { index ->
+        scope.launch {
+            reveals.getOrNull(index)?.bringIntoView()
+        }
+    }
     Spacer(Modifier.height(MissySpacing.x12))
     facets.forEachIndexed { index, facet ->
         val pendingId = facet.pendingId
@@ -696,7 +804,9 @@ private fun MeddicTab(ui: T1Ui, draft: DraftView, session: DraftSession, actions
                 session.moreId = facet.key + ":" + index
                 session.sheet = SheetKind.More
             },
-            modifier = Modifier.padding(bottom = MissySpacing.x12),
+            modifier = Modifier
+                .padding(bottom = MissySpacing.x12)
+                .bringIntoViewRequester(reveals[index]),
             corner = MissyRadii.row,
         ) {
             Column(
@@ -731,7 +841,7 @@ private fun MeddicTab(ui: T1Ui, draft: DraftView, session: DraftSession, actions
                 }
                 if (pendingId != null) {
                     val pending = draft.pending.firstOrNull { it.id == pendingId }
-                    if (pending != null) PendingBlock(pending, facet.point, ui, session, actions, "med")
+                    if (pending != null) PendingBlock(pending, ui, session, actions)
                 }
             }
         }
@@ -741,106 +851,115 @@ private fun MeddicTab(ui: T1Ui, draft: DraftView, session: DraftSession, actions
 @Composable
 fun PendingBlock(
     pending: PendingView,
-    sentence: String,
     ui: T1Ui,
     session: DraftSession,
     actions: T1Actions,
-    where: String,
-    compact: Boolean = false,
 ) {
     val sync = ui.draft?.pendingSync?.get(pending.id) ?: MutationSyncView.Synced
     val statement = ui.draft?.confirmableStatements?.get(pending.id)
     val online = ui.sync.online
     val open = pending.status == PendingStatus.PENDING_STATUS_OPEN
-    if (session.fillOpen == pending.id) {
-        PendingFillBox(pending, statement, sync, session, actions, online, ui.draft)
-        return
+    val stage = when {
+        session.fillOpen == pending.id -> 2
+        !open -> 1
+        else -> 0
     }
-    if (!open) {
-        val how = when (pending.status) {
-            PendingStatus.PENDING_STATUS_ANSWERED -> if (pending.localAnswer.isNotEmpty()) "text" else "confirm"
-            PendingStatus.PENDING_STATUS_NOT_DISCUSSED -> "none"
-            else -> "skip"
+    MissyInPlaceSwap(stage, modifier = Modifier.testTag("pending-inplace")) { target ->
+        when (target) {
+            2 -> PendingFillBox(pending, statement, sync, session, actions, online, ui.draft)
+            1 -> AnsweredPendingBlock(pending, statement, sync, online, session, actions)
+            else -> OpenPendingBlock(pending, sync, online, session)
         }
-        val answered = sync.state == MutationSyncStateUi.SYNCED
-        Column(
-            Modifier
-                .fillMaxWidth()
-                .padding(top = MissySpacing.x8)
-                .clip(RoundedCornerShape(MissyRadii.compactMin))
-                .background(MissyColors.sunken)
-                .padding(MissySpacing.x12),
-            verticalArrangement = Arrangement.spacedBy(MissySpacing.x8),
-        ) {
-            if (answered) {
-                Row(horizontalArrangement = Arrangement.spacedBy(MissySpacing.x4)) {
-                    val chips = when (how) {
-                        "skip" -> listOf("不再問" to (MissyColors.sunken to MissyColors.textPrimary))
-                        "none" -> listOf("這場沒談到" to (MissyColors.sunken to MissyColors.textPrimary))
-                        else -> listOf(
-                            "已補" to (MissyColors.doneTint to MissyColors.done),
-                            "你補的" to (MissyColors.textPrimary to MissyColors.textInverse),
-                        )
-                    }
-                    chips.forEach { (label, colors) -> Chip(label, colors.first, colors.second) }
-                }
-            }
-            when (how) {
-                "text" -> {
-                    T1Text("你補的：${pending.localAnswer}", MissyType.meta, MissyColors.textPrimary)
-                    if (!answered) MutationSyncBlock(sync, actions, online = online)
-                }
-                "confirm" -> {
-                    T1Text(if (answered) "你確認這句沒問題" else "你確認的句子", MissyType.meta, MissyColors.textPrimary)
-                    statement?.let { Body(it) }
-                    if (!answered) MutationSyncBlock(sync, actions, online = online)
-                }
-                "none" -> {
-                    T1Text("你說這場沒談到", MissyType.meta, MissyColors.textPrimary)
-                    T1Text("這一場沒談到，不會記成品牌事實", MissyType.meta)
-                    if (!answered) MutationSyncBlock(sync, actions, online = online)
-                }
-                else -> {
-                    T1Text("你說這題不重要", MissyType.meta, MissyColors.textPrimary)
-                    T1Text("之後不再問這題", MissyType.meta)
-                    if (!answered) MutationSyncBlock(sync, actions, online = online)
-                }
-            }
-            if (answered) {
-                T1Text(
-                    when (how) {
-                        "skip" -> "之後不再問這題"
-                        "none" -> "只存在這一場的紀錄裡"
-                        else -> "已存成這場會議的資料，之後可以引用"
-                    },
-                    MissyType.meta,
-                )
-            }
-            if (sync.state != MutationSyncStateUi.REJECTED) {
-                SmallPillButton("改這筆", onClick = {
-                    session.fillOpen = pending.id
-                    session.fillText = pending.localAnswer
-                })
-            }
-        }
-        return
     }
+}
+
+@Composable
+private fun OpenPendingBlock(
+    pending: PendingView,
+    sync: MutationSyncView,
+    online: Boolean,
+    session: DraftSession,
+) {
     Column(
         Modifier
             .fillMaxWidth()
             .padding(top = MissySpacing.x8)
             .clip(RoundedCornerShape(MissyRadii.compactMin))
             .clickable(role = Role.Button) { session.fillOpen = pending.id }
+            .testTag("pending-open:${pending.id}")
             .background(MissyColors.highlighterTint)
-            .padding(MissySpacing.x12),
+            .padding(horizontal = MissySpacing.x12, vertical = MissySpacing.x8),
         verticalArrangement = Arrangement.spacedBy(MissySpacing.x4),
     ) {
-        Row(horizontalArrangement = Arrangement.spacedBy(MissySpacing.x8), verticalAlignment = Alignment.CenterVertically) {
-            Chip("待查", MissyColors.raised, MissyColors.textPrimary)
-            T1Text("點這裡補", MissyType.label, MissyColors.highlighterText)
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(MissySpacing.x8)) {
+            PendingChip()
+            T1Text(pending.reason, MissyType.meta, MissyColors.textPrimary, Modifier.weight(1f))
+            Icon(Icons.Rounded.KeyboardArrowRight, contentDescription = null, tint = MissyColors.highlighterText)
         }
-        T1Text(pending.reason, MissyType.meta, MissyColors.textPrimary)
-        MutationSyncBlock(sync, actions, online = online)
+        // 藍字只給客戶原話；沒有原話就只留上面那句原因，不拿 Missy 自己的句子頂替。
+        if (pending.quote.isNotBlank()) {
+            T1Text("「${pending.quote.trim('「', '」')}」", MissyType.meta, MissyColors.pen)
+        }
+        MutationSyncBlock(sync, actions = NoActions, online = online)
+    }
+}
+
+@Composable
+private fun AnsweredPendingBlock(
+    pending: PendingView,
+    statement: String?,
+    sync: MutationSyncView,
+    online: Boolean,
+    session: DraftSession,
+    actions: T1Actions,
+) {
+    val how = when (pending.status) {
+        PendingStatus.PENDING_STATUS_ANSWERED -> if (pending.localAnswer.isNotEmpty()) "text" else "confirm"
+        PendingStatus.PENDING_STATUS_NOT_DISCUSSED -> "none"
+        else -> "skip"
+    }
+    val answered = sync.state == MutationSyncStateUi.SYNCED
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .padding(top = MissySpacing.x8)
+            .clip(RoundedCornerShape(MissyRadii.compactMin))
+            .background(MissyColors.sunken)
+            .padding(MissySpacing.x12),
+        verticalArrangement = Arrangement.spacedBy(MissySpacing.x8),
+    ) {
+        if (answered) {
+            Row(horizontalArrangement = Arrangement.spacedBy(MissySpacing.x4)) {
+                val chips = when (how) {
+                    "skip" -> listOf("不再問" to (MissyColors.sunken to MissyColors.textPrimary))
+                    "none" -> listOf("這場沒談到" to (MissyColors.sunken to MissyColors.textPrimary))
+                    else -> listOf(
+                        "已補" to (MissyColors.doneTint to MissyColors.done),
+                        "你補的" to (MissyColors.textPrimary to MissyColors.textInverse),
+                    )
+                }
+                chips.forEach { (label, colors) -> Chip(label, colors.first, colors.second) }
+            }
+        }
+        when (how) {
+            "text" -> {
+                T1Text(pending.localAnswer, MissyType.body, MissyColors.textPrimary)
+                if (!answered) MutationSyncBlock(sync, actions, online = online)
+            }
+            "confirm" -> {
+                T1Text(if (answered) "你確認這句沒問題" else "你確認的句子", MissyType.meta, MissyColors.textPrimary)
+                statement?.let { Body(it) }
+                if (!answered) MutationSyncBlock(sync, actions, online = online)
+            }
+            // 「這場沒談到」「不再問」由上面的 chip 說明結果，不再重講一次。
+            else -> if (!answered) MutationSyncBlock(sync, actions, online = online)
+        }
+        if (sync.state != MutationSyncStateUi.REJECTED) {
+            SmallPillButton("改這筆", onClick = {
+                session.fillOpen = pending.id
+                session.setDraft(pending.id, pending.localAnswer)
+            })
+        }
     }
 }
 
@@ -872,7 +991,10 @@ private fun PendingFillBox(
             }
         }
         T1Text(pending.reason, MissyType.meta, MissyColors.textPrimary)
-        T1Text(pending.quote.ifEmpty { pending.sentence }, MissyType.body, MissyColors.pen)
+        // 藍字只給客戶原話；沒有原話就不放藍字，也不拿 Missy 自己的句子頂替。
+        if (pending.quote.isNotBlank()) {
+            T1Text("「${pending.quote.trim('「', '」')}」", MissyType.body, MissyColors.pen)
+        }
         pending.timecode?.let { timecode ->
             TimecodeChip(timecode) {
                 openSource(
@@ -887,68 +1009,73 @@ private fun PendingFillBox(
         }
         statement?.let { ConfirmSentenceBlock(it) }
         MutationSyncBlock(sync, actions, online = online)
-        Row(horizontalArrangement = Arrangement.spacedBy(MissySpacing.x4)) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(MissySpacing.x8)) {
             val options = buildList {
                 if (statement != null) add("確認無誤")
-                add("改成我知道的")
                 add("這場沒談到")
                 add("不用再問")
             }
             options.forEach { option ->
-                SmallPillButton(option, onClick = {
-                    when (option) {
-                        "確認無誤" -> {
-                            if (actions.confirmPending(pending.id) != null) {
-                                session.fillText = ""
-                                session.fillOpen = null
+                SmallPillButton(
+                    text = option,
+                    onClick = {
+                        when (option) {
+                            "確認無誤" -> {
+                                if (actions.confirmPending(pending.id) != null) {
+                                    session.setDraft(pending.id, "")
+                                    session.fillOpen = null
+                                }
                             }
-                        }
-                        "改成我知道的" -> session.fillText = pending.sentence
-                        "這場沒談到" -> {
-                            if (actions.answerPending(pending.id, PendingAnswerKind.PENDING_ANSWER_KIND_NOT_DISCUSSED, "") != null) {
-                                session.fillOpen = null
+                            "這場沒談到" -> {
+                                if (actions.answerPending(pending.id, PendingAnswerKind.PENDING_ANSWER_KIND_NOT_DISCUSSED, "") != null) {
+                                    session.fillOpen = null
+                                }
                             }
-                        }
-                        else -> {
-                            val id = actions.answerPending(pending.id, PendingAnswerKind.PENDING_ANSWER_KIND_NEVER_ASK_AGAIN, "")
-                            if (id != null) {
-                                session.notice = NoticeView(
-                                    "之後不再問這題",
-                                    UndoView(id, "之後不再問這題"),
-                                )
-                                session.fillOpen = null
+                            else -> {
+                                val id = actions.answerPending(pending.id, PendingAnswerKind.PENDING_ANSWER_KIND_NEVER_ASK_AGAIN, "")
+                                if (id != null) {
+                                    session.notice = NoticeView(
+                                        "之後不再問這題",
+                                        UndoView(id, "之後不再問這題"),
+                                    )
+                                    session.fillOpen = null
+                                }
                             }
-                        }
-                    }
-                })
-            }
-        }
-        Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(MissySpacing.x8)) {
-            T1Input(
-                value = session.fillText,
-                onValueChange = { session.fillText = it },
-                placeholder = "直接打你知道的",
-                maxLines = 5,
-                modifier = Modifier.weight(1f),
-            )
-            val enabled = session.fillText.isNotBlank()
-            Box(
-                Modifier
-                    .size(MissySizes.minTouch)
-                    .clip(RoundedCornerShape(percent = 50))
-                    .background(if (enabled) MissyColors.textPrimary else MissyColors.sunken)
-                    .clickable(enabled = enabled, role = Role.Button) {
-                        val id = actions.answerPending(pending.id, PendingAnswerKind.PENDING_ANSWER_KIND_TEXT, session.fillText.trim())
-                        if (id != null) {
-                            session.fillText = ""
-                            session.fillOpen = null
                         }
                     },
-                contentAlignment = Alignment.Center,
-            ) {
-                T1Text("送出", MissyType.micro, if (enabled) MissyColors.textInverse else MissyColors.textSecondary)
+                    modifier = Modifier.weight(1f),
+                    fill = true,
+                )
             }
         }
+        val typed = session.draftOf(pending.id)
+        val enabled = typed.isNotBlank()
+        T1Input(
+            value = typed,
+            onValueChange = { session.setDraft(pending.id, it) },
+            placeholder = "直接打你知道的",
+            maxLines = 5,
+            modifier = Modifier.testTag("pending-fill-input"),
+            action = {
+                Box(
+                    Modifier
+                        .size(MissySizes.minTouch)
+                        .testTag("pending-fill-send")
+                        .clip(RoundedCornerShape(percent = 50))
+                        .background(if (enabled) MissyColors.textPrimary else MissyColors.sunken)
+                        .clickable(enabled = enabled, role = Role.Button) {
+                            val id = actions.answerPending(pending.id, PendingAnswerKind.PENDING_ANSWER_KIND_TEXT, typed.trim())
+                            if (id != null) {
+                                session.setDraft(pending.id, "")
+                                session.fillOpen = null
+                            }
+                        },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    T1Text("送出", MissyType.micro, if (enabled) MissyColors.textInverse else MissyColors.textSecondary)
+                }
+            },
+        )
     }
 }
 
@@ -993,7 +1120,6 @@ private fun DraftSheets(
             ReviewSheet(
                 letter = letter,
                 stage = stage,
-                revision = letter.revision,
                 onDismiss = { session.sendStage = null },
                 onConfirm = { actions.confirmSend() },
             )
@@ -1200,6 +1326,7 @@ fun TranscriptOnlyScreen(ui: T1Ui, actions: T1Actions) {
             Column(
                 Modifier
                     .fillMaxSize()
+                    .missyImeRoom()
                     .verticalScroll(rememberScrollState())
                     .padding(horizontal = MissySpacing.pageGutter)
                     .padding(bottom = 112.dp),
@@ -1274,4 +1401,8 @@ internal fun openSource(
     )
     session.sheet = SheetKind.Source
 }
+
+
+
+
 

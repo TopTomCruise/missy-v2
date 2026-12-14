@@ -134,6 +134,7 @@ class T1AllActionsTest {
         val nodes = compose.onAllNodes(SemanticsMatcher("所有節點") { true }).fetchSemanticsNodes()
         return nodes.joinToString("\n") { node ->
             buildString {
+                append("|top=").append(node.boundsInRoot.top.toInt())
                 node.config.getOrNull(SemanticsProperties.Text)?.let { append(it.joinToString("") { span -> span.text }) }
                 node.config.getOrNull(SemanticsProperties.EditableText)?.let { append("|edit=").append(it.text) }
                 node.config.getOrNull(SemanticsProperties.ContentDescription)?.let { append("|desc=").append(it.joinToString("、")) }
@@ -188,6 +189,8 @@ class T1AllActionsTest {
         override fun refreshHome() = record("refreshHome")
         override fun closePager() = record("closePager")
         override fun nextPager() = record("nextPager")
+        override fun prevPager() = record("prevPager")
+        override fun openPagerAt(index: Int) = record("openPagerAt")
         override fun backHome() = record("backHome")
         override fun dismissSheet() = record("dismissSheet")
         override fun openReview() = record("openReview")

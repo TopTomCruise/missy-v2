@@ -110,10 +110,10 @@ fun TranscriptTab(
             transcript == null -> "好了就會顯示在這裡。"
             emptyTranscript -> "麥克風有開著，但沒有收到能轉成文字的聲音。"
             !ui.sync.online -> "連上網路就會自動接著轉，轉好會出現在這裡。"
-            active -> "轉好之後，這裡可以點句子直接改字。"
+            active -> "轉好會顯示在這裡。"
             live?.phase == ProcessingPhases.Failed -> "這段聲音還在手機，回處理頁可以看到原因。"
             live?.phase == ProcessingPhases.Quota -> "明天 00:00 後會自動接著轉。"
-            else -> "轉好之後，這裡可以點句子直接改字。"
+            else -> "轉好會顯示在這裡。"
         }
         Column(
             Modifier
@@ -141,13 +141,13 @@ fun TranscriptTab(
             .border(MissyBorders.glass, MissyColors.borderSubtle, RoundedCornerShape(MissyRadii.card))
             .padding(horizontal = MissySpacing.x12),
     ) {
-        ToolRow("修正用詞", "輸入原詞，列出所有位置，一次改掉") {
+        ToolRow("修正用詞", null) {
             session.sheet = SheetKind.Vocab
             session.vocabEdit = null
             session.vocabDraft = null
         }
         Box(Modifier.fillMaxWidth().height(1.dp).background(MissyColors.borderSubtle))
-        ToolRow("Missy 記住的詞 ${transcript.terms.size}", "之後轉逐字稿會把這些詞當提示") {
+        ToolRow("Missy 記住的詞 ${transcript.terms.size}", null) {
             session.sheet = SheetKind.Vocab
             session.vocabEdit = null
             session.vocabDraft = null
@@ -161,9 +161,7 @@ fun TranscriptTab(
                 .background(MissyColors.highlighterTint)
                 .padding(horizontal = MissySpacing.x8, vertical = 3.dp),
         ) { T1Text("可能聽錯", MissyType.micro) }
-        Meta("黃色是可能聽錯的詞，點它會給建議；點任何一句都能直接改字。")
     }
-    Meta("講者分錯、或要改名，點逐字稿上的講者。", Modifier.padding(vertical = MissySpacing.x8))
     Column(
         Modifier
             .fillMaxWidth()
@@ -202,7 +200,7 @@ fun TranscriptTab(
 }
 
 @Composable
-private fun ToolRow(title: String, subtitle: String, onClick: () -> Unit) {
+private fun ToolRow(title: String, subtitle: String?, onClick: () -> Unit) {
     Row(
         Modifier
             .fillMaxWidth()
@@ -214,7 +212,7 @@ private fun ToolRow(title: String, subtitle: String, onClick: () -> Unit) {
     ) {
         Column(Modifier.weight(1f)) {
             RowText(title)
-            T1Text(subtitle, MissyType.micro)
+            subtitle?.let { T1Text(it, MissyType.micro) }
         }
         Icon(Icons.Rounded.KeyboardArrowRight, contentDescription = null, tint = MissyColors.iconMuted)
     }
@@ -288,7 +286,7 @@ private fun TranscriptLine(
                     maxLines = 6,
                     autoFocus = true,
                 )
-                Meta("直接改聽錯的字；只改標點也可以。")
+                // 只留輸入框與完成鍵：直接改字這件事，畫面本身就說明了。
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(MissySpacing.x8, Alignment.End)) {
                     SecondaryPillButton("取消", onClick = {
                         session.lineEdit = null
@@ -409,7 +407,7 @@ private fun TermEditor(transcript: TranscriptView, session: DraftSession, action
             }
         }
         Meta("「${term.base}」在這份逐字稿出現 $count 處")
-        if (term.fromLine) Meta("這句已照你改的版本；下面只決定其他位置要不要一起改。")
+
         T1Text("改成", MissyType.label)
         T1Input(
             value = term.replacement,
@@ -430,7 +428,7 @@ private fun TermEditor(transcript: TranscriptView, session: DraftSession, action
         SwitchRow(
             checked = term.all,
             title = if (count > 1) "一起改這 $count 處" else "只改這一處",
-            subtitle = if (count > 1) "同一份逐字稿裡一樣的錯字一次改掉" else "這份逐字稿只有這一處",
+            subtitle = null,
         ) { session.term = term.copy(all = it) }
         if (term.all && count > 0) {
             Column(
@@ -451,7 +449,7 @@ private fun TermEditor(transcript: TranscriptView, session: DraftSession, action
         }
         T1Text("要不要記住", MissyType.label)
         RememberControl(term.remember) { session.term = term.copy(remember = it) }
-        Meta("記住後，下次開會轉逐字稿會把正確的詞當提示；只存在這台手機。")
+        Meta("只存在這台手機。")
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(MissySpacing.x8, Alignment.End)) {
             SecondaryPillButton("取消", onClick = { session.term = null })
             PrimaryPillButton(
@@ -512,8 +510,7 @@ fun VocabSheet(draft: DraftView?, transcript: TranscriptView?, session: DraftSes
                 .padding(MissySpacing.x12),
             verticalArrangement = Arrangement.spacedBy(MissySpacing.x8),
         ) {
-            T1Text("改一個詞", MissyType.titleSection)
-            Meta("輸入逐字稿上的原詞，就會列出所有出現的位置。快捷選項和自己打字效力相同。")
+            // 兩個欄位標籤已經說明用法，不再放教學句。
             T1Text("原詞", MissyType.label)
             T1Input(value = session.vocabBase, onValueChange = {
                 session.vocabBase = it
@@ -538,7 +535,7 @@ fun VocabSheet(draft: DraftView?, transcript: TranscriptView?, session: DraftSes
             }
             T1Text("要不要記住", MissyType.label)
             RememberControl(session.vocabRemember) { session.vocabRemember = it }
-            Meta("記住後，下次開會轉逐字稿會把正確的詞當提示；只存在這台手機。")
+            Meta("只存在這台手機。")
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(MissySpacing.x8, Alignment.End)) {
                 SecondaryPillButton(
                     "看所有位置",
@@ -564,7 +561,7 @@ fun VocabSheet(draft: DraftView?, transcript: TranscriptView?, session: DraftSes
         }
         Box(Modifier.fillMaxWidth().padding(vertical = MissySpacing.x12).height(1.dp).background(MissyColors.borderSubtle))
         T1Text("Missy 記住的詞${NO_BREAK_SPACE}·${NO_BREAK_SPACE}${numberWithUnit(terms.size, "個")}", MissyType.titleSection)
-        Meta("之後的會議轉逐字稿，Missy 會把這些正確的詞當提示。只存在這台手機。")
+        Meta("只存在這台手機。")
         terms.forEachIndexed { index, term ->
             Box(Modifier.fillMaxWidth().height(1.dp).background(MissyColors.borderSubtle))
             if (session.vocabEdit == index) {
@@ -586,7 +583,7 @@ fun VocabSheet(draft: DraftView?, transcript: TranscriptView?, session: DraftSes
                     T1Input(value = draftTerm.replacement, onValueChange = {
                         session.vocabDraft = draftTerm.copy(replacement = it)
                     }, singleLine = true)
-                    Meta("只影響之後的轉寫；已改的逐字稿不動。")
+                    Meta("只影響之後的轉寫。")
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(MissySpacing.x8, Alignment.End)) {
                         SecondaryPillButton("取消", onClick = {
                             session.vocabEdit = null
@@ -621,7 +618,7 @@ fun VocabSheet(draft: DraftView?, transcript: TranscriptView?, session: DraftSes
                         T1Text(term.replacement, MissyType.titleRow)
                     }
                     T1Text(
-                        if (term.rememberedLabel.isBlank()) "只在這台手機" else "記住於 ${term.rememberedLabel}${NO_BREAK_SPACE}·${NO_BREAK_SPACE}只在這台手機",
+                        if (term.rememberedLabel.isBlank()) "只在這台手機" else "記住於 ${term.rememberedLabel}",
                         MissyType.micro,
                     )
                     Row(horizontalArrangement = Arrangement.spacedBy(MissySpacing.x8)) {
@@ -674,7 +671,7 @@ fun SpeakerSheet(
                     }
                 }
             }
-            Meta("改名會套用到全場 ${transcript.lines.count { it.speakerLabel == current }} 段；名字不能和另一位講者一樣。之後新的一場會議會重新分講者。")
+            Meta("改名會套用到全場 ${transcript.lines.count { it.speakerLabel == current }} 段；名字不能和另一位講者一樣。")
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(MissySpacing.x8, Alignment.End)) {
                 SecondaryPillButton("返回", onClick = { session.spkRename = false })
                 PrimaryPillButton("改好", enabled = valid, onClick = {
@@ -732,7 +729,6 @@ fun SpeakerSheet(
             }
             Icon(Icons.Rounded.KeyboardArrowRight, contentDescription = null, tint = MissyColors.iconMuted)
         }
-        Meta("講者分離不一定準：快速對話時會標錯，兩個人也可能被併成一段。")
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(MissySpacing.x8, Alignment.End)) {
             SecondaryPillButton("關閉", onClick = { session.sheet = null })
         }
@@ -763,7 +759,7 @@ private fun RememberControl(remember: Boolean, onChange: (Boolean) -> Unit) {
 }
 
 @Composable
-private fun SwitchRow(checked: Boolean, title: String, subtitle: String, onChange: (Boolean) -> Unit) {
+private fun SwitchRow(checked: Boolean, title: String, subtitle: String?, onChange: (Boolean) -> Unit) {
     Row(
         Modifier
             .fillMaxWidth()
@@ -784,7 +780,7 @@ private fun SwitchRow(checked: Boolean, title: String, subtitle: String, onChang
         }
         Column(Modifier.weight(1f)) {
             RowText(title)
-            Meta(subtitle)
+            subtitle?.let { Meta(it) }
         }
     }
 }

@@ -476,6 +476,10 @@ interface T1Actions {
     fun refreshHome() = Unit
     fun closePager() = Unit
     fun nextPager() = Unit
+    /** 逐項處理往回翻一件；第一件時停在原地。 */
+    fun prevPager() = Unit
+    /** 卡片左右側點一下直接跳某一件（0 起算）。 */
+    fun openPagerAt(index: Int) = Unit
     fun backHome() = Unit
     fun dismissSheet() = Unit
     fun openReview() = Unit

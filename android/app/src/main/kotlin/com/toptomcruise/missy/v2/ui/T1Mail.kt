@@ -154,7 +154,7 @@ fun MailTab(ui: T1Ui, draft: DraftView, session: DraftSession, actions: T1Action
             }
         }
         MailField(
-            label = "收件",
+            label = "收件人",
             value = if (session.edit == LetterFieldUi.To) session.toDraft else email.to.joinToString(", ") { recipientLabel(it) },
             isEditing = session.edit == LetterFieldUi.To,
             onChange = { session.toDraft = it },
@@ -189,6 +189,8 @@ fun MailTab(ui: T1Ui, draft: DraftView, session: DraftSession, actions: T1Action
                 minHeight = 240.dp,
                 maxLines = 30,
                 autoFocus = true,
+                // 長信留在一個視窗高的範圍內自己捲，游標那一行才留得住。
+                modifier = Modifier.heightIn(max = 360.dp),
             )
         } else {
             Column(Modifier.fillMaxWidth()) {
@@ -211,7 +213,7 @@ fun MailTab(ui: T1Ui, draft: DraftView, session: DraftSession, actions: T1Action
                     }
                     paragraph.pendingId?.let { pendingId ->
                         val pending = draft.pending.firstOrNull { it.id == pendingId }
-                        if (pending != null) PendingBlock(pending, paragraph.text, ui, session, actions, "mail")
+                        if (pending != null) PendingBlock(pending, ui, session, actions)
                     }
                 }
             }
@@ -358,7 +360,7 @@ private fun MailField(
                     .padding(vertical = MissySpacing.x8),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Body(value.ifEmpty { "點這裡填寫" })
+                Body(value.ifEmpty { "未填寫" })
             }
         }
     }
@@ -519,6 +521,7 @@ private fun LineLetterCard(letter: LetterView, sync: MutationSyncView, online: B
                 minHeight = 160.dp,
                 maxLines = 20,
                 autoFocus = true,
+                modifier = Modifier.heightIn(max = 260.dp),
             )
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                 PrimaryPillButton("完成", onClick = {
@@ -555,7 +558,6 @@ private fun LineLetterCard(letter: LetterView, sync: MutationSyncView, online: B
 fun ReviewSheet(
     letter: LetterView,
     stage: SendStage,
-    revision: Long,
     onDismiss: () -> Unit,
     onConfirm: () -> Unit,
 ) {
@@ -566,7 +568,7 @@ fun ReviewSheet(
         dismissEnabled = !sending,
     ) {
         ReviewRows(letter, audioUntil = null)
-        Meta("確認後寄出的就是這一版（凍結稿 v${revision}）；之後再改要重新核對。")
+        Meta("確認後寄出的就是上面這一版；之後再改要重新核對。")
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(MissySpacing.x8, Alignment.End)) {
             SecondaryPillButton("取消", onClick = onDismiss, enabled = !sending)
             PrimaryPillButton(
@@ -628,7 +630,7 @@ private fun HoldBlock() {
     ) {
         Chip("寄送結果待查", MissyColors.raised, MissyColors.highlighterText)
         RowText("這封可能已寄出")
-        T1Text("先到 Gmail 寄件備份查看，不要重寄。對帳成立後這裡會自動變成已寄出。", MissyType.meta, MissyColors.textPrimary)
+        T1Text("先到 Gmail 寄件備份確認，不要重寄。", MissyType.meta, MissyColors.textPrimary)
     }
 }
 
@@ -636,7 +638,7 @@ private fun HoldBlock() {
 fun ReviewRows(letter: LetterView, audioUntil: String?) {
     Column(verticalArrangement = Arrangement.spacedBy(MissySpacing.x8)) {
         ReviewRow("寄件", "你連結的信箱")
-        ReviewRow("收件", letter.to.joinToString("、") { recipientLabel(it) }.ifEmpty { "無" })
+        ReviewRow("收件人", letter.to.joinToString("、") { recipientLabel(it) }.ifEmpty { "無" })
         ReviewRow("副本", letter.cc.joinToString("、") { recipientLabel(it) }.ifEmpty { "無" })
         ReviewRow("密件副本", letter.bcc.joinToString("、") { recipientLabel(it) }.ifEmpty { "無" })
         ReviewRow("主旨", letter.subject)

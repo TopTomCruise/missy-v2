@@ -1,5 +1,10 @@
 package com.toptomcruise.missy.v2.ui
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.MutableTransitionState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -20,6 +25,11 @@ import androidx.compose.material.icons.rounded.KeyboardArrowRight
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -31,6 +41,8 @@ import com.toptomcruise.missy.v2.TodoDueState
 import com.toptomcruise.missy.v2.TodoState
 import com.toptomcruise.missy.v2.designsystem.MissyBorders
 import com.toptomcruise.missy.v2.designsystem.MissyColors
+import com.toptomcruise.missy.v2.designsystem.MissyFoldContainer
+import com.toptomcruise.missy.v2.designsystem.MissyMotion
 import com.toptomcruise.missy.v2.designsystem.MissyRadii
 import com.toptomcruise.missy.v2.designsystem.MissySpacing
 import com.toptomcruise.missy.v2.designsystem.MissyType
@@ -71,21 +83,46 @@ fun TodoTab(ui: T1Ui, draft: DraftView, session: DraftSession, actions: T1Action
         return
     }
     val firstOpen = visible.firstOrNull { it.state != TodoState.TODO_STATE_ADDED }
-    visible.forEach { todo ->
-        if (todo.state == TodoState.TODO_STATE_ADDED) {
-            AddedTodoRow(todo, draft.todoSync[todo.id] ?: MutationSyncView.Synced, actions, ui.sync.online)
-        } else {
-            TodoCard(
-                todo = todo,
-                primary = todo.id == firstOpen?.id,
-                ui = ui,
-                draft = draft,
-                session = session,
-                actions = actions,
-                initialHalf = session.half && todo.id == visible.firstOrNull()?.id,
-            )
+    // 收掉一張卡時留在原地收合 320ms，下面的卡才補得上來，不是瞬間跳位。
+    val visibleIds = visible.map { it.id }.toSet()
+    val known = remember { mutableStateMapOf<String, TodoView>() }
+    visible.forEach { known[it.id] = it }
+    val order = visible.map { it.id } + known.keys.filter { it !in visibleIds }
+    order.forEach { id ->
+        val todo = known[id] ?: return@forEach
+        key(id) {
+            val gone = id !in visibleIds
+            val visibility = remember { MutableTransitionState(true) }
+            visibility.targetState = !gone
+            LaunchedEffect(visibility.isIdle) {
+                if (visibility.isIdle && !visibility.currentState) {
+                    known.remove(id)
+                }
+            }
+            AnimatedVisibility(
+                visibleState = visibility,
+                exit = shrinkVertically(
+                    tween(MissyMotion.ROW_COLLAPSE_MILLIS, easing = MissyMotion.Easing),
+                ) + fadeOut(tween(MissyMotion.ROW_COLLAPSE_MILLIS)),
+            ) {
+                Column {
+                    if (todo.state == TodoState.TODO_STATE_ADDED) {
+                        AddedTodoRow(todo, draft.todoSync[todo.id] ?: MutationSyncView.Synced, actions, ui.sync.online)
+                    } else {
+                        TodoCard(
+                            todo = todo,
+                            primary = todo.id == firstOpen?.id,
+                            ui = ui,
+                            draft = draft,
+                            session = session,
+                            actions = actions,
+                            initialHalf = session.half && todo.id == visible.firstOrNull()?.id,
+                        )
+                    }
+                    Spacer(Modifier.height(MissySpacing.x12))
+                }
+            }
         }
-        Spacer(Modifier.height(MissySpacing.x12))
     }
 }
 
@@ -243,7 +280,7 @@ private fun TodoCard(
                         session.replyDraft = session.replyDraft - todo.id
                     },
                 )
-                if (todo.id in session.todoExpanded) {
+                MissyFoldContainer(expanded = todo.id in session.todoExpanded) {
                     Column(
                         Modifier
                             .fillMaxWidth()
@@ -251,7 +288,9 @@ private fun TodoCard(
                             .background(MissyColors.sunken)
                             .padding(MissySpacing.x12),
                     ) {
-                        T1Text("「${todo.quote}」", MissyType.body, MissyColors.pen)
+                        if (todo.quote.isNotBlank()) {
+                            T1Text("「${todo.quote}」", MissyType.body, MissyColors.pen)
+                        }
                     }
                 }
                 if (!stopped) {
