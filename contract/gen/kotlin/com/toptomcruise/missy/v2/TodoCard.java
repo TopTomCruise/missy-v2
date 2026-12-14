@@ -35,6 +35,7 @@ private static final long serialVersionUID = 0L;
     state_ = 0;
     quickReplies_ =
         com.google.protobuf.LazyStringArrayList.emptyList();
+    reminderTitle_ = "";
   }
 
   public static final com.google.protobuf.Descriptors.Descriptor
@@ -406,6 +407,57 @@ private static final long serialVersionUID = 0L;
     return revision_;
   }
 
+  public static final int REMINDER_TITLE_FIELD_NUMBER = 12;
+  @SuppressWarnings("serial")
+  private volatile java.lang.Object reminderTitle_ = "";
+  /**
+   * <pre>
+   * 產生草稿時由模型順便寫的短主題，給提醒的通知用；模型應避免人名、公司名、金額，程式不保證。
+   * 模型沒給就留空，手機顯示「有一件待辦今天到期」；不得因此丟掉整張待辦。
+   * 手機設定隱藏敏感通知時，鎖定畫面只顯示通用句，解鎖後才顯示短主題。
+   * </pre>
+   *
+   * <code>string reminder_title = 12 [json_name = "reminderTitle"];</code>
+   * @return The reminderTitle.
+   */
+  @java.lang.Override
+  public java.lang.String getReminderTitle() {
+    java.lang.Object ref = reminderTitle_;
+    if (ref instanceof java.lang.String) {
+      return (java.lang.String) ref;
+    } else {
+      com.google.protobuf.ByteString bs = 
+          (com.google.protobuf.ByteString) ref;
+      java.lang.String s = bs.toStringUtf8();
+      reminderTitle_ = s;
+      return s;
+    }
+  }
+  /**
+   * <pre>
+   * 產生草稿時由模型順便寫的短主題，給提醒的通知用；模型應避免人名、公司名、金額，程式不保證。
+   * 模型沒給就留空，手機顯示「有一件待辦今天到期」；不得因此丟掉整張待辦。
+   * 手機設定隱藏敏感通知時，鎖定畫面只顯示通用句，解鎖後才顯示短主題。
+   * </pre>
+   *
+   * <code>string reminder_title = 12 [json_name = "reminderTitle"];</code>
+   * @return The bytes for reminderTitle.
+   */
+  @java.lang.Override
+  public com.google.protobuf.ByteString
+      getReminderTitleBytes() {
+    java.lang.Object ref = reminderTitle_;
+    if (ref instanceof java.lang.String) {
+      com.google.protobuf.ByteString b = 
+          com.google.protobuf.ByteString.copyFromUtf8(
+              (java.lang.String) ref);
+      reminderTitle_ = b;
+      return b;
+    } else {
+      return (com.google.protobuf.ByteString) ref;
+    }
+  }
+
   private byte memoizedIsInitialized = -1;
   @java.lang.Override
   public final boolean isInitialized() {
@@ -452,6 +504,9 @@ private static final long serialVersionUID = 0L;
     }
     if (revision_ != 0L) {
       output.writeInt64(11, revision_);
+    }
+    if (!com.google.protobuf.GeneratedMessage.isStringEmpty(reminderTitle_)) {
+      com.google.protobuf.GeneratedMessage.writeString(output, 12, reminderTitle_);
     }
     getUnknownFields().writeTo(output);
   }
@@ -506,6 +561,9 @@ private static final long serialVersionUID = 0L;
       size += com.google.protobuf.CodedOutputStream
         .computeInt64Size(11, revision_);
     }
+    if (!com.google.protobuf.GeneratedMessage.isStringEmpty(reminderTitle_)) {
+      size += com.google.protobuf.GeneratedMessage.computeStringSize(12, reminderTitle_);
+    }
     size += getUnknownFields().getSerializedSize();
     memoizedSize = size;
     return size;
@@ -551,6 +609,8 @@ private static final long serialVersionUID = 0L;
         .equals(other.getQuickRepliesList())) return false;
     if (getRevision()
         != other.getRevision()) return false;
+    if (!getReminderTitle()
+        .equals(other.getReminderTitle())) return false;
     if (!getUnknownFields().equals(other.getUnknownFields())) return false;
     return true;
   }
@@ -594,6 +654,8 @@ private static final long serialVersionUID = 0L;
     hash = (37 * hash) + REVISION_FIELD_NUMBER;
     hash = (53 * hash) + com.google.protobuf.Internal.hashLong(
         getRevision());
+    hash = (37 * hash) + REMINDER_TITLE_FIELD_NUMBER;
+    hash = (53 * hash) + getReminderTitle().hashCode();
     hash = (29 * hash) + getUnknownFields().hashCode();
     memoizedHashCode = hash;
     return hash;
@@ -757,6 +819,7 @@ private static final long serialVersionUID = 0L;
       quickReplies_ =
           com.google.protobuf.LazyStringArrayList.emptyList();
       revision_ = 0L;
+      reminderTitle_ = "";
       return this;
     }
 
@@ -834,6 +897,9 @@ private static final long serialVersionUID = 0L;
       if (((from_bitField0_ & 0x00000400) != 0)) {
         result.revision_ = revision_;
       }
+      if (((from_bitField0_ & 0x00000800) != 0)) {
+        result.reminderTitle_ = reminderTitle_;
+      }
       result.bitField0_ |= to_bitField0_;
     }
 
@@ -896,6 +962,11 @@ private static final long serialVersionUID = 0L;
       }
       if (other.getRevision() != 0L) {
         setRevision(other.getRevision());
+      }
+      if (!other.getReminderTitle().isEmpty()) {
+        reminderTitle_ = other.reminderTitle_;
+        bitField0_ |= 0x00000800;
+        onChanged();
       }
       this.mergeUnknownFields(other.getUnknownFields());
       onChanged();
@@ -985,6 +1056,11 @@ private static final long serialVersionUID = 0L;
               bitField0_ |= 0x00000400;
               break;
             } // case 88
+            case 98: {
+              reminderTitle_ = input.readStringRequireUtf8();
+              bitField0_ |= 0x00000800;
+              break;
+            } // case 98
             default: {
               if (!super.parseUnknownField(input, extensionRegistry, tag)) {
                 done = true; // was an endgroup tag
@@ -1995,6 +2071,108 @@ private static final long serialVersionUID = 0L;
     public Builder clearRevision() {
       bitField0_ = (bitField0_ & ~0x00000400);
       revision_ = 0L;
+      onChanged();
+      return this;
+    }
+
+    private java.lang.Object reminderTitle_ = "";
+    /**
+     * <pre>
+     * 產生草稿時由模型順便寫的短主題，給提醒的通知用；模型應避免人名、公司名、金額，程式不保證。
+     * 模型沒給就留空，手機顯示「有一件待辦今天到期」；不得因此丟掉整張待辦。
+     * 手機設定隱藏敏感通知時，鎖定畫面只顯示通用句，解鎖後才顯示短主題。
+     * </pre>
+     *
+     * <code>string reminder_title = 12 [json_name = "reminderTitle"];</code>
+     * @return The reminderTitle.
+     */
+    public java.lang.String getReminderTitle() {
+      java.lang.Object ref = reminderTitle_;
+      if (!(ref instanceof java.lang.String)) {
+        com.google.protobuf.ByteString bs =
+            (com.google.protobuf.ByteString) ref;
+        java.lang.String s = bs.toStringUtf8();
+        reminderTitle_ = s;
+        return s;
+      } else {
+        return (java.lang.String) ref;
+      }
+    }
+    /**
+     * <pre>
+     * 產生草稿時由模型順便寫的短主題，給提醒的通知用；模型應避免人名、公司名、金額，程式不保證。
+     * 模型沒給就留空，手機顯示「有一件待辦今天到期」；不得因此丟掉整張待辦。
+     * 手機設定隱藏敏感通知時，鎖定畫面只顯示通用句，解鎖後才顯示短主題。
+     * </pre>
+     *
+     * <code>string reminder_title = 12 [json_name = "reminderTitle"];</code>
+     * @return The bytes for reminderTitle.
+     */
+    public com.google.protobuf.ByteString
+        getReminderTitleBytes() {
+      java.lang.Object ref = reminderTitle_;
+      if (ref instanceof String) {
+        com.google.protobuf.ByteString b = 
+            com.google.protobuf.ByteString.copyFromUtf8(
+                (java.lang.String) ref);
+        reminderTitle_ = b;
+        return b;
+      } else {
+        return (com.google.protobuf.ByteString) ref;
+      }
+    }
+    /**
+     * <pre>
+     * 產生草稿時由模型順便寫的短主題，給提醒的通知用；模型應避免人名、公司名、金額，程式不保證。
+     * 模型沒給就留空，手機顯示「有一件待辦今天到期」；不得因此丟掉整張待辦。
+     * 手機設定隱藏敏感通知時，鎖定畫面只顯示通用句，解鎖後才顯示短主題。
+     * </pre>
+     *
+     * <code>string reminder_title = 12 [json_name = "reminderTitle"];</code>
+     * @param value The reminderTitle to set.
+     * @return This builder for chaining.
+     */
+    public Builder setReminderTitle(
+        java.lang.String value) {
+      if (value == null) { throw new NullPointerException(); }
+      reminderTitle_ = value;
+      bitField0_ |= 0x00000800;
+      onChanged();
+      return this;
+    }
+    /**
+     * <pre>
+     * 產生草稿時由模型順便寫的短主題，給提醒的通知用；模型應避免人名、公司名、金額，程式不保證。
+     * 模型沒給就留空，手機顯示「有一件待辦今天到期」；不得因此丟掉整張待辦。
+     * 手機設定隱藏敏感通知時，鎖定畫面只顯示通用句，解鎖後才顯示短主題。
+     * </pre>
+     *
+     * <code>string reminder_title = 12 [json_name = "reminderTitle"];</code>
+     * @return This builder for chaining.
+     */
+    public Builder clearReminderTitle() {
+      reminderTitle_ = getDefaultInstance().getReminderTitle();
+      bitField0_ = (bitField0_ & ~0x00000800);
+      onChanged();
+      return this;
+    }
+    /**
+     * <pre>
+     * 產生草稿時由模型順便寫的短主題，給提醒的通知用；模型應避免人名、公司名、金額，程式不保證。
+     * 模型沒給就留空，手機顯示「有一件待辦今天到期」；不得因此丟掉整張待辦。
+     * 手機設定隱藏敏感通知時，鎖定畫面只顯示通用句，解鎖後才顯示短主題。
+     * </pre>
+     *
+     * <code>string reminder_title = 12 [json_name = "reminderTitle"];</code>
+     * @param value The bytes for reminderTitle to set.
+     * @return This builder for chaining.
+     */
+    public Builder setReminderTitleBytes(
+        com.google.protobuf.ByteString value) {
+      if (value == null) { throw new NullPointerException(); }
+      checkByteStringIsUtf8(value);
+      reminderTitle_ = value;
+      bitField0_ |= 0x00000800;
       onChanged();
       return this;
     }

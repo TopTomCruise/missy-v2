@@ -92,13 +92,14 @@ class MutationSyncOraclePropertyTest {
                     runBlocking { sender.flush() }
                 }
                 4 -> {
-                    // 只有本機還有沒送出的變更時才可能撞版本（別的裝置先補了同一題）。
-                    if (vault.mutations().any { it.status == MutationStatus.PENDING }) {
+                    // 只有這一題還有沒送出的變更時才可能撞版本（別的裝置先補了同一題）。
+                    if (vault.mutationsForEntity(PENDING_ID).any { it.status == MutationStatus.PENDING }) {
                         externalCounter += 1
                         // 我的答案已經送達（或只是回應遺失），別的裝置才又改：後改的那一句才是事實，重新讀取就要看到它。
-                        val delivered = vault.mutationsForEntity(PENDING_ID).all {
-                            it.status == MutationStatus.PENDING && cloud.receipts[it.clientMutationId]?.status == ReceiptStatus.RECEIPT_STATUS_APPLIED
-                        }
+                        // 看最後一筆等待中的意圖；前面被 4xx 拒絕的舊意圖不影響「這一筆已送達」。
+                        val delivered = vault.mutationsForEntity(PENDING_ID)
+                            .lastOrNull { it.status == MutationStatus.PENDING }
+                            ?.let { cloud.receipts[it.clientMutationId]?.status == ReceiptStatus.RECEIPT_STATUS_APPLIED } == true
                         cloud.advanceExternally("別的裝置補的 $externalCounter")
                         runBlocking {
                             sender.flush()

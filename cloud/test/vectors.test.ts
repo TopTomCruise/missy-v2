@@ -1,4 +1,4 @@
-import { fromJson, toJson } from "@bufbuild/protobuf";
+import { equals, fromJson, toJson } from "@bufbuild/protobuf";
 import { describe, expect, it } from "vitest";
 
 import {
@@ -8,7 +8,7 @@ import { ConsentRecordSchema } from "../../contract/gen/ts/missy/v2/consent_pb.j
 import { PendingStatus } from "../../contract/gen/ts/missy/v2/pending_pb.js";
 import { ReceiptSchema, ReceiptStatus, UndoWindowSchema } from "../../contract/gen/ts/missy/v2/mutation_pb.js";
 import { SuggestionState } from "../../contract/gen/ts/missy/v2/suggestion_pb.js";
-import { TodoDueState, TodoState } from "../../contract/gen/ts/missy/v2/todo_pb.js";
+import { TodoActionKind, TodoCardSchema, TodoDueState, TodoState } from "../../contract/gen/ts/missy/v2/todo_pb.js";
 
 import { FIXED_DRAFT_PLAN } from "../src/providers/llm";
 import { createFakeProviders } from "../src/providers/index";
@@ -333,6 +333,28 @@ describe("contract/vectors 在雲端重放", () => {
     expect(expectation["has_due_date"]).toBe(true);
     expect(expectation["has_due_at"]).toBe(false);
     expect(JSON.stringify(todo)).not.toContain("09:00");
+  });
+
+  it("todo-reminder-title：新欄位可讀、不認得欄位可忽略，COMPLETE=5", async () => {
+    const data = vector("todo-reminder-title.json");
+    const expectation = data["expect"] as Record<string, unknown>;
+    const todo = fromJson(TodoCardSchema, data["todo"] as never);
+    expect(todo.reminderTitle).toBe("整理 POS 欄位對照表");
+    expect(todo.state).toBe(TodoState.ADDED);
+    expect(TodoActionKind.COMPLETE).toBe(expectation["complete_kind"]);
+    expect(expectation["complete_cloud_state"]).toBe("TODO_STATE_DONE");
+    expect(expectation["suppression_on_complete"]).toBe(false);
+
+    const withUnknown = { ...(data["todo"] as Record<string, unknown>), future_additive_field: "x" };
+    const parsed = fromJson(TodoCardSchema, withUnknown, { ignoreUnknownFields: true });
+    expect(equals(TodoCardSchema, todo, parsed)).toBe(true);
+
+    // 實作端：模型給了短主題，草稿投影就要帶出來。
+    const workspace = uniqueWorkspace();
+    const token = await tokenFor(workspace);
+    const app = makeApp();
+    const draft = await createDraft(app, token, "rec_qinghe_20261211");
+    expect(draft.todos.find((item) => item.text.includes("POS 欄位對照表"))?.reminderTitle).toBe("整理 POS 欄位對照表");
   });
 
   it("undo-window：4 秒內復原不送出，雲端收不到任何變更", async () => {

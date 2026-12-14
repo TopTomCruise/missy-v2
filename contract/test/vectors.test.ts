@@ -17,7 +17,7 @@ import {
 } from "../gen/ts/missy/v2/letter_pb.js";
 import { SuggestionOrigin, SuggestionSchema, SuggestionState } from "../gen/ts/missy/v2/suggestion_pb.js";
 import { SuppressionReason } from "../gen/ts/missy/v2/card_pb.js";
-import { TodoActionKind, TodoActionSchema, TodoCardSchema, TodoDueState } from "../gen/ts/missy/v2/todo_pb.js";
+import { TodoActionKind, TodoActionSchema, TodoCardSchema, TodoDueState, TodoState } from "../gen/ts/missy/v2/todo_pb.js";
 import {
   BrandFactSchema,
   PendingAnswerKind,
@@ -238,6 +238,28 @@ test("只有日期的期限，序列化後不帶時刻", () => {
   assert.equal("dueAt" in (json.due ?? {}), false, "序列化後不能冒出 dueAt");
   assert.equal(JSON.stringify(json).includes("09:00"), false, "不能硬塞早上九點");
   assert.equal(vector.expect.reminder_time_in_contract, false);
+});
+
+test("reminder_title 是新增可選欄位；舊版 App 忽略不認得的欄位", () => {
+  const vector = read("todo-reminder-title.json");
+  const expectation = vector.expect as Record<string, unknown>;
+  const todo = fromJson(TodoCardSchema, vector.todo);
+
+  assert.equal(todo.reminderTitle, "整理 POS 欄位對照表");
+  assert.equal(todo.state, TodoState.ADDED);
+  // 新動作 COMPLETE 是欄位尾端新增的列舉值；雲端狀態是 DONE，不寫 Suppression。
+  assert.equal(TodoActionKind.COMPLETE, expectation.complete_kind);
+  assert.equal(expectation.complete_cloud_state, "TODO_STATE_DONE");
+  assert.equal(expectation.suppression_on_complete, false);
+
+  // 舊 APK 會遇到它不認得的欄位：必須可以忽略，而不是整包失敗。
+  const withUnknown = { ...(vector.todo as Record<string, unknown>), future_additive_field: "x" };
+  const parsed = fromJson(TodoCardSchema, withUnknown, { ignoreUnknownFields: true });
+  assert.ok(equals(TodoCardSchema, todo, parsed), "不認得的欄位不能改變已知欄位");
+  assert.equal(expectation.unknown_field_ignored, true);
+
+  const json = toJson(TodoCardSchema, todo) as unknown as Record<string, unknown>;
+  assert.equal(json["reminderTitle"], "整理 POS 欄位對照表");
 });
 
 test("記住的詞只存在手機，上傳時用標頭帶進 context.terms", () => {

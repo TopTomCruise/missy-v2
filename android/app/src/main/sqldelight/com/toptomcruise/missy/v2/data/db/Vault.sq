@@ -275,6 +275,36 @@ DELETE FROM todo_card WHERE draft_id = ?;
 deleteTodoCard:
 DELETE FROM todo_card WHERE todo_id = ?;
 
+selectTodoCards:
+SELECT * FROM todo_card ORDER BY draft_id, rowid;
+
+selectAddedTodoCards:
+SELECT * FROM todo_card WHERE state = 'TODO_STATE_ADDED' ORDER BY rowid;
+
+-- 期限提醒紀錄：每個（待辦, 期限日）最多一列；狀態 PENDING／SHOWN／SKIPPED。
+CREATE TABLE due_reminder (
+  todo_id TEXT NOT NULL,
+  due_date TEXT NOT NULL,
+  state TEXT NOT NULL,
+  updated_at INTEGER NOT NULL,
+  PRIMARY KEY (todo_id, due_date)
+);
+
+insertDueReminder:
+INSERT OR REPLACE INTO due_reminder(todo_id, due_date, state, updated_at) VALUES (?, ?, ?, ?);
+
+insertDueReminderIfAbsent:
+INSERT OR IGNORE INTO due_reminder(todo_id, due_date, state, updated_at) VALUES (?, ?, ?, ?);
+
+updateDueReminderState:
+UPDATE due_reminder SET state = ?, updated_at = ? WHERE todo_id = ? AND due_date = ?;
+
+deleteUnshownDueReminder:
+DELETE FROM due_reminder WHERE todo_id = ? AND due_date = ? AND state != 'SHOWN';
+
+selectDueReminders:
+SELECT * FROM due_reminder;
+
 CREATE TABLE pending_question (
   pending_id TEXT NOT NULL PRIMARY KEY,
   draft_id TEXT NOT NULL,
@@ -403,6 +433,9 @@ SELECT value FROM local_setting WHERE key = ?;
 -- 首頁稍後：一次讀出所有 `draft_snooze:<id>`，不逐張查。
 selectAllSettings:
 SELECT * FROM local_setting;
+
+selectSettingKeysWithPrefix:
+SELECT key FROM local_setting WHERE key LIKE ? || '%';
 
 deleteSetting:
 DELETE FROM local_setting WHERE key = ?;

@@ -1,12 +1,20 @@
 package com.toptomcruise.missy.v2.data.db
 
+import com.toptomcruise.missy.v2.Draft
+import com.toptomcruise.missy.v2.TodoDueSource
+import com.toptomcruise.missy.v2.TodoDueState
+import com.toptomcruise.missy.v2.TodoState
 import com.toptomcruise.missy.v2.data.FixedClock
 import com.toptomcruise.missy.v2.data.domain.Retention
 import com.toptomcruise.missy.v2.data.testVault
+import com.toptomcruise.missy.v2.todoCard
+import com.toptomcruise.missy.v2.todoDue
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import java.time.Instant
+import java.time.ZoneId
 
 class VaultRetentionTest {
     @Test
@@ -46,6 +54,53 @@ class VaultRetentionTest {
         assertEquals("rec_live", vault.interruptedSession()?.recording_id)
         vault.finishSession("rec_live", endedAt = 2000, durationMs = 1000, segmentCount = 1, interruptedAt = null)
         assertNull(vault.interruptedSession())
+    }
+
+    @Test
+    fun `每日清理只清原音與逐字稿，不動還沒到期、仍是 ADDED 的待辦`() {
+        val clock = FixedClock(1_700_000_000_000L)
+        val vault = testVault(clock)
+        val old = session("rec_old", startedAt = clock.now - 31L * 24 * 60 * 60 * 1000)
+        vault.saveSession(old)
+        vault.saveSegment(segment(old.recording_id, "/tmp/old.wav"))
+        vault.appendTranscriptLine(old.recording_id, 0, 0, "講者 1", 0, 100, "舊的逐字稿")
+        val due = Instant.ofEpochMilli(clock.now).atZone(ZoneId.of("Asia/Taipei")).toLocalDate().plusDays(1).toString()
+        vault.saveDraft(
+            Draft.newBuilder()
+                .setWorkspaceId("ws_test")
+                .setDraftId("draft_keep")
+                .setRecordingId("rec_keep")
+                .setRevision(1)
+                .addTodos(
+                    todoCard {
+                        workspaceId = "ws_test"
+                        todoId = "todo_keep"
+                        draftId = "draft_keep"
+                        text = "明天要做的待辦"
+                        state = TodoState.TODO_STATE_ADDED
+                        this.due = todoDue {
+                            state = TodoDueState.TODO_DUE_STATE_FIXED
+                            source = TodoDueSource.TODO_DUE_SOURCE_AGENT
+                            dueDate = due
+                        }
+                        revision = 1
+                    },
+                )
+                .build(),
+        )
+
+        // 與 CleanupWorker 相同的清理路徑：先音檔、再逐字稿。
+        for (session in vault.expiredAudioSessions(clock.now)) {
+            for (segment in vault.segments(session.recording_id)) {
+                vault.updateSegment(session.recording_id, segment.idx.toInt(), segment.state, 1, null, null, true)
+            }
+        }
+        for (session in vault.expiredTranscriptSessions(clock.now)) vault.deleteTranscript(session.recording_id)
+
+        val kept = vault.todo("todo_keep")
+        assertEquals(TodoState.TODO_STATE_ADDED, kept?.state)
+        assertEquals(due, kept?.due?.dueDate)
+        assertTrue(vault.transcriptLines(old.recording_id).isEmpty())
     }
 
     private fun session(id: String, startedAt: Long) = Recording_session(

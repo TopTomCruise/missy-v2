@@ -107,6 +107,10 @@ private static final long serialVersionUID = 0L;
   public static final int SNOOZE_UNTIL_FIELD_NUMBER = 3;
   private com.google.protobuf.Timestamp snoozeUntil_;
   /**
+   * <pre>
+   * SNOOZE 對已加入（ADDED）的待辦只設喚回時間、狀態維持 ADDED；對還沒決定的才轉 SNOOZED。
+   * </pre>
+   *
    * <code>.google.protobuf.Timestamp snooze_until = 3 [json_name = "snoozeUntil"];</code>
    * @return Whether the snoozeUntil field is set.
    */
@@ -115,6 +119,10 @@ private static final long serialVersionUID = 0L;
     return ((bitField0_ & 0x00000002) != 0);
   }
   /**
+   * <pre>
+   * SNOOZE 對已加入（ADDED）的待辦只設喚回時間、狀態維持 ADDED；對還沒決定的才轉 SNOOZED。
+   * </pre>
+   *
    * <code>.google.protobuf.Timestamp snooze_until = 3 [json_name = "snoozeUntil"];</code>
    * @return The snoozeUntil.
    */
@@ -123,6 +131,10 @@ private static final long serialVersionUID = 0L;
     return snoozeUntil_ == null ? com.google.protobuf.Timestamp.getDefaultInstance() : snoozeUntil_;
   }
   /**
+   * <pre>
+   * SNOOZE 對已加入（ADDED）的待辦只設喚回時間、狀態維持 ADDED；對還沒決定的才轉 SNOOZED。
+   * </pre>
+   *
    * <code>.google.protobuf.Timestamp snooze_until = 3 [json_name = "snoozeUntil"];</code>
    */
   @java.lang.Override
@@ -986,6 +998,10 @@ private static final long serialVersionUID = 0L;
     private com.google.protobuf.SingleFieldBuilder<
         com.google.protobuf.Timestamp, com.google.protobuf.Timestamp.Builder, com.google.protobuf.TimestampOrBuilder> snoozeUntilBuilder_;
     /**
+     * <pre>
+     * SNOOZE 對已加入（ADDED）的待辦只設喚回時間、狀態維持 ADDED；對還沒決定的才轉 SNOOZED。
+     * </pre>
+     *
      * <code>.google.protobuf.Timestamp snooze_until = 3 [json_name = "snoozeUntil"];</code>
      * @return Whether the snoozeUntil field is set.
      */
@@ -993,6 +1009,10 @@ private static final long serialVersionUID = 0L;
       return ((bitField0_ & 0x00000004) != 0);
     }
     /**
+     * <pre>
+     * SNOOZE 對已加入（ADDED）的待辦只設喚回時間、狀態維持 ADDED；對還沒決定的才轉 SNOOZED。
+     * </pre>
+     *
      * <code>.google.protobuf.Timestamp snooze_until = 3 [json_name = "snoozeUntil"];</code>
      * @return The snoozeUntil.
      */
@@ -1004,6 +1024,10 @@ private static final long serialVersionUID = 0L;
       }
     }
     /**
+     * <pre>
+     * SNOOZE 對已加入（ADDED）的待辦只設喚回時間、狀態維持 ADDED；對還沒決定的才轉 SNOOZED。
+     * </pre>
+     *
      * <code>.google.protobuf.Timestamp snooze_until = 3 [json_name = "snoozeUntil"];</code>
      */
     public Builder setSnoozeUntil(com.google.protobuf.Timestamp value) {
@@ -1020,6 +1044,10 @@ private static final long serialVersionUID = 0L;
       return this;
     }
     /**
+     * <pre>
+     * SNOOZE 對已加入（ADDED）的待辦只設喚回時間、狀態維持 ADDED；對還沒決定的才轉 SNOOZED。
+     * </pre>
+     *
      * <code>.google.protobuf.Timestamp snooze_until = 3 [json_name = "snoozeUntil"];</code>
      */
     public Builder setSnoozeUntil(
@@ -1034,6 +1062,10 @@ private static final long serialVersionUID = 0L;
       return this;
     }
     /**
+     * <pre>
+     * SNOOZE 對已加入（ADDED）的待辦只設喚回時間、狀態維持 ADDED；對還沒決定的才轉 SNOOZED。
+     * </pre>
+     *
      * <code>.google.protobuf.Timestamp snooze_until = 3 [json_name = "snoozeUntil"];</code>
      */
     public Builder mergeSnoozeUntil(com.google.protobuf.Timestamp value) {
@@ -1055,6 +1087,10 @@ private static final long serialVersionUID = 0L;
       return this;
     }
     /**
+     * <pre>
+     * SNOOZE 對已加入（ADDED）的待辦只設喚回時間、狀態維持 ADDED；對還沒決定的才轉 SNOOZED。
+     * </pre>
+     *
      * <code>.google.protobuf.Timestamp snooze_until = 3 [json_name = "snoozeUntil"];</code>
      */
     public Builder clearSnoozeUntil() {
@@ -1068,6 +1104,10 @@ private static final long serialVersionUID = 0L;
       return this;
     }
     /**
+     * <pre>
+     * SNOOZE 對已加入（ADDED）的待辦只設喚回時間、狀態維持 ADDED；對還沒決定的才轉 SNOOZED。
+     * </pre>
+     *
      * <code>.google.protobuf.Timestamp snooze_until = 3 [json_name = "snoozeUntil"];</code>
      */
     public com.google.protobuf.Timestamp.Builder getSnoozeUntilBuilder() {
@@ -1076,6 +1116,10 @@ private static final long serialVersionUID = 0L;
       return internalGetSnoozeUntilFieldBuilder().getBuilder();
     }
     /**
+     * <pre>
+     * SNOOZE 對已加入（ADDED）的待辦只設喚回時間、狀態維持 ADDED；對還沒決定的才轉 SNOOZED。
+     * </pre>
+     *
      * <code>.google.protobuf.Timestamp snooze_until = 3 [json_name = "snoozeUntil"];</code>
      */
     public com.google.protobuf.TimestampOrBuilder getSnoozeUntilOrBuilder() {
@@ -1087,6 +1131,10 @@ private static final long serialVersionUID = 0L;
       }
     }
     /**
+     * <pre>
+     * SNOOZE 對已加入（ADDED）的待辦只設喚回時間、狀態維持 ADDED；對還沒決定的才轉 SNOOZED。
+     * </pre>
+     *
      * <code>.google.protobuf.Timestamp snooze_until = 3 [json_name = "snoozeUntil"];</code>
      */
     private com.google.protobuf.SingleFieldBuilder<

@@ -160,6 +160,21 @@ describe("會後草稿", () => {
     expect(JSON.stringify(todo)).not.toContain("09:00");
     expect(todo?.quickReplies).toEqual(["這週五前", "下週一前"]);
     expect(todo?.acceptsInput).toBe(true);
+    expect(todo?.reminderTitle).toBe("整理 POS 欄位對照表");
+    // 模型沒給的那一張留空，手機顯示通用句，不擋草稿。
+    expect(draft.todos.find((item) => item.text.includes("對齊匯入欄位"))?.reminderTitle).toBeUndefined();
+  });
+
+  it("模型沒給 reminderTitle：待辦照樣建立，欄位留空", async () => {
+    const plan = structuredClone(FIXED_DRAFT_PLAN) as Mutable<DraftPlan>;
+    for (const todo of plan.todos) delete (todo as { reminderTitle?: string }).reminderTitle;
+    const app = makeApp({ providers: createFakeProviders({ llm: { plan } }) });
+    const token = await tokenFor(uniqueWorkspace());
+
+    const draft = await createDraft(app, token, RECORDING);
+
+    expect(draft.todos).toHaveLength(2);
+    expect(draft.todos.every((item) => item.reminderTitle === undefined)).toBe(true);
   });
 
   it("同一場錄音重送只回同一份草稿，不會產生第二份", async () => {

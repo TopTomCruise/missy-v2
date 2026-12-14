@@ -631,8 +631,8 @@ export class WorkspaceDO extends DurableObject<Env> {
         const ref = sourceRef(todo.sourceRef, false);
         this.sql().exec(
           `INSERT INTO todo (todo_id, draft_id, text, due_state, due_at, due_date, due_source, state, snoozed_until,
-                             accepts_input, quick_replies_json, source_ref_json, removal_reason, revision)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?, ?, NULL, ?)`,
+                             accepts_input, quick_replies_json, source_ref_json, removal_reason, revision, reminder_title)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?, ?, NULL, ?, ?)`,
           todoIdFor(draftId, index),
           draftId,
           todo.text,
@@ -645,6 +645,7 @@ export class WorkspaceDO extends DurableObject<Env> {
           JSON.stringify(todo.quickReplies ?? []),
           ref ? JSON.stringify(toJson(LocalSourceRefSchema, ref)) : null,
           1,
+          todo.reminderTitle ?? "",
         );
       });
       const seenLetterChannels = new Set<unknown>();
@@ -952,12 +953,26 @@ export class WorkspaceDO extends DurableObject<Env> {
         );
         return this.saveReceipt(mutation, this.appliedReceipt(mutation, next));
       }
+      case TodoActionKind.COMPLETE:
+        // 完成就是 DONE；不寫 Suppression（那是「移除」才有的單次抑制）。
+        this.sql().exec(
+          "UPDATE todo SET state = ?, snoozed_until = NULL, revision = ? WHERE todo_id = ?",
+          TodoState.DONE,
+          next,
+          todoId,
+        );
+        return this.saveReceipt(mutation, this.appliedReceipt(mutation, next));
       case TodoActionKind.REMOVE: {
         const brandId = BrandId.trust(
           text(this.sql().exec("SELECT brand_id FROM draft WHERE draft_id = ?", text(row, "draft_id")).one(), "brand_id"),
         );
         this.ctx.storage.transactionSync(() => {
-          this.sql().exec("UPDATE todo SET state = ?, revision = ? WHERE todo_id = ?", TodoState.DISMISSED, next, todoId);
+          this.sql().exec(
+            "UPDATE todo SET state = ?, snoozed_until = NULL, revision = ? WHERE todo_id = ?",
+            TodoState.DISMISSED,
+            next,
+            todoId,
+          );
           // 單次刪卡只抑制這一個投影、這一版，不泛化成全域靜默（ARCHITECTURE 8）。
           this.sql().exec(
             "INSERT OR IGNORE INTO suppression (brand_id, question_key, created_at) VALUES (?, ?, ?)",
@@ -1397,6 +1412,7 @@ export class WorkspaceDO extends DurableObject<Env> {
       const sourceRef = sourceRefFrom(maybeText(item, "source_ref_json"));
       const snoozedUntil = maybeText(item, "snoozed_until");
       const dueState = num(item, "due_state") as TodoDueState;
+      const reminderTitle = maybeText(item, "reminder_title");
       return create(TodoCardSchema, {
         workspaceId: this.#workspaceId,
         todoId: text(item, "todo_id"),
@@ -1413,6 +1429,7 @@ export class WorkspaceDO extends DurableObject<Env> {
         acceptsInput: num(item, "accepts_input") === 1,
         quickReplies: JSON.parse(text(item, "quick_replies_json")) as string[],
         ...(sourceRef ? { sourceRef } : {}),
+        ...(reminderTitle === null || reminderTitle.length === 0 ? {} : { reminderTitle }),
         revision: BigInt(num(item, "revision")),
       });
     });

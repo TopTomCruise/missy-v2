@@ -565,6 +565,8 @@ const todoOpArb: fc.Arbitrary<TodoOp> = fc.record({
 
 describe("Property oracle：待辦回覆只改期限，重放不花額度", () => {
   it("隨機動作序列：版本鎖、回覆只改期限與來源、看不出期限不改狀態、重放不再呼叫模型", async () => {
+    // 這個 property 每次 run 都建一份草稿；全套測試的 token 用量會逼近每日上限，先歸零才不會被別的測試擠爆。
+    await resetGlobalUsage();
     await fc.assert(
       fc.asyncProperty(fc.array(todoOpArb, { minLength: 1, maxLength: 8 }), async (ops) => {
         let calls = 0;

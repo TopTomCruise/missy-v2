@@ -49,16 +49,28 @@ public interface TodoActionOrBuilder extends
   com.toptomcruise.missy.v2.TodoActionKind getKind();
 
   /**
+   * <pre>
+   * SNOOZE 對已加入（ADDED）的待辦只設喚回時間、狀態維持 ADDED；對還沒決定的才轉 SNOOZED。
+   * </pre>
+   *
    * <code>.google.protobuf.Timestamp snooze_until = 3 [json_name = "snoozeUntil"];</code>
    * @return Whether the snoozeUntil field is set.
    */
   boolean hasSnoozeUntil();
   /**
+   * <pre>
+   * SNOOZE 對已加入（ADDED）的待辦只設喚回時間、狀態維持 ADDED；對還沒決定的才轉 SNOOZED。
+   * </pre>
+   *
    * <code>.google.protobuf.Timestamp snooze_until = 3 [json_name = "snoozeUntil"];</code>
    * @return The snoozeUntil.
    */
   com.google.protobuf.Timestamp getSnoozeUntil();
   /**
+   * <pre>
+   * SNOOZE 對已加入（ADDED）的待辦只設喚回時間、狀態維持 ADDED；對還沒決定的才轉 SNOOZED。
+   * </pre>
+   *
    * <code>.google.protobuf.Timestamp snooze_until = 3 [json_name = "snoozeUntil"];</code>
    */
   com.google.protobuf.TimestampOrBuilder getSnoozeUntilOrBuilder();

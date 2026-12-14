@@ -54,6 +54,8 @@ export interface PlanTodo {
   readonly dueAt?: string;
   readonly quickReplies?: readonly string[];
   readonly acceptsInput?: boolean;
+  /** 鎖定畫面用的短主題：模型沒給就留空，手機顯示通用句；不得因此丟掉整張待辦。 */
+  readonly reminderTitle?: string;
   readonly sourceRef?: PlanSourceRef;
 }
 
@@ -153,7 +155,7 @@ export const DRAFT_SYSTEM = `你是 Missy，B2B 業務的會後助理。讀完�
 
 要整理的東西：
 - 摘要：一句結論，加上業務會想回頭看的重點。
-- 待辦：業務這邊答應要做、或必須主動跟進的事。客戶自己要做的事不是業務的待辦。一件事一張，對同一件事的補充併在一起。text 只寫要做的事，期限放 due，不要在文字裡解釋日期怎麼算。due 是業務要完成這件事的期限，不是會議或活動發生的時間。quickReplies 是改期限時可直接點的短選項，每個 12 字以內。
+- 待辦：業務這邊答應要做、或必須主動跟進的事。客戶自己要做的事不是業務的待辦。一件事一張，對同一件事的補充併在一起。text 只寫要做的事，期限放 due，不要在文字裡解釋日期怎麼算。due 是業務要完成這件事的期限，不是會議或活動發生的時間。quickReplies 是改期限時可直接點的短選項，每個 12 字以內。reminderTitle 是鎖定畫面提醒用的短主題：只寫要做什麼，不放人名、公司名、金額；寫不出來就留空字串。
 - 信稿：一封會後 email，確認共識與下一步；語氣自然、簡短、可以直接寄。另給一則更短的 LINE。信裡只寫會議裡有依據的事，沒有依據的不要承諾；內部的事（例如還不能公開的資訊、對客戶的評估）不要寫進信裡。
 - 收件人（to）：只填逐字稿裡真的聽得到的對方姓名，可以連職稱一起寫；整場聽不出對方叫什麼，to 就給空陣列，不要填問候語（例如「您好」）、單獨的職稱、講者代號或「客戶窗口」這類泛稱。信的開頭要不要問候、怎麼問候，照你的判斷。
 - MEDDIC：M 量化指標、E 經濟決策者、D1 決策標準、D2 決策流程、I 痛點、C 內部推手。有原話支持的寫 evidence；會影響推進、但這場沒講清楚的寫 pending，並連到一題待查。
@@ -167,7 +169,7 @@ export const DRAFT_SYSTEM = `你是 Missy，B2B 業務的會後助理。讀完�
   "conclusion": "",
   "points": [{"text": "", "lines": [1], "pendingKey": null}],
   "pending": [{"key": "budget_amount", "reason": "為什麼要確認，一句話", "lines": [1], "confirmable": false}],
-  "todos": [{"text": "", "due": "YYYY-MM-DD 或 YYYY-MM-DDTHH:mm 或 null", "lines": [1], "quickReplies": ["這週五前"]}],
+  "todos": [{"text": "", "due": "YYYY-MM-DD 或 YYYY-MM-DDTHH:mm 或 null", "lines": [1], "quickReplies": ["這週五前"], "reminderTitle": ""}],
   "letters": [{"channel": "email 或 line", "subject": "", "to": ["王大明"], "paragraphs": [{"text": "", "pendingKey": null}]}],
   "meddic": [{"facet": "M|E|D1|D2|I|C", "status": "evidence 或 pending", "point": "", "lines": [1], "pendingKey": null}]
 }
@@ -534,11 +536,14 @@ function parseTodos(
       }
     }
     const sourceRef = entry === null ? undefined : firstRef(entry["lines"], lines);
+    const reminderTitle = entry === null ? null : asText(entry["reminderTitle"]);
     todos.push({
       text,
       ...due,
       quickReplies,
       acceptsInput: true,
+      // 不寫正則去猜人名：模型自己給短主題，沒給或給太長就截短／留空。
+      ...(reminderTitle === null || reminderTitle.length === 0 ? {} : { reminderTitle: clip(reminderTitle, 24) }),
       ...(sourceRef === undefined ? {} : { sourceRef }),
     });
   }

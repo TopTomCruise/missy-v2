@@ -50,6 +50,10 @@ message TodoCard {
   bool accepts_input = 9; // 「其他」原地長成輸入框（D5O）
   repeated string quick_replies = 10; // 例：「這週五前」「下週一前」
   int64 revision = 11;
+  // 產生草稿時由模型順便寫的短主題，給提醒的通知用；模型應避免人名、公司名、金額，程式不保證。
+  // 模型沒給就留空，手機顯示「有一件待辦今天到期」；不得因此丟掉整張待辦。
+  // 手機設定隱藏敏感通知時，鎖定畫面只顯示通用句，解鎖後才顯示短主題。
+  string reminder_title = 12;
 }
 
 enum TodoActionKind {
@@ -58,11 +62,13 @@ enum TodoActionKind {
   TODO_ACTION_KIND_SNOOZE = 2; // 左滑／稍後
   TODO_ACTION_KIND_REMOVE = 3; // 移除；4 秒復原內按了復原就整筆不送
   TODO_ACTION_KIND_REPLY = 4; // 快捷回覆或「其他」，Missy 改回期限（D5Q）
+  TODO_ACTION_KIND_COMPLETE = 5; // 完成；雲端狀態 DONE，不寫 Suppression
 }
 
 message TodoAction {
   MutationRef mutation = 1; // entity_id 是 todo_id
   TodoActionKind kind = 2;
+  // SNOOZE 對已加入（ADDED）的待辦只設喚回時間、狀態維持 ADDED；對還沒決定的才轉 SNOOZED。
   google.protobuf.Timestamp snooze_until = 3;
   string reply_text = 4; // REPLY 才用；送出後不進 4 秒佇列（D5O）
   SuppressionReason removal_reason = 5; // 選填；只有 REMOVE 用

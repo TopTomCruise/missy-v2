@@ -1,3 +1,4 @@
+import { env, runInDurableObject } from "cloudflare:test";
 import { describe, expect, it } from "vitest";
 import { SummarizeFailure } from "../../contract/gen/ts/missy/v2/summarization_pb.js";
 import { createFakeProviders } from "../src/providers/index";
@@ -13,6 +14,7 @@ import {
   letterOfChannel,
   makeApp,
   pendingByKey,
+  resetGlobalUsage,
   tokenFor,
   uniqueWorkspace,
   type DraftJson,
@@ -365,21 +367,22 @@ describe("變更：版本鎖與冪等", () => {
     expect(added.body.status).toBe("RECEIPT_STATUS_APPLIED");
     expect((await getDraft(app, token, draft.draftId)).todos[0]?.state).toBe("TODO_STATE_ADDED");
 
-    const snoozed = await call<ReceiptJson>(app, "POST", `/v1/todos/${todo.todoId}/actions`, {
+    const snoozed = await call<ReceiptJson>(app, "POST", `/v1/todos/${draft.todos[1]?.todoId}/actions`, {
       token,
       json: {
-        mutation: mutation(todo.todoId, workspace, "cm_todo_snooze", "2"),
+        mutation: mutation(draft.todos[1]?.todoId ?? "", workspace, "cm_todo_snooze", "1"),
         kind: "TODO_ACTION_KIND_SNOOZE",
         snooze_until: "2026-12-15T01:00:00Z",
       },
     });
     expect(snoozed.body.status).toBe("RECEIPT_STATUS_APPLIED");
-    expect((await getDraft(app, token, draft.draftId)).todos[0]?.state).toBe("TODO_STATE_SNOOZED");
+    // 還沒決定的待辦按稍後：照舊轉 SNOOZED。
+    expect((await getDraft(app, token, draft.draftId)).todos[1]?.state).toBe("TODO_STATE_SNOOZED");
 
     const removed = await call<ReceiptJson>(app, "POST", `/v1/todos/${todo.todoId}/actions`, {
       token,
       json: {
-        mutation: mutation(todo.todoId, workspace, "cm_todo_remove", "3"),
+        mutation: mutation(todo.todoId, workspace, "cm_todo_remove", "2"),
         kind: "TODO_ACTION_KIND_REMOVE",
         removal_reason: "SUPPRESSION_REASON_TOO_EARLY",
       },
@@ -390,7 +393,7 @@ describe("變更：版本鎖與冪等", () => {
     const reply = await call<ReceiptJson>(app, "POST", `/v1/todos/${todo.todoId}/actions`, {
       token,
       json: {
-        mutation: mutation(todo.todoId, workspace, "cm_todo_reply", "4"),
+        mutation: mutation(todo.todoId, workspace, "cm_todo_reply", "3"),
         kind: "TODO_ACTION_KIND_REPLY",
         reply_text: "2026-12-14",
         replied_at: "2026-12-11T10:00:00Z",
@@ -408,6 +411,113 @@ describe("變更：版本鎖與冪等", () => {
       source: "TODO_DUE_SOURCE_AGENT_FROM_USER_REPLY",
       dueDate: "2026-12-14",
     });
+  });
+
+  it("未決待辦的稍後過期後再改期，仍要看得見（不能留下沒有喚回時間的 SNOOZED）", async () => {
+    const workspace = uniqueWorkspace();
+    const token = await tokenFor(workspace);
+    const app = makeApp();
+    const draft = await createDraft(app, token, RECORDING);
+    const todo = draft.todos[1];
+    if (!todo) throw new Error("草稿沒有第二張待辦");
+    const url = `/v1/todos/${todo.todoId}/actions`;
+
+    const snoozed = await call<ReceiptJson>(app, "POST", url, {
+      token,
+      json: {
+        mutation: mutation(todo.todoId, workspace, "cm_undecided_snooze", todo.revision),
+        kind: "TODO_ACTION_KIND_SNOOZE",
+        snooze_until: "2026-01-01T01:00:00Z",
+      },
+    });
+    expect(snoozed.body.status).toBe("RECEIPT_STATUS_APPLIED");
+
+    const replied = await call<ReceiptJson>(app, "POST", url, {
+      token,
+      json: {
+        mutation: mutation(todo.todoId, workspace, "cm_undecided_reply", snoozed.body.revision),
+        kind: "TODO_ACTION_KIND_REPLY",
+        reply_text: "2026-12-19",
+        replied_at: "2026-12-11T10:00:00Z",
+        timezone: "Asia/Taipei",
+      },
+    });
+    expect(replied.body.status).toBe("RECEIPT_STATUS_APPLIED");
+
+    const after = (await getDraft(app, token, draft.draftId)).todos.find((x) => x.todoId === todo.todoId);
+    expect(after?.due?.dueDate).toBe("2026-12-19");
+    // 保留原本的喚回時間（或回到 SUGGESTED），不能是「SNOOZED 但沒有時間」而永久消失。
+    expect([after?.state, after?.snoozedUntil ?? "missing"]).not.toEqual(["TODO_STATE_SNOOZED", "missing"]);
+  });
+
+  it("稍後轉 SNOOZED；完成是 DONE、不寫 Suppression、重送回同一張回執", async () => {
+    const workspace = uniqueWorkspace();
+    const token = await tokenFor(workspace);
+    const app = makeApp();
+    const draft = await createDraft(app, token, RECORDING);
+    const todo = draft.todos[0];
+    if (!todo) throw new Error("草稿沒有待辦");
+    const url = `/v1/todos/${todo.todoId}/actions`;
+
+    const added = await call<ReceiptJson>(app, "POST", url, {
+      token,
+      json: { mutation: mutation(todo.todoId, workspace, "cm_added_add", todo.revision), kind: "TODO_ACTION_KIND_ADD" },
+    });
+    expect(added.body.status).toBe("RECEIPT_STATUS_APPLIED");
+
+    // 稍後就是 SNOOZED，帶真實喚回時間。
+    const snoozed = await call<ReceiptJson>(app, "POST", url, {
+      token,
+      json: {
+        mutation: mutation(todo.todoId, workspace, "cm_added_snooze", "2"),
+        kind: "TODO_ACTION_KIND_SNOOZE",
+        snooze_until: "2099-12-15T01:00:00Z",
+      },
+    });
+    expect(snoozed.body.status).toBe("RECEIPT_STATUS_APPLIED");
+    const afterSnooze = (await getDraft(app, token, draft.draftId)).todos[0];
+    expect(afterSnooze?.state).toBe("TODO_STATE_SNOOZED");
+    expect(afterSnooze?.snoozedUntil).toBeDefined();
+
+    // 過期的稍後仍由手機端可見性規則接手，雲端不把時間吃掉。
+    const expired = await call<ReceiptJson>(app, "POST", url, {
+      token,
+      json: {
+        mutation: mutation(todo.todoId, workspace, "cm_added_snooze_expired", "3"),
+        kind: "TODO_ACTION_KIND_SNOOZE",
+        snooze_until: "2020-01-01T00:00:00Z",
+      },
+    });
+    expect(expired.body.status).toBe("RECEIPT_STATUS_APPLIED");
+    const afterExpired = (await getDraft(app, token, draft.draftId)).todos[0];
+    expect(afterExpired?.state).toBe("TODO_STATE_SNOOZED");
+    expect(afterExpired?.snoozedUntil).toBeDefined();
+
+    const completeBody = {
+      mutation: mutation(todo.todoId, workspace, "cm_added_complete", "4"),
+      kind: "TODO_ACTION_KIND_COMPLETE",
+    };
+    const completed = await call<ReceiptJson>(app, "POST", url, { token, json: completeBody });
+    expect(completed.body.status).toBe("RECEIPT_STATUS_APPLIED");
+    expect((await getDraft(app, token, draft.draftId)).todos[0]?.state).toBe("TODO_STATE_DONE");
+
+    const replay = await call<ReceiptJson>(app, "POST", url, { token, json: completeBody });
+    expect(replay.body).toEqual(completed.body);
+
+    const stale = await call<ReceiptJson>(app, "POST", url, {
+      token,
+      json: { mutation: mutation(todo.todoId, workspace, "cm_added_complete_stale", "4"), kind: "TODO_ACTION_KIND_COMPLETE" },
+    });
+    expect(stale.body.status).toBe("RECEIPT_STATUS_CONFLICT");
+
+    const stub = env.WORKSPACE.get(env.WORKSPACE.idFromName(workspace));
+    const suppressed = await runInDurableObject(stub, (_instance, state) => {
+      const row = state.storage.sql
+        .exec("SELECT COUNT(*) AS count FROM suppression WHERE question_key = ?", `projection:todo:${todo.todoId}`)
+        .one() as { count: number };
+      return row.count;
+    });
+    expect(suppressed).toBe(0);
   });
 });
 
@@ -474,6 +584,40 @@ describe("待辦回覆（D5Q）：模型讀懂人話、重放不花額度", () =
     expect(after?.due?.dueDate).toBe("2026-12-14");
   });
 
+  it("已加入的待辦改期限：狀態不動，固定日期也能改", async () => {
+    const { app, token, workspace, draft, todo } = await setup({ due: { dueDate: "2026-12-23" } });
+    const added = await call<ReceiptJson>(app, "POST", `/v1/todos/${todo.todoId}/actions`, {
+      token,
+      json: { mutation: mutation(todo.todoId, workspace, "cm_reply_added_add", todo.revision), kind: "TODO_ACTION_KIND_ADD" },
+    });
+    expect(added.body.status).toBe("RECEIPT_STATUS_APPLIED");
+
+    const snoozed = await call<ReceiptJson>(app, "POST", `/v1/todos/${todo.todoId}/actions`, {
+      token,
+      json: {
+        mutation: mutation(todo.todoId, workspace, "cm_reply_added_snooze", "2"),
+        kind: "TODO_ACTION_KIND_SNOOZE",
+        snooze_until: "2099-12-15T01:00:00Z",
+      },
+    });
+    expect(snoozed.body.status).toBe("RECEIPT_STATUS_APPLIED");
+
+    const reply = await call<ReceiptJson>(app, "POST", `/v1/todos/${todo.todoId}/actions`, {
+      token,
+      json: replyBody(todo.todoId, workspace, "cm_reply_added", "3", { reply_text: "改到 12/23" }),
+    });
+    expect(reply.body.status).toBe("RECEIPT_STATUS_APPLIED");
+    const after = (await getDraft(app, token, draft.draftId)).todos[0];
+    expect(after?.state).toBe("TODO_STATE_SNOOZED");
+    // 改期限不動 state，也不清掉喚回時間；手機端可見性規則知道它還在等。
+    expect(after?.snoozedUntil).toBeDefined();
+    expect(after?.due).toMatchObject({
+      state: "TODO_DUE_STATE_FIXED",
+      source: "TODO_DUE_SOURCE_AGENT_FROM_USER_REPLY",
+      dueDate: "2026-12-23",
+    });
+  });
+
   it("呼叫模型期間版本被推進：回衝突、不改期限", async () => {
     let release = (): void => undefined;
     const gate = new Promise<void>((resolve) => {
@@ -536,6 +680,8 @@ describe("待辦回覆（D5Q）：模型讀懂人話、重放不花額度", () =
   });
 
   it("以按下的時間與裝置時區算期限；缺欄位時用收到時間與 Asia/Taipei", async () => {
+    // 這個測試會建第二份草稿；全域用量跨測試累計，先歸零才不會被前面的測試擠爆配額。
+    await resetGlobalUsage();
     const seen: ReplySeen[] = [];
     const { app, token, workspace, todo } = await setup({ seen });
     const repliedAt = "2026-12-11T10:00:00Z";

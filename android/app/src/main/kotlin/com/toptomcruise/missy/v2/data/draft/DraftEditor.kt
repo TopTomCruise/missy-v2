@@ -116,7 +116,10 @@ class DraftEditor(
     ): String? {
         if (kind == TodoActionKind.TODO_ACTION_KIND_SNOOZE) requireNotNull(snoozeUntilMs) { "稍後需要真實的喚回時間" }
         val defer = when (kind) {
-            TodoActionKind.TODO_ACTION_KIND_REMOVE, TodoActionKind.TODO_ACTION_KIND_SNOOZE -> UndoWindow.WINDOW_MS
+            TodoActionKind.TODO_ACTION_KIND_REMOVE,
+            TodoActionKind.TODO_ACTION_KIND_SNOOZE,
+            TodoActionKind.TODO_ACTION_KIND_COMPLETE,
+            -> UndoWindow.WINDOW_MS
             else -> 0
         }
         val id = vault.transactionResult {
@@ -290,7 +293,8 @@ class DraftEditor(
             return@transactionResult false
         }
         val remaining = rows.filter { it.clientMutationId != clientMutationId }
-        if (row.kind != MutationKind.PENDING_ANSWER) restorePreimage(row)
+        // 待辦直接從剩下的佇列重算：先寫回 preimage 會短暫變成 SUGGESTED，把提醒資格刪掉。
+        if (row.kind != MutationKind.PENDING_ANSWER && row.kind != MutationKind.TODO_ACTION) restorePreimage(row)
         if (row.kind == MutationKind.SUGGESTION_DECISION) {
             vault.suggestion(row.entityId)?.let {
                 vault.saveSuggestion(it.toBuilder().setState(SuggestionState.SUGGESTION_STATE_PENDING).build())
@@ -302,7 +306,7 @@ class DraftEditor(
         releaseWaitingAfterUndo(row)
         vault.deleteMutation(clientMutationId)
         when (row.kind) {
-            MutationKind.TODO_ACTION -> recomputeTodo(row.entityId)
+            MutationKind.TODO_ACTION -> if (remaining.isEmpty()) restorePreimage(row) else recomputeTodo(row.entityId)
             MutationKind.LETTER_EDIT, MutationKind.LETTER_ATTACHMENT -> recomputeLetter(row.entityId)
             MutationKind.SUGGESTION_DECISION -> vault.suggestion(row.entityId)?.let { recomputeLetter(it.letterId) }
             MutationKind.PENDING_ANSWER -> {
@@ -379,6 +383,8 @@ class DraftEditor(
         val server = try {
             api.getDraft(draftId)
         } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            // Worker 被取消（App 被關掉）：佇列那一列還在，但先把記號落地，重開才會主動補。
+            markRefreshNeeded(draftId)
             throw cancelled
         } catch (_: Exception) {
             markRefreshNeeded(draftId)
@@ -430,6 +436,15 @@ class DraftEditor(
         } catch (_: Exception) {
             false
         }
+    }
+
+    /** 自己重試所有補拉失敗的草稿；回 false 代表還有沒補成功的，Worker 要退避再試。 */
+    suspend fun refreshPendingDrafts(): Boolean {
+        var all = true
+        for (draftId in vault.pendingRefreshDraftIds()) {
+            if (!refreshIfNeeded(draftId)) all = false
+        }
+        return all
     }
 
     /**
@@ -570,6 +585,7 @@ class DraftEditor(
         val draftId = draftIdOf(oldest) ?: return@transactionResult null
         markRefreshNeeded(draftId)
         restorePreimage(oldest)
+        if (oldest.kind == MutationKind.TODO_ACTION) vault.forgetPassedReminder(oldest.entityId)
         for (other in rows) {
             if (other.kind == MutationKind.SUGGESTION_DECISION) {
                 vault.suggestion(other.entityId)?.let {
@@ -697,6 +713,10 @@ class DraftEditor(
             TodoActionKind.TODO_ACTION_KIND_REMOVE -> source.toBuilder()
                 .setState(TodoState.TODO_STATE_DISMISSED)
                 .build()
+            TodoActionKind.TODO_ACTION_KIND_COMPLETE -> source.toBuilder()
+                .setState(TodoState.TODO_STATE_DONE)
+                .clearSnoozedUntil()
+                .build()
             // REPLY 的期限只有雲端讀懂後才算：本機畫面不動，補拉後由已確認內容帶進來。
             else -> source
         }
@@ -776,9 +796,10 @@ class DraftEditor(
      * 只有停住（被拒）的實體可以把雲端內容換成新的已確認版本，後面照順序重算畫面。
      */
     suspend fun refresh(draftId: String) {
-        val server = api.getDraft(draftId)
-        // 先留記號：交易若回滾，記號不會跟著消失；成功才跟新內容同一個交易清。
+        // 先記下「這一刻之後的卡要以雲端為準」：GET 途中被殺或斷網，下次仍會重補。
         markRefreshNeeded(draftId)
+        val server = api.getDraft(draftId)
+        // 記號跟新內容在同一個交易清；GET 前先留，途中被殺或斷網才會再補。
         vault.saveDraftPrepared { mergeFromServer(draftId, server) }
     }
 

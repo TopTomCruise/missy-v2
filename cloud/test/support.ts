@@ -133,8 +133,10 @@ export interface TodoJson {
   state: string;
   revision: string;
   due?: { state: string; source?: string; dueDate?: string; dueAt?: string };
+  snoozedUntil?: string;
   quickReplies: string[];
   acceptsInput: boolean;
+  reminderTitle?: string;
 }
 
 export interface LetterJson {

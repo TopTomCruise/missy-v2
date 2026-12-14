@@ -571,7 +571,7 @@ class MutationQueueOraclePropertyTest {
      */
     @Property(tries = 40)
     fun `三種卡片交錯時，清空後等於雲端，沒有別處改動就不停住`(
-        @ForAll @Size(min = 1, max = 30) ops: List<@IntRange(min = 0, max = 14) Int>,
+        @ForAll @Size(min = 1, max = 30) ops: List<@IntRange(min = 0, max = 15) Int>,
     ) = runBlocking {
         val clock = HookClock()
         val vault: Vault = testVault(clock)
@@ -702,6 +702,7 @@ class MutationQueueOraclePropertyTest {
                         )
                     }
                 }
+                15 -> editor.todoAction(TODO_ID, TodoActionKind.TODO_ACTION_KIND_COMPLETE)
                 14 -> {
                     // 雲端這次漏給一張卡：這份草稿還有修改時，卡與記號都要留著，重試/放棄才找得到。
                     val victim = vault.mutations().lastOrNull()?.let { vault.syncEntityId(it) }
@@ -1044,6 +1045,10 @@ class MutationQueueOraclePropertyTest {
                     todoState = TodoState.TODO_STATE_ADDED
                     todoSnoozedUntil = null
                 }
+                TodoActionKind.TODO_ACTION_KIND_COMPLETE -> {
+                    todoState = TodoState.TODO_STATE_DONE
+                    todoSnoozedUntil = null
+                }
                 TodoActionKind.TODO_ACTION_KIND_REPLY -> {
                     // 期限由雲端照回覆改；手機收到回執後補拉才看到，跟真的雲端一樣。
                     todoDueState = TodoDueState.TODO_DUE_STATE_FIXED
@@ -1051,7 +1056,9 @@ class MutationQueueOraclePropertyTest {
                     todoDueDate = "2026-12-19"
                     todoSnoozedUntil = null
                 }
-                else -> error("這個屬性測試不送其他待辦動作：${action.kind}")
+                TodoActionKind.TODO_ACTION_KIND_UNSPECIFIED,
+                TodoActionKind.UNRECOGNIZED,
+                -> error("這個屬性測試不送其他待辦動作：${action.kind}")
             }
             todoRevision += 1
             return applied(mutation, todoRevision)

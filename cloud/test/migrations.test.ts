@@ -9,7 +9,7 @@ import { uniqueWorkspace } from "./support";
  * 先把表全刪、回到 v1 的形狀，塞一列舊資料，再跑最新遷移確認資料升級而不是被重建。
  */
 describe("WorkspaceDO 結構遷移", () => {
-  it("v1 → 最新版會補上 ownership_json 與記住的詞表，並保留舊資料", async () => {
+  it("v1 → 最新版會補上 ownership_json、confirmable、reminder_title 與記住的詞表，並保留舊資料", async () => {
     const workspace = uniqueWorkspace();
     const stub = env.WORKSPACE.get(env.WORKSPACE.idFromName(workspace));
 
@@ -36,6 +36,26 @@ describe("WorkspaceDO 結構遷移", () => {
         "[]",
         "[]",
       );
+      // v1 的 todo 沒有 reminder_title、pending 沒有 confirmable；升級後都要有安全的預設值。
+      sql.exec(
+        `INSERT INTO todo (todo_id, draft_id, text, due_state, due_at, due_date, due_source, state, snoozed_until,
+                           accepts_input, quick_replies_json, source_ref_json, removal_reason, revision)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        "todo_old",
+        "draft_old",
+        "舊待辦",
+        2,
+        null,
+        "2026-12-14",
+        1,
+        2,
+        null,
+        1,
+        "[]",
+        null,
+        null,
+        1,
+      );
       sql.exec(
         `INSERT INTO pending (pending_id, draft_id, question_key, reason, status, brand_fact_id, nearest_source_ref_json, revision)
          VALUES (?, ?, ?, ?, ?, NULL, NULL, ?)`,
@@ -53,13 +73,18 @@ describe("WorkspaceDO 結構遷移", () => {
         revision: number;
         ownership_json: string;
       };
+      const todo = sql.exec("SELECT text, state, reminder_title FROM todo WHERE todo_id = ?", "todo_old").one() as {
+        text: string;
+        state: number;
+        reminder_title: string;
+      };
       const pendingRow = sql
         .exec("SELECT reason, revision, confirmable FROM pending WHERE pending_id = ?", "pending_old")
         .one() as { reason: string; revision: number; confirmable: number };
       const cleanupTable = sql.exec("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'pending_cleanup'").toArray();
       // 「記住的詞」只存在手機：雲端不該有這張表。
       const termTable = sql.exec("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'remembered_term'").toArray();
-      return { atV1, atLatest, row, pendingRow, cleanupTable, termTable };
+      return { atV1, atLatest, row, todo, pendingRow, cleanupTable, termTable };
     });
 
     expect(result.atV1).toBe(1);
@@ -67,13 +92,59 @@ describe("WorkspaceDO 結構遷移", () => {
     expect(result.row.subject).toBe("舊版主旨");
     expect(result.row.revision).toBe(3);
     expect(result.row.ownership_json).toBe("[]");
+    expect(result.todo).toEqual({ text: "舊待辦", state: 2, reminder_title: "" });
     expect(result.pendingRow.reason).toBe("舊版的待查");
     expect(result.pendingRow.revision).toBe(1);
     // 舊草稿沒有語意旗標：一律不可確認，只能補答。
     expect(result.pendingRow.confirmable).toBe(0);
     expect(result.cleanupTable.length).toBe(1);
     expect(result.termTable.length).toBe(0);
-    expect(migrationVersions()).toEqual([1, 2, 3, 4]);
+    expect(migrationVersions()).toEqual([1, 2, 3, 4, 5]);
+  });
+
+  it("v4 → v5 只補 todo.reminder_title，既有待辦與版本原封不動", async () => {
+    const workspace = uniqueWorkspace();
+    const stub = env.WORKSPACE.get(env.WORKSPACE.idFromName(workspace));
+
+    const result = await runInDurableObject(stub, (_instance, state) => {
+      const sql = state.storage.sql as unknown as SqlExecutor;
+      const tables = sql.exec("SELECT name FROM sqlite_master WHERE type = 'table'").toArray() as { name: string }[];
+      for (const table of tables) sql.exec(`DROP TABLE "${table.name}"`);
+
+      const atV4 = migrate(sql, 4);
+      sql.exec(
+        `INSERT INTO todo (todo_id, draft_id, text, due_state, due_at, due_date, due_source, state, snoozed_until,
+                           accepts_input, quick_replies_json, source_ref_json, removal_reason, revision)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        "todo_v4",
+        "draft_v4",
+        "v4 的待辦",
+        2,
+        null,
+        "2026-12-14",
+        1,
+        2,
+        null,
+        1,
+        "[]",
+        null,
+        null,
+        7,
+      );
+
+      const atLatest = migrate(sql);
+      const todo = sql.exec("SELECT text, state, revision, reminder_title FROM todo WHERE todo_id = ?", "todo_v4").one() as {
+        text: string;
+        state: number;
+        revision: number;
+        reminder_title: string;
+      };
+      return { atV4, atLatest, todo };
+    });
+
+    expect(result.atV4).toBe(4);
+    expect(result.atLatest).toBe(SCHEMA_VERSION);
+    expect(result.todo).toEqual({ text: "v4 的待辦", state: 2, revision: 7, reminder_title: "" });
   });
 
   it("重跑遷移是冪等的（不會重複建表或掉版本）", async () => {

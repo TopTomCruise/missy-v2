@@ -35,10 +35,13 @@ class TodoSnoozeTest {
     }
 
     @Test
-    fun `沒有喚回時間的稍後不會自己回來`() {
+    fun `沒有喚回時間的稍後要回到待辦，不能永久消失`() {
+        // 舊版雲端改期曾把 SNOOZED 的喚回時間清掉；這種卡不能永遠隱形。
         val broken = todo("broken", TodoState.TODO_STATE_SNOOZED, null)
-        assertEquals(emptyList<String>(), TodoSnooze.visible(listOf(broken), now).map { it.todoId })
-        assertEquals(0, TodoSnooze.openCount(listOf(broken), now))
+        val visible = TodoSnooze.visible(listOf(broken), now)
+        assertEquals(listOf("broken"), visible.map { it.todoId })
+        assertEquals(TodoState.TODO_STATE_SUGGESTED, visible.single().state)
+        assertEquals(1, TodoSnooze.openCount(listOf(broken), now))
     }
 
     @Test
