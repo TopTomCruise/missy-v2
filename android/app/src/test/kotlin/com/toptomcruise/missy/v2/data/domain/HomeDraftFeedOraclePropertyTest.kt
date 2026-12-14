@@ -280,11 +280,9 @@ class HomeDraftFeedOraclePropertyTest {
                 val draft = reference.drafts.firstOrNull {
                     it.pendingOpen > 0 && it.draftId !in reference.broken
                 } ?: arriveDraft()
+                val card = vault.pendingCard("q_${draft.draftId}")!!
                 vault.updatePending(
-                    pendingId = "q_${draft.draftId}",
-                    status = PendingStatus.PENDING_STATUS_ANSWERED,
-                    revision = 2,
-                    localAnswer = "你補的",
+                    card.withStatus(PendingStatus.PENDING_STATUS_ANSWERED).withRevision(2).withAnswer("你補的"),
                 )
                 draft.pendingOpen = 0
                 true

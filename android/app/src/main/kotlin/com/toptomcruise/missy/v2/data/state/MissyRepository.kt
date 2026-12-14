@@ -341,8 +341,11 @@ class MissyRepository(
     /** 4 秒內按復原：整筆不送；超過就回 false，畫面只要重畫即可。 */
     fun undo(clientMutationId: String): Boolean = editor.undo(clientMutationId)
 
-    /** B：被拒絕的變更用新內容再送一次（新的 id、最新版本）；不自動呼叫。 */
-    fun retryRejected(clientMutationId: String): String? = editor.retry(clientMutationId)
+    /** B：被拒絕的變更先補拉已確認內容，再換新 id 重送；補拉失敗就維持停住。 */
+    fun retryRejected(clientMutationId: String): String? {
+        scope.launch(Dispatchers.IO) { editor.retry(clientMutationId) }
+        return null
+    }
 
     /** B：放弃被拒絕的變更，回到雲端版本；回 false 代表那一筆已不在佇列。 */
     fun discardRejected(clientMutationId: String): Boolean {

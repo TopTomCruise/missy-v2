@@ -195,10 +195,10 @@ class MissyHomeStackTest {
         seedDraft(recordingId = "rec_stopped", draftId = "draft_stopped")
         vault.markDraftRead("draft_stopped", java.time.Instant.ofEpochMilli(clock.nowMs()).toString())
         vault.updatePending(
-            pendingId = "q_draft_stopped",
-            status = PendingStatus.PENDING_STATUS_ANSWERED,
-            revision = 2,
-            localAnswer = "答了",
+            vault.pendingCard("q_draft_stopped")!!
+                .withStatus(PendingStatus.PENDING_STATUS_ANSWERED)
+                .withRevision(2)
+                .withAnswer("答了"),
         )
         val todo = vault.todo("t_draft_stopped") ?: error("缺少待辦")
         vault.saveTodo(todo.toBuilder().setState(TodoState.TODO_STATE_DISMISSED).build())
@@ -233,10 +233,10 @@ class MissyHomeStackTest {
         seedDraft(recordingId = "rec_todo", draftId = "draft_todo")
         vault.markDraftRead("draft_todo", java.time.Instant.ofEpochMilli(clock.nowMs()).toString())
         vault.updatePending(
-            pendingId = "q_draft_todo",
-            status = PendingStatus.PENDING_STATUS_ANSWERED,
-            revision = 2,
-            localAnswer = "你補的",
+            vault.pendingCard("q_draft_todo")!!
+                .withStatus(PendingStatus.PENDING_STATUS_ANSWERED)
+                .withRevision(2)
+                .withAnswer("你補的"),
         )
         val wakeAt = clock.nowMs() + 30 * 60_000
         val todo = vault.todo("t_draft_todo") ?: error("缺少待辦")
@@ -458,7 +458,7 @@ class MissyHomeStackTest {
     @Test
     fun todoWakesDuringOpenDetailUpdatesDetailAndHomeTogether() {
         seedDraft("r", "a")
-        vault.updatePending("q_a", PendingStatus.PENDING_STATUS_ANSWERED, 2, "ok")
+        vault.updatePending(vault.pendingCard("q_a")!!.withStatus(PendingStatus.PENDING_STATUS_ANSWERED).withRevision(2).withAnswer("ok"))
         val wake = clock.nowMs() + 60_000
         vault.saveTodo(
             vault.todo("t_a")!!.toBuilder()

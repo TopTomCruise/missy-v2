@@ -678,16 +678,43 @@ class T1JourneyTest {
         // 版本衝突算停住：輸入框先收起，只能重試或放棄，避免又排一筆送不出去的回覆。
         compose.onAllNodes(hasSetTextAction()).assertCountEquals(0)
 
+        // 停住時資料層再排一筆新回覆，不會越過停住的那一筆偷跑出去。
+        journey.editor.todoAction(
+            third.todoId,
+            com.toptomcruise.missy.v2.TodoActionKind.TODO_ACTION_KIND_REPLY,
+            replyText = "下週三前",
+        )
+        journey.flushMutations()
+        compose.waitForIdle()
+        assertEquals("今天寄出", journey.sentTodoReplies().last().replyText)
+        assertEquals(1, journey.sentTodoReplies().count { it.replyText == "今天寄出" })
+
+        // 重開 App 後仍停住，輸入框仍收起。
         rebuildTo(DraftTab.Todo)
         waitForText("這裡在別處改過")
         compose.onAllNodes(hasSetTextAction()).assertCountEquals(0)
 
+        // 放棄停住的舊回覆，卡片回到最新；之後才能重新回覆新日期。
         compose.onNode(hasText("放棄修改") and hasClickAction()).performScrollTo().performClick()
         compose.waitForIdle()
         compose.waitUntil(10_000) {
             compose.onAllNodes(hasText("再送一次") and hasClickAction()).fetchSemanticsNodes().isEmpty()
         }
         compose.onAllNodes(hasText("再送一次") and hasClickAction()).assertCountEquals(0)
+        journey.api.conflictEveryThing = false
+        journey.flushMutations()
+        compose.waitForIdle()
+
+        journey.editor.todoAction(
+            third.todoId,
+            com.toptomcruise.missy.v2.TodoActionKind.TODO_ACTION_KIND_REPLY,
+            replyText = "下週三前",
+        )
+        journey.flushMutations()
+        compose.waitForIdle()
+
+        assertEquals("下週三前", journey.sentTodoReplies().last().replyText)
+        assertEquals(1, journey.sentTodoReplies().count { it.replyText == "今天寄出" })
     }
 
     @Test
@@ -1361,11 +1388,11 @@ class T1JourneyTest {
         fun markCountedDraftHandled(counted: Draft) {
             vault.markDraftRead(counted.draftId, java.time.Instant.ofEpochMilli(clock.nowMs()).toString())
             counted.pendingList.forEach { pending ->
+                val card = vault.pendingCard(pending.pendingId) ?: return@forEach
                 vault.updatePending(
-                    pendingId = pending.pendingId,
-                    status = PendingStatus.PENDING_STATUS_ANSWERED,
-                    revision = pending.revision + 1,
-                    localAnswer = "ok",
+                    card.withStatus(PendingStatus.PENDING_STATUS_ANSWERED)
+                        .withRevision(card.revision + 1)
+                        .withAnswer("ok"),
                 )
             }
             counted.todosList.forEach { todo ->

@@ -16,6 +16,7 @@ import com.toptomcruise.missy.v2.RememberedTerm
 import com.toptomcruise.missy.v2.TodoCard
 import com.toptomcruise.missy.v2.data.draft.MutationKind
 import com.toptomcruise.missy.v2.data.draft.MutationRejection
+import com.toptomcruise.missy.v2.data.draft.PendingCard
 import com.toptomcruise.missy.v2.data.draft.MutationStatus
 import com.toptomcruise.missy.v2.data.draft.PendingMutation
 import com.toptomcruise.missy.v2.data.draft.toEpochMs
@@ -314,7 +315,7 @@ class Vault(
 
     // ---------------------------------------------------------------- 草稿與其投影
 
-    fun saveDraft(draft: Draft, fetchedAt: Long = clock.nowMs(), localAnswers: Map<String, String> = emptyMap()) {
+    fun saveDraft(draft: Draft, fetchedAt: Long = clock.nowMs(), cards: Map<String, PendingCard> = emptyMap()) {
         q.transaction {
             // 補拉同一份草稿時，雲端 payload 沒有本機的「已看過」；保留較新的本機 read_at。
             val existingReadAt = q.selectDraft(draft.draftId).executeAsOneOrNull()?.read_at
@@ -347,8 +348,10 @@ class Vault(
             q.deleteTodoCardsForDraft(draft.draftId)
             for (todo in draft.todosList) saveTodo(todo)
             q.deletePendingQuestionsForDraft(draft.draftId)
-            // 等待中／被拒絕的答案不能被較舊的回應清掉：呼叫端把要保留的 local_answer 傳進來。
-            for (pending in draft.pendingList) savePending(pending, localAnswer = localAnswers[pending.pendingId] ?: answerFromFact(draft, pending))
+            // 忙碌或較新的本機卡片由呼叫端整張傳進來；其他一律照雲端規則換卡。
+            for (pending in draft.pendingList) {
+                savePending(cards[pending.pendingId] ?: PendingCard(pending, answerFromFact(draft, pending)))
+            }
             for (fact in draft.brandFactsList) saveBrandFact(fact)
         }
     }
@@ -358,12 +361,17 @@ class Vault(
         runCatching { java.time.Instant.parse(it).toEpochMilli() }.getOrNull()
     }
 
-    /** 已送達的補答從雲端事實還原，重新讀取或換手機才不會變成「你確認這句沒問題」；確認的那一句不算他打的字。 */
-    private fun answerFromFact(draft: Draft, pending: PendingQuestion): String {
+    /** 雲端內容換成待查卡只有這一條規則：ANSWERED 才有字，等於可確認原句時是空的。 */
+    fun answerFromFact(draft: Draft, pending: PendingQuestion): String {
         if (pending.status != PendingStatus.PENDING_STATUS_ANSWERED) return ""
         val fact = draft.brandFactsList.firstOrNull { it.pendingId == pending.pendingId }?.text.orEmpty()
         val confirmed = com.toptomcruise.missy.v2.data.domain.ConfirmableStatement.of(draft, pending.pendingId)
         return if (fact == confirmed) "" else fact
+    }
+
+    fun answerFromFact(pending: PendingQuestion): String {
+        val draftId = pendingDraftId(pending.pendingId) ?: return ""
+        return runCatching { answerFromFact(draft(draftId), pending) }.getOrDefault("")
     }
 
     fun draftRow(draftId: String): DraftRow? = q.selectDraft(draftId).executeAsOneOrNull()
@@ -451,7 +459,13 @@ class Vault(
         return com.toptomcruise.missy.v2.data.domain.ConfirmableStatement.of(parseDraft(row.payload_json), pendingId)
     }
 
-    fun savePending(pending: PendingQuestion, localAnswer: String) {
+    fun pendingCard(pendingId: String): PendingCard? {
+        val row = pendingRow(pendingId) ?: return null
+        return PendingCard(parsePending(row.payload_json), row.local_answer)
+    }
+
+    fun savePending(card: PendingCard) {
+        val pending = card.question
         q.insertPendingQuestion(
             pending_id = pending.pendingId,
             draft_id = pending.draftId,
@@ -459,25 +473,20 @@ class Vault(
             question_key = pending.questionKey,
             status = pending.status.name,
             revision = pending.revision,
-            local_answer = localAnswer,
+            local_answer = card.answer,
             payload_json = ProtoJson.write(pending),
         )
     }
 
-    fun updatePending(pendingId: String, status: PendingStatus, revision: Long, localAnswer: String) {
-        val row = q.selectPendingQuestion(pendingId).executeAsOneOrNull() ?: return
+    fun updatePending(card: PendingCard) {
+        val pending = card.question
         // UPDATE 連 payload_json 一起換，不重插一列：待查順序照雲端草稿，不因補答跳到最後。
         q.updatePendingQuestionState(
-            status = status.name,
-            revision = revision,
-            local_answer = localAnswer,
-            payload_json = ProtoJson.write(
-                PendingQuestion.newBuilder().apply { ProtoJson.parseInto(row.payload_json, this) }
-                    .setStatus(status)
-                    .setRevision(revision)
-                    .build(),
-            ),
-            pending_id = pendingId,
+            status = pending.status.name,
+            revision = pending.revision,
+            local_answer = card.answer,
+            payload_json = ProtoJson.write(pending),
+            pending_id = pending.pendingId,
         )
     }
 

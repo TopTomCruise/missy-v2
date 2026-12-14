@@ -137,9 +137,9 @@ class MutationSyncStateTest {
         assertEquals(MutationStatus.REJECTED, vault.mutation(id)!!.status)
         assertEquals(MutationRejection.CODE_CONFLICT, vault.mutation(id)!!.lastError)
         assertEquals("總部財務長核准", vault.pendingRow(PENDING_ID)!!.local_answer)
-        // 回執留著，重送時以伺服器最新版本為基礎。
+        // 回執留著，但版號沒有內容不可以先動；按重試補拉成功後才會變成第 5 版。
         assertEquals(5, vault.receipt(id)!!.revision)
-        assertEquals(5, vault.pendingRow(PENDING_ID)!!.revision)
+        assertEquals(2, vault.pendingRow(PENDING_ID)!!.revision)
         val sync = MutationSync.of(vault.mutations())
         assertEquals(MutationSyncState.REJECTED, sync.state)
         assertEquals(MutationRejection.VERSION_CONFLICT, sync.rejection)
@@ -446,9 +446,9 @@ class MutationSyncStateTest {
     }
 
     @Test
-    fun `補拉失敗不讓回執變失敗，下次開草稿再補`() = runBlocking {
+    fun `回覆成功但補拉斷線，重開後同 id 補拉，期限只生效一次`() = runBlocking {
         var failNextFetch = true
-        // 回執成功、但補拉失敗（斷線）：佇列清掉、本機期限還是舊的，下次開草稿要再補。
+        // 回執成功、但補拉失敗（斷線）：那一列留著，重開後同 id 重送會拿回同一張回執再補拉。
         val broken = object : CloudApi by cloud {
             override suspend fun getDraft(draftId: String): Draft {
                 if (failNextFetch) {
@@ -465,15 +465,29 @@ class MutationSyncStateTest {
             clock = clock,
             onReceipt = { m, r -> editorWithBrokenFetch.applyReceipt(m, r) },
             onRejected = { m, beside -> editorWithBrokenFetch.onMutationRejected(m, beside) },
+            onUnknown = { m -> editorWithBrokenFetch.onUnknown(m) },
         )
-        editor.todoAction(TODO_ID, TodoActionKind.TODO_ACTION_KIND_REPLY, replyText = "這週五前")
+        editorWithBrokenFetch.todoAction(TODO_ID, TodoActionKind.TODO_ACTION_KIND_REPLY, replyText = "這週五前")
         senderWithBrokenFetch.flush()
-        assertTrue(vault.mutations().isEmpty())
+        assertEquals(1, vault.mutations().count { it.status == MutationStatus.PENDING })
         assertEquals("", vault.todo(TODO_ID)!!.due.dueDate)
+        assertEquals(4, cloud.todoRevision)
 
-        assertTrue(editor.refreshIfNeeded(DRAFT_ID))
+        // 重開（同一份 SQLite、新的 editor/sender）後，同 id 重送回同一張回執，補拉成功才刪列。
+        val recoveredEditor = DraftEditor(vault, cloud, clock, {}, timezone = { "Asia/Taipei" }) { "cm_recovered_${counter++}" }
+        val recoveredSender = MutationSender(
+            vault = vault,
+            api = cloud,
+            clock = clock,
+            onReceipt = { m, r -> recoveredEditor.applyReceipt(m, r) },
+            onRejected = { m, beside -> recoveredEditor.onMutationRejected(m, beside) },
+            onUnknown = { m -> recoveredEditor.onUnknown(m) },
+        )
+        recoveredSender.flush()
+        assertTrue(vault.mutations().isEmpty())
         assertEquals("2026-12-14", vault.todo(TODO_ID)!!.due.dueDate)
-        assertFalse(editor.refreshIfNeeded(DRAFT_ID))
+        // 同一個 id 重放回同一張回執：期限只往前一次。
+        assertEquals(4, cloud.todoRevision)
     }
 
     @Test
