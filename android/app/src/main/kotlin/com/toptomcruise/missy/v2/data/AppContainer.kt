@@ -135,22 +135,23 @@ class AppContainer(
 
 }
 
-/** 開既有的檔：壞檔不能被系統刪掉重建成空的（預設的錯誤處理器會刪），那是別人的資料。 */
+/** 開既有的檔：壞檔不刪、不見的檔不重建；升級照 SQLDelight 現成的 callback 走。 */
 private fun openKeepingCorrupt(context: Context, name: String): OpenedDatabase {
-    val driver = AndroidSqliteDriver(
-        schema = MissyDatabase.Schema,
-        context = context,
-        name = name,
-        callback = object : androidx.sqlite.db.SupportSQLiteOpenHelper.Callback(MissyDatabase.Schema.version.toInt()) {
-            // 這個檔本來就該在：不見了就別建（建一個空庫等於蓋掉別人的東西）。
-            override fun onCreate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
-                throw IllegalStateException("資料庫檔不見了，不重建")
-            }
-
-            // 只讀既有的資料：結構沒跟上就讓查詢失敗、跳過這一個；壞檔不刪（損壞的那次呼叫自己會丟錯）。
-            override fun onUpgrade(db: androidx.sqlite.db.SupportSQLiteDatabase, oldVersion: Int, newVersion: Int) = Unit
-            override fun onCorruption(db: androidx.sqlite.db.SupportSQLiteDatabase) = Unit
-        },
-    )
+    val driver = AndroidSqliteDriver(MissyDatabase.Schema, context, name, callback = KeepCorruptFile(MissyDatabase.Schema))
     return OpenedDatabase(MissyDatabase(driver)) { driver.close() }
+}
+
+/**
+ * 只改「壞檔不刪」與「不見的檔不重建」兩件事，建表與升級沿用 SQLDelight 的 callback：
+ * 只寫版本號不升級的話，舊版資料庫會缺表，那個帳號登回來時永遠補不上。
+ */
+private class KeepCorruptFile(schema: app.cash.sqldelight.db.SqlSchema<app.cash.sqldelight.db.QueryResult.Value<Unit>>) :
+    AndroidSqliteDriver.Callback(schema) {
+    // 這個檔本來就該在：不見了就別建（建一個空庫等於蓋掉別人的東西）。
+    override fun onCreate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
+        throw IllegalStateException("資料庫檔不見了，不重建")
+    }
+
+    // 不刪檔：損壞的那次呼叫會自己丟 SQLiteDatabaseCorruptException，呼叫端跳過這一個。
+    override fun onCorruption(db: androidx.sqlite.db.SupportSQLiteDatabase) = Unit
 }
