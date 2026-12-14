@@ -1,6 +1,5 @@
 package com.toptomcruise.missy.v2.ui
 
-import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -55,6 +54,8 @@ import com.toptomcruise.missy.v2.data.upload.ProcessingCoordinator
 import com.toptomcruise.missy.v2.designsystem.MissyBottomSheet
 import com.toptomcruise.missy.v2.designsystem.MissyBorders
 import com.toptomcruise.missy.v2.designsystem.MissyColors
+import com.toptomcruise.missy.v2.designsystem.MissyFoldContainer
+import com.toptomcruise.missy.v2.designsystem.missyImeRoom
 import com.toptomcruise.missy.v2.designsystem.MissyRadii
 import com.toptomcruise.missy.v2.designsystem.MissyShadowSite
 import com.toptomcruise.missy.v2.designsystem.MissySizes
@@ -117,6 +118,7 @@ fun HomeScreen(
             Column(
                 Modifier
                     .fillMaxSize()
+                    .missyImeRoom()
                     .verticalScroll(rememberScrollState())
                     .padding(start = MissySpacing.pageGutter, end = MissySpacing.pageGutter, bottom = 112.dp),
                 verticalArrangement = Arrangement.spacedBy(MissySpacing.x16),
@@ -125,7 +127,7 @@ fun HomeScreen(
                 // 錄音入口固定在最上面：草稿、處理中、斷網都不會把它擠掉。
                 RecordingSlot(ui, actions, onRequestMicrophone, onOpenSettings)
                 if (home.processings.isNotEmpty()) {
-                    HomeSection(title = "正在處理", meta = "不用等")
+                    HomeSection(title = "正在處理")
                     home.processings.forEach { processing ->
                         key(processing.recordingId) {
                             ProcessingHomeCard(processing, home.online, actions)
@@ -137,7 +139,7 @@ fun HomeScreen(
                     drafts.all { it.startedToday } -> "今天的草稿（${drafts.size}）"
                     else -> "待處理的草稿（${drafts.size}）"
                 }
-                HomeSection(title = draftsTitle, meta = if (drafts.isNotEmpty()) "處理完就收掉" else null)
+                HomeSection(title = draftsTitle)
                 receiptsToday.forEach { draft ->
                     key("receipt:${draft.draftId}") { ReceiptRow(draft, actions) }
                 }
@@ -196,7 +198,7 @@ fun HomeScreen(
                             .background(MissyColors.raisedGlass)
                             .padding(MissySpacing.x16),
                     ) {
-                        Meta(if (snoozed.isEmpty()) "今天還沒有草稿。散會後會出現在這裡。" else "草稿都先收起來了。")
+                        Meta(if (snoozed.isEmpty()) "今天還沒有草稿。" else "草稿都先收起來了。")
                     }
                 }
             }
@@ -287,7 +289,6 @@ private fun RecordingSlot(
 private fun LoadingHomeCard() {
     HomeRaisedCard {
         RowText("正在讀取首頁…")
-        Meta("先確認有沒有上一場還沒結束的錄音。")
     }
 }
 
@@ -382,7 +383,6 @@ private fun HomeDraftCard(
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(MissyRadii.hero))
                 .background(MissyColors.raised)
-                .animateContentSize(animationSpec = tween(200))
                 .padding(MissySpacing.draftCardPadding),
             verticalArrangement = Arrangement.spacedBy(MissySpacing.x12),
         ) {
@@ -410,7 +410,7 @@ private fun HomeDraftCard(
                 }
                 T1MoreIcon(onClick = onMore, description = "草稿卡更多動作")
             }
-            if (expanded) {
+            MissyFoldContainer(expanded = expanded) {
                 Column(
                     Modifier
                         .fillMaxWidth()
@@ -590,9 +590,6 @@ private fun NextMeetingCard(ui: T1Ui, home: HomeView, actions: T1Actions, onRequ
             if (home.meetingTitle != null) T1Text(home.meetingStartLabel.orEmpty(), MissyType.label)
         }
         T1Text(home.meetingTitle ?: "隨時可以開始錄音", MissyType.titleCard)
-        if (home.meetingTitle == null) {
-            Meta("不在行事曆上的會議也可以直接錄。")
-        }
         Row(Modifier.fillMaxWidth()) {
             if (!home.signedIn) {
                 LoginAction(ui, actions)
@@ -649,7 +646,6 @@ private fun LoginCard(ui: T1Ui, actions: T1Actions) {
             Meta("Missy")
         }
         T1Text("登入 Missy", MissyType.titleCard)
-        Meta("用 Google 帳號登入，會議會進到你的工作區。")
         LoginAction(ui, actions)
     }
 }
@@ -694,7 +690,7 @@ private fun RecordingHomeCard(home: HomeView, actions: T1Actions) {
                         ),
                     ),
                 )
-                Meta("其他草稿不會受影響，停止後才會開始轉逐字稿。")
+                Meta("已加密存在這支手機。")
             }
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(MissySpacing.x8, Alignment.End)) {
@@ -738,11 +734,11 @@ private fun ProcessingHomeCard(processing: ProcessingView, online: Boolean, acti
     }
     val meta = when {
         empty -> "沒有產生摘要、信稿與待辦"
-        failed -> metaLine(listOf("第 ${processing.failedSegments.first() + 1} 段", "點進來重試或略過"))
+        failed -> "第 ${processing.failedSegments.first() + 1} 段"
         processing.phase == ProcessingPhases.Quota -> "逐字稿已存好，明天 00:00 後會自動整理"
-        processing.phase == ProcessingPhases.Failed -> metaLine(listOf("逐字稿已存好", "點進來再試一次"))
+        processing.phase == ProcessingPhases.Failed -> "逐字稿已存好"
         processing.phase == ProcessingPhases.Drafting -> "逐字稿好了，雲端整理中"
-        processing.phase == ProcessingPhases.Ready -> "點進來打開草稿"
+        processing.phase == ProcessingPhases.Ready -> "草稿好了"
         !online -> "聲音都安全存在手機，連上網路會自動接著轉"
         processing.segmentsTotal <= 0 -> "已存好 ${processing.segmentsSaved} 段"
         else -> {
@@ -779,9 +775,6 @@ private fun ProcessingHomeCard(processing: ProcessingView, online: Boolean, acti
             processing.phase != ProcessingPhases.Drafting &&
             processing.phase != ProcessingPhases.Ready
         if (showProgress) ProcessingProgressBar(processing)
-        if (!failure && !empty && online && processing.phase != ProcessingPhases.Quota) {
-            Meta("可以先離開，好了會出現在這裡。")
-        }
     }
 }
 
@@ -880,11 +873,10 @@ private fun NotificationOverlay(onOpen: () -> Unit) {
                 Column(Modifier.weight(1f)) {
                     T1Text("Missy${NO_BREAK_SPACE}·${NO_BREAK_SPACE}現在", MissyType.micro)
                     T1Text("會後草稿好了", MissyType.titleRow)
-                    Meta("點這裡查看")
                 }
             }
             Spacer(Modifier.height(MissySpacing.x8))
-            SecondaryPillButton("點這裡查看", onClick = onOpen, modifier = Modifier.fillMaxWidth())
+            SecondaryPillButton("看草稿", onClick = onOpen, modifier = Modifier.fillMaxWidth())
         }
     }
 }
@@ -894,7 +886,6 @@ private fun HomeSheets(ui: T1Ui, actions: T1Actions, onRequestMicrophone: () -> 
     val context = androidx.compose.ui.platform.LocalContext.current
     when (ui.sheet?.kind) {
         SheetKind.Consent -> MissyBottomSheet(title = "開始錄音前", onDismissRequest = { actions.dismissSheet() }) {
-            Body("第一次錄音，先說清楚聲音會去哪裡。")
             Column(
                 Modifier
                     .fillMaxWidth()
@@ -915,7 +906,7 @@ private fun HomeSheets(ui: T1Ui, actions: T1Actions, onRequestMicrophone: () -> 
         }
         SheetKind.Storage -> MissyBottomSheet(title = "手機空間不太夠", onDismissRequest = { actions.dismissSheet() }) {
             Body("手機剩下的空間不多，這場可能錄不完。")
-            Meta("空間用完時會自動停止，已錄的部分會保存。")
+            Meta("空間用完會自動停止，已錄的部分會保存。")
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(MissySpacing.x8, Alignment.End)) {
                 SecondaryPillButton("先清出空間", onClick = {
                     actions.dismissSheet()
@@ -938,181 +929,4 @@ private fun ConsentLine(text: String) {
     }
 }
 
-@Composable
-fun PagerScreen(ui: T1Ui, actions: T1Actions) {
-    val draft = ui.draft
-    val items = pagerItems(draft)
-    val index = ui.pagerIndex ?: 0
-    val session = remember(ui.stateId, draft?.draftId) { DraftSession(ui) }
-    var reviewOpen by remember { mutableStateOf(ui.sheet?.kind == SheetKind.Review) }
-    Box(Modifier.fillMaxSize().background(MissyColors.canvas)) {
-        Column(Modifier.fillMaxSize()) {
-            TopBar(
-                title = "逐項處理",
-                recording = false,
-                onBack = actions::closePager,
-            )
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = MissySpacing.pageGutter, vertical = MissySpacing.x8),
-                horizontalArrangement = Arrangement.spacedBy(MissySpacing.x4),
-            ) {
-                repeat(items.size) { i ->
-                    Box(
-                        Modifier
-                            .weight(1f)
-                            .height(4.dp)
-                            .clip(RoundedCornerShape(percent = 50))
-                            .background(if (i <= index) MissyColors.textPrimary else MissyColors.borderStrong),
-                    )
-                }
-            }
-            T1Text(
-                if (index >= items.size) "完成" else "第 ${index + 1}／${items.size}${NO_BREAK_SPACE}件",
-                MissyType.label,
-                modifier = Modifier.fillMaxWidth().padding(horizontal = MissySpacing.pageGutter, vertical = MissySpacing.x8),
-                textAlign = TextAlign.End,
-            )
-            Column(
-                Modifier
-                    .fillMaxSize()
-                    .verticalScroll(rememberScrollState())
-                    .padding(start = MissySpacing.pageGutter, end = MissySpacing.pageGutter, bottom = MissySpacing.x24),
-            ) {
-                when {
-                    index >= items.size -> DonePager(actions)
-                    items[index].kind == PagerKind.Pending -> PendingPagerCard(ui, items[index].id, session, actions)
-                    items[index].kind == PagerKind.Todo -> TodoPagerCard(draft, items[index].id, ui.sync.online, actions)
-                    else -> MailPagerCard(draft, { reviewOpen = true }, ui.sync.online, actions)
-                }
-            }
-        }
-        if (reviewOpen) {
-            val letter = draft?.letters?.firstOrNull { it.channel == com.toptomcruise.missy.v2.LetterChannel.LETTER_CHANNEL_EMAIL }
-            if (letter != null) {
-                ReviewSheet(
-                    letter = letter,
-                    stage = SendStage.Review,
-                    revision = letter.revision,
-                    onDismiss = { reviewOpen = false },
-                    onConfirm = { actions.confirmSend() },
-                )
-            }
-        }
-    }
-}
 
-private data class PagerItem(val kind: PagerKind, val id: String)
-private enum class PagerKind { Pending, Todo, Mail }
-
-private fun pagerItems(draft: DraftView?): List<PagerItem> {
-    if (draft == null) return emptyList()
-    val pending = draft.pending.filter { it.status == com.toptomcruise.missy.v2.PendingStatus.PENDING_STATUS_OPEN }
-        .map { PagerItem(PagerKind.Pending, it.id) }
-    // 與首頁、待辦分頁標題共用同一組件數：停住的全算，其他只算還沒決定的。
-    val openTodos = draft.openTodoIds()
-    val todos = draft.todos.filter { it.id in openTodos }
-        .map { PagerItem(PagerKind.Todo, it.id) }
-    val letters = draft.letters
-        .filter { com.toptomcruise.missy.v2.data.domain.HomeDraftRules.isEmail(it.channel) }
-        .map { PagerItem(PagerKind.Mail, it.id) }
-    return pending + todos + letters
-}
-
-@Composable
-private fun DonePager(actions: T1Actions) {
-    Column(
-        Modifier.fillMaxWidth().padding(top = MissySpacing.x32),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(MissySpacing.x16),
-    ) {
-        MissyMark(64.dp, MissyMood.Done)
-        T1Text("這場都處理好了", MissyType.titleSection)
-        PrimaryPillButton("回首頁", onClick = actions::closePager)
-    }
-}
-
-@Composable
-private fun PendingPagerCard(ui: T1Ui, pendingId: String, session: DraftSession, actions: T1Actions) {
-    val pending = ui.draft?.pending?.firstOrNull { it.id == pendingId } ?: return
-    PagerCardShell {
-        T1Text(pending.label ?: "待查", MissyType.micro)
-        T1Text(pending.sentence, MissyType.titleCard)
-        PendingBlock(pending, pending.sentence, ui, session, actions, "pager")
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(MissySpacing.x8, Alignment.End)) {
-            PrimaryPillButton("下一件", onClick = actions::nextPager)
-        }
-    }
-}
-
-@Composable
-private fun TodoPagerCard(draft: DraftView?, todoId: String, online: Boolean, actions: T1Actions) {
-    val current = draft ?: return
-    val todo = current.todos.firstOrNull { it.id == todoId } ?: return
-    val sync = current.todoSync[todo.id] ?: MutationSyncView.Synced
-    PagerCardShell {
-        T1Text("待辦", MissyType.micro)
-        T1Text(todo.text, MissyType.titleCard)
-        Row(horizontalArrangement = Arrangement.spacedBy(MissySpacing.x8)) {
-            TodoDue(todo, sync)
-            todo.timecode?.let { TimecodeChip(it) {} }
-        }
-        Column(
-            Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(MissyRadii.compactMin))
-                .background(MissyColors.sunken)
-                .padding(MissySpacing.x12),
-        ) { T1Text("「${todo.quote}」", MissyType.body, MissyColors.pen) }
-        MutationSyncBlock(
-            sync,
-            actions,
-            online = online,
-            invalidInputText = "看不出是哪一天，換個說法再送。",
-            activity = stoppedTodoActivity(todo, sync),
-            discardWarning = TODO_DISCARD_WARNING,
-        )
-        if (!sync.stopped) {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(MissySpacing.x8, Alignment.End)) {
-                SecondaryPillButton("跳過這件", onClick = { actions.nextPager() })
-                PrimaryPillButton("加入待辦", onClick = {
-                    if (actions.todo(todo.id, com.toptomcruise.missy.v2.TodoActionKind.TODO_ACTION_KIND_ADD) != null) {
-                        actions.nextPager()
-                    }
-                })
-            }
-        }
-    }
-}
-
-@Composable
-private fun MailPagerCard(draft: DraftView?, onReview: () -> Unit, online: Boolean, actions: T1Actions) {
-    val current = draft ?: return
-    val letter = current.letters.firstOrNull { it.channel == com.toptomcruise.missy.v2.LetterChannel.LETTER_CHANNEL_EMAIL } ?: return
-    PagerCardShell {
-        T1Text("信稿${NO_BREAK_SPACE}·${NO_BREAK_SPACE}Email", MissyType.micro)
-        T1Text(letter.subject, MissyType.titleRow)
-        Body(letter.paragraphs.getOrNull(1)?.text ?: letter.paragraphs.firstOrNull()?.text.orEmpty())
-        letter.attachments.forEach { AttachmentChip(it, removable = false, onRemove = {}) }
-        MutationSyncBlock(current.letterSync[letter.id] ?: MutationSyncView.Synced, actions, online = online)
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(MissySpacing.x8, Alignment.End)) {
-            SecondaryPillButton("跳過這件", onClick = { actions.nextPager() })
-            PrimaryPillButton("核對寄出", onClick = onReview)
-        }
-    }
-}
-
-@Composable
-private fun PagerCardShell(content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit) {
-    val shape = RoundedCornerShape(MissyRadii.hero)
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(shape)
-            .background(MissyColors.raised)
-            .padding(MissySpacing.x20),
-        verticalArrangement = Arrangement.spacedBy(MissySpacing.x12),
-        content = content,
-    )
-}

@@ -63,7 +63,7 @@ fun RecordingScreen(ui: T1Ui, actions: T1Actions) {
                         tint = RecordingColors.textPrimary,
                     )
                 }
-                T1Text("錄音中", MissyType.titleSection, RecordingColors.textPrimary, Modifier.weight(1f))
+                T1Text("這場錄音", MissyType.titleSection, RecordingColors.textPrimary, Modifier.weight(1f))
                 Row(
                     modifier = Modifier
                         .clip(RoundedCornerShape(percent = 50))
@@ -106,13 +106,6 @@ fun RecordingScreen(ui: T1Ui, actions: T1Actions) {
                         MissyMark(64.dp, if (silenced) MissyMood.Fix else MissyMood.Listen)
                     }
                     T1Text(
-                        recording.startedLabel,
-                        MissyType.meta,
-                        RecordingColors.textSecondary,
-                        Modifier.fillMaxWidth(),
-                        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                    )
-                    T1Text(
                         recording.elapsedLabel,
                         MissyType.displayTimer,
                         RecordingColors.textPrimary,
@@ -144,14 +137,6 @@ fun RecordingScreen(ui: T1Ui, actions: T1Actions) {
                                 .background(RecordingColors.record),
                         )
                     }
-                    T1Text(
-                        "結束後 10${com.toptomcruise.missy.v2.designsystem.NO_BREAK_SPACE}分鐘、連續 5${com.toptomcruise.missy.v2.designsystem.NO_BREAK_SPACE}分鐘沒聲音，或滿 3${com.toptomcruise.missy.v2.designsystem.NO_BREAK_SPACE}小時會自動停止" +
-                            com.toptomcruise.missy.v2.designsystem.NO_BREAK_SPACE + "·" + com.toptomcruise.missy.v2.designsystem.NO_BREAK_SPACE +
-                            "螢幕關閉也會繼續錄",
-                        MissyType.meta,
-                        RecordingColors.textSecondary,
-                        Modifier.padding(top = MissySpacing.x8),
-                    )
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -202,7 +187,7 @@ fun RecordingScreen(ui: T1Ui, actions: T1Actions) {
             }
         }
         if (ui.sheet?.kind == SheetKind.StopConfirm) {
-            StopConfirmSheet(recording, ui.sync.online, actions)
+            StopConfirmSheet(recording, actions)
         }
     }
 }
@@ -246,26 +231,13 @@ private fun WaveBars(levels: List<Float>, silenced: Boolean) {
 }
 
 @Composable
-private fun StopConfirmSheet(recording: RecordingView, online: Boolean, actions: T1Actions) {
+private fun StopConfirmSheet(recording: RecordingView, actions: T1Actions) {
     MissyBottomSheet(title = "停止錄音？", onDismissRequest = { actions.dismissSheet() }) {
         T1Text(
             metaLine(listOf("已錄", recording.elapsedLabel, "已加密存到手機", numberWithUnit(recording.segmentsSaved, "段"))),
             MissyType.meta,
             MissyColors.textSecondary,
         )
-        Column(
-            Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(MissyRadii.compactMin))
-                .background(MissyColors.sunken)
-                .padding(MissySpacing.x12),
-            verticalArrangement = Arrangement.spacedBy(MissySpacing.x8),
-        ) {
-            T1Text("停止後 Missy 會接著做", MissyType.label)
-            StopStep("1. 聲音片段加密送去轉逐字稿", if (online) "自動開始" else "等網路", online)
-            StopStep("2. 在手機產出正式逐字稿", "自動開始", true)
-            StopStep("3. 整理摘要、信稿與待辦", if (online) "自動開始" else "等網路", online)
-        }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(MissySpacing.x8, Alignment.End)) {
             SecondaryPillButton("繼續錄音", onClick = { actions.dismissSheet() })
             PrimaryPillButton("停止", onClick = { actions.stopRecording() })

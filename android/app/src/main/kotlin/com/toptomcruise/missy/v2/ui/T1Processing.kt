@@ -32,6 +32,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.unit.dp
 import com.toptomcruise.missy.v2.designsystem.MissyBorders
 import com.toptomcruise.missy.v2.designsystem.MissyColors
+import com.toptomcruise.missy.v2.designsystem.missyImeRoom
 import com.toptomcruise.missy.v2.designsystem.MissyRadii
 import com.toptomcruise.missy.v2.designsystem.MissySpacing
 import com.toptomcruise.missy.v2.designsystem.MissyType
@@ -64,6 +65,7 @@ fun ProcessingScreen(ui: T1Ui, actions: T1Actions) {
             Column(
                 Modifier
                     .fillMaxSize()
+                    .missyImeRoom()
                     .verticalScroll(rememberScrollState())
                     .padding(horizontal = MissySpacing.pageGutter)
                     .padding(bottom = MissySpacing.x24),
@@ -86,7 +88,7 @@ fun ProcessingScreen(ui: T1Ui, actions: T1Actions) {
                     FixCard(
                         title = "第 ${failedSegment + 1} 段" +
                             (range?.let { "（${T1Format.range(it.startMs, it.endMs)}）" } ?: "") + "轉不出來",
-                        body = "已自動重試 2${NO_BREAK_SPACE}次。這段的聲音還在手機裡。",
+                        body = "這段的聲音還在手機裡。",
                         primary = "重試這段",
                         secondary = "略過這段繼續",
                         onPrimary = { actions.retrySegment(processing.recordingId, failedSegment) },
@@ -193,7 +195,7 @@ private fun StepCard(processing: ProcessingView, transcribed: Boolean, emptyTran
             meta = metaLine(
                 listOf(
                     processing.durationLabel ?: numberWithUnit(processing.segmentsSaved, "段"),
-                    numberWithUnit(processing.segmentsTotal, "段") + "（每 10${NO_BREAK_SPACE}分鐘一段）",
+                    numberWithUnit(processing.segmentsTotal, "段"),
                 ),
             ),
             state = StepState.Done,
@@ -243,7 +245,7 @@ private fun StepCard(processing: ProcessingView, transcribed: Boolean, emptyTran
                 processing.phase == ProcessingPhases.Quota -> "明天 00:00 後會自動整理"
                 processing.phase == ProcessingPhases.Drafting -> "雲端整理中，整理完不留逐字稿"
                 processing.phase == ProcessingPhases.Ready -> "已整理好"
-                else -> "轉完自動開始"
+                else -> "等逐字稿"
             },
             state = when {
                 emptyTranscript -> StepState.Wait
@@ -396,3 +398,5 @@ private fun PeekCard(ui: T1Ui, transcribed: Boolean, actions: T1Actions) {
         }
     }
 }
+
+

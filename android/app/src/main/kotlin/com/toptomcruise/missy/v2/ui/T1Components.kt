@@ -9,12 +9,17 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -33,6 +38,10 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -45,6 +54,7 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -57,9 +67,13 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.foundation.text.KeyboardOptions
+import com.toptomcruise.missy.v2.designsystem.LocalMissyImeBottom
 import com.toptomcruise.missy.v2.designsystem.MissyBorders
 import com.toptomcruise.missy.v2.designsystem.MissyColors
 import com.toptomcruise.missy.v2.designsystem.MissyRadii
@@ -210,6 +224,25 @@ fun ScreenColumn(modifier: Modifier = Modifier, content: @Composable () -> Unit)
     Column(modifier.fillMaxWidth().background(MissyColors.canvas)) { content() }
 }
 
+/**
+ * 頁面主內容的共用捲動容器：鍵盤開著時，內容自己留出鍵盤的高度，
+ * 正在打的欄位才捲得到鍵盤上方，而不是被裁掉。頁面不各自算鍵盤高度。
+ */
+@Composable
+fun T1ScrollableContent(
+    modifier: Modifier = Modifier,
+    bottomPadding: androidx.compose.ui.unit.Dp = 0.dp,
+    content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit,
+) {
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(bottom = bottomPadding + LocalMissyImeBottom.current),
+        content = content,
+    )
+}
+
 @Composable
 fun SectionLabel(text: String) {
     T1Text(
@@ -235,43 +268,75 @@ fun T1Input(
     maxLines: Int = 5,
     error: Boolean = false,
     autoFocus: Boolean = false,
+    /** 送出鍵、完成鍵這類「跟這個欄位同一件事」的動作；放在同一列，捲動時一起被看見。 */
+    action: (@Composable () -> Unit)? = null,
 ) {
     val focusRequester = androidx.compose.runtime.remember { androidx.compose.ui.focus.FocusRequester() }
+    val reveal = androidx.compose.runtime.remember { BringIntoViewRequester() }
+    var focused by remember { mutableStateOf(false) }
+    // 頁面由共用骨架往下傳鍵盤高度；面板是另一個視窗，直接讀它自己的 ime inset，兩邊都跟得到。
+    val fromFrame = LocalMissyImeBottom.current
+    val fromWindow = with(androidx.compose.ui.platform.LocalDensity.current) {
+        WindowInsets.ime.getBottom(this).toDp()
+    }
+    val ime = maxOf(fromFrame, fromWindow)
     androidx.compose.runtime.LaunchedEffect(autoFocus) {
         if (autoFocus) focusRequester.requestFocus()
     }
-    BasicTextField(
-        value = value,
-        onValueChange = onValueChange,
-        modifier = modifier
-            .fillMaxWidth()
-            .heightIn(min = minHeight)
-            .clip(RoundedCornerShape(MissyRadii.compactMin))
-            .background(MissyColors.raised)
-            .border(
-                MissyBorders.emphasis,
-                if (error) MissyColors.record else MissyColors.textPrimary,
-                RoundedCornerShape(MissyRadii.compactMin),
-            )
-            .padding(horizontal = MissySpacing.x12, vertical = MissySpacing.x8)
-            .focusRequester(focusRequester),
-        textStyle = MissyType.body.copy(color = MissyColors.textPrimary),
-        cursorBrush = SolidColor(MissyColors.textPrimary),
-        singleLine = singleLine,
-        maxLines = if (singleLine) 1 else maxLines,
-        keyboardOptions = KeyboardOptions(
-            capitalization = KeyboardCapitalization.Sentences,
-            imeAction = if (singleLine) ImeAction.Done else ImeAction.Default,
-        ),
-        decorationBox = { inner ->
-            Box {
-                if (value.isEmpty() && placeholder.isNotEmpty()) {
-                    Text(placeholder, style = MissyType.body, color = MissyColors.textSecondary)
+    // 鍵盤開著時，游標那一行和它的送出鍵一定要看得到：等這一幀的版面與鍵盤高度落定再要求祖先範圍把它們捲進來。
+    androidx.compose.runtime.LaunchedEffect(focused, ime) {
+        if (!focused) return@LaunchedEffect
+        androidx.compose.runtime.withFrameNanos { }
+        androidx.compose.runtime.withFrameNanos { }
+        runCatching { reveal.bringIntoView() }
+    }
+    val field: @Composable () -> Unit = {
+        BasicTextField(
+            value = value,
+            onValueChange = onValueChange,
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = minHeight)
+                .clip(RoundedCornerShape(MissyRadii.compactMin))
+                .background(MissyColors.raised)
+                .border(
+                    MissyBorders.emphasis,
+                    if (error) MissyColors.record else MissyColors.textPrimary,
+                    RoundedCornerShape(MissyRadii.compactMin),
+                )
+                .padding(horizontal = MissySpacing.x12, vertical = MissySpacing.x8)
+                .focusRequester(focusRequester)
+                .onFocusChanged { focused = it.isFocused },
+            textStyle = MissyType.body.copy(color = MissyColors.textPrimary),
+            cursorBrush = SolidColor(MissyColors.textPrimary),
+            singleLine = singleLine,
+            maxLines = if (singleLine) 1 else maxLines,
+            keyboardOptions = KeyboardOptions(
+                capitalization = KeyboardCapitalization.Sentences,
+                imeAction = if (singleLine) ImeAction.Done else ImeAction.Default,
+            ),
+            decorationBox = { inner ->
+                Box {
+                    if (value.isEmpty() && placeholder.isNotEmpty()) {
+                        Text(placeholder, style = MissyType.body, color = MissyColors.textSecondary)
+                    }
+                    inner()
                 }
-                inner()
-            }
-        },
-    )
+            },
+        )
+    }
+    if (action == null) {
+        Box(modifier.bringIntoViewRequester(reveal)) { field() }
+        return
+    }
+    Row(
+        modifier = modifier.bringIntoViewRequester(reveal),
+        verticalAlignment = Alignment.Bottom,
+        horizontalArrangement = Arrangement.spacedBy(MissySpacing.x8),
+    ) {
+        Box(Modifier.weight(1f)) { field() }
+        action()
+    }
 }
 
 @Composable
@@ -332,11 +397,17 @@ fun PendingChip() = Chip("待查", MissyColors.highlighterTint, MissyColors.high
 fun DoneChip(text: String = "已處理") = Chip(text, MissyColors.doneTint, MissyColors.done)
 
 @Composable
-fun TimecodeChip(timecode: String, onClick: () -> Unit) {
+fun TimecodeChip(timecode: String, onClick: (() -> Unit)? = null) {
     Box(
         modifier = Modifier
             .heightIn(min = MissySizes.minTouch)
-            .clickable(role = Role.Button, onClick = onClick)
+            .then(
+                if (onClick != null) {
+                    Modifier.clickable(role = Role.Button, onClick = onClick)
+                } else {
+                    Modifier
+                },
+            )
             .padding(vertical = MissySpacing.x8),
         contentAlignment = Alignment.CenterStart,
     ) {
@@ -360,7 +431,7 @@ fun EvidenceBar(
     enabledIndices: Set<Int>? = null,
 ) {
     Row(
-        modifier = modifier.fillMaxWidth(),
+        modifier = modifier.fillMaxWidth().testTag("evidence-bar"),
         horizontalArrangement = Arrangement.spacedBy(4.dp),
         // 可點格外框是 48dp 熱區、不可點格只有 10dp；置中後兩者的可見墨跡才在同一條基線。
         verticalAlignment = Alignment.CenterVertically,

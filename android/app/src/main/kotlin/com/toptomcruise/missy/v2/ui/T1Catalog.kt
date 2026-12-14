@@ -15,6 +15,7 @@ import com.toptomcruise.missy.v2.TodoDueState
 import com.toptomcruise.missy.v2.TodoState
 import com.toptomcruise.missy.v2.data.upload.ProcessingCoordinator
 import com.toptomcruise.missy.v2.designsystem.MissyTheme
+import com.toptomcruise.missy.v2.designsystem.MissyScreenSwap
 import com.toptomcruise.missy.v2.designsystem.NO_BREAK_SPACE
 
 /**
@@ -29,20 +30,33 @@ fun T1CatalogApp(
     onOpenSettings: () -> Unit = {},
     onRequestMicrophone: () -> Unit = {},
 ) {
-    val ui = catalogUi(id)
+    T1CatalogScreen(catalogUi(id), insets, actions, onOpenSettings, onRequestMicrophone, testTag = "t1:${id.name}")
+}
+
+/** 同一份骨架，但畫面狀態由呼叫端提供：debug 目錄的示範入口會改這份狀態來走真流程。 */
+@Composable
+fun T1CatalogScreen(
+    ui: T1Ui,
+    insets: androidx.compose.foundation.layout.WindowInsets? = null,
+    actions: T1Actions = NoActions,
+    onOpenSettings: () -> Unit = {},
+    onRequestMicrophone: () -> Unit = {},
+    testTag: String? = null,
+) {
     MissyTheme {
-        Box(Modifier.fillMaxSize().testTag("t1:${id.name}")) {
+        Box(Modifier.fillMaxSize().then(if (testTag != null) Modifier.testTag(testTag) else Modifier)) {
             T1InsetsFrame(dark = ui.screen == T1Screen.Recording, insets = insets) {
-                when {
-                    id in setOf(T1StateId.A0, T1StateId.A0E, T1StateId.A1, T1StateId.A2, T1StateId.A3, T1StateId.A4, T1StateId.B4, T1StateId.C8, T1StateId.D0, T1StateId.D1, T1StateId.D1X) ||
-                        id in setOf(T1StateId.F1, T1StateId.F2, T1StateId.F3, T1StateId.F4, T1StateId.F5, T1StateId.F6, T1StateId.F7) ->
-                        HomeScreen(ui, actions, onOpenSettings = onOpenSettings, onRequestMicrophone = onRequestMicrophone)
-                    id == T1StateId.B1 || id == T1StateId.B2 || id == T1StateId.B3 -> RecordingScreen(ui, actions)
-                    id in setOf(T1StateId.C1, T1StateId.C2, T1StateId.C3, T1StateId.C4, T1StateId.C5, T1StateId.C6, T1StateId.C7, T1StateId.C9, T1StateId.C10) ->
-                        ProcessingScreen(ui, actions)
-                    id == T1StateId.C9T -> TranscriptOnlyScreen(ui, actions)
-                    id == T1StateId.D1P || id == T1StateId.FP -> PagerScreen(ui, actions)
-                    else -> DraftScreen(ui, actions)
+                MissyScreenSwap(ui.screen, rank = ::screenRank, modifier = Modifier.fillMaxSize()) { screen ->
+                    Box(Modifier.fillMaxSize().testTag("missy-screen:${screen.name}")) {
+                        when (screen) {
+                            T1Screen.Home -> HomeScreen(ui, actions, onOpenSettings = onOpenSettings, onRequestMicrophone = onRequestMicrophone)
+                            T1Screen.Recording -> RecordingScreen(ui, actions)
+                            T1Screen.Processing -> ProcessingScreen(ui, actions)
+                            T1Screen.Transcript -> TranscriptOnlyScreen(ui, actions)
+                            T1Screen.Pager -> PagerScreen(ui, actions)
+                            T1Screen.Draft -> DraftScreen(ui, actions)
+                        }
+                    }
                 }
             }
         }
