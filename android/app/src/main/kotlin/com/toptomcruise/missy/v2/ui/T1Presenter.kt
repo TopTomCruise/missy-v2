@@ -82,8 +82,8 @@ class T1Presenter(
     private val processingId = MutableStateFlow<String?>(null)
     private val recordingId = MutableStateFlow<String?>(null)
     private var noticeJob: Job? = null
-    /** clientMutationId → 發起那次重試的 draftId；換頁或換草稿都不清。 */
-    private val retryInFlight = mutableMapOf<String, String>()
+    /** clientMutationId → 那一次重試；換頁或換草稿都不清，換帳號整組丟掉。 */
+    private val retries = mutableMapOf<String, RetryAttempt>()
     private var playbackJob: Job? = null
     private var player: MediaPlayer? = null
     internal fun activePlayerForTest(): MediaPlayer? = player
@@ -127,7 +127,7 @@ class T1Presenter(
         draftId.value = null
         processingId.value = null
         recordingId.value = null
-        retryInFlight.clear()
+        retries.clear()
         recordingNavigation = RecordingNavigation()
         pendingStartAfterNotification = false
         consent = ConsentUi(0, 3, true)
@@ -525,15 +525,21 @@ class T1Presenter(
 
     override fun confirmPending(pendingId: String): String? = repository?.confirmPending(pendingId)
 
+    /** 一次「再送一次」的兩段：請求還在跑，以及已成功、等原稿的新快照換掉舊 id。 */
+    private enum class RetryStage { RUNNING, WAITING_FOR_REFRESH }
+
+    private class RetryAttempt(val ownerDraftId: String, var stage: RetryStage = RetryStage.RUNNING)
+
     /**
      * 重試先在原地顯示「正在送出」，不讓同一張卡再按一次；
      * 補拉失敗才回到停住並用既有 notice 說內容還在。
      */
     override fun retryRejected(clientMutationId: String): String? {
-        if (clientMutationId in retryInFlight) return null
+        if (clientMutationId in retries) return null
         val data = repository ?: return null
         val ownerDraftId = draft?.draft?.draftId ?: return null
-        retryInFlight[clientMutationId] = ownerDraftId
+        val attempt = RetryAttempt(ownerDraftId)
+        retries[clientMutationId] = attempt
         rebuild()
         boundScope.launch {
             val ok = try {
@@ -543,8 +549,11 @@ class T1Presenter(
             } catch (_: Exception) {
                 false
             }
-            if (!ok) {
-                retryInFlight.remove(clientMutationId)
+            if (ok) {
+                // 只有請求自己結束才走到這裡；接下來才看原稿的新快照換掉了舊 id 沒。
+                attempt.stage = RetryStage.WAITING_FOR_REFRESH
+            } else {
+                if (retries[clientMutationId] === attempt) retries.remove(clientMutationId)
                 notice("現在連不上，內容還在，等一下再送一次")
             }
             rebuild()
@@ -553,19 +562,21 @@ class T1Presenter(
     }
 
     /**
-     * 重試成功後只在「原本那份草稿的新快照」不再看到舊 id 時收起「正在送出」。
-     * 換到別份草稿、開逐字稿或重建畫面都不動還在跑的那一筆。
+     * 成功的那一次，只在「原本那份草稿的新快照」不再看到舊 id 時收起「正在送出」。
+     * 請求還在跑的那一筆不看畫面：稍後把舊的那筆暫時蓋住，也照樣擋著不讓再按。
      */
     private fun pruneFinishedRetries() {
-        if (retryInFlight.isEmpty()) return
+        if (retries.isEmpty()) return
         val current = draft ?: return
         val draftId = current.draft.draftId
         val visible = mutableSetOf<String>()
         current.pendingSync.values.mapNotNullTo(visible) { it.clientMutationId }
         current.todoSync.values.mapNotNullTo(visible) { it.clientMutationId }
         current.letterSync.values.mapNotNullTo(visible) { it.clientMutationId }
-        retryInFlight.entries.removeAll { (mutationId, ownerDraftId) ->
-            ownerDraftId == draftId && mutationId !in visible
+        retries.entries.removeAll { (mutationId, attempt) ->
+            attempt.stage == RetryStage.WAITING_FOR_REFRESH &&
+                attempt.ownerDraftId == draftId &&
+                mutationId !in visible
         }
     }
 
@@ -1026,7 +1037,7 @@ class T1Presenter(
     }
 
     private fun toSync(ui: MutationSyncUi): MutationSyncView {
-        val retrying = ui.clientMutationId != null && retryInFlight.containsKey(ui.clientMutationId)
+        val retrying = ui.clientMutationId != null && retries.containsKey(ui.clientMutationId)
         return when (ui.state) {
             MutationSyncState.SYNCED -> MutationSyncView.Synced
             MutationSyncState.WAITING -> MutationSyncView(MutationSyncStateUi.WAITING, replyText = ui.replyText)
