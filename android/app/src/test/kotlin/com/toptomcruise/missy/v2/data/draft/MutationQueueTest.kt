@@ -1008,6 +1008,111 @@ class MutationQueueTest {
 
     private fun pendingStatus(): PendingStatus = PendingStatus.valueOf(vault.pendingRow(PENDING_ID)!!.status)
 
+    // ---------------------------------------------------------------- 第七次審查：待補拉記號（review-20i）
+
+    private fun markerKey() = "draft_needs_refresh:$DRAFT_ID"
+
+    @Test
+    fun `不用再問的 4 秒內別處改了同一題，復原後立刻補拉成沒談到`() = runBlocking {
+        vault.saveDraft(pendingSnapshot(answer = "A", revision = 2))
+        val id = editor.answerPending(PENDING_ID, PendingAnswerKind.PENDING_ANSWER_KIND_NEVER_ASK_AGAIN, "")!!
+        // 別處把同一題改成沒談到 v3；這筆還在 4 秒窗，補拉先不動它，只留記號。
+        api.draft = pendingSnapshot(answer = "A", revision = 3, status = PendingStatus.PENDING_STATUS_NOT_DISCUSSED)
+        editor.refresh(DRAFT_ID)
+        assertEquals("1", vault.setting(markerKey()), "補拉被擋下時記號要在")
+
+        assertTrue(editor.undo(id))
+        // App 的復原會立刻補拉；不必重開就要看到沒談到 v3。
+        assertTrue(editor.refreshIfMarkedAndIdle(DRAFT_ID))
+        assertEquals(PendingStatus.PENDING_STATUS_NOT_DISCUSSED, pendingStatus())
+        assertEquals(3L, pendingRevision())
+        assertNull(vault.setting(markerKey()))
+    }
+
+    @Test
+    fun `復原時離線先留原內容，連上開稿再補拉成沒談到`() = runBlocking {
+        vault.saveDraft(pendingSnapshot(answer = "A", revision = 2))
+        val id = editor.answerPending(PENDING_ID, PendingAnswerKind.PENDING_ANSWER_KIND_NEVER_ASK_AGAIN, "")!!
+        api.draft = pendingSnapshot(answer = "A", revision = 3, status = PendingStatus.PENDING_STATUS_NOT_DISCUSSED)
+        editor.refresh(DRAFT_ID)
+        assertEquals("1", vault.setting(markerKey()))
+
+        api.draft = null
+        assertTrue(editor.undo(id))
+        assertFalse(editor.refreshIfMarkedAndIdle(DRAFT_ID))
+        assertEquals("1", vault.setting(markerKey()), "補拉失敗記號要留著")
+        assertEquals(PendingStatus.PENDING_STATUS_ANSWERED, pendingStatus())
+        assertEquals("A", display())
+
+        api.draft = pendingSnapshot(answer = "A", revision = 3, status = PendingStatus.PENDING_STATUS_NOT_DISCUSSED)
+        assertTrue(editor.refreshIfNeeded(DRAFT_ID))
+        assertEquals(PendingStatus.PENDING_STATUS_NOT_DISCUSSED, pendingStatus())
+        assertEquals(3L, pendingRevision())
+    }
+
+    private fun todoServer(state: TodoState, revision: Long): Draft =
+        vault.draft(DRAFT_ID).toBuilder()
+            .setTodos(0, vault.todo(TODO_ID)!!.toBuilder().setState(state).setRevision(revision))
+            .build()
+
+    @Test
+    fun `待辦復原後也立刻補拉記號`() = runBlocking {
+        api.draft = todoServer(TodoState.TODO_STATE_ADDED, 4)
+        val id = editor.todoAction(TODO_ID, TodoActionKind.TODO_ACTION_KIND_REMOVE)!!
+        editor.refresh(DRAFT_ID)
+        assertEquals("1", vault.setting(markerKey()), "待辦的補拉被擋下時記號要在")
+
+        assertTrue(editor.undo(id))
+        assertTrue(editor.refreshIfMarkedAndIdle(DRAFT_ID))
+        assertEquals(TodoState.TODO_STATE_ADDED, vault.todo(TODO_ID)!!.state)
+        assertEquals(4L, vault.todo(TODO_ID)!!.revision)
+        assertNull(vault.setting(markerKey()))
+    }
+
+    @Test
+    fun `信稿的建議復原後也立刻補拉`() = runBlocking {
+        val id = acceptBody()
+        api.draft = vault.draft(DRAFT_ID).toBuilder()
+            .setLetters(0, vault.letter(LETTER_ID)!!.toBuilder().setSubject("別處的主旨").setRevision(5))
+            .build()
+        editor.refresh(DRAFT_ID)
+        assertEquals("1", vault.setting(markerKey()), "信稿的補拉被擋下時記號要在")
+
+        assertTrue(editor.undo(id))
+        assertTrue(editor.refreshIfMarkedAndIdle(DRAFT_ID))
+        assertEquals("別處的主旨", vault.letter(LETTER_ID)!!.subject)
+        assertEquals(5L, vault.letter(LETTER_ID)!!.revision)
+        assertNull(vault.setting(markerKey()))
+    }
+
+    @Test
+    fun `舊格式列離線放棄，連上後補拉到雲端答案`() = runBlocking {
+        val base = pendingSnapshot(answer = "A", revision = 2)
+        vault.saveDraft(base)
+        api.revision = 2
+        editor.answerPending(PENDING_ID, PendingAnswerKind.PENDING_ANSWER_KIND_TEXT, "A")
+        assertEquals(1, strictSender().flush().sent)
+        val delivered = vault.pendingCard(PENDING_ID)!!
+
+        val id = editor.answerPending(PENDING_ID, PendingAnswerKind.PENDING_ANSWER_KIND_TEXT, "B")!!
+        vault.updateMutationPreImage(id, ProtoJson.write(delivered.question))
+        val reject = object : CloudApi by api {
+            override suspend fun sendMutation(mutation: PendingMutation): Receipt =
+                throw com.toptomcruise.missy.v2.data.net.ApiException("bad_request", 400, "rejected")
+        }
+        MutationSender(vault, reject, clock, editor::applyReceipt, editor::onMutationRejected).flush()
+
+        api.draft = null
+        assertEquals(DRAFT_ID, editor.discard(id))
+        assertEquals("1", vault.setting(markerKey()), "離線放棄要留記號")
+        assertEquals("A", display())
+
+        api.draft = pendingSnapshot(answer = "A", revision = 3)
+        assertTrue(editor.refreshIfNeeded(DRAFT_ID))
+        assertEquals("A", display())
+        assertEquals(3L, pendingRevision())
+    }
+
     private fun seedDraft() {
         val letter = letter {
             workspaceId = "ws_test"

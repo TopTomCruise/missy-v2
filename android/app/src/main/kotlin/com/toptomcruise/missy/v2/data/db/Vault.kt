@@ -315,45 +315,73 @@ class Vault(
 
     // ---------------------------------------------------------------- 草稿與其投影
 
-    fun saveDraft(draft: Draft, fetchedAt: Long = clock.nowMs(), cards: Map<String, PendingCard> = emptyMap()) {
+    fun saveDraft(
+        draft: Draft,
+        fetchedAt: Long = clock.nowMs(),
+        cards: Map<String, PendingCard> = emptyMap(),
+        clearSettingOnSave: String? = null,
+    ) {
         q.transaction {
-            // 補拉同一份草稿時，雲端 payload 沒有本機的「已看過」；保留較新的本機 read_at。
-            val existingReadAt = q.selectDraft(draft.draftId).executeAsOneOrNull()?.read_at
-            val remoteReadAt = draft.readAtOrNull
-            val localReadAtMs = readAtMillis(existingReadAt)
-            val remoteReadAtMs = remoteReadAt?.toEpochMs()
-            val readAt = when {
-                remoteReadAt == null -> existingReadAt
-                localReadAtMs != null && localReadAtMs >= (remoteReadAtMs ?: Long.MIN_VALUE) -> existingReadAt
-                else -> ProtoJson.write(remoteReadAt)
-            }
-            q.insertDraft(
-                draft_id = draft.draftId,
-                workspace_id = draft.workspaceId,
-                recording_id = draft.recordingId,
-                revision = draft.revision,
-                state = draft.state.name,
-                read_at = readAt,
-                summary_json = ProtoJson.write(draft.summary),
-                framework_json = ProtoJson.write(draft.framework),
-                evidence_json = draft.evidenceList.joinToString(",") { ProtoJson.write(it) },
-                transcript_meta_json = ProtoJson.write(draft.transcript),
-                items_json = draft.itemsList.joinToString(",") { ProtoJson.write(it) },
-                brand_facts_json = draft.brandFactsList.joinToString(",") { ProtoJson.write(it) },
-                payload_json = ProtoJson.write(draft),
-                fetched_at = fetchedAt,
-            )
-            q.deleteLettersForDraft(draft.draftId)
-            for (letter in draft.lettersList) saveLetter(letter)
-            q.deleteTodoCardsForDraft(draft.draftId)
-            for (todo in draft.todosList) saveTodo(todo)
-            q.deletePendingQuestionsForDraft(draft.draftId)
-            // 忙碌或較新的本機卡片由呼叫端整張傳進來；其他一律照雲端規則換卡。
-            for (pending in draft.pendingList) {
-                savePending(cards[pending.pendingId] ?: PendingCard(pending, answerFromFact(draft, pending)))
-            }
-            for (fact in draft.brandFactsList) saveBrandFact(fact)
+            saveDraftBody(draft, fetchedAt, cards)
+            // 補拉記號只能跟新內容在同一個交易清：中斷時兩個一起留著，下次開稿會再補。
+            if (clearSettingOnSave != null) q.deleteSetting(clearSettingOnSave)
         }
+    }
+
+    /**
+     * 補拉的讀、決定、寫都在同一個交易：[prepare] 進到交易裡才執行，網路快照只是它的參數。
+     * `fetchedAt` 的預設值在交易前算（呼叫端注入點），佇列與本機卡片則是交易內才讀。
+     */
+    fun saveDraftPrepared(
+        fetchedAt: Long = clock.nowMs(),
+        prepare: () -> PreparedDraft,
+    ) {
+        q.transaction {
+            val prepared = prepare()
+            saveDraftBody(prepared.draft, fetchedAt, prepared.cards)
+            // 決定要留記號時也在同一個交易寫，才不會被中間另一個補拉清掉。
+            prepared.markSettingKey?.let { q.putSetting(it, "1") }
+            prepared.clearSettingKey?.let { q.deleteSetting(it) }
+        }
+    }
+
+    private fun saveDraftBody(draft: Draft, fetchedAt: Long, cards: Map<String, PendingCard>) {
+        // 補拉同一份草稿時，雲端 payload 沒有本機的「已看過」；保留較新的本機 read_at。
+        val existingReadAt = q.selectDraft(draft.draftId).executeAsOneOrNull()?.read_at
+        val remoteReadAt = draft.readAtOrNull
+        val localReadAtMs = readAtMillis(existingReadAt)
+        val remoteReadAtMs = remoteReadAt?.toEpochMs()
+        val readAt = when {
+            remoteReadAt == null -> existingReadAt
+            localReadAtMs != null && localReadAtMs >= (remoteReadAtMs ?: Long.MIN_VALUE) -> existingReadAt
+            else -> ProtoJson.write(remoteReadAt)
+        }
+        q.insertDraft(
+            draft_id = draft.draftId,
+            workspace_id = draft.workspaceId,
+            recording_id = draft.recordingId,
+            revision = draft.revision,
+            state = draft.state.name,
+            read_at = readAt,
+            summary_json = ProtoJson.write(draft.summary),
+            framework_json = ProtoJson.write(draft.framework),
+            evidence_json = draft.evidenceList.joinToString(",") { ProtoJson.write(it) },
+            transcript_meta_json = ProtoJson.write(draft.transcript),
+            items_json = draft.itemsList.joinToString(",") { ProtoJson.write(it) },
+            brand_facts_json = draft.brandFactsList.joinToString(",") { ProtoJson.write(it) },
+            payload_json = ProtoJson.write(draft),
+            fetched_at = fetchedAt,
+        )
+        q.deleteLettersForDraft(draft.draftId)
+        for (letter in draft.lettersList) saveLetter(letter)
+        q.deleteTodoCardsForDraft(draft.draftId)
+        for (todo in draft.todosList) saveTodo(todo)
+        q.deletePendingQuestionsForDraft(draft.draftId)
+        // 忙碌或較新的本機卡片由呼叫端整張傳進來；其他一律照雲端規則換卡。
+        for (pending in draft.pendingList) {
+            savePending(cards[pending.pendingId] ?: PendingCard(pending, answerFromFact(draft, pending)))
+        }
+        for (fact in draft.brandFactsList) saveBrandFact(fact)
     }
 
     /** 本機 read_at 可能是 markDraftRead 寫的 ISO 或舊版 ProtoJson 的 RFC3339（含引號）。 */
@@ -609,6 +637,8 @@ class Vault(
         q.transaction { block() }
     }
 
+    fun <T> transactionResult(block: () -> T): T = q.transactionWithResult { block() }
+
     /** 被拒絕的變更不刪（使用者的字還在），只標狀態與可顯示的原因類別。 */
     fun rejectMutation(id: String, reason: String) {
         q.rejectMutation(status = MutationStatus.REJECTED.name, last_error = reason, client_mutation_id = id)
@@ -671,3 +701,11 @@ class Vault(
         createdAt = created_at,
     )
 }
+
+/** 補拉在交易裡算好的結果：要存的整份草稿、卡片，以及成功時要一起清掉的記號。 */
+data class PreparedDraft(
+    val draft: Draft,
+    val cards: Map<String, PendingCard> = emptyMap(),
+    val clearSettingKey: String? = null,
+    val markSettingKey: String? = null,
+)

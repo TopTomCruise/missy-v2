@@ -23,6 +23,7 @@ import com.toptomcruise.missy.v2.TodoDueState
 import com.toptomcruise.missy.v2.TodoState
 import com.toptomcruise.missy.v2.data.FakeCloudApi
 import com.toptomcruise.missy.v2.data.FixedClock
+import com.toptomcruise.missy.v2.data.time.Clock
 import com.toptomcruise.missy.v2.data.db.Pending_question as PendingRow
 import com.toptomcruise.missy.v2.data.db.Vault
 import com.toptomcruise.missy.v2.data.net.ApiException
@@ -570,9 +571,9 @@ class MutationQueueOraclePropertyTest {
      */
     @Property(tries = 40)
     fun `三種卡片交錯時，清空後等於雲端，沒有別處改動就不停住`(
-        @ForAll @Size(min = 1, max = 30) ops: List<@IntRange(min = 0, max = 12) Int>,
+        @ForAll @Size(min = 1, max = 30) ops: List<@IntRange(min = 0, max = 14) Int>,
     ) = runBlocking {
-        val clock = FixedClock()
+        val clock = HookClock()
         val vault: Vault = testVault(clock)
         val cloud = StrictCloud()
         var counter = 0
@@ -597,8 +598,11 @@ class MutationQueueOraclePropertyTest {
         }
 
         fun assertSettled(context: String) {
-            // 佇列空了但留著補拉記號時，App 開稿會先補拉；這裡照同一條路走，再比「清空後等於雲端」。
-            if (vault.mutations().isEmpty()) runBlocking { editor.refreshIfNeeded(DRAFT_ID) }
+            // 佇列空掉的那一步（復原、放棄、送達）App 會立刻補拉；記號還在就是有一條路沒接上。
+            // 這裡不再主動補拉，否則會蓋掉「復原後畫面還停在舊版」這種錯。
+            if (vault.mutations().isEmpty()) {
+                assertNull(vault.setting("draft_needs_refresh:$DRAFT_ID"), "佇列空了還留著補拉記號：$context")
+            }
             if (vault.mutations().isNotEmpty()) return
             val letter = vault.letter(LETTER_ID)!!
             assertEquals(cloud.content(), cloud.contentOf(letter), "信稿內容與雲端不同：$context")
@@ -643,7 +647,16 @@ class MutationQueueOraclePropertyTest {
                             vault.mutationsForSyncEntity(vault.syncEntityId(row)).lastOrNull()
                                 ?.clientMutationId == row.clientMutationId
                     }
-                    if (target != null) editor.undo(target.clientMutationId)
+                    if (target != null) {
+                        editor.undo(target.clientMutationId)
+                        // App 的復原：佇列空了、記號還在就立刻補拉（規則 2 的唯一出口）。
+                        if (vault.mutations().isEmpty() && editor.needsRefresh(DRAFT_ID)) {
+                            assertTrue(
+                                runBlocking { editor.refreshIfMarkedAndIdle(DRAFT_ID) },
+                                "復原後佇列空了，要立刻補拉清掉記號：$context",
+                            )
+                        }
+                    }
                 }
                 11 -> runBlocking { sender.flush() }
                 12 -> {
@@ -654,6 +667,56 @@ class MutationQueueOraclePropertyTest {
                     }
                     remoteTouched = true
                     runBlocking { editor.refresh(DRAFT_ID) }
+                }
+                13 -> {
+                    // 補拉的網路回來了、存檔讀時鐘的那一刻：插入一個正常的使用者動作。
+                    val choice = step % 4
+                    clock.beforeSave = {
+                        when (choice) {
+                            0 -> editor.answerPending(PENDING_ID, PendingAnswerKind.PENDING_ANSWER_KIND_TEXT, "存檔前 $step")
+                            1 -> editor.editLetterField(LETTER_ID, LetterField.LETTER_FIELD_BODY, "存檔前 $step")
+                            2 -> editor.todoAction(TODO_ID, TodoActionKind.TODO_ACTION_KIND_SNOOZE, snoozeUntilMs = clock.nowMs() + 60_000)
+                            else -> editor.answerPending(PENDING_ID, PendingAnswerKind.PENDING_ANSWER_KIND_NEVER_ASK_AGAIN, "")
+                        }
+                    }
+                    runBlocking { editor.refresh(DRAFT_ID) }
+                    when (choice) {
+                        0 -> assertEquals(
+                            "存檔前 $step",
+                            vault.pendingCard(PENDING_ID)!!.answer,
+                            "補拉存檔蓋掉剛打的答案：$context",
+                        )
+                        1 -> assertTrue(
+                            vault.letter(LETTER_ID)!!.paragraphsList.joinToString("") { it.text }.contains("存檔前 $step"),
+                            "補拉存檔蓋掉剛改的內文：$context",
+                        )
+                        2 -> assertEquals(
+                            TodoState.TODO_STATE_SNOOZED,
+                            vault.todo(TODO_ID)!!.state,
+                            "補拉存檔蓋掉剛按的稍後：$context",
+                        )
+                        else -> assertEquals(
+                            PendingStatus.PENDING_STATUS_NEVER_ASK_AGAIN,
+                            vault.pendingCard(PENDING_ID)!!.status,
+                            "補拉存檔蓋掉剛按的不用再問：$context",
+                        )
+                    }
+                }
+                14 -> {
+                    // 雲端這次漏給一張卡：這份草稿還有修改時，卡與記號都要留著，重試/放棄才找得到。
+                    val victim = vault.mutations().lastOrNull()?.let { vault.syncEntityId(it) }
+                    if (victim != null) {
+                        cloud.omitNext = victim
+                        runBlocking { editor.refresh(DRAFT_ID) }
+                        val exists = when (victim) {
+                            LETTER_ID -> vault.letter(LETTER_ID) != null
+                            TODO_ID -> vault.todo(TODO_ID) != null
+                            PENDING_ID -> vault.pendingCard(PENDING_ID) != null
+                            else -> true
+                        }
+                        assertTrue(exists, "雲端漏給還有修改的卡，卡不能消失：$context")
+                        assertTrue(editor.needsRefresh(DRAFT_ID), "雲端漏給還有修改的卡，記號不能清：$context")
+                    }
                 }
                 else -> error("隨機操作超出範圍：$op")
             }
@@ -674,6 +737,21 @@ class MutationQueueOraclePropertyTest {
         assertNotStopped("收尾")
         assertSettled("收尾")
         assertTrue(vault.mutations().isEmpty(), "收尾後佇列仍非空：$ops")
+    }
+
+    @net.jqwik.api.Example
+    fun `不用再問後別處改了同一題，復原會立刻補拉（review 固定序列 9,11,12,10）`() {
+        `三種卡片交錯時，清空後等於雲端，沒有別處改動就不停住`(listOf(9, 11, 12, 10))
+    }
+
+    @net.jqwik.api.Example
+    fun `補拉網路回來後才補答，存檔不能蓋掉（review 固定序列 13,11）`() {
+        `三種卡片交錯時，清空後等於雲端，沒有別處改動就不停住`(listOf(13, 11))
+    }
+
+    @net.jqwik.api.Example
+    fun `雲端漏給還有修改的卡，卡與記號都要留著（review 固定序列 6,14）`() {
+        `三種卡片交錯時，清空後等於雲端，沒有別處改動就不停住`(listOf(6, 14))
     }
 
     @net.jqwik.api.Example
@@ -705,6 +783,18 @@ class MutationQueueOraclePropertyTest {
         runBlocking { editor.refresh(DRAFT_ID) }
         assertEquals("B", vault.pendingRow(PENDING_ID)!!.local_answer, "舊快照不可蓋掉新答案")
         assertEquals(1L, vault.pendingRow(PENDING_ID)!!.revision)
+    }
+
+    /** 存檔讀 fetchedAt 的那一刻插入使用者動作：補拉已拿到網路快照，還沒讀佇列、還沒寫。 */
+    private class HookClock(var now: Long = 1_700_000_000_000L) : Clock {
+        var beforeSave: (() -> Unit)? = null
+
+        override fun nowMs(): Long {
+            val action = beforeSave
+            beforeSave = null
+            action?.invoke()
+            return now
+        }
     }
 
     private fun assertQueue(vault: Vault, reference: Reference, context: String = "") {
@@ -1023,14 +1113,24 @@ class MutationQueueOraclePropertyTest {
             pendingRevision += 1
         }
 
+        /** 下一次補拉故意漏給這張卡（雲端沒有刪卡的程式，但使用者的字不能靠這個假設）。 */
+        var omitNext: String? = null
+
         override suspend fun getDraft(draftId: String): Draft {
             // 可以指定下一次補拉先回一份較舊的快照（別台裝置的回應比較慢）。
-            val queued = nextDraft
-            if (queued != null) {
-                nextDraft = null
-                return queued
-            }
-            return draft()
+            val base = nextDraft?.also { nextDraft = null } ?: draft()
+            val omit = omitNext.also { omitNext = null } ?: return base
+            return base.toBuilder().apply {
+                val letters = lettersList.filter { it.letterId != omit }
+                clearLetters()
+                addAllLetters(letters)
+                val todos = todosList.filter { it.todoId != omit }
+                clearTodos()
+                addAllTodos(todos)
+                val pendings = pendingList.filter { it.pendingId != omit }
+                clearPending()
+                addAllPending(pendings)
+            }.build()
         }
 
         fun draft(): Draft = Draft.newBuilder()
