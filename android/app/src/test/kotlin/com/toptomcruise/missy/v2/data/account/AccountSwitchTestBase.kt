@@ -79,6 +79,8 @@ abstract class AccountSwitchTestBase {
         val reference: ReferenceCloud = ReferenceCloud(),
         val received: MutableList<Received> = mutableListOf(),
     ) : CloudApi by reference {
+        /** 雲端真的新增了事實（＝這一筆生效）的 id；同一個 id 兩次就是生效兩次。 */
+        val applied = mutableListOf<String>()
 
         /** 回應還沒回來的閘門：測試用它把「已送出、還沒回來」的空檔拉長。 */
         var gate: kotlinx.coroutines.CompletableDeferred<Unit>? = null
@@ -96,7 +98,10 @@ abstract class AccountSwitchTestBase {
                 throw ApiException(ApiException.CODE_UNAUTHORIZED, 401, "unauthorized")
             }
             gate?.await()
-            return reference.sendMutation(mutation)
+            val factsBefore = reference.facts.size
+            val receipt = reference.sendMutation(mutation)
+            if (reference.facts.size > factsBefore) applied += mutation.clientMutationId
+            return receipt
         }
 
         /** 等到雲端真的收到這一筆（已在路上）。 */
@@ -122,10 +127,15 @@ abstract class AccountSwitchTestBase {
 
     /** 一次「App 啟動」：同一個測試裡再建一個就是重開，session 與資料庫檔都留著。 */
     protected fun launchApp(): AppContainer {
-        // 重開 App＝上一個 process 的連線不會還在。
-        openDrivers.forEach { runCatching { it.close() } }
+        // 重開 App＝上一個 process 的連線不會還在；先併回主檔再關，Windows 才放掉 -wal/-shm。
+        openDrivers.forEach { closeQuietly(it) }
         openDrivers.clear()
         return buildApp()
+    }
+
+    private fun closeQuietly(driver: JdbcSqliteDriver) {
+        runCatching { driver.execute(null, "PRAGMA wal_checkpoint(TRUNCATE)", 0) }
+        runCatching { driver.close() }
     }
 
     private fun buildApp(): AppContainer = AppContainer(
@@ -164,7 +174,18 @@ abstract class AccountSwitchTestBase {
     @org.junit.After
     fun removeTemporaryDatabases() {
         offline = false
-        runCatching { databaseDir.deleteRecursively() }
+        // Windows 上 WAL 的 -wal／-shm 會跟著連線留著：先併回主檔再關，然後重試刪除。
+        openDrivers.forEach { closeQuietly(it) }
+        openDrivers.clear()
+        repeat(60) {
+            if (!databaseDir.exists() || (databaseDir.deleteRecursively() && !databaseDir.exists())) return
+            if (it % 10 == 9) {
+                System.gc()
+                System.runFinalization()
+            }
+            Thread.sleep(50)
+        }
+        org.junit.Assert.fail("暫存資料庫資料夾刪不掉：$databaseDir 剩 ${databaseDir.listFiles()?.map { it.name }}")
     }
 
     /** 測試自己要先做一份「舊版那一個檔」時也走同一個入口，才不會重複建表。 */
@@ -179,11 +200,7 @@ abstract class AccountSwitchTestBase {
         val properties = java.util.Properties().apply { setProperty("busy_timeout", "5000") }
         val driver = JdbcSqliteDriver("jdbc:sqlite:${file.absolutePath}?busy_timeout=10000", properties)
         openDrivers += driver
-        if (created.add(name)) {
-            MissyDatabase.Schema.create(driver).value
-            // 正式環境（AndroidSqliteDriver）預設 WAL：重開 App 時舊連線還開著也不互相卡住。
-            driver.execute(null, "PRAGMA journal_mode=WAL", 0)
-        }
+        if (created.add(name)) MissyDatabase.Schema.create(driver).value
         return MissyDatabase(driver)
     }
 

@@ -94,7 +94,7 @@ class AccountSwitchSequenceTest : AccountSwitchTestBase() {
                     }
                     // 送出：模擬背景被叫醒，手上每一組的佇列都試一次（不是目前那一組會被擋下、留著）。
                     4 -> for (workspace in models.keys) {
-                        val group = held[workspace] ?: return@retryBusy
+                        val group = held[workspace] ?: continue
                         runCatching { group.mutationSender.flush() }
                     }
                     5 -> offline = true
@@ -155,8 +155,8 @@ class AccountSwitchSequenceTest : AccountSwitchTestBase() {
             assertTrue("$workspace 的雲端收到別人的身分：$foreign（$where）", foreign.isEmpty())
             val strangers = cloud.received.map { it.clientMutationId }.filter { it !in model.mutations }
             assertTrue("$workspace 的雲端收到不是它寫的 id：$strangers（$where）", strangers.isEmpty())
-            val applied = cloud.reference.receipts.keys.toList()
-            assertEquals("同一個 id 生效不只一次：$applied（$where）", applied.toSet().size, applied.size)
+            val appliedTwice = cloud.applied.groupingBy { it }.eachCount().filterValues { it > 1 }
+            assertTrue("同一個 id 生效不只一次：$appliedTwice（$where）", appliedTwice.isEmpty())
         }
 
         val current = app.account

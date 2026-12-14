@@ -313,7 +313,7 @@ class AccountSwitchTest : AccountSwitchTestBase() {
         val app = launchApp()
         app.signIn("ws_jia")
         val jia = app.currentAccount()
-        com.toptomcruise.missy.v2.data.recording.RecordingRuntime.fail("麥克風打不開")
+        com.toptomcruise.missy.v2.data.recording.RecordingRuntime.fail("ws_jia", "麥克風打不開")
         assertEquals("甲自己要看得到", "麥克風打不開", jia.repository.recordingError.value)
 
         app.signIn("ws_yi")

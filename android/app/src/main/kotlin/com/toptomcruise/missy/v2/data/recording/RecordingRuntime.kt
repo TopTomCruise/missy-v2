@@ -40,13 +40,6 @@ object RecordingRuntime {
 
     const val NO_WORKSPACE = ""
 
-    /**
-     * 不知道帳號的錯誤（舊呼叫端）歸給「當下登入的那個帳號」，由 [com.toptomcruise.missy.v2.data.account.Accounts]
-     * 接上；沒有人登入就記成不屬於任何帳號，任何畫面都看不到。
-     */
-    @Volatile
-    var currentWorkspace: () -> String? = { null }
-
     private val _failure = MutableStateFlow<Failure?>(null)
     val failure: StateFlow<Failure?> = _failure.asStateFlow()
 
@@ -93,9 +86,6 @@ object RecordingRuntime {
         _failure.value = Failure(workspaceId, message)
         perWorkspace.forEach { (workspace, flow) -> flow.value = messageFor(workspace) }
     }
-
-    /** 不知道帳號的呼叫端（測試、舊路徑）：歸給當下登入的帳號；沒人就誰都看不到。 */
-    fun fail(message: String) = fail(currentWorkspace() ?: NO_WORKSPACE, message)
 
     fun clearError() {
         _failure.value = null

@@ -77,7 +77,6 @@ class Accounts(
     /** 現在有沒有在錄音：錄音中不能換成另一個帳號。 */
     private val recording: () -> Boolean,
 ) {
-    private val switchLock = Any()
     private val groups = mutableMapOf<String, AccountData>()
     private val _current = MutableStateFlow<AccountData?>(null)
     val current: StateFlow<AccountData?> = _current.asStateFlow()
@@ -86,8 +85,6 @@ class Accounts(
 
     init {
         auth.canSwitchTo = ::canSwitchTo
-        // 舊呼叫端留下的錄音錯誤歸給當下登入的帳號，不會跟著使用者換過去。
-        com.toptomcruise.missy.v2.data.recording.RecordingRuntime.currentWorkspace = { _current.value?.workspaceId }
         // 更新後第一次開：先把舊檔歸給一個帳號，之後才有人開資料庫。
         files.attributeLegacy(auth.state.value.workspaceId)
         resync()
