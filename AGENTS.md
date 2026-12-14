@@ -23,3 +23,11 @@
    - Antigravity Neon：medium 驗模擬器（備援 `gpt-6.1-terra`），high 做模型評測、部署。Astra 與 Neon high 互為備援。
    - Tom：選示意稿、實機、重大決定。
 6. **退修教訓**：能轉成測試或 Lint 就轉。轉不了的，由統籌在合併時寫進該層 AGENTS.md 的「常見退修」清單：一行一條、附退修 PR 連結、上限 10 條；同一錯第 3 次出現就改成測試；滿 10 條先刪最久沒再犯的。示意稿的退修寫進 DESIGN.md。執行者不自己改這份清單。
+7. **技能（每個代理適用，不等任務書提醒）**：動手前用讀檔工具打開 `.agents/skills/<名稱>/SKILL.md`，它們不會自動載入。
+   - 寫或改行為：`tdd`、`principle-test-behavior-not-implementation`，一次一個情境，先紅後綠。
+   - 修錯：`diagnosing-bugs`，先有會紅的重現。
+   - 同步、佇列、背景工作、寄送：`principle-make-operations-idempotent`。
+   - 改 TypeScript：`typescript-best-practices`。
+   - 審查：`code-review`，需求與規範兩軸分開寫。
+   - 回報完成前：`principle-prove-it-works`。
+   技能要派子代理、問使用者或跑全部測試時，改成自己依序做，測試邊界照任務書。PR 說明寫「票：#號碼」和「技能：讀過的名稱」，漏寫 CI 會擋。

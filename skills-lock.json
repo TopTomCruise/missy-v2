@@ -1,6 +1,27 @@
 {
   "version": 1,
   "skills": {
+    "code-review": {
+      "source": "mattpocock/skills",
+      "ref": "dc4eb4d7e5e8c7a6720fb10d7823984ad11b49bf",
+      "sourceType": "github",
+      "skillPath": "skills/engineering/code-review/SKILL.md",
+      "computedHash": "0bd2a1dd6c8f3171267f1be0b404bb71004cd7ae800c39b39b727260f6ee889a"
+    },
+    "diagnosing-bugs": {
+      "source": "mattpocock/skills",
+      "ref": "dc4eb4d7e5e8c7a6720fb10d7823984ad11b49bf",
+      "sourceType": "github",
+      "skillPath": "skills/engineering/diagnosing-bugs/SKILL.md",
+      "computedHash": "aec3686657177071076dc1586c22cdf95137c230bc74cbb5d069903d73804817"
+    },
+    "principle-make-operations-idempotent": {
+      "source": "backnotprop/pstack",
+      "ref": "67d4f267d4a4c346d75fdfea0a00d278f00f7fbd",
+      "sourceType": "github",
+      "skillPath": "skills/principle-make-operations-idempotent/SKILL.md",
+      "computedHash": "600f89e6395321923a6cdb49f4d8e548d7441c61406f6ba4a5d28863d5a94459"
+    },
     "principle-prove-it-works": {
       "source": "backnotprop/pstack",
       "ref": "67d4f267d4a4c346d75fdfea0a00d278f00f7fbd",
@@ -14,6 +35,13 @@
       "sourceType": "github",
       "skillPath": "skills/principle-test-behavior-not-implementation/SKILL.md",
       "computedHash": "92fbd80bee2881e65880bbd76356ace201db5026823af07d5c0db661048a1b75"
+    },
+    "tdd": {
+      "source": "mattpocock/skills",
+      "ref": "dc4eb4d7e5e8c7a6720fb10d7823984ad11b49bf",
+      "sourceType": "github",
+      "skillPath": "skills/engineering/tdd/SKILL.md",
+      "computedHash": "737b472c70deff2b4ab776e3a3075302656d0c8d6b81b0316ce9e323bcfc47a2"
     },
     "typescript-best-practices": {
       "source": "backnotprop/pstack",
