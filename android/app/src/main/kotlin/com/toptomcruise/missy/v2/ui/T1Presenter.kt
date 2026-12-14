@@ -81,6 +81,7 @@ class T1Presenter(
     private val processingId = MutableStateFlow<String?>(null)
     private val recordingId = MutableStateFlow<String?>(null)
     private var noticeJob: Job? = null
+    private val retryInFlight = mutableSetOf<String>()
     private var playbackJob: Job? = null
     private var player: MediaPlayer? = null
     internal fun activePlayerForTest(): MediaPlayer? = player
@@ -144,6 +145,7 @@ class T1Presenter(
     }
 
     private fun rebuild() {
+        pruneFinishedRetries()
         val homeView = home?.let { toHome(it) } ?: HomeView(signedIn = authState.signedIn, loaded = false)
         val draftView = draft?.let { toDraft(it) }
         val processingView = processing?.let { toProcessing(it) }
@@ -442,7 +444,39 @@ class T1Presenter(
 
     override fun confirmPending(pendingId: String): String? = repository.confirmPending(pendingId)
 
-    override fun retryRejected(clientMutationId: String): String? = repository.retryRejected(clientMutationId)
+    /**
+     * 重試先在原地顯示「正在送出」，不讓同一張卡再按一次；
+     * 補拉失敗才回到停住並用既有 notice 說內容還在。
+     */
+    override fun retryRejected(clientMutationId: String): String? {
+        if (!retryInFlight.add(clientMutationId)) return null
+        rebuild()
+        scope.launch {
+            val ok = try {
+                repository.retryRejected(clientMutationId)
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                false
+            }
+            if (!ok) {
+                retryInFlight.remove(clientMutationId)
+                notice("現在連不上，內容還在，等一下再送一次")
+            }
+            rebuild()
+        }
+        return null
+    }
+
+    /** 重試成功後等到資料層換掉舊的停住 id，才收起「正在送出」，避免中間閃回可按的舊卡。 */
+    private fun pruneFinishedRetries() {
+        if (retryInFlight.isEmpty()) return
+        val visible = mutableSetOf<String>()
+        draft?.pendingSync?.values?.mapNotNullTo(visible) { it.clientMutationId }
+        draft?.todoSync?.values?.mapNotNullTo(visible) { it.clientMutationId }
+        draft?.letterSync?.values?.mapNotNullTo(visible) { it.clientMutationId }
+        retryInFlight.retainAll(visible)
+    }
 
     override fun discardRejected(clientMutationId: String): Boolean = repository.discardRejected(clientMutationId)
 
@@ -885,15 +919,19 @@ class T1Presenter(
         )
     }
 
-    private fun toSync(ui: MutationSyncUi): MutationSyncView = when (ui.state) {
-        MutationSyncState.SYNCED -> MutationSyncView.Synced
-        MutationSyncState.WAITING -> MutationSyncView(MutationSyncStateUi.WAITING, replyText = ui.replyText)
-        MutationSyncState.REJECTED -> MutationSyncView(
-            state = MutationSyncStateUi.REJECTED,
-            clientMutationId = ui.clientMutationId,
-            rejection = ui.rejection?.let(::toRejection),
-            replyText = ui.replyText,
-        )
+    private fun toSync(ui: MutationSyncUi): MutationSyncView {
+        val retrying = ui.clientMutationId != null && ui.clientMutationId in retryInFlight
+        return when (ui.state) {
+            MutationSyncState.SYNCED -> MutationSyncView.Synced
+            MutationSyncState.WAITING -> MutationSyncView(MutationSyncStateUi.WAITING, replyText = ui.replyText)
+            MutationSyncState.REJECTED -> MutationSyncView(
+                state = MutationSyncStateUi.REJECTED,
+                clientMutationId = ui.clientMutationId,
+                rejection = ui.rejection?.let(::toRejection),
+                replyText = ui.replyText,
+                retrying = retrying,
+            )
+        }
     }
 
     private fun toRejection(rejection: MutationRejection): MutationRejectionUi = when (rejection) {

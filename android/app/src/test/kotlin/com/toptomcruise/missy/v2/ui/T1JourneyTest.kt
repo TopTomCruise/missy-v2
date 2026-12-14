@@ -73,6 +73,7 @@ import com.toptomcruise.missy.v2.recordingSegment
 import com.toptomcruise.missy.v2.todoCard
 import com.toptomcruise.missy.v2.segmentUploadResponse
 import com.toptomcruise.missy.v2.transcriptSegment
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -266,6 +267,83 @@ class T1JourneyTest {
         )
         compose.waitUntilAtLeastOneExists(hasText("正在送出"), 5_000)
         compose.onAllNodes(hasText("沒有送出")).assertCountEquals(3)
+    }
+
+    @Test
+    fun retryStoppedTodoShowsSendingThenKeepsContentWhenPullFails() {
+        openStoppedTodos()
+        val gate = holdRetryPull()
+
+        compose.onAllNodes(hasText("再送一次") and hasClickAction())[0].performScrollTo().performClick()
+        waitForText("正在送出")
+        compose.onAllNodes(hasText("沒有送出")).assertCountEquals(3)
+        compose.onAllNodes(hasText("再送一次") and hasClickAction()).assertCountEquals(3)
+
+        gate.complete(Unit)
+        compose.waitUntilAtLeastOneExists(hasText("現在連不上，內容還在，等一下再送一次"), 10_000)
+        waitForText("沒有送出")
+        compose.onAllNodes(hasText("再送一次") and hasClickAction()).assertCountEquals(4)
+        compose.onAllNodes(hasText("放棄修改") and hasClickAction()).assertCountEquals(4)
+    }
+
+    @Test
+    fun sendingRetryCannotBeStartedTwice() {
+        openStoppedTodos()
+        holdRetryPull()
+
+        compose.onAllNodes(hasText("再送一次") and hasClickAction())[0].performScrollTo().performClick()
+        waitForText("正在送出")
+        // 第一張已沒有第二次可按；其他三張不受影響。
+        compose.onAllNodes(hasText("再送一次") and hasClickAction()).assertCountEquals(3)
+        assertEquals(1, journey.api.getDraftCalls)
+    }
+
+    @Test
+    fun leavingAndReopeningDuringRetryKeepsTheRealSendingState() {
+        val stopped = openStoppedTodos()
+        val gate = holdRetryPull()
+
+        compose.onAllNodes(hasText("再送一次") and hasClickAction())[0].performScrollTo().performClick()
+        waitForText("正在送出")
+        presenterState.value.backHome()
+        waitForText("會後草稿好了")
+        presenterState.value.openDraftById(stopped.draftId, DraftTab.Todo)
+        waitForText("正在送出")
+
+        gate.complete(Unit)
+        compose.waitUntilAtLeastOneExists(hasText("現在連不上，內容還在，等一下再送一次"), 10_000)
+        waitForText("沒有送出")
+        compose.onAllNodes(hasText("再送一次") and hasClickAction()).assertCountEquals(4)
+    }
+
+    @Test
+    fun reopeningAfterRetryDuringSendingShowsNotSentAgain() {
+        val stopped = openStoppedTodos()
+        holdRetryPull()
+
+        compose.onAllNodes(hasText("再送一次") and hasClickAction())[0].performScrollTo().performClick()
+        waitForText("正在送出")
+        rebuildTo(DraftTab.Todo, stopped.draftId)
+        waitForText("停住的待辦 0")
+        waitForText("沒有送出")
+        compose.onAllNodes(hasText("正在送出")).assertCountEquals(0)
+        compose.onAllNodes(hasText("再送一次") and hasClickAction()).assertCountEquals(4)
+    }
+
+    @Test
+    fun retryingOneStoppedTodoDoesNotChangeTheOther() {
+        openStoppedTodos()
+        val gate = holdRetryPull()
+
+        compose.onAllNodes(hasText("再送一次") and hasClickAction())[0].performScrollTo().performClick()
+        waitForText("正在送出")
+        compose.onAllNodes(hasText("正在送出")).assertCountEquals(1)
+        compose.onAllNodes(hasText("沒有送出")).assertCountEquals(3)
+        compose.onAllNodes(hasText("再送一次") and hasClickAction()).assertCountEquals(3)
+
+        gate.complete(Unit)
+        compose.waitUntilAtLeastOneExists(hasText("現在連不上，內容還在，等一下再送一次"), 10_000)
+        compose.onAllNodes(hasText("再送一次") and hasClickAction()).assertCountEquals(4)
     }
 
     @Test
@@ -971,10 +1049,26 @@ class T1JourneyTest {
         presenterState.value.openDraftById(journey.draft.draftId, tab)
     }
 
+    private fun openStoppedTodos(): Draft {
+        val stopped = journey.seedStoppedTodos()
+        showJourney()
+        presenterState.value.openDraftById(stopped.draftId, DraftTab.Todo)
+        waitForText("停住的待辦 0")
+        return stopped
+    }
+
+    /** 讓重試的補拉停在半路，才能看到「正在送出」；完成後以離線失敗收尾。 */
+    private fun holdRetryPull(): CompletableDeferred<Unit> {
+        val gate = CompletableDeferred<Unit>()
+        journey.api.getDraftGate = gate
+        journey.api.getDraftFailure = true
+        return gate
+    }
+
     /** 模擬 App 重開：舊 presenter 的 scope 停掉，新 presenter 從 Vault 重新載入同一份草稿。 */
-    private fun rebuildTo(tab: DraftTab) {
+    private fun rebuildTo(tab: DraftTab, draftId: String = journey.draft.draftId) {
         val next = journey.newPresenter()
-        next.openDraftById(journey.draft.draftId, tab)
+        next.openDraftById(draftId, tab)
         presenterGeneration.intValue++
         presenterState.value = next
         compose.waitForIdle()

@@ -137,6 +137,37 @@ class T1ScreenshotTest {
         }
     }
 
+    @Test
+    @Config(sdk = [35], qualifiers = "w412dp-h900dp-xhdpi", application = Application::class)
+    fun captureRetryInFlight() {
+        val base = catalogUi(T1StateId.D5)
+        val draft = base.draft ?: error("D5 需要草稿")
+        val todo = stoppedTodo("todo_retrying", "正在重試的待辦", TodoState.TODO_STATE_SUGGESTED)
+        val ui = base.copy(
+            draft = draft.copy(
+                todos = listOf(todo),
+                todoSync = mapOf(
+                    todo.id to MutationSyncView(
+                        MutationSyncStateUi.REJECTED,
+                        "cm_retrying",
+                        MutationRejectionUi.VERSION_CONFLICT,
+                        retrying = true,
+                    ),
+                ),
+            ),
+        )
+        compose.setContent { DraftScreen(ui, object : T1Actions {}) }
+        compose.waitForIdle()
+        val view = compose.activity.window.decorView
+        assertTrue("重試畫面還沒有尺寸", view.width > 0 && view.height > 0)
+        val bitmap = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
+        compose.runOnUiThread { view.draw(Canvas(bitmap)) }
+        val out = File("build/reports/todo-retry").apply { mkdirs() }
+        File(out, "retry-in-flight-100.png").outputStream().use { stream ->
+            bitmap.compress(Bitmap.CompressFormat.PNG, 100, stream)
+        }
+    }
+
     private fun stoppedTodo(id: String, text: String, state: TodoState) = TodoView(
         id = id,
         text = text,
