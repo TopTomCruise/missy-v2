@@ -80,6 +80,16 @@ test('技能名稱用反引號包起來', () => {
   passes(`${TICKET}\n技能：\`tdd\` \`principle-test-behavior-not-implementation\` \`principle-prove-it-works\`\n`, [MJS]);
 });
 
+// ── 技能：無，原因 ─────────────────────────────────────────────────
+
+test('技能：無，小改 不再提醒缺技能', () => {
+  passes(`${TICKET}\n技能：無，小改\n`, [MJS]);
+});
+
+test('技能：無 沒寫原因仍然提醒缺技能', () => {
+  failsWith(`${TICKET}\n技能：無\n`, [MJS], '技能', '.agents/skills');
+});
+
 // ── 動到程式的判斷 ──────────────────────────────────────────────────
 
 test('只刪程式檔的 PR 仍算動到程式', () => {

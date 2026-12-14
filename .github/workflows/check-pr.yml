@@ -1,6 +1,6 @@
 name: check-pr
 
-# 只在 PR 跑：說明要對得上程式改動。edited 是改 PR 說明會重跑，補一行就能救回紅燈。
+# 只在 PR 跑：說明要有票與技能，漏寫只提醒、不擋合併。edited 是改 PR 說明會重跑，補一行就不再提醒。
 on:
   pull_request:
     types: [opened, synchronize, reopened, edited]

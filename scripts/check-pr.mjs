@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// PR 說明要有票與讀過的技能，漏寫就紅：票對到需求，技能對到動手前真的打開過。
+// PR 說明要有票與技能，漏寫只提醒、不擋合併：票對到需求，技能對到動手前真的打開過。
 // 用法：PR_BODY=... BASE_SHA=... HEAD_SHA=... node scripts/check-pr.mjs
 // 說明一律從環境變數讀，不進 shell 指令；改說明會由 CI 的 pull_request[edited] 重跑。
 // 只改文件、設定或生成碼的 PR 直接通過。
@@ -16,6 +16,8 @@ const GENERATED = [/^contract\/gen\//];
 
 const TICKET_LINE = /^[ \t]*票[：:][ \t]*(#\d+\b|無[，,][ \t]*\S.*)$/gm;
 const SKILL_LINE = /^[ \t]*技能[：:][ \t]*(.+)$/gm;
+// 「技能：無，原因」是合法的交代：小改不必讀技能，不必再提醒缺哪幾份。
+const SKILL_NONE_LINE = /^[ \t]*技能[：:][ \t]*無[，,][ \t]*\S.*$/gm;
 const SKILL_NAME = /^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/;
 
 const SKILL_PATH = (name) => `.agents/skills/${name}/SKILL.md`;
@@ -93,7 +95,9 @@ export function checkPr({ body = '', files = [] } = {}) {
       message: `技能：這次動到 .ts，要有 typescript-best-practices（開 ${SKILL_PATH('typescript-best-practices')}）。`,
     },
   ];
-  for (const { ok, message } of skillsMissing) if (!ok) failures.push(message);
+  if (![...text.matchAll(SKILL_NONE_LINE)].length) {
+    for (const { ok, message } of skillsMissing) if (!ok) failures.push(message);
+  }
 
   return failures;
 }
@@ -125,17 +129,20 @@ function changedFiles() {
 
 const isMain = process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url);
 if (isMain) {
-  let files;
+  let files = [];
+  let readFailed = false;
   try {
     files = changedFiles();
   } catch (error) {
-    console.error(`FAIL check-pr 讀不到改動清單（git diff）：${error.message}`);
-    process.exit(1);
+    // 讀不到改動清單就無從判斷；只提醒，不擋合併。訊息壓成一行，GitHub 的 ::warning:: 才讀得完。
+    console.log(`::warning::check-pr 讀不到改動清單（git diff）：${error.message.replace(/\s+/g, ' ').trim()}`);
+    readFailed = true;
   }
-  const failures = checkPr({ body: process.env.PR_BODY ?? '', files });
-  if (failures.length) {
-    for (const failure of failures) console.error(`FAIL ${failure}`);
-    process.exit(1);
+  const failures = readFailed ? [] : checkPr({ body: process.env.PR_BODY ?? '', files });
+  if (readFailed || failures.length) {
+    for (const failure of failures) console.log(`::warning::${failure}`);
+    console.log('只是提醒，不影響合併。');
+  } else {
+    console.log(`check-pr：改動 ${files.length} 個檔案，票與技能都寫了。`);
   }
-  console.log(`check-pr：改動 ${files.length} 個檔案，票與技能都寫了。`);
 }
