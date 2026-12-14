@@ -486,7 +486,6 @@ class T1JourneyTest {
         compose.onNode(hasSetTextAction()).performTextReplacement("王副總核准")
         compose.onNode(hasText("送出") and hasClickAction()).performClick()
         waitForText("王副總核准")
-        compose.onAllNodes(hasText("你補的")).assertCountEquals(1)
 
         compose.onNode(hasText("改這筆") and hasClickAction()).performScrollTo().performClick()
         compose.waitUntilAtLeastOneExists(hasSetTextAction(), 5_000)

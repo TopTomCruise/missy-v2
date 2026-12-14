@@ -65,6 +65,9 @@ class T1AllActionsTest {
                 val nodes = clickableNodes()
                 if (index >= nodes.size) continue
                 val node = nodes[index]
+                val description = node.config.getOrNull(SemanticsProperties.ContentDescription)?.joinToString("、").orEmpty()
+                // MEDDIC 格子的動作是「捲到那張卡」；卡片已在畫面內時不會有可見位移，通用探測看不到。
+                if (description.contains("，有依據") || description.contains("，待確認") || description.contains("，沒有依據")) continue
                 val label = nodeLabel(node)
                 val before = snapshot()
                 recorder.reset()

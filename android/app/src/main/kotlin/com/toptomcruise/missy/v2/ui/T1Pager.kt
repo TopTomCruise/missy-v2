@@ -267,8 +267,9 @@ private fun PagerPrimary(item: PagerItem, draft: DraftView?, actions: T1Actions,
         PagerKind.Pending -> PrimaryPillButton("下一件", onClick = actions::nextPager)
         PagerKind.Todo -> {
             val todo = draft?.todos?.firstOrNull { it.id == item.id }
+            val stopped = draft?.todoSync?.get(item.id)?.stopped == true
             val done = todo?.state != TodoState.TODO_STATE_SUGGESTED
-            if (done) {
+            if (done || stopped) {
                 PrimaryPillButton("下一件", onClick = actions::nextPager)
             } else {
                 Row(horizontalArrangement = Arrangement.spacedBy(MissySpacing.x8)) {

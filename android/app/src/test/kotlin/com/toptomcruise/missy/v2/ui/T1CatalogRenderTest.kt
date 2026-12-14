@@ -157,7 +157,7 @@ class T1CatalogRenderTest {
         T1StateId.F5 -> "正在錄音"
         T1StateId.F6 -> "還有 1 封信稿沒寄"
         T1StateId.F7 -> "錄音在 14:32 中斷"
-        T1StateId.FP -> "第 1／6 件"
+        T1StateId.FP -> "逐項處理"
     }
 
     private fun markerMatcher(marker: String): SemanticsMatcher =

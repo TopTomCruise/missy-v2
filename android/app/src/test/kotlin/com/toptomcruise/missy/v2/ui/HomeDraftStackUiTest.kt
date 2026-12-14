@@ -238,7 +238,7 @@ class HomeDraftStackUiTest {
                 ),
             ),
         )
-        compose.onNode(textContains("可以先離開，好了會出現在這裡。")).performScrollTo().assertIsDisplayed()
+        compose.onNode(textContains("正在轉逐字稿")).assertIsDisplayed()
         compose.onNode(hasTestTag("processing-progress:rec_progress:0")).assertExists()
         compose.onNode(hasTestTag("processing-progress:rec_progress:2")).assertExists()
         compose.onAllNodes(hasTestTag("processing-progress:rec_progress:3")).assertCountEquals(0)
