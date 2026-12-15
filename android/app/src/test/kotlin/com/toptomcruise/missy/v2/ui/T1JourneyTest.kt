@@ -2093,7 +2093,7 @@ class T1JourneyTest {
         waitForText("已移到稍後")
         assertEquals(TodoState.TODO_STATE_SNOOZED, journey.vault.todo(todo.todoId)?.state)
         assertTrue("沿用既有稍後資料，要帶喚回時間", journey.vault.todo(todo.todoId)!!.hasSnoozedUntil())
-        compose.onAllNodes(hasTestTag("due-card-open")).assertCountEquals(0)
+        waitForNoNode(hasTestTag("due-card-open"))
         compose.onAllNodes(hasTestTag("due-complete")).assertCountEquals(0)
         compose.onAllNodes(hasTestTag("due-change")).assertCountEquals(0)
         compose.onAllNodes(hasCustomAction("完成")).assertCountEquals(0)
@@ -2103,7 +2103,7 @@ class T1JourneyTest {
         waitForText(todo.text)
         compose.waitUntil(5_000) { journey.vault.todo(todo.todoId)?.state == TodoState.TODO_STATE_ADDED }
         assertTrue("4 秒內復原就什麼都不送", journey.vault.mutations().isEmpty())
-        compose.onAllNodes(hasText("已移到稍後")).assertCountEquals(0)
+        waitForNoNode(hasText("已移到稍後"))
     }
 
     @Test
@@ -2119,7 +2119,7 @@ class T1JourneyTest {
         waitForText("這件已移除")
         waitForText("這件不會再提醒。")
         assertEquals(TodoState.TODO_STATE_DISMISSED, journey.vault.todo(todo.todoId)?.state)
-        compose.onAllNodes(hasTestTag("due-card-open")).assertCountEquals(0)
+        waitForNoNode(hasTestTag("due-card-open"))
         compose.onAllNodes(hasTestTag("due-complete")).assertCountEquals(0)
         compose.onAllNodes(hasTestTag("due-change")).assertCountEquals(0)
         compose.onAllNodes(hasCustomAction("完成")).assertCountEquals(0)
@@ -2129,7 +2129,7 @@ class T1JourneyTest {
         waitForText(todo.text)
         compose.waitUntil(5_000) { journey.vault.todo(todo.todoId)?.state == TodoState.TODO_STATE_ADDED }
         assertTrue("4 秒內復原就什麼都不送", journey.vault.mutations().isEmpty())
-        compose.onAllNodes(hasText("這件已移除")).assertCountEquals(0)
+        waitForNoNode(hasText("這件已移除"))
     }
 
     @Test
@@ -2154,16 +2154,21 @@ class T1JourneyTest {
     }
 
     private fun assertBusyCardOnlyHasQueuedAction(todoId: String) {
-        compose.onAllNodes(hasTestTag("due-complete")).assertCountEquals(0)
-        compose.onAllNodes(hasTestTag("due-change")).assertCountEquals(0)
-        compose.onAllNodes(hasTestTag("due-snooze")).assertCountEquals(0)
-        compose.onAllNodes(hasTestTag("due-remove")).assertCountEquals(0)
-        compose.onAllNodes(hasCustomAction("完成")).assertCountEquals(0)
-        compose.onAllNodes(hasCustomAction("改期限")).assertCountEquals(0)
+        waitForNoNode(hasTestTag("due-complete"))
+        waitForNoNode(hasTestTag("due-change"))
+        waitForNoNode(hasTestTag("due-snooze"))
+        waitForNoNode(hasTestTag("due-remove"))
+        waitForNoNode(hasCustomAction("完成"))
+        waitForNoNode(hasCustomAction("改期限"))
         assertNull("等待中不能再排完成", presenterState.value.todo(todoId, TodoActionKind.TODO_ACTION_KIND_COMPLETE))
         presenterState.value.openDueEdit()
         assertNull("等待中不能打開改期限區", presenterState.value.ui.value.dueEdit)
         assertEquals("同一張卡只排一筆", 1, journey.vault.mutationsForEntity(todoId).size)
+    }
+
+    /** 原地換卡動畫在慢的 CI 會比資料層晚幾幀；等舊卡真的離場再斷言，不靠執行緒運氣。 */
+    private fun waitForNoNode(matcher: SemanticsMatcher) {
+        compose.waitUntil(5_000) { compose.onAllNodes(matcher).fetchSemanticsNodes().isEmpty() }
     }
 
     @Test
@@ -2263,7 +2268,7 @@ class T1JourneyTest {
         waitForText("再送一次")
         waitForText("放棄修改")
         waitForText(todo.text)
-        compose.onAllNodes(hasTextExact("這件已移除")).assertCountEquals(0)
+        waitForNoNode(hasTextExact("這件已移除"))
         assertBusyCardOnlyHasQueuedAction(todo.todoId)
     }
 
@@ -2285,7 +2290,7 @@ class T1JourneyTest {
         waitForText("沒有送出")
         waitForText("你把這件待辦改成稍後，還沒送出。")
         waitForText(todo.text)
-        compose.onAllNodes(hasTextExact("已移到稍後")).assertCountEquals(0)
+        waitForNoNode(hasTextExact("已移到稍後"))
         assertBusyCardOnlyHasQueuedAction(todo.todoId)
     }
 
