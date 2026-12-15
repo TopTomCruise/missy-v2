@@ -24,7 +24,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
-import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -139,8 +138,14 @@ fun HomeScreen(
                 // 今天到期（含更早還沒處理的）：錄音入口與處理中之後、草稿之前。
                 if (home.loaded && home.dueTodos.isNotEmpty()) {
                     if (home.notificationDenied) NotificationOffCard(onOpenSettings)
+                    val hasToday = home.dueTodos.any { it.today }
+                    val hasOverdue = home.dueTodos.any { !it.today }
                     HomeSection(
-                        title = if (home.dueTodos.any { it.today }) "今天到期" else "還沒處理",
+                        title = when {
+                            hasToday && hasOverdue -> "到期"
+                            hasToday -> "今天到期"
+                            else -> "還沒處理"
+                        },
                         meta = numberWithUnit(home.dueTodos.size, "件"),
                     )
                     home.dueTodos.take(DUE_HOME_LIMIT).forEach { due ->
@@ -536,10 +541,7 @@ private fun NotificationOffCard(onOpenSettings: () -> Unit) {
             .padding(MissySpacing.x16),
         verticalArrangement = Arrangement.spacedBy(MissySpacing.x8),
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(MissySpacing.x8)) {
-            Icon(Icons.Rounded.Notifications, contentDescription = null, tint = MissyColors.iconMuted)
-            T1Text("通知沒開", MissyType.titleRow)
-        }
+        T1Text("通知沒開", MissyType.titleRow)
         Meta("今天到期的事還是會出現在首頁。")
         SecondaryPillButton("去開啟通知", onClick = onOpenSettings)
     }

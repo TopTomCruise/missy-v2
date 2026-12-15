@@ -62,7 +62,7 @@ class HomeDueScreenTest {
             ),
         )
 
-        compose.onNode(textContains("今天到期")).assertExists()
+        compose.onNode(textEquals("今天到期")).assertExists()
         compose.onNode(textEquals("3 件")).assertExists()
         val first = compose.onNodeWithTag("home-due:a").fetchSemanticsNode().boundsInRoot.top
         val second = compose.onNodeWithTag("home-due:b").fetchSemanticsNode().boundsInRoot.top
@@ -92,12 +92,13 @@ class HomeDueScreenTest {
             ),
         )
 
-        compose.onNode(textContains("還沒處理")).assertExists()
-        compose.onAllNodes(textContains("今天到期")).assertCountEquals(0)
+        compose.onNode(textEquals("還沒處理")).assertExists()
+        compose.onAllNodes(textEquals("今天到期")).assertCountEquals(0)
+        compose.onAllNodes(textEquals("到期")).assertCountEquals(0)
     }
 
     @Test
-    fun 今天加過期時區名是今天到期件數算全部() {
+    fun 今天加過期區名寫到期件數算全部() {
         render(
             HomeView(
                 dueTodos = listOf(
@@ -108,8 +109,9 @@ class HomeDueScreenTest {
             ),
         )
 
-        compose.onNode(textContains("今天到期")).assertExists()
-        compose.onNode(textContains("3 件")).assertExists()
+        compose.onNode(textEquals("到期")).assertExists()
+        compose.onAllNodes(textEquals("今天到期")).assertCountEquals(0)
+        compose.onNode(textEquals("3 件")).assertExists()
         compose.onNode(textContains("今天有 2 件到期。")).assertExists()
     }
 
