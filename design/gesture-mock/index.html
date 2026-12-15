@@ -1,0 +1,1412 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Missy V2 手勢看得見 — 互動示意稿（票 #77）</title>
+<style>
+/* Tokens：DESIGN.md §3 / design/t1-flow-mock，一字不改。 */
+:root {
+  --canvas: #E9EBEC; --raised: #FFFFFF; --raised-glass: rgba(255,255,255,0.80);
+  --nav-glass-fallback: rgba(255,255,255,0.92); --missy-entry: rgba(255,255,255,0.92);
+  --sunken: #E0E3E4; --border-subtle: #E2E5E6; --border-strong: #D3D7D9; --border-ui: #7D7C82;
+  --ink: #26222F; --mut: #595D61; --inv: #FFFFFF; --icon-muted: #7D7C82;
+  --pen: #2F5FD0; --pen-tint: #E8EEFC;
+  --hl: #EBB800; --hl-tint: #FFF4C2; --hl-text: #735600;
+  --done: #237A49; --done-tint: #E6F3EC;
+  --now: #EC5216; --now-text: #B23C0B; --now-tint: #FFEDE5;
+  --rec: #D42F25; --scrim: rgba(38,34,47,0.36);
+  --missy: #A39DBC; --missy-tint: #E9E6F0; --missy-glow: #CFC8E6; --blush: #F4B9C1;
+  --stack-1: #F4F5F6; --stack-2: #EEF0F1;
+  --sky-day-0: #E3DDF2; --sky-day-1: #EFE3EA;
+  --b1-ink: #8A5426; --b1-tint: #F6E9DC;
+  --b2-ink: #3B7354; --b2-tint: #E3F0E8;
+  --b3-ink: #9A3F2E; --b3-tint: #F5E3DF;
+  --shadow-next: 0 8px 24px -12px rgba(38,34,47,0.18);
+  --shadow-missy: 0 8px 22px rgba(163,157,188,0.38);
+  --shadow-sheet: 0 -8px 32px rgba(38,34,47,0.12);
+  --ease-enter: cubic-bezier(0.23,1,0.32,1);
+  --ease-sheet: cubic-bezier(0.32,0.72,0,1);
+  --k: 1;
+}
+*, *::before, *::after { box-sizing: border-box; }
+html, body { margin: 0; padding: 0; }
+body { background: #F4F4F5; color: var(--ink); font-family: "Noto Sans TC","PingFang TC","Microsoft JhengHei","Noto Sans CJK TC",system-ui,sans-serif; -webkit-font-smoothing: antialiased; overflow-x: hidden; }
+button, input, textarea { font: inherit; color: inherit; }
+button { text-align: inherit; }
+button:focus-visible, textarea:focus-visible, input:focus-visible, [tabindex="0"]:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+.nw { white-space: nowrap; }
+.tnum { font-variant-numeric: tabular-nums; }
+[hidden] { display: none !important; }
+.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0,0,0,0); white-space: nowrap; border: 0; }
+
+/* ---------- 示意稿外框（不是 App 畫面） ---------- */
+.page { max-width: 1280px; margin: 0 auto; padding: 20px 20px 64px; }
+.page-head h1 { font-size: 22px; line-height: 30px; font-weight: 600; margin: 0 0 4px; }
+.honest { font-size: 14px; line-height: 1.65; color: var(--mut); margin: 0 0 12px; }
+.honest b { color: var(--ink); }
+.ctrl { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; background: var(--raised); border: 1px solid var(--border-subtle); border-radius: 16px; padding: 10px 14px; margin-bottom: 16px; position: sticky; top: 8px; z-index: 100; }
+.ctrl label { font-size: 13px; font-weight: 700; color: var(--mut); display: inline-flex; gap: 6px; align-items: center; }
+.seg { display: inline-flex; background: var(--sunken); border-radius: 12px; padding: 3px; gap: 2px; }
+.seg button { border: 0; background: transparent; border-radius: 9px; min-height: 36px; padding: 0 10px; font-size: 13px; font-weight: 600; cursor: pointer; }
+.seg button.on { background: var(--raised); box-shadow: 0 1px 2px rgba(38,34,47,0.12); }
+.ctrl select { min-height: 36px; border-radius: 10px; border: 1.5px solid var(--border-strong); background: var(--raised); padding: 0 8px; font-size: 14px; max-width: 100%; }
+.mbtn { min-height: 36px; border-radius: 18px; border: 1.5px solid var(--border-strong); background: var(--raised); padding: 0 12px; font-size: 13px; font-weight: 600; cursor: pointer; }
+.mbtn:disabled { opacity: 0.45; cursor: default; }
+.mbtn.mock { background: var(--hl-tint); border-color: var(--hl-text); color: var(--hl-text); }
+.mock-tag { display: inline-block; margin-left: 4px; padding: 1px 6px; border-radius: 6px; background: var(--hl); color: var(--ink); font-size: 11px; font-weight: 700; }
+.layout { display: grid; grid-template-columns: 412px minmax(0,1fr); gap: 24px; align-items: start; }
+@media (max-width: 960px) { .layout { grid-template-columns: minmax(0,1fr); } }
+.side { display: grid; gap: 12px; min-width: 0; }
+.panel { background: var(--raised); border: 1px solid var(--border-subtle); border-radius: 16px; padding: 12px 14px; min-width: 0; }
+.panel > summary { cursor: pointer; font-weight: 700; font-size: 15px; min-height: 36px; display: flex; align-items: center; }
+.panel h3 { font-size: 15px; margin: 8px 0 6px; }
+.cur-state { font-size: 14px; line-height: 1.65; }
+.cur-state b { font-size: 16px; }
+.cur-state dl { display: grid; grid-template-columns: 84px minmax(0,1fr); gap: 4px 8px; margin: 8px 0 0; }
+.cur-state dt { color: var(--mut); font-weight: 700; font-size: 13px; }
+.cur-state dd { margin: 0; overflow-wrap: anywhere; }
+.state-nav { display: grid; gap: 10px; }
+.state-nav .grp { font-size: 12px; font-weight: 700; color: var(--mut); margin-top: 4px; }
+.state-nav .btns { display: flex; flex-wrap: wrap; gap: 6px; }
+.state-nav button { border: 1.5px solid var(--border-strong); background: var(--raised); border-radius: 10px; min-height: 36px; padding: 4px 10px; font-size: 13px; cursor: pointer; text-align: left; }
+.state-nav button.on { border-color: var(--ink); background: var(--ink); color: var(--inv); }
+.ptable { width: 100%; border-collapse: collapse; font-size: 13px; line-height: 1.55; table-layout: fixed; }
+.ptable th, .ptable td { text-align: left; vertical-align: top; padding: 5px 8px 5px 0; border-bottom: 1px solid var(--border-subtle); overflow-wrap: anywhere; }
+.ptable th { color: var(--mut); font-size: 12px; }
+.ptable td:first-child { font-weight: 700; width: 20%; }
+.ptable td:nth-child(2) { width: 30%; }
+.gtable td:first-child { width: 24%; }
+.qlist { margin: 0; padding-left: 20px; font-size: 13.5px; line-height: 1.65; }
+.qlist li { margin-bottom: 8px; }
+.qlist code { background: var(--sunken); border-radius: 4px; padding: 0 4px; font-size: 12px; }
+.gap-list { margin: 0; padding-left: 20px; font-size: 13px; line-height: 1.6; }
+.gap-list li { margin-bottom: 8px; }
+
+/* ---------- 手機（412×915） ---------- */
+.phone { width: 412px; height: 915px; border-radius: 28px; overflow: hidden; overflow: clip; position: relative; background: var(--canvas); isolation: isolate; font-size: calc(16px * var(--k)); line-height: 1.5; color: var(--ink); box-shadow: 0 18px 48px -16px rgba(38,34,47,0.22); }
+.phone-screen { position: absolute; inset: 0; display: flex; flex-direction: column; background: var(--canvas); overflow: hidden; overflow: clip; }
+.sky-bg { position: absolute; top: 0; left: 0; right: 0; height: 380px; background: linear-gradient(180deg, var(--sky-day-0) 0%, var(--sky-day-1) 54%, var(--canvas) 100%); z-index: 0; pointer-events: none; }
+.ghost-word { position: absolute; right: -14px; top: 28px; font-size: 164px; line-height: 0.95; font-weight: 900; color: rgba(38,34,47,0.05); z-index: 0; pointer-events: none; user-select: none; font-variant-numeric: tabular-nums; }
+.sbar { height: 32px; flex: none; display: flex; justify-content: space-between; align-items: center; padding: 0 24px; font-size: calc(13px * var(--k)); font-weight: 600; position: relative; z-index: 4; font-variant-numeric: tabular-nums; }
+.topbar { display: flex; flex-wrap: wrap; align-items: center; min-height: 56px; padding: 4px 4px 4px 16px; gap: 4px; flex: none; position: relative; z-index: 4; }
+.topbar.has-back { padding-left: 4px; }
+.topbar-title { flex: 1 1 auto; min-width: 0; margin: 0; font-size: calc(28px * var(--k)); line-height: 1.28; font-weight: 500; overflow-wrap: anywhere; }
+.topbar.sub .topbar-title { font-size: calc(18px * var(--k)); line-height: 1.44; font-weight: 600; }
+.topbar-right { display: flex; align-items: center; gap: 2px; flex: none; margin-left: auto; }
+.status-chip { display: inline-flex; align-items: center; min-height: 48px; padding: 0 4px; border: 0; background: transparent; cursor: pointer; font-size: calc(13px * var(--k)); line-height: 1.3; font-weight: 700; color: var(--ink); }
+.status-chip .chip-pill { display: inline-flex; align-items: center; gap: 4px; padding: 4px 8px; border-radius: 999px; background: var(--raised); border: 1px solid var(--border-subtle); white-space: nowrap; }
+.status-dot { width: 8px; height: 8px; border-radius: 50%; flex: none; }
+.status-dot.armed { border: 1.5px solid var(--ink); }
+.ib { width: 48px; height: 48px; border: 0; background: transparent; border-radius: 24px; display: grid; place-items: center; flex: none; cursor: pointer; color: inherit; transition: transform 160ms var(--ease-enter); }
+.ib:active { transform: scale(0.94); }
+.ib:disabled { opacity: 0.28; cursor: default; }
+svg.i { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; flex: none; display: block; }
+svg.i.i14 { width: 14px; height: 14px; }
+.icon-muted { color: var(--icon-muted); }
+.pscr { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; padding: 4px 16px 112px; position: relative; z-index: 2; scrollbar-width: none; overscroll-behavior: contain; }
+.pscr::-webkit-scrollbar { display: none; }
+.pscr.no-nav { padding-bottom: 28px; }
+.bnav { position: absolute; left: 0; right: 0; bottom: 0; background: var(--nav-glass-fallback); border-top: 1px solid rgba(255,255,255,0.95); padding: 6px 8px 14px; display: flex; justify-content: space-around; align-items: center; z-index: 12; }
+.bnav-tab { border: 0; background: transparent; display: flex; flex-direction: column; align-items: center; gap: 2px; min-width: 88px; min-height: 52px; color: var(--mut); font-size: calc(12px * var(--k)); font-weight: 700; cursor: pointer; }
+.bnav-tab .np { width: 56px; height: 30px; border-radius: 999px; display: grid; place-items: center; }
+.bnav-tab.on { color: var(--ink); }
+.bnav-tab.on .np { background: var(--ink); color: var(--inv); }
+.bnav-tab svg.i { width: 22px; height: 22px; }
+.missy-nav-btn { width: 64px; height: 64px; border-radius: 50%; border: 1.5px solid #FFF; background: var(--missy-entry); box-shadow: var(--shadow-missy); display: grid; place-items: center; margin-top: -18px; position: relative; cursor: pointer; }
+.corner-dot { position: absolute; top: 2px; right: 2px; width: 14px; height: 14px; border-radius: 50%; background: var(--hl); border: 1.5px solid var(--hl-text); }
+
+/* 字級 12 階（DESIGN §4；全部乘 --k） */
+.t-entity { font-size: calc(22px * var(--k)); line-height: 1.32; font-weight: 500; margin: 0; overflow-wrap: anywhere; }
+.t-card { font-size: calc(22px * var(--k)); line-height: 1.32; font-weight: 500; margin: 0; overflow-wrap: anywhere; }
+.t-sec { font-size: calc(18px * var(--k)); line-height: 1.44; font-weight: 600; margin: 0; overflow-wrap: anywhere; }
+.t-row { font-size: calc(16px * var(--k)); line-height: 1.5; font-weight: 500; overflow-wrap: anywhere; }
+.t-body { font-size: calc(16px * var(--k)); line-height: 1.5; font-weight: 400; overflow-wrap: anywhere; }
+.t-meta { font-size: calc(14px * var(--k)); line-height: 1.5; font-weight: 400; color: var(--mut); overflow-wrap: anywhere; }
+.t-lbl { font-size: calc(13px * var(--k)); line-height: 1.38; font-weight: 700; color: var(--mut); }
+.t-micro { font-size: calc(12px * var(--k)); line-height: 1.33; font-weight: 700; color: var(--mut); }
+
+/* 三種動作入口：膠囊 / 整列 / 48 圖示（DESIGN §1.1） */
+.pill { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 36px; max-width: 100%; border-radius: 18px; padding: 8px 14px; border: 1.5px solid var(--border-strong); background: var(--raised); color: var(--ink); font-size: calc(14px * var(--k)); line-height: 1.3; font-weight: 500; cursor: pointer; position: relative; text-align: center; white-space: normal; transition: transform 160ms var(--ease-enter); }
+.pill::after { content: ""; position: absolute; inset: -6px -2px; }
+.pill:active { transform: scale(0.97); }
+.pill.ink { background: var(--ink); border-color: var(--ink); color: var(--inv); }
+.pill.lg { min-height: 48px; border-radius: 24px; padding: 10px 20px; font-size: calc(15px * var(--k)); font-weight: 600; }
+.pill.lg::after { inset: 0; }
+.pill.full { width: 100%; }
+.pill:disabled { background: var(--sunken); border-color: transparent; color: var(--mut); cursor: default; }
+.tap-row { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 56px; padding: 10px 12px; border: 0; background: transparent; border-radius: 16px; cursor: pointer; text-align: left; color: var(--ink); }
+.tap-row-body { flex: 1; min-width: 0; display: grid; gap: 2px; }
+.acts-row { display: flex; flex-wrap: wrap; gap: 10px 8px; align-items: center; margin-top: 4px; }
+.acts-row .pill.ink { margin-left: auto; }
+.mono { border-radius: 50%; display: grid; place-items: center; font-weight: 500; flex: none; line-height: 1; }
+.mono.m28 { width: 28px; height: 28px; font-size: 13px; }
+.mono.m40 { width: 40px; height: 40px; font-size: 17px; }
+.b2 { background: var(--b2-tint); color: var(--b2-ink); }
+.chip { display: inline-flex; align-items: center; gap: 4px; padding: 3px 8px; border-radius: 8px; font-size: calc(12px * var(--k)); line-height: 1.33; font-weight: 700; }
+.chip-done { background: var(--done-tint); color: var(--done); }
+.chip-sunk { background: var(--sunken); color: var(--ink); }
+.hit48 { display: inline-flex; align-items: center; justify-content: center; min-height: 48px; min-width: 48px; padding: 0 2px; border: 0; background: transparent; cursor: pointer; vertical-align: middle; }
+.timecode-vis { display: inline-flex; align-items: center; min-height: 24px; padding: 3px 8px; border-radius: 8px; background: var(--pen-tint); color: var(--pen); font-size: calc(13px * var(--k)); line-height: 1.3; font-weight: 700; font-variant-numeric: tabular-nums; }
+.sugg-vis { display: inline-flex; align-items: center; min-height: 36px; padding: 6px 14px; border-radius: 18px; background: var(--raised); border: 1.5px solid var(--border-strong); font-size: calc(14px * var(--k)); line-height: 1.3; font-weight: 500; }
+
+/* 卡片 */
+.one-liner { display: flex; align-items: center; gap: 10px; background: var(--raised-glass); border: 1px solid #FFF; border-radius: 16px; padding: 12px 16px; margin-bottom: 16px; }
+.missy-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--missy); flex: none; }
+.dcard { position: relative; background: var(--raised); border-radius: 24px; padding: 16px; display: grid; grid-template-columns: minmax(0,1fr); gap: 12px; }
+.dcard.next { box-shadow: var(--shadow-next); }
+.dcard.flat { border: 1px solid var(--border-subtle); border-radius: 20px; }
+.dcard-head { display: flex; align-items: center; gap: 8px; min-width: 0; flex-wrap: wrap; }
+.hairline { height: 1px; background: var(--border-subtle); margin: 4px 0; }
+.sheet-scrim { position: absolute; inset: 0; background: var(--scrim); z-index: 40; animation: fadeIn 200ms ease-out; }
+.missy-sheet { position: absolute; left: 0; right: 0; bottom: 0; background: var(--raised); border-radius: 24px 24px 0 0; box-shadow: var(--shadow-sheet); max-height: 92%; display: flex; flex-direction: column; z-index: 41; overflow: hidden; color: var(--ink); }
+.sheet-handle { width: 36px; height: 4px; border-radius: 999px; background: var(--border-strong); margin: 8px auto 2px; flex: none; }
+.sheet-head { display: flex; align-items: center; min-height: 56px; padding: 0 4px 0 16px; gap: 8px; flex: none; border-bottom: 1px solid var(--border-subtle); }
+.sheet-head h4 { flex: 1; min-width: 0; margin: 0; font-size: calc(18px * var(--k)); line-height: 1.4; font-weight: 600; overflow-wrap: anywhere; }
+.sheet-body { flex: 1; min-height: 0; overflow-y: auto; padding: 12px 16px 24px; display: grid; gap: 10px; align-content: start; overscroll-behavior: contain; }
+.sheet-body.rows { gap: 0; padding-top: 6px; }
+.sheet-in { animation: sheetIn 420ms var(--ease-sheet); }
+@keyframes sheetIn { from { transform: translateY(100%); } to { transform: none; } }
+@keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+.snack-wrap { position: absolute; left: 12px; right: 12px; bottom: 92px; z-index: 50; display: grid; gap: 8px; }
+.snack-wrap.no-nav { bottom: 20px; }
+.snack { position: relative; overflow: hidden; background: var(--ink); color: var(--inv); border-radius: 14px; min-height: 48px; display: flex; align-items: center; gap: 8px; padding: 4px 8px 4px 16px; font-size: calc(14px * var(--k)); line-height: 1.4; box-shadow: 0 8px 24px rgba(38,34,47,0.24); animation: snackIn 200ms var(--ease-enter); }
+.snack > span { flex: 1; padding: 8px 0; min-width: 0; overflow-wrap: anywhere; }
+.snack .pill { flex: none; background: transparent; border-color: rgba(255,255,255,0.45); color: var(--inv); font-weight: 600; }
+.reason-row { display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; }
+.reason-row .pill { box-shadow: 0 4px 12px rgba(38,34,47,0.12); }
+.snack-timer { position: absolute; left: 16px; right: 16px; bottom: 3px; height: 2px; border-radius: 999px; background: rgba(255,255,255,0.25); overflow: hidden; }
+.snack-timer i { display: block; height: 100%; width: 100%; background: var(--inv); transform-origin: left; }
+@keyframes snackIn { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: none; } }
+.screen-in { animation: screenIn 200ms var(--ease-enter); }
+@keyframes screenIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+.rise { animation: rise 380ms var(--ease-enter); }
+@keyframes rise { from { opacity: 0; transform: translateY(24px) scale(0.98); } to { opacity: 1; transform: none; } }
+
+/* ---------- 首頁（F2 甲版，對應 t1-flow-mock） ---------- */
+.hd-rec { gap: 10px; }
+.hd-rec .t-card { font-size: calc(21px * var(--k)); }
+.hd-kick { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: calc(13px * var(--k)); line-height: 1.38; font-weight: 700; color: var(--mut); }
+.hd-kick .dot { width: 8px; height: 8px; border-radius: 50%; background: currentColor; flex: none; }
+.hd-kick.now { color: var(--now-text); }
+.hd-row { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 56px; padding: 8px 4px 8px 0; border: 0; background: transparent; text-align: left; cursor: pointer; color: var(--ink); border-radius: 12px; }
+.hd-row > svg.i { color: var(--icon-muted); flex: none; }
+.hd-row .t-row { font-weight: 500; }
+.hd-meet { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
+.hd-time { display: inline-flex; align-items: center; min-height: 24px; padding: 3px 8px; border-radius: 8px; background: var(--sunken); color: var(--ink); font-size: calc(13px * var(--k)); line-height: 1.3; font-weight: 700; font-variant-numeric: tabular-nums; }
+.hd-acts { flex-wrap: nowrap; gap: 8px; }
+.hd-acts .pill { white-space: nowrap; flex: none; }
+.hd-acts .main { margin-left: auto; }
+.hd-sec { display: flex; align-items: baseline; justify-content: space-between; gap: 6px 8px; margin: 20px 0 8px; flex-wrap: wrap; }
+.hd-sec .t-micro { color: var(--mut); }
+.hd-empty { font-size: calc(14px * var(--k)); line-height: 1.5; color: var(--mut); padding: 8px 2px 0; }
+.hd-list { display: grid; gap: 12px; }
+.mono.dash { background: var(--raised); border: 1.5px dashed var(--border-ui); color: var(--mut); font-weight: 700; }
+
+/* ---------- A. 可展開的草稿卡（加意符：層次、右下箭頭、收合細項預覽） ---------- */
+.draft-card { padding: 16px; gap: 10px; }
+.draft-face { display: grid; gap: 8px; border: 0; background: transparent; padding: 0; text-align: left; cursor: pointer; width: 100%; font: inherit; color: inherit; }
+.draft-face .dcard-head { flex-wrap: nowrap; }
+.draft-rule { height: 1px; background: var(--border-subtle); margin: 2px 0 0; }
+.in-exp { background: var(--sunken); border-radius: 12px; padding: 4px; display: grid; animation: growIn 200ms var(--ease-enter); }
+@keyframes growIn { from { opacity: 0; transform: translateY(-6px); } to { opacity: 1; transform: none; } }
+.in-exp .tap-row { min-height: 56px; }
+.peek-wrap { position: relative; overflow: hidden; height: 36px; margin: -4px 0 -8px; pointer-events: none; -webkit-mask-image: linear-gradient(180deg, #000 0%, #000 30%, rgba(0,0,0,0) 100%); mask-image: linear-gradient(180deg, #000 0%, #000 30%, rgba(0,0,0,0) 100%); animation: peekIn 160ms var(--ease-enter); }
+@keyframes peekIn { from { opacity: 0; } to { opacity: 1; } }
+.peek-wrap .tap-row { min-height: 56px; padding-top: 2px; padding-bottom: 0; align-items: flex-start; }
+.draft-foot { display: flex; align-items: flex-end; gap: 4px; margin-top: 2px; }
+.draft-foot .hd-acts { flex: 1; min-width: 0; margin-top: 0; flex-wrap: wrap; gap: 8px; }
+.exp-btn { width: 48px; height: 48px; padding: 0; }
+.exp-btn .ring { width: 36px; height: 36px; border-radius: 50%; border: 1.5px solid var(--border-strong); background: var(--raised); display: grid; place-items: center; color: var(--ink); }
+.exp-btn .ring svg.i { width: 22px; height: 22px; transition: transform 200ms var(--ease-enter); }
+.draft-card.expanded .exp-btn .ring svg.i { transform: rotate(180deg); }
+
+/* ---------- B. 逐項處理（像限時動態；加意符：進度條、邊緣露出、⋯、左右側） ---------- */
+.pager { position: absolute; inset: 0; z-index: 45; background: var(--canvas); display: flex; flex-direction: column; overflow: hidden; }
+.story-bar { display: flex; align-items: center; gap: 12px; padding: 0 16px; flex: none; position: relative; z-index: 4; }
+.story-segs { flex: 1; display: flex; gap: 4px; min-width: 0; }
+.story-seg { flex: 1; height: 48px; padding: 22px 0; border: 0; background: transparent; cursor: pointer; }
+.story-seg i { display: block; height: 4px; border-radius: 999px; background: var(--border-strong); transition: background-color 200ms; }
+.story-seg.lit i { background: var(--ink); }
+.story-bar .t-lbl { flex: none; white-space: nowrap; color: var(--ink); }
+.pager-body { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; padding: 8px 0 24px 0; touch-action: pan-y; overscroll-behavior: contain; scrollbar-width: none; position: relative; z-index: 2; -webkit-user-select: none; user-select: none; }
+.pager-body::-webkit-scrollbar { display: none; }
+.pager-head { padding: 0 24px; margin-bottom: 12px; }
+.pager-view { position: relative; overflow: hidden; padding-left: 24px; }
+.pager-track { display: flex; gap: 12px; align-items: stretch; transition: transform 200ms var(--ease-enter); will-change: transform; }
+.pager-track.dragging { transition: none; }
+.pager-slide { flex: none; width: 336px; }
+.pcard { width: 336px; background: var(--raised); border-radius: 24px; padding: 20px; display: grid; gap: 12px; box-shadow: 0 2px 4px rgba(38,34,47,0.03), 0 16px 36px rgba(38,34,47,0.08); }
+.pcard.rise { animation: rise 380ms var(--ease-enter); }
+.pcard .quote { color: var(--pen); background: var(--pen-tint); border-radius: 12px; padding: 12px; font-size: calc(15px * var(--k)); line-height: 1.6; overflow-wrap: anywhere; }
+.pcard .in-exp { padding: 4px; }
+.hd-pager-note { display: flex; gap: 8px; align-items: flex-start; background: var(--missy-tint); border-radius: 12px; padding: 10px 12px; }
+.hd-pager-note svg.i { width: 18px; height: 18px; margin-top: 2px; flex: none; color: var(--icon-muted); }
+.pager-done { text-align: center; justify-items: center; }
+
+/* ---------- C. 左右滑的卡（t1-flow-mock 待辦卡；加意符：兩側動作色邊、首次輕推、128dp 動作區） ---------- */
+.sw { position: relative; touch-action: pan-y; margin-bottom: 12px; border-radius: 16px; -webkit-user-select: none; user-select: none; }
+.sw.r24 { border-radius: 24px; }
+.sw-fg { position: relative; z-index: 1; transition: transform 200ms var(--ease-enter); border-radius: inherit; }
+.sw.dragging .sw-fg { transition: none; }
+.sw-tray { position: absolute; top: 0; bottom: 0; left: -4px; right: -4px; display: flex; justify-content: space-between; border-radius: 16px; overflow: hidden; background: var(--sunken); }
+.sw.r24 .sw-tray { border-radius: 24px; }
+.sw-tray button { width: 128px; border: 0; display: grid; place-items: center; align-content: center; gap: 4px; font-size: calc(14px * var(--k)); font-weight: 700; line-height: 1.3; cursor: pointer; padding: 8px; text-align: center; transition: background-color 160ms, color 160ms; background: var(--sunken); color: var(--ink); }
+.sw-tray .tr-r { background: var(--done-tint); color: var(--done); box-shadow: inset 4px 0 0 var(--border-strong); }
+.sw-tray .tr-l { background: var(--sunken); color: var(--ink); box-shadow: inset -4px 0 0 var(--border-strong); }
+.sw-tray small { font-weight: 400; font-size: calc(12px * var(--k)); }
+.sw.armed .sw-tray .tr-r, .sw.armed .sw-tray .tr-l { background: var(--ink); color: var(--inv); }
+.sw.armed.to-r .sw-tray .tr-l, .sw.armed.to-l .sw-tray .tr-r { background: var(--sunken); color: var(--ink); }
+.sw.armed .sw-tray button { box-shadow: none; }
+.task-row { background: var(--raised); border: 1px solid var(--border-subtle); border-radius: 16px; padding: 12px 12px 8px 16px; display: grid; gap: 6px; margin-bottom: 10px; }
+.task-row.added { background: var(--done-tint); border-color: transparent; }
+.task-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; }
+.task-head { display: flex; gap: 4px; align-items: flex-start; }
+.task-head .grow { flex: 1; min-width: 0; }
+.tap-body { display: grid; gap: 8px; border: 0; background: transparent; padding: 0; text-align: left; cursor: pointer; width: 100%; font: inherit; color: inherit; }
+.todo-title { display: flex; align-items: flex-start; gap: 8px; padding-top: 8px; }
+.todo-title .grow { flex: 1; min-width: 0; }
+.todo-title .chev { color: var(--icon-muted); margin-top: 2px; transition: transform 200ms var(--ease-enter); }
+.todo-title[aria-expanded="true"] .chev { transform: rotate(180deg); }
+.todo-quote { padding: 12px; }
+.todo-quote .quote { color: var(--pen); font-size: calc(15px * var(--k)); line-height: 1.6; overflow-wrap: anywhere; }
+.quick-under { display: flex; flex-wrap: wrap; gap: 0 8px; padding: 0 4px; margin: -4px 0 12px; }
+.other-box { background: var(--raised); border: 1.5px solid var(--ink); border-radius: 20px; padding: 12px; display: flex; gap: 8px; align-items: flex-end; margin: -4px 0 12px; animation: growIn 200ms var(--ease-enter); }
+.other-box textarea { flex: 1; min-width: 0; min-height: 48px; border: 1.5px solid var(--border-strong); border-radius: 12px; padding: 10px 12px; resize: none; font-size: calc(16px * var(--k)); line-height: 1.5; background: var(--canvas); }
+.other-box textarea:focus { border-color: var(--ink); background: var(--raised); outline: none; }
+.send { width: 48px; height: 48px; border-radius: 24px; border: 0; background: var(--ink); color: var(--inv); display: grid; place-items: center; cursor: pointer; flex: none; }
+.send:disabled { background: var(--sunken); color: var(--mut); cursor: default; }
+.mark-new { background: var(--missy-tint); border-radius: 4px; padding: 0 2px; }
+.player { display: flex; align-items: center; gap: 12px; background: var(--pen-tint); border-radius: 12px; padding: 8px 12px 8px 4px; }
+.player .bar { flex: 1; height: 6px; border-radius: 999px; background: rgba(47,95,208,0.25); position: relative; }
+.player .bar::after { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 30%; border-radius: 999px; background: var(--pen); }
+.keep-line { display: flex; gap: 8px; align-items: flex-start; }
+.keep-line svg.i { width: 18px; height: 18px; color: var(--icon-muted); margin-top: 2px; flex: none; }
+.draft-head { display: flex; align-items: flex-start; gap: 12px; margin-bottom: 8px; }
+.draft-head .grow { min-width: 0; display: grid; gap: 4px; }
+
+/* ---------- D. 排序清單（拖曳把手＋上移／下移等效鈕） ---------- */
+.sort-date { margin: 8px 2px 12px; }
+.sort-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; -webkit-user-select: none; user-select: none; }
+.sort-row { position: relative; display: flex; align-items: center; gap: 0; background: var(--raised); border: 1.5px solid var(--border-subtle); border-radius: 16px; padding: 12px 4px 12px 16px; z-index: 1; user-select: none; touch-action: pan-y; transition: transform 200ms var(--ease-enter), border-color 160ms var(--ease-enter), background-color 160ms var(--ease-enter); }
+.sort-row.dragging { border-color: var(--ink); z-index: 5; transition: border-color 160ms var(--ease-enter); }
+.sort-row .grow { flex: 1; min-width: 0; display: grid; gap: 4px; padding-right: 4px; }
+.sort-act { display: flex; align-items: center; flex: none; }
+.sort-act .ib { width: 48px; }
+.sort-act .ring { width: 32px; height: 32px; border-radius: 50%; border: 1.5px solid var(--border-strong); display: grid; place-items: center; color: var(--ink); }
+.sort-act .ring svg.i { width: 18px; height: 18px; }
+.grip-btn { touch-action: none; cursor: grab; }
+.grip-btn:active { cursor: grabbing; }
+.grip-box { width: 36px; height: 36px; border-radius: 12px; background: var(--sunken); color: var(--ink); display: grid; place-items: center; transition: background-color 160ms, color 160ms; }
+.grip-btn.active .grip-box, .sort-row.dragging .grip-box { background: var(--ink); color: var(--inv); }
+.sort-live { margin-top: 14px; }
+
+/* ---------- 減少動態 / 截圖模式 ---------- */
+body.rm .sw-fg, body.rm .pill, body.rm .ib, body.rm .sort-row, body.rm .exp-btn .ring svg.i, body.rm .todo-title .chev, body.rm .story-seg i { transition: none !important; }
+body.rm :is(.in-exp, .peek-wrap, .rise, .screen-in, .sheet-in, .snack, .other-box) { animation: rmFade 120ms ease-out !important; }
+body.rm .sheet-scrim, body.rm .story-seg i { animation: none !important; }
+@keyframes rmFade { from { opacity: 0; } to { opacity: 1; } }
+body.rm .pill:active, body.rm .ib:active { transform: none; }
+@media (prefers-reduced-motion: reduce) {
+  .sw-fg, .pill, .ib, .sort-row, .exp-btn .ring svg.i, .todo-title .chev, .story-seg i { transition: none !important; }
+  :is(.in-exp, .peek-wrap, .rise, .screen-in, .sheet-in, .snack, .other-box) { animation: rmFade 120ms ease-out !important; }
+  .sheet-scrim { animation: none !important; }
+  .pill:active, .ib:active { transform: none; }
+}
+body.shot { background: var(--canvas); overflow: hidden; }
+body.shot .page { padding: 0; max-width: none; margin: 0; }
+body.shot .page-head, body.shot .ctrl, body.shot .side { display: none !important; }
+body.shot .layout { display: block; }
+body.shot .phone { width: 412px; height: 915px; border-radius: 0; box-shadow: none; }
+body.shot .pscr { padding-bottom: 480px; }
+body.shot :is(.in-exp, .peek-wrap, .rise, .screen-in, .sheet-in, .snack, .sheet-scrim, .other-box) { animation: none !important; }
+body.shot :is(.sw-fg, .pill, .ib, .sort-row, .exp-btn .ring svg.i, .todo-title .chev, .story-seg i) { transition: none !important; }
+</style>
+</head>
+<body>
+<div class="page">
+  <header class="page-head">
+    <h1>Missy V2 · 手勢看得見 — 互動示意稿（票 #77）</h1>
+    <p class="honest"><b>這是給 Tom 確認手勢意符的示意稿，不是 App。</b>資料全是虛構（晴禾選品 <span class="nw">qinghe.example</span>）。畫面以 <code>design/t1-flow-mock/index.html</code> 的對應畫面為底：元件、色票、動效時序照抄，只加看得見的意符與等效按鈕。手勢只是捷徑，長按在任何地方都不做任何事；手機外的按鈕是示意稿控制項，不屬於 App 畫面。</p>
+    <p class="honest"><b>四個行為：</b>A 可展開的草稿卡（右下箭頭、收合細項第一行淡出）；B 逐項處理（右上 ⋯、分段進度條、下一張邊緣露一截、點左右側或左右滑翻件可回上一件）；C 左右滑的待辦卡（第一次出現自動輕推，露出動作色再回位）；D 排序清單（拖曳把手，按把手才能拖）。</p>
+  </header>
+
+  <div class="ctrl" role="toolbar" aria-label="示意稿控制">
+    <label>寬度 412px</label>
+    <label>字級 <span class="seg" id="segK"><button type="button" data-k="1">100%</button><button type="button" data-k="1.3">130%</button></span></label>
+    <label>狀態 <select id="jump" aria-label="跳到狀態"></select></label>
+    <button type="button" class="mbtn mock" id="btnReplay">重播首次輕推<span class="mock-tag">示意稿專用</span></button>
+    <label><input type="checkbox" id="chkRm"> 減少動態效果</label>
+  </div>
+
+  <div class="layout">
+    <div class="phone" id="phone"><div class="phone-screen" id="screen"></div></div>
+
+    <aside class="side">
+      <section class="panel cur-state" id="curState" data-od-id="current-state" aria-live="polite"></section>
+      <details class="panel">
+        <summary>依行為點選狀態</summary>
+        <div class="state-nav" id="stateNav"></div>
+      </details>
+      <details class="panel" open>
+        <summary>手勢 → 意符 → 等效按鈕</summary>
+        <table class="ptable gtable">
+          <thead><tr><th>手勢</th><th>看得見的意符</th><th>等效按鈕（可點）</th></tr></thead>
+          <tbody>
+            <tr><td>點卡展開／收合<br>（草稿卡）</td><td>卡片分層（辨識 → 狀態 → 結論 → 細項 → 動作）＋右下 48dp 圓形箭頭；展開後箭頭轉 180°；收合時細項第一行從下方露出再淡出</td><td>整張卡片上段（button，aria-expanded）＋右下箭頭鈕；卡內「稍後」「逐項處理（6 項）」與展開後三列整列入口</td></tr>
+            <tr><td>點左右側／左右滑<br>翻件（逐項處理）</td><td>頂部 6 段進度條（已過為墨色）；下一張卡在右緣露出 40px、第 2 件起上一張在左緣露出 12px；右上 ⋯ 與 ✕</td><td>頂部各段 48dp 進度鈕可直接跳到任一件；第 2 件起卡內「上一件」膠囊；卡內「稍後」與主鈕；右上 ⋯ 更多動作面板；✕ 關閉</td></tr>
+            <tr><td>左右滑待辦卡</td><td>首次出現自動輕推 44px 露出綠色「加入待辦」底再回位（示意稿可用上方「重播」鈕再看）；靜止時卡片左右各露出 4px 動作色邊；滑一半停在 128dp 露出完整動作區並轉墨色</td><td>卡上「稍後」「移除」「加入待辦」膠囊（主鈕唯一實心）；滑一半露出的動作區按鈕可直接點；標題列右側小箭頭展開原話</td></tr>
+            <tr><td>拖曳排序<br>（明天先做）</td><td>每列右側六點拖曳把手（sunken 圓角底）；拖曳中把手轉墨色、該列加墨框浮在最上層、其他列讓位；列身沒有把手也不可拖</td><td>每列把手左側「上移」「下移」48dp 圖示鈕（首列上移、末列下移停用）；把手聚焦時鍵盤 ↑／↓ 也可移動</td></tr>
+            <tr><td>長按</td><td>不做任何事、沒有意符、沒有計時器（所有狀態都不會被長按觸發）</td><td>更多動作一律走看得見的 48dp ⋯ 鈕或卡上按鈕（如「移除」「看原話」）</td></tr>
+          </tbody>
+        </table>
+      </details>
+      <details class="panel" id="principlesPanel">
+        <summary>設計原則自查（DESIGN.md §0、§1、§5、§6）</summary>
+        <div id="principlesBody"></div>
+      </details>
+      <details class="panel" id="diffPanel">
+        <summary>與 DESIGN.md §5.4 不一致（給下一張票改 DESIGN.md）</summary>
+        <ol class="gap-list" id="diffList"></ol>
+      </details>
+    </aside>
+  </div>
+</div>
+<input type="file" id="fileIn" multiple hidden>
+
+<script>
+/* ======================= helpers（沿用 t1-flow-mock） ======================= */
+const params = new URLSearchParams(location.search);
+const SHOT = params.get('shot') === '1';
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const ATOM = /(\d{1,2}月\d{1,2}日(?:（.）)?|\d{1,2}:\d{2})/;
+const no = s => {
+  const parts = String(s).split(ATOM);
+  const out = parts.map((p, i) => i % 2 ? `<span class="nw">${esc(p)}</span>` : esc(p));
+  const last = parts[parts.length - 1];
+  if (parts.length > 1 && last.length <= 3) { out[out.length - 2] = `<span class="nw">${esc(parts[parts.length - 2] + last)}</span>`; out[out.length - 1] = ''; }
+  else if (last.length >= 6) out[out.length - 1] = `${esc(last.slice(0, -3))}<span class="nw">${esc(last.slice(-3))}</span>`;
+  return out.join('');
+};
+const ic = (p, cls = '') => `<svg class="i ${cls}" viewBox="0 0 24 24" aria-hidden="true">${p}</svg>`;
+const I = {
+  back: ic('<path d="M15 6l-6 6 6 6"/>'),
+  right: ic('<path d="M9 6l6 6-6 6"/>', 'icon-muted'),
+  down: ic('<path d="M6 9l6 6 6-6"/>'),
+  up: ic('<path d="M6 15l6-6 6 6"/>'),
+  close: ic('<path d="M6 6l12 12M18 6L6 18"/>'),
+  check: ic('<path d="M5.5 12.5l4 4 9-9"/>'),
+  cal: ic('<rect x="3.5" y="5" width="17" height="15.5" rx="3"/><path d="M3.5 10h17M8 3v4M16 3v4"/>'),
+  tune: ic('<path d="M4 7h9M19 7h1M4 17h3M13 17h7"/><circle cx="16" cy="7" r="2.4"/><circle cx="10" cy="17" r="2.4"/>'),
+  go: ic('<circle cx="12" cy="12" r="8.5"/><path d="M8.5 12h7M12.5 9l3 3-3 3"/>'),
+  brands: ic('<circle cx="12" cy="8.5" r="3.5"/><path d="M5.5 19.5c1-3.5 3.5-5 6.5-5s5.5 1.5 6.5 5"/>'),
+  more: ic('<circle cx="12" cy="6" r="1.5" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.5" fill="currentColor" stroke="none"/><circle cx="12" cy="18" r="1.5" fill="currentColor" stroke="none"/>'),
+  bulb: ic('<path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0 0 12 3z"/>'),
+  clock: ic('<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>'),
+  wave: ic('<path d="M4 10v4M8 7v10M12 4v16M16 7v10M20 10v4"/>'),
+  play: ic('<path d="M8 5.5v13l10-6.5z"/>'),
+  send: ic('<path d="M12 19V6M6.5 11.5L12 6l5.5 5.5"/>'),
+  drag: ic('<circle cx="9" cy="6" r="1.7" fill="currentColor" stroke="none"/><circle cx="15" cy="6" r="1.7" fill="currentColor" stroke="none"/><circle cx="9" cy="12" r="1.7" fill="currentColor" stroke="none"/><circle cx="15" cy="12" r="1.7" fill="currentColor" stroke="none"/><circle cx="9" cy="18" r="1.7" fill="currentColor" stroke="none"/><circle cx="15" cy="18" r="1.7" fill="currentColor" stroke="none"/>'),
+};
+function missySvg(width = 64, state = 'IDLE') {
+  const h = Math.round(width * 0.642);
+  const body = state === 'FIX' ? '#B2B0B9' : '#A39DBC';
+  const eyes = state === 'DONE'
+    ? '<path d="M81.4 11.8 Q83.6 8.4 85.8 11.4" fill="none" stroke="#26222F" stroke-width="2.1" stroke-linecap="round"/><path d="M91.4 8.8 Q93.6 5.4 95.8 8.4" fill="none" stroke="#26222F" stroke-width="2.1" stroke-linecap="round"/>'
+    : '<circle cx="83.6" cy="11.0" r="2.0" fill="#26222F"/><circle cx="93.6" cy="8.0" r="2.0" fill="#26222F"/>';
+  return `<svg width="${width}" height="${h}" viewBox="0 0 104 68" aria-hidden="true" style="display:block;flex:none;overflow:visible">
+    <path d="M11.5 56.5 C20.5 58 23 40.5 30.9 40.5 C39 40.5 39 58.8 46.3 58.8 C53.8 58.8 54.2 40.5 61.7 40.5 C69.5 40.5 70.5 58.8 79.5 58.8 C89.5 58.8 91.5 47 92 23" fill="none" stroke="#E9E6F0" stroke-width="7.2" stroke-linecap="round"/>
+    <path d="M7.2 49.5 C14 55.5 20.5 32.5 30.9 32.5 C39 32.5 40.5 50.8 46.3 51 C52.5 51 53.5 32.2 61.7 32.2 C70 32.2 71.5 51.2 78.8 51.2 C85.5 51.2 85.2 40 85.6 22" fill="none" stroke="${body}" stroke-width="16.4" stroke-linecap="round"/>
+    <ellipse cx="86.6" cy="13.5" rx="13.4" ry="12.5" fill="${body}"/>
+    <circle cx="81.6" cy="16.0" r="2.5" fill="#F4B9C1"/><circle cx="97.2" cy="11.2" r="2.3" fill="#F4B9C1"/>${eyes}</svg>`;
+}
+
+/* ======================= 虛構資料（沿用 t1-flow-mock） ======================= */
+const HBRAND = { '晴禾選品': ['晴', 'b2'], '山霧設計': ['山', 'b1'], '泓宇科技': ['泓', 'b3'] };
+const HB = {
+  m1: {
+    id: 'm1', time: '09:30', len: '48 分鐘', brand: '晴禾選品', mono: '晴', bcls: 'b2', title: '門市導入訪談',
+    verdict: '先以兩家旗艦門市導入，商品主檔由我們遠端協助匯入。',
+    items: [
+      { k: '待查', t: '預算由誰核准', m: '原話只說「總部這邊就能簽」，沒說是誰核准。', q: '「總部這邊就能簽」', act: '確認無誤' },
+      { k: '待查', t: '量化目標', m: '原話沒有提到數字。', q: '「如果第一個月兩家店的客單有拉起來，其他六家就會跟」', act: '確認無誤' },
+      { k: '待辦', t: '整理 POS 欄位對照表寄給林經理', m: '12月14日（一）', act: '加入待辦' },
+      { k: '待辦', t: '安排首週遠端協助匯入商品主檔', m: '期限待確認', act: '加入待辦' },
+      { k: '待辦', t: '下週三（12月16日）14:00 對欄位與導入起始日', m: '12月16日（三）', act: '加入待辦' },
+      { k: '信稿', t: '給林經理的信稿', m: '主旨：今天訪談重點與下週三對齊', act: '核對寄出' },
+    ],
+  },
+};
+const TODOS = [
+  { id: 't1', t: '整理 POS 欄位對照表寄給林經理', due: '12月14日（一）', tc: '11:05', quote: '週一我請資訊部把現在 POS 匯出的欄位範例整理一份給你。' },
+  { id: 't2', t: '安排首週遠端協助匯入商品主檔', due: '期限待確認', tc: '09:42', quote: '導入第一週如果能遠端先幫我們把商品主檔對好，推廣會順利很多。', quick: ['這週五前', '下週一前'] },
+  { id: 't3', t: '下週三（12月16日）14:00 和林經理對欄位與導入起始日', due: '12月16日（三）', tc: '13:20', quote: '下週三下午兩點我這邊空著，我們直接對欄位跟導入起始日。' },
+];
+const LATER = { todo: '下週一（12月14日）09:00', mail: '今天 17:00' };
+const M = { brand: '晴禾選品', title: '門市導入訪談', date: '12月11日（五）', start: '14:00', len: '48 分 12 秒', audioUntil: '12月18日（五）' };
+const SORT0 = [
+  { id: 's1', t: '整理 POS 欄位對照表寄給林經理', m: '晴禾選品', tc: '11:05' },
+  { id: 's2', t: '請吳寧良確認 91APP 訂單匯出格式', m: '晴禾選品', tc: '18:05' },
+  { id: 's3', t: '安排首週遠端協助匯入商品主檔', m: '晴禾選品', tc: '09:42' },
+];
+
+/* ======================= 狀態定義 ======================= */
+const STATES = [
+  { id: 'G1', g: 'A 可展開的草稿卡', name: 'G1 草稿卡・收合', scene: 'home',
+    desc: '會後草稿卡（09:30 晴禾選品）：右下展開箭頭朝下，收合時細項第一行從下方露出再淡出。',
+    sign: '卡片層次（辨識 → 狀態 → 結論 → 細項 → 動作）＋右下 48dp 圓形下箭頭＋淡出的第一行細項（待查 2 處）＋分隔線',
+    alt: '整張卡片上段（button，aria-expanded）與右下箭頭鈕都能展開；卡內「稍後」「逐項處理（6 項）」' },
+  { id: 'G2', g: 'A 可展開的草稿卡', name: 'G2 草稿卡・展開', scene: 'home',
+    desc: '展開後箭頭轉朝上（180°、200ms），原地長出細項三列：待查 2 處／待辦 3 張／信稿 1 封。',
+    sign: '右下箭頭轉上＋原地長出 sunken 底細項列（每列 ≥56dp、列尾 ›）',
+    alt: '再點卡或箭頭收合；三列各為整列入口，直接打開逐項處理對應的那一件' },
+  { id: 'G3', g: 'B 逐項處理', name: 'G3 逐項處理・第 1 件', scene: 'pager',
+    desc: '全螢幕逐項處理：頂部 6 段進度（第 1 段墨色）、「第 1／6 件」、下一張卡在右緣露出 40px；右上 ⋯ 與 ✕。',
+    sign: '頂部 6 段進度條＋下一張卡右緣露出 40px＋右上 48dp ⋯ 鈕',
+    alt: '點右側 68% 區域或左滑下一件；底部第 2 件起出現「上一件」膠囊；頂部各段 48dp 進度鈕可跳件；卡內「稍後」「確認無誤」；右上 ⋯ 開更多動作、✕ 關閉' },
+  { id: 'G4', g: 'B 逐項處理', name: 'G4 逐項處理・更多動作面板', scene: 'pager',
+    desc: '按右上 ⋯ 打開底部「更多動作」面板（raised 白底、36×4 把手、24dp 上圓角、scrim、48dp 關閉、420ms 升起）。',
+    sign: '⋯ 48dp 按鈕（不再靠長按）＋面板本身',
+    alt: '面板列「稍後（今天 17:00）」「回草稿卡」「關閉逐項處理」；scrim 或 ✕ 關閉；長按卡片仍不做任何事' },
+  { id: 'G5', g: 'B 逐項處理', name: 'G5 逐項處理・第 3 件（可回上一件）', scene: 'pager',
+    desc: '第 3／6 件（待辦・整理 POS 欄位對照表）：已過的 3 段進度墨色；左緣露出上一張 12px、右緣露出下一張 40px；卡內多了「上一件」膠囊。',
+    sign: '進度條已過段墨色＋左緣上一張露出 12px＋右緣下一張露出 40px＋「上一件」膠囊',
+    alt: '點左側 28% 區域、右滑、點已亮進度段或按「上一件」都回上一件；右側／左滑／下一段繼續；主鈕「加入待辦」' },
+  { id: 'G6', g: 'C 左右滑的待辦卡', name: 'G6 待辦卡・正常（首次自動輕推）', scene: 'swipe',
+    desc: '會後草稿待辦分頁的第一張待辦卡：第一次出現時自己向右輕推 44px 露出綠色「加入待辦」底再回位（900ms、延遲 400ms）；靜止時卡片左右各露 4px 動作色邊。',
+    sign: '首次自動輕推露出 done.tint 綠色動作底＋靜止時左緣 4px 綠邊、右緣 4px 灰邊',
+    alt: '卡上「稍後」「移除」「加入待辦」膠囊（「加入待辦」唯一實心）；標題列展開原話的小箭頭；右上 ⋯ 更多動作' },
+  { id: 'G7', g: 'C 左右滑的待辦卡', name: 'G7 待辦卡・首次輕推定格', scene: 'swipe',
+    desc: '首次輕推的定格畫面：卡片右移 44px，露出底下綠色「加入待辦」動作底。實際動態請在上方按「重播首次輕推（示意稿專用）」。',
+    sign: '卡片位移 44px＋露出的 done.tint 綠色動作區',
+    alt: '與 G6 相同；「重播首次輕推」鈕是示意稿專用、在手機外，不是 App 畫面；減少動態時不播放' },
+  { id: 'G8', g: 'C 左右滑的待辦卡', name: 'G8 待辦卡・滑一半', scene: 'swipe',
+    desc: '左滑拖過 48px 但未過 40% 門檻就放開：卡片停在 128dp，露出「稍後 · 下週一（12月14日）09:00」動作區（tabindex 0 可直接點）。',
+    sign: '停在 128dp 的卡片＋完整露出的「稍後」動作區（可點）',
+    alt: '點露出的「稍後」直接執行；點卡片或拖回收回；拖過 40% 或快甩直接執行（右滑加入待辦、左滑稍後）' },
+  { id: 'G9', g: 'D 排序清單', name: 'G9 明天先做・排序清單', scene: 'sort',
+    desc: '「明天先做」三列：每列右側 48dp 六點拖曳把手（sunken 圓角底），把手左側另有上移／下移 48dp 圖示鈕。',
+    sign: '每列右側六點拖曳把手；列身沒有把手、按住列身不會拖',
+    alt: '上移 ↑／下移 ↓ 48dp 圖示鈕（首列上移、末列下移停用）；把手聚焦時鍵盤 ↑／↓ 移動' },
+  { id: 'G10', g: 'D 排序清單', name: 'G10 明天先做・拖曳中', scene: 'sort',
+    desc: '按住第一列把手往下拖到第二列：把手轉墨色、第一列加墨框浮起跟著指標、第二列往上讓位。放開後順序交換（200ms FLIP）。',
+    sign: '拖曳中的列：墨色把手＋1.5dp 墨框＋浮在最上層；其他列即時讓位',
+    alt: '等效按鈕仍是各列「上移」「下移」；沒有長按排序，列身也不能拖' },
+];
+const stateById = id => STATES.find(s => s.id === id) || STATES[0];
+const sceneOf = id => stateById(id).scene;
+
+/* ======================= 可變狀態 ======================= */
+let S = null;
+let pendingFlip = null;
+let undoTimer = null, snackTimer = null, nudgeTimer = null;
+const nudged = {};
+let lastFocusGrip = null;
+
+function fresh(id) {
+  const s = {
+    id, k: S ? S.k : 1, rm: false,
+    expanded: false, arrowAnim: 0, scrollDraft: false,
+    pagerIdx: 0, sheet: null, moreId: null, srcId: null, srcTc: '11:05',
+    half: null, fgOffset: null,
+    snoozed: false,
+    todoExpand: new Set(), added: new Set(), later: new Set(), removed: new Set(),
+    t2due: null, other: null, otherText: '',
+    undo: null, snack: null,
+    nudgedId: null,
+    sort: SORT0.map(x => x.id), sortPreset: false, sortAnnounce: '',
+  };
+  if (id === 'G2') { s.expanded = true; s.scrollDraft = true; }
+  if (id === 'G4') { s.pagerIdx = 0; s.sheet = 'morePager'; }
+  if (id === 'G5') s.pagerIdx = 2;
+  if (id === 'G7') s.fgOffset = 44;
+  if (id === 'G8') s.half = { kind: 'todo', id: 't1', dir: 'l' };
+  if (id === 'G10') s.sortPreset = true;
+  return s;
+}
+
+/* ======================= 共用片段 ======================= */
+const sbar = () => `<div class="sbar"><span class="tnum">${sceneOf(S.id) === 'home' ? '13:50' : sceneOf(S.id) === 'sort' ? '17:40' : '15:20'}</span><span>82%</span></div>`;
+const recChip = () => `<span class="status-chip" role="status" aria-label="待錄"><span class="chip-pill"><span class="status-dot armed"></span>待錄</span></span>`;
+const bnav = () => `<nav class="bnav" aria-label="主要導覽">
+  <button class="bnav-tab on" data-act="mockOnly" data-msg="下一步"><span class="np">${I.go}</span>下一步</button>
+  <button class="missy-nav-btn" data-act="mockOnly" data-msg="Missy" aria-label="Missy">${missySvg(40, 'IDLE')}<span class="corner-dot" aria-hidden="true"></span></button>
+  <button class="bnav-tab" data-act="mockOnly" data-msg="品牌"><span class="np">${I.brands}</span>品牌</button></nav>`;
+function snackHTML(noNav) {
+  const cls = noNav ? 'no-nav' : '';
+  if (S.undo) return `<div class="snack-wrap ${cls}" role="status">
+    ${S.undo.reasons ? `<div class="reason-row">${['已私下處理', '時機太早', '以後別推這類'].map(r => `<button class="pill" data-act="reason">${r}</button>`).join('')}</div>` : ''}
+    <div class="snack"><span>${no(S.undo.msg)}</span><button class="pill" data-act="undo">復原</button><div class="snack-timer" aria-hidden="true"><i id="snackBar"></i></div></div></div>`;
+  if (S.snack) return `<div class="snack-wrap ${cls}" role="status"><div class="snack"><span>${no(S.snack)}</span></div></div>`;
+  return '';
+}
+function sheetHTML(title, bodyHTML, bodyCls = '') {
+  return `<div class="sheet-scrim" data-act="closeSheet"></div>
+  <div class="missy-sheet sheet-in" role="dialog" aria-modal="true" aria-label="${esc(title)}">
+    <div class="sheet-handle"></div>
+    <div class="sheet-head"><h4>${esc(title)}</h4><button class="ib" data-act="closeSheet" aria-label="關閉">${I.close}</button></div>
+    <div class="sheet-body ${bodyCls}">${bodyHTML}</div>
+  </div>`;
+}
+function sheetRow(act, label, extra = '', meta = '') {
+  return `<button class="tap-row" data-act="${act}" ${extra}><span class="tap-row-body"><span class="t-row">${no(label)}</span>${meta ? `<span class="t-meta">${no(meta)}</span>` : ''}</span>${I.right}</button>`;
+}
+function moreSheetHTML() {
+  if (S.sheet === 'morePager') {
+    const total = HB.m1.items.length;
+    const rows = sheetRow('pagerLaterFromSheet', '稍後（今天 17:00）')
+      + sheetRow('pagerFull', '回草稿卡')
+      + sheetRow('pagerClose', '關閉逐項處理');
+    return sheetHTML('更多動作', rows, 'rows');
+  }
+  if (S.sheet === 'moreTodo') {
+    const t = TODOS.find(x => x.id === S.moreId);
+    const rows = sheetRow('removeTodo', '移除這張待辦卡', `data-id="${S.moreId}"`)
+      + sheetRow('openSource', '看原話', `data-id="${S.moreId}" data-tc="${t ? t.tc : ''}"`);
+    return sheetHTML('更多動作', rows, 'rows');
+  }
+  if (S.sheet === 'source') {
+    const t = TODOS.find(x => x.id === S.moreId) || TODOS[0];
+    const tc = S.srcTc || t.tc;
+    const body = `<div class="t-meta tnum">${no(`${M.date} ${M.start} · ${M.title}`)}</div>
+      <div class="pcard" style="width:auto;box-shadow:none;padding:16px;gap:10px">
+        <div class="t-meta">${no(`${tc} 原話`)}</div>
+        <div style="color:var(--pen);font-size:calc(15px * var(--k));line-height:1.6">「${no(t.quote)}」</div>
+        <div class="player"><button class="ib" data-act="mockOnly" data-msg="播放原音" aria-label="播放 ${tc} 這段" style="color:var(--pen)">${I.play}</button><div class="bar"></div><span class="t-micro tnum" style="color:var(--pen)">${tc}</span></div>
+        <div class="t-meta">${no('逐字稿中有這句話，無法辨識發言者')}</div>
+      </div>
+      <div class="t-meta keep-line">${I.clock}<span>${no(`原音保留到 ${M.audioUntil}，之後只留逐字稿`)}</span></div>`;
+    return sheetHTML(`來源 · ${tc}`, body);
+  }
+  return '';
+}
+
+/* ======================= A. 首頁＋可展開草稿卡 ======================= */
+function recCard() {
+  return `<div class="dcard next hd-rec">
+    <div class="hd-kick now"><span class="dot"></span><span>下一場</span><span style="font-weight:400;color:var(--mut)">· 10 分鐘後</span></div>
+    <h4 class="t-card">${no('品牌合作討論')}</h4>
+    <div class="hd-meet"><span class="mono m28 dash" aria-hidden="true">?</span><span class="t-meta">${no('未選品牌 · 14:00 開始')}</span></div>
+    <button class="pill rec lg full" data-act="mockOnly" data-msg="開始錄音">${no('開始錄音')}</button>
+    <button class="hd-row" data-act="mockOnly" data-msg="現在錄一場">${I.wave}<span class="t-row">${no('不在行事曆上？現在錄一場')}</span>${I.right}</button>
+  </div>`;
+}
+function draftRows() {
+  return [
+    { i: 0, title: '待查 2 處', meta: '補一句就好' },
+    { i: 2, title: '待辦 3 張', meta: '加入後就在待辦清單' },
+    { i: 5, title: '信稿 1 封', meta: '核對後才寄出' },
+  ];
+}
+function draftRowInner(r) {
+  return `<span class="tap-row-body"><span class="t-row">${no(r.title)}</span><span class="t-meta">${no(r.meta)}</span></span>${I.right}`;
+}
+function draftCard(d) {
+  const exp = S.expanded;
+  const rows = draftRows();
+  const expRows = rows.map(r => `<button class="tap-row" data-act="openPager" data-i="${r.i}">${draftRowInner(r)}</button>`).join('');
+  return `<div class="dcard flat draft-card ${exp ? 'expanded' : ''}" id="draftCard" data-fk="draft">
+    <button class="tap-body draft-face" data-act="expand" aria-expanded="${exp}" aria-label="會後草稿好了，晴禾選品，${exp ? '收合' : '展開'}細項">
+      <span class="dcard-head"><span class="mono m28 b2">晴</span><span class="t-meta" style="color:var(--ink);font-weight:500">${no(d.brand)}</span></span>
+      <span class="hd-meet"><span class="hd-time tnum">${d.time}</span><span class="t-meta">${no(`${d.title} · ${d.len}`)}</span></span>
+      <span class="t-card">${no('會後草稿好了')}</span>
+      <span class="t-body">${no(d.verdict)}</span>
+      <span class="t-meta tnum">${no('1 封信稿 · 3 張待辦卡 · ')}<b style="color:var(--hl-text);font-weight:700">${no('2 處待查')}</b></span>
+    </button>
+    <div class="draft-rule" aria-hidden="true"></div>
+    ${exp
+      ? `<div class="in-exp" data-fk="draft-exp">${expRows}</div>`
+      : `<div class="peek-wrap" data-fk="draft-peek" aria-hidden="true"><div class="tap-row">${draftRowInner(rows[0])}</div></div>`}
+    <div class="draft-foot">
+      <div class="acts-row hd-acts">
+        <button class="pill" data-act="draftLater">${no('稍後')}</button>
+        <button class="pill lg main" data-act="openPager" data-i="0">${no('逐項處理（6 項）')}</button>
+      </div>
+      <button class="ib exp-btn" data-act="expand" aria-expanded="${exp}" aria-label="${exp ? '收合草稿細項' : '展開草稿細項'}"><span class="ring">${I.down}</span></button>
+    </div>
+  </div>`;
+}
+function homeScene() {
+  const d = HB.m1;
+  return `<div class="sky-bg"></div><div class="ghost-word" aria-hidden="true">${S.snoozed ? '0' : '1'}</div>${sbar()}
+  <header class="topbar"><h3 class="topbar-title">${no('下一步')}</h3><div class="topbar-right">${recChip()}<button class="ib" data-act="mockOnly" data-msg="行事曆" aria-label="行事曆">${I.cal}</button><button class="ib" data-act="mockOnly" data-msg="設定" aria-label="設定">${I.tune}</button></div></header>
+  <div class="pscr">
+    <div class="one-liner"><span class="missy-dot"></span><span class="t-row" style="font-weight:400">${no('下一場 10 分鐘後。09:30 的草稿還在。')}</span></div>
+    ${recCard()}
+    <div class="hd-sec"><span class="t-lbl">${no('今天的草稿')}${S.snoozed ? '' : ' <span class="tnum">（1）</span>'}</span>${S.snoozed ? '' : `<span class="t-micro">${no('處理完就收掉')}</span>`}</div>
+    ${S.snoozed
+      ? `<div class="hd-empty">${no('1 張草稿在稍後，今天 17:00 再出現。')}</div>`
+      : `<div class="hd-list">${draftCard(d)}</div>`}
+  </div>${bnav()}${snackHTML(false)}`;
+}
+
+/* ======================= B. 逐項處理（限時動態式） ======================= */
+function pagerScene() {
+  const d = HB.m1, items = d.items, total = items.length;
+  const i = S.pagerIdx, done = i >= total;
+  const segs = `<div class="story-segs" role="tablist" aria-label="逐項處理 ${total} 件">${items.map((_, k) => {
+    const lit = done || k <= i;
+    return `<button class="story-seg ${lit ? 'lit' : ''}" role="tab" aria-selected="${k === i}" aria-label="第 ${k + 1} 件" data-act="pagerGo" data-i="${k}"><i></i></button>`;
+  }).join('')}</div>`;
+  let body;
+  if (done) {
+    body = `<div class="pager-head"><div class="hd-meet"><span class="hd-time tnum">${d.time}</span><span class="t-meta">${no(`${d.brand} · ${d.title}`)}</span></div></div>
+      <div class="pager-view"><div class="pcard pager-done rise">${missySvg(64, 'DONE')}<div class="t-sec">${no('這場都處理好了')}</div><div class="t-meta">${no(`${d.time} ${d.brand} · ${total} 項都處理完了。`)}</div><button class="pill ink" data-act="pagerFinish">${no('回首頁')}</button></div></div>`;
+  } else {
+    const baseX = -i * 348;
+    const extra = S.fgOffset ? S.fgOffset : 0;
+    const slides = items.map((it, k) => `<div class="pager-slide" ${k === i ? '' : 'inert aria-hidden="true"'}><div class="pcard${k === i ? ' rise' : ''}">${pagerSlideInner(it, k, total)}</div></div>`).join('');
+    body = `<div class="pager-head"><div class="hd-meet"><span class="hd-time tnum">${d.time}</span><span class="t-meta">${no(`${d.brand} · ${d.title}`)}</span></div></div>
+      <div class="pager-view">
+        <div class="pager-track" style="transform:translateX(${baseX + extra}px)">${slides}</div>
+      </div>`;
+  }
+  return `<div class="pager" role="dialog" aria-modal="true" aria-label="逐項處理" aria-roledescription="逐項處理，像限時動態可回上一件">
+    ${sbar()}
+    <header class="topbar sub"><h3 class="topbar-title">${no('逐項處理')}</h3><div class="topbar-right">
+      ${done ? '' : `<button class="ib" data-act="pagerMore" aria-label="更多動作" aria-haspopup="dialog">${I.more}</button>`}
+      <button class="ib" data-act="pagerClose" aria-label="關閉">${I.close}</button>
+    </div></header>
+    <div class="story-bar">${segs}<span class="t-lbl tnum">${done ? no('完成') : no(`第 ${i + 1}／${total} 件`)}</span></div>
+    <div class="pager-body">${body}</div>
+    ${moreSheetHTML()}${snackHTML(true)}
+  </div>`;
+}
+function pagerSlideInner(it, idx, total) {
+  return `<div class="t-micro">${no(it.k)}</div>
+    <div class="t-card">${no(it.t)}</div>
+    <div class="t-meta">${no(it.m || '')}</div>
+    ${it.q ? `<div class="in-exp" style="padding:0"><div class="quote">${no(it.q)}</div></div>` : ''}
+    <div class="hd-pager-note">${I.bulb}<div class="t-meta" style="color:var(--ink)">${no(it.k === '待查' ? '只有這段沒把握，確認或改一句就好。' : it.k === '信稿' ? '寄出前會再給你核對一次。' : '加入後會出現在待辦清單。')}</div></div>
+    <div class="acts-row">
+      ${idx > 0 ? `<button class="pill" data-act="pagerPrev">${no('上一件')}</button>` : ''}
+      <button class="pill" data-act="pagerLater">${no('稍後')}</button>
+      <button class="pill ink main" data-act="pagerNext">${no(it.act)}</button>
+    </div>`;
+}
+
+/* ======================= C. 會後草稿・待辦（左右滑卡） ======================= */
+function draftHead() {
+  return `<div class="draft-head">
+    <span class="mono m40 b2">晴</span>
+    <div class="grow">
+      <div class="t-entity">${no(M.title)}</div>
+      <div class="t-meta tnum">${no(`${M.date} ${M.start} · ${M.len}`)}</div>
+      <div class="keep-line t-meta">${I.clock}<span>${no(`原音保留到 ${M.audioUntil}`)}</span></div>
+    </div>
+  </div>`;
+}
+function swipeWrap(id, inner) {
+  const half = S.half && S.half.kind === 'todo' && S.half.id === String(id);
+  let tf = '';
+  if (half) tf = ` style="transform:translateX(${S.half.dir === 'r' ? 128 : -128}px)"`;
+  else if (S.fgOffset && id === 't1') tf = ` style="transform:translateX(${S.fgOffset}px)"`;
+  const trayHidden = half ? 'false' : 'true';
+  return `<div class="sw" data-swipe="todo" data-id="${id}" data-fk="todo-${id}" aria-roledescription="可滑動卡片" style="border-radius:16px">
+    <div class="sw-tray" aria-hidden="${trayHidden}"><button class="tr-r" data-act="tray" data-kind="todo" data-id="${id}" data-dir="r" tabindex="${half ? 0 : -1}">${no('加入待辦')}</button><button class="tr-l" data-act="tray" data-kind="todo" data-id="${id}" data-dir="l" tabindex="${half ? 0 : -1}">${no('稍後')}<small>${no(LATER.todo)}</small></button></div>
+    <div class="sw-fg"${tf}>${inner}</div></div>`;
+}
+function todoCard(t) {
+  if (S.added.has(t.id)) return `<div class="task-row added" data-fk="todo-${t.id}"><div class="t-row">${no(t.t)}</div><div class="task-meta"><span class="chip chip-done" style="background:var(--raised)">${no('已加入待辦')}</span><span class="t-meta tnum" style="color:var(--done)">${S.t2due && t.id === 't2' ? no(S.t2due) : no(t.due)}</span></div></div>`;
+  const due = t.id === 't2' && S.t2due
+    ? `<span class="t-meta tnum"><span class="mark-new">${no(S.t2due)}</span></span>`
+    : `<span class="t-meta tnum"${t.due === '期限待確認' ? ' style="color:var(--hl-text);font-weight:700"' : ''}>${no(t.due)}</span>`;
+  const firstOpen = TODOS.find(x => !S.added.has(x.id) && !S.removed.has(x.id) && !S.later.has(x.id));
+  const expanded = S.todoExpand.has(t.id);
+  const inner = `<div class="task-row" style="margin:0">
+    <div class="task-head">
+      <button class="tap-body grow todo-title" data-act="expandTodo" data-id="${t.id}" aria-expanded="${expanded}" aria-label="${esc(t.t)}，${expanded ? '收合' : '展開'}原話">
+        <span class="t-row grow">${no(t.t)}</span><span class="chev">${I.down}</span>
+      </button>
+      <button class="ib" data-act="todoMore" data-id="${t.id}" aria-label="更多動作" aria-haspopup="dialog">${I.more}</button>
+    </div>
+    <div class="task-meta">${due}<button type="button" class="hit48" data-act="openSource" data-id="${t.id}" data-tc="${t.tc}" aria-label="看 ${t.tc} 的原話"><span class="timecode-vis tnum">${t.tc}</span></button></div>
+    ${t.id === 't2' && S.t2due ? `<div class="t-meta">${no('已依你的回覆改期限')}</div>` : ''}
+    ${expanded ? `<div class="in-exp todo-quote"><div class="quote">「${no(t.quote)}」</div></div>` : ''}
+    <div class="acts-row">
+      <button class="pill" data-act="tray" data-kind="todo" data-id="${t.id}" data-dir="l">${no('稍後')}</button>
+      <button class="pill" data-act="removeTodo" data-id="${t.id}" aria-label="移除這張待辦卡">${no('移除')}</button>
+      <button class="pill ${firstOpen && firstOpen.id === t.id ? 'ink' : ''}" data-act="tray" data-kind="todo" data-id="${t.id}" data-dir="r">${no('加入待辦')}</button>
+    </div>
+  </div>`;
+  const under = t.quick && !S.t2due
+    ? `<div class="quick-under" data-fk="qu-${t.id}">${t.quick.map(v => `<button type="button" class="hit48" data-act="quickReply" data-id="${t.id}" data-v="${esc(v)}"><span class="sugg-vis">${no(v)}</span></button>`).join('')}${S.other === t.id ? '' : `<button type="button" class="hit48" data-act="other" data-id="${t.id}"><span class="sugg-vis">${no('其他')}</span></button>`}</div>`
+    : '';
+  const other = S.other === t.id
+    ? `<div class="other-box"><textarea rows="1" data-other="${t.id}" placeholder="跟 Missy 說怎麼改" aria-label="其他">${esc(S.otherText)}</textarea><button class="send" data-act="sendOther" data-id="${t.id}" aria-label="送出" ${S.otherText.trim() ? '' : 'disabled'}>${I.send}</button></div>`
+    : '';
+  return swipeWrap(t.id, inner) + under + other;
+}
+function draftTodoScene() {
+  const list = TODOS.filter(t => !S.removed.has(t.id) && !S.later.has(t.id));
+  const open = list.filter(t => !S.added.has(t.id)).length;
+  return `${sbar()}
+  <header class="topbar has-back sub"><button class="ib" data-act="goHome" aria-label="返回">${I.back}</button><h3 class="topbar-title">${no('會後草稿')}</h3><div class="topbar-right"></div></header>
+  <div class="pscr no-nav">
+    ${draftHead()}
+    <div class="hd-sec" style="margin-top:16px"><span class="t-sec">${no('待辦')}</span><span class="t-micro tnum">${open ? no(`${open} 張`) : ''}</span></div>
+    ${list.length ? list.map(todoCard).join('') : ''}
+  </div>
+  ${moreSheetHTML()}${snackHTML(true)}`;
+}
+
+/* ======================= D. 排序清單（明天先做） ======================= */
+function sortRowHTML(item, idx, total) {
+  return `<li class="sort-row" data-sort-id="${item.id}" data-idx="${idx}">
+    <div class="grow"><div class="t-row">${no(item.t)}</div><div class="t-meta">${no(item.m)}</div></div>
+    <div class="sort-act">
+      <button type="button" class="ib sort-u" data-act="sortUp" data-id="${item.id}" aria-label="上移：${esc(item.t)}" ${idx === 0 ? 'disabled' : ''}><span class="ring">${I.up}</span></button>
+      <button type="button" class="ib sort-d" data-act="sortDown" data-id="${item.id}" aria-label="下移：${esc(item.t)}" ${idx === total - 1 ? 'disabled' : ''}><span class="ring">${I.down}</span></button>
+      <button type="button" class="ib grip-btn" data-sort-handle="${item.id}" aria-label="拖曳排序：${esc(item.t)}，第 ${idx + 1} 位" aria-roledescription="拖曳把手，按把手才能拖；也可用旁邊的上移、下移按鈕"><span class="grip-box">${I.drag}</span></button>
+    </div>
+  </li>`;
+}
+function sortScene() {
+  const items = S.sort.map(id => SORT0.find(x => x.id === id));
+  return `${sbar()}
+  <header class="topbar has-back sub"><button class="ib" data-act="goHome" aria-label="返回">${I.back}</button><h3 class="topbar-title">${no('明天先做')}</h3><div class="topbar-right"></div></header>
+  <div class="pscr no-nav">
+    <div class="sort-date t-lbl">${no('12月15日（二）')}</div>
+    <ul class="sort-list" aria-label="明天先做順序">${items.map((it, i) => sortRowHTML(it, i, items.length)).join('')}</ul>
+    <div class="sort-live sr-only" aria-live="polite">${esc(S.sortAnnounce || '')}</div>
+  </div>`;
+}
+
+/* ======================= 路由與渲染 ======================= */
+const scrEl = document.getElementById('screen');
+function sceneView() {
+  switch (sceneOf(S.id)) {
+    case 'home': return homeScene();
+    case 'pager': return pagerScene();
+    case 'swipe': return draftTodoScene();
+    case 'sort': return sortScene();
+  }
+  return homeScene();
+}
+
+function render(opts = {}) {
+  clearTimeout(snackTimer);
+  const oldPscr = scrEl.querySelector('.pscr');
+  const oldTop = oldPscr ? oldPscr.scrollTop : 0;
+  const oldPagerBody = scrEl.querySelector('.pager-body');
+  const oldPagerTop = oldPagerBody ? oldPagerBody.scrollTop : 0;
+  const keepPager = opts.keepPager;
+  scrEl.innerHTML = sceneView();
+  const pscr = scrEl.querySelector('.pscr');
+  if (pscr) pscr.scrollTop = opts.resetScroll ? 0 : oldTop;
+  const pb = scrEl.querySelector('.pager-body');
+  if (pb) pb.scrollTop = keepPager ? oldPagerTop : 0;
+
+  bindSwipe();
+  bindPager();
+  bindSort();
+  bindCardTap();
+  postRender(opts);
+  paintSide();
+  if (!SHOT) {
+    const u = new URL(location);
+    u.searchParams.set('s', S.id);
+    if (S.k !== 1) u.searchParams.set('k', S.k); else u.searchParams.delete('k');
+    history.replaceState(null, '', u);
+  }
+  startSnackTimers();
+  scheduleNudge();
+}
+function postRender(opts = {}) {
+  /* 首次輕推不需要背景工具；G7 定格由 markup 的 translateX(44px) 呈現 */
+  if (sceneOf(S.id) === 'sort') {
+    if (S.sortPreset) applySortPresetFrame();
+    if (pendingFlip) { const prev = pendingFlip; pendingFlip = null; applyFlip(prev); }
+  }
+  if (sceneOf(S.id) === 'home') {
+    if (opts.arrowAnim && !S.rm && !SHOT) {
+      const svg = scrEl.querySelector('.exp-btn .ring svg.i');
+      if (svg) {
+        const from = opts.arrowAnim === 1 ? 'rotate(0deg)' : 'rotate(180deg)';
+        const to = opts.arrowAnim === 1 ? 'rotate(180deg)' : 'rotate(0deg)';
+        svg.animate([{ transform: from }, { transform: to }], { duration: 200, easing: 'cubic-bezier(0.23,1,0.32,1)' });
+      }
+    }
+    const p = scrEl.querySelector('.pscr'), c = scrEl.querySelector('#draftCard'), bn = scrEl.querySelector('.bnav');
+    if (p && c) {
+      /* 截圖時把草稿卡對齊到乾淨的段落起點；G1 100% 內容本來就完整看得到就不捲 */
+      if (SHOT) {
+        const label = p.querySelector('.hd-sec');
+        p.scrollTop = 0;
+        if (S.id === 'G2') {
+          p.scrollTop = label ? Math.max(0, label.offsetTop - 8) : Math.max(0, c.offsetTop - 12);
+        } else if (bn) {
+          const cr = c.getBoundingClientRect(), br = bn.getBoundingClientRect();
+          if (cr.bottom > br.top - 6) p.scrollTop = label ? Math.max(0, label.offsetTop - 8) : Math.max(0, c.offsetTop - 12);
+        }
+      } else if (opts.scrollDraft) {
+        p.scrollTop = Math.max(0, c.offsetTop - 12);
+      }
+    }
+  }
+  const ta = scrEl.querySelector('textarea[data-other]');
+  if (ta && !SHOT && opts.focusOther) { ta.focus(); try { ta.setSelectionRange(ta.value.length, ta.value.length); } catch (_) {} }
+}
+function applySortPresetFrame() {
+  const rows = [...scrEl.querySelectorAll('.sort-row')];
+  if (rows.length < 3) return;
+  const r0 = rows[0], r1 = rows[1];
+  const h = r0.getBoundingClientRect().height || 78;
+  const step = h + 10;
+  r0.classList.add('dragging');
+  const grip = r0.querySelector('[data-sort-handle]');
+  if (grip) grip.classList.add('active');
+  r0.style.transform = `translateY(${Math.round(step - 6)}px)`;
+  r1.style.transform = `translateY(${-step}px)`;
+}
+
+/* ======================= 輕推（首次出現） ======================= */
+function playNudge(delay = 400) {
+  if (S.rm || SHOT || sceneOf(S.id) !== 'swipe' || S.id === 'G8') return;
+  const el = scrEl.querySelector('.sw[data-swipe="todo"]');
+  if (!el) return;
+  const fg = el.querySelector(':scope > .sw-fg');
+  if (!fg) return;
+  if (el._nudge) { try { el._nudge.cancel(); } catch (_) {} el._nudge = null; }
+  clearTimeout(nudgeTimer);
+  fg.style.transform = '';
+  nudgeTimer = setTimeout(() => {
+    if (S.rm || SHOT || sceneOf(S.id) !== 'swipe') return;
+    if (S.half) return;
+    fg.style.transform = '';
+    el._nudge = fg.animate([
+      { transform: 'translateX(0)' },
+      { transform: 'translateX(44px)', offset: 0.4 },
+      { transform: 'translateX(0)' },
+    ], { duration: 900, easing: 'cubic-bezier(0.2,0,0,1)' });
+  }, delay);
+}
+function scheduleNudge() {
+  if (SHOT || S.rm || sceneOf(S.id) !== 'swipe') return;
+  if (S.id === 'G7' || S.id === 'G8') return;
+  const key = S.id === 'G6' ? 'G6' : 'swipe';
+  if (S.nudgedId === key) return;
+  S.nudgedId = key;
+  playNudge(400);
+}
+
+/* ======================= 手勢：左右滑卡（t1 引擎） ======================= */
+const reducedMotion = () => S.rm || document.body.classList.contains('rm') || matchMedia('(prefers-reduced-motion: reduce)').matches;
+let flingV = 0;
+function fly(el, dir, then) {
+  const v = flingV; flingV = 0;
+  if (el) { if (el.dataset.busy) return; el.dataset.busy = '1'; }
+  const fg = el && el.querySelector(':scope > .sw-fg');
+  if (!fg || reducedMotion() || SHOT) return then();
+  const rest = el.offsetWidth * 1.1 - Math.abs(new DOMMatrix(getComputedStyle(fg).transform).m41);
+  const dur = Math.abs(v) > 0.3 ? Math.max(120, Math.min(260, rest / Math.abs(v))) : 260;
+  fg.style.transition = `transform ${dur}ms ${Math.abs(v) > 0.3 ? 'cubic-bezier(0.3,0.7,0.6,1)' : 'cubic-bezier(0.55,0,1,0.45)'}, opacity ${dur}ms`;
+  fg.style.transform = `translateX(${dir === 'r' ? 110 : -110}%)`;
+  fg.style.opacity = '0';
+  setTimeout(then, dur);
+}
+function snapBack(el) {
+  const fg = el && el.querySelector(':scope > .sw-fg');
+  if (fg) fg.style.transform = '';
+  const tray = el && el.querySelector(':scope > .sw-tray');
+  if (tray) tray.setAttribute('aria-hidden', 'true');
+  el && el.querySelectorAll(':scope > .sw-tray button').forEach(b => b.tabIndex = -1);
+  S.half = null;
+}
+function commitTodo(id, dir, el) {
+  if (el && el.dataset.busy) return;
+  if (navigator.vibrate) try { navigator.vibrate(10); } catch (_) {}
+  S.half = null;
+  if (el) { const tray = el.querySelector(':scope > .sw-tray'); if (tray) tray.setAttribute('aria-hidden', 'true'); }
+  const finish = () => {
+    if (dir === 'r') S.added.add(id);
+    else if (dir === 'l') {
+      S.later.add(id);
+      S.undo = { kind: 'todoLater', id, msg: `已移到稍後 · ${LATER.todo} 再出現` };
+    }
+    render({ resetScroll: false });
+  };
+  if (el && el.closest('#screen')) fly(el, dir, finish); else finish();
+}
+function bindSwipe() {
+  scrEl.querySelectorAll('[data-swipe="todo"]').forEach(el => {
+    const id = el.dataset.id;
+    const fg = el.querySelector(':scope > .sw-fg');
+    let st = null;
+    el.addEventListener('pointerdown', e => {
+      if (e.button > 0 || e.target.closest('textarea,input,.sw-tray')) return;
+      if (el._nudge) { try { el._nudge.cancel(); } catch (_) {} el._nudge = null; }
+      const half = S.half && S.half.kind === 'todo' && S.half.id === id;
+      const cur = fg ? new DOMMatrix(getComputedStyle(fg).transform).m41 : 0;
+      const base = half ? (S.half.dir === 'r' ? 128 : -128) : (Math.abs(cur) > 2 ? cur : 0);
+      if (fg && Math.abs(cur) > 2) {
+        fg.style.transition = 'none';
+        fg.style.transform = `translateX(${cur}px)`;
+        requestAnimationFrame(() => { if (fg) fg.style.transition = ''; });
+      }
+      st = { x: e.clientX, y: e.clientY, t: performance.now(), dx: base, base, drag: false, moved: false, pid: e.pointerId };
+      /* 長按不做任何事：這裡不設任何 timer */
+    });
+    el.addEventListener('pointermove', e => {
+      if (!st) return;
+      const mx = e.clientX - st.x, my = e.clientY - st.y;
+      if (!st.drag) {
+        if (Math.abs(mx) > 8 || Math.abs(my) > 8) st.moved = true;
+        if (Math.abs(mx) > 10 && Math.abs(mx) > Math.abs(my) * 1.2) { st.drag = true; el.classList.add('dragging'); try { el.setPointerCapture(st.pid); } catch (_) {} }
+      }
+      if (st.drag) {
+        const dx = st.base + mx;
+        st.dx = dx;
+        fg.style.transform = `translateX(${dx}px)`;
+        const w = el.offsetWidth;
+        const armed = st.armed ? Math.abs(dx) > w * 0.34 : Math.abs(dx) > w * 0.4;
+        if (armed !== !!st.armed) { st.armed = armed; el.classList.toggle('armed', armed); if (armed && navigator.vibrate) try { navigator.vibrate(8); } catch (_) {} }
+        el.classList.toggle('to-r', dx > 0);
+        el.classList.toggle('to-l', dx < 0);
+        e.preventDefault();
+      }
+    });
+    const end = () => {
+      if (!st) return;
+      const s = st; st = null;
+      if (!s.drag) return;
+      el.classList.remove('dragging', 'armed', 'to-r', 'to-l');
+      el.dataset.noclick = Date.now() + 400;
+      const dt = Math.max(1, performance.now() - s.t);
+      const v = (s.dx - s.base) / dt;
+      if ((s.armed && s.dx > 0) || (v > 0.6 && s.dx > 60)) { flingV = v; commitTodo(id, 'r', el); }
+      else if ((s.armed && s.dx < 0) || (v < -0.6 && s.dx < -60)) { flingV = v; commitTodo(id, 'l', el); }
+      else if (Math.abs(s.dx) > 48) {
+        S.half = { kind: 'todo', id, dir: s.dx > 0 ? 'r' : 'l' };
+        fg.style.transform = `translateX(${s.dx > 0 ? 128 : -128}px)`;
+        el.querySelector(':scope > .sw-tray').setAttribute('aria-hidden', 'false');
+        el.querySelectorAll(':scope > .sw-tray button').forEach(b => b.tabIndex = 0);
+      } else snapBack(el);
+    };
+    el.addEventListener('pointerup', end);
+    el.addEventListener('pointercancel', end);
+  });
+}
+
+/* ======================= 手勢：逐項處理（左右滑翻件＋點左右側） ======================= */
+function pagerGoTo(i) {
+  const total = HB.m1.items.length;
+  const next = Math.max(0, Math.min(total, i));
+  if (next === S.pagerIdx) return;
+  S.pagerIdx = next;
+  S.sheet = null;
+  render({ keepPager: false });
+}
+function bindPager() {
+  const pager = scrEl.querySelector('.pager');
+  if (!pager) return;
+  const body = pager.querySelector('.pager-body');
+  const view = pager.querySelector('.pager-view');
+  const track = pager.querySelector('.pager-track');
+  if (!body || !view || !track) return;
+
+  /* 點左右側（避開按鈕與卡片內可操作元件） */
+  body.addEventListener('click', e => {
+    if (e.target.closest('button, textarea, input, a')) return;
+    if (S.sheet) return;
+    if (view.dataset.noclick && Date.now() < +view.dataset.noclick) { delete view.dataset.noclick; return; }
+    const r = body.getBoundingClientRect();
+    const x = e.clientX - r.left;
+    const w = r.width;
+    const i = S.pagerIdx, total = HB.m1.items.length;
+    if (x > w * 0.68) { if (i < total) pagerGoTo(i + 1); }
+    else if (x < w * 0.28) { if (i > 0) pagerGoTo(i - 1); }
+  });
+
+  if (S.pagerIdx >= HB.m1.items.length) return;
+  let st = null;
+  const baseX = -S.pagerIdx * 348;
+  view.addEventListener('pointerdown', e => {
+    if (e.button > 0 || e.target.closest('button, textarea, input')) return;
+    st = { x: e.clientX, y: e.clientY, t: performance.now(), dx: 0, drag: false, pid: e.pointerId };
+  });
+  view.addEventListener('pointermove', e => {
+    if (!st) return;
+    const mx = e.clientX - st.x, my = e.clientY - st.y;
+    if (!st.drag) {
+      if (Math.abs(mx) > 10 && Math.abs(mx) > Math.abs(my) * 1.2) { st.drag = true; track.classList.add('dragging'); try { view.setPointerCapture(st.pid); } catch (_) {} }
+    }
+    if (st.drag) {
+      let dx = mx;
+      const i = S.pagerIdx, total = HB.m1.items.length;
+      /* 邊界橡皮筋：第一件往右、最後一件往左只走 32px */
+      if ((i === 0 && dx > 0) || (i >= total - 1 && dx < 0)) dx = dx * 0.25;
+      st.dx = dx;
+      track.style.transform = `translateX(${baseX + dx}px)`;
+      e.preventDefault();
+    }
+  });
+  const end = () => {
+    if (!st) return;
+    const s = st; st = null;
+    if (!s.drag) return;
+    track.classList.remove('dragging');
+    view.dataset.noclick = Date.now() + 400;
+    const dt = Math.max(1, performance.now() - s.t);
+    const v = s.dx / dt;
+    const i = S.pagerIdx, total = HB.m1.items.length;
+    const wantNext = i < total && (s.dx < -60 || (v < -0.4 && s.dx < -24));
+    const wantPrev = i > 0 && (s.dx > 60 || (v > 0.4 && s.dx > 24));
+    if (wantNext) pagerGoTo(i + 1);
+    else if (wantPrev) pagerGoTo(i - 1);
+    else { track.style.transform = `translateX(${baseX}px)`; }
+  };
+  view.addEventListener('pointerup', end);
+  view.addEventListener('pointercancel', end);
+}
+
+/* ======================= 手勢：排序拖曳（只有把手能拖） ======================= */
+function captureSortRects() {
+  return Object.fromEntries([...scrEl.querySelectorAll('.sort-row')].map(r => [r.dataset.sortId, r.getBoundingClientRect()]));
+}
+function applyFlip(prev) {
+  if (!prev || S.rm) return;
+  scrEl.querySelectorAll('.sort-row').forEach(r => {
+    const old = prev[r.dataset.sortId];
+    if (!old) return;
+    const now = r.getBoundingClientRect();
+    const dy = old.top - now.top;
+    if (Math.abs(dy) > 1) r.animate([{ transform: `translateY(${dy}px)` }, { transform: 'none' }], { duration: 200, easing: 'cubic-bezier(0.23,1,0.32,1)' });
+  });
+}
+function moveSort(id, dir) {
+  const i = S.sort.indexOf(id);
+  const j = i + dir;
+  if (i < 0 || j < 0 || j >= S.sort.length) return;
+  pendingFlip = captureSortRects();
+  const arr = S.sort.slice();
+  arr.splice(i, 1);
+  arr.splice(j, 0, id);
+  S.sort = arr;
+  S.sortAnnounce = `已移到第 ${j + 1} 位`;
+  render();
+}
+function bindSort() {
+  if (sceneOf(S.id) !== 'sort') return;
+  /* 把手：唯一能拖曳排序的起點 */
+  scrEl.querySelectorAll('[data-sort-handle]').forEach(btn => {
+    btn.addEventListener('pointerdown', e => {
+      if (e.button > 0) return;
+      if (S.sortPreset) return;
+      e.preventDefault();
+      const row = btn.closest('.sort-row');
+      const rows = [...scrEl.querySelectorAll('.sort-row')];
+      const fromIdx = rows.indexOf(row);
+      const rects = rows.map(r => r.getBoundingClientRect());
+      const centers = rects.map(r => r.top + r.height / 2);
+      const startY = e.clientY;
+      const step = rects[fromIdx].height + 10;
+      let toIdx = fromIdx;
+      let active = true;
+      try { btn.setPointerCapture(e.pointerId); } catch (_) {}
+      row.classList.add('dragging');
+      btn.classList.add('active');
+      const onMove = ev => {
+        if (!active) return;
+        const dy = ev.clientY - startY;
+        row.style.transform = `translateY(${dy}px)`;
+        const center = centers[fromIdx] + dy;
+        let idx = fromIdx;
+        for (let k = 0; k < rows.length; k++) {
+          if (k === fromIdx) continue;
+          if (k < fromIdx && center < centers[k]) idx = Math.min(idx, k);
+          if (k > fromIdx && center > centers[k]) idx = Math.max(idx, k);
+        }
+        toIdx = idx;
+        rows.forEach((r, k) => {
+          if (k === fromIdx) return;
+          let shift = 0;
+          if (fromIdx < idx && k > fromIdx && k <= idx) shift = -step;
+          else if (fromIdx > idx && k < fromIdx && k >= idx) shift = step;
+          r.style.transform = shift ? `translateY(${shift}px)` : '';
+        });
+      };
+      const onUp = () => {
+        if (!active) return;
+        active = false;
+        btn.removeEventListener('pointermove', onMove);
+        btn.removeEventListener('pointerup', onUp);
+        btn.removeEventListener('pointercancel', onUp);
+        try { btn.releasePointerCapture(e.pointerId); } catch (_) {}
+        row.classList.remove('dragging');
+        btn.classList.remove('active');
+        if (toIdx !== fromIdx) {
+          pendingFlip = captureSortRects();
+          const arr = S.sort.slice();
+          const [moved] = arr.splice(fromIdx, 1);
+          arr.splice(toIdx, 0, moved);
+          S.sort = arr;
+          S.sortAnnounce = `已移到第 ${toIdx + 1} 位`;
+          render();
+        } else {
+          row.style.transform = '';
+          rows.forEach((r, k) => { if (k !== fromIdx) r.style.transform = ''; });
+        }
+      };
+      btn.addEventListener('pointermove', onMove);
+      btn.addEventListener('pointerup', onUp);
+      btn.addEventListener('pointercancel', onUp);
+    });
+    btn.addEventListener('keydown', e => {
+      if (e.key === 'ArrowUp') { e.preventDefault(); moveSort(btn.dataset.sortHandle, -1); setTimeout(() => { const b = scrEl.querySelector(`[data-sort-handle="${btn.dataset.sortHandle}"]`); if (b) b.focus(); }, 0); }
+      if (e.key === 'ArrowDown') { e.preventDefault(); moveSort(btn.dataset.sortHandle, 1); setTimeout(() => { const b = scrEl.querySelector(`[data-sort-handle="${btn.dataset.sortHandle}"]`); if (b) b.focus(); }, 0); }
+    });
+  });
+}
+
+/* ======================= 草稿卡：整張卡可點展開 ======================= */
+function bindCardTap() {
+  const card = scrEl.querySelector('#draftCard');
+  if (!card) return;
+  card.addEventListener('click', e => {
+    if (e.target.closest('button, a, input, textarea, [data-act]')) return;
+    toggleDraft();
+  });
+}
+function toggleDraft() {
+  const was = S.expanded;
+  S.expanded = !S.expanded;
+  render({ arrowAnim: S.expanded ? 1 : 2, keepFocusCard: true });
+}
+
+/* ======================= 點擊動作 ======================= */
+function go(id, opts = {}) {
+  clearTimeout(undoTimer); clearTimeout(snackTimer); clearTimeout(nudgeTimer);
+  const keepK = S ? S.k : 1;
+  const oldRm = S ? S.rm : false;
+  S = fresh(id);
+  S.k = opts.k != null ? opts.k : keepK;
+  S.rm = oldRm;
+  if (opts.pagerIdx != null) { S.pagerIdx = opts.pagerIdx; if (S.sheet === 'morePager') S.sheet = null; if (id === 'G4') S.sheet = null; }
+  if (id === 'G6') S.scrollDraft = false;
+  render({ resetScroll: opts.resetScroll !== false, scrollDraft: S.scrollDraft });
+  if (opts.pagerIdx != null && sceneOf(S.id) === 'pager') { /* rendered */ }
+}
+function startSnackTimers() {
+  if (SHOT) return;
+  if (S.undo) {
+    clearTimeout(undoTimer);
+    const u = S.undo;
+    const bar = document.getElementById('snackBar');
+    if (bar && !S.rm) bar.animate([{ transform: 'scaleX(1)' }, { transform: 'scaleX(0)' }], { duration: 4000, easing: 'linear', fill: 'forwards' });
+    undoTimer = setTimeout(() => {
+      if (!S || S.undo !== u) return;
+      S.undo = null;
+      render({ keepPager: true });
+    }, 4000);
+  } else if (S.snack) {
+    clearTimeout(snackTimer);
+    const msg = S.snack;
+    snackTimer = setTimeout(() => { if (!S || S.snack !== msg) return; S.snack = null; render({ keepPager: true }); }, 2400);
+  }
+}
+function moveFocusToGrip(id) {
+  setTimeout(() => { const b = scrEl.querySelector(`[data-sort-handle="${id}"]`); if (b) b.focus({ preventScroll: true }); }, 0);
+}
+scrEl.addEventListener('click', e => {
+  /* 拖過之後抑制合成 click */
+  const sw = e.target.closest('[data-swipe]');
+  if (sw && sw.dataset.noclick && Date.now() < +sw.dataset.noclick) { delete sw.dataset.noclick; e.stopPropagation(); return; }
+  if (sw && S.half && S.half.id === sw.dataset.id && !e.target.closest('.sw-tray')) {
+    snapBack(sw);
+    return;
+  }
+  const t = e.target.closest('[data-act]');
+  if (!t || t.disabled) return;
+  const a = t.dataset.act, d = t.dataset;
+  const acts = {
+    mockOnly: () => { S.sheet = null; S.snack = `示意稿不展開「${d.msg}」`; render({ keepPager: true }); },
+    expand: () => toggleDraft(),
+    draftLater: () => { S.snoozed = true; S.undo = { kind: 'hdLater', msg: '已稍後 · 今天 17:00 再出現' }; render(); },
+    openPager: () => { go('G3', { pagerIdx: +d.i || 0 }); },
+    pagerGo: () => { pagerGoTo(+d.i); },
+    pagerNext: () => { pagerGoTo(S.pagerIdx + 1); },
+    pagerPrev: () => { pagerGoTo(S.pagerIdx - 1); },
+    pagerLater: () => { S.pagerIdx = Math.min(S.pagerIdx + 1, HB.m1.items.length); S.sheet = null; S.snack = '已稍後 · 今天 17:00'; render(); },
+    pagerMore: () => { S.sheet = S.sheet === 'morePager' ? null : 'morePager'; render({ keepPager: true }); },
+    pagerLaterFromSheet: () => { S.sheet = null; S.pagerIdx = Math.min(S.pagerIdx + 1, HB.m1.items.length); S.snack = '已稍後 · 今天 17:00'; render(); },
+    pagerFull: () => { go('G2'); },
+    pagerClose: () => { go('G1', { scrollDraft: true }); },
+    pagerFinish: () => { go('G1', { scrollDraft: true }); },
+    goHome: () => { go('G1', { scrollDraft: true }); },
+    closeSheet: () => {
+      const was = S.sheet; S.sheet = null;
+      if (S.id === 'G4') { S.id = S.pagerIdx === 2 ? 'G5' : 'G3'; }
+      render({ keepPager: true });
+    },
+    todoMore: () => { S.sheet = 'moreTodo'; S.moreId = d.id; render({ keepPager: true }); },
+    expandTodo: () => { S.todoExpand.has(d.id) ? S.todoExpand.delete(d.id) : S.todoExpand.add(d.id); render(); },
+    openSource: () => { S.sheet = 'source'; S.moreId = d.id; S.srcTc = d.tc; render({ keepPager: true }); },
+    tray: () => {
+      const el = scrEl.querySelector(`[data-swipe="todo"][data-id="${d.id}"]`);
+      commitTodo(d.id, d.dir, el);
+    },
+    quickReply: () => {
+      S.other = null;
+      S.t2due = d.v === '這週五前' ? '12月11日（五）' : '12月14日（一）';
+      S.snack = `已改成${d.v}`;
+      render();
+    },
+    other: () => { S.other = d.id; S.otherText = ''; render({ focusOther: true }); },
+    sendOther: () => {
+      if (!S.otherText.trim()) return;
+      S.other = null; S.t2due = '12月18日（五）'; S.otherText = ''; S.snack = '已依你的回覆改期限'; render();
+    },
+    removeTodo: () => {
+      S.sheet = null; S.moreId = null;
+      S.removed.add(d.id);
+      S.half = null;
+      S.undo = { kind: 'todoRemove', id: d.id, msg: '已移除這張待辦卡', reasons: true };
+      render();
+    },
+    reason: () => { if (S.undo) { S.undo.reasons = false; render({ keepPager: true }); } },
+    undo: () => {
+      clearTimeout(undoTimer);
+      const u = S.undo; if (!u) return;
+      S.undo = null;
+      if (u.kind === 'todoLater') S.later.delete(u.id);
+      if (u.kind === 'todoRemove') S.removed.delete(u.id);
+      if (u.kind === 'hdLater') S.snoozed = false;
+      render({ keepPager: true });
+    },
+    sortUp: () => { moveSort(d.id, -1); moveFocusToGrip(d.id); },
+    sortDown: () => { moveSort(d.id, 1); moveFocusToGrip(d.id); },
+  };
+  if (acts[a]) { acts[a](); }
+});
+scrEl.addEventListener('input', e => {
+  const ta = e.target.closest('textarea[data-other]');
+  if (!ta) return;
+  S.otherText = ta.value;
+  const btn = ta.parentElement.querySelector('.send');
+  if (btn) btn.disabled = !ta.value.trim();
+});
+scrEl.addEventListener('keydown', e => {
+  if (e.key === 'Escape') {
+    if (S.sheet) { e.preventDefault(); S.sheet = null; if (S.id === 'G4') S.id = S.pagerIdx === 2 ? 'G5' : 'G3'; render({ keepPager: true }); return; }
+    if (sceneOf(S.id) === 'pager') { e.preventDefault(); go('G1', { scrollDraft: true }); return; }
+  }
+  if (sceneOf(S.id) === 'pager' && !S.sheet) {
+    if (e.key === 'ArrowRight') { e.preventDefault(); pagerGoTo(Math.min(S.pagerIdx + 1, HB.m1.items.length)); }
+    if (e.key === 'ArrowLeft') { e.preventDefault(); if (S.pagerIdx > 0) pagerGoTo(S.pagerIdx - 1); }
+  }
+});
+
+/* ======================= 側欄與控制 ======================= */
+const DIFFS = [
+  '<b>長按 400ms 不再放功能</b>：§5.4 目前寫長按 400ms 做排序（下一步動態／日結明天先做）、更多動作（決定卡疊）與浮起偷看（品牌／聯絡人）；這份示意稿四種卡片長按都不做事，「更多動作」一律改走看得見的 48dp ⋯ 鈕，排序改走拖曳把手。下一張票應從 §5.4 整段移除長按，改寫「長按不放功能」通則。',
+  '<b>手勢不只要 TalkBack 自訂動作與按鈕入口，還要看得見的意符</b>：§5.4 只要求「所有手勢必配 TalkBack 自訂動作與按鈕入口」；本稿加上「每個手勢都有看得見的意符」：展開箭頭、進度條、下一張露一截、首次輕推＋兩側動作色邊、拖曳把手。下一張票把這句與五種意符寫進 §5.4。',
+  '<b>可展開卡的箭頭與收合預覽</b>：§5.2／§1.2 只寫「點卡原地往下長 200ms 展開」；本稿在卡右下加 48dp 圓形箭頭（展開轉 180°）、整張卡上段與箭頭皆可按（aria-expanded），收合時細項第一行從下方露出再淡出（200ms 展開／160ms 收合淡入，沿用 v0 UiMotion FOLD_DURATION_MS／FOLD_EXIT_MS）。§5.4 沒有這條，下一張票補入手勢意符。',
+  '<b>逐項處理：分頁式翻件與更多動作入口</b>：§5.4 只寫「逐項處理頁左右滑只翻頁」；本稿依票 #77 加上頂部 6 段可點進度條（48dp 高）、下一張在右緣露出 40px、第 2 件起上一張在左緣露出 12px、點左右側（左 28%／右 68% 非按鈕區）翻件、可回上一件（卡內「上一件」膠囊＋已亮進度段）、右上 ⋯ 開更多動作面板。§5.2 的「點左右側翻件」與 §5.4 的「左右滑只翻頁」可分開對齊，但進度條／邊緣露出／⋯ 按鈕尚未寫入規格。',
+  '<b>逐項處理不再有「關閉以外」的長按更多動作</b>：§5.4 把更多動作掛在決定卡疊的長按；本稿 ⋯ 是 48dp 圖示鈕（DESIGN §1.1 已有「更多」圖示鈕），面板含「稍後（今天 17:00）」「回草稿卡」「關閉逐項處理」，與長按脫鉤。',
+  '<b>左右滑卡：首次自動輕推與兩側動作色邊</b>：§5.4 沒有「第一次出現自動輕推」或靜止時露出動作色邊的規定；本稿在待辦卡第一次出現時向右輕推 44px 露出 done.tint「加入待辦」底再回位（900ms、延遲 400ms，沿用 t1 nudgeOnce 節奏），並放一顆示意稿專用的「重播首次輕推」鈕（手機外，待 Tom 決定留不留）。若 Tom 決定留，下一張票把「首次輕推一次＋可重播（設定或示範）」及「兩側 4px 動作色邊」寫進 §5.4，並註明減少動態時不播放。',
+  '<b>排序：只有拖曳把手能拖，列身不能拖；另配上移／下移等效鈕</b>：§5.4 寫「長按 400ms 依清單屬性為排序」；本稿改成每列右側 48dp 六點把手（sunken 圓角底），按住把手才能拖（拖曳中把手反墨色、列加墨框浮起、其他列讓位 200ms FLIP），列身按壓只捲動；等效按鈕是每列把手左側 48dp「上移 ↑／下移 ↓」（首末列停用），把手聚焦時鍵盤 ↑／↓ 也可移動。下一張票把 §5.4 的排序句改成這條。',
+  '<b>所有手勢的等效按鈕對照</b>：§5.4 的「所有手勢必配…按鈕入口」沒有逐一列；本稿每個手勢都有可見按鈕：展開＝卡上段＋右下箭頭；翻件＝進度段＋「上一件」＋左右側；滑卡＝「稍後」「移除」「加入待辦」＋滑一半露出的動作區按鈕；排序＝「上移」「下移」。下一張票可把四個清單屬性的意符與等效按鈕寫成表格。',
+  '<b>動效缺口</b>：§6 寫「展開／收合 200ms」，v0 UiMotion 是展開 200ms、收合 160ms（減少動態 120ms 淡入淡出）；本稿依 UiMotion 呈現 200／160ms，建議下一張票在 §6 分開寫展開、收合兩個數字，並把首次輕推 900ms（延遲 400ms）與排序讓位 200ms、拖曳放開 200ms FLIP 補進 §6。',
+  '<b>點左右側的熱區比例</b>：§5.2 只有「點左右側翻件」沒有比例；本稿定為左 28%／右 68%（中間留白不觸發、按鈕優先），下一張票若核定請寫進 §5.4，否則 App 兩端會各做各的。',
+  '<b>信件卡例外不受影響</b>：§5.4 的信件卡右滑只開核對面板／寄件核准只准線上，本稿待辦卡是一般待辦卡，沿用右滑加入待辦、左滑稍後；下一張票改寫時請保留信件卡例外與 40% 或快甩、滑一半停 128dp 的門檻不動。',
+];
+
+function paintSide() {
+  const st = stateById(S.id);
+  const cur = document.getElementById('curState');
+  if (cur) {
+    const extra = [];
+    if (sceneOf(S.id) === 'pager') {
+      const i = S.pagerIdx, total = HB.m1.items.length, it = HB.m1.items[Math.min(i, total - 1)];
+      extra.push(['目前位置', i >= total ? '完成（回首頁）' : `第 ${i + 1}／${total} 件 · ${it.k} · ${it.t}`]);
+      if (S.sheet === 'morePager') extra.push(['面板', '更多動作（底部面板已開）']);
+      if (S.fgOffset) extra.push(['定格', `卡片位移 +${S.fgOffset}px（首次輕推）`]);
+    }
+    if (sceneOf(S.id) === 'swipe') {
+      const open = TODOS.filter(t => !S.removed.has(t.id) && !S.later.has(t.id));
+      extra.push(['待辦卡', open.length ? `${open.length} 張 · ${S.half ? `停在 ${S.half.dir === 'l' ? '−128' : '+128'}px 動作區` : '可左右滑'}` : '全部處理完']);
+      if (S.sheet === 'moreTodo') extra.push(['面板', '更多動作（待辦卡）']);
+      if (S.sheet === 'source') extra.push(['面板', `來源 · ${S.srcTc}`]);
+      if (S.undo) extra.push(['快訊', S.undo.msg]);
+      else if (S.snack) extra.push(['快訊', S.snack]);
+    }
+    if (sceneOf(S.id) === 'sort') {
+      extra.push(['順序', S.sort.map(id => SORT0.find(x => x.id === id).t).map((t, i) => `${i + 1}. ${t}`).join('／')]);
+      if (S.sortPreset) extra.push(['拖曳', '定格：第一列把手按住往下拖，第二列讓位中']);
+    }
+    if (sceneOf(S.id) === 'home' && S.snoozed) extra.push(['狀態', '已稍後 1 張草稿（底部 4 秒復原）']);
+    cur.innerHTML = `<b>${esc(st.name)}</b><div style="margin-top:4px">${no(st.desc)}</div><dl><dt>意符</dt><dd>${no(st.sign)}</dd><dt>等效按鈕</dt><dd>${no(st.alt)}</dd>${extra.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${no(v)}</dd>`).join('')}</dl>`;
+  }
+  document.querySelectorAll('#stateNav button').forEach(b => b.classList.toggle('on', b.dataset.s === S.id));
+  const jump = document.getElementById('jump');
+  if (jump && jump.value !== S.id) jump.value = S.id;
+}
+function buildSide() {
+  const jump = document.getElementById('jump');
+  jump.innerHTML = STATES.map(s => `<option value="${s.id}">${esc(s.name)}</option>`).join('');
+  jump.addEventListener('change', () => go(jump.value, { resetScroll: true }));
+  const nav = document.getElementById('stateNav');
+  const groups = [...new Set(STATES.map(s => s.g))];
+  nav.innerHTML = groups.map(g => `<div class="grp">${esc(g)}</div><div class="btns">${STATES.filter(s => s.g === g).map(s => `<button type="button" data-s="${s.id}">${esc(s.name.replace(/^G\d+\s/, ''))}</button>`).join('')}</div>`).join('');
+  nav.addEventListener('click', e => { const b = e.target.closest('button[data-s]'); if (b) go(b.dataset.s, { resetScroll: true }); });
+  document.getElementById('segK').addEventListener('click', e => {
+    const b = e.target.closest('button[data-k]'); if (!b) return;
+    S.k = Number(b.dataset.k);
+    applyK();
+    render({ keepPager: true });
+  });
+  const chk = document.getElementById('chkRm');
+  if (chk) chk.onchange = e => { S.rm = e.target.checked; document.body.classList.toggle('rm', S.rm); updateReplayBtn(); if (!S.rm) { S.nudgedId = null; scheduleNudge(); } else { clearTimeout(nudgeTimer); scrEl.querySelectorAll('.sw-fg').forEach(fg => { if (!S.half && !S.fgOffset) fg.style.transform = ''; }); } paintSide(); };
+  document.getElementById('btnReplay').addEventListener('click', () => {
+    if (S.rm) return;
+    if (sceneOf(S.id) !== 'swipe' || S.id === 'G7' || S.id === 'G8') { go('G6', { resetScroll: true }); S.nudgedId = 'G6'; setTimeout(() => playNudge(100), 60); }
+    else { S.nudgedId = 'G6'; playNudge(100); }
+  });
+  document.getElementById('principlesBody').innerHTML = `
+    <table class="ptable">
+      <thead><tr><th>條文</th><th>在哪個狀態做到</th></tr></thead>
+      <tbody>
+        <tr><td>§0 一 零思考・自解釋／意符</td><td>G1 右下朝下箭頭＋淡出細項；G3／G5 進度條、邊緣露卡；G6 首次輕推露綠色動作底＋兩側 4px 動作色邊；G9 六點把手。全部零教學文字。</td></tr>
+        <tr><td>§0 一 零思考・識別／極簡／漸進揭露</td><td>G1 卡片照 t1 分層（品牌→時間場次→狀態→結論→數量→細項→動作）；細項收在展開層；G3 每屏只有一張主角卡、一顆實心主鈕；G9 清單只留三件事。</td></tr>
+        <tr><td>§0 二 零焦慮・狀態可見／即時回饋</td><td>G3 進度條墨色段＋「第 N／6 件」；G6 首次輕推與滑一半的 128dp 動作區；G10 把手反墨色＋墨框浮起＋其他列讓位；按鈕按壓 0.97／0.94 160ms；稍後／移除 4 秒復原快訊。</td></tr>
+        <tr><td>§0 三 高容錯・防呆／復原</td><td>G8 未過 40% 停在 128dp 不直接執行（可反悔點卡收回）；拖曳過 40% 或快甩才執行；G1 稍後、G6 待辦卡稍後／移除都有 4 秒「復原」；G9 首列上移、末列下移停用。</td></tr>
+        <tr><td>§1 五條檢驗</td><td>① 一個主角＋下一步：G1 主角是那張草稿卡，唯一實心是「逐項處理（6 項）」的下一步（錄音卡紅鈕是首頁既有主角）；G3／G5 一張卡一顆實心主鈕；G9 清單沒有多餘實心。<br>② 順序服務理解：G3→G5 依 6 件順序，進度條可回上一件；G9 用編號先後。<br>③ 證據可查：G3／G5 待查卡保留 pen 藍「」原話在 pen.tint 區塊；G6 待辦卡保留原話展開。<br>④ 三種聲音：原話 pen 藍＋「」；Missy 判斷 sunken／missy.tint 底＋燈泡小標；事實深墨紫。<br>⑤ 留白與克制：每屏 1 顆實心；無彩色左邊條、無裝飾漸層；僅天色（首頁既有）與 t1 既定卡片。</td></tr>
+        <tr><td>§1.1 硬規則 1 動作入口三種</td><td>膠囊：稍後／移除／加入待辦／確認無誤／上一件；整列可點：G2 細項三列（≥56dp、列尾 ›）、G4 面板列；48dp 圖示鈕：G1 右下箭頭與 ⋯、G3 ⋯／✕、G6 ⋯、G9 上移／下移／把手。無純文字或藍字動作入口。</td></tr>
+        <tr><td>§1.1 硬規則 2 顏色單一語義</td><td>深墨紫＝主鈕／標題／事實；pen 藍＝原話與時間碼；done 綠＝已加入待辦與右滑動作區；highlighter 黃＝2 處待查、期限待確認；record 紅只在首頁既有錄音鈕；missy 淡紫只在 Missy 向量與判讀底。動作色邊只用 done.tint 與 sunken，不新增裝飾色。</td></tr>
+        <tr><td>§1.1 硬規則 3 說明三分法／零外洩</td><td>手機內沒有任何「點這裡展開」「長按看更多」或手勢教學字；保留 t1 既定卡面文案（會後草稿好了、原話、待查等）與事實日期；無 ISO 日期、無工程欄位名。</td></tr>
+        <tr><td>§5.2 卡片疊與合併卡／逐項處理</td><td>G3／G5 全螢幕逐項處理，單張前景卡無堆疊；「逐項處理（6 項）」唯一入口；點左右側與左右滑只翻頁不改資料；無「其他」、無整組同意。</td></tr>
+        <tr><td>§5.4 卡片手勢（本次調整）</td><td>40% 或快甩、滑一半停 128dp、按鈕入口全部沿用；長按移除；意符見上表。逐項處理可回上一件；排序只按把手拖。</td></tr>
+        <tr><td>§5.5 面板</td><td>G4 更多動作：raised 白底、36×4 把手、24dp 上圓角、右上 48dp ✕、scrim、420ms cubic-bezier(0.32,0.72,0,1) 升起；G6 來源面板同規格。</td></tr>
+        <tr><td>§6 動效（只動 transform／opacity）</td><td>展開 200ms（growIn：translateY −6px＋opacity）、箭頭旋轉 200ms cubic-bezier(0.23,1,0.32,1)、收合預覽淡入 160ms、按壓 0.97／0.94 160ms、面板升起 420ms ease-sheet、scrim 淡入 200ms、逐項換件 rise 380ms、卡片飛出 260ms、快訊滑入 200ms、排序讓位／FLIP 200ms、首次輕推 900ms（延遲 400ms）translateX；無寬高動畫、無 scale(0)、無閃爍；減少動態時幾何位移全關、只留 ≤150ms 淡入（UiMotion REDUCED_FADE_MS 120ms）、首次輕推不播放。</td></tr>
+      </tbody>
+    </table>`;
+  document.getElementById('diffList').innerHTML = DIFFS.map(x => `<li>${x}</li>`).join('');
+}
+function applyK() {
+  document.documentElement.style.setProperty('--k', S.k);
+  document.querySelectorAll('#segK button').forEach(b => b.classList.toggle('on', Number(b.dataset.k) === S.k));
+}
+function updateReplayBtn() {
+  const b = document.getElementById('btnReplay');
+  if (!b) return;
+  b.disabled = !!(S && S.rm);
+  b.title = S && S.rm ? '減少動態效果開啟時不播放' : '播放首次輕推 900ms 動畫（示意稿專用，非 App 畫面）';
+}
+
+/* ======================= 啟動 ======================= */
+(function boot() {
+  const startId = params.get('s') || 'G1';
+  const k = Number(params.get('k') || 1);
+  S = fresh(STATES.some(s => s.id === startId) ? startId : 'G1');
+  S.k = [1, 1.3].includes(k) ? k : 1;
+  if (params.get('rm') === '1') { S.rm = true; document.body.classList.add('rm'); }
+  applyK();
+  if (SHOT) { document.body.classList.add('shot'); document.documentElement.style.setProperty('--k', S.k); }
+  buildSide();
+  updateReplayBtn();
+  render({ resetScroll: true, scrollDraft: S.scrollDraft });
+})();
+</script>
+</body>
+</html>
