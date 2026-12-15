@@ -84,6 +84,12 @@ class MainActivity : ComponentActivity() {
         openTodoFromNotification(intent)
     }
 
+    override fun onResume() {
+        super.onResume()
+        // 從系統設定開好通知回來：首頁那張「通知沒開」要跟著收掉。
+        presenter.refreshNotificationPermission()
+    }
+
     private fun openDraftFromNotification(intent: Intent?) {
         val draftId = intent?.getStringExtra(DraftNotifier.EXTRA_DRAFT_ID) ?: return
         intent.removeExtra(DraftNotifier.EXTRA_DRAFT_ID)

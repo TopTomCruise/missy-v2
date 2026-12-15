@@ -1,0 +1,472 @@
+package com.toptomcruise.missy.v2.ui
+
+import android.app.Application
+import android.Manifest
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.test.core.app.ApplicationProvider
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.toptomcruise.missy.v2.Draft
+import com.toptomcruise.missy.v2.TodoCard
+import com.toptomcruise.missy.v2.TodoDueSource
+import com.toptomcruise.missy.v2.TodoDueState
+import com.toptomcruise.missy.v2.TodoState
+import com.toptomcruise.missy.v2.data.FakeCloudApi
+import com.toptomcruise.missy.v2.data.FixedClock
+import com.toptomcruise.missy.v2.data.account.TestDatabaseDirs
+import com.toptomcruise.missy.v2.data.auth.AuthRepository
+import com.toptomcruise.missy.v2.data.auth.SessionAccess
+import com.toptomcruise.missy.v2.data.auth.SessionPair
+import com.toptomcruise.missy.v2.data.db.Recording_session
+import com.toptomcruise.missy.v2.data.db.Vault
+import com.toptomcruise.missy.v2.data.draft.DraftEditor
+import com.toptomcruise.missy.v2.data.draft.MutationSender
+import com.toptomcruise.missy.v2.data.draft.MutationStatus
+import com.toptomcruise.missy.v2.data.platform.NetworkMonitor
+import com.toptomcruise.missy.v2.data.recording.RecorderState
+import com.toptomcruise.missy.v2.data.recording.RecordingRecovery
+import com.toptomcruise.missy.v2.data.recording.RecordingRuntime
+import com.toptomcruise.missy.v2.data.state.MissyRepository
+import com.toptomcruise.missy.v2.data.testDatabase
+import com.toptomcruise.missy.v2.data.upload.ProcessingCoordinator
+import com.toptomcruise.missy.v2.data.upload.SegmentUploader
+import com.toptomcruise.missy.v2.designsystem.MissyTheme
+import com.toptomcruise.missy.v2.todoCard
+import com.toptomcruise.missy.v2.todoDue
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.runBlocking
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import java.time.Instant
+import java.time.ZoneId
+
+/**
+ * 首頁「今天到期」走真的資料層：Vault／MissyRepository／T1Presenter＋假雲端。
+ * 驗收只看畫面與 Vault 的公開結果：完成、復原、被拒、離線、改期限、跨午夜、換帳號、通知權限。
+ */
+@RunWith(AndroidJUnit4::class)
+@Config(sdk = [35], qualifiers = "w412dp-h915dp-xhdpi", application = Application::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@OptIn(ExperimentalTestApi::class)
+class HomeDueJourneyTest {
+    @get:Rule
+    val compose = createAndroidComposeRule<T1TestHostActivity>()
+
+    private val context: Application = ApplicationProvider.getApplicationContext()
+    private val taipei = ZoneId.of("Asia/Taipei")
+    private val clock = FixedClock(Instant.parse("2026-12-14T00:00:00Z").toEpochMilli()) // 12月14日 08:00
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private val network = FakeNetwork()
+    private val cleanup = mutableListOf<() -> Unit>()
+
+    private lateinit var vault: Vault
+    private lateinit var api: FakeCloudApi
+    private lateinit var authApi: FakeCloudApi
+    private lateinit var editor: DraftEditor
+    private lateinit var sender: MutationSender
+    private lateinit var auth: AuthRepository
+    private lateinit var repository: MissyRepository
+    private lateinit var presenter: T1Presenter
+    private var settingsOpened = 0
+
+    @Before
+    fun setUp() {
+        RecordingRuntime.reset()
+        RecorderState.capturing = false
+        vault = Vault(testDatabase(), clock, { taipei })
+        api = FakeCloudApi()
+        authApi = FakeCloudApi()
+        auth = AuthRepository(
+            api = authApi,
+            session = FakeSession("ws_a"),
+            googleToken = { _, _ -> "id-token" },
+            clientId = "client-id",
+        )
+        editor = DraftEditor(vault, api, clock, schedule = {})
+        sender = MutationSender(
+            vault = vault,
+            api = api,
+            clock = clock,
+            onReceipt = { mutation, receipt -> editor.applyReceipt(mutation, receipt) },
+            onRejected = { mutation, revision -> editor.onMutationRejected(mutation, revision) },
+        )
+        repository = buildRepository(vault, "ws_a")
+        presenter = T1Presenter(repository, auth, context, scope)
+    }
+
+    @After
+    fun tearDown() {
+        scope.cancel()
+        cleanup.forEach { it() }
+        cleanup.clear()
+        RecordingRuntime.reset()
+        RecorderState.capturing = false
+    }
+
+    @Test
+    fun 按完成後返回首頁那一列不見四秒內復原列回來() {
+        seedDueDraft("draft_a", todo("todo_a", "整理 POS 欄位對照表"))
+        show()
+        awaitRow("todo_a")
+
+        openRow("todo_a")
+        waitForText("整理 POS 欄位對照表")
+        compose.onNodeWithTag("due-complete").performClick()
+        waitForText("已完成")
+
+        compose.onNode(hasContentDescription("返回") and hasClickAction()).performClick()
+        rowGone("todo_a")
+
+        compose.onNode(hasText("復原") and hasClickAction()).performClick()
+        compose.waitUntilAtLeastOneExists(hasTestTag("home-due:todo_a"), 5_000)
+        assertEquals(TodoState.TODO_STATE_ADDED, vault.todo("todo_a")?.state)
+    }
+
+    @Test
+    fun 完成被拒後首頁那一列標沒有送出點進去能再送一次() {
+        seedDueDraft("draft_a", todo("todo_a", "完成沒送出"))
+        show()
+        awaitRow("todo_a")
+        openRow("todo_a")
+        waitForText("完成沒送出")
+
+        api.conflictEveryThing = true
+        compose.onNodeWithTag("due-complete").performClick()
+        waitForText("已完成")
+        clock.now += 4_000
+        runBlocking { sender.flush() }
+        waitForText("沒有送出")
+
+        compose.onNode(hasContentDescription("返回") and hasClickAction()).performClick()
+        awaitPresenter { presenter.ui.value.home.dueTodos.singleOrNull()?.notSent == true }
+        compose.waitUntilAtLeastOneExists(hasTestTag("home-due:todo_a"), 5_000)
+        compose.onNode(textContains("沒有送出")).assertExists()
+
+        openRow("todo_a")
+        waitForText("再送一次")
+        assertTrue(
+            "完成被拒那一筆要留在佇列等重送",
+            vault.mutationsForEntity("todo_a").any { it.status == MutationStatus.REJECTED },
+        )
+    }
+
+    @Test
+    fun 沒有網路時按完成列就不見而且還記在手機() {
+        seedDueDraft("draft_a", todo("todo_a", "離線完成"))
+        show()
+        awaitRow("todo_a")
+        openRow("todo_a")
+        network.setOnline(false)
+        compose.onNodeWithTag("due-complete").performClick()
+        waitForText("已記在手機，連上網就送出")
+
+        compose.onNode(hasContentDescription("返回") and hasClickAction()).performClick()
+        rowGone("todo_a")
+        assertEquals(TodoState.TODO_STATE_DONE, vault.todo("todo_a")?.state)
+        assertTrue(
+            "離線完成要留在本機佇列等送出",
+            vault.mutationsForEntity("todo_a").any {
+                it.kind == com.toptomcruise.missy.v2.data.draft.MutationKind.TODO_ACTION &&
+                    it.status == MutationStatus.PENDING
+            },
+        )
+    }
+
+    @Test
+    fun 同一場草稿兩件到期各自一列點哪列開哪件() {
+        seedDueDraft("draft_a", todo("todo_first", "第一件"), todo("todo_second", "第二件"))
+        show()
+        awaitRow("todo_first")
+        awaitRow("todo_second")
+
+        openRow("todo_second")
+        waitForText("第二件")
+        compose.onAllNodes(textContains("第一件")).assertCountEquals(0)
+    }
+
+    @Test
+    fun 首頁件數跟單件頁的還有幾件今天到期同一個來源() {
+        seedDueDraft("draft_a", todo("todo_first", "第一件"), todo("todo_second", "第二件"))
+        show()
+        awaitRow("todo_first")
+        awaitRow("todo_second")
+        assertEquals(2, presenter.ui.value.home.dueTodos.size)
+
+        openRow("todo_first")
+        waitForText("第一件")
+        compose.onNodeWithTag("due-complete").performClick()
+        waitForText("還有 1 件今天到期")
+    }
+
+    @Test
+    fun 期限改到以後列不見改回今天或更早就出現() {
+        seedDueDraft("draft_a", todo("todo_a", "改期的那件"))
+        show()
+        awaitRow("todo_a")
+
+        val stored = vault.todo("todo_a")!!
+        vault.saveTodo(stored.toBuilder().setDue(stored.due.toBuilder().setDueDate("2026-12-15")).build())
+        rowGone("todo_a")
+
+        val later = vault.todo("todo_a")!!
+        vault.saveTodo(later.toBuilder().setDue(later.due.toBuilder().setDueDate("2026-12-12")).build())
+        compose.waitUntilAtLeastOneExists(hasTestTag("home-due:todo_a"), 10_000)
+        compose.onNode(textContains("12月12日（六）")).assertExists()
+
+        val earlier = vault.todo("todo_a")!!
+        vault.saveTodo(earlier.toBuilder().setDue(earlier.due.toBuilder().setDueDate("2026-12-14")).build())
+        awaitPresenter { presenter.ui.value.home.dueTodos.singleOrNull()?.dateLabel == "今天" }
+    }
+
+    @Test
+    fun 開著跨過午夜列改成昨天並多出新的一天() {
+        seedDueDraft("draft_a", todo("todo_today", "今天的"), todo("todo_tomorrow", "明天的", dueDate = "2026-12-15"))
+        show()
+        awaitRow("todo_today")
+        compose.onAllNodes(hasTestTag("home-due:todo_tomorrow")).assertCountEquals(0)
+
+        clock.now += 24 * 60 * 60_000L
+        vault.saveTodo(vault.todo("todo_today")!!)
+
+        compose.waitUntilAtLeastOneExists(hasTestTag("home-due:todo_tomorrow"), 10_000)
+        awaitPresenter { presenter.ui.value.home.dueTodos.size == 2 }
+        val rows = presenter.ui.value.home.dueTodos
+        assertEquals("todo_tomorrow", rows[0].todoId)
+        assertEquals("今天", rows[0].dateLabel)
+        assertEquals("todo_today", rows[1].todoId)
+        assertEquals("昨天到期", rows[1].dateLabel)
+    }
+
+    @Test
+    fun 首頁那句在沒有草稿要處理時寫今天有幾件到期() {
+        seedDueDraft("draft_a", todo("todo_a", "第一件"), todo("todo_b", "第二件"))
+        markDraftHandled("draft_a")
+        show()
+        awaitRow("todo_a")
+
+        compose.onNode(textContains("今天有 2 件到期。")).assertExists()
+    }
+
+    @Test
+    fun 通知沒開時顯示小卡從設定開好回來卡片不見() {
+        shadowOf(context).denyPermissions(Manifest.permission.POST_NOTIFICATIONS)
+        presenter.refreshNotificationPermission()
+        seedDueDraft("draft_a", todo("todo_a", "到期的事"))
+        show()
+        awaitRow("todo_a")
+
+        compose.onNode(textContains("通知沒開")).assertExists()
+        compose.onNode(textContains("去開啟通知") and hasClickAction()).performScrollTo().performClick()
+        assertEquals(1, settingsOpened)
+
+        shadowOf(context).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
+        presenter.refreshNotificationPermission()
+        compose.waitUntil(5_000) {
+            compose.onAllNodes(textContains("通知沒開")).fetchSemanticsNodes().isEmpty()
+        }
+        compose.onNode(hasTestTag("home-due:todo_a")).assertExists()
+    }
+
+    @Test
+    fun 換到另一個帳號只看得到那個帳號的列() = runBlocking {
+        val otherVault = Vault(testDatabase(), clock, { taipei })
+        val otherRepository = buildRepository(otherVault, "ws_b")
+        seedDueDraft("draft_a", todo("todo_a", "甲的到期"))
+        seedDraftIn(otherVault, "draft_b", "ws_b", todo("todo_b", "乙的到期", workspaceId = "ws_b"))
+        show()
+        awaitRow("todo_a")
+
+        authApi.googleSessionResult = com.toptomcruise.missy.v2.data.net.GoogleSession("tok_b", "ws_b")
+        auth.signInWithGoogle { "id-token" }
+        presenter.bind(otherRepository)
+
+        compose.waitUntilAtLeastOneExists(hasTestTag("home-due:todo_b"), 10_000)
+        compose.onAllNodes(hasTestTag("home-due:todo_a")).assertCountEquals(0)
+
+        presenter.bind(null)
+        compose.waitUntil(5_000) {
+            compose.onAllNodes(hasTestTag("home-due:todo_b")).fetchSemanticsNodes().isEmpty()
+        }
+    }
+
+    // ---------------------------------------------------------------- 旅程駕駛
+
+    private fun buildRepository(vault: Vault, workspaceId: String): MissyRepository {
+        val temp = TestDatabaseDirs.newDir("home-due-journey-")
+        cleanup += { temp.deleteRecursively() }
+        // 每個帳號自己一組資料入口：編輯器也跟著那一份 Vault，不共用。
+        val repoEditor = if (vault === this.vault) editor else DraftEditor(vault, FakeCloudApi(), clock, schedule = {})
+        return MissyRepository(
+            vault = vault,
+            editor = repoEditor,
+            processor = ProcessingCoordinator(
+                vault = vault,
+                api = FakeCloudApi(),
+                uploader = SegmentUploader(FakeCloudApi()) { emptyList() },
+                clock = clock,
+                timezone = { taipei.id },
+                onDraftReady = {},
+            ),
+            clock = clock,
+            appContext = context,
+            connectivity = network,
+            workspaceId = workspaceId,
+            deviceId = { "dev_test" },
+            auth = auth,
+            recovery = RecordingRecovery(temp, vault),
+            scope = scope,
+            zone = { taipei },
+        )
+    }
+
+    private fun show() {
+        compose.setContent {
+            MissyTheme {
+                T1App(presenter, onOpenSettings = { settingsOpened++ })
+            }
+        }
+        compose.waitForIdle()
+    }
+
+    private fun openRow(todoId: String) {
+        compose.onNodeWithTag("home-due:$todoId").performScrollTo().performClick()
+        compose.waitForIdle()
+    }
+
+    private fun awaitRow(todoId: String) {
+        compose.waitUntilAtLeastOneExists(hasTestTag("home-due:$todoId"), 10_000)
+    }
+
+    private fun rowGone(todoId: String) {
+        compose.waitUntil(10_000) {
+            compose.onAllNodes(hasTestTag("home-due:$todoId")).fetchSemanticsNodes().isEmpty()
+        }
+    }
+
+    /** presenter 的快照從主執行緒轉過來；這裡明確把主 Looper 推完，條件成立才繼續。 */
+    private fun awaitPresenter(timeoutMs: Long = 10_000, predicate: () -> Boolean) {
+        val deadline = System.currentTimeMillis() + timeoutMs
+        while (System.currentTimeMillis() < deadline) {
+            shadowOf(android.os.Looper.getMainLooper()).idle()
+            if (predicate()) return
+            Thread.sleep(10)
+        }
+        assertTrue("逾時未滿足條件", predicate())
+    }
+
+    private fun waitForText(text: String) {
+        compose.waitUntilAtLeastOneExists(hasText(text), 10_000)
+    }
+
+    private fun seedDueDraft(draftId: String, vararg todos: TodoCard) =
+        seedDraftIn(vault, draftId, "ws_a", *todos)
+
+    private fun seedDraftIn(vault: Vault, draftId: String, workspaceId: String, vararg todos: TodoCard) {
+        val now = clock.nowMs()
+        vault.saveSession(
+            Recording_session(
+                recording_id = "rec_$draftId",
+                workspace_id = workspaceId,
+                device_id = "dev_test",
+                meeting_id = "",
+                brand_id = "",
+                started_at = now - 60_000,
+                ended_at = now,
+                duration_ms = 60_000,
+                segment_count = 1,
+                consent_version = 3,
+                audio_expires_at = now + 7L * 86_400_000,
+                transcript_expires_at = now + 30L * 86_400_000,
+                interrupted_at = null,
+            ),
+        )
+        vault.saveDraft(
+            Draft.newBuilder()
+                .setWorkspaceId(workspaceId)
+                .setDraftId(draftId)
+                .setRecordingId("rec_$draftId")
+                .setRevision(1)
+                .setSummary(com.toptomcruise.missy.v2.summary { conclusion = "這一場的結論" })
+                .addAllTodos(todos.toList())
+                .build(),
+        )
+    }
+
+    /** 收據狀態：看過、沒有未答待查；待辦仍是已加入，所以首頁不會多一張草稿卡。 */
+    private fun markDraftHandled(draftId: String) {
+        vault.markDraftRead(draftId, Instant.ofEpochMilli(clock.nowMs()).toString())
+    }
+
+    private fun todo(
+        todoId: String,
+        text: String,
+        dueDate: String = "2026-12-14",
+        workspaceId: String = "ws_a",
+    ): TodoCard = todoCard {
+        this.workspaceId = workspaceId
+        this.todoId = todoId
+        this.draftId = if (workspaceId == "ws_b") "draft_b" else "draft_a"
+        this.text = text
+        state = TodoState.TODO_STATE_ADDED
+        revision = 1
+        due = todoDue {
+            state = TodoDueState.TODO_DUE_STATE_FIXED
+            source = TodoDueSource.TODO_DUE_SOURCE_AGENT
+            this.dueDate = dueDate
+        }
+    }
+
+    private fun textContains(needle: String): SemanticsMatcher =
+        SemanticsMatcher("文字包含 $needle") { node ->
+            node.config.getOrNull(SemanticsProperties.Text).orEmpty().any {
+                it.text.replace('\u00A0', ' ').replace("\u2060", "").contains(needle)
+            }
+        }
+
+    private fun hasText(text: String): SemanticsMatcher = textContains(text)
+
+    private class FakeSession(private val workspaceId: String) : SessionAccess {
+        private var current: SessionPair? = SessionPair("tok", workspaceId)
+        override fun session(): SessionPair? = current
+        override fun deviceId(): String = "dev_test"
+        override fun save(session: SessionPair) {
+            current = session
+        }
+
+        override fun clear() {
+            current = null
+        }
+    }
+
+    private class FakeNetwork : NetworkMonitor {
+        private val state = MutableStateFlow(true)
+        override val online: Flow<Boolean> = state
+        override fun isOnlineNow(): Boolean = state.value
+        fun setOnline(value: Boolean) {
+            state.value = value
+        }
+    }
+}

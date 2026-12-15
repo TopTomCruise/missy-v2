@@ -254,21 +254,50 @@ private fun DueRemovedCard(actions: T1Actions) {
 /** 已完成底下多一列：同一天還有幾件，點了直接到下一件。 */
 @Composable
 private fun DueNextRow(due: DueView, actions: T1Actions) {
+    DueListRow(
+        title = "還有 ${numberWithUnit(due.othersCount, "件")}今天到期",
+        onClick = { due.nextTodoId?.let(actions::openTodoById) },
+        modifier = Modifier.testTag("due-next"),
+    )
+}
+
+/**
+ * 首頁「今天到期」與單件頁「還有 N 件今天到期」共用的一列一件：
+ * 整列可點、列尾 `›`。首頁多品牌字標、日期與沒送出；單件頁只有一句。
+ */
+@Composable
+internal fun DueListRow(
+    title: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    monogram: String? = null,
+    dateLabel: String? = null,
+    notSent: Boolean = false,
+) {
     Row(
-        Modifier
+        modifier = modifier
             .fillMaxWidth()
             .heightIn(min = MissySizes.rowMinHeight)
-            .clip(RoundedCornerShape(MissyRadii.card))
+            .clip(RoundedCornerShape(MissyRadii.row))
             .background(MissyColors.raised)
-            .border(MissyBorders.glass, MissyColors.borderSubtle, RoundedCornerShape(MissyRadii.card))
-            .clickable(role = Role.Button) { due.nextTodoId?.let(actions::openTodoById) }
-            .testTag("due-next")
-            .padding(MissySpacing.x16),
+            .border(MissyBorders.glass, MissyColors.borderSubtle, RoundedCornerShape(MissyRadii.row))
+            .clickable(role = Role.Button, onClick = onClick)
+            .padding(horizontal = MissySpacing.x12, vertical = MissySpacing.x8),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(MissySpacing.x8),
+        horizontalArrangement = Arrangement.spacedBy(MissySpacing.x12),
     ) {
+        monogram?.let { BrandMonogram(it, 28) }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(MissySpacing.x4)) {
-            RowText("還有 ${numberWithUnit(due.othersCount, "件")}今天到期")
+            RowText(title)
+            if (dateLabel != null) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(MissySpacing.x8),
+                ) {
+                    Chip(dateLabel, MissyColors.sunken, MissyColors.textPrimary)
+                    if (notSent) Chip("沒有送出", MissyColors.raised, MissyColors.highlighterText)
+                }
+            }
         }
         Icon(Icons.Rounded.KeyboardArrowRight, contentDescription = null, tint = MissyColors.iconMuted)
     }

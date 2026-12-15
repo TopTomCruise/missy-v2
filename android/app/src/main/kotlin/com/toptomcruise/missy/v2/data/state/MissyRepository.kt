@@ -32,6 +32,7 @@ import com.toptomcruise.missy.v2.data.domain.SourcePanel
 import com.toptomcruise.missy.v2.data.draft.DraftEditor
 import com.toptomcruise.missy.v2.data.draft.MutationKind
 import com.toptomcruise.missy.v2.data.draft.MutationStatus
+import com.toptomcruise.missy.v2.data.draft.toEpochMs
 import com.toptomcruise.missy.v2.data.net.ProtoJson
 import com.toptomcruise.missy.v2.data.platform.DeviceSurfaces
 import com.toptomcruise.missy.v2.data.platform.NetworkMonitor
@@ -585,6 +586,7 @@ class MissyRepository(
         val processings = sessions
             .filter { it.ended_at != null && draftByRecording[it.recording_id] == null }
             .map { snapshotProcessing(it.recording_id) }
+        val today = java.time.Instant.ofEpochMilli(nowMs).atZone(zone()).toLocalDate()
         return HomeUi(
             nextMeeting = _nextMeeting.value,
             liveRecording = live?.toUi(recordingError.value),
@@ -594,12 +596,42 @@ class MissyRepository(
             snoozedDrafts = buckets.snoozed.mapNotNull { byId[it.draftId] },
             handledToday = buckets.handledToday.mapNotNull { byId[it.draftId] },
             handledEarlier = buckets.handledEarlier.mapNotNull { byId[it.draftId] },
+            dueTodos = dueTodos(today, nowMs),
+            todayIso = today.toString(),
             nowMs = nowMs,
             online = online.value,
             // 這一組代表的帳號還登入著嗎；換成別的帳號後這個畫面就不會被讀到。
             signedIn = auth.state.value.signedIn && auth.state.value.workspaceId == workspaceId,
         )
     }
+
+    /**
+     * 首頁「今天到期」：已加入、期限是今天或更早的。今天的在前，過期的由近到遠。
+     * 期限只認 [DueReminder.dueDateOf]（只有 due_at 的也一樣），跟提醒、單件頁同一套。
+     * 換帳號不會混到別人：這一份只讀這一組自己的 Vault。
+     */
+    private fun dueTodos(today: java.time.LocalDate, nowMs: Long): List<HomeDueUi> = vault.allTodos()
+        .mapNotNull { todo ->
+            // 完成被拒絕的卡本機仍是 DONE；只要佇列還停著就留在清單，才有地方重送或放棄。
+            val sync = MutationSync.of(vault.mutationsForSyncEntity(todo.todoId))
+            val stopped = sync.state == MutationSyncState.REJECTED
+            if (!stopped && todo.state != TodoState.TODO_STATE_ADDED) return@mapNotNull null
+            // 喚回時間還沒到先不列；到點後下一次快照就回來（首頁 30 秒心跳）。
+            if (!stopped && todo.hasSnoozedUntil() && todo.snoozedUntil.toEpochMs() > nowMs) return@mapNotNull null
+            val date = DueReminder.dueDateOf(todo, zone()) ?: return@mapNotNull null
+            if (date.isAfter(today)) return@mapNotNull null
+            HomeDueUi(
+                todoId = todo.todoId,
+                draftId = todo.draftId,
+                text = todo.text,
+                dueDate = date.toString(),
+                todayIso = today.toString(),
+                // 完成被拒絕的判斷沿用佇列的三態，不在畫面另寫一套。
+                notSent = stopped,
+            )
+        }
+        // ISO 當地日期字串可以直接比大小；遞減就是今天最前、過期由近到遠。
+        .sortedWith(compareByDescending<HomeDueUi> { it.dueDate }.thenBy { it.todoId })
 
     private fun card(row: DraftRow, startedAtMs: Long?, settings: Map<String, String>, nowMs: Long): DraftCardUi? {
         val draft = runCatching { parseDraft(row.payload_json) }.getOrNull() ?: return null
