@@ -219,6 +219,8 @@ data class DueUi(
     val remindAgain: Boolean = false,
     /** 這張卡目前的本機版號；回覆送出後版號真的前進，才算雲端讀完並改好。 */
     val revision: Long = 0,
+    /** 既有稍後的喚回時間（毫秒）；不是稍後狀態時為 null。 */
+    val snoozedUntilMs: Long? = null,
 )
 
 data class TranscriptLineUi(

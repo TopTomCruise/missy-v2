@@ -899,8 +899,14 @@ class T1Presenter(
     override fun openDueEdit() {
         val current = due ?: return
         // 一張卡同一時間只讓一筆改動在路上：等待中或被拒絕時，只處理那一筆，不能另外開改期限。
+        // 快照可能還停在 SYNCED，直接問資料層佇列，按完稍後／移除立刻按改期限也擋得住。
         if (current.sync.state != MutationSyncState.SYNCED) return
-        if (current.state == TodoState.TODO_STATE_DONE || current.state == TodoState.TODO_STATE_DISMISSED) return
+        if (repository?.hasUnsyncedTodoMutation(current.todoId) == true) return
+        if (
+            current.state == TodoState.TODO_STATE_DONE ||
+            current.state == TodoState.TODO_STATE_DISMISSED ||
+            current.state == TodoState.TODO_STATE_SNOOZED
+        ) return
         dueEdit = DueEditView(text = "", phase = DueEditPhase.Editing)
         dueSubmittedRevision = null
         dueSubmittedId = null
@@ -980,10 +986,17 @@ class T1Presenter(
         replyText: String,
         removalReason: com.toptomcruise.missy.v2.SuppressionReason?,
     ): String? {
-        // 一張卡同一時間只讓一筆改動在路上：改期限還在等或被拒絕時，完成等其他動作先不排。
+        // 一張卡同一時間只讓一筆改動在路上：改期限或稍後／移除還在等或被拒絕時，其他動作先不排；
+        // 佇列直接問資料層，連點兩下在快照更新前也只排一筆。
+        val onDue = due?.todoId == todoId
         val dueEditing = dueEdit?.phase == DueEditPhase.Waiting || dueEdit?.phase == DueEditPhase.Rejected
-        if (kind != com.toptomcruise.missy.v2.TodoActionKind.TODO_ACTION_KIND_REPLY &&
-            due?.todoId == todoId && (dueEditing || due?.sync?.state != MutationSyncState.SYNCED)
+        if (onDue && kind != com.toptomcruise.missy.v2.TodoActionKind.TODO_ACTION_KIND_REPLY &&
+            (dueEditing || due?.sync?.state != MutationSyncState.SYNCED || repository?.hasUnsyncedTodoMutation(todoId) == true)
+        ) {
+            return null
+        }
+        if (onDue && kind == com.toptomcruise.missy.v2.TodoActionKind.TODO_ACTION_KIND_REPLY &&
+            repository?.hasUnsyncedNonReplyTodoMutation(todoId) == true
         ) {
             return null
         }
@@ -1561,6 +1574,7 @@ class T1Presenter(
         val rejected = ui.sync.state == MutationSyncState.REJECTED
         val done = ui.state == TodoState.TODO_STATE_DONE && !rejected
         val removed = ui.state == TodoState.TODO_STATE_DISMISSED && !rejected
+        val snoozed = ui.state == TodoState.TODO_STATE_SNOOZED && !rejected
         val dueChip = when {
             dueDate == null -> "期限待確認"
             today == null -> T1Format.date(dueDate)
@@ -1591,6 +1605,8 @@ class T1Presenter(
             state = ui.state,
             done = done,
             removed = removed,
+            snoozed = snoozed,
+            snoozedUntilMs = ui.snoozedUntilMs,
             sync = toSync(ui.sync),
             nextTodoId = ui.othersDueToday.firstOrNull(),
             othersCount = ui.othersDueToday.size,

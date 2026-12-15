@@ -39,6 +39,9 @@ fun interface ClientIds {
     }
 }
 
+/** 重試排入後的新身分與它的 base：在同一交易讀出，送出端同時跑也拿得到。 */
+data class QueuedRetry(val clientMutationId: String, val baseRevision: Long?)
+
 /**
  * 會後草稿的唯一寫入端：所有變更先寫本機（0ms 生效）與待決佇列，再交給 MutationSender。
  * 4 秒復原窗只存在手機；窗內 undo 會把佇列整筆刪掉，雲端什麼都不會收到（undo-window 向量）。
@@ -124,11 +127,21 @@ class DraftEditor(
         }
         val id = vault.transactionResult {
             val todo = vault.todo(todoId) ?: return@transactionResult null
-            // 完成是單向的：已經完成（含第一下已寫進本機、或別台已完成）就不再排第二筆，
+            // 狀態動作是單向的：目標狀態已在 pending 佇列等送（連點兩下）或完成已 DONE 時不再排第二筆，
             // 否則 4 秒復原只會刪掉最後一筆，畫面收掉卻還有另一筆會送出去。
-            if (kind == TodoActionKind.TODO_ACTION_KIND_COMPLETE && todo.state == TodoState.TODO_STATE_DONE) {
-                return@transactionResult null
+            // 只有佇列最後一筆仍是同一種待送狀態動作才算連點；後面已接 REPLY 等其他意圖照既有佇列順序送。
+            val lastPendingStateChange = vault.mutationsForSyncEntity(todoId).lastOrNull()?.let {
+                it.kind == MutationKind.TODO_ACTION && it.field == "state" && it.status == MutationStatus.PENDING
+            } == true
+            val duplicateStateAction = when (kind) {
+                TodoActionKind.TODO_ACTION_KIND_COMPLETE -> todo.state == TodoState.TODO_STATE_DONE
+                TodoActionKind.TODO_ACTION_KIND_REMOVE ->
+                    todo.state == TodoState.TODO_STATE_DISMISSED && lastPendingStateChange
+                TodoActionKind.TODO_ACTION_KIND_SNOOZE ->
+                    todo.state == TodoState.TODO_STATE_SNOOZED && lastPendingStateChange
+                else -> false
             }
+            if (duplicateStateAction) return@transactionResult null
             val id = ids.nextClientMutationId()
             val body = Mutations.todoAction(
                 Mutations.ref(todo.workspaceId, id, todoId, 0),
@@ -311,7 +324,9 @@ class DraftEditor(
         releaseWaitingAfterUndo(row)
         vault.deleteMutation(clientMutationId)
         when (row.kind) {
-            MutationKind.TODO_ACTION -> if (remaining.isEmpty()) restorePreimage(row) else recomputeTodo(row.entityId)
+            // 4 秒內復原等於沒有按過：稍後期間過了的 07:30，復原後仍要補響（保留原本的提醒資格）。
+            MutationKind.TODO_ACTION ->
+                if (remaining.isEmpty()) restorePreimage(row, preserveReminder = true) else recomputeTodo(row.entityId, preserveReminder = true)
             MutationKind.LETTER_EDIT, MutationKind.LETTER_ATTACHMENT -> recomputeLetter(row.entityId)
             MutationKind.SUGGESTION_DECISION -> vault.suggestion(row.entityId)?.let { recomputeLetter(it.letterId) }
             MutationKind.PENDING_ANSWER -> {
@@ -518,7 +533,10 @@ class DraftEditor(
      * 使用者按重試：先補拉這一實體的雲端內容（沒有拉到就維持停住，不拿舊版硬送），
      * 再換新 id 原地解鎖；後面的修改照原順序送，不從畫面重組（附件才不會少）。
      */
-    suspend fun retry(clientMutationId: String): String? {
+    suspend fun retry(clientMutationId: String): String? = retryWithBase(clientMutationId)?.clientMutationId
+
+    /** 重試排入與它的 base 一起在同一個交易讀出，呼叫端不必再查一次（避免送出端同時刪列）。 */
+    suspend fun retryWithBase(clientMutationId: String): QueuedRetry? {
         val row = vault.mutation(clientMutationId) ?: return null
         if (row.status != MutationStatus.REJECTED) return null
         val draftId = draftIdOf(row) ?: return null
@@ -532,7 +550,7 @@ class DraftEditor(
         val queued = vault.transactionResult {
             if (vault.mutation(clientMutationId)?.status != MutationStatus.REJECTED) return@transactionResult null
             vault.retryMutation(clientMutationId, id, clock.nowMs())
-            id
+            QueuedRetry(id, vault.mutation(id)?.let(::confirmedRevisionOf))
         } ?: return null
         schedule(0)
         return queued
@@ -750,12 +768,12 @@ class DraftEditor(
         vault.saveLetter(screen.toBuilder().setRevision(confirmed.revision).build())
     }
 
-    private fun recomputeTodo(todoId: String) {
+    private fun recomputeTodo(todoId: String, preserveReminder: Boolean = false) {
         val rows = vault.mutationsForSyncEntity(todoId)
         val confirmed = if (rows.isEmpty()) vault.todo(todoId) ?: return else todoOf(rows.first().preImageJson)
         var screen = confirmed
         for (row in rows) screen = applyTodo(screen, row)
-        vault.saveTodo(screen.toBuilder().setRevision(confirmed.revision).build())
+        vault.saveTodo(screen.toBuilder().setRevision(confirmed.revision).build(), preserveReminderOnRestore = preserveReminder)
     }
 
     private fun recomputePending(pendingId: String) {
@@ -767,10 +785,10 @@ class DraftEditor(
     }
 
     /** 放棄：preimage 已經是完整快照，版本號照它自己的；補拉成功後才會變成雲端版本。 */
-    private fun restorePreimage(row: PendingMutation) {
+    private fun restorePreimage(row: PendingMutation, preserveReminder: Boolean = false) {
         when (row.kind) {
             MutationKind.PENDING_ANSWER -> vault.updatePending(pendingCardOf(row.preImageJson) ?: return)
-            MutationKind.TODO_ACTION -> vault.saveTodo(todoOf(row.preImageJson))
+            MutationKind.TODO_ACTION -> vault.saveTodo(todoOf(row.preImageJson), preserveReminderOnRestore = preserveReminder)
             MutationKind.LETTER_EDIT, MutationKind.LETTER_ATTACHMENT, MutationKind.SUGGESTION_DECISION ->
                 vault.saveLetter(letterOf(row.preImageJson))
         }

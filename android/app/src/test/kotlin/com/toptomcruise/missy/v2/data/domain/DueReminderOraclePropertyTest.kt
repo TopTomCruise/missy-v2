@@ -100,8 +100,9 @@ class DueReminderOraclePropertyTest {
                     runs++
                 }
             }
-            vault.todo(TODO_A)?.let { reference.write(beforeA, it, clock.now, zone) }
-            vault.todo(TODO_B)?.let { reference.write(beforeB, it, clock.now, zone) }
+            val reAdded = op == 0
+            vault.todo(TODO_A)?.let { reference.write(beforeA, it, clock.now, zone, reAdded) }
+            vault.todo(TODO_B)?.let { reference.write(beforeB, it, clock.now, zone, reAdded) }
             if (op in 0..5) mutationOps++
             executed++
             assertNoDuplicateDeliveries(notifier)
@@ -448,12 +449,19 @@ class DueReminderOraclePropertyTest {
             for (todo in vault.allTodos()) write(null, todo, nowMs, zone)
         }
 
-        fun write(previous: TodoCard?, current: TodoCard, nowMs: Long, zone: ZoneId) {
+        fun write(previous: TodoCard?, current: TodoCard, nowMs: Long, zone: ZoneId, reAdded: Boolean = false) {
             val id = current.todoId
             val date = dueDateOf(current, zone)?.toString()
             val oldDate = previous?.let { dueDateOf(it, zone)?.toString() }
             if (oldDate != null && oldDate != date && (id to oldDate) !in delivered) eligible.remove(id to oldDate)
-            if (current.state == TodoState.TODO_STATE_SUGGESTED || current.state == TodoState.TODO_STATE_DISMISSED) {
+            if (reAdded && previous?.state == TodoState.TODO_STATE_SNOOZED &&
+                current.state == TodoState.TODO_STATE_ADDED && date != null && nowMs >= at(date, zone)
+            ) {
+                // 稍後到期後才重新加入（ADD）：稍後期間已過的 07:30 不補響；4 秒內復原不是 reAdded，會保留。
+                if ((id to date) !in delivered) eligible.remove(id to date)
+            }
+            if (current.state == TodoState.TODO_STATE_SUGGESTED) {
+                // 只有退回未決才作廢資格；完成／移除在 4 秒復原窗內先留著，復原跨過 07:30 仍可補響。
                 if (date != null && (id to date) !in delivered) eligible.remove(id to date)
                 return
             }

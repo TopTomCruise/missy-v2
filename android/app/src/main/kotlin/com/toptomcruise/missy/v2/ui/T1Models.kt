@@ -324,6 +324,10 @@ data class DueView(
     val state: TodoState,
     val done: Boolean,
     val removed: Boolean,
+    /** 已按稍後收起來；等雲端回覆被拒絕時會回到 Open，不留在這一態。 */
+    val snoozed: Boolean = false,
+    /** 稍後喚回時間（毫秒），卡片上寫什麼時候再出現。 */
+    val snoozedUntilMs: Long? = null,
     val sync: MutationSyncView,
     /** 已完成時「還有 N 件今天到期」；點了直接到這一件。 */
     val nextTodoId: String?,
