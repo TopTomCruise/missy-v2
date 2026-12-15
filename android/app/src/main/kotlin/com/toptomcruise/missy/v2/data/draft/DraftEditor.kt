@@ -365,20 +365,26 @@ class DraftEditor(
             replyKindOf(mutation) == TodoActionKind.TODO_ACTION_KIND_REPLY &&
             vault.mutation(mutation.clientMutationId) == null
         ) {
-            rememberAppliedReply(vault.syncEntityId(mutation), mutation.clientMutationId, receipt.revision)
+            rememberAppliedReply(
+                entityId = vault.syncEntityId(mutation),
+                clientMutationId = mutation.clientMutationId,
+                revision = receipt.revision,
+                // 這一筆真的讓卡片前進一版才算「改好」；回同一版代表雲端沒換內容，不能說讀懂了。
+                advanced = receipt.revision == mutation.baseRevision + 1,
+            )
         }
     }
 
-    /** 雲端收下的最後一筆改期限回覆：哪一筆、回執回的版號。 */
-    class AppliedReply(val clientMutationId: String, val revision: Long)
+    /** 雲端收下的最後一筆改期限回覆：哪一筆、回執回的版號、有沒有真的前進一版。 */
+    class AppliedReply(val clientMutationId: String, val revision: Long, val advanced: Boolean)
 
     private val appliedReplies = mutableMapOf<String, AppliedReply>()
 
     /** 這張待辦最後被雲端收下的回覆（只在記憶體；「已改好」只屬於當時那一次）。 */
     fun appliedReply(entityId: String): AppliedReply? = synchronized(appliedReplies) { appliedReplies[entityId] }
 
-    private fun rememberAppliedReply(entityId: String, clientMutationId: String, revision: Long) {
-        synchronized(appliedReplies) { appliedReplies[entityId] = AppliedReply(clientMutationId, revision) }
+    private fun rememberAppliedReply(entityId: String, clientMutationId: String, revision: Long, advanced: Boolean) {
+        synchronized(appliedReplies) { appliedReplies[entityId] = AppliedReply(clientMutationId, revision, advanced) }
     }
 
     /** 自己造成的新版：把那一筆套到 preimage 上，內容與版號一起換，後面的 preimage 跟著更新。 */

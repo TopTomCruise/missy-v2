@@ -458,7 +458,7 @@ class MissyRepository(
         // 改期限那一筆：排進佇列的同時就把「這一頁送的是哪一筆、以哪一版為 base」記在資料層，
         // 之後佇列比畫面先清空也答得出來（不用等協程回畫面）。
         if (kind == TodoActionKind.TODO_ACTION_KIND_REPLY) {
-            rememberReply(ReplyAttempt(todoId, id, replyText, mutationBaseRevision(id)))
+            rememberReply(ReplyAttempt(todoId, id, replyText))
         }
         return id
     }
@@ -504,9 +504,7 @@ class MissyRepository(
             }
             if (current == null || current.clientMutationId == queued.clientMutationId) {
                 val text = current?.replyText() ?: synchronized(replyLock) { lastReply }?.text
-                if (text != null) {
-                    rememberReply(ReplyAttempt(entity, queued.clientMutationId, text, queued.baseRevision))
-                }
+                if (text != null) rememberReply(ReplyAttempt(entity, queued.clientMutationId, text))
             }
             return@withContext RetryOutcome.Retried(queued.clientMutationId, queued.baseRevision)
         }
@@ -528,10 +526,6 @@ class MissyRepository(
      * 這一筆改動實際用的 base：送出前佇列最舊那筆的 preimage 版號，也就是已確認內容的版本。
      * 改期限要知道「雲端回的版號是不是正好是這一次送的下一版」，才不會把別台的版本說成 Missy 讀成。
      */
-    fun mutationBaseRevision(clientMutationId: String): Long? = vault.mutation(clientMutationId)?.let { row ->
-        runCatching { TodoCard.newBuilder().also { ProtoJson.parseInto(row.preImageJson, it) }.build().revision }.getOrNull()
-    }
-
     /** 這一筆還在佇列上（等待中或被拒絕）；沒有了代表已經有結果，或已被放棄。 */
     fun isMutationQueued(clientMutationId: String): Boolean = vault.mutation(clientMutationId) != null
 
@@ -545,15 +539,7 @@ class MissyRepository(
         if (reply != null) {
             val text = reply.replyText() ?: return DueReplyState.None
             val rejected = reply.status == MutationStatus.REJECTED
-            // 被拒絕的那一筆，base 已經不是「這次會送出的版號」：清掉，免得之後拿它誤標已改好。
-            rememberReply(
-                ReplyAttempt(
-                    todoId = todoId,
-                    clientMutationId = reply.clientMutationId,
-                    text = text,
-                    baseRevision = if (rejected) null else mutationBaseRevision(reply.clientMutationId),
-                ),
-            )
+            rememberReply(ReplyAttempt(todoId, reply.clientMutationId, text))
             return if (rejected) {
                 DueReplyState.Rejected(text, MutationRejection.of(reply.lastError), reply.clientMutationId)
             } else {
@@ -563,27 +549,25 @@ class MissyRepository(
         val attempt = synchronized(replyLock) { lastReply?.takeIf { it.todoId == todoId } } ?: return DueReplyState.None
         val revision = todoRevision(todoId) ?: return DueReplyState.Waiting(attempt.text)
         val applied = editor.appliedReply(todoId)?.takeIf { it.clientMutationId == attempt.clientMutationId }
-        // 還沒有回執：這一筆還在路上（或重試的 base 還沒記回來、套用的交易還沒寫完）。
-        // 不在這裡下結論：收掉或標已改好都要有資料層的依據。
+        // 還沒有回執：這一筆還在路上（或套用的交易還沒寫完）。不在這裡下結論。
         if (applied == null) return DueReplyState.Waiting(attempt.text)
-        val base = attempt.baseRevision ?: return DueReplyState.Waiting(attempt.text)
         return when {
-            // 雲端收下了，而且回執的版號正好是這一筆的下一版、卡片也停在那個版號：真的讀懂並改好。
-            applied.revision == base + 1 && revision == applied.revision ->
-                DueReplyState.Settled(attempt.text, confirmed = true)
-            // 卡片已經越過回執那一版（別台或補拉先改了）：這不是這次改期限改成的，回一般顯示。
-            revision >= applied.revision -> DueReplyState.Settled(attempt.text, confirmed = false)
+            // 回執同一版：雲端收下了但內容沒換，不能說讀懂了，回一般顯示。
+            !applied.advanced -> DueReplyState.Settled(attempt.text, confirmed = false)
+            // 卡片版號正好是回執那一版：這一筆真的讓卡片前進一版，就是已改好。
+            revision == applied.revision -> DueReplyState.Settled(attempt.text, confirmed = true)
+            // 卡片已經越過回執那一版（別台或補拉先改了）：這不是這次改期限改成的。
+            revision > applied.revision -> DueReplyState.Settled(attempt.text, confirmed = false)
             // 套用那一筆的交易還沒寫完（讀到半套）：再等等。
             else -> DueReplyState.Waiting(attempt.text)
         }
     }
 
-    /** 這一頁最後送出（或看到）的那一筆回覆；只有佇列上還在等的那一筆 base 才可信。 */
+    /** 這一頁最後送出（或看到）的那一筆回覆。 */
     private class ReplyAttempt(
         val todoId: String,
         val clientMutationId: String,
         val text: String,
-        val baseRevision: Long?,
     )
 
     private val replyLock = Any()
