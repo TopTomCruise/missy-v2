@@ -280,9 +280,9 @@ private fun RecordingSlot(
         HomeRecordingSlot.Loading -> LoadingHomeCard()
         HomeRecordingSlot.SignedOut ->
             if (home.meetingTitle != null) NextMeetingCard(ui, home, actions, onRequestMicrophone) else LoginCard(ui, actions)
-        HomeRecordingSlot.MicrophoneDenied -> MicFixCard(home, actions, onOpenSettings)
+        HomeRecordingSlot.MicrophoneDenied -> MicFixCard(ui, actions, onOpenSettings)
         HomeRecordingSlot.Recording -> RecordingHomeCard(ui, home, actions)
-        HomeRecordingSlot.Interrupted -> InterruptedCard(home.interrupted!!, actions)
+        HomeRecordingSlot.Interrupted -> InterruptedCard(ui, actions)
         HomeRecordingSlot.Start -> NextMeetingCard(ui, home, actions, onRequestMicrophone)
     }
 }
@@ -661,7 +661,8 @@ private fun LoginCard(ui: T1Ui, actions: T1Actions) {
 }
 
 @Composable
-private fun MicFixCard(home: HomeView, actions: T1Actions, onOpenSettings: () -> Unit) {
+private fun MicFixCard(ui: T1Ui, actions: T1Actions, onOpenSettings: () -> Unit) {
+    val home = ui.home
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -680,6 +681,8 @@ private fun MicFixCard(home: HomeView, actions: T1Actions, onOpenSettings: () ->
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
             SecondaryPillButton("去開啟麥克風", onClick = onOpenSettings)
         }
+        // 過期時一樣看得到登入入口：這一張卡沒有實心主鈕，登入用次要樣式（同過期首頁）。
+        if (home.expired) LoginAction(ui, actions, primary = false)
     }
 }
 
@@ -713,7 +716,9 @@ private fun RecordingHomeCard(ui: T1Ui, home: HomeView, actions: T1Actions) {
 }
 
 @Composable
-private fun InterruptedCard(interrupted: InterruptedView, actions: T1Actions) {
+private fun InterruptedCard(ui: T1Ui, actions: T1Actions) {
+    val home = ui.home
+    val interrupted = home.interrupted!!
     HomeRaisedCard {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(MissySpacing.x8)) {
             BrandMonogram("會", 28)
@@ -726,6 +731,8 @@ private fun InterruptedCard(interrupted: InterruptedView, actions: T1Actions) {
             SecondaryPillButton("用這段整理", onClick = { actions.finishInterrupted(interrupted.recordingId) })
             RecordPillButton("接著錄", onClick = { actions.resumeRecording(interrupted.recordingId) })
         }
+        // 過期時一樣看得到登入入口；這張卡已經有「接著錄」那顆實心主鈕，登入用次要樣式。
+        if (home.expired) LoginAction(ui, actions, primary = false)
     }
 }
 
