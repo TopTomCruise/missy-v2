@@ -11,15 +11,26 @@ export class VerifiedSession {
   readonly workspaceId: WorkspaceIdType;
   readonly deviceId: DeviceIdType | null;
   readonly expiresAtSeconds: number;
+  /**
+   * 發這支 token 當時的登入世代。舊版 token 沒有這個欄位，驗簽時補成 0
+   * （升級前就存在的登入不會因為改版全部失效）。
+   */
+  readonly generation: number;
 
-  private constructor(workspaceId: WorkspaceIdType, deviceId: DeviceIdType | null, expiresAtSeconds: number) {
+  private constructor(workspaceId: WorkspaceIdType, deviceId: DeviceIdType | null, expiresAtSeconds: number, generation: number) {
     this.workspaceId = workspaceId;
     this.deviceId = deviceId;
     this.expiresAtSeconds = expiresAtSeconds;
+    this.generation = generation;
   }
 
-  static fromClaims(workspaceId: WorkspaceIdType, deviceId: DeviceIdType | null, expiresAtSeconds: number): VerifiedSession {
-    return new VerifiedSession(workspaceId, deviceId, expiresAtSeconds);
+  static fromClaims(
+    workspaceId: WorkspaceIdType,
+    deviceId: DeviceIdType | null,
+    expiresAtSeconds: number,
+    generation: number,
+  ): VerifiedSession {
+    return new VerifiedSession(workspaceId, deviceId, expiresAtSeconds, generation);
   }
 }
 
@@ -27,10 +38,30 @@ export interface WorkspaceContext {
   readonly workspaceId: WorkspaceIdType;
   readonly deviceId: DeviceIdType | null;
   readonly traceId: TraceId;
+  /** 這支 token 的登入世代；`WorkspaceDO` 拿它跟帳號目前的世代對帳。 */
+  readonly generation: number;
 }
 
 export function contextFrom(verified: VerifiedSession): WorkspaceContext {
-  return { workspaceId: verified.workspaceId, deviceId: verified.deviceId, traceId: mintTraceId() };
+  return {
+    workspaceId: verified.workspaceId,
+    deviceId: verified.deviceId,
+    traceId: mintTraceId(),
+    generation: verified.generation,
+  };
+}
+
+/**
+ * 登入端點在發 token 之前唯一需要 workspace 的地方：讀這個帳號目前的登入世代。
+ * workspace 由已驗簽的身分推導（Google 的 `sub`）或本機 dev 指定，不是客戶端可自稱的租戶；
+ * 這個型別不帶裝置、也沒有任何資源讀寫權限，DO 只拿它讀一個整數。
+ */
+export interface PreSessionContext {
+  readonly workspaceId: WorkspaceIdType;
+}
+
+export function preSessionContextFrom(workspaceId: WorkspaceIdType): PreSessionContext {
+  return { workspaceId };
 }
 
 /** 每個 Workspace 一個 DO；名字就是 workspace id，DO 會再用自己的名字對帳一次。 */
@@ -42,6 +73,8 @@ interface TokenClaims {
   readonly wid: string;
   readonly did?: string;
   readonly exp: number;
+  /** 登入世代；只有舊版簽出的 token 會沒有這個欄位。 */
+  readonly gen?: number;
 }
 
 const TOKEN_VERSION = "m1";
@@ -105,7 +138,7 @@ export function sessionNeedsRenewal(session: VerifiedSession, nowSeconds: number
   return session.expiresAtSeconds - nowSeconds < SESSION_RENEW_BELOW_SECONDS;
 }
 
-/** 換發：同一個 workspace、同一個裝置（原本沒有裝置 id 就不自己補），重新算 30 天。 */
+/** 換發：同一個 workspace、同一個裝置、同一個世代（原本沒有裝置 id 就不自己補），重新算 30 天。 */
 export async function renewSessionToken(
   secret: string,
   session: VerifiedSession,
@@ -113,17 +146,28 @@ export async function renewSessionToken(
 ): Promise<string> {
   return signSessionToken(
     secret,
-    { workspaceId: session.workspaceId, deviceId: session.deviceId, ttlSeconds: SESSION_TTL_SECONDS },
+    {
+      workspaceId: session.workspaceId,
+      deviceId: session.deviceId,
+      generation: session.generation,
+      ttlSeconds: SESSION_TTL_SECONDS,
+    },
     nowSeconds,
   );
 }
 
 /**
  * 簽發一支 session token（HMAC-SHA256，密鑰放 `.dev.vars`）；預設 12 小時是本機 dev 登入用的值。
+ * `generation` 由呼叫端讀自 `WorkspaceDO`：登出所有裝置之後，舊世代簽出的 token 一律失效。
  */
 export async function signSessionToken(
   secret: string,
-  claims: { workspaceId: WorkspaceIdType; deviceId?: DeviceIdType | null; ttlSeconds?: number },
+  claims: {
+    workspaceId: WorkspaceIdType;
+    deviceId?: DeviceIdType | null;
+    generation?: number;
+    ttlSeconds?: number;
+  },
   nowSeconds: number = Math.floor(Date.now() / 1000),
 ): Promise<string> {
   assertSigningSecret(secret);
@@ -131,6 +175,7 @@ export async function signSessionToken(
     wid: claims.workspaceId,
     ...(claims.deviceId ? { did: claims.deviceId } : {}),
     exp: nowSeconds + (claims.ttlSeconds ?? 12 * 60 * 60),
+    gen: claims.generation ?? 0,
   };
   const body = base64UrlEncode(encoder.encode(JSON.stringify(payload)));
   const key = await hmacKey(secret);
@@ -164,7 +209,12 @@ export async function verifySessionToken(secret: string, token: string, nowSecon
   if (typeof record["exp"] !== "number" || record["exp"] <= nowSeconds) throw ApiError.unauthorized("session token 已過期");
   const deviceId = record["did"] === undefined ? null : DeviceId.parse(record["did"]);
   if (record["did"] !== undefined && !deviceId) throw ApiError.unauthorized("session token 的裝置 id 格式不正確");
-  return VerifiedSession.fromClaims(workspaceId, deviceId, record["exp"]);
+  // 舊版簽出的 token 沒有世代欄位：一律視為 0（升級不會把所有登入一起登出）。
+  const generation = record["gen"] === undefined ? 0 : record["gen"];
+  if (typeof generation !== "number" || !Number.isSafeInteger(generation) || generation < 0) {
+    throw ApiError.unauthorized("session token 的登入世代格式不正確");
+  }
+  return VerifiedSession.fromClaims(workspaceId, deviceId, record["exp"], generation);
 }
 
 /** 先把 `Bearer` 標頭拆出來，空值一律視為未登入。 */

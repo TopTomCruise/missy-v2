@@ -296,6 +296,34 @@ test("記住的詞只存在手機，上傳時用標頭帶進 context.terms", () 
   assert.equal(vector.expect.logs_include_terms, false, "日誌不印詞彙內容");
 });
 
+test("登出所有裝置：端點、成功碼與失效登入的錯誤碼固定，重送不多撤一次", () => {
+  const vector = read("session-logout-all.json");
+  const endpoint = vector.endpoint as Record<string, unknown>;
+  const sessionError = vector.session_error as Record<string, unknown>;
+  const generation = vector.generation as Record<string, unknown>;
+
+  // 手機的按鈕直接打這條路；改路徑或方法就是跨端破壞，必須先動這份向量。
+  assert.deepEqual(Object.keys(endpoint).sort(), ["auth", "method", "path", "success_body", "success_status"]);
+  assert.equal(endpoint.method, "POST");
+  assert.equal(endpoint.path, "/v1/session/logout-all");
+  assert.equal(endpoint.auth, "bearer_session", "登出所有裝置要帶自己的登入，才知道撤銷哪個帳號");
+  assert.equal(endpoint.success_status, 204);
+  assert.equal(endpoint.success_body, null, "204 沒有本文；新世代不回給手機");
+
+  // 已撤銷的登入跟過期走同一條路：手機只認 code，不解析訊息文字。
+  assert.deepEqual(Object.keys(sessionError).sort(), ["code", "renew_header", "status"]);
+  assert.equal(sessionError.status, 401);
+  assert.equal(sessionError.code, "unauthorized", "舊版手機沒有新錯誤碼的分支，撤回沿用既有的 unauthorized");
+  assert.equal(sessionError.renew_header, null, "失效的登入拿不到新登入");
+
+  // 舊 token 沒有世代欄位＝0：升級不會把所有登入一起登出。
+  assert.deepEqual(Object.keys(generation).sort(), ["absent_means", "bump_on_success", "replay_bumps_again"]);
+  assert.equal(generation.absent_means, 0);
+  assert.equal(generation.bump_on_success, 1);
+  assert.equal(generation.replay_bumps_again, false, "重送不得撤銷後來的登入");
+  assert.equal(vector.scope, "workspace", "A 帳號登出所有裝置不影響 B 帳號");
+});
+
 test("講者分段只在回應裡：時間碼換成整場毫秒，雲端不存", () => {
   const vector = read("transcript-speaker-segments.json");
   const offset = Number(vector.segment_offset_ms);
