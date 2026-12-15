@@ -58,7 +58,7 @@ import {
   type TodoCard,
 } from "../../contract/gen/ts/missy/v2/todo_pb.js";
 
-import type { WorkspaceContext } from "./auth";
+import type { PreSessionContext, WorkspaceContext } from "./auth";
 import type { Env } from "./env";
 import { ApiError } from "./errors";
 import {
@@ -268,8 +268,8 @@ interface SuggestionRow {
 
 /**
  * 每個 Workspace 一個 DO：業務狀態只在這裡的 SQLite，租戶隔離靠「名字就是 workspace id」。
- * 所有方法都收 `WorkspaceContext`，第一步就用自己的名字對帳；就算上層不小心把別人的
- * context 送進來，這裡也只會看到自己的資料（回 404，不透露對方存在）。
+ * 所有方法都收 `WorkspaceContext`，第一步就 `authorize()`：先用自己的名字對帳，再比對登入世代；
+ * 就算上層不小心把別人的 context 送進來，這裡也只會看到自己的資料（回 403／404，不透露對方存在）。
  */
 export class WorkspaceDO extends DurableObject<Env> {
   readonly #workspaceId: WorkspaceId;
@@ -291,15 +291,60 @@ export class WorkspaceDO extends DurableObject<Env> {
     return this.ctx.storage.sql as unknown as SqlExecutor;
   }
 
-  private assertWorkspace(ctx: WorkspaceContext): WorkspaceId {
+  /**
+   * 每一個收 `WorkspaceContext` 的公開方法第一步都要呼叫這裡：
+   * ① 用自己的名字對帳（租戶隔離）② 比對登入世代（「登出所有裝置」之後舊 token 一律 401）。
+   *
+   * 世代放在這種「每個已認證請求本來就會讀一次自己的 DO」的路徑上，不是每個請求多一次 RPC。
+   * `lint`（scripts/checkRules.mjs）擋掉忘了先呼叫這裡的新方法。
+   */
+  private authorize(ctx: WorkspaceContext): WorkspaceId {
     if (ctx.workspaceId !== this.#workspaceId) throw ApiError.workspaceMismatch();
+    if (ctx.generation !== this.sessionGeneration()) throw ApiError.unauthorized("這個登入已失效，請重新登入");
     return ctx.workspaceId;
+  }
+
+  /** 目前登入世代；表只有一列，不是數字就是資料壞了。 */
+  private sessionGeneration(): number {
+    return num(this.sql().exec("SELECT generation FROM session_generation WHERE id = 1").one(), "generation");
+  }
+
+  /**
+   * 只驗身分、不動任何資料。給「還沒碰到業務狀態就要先扣全域配額或叫上游」的路徑用，
+   * 也用在回應換發新登入之前：沒有這一步，已撤銷的登入可以在 authorize() 之前就把
+   * 其他租戶的額度燒掉，或先拿到一個新的 30 天登入。
+   */
+  async assertSession(ctx: WorkspaceContext): Promise<void> {
+    this.authorize(ctx);
+  }
+
+  /**
+   * 登出所有裝置：世代 +1，之前發出的登入（含呼叫的這台）下一個請求就 401。
+   * 只增不減，所以重複呼叫不會把「重送之前才登入的裝置」也撤銷：重送的登入已不在目前世代，
+   * 在 `authorize()` 就被擋下，不會走到這裡再加一次。
+   */
+  async revokeAllSessions(ctx: WorkspaceContext): Promise<number> {
+    this.authorize(ctx);
+    return this.ctx.storage.transactionSync(() => {
+      const next = this.sessionGeneration() + 1;
+      this.sql().exec("UPDATE session_generation SET generation = ? WHERE id = 1", next);
+      return next;
+    });
+  }
+
+  /**
+   * 發登入前讀目前的世代（兩個登入端點用）。登入還沒有 session，這裡只讀一個整數、
+   * 不碰任何業務資料；workspace 由驗簽後的身分推導（Google 的 `sub`）或本機 dev 指定。
+   */
+  async sessionGenerationForLogin(pre: PreSessionContext): Promise<number> {
+    if (pre.workspaceId !== this.#workspaceId) throw ApiError.workspaceMismatch();
+    return this.sessionGeneration();
   }
 
   // ---------------------------------------------------------------- 轉寫進度
 
   async ingestSegment(ctx: WorkspaceContext, input: SegmentIngest): Promise<string> {
-    this.assertWorkspace(ctx);
+    this.authorize(ctx);
     if (input.index < 0 || input.index > 48) throw ApiError.badRequest("segment index 超出範圍");
     if (input.endMs <= input.startMs) throw ApiError.badRequest("segment 時間範圍不合法");
 
@@ -357,7 +402,7 @@ export class WorkspaceDO extends DurableObject<Env> {
   }
 
   async getTranscription(ctx: WorkspaceContext, recordingId: string): Promise<string> {
-    this.assertWorkspace(ctx);
+    this.authorize(ctx);
     const recording = this.recording(recordingId);
     const job = this.sql().exec("SELECT started_at FROM transcription_job WHERE recording_id = ?", recording).toArray()[0];
     if (job === undefined) throw ApiError.notFound("這場錄音還沒有任何轉寫紀錄");
@@ -421,7 +466,7 @@ export class WorkspaceDO extends DurableObject<Env> {
    * 只存 id，不存任何內容。
    */
   async trackPendingCleanup(ctx: WorkspaceContext, resource: CleanupResource, externalId: string): Promise<void> {
-    this.assertWorkspace(ctx);
+    this.authorize(ctx);
     if (resource !== "transcription" && resource !== "file") throw ApiError.badRequest("上游資源種類不正確");
     if (externalId.length === 0 || externalId.length > 128) throw ApiError.badRequest("上游資源 id 格式不正確");
     this.sql().exec(
@@ -438,7 +483,7 @@ export class WorkspaceDO extends DurableObject<Env> {
 
   /** DELETE 成功（含 404 已刪）後銷帳。 */
   async clearPendingCleanup(ctx: WorkspaceContext, resource: CleanupResource, externalId: string): Promise<void> {
-    this.assertWorkspace(ctx);
+    this.authorize(ctx);
     this.sql().exec("DELETE FROM pending_cleanup WHERE resource = ? AND external_id = ?", resource, externalId);
   }
 
@@ -522,7 +567,7 @@ export class WorkspaceDO extends DurableObject<Env> {
   // ---------------------------------------------------------------- 會後草稿
 
   async createDraft(ctx: WorkspaceContext, input: DraftIngest): Promise<DraftIngestResult> {
-    this.assertWorkspace(ctx);
+    this.authorize(ctx);
     const draftId = draftIdFor(input.recordingId);
     const existing = this.sql().exec("SELECT draft_id FROM draft WHERE recording_id = ?", input.recordingId).toArray()[0];
     if (existing !== undefined) {
@@ -716,7 +761,7 @@ export class WorkspaceDO extends DurableObject<Env> {
 
   /** 重試前先看有沒有草稿：有的話直接回，不再呼叫 LLM、不重複扣 token。 */
   async peekDraft(ctx: WorkspaceContext, recordingId: string): Promise<string | null> {
-    this.assertWorkspace(ctx);
+    this.authorize(ctx);
     const row = this.sql()
       .exec("SELECT draft_id FROM draft WHERE recording_id = ?", this.recording(recordingId))
       .toArray()[0];
@@ -724,7 +769,7 @@ export class WorkspaceDO extends DurableObject<Env> {
   }
 
   async getDraft(ctx: WorkspaceContext, draftId: string): Promise<string> {
-    this.assertWorkspace(ctx);
+    this.authorize(ctx);
     return this.draftJson(DraftId.trust(draftId));
   }
 
@@ -735,7 +780,7 @@ export class WorkspaceDO extends DurableObject<Env> {
     field: LetterField,
     paragraphIndex: number,
   ): Promise<LetterFieldSnapshot> {
-    this.assertWorkspace(ctx);
+    this.authorize(ctx);
     const letter = this.loadLetter(LetterId.trust(letterId));
     if (letter === null) throw ApiError.notFound("找不到這封信稿");
     if (field === LetterField.SUBJECT) return { revision: letter.revision, originalText: letter.subject };
@@ -753,7 +798,7 @@ export class WorkspaceDO extends DurableObject<Env> {
   }
 
   async createSuggestion(ctx: WorkspaceContext, input: SuggestionIngest): Promise<string> {
-    this.assertWorkspace(ctx);
+    this.authorize(ctx);
     const letter = this.loadLetter(input.letterId);
     if (letter === null) throw ApiError.notFound("找不到這封信稿");
     // 人看到舊版之後又改了字：新提案只能依現行版本重算，不套用過期版本。
@@ -795,7 +840,7 @@ export class WorkspaceDO extends DurableObject<Env> {
   }
 
   async decideSuggestion(ctx: WorkspaceContext, suggestionIdRaw: string, raw: string): Promise<string> {
-    this.assertWorkspace(ctx);
+    this.authorize(ctx);
     const decision = fromJson(SuggestionDecisionSchema, JSON.parse(raw) as JsonValue, JSON_READ);
     const mutation = this.mutationOf(decision.mutation);
     const replayed = this.replayReceipt(mutation);
@@ -834,7 +879,7 @@ export class WorkspaceDO extends DurableObject<Env> {
   // ---------------------------------------------------------------- 待查 / 待辦 / 信稿
 
   async answerPending(ctx: WorkspaceContext, pendingIdRaw: string, raw: string): Promise<string> {
-    this.assertWorkspace(ctx);
+    this.authorize(ctx);
     const answer = fromJson(PendingAnswerSchema, JSON.parse(raw) as JsonValue, JSON_READ);
     const mutation = this.mutationOf(answer.mutation);
     const replayed = this.replayReceipt(mutation);
@@ -918,7 +963,7 @@ export class WorkspaceDO extends DurableObject<Env> {
   }
 
   async applyTodoAction(ctx: WorkspaceContext, todoIdRaw: string, raw: string): Promise<string> {
-    this.assertWorkspace(ctx);
+    this.authorize(ctx);
     const action = fromJson(TodoActionSchema, JSON.parse(raw) as JsonValue, JSON_READ);
     const mutation = this.mutationOf(action.mutation);
     const replayed = this.replayReceipt(mutation);
@@ -1001,7 +1046,7 @@ export class WorkspaceDO extends DurableObject<Env> {
     todoIdRaw: string,
     raw: string,
   ): Promise<{ receipt: string } | { todoText: string; currentDue: string; revision: number }> {
-    this.assertWorkspace(ctx);
+    this.authorize(ctx);
     const action = fromJson(TodoActionSchema, JSON.parse(raw) as JsonValue, JSON_READ);
     const mutation = this.mutationOf(action.mutation);
     const replayed = this.replayReceipt(mutation);
@@ -1032,7 +1077,7 @@ export class WorkspaceDO extends DurableObject<Env> {
     raw: string,
     due: { readonly dueDate?: string; readonly dueAt?: string },
   ): Promise<string> {
-    this.assertWorkspace(ctx);
+    this.authorize(ctx);
     const action = fromJson(TodoActionSchema, JSON.parse(raw) as JsonValue, JSON_READ);
     const mutation = this.mutationOf(action.mutation);
     const replayed = this.replayReceipt(mutation);
@@ -1061,7 +1106,7 @@ export class WorkspaceDO extends DurableObject<Env> {
   }
 
   async applyLetterEdit(ctx: WorkspaceContext, letterIdRaw: string, raw: string): Promise<string> {
-    this.assertWorkspace(ctx);
+    this.authorize(ctx);
     const edit = fromJson(LetterEditSchema, JSON.parse(raw) as JsonValue, JSON_READ);
     const mutation = this.mutationOf(edit.mutation);
     const replayed = this.replayReceipt(mutation);
@@ -1104,7 +1149,7 @@ export class WorkspaceDO extends DurableObject<Env> {
   }
 
   async applyLetterAttachmentEdit(ctx: WorkspaceContext, letterIdRaw: string, raw: string): Promise<string> {
-    this.assertWorkspace(ctx);
+    this.authorize(ctx);
     const edit = fromJson(LetterAttachmentEditSchema, JSON.parse(raw) as JsonValue, JSON_READ);
     const mutation = this.mutationOf(edit.mutation);
     const replayed = this.replayReceipt(mutation);

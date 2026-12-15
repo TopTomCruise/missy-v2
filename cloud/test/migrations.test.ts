@@ -99,7 +99,52 @@ describe("WorkspaceDO 結構遷移", () => {
     expect(result.pendingRow.confirmable).toBe(0);
     expect(result.cleanupTable.length).toBe(1);
     expect(result.termTable.length).toBe(0);
-    expect(migrationVersions()).toEqual([1, 2, 3, 4, 5]);
+    expect(migrationVersions()).toEqual([1, 2, 3, 4, 5, 6]);
+  });
+
+  it("v5 → v6 只補登入世代表，既有資料原封不動，世代從 0 起算", async () => {
+    const workspace = uniqueWorkspace();
+    const stub = env.WORKSPACE.get(env.WORKSPACE.idFromName(workspace));
+
+    const result = await runInDurableObject(stub, (_instance, state) => {
+      const sql = state.storage.sql as unknown as SqlExecutor;
+      const tables = sql.exec("SELECT name FROM sqlite_master WHERE type = 'table'").toArray() as { name: string }[];
+      for (const table of tables) sql.exec(`DROP TABLE "${table.name}"`);
+
+      const atV5 = migrate(sql, 5);
+      sql.exec(
+        `INSERT INTO letter (letter_id, draft_id, channel, subject, revision, to_json, cc_json, bcc_json,
+                             paragraphs_json, attachments_json, ownership_json)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        "letter_v5",
+        "draft_v5",
+        1,
+        "v5 的主旨",
+        4,
+        "[]",
+        "[]",
+        "[]",
+        "[]",
+        "[]",
+        "[]",
+      );
+
+      const atLatest = migrate(sql);
+      const letter = sql.exec("SELECT subject, revision FROM letter WHERE letter_id = ?", "letter_v5").one() as {
+        subject: string;
+        revision: number;
+      };
+      const generation = sql.exec("SELECT generation FROM session_generation WHERE id = 1").one() as {
+        generation: number;
+      };
+      return { atV5, atLatest, letter, generation };
+    });
+
+    expect(result.atV5).toBe(5);
+    expect(result.atLatest).toBe(SCHEMA_VERSION);
+    expect(result.letter).toEqual({ subject: "v5 的主旨", revision: 4 });
+    // 舊租戶沒有「登出所有裝置」過：世代 0，所以升級不會把現有登入一起登出。
+    expect(result.generation.generation).toBe(0);
   });
 
   it("v4 → v5 只補 todo.reminder_title，既有待辦與版本原封不動", async () => {

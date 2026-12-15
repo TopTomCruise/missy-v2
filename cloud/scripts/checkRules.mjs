@@ -93,6 +93,26 @@ const gitignore = readFileSync(join(ROOT, "..", ".gitignore"), "utf8");
 if (!/^\.dev\.vars$/m.test(gitignore)) failures.push("根目錄 .gitignore 必須擋掉 .dev.vars");
 if (!existsSync(join(ROOT, ".dev.vars.example"))) failures.push("缺少 cloud/.dev.vars.example");
 
+// 8. WorkspaceDO 每個收 `WorkspaceContext` 的公開方法都必須先 this.authorize(ctx)：
+//    「用 DO 自己的名字對帳」與「比對登入世代」只有這一條路。新方法漏掉的話，
+//    「登出所有裝置」之後的舊 token 會繼續在那個端點上有效（而且沒有測試會知道）。
+const workspaceDo = join(SRC, "workspace-do.ts");
+if (existsSync(workspaceDo)) {
+  const source = readFileSync(workspaceDo, "utf8");
+  for (const match of source.matchAll(/^ {2}async (\w+)\(/gm)) {
+    const name = match[1];
+    const head = source.slice(match.index, match.index + 400);
+    if (!/ctx:\s*WorkspaceContext/.test(head)) continue;
+    if (!head.includes("this.authorize(ctx)")) {
+      failures.push(`${relPath(workspaceDo)}: ${name} 收了 WorkspaceContext 卻沒有先 this.authorize(ctx)（租戶對帳＋登入世代）`);
+    }
+  }
+}
+
+function relPath(path) {
+  return relative(ROOT, path).replaceAll("\\", "/");
+}
+
 if (failures.length > 0) {
   for (const failure of failures) console.error(`FAIL ${failure}`);
   process.exit(1);

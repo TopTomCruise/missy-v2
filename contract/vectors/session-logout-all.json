@@ -1,0 +1,22 @@
+{
+  "name": "logout-all-revokes-every-session-in-one-workspace",
+  "note": "登出所有裝置：這個帳號先前發出的登入全部失效（含呼叫的這台），其他帳號不受影響。登入世代沒有欄位時視為 0，所以升級不會把現有登入全部登出；同一個登入被重送時不會再多撤一次，延遲的重送不得撤銷後來的登入。失效的登入與過期走同一條路：401、碼 unauthorized、不帶 x-missy-session。",
+  "endpoint": {
+    "method": "POST",
+    "path": "/v1/session/logout-all",
+    "auth": "bearer_session",
+    "success_status": 204,
+    "success_body": null
+  },
+  "session_error": {
+    "status": 401,
+    "code": "unauthorized",
+    "renew_header": null
+  },
+  "generation": {
+    "absent_means": 0,
+    "bump_on_success": 1,
+    "replay_bumps_again": false
+  },
+  "scope": "workspace"
+}
