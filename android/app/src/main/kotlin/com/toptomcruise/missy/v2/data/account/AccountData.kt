@@ -45,13 +45,17 @@ class AccountData internal constructor(
     private val surfaces: DeviceSurfaces,
     private val scope: CoroutineScope,
 ) {
+    /** 重算可能從畫面、背景工作與換帳號三邊同時叫；讀寫這個 job 要在同一個鎖內。 */
+    private val reminderLock = Any()
     private var reminderJob: Job? = null
     private var resumeJob: Job? = null
 
     /** 這一組的待辦變了、或剛登回來：只用自己這份資料重算提醒；不是目前帳號就什麼都不動。 */
     fun requestReminderReschedule() {
-        reminderJob?.cancel()
-        reminderJob = scope.launch(Dispatchers.IO) { runCatching { rescheduleNow() } }
+        synchronized(reminderLock) {
+            reminderJob?.cancel()
+            reminderJob = scope.launch(Dispatchers.IO) { runCatching { rescheduleNow() } }
+        }
     }
 
     /** 同步重算一次（鬧鐘響了要等它做完）；換帳號的判斷與貼出在同一個鎖內。 */
@@ -75,9 +79,16 @@ class AccountData internal constructor(
         resumeJob?.join()
     }
 
-    /** 測試用：等待辦變更觸發的背景提醒重排真的做完。 */
+    /**
+     * 等待辦變更觸發的背景提醒重排真的做完：背景工作回報前要等（程序一回來就可能被凍結），
+     * 測試也用它等背景真的做完。等的期間又被叫了一次，就一起等到最後那一次做完。
+     */
     internal suspend fun awaitReminder() {
-        reminderJob?.join()
+        while (true) {
+            val job = synchronized(reminderLock) { reminderJob } ?: return
+            job.join()
+            if (synchronized(reminderLock) { reminderJob } === job) return
+        }
     }
 }
 

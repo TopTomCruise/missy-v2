@@ -5,11 +5,14 @@ import androidx.work.BackoffPolicy
 import androidx.work.Constraints
 import androidx.work.CoroutineWorker
 import androidx.work.ExistingWorkPolicy
+import androidx.work.ListenableWorker
 import androidx.work.NetworkType
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import com.toptomcruise.missy.v2.MissyApp
+import com.toptomcruise.missy.v2.data.account.AccountData
+import com.toptomcruise.missy.v2.data.net.ApiException
 import java.util.concurrent.TimeUnit
 
 object MutationScheduler {
@@ -27,24 +30,34 @@ object MutationScheduler {
 }
 
 class MutationWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
-    override suspend fun doWork(): Result {
-        // 醒來時跑的是「目前登入那一組」的佇列：換成別的帳號就叫不醒別人的工作，安靜結束。
-        val account = (applicationContext as MissyApp).container.account ?: return Result.success()
-        return try {
-            when (val next = MutationSyncDecision.next(account.mutationSender.flush())) {
-                // 回執成功但補拉失敗（例如斷線）：不要等使用者點開草稿，Worker 自己退避重試。
-                MutationSyncNext.Done ->
-                    if (account.draftEditor.refreshPendingDrafts()) Result.success() else Result.retry()
-                // 上游暫時失敗：交給 WorkManager 指數退避重試（同一個 client_mutation_id），
-                // 不能再用 0 延遲把自己排回來，那樣會一直打上游。
-                MutationSyncNext.Backoff -> Result.retry()
-                is MutationSyncNext.Schedule -> {
-                    MutationScheduler.schedule(applicationContext, next.delayMs)
-                    Result.success()
-                }
+    override suspend fun doWork(): Result =
+        mutationWork(applicationContext, (applicationContext as MissyApp).container.account)
+}
+
+/**
+ * 工作醒來做什麼：送完這一輪的佇列。醒來時跑的是「目前登入那一組」，換成別的帳號就叫不醒別人的工作，
+ * 安靜結束（[account] 是 null）。回報前一定等提醒重算做完。
+ */
+internal suspend fun mutationWork(context: Context, account: AccountData?): ListenableWorker.Result {
+    if (account == null) return ListenableWorker.Result.success()
+    val result = try {
+        when (val next = MutationSyncDecision.next(account.mutationSender.flush())) {
+            // 回執成功但補拉失敗（例如斷線）：不要等使用者點開草稿，Worker 自己退避重試。
+            MutationSyncNext.Done ->
+                if (account.draftEditor.refreshPendingDrafts()) ListenableWorker.Result.success() else ListenableWorker.Result.retry()
+            // 上游暫時失敗：交給 WorkManager 指數退避重試（同一個 client_mutation_id），
+            // 不能再用 0 延遲把自己排回來，那樣會一直打上游。
+            MutationSyncNext.Backoff -> ListenableWorker.Result.retry()
+            is MutationSyncNext.Schedule -> {
+                MutationScheduler.schedule(context, next.delayMs)
+                ListenableWorker.Result.success()
             }
-        } catch (error: com.toptomcruise.missy.v2.data.net.ApiException) {
-            if (error.isUnauthorized) Result.failure() else Result.retry()
         }
+    } catch (error: ApiException) {
+        if (error.isUnauthorized) ListenableWorker.Result.failure() else ListenableWorker.Result.retry()
     }
+    // 送完（成功、退避、失敗）都要等提醒重算做完才回報：Worker 一回來程序就可能被凍結，
+    // 舊通知沒收、新鬧鐘沒排，之後也沒有人再算一次。
+    account.awaitReminder()
+    return result
 }

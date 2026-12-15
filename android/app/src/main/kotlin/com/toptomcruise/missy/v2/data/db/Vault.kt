@@ -334,8 +334,8 @@ class Vault(
             saveDraftBody(draft, fetchedAt, cards)
             // 補拉記號只能跟新內容在同一個交易清：中斷時兩個一起留著，下次開稿會再補。
             if (clearSettingOnSave != null) q.deleteSetting(clearSettingOnSave)
+            afterCommit { notifyTodosChanged() }
         }
-        notifyTodosChanged()
     }
 
     /**
@@ -352,8 +352,8 @@ class Vault(
             // 決定要留記號時也在同一個交易寫，才不會被中間另一個補拉清掉。
             prepared.markSettingKey?.let { q.putSetting(it, "1") }
             prepared.clearSettingKey?.let { q.deleteSetting(it) }
+            afterCommit { notifyTodosChanged() }
         }
-        notifyTodosChanged()
     }
 
     private fun saveDraftBody(draft: Draft, fetchedAt: Long, cards: Map<String, PendingCard>) {
@@ -468,8 +468,12 @@ class Vault(
     fun saveTodo(todo: TodoCard) {
         // 壞掉的本機 payload 不能讓一次修復寫入整個失敗；解析不到就當沒有前一張卡。
         val previous = runCatching { todo(todo.todoId) }.getOrNull()
-        q.transaction { saveTodoRow(todo, previous) }
-        notifyTodosChanged()
+        q.transaction {
+            saveTodoRow(todo, previous)
+            // 通知只發在 commit 之後：DraftEditor 的 adopt／resolveCloudOnly／discard 都在自己的
+            // 交易裡呼叫這裡，commit 前被叫醒的重算只讀得到舊期限，之後也不會再算一次。
+            afterCommit { notifyTodosChanged() }
+        }
     }
 
     /** 寫卡與提醒資格同一個交易：加入／設期限時就決定這一對在當天 07:30 前是否已成立。 */
