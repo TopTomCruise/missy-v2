@@ -70,6 +70,8 @@ export const BrandSchema: GenMessage<Brand> = /*@__PURE__*/
 
 /**
  * 這個帳號的品牌清單（建立順序）。手機選品牌、以及模型挑品牌都用同一份。
+ * 只列「真的品牌」：有名稱的、底下已經有案子的、或已有業務確認過的草稿的。
+ * 草稿一建立就有的備用品牌（未命名、只有未歸或系統猜的草稿）是資料上的落腳處，不在這裡。
  *
  * @generated from message missy.v2.BrandList
  */
