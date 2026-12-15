@@ -39,6 +39,7 @@ import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import com.toptomcruise.missy.v2.designsystem.LocalMissyReducedMotion
 import com.toptomcruise.missy.v2.designsystem.MissyColors
 import com.toptomcruise.missy.v2.designsystem.MissyRadii
 import com.toptomcruise.missy.v2.designsystem.MissySizes
@@ -71,6 +72,9 @@ fun SwipeCard(
     val density = LocalDensity.current
     val haptics = LocalHapticFeedback.current
     val scope = rememberCoroutineScope()
+    val reduced = LocalMissyReducedMotion.current
+    val settleMillis = if (reduced) 120 else 200
+    val fireMillis = if (reduced) 120 else 260
     val halfPx = with(density) { 128.dp.toPx() }
     var widthPx by remember { mutableIntStateOf(0) }
     var offsetX by remember { mutableFloatStateOf(if (initialHalf && leftEnabled) -halfPx else 0f) }
@@ -80,7 +84,7 @@ fun SwipeCard(
     fun settle(target: Float) {
         animation?.cancel()
         animation = scope.launch {
-            animate(offsetX, target, animationSpec = androidx.compose.animation.core.tween(200)) { value, _ ->
+            animate(offsetX, target, animationSpec = androidx.compose.animation.core.tween(settleMillis)) { value, _ ->
                 offsetX = value
             }
         }
@@ -95,7 +99,7 @@ fun SwipeCard(
         val target = if (direction > 0) widthPx * 1.1f else -widthPx * 1.1f
         animation?.cancel()
         animation = scope.launch {
-            animate(offsetX, target, animationSpec = androidx.compose.animation.core.tween(260)) { value, _ ->
+            animate(offsetX, target, animationSpec = androidx.compose.animation.core.tween(fireMillis)) { value, _ ->
                 offsetX = value
             }
             offsetX = 0f

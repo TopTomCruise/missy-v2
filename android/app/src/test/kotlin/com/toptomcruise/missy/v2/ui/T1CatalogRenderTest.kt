@@ -158,6 +158,10 @@ class T1CatalogRenderTest {
         T1StateId.F6 -> "還有 1 封信稿沒寄"
         T1StateId.F7 -> "錄音在 14:32 中斷"
         T1StateId.FP -> "逐項處理"
+        T1StateId.S1 -> "這場是"
+        T1StateId.S2 -> "已移到"
+        T1StateId.S3 -> "這場是哪個案子"
+        T1StateId.S4 -> "五店擴點"
         T1StateId.N3 -> "整理 POS 欄位對照表"
         T1StateId.N10 -> "這件不會再提醒。"
         T1StateId.N12 -> "這件已移除"
@@ -430,6 +434,18 @@ class T1CatalogRenderTest {
 
     @Test
     fun fp() = render(T1StateId.FP)
+
+    @Test
+    fun s1() = render(T1StateId.S1)
+
+    @Test
+    fun s2() = render(T1StateId.S2)
+
+    @Test
+    fun s3() = render(T1StateId.S3)
+
+    @Test
+    fun s4() = render(T1StateId.S4)
 
     @Test
     fun n3() = render(T1StateId.N3)

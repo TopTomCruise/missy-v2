@@ -6,6 +6,7 @@ import app.cash.sqldelight.coroutines.mapToOneOrNull
 import com.google.protobuf.Message
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
 import com.toptomcruise.missy.v2.BrandFact
 import com.toptomcruise.missy.v2.Draft
 import com.toptomcruise.missy.v2.Letter
@@ -18,6 +19,8 @@ import com.toptomcruise.missy.v2.TodoState
 import com.toptomcruise.missy.v2.data.domain.DueReminder
 import com.toptomcruise.missy.v2.data.domain.DueReminderRecord
 import com.toptomcruise.missy.v2.data.domain.DueReminderState
+import com.toptomcruise.missy.v2.data.deal.DealAssignmentStatus
+import com.toptomcruise.missy.v2.data.deal.DraftDealFields
 import com.toptomcruise.missy.v2.data.draft.MutationKind
 import com.toptomcruise.missy.v2.data.draft.MutationRejection
 import com.toptomcruise.missy.v2.data.draft.PendingCard
@@ -28,7 +31,10 @@ import com.toptomcruise.missy.v2.data.net.ProtoJson
 import com.toptomcruise.missy.v2.data.time.Clock
 import java.time.ZoneId
 import com.toptomcruise.missy.v2.data.db.Brand_fact as BrandFactRow
+import com.toptomcruise.missy.v2.data.db.Deal as DealRow
+import com.toptomcruise.missy.v2.data.db.Deal_snapshot as DealSnapshotRow
 import com.toptomcruise.missy.v2.data.db.Draft as DraftRow
+import com.toptomcruise.missy.v2.data.db.Draft_deal as DraftDealRow
 import com.toptomcruise.missy.v2.data.db.Letter as LetterRow
 import com.toptomcruise.missy.v2.data.db.Mutation as MutationRow
 import com.toptomcruise.missy.v2.data.db.Pending_question as PendingRow
@@ -329,11 +335,16 @@ class Vault(
         fetchedAt: Long = clock.nowMs(),
         cards: Map<String, PendingCard> = emptyMap(),
         clearSettingOnSave: String? = null,
+        dealFields: DraftDealFields? = null,
+        brandId: String? = null,
     ) {
         q.transaction {
             saveDraftBody(draft, fetchedAt, cards)
             // 補拉記號只能跟新內容在同一個交易清：中斷時兩個一起留著，下次開稿會再補。
             if (clearSettingOnSave != null) q.deleteSetting(clearSettingOnSave)
+            if (dealFields != null) {
+                saveDraftDealFields(draft.draftId, draft.workspaceId, brandId ?: brandIdOfDraft(draft.draftId, draft.recordingId), dealFields)
+            }
             afterCommit { notifyTodosChanged() }
         }
     }
@@ -349,6 +360,14 @@ class Vault(
         q.transaction {
             val prepared = prepare()
             saveDraftBody(prepared.draft, fetchedAt, prepared.cards)
+            prepared.dealFields?.let { fields ->
+                saveDraftDealFields(
+                    prepared.draft.draftId,
+                    prepared.draft.workspaceId,
+                    prepared.brandId ?: brandIdOfDraft(prepared.draft.draftId, prepared.draft.recordingId),
+                    fields,
+                )
+            }
             // 決定要留記號時也在同一個交易寫，才不會被中間另一個補拉清掉。
             prepared.markSettingKey?.let { q.putSetting(it, "1") }
             prepared.clearSettingKey?.let { q.deleteSetting(it) }
@@ -429,6 +448,105 @@ class Vault(
 
     fun markDraftRead(draftId: String, readAtIso: String) {
         q.updateDraftReadAt(read_at = readAtIso, draft_id = draftId)
+    }
+
+    /** 歸案回執或衝突補拉之後，把草稿版號與 payload 一起換成同一版（不能只改欄位讓兩份打架）。 */
+    fun updateDraftRevision(draftId: String, revision: Long) {
+        val row = q.selectDraft(draftId).executeAsOneOrNull() ?: return
+        val draft = runCatching { parseDraft(row.payload_json) }.getOrNull()
+        val payload = if (draft != null) ProtoJson.write(draft.toBuilder().setRevision(revision).build()) else row.payload_json
+        q.updateDraftRevision(revision = revision, payload_json = payload, draft_id = draftId)
+    }
+
+    // ---------------------------------------------------------------- 案子與歸案
+
+    fun brandIdOfDraft(draftId: String, recordingId: String? = null): String {
+        val rec = recordingId ?: q.selectDraft(draftId).executeAsOneOrNull()?.recording_id.orEmpty()
+        val sessionBrand = if (rec.isEmpty()) null else session(rec)?.brand_id?.takeIf { it.isNotBlank() }
+        if (sessionBrand != null) return sessionBrand
+        // 雲端在錄音沒有指定品牌時用 rec_ 後的識別碼派生穩定品牌鍵（cloud/src/ids.ts brandIdFor）。
+        return if (rec.isEmpty()) "" else "brand_" + rec.removePrefix("rec_")
+    }
+
+    fun saveDraftDealFields(draftId: String, workspaceId: String, brandId: String, fields: DraftDealFields) {
+        q.insertDraftDeal(
+            draft_id = draftId,
+            workspace_id = workspaceId,
+            brand_id = brandId,
+            deal_id = fields.dealId,
+            assignment_status = fields.assignmentStatus.name,
+            assignment_source = fields.assignmentSource.name,
+            suggested_short_name = fields.suggestedDealShortName,
+            deal_short_name = fields.dealShortName,
+        )
+    }
+
+    fun draftDeal(draftId: String): DraftDealRow? = q.selectDraftDeal(draftId).executeAsOneOrNull()
+
+    fun allDraftDeals(): List<DraftDealRow> = q.selectAllDraftDeals().executeAsList()
+
+    fun draftDealFlow(draftId: String): Flow<DraftDealRow?> =
+        q.selectDraftDeal(draftId).asFlow().mapToOneOrNull(Dispatchers.IO)
+
+    fun allDraftDealsFlow(): Flow<List<DraftDealRow>> =
+        q.selectAllDraftDeals().asFlow().mapToList(Dispatchers.IO)
+
+    fun dealRow(dealId: String): DealRow? = q.selectDeal(dealId).executeAsOneOrNull()
+
+    fun dealsForBrand(brandId: String): List<DealRow> = q.selectDealsForBrand(brandId).executeAsList()
+
+    fun allDealRows(): List<DealRow> = q.selectAllDeals().executeAsList()
+
+    fun dealRowsFlow(): Flow<List<DealRow>> = q.selectAllDeals().asFlow().mapToList(Dispatchers.IO)
+
+    fun saveDealRow(
+        dealId: String,
+        workspaceId: String,
+        brandId: String,
+        shortName: String,
+        revision: Long,
+        createdAtMs: Long,
+        updatedAtMs: Long,
+        pending: Boolean = false,
+        sortOrder: Long? = null,
+    ) {
+        val existing = q.selectDeal(dealId).executeAsOneOrNull()
+        val order = sortOrder ?: existing?.sort_order ?: ((q.selectAllDeals().executeAsList().maxOfOrNull { it.sort_order } ?: 0L) + 1L)
+        q.insertDeal(
+            deal_id = dealId,
+            workspace_id = workspaceId,
+            brand_id = brandId,
+            short_name = shortName,
+            revision = revision,
+            created_at = createdAtMs,
+            updated_at = updatedAtMs,
+            sort_order = order,
+            pending = if (pending) 1L else 0L,
+        )
+    }
+
+    fun deleteDealRow(dealId: String) {
+        q.deleteDeal(dealId)
+    }
+
+    fun dealSnapshotRow(dealId: String): DealSnapshotRow? = q.selectDealSnapshot(dealId).executeAsOneOrNull()
+
+    fun dealSnapshots(): List<DealSnapshotRow> = q.selectAllDealSnapshots().executeAsList()
+
+    fun dealSnapshotsFlow(): Flow<List<DealSnapshotRow>> =
+        q.selectAllDealSnapshots().asFlow().mapToList(Dispatchers.IO)
+
+    fun saveDealSnapshot(dealId: String, workspaceId: String, payloadJson: String, fetchedAt: Long = clock.nowMs()) {
+        q.insertDealSnapshot(deal_id = dealId, workspace_id = workspaceId, payload_json = payloadJson, fetched_at = fetchedAt)
+    }
+
+    fun settingsFlow(): Flow<Map<String, String>> =
+        q.selectAllSettings().asFlow().mapToList(Dispatchers.IO).map { rows -> rows.associate { it.key to it.value_ } }
+
+    fun brandLabel(brandId: String): String? = setting("brand_label:$brandId")?.takeIf { it.isNotBlank() }
+
+    fun rememberBrandLabel(brandId: String, label: String) {
+        if (brandId.isNotEmpty() && label.isNotBlank()) setSetting("brand_label:$brandId", label)
     }
 
     fun letters(draftId: String): List<Letter> =
@@ -610,6 +728,7 @@ class Vault(
             MutationKind.PENDING_ANSWER -> pendingDraftId(mutation.entityId)
             MutationKind.TODO_ACTION -> todoDraftId(mutation.entityId)
             MutationKind.SUGGESTION_DECISION -> suggestionDraftId(mutation.entityId)
+            MutationKind.DRAFT_ASSIGN -> mutation.entityId
         }
         if (draftId != null) markDraftNeedsRefresh(draftId)
     }
@@ -868,4 +987,6 @@ data class PreparedDraft(
     val cards: Map<String, PendingCard> = emptyMap(),
     val clearSettingKey: String? = null,
     val markSettingKey: String? = null,
+    val dealFields: DraftDealFields? = null,
+    val brandId: String? = null,
 )

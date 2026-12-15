@@ -510,9 +510,16 @@ fun RecordPillButton(text: String, onClick: () -> Unit, modifier: Modifier = Mod
     }
 }
 
-/** 首頁底部導覽：DESIGN 只允許「下一步／品牌」兩頁，T1 只做下一步，品牌是未來入口。 */
+enum class BottomTab { Next, Brands }
+
+/** 底部導覽：下一步與品牌兩頁；品牌頁以短名稱分案（S4）。 */
 @Composable
-fun BottomNav(onMissy: (() -> Unit)? = null) {
+fun BottomNav(
+    onMissy: (() -> Unit)? = null,
+    selected: BottomTab = BottomTab.Next,
+    onNext: (() -> Unit)? = null,
+    onBrands: (() -> Unit)? = null,
+) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -521,7 +528,13 @@ fun BottomNav(onMissy: (() -> Unit)? = null) {
         horizontalArrangement = Arrangement.SpaceAround,
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        NavTab("下一步", selected = true, icon = { Icon(Icons.Rounded.Check, contentDescription = null, tint = MissyColors.textInverse) })
+        NavTab(
+            "下一步",
+            selected = selected == BottomTab.Next,
+            icon = { Icon(Icons.Rounded.Check, contentDescription = null, tint = if (selected == BottomTab.Next) MissyColors.textInverse else MissyColors.textSecondary) },
+            onClick = onNext,
+            testTag = "nav-next",
+        )
         Box(
             modifier = Modifier
                 .size(64.dp)
@@ -532,20 +545,40 @@ fun BottomNav(onMissy: (() -> Unit)? = null) {
                 .then(if (onMissy != null) Modifier.clickable(role = Role.Button, onClick = onMissy) else Modifier),
             contentAlignment = Alignment.Center,
         ) { MissyMark(40.dp, MissyMood.Idle) }
-        NavTab("品牌", selected = false, icon = { Icon(Icons.Rounded.Person, contentDescription = null, tint = MissyColors.textSecondary) })
+        NavTab(
+            "品牌",
+            selected = selected == BottomTab.Brands,
+            icon = {
+                Icon(
+                    Icons.Rounded.Person,
+                    contentDescription = null,
+                    tint = if (selected == BottomTab.Brands) MissyColors.textInverse else MissyColors.textSecondary,
+                )
+            },
+            onClick = onBrands,
+            testTag = "nav-brands",
+        )
     }
 }
 
-/** 品牌頁還沒做，淡掉才不會看起來能按。 */
+/** 沒有入口的頁面才淡掉；有 callback 的頁面可點。 */
 private const val DISABLED_ALPHA = 0.38f
 
 @Composable
-private fun NavTab(text: String, selected: Boolean, icon: @Composable () -> Unit) {
+private fun NavTab(
+    text: String,
+    selected: Boolean,
+    icon: @Composable () -> Unit,
+    onClick: (() -> Unit)? = null,
+    testTag: String? = null,
+) {
     Column(
         modifier = Modifier
             .width(96.dp)
             .heightIn(min = 56.dp)
-            .alpha(if (selected) 1f else DISABLED_ALPHA),
+            .then(if (testTag != null) Modifier.testTag(testTag) else Modifier)
+            .alpha(if (selected || onClick != null) 1f else DISABLED_ALPHA)
+            .then(if (onClick != null) Modifier.clickable(role = Role.Button, onClick = onClick) else Modifier),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {

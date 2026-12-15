@@ -41,7 +41,15 @@ private fun firstWorkspace(db: android.database.sqlite.SQLiteDatabase, table: St
  * 舊檔裡可能記著主人的表（順序固定，讀到第一個有值的就停）。
  * 只要表上有 workspace_id 就要列進來；[AccountDatabasesSchemaTest] 對著資料庫結構檢查，漏一張會紅。
  */
-internal val WORKSPACE_TABLES = listOf("recording_session", "draft", "brand_fact", "pending_question")
+internal val WORKSPACE_TABLES = listOf(
+    "recording_session",
+    "draft",
+    "brand_fact",
+    "pending_question",
+    "draft_deal",
+    "deal",
+    "deal_snapshot",
+)
 
 /**
  * 哪個帳號用哪一個資料庫檔：這份對照表只存在這台手機，換帳號就是換檔，不是換檔裡的 workspace。

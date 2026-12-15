@@ -194,6 +194,78 @@ SELECT * FROM draft ORDER BY fetched_at DESC;
 updateDraftReadAt:
 UPDATE draft SET read_at = ? WHERE draft_id = ?;
 
+updateDraftRevision:
+UPDATE draft SET revision = ?, payload_json = ? WHERE draft_id = ?;
+
+-- 歸案狀態另存：舊版 Draft 生成碼不認得新欄位，不能靠 payload_json 留著。
+CREATE TABLE draft_deal (
+  draft_id TEXT NOT NULL PRIMARY KEY,
+  workspace_id TEXT NOT NULL,
+  brand_id TEXT NOT NULL,
+  deal_id TEXT NOT NULL,
+  assignment_status TEXT NOT NULL,
+  assignment_source TEXT NOT NULL,
+  suggested_short_name TEXT NOT NULL,
+  deal_short_name TEXT NOT NULL
+);
+
+insertDraftDeal:
+INSERT OR REPLACE INTO draft_deal(draft_id, workspace_id, brand_id, deal_id, assignment_status, assignment_source,
+  suggested_short_name, deal_short_name)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?);
+
+selectDraftDeal:
+SELECT * FROM draft_deal WHERE draft_id = ?;
+
+selectAllDraftDeals:
+SELECT * FROM draft_deal ORDER BY rowid;
+
+-- 案子清單快取（同一個品牌底下用短名稱分案）。
+CREATE TABLE deal (
+  deal_id TEXT NOT NULL PRIMARY KEY,
+  workspace_id TEXT NOT NULL,
+  brand_id TEXT NOT NULL,
+  short_name TEXT NOT NULL,
+  revision INTEGER NOT NULL,
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL,
+  sort_order INTEGER NOT NULL DEFAULT 0,
+  pending INTEGER NOT NULL DEFAULT 0
+);
+
+insertDeal:
+INSERT OR REPLACE INTO deal(deal_id, workspace_id, brand_id, short_name, revision, created_at, updated_at, sort_order, pending)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?);
+
+selectDeal:
+SELECT * FROM deal WHERE deal_id = ?;
+
+selectDealsForBrand:
+SELECT * FROM deal WHERE brand_id = ? ORDER BY sort_order, rowid;
+
+selectAllDeals:
+SELECT * FROM deal ORDER BY sort_order, rowid;
+
+deleteDeal:
+DELETE FROM deal WHERE deal_id = ?;
+
+-- 每個案子的最新事實與待辦快照（查案子只看到自己的內容）。
+CREATE TABLE deal_snapshot (
+  deal_id TEXT NOT NULL PRIMARY KEY,
+  workspace_id TEXT NOT NULL,
+  payload_json TEXT NOT NULL,
+  fetched_at INTEGER NOT NULL
+);
+
+insertDealSnapshot:
+INSERT OR REPLACE INTO deal_snapshot(deal_id, workspace_id, payload_json, fetched_at) VALUES (?, ?, ?, ?);
+
+selectDealSnapshot:
+SELECT * FROM deal_snapshot WHERE deal_id = ?;
+
+selectAllDealSnapshots:
+SELECT * FROM deal_snapshot ORDER BY rowid;
+
 -- 草稿子清單（信稿／待辦／待查）順序＝雲端草稿給的順序：saveDraft 先刪再依 list 順序插入，
 -- 個別更新一律走 UPDATE（不換 rowid），三張表查詢都用 ORDER BY rowid，不靠 id 字串排序。
 CREATE TABLE letter (

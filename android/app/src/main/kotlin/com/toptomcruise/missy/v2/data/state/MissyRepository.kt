@@ -25,6 +25,8 @@ import com.toptomcruise.missy.v2.UpcomingMeeting
 import com.toptomcruise.missy.v2.data.auth.AuthRepository
 import com.toptomcruise.missy.v2.data.db.Draft as DraftRow
 import com.toptomcruise.missy.v2.data.db.Vault
+import com.toptomcruise.missy.v2.data.deal.DealCoordinator
+import com.toptomcruise.missy.v2.data.deal.DealProjection
 import com.toptomcruise.missy.v2.data.domain.DueReminder
 import com.toptomcruise.missy.v2.data.domain.HomeDraft
 import com.toptomcruise.missy.v2.data.domain.HomeDraftRules
@@ -55,7 +57,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -134,7 +138,12 @@ class MissyRepository(
         appContext.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) ==
             android.content.pm.PackageManager.PERMISSION_GRANTED
     },
+    /** 歸案佇列與案子快取；舊測試沒接時只有畫面資料，不會送網路。 */
+    private val deals: DealCoordinator? = null,
+    dealNoticesFlow: SharedFlow<String>? = null,
 ) {
+    /** 這個帳號的歸案快訊（例如衝突時以雲端為準的通知）；換帳號就隨 presenter 的綁定取消。 */
+    val dealNotices: SharedFlow<String> = dealNoticesFlow ?: MutableSharedFlow()
     private val online = connectivity.online.stateIn(scope, SharingStarted.WhileSubscribed(5_000), connectivity.isOnlineNow())
     private val _nextMeeting = MutableStateFlow(readNextMeeting())
     val nextMeeting: StateFlow<UpcomingMeeting?> = _nextMeeting.asStateFlow()
@@ -245,13 +254,60 @@ class MissyRepository(
         vault.pendingFlow(draftId),
         vault.suggestionsFlow(draftId),
         vault.mutationsFlow(),
+        vault.draftDealFlow(draftId),
+        vault.dealRowsFlow(),
+        vault.dealSnapshotsFlow(),
+        vault.settingsFlow(),
         clockTick,
         label = "draft",
         entityId = draftId,
     ) { snapshotDraft(draftId) }.onStart {
         // 上次回執成功但補拉失敗（斷線）：下次開這份草稿時再補一次，不擋畫面先顯示本機資料。
-        scope.launch(Dispatchers.IO) { runCatching { editor.refreshIfNeeded(draftId) } }
+        scope.launch(Dispatchers.IO) {
+            runCatching { editor.refreshIfNeeded(draftId) }
+            val brandId = vault.draftDeal(draftId)?.brand_id?.takeIf { it.isNotBlank() }
+            if (brandId != null) runCatching { deals?.refreshBrand(brandId) }
+        }
     }
+
+    /** 品牌頁：同一個品牌底下每個案子各自的短名稱、最新事實與待辦。 */
+    fun brand(brandId: String): Flow<BrandPageUi?> = snapshots(
+        vault.dealRowsFlow(),
+        vault.allDraftsFlow(),
+        vault.allDraftDealsFlow(),
+        vault.allTodosFlow(),
+        vault.dealSnapshotsFlow(),
+        vault.settingsFlow(),
+        label = "brand",
+        entityId = brandId,
+    ) { DealProjection.brandPage(vault, brandId, clock.nowMs(), zone()) }.onStart {
+        scope.launch(Dispatchers.IO) { runCatching { deals?.refreshBrand(brandId) } }
+    }.flowOn(Dispatchers.IO)
+
+    fun confirmDraftDeal(draftId: String): String? = deals?.confirm(draftId)
+
+    fun assignDraftToDeal(draftId: String, dealId: String): String? = deals?.assignExisting(draftId, dealId)
+
+    fun createDealForDraft(draftId: String, shortName: String): String? = deals?.createNew(draftId, shortName)
+
+    fun snoozeDeal(draftId: String) {
+        if (deals != null) {
+            deals.snooze(draftId)
+        } else {
+            vault.setSetting("deal_snooze:$draftId", com.toptomcruise.missy.v2.data.domain.HomeDraftRules.snoozeUntilMs(clock.nowMs(), zone()).toString())
+        }
+    }
+
+    fun restoreDeal(draftId: String) {
+        if (deals != null) deals.unsnooze(draftId) else vault.clearSetting("deal_snooze:$draftId")
+    }
+
+    fun latestBrandId(): String? =
+        deals?.latestBrandId()
+            ?: vault.latestDraft()?.draft_id?.let { vault.draftDeal(it)?.brand_id?.takeIf { id -> id.isNotBlank() } }
+            ?: vault.allDealRows().firstOrNull()?.brand_id?.takeIf { it.isNotBlank() }
+
+    fun rememberBrandLabel(brandId: String, label: String) = vault.rememberBrandLabel(brandId, label)
 
     /** 通知／收據要開詳情前先確認整份可讀；只讀不寫，讀不到就不導覽、不標已讀。 */
     fun canOpenDraft(draftId: String): Boolean = try {
@@ -474,6 +530,12 @@ class MissyRepository(
 
     /** 4 秒內按復原：整筆不送；超過就回 false，畫面只要重畫即可。 */
     fun undo(clientMutationId: String): Boolean {
+        val row = vault.mutation(clientMutationId)
+        if (row?.kind == MutationKind.DRAFT_ASSIGN ||
+            (row == null && vault.setting("deal_undo:$clientMutationId") != null)
+        ) {
+            return deals?.undoAssignment(clientMutationId) ?: false
+        }
         val draftId = editor.draftIdOfMutation(clientMutationId)
         if (!editor.undo(clientMutationId)) return false
         // 復原後記號還在、這份草稿沒有等待中的列：立刻補拉；失敗留記號，下次開稿再補。
@@ -1000,6 +1062,7 @@ class MissyRepository(
             pendingSync = pending.associate { it.pendingId to syncOf(it.pendingId) },
             todoSync = todos.associate { it.todoId to syncOf(it.todoId) },
             letterSync = letters.associate { it.letterId to syncOf(it.letterId) },
+            deal = DealProjection.draftDealUi(vault, draftId, clock.nowMs(), zone()),
         )
     }
 

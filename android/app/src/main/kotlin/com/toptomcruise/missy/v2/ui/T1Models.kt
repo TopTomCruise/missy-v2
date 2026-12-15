@@ -103,12 +103,17 @@ enum class T1StateId(val group: String, val label: String) {
     F7("F", "甲・上一場中斷＋一張草稿"),
     FP("F", "甲・逐項處理一張草稿"),
 
+    S1("S", "會後歸案・系統先猜"),
+    S2("S", "改選後・原案無殘影"),
+    S3("S", "猜不出來・第一次見的品牌"),
+    S4("S", "同品牌兩案・短名稱分開"),
+
     N3("N", "待辦・單件"),
     N10("N", "待辦・已完成＋還有下一件"),
     N12("N", "待辦・已移除"),
 }
 
-enum class T1Screen { Home, Recording, Processing, Draft, Pager, Transcript, Due, Settings }
+enum class T1Screen { Home, Recording, Processing, Draft, Pager, Transcript, Due, Settings, Brand }
 
 enum class DraftTab(val title: String) {
     Summary("摘要"),
@@ -236,6 +241,57 @@ data class ProcessingView(
 
 data class RangeView(val startMs: Long, val endMs: Long)
 
+enum class DealAssignmentStateUi { UNASSIGNED, SUGGESTED, CONFIRMED, UNSPECIFIED }
+
+data class DealTodoView(
+    val todoId: String,
+    val text: String,
+    val dueLabel: String,
+    val done: Boolean = false,
+)
+
+data class DealSummaryView(
+    val dealId: String,
+    val shortName: String,
+    val facts: List<String>,
+    val todos: List<DealTodoView>,
+)
+
+data class DealChoiceView(
+    val dealId: String,
+    val brandId: String,
+    val shortName: String,
+    val brandLabel: String?,
+    val factCount: Int,
+    val todoCount: Int,
+) {
+    val fullLabel: String
+        get() = if (brandLabel.isNullOrBlank()) shortName else "$brandLabel・$shortName"
+}
+
+data class DraftDealView(
+    val brandId: String,
+    val brandLabel: String?,
+    val dealId: String,
+    val shortName: String,
+    val status: DealAssignmentStateUi,
+    val suggestedShortName: String,
+    val choices: List<DealChoiceView>,
+    val allChoices: List<DealChoiceView>,
+    val snoozedLabel: String? = null,
+    val previousDeal: DealSummaryView? = null,
+) {
+    val fullLabel: String
+        get() = if (brandLabel.isNullOrBlank()) shortName else "$brandLabel・$shortName"
+}
+
+data class BrandPageView(
+    val brandId: String,
+    val brandLabel: String?,
+    val monogram: String,
+    val deals: List<DealSummaryView>,
+)
+
 data class DraftView(
     val draftId: String,
     val recordingId: String,
@@ -261,6 +317,8 @@ data class DraftView(
     val pendingSync: Map<String, MutationSyncView> = emptyMap(),
     val todoSync: Map<String, MutationSyncView> = emptyMap(),
     val letterSync: Map<String, MutationSyncView> = emptyMap(),
+    /** 這場歸哪個案子；舊版沒有歸案資料為 null（不顯示猜測）。 */
+    val deal: DraftDealView? = null,
 )
 
 /** 停住的待辦 id：只要佇列還有被拒絕的修改，不論本機狀態都要留在清單裡。 */
@@ -614,6 +672,13 @@ interface T1Actions {
     fun clearNotice() = Unit
     fun setDraftTab(tab: DraftTab) = Unit
     fun setMailMode(mode: MailMode) = Unit
+    fun confirmDeal(draftId: String) = Unit
+    fun assignDeal(draftId: String, dealId: String) = Unit
+    fun createDealForDraft(draftId: String, shortName: String) = Unit
+    fun snoozeDeal(draftId: String) = Unit
+    fun restoreDeal(draftId: String) = Unit
+    fun openBrand(brandId: String) = Unit
+    fun openBrands() = Unit
 }
 
 object NoActions : T1Actions
@@ -624,6 +689,7 @@ data class T1Ui(
     val recording: RecordingView? = null,
     val processing: ProcessingView? = null,
     val draft: DraftView? = null,
+    val brandPage: BrandPageView? = null,
     val due: DueView? = null,
     val dueEdit: DueEditView? = null,
     val transcript: TranscriptView? = null,

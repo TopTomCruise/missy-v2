@@ -234,7 +234,7 @@ fun HomeScreen(
                 }
             }
         }
-        Box(Modifier.align(Alignment.BottomCenter)) { BottomNav() }
+        Box(Modifier.align(Alignment.BottomCenter)) { BottomNav(onBrands = actions::openBrands) }
         Box(
             Modifier
                 .align(Alignment.BottomCenter)

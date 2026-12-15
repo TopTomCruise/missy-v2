@@ -234,6 +234,10 @@ class DraftSession(private val ui: T1Ui) {
     )
     var notice by mutableStateOf<NoticeView?>(
         when (ui.stateId) {
+            T1StateId.S2 -> NoticeView(
+                "已移到〈晴禾選品・品牌官網改版〉",
+                UndoView("demo-assign", "已移到〈晴禾選品・品牌官網改版〉"),
+            )
             T1StateId.D5L -> NoticeView("已移到稍後${NO_BREAK_SPACE}·${NO_BREAK_SPACE}12月14日（一）09:00 再出現", UndoView("demo-later", "已移到稍後"))
             T1StateId.D6 -> NoticeView(
                 "已移除這張待辦卡",
@@ -341,6 +345,9 @@ fun DraftScreen(ui: T1Ui, actions: T1Actions) {
                     .padding(bottom = 112.dp),
             ) {
                 DraftHeader(draft, onPartial = { session.sheet = SheetKind.Partial })
+                draft.deal?.let { deal ->
+                    DealAssignmentCard(deal, draft.draftId, actions)
+                }
                 if (draft.pending.isNotEmpty()) {
                     PendingStrip(draft) { actions.openPagerById(draft.draftId) }
                 }
