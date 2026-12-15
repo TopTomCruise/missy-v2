@@ -149,6 +149,7 @@ const ROUTE_PATH: Record<RouteName, string> = {
   deal_list: "/v1/brands/:brandId/deals",
   deal_get: "/v1/deals/:dealId",
   deal_rename: "/v1/deals/:dealId/renames",
+  draft_assign: "/v1/drafts/:draftId/assignments",
   letter_edit: "/v1/letters/:letterId/edits",
   letter_attachment_edit: "/v1/letters/:letterId/attachments",
   letter_rewrite: "/v1/letters/:letterId/rewrite",
@@ -729,8 +730,11 @@ export function createApp(overrides: Partial<AppDeps> = {}): Hono<AppEnv> {
     if (existing !== null) return jsonResponse(JSON.parse(existing), 200);
 
     const providers = providersFor(c.env);
+    // 模型只能從這個品牌現有的案子裡挑一個；候選清單由 DO 給，別的品牌的案子不會進來。
+    const deals = await stub.dealCandidates(ctx, brandId);
     const meeting = { startedAt, timezone: request.timezone };
-    const reservedTokens = estimateDraftTokens(lines, meeting);
+    // 配額預留要和實際送出的 prompt 同一份（含案子清單），不然會少扣。
+    const reservedTokens = estimateDraftTokens(lines, meeting, deals);
     const reservedDay = await spendQuota(c, { audioMs: 0, tokens: reservedTokens });
 
     const drafted = await providers.llm.draft({
@@ -739,6 +743,7 @@ export function createApp(overrides: Partial<AppDeps> = {}): Hono<AppEnv> {
       transcript: Ephemeral.seal(lines),
       startedAt,
       timezone: request.timezone,
+      deals,
     });
     await settleTokenQuota(c, reservedDay, reservedTokens, drafted.ok ? (drafted.usage?.totalTokens ?? null) : null);
     if (!drafted.ok) throw mapSummarizeFailure(drafted.failure);
@@ -787,6 +792,14 @@ export function createApp(overrides: Partial<AppDeps> = {}): Hono<AppEnv> {
     c.set("route", "deal_rename");
     const raw = await bodyText(c);
     const result = await durableObject(c).renameDeal(workspace(c), c.req.param("dealId"), raw);
+    return jsonResponse(JSON.parse(result), 200);
+  });
+
+  /** 歸案：確認、改選、開新案都是同一個指令；改選失敗（含版本被別人推進）就全部不動。 */
+  app.post("/v1/drafts/:draftId/assignments", async (c) => {
+    c.set("route", "draft_assign");
+    const raw = await bodyText(c);
+    const result = await durableObject(c).assignDraft(workspace(c), c.req.param("draftId"), raw);
     return jsonResponse(JSON.parse(result), 200);
   });
 

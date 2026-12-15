@@ -258,7 +258,7 @@ export function createOpendesignLlmClient(endpoint: ZdrEndpoint, options: Opende
   return {
     async draft(request) {
       const lines: readonly DraftTranscriptLine[] = request.transcript.use((value) => value);
-      const user = buildDraftUserMessage(lines, { startedAt: request.startedAt, timezone: request.timezone });
+      const user = buildDraftUserMessage(lines, { startedAt: request.startedAt, timezone: request.timezone }, request.deals ?? []);
       return complete(DRAFT_SYSTEM, user, (raw) => materializeDraftPlan(raw, lines, request.timezone));
     },
     async todoReply(request) {
