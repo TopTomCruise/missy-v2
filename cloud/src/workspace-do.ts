@@ -1414,11 +1414,11 @@ export class WorkspaceDO extends DurableObject<Env> {
     this.authorize(ctx);
     const request = fromJson(AssignDraftSchema, JSON.parse(raw) as JsonValue, JSON_READ);
     const mutation = this.mutationOf(request.mutation);
-    const replayed = this.replayReceipt(mutation);
-    if (replayed !== null) return replayed;
     const draftId = DraftId.parse(draftIdRaw);
     if (!draftId) throw ApiError.badRequest("draft_id 格式不正確");
     if (mutation.entityId !== draftId) throw ApiError.badRequest("mutation.entity_id 必須等於 draft_id");
+    const replayed = this.replayReceipt("draft_assign", mutation);
+    if (replayed !== null) return replayed;
     const draftRow = this.sql().exec("SELECT brand_id, deal_id, revision FROM draft WHERE draft_id = ?", draftId).toArray()[0];
     if (draftRow === undefined) throw ApiError.notFound("找不到這份草稿");
     const brandId = BrandId.trust(text(draftRow, "brand_id"));
@@ -1426,7 +1426,7 @@ export class WorkspaceDO extends DurableObject<Env> {
     const currentDeal = maybeText(draftRow, "deal_id");
     if (mutation.baseRevision !== BigInt(revision)) {
       const deal = currentDeal === null ? null : this.loadDeal(DealId.trust(currentDeal));
-      return this.saveReceipt(mutation, this.dealMutationResult(this.staleReceipt(mutation, "deal_id", revision), deal));
+      return this.saveReceipt("draft_assign", mutation, this.dealMutationResult(this.staleReceipt(mutation, "deal_id", revision), deal));
     }
 
     const assignment: AssignmentRequest =
@@ -1466,7 +1466,7 @@ export class WorkspaceDO extends DurableObject<Env> {
       // 這一場的待辦與事實跟著草稿走：只搬草稿會在原案留下殘影（改選要一次搬完）。
       this.sql().exec("UPDATE todo SET deal_id = ? WHERE draft_id = ?", deal.dealId, draftId);
       this.sql().exec("UPDATE brand_fact SET deal_id = ? WHERE draft_id = ?", deal.dealId, draftId);
-      return this.saveReceipt(mutation, this.dealMutationResult(this.appliedReceipt(mutation, nextRevision), deal));
+      return this.saveReceipt("draft_assign", mutation, this.dealMutationResult(this.appliedReceipt(mutation, nextRevision), deal));
     });
   }
 
