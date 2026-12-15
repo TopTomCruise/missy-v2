@@ -353,7 +353,11 @@ class HomeDueJourneyTest {
 
     private fun openRow(todoId: String) {
         compose.onNodeWithTag("home-due:$todoId").performScrollTo().performClick()
-        compose.waitForIdle()
+        // 單件頁要先讀到那一件才換上來；首頁也會有同一句，等單件頁真的進場再按。
+        compose.waitUntilAtLeastOneExists(hasTestTag("missy-screen:Due"), 10_000)
+        compose.waitUntil(10_000) {
+            compose.onAllNodes(hasTestTag("missy-screen:Home")).fetchSemanticsNodes().isEmpty()
+        }
     }
 
     private fun awaitRow(todoId: String) {
