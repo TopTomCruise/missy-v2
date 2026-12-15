@@ -226,6 +226,10 @@ export function createApp(overrides: Partial<AppDeps> = {}): Hono<AppEnv> {
     return jsonResponse(errorBody(apiError), apiError.status);
   });
 
+  /** 以 workspace id 拿 DO 殼；登入端點還沒驗完就有 id，其他路徑一律走已驗簽的 ctx。 */
+  const workspaceObject = (c: Context<AppEnv>, workspaceId: WorkspaceId) =>
+    c.env.WORKSPACE.get(c.env.WORKSPACE.idFromName(workspaceObjectName(workspaceId)));
+
   /** 驗簽後才建 `WorkspaceContext`：路由拿不到裸 workspaceId。 */
   const authenticate = async (c: Context<AppEnv>, next: () => Promise<void>): Promise<void> => {
     const path = new URL(c.req.url).pathname;
@@ -237,21 +241,24 @@ export function createApp(overrides: Partial<AppDeps> = {}): Hono<AppEnv> {
     const token = requireBearerToken(c.req.header("authorization") ?? null);
     const nowSeconds = Math.floor(deps.now() / 1000);
     const verified = await verifySessionToken(c.env.DEV_TOKEN_SECRET, token, nowSeconds);
-    c.set("ctx", contextFrom(verified));
+    const ctx = contextFrom(verified);
+    c.set("ctx", ctx);
+    // 要換發就先驗世代：早退的路徑（400／413／404、未匹配路由）根本不會進 WorkspaceDO，
+    // 已撤銷的登入若在這裡拿到新登入，就能一直續命。只在真的要換發時查一次
+    // （換到的登入還能用 30 天，所以一支手機一天最多一次），不是每個請求都多一跳。
+    const renewAfterResponse = sessionNeedsRenewal(verified, nowSeconds);
+    if (renewAfterResponse) await workspaceObject(c, ctx.workspaceId).assertSession(ctx);
     await next();
     // 登入本身沒問題就順著回應換新；4xx／5xx 也換（登入有效，錯的是這次請求）。
     // 兩類例外：401 代表這支登入已經不能用（過期、簽章不符、世代已被撤銷），不能再換一支新的；
     // 登出所有裝置的成功回應也不換（呼叫端自己要一起登出）。
-    if (c.res.status !== 401 && sessionNeedsRenewal(verified, nowSeconds) && c.get("renewal") === "allow") {
+    if (renewAfterResponse && c.res.status !== 401 && c.get("renewal") === "allow") {
       c.header(SESSION_HEADER, await renewSessionToken(c.env.DEV_TOKEN_SECRET, verified, nowSeconds));
     }
   };
   app.use("/v1/*", authenticate);
 
   const workspace = (c: Context<AppEnv>): WorkspaceContext => c.get("ctx") as WorkspaceContext;
-  /** 以 workspace id 拿 DO 殼；登入端點還沒驗完就有 id，其他路徑一律走已驗簽的 ctx。 */
-  const workspaceObject = (c: Context<AppEnv>, workspaceId: WorkspaceId) =>
-    c.env.WORKSPACE.get(c.env.WORKSPACE.idFromName(workspaceObjectName(workspaceId)));
   const durableObject = (c: Context<AppEnv>) => workspaceObject(c, workspace(c).workspaceId);
   /**
    * 發登入前讀目前的世代：登出所有裝置之後再登入，拿到的 token 才帶得到新世代。
@@ -419,6 +426,10 @@ export function createApp(overrides: Partial<AppDeps> = {}): Hono<AppEnv> {
 
     // 先把供應商建起來（缺金鑰會是設定錯誤），再扣額度：不讓設定壞掉也吃掉當日分鐘數。
     const providers = providersFor(c.env);
+    // 授權先於副作用：這條路由在進 WorkspaceDO 之前就會扣跨租戶共用的全域配額、
+    // 把音訊上傳到上游 STT，所以先用同一個 DO 驗一次世代（分段上傳頻率低，這一跳換來
+    // 「已撤銷的登入拿不到任何外呼，也燒不掉別的帳號的額度」）。
+    await stub.assertSession(ctx);
     const reservedMs = audioReservationMs(bytes.byteLength);
     const reservedDay = await spendQuota(c, { audioMs: reservedMs, tokens: 0 });
     const cleanup: CleanupLedger = {

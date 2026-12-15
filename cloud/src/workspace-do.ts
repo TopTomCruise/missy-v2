@@ -310,6 +310,15 @@ export class WorkspaceDO extends DurableObject<Env> {
   }
 
   /**
+   * 只驗身分、不動任何資料。給「還沒碰到業務狀態就要先扣全域配額或叫上游」的路徑用，
+   * 也用在回應換發新登入之前：沒有這一步，已撤銷的登入可以在 authorize() 之前就把
+   * 其他租戶的額度燒掉，或先拿到一個新的 30 天登入。
+   */
+  async assertSession(ctx: WorkspaceContext): Promise<void> {
+    this.authorize(ctx);
+  }
+
+  /**
    * 登出所有裝置：世代 +1，之前發出的登入（含呼叫的這台）下一個請求就 401。
    * 只增不減，所以重複呼叫不會把「重送之前才登入的裝置」也撤銷：重送的登入已不在目前世代，
    * 在 `authorize()` 就被擋下，不會走到這裡再加一次。

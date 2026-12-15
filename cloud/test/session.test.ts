@@ -1,7 +1,12 @@
 import { env } from "cloudflare:test";
 import { describe, expect, it } from "vitest";
 
-import { DEVICE_A, DEVICE_B, call, createDraft, makeApp, tokenFor, uniqueWorkspace, type DraftJson } from "./support";
+import { createApp } from "../src/app";
+import { createFakeProviders } from "../src/providers/index";
+import { createSonioxSttClient, type SttClient } from "../src/providers/stt";
+import { ZdrEndpoint, whitelistedSpecs } from "../src/providers/zdr";
+
+import { DEVICE_A, DEVICE_B, call, createDraft, makeApp, quotaUsage, resetGlobalUsage, tokenFor, uniqueWorkspace, type DraftJson } from "./support";
 
 /**
  * 「登出所有裝置」只從 HTTP 驗：登出端點、任何一個已認證端點、登入端點與自動延長標頭。
@@ -37,6 +42,8 @@ function sessionVector(): SessionVector {
 }
 
 const VECTOR = sessionVector();
+/** 30 天：還不到換發門檻（剩不到 29 天），所以中介層不會先替請求驗世代。 */
+const THIRTY_DAYS = 30 * 24 * 60 * 60;
 /** 任何一個已認證端點都夠：沒有這場錄音時是 404，代表登入有效（401 才是失效）。 */
 const PROBE = "/v1/recordings/rec_session_probe/transcription";
 
@@ -296,5 +303,158 @@ describe("登出所有裝置", () => {
 
     const relisted = await googleLogin(app, signer, { deviceId: DEVICE_A });
     expect(relisted.status).toBe(200);
+  });
+
+  // ---------------------------------------------------------------- 授權前的副作用（退修回歸）
+  //
+  // 世代比對在 `WorkspaceDO.authorize()`；下面兩類路徑原本在那之前就產生副作用，
+  // 已撤銷的登入可以把全域額度燒光（別的帳號被 429）或靠早退換到新登入續命。
+
+  it("已撤銷的登入不能先扣全域音訊配額或叫上游轉寫", async () => {
+    await resetGlobalUsage();
+    const workspace = uniqueWorkspace("ws_seg_revoked");
+    let sttCalls = 0;
+    const base = createFakeProviders();
+    const countingStt: SttClient = {
+      async transcribe(input) {
+        sttCalls += 1;
+        return base.stt.transcribe(input);
+      },
+    };
+    const app = createApp({ providers: { stt: countingStt, llm: base.llm } });
+    // 剛登入不到一天：不需要換發，所以中介層不會替這條請求先驗世代——
+    // 這條測試因此只驗「segment 路由自己有沒有在扣配額／外呼之前先驗」。
+    const token = await tokenFor(workspace, DEVICE_A, THIRTY_DAYS);
+    expect((await call(app, VECTOR.endpoint.method, VECTOR.endpoint.path, { token })).status).toBe(204);
+
+    const upload = await call(app, "PUT", "/v1/recordings/rec_revoked_seg/segments/0", {
+      token,
+      raw: new Uint8Array([1, 2, 3, 4]),
+      headers: { "x-local-digest": "sha256_revoked_0", "x-segment-start-ms": "0", "x-segment-end-ms": "600000" },
+    });
+    expect(upload.status).toBe(401);
+    expect(await quotaUsage(), "已撤銷的登入不應扣掉全域音訊配額").toEqual({ audioMs: 0, tokens: 0 });
+    expect(sttCalls, "已撤銷的登入不應觸發上游轉寫").toBe(0);
+  });
+
+  it("已撤銷的登入連 Soniox 的檔案上傳都不該發生", async () => {
+    await resetGlobalUsage();
+    const workspace = uniqueWorkspace("ws_seg_revoked_soniox");
+    const upstreamRequests: string[] = [];
+    const fakeFetch: typeof fetch = async (input, init) => {
+      const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+      upstreamRequests.push(`${init?.method ?? "GET"} ${url}`);
+      return new Response(JSON.stringify({ id: "file_revoked_123" }), {
+        status: 200,
+        headers: { "content-type": "application/json" },
+      });
+    };
+    const spec = whitelistedSpecs().find((entry) => entry.kind === "stt");
+    if (spec === undefined) throw new Error("ZDR 白名單少了 STT");
+    const app = createApp({
+      providers: {
+        stt: createSonioxSttClient(ZdrEndpoint.approve(spec), { apiKey: "fake-soniox-key-for-test", fetch: fakeFetch, retryDelayMs: 0 }),
+        llm: createFakeProviders().llm,
+      },
+    });
+    const token = await tokenFor(workspace, DEVICE_A, THIRTY_DAYS);
+    expect((await call(app, VECTOR.endpoint.method, VECTOR.endpoint.path, { token })).status).toBe(204);
+
+    const upload = await call(app, "PUT", "/v1/recordings/rec_revoked_soniox/segments/0", {
+      token,
+      raw: new Uint8Array(64_000),
+      headers: { "x-local-digest": "sha256_revoked_soniox", "x-segment-start-ms": "0", "x-segment-end-ms": "60000" },
+    });
+    expect(upload.status).toBe(401);
+    expect(upstreamRequests, "已撤銷的登入不應先對 Soniox 發出外呼").toEqual([]);
+    expect(await quotaUsage(), "已撤銷的登入不應留下未結算的預留配額").toEqual({ audioMs: 0, tokens: 0 });
+  });
+
+  it("A 帳號撤銷後不能耗掉 B 帳號的全天上限", async () => {
+    await resetGlobalUsage();
+    const wsA = uniqueWorkspace("ws_dos_a");
+    const wsB = uniqueWorkspace("ws_dos_b");
+    const app = makeApp();
+    const tokenA = await tokenFor(wsA, DEVICE_A, THIRTY_DAYS);
+    const tokenB = await tokenFor(wsB, DEVICE_B, THIRTY_DAYS);
+    expect((await call(app, VECTOR.endpoint.method, VECTOR.endpoint.path, { token: tokenA })).status).toBe(204);
+
+    // 全域上限 10 分鐘；A 拿已撤銷的登入送一段 10 分鐘音訊。
+    await call(app, "PUT", "/v1/recordings/rec_dos_a/segments/0", {
+      token: tokenA,
+      raw: new Uint8Array([1, 2, 3, 4]),
+      headers: { "x-local-digest": "sha256_dos_a", "x-segment-start-ms": "0", "x-segment-end-ms": "600000" },
+      bindings: { AUDIO_MINUTES_PER_DAY: "10" },
+    });
+
+    const bUpload = await call(app, "PUT", "/v1/recordings/rec_dos_b/segments/0", {
+      token: tokenB,
+      raw: new Uint8Array([1, 2, 3, 4]),
+      headers: { "x-local-digest": "sha256_dos_b", "x-segment-start-ms": "0", "x-segment-end-ms": "60000" },
+      bindings: { AUDIO_MINUTES_PER_DAY: "10" },
+    });
+    expect(bUpload.status, "A 已撤銷的登入不應耗盡全域配額影響 B").toBe(200);
+  });
+
+  it("已撤銷的登入在還沒進 DO 的路徑上也是 401，不會換到新登入", async () => {
+    const workspace = uniqueWorkspace("ws_renew_leak");
+    const app = makeApp();
+    const token = await tokenFor(workspace, DEVICE_A, 3600);
+    expect((await call(app, VECTOR.endpoint.method, VECTOR.endpoint.path, { token })).status).toBe(204);
+
+    // 這三條都在碰 WorkspaceDO 之前就會回：400（驗參數）、400（空本文）、404（沒有這條路由）。
+    // 世代一看就知道是撤銷的，所以跟過期一樣直接 401，也拿不到新登入。
+    const badDraft = await call<{ error: { code: string } }>(app, "POST", "/v1/recordings/rec_x/draft", { token, json: {} });
+    expect(badDraft.status).toBe(VECTOR.session_error.status);
+    expect(badDraft.body.error.code).toBe(VECTOR.session_error.code);
+    expect(badDraft.headers.get("x-missy-session"), "驗參數的路徑不應對已撤銷的登入換發").toBeNull();
+
+    const emptyEdit = await call<{ error: { code: string } }>(app, "POST", "/v1/letters/letter_x/edits", { token });
+    expect(emptyEdit.status).toBe(VECTOR.session_error.status);
+    expect(emptyEdit.body.error.code).toBe(VECTOR.session_error.code);
+    expect(emptyEdit.headers.get("x-missy-session"), "空本文的路徑不應對已撤銷的登入換發").toBeNull();
+
+    const unmatched = await call<{ error: { code: string } }>(app, "GET", "/v1/not-a-route", { token });
+    expect(unmatched.status).toBe(VECTOR.session_error.status);
+    expect(unmatched.body.error.code).toBe(VECTOR.session_error.code);
+    expect(unmatched.headers.get("x-missy-session"), "沒匹配的路由不應對已撤銷的登入換發").toBeNull();
+  });
+
+  it("已撤銷的登入不能靠早退換到的登入活過原到期日", async () => {
+    await resetGlobalUsage();
+    const workspace = uniqueWorkspace("ws_renew_chain");
+    let nowMs = Date.parse("2026-12-15T00:00:00Z");
+    let sttCalls = 0;
+    const base = createFakeProviders();
+    const app = createApp({
+      now: () => nowMs,
+      providers: {
+        stt: {
+          async transcribe(input) {
+            sttCalls += 1;
+            return base.stt.transcribe(input);
+          },
+        },
+        llm: base.llm,
+      },
+    });
+    const exp = Math.floor(nowMs / 1000) + 3600;
+    const oldToken = await handSignedToken({ wid: workspace, did: DEVICE_A, exp, gen: 0 });
+    expect((await call(app, VECTOR.endpoint.method, VECTOR.endpoint.path, { token: oldToken })).status).toBe(204);
+
+    // 拿一個早退的 400 去騙自動延長：不能換到任何新登入。
+    const revived = await call(app, "POST", "/v1/recordings/rec_x/draft", { token: oldToken, json: {} });
+    expect(revived.headers.get("x-missy-session")).toBeNull();
+
+    // 原登入過期後：原登入 401、不叫 STT、不扣配額；也不存在「換來的登入」這條續命路。
+    nowMs += 2 * 3600 * 1000;
+    const expired = await call(app, "PUT", "/v1/recordings/rec_expired/segments/0", {
+      token: oldToken,
+      raw: new Uint8Array([1, 2, 3, 4]),
+      headers: { "x-local-digest": "sha256_expired", "x-segment-start-ms": "0", "x-segment-end-ms": "600000" },
+    });
+    expect(expired.status).toBe(401);
+    expect(sttCalls, "已撤銷的登入不應在過期後還叫得到上游轉寫").toBe(0);
+    expect(await quotaUsage(), "已撤銷的登入不應在過期後還扣得到配額").toEqual({ audioMs: 0, tokens: 0 });
   });
 });
