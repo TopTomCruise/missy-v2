@@ -223,6 +223,7 @@ class DueEditBehaviorTest {
         submit("下週三")
         sender.flush()
         awaitEdit(DueEditPhase.Done)
+        awaitCondition { presenter.ui.value.due?.dueDateIso == "2026-12-23" }
 
         val edit = presenter.ui.value.dueEdit!!
         assertEquals(DueEditPhase.Done, edit.phase)
