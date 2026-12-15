@@ -36,6 +36,7 @@ private static final long serialVersionUID = 0L;
     quickReplies_ =
         com.google.protobuf.LazyStringArrayList.emptyList();
     reminderTitle_ = "";
+    dealId_ = "";
   }
 
   public static final com.google.protobuf.Descriptors.Descriptor
@@ -458,6 +459,53 @@ private static final long serialVersionUID = 0L;
     }
   }
 
+  public static final int DEAL_ID_FIELD_NUMBER = 13;
+  @SuppressWarnings("serial")
+  private volatile java.lang.Object dealId_ = "";
+  /**
+   * <pre>
+   * 這張待辦屬於哪個案子；改選時跟著草稿一起搬。未歸案的草稿留空。
+   * </pre>
+   *
+   * <code>string deal_id = 13 [json_name = "dealId"];</code>
+   * @return The dealId.
+   */
+  @java.lang.Override
+  public java.lang.String getDealId() {
+    java.lang.Object ref = dealId_;
+    if (ref instanceof java.lang.String) {
+      return (java.lang.String) ref;
+    } else {
+      com.google.protobuf.ByteString bs = 
+          (com.google.protobuf.ByteString) ref;
+      java.lang.String s = bs.toStringUtf8();
+      dealId_ = s;
+      return s;
+    }
+  }
+  /**
+   * <pre>
+   * 這張待辦屬於哪個案子；改選時跟著草稿一起搬。未歸案的草稿留空。
+   * </pre>
+   *
+   * <code>string deal_id = 13 [json_name = "dealId"];</code>
+   * @return The bytes for dealId.
+   */
+  @java.lang.Override
+  public com.google.protobuf.ByteString
+      getDealIdBytes() {
+    java.lang.Object ref = dealId_;
+    if (ref instanceof java.lang.String) {
+      com.google.protobuf.ByteString b = 
+          com.google.protobuf.ByteString.copyFromUtf8(
+              (java.lang.String) ref);
+      dealId_ = b;
+      return b;
+    } else {
+      return (com.google.protobuf.ByteString) ref;
+    }
+  }
+
   private byte memoizedIsInitialized = -1;
   @java.lang.Override
   public final boolean isInitialized() {
@@ -507,6 +555,9 @@ private static final long serialVersionUID = 0L;
     }
     if (!com.google.protobuf.GeneratedMessage.isStringEmpty(reminderTitle_)) {
       com.google.protobuf.GeneratedMessage.writeString(output, 12, reminderTitle_);
+    }
+    if (!com.google.protobuf.GeneratedMessage.isStringEmpty(dealId_)) {
+      com.google.protobuf.GeneratedMessage.writeString(output, 13, dealId_);
     }
     getUnknownFields().writeTo(output);
   }
@@ -564,6 +615,9 @@ private static final long serialVersionUID = 0L;
     if (!com.google.protobuf.GeneratedMessage.isStringEmpty(reminderTitle_)) {
       size += com.google.protobuf.GeneratedMessage.computeStringSize(12, reminderTitle_);
     }
+    if (!com.google.protobuf.GeneratedMessage.isStringEmpty(dealId_)) {
+      size += com.google.protobuf.GeneratedMessage.computeStringSize(13, dealId_);
+    }
     size += getUnknownFields().getSerializedSize();
     memoizedSize = size;
     return size;
@@ -611,6 +665,8 @@ private static final long serialVersionUID = 0L;
         != other.getRevision()) return false;
     if (!getReminderTitle()
         .equals(other.getReminderTitle())) return false;
+    if (!getDealId()
+        .equals(other.getDealId())) return false;
     if (!getUnknownFields().equals(other.getUnknownFields())) return false;
     return true;
   }
@@ -656,6 +712,8 @@ private static final long serialVersionUID = 0L;
         getRevision());
     hash = (37 * hash) + REMINDER_TITLE_FIELD_NUMBER;
     hash = (53 * hash) + getReminderTitle().hashCode();
+    hash = (37 * hash) + DEAL_ID_FIELD_NUMBER;
+    hash = (53 * hash) + getDealId().hashCode();
     hash = (29 * hash) + getUnknownFields().hashCode();
     memoizedHashCode = hash;
     return hash;
@@ -820,6 +878,7 @@ private static final long serialVersionUID = 0L;
           com.google.protobuf.LazyStringArrayList.emptyList();
       revision_ = 0L;
       reminderTitle_ = "";
+      dealId_ = "";
       return this;
     }
 
@@ -900,6 +959,9 @@ private static final long serialVersionUID = 0L;
       if (((from_bitField0_ & 0x00000800) != 0)) {
         result.reminderTitle_ = reminderTitle_;
       }
+      if (((from_bitField0_ & 0x00001000) != 0)) {
+        result.dealId_ = dealId_;
+      }
       result.bitField0_ |= to_bitField0_;
     }
 
@@ -966,6 +1028,11 @@ private static final long serialVersionUID = 0L;
       if (!other.getReminderTitle().isEmpty()) {
         reminderTitle_ = other.reminderTitle_;
         bitField0_ |= 0x00000800;
+        onChanged();
+      }
+      if (!other.getDealId().isEmpty()) {
+        dealId_ = other.dealId_;
+        bitField0_ |= 0x00001000;
         onChanged();
       }
       this.mergeUnknownFields(other.getUnknownFields());
@@ -1061,6 +1128,11 @@ private static final long serialVersionUID = 0L;
               bitField0_ |= 0x00000800;
               break;
             } // case 98
+            case 106: {
+              dealId_ = input.readStringRequireUtf8();
+              bitField0_ |= 0x00001000;
+              break;
+            } // case 106
             default: {
               if (!super.parseUnknownField(input, extensionRegistry, tag)) {
                 done = true; // was an endgroup tag
@@ -2173,6 +2245,98 @@ private static final long serialVersionUID = 0L;
       checkByteStringIsUtf8(value);
       reminderTitle_ = value;
       bitField0_ |= 0x00000800;
+      onChanged();
+      return this;
+    }
+
+    private java.lang.Object dealId_ = "";
+    /**
+     * <pre>
+     * 這張待辦屬於哪個案子；改選時跟著草稿一起搬。未歸案的草稿留空。
+     * </pre>
+     *
+     * <code>string deal_id = 13 [json_name = "dealId"];</code>
+     * @return The dealId.
+     */
+    public java.lang.String getDealId() {
+      java.lang.Object ref = dealId_;
+      if (!(ref instanceof java.lang.String)) {
+        com.google.protobuf.ByteString bs =
+            (com.google.protobuf.ByteString) ref;
+        java.lang.String s = bs.toStringUtf8();
+        dealId_ = s;
+        return s;
+      } else {
+        return (java.lang.String) ref;
+      }
+    }
+    /**
+     * <pre>
+     * 這張待辦屬於哪個案子；改選時跟著草稿一起搬。未歸案的草稿留空。
+     * </pre>
+     *
+     * <code>string deal_id = 13 [json_name = "dealId"];</code>
+     * @return The bytes for dealId.
+     */
+    public com.google.protobuf.ByteString
+        getDealIdBytes() {
+      java.lang.Object ref = dealId_;
+      if (ref instanceof String) {
+        com.google.protobuf.ByteString b = 
+            com.google.protobuf.ByteString.copyFromUtf8(
+                (java.lang.String) ref);
+        dealId_ = b;
+        return b;
+      } else {
+        return (com.google.protobuf.ByteString) ref;
+      }
+    }
+    /**
+     * <pre>
+     * 這張待辦屬於哪個案子；改選時跟著草稿一起搬。未歸案的草稿留空。
+     * </pre>
+     *
+     * <code>string deal_id = 13 [json_name = "dealId"];</code>
+     * @param value The dealId to set.
+     * @return This builder for chaining.
+     */
+    public Builder setDealId(
+        java.lang.String value) {
+      if (value == null) { throw new NullPointerException(); }
+      dealId_ = value;
+      bitField0_ |= 0x00001000;
+      onChanged();
+      return this;
+    }
+    /**
+     * <pre>
+     * 這張待辦屬於哪個案子；改選時跟著草稿一起搬。未歸案的草稿留空。
+     * </pre>
+     *
+     * <code>string deal_id = 13 [json_name = "dealId"];</code>
+     * @return This builder for chaining.
+     */
+    public Builder clearDealId() {
+      dealId_ = getDefaultInstance().getDealId();
+      bitField0_ = (bitField0_ & ~0x00001000);
+      onChanged();
+      return this;
+    }
+    /**
+     * <pre>
+     * 這張待辦屬於哪個案子；改選時跟著草稿一起搬。未歸案的草稿留空。
+     * </pre>
+     *
+     * <code>string deal_id = 13 [json_name = "dealId"];</code>
+     * @param value The bytes for dealId to set.
+     * @return This builder for chaining.
+     */
+    public Builder setDealIdBytes(
+        com.google.protobuf.ByteString value) {
+      if (value == null) { throw new NullPointerException(); }
+      checkByteStringIsUtf8(value);
+      dealId_ = value;
+      bitField0_ |= 0x00001000;
       onChanged();
       return this;
     }

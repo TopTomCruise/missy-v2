@@ -218,4 +218,24 @@ public interface TodoCardOrBuilder extends
    */
   com.google.protobuf.ByteString
       getReminderTitleBytes();
+
+  /**
+   * <pre>
+   * 這張待辦屬於哪個案子；改選時跟著草稿一起搬。未歸案的草稿留空。
+   * </pre>
+   *
+   * <code>string deal_id = 13 [json_name = "dealId"];</code>
+   * @return The dealId.
+   */
+  java.lang.String getDealId();
+  /**
+   * <pre>
+   * 這張待辦屬於哪個案子；改選時跟著草稿一起搬。未歸案的草稿留空。
+   * </pre>
+   *
+   * <code>string deal_id = 13 [json_name = "dealId"];</code>
+   * @return The bytes for dealId.
+   */
+  com.google.protobuf.ByteString
+      getDealIdBytes();
 }

@@ -38,6 +38,11 @@ private static final long serialVersionUID = 0L;
     evidence_ = java.util.Collections.emptyList();
     items_ = java.util.Collections.emptyList();
     brandFacts_ = java.util.Collections.emptyList();
+    dealId_ = "";
+    assignmentStatus_ = 0;
+    assignmentSource_ = 0;
+    suggestedDealShortName_ = "";
+    dealShortName_ = "";
   }
 
   public static final com.google.protobuf.Descriptors.Descriptor
@@ -582,6 +587,183 @@ private static final long serialVersionUID = 0L;
     return brandFacts_.get(index);
   }
 
+  public static final int DEAL_ID_FIELD_NUMBER = 16;
+  @SuppressWarnings("serial")
+  private volatile java.lang.Object dealId_ = "";
+  /**
+   * <pre>
+   * 這一場屬於哪個案子。未歸案時留空（第一次見的品牌，不硬猜）。
+   * </pre>
+   *
+   * <code>string deal_id = 16 [json_name = "dealId"];</code>
+   * @return The dealId.
+   */
+  @java.lang.Override
+  public java.lang.String getDealId() {
+    java.lang.Object ref = dealId_;
+    if (ref instanceof java.lang.String) {
+      return (java.lang.String) ref;
+    } else {
+      com.google.protobuf.ByteString bs = 
+          (com.google.protobuf.ByteString) ref;
+      java.lang.String s = bs.toStringUtf8();
+      dealId_ = s;
+      return s;
+    }
+  }
+  /**
+   * <pre>
+   * 這一場屬於哪個案子。未歸案時留空（第一次見的品牌，不硬猜）。
+   * </pre>
+   *
+   * <code>string deal_id = 16 [json_name = "dealId"];</code>
+   * @return The bytes for dealId.
+   */
+  @java.lang.Override
+  public com.google.protobuf.ByteString
+      getDealIdBytes() {
+    java.lang.Object ref = dealId_;
+    if (ref instanceof java.lang.String) {
+      com.google.protobuf.ByteString b = 
+          com.google.protobuf.ByteString.copyFromUtf8(
+              (java.lang.String) ref);
+      dealId_ = b;
+      return b;
+    } else {
+      return (com.google.protobuf.ByteString) ref;
+    }
+  }
+
+  public static final int ASSIGNMENT_STATUS_FIELD_NUMBER = 17;
+  private int assignmentStatus_ = 0;
+  /**
+   * <code>.missy.v2.DraftAssignmentStatus assignment_status = 17 [json_name = "assignmentStatus"];</code>
+   * @return The enum numeric value on the wire for assignmentStatus.
+   */
+  @java.lang.Override public int getAssignmentStatusValue() {
+    return assignmentStatus_;
+  }
+  /**
+   * <code>.missy.v2.DraftAssignmentStatus assignment_status = 17 [json_name = "assignmentStatus"];</code>
+   * @return The assignmentStatus.
+   */
+  @java.lang.Override public com.toptomcruise.missy.v2.DraftAssignmentStatus getAssignmentStatus() {
+    com.toptomcruise.missy.v2.DraftAssignmentStatus result = com.toptomcruise.missy.v2.DraftAssignmentStatus.forNumber(assignmentStatus_);
+    return result == null ? com.toptomcruise.missy.v2.DraftAssignmentStatus.UNRECOGNIZED : result;
+  }
+
+  public static final int ASSIGNMENT_SOURCE_FIELD_NUMBER = 18;
+  private int assignmentSource_ = 0;
+  /**
+   * <code>.missy.v2.DraftAssignmentSource assignment_source = 18 [json_name = "assignmentSource"];</code>
+   * @return The enum numeric value on the wire for assignmentSource.
+   */
+  @java.lang.Override public int getAssignmentSourceValue() {
+    return assignmentSource_;
+  }
+  /**
+   * <code>.missy.v2.DraftAssignmentSource assignment_source = 18 [json_name = "assignmentSource"];</code>
+   * @return The assignmentSource.
+   */
+  @java.lang.Override public com.toptomcruise.missy.v2.DraftAssignmentSource getAssignmentSource() {
+    com.toptomcruise.missy.v2.DraftAssignmentSource result = com.toptomcruise.missy.v2.DraftAssignmentSource.forNumber(assignmentSource_);
+    return result == null ? com.toptomcruise.missy.v2.DraftAssignmentSource.UNRECOGNIZED : result;
+  }
+
+  public static final int SUGGESTED_DEAL_SHORT_NAME_FIELD_NUMBER = 19;
+  @SuppressWarnings("serial")
+  private volatile java.lang.Object suggestedDealShortName_ = "";
+  /**
+   * <pre>
+   * 模型建議的新案短名稱（猜不出來時才有）；業務開新案可直接用或自己改。
+   * </pre>
+   *
+   * <code>string suggested_deal_short_name = 19 [json_name = "suggestedDealShortName"];</code>
+   * @return The suggestedDealShortName.
+   */
+  @java.lang.Override
+  public java.lang.String getSuggestedDealShortName() {
+    java.lang.Object ref = suggestedDealShortName_;
+    if (ref instanceof java.lang.String) {
+      return (java.lang.String) ref;
+    } else {
+      com.google.protobuf.ByteString bs = 
+          (com.google.protobuf.ByteString) ref;
+      java.lang.String s = bs.toStringUtf8();
+      suggestedDealShortName_ = s;
+      return s;
+    }
+  }
+  /**
+   * <pre>
+   * 模型建議的新案短名稱（猜不出來時才有）；業務開新案可直接用或自己改。
+   * </pre>
+   *
+   * <code>string suggested_deal_short_name = 19 [json_name = "suggestedDealShortName"];</code>
+   * @return The bytes for suggestedDealShortName.
+   */
+  @java.lang.Override
+  public com.google.protobuf.ByteString
+      getSuggestedDealShortNameBytes() {
+    java.lang.Object ref = suggestedDealShortName_;
+    if (ref instanceof java.lang.String) {
+      com.google.protobuf.ByteString b = 
+          com.google.protobuf.ByteString.copyFromUtf8(
+              (java.lang.String) ref);
+      suggestedDealShortName_ = b;
+      return b;
+    } else {
+      return (com.google.protobuf.ByteString) ref;
+    }
+  }
+
+  public static final int DEAL_SHORT_NAME_FIELD_NUMBER = 20;
+  @SuppressWarnings("serial")
+  private volatile java.lang.Object dealShortName_ = "";
+  /**
+   * <pre>
+   * 歸到的那一案的短名稱，讓手機不必再查一次就能寫「已歸到 〇〇」；未歸案留空。
+   * </pre>
+   *
+   * <code>string deal_short_name = 20 [json_name = "dealShortName"];</code>
+   * @return The dealShortName.
+   */
+  @java.lang.Override
+  public java.lang.String getDealShortName() {
+    java.lang.Object ref = dealShortName_;
+    if (ref instanceof java.lang.String) {
+      return (java.lang.String) ref;
+    } else {
+      com.google.protobuf.ByteString bs = 
+          (com.google.protobuf.ByteString) ref;
+      java.lang.String s = bs.toStringUtf8();
+      dealShortName_ = s;
+      return s;
+    }
+  }
+  /**
+   * <pre>
+   * 歸到的那一案的短名稱，讓手機不必再查一次就能寫「已歸到 〇〇」；未歸案留空。
+   * </pre>
+   *
+   * <code>string deal_short_name = 20 [json_name = "dealShortName"];</code>
+   * @return The bytes for dealShortName.
+   */
+  @java.lang.Override
+  public com.google.protobuf.ByteString
+      getDealShortNameBytes() {
+    java.lang.Object ref = dealShortName_;
+    if (ref instanceof java.lang.String) {
+      com.google.protobuf.ByteString b = 
+          com.google.protobuf.ByteString.copyFromUtf8(
+              (java.lang.String) ref);
+      dealShortName_ = b;
+      return b;
+    } else {
+      return (com.google.protobuf.ByteString) ref;
+    }
+  }
+
   private byte memoizedIsInitialized = -1;
   @java.lang.Override
   public final boolean isInitialized() {
@@ -640,6 +822,21 @@ private static final long serialVersionUID = 0L;
     }
     for (int i = 0; i < brandFacts_.size(); i++) {
       output.writeMessage(15, brandFacts_.get(i));
+    }
+    if (!com.google.protobuf.GeneratedMessage.isStringEmpty(dealId_)) {
+      com.google.protobuf.GeneratedMessage.writeString(output, 16, dealId_);
+    }
+    if (assignmentStatus_ != com.toptomcruise.missy.v2.DraftAssignmentStatus.DRAFT_ASSIGNMENT_STATUS_UNSPECIFIED.getNumber()) {
+      output.writeEnum(17, assignmentStatus_);
+    }
+    if (assignmentSource_ != com.toptomcruise.missy.v2.DraftAssignmentSource.DRAFT_ASSIGNMENT_SOURCE_UNSPECIFIED.getNumber()) {
+      output.writeEnum(18, assignmentSource_);
+    }
+    if (!com.google.protobuf.GeneratedMessage.isStringEmpty(suggestedDealShortName_)) {
+      com.google.protobuf.GeneratedMessage.writeString(output, 19, suggestedDealShortName_);
+    }
+    if (!com.google.protobuf.GeneratedMessage.isStringEmpty(dealShortName_)) {
+      com.google.protobuf.GeneratedMessage.writeString(output, 20, dealShortName_);
     }
     getUnknownFields().writeTo(output);
   }
@@ -707,6 +904,23 @@ private static final long serialVersionUID = 0L;
       size += com.google.protobuf.CodedOutputStream
         .computeMessageSize(15, brandFacts_.get(i));
     }
+    if (!com.google.protobuf.GeneratedMessage.isStringEmpty(dealId_)) {
+      size += com.google.protobuf.GeneratedMessage.computeStringSize(16, dealId_);
+    }
+    if (assignmentStatus_ != com.toptomcruise.missy.v2.DraftAssignmentStatus.DRAFT_ASSIGNMENT_STATUS_UNSPECIFIED.getNumber()) {
+      size += com.google.protobuf.CodedOutputStream
+        .computeEnumSize(17, assignmentStatus_);
+    }
+    if (assignmentSource_ != com.toptomcruise.missy.v2.DraftAssignmentSource.DRAFT_ASSIGNMENT_SOURCE_UNSPECIFIED.getNumber()) {
+      size += com.google.protobuf.CodedOutputStream
+        .computeEnumSize(18, assignmentSource_);
+    }
+    if (!com.google.protobuf.GeneratedMessage.isStringEmpty(suggestedDealShortName_)) {
+      size += com.google.protobuf.GeneratedMessage.computeStringSize(19, suggestedDealShortName_);
+    }
+    if (!com.google.protobuf.GeneratedMessage.isStringEmpty(dealShortName_)) {
+      size += com.google.protobuf.GeneratedMessage.computeStringSize(20, dealShortName_);
+    }
     size += getUnknownFields().getSerializedSize();
     memoizedSize = size;
     return size;
@@ -763,6 +977,14 @@ private static final long serialVersionUID = 0L;
         .equals(other.getItemsList())) return false;
     if (!getBrandFactsList()
         .equals(other.getBrandFactsList())) return false;
+    if (!getDealId()
+        .equals(other.getDealId())) return false;
+    if (assignmentStatus_ != other.assignmentStatus_) return false;
+    if (assignmentSource_ != other.assignmentSource_) return false;
+    if (!getSuggestedDealShortName()
+        .equals(other.getSuggestedDealShortName())) return false;
+    if (!getDealShortName()
+        .equals(other.getDealShortName())) return false;
     if (!getUnknownFields().equals(other.getUnknownFields())) return false;
     return true;
   }
@@ -825,6 +1047,16 @@ private static final long serialVersionUID = 0L;
       hash = (37 * hash) + BRAND_FACTS_FIELD_NUMBER;
       hash = (53 * hash) + getBrandFactsList().hashCode();
     }
+    hash = (37 * hash) + DEAL_ID_FIELD_NUMBER;
+    hash = (53 * hash) + getDealId().hashCode();
+    hash = (37 * hash) + ASSIGNMENT_STATUS_FIELD_NUMBER;
+    hash = (53 * hash) + assignmentStatus_;
+    hash = (37 * hash) + ASSIGNMENT_SOURCE_FIELD_NUMBER;
+    hash = (53 * hash) + assignmentSource_;
+    hash = (37 * hash) + SUGGESTED_DEAL_SHORT_NAME_FIELD_NUMBER;
+    hash = (53 * hash) + getSuggestedDealShortName().hashCode();
+    hash = (37 * hash) + DEAL_SHORT_NAME_FIELD_NUMBER;
+    hash = (53 * hash) + getDealShortName().hashCode();
     hash = (29 * hash) + getUnknownFields().hashCode();
     memoizedHashCode = hash;
     return hash;
@@ -1038,6 +1270,11 @@ private static final long serialVersionUID = 0L;
         brandFactsBuilder_.clear();
       }
       bitField0_ = (bitField0_ & ~0x00004000);
+      dealId_ = "";
+      assignmentStatus_ = 0;
+      assignmentSource_ = 0;
+      suggestedDealShortName_ = "";
+      dealShortName_ = "";
       return this;
     }
 
@@ -1168,6 +1405,21 @@ private static final long serialVersionUID = 0L;
             ? transcript_
             : transcriptBuilder_.build();
         to_bitField0_ |= 0x00000008;
+      }
+      if (((from_bitField0_ & 0x00008000) != 0)) {
+        result.dealId_ = dealId_;
+      }
+      if (((from_bitField0_ & 0x00010000) != 0)) {
+        result.assignmentStatus_ = assignmentStatus_;
+      }
+      if (((from_bitField0_ & 0x00020000) != 0)) {
+        result.assignmentSource_ = assignmentSource_;
+      }
+      if (((from_bitField0_ & 0x00040000) != 0)) {
+        result.suggestedDealShortName_ = suggestedDealShortName_;
+      }
+      if (((from_bitField0_ & 0x00080000) != 0)) {
+        result.dealShortName_ = dealShortName_;
       }
       result.bitField0_ |= to_bitField0_;
     }
@@ -1373,6 +1625,27 @@ private static final long serialVersionUID = 0L;
           }
         }
       }
+      if (!other.getDealId().isEmpty()) {
+        dealId_ = other.dealId_;
+        bitField0_ |= 0x00008000;
+        onChanged();
+      }
+      if (other.assignmentStatus_ != 0) {
+        setAssignmentStatusValue(other.getAssignmentStatusValue());
+      }
+      if (other.assignmentSource_ != 0) {
+        setAssignmentSourceValue(other.getAssignmentSourceValue());
+      }
+      if (!other.getSuggestedDealShortName().isEmpty()) {
+        suggestedDealShortName_ = other.suggestedDealShortName_;
+        bitField0_ |= 0x00040000;
+        onChanged();
+      }
+      if (!other.getDealShortName().isEmpty()) {
+        dealShortName_ = other.dealShortName_;
+        bitField0_ |= 0x00080000;
+        onChanged();
+      }
       this.mergeUnknownFields(other.getUnknownFields());
       onChanged();
       return this;
@@ -1530,6 +1803,31 @@ private static final long serialVersionUID = 0L;
               }
               break;
             } // case 122
+            case 130: {
+              dealId_ = input.readStringRequireUtf8();
+              bitField0_ |= 0x00008000;
+              break;
+            } // case 130
+            case 136: {
+              assignmentStatus_ = input.readEnum();
+              bitField0_ |= 0x00010000;
+              break;
+            } // case 136
+            case 144: {
+              assignmentSource_ = input.readEnum();
+              bitField0_ |= 0x00020000;
+              break;
+            } // case 144
+            case 154: {
+              suggestedDealShortName_ = input.readStringRequireUtf8();
+              bitField0_ |= 0x00040000;
+              break;
+            } // case 154
+            case 162: {
+              dealShortName_ = input.readStringRequireUtf8();
+              bitField0_ |= 0x00080000;
+              break;
+            } // case 162
             default: {
               if (!super.parseUnknownField(input, extensionRegistry, tag)) {
                 done = true; // was an endgroup tag
@@ -3876,6 +4174,384 @@ private static final long serialVersionUID = 0L;
         brandFacts_ = null;
       }
       return brandFactsBuilder_;
+    }
+
+    private java.lang.Object dealId_ = "";
+    /**
+     * <pre>
+     * 這一場屬於哪個案子。未歸案時留空（第一次見的品牌，不硬猜）。
+     * </pre>
+     *
+     * <code>string deal_id = 16 [json_name = "dealId"];</code>
+     * @return The dealId.
+     */
+    public java.lang.String getDealId() {
+      java.lang.Object ref = dealId_;
+      if (!(ref instanceof java.lang.String)) {
+        com.google.protobuf.ByteString bs =
+            (com.google.protobuf.ByteString) ref;
+        java.lang.String s = bs.toStringUtf8();
+        dealId_ = s;
+        return s;
+      } else {
+        return (java.lang.String) ref;
+      }
+    }
+    /**
+     * <pre>
+     * 這一場屬於哪個案子。未歸案時留空（第一次見的品牌，不硬猜）。
+     * </pre>
+     *
+     * <code>string deal_id = 16 [json_name = "dealId"];</code>
+     * @return The bytes for dealId.
+     */
+    public com.google.protobuf.ByteString
+        getDealIdBytes() {
+      java.lang.Object ref = dealId_;
+      if (ref instanceof String) {
+        com.google.protobuf.ByteString b = 
+            com.google.protobuf.ByteString.copyFromUtf8(
+                (java.lang.String) ref);
+        dealId_ = b;
+        return b;
+      } else {
+        return (com.google.protobuf.ByteString) ref;
+      }
+    }
+    /**
+     * <pre>
+     * 這一場屬於哪個案子。未歸案時留空（第一次見的品牌，不硬猜）。
+     * </pre>
+     *
+     * <code>string deal_id = 16 [json_name = "dealId"];</code>
+     * @param value The dealId to set.
+     * @return This builder for chaining.
+     */
+    public Builder setDealId(
+        java.lang.String value) {
+      if (value == null) { throw new NullPointerException(); }
+      dealId_ = value;
+      bitField0_ |= 0x00008000;
+      onChanged();
+      return this;
+    }
+    /**
+     * <pre>
+     * 這一場屬於哪個案子。未歸案時留空（第一次見的品牌，不硬猜）。
+     * </pre>
+     *
+     * <code>string deal_id = 16 [json_name = "dealId"];</code>
+     * @return This builder for chaining.
+     */
+    public Builder clearDealId() {
+      dealId_ = getDefaultInstance().getDealId();
+      bitField0_ = (bitField0_ & ~0x00008000);
+      onChanged();
+      return this;
+    }
+    /**
+     * <pre>
+     * 這一場屬於哪個案子。未歸案時留空（第一次見的品牌，不硬猜）。
+     * </pre>
+     *
+     * <code>string deal_id = 16 [json_name = "dealId"];</code>
+     * @param value The bytes for dealId to set.
+     * @return This builder for chaining.
+     */
+    public Builder setDealIdBytes(
+        com.google.protobuf.ByteString value) {
+      if (value == null) { throw new NullPointerException(); }
+      checkByteStringIsUtf8(value);
+      dealId_ = value;
+      bitField0_ |= 0x00008000;
+      onChanged();
+      return this;
+    }
+
+    private int assignmentStatus_ = 0;
+    /**
+     * <code>.missy.v2.DraftAssignmentStatus assignment_status = 17 [json_name = "assignmentStatus"];</code>
+     * @return The enum numeric value on the wire for assignmentStatus.
+     */
+    @java.lang.Override public int getAssignmentStatusValue() {
+      return assignmentStatus_;
+    }
+    /**
+     * <code>.missy.v2.DraftAssignmentStatus assignment_status = 17 [json_name = "assignmentStatus"];</code>
+     * @param value The enum numeric value on the wire for assignmentStatus to set.
+     * @return This builder for chaining.
+     */
+    public Builder setAssignmentStatusValue(int value) {
+      assignmentStatus_ = value;
+      bitField0_ |= 0x00010000;
+      onChanged();
+      return this;
+    }
+    /**
+     * <code>.missy.v2.DraftAssignmentStatus assignment_status = 17 [json_name = "assignmentStatus"];</code>
+     * @return The assignmentStatus.
+     */
+    @java.lang.Override
+    public com.toptomcruise.missy.v2.DraftAssignmentStatus getAssignmentStatus() {
+      com.toptomcruise.missy.v2.DraftAssignmentStatus result = com.toptomcruise.missy.v2.DraftAssignmentStatus.forNumber(assignmentStatus_);
+      return result == null ? com.toptomcruise.missy.v2.DraftAssignmentStatus.UNRECOGNIZED : result;
+    }
+    /**
+     * <code>.missy.v2.DraftAssignmentStatus assignment_status = 17 [json_name = "assignmentStatus"];</code>
+     * @param value The assignmentStatus to set.
+     * @return This builder for chaining.
+     */
+    public Builder setAssignmentStatus(com.toptomcruise.missy.v2.DraftAssignmentStatus value) {
+      if (value == null) { throw new NullPointerException(); }
+      bitField0_ |= 0x00010000;
+      assignmentStatus_ = value.getNumber();
+      onChanged();
+      return this;
+    }
+    /**
+     * <code>.missy.v2.DraftAssignmentStatus assignment_status = 17 [json_name = "assignmentStatus"];</code>
+     * @return This builder for chaining.
+     */
+    public Builder clearAssignmentStatus() {
+      bitField0_ = (bitField0_ & ~0x00010000);
+      assignmentStatus_ = 0;
+      onChanged();
+      return this;
+    }
+
+    private int assignmentSource_ = 0;
+    /**
+     * <code>.missy.v2.DraftAssignmentSource assignment_source = 18 [json_name = "assignmentSource"];</code>
+     * @return The enum numeric value on the wire for assignmentSource.
+     */
+    @java.lang.Override public int getAssignmentSourceValue() {
+      return assignmentSource_;
+    }
+    /**
+     * <code>.missy.v2.DraftAssignmentSource assignment_source = 18 [json_name = "assignmentSource"];</code>
+     * @param value The enum numeric value on the wire for assignmentSource to set.
+     * @return This builder for chaining.
+     */
+    public Builder setAssignmentSourceValue(int value) {
+      assignmentSource_ = value;
+      bitField0_ |= 0x00020000;
+      onChanged();
+      return this;
+    }
+    /**
+     * <code>.missy.v2.DraftAssignmentSource assignment_source = 18 [json_name = "assignmentSource"];</code>
+     * @return The assignmentSource.
+     */
+    @java.lang.Override
+    public com.toptomcruise.missy.v2.DraftAssignmentSource getAssignmentSource() {
+      com.toptomcruise.missy.v2.DraftAssignmentSource result = com.toptomcruise.missy.v2.DraftAssignmentSource.forNumber(assignmentSource_);
+      return result == null ? com.toptomcruise.missy.v2.DraftAssignmentSource.UNRECOGNIZED : result;
+    }
+    /**
+     * <code>.missy.v2.DraftAssignmentSource assignment_source = 18 [json_name = "assignmentSource"];</code>
+     * @param value The assignmentSource to set.
+     * @return This builder for chaining.
+     */
+    public Builder setAssignmentSource(com.toptomcruise.missy.v2.DraftAssignmentSource value) {
+      if (value == null) { throw new NullPointerException(); }
+      bitField0_ |= 0x00020000;
+      assignmentSource_ = value.getNumber();
+      onChanged();
+      return this;
+    }
+    /**
+     * <code>.missy.v2.DraftAssignmentSource assignment_source = 18 [json_name = "assignmentSource"];</code>
+     * @return This builder for chaining.
+     */
+    public Builder clearAssignmentSource() {
+      bitField0_ = (bitField0_ & ~0x00020000);
+      assignmentSource_ = 0;
+      onChanged();
+      return this;
+    }
+
+    private java.lang.Object suggestedDealShortName_ = "";
+    /**
+     * <pre>
+     * 模型建議的新案短名稱（猜不出來時才有）；業務開新案可直接用或自己改。
+     * </pre>
+     *
+     * <code>string suggested_deal_short_name = 19 [json_name = "suggestedDealShortName"];</code>
+     * @return The suggestedDealShortName.
+     */
+    public java.lang.String getSuggestedDealShortName() {
+      java.lang.Object ref = suggestedDealShortName_;
+      if (!(ref instanceof java.lang.String)) {
+        com.google.protobuf.ByteString bs =
+            (com.google.protobuf.ByteString) ref;
+        java.lang.String s = bs.toStringUtf8();
+        suggestedDealShortName_ = s;
+        return s;
+      } else {
+        return (java.lang.String) ref;
+      }
+    }
+    /**
+     * <pre>
+     * 模型建議的新案短名稱（猜不出來時才有）；業務開新案可直接用或自己改。
+     * </pre>
+     *
+     * <code>string suggested_deal_short_name = 19 [json_name = "suggestedDealShortName"];</code>
+     * @return The bytes for suggestedDealShortName.
+     */
+    public com.google.protobuf.ByteString
+        getSuggestedDealShortNameBytes() {
+      java.lang.Object ref = suggestedDealShortName_;
+      if (ref instanceof String) {
+        com.google.protobuf.ByteString b = 
+            com.google.protobuf.ByteString.copyFromUtf8(
+                (java.lang.String) ref);
+        suggestedDealShortName_ = b;
+        return b;
+      } else {
+        return (com.google.protobuf.ByteString) ref;
+      }
+    }
+    /**
+     * <pre>
+     * 模型建議的新案短名稱（猜不出來時才有）；業務開新案可直接用或自己改。
+     * </pre>
+     *
+     * <code>string suggested_deal_short_name = 19 [json_name = "suggestedDealShortName"];</code>
+     * @param value The suggestedDealShortName to set.
+     * @return This builder for chaining.
+     */
+    public Builder setSuggestedDealShortName(
+        java.lang.String value) {
+      if (value == null) { throw new NullPointerException(); }
+      suggestedDealShortName_ = value;
+      bitField0_ |= 0x00040000;
+      onChanged();
+      return this;
+    }
+    /**
+     * <pre>
+     * 模型建議的新案短名稱（猜不出來時才有）；業務開新案可直接用或自己改。
+     * </pre>
+     *
+     * <code>string suggested_deal_short_name = 19 [json_name = "suggestedDealShortName"];</code>
+     * @return This builder for chaining.
+     */
+    public Builder clearSuggestedDealShortName() {
+      suggestedDealShortName_ = getDefaultInstance().getSuggestedDealShortName();
+      bitField0_ = (bitField0_ & ~0x00040000);
+      onChanged();
+      return this;
+    }
+    /**
+     * <pre>
+     * 模型建議的新案短名稱（猜不出來時才有）；業務開新案可直接用或自己改。
+     * </pre>
+     *
+     * <code>string suggested_deal_short_name = 19 [json_name = "suggestedDealShortName"];</code>
+     * @param value The bytes for suggestedDealShortName to set.
+     * @return This builder for chaining.
+     */
+    public Builder setSuggestedDealShortNameBytes(
+        com.google.protobuf.ByteString value) {
+      if (value == null) { throw new NullPointerException(); }
+      checkByteStringIsUtf8(value);
+      suggestedDealShortName_ = value;
+      bitField0_ |= 0x00040000;
+      onChanged();
+      return this;
+    }
+
+    private java.lang.Object dealShortName_ = "";
+    /**
+     * <pre>
+     * 歸到的那一案的短名稱，讓手機不必再查一次就能寫「已歸到 〇〇」；未歸案留空。
+     * </pre>
+     *
+     * <code>string deal_short_name = 20 [json_name = "dealShortName"];</code>
+     * @return The dealShortName.
+     */
+    public java.lang.String getDealShortName() {
+      java.lang.Object ref = dealShortName_;
+      if (!(ref instanceof java.lang.String)) {
+        com.google.protobuf.ByteString bs =
+            (com.google.protobuf.ByteString) ref;
+        java.lang.String s = bs.toStringUtf8();
+        dealShortName_ = s;
+        return s;
+      } else {
+        return (java.lang.String) ref;
+      }
+    }
+    /**
+     * <pre>
+     * 歸到的那一案的短名稱，讓手機不必再查一次就能寫「已歸到 〇〇」；未歸案留空。
+     * </pre>
+     *
+     * <code>string deal_short_name = 20 [json_name = "dealShortName"];</code>
+     * @return The bytes for dealShortName.
+     */
+    public com.google.protobuf.ByteString
+        getDealShortNameBytes() {
+      java.lang.Object ref = dealShortName_;
+      if (ref instanceof String) {
+        com.google.protobuf.ByteString b = 
+            com.google.protobuf.ByteString.copyFromUtf8(
+                (java.lang.String) ref);
+        dealShortName_ = b;
+        return b;
+      } else {
+        return (com.google.protobuf.ByteString) ref;
+      }
+    }
+    /**
+     * <pre>
+     * 歸到的那一案的短名稱，讓手機不必再查一次就能寫「已歸到 〇〇」；未歸案留空。
+     * </pre>
+     *
+     * <code>string deal_short_name = 20 [json_name = "dealShortName"];</code>
+     * @param value The dealShortName to set.
+     * @return This builder for chaining.
+     */
+    public Builder setDealShortName(
+        java.lang.String value) {
+      if (value == null) { throw new NullPointerException(); }
+      dealShortName_ = value;
+      bitField0_ |= 0x00080000;
+      onChanged();
+      return this;
+    }
+    /**
+     * <pre>
+     * 歸到的那一案的短名稱，讓手機不必再查一次就能寫「已歸到 〇〇」；未歸案留空。
+     * </pre>
+     *
+     * <code>string deal_short_name = 20 [json_name = "dealShortName"];</code>
+     * @return This builder for chaining.
+     */
+    public Builder clearDealShortName() {
+      dealShortName_ = getDefaultInstance().getDealShortName();
+      bitField0_ = (bitField0_ & ~0x00080000);
+      onChanged();
+      return this;
+    }
+    /**
+     * <pre>
+     * 歸到的那一案的短名稱，讓手機不必再查一次就能寫「已歸到 〇〇」；未歸案留空。
+     * </pre>
+     *
+     * <code>string deal_short_name = 20 [json_name = "dealShortName"];</code>
+     * @param value The bytes for dealShortName to set.
+     * @return This builder for chaining.
+     */
+    public Builder setDealShortNameBytes(
+        com.google.protobuf.ByteString value) {
+      if (value == null) { throw new NullPointerException(); }
+      checkByteStringIsUtf8(value);
+      dealShortName_ = value;
+      bitField0_ |= 0x00080000;
+      onChanged();
+      return this;
     }
 
     // @@protoc_insertion_point(builder_scope:missy.v2.Draft)

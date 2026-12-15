@@ -298,4 +298,86 @@ public interface DraftOrBuilder extends
    */
   com.toptomcruise.missy.v2.BrandFactOrBuilder getBrandFactsOrBuilder(
       int index);
+
+  /**
+   * <pre>
+   * 這一場屬於哪個案子。未歸案時留空（第一次見的品牌，不硬猜）。
+   * </pre>
+   *
+   * <code>string deal_id = 16 [json_name = "dealId"];</code>
+   * @return The dealId.
+   */
+  java.lang.String getDealId();
+  /**
+   * <pre>
+   * 這一場屬於哪個案子。未歸案時留空（第一次見的品牌，不硬猜）。
+   * </pre>
+   *
+   * <code>string deal_id = 16 [json_name = "dealId"];</code>
+   * @return The bytes for dealId.
+   */
+  com.google.protobuf.ByteString
+      getDealIdBytes();
+
+  /**
+   * <code>.missy.v2.DraftAssignmentStatus assignment_status = 17 [json_name = "assignmentStatus"];</code>
+   * @return The enum numeric value on the wire for assignmentStatus.
+   */
+  int getAssignmentStatusValue();
+  /**
+   * <code>.missy.v2.DraftAssignmentStatus assignment_status = 17 [json_name = "assignmentStatus"];</code>
+   * @return The assignmentStatus.
+   */
+  com.toptomcruise.missy.v2.DraftAssignmentStatus getAssignmentStatus();
+
+  /**
+   * <code>.missy.v2.DraftAssignmentSource assignment_source = 18 [json_name = "assignmentSource"];</code>
+   * @return The enum numeric value on the wire for assignmentSource.
+   */
+  int getAssignmentSourceValue();
+  /**
+   * <code>.missy.v2.DraftAssignmentSource assignment_source = 18 [json_name = "assignmentSource"];</code>
+   * @return The assignmentSource.
+   */
+  com.toptomcruise.missy.v2.DraftAssignmentSource getAssignmentSource();
+
+  /**
+   * <pre>
+   * 模型建議的新案短名稱（猜不出來時才有）；業務開新案可直接用或自己改。
+   * </pre>
+   *
+   * <code>string suggested_deal_short_name = 19 [json_name = "suggestedDealShortName"];</code>
+   * @return The suggestedDealShortName.
+   */
+  java.lang.String getSuggestedDealShortName();
+  /**
+   * <pre>
+   * 模型建議的新案短名稱（猜不出來時才有）；業務開新案可直接用或自己改。
+   * </pre>
+   *
+   * <code>string suggested_deal_short_name = 19 [json_name = "suggestedDealShortName"];</code>
+   * @return The bytes for suggestedDealShortName.
+   */
+  com.google.protobuf.ByteString
+      getSuggestedDealShortNameBytes();
+
+  /**
+   * <pre>
+   * 歸到的那一案的短名稱，讓手機不必再查一次就能寫「已歸到 〇〇」；未歸案留空。
+   * </pre>
+   *
+   * <code>string deal_short_name = 20 [json_name = "dealShortName"];</code>
+   * @return The dealShortName.
+   */
+  java.lang.String getDealShortName();
+  /**
+   * <pre>
+   * 歸到的那一案的短名稱，讓手機不必再查一次就能寫「已歸到 〇〇」；未歸案留空。
+   * </pre>
+   *
+   * <code>string deal_short_name = 20 [json_name = "dealShortName"];</code>
+   * @return The bytes for dealShortName.
+   */
+  com.google.protobuf.ByteString
+      getDealShortNameBytes();
 }

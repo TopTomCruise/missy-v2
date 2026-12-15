@@ -147,6 +147,31 @@ public object BrandFactKt {
 
     public val BrandFactKt.Dsl.createdAtOrNull: com.google.protobuf.Timestamp?
       get() = _builder.createdAtOrNull
+
+    /**
+     * ```
+     * 這筆事實屬於哪個案子；改選時跟著草稿一起搬。未歸案的草稿留空。
+     * ```
+     *
+     * `string deal_id = 7 [json_name = "dealId"];`
+     */
+    public var dealId: kotlin.String
+      @kotlin.jvm.JvmName("getDealId")
+        get() = _builder.dealId
+      @kotlin.jvm.JvmName("setDealId")
+        set(value) {
+        _builder.dealId = value
+      }
+    /**
+     * ```
+     * 這筆事實屬於哪個案子；改選時跟著草稿一起搬。未歸案的草稿留空。
+     * ```
+     *
+     * `string deal_id = 7 [json_name = "dealId"];`
+     */
+    public fun clearDealId() {
+      _builder.clearDealId()
+    }
   }
 }
 @kotlin.jvm.JvmSynthetic
