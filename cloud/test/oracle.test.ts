@@ -176,7 +176,9 @@ async function cloudProjection(
 }
 
 describe("Property oracle：隨機操作序列", () => {
-  it("模型與雲端在冪等、版本衝突、人改優先上完全一致", async () => {
+  // 這條隨機序列自己就要 20 秒上下；整套測試一起跑時會跟其他檔案搶 CPU，
+  // 原本 60 秒的預設上限在慢機器上會誤紅。放寬上限，不減序列（少跑就不算守到）。
+  it("模型與雲端在冪等、版本衝突、人改優先上完全一致", { timeout: 180_000 }, async () => {
     await fc.assert(
       fc.asyncProperty(fc.array(opArb, { minLength: 2, maxLength: 7 }), async (ops) => {
         const workspace = uniqueWorkspace("ws_oracle");
