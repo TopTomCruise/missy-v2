@@ -320,6 +320,7 @@ class DueEditBehaviorTest {
         presenter.submitDue()
         sender.flush()
         awaitEdit(DueEditPhase.Done)
+        awaitCondition { presenter.ui.value.due?.dueDateIso == "2026-12-21" }
 
         assertEquals("2026-12-21", presenter.ui.value.due?.dueDateIso)
         assertEquals(
@@ -398,6 +399,7 @@ class DueEditBehaviorTest {
         composeIdle()
         sender.flush()
         awaitEdit(DueEditPhase.Done)
+        awaitCondition { presenter.ui.value.due?.dueDateIso == "2026-12-24" }
 
         assertEquals("2026-12-24", presenter.ui.value.due?.dueDateIso)
         assertEquals("送出的是原本那句", "下週三", replyTextOf(cloud.attempts.last()))
@@ -434,6 +436,7 @@ class DueEditBehaviorTest {
         composeIdle()
         sender.flush()
         awaitEdit(DueEditPhase.Done)
+        awaitCondition { presenter.ui.value.due?.dueDateIso == "2026-12-21" }
         assertEquals("2026-12-21", presenter.ui.value.due?.dueDateIso)
     }
 
@@ -499,7 +502,9 @@ class DueEditBehaviorTest {
         sender.flush()
         // 在同一畫面等：重送回同一版，卡片回到一般顯示，不能標成「已改好」把別台的 2026-12-20 說成 Missy 讀成。
         awaitCondition {
-            vault.mutationsForEntity(todoId).isEmpty() && presenter.ui.value.dueEdit == null
+            vault.mutationsForEntity(todoId).isEmpty() &&
+                presenter.ui.value.dueEdit == null &&
+                presenter.ui.value.due?.dueDateIso == "2026-12-20"
         }
         composeIdle()
         assertNull("版號沒有前進，就不是這次改期限改成的那一版", presenter.ui.value.dueEdit)
@@ -513,6 +518,7 @@ class DueEditBehaviorTest {
         submit("明天")
         sender.flush()
         awaitEdit(DueEditPhase.Done)
+        awaitCondition { presenter.ui.value.due?.dueDateIso == "2026-12-15" }
         assertEquals("2026-12-15", presenter.ui.value.due?.dueDateIso)
 
         cloud.todoDueDate = "2026-12-30"
@@ -569,7 +575,9 @@ class DueEditBehaviorTest {
 
         presenter.closeDueEdit()
 
-        awaitCondition { presenter.ui.value.dueEdit == null }
+        awaitCondition {
+            presenter.ui.value.dueEdit == null && presenter.ui.value.due?.dueDateIso == "2026-12-14"
+        }
         assertEquals("2026-12-14", presenter.ui.value.due?.dueDateIso)
         assertTrue(vault.mutations().isEmpty())
         assertTrue("原本那天的提醒照樣響", presenter.ui.value.due?.remindAgain == true)
