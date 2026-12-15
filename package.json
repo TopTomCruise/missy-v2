@@ -1,6 +1,7 @@
 {
   "name": "missy-v2",
   "private": true,
+  "license": "AGPL-3.0-only",
   "type": "module",
   "description": "npm workspace root：讓 contract/gen 與 cloud 共用同一份 @bufbuild/protobuf（否則型別會是兩份不相容的副本）",
   "workspaces": ["cloud"],
