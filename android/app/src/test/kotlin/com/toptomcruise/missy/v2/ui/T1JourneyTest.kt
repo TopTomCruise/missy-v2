@@ -2478,8 +2478,9 @@ class T1JourneyTest {
 
         // 沒網路：放棄被拒絕的這次，再改一次但先斷網。
         presenterState.value.closeDueEdit()
-        compose.waitUntil(5_000) {
-            compose.onAllNodes(hasTestTag("due-edit")).fetchSemanticsNodes().isEmpty()
+        compose.waitUntil(10_000) {
+            compose.onAllNodes(hasTestTag("due-edit")).fetchSemanticsNodes().isEmpty() &&
+                presenterState.value.ui.value.due?.sync?.state == MutationSyncStateUi.SYNCED
         }
         journey.network.setOnline(false)
         compose.waitUntil(5_000) { !presenterState.value.ui.value.sync.online }
