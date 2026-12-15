@@ -150,6 +150,9 @@ const ROUTE_PATH: Record<RouteName, string> = {
   deal_get: "/v1/deals/:dealId",
   deal_rename: "/v1/deals/:dealId/renames",
   draft_assign: "/v1/drafts/:draftId/assignments",
+  brand_list: "/v1/brands",
+  brand_rename: "/v1/brands/:brandId/renames",
+  draft_brand_assign: "/v1/drafts/:draftId/brand-assignments",
   letter_edit: "/v1/letters/:letterId/edits",
   letter_attachment_edit: "/v1/letters/:letterId/attachments",
   letter_rewrite: "/v1/letters/:letterId/rewrite",
@@ -695,9 +698,10 @@ export function createApp(overrides: Partial<AppDeps> = {}): Hono<AppEnv> {
       throw ApiError.badRequest("草稿請求格式不正確");
     }
     // 品牌可以還沒指定（例如沒有行事曆也沒有品牌清單）：空字串算未指定，
-    // 用錄音派生的穩定品牌鍵；每場錄音各自一個，重試得到同一個值。
-    const brandId = request.brandId === "" ? brandIdFor(recordingId) : BrandId.parse(request.brandId);
-    if (!brandId) throw ApiError.badRequest("brandId 格式不正確");
+    // 由模型從這個帳號的既有品牌挑一個或提案；未歸時用錄音派生的穩定鍵（每場各自一個，重試同一個值）。
+    const requestedBrandId = request.brandId === "" ? null : BrandId.parse(request.brandId);
+    if (request.brandId !== "" && requestedBrandId === null) throw ApiError.badRequest("brandId 格式不正確");
+    const fallbackBrandId = brandIdFor(recordingId);
     if (request.transcript.length === 0 || request.transcript.every((segment) => segment.text.trim().length === 0)) {
       throw ApiError.badRequest("缺少逐字稿");
     }
@@ -730,19 +734,22 @@ export function createApp(overrides: Partial<AppDeps> = {}): Hono<AppEnv> {
     if (existing !== null) return jsonResponse(JSON.parse(existing), 200);
 
     const providers = providersFor(c.env);
-    // 模型只能從這個品牌現有的案子裡挑一個；候選清單由 DO 給，別的品牌的案子不會進來。
-    const deals = await stub.dealCandidates(ctx, brandId);
+    // 品牌清單是這個帳號的全部品牌；案子清單在已指定品牌時只給那個品牌，
+    // 未指定時附上品牌 id 讓模型先挑品牌再挑該品牌的案子（寫入前再由 DO 驗）。
+    const brands = await stub.brandCandidates(ctx);
+    const deals = await stub.dealCandidates(ctx, requestedBrandId);
     const meeting = { startedAt, timezone: request.timezone };
-    // 配額預留要和實際送出的 prompt 同一份（含案子清單），不然會少扣。
-    const reservedTokens = estimateDraftTokens(lines, meeting, deals);
+    // 配額預留要和實際送出的 prompt 同一份（含品牌與案子清單），不然會少扣。
+    const reservedTokens = estimateDraftTokens(lines, meeting, deals, brands);
     const reservedDay = await spendQuota(c, { audioMs: 0, tokens: reservedTokens });
 
     const drafted = await providers.llm.draft({
       workspaceId: ctx.workspaceId,
-      brandId,
+      brandId: requestedBrandId ?? fallbackBrandId,
       transcript: Ephemeral.seal(lines),
       startedAt,
       timezone: request.timezone,
+      brands,
       deals,
     });
     await settleTokenQuota(c, reservedDay, reservedTokens, drafted.ok ? (drafted.usage?.totalTokens ?? null) : null);
@@ -750,7 +757,8 @@ export function createApp(overrides: Partial<AppDeps> = {}): Hono<AppEnv> {
 
     const result = await stub.createDraft(ctx, {
       recordingId,
-      brandId,
+      requestedBrandId,
+      fallbackBrandId,
       deviceId: ctx.deviceId,
       plan: drafted.value,
       durationMs,
@@ -765,6 +773,29 @@ export function createApp(overrides: Partial<AppDeps> = {}): Hono<AppEnv> {
     c.set("route", "draft_get");
     const draft = await durableObject(c).getDraft(workspace(c), c.req.param("draftId"));
     return jsonResponse(JSON.parse(draft), 200);
+  });
+
+  // ---------------------------------------------------------------- 品牌
+
+  app.get("/v1/brands", async (c) => {
+    c.set("route", "brand_list");
+    const brands = await durableObject(c).listBrands(workspace(c));
+    return jsonResponse(JSON.parse(brands), 200);
+  });
+
+  app.post("/v1/brands/:brandId/renames", async (c) => {
+    c.set("route", "brand_rename");
+    const raw = await bodyText(c);
+    const result = await durableObject(c).renameBrand(workspace(c), c.req.param("brandId"), raw);
+    return jsonResponse(JSON.parse(result), 200);
+  });
+
+  /** 草稿改選品牌：確認、改選、建新品牌都是同一個指令；失敗（含版本被別人推進）就全部不動。 */
+  app.post("/v1/drafts/:draftId/brand-assignments", async (c) => {
+    c.set("route", "draft_brand_assign");
+    const raw = await bodyText(c);
+    const result = await durableObject(c).assignDraftBrand(workspace(c), c.req.param("draftId"), raw);
+    return jsonResponse(JSON.parse(result), 200);
   });
 
   // ---------------------------------------------------------------- 案子

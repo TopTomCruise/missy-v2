@@ -16,12 +16,16 @@ import {
   BRAND_OTHER,
   BRAND_QINGHE,
   call,
+  createDeal,
   createDraft,
   letterOfChannel,
   makeApp,
   pendingByKey,
   tokenFor,
   uniqueWorkspace,
+  type BrandAssignmentResultJson,
+  type BrandListJson,
+  type BrandMutationResultJson,
   type DealSnapshotJson,
   type DraftJson,
   type ReceiptJson,
@@ -525,5 +529,146 @@ describe("contract/vectors 在雲端重放", () => {
     const backTo = await call<DealSnapshotJson>(app, "GET", `/v1/deals/${toId}`, { token });
     expect(backTo.body.todos ?? []).toEqual([]);
     expect(backTo.body.facts ?? []).toEqual([]);
+  });
+
+  it("brand-identity：改選品牌把整場搬到新品牌、案子退回未歸，反向動作帶回原本那一案，落後版本拿 CONFLICT", async () => {
+    const data = vector("brand-identity.json");
+    const expectation = data["expect"] as Record<string, string | boolean>;
+    const workspace = uniqueWorkspace();
+    const token = await tokenFor(workspace);
+    const assignTemplate = data["assign"] as Record<string, unknown>;
+
+    /** 用向量的 assign 腳本建品牌；只有 id、mutation 與名稱換成這次的。 */
+    const makeBrand = async (recordingId: string, displayName: string, clientMutationId: string): Promise<string> => {
+      const setup = makeApp();
+      const holder = await createDraft(setup, token, recordingId, "");
+      const payload = {
+        ...assignTemplate,
+        mutation: {
+          ...(assignTemplate["mutation"] as Record<string, unknown>),
+          workspace_id: workspace,
+          client_mutation_id: clientMutationId,
+          entity_id: holder.draftId,
+        },
+        display_name: displayName,
+      };
+      const created = await call<BrandAssignmentResultJson>(setup, "POST", `/v1/drafts/${holder.draftId}/brand-assignments`, {
+        token,
+        json: payload,
+      });
+      expect(created.body.receipt.status).toBe(expectation["assign_status"]);
+      return created.body.brand.brandId;
+    };
+
+    const fromBrand = await makeBrand("rec_vector_brand_from", "未命名品牌", "cm_vector_brand_from");
+    const fromDeal = await createDeal(makeApp(), token, workspace, "cm_vector_brand_deal", "五店擴點", fromBrand);
+
+    // 這一場原本在 fromBrand、已歸到 fromDeal，還補了一筆事實（改選時要跟著搬）。
+    const app = makeApp({ providers: createFakeProviders({ llm: { plan: { ...FIXED_DRAFT_PLAN, dealId: fromDeal.dealId } } }) });
+    const draft = await createDraft(app, token, "rec_vector_brand_move", fromBrand);
+    expect(draft.dealId).toBe(fromDeal.dealId);
+    const pending = pendingByKey(draft, "budget_owner");
+    await call(app, "POST", `/v1/pending/${pending.pendingId}/answers`, {
+      token,
+      json: {
+        mutation: {
+          workspace_id: workspace,
+          client_mutation_id: "cm_vector_brand_fact",
+          entity_id: pending.pendingId,
+          base_revision: pending.revision,
+        },
+        pending_id: pending.pendingId,
+        kind: "PENDING_ANSWER_KIND_TEXT",
+        text: "預算由營運長核准",
+      },
+    });
+
+    type BrandDraft = DraftJson & {
+      dealId?: string;
+      brandId?: string;
+      brandDisplayName?: string;
+      brandAssignmentStatus?: string;
+      suggestedBrandName?: string;
+      brandFacts: { brandId: string }[];
+    };
+
+    // 改選到新品牌：草稿、待辦、事實一起移過去，案子退回未歸。
+    const moved = await call<BrandAssignmentResultJson>(app, "POST", `/v1/drafts/${draft.draftId}/brand-assignments`, {
+      token,
+      json: withLocalEntity(assignTemplate, workspace, draft.draftId),
+    });
+    expect(moved.body.receipt.status).toBe(expectation["assign_status"]);
+    expect(moved.body.receipt.revision).toBe(expectation["assign_revision"]);
+    expect(moved.body.previousBrandId).toBe(fromBrand);
+    expect(moved.body.previousDealId).toBe(fromDeal.dealId);
+    expect(moved.body.brand.displayName).toBe("山霧設計");
+    const movedDraft = (await call<BrandDraft>(app, "GET", `/v1/drafts/${draft.draftId}`, { token })).body;
+    expect(movedDraft.dealId ?? "").toBe("");
+    expect(expectation["deal_reset_on_brand_change"]).toBe(true);
+    expect(movedDraft.brandAssignmentStatus).toBe(expectation["brand_assignment_status_after_assign"]);
+    expect(movedDraft.brandFacts.map((fact) => fact.brandId)).toEqual([moved.body.brand.brandId]);
+    expect(expectation["items_move_together"]).toBe(true);
+    const emptied = await call<DealSnapshotJson>(app, "GET", `/v1/deals/${fromDeal.dealId}`, { token });
+    expect(emptied.body.draftIds ?? []).toEqual([]);
+    expect(emptied.body.todos ?? []).toEqual([]);
+    expect(emptied.body.facts ?? []).toEqual([]);
+
+    // 另一台手機還拿著版本 1：CONFLICT，資料留在先改成功的新品牌。
+    const stale = data["stale"] as Record<string, unknown>;
+    const late = await call<BrandAssignmentResultJson>(app, "POST", `/v1/drafts/${draft.draftId}/brand-assignments`, {
+      token,
+      json: { ...withLocalEntity(stale, workspace, draft.draftId), brand_id: fromBrand },
+    });
+    expect(late.body.receipt.status).toBe(expectation["stale_status"]);
+    expect(late.body.receipt.revision).toBe(expectation["stale_revision"]);
+    expect(late.body.receipt.conflicts[0]?.field).toBe(expectation["stale_field"]);
+
+    // 4 秒內按復原：反向的品牌改選把品牌、原本那一案與整場資料一起帶回來。
+    const undo = data["undo"] as Record<string, unknown>;
+    const restored = await call<BrandAssignmentResultJson>(app, "POST", `/v1/drafts/${draft.draftId}/brand-assignments`, {
+      token,
+      json: { ...withLocalEntity(undo, workspace, draft.draftId), brand_id: fromBrand, restore_deal_id: fromDeal.dealId },
+    });
+    expect(restored.body.receipt.status).toBe(expectation["undo_status"]);
+    expect(restored.body.receipt.revision).toBe(expectation["undo_revision"]);
+    const back = (await call<BrandDraft>(app, "GET", `/v1/drafts/${draft.draftId}`, { token })).body;
+    expect(back.brandId).toBe(fromBrand);
+    expect(back.dealId).toBe(fromDeal.dealId);
+    expect(back.brandFacts.map((fact) => fact.brandId)).toEqual([fromBrand]);
+    const restoredDeal = await call<DealSnapshotJson>(app, "GET", `/v1/deals/${fromDeal.dealId}`, { token });
+    expect(restoredDeal.body.draftIds).toEqual([draft.draftId]);
+    expect(restoredDeal.body.todos.length).toBe(draft.todos.length);
+
+    // 改名：品牌、案子與草稿下一次讀就是新名字。
+    const rename = data["rename"] as Record<string, unknown>;
+    const renamed = await call<BrandMutationResultJson>(app, "POST", `/v1/brands/${fromBrand}/renames`, {
+      token,
+      json: withLocalEntity(rename, workspace, fromBrand),
+    });
+    expect(renamed.body.receipt.status).toBe("RECEIPT_STATUS_APPLIED");
+    expect(renamed.body.brand.displayName).toBe("晴禾選品");
+    const dealRead = await call<DealSnapshotJson>(app, "GET", `/v1/deals/${fromDeal.dealId}`, { token });
+    expect(dealRead.body.deal.brandDisplayName).toBe("晴禾選品");
+    expect((await call<BrandDraft>(app, "GET", `/v1/drafts/${draft.draftId}`, { token })).body.brandDisplayName).toBe("晴禾選品");
+
+    // 模型說的新品牌和既有品牌同名：不自動合併，照常列成系統猜的新品牌。
+    const sameNameApp = makeApp({
+      providers: createFakeProviders({ llm: { plan: { ...FIXED_DRAFT_PLAN, suggestedBrandName: "晴禾選品" } } }),
+    });
+    const sameName = (await createDraft(sameNameApp, token, "rec_vector_brand_same_name", "")) as BrandDraft;
+    expect(sameName.brandAssignmentStatus).toBe("DRAFT_ASSIGNMENT_STATUS_SUGGESTED");
+    expect(sameName.suggestedBrandName).toBe("晴禾選品");
+    expect(sameName.brandId).not.toBe(fromBrand);
+    expect(expectation["same_name_not_merged"]).toBe(true);
+    const brandsAfterSameName = await call<BrandListJson>(sameNameApp, "GET", "/v1/brands", { token });
+    expect(brandsAfterSameName.body.brands.filter((brand) => brand.displayName === "晴禾選品")).toHaveLength(1);
+
+    // 模型挑了不存在的品牌 id：當成未歸，不寫入。
+    const ghostApp = makeApp({ providers: createFakeProviders({ llm: { plan: { ...FIXED_DRAFT_PLAN, brandId: "brand_ghost" } } }) });
+    const ghost = await createDraft(ghostApp, token, "rec_vector_brand_ghost", "");
+    expect(ghost.brandAssignmentStatus).toBe("DRAFT_ASSIGNMENT_STATUS_UNASSIGNED");
+    expect(expectation["unknown_brand_is_unassigned"]).toBe(true);
+    const finalBrands = await call<BrandListJson>(ghostApp, "GET", "/v1/brands", { token });
+    expect(finalBrands.body.brands.map((brand) => brand.brandId)).not.toContain("brand_ghost");
   });
 });

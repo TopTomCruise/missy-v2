@@ -150,6 +150,12 @@ export interface DraftJson {
   assignmentStatus?: string;
   assignmentSource?: string;
   suggestedDealShortName?: string;
+  /** 品牌（#83）：未歸或只有名稱建議時，顯示名稱缺欄位。 */
+  brandId?: string;
+  brandDisplayName?: string;
+  brandAssignmentStatus?: string;
+  brandAssignmentSource?: string;
+  suggestedBrandName?: string;
 }
 
 export interface PendingJson {
@@ -215,6 +221,8 @@ export interface DealJson {
   revision: string;
   createdAt?: string;
   updatedAt?: string;
+  /** 品牌顯示名稱（#83）；品牌還沒有資料時缺欄位。 */
+  brandDisplayName?: string;
 }
 
 export interface DealListJson {
@@ -234,6 +242,31 @@ export interface DealSnapshotJson {
 export interface DealMutationResultJson {
   receipt: ReceiptJson;
   deal: DealJson;
+}
+
+export interface BrandJson {
+  brandId: string;
+  displayName: string;
+  revision: string;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
+export interface BrandListJson {
+  workspaceId: string;
+  brands: BrandJson[];
+}
+
+export interface BrandMutationResultJson {
+  receipt: ReceiptJson;
+  brand: BrandJson;
+}
+
+export interface BrandAssignmentResultJson {
+  receipt: ReceiptJson;
+  brand: BrandJson;
+  previousBrandId?: string;
+  previousDealId?: string;
 }
 
 export interface ReceiptJson {

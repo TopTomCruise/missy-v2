@@ -6,6 +6,16 @@ import { TimestampSchema, timestampFromDate } from "@bufbuild/protobuf/wkt";
 import { DraftItemKind, DraftSchema, DraftState } from "../../contract/gen/ts/missy/v2/draft_pb.js";
 import { GmailConnectionState } from "../../contract/gen/ts/missy/v2/gmail_pb.js";
 import {
+  AssignDraftBrandSchema,
+  BrandAssignmentResultSchema,
+  BrandAssignmentTarget,
+  BrandListSchema,
+  BrandMutationResultSchema,
+  BrandSchema,
+  RenameBrandSchema,
+  type Brand,
+} from "../../contract/gen/ts/missy/v2/brand_pb.js";
+import {
   CreateDealSchema,
   DealListSchema,
   DealMutationResultSchema,
@@ -74,6 +84,16 @@ import {
 } from "../../contract/gen/ts/missy/v2/todo_pb.js";
 
 import type { PreSessionContext, WorkspaceContext } from "./auth";
+import {
+  MAX_BRAND_DISPLAY_NAME_CHARS,
+  UNNAMED_BRAND_DISPLAY_NAME,
+  normalizeBrandDisplayName,
+  resolveBrandAssignment,
+  resolveModelBrandGuess,
+  type BrandAssignmentProblem,
+  type BrandRef,
+  type BrandSelection,
+} from "./brands";
 import type { Env } from "./env";
 import { ApiError } from "./errors";
 import type { GmailConnectionRecord } from "./gmail";
@@ -102,6 +122,7 @@ import {
   isSafeIdPart,
   letterIdFor,
   mintDealId,
+  mintId,
   mintSuggestionId,
   mintTraceId,
   pendingIdFor,
@@ -111,7 +132,7 @@ import {
 } from "./ids";
 import { logUpstreamCleanupStuck } from "./log";
 import { migrate, type SqlExecutor } from "./migrations";
-import { MAX_SOURCE_EXCERPT_CHARS, type DraftPlan, type PlanAttachment, type PlanDeal, type PlanRecipient, type PlanSourceRef } from "./providers/llm";
+import { MAX_SOURCE_EXCERPT_CHARS, type DraftPlan, type PlanAttachment, type PlanBrand, type PlanDeal, type PlanRecipient, type PlanSourceRef } from "./providers/llm";
 import {
   createSonioxCleanupClient,
   type CleanupResource,
@@ -129,6 +150,27 @@ interface DealRow {
   revision: number;
   createdAt: string;
   updatedAt: string;
+}
+
+interface BrandRow {
+  brandId: BrandId;
+  displayName: string;
+  revision: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+/** 品牌顯示名稱不合法就 400；是哪一種問題由 brands.ts 的純函式決定，這裡只轉成 HTTP 錯誤。 */
+const BRAND_NAME_REASON: Record<Exclude<BrandAssignmentProblem, "unknown_brand">, string> = {
+  empty: "品牌名稱不可空白",
+  too_long: `品牌名稱最多 ${MAX_BRAND_DISPLAY_NAME_CHARS} 字`,
+  control_chars: "品牌名稱不可含換行或其他控制字元",
+};
+
+function brandDisplayName(raw: string): string {
+  const name = normalizeBrandDisplayName(raw);
+  if (!name.ok) throw ApiError.badRequest(BRAND_NAME_REASON[name.problem]);
+  return name.value;
 }
 
 /** 短名稱不合法就 400；是哪一種問題由 deals.ts 的純函式決定，這裡只轉成 HTTP 錯誤。 */
@@ -255,7 +297,10 @@ export interface SegmentIngest {
 
 export interface DraftIngest {
   readonly recordingId: RecordingId;
-  readonly brandId: BrandId;
+  /** 手機已經知道的品牌；null＝讓模型從這個帳號的既有品牌挑一個或提案。 */
+  readonly requestedBrandId: BrandId | null;
+  /** 未指定品牌時的穩定鍵（每場錄音各自一個）；也是「系統猜的新品牌」暫放的鍵。 */
+  readonly fallbackBrandId: BrandId;
   readonly deviceId: string;
   readonly plan: DraftPlan;
   readonly durationMs: number;
@@ -329,10 +374,21 @@ type ReceiptOperation =
   | "letter_attachment_edit"
   | "deal_create"
   | "deal_rename"
-  | "draft_assign";
+  | "draft_assign"
+  | "brand_rename"
+  | "draft_brand_assign";
 
-/** 案子相關的回執是 v7 才有的；v7 之前寫的舊回執（沒有操作名）不可能是這幾個。 */
-const DEAL_RECEIPT_OPERATIONS: ReadonlySet<ReceiptOperation> = new Set(["deal_create", "deal_rename", "draft_assign"]);
+/**
+ * v7 之後才有的操作（案子、品牌）：更早寫的舊回執沒有操作名（NULL），
+ * 它們只可能是純回執，遇到這幾個操作一定是不符。
+ */
+const LATER_RECEIPT_OPERATIONS: ReadonlySet<ReceiptOperation> = new Set([
+  "deal_create",
+  "deal_rename",
+  "draft_assign",
+  "brand_rename",
+  "draft_brand_assign",
+]);
 
 /** 回執內文裡的實體 id：純回執在頂層，DealMutationResult 包在 receipt 裡。 */
 function receiptEntityId(receiptJson: string): string | null {
@@ -763,9 +819,11 @@ export class WorkspaceDO extends DurableObject<Env> {
       return { created: false, draftJson: this.draftJson(DraftId.trust(text(existing, "draft_id"))) };
     }
 
+    // 品牌先確定（手機指定，或模型從這個帳號的既有品牌挑／提案），案子才在這個品牌裡猜。
+    const brand = this.resolveDraftBrand(input);
     const suppressed = new Set(
       this.sql()
-        .exec("SELECT question_key FROM suppression WHERE brand_id = ?", input.brandId)
+        .exec("SELECT question_key FROM suppression WHERE brand_id = ?", brand.brandId)
         .toArray()
         .map((row) => text(row, "question_key")),
     );
@@ -775,8 +833,9 @@ export class WorkspaceDO extends DurableObject<Env> {
     const pendingRef = (key: string | undefined): string | null =>
       key !== undefined && pendingIds.has(key) ? (pendingIds.get(key) as string) : null;
 
-    // 模型猜的案子：只接受這個品牌現有的案子。猜不出來或猜錯都停在「未歸案」，不硬掛。
-    const guess = resolveModelGuess(this.brandDealRefs(input.brandId), input.plan.dealId);
+    // 模型猜的案子：只接受「品牌確定後」這個品牌現有的案子。猜不出來或猜錯都停在「未歸案」，不硬掛；
+    // 品牌還沒確定（未歸或只是名字建議）時，這個品牌鍵底下沒有任何案子，所以案子一律不寫入。
+    const guess = resolveModelGuess(this.brandDealRefs(brand.brandId), input.plan.dealId);
     const suggested = suggestedShortName(input.plan.suggestedDealShortName);
 
     const createdAt = new Date().toISOString();
@@ -796,11 +855,12 @@ export class WorkspaceDO extends DurableObject<Env> {
     this.ctx.storage.transactionSync(() => {
       this.sql().exec(
         `INSERT INTO draft (draft_id, recording_id, brand_id, revision, state, read_at, created_at, framework_json, transcript_meta_json,
-                            deal_id, assignment_status, assignment_source, suggested_short_name)
-         VALUES (?, ?, ?, ?, ?, NULL, ?, ?, ?, ?, ?, ?, ?)`,
+                            deal_id, assignment_status, assignment_source, suggested_short_name,
+                            brand_assignment_status, brand_assignment_source, suggested_brand_name)
+         VALUES (?, ?, ?, ?, ?, NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         draftId,
         input.recordingId,
-        input.brandId,
+        brand.brandId,
         1,
         DraftState.READY,
         createdAt,
@@ -842,6 +902,9 @@ export class WorkspaceDO extends DurableObject<Env> {
         guess === null ? DraftAssignmentStatus.UNASSIGNED : DraftAssignmentStatus.SUGGESTED,
         guess === null ? DraftAssignmentSource.UNSPECIFIED : DraftAssignmentSource.MODEL,
         suggested,
+        brand.status,
+        brand.source,
+        brand.suggestedName,
       );
       this.sql().exec("INSERT INTO summary (draft_id, conclusion) VALUES (?, ?)", draftId, input.plan.summary.conclusion);
       input.plan.summary.points.forEach((point, index) => {
@@ -1401,20 +1464,224 @@ export class WorkspaceDO extends DurableObject<Env> {
     return this.saveReceipt("letter_attachment_edit", mutation, this.appliedReceipt(mutation, letter.revision + 1));
   }
 
+  // ---------------------------------------------------------------- 品牌
+
+  /** 這個帳號的品牌清單（建立順序）。 */
+  async listBrands(ctx: WorkspaceContext): Promise<string> {
+    this.authorize(ctx);
+    const rows = this.sql().exec("SELECT * FROM brand ORDER BY rowid").toArray();
+    return JSON.stringify(
+      toJson(
+        BrandListSchema,
+        create(BrandListSchema, {
+          workspaceId: this.#workspaceId,
+          brands: rows.map((row) => this.brandMessage(this.brandRow(row))),
+        }),
+      ),
+    );
+  }
+
+  /**
+   * 給模型挑的品牌清單：只有 id 與顯示名稱，而且只有這個帳號的（呼叫端就是這個 DO）。
+   * 模型輸出不可信，猜回來的 id 還要再過 resolveModelBrandGuess 一次才寫進資料庫。
+   */
+  async brandCandidates(ctx: WorkspaceContext): Promise<PlanBrand[]> {
+    this.authorize(ctx);
+    return this.brandRefs();
+  }
+
+  /** 只改顯示名稱；品牌底下的案子、草稿、事實一概不動。 */
+  async renameBrand(ctx: WorkspaceContext, brandIdRaw: string, raw: string): Promise<string> {
+    this.authorize(ctx);
+    const request = fromJson(RenameBrandSchema, JSON.parse(raw) as JsonValue, JSON_READ);
+    const mutation = this.mutationOf(request.mutation);
+    const brandId = BrandId.parse(brandIdRaw);
+    if (!brandId) throw ApiError.badRequest("brand_id 格式不正確");
+    if (mutation.entityId !== brandId) throw ApiError.badRequest("mutation.entity_id 必須等於 brand_id");
+    // 先驗名稱再看回執：重放的請求也不能繞過身分檢查。
+    const displayName = brandDisplayName(request.displayName);
+    const replayed = this.replayReceipt("brand_rename", mutation);
+    if (replayed !== null) return replayed;
+    const brand = this.loadBrand(brandId);
+    if (brand === null) throw ApiError.notFound("找不到這個品牌");
+    return this.ctx.storage.transactionSync(() => {
+      if (mutation.baseRevision !== BigInt(brand.revision)) {
+        return this.saveReceipt("brand_rename", mutation, this.brandMutationResult(this.staleReceipt(mutation, "display_name", brand.revision), brand));
+      }
+      const updated: BrandRow = {
+        ...brand,
+        displayName,
+        revision: brand.revision + 1,
+        updatedAt: new Date().toISOString(),
+      };
+      this.sql().exec(
+        "UPDATE brand SET display_name = ?, revision = ?, updated_at = ? WHERE brand_id = ?",
+        updated.displayName,
+        updated.revision,
+        updated.updatedAt,
+        brandId,
+      );
+      return this.saveReceipt("brand_rename", mutation, this.brandMutationResult(this.appliedReceipt(mutation, updated.revision), updated));
+    });
+  }
+
+  /**
+   * 改選品牌：確認、改選、建新品牌都是同一個動作。草稿、這一場的待辦與事實要在一起
+   * （transactionSync），失敗就全部不動，不會一半在 A 一半在 B。
+   * 換品牌時原本的案子不屬於新品牌，所以案子一起退回未歸；反向動作（restore_deal_id）
+   * 可以把原本那一案與整場資料一起還原。兩台手機同時改選時，版本較晚的拿到 CONFLICT。
+   */
+  async assignDraftBrand(ctx: WorkspaceContext, draftIdRaw: string, raw: string): Promise<string> {
+    this.authorize(ctx);
+    const request = fromJson(AssignDraftBrandSchema, JSON.parse(raw) as JsonValue, JSON_READ);
+    const mutation = this.mutationOf(request.mutation);
+    const draftId = DraftId.parse(draftIdRaw);
+    if (!draftId) throw ApiError.badRequest("draft_id 格式不正確");
+    if (mutation.entityId !== draftId) throw ApiError.badRequest("mutation.entity_id 必須等於 draft_id");
+    const selection = this.brandSelection(request.target, request.brandId, request.displayName);
+    if (request.restoreDealId.length > 0 && selection.target === "new") {
+      throw ApiError.badRequest("新品牌沒有案子可以還原");
+    }
+    const replayed = this.replayReceipt("draft_brand_assign", mutation);
+    if (replayed !== null) return replayed;
+    const draftRow = this.sql().exec("SELECT brand_id, deal_id, revision FROM draft WHERE draft_id = ?", draftId).toArray()[0];
+    if (draftRow === undefined) throw ApiError.notFound("找不到這份草稿");
+    const previousBrandId = BrandId.trust(text(draftRow, "brand_id"));
+    const previousDealId = maybeText(draftRow, "deal_id");
+    const revision = num(draftRow, "revision");
+    if (mutation.baseRevision !== BigInt(revision)) {
+      return this.saveReceipt(
+        "draft_brand_assign",
+        mutation,
+        this.brandAssignmentResult(
+          this.staleReceipt(mutation, "brand_id", revision),
+          this.loadBrand(previousBrandId),
+          previousBrandId,
+          previousDealId,
+        ),
+      );
+    }
+
+    const targetBrand = selection.target === "existing" ? this.loadBrand(BrandId.parse(selection.brandId)) : null;
+    const resolved = resolveBrandAssignment(targetBrand === null ? null : { brandId: targetBrand.brandId, displayName: targetBrand.displayName }, selection);
+    if (!resolved.ok) throw this.brandAssignmentError(resolved.problem);
+
+    // 反向動作要還原的案子：必須是這個帳號、而且屬於這次選定的品牌。
+    let restoreDeal: DealRow | null = null;
+    if (request.restoreDealId.length > 0 && targetBrand !== null) {
+      const dealId = DealId.parse(request.restoreDealId);
+      if (dealId === null) throw ApiError.badRequest("restore_deal_id 格式不正確");
+      const candidate = this.loadDeal(dealId);
+      const check = resolveAssignment(
+        targetBrand.brandId,
+        candidate === null ? null : { dealId: candidate.dealId, brandId: candidate.brandId },
+        { target: "existing", dealId: request.restoreDealId },
+      );
+      if (!check.ok) throw this.assignmentError(check.problem);
+      restoreDeal = candidate;
+    }
+
+    return this.ctx.storage.transactionSync(() => {
+      let brand: BrandRow;
+      if (resolved.brandId === null) {
+        brand = this.insertBrand(resolved.displayName);
+      } else if (targetBrand !== null) {
+        brand = targetBrand;
+      } else {
+        // resolveBrandAssignment 只有在 targetBrand 存在時才會回 brandId；走到這裡代表決策與資料不一致。
+        throw new Error("品牌改選決策與目標品牌不一致");
+      }
+      const brandChanged = brand.brandId !== previousBrandId;
+      const nextRevision = revision + 1;
+      this.sql().exec(
+        `UPDATE draft SET brand_id = ?, brand_assignment_status = ?, brand_assignment_source = ?,
+                          suggested_brand_name = NULL, revision = ?
+         WHERE draft_id = ?`,
+        brand.brandId,
+        DraftAssignmentStatus.CONFIRMED,
+        DraftAssignmentSource.HUMAN,
+        nextRevision,
+        draftId,
+      );
+      if (restoreDeal !== null) {
+        // 反向動作：品牌、案子與這一場的資料一起回到原樣。
+        this.sql().exec(
+          `UPDATE draft SET deal_id = ?, assignment_status = ?, assignment_source = ?, suggested_short_name = NULL
+           WHERE draft_id = ?`,
+          restoreDeal.dealId,
+          DraftAssignmentStatus.CONFIRMED,
+          DraftAssignmentSource.HUMAN,
+          draftId,
+        );
+        this.sql().exec("UPDATE todo SET deal_id = ? WHERE draft_id = ?", restoreDeal.dealId, draftId);
+        this.sql().exec(
+          "UPDATE brand_fact SET brand_id = ?, deal_id = ? WHERE draft_id = ?",
+          brand.brandId,
+          restoreDeal.dealId,
+          draftId,
+        );
+      } else if (brandChanged) {
+        // 案子不屬於新品牌：一起退回未歸；只搬草稿會在原案留下殘影。
+        this.sql().exec(
+          `UPDATE draft SET deal_id = NULL, assignment_status = ?, assignment_source = ?, suggested_short_name = NULL
+           WHERE draft_id = ?`,
+          DraftAssignmentStatus.UNASSIGNED,
+          DraftAssignmentSource.UNSPECIFIED,
+          draftId,
+        );
+        this.sql().exec("UPDATE todo SET deal_id = NULL WHERE draft_id = ?", draftId);
+        this.sql().exec("UPDATE brand_fact SET brand_id = ?, deal_id = NULL WHERE draft_id = ?", brand.brandId, draftId);
+      }
+      return this.saveReceipt(
+        "draft_brand_assign",
+        mutation,
+        this.brandAssignmentResult(this.appliedReceipt(mutation, nextRevision), brand, previousBrandId, previousDealId),
+      );
+    });
+  }
+
+  /** 品牌改選被拒的理由轉成 HTTP 錯誤：跨帳號找不到就 404，不透露對方存在。 */
+  private brandAssignmentError(problem: BrandAssignmentProblem): ApiError {
+    switch (problem) {
+      case "unknown_brand":
+        return ApiError.notFound("找不到這個品牌");
+      default:
+        return ApiError.badRequest(BRAND_NAME_REASON[problem]);
+    }
+  }
+
+  private brandSelection(target: BrandAssignmentTarget, brandId: string, displayName: string): BrandSelection {
+    switch (target) {
+      case BrandAssignmentTarget.EXISTING_BRAND:
+        return { target: "existing", brandId };
+      case BrandAssignmentTarget.NEW_BRAND:
+        return { target: "new", displayName };
+      default:
+        throw ApiError.badRequest("未知的品牌改選方式");
+    }
+  }
+
   // ---------------------------------------------------------------- 案子
 
   /**
-   * 給模型挑的案子清單：只有 id 與短名稱，而且只有這一個品牌的。
-   * 模型輸出不可信，猜回來的 id 還要再過 resolveModelGuess 一次才寫進資料庫。
+   * 給模型挑的案子清單：只有 id、所屬品牌與短名稱。
+   * - 手機已指定品牌：只給那個品牌的案子；
+   * - 手機不知道品牌：給這個帳號的案子並附上品牌 id，模型才能「先挑品牌、再挑該品牌的案子」，
+   *   寫入前照樣由 `resolveModelGuess` 驗「這個案子屬於已確定的品牌」。別的帳號的案子不會進來。
    */
-  async dealCandidates(ctx: WorkspaceContext, brandIdRaw: string): Promise<PlanDeal[]> {
+  async dealCandidates(ctx: WorkspaceContext, brandIdRaw: string | null): Promise<PlanDeal[]> {
     this.authorize(ctx);
-    const brandId = BrandId.parse(brandIdRaw);
-    if (!brandId) throw ApiError.badRequest("brand_id 格式不正確");
-    return this.sql()
-      .exec("SELECT deal_id, short_name FROM deal WHERE brand_id = ? ORDER BY rowid", brandId)
-      .toArray()
-      .map((row) => ({ dealId: text(row, "deal_id"), shortName: text(row, "short_name") }));
+    const brandId = brandIdRaw === null ? null : BrandId.parse(brandIdRaw);
+    if (brandIdRaw !== null && brandId === null) throw ApiError.badRequest("brand_id 格式不正確");
+    const rows =
+      brandId === null
+        ? this.sql().exec("SELECT deal_id, brand_id, short_name FROM deal ORDER BY rowid").toArray()
+        : this.sql().exec("SELECT deal_id, brand_id, short_name FROM deal WHERE brand_id = ? ORDER BY rowid", brandId).toArray();
+    return rows.map((row) => ({
+      dealId: text(row, "deal_id"),
+      brandId: text(row, "brand_id"),
+      shortName: text(row, "short_name"),
+    }));
   }
 
   /** 品牌的案子清單（建立順序）；查一個案子只看到自己的事實與待辦。 */
@@ -1616,7 +1883,7 @@ export class WorkspaceDO extends DurableObject<Env> {
     if (bound !== null && bound !== operation) {
       throw ApiError.conflict("這個 client_mutation_id 已用於其他操作，請換一個新的");
     }
-    if (bound === null && DEAL_RECEIPT_OPERATIONS.has(operation)) {
+    if (bound === null && LATER_RECEIPT_OPERATIONS.has(operation)) {
       throw ApiError.conflict("這個 client_mutation_id 已用於其他操作，請換一個新的");
     }
     if (receiptEntityId(receiptJson) !== mutation.entityId) {
@@ -1686,6 +1953,111 @@ export class WorkspaceDO extends DurableObject<Env> {
       .map((row) => ({ dealId: text(row, "deal_id"), brandId: text(row, "brand_id") }));
   }
 
+  private brandRefs(): BrandRef[] {
+    return this.sql()
+      .exec("SELECT brand_id, display_name FROM brand ORDER BY rowid")
+      .toArray()
+      .map((row) => ({ brandId: text(row, "brand_id"), displayName: text(row, "display_name") }));
+  }
+
+  private loadBrand(brandId: BrandId | null): BrandRow | null {
+    if (brandId === null) return null;
+    const row = this.sql().exec("SELECT * FROM brand WHERE brand_id = ?", brandId).toArray()[0];
+    return row === undefined ? null : this.brandRow(row);
+  }
+
+  private brandRow(row: unknown): BrandRow {
+    return {
+      brandId: BrandId.trust(text(row, "brand_id")),
+      displayName: text(row, "display_name"),
+      revision: num(row, "revision"),
+      createdAt: text(row, "created_at"),
+      updatedAt: text(row, "updated_at"),
+    };
+  }
+
+  private brandMessage(brand: BrandRow): Brand {
+    return create(BrandSchema, {
+      workspaceId: this.#workspaceId,
+      brandId: brand.brandId,
+      displayName: brand.displayName,
+      revision: BigInt(brand.revision),
+      createdAt: timestampFromDate(new Date(brand.createdAt)),
+      updatedAt: timestampFromDate(new Date(brand.updatedAt)),
+    });
+  }
+
+  /** 伺服器發品牌 id；名字由呼叫端先驗過（純函式 normalizeBrandDisplayName）。 */
+  private insertBrand(displayName: string): BrandRow {
+    const now = new Date().toISOString();
+    const brand: BrandRow = { brandId: BrandId.trust(mintId("brand")), displayName, revision: 1, createdAt: now, updatedAt: now };
+    this.sql().exec(
+      `INSERT INTO brand (brand_id, display_name, revision, created_at, updated_at) VALUES (?, ?, ?, ?, ?)`,
+      brand.brandId,
+      brand.displayName,
+      brand.revision,
+      brand.createdAt,
+      brand.updatedAt,
+    );
+    return brand;
+  }
+
+  /**
+   * 手機帶著它已經知道的品牌時，確保品牌表有這一列（舊資料升級前就存在的手機也照樣用）。
+   * 沒有名字可填就叫「未命名品牌」，不猜一個名字；名稱以第一次寫入為準（改名走 renameBrand）。
+   */
+  private ensureBrand(brandId: BrandId): BrandRow {
+    const now = new Date().toISOString();
+    this.sql().exec(
+      `INSERT OR IGNORE INTO brand (brand_id, display_name, revision, created_at, updated_at) VALUES (?, ?, 1, ?, ?)`,
+      brandId,
+      UNNAMED_BRAND_DISPLAY_NAME,
+      now,
+      now,
+    );
+    const brand = this.loadBrand(brandId);
+    if (brand === null) throw new Error("品牌寫入後讀不回來");
+    return brand;
+  }
+
+  private brandDisplayNameOf(brandId: BrandId): string {
+    return this.loadBrand(brandId)?.displayName ?? "";
+  }
+
+  /**
+   * 草稿的品牌：手機指定的品牌優先（那是人已經知道的），其餘交給模型猜。
+   * 模型選的 id 一定要是這個帳號的品牌（由純函式檢）；猜不到或猜錯就掛在這場錄音的穩定鍵上，
+   * 狀態是未歸，那個 id 一個字都不寫入。新品牌不自動建立、名字只留成建議。
+   */
+  private resolveDraftBrand(input: DraftIngest): {
+    readonly brandId: BrandId;
+    readonly status: DraftAssignmentStatus;
+    readonly source: DraftAssignmentSource;
+    readonly suggestedName: string | null;
+  } {
+    if (input.requestedBrandId !== null) {
+      const brand = this.ensureBrand(input.requestedBrandId);
+      return {
+        brandId: brand.brandId,
+        status: DraftAssignmentStatus.CONFIRMED,
+        source: DraftAssignmentSource.HUMAN,
+        suggestedName: null,
+      };
+    }
+    const guess = resolveModelBrandGuess({
+      brands: this.brandRefs(),
+      brandId: input.plan.brandId,
+      suggestedName: input.plan.suggestedBrandName,
+      fallbackBrandId: input.fallbackBrandId,
+    });
+    return {
+      brandId: BrandId.trust(guess.brandId),
+      status: guess.status === "suggested" ? DraftAssignmentStatus.SUGGESTED : DraftAssignmentStatus.UNASSIGNED,
+      source: guess.source === "model" ? DraftAssignmentSource.MODEL : DraftAssignmentSource.UNSPECIFIED,
+      suggestedName: guess.suggestedName,
+    };
+  }
+
   private loadDeal(dealId: DealId): DealRow | null {
     const row = this.sql().exec("SELECT * FROM deal WHERE deal_id = ?", dealId).toArray()[0];
     return row === undefined ? null : this.dealRow(row);
@@ -1711,6 +2083,8 @@ export class WorkspaceDO extends DurableObject<Env> {
       revision: BigInt(deal.revision),
       createdAt: timestampFromDate(new Date(deal.createdAt)),
       updatedAt: timestampFromDate(new Date(deal.updatedAt)),
+      // 讀品牌表：改名後下一次讀就是新名字，不必同步寫回每一案。
+      brandDisplayName: this.brandDisplayNameOf(deal.brandId),
     });
   }
 
@@ -1740,6 +2114,39 @@ export class WorkspaceDO extends DurableObject<Env> {
         create(DealMutationResultSchema, {
           receipt: fromJson(ReceiptSchema, JSON.parse(receiptJson) as JsonValue),
           ...(deal === null ? {} : { deal: this.dealMessage(deal) }),
+        }),
+      ),
+    );
+  }
+
+  /** 品牌改名與改選的回執：Receipt 對版本，brand 是這次確認或新建的品牌。 */
+  private brandMutationResult(receiptJson: string, brand: BrandRow): string {
+    return JSON.stringify(
+      toJson(
+        BrandMutationResultSchema,
+        create(BrandMutationResultSchema, {
+          receipt: fromJson(ReceiptSchema, JSON.parse(receiptJson) as JsonValue),
+          brand: this.brandMessage(brand),
+        }),
+      ),
+    );
+  }
+
+  /** 改選品牌的回執多帶舊值：手機不必自己記著就能送反向動作。 */
+  private brandAssignmentResult(
+    receiptJson: string,
+    brand: BrandRow | null,
+    previousBrandId: BrandId,
+    previousDealId: string | null,
+  ): string {
+    return JSON.stringify(
+      toJson(
+        BrandAssignmentResultSchema,
+        create(BrandAssignmentResultSchema, {
+          receipt: fromJson(ReceiptSchema, JSON.parse(receiptJson) as JsonValue),
+          ...(brand === null ? {} : { brand: this.brandMessage(brand) }),
+          previousBrandId,
+          ...(previousDealId === null ? {} : { previousDealId }),
         }),
       ),
     );
@@ -2014,6 +2421,9 @@ export class WorkspaceDO extends DurableObject<Env> {
     const dealId = maybeText(row, "deal_id");
     const deal = dealId === null ? null : this.loadDeal(DealId.trust(dealId));
     const suggestedName = maybeText(row, "suggested_short_name");
+    const brandId = BrandId.trust(text(row, "brand_id"));
+    const brand = this.loadBrand(brandId);
+    const suggestedBrandName = maybeText(row, "suggested_brand_name");
 
     return JSON.stringify(
       toJson(
@@ -2043,6 +2453,11 @@ export class WorkspaceDO extends DurableObject<Env> {
           assignmentSource: num(row, "assignment_source") as DraftAssignmentSource,
           ...(suggestedName === null || suggestedName.length === 0 ? {} : { suggestedDealShortName: suggestedName }),
           ...(deal === null ? {} : { dealShortName: deal.shortName }),
+          brandId,
+          ...(brand === null ? {} : { brandDisplayName: brand.displayName }),
+          brandAssignmentStatus: num(row, "brand_assignment_status") as DraftAssignmentStatus,
+          brandAssignmentSource: num(row, "brand_assignment_source") as DraftAssignmentSource,
+          ...(suggestedBrandName === null || suggestedBrandName.length === 0 ? {} : { suggestedBrandName }),
         }),
       ),
     );

@@ -1,5 +1,5 @@
 import type { Ephemeral } from "../ephemeral";
-import type { DraftPlan, DraftTranscriptLine, PlanAttachment, PlanDeal, PlanRecipient, TokenUsage } from "../draftProtocol";
+import type { DraftPlan, DraftTranscriptLine, PlanAttachment, PlanBrand, PlanDeal, PlanRecipient, TokenUsage } from "../draftProtocol";
 import { MEDDIC_FRAMEWORK, parseDueText } from "../draftProtocol";
 import type { BrandId, WorkspaceId } from "../ids";
 import { SummarizeFailure } from "../../../contract/gen/ts/missy/v2/summarization_pb.js";
@@ -9,6 +9,7 @@ import type { ZdrEndpoint } from "./zdr";
 export type {
   DraftPlan,
   PlanAttachment,
+  PlanBrand,
   PlanDeal,
   PlanEvidence,
   PlanFramework,
@@ -42,7 +43,9 @@ export interface DraftRequest {
   readonly transcript: Ephemeral<readonly DraftTranscriptLine[]>;
   readonly startedAt: Date;
   readonly timezone: string;
-  /** 這個品牌現有的案子（只給 id 與短名稱）；模型只能從這裡挑一個或說不知道。沒有案子時留空陣列。 */
+  /** 這個帳號現有的品牌（只給 id 與顯示名稱）；模型只能從這裡挑一個或說「這是新品牌」。 */
+  readonly brands?: readonly PlanBrand[];
+  /** 案子（只給 id、所屬品牌與短名稱）；模型只能從這裡挑一個或說不知道。沒有任何案子時留空陣列。 */
   readonly deals?: readonly PlanDeal[];
 }
 

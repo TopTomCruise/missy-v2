@@ -109,7 +109,7 @@ describe("WorkspaceDO 結構遷移", () => {
     expect(result.gmailTable.length).toBe(1);
     expect(result.gmailTable[0]?.sql).toContain("refresh_token_sealed TEXT");
     expect(result.gmailTable[0]?.sql).toContain("access_token_sealed TEXT");
-    expect(migrationVersions()).toEqual([1, 2, 3, 4, 5, 6, 7, 8]);
+    expect(migrationVersions()).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9]);
   });
 
   it("v5 → v6 只補登入世代表，既有資料原封不動，世代從 0 起算", async () => {
@@ -319,6 +319,8 @@ describe("案子升級（v6 → v7）", () => {
       const deals = sql.exec("SELECT deal_id FROM deal ORDER BY deal_id").toArray() as { deal_id: string }[];
       const drafts = sql.exec("SELECT draft_id, deal_id, assignment_status FROM draft").toArray();
       const versions = sql.exec("SELECT COUNT(*) AS count FROM schema_migration WHERE version = 7").one() as { count: number };
+      // 舊租戶下一次開機（WorkspaceDO 建構子的那一條路）會跑到最新版，之後的讀取才看得到品牌表。
+      migrate(sql);
       return { error, deals, drafts, versionRows: versions.count };
     });
 
@@ -352,6 +354,8 @@ describe("案子升級（v6 → v7）", () => {
       );
       sql.exec("INSERT INTO summary (draft_id, conclusion) VALUES ('draft_long_b', '長品牌結論')");
       migrate(sql, 7);
+      // 模擬舊租戶下一次開機跑到最新版（品牌表在 v9 才有）。
+      migrate(sql);
     });
 
     const token = await tokenFor(workspace);
@@ -443,5 +447,79 @@ describe("案子升級（v6 → v7）", () => {
     const snapshot = await call<DealSnapshotJson>(app, "GET", "/v1/deals/deal_qinghe", { token });
     expect(snapshot.body.facts.map((fact) => fact.text).sort()).toEqual(["qinghe 的舊事實", "預算由營運長核准"].sort());
     expect(snapshot.body.facts.every((fact) => fact.dealId === "deal_qinghe")).toBe(true);
+  });
+});
+
+/**
+ * 品牌是 v9 新增。雲端沒有存過品牌名，所以每個既有的品牌鍵各自變成一個品牌、
+ * 顯示名稱先用「未命名品牌」（不從摘要或信稿主旨猜名字），同名也不自動合併：
+ * 升級只補欄位，不合併任何兩個品牌。
+ */
+describe("品牌升級（v8 → v9）", () => {
+  it("每個既有品牌鍵各自變成一個品牌，重跑與中斷都不會多出第二個", async () => {
+    const workspace = uniqueWorkspace();
+    const stub = env.WORKSPACE.get(env.WORKSPACE.idFromName(workspace));
+    const result = await runInDurableObject(stub, (_instance, state) => {
+      const sql = state.storage.sql as unknown as SqlExecutor;
+      const tables = sql.exec("SELECT name FROM sqlite_master WHERE type = 'table'").toArray() as { name: string }[];
+      for (const table of tables) sql.exec(`DROP TABLE "${table.name}"`);
+      migrate(sql, 8);
+
+      // 三場舊會議：兩場各自用錄音派生的品牌鍵（看起來很像），一場有指定品牌。
+      for (const [suffix, brandId] of [
+        ["a", "brand_rec_a"],
+        ["b", "brand_rec_b"],
+        ["qinghe", "brand_qinghe"],
+      ] as const) {
+        sql.exec(
+          `INSERT INTO draft (draft_id, recording_id, brand_id, revision, state, read_at, created_at, framework_json, transcript_meta_json)
+           VALUES (?, ?, ?, 1, 1, NULL, '2026-12-11T06:00:00.000Z', '{}', NULL)`,
+          `draft_${suffix}`,
+          `rec_${suffix}`,
+          brandId,
+        );
+        sql.exec(
+          `INSERT INTO brand_fact (brand_fact_id, draft_id, brand_id, text, pending_id, created_at)
+           VALUES (?, ?, ?, ?, NULL, '2026-12-11T09:00:00.000Z')`,
+          `bfact_${suffix}`,
+          `draft_${suffix}`,
+          brandId,
+          `${suffix} 的舊事實`,
+        );
+      }
+      // 只出現在案子上的品牌（v7 建的預設案）：升級也要給它一個品牌。
+      sql.exec(
+        `INSERT INTO deal (deal_id, brand_id, short_name, revision, created_at, updated_at)
+         VALUES ('deal_orphan', 'brand_orphan', '只有案子的品牌', 1, '2026-12-11T06:00:00.000Z', '2026-12-11T06:00:00.000Z')`,
+      );
+
+      const atLatest = migrate(sql);
+      // 模擬「DDL 已套用、版本號還沒寫進去就斷電」：重跑時表與欄位都已存在。
+      sql.exec("DELETE FROM schema_migration WHERE version = 9");
+      migrate(sql);
+
+      const brands = sql
+        .exec("SELECT brand_id, display_name, revision FROM brand ORDER BY brand_id")
+        .toArray() as { brand_id: string; display_name: string; revision: number }[];
+      const drafts = sql
+        .exec("SELECT draft_id, brand_id, brand_assignment_status FROM draft ORDER BY draft_id")
+        .toArray() as { draft_id: string; brand_id: string; brand_assignment_status: number }[];
+      return { atLatest, brands, drafts };
+    });
+
+    expect(result.atLatest).toBe(SCHEMA_VERSION);
+    // 同一個顯示名稱、四個不同品牌：不合併、也不併進「看起來一樣」的那個。
+    expect(result.brands).toEqual([
+      { brand_id: "brand_orphan", display_name: "未命名品牌", revision: 1 },
+      { brand_id: "brand_qinghe", display_name: "未命名品牌", revision: 1 },
+      { brand_id: "brand_rec_a", display_name: "未命名品牌", revision: 1 },
+      { brand_id: "brand_rec_b", display_name: "未命名品牌", revision: 1 },
+    ]);
+    // 舊草稿的品牌歸屬是資料的一部分，不是「系統猜的」：升級後標成已確認。
+    expect(result.drafts.map((draft) => [draft.brand_id, draft.brand_assignment_status])).toEqual([
+      ["brand_rec_a", 2],
+      ["brand_rec_b", 2],
+      ["brand_qinghe", 2],
+    ]);
   });
 });

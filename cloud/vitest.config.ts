@@ -15,9 +15,10 @@ export default defineConfig({
           // 預設白名單就是 Google 測試 claims 用的那個 @.example 信箱；
           // 「名單未設／空字串／只有逗號」的失敗案例自己用 bindings 覆寫。
           ALLOWED_GOOGLE_EMAILS: "tom@qinghe.example",
-          // 音訊上限是全域計數：同一個測試檔共用 DO storage，若不調高，幾十段上傳就會撞到
-          // 正式預設（240 分鐘）而讓不相關的測試紅掉。配額測試自己用 bindings 覆寫成小值。
+          // 音訊與 Token 上限都是全域計數：同一個測試檔共用 DO storage，若不調高，幾段音訊或
+          // 幾份草稿就會撞到正式預設而讓不相關的測試紅掉。配額測試自己用 bindings 覆寫成小值。
           AUDIO_MINUTES_PER_DAY: "100000",
+          LLM_TOKENS_PER_DAY: "100000000",
           // 假金鑰：alarm 重試測試要讓 WorkspaceDO 建得起 Soniox cleanup client。
           SONIOX_API_KEY: "test-soniox-key-not-real",
           OPENDESIGN_API_KEY: "test-opendesign-key-not-real",
