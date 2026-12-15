@@ -22,8 +22,8 @@ data class AuthState(
     val expired: Boolean = false,
 )
 
-/** 登出所有裝置的結果：已清掉本機登入 / 失敗可重試 / 錄音中先擋下。 */
-enum class LogoutAllResult { SignedOut, Failed, RecordingActive }
+/** 登出所有裝置的結果：已清掉本機登入 / 失敗可重試 / 途中換了新登入不再作用 / 錄音中先擋下。 */
+enum class LogoutAllResult { SignedOut, Failed, Superseded, RecordingActive }
 
 /** 登入失敗分成使用者看得懂的幾類；missingClientId 是設定問題，不呼叫 Google。 */
 enum class SignInFailure {
@@ -60,6 +60,14 @@ class AuthRepository internal constructor(
 
     private val _state = MutableStateFlow(current())
     val state: StateFlow<AuthState> = _state.asStateFlow()
+
+    /**
+     * 登入序號：只在真的換了一個登入（Google/dev 登入、登出、登出所有裝置清掉登入）時 +1，
+     * 由 [session] 鎖保護；[observed] 的同登入換發 token 不遞增，所以換發後仍是同一個序號。
+     */
+    private var loginEpoch = 0L
+
+    private data class LogoutAllStart(val workspaceId: String, val epoch: Long)
 
     /**
      * 帶登入的請求回來時的回報口（[com.toptomcruise.missy.v2.data.net.ApiClient] 接這一個）：
@@ -133,6 +141,7 @@ class AuthRepository internal constructor(
         }
         synchronized(session) {
             session.save(SessionPair(token = google.token, workspaceId = google.workspaceId))
+            loginEpoch++
         }
         _state.value = current()
         return null
@@ -148,6 +157,7 @@ class AuthRepository internal constructor(
         val token = api.devSession(workspaceId)
         synchronized(session) {
             session.save(SessionPair(token = token, workspaceId = workspaceId))
+            loginEpoch++
         }
         _state.value = current()
         return null
@@ -159,37 +169,55 @@ class AuthRepository internal constructor(
             _state.value = current()
             return SignInFailure.RecordingActive
         }
-        synchronized(session) { session.clear() }
+        synchronized(session) {
+            session.clear()
+            loginEpoch++
+        }
         _state.value = current()
         return null
     }
 
     /**
-     * 登出所有裝置：呼叫雲端撤銷這個帳號先前發出的所有登入（含按的這台），成功才清掉手機上的登入。
-     * 只清登入，不動任何本機資料；錄音中沿用既有規則先擋下。
+     * 登出所有裝置：呼叫雲端撤銷這個帳號先前發出的所有登入（含按的這台）。
+     * 204 或 401 時，只要還是發起時的同一個登入（序號沒變；同登入換發的 token 一起算），就一律清掉本機登入；
+     * 序號已變（途中換了新登入或新帳號）不清新登入、回報 Superseded，不讓結果作用到新帳號。
+     * 網路失敗、5xx 或其他錯誤都不清登入；只清登入，不動任何本機資料。錄音中沿用既有規則先擋下。
      */
     suspend fun logoutAll(): LogoutAllResult {
         if (!canSwitchTo(null)) {
             _state.value = current()
             return LogoutAllResult.RecordingActive
         }
-        val pair = synchronized(session) { session.session() } ?: return LogoutAllResult.SignedOut
+        val start = synchronized(session) {
+            val current = session.session()?.takeIf { it.workspaceId.isNotBlank() } ?: return@synchronized null
+            LogoutAllStart(current.workspaceId, loginEpoch)
+        } ?: return LogoutAllResult.SignedOut
+        var revoked = true
         try {
-            logoutAllRemote(pair.workspaceId)
+            logoutAllRemote(start.workspaceId)
         } catch (failure: ApiException) {
             // 401：這個登入已經被撤銷（例如上一次送達但回應遺失後重送），也一樣算登出。
-            // 網路失敗、5xx 與其他錯誤都不算登出：本機登入原封不動，讓畫面重試。
-            if (!failure.isUnauthorized) return LogoutAllResult.Failed
+            if (!failure.isUnauthorized) revoked = false
         } catch (cancel: CancellationException) {
             throw cancel
         } catch (_: Exception) {
-            return LogoutAllResult.Failed
+            revoked = false
         }
-        synchronized(session) {
-            if (session.session()?.token == pair.token) session.clear()
+        val applied = synchronized(session) {
+            if (loginEpoch != start.epoch) return@synchronized false
+            if (revoked) {
+                // 同一個登入的換發 token 也是舊世代，雲端已撤銷，一起清掉。
+                session.clear()
+                loginEpoch++
+            }
+            true
         }
         _state.value = current()
-        return LogoutAllResult.SignedOut
+        return when {
+            !applied -> LogoutAllResult.Superseded
+            revoked -> LogoutAllResult.SignedOut
+            else -> LogoutAllResult.Failed
+        }
     }
 
     private fun current(): AuthState = synchronized(session) {

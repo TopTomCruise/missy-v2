@@ -58,6 +58,8 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
+private const val LOGGED_OUT_ALL_MESSAGE = "已登出所有裝置，這台也要重新登入"
+
 /**
  * 資料層與畫面之間的唯一轉接頭：只讀 MissyRepository 的 Flow、只呼叫它的動作函式。
  * 畫面不碰網路與資料庫；T1 的寄出只示範畫面，confirmSend 不會送出任何東西。
@@ -174,7 +176,7 @@ class T1Presenter(
             home = HomeView(signedIn = state.signedIn, loaded = next == null),
             login = LoginView(
                 canSignIn = !state.missingClientId,
-                message = if (next == null && loggedOutAll) "已登出所有裝置，這台也要重新登入" else null,
+                message = if (next == null && loggedOutAll) LOGGED_OUT_ALL_MESSAGE else null,
             ),
         )
         val source = next ?: run {
@@ -581,7 +583,7 @@ class T1Presenter(
 
     override fun askLogoutAll() {
         val settings = _ui.value.settings
-        if (settings.loggingOutAll) return
+        if (settings.loggingOutAll || !authState.signedIn) return
         _ui.value = _ui.value.copy(
             settings = settings.copy(logoutAllConfirmVisible = true, logoutAllError = null),
         )
@@ -595,26 +597,44 @@ class T1Presenter(
 
     override fun confirmLogoutAll() {
         val settings = _ui.value.settings
+        val startedWorkspace = repository?.workspaceId ?: return
         if (!settings.logoutAllConfirmVisible || settings.loggingOutAll) return
         _ui.value = _ui.value.copy(settings = settings.copy(loggingOutAll = true, logoutAllError = null))
-        scope.launch {
-            when (auth.logoutAll()) {
-                LogoutAllResult.SignedOut -> {
-                    loggedOutAll = true
+        boundScope.launch {
+            val result = auth.logoutAll()
+            if (result == LogoutAllResult.SignedOut) {
+                // AuthRepository 只在同一個登入被這次登出清掉時回 SignedOut；bind(null) 可能先後於這裡執行，兩邊都補上提示。
+                loggedOutAll = true
+                if (repository == null) {
+                    _ui.value = _ui.value.copy(login = _ui.value.login.copy(message = LOGGED_OUT_ALL_MESSAGE))
+                } else if (_boundWorkspace.value == startedWorkspace && repository?.workspaceId == startedWorkspace) {
                     _ui.value = _ui.value.copy(screen = T1Screen.Home, settings = SettingsView())
                 }
-                LogoutAllResult.Failed -> _ui.value = _ui.value.copy(
-                    settings = _ui.value.settings.copy(
-                        loggingOutAll = false,
-                        logoutAllError = "登出失敗，請檢查網路後再試一次。",
-                    ),
-                )
-                LogoutAllResult.RecordingActive -> _ui.value = _ui.value.copy(
-                    settings = _ui.value.settings.copy(
-                        loggingOutAll = false,
-                        logoutAllError = "先停止錄音，再登出所有裝置。",
-                    ),
-                )
+                return@launch
+            }
+            // 結果只寫回發起它的那個帳號；途中換了帳號就不再碰新帳號的畫面或提示。
+            if (_boundWorkspace.value != startedWorkspace || repository?.workspaceId != startedWorkspace) return@launch
+            when (result) {
+                LogoutAllResult.Superseded -> Unit
+                LogoutAllResult.Failed -> {
+                    if (auth.state.value.workspaceId != startedWorkspace) return@launch
+                    _ui.value = _ui.value.copy(
+                        settings = _ui.value.settings.copy(
+                            loggingOutAll = false,
+                            logoutAllError = "登出失敗，請檢查網路後再試一次。",
+                        ),
+                    )
+                }
+                LogoutAllResult.RecordingActive -> {
+                    if (auth.state.value.workspaceId != startedWorkspace) return@launch
+                    _ui.value = _ui.value.copy(
+                        settings = _ui.value.settings.copy(
+                            loggingOutAll = false,
+                            logoutAllError = "先停止錄音，再登出所有裝置。",
+                        ),
+                    )
+                }
+                LogoutAllResult.SignedOut -> Unit
             }
         }
     }

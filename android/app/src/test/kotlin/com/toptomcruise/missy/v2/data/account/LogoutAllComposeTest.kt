@@ -24,6 +24,7 @@ import com.toptomcruise.missy.v2.data.net.ApiException
 import com.toptomcruise.missy.v2.designsystem.MissyTheme
 import com.toptomcruise.missy.v2.ui.T1AccountHost
 import com.toptomcruise.missy.v2.ui.T1Presenter
+import com.toptomcruise.missy.v2.ui.T1Screen
 import com.toptomcruise.missy.v2.ui.T1TestHostActivity
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -34,6 +35,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -51,6 +53,7 @@ class LogoutAllComposeTest : AccountSwitchTestBase() {
     val compose = createAndroidComposeRule<T1TestHostActivity>()
 
     private val presenterScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private lateinit var presenter: T1Presenter
 
     @After
     fun tearDown() {
@@ -241,6 +244,91 @@ class LogoutAllComposeTest : AccountSwitchTestBase() {
         assertTrue(reopened.currentAccount().vault.draftRow(draft.draftId) != null)
     }
 
+    @Test
+    fun accountSwitchWhileLogoutAllInFlightAnd204ReturnsDoesNotKickNewAccountOffDraft() {
+        switchToYiWhileLogoutAllInFlight()
+        assertEquals("甲晚到的 204 不該把乙從草稿頁踢回首頁", T1Screen.Draft, presenter.ui.value.screen)
+    }
+
+    @Test
+    fun accountSwitchWhileLogoutAllInFlightDoesNotPolluteNewAccountUi() {
+        switchToYiWhileLogoutAllInFlight(ApiException("upstream_unavailable", 502, "上游失敗"))
+        assertNull("甲的登出失敗不該污染乙的設定頁錯誤狀態", presenter.ui.value.settings.logoutAllError)
+        assertEquals(T1Screen.Draft, presenter.ui.value.screen)
+    }
+
+    @Test
+    fun logoutAllThenSignInAnotherAccountDoesNotSendFirstAccountPendingMutations() {
+        var nextLoginWorkspace = "ws_jia"
+        var draftA: Draft? = null
+        val app = launchUi(googleAccount = { nextLoginWorkspace }) { draftA = seedServerDraft(this) }
+        val jia = app.currentAccount()
+        val draft = requireNotNull(draftA)
+        val ids = editThreeThings(
+            jia,
+            draft.pendingList.first().pendingId,
+            draft.todosList.first().todoId,
+            draft.lettersList.first().letterId,
+        )
+
+        openSettings()
+        confirmLogoutAll()
+        awaitIdle { !app.auth.state.value.signedIn && session.saved == null }
+        compose.waitUntilAtLeastOneExists(hasText("用 Google 登入") and hasClickAction(), 10_000)
+        assertEquals(3, jia.vault.mutations().count { it.status == MutationStatus.PENDING })
+        assertTrue(cloud("ws_jia").received.isEmpty())
+
+        nextLoginWorkspace = "ws_yi"
+        compose.onNode(hasText("用 Google 登入") and hasClickAction()).performClick()
+        awaitIdle { app.auth.state.value.signedIn && app.account?.workspaceId == "ws_yi" }
+        val yi = app.currentAccount()
+        assertEquals(0, runBlocking { yi.mutationSender.flush() }.sent)
+        runCatching { runBlocking { jia.mutationSender.flush() } }
+        assertTrue("乙的雲端不能收到甲的修改", cloud("ws_yi").received.isEmpty())
+        assertTrue("甲的雲端不能在乙登入時收到修改", cloud("ws_jia").received.isEmpty())
+        assertNull("乙看不到甲的草稿", yi.vault.draftRow(draft.draftId))
+        assertEquals(3, jia.vault.mutations().count { it.status == MutationStatus.PENDING })
+
+        openSettings()
+        confirmLogoutAll()
+        awaitIdle { !app.auth.state.value.signedIn && session.saved == null }
+        compose.waitUntilAtLeastOneExists(hasText("用 Google 登入") and hasClickAction(), 10_000)
+        val flushesBefore = flushRequests.size
+        nextLoginWorkspace = "ws_jia"
+        compose.onNode(hasText("用 Google 登入") and hasClickAction()).performClick()
+        awaitIdle { app.auth.state.value.signedIn && app.account?.workspaceId == "ws_jia" }
+        assertTrue("重新登入甲後應排程自動同步", flushRequests.drop(flushesBefore).contains(0L))
+        val flushed = runBlocking { app.currentAccount().mutationSender.flush() }
+        assertEquals(3, flushed.sent)
+        assertEquals(ids.toSet(), cloud("ws_jia").received.map { it.clientMutationId }.toSet())
+        assertOnlyOwnIdentity(app.currentAccount())
+        assertTrue("乙的雲端始終沒收到甲的修改", cloud("ws_yi").received.isEmpty())
+    }
+
+    private fun switchToYiWhileLogoutAllInFlight(failure: ApiException? = null) {
+        val app = launchApp()
+        app.signIn("ws_jia")
+        val draftYi = seedServerDraft(app.also { it.signIn("ws_yi") }.currentAccount())
+        app.signIn("ws_jia")
+        val gate = CompletableDeferred<Unit>()
+        cloud("ws_jia").logoutAllGate = gate
+        cloud("ws_jia").logoutAllFailure = failure
+        attachUi(app) { "ws_jia" }
+        openSettings()
+        confirmLogoutAll()
+        awaitIdle { cloud("ws_jia").logoutAllCalls == 1 && presenter.ui.value.settings.loggingOutAll }
+
+        app.signIn("ws_yi")
+        awaitIdle { app.account?.workspaceId == "ws_yi" && presenter.boundWorkspace.value == "ws_yi" }
+        presenter.openDraftById(draftYi.draftId)
+        awaitIdle { presenter.ui.value.screen == T1Screen.Draft }
+
+        gate.complete(Unit)
+        Thread.sleep(200)
+        compose.waitForIdle()
+        assertTrue("乙的登入不能被甲清掉", app.auth.state.value.signedIn && app.account?.workspaceId == "ws_yi")
+    }
+
     private fun awaitCondition(condition: () -> Boolean) {
         repeat(500) {
             if (condition()) return
@@ -248,17 +336,26 @@ class LogoutAllComposeTest : AccountSwitchTestBase() {
         }
         error("雲端沒有收到請求")
     }
-    private fun launchUi(workspace: String = "ws_jia", seed: AccountData.() -> Unit = {}): AppContainer {
+
+    private fun launchUi(
+        workspace: String = "ws_jia",
+        googleAccount: () -> String = { workspace },
+        seed: AccountData.() -> Unit = {},
+    ): AppContainer {
         val app = launchApp()
         app.signIn(workspace)
         app.currentAccount().seed()
-        val presenter = T1Presenter(app.account?.repository, app.auth, context, presenterScope)
+        attachUi(app, googleAccount)
+        return app
+    }
+
+    private fun attachUi(app: AppContainer, googleAccount: () -> String) {
+        presenter = T1Presenter(app.account?.repository, app.auth, context, presenterScope)
         presenter.requestGoogleSignIn = {
-            presenter.finishGoogleSignIn(runBlocking { app.auth.signInWithGoogle { "sign:$workspace" } })
+            presenter.finishGoogleSignIn(runBlocking { app.auth.signInWithGoogle { "sign:${googleAccount()}" } })
         }
         compose.setContent { MissyTheme { T1AccountHost(app.accounts, presenter) } }
         compose.waitForIdle()
-        return app
     }
 
     private fun openSettings() {

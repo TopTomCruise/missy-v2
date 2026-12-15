@@ -140,7 +140,7 @@ class Accounts(
         googleToken = googleToken,
         clientId = clientId,
         logoutAllRemote = { workspaceId ->
-            val api = groups[workspaceId]?.api ?: error("目前沒有這個帳號")
+            val api = synchronized(this) { groups[workspaceId]?.api } ?: error("目前沒有這個帳號")
             api.logoutAll()
         },
     )
