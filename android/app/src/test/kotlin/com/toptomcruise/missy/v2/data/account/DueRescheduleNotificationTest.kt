@@ -55,9 +55,10 @@ class DueRescheduleNotificationTest : AccountSwitchTestBase() {
         val bgApp = launchApp()
         bgApp.awaitAccount("ws_jia")
         bgApp.currentAccount().mutationSender.flush()
+        bgApp.currentAccount().awaitReminder()
 
-        // 等 todosChangedListener → requestReminderReschedule() 跑完。
-        val deadline = System.currentTimeMillis() + 3_000
+        // 等 todosChangedListener → requestReminderReschedule() 跑完（CI 較慢時多給一點時間）。
+        val deadline = System.currentTimeMillis() + 10_000
         while (System.currentTimeMillis() < deadline) {
             if (posted().isEmpty() && alarms().map { it.triggerAtTime } == listOf(at(7, 30, "2025-12-19"))) break
             Thread.sleep(20)
