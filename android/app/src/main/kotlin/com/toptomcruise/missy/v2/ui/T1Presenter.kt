@@ -205,6 +205,10 @@ class T1Presenter(
             sync = it
             rebuild()
         }.launchIn(jobs)
+        // 改期限的回執在資料層落地時就重算一次：畫面不必等下一張快照，也不靠自己記旗標。
+        source.dueReplies.onEach {
+            rebuild()
+        }.launchIn(jobs)
         source.home().onEach {
             home = it
             rebuild()
