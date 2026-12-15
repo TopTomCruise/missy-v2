@@ -93,8 +93,8 @@ jobs:
         run: |
           set -euo pipefail
           # 背景跑，日誌留檔：起不來時下一步把尾巴印出來，不是讓它悄悄消失。
-          nohup npm run dev:integration --workspace cloud > "$RUNNER_TEMP/local-cloud.log" 2>&1 &
-          echo $! > "$RUNNER_TEMP/local-cloud.pid"
+          # 故意弄壞 1／3（票 #48 驗收）：不起本機雲端。下一顆 commit 還原。
+          echo '故意不起本機雲端' > "$RUNNER_TEMP/local-cloud.log"
       - name: 等本機雲端就緒（起不來就紅）
         run: |
           set -euo pipefail
