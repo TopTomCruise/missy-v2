@@ -71,6 +71,13 @@ class FakeCloudApi : CloudApi {
     var revision = 4L
     var conflictEveryThing = false
     var nextConflictField: String = "subject"
+    /**
+     * 待辦回覆：回傳雲端讀成的日期（ISO）；回 null 代表讀不懂，回 4xx 且期限不變。
+     * 沒設定就維持原本語義（回執成功、草稿不動），其他測試不受影響。
+     */
+    var replyDue: ((String) -> String?)? = null
+    /** 下一次待辦回覆要回的 4xx（額度、其他拒絕）；用完就清掉，期限不改。 */
+    var replyReject: com.toptomcruise.missy.v2.data.net.ApiException? = null
     private val receipts = mutableMapOf<String, Receipt>()
     private val calls = AtomicInteger()
 
@@ -147,6 +154,23 @@ class FakeCloudApi : CloudApi {
         sentMutations += mutation
         receivedIds += mutation.clientMutationId
         receipts[mutation.clientMutationId]?.let { return it }
+        // 待辦回覆要先讀懂：讀不出來就回 4xx，期限一個字都不改。
+        if (mutation.kind == MutationKind.TODO_ACTION) {
+            val action = com.toptomcruise.missy.v2.TodoAction.newBuilder()
+                .also { ProtoJson.parseInto(mutation.bodyJson, it) }
+                .build()
+            if (action.kind == com.toptomcruise.missy.v2.TodoActionKind.TODO_ACTION_KIND_REPLY) {
+                replyReject?.let {
+                    replyReject = null
+                    throw it
+                }
+                replyDue?.let { resolver ->
+                    val date = resolver(action.replyText)
+                        ?: throw com.toptomcruise.missy.v2.data.net.ApiException("bad_request", 400, "看不出回覆裡的期限")
+                    applyReplyToDraft(mutation.entityId, date)
+                }
+            }
+        }
         val receipt = if (conflictEveryThing) {
             Receipt.newBuilder().apply {
                 workspaceId = "ws_test"
@@ -205,6 +229,23 @@ class FakeCloudApi : CloudApi {
             }?.build()
         }
         return receipt
+    }
+
+    /** 雲端讀懂回覆：期限換成讀成的日期，來源標成「照你的回覆改」；其他欄位不動。 */
+    private fun applyReplyToDraft(todoId: String, date: String) {
+        val current = draft ?: return
+        val index = current.todosList.indexOfFirst { it.todoId == todoId }
+        if (index < 0) return
+        val todo = current.getTodos(index)
+        draft = current.toBuilder().setTodos(
+            index,
+            todo.toBuilder().setDue(
+                todo.due.toBuilder()
+                    .setState(com.toptomcruise.missy.v2.TodoDueState.TODO_DUE_STATE_FIXED)
+                    .setSource(com.toptomcruise.missy.v2.TodoDueSource.TODO_DUE_SOURCE_AGENT_FROM_USER_REPLY)
+                    .setDueDate(date),
+            ).build(),
+        ).build()
     }
 
     /** 把已套用的信稿編輯寫進假草稿，模擬雲端補拉會回傳的內容。 */

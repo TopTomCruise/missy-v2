@@ -28,6 +28,9 @@ object T1Format {
     fun date(date: java.time.LocalDate): String =
         "${date.monthValue}月${date.dayOfMonth}日（${weekdays[date.dayOfWeek.value - 1]}）"
 
+    /** 不帶星期的日期：快捷日期按鈕與「12月23日早上再提醒你一次」。 */
+    fun monthDay(date: java.time.LocalDate): String = "${date.monthValue}月${date.dayOfMonth}日"
+
     /** 首頁開會時間：今天只寫「今天 09:30」，更早／更晚就加日期，不捏造會議名。 */
     fun started(ms: Long, nowMs: Long = System.currentTimeMillis()): String {
         if (ms <= 0) return ""

@@ -298,14 +298,20 @@ class DueNotificationBehaviorTest {
 
         val dueSyncBeforeDueRefresh = presenter.ui.value.due!!.sync
         try {
-            if (dueSyncBeforeDueRefresh.state == MutationSyncStateUi.REJECTED &&
-                dueSyncBeforeDueRefresh.clientMutationId == oldId
-            ) {
-                assertTrue(
-                    "due 快照還沒更新（仍拿著舊 id=$oldId）時，不能因為 draft 先刷新就提早解鎖！實際=$dueSyncBeforeDueRefresh",
-                    dueSyncBeforeDueRefresh.retrying,
-                )
-            }
+            assertEquals(
+                "due 快照還沒更新時，仍要拿著舊的 clientMutationId",
+                oldId,
+                dueSyncBeforeDueRefresh.clientMutationId,
+            )
+            assertEquals(
+                "due 快照還沒更新時，仍要是被拒絕的狀態",
+                MutationSyncStateUi.REJECTED,
+                dueSyncBeforeDueRefresh.state,
+            )
+            assertTrue(
+                "due 快照還沒更新（仍拿著舊 id=$oldId）時，不能因為 draft 先刷新就提早解鎖！實際=$dueSyncBeforeDueRefresh",
+                dueSyncBeforeDueRefresh.retrying,
+            )
         } finally {
             blockDueQuery.set(false)
             dueRelease.countDown()

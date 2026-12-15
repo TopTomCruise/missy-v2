@@ -313,6 +313,11 @@ data class DueView(
     val dueDateLabel: String?,
     /** 頁面上方那一天＋相對日（12月14日（一）· 今天）。 */
     val todayLabel: String,
+    /** 期限日與今天都用 ISO 當地日期：快捷日期照手機的今天算，不在畫面另寫一套。 */
+    val dueDateIso: String? = null,
+    val todayIso: String = "",
+    /** 這個期限那天早上還會不會再響一次；只從提醒規則與已記錄的提醒算。 */
+    val remindAgain: Boolean = false,
     val timecode: String?,
     val quote: String,
     val sourceRef: LocalSourceRef?,
@@ -323,6 +328,22 @@ data class DueView(
     /** 已完成時「還有 N 件今天到期」；點了直接到這一件。 */
     val nextTodoId: String?,
     val othersCount: Int,
+)
+
+/** 單件待辦頁的改期限區：編輯、等待雲端讀懂、被拒絕、沒網路、已改好。 */
+enum class DueEditPhase { Editing, Waiting, Rejected, Offline, Done }
+
+/**
+ * 改期限區現在長什麼樣。等待與被拒絕的原文都存在佇列裡，重開這一頁也拿得到；
+ * 「已改好」要顯示的日期與會不會再提醒，直接讀這一頁當下的期限（只從提醒規則算）。
+ */
+data class DueEditView(
+    val text: String = "",
+    val phase: DueEditPhase = DueEditPhase.Editing,
+    /** 被拒絕的原因；畫面用現有的 rejectionMessage 翻成白話。 */
+    val rejection: MutationRejectionUi? = null,
+    /** 被拒絕的那一筆：送出鍵就是重試它，右上 × 就是放棄它。 */
+    val rejectedMutationId: String? = null,
 )
 
 data class SummaryView(
@@ -510,6 +531,13 @@ interface T1Actions {
     fun openDraftById(draftId: String, tab: DraftTab = DraftTab.Summary) = Unit
     /** 通知帶 todo_id：只開那一件；讀不到就留在原畫面用現有提示。 */
     fun openTodoById(todoId: String) = Unit
+    /** 在單件待辦頁原地長出改期限區；不跳頁。 */
+    fun openDueEdit() = Unit
+    /** 收起改期限區；被拒絕時等於放棄這次修改。 */
+    fun closeDueEdit() = Unit
+    fun setDueText(text: String) = Unit
+    /** 送出目前打的字；快捷日期也是走這裡。被拒絕後送出鍵就是重試。 */
+    fun submitDue() = Unit
     fun openTranscript(recordingId: String) = Unit
     fun openDraftTab(tab: DraftTab) = Unit
     fun openProcessing(recordingId: String) = Unit
@@ -581,6 +609,7 @@ data class T1Ui(
     val processing: ProcessingView? = null,
     val draft: DraftView? = null,
     val due: DueView? = null,
+    val dueEdit: DueEditView? = null,
     val transcript: TranscriptView? = null,
     val consent: ConsentView = ConsentView(),
     val sync: SyncView = SyncView(),

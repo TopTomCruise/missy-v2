@@ -350,19 +350,15 @@ private fun TodoCard(
                         modifier = Modifier.weight(1f),
                     )
                     val enabled = session.otherText.isNotBlank()
-                    Box(
-                        Modifier
-                            .size(48.dp)
-                            .clip(RoundedCornerShape(percent = 50))
-                            .background(if (enabled) MissyColors.textPrimary else MissyColors.sunken)
-                            .clickable(enabled = enabled, role = Role.Button) {
-                                if (sendReply(session.otherText.trim()) != null) {
-                                    session.other = null
-                                    session.otherText = ""
-                                }
-                            },
-                        contentAlignment = Alignment.Center,
-                    ) { T1Text("送出", MissyType.micro, if (enabled) MissyColors.textInverse else MissyColors.textSecondary) }
+                    ReplySendButton(
+                        enabled = enabled,
+                        onClick = {
+                            if (sendReply(session.otherText.trim()) != null) {
+                                session.other = null
+                                session.otherText = ""
+                            }
+                        },
+                    )
                 }
             } else {
                 FlowRow(

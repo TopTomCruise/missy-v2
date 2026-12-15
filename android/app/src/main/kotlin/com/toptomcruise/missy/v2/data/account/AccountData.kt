@@ -74,6 +74,11 @@ class AccountData internal constructor(
     internal suspend fun awaitResume() {
         resumeJob?.join()
     }
+
+    /** 測試用：等待辦變更觸發的背景提醒重排真的做完。 */
+    internal suspend fun awaitReminder() {
+        reminderJob?.join()
+    }
 }
 
 /** 跟帳號無關、整個 process 共用；每一組只從這裡拿自己需要的東西。 */

@@ -1749,6 +1749,333 @@ class T1JourneyTest {
         compose.mainClock.autoAdvance = true
     }
 
+    // ---------------------------------------------------------------- 從提醒改期限
+
+    /** 讓雲端照 [reply] 讀懂待辦回覆；回 null 代表讀不懂（4xx）。 */
+    private fun seedDueEdit(reply: (String) -> String? = { journey.today().plusDays(9).toString() }): com.toptomcruise.missy.v2.TodoCard {
+        journey.api.replyDue = reply
+        return journey.seedDueTodos(count = 1).todosList[0]
+    }
+
+    private fun openDueFor(todo: com.toptomcruise.missy.v2.TodoCard) {
+        presenterState.value.openTodoById(todo.todoId)
+        waitForDueScreen()
+        waitForText(todo.text)
+        waitForText("今天到期")
+    }
+
+    private fun hasTag(tag: String): Boolean =
+        compose.onAllNodes(hasTestTag(tag)).fetchSemanticsNodes().isNotEmpty()
+
+    private fun hasAnyText(text: String): Boolean =
+        compose.onAllNodes(hasText(text)).fetchSemanticsNodes().isNotEmpty()
+
+    @Test
+    fun dueEditorGrowsInPlaceAndTheActionRowFoldsAwayMidAnimation() {
+        val todo = seedDueEdit()
+        showJourney()
+        openDueFor(todo)
+
+        compose.mainClock.autoAdvance = false
+        compose.onNodeWithTag("due-change").performClick()
+        assertTrue("等不到改期限區", waitForDueFrame("due-edit"))
+        compose.mainClock.advanceTimeBy(80)
+        assertTrue("展開中途要看得到原本的按鈕列", hasTag("due-actions"))
+        assertTrue("展開中途要看得到改期限區", hasTag("due-edit"))
+        compose.mainClock.advanceTimeBy(400)
+        compose.waitForIdle()
+        assertTrue("按鈕列要收起來", !hasTag("due-actions"))
+        compose.mainClock.autoAdvance = true
+
+        // 星期四：明天就是這週五，只留一次；快捷日期都帶日期。
+        waitForText("明天（12月19日）")
+        waitForText("下週一（12月22日）")
+        waitForText("下週五（12月26日）")
+        waitForText("或自己打")
+        assertTrue("空白不能送出", journey.vault.mutations().isEmpty())
+
+        // 快捷日期按了就直接送，送出的字就是按鈕上的日期。
+        compose.onNode(hasText("明天（12月19日）") and hasClickAction()).performClick()
+        waitForText("Missy 正在讀懂你說的期限")
+        waitForText("你選的：明天（12月19日）")
+    }
+
+    @Test
+    fun leftSwipeAlsoOpensTheDueEditor() {
+        val todo = seedDueEdit()
+        showJourney()
+        openDueFor(todo)
+
+        compose.onAllNodes(hasCustomAction("改期限"))[0].performCustomAccessibilityActionWithLabel("改期限")
+
+        waitForText("或自己打")
+        waitForText("明天（12月19日）")
+    }
+
+    @Test
+    fun closingTheEditorFoldsItBackAndBringsTheActionRowBack() {
+        val todo = seedDueEdit()
+        showJourney()
+        openDueFor(todo)
+        compose.onNodeWithTag("due-change").performClick()
+        waitForText("或自己打")
+
+        compose.mainClock.autoAdvance = false
+        compose.onNode(hasContentDescription("關閉") and hasClickAction()).performClick()
+        assertTrue("等不到收合過場", waitForDueFrame("due-actions"))
+        compose.mainClock.advanceTimeBy(80)
+        assertTrue("收合中途也要看得到改期限區", hasTag("due-edit"))
+        assertTrue("收合中途按鈕列要一起出現", hasTag("due-actions"))
+        compose.mainClock.advanceTimeBy(400)
+        compose.waitForIdle()
+        assertTrue("改期限區要收起", !hasTag("due-edit"))
+        compose.mainClock.autoAdvance = true
+        assertTrue(journey.vault.mutations().isEmpty())
+    }
+
+    @Test
+    fun waitingHidesCompleteAndBothSwipes() {
+        val todo = seedDueEdit()
+        showJourney()
+        openDueFor(todo)
+        compose.onNodeWithTag("due-change").performClick()
+        waitForText("或自己打")
+
+        compose.onNode(hasSetTextAction()).performTextReplacement("下週三")
+        compose.onNodeWithTag("due-send").performClick()
+
+        waitForText("Missy 正在讀懂你說的期限")
+        waitForText("你打的：下週三")
+        // 雲端讀懂前不改本機期限。
+        assertEquals(journey.today().toString(), journey.vault.todo(todo.todoId)!!.due.dueDate)
+        // 一張卡同一時間只讓一筆改動在路上：等待時看不到完成、改期限，也滑不了。
+        compose.onAllNodes(hasTestTag("due-complete")).assertCountEquals(0)
+        compose.onAllNodes(hasTestTag("due-change")).assertCountEquals(0)
+        compose.onAllNodes(hasCustomAction("完成")).assertCountEquals(0)
+        compose.onAllNodes(hasCustomAction("改期限")).assertCountEquals(0)
+        assertNull("等待時不能再排完成", presenterState.value.todo(todo.todoId, TodoActionKind.TODO_ACTION_KIND_COMPLETE))
+        assertEquals(1, journey.vault.mutationsForEntity(todo.todoId).size)
+    }
+
+    @Test
+    fun completionRejectedOnlyOffersToHandleTheCompletion() {
+        val todo = seedDueEdit()
+        showJourney()
+        openDueFor(todo)
+        journey.api.conflictEveryThing = true
+        compose.onNodeWithTag("due-complete").performClick()
+        waitForText("已完成")
+        journey.clock.now += 4_000
+        compose.mainClock.advanceTimeBy(4_200)
+        journey.flushMutations()
+
+        waitForText("沒有送出")
+        waitForText("再送一次")
+        waitForText("放棄修改")
+        // 完成被拒絕時只處理那一筆：不能另外打開改期限，左右滑也收起。
+        compose.onAllNodes(hasTestTag("due-change")).assertCountEquals(0)
+        compose.onAllNodes(hasTestTag("due-complete")).assertCountEquals(0)
+        compose.onAllNodes(hasCustomAction("改期限")).assertCountEquals(0)
+        compose.onAllNodes(hasCustomAction("完成")).assertCountEquals(0)
+        presenterState.value.openDueEdit()
+        assertNull(presenterState.value.ui.value.dueEdit)
+    }
+
+    @Test
+    fun waitingSaysItWillSendWhenOnlineAfterLosingNetwork() {
+        val todo = seedDueEdit()
+        showJourney()
+        openDueFor(todo)
+        compose.onNodeWithTag("due-change").performClick()
+        waitForText("或自己打")
+        compose.onNode(hasSetTextAction()).performTextReplacement("下週三")
+        compose.onNodeWithTag("due-send").performClick()
+        waitForText("正在送出")
+
+        journey.network.setOnline(false)
+        compose.waitUntil(5_000) { !presenterState.value.ui.value.sync.online }
+
+        waitForText("已記在手機，連上網就送出")
+        waitForText("你打的：下週三")
+
+        journey.network.setOnline(true)
+        compose.waitUntil(5_000) { presenterState.value.ui.value.sync.online }
+        waitForText("正在送出")
+    }
+
+    @Test
+    fun quotaRejectionUsesTheExistingWordingWithoutASecondRetry() {
+        val todo = seedDueEdit()
+        journey.api.replyReject = com.toptomcruise.missy.v2.data.net.ApiException("quota_exceeded", 429, "額度用完")
+        showJourney()
+        openDueFor(todo)
+        compose.onNodeWithTag("due-change").performClick()
+        waitForText("或自己打")
+        compose.onNode(hasSetTextAction()).performTextReplacement("下週三")
+        compose.onNodeWithTag("due-send").performClick()
+        journey.flushMutations()
+
+        waitForText("今天的用量到上限，明天再送。")
+        waitForText("下週三")
+        compose.onAllNodes(hasText("再送一次") and hasClickAction()).assertCountEquals(0)
+        compose.onAllNodes(hasText("放棄修改") and hasClickAction()).assertCountEquals(0)
+        assertEquals("期限不變", journey.today().toString(), journey.vault.todo(todo.todoId)!!.due.dueDate)
+    }
+
+    @Test
+    fun otherRejectionUsesTheExistingWordingWithoutASecondRetry() {
+        val todo = seedDueEdit()
+        journey.api.replyReject = com.toptomcruise.missy.v2.data.net.ApiException("unexpected_4xx", 400, "其他拒絕")
+        showJourney()
+        openDueFor(todo)
+        compose.onNodeWithTag("due-change").performClick()
+        waitForText("或自己打")
+        compose.onNode(hasSetTextAction()).performTextReplacement("下週三")
+        compose.onNodeWithTag("due-send").performClick()
+        journey.flushMutations()
+
+        waitForText("送出沒有成功，改好後按送出再試一次，或放棄這次修改。")
+        compose.onAllNodes(hasText("再送一次") and hasClickAction()).assertCountEquals(0)
+        compose.onAllNodes(hasText("放棄修改") and hasClickAction()).assertCountEquals(0)
+        assertEquals("期限不變", journey.today().toString(), journey.vault.todo(todo.todoId)!!.due.dueDate)
+    }
+
+    @Test
+    fun theCloudReadingTheDateShowsChangedWithTheNextReminder() {
+        val target = journey.today().plusDays(9)
+        val todo = seedDueEdit { target.toString() }
+        showJourney()
+        openDueFor(todo)
+        compose.onNodeWithTag("due-change").performClick()
+        waitForText("或自己打")
+        compose.onNode(hasSetTextAction()).performTextReplacement("下週三")
+        compose.onNodeWithTag("due-send").performClick()
+        waitForText("Missy 正在讀懂你說的期限")
+
+        compose.mainClock.autoAdvance = false
+        journey.flushMutations()
+        assertTrue("等不到已改好", waitForDueFrame("due-changed"))
+        compose.mainClock.advanceTimeBy(80)
+        assertTrue("換成已改好中途也要看得到原本的期限", hasAnyText("今天到期"))
+        assertTrue("換成已改好中途要看得到已改好", hasAnyText("已改好"))
+        compose.mainClock.advanceTimeBy(400)
+        compose.waitForIdle()
+        compose.onAllNodes(hasText("今天到期")).assertCountEquals(0)
+        compose.mainClock.autoAdvance = true
+
+        waitForText("Missy 讀成 ${T1Format.date(target)}")
+        waitForText("${T1Format.monthDay(target)}早上再提醒你一次。")
+        assertTrue("按鈕列回來，可以再改一次", hasTag("due-change") && hasTag("due-complete"))
+        assertEquals(target.toString(), journey.vault.todo(todo.todoId)!!.due.dueDate)
+
+        // 已改好後按改期限，是同一個位置重新打開編輯區。
+        compose.onNodeWithTag("due-change").performClick()
+        waitForText("或自己打")
+    }
+
+    @Test
+    fun unreadableDateKeepsTheTextAndQuickDatesUntilItWorks() {
+        val target = journey.today().plusDays(9)
+        var cloudDate: String? = null
+        val todo = seedDueEdit { cloudDate }
+        showJourney()
+        openDueFor(todo)
+        compose.onNodeWithTag("due-change").performClick()
+        waitForText("或自己打")
+        compose.onNode(hasSetTextAction()).performTextReplacement("再看看")
+        compose.onNodeWithTag("due-send").performClick()
+        journey.flushMutations()
+
+        waitForText("我還看不出是哪一天")
+        waitForText("你打的字先留著，換個說法，或直接選一天。")
+        waitForText("明天（12月19日）")
+        compose.onAllNodes(hasText("放棄會丟掉")).assertCountEquals(0)
+        assertEquals("期限不變", journey.today().toString(), journey.vault.todo(todo.todoId)!!.due.dueDate)
+
+        // 打的字還在，改字再送就會成功。
+        compose.onNode(hasSetTextAction()).performTextReplacement("下週五")
+        cloudDate = target.toString()
+        compose.onNodeWithTag("due-send").performClick()
+        journey.flushMutations()
+
+        waitForText("已改好")
+        waitForText("Missy 讀成 ${T1Format.date(target)}")
+        assertEquals(target.toString(), journey.vault.todo(todo.todoId)!!.due.dueDate)
+    }
+
+    @Test
+    fun offlineSubmitKeepsTheTextAndSendsAfterReconnecting() {
+        val todo = seedDueEdit()
+        showJourney()
+        openDueFor(todo)
+        compose.onNodeWithTag("due-change").performClick()
+        waitForText("或自己打")
+        compose.onNode(hasSetTextAction()).performTextReplacement("下週三")
+        journey.network.setOnline(false)
+        compose.waitUntil(5_000) { !presenterState.value.ui.value.sync.online }
+
+        compose.onNodeWithTag("due-send").performClick()
+        waitForText("現在沒有網路")
+        waitForText("你打的字先留著，連上網路再按送出。")
+        assertTrue("沒網路不排待送", journey.vault.mutations().isEmpty())
+
+        journey.network.setOnline(true)
+        compose.waitUntil(5_000) { presenterState.value.ui.value.sync.online }
+        compose.onNodeWithTag("due-send").performClick()
+        waitForText("Missy 正在讀懂你說的期限")
+    }
+
+    @Test
+    fun leavingWhileWaitingOrRejectedComesBackToTheSameState() {
+        val todo = seedDueEdit { null }
+        showJourney()
+        openDueFor(todo)
+        compose.onNodeWithTag("due-change").performClick()
+        waitForText("或自己打")
+        compose.onNode(hasSetTextAction()).performTextReplacement("再看看")
+        compose.onNodeWithTag("due-send").performClick()
+        waitForText("Missy 正在讀懂你說的期限")
+
+        presenterState.value.backHome()
+        waitForText("會後草稿好了")
+        presenterState.value.openTodoById(todo.todoId)
+        waitForDueScreen()
+        waitForText("Missy 正在讀懂你說的期限")
+        waitForText("你打的：再看看")
+
+        journey.flushMutations()
+        waitForText("我還看不出是哪一天")
+
+        presenterState.value.backHome()
+        waitForText("會後草稿好了")
+        presenterState.value.openTodoById(todo.todoId)
+        waitForDueScreen()
+        waitForText("我還看不出是哪一天")
+        waitForText("再看看")
+    }
+
+    @Test
+    fun reopeningAfterAChangeShowsTheNormalDueLabelAgain() {
+        val target = journey.today().plusDays(9)
+        val todo = seedDueEdit { target.toString() }
+        showJourney()
+        openDueFor(todo)
+        compose.onNodeWithTag("due-change").performClick()
+        waitForText("或自己打")
+        compose.onNode(hasSetTextAction()).performTextReplacement("下週五")
+        compose.onNodeWithTag("due-send").performClick()
+        journey.flushMutations()
+        waitForText("已改好")
+
+        presenterState.value.backHome()
+        waitForText("會後草稿好了")
+        presenterState.value.openTodoById(todo.todoId)
+        waitForDueScreen()
+
+        waitForText(T1Format.date(target))
+        compose.onAllNodes(hasText("已改好")).assertCountEquals(0)
+    }
+
     /** 時鐘不能自動跑的時候，一幀一幀往前推，直到那個標籤真的畫出來。 */
     private fun waitForDueFrame(tag: String): Boolean {
         repeat(240) {
@@ -1844,6 +2171,86 @@ class T1JourneyTest {
         File(out, "$name.png").outputStream().use { stream ->
             bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, stream)
         }
+    }
+
+    /** 改期限六個狀態的截圖：412dp、100%／130%。 */
+    @Test
+    fun captureDueEditStates() {
+        val target = journey.today().plusDays(9)
+        journey.api.replyDue = { target.toString() }
+        val seeded = journey.seedDueTodos(count = 1)
+        val todo = seeded.todosList[0]
+        val waiter = journey.newPresenter()
+        presenterState = mutableStateOf(waiter)
+        val scale = mutableFloatStateOf(1f)
+        compose.setContent {
+            val density = LocalDensity.current
+            CompositionLocalProvider(LocalDensity provides Density(density.density, scale.floatValue)) {
+                MissyTheme {
+                    key(presenterGeneration.intValue) { T1App(presenterState.value) }
+                }
+            }
+        }
+        val out = File("build/reports/due-edit").apply { mkdirs() }
+        fun shots(name: String) {
+            listOf(1f, 1.3f).forEach { fontScale ->
+                scale.floatValue = fontScale
+                compose.waitForIdle()
+                capture(out, "$name-${(fontScale * 100).toInt()}")
+            }
+            scale.floatValue = 1f
+            compose.waitForIdle()
+        }
+
+        presenterState.value.openTodoById(todo.todoId)
+        waitForDueScreen()
+        waitForText(todo.text)
+        presenterState.value.openDueEdit()
+        waitForText("或自己打")
+        shots("01-quick")
+
+        presenterState.value.setDueText("下週三")
+        compose.waitForIdle()
+        shots("02-typing")
+
+        presenterState.value.submitDue()
+        waitForText("Missy 正在讀懂你說的期限")
+        shots("03-waiting")
+
+        journey.flushMutations()
+        waitForText("已改好")
+        shots("04-changed")
+
+        // 看不懂：換一個新的回覆，雲端讀不出來。
+        presenterState.value.backHome()
+        waitForText("會後草稿好了")
+        presenterState.value.openTodoById(todo.todoId)
+        waitForDueScreen()
+        waitForText(T1Format.date(target))
+        journey.api.replyDue = { null }
+        presenterState.value.openDueEdit()
+        waitForText("或自己打")
+        presenterState.value.setDueText("再看看")
+        presenterState.value.submitDue()
+        journey.flushMutations()
+        waitForText("我還看不出是哪一天")
+        shots("05-rejected")
+
+        // 沒網路：放棄被拒絕的這次，再改一次但先斷網。
+        presenterState.value.closeDueEdit()
+        compose.waitUntil(5_000) {
+            compose.onAllNodes(hasTestTag("due-edit")).fetchSemanticsNodes().isEmpty()
+        }
+        journey.network.setOnline(false)
+        compose.waitUntil(5_000) { !presenterState.value.ui.value.sync.online }
+        presenterState.value.openDueEdit()
+        waitForText("或自己打")
+        presenterState.value.setDueText("下週三")
+        presenterState.value.submitDue()
+        waitForText("現在沒有網路")
+        shots("06-offline")
+
+        println("Due edit screenshots: ${out.absolutePath}")
     }
 
     // ---------------------------------------------------------------- 旅程駕駛
@@ -2136,6 +2543,11 @@ class T1JourneyTest {
 
     private inner class Journey {
         val context: Context = ApplicationProvider.getApplicationContext()
+        init {
+            // 手機開了通知權限：改期限成功後才會說「那天早上再提醒你一次」。
+            org.robolectric.Shadows.shadowOf(ApplicationProvider.getApplicationContext<Application>())
+                .grantPermissions(android.Manifest.permission.POST_NOTIFICATIONS)
+        }
         val clock = FixedClock(1_766_000_000_000L)
         val vault: Vault = testVault(clock)
         val api = FakeCloudApi()

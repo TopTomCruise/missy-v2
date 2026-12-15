@@ -74,10 +74,15 @@ import kotlinx.coroutines.withContext
 import java.io.File
 
 /**
- * 重試的結果：成功了（舊 id 作廢）、那一筆已經不是被拒絕（id 沒有換）、或補拉／重排失敗。
+ * 重試的結果：成功了（新的一筆 [Retried.clientMutationId]，[Retried.baseRevision] 是它的 base）、
+ * 那一筆已經不是被拒絕（id 沒有換）、或補拉／重排失敗。
  * 畫面只留舊 id 的「正在送出」到快照真的換掉為止；失敗與沒換 id 才需要解鎖。
  */
-enum class RetryOutcome { RETRIED, NOT_REJECTED, FAILED }
+sealed interface RetryOutcome {
+    data class Retried(val clientMutationId: String, val baseRevision: Long?) : RetryOutcome
+    data object NotRejected : RetryOutcome
+    data object Failed : RetryOutcome
+}
 
 /**
  * 畫面唯一的資料入口：每個示意稿狀態讀一個 Flow，動作只呼叫這裡的函式。
@@ -100,6 +105,11 @@ class MissyRepository(
     private val zone: () -> java.time.ZoneId = { java.time.ZoneId.systemDefault() },
     /** 通知列的唯一入口；沒接（測試、或還沒綁帳號）就只有資料層的完成。 */
     private val surfaces: DeviceSurfaces? = null,
+    /** 通知權限沒開時，改期限照樣能改，但不要說「那天早上再提醒你一次」。 */
+    private val notificationsAllowed: () -> Boolean = {
+        appContext.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) ==
+            android.content.pm.PackageManager.PERMISSION_GRANTED
+    },
 ) {
     private val online = connectivity.online.stateIn(scope, SharingStarted.WhileSubscribed(5_000), connectivity.isOnlineNow())
     private val _nextMeeting = MutableStateFlow(readNextMeeting())
@@ -255,27 +265,35 @@ class MissyRepository(
     }
 
     private fun snapshotDue(todoId: String): DueUi? {
+        // 先讀佇列再讀卡片：回覆的刪除與新期限的寫入在同一個交易，
+        // 佇列裡已經沒有回覆時，接著讀到的卡片一定已經是新的，不會拿舊期限標「已改好」。
+        val rows = vault.mutationsForSyncEntity(todoId)
         val todo = vault.todo(todoId) ?: return null
         val draftId = vault.todoDraftId(todoId) ?: return null
         // 草稿列不在（換帳號留下的舊通知、或雲端收掉了）：這一頁沒有東西可顯示。
         if (vault.draftRow(draftId) == null) return null
         val now = clock.nowMs()
         val today = java.time.Instant.ofEpochMilli(now).atZone(zone()).toLocalDate()
+        val dueDate = DueReminder.dueDateOf(todo, zone())
         return DueUi(
             todoId = todo.todoId,
             draftId = draftId,
             text = todo.text,
-            dueDate = DueReminder.dueDateOf(todo, zone())?.toString(),
+            dueDate = dueDate?.toString(),
             todayIso = today.toString(),
             state = todo.state,
             startMs = todo.sourceRef.takeIf { it.startMs > 0 }?.startMs,
             quote = todo.sourceRef.excerpt,
             sourceRef = todo.sourceRef.takeIf { it.startMs > 0 },
-            sync = MutationSync.of(vault.mutationsForSyncEntity(todo.todoId)),
+            sync = MutationSync.of(rows),
             // 跟首頁清單同一個來源；單件頁再去掉自己、只算今天。
             othersDueToday = dueTodos(today, now)
                 .filter { it.dueDate == today.toString() && it.todoId != todoId }
                 .map { it.todoId },
+            // 會不會再響只問提醒規則與已記錄的提醒；權限沒開時不會有聲音，也不寫「再提醒你一次」。
+            remindAgain = dueDate != null && notificationsAllowed() &&
+                DueReminder.willRemindAgain(todo, vault.dueReminders(), now, zone()),
+            revision = todo.revision,
         )
     }
 
@@ -438,16 +456,19 @@ class MissyRepository(
 
     /**
      * B：被拒絕的變更先補拉已確認內容，再換新 id 重送。
-     * RETRIED 代表舊 id 已作廢（`DraftEditor.retry` 一定換新 id）；
-     * NOT_REJECTED 代表按下去時那一筆已經不是被拒絕、id 沒有換；
-     * FAILED 代表補拉或重排失敗，維持停住。
+     * Retried 代表舊 id 已作廢（`DraftEditor.retry` 一定換新 id），帶著新 id 與它送出的 base；
+     * NotRejected 代表按下去時那一筆已經不是被拒絕、id 沒有換；
+     * Failed 代表補拉或重排失敗，維持停住。
      */
     suspend fun retryRejected(clientMutationId: String): RetryOutcome = withContext(Dispatchers.IO) {
-        val before = vault.mutation(clientMutationId) ?: return@withContext RetryOutcome.NOT_REJECTED
-        if (before.status != MutationStatus.REJECTED) return@withContext RetryOutcome.NOT_REJECTED
-        if (editor.retry(clientMutationId) != null) return@withContext RetryOutcome.RETRIED
+        val before = vault.mutation(clientMutationId) ?: return@withContext RetryOutcome.NotRejected
+        if (before.status != MutationStatus.REJECTED) return@withContext RetryOutcome.NotRejected
+        val queuedId = editor.retry(clientMutationId)
+        if (queuedId != null) {
+            return@withContext RetryOutcome.Retried(queuedId, mutationBaseRevision(queuedId))
+        }
         val after = vault.mutation(clientMutationId)
-        if (after == null || after.status != MutationStatus.REJECTED) RetryOutcome.NOT_REJECTED else RetryOutcome.FAILED
+        if (after == null || after.status != MutationStatus.REJECTED) RetryOutcome.NotRejected else RetryOutcome.Failed
     }
 
     /** B：放弃被拒絕的變更，回到雲端版本；回 false 代表那一筆已不在佇列。 */
@@ -457,6 +478,20 @@ class MissyRepository(
         pullIfMarked(draftId)
         return true
     }
+
+    /**
+     * 這一筆改動實際用的 base：送出前佇列最舊那筆的 preimage 版號，也就是已確認內容的版本。
+     * 改期限要知道「雲端回的版號是不是正好是這一次送的下一版」，才不會把別台的版本說成 Missy 讀成。
+     */
+    fun mutationBaseRevision(clientMutationId: String): Long? = vault.mutation(clientMutationId)?.let { row ->
+        runCatching { TodoCard.newBuilder().also { ProtoJson.parseInto(row.preImageJson, it) }.build().revision }.getOrNull()
+    }
+
+    /** 這一筆還在佇列上（等待中或被拒絕）；沒有了代表已經有結果，或已被放棄。 */
+    fun isMutationQueued(clientMutationId: String): Boolean = vault.mutation(clientMutationId) != null
+
+    /** 這張待辦現在的本機版號：回覆離開佇列後，用同一次讀到的最新版判斷是不是自己那一版。 */
+    fun todoRevision(todoId: String): Long? = vault.todo(todoId)?.revision
 
     /** 記號還在、這份草稿沒有等待中的列：立刻補拉一次（復原、放棄共用）。 */
     private fun pullIfMarked(draftId: String) {

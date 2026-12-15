@@ -268,6 +268,8 @@ fun T1Input(
     maxLines: Int = 5,
     error: Boolean = false,
     autoFocus: Boolean = false,
+    /** 唯讀：可以選取、看得到字，但不能改（版本衝突時顯示被拒絕的那一句）。 */
+    readOnly: Boolean = false,
     /** 送出鍵、完成鍵這類「跟這個欄位同一件事」的動作；放在同一列，捲動時一起被看見。 */
     action: (@Composable () -> Unit)? = null,
 ) {
@@ -311,6 +313,7 @@ fun T1Input(
             cursorBrush = SolidColor(MissyColors.textPrimary),
             singleLine = singleLine,
             maxLines = if (singleLine) 1 else maxLines,
+            readOnly = readOnly,
             keyboardOptions = KeyboardOptions(
                 capitalization = KeyboardCapitalization.Sentences,
                 imeAction = if (singleLine) ImeAction.Done else ImeAction.Default,
@@ -342,6 +345,21 @@ fun T1Input(
 @Composable
 fun Body(text: String, modifier: Modifier = Modifier, color: Color = MissyColors.textPrimary) =
     T1Text(text, MissyType.body, color, modifier)
+
+/** 回覆期限的 48dp 送出鍵：待辦卡與單件待辦頁共用同一顆（T1Todo.kt、T1Due.kt）。 */
+@Composable
+fun ReplySendButton(enabled: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    Box(
+        modifier = modifier
+            .size(MissySizes.minTouch)
+            .clip(RoundedCornerShape(percent = 50))
+            .background(if (enabled) MissyColors.textPrimary else MissyColors.sunken)
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        T1Text("送出", MissyType.micro, if (enabled) MissyColors.textInverse else MissyColors.textSecondary)
+    }
+}
 
 @Composable
 fun RowText(text: String, modifier: Modifier = Modifier, color: Color = MissyColors.textPrimary) =

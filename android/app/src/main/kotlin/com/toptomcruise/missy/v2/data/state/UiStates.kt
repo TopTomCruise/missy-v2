@@ -201,6 +201,7 @@ data class DraftUi(
 /**
  * 點期限提醒進來的那一件待辦：只顯示這一張卡需要的資料。
  * 期限日與今天都用 ISO 當地日期，畫面才不用自己換時區；[othersDueToday] 是「還有 N 件」的來源。
+ * [remindAgain] 只從提醒規則與已記錄的提醒算：改成這個期限後，那天早上還會不會再響一次。
  */
 data class DueUi(
     val todoId: String,
@@ -215,6 +216,9 @@ data class DueUi(
     val sourceRef: LocalSourceRef?,
     val sync: MutationSyncUi,
     val othersDueToday: List<String>,
+    val remindAgain: Boolean = false,
+    /** 這張卡目前的本機版號；回覆送出後版號真的前進，才算雲端讀完並改好。 */
+    val revision: Long = 0,
 )
 
 data class TranscriptLineUi(

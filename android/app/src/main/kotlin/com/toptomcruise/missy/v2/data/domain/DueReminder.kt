@@ -134,4 +134,15 @@ object DueReminder {
             nextAtMs = nextAtMs,
         )
     }
+
+    /**
+     * 改了期限之後，那天的 07:30 還會不會再響一次：直接把這一件交給同一份 [plan]，
+     * 看它有沒有排在下一次。已響過、已跳過、已完成、今天已過 07:30、改成過去都不會排。
+     */
+    fun willRemindAgain(
+        todo: TodoCard,
+        records: List<DueReminderRecord>,
+        nowMs: Long,
+        zone: ZoneId,
+    ): Boolean = plan(listOf(todo), records, nowMs, zone).nextAtMs != null
 }

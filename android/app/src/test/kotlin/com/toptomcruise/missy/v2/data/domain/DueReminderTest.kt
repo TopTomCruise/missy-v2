@@ -400,6 +400,66 @@ class DueReminderTest {
         assertEquals(listOf("todo_1"), notifier.delivered)
     }
 
+    @Test
+    fun `改期限後會不會再響一次只問提醒規則`() {
+        // 未來的新期限：那天 07:30 會再響一次。
+        assertTrue(DueReminder.willRemindAgain(todo(dueDate = "2026-12-23"), emptyList(), at(8, 0), zone))
+        // 改成今天而且還沒 07:30：今天稍後仍會響。
+        assertTrue(DueReminder.willRemindAgain(todo(), emptyList(), at(7, 0), zone))
+        // 改成今天但已過 07:30：不補響。
+        assertTrue(!DueReminder.willRemindAgain(todo(), emptyList(), at(8, 0), zone))
+        // 改成過去：不補響。
+        assertTrue(!DueReminder.willRemindAgain(todo(dueDate = "2026-12-13"), emptyList(), at(8, 0), zone))
+        // 那天已經響過：不再響。
+        assertTrue(
+            !DueReminder.willRemindAgain(
+                todo(),
+                listOf(DueReminderRecord("todo_1", date.toString(), DueReminderState.SHOWN)),
+                at(8, 0),
+                zone,
+            ),
+        )
+        // 已經排在那天（還沒響）：還是會響。
+        assertTrue(
+            DueReminder.willRemindAgain(
+                todo(dueDate = "2026-12-15"),
+                listOf(DueReminderRecord("todo_1", "2026-12-15", DueReminderState.PENDING)),
+                at(8, 0),
+                zone,
+            ),
+        )
+        // 已跳過：不再響。
+        assertTrue(
+            !DueReminder.willRemindAgain(
+                todo(),
+                listOf(DueReminderRecord("todo_1", date.toString(), DueReminderState.SKIPPED)),
+                at(7, 0),
+                zone,
+            ),
+        )
+        // 完成的不再提醒。
+        assertTrue(
+            !DueReminder.willRemindAgain(
+                todo(initialState = TodoState.TODO_STATE_DONE, dueDate = "2026-12-23"),
+                emptyList(),
+                at(8, 0),
+                zone,
+            ),
+        )
+    }
+
+    @Test
+    fun `已完成的待辦即使提醒紀錄還留著也不說會再提醒`() {
+        // Vault 在完成時刻意留下 PENDING 紀錄，讓 4 秒復原還能補響；查「會不會再響」要跟 plan 完全一致。
+        val done = todo(initialState = TodoState.TODO_STATE_DONE, dueDate = "2026-12-23")
+        val records = listOf(DueReminderRecord("todo_1", "2026-12-23", DueReminderState.PENDING))
+        assertNull(DueReminder.plan(listOf(done), records, at(8, 0), zone).nextAtMs, "完成的待辦不排下一次")
+        assertTrue(
+            !DueReminder.willRemindAgain(done, records, at(8, 0), zone),
+            "不能說已完成的待辦會再提醒",
+        )
+    }
+
     /** 完成後復原跨過 07:30：完成只是暫時的，復原後原本那天的提醒仍要補響。 */
     @Test
     fun `07_30 前一秒按完成、過了 07_30 才復原，原本那天的提醒仍要響`() {
