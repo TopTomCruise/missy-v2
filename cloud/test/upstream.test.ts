@@ -500,6 +500,23 @@ describe("opendesign deepseek-v4.1-flash（串流）", () => {
     expect(result.ok).toBe(true);
     expect(upstream.requests[0]?.body).not.toContain(derived);
   });
+
+  it("這個帳號的品牌與案子（id 與名稱）進 prompt，別的品牌不會混進來", async () => {
+    const upstream = fakeUpstream(() => sseReply(modelPlanJson()));
+    const input = {
+      ...draftInput(),
+      brands: [{ brandId: "brand_qinghe", displayName: "晴禾選品" }],
+      deals: [{ dealId: "deal_wudian", brandId: "brand_qinghe", shortName: "五店擴點" }],
+    };
+    const result = await llmClient(upstream.fetch).draft(input);
+
+    expect(result.ok).toBe(true);
+    const body = upstream.requests[0]?.body ?? "";
+    // 模型只能「從清單挑一個」：id 要跟名稱一起出現，案子要標所屬品牌。
+    expect(body).toContain("brand_qinghe｜晴禾選品");
+    expect(body).toContain("deal_wudian｜brand_qinghe｜五店擴點");
+    expect(body).toContain("這個帳號現有的品牌");
+  });
 });
 
 describe("外呼轉址", () => {
