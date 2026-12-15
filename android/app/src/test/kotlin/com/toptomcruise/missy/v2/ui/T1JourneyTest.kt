@@ -1451,6 +1451,8 @@ class T1JourneyTest {
         compose.onNode(hasText("復原") and hasClickAction()).performClick()
         waitForText(todo.text)
         compose.waitUntil(5_000) { journey.vault.todo(todo.todoId)?.state == TodoState.TODO_STATE_ADDED }
+        // 原地換卡有 120ms 的舊卡淡出：等它收完再數，不然會數到正在淡出的已完成卡。
+        waitForNoNode(hasText("已完成"))
         compose.onAllNodes(hasText("已完成")).assertCountEquals(0)
     }
 
