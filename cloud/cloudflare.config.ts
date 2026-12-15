@@ -17,6 +17,9 @@ export default defineConfig(({ mode }) => ({
       // cf 只把這裡宣告過的 binding 帶進 Worker；漏一個就是本機與 staging 都靜默拿不到值。
       DEV_TOKEN_SECRET: bindings.secret(),
       GOOGLE_OAUTH_CLIENT_ID: bindings.secret(),
+      // Gmail 連接用：Web client 的 secret（換權杖）與權杖的加密金鑰。兩者都只從 secret 讀。
+      GOOGLE_OAUTH_CLIENT_SECRET: bindings.secret(),
+      GMAIL_TOKEN_ENCRYPTION_KEY: bindings.secret(),
       // 允許登入的 Google 信箱清單；repo 公開後不把真實信箱寫進版控，只從 secret 讀。
       ALLOWED_GOOGLE_EMAILS: bindings.secret(),
       SONIOX_API_KEY: bindings.secret(),

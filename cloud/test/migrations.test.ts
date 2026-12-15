@@ -87,7 +87,11 @@ describe("WorkspaceDO 結構遷移", () => {
       const cleanupTable = sql.exec("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'pending_cleanup'").toArray();
       // 「記住的詞」只存在手機：雲端不該有這張表。
       const termTable = sql.exec("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'remembered_term'").toArray();
-      return { atV1, atLatest, row, todo, pendingRow, cleanupTable, termTable };
+      // Gmail 連接只存狀態與密文：新租戶要有這張表，欄位是 *_sealed 而不是明文權杖。
+      const gmailTable = sql
+        .exec("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'gmail_connection'")
+        .toArray() as { sql: string }[];
+      return { atV1, atLatest, row, todo, pendingRow, cleanupTable, termTable, gmailTable };
     });
 
     expect(result.atV1).toBe(1);
@@ -102,7 +106,10 @@ describe("WorkspaceDO 結構遷移", () => {
     expect(result.pendingRow.confirmable).toBe(0);
     expect(result.cleanupTable.length).toBe(1);
     expect(result.termTable.length).toBe(0);
-    expect(migrationVersions()).toEqual([1, 2, 3, 4, 5, 6, 7]);
+    expect(result.gmailTable.length).toBe(1);
+    expect(result.gmailTable[0]?.sql).toContain("refresh_token_sealed TEXT");
+    expect(result.gmailTable[0]?.sql).toContain("access_token_sealed TEXT");
+    expect(migrationVersions()).toEqual([1, 2, 3, 4, 5, 6, 7, 8]);
   });
 
   it("v5 → v6 只補登入世代表，既有資料原封不動，世代從 0 起算", async () => {

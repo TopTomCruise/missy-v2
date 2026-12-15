@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { equals, fromJson, toJson, type JsonValue } from "@bufbuild/protobuf";
+import { create, equals, fromJson, toJson, type JsonValue } from "@bufbuild/protobuf";
 
 import { ReceiptSchema, ReceiptStatus, UndoWindowSchema } from "../gen/ts/missy/v2/mutation_pb.js";
 import {
@@ -39,6 +39,11 @@ import { DraftAssignmentStatus } from "../gen/ts/missy/v2/deal_pb.js";
 import { CreateDraftRequestSchema } from "../gen/ts/missy/v2/draft_request_pb.js";
 import { RememberedTermsSchema } from "../gen/ts/missy/v2/terminology_pb.js";
 import { SegmentUploadResponseSchema, TranscriptSegmentSchema } from "../gen/ts/missy/v2/transcription_pb.js";
+import {
+  ConnectGmailRequestSchema,
+  GmailConnectionSchema,
+  GmailConnectionState,
+} from "../gen/ts/missy/v2/gmail_pb.js";
 
 const VECTOR_DIR = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "vectors");
 const files = readdirSync(VECTOR_DIR).filter((file) => file.endsWith(".json")).sort();
@@ -379,4 +384,64 @@ test("案子是新增可選欄位：升級後舊草稿歸到預設案並標已�
   const json = toJson(DraftSchema, draft) as unknown as Record<string, unknown>;
   assert.equal(json["dealId"], expectation["deal_id"]);
   assert.equal(json["assignmentStatus"], expectation["assignment_status"]);
+});
+
+test("連接 Gmail：同一 Google 帳號才准接、三態固定、撤銷後重送一致，權杖永不進回應", () => {
+  const vector = read("gmail-connection.json");
+  const endpoints = vector.endpoints as Record<string, Record<string, unknown>>;
+
+  // 手機的按鈕與設定頁直接打這三條；改路徑或方法就是跨端破壞，必須先動這份向量。
+  const methods = { status: "GET", connect: "POST", disconnect: "DELETE" } as const;
+  for (const [name, method] of Object.entries(methods)) {
+    const endpoint = endpoints[name];
+    assert.ok(endpoint, `缺少 ${name} 端點`);
+    assert.deepEqual(Object.keys(endpoint).sort(), ["auth", "method", "path", "success_status"]);
+    assert.equal(endpoint.method, method);
+    assert.equal(endpoint.path, "/v1/gmail/connection");
+    assert.equal(endpoint.auth, "bearer_session", "連接與狀態都綁登入的 workspace");
+    assert.equal(endpoint.success_status, 200, "三種狀態都是 200；已過期也要回得出帳號資訊");
+  }
+
+  // 已授權的讀信 scope 只有一個；少了它就連不起來（使用者取消勾選）。
+  assert.equal(vector.scope, "https://www.googleapis.com/auth/gmail.readonly");
+  const states = vector.states as Record<string, string>;
+  const wireName = (state: GmailConnectionState): string =>
+    String((toJson(GmailConnectionSchema, create(GmailConnectionSchema, { state })) as Record<string, unknown>)["state"]);
+  assert.equal(states.not_connected, wireName(GmailConnectionState.NOT_CONNECTED));
+  assert.equal(states.connected, wireName(GmailConnectionState.CONNECTED));
+  assert.equal(states.expired, wireName(GmailConnectionState.EXPIRED));
+  assert.equal(vector.missing_read_scope_means, states.not_connected, "取消讀信權限等於未連接");
+
+  // 狀態只帶四樣東西：狀態、帳號、scope、連接時間。任何權杖都不在契約裡。
+  const status = toJson(
+    GmailConnectionSchema,
+    create(GmailConnectionSchema, {
+      state: GmailConnectionState.CONNECTED,
+      googleAccountEmail: "tom@qinghe.example",
+      scopes: ["https://www.googleapis.com/auth/gmail.readonly"],
+      connectedAt: { seconds: 1_766_000_000n, nanos: 0 },
+    }),
+  ) as Record<string, unknown>;
+  assert.deepEqual(Object.keys(status).sort(), ["connectedAt", "googleAccountEmail", "scopes", "state"]);
+  assert.equal(status.state, states.connected);
+
+  // 手機送上來的只有這兩個欄位；授權碼本身不是可回放的憑證（一個只能用一次）。
+  const request = fromJson(ConnectGmailRequestSchema, { clientMutationId: "cm_gmail_1", serverAuthCode: "code-1" });
+  assert.deepEqual(
+    Object.keys(toJson(ConnectGmailRequestSchema, request) as Record<string, unknown>).sort(),
+    ["clientMutationId", "serverAuthCode"],
+  );
+
+  const errors = vector.errors as Record<string, Record<string, unknown>>;
+  assert.deepEqual(errors.other_google_account, { status: 403, code: "forbidden" });
+  assert.deepEqual(errors.auth_code_unusable, { status: 400, code: "bad_request" });
+  // 已撤銷的登入走既有的 401，不新增手機還不認得的錯誤碼。
+  assert.deepEqual(errors.session_revoked, { status: 401, code: "unauthorized" });
+  assert.deepEqual(vector.disconnect_replay, { same_status: true, revokes_again: false }, "重送不再多撤一次");
+  assert.equal(vector.scope_isolation, "workspace", "A 帳號的 Gmail 狀態 B 帳號看不到");
+  assert.ok(
+    (vector.never_in_response_or_log as string[]).includes("refresh_token") &&
+      (vector.never_in_response_or_log as string[]).includes("access_token"),
+    "權杖永不進回應與日誌",
+  );
 });

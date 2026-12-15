@@ -15,6 +15,16 @@ export interface Bindings {
   /** Google OAuth client ID；ID token 的 `aud` 必須等於它。 */
   readonly GOOGLE_OAUTH_CLIENT_ID?: string;
   /**
+   * Web client 的 client secret：只用在「授權碼換 refresh token」與「refresh token 換 access token」。
+   * 未設定就回 500（fail closed），不會退回任何較弱的流程。
+   */
+  readonly GOOGLE_OAUTH_CLIENT_SECRET?: string;
+  /**
+   * Gmail 憑證的加密金鑰（AES-GCM，HKDF 以 workspace id 加鹽）。
+   * 未設定或太短就拒絕連接、讀取 Gmail（fail closed）；權杖不以明文落地。
+   */
+  readonly GMAIL_TOKEN_ENCRYPTION_KEY?: string;
+  /**
    * 允許登入的 Google 信箱，逗號分隔（去空白、不分大小寫）。
    * 未設定或空白＝名單為空，所有 Google 登入一律 403（fail closed）。
    */
@@ -48,6 +58,8 @@ export const REQUIRED_BINDING_NAMES = [
   "ENV",
   "DEV_TOKEN_SECRET",
   "GOOGLE_OAUTH_CLIENT_ID",
+  "GOOGLE_OAUTH_CLIENT_SECRET",
+  "GMAIL_TOKEN_ENCRYPTION_KEY",
   "SONIOX_API_KEY",
   "OPENDESIGN_API_KEY",
   "WORKSPACE",

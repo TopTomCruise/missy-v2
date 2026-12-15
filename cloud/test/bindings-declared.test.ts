@@ -3,8 +3,15 @@ import { describe, expect, it } from "vitest";
 import config from "../cloudflare.config";
 import { REQUIRED_BINDING_NAMES } from "../src/env";
 
-/** 四個只能來自 `.dev.vars`／Cloudflare secret 的金鑰；宣告成文字就等於把金鑰寫進版控。 */
-const SECRET_NAMES = ["DEV_TOKEN_SECRET", "GOOGLE_OAUTH_CLIENT_ID", "SONIOX_API_KEY", "OPENDESIGN_API_KEY"] as const;
+/** 只能來自 `.dev.vars`／Cloudflare secret 的金鑰；宣告成文字就等於把金鑰寫進版控。 */
+const SECRET_NAMES = [
+  "DEV_TOKEN_SECRET",
+  "GOOGLE_OAUTH_CLIENT_ID",
+  "GOOGLE_OAUTH_CLIENT_SECRET",
+  "GMAIL_TOKEN_ENCRYPTION_KEY",
+  "SONIOX_API_KEY",
+  "OPENDESIGN_API_KEY",
+] as const;
 
 /**
  * cf 只把 `cloudflare.config.ts` 宣告過的 binding 帶進 Worker：沒宣告的設定，`.dev.vars` 填了也拿不到。
@@ -22,7 +29,7 @@ describe("cloudflare.config.ts 宣告 Worker 需要的設定", () => {
     }
   });
 
-  it.each(["local", "staging"])("%s 模式：四個金鑰都只能從 .dev.vars 取值", (mode) => {
+  it.each(["local", "staging"])("%s 模式：金鑰都只能從 .dev.vars 取值", (mode) => {
     const declared = workerBindings(mode);
     for (const name of SECRET_NAMES) expect(declared[name]?.type, name).toBe("secret");
   });

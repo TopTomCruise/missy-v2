@@ -156,3 +156,172 @@ export async function workspaceForGoogleAccount(subject: string): Promise<Worksp
   const hex = Array.from(new Uint8Array(digest).slice(0, 12), (byte) => byte.toString(16).padStart(2, "0")).join("");
   return WorkspaceId.trust(`ws_g${hex}`);
 }
+
+// ---------------------------------------------------------------- Gmail 連接（T1.5）
+
+/**
+ * Gmail 連接走 Missy 自己的 Google 登入：手機用增量授權取得一次性授權碼，
+ * 雲端用 Web client 的 id + secret 換成 refresh token。端點集中在這裡，因為外呼白名單
+ * 只允許 `google.ts` 寫死 Google 憑證網址（cloud/scripts/checkRules.mjs）。
+ */
+export const GOOGLE_OAUTH_TOKEN_URL = "https://oauth2.googleapis.com/token";
+export const GOOGLE_OAUTH_REVOKE_URL = "https://oauth2.googleapis.com/revoke";
+export const GOOGLE_USERINFO_URL = "https://openidconnect.googleapis.com/v1/userinfo";
+/** 讀信權限（restricted scope）：Missy 只讀，不寫、不寄。少了它就算沒連接。 */
+export const GMAIL_READONLY_SCOPE = "https://www.googleapis.com/auth/gmail.readonly";
+
+/** `invalid_grant` 是 Google 明說「這個授權沒了」；其他一律當暫時連不上，不能標成過期。 */
+export type GoogleOAuthFailure = "invalid_grant" | "unavailable";
+
+export type GoogleOAuthResult<T> =
+  | { readonly ok: true; readonly value: T }
+  | { readonly ok: false; readonly failure: GoogleOAuthFailure };
+
+export interface GoogleAuthCodeExchange {
+  readonly accessToken: string;
+  /** 只有在第一次授權（或帶 prompt=consent）時才有；沒有就代表接不起長期連接。 */
+  readonly refreshToken: string | null;
+  /** Google 回報這次實際授予的 scope；少了讀信權限就不能算連接。 */
+  readonly scopes: readonly string[];
+  /** 這個 access token 還能用幾秒；存下來讓狀態端點不必每次問 Google。 */
+  readonly expiresInSeconds: number;
+}
+
+export interface GoogleOAuthClient {
+  exchangeServerAuthCode(code: string): Promise<GoogleOAuthResult<GoogleAuthCodeExchange>>;
+  /** 用 access token 讀帳號身分（sub／email）；sub 是「同一個帳號」的唯一依據。 */
+  userInfo(accessToken: string): Promise<GoogleOAuthResult<GoogleIdentity>>;
+  refreshAccessToken(refreshToken: string): Promise<GoogleOAuthResult<{ readonly accessToken: string; readonly expiresInSeconds: number }>>;
+  /** 撤銷整個授權（含 refresh token）。已經失效的權杖視為撤銷成功。 */
+  revoke(token: string): Promise<GoogleOAuthResult<void>>;
+}
+
+interface GoogleHttpResponse {
+  readonly status: number;
+  readonly body: Record<string, unknown> | null;
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function stringField(body: Record<string, unknown> | null, key: string): string | null {
+  const value = body?.[key];
+  return typeof value === "string" && value.length > 0 ? value : null;
+}
+
+function numberField(body: Record<string, unknown> | null, key: string): number | null {
+  const value = body?.[key];
+  return typeof value === "number" && Number.isFinite(value) ? value : null;
+}
+
+/** 失敗的分類：只有 Google 明說 invalid_grant 才當授權沒了，其餘都是暫時連不上。 */
+function failureOf(response: GoogleHttpResponse | null): GoogleOAuthFailure {
+  return stringField(response?.body ?? null, "error") === "invalid_grant" ? "invalid_grant" : "unavailable";
+}
+
+/**
+ * 打 Google 的憑證端點：一律 `redirect: "manual"`（不跟隨轉址），
+ * 連線失敗回 null 而不是丟例外，呼叫端只需分辨三種結果。
+ */
+async function callGoogle(
+  fetchImpl: typeof fetch,
+  request: { readonly url: string; readonly form?: Record<string, string>; readonly bearer?: string },
+): Promise<GoogleHttpResponse | null> {
+  const headers: Record<string, string> = {};
+  let body: string | undefined;
+  if (request.form !== undefined) {
+    headers["content-type"] = "application/x-www-form-urlencoded";
+    body = new URLSearchParams(request.form).toString();
+  }
+  if (request.bearer !== undefined) headers["authorization"] = `Bearer ${request.bearer}`;
+  let response: Response;
+  try {
+    response = await fetchImpl(request.url, {
+      method: request.form === undefined ? "GET" : "POST",
+      headers,
+      redirect: "manual",
+      ...(body === undefined ? {} : { body }),
+    });
+  } catch {
+    return null;
+  }
+  if (response.status >= 300 && response.status < 400) {
+    await response.body?.cancel();
+    return null;
+  }
+  try {
+    const parsed: unknown = await response.json();
+    return { status: response.status, body: isRecord(parsed) ? parsed : null };
+  } catch {
+    return { status: response.status, body: null };
+  }
+}
+
+/**
+ * Google 憑證 client：金鑰由呼叫端給（從 `Env` 讀），測試注入假 fetch，不打真的 Google。
+ * 任何回應內容都不進日誌或錯誤訊息，只回分類好的結果。
+ */
+export function googleOAuthClient(options: {
+  readonly clientId: string;
+  readonly clientSecret: string;
+  readonly fetchImpl?: typeof fetch;
+}): GoogleOAuthClient {
+  const fetchImpl = options.fetchImpl ?? fetch;
+  const credentials = { client_id: options.clientId, client_secret: options.clientSecret } as const;
+  return {
+    async exchangeServerAuthCode(code) {
+      const response = await callGoogle(fetchImpl, {
+        url: GOOGLE_OAUTH_TOKEN_URL,
+        form: { ...credentials, code, grant_type: "authorization_code" },
+      });
+      if (response === null || response.status !== 200) return { ok: false, failure: failureOf(response) };
+      const accessToken = stringField(response.body, "access_token");
+      if (accessToken === null) return { ok: false, failure: "unavailable" };
+      const scope = stringField(response.body, "scope");
+      const expiresInSeconds = numberField(response.body, "expires_in");
+      if (expiresInSeconds === null || expiresInSeconds <= 0) return { ok: false, failure: "unavailable" };
+      return {
+        ok: true,
+        value: {
+          accessToken,
+          refreshToken: stringField(response.body, "refresh_token"),
+          scopes: scope === null ? [] : scope.split(" ").filter((entry) => entry.length > 0),
+          expiresInSeconds,
+        },
+      };
+    },
+    async userInfo(accessToken) {
+      const response = await callGoogle(fetchImpl, { url: GOOGLE_USERINFO_URL, bearer: accessToken });
+      if (response === null || response.status !== 200) return { ok: false, failure: failureOf(response) };
+      const subject = stringField(response.body, "sub");
+      const email = stringField(response.body, "email");
+      if (subject === null || email === null || !email.includes("@")) return { ok: false, failure: "unavailable" };
+      return { ok: true, value: { subject, email } };
+    },
+    async refreshAccessToken(refreshToken) {
+      const response = await callGoogle(fetchImpl, {
+        url: GOOGLE_OAUTH_TOKEN_URL,
+        form: { ...credentials, refresh_token: refreshToken, grant_type: "refresh_token" },
+      });
+      if (response === null || response.status !== 200) return { ok: false, failure: failureOf(response) };
+      const accessToken = stringField(response.body, "access_token");
+      const expiresInSeconds = numberField(response.body, "expires_in");
+      if (accessToken === null || expiresInSeconds === null || expiresInSeconds <= 0) {
+        return { ok: false, failure: "unavailable" };
+      }
+      return { ok: true, value: { accessToken, expiresInSeconds } };
+    },
+    async revoke(token) {
+      const response = await callGoogle(fetchImpl, { url: GOOGLE_OAUTH_REVOKE_URL, form: { token } });
+      if (response === null) return { ok: false, failure: "unavailable" };
+      if (response.status === 200) return { ok: true, value: undefined };
+      // 400 invalid_token：這個權杖已經失效（撤銷過了），對「中斷連接」來說就是完成。
+      const error = stringField(response.body, "error");
+      if (response.status === 400 && (error === "invalid_token" || error === "invalid_grant")) {
+        return { ok: true, value: undefined };
+      }
+      return { ok: false, failure: failureOf(response) };
+    },
+  };
+}

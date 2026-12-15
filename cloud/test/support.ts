@@ -104,6 +104,34 @@ export async function callStatus(
   return response.status;
 }
 
+export interface RawCallResult {
+  readonly status: number;
+  readonly text: string;
+  readonly headers: Headers;
+}
+
+/** 需要看原始回應字串時用（例如掃描回應裡有沒有夾帶權杖）；平常直接用 `call`。 */
+export async function callRaw(
+  app: TestApp,
+  method: string,
+  path: string,
+  options: CallOptions = {},
+): Promise<RawCallResult> {
+  const headers = new Headers(options.headers ?? {});
+  if (options.token !== undefined) headers.set("authorization", `Bearer ${options.token}`);
+  let body: BodyInit | undefined;
+  if (options.raw !== undefined) body = options.raw;
+  else if (options.json !== undefined) {
+    headers.set("content-type", "application/json");
+    body = JSON.stringify(options.json);
+  }
+  const request = new Request(`https://missy.test${path}`, { method, headers, ...(body === undefined ? {} : { body }) });
+  const ctx = createExecutionContext();
+  const response = await app.fetch(request, bindingsOf(options), ctx);
+  await waitOnExecutionContext(ctx);
+  return { status: response.status, text: await response.text(), headers: response.headers };
+}
+
 export interface DraftJson {
   draftId: string;
   recordingId: string;

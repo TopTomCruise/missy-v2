@@ -1,0 +1,39 @@
+{
+  "name": "gmail-connection-same-google-account-only",
+  "note": "連接 Gmail：手機用 Google 增量授權拿一次性授權碼（server auth code），送到已認證端點換成 refresh token。連接的 Google 帳號必須與登入 Missy 的是同一個 sub，不同就拒絕且不存任何東西。授權碼無效或已用過回 bad_request；同意時少了 gmail.readonly 視為未連接。狀態只有三種：未連接、已連接（信箱、已授權 scope、連接時間）、已過期（Google 回 invalid_grant 時標記）。中斷連接向 Google 撤銷並刪掉憑證，重送仍回未連接、不再多撤一次。refresh token、access token 與授權碼不出現在任何回應、日誌或錯誤訊息。狀態綁 workspace：A 帳號的 Gmail 狀態 B 帳號看不到。",
+  "endpoints": {
+    "status": {
+      "method": "GET",
+      "path": "/v1/gmail/connection",
+      "auth": "bearer_session",
+      "success_status": 200
+    },
+    "connect": {
+      "method": "POST",
+      "path": "/v1/gmail/connection",
+      "auth": "bearer_session",
+      "success_status": 200
+    },
+    "disconnect": {
+      "method": "DELETE",
+      "path": "/v1/gmail/connection",
+      "auth": "bearer_session",
+      "success_status": 200
+    }
+  },
+  "scope": "https://www.googleapis.com/auth/gmail.readonly",
+  "states": {
+    "not_connected": "GMAIL_CONNECTION_STATE_NOT_CONNECTED",
+    "connected": "GMAIL_CONNECTION_STATE_CONNECTED",
+    "expired": "GMAIL_CONNECTION_STATE_EXPIRED"
+  },
+  "errors": {
+    "other_google_account": { "status": 403, "code": "forbidden" },
+    "auth_code_unusable": { "status": 400, "code": "bad_request" },
+    "session_revoked": { "status": 401, "code": "unauthorized" }
+  },
+  "missing_read_scope_means": "GMAIL_CONNECTION_STATE_NOT_CONNECTED",
+  "disconnect_replay": { "same_status": true, "revokes_again": false },
+  "scope_isolation": "workspace",
+  "never_in_response_or_log": ["refresh_token", "access_token", "server_auth_code"]
+}

@@ -11,6 +11,13 @@ GOOGLE_OAUTH_CLIENT_ID=
 # 不要把真實信箱 commit 進 repo（本檔的值一律留空）。
 ALLOWED_GOOGLE_EMAILS=
 
+# Gmail 連接（T1.5）：Web client 的 secret 用來把授權碼／refresh token 換成 access token。
+GOOGLE_OAUTH_CLIENT_SECRET=
+
+# Gmail 憑證的加密金鑰（至少 32 字元；AES-GCM 的根金鑰，HKDF 會用 workspace 加鹽）。
+# 換掉這把金鑰等於讓既有的 Gmail 連接失效（下次讀信要重新連接），但不會掉其他資料。
+GMAIL_TOKEN_ENCRYPTION_KEY=
+
 # Soniox STT（stt-async-v6，美國區）。只用於本機；CI 用假伺服器，不打真的 API。
 SONIOX_API_KEY=
 

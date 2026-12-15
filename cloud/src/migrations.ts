@@ -5,6 +5,7 @@
  * 只存契約裡的結構化狀態：沒有原音、沒有逐字稿正文、沒有信件寄出狀態（T3 才會有）。
  */
 export interface SqlCursor {
+  readonly rowsWritten: number;
   toArray(): unknown[];
   one(): unknown;
 }
@@ -13,7 +14,7 @@ export interface SqlExecutor {
   exec(query: string, ...bindings: (string | number | null)[]): SqlCursor;
 }
 
-export const SCHEMA_VERSION = 7;
+export const SCHEMA_VERSION = 8;
 
 interface Migration {
   readonly version: number;
@@ -245,6 +246,22 @@ const V7: readonly MigrationStep[] = [
   `CREATE INDEX IF NOT EXISTS brand_fact_deal ON brand_fact (deal_id)`,
 ];
 
+// v8：Gmail 連接（一個 workspace 一個帳號）。只存狀態與密文，沒有信件內容；
+// refresh／access 權杖以 GMAIL_TOKEN_ENCRYPTION_KEY 加密，這個資料庫裡看不到明文。
+const V8: readonly MigrationStep[] = [
+  `CREATE TABLE IF NOT EXISTS gmail_connection (
+     workspace_id TEXT PRIMARY KEY,
+     state INTEGER NOT NULL,
+     google_account_email TEXT NOT NULL,
+     scopes_json TEXT NOT NULL,
+     connected_at TEXT NOT NULL,
+     refresh_token_sealed TEXT,
+     access_token_sealed TEXT,
+     access_token_expires_at TEXT,
+     client_mutation_id TEXT NOT NULL
+   )`,
+];
+
 const MIGRATIONS: readonly Migration[] = [
   { version: 1, statements: V1 },
   { version: 2, statements: V2 },
@@ -253,6 +270,7 @@ const MIGRATIONS: readonly Migration[] = [
   { version: 5, statements: V5 },
   { version: 6, statements: V6 },
   { version: 7, statements: V7 },
+  { version: 8, statements: V8 },
 ];
 
 /** 版本號存在自家的表，不用 `PRAGMA user_version`（DO SQLite 對它回 SQLITE_AUTH）。 */
