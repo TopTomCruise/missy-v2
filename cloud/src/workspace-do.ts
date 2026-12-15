@@ -4,6 +4,7 @@ import type { JsonValue } from "@bufbuild/protobuf";
 import { TimestampSchema, timestampFromDate } from "@bufbuild/protobuf/wkt";
 
 import { DraftItemKind, DraftSchema, DraftState } from "../../contract/gen/ts/missy/v2/draft_pb.js";
+import { GmailConnectionState } from "../../contract/gen/ts/missy/v2/gmail_pb.js";
 import {
   CreateDealSchema,
   DealListSchema,
@@ -75,6 +76,7 @@ import {
 import type { PreSessionContext, WorkspaceContext } from "./auth";
 import type { Env } from "./env";
 import { ApiError } from "./errors";
+import type { GmailConnectionRecord } from "./gmail";
 import {
   MAX_DEAL_SHORT_NAME_CHARS,
   normalizeDealShortName,
@@ -645,6 +647,110 @@ export class WorkspaceDO extends DurableObject<Env> {
     const spec = whitelistedSpecs().find((candidate) => candidate.kind === "stt");
     if (spec === undefined) throw new Error("ZDR 白名單缺少 stt endpoint");
     return createSonioxCleanupClient(ZdrEndpoint.approve(spec), { apiKey: this.env.SONIOX_API_KEY ?? "" });
+  }
+
+  // ---------------------------------------------------------------- Gmail 連接
+
+  /** 一個 workspace 最多一個連接；沒有就回 null（未連接）。 */
+  async gmailConnection(ctx: WorkspaceContext): Promise<GmailConnectionRecord | null> {
+    this.authorize(ctx);
+    return this.loadGmailConnection();
+  }
+
+  /** 新連接直接覆蓋舊的（同一個 Google 帳號重新授權）；單一揮發性語句，不會留一半。 */
+  async saveGmailConnection(ctx: WorkspaceContext, record: GmailConnectionRecord): Promise<GmailConnectionRecord> {
+    this.authorize(ctx);
+    this.sql().exec(
+      `INSERT INTO gmail_connection (workspace_id, state, google_account_email, scopes_json, connected_at,
+                                     refresh_token_sealed, access_token_sealed, access_token_expires_at, client_mutation_id)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+       ON CONFLICT (workspace_id) DO UPDATE SET
+         state = excluded.state,
+         google_account_email = excluded.google_account_email,
+         scopes_json = excluded.scopes_json,
+         connected_at = excluded.connected_at,
+         refresh_token_sealed = excluded.refresh_token_sealed,
+         access_token_sealed = excluded.access_token_sealed,
+         access_token_expires_at = excluded.access_token_expires_at,
+         client_mutation_id = excluded.client_mutation_id`,
+      this.#workspaceId,
+      record.state,
+      record.googleAccountEmail,
+      JSON.stringify([...record.scopes]),
+      record.connectedAt,
+      record.refreshTokenSealed,
+      record.accessTokenSealed,
+      record.accessTokenExpiresAt,
+      record.clientMutationId,
+    );
+    const stored = this.loadGmailConnection();
+    if (stored === null) throw ApiError.notFound("找不到 Gmail 連接");
+    return stored;
+  }
+
+  /**
+   * 只更新 access token 快取，而且只在還是同一版連接（同一個 client_mutation_id）時寫：
+   * 外呼期間使用者重新連接的話，舊請求的結果不能蓋掉剛存好的新憑證。回傳有沒有真的寫進去。
+   */
+  async saveGmailAccessToken(
+    ctx: WorkspaceContext,
+    input: {
+      readonly accessTokenSealed: string;
+      readonly accessTokenExpiresAt: string;
+      readonly expectedClientMutationId: string;
+    },
+  ): Promise<boolean> {
+    this.authorize(ctx);
+    const result = this.sql().exec(
+      `UPDATE gmail_connection SET access_token_sealed = ?, access_token_expires_at = ?
+        WHERE workspace_id = ? AND client_mutation_id = ?`,
+      input.accessTokenSealed,
+      input.accessTokenExpiresAt,
+      this.#workspaceId,
+      input.expectedClientMutationId,
+    );
+    return result.rowsWritten > 0;
+  }
+
+  /**
+   * Google 說這個授權沒了（invalid_grant）或密文已經解不開：標成已過期並把權杖丢掉。
+   * 保留帳號信箱、scope 與連接時間，手機才知道是哪個帳號要重新連接。
+   * 同樣只動「發起這次刷新時的那一版」：外呼回來時使用者已經重新連接，就不能把它抹掉。
+   * 回傳有沒有真的標到（false＝這筆連接已經被較新的版本取代）。
+   */
+  async markGmailExpired(ctx: WorkspaceContext, expectedClientMutationId: string): Promise<boolean> {
+    this.authorize(ctx);
+    const result = this.sql().exec(
+      `UPDATE gmail_connection
+         SET state = ?, refresh_token_sealed = NULL, access_token_sealed = NULL, access_token_expires_at = NULL
+       WHERE workspace_id = ? AND client_mutation_id = ?`,
+      GmailConnectionState.EXPIRED,
+      this.#workspaceId,
+      expectedClientMutationId,
+    );
+    return result.rowsWritten > 0;
+  }
+
+  /** 中斷連接：整列刪掉（憑證與帳號資訊都不留）。 */
+  async clearGmailConnection(ctx: WorkspaceContext): Promise<void> {
+    this.authorize(ctx);
+    this.sql().exec("DELETE FROM gmail_connection WHERE workspace_id = ?", this.#workspaceId);
+  }
+
+  private loadGmailConnection(): GmailConnectionRecord | null {
+    const row = this.sql().exec("SELECT * FROM gmail_connection WHERE workspace_id = ?", this.#workspaceId).toArray()[0];
+    if (row === undefined) return null;
+    const scopes = JSON.parse(text(row, "scopes_json")) as unknown;
+    return {
+      state: num(row, "state") as GmailConnectionState,
+      googleAccountEmail: text(row, "google_account_email"),
+      scopes: Array.isArray(scopes) ? scopes.filter((entry): entry is string => typeof entry === "string") : [],
+      connectedAt: text(row, "connected_at"),
+      refreshTokenSealed: maybeText(row, "refresh_token_sealed"),
+      accessTokenSealed: maybeText(row, "access_token_sealed"),
+      accessTokenExpiresAt: maybeText(row, "access_token_expires_at"),
+      clientMutationId: text(row, "client_mutation_id"),
+    };
   }
 
   // ---------------------------------------------------------------- 會後草稿

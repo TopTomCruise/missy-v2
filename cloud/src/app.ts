@@ -3,6 +3,11 @@ import { Hono } from "hono";
 import type { Context } from "hono";
 
 import { CreateDraftRequestSchema, type CreateDraftRequest } from "../../contract/gen/ts/missy/v2/draft_request_pb.js";
+import {
+  ConnectGmailRequestSchema,
+  GmailConnectionState,
+  type ConnectGmailRequest,
+} from "../../contract/gen/ts/missy/v2/gmail_pb.js";
 import { LetterField } from "../../contract/gen/ts/missy/v2/letter_pb.js";
 import { SuggestionOrigin, RewriteAsk } from "../../contract/gen/ts/missy/v2/suggestion_pb.js";
 import { SummarizeFailure } from "../../contract/gen/ts/missy/v2/summarization_pb.js";
@@ -18,7 +23,17 @@ import { compileDraftLines, estimateDraftTokens, estimateTextTokens } from "./dr
 import { Ephemeral } from "./ephemeral";
 import { DEFAULT_AUDIO_MINUTES_PER_DAY, DEFAULT_LLM_TOKENS_PER_DAY, positiveInt, type Env } from "./env";
 import { ApiError, errorBody, toApiError, type ErrorClass } from "./errors";
-import { googleEmailAllowed, googleJwksFromNetwork, verifyGoogleIdToken, workspaceForGoogleAccount, type GoogleVerifier } from "./google";
+import { assertGmailEncryptionSecret, gmailAccessToken, gmailStatusJson, openGmailSecret, sealGmailSecret } from "./gmail";
+import {
+  GMAIL_READONLY_SCOPE,
+  googleEmailAllowed,
+  googleJwksFromNetwork,
+  googleOAuthClient,
+  verifyGoogleIdToken,
+  workspaceForGoogleAccount,
+  type GoogleOAuthClient,
+  type GoogleVerifier,
+} from "./google";
 import {
   BrandId,
   DeviceId,
@@ -54,6 +69,8 @@ export interface AppDeps {
   readonly now: () => number;
   /** Google 驗簽來源；測試注入自建 JWKS 與 client ID，不連 Google。 */
   readonly google?: GoogleVerifier;
+  /** Gmail 的外呼（token／userinfo／revoke）；測試注入假 fetch，不打真的 Google。 */
+  readonly googleFetch?: typeof fetch;
 }
 
 /** 模組層 JWKS 快取：同一個 isolate 內的登入不必每次抓 Google 憑證。 */
@@ -61,6 +78,8 @@ const GOOGLE_JWKS = googleJwksFromNetwork();
 
 /** 標頭值（base64url 後）上限 8 KB；手機超過時自己從最近記住的詞開始截，完整清單留在手機。 */
 const MAX_REMEMBERED_TERMS_HEADER_BYTES = 8 * 1024;
+/** Google 的 server auth code 實務上不到 1 KB；超長的字串直接擋掉，不送進外呼。 */
+const MAX_AUTH_CODE_LENGTH = 4096;
 /** 單一詞的長度上限；數量不另設限，總量只受 8 KB 標頭限制。 */
 const MAX_TERM_LENGTH = 40;
 
@@ -117,6 +136,9 @@ function segmentsJson(segments: readonly SpeakerSegment[]): unknown[] {
 const ROUTE_PATH: Record<RouteName, string> = {
   health: "/healthz",
   google_session: "/v1/auth/google",
+  gmail_status: "/v1/gmail/connection",
+  gmail_connect: "/v1/gmail/connection",
+  gmail_disconnect: "/v1/gmail/connection",
   dev_session: "/v1/dev/session",
   logout_all: "/v1/session/logout-all",
   segment_put: "/v1/recordings/:recordingId/segments/:index",
@@ -197,6 +219,7 @@ export function createApp(overrides: Partial<AppDeps> = {}): Hono<AppEnv> {
     ...(overrides.providers === undefined ? {} : { providers: overrides.providers }),
     now: overrides.now ?? (() => Date.now()),
     ...(overrides.google === undefined ? {} : { google: overrides.google }),
+    ...(overrides.googleFetch === undefined ? {} : { googleFetch: overrides.googleFetch }),
   };
   const providersFor = (env: Env): Providers => deps.providers ?? createProviders(env);
   const app = new Hono<AppEnv>();
@@ -401,6 +424,159 @@ export function createApp(overrides: Partial<AppDeps> = {}): Hono<AppEnv> {
     c.set("renewal", "suppress");
     await durableObject(c).revokeAllSessions(workspace(c));
     return new Response(null, { status: 204 });
+  });
+
+  // ---------------------------------------------------------------- 連接 Gmail
+
+  /**
+   * Gmail 的 Web client 憑證只在這裡組一次；缺任何一個就是設定錯誤（500），
+   * 不退回任何較弱的流程（fail closed）。
+   */
+  const gmailClientOrThrow = (c: Context<AppEnv>): GoogleOAuthClient => {
+    const clientId = c.env.GOOGLE_OAUTH_CLIENT_ID ?? "";
+    const clientSecret = c.env.GOOGLE_OAUTH_CLIENT_SECRET ?? "";
+    if (clientId.length === 0 || clientSecret.length === 0) {
+      throw new ApiError("internal", "伺服器設定錯誤：GOOGLE_OAUTH_CLIENT_ID／GOOGLE_OAUTH_CLIENT_SECRET 未設定", {
+        status: 500,
+      });
+    }
+    return googleOAuthClient({ clientId, clientSecret, ...(deps.googleFetch === undefined ? {} : { fetchImpl: deps.googleFetch }) });
+  };
+
+  /**
+   * 狀態端點：三態共用 `gmailStatusJson`。已連接時順便確認授權還活著（access token 還在
+   * 快取效期內就不打 Google）；Google 說 invalid_grant 才會變成已過期，暫時連不上維持已連接。
+   */
+  app.get("/v1/gmail/connection", async (c) => {
+    c.set("route", "gmail_status");
+    const ctx = workspace(c);
+    const stub = durableObject(c);
+    const record = await stub.gmailConnection(ctx);
+    if (record === null || record.state !== GmailConnectionState.CONNECTED) return jsonResponse(gmailStatusJson(record), 200);
+    const result = await gmailAccessToken({
+      workspace: stub,
+      ctx,
+      client: gmailClientOrThrow(c),
+      encryptionSecret: c.env.GMAIL_TOKEN_ENCRYPTION_KEY,
+      nowMs: deps.now(),
+    });
+    // 換不到就照最新狀態回（過期已由內部函式標記；純連線失敗則維持已連接）。
+    return jsonResponse(gmailStatusJson(result.ok ? record : await stub.gmailConnection(ctx)), 200);
+  });
+
+  /**
+   * 連接：手機送一次性授權碼，雲端用 Web client 換 refresh token。
+   * 帳號必須是同一個（以 sub 推導的 workspace 比對）：不同就拒絕、什麼都不存。
+   * 拒絕時刻意不呼叫 Google `/revoke`：那是 grant 級的撤銷，會連別人在 Google 的既有授權（或自己還有效的連接）一起撤掉。
+   */
+  app.post("/v1/gmail/connection", async (c) => {
+    c.set("route", "gmail_connect");
+    const ctx = workspace(c);
+    const stub = durableObject(c);
+    // 登入世代先驗（authorize 在 DO 裡）：已撤銷的登入一律 401，不解析本文、不讀設定、不打 Google。
+    const existing = await stub.gmailConnection(ctx);
+    let request: ConnectGmailRequest;
+    try {
+      request = fromJson(ConnectGmailRequestSchema, (await c.req.json()) as JsonValue, { ignoreUnknownFields: true });
+    } catch {
+      throw ApiError.badRequest("連接 Gmail 的請求格式不正確");
+    }
+    if (!isSafeIdPart(request.clientMutationId)) throw ApiError.badRequest("client_mutation_id 格式不正確");
+    if (request.serverAuthCode.length === 0) throw ApiError.badRequest("缺少 Google 授權碼");
+    if (request.serverAuthCode.length > MAX_AUTH_CODE_LENGTH) throw ApiError.badRequest("Google 授權碼格式不正確");
+
+    // 授權碼只能用一次：同一個 client_mutation_id 已經接上就直接回同一個結果，不再打 Google。
+    if (existing !== null && existing.clientMutationId === request.clientMutationId) {
+      return jsonResponse(gmailStatusJson(existing), 200);
+    }
+    // 加密金鑰先檢查：不能先向 Google 換到權杖才發現存不下來。
+    assertGmailEncryptionSecret(c.env.GMAIL_TOKEN_ENCRYPTION_KEY);
+
+    const client = gmailClientOrThrow(c);
+    const exchanged = await client.exchangeServerAuthCode(request.serverAuthCode);
+    if (!exchanged.ok) {
+      if (exchanged.failure === "invalid_grant") throw ApiError.badRequest("Google 授權碼無效或已用過，請重新連接");
+      throw new ApiError("upstream_unavailable", "連不到 Google 的授權端點，請稍後再試");
+    }
+    const identity = await client.userInfo(exchanged.value.accessToken);
+    if (!identity.ok) throw new ApiError("upstream_unavailable", "讀不到 Google 帳號資料，請稍後再試");
+
+    // 不存任何東西的拒絕路徑：只丟掉記憶體裡剛換到的權杖（不撤銷──見上面的 grant 語意）。
+    if ((await workspaceForGoogleAccount(identity.value.subject)) !== ctx.workspaceId) {
+      throw ApiError.forbidden("連接的 Google 帳號必須和登入 Missy 的是同一個");
+    }
+    if (!googleEmailAllowed(c.env.ALLOWED_GOOGLE_EMAILS, identity.value.email)) {
+      throw ApiError.forbidden("這個 Google 帳號沒有使用授權");
+    }
+    // 使用者取消勾選讀信權限：不算連接（舊的連接也一併清掉，不留下比使用者同意的更多存取）。
+    if (!exchanged.value.scopes.includes(GMAIL_READONLY_SCOPE)) {
+      const revoked = await client.revoke(exchanged.value.accessToken);
+      // 撤銷失敗又有舊連接：保留舊連接回 502 讓使用者重試，不能刪掉一個還撤銷不掉的授權。
+      if (!revoked.ok && existing !== null) {
+        throw new ApiError("upstream_unavailable", "還連不到 Google，原本的連接先保留，請稍後再試");
+      }
+      await stub.clearGmailConnection(ctx);
+      return jsonResponse(gmailStatusJson(null), 200);
+    }
+    // 沒有 refresh token 就撐不過一天；要求手機重走一次授權，而不是假裝接上了。
+    // 這裡也不撤銷：撤銷會連自己原本還有效的連接一起作廢。
+    const refreshToken = exchanged.value.refreshToken;
+    if (refreshToken === null) {
+      throw ApiError.badRequest("Google 沒有回長期授權，請重新連接");
+    }
+    const connectedAt = new Date(deps.now()).toISOString();
+    const saved = await stub.saveGmailConnection(ctx, {
+      state: GmailConnectionState.CONNECTED,
+      googleAccountEmail: identity.value.email,
+      scopes: [...exchanged.value.scopes],
+      connectedAt,
+      refreshTokenSealed: await sealGmailSecret({
+        secret: c.env.GMAIL_TOKEN_ENCRYPTION_KEY,
+        workspaceId: ctx.workspaceId,
+        purpose: "refresh",
+        plaintext: refreshToken,
+      }),
+      accessTokenSealed: await sealGmailSecret({
+        secret: c.env.GMAIL_TOKEN_ENCRYPTION_KEY,
+        workspaceId: ctx.workspaceId,
+        purpose: "access",
+        plaintext: exchanged.value.accessToken,
+      }),
+      accessTokenExpiresAt: new Date(deps.now() + exchanged.value.expiresInSeconds * 1000).toISOString(),
+      clientMutationId: request.clientMutationId,
+    });
+    return jsonResponse(gmailStatusJson(saved), 200);
+  });
+
+  /**
+   * 中斷連接：先向 Google 撤銷，再刪掉存的憑證。重送結果一致（已經沒有憑證就回未連接，
+   * 不會再撤一次）。撤銷連不上時保留憑證並回 502，使用者可以再試一次。
+   */
+  app.delete("/v1/gmail/connection", async (c) => {
+    c.set("route", "gmail_disconnect");
+    const ctx = workspace(c);
+    const stub = durableObject(c);
+    const record = await stub.gmailConnection(ctx);
+    if (record === null) return jsonResponse(gmailStatusJson(null), 200);
+    if (record.state === GmailConnectionState.CONNECTED && record.refreshTokenSealed !== null) {
+      // 解不開（金鑰換過）就沒有東西可撤，直接刪掉；能解就一定要先撤銷成功才刪。
+      // 金鑰缺失／過短是設定錯誤：`assertGmailEncryptionSecret` 的 500 必須往外丟（fail closed），
+      // 不能吞掉變成「跳過撤銷、直接刪掉憑證」；真正金鑰輪替造成的解密失敗由 openGmailSecret 回 null。
+      const refreshToken = await openGmailSecret({
+        secret: c.env.GMAIL_TOKEN_ENCRYPTION_KEY,
+        workspaceId: ctx.workspaceId,
+        purpose: "refresh",
+        sealed: record.refreshTokenSealed,
+      });
+      if (refreshToken !== null) {
+        const revoked = await gmailClientOrThrow(c).revoke(refreshToken);
+        if (!revoked.ok) {
+          throw new ApiError("upstream_unavailable", "還連不到 Google，憑證先保留，請再試一次中斷連接");
+        }
+      }
+    }
+    await stub.clearGmailConnection(ctx);
+    return jsonResponse(gmailStatusJson(null), 200);
   });
 
   // ---------------------------------------------------------------- 分段上傳轉逐字稿

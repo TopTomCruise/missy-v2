@@ -11,6 +11,9 @@ import type { TraceId, WorkspaceId } from "./ids";
 export type RouteName =
   | "health"
   | "google_session"
+  | "gmail_status"
+  | "gmail_connect"
+  | "gmail_disconnect"
   | "dev_session"
   | "logout_all"
   | "segment_put"
