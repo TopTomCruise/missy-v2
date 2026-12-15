@@ -10,7 +10,8 @@ import { RememberedTermsSchema, type RememberedTerms } from "../../contract/gen/
 import { SegmentState, TranscriptionFailure } from "../../contract/gen/ts/missy/v2/transcription_pb.js";
 import { TodoActionKind, TodoActionSchema } from "../../contract/gen/ts/missy/v2/todo_pb.js";
 
-import { base64UrlDecode, contextFrom, requireBearerToken, signSessionToken, verifySessionToken } from "./auth";
+import { base64UrlDecode, contextFrom, renewSessionToken, requireBearerToken, sessionNeedsRenewal, signSessionToken, verifySessionToken } from "./auth";
+import { SESSION_HEADER, SESSION_TTL_SECONDS } from "./auth";
 import type { WorkspaceContext } from "./auth";
 import { DIRECTORY_OBJECT_NAME } from "./directory-do";
 import { compileDraftLines, estimateDraftTokens, estimateTextTokens } from "./draftProtocol";
@@ -230,9 +231,14 @@ export function createApp(overrides: Partial<AppDeps> = {}): Hono<AppEnv> {
       return;
     }
     const token = requireBearerToken(c.req.header("authorization") ?? null);
-    const verified = await verifySessionToken(c.env.DEV_TOKEN_SECRET, token, Math.floor(deps.now() / 1000));
+    const nowSeconds = Math.floor(deps.now() / 1000);
+    const verified = await verifySessionToken(c.env.DEV_TOKEN_SECRET, token, nowSeconds);
     c.set("ctx", contextFrom(verified));
     await next();
+    // 登入本身沒問題就順著回應換新；4xx／5xx 也換（登入有效，錯的是這次請求）。
+    if (sessionNeedsRenewal(verified, nowSeconds)) {
+      c.header(SESSION_HEADER, await renewSessionToken(c.env.DEV_TOKEN_SECRET, verified, nowSeconds));
+    }
   };
   app.use("/v1/*", authenticate);
 
@@ -342,7 +348,11 @@ export function createApp(overrides: Partial<AppDeps> = {}): Hono<AppEnv> {
     };
     const identity = await verifyGoogleIdToken(verifier, rawToken, Math.floor(deps.now() / 1000));
     const workspaceId = await workspaceForGoogleAccount(identity.subject);
-    const token = await signSessionToken(c.env.DEV_TOKEN_SECRET, { workspaceId, deviceId });
+    const token = await signSessionToken(
+      c.env.DEV_TOKEN_SECRET,
+      { workspaceId, deviceId, ttlSeconds: SESSION_TTL_SECONDS },
+      Math.floor(deps.now() / 1000),
+    );
     return jsonResponse({ token, workspaceId }, 200);
   });
 
