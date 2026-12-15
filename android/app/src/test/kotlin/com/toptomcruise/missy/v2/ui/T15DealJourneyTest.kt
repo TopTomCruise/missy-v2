@@ -26,7 +26,6 @@ import com.toptomcruise.missy.v2.data.account.TestDatabaseDirs
 import com.toptomcruise.missy.v2.data.auth.AuthRepository
 import com.toptomcruise.missy.v2.data.auth.SessionAccess
 import com.toptomcruise.missy.v2.data.auth.SessionPair
-import com.toptomcruise.missy.v2.data.db.Recording_session
 import com.toptomcruise.missy.v2.data.db.Vault
 import com.toptomcruise.missy.v2.data.deal.DealCoordinator
 import com.toptomcruise.missy.v2.data.draft.ClientIds
@@ -308,6 +307,7 @@ class T15DealJourneyTest {
             draftLabel(
                 "draft_s", "", "", DraftAssignmentStatus.DRAFT_ASSIGNMENT_STATUS_UNASSIGNED,
                 suggested = "品牌合作", todos = listOf("安排首週遠端協助匯入"),
+                brandId = "brand_shanwu", brandDisplayName = "未命名品牌",
             ),
             brandId = "brand_shanwu",
         )
@@ -393,6 +393,57 @@ class T15DealJourneyTest {
         clickTag("deal-card-head:$dealB")
         waitForTag("deal-card-body:$dealB")
         waitForText("會員系統：改版後一起接上")
+    }
+
+    @Test
+    fun 雲端品牌id與錄音id無關時品牌頁與歸案仍用雲端id與名稱() {
+        val cloudBrandId = "brand_cloud_9f3a"
+        val cloudBrandName = "雲端辨識品牌"
+        val cloudDealA = "deal_cloud_a"
+        val cloudDealB = "deal_cloud_b"
+        seedDeal(cloudDealA, "雲端案一", brandId = cloudBrandId, brandDisplayName = cloudBrandName, facts = listOf("雲端案一事實"), todos = listOf("雲端案一待辦"))
+        seedDeal(cloudDealB, "雲端案二", brandId = cloudBrandId, brandDisplayName = cloudBrandName, facts = listOf("雲端案二事實"))
+        val draft = dealLabelDraft(
+            "draft_cloud",
+            "",
+            "",
+            DraftAssignmentStatus.DRAFT_ASSIGNMENT_STATUS_UNASSIGNED,
+            suggestedShortName = "雲端新案",
+            conclusion = "第一次合作",
+        ).toBuilder()
+            .setRecordingId("rec_unrelated_abc123")
+            .setBrandId(cloudBrandId)
+            .setBrandDisplayName(cloudBrandName)
+            .build()
+        vault.saveDraft(draft)
+        api.seedDraft(draft)
+        show()
+        openDraft("draft_cloud")
+        waitForTag("deal-unassigned")
+        awaitPresenter { presenter.ui.value.draft?.deal?.brandId == cloudBrandId }
+        assertEquals(cloudBrandName, presenter.ui.value.draft?.deal?.brandDisplayName)
+
+        clickTag("deal-new")
+        waitForTag("deal-new-panel")
+        compose.onNode(hasSetText()).performTextReplacement("雲端新案")
+        clickTag("deal-create")
+        waitForText("已歸到")
+        awaitPresenter { presenter.ui.value.draft?.deal?.shortName == "雲端新案" }
+        waitForText("$cloudBrandName・雲端新案")
+        runBlocking { sender.flush() }
+        awaitPresenter { vault.mutations().isEmpty() }
+        val created = api.serverDeals.values.single { it.shortName == "雲端新案" }
+        assertEquals(cloudBrandId, created.brandId)
+        assertEquals(cloudBrandName, created.brandDisplayName)
+
+        clickTag("deal-open-brand")
+        awaitPresenter { presenter.ui.value.brandPage?.brandId == cloudBrandId }
+        assertEquals(cloudBrandName, presenter.ui.value.brandPage?.brandDisplayName)
+        waitForTag("brand-title")
+        waitForText(cloudBrandName)
+        waitForText("3 個案子")
+        waitForTag("deal-card:$cloudDealA")
+        waitForTag("deal-card:$cloudDealB")
     }
 
     // ---------------------------------------------------------------- 6. 離線佇列
@@ -565,14 +616,17 @@ class T15DealJourneyTest {
         val dealsB = DealCoordinator(vaultB, apiB, clock, { taipei }, scheduleFlush = {})
         val noticesB = MutableSharedFlow<String>(extraBufferCapacity = 8)
         val repoB = buildRepository(vaultB, apiB, dealsB, noticesB, "ws_b")
-        val draftB = draftLabel("draft_b", "deal_b", "乙案", DraftAssignmentStatus.DRAFT_ASSIGNMENT_STATUS_CONFIRMED)
-        vaultB.seedBrandSession(draftB.recordingId, "ws_b", "brand_b")
+        val draftB = draftLabel(
+            "draft_b", "deal_b", "乙案", DraftAssignmentStatus.DRAFT_ASSIGNMENT_STATUS_CONFIRMED,
+            brandId = "brand_b", brandDisplayName = "乙品牌",
+        )
         vaultB.saveDraft(draftB)
-        apiB.seedDraft(draftB, "brand_b")
+        apiB.seedDraft(draftB)
         val dealB = Deal.newBuilder()
             .setWorkspaceId("ws_b")
             .setDealId("deal_b")
             .setBrandId("brand_b")
+            .setBrandDisplayName("乙品牌")
             .setShortName("乙案")
             .setRevision(1)
             .setCreatedAt(timestampFromEpochMillis(1))
@@ -725,31 +779,11 @@ class T15DealJourneyTest {
 
     // ---------------------------------------------------------------- 種資料
 
-    private fun Vault.seedBrandSession(recordingId: String, workspaceId: String, brandId: String) {
-        val now = clock.nowMs()
-        saveSession(
-            Recording_session(
-                recording_id = recordingId,
-                workspace_id = workspaceId,
-                device_id = "dev_test",
-                meeting_id = "",
-                brand_id = brandId,
-                started_at = now - 60_000,
-                ended_at = now,
-                duration_ms = 60_000,
-                segment_count = 1,
-                consent_version = 3,
-                audio_expires_at = now + 7L * 86_400_000,
-                transcript_expires_at = now + 30L * 86_400_000,
-                interrupted_at = null,
-            ),
-        )
-    }
-
     private fun seedDeal(
         dealId: String,
         shortName: String,
         brandId: String = this.brandId,
+        brandDisplayName: String = "晴禾選品",
         facts: List<String> = emptyList(),
         todos: List<String> = emptyList(),
     ) {
@@ -757,6 +791,7 @@ class T15DealJourneyTest {
             .setWorkspaceId("ws_test")
             .setDealId(dealId)
             .setBrandId(brandId)
+            .setBrandDisplayName(brandDisplayName)
             .setShortName(shortName)
             .setRevision(1)
             .setCreatedAt(timestampFromEpochMillis(1))
@@ -796,7 +831,16 @@ class T15DealJourneyTest {
         movedFact: String? = null,
         suggested: String? = null,
     ) {
-        var enriched = if (suggested != null) draft.toBuilder().setSuggestedDealShortName(suggested).build() else draft
+        val resolvedBrandId = draft.brandId.ifBlank { brandId }
+        val enrichedBrand = draft.toBuilder()
+            .setBrandId(resolvedBrandId)
+            .setBrandDisplayName(
+                draft.brandDisplayName.ifBlank {
+                    if (resolvedBrandId == this.brandId) "晴禾選品" else "未命名品牌"
+                },
+            )
+            .build()
+        var enriched = if (suggested != null) enrichedBrand.toBuilder().setSuggestedDealShortName(suggested).build() else enrichedBrand
         if (movedTodo != null) {
             enriched = enriched.toBuilder()
                 .addTodos(dealTodo("todo_moved_${draft.draftId}", draft.draftId, movedTodo))
@@ -807,9 +851,8 @@ class T15DealJourneyTest {
                 .addBrandFacts(dealFact("fact_moved_${draft.draftId}", brandId, movedFact, pendingId = "pending_${draft.draftId}"))
                 .build()
         }
-        vault.seedBrandSession(enriched.recordingId, enriched.workspaceId, brandId)
         vault.saveDraft(enriched)
-        api.seedDraft(enriched, brandId)
+        api.seedDraft(enriched)
     }
 
     private fun draftLabel(
@@ -819,6 +862,8 @@ class T15DealJourneyTest {
         status: DraftAssignmentStatus,
         suggested: String = "",
         todos: List<String> = emptyList(),
+        brandId: String = this.brandId,
+        brandDisplayName: String = "晴禾選品",
     ) = dealLabelDraft(
         draftId = draftId,
         dealId = dealId,
@@ -826,6 +871,8 @@ class T15DealJourneyTest {
         status = status,
         suggestedShortName = suggested,
         todoList = todos.mapIndexed { index, text -> dealTodo("todo_${draftId}_$index", draftId, text) },
+        brandId = brandId,
+        brandDisplayName = brandDisplayName,
     )
 
     private class FakeSession(private val workspaceId: String) : SessionAccess {

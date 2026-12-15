@@ -456,6 +456,8 @@ class Vault(
         assignmentSource: DraftAssignmentSource,
         revision: Long,
         suggestedShortName: String? = null,
+        brandId: String? = null,
+        brandDisplayName: String? = null,
     ) {
         val row = q.selectDraft(draftId).executeAsOneOrNull() ?: return
         val draft = runCatching { parseDraft(row.payload_json) }.getOrNull() ?: return
@@ -464,27 +466,17 @@ class Vault(
             .setDealShortName(dealShortName)
             .setAssignmentStatus(assignmentStatus)
             .setAssignmentSource(assignmentSource)
-            .apply { if (suggestedShortName != null) setSuggestedDealShortName(suggestedShortName) }
+            .apply {
+                if (suggestedShortName != null) setSuggestedDealShortName(suggestedShortName)
+                if (brandId != null) setBrandId(brandId)
+                if (brandDisplayName != null) setBrandDisplayName(brandDisplayName)
+            }
             .setRevision(revision)
             .build()
         q.updateDraftRevision(revision = revision, payload_json = ProtoJson.write(updated), draft_id = draftId)
     }
 
     // ---------------------------------------------------------------- 案子與歸案
-
-    fun brandIdOfDraft(draftId: String, recordingId: String? = null): String {
-        val draftRow = q.selectDraft(draftId).executeAsOneOrNull()
-        val rec = recordingId ?: draftRow?.recording_id.orEmpty()
-        val sessionBrand = if (rec.isEmpty()) null else session(rec)?.brand_id?.takeIf { it.isNotBlank() }
-        if (sessionBrand != null) return sessionBrand
-        val dealId = draftRow?.payload_json?.let { runCatching { parseDraft(it).dealId }.getOrNull() }.orEmpty()
-        if (dealId.isNotEmpty()) {
-            val dealBrand = q.selectDeal(dealId).executeAsOneOrNull()?.brand_id?.takeIf { it.isNotBlank() }
-            if (dealBrand != null) return dealBrand
-        }
-        // 雲端在錄音沒有指定品牌時用 rec_ 後的識別碼派生穩定品牌鍵（cloud/src/ids.ts brandIdFor）。
-        return if (rec.isEmpty()) "" else "brand_" + rec.removePrefix("rec_")
-    }
 
     fun dealRow(dealId: String): DealRow? = q.selectDeal(dealId).executeAsOneOrNull()
 

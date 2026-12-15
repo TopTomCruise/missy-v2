@@ -1552,6 +1552,7 @@ class T1Presenter(
 
     private fun toDraftDeal(deal: DraftDealUi): DraftDealView = DraftDealView(
         brandId = deal.brandId,
+        brandDisplayName = deal.brandDisplayName,
         dealId = deal.dealId,
         shortName = deal.shortName,
         status = when (deal.status) {
@@ -1569,6 +1570,7 @@ class T1Presenter(
 
     private fun toBrandPage(page: BrandPageUi): BrandPageView = BrandPageView(
         brandId = page.brandId,
+        brandDisplayName = page.brandDisplayName,
         deals = page.deals.map(::toDealSummary),
     )
 

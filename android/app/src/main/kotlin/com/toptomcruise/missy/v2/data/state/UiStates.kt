@@ -199,6 +199,7 @@ data class DealChoiceUi(
 
 data class DraftDealUi(
     val brandId: String,
+    val brandDisplayName: String = "",
     val dealId: String,
     val shortName: String,
     val status: DraftAssignmentStatus,
@@ -213,6 +214,7 @@ data class DraftDealUi(
 
 data class BrandPageUi(
     val brandId: String,
+    val brandDisplayName: String = "",
     val deals: List<DealSummaryUi>,
 )
 

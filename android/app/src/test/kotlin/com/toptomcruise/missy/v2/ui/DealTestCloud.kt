@@ -50,7 +50,6 @@ class DealFakeCloud(
     )
 
     val serverDrafts = LinkedHashMap<String, Draft>()
-    val serverBrands = mutableMapOf<String, String>()
     val serverDeals = LinkedHashMap<String, Deal>()
     private val dealFacts = mutableMapOf<String, MutableList<BrandFact>>()
     private val dealTodos = mutableMapOf<String, MutableList<TodoCard>>()
@@ -65,9 +64,9 @@ class DealFakeCloud(
     var onAssignComputed: (() -> Unit)? = null
     private var newDealCounter = 0
 
-    fun seedDraft(draft: Draft, brandId: String) {
+    /** 雲端每份草稿都帶自己的 brand_id 與 brand_display_name；替身直接照草稿回傳。 */
+    fun seedDraft(draft: Draft) {
         serverDrafts[draft.draftId] = draft
-        serverBrands[draft.draftId] = brandId
     }
 
     fun seedDeal(deal: Deal, facts: List<BrandFact> = emptyList(), todos: List<TodoCard> = emptyList()) {
@@ -153,7 +152,7 @@ class DealFakeCloud(
             returnGate?.await()
             return result
         }
-        val brandId = serverBrands[draftId] ?: error("沒有品牌 $draftId")
+        val brandId = draft.brandId.ifBlank { throw ApiException("bad_request", 400, "草稿沒有品牌") }
         val targetDeal: Deal = when (body.target) {
             DraftAssignmentTarget.DRAFT_ASSIGNMENT_TARGET_EXISTING_DEAL -> {
                 val found = serverDeals[body.dealId] ?: throw ApiException("not_found", 404, "找不到這個案子")
@@ -169,6 +168,7 @@ class DealFakeCloud(
                     .setWorkspaceId(draft.workspaceId)
                     .setDealId(id)
                     .setBrandId(brandId)
+                    .setBrandDisplayName(draft.brandDisplayName)
                     .setShortName(name)
                     .setRevision(1)
                     .setCreatedAt(timestampFromEpochMillis(1))
@@ -246,12 +246,16 @@ fun dealLabelDraft(
     todoList: List<TodoCard> = emptyList(),
     factList: List<BrandFact> = emptyList(),
     revision: Long = 1,
+    brandId: String = "",
+    brandDisplayName: String = "",
 ): Draft = draft {
     workspaceId = "ws_test"
     this.draftId = draftId
     recordingId = "rec_$draftId"
     this.revision = revision
     state = com.toptomcruise.missy.v2.DraftState.DRAFT_STATE_READY
+    this.brandId = brandId
+    this.brandDisplayName = brandDisplayName
     this.dealId = dealId
     this.dealShortName = dealShortName
     assignmentStatus = status

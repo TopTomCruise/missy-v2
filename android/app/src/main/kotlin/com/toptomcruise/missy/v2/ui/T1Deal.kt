@@ -111,7 +111,7 @@ fun DealAssignmentCard(deal: DraftDealView, draftId: String, actions: T1Actions)
                         verticalArrangement = Arrangement.spacedBy(MissySpacing.x8),
                     ) {
                         T1Text("這場是", MissyType.label, MissyColors.textSecondary)
-                        T1Text(deal.shortName, MissyType.titleCard, modifier = Modifier.testTag("deal-label"))
+                        T1Text(deal.fullLabel, MissyType.titleCard, modifier = Modifier.testTag("deal-label"))
                         FlowRow(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(MissySpacing.x8),
@@ -183,7 +183,7 @@ fun DealAssignmentCard(deal: DraftDealView, draftId: String, actions: T1Actions)
                     horizontalArrangement = Arrangement.spacedBy(MissySpacing.x8),
                 ) {
                     Chip("已歸到", MissyColors.doneTint, MissyColors.done)
-                    T1Text(deal.shortName, MissyType.titleRow, modifier = Modifier.weight(1f).testTag("deal-label"))
+                    T1Text(deal.fullLabel, MissyType.titleRow, modifier = Modifier.weight(1f).testTag("deal-label"))
                 }
                 if (deal.brandId.isNotBlank()) {
                     val total = (deal.choices.size + 1).coerceAtLeast(1)
@@ -585,11 +585,21 @@ fun BrandScreen(ui: T1Ui, actions: T1Actions) {
                 if (page == null) {
                     Meta("正在讀取品牌…")
                 } else {
-                    T1Text(
-                        numberWithUnit(page.deals.size, "個案子"),
-                        MissyType.titleRow,
-                        modifier = Modifier.padding(top = MissySpacing.x4).testTag("brand-count"),
-                    )
+                    Column(
+                        modifier = Modifier.padding(top = MissySpacing.x4),
+                        verticalArrangement = Arrangement.spacedBy(MissySpacing.x4),
+                    ) {
+                        T1Text(
+                            page.brandDisplayName.ifBlank { "品牌" },
+                            MissyType.titleEntity,
+                            modifier = Modifier.testTag("brand-title"),
+                        )
+                        T1Text(
+                            numberWithUnit(page.deals.size, "個案子"),
+                            MissyType.titleRow,
+                            modifier = Modifier.testTag("brand-count"),
+                        )
+                    }
                     if (page.deals.isEmpty()) {
                         Meta("這個品牌底下還沒有案子。")
                     }

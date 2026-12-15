@@ -551,10 +551,10 @@ test("品牌的品牌名與案子：草稿帶品牌狀態（系統猜的／已�
   assert.equal(draft.brandAssignmentSource, DraftAssignmentSource.HUMAN);
   assert.equal(draft.suggestedBrandName, "");
 
-  // 系統猜的新品牌：品牌還沒建立（顯示名稱留空），只有名字建議，案子還沒歸。
+  // 系統猜的新品牌：草稿建立時一定有品牌列，未命名時顯示「未命名品牌」，只有名字建議，案子還沒歸。
   const guessed = fromJson(DraftSchema, vector.guessed_new_brand_draft as JsonValue);
   assert.equal(guessed.brandId, "brand_shanwu_20261215", "未歸時仍是這場錄音的穩定鍵");
-  assert.equal(guessed.brandDisplayName, "");
+  assert.equal(guessed.brandDisplayName, "未命名品牌");
   assert.equal(guessed.brandAssignmentStatus, DraftAssignmentStatus.SUGGESTED);
   assert.equal(guessed.brandAssignmentSource, DraftAssignmentSource.MODEL);
   assert.equal(guessed.suggestedBrandName, "山霧設計");

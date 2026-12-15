@@ -23,7 +23,26 @@ import java.time.format.DateTimeFormatter
  */
 object DealProjection {
     fun brandPage(vault: Vault, brandId: String, nowMs: Long, zone: ZoneId): BrandPageUi =
-        BrandPageUi(brandId = brandId, deals = summaries(vault, brandId))
+        BrandPageUi(
+            brandId = brandId,
+            brandDisplayName = brandDisplayNameOf(vault, brandId),
+            deals = summaries(vault, brandId),
+        )
+
+    /** 品牌名稱只讀雲端回傳的 Draft／Deal brand_display_name，不在本機推測或快取。 */
+    private fun brandDisplayNameOf(vault: Vault, brandId: String): String {
+        val fromDealSnapshot = vault.dealsForBrand(brandId)
+            .asSequence()
+            .mapNotNull { vault.dealSnapshot(it.dealId)?.deal?.brandDisplayName?.takeIf(String::isNotBlank) }
+            .firstOrNull()
+        if (fromDealSnapshot != null) return fromDealSnapshot
+        return localDrafts(vault)
+            .asSequence()
+            .map { (_, draft) -> draft }
+            .firstOrNull { it.brandId == brandId && it.brandDisplayName.isNotBlank() }
+            ?.brandDisplayName
+            .orEmpty()
+    }
 
     fun draftDealUi(vault: Vault, draftId: String, nowMs: Long, zone: ZoneId): DraftDealUi? {
         val draft = runCatching { vault.draft(draftId) }.getOrNull() ?: return null
@@ -31,7 +50,7 @@ object DealProjection {
             draft.suggestedDealShortName.isNotBlank() ||
             draft.assignmentStatus != DraftAssignmentStatus.DRAFT_ASSIGNMENT_STATUS_UNSPECIFIED
         if (!hasDealData) return null
-        val brandId = vault.brandIdOfDraft(draftId)
+        val brandId = draft.brandId
         val choices = summaries(vault, brandId)
             .filter { it.dealId.isNotBlank() && it.dealId != draft.dealId }
             .map { summary ->
@@ -61,6 +80,7 @@ object DealProjection {
         val wakeAt = vault.setting("deal_snooze:$draftId")?.toLongOrNull()
         return DraftDealUi(
             brandId = brandId,
+            brandDisplayName = draft.brandDisplayName,
             dealId = draft.dealId,
             shortName = draft.dealShortName,
             status = draft.assignmentStatus,
@@ -78,9 +98,9 @@ object DealProjection {
         // 草稿已歸到這個品牌、但案子清單快取還沒有它時，補一個暫存卡（例如離線開新案剛回執前）。
         val listed = deals.map { it.dealId }.toMutableSet()
         val localDrafts = localDrafts(vault)
-        for ((draftId, draft) in localDrafts) {
+        for ((_, draft) in localDrafts) {
             if (draft.dealId.isBlank() || draft.dealId in listed) continue
-            if (vault.brandIdOfDraft(draftId) != brandId) continue
+            if (draft.brandId != brandId) continue
             val summary = summaryOf(vault, brandId, draft.dealId, draft.dealShortName)
             if (summary.facts.isNotEmpty() || summary.todos.isNotEmpty()) {
                 result += summary

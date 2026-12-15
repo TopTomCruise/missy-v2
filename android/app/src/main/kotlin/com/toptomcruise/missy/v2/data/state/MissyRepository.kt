@@ -264,8 +264,8 @@ class MissyRepository(
         // 上次回執成功但補拉失敗（斷線）：下次開這份草稿時再補一次，不擋畫面先顯示本機資料。
         scope.launch(Dispatchers.IO) {
             runCatching { editor.refreshIfNeeded(draftId) }
-            val brandId = vault.brandIdOfDraft(draftId).takeIf { it.isNotBlank() }
-            if (brandId != null) runCatching { deals?.refreshBrand(brandId) }
+            val brandId = runCatching { vault.draft(draftId).brandId }.getOrNull().orEmpty()
+            if (brandId.isNotBlank()) runCatching { deals?.refreshBrand(brandId) }
         }
     }
 
@@ -303,7 +303,7 @@ class MissyRepository(
     fun latestBrandId(): String? =
         deals?.latestBrandId()
             ?: vault.latestDraft()?.draft_id?.let { draftId ->
-                vault.brandIdOfDraft(draftId).takeIf { id -> id.isNotBlank() }
+                runCatching { vault.draft(draftId).brandId }.getOrNull()?.takeIf { id -> id.isNotBlank() }
             }
             ?: vault.allDeals().firstOrNull()?.brandId?.takeIf { it.isNotBlank() }
 

@@ -56,7 +56,7 @@ class DealCoordinator(
     fun latestBrandId(): String? {
         val latestDraft = vault.latestDraft()?.draft_id
         if (latestDraft != null) {
-            vault.brandIdOfDraft(latestDraft).takeIf { it.isNotBlank() }?.let { return it }
+            currentDraft(latestDraft)?.brandId?.takeIf { it.isNotBlank() }?.let { return it }
         }
         return vault.allDeals().firstOrNull()?.brandId?.takeIf { it.isNotBlank() }
     }
@@ -79,7 +79,8 @@ class DealCoordinator(
     fun assignExisting(draftId: String, dealId: String): String? {
         if (dealId.isBlank()) return null
         val deal = vault.deal(dealId) ?: return null
-        val brandId = vault.brandIdOfDraft(draftId)
+        val draft = currentDraft(draftId) ?: return null
+        val brandId = draft.brandId
         if (brandId.isNotEmpty() && deal.brandId.isNotBlank() && deal.brandId != brandId) return null
         val id = enqueue(
             draftId = draftId,
@@ -103,7 +104,7 @@ class DealCoordinator(
         if (shortName.codePointCount(0, shortName.length) > MAX_SHORT_NAME_CHARS) return null
         if (shortName.any { it.code < 0x20 || it.code == 0x7f }) return null
         val draft = currentDraft(draftId) ?: return null
-        val brandId = vault.brandIdOfDraft(draftId)
+        val brandId = draft.brandId.takeIf { it.isNotBlank() } ?: return null
         val localId = "local_" + UUID.randomUUID().toString().replace("-", "")
         val id = enqueue(
             draftId = draftId,
@@ -137,7 +138,7 @@ class DealCoordinator(
             val draftRow = vault.draftRow(draftId) ?: return@transactionResult null
             val draft = currentDraft(draftId) ?: return@transactionResult null
             val isNew = target == DraftAssignmentTarget.DRAFT_ASSIGNMENT_TARGET_NEW_DEAL
-            val brandId = vault.brandIdOfDraft(draftId)
+            val brandId = draft.brandId
             val pendingRows = vault.mutationsForSyncEntity(draftId).filter {
                 it.kind == MutationKind.DRAFT_ASSIGN && it.status == MutationStatus.PENDING
             }
@@ -176,6 +177,7 @@ class DealCoordinator(
                     .setWorkspaceId(draft.workspaceId)
                     .setDealId(targetDealId)
                     .setBrandId(targetBrandId.ifBlank { brandId })
+                    .setBrandDisplayName(draft.brandDisplayName)
                     .setShortName(targetShortName)
                     .setRevision(0)
                     .setCreatedAt(timestampFromEpochMillis(now))
@@ -299,7 +301,7 @@ class DealCoordinator(
                 }
                 vault.saveDeal(saved, pending = false)
                 if (body?.target == DraftAssignmentTarget.DRAFT_ASSIGNMENT_TARGET_NEW_DEAL) {
-                    val returnedBrand = returned.brandId.ifBlank { draft?.let { vault.brandIdOfDraft(draftId) }.orEmpty() }
+                    val returnedBrand = returned.brandId.ifBlank { draft?.brandId.orEmpty() }
                     // 新案回執換掉本機暫存案：同品牌同短名稱的等待中暫存列不再留著。
                     for (pendingId in vault.pendingDealIds()) {
                         val pendingDeal = vault.deal(pendingId) ?: continue
@@ -317,7 +319,7 @@ class DealCoordinator(
             val targetDealId = returned?.dealId ?: draft?.dealId.orEmpty()
             val targetShort = returned?.shortName ?: draft?.dealShortName.orEmpty()
             val brandId = returned?.brandId?.takeIf { it.isNotBlank() }
-                ?: draft?.let { vault.brandIdOfDraft(draftId) }.orEmpty()
+                ?: draft?.brandId.orEmpty()
             if (remaining.isEmpty() && draft != null) {
                 vault.updateDraftDeal(
                     draftId = draftId,
@@ -326,6 +328,8 @@ class DealCoordinator(
                     assignmentStatus = desired,
                     assignmentSource = draft.assignmentSource,
                     revision = receipt.revision,
+                    brandId = returned?.brandId?.takeIf { it.isNotBlank() },
+                    brandDisplayName = returned?.brandDisplayName?.takeIf { it.isNotBlank() },
                 )
                 // 最近一次改選的目標若是本地暫存案，換成伺服器回的新案 id。
                 DealLastEvent.parse(vault.setting("deal_last:$draftId"))?.let { event ->
@@ -385,6 +389,8 @@ class DealCoordinator(
                 assignmentSource = serverDraft.assignmentSource,
                 revision = serverDraft.revision,
                 suggestedShortName = serverDraft.suggestedDealShortName,
+                brandId = serverDraft.brandId,
+                brandDisplayName = serverDraft.brandDisplayName,
             )
             if (result.hasDeal()) {
                 val deal = result.deal

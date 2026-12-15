@@ -454,6 +454,7 @@ private fun dealFixture(id: T1StateId): DraftDealView? {
     return when (id) {
         T1StateId.S1 -> DraftDealView(
             brandId = "brand_qinghe",
+            brandDisplayName = "晴禾選品",
             dealId = "deal_wudian",
             shortName = "五店擴點",
             status = DealAssignmentStateUi.SUGGESTED,
@@ -463,6 +464,7 @@ private fun dealFixture(id: T1StateId): DraftDealView? {
         )
         T1StateId.S2 -> DraftDealView(
             brandId = "brand_qinghe",
+            brandDisplayName = "晴禾選品",
             dealId = "deal_web",
             shortName = "品牌官網改版",
             status = DealAssignmentStateUi.CONFIRMED,
@@ -473,6 +475,7 @@ private fun dealFixture(id: T1StateId): DraftDealView? {
         )
         T1StateId.S3 -> DraftDealView(
             brandId = "brand_shanwu",
+            brandDisplayName = "未命名品牌",
             dealId = "",
             shortName = "",
             status = DealAssignmentStateUi.UNASSIGNED,
@@ -488,6 +491,7 @@ private fun brandFixture(): BrandPageView {
     val (wudian, web) = dealSummaryFixtures()
     return BrandPageView(
         brandId = "brand_qinghe",
+        brandDisplayName = "晴禾選品",
         deals = listOf(wudian, web),
     )
 }
