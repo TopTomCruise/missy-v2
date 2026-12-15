@@ -170,6 +170,35 @@ export interface BrandFactJson {
   brandId: string;
   text: string;
   pendingId: string;
+  dealId?: string;
+}
+
+export interface DealJson {
+  dealId: string;
+  brandId: string;
+  shortName: string;
+  revision: string;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
+export interface DealListJson {
+  workspaceId: string;
+  brandId: string;
+  deals: DealJson[];
+}
+
+export interface DealSnapshotJson {
+  workspaceId: string;
+  deal: DealJson;
+  facts: BrandFactJson[];
+  todos: TodoJson[];
+  draftIds: string[];
+}
+
+export interface DealMutationResultJson {
+  receipt: ReceiptJson;
+  deal: DealJson;
 }
 
 export interface ReceiptJson {

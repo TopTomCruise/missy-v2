@@ -123,6 +123,10 @@ const ROUTE_PATH: Record<RouteName, string> = {
   transcription_get: "/v1/recordings/:recordingId/transcription",
   draft_create: "/v1/recordings/:recordingId/draft",
   draft_get: "/v1/drafts/:draftId",
+  deal_create: "/v1/brands/:brandId/deals",
+  deal_list: "/v1/brands/:brandId/deals",
+  deal_get: "/v1/deals/:dealId",
+  deal_rename: "/v1/deals/:dealId/renames",
   letter_edit: "/v1/letters/:letterId/edits",
   letter_attachment_edit: "/v1/letters/:letterId/attachments",
   letter_rewrite: "/v1/letters/:letterId/rewrite",
@@ -580,6 +584,34 @@ export function createApp(overrides: Partial<AppDeps> = {}): Hono<AppEnv> {
     c.set("route", "draft_get");
     const draft = await durableObject(c).getDraft(workspace(c), c.req.param("draftId"));
     return jsonResponse(JSON.parse(draft), 200);
+  });
+
+  // ---------------------------------------------------------------- 案子
+
+  app.get("/v1/brands/:brandId/deals", async (c) => {
+    c.set("route", "deal_list");
+    const deals = await durableObject(c).listDeals(workspace(c), c.req.param("brandId"));
+    return jsonResponse(JSON.parse(deals), 200);
+  });
+
+  app.post("/v1/brands/:brandId/deals", async (c) => {
+    c.set("route", "deal_create");
+    const raw = await bodyText(c);
+    const result = await durableObject(c).createDeal(workspace(c), c.req.param("brandId"), raw);
+    return jsonResponse(JSON.parse(result), 201);
+  });
+
+  app.get("/v1/deals/:dealId", async (c) => {
+    c.set("route", "deal_get");
+    const snapshot = await durableObject(c).dealSnapshot(workspace(c), c.req.param("dealId"));
+    return jsonResponse(JSON.parse(snapshot), 200);
+  });
+
+  app.post("/v1/deals/:dealId/renames", async (c) => {
+    c.set("route", "deal_rename");
+    const raw = await bodyText(c);
+    const result = await durableObject(c).renameDeal(workspace(c), c.req.param("dealId"), raw);
+    return jsonResponse(JSON.parse(result), 200);
   });
 
   // ---------------------------------------------------------------- 變更（版本鎖＋冪等）

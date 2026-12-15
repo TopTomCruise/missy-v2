@@ -3,6 +3,7 @@ syntax = "proto3";
 package missy.v2;
 
 import "google/protobuf/timestamp.proto";
+import "missy/v2/deal.proto";
 import "missy/v2/letter.proto";
 import "missy/v2/meddic.proto";
 import "missy/v2/pending.proto";
@@ -46,4 +47,12 @@ message Draft {
   TranscriptMeta transcript = 13;
   repeated DraftItem items = 14;
   repeated BrandFact brand_facts = 15; // 只帶這份草稿引用到的，讓已補待查換手機也看得到你寫的字
+  // 這一場屬於哪個案子。未歸案時留空（第一次見的品牌，不硬猜）。
+  string deal_id = 16;
+  DraftAssignmentStatus assignment_status = 17;
+  DraftAssignmentSource assignment_source = 18;
+  // 模型建議的新案短名稱（猜不出來時才有）；業務開新案可直接用或自己改。
+  string suggested_deal_short_name = 19;
+  // 歸到的那一案的短名稱，讓手機不必再查一次就能寫「已歸到 〇〇」；未歸案留空。
+  string deal_short_name = 20;
 }

@@ -35,6 +35,7 @@ import {
   SourceAvailabilitySchema,
 } from "../gen/ts/missy/v2/local_source_pb.js";
 import { DraftSchema } from "../gen/ts/missy/v2/draft_pb.js";
+import { DraftAssignmentStatus } from "../gen/ts/missy/v2/deal_pb.js";
 import { CreateDraftRequestSchema } from "../gen/ts/missy/v2/draft_request_pb.js";
 import { RememberedTermsSchema } from "../gen/ts/missy/v2/terminology_pb.js";
 import { SegmentUploadResponseSchema, TranscriptSegmentSchema } from "../gen/ts/missy/v2/transcription_pb.js";
@@ -354,4 +355,28 @@ test("講者分段只在回應裡：時間碼換成整場毫秒，雲端不存",
   assert.equal(vector.expect.response_only, true);
   assert.equal(vector.expect.stored_in_cloud, false);
   assert.equal(vector.expect.logs_include_text, false);
+});
+
+test("案子是新增可選欄位：升級後舊草稿歸到預設案並標已確認，舊版 App 忽略不認得的欄位", () => {
+  const vector = read("deal-default-upgrade.json");
+  const expectation = vector.expect as Record<string, unknown>;
+
+  const draft = fromJson(DraftSchema, vector.draft);
+  assert.equal(draft.dealId, expectation["deal_id"]);
+  assert.equal(draft.assignmentStatus, DraftAssignmentStatus.CONFIRMED);
+  assert.equal(DraftAssignmentStatus.UNASSIGNED, expectation["assignment_status_unassigned"]);
+  assert.equal(draft.dealShortName, "晴禾選品");
+  assert.equal(expectation["unknown_fields_ignored"], true);
+
+  // 舊 APK 會遇到它不認得的欄位：必須可以忽略，而不是整包失敗。
+  const withUnknown = {
+    ...(vector.draft as Record<string, unknown>),
+    ...(vector.unknown_field as Record<string, unknown>),
+  } as JsonValue;
+  const parsed = fromJson(DraftSchema, withUnknown, { ignoreUnknownFields: true });
+  assert.ok(equals(DraftSchema, draft, parsed), "不認得的欄位不能改變已知欄位");
+
+  const json = toJson(DraftSchema, draft) as unknown as Record<string, unknown>;
+  assert.equal(json["dealId"], expectation["deal_id"]);
+  assert.equal(json["assignmentStatus"], expectation["assignment_status"]);
 });

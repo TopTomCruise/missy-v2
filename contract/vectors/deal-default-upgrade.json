@@ -1,0 +1,22 @@
+{
+  "name": "deal-default-upgrade-and-assignment-status",
+  "note": "案子只新增可選欄位：舊版 App 讀到不認得的 dealId／assignmentStatus／dealShortName 一律忽略，不能因此丟掉整份草稿；升級後的舊草稿一律歸到該品牌的預設案並標「已確認」，未歸案是第 3 個列舉值。",
+  "draft": {
+    "workspaceId": "ws_qinghe",
+    "draftId": "draft_qinghe_20261211",
+    "recordingId": "rec_qinghe_20261211",
+    "revision": "1",
+    "dealId": "deal_brand_qinghe",
+    "assignmentStatus": "DRAFT_ASSIGNMENT_STATUS_CONFIRMED",
+    "dealShortName": "晴禾選品"
+  },
+  "expect": {
+    "deal_id": "deal_brand_qinghe",
+    "assignment_status": "DRAFT_ASSIGNMENT_STATUS_CONFIRMED",
+    "assignment_status_unassigned": 3,
+    "unknown_fields_ignored": true
+  },
+  "unknown_field": {
+    "fieldFromANewerServer": "舊版 App 不認得這個欄位，必須整份忽略而不是整份丟掉"
+  }
+}

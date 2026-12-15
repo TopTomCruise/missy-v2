@@ -13,7 +13,7 @@ export interface SqlExecutor {
   exec(query: string, ...bindings: (string | number | null)[]): SqlCursor;
 }
 
-export const SCHEMA_VERSION = 6;
+export const SCHEMA_VERSION = 7;
 
 interface Migration {
   readonly version: number;
@@ -194,6 +194,40 @@ const V6: readonly string[] = [
   `INSERT OR IGNORE INTO session_generation (id, generation) VALUES (1, 0)`,
 ];
 
+// v7：案子（deal）。同一品牌可以有多個案子，事實、待辦、草稿都靠 deal_id 歸屬。
+// 既有資料：每個已有資料的品牌自動建一個預設案子，短名稱用品牌鍵（雲端沒有品牌名），
+// 舊事實、待辦、草稿全部歸進去並標「已確認」（assignment_status = 2，見 deal.proto）。
+// 新欄位都允許 NULL／預設值：舊版手機讀到的欄位一個都沒少。
+const V7: readonly string[] = [
+  `CREATE TABLE deal (
+     deal_id TEXT PRIMARY KEY,
+     brand_id TEXT NOT NULL,
+     short_name TEXT NOT NULL,
+     revision INTEGER NOT NULL,
+     created_at TEXT NOT NULL,
+     updated_at TEXT NOT NULL
+   )`,
+  `CREATE INDEX deal_brand ON deal (brand_id)`,
+  `ALTER TABLE draft ADD COLUMN deal_id TEXT`,
+  `ALTER TABLE draft ADD COLUMN assignment_status INTEGER NOT NULL DEFAULT 0`,
+  `ALTER TABLE draft ADD COLUMN assignment_source INTEGER NOT NULL DEFAULT 0`,
+  `ALTER TABLE draft ADD COLUMN suggested_short_name TEXT`,
+  `ALTER TABLE todo ADD COLUMN deal_id TEXT`,
+  `ALTER TABLE brand_fact ADD COLUMN deal_id TEXT`,
+  // 每個品牌只建一個預設案；INSERT OR IGNORE 讓中斷重跑不會多出第二個。
+  `INSERT OR IGNORE INTO deal (deal_id, brand_id, short_name, revision, created_at, updated_at)
+   SELECT 'deal_' || brand_id, brand_id, brand_id, 1,
+          strftime('%Y-%m-%dT%H:%M:%fZ', 'now'), strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+   FROM draft GROUP BY brand_id`,
+  // 只補沒有案的列：中斷重跑時已經搬過的不會被搬回去。
+  `UPDATE draft SET deal_id = 'deal_' || brand_id, assignment_status = 2 WHERE deal_id IS NULL`,
+  `UPDATE todo SET deal_id = (SELECT deal_id FROM draft WHERE draft.draft_id = todo.draft_id) WHERE deal_id IS NULL`,
+  `UPDATE brand_fact SET deal_id = (SELECT deal_id FROM draft WHERE draft.draft_id = brand_fact.draft_id) WHERE deal_id IS NULL`,
+  `CREATE INDEX draft_deal ON draft (deal_id)`,
+  `CREATE INDEX todo_deal ON todo (deal_id)`,
+  `CREATE INDEX brand_fact_deal ON brand_fact (deal_id)`,
+];
+
 const MIGRATIONS: readonly Migration[] = [
   { version: 1, statements: V1 },
   { version: 2, statements: V2 },
@@ -201,6 +235,7 @@ const MIGRATIONS: readonly Migration[] = [
   { version: 4, statements: V4 },
   { version: 5, statements: V5 },
   { version: 6, statements: V6 },
+  { version: 7, statements: V7 },
 ];
 
 /** 版本號存在自家的表，不用 `PRAGMA user_version`（DO SQLite 對它回 SQLITE_AUTH）。 */

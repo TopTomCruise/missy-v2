@@ -54,6 +54,8 @@ message TodoCard {
   // 模型沒給就留空，手機顯示「有一件待辦今天到期」；不得因此丟掉整張待辦。
   // 手機設定隱藏敏感通知時，鎖定畫面只顯示通用句，解鎖後才顯示短主題。
   string reminder_title = 12;
+  // 這張待辦屬於哪個案子；改選時跟著草稿一起搬。未歸案的草稿留空。
+  string deal_id = 13;
 }
 
 enum TodoActionKind {
