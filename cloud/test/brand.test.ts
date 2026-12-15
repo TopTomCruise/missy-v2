@@ -3,7 +3,6 @@ import { describe, expect, it } from "vitest";
 import { createFakeProviders } from "../src/providers/index";
 import { FIXED_DRAFT_PLAN, type DraftPlan, type DraftRequest, type LlmClient } from "../src/providers/llm";
 import {
-  BRAND_QINGHE,
   call,
   createDeal,
   createDealBody,
