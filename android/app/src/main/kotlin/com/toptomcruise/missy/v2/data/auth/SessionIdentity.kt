@@ -38,13 +38,16 @@ interface SessionAccess : SessionSource {
 const val SESSION_HEADER = "x-missy-session"
 
 /**
- * 回應帶回來的登入 token。空白、超過長度、含空白或控制字元（例如被截成兩行的）都不算：
- * 不覆蓋現在這一個，也不能讓手機壞在存檔上。
+ * 回應帶回來的登入 token。只收可見 ASCII（0x21～0x7E）：空白、控制字元、非 ASCII（代理或異常
+ * 閘道塞進來）與超長的都不算，不覆蓋現在這一個。
+ *
+ * 非 ASCII 一定要擋在存檔之前：OkHttp 讀回應標頭是寬鬆的，寫進下一次 `authorization` 卻嚴格
+ * 只收 0x20～0x7E，存下來會讓之後每一個請求都丟 `IllegalArgumentException` 當掉。
  */
 internal fun renewedToken(raw: String?): String? {
     val token = raw?.trim().orEmpty()
     if (token.isEmpty() || token.length > MAX_TOKEN_LENGTH) return null
-    if (token.any { it <= ' ' || it == '\u007F' }) return null
+    if (token.any { it !in '\u0021'..'\u007E' }) return null
     return token
 }
 

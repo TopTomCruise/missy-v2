@@ -78,15 +78,48 @@ class SessionExpiryTest {
     }
 
     @Test
-    fun `請求失敗的回應帶新登入也照樣存起來`() = runBlocking {
-        // 雲端對已驗過的登入連 4xx／5xx 都順便換新（PR #41）：錯的是這次請求，不是登入。
-        server.enqueue(MockResponse().setResponseCode(409).setHeader("x-missy-session", "token_renewed").setBody(errorBody("conflict")))
+    fun `非 2xx 的回應帶新登入也不存`() = runBlocking {
+        // 只有成功的回應才算換新；錯的是這次請求時，手上這個登入先留著。
+        for (code in listOf(409, 500, 502)) {
+            server.enqueue(
+                MockResponse().setResponseCode(code).setHeader("x-missy-session", "token_renewed").setBody(errorBody("conflict")),
+            )
 
-        val failure = runCatching { api.transcription("rec_1") }.exceptionOrNull()
+            val failure = runCatching { api.transcription("rec_$code") }.exceptionOrNull()
 
-        assertEquals(409, (failure as? ApiException)?.status)
-        assertEquals(SessionPair(token = "token_renewed", workspaceId = "ws_a"), store.saved)
-        assertFalse(auth.state.value.expired)
+            assertEquals(code, (failure as? ApiException)?.status)
+            assertEquals(SessionPair(token = "token_a", workspaceId = "ws_a"), store.saved)
+            assertFalse(auth.state.value.expired)
+        }
+    }
+
+    @Test
+    fun `401 回應夾帶 x-missy-session 也不換登入，照樣記成過期`() = runBlocking {
+        server.enqueue(
+            MockResponse().setResponseCode(401).setHeader("x-missy-session", "token_injected").setBody(errorBody("unauthorized")),
+        )
+
+        runCatching { api.transcription("rec_1") }
+
+        assertTrue(store.expired(), "401 還是要記成過期")
+        assertTrue(auth.state.value.expired)
+        assertEquals(SessionPair(token = "token_a", workspaceId = "ws_a"), store.saved, "401 不得寫入新登入")
+    }
+
+    @Test
+    fun `非 ASCII 的 x-missy-session 不存，也不弄壞下一個請求`() = runBlocking {
+        // 真的回應標頭可能夾帶非 ASCII 位元組（代理、異常閘道）：OkHttp 讀得進來，
+        // 但寫進下一次的 authorization 會直接丟 IllegalArgumentException，不能讓它進手機。
+        server.enqueue(MockResponse().setResponseCode(200).addHeaderLenient("x-missy-session", "token_badé").setBody("{}"))
+        server.enqueue(MockResponse().setResponseCode(200).setBody("{}"))
+
+        api.transcription("rec_1")
+        // 存了怪字的話，這一行就會丟 IllegalArgumentException。
+        api.transcription("rec_2")
+
+        assertEquals(SessionPair(token = "token_a", workspaceId = "ws_a"), store.saved)
+        server.takeRequest()
+        assertEquals("Bearer token_a", server.takeRequest().getHeader("authorization"), "下一個請求照常用原本的登入")
     }
 
     @Test

@@ -59,7 +59,7 @@ class AuthRepository internal constructor(
 
     /**
      * 帶登入的請求回來時的回報口（[com.toptomcruise.missy.v2.data.net.ApiClient] 接這一個）：
-     * 回應帶新登入就存，401 就記成過期。兩件事都只認「現在存的還是這次帶出去的那一個」，
+     * 成功的回應帶新登入就存，401 就記成過期。兩件事都只認「現在存的還是這次帶出去的那一個」，
      * 所以舊登入晚到的 401（換帳號、登出、已經存了更新的）不算。
      */
     fun observed(sentToken: String, status: Int, freshToken: String?) {
@@ -67,16 +67,21 @@ class AuthRepository internal constructor(
             val current = session.session() ?: return@synchronized false
             if (current.token != sentToken) return@synchronized false
             var changed = false
-            // 401 才算過期；換發的標頭任何回應都可能帶（雲端連 4xx／5xx 也順便換）。
-            if (status == 401) {
-                session.markExpired()
-                changed = true
-            }
-            val fresh = renewedToken(freshToken)
-            if (fresh != null && fresh != current.token) {
-                // 同一個帳號換一個登入：只換 token，workspace 不變，還是一次寫一對。
-                session.save(SessionPair(token = fresh, workspaceId = current.workspaceId))
-                changed = true
+            when {
+                // 401：只記過期。這個回應不算驗證成功，絕不從它收新登入（不然記號會立刻被清掉）。
+                status == 401 -> {
+                    session.markExpired()
+                    changed = true
+                }
+                // 只有成功的回應才看換發：其他狀態碼一律不換登入、也不清過期記號。
+                status in 200..299 -> {
+                    val fresh = renewedToken(freshToken)
+                    if (fresh != null && fresh != current.token) {
+                        // 同一個帳號換一個登入：只換 token，workspace 不變，還是一次寫一對。
+                        session.save(SessionPair(token = fresh, workspaceId = current.workspaceId))
+                        changed = true
+                    }
+                }
             }
             changed
         }

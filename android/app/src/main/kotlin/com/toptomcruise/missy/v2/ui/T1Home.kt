@@ -606,7 +606,7 @@ private fun NextMeetingCard(ui: T1Ui, home: HomeView, actions: T1Actions, onRequ
             }
         }
         // 過期時登入入口就在錄音卡上：錄音照樣可以開始，登回來就接著送。
-        if (home.expired) LoginAction(ui, actions)
+        if (home.expired) LoginAction(ui, actions, primary = false)
         if (home.meetingTitle != null) {
             Row(
                 modifier = Modifier
@@ -627,15 +627,21 @@ private fun NextMeetingCard(ui: T1Ui, home: HomeView, actions: T1Actions, onRequ
     }
 }
 
+/**
+ * 登入按鈕。過期時錄音卡上已經有一顆實心主鈕（開始錄音／回到錄音），
+ * 所以那一種情況用次要樣式，畫面只留一顆實心主鈕（DESIGN.md §1）。
+ */
 @Composable
-private fun LoginAction(ui: T1Ui, actions: T1Actions) {
+private fun LoginAction(ui: T1Ui, actions: T1Actions, primary: Boolean = true) {
+    val text = if (ui.login.signingIn) "登入中…" else "用 Google 登入"
+    val enabled = !ui.login.signingIn && ui.login.canSignIn
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(MissySpacing.x8)) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-            PrimaryPillButton(
-                text = if (ui.login.signingIn) "登入中…" else "用 Google 登入",
-                onClick = actions::signInWithGoogle,
-                enabled = !ui.login.signingIn && ui.login.canSignIn,
-            )
+            if (primary) {
+                PrimaryPillButton(text = text, onClick = actions::signInWithGoogle, enabled = enabled)
+            } else {
+                SecondaryPillButton(text = text, onClick = actions::signInWithGoogle, enabled = enabled)
+            }
         }
         val message = ui.login.message ?: if (!ui.login.canSignIn) "這個版本還沒設定 Google 登入" else null
         message?.let { Meta(it) }
@@ -702,7 +708,7 @@ private fun RecordingHomeCard(ui: T1Ui, home: HomeView, actions: T1Actions) {
             RecordPillButton("回到錄音", onClick = actions::openRecording)
         }
         // 錄音中一樣看得到「用 Google 登入」：錄音不會被打斷，登回來再補傳。
-        if (home.expired) LoginAction(ui, actions)
+        if (home.expired) LoginAction(ui, actions, primary = false)
     }
 }
 
