@@ -71,10 +71,15 @@ import kotlinx.coroutines.withContext
 import java.io.File
 
 /**
- * 重試的結果：成功了（舊 id 作廢）、那一筆已經不是被拒絕（id 沒有換）、或補拉／重排失敗。
+ * 重試的結果：成功了（新的一筆 [Retried.clientMutationId]，[Retried.baseRevision] 是它的 base）、
+ * 那一筆已經不是被拒絕（id 沒有換）、或補拉／重排失敗。
  * 畫面只留舊 id 的「正在送出」到快照真的換掉為止；失敗與沒換 id 才需要解鎖。
  */
-enum class RetryOutcome { RETRIED, NOT_REJECTED, FAILED }
+sealed interface RetryOutcome {
+    data class Retried(val clientMutationId: String, val baseRevision: Long?) : RetryOutcome
+    data object NotRejected : RetryOutcome
+    data object Failed : RetryOutcome
+}
 
 /**
  * 畫面唯一的資料入口：每個示意稿狀態讀一個 Flow，動作只呼叫這裡的函式。
@@ -445,16 +450,19 @@ class MissyRepository(
 
     /**
      * B：被拒絕的變更先補拉已確認內容，再換新 id 重送。
-     * RETRIED 代表舊 id 已作廢（`DraftEditor.retry` 一定換新 id）；
-     * NOT_REJECTED 代表按下去時那一筆已經不是被拒絕、id 沒有換；
-     * FAILED 代表補拉或重排失敗，維持停住。
+     * Retried 代表舊 id 已作廢（`DraftEditor.retry` 一定換新 id），帶著新 id 與它送出的 base；
+     * NotRejected 代表按下去時那一筆已經不是被拒絕、id 沒有換；
+     * Failed 代表補拉或重排失敗，維持停住。
      */
     suspend fun retryRejected(clientMutationId: String): RetryOutcome = withContext(Dispatchers.IO) {
-        val before = vault.mutation(clientMutationId) ?: return@withContext RetryOutcome.NOT_REJECTED
-        if (before.status != MutationStatus.REJECTED) return@withContext RetryOutcome.NOT_REJECTED
-        if (editor.retry(clientMutationId) != null) return@withContext RetryOutcome.RETRIED
+        val before = vault.mutation(clientMutationId) ?: return@withContext RetryOutcome.NotRejected
+        if (before.status != MutationStatus.REJECTED) return@withContext RetryOutcome.NotRejected
+        val queuedId = editor.retry(clientMutationId)
+        if (queuedId != null) {
+            return@withContext RetryOutcome.Retried(queuedId, mutationBaseRevision(queuedId))
+        }
         val after = vault.mutation(clientMutationId)
-        if (after == null || after.status != MutationStatus.REJECTED) RetryOutcome.NOT_REJECTED else RetryOutcome.FAILED
+        if (after == null || after.status != MutationStatus.REJECTED) RetryOutcome.NotRejected else RetryOutcome.Failed
     }
 
     /** B：放弃被拒絕的變更，回到雲端版本；回 false 代表那一筆已不在佇列。 */

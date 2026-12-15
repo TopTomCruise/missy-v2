@@ -105,8 +105,6 @@ class T1Presenter(
     private var dueDoneRevision: Long? = null
     /** 這一頁第一次拿到資料時，從佇列還原等待／被拒絕；之後收起來就不會自己再長回來。 */
     private var dueEditDerived = false
-    /** 版本衝突後正在補拉再重送：這段期間由重送的流程自己推進，不讓舊快照把新字蓋回去。 */
-    private var dueResending = false
     private var playbackJob: Job? = null
     private var player: MediaPlayer? = null
     internal fun activePlayerForTest(): MediaPlayer? = player
@@ -150,7 +148,6 @@ class T1Presenter(
         dueSubmittedId = null
         dueDoneRevision = null
         dueEditDerived = false
-        dueResending = false
         dueSawReply = false
         processing = null
         transcript = null
@@ -218,23 +215,25 @@ class T1Presenter(
             }.launchIn(jobs)
         dueTodoId.flatMapLatest { id -> if (id == null) flowOf<DueUi?>(null) else source.due(id) }
             .onEach { value ->
-                due = value
                 val id = dueTodoId.value
                 if (value == null && id != null && _ui.value.screen == T1Screen.Due) {
-                    // 補拉正在換這份草稿的卡時可能短暫讀不到；先重讀一次，真的不在才回首頁。
+                    // 補拉正在換這份草稿的卡時可能短暫讀不到：先保留舊畫面，重讀真的不在才回首頁。
                     boundScope.launch {
                         val target = withContext(Dispatchers.IO) { runCatching { source.dueTarget(id) }.getOrNull() }
                         if (dueTodoId.value != id || _ui.value.screen != T1Screen.Due) return@launch
                         if (target != null) {
                             due = target
                         } else {
+                            due = null
                             dueTodoId.value = null
                             _ui.value = _ui.value.copy(screen = T1Screen.Home, due = null)
                             notice("這件待辦暫時打不開")
                         }
                         rebuild()
                     }
+                    return@onEach
                 }
+                due = value
                 rebuild()
             }.launchIn(jobs)
         processingId.flatMapLatest { id -> if (id == null) flowOf<ProcessingUi?>(null) else source.processing(id) }
@@ -283,22 +282,14 @@ class T1Presenter(
             dueSubmittedId = null
             dueDoneRevision = null
             dueEditDerived = false
-            dueResending = false
             dueSawReply = false
             return
         }
         val reply = current.sync.replyText
-        // 衝突後重送：補拉與重新送出由 submitDue 推進，看到新的回覆才交還給這裡。
-        if (dueResending) {
-            val id = dueSubmittedId
-            val queued = id != null && runCatching { repository?.isMutationQueued(id) == true }.getOrDefault(true)
-            if (reply != null || (id != null && !queued)) {
-                dueResending = false
-            } else {
-                return
-            }
-        }
-        val rejected = reply != null && current.sync.state == MutationSyncState.REJECTED
+        // 重試中的舊 id：畫面維持等待，不退回被拒絕，等重試的新 id 進來。
+        val retrying = current.sync.state == MutationSyncState.REJECTED &&
+            current.sync.clientMutationId?.let { it in retries } == true
+        val rejected = reply != null && current.sync.state == MutationSyncState.REJECTED && !retrying
         if (!dueEditDerived) {
             dueEditDerived = true
             if (dueEdit == null && reply != null) {
@@ -353,7 +344,7 @@ class T1Presenter(
                 if (edit.phase != DueEditPhase.Waiting || edit.text != reply) {
                     dueEdit = DueEditView(text = reply, phase = DueEditPhase.Waiting)
                 }
-                if (dueSubmittedRevision == null) dueSubmittedRevision = current.revision
+                if (dueSubmittedRevision == null && !retrying) dueSubmittedRevision = current.revision
             }
             // 回覆離開佇列：版號正好是送出那一版的下一版才算讀懂，否則就是別台或補拉改的，回一般顯示。
             edit.phase == DueEditPhase.Waiting && (dueSawReply || dueSubmittedId != null) -> {
@@ -598,7 +589,6 @@ class T1Presenter(
         dueSubmittedId = null
         dueDoneRevision = null
         dueEditDerived = false
-        dueResending = false
         dueSawReply = false
         val request = ++dueRequest
         boundScope.launch {
@@ -713,7 +703,6 @@ class T1Presenter(
         dueSubmittedId = null
         dueDoneRevision = null
         dueEditDerived = false
-        dueResending = false
         dueSawReply = false
         _ui.value = _ui.value.copy(screen = T1Screen.Home, sheet = null, sendStage = null, pagerIndex = null, due = null, dueEdit = null)
     }
@@ -765,6 +754,7 @@ class T1Presenter(
         if (clientMutationId in retries) return null
         val data = repository ?: return null
         retries += clientMutationId
+        val dueTodo = due?.todoId
         rebuild()
         boundScope.launch {
             val outcome = try {
@@ -772,13 +762,20 @@ class T1Presenter(
             } catch (cancelled: kotlinx.coroutines.CancellationException) {
                 throw cancelled
             } catch (_: Exception) {
-                RetryOutcome.FAILED
+                RetryOutcome.Failed
             }
             when (outcome) {
-                // 舊 id 作廢：留著，等每一頁的快照換成新 id。
-                RetryOutcome.RETRIED -> Unit
-                RetryOutcome.NOT_REJECTED -> retries.remove(clientMutationId)
-                RetryOutcome.FAILED -> {
+                // 舊 id 作廢：留著，等每一頁的快照換成新 id。改期限區正在等這一筆時，
+                // 記下重試後的新 id 與 base，才知道雲端回的版號是不是正好是這一版。
+                is RetryOutcome.Retried -> {
+                    if (dueTodo != null && due?.todoId == dueTodo && dueEdit?.phase == DueEditPhase.Waiting) {
+                        dueSubmittedId = outcome.clientMutationId
+                        dueSubmittedRevision = outcome.baseRevision
+                        dueSawReply = false
+                    }
+                }
+                RetryOutcome.NotRejected -> retries.remove(clientMutationId)
+                RetryOutcome.Failed -> {
                     retries.remove(clientMutationId)
                     notice("現在連不上，內容還在，等一下再送一次")
                 }
@@ -803,7 +800,6 @@ class T1Presenter(
         dueSubmittedId = null
         dueDoneRevision = null
         dueEditDerived = true
-        dueResending = false
         dueSawReply = false
         rebuild()
     }
@@ -821,14 +817,15 @@ class T1Presenter(
         dueSubmittedId = null
         dueDoneRevision = null
         dueEditDerived = true
-        dueResending = false
         dueSawReply = false
         rebuild()
     }
 
     override fun setDueText(text: String) {
         val edit = dueEdit ?: return
-        if (edit.phase == DueEditPhase.Waiting || edit.phase == DueEditPhase.Done || dueResending) return
+        if (edit.phase == DueEditPhase.Waiting || edit.phase == DueEditPhase.Done) return
+        // 版本衝突不能改字：唯讀顯示被拒絕的那一句，送出就是重試同一句、× 是放棄。
+        if (edit.phase == DueEditPhase.Rejected && edit.rejection == MutationRejectionUi.VERSION_CONFLICT) return
         dueEdit = edit.copy(text = text, phase = if (edit.phase == DueEditPhase.Offline) DueEditPhase.Editing else edit.phase)
         rebuild()
     }
@@ -837,7 +834,7 @@ class T1Presenter(
         val current = due ?: return
         val edit = dueEdit ?: return
         val text = edit.text.trim()
-        if (text.isEmpty() || dueResending) return
+        if (text.isEmpty()) return
         if (edit.phase == DueEditPhase.Waiting || edit.phase == DueEditPhase.Done) return
         if (!sync.online) {
             // 沒網路不排進待送：字留著，連上網後再按一次送出。
@@ -847,7 +844,13 @@ class T1Presenter(
         }
         val rejectedId = edit.rejectedMutationId
         if (edit.phase == DueEditPhase.Rejected && edit.rejection == MutationRejectionUi.VERSION_CONFLICT && rejectedId != null) {
-            resendConflict(current, rejectedId, text)
+            // 版本衝突：送出鍵就是現有的重試，用同一句再送一次；補拉後的新 id 與 base 由 retryRejected 記回來。
+            dueSubmittedRevision = null
+            dueSubmittedId = null
+            dueSawReply = false
+            dueEdit = DueEditView(text = edit.text, phase = DueEditPhase.Waiting)
+            retryRejected(rejectedId)
+            rebuild()
             return
         }
         // 第一次送出，或看不懂／額度／其他拒絕後改字再送：新的一筆取代舊的拒絕。
@@ -862,54 +865,6 @@ class T1Presenter(
         dueSawReply = false
         dueEdit = DueEditView(text = text, phase = DueEditPhase.Waiting)
         rebuild()
-    }
-
-    /**
-     * 版本衝突後按送出：先補拉最新版、放棄被拒絕的那一次，再用現在的字送一筆新的。
-     * 直接重送舊的那一筆會把新字丟掉；不補拉又會用舊 base 再撞一次。
-     */
-    private fun resendConflict(current: DueUi, clientMutationId: String, text: String) {
-        val data = repository ?: return
-        dueResending = true
-        dueSubmittedRevision = null
-        dueSawReply = false
-        dueEdit = DueEditView(text = text, phase = DueEditPhase.Waiting)
-        rebuild()
-        boundScope.launch {
-            val pulled = try {
-                data.refreshDraft(current.draftId)
-                true
-            } catch (cancelled: kotlinx.coroutines.CancellationException) {
-                throw cancelled
-            } catch (_: Exception) {
-                false
-            }
-            if (!pulled) {
-                dueResending = false
-                dueEdit = DueEditView(
-                    text = text,
-                    phase = DueEditPhase.Rejected,
-                    rejection = MutationRejectionUi.VERSION_CONFLICT,
-                    rejectedMutationId = clientMutationId,
-                )
-                notice("現在連不上，內容還在，等一下再送一次")
-                rebuild()
-                return@launch
-            }
-            if (!data.discardRejected(clientMutationId)) {
-                dueResending = false
-                rebuild()
-                return@launch
-            }
-            val id = todo(current.todoId, com.toptomcruise.missy.v2.TodoActionKind.TODO_ACTION_KIND_REPLY, replyText = text)
-            dueSubmittedRevision = id?.let(data::mutationBaseRevision)
-            dueSubmittedId = id
-            if (id == null) {
-                dueEdit = null
-                dueResending = false
-            }
-            rebuild()
-        }
     }
 
     override fun todo(

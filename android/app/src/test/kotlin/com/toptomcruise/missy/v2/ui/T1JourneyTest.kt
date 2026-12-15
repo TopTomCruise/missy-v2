@@ -1773,7 +1773,8 @@ class T1JourneyTest {
     }
 
     @Test
-    fun waitingSaysItWillSendWhenOnlineAfterLosingNetwork() {        val todo = seedDueEdit()
+    fun waitingSaysItWillSendWhenOnlineAfterLosingNetwork() {
+        val todo = seedDueEdit()
         showJourney()
         openDueFor(todo)
         compose.onNodeWithTag("due-change").performClick()

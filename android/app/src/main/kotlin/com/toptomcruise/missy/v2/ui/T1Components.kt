@@ -268,6 +268,8 @@ fun T1Input(
     maxLines: Int = 5,
     error: Boolean = false,
     autoFocus: Boolean = false,
+    /** 唯讀：可以選取、看得到字，但不能改（版本衝突時顯示被拒絕的那一句）。 */
+    readOnly: Boolean = false,
     /** 送出鍵、完成鍵這類「跟這個欄位同一件事」的動作；放在同一列，捲動時一起被看見。 */
     action: (@Composable () -> Unit)? = null,
 ) {
@@ -311,6 +313,7 @@ fun T1Input(
             cursorBrush = SolidColor(MissyColors.textPrimary),
             singleLine = singleLine,
             maxLines = if (singleLine) 1 else maxLines,
+            readOnly = readOnly,
             keyboardOptions = KeyboardOptions(
                 capitalization = KeyboardCapitalization.Sentences,
                 imeAction = if (singleLine) ImeAction.Done else ImeAction.Default,

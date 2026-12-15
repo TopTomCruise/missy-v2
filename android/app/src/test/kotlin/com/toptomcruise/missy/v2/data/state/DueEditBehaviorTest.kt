@@ -374,7 +374,7 @@ class DueEditBehaviorTest {
     }
 
     @Test
-    fun `版本衝突後改字再送會送新的字`() = runBlocking {
+    fun `版本衝突時不能改字送出重送原本那句`() = runBlocking {
         seed(replyDue = "2026-12-23")
         openDuePage()
         submit("下週三")
@@ -384,22 +384,55 @@ class DueEditBehaviorTest {
         awaitEdit(DueEditPhase.Rejected)
         assertEquals(MutationRejectionUi.VERSION_CONFLICT, presenter.ui.value.dueEdit?.rejection)
 
-        // 別台改了期限；使用者改成新的字再按送出，送出的必須是新字。
-        cloud.replyDueDate = "2026-12-21"
+        // 版本衝突不能改字：唯讀顯示被拒絕的那一句。
         presenter.setDueText("下週一")
+        assertEquals("下週三", presenter.ui.value.dueEdit?.text)
+
+        // 送出鍵就是現有的重試：補拉最新版後用同一句再送一次。
+        cloud.replyDueDate = "2026-12-24"
         presenter.submitDue()
         awaitCondition {
-            vault.mutationsForEntity(todoId).any { it.status == MutationStatus.PENDING }
+            vault.mutationsForEntity(todoId).any { it.status == MutationStatus.PENDING && replyTextOf(it) == "下週三" }
         }
+        composeIdle()
         sender.flush()
-        awaitCondition { vault.mutationsForEntity(todoId).isEmpty() }
+        awaitEdit(DueEditPhase.Done)
 
-        // 送出的是新字，雲端也真的套用了；期限換成新字讀成的日期。
-        assertEquals("下週一", replyTextOf(cloud.attempts.last()))
+        assertEquals("2026-12-24", presenter.ui.value.due?.dueDateIso)
+        assertEquals("送出的是原本那句", "下週三", replyTextOf(cloud.attempts.last()))
         assertEquals("只生效一次", 1, cloud.appliedIds.size)
-        assertEquals("2026-12-21", vault.todo(todoId)!!.due.dueDate)
-        presenter = reopen()
+    }
+
+    @Test
+    fun `版本衝突按叉等於放棄回到最新內容後可以重新打字`() = runBlocking {
+        seed(replyDue = "2026-12-23")
         openDuePage()
+        submit("下週三")
+        cloud.todoRevision = 4
+        cloud.todoDueDate = "2026-12-20"
+        sender.flush()
+        awaitEdit(DueEditPhase.Rejected)
+
+        presenter.closeDueEdit()
+        awaitCondition {
+            presenter.ui.value.dueEdit == null &&
+                presenter.ui.value.due?.sync?.state == MutationSyncStateUi.SYNCED &&
+                presenter.ui.value.due?.dueDateIso == "2026-12-20"
+        }
+        assertTrue(vault.mutations().isEmpty())
+
+        // 放棄後回到最新內容，重新打開就可以打新的字。
+        presenter.openDueEdit()
+        presenter.setDueText("下週一")
+        assertEquals("下週一", presenter.ui.value.dueEdit?.text)
+        cloud.replyDueDate = "2026-12-21"
+        presenter.submitDue()
+        awaitCondition {
+            vault.mutationsForEntity(todoId).any { it.status == MutationStatus.PENDING && replyTextOf(it) == "下週一" }
+        }
+        composeIdle()
+        sender.flush()
+        awaitEdit(DueEditPhase.Done)
         assertEquals("2026-12-21", presenter.ui.value.due?.dueDateIso)
     }
 
@@ -439,11 +472,14 @@ class DueEditBehaviorTest {
         sender.flush()
         awaitEdit(DueEditPhase.Rejected)
 
+        // 衝突不能改字；送出鍵重送原本那句「明天」，補拉後的 base 是 4。
         presenter.setDueText("下週一")
+        assertEquals("不能改字", "明天", presenter.ui.value.dueEdit?.text)
         presenter.submitDue()
         awaitCondition {
-            vault.mutationsForEntity(todoId).any { it.status == MutationStatus.PENDING && replyTextOf(it) == "下週一" }
+            vault.mutationsForEntity(todoId).any { it.status == MutationStatus.PENDING && replyTextOf(it) == "明天" }
         }
+        composeIdle()
         // 重送後雲端沒有再前進（receipt.revision == 補拉後的 4）。
         sendOverride = { mutation ->
             Receipt.newBuilder().apply {
@@ -460,9 +496,11 @@ class DueEditBehaviorTest {
         }
 
         sender.flush()
-        // 重送回同一版：卡片回到一般顯示，不能標成「已改好」把別台的 2026-12-20 說成 Missy 讀成。
-        presenter = reopen()
-        openDuePage()
+        // 在同一畫面等：重送回同一版，卡片回到一般顯示，不能標成「已改好」把別台的 2026-12-20 說成 Missy 讀成。
+        awaitCondition {
+            vault.mutationsForEntity(todoId).isEmpty() && presenter.ui.value.dueEdit == null
+        }
+        composeIdle()
         assertNull("版號沒有前進，就不是這次改期限改成的那一版", presenter.ui.value.dueEdit)
         assertEquals("2026-12-20", presenter.ui.value.due?.dueDateIso)
     }

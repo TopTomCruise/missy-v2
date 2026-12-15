@@ -337,9 +337,10 @@ private fun DueEditorBlock(due: DueView, edit: DueEditView, actions: T1Actions) 
         Meta("或自己打")
         T1Input(
             value = edit.text,
-            onValueChange = actions::setDueText,
+            onValueChange = if (conflict) ({}) else actions::setDueText,
             modifier = Modifier.testTag("due-input"),
             placeholder = "例如：延兩天、12/20",
+            readOnly = conflict,
             action = {
                 ReplySendButton(
                     enabled = edit.text.isNotBlank(),
