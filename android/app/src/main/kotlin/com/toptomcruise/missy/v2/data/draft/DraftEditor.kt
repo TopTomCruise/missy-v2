@@ -359,6 +359,26 @@ class DraftEditor(
         }
         // 送達後跟復原、放棄走同一個出口：記號還在、這份草稿沒有等待中的列就立刻補拉。
         refreshIfMarkedAndIdle(draftId)
+        // 改期限那一筆真的被雲端收下了（那一列已經離開佇列）：記下是哪一筆、雲端回的版號。
+        // 畫面要判斷「已改好」只能看這件事，不能拿佇列空了＋版號去猜。
+        if (mutation.kind == MutationKind.TODO_ACTION &&
+            replyKindOf(mutation) == TodoActionKind.TODO_ACTION_KIND_REPLY &&
+            vault.mutation(mutation.clientMutationId) == null
+        ) {
+            rememberAppliedReply(vault.syncEntityId(mutation), mutation.clientMutationId, receipt.revision)
+        }
+    }
+
+    /** 雲端收下的最後一筆改期限回覆：哪一筆、回執回的版號。 */
+    class AppliedReply(val clientMutationId: String, val revision: Long)
+
+    private val appliedReplies = mutableMapOf<String, AppliedReply>()
+
+    /** 這張待辦最後被雲端收下的回覆（只在記憶體；「已改好」只屬於當時那一次）。 */
+    fun appliedReply(entityId: String): AppliedReply? = synchronized(appliedReplies) { appliedReplies[entityId] }
+
+    private fun rememberAppliedReply(entityId: String, clientMutationId: String, revision: Long) {
+        synchronized(appliedReplies) { appliedReplies[entityId] = AppliedReply(clientMutationId, revision) }
     }
 
     /** 自己造成的新版：把那一筆套到 preimage 上，內容與版號一起換，後面的 preimage 跟著更新。 */
