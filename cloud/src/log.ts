@@ -12,6 +12,7 @@ export type RouteName =
   | "health"
   | "google_session"
   | "dev_session"
+  | "logout_all"
   | "segment_put"
   | "transcription_get"
   | "draft_create"

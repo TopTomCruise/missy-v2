@@ -10,7 +10,7 @@ import { RememberedTermsSchema, type RememberedTerms } from "../../contract/gen/
 import { SegmentState, TranscriptionFailure } from "../../contract/gen/ts/missy/v2/transcription_pb.js";
 import { TodoActionKind, TodoActionSchema } from "../../contract/gen/ts/missy/v2/todo_pb.js";
 
-import { base64UrlDecode, contextFrom, renewSessionToken, requireBearerToken, sessionNeedsRenewal, signSessionToken, verifySessionToken } from "./auth";
+import { base64UrlDecode, contextFrom, preSessionContextFrom, renewSessionToken, requireBearerToken, sessionNeedsRenewal, signSessionToken, verifySessionToken, workspaceObjectName } from "./auth";
 import { SESSION_HEADER, SESSION_TTL_SECONDS } from "./auth";
 import type { WorkspaceContext } from "./auth";
 import { DIRECTORY_OBJECT_NAME } from "./directory-do";
@@ -42,6 +42,8 @@ type AppEnv = {
     traceId: TraceId;
     route: RouteName;
     errorClass: ErrorClass | "none";
+    /** 預設換發；「登出所有裝置」把自己也登出，所以不回 `x-missy-session`。 */
+    renewal: "allow" | "suppress";
   };
 };
 
@@ -116,6 +118,7 @@ const ROUTE_PATH: Record<RouteName, string> = {
   health: "/healthz",
   google_session: "/v1/auth/google",
   dev_session: "/v1/dev/session",
+  logout_all: "/v1/session/logout-all",
   segment_put: "/v1/recordings/:recordingId/segments/:index",
   transcription_get: "/v1/recordings/:recordingId/transcription",
   draft_create: "/v1/recordings/:recordingId/draft",
@@ -196,6 +199,7 @@ export function createApp(overrides: Partial<AppDeps> = {}): Hono<AppEnv> {
   app.use("*", async (c, next) => {
     c.set("traceId", mintTraceId());
     c.set("errorClass", "none");
+    c.set("renewal", "allow");
     const started = deps.now();
     await next();
     c.header("x-trace-id", c.get("traceId"));
@@ -236,17 +240,26 @@ export function createApp(overrides: Partial<AppDeps> = {}): Hono<AppEnv> {
     c.set("ctx", contextFrom(verified));
     await next();
     // 登入本身沒問題就順著回應換新；4xx／5xx 也換（登入有效，錯的是這次請求）。
-    if (sessionNeedsRenewal(verified, nowSeconds)) {
+    // 兩類例外：401 代表這支登入已經不能用（過期、簽章不符、世代已被撤銷），不能再換一支新的；
+    // 登出所有裝置的成功回應也不換（呼叫端自己要一起登出）。
+    if (c.res.status !== 401 && sessionNeedsRenewal(verified, nowSeconds) && c.get("renewal") === "allow") {
       c.header(SESSION_HEADER, await renewSessionToken(c.env.DEV_TOKEN_SECRET, verified, nowSeconds));
     }
   };
   app.use("/v1/*", authenticate);
 
   const workspace = (c: Context<AppEnv>): WorkspaceContext => c.get("ctx") as WorkspaceContext;
-  const durableObject = (c: Context<AppEnv>) => {
-    const ctx = workspace(c);
-    return c.env.WORKSPACE.get(c.env.WORKSPACE.idFromName(ctx.workspaceId));
-  };
+  /** 以 workspace id 拿 DO 殼；登入端點還沒驗完就有 id，其他路徑一律走已驗簽的 ctx。 */
+  const workspaceObject = (c: Context<AppEnv>, workspaceId: WorkspaceId) =>
+    c.env.WORKSPACE.get(c.env.WORKSPACE.idFromName(workspaceObjectName(workspaceId)));
+  const durableObject = (c: Context<AppEnv>) => workspaceObject(c, workspace(c).workspaceId);
+  /**
+   * 發登入前讀目前的世代：登出所有裝置之後再登入，拿到的 token 才帶得到新世代。
+   * 登入端點還沒驗完（驗 Google ID token／本機 dev 參數），所以用 PreSessionContext，
+   * 不是把裸 workspaceId 傳進 DO。
+   */
+  const sessionGenerationFor = (c: Context<AppEnv>, workspaceId: WorkspaceId): Promise<number> =>
+    workspaceObject(c, workspaceId).sessionGenerationForLogin(preSessionContextFrom(workspaceId));
   const directoryObject = (c: Context<AppEnv>) =>
     c.env.DIRECTORY.get(c.env.DIRECTORY.idFromName(DIRECTORY_OBJECT_NAME));
 
@@ -324,6 +337,7 @@ export function createApp(overrides: Partial<AppDeps> = {}): Hono<AppEnv> {
     const token = await signSessionToken(c.env.DEV_TOKEN_SECRET, {
       workspaceId,
       deviceId,
+      generation: await sessionGenerationFor(c, workspaceId),
       ...(ttl === undefined ? {} : { ttlSeconds: ttl }),
     });
     return jsonResponse({ token }, 200);
@@ -354,10 +368,27 @@ export function createApp(overrides: Partial<AppDeps> = {}): Hono<AppEnv> {
     const workspaceId = await workspaceForGoogleAccount(identity.subject);
     const token = await signSessionToken(
       c.env.DEV_TOKEN_SECRET,
-      { workspaceId, deviceId, ttlSeconds: SESSION_TTL_SECONDS },
+      {
+        workspaceId,
+        deviceId,
+        generation: await sessionGenerationFor(c, workspaceId),
+        ttlSeconds: SESSION_TTL_SECONDS,
+      },
       Math.floor(deps.now() / 1000),
     );
     return jsonResponse({ token, workspaceId }, 200);
+  });
+
+  /**
+   * 登出所有裝置：把這個帳號的登入世代 +1，先前發出的 token（包含呼叫的這台）全部失效。
+   * 204 沒有本文，也不回 `x-missy-session`：呼叫端自己要一起登出。
+   * 重送會拿到 401（它手上的登入已在上一步失效），跟過期走同一條路，不會再多撤一次。
+   */
+  app.post("/v1/session/logout-all", async (c) => {
+    c.set("route", "logout_all");
+    c.set("renewal", "suppress");
+    await durableObject(c).revokeAllSessions(workspace(c));
+    return new Response(null, { status: 204 });
   });
 
   // ---------------------------------------------------------------- 分段上傳轉逐字稿

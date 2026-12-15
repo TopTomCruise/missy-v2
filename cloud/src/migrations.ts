@@ -13,7 +13,7 @@ export interface SqlExecutor {
   exec(query: string, ...bindings: (string | number | null)[]): SqlCursor;
 }
 
-export const SCHEMA_VERSION = 5;
+export const SCHEMA_VERSION = 6;
 
 interface Migration {
   readonly version: number;
@@ -183,12 +183,24 @@ const V5: readonly string[] = [
   `ALTER TABLE todo ADD COLUMN reminder_title TEXT NOT NULL DEFAULT ''`,
 ];
 
+// v6：登入世代（「登出所有裝置」＝這個帳號的世代 +1）。
+// 固定一列：一個 DO 就是一個 workspace，不需要列舉。舊租戶從 0 起算，
+// 所以升級後的第一次登出才開始撤銷，改版本身不會把現有登入一起登出。
+const V6: readonly string[] = [
+  `CREATE TABLE IF NOT EXISTS session_generation (
+     id INTEGER PRIMARY KEY CHECK (id = 1),
+     generation INTEGER NOT NULL
+   )`,
+  `INSERT OR IGNORE INTO session_generation (id, generation) VALUES (1, 0)`,
+];
+
 const MIGRATIONS: readonly Migration[] = [
   { version: 1, statements: V1 },
   { version: 2, statements: V2 },
   { version: 3, statements: V3 },
   { version: 4, statements: V4 },
   { version: 5, statements: V5 },
+  { version: 6, statements: V6 },
 ];
 
 /** 版本號存在自家的表，不用 `PRAGMA user_version`（DO SQLite 對它回 SQLITE_AUTH）。 */
