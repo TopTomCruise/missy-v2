@@ -601,8 +601,8 @@ const STATES = [
   ST('S12', 'C', 6, '登出所有裝置',
     '設定 → 帳號與裝置 → 登出所有裝置（或任一台已登入裝置執行；此處是這台）。',
     '取消／關閉 → S6；確認登出所有裝置 → 這台立即回到登入畫面「已登出所有裝置／這台也要重新登入」；登入 Missy → S1。',
-    '設定頁上的「登出所有裝置？」底部面板：這台和另外 2 台裝置都會登出（這台手機／平板／另一支手機 chips）；下次每台都要重新登入、無法復原；取消＋唯一實心「登出所有裝置」；一次確認、沒有復原；確認後全屏「已登出所有裝置」「這台也要重新登入」＋登入 Missy。',
-    'DeviceSession{device_id, name, last_active_at, current}；SignOutAll{mutation, idempotencyKey, revoked_before/epoch}；所有裝置（含這台）憑證失效；本地憑證清除；不可逆、無 undo。')
+    '設定頁上的「登出所有裝置？」底部面板：「所有登入過的裝置（包含這台）都會登出，下次要重新登入，無法復原。」；取消＋唯一實心「登出所有裝置」；一次確認、沒有復原；確認後全屏「已登出所有裝置」「這台也要重新登入」＋登入 Missy。',
+    '雲端：logout-all 端點（雲端 PR #52 已做；同一支舊登入重送會回 401；手機把 204 與 401 都當成已登出）；以登入世代撤銷，不記錄裝置清單，不需要 DeviceSession；本地憑證清除；不可逆、無 undo。')
 ];
 
 /* ======================= contract 缺口清單 ======================= */
@@ -619,7 +619,7 @@ const GAPS = [
   '<b>來信收掉既有待辦</b>：TodoState 有 DONE，但沒有 superseded_by_email／收掉原因與來源 email 參照，也沒有「已收掉」章後收成 done.tint 收據的投影；需定義外部事件收卡的 revision、idempotency 與可否復原（示意稿：不可逆，只留收據）。',
   '<b>同網域多品牌候選</b>：沒有 BrandDomain{domain, brand_ids[]} 與 InboundEmail 候選（brand_candidates／deal_candidates）；EmailAssignment 狀態（unassigned → candidates_suggested → confirmed）、ConfirmEmailAssignment mutation、未確認前不改任何 deal、確認後可 4 秒復原。',
   '<b>跨會議接續</b>：第二場會議草稿要讀到同一 deal 的最新事實（五店、暫緩）並更新該 deal 的最新事實，同時另一 deal 完全不動；Draft 需要 deal_id、引用的 fact ids 與「這場讀到哪些既有事實」的 diff 表示。',
-  '<b>裝置與登出所有裝置</b>：contract 沒有裝置工作階段（DeviceSession{device_id, name, last_active_at, current}）、SignOutAll mutation（idempotencyKey、revoked_before／token epoch）、全裝置憑證失效（含發起這台）與本地憑證清除的跨端行為；沒有可逆路徑（不可逆一次確認）。',
+  '<b>登出所有裝置</b>：不需要 DeviceSession，只要 logout-all 端點（雲端 PR #52 已做，同一支舊登入重送會回 401，手機把 204 與 401 都當成已登出）；以登入世代撤銷，不記錄裝置清單；不可逆、一次確認、無 undo（S12）。',
   '<b>Google 登入與 Gmail 權限共用</b>：Missy 用同一個 Google 登入，同意畫面新增讀信權限（gmail.readonly）；contract 要能表達帳號身分（sub/email）、已授權 scope 清單、追加授權與撤銷，以及待歸案來信計數的來源。'
 ];
 
@@ -1042,7 +1042,7 @@ function settingsBase() {
     </section>
     <div class="t-lbl sec-lab">帳號與裝置</div>
     <section class="card setting-card">
-      <button class="setting-row" data-go="S12"><span class="ico-circle small">${I.logout}</span><span class="grow"><span class="t-row">登出所有裝置</span><span class="t-meta">3 台裝置</span></span>${I.right}</button>
+      <button class="setting-row" data-go="S12"><span class="ico-circle small">${I.logout}</span><span class="grow"><span class="t-row">登出所有裝置</span></span>${I.right}</button>
     </section>
   </div>`;
 }
@@ -1066,9 +1066,7 @@ function logoutSheet() {
     <div class="sheet-handle"></div>
     <div class="sheet-head"><h4>登出所有裝置？</h4><button class="ib" data-act="cancelLogout" aria-label="關閉">${I.close}</button></div>
     <div class="sheet-body">
-      <div class="t-body">這台和另外 2 台裝置都會登出。</div>
-      <div class="device-row"><span class="chip chip-sunk">這台手機</span><span class="chip chip-sunk">平板</span><span class="chip chip-sunk">另一支手機</span></div>
-      <div class="t-meta">下次每台都要重新登入，無法復原。</div>
+      <div class="t-body">所有登入過的裝置（包含這台）都會登出，下次要重新登入，無法復原。</div>
       <div class="sheet-acts"><button class="pill lg" data-act="cancelLogout">取消</button><button class="pill ink lg" data-act="confirmLogout">登出所有裝置</button></div>
     </div>
   </div>`;
