@@ -18,3 +18,7 @@
 
 - 文件防長篇檢查：`node scripts/check-docs.mjs`（push／PR 由 GitHub Actions 自動跑；`--update` 只會下調 `docs-budget.json`；放寬或新增檔案要手改該檔）。
 - Android 建置與 lint：`android\gradlew.bat -p android --console=plain assembleDebug check`。
+
+## 授權
+
+本專案以 GNU Affero General Public License v3.0（AGPL-3.0）授權，條文全文見 [`LICENSE`](LICENSE)。

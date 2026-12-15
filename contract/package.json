@@ -1,6 +1,7 @@
 {
   "name": "@missy/contract",
   "private": true,
+  "license": "AGPL-3.0-only",
   "type": "module",
   "scripts": {
     "lint": "buf lint",
