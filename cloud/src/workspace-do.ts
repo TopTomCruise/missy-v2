@@ -10,8 +10,10 @@ import {
   DealMutationResultSchema,
   DealSchema,
   DealSnapshotSchema,
+  AssignDraftSchema,
   DraftAssignmentSource,
   DraftAssignmentStatus,
+  DraftAssignmentTarget,
   RenameDealSchema,
   type Deal,
 } from "../../contract/gen/ts/missy/v2/deal_pb.js";
@@ -74,6 +76,16 @@ import type { PreSessionContext, WorkspaceContext } from "./auth";
 import type { Env } from "./env";
 import { ApiError } from "./errors";
 import {
+  MAX_DEAL_SHORT_NAME_CHARS,
+  normalizeDealShortName,
+  resolveAssignment,
+  resolveModelGuess,
+  suggestedShortName,
+  type AssignmentProblem,
+  type AssignmentRequest,
+  type DealRef,
+} from "./deals";
+import {
   BrandId,
   DealId,
   DraftId,
@@ -97,7 +109,7 @@ import {
 } from "./ids";
 import { logUpstreamCleanupStuck } from "./log";
 import { migrate, type SqlExecutor } from "./migrations";
-import { MAX_SOURCE_EXCERPT_CHARS, type DraftPlan, type PlanAttachment, type PlanRecipient, type PlanSourceRef } from "./providers/llm";
+import { MAX_SOURCE_EXCERPT_CHARS, type DraftPlan, type PlanAttachment, type PlanDeal, type PlanRecipient, type PlanSourceRef } from "./providers/llm";
 import {
   createSonioxCleanupClient,
   type CleanupResource,
@@ -108,9 +120,6 @@ import { ZdrEndpoint, whitelistedSpecs } from "./providers/zdr";
 
 type Row = Record<string, unknown>;
 
-/** 案子短名稱的字數上限（以字元算，中文也算一個）。 */
-const MAX_DEAL_SHORT_NAME_CHARS = 24;
-
 interface DealRow {
   dealId: DealId;
   brandId: BrandId;
@@ -120,16 +129,17 @@ interface DealRow {
   updatedAt: string;
 }
 
-/** 短名稱是業務認得的那個名字：去掉頭尾空白，但不自己編、不截短（被拒比默默改掉好）。 */
+/** 短名稱不合法就 400；是哪一種問題由 deals.ts 的純函式決定，這裡只轉成 HTTP 錯誤。 */
+const SHORT_NAME_REASON: Record<Exclude<AssignmentProblem, "unknown_deal" | "other_brand" | "new_deal_brand_mismatch">, string> = {
+  empty: "案子的短名稱不可空白",
+  too_long: `案子的短名稱最多 ${MAX_DEAL_SHORT_NAME_CHARS} 字`,
+  control_chars: "案子的短名稱不可含換行或其他控制字元",
+};
+
 function dealShortName(raw: string): string {
-  const trimmed = raw.trim();
-  if (trimmed.length === 0) throw ApiError.badRequest("案子的短名稱不可空白");
-  if ([...trimmed].length > MAX_DEAL_SHORT_NAME_CHARS) {
-    throw ApiError.badRequest(`案子的短名稱最多 ${MAX_DEAL_SHORT_NAME_CHARS} 字`);
-  }
-  // 換行與其他控制字元會讓清單與通知顯示壞掉。
-  if (/[\u0000-\u001f\u007f]/.test(trimmed)) throw ApiError.badRequest("案子的短名稱不可含換行或其他控制字元");
-  return trimmed;
+  const name = normalizeDealShortName(raw);
+  if (!name.ok) throw ApiError.badRequest(SHORT_NAME_REASON[name.problem]);
+  return name.value;
 }
 
 /** 待刪登記後先等 30 分鐘（10 分鐘音訊＋10 分鐘輪詢＋上傳緩衝）讓請求自己刪；中止才由 alarm 接手。 */
@@ -659,6 +669,10 @@ export class WorkspaceDO extends DurableObject<Env> {
     const pendingRef = (key: string | undefined): string | null =>
       key !== undefined && pendingIds.has(key) ? (pendingIds.get(key) as string) : null;
 
+    // 模型猜的案子：只接受這個品牌現有的案子。猜不出來或猜錯都停在「未歸案」，不硬掛。
+    const guess = resolveModelGuess(this.brandDealRefs(input.brandId), input.plan.dealId);
+    const suggested = suggestedShortName(input.plan.suggestedDealShortName);
+
     const createdAt = new Date().toISOString();
     const sourceRef = (ref: PlanSourceRef | undefined, withExcerpt = true): LocalSourceRef | undefined =>
       ref === undefined
@@ -676,8 +690,8 @@ export class WorkspaceDO extends DurableObject<Env> {
     this.ctx.storage.transactionSync(() => {
       this.sql().exec(
         `INSERT INTO draft (draft_id, recording_id, brand_id, revision, state, read_at, created_at, framework_json, transcript_meta_json,
-                            deal_id, assignment_status, assignment_source)
-         VALUES (?, ?, ?, ?, ?, NULL, ?, ?, ?, NULL, ?, ?)`,
+                            deal_id, assignment_status, assignment_source, suggested_short_name)
+         VALUES (?, ?, ?, ?, ?, NULL, ?, ?, ?, ?, ?, ?, ?)`,
         draftId,
         input.recordingId,
         input.brandId,
@@ -717,9 +731,11 @@ export class WorkspaceDO extends DurableObject<Env> {
             }),
           ),
         ),
-        // 新草稿還沒有案子：歸案由 AssignDraft 在同一個交易裡完成。
-        DraftAssignmentStatus.UNASSIGNED,
-        DraftAssignmentSource.UNSPECIFIED,
+        guess,
+        // 模型只在「有挑到這個品牌現有的案子」時才算系統猜的；其餘停在未歸案。
+        guess === null ? DraftAssignmentStatus.UNASSIGNED : DraftAssignmentStatus.SUGGESTED,
+        guess === null ? DraftAssignmentSource.UNSPECIFIED : DraftAssignmentSource.MODEL,
+        suggested,
       );
       this.sql().exec("INSERT INTO summary (draft_id, conclusion) VALUES (?, ?)", draftId, input.plan.summary.conclusion);
       input.plan.summary.points.forEach((point, index) => {
@@ -753,8 +769,8 @@ export class WorkspaceDO extends DurableObject<Env> {
         const ref = sourceRef(todo.sourceRef, false);
         this.sql().exec(
           `INSERT INTO todo (todo_id, draft_id, text, due_state, due_at, due_date, due_source, state, snoozed_until,
-                             accepts_input, quick_replies_json, source_ref_json, removal_reason, revision, reminder_title)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?, ?, NULL, ?, ?)`,
+                             accepts_input, quick_replies_json, source_ref_json, removal_reason, revision, reminder_title, deal_id)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?, ?, NULL, ?, ?, ?)`,
           todoIdFor(draftId, index),
           draftId,
           todo.text,
@@ -768,6 +784,7 @@ export class WorkspaceDO extends DurableObject<Env> {
           ref ? JSON.stringify(toJson(LocalSourceRefSchema, ref)) : null,
           1,
           todo.reminderTitle ?? "",
+          guess,
         );
       });
       const seenLetterChannels = new Set<unknown>();
@@ -1280,6 +1297,20 @@ export class WorkspaceDO extends DurableObject<Env> {
 
   // ---------------------------------------------------------------- 案子
 
+  /**
+   * 給模型挑的案子清單：只有 id 與短名稱，而且只有這一個品牌的。
+   * 模型輸出不可信，猜回來的 id 還要再過 resolveModelGuess 一次才寫進資料庫。
+   */
+  async dealCandidates(ctx: WorkspaceContext, brandIdRaw: string): Promise<PlanDeal[]> {
+    this.authorize(ctx);
+    const brandId = BrandId.parse(brandIdRaw);
+    if (!brandId) throw ApiError.badRequest("brand_id 格式不正確");
+    return this.sql()
+      .exec("SELECT deal_id, short_name FROM deal WHERE brand_id = ? ORDER BY rowid", brandId)
+      .toArray()
+      .map((row) => ({ dealId: text(row, "deal_id"), shortName: text(row, "short_name") }));
+  }
+
   /** 品牌的案子清單（建立順序）；查一個案子只看到自己的事實與待辦。 */
   async listDeals(ctx: WorkspaceContext, brandIdRaw: string): Promise<string> {
     this.authorize(ctx);
@@ -1374,6 +1405,85 @@ export class WorkspaceDO extends DurableObject<Env> {
     });
   }
 
+  /**
+   * 歸案：確認、改選、開新案都是同一個動作。草稿、這一場的待辦與事實要在一起
+   * （transactionSync），失敗就全部不動，不會一半在 A 一半在 B。
+   * 兩台手機同時改選時，版本較晚的那台拿到 CONFLICT，不會覆蓋先成功的那一案。
+   */
+  async assignDraft(ctx: WorkspaceContext, draftIdRaw: string, raw: string): Promise<string> {
+    this.authorize(ctx);
+    const request = fromJson(AssignDraftSchema, JSON.parse(raw) as JsonValue, JSON_READ);
+    const mutation = this.mutationOf(request.mutation);
+    const replayed = this.replayReceipt(mutation);
+    if (replayed !== null) return replayed;
+    const draftId = DraftId.parse(draftIdRaw);
+    if (!draftId) throw ApiError.badRequest("draft_id 格式不正確");
+    if (mutation.entityId !== draftId) throw ApiError.badRequest("mutation.entity_id 必須等於 draft_id");
+    const draftRow = this.sql().exec("SELECT brand_id, deal_id, revision FROM draft WHERE draft_id = ?", draftId).toArray()[0];
+    if (draftRow === undefined) throw ApiError.notFound("找不到這份草稿");
+    const brandId = BrandId.trust(text(draftRow, "brand_id"));
+    const revision = num(draftRow, "revision");
+    const currentDeal = maybeText(draftRow, "deal_id");
+    if (mutation.baseRevision !== BigInt(revision)) {
+      const deal = currentDeal === null ? null : this.loadDeal(DealId.trust(currentDeal));
+      return this.saveReceipt(mutation, this.dealMutationResult(this.staleReceipt(mutation, "deal_id", revision), deal));
+    }
+
+    const assignment: AssignmentRequest =
+      request.target === DraftAssignmentTarget.EXISTING_DEAL
+        ? { target: "existing", dealId: request.dealId }
+        : request.target === DraftAssignmentTarget.NEW_DEAL
+          ? { target: "new", brandId: request.brandId, shortName: request.shortName }
+          : (() => {
+              throw ApiError.badRequest("未知的歸案方式");
+            })();
+    let targetDeal: DealRow | null = null;
+    if (assignment.target === "existing") {
+      const dealId = DealId.parse(assignment.dealId);
+      targetDeal = dealId === null ? null : this.loadDeal(dealId);
+    }
+    const resolved = resolveAssignment(brandId, targetDeal === null ? null : { dealId: targetDeal.dealId, brandId: targetDeal.brandId }, assignment);
+    if (!resolved.ok) throw this.assignmentError(resolved.problem);
+
+    return this.ctx.storage.transactionSync(() => {
+      let deal: DealRow;
+      if (resolved.dealId === null) {
+        deal = this.insertDeal(brandId, resolved.shortName);
+      } else if (targetDeal !== null) {
+        deal = targetDeal;
+      } else {
+        // resolveAssignment 只有在 targetDeal 存在時才會回 dealId；走到這裡代表決策與資料不一致。
+        throw new Error("歸案決策與目標案子不一致");
+      }
+      const nextRevision = revision + 1;
+      this.sql().exec(
+        "UPDATE draft SET deal_id = ?, assignment_status = ?, revision = ? WHERE draft_id = ?",
+        deal.dealId,
+        DraftAssignmentStatus.CONFIRMED,
+        nextRevision,
+        draftId,
+      );
+      // 這一場的待辦與事實跟著草稿走：只搬草稿會在原案留下殘影（改選要一次搬完）。
+      this.sql().exec("UPDATE todo SET deal_id = ? WHERE draft_id = ?", deal.dealId, draftId);
+      this.sql().exec("UPDATE brand_fact SET deal_id = ? WHERE draft_id = ?", deal.dealId, draftId);
+      return this.saveReceipt(mutation, this.dealMutationResult(this.appliedReceipt(mutation, nextRevision), deal));
+    });
+  }
+
+  /** 歸案被拒的理由轉成 HTTP 錯誤：跨帳號找不到就 404，不透露對方存在。 */
+  private assignmentError(problem: AssignmentProblem): ApiError {
+    switch (problem) {
+      case "unknown_deal":
+        return ApiError.notFound("找不到這個案子");
+      case "other_brand":
+        return ApiError.badRequest("這個案子不屬於這份草稿的品牌");
+      case "new_deal_brand_mismatch":
+        return ApiError.badRequest("新案子必須是這份草稿的品牌");
+      default:
+        return ApiError.badRequest(SHORT_NAME_REASON[problem]);
+    }
+  }
+
   // ---------------------------------------------------------------- 內部：回執
 
   private mutationOf(raw: MutationRef | undefined): MutationRef {
@@ -1463,6 +1573,13 @@ export class WorkspaceDO extends DurableObject<Env> {
     return recordingId;
   }
 
+  private brandDealRefs(brandId: BrandId): DealRef[] {
+    return this.sql()
+      .exec("SELECT deal_id, brand_id FROM deal WHERE brand_id = ?", brandId)
+      .toArray()
+      .map((row) => ({ dealId: text(row, "deal_id"), brandId: text(row, "brand_id") }));
+  }
+
   private loadDeal(dealId: DealId): DealRow | null {
     const row = this.sql().exec("SELECT * FROM deal WHERE deal_id = ?", dealId).toArray()[0];
     return row === undefined ? null : this.dealRow(row);
@@ -1510,13 +1627,13 @@ export class WorkspaceDO extends DurableObject<Env> {
    * 會改案子的回應：回執加上這次用到或新開的那一案。
    * 重放時整包（不是只有 Receipt）就不能變：要把同一張回執一字不差回給手機。
    */
-  private dealMutationResult(receiptJson: string, deal: DealRow): string {
+  private dealMutationResult(receiptJson: string, deal: DealRow | null): string {
     return JSON.stringify(
       toJson(
         DealMutationResultSchema,
         create(DealMutationResultSchema, {
           receipt: fromJson(ReceiptSchema, JSON.parse(receiptJson) as JsonValue),
-          deal: this.dealMessage(deal),
+          ...(deal === null ? {} : { deal: this.dealMessage(deal) }),
         }),
       ),
     );
@@ -1790,7 +1907,7 @@ export class WorkspaceDO extends DurableObject<Env> {
     const frameworkJson = text(row, "framework_json");
     const dealId = maybeText(row, "deal_id");
     const deal = dealId === null ? null : this.loadDeal(DealId.trust(dealId));
-    const suggestedShortName = maybeText(row, "suggested_short_name");
+    const suggestedName = maybeText(row, "suggested_short_name");
 
     return JSON.stringify(
       toJson(
@@ -1818,7 +1935,7 @@ export class WorkspaceDO extends DurableObject<Env> {
           ...(dealId === null ? {} : { dealId }),
           assignmentStatus: num(row, "assignment_status") as DraftAssignmentStatus,
           assignmentSource: num(row, "assignment_source") as DraftAssignmentSource,
-          ...(suggestedShortName === null || suggestedShortName.length === 0 ? {} : { suggestedDealShortName: suggestedShortName }),
+          ...(suggestedName === null || suggestedName.length === 0 ? {} : { suggestedDealShortName: suggestedName }),
           ...(deal === null ? {} : { dealShortName: deal.shortName }),
         }),
       ),

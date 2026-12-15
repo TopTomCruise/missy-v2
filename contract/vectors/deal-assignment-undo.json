@@ -1,0 +1,47 @@
+{
+  "name": "deal-assignment-move-and-undo",
+  "note": "改選把草稿、這一場的待辦與事實一起移到另一案（原案不留殘影），4 秒內送反向的同一組指令就回到原樣；版本較晚的改選拿到 CONFLICT、資料不動。deal_id 由伺服器發，重放時換成當時的 id。",
+  "undo_window_ms": 4000,
+  "assign": {
+    "mutation": {
+      "workspace_id": "ws_qinghe",
+      "client_mutation_id": "cm_deal_assign_1",
+      "entity_id": "draft_qinghe_20261211",
+      "base_revision": "1"
+    },
+    "target": "DRAFT_ASSIGNMENT_TARGET_EXISTING_DEAL",
+    "deal_id": "deal_to"
+  },
+  "undo": {
+    "mutation": {
+      "workspace_id": "ws_qinghe",
+      "client_mutation_id": "cm_deal_assign_undo",
+      "entity_id": "draft_qinghe_20261211",
+      "base_revision": "2"
+    },
+    "target": "DRAFT_ASSIGNMENT_TARGET_EXISTING_DEAL",
+    "deal_id": "deal_from"
+  },
+  "stale": {
+    "mutation": {
+      "workspace_id": "ws_qinghe",
+      "client_mutation_id": "cm_deal_assign_stale",
+      "entity_id": "draft_qinghe_20261211",
+      "base_revision": "1"
+    },
+    "target": "DRAFT_ASSIGNMENT_TARGET_NEW_DEAL",
+    "brand_id": "brand_qinghe",
+    "short_name": "第三案"
+  },
+  "expect": {
+    "assign_status": "RECEIPT_STATUS_APPLIED",
+    "assign_revision": "2",
+    "stale_status": "RECEIPT_STATUS_CONFLICT",
+    "stale_revision": "2",
+    "stale_field": "deal_id",
+    "undo_status": "RECEIPT_STATUS_APPLIED",
+    "undo_revision": "3",
+    "draft_assignment_status_after_assign": "DRAFT_ASSIGNMENT_STATUS_CONFIRMED",
+    "items_move_together": true
+  }
+}

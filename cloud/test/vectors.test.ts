@@ -22,6 +22,7 @@ import {
   pendingByKey,
   tokenFor,
   uniqueWorkspace,
+  type DealSnapshotJson,
   type DraftJson,
   type ReceiptJson,
 } from "./support";
@@ -432,5 +433,97 @@ describe("contract/vectors 在雲端重放", () => {
     };
     expect(pendingKeys).toContain(never.question.question_key);
     expect(pendingKeys).toContain(never.next_meeting_same_brand.pending[0]?.question_key);
+  });
+
+  it("deal-assignment-undo：改選把整場搬到另一案，反向改選回到原樣，落後版本拿 CONFLICT", async () => {
+    const data = vector("deal-assignment-undo.json");
+    const expectation = data["expect"] as Record<string, string | boolean>;
+    const workspace = uniqueWorkspace();
+    const token = await tokenFor(workspace);
+
+    // 兩個案子由伺服器發 id；向量的 deal_id 是示意值，重放時換成真的。
+    const setup = makeApp();
+    const fromDeal = await call<{ deal: { dealId: string } }>(setup, "POST", `/v1/brands/${BRAND_QINGHE}/deals`, {
+      token,
+      json: {
+        mutation: { workspace_id: workspace, client_mutation_id: "cm_vector_deal_from", entity_id: BRAND_QINGHE, base_revision: "0" },
+        brand_id: BRAND_QINGHE,
+        short_name: "五店擴點",
+      },
+    });
+    const toDeal = await call<{ deal: { dealId: string } }>(setup, "POST", `/v1/brands/${BRAND_QINGHE}/deals`, {
+      token,
+      json: {
+        mutation: { workspace_id: workspace, client_mutation_id: "cm_vector_deal_to", entity_id: BRAND_QINGHE, base_revision: "0" },
+        brand_id: BRAND_QINGHE,
+        short_name: "品牌官網改版",
+      },
+    });
+    const fromId = fromDeal.body.deal.dealId;
+    const toId = toDeal.body.deal.dealId;
+
+    const app = makeApp({
+      providers: createFakeProviders({ llm: { plan: { ...FIXED_DRAFT_PLAN, dealId: fromId } } }),
+    });
+    const draft = await createDraft(app, token, "rec_qinghe_20261211");
+    expect(draft.dealId).toBe(fromId);
+
+    const assign = data["assign"] as Record<string, unknown>;
+    const assignBody = {
+      ...assign,
+      mutation: { ...(assign["mutation"] as Record<string, unknown>), workspace_id: workspace, entity_id: draft.draftId },
+      deal_id: toId,
+    };
+    const applied = await call<{ receipt: ReceiptJson; deal: { dealId: string } }>(
+      app,
+      "POST",
+      `/v1/drafts/${draft.draftId}/assignments`,
+      { token, json: assignBody },
+    );
+    expect(applied.body.receipt.status).toBe(expectation["assign_status"]);
+    expect(applied.body.receipt.revision).toBe(expectation["assign_revision"]);
+    expect(applied.body.deal.dealId).toBe(toId);
+
+    const moved = await call<DealSnapshotJson>(app, "GET", `/v1/deals/${toId}`, { token });
+    expect(moved.body.draftIds).toEqual([draft.draftId]);
+    expect(moved.body.todos.length).toBe(draft.todos.length);
+    const emptied = await call<DealSnapshotJson>(app, "GET", `/v1/deals/${fromId}`, { token });
+    expect(emptied.body.todos ?? []).toEqual([]);
+    expect(emptied.body.facts ?? []).toEqual([]);
+
+    // 另一台手機還拿著版本 1：CONFLICT，資料留在先成功的那一案。
+    const stale = data["stale"] as Record<string, unknown>;
+    const staleBody = {
+      ...stale,
+      mutation: { ...(stale["mutation"] as Record<string, unknown>), workspace_id: workspace, entity_id: draft.draftId },
+    };
+    const late = await call<{ receipt: ReceiptJson }>(app, "POST", `/v1/drafts/${draft.draftId}/assignments`, {
+      token,
+      json: staleBody,
+    });
+    expect(late.body.receipt.status).toBe(expectation["stale_status"]);
+    expect(late.body.receipt.revision).toBe(expectation["stale_revision"]);
+    expect(late.body.receipt.conflicts[0]?.field).toBe(expectation["stale_field"]);
+
+    // 4 秒內按復原：送反向的同一組指令，回到原樣。
+    const undo = data["undo"] as Record<string, unknown>;
+    const undoBody = {
+      ...undo,
+      mutation: { ...(undo["mutation"] as Record<string, unknown>), workspace_id: workspace, entity_id: draft.draftId },
+      deal_id: fromId,
+    };
+    const restored = await call<{ receipt: ReceiptJson }>(app, "POST", `/v1/drafts/${draft.draftId}/assignments`, {
+      token,
+      json: undoBody,
+    });
+    expect(restored.body.receipt.status).toBe(expectation["undo_status"]);
+    expect(restored.body.receipt.revision).toBe(expectation["undo_revision"]);
+
+    const back = await call<DealSnapshotJson>(app, "GET", `/v1/deals/${fromId}`, { token });
+    expect(back.body.draftIds).toEqual([draft.draftId]);
+    expect(back.body.todos.length).toBe(draft.todos.length);
+    const backTo = await call<DealSnapshotJson>(app, "GET", `/v1/deals/${toId}`, { token });
+    expect(backTo.body.todos ?? []).toEqual([]);
+    expect(backTo.body.facts ?? []).toEqual([]);
   });
 });
