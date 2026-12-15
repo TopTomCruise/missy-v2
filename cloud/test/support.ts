@@ -1,7 +1,7 @@
 import { createExecutionContext, env, waitOnExecutionContext } from "cloudflare:test";
 
 import { createApp, type AppDeps } from "../src/app";
-import { signSessionToken } from "../src/auth";
+import { signSessionToken, verifySessionToken } from "../src/auth";
 import { createFakeProviders } from "../src/providers/index";
 import { DIRECTORY_OBJECT_NAME } from "../src/directory-do";
 import type { Env } from "../src/env";
@@ -319,6 +319,25 @@ export function draftRequestJson(
   };
 }
 
+/**
+ * 測試夾具：把「手機已經知道、先前某場建立過」的品牌先放進品牌表。
+ * 正式流程沒有「直接建品牌」的端點（品牌來自草稿建立時的備用列、改選新建、或升級），
+ * 但大量案子／歸案測試只關心案子本身；先鋪好品牌列，才不用每一條都重跑整段品牌流程。
+ */
+export async function seedFixtureBrand(workspace: string, brandId: string): Promise<void> {
+  const { runInDurableObject } = await import("cloudflare:test");
+  const stub = env.WORKSPACE.get(env.WORKSPACE.idFromName(workspace));
+  const now = new Date().toISOString();
+  await runInDurableObject(stub, (_instance, state) => {
+    state.storage.sql.exec(
+      `INSERT OR IGNORE INTO brand (brand_id, display_name, revision, created_at, updated_at) VALUES (?, '未命名品牌', 1, ?, ?)`,
+      brandId,
+      now,
+      now,
+    );
+  });
+}
+
 export async function createDraft(
   app: TestApp,
   token: string,
@@ -326,6 +345,15 @@ export async function createDraft(
   brandId: string = BRAND_QINGHE,
   transcript = "林經理：總部這邊就能簽。我們希望下週三再對一次欄位。",
 ): Promise<DraftJson> {
+  if (brandId !== "") {
+    // 有些測試刻意用假時鐘簽出「過期／換發」的 token；驗不過就別鋪品牌，請求本身才是在測的東西。
+    try {
+      const session = await verifySessionToken(env.DEV_TOKEN_SECRET, token, Math.floor(Date.now() / 1000));
+      await seedFixtureBrand(session.workspaceId, brandId);
+    } catch {
+      // 驗簽失敗：讓端點自己回 401，不在夾具裡先炸。
+    }
+  }
   const result = await call<DraftJson>(app, "POST", `/v1/recordings/${recordingId}/draft`, {
     token,
     json: draftRequestJson(transcript, brandId),
@@ -443,6 +471,7 @@ export async function createDeal(
   shortName: string,
   brandId: string = BRAND_QINGHE,
 ): Promise<DealJson> {
+  await seedFixtureBrand(workspace, brandId);
   const result = await call<DealMutationResultJson>(app, "POST", `/v1/brands/${brandId}/deals`, {
     token,
     json: createDealBody(workspace, brandId, clientMutationId, shortName),

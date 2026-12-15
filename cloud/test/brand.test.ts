@@ -6,7 +6,9 @@ import {
   BRAND_QINGHE,
   call,
   createDeal,
+  createDealBody,
   createDraft,
+  draftRequestJson,
   makeApp,
   tokenFor,
   uniqueWorkspace,
@@ -15,6 +17,8 @@ import {
   type BrandListJson,
   type BrandMutationResultJson,
   type DealJson,
+  type DealListJson,
+  type DealMutationResultJson,
   type DealSnapshotJson,
   type DraftJson,
   type ReceiptJson,
@@ -167,20 +171,31 @@ describe("品牌表", () => {
     expect((await listBrands(app, tokenA))[0]?.displayName).toBe("晴禾選品");
   });
 
-  it("手機指定品牌：草稿標成已確認，品牌立即有名字可顯示（沒名字時是未命名品牌）", async () => {
+  it("手機指定既有品牌：草稿標成已確認，讀到的就是品牌的名字（沒名字時是未命名品牌）", async () => {
     const workspace = uniqueWorkspace();
     const token = await tokenFor(workspace);
     const app = makeApp();
 
-    const draft = await createDraft(app, token, "rec_phone_brand", BRAND_QINGHE);
-    expect(draft.brandId).toBe(BRAND_QINGHE);
+    // 先有一場未歸草稿：它建立了備用品牌（未命名），但也只是草稿的落腳處，不進可挑清單。
+    const holder = await createDraft(app, token, "rec_phone_brand_holder", "");
+    const provisionalId = holder.brandId ?? "";
+    expect(provisionalId).toBe("brand_phone_brand_holder");
+    expect(holder.brandDisplayName).toBe("未命名品牌");
+    expect(await listBrands(app, token)).toEqual([]);
+
+    // 手機帶來這個已經存在的品牌 id（例如同一場重試）：確認、不是系統猜的。
+    const draft = await createDraft(app, token, "rec_phone_brand", provisionalId);
+    expect(draft.brandId).toBe(provisionalId);
     expect(draft.brandAssignmentStatus).toBe("DRAFT_ASSIGNMENT_STATUS_CONFIRMED");
     expect(draft.brandAssignmentSource).toBe("DRAFT_ASSIGNMENT_SOURCE_HUMAN");
     expect(draft.brandDisplayName).toBe("未命名品牌");
 
-    const brands = await listBrands(app, token);
-    expect(brands.map((brand) => brand.brandId)).toEqual([BRAND_QINGHE]);
-    expect(brands[0]?.revision).toBe("1");
+    // 有名字的既有品牌也一樣：草稿讀到品牌的名字。
+    const named = await createBrandViaDraft(app, token, workspace, "rec_phone_brand_named", "晴禾選品", "cm_phone_brand_named");
+    const second = await createDraft(app, token, "rec_phone_brand_second", named.brand.brandId);
+    expect(second.brandId).toBe(named.brand.brandId);
+    expect(second.brandAssignmentStatus).toBe("DRAFT_ASSIGNMENT_STATUS_CONFIRMED");
+    expect(second.brandDisplayName).toBe("晴禾選品");
   });
 
   it("模型只拿得到這個帳號的品牌清單：別的帳號的品牌不會進 prompt", async () => {
@@ -227,7 +242,8 @@ describe("模型猜品牌", () => {
     expect(draft.brandAssignmentStatus).toBe("DRAFT_ASSIGNMENT_STATUS_SUGGESTED");
     expect(draft.brandAssignmentSource).toBe("DRAFT_ASSIGNMENT_SOURCE_MODEL");
     expect(draft.suggestedBrandName).toBe("山霧設計");
-    expect(draft.brandDisplayName ?? "").toBe("");
+    // 草稿有落腳的備用品牌（未命名），但品牌清單裡沒有「山霧設計」。
+    expect(draft.brandDisplayName).toBe("未命名品牌");
     expect(await listBrands(app, token)).toEqual([]);
   });
 
@@ -249,7 +265,7 @@ describe("模型猜品牌", () => {
     const foreignDraft = await createDraft(foreign, token, "rec_brand_foreign", "");
     expect(foreignDraft.brandAssignmentStatus).toBe("DRAFT_ASSIGNMENT_STATUS_UNASSIGNED");
     expect(foreignDraft.brandId).not.toBe(otherBrand.brand.brandId);
-    expect(foreignDraft.brandDisplayName ?? "").toBe("");
+    expect(foreignDraft.brandDisplayName).toBe("未命名品牌");
     expect(await listBrands(foreign, token)).toEqual([]);
     // 別人的品牌沒有多出任何草稿。
     expect(await listBrands(foreign, tokenOther)).toHaveLength(1);
@@ -267,7 +283,7 @@ describe("模型猜品牌", () => {
     expect(draft.brandAssignmentStatus).toBe("DRAFT_ASSIGNMENT_STATUS_SUGGESTED");
     expect(draft.suggestedBrandName).toBe("山霧設計");
     expect(draft.brandId).not.toBe(existing.brand.brandId);
-    expect(draft.brandDisplayName ?? "").toBe("");
+    expect(draft.brandDisplayName).toBe("未命名品牌");
     expect(await listBrands(app, token)).toHaveLength(1);
   });
 });
@@ -577,5 +593,206 @@ describe("案子接在品牌之後", () => {
     expect(stored.dealId ?? "").toBe("");
     expect(stored.assignmentStatus).toBe("DRAFT_ASSIGNMENT_STATUS_UNASSIGNED");
     expect((await snapshotOf(app, token, deal.dealId)).draftIds ?? []).toEqual([]);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 退修（PR #84 審查）：跨帳號品牌 id、未歸品牌復原、孤兒案。三條都從 HTTP 端點重現。
+// ---------------------------------------------------------------------------
+
+describe("品牌 id 一定要是真的品牌", () => {
+  it("手機在建立草稿時帶別人帳號或沒建立過的品牌 id：不寫入這個帳號，草稿當未歸", async () => {
+    const workspaceA = uniqueWorkspace("ws_owner");
+    const tokenA = await tokenFor(workspaceA);
+    const app = makeApp();
+    const brandA = (await createBrandViaDraft(app, tokenA, workspaceA, "rec_phone_req_a", "晴禾選品", "cm_phone_req_a")).brand;
+
+    const workspaceB = uniqueWorkspace("ws_other");
+    const tokenB = await tokenFor(workspaceB);
+    // 原始請求：測試夾具會先把「手機已知的品牌」補進表，這裡要驗雲端自己的行為。
+    const foreign = await call<DraftJson>(app, "POST", "/v1/recordings/rec_phone_req_b/draft", {
+      token: tokenB,
+      json: draftRequestJson(undefined, brandA.brandId),
+    });
+    expect(foreign.status).toBe(201);
+    expect(foreign.body.brandId).not.toBe(brandA.brandId);
+    expect(foreign.body.brandId).toBe("brand_phone_req_b");
+    expect(foreign.body.brandAssignmentStatus).toBe("DRAFT_ASSIGNMENT_STATUS_UNASSIGNED");
+    expect(foreign.body.brandDisplayName).toBe("未命名品牌");
+
+    const ghost = await call<DraftJson>(app, "POST", "/v1/recordings/rec_phone_req_ghost/draft", {
+      token: tokenB,
+      json: draftRequestJson(undefined, "brand_ghost"),
+    });
+    expect(ghost.status).toBe(201);
+    expect(ghost.body.brandId).not.toBe("brand_ghost");
+    expect(ghost.body.brandDisplayName).toBe("未命名品牌");
+
+    // 可挑的品牌清單是空的：未命名的備用品牌只是草稿的落腳處，不進清單。
+    expect(await listBrands(app, tokenB)).toEqual([]);
+    // 但品牌表真的有這兩列（不是「有 id 沒有列」），而且沒有被別人的 id 污染。
+    const { env, runInDurableObject } = await import("cloudflare:test");
+    const stub = env.WORKSPACE.get(env.WORKSPACE.idFromName(workspaceB));
+    const tableIds = await runInDurableObject(stub, (_instance, state) =>
+      state.storage.sql
+        .exec("SELECT brand_id FROM brand ORDER BY brand_id")
+        .toArray()
+        .map((row) => (row as { brand_id: string }).brand_id),
+    );
+    expect(tableIds).toEqual(["brand_phone_req_b", "brand_phone_req_ghost"]);
+
+    // A 帳號一個字都沒被動到。
+    const brandsA = (await listBrands(app, tokenA)).map((brand) => brand.brandId);
+    expect(brandsA).toContain(brandA.brandId);
+    expect(brandsA).not.toContain("brand_phone_req_b");
+  });
+
+  it("在沒建立過的品牌底下開案：404，不寫案子也不建品牌", async () => {
+    const workspace = uniqueWorkspace();
+    const token = await tokenFor(workspace);
+    const app = makeApp();
+    const rejected = await call<{ error: { code: string } }>(app, "POST", "/v1/brands/brand_ghost/deals", {
+      token,
+      json: createDealBody(workspace, "brand_ghost", "cm_deal_ghost", "五店擴點"),
+    });
+    expect(rejected.status).toBe(404);
+    expect(rejected.body.error.code).toBe("not_found");
+    expect((await listBrands(app, token)).map((brand) => brand.brandId)).not.toContain("brand_ghost");
+    expect((await call<DealListJson>(app, "GET", "/v1/brands/brand_ghost/deals", { token })).body.deals ?? []).toEqual([]);
+  });
+
+  it("未歸草稿改選後，用回執的 previousBrandId 反向復原：回到原本的備用品牌，資料一起回來", async () => {
+    const workspace = uniqueWorkspace();
+    const token = await tokenFor(workspace);
+    const setup = makeApp();
+    const brandA = (await createBrandViaDraft(setup, token, workspace, "rec_undo_req_a", "晴禾選品", "cm_undo_req_a")).brand;
+
+    const app = appWithGuess({ brandName: "山霧設計" });
+    const draft = await createDraft(app, token, "rec_undo_req", "");
+    expect(draft.brandAssignmentStatus).toBe("DRAFT_ASSIGNMENT_STATUS_SUGGESTED");
+    const fallbackId = draft.brandId ?? "";
+    expect(fallbackId).toBe("brand_undo_req");
+    // 備用品牌是真的品牌列，讀得到名字（未命名的備用品牌不進可挑清單）。
+    expect(draft.brandDisplayName).toBe("未命名品牌");
+    const listedIds = (await listBrands(app, token)).map((brand) => brand.brandId);
+    expect(listedIds).toContain(brandA.brandId);
+    expect(listedIds).not.toContain(fallbackId);
+    await addFact(app, token, workspace, draft.draftId, "budget_owner", "預算由營運長核准");
+
+    const moved = await assignBrand(app, token, workspace, draft.draftId, "cm_undo_req_move", "1", {
+      target: "BRAND_ASSIGNMENT_TARGET_EXISTING_BRAND",
+      brand_id: brandA.brandId,
+    });
+    expect(moved.previousBrandId).toBe(fallbackId);
+
+    // 4 秒內按復原：照回執的 previousBrandId 送回反向動作。
+    const undo = await call<BrandAssignmentResultJson>(app, "POST", `/v1/drafts/${draft.draftId}/brand-assignments`, {
+      token,
+      json: brandAssignBody(workspace, draft.draftId, "cm_undo_req_back", moved.receipt.revision, {
+        target: "BRAND_ASSIGNMENT_TARGET_EXISTING_BRAND",
+        brand_id: moved.previousBrandId,
+      }),
+    });
+    expect(undo.status).toBe(200);
+    expect(undo.body.receipt.status).toBe("RECEIPT_STATUS_APPLIED");
+    expect(undo.body.brand.brandId).toBe(fallbackId);
+    expect(undo.body.brand.displayName).toBe("未命名品牌");
+
+    const stored = await draftOf(app, token, draft.draftId);
+    expect(stored.brandId).toBe(fallbackId);
+    expect(stored.brandDisplayName).toBe("未命名品牌");
+    expect(stored.brandFacts.map((fact) => fact.brandId)).toEqual([fallbackId]);
+  });
+
+  it("未歸草稿先開新案：案子掛在品牌表看得到的品牌底下，建立新品牌也不會變孤兒", async () => {
+    const workspace = uniqueWorkspace();
+    const token = await tokenFor(workspace);
+    const app = appWithGuess({ brandName: "山霧設計" });
+    const draft = await createDraft(app, token, "rec_orphan_req", "");
+    expect(draft.brandId).toBe("brand_orphan_req");
+
+    // 備用品牌已是真品牌：在它底下開新案是合法的。
+    const dealRes = await call<DealMutationResultJson>(app, "POST", `/v1/drafts/${draft.draftId}/assignments`, {
+      token,
+      json: {
+        mutation: { workspace_id: workspace, client_mutation_id: "cm_orphan_req_deal", entity_id: draft.draftId, base_revision: "1" },
+        target: "DRAFT_ASSIGNMENT_TARGET_NEW_DEAL",
+        brand_id: draft.brandId,
+        short_name: "官網改版",
+      },
+    });
+    expect(dealRes.status).toBe(200);
+    const deal = dealRes.body.deal;
+    expect(deal.brandId).toBe(draft.brandId);
+    expect((await listBrands(app, token)).map((brand) => brand.brandId)).toContain(deal.brandId);
+
+    // 業務把這個品牌命名：案子仍掛在一個品牌表看得到的品牌底下，不是孤兒。
+    const assigned = await assignBrand(app, token, workspace, draft.draftId, "cm_orphan_req_brand", dealRes.body.receipt.revision, {
+      target: "BRAND_ASSIGNMENT_TARGET_NEW_BRAND",
+      display_name: "山霧設計",
+    });
+    const brands = (await listBrands(app, token)).map((brand) => brand.brandId);
+    expect(brands).toContain(deal.brandId);
+    expect(brands).toContain(assigned.brand.brandId);
+    const snapshot = await snapshotOf(app, token, deal.dealId);
+    expect(snapshot.deal.brandId).toBe(deal.brandId);
+    expect(snapshot.deal.brandDisplayName).toBe("未命名品牌");
+  });
+
+  it("不變量：所有草稿、案子與事實引用的品牌，都在品牌表裡（草稿一建立就建列）", async () => {
+    const { env, runInDurableObject } = await import("cloudflare:test");
+    const workspace = uniqueWorkspace();
+    const token = await tokenFor(workspace);
+    const app = makeApp();
+    const first = await createBrandViaDraft(app, token, workspace, "rec_inv_req_first", "晴禾選品", "cm_inv_req_first");
+
+    // 三種草稿：未歸、模型猜既有品牌、手機指定既有品牌。
+    const unassigned = await createDraft(app, token, "rec_inv_req_unassigned", "");
+    const guessed = await createDraft(appWithGuess({ brandId: first.brand.brandId }), token, "rec_inv_req_guessed", "");
+    const phone = await createDraft(app, token, "rec_inv_req_phone", first.brand.brandId);
+    await addFact(app, token, workspace, unassigned.draftId, "budget_owner", "預算由營運長核准");
+
+    // 在未歸草稿的備用品牌底下開新案。
+    const dealRes = await call<DealMutationResultJson>(app, "POST", `/v1/drafts/${unassigned.draftId}/assignments`, {
+      token,
+      json: {
+        mutation: { workspace_id: workspace, client_mutation_id: "cm_inv_req_deal", entity_id: unassigned.draftId, base_revision: "1" },
+        target: "DRAFT_ASSIGNMENT_TARGET_NEW_DEAL",
+        brand_id: unassigned.brandId,
+        short_name: "門市盤點",
+      },
+    });
+    expect(dealRes.status).toBe(200);
+    expect(guessed.brandId).toBe(first.brand.brandId);
+    expect(phone.brandId).toBe(first.brand.brandId);
+
+    const listed = new Set((await listBrands(app, token)).map((brand) => brand.brandId));
+    const stub = env.WORKSPACE.get(env.WORKSPACE.idFromName(workspace));
+    const tableBrands = await runInDurableObject(stub, (_instance, state) =>
+      state.storage.sql
+        .exec("SELECT brand_id FROM brand")
+        .toArray()
+        .map((row) => (row as { brand_id: string }).brand_id),
+    );
+    const refs = await runInDurableObject(stub, (_instance, state) => {
+      const rows = state.storage.sql
+        .exec(
+          `SELECT 'draft' AS kind, draft_id AS id, brand_id AS brand_id FROM draft
+           UNION ALL SELECT 'deal', deal_id, brand_id FROM deal
+           UNION ALL SELECT 'brand_fact', brand_fact_id, brand_id FROM brand_fact`,
+        )
+        .toArray() as { kind: string; id: string; brand_id: string }[];
+      return rows.map((row) => ({ kind: row.kind, id: row.id, brandId: row.brand_id }));
+    });
+    // 每一條引用都對得到品牌表；沒有任何「有 id 沒有列」的品牌。
+    expect(refs.filter((ref) => !tableBrands.includes(ref.brandId))).toEqual([]);
+    // 每一筆案子的品牌一定看得到（有案子就代表有列），不會變成清單外的孤兒。
+    expect(refs.filter((ref) => ref.kind === "deal" && !listed.has(ref.brandId))).toEqual([]);
+    // 草稿讀得到品牌顯示名稱（未命名也有名字），案子、事實也讀得到。
+    for (const draft of [unassigned, guessed, phone]) {
+      const stored = await draftOf(app, token, draft.draftId);
+      expect(stored.brandDisplayName?.length ?? 0).toBeGreaterThan(0);
+    }
+    expect((await snapshotOf(app, token, dealRes.body.deal.dealId)).deal.brandDisplayName).toBe("未命名品牌");
   });
 });

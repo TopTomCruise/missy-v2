@@ -21,6 +21,7 @@ import {
   letterOfChannel,
   makeApp,
   pendingByKey,
+  seedFixtureBrand,
   tokenFor,
   uniqueWorkspace,
   type BrandAssignmentResultJson,
@@ -444,6 +445,8 @@ describe("contract/vectors 在雲端重放", () => {
     const expectation = data["expect"] as Record<string, string | boolean>;
     const workspace = uniqueWorkspace();
     const token = await tokenFor(workspace);
+    // 夾具：這個帳號先前已有品牌（正式流程由草稿或升級建立），案子才掛得上去。
+    await seedFixtureBrand(workspace, BRAND_QINGHE);
 
     // 兩個案子由伺服器發 id；向量的 deal_id 是示意值，重放時換成真的。
     const setup = makeApp();

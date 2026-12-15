@@ -853,8 +853,9 @@ export class WorkspaceDO extends DurableObject<Env> {
             excerpt: withExcerpt ? [...ref.excerpt].slice(0, MAX_SOURCE_EXCERPT_CHARS).join("") : "",
           });
     this.ctx.storage.transactionSync(() => {
-      // 手機指定的品牌在交易裡才建列：草稿寫不進去時不會留下一個沒有草稿的品牌。
-      if (input.requestedBrandId !== null) this.ensureBrand(input.requestedBrandId);
+      // 每份草稿的品牌一定要有一列（手機指定、模型挑的、或這場錄音的備用鍵都由這裡保證）：
+      // 雲端不再有「有 id 沒有列」的品牌，復原與歸案才不會撞到 404 或掉進看不見的品牌。
+      this.ensureBrand(brand.brandId);
       this.sql().exec(
         `INSERT INTO draft (draft_id, recording_id, brand_id, revision, state, read_at, created_at, framework_json, transcript_meta_json,
                             deal_id, assignment_status, assignment_source, suggested_short_name,
@@ -1471,7 +1472,7 @@ export class WorkspaceDO extends DurableObject<Env> {
   /** 這個帳號的品牌清單（建立順序）。 */
   async listBrands(ctx: WorkspaceContext): Promise<string> {
     this.authorize(ctx);
-    const rows = this.sql().exec("SELECT * FROM brand ORDER BY rowid").toArray();
+    const rows = this.visibleBrandRows();
     return JSON.stringify(
       toJson(
         BrandListSchema,
@@ -1740,6 +1741,8 @@ export class WorkspaceDO extends DurableObject<Env> {
     const shortName = dealShortName(request.shortName);
     const replayed = this.replayReceipt("deal_create", mutation);
     if (replayed !== null) return replayed;
+    // 案子只能掛在這個帳號真的有的品牌底下：客戶端說一個沒建立過的 id 不會長出品牌或孤兒案。
+    if (this.loadBrand(brandId) === null) throw ApiError.notFound("找不到這個品牌");
     return this.ctx.storage.transactionSync(() => {
       const deal = this.insertDeal(brandId, shortName);
       return this.saveReceipt("deal_create", mutation, this.dealMutationResult(this.appliedReceipt(mutation, deal.revision), deal));
@@ -1819,6 +1822,8 @@ export class WorkspaceDO extends DurableObject<Env> {
     }
     const resolved = resolveAssignment(brandId, targetDeal === null ? null : { dealId: targetDeal.dealId, brandId: targetDeal.brandId }, assignment);
     if (!resolved.ok) throw this.assignmentError(resolved.problem);
+    // 不變量：草稿的品牌一定有列（草稿建立與 v9 升級都建列）。真的有洞就別在假品牌下建案。
+    if (this.loadBrand(brandId) === null) throw ApiError.badRequest("這個品牌還沒建立，先確認品牌再歸案");
 
     return this.ctx.storage.transactionSync(() => {
       let deal: DealRow;
@@ -1956,10 +1961,33 @@ export class WorkspaceDO extends DurableObject<Env> {
   }
 
   private brandRefs(): BrandRef[] {
-    return this.sql()
-      .exec("SELECT brand_id, display_name FROM brand ORDER BY rowid")
-      .toArray()
+    return this.visibleBrandRows()
       .map((row) => ({ brandId: text(row, "brand_id"), displayName: text(row, "display_name") }));
+  }
+
+  /**
+   * 品牌清單與模型清單看到的是同一份「真的品牌」：有名稱的、底下已經有案子的、
+   * 或已有業務確認過的草稿的。
+   * 草稿一建立就有的備用品牌（未命名、只有未歸或系統猜的草稿）只是資料上的落腳處，
+   * 不是業務能挑的品牌；它的列一定存在（`loadBrand` 找得到、復原與歸案不會 404），
+   * 只是不出現在清單裡。升級上來的舊品牌至少有一份已確認的草稿，所以看得到、可以改名。
+   * 這樣每一筆案子的品牌都一定看得到（有案子就代表有列），品牌頁也不會被「未命名品牌」灌滿。
+   */
+  private visibleBrandRows(): unknown[] {
+    return this.sql()
+      .exec(
+        `SELECT * FROM brand b
+         WHERE b.display_name <> ?
+            OR EXISTS (SELECT 1 FROM deal d WHERE d.brand_id = b.brand_id)
+            OR EXISTS (
+              SELECT 1 FROM draft dr
+              WHERE dr.brand_id = b.brand_id AND dr.brand_assignment_status = ?
+            )
+         ORDER BY b.rowid`,
+        UNNAMED_BRAND_DISPLAY_NAME,
+        DraftAssignmentStatus.CONFIRMED,
+      )
+      .toArray();
   }
 
   private loadBrand(brandId: BrandId | null): BrandRow | null {
@@ -2028,9 +2056,11 @@ export class WorkspaceDO extends DurableObject<Env> {
 
   /**
    * 草稿的品牌：手機指定的品牌優先（那是人已經知道的），其餘交給模型猜。
-   * 模型選的 id 一定要是這個帳號的品牌（由純函式檢）；猜不到或猜錯就掛在這場錄音的穩定鍵上，
+   * 手機帶的 id 必須是這個帳號已經存在的品牌：不存在（別人的、舊資料留下的）就當沒指定，
+   * 一個字都不寫入，改走模型猜測；雲端不因為客戶端說了某個 id 就憑空建立品牌。
+   * 模型選的 id 也一定要是這個帳號的品牌（由純函式檢）；猜不到或猜錯就掛在這場錄音的穩定鍵上，
    * 狀態是未歸，那個 id 一個字都不寫入。新品牌不自動建立、名字只留成建議。
-   * 這裡只做決策、不寫入：指定品牌的列由呼叫端在草稿的同一個交易裡建（失敗不會留下孤兒品牌）。
+   * 這裡只做決策、不寫入；呼叫端在同一個交易裡保證草稿的品牌一定有一列。
    */
   private resolveDraftBrand(input: DraftIngest): {
     readonly brandId: BrandId;
@@ -2038,7 +2068,7 @@ export class WorkspaceDO extends DurableObject<Env> {
     readonly source: DraftAssignmentSource;
     readonly suggestedName: string | null;
   } {
-    if (input.requestedBrandId !== null) {
+    if (input.requestedBrandId !== null && this.loadBrand(input.requestedBrandId) !== null) {
       return {
         brandId: input.requestedBrandId,
         status: DraftAssignmentStatus.CONFIRMED,

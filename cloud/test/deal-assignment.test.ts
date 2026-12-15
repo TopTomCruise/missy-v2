@@ -6,6 +6,7 @@ import {
   BRAND_OTHER,
   BRAND_QINGHE,
   call,
+  createDeal,
   createDraft,
   draftRequestJson,
   makeApp,
@@ -30,26 +31,6 @@ function appWithGuess(dealId: string | undefined, suggestedShortName?: string): 
     ...(suggestedShortName === undefined ? {} : { suggestedDealShortName: suggestedShortName }),
   };
   return makeApp({ providers: createFakeProviders({ llm: { plan } }) });
-}
-
-async function createDeal(
-  app: App,
-  token: string,
-  workspace: string,
-  clientMutationId: string,
-  shortName: string,
-  brandId: string = BRAND_QINGHE,
-): Promise<DealJson> {
-  const result = await call<DealMutationResultJson>(app, "POST", `/v1/brands/${brandId}/deals`, {
-    token,
-    json: {
-      mutation: { workspace_id: workspace, client_mutation_id: clientMutationId, entity_id: brandId, base_revision: "0" },
-      brand_id: brandId,
-      short_name: shortName,
-    },
-  });
-  expect(result.status).toBe(201);
-  return result.body.deal;
 }
 
 async function listDeals(app: App, token: string, brandId: string = BRAND_QINGHE): Promise<DealJson[]> {

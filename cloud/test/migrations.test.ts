@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 import { MeddicFrameworkSchema } from "../../contract/gen/ts/missy/v2/meddic_pb.js";
 import { MEDDIC_FRAMEWORK } from "../src/draftProtocol";
 import { migrate, migrationVersions, SCHEMA_VERSION, type SqlExecutor } from "../src/migrations";
-import { call, makeApp, tokenFor, uniqueWorkspace, type DealSnapshotJson, type DraftJson } from "./support";
+import { call, makeApp, tokenFor, uniqueWorkspace, type BrandListJson, type DealSnapshotJson, type DraftJson } from "./support";
 
 /**
  * 遷移要在真的 DO SQLite 上驗，不是假物件：舊租戶醒來時就是這條路徑。
@@ -520,6 +520,18 @@ describe("品牌升級（v8 → v9）", () => {
       ["brand_rec_a", 2],
       ["brand_rec_b", 2],
       ["brand_qinghe", 2],
+    ]);
+
+    // 升級上來的品牌看得到、可以改名：有已確認的草稿（或案子）就不是「只有 id 沒有列」的暫存鍵。
+    const token = await tokenFor(workspace);
+    const app = makeApp();
+    const listed = await call<BrandListJson>(app, "GET", "/v1/brands", { token });
+    expect(listed.status).toBe(200);
+    expect((listed.body.brands ?? []).map((brand) => [brand.brandId, brand.displayName])).toEqual([
+      ["brand_orphan", "未命名品牌"],
+      ["brand_qinghe", "未命名品牌"],
+      ["brand_rec_a", "未命名品牌"],
+      ["brand_rec_b", "未命名品牌"],
     ]);
   });
 });
