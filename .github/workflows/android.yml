@@ -58,7 +58,8 @@ jobs:
           sed 's/^/  /' "$changed"
           # contract：android 直接吃 contract/gen/kotlin 與 contract/vectors。
           # DESIGN.md：:app 的 lint 規則（checkRules）就是在守它。
-          if grep -qE '^android/|^contract/|^DESIGN\.md$' "$changed" ||
+          # cloud：跨端整合的 6 例真的打本機雲端（票 #48），雲端改了就得跟著驗。
+          if grep -qE '^android/|^contract/|^cloud/|^DESIGN\.md$' "$changed" ||
              grep -qxF '.github/workflows/android.yml' "$thispush"; then
             echo 'android=true' >> "$GITHUB_OUTPUT"
           else
@@ -69,7 +70,7 @@ jobs:
     needs: areas
     if: needs.areas.outputs.android == 'true' && (github.event_name == 'workflow_dispatch' || github.event.pull_request.draft == false)
     runs-on: ubuntu-24.04
-    timeout-minutes: 25
+    timeout-minutes: 35
     steps:
       - uses: actions/checkout@v7
         with:
@@ -81,8 +82,50 @@ jobs:
         with:
           cache-provider: basic
           cache-read-only: false
-      - name: Run unit tests, lint and debug build
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: package-lock.json
+      # 根目錄是 npm workspace（同 check-docs.yml）：本機雲端要這一份相依，沒裝就起不來。
+      - run: npm ci
+      - name: 起本機雲端（假的 STT／LLM，跑 8797）
+        run: |
+          set -euo pipefail
+          # 背景跑，日誌留檔：起不來時下一步把尾巴印出來，不是讓它悄悄消失。
+          nohup npm run dev:integration --workspace cloud > "$RUNNER_TEMP/local-cloud.log" 2>&1 &
+          echo $! > "$RUNNER_TEMP/local-cloud.pid"
+      - name: 等本機雲端就緒（起不來就紅）
+        run: |
+          set -euo pipefail
+          for _ in $(seq 1 90); do
+            if curl -fsS -o /dev/null http://localhost:8797/healthz; then
+              echo '本機雲端已就緒：http://localhost:8797'
+              exit 0
+            fi
+            sleep 2
+          done
+          echo '::error::本機雲端 180 秒內沒起來，這 6 例不會跑，直接紅' >&2
+          tail -80 "$RUNNER_TEMP/local-cloud.log" >&2 || true
+          exit 1
+      - name: 判斷成績單的測試
+        run: node --test scripts/check-integration-report.test.mjs
+      - name: Lint 規則與 debug build
         working-directory: android
         run: |
           export JAVA_HOME="$JAVA_HOME_17_X64"
-          ./gradlew --no-daemon --max-workers=2 :app:testDebugUnitTest checkRules :app:assembleDebug
+          ./gradlew --no-daemon --max-workers=2 checkRules :app:assembleDebug
+      - name: 單元測試（含真的打本機雲端的 6 例）
+        working-directory: android
+        env:
+          # 有給位址這 6 例才會跑；沒給就整批略過，下面那一步會把略過判成紅。
+          MISSY_LOCAL_CLOUD_URL: http://localhost:8797
+        run: |
+          export JAVA_HOME="$JAVA_HOME_17_X64"
+          # --no-build-cache：成績單要是這一次真的跑出來的；從 build cache 還原的等於沒跑（票 #48）。
+          ./gradlew --no-daemon --max-workers=2 :app:testDebugUnitTest --no-build-cache
+      - name: 跨端整合 6 例真的跑過（略過或失敗就紅）
+        run: node scripts/check-integration-report.mjs android/app/build/test-results/testDebugUnitTest
+      - name: 本機雲端日誌（只在紅的時候印）
+        if: failure()
+        run: tail -100 "$RUNNER_TEMP/local-cloud.log" || true

@@ -149,6 +149,14 @@ tasks.withType<Test>().configureEach {
     // 跨端整合測試預設略過；明確給了本機 Worker 位址才跑（見 LocalCloudIntegrationTest）。
     providers.systemProperty("missy.localCloudUrl").orNull?.let { systemProperty("missy.localCloudUrl", it) }
     providers.environmentVariable("MISSY_LOCAL_CLOUD_URL").orNull?.let { environment("MISSY_LOCAL_CLOUD_URL", it) }
+    // Test 的 environment／systemProperty 不算 Gradle 的輸入：位址換了（或從有到沒有）要自己說，
+    // 否則會沿用上一次的成績單，那 6 例看起來跑過、其實這次沒跑（票 #48）。
+    inputs.property(
+        "missy.localCloudUrl",
+        providers.systemProperty("missy.localCloudUrl").orNull
+            ?: providers.environmentVariable("MISSY_LOCAL_CLOUD_URL").orNull
+            ?: "",
+    )
     testLogging {
         events("passed", "failed", "skipped")
         exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
