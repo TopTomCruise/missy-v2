@@ -18,6 +18,8 @@ data class AuthState(
     val signedIn: Boolean,
     val workspaceId: String?,
     val missingClientId: Boolean,
+    /** 雲端回過 401。只是記號：一樣算登入，資料、錄音與背景工作都留著；登回來就清掉。 */
+    val expired: Boolean = false,
 )
 
 /** 登入失敗分成使用者看得懂的幾類；missingClientId 是設定問題，不呼叫 Google。 */
@@ -56,6 +58,35 @@ class AuthRepository internal constructor(
     val state: StateFlow<AuthState> = _state.asStateFlow()
 
     /**
+     * 帶登入的請求回來時的回報口（[com.toptomcruise.missy.v2.data.net.ApiClient] 接這一個）：
+     * 回應帶新登入就存，401 就記成過期。兩件事都只認「現在存的還是這次帶出去的那一個」，
+     * 所以舊登入晚到的 401（換帳號、登出、已經存了更新的）不算。
+     */
+    fun observed(sentToken: String, status: Int, freshToken: String?) {
+        val changed = synchronized(session) {
+            val current = session.session() ?: return@synchronized false
+            if (current.token != sentToken) return@synchronized false
+            var changed = false
+            // 401 才算過期；換發的標頭任何回應都可能帶（雲端連 4xx／5xx 也順便換）。
+            if (status == 401) {
+                session.markExpired()
+                changed = true
+            }
+            val fresh = renewedToken(freshToken)
+            if (fresh != null && fresh != current.token) {
+                // 同一個帳號換一個登入：只換 token，workspace 不變，還是一次寫一對。
+                session.save(SessionPair(token = fresh, workspaceId = current.workspaceId))
+                changed = true
+            }
+            changed
+        }
+        if (changed) _state.value = current()
+    }
+
+    /** 給建立雲端連線的人搓：每一組連線都回報到同一份登入。 */
+    val watch: SessionWatch = SessionWatch { sent, status, fresh -> observed(sent, status, fresh) }
+
+    /**
      * Google 登入：ID token 只交給 /v1/auth/google，換回 Missy token 與 workspaceId。
      * Activity 只在這次呼叫中傳給 Credential Manager，不會被存進這個 Repository。
      */
@@ -91,7 +122,9 @@ class AuthRepository internal constructor(
             _state.value = current()
             return SignInFailure.RecordingActive
         }
-        session.save(SessionPair(token = google.token, workspaceId = google.workspaceId))
+        synchronized(session) {
+            session.save(SessionPair(token = google.token, workspaceId = google.workspaceId))
+        }
         _state.value = current()
         return null
     }
@@ -104,7 +137,9 @@ class AuthRepository internal constructor(
         check(BuildConfig.DEBUG) { "dev 登入只在 debug build" }
         if (!canSwitchTo(workspaceId)) return SignInFailure.RecordingActive
         val token = api.devSession(workspaceId)
-        session.save(SessionPair(token = token, workspaceId = workspaceId))
+        synchronized(session) {
+            session.save(SessionPair(token = token, workspaceId = workspaceId))
+        }
         _state.value = current()
         return null
     }
@@ -115,18 +150,20 @@ class AuthRepository internal constructor(
             _state.value = current()
             return SignInFailure.RecordingActive
         }
-        session.clear()
+        synchronized(session) { session.clear() }
         _state.value = current()
         return null
     }
 
-    private fun current(): AuthState {
+    private fun current(): AuthState = synchronized(session) {
         // 一對一起讀：只有 token 或只有 workspace 的舊 session 不算登入。
-        val session = session.session()?.takeIf { it.workspaceId.isNotBlank() }
-        return AuthState(
-            signedIn = session != null,
-            workspaceId = session?.workspaceId,
+        val current = session.session()?.takeIf { it.workspaceId.isNotBlank() }
+        AuthState(
+            signedIn = current != null,
+            workspaceId = current?.workspaceId,
             missingClientId = clientId.isEmpty(),
+            // 過期只是一個記號，signedIn 的意思不變：畫面照樣讀得到資料、改得了東西。
+            expired = current != null && session.expired(),
         )
     }
 }

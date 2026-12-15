@@ -248,6 +248,8 @@ fun HomeScreen(
 private fun homeLine(home: HomeView): String = when {
     !home.loaded -> "正在讀取首頁…"
     !home.signedIn -> "先登入才能開始錄音"
+    // 過期不是登出：資料照讀照改，只是送不出去；一句話說清楚重新登入就會接著送。
+    home.expired -> "登入過期了，重新登入就會接著送"
     home.microphoneDenied -> "要先開麥克風才能錄"
     home.recording != null -> "正在錄音"
     home.interrupted != null -> "上一場錄音中斷了"
@@ -279,7 +281,7 @@ private fun RecordingSlot(
         HomeRecordingSlot.SignedOut ->
             if (home.meetingTitle != null) NextMeetingCard(ui, home, actions, onRequestMicrophone) else LoginCard(ui, actions)
         HomeRecordingSlot.MicrophoneDenied -> MicFixCard(home, actions, onOpenSettings)
-        HomeRecordingSlot.Recording -> RecordingHomeCard(home, actions)
+        HomeRecordingSlot.Recording -> RecordingHomeCard(ui, home, actions)
         HomeRecordingSlot.Interrupted -> InterruptedCard(home.interrupted!!, actions)
         HomeRecordingSlot.Start -> NextMeetingCard(ui, home, actions, onRequestMicrophone)
     }
@@ -603,6 +605,8 @@ private fun NextMeetingCard(ui: T1Ui, home: HomeView, actions: T1Actions, onRequ
                 )
             }
         }
+        // 過期時登入入口就在錄音卡上：錄音照樣可以開始，登回來就接著送。
+        if (home.expired) LoginAction(ui, actions)
         if (home.meetingTitle != null) {
             Row(
                 modifier = Modifier
@@ -674,7 +678,7 @@ private fun MicFixCard(home: HomeView, actions: T1Actions, onOpenSettings: () ->
 }
 
 @Composable
-private fun RecordingHomeCard(home: HomeView, actions: T1Actions) {
+private fun RecordingHomeCard(ui: T1Ui, home: HomeView, actions: T1Actions) {
     val recording = home.recording ?: return
     HomeRaisedCard {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(MissySpacing.x12)) {
@@ -697,6 +701,8 @@ private fun RecordingHomeCard(home: HomeView, actions: T1Actions) {
             SecondaryPillButton("停止", onClick = actions::openStopConfirm)
             RecordPillButton("回到錄音", onClick = actions::openRecording)
         }
+        // 錄音中一樣看得到「用 Google 登入」：錄音不會被打斷，登回來再補傳。
+        if (home.expired) LoginAction(ui, actions)
     }
 }
 

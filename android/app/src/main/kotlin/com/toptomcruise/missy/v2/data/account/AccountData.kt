@@ -4,6 +4,7 @@ import android.app.Activity
 import android.content.Context
 import com.toptomcruise.missy.v2.data.auth.AuthRepository
 import com.toptomcruise.missy.v2.data.auth.SessionAccess
+import com.toptomcruise.missy.v2.data.auth.SessionWatch
 import com.toptomcruise.missy.v2.data.db.MissyDatabase
 import com.toptomcruise.missy.v2.data.db.Vault
 import com.toptomcruise.missy.v2.data.draft.DraftEditor
@@ -92,7 +93,7 @@ class AccountEnvironment(
     /** 只讀既有的檔（清理、判主人用）：壞檔不能被系統刪掉重建成空的。 */
     val openExistingDatabase: (fileName: String) -> OpenedDatabase,
     /** 這一組的雲端身分：只有目前登入的就是它時，[TokenProvider] 才拿得到 token。 */
-    val api: (workspaceId: String, tokens: TokenProvider) -> CloudApi,
+    val api: (workspaceId: String, tokens: TokenProvider, sessions: SessionWatch) -> CloudApi,
     val reminders: (Vault) -> DueReminderCoordinator,
 )
 
@@ -112,6 +113,9 @@ class Accounts(
     private val groups = mutableMapOf<String, AccountData>()
     private val _current = MutableStateFlow<AccountData?>(null)
     val current: StateFlow<AccountData?> = _current.asStateFlow()
+
+    /** 上一次 resync 看到的過期記號：同一個帳號重新登入時用它分辨「是登回來，不是重算」。 */
+    private var expiredSeen = false
 
     val auth = AuthRepository(authApi, env.session, googleToken, clientId)
 
@@ -137,12 +141,20 @@ class Accounts(
      * 只有這一個入口、一次跑一個：同一時間兩次切換不會把同一個帳號建出兩組。
      * 換帳號先收掉手機上全部的通知與鬧鐘，再從新的一組自己的資料重算。
      * [startup]：一次啟動也重算（程序被殺、鬧鐘被系統清掉，都回到「只剩目前帳號」）。
+     *
+     * 同一個帳號回來（登入過期後重新登入）不換組：只把這一組沒送完的工作叫醒。
      */
     @Synchronized
     fun resync(startup: Boolean = false) {
         val state = auth.state.value
         val wanted = state.workspaceId?.takeIf { state.signedIn }
-        if (!startup && _current.value?.workspaceId == wanted) return
+        val wasExpired = expiredSeen
+        expiredSeen = state.expired
+        if (!startup && _current.value?.workspaceId == wanted) {
+            // 同一個帳號重新登入：資料、佇列、背景工作都是現成的，只是剛才沒人叫它們。
+            if (wasExpired && !state.expired) _current.value?.let(::resumeWork)
+            return
+        }
         env.surfaces.switchTo(wanted)
         _current.value = wanted?.let(::group)
         _current.value?.let {
@@ -151,6 +163,12 @@ class Accounts(
             it.requestReminderReschedule()
             it.resumeProcessing(ifPending = startup)
         }
+    }
+
+    /** 同一組自己接著送：修改排回送出佇列，沒傳完的場次排回處理（各只生效一次）。 */
+    private fun resumeWork(data: AccountData) {
+        env.scheduleFlush(0)
+        data.resumeProcessing()
     }
 
     /**
@@ -197,7 +215,7 @@ class Accounts(
         val fileName = files.fileFor(workspaceId)
         val database = env.openDatabase(fileName).database
         val vault = Vault(database, env.clock, env.zone)
-        val api = env.api(workspaceId) { tokensFor(workspaceId) }
+        val api = env.api(workspaceId, { tokensFor(workspaceId) }, auth.watch)
         val processing = ProcessingCoordinator(
             vault = vault,
             api = api,

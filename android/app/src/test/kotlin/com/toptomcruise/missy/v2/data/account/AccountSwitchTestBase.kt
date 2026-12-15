@@ -13,6 +13,7 @@ import com.toptomcruise.missy.v2.data.FixedClock
 import com.toptomcruise.missy.v2.data.ReferenceCloud
 import com.toptomcruise.missy.v2.data.auth.SessionAccess
 import com.toptomcruise.missy.v2.data.auth.SessionPair
+import com.toptomcruise.missy.v2.data.auth.SessionWatch
 import com.toptomcruise.missy.v2.data.db.MissyDatabase
 import com.toptomcruise.missy.v2.data.draft.PendingMutation
 import com.toptomcruise.missy.v2.data.net.ApiException
@@ -78,15 +79,26 @@ abstract class AccountSwitchTestBase {
     }
 
     protected class TestSession(var saved: SessionPair? = null) : SessionAccess {
+        /** 過期只是記號，跟真的 [com.toptomcruise.missy.v2.data.auth.SessionStore] 一樣配著登入換。 */
+        var markedExpired = false
+
         override fun session(): SessionPair? = saved
         override fun deviceId(): String = "device_test"
         override fun save(session: SessionPair) {
             saved = session
+            markedExpired = false
         }
 
         override fun clear() {
             saved = null
+            markedExpired = false
         }
+
+        override fun markExpired() {
+            markedExpired = true
+        }
+
+        override fun expired(): Boolean = markedExpired
     }
 
     /** 雲端收到的每一筆請求都留下「哪一個帳號的連線、帶誰的 token」。 */
@@ -98,6 +110,8 @@ abstract class AccountSwitchTestBase {
     protected inner class RecordingCloud(
         val workspaceId: String,
         private val tokens: TokenProvider,
+        /** 真的 ApiClient 在同一個邊界做的事：帶登入的請求回來就回報（延長或 401）。 */
+        private val sessions: SessionWatch,
         val reference: ReferenceCloud = ReferenceCloud(),
         val received: MutableList<Received> = mutableListOf(),
         val uploads: MutableList<Upload> = mutableListOf(),
@@ -118,6 +132,32 @@ abstract class AccountSwitchTestBase {
         /** 雲端真的開始整理草稿的那一刻：測試用它確認「產生草稿時每一段都已經傳好」。 */
         var beforeDraft: (() -> Unit)? = null
 
+        /** 雲端說這個登入過期了：所有帶登入的請求都回 401（PR #41 之後真的會這樣）。 */
+        var expiredSession = false
+
+        /**
+         * 跟真的 [com.toptomcruise.missy.v2.data.net.ApiClient] 同一個邊界：帶登入的請求送出前先拿定
+         * 這一次的 token，回應回來就回報（成功＝雲端可能帶新登入，401＝這一個登入過期）；
+         * 拿不到這一組的 token 就根本沒送出去，也就沒什麼好回報的。
+         */
+        private suspend fun <T> request(block: suspend (token: String) -> T): T {
+            val token = tokens.sessionToken()
+                ?: throw ApiException(ApiException.CODE_UNAUTHORIZED, 401, "目前不是這個帳號")
+            try {
+                if (offline) throw ApiException(ApiException.CODE_NETWORK, 0, "連不上")
+                // 雲端說這個登入過期了：帶著它也還是 401，什麼都不套用。
+                if (token != "token_$workspaceId" || expiredSession) {
+                    throw ApiException(ApiException.CODE_UNAUTHORIZED, 401, "unauthorized")
+                }
+                val value = block(token)
+                sessions.observed(token, 200, null)
+                return value
+            } catch (failure: ApiException) {
+                sessions.observed(token, failure.status, null)
+                throw failure
+            }
+        }
+
         override suspend fun uploadSegment(
             recordingId: String,
             index: Int,
@@ -126,10 +166,9 @@ abstract class AccountSwitchTestBase {
             endMs: Long,
             localDigest: String,
             rememberedTermsHeader: String,
-        ): com.toptomcruise.missy.v2.SegmentUploadResponse {
-            val token = tokenOrFail()
+        ): com.toptomcruise.missy.v2.SegmentUploadResponse = request { token ->
             uploads += Upload(workspaceId, token, recordingId, index)
-            return reference.uploadSegment(recordingId, index, audio, startMs, endMs, localDigest, rememberedTermsHeader)
+            reference.uploadSegment(recordingId, index, audio, startMs, endMs, localDigest, rememberedTermsHeader)
         }
 
         override suspend fun createDraft(
@@ -141,40 +180,24 @@ abstract class AccountSwitchTestBase {
             durationMs: Long,
             segmentCount: Int,
             missingRanges: List<com.toptomcruise.missy.v2.TimeRange>,
-        ): com.toptomcruise.missy.v2.Draft {
-            val token = tokenOrFail()
+        ): com.toptomcruise.missy.v2.Draft = request { token ->
             drafts += Received(workspaceId, token, recordingId)
             beforeDraft?.invoke()
             draftFailure?.let { throw it }
             draftGate?.await()
-            return reference.createDraft(
+            reference.createDraft(
                 recordingId, brandId, transcript, startedAtMs, timezone, durationMs, segmentCount, missingRanges,
             )
         }
 
-        /** 跟真的 ApiClient 一樣：拿不到這一組的 token 就沒送出，拿到別人的才會出門再 401。 */
-        private fun tokenOrFail(): String {
-            if (offline) throw ApiException(ApiException.CODE_NETWORK, 0, "連不上")
-            val token = tokens.sessionToken()
-                ?: throw ApiException(ApiException.CODE_UNAUTHORIZED, 401, "目前不是這個帳號")
-            if (token != "token_$workspaceId") throw ApiException(ApiException.CODE_UNAUTHORIZED, 401, "unauthorized")
-            return token
+        override suspend fun getDraft(draftId: String): com.toptomcruise.missy.v2.Draft = request {
+            reference.getDraft(draftId)
         }
 
-        /**
-         * 跟真的 ApiClient 同一個邊界：拿不到這一組的 token 就根本沒送出去；
-         * 拿到的是別人的 token 才會出門（伺服器再 401，什麼都不套用）。
-         */
-        override suspend fun sendMutation(mutation: PendingMutation): Receipt {
-            if (offline) throw ApiException(ApiException.CODE_NETWORK, 0, "連不上")
-            val token = tokens.sessionToken()
-                ?: throw ApiException(ApiException.CODE_UNAUTHORIZED, 401, "目前不是這個帳號")
+        override suspend fun sendMutation(mutation: PendingMutation): Receipt = request { token ->
             received += Received(workspaceId, token, mutation.clientMutationId)
-            if (token != "token_$workspaceId") {
-                throw ApiException(ApiException.CODE_UNAUTHORIZED, 401, "unauthorized")
-            }
             gate?.await()
-            return reference.sendMutation(mutation)
+            reference.sendMutation(mutation)
         }
 
         /** 等到雲端真的開始整理這一場（已在路上）。 */
@@ -237,11 +260,12 @@ abstract class AccountSwitchTestBase {
         authApi = loginCloud,
         // 每一組拿到的是「帶自己那一組 TokenProvider」的連線；重開時換成新的 provider，
         // 但雲端收到的紀錄與伺服器端事實沿用，所以「換帳號後誰送了什麼」看得到全部。
-        apiFor = { workspaceId, tokens ->
+        apiFor = { workspaceId, tokens, sessions ->
             val previous = clouds[workspaceId]
             RecordingCloud(
                 workspaceId = workspaceId,
                 tokens = tokens,
+                sessions = sessions,
                 reference = previous?.reference ?: referenceFor(workspaceId),
                 received = previous?.received ?: mutableListOf(),
                 uploads = previous?.uploads ?: mutableListOf(),
@@ -263,7 +287,12 @@ abstract class AccountSwitchTestBase {
      * [launchApp] 會換成帶真的 [TokenProvider] 的那一個（紀錄沿用，不會整場鎖在拿不到 token）。
      */
     protected fun cloud(workspaceId: String): RecordingCloud = clouds.getOrPut(workspaceId) {
-        RecordingCloud(workspaceId, TokenProvider { null }, reference = referenceFor(workspaceId))
+        RecordingCloud(
+            workspaceId,
+            TokenProvider { null },
+            SessionWatch { _, _, _ -> },
+            reference = referenceFor(workspaceId),
+        )
     }
 
     /** 每個帳號的伺服器事實用自己的 id：兩個帳號的模型才不會撞在一起、斷言才有意義。 */
@@ -357,6 +386,13 @@ abstract class AccountSwitchTestBase {
     /** 目前這一組；沒換過去就讓測試紅在那一行，不要後面才炸。 */
     protected fun AppContainer.currentAccount(): AccountData =
         requireNotNull(account) { "目前沒有帳號那一組" }
+
+    /** 一份真的草稿（伺服器版的待查、待辦、信稿各一）寫進這一組的 Vault：走真的 Repository 改它。 */
+    protected fun seedServerDraft(account: AccountData): com.toptomcruise.missy.v2.Draft {
+        val draft = cloud(account.workspaceId).reference.serverDraft()
+        account.vault.saveDraft(draft)
+        return draft
+    }
 
     /** 這一組自己的雲端紀錄。 */
     protected fun AccountData.received(): List<Received> = cloud(workspaceId).received

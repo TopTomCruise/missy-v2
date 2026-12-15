@@ -13,6 +13,7 @@ import com.toptomcruise.missy.v2.data.auth.AuthRepository
 import com.toptomcruise.missy.v2.data.auth.GoogleSignIn
 import com.toptomcruise.missy.v2.data.auth.SessionAccess
 import com.toptomcruise.missy.v2.data.auth.SessionStore
+import com.toptomcruise.missy.v2.data.auth.SessionWatch
 import com.toptomcruise.missy.v2.data.db.MissyDatabase
 import com.toptomcruise.missy.v2.data.draft.MutationScheduler
 import com.toptomcruise.missy.v2.data.net.ApiClient
@@ -48,8 +49,8 @@ class AppContainer(
         TokenProvider { null },
         DeviceIdProvider { session.deviceId() },
     ),
-    apiFor: (workspaceId: String, tokens: TokenProvider) -> CloudApi = { _, tokens ->
-        ApiClient(BuildConfig.CLOUD_BASE_URL, tokens, DeviceIdProvider { session.deviceId() })
+    apiFor: (workspaceId: String, tokens: TokenProvider, sessions: SessionWatch) -> CloudApi = { _, tokens, sessions ->
+        ApiClient(BuildConfig.CLOUD_BASE_URL, tokens, DeviceIdProvider { session.deviceId() }, sessions = sessions)
     },
     openDatabase: (fileName: String) -> OpenedDatabase = { name ->
         val driver = AndroidSqliteDriver(MissyDatabase.Schema, context.applicationContext, name)
