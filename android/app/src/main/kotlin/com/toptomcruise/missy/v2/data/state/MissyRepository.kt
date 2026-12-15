@@ -465,6 +465,20 @@ class MissyRepository(
         return true
     }
 
+    /**
+     * 這一筆改動實際用的 base：送出前佇列最舊那筆的 preimage 版號，也就是已確認內容的版本。
+     * 改期限要知道「雲端回的版號是不是正好是這一次送的下一版」，才不會把別台的版本說成 Missy 讀成。
+     */
+    fun mutationBaseRevision(clientMutationId: String): Long? = vault.mutation(clientMutationId)?.let { row ->
+        runCatching { TodoCard.newBuilder().also { ProtoJson.parseInto(row.preImageJson, it) }.build().revision }.getOrNull()
+    }
+
+    /** 這一筆還在佇列上（等待中或被拒絕）；沒有了代表已經有結果，或已被放棄。 */
+    fun isMutationQueued(clientMutationId: String): Boolean = vault.mutation(clientMutationId) != null
+
+    /** 這張待辦現在的本機版號：回覆離開佇列後，用同一次讀到的最新版判斷是不是自己那一版。 */
+    fun todoRevision(todoId: String): Long? = vault.todo(todoId)?.revision
+
     /** 記號還在、這份草稿沒有等待中的列：立刻補拉一次（復原、放棄共用）。 */
     private fun pullIfMarked(draftId: String) {
         scope.launch(Dispatchers.IO) { runCatching { editor.refreshIfMarkedAndIdle(draftId) } }

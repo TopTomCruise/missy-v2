@@ -69,6 +69,8 @@ class FakeCloudApi : CloudApi {
      * 沒設定就維持原本語義（回執成功、草稿不動），其他測試不受影響。
      */
     var replyDue: ((String) -> String?)? = null
+    /** 下一次待辦回覆要回的 4xx（額度、其他拒絕）；用完就清掉，期限不改。 */
+    var replyReject: com.toptomcruise.missy.v2.data.net.ApiException? = null
     private val receipts = mutableMapOf<String, Receipt>()
     private val calls = AtomicInteger()
 
@@ -143,11 +145,16 @@ class FakeCloudApi : CloudApi {
             val action = com.toptomcruise.missy.v2.TodoAction.newBuilder()
                 .also { ProtoJson.parseInto(mutation.bodyJson, it) }
                 .build()
-            val resolver = replyDue
-            if (action.kind == com.toptomcruise.missy.v2.TodoActionKind.TODO_ACTION_KIND_REPLY && resolver != null) {
-                val date = resolver(action.replyText)
-                    ?: throw com.toptomcruise.missy.v2.data.net.ApiException("bad_request", 400, "看不出回覆裡的期限")
-                applyReplyToDraft(mutation.entityId, date)
+            if (action.kind == com.toptomcruise.missy.v2.TodoActionKind.TODO_ACTION_KIND_REPLY) {
+                replyReject?.let {
+                    replyReject = null
+                    throw it
+                }
+                replyDue?.let { resolver ->
+                    val date = resolver(action.replyText)
+                        ?: throw com.toptomcruise.missy.v2.data.net.ApiException("bad_request", 400, "看不出回覆裡的期限")
+                    applyReplyToDraft(mutation.entityId, date)
+                }
             }
         }
         val receipt = if (conflictEveryThing) {
@@ -225,7 +232,8 @@ class FakeCloudApi : CloudApi {
     }
 
     /** 把已套用的信稿編輯寫進假草稿，模擬雲端補拉會回傳的內容。 */
-    private fun applyToDraft(mutation: PendingMutation) {        val current = draft ?: return
+    private fun applyToDraft(mutation: PendingMutation) {
+        val current = draft ?: return
         if (mutation.kind != MutationKind.LETTER_EDIT) return
         val index = current.lettersList.indexOfFirst { it.letterId == mutation.entityId }
         if (index < 0) return

@@ -3,6 +3,9 @@ package com.toptomcruise.missy.v2.data.state
 import android.app.Application
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.toptomcruise.missy.v2.Draft
+import com.toptomcruise.missy.v2.Receipt
+import com.toptomcruise.missy.v2.ReceiptStatus
 import com.toptomcruise.missy.v2.TodoActionKind
 import com.toptomcruise.missy.v2.TodoCard
 import com.toptomcruise.missy.v2.TodoDueState
@@ -22,6 +25,9 @@ import com.toptomcruise.missy.v2.data.domain.DueReminderKey
 import com.toptomcruise.missy.v2.data.draft.DraftEditor
 import com.toptomcruise.missy.v2.data.draft.MutationSender
 import com.toptomcruise.missy.v2.data.draft.MutationStatus
+import com.toptomcruise.missy.v2.data.draft.PendingMutation
+import com.toptomcruise.missy.v2.data.draft.UndoWindow
+import com.toptomcruise.missy.v2.data.net.CloudApi
 import com.toptomcruise.missy.v2.data.platform.NetworkMonitor
 import com.toptomcruise.missy.v2.data.recording.RecorderState
 import com.toptomcruise.missy.v2.data.recording.RecordingRecovery
@@ -31,6 +37,7 @@ import com.toptomcruise.missy.v2.data.reminder.DueReminderCoordinator
 import com.toptomcruise.missy.v2.data.reminder.DueReminderNotifier
 import com.toptomcruise.missy.v2.data.upload.ProcessingCoordinator
 import com.toptomcruise.missy.v2.data.upload.SegmentUploader
+import com.toptomcruise.missy.v2.mutationRef
 import com.toptomcruise.missy.v2.todoCard
 import com.toptomcruise.missy.v2.todoDue
 import com.toptomcruise.missy.v2.ui.DueEditPhase
@@ -76,9 +83,12 @@ class DueEditBehaviorTest {
 
     private var allowNotifications = true
     private var reschedules = 0
+    private var onBeforeGetDraft: (() -> Unit)? = null
+    private var sendOverride: (suspend (PendingMutation) -> Receipt?)? = null
 
     private lateinit var vault: Vault
     private lateinit var cloud: ReferenceCloud
+    private lateinit var api: CloudApi
     private lateinit var auth: AuthRepository
     private lateinit var editor: DraftEditor
     private lateinit var sender: MutationSender
@@ -92,6 +102,8 @@ class DueEditBehaviorTest {
         RecorderState.capturing = false
         allowNotifications = true
         reschedules = 0
+        onBeforeGetDraft = null
+        sendOverride = null
 
         vault = com.toptomcruise.missy.v2.data.testVault(clock, taipei)
         vault.todosChangedListener = { reschedules++ }
@@ -102,16 +114,27 @@ class DueEditBehaviorTest {
             todoRevision = 3
             replyDueDate = "2026-12-23"
         }
-        editor = DraftEditor(vault, cloud, clock, schedule = {})
+        api = object : CloudApi by cloud {
+            override suspend fun getDraft(draftId: String): Draft {
+                onBeforeGetDraft?.invoke()
+                return cloud.getDraft(draftId)
+            }
+
+            override suspend fun sendMutation(mutation: PendingMutation): Receipt {
+                sendOverride?.invoke(mutation)?.let { return it }
+                return cloud.sendMutation(mutation)
+            }
+        }
+        editor = DraftEditor(vault, api, clock, schedule = {})
         auth = AuthRepository(
-            api = cloud,
+            api = api,
             session = FakeSession("ws_test"),
             googleToken = { _, _ -> "id-token" },
             clientId = "client-id",
         )
         sender = MutationSender(
             vault = vault,
-            api = cloud,
+            api = api,
             clock = clock,
             onReceipt = { mutation, receipt -> editor.applyReceipt(mutation, receipt) },
             onRejected = { mutation, revision -> editor.onMutationRejected(mutation, revision) },
@@ -121,8 +144,8 @@ class DueEditBehaviorTest {
             editor = editor,
             processor = ProcessingCoordinator(
                 vault = vault,
-                api = cloud,
-                uploader = SegmentUploader(cloud) { emptyList() },
+                api = api,
+                uploader = SegmentUploader(api) { emptyList() },
                 clock = clock,
                 timezone = { "Asia/Taipei" },
                 onDraftReady = {},
@@ -334,44 +357,167 @@ class DueEditBehaviorTest {
     // ---------------------------------------------------------------- 佇列與拒絕
 
     @Test
-    fun `等待時完成要能按，完成被拒或回覆被拒都不會有任何一筆默默消失`() = runBlocking {
+    fun `等待改期限時不能再排完成`() = runBlocking {
         seed(replyDue = null)
         openDuePage()
         submit("再看看")
-        val completeId = presenter.todo(todoId, TodoActionKind.TODO_ACTION_KIND_COMPLETE)
-        assertNotNull("等待改期限時仍要能按完成", completeId)
+
+        // 一張卡同一時間只讓一筆改動在路上：等待中被拒絕前，完成都先不排。
+        assertNull("等待改期限時完成要收起", presenter.todo(todoId, TodoActionKind.TODO_ACTION_KIND_COMPLETE))
+        assertEquals(1, vault.mutationsForEntity(todoId).size)
 
         sender.flush()
         awaitEdit(DueEditPhase.Rejected)
-
-        assertEquals("回覆被拒絕要看得見", MutationSyncStateUi.REJECTED, presenter.ui.value.due?.sync?.state)
-        assertEquals("回覆還沒送出，不能把這件說成已完成", false, presenter.ui.value.due?.done)
+        assertNull("被拒絕時先處理那一筆，不能另外排完成", presenter.todo(todoId, TodoActionKind.TODO_ACTION_KIND_COMPLETE))
+        assertEquals(1, vault.mutationsForEntity(todoId).size)
         assertEquals("文字還在", "再看看", presenter.ui.value.dueEdit?.text)
-        val rows = vault.mutationsForEntity(todoId)
-        assertEquals("回覆被拒絕，還沒送的完成也要留著", 2, rows.size)
-        assertTrue(rows.any { it.clientMutationId != completeId && it.status == MutationStatus.REJECTED })
-        assertTrue(rows.any { it.clientMutationId == completeId && it.status == MutationStatus.PENDING })
     }
 
     @Test
-    fun `版本衝突時送出鍵就是重試`() = runBlocking {
+    fun `版本衝突後改字再送會送新的字`() = runBlocking {
         seed(replyDue = "2026-12-23")
         openDuePage()
         submit("下週三")
         cloud.todoRevision = 4
+        cloud.todoDueDate = "2026-12-20"
         sender.flush()
         awaitEdit(DueEditPhase.Rejected)
         assertEquals(MutationRejectionUi.VERSION_CONFLICT, presenter.ui.value.dueEdit?.rejection)
 
+        // 別台改了期限；使用者改成新的字再按送出，送出的必須是新字。
+        cloud.replyDueDate = "2026-12-21"
+        presenter.setDueText("下週一")
         presenter.submitDue()
         awaitCondition {
             vault.mutationsForEntity(todoId).any { it.status == MutationStatus.PENDING }
         }
         sender.flush()
-        awaitEdit(DueEditPhase.Done)
+        awaitCondition { vault.mutationsForEntity(todoId).isEmpty() }
 
-        assertEquals("2026-12-23", presenter.ui.value.due?.dueDateIso)
-        assertEquals("只重試一次，不會留下第二筆", 1, cloud.appliedIds.size)
+        // 送出的是新字，雲端也真的套用了；期限換成新字讀成的日期。
+        assertEquals("下週一", replyTextOf(cloud.attempts.last()))
+        assertEquals("只生效一次", 1, cloud.appliedIds.size)
+        assertEquals("2026-12-21", vault.todo(todoId)!!.due.dueDate)
+        presenter = reopen()
+        openDuePage()
+        assertEquals("2026-12-21", presenter.ui.value.due?.dueDateIso)
+    }
+
+    @Test
+    fun `別台在補拉前改成更新版本不標已改好也不說Missy讀成`() = runBlocking {
+        seed(dueDate = "2026-12-14", replyDue = "2026-12-15")
+        openDuePage()
+        submit("明天")
+        awaitEdit(DueEditPhase.Waiting)
+
+        // 回執回 revision=4，但補拉前別台改成 2026-12-30（revision=5）。
+        var injected = false
+        onBeforeGetDraft = {
+            if (!injected && cloud.todoRevision == 4L) {
+                injected = true
+                cloud.todoDueDate = "2026-12-30"
+                cloud.todoRevision = 5L
+            }
+        }
+        sender.flush()
+        awaitCondition {
+            vault.mutationsForEntity(todoId).isEmpty() && presenter.ui.value.due?.dueDateIso == "2026-12-30"
+        }
+
+        assertNull("不是這次回覆的那一版，就要回到一般顯示", presenter.ui.value.dueEdit)
+    }
+
+    @Test
+    fun `版本衝突重送後雲端回同一版不標已改好`() = runBlocking {
+        seed(dueDate = "2026-12-14", replyDue = "2026-12-15")
+        openDuePage()
+        submit("明天")
+        awaitEdit(DueEditPhase.Waiting)
+
+        cloud.todoDueDate = "2026-12-20"
+        cloud.todoRevision = 4L
+        sender.flush()
+        awaitEdit(DueEditPhase.Rejected)
+
+        presenter.setDueText("下週一")
+        presenter.submitDue()
+        awaitCondition {
+            vault.mutationsForEntity(todoId).any { it.status == MutationStatus.PENDING && replyTextOf(it) == "下週一" }
+        }
+        // 重送後雲端沒有再前進（receipt.revision == 補拉後的 4）。
+        sendOverride = { mutation ->
+            Receipt.newBuilder().apply {
+                workspaceId = "ws_test"
+                this.mutation = mutationRef {
+                    workspaceId = "ws_test"
+                    clientMutationId = mutation.clientMutationId
+                    entityId = mutation.entityId
+                    baseRevision = mutation.baseRevision
+                }
+                status = ReceiptStatus.RECEIPT_STATUS_APPLIED
+                revision = 4L
+            }.build()
+        }
+
+        sender.flush()
+        // 重送回同一版：卡片回到一般顯示，不能標成「已改好」把別台的 2026-12-20 說成 Missy 讀成。
+        presenter = reopen()
+        openDuePage()
+        assertNull("版號沒有前進，就不是這次改期限改成的那一版", presenter.ui.value.dueEdit)
+        assertEquals("2026-12-20", presenter.ui.value.due?.dueDateIso)
+    }
+
+    @Test
+    fun `已改好之後別台再改期限會回到一般顯示`() = runBlocking {
+        seed(dueDate = "2026-12-14", replyDue = "2026-12-15")
+        openDuePage()
+        submit("明天")
+        sender.flush()
+        awaitEdit(DueEditPhase.Done)
+        assertEquals("2026-12-15", presenter.ui.value.due?.dueDateIso)
+
+        cloud.todoDueDate = "2026-12-30"
+        cloud.todoRevision = 5L
+        repository.refreshDraft(cloud.draftId)
+        awaitCondition { presenter.ui.value.due?.dueDateIso == "2026-12-30" }
+
+        assertNull("版本再變就回到一般顯示", presenter.ui.value.dueEdit)
+    }
+
+    @Test
+    fun `完成被拒絕時不能打開改期限區`() = runBlocking {
+        seed(dueDate = "2026-12-14", replyDue = "2026-12-15")
+        openDuePage()
+        presenter.todo(todoId, TodoActionKind.TODO_ACTION_KIND_COMPLETE)
+        clock.now += UndoWindow.WINDOW_MS
+        cloud.todoRevision = 4L
+        sender.flush()
+        awaitCondition { presenter.ui.value.due?.sync?.state == MutationSyncStateUi.REJECTED }
+
+        presenter.openDueEdit()
+
+        assertNull("完成停住時只能處理那一筆，不該打開改期限區", presenter.ui.value.dueEdit)
+    }
+
+    @Test
+    fun `完成被拒絕時送不出改期限也不會把完成的拒絕算在改期限上`() = runBlocking {
+        seed(dueDate = "2026-12-14", replyDue = "2026-12-15")
+        openDuePage()
+        val completeId = presenter.todo(todoId, TodoActionKind.TODO_ACTION_KIND_COMPLETE)!!
+        clock.now += UndoWindow.WINDOW_MS
+        cloud.todoRevision = 4L
+        sender.flush()
+        awaitCondition { presenter.ui.value.due?.sync?.state == MutationSyncStateUi.REJECTED }
+
+        presenter.openDueEdit()
+        presenter.setDueText("明天")
+        presenter.submitDue()
+        composeIdle()
+
+        assertEquals("不能多排一筆改期限", 1, vault.mutationsForEntity(todoId).size)
+        assertEquals(completeId, vault.mutationsForEntity(todoId).single().clientMutationId)
+        assertNull(presenter.ui.value.dueEdit)
+        assertEquals(completeId, presenter.ui.value.due?.sync?.clientMutationId)
     }
 
     @Test
@@ -452,6 +598,50 @@ class DueEditBehaviorTest {
     }
 
     @Test
+    fun `換帳號時改期限區與打的字不會帶到別的帳號`() = runBlocking {
+        seed()
+        openDuePage()
+        presenter.openDueEdit()
+        presenter.setDueText("下週三")
+        assertEquals("下週三", presenter.ui.value.dueEdit?.text)
+
+        // 帳號 B：另一個資料庫與雲端。
+        val vaultB = com.toptomcruise.missy.v2.data.testVault(clock, taipei)
+        val cloudB = ReferenceCloud(draftId = "draft_b").apply {
+            todoId = "todo_b"
+            todoState = TodoState.TODO_STATE_ADDED
+            todoDueDate = "2026-12-14"
+            todoRevision = 1
+        }
+        vaultB.saveDraft(cloudB.serverDraft())
+        val editorB = DraftEditor(vaultB, cloudB, clock, schedule = {})
+        val authB = AuthRepository(cloudB, FakeSession("ws_b"), { _, _ -> "id-b" }, "client-id")
+        val repoB = MissyRepository(
+            vault = vaultB,
+            editor = editorB,
+            processor = ProcessingCoordinator(vaultB, cloudB, SegmentUploader(cloudB) { emptyList() }, clock, { "Asia/Taipei" }, {}),
+            clock = clock,
+            appContext = context,
+            connectivity = network,
+            workspaceId = "ws_b",
+            deviceId = { "dev_test" },
+            auth = authB,
+            recovery = RecordingRecovery(TestDatabaseDirs.newDir("due-edit-b-"), vaultB),
+            scope = scope,
+            zone = { taipei },
+            notificationsAllowed = { true },
+        )
+
+        presenter.bind(repoB)
+
+        assertNull("換帳號後 dueEdit 必須立刻清掉", presenter.ui.value.dueEdit)
+        assertNull("換帳號後 due 必須立刻清掉", presenter.ui.value.due)
+        presenter.openTodoById("todo_b")
+        awaitCondition { presenter.ui.value.due?.todoId == "todo_b" }
+        assertNull("進到帳號 B 的待辦時，帳號 A 打的字與改期限區不能帶過來", presenter.ui.value.dueEdit)
+    }
+
+    @Test
     fun `換成另一件待辦，改期限區與打的字不帶過去`() = runBlocking {
         seed()
         val second = "todo_second"
@@ -520,6 +710,12 @@ class DueEditBehaviorTest {
     }
 
     // ---------------------------------------------------------------- 測試資料
+
+    private fun replyTextOf(row: PendingMutation): String? = runCatching {
+        com.toptomcruise.missy.v2.TodoAction.newBuilder()
+            .also { com.toptomcruise.missy.v2.data.net.ProtoJson.parseInto(row.bodyJson, it) }
+            .build().replyText
+    }.getOrNull()
 
     private fun seed(dueDate: String = "2026-12-14", replyDue: String? = "2026-12-23") {
         cloud.todoDueDate = dueDate

@@ -448,6 +448,18 @@ class DueReminderTest {
         )
     }
 
+    @Test
+    fun `已完成的待辦即使提醒紀錄還留著也不說會再提醒`() {
+        // Vault 在完成時刻意留下 PENDING 紀錄，讓 4 秒復原還能補響；查「會不會再響」要跟 plan 完全一致。
+        val done = todo(initialState = TodoState.TODO_STATE_DONE, dueDate = "2026-12-23")
+        val records = listOf(DueReminderRecord("todo_1", "2026-12-23", DueReminderState.PENDING))
+        assertNull(DueReminder.plan(listOf(done), records, at(8, 0), zone).nextAtMs, "完成的待辦不排下一次")
+        assertTrue(
+            !DueReminder.willRemindAgain(done, records, at(8, 0), zone),
+            "不能說已完成的待辦會再提醒",
+        )
+    }
+
     /** 完成後復原跨過 07:30：完成只是暫時的，復原後原本那天的提醒仍要補響。 */
     @Test
     fun `07_30 前一秒按完成、過了 07_30 才復原，原本那天的提醒仍要響`() {

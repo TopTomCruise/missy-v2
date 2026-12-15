@@ -141,8 +141,8 @@ private fun DueOpenCard(
         } else {
             null
         },
-        leftLabel = if (canSwipe) "改期限" else null,
-        onLeft = if (canSwipe) actions::openDueEdit else null,
+        leftLabel = if (canSwipe && !stopped) "改期限" else null,
+        onLeft = if (canSwipe && !stopped) actions::openDueEdit else null,
         corner = MissyRadii.card,
         modifier = Modifier.testTag("due-swipe"),
     ) {
@@ -224,8 +224,8 @@ private fun DueOpenCard(
 private fun DueChipRow(due: DueView, edit: DueEditView?) {
     val done = edit?.phase == DueEditPhase.Done
     // 換成「已改好」時，淡出的那一張仍要顯示換之前看到的期限，不能先跳成新日期再淡出。
-    var lastChip by remember { mutableStateOf(due.dueChip) }
-    var lastDate by remember { mutableStateOf(due.dueDateLabel) }
+    var lastChip by remember(due.todoId) { mutableStateOf(due.dueChip) }
+    var lastDate by remember(due.todoId) { mutableStateOf(due.dueDateLabel) }
     if (!done) {
         lastChip = due.dueChip
         lastDate = due.dueDateLabel
@@ -285,14 +285,10 @@ private fun DueEditArea(
             }
         }
     }
-    // 送出中：完成仍要能按，不然這一件會卡在等待；其他時候可以再改一次。
-    val showActions = when {
-        phase == DueEditPhase.Waiting -> !stopped
-        edit == null || phase == DueEditPhase.Done -> !stopped
-        else -> false
-    }
+    // 一張卡同一時間只讓一筆改動在路上：等待或被拒絕時，只處理那一筆，其他動作與滑動都收起。
+    val showActions = (edit == null || phase == DueEditPhase.Done) && !stopped
     MissyFoldContainer(expanded = showActions) {
-        DueActions(due.todoId, actions, showEdit = phase != DueEditPhase.Waiting)
+        DueActions(due.todoId, actions)
     }
 }
 
@@ -363,15 +359,12 @@ private fun DueEditorBlock(due: DueView, edit: DueEditView, actions: T1Actions) 
                 tag = if (offline) "due-offline" else "due-rejected",
                 tint = MissyColors.highlighterTint,
                 title = message,
-                lines = listOfNotNull(
-                    when {
-                        offline -> "你打的字先留著，連上網路再按送出。"
-                        edit.rejection == MutationRejectionUi.INVALID_INPUT -> "你打的字先留著，換個說法，或直接選一天。"
-                        else -> null
-                    },
+                lines = when {
+                    offline -> listOf("你打的字先留著，連上網路再按送出。")
+                    edit.rejection == MutationRejectionUi.INVALID_INPUT -> listOf("你打的字先留著，換個說法，或直接選一天。")
                     // × 等於放棄整個同步實體還沒送出的修改：先講清楚會丟掉什麼。
-                    TODO_DISCARD_WARNING.takeUnless { offline },
-                ),
+                    else -> listOf(TODO_DISCARD_WARNING)
+                },
                 outlined = offline,
             )
         }
@@ -409,16 +402,14 @@ private fun DueNotice(
     }
 }
 
-/** 卡片右下角的動作列；等待中只留「完成」，其他時候可以再改一次。 */
+/** 卡片右下角的動作列：只有沒有其他改動在路上、或已經改好時才出現。 */
 @Composable
-private fun DueActions(todoId: String, actions: T1Actions, showEdit: Boolean) {
+private fun DueActions(todoId: String, actions: T1Actions) {
     Row(
         Modifier.fillMaxWidth().padding(top = MissySpacing.x4).testTag("due-actions"),
         horizontalArrangement = Arrangement.spacedBy(MissySpacing.x8, Alignment.End),
     ) {
-        if (showEdit) {
-            SmallPillButton("改期限", onClick = actions::openDueEdit, modifier = Modifier.testTag("due-change"))
-        }
+        SmallPillButton("改期限", onClick = actions::openDueEdit, modifier = Modifier.testTag("due-change"))
         SmallPillButton(
             "完成",
             onClick = { actions.todo(todoId, com.toptomcruise.missy.v2.TodoActionKind.TODO_ACTION_KIND_COMPLETE) },
