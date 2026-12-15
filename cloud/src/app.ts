@@ -18,7 +18,7 @@ import { compileDraftLines, estimateDraftTokens, estimateTextTokens } from "./dr
 import { Ephemeral } from "./ephemeral";
 import { DEFAULT_AUDIO_MINUTES_PER_DAY, DEFAULT_LLM_TOKENS_PER_DAY, positiveInt, type Env } from "./env";
 import { ApiError, errorBody, toApiError, type ErrorClass } from "./errors";
-import { googleJwksFromNetwork, verifyGoogleIdToken, workspaceForGoogleAccount, type GoogleVerifier } from "./google";
+import { googleEmailAllowed, googleJwksFromNetwork, verifyGoogleIdToken, workspaceForGoogleAccount, type GoogleVerifier } from "./google";
 import {
   BrandId,
   DeviceId,
@@ -347,6 +347,10 @@ export function createApp(overrides: Partial<AppDeps> = {}): Hono<AppEnv> {
       jwks: GOOGLE_JWKS,
     };
     const identity = await verifyGoogleIdToken(verifier, rawToken, Math.floor(deps.now() / 1000));
+    // 名單檢查在推導 workspace 之前：被擋下的帳號不會建 workspace、不會拿到登入。
+    if (!googleEmailAllowed(c.env.ALLOWED_GOOGLE_EMAILS, identity.email)) {
+      throw ApiError.forbidden("這個 Google 帳號沒有使用授權");
+    }
     const workspaceId = await workspaceForGoogleAccount(identity.subject);
     const token = await signSessionToken(
       c.env.DEV_TOKEN_SECRET,

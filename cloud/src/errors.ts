@@ -4,6 +4,7 @@
  */
 export type ErrorCode =
   | "unauthorized"
+  | "forbidden"
   | "workspace_mismatch"
   | "bad_request"
   | "not_found"
@@ -41,6 +42,11 @@ export class ApiError extends Error {
     return new ApiError("unauthorized", reason);
   }
 
+  /** 憑證是好的（例如 Google 驗簽通過），但這個帳號沒有使用授權。 */
+  static forbidden(reason: string): ApiError {
+    return new ApiError("forbidden", reason);
+  }
+
   /** mutation.workspace_id 與 token 不符：跨租戶寫入嘗試，一律拒絕且不透露對方狀態。 */
   static workspaceMismatch(): ApiError {
     return new ApiError("workspace_mismatch", "workspace_id 與登入憑證不符");
@@ -69,6 +75,7 @@ export class ApiError extends Error {
 
 const STATUS_BY_CODE: Record<ErrorCode, number> = {
   unauthorized: 401,
+  forbidden: 403,
   workspace_mismatch: 403,
   bad_request: 400,
   not_found: 404,
@@ -81,6 +88,7 @@ const STATUS_BY_CODE: Record<ErrorCode, number> = {
 
 const CLASS_BY_CODE: Record<ErrorCode, ErrorClass> = {
   unauthorized: "auth",
+  forbidden: "auth",
   workspace_mismatch: "auth",
   bad_request: "validation",
   not_found: "not_found",
@@ -101,6 +109,7 @@ export interface ApiErrorBody {
 
 const ERROR_CODES: readonly ErrorCode[] = [
   "unauthorized",
+  "forbidden",
   "workspace_mismatch",
   "bad_request",
   "not_found",
