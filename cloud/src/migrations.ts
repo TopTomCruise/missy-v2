@@ -14,7 +14,7 @@ export interface SqlExecutor {
   exec(query: string, ...bindings: (string | number | null)[]): SqlCursor;
 }
 
-export const SCHEMA_VERSION = 8;
+export const SCHEMA_VERSION = 9;
 
 interface Migration {
   readonly version: number;
@@ -262,6 +262,29 @@ const V8: readonly MigrationStep[] = [
    )`,
 ];
 
+// v9：品牌身分（brand）。雲端從來沒存過品牌名，只有 `brand_<錄音>` 這個儲存鍵，
+// 所以升級只給每個既有的品牌鍵一個品牌，顯示名稱一律「未命名品牌」，等業務改名；
+// 同名也不自動合併（那是業務的決定）。既有的草稿一律標「已確認」：它們本來就有家，
+// 不是系統猜的（跟 v7 的既有草稿一樣）。新欄位都允許 NULL／預設值，舊版手機一個都沒少。
+const V9: readonly MigrationStep[] = [
+  `CREATE TABLE IF NOT EXISTS brand (
+     brand_id TEXT PRIMARY KEY,
+     display_name TEXT NOT NULL,
+     revision INTEGER NOT NULL,
+     created_at TEXT NOT NULL,
+     updated_at TEXT NOT NULL
+   )`,
+  ...addColumn("draft", "brand_assignment_status", "ALTER TABLE draft ADD COLUMN brand_assignment_status INTEGER NOT NULL DEFAULT 0"),
+  ...addColumn("draft", "brand_assignment_source", "ALTER TABLE draft ADD COLUMN brand_assignment_source INTEGER NOT NULL DEFAULT 0"),
+  ...addColumn("draft", "suggested_brand_name", "ALTER TABLE draft ADD COLUMN suggested_brand_name TEXT"),
+  // 草稿、案子、事實上的品牌鍵都算：只出現在案子或事實上的品牌也要有名字可顯示。
+  `INSERT OR IGNORE INTO brand (brand_id, display_name, revision, created_at, updated_at)
+   SELECT brand_id, '未命名品牌', 1, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'), strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+   FROM (SELECT brand_id FROM draft UNION SELECT brand_id FROM deal UNION SELECT brand_id FROM brand_fact)`,
+  // 只補沒標過的列：中斷重跑不會把已經分過品牌的草稿改回去。
+  `UPDATE draft SET brand_assignment_status = 2 WHERE brand_assignment_status = 0`,
+];
+
 const MIGRATIONS: readonly Migration[] = [
   { version: 1, statements: V1 },
   { version: 2, statements: V2 },
@@ -271,6 +294,7 @@ const MIGRATIONS: readonly Migration[] = [
   { version: 6, statements: V6 },
   { version: 7, statements: V7 },
   { version: 8, statements: V8 },
+  { version: 9, statements: V9 },
 ];
 
 /** 版本號存在自家的表，不用 `PRAGMA user_version`（DO SQLite 對它回 SQLITE_AUTH）。 */

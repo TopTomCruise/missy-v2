@@ -816,6 +816,131 @@ public object DraftKt {
     public fun clearDealShortName() {
       _builder.clearDealShortName()
     }
+
+    /**
+     * ```
+     * 這一場屬於哪個品牌。未指定品牌時是「這場錄音」的穩定鍵（每場各自一個），
+     * 品牌歸屬狀態才是「有沒有認出來」的真相：系統猜的／已確認／未歸。
+     * ```
+     *
+     * `string brand_id = 21 [json_name = "brandId"];`
+     */
+    public var brandId: kotlin.String
+      @kotlin.jvm.JvmName("getBrandId")
+        get() = _builder.brandId
+      @kotlin.jvm.JvmName("setBrandId")
+        set(value) {
+        _builder.brandId = value
+      }
+    /**
+     * ```
+     * 這一場屬於哪個品牌。未指定品牌時是「這場錄音」的穩定鍵（每場各自一個），
+     * 品牌歸屬狀態才是「有沒有認出來」的真相：系統猜的／已確認／未歸。
+     * ```
+     *
+     * `string brand_id = 21 [json_name = "brandId"];`
+     */
+    public fun clearBrandId() {
+      _builder.clearBrandId()
+    }
+
+    /**
+     * ```
+     * 品牌的顯示名稱（讀品牌表）；品牌還沒建立（未歸或只有名稱建議）時留空。
+     * ```
+     *
+     * `string brand_display_name = 22 [json_name = "brandDisplayName"];`
+     */
+    public var brandDisplayName: kotlin.String
+      @kotlin.jvm.JvmName("getBrandDisplayName")
+        get() = _builder.brandDisplayName
+      @kotlin.jvm.JvmName("setBrandDisplayName")
+        set(value) {
+        _builder.brandDisplayName = value
+      }
+    /**
+     * ```
+     * 品牌的顯示名稱（讀品牌表）；品牌還沒建立（未歸或只有名稱建議）時留空。
+     * ```
+     *
+     * `string brand_display_name = 22 [json_name = "brandDisplayName"];`
+     */
+    public fun clearBrandDisplayName() {
+      _builder.clearBrandDisplayName()
+    }
+
+    /**
+     * `.missy.v2.DraftAssignmentStatus brand_assignment_status = 23 [json_name = "brandAssignmentStatus"];`
+     */
+    public var brandAssignmentStatus: com.toptomcruise.missy.v2.DraftAssignmentStatus
+      @kotlin.jvm.JvmName("getBrandAssignmentStatus")
+        get() = _builder.brandAssignmentStatus
+      @kotlin.jvm.JvmName("setBrandAssignmentStatus")
+        set(value) {
+        _builder.brandAssignmentStatus = value
+      }
+    public var brandAssignmentStatusValue: kotlin.Int
+      @kotlin.jvm.JvmName("getBrandAssignmentStatusValue")
+        get() = _builder.brandAssignmentStatusValue
+      @kotlin.jvm.JvmName("setBrandAssignmentStatusValue")
+        set(value) {
+        _builder.brandAssignmentStatusValue = value
+      }
+    /**
+     * `.missy.v2.DraftAssignmentStatus brand_assignment_status = 23 [json_name = "brandAssignmentStatus"];`
+     */
+    public fun clearBrandAssignmentStatus() {
+      _builder.clearBrandAssignmentStatus()
+    }
+
+    /**
+     * `.missy.v2.DraftAssignmentSource brand_assignment_source = 24 [json_name = "brandAssignmentSource"];`
+     */
+    public var brandAssignmentSource: com.toptomcruise.missy.v2.DraftAssignmentSource
+      @kotlin.jvm.JvmName("getBrandAssignmentSource")
+        get() = _builder.brandAssignmentSource
+      @kotlin.jvm.JvmName("setBrandAssignmentSource")
+        set(value) {
+        _builder.brandAssignmentSource = value
+      }
+    public var brandAssignmentSourceValue: kotlin.Int
+      @kotlin.jvm.JvmName("getBrandAssignmentSourceValue")
+        get() = _builder.brandAssignmentSourceValue
+      @kotlin.jvm.JvmName("setBrandAssignmentSourceValue")
+        set(value) {
+        _builder.brandAssignmentSourceValue = value
+      }
+    /**
+     * `.missy.v2.DraftAssignmentSource brand_assignment_source = 24 [json_name = "brandAssignmentSource"];`
+     */
+    public fun clearBrandAssignmentSource() {
+      _builder.clearBrandAssignmentSource()
+    }
+
+    /**
+     * ```
+     * 模型說「這是新品牌」時給的名字建議；業務可直接用或自己改，不自動建立。
+     * ```
+     *
+     * `string suggested_brand_name = 25 [json_name = "suggestedBrandName"];`
+     */
+    public var suggestedBrandName: kotlin.String
+      @kotlin.jvm.JvmName("getSuggestedBrandName")
+        get() = _builder.suggestedBrandName
+      @kotlin.jvm.JvmName("setSuggestedBrandName")
+        set(value) {
+        _builder.suggestedBrandName = value
+      }
+    /**
+     * ```
+     * 模型說「這是新品牌」時給的名字建議；業務可直接用或自己改，不自動建立。
+     * ```
+     *
+     * `string suggested_brand_name = 25 [json_name = "suggestedBrandName"];`
+     */
+    public fun clearSuggestedBrandName() {
+      _builder.clearSuggestedBrandName()
+    }
   }
 }
 @kotlin.jvm.JvmSynthetic

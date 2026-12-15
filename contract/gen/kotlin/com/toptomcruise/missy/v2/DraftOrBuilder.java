@@ -380,4 +380,88 @@ public interface DraftOrBuilder extends
    */
   com.google.protobuf.ByteString
       getDealShortNameBytes();
+
+  /**
+   * <pre>
+   * 這一場屬於哪個品牌。未指定品牌時是「這場錄音」的穩定鍵（每場各自一個），
+   * 品牌歸屬狀態才是「有沒有認出來」的真相：系統猜的／已確認／未歸。
+   * </pre>
+   *
+   * <code>string brand_id = 21 [json_name = "brandId"];</code>
+   * @return The brandId.
+   */
+  java.lang.String getBrandId();
+  /**
+   * <pre>
+   * 這一場屬於哪個品牌。未指定品牌時是「這場錄音」的穩定鍵（每場各自一個），
+   * 品牌歸屬狀態才是「有沒有認出來」的真相：系統猜的／已確認／未歸。
+   * </pre>
+   *
+   * <code>string brand_id = 21 [json_name = "brandId"];</code>
+   * @return The bytes for brandId.
+   */
+  com.google.protobuf.ByteString
+      getBrandIdBytes();
+
+  /**
+   * <pre>
+   * 品牌的顯示名稱（讀品牌表）；品牌還沒建立（未歸或只有名稱建議）時留空。
+   * </pre>
+   *
+   * <code>string brand_display_name = 22 [json_name = "brandDisplayName"];</code>
+   * @return The brandDisplayName.
+   */
+  java.lang.String getBrandDisplayName();
+  /**
+   * <pre>
+   * 品牌的顯示名稱（讀品牌表）；品牌還沒建立（未歸或只有名稱建議）時留空。
+   * </pre>
+   *
+   * <code>string brand_display_name = 22 [json_name = "brandDisplayName"];</code>
+   * @return The bytes for brandDisplayName.
+   */
+  com.google.protobuf.ByteString
+      getBrandDisplayNameBytes();
+
+  /**
+   * <code>.missy.v2.DraftAssignmentStatus brand_assignment_status = 23 [json_name = "brandAssignmentStatus"];</code>
+   * @return The enum numeric value on the wire for brandAssignmentStatus.
+   */
+  int getBrandAssignmentStatusValue();
+  /**
+   * <code>.missy.v2.DraftAssignmentStatus brand_assignment_status = 23 [json_name = "brandAssignmentStatus"];</code>
+   * @return The brandAssignmentStatus.
+   */
+  com.toptomcruise.missy.v2.DraftAssignmentStatus getBrandAssignmentStatus();
+
+  /**
+   * <code>.missy.v2.DraftAssignmentSource brand_assignment_source = 24 [json_name = "brandAssignmentSource"];</code>
+   * @return The enum numeric value on the wire for brandAssignmentSource.
+   */
+  int getBrandAssignmentSourceValue();
+  /**
+   * <code>.missy.v2.DraftAssignmentSource brand_assignment_source = 24 [json_name = "brandAssignmentSource"];</code>
+   * @return The brandAssignmentSource.
+   */
+  com.toptomcruise.missy.v2.DraftAssignmentSource getBrandAssignmentSource();
+
+  /**
+   * <pre>
+   * 模型說「這是新品牌」時給的名字建議；業務可直接用或自己改，不自動建立。
+   * </pre>
+   *
+   * <code>string suggested_brand_name = 25 [json_name = "suggestedBrandName"];</code>
+   * @return The suggestedBrandName.
+   */
+  java.lang.String getSuggestedBrandName();
+  /**
+   * <pre>
+   * 模型說「這是新品牌」時給的名字建議；業務可直接用或自己改，不自動建立。
+   * </pre>
+   *
+   * <code>string suggested_brand_name = 25 [json_name = "suggestedBrandName"];</code>
+   * @return The bytes for suggestedBrandName.
+   */
+  com.google.protobuf.ByteString
+      getSuggestedBrandNameBytes();
 }

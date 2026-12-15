@@ -98,4 +98,24 @@ public interface DealOrBuilder extends
    * <code>.google.protobuf.Timestamp updated_at = 7 [json_name = "updatedAt"];</code>
    */
   com.google.protobuf.TimestampOrBuilder getUpdatedAtOrBuilder();
+
+  /**
+   * <pre>
+   * 案子所屬品牌的顯示名稱（讀品牌表，改名後下一次讀就是新名字）；沒有品牌資料時留空。
+   * </pre>
+   *
+   * <code>string brand_display_name = 8 [json_name = "brandDisplayName"];</code>
+   * @return The brandDisplayName.
+   */
+  java.lang.String getBrandDisplayName();
+  /**
+   * <pre>
+   * 案子所屬品牌的顯示名稱（讀品牌表，改名後下一次讀就是新名字）；沒有品牌資料時留空。
+   * </pre>
+   *
+   * <code>string brand_display_name = 8 [json_name = "brandDisplayName"];</code>
+   * @return The bytes for brandDisplayName.
+   */
+  com.google.protobuf.ByteString
+      getBrandDisplayNameBytes();
 }

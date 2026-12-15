@@ -394,7 +394,8 @@ describe("會後草稿", () => {
       app,
       "POST",
       `/v1/recordings/${RECORDING}/draft`,
-      { token, json: draftRequestJson(huge, BRAND_QINGHE, { durationMs: 1, segmentCount: 1 }) },
+      // 這條測的是「超過當日上限」，上限自己指定：測試環境的全域上限刻意調高，才不會讓別的測試撞到。
+      { token, bindings: { LLM_TOKENS_PER_DAY: "400000" }, json: draftRequestJson(huge, BRAND_QINGHE, { durationMs: 1, segmentCount: 1 }) },
     );
 
     expect(blocked.status).toBe(429);

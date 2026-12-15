@@ -10,6 +10,7 @@ import {
   letterOfChannel,
   listDeals,
   makeApp,
+  seedFixtureBrand,
   tokenFor,
   uniqueWorkspace,
   type DealMutationResultJson,
@@ -42,6 +43,7 @@ describe("案子", () => {
     const workspace = uniqueWorkspace();
     const token = await tokenFor(workspace);
     const app = makeApp();
+    await seedFixtureBrand(workspace, BRAND_QINGHE);
     const body = createDealBody(workspace, BRAND_QINGHE, "cm_deal_once", "五店擴點");
 
     const first = await call<DealMutationResultJson>(app, "POST", `/v1/brands/${BRAND_QINGHE}/deals`, { token, json: body });

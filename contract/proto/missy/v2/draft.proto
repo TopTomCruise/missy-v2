@@ -55,4 +55,13 @@ message Draft {
   string suggested_deal_short_name = 19;
   // 歸到的那一案的短名稱，讓手機不必再查一次就能寫「已歸到 〇〇」；未歸案留空。
   string deal_short_name = 20;
+  // 這一場屬於哪個品牌。未指定品牌時是「這場錄音」的穩定鍵（每場各自一個），
+  // 品牌歸屬狀態才是「有沒有認出來」的真相：系統猜的／已確認／未歸。
+  string brand_id = 21;
+  // 品牌的顯示名稱（讀品牌表）；品牌還沒建立（未歸或只有名稱建議）時留空。
+  string brand_display_name = 22;
+  DraftAssignmentStatus brand_assignment_status = 23;
+  DraftAssignmentSource brand_assignment_source = 24;
+  // 模型說「這是新品牌」時給的名字建議；業務可直接用或自己改，不自動建立。
+  string suggested_brand_name = 25;
 }

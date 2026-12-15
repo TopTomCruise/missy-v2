@@ -59,7 +59,10 @@ private static final long serialVersionUID = 0L;
   private volatile java.lang.Object brandId_ = "";
   /**
    * <pre>
-   * 空＝還沒指定品牌；雲端用 recording_id 派生穩定鍵
+   * 手機已經知道的品牌（行事曆或設定帶來的）。空＝還沒指定：雲端把這個帳號的品牌清單交給模型，
+   * 由模型挑一個或說「這是新品牌」並給名字，草稿停在「系統猜的」等業務確認。
+   * 非空時必須是這個帳號已經存在的品牌：不存在（別人的、舊資料留下的）就當沒指定，
+   * 雲端不會因為客戶端說了某個 id 就建立品牌；草稿改用這場錄音的備用品牌（未命名）。
    * </pre>
    *
    * <code>string brand_id = 1 [json_name = "brandId"];</code>
@@ -80,7 +83,10 @@ private static final long serialVersionUID = 0L;
   }
   /**
    * <pre>
-   * 空＝還沒指定品牌；雲端用 recording_id 派生穩定鍵
+   * 手機已經知道的品牌（行事曆或設定帶來的）。空＝還沒指定：雲端把這個帳號的品牌清單交給模型，
+   * 由模型挑一個或說「這是新品牌」並給名字，草稿停在「系統猜的」等業務確認。
+   * 非空時必須是這個帳號已經存在的品牌：不存在（別人的、舊資料留下的）就當沒指定，
+   * 雲端不會因為客戶端說了某個 id 就建立品牌；草稿改用這場錄音的備用品牌（未命名）。
    * </pre>
    *
    * <code>string brand_id = 1 [json_name = "brandId"];</code>
@@ -851,7 +857,10 @@ private static final long serialVersionUID = 0L;
     private java.lang.Object brandId_ = "";
     /**
      * <pre>
-     * 空＝還沒指定品牌；雲端用 recording_id 派生穩定鍵
+     * 手機已經知道的品牌（行事曆或設定帶來的）。空＝還沒指定：雲端把這個帳號的品牌清單交給模型，
+     * 由模型挑一個或說「這是新品牌」並給名字，草稿停在「系統猜的」等業務確認。
+     * 非空時必須是這個帳號已經存在的品牌：不存在（別人的、舊資料留下的）就當沒指定，
+     * 雲端不會因為客戶端說了某個 id 就建立品牌；草稿改用這場錄音的備用品牌（未命名）。
      * </pre>
      *
      * <code>string brand_id = 1 [json_name = "brandId"];</code>
@@ -871,7 +880,10 @@ private static final long serialVersionUID = 0L;
     }
     /**
      * <pre>
-     * 空＝還沒指定品牌；雲端用 recording_id 派生穩定鍵
+     * 手機已經知道的品牌（行事曆或設定帶來的）。空＝還沒指定：雲端把這個帳號的品牌清單交給模型，
+     * 由模型挑一個或說「這是新品牌」並給名字，草稿停在「系統猜的」等業務確認。
+     * 非空時必須是這個帳號已經存在的品牌：不存在（別人的、舊資料留下的）就當沒指定，
+     * 雲端不會因為客戶端說了某個 id 就建立品牌；草稿改用這場錄音的備用品牌（未命名）。
      * </pre>
      *
      * <code>string brand_id = 1 [json_name = "brandId"];</code>
@@ -892,7 +904,10 @@ private static final long serialVersionUID = 0L;
     }
     /**
      * <pre>
-     * 空＝還沒指定品牌；雲端用 recording_id 派生穩定鍵
+     * 手機已經知道的品牌（行事曆或設定帶來的）。空＝還沒指定：雲端把這個帳號的品牌清單交給模型，
+     * 由模型挑一個或說「這是新品牌」並給名字，草稿停在「系統猜的」等業務確認。
+     * 非空時必須是這個帳號已經存在的品牌：不存在（別人的、舊資料留下的）就當沒指定，
+     * 雲端不會因為客戶端說了某個 id 就建立品牌；草稿改用這場錄音的備用品牌（未命名）。
      * </pre>
      *
      * <code>string brand_id = 1 [json_name = "brandId"];</code>
@@ -909,7 +924,10 @@ private static final long serialVersionUID = 0L;
     }
     /**
      * <pre>
-     * 空＝還沒指定品牌；雲端用 recording_id 派生穩定鍵
+     * 手機已經知道的品牌（行事曆或設定帶來的）。空＝還沒指定：雲端把這個帳號的品牌清單交給模型，
+     * 由模型挑一個或說「這是新品牌」並給名字，草稿停在「系統猜的」等業務確認。
+     * 非空時必須是這個帳號已經存在的品牌：不存在（別人的、舊資料留下的）就當沒指定，
+     * 雲端不會因為客戶端說了某個 id 就建立品牌；草稿改用這場錄音的備用品牌（未命名）。
      * </pre>
      *
      * <code>string brand_id = 1 [json_name = "brandId"];</code>
@@ -923,7 +941,10 @@ private static final long serialVersionUID = 0L;
     }
     /**
      * <pre>
-     * 空＝還沒指定品牌；雲端用 recording_id 派生穩定鍵
+     * 手機已經知道的品牌（行事曆或設定帶來的）。空＝還沒指定：雲端把這個帳號的品牌清單交給模型，
+     * 由模型挑一個或說「這是新品牌」並給名字，草稿停在「系統猜的」等業務確認。
+     * 非空時必須是這個帳號已經存在的品牌：不存在（別人的、舊資料留下的）就當沒指定，
+     * 雲端不會因為客戶端說了某個 id 就建立品牌；草稿改用這場錄音的備用品牌（未命名）。
      * </pre>
      *
      * <code>string brand_id = 1 [json_name = "brandId"];</code>

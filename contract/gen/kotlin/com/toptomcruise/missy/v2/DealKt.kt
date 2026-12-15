@@ -182,6 +182,31 @@ public object DealKt {
 
     public val DealKt.Dsl.updatedAtOrNull: com.google.protobuf.Timestamp?
       get() = _builder.updatedAtOrNull
+
+    /**
+     * ```
+     * 案子所屬品牌的顯示名稱（讀品牌表，改名後下一次讀就是新名字）；沒有品牌資料時留空。
+     * ```
+     *
+     * `string brand_display_name = 8 [json_name = "brandDisplayName"];`
+     */
+    public var brandDisplayName: kotlin.String
+      @kotlin.jvm.JvmName("getBrandDisplayName")
+        get() = _builder.brandDisplayName
+      @kotlin.jvm.JvmName("setBrandDisplayName")
+        set(value) {
+        _builder.brandDisplayName = value
+      }
+    /**
+     * ```
+     * 案子所屬品牌的顯示名稱（讀品牌表，改名後下一次讀就是新名字）；沒有品牌資料時留空。
+     * ```
+     *
+     * `string brand_display_name = 8 [json_name = "brandDisplayName"];`
+     */
+    public fun clearBrandDisplayName() {
+      _builder.clearBrandDisplayName()
+    }
   }
 }
 @kotlin.jvm.JvmSynthetic
