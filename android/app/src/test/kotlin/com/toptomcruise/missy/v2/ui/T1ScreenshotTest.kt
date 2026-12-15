@@ -276,6 +276,32 @@ class T1ScreenshotTest {
         println("Pixel 7 polish screenshots: ${out.absolutePath}")
     }
 
+    /**
+     * 登入過期時的兩種首頁（票 #40）：有草稿、正在錄音。412dp 寬、字級 100% 與 130%。
+     * 只有首頁那兩個狀態變：最上面一句、錄音卡上的登入按鈕。
+     */
+    @Test
+    fun captureExpiredSessionHome() {
+        val ui = mutableStateOf(catalogUi(T1StateId.D1).let { it.copy(home = it.home.copy(expired = true)) })
+        compose.setContent {
+            val density = LocalDensity.current
+            CompositionLocalProvider(LocalDensity provides Density(density.density, scale.floatValue)) {
+                HomeScreen(ui.value, object : T1Actions {})
+            }
+        }
+        val out = File("build/reports/session-expiry").apply { mkdirs() }
+
+        listOf(1f, 1.3f).forEach { fontScale ->
+            scale.floatValue = fontScale
+            ui.value = catalogUi(T1StateId.D1).let { it.copy(home = it.home.copy(expired = true)) }
+            capture(out, "expired-home-${(fontScale * 100).toInt()}")
+
+            ui.value = catalogUi(T1StateId.B1).let { it.copy(home = it.home.copy(expired = true)) }
+            capture(out, "expired-recording-${(fontScale * 100).toInt()}")
+        }
+        println("Expired session screenshots: ${out.absolutePath}")
+    }
+
     private fun capture(out: File, name: String) {
         compose.waitForIdle()
         val view = compose.activity.window.decorView

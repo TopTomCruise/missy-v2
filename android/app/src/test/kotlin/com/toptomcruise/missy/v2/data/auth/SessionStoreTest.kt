@@ -4,8 +4,10 @@ import android.app.Application
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -60,5 +62,46 @@ class SessionStoreTest {
 
         assertNull(store.session())
         assertEquals("裝置 id 不跟著帳號清掉", device, store.deviceId())
+    }
+
+    @Test
+    fun 過期記號存下來重開App還在() {
+        store.save(SessionPair("token_jia", "ws_jia"))
+        store.markExpired()
+
+        assertEquals("重開後還是同一組登入", SessionPair("token_jia", "ws_jia"), SessionStore(prefs).session())
+        assertTrue("重開後看得到過期", SessionStore(prefs).expired())
+    }
+
+    @Test
+    fun 換了登入過期記號就清掉() {
+        store.save(SessionPair("token_jia", "ws_jia"))
+        store.markExpired()
+        // 延長（同一個帳號、新 token）也算換了登入：舊的記號不再成立。
+        store.save(SessionPair("token_jia_renewed", "ws_jia"))
+
+        assertFalse(store.expired())
+        assertFalse(SessionStore(prefs).expired())
+    }
+
+    @Test
+    fun 登出就沒有過期記號() {
+        store.save(SessionPair("token_jia", "ws_jia"))
+        store.markExpired()
+        store.clear()
+
+        assertFalse(store.expired())
+        assertFalse("登出後再登入不該還掛著上一個人的過期記號", SessionStore(prefs).apply {
+            save(SessionPair("token_yi", "ws_yi"))
+        }.expired())
+    }
+
+    @Test
+    fun 延長的登入一次寫成一對重開還完整() {
+        store.save(SessionPair("token_jia", "ws_jia"))
+        store.save(SessionPair("token_jia_renewed", "ws_jia"))
+
+        assertEquals(SessionPair("token_jia_renewed", "ws_jia"), SessionStore(prefs).session())
+        assertNull("舊的兩個 key 不再存在", prefs.getString("session_token", null))
     }
 }

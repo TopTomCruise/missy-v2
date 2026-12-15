@@ -36,6 +36,8 @@ data class HomeUi(
     val nowMs: Long,
     val online: Boolean,
     val signedIn: Boolean,
+    /** 雲端說過這個登入過期了：一樣算登入，資料照讀照改，只是送不出去。 */
+    val expired: Boolean = false,
 )
 
 /**

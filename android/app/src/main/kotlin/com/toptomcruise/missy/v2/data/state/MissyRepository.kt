@@ -642,6 +642,8 @@ class MissyRepository(
             online = online.value,
             // 這一組代表的帳號還登入著嗎；換成別的帳號後這個畫面就不會被讀到。
             signedIn = auth.state.value.signedIn && auth.state.value.workspaceId == workspaceId,
+            // 過期只是多一個記號：signedIn 不變，資料與背景工作都還在。
+            expired = auth.state.value.expired && auth.state.value.workspaceId == workspaceId,
         )
     }
 

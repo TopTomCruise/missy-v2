@@ -140,6 +140,8 @@ data class HomeView(
     val meetingBrandLabel: String? = null,
     val online: Boolean = true,
     val signedIn: Boolean = true,
+    /** 雲端說這個登入過期了：首頁多一句說明與登入按鈕，錄音入口照樣可以按。 */
+    val expired: Boolean = false,
     /** 首次首頁快照還沒到：錄音槽只顯示載入中，不提供開始。 */
     val loaded: Boolean = true,
     val recording: RecordingView? = null,

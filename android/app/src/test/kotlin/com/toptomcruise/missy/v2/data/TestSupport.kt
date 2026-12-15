@@ -21,6 +21,7 @@ import com.toptomcruise.missy.v2.data.db.Vault
 import com.toptomcruise.missy.v2.data.draft.LetterBody
 import com.toptomcruise.missy.v2.data.draft.MutationKind
 import com.toptomcruise.missy.v2.data.draft.PendingMutation
+import com.toptomcruise.missy.v2.data.net.ApiException
 import com.toptomcruise.missy.v2.data.net.ProtoJson
 import com.toptomcruise.missy.v2.data.net.CloudApi
 import com.toptomcruise.missy.v2.data.net.GoogleSession
@@ -61,6 +62,12 @@ class FakeCloudApi : CloudApi {
     var getDraftFailure: Boolean = false
     var getDraftCalls: Int = 0
     var googleSessionResult: GoogleSession = GoogleSession("token", "ws_test")
+
+    /** 雲端說這個登入過期了：所有帶登入的請求都回 401，什麼都不套用（票 #40）。 */
+    var expiredSession = false
+
+    /** 真的套用過的 clientMutationId：同一個 id 重放不會多一筆。 */
+    val appliedIds = mutableListOf<String>()
     var revision = 4L
     var conflictEveryThing = false
     var nextConflictField: String = "subject"
@@ -108,12 +115,16 @@ class FakeCloudApi : CloudApi {
         localDigest: String,
         rememberedTermsHeader: String,
     ): SegmentUploadResponse {
+        failIfExpired()
         val call = UploadCall(recordingId, index, audio, startMs, endMs, localDigest, rememberedTermsHeader)
         uploads += call
         return uploadResponse(call)
     }
 
-    override suspend fun transcription(recordingId: String): TranscriptionJob = TranscriptionJob.getDefaultInstance()
+    override suspend fun transcription(recordingId: String): TranscriptionJob {
+        failIfExpired()
+        return TranscriptionJob.getDefaultInstance()
+    }
 
     override suspend fun createDraft(
         recordingId: String,
@@ -125,11 +136,13 @@ class FakeCloudApi : CloudApi {
         segmentCount: Int,
         missingRanges: List<TimeRange>,
     ): Draft {
+        failIfExpired()
         draftCalls += DraftCall(recordingId, brandId, transcript, startedAtMs, timezone, durationMs, segmentCount, missingRanges)
         return draft ?: error("沒有設定草稿")
     }
 
     override suspend fun getDraft(draftId: String): Draft {
+        failIfExpired()
         getDraftCalls++
         getDraftGate?.await()
         if (getDraftFailure) error("getDraft failed")
@@ -137,6 +150,7 @@ class FakeCloudApi : CloudApi {
     }
 
     override suspend fun sendMutation(mutation: PendingMutation): Receipt {
+        failIfExpired()
         sentMutations += mutation
         receivedIds += mutation.clientMutationId
         receipts[mutation.clientMutationId]?.let { return it }
@@ -193,6 +207,9 @@ class FakeCloudApi : CloudApi {
             }.build()
         }
         receipts[mutation.clientMutationId] = receipt
+        if (receipt.status == com.toptomcruise.missy.v2.ReceiptStatus.RECEIPT_STATUS_APPLIED) {
+            appliedIds += mutation.clientMutationId
+        }
         calls.incrementAndGet()
         if (receipt.status == com.toptomcruise.missy.v2.ReceiptStatus.RECEIPT_STATUS_APPLIED) {
             applyToDraft(mutation)
@@ -303,11 +320,17 @@ class FakeCloudApi : CloudApi {
         draft = next.build()
     }
 
-    override suspend fun rewrite(letterId: String, field: String, paragraphIndex: Int, ask: RewriteAsk, askName: String): Suggestion =
-        Suggestion.newBuilder().apply {
+    override suspend fun rewrite(letterId: String, field: String, paragraphIndex: Int, ask: RewriteAsk, askName: String): Suggestion {
+        failIfExpired()
+        return Suggestion.newBuilder().apply {
             workspaceId = "ws_test"
             suggestionId = "sugg_test"
             this.letterId = letterId
             baseRevision = 1
         }.build()
+    }
+
+    private fun failIfExpired() {
+        if (expiredSession) throw ApiException(ApiException.CODE_UNAUTHORIZED, 401, "unauthorized")
+    }
 }

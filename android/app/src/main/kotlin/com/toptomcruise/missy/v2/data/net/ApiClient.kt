@@ -8,6 +8,8 @@ import com.toptomcruise.missy.v2.Suggestion
 import com.toptomcruise.missy.v2.TimeRange
 import com.toptomcruise.missy.v2.TranscriptSegment
 import com.toptomcruise.missy.v2.TranscriptionJob
+import com.toptomcruise.missy.v2.data.auth.SESSION_HEADER
+import com.toptomcruise.missy.v2.data.auth.SessionWatch
 import com.toptomcruise.missy.v2.data.draft.MutationKind
 import com.toptomcruise.missy.v2.data.draft.PendingMutation
 import kotlinx.coroutines.Dispatchers
@@ -68,6 +70,8 @@ class ApiClient(
     private val tokens: TokenProvider,
     private val deviceId: DeviceIdProvider,
     private val http: OkHttpClient = defaultHttp(),
+    /** 帶登入的請求回來時回報（延長或 401）；沒接就不管，例如登入用的那條連線。 */
+    private val sessions: SessionWatch? = null,
 ) : CloudApi {
     private val base = baseUrl.trimEnd('/')
     private val jsonMedia = "application/json; charset=utf-8".toMediaType()
@@ -190,13 +194,21 @@ class ApiClient(
         Request.Builder().url(base + path).header("accept", "application/json")
 
     private fun execute(builder: Request.Builder, client: OkHttpClient = http): String {
+        val request = builder.build()
+        // 這次帶出去的是哪一個登入：回來時才分得出「目前存的還是它嗎」。登入用的兩條路由沒有身分。
+        val sent = request.header("authorization")
+            ?.takeIf { it.startsWith(BEARER) }
+            ?.removePrefix(BEARER)
+            ?.takeIf { it.isNotEmpty() }
         val response = try {
-            client.newCall(builder.build()).execute()
+            client.newCall(request).execute()
         } catch (failure: IOException) {
             throw ApiException.network(failure)
         }
         response.use {
             val text = it.body?.string().orEmpty()
+            // 延長或過期都在這個邊界決定；斷網與登入失敗不會走到這裡。
+            sent?.let { token -> sessions?.observed(token, it.code, it.header(SESSION_HEADER)) }
             if (!it.isSuccessful) throw parseError(it.code, text)
             return text
         }
@@ -211,6 +223,8 @@ class ApiClient(
     }
 
     companion object {
+        private const val BEARER = "Bearer "
+
         /** 分段上傳可能等上游 STT；讀取逾時放寬，連線仍要快速失敗。 */
         fun defaultHttp(): OkHttpClient = OkHttpClient.Builder()
             .connectTimeout(10, TimeUnit.SECONDS)
