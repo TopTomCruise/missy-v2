@@ -129,11 +129,7 @@ class ProcessingCoordinator(
                 segmentCount = segments.size,
                 missingRanges = missingRanges(recordingId, segments),
             )
-            vault.saveDraft(
-                draft,
-                dealFields = api.getDraftDealFields(draft.draftId),
-                brandId = session.brand_id.takeIf { it.isNotBlank() },
-            )
+            vault.saveDraft(draft)
             vault.putProcessing(recordingId, PHASE_READY, draft.draftId)
             onDraftReady(draft)
             ProcessOutcome.Ready(draft)

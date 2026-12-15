@@ -111,7 +111,7 @@ fun DealAssignmentCard(deal: DraftDealView, draftId: String, actions: T1Actions)
                         verticalArrangement = Arrangement.spacedBy(MissySpacing.x8),
                     ) {
                         T1Text("這場是", MissyType.label, MissyColors.textSecondary)
-                        T1Text(deal.fullLabel, MissyType.titleCard, modifier = Modifier.testTag("deal-label"))
+                        T1Text(deal.shortName, MissyType.titleCard, modifier = Modifier.testTag("deal-label"))
                         FlowRow(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(MissySpacing.x8),
@@ -183,16 +183,11 @@ fun DealAssignmentCard(deal: DraftDealView, draftId: String, actions: T1Actions)
                     horizontalArrangement = Arrangement.spacedBy(MissySpacing.x8),
                 ) {
                     Chip("已歸到", MissyColors.doneTint, MissyColors.done)
-                    T1Text(deal.fullLabel, MissyType.titleRow, modifier = Modifier.weight(1f).testTag("deal-label"))
+                    T1Text(deal.shortName, MissyType.titleRow, modifier = Modifier.weight(1f).testTag("deal-label"))
                 }
                 if (deal.brandId.isNotBlank()) {
                     val total = (deal.choices.size + 1).coerceAtLeast(1)
-                    val brandLabel = deal.brandLabel
-                    val rowText = when {
-                        brandLabel.isNullOrBlank() -> "看這個品牌的${total}個案子"
-                        total == 2 -> "看${brandLabel}的兩個案子"
-                        else -> "看${brandLabel}的所有案子"
-                    }
+                    val rowText = if (total == 2) "看這兩個案子" else "看所有案子"
                     Row(
                         Modifier
                             .fillMaxWidth()
@@ -262,7 +257,7 @@ fun DealAssignmentCard(deal: DraftDealView, draftId: String, actions: T1Actions)
                         T1Text("?", MissyType.titleRow, MissyColors.textSecondary)
                     }
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(MissySpacing.x4)) {
-                        T1Text("第一次看到${deal.brandLabel ?: "這個品牌"}", MissyType.label, MissyColors.textSecondary)
+                        T1Text("第一次看到這個品牌", MissyType.label, MissyColors.textSecondary)
                         T1Text("這場是哪個案子？", MissyType.titleCard)
                     }
                 }
@@ -320,10 +315,16 @@ fun DealAssignmentCard(deal: DraftDealView, draftId: String, actions: T1Actions)
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(MissySpacing.x8),
                         ) {
-                            BrandMonogram(choice.brandLabel?.take(1) ?: choice.shortName.take(1), 28)
+                            BrandMonogram(choice.shortName.take(1), 28)
                             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                 RowText(choice.shortName)
-                                Meta(choice.brandLabel ?: "同品牌案子")
+                                Meta(
+                                    if (choice.factCount + choice.todoCount > 0) {
+                                        "另有 ${numberWithUnit(choice.factCount, "項事實")}與 ${numberWithUnit(choice.todoCount, "張待辦")}"
+                                    } else {
+                                        "同品牌案子"
+                                    },
+                                )
                             }
                             Icon(Icons.Rounded.KeyboardArrowRight, contentDescription = null, tint = MissyColors.iconMuted)
                         }
@@ -363,9 +364,9 @@ private fun DealPickPanel(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(MissySpacing.x8),
             ) {
-                BrandMonogram(choice.brandLabel?.take(1) ?: choice.shortName.take(1), 28)
+                BrandMonogram(choice.shortName.take(1), 28)
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    RowText(choice.fullLabel)
+                    RowText(choice.shortName)
                     Meta(
                         if (choice.factCount + choice.todoCount > 0) {
                             "另有 ${numberWithUnit(choice.factCount, "項事實")}與 ${numberWithUnit(choice.todoCount, "張待辦")}"
@@ -584,17 +585,11 @@ fun BrandScreen(ui: T1Ui, actions: T1Actions) {
                 if (page == null) {
                     Meta("正在讀取品牌…")
                 } else {
-                    Row(
-                        Modifier.fillMaxWidth().padding(top = MissySpacing.x4),
-                        verticalAlignment = Alignment.Top,
-                        horizontalArrangement = Arrangement.spacedBy(MissySpacing.x12),
-                    ) {
-                        BrandMonogram(page.monogram, 40)
-                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(MissySpacing.x4)) {
-                            T1Text(page.brandLabel ?: "品牌", MissyType.titleEntity, modifier = Modifier.testTag("brand-title"))
-                            Meta(numberWithUnit(page.deals.size, "個案子"))
-                        }
-                    }
+                    T1Text(
+                        numberWithUnit(page.deals.size, "個案子"),
+                        MissyType.titleRow,
+                        modifier = Modifier.padding(top = MissySpacing.x4).testTag("brand-count"),
+                    )
                     if (page.deals.isEmpty()) {
                         Meta("這個品牌底下還沒有案子。")
                     }

@@ -100,21 +100,30 @@ internal fun catalogUi(id: T1StateId): T1Ui {
         processing = processing,
         draft = if (id in setOf(T1StateId.S1, T1StateId.S2, T1StateId.S3)) {
             when (id) {
+                T1StateId.S1 -> draft?.copy(
+                    title = "門市導入訪談",
+                    brand = null,
+                    brandMonogram = "會",
+                    dateLabel = "12月10日（四）",
+                    deal = dealFixture(id),
+                )
                 T1StateId.S2 -> draft?.copy(
                     title = "官網改版討論",
+                    brand = null,
+                    brandMonogram = "會",
                     dateLabel = "12月18日（五）",
                     durationLabel = T1Format.duration(36 * 60_000L),
                     deal = dealFixture(id),
                 )
                 T1StateId.S3 -> draft?.copy(
                     title = "品牌合作討論",
-                    brand = "山霧設計",
-                    brandMonogram = "山",
+                    brand = null,
+                    brandMonogram = "會",
                     dateLabel = "12月15日（二）",
                     durationLabel = T1Format.duration(22 * 60_000L),
                     deal = dealFixture(id),
                 )
-                else -> draft?.copy(deal = dealFixture(id))
+                else -> draft
             }
         } else draft,
         brandPage = if (id == T1StateId.S4) brandFixture() else null,
@@ -405,11 +414,10 @@ private fun processingFixture(id: T1StateId): ProcessingView? = when (id) {
 private fun dealChoice(
     dealId: String,
     brandId: String,
-    brandLabel: String,
     shortName: String,
     facts: Int,
     todos: Int,
-) = DealChoiceView(dealId, brandId, shortName, brandLabel, facts, todos)
+) = DealChoiceView(dealId, brandId, shortName, facts, todos)
 
 private fun dealSummaryFixtures(): Pair<DealSummaryView, DealSummaryView> {
     val wudian = DealSummaryView(
@@ -435,18 +443,17 @@ private fun dealSummaryFixtures(): Pair<DealSummaryView, DealSummaryView> {
 
 private fun dealFixture(id: T1StateId): DraftDealView? {
     val (wudian, web) = dealSummaryFixtures()
-    val wudianChoice = dealChoice("deal_wudian", "brand_qinghe", "晴禾選品", "五店擴點", 2, 2)
-    val webChoice = dealChoice("deal_web", "brand_qinghe", "晴禾選品", "品牌官網改版", 2, 2)
+    val wudianChoice = dealChoice("deal_wudian", "brand_qinghe", "五店擴點", 2, 2)
+    val webChoice = dealChoice("deal_web", "brand_qinghe", "品牌官網改版", 2, 2)
     val all = listOf(
         wudianChoice,
         webChoice,
-        dealChoice("deal_anniv", "brand_qinghe_life", "晴禾生活", "週年活動", 1, 1),
-        dealChoice("deal_review", "brand_hongyu", "泓宇科技", "第四季回顧", 1, 1),
+        dealChoice("deal_anniv", "brand_qinghe_life", "週年活動", 1, 1),
+        dealChoice("deal_review", "brand_hongyu", "第四季回顧", 1, 1),
     )
     return when (id) {
         T1StateId.S1 -> DraftDealView(
             brandId = "brand_qinghe",
-            brandLabel = "晴禾選品",
             dealId = "deal_wudian",
             shortName = "五店擴點",
             status = DealAssignmentStateUi.SUGGESTED,
@@ -456,7 +463,6 @@ private fun dealFixture(id: T1StateId): DraftDealView? {
         )
         T1StateId.S2 -> DraftDealView(
             brandId = "brand_qinghe",
-            brandLabel = "晴禾選品",
             dealId = "deal_web",
             shortName = "品牌官網改版",
             status = DealAssignmentStateUi.CONFIRMED,
@@ -467,7 +473,6 @@ private fun dealFixture(id: T1StateId): DraftDealView? {
         )
         T1StateId.S3 -> DraftDealView(
             brandId = "brand_shanwu",
-            brandLabel = "山霧設計",
             dealId = "",
             shortName = "",
             status = DealAssignmentStateUi.UNASSIGNED,
@@ -483,8 +488,6 @@ private fun brandFixture(): BrandPageView {
     val (wudian, web) = dealSummaryFixtures()
     return BrandPageView(
         brandId = "brand_qinghe",
-        brandLabel = "晴禾選品",
-        monogram = "晴",
         deals = listOf(wudian, web),
     )
 }

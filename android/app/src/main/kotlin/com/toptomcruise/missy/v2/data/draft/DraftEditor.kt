@@ -887,12 +887,8 @@ class DraftEditor(
         // 先記下「這一刻之後的卡要以雲端為準」：GET 途中被殺或斷網，下次仍會重補。
         markRefreshNeeded(draftId)
         val server = api.getDraft(draftId)
-        val dealFields = api.getDraftDealFields(draftId)
         // 記號跟新內容在同一個交易清；GET 前先留，途中被殺或斷網才會再補。
-        vault.saveDraftPrepared {
-            val base = mergeFromServer(draftId, server)
-            base.copy(dealFields = dealFields)
-        }
+        vault.saveDraftPrepared { mergeFromServer(draftId, server) }
     }
 
     /**

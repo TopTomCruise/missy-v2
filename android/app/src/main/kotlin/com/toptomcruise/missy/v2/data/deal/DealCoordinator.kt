@@ -1,5 +1,12 @@
 package com.toptomcruise.missy.v2.data.deal
 
+import com.toptomcruise.missy.v2.AssignDraft
+import com.toptomcruise.missy.v2.Deal
+import com.toptomcruise.missy.v2.DealMutationResult
+import com.toptomcruise.missy.v2.Draft
+import com.toptomcruise.missy.v2.DraftAssignmentStatus
+import com.toptomcruise.missy.v2.DraftAssignmentTarget
+import com.toptomcruise.missy.v2.MutationRef
 import com.toptomcruise.missy.v2.data.db.Vault
 import com.toptomcruise.missy.v2.data.domain.HomeDraftRules
 import com.toptomcruise.missy.v2.data.draft.ClientIds
@@ -7,15 +14,18 @@ import com.toptomcruise.missy.v2.data.draft.MutationKind
 import com.toptomcruise.missy.v2.data.draft.MutationStatus
 import com.toptomcruise.missy.v2.data.draft.PendingMutation
 import com.toptomcruise.missy.v2.data.draft.UndoWindow
+import com.toptomcruise.missy.v2.data.draft.timestampFromEpochMillis
 import com.toptomcruise.missy.v2.data.net.ApiException
 import com.toptomcruise.missy.v2.data.net.CloudApi
+import com.toptomcruise.missy.v2.data.net.ProtoJson
 import com.toptomcruise.missy.v2.data.time.Clock
 import kotlinx.coroutines.CancellationException
 import java.time.ZoneId
 import java.util.UUID
 
 /**
- * 歸案與案子快取的唯一資料入口。
+ * 歸案與案子快取的唯一資料入口。契約型別全部用 contract/gen/kotlin 的生成碼
+ * （Deal／DealList／DealSnapshot／AssignDraft／DealMutationResult／Draft）。
  *
  * 確認、改選、開新案與復原都走同一個 AssignDraft 佇列列（MutationKind.DRAFT_ASSIGN）：
  * 先在同一個本機交易寫歸屬、草稿版號與佇列，立刻可看；送出、重試、離線與冪等沿用 MutationSender。
@@ -46,33 +56,41 @@ class DealCoordinator(
     fun latestBrandId(): String? {
         val latestDraft = vault.latestDraft()?.draft_id
         if (latestDraft != null) {
-            vault.draftDeal(latestDraft)?.brand_id?.takeIf { it.isNotBlank() }?.let { return it }
+            vault.brandIdOfDraft(latestDraft).takeIf { it.isNotBlank() }?.let { return it }
         }
-        return vault.allDealRows().firstOrNull()?.brand_id?.takeIf { it.isNotBlank() }
+        return vault.allDeals().firstOrNull()?.brandId?.takeIf { it.isNotBlank() }
     }
+
+    private fun currentDraft(draftId: String): Draft? = runCatching { vault.draft(draftId) }.getOrNull()
+
+    private fun parseAssign(json: String): AssignDraft? = runCatching {
+        AssignDraft.newBuilder().also { ProtoJson.parseInto(json, it) }.build()
+    }.getOrNull()
 
     // ---------------------------------------------------------------- 寫入：確認／改選／開新案
 
     fun confirm(draftId: String): String? {
-        val current = vault.draftDeal(draftId) ?: return null
-        if (current.assignment_status != DealAssignmentStatus.SUGGESTED.name) return null
-        if (current.deal_id.isBlank()) return null
-        return assignExisting(draftId, current.deal_id)
+        val draft = currentDraft(draftId) ?: return null
+        if (draft.assignmentStatus != DraftAssignmentStatus.DRAFT_ASSIGNMENT_STATUS_SUGGESTED) return null
+        if (draft.dealId.isBlank()) return null
+        return assignExisting(draftId, draft.dealId)
     }
 
     fun assignExisting(draftId: String, dealId: String): String? {
         if (dealId.isBlank()) return null
-        val deal = vault.dealRow(dealId) ?: return null
-        val current = vault.draftDeal(draftId)
-        val brandId = current?.brand_id?.takeIf { it.isNotBlank() } ?: vault.brandIdOfDraft(draftId)
-        if (brandId.isNotEmpty() && deal.brand_id.isNotBlank() && deal.brand_id != brandId) return null
+        val deal = vault.deal(dealId) ?: return null
+        val brandId = vault.brandIdOfDraft(draftId)
+        if (brandId.isNotEmpty() && deal.brandId.isNotBlank() && deal.brandId != brandId) return null
         val id = enqueue(
             draftId = draftId,
-            body = AssignDraftBody(AssignDraftBody.TARGET_EXISTING, dealId = dealId),
-            targetDealId = deal.deal_id,
-            targetShortName = deal.short_name,
-            targetBrandId = deal.brand_id.ifBlank { brandId },
-            resultStatus = DealAssignmentStatus.CONFIRMED,
+            target = DraftAssignmentTarget.DRAFT_ASSIGNMENT_TARGET_EXISTING_DEAL,
+            bodyDealId = deal.dealId,
+            bodyBrandId = "",
+            bodyShortName = "",
+            targetDealId = deal.dealId,
+            targetShortName = deal.shortName,
+            targetBrandId = deal.brandId.ifBlank { brandId },
+            resultStatus = DraftAssignmentStatus.DRAFT_ASSIGNMENT_STATUS_CONFIRMED,
             savePendingDeal = false,
         )
         if (id != null) scheduleFlush(0)
@@ -84,19 +102,20 @@ class DealCoordinator(
         if (shortName.isEmpty()) return null
         if (shortName.codePointCount(0, shortName.length) > MAX_SHORT_NAME_CHARS) return null
         if (shortName.any { it.code < 0x20 || it.code == 0x7f }) return null
-        val draft = vault.draftRow(draftId) ?: return null
-        val current = vault.draftDeal(draftId)
-        val brandId = current?.brand_id?.takeIf { it.isNotBlank() } ?: vault.brandIdOfDraft(draftId)
+        val draft = currentDraft(draftId) ?: return null
+        val brandId = vault.brandIdOfDraft(draftId)
         val localId = "local_" + UUID.randomUUID().toString().replace("-", "")
         val id = enqueue(
             draftId = draftId,
-            body = AssignDraftBody(AssignDraftBody.TARGET_NEW, brandId = brandId, shortName = shortName),
+            target = DraftAssignmentTarget.DRAFT_ASSIGNMENT_TARGET_NEW_DEAL,
+            bodyDealId = "",
+            bodyBrandId = brandId,
+            bodyShortName = shortName,
             targetDealId = localId,
             targetShortName = shortName,
             targetBrandId = brandId,
-            resultStatus = DealAssignmentStatus.CONFIRMED,
+            resultStatus = DraftAssignmentStatus.DRAFT_ASSIGNMENT_STATUS_CONFIRMED,
             savePendingDeal = true,
-            workspaceIdFallback = draft.workspace_id,
         )
         if (id != null) scheduleFlush(0)
         return id
@@ -104,38 +123,41 @@ class DealCoordinator(
 
     private fun enqueue(
         draftId: String,
-        body: AssignDraftBody,
+        target: DraftAssignmentTarget,
+        bodyDealId: String,
+        bodyBrandId: String,
+        bodyShortName: String,
         targetDealId: String,
         targetShortName: String,
         targetBrandId: String,
-        resultStatus: DealAssignmentStatus,
+        resultStatus: DraftAssignmentStatus,
         savePendingDeal: Boolean,
-        workspaceIdFallback: String = "",
     ): String? {
         return vault.transactionResult {
-            val draft = vault.draftRow(draftId) ?: return@transactionResult null
-            val current = vault.draftDeal(draftId)
-            val workspaceId = current?.workspace_id?.takeIf { it.isNotBlank() }
-                ?: draft.workspace_id.ifBlank { workspaceIdFallback }
-            val brandId = current?.brand_id?.takeIf { it.isNotBlank() } ?: vault.brandIdOfDraft(draftId)
-            val statusBefore = statusOf(current?.assignment_status)
-            val dealIdBefore = current?.deal_id.orEmpty()
+            val draftRow = vault.draftRow(draftId) ?: return@transactionResult null
+            val draft = currentDraft(draftId) ?: return@transactionResult null
+            val isNew = target == DraftAssignmentTarget.DRAFT_ASSIGNMENT_TARGET_NEW_DEAL
+            val brandId = vault.brandIdOfDraft(draftId)
             val pendingRows = vault.mutationsForSyncEntity(draftId).filter {
                 it.kind == MutationKind.DRAFT_ASSIGN && it.status == MutationStatus.PENDING
             }
             // 連點防護：同一目標已經在佇列等待，或已經就是目前這一案，就不再排第二筆。
-            val lastBody = pendingRows.lastOrNull()?.let { AssignDraftBody.parse(it.bodyJson) }
+            val lastBody = pendingRows.lastOrNull()?.let { parseAssign(it.bodyJson) }
             val samePending = lastBody != null && when {
-                body.isExisting -> lastBody.isExisting && lastBody.dealId == body.dealId
-                else -> lastBody.isNew && lastBody.brandId == body.brandId && lastBody.shortName == body.shortName
+                isNew -> lastBody.target == DraftAssignmentTarget.DRAFT_ASSIGNMENT_TARGET_NEW_DEAL &&
+                    lastBody.brandId == bodyBrandId && lastBody.shortName == bodyShortName
+                else -> lastBody.target == DraftAssignmentTarget.DRAFT_ASSIGNMENT_TARGET_EXISTING_DEAL &&
+                    lastBody.dealId == bodyDealId
             }
             if (samePending) return@transactionResult null
             if (pendingRows.isEmpty()) {
-                if (body.isExisting && statusBefore == DealAssignmentStatus.CONFIRMED && dealIdBefore == targetDealId) {
+                if (!isNew && draft.assignmentStatus == DraftAssignmentStatus.DRAFT_ASSIGNMENT_STATUS_CONFIRMED &&
+                    draft.dealId == targetDealId
+                ) {
                     return@transactionResult null
                 }
-                if (body.isNew && statusBefore == DealAssignmentStatus.CONFIRMED &&
-                    current?.deal_short_name == targetShortName && targetShortName.isNotBlank()
+                if (isNew && draft.assignmentStatus == DraftAssignmentStatus.DRAFT_ASSIGNMENT_STATUS_CONFIRMED &&
+                    draft.dealShortName == targetShortName && targetShortName.isNotBlank()
                 ) {
                     return@transactionResult null
                 }
@@ -143,24 +165,37 @@ class DealCoordinator(
             val now = clock.nowMs()
             val clientId = ids.nextClientMutationId()
             val before = AssignmentState(
-                dealId = dealIdBefore,
+                dealId = draft.dealId,
                 brandId = brandId,
-                shortName = current?.deal_short_name.orEmpty(),
-                status = statusBefore,
+                shortName = draft.dealShortName,
+                status = draft.assignmentStatus,
                 revision = draft.revision,
             )
             if (savePendingDeal) {
-                vault.saveDealRow(
-                    dealId = targetDealId,
-                    workspaceId = workspaceId,
-                    brandId = targetBrandId.ifBlank { brandId },
-                    shortName = targetShortName,
-                    revision = 0,
-                    createdAtMs = now,
-                    updatedAtMs = now,
-                    pending = true,
-                )
+                val pendingDeal = Deal.newBuilder()
+                    .setWorkspaceId(draft.workspaceId)
+                    .setDealId(targetDealId)
+                    .setBrandId(targetBrandId.ifBlank { brandId })
+                    .setShortName(targetShortName)
+                    .setRevision(0)
+                    .setCreatedAt(timestampFromEpochMillis(now))
+                    .setUpdatedAt(timestampFromEpochMillis(now))
+                    .build()
+                vault.saveDeal(pendingDeal, pending = true)
             }
+            val ref = MutationRef.newBuilder()
+                .setWorkspaceId(draft.workspaceId.ifBlank { draftRow.workspace_id })
+                .setClientMutationId(clientId)
+                .setEntityId(draftId)
+                .setBaseRevision(before.revision)
+                .build()
+            val assignment = AssignDraft.newBuilder()
+                .setMutation(ref)
+                .setTarget(target)
+                .setDealId(bodyDealId)
+                .setBrandId(bodyBrandId)
+                .setShortName(bodyShortName)
+                .build()
             vault.insertMutation(
                 PendingMutation(
                     clientMutationId = clientId,
@@ -168,7 +203,7 @@ class DealCoordinator(
                     kind = MutationKind.DRAFT_ASSIGN,
                     field = "deal_id",
                     baseRevision = before.revision,
-                    bodyJson = AssignDraftBody.write(workspaceId, clientId, draftId, before.revision, body),
+                    bodyJson = ProtoJson.write(assignment),
                     notBefore = now,
                     status = MutationStatus.PENDING,
                     attempts = 0,
@@ -177,22 +212,14 @@ class DealCoordinator(
                     createdAt = now,
                 ),
             )
-            val source = current?.assignment_source?.let { raw ->
-                runCatching { DealAssignmentSource.valueOf(raw) }.getOrDefault(DealAssignmentSource.UNSPECIFIED)
-            } ?: DealAssignmentSource.UNSPECIFIED
-            vault.saveDraftDealFields(
+            vault.updateDraftDeal(
                 draftId = draftId,
-                workspaceId = workspaceId,
-                brandId = brandId,
-                fields = DraftDealFields(
-                    dealId = targetDealId,
-                    assignmentStatus = resultStatus,
-                    assignmentSource = source,
-                    suggestedDealShortName = current?.suggested_short_name.orEmpty(),
-                    dealShortName = targetShortName,
-                ),
+                dealId = targetDealId,
+                dealShortName = targetShortName,
+                assignmentStatus = resultStatus,
+                assignmentSource = draft.assignmentSource,
+                revision = draft.revision + 1,
             )
-            vault.updateDraftRevision(draftId, draft.revision + 1)
             vault.setSetting("deal_after_status:$clientId", resultStatus.name)
             val event = DealLastEvent(
                 clientMutationId = clientId,
@@ -220,18 +247,21 @@ class DealCoordinator(
         if (event.fromDealId.isBlank()) return false
         val draftId = event.draftId.ifBlank { row?.entityId.orEmpty() }
         if (draftId.isBlank()) return false
-        val target = vault.dealRow(event.fromDealId) ?: return false
-        val current = vault.draftDeal(draftId) ?: return false
+        val target = vault.deal(event.fromDealId) ?: return false
+        val draft = currentDraft(draftId) ?: return false
         val pending = vault.mutationsForSyncEntity(draftId).filter {
             it.kind == MutationKind.DRAFT_ASSIGN && it.status == MutationStatus.PENDING
         }
-        if (current.deal_id == event.fromDealId && pending.isEmpty() && row == null) return false
+        if (draft.dealId == event.fromDealId && pending.isEmpty() && row == null) return false
         val id = enqueue(
             draftId = draftId,
-            body = AssignDraftBody(AssignDraftBody.TARGET_EXISTING, dealId = event.fromDealId),
+            target = DraftAssignmentTarget.DRAFT_ASSIGNMENT_TARGET_EXISTING_DEAL,
+            bodyDealId = event.fromDealId,
+            bodyBrandId = "",
+            bodyShortName = "",
             targetDealId = event.fromDealId,
-            targetShortName = event.fromShortName.ifBlank { target.short_name },
-            targetBrandId = target.brand_id,
+            targetShortName = event.fromShortName.ifBlank { target.shortName },
+            targetBrandId = target.brandId,
             resultStatus = event.fromStatus,
             savePendingDeal = false,
         )
@@ -246,63 +276,56 @@ class DealCoordinator(
     // ---------------------------------------------------------------- 回執與衝突
 
     /** 送出成功：刪列、更新案子快取與草稿版號；後面的歸案列 preimage 一起前進。 */
-    fun applyReceipt(mutation: PendingMutation, result: DealMutationResultWire) {
+    fun applyReceipt(mutation: PendingMutation, result: DealMutationResult) {
         val draftId = mutation.entityId
         vault.transaction {
             val receipt = result.receipt
-            val body = AssignDraftBody.parse(mutation.bodyJson)
+            val body = parseAssign(mutation.bodyJson)
             val remaining = vault.mutationsForSyncEntity(draftId).filter {
                 it.clientMutationId != mutation.clientMutationId &&
                     it.kind == MutationKind.DRAFT_ASSIGN && it.status == MutationStatus.PENDING
             }
-            val current = vault.draftDeal(draftId)
-            val workspaceId = current?.workspace_id?.takeIf { it.isNotBlank() }
-                ?: vault.draftRow(draftId)?.workspace_id.orEmpty()
+            val draft = currentDraft(draftId)
             val desired = vault.setting("deal_after_status:${mutation.clientMutationId}")
-                ?.let { raw -> runCatching { DealAssignmentStatus.valueOf(raw) }.getOrNull() }
-                ?: DealAssignmentStatus.CONFIRMED
+                ?.let { raw -> runCatching { DraftAssignmentStatus.valueOf(raw) }.getOrNull() }
+                ?: DraftAssignmentStatus.DRAFT_ASSIGNMENT_STATUS_CONFIRMED
             vault.clearSetting("deal_after_status:${mutation.clientMutationId}")
-            val returned = result.deal
+            val returned = if (result.hasDeal()) result.deal else null
             if (returned != null) {
-                vault.saveDealRow(
-                    dealId = returned.dealId,
-                    workspaceId = returned.workspaceId.ifBlank { workspaceId },
-                    brandId = returned.brandId.ifBlank { current?.brand_id.orEmpty() },
-                    shortName = returned.shortName,
-                    revision = returned.revision,
-                    createdAtMs = returned.createdAtMs,
-                    updatedAtMs = returned.updatedAtMs,
-                    pending = false,
-                )
-                if (body?.isNew == true) {
+                val saved = if (returned.workspaceId.isBlank()) {
+                    returned.toBuilder().setWorkspaceId(draft?.workspaceId.orEmpty()).build()
+                } else {
+                    returned
+                }
+                vault.saveDeal(saved, pending = false)
+                if (body?.target == DraftAssignmentTarget.DRAFT_ASSIGNMENT_TARGET_NEW_DEAL) {
+                    val returnedBrand = returned.brandId.ifBlank { draft?.let { vault.brandIdOfDraft(draftId) }.orEmpty() }
                     // 新案回執換掉本機暫存案：同品牌同短名稱的等待中暫存列不再留著。
-                    for (row in vault.dealsForBrand(returned.brandId.ifBlank { current?.brand_id.orEmpty() })) {
-                        if (row.pending == 1L && row.deal_id != returned.dealId && row.short_name == returned.shortName) {
-                            vault.deleteDealRow(row.deal_id)
+                    for (pendingId in vault.pendingDealIds()) {
+                        val pendingDeal = vault.deal(pendingId) ?: continue
+                        if (pendingId != returned.dealId && pendingDeal.brandId == returnedBrand &&
+                            pendingDeal.shortName == returned.shortName
+                        ) {
+                            vault.deleteDeal(pendingId)
                         }
                     }
-                    if (current != null && current.deal_id.startsWith("local_") && current.deal_id != returned.dealId) {
-                        vault.deleteDealRow(current.deal_id)
+                    if (draft != null && draft.dealId.startsWith("local_") && draft.dealId != returned.dealId) {
+                        vault.deleteDeal(draft.dealId)
                     }
                 }
             }
-            val targetDealId = returned?.dealId ?: current?.deal_id.orEmpty()
-            val targetShort = returned?.shortName ?: current?.deal_short_name.orEmpty()
-            val brandId = returned?.brandId?.takeIf { it.isNotBlank() } ?: current?.brand_id.orEmpty()
-            if (remaining.isEmpty() && current != null) {
-                val source = runCatching { DealAssignmentSource.valueOf(current.assignment_source) }
-                    .getOrDefault(DealAssignmentSource.UNSPECIFIED)
-                vault.saveDraftDealFields(
+            val targetDealId = returned?.dealId ?: draft?.dealId.orEmpty()
+            val targetShort = returned?.shortName ?: draft?.dealShortName.orEmpty()
+            val brandId = returned?.brandId?.takeIf { it.isNotBlank() }
+                ?: draft?.let { vault.brandIdOfDraft(draftId) }.orEmpty()
+            if (remaining.isEmpty() && draft != null) {
+                vault.updateDraftDeal(
                     draftId = draftId,
-                    workspaceId = workspaceId,
-                    brandId = brandId,
-                    fields = DraftDealFields(
-                        dealId = targetDealId,
-                        assignmentStatus = desired,
-                        assignmentSource = source,
-                        suggestedDealShortName = current.suggested_short_name,
-                        dealShortName = targetShort,
-                    ),
+                    dealId = targetDealId,
+                    dealShortName = targetShort,
+                    assignmentStatus = desired,
+                    assignmentSource = draft.assignmentSource,
+                    revision = receipt.revision,
                 )
                 // 最近一次改選的目標若是本地暫存案，換成伺服器回的新案 id。
                 DealLastEvent.parse(vault.setting("deal_last:$draftId"))?.let { event ->
@@ -315,14 +338,15 @@ class DealCoordinator(
                         vault.setSetting("deal_undo:${mutation.clientMutationId}", event.copy(toDealId = targetDealId).toJson())
                     }
                 }
+            } else {
+                vault.updateDraftRevision(draftId, receipt.revision + remaining.size)
             }
             vault.deleteMutation(mutation.clientMutationId)
-            vault.updateDraftRevision(draftId, receipt.revision + remaining.size)
             val serverState = AssignmentState(
                 dealId = targetDealId,
                 brandId = brandId,
                 shortName = targetShort,
-                status = DealAssignmentStatus.CONFIRMED,
+                status = DraftAssignmentStatus.DRAFT_ASSIGNMENT_STATUS_CONFIRMED,
                 revision = receipt.revision,
             ).toJson()
             for (row in remaining) vault.updateMutationPreImage(row.clientMutationId, serverState)
@@ -333,49 +357,43 @@ class DealCoordinator(
      * 雲端回衝突（另一台先改了）：以雲端為準。補拉最新草稿與歸屬，覆蓋本機，刪掉這個草稿
      * 所有等待中的歸案列，並告訴業務；補拉失敗才留在被拒狀態等下一次。
      */
-    suspend fun onConflict(mutation: PendingMutation, result: DealMutationResultWire) {
+    suspend fun onConflict(mutation: PendingMutation, result: DealMutationResult) {
         val draftId = mutation.entityId
-        val draft: com.toptomcruise.missy.v2.Draft
-        val fields: DraftDealFields?
+        val serverDraft: Draft
         try {
-            draft = api.getDraft(draftId)
-            fields = api.getDraftDealFields(draftId)
+            serverDraft = api.getDraft(draftId)
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (_: Exception) {
             return
         }
-        val label: String
         vault.transaction {
-            val current = vault.draftDeal(draftId)
-            val workspaceId = current?.workspace_id?.takeIf { it.isNotBlank() }
-                ?: vault.draftRow(draftId)?.workspace_id ?: draft.workspaceId
-            val brandId = current?.brand_id?.takeIf { it.isNotBlank() } ?: vault.brandIdOfDraft(draftId)
+            val current = currentDraft(draftId)
+            val workspaceId = current?.workspaceId?.takeIf { it.isNotBlank() }
+                ?: vault.draftRow(draftId)?.workspace_id ?: serverDraft.workspaceId
             for (row in vault.mutationsForSyncEntity(draftId)) {
                 if (row.kind == MutationKind.DRAFT_ASSIGN) {
                     vault.clearSetting("deal_after_status:${row.clientMutationId}")
                     vault.deleteMutation(row.clientMutationId)
                 }
             }
-            if (fields != null) {
-                vault.saveDraftDealFields(draftId, workspaceId, brandId, fields)
+            vault.updateDraftDeal(
+                draftId = draftId,
+                dealId = serverDraft.dealId,
+                dealShortName = serverDraft.dealShortName,
+                assignmentStatus = serverDraft.assignmentStatus,
+                assignmentSource = serverDraft.assignmentSource,
+                revision = serverDraft.revision,
+                suggestedShortName = serverDraft.suggestedDealShortName,
+            )
+            if (result.hasDeal()) {
+                val deal = result.deal
+                val saved = if (deal.workspaceId.isBlank()) deal.toBuilder().setWorkspaceId(workspaceId).build() else deal
+                vault.saveDeal(saved, pending = false)
             }
-            result.deal?.let { deal ->
-                vault.saveDealRow(
-                    dealId = deal.dealId,
-                    workspaceId = deal.workspaceId.ifBlank { workspaceId },
-                    brandId = deal.brandId.ifBlank { brandId },
-                    shortName = deal.shortName,
-                    revision = deal.revision,
-                    createdAtMs = deal.createdAtMs,
-                    updatedAtMs = deal.updatedAtMs,
-                    pending = false,
-                )
-            }
-            vault.updateDraftRevision(draftId, draft.revision)
             vault.clearSetting("deal_last:$draftId")
         }
-        label = (fields?.dealShortName ?: result.deal?.shortName.orEmpty()).takeIf { it.isNotBlank() } ?: ""
+        val label = serverDraft.dealShortName
         onNotice(
             if (label.isBlank()) {
                 "這份草稿已在別台改過，已用雲端的最新內容"
@@ -390,19 +408,16 @@ class DealCoordinator(
     suspend fun refreshDeals(brandId: String): Boolean {
         if (brandId.isBlank()) return false
         return try {
-            val deals = api.listDeals(brandId)
+            val list = api.listDeals(brandId)
             vault.transaction {
-                for (deal in deals) {
-                    vault.saveDealRow(
-                        dealId = deal.dealId,
-                        workspaceId = deal.workspaceId.ifBlank { vault.draftDealOfBrand(brandId) },
-                        brandId = deal.brandId.ifBlank { brandId },
-                        shortName = deal.shortName,
-                        revision = deal.revision,
-                        createdAtMs = deal.createdAtMs,
-                        updatedAtMs = deal.updatedAtMs,
-                        pending = false,
-                    )
+                val fallbackWorkspace = vault.allDrafts().firstOrNull()?.workspace_id.orEmpty()
+                for (deal in list.dealsList) {
+                    val saved = if (deal.workspaceId.isBlank()) {
+                        deal.toBuilder().setWorkspaceId(fallbackWorkspace).build()
+                    } else {
+                        deal
+                    }
+                    vault.saveDeal(saved, pending = false)
                 }
             }
             true
@@ -417,15 +432,12 @@ class DealCoordinator(
 
     suspend fun refreshBrand(brandId: String): Boolean {
         if (!refreshDeals(brandId)) return false
+        val pending = vault.pendingDealIds()
         for (deal in vault.dealsForBrand(brandId)) {
-            if (deal.pending == 1L) continue
+            if (deal.dealId in pending) continue
             try {
-                val snapshot = api.dealSnapshot(deal.deal_id)
-                vault.saveDealSnapshot(
-                    dealId = deal.deal_id,
-                    workspaceId = snapshot.workspaceId.ifBlank { deal.workspace_id },
-                    payloadJson = snapshot.toJson().toString(),
-                )
+                val snapshot = api.dealSnapshot(deal.dealId)
+                vault.saveDealSnapshot(snapshot)
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Exception) {
@@ -434,13 +446,6 @@ class DealCoordinator(
         }
         return true
     }
-
-    private fun Vault.draftDealOfBrand(brandId: String): String =
-        allDraftDeals().firstOrNull { it.brand_id == brandId }?.workspace_id.orEmpty()
-
-    private fun statusOf(raw: String?): DealAssignmentStatus =
-        raw?.let { value -> runCatching { DealAssignmentStatus.valueOf(value) }.getOrNull() }
-            ?: DealAssignmentStatus.UNSPECIFIED
 
     private fun snoozeKey(draftId: String) = "deal_snooze:$draftId"
 

@@ -178,19 +178,14 @@ object Mutations {
                 val body = SuggestionDecision.newBuilder().also { ProtoJson.parseInto(row.bodyJson, it) }.build()
                 ProtoJson.write(body.toBuilder().setMutation(body.mutation.filled()).build())
             }
-            MutationKind.DRAFT_ASSIGN -> com.toptomcruise.missy.v2.data.deal.AssignDraftBody.withRef(
-                row.bodyJson,
-                row.workspaceId(),
-                row.clientMutationId,
-                row.entityId,
-                baseRevision,
-            )
+            MutationKind.DRAFT_ASSIGN -> {
+                val body = com.toptomcruise.missy.v2.AssignDraft.newBuilder()
+                    .also { ProtoJson.parseInto(row.bodyJson, it) }
+                    .build()
+                ProtoJson.write(body.toBuilder().setMutation(body.mutation.filled()).build())
+            }
         }
     }
-
-    private fun PendingMutation.workspaceId(): String = runCatching {
-        org.json.JSONObject(bodyJson).optJSONObject("mutation")?.optString("workspaceId").orEmpty()
-    }.getOrDefault("")
 }
 
 /** 契約的 int64 一律毫秒；proto 的 Timestamp 要換算，避免秒／毫秒混用。 */

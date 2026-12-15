@@ -17,22 +17,24 @@ import androidx.compose.ui.test.swipeLeft
 import androidx.compose.ui.test.swipeRight
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.toptomcruise.missy.v2.Deal
+import com.toptomcruise.missy.v2.Draft
+import com.toptomcruise.missy.v2.DraftAssignmentStatus
 import com.toptomcruise.missy.v2.data.FakeCloudApi
 import com.toptomcruise.missy.v2.data.FixedClock
 import com.toptomcruise.missy.v2.data.account.TestDatabaseDirs
 import com.toptomcruise.missy.v2.data.auth.AuthRepository
 import com.toptomcruise.missy.v2.data.auth.SessionAccess
 import com.toptomcruise.missy.v2.data.auth.SessionPair
+import com.toptomcruise.missy.v2.data.db.Recording_session
 import com.toptomcruise.missy.v2.data.db.Vault
-import com.toptomcruise.missy.v2.data.deal.DealAssignmentStatus
 import com.toptomcruise.missy.v2.data.deal.DealCoordinator
-import com.toptomcruise.missy.v2.data.deal.DealWire
-import com.toptomcruise.missy.v2.data.deal.DraftDealFields
 import com.toptomcruise.missy.v2.data.draft.ClientIds
 import com.toptomcruise.missy.v2.data.draft.DraftEditor
 import com.toptomcruise.missy.v2.data.draft.MutationKind
 import com.toptomcruise.missy.v2.data.draft.MutationSender
 import com.toptomcruise.missy.v2.data.draft.MutationStatus
+import com.toptomcruise.missy.v2.data.draft.timestampFromEpochMillis
 import com.toptomcruise.missy.v2.data.net.CloudApi
 import com.toptomcruise.missy.v2.data.platform.NetworkMonitor
 import com.toptomcruise.missy.v2.data.recording.RecorderState
@@ -101,7 +103,6 @@ class T15DealJourneyTest {
     private lateinit var repository: MissyRepository
     private lateinit var presenter: T1Presenter
 
-    private val brandLabel = "晴禾選品"
     private val brandId = "brand_qinghe"
     private val dealA = "deal_wudian"
     private val dealB = "deal_web"
@@ -163,19 +164,22 @@ class T15DealJourneyTest {
 
         waitForTag("deal-card")
         waitForText("這場是")
-        waitForText("晴禾選品・五店擴點")
+        waitForText("五店擴點")
 
         clickTag("deal-confirm")
         waitForText("已歸到")
         awaitPresenter { presenter.ui.value.draft?.deal?.status == DealAssignmentStateUi.CONFIRMED }
-        assertEquals(DealAssignmentStatus.CONFIRMED.name, vault.draftDeal("draft_a")!!.assignment_status)
+        assertEquals(
+            DraftAssignmentStatus.DRAFT_ASSIGNMENT_STATUS_CONFIRMED.name,
+            vault.draft("draft_a").assignmentStatus.name,
+        )
 
         runBlocking { sender.flush() }
         awaitPresenter { vault.mutations().isEmpty() }
         assertEquals("確認只送一次", 1, api.assignCalls.size)
         assertEquals(listOf("cm_deal_1"), api.appliedAssignments)
         assertEquals("回執版號換上草稿", 2L, vault.draftRow("draft_a")!!.revision)
-        assertEquals(dealA, api.serverFields["draft_a"]!!.dealId)
+        assertEquals(dealA, api.serverDrafts["draft_a"]!!.dealId)
     }
 
     @Test
@@ -189,7 +193,10 @@ class T15DealJourneyTest {
         compose.onNodeWithTag("deal-card").performTouchInput { swipeLeft() }
         waitForTag("deal-snoozed")
         waitForText("今天 17:00 再問你一次")
-        assertEquals(DealAssignmentStatus.SUGGESTED.name, vault.draftDeal("draft_a")!!.assignment_status)
+        assertEquals(
+            DraftAssignmentStatus.DRAFT_ASSIGNMENT_STATUS_SUGGESTED.name,
+            vault.draft("draft_a").assignmentStatus.name,
+        )
         assertNotNull(vault.setting("deal_snooze:draft_a"))
 
         clickTag("deal-restore-later")
@@ -199,7 +206,10 @@ class T15DealJourneyTest {
         compose.onNodeWithTag("deal-card").performTouchInput { swipeRight() }
         waitForText("已歸到")
         awaitPresenter { presenter.ui.value.draft?.deal?.status == DealAssignmentStateUi.CONFIRMED }
-        assertEquals(DealAssignmentStatus.CONFIRMED.name, vault.draftDeal("draft_a")!!.assignment_status)
+        assertEquals(
+            DraftAssignmentStatus.DRAFT_ASSIGNMENT_STATUS_CONFIRMED.name,
+            vault.draft("draft_a").assignmentStatus.name,
+        )
     }
 
     @Test
@@ -212,7 +222,10 @@ class T15DealJourneyTest {
 
         clickTag("deal-later")
         waitForTag("deal-snoozed")
-        assertEquals(DealAssignmentStatus.SUGGESTED.name, vault.draftDeal("draft_a")!!.assignment_status)
+        assertEquals(
+            DraftAssignmentStatus.DRAFT_ASSIGNMENT_STATUS_SUGGESTED.name,
+            vault.draft("draft_a").assignmentStatus.name,
+        )
         clickTag("deal-restore-later")
         waitForTag("deal-card")
     }
@@ -229,11 +242,11 @@ class T15DealJourneyTest {
 
         clickTag("deal-change")
         waitForTag("deal-option:$dealB")
-        waitForText("晴禾選品・品牌官網改版")
+        waitForText("品牌官網改版")
         clickTag("deal-option:$dealB")
         waitForText("已歸到")
         awaitPresenter { presenter.ui.value.draft?.deal?.dealId == dealB }
-        waitForText("已移到〈晴禾選品・品牌官網改版〉")
+        waitForText("已移到〈品牌官網改版〉")
         assertTrue("快訊要帶復原入口", compose.onAllNodes(hasText("復原")).fetchSemanticsNodes().isNotEmpty())
 
         // 還沒送出雲端：樂觀投影就要立刻把草稿、待辦、事實移到新案，原案沒有殘影。
@@ -252,10 +265,10 @@ class T15DealJourneyTest {
         assertEquals(1, api.appliedAssignments.size)
         val snapshotOld = api.snapshot(dealA)
         val snapshotNew = api.snapshot(dealB)
-        assertFalse(snapshotOld.todos.any { it.text == "整理 POS 欄位對照表寄給林經理" })
-        assertTrue(snapshotNew.todos.any { it.text == "整理 POS 欄位對照表寄給林經理" })
-        assertTrue(snapshotNew.draftIds.contains("draft_a"))
-        assertFalse(snapshotOld.draftIds.contains("draft_a"))
+        assertFalse(snapshotOld.todosList.any { it.text == "整理 POS 欄位對照表寄給林經理" })
+        assertTrue(snapshotNew.todosList.any { it.text == "整理 POS 欄位對照表寄給林經理" })
+        assertTrue(snapshotNew.draftIdsList.contains("draft_a"))
+        assertFalse(snapshotOld.draftIdsList.contains("draft_a"))
         waitForText("整理 POS 欄位對照表寄給林經理")
         assertFalse(normalizedTexts("deal-card:$dealA").contains("整理 POS 欄位對照表寄給林經理"))
     }
@@ -279,24 +292,25 @@ class T15DealJourneyTest {
         clickTag("deal-create")
 
         waitForText("已歸到")
-        waitForText("晴禾選品・門市導入")
+        waitForText("門市導入")
         awaitPresenter { presenter.ui.value.draft?.deal?.shortName == "門市導入" }
         runBlocking { sender.flush() }
         awaitPresenter { vault.mutations().isEmpty() }
         val created = api.serverDeals.values.single { it.shortName == "門市導入" }
-        assertEquals(created.dealId, vault.draftDeal("draft_a")!!.deal_id)
-        assertTrue(api.snapshot(created.dealId).todos.any { it.text == "安排首週遠端協助匯入" })
+        assertEquals(created.dealId, vault.draft("draft_a").dealId)
+        assertTrue(api.snapshot(created.dealId).todosList.any { it.text == "安排首週遠端協助匯入" })
     }
 
     @Test
     fun 未歸案第一次見品牌自行輸入短名稱與快捷效力相同() {
-        seedDeal(dealA, brandId, brandLabel, "五店擴點", facts = listOf("五店：第一階段展店範圍"), todos = listOf("整理 POS 欄位對照表"))
+        seedDeal(dealA, "五店擴點", brandId = brandId, facts = listOf("五店：第一階段展店範圍"), todos = listOf("整理 POS 欄位對照表"))
         seedDraft(
-            draftLabel("draft_s", "brand_shanwu", "山霧設計", "", "", DealAssignmentStatus.UNASSIGNED, suggested = "品牌合作", todos = listOf("安排首週遠端協助匯入")),
+            draftLabel(
+                "draft_s", "", "", DraftAssignmentStatus.DRAFT_ASSIGNMENT_STATUS_UNASSIGNED,
+                suggested = "品牌合作", todos = listOf("安排首週遠端協助匯入"),
+            ),
             brandId = "brand_shanwu",
-            explicitFields = dealFields("", "", DealAssignmentStatus.UNASSIGNED, "品牌合作"),
         )
-        vault.rememberBrandLabel("brand_shanwu", "山霧設計")
         show()
         openDraft("draft_s")
         waitForTag("deal-unassigned")
@@ -314,7 +328,7 @@ class T15DealJourneyTest {
         awaitPresenter { vault.mutations().isEmpty() }
         val created = api.serverDeals.values.single { it.shortName == "通路聯名" }
         assertEquals("brand_shanwu", created.brandId)
-        assertEquals(created.dealId, vault.draftDeal("draft_s")!!.deal_id)
+        assertEquals(created.dealId, vault.draft("draft_s").dealId)
     }
 
     // ---------------------------------------------------------------- 4. 未歸案
@@ -339,8 +353,11 @@ class T15DealJourneyTest {
         awaitPresenter { presenter.ui.value.draft?.deal?.dealId == dealA }
         runBlocking { sender.flush() }
         awaitPresenter { vault.mutations().isEmpty() }
-        assertEquals(dealA, api.serverFields["draft_u"]!!.dealId)
-        assertEquals(DealAssignmentStatus.CONFIRMED.name, vault.draftDeal("draft_u")!!.assignment_status)
+        assertEquals(dealA, api.serverDrafts["draft_u"]!!.dealId)
+        assertEquals(
+            DraftAssignmentStatus.DRAFT_ASSIGNMENT_STATUS_CONFIRMED.name,
+            vault.draft("draft_u").assignmentStatus.name,
+        )
     }
 
     // ---------------------------------------------------------------- 5. 品牌頁兩案
@@ -351,8 +368,8 @@ class T15DealJourneyTest {
         show()
         presenter.openBrand(brandId)
         awaitPresenter { presenter.ui.value.brandPage?.deals?.size == 2 }
-        waitForTag("brand-title")
-        waitForText("晴禾選品")
+        waitForTag("brand-count")
+        waitForText("2 個案子")
         waitForText("五店擴點")
         waitForText("品牌官網改版")
 
@@ -391,7 +408,10 @@ class T15DealJourneyTest {
 
         clickTag("deal-confirm")
         waitForText("已歸到")
-        assertEquals(DealAssignmentStatus.CONFIRMED.name, vault.draftDeal("draft_a")!!.assignment_status)
+        assertEquals(
+            DraftAssignmentStatus.DRAFT_ASSIGNMENT_STATUS_CONFIRMED.name,
+            vault.draft("draft_a").assignmentStatus.name,
+        )
         val queued = vault.mutationsForSyncEntity("draft_a").filter { it.kind == MutationKind.DRAFT_ASSIGN }
         assertEquals(1, queued.size)
         assertEquals(MutationStatus.PENDING, queued.single().status)
@@ -409,7 +429,7 @@ class T15DealJourneyTest {
         runBlocking { sender.flush() }
         assertEquals("再 flush 不會重送", callsAfterOnline, api.assignCalls.size)
         assertEquals(2L, vault.draftRow("draft_a")!!.revision)
-        assertEquals(dealA, api.serverFields["draft_a"]!!.dealId)
+        assertEquals(dealA, api.serverDrafts["draft_a"]!!.dealId)
     }
 
     // ---------------------------------------------------------------- 6. 雲端衝突
@@ -417,7 +437,7 @@ class T15DealJourneyTest {
     @Test
     fun 雲端回衝突時以雲端為準並告訴業務() {
         seedTwoDeals()
-        seedDeal(dealC, brandId, brandLabel, "第四季回顧", facts = listOf("第四季方向"), todos = listOf("回顧去年合作"))
+        seedDeal(dealC, "第四季回顧", facts = listOf("第四季方向"), todos = listOf("回顧去年合作"))
         seedDraft(SUGGESTED_A)
         show()
         openDraft("draft_a")
@@ -434,8 +454,11 @@ class T15DealJourneyTest {
         assertTrue("要告訴業務衝突：$notice", notice.contains("第四季回顧"))
         waitForText("別台改過")
         awaitPresenter { presenter.ui.value.draft?.deal?.dealId == dealC }
-        assertEquals(dealC, vault.draftDeal("draft_a")!!.deal_id)
-        assertEquals(DealAssignmentStatus.CONFIRMED.name, vault.draftDeal("draft_a")!!.assignment_status)
+        assertEquals(dealC, vault.draft("draft_a").dealId)
+        assertEquals(
+            DraftAssignmentStatus.DRAFT_ASSIGNMENT_STATUS_CONFIRMED.name,
+            vault.draft("draft_a").assignmentStatus.name,
+        )
         assertEquals(2L, vault.draftRow("draft_a")!!.revision)
         assertTrue(vault.mutations().none { it.kind == MutationKind.DRAFT_ASSIGN })
         assertTrue(api.appliedAssignments.isEmpty())
@@ -448,8 +471,10 @@ class T15DealJourneyTest {
         seedTwoDeals()
         seedDraft(SUGGESTED_A)
         seedDraft(
-            draftLabel("draft_b", brandId, brandLabel, dealA, "五店擴點", DealAssignmentStatus.SUGGESTED, suggested = "門市導入"),
-            explicitFields = dealFields(dealA, "五店擴點", DealAssignmentStatus.SUGGESTED, "門市導入"),
+            draftLabel(
+                "draft_b", dealA, "五店擴點", DraftAssignmentStatus.DRAFT_ASSIGNMENT_STATUS_SUGGESTED,
+                suggested = "門市導入",
+            ),
         )
         show()
         openDraft("draft_a")
@@ -467,8 +492,8 @@ class T15DealJourneyTest {
         awaitPresenter { vault.mutations().isEmpty() }
         assertEquals("兩張草稿各送一次", 2, api.assignCalls.size)
         assertEquals(2, api.appliedAssignments.size)
-        assertEquals(dealA, api.serverFields["draft_a"]!!.dealId)
-        assertEquals(dealB, api.serverFields["draft_b"]!!.dealId)
+        assertEquals(dealA, api.serverDrafts["draft_a"]!!.dealId)
+        assertEquals(dealB, api.serverDrafts["draft_b"]!!.dealId)
     }
 
     // ---------------------------------------------------------------- 4 秒復原
@@ -494,13 +519,16 @@ class T15DealJourneyTest {
         compose.waitUntilAtLeastOneExists(hasText("復原"), 5_000)
         compose.onNode(hasText("復原") and hasClickable()).performClick()
         awaitPresenter { presenter.ui.value.draft?.deal?.dealId == dealA }
-        waitForText("晴禾選品・五店擴點")
+        waitForText("五店擴點")
         runBlocking { sender.flush() }
         awaitPresenter { vault.mutations().isEmpty() && api.appliedAssignments.size == 2 }
-        assertEquals(DealAssignmentStatus.SUGGESTED.name, vault.draftDeal("draft_a")!!.assignment_status)
+        assertEquals(
+            DraftAssignmentStatus.DRAFT_ASSIGNMENT_STATUS_SUGGESTED.name,
+            vault.draft("draft_a").assignmentStatus.name,
+        )
         assertEquals(3L, api.serverDrafts["draft_a"]!!.revision)
-        assertTrue(api.snapshot(dealA).todos.any { it.text == "整理 POS 欄位對照表寄給林經理" })
-        assertFalse(api.snapshot(dealB).todos.any { it.text == "整理 POS 欄位對照表寄給林經理" })
+        assertTrue(api.snapshot(dealA).todosList.any { it.text == "整理 POS 欄位對照表寄給林經理" })
+        assertFalse(api.snapshot(dealB).todosList.any { it.text == "整理 POS 欄位對照表寄給林經理" })
         assertEquals("觀眾看到的復原版本", 3L, vault.draftRow("draft_a")!!.revision)
 
         presenter.openBrand(brandId)
@@ -515,7 +543,7 @@ class T15DealJourneyTest {
     @Test
     fun 換帳號後晚到的回執與衝突通知不影響新帳號() {
         seedTwoDeals()
-        seedDeal(dealC, brandId, brandLabel, "第四季回顧", facts = listOf("第四季方向"), todos = listOf("回顧去年合作"))
+        seedDeal(dealC, "第四季回顧", facts = listOf("第四季方向"), todos = listOf("回顧去年合作"))
         seedDraft(SUGGESTED_A)
         show()
         openDraft("draft_a")
@@ -537,19 +565,27 @@ class T15DealJourneyTest {
         val dealsB = DealCoordinator(vaultB, apiB, clock, { taipei }, scheduleFlush = {})
         val noticesB = MutableSharedFlow<String>(extraBufferCapacity = 8)
         val repoB = buildRepository(vaultB, apiB, dealsB, noticesB, "ws_b")
-        val draftB = draftLabel("draft_b", "brand_b", "乙品牌", "deal_b", "乙案", DealAssignmentStatus.CONFIRMED, suggested = "")
-        val fieldsB = dealFields("deal_b", "乙案", DealAssignmentStatus.CONFIRMED)
-        vaultB.rememberBrandLabel("brand_b", "乙品牌")
-        vaultB.saveDraftRow(draftB, fieldsB, "brand_b")
-        apiB.seedDraft(draftB, fieldsB, "brand_b")
-        vaultB.saveDealRow("deal_b", "ws_b", "brand_b", "乙案", 1, 1, 1)
-        apiB.seedDeal(DealWire("ws_b", "deal_b", "brand_b", "乙案", 1, 1, 1), listOf(dealFact("f_b", "brand_b", "乙案事實")), emptyList())
+        val draftB = draftLabel("draft_b", "deal_b", "乙案", DraftAssignmentStatus.DRAFT_ASSIGNMENT_STATUS_CONFIRMED)
+        vaultB.seedBrandSession(draftB.recordingId, "ws_b", "brand_b")
+        vaultB.saveDraft(draftB)
+        apiB.seedDraft(draftB, "brand_b")
+        val dealB = Deal.newBuilder()
+            .setWorkspaceId("ws_b")
+            .setDealId("deal_b")
+            .setBrandId("brand_b")
+            .setShortName("乙案")
+            .setRevision(1)
+            .setCreatedAt(timestampFromEpochMillis(1))
+            .setUpdatedAt(timestampFromEpochMillis(1))
+            .build()
+        vaultB.saveDeal(dealB)
+        apiB.seedDeal(dealB, listOf(dealFact("f_b", "brand_b", "乙案事實")), emptyList())
 
         presenter.bind(repoB)
         awaitPresenter { presenter.boundWorkspace.value == "ws_b" }
         presenter.openDraftById("draft_b", DraftTab.Summary)
-        awaitPresenter { presenter.ui.value.draft?.deal?.fullLabel == "乙品牌・乙案" }
-        waitForText("乙品牌・乙案")
+        awaitPresenter { presenter.ui.value.draft?.deal?.shortName == "乙案" }
+        waitForText("乙案")
 
         // 放行甲帳號晚到的衝突回執與通知：只能寫回甲的資料庫，乙的畫面與快訊不受影響。
         gate.complete(Unit)
@@ -559,13 +595,13 @@ class T15DealJourneyTest {
             Thread.sleep(10)
         }
         assertEquals("ws_b", presenter.boundWorkspace.value)
-        assertEquals("乙品牌・乙案", presenter.ui.value.draft?.deal?.fullLabel)
+        assertEquals("乙案", presenter.ui.value.draft?.deal?.shortName)
         assertNull(presenter.ui.value.notice)
         compose.onAllNodes(hasText("別台改過")).assertCountEquals(0)
         awaitPresenter { vault.mutations().isEmpty() }
-        assertEquals(dealC, api.serverFields["draft_a"]!!.dealId)
-        assertEquals(dealC, vault.draftDeal("draft_a")!!.deal_id)
-        assertEquals("deal_b", vaultB.draftDeal("draft_b")!!.deal_id)
+        assertEquals(dealC, api.serverDrafts["draft_a"]!!.dealId)
+        assertEquals(dealC, vault.draft("draft_a").dealId)
+        assertEquals("deal_b", vaultB.draft("draft_b").dealId)
         assertTrue(apiB.assignCalls.isEmpty())
     }
 
@@ -604,14 +640,6 @@ class T15DealJourneyTest {
             deals = deals,
             dealNoticesFlow = notices,
         )
-    }
-
-    private fun Vault.saveDraftRow(
-        draft: com.toptomcruise.missy.v2.Draft,
-        fields: DraftDealFields,
-        brandId: String,
-    ) {
-        saveDraft(draft, dealFields = fields, brandId = brandId)
     }
 
     private fun show() {
@@ -697,65 +725,78 @@ class T15DealJourneyTest {
 
     // ---------------------------------------------------------------- 種資料
 
+    private fun Vault.seedBrandSession(recordingId: String, workspaceId: String, brandId: String) {
+        val now = clock.nowMs()
+        saveSession(
+            Recording_session(
+                recording_id = recordingId,
+                workspace_id = workspaceId,
+                device_id = "dev_test",
+                meeting_id = "",
+                brand_id = brandId,
+                started_at = now - 60_000,
+                ended_at = now,
+                duration_ms = 60_000,
+                segment_count = 1,
+                consent_version = 3,
+                audio_expires_at = now + 7L * 86_400_000,
+                transcript_expires_at = now + 30L * 86_400_000,
+                interrupted_at = null,
+            ),
+        )
+    }
+
     private fun seedDeal(
         dealId: String,
-        brandId: String,
-        brandLabel: String,
         shortName: String,
+        brandId: String = this.brandId,
         facts: List<String> = emptyList(),
         todos: List<String> = emptyList(),
     ) {
-        vault.rememberBrandLabel(brandId, brandLabel)
-        vault.saveDealRow(dealId, "ws_test", brandId, shortName, 1, 1, 1)
+        val deal = Deal.newBuilder()
+            .setWorkspaceId("ws_test")
+            .setDealId(dealId)
+            .setBrandId(brandId)
+            .setShortName(shortName)
+            .setRevision(1)
+            .setCreatedAt(timestampFromEpochMillis(1))
+            .setUpdatedAt(timestampFromEpochMillis(1))
+            .build()
+        vault.saveDeal(deal)
         val factModels = facts.mapIndexed { index, text -> dealFact("${dealId}_fact_$index", brandId, text) }
         val todoModels = todos.mapIndexed { index, text -> dealTodo("${dealId}_todo_$index", "own_$dealId", text) }
-        api.seedDeal(DealWire("ws_test", dealId, brandId, shortName, 1, 1, 1), factModels, todoModels)
+        api.seedDeal(deal, factModels, todoModels)
     }
 
     private fun seedTwoDeals() {
-        seedDeal(dealA, brandId, brandLabel, "五店擴點", facts = listOf("五店：第一階段展店範圍"), todos = listOf("整理 POS 欄位對照表", "安排首週遠端協助匯入"))
-        seedDeal(dealB, brandId, brandLabel, "品牌官網改版", facts = listOf("官網改版範圍：首頁＋商品頁", "會員系統：改版後一起接上"), todos = listOf("寄改版報價給林經理", "整理現有商品頁清單"))
+        seedDeal(dealA, "五店擴點", facts = listOf("五店：第一階段展店範圍"), todos = listOf("整理 POS 欄位對照表", "安排首週遠端協助匯入"))
+        seedDeal(dealB, "品牌官網改版", facts = listOf("官網改版範圍：首頁＋商品頁", "會員系統：改版後一起接上"), todos = listOf("寄改版報價給林經理", "整理現有商品頁清單"))
     }
 
     private val SUGGESTED_A = draftLabel(
         "draft_a",
-        brandId,
-        brandLabel,
         dealA,
         "五店擴點",
-        DealAssignmentStatus.SUGGESTED,
+        DraftAssignmentStatus.DRAFT_ASSIGNMENT_STATUS_SUGGESTED,
         suggested = "門市導入",
     )
 
     private val UNASSIGNED_BRAND = draftLabel(
         "draft_u",
-        brandId,
-        brandLabel,
         "",
         "",
-        DealAssignmentStatus.UNASSIGNED,
+        DraftAssignmentStatus.DRAFT_ASSIGNMENT_STATUS_UNASSIGNED,
         suggested = "通路聯名",
     )
 
     private fun seedDraft(
-        draft: com.toptomcruise.missy.v2.Draft,
+        draft: Draft,
         brandId: String = this.brandId,
         movedTodo: String? = null,
         movedFact: String? = null,
         suggested: String? = null,
-        explicitFields: DraftDealFields? = null,
     ) {
-        val dealId = when (draft.draftId) {
-            "draft_u" -> ""
-            else -> dealA
-        }
-        val fields = explicitFields ?: dealFields(
-            dealId = dealId,
-            dealShortName = if (dealId == dealA) "五店擴點" else "",
-            status = if (draft.draftId == "draft_u") DealAssignmentStatus.UNASSIGNED else DealAssignmentStatus.SUGGESTED,
-            suggestedShortName = suggested ?: fieldsSuggested(draft),
-        )
-        var enriched = draft
+        var enriched = if (suggested != null) draft.toBuilder().setSuggestedDealShortName(suggested).build() else draft
         if (movedTodo != null) {
             enriched = enriched.toBuilder()
                 .addTodos(dealTodo("todo_moved_${draft.draftId}", draft.draftId, movedTodo))
@@ -766,30 +807,20 @@ class T15DealJourneyTest {
                 .addBrandFacts(dealFact("fact_moved_${draft.draftId}", brandId, movedFact, pendingId = "pending_${draft.draftId}"))
                 .build()
         }
-        vault.rememberBrandLabel(brandId, if (brandId == "brand_shanwu") "山霧設計" else brandLabel)
-        vault.saveDraftRow(enriched, fields, brandId)
-        api.seedDraft(enriched, fields, brandId)
-    }
-
-    private fun fieldsSuggested(draft: com.toptomcruise.missy.v2.Draft): String = when (draft.draftId) {
-        "draft_a" -> "門市導入"
-        "draft_u" -> "通路聯名"
-        else -> ""
+        vault.seedBrandSession(enriched.recordingId, enriched.workspaceId, brandId)
+        vault.saveDraft(enriched)
+        api.seedDraft(enriched, brandId)
     }
 
     private fun draftLabel(
         draftId: String,
-        brandId: String,
-        brandLabel: String,
         dealId: String,
         dealShortName: String,
-        status: DealAssignmentStatus,
+        status: DraftAssignmentStatus,
         suggested: String = "",
         todos: List<String> = emptyList(),
     ) = dealLabelDraft(
         draftId = draftId,
-        brandId = brandId,
-        brandLabel = brandLabel,
         dealId = dealId,
         dealShortName = dealShortName,
         status = status,

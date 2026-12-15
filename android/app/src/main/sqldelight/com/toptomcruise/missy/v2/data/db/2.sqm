@@ -1,15 +1,4 @@
--- 歸案與案子：草稿歸屬、案子清單快取、每案快照。舊資料不動。
-CREATE TABLE IF NOT EXISTS draft_deal (
-  draft_id TEXT NOT NULL PRIMARY KEY,
-  workspace_id TEXT NOT NULL,
-  brand_id TEXT NOT NULL,
-  deal_id TEXT NOT NULL,
-  assignment_status TEXT NOT NULL,
-  assignment_source TEXT NOT NULL,
-  suggested_short_name TEXT NOT NULL,
-  deal_short_name TEXT NOT NULL
-);
-
+-- 案子清單快取與每案快照。舊資料不動。
 CREATE TABLE IF NOT EXISTS deal (
   deal_id TEXT NOT NULL PRIMARY KEY,
   workspace_id TEXT NOT NULL,

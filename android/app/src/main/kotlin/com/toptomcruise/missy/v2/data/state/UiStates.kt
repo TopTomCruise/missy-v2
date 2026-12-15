@@ -9,7 +9,7 @@ import com.toptomcruise.missy.v2.Suggestion
 import com.toptomcruise.missy.v2.TimeRange
 import com.toptomcruise.missy.v2.TodoCard
 import com.toptomcruise.missy.v2.UpcomingMeeting
-import com.toptomcruise.missy.v2.data.deal.DealAssignmentStatus
+import com.toptomcruise.missy.v2.DraftAssignmentStatus
 import com.toptomcruise.missy.v2.data.draft.MutationRejection
 import com.toptomcruise.missy.v2.data.draft.MutationStatus
 import com.toptomcruise.missy.v2.data.draft.PendingMutation
@@ -193,20 +193,15 @@ data class DealChoiceUi(
     val dealId: String,
     val brandId: String,
     val shortName: String,
-    val brandLabel: String?,
     val factCount: Int,
     val todoCount: Int,
-) {
-    val fullLabel: String
-        get() = if (brandLabel.isNullOrBlank()) shortName else "$brandLabel・$shortName"
-}
+)
 
 data class DraftDealUi(
     val brandId: String,
-    val brandLabel: String?,
     val dealId: String,
     val shortName: String,
-    val status: DealAssignmentStatus,
+    val status: DraftAssignmentStatus,
     val suggestedShortName: String,
     val choices: List<DealChoiceUi>,
     val allChoices: List<DealChoiceUi>,
@@ -214,15 +209,10 @@ data class DraftDealUi(
     val snoozedLabel: String? = null,
     /** 最近一次移案前原本猜的案子；改選後顯示「原本猜的案子」且看不到這場的草稿或待辦。 */
     val previousDeal: DealSummaryUi? = null,
-) {
-    val fullLabel: String
-        get() = if (brandLabel.isNullOrBlank()) shortName else "$brandLabel・$shortName"
-}
+)
 
 data class BrandPageUi(
     val brandId: String,
-    val brandLabel: String?,
-    val monogram: String,
     val deals: List<DealSummaryUi>,
 )
 

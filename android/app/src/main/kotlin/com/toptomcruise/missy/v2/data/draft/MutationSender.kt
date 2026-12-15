@@ -42,9 +42,9 @@ class MutationSender(
     /** 回應在網路途中遺失：雲端可能已套用，留下待補拉記號；同一 id 重送會拿回同一張回執。 */
     private val onUnknown: suspend (PendingMutation) -> Unit = {},
     /** 歸案成功：回執帶著這次用到或新開的案子，交給案子協調器一起落地。 */
-    private val onDealReceipt: suspend (PendingMutation, com.toptomcruise.missy.v2.data.deal.DealMutationResultWire) -> Unit = { _, _ -> },
+    private val onDealReceipt: suspend (PendingMutation, com.toptomcruise.missy.v2.DealMutationResult) -> Unit = { _, _ -> },
     /** 歸案版號衝突：以雲端為準補拉，並告訴業務；由協調器在同一個交易刪掉這一列。 */
-    private val onDealConflict: suspend (PendingMutation, com.toptomcruise.missy.v2.data.deal.DealMutationResultWire) -> Unit = { _, _ -> },
+    private val onDealConflict: suspend (PendingMutation, com.toptomcruise.missy.v2.DealMutationResult) -> Unit = { _, _ -> },
     private val onDealRejected: suspend (PendingMutation, Long) -> Unit = { _, _ -> },
 ) {
     suspend fun flush(): FlushResult {
@@ -72,7 +72,7 @@ class MutationSender(
             }
             val base = revisionOf(mutation) ?: continue
             val outbound = mutation.copy(baseRevision = base, bodyJson = Mutations.withRef(mutation, base))
-            var dealResult: com.toptomcruise.missy.v2.data.deal.DealMutationResultWire? = null
+            var dealResult: com.toptomcruise.missy.v2.DealMutationResult? = null
             val receipt = try {
                 if (mutation.kind == MutationKind.DRAFT_ASSIGN) {
                     api.assignDraft(mutation.entityId, outbound.bodyJson).also { dealResult = it }.receipt

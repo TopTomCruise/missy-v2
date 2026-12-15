@@ -254,7 +254,6 @@ class MissyRepository(
         vault.pendingFlow(draftId),
         vault.suggestionsFlow(draftId),
         vault.mutationsFlow(),
-        vault.draftDealFlow(draftId),
         vault.dealRowsFlow(),
         vault.dealSnapshotsFlow(),
         vault.settingsFlow(),
@@ -265,7 +264,7 @@ class MissyRepository(
         // 上次回執成功但補拉失敗（斷線）：下次開這份草稿時再補一次，不擋畫面先顯示本機資料。
         scope.launch(Dispatchers.IO) {
             runCatching { editor.refreshIfNeeded(draftId) }
-            val brandId = vault.draftDeal(draftId)?.brand_id?.takeIf { it.isNotBlank() }
+            val brandId = vault.brandIdOfDraft(draftId).takeIf { it.isNotBlank() }
             if (brandId != null) runCatching { deals?.refreshBrand(brandId) }
         }
     }
@@ -274,7 +273,6 @@ class MissyRepository(
     fun brand(brandId: String): Flow<BrandPageUi?> = snapshots(
         vault.dealRowsFlow(),
         vault.allDraftsFlow(),
-        vault.allDraftDealsFlow(),
         vault.allTodosFlow(),
         vault.dealSnapshotsFlow(),
         vault.settingsFlow(),
@@ -304,10 +302,10 @@ class MissyRepository(
 
     fun latestBrandId(): String? =
         deals?.latestBrandId()
-            ?: vault.latestDraft()?.draft_id?.let { vault.draftDeal(it)?.brand_id?.takeIf { id -> id.isNotBlank() } }
-            ?: vault.allDealRows().firstOrNull()?.brand_id?.takeIf { it.isNotBlank() }
-
-    fun rememberBrandLabel(brandId: String, label: String) = vault.rememberBrandLabel(brandId, label)
+            ?: vault.latestDraft()?.draft_id?.let { draftId ->
+                vault.brandIdOfDraft(draftId).takeIf { id -> id.isNotBlank() }
+            }
+            ?: vault.allDeals().firstOrNull()?.brandId?.takeIf { it.isNotBlank() }
 
     /** 通知／收據要開詳情前先確認整份可讀；只讀不寫，讀不到就不導覽、不標已讀。 */
     fun canOpenDraft(draftId: String): Boolean = try {

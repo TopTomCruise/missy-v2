@@ -8,7 +8,11 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import com.toptomcruise.missy.v2.BrandFact
+import com.toptomcruise.missy.v2.Deal
+import com.toptomcruise.missy.v2.DealSnapshot
 import com.toptomcruise.missy.v2.Draft
+import com.toptomcruise.missy.v2.DraftAssignmentSource
+import com.toptomcruise.missy.v2.DraftAssignmentStatus
 import com.toptomcruise.missy.v2.Letter
 import com.toptomcruise.missy.v2.PendingQuestion
 import com.toptomcruise.missy.v2.PendingStatus
@@ -19,13 +23,12 @@ import com.toptomcruise.missy.v2.TodoState
 import com.toptomcruise.missy.v2.data.domain.DueReminder
 import com.toptomcruise.missy.v2.data.domain.DueReminderRecord
 import com.toptomcruise.missy.v2.data.domain.DueReminderState
-import com.toptomcruise.missy.v2.data.deal.DealAssignmentStatus
-import com.toptomcruise.missy.v2.data.deal.DraftDealFields
 import com.toptomcruise.missy.v2.data.draft.MutationKind
 import com.toptomcruise.missy.v2.data.draft.MutationRejection
 import com.toptomcruise.missy.v2.data.draft.PendingCard
 import com.toptomcruise.missy.v2.data.draft.MutationStatus
 import com.toptomcruise.missy.v2.data.draft.PendingMutation
+import com.toptomcruise.missy.v2.data.draft.timestampFromEpochMillis
 import com.toptomcruise.missy.v2.data.draft.toEpochMs
 import com.toptomcruise.missy.v2.data.net.ProtoJson
 import com.toptomcruise.missy.v2.data.time.Clock
@@ -34,7 +37,6 @@ import com.toptomcruise.missy.v2.data.db.Brand_fact as BrandFactRow
 import com.toptomcruise.missy.v2.data.db.Deal as DealRow
 import com.toptomcruise.missy.v2.data.db.Deal_snapshot as DealSnapshotRow
 import com.toptomcruise.missy.v2.data.db.Draft as DraftRow
-import com.toptomcruise.missy.v2.data.db.Draft_deal as DraftDealRow
 import com.toptomcruise.missy.v2.data.db.Letter as LetterRow
 import com.toptomcruise.missy.v2.data.db.Mutation as MutationRow
 import com.toptomcruise.missy.v2.data.db.Pending_question as PendingRow
@@ -335,16 +337,11 @@ class Vault(
         fetchedAt: Long = clock.nowMs(),
         cards: Map<String, PendingCard> = emptyMap(),
         clearSettingOnSave: String? = null,
-        dealFields: DraftDealFields? = null,
-        brandId: String? = null,
     ) {
         q.transaction {
             saveDraftBody(draft, fetchedAt, cards)
             // 補拉記號只能跟新內容在同一個交易清：中斷時兩個一起留著，下次開稿會再補。
             if (clearSettingOnSave != null) q.deleteSetting(clearSettingOnSave)
-            if (dealFields != null) {
-                saveDraftDealFields(draft.draftId, draft.workspaceId, brandId ?: brandIdOfDraft(draft.draftId, draft.recordingId), dealFields)
-            }
             afterCommit { notifyTodosChanged() }
         }
     }
@@ -360,14 +357,6 @@ class Vault(
         q.transaction {
             val prepared = prepare()
             saveDraftBody(prepared.draft, fetchedAt, prepared.cards)
-            prepared.dealFields?.let { fields ->
-                saveDraftDealFields(
-                    prepared.draft.draftId,
-                    prepared.draft.workspaceId,
-                    prepared.brandId ?: brandIdOfDraft(prepared.draft.draftId, prepared.draft.recordingId),
-                    fields,
-                )
-            }
             // 決定要留記號時也在同一個交易寫，才不會被中間另一個補拉清掉。
             prepared.markSettingKey?.let { q.putSetting(it, "1") }
             prepared.clearSettingKey?.let { q.deleteSetting(it) }
@@ -458,96 +447,109 @@ class Vault(
         q.updateDraftRevision(revision = revision, payload_json = payload, draft_id = draftId)
     }
 
+    /** 樂觀歸案或回執：把契約 Draft 的歸案欄位與版號一起寫進同一份 payload。 */
+    fun updateDraftDeal(
+        draftId: String,
+        dealId: String,
+        dealShortName: String,
+        assignmentStatus: DraftAssignmentStatus,
+        assignmentSource: DraftAssignmentSource,
+        revision: Long,
+        suggestedShortName: String? = null,
+    ) {
+        val row = q.selectDraft(draftId).executeAsOneOrNull() ?: return
+        val draft = runCatching { parseDraft(row.payload_json) }.getOrNull() ?: return
+        val updated = draft.toBuilder()
+            .setDealId(dealId)
+            .setDealShortName(dealShortName)
+            .setAssignmentStatus(assignmentStatus)
+            .setAssignmentSource(assignmentSource)
+            .apply { if (suggestedShortName != null) setSuggestedDealShortName(suggestedShortName) }
+            .setRevision(revision)
+            .build()
+        q.updateDraftRevision(revision = revision, payload_json = ProtoJson.write(updated), draft_id = draftId)
+    }
+
     // ---------------------------------------------------------------- 案子與歸案
 
     fun brandIdOfDraft(draftId: String, recordingId: String? = null): String {
-        val rec = recordingId ?: q.selectDraft(draftId).executeAsOneOrNull()?.recording_id.orEmpty()
+        val draftRow = q.selectDraft(draftId).executeAsOneOrNull()
+        val rec = recordingId ?: draftRow?.recording_id.orEmpty()
         val sessionBrand = if (rec.isEmpty()) null else session(rec)?.brand_id?.takeIf { it.isNotBlank() }
         if (sessionBrand != null) return sessionBrand
+        val dealId = draftRow?.payload_json?.let { runCatching { parseDraft(it).dealId }.getOrNull() }.orEmpty()
+        if (dealId.isNotEmpty()) {
+            val dealBrand = q.selectDeal(dealId).executeAsOneOrNull()?.brand_id?.takeIf { it.isNotBlank() }
+            if (dealBrand != null) return dealBrand
+        }
         // 雲端在錄音沒有指定品牌時用 rec_ 後的識別碼派生穩定品牌鍵（cloud/src/ids.ts brandIdFor）。
         return if (rec.isEmpty()) "" else "brand_" + rec.removePrefix("rec_")
     }
 
-    fun saveDraftDealFields(draftId: String, workspaceId: String, brandId: String, fields: DraftDealFields) {
-        q.insertDraftDeal(
-            draft_id = draftId,
-            workspace_id = workspaceId,
-            brand_id = brandId,
-            deal_id = fields.dealId,
-            assignment_status = fields.assignmentStatus.name,
-            assignment_source = fields.assignmentSource.name,
-            suggested_short_name = fields.suggestedDealShortName,
-            deal_short_name = fields.dealShortName,
-        )
-    }
-
-    fun draftDeal(draftId: String): DraftDealRow? = q.selectDraftDeal(draftId).executeAsOneOrNull()
-
-    fun allDraftDeals(): List<DraftDealRow> = q.selectAllDraftDeals().executeAsList()
-
-    fun draftDealFlow(draftId: String): Flow<DraftDealRow?> =
-        q.selectDraftDeal(draftId).asFlow().mapToOneOrNull(Dispatchers.IO)
-
-    fun allDraftDealsFlow(): Flow<List<DraftDealRow>> =
-        q.selectAllDraftDeals().asFlow().mapToList(Dispatchers.IO)
-
     fun dealRow(dealId: String): DealRow? = q.selectDeal(dealId).executeAsOneOrNull()
 
-    fun dealsForBrand(brandId: String): List<DealRow> = q.selectDealsForBrand(brandId).executeAsList()
+    fun deal(dealId: String): Deal? = q.selectDeal(dealId).executeAsOneOrNull()?.toDeal()
 
-    fun allDealRows(): List<DealRow> = q.selectAllDeals().executeAsList()
+    fun dealsForBrand(brandId: String): List<Deal> =
+        q.selectDealsForBrand(brandId).executeAsList().map { it.toDeal() }
+
+    fun allDeals(): List<Deal> = q.selectAllDeals().executeAsList().map { it.toDeal() }
+
+    fun pendingDealIds(): Set<String> =
+        q.selectAllDeals().executeAsList().filter { it.pending == 1L }.map { it.deal_id }.toSet()
 
     fun dealRowsFlow(): Flow<List<DealRow>> = q.selectAllDeals().asFlow().mapToList(Dispatchers.IO)
 
-    fun saveDealRow(
-        dealId: String,
-        workspaceId: String,
-        brandId: String,
-        shortName: String,
-        revision: Long,
-        createdAtMs: Long,
-        updatedAtMs: Long,
-        pending: Boolean = false,
-        sortOrder: Long? = null,
-    ) {
-        val existing = q.selectDeal(dealId).executeAsOneOrNull()
+    fun saveDeal(deal: Deal, pending: Boolean = false, sortOrder: Long? = null) {
+        val existing = q.selectDeal(deal.dealId).executeAsOneOrNull()
         val order = sortOrder ?: existing?.sort_order ?: ((q.selectAllDeals().executeAsList().maxOfOrNull { it.sort_order } ?: 0L) + 1L)
         q.insertDeal(
-            deal_id = dealId,
-            workspace_id = workspaceId,
-            brand_id = brandId,
-            short_name = shortName,
-            revision = revision,
-            created_at = createdAtMs,
-            updated_at = updatedAtMs,
+            deal_id = deal.dealId,
+            workspace_id = deal.workspaceId,
+            brand_id = deal.brandId,
+            short_name = deal.shortName,
+            revision = deal.revision,
+            created_at = if (deal.hasCreatedAt()) deal.createdAt.toEpochMs() else 0L,
+            updated_at = if (deal.hasUpdatedAt()) deal.updatedAt.toEpochMs() else 0L,
             sort_order = order,
             pending = if (pending) 1L else 0L,
         )
     }
 
-    fun deleteDealRow(dealId: String) {
+    private fun DealRow.toDeal(): Deal = Deal.newBuilder()
+        .setWorkspaceId(workspace_id)
+        .setDealId(deal_id)
+        .setBrandId(brand_id)
+        .setShortName(short_name)
+        .setRevision(revision)
+        .setCreatedAt(timestampFromEpochMillis(created_at))
+        .setUpdatedAt(timestampFromEpochMillis(updated_at))
+        .build()
+
+    fun deleteDeal(dealId: String) {
         q.deleteDeal(dealId)
     }
 
     fun dealSnapshotRow(dealId: String): DealSnapshotRow? = q.selectDealSnapshot(dealId).executeAsOneOrNull()
 
-    fun dealSnapshots(): List<DealSnapshotRow> = q.selectAllDealSnapshots().executeAsList()
+    fun dealSnapshot(dealId: String): DealSnapshot? = dealSnapshotRow(dealId)?.let { row ->
+        runCatching { DealSnapshot.newBuilder().also { ProtoJson.parseInto(row.payload_json, it) }.build() }.getOrNull()
+    }
 
     fun dealSnapshotsFlow(): Flow<List<DealSnapshotRow>> =
         q.selectAllDealSnapshots().asFlow().mapToList(Dispatchers.IO)
 
-    fun saveDealSnapshot(dealId: String, workspaceId: String, payloadJson: String, fetchedAt: Long = clock.nowMs()) {
-        q.insertDealSnapshot(deal_id = dealId, workspace_id = workspaceId, payload_json = payloadJson, fetched_at = fetchedAt)
+    fun saveDealSnapshot(snapshot: DealSnapshot, fetchedAt: Long = clock.nowMs()) {
+        q.insertDealSnapshot(
+            deal_id = snapshot.deal.dealId,
+            workspace_id = snapshot.workspaceId,
+            payload_json = ProtoJson.write(snapshot),
+            fetched_at = fetchedAt,
+        )
     }
 
     fun settingsFlow(): Flow<Map<String, String>> =
         q.selectAllSettings().asFlow().mapToList(Dispatchers.IO).map { rows -> rows.associate { it.key to it.value_ } }
-
-    fun brandLabel(brandId: String): String? = setting("brand_label:$brandId")?.takeIf { it.isNotBlank() }
-
-    fun rememberBrandLabel(brandId: String, label: String) {
-        if (brandId.isNotEmpty() && label.isNotBlank()) setSetting("brand_label:$brandId", label)
-    }
 
     fun letters(draftId: String): List<Letter> =
         q.selectLettersForDraft(draftId).executeAsList().map { parseLetter(it.payload_json) }
@@ -987,6 +989,4 @@ data class PreparedDraft(
     val cards: Map<String, PendingCard> = emptyMap(),
     val clearSettingKey: String? = null,
     val markSettingKey: String? = null,
-    val dealFields: DraftDealFields? = null,
-    val brandId: String? = null,
 )

@@ -1,23 +1,18 @@
 package com.toptomcruise.missy.v2.data.net
 
-import com.toptomcruise.missy.v2.BrandFact
+import com.toptomcruise.missy.v2.DealList
+import com.toptomcruise.missy.v2.DealMutationResult
+import com.toptomcruise.missy.v2.DealSnapshot
 import com.toptomcruise.missy.v2.Draft
 import com.toptomcruise.missy.v2.Receipt
 import com.toptomcruise.missy.v2.RewriteAsk
 import com.toptomcruise.missy.v2.SegmentUploadResponse
 import com.toptomcruise.missy.v2.Suggestion
 import com.toptomcruise.missy.v2.TimeRange
-import com.toptomcruise.missy.v2.TodoCard
 import com.toptomcruise.missy.v2.TranscriptSegment
 import com.toptomcruise.missy.v2.TranscriptionJob
 import com.toptomcruise.missy.v2.data.auth.SESSION_HEADER
 import com.toptomcruise.missy.v2.data.auth.SessionWatch
-import com.toptomcruise.missy.v2.data.deal.DealListWire
-import com.toptomcruise.missy.v2.data.deal.DealMutationResultWire
-import com.toptomcruise.missy.v2.data.deal.DealSnapshotWire
-import com.toptomcruise.missy.v2.data.deal.DealWire
-import com.toptomcruise.missy.v2.data.deal.DraftDealFields
-import com.toptomcruise.missy.v2.data.deal.DraftWire
 import com.toptomcruise.missy.v2.data.draft.MutationKind
 import com.toptomcruise.missy.v2.data.draft.PendingMutation
 import kotlinx.coroutines.Dispatchers
@@ -74,18 +69,12 @@ interface CloudApi {
     suspend fun sendMutation(mutation: PendingMutation): Receipt
     suspend fun rewrite(letterId: String, field: String, paragraphIndex: Int, ask: RewriteAsk, askName: String): Suggestion
 
-    /**
-     * 最近一次 GET／create 草稿時順手記下的歸案欄位；舊替身或沒有歸案欄位的版本回 null。
-     * 刻意與 getDraft 分開：Kotlin `CloudApi by delegate` 的替身仍會走自己覆寫的 getDraft。
-     */
-    suspend fun getDraftDealFields(draftId: String): DraftDealFields? = null
+    suspend fun listDeals(brandId: String): DealList = DealList.getDefaultInstance()
 
-    suspend fun listDeals(brandId: String): List<DealWire> = emptyList()
-
-    suspend fun dealSnapshot(dealId: String): DealSnapshotWire =
+    suspend fun dealSnapshot(dealId: String): DealSnapshot =
         throw ApiException("not_found", 404, "找不到這個案子")
 
-    suspend fun assignDraft(draftId: String, bodyJson: String): DealMutationResultWire =
+    suspend fun assignDraft(draftId: String, bodyJson: String): DealMutationResult =
         throw ApiException("unsupported_action", 400, "這個版本還不能歸案")
 }
 
@@ -102,8 +91,6 @@ class ApiClient(
     private val audioMedia = "application/octet-stream".toMediaType()
     /** 草稿與改寫要等模型串流整場會議；其他請求維持原本的 180 秒。 */
     private val longReadHttp = http.newBuilder().readTimeout(300, TimeUnit.SECONDS).build()
-    /** 同一個帳號的 ApiClient：草稿回應裡歸案欄位的最近一次解析結果（依 draft_id）。 */
-    private val dealFieldsCache = java.util.concurrent.ConcurrentHashMap<String, DraftDealFields>()
 
     override suspend fun devSession(workspaceId: String): String = withContext(Dispatchers.IO) {
         val body = JSONObject().put("workspaceId", workspaceId).put("deviceId", deviceId.deviceId())
@@ -184,46 +171,29 @@ class ApiClient(
             request("/v1/recordings/$recordingId/draft").post(body.toString().toRequestBody(jsonMedia)),
             longReadHttp,
         )
-        parseDraftResponse(response)
+        Draft.newBuilder().also { ProtoJson.parseInto(response, it) }.build()
     }
 
     override suspend fun getDraft(draftId: String): Draft = withContext(Dispatchers.IO) {
         val response = execute(request("/v1/drafts/$draftId").get())
-        parseDraftResponse(response)
+        Draft.newBuilder().also { ProtoJson.parseInto(response, it) }.build()
     }
 
-    override suspend fun getDraftDealFields(draftId: String): DraftDealFields? {
-        dealFieldsCache[draftId]?.let { return it }
-        return withContext(Dispatchers.IO) {
-            runCatching {
-                val response = execute(request("/v1/drafts/$draftId").get())
-                parseDraftResponse(response)
-                dealFieldsCache[draftId]
-            }.getOrNull()
-        }
-    }
-
-    private fun parseDraftResponse(raw: String): Draft {
-        val draft = Draft.newBuilder().also { ProtoJson.parseInto(raw, it) }.build()
-        if (DraftDealFields.isKnown(raw)) dealFieldsCache[draft.draftId] = DraftDealFields.parse(raw)
-        return draft
-    }
-
-    override suspend fun listDeals(brandId: String): List<DealWire> = withContext(Dispatchers.IO) {
+    override suspend fun listDeals(brandId: String): DealList = withContext(Dispatchers.IO) {
         val response = execute(request("/v1/brands/$brandId/deals").get())
-        DealListWire.parseJson(response).deals
+        DealList.newBuilder().also { ProtoJson.parseInto(response, it) }.build()
     }
 
-    override suspend fun dealSnapshot(dealId: String): DealSnapshotWire = withContext(Dispatchers.IO) {
+    override suspend fun dealSnapshot(dealId: String): DealSnapshot = withContext(Dispatchers.IO) {
         val response = execute(request("/v1/deals/$dealId").get())
-        DealSnapshotWire.parseJson(response)
+        DealSnapshot.newBuilder().also { ProtoJson.parseInto(response, it) }.build()
     }
 
-    override suspend fun assignDraft(draftId: String, bodyJson: String): DealMutationResultWire = withContext(Dispatchers.IO) {
+    override suspend fun assignDraft(draftId: String, bodyJson: String): DealMutationResult = withContext(Dispatchers.IO) {
         val response = execute(
             request("/v1/drafts/$draftId/assignments").post(bodyJson.toRequestBody(jsonMedia)),
         )
-        DealMutationResultWire.parseJson(response)
+        DealMutationResult.newBuilder().also { ProtoJson.parseInto(response, it) }.build()
     }
 
     override suspend fun sendMutation(mutation: PendingMutation): Receipt = withContext(Dispatchers.IO) {

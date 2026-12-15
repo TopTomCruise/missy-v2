@@ -15,7 +15,7 @@ import com.toptomcruise.missy.v2.SourceAvailability
 import com.toptomcruise.missy.v2.TodoDueState
 import com.toptomcruise.missy.v2.TodoState
 import com.toptomcruise.missy.v2.TranscriptCoverage
-import com.toptomcruise.missy.v2.data.deal.DealAssignmentStatus
+import com.toptomcruise.missy.v2.DraftAssignmentStatus
 import com.toptomcruise.missy.v2.data.state.BrandPageUi
 import com.toptomcruise.missy.v2.data.state.ConsentUi
 import com.toptomcruise.missy.v2.data.state.DealChoiceUi
@@ -814,7 +814,7 @@ class T1Presenter(
         val data = repository ?: return
         val deal = _ui.value.draft?.deal
         val label = (deal?.choices.orEmpty() + deal?.allChoices.orEmpty())
-            .firstOrNull { it.dealId == dealId }?.fullLabel
+            .firstOrNull { it.dealId == dealId }?.shortName
             ?: dealId
         val id = data.assignDraftToDeal(draftId, dealId) ?: return
         noticeWithUndo("已移到〈$label〉", id)
@@ -1546,20 +1546,18 @@ class T1Presenter(
         dealId = choice.dealId,
         brandId = choice.brandId,
         shortName = choice.shortName,
-        brandLabel = choice.brandLabel,
         factCount = choice.factCount,
         todoCount = choice.todoCount,
     )
 
     private fun toDraftDeal(deal: DraftDealUi): DraftDealView = DraftDealView(
         brandId = deal.brandId,
-        brandLabel = deal.brandLabel,
         dealId = deal.dealId,
         shortName = deal.shortName,
         status = when (deal.status) {
-            DealAssignmentStatus.SUGGESTED -> DealAssignmentStateUi.SUGGESTED
-            DealAssignmentStatus.CONFIRMED -> DealAssignmentStateUi.CONFIRMED
-            DealAssignmentStatus.UNASSIGNED -> DealAssignmentStateUi.UNASSIGNED
+            DraftAssignmentStatus.DRAFT_ASSIGNMENT_STATUS_SUGGESTED -> DealAssignmentStateUi.SUGGESTED
+            DraftAssignmentStatus.DRAFT_ASSIGNMENT_STATUS_CONFIRMED -> DealAssignmentStateUi.CONFIRMED
+            DraftAssignmentStatus.DRAFT_ASSIGNMENT_STATUS_UNASSIGNED -> DealAssignmentStateUi.UNASSIGNED
             else -> DealAssignmentStateUi.UNSPECIFIED
         },
         suggestedShortName = deal.suggestedShortName,
@@ -1571,8 +1569,6 @@ class T1Presenter(
 
     private fun toBrandPage(page: BrandPageUi): BrandPageView = BrandPageView(
         brandId = page.brandId,
-        brandLabel = page.brandLabel,
-        monogram = page.monogram,
         deals = page.deals.map(::toDealSummary),
     )
 

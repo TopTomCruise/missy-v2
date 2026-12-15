@@ -261,17 +261,12 @@ data class DealChoiceView(
     val dealId: String,
     val brandId: String,
     val shortName: String,
-    val brandLabel: String?,
     val factCount: Int,
     val todoCount: Int,
-) {
-    val fullLabel: String
-        get() = if (brandLabel.isNullOrBlank()) shortName else "$brandLabel・$shortName"
-}
+)
 
 data class DraftDealView(
     val brandId: String,
-    val brandLabel: String?,
     val dealId: String,
     val shortName: String,
     val status: DealAssignmentStateUi,
@@ -280,15 +275,10 @@ data class DraftDealView(
     val allChoices: List<DealChoiceView>,
     val snoozedLabel: String? = null,
     val previousDeal: DealSummaryView? = null,
-) {
-    val fullLabel: String
-        get() = if (brandLabel.isNullOrBlank()) shortName else "$brandLabel・$shortName"
-}
+)
 
 data class BrandPageView(
     val brandId: String,
-    val brandLabel: String?,
-    val monogram: String,
     val deals: List<DealSummaryView>,
 )
 

@@ -197,29 +197,6 @@ UPDATE draft SET read_at = ? WHERE draft_id = ?;
 updateDraftRevision:
 UPDATE draft SET revision = ?, payload_json = ? WHERE draft_id = ?;
 
--- 歸案狀態另存：舊版 Draft 生成碼不認得新欄位，不能靠 payload_json 留著。
-CREATE TABLE draft_deal (
-  draft_id TEXT NOT NULL PRIMARY KEY,
-  workspace_id TEXT NOT NULL,
-  brand_id TEXT NOT NULL,
-  deal_id TEXT NOT NULL,
-  assignment_status TEXT NOT NULL,
-  assignment_source TEXT NOT NULL,
-  suggested_short_name TEXT NOT NULL,
-  deal_short_name TEXT NOT NULL
-);
-
-insertDraftDeal:
-INSERT OR REPLACE INTO draft_deal(draft_id, workspace_id, brand_id, deal_id, assignment_status, assignment_source,
-  suggested_short_name, deal_short_name)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?);
-
-selectDraftDeal:
-SELECT * FROM draft_deal WHERE draft_id = ?;
-
-selectAllDraftDeals:
-SELECT * FROM draft_deal ORDER BY rowid;
-
 -- 案子清單快取（同一個品牌底下用短名稱分案）。
 CREATE TABLE deal (
   deal_id TEXT NOT NULL PRIMARY KEY,
