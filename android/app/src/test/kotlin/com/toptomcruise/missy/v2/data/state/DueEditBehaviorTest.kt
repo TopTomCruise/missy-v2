@@ -85,6 +85,8 @@ class DueEditBehaviorTest {
     private var reschedules = 0
     private var onBeforeGetDraft: (() -> Unit)? = null
     private var sendOverride: (suspend (PendingMutation) -> Receipt?)? = null
+    /** 資料層排好一筆要送出的那一刻會呼叫一次（送出比畫面先跑完的情境要靠它卡住協程）。 */
+    private var onSchedule: (() -> Unit)? = null
 
     private lateinit var vault: Vault
     private lateinit var cloud: ReferenceCloud
@@ -104,6 +106,7 @@ class DueEditBehaviorTest {
         reschedules = 0
         onBeforeGetDraft = null
         sendOverride = null
+        onSchedule = null
 
         vault = com.toptomcruise.missy.v2.data.testVault(clock, taipei)
         vault.todosChangedListener = { reschedules++ }
@@ -125,7 +128,17 @@ class DueEditBehaviorTest {
                 return cloud.sendMutation(mutation)
             }
         }
-        editor = DraftEditor(vault, api, clock, schedule = {})
+        editor = DraftEditor(
+            vault,
+            api,
+            clock,
+            schedule = {
+                onSchedule?.let { hook ->
+                    onSchedule = null
+                    hook()
+                }
+            },
+        )
         auth = AuthRepository(
             api = api,
             session = FakeSession("ws_test"),
@@ -642,6 +655,56 @@ class DueEditBehaviorTest {
 
         assertEquals(DueEditPhase.Editing, presenter.ui.value.dueEdit?.phase)
         assertEquals("", presenter.ui.value.dueEdit?.text)
+    }
+
+    @Test
+    fun `已改好當下按改期限，快照還寫著等待中也開得起來`() = runBlocking {
+        seed(replyDue = "2026-12-23")
+        openDuePage()
+        submit("下週三")
+        // 送出後這一頁停在「等待中」的快照上。
+        awaitCondition { presenter.ui.value.due?.sync?.state == MutationSyncStateUi.WAITING }
+
+        // 雲端讀懂、佇列清空、卡片換新版號，但畫面還沒收到新的快照。
+        sender.flush()
+
+        // 使用者看得到的那一頁就是剛才那一頁，直接再按改期限。
+        presenter.openDueEdit()
+
+        assertEquals(DueEditPhase.Editing, presenter.ui.value.dueEdit?.phase)
+    }
+
+    @Test
+    fun `版本衝突重送時佇列先送掉，改期限區不會被收掉、已改好會出現`() = runBlocking {
+        seed(replyDue = "2026-12-23")
+        openDuePage()
+        submit("下週三")
+        cloud.todoRevision = 4
+        cloud.todoDueDate = "2026-12-20"
+        sender.flush()
+        awaitEdit(DueEditPhase.Rejected)
+
+        cloud.replyDueDate = "2026-12-24"
+        // 重試一排進佇列就在同一條執行緒上送掉：送出比畫面先跑完，畫面只看到「佇列空了」。
+        val queued = java.util.concurrent.CountDownLatch(1)
+        val release = java.util.concurrent.CountDownLatch(1)
+        onSchedule = {
+            queued.countDown()
+            runBlocking { sender.flush() }
+            release.await(5, java.util.concurrent.TimeUnit.SECONDS)
+        }
+        presenter.submitDue()
+        assertTrue("重試要排進佇列", queued.await(5, java.util.concurrent.TimeUnit.SECONDS))
+        // 佇列先空了（送出在 hook 裡就跑完），重試的協程還沒回到畫面：
+        // 這一刻還沒有人知道雲端收下了，改期限區要留著、維持等待，不能先標已改好也不能收掉。
+        awaitCondition { presenter.ui.value.due?.sync?.state == MutationSyncStateUi.SYNCED }
+        assertNotNull("佇列先清空時不能把改期限區收掉", presenter.ui.value.dueEdit)
+        assertEquals(DueEditPhase.Waiting, presenter.ui.value.dueEdit?.phase)
+        release.countDown()
+
+        awaitEdit(DueEditPhase.Done)
+        awaitCondition { presenter.ui.value.due?.dueDateIso == "2026-12-24" }
+        assertEquals("2026-12-24", presenter.ui.value.due?.dueDateIso)
     }
 
     @Test
