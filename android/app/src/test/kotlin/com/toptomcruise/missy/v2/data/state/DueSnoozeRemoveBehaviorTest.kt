@@ -345,6 +345,38 @@ class DueSnoozeRemoveBehaviorTest {
         assertEquals(1, api.appliedIds.size)
     }
 
+    /** PR #55 審查 repro3：DraftEditor 資料層連點兩下移除／稍後只排一筆，4 秒復原後不送。 */
+    @Test
+    fun `DraftEditor連點兩下移除或稍後只排一筆，復原後不送`() = runBlocking {
+        seed()
+        val firstRemove = editor.todoAction(todoId, TodoActionKind.TODO_ACTION_KIND_REMOVE)!!
+        val secondRemove = editor.todoAction(todoId, TodoActionKind.TODO_ACTION_KIND_REMOVE)
+        val queuedAfterRemove = vault.mutationsForEntity(todoId).size
+        val undoRemove = editor.undo(secondRemove ?: firstRemove)
+        val stateAfterRemoveUndo = vault.todo(todoId)!!.state
+        clock.now += UndoWindow.WINDOW_MS
+        val flushedAfterRemove = sender.flush().sent
+        assertTrue(
+            "連點兩下移除再復原應只排 1 筆且回到 ADDED 不送（second=$secondRemove, queued=$queuedAfterRemove, undo=$undoRemove, state=$stateAfterRemoveUndo, flushed=$flushedAfterRemove）",
+            secondRemove == null && queuedAfterRemove == 1 && undoRemove &&
+                stateAfterRemoveUndo == TodoState.TODO_STATE_ADDED && flushedAfterRemove == 0,
+        )
+
+        val wakeAt = clock.nowMs() + 60_000
+        val firstSnooze = editor.todoAction(todoId, TodoActionKind.TODO_ACTION_KIND_SNOOZE, snoozeUntilMs = wakeAt)!!
+        val secondSnooze = editor.todoAction(todoId, TodoActionKind.TODO_ACTION_KIND_SNOOZE, snoozeUntilMs = wakeAt)
+        val queuedAfterSnooze = vault.mutationsForEntity(todoId).size
+        val undoSnooze = editor.undo(secondSnooze ?: firstSnooze)
+        val stateAfterSnoozeUndo = vault.todo(todoId)!!.state
+        clock.now += UndoWindow.WINDOW_MS
+        val flushedAfterSnooze = sender.flush().sent
+        assertTrue(
+            "連點兩下稍後再復原應只排 1 筆且回到 ADDED 不送（second=$secondSnooze, queued=$queuedAfterSnooze, undo=$undoSnooze, state=$stateAfterSnoozeUndo, flushed=$flushedAfterSnooze）",
+            secondSnooze == null && queuedAfterSnooze == 1 && undoSnooze &&
+                stateAfterSnoozeUndo == TodoState.TODO_STATE_ADDED && flushedAfterSnooze == 0,
+        )
+    }
+
     @Test
     fun `換帳號不會把 A 的稍後或移除送到 B 帳號`() = runBlocking {
         seed()

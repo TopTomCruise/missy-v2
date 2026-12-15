@@ -816,7 +816,9 @@ class T1Presenter(
     override fun openDueEdit() {
         val current = due ?: return
         // 一張卡同一時間只讓一筆改動在路上：等待中或被拒絕時，只處理那一筆，不能另外開改期限。
+        // 快照可能還停在 SYNCED，直接問資料層佇列，按完稍後／移除立刻按改期限也擋得住。
         if (current.sync.state != MutationSyncState.SYNCED) return
+        if (repository?.hasUnsyncedTodoMutation(current.todoId) == true) return
         if (
             current.state == TodoState.TODO_STATE_DONE ||
             current.state == TodoState.TODO_STATE_DISMISSED ||
@@ -903,10 +905,15 @@ class T1Presenter(
     ): String? {
         // 一張卡同一時間只讓一筆改動在路上：改期限或稍後／移除還在等或被拒絕時，其他動作先不排；
         // 佇列直接問資料層，連點兩下在快照更新前也只排一筆。
+        val onDue = due?.todoId == todoId
         val dueEditing = dueEdit?.phase == DueEditPhase.Waiting || dueEdit?.phase == DueEditPhase.Rejected
-        if (kind != com.toptomcruise.missy.v2.TodoActionKind.TODO_ACTION_KIND_REPLY &&
-            due?.todoId == todoId &&
+        if (onDue && kind != com.toptomcruise.missy.v2.TodoActionKind.TODO_ACTION_KIND_REPLY &&
             (dueEditing || due?.sync?.state != MutationSyncState.SYNCED || repository?.hasUnsyncedTodoMutation(todoId) == true)
+        ) {
+            return null
+        }
+        if (onDue && kind == com.toptomcruise.missy.v2.TodoActionKind.TODO_ACTION_KIND_REPLY &&
+            repository?.hasUnsyncedNonReplyTodoMutation(todoId) == true
         ) {
             return null
         }

@@ -2171,6 +2171,55 @@ class T1JourneyTest {
         compose.waitUntil(5_000) { compose.onAllNodes(matcher).fetchSemanticsNodes().isEmpty() }
     }
 
+    /** PR #55 審查 repro2：按稍後／移除後、非同步快照更新前按改期限並送出，不能排第二筆也不能破壞 4 秒復原。 */
+    @Test
+    fun pressingDueEditBeforeSnoozeOrRemoveSnapshotDoesNotQueueSecondOrBreakUndo() {
+        val seeded = journey.seedDueTodos()
+        val first = seeded.todosList[0]
+        val second = seeded.todosList[1]
+        showJourney()
+        presenterState.value.openTodoById(first.todoId)
+        waitForDueScreen()
+        waitForText(first.text)
+
+        val snoozeId = presenterState.value.todo(
+            first.todoId,
+            TodoActionKind.TODO_ACTION_KIND_SNOOZE,
+            nextMondayAtNine(),
+        )
+        assertTrue("第一次稍後要排入", snoozeId != null)
+        assertNull(
+            "稍後已在佇列時不能直接再排一筆 REPLY",
+            presenterState.value.todo(first.todoId, TodoActionKind.TODO_ACTION_KIND_REPLY, replyText = "明天"),
+        )
+        presenterState.value.openDueEdit()
+        presenterState.value.setDueText("明天")
+        presenterState.value.submitDue()
+        val queuedAfterSnooze = journey.vault.mutationsForEntity(first.todoId).size
+        val undoAfterSnooze = journey.repository.undo(snoozeId!!)
+        assertTrue(
+            "稍後已在佇列等待時不能打開改期限並破壞 4 秒復原（dueEdit=${presenterState.value.ui.value.dueEdit}, queued=$queuedAfterSnooze, undo=$undoAfterSnooze）",
+            presenterState.value.ui.value.dueEdit == null && queuedAfterSnooze == 1 && undoAfterSnooze,
+        )
+        assertEquals(TodoState.TODO_STATE_ADDED, journey.vault.todo(first.todoId)?.state)
+
+        presenterState.value.openTodoById(second.todoId)
+        waitForDueScreen()
+        waitForText(second.text)
+        val removeId = presenterState.value.todo(second.todoId, TodoActionKind.TODO_ACTION_KIND_REMOVE)
+        assertTrue("第一次移除要排入", removeId != null)
+        presenterState.value.openDueEdit()
+        presenterState.value.setDueText("明天")
+        presenterState.value.submitDue()
+        val queuedAfterRemove = journey.vault.mutationsForEntity(second.todoId).size
+        val undoAfterRemove = journey.repository.undo(removeId!!)
+        assertTrue(
+            "移除已在佇列等待時不能打開改期限並破壞 4 秒復原（dueEdit=${presenterState.value.ui.value.dueEdit}, queued=$queuedAfterRemove, undo=$undoAfterRemove）",
+            presenterState.value.ui.value.dueEdit == null && queuedAfterRemove == 1 && undoAfterRemove,
+        )
+        assertEquals(TodoState.TODO_STATE_ADDED, journey.vault.todo(second.todoId)?.state)
+    }
+
     @Test
     fun dueScreenShowsRemoveNextToSnooze() {
         val seeded = journey.seedDueTodos(count = 1)

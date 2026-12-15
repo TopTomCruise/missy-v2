@@ -465,11 +465,11 @@ class Vault(
     fun todos(draftId: String): List<TodoCard> =
         q.selectTodoCardsForDraft(draftId).executeAsList().map { parseTodo(it.payload_json) }
 
-    fun saveTodo(todo: TodoCard) {
+    fun saveTodo(todo: TodoCard, preserveReminderOnRestore: Boolean = false) {
         // 壞掉的本機 payload 不能讓一次修復寫入整個失敗；解析不到就當沒有前一張卡。
         val previous = runCatching { todo(todo.todoId) }.getOrNull()
         q.transaction {
-            saveTodoRow(todo, previous)
+            saveTodoRow(todo, previous, preserveReminderOnRestore)
             // 通知只發在 commit 之後：DraftEditor 的 adopt／resolveCloudOnly／discard 都在自己的
             // 交易裡呼叫這裡，commit 前被叫醒的重算只讀得到舊期限，之後也不會再算一次。
             afterCommit { notifyTodosChanged() }
@@ -477,7 +477,7 @@ class Vault(
     }
 
     /** 寫卡與提醒資格同一個交易：加入／設期限時就決定這一對在當天 07:30 前是否已成立。 */
-    private fun saveTodoRow(todo: TodoCard, previous: TodoCard?): TodoCard {
+    private fun saveTodoRow(todo: TodoCard, previous: TodoCard?, preserveReminderOnRestore: Boolean = false): TodoCard {
         // ADDED 的「稍後」只是晚點再看：時間到就等於沒設，不把過期時間帶到畫面。
         val now = clock.nowMs()
         val saved = if (
@@ -508,17 +508,28 @@ class Vault(
                 payload_json = ProtoJson.write(saved),
             )
         }
-        rememberReminderEligibility(saved, previous)
+        rememberReminderEligibility(saved, previous, preserveReminderOnRestore)
         return saved
     }
 
-    private fun rememberReminderEligibility(saved: TodoCard, previous: TodoCard?) {
+    private fun rememberReminderEligibility(saved: TodoCard, previous: TodoCard?, preserveReminderOnRestore: Boolean) {
         val zone = zone()
         val newDate = DueReminder.dueDateOf(saved, zone)
         val oldDate = previous?.let { DueReminder.dueDateOf(it, zone) }
         if (oldDate != null && oldDate != newDate) {
             // 改到別天：舊日期還沒響過的列作廢；響過的留著去重。
             q.deleteUnshownDueReminder(saved.todoId, oldDate.toString())
+        }
+        if (!preserveReminderOnRestore &&
+            previous?.state == TodoState.TODO_STATE_SNOOZED &&
+            saved.state == TodoState.TODO_STATE_ADDED &&
+            newDate != null &&
+            newDate == oldDate &&
+            clock.nowMs() >= DueReminder.reminderAtMs(newDate, zone)
+        ) {
+            // 稍後到期後才重新加入（ADD 或補拉）：稍後期間已過的 07:30 不補響；
+            // 4 秒內復原走 preserveReminderOnRestore，保留原本的 PENDING 讓復原後仍補響。
+            q.deleteUnshownDueReminder(saved.todoId, newDate.toString())
         }
         if (saved.state == TodoState.TODO_STATE_SUGGESTED) {
             // 退回未決：還沒響過的不再排；完成與移除不刪，4 秒內復原跨過 07:30 時仍可補響。

@@ -20,6 +20,7 @@ import net.jqwik.api.constraints.IntRange
 import net.jqwik.api.constraints.Size
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNotNull
+import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import java.nio.file.Files
 
@@ -69,6 +70,12 @@ class MutationSyncOraclePropertyTest {
             )
         }
         vault.saveDraft(seedDraft(cloud))
+
+        fun todoHasPendingStateAction(): Boolean =
+            vault.todo(TODO_ID)?.state == TodoState.TODO_STATE_SNOOZED &&
+                vault.mutationsForEntity(TODO_ID).lastOrNull()?.let {
+                    it.kind == MutationKind.TODO_ACTION && it.field == "state" && it.status == MutationStatus.PENDING
+                } == true
 
         var lastInput: String? = null
         var lastReply: String? = null
@@ -134,7 +141,12 @@ class MutationSyncOraclePropertyTest {
                 }
                 9 -> {
                     lastSnoozeUntil = clock.now + 60_000
-                    assertNotNull(editor.todoAction(TODO_ID, TodoActionKind.TODO_ACTION_KIND_SNOOZE, snoozeUntilMs = lastSnoozeUntil))
+                    if (todoHasPendingStateAction()) {
+                        // 連點守門在資料層：同狀態待送時不排第二筆。
+                        assertNull(editor.todoAction(TODO_ID, TodoActionKind.TODO_ACTION_KIND_SNOOZE, snoozeUntilMs = lastSnoozeUntil))
+                    } else {
+                        assertNotNull(editor.todoAction(TODO_ID, TodoActionKind.TODO_ACTION_KIND_SNOOZE, snoozeUntilMs = lastSnoozeUntil))
+                    }
                 }
                 10 -> {
                     // 時間往前走：稍後到期就回到待辦（不用 worker、不用鬧鐘）。
@@ -158,9 +170,13 @@ class MutationSyncOraclePropertyTest {
                 }
                 13 -> {
                     // 回覆送達後才復原「稍後」：只取消稍後，不能把期限一起倒回去。
-                    val id = editor.todoAction(TODO_ID, TodoActionKind.TODO_ACTION_KIND_SNOOZE, snoozeUntilMs = clock.now + 60_000)!!
-                    runBlocking { sender.flush() }
-                    assertTrue(editor.undo(id))
+                    if (todoHasPendingStateAction()) {
+                        assertNull(editor.todoAction(TODO_ID, TodoActionKind.TODO_ACTION_KIND_SNOOZE, snoozeUntilMs = clock.now + 60_000))
+                    } else {
+                        val id = editor.todoAction(TODO_ID, TodoActionKind.TODO_ACTION_KIND_SNOOZE, snoozeUntilMs = clock.now + 60_000)!!
+                        runBlocking { sender.flush() }
+                        assertTrue(editor.undo(id))
+                    }
                 }
                 else -> error("隨機操作超出範圍，這一步不會測到任何東西：$op")
             }

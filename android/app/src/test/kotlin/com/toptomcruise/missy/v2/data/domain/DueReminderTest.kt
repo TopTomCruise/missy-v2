@@ -7,6 +7,7 @@ import com.toptomcruise.missy.v2.TodoState
 import com.toptomcruise.missy.v2.data.FakeCloudApi
 import com.toptomcruise.missy.v2.data.FixedClock
 import com.toptomcruise.missy.v2.data.draft.DraftEditor
+import com.toptomcruise.missy.v2.data.draft.MutationSender
 import com.toptomcruise.missy.v2.data.draft.timestampFromEpochMillis
 import com.toptomcruise.missy.v2.data.reminder.DueReminderAlarms
 import com.toptomcruise.missy.v2.data.reminder.DueReminderCoordinator
@@ -22,6 +23,7 @@ import org.junit.jupiter.api.Test
 import java.time.LocalDate
 import java.time.ZoneId
 import java.time.ZonedDateTime
+import kotlinx.coroutines.runBlocking
 
 /** 期限提醒的純規則：07:30、只補當天、改了期限舊的不響、沒有權限不補。 */
 class DueReminderTest {
@@ -494,6 +496,23 @@ class DueReminderTest {
         assertEquals(listOf("todo_1"), notifier.delivered)
     }
 
+    /** 稍後在 4 秒內復原等於沒有按過：跨過 07:30 也跟完成／移除一樣要補響。 */
+    @Test
+    fun `07_30 前按稍後、過了 07_30 才復原，今天的提醒要補響一次`() {
+        val clock = FixedClock(at(7, 29) + 59_000)
+        val vault = testVault(clock)
+        vault.saveDraft(draftWith(todo(id = "todo_1")))
+        val editor = DraftEditor(vault, FakeCloudApi(), clock, {}, timezone = { "Asia/Taipei" }) { "cm_snooze_undo_after_0730" }
+        val id = editor.todoAction("todo_1", TodoActionKind.TODO_ACTION_KIND_SNOOZE, snoozeUntilMs = at(7, 40))!!
+
+        clock.now = at(7, 30) + 1_000
+        assertTrue(editor.undo(id))
+
+        val notifier = FakeNotifier()
+        DueReminderCoordinator(vault, notifier, FakeAlarms(), clock, { zone }, { true }).run()
+        assertEquals(listOf("todo_1"), notifier.delivered)
+    }
+
     /** 稍後跨過 07:30 才到期重新出現：只是回到眼前，不補響已經過去的今天提醒。 */
     @Test
     fun `07_30 前按稍後、稍後時間到才重新出現，不補響`() {
@@ -540,6 +559,83 @@ class DueReminderTest {
         coordinator.run()
         assertEquals(1, notifier.delivered.size, "已響過的復原不重貼")
         assertTrue(notifier.visible.isEmpty())
+    }
+
+    /** PR #55 審查 repro1：稍後到期後真的按「加入待辦」（TODO_ACTION_KIND_ADD）重新加入，不補響。 */
+    @Test
+    fun `07_30 前按稍後、過了 07_30 稍後到期重新加入不補響`() {
+        val clock = FixedClock(at(7, 29) + 59_000)
+        val vault = testVault(clock)
+        val api = FakeCloudApi().apply { revision = 1 }
+        vault.saveDraft(draftWith(todo(id = "todo_1")))
+        api.draft = vault.draft("draft_test")
+        val editor = DraftEditor(vault, api, clock, {}, timezone = { "Asia/Taipei" })
+        val sender = MutationSender(
+            vault = vault,
+            api = api,
+            clock = clock,
+            onReceipt = { mutation, receipt -> editor.applyReceipt(mutation, receipt) },
+            onRejected = { mutation, revision -> editor.onMutationRejected(mutation, revision) },
+        )
+        val notifier = FakeNotifier()
+        val coordinator = DueReminderCoordinator(vault, notifier, FakeAlarms(), clock, { zone }, { true })
+
+        val wake = at(7, 40)
+        editor.todoAction("todo_1", TodoActionKind.TODO_ACTION_KIND_SNOOZE, snoozeUntilMs = wake)
+        coordinator.run()
+
+        // 07:30 到達、4 秒窗結束，稍後送出到雲端；這時還不能響。
+        clock.now = at(7, 30) + 5_000
+        runBlocking { sender.flush() }
+        coordinator.run()
+        assertEquals(emptyList<String>(), notifier.delivered)
+
+        // 07:40:01 稍後到期：草稿頁回到 SUGGESTED，使用者按「加入待辦」。
+        clock.now = wake + 1_000
+        assertEquals(
+            TodoState.TODO_STATE_SUGGESTED,
+            TodoSnooze.visible(listOf(vault.todo("todo_1")!!), clock.now).single().state,
+        )
+        editor.todoAction("todo_1", TodoActionKind.TODO_ACTION_KIND_ADD)
+        assertEquals(TodoState.TODO_STATE_ADDED, vault.todo("todo_1")!!.state)
+
+        coordinator.run()
+        assertEquals(emptyList<String>(), notifier.delivered)
+    }
+
+    /** PR #55 審查 repro1b：真實 nextMondayAtNine 時間軸，週五稍後到週一 09:00 後重新加入，不補響。 */
+    @Test
+    fun `週五按稍後到週一 09_00 後重新加入不補響`() {
+        val friday = LocalDate.of(2026, 12, 11)
+        val clock = FixedClock(at(10, 0, friday))
+        val vault = testVault(clock)
+        val api = FakeCloudApi().apply { revision = 1 }
+        vault.saveDraft(draftWith(todo(id = "todo_1")))
+        api.draft = vault.draft("draft_test")
+        val editor = DraftEditor(vault, api, clock, {}, timezone = { "Asia/Taipei" })
+        val sender = MutationSender(
+            vault = vault,
+            api = api,
+            clock = clock,
+            onReceipt = { mutation, receipt -> editor.applyReceipt(mutation, receipt) },
+            onRejected = { mutation, revision -> editor.onMutationRejected(mutation, revision) },
+        )
+        val notifier = FakeNotifier()
+        val coordinator = DueReminderCoordinator(vault, notifier, FakeAlarms(), clock, { zone }, { true })
+
+        val mondayNine = at(9, 0, date)
+        editor.todoAction("todo_1", TodoActionKind.TODO_ACTION_KIND_SNOOZE, snoozeUntilMs = mondayNine)
+        clock.now += 4_000
+        runBlocking { sender.flush() }
+
+        clock.now = at(7, 30, date)
+        coordinator.run()
+        assertEquals(emptyList<String>(), notifier.delivered)
+
+        clock.now = at(9, 1, date)
+        editor.todoAction("todo_1", TodoActionKind.TODO_ACTION_KIND_ADD)
+        coordinator.run()
+        assertEquals(emptyList<String>(), notifier.delivered)
     }
 
     private fun draftWith(vararg todos: com.toptomcruise.missy.v2.TodoCard) =

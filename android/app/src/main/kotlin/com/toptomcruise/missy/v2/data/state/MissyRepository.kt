@@ -494,6 +494,12 @@ class MissyRepository(
     /** 這張待辦還有等著送出或被拒絕的修改：同一張卡一次只讓一筆改動上路。 */
     fun hasUnsyncedTodoMutation(todoId: String): Boolean = vault.mutationsForSyncEntity(todoId).isNotEmpty()
 
+    /** 這張待辦已有非 REPLY（稍後／移除／完成等狀態動作）還沒送出：不能再插一筆 REPLY 排在它後面。 */
+    fun hasUnsyncedNonReplyTodoMutation(todoId: String): Boolean =
+        vault.mutationsForSyncEntity(todoId).any { row ->
+            row.kind == MutationKind.TODO_ACTION && row.todoActionKind() != TodoActionKind.TODO_ACTION_KIND_REPLY
+        }
+
     /** 這張待辦現在的本機版號：回覆離開佇列後，用同一次讀到的最新版判斷是不是自己那一版。 */
     fun todoRevision(todoId: String): Long? = vault.todo(todoId)?.revision
 
