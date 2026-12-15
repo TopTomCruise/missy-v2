@@ -853,6 +853,8 @@ export class WorkspaceDO extends DurableObject<Env> {
             excerpt: withExcerpt ? [...ref.excerpt].slice(0, MAX_SOURCE_EXCERPT_CHARS).join("") : "",
           });
     this.ctx.storage.transactionSync(() => {
+      // 手機指定的品牌在交易裡才建列：草稿寫不進去時不會留下一個沒有草稿的品牌。
+      if (input.requestedBrandId !== null) this.ensureBrand(input.requestedBrandId);
       this.sql().exec(
         `INSERT INTO draft (draft_id, recording_id, brand_id, revision, state, read_at, created_at, framework_json, transcript_meta_json,
                             deal_id, assignment_status, assignment_source, suggested_short_name,
@@ -2028,6 +2030,7 @@ export class WorkspaceDO extends DurableObject<Env> {
    * 草稿的品牌：手機指定的品牌優先（那是人已經知道的），其餘交給模型猜。
    * 模型選的 id 一定要是這個帳號的品牌（由純函式檢）；猜不到或猜錯就掛在這場錄音的穩定鍵上，
    * 狀態是未歸，那個 id 一個字都不寫入。新品牌不自動建立、名字只留成建議。
+   * 這裡只做決策、不寫入：指定品牌的列由呼叫端在草稿的同一個交易裡建（失敗不會留下孤兒品牌）。
    */
   private resolveDraftBrand(input: DraftIngest): {
     readonly brandId: BrandId;
@@ -2036,9 +2039,8 @@ export class WorkspaceDO extends DurableObject<Env> {
     readonly suggestedName: string | null;
   } {
     if (input.requestedBrandId !== null) {
-      const brand = this.ensureBrand(input.requestedBrandId);
       return {
-        brandId: brand.brandId,
+        brandId: input.requestedBrandId,
         status: DraftAssignmentStatus.CONFIRMED,
         source: DraftAssignmentSource.HUMAN,
         suggestedName: null,
