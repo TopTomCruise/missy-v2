@@ -6,12 +6,12 @@
     "draftId": "draft_qinghe_20261211",
     "recordingId": "rec_qinghe_20261211",
     "revision": "1",
-    "dealId": "deal_brand_qinghe",
+    "dealId": "deal_qinghe",
     "assignmentStatus": "DRAFT_ASSIGNMENT_STATUS_CONFIRMED",
     "dealShortName": "晴禾選品"
   },
   "expect": {
-    "deal_id": "deal_brand_qinghe",
+    "deal_id": "deal_qinghe",
     "assignment_status": "DRAFT_ASSIGNMENT_STATUS_CONFIRMED",
     "assignment_status_unassigned": 3,
     "unknown_fields_ignored": true

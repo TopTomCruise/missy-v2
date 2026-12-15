@@ -285,6 +285,85 @@ describe("案子升級（v6 → v7）", () => {
     });
   }
 
+  it("v7 跑到一半中斷（版本號沒落帳）重跑會收斂，不會因表已存在而永久失敗", async () => {
+    const workspace = uniqueWorkspace();
+    const stub = env.WORKSPACE.get(env.WORKSPACE.idFromName(workspace));
+    const outcome = await runInDurableObject(stub, (_instance, state) => {
+      const sql = state.storage.sql as unknown as SqlExecutor;
+      const tables = sql.exec("SELECT name FROM sqlite_master WHERE type = 'table'").toArray() as { name: string }[];
+      for (const table of tables) sql.exec(`DROP TABLE "${table.name}"`);
+      migrate(sql, 6);
+      sql.exec(
+        `INSERT INTO draft (draft_id, recording_id, brand_id, revision, state, read_at, created_at, framework_json, transcript_meta_json)
+         VALUES ('draft_partial', 'rec_partial', 'brand_qinghe', 1, 1, NULL, '2026-12-11T06:00:00.000Z', ?, NULL)`,
+        frameworkJson(workspace),
+      );
+      migrate(sql, 7);
+      // 模擬「DDL 已套用、版本號還沒寫進去就斷電」：重跑時表與欄位都已存在。
+      sql.exec("DELETE FROM schema_migration WHERE version = 7");
+      let error: string | null = null;
+      try {
+        migrate(sql, 7);
+      } catch (failure) {
+        error = failure instanceof Error ? failure.message : String(failure);
+      }
+      // 再跑一次也不能多出第二個預設案。
+      migrate(sql, 7);
+      const deals = sql.exec("SELECT deal_id FROM deal ORDER BY deal_id").toArray() as { deal_id: string }[];
+      const drafts = sql.exec("SELECT draft_id, deal_id, assignment_status FROM draft").toArray();
+      const versions = sql.exec("SELECT COUNT(*) AS count FROM schema_migration WHERE version = 7").one() as { count: number };
+      return { error, deals, drafts, versionRows: versions.count };
+    });
+
+    expect(outcome.error).toBeNull();
+    expect(outcome.deals.map((deal) => deal.deal_id)).toEqual(["deal_qinghe"]);
+    expect(outcome.drafts).toEqual([{ draft_id: "draft_partial", deal_id: "deal_qinghe", assignment_status: 2 }]);
+    expect(outcome.versionRows).toBe(1);
+
+    const token = await tokenFor(workspace);
+    const app = makeApp();
+    const snapshot = await call<DealSnapshotJson>(app, "GET", "/v1/deals/deal_qinghe", { token });
+    expect(snapshot.status).toBe(200);
+    expect(snapshot.body.draftIds).toEqual(["draft_partial"]);
+  });
+
+  it("合法的長 brand_id 升級後預設案 id 仍在上限內，讀案不會 500", async () => {
+    const workspace = uniqueWorkspace();
+    // brand_ 加 160 字尾碼是 BrandId 允許的最長值；預設案 id 不能跟著無限變長。
+    const longBrand = `brand_${"a".repeat(160)}`;
+    const stub = env.WORKSPACE.get(env.WORKSPACE.idFromName(workspace));
+    await runInDurableObject(stub, (_instance, state) => {
+      const sql = state.storage.sql as unknown as SqlExecutor;
+      const tables = sql.exec("SELECT name FROM sqlite_master WHERE type = 'table'").toArray() as { name: string }[];
+      for (const table of tables) sql.exec(`DROP TABLE "${table.name}"`);
+      migrate(sql, 6);
+      sql.exec(
+        `INSERT INTO draft (draft_id, recording_id, brand_id, revision, state, read_at, created_at, framework_json, transcript_meta_json)
+         VALUES ('draft_long_b', 'rec_long_b', ?, 1, 1, NULL, '2026-12-11T06:00:00.000Z', ?, NULL)`,
+        longBrand,
+        frameworkJson(workspace),
+      );
+      sql.exec("INSERT INTO summary (draft_id, conclusion) VALUES ('draft_long_b', '長品牌結論')");
+      migrate(sql, 7);
+    });
+
+    const token = await tokenFor(workspace);
+    const app = makeApp();
+    const draftResult = await call<DraftJson>(app, "GET", "/v1/drafts/draft_long_b", { token });
+    expect(draftResult.status).toBe(200);
+    expect(draftResult.body.dealId).toBe("deal_" + "a".repeat(160));
+
+    const deals = await call<{ deals: { dealId: string; brandId: string }[] }>(app, "GET", `/v1/brands/${longBrand}/deals`, {
+      token,
+    });
+    expect(deals.status).toBe(200);
+    expect(deals.body.deals.map((deal) => deal.dealId)).toEqual(["deal_" + "a".repeat(160)]);
+
+    const snapshot = await call<DealSnapshotJson>(app, "GET", `/v1/deals/deal_${"a".repeat(160)}`, { token });
+    expect(snapshot.status).toBe(200);
+    expect(snapshot.body.draftIds).toEqual(["draft_long_b"]);
+  });
+
   it("每個已有資料的品牌自動建一個預設案子，舊事實、待辦、草稿都歸進去並標已確認", async () => {
     const workspace = uniqueWorkspace();
     await seedPreviousVersion(workspace);
@@ -303,7 +382,7 @@ describe("案子升級（v6 → v7）", () => {
     expect(draft.todos.map((item) => item.text)).toEqual(["qinghe 的舊待辦"]);
     expect(draft.brandFacts.map((item) => item.text)).toEqual(["qinghe 的舊事實"]);
     expect(draft.pending.map((item) => item.pendingId)).toEqual(["pending_qinghe_v5"]);
-    expect(draft.dealId).toBe("deal_brand_qinghe");
+    expect(draft.dealId).toBe("deal_qinghe");
     expect(draft.assignmentStatus).toBe("DRAFT_ASSIGNMENT_STATUS_CONFIRMED");
 
     const deals = await call<{ deals: { dealId: string; brandId: string; shortName: string; revision: string }[] }>(
@@ -314,17 +393,17 @@ describe("案子升級（v6 → v7）", () => {
     );
     expect(deals.status).toBe(200);
     expect(deals.body.deals).toEqual([
-      expect.objectContaining({ dealId: "deal_brand_qinghe", brandId: "brand_qinghe", shortName: "brand_qinghe", revision: "1" }),
+      expect.objectContaining({ dealId: "deal_qinghe", brandId: "brand_qinghe", shortName: "brand_qinghe", revision: "1" }),
     ]);
 
     // 查一個案子只看到自己的：另一個品牌的舊資料不會混進來。
-    const snapshot = await call<DealSnapshotJson>(app, "GET", "/v1/deals/deal_brand_qinghe", { token });
+    const snapshot = await call<DealSnapshotJson>(app, "GET", "/v1/deals/deal_qinghe", { token });
     expect(snapshot.status).toBe(200);
     expect(snapshot.body.facts.map((fact) => fact.text)).toEqual(["qinghe 的舊事實"]);
     expect(snapshot.body.todos.map((todo) => todo.text)).toEqual(["qinghe 的舊待辦"]);
     expect(snapshot.body.draftIds).toEqual(["draft_qinghe"]);
 
-    const otherSnapshot = await call<DealSnapshotJson>(app, "GET", "/v1/deals/deal_brand_other", { token });
+    const otherSnapshot = await call<DealSnapshotJson>(app, "GET", "/v1/deals/deal_other", { token });
     expect(otherSnapshot.body.facts.map((fact) => fact.text)).toEqual(["other 的舊事實"]);
     expect(otherSnapshot.body.todos.map((todo) => todo.text)).toEqual(["other 的舊待辦"]);
     expect(otherSnapshot.body.draftIds).toEqual(["draft_other"]);
@@ -354,8 +433,8 @@ describe("案子升級（v6 → v7）", () => {
     expect(answered.status).toBe(200);
     expect(answered.body.status).toBe("RECEIPT_STATUS_APPLIED");
 
-    const snapshot = await call<DealSnapshotJson>(app, "GET", "/v1/deals/deal_brand_qinghe", { token });
+    const snapshot = await call<DealSnapshotJson>(app, "GET", "/v1/deals/deal_qinghe", { token });
     expect(snapshot.body.facts.map((fact) => fact.text).sort()).toEqual(["qinghe 的舊事實", "預算由營運長核准"].sort());
-    expect(snapshot.body.facts.every((fact) => fact.dealId === "deal_brand_qinghe")).toBe(true);
+    expect(snapshot.body.facts.every((fact) => fact.dealId === "deal_qinghe")).toBe(true);
   });
 });
