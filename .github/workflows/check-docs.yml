@@ -1,12 +1,80 @@
 name: check-docs
 
-on: [push, pull_request]
+# 同一份程式碼只驗一次：PR 由 pull_request 負責，push 只在 main 收尾。
+# 以前是 `on: [push, pull_request]`，分支每推一次同一套檢查跑兩遍。
+on:
+  push:
+    branches: [main]
+  pull_request:
 
 permissions:
   contents: read
 
+# 同一個 PR 有新推上來就取消舊的：舊的那組結果已經沒人要看了。
+concurrency:
+  group: check-docs-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
 jobs:
+  # 只有這個 job 在算「這次改了哪些區塊」，下面三個 job 用它的輸出決定跑不跑。
+  # 用 job 層 if 而不是 workflow 層 paths：條件不成立時 job 回報 success（不是 Pending），
+  # 之後把這些檢查設成合併必過，被略過的也不會把 PR 卡在等不到的狀態。
+  # 算不出差異（手動觸發、拿不到 base commit）就當作全部改了：寧可多跑一次，不可漏驗。
+  areas:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      docs: ${{ steps.diff.outputs.docs }}
+      contract: ${{ steps.diff.outputs.contract }}
+      cloud: ${{ steps.diff.outputs.cloud }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: 這次改了哪些區塊
+        id: diff
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          set -euo pipefail
+          files="$(git ls-files)"
+          if [ -n "$BASE_SHA" ] && git cat-file -e "$BASE_SHA^{commit}" 2>/dev/null; then
+            case "$GITHUB_EVENT_NAME" in
+              pull_request) files="$(git diff --name-only "$BASE_SHA...$HEAD_SHA")" ;;
+              push) files="$(git diff --name-only "$BASE_SHA..$HEAD_SHA")" ;;
+            esac
+          fi
+          # PR 的 files 是整個 PR 累計的 diff。判斷「這次推送有沒有改到這個 workflow 自己」
+          # 得看這次推送的最後一個 commit，否則設定在 PR 裡改過一次之後，每次推送都會全部重跑。
+          pushed="$files"
+          if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
+            pushed="$(git diff --name-only "$HEAD_SHA^..$HEAD_SHA" 2>/dev/null || printf '%s\n' "$files")"
+          fi
+          # 先把清單寫成檔案再 grep：`printf ... | grep -q` 在 pipefail 下會因為 grep 提早關 pipe
+          # 而收到 SIGPIPE，清單長度一變結果就跟著變。
+          changed="$RUNNER_TEMP/changed-files.txt"
+          thispush="$RUNNER_TEMP/pushed-files.txt"
+          printf '%s\n' "$files" > "$changed"
+          printf '%s\n' "$pushed" > "$thispush"
+          echo '這次 PR 累計改了以下檔案：'
+          sed 's/^/  /' "$changed"
+          has() { grep -qE "$1" "$changed"; }
+          area() { if has "$2"; then echo "$1=true" >> "$GITHUB_OUTPUT"; else echo "$1=false" >> "$GITHUB_OUTPUT"; fi; }
+          if grep -qxF '.github/workflows/check-docs.yml' "$thispush"; then
+            # 這次推送改到這個 workflow：三個 job 都真的跑一次，改完的設定才算驗過。
+            printf 'docs=true\ncontract=true\ncloud=true\n' >> "$GITHUB_OUTPUT"
+          else
+            area docs '\.md$|^docs-budget\.json$|^scripts/'
+            # android 只有 app/build.gradle.kts 這一個檔在用 contract/gen 與 contract/vectors。
+            area contract '^(contract|cloud)/|^android/app/build\.gradle\.kts$'
+            area cloud '^(contract|cloud)/'
+          fi
+
   check-docs:
+    needs: areas
+    if: needs.areas.outputs.docs == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -17,6 +85,8 @@ jobs:
       - run: node scripts/check-docs.mjs
 
   contract:
+    needs: areas
+    if: needs.areas.outputs.contract == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 8
     steps:
@@ -46,6 +116,8 @@ jobs:
           git diff --exit-code -- gen
 
   cloud:
+    needs: areas
+    if: needs.areas.outputs.cloud == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 8
     steps:

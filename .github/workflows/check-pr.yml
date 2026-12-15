@@ -8,6 +8,11 @@ on:
 permissions:
   contents: read
 
+# 同一個 PR 有新推上來或改了說明就取消舊的：只留最後一次算數。
+concurrency:
+  group: check-pr-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
 jobs:
   check-pr:
     runs-on: ubuntu-latest
