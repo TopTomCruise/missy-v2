@@ -116,6 +116,12 @@ export interface DraftJson {
   brandFacts: BrandFactJson[];
   items: { kind: string; itemId: string }[];
   transcript?: { coverage: string; segmentCount: number; transcriptId: string };
+  /** 案子（#56）：未歸案時缺欄位；proto3 JSON 會省略空字串。 */
+  dealId?: string;
+  dealShortName?: string;
+  assignmentStatus?: string;
+  assignmentSource?: string;
+  suggestedDealShortName?: string;
 }
 
 export interface PendingJson {
@@ -137,6 +143,7 @@ export interface TodoJson {
   quickReplies: string[];
   acceptsInput: boolean;
   reminderTitle?: string;
+  dealId?: string;
 }
 
 export interface LetterJson {
@@ -170,6 +177,35 @@ export interface BrandFactJson {
   brandId: string;
   text: string;
   pendingId: string;
+  dealId?: string;
+}
+
+export interface DealJson {
+  dealId: string;
+  brandId: string;
+  shortName: string;
+  revision: string;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
+export interface DealListJson {
+  workspaceId: string;
+  brandId: string;
+  deals: DealJson[];
+}
+
+export interface DealSnapshotJson {
+  workspaceId: string;
+  deal: DealJson;
+  facts: BrandFactJson[];
+  todos: TodoJson[];
+  draftIds: string[];
+}
+
+export interface DealMutationResultJson {
+  receipt: ReceiptJson;
+  deal: DealJson;
 }
 
 export interface ReceiptJson {
@@ -322,4 +358,42 @@ export function pendingByKey(draft: DraftJson, questionKey: string): PendingJson
   const pending = draft.pending.find((item) => item.questionKey === questionKey);
   if (!pending) throw new Error(`草稿沒有待查 ${questionKey}`);
   return pending;
+}
+
+/** 建立案子的請求：新實體沒有版本可比，base_revision 固定 0（deal.proto CreateDeal）。 */
+export function createDealBody(workspace: string, brandId: string, clientMutationId: string, shortName: string) {
+  return {
+    mutation: {
+      workspace_id: workspace,
+      client_mutation_id: clientMutationId,
+      entity_id: brandId,
+      base_revision: "0",
+    },
+    brand_id: brandId,
+    short_name: shortName,
+  };
+}
+
+export async function createDeal(
+  app: TestApp,
+  token: string,
+  workspace: string,
+  clientMutationId: string,
+  shortName: string,
+  brandId: string = BRAND_QINGHE,
+): Promise<DealJson> {
+  const result = await call<DealMutationResultJson>(app, "POST", `/v1/brands/${brandId}/deals`, {
+    token,
+    json: createDealBody(workspace, brandId, clientMutationId, shortName),
+  });
+  if (result.status !== 201 || result.body.receipt.status !== "RECEIPT_STATUS_APPLIED") {
+    throw new Error(`建立案子失敗：${result.status} ${JSON.stringify(result.body)}`);
+  }
+  return result.body.deal;
+}
+
+export async function listDeals(app: TestApp, token: string, brandId: string = BRAND_QINGHE): Promise<DealListJson> {
+  const result = await call<DealListJson>(app, "GET", `/v1/brands/${brandId}/deals`, { token });
+  if (result.status !== 200) throw new Error(`讀案子清單失敗：${result.status}`);
+  return result.body;
 }

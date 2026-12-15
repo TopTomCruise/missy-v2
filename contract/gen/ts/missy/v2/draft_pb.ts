@@ -6,6 +6,8 @@ import type { GenEnum, GenFile, GenMessage } from "@bufbuild/protobuf/codegenv2"
 import { enumDesc, fileDesc, messageDesc } from "@bufbuild/protobuf/codegenv2";
 import type { Timestamp } from "@bufbuild/protobuf/wkt";
 import { file_google_protobuf_timestamp } from "@bufbuild/protobuf/wkt";
+import type { DraftAssignmentSource, DraftAssignmentStatus } from "./deal_pb.js";
+import { file_missy_v2_deal } from "./deal_pb.js";
 import type { Letter } from "./letter_pb.js";
 import { file_missy_v2_letter } from "./letter_pb.js";
 import type { FacetEvidence, MeddicFramework } from "./meddic_pb.js";
@@ -24,7 +26,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file missy/v2/draft.proto.
  */
 export const file_missy_v2_draft: GenFile = /*@__PURE__*/
-  fileDesc("ChRtaXNzeS92Mi9kcmFmdC5wcm90bxIIbWlzc3kudjIiQwoJRHJhZnRJdGVtEiUKBGtpbmQYASABKA4yFy5taXNzeS52Mi5EcmFmdEl0ZW1LaW5kEg8KB2l0ZW1faWQYAiABKAkilAQKBURyYWZ0EhQKDHdvcmtzcGFjZV9pZBgBIAEoCRIQCghkcmFmdF9pZBgCIAEoCRIUCgxyZWNvcmRpbmdfaWQYAyABKAkSEAoIcmV2aXNpb24YBCABKAMSIwoFc3RhdGUYBSABKA4yFC5taXNzeS52Mi5EcmFmdFN0YXRlEisKB3JlYWRfYXQYBiABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEiIKB3N1bW1hcnkYByABKAsyES5taXNzeS52Mi5TdW1tYXJ5EioKB3BlbmRpbmcYCCADKAsyGS5taXNzeS52Mi5QZW5kaW5nUXVlc3Rpb24SIQoFdG9kb3MYCSADKAsyEi5taXNzeS52Mi5Ub2RvQ2FyZBIhCgdsZXR0ZXJzGAogAygLMhAubWlzc3kudjIuTGV0dGVyEiwKCWZyYW1ld29yaxgLIAEoCzIZLm1pc3N5LnYyLk1lZGRpY0ZyYW1ld29yaxIpCghldmlkZW5jZRgMIAMoCzIXLm1pc3N5LnYyLkZhY2V0RXZpZGVuY2USLAoKdHJhbnNjcmlwdBgNIAEoCzIYLm1pc3N5LnYyLlRyYW5zY3JpcHRNZXRhEiIKBWl0ZW1zGA4gAygLMhMubWlzc3kudjIuRHJhZnRJdGVtEigKC2JyYW5kX2ZhY3RzGA8gAygLMhMubWlzc3kudjIuQnJhbmRGYWN0KlkKCkRyYWZ0U3RhdGUSGwoXRFJBRlRfU1RBVEVfVU5TUEVDSUZJRUQQABIVChFEUkFGVF9TVEFURV9SRUFEWRABEhcKE0RSQUZUX1NUQVRFX0hBTkRMRUQQAiqDAQoNRHJhZnRJdGVtS2luZBIfChtEUkFGVF9JVEVNX0tJTkRfVU5TUEVDSUZJRUQQABIbChdEUkFGVF9JVEVNX0tJTkRfUEVORElORxABEhgKFERSQUZUX0lURU1fS0lORF9UT0RPEAISGgoWRFJBRlRfSVRFTV9LSU5EX0xFVFRFUhADQm4KH2NvbS50b3B0b21jcnVpc2UubWlzc3kubWlzc3kudjJCCkRyYWZ0UHJvdG9QAaICA01YWKoCCE1pc3N5LlYyygIITWlzc3lcVjLiAhRNaXNzeVxWMlxHUEJNZXRhZGF0YeoCCU1pc3N5OjpWMmIGcHJvdG8z", [file_google_protobuf_timestamp, file_missy_v2_letter, file_missy_v2_meddic, file_missy_v2_pending, file_missy_v2_summarization, file_missy_v2_todo, file_missy_v2_transcript]);
+  fileDesc("ChRtaXNzeS92Mi9kcmFmdC5wcm90bxIIbWlzc3kudjIiQwoJRHJhZnRJdGVtEiUKBGtpbmQYASABKA4yFy5taXNzeS52Mi5EcmFmdEl0ZW1LaW5kEg8KB2l0ZW1faWQYAiABKAki2QUKBURyYWZ0EhQKDHdvcmtzcGFjZV9pZBgBIAEoCRIQCghkcmFmdF9pZBgCIAEoCRIUCgxyZWNvcmRpbmdfaWQYAyABKAkSEAoIcmV2aXNpb24YBCABKAMSIwoFc3RhdGUYBSABKA4yFC5taXNzeS52Mi5EcmFmdFN0YXRlEisKB3JlYWRfYXQYBiABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEiIKB3N1bW1hcnkYByABKAsyES5taXNzeS52Mi5TdW1tYXJ5EioKB3BlbmRpbmcYCCADKAsyGS5taXNzeS52Mi5QZW5kaW5nUXVlc3Rpb24SIQoFdG9kb3MYCSADKAsyEi5taXNzeS52Mi5Ub2RvQ2FyZBIhCgdsZXR0ZXJzGAogAygLMhAubWlzc3kudjIuTGV0dGVyEiwKCWZyYW1ld29yaxgLIAEoCzIZLm1pc3N5LnYyLk1lZGRpY0ZyYW1ld29yaxIpCghldmlkZW5jZRgMIAMoCzIXLm1pc3N5LnYyLkZhY2V0RXZpZGVuY2USLAoKdHJhbnNjcmlwdBgNIAEoCzIYLm1pc3N5LnYyLlRyYW5zY3JpcHRNZXRhEiIKBWl0ZW1zGA4gAygLMhMubWlzc3kudjIuRHJhZnRJdGVtEigKC2JyYW5kX2ZhY3RzGA8gAygLMhMubWlzc3kudjIuQnJhbmRGYWN0Eg8KB2RlYWxfaWQYECABKAkSOgoRYXNzaWdubWVudF9zdGF0dXMYESABKA4yHy5taXNzeS52Mi5EcmFmdEFzc2lnbm1lbnRTdGF0dXMSOgoRYXNzaWdubWVudF9zb3VyY2UYEiABKA4yHy5taXNzeS52Mi5EcmFmdEFzc2lnbm1lbnRTb3VyY2USIQoZc3VnZ2VzdGVkX2RlYWxfc2hvcnRfbmFtZRgTIAEoCRIXCg9kZWFsX3Nob3J0X25hbWUYFCABKAkqWQoKRHJhZnRTdGF0ZRIbChdEUkFGVF9TVEFURV9VTlNQRUNJRklFRBAAEhUKEURSQUZUX1NUQVRFX1JFQURZEAESFwoTRFJBRlRfU1RBVEVfSEFORExFRBACKoMBCg1EcmFmdEl0ZW1LaW5kEh8KG0RSQUZUX0lURU1fS0lORF9VTlNQRUNJRklFRBAAEhsKF0RSQUZUX0lURU1fS0lORF9QRU5ESU5HEAESGAoURFJBRlRfSVRFTV9LSU5EX1RPRE8QAhIaChZEUkFGVF9JVEVNX0tJTkRfTEVUVEVSEANCbgofY29tLnRvcHRvbWNydWlzZS5taXNzeS5taXNzeS52MkIKRHJhZnRQcm90b1ABogIDTVhYqgIITWlzc3kuVjLKAghNaXNzeVxWMuICFE1pc3N5XFYyXEdQQk1ldGFkYXRh6gIJTWlzc3k6OlYyYgZwcm90bzM", [file_google_protobuf_timestamp, file_missy_v2_deal, file_missy_v2_letter, file_missy_v2_meddic, file_missy_v2_pending, file_missy_v2_summarization, file_missy_v2_todo, file_missy_v2_transcript]);
 
 /**
  * 首頁合併卡只讀 items 與 read_at，不必載入整份草稿；
@@ -133,6 +135,37 @@ export type Draft = Message<"missy.v2.Draft"> & {
    * @generated from field: repeated missy.v2.BrandFact brand_facts = 15;
    */
   brandFacts: BrandFact[];
+
+  /**
+   * 這一場屬於哪個案子。未歸案時留空（第一次見的品牌，不硬猜）。
+   *
+   * @generated from field: string deal_id = 16;
+   */
+  dealId: string;
+
+  /**
+   * @generated from field: missy.v2.DraftAssignmentStatus assignment_status = 17;
+   */
+  assignmentStatus: DraftAssignmentStatus;
+
+  /**
+   * @generated from field: missy.v2.DraftAssignmentSource assignment_source = 18;
+   */
+  assignmentSource: DraftAssignmentSource;
+
+  /**
+   * 模型建議的新案短名稱（猜不出來時才有）；業務開新案可直接用或自己改。
+   *
+   * @generated from field: string suggested_deal_short_name = 19;
+   */
+  suggestedDealShortName: string;
+
+  /**
+   * 歸到的那一案的短名稱，讓手機不必再查一次就能寫「已歸到 〇〇」；未歸案留空。
+   *
+   * @generated from field: string deal_short_name = 20;
+   */
+  dealShortName: string;
 };
 
 /**

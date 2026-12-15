@@ -1,8 +1,11 @@
 import { env, runInDurableObject } from "cloudflare:test";
+import { create, toJson } from "@bufbuild/protobuf";
 import { describe, expect, it } from "vitest";
 
+import { MeddicFrameworkSchema } from "../../contract/gen/ts/missy/v2/meddic_pb.js";
+import { MEDDIC_FRAMEWORK } from "../src/draftProtocol";
 import { migrate, migrationVersions, SCHEMA_VERSION, type SqlExecutor } from "../src/migrations";
-import { uniqueWorkspace } from "./support";
+import { call, makeApp, tokenFor, uniqueWorkspace, type DealSnapshotJson, type DraftJson } from "./support";
 
 /**
  * 遷移要在真的 DO SQLite 上驗，不是假物件：舊租戶醒來時就是這條路徑。
@@ -99,7 +102,7 @@ describe("WorkspaceDO 結構遷移", () => {
     expect(result.pendingRow.confirmable).toBe(0);
     expect(result.cleanupTable.length).toBe(1);
     expect(result.termTable.length).toBe(0);
-    expect(migrationVersions()).toEqual([1, 2, 3, 4, 5, 6]);
+    expect(migrationVersions()).toEqual([1, 2, 3, 4, 5, 6, 7]);
   });
 
   it("v5 → v6 只補登入世代表，既有資料原封不動，世代從 0 起算", async () => {
@@ -205,5 +208,233 @@ describe("WorkspaceDO 結構遷移", () => {
     expect(versions.first).toBe(SCHEMA_VERSION);
     expect(versions.second).toBe(SCHEMA_VERSION);
     expect(versions.rows).toBe(SCHEMA_VERSION);
+  });
+});
+
+/**
+ * 案子是 v7 新增。升級要讓舊資料自己找到家：每個已有資料的品牌一個預設案子，
+ * 舊事實、待辦、草稿全部歸進去並標「已確認」，舊版手機讀到的欄位一個都沒少。
+ */
+describe("案子升級（v6 → v7）", () => {
+  const frameworkJson = (workspace: string): string =>
+    JSON.stringify(
+      toJson(
+        MeddicFrameworkSchema,
+        create(MeddicFrameworkSchema, {
+          workspaceId: workspace,
+          frameworkId: MEDDIC_FRAMEWORK.frameworkId,
+          name: MEDDIC_FRAMEWORK.name,
+          version: MEDDIC_FRAMEWORK.version,
+          facets: MEDDIC_FRAMEWORK.facets.map((facet) => ({ key: facet.key, label: facet.label, order: facet.order })),
+        }),
+      ),
+    );
+
+  /** 回到上一版的形狀（v6：登入世代已有、案子還沒有）並塞兩場舊會議：舊租戶醒來時就是這個樣子。 */
+  async function seedPreviousVersion(workspace: string): Promise<void> {
+    const stub = env.WORKSPACE.get(env.WORKSPACE.idFromName(workspace));
+    await runInDurableObject(stub, (_instance, state) => {
+      const sql = state.storage.sql as unknown as SqlExecutor;
+      const tables = sql.exec("SELECT name FROM sqlite_master WHERE type = 'table'").toArray() as { name: string }[];
+      for (const table of tables) sql.exec(`DROP TABLE "${table.name}"`);
+      migrate(sql, 6);
+
+      for (const [suffix, brandId] of [
+        ["qinghe", "brand_qinghe"],
+        ["other", "brand_other"],
+      ] as const) {
+        sql.exec(
+          `INSERT INTO draft (draft_id, recording_id, brand_id, revision, state, read_at, created_at, framework_json, transcript_meta_json)
+           VALUES (?, ?, ?, 1, 1, NULL, ?, ?, NULL)`,
+          `draft_${suffix}`,
+          `rec_${suffix}`,
+          brandId,
+          "2026-12-11T06:00:00.000Z",
+          frameworkJson(workspace),
+        );
+        sql.exec("INSERT INTO summary (draft_id, conclusion) VALUES (?, ?)", `draft_${suffix}`, `${suffix} 的結論`);
+        sql.exec(
+          `INSERT INTO todo (todo_id, draft_id, text, due_state, due_at, due_date, due_source, state, snoozed_until,
+                             accepts_input, quick_replies_json, source_ref_json, removal_reason, revision, reminder_title)
+           VALUES (?, ?, ?, 2, NULL, ?, 1, 1, NULL, 1, '[]', NULL, NULL, 1, '')`,
+          `todo_${suffix}`,
+          `draft_${suffix}`,
+          `${suffix} 的舊待辦`,
+          "2026-12-14",
+        );
+        sql.exec(
+          `INSERT INTO brand_fact (brand_fact_id, draft_id, brand_id, text, pending_id, created_at)
+           VALUES (?, ?, ?, ?, NULL, ?)`,
+          `bfact_seed_${suffix}`,
+          `draft_${suffix}`,
+          brandId,
+          `${suffix} 的舊事實`,
+          "2026-12-11T09:00:00.000Z",
+        );
+        sql.exec(
+          `INSERT INTO pending (pending_id, draft_id, question_key, reason, status, brand_fact_id, nearest_source_ref_json, revision, confirmable)
+           VALUES (?, ?, ?, ?, 1, NULL, NULL, 1, 1)`,
+          `pending_${suffix}_v5`,
+          `draft_${suffix}`,
+          "budget_owner",
+          `${suffix} 的舊待查`,
+        );
+      }
+      // 下一次開機：舊租戶醒來，跑最新遷移。
+      migrate(sql);
+    });
+  }
+
+  it("v7 跑到一半中斷（版本號沒落帳）重跑會收斂，不會因表已存在而永久失敗", async () => {
+    const workspace = uniqueWorkspace();
+    const stub = env.WORKSPACE.get(env.WORKSPACE.idFromName(workspace));
+    const outcome = await runInDurableObject(stub, (_instance, state) => {
+      const sql = state.storage.sql as unknown as SqlExecutor;
+      const tables = sql.exec("SELECT name FROM sqlite_master WHERE type = 'table'").toArray() as { name: string }[];
+      for (const table of tables) sql.exec(`DROP TABLE "${table.name}"`);
+      migrate(sql, 6);
+      sql.exec(
+        `INSERT INTO draft (draft_id, recording_id, brand_id, revision, state, read_at, created_at, framework_json, transcript_meta_json)
+         VALUES ('draft_partial', 'rec_partial', 'brand_qinghe', 1, 1, NULL, '2026-12-11T06:00:00.000Z', ?, NULL)`,
+        frameworkJson(workspace),
+      );
+      migrate(sql, 7);
+      // 模擬「DDL 已套用、版本號還沒寫進去就斷電」：重跑時表與欄位都已存在。
+      sql.exec("DELETE FROM schema_migration WHERE version = 7");
+      let error: string | null = null;
+      try {
+        migrate(sql, 7);
+      } catch (failure) {
+        error = failure instanceof Error ? failure.message : String(failure);
+      }
+      // 再跑一次也不能多出第二個預設案。
+      migrate(sql, 7);
+      const deals = sql.exec("SELECT deal_id FROM deal ORDER BY deal_id").toArray() as { deal_id: string }[];
+      const drafts = sql.exec("SELECT draft_id, deal_id, assignment_status FROM draft").toArray();
+      const versions = sql.exec("SELECT COUNT(*) AS count FROM schema_migration WHERE version = 7").one() as { count: number };
+      return { error, deals, drafts, versionRows: versions.count };
+    });
+
+    expect(outcome.error).toBeNull();
+    expect(outcome.deals.map((deal) => deal.deal_id)).toEqual(["deal_qinghe"]);
+    expect(outcome.drafts).toEqual([{ draft_id: "draft_partial", deal_id: "deal_qinghe", assignment_status: 2 }]);
+    expect(outcome.versionRows).toBe(1);
+
+    const token = await tokenFor(workspace);
+    const app = makeApp();
+    const snapshot = await call<DealSnapshotJson>(app, "GET", "/v1/deals/deal_qinghe", { token });
+    expect(snapshot.status).toBe(200);
+    expect(snapshot.body.draftIds).toEqual(["draft_partial"]);
+  });
+
+  it("合法的長 brand_id 升級後預設案 id 仍在上限內，讀案不會 500", async () => {
+    const workspace = uniqueWorkspace();
+    // brand_ 加 160 字尾碼是 BrandId 允許的最長值；預設案 id 不能跟著無限變長。
+    const longBrand = `brand_${"a".repeat(160)}`;
+    const stub = env.WORKSPACE.get(env.WORKSPACE.idFromName(workspace));
+    await runInDurableObject(stub, (_instance, state) => {
+      const sql = state.storage.sql as unknown as SqlExecutor;
+      const tables = sql.exec("SELECT name FROM sqlite_master WHERE type = 'table'").toArray() as { name: string }[];
+      for (const table of tables) sql.exec(`DROP TABLE "${table.name}"`);
+      migrate(sql, 6);
+      sql.exec(
+        `INSERT INTO draft (draft_id, recording_id, brand_id, revision, state, read_at, created_at, framework_json, transcript_meta_json)
+         VALUES ('draft_long_b', 'rec_long_b', ?, 1, 1, NULL, '2026-12-11T06:00:00.000Z', ?, NULL)`,
+        longBrand,
+        frameworkJson(workspace),
+      );
+      sql.exec("INSERT INTO summary (draft_id, conclusion) VALUES ('draft_long_b', '長品牌結論')");
+      migrate(sql, 7);
+    });
+
+    const token = await tokenFor(workspace);
+    const app = makeApp();
+    const draftResult = await call<DraftJson>(app, "GET", "/v1/drafts/draft_long_b", { token });
+    expect(draftResult.status).toBe(200);
+    expect(draftResult.body.dealId).toBe("deal_" + "a".repeat(160));
+
+    const deals = await call<{ deals: { dealId: string; brandId: string }[] }>(app, "GET", `/v1/brands/${longBrand}/deals`, {
+      token,
+    });
+    expect(deals.status).toBe(200);
+    expect(deals.body.deals.map((deal) => deal.dealId)).toEqual(["deal_" + "a".repeat(160)]);
+
+    const snapshot = await call<DealSnapshotJson>(app, "GET", `/v1/deals/deal_${"a".repeat(160)}`, { token });
+    expect(snapshot.status).toBe(200);
+    expect(snapshot.body.draftIds).toEqual(["draft_long_b"]);
+  });
+
+  it("每個已有資料的品牌自動建一個預設案子，舊事實、待辦、草稿都歸進去並標已確認", async () => {
+    const workspace = uniqueWorkspace();
+    await seedPreviousVersion(workspace);
+    const token = await tokenFor(workspace);
+    const app = makeApp();
+
+    // 舊版手機讀到的欄位一個都不能少（新增的只多不少）。
+    const draftResult = await call<DraftJson & { dealId?: string; assignmentStatus?: string }>(
+      app,
+      "GET",
+      "/v1/drafts/draft_qinghe",
+      { token },
+    );
+    expect(draftResult.status).toBe(200);
+    const draft = draftResult.body;
+    expect(draft.todos.map((item) => item.text)).toEqual(["qinghe 的舊待辦"]);
+    expect(draft.brandFacts.map((item) => item.text)).toEqual(["qinghe 的舊事實"]);
+    expect(draft.pending.map((item) => item.pendingId)).toEqual(["pending_qinghe_v5"]);
+    expect(draft.dealId).toBe("deal_qinghe");
+    expect(draft.assignmentStatus).toBe("DRAFT_ASSIGNMENT_STATUS_CONFIRMED");
+
+    const deals = await call<{ deals: { dealId: string; brandId: string; shortName: string; revision: string }[] }>(
+      app,
+      "GET",
+      "/v1/brands/brand_qinghe/deals",
+      { token },
+    );
+    expect(deals.status).toBe(200);
+    expect(deals.body.deals).toEqual([
+      expect.objectContaining({ dealId: "deal_qinghe", brandId: "brand_qinghe", shortName: "brand_qinghe", revision: "1" }),
+    ]);
+
+    // 查一個案子只看到自己的：另一個品牌的舊資料不會混進來。
+    const snapshot = await call<DealSnapshotJson>(app, "GET", "/v1/deals/deal_qinghe", { token });
+    expect(snapshot.status).toBe(200);
+    expect(snapshot.body.facts.map((fact) => fact.text)).toEqual(["qinghe 的舊事實"]);
+    expect(snapshot.body.todos.map((todo) => todo.text)).toEqual(["qinghe 的舊待辦"]);
+    expect(snapshot.body.draftIds).toEqual(["draft_qinghe"]);
+
+    const otherSnapshot = await call<DealSnapshotJson>(app, "GET", "/v1/deals/deal_other", { token });
+    expect(otherSnapshot.body.facts.map((fact) => fact.text)).toEqual(["other 的舊事實"]);
+    expect(otherSnapshot.body.todos.map((todo) => todo.text)).toEqual(["other 的舊待辦"]);
+    expect(otherSnapshot.body.draftIds).toEqual(["draft_other"]);
+  });
+
+  it("升級後舊版手機照常補答待查，新事實落在同一個案子裡", async () => {
+    const workspace = uniqueWorkspace();
+    await seedPreviousVersion(workspace);
+    const token = await tokenFor(workspace);
+    const app = makeApp();
+
+    const answered = await call<{ status: string; revision: string }>(app, "POST", "/v1/pending/pending_qinghe_v5/answers", {
+      token,
+      json: {
+        // 舊版手機不認得 deal 欄位，只送牠知道的東西。
+        mutation: {
+          workspace_id: workspace,
+          client_mutation_id: "cm_answer_old_phone",
+          entity_id: "pending_qinghe_v5",
+          base_revision: "1",
+        },
+        pending_id: "pending_qinghe_v5",
+        kind: "PENDING_ANSWER_KIND_TEXT",
+        text: "預算由營運長核准",
+      },
+    });
+    expect(answered.status).toBe(200);
+    expect(answered.body.status).toBe("RECEIPT_STATUS_APPLIED");
+
+    const snapshot = await call<DealSnapshotJson>(app, "GET", "/v1/deals/deal_qinghe", { token });
+    expect(snapshot.body.facts.map((fact) => fact.text).sort()).toEqual(["qinghe 的舊事實", "預算由營運長核准"].sort());
+    expect(snapshot.body.facts.every((fact) => fact.dealId === "deal_qinghe")).toBe(true);
   });
 });

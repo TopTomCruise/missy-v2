@@ -1,0 +1,91 @@
+syntax = "proto3";
+
+package missy.v2;
+
+import "google/protobuf/timestamp.proto";
+import "missy/v2/mutation.proto";
+import "missy/v2/pending.proto";
+import "missy/v2/todo.proto";
+
+// 品牌下可以有多個案子（例：五店擴點、品牌官網改版）。同一場會議只屬於一個案子；
+// 事實、待辦、草稿都靠 deal_id 歸屬，查一個案子不會看到另一個。
+// 短名稱是業務認得的那個名字（建立時自取或採 Missy 建議），之後可改。
+message Deal {
+  string workspace_id = 1;
+  string deal_id = 2;
+  string brand_id = 3;
+  string short_name = 4;
+  // 只隨案子本身的欄位（目前只有短名稱）前進；內容版本在各自的實體上，
+  // 改選把草稿搬進來不算改案子，才不會讓同時改名的人無故撞版本。
+  int64 revision = 5;
+  google.protobuf.Timestamp created_at = 6;
+  google.protobuf.Timestamp updated_at = 7;
+}
+
+message DealList {
+  string workspace_id = 1;
+  string brand_id = 2;
+  repeated Deal deals = 3; // 依建立順序，第一個是升級或最早建立的那一案
+}
+
+// 查一個案子時只回自己的事實與待辦；同品牌另一個案子的內容不會混進來。
+message DealSnapshot {
+  string workspace_id = 1;
+  Deal deal = 2;
+  repeated BrandFact facts = 3;
+  repeated TodoCard todos = 4;
+  repeated string draft_ids = 5;
+}
+
+// 草稿的歸案狀態。產生草稿的模型只從該品牌現有的案子裡挑一個或說不知道，
+// 猜不出來就停在 UNASSIGNED，不硬猜（第一次見的品牌沒有案子可挑）。
+enum DraftAssignmentStatus {
+  DRAFT_ASSIGNMENT_STATUS_UNSPECIFIED = 0;
+  DRAFT_ASSIGNMENT_STATUS_SUGGESTED = 1; // 系統猜的，還沒有人確認
+  DRAFT_ASSIGNMENT_STATUS_CONFIRMED = 2; // 業務確認過（含改選完成）
+  DRAFT_ASSIGNMENT_STATUS_UNASSIGNED = 3; // 未歸案：不硬猜
+}
+
+enum DraftAssignmentSource {
+  DRAFT_ASSIGNMENT_SOURCE_UNSPECIFIED = 0;
+  DRAFT_ASSIGNMENT_SOURCE_MODEL = 1; // 產生草稿的模型從既有案子選的
+}
+
+enum DraftAssignmentTarget {
+  DRAFT_ASSIGNMENT_TARGET_UNSPECIFIED = 0;
+  DRAFT_ASSIGNMENT_TARGET_EXISTING_DEAL = 1; // 確認或改選到既有案子
+  DRAFT_ASSIGNMENT_TARGET_NEW_DEAL = 2; // 開新案（短名稱自填或用建議）
+}
+
+// 開一個新案子。沒有草稿的案子（品牌頁手動開案）也走這裡。
+// entity_id 是 brand_id；新實體沒有版本可比，base_revision 固定 0。
+message CreateDeal {
+  MutationRef mutation = 1;
+  string brand_id = 2;
+  string short_name = 3;
+}
+
+// 只改短名稱，不動案子裡的事實、待辦與草稿。entity_id 是 deal_id。
+message RenameDeal {
+  MutationRef mutation = 1;
+  string short_name = 2;
+}
+
+// 歸案：確認、改選、開新案都是同一個動作，資料一次搬完或全部不動。
+// 雲端不判斷語意，只驗「這個案子屬於這個帳號與這個品牌」。
+// 4 秒復原由手機送反向的這個指令：entity 還是同一份草稿，base_revision 用回執給的新版。
+// entity_id 是 draft_id；base_revision 是 Draft.revision，兩台手機同時改選時較晚的會被擋下。
+message AssignDraft {
+  MutationRef mutation = 1;
+  DraftAssignmentTarget target = 2;
+  string deal_id = 3; // EXISTING_DEAL 用
+  string brand_id = 4; // NEW_DEAL 用；必須等於草稿目前的品牌
+  string short_name = 5; // NEW_DEAL 用；空白時由伺服器拒絕，不自己編
+}
+
+// 會改案子的回執：除了版本對帳用的 Receipt，還帶這次用到或新開的那一案，
+// 手機才畫得出「已歸到 晴禾選品・五店擴點」，不必再猜 id。
+message DealMutationResult {
+  Receipt receipt = 1;
+  Deal deal = 2;
+}

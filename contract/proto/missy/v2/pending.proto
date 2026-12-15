@@ -71,4 +71,6 @@ message BrandFact {
   string text = 4;
   string pending_id = 5;
   google.protobuf.Timestamp created_at = 6;
+  // 這筆事實屬於哪個案子；改選時跟著草稿一起搬。未歸案的草稿留空。
+  string deal_id = 7;
 }

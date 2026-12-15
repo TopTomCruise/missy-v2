@@ -13,11 +13,24 @@ export interface SqlExecutor {
   exec(query: string, ...bindings: (string | number | null)[]): SqlCursor;
 }
 
-export const SCHEMA_VERSION = 6;
+export const SCHEMA_VERSION = 7;
 
 interface Migration {
   readonly version: number;
-  readonly statements: readonly string[];
+  readonly statements: readonly MigrationStep[];
+}
+
+/**
+ * 一般語句（要能重跑：DDL 一律帶 `IF NOT EXISTS`）或「補欄位」：
+ * SQLite 的 `ALTER TABLE ... ADD COLUMN` 不能重跑，所以先查欄位在不在再執行。
+ */
+type MigrationStep = string | { readonly sql: string; readonly addColumn: readonly [table: string, column: string] };
+
+/** 品牌 id 的前綴；預設案 id 是「換前綴」（deal_ + 品牌 id 的尾碼），尾碼長度不變才不會撞到 DealId 上限。 */
+const BRAND_PREFIX_LENGTH = "brand_".length;
+
+function addColumn(table: string, column: string, sql: string): readonly MigrationStep[] {
+  return [{ sql, addColumn: [table, column] }];
 }
 
 const V1: readonly string[] = [
@@ -194,6 +207,44 @@ const V6: readonly string[] = [
   `INSERT OR IGNORE INTO session_generation (id, generation) VALUES (1, 0)`,
 ];
 
+// v7：案子（deal）。同一品牌可以有多個案子，事實、待辦、草稿都靠 deal_id 歸屬。
+// 既有資料：每個已有資料的品牌自動建一個預設案子，短名稱用品牌鍵（雲端沒有品牌名），
+// 舊事實、待辦、草稿全部歸進去並標「已確認」（assignment_status = 2，見 deal.proto）。
+// 新欄位都允許 NULL／預設值：舊版手機讀到的欄位一個都沒少。
+const V7: readonly MigrationStep[] = [
+  `CREATE TABLE IF NOT EXISTS deal (
+     deal_id TEXT PRIMARY KEY,
+     brand_id TEXT NOT NULL,
+     short_name TEXT NOT NULL,
+     revision INTEGER NOT NULL,
+     created_at TEXT NOT NULL,
+     updated_at TEXT NOT NULL
+   )`,
+  `CREATE INDEX IF NOT EXISTS deal_brand ON deal (brand_id)`,
+  // 回執多記「這是哪個操作寫的」：同一個 client_mutation_id 換端點重用時要拒絕，
+  // 不能把信稿的回執當成歸案的回執回給手機（replayReceipt）。舊回執留 NULL。
+  ...addColumn("receipt", "operation", "ALTER TABLE receipt ADD COLUMN operation TEXT"),
+  ...addColumn("draft", "deal_id", "ALTER TABLE draft ADD COLUMN deal_id TEXT"),
+  ...addColumn("draft", "assignment_status", "ALTER TABLE draft ADD COLUMN assignment_status INTEGER NOT NULL DEFAULT 0"),
+  ...addColumn("draft", "assignment_source", "ALTER TABLE draft ADD COLUMN assignment_source INTEGER NOT NULL DEFAULT 0"),
+  ...addColumn("draft", "suggested_short_name", "ALTER TABLE draft ADD COLUMN suggested_short_name TEXT"),
+  ...addColumn("todo", "deal_id", "ALTER TABLE todo ADD COLUMN deal_id TEXT"),
+  ...addColumn("brand_fact", "deal_id", "ALTER TABLE brand_fact ADD COLUMN deal_id TEXT"),
+  // 預設案的 id 用「換前綴」而不是再拼一次 brand_id：尾碼上限 160 字，
+  // 照 ids.ts 的 draftIdFor 慣例，合法的長 brand_id 才不會生出超長 id。
+  `INSERT OR IGNORE INTO deal (deal_id, brand_id, short_name, revision, created_at, updated_at)
+   SELECT 'deal_' || substr(brand_id, ${BRAND_PREFIX_LENGTH + 1}), brand_id, brand_id, 1,
+          strftime('%Y-%m-%dT%H:%M:%fZ', 'now'), strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+   FROM draft GROUP BY brand_id`,
+  // 只補沒有案的列：中斷重跑時已經搬過的不會被搬回去。
+  `UPDATE draft SET deal_id = 'deal_' || substr(brand_id, ${BRAND_PREFIX_LENGTH + 1}), assignment_status = 2 WHERE deal_id IS NULL`,
+  `UPDATE todo SET deal_id = (SELECT deal_id FROM draft WHERE draft.draft_id = todo.draft_id) WHERE deal_id IS NULL`,
+  `UPDATE brand_fact SET deal_id = (SELECT deal_id FROM draft WHERE draft.draft_id = brand_fact.draft_id) WHERE deal_id IS NULL`,
+  `CREATE INDEX IF NOT EXISTS draft_deal ON draft (deal_id)`,
+  `CREATE INDEX IF NOT EXISTS todo_deal ON todo (deal_id)`,
+  `CREATE INDEX IF NOT EXISTS brand_fact_deal ON brand_fact (deal_id)`,
+];
+
 const MIGRATIONS: readonly Migration[] = [
   { version: 1, statements: V1 },
   { version: 2, statements: V2 },
@@ -201,6 +252,7 @@ const MIGRATIONS: readonly Migration[] = [
   { version: 4, statements: V4 },
   { version: 5, statements: V5 },
   { version: 6, statements: V6 },
+  { version: 7, statements: V7 },
 ];
 
 /** 版本號存在自家的表，不用 `PRAGMA user_version`（DO SQLite 對它回 SQLITE_AUTH）。 */
@@ -217,18 +269,33 @@ function currentVersion(sql: SqlExecutor): number {
 }
 
 /**
- * 冪等地把資料庫推到 `target` 版；每版逐句執行，版本號最後才寫入，
- * 中途失敗就維持舊版，下次啟動會重跑同一版（SQLite DDL 可重複執行）。
+ * 冪等地把資料庫推到 `target` 版：每版逐句執行，版本號最後才寫入。
+ *
+ * DDL 全部帶 `IF NOT EXISTS`、`ADD COLUMN` 先查欄位，所以「已套用但版本號沒落帳」
+ * （中斷在最後一步）重跑也會收斂，不會因表已存在而永久醒不來。整版原子性由呼叫端
+ * 的 `transactionSync` 包住（DO 內不允許 SQL 的 BEGIN／COMMIT）。
  */
 export function migrate(sql: SqlExecutor, target: number = SCHEMA_VERSION): number {
   let version = currentVersion(sql);
   for (const migration of MIGRATIONS) {
     if (migration.version <= version || migration.version > target) continue;
-    for (const statement of migration.statements) sql.exec(statement);
+    for (const step of migration.statements) {
+      if (typeof step === "string") {
+        sql.exec(step);
+        continue;
+      }
+      if (!hasColumn(sql, step.addColumn[0], step.addColumn[1])) sql.exec(step.sql);
+    }
     sql.exec("INSERT INTO schema_migration (version) VALUES (?)", migration.version);
     version = migration.version;
   }
   return version;
+}
+
+/** 欄位在不在：拿 `pragma_table_info` 的結果，不靠字串比對 CREATE TABLE 的 SQL。 */
+function hasColumn(sql: SqlExecutor, table: string, column: string): boolean {
+  const rows = sql.exec("SELECT name FROM pragma_table_info(?) WHERE name = ?", table, column).toArray();
+  return rows.length > 0;
 }
 
 export function migrationVersions(): readonly number[] {

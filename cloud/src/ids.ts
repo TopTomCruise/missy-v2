@@ -15,6 +15,7 @@ export type TodoId = BrandedId<"TodoId">;
 export type SuggestionId = BrandedId<"SuggestionId">;
 export type BrandId = BrandedId<"BrandId">;
 export type BrandFactId = BrandedId<"BrandFactId">;
+export type DealId = BrandedId<"DealId">;
 export type EvidenceId = BrandedId<"EvidenceId">;
 export type ClientMutationId = BrandedId<"ClientMutationId">;
 export type TranscriptId = BrandedId<"TranscriptId">;
@@ -60,6 +61,7 @@ export const TodoId = idKind<"TodoId">("todo");
 export const SuggestionId = idKind<"SuggestionId">("sugg");
 export const BrandId = idKind<"BrandId">("brand");
 export const BrandFactId = idKind<"BrandFactId">("bfact");
+export const DealId = idKind<"DealId">("deal");
 export const EvidenceId = idKind<"EvidenceId">("evidence");
 export const ClientMutationId = idKind<"ClientMutationId">("cm");
 export const TranscriptId = idKind<"TranscriptId">("transcript");
@@ -114,6 +116,11 @@ export function mintId(prefix: string): string {
 
 export function mintSuggestionId(): SuggestionId {
   return SuggestionId.trust(mintId("sugg"));
+}
+
+/** 案子是伺服器發的：手機用回執裡的 deal_id，不自己編。 */
+export function mintDealId(): DealId {
+  return DealId.trust(mintId("deal"));
 }
 
 export function mintTraceId(): TraceId {
