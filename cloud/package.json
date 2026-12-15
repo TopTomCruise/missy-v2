@@ -7,6 +7,7 @@
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "lint": "node scripts/checkRules.mjs",
     "test": "vitest run",
+    "eval:due-date": "node scripts/dueDateEval.mjs",
     "verify:oracle": "vitest run --config vitest.oracle.config.ts",
     "dev": "cf dev",
     "dev:integration": "vite --config vite.integration.config.mts",
