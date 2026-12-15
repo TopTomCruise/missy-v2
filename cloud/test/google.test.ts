@@ -1,11 +1,12 @@
 import { env } from "cloudflare:test";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { SummarizeFailure } from "../../contract/gen/ts/missy/v2/summarization_pb.js";
 import { signSessionToken } from "../src/auth";
 import { googleJwksFromNetwork } from "../src/google";
 import { DeviceId, WorkspaceId } from "../src/ids";
 import { createFakeProviders } from "../src/providers/index";
+import type { Env } from "../src/env";
 import { call, createDraft, draftRequestJson, makeApp, uniqueWorkspace } from "./support";
 
 const CLIENT_ID = "missy-test.apps.googleusercontent.com";
@@ -379,5 +380,169 @@ describe("Google 登入", () => {
     });
     expect(missing.status).toBe(400);
     expect(garbage.status).toBe(401);
+  });
+});
+
+/**
+ * repo 公開後 Google 驗簽只證明「是真的 Google 帳號」，不證明「是 Tom 允許的人」：
+ * 只有 `ALLOWED_GOOGLE_EMAILS` 名單內的帳號能換到 Missy 登入。信箱一律用 @example.com／.example，
+ * 測試與回應裡都不會出現任何真實帳號。
+ */
+describe("Google 登入白名單", () => {
+  const LISTED = "tom@qinghe.example";
+  const OUTSIDER = "outsider@example.com";
+
+  /**
+   * 這個 secret 整個沒設：值就是 `undefined`（部署時 `.dev.vars` 根本沒有這一行）。
+   * `env` 本身帶著測試預設值，所以不能靠「不傳」來模擬未設定。
+   */
+  const UNSET_ALLOWLIST = { ALLOWED_GOOGLE_EMAILS: undefined } as unknown as Partial<Env>;
+
+  it("名單外的 Google 帳號：403，不發登入、不回 workspace", async () => {
+    const signer = await makeSigner();
+    const app = appWith(signer);
+
+    const denied = await call<{ token?: string; workspaceId?: string; error: { code: string } }>(
+      app,
+      "POST",
+      "/v1/auth/google",
+      {
+        json: { idToken: await signer.sign(claims({ email: OUTSIDER })), deviceId: "device_record_phone" },
+        bindings: { ALLOWED_GOOGLE_EMAILS: LISTED },
+      },
+    );
+
+    expect(denied.status).toBe(403);
+    // 回應只有錯誤信封：沒有 token、沒有 workspace id、沒有換發登入的標頭。
+    expect(Object.keys(denied.body)).toEqual(["error"]);
+    expect(denied.body.token).toBeUndefined();
+    expect(denied.body.workspaceId).toBeUndefined();
+    expect(denied.headers.get("x-missy-session")).toBeNull();
+
+    // 沒有登入就沒有 workspace 可寫：名單內的帳號在同一個 app 上照常登入（擋的是帳號，不是端點）。
+    const listed = await call<{ token: string }>(app, "POST", "/v1/auth/google", {
+      json: { idToken: await signer.sign(claims()) },
+      bindings: { ALLOWED_GOOGLE_EMAILS: LISTED },
+    });
+    expect(listed.status).toBe(200);
+  });
+
+  it("名單內的帳號可以登入，並拿登入打受保護的路由", async () => {
+    const signer = await makeSigner();
+    const app = appWith(signer);
+
+    const login = await call<{ token: string; workspaceId: string }>(app, "POST", "/v1/auth/google", {
+      json: { idToken: await signer.sign(claims()), deviceId: "device_record_phone" },
+      bindings: { ALLOWED_GOOGLE_EMAILS: `someone-else@example.com, ${LISTED}` },
+    });
+
+    expect(login.status).toBe(200);
+    expect(login.body.workspaceId).toMatch(/^ws_g[0-9a-f]{24}$/);
+    expect(login.body.token).toMatch(/^m1\./);
+    // 拿到登入才能打受保護的路由：沒有這段錄音所以 404，代表不是 401／403。
+    const probe = await call<{ error: { code: string } }>(
+      app,
+      "GET",
+      "/v1/recordings/rec_allowlisted_login_probe/transcription",
+      { token: login.body.token },
+    );
+    expect(probe.status).toBe(404);
+    expect(probe.body.error.code).toBe("not_found");
+  });
+
+  it("名單未設定、空字串、只有逗號：所有 Google 登入一律 403（fail closed）", async () => {
+    const signer = await makeSigner();
+    const app = appWith(signer);
+    const idToken = await signer.sign(claims());
+    const cases: { name: string; bindings: Partial<Env> }[] = [
+      { name: "未設定", bindings: UNSET_ALLOWLIST },
+      { name: "空字串", bindings: { ALLOWED_GOOGLE_EMAILS: "" } },
+      { name: "只有逗號", bindings: { ALLOWED_GOOGLE_EMAILS: " , ," } },
+    ];
+
+    for (const testCase of cases) {
+      const response = await call<{ token?: string; workspaceId?: string; error: { code: string } }>(
+        app,
+        "POST",
+        "/v1/auth/google",
+        { json: { idToken }, bindings: testCase.bindings },
+      );
+      expect(response.status, testCase.name).toBe(403);
+      expect(response.body.error.code, testCase.name).toBe("forbidden");
+      expect(response.body.token, testCase.name).toBeUndefined();
+      expect(response.body.workspaceId, testCase.name).toBeUndefined();
+      expect(response.headers.get("x-missy-session"), testCase.name).toBeNull();
+    }
+  });
+
+  it("名單裡多了空白、大小寫不同，仍然比對得對", async () => {
+    const signer = await makeSigner();
+    const app = appWith(signer);
+    const cases = [
+      { name: "名單大寫、token 小寫", allowlist: "  TOM@Qinghe.Example , someone-else@example.com ", email: "tom@qinghe.example" },
+      { name: "名單小寫、token 大寫", allowlist: "tom@qinghe.example", email: "Tom@Qinghe.Example" },
+    ];
+
+    for (const testCase of cases) {
+      const login = await call<{ token: string }>(app, "POST", "/v1/auth/google", {
+        json: { idToken: await signer.sign(claims({ email: testCase.email })) },
+        bindings: { ALLOWED_GOOGLE_EMAILS: testCase.allowlist },
+      });
+      expect(login.status, testCase.name).toBe(200);
+      expect(login.body.token, testCase.name).toMatch(/^m1\./);
+    }
+  });
+
+  it("被擋下的登入：回應與日誌都不出現信箱或 ID token", async () => {
+    const signer = await makeSigner();
+    const app = appWith(signer);
+    const idToken = await signer.sign(claims({ email: OUTSIDER }));
+    const logs: string[] = [];
+    const spy = vi.spyOn(console, "log").mockImplementation((line: unknown) => {
+      logs.push(String(line));
+    });
+    let denied: Awaited<ReturnType<typeof call>>;
+    try {
+      denied = await call(app, "POST", "/v1/auth/google", {
+        json: { idToken, deviceId: "device_record_phone" },
+        bindings: { ALLOWED_GOOGLE_EMAILS: LISTED },
+      });
+    } finally {
+      spy.mockRestore();
+    }
+
+    expect(denied.status).toBe(403);
+    expect(logs.length).toBeGreaterThan(0);
+    expect(logs.some((line: string) => line.includes(OUTSIDER))).toBe(false);
+    expect(logs.some((line: string) => line.includes(idToken))).toBe(false);
+    const events = logs.map((line) => JSON.parse(line) as Record<string, unknown>);
+    const request = events.find((event) => event["evt"] === "request");
+    expect(request?.["route"]).toBe("google_session");
+    expect(request?.["status"]).toBe(403);
+    // 日誌欄位就是白名單那組；沒有放信箱這種自由字串的位置。
+    expect(Object.keys(request ?? {}).sort()).toEqual(
+      ["audioMs", "errorClass", "evt", "latencyMs", "method", "path", "route", "status", "tokens", "traceId", "workspaceId"].sort(),
+    );
+  });
+
+  it("本機 dev 登入不受白名單影響（ENV=local）", async () => {
+    const app = makeApp();
+    const cases: { name: string; bindings: Partial<Env> }[] = [
+      { name: "未設定", bindings: UNSET_ALLOWLIST },
+      { name: "空字串", bindings: { ALLOWED_GOOGLE_EMAILS: "" } },
+    ];
+
+    for (const testCase of cases) {
+      const dev = await call<{ token: string }>(app, "POST", "/v1/dev/session", {
+        json: { workspaceId: "ws_dev_allowlist_local" },
+        bindings: testCase.bindings,
+      });
+      expect(dev.status, testCase.name).toBe(200);
+      expect(dev.body.token, testCase.name).toMatch(/^m1\./);
+      expect(
+        (await call(app, "GET", "/v1/drafts/draft_allowlist_probe", { token: dev.body.token })).status,
+        testCase.name,
+      ).toBe(404);
+    }
   });
 });

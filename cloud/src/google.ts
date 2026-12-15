@@ -135,6 +135,21 @@ export async function verifyGoogleIdToken(
   return { subject, email };
 }
 
+/**
+ * 名單內的 Google 帳號才准登入：repo 公開後，Google 驗簽只證明「是真的 Google 帳號」，
+ * 不證明「是 Tom 允許的人」。逗號分隔、去空白、不分大小寫；未設定或空白＝名單為空＝一律拒絕
+ * （fail closed：忘了設就是沒人能登入，不是誰都能登入）。
+ */
+export function googleEmailAllowed(allowlist: string | undefined, email: string): boolean {
+  const target = email.trim().toLowerCase();
+  if (target.length === 0) return false;
+  return (allowlist ?? "")
+    .split(",")
+    .map((entry) => entry.trim().toLowerCase())
+    .filter((entry) => entry.length > 0)
+    .includes(target);
+}
+
 /** `ws_g` + 12 bytes SHA-256；穩定、不含個資、不可能撞到使用者自訂的 dev workspace。 */
 export async function workspaceForGoogleAccount(subject: string): Promise<WorkspaceId> {
   const digest = await crypto.subtle.digest("SHA-256", encoder.encode(`google:${subject}`));

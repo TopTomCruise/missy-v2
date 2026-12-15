@@ -27,6 +27,12 @@ describe("cloudflare.config.ts 宣告 Worker 需要的設定", () => {
     for (const name of SECRET_NAMES) expect(declared[name]?.type, name).toBe("secret");
   });
 
+  // Google 登入白名單不是金鑰，但真實信箱不該進版控，所以也只能從 secret 讀。
+  // 漏宣告就是部署後所有人 Google 登入都 403（fail closed 生效），這條把它擋在 CI。
+  it.each(["local", "staging"])("%s 模式：Google 登入白名單有宣告，且只從 secret 取值", (mode) => {
+    expect(workerBindings(mode).ALLOWED_GOOGLE_EMAILS?.type).toBe("secret");
+  });
+
   it("staging 的 ENV 是寫死的 staging", () => {
     expect(workerBindings("staging").ENV).toEqual({ type: "text", value: "staging" });
   });

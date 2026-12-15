@@ -14,6 +14,11 @@ export interface Bindings {
   readonly DEV_TOKEN_SECRET: string;
   /** Google OAuth client ID；ID token 的 `aud` 必須等於它。 */
   readonly GOOGLE_OAUTH_CLIENT_ID?: string;
+  /**
+   * 允許登入的 Google 信箱，逗號分隔（去空白、不分大小寫）。
+   * 未設定或空白＝名單為空，所有 Google 登入一律 403（fail closed）。
+   */
+  readonly ALLOWED_GOOGLE_EMAILS?: string;
   /** Soniox STT（stt-async-v6）；只從 `.dev.vars` 讀，不進版控。 */
   readonly SONIOX_API_KEY?: string;
   /** opendesign（OpenAI 相容）；只從 `.dev.vars` 讀，且接受 Tom 已接受的風險。 */

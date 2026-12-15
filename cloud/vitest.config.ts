@@ -12,6 +12,9 @@ export default defineConfig({
           DEV_TOKEN_SECRET: "test-secret-do-not-use-anywhere-else",
           // config 已把四個金鑰宣告成 secret；測試預設未設定（空字串）才算得出「沒 client ID 就 fail closed」。
           GOOGLE_OAUTH_CLIENT_ID: "",
+          // 預設白名單就是 Google 測試 claims 用的那個 @.example 信箱；
+          // 「名單未設／空字串／只有逗號」的失敗案例自己用 bindings 覆寫。
+          ALLOWED_GOOGLE_EMAILS: "tom@qinghe.example",
           // 音訊上限是全域計數：同一個測試檔共用 DO storage，若不調高，幾十段上傳就會撞到
           // 正式預設（240 分鐘）而讓不相關的測試紅掉。配額測試自己用 bindings 覆寫成小值。
           AUDIO_MINUTES_PER_DAY: "100000",
