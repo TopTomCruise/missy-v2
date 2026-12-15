@@ -294,6 +294,7 @@ class MissyRepository(
             remindAgain = dueDate != null && notificationsAllowed() &&
                 DueReminder.willRemindAgain(todo, vault.dueReminders(), now, zone()),
             revision = todo.revision,
+            snoozedUntilMs = if (todo.hasSnoozedUntil()) todo.snoozedUntil.toEpochMs() else null,
         )
     }
 
@@ -490,6 +491,9 @@ class MissyRepository(
     /** 這一筆還在佇列上（等待中或被拒絕）；沒有了代表已經有結果，或已被放棄。 */
     fun isMutationQueued(clientMutationId: String): Boolean = vault.mutation(clientMutationId) != null
 
+    /** 這張待辦還有等著送出或被拒絕的修改：同一張卡一次只讓一筆改動上路。 */
+    fun hasUnsyncedTodoMutation(todoId: String): Boolean = vault.mutationsForSyncEntity(todoId).isNotEmpty()
+
     /** 這張待辦現在的本機版號：回覆離開佇列後，用同一次讀到的最新版判斷是不是自己那一版。 */
     fun todoRevision(todoId: String): Long? = vault.todo(todoId)?.revision
 
@@ -663,13 +667,22 @@ class MissyRepository(
             .mapNotNull { todo ->
                 if (todo.draftId !in draftIds) return@mapNotNull null
                 val rows = byEntity[todo.todoId].orEmpty()
+                val rejected = MutationSync.of(rows).state == MutationSyncState.REJECTED
+                // 稍後／移除原本是已加入的今天到期，被拒絕時要回到清單才有入口重試或放棄；
+                // 草稿頁從未加入（preimage 不是 ADDED）的不在此列。
+                fun rejectedFromAdded(matches: PendingMutation.() -> Boolean) =
+                    rejected && rows.any {
+                        it.status == MutationStatus.REJECTED && it.matches() &&
+                            it.preimageTodoState() == TodoState.TODO_STATE_ADDED
+                    }
                 val listed = when (todo.state) {
                     // 喚回時間還沒到先不列；到點後下一次快照就回來（首頁 30 秒心跳）。
                     TodoState.TODO_STATE_ADDED -> !todo.hasSnoozedUntil() || todo.snoozedUntil.toEpochMs() <= nowMs
                     // 完成在 4 秒窗內（還在佇列等送）先不列；被拒絕停住才留著並標「沒有送出」。
                     TodoState.TODO_STATE_DONE ->
-                        MutationSync.of(rows).state == MutationSyncState.REJECTED &&
-                            rows.any { it.isComplete() && it.status == MutationStatus.REJECTED }
+                        rejected && rows.any { it.isComplete() && it.status == MutationStatus.REJECTED }
+                    TodoState.TODO_STATE_DISMISSED -> rejectedFromAdded { isRemove() }
+                    TodoState.TODO_STATE_SNOOZED -> rejectedFromAdded { isSnooze() }
                     else -> false
                 }
                 if (!listed) return@mapNotNull null
@@ -681,18 +694,31 @@ class MissyRepository(
                     text = todo.text,
                     dueDate = date.toString(),
                     todayIso = today.toString(),
-                    // 走到這裡的 DONE 只有完成被拒絕停住的那一種。
-                    notSent = todo.state == TodoState.TODO_STATE_DONE,
+                    // 走到這裡的 DONE／DISMISSED／SNOOZED 只有被拒絕停住的那一種。
+                    notSent = todo.state != TodoState.TODO_STATE_ADDED,
                 )
             }
             // ISO 當地日期字串可以直接比大小；遞減就是今天最前、過期由近到遠。
             .sortedWith(compareByDescending<HomeDueUi> { it.dueDate }.thenBy { it.todoId })
     }
 
+    private fun PendingMutation.todoActionKind(): TodoActionKind? = if (kind != MutationKind.TODO_ACTION) {
+        null
+    } else {
+        runCatching { TodoAction.newBuilder().also { ProtoJson.parseInto(bodyJson, it) }.build().kind }.getOrNull()
+    }
+
     /** 佇列那一筆是不是「完成」；同一實體的改期限、移除、稍後都不算。 */
-    private fun PendingMutation.isComplete(): Boolean = kind == MutationKind.TODO_ACTION && runCatching {
-        TodoAction.newBuilder().also { ProtoJson.parseInto(bodyJson, it) }.build().kind == TodoActionKind.TODO_ACTION_KIND_COMPLETE
-    }.getOrDefault(false)
+    private fun PendingMutation.isComplete(): Boolean = todoActionKind() == TodoActionKind.TODO_ACTION_KIND_COMPLETE
+
+    private fun PendingMutation.isRemove(): Boolean = todoActionKind() == TodoActionKind.TODO_ACTION_KIND_REMOVE
+
+    private fun PendingMutation.isSnooze(): Boolean = todoActionKind() == TodoActionKind.TODO_ACTION_KIND_SNOOZE
+
+    /** 已確認內容（preimage）原本是不是已加入；用來分辨首頁要接回的拒絕。 */
+    private fun PendingMutation.preimageTodoState(): TodoState? = runCatching {
+        TodoCard.newBuilder().also { ProtoJson.parseInto(preImageJson, it) }.build().state
+    }.getOrNull()
 
     private fun card(row: DraftRow, startedAtMs: Long?, settings: Map<String, String>, nowMs: Long): DraftCardUi? {
         val draft = runCatching { parseDraft(row.payload_json) }.getOrNull() ?: return null

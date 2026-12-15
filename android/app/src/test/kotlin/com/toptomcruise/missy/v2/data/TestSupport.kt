@@ -78,6 +78,8 @@ class FakeCloudApi : CloudApi {
     var replyDue: ((String) -> String?)? = null
     /** 下一次待辦回覆要回的 4xx（額度、其他拒絕）；用完就清掉，期限不改。 */
     var replyReject: com.toptomcruise.missy.v2.data.net.ApiException? = null
+    /** 下一次待辦動作（稍後／移除等）要回的 4xx；用完就清掉，雲端不套用。 */
+    var todoReject: com.toptomcruise.missy.v2.data.net.ApiException? = null
     private val receipts = mutableMapOf<String, Receipt>()
     private val calls = AtomicInteger()
 
@@ -154,8 +156,12 @@ class FakeCloudApi : CloudApi {
         sentMutations += mutation
         receivedIds += mutation.clientMutationId
         receipts[mutation.clientMutationId]?.let { return it }
-        // 待辦回覆要先讀懂：讀不出來就回 4xx，期限一個字都不改。
+        // 待辦動作可以被明確拒絕（4xx）：不套用、不算已生效。
         if (mutation.kind == MutationKind.TODO_ACTION) {
+            todoReject?.let {
+                todoReject = null
+                throw it
+            }
             val action = com.toptomcruise.missy.v2.TodoAction.newBuilder()
                 .also { ProtoJson.parseInto(mutation.bodyJson, it) }
                 .build()

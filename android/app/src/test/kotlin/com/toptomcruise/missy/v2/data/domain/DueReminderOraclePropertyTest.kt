@@ -453,7 +453,8 @@ class DueReminderOraclePropertyTest {
             val date = dueDateOf(current, zone)?.toString()
             val oldDate = previous?.let { dueDateOf(it, zone)?.toString() }
             if (oldDate != null && oldDate != date && (id to oldDate) !in delivered) eligible.remove(id to oldDate)
-            if (current.state == TodoState.TODO_STATE_SUGGESTED || current.state == TodoState.TODO_STATE_DISMISSED) {
+            if (current.state == TodoState.TODO_STATE_SUGGESTED) {
+                // 只有退回未決才作廢資格；完成／移除在 4 秒復原窗內先留著，復原跨過 07:30 仍可補響。
                 if (date != null && (id to date) !in delivered) eligible.remove(id to date)
                 return
             }

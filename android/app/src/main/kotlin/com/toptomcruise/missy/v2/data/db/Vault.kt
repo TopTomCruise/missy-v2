@@ -520,8 +520,8 @@ class Vault(
             // 改到別天：舊日期還沒響過的列作廢；響過的留著去重。
             q.deleteUnshownDueReminder(saved.todoId, oldDate.toString())
         }
-        if (saved.state == TodoState.TODO_STATE_SUGGESTED || saved.state == TodoState.TODO_STATE_DISMISSED) {
-            // 退回未決／移除：還沒響過的不再排；完成不刪，4 秒內復原仍可補響。
+        if (saved.state == TodoState.TODO_STATE_SUGGESTED) {
+            // 退回未決：還沒響過的不再排；完成與移除不刪，4 秒內復原跨過 07:30 時仍可補響。
             newDate?.let { q.deleteUnshownDueReminder(saved.todoId, it.toString()) }
             return
         }

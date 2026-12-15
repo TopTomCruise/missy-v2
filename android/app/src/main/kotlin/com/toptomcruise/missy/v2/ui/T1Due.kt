@@ -43,9 +43,9 @@ import com.toptomcruise.missy.v2.designsystem.numberWithUnit
 import java.time.LocalDate
 
 /**
- * 點期限提醒進來的那一件：品牌、期限、完整標題、原話時間碼與「完成」，可以原地改期限。
+ * 點期限提醒進來的那一件：品牌、期限、完整標題、原話時間碼與「改期限／稍後／移除／完成」。
  * 改期限區長在同一張卡裡；送出後先等雲端讀懂，讀懂才換上新日期並標「已改好」。
- * 稍後／移除是後面的票，這裡不放。
+ * 稍後／移除跟完成一樣先收起卡片並給 4 秒復原；等雲端回覆被拒絕時卡片回來並顯示沒有送出。
  */
 @Composable
 fun DueScreen(ui: T1Ui, actions: T1Actions) {
@@ -84,7 +84,7 @@ fun DueScreen(ui: T1Ui, actions: T1Actions) {
     }
 }
 
-private enum class DueStage { Open, Done, Removed }
+private enum class DueStage { Open, Done, Removed, Snoozed }
 
 @Composable
 private fun DueStageSwap(
@@ -100,6 +100,7 @@ private fun DueStageSwap(
     val stage = when {
         due.removed -> DueStage.Removed
         due.done -> DueStage.Done
+        due.snoozed -> DueStage.Snoozed
         else -> DueStage.Open
     }
     MissyInPlaceSwap(target = stage, modifier = Modifier.fillMaxWidth()) { target ->
@@ -109,7 +110,8 @@ private fun DueStageSwap(
                 DueDoneCard(due, actions, online)
                 if (due.nextTodoId != null) DueNextRow(due, actions)
             }
-            DueStage.Removed -> DueRemovedCard(actions)
+            DueStage.Removed -> DueRemovedCard(due, actions, online)
+            DueStage.Snoozed -> DueSnoozedCard(due, actions, online)
         }
     }
 }
@@ -412,6 +414,18 @@ private fun DueActions(todoId: String, actions: T1Actions) {
     ) {
         SmallPillButton("改期限", onClick = actions::openDueEdit, modifier = Modifier.testTag("due-change"))
         SmallPillButton(
+            "稍後",
+            onClick = {
+                actions.todo(todoId, com.toptomcruise.missy.v2.TodoActionKind.TODO_ACTION_KIND_SNOOZE, nextMondayAtNine())
+            },
+            modifier = Modifier.testTag("due-snooze"),
+        )
+        SmallPillButton(
+            "移除",
+            onClick = { actions.todo(todoId, com.toptomcruise.missy.v2.TodoActionKind.TODO_ACTION_KIND_REMOVE) },
+            modifier = Modifier.testTag("due-remove"),
+        )
+        SmallPillButton(
             "完成",
             onClick = { actions.todo(todoId, com.toptomcruise.missy.v2.TodoActionKind.TODO_ACTION_KIND_COMPLETE) },
             modifier = Modifier.testTag("due-complete"),
@@ -456,7 +470,7 @@ private fun DueDoneCard(due: DueView, actions: T1Actions, online: Boolean) {
 }
 
 @Composable
-private fun DueRemovedCard(actions: T1Actions) {
+private fun DueRemovedCard(due: DueView, actions: T1Actions, online: Boolean) {
     Column(
         Modifier
             .fillMaxWidth()
@@ -469,6 +483,45 @@ private fun DueRemovedCard(actions: T1Actions) {
     ) {
         RowText("這件已移除")
         Meta("這件不會再提醒。")
+        // 跟完成一樣：線上時還在 4 秒復原窗內，不是「正在送出」；只有離線待送才說。
+        if (!online) {
+            MutationSyncBlock(
+                due.sync,
+                actions,
+                online = false,
+                activity = stoppedTodoActivity(due.state, due.sync),
+                discardWarning = TODO_DISCARD_WARNING,
+            )
+        }
+        SecondaryPillButton("回下一步", onClick = actions::backHome)
+    }
+}
+
+/** 按稍後：卡片原地收起，寫清楚什麼時候再出現；4 秒內復原回到原本那張卡。 */
+@Composable
+private fun DueSnoozedCard(due: DueView, actions: T1Actions, online: Boolean) {
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .testTag("due-card-snoozed")
+            .clip(RoundedCornerShape(MissyRadii.card))
+            .background(MissyColors.raised)
+            .border(MissyBorders.glass, MissyColors.borderSubtle, RoundedCornerShape(MissyRadii.card))
+            .padding(MissySpacing.x20),
+        verticalArrangement = Arrangement.spacedBy(MissySpacing.x12),
+    ) {
+        RowText("已移到稍後")
+        T1Text(due.text, MissyType.titleCard)
+        Meta(due.snoozedUntilMs?.let { "${snoozeLabel(it)} 再出現。" } ?: "時間到會再出現。")
+        if (!online) {
+            MutationSyncBlock(
+                due.sync,
+                actions,
+                online = false,
+                activity = stoppedTodoActivity(due.state, due.sync),
+                discardWarning = TODO_DISCARD_WARNING,
+            )
+        }
         SecondaryPillButton("回下一步", onClick = actions::backHome)
     }
 }

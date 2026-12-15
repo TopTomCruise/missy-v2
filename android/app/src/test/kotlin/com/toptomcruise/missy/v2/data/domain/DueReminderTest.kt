@@ -477,6 +477,71 @@ class DueReminderTest {
         assertEquals(listOf("todo_1"), notifier.delivered)
     }
 
+    /** 移除後 4 秒內復原跨過 07:30：移除只是暫時的，復原後原本那天的提醒仍要補響。 */
+    @Test
+    fun `07_30 前按移除、過了 07_30 才復原，今天的提醒要補響一次`() {
+        val clock = FixedClock(at(7, 29) + 59_000)
+        val vault = testVault(clock)
+        vault.saveDraft(draftWith(todo()))
+        val editor = DraftEditor(vault, FakeCloudApi(), clock, {}, timezone = { "Asia/Taipei" }) { "cm_remove_before_0730" }
+        val id = editor.todoAction("todo_1", TodoActionKind.TODO_ACTION_KIND_REMOVE)!!
+
+        clock.now = at(7, 30) + 1_000
+        assertTrue(editor.undo(id))
+
+        val notifier = FakeNotifier()
+        DueReminderCoordinator(vault, notifier, FakeAlarms(), clock, { zone }, { true }).run()
+        assertEquals(listOf("todo_1"), notifier.delivered)
+    }
+
+    /** 稍後跨過 07:30 才到期重新出現：只是回到眼前，不補響已經過去的今天提醒。 */
+    @Test
+    fun `07_30 前按稍後、稍後時間到才重新出現，不補響`() {
+        val clock = FixedClock(at(7, 29) + 59_000)
+        val vault = testVault(clock)
+        vault.saveDraft(draftWith(todo()))
+        val editor = DraftEditor(vault, FakeCloudApi(), clock, {}, timezone = { "Asia/Taipei" }) { "cm_snooze_before_0730" }
+        val wake = at(7, 40)
+        editor.todoAction("todo_1", TodoActionKind.TODO_ACTION_KIND_SNOOZE, snoozeUntilMs = wake)
+
+        clock.now = wake + 1_000
+        // 稍後時間到：草稿清單重新看得到這一件（回到還沒決定），提醒卻不能補響。
+        val visible = TodoSnooze.visible(listOf(vault.todo("todo_1")!!), clock.now)
+        assertEquals(listOf("todo_1"), visible.map { it.todoId })
+
+        val notifier = FakeNotifier()
+        DueReminderCoordinator(vault, notifier, FakeAlarms(), clock, { zone }, { true }).run()
+        assertEquals(emptyList<String>(), notifier.delivered)
+        assertEquals(
+            emptyList<String>(),
+            DueReminder.plan(listOf(vault.todo("todo_1")!!), vault.dueReminders(), clock.now, zone).fire.map { it.todoId },
+        )
+    }
+
+    /** 通知列上那一則沿用同一個 cancel：收起來就收掉，已響過的復原也不重貼。 */
+    @Test
+    fun `按稍後或移除會收掉通知列那一則，已響過復原也不重貼`() {
+        val clock = FixedClock(at(7, 30))
+        val vault = testVault(clock)
+        vault.saveDraft(draftWith(todo()))
+        vault.putDueReminder("todo_1", date.toString(), DueReminderState.PENDING)
+        val notifier = FakeNotifier()
+        val coordinator = DueReminderCoordinator(vault, notifier, FakeAlarms(), clock, { zone }, { true })
+        coordinator.run()
+        assertEquals(listOf("todo_1"), notifier.delivered)
+        assertTrue(notifier.visible.isNotEmpty())
+
+        val editor = DraftEditor(vault, FakeCloudApi(), clock, {}, timezone = { "Asia/Taipei" }) { "cm_remove_after_shown" }
+        val id = editor.todoAction("todo_1", TodoActionKind.TODO_ACTION_KIND_REMOVE)!!
+        coordinator.run()
+        assertTrue(notifier.visible.isEmpty(), "移除後通知列要收掉")
+
+        assertTrue(editor.undo(id))
+        coordinator.run()
+        assertEquals(1, notifier.delivered.size, "已響過的復原不重貼")
+        assertTrue(notifier.visible.isEmpty())
+    }
+
     private fun draftWith(vararg todos: com.toptomcruise.missy.v2.TodoCard) =
         com.toptomcruise.missy.v2.Draft.newBuilder()
             .setWorkspaceId("ws_test")

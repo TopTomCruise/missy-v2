@@ -2076,6 +2076,241 @@ class T1JourneyTest {
         compose.onAllNodes(hasText("已改好")).assertCountEquals(0)
     }
 
+    // ---------------------------------------------------------------- 從提醒稍後與移除
+
+    @Test
+    fun snoozeCollapsesTheDueCardAndUndoBringsItBack() {
+        val seeded = journey.seedDueTodos()
+        val todo = seeded.todosList[0]
+        showJourney()
+        presenterState.value.openTodoById(todo.todoId)
+        waitForDueScreen()
+        waitForText(todo.text)
+        waitForText("稍後")
+        waitForText("移除")
+
+        compose.onNodeWithTag("due-snooze").performClick()
+        waitForText("已移到稍後")
+        assertEquals(TodoState.TODO_STATE_SNOOZED, journey.vault.todo(todo.todoId)?.state)
+        assertTrue("沿用既有稍後資料，要帶喚回時間", journey.vault.todo(todo.todoId)!!.hasSnoozedUntil())
+        compose.onAllNodes(hasTestTag("due-card-open")).assertCountEquals(0)
+        compose.onAllNodes(hasTestTag("due-complete")).assertCountEquals(0)
+        compose.onAllNodes(hasTestTag("due-change")).assertCountEquals(0)
+        compose.onAllNodes(hasCustomAction("完成")).assertCountEquals(0)
+        compose.onAllNodes(hasCustomAction("改期限")).assertCountEquals(0)
+
+        compose.onNode(hasText("復原") and hasClickAction()).performClick()
+        waitForText(todo.text)
+        compose.waitUntil(5_000) { journey.vault.todo(todo.todoId)?.state == TodoState.TODO_STATE_ADDED }
+        assertTrue("4 秒內復原就什麼都不送", journey.vault.mutations().isEmpty())
+        compose.onAllNodes(hasText("已移到稍後")).assertCountEquals(0)
+    }
+
+    @Test
+    fun removeCollapsesTheDueCardAndUndoBringsItBack() {
+        val seeded = journey.seedDueTodos()
+        val todo = seeded.todosList[0]
+        showJourney()
+        presenterState.value.openTodoById(todo.todoId)
+        waitForDueScreen()
+        waitForText(todo.text)
+
+        compose.onNodeWithTag("due-remove").performClick()
+        waitForText("這件已移除")
+        waitForText("這件不會再提醒。")
+        assertEquals(TodoState.TODO_STATE_DISMISSED, journey.vault.todo(todo.todoId)?.state)
+        compose.onAllNodes(hasTestTag("due-card-open")).assertCountEquals(0)
+        compose.onAllNodes(hasTestTag("due-complete")).assertCountEquals(0)
+        compose.onAllNodes(hasTestTag("due-change")).assertCountEquals(0)
+        compose.onAllNodes(hasCustomAction("完成")).assertCountEquals(0)
+        compose.onAllNodes(hasCustomAction("改期限")).assertCountEquals(0)
+
+        compose.onNode(hasText("復原") and hasClickAction()).performClick()
+        waitForText(todo.text)
+        compose.waitUntil(5_000) { journey.vault.todo(todo.todoId)?.state == TodoState.TODO_STATE_ADDED }
+        assertTrue("4 秒內復原就什麼都不送", journey.vault.mutations().isEmpty())
+        compose.onAllNodes(hasText("這件已移除")).assertCountEquals(0)
+    }
+
+    @Test
+    fun whileSnoozeOrRemoveWaitsOtherActionsAndSwipesAreHidden() {
+        val seeded = journey.seedDueTodos()
+        val todo = seeded.todosList[0]
+        showJourney()
+        presenterState.value.openTodoById(todo.todoId)
+        waitForDueScreen()
+        waitForText(todo.text)
+
+        compose.onNodeWithTag("due-snooze").performClick()
+        waitForText("已移到稍後")
+        assertBusyCardOnlyHasQueuedAction(todo.todoId)
+        presenterState.value.undo(journey.vault.mutations().single().clientMutationId)
+        waitForText(todo.text)
+        compose.waitUntil(5_000) { hasTag("due-remove") }
+
+        compose.onNodeWithTag("due-remove").performClick()
+        waitForText("這件已移除")
+        assertBusyCardOnlyHasQueuedAction(todo.todoId)
+    }
+
+    private fun assertBusyCardOnlyHasQueuedAction(todoId: String) {
+        compose.onAllNodes(hasTestTag("due-complete")).assertCountEquals(0)
+        compose.onAllNodes(hasTestTag("due-change")).assertCountEquals(0)
+        compose.onAllNodes(hasTestTag("due-snooze")).assertCountEquals(0)
+        compose.onAllNodes(hasTestTag("due-remove")).assertCountEquals(0)
+        compose.onAllNodes(hasCustomAction("完成")).assertCountEquals(0)
+        compose.onAllNodes(hasCustomAction("改期限")).assertCountEquals(0)
+        assertNull("等待中不能再排完成", presenterState.value.todo(todoId, TodoActionKind.TODO_ACTION_KIND_COMPLETE))
+        presenterState.value.openDueEdit()
+        assertNull("等待中不能打開改期限區", presenterState.value.ui.value.dueEdit)
+        assertEquals("同一張卡只排一筆", 1, journey.vault.mutationsForEntity(todoId).size)
+    }
+
+    @Test
+    fun dueScreenShowsRemoveNextToSnooze() {
+        val seeded = journey.seedDueTodos(count = 1)
+        val todo = seeded.todosList[0]
+        showJourney()
+        presenterState.value.openTodoById(todo.todoId)
+        waitForDueScreen()
+        waitForText(todo.text)
+        val snooze = compose.onNodeWithTag("due-snooze").fetchSemanticsNode().boundsInRoot
+        val remove = compose.onNodeWithTag("due-remove").fetchSemanticsNode().boundsInRoot
+        val complete = compose.onNodeWithTag("due-complete").fetchSemanticsNode().boundsInRoot
+        assertTrue("移除要是看得到的按鈕", remove.width > 0f && remove.height >= 96f)
+        assertTrue("移除放在稍後旁邊、同一列", remove.left >= snooze.right - 1f && kotlin.math.abs(remove.top - snooze.top) < 2f)
+        assertTrue("移除在完成左邊", complete.left >= remove.right - 1f)
+    }
+
+    @Test
+    fun doublePressingSnoozeBeforeSnapshotOnlyQueuesOne() {
+        val seeded = journey.seedDueTodos(count = 1)
+        val todo = seeded.todosList[0]
+        showJourney()
+        presenterState.value.openTodoById(todo.todoId)
+        waitForDueScreen()
+        waitForText(todo.text)
+
+        val target = nextMondayAtNine()
+        val first = presenterState.value.todo(todo.todoId, TodoActionKind.TODO_ACTION_KIND_SNOOZE, target)
+        val second = presenterState.value.todo(todo.todoId, TodoActionKind.TODO_ACTION_KIND_SNOOZE, target)
+        assertTrue("第一次稍後要排入", first != null)
+        assertNull("連點第二下不能排第二筆", second)
+        assertEquals(1, journey.vault.mutationsForEntity(todo.todoId).size)
+    }
+
+    @Test
+    fun offlineSnoozeAndRemoveCollapseUndoSendsNothingAndSaysWillSend() {
+        val seeded = journey.seedDueTodos()
+        val todo = seeded.todosList[0]
+        showJourney()
+        presenterState.value.openTodoById(todo.todoId)
+        waitForDueScreen()
+        waitForText(todo.text)
+        journey.network.setOnline(false)
+        compose.waitUntil(5_000) { !presenterState.value.ui.value.sync.online }
+
+        compose.onNodeWithTag("due-snooze").performClick()
+        waitForText("已移到稍後")
+        waitForText("已記在手機，連上網就送出")
+        compose.onNode(hasText("復原") and hasClickAction()).performClick()
+        waitForText(todo.text)
+        compose.waitUntil(5_000) { journey.vault.todo(todo.todoId)?.state == TodoState.TODO_STATE_ADDED }
+        assertTrue(journey.vault.mutations().isEmpty())
+        assertTrue(journey.api.sentMutations.isEmpty())
+
+        compose.waitUntil(5_000) { hasTag("due-remove") }
+        compose.onNodeWithTag("due-remove").performClick()
+        waitForText("這件已移除")
+        waitForText("已記在手機，連上網就送出")
+        compose.onNode(hasText("復原") and hasClickAction()).performClick()
+        waitForText(todo.text)
+        compose.waitUntil(5_000) { journey.vault.todo(todo.todoId)?.state == TodoState.TODO_STATE_ADDED }
+        assertTrue(journey.vault.mutations().isEmpty())
+        assertTrue(journey.api.sentMutations.isEmpty())
+
+        journey.network.setOnline(true)
+        compose.waitUntil(5_000) { presenterState.value.ui.value.sync.online }
+        compose.waitUntil(5_000) { hasTag("due-remove") }
+        compose.onNodeWithTag("due-remove").performClick()
+        waitForText("這件已移除")
+        journey.clock.now += 4_000
+        compose.mainClock.advanceTimeBy(4_200)
+        journey.flushMutations()
+        compose.waitUntil(5_000) {
+            journey.sentTodoActions().any { it.mutation.entityId == todo.todoId && it.kind == TodoActionKind.TODO_ACTION_KIND_REMOVE }
+        }
+        assertEquals(1, journey.sentTodoActions().count { it.kind == TodoActionKind.TODO_ACTION_KIND_REMOVE })
+    }
+
+    @Test
+    fun rejectedRemoveReturnsCardWithNotSentAndRetryDiscard() {
+        val seeded = journey.seedDueTodos()
+        val todo = seeded.todosList[0]
+        showJourney()
+        presenterState.value.openTodoById(todo.todoId)
+        waitForDueScreen()
+        waitForText(todo.text)
+        journey.api.conflictEveryThing = true
+        compose.onNodeWithTag("due-remove").performClick()
+        waitForText("這件已移除")
+        journey.clock.now += 4_000
+        compose.mainClock.advanceTimeBy(4_200)
+        journey.flushMutations()
+
+        waitForText("沒有送出")
+        waitForText("你移除了這件待辦，還沒送出。")
+        waitForText("再送一次")
+        waitForText("放棄修改")
+        waitForText(todo.text)
+        compose.onAllNodes(hasTextExact("這件已移除")).assertCountEquals(0)
+        assertBusyCardOnlyHasQueuedAction(todo.todoId)
+    }
+
+    @Test
+    fun rejectedSnoozeReturnsCardShowingSnoozeNotSent() {
+        val seeded = journey.seedDueTodos()
+        val todo = seeded.todosList[0]
+        showJourney()
+        presenterState.value.openTodoById(todo.todoId)
+        waitForDueScreen()
+        waitForText(todo.text)
+        journey.api.conflictEveryThing = true
+        compose.onNodeWithTag("due-snooze").performClick()
+        waitForText("已移到稍後")
+        journey.clock.now += 4_000
+        compose.mainClock.advanceTimeBy(4_200)
+        journey.flushMutations()
+
+        waitForText("沒有送出")
+        waitForText("你把這件待辦改成稍後，還沒送出。")
+        waitForText(todo.text)
+        compose.onAllNodes(hasTextExact("已移到稍後")).assertCountEquals(0)
+        assertBusyCardOnlyHasQueuedAction(todo.todoId)
+    }
+
+    @Test
+    fun otherRejectionOnRemoveUsesTheExistingWording() {
+        val seeded = journey.seedDueTodos()
+        val todo = seeded.todosList[0]
+        showJourney()
+        presenterState.value.openTodoById(todo.todoId)
+        waitForDueScreen()
+        waitForText(todo.text)
+        journey.api.todoReject = com.toptomcruise.missy.v2.data.net.ApiException("unexpected_4xx", 400, "其他拒絕")
+        compose.onNodeWithTag("due-remove").performClick()
+        waitForText("這件已移除")
+        journey.clock.now += 4_000
+        compose.mainClock.advanceTimeBy(4_200)
+        journey.flushMutations()
+
+        waitForText("沒有送出")
+        waitForText("你移除了這件待辦，還沒送出。")
+        waitForText("送出沒有成功，可以再送一次或放棄這次修改。")
+        waitForText(todo.text)
+        assertBusyCardOnlyHasQueuedAction(todo.todoId)
+    }
+
     /** 時鐘不能自動跑的時候，一幀一幀往前推，直到那個標籤真的畫出來。 */
     private fun waitForDueFrame(tag: String): Boolean {
         repeat(240) {
@@ -2251,6 +2486,54 @@ class T1JourneyTest {
         shots("06-offline")
 
         println("Due edit screenshots: ${out.absolutePath}")
+    }
+
+    /** 稍後／移除與復原的單件頁截圖：412dp、100% 與 130%。 */
+    @Test
+    fun captureDueSnoozeRemoveStates() {
+        val seeded = journey.seedDueTodos(count = 1)
+        val todo = seeded.todosList[0]
+        val waiter = journey.newPresenter()
+        presenterState = mutableStateOf(waiter)
+        val scale = mutableFloatStateOf(1f)
+        compose.setContent {
+            val density = LocalDensity.current
+            CompositionLocalProvider(LocalDensity provides Density(density.density, scale.floatValue)) {
+                MissyTheme {
+                    key(presenterGeneration.intValue) { T1App(presenterState.value) }
+                }
+            }
+        }
+        val out = File("build/reports/due-snooze-remove").apply { mkdirs() }
+        fun shots(name: String) {
+            listOf(1f, 1.3f).forEach { fontScale ->
+                scale.floatValue = fontScale
+                compose.waitForIdle()
+                capture(out, "$name-${(fontScale * 100).toInt()}")
+            }
+            scale.floatValue = 1f
+            compose.waitForIdle()
+        }
+
+        presenterState.value.openTodoById(todo.todoId)
+        waitForDueScreen()
+        waitForText(todo.text)
+        shots("00-open")
+
+        compose.onNodeWithTag("due-snooze").performClick()
+        waitForText("已移到稍後")
+        shots("01-after-snooze")
+
+        compose.onNode(hasText("復原") and hasClickAction()).performClick()
+        waitForText(todo.text)
+        compose.waitUntil(5_000) { hasTag("due-remove") }
+        shots("02-after-undo")
+
+        compose.onNodeWithTag("due-remove").performClick()
+        waitForText("這件已移除")
+        shots("03-after-remove")
+
+        println("Due snooze/remove screenshots: ${out.absolutePath}")
     }
 
     // ---------------------------------------------------------------- 旅程駕駛
