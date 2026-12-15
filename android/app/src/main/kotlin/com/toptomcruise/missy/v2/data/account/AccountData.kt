@@ -41,6 +41,7 @@ class AccountData internal constructor(
     val mutationSender: MutationSender,
     val processing: ProcessingCoordinator,
     val repository: MissyRepository,
+    val api: CloudApi,
     val reminders: DueReminderCoordinator,
     private val surfaces: DeviceSurfaces,
     private val scope: CoroutineScope,
@@ -133,7 +134,16 @@ class Accounts(
     /** 上一次 resync 看到的過期記號：同一個帳號重新登入時用它分辨「是登回來，不是重算」。 */
     private var expiredSeen = false
 
-    val auth = AuthRepository(authApi, env.session, googleToken, clientId)
+    val auth = AuthRepository(
+        api = authApi,
+        session = env.session,
+        googleToken = googleToken,
+        clientId = clientId,
+        logoutAllRemote = { workspaceId ->
+            val api = groups[workspaceId]?.api ?: error("目前沒有這個帳號")
+            api.logoutAll()
+        },
+    )
 
     init {
         auth.canSwitchTo = ::canSwitchTo
@@ -272,6 +282,7 @@ class Accounts(
             mutationSender = sender,
             processing = processing,
             repository = repository,
+            api = api,
             reminders = env.reminders(vault),
             surfaces = env.surfaces,
             scope = env.scope,

@@ -162,7 +162,7 @@ class T1AllActionsTest {
             real += name
         }
 
-        fun openSettings() = record("openSettings")
+        override fun openSettings() = record("openSettings")
         fun requestMicrophone() = record("requestMicrophone")
 
         override fun startRecording() = record("startRecording")

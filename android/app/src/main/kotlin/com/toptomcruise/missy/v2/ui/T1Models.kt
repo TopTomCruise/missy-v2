@@ -108,7 +108,7 @@ enum class T1StateId(val group: String, val label: String) {
     N12("N", "待辦・已移除"),
 }
 
-enum class T1Screen { Home, Recording, Processing, Draft, Pager, Transcript, Due }
+enum class T1Screen { Home, Recording, Processing, Draft, Pager, Transcript, Due, Settings }
 
 enum class DraftTab(val title: String) {
     Summary("摘要"),
@@ -506,6 +506,13 @@ data class LoginView(
     val canSignIn: Boolean = true,
 )
 
+/** 設定頁的登出所有裝置：確認面板、送出中與失敗可重試。 */
+data class SettingsView(
+    val logoutAllConfirmVisible: Boolean = false,
+    val loggingOutAll: Boolean = false,
+    val logoutAllError: String? = null,
+)
+
 data class SourceTargetView(val recordingId: String, val startMs: Long, val endMs: Long, val digest: String, val excerpt: String, val deviceId: String)
 
 /** Data layer capability result; screens only render what these say. */
@@ -519,6 +526,11 @@ interface T1Actions {
     fun startRecordingAnyway() = Unit
     fun signInWithGoogle() = Unit
     fun openStopConfirm() = Unit
+    fun openSettings() = Unit
+    fun closeSettings() = Unit
+    fun askLogoutAll() = Unit
+    fun cancelLogoutAll() = Unit
+    fun confirmLogoutAll() = Unit
     fun acceptConsent() = Unit
     fun stopRecording() = Unit
     fun extendRecording() = Unit
@@ -614,6 +626,7 @@ data class T1Ui(
     val consent: ConsentView = ConsentView(),
     val sync: SyncView = SyncView(),
     val login: LoginView = LoginView(),
+    val settings: SettingsView = SettingsView(),
     val sheet: SheetState? = null,
     val notice: NoticeView? = null,
     val playback: PlaybackView? = null,

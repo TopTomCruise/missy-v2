@@ -114,7 +114,7 @@ fun HomeScreen(
             TopBar(
                 title = "下一步",
                 recording = home.recording != null,
-                onSettings = onOpenSettings,
+                onSettings = actions::openSettings,
             )
             Column(
                 Modifier

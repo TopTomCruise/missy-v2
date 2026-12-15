@@ -30,6 +30,7 @@ import com.toptomcruise.missy.v2.data.state.TranscriptUi
 import com.toptomcruise.missy.v2.data.state.SyncUi
 import com.toptomcruise.missy.v2.data.auth.AuthRepository
 import com.toptomcruise.missy.v2.data.auth.AuthState
+import com.toptomcruise.missy.v2.data.auth.LogoutAllResult
 import com.toptomcruise.missy.v2.data.auth.SignInFailure
 import com.toptomcruise.missy.v2.data.draft.MutationRejection
 import com.toptomcruise.missy.v2.data.upload.ProcessingCoordinator
@@ -75,6 +76,8 @@ class T1Presenter(
     private var notificationAsked = false
     private var pendingStartAfterNotification = false
     private var micDenied = false
+    /** 剛按完登出所有裝置：回到登入畫面時多一句說明，開始登入或登入完成就收掉。 */
+    private var loggedOutAll = false
     private var home: HomeUi? = null
     private var processing: ProcessingUi? = null
     private var draft: DraftUi? = null
@@ -164,10 +167,15 @@ class T1Presenter(
         pendingStartAfterNotification = false
         consent = ConsentUi(0, 3, true)
         sync = SyncUi(true, 0)
+        if (next != null) loggedOutAll = false
+        val state = auth.state.value
         _ui.value = T1Ui(
             // 沒登入就沒有要讀的東西：直接顯示登入卡，不要卡在「正在讀取首頁」。
-            home = HomeView(signedIn = authState.signedIn, loaded = next == null),
-            login = LoginView(canSignIn = !authState.missingClientId),
+            home = HomeView(signedIn = state.signedIn, loaded = next == null),
+            login = LoginView(
+                canSignIn = !state.missingClientId,
+                message = if (next == null && loggedOutAll) "已登出所有裝置，這台也要重新登入" else null,
+            ),
         )
         val source = next ?: run {
             _boundWorkspace.value = null
@@ -390,6 +398,7 @@ class T1Presenter(
 
     override fun signInWithGoogle() {
         if (_ui.value.login.signingIn) return
+        loggedOutAll = false
         _ui.value = _ui.value.copy(login = _ui.value.login.copy(signingIn = true, message = null))
         requestGoogleSignIn()
     }
@@ -554,6 +563,60 @@ class T1Presenter(
     override fun openProcessing(recordingId: String) {
         processingId.value = recordingId
         _ui.value = _ui.value.copy(screen = T1Screen.Processing)
+    }
+
+    // ------------------------------------------------------------ 設定與登出所有裝置
+
+    override fun openSettings() {
+        _ui.value = _ui.value.copy(screen = T1Screen.Settings, settings = SettingsView())
+    }
+
+    override fun closeSettings() {
+        if (_ui.value.settings.loggingOutAll) return
+        _ui.value = _ui.value.copy(
+            screen = if (_ui.value.screen == T1Screen.Settings) T1Screen.Home else _ui.value.screen,
+            settings = SettingsView(),
+        )
+    }
+
+    override fun askLogoutAll() {
+        val settings = _ui.value.settings
+        if (settings.loggingOutAll) return
+        _ui.value = _ui.value.copy(
+            settings = settings.copy(logoutAllConfirmVisible = true, logoutAllError = null),
+        )
+    }
+
+    override fun cancelLogoutAll() {
+        val settings = _ui.value.settings
+        if (settings.loggingOutAll) return
+        _ui.value = _ui.value.copy(settings = SettingsView())
+    }
+
+    override fun confirmLogoutAll() {
+        val settings = _ui.value.settings
+        if (!settings.logoutAllConfirmVisible || settings.loggingOutAll) return
+        _ui.value = _ui.value.copy(settings = settings.copy(loggingOutAll = true, logoutAllError = null))
+        scope.launch {
+            when (auth.logoutAll()) {
+                LogoutAllResult.SignedOut -> {
+                    loggedOutAll = true
+                    _ui.value = _ui.value.copy(screen = T1Screen.Home, settings = SettingsView())
+                }
+                LogoutAllResult.Failed -> _ui.value = _ui.value.copy(
+                    settings = _ui.value.settings.copy(
+                        loggingOutAll = false,
+                        logoutAllError = "登出失敗，請檢查網路後再試一次。",
+                    ),
+                )
+                LogoutAllResult.RecordingActive -> _ui.value = _ui.value.copy(
+                    settings = _ui.value.settings.copy(
+                        loggingOutAll = false,
+                        logoutAllError = "先停止錄音，再登出所有裝置。",
+                    ),
+                )
+            }
+        }
     }
 
     // ------------------------------------------------------------ 導覽

@@ -22,6 +22,9 @@ data class AuthState(
     val expired: Boolean = false,
 )
 
+/** 登出所有裝置的結果：已清掉本機登入 / 失敗可重試 / 錄音中先擋下。 */
+enum class LogoutAllResult { SignedOut, Failed, RecordingActive }
+
 /** 登入失敗分成使用者看得懂的幾類；missingClientId 是設定問題，不呼叫 Google。 */
 enum class SignInFailure {
     Cancelled,
@@ -39,6 +42,7 @@ class AuthRepository internal constructor(
     private val session: SessionAccess,
     private val googleToken: suspend (Activity, String) -> String,
     private val clientId: String,
+    private val logoutAllRemote: suspend (String) -> Unit = { api.logoutAll() },
 ) {
     constructor(api: ApiClient, store: SessionStore, google: GoogleSignIn) : this(
         api = api,
@@ -158,6 +162,34 @@ class AuthRepository internal constructor(
         synchronized(session) { session.clear() }
         _state.value = current()
         return null
+    }
+
+    /**
+     * 登出所有裝置：呼叫雲端撤銷這個帳號先前發出的所有登入（含按的這台），成功才清掉手機上的登入。
+     * 只清登入，不動任何本機資料；錄音中沿用既有規則先擋下。
+     */
+    suspend fun logoutAll(): LogoutAllResult {
+        if (!canSwitchTo(null)) {
+            _state.value = current()
+            return LogoutAllResult.RecordingActive
+        }
+        val pair = synchronized(session) { session.session() } ?: return LogoutAllResult.SignedOut
+        try {
+            logoutAllRemote(pair.workspaceId)
+        } catch (failure: ApiException) {
+            // 401：這個登入已經被撤銷（例如上一次送達但回應遺失後重送），也一樣算登出。
+            // 網路失敗、5xx 與其他錯誤都不算登出：本機登入原封不動，讓畫面重試。
+            if (!failure.isUnauthorized) return LogoutAllResult.Failed
+        } catch (cancel: CancellationException) {
+            throw cancel
+        } catch (_: Exception) {
+            return LogoutAllResult.Failed
+        }
+        synchronized(session) {
+            if (session.session()?.token == pair.token) session.clear()
+        }
+        _state.value = current()
+        return LogoutAllResult.SignedOut
     }
 
     private fun current(): AuthState = synchronized(session) {
