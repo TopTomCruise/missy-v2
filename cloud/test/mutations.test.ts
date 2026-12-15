@@ -10,6 +10,7 @@ import {
   BRAND_OTHER,
   BRAND_QINGHE,
   call,
+  createDeal,
   createDraft,
   letterOfChannel,
   makeApp,
@@ -63,6 +64,73 @@ describe("變更：版本鎖與冪等", () => {
     const after = await getDraft(app, token, draft.draftId);
     expect(letterOfChannel(after, "EMAIL").revision).toBe("2");
     expect(letterOfChannel(after, "EMAIL").subject).toBe("今日門市導入訪談重點（我改的）");
+  });
+
+  it("同一個 client_mutation_id 換端點重用要回 409，不會拿別人的回執冒充這次的結果", async () => {
+    const workspace = uniqueWorkspace();
+    const token = await tokenFor(workspace);
+    const app = makeApp();
+    const draft = await createDraft(app, token, RECORDING);
+    const letter = letterOfChannel(draft, "EMAIL");
+
+    const edited = await call<ReceiptJson>(app, "POST", `/v1/letters/${letter.letterId}/edits`, {
+      token,
+      json: {
+        mutation: mutation(letter.letterId, workspace, "cm_cross_endpoint", letter.revision),
+        field: "LETTER_FIELD_SUBJECT",
+        text: "新主旨",
+      },
+    });
+    expect(edited.body.status).toBe("RECEIPT_STATUS_APPLIED");
+
+    const deal = await createDeal(app, token, workspace, "cm_cross_endpoint_deal", "五店擴點");
+    const crossed = await call<{ error: { code: string } }>(app, "POST", `/v1/drafts/${draft.draftId}/assignments`, {
+      token,
+      json: {
+        mutation: mutation(draft.draftId, workspace, "cm_cross_endpoint", draft.revision),
+        target: "DRAFT_ASSIGNMENT_TARGET_EXISTING_DEAL",
+        deal_id: deal.dealId,
+      },
+    });
+
+    // 回 200 加一張信稿回執就等於「假裝歸案成功」；這裡必須是明確的 409。
+    expect(crossed.status).toBe(409);
+    expect(crossed.body.error.code).toBe("conflict");
+
+    const after = await getDraft(app, token, draft.draftId);
+    expect(after.dealId ?? "").toBe("");
+    expect(after.revision).toBe(draft.revision);
+  });
+
+  it("同一個 client_mutation_id 換一份草稿重用要回 409，第二份草稿不會被靜默跳過", async () => {
+    const workspace = uniqueWorkspace();
+    const token = await tokenFor(workspace);
+    const app = makeApp();
+    const deal = await createDeal(app, token, workspace, "cm_cross_entity_deal", "五店擴點");
+    const first = await createDraft(app, token, RECORDING);
+    const second = await createDraft(app, token, RECORDING_NEXT);
+
+    const assign = (draft: DraftJson) => ({
+      mutation: mutation(draft.draftId, workspace, "cm_cross_entity", draft.revision),
+      target: "DRAFT_ASSIGNMENT_TARGET_EXISTING_DEAL",
+      deal_id: deal.dealId,
+    });
+    const applied = await call<{ receipt: ReceiptJson }>(app, "POST", `/v1/drafts/${first.draftId}/assignments`, {
+      token,
+      json: assign(first),
+    });
+    expect(applied.body.receipt.status).toBe("RECEIPT_STATUS_APPLIED");
+
+    const wrongEntity = await call<{ error: { code: string } }>(app, "POST", `/v1/drafts/${second.draftId}/assignments`, {
+      token,
+      json: assign(second),
+    });
+    expect(wrongEntity.status).toBe(409);
+    expect(wrongEntity.body.error.code).toBe("conflict");
+
+    const untouched = await getDraft(app, token, second.draftId);
+    expect(untouched.dealId ?? "").toBe("");
+    expect(untouched.revision).toBe(second.revision);
   });
 
   it("拿舊版本改字會被擋成 CONFLICT，不會覆蓋較新的內容", async () => {

@@ -35,10 +35,20 @@ import {
   SourceAvailabilitySchema,
 } from "../gen/ts/missy/v2/local_source_pb.js";
 import { DraftSchema } from "../gen/ts/missy/v2/draft_pb.js";
-import { DraftAssignmentStatus } from "../gen/ts/missy/v2/deal_pb.js";
+import { DraftAssignmentStatus, DraftAssignmentTarget } from "../gen/ts/missy/v2/deal_pb.js";
 import { CreateDraftRequestSchema } from "../gen/ts/missy/v2/draft_request_pb.js";
 import { RememberedTermsSchema } from "../gen/ts/missy/v2/terminology_pb.js";
 import { SegmentUploadResponseSchema, TranscriptSegmentSchema } from "../gen/ts/missy/v2/transcription_pb.js";
+
+/**
+ * proto JSON 的列舉是全名（DRAFT_ASSIGNMENT_TARGET_EXISTING_DEAL），
+ * 產生的 TypeScript 列舉是短名（EXISTING_DEAL）；去掉前綴再查，認不得就讓測試紅。
+ */
+function fromEnum(enumType: Record<string, string | number>, name: unknown, prefix: string): number | undefined {
+  if (typeof name !== "string" || !name.startsWith(prefix)) return undefined;
+  const value = enumType[name.slice(prefix.length)];
+  return typeof value === "number" ? value : undefined;
+}
 
 const VECTOR_DIR = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "vectors");
 const files = readdirSync(VECTOR_DIR).filter((file) => file.endsWith(".json")).sort();
@@ -379,4 +389,26 @@ test("案子是新增可選欄位：升級後舊草稿歸到預設案並標已�
   const json = toJson(DraftSchema, draft) as unknown as Record<string, unknown>;
   assert.equal(json["dealId"], expectation["deal_id"]);
   assert.equal(json["assignmentStatus"], expectation["assignment_status"]);
+});
+
+test("案子歸案與復原是同一組指令：改選、反向改選、落後版本拿 CONFLICT", () => {
+  const vector = read("deal-assignment-undo.json");
+  const expectation = vector.expect as Record<string, unknown>;
+
+  // 列舉的數字是線路契約的一部分：兩端不能各自編號。
+  assert.equal(fromEnum(DraftAssignmentTarget, vector.assign.target, "DRAFT_ASSIGNMENT_TARGET_"), DraftAssignmentTarget.EXISTING_DEAL);
+  assert.equal(fromEnum(DraftAssignmentTarget, vector.undo.target, "DRAFT_ASSIGNMENT_TARGET_"), DraftAssignmentTarget.EXISTING_DEAL);
+  assert.equal(fromEnum(DraftAssignmentTarget, vector.stale.target, "DRAFT_ASSIGNMENT_TARGET_"), DraftAssignmentTarget.NEW_DEAL);
+  assert.equal(
+    fromEnum(DraftAssignmentStatus, expectation["draft_assignment_status_after_assign"], "DRAFT_ASSIGNMENT_STATUS_"),
+    DraftAssignmentStatus.CONFIRMED,
+  );
+  assert.equal(expectation["items_move_together"], true);
+  assert.equal(vector.undo_window_ms, 4000);
+
+  // 反向改選的 base_revision 就是改選回執給的版本：手機拿著回執就能送復原。
+  const assign = vector.assign as { mutation: { base_revision: string } };
+  const undo = vector.undo as { mutation: { base_revision: string } };
+  assert.equal(String(Number(assign.mutation.base_revision) + 1), expectation["assign_revision"]);
+  assert.equal(undo.mutation.base_revision, expectation["assign_revision"]);
 });
