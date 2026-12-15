@@ -88,7 +88,9 @@ jobs:
     needs: areas
     if: needs.areas.outputs.contract == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 8
+    # Kotlin 產生器是 buf.build 的遠端外掛（見 contract/buf.gen.kotlin.yaml），
+    # 冷啟動要多抓一次外掛，多留幾分鐘。
+    timeout-minutes: 12
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -109,11 +111,18 @@ jobs:
           npm run breaking
       - run: npm test
         working-directory: contract
-      - name: generated TypeScript is current
+      # 兩個產生器都要跑：只跑 TS 的話，proto 改了而手機吃的 Kotlin 沒重產也不會紅（票 #80）。
+      # `git diff` 只看得到已追蹤的檔案，所以先 staging 再比，新增的生成碼（例如新訊息）也算落後。
+      - name: generated code is current (TypeScript + Kotlin)
         working-directory: contract
         run: |
           npm run generate
-          git diff --exit-code -- gen
+          npm run generate:kotlin
+          git add -A -- gen
+          if ! git diff --cached --name-status --exit-code; then
+            echo '::error::contract/gen 與 proto 不一致：contract/ 內跑 npm run generate && npm run generate:kotlin 後提交生成碼（票 #80）' >&2
+            exit 1
+          fi
 
   cloud:
     needs: areas

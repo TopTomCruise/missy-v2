@@ -693,6 +693,129 @@ public object DraftKt {
     public fun com.google.protobuf.kotlin.DslList<com.toptomcruise.missy.v2.BrandFact, BrandFactsProxy>.clear() {
       _builder.clearBrandFacts()
     }
+
+    /**
+     * ```
+     * 這一場屬於哪個案子。未歸案時留空（第一次見的品牌，不硬猜）。
+     * ```
+     *
+     * `string deal_id = 16 [json_name = "dealId"];`
+     */
+    public var dealId: kotlin.String
+      @kotlin.jvm.JvmName("getDealId")
+        get() = _builder.dealId
+      @kotlin.jvm.JvmName("setDealId")
+        set(value) {
+        _builder.dealId = value
+      }
+    /**
+     * ```
+     * 這一場屬於哪個案子。未歸案時留空（第一次見的品牌，不硬猜）。
+     * ```
+     *
+     * `string deal_id = 16 [json_name = "dealId"];`
+     */
+    public fun clearDealId() {
+      _builder.clearDealId()
+    }
+
+    /**
+     * `.missy.v2.DraftAssignmentStatus assignment_status = 17 [json_name = "assignmentStatus"];`
+     */
+    public var assignmentStatus: com.toptomcruise.missy.v2.DraftAssignmentStatus
+      @kotlin.jvm.JvmName("getAssignmentStatus")
+        get() = _builder.assignmentStatus
+      @kotlin.jvm.JvmName("setAssignmentStatus")
+        set(value) {
+        _builder.assignmentStatus = value
+      }
+    public var assignmentStatusValue: kotlin.Int
+      @kotlin.jvm.JvmName("getAssignmentStatusValue")
+        get() = _builder.assignmentStatusValue
+      @kotlin.jvm.JvmName("setAssignmentStatusValue")
+        set(value) {
+        _builder.assignmentStatusValue = value
+      }
+    /**
+     * `.missy.v2.DraftAssignmentStatus assignment_status = 17 [json_name = "assignmentStatus"];`
+     */
+    public fun clearAssignmentStatus() {
+      _builder.clearAssignmentStatus()
+    }
+
+    /**
+     * `.missy.v2.DraftAssignmentSource assignment_source = 18 [json_name = "assignmentSource"];`
+     */
+    public var assignmentSource: com.toptomcruise.missy.v2.DraftAssignmentSource
+      @kotlin.jvm.JvmName("getAssignmentSource")
+        get() = _builder.assignmentSource
+      @kotlin.jvm.JvmName("setAssignmentSource")
+        set(value) {
+        _builder.assignmentSource = value
+      }
+    public var assignmentSourceValue: kotlin.Int
+      @kotlin.jvm.JvmName("getAssignmentSourceValue")
+        get() = _builder.assignmentSourceValue
+      @kotlin.jvm.JvmName("setAssignmentSourceValue")
+        set(value) {
+        _builder.assignmentSourceValue = value
+      }
+    /**
+     * `.missy.v2.DraftAssignmentSource assignment_source = 18 [json_name = "assignmentSource"];`
+     */
+    public fun clearAssignmentSource() {
+      _builder.clearAssignmentSource()
+    }
+
+    /**
+     * ```
+     * 模型建議的新案短名稱（猜不出來時才有）；業務開新案可直接用或自己改。
+     * ```
+     *
+     * `string suggested_deal_short_name = 19 [json_name = "suggestedDealShortName"];`
+     */
+    public var suggestedDealShortName: kotlin.String
+      @kotlin.jvm.JvmName("getSuggestedDealShortName")
+        get() = _builder.suggestedDealShortName
+      @kotlin.jvm.JvmName("setSuggestedDealShortName")
+        set(value) {
+        _builder.suggestedDealShortName = value
+      }
+    /**
+     * ```
+     * 模型建議的新案短名稱（猜不出來時才有）；業務開新案可直接用或自己改。
+     * ```
+     *
+     * `string suggested_deal_short_name = 19 [json_name = "suggestedDealShortName"];`
+     */
+    public fun clearSuggestedDealShortName() {
+      _builder.clearSuggestedDealShortName()
+    }
+
+    /**
+     * ```
+     * 歸到的那一案的短名稱，讓手機不必再查一次就能寫「已歸到 〇〇」；未歸案留空。
+     * ```
+     *
+     * `string deal_short_name = 20 [json_name = "dealShortName"];`
+     */
+    public var dealShortName: kotlin.String
+      @kotlin.jvm.JvmName("getDealShortName")
+        get() = _builder.dealShortName
+      @kotlin.jvm.JvmName("setDealShortName")
+        set(value) {
+        _builder.dealShortName = value
+      }
+    /**
+     * ```
+     * 歸到的那一案的短名稱，讓手機不必再查一次就能寫「已歸到 〇〇」；未歸案留空。
+     * ```
+     *
+     * `string deal_short_name = 20 [json_name = "dealShortName"];`
+     */
+    public fun clearDealShortName() {
+      _builder.clearDealShortName()
+    }
   }
 }
 @kotlin.jvm.JvmSynthetic

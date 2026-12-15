@@ -393,6 +393,31 @@ public object TodoCardKt {
     public fun clearReminderTitle() {
       _builder.clearReminderTitle()
     }
+
+    /**
+     * ```
+     * 這張待辦屬於哪個案子；改選時跟著草稿一起搬。未歸案的草稿留空。
+     * ```
+     *
+     * `string deal_id = 13 [json_name = "dealId"];`
+     */
+    public var dealId: kotlin.String
+      @kotlin.jvm.JvmName("getDealId")
+        get() = _builder.dealId
+      @kotlin.jvm.JvmName("setDealId")
+        set(value) {
+        _builder.dealId = value
+      }
+    /**
+     * ```
+     * 這張待辦屬於哪個案子；改選時跟著草稿一起搬。未歸案的草稿留空。
+     * ```
+     *
+     * `string deal_id = 13 [json_name = "dealId"];`
+     */
+    public fun clearDealId() {
+      _builder.clearDealId()
+    }
   }
 }
 @kotlin.jvm.JvmSynthetic

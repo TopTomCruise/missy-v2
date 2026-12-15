@@ -84,4 +84,24 @@ public interface BrandFactOrBuilder extends
    * <code>.google.protobuf.Timestamp created_at = 6 [json_name = "createdAt"];</code>
    */
   com.google.protobuf.TimestampOrBuilder getCreatedAtOrBuilder();
+
+  /**
+   * <pre>
+   * 這筆事實屬於哪個案子；改選時跟著草稿一起搬。未歸案的草稿留空。
+   * </pre>
+   *
+   * <code>string deal_id = 7 [json_name = "dealId"];</code>
+   * @return The dealId.
+   */
+  java.lang.String getDealId();
+  /**
+   * <pre>
+   * 這筆事實屬於哪個案子；改選時跟著草稿一起搬。未歸案的草稿留空。
+   * </pre>
+   *
+   * <code>string deal_id = 7 [json_name = "dealId"];</code>
+   * @return The bytes for dealId.
+   */
+  com.google.protobuf.ByteString
+      getDealIdBytes();
 }

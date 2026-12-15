@@ -76,25 +76,26 @@ public final class PendingProto {
       "space_id\030\001 \001(\tR\013workspaceId\022\031\n\010brand_id\030" +
       "\002 \001(\tR\007brandId\022!\n\014question_key\030\003 \001(\tR\013qu" +
       "estionKey\0229\n\ncreated_at\030\004 \001(\0132\032.google.p" +
-      "rotobuf.TimestampR\tcreatedAt\"\333\001\n\tBrandFa" +
+      "rotobuf.TimestampR\tcreatedAt\"\364\001\n\tBrandFa" +
       "ct\022!\n\014workspace_id\030\001 \001(\tR\013workspaceId\022\"\n" +
       "\rbrand_fact_id\030\002 \001(\tR\013brandFactId\022\031\n\010bra" +
       "nd_id\030\003 \001(\tR\007brandId\022\022\n\004text\030\004 \001(\tR\004text" +
       "\022\035\n\npending_id\030\005 \001(\tR\tpendingId\0229\n\ncreat" +
       "ed_at\030\006 \001(\0132\032.google.protobuf.TimestampR" +
-      "\tcreatedAt*\253\001\n\rPendingStatus\022\036\n\032PENDING_" +
-      "STATUS_UNSPECIFIED\020\000\022\027\n\023PENDING_STATUS_O" +
-      "PEN\020\001\022\033\n\027PENDING_STATUS_ANSWERED\020\002\022 \n\034PE" +
-      "NDING_STATUS_NOT_DISCUSSED\020\003\022\"\n\036PENDING_" +
-      "STATUS_NEVER_ASK_AGAIN\020\004*\307\001\n\021PendingAnsw" +
-      "erKind\022#\n\037PENDING_ANSWER_KIND_UNSPECIFIE" +
-      "D\020\000\022\037\n\033PENDING_ANSWER_KIND_CONFIRM\020\001\022\034\n\030" +
-      "PENDING_ANSWER_KIND_TEXT\020\002\022%\n!PENDING_AN" +
-      "SWER_KIND_NOT_DISCUSSED\020\003\022\'\n#PENDING_ANS" +
-      "WER_KIND_NEVER_ASK_AGAIN\020\004Bj\n\031com.toptom" +
-      "cruise.missy.v2B\014PendingProtoP\001\242\002\003MXX\252\002\010" +
-      "Missy.V2\312\002\010Missy\\V2\342\002\024Missy\\V2\\GPBMetada" +
-      "ta\352\002\tMissy::V2b\006proto3"
+      "\tcreatedAt\022\027\n\007deal_id\030\007 \001(\tR\006dealId*\253\001\n\r" +
+      "PendingStatus\022\036\n\032PENDING_STATUS_UNSPECIF" +
+      "IED\020\000\022\027\n\023PENDING_STATUS_OPEN\020\001\022\033\n\027PENDIN" +
+      "G_STATUS_ANSWERED\020\002\022 \n\034PENDING_STATUS_NO" +
+      "T_DISCUSSED\020\003\022\"\n\036PENDING_STATUS_NEVER_AS" +
+      "K_AGAIN\020\004*\307\001\n\021PendingAnswerKind\022#\n\037PENDI" +
+      "NG_ANSWER_KIND_UNSPECIFIED\020\000\022\037\n\033PENDING_" +
+      "ANSWER_KIND_CONFIRM\020\001\022\034\n\030PENDING_ANSWER_" +
+      "KIND_TEXT\020\002\022%\n!PENDING_ANSWER_KIND_NOT_D" +
+      "ISCUSSED\020\003\022\'\n#PENDING_ANSWER_KIND_NEVER_" +
+      "ASK_AGAIN\020\004Bj\n\031com.toptomcruise.missy.v2" +
+      "B\014PendingProtoP\001\242\002\003MXX\252\002\010Missy.V2\312\002\010Miss" +
+      "y\\V2\342\002\024Missy\\V2\\GPBMetadata\352\002\tMissy::V2b" +
+      "\006proto3"
     };
     descriptor = com.google.protobuf.Descriptors.FileDescriptor
       .internalBuildGeneratedFileFrom(descriptorData,
@@ -126,7 +127,7 @@ public final class PendingProto {
     internal_static_missy_v2_BrandFact_fieldAccessorTable = new
       com.google.protobuf.GeneratedMessage.FieldAccessorTable(
         internal_static_missy_v2_BrandFact_descriptor,
-        new java.lang.String[] { "WorkspaceId", "BrandFactId", "BrandId", "Text", "PendingId", "CreatedAt", });
+        new java.lang.String[] { "WorkspaceId", "BrandFactId", "BrandId", "Text", "PendingId", "CreatedAt", "DealId", });
     descriptor.resolveAllFeaturesImmutable();
     com.google.protobuf.TimestampProto.getDescriptor();
     com.toptomcruise.missy.v2.LocalSourceProto.getDescriptor();
