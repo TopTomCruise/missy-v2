@@ -44,7 +44,7 @@ class AccountPresenterScopeTest : AccountSwitchTestBase() {
             context = context,
             session = session,
             authApi = login,
-            apiFor = { workspace, tokens ->
+            apiFor = { workspace, tokens, _ ->
                 val base = ReferenceCloud()
                 object : CloudApi by base {
                     override suspend fun rewrite(

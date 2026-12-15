@@ -1003,6 +1003,7 @@ class T1Presenter(
             loaded = true,
             online = ui.online,
             signedIn = ui.signedIn,
+            expired = ui.expired,
             recording = ui.liveRecording?.let { toRecording(it) },
             interrupted = ui.interrupted?.let {
                 InterruptedView(

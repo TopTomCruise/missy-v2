@@ -128,6 +128,8 @@ class T1JourneyTest {
         RecordingRuntime.reset()
         RecorderState.capturing = false
         journey = Journey()
+        // 同一個帳號登回來：Google 那條路由換回同一個 workspace 與同一組登入。
+        journey.api.googleSessionResult = com.toptomcruise.missy.v2.data.net.GoogleSession("test-token", "ws_dev_e2e")
     }
 
     @After
@@ -163,6 +165,96 @@ class T1JourneyTest {
         waitForText("看全文")
         compose.onNode(hasText("看全文") and hasClickAction()).performScrollTo().performClick()
         waitForText("客戶痛點明確")
+    }
+
+    /**
+     * 從頭到尾：登入 → 錄音並停止 → 改一張待辦 → 雲端開始回 401 → 首頁看得到「用 Google 登入」
+     * 而且還能錄 → 同一個帳號登入 → 錄音段與修改都送到假雲端，各只生效一次。
+     */
+    @Test
+    fun expiredHomeShowsGoogleLoginAndSameAccountSignInSendsEverythingOnce() {
+        journey.seedReadyDraft()
+        val draft = journey.draft
+        journey.addPendingSegment()
+        showJourney()
+        waitForText("會後草稿好了")
+
+        // 改一張待辦：4 秒復原窗內還不會送。
+        val todoId = draft.todosList.first().todoId
+        val mutationId = requireNotNull(
+            journey.repository.todoAction(todoId, TodoActionKind.TODO_ACTION_KIND_COMPLETE),
+        ) { "待辦沒有進佇列" }
+        journey.clock.now += 4_000
+        compose.mainClock.advanceTimeBy(4_200)
+        compose.waitForIdle()
+
+        // 雲端開始回 401：修改與錄音段都留在手機上，雲端什麼都沒套用。
+        journey.expireSession()
+        journey.flushMutationsIgnoringFailure()
+        journey.processRecording()
+        assertEquals("修改還在佇列", MutationStatus.PENDING, journey.vault.mutation(mutationId)?.status)
+        assertEquals(
+            "段還在手機上等補傳",
+            ProcessingCoordinator.PHASE_LOCAL,
+            journey.vault.segment(draft.recordingId, 1)?.state,
+        )
+        assertEquals("雲端還沒套用", 0, journey.api.appliedIds.count { it == mutationId })
+
+        // 首頁：最上面一句說清楚，錄音卡上有「用 Google 登入」，而且照樣可以錄。
+        waitForText("登入過期了，重新登入就會接著送")
+        compose.onNode(hasText("用 Google 登入") and hasClickAction()).performScrollTo().assertExists()
+        compose.onNode(hasText("開始錄音") and hasClickAction()).performScrollTo().assertExists()
+        // 過期不是登出：草稿照樣看得到、打得開，改的東西留在手機等著送。
+        compose.onNode(hasText("會後草稿好了") and hasClickAction()).performScrollTo().assertExists()
+        presenterState.value.openDraftById(draft.draftId, DraftTab.Summary)
+        waitForText("這場會議的草稿")
+        presenterState.value.backHome()
+        waitForText("登入過期了，重新登入就會接著送")
+
+        // 同一個帳號登回來：說明與登入按鈕一起收起來。
+        journey.signInSameAccount()
+        val cleared = runCatching {
+            waitForPresenter { !it.home.expired }
+        }.isSuccess
+        assertTrue(
+            "登回來還是過期：auth=${journey.auth.state.value} home=${presenterState.value.ui.value.home.expired}",
+            cleared,
+        )
+        compose.onAllNodes(hasText("用 Google 登入") and hasClickAction()).assertCountEquals(0)
+        compose.onAllNodes(hasText("登入過期了，重新登入就會接著送")).assertCountEquals(0)
+
+        // 沒傳完的段與沒送出的修改都自己接著送，各只生效一次。
+        journey.resumeAfterSignIn()
+        assertEquals(
+            1,
+            journey.api.uploads.count { it.recordingId == draft.recordingId && it.index == 1 },
+        )
+        assertEquals(1, journey.api.appliedIds.count { it == mutationId })
+        assertNull("收尾後佇列不該還留著", journey.vault.mutation(mutationId))
+
+        // 再叫一次也不會多送一次。
+        journey.flushMutations()
+        journey.processRecording()
+        assertEquals(1, journey.api.uploads.count { it.recordingId == draft.recordingId && it.index == 1 })
+        assertEquals(1, journey.api.appliedIds.count { it == mutationId })
+    }
+
+    /** 錄音中過期：錄音不會被打斷，首頁照實說，登回來再補傳。 */
+    @Test
+    fun expiredDuringRecordingKeepsRecording() {
+        val presenter = journey.startRecordingOnScreen()
+        showJourney(presenter)
+        // 錄音中也可以回首頁看：入口與狀態都在首頁那一張卡上。
+        presenterState.value.backHome()
+        waitForText("錄音中")
+
+        journey.expireSession()
+
+        waitForText("登入過期了，重新登入就會接著送")
+        assertTrue("錄音沒有被打斷", RecorderState.capturing)
+        waitForText("錄音中")
+        compose.onNode(hasText("回到錄音") and hasClickAction()).performScrollTo().assertExists()
+        compose.onNode(hasText("用 Google 登入") and hasClickAction()).performScrollTo().assertExists()
     }
 
     @Test
@@ -1972,6 +2064,16 @@ class T1JourneyTest {
             node.config.getOrNull(SemanticsActions.CustomActions)?.any { it.label == label } == true
         }
 
+    /** 等 presenter 的畫面狀態跟上（背景快照是另一條協程，不能只看 compose idle）。 */
+    private fun waitForPresenter(condition: (T1Ui) -> Boolean) {
+        repeat(500) {
+            compose.waitForIdle()
+            if (condition(presenterState.value.ui.value)) return
+            Thread.sleep(10)
+        }
+        error("畫面狀態沒有跟上：${presenterState.value.ui.value.home}")
+    }
+
     private fun waitForText(text: String) {
         compose.waitUntilAtLeastOneExists(hasText(text), 10_000)
     }
@@ -2001,15 +2103,26 @@ class T1JourneyTest {
     private class FakeSession(
         var saved: SessionPair? = SessionPair(token = "test-token", workspaceId = "ws_dev_e2e"),
     ) : SessionAccess {
+        /** 過期記號跟真的 SessionStore 一樣：配著登入存，換了登入就清掉。 */
+        private var markedExpired = false
+
         override fun session(): SessionPair? = saved
         override fun deviceId(): String = "device_e2e"
         override fun save(session: SessionPair) {
             saved = session
+            markedExpired = false
         }
 
         override fun clear() {
             saved = null
+            markedExpired = false
         }
+
+        override fun markExpired() {
+            markedExpired = true
+        }
+
+        override fun expired(): Boolean = markedExpired
     }
 
     private class FakeNetwork : NetworkMonitor {
@@ -2029,9 +2142,10 @@ class T1JourneyTest {
         val dir: File = TestDatabaseDirs.newDir("journey-")
         val repositoryScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
         private var presenterScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+        val session = FakeSession()
         val auth = AuthRepository(
             api = api,
-            session = FakeSession(),
+            session = session,
             googleToken = { _, _ -> "id-token" },
             clientId = "client-id",
         )
@@ -2150,6 +2264,8 @@ class T1JourneyTest {
             vault.saveDraft(draft)
             vault.putProcessing(draft.recordingId, ProcessingCoordinator.PHASE_READY, draft.draftId)
             api.draft = draft
+            // 之後補傳的段也要有逐字稿回應（真的雲端會回）。
+            api.uploadResponse = uploadResponse(draft)
         }
 
         /** 1 封 email（可關）、1 則 LINE、2 張待辦、3 題待查：首頁、逐項處理與收據共用件數。 */
@@ -2399,6 +2515,60 @@ class T1JourneyTest {
 
         fun flushMutations() {
             runBlocking { sender.flush() }
+        }
+
+        /** 401 會照 MutationSender 的規則丟出來；測試要的是「佇列原封不動」。 */
+        fun flushMutationsIgnoringFailure() {
+            runCatching { runBlocking { sender.flush() } }
+        }
+
+        /**
+         * 雲端開始回 401。真的路徑是 ApiClient 收到 401 後回報給登入那一份（HTTP 那一半由
+         * SessionExpiryTest 守）；這裡直接呼叫同一個入口，其餘全是產品程式。
+         */
+        fun expireSession() {
+            api.expiredSession = true
+            auth.observed(requireNotNull(session.saved).token, 401, null)
+        }
+
+        /** 第二段還沒傳：真的有音檔、真的停在 LOCAL，等登入後補傳。 */
+        fun addPendingSegment() {
+            vault.saveSegment(
+                Recording_segment(
+                    recording_id = draft.recordingId,
+                    idx = 1,
+                    start_ms = 600_000,
+                    end_ms = 1_200_000,
+                    file_path = audio.absolutePath,
+                    local_digest = "digest_pending_segment",
+                    state = ProcessingCoordinator.PHASE_LOCAL,
+                    attempts = 0,
+                    failure = null,
+                    transcribed_at = null,
+                    audio_removed = 0,
+                ),
+            )
+            vault.putProcessing(draft.recordingId, ProcessingCoordinator.PHASE_UPLOADING, "")
+        }
+
+        /** 背景處理工作本體跑一輪；401 會丟出來，測試自己吞掉。 */
+        fun processRecording() {
+            runCatching { runBlocking { coordinator.process(draft.recordingId) } }
+        }
+
+        /** 同一個帳號登回來（真的走 AuthRepository → session）；雲端從此認這個登入。 */
+        fun signInSameAccount() {
+            api.expiredSession = false
+            runBlocking { auth.signInWithGoogle { "sign:ws_dev_e2e" } }
+        }
+
+        /**
+         * 登回來之後產品會做的事：修改排回送出佇列、沒傳完的場次排回處理。
+         * 正式路徑是 Accounts.resync 叫醒這一組（SessionExpiryAccountsTest 守那一段）。
+         */
+        fun resumeAfterSignIn() {
+            runBlocking { sender.flush() }
+            runBlocking { coordinator.process(draft.recordingId) }
         }
 
         fun saveDraft(custom: Draft) {

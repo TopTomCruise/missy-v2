@@ -44,12 +44,21 @@ class SessionStore internal constructor(
 
     override fun save(session: SessionPair) {
         // 先落盤再換組：半途被殺掉，重開也只會是完整的一個帳號。
+        // 換了登入（延長、換帳號）就不再有過期的問題：舊的記號一起清掉。
         prefs.edit()
             .putString(KEY_SESSION, encode(session))
+            .remove(KEY_EXPIRED)
             .remove(LEGACY_TOKEN)
             .remove(LEGACY_WORKSPACE)
             .commit()
     }
+
+    /** 過期只是記號：登入、資料、錄音與背景工作全部留在手機上。 */
+    override fun markExpired() {
+        prefs.edit().putBoolean(KEY_EXPIRED, true).commit()
+    }
+
+    override fun expired(): Boolean = prefs.getBoolean(KEY_EXPIRED, false)
 
     override fun clear() {
         val device = deviceId()
@@ -72,6 +81,8 @@ class SessionStore internal constructor(
         const val FILE_NAME = "missy_session"
         const val KEY_SESSION = "session_pair"
         const val KEY_DEVICE = "device_id"
+        /** 只是一個「這個登入過期了」的記號，配著上面那一對存；不存任何新東西。 */
+        const val KEY_EXPIRED = "session_expired"
         const val LEGACY_TOKEN = "session_token"
         const val LEGACY_WORKSPACE = "workspace_id"
         /** workspace 只用 `ws_` 開頭的安全字元；token 是英數與符號，不會有換行。 */

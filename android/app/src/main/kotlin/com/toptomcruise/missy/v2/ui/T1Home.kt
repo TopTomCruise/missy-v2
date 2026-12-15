@@ -279,6 +279,8 @@ fun HomeScreen(
 private fun homeLine(home: HomeView): String = when {
     !home.loaded -> "正在讀取首頁…"
     !home.signedIn -> "先登入才能開始錄音"
+    // 過期不是登出：資料照讀照改，只是送不出去；一句話說清楚重新登入就會接著送。
+    home.expired -> "登入過期了，重新登入就會接著送"
     home.microphoneDenied -> "要先開麥克風才能錄"
     home.recording != null -> "正在錄音"
     home.interrupted != null -> "上一場錄音中斷了"
@@ -313,9 +315,9 @@ private fun RecordingSlot(
         HomeRecordingSlot.Loading -> LoadingHomeCard()
         HomeRecordingSlot.SignedOut ->
             if (home.meetingTitle != null) NextMeetingCard(ui, home, actions, onRequestMicrophone) else LoginCard(ui, actions)
-        HomeRecordingSlot.MicrophoneDenied -> MicFixCard(home, actions, onOpenSettings)
-        HomeRecordingSlot.Recording -> RecordingHomeCard(home, actions)
-        HomeRecordingSlot.Interrupted -> InterruptedCard(home.interrupted!!, actions)
+        HomeRecordingSlot.MicrophoneDenied -> MicFixCard(ui, actions, onOpenSettings)
+        HomeRecordingSlot.Recording -> RecordingHomeCard(ui, home, actions)
+        HomeRecordingSlot.Interrupted -> InterruptedCard(ui, actions)
         HomeRecordingSlot.Start -> NextMeetingCard(ui, home, actions, onRequestMicrophone)
     }
 }
@@ -669,6 +671,8 @@ private fun NextMeetingCard(ui: T1Ui, home: HomeView, actions: T1Actions, onRequ
                 )
             }
         }
+        // 過期時登入入口就在錄音卡上：錄音照樣可以開始，登回來就接著送。
+        if (home.expired) LoginAction(ui, actions, primary = false)
         if (home.meetingTitle != null) {
             Row(
                 modifier = Modifier
@@ -689,15 +693,21 @@ private fun NextMeetingCard(ui: T1Ui, home: HomeView, actions: T1Actions, onRequ
     }
 }
 
+/**
+ * 登入按鈕。過期時錄音卡上已經有一顆實心主鈕（開始錄音／回到錄音），
+ * 所以那一種情況用次要樣式，畫面只留一顆實心主鈕（DESIGN.md §1）。
+ */
 @Composable
-private fun LoginAction(ui: T1Ui, actions: T1Actions) {
+private fun LoginAction(ui: T1Ui, actions: T1Actions, primary: Boolean = true) {
+    val text = if (ui.login.signingIn) "登入中…" else "用 Google 登入"
+    val enabled = !ui.login.signingIn && ui.login.canSignIn
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(MissySpacing.x8)) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-            PrimaryPillButton(
-                text = if (ui.login.signingIn) "登入中…" else "用 Google 登入",
-                onClick = actions::signInWithGoogle,
-                enabled = !ui.login.signingIn && ui.login.canSignIn,
-            )
+            if (primary) {
+                PrimaryPillButton(text = text, onClick = actions::signInWithGoogle, enabled = enabled)
+            } else {
+                SecondaryPillButton(text = text, onClick = actions::signInWithGoogle, enabled = enabled)
+            }
         }
         val message = ui.login.message ?: if (!ui.login.canSignIn) "這個版本還沒設定 Google 登入" else null
         message?.let { Meta(it) }
@@ -717,7 +727,8 @@ private fun LoginCard(ui: T1Ui, actions: T1Actions) {
 }
 
 @Composable
-private fun MicFixCard(home: HomeView, actions: T1Actions, onOpenSettings: () -> Unit) {
+private fun MicFixCard(ui: T1Ui, actions: T1Actions, onOpenSettings: () -> Unit) {
+    val home = ui.home
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -736,11 +747,13 @@ private fun MicFixCard(home: HomeView, actions: T1Actions, onOpenSettings: () ->
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
             SecondaryPillButton("去開啟麥克風", onClick = onOpenSettings)
         }
+        // 過期時一樣看得到登入入口：這一張卡沒有實心主鈕，登入用次要樣式（同過期首頁）。
+        if (home.expired) LoginAction(ui, actions, primary = false)
     }
 }
 
 @Composable
-private fun RecordingHomeCard(home: HomeView, actions: T1Actions) {
+private fun RecordingHomeCard(ui: T1Ui, home: HomeView, actions: T1Actions) {
     val recording = home.recording ?: return
     HomeRaisedCard {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(MissySpacing.x12)) {
@@ -763,11 +776,15 @@ private fun RecordingHomeCard(home: HomeView, actions: T1Actions) {
             SecondaryPillButton("停止", onClick = actions::openStopConfirm)
             RecordPillButton("回到錄音", onClick = actions::openRecording)
         }
+        // 錄音中一樣看得到「用 Google 登入」：錄音不會被打斷，登回來再補傳。
+        if (home.expired) LoginAction(ui, actions, primary = false)
     }
 }
 
 @Composable
-private fun InterruptedCard(interrupted: InterruptedView, actions: T1Actions) {
+private fun InterruptedCard(ui: T1Ui, actions: T1Actions) {
+    val home = ui.home
+    val interrupted = home.interrupted!!
     HomeRaisedCard {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(MissySpacing.x8)) {
             BrandMonogram("會", 28)
@@ -780,6 +797,8 @@ private fun InterruptedCard(interrupted: InterruptedView, actions: T1Actions) {
             SecondaryPillButton("用這段整理", onClick = { actions.finishInterrupted(interrupted.recordingId) })
             RecordPillButton("接著錄", onClick = { actions.resumeRecording(interrupted.recordingId) })
         }
+        // 過期時一樣看得到登入入口；這張卡已經有「接著錄」那顆實心主鈕，登入用次要樣式。
+        if (home.expired) LoginAction(ui, actions, primary = false)
     }
 }
 
