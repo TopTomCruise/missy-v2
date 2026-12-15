@@ -549,11 +549,7 @@ class Vault(
     fun todoFlow(todoId: String): Flow<TodoRow?> =
         q.selectTodoCard(todoId).asFlow().mapToOneOrNull(Dispatchers.IO)
 
-    /** 之後首頁用：今天到期、過期未處理都只算仍「已加入」的；期限日只存在 payload，日期比較在記憶體。 */
-    fun todosDueOn(date: java.time.LocalDate, zone: java.time.ZoneId): List<TodoCard> = addedTodos()
-        .filter { DueReminder.dueDateOf(it, zone) == date }
-        .sortedWith(compareBy({ it.due.dueDate }, { it.todoId }))
-
+    /** 過期未處理只算仍「已加入」的；期限日只存在 payload，日期比較在記憶體。 */
     fun overdueTodos(today: java.time.LocalDate, zone: java.time.ZoneId): List<TodoCard> = addedTodos()
         .filter { DueReminder.dueDateOf(it, zone)?.isBefore(today) == true }
         .sortedWith(compareBy({ it.due.dueDate }, { it.todoId }))

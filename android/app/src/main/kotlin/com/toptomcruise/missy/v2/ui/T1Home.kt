@@ -90,6 +90,7 @@ fun HomeScreen(
     var expanded by remember { mutableStateOf(if (ui.homeExpanded) drafts.map { it.draftId }.toSet() else emptySet<String>()) }
     var earlierOpen by remember { mutableStateOf(false) }
     var snoozedOpen by remember { mutableStateOf(false) }
+    var dueOpen by remember { mutableStateOf(false) }
     var moreFor by remember { mutableStateOf<String?>(null) }
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
@@ -131,6 +132,36 @@ fun HomeScreen(
                     home.processings.forEach { processing ->
                         key(processing.recordingId) {
                             ProcessingHomeCard(processing, home.online, actions)
+                        }
+                    }
+                }
+                // 今天到期（含更早還沒處理的）：錄音入口與處理中之後、草稿之前。
+                if (home.loaded && home.dueTodos.isNotEmpty()) {
+                    if (home.notificationDenied) NotificationOffCard(onOpenSettings)
+                    val hasToday = home.dueTodos.any { it.today }
+                    val hasOverdue = home.dueTodos.any { !it.today }
+                    HomeSection(
+                        title = when {
+                            hasToday && hasOverdue -> "到期"
+                            hasToday -> "今天到期"
+                            else -> "還沒處理"
+                        },
+                        meta = numberWithUnit(home.dueTodos.size, "件"),
+                    )
+                    home.dueTodos.take(DUE_HOME_LIMIT).forEach { due ->
+                        key("due:${due.todoId}") { HomeDueRow(due, actions) }
+                    }
+                    val rest = home.dueTodos.drop(DUE_HOME_LIMIT)
+                    if (rest.isNotEmpty()) {
+                        GroupRow(
+                            title = "還有 ${numberWithUnit(rest.size, "件")}",
+                            open = dueOpen,
+                            onClick = { dueOpen = !dueOpen },
+                        )
+                        if (dueOpen) {
+                            rest.forEach { due ->
+                                key("due-more:${due.todoId}") { HomeDueRow(due, actions) }
+                            }
                         }
                     }
                 }
@@ -254,10 +285,14 @@ private fun homeLine(home: HomeView): String = when {
     home.processings.any { it.detail == ProcessingPhases.EmptyTranscript } -> "這場錄音沒有聽到說話"
     home.processings.isNotEmpty() -> "我在整理這場會議"
     home.drafts.isNotEmpty() -> "今天有 ${numberWithUnit(home.drafts.size, "場")}草稿要處理"
+    home.dueTodos.any { it.today } -> "今天有 ${numberWithUnit(home.dueTodos.count { it.today }, "件")}到期。"
     home.handledToday.isNotEmpty() || home.handledEarlier.isNotEmpty() -> "今天的草稿都處理好了"
     home.meetingTitle != null -> "會議要開始了"
     else -> "目前沒有要錄的會議"
 }
+
+/** 首頁最多先放五件，其餘收進「還有 N 件」原地展開。 */
+private const val DUE_HOME_LIMIT = 5
 
 @Composable
 private fun RecordingSlot(
@@ -478,6 +513,37 @@ private fun ReceiptRow(draft: DraftCardView, actions: T1Actions) {
             )
         }
         Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = null, tint = MissyColors.iconMuted)
+    }
+}
+
+/** 一件一列：品牌字標、待辦文字、日期標籤、列尾 `›`；整列開到那一件。 */
+@Composable
+private fun HomeDueRow(due: HomeDueView, actions: T1Actions) {
+    DueListRow(
+        title = due.text,
+        onClick = { actions.openTodoById(due.todoId) },
+        modifier = Modifier.testTag("home-due:${due.todoId}"),
+        monogram = "會",
+        dateLabel = due.dateLabel,
+        notSent = due.notSent,
+    )
+}
+
+/** 通知沒開：只說現況與一顆去系統設定的按鈕，不責怪；清單仍在下面。 */
+@Composable
+private fun NotificationOffCard(onOpenSettings: () -> Unit) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(MissyRadii.card))
+            .background(MissyColors.raised)
+            .border(MissyBorders.glass, MissyColors.borderSubtle, RoundedCornerShape(MissyRadii.card))
+            .padding(MissySpacing.x16),
+        verticalArrangement = Arrangement.spacedBy(MissySpacing.x8),
+    ) {
+        T1Text("通知沒開", MissyType.titleRow)
+        Meta("今天到期的事還是會出現在首頁。")
+        SecondaryPillButton("去開啟通知", onClick = onOpenSettings)
     }
 }
 

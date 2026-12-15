@@ -51,6 +51,104 @@ describe("濫用測試", () => {
     expect((missing.body as { error: { code: string } }).error.code).toBe("unauthorized");
   });
 
+  it("被拒絕的登入一律 401，回應不帶 x-missy-session", async () => {
+    const workspace = uniqueWorkspace();
+    const workspaceId = WorkspaceId.parse(workspace);
+    if (!workspaceId) throw new Error("測試 workspace id 不合法");
+    const app = makeApp();
+    const valid = await tokenFor(workspace);
+    const expired = await signSessionToken(SECRET, { workspaceId, ttlSeconds: -10 });
+    const cases: { name: string; token?: string }[] = [
+      { name: "沒帶登入" },
+      { name: "竄改簽章", token: flipSignature(valid) },
+      { name: "過期", token: expired },
+      { name: "內容不是 JSON", token: "m1.bm90LWpzb24.c2ln" },
+      { name: "版本不對", token: valid.replace(/^m1\./, "m2.") },
+    ];
+
+    for (const testCase of cases) {
+      const response = await call(
+        app,
+        "GET",
+        "/v1/drafts/draft_rejected_probe",
+        testCase.token === undefined ? {} : { token: testCase.token },
+      );
+      expect(response.status, testCase.name).toBe(401);
+      expect(response.headers.get("x-missy-session"), testCase.name).toBeNull();
+    }
+  });
+
+  it("日誌不出現舊或新的登入內容", async () => {
+    const nowSeconds = Math.floor(Date.now() / 1000);
+    const app = makeApp({ now: () => nowSeconds * 1000 });
+    const workspace = uniqueWorkspace();
+    const workspaceId = WorkspaceId.parse(workspace);
+    if (!workspaceId) throw new Error("測試 workspace id 不合法");
+    const old = await signSessionToken(SECRET, { workspaceId, ttlSeconds: 3600 }, nowSeconds);
+
+    const logs: string[] = [];
+    const spy = vi.spyOn(console, "log").mockImplementation((line: unknown) => {
+      logs.push(String(line));
+    });
+    let renewed: string | null = null;
+    try {
+      const response = await call(app, "GET", "/v1/drafts/draft_log_probe", { token: old });
+      renewed = response.headers.get("x-missy-session");
+    } finally {
+      spy.mockRestore();
+    }
+
+    const newToken = renewed ?? "";
+    expect(newToken.length).toBeGreaterThan(0);
+    expect(logs.length).toBeGreaterThan(0);
+    expect(logs.some((line) => line.includes(old))).toBe(false);
+    expect(logs.some((line) => line.includes(newToken))).toBe(false);
+    expect(logs.some((line) => line.includes("x-missy-session"))).toBe(false);
+  });
+
+  it("密鑰未設定或太短：整條認證失敗，也不發新登入", async () => {
+    const app = makeApp();
+    const workspace = uniqueWorkspace();
+    const workspaceId = WorkspaceId.parse(workspace);
+    if (!workspaceId) throw new Error("測試 workspace id 不合法");
+    const valid = await signSessionToken(SECRET, { workspaceId, ttlSeconds: 3600 });
+
+    for (const secret of ["", "short-secret"]) {
+      const broken = { ...env, DEV_TOKEN_SECRET: secret } as typeof env;
+      const response = await app.fetch(
+        new Request("https://missy.test/v1/drafts/draft_secret_probe", {
+          headers: { authorization: `Bearer ${valid}` },
+        }),
+        broken,
+      );
+      expect([401, 500]).toContain(response.status);
+      expect(response.headers.get("x-missy-session")).toBeNull();
+    }
+  });
+
+  it("本機 dev 登入仍是 12 小時預設，ttlSeconds 照舊", async () => {
+    const app = makeApp();
+    const login = await call<{ token: string }>(app, "POST", "/v1/dev/session", {
+      json: { workspaceId: "ws_dev_ttl_default" },
+    });
+    expect(login.status).toBe(200);
+    expect(login.headers.get("x-missy-session")).toBeNull();
+
+    const elevenHoursLater = makeApp({ now: () => Date.now() + 11 * 60 * 60 * 1000 });
+    expect((await call(elevenHoursLater, "GET", "/v1/drafts/draft_ttl_probe", { token: login.body.token })).status).toBe(404);
+    const thirteenHoursLater = makeApp({ now: () => Date.now() + 13 * 60 * 60 * 1000 });
+    expect((await call(thirteenHoursLater, "GET", "/v1/drafts/draft_ttl_probe", { token: login.body.token })).status).toBe(401);
+
+    const shortLived = await call<{ token: string }>(app, "POST", "/v1/dev/session", {
+      json: { workspaceId: "ws_dev_ttl_short", ttlSeconds: 60 },
+    });
+    expect(shortLived.status).toBe(200);
+    const stillValid = makeApp({ now: () => Date.now() + 30_000 });
+    expect((await call(stillValid, "GET", "/v1/drafts/draft_ttl_probe", { token: shortLived.body.token })).status).toBe(404);
+    const expiredShort = makeApp({ now: () => Date.now() + 61_000 });
+    expect((await call(expiredShort, "GET", "/v1/drafts/draft_ttl_probe", { token: shortLived.body.token })).status).toBe(401);
+  });
+
   it("token 屬於 A，mutation 卻寫 B 的 workspace：403 且兩邊都沒被寫入", async () => {
     const workspaceA = uniqueWorkspace();
     const workspaceB = uniqueWorkspace();

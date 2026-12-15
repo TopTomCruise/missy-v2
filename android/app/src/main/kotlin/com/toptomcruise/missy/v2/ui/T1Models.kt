@@ -151,9 +151,25 @@ data class HomeView(
     val snoozedDrafts: List<DraftCardView> = emptyList(),
     val handledToday: List<DraftCardView> = emptyList(),
     val handledEarlier: List<DraftCardView> = emptyList(),
+    /** 今天或更早到期、已加入的待辦；今天的在前，過期的由近到遠。 */
+    val dueTodos: List<HomeDueView> = emptyList(),
+    /** 手機沒有通知權限；清單裡有東西時，清單上面才提示。 */
+    val notificationDenied: Boolean = false,
     /** 現在按「稍後」會回來的時間（例：今天 17:00）。 */
     val nextSnoozeLabel: String = "",
     val microphoneDenied: Boolean = false,
+)
+
+/**
+ * 首頁「今天到期」一列：日期字面已照當地日期算好，畫面不自己換時區。
+ * [today] 決定區名與最上面那一句；[notSent] 是完成被拒絕、還停在沒送出。
+ */
+data class HomeDueView(
+    val todoId: String,
+    val text: String,
+    val dateLabel: String,
+    val today: Boolean,
+    val notSent: Boolean = false,
 )
 
 data class InterruptedView(

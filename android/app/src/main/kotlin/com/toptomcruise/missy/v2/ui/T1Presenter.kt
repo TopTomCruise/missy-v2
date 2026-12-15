@@ -84,6 +84,8 @@ class T1Presenter(
     private var sync = SyncUi(true, 0)
     private var consent = ConsentUi(0, 3, true)
     private var authState: AuthState = auth.state.value
+    /** 系統的通知權限；回到前景時重讀，首頁那張提示卡才會跟著收掉。 */
+    private var notificationsAllowed: Boolean = notificationsAllowedNow()
     private val draftId = MutableStateFlow<String?>(null)
     /** 通知點進來的那一件；null 代表不在那一頁。 */
     private val dueTodoId = MutableStateFlow<String?>(null)
@@ -255,7 +257,10 @@ class T1Presenter(
         val draftView = draft?.let { toDraft(it) }
         val processingView = processing?.let { toProcessing(it) }
         _ui.value = _ui.value.copy(
-            home = homeView.copy(microphoneDenied = micDenied || (homeView.recording?.error != null)),
+            home = homeView.copy(
+                microphoneDenied = micDenied || (homeView.recording?.error != null),
+                notificationDenied = !notificationsAllowed,
+            ),
             recording = recording?.let { toRecording(it) },
             processing = processingView,
             draft = draftView,
@@ -449,10 +454,28 @@ class T1Presenter(
     }
 
     fun finishNotificationPermission() {
+        // 系統對話框回來：權限可能剛被開啟或關掉，先讓首頁的提示卡跟上，再繼續原本的錄音流程。
+        refreshNotificationPermission()
         if (!pendingStartAfterNotification) return
         pendingStartAfterNotification = false
         startNow()
     }
+
+    /**
+     * 從系統設定回來時重讀通知權限。只有真的變了才重畫；
+     * 讀不到就當作有開（不拿未知狀態去責怪使用者）。
+     */
+    fun refreshNotificationPermission() {
+        val allowed = notificationsAllowedNow()
+        if (allowed == notificationsAllowed) return
+        notificationsAllowed = allowed
+        rebuild()
+    }
+
+    private fun notificationsAllowedNow(): Boolean = runCatching {
+        context.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) ==
+            android.content.pm.PackageManager.PERMISSION_GRANTED
+    }.getOrDefault(true)
 
     private fun startNow() {
         val data = repository ?: return
@@ -1205,6 +1228,7 @@ class T1Presenter(
     private fun toHome(ui: HomeUi): HomeView {
         val meeting = ui.nextMeeting
         val nowMs = ui.nowMs
+        val today = runCatching { LocalDate.parse(ui.todayIso) }.getOrNull()
         fun card(it: com.toptomcruise.missy.v2.data.state.DraftCardUi) = DraftCardView(
             draftId = it.draftId,
             recordingId = it.recordingId,
@@ -1242,6 +1266,21 @@ class T1Presenter(
             snoozedDrafts = ui.snoozedDrafts.map { card(it) },
             handledToday = ui.handledToday.map { card(it) },
             handledEarlier = ui.handledEarlier.map { card(it) },
+            dueTodos = ui.dueTodos.map { due ->
+                val date = runCatching { LocalDate.parse(due.dueDate) }.getOrNull()
+                HomeDueView(
+                    todoId = due.todoId,
+                    text = due.text,
+                    dateLabel = when {
+                        date == null -> due.dueDate
+                        date == today -> "今天"
+                        today != null && date == today.minusDays(1) -> "昨天到期"
+                        else -> T1Format.date(date)
+                    },
+                    today = date != null && date == today,
+                    notSent = due.notSent,
+                )
+            },
             nextSnoozeLabel = T1Format.snoozeWake(
                 com.toptomcruise.missy.v2.data.domain.HomeDraftRules.snoozeUntilMs(nowMs),
                 nowMs,

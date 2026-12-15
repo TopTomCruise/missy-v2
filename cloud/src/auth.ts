@@ -91,9 +91,35 @@ function constantTimeEqual(left: Uint8Array, right: Uint8Array): boolean {
 }
 
 /**
- * T1 的本機開發用 session token（HMAC-SHA256，密鑰放 `.dev.vars`）。
- * TODO(Tom)：正式登入方式還沒定案，這裡刻意只做 dev token，不自行發明 OAuth／密碼流程；
- * 換成正式登入時，只需要替換 `authenticate()` 內的驗證與 claims 映射，其餘路由不用動。
+ * 正式登入（`/v1/auth/google`）維持 30 天；驗簽通過的請求若剩不到 29 天，
+ * 回應會多帶 `x-missy-session`（同一個 workspace、同一個裝置、重新算 30 天）。
+ * `/v1/dev/session` 只在 local 用，仍是不帶參數時的 12 小時預設值，兩者簽同一種 token。
+ */
+export const SESSION_TTL_SECONDS = 30 * 24 * 60 * 60;
+/** 剩不到這個秒數就換新登入，所以同一支手機一天最多換一次。 */
+export const SESSION_RENEW_BELOW_SECONDS = 29 * 24 * 60 * 60;
+/** 回應標頭：舊手機看不懂就忽略，照常使用自己手上的登入。 */
+export const SESSION_HEADER = "x-missy-session";
+
+export function sessionNeedsRenewal(session: VerifiedSession, nowSeconds: number): boolean {
+  return session.expiresAtSeconds - nowSeconds < SESSION_RENEW_BELOW_SECONDS;
+}
+
+/** 換發：同一個 workspace、同一個裝置（原本沒有裝置 id 就不自己補），重新算 30 天。 */
+export async function renewSessionToken(
+  secret: string,
+  session: VerifiedSession,
+  nowSeconds: number,
+): Promise<string> {
+  return signSessionToken(
+    secret,
+    { workspaceId: session.workspaceId, deviceId: session.deviceId, ttlSeconds: SESSION_TTL_SECONDS },
+    nowSeconds,
+  );
+}
+
+/**
+ * 簽發一支 session token（HMAC-SHA256，密鑰放 `.dev.vars`）；預設 12 小時是本機 dev 登入用的值。
  */
 export async function signSessionToken(
   secret: string,
