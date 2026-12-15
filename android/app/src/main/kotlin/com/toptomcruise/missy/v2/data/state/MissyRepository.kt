@@ -17,6 +17,7 @@ import com.toptomcruise.missy.v2.SourceAvailability
 import com.toptomcruise.missy.v2.Suggestion
 import com.toptomcruise.missy.v2.SuggestionDecisionKind
 import com.toptomcruise.missy.v2.TimeRange
+import com.toptomcruise.missy.v2.TodoAction
 import com.toptomcruise.missy.v2.TodoActionKind
 import com.toptomcruise.missy.v2.TodoCard
 import com.toptomcruise.missy.v2.TodoState
@@ -32,6 +33,8 @@ import com.toptomcruise.missy.v2.data.domain.SourcePanel
 import com.toptomcruise.missy.v2.data.draft.DraftEditor
 import com.toptomcruise.missy.v2.data.draft.MutationKind
 import com.toptomcruise.missy.v2.data.draft.MutationStatus
+import com.toptomcruise.missy.v2.data.draft.PendingMutation
+import com.toptomcruise.missy.v2.data.draft.toEpochMs
 import com.toptomcruise.missy.v2.data.net.ProtoJson
 import com.toptomcruise.missy.v2.data.platform.DeviceSurfaces
 import com.toptomcruise.missy.v2.data.platform.NetworkMonitor
@@ -269,7 +272,10 @@ class MissyRepository(
             quote = todo.sourceRef.excerpt,
             sourceRef = todo.sourceRef.takeIf { it.startMs > 0 },
             sync = MutationSync.of(vault.mutationsForSyncEntity(todo.todoId)),
-            othersDueToday = vault.todosDueOn(today, zone()).map { it.todoId }.filter { it != todoId },
+            // 跟首頁清單同一個來源；單件頁再去掉自己、只算今天。
+            othersDueToday = dueTodos(today, now)
+                .filter { it.dueDate == today.toString() && it.todoId != todoId }
+                .map { it.todoId },
         )
     }
 
@@ -585,6 +591,7 @@ class MissyRepository(
         val processings = sessions
             .filter { it.ended_at != null && draftByRecording[it.recording_id] == null }
             .map { snapshotProcessing(it.recording_id) }
+        val today = java.time.Instant.ofEpochMilli(nowMs).atZone(zone()).toLocalDate()
         return HomeUi(
             nextMeeting = _nextMeeting.value,
             liveRecording = live?.toUi(recordingError.value),
@@ -594,12 +601,61 @@ class MissyRepository(
             snoozedDrafts = buckets.snoozed.mapNotNull { byId[it.draftId] },
             handledToday = buckets.handledToday.mapNotNull { byId[it.draftId] },
             handledEarlier = buckets.handledEarlier.mapNotNull { byId[it.draftId] },
+            dueTodos = dueTodos(today, nowMs),
+            todayIso = today.toString(),
             nowMs = nowMs,
             online = online.value,
             // 這一組代表的帳號還登入著嗎；換成別的帳號後這個畫面就不會被讀到。
             signedIn = auth.state.value.signedIn && auth.state.value.workspaceId == workspaceId,
         )
     }
+
+    /**
+     * 首頁「今天到期」與單件頁「還有 N 件今天到期」唯一的一份清單：今天或更早、要列出的到期待辦。
+     * - 本機已加入、喚回時間已到；或本機已完成但那一筆完成被拒絕停住（要留在首頁才有地方重送或放棄）。
+     * - 草稿列已經不在的不列（跟單件頁 dueTarget 打不開同一個條件）。
+     * - 期限只認 [DueReminder.dueDateOf]（只有 due_at 的也一樣），跟提醒、單件頁同一套。
+     * - 換帳號不會混到別人：只讀這一組自己的 Vault。
+     * 今天的在前，過期的由近到遠。畫面只照這一份排。
+     */
+    private fun dueTodos(today: java.time.LocalDate, nowMs: Long): List<HomeDueUi> {
+        val draftIds = vault.allDrafts().map { it.draft_id }.toSet()
+        // 佇列一次分組，不替每一件待辦各查一次。
+        val byEntity = vault.mutations().groupBy { vault.syncEntityId(it) }
+        return vault.allTodos()
+            .mapNotNull { todo ->
+                if (todo.draftId !in draftIds) return@mapNotNull null
+                val rows = byEntity[todo.todoId].orEmpty()
+                val listed = when (todo.state) {
+                    // 喚回時間還沒到先不列；到點後下一次快照就回來（首頁 30 秒心跳）。
+                    TodoState.TODO_STATE_ADDED -> !todo.hasSnoozedUntil() || todo.snoozedUntil.toEpochMs() <= nowMs
+                    // 完成在 4 秒窗內（還在佇列等送）先不列；被拒絕停住才留著並標「沒有送出」。
+                    TodoState.TODO_STATE_DONE ->
+                        MutationSync.of(rows).state == MutationSyncState.REJECTED &&
+                            rows.any { it.isComplete() && it.status == MutationStatus.REJECTED }
+                    else -> false
+                }
+                if (!listed) return@mapNotNull null
+                val date = DueReminder.dueDateOf(todo, zone()) ?: return@mapNotNull null
+                if (date.isAfter(today)) return@mapNotNull null
+                HomeDueUi(
+                    todoId = todo.todoId,
+                    draftId = todo.draftId,
+                    text = todo.text,
+                    dueDate = date.toString(),
+                    todayIso = today.toString(),
+                    // 走到這裡的 DONE 只有完成被拒絕停住的那一種。
+                    notSent = todo.state == TodoState.TODO_STATE_DONE,
+                )
+            }
+            // ISO 當地日期字串可以直接比大小；遞減就是今天最前、過期由近到遠。
+            .sortedWith(compareByDescending<HomeDueUi> { it.dueDate }.thenBy { it.todoId })
+    }
+
+    /** 佇列那一筆是不是「完成」；同一實體的改期限、移除、稍後都不算。 */
+    private fun PendingMutation.isComplete(): Boolean = kind == MutationKind.TODO_ACTION && runCatching {
+        TodoAction.newBuilder().also { ProtoJson.parseInto(bodyJson, it) }.build().kind == TodoActionKind.TODO_ACTION_KIND_COMPLETE
+    }.getOrDefault(false)
 
     private fun card(row: DraftRow, startedAtMs: Long?, settings: Map<String, String>, nowMs: Long): DraftCardUi? {
         val draft = runCatching { parseDraft(row.payload_json) }.getOrNull() ?: return null

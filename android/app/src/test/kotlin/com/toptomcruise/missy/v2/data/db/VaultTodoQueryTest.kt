@@ -15,7 +15,7 @@ import java.time.LocalDate
 import java.time.ZoneId
 import java.time.ZonedDateTime
 
-/** 之後首頁要用的三個查詢：今天到期、過期未處理、用 todo_id 取單件。 */
+/** 過期未處理查詢與單件 todo_id 查詢（今天到期清單已改由 MissyRepository 的單一來源提供）。 */
 class VaultTodoQueryTest {
     private val zone = ZoneId.of("Asia/Taipei")
     private val today = LocalDate.of(2026, 12, 14)
@@ -23,7 +23,7 @@ class VaultTodoQueryTest {
     private val vault = testVault(clock)
 
     @Test
-    fun `今天到期只算已加入；過期未處理不含完成與還沒決定`() {
+    fun `過期未處理只算已加入且不含完成與還沒決定`() {
         vault.saveDraft(
             Draft.newBuilder()
                 .setWorkspaceId("ws_test")
@@ -40,7 +40,6 @@ class VaultTodoQueryTest {
                 .build(),
         )
 
-        assertEquals(setOf("added_today", "at_today"), vault.todosDueOn(today, zone).map { it.todoId }.toSet())
         assertEquals(listOf("added_yesterday"), vault.overdueTodos(today, zone).map { it.todoId })
 
         // 用 todo_id 取單件：狀態與期限都照資料層，不重算。
@@ -48,9 +47,9 @@ class VaultTodoQueryTest {
         assertEquals("2026-12-14", vault.todo("added_today")?.due?.dueDate)
     }
 
-    /** 一筆壞掉的本機待辦只丟那一筆：其他照常讀、照常算今天到期，單件查詢回 null 不丟例外。 */
+    /** 一筆壞掉的本機待辦只丟那一筆：其他照常讀、照常算過期，單件查詢回 null 不丟例外。 */
     @Test
-    fun `一筆待辦資料壞掉其他照常讀也照常算今天到期`() {
+    fun `一筆待辦資料壞掉其他照常讀`() {
         vault.saveDraft(
             Draft.newBuilder()
                 .setWorkspaceId("ws_test")
@@ -70,7 +69,6 @@ class VaultTodoQueryTest {
             payload_json = "{ not a todo",
         )
 
-        assertEquals(setOf("added_today"), vault.todosDueOn(today, zone).map { it.todoId }.toSet())
         assertEquals(setOf("added_today", "added_yesterday"), vault.allTodos().map { it.todoId }.toSet())
         assertEquals(1, vault.overdueTodos(today, zone).size)
         assertEquals(null, vault.todo("broken"))

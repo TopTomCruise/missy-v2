@@ -28,10 +28,28 @@ data class HomeUi(
     val handledToday: List<DraftCardUi>,
     /** 已處理收據：更早的場次，首頁收成一列。 */
     val handledEarlier: List<DraftCardUi>,
+    /** 今天或更早到期、已加入的待辦；今天的在前，過期的由近到遠。 */
+    val dueTodos: List<HomeDueUi> = emptyList(),
+    /** 這份快照的當地日期（手機時區）；畫面拿它跟 [dueTodos] 的日期比。 */
+    val todayIso: String = "",
     /** 這份快照所用的時鐘；畫面格式化「今天／明天」用。 */
     val nowMs: Long,
     val online: Boolean,
     val signedIn: Boolean,
+)
+
+/**
+ * 首頁「今天到期」一列：只給畫面需要的東西。
+ * [dueDate] 與 [todayIso] 都是手機時區的當地日期，畫面不自己換時區。
+ */
+data class HomeDueUi(
+    val todoId: String,
+    val draftId: String,
+    val text: String,
+    val dueDate: String,
+    val todayIso: String,
+    /** 完成被雲端拒絕、還停在沒送出：列留在首頁，點進去可以再送一次。 */
+    val notSent: Boolean,
 )
 
 data class RecordingUi(

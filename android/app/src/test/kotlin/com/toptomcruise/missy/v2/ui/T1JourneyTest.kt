@@ -1310,6 +1310,7 @@ class T1JourneyTest {
         showJourney()
 
         presenterState.value.openTodoById(first.todoId)
+        waitForDueScreen()
         waitForText("待辦")
         waitForText(first.text)
         compose.onAllNodes(hasText(second.text)).assertCountEquals(0)
@@ -1335,6 +1336,7 @@ class T1JourneyTest {
 
         presenterState.value.openTodoById(first.todoId)
         presenterState.value.openTodoById(second.todoId)
+        waitForDueScreen()
         waitForText(second.text)
         compose.onAllNodes(hasText(first.text)).assertCountEquals(0)
         waitForText("今天到期")
@@ -1347,6 +1349,7 @@ class T1JourneyTest {
         showJourney()
         presenterState.value.openTodoById(todo.todoId)
         waitForText(todo.text)
+        waitForDueScreen()
 
         compose.onNodeWithTag("due-complete").performClick()
         waitForText("已完成")
@@ -1366,6 +1369,7 @@ class T1JourneyTest {
         showJourney()
         presenterState.value.openTodoById(todo.todoId)
         waitForText(todo.text)
+        waitForDueScreen()
 
         compose.onNode(hasCustomAction("完成")).performCustomAccessibilityActionWithLabel("完成")
         waitForText("已完成")
@@ -1379,6 +1383,7 @@ class T1JourneyTest {
         showJourney()
         presenterState.value.openTodoById(todo.todoId)
         waitForText(todo.text)
+        waitForDueScreen()
 
         compose.onNodeWithTag("due-complete").performClick()
         waitForText("已完成")
@@ -1399,6 +1404,7 @@ class T1JourneyTest {
         showJourney()
         presenterState.value.openTodoById(todo.todoId)
         waitForText(todo.text)
+        waitForDueScreen()
         journey.network.setOnline(false)
 
         compose.onNodeWithTag("due-complete").performClick()
@@ -1420,6 +1426,7 @@ class T1JourneyTest {
         showJourney()
         presenterState.value.openTodoById(todo.todoId)
         waitForText(todo.text)
+        waitForDueScreen()
 
         journey.api.conflictEveryThing = true
         compose.onNodeWithTag("due-complete").performClick()
@@ -1464,6 +1471,7 @@ class T1JourneyTest {
         showJourney()
 
         presenterState.value.openTodoById(todo.todoId)
+        waitForDueScreen()
         waitForText("已完成")
         waitForText("這件不會再提醒。")
         waitForText(todo.text)
@@ -1477,6 +1485,7 @@ class T1JourneyTest {
         showJourney()
 
         presenterState.value.openTodoById(todo.todoId)
+        waitForDueScreen()
         waitForText("這件已移除")
     }
 
@@ -1493,6 +1502,7 @@ class T1JourneyTest {
         showJourney()
 
         presenterState.value.openTodoById(todo.todoId)
+        waitForDueScreen()
         waitForText(T1Format.date(tomorrow))
         compose.onAllNodes(hasText("今天到期")).assertCountEquals(0)
     }
@@ -1507,6 +1517,7 @@ class T1JourneyTest {
         showJourney()
         presenterState.value.openTodoById(todo.todoId)
         waitForText(todo.text)
+        waitForDueScreen()
         waitForText("原話")
 
         compose.onNode(hasTestTag("todo-open:${todo.todoId}")).assertHasNoClickAction()
@@ -1535,6 +1546,7 @@ class T1JourneyTest {
 
         presenterState.value.openTodoById(todo.todoId)
         waitForText(todo.text)
+        waitForDueScreen()
         waitForText("今天到期")
         assertEquals(T1Screen.Due, presenterState.value.ui.value.screen)
     }
@@ -1555,6 +1567,7 @@ class T1JourneyTest {
 
         presenterState.value.openTodoById(todo.todoId)
         waitForText(todo.text)
+        waitForDueScreen()
         waitForText("今天到期")
         assertEquals(T1Screen.Due, presenterState.value.ui.value.screen)
     }
@@ -1574,6 +1587,7 @@ class T1JourneyTest {
         val second = seeded.todosList[1]
         showJourney()
         presenterState.value.openTodoById(first.todoId)
+        waitForDueScreen()
         waitForText(first.text)
 
         compose.onNodeWithTag("due-complete").performClick()
@@ -1590,6 +1604,7 @@ class T1JourneyTest {
         val todo = seeded.todosList[0]
         showJourney()
         presenterState.value.openTodoById(todo.todoId)
+        waitForDueScreen()
         waitForText("今天到期")
 
         journey.clock.now += 24 * 60 * 60_000L
@@ -1608,6 +1623,7 @@ class T1JourneyTest {
         showJourney()
         presenterState.value.openTodoById(todo.todoId)
         waitForText(todo.text)
+        waitForDueScreen()
 
         compose.mainClock.autoAdvance = false
         compose.onNodeWithTag("due-complete").performClick()
@@ -1671,6 +1687,7 @@ class T1JourneyTest {
         }
         val out = File("build/reports/due-complete").apply { mkdirs() }
         presenterState.value.openTodoById(first.todoId)
+        waitForDueScreen()
         waitForText(first.text)
 
         listOf(1f, 1.3f).forEach { fontScale ->
@@ -1713,6 +1730,7 @@ class T1JourneyTest {
         scale.floatValue = 1f
         compose.waitForIdle()
         presenterState.value.openTodoById(seeded.todosList[1].todoId)
+        waitForDueScreen()
         waitForText(seeded.todosList[1].text)
         journey.network.setOnline(false)
         compose.onNodeWithTag("due-complete").performClick()
@@ -1956,6 +1974,17 @@ class T1JourneyTest {
 
     private fun waitForText(text: String) {
         compose.waitUntilAtLeastOneExists(hasText(text), 10_000)
+    }
+
+    /**
+     * 首頁現在也會列出同一件待辦，同一句文字在首頁就找得到；
+     * 等單件頁真的換上來、首頁退場，才能按那一頁的動作。
+     */
+    private fun waitForDueScreen() {
+        compose.waitUntilAtLeastOneExists(hasTestTag("missy-screen:Due"), 10_000)
+        compose.waitUntil(10_000) {
+            compose.onAllNodes(hasTestTag("missy-screen:Home")).fetchSemanticsNodes().isEmpty()
+        }
     }
 
     private fun hasText(text: String): SemanticsMatcher =
