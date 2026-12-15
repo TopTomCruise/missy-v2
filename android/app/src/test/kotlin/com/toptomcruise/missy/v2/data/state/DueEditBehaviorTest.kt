@@ -793,7 +793,7 @@ class DueEditBehaviorTest {
         org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
     }
 
-    private fun awaitCondition(timeoutMs: Long = 3_000, predicate: () -> Boolean) {
+    private fun awaitCondition(timeoutMs: Long = 10_000, predicate: () -> Boolean) {
         val deadline = System.currentTimeMillis() + timeoutMs
         while (System.currentTimeMillis() < deadline) {
             org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()

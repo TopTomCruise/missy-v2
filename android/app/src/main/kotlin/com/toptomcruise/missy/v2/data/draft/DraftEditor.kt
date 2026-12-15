@@ -39,6 +39,9 @@ fun interface ClientIds {
     }
 }
 
+/** 重試排入後的新身分與它的 base：在同一交易讀出，送出端同時跑也拿得到。 */
+data class QueuedRetry(val clientMutationId: String, val baseRevision: Long?)
+
 /**
  * 會後草稿的唯一寫入端：所有變更先寫本機（0ms 生效）與待決佇列，再交給 MutationSender。
  * 4 秒復原窗只存在手機；窗內 undo 會把佇列整筆刪掉，雲端什麼都不會收到（undo-window 向量）。
@@ -518,7 +521,10 @@ class DraftEditor(
      * 使用者按重試：先補拉這一實體的雲端內容（沒有拉到就維持停住，不拿舊版硬送），
      * 再換新 id 原地解鎖；後面的修改照原順序送，不從畫面重組（附件才不會少）。
      */
-    suspend fun retry(clientMutationId: String): String? {
+    suspend fun retry(clientMutationId: String): String? = retryWithBase(clientMutationId)?.clientMutationId
+
+    /** 重試排入與它的 base 一起在同一個交易讀出，呼叫端不必再查一次（避免送出端同時刪列）。 */
+    suspend fun retryWithBase(clientMutationId: String): QueuedRetry? {
         val row = vault.mutation(clientMutationId) ?: return null
         if (row.status != MutationStatus.REJECTED) return null
         val draftId = draftIdOf(row) ?: return null
@@ -532,7 +538,7 @@ class DraftEditor(
         val queued = vault.transactionResult {
             if (vault.mutation(clientMutationId)?.status != MutationStatus.REJECTED) return@transactionResult null
             vault.retryMutation(clientMutationId, id, clock.nowMs())
-            id
+            QueuedRetry(id, vault.mutation(id)?.let(::confirmedRevisionOf))
         } ?: return null
         schedule(0)
         return queued

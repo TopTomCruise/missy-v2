@@ -464,9 +464,9 @@ class MissyRepository(
     suspend fun retryRejected(clientMutationId: String): RetryOutcome = withContext(Dispatchers.IO) {
         val before = vault.mutation(clientMutationId) ?: return@withContext RetryOutcome.NotRejected
         if (before.status != MutationStatus.REJECTED) return@withContext RetryOutcome.NotRejected
-        val queuedId = editor.retry(clientMutationId)
-        if (queuedId != null) {
-            return@withContext RetryOutcome.Retried(queuedId, mutationBaseRevision(queuedId))
+        val queued = editor.retryWithBase(clientMutationId)
+        if (queued != null) {
+            return@withContext RetryOutcome.Retried(queued.clientMutationId, queued.baseRevision)
         }
         val after = vault.mutation(clientMutationId)
         if (after == null || after.status != MutationStatus.REJECTED) RetryOutcome.NotRejected else RetryOutcome.Failed
