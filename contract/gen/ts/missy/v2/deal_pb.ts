@@ -151,6 +151,8 @@ export const DealSnapshotSchema: GenMessage<DealSnapshot> = /*@__PURE__*/
 
 /**
  * 開一個新案子。沒有草稿的案子（品牌頁手動開案）也走這裡。
+ * 品牌必須已經存在於這個帳號（草稿建立、改選新建或升級都會建列）；不存在就 404，
+ * 不會在一個沒建立過的品牌底下生出案子。
  * entity_id 是 brand_id；新實體沒有版本可比，base_revision 固定 0。
  *
  * @generated from message missy.v2.CreateDeal
