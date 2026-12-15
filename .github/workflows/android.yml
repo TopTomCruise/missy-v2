@@ -117,7 +117,9 @@ jobs:
           ./gradlew --no-daemon --max-workers=2 checkRules :app:assembleDebug
       - name: 單元測試（含真的打本機雲端的 6 例）
         working-directory: android
-        # 故意弄壞 2／3（票 #48 驗收）：不給位址。下一顆 commit 還原。
+        env:
+          # 有給位址這 6 例才會跑；沒給就整批略過，下面那一步會把略過判成紅。
+          MISSY_LOCAL_CLOUD_URL: http://localhost:8797
         run: |
           export JAVA_HOME="$JAVA_HOME_17_X64"
           # --no-build-cache：成績單要是這一次真的跑出來的；從 build cache 還原的等於沒跑（票 #48）。
