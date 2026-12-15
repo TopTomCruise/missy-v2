@@ -457,8 +457,6 @@ class DraftEditor(
      * 只有這個函式負責「立刻補拉」；失敗記號留著，下次開稿再由 [refreshIfNeeded] 補。
      */
     suspend fun refreshIfMarkedAndIdle(draftId: String): Boolean {
-        // 故意弄壞 3／3（票 #48 驗收）：回執後不補拉。下一顆 commit 還原。
-        if (draftId.isNotEmpty()) return false
         if (!needsRefresh(draftId)) return false
         if (vault.mutations().any { draftIdOf(it) == draftId && it.status == MutationStatus.PENDING }) return false
         return try {
