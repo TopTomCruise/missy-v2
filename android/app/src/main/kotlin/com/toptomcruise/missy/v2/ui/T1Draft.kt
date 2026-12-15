@@ -235,8 +235,8 @@ class DraftSession(private val ui: T1Ui) {
     var notice by mutableStateOf<NoticeView?>(
         when (ui.stateId) {
             T1StateId.S2 -> NoticeView(
-                "已移到〈品牌官網改版〉",
-                UndoView("demo-assign", "已移到〈品牌官網改版〉"),
+                "已移到〈晴禾選品・品牌官網改版〉",
+                UndoView("demo-assign", "已移到〈晴禾選品・品牌官網改版〉"),
             )
             T1StateId.D5L -> NoticeView("已移到稍後${NO_BREAK_SPACE}·${NO_BREAK_SPACE}12月14日（一）09:00 再出現", UndoView("demo-later", "已移到稍後"))
             T1StateId.D6 -> NoticeView(

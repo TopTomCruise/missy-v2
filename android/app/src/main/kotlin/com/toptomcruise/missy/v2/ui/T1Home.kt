@@ -118,10 +118,11 @@ fun HomeScreen(
             )
             Column(
                 Modifier
-                    .fillMaxSize()
+                    .weight(1f)
+                    .fillMaxWidth()
                     .missyImeRoom()
                     .verticalScroll(rememberScrollState())
-                    .padding(start = MissySpacing.pageGutter, end = MissySpacing.pageGutter, bottom = 112.dp),
+                    .padding(start = MissySpacing.pageGutter, end = MissySpacing.pageGutter, bottom = MissySpacing.x24),
                 verticalArrangement = Arrangement.spacedBy(MissySpacing.x16),
             ) {
                 OneLiner(homeLine(home))
@@ -233,8 +234,8 @@ fun HomeScreen(
                     }
                 }
             }
+            BottomNav(onBrands = actions::openBrands)
         }
-        Box(Modifier.align(Alignment.BottomCenter)) { BottomNav(onBrands = actions::openBrands) }
         Box(
             Modifier
                 .align(Alignment.BottomCenter)

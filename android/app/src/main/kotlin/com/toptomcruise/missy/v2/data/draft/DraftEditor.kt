@@ -900,6 +900,12 @@ class DraftEditor(
             .filter { draftIdOf(it) == draftId }
             .map { vault.syncEntityId(it) }
             .toSet()
+        val localDraft = runCatching { vault.draft(draftId) }.getOrNull()
+        val pendingAssignment = vault.mutationsForSyncEntity(draftId).any {
+            it.kind == MutationKind.DRAFT_ASSIGN && it.status == MutationStatus.PENDING
+        }
+        // 網路在交易外：GET 在途期間使用者可能剛做了樂觀歸案；交易內要保留本機歸案欄位與版號。
+        val preserveAssignment = localDraft != null && (pendingAssignment || localDraft.revision > server.revision)
         var held = false
         for (letter in server.lettersList) {
             val rows = vault.mutationsForSyncEntity(letter.letterId)
@@ -977,6 +983,15 @@ class DraftEditor(
         }
         // 每一題整張二選一（問題＋狀態＋版號＋答案）：忙碌或本機版號較新用本機卡，否則用雲端卡。
         // 空字也是答案，不因為是空的就回頭找事實或畫面上的舊字。
+        if (preserveAssignment && localDraft != null) {
+            merged.setDealId(localDraft.dealId)
+            merged.setDealShortName(localDraft.dealShortName)
+            merged.setAssignmentStatus(localDraft.assignmentStatus)
+            merged.setAssignmentSource(localDraft.assignmentSource)
+            merged.setSuggestedDealShortName(localDraft.suggestedDealShortName)
+            merged.setRevision(localDraft.revision)
+            held = true
+        }
         return PreparedDraft(
             draft = merged.build(),
             cards = cards,

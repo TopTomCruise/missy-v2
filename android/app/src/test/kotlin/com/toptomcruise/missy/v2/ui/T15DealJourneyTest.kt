@@ -132,6 +132,7 @@ class T15DealJourneyTest {
             onRejected = { mutation, revision -> editor.onMutationRejected(mutation, revision) },
             onDealReceipt = { mutation, result -> deals.applyReceipt(mutation, result) },
             onDealConflict = { mutation, result -> deals.onConflict(mutation, result) },
+            onDealRejected = { mutation, serverRevision -> deals.onRejected(mutation, serverRevision) },
         )
         auth = AuthRepository(
             api = FakeCloudApi(),
@@ -173,7 +174,7 @@ class T15DealJourneyTest {
             vault.draft("draft_a").assignmentStatus.name,
         )
 
-        runBlocking { sender.flush() }
+        flushDeals()
         awaitPresenter { vault.mutations().isEmpty() }
         assertEquals("確認只送一次", 1, api.assignCalls.size)
         assertEquals(listOf("cm_deal_1"), api.appliedAssignments)
@@ -245,7 +246,7 @@ class T15DealJourneyTest {
         clickTag("deal-option:$dealB")
         waitForText("已歸到")
         awaitPresenter { presenter.ui.value.draft?.deal?.dealId == dealB }
-        waitForText("已移到〈品牌官網改版〉")
+        waitForText("已移到〈晴禾選品・品牌官網改版〉")
         assertTrue("快訊要帶復原入口", compose.onAllNodes(hasText("復原")).fetchSemanticsNodes().isNotEmpty())
 
         // 還沒送出雲端：樂觀投影就要立刻把草稿、待辦、事實移到新案，原案沒有殘影。
@@ -259,7 +260,7 @@ class T15DealJourneyTest {
         assertTrue("新案要看得到移過去的待辦：$newTexts", newTexts.contains("整理 POS 欄位對照表寄給林經理"))
         assertTrue("新案要看得到移過去的事實：$newTexts", newTexts.contains("預算由總部核准"))
 
-        runBlocking { sender.flush() }
+        flushDeals()
         awaitPresenter { vault.mutations().isEmpty() }
         assertEquals(1, api.appliedAssignments.size)
         val snapshotOld = api.snapshot(dealA)
@@ -293,7 +294,7 @@ class T15DealJourneyTest {
         waitForText("已歸到")
         waitForText("門市導入")
         awaitPresenter { presenter.ui.value.draft?.deal?.shortName == "門市導入" }
-        runBlocking { sender.flush() }
+        flushDeals()
         awaitPresenter { vault.mutations().isEmpty() }
         val created = api.serverDeals.values.single { it.shortName == "門市導入" }
         assertEquals(created.dealId, vault.draft("draft_a").dealId)
@@ -324,7 +325,7 @@ class T15DealJourneyTest {
         clickTag("deal-create")
         waitForText("已歸到")
         awaitPresenter { presenter.ui.value.draft?.deal?.shortName == "通路聯名" }
-        runBlocking { sender.flush() }
+        flushDeals()
         awaitPresenter { vault.mutations().isEmpty() }
         val created = api.serverDeals.values.single { it.shortName == "通路聯名" }
         assertEquals("brand_shanwu", created.brandId)
@@ -351,7 +352,7 @@ class T15DealJourneyTest {
         clickTag("deal-pick-row:$dealA")
         waitForText("已歸到")
         awaitPresenter { presenter.ui.value.draft?.deal?.dealId == dealA }
-        runBlocking { sender.flush() }
+        flushDeals()
         awaitPresenter { vault.mutations().isEmpty() }
         assertEquals(dealA, api.serverDrafts["draft_u"]!!.dealId)
         assertEquals(
@@ -430,7 +431,7 @@ class T15DealJourneyTest {
         waitForText("已歸到")
         awaitPresenter { presenter.ui.value.draft?.deal?.shortName == "雲端新案" }
         waitForText("$cloudBrandName・雲端新案")
-        runBlocking { sender.flush() }
+        flushDeals()
         awaitPresenter { vault.mutations().isEmpty() }
         val created = api.serverDeals.values.single { it.shortName == "雲端新案" }
         assertEquals(cloudBrandId, created.brandId)
@@ -467,17 +468,17 @@ class T15DealJourneyTest {
         assertEquals(1, queued.size)
         assertEquals(MutationStatus.PENDING, queued.single().status)
 
-        runBlocking { sender.flush() }
+        flushDeals()
         awaitPresenter { vault.mutations().isNotEmpty() }
         assertTrue("離線送不出去要留在佇列", vault.mutationsForSyncEntity("draft_a").any { it.kind == MutationKind.DRAFT_ASSIGN && it.status == MutationStatus.PENDING })
         assertTrue(api.appliedAssignments.isEmpty())
 
         api.offline = false
-        runBlocking { sender.flush() }
+        flushDeals()
         awaitPresenter { vault.mutations().isEmpty() }
         assertEquals(listOf("cm_deal_1"), api.appliedAssignments)
         val callsAfterOnline = api.assignCalls.size
-        runBlocking { sender.flush() }
+        flushDeals()
         assertEquals("再 flush 不會重送", callsAfterOnline, api.assignCalls.size)
         assertEquals(2L, vault.draftRow("draft_a")!!.revision)
         assertEquals(dealA, api.serverDrafts["draft_a"]!!.dealId)
@@ -498,7 +499,7 @@ class T15DealJourneyTest {
         api.advanceAssignmentExternally("draft_a", dealC, "第四季回顧")
         clickTag("deal-confirm")
         waitForText("已歸到")
-        runBlocking { sender.flush() }
+        flushDeals()
 
         awaitPresenter { presenter.ui.value.notice?.message?.contains("別台改過") == true }
         val notice = presenter.ui.value.notice?.message.orEmpty()
@@ -539,7 +540,7 @@ class T15DealJourneyTest {
         assertEquals(1, vault.mutationsForSyncEntity("draft_a").count { it.kind == MutationKind.DRAFT_ASSIGN })
         assertEquals(1, vault.mutationsForSyncEntity("draft_b").count { it.kind == MutationKind.DRAFT_ASSIGN })
 
-        runBlocking { sender.flush() }
+        flushDeals()
         awaitPresenter { vault.mutations().isEmpty() }
         assertEquals("兩張草稿各送一次", 2, api.assignCalls.size)
         assertEquals(2, api.appliedAssignments.size)
@@ -548,6 +549,31 @@ class T15DealJourneyTest {
     }
 
     // ---------------------------------------------------------------- 4 秒復原
+
+    @Test
+    fun 確認後顯示四秒復原快訊_按復原撤銷未送出的確認() {
+        seedTwoDeals()
+        seedDraft(SUGGESTED_A)
+        show()
+        openDraft("draft_a")
+        waitForTag("deal-confirm")
+        clickTag("deal-confirm")
+        waitForText("已歸到〈晴禾選品・五店擴點〉")
+        waitForText("復原")
+        compose.onNode(hasText("復原") and hasClickable()).performClick()
+        awaitPresenter {
+            presenter.ui.value.draft?.deal?.dealId == dealA &&
+                presenter.ui.value.draft?.deal?.status == DealAssignmentStateUi.SUGGESTED
+        }
+        awaitPresenter { vault.mutations().isEmpty() }
+        assertEquals(
+            DraftAssignmentStatus.DRAFT_ASSIGNMENT_STATUS_SUGGESTED.name,
+            vault.draft("draft_a").assignmentStatus.name,
+        )
+        flushDeals()
+        assertEquals("復原後不可再送確認", 0, api.assignCalls.size)
+        assertEquals(0, api.appliedAssignments.size)
+    }
 
     @Test
     fun 四秒內復原回到原案不留殘影() {
@@ -561,26 +587,25 @@ class T15DealJourneyTest {
         clickTag("deal-option:$dealB")
         waitForText("已歸到")
         awaitPresenter { presenter.ui.value.draft?.deal?.dealId == dealB }
-        runBlocking { sender.flush() }
-        awaitPresenter { vault.mutations().isEmpty() }
-        assertEquals(1, api.appliedAssignments.size)
-        assertEquals(2L, api.serverDrafts["draft_a"]!!.revision)
 
-        // 4 秒內按快訊上的復原：送反向的歸案指令回原案。
+        // 4 秒內、還沒送出：按快訊上的復原直接在同一個本機交易撤銷，不往雲端送。
         compose.waitUntilAtLeastOneExists(hasText("復原"), 5_000)
         compose.onNode(hasText("復原") and hasClickable()).performClick()
         awaitPresenter { presenter.ui.value.draft?.deal?.dealId == dealA }
         waitForText("五店擴點")
-        runBlocking { sender.flush() }
-        awaitPresenter { vault.mutations().isEmpty() && api.appliedAssignments.size == 2 }
+        awaitPresenter { vault.mutations().isEmpty() }
         assertEquals(
             DraftAssignmentStatus.DRAFT_ASSIGNMENT_STATUS_SUGGESTED.name,
             vault.draft("draft_a").assignmentStatus.name,
         )
-        assertEquals(3L, api.serverDrafts["draft_a"]!!.revision)
+        assertEquals(1L, api.serverDrafts["draft_a"]!!.revision)
+        assertEquals(1L, vault.draftRow("draft_a")!!.revision)
+        flushDeals()
+        assertEquals("撤銷後上線也不該送出", 0, api.assignCalls.size)
+        assertEquals(0, api.appliedAssignments.size)
+        assertEquals(1L, api.serverDrafts["draft_a"]!!.revision)
         assertTrue(api.snapshot(dealA).todosList.any { it.text == "整理 POS 欄位對照表寄給林經理" })
         assertFalse(api.snapshot(dealB).todosList.any { it.text == "整理 POS 欄位對照表寄給林經理" })
-        assertEquals("觀眾看到的復原版本", 3L, vault.draftRow("draft_a")!!.revision)
 
         presenter.openBrand(brandId)
         awaitPresenter { presenter.ui.value.brandPage != null }
@@ -606,6 +631,7 @@ class T15DealJourneyTest {
         api.returnGate = gate
         val computed = CountDownLatch(1)
         api.onAssignComputed = { computed.countDown() }
+        clock.now += 4_000
         val flushJob = scope.launch(Dispatchers.IO) { sender.flush() }
         assertTrue("甲的歸案要真的送到假雲端", computed.await(5, TimeUnit.SECONDS))
         assertEquals(1, api.assignCalls.size)
@@ -707,6 +733,12 @@ class T15DealJourneyTest {
         presenter.openDraftById(draftId, DraftTab.Summary)
         awaitPresenter { presenter.ui.value.draft?.draftId == draftId }
         compose.waitForIdle()
+    }
+
+    /** DRAFT_ASSIGN 和其他可復原修改一樣有 4 秒窗；測試要送出時先跨過窗再 flush。 */
+    private fun flushDeals() {
+        clock.now += 4_000
+        runBlocking { sender.flush() }
     }
 
     private fun clickTag(tag: String) {

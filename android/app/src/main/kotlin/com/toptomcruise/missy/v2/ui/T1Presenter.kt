@@ -807,16 +807,28 @@ class T1Presenter(
     }
 
     override fun confirmDeal(draftId: String) {
-        repository?.confirmDraftDeal(draftId)
+        val data = repository ?: return
+        val deal = _ui.value.draft?.deal
+        val brand = deal?.brandDisplayName.orEmpty()
+        val short = deal?.shortName.orEmpty()
+        val label = if (brand.isBlank() || short.isBlank()) short else "$brand・$short"
+        val id = data.confirmDraftDeal(draftId) ?: return
+        noticeWithUndo("已歸到〈$label〉", id)
     }
 
     override fun assignDeal(draftId: String, dealId: String) {
         val data = repository ?: return
         val deal = _ui.value.draft?.deal
-        val label = (deal?.choices.orEmpty() + deal?.allChoices.orEmpty())
+        val short = (deal?.choices.orEmpty() + deal?.allChoices.orEmpty())
             .firstOrNull { it.dealId == dealId }?.shortName
             ?: dealId
-        val id = data.assignDraftToDeal(draftId, dealId) ?: return
+        val brand = deal?.brandDisplayName.orEmpty()
+        val label = if (brand.isBlank()) short else "$brand・$short"
+        val id = data.assignDraftToDeal(draftId, dealId)
+        if (id == null) {
+            notice("這個案子現在不能歸入")
+            return
+        }
         noticeWithUndo("已移到〈$label〉", id)
     }
 
@@ -824,8 +836,10 @@ class T1Presenter(
         val data = repository ?: return
         val name = shortName.trim()
         if (name.isEmpty()) return
+        val brand = _ui.value.draft?.deal?.brandDisplayName.orEmpty()
+        val label = if (brand.isBlank()) name else "$brand・$name"
         val id = data.createDealForDraft(draftId, name) ?: return
-        noticeWithUndo("已建立新案並歸到〈$name〉", id)
+        noticeWithUndo("已建立並歸到〈$label〉", id)
     }
 
     override fun snoozeDeal(draftId: String) {

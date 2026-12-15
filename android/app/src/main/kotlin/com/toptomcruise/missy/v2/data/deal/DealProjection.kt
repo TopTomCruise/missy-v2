@@ -29,8 +29,13 @@ object DealProjection {
             deals = summaries(vault, brandId),
         )
 
-    /** 品牌名稱只讀雲端回傳的 Draft／Deal brand_display_name，不在本機推測或快取。 */
+    /** 品牌名稱只讀雲端回傳的 Deal／Draft brand_display_name，不在本機推測或快取。 */
     private fun brandDisplayNameOf(vault: Vault, brandId: String): String {
+        val fromDeal = vault.dealsForBrand(brandId)
+            .asSequence()
+            .map { it.brandDisplayName }
+            .firstOrNull { it.isNotBlank() }
+        if (fromDeal != null) return fromDeal
         val fromDealSnapshot = vault.dealsForBrand(brandId)
             .asSequence()
             .mapNotNull { vault.dealSnapshot(it.dealId)?.deal?.brandDisplayName?.takeIf(String::isNotBlank) }
@@ -44,6 +49,14 @@ object DealProjection {
             .orEmpty()
     }
 
+    /** 可被選入的案子：只限同品牌、已拿到雲端 id 且不在本機暫存（pending／local_）的案子。 */
+    private fun selectableSummaries(vault: Vault, brandId: String): List<DealSummaryUi> =
+        summaries(vault, brandId).filter { summary ->
+            summary.dealId.isNotBlank() &&
+                !summary.dealId.startsWith("local_") &&
+                vault.dealRow(summary.dealId)?.pending == 0L
+        }
+
     fun draftDealUi(vault: Vault, draftId: String, nowMs: Long, zone: ZoneId): DraftDealUi? {
         val draft = runCatching { vault.draft(draftId) }.getOrNull() ?: return null
         val hasDealData = draft.dealId.isNotBlank() || draft.dealShortName.isNotBlank() ||
@@ -51,8 +64,9 @@ object DealProjection {
             draft.assignmentStatus != DraftAssignmentStatus.DRAFT_ASSIGNMENT_STATUS_UNSPECIFIED
         if (!hasDealData) return null
         val brandId = draft.brandId
-        val choices = summaries(vault, brandId)
-            .filter { it.dealId.isNotBlank() && it.dealId != draft.dealId }
+        val selectable = selectableSummaries(vault, brandId)
+        val choices = selectable
+            .filter { it.dealId != draft.dealId }
             .map { summary ->
                 DealChoiceUi(
                     dealId = summary.dealId,
@@ -62,17 +76,15 @@ object DealProjection {
                     todoCount = summary.todos.size,
                 )
             }
-        val allChoices = vault.allDeals()
-            .map { deal ->
-                val summary = summaryOf(vault, deal.brandId, deal.dealId, deal.shortName)
-                DealChoiceUi(
-                    dealId = deal.dealId,
-                    brandId = deal.brandId,
-                    shortName = deal.shortName,
-                    factCount = summary.facts.size,
-                    todoCount = summary.todos.size,
-                )
-            }
+        val allChoices = selectable.map { summary ->
+            DealChoiceUi(
+                dealId = summary.dealId,
+                brandId = brandId,
+                shortName = summary.shortName,
+                factCount = summary.facts.size,
+                todoCount = summary.todos.size,
+            )
+        }
         val last = DealLastEvent.parse(vault.setting("deal_last:$draftId"))
         val previous = last?.takeIf {
             it.fromDealId.isNotBlank() && it.fromDealId != draft.dealId && it.toDealId == draft.dealId

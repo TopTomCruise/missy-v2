@@ -202,6 +202,7 @@ CREATE TABLE deal (
   deal_id TEXT NOT NULL PRIMARY KEY,
   workspace_id TEXT NOT NULL,
   brand_id TEXT NOT NULL,
+  brand_display_name TEXT NOT NULL DEFAULT '',
   short_name TEXT NOT NULL,
   revision INTEGER NOT NULL,
   created_at INTEGER NOT NULL,
@@ -211,8 +212,8 @@ CREATE TABLE deal (
 );
 
 insertDeal:
-INSERT OR REPLACE INTO deal(deal_id, workspace_id, brand_id, short_name, revision, created_at, updated_at, sort_order, pending)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?);
+INSERT OR REPLACE INTO deal(deal_id, workspace_id, brand_id, brand_display_name, short_name, revision, created_at, updated_at, sort_order, pending)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
 
 selectDeal:
 SELECT * FROM deal WHERE deal_id = ?;

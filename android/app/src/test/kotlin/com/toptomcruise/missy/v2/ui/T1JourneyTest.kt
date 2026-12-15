@@ -28,7 +28,6 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performCustomAccessibilityActionWithLabel
 import androidx.compose.ui.test.performScrollTo
-import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.unit.Density
 import androidx.test.core.app.ApplicationProvider
@@ -316,9 +315,7 @@ class T1JourneyTest {
         compose.onNode(hasContentDescription("展開明細") and hasClickAction()).performScrollTo().performClick()
         waitForText("信稿 1 封")
 
-        compose.onNode(hasText("逐項處理（6 項）") and hasClickAction())
-            .performScrollTo()
-            .performSemanticsAction(SemanticsActions.OnClick)
+        compose.onNode(hasText("逐項處理（6 項）") and hasClickAction()).performScrollTo().performClick()
         waitForText("逐項處理")
         presenterState.value.backHome()
 

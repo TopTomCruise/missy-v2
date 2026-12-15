@@ -459,7 +459,7 @@ private fun DealNewPanel(
                 SmallPillButton(
                     "建立新案",
                     onClick = onCreate,
-                    filled = true,
+                    filled = false,
                     enabled = enabled,
                     modifier = Modifier.testTag("deal-create"),
                 )

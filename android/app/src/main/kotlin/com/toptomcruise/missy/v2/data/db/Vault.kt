@@ -499,6 +499,7 @@ class Vault(
             deal_id = deal.dealId,
             workspace_id = deal.workspaceId,
             brand_id = deal.brandId,
+            brand_display_name = deal.brandDisplayName,
             short_name = deal.shortName,
             revision = deal.revision,
             created_at = if (deal.hasCreatedAt()) deal.createdAt.toEpochMs() else 0L,
@@ -512,6 +513,7 @@ class Vault(
         .setWorkspaceId(workspace_id)
         .setDealId(deal_id)
         .setBrandId(brand_id)
+        .setBrandDisplayName(brand_display_name)
         .setShortName(short_name)
         .setRevision(revision)
         .setCreatedAt(timestampFromEpochMillis(created_at))

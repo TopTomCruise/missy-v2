@@ -54,6 +54,7 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -520,44 +521,62 @@ fun BottomNav(
     onNext: (() -> Unit)? = null,
     onBrands: (() -> Unit)? = null,
 ) {
-    Row(
+    Box(
         modifier = Modifier
             .fillMaxWidth()
-            .background(MissyColors.navGlassFallback)
-            .padding(horizontal = MissySpacing.x8, vertical = MissySpacing.x8),
-        horizontalArrangement = Arrangement.SpaceAround,
-        verticalAlignment = Alignment.CenterVertically,
+            .background(MissyColors.navGlassFallback),
     ) {
-        NavTab(
-            "下一步",
-            selected = selected == BottomTab.Next,
-            icon = { Icon(Icons.Rounded.Check, contentDescription = null, tint = if (selected == BottomTab.Next) MissyColors.textInverse else MissyColors.textSecondary) },
-            onClick = onNext,
-            testTag = "nav-next",
-        )
+        // 無聲攔截層：導覽列空白處與不可點分頁只吃掉觸控，不讓事件穿透到底層卡片。
         Box(
             modifier = Modifier
-                .size(64.dp)
-                .missyShadow(MissyShadowSite.MissyEntry, CircleShape)
-                .clip(CircleShape)
-                .background(MissyColors.navGlassFallback)
-                .border(MissyBorders.emphasis, MissyColors.raised, CircleShape)
-                .then(if (onMissy != null) Modifier.clickable(role = Role.Button, onClick = onMissy) else Modifier),
-            contentAlignment = Alignment.Center,
-        ) { MissyMark(40.dp, MissyMood.Idle) }
-        NavTab(
-            "品牌",
-            selected = selected == BottomTab.Brands,
-            icon = {
-                Icon(
-                    Icons.Rounded.Person,
-                    contentDescription = null,
-                    tint = if (selected == BottomTab.Brands) MissyColors.textInverse else MissyColors.textSecondary,
-                )
-            },
-            onClick = onBrands,
-            testTag = "nav-brands",
+                .matchParentSize()
+                .pointerInput(Unit) {
+                    awaitPointerEventScope {
+                        while (true) {
+                            val event = awaitPointerEvent()
+                            event.changes.forEach { change -> if (!change.isConsumed) change.consume() }
+                        }
+                    }
+                },
         )
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = MissySpacing.x8, vertical = MissySpacing.x8),
+            horizontalArrangement = Arrangement.SpaceAround,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            NavTab(
+                "下一步",
+                selected = selected == BottomTab.Next,
+                icon = { Icon(Icons.Rounded.Check, contentDescription = null, tint = if (selected == BottomTab.Next) MissyColors.textInverse else MissyColors.textSecondary) },
+                onClick = onNext,
+                testTag = "nav-next",
+            )
+            Box(
+                modifier = Modifier
+                    .size(64.dp)
+                    .missyShadow(MissyShadowSite.MissyEntry, CircleShape)
+                    .clip(CircleShape)
+                    .background(MissyColors.navGlassFallback)
+                    .border(MissyBorders.emphasis, MissyColors.raised, CircleShape)
+                    .then(if (onMissy != null) Modifier.clickable(role = Role.Button, onClick = onMissy) else Modifier),
+                contentAlignment = Alignment.Center,
+            ) { MissyMark(40.dp, MissyMood.Idle) }
+            NavTab(
+                "品牌",
+                selected = selected == BottomTab.Brands,
+                icon = {
+                    Icon(
+                        Icons.Rounded.Person,
+                        contentDescription = null,
+                        tint = if (selected == BottomTab.Brands) MissyColors.textInverse else MissyColors.textSecondary,
+                    )
+                },
+                onClick = onBrands,
+                testTag = "nav-brands",
+            )
+        }
     }
 }
 

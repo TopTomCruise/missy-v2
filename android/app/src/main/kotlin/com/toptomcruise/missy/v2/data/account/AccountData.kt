@@ -273,7 +273,7 @@ class Accounts(
             onUnknown = { mutation -> editor.onUnknown(mutation) },
             onDealReceipt = { mutation, result -> deals.applyReceipt(mutation, result) },
             onDealConflict = { mutation, result -> deals.onConflict(mutation, result) },
-            onDealRejected = { _, _ -> notices.tryEmit("這次歸案沒有成功，請再試一次") },
+            onDealRejected = { mutation, serverRevision -> deals.onRejected(mutation, serverRevision) },
         )
         val repository = MissyRepository(
             vault = vault,

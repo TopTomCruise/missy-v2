@@ -3,6 +3,7 @@ CREATE TABLE IF NOT EXISTS deal (
   deal_id TEXT NOT NULL PRIMARY KEY,
   workspace_id TEXT NOT NULL,
   brand_id TEXT NOT NULL,
+  brand_display_name TEXT NOT NULL DEFAULT '',
   short_name TEXT NOT NULL,
   revision INTEGER NOT NULL,
   created_at INTEGER NOT NULL,

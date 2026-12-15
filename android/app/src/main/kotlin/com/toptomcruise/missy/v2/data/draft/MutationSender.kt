@@ -93,9 +93,18 @@ class MutationSender(
                     skipped += entity
                     continue
                 }
+                if (mutation.kind == MutationKind.DRAFT_ASSIGN) {
+                    // 歸案被明確拒絕：由協調器補拉或回滾到 preimage 並清掉這批列，不留在 REJECTED 卡住草稿。
+                    onDealRejected(outbound, base)
+                    if (vault.mutation(mutation.clientMutationId) != null) {
+                        retryWithBackoff = true
+                        skipped += entity
+                    }
+                    continue
+                }
                 // 4xx：伺服器明確拒絕內容，但沒有新版本；同一實體後面的修改照順序送。
                 vault.rejectMutation(mutation.clientMutationId, error.code)
-                if (mutation.kind == MutationKind.DRAFT_ASSIGN) onDealRejected(outbound, base) else onRejected(outbound, base)
+                onRejected(outbound, base)
                 continue
             }
             vault.insertReceipt(
@@ -107,12 +116,11 @@ class MutationSender(
             )
             if (receipt.status == ReceiptStatus.RECEIPT_STATUS_CONFLICT) {
                 if (dealResult != null) {
-                    // 歸案衝突：以雲端為準，不留在佇列停住；協調器補拉最新草稿與歸屬後刪列。
+                    // 歸案衝突：協調器補拉成功或永久失敗都會清掉 pending 列；補拉暫時失敗則維持 PENDING 退避重試。
                     onDealConflict(outbound, dealResult!!)
                     if (vault.mutation(mutation.clientMutationId) != null) {
-                        vault.rejectMutation(mutation.clientMutationId, MutationRejection.CODE_CONFLICT)
-                        onDealRejected(outbound, receipt.revision)
-                        blocked += entity
+                        vault.noteMutationAttempt(mutation.clientMutationId, mutation.attempts + 1, MutationRejection.CODE_CONFLICT)
+                        retryWithBackoff = true
                         skipped += entity
                     }
                     continue
