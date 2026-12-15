@@ -1,29 +1,86 @@
 name: Android
 
+# 只在真的改到 Android 會吃的東西時跑。草稿 PR 不跑，標成 ready for review 時才跑。
 on:
   pull_request:
-    paths:
-      - 'android/**'
-      - 'contract/**'
-      - 'DESIGN.md'
-      - '.github/workflows/android.yml'
+    types: [opened, synchronize, reopened, ready_for_review]
   workflow_dispatch:
 
 permissions:
   contents: read
 
+# 同一個 PR 有新推上來就取消舊的：舊的那組結果已經沒人要看了。
 concurrency:
   group: android-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 jobs:
+  # 只有這個 job 在算「這次動到 Android 管的東西了嗎」。
+  # 用 job 層 if 而不是 workflow 層 paths：略過時回報 success（不是 Pending），
+  # 之後設成合併必過也不會讓 PR 卡住。算不出差異就當作有改，寧可多跑一次。
+  areas:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      android: ${{ steps.diff.outputs.android }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: 這次改了哪些區塊
+        id: diff
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          set -euo pipefail
+          files="$(git ls-files)"
+          if [ -n "$BASE_SHA" ] && git cat-file -e "$BASE_SHA^{commit}" 2>/dev/null; then
+            case "$GITHUB_EVENT_NAME" in
+              pull_request) files="$(git diff --name-only "$BASE_SHA...$HEAD_SHA")" ;;
+              push) files="$(git diff --name-only "$BASE_SHA..$HEAD_SHA")" ;;
+            esac
+          fi
+          # PR 的 files 是整個 PR 累計的 diff。判斷「這次推送有沒有改到這個 workflow 自己」
+          # 得看這次推送的最後一個 commit，否則設定在 PR 裡改過一次之後，每次推送都會重跑。
+          pushed="$files"
+          if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
+            pushed="$(git diff --name-only "$HEAD_SHA^..$HEAD_SHA" 2>/dev/null || printf '%s\n' "$files")"
+          fi
+          # 先把清單寫成檔案再 grep：`printf ... | grep -q` 在 pipefail 下會因為 grep 提早關 pipe
+          # 而收到 SIGPIPE，清單長度一變結果就跟著變。
+          changed="$RUNNER_TEMP/changed-files.txt"
+          thispush="$RUNNER_TEMP/pushed-files.txt"
+          printf '%s\n' "$files" > "$changed"
+          printf '%s\n' "$pushed" > "$thispush"
+          echo '這次 PR 累計改了以下檔案：'
+          sed 's/^/  /' "$changed"
+          # contract：android 直接吃 contract/gen/kotlin 與 contract/vectors。
+          # DESIGN.md：:app 的 lint 規則（checkRules）就是在守它。
+          if grep -qE '^android/|^contract/|^DESIGN\.md$' "$changed" ||
+             grep -qxF '.github/workflows/android.yml' "$thispush"; then
+            echo 'android=true' >> "$GITHUB_OUTPUT"
+          else
+            echo 'android=false' >> "$GITHUB_OUTPUT"
+          fi
+
   android:
+    needs: areas
+    if: needs.areas.outputs.android == 'true' && (github.event_name == 'workflow_dispatch' || github.event.pull_request.draft == false)
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
+      # 官方 action：快取 Gradle User Home（wrapper 發行版、相依套件、本機 build cache）。
+      # cache-provider 用 MIT 的 basic；cache-read-only 明確設 false，
+      # 否則 PR 觸發的 run 預設只讀不寫，同一個 PR 的第二次推上來就沒有東西可還原。
+      - uses: gradle/actions/setup-gradle@v6
+        with:
+          cache-provider: basic
+          cache-read-only: false
       - name: Run unit tests, lint and debug build
         working-directory: android
         run: |
