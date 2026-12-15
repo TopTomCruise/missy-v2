@@ -52,7 +52,7 @@ public final class DraftProto {
       "ssy/v2/summarization.proto\032\023missy/v2/tod" +
       "o.proto\032\031missy/v2/transcript.proto\"Q\n\tDr" +
       "aftItem\022+\n\004kind\030\001 \001(\0162\027.missy.v2.DraftIt" +
-      "emKindR\004kind\022\027\n\007item_id\030\002 \001(\tR\006itemId\"\276\007" +
+      "emKindR\004kind\022\027\n\007item_id\030\002 \001(\tR\006itemId\"\353\t" +
       "\n\005Draft\022!\n\014workspace_id\030\001 \001(\tR\013workspace" +
       "Id\022\031\n\010draft_id\030\002 \001(\tR\007draftId\022!\n\014recordi" +
       "ng_id\030\003 \001(\tR\013recordingId\022\032\n\010revision\030\004 \001" +
@@ -76,16 +76,23 @@ public final class DraftProto {
       "ce\030\022 \001(\0162\037.missy.v2.DraftAssignmentSourc" +
       "eR\020assignmentSource\0229\n\031suggested_deal_sh" +
       "ort_name\030\023 \001(\tR\026suggestedDealShortName\022&" +
-      "\n\017deal_short_name\030\024 \001(\tR\rdealShortName*Y" +
-      "\n\nDraftState\022\033\n\027DRAFT_STATE_UNSPECIFIED\020" +
-      "\000\022\025\n\021DRAFT_STATE_READY\020\001\022\027\n\023DRAFT_STATE_" +
-      "HANDLED\020\002*\203\001\n\rDraftItemKind\022\037\n\033DRAFT_ITE" +
-      "M_KIND_UNSPECIFIED\020\000\022\033\n\027DRAFT_ITEM_KIND_" +
-      "PENDING\020\001\022\030\n\024DRAFT_ITEM_KIND_TODO\020\002\022\032\n\026D" +
-      "RAFT_ITEM_KIND_LETTER\020\003Bh\n\031com.toptomcru" +
-      "ise.missy.v2B\nDraftProtoP\001\242\002\003MXX\252\002\010Missy" +
-      ".V2\312\002\010Missy\\V2\342\002\024Missy\\V2\\GPBMetadata\352\002\t" +
-      "Missy::V2b\006proto3"
+      "\n\017deal_short_name\030\024 \001(\tR\rdealShortName\022\031" +
+      "\n\010brand_id\030\025 \001(\tR\007brandId\022,\n\022brand_displ" +
+      "ay_name\030\026 \001(\tR\020brandDisplayName\022W\n\027brand" +
+      "_assignment_status\030\027 \001(\0162\037.missy.v2.Draf" +
+      "tAssignmentStatusR\025brandAssignmentStatus" +
+      "\022W\n\027brand_assignment_source\030\030 \001(\0162\037.miss" +
+      "y.v2.DraftAssignmentSourceR\025brandAssignm" +
+      "entSource\0220\n\024suggested_brand_name\030\031 \001(\tR" +
+      "\022suggestedBrandName*Y\n\nDraftState\022\033\n\027DRA" +
+      "FT_STATE_UNSPECIFIED\020\000\022\025\n\021DRAFT_STATE_RE" +
+      "ADY\020\001\022\027\n\023DRAFT_STATE_HANDLED\020\002*\203\001\n\rDraft" +
+      "ItemKind\022\037\n\033DRAFT_ITEM_KIND_UNSPECIFIED\020" +
+      "\000\022\033\n\027DRAFT_ITEM_KIND_PENDING\020\001\022\030\n\024DRAFT_" +
+      "ITEM_KIND_TODO\020\002\022\032\n\026DRAFT_ITEM_KIND_LETT" +
+      "ER\020\003Bh\n\031com.toptomcruise.missy.v2B\nDraft" +
+      "ProtoP\001\242\002\003MXX\252\002\010Missy.V2\312\002\010Missy\\V2\342\002\024Mi" +
+      "ssy\\V2\\GPBMetadata\352\002\tMissy::V2b\006proto3"
     };
     descriptor = com.google.protobuf.Descriptors.FileDescriptor
       .internalBuildGeneratedFileFrom(descriptorData,
@@ -110,7 +117,7 @@ public final class DraftProto {
     internal_static_missy_v2_Draft_fieldAccessorTable = new
       com.google.protobuf.GeneratedMessage.FieldAccessorTable(
         internal_static_missy_v2_Draft_descriptor,
-        new java.lang.String[] { "WorkspaceId", "DraftId", "RecordingId", "Revision", "State", "ReadAt", "Summary", "Pending", "Todos", "Letters", "Framework", "Evidence", "Transcript", "Items", "BrandFacts", "DealId", "AssignmentStatus", "AssignmentSource", "SuggestedDealShortName", "DealShortName", });
+        new java.lang.String[] { "WorkspaceId", "DraftId", "RecordingId", "Revision", "State", "ReadAt", "Summary", "Pending", "Todos", "Letters", "Framework", "Evidence", "Transcript", "Items", "BrandFacts", "DealId", "AssignmentStatus", "AssignmentSource", "SuggestedDealShortName", "DealShortName", "BrandId", "BrandDisplayName", "BrandAssignmentStatus", "BrandAssignmentSource", "SuggestedBrandName", });
     descriptor.resolveAllFeaturesImmutable();
     com.google.protobuf.TimestampProto.getDescriptor();
     com.toptomcruise.missy.v2.DealProto.getDescriptor();

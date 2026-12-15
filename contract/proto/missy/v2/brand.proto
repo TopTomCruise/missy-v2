@@ -1,0 +1,68 @@
+syntax = "proto3";
+
+package missy.v2;
+
+import "google/protobuf/timestamp.proto";
+import "missy/v2/mutation.proto";
+
+// 品牌身分：跨會議認得同一個品牌。案子、事實與草稿都掛在 brand_id 底下，
+// 但品牌是人事後確認的：模型只能「從既有品牌挑一個」或「說是新品牌並給名字」，
+// 雲端不判斷語意，只檢查挑的品牌屬於這個帳號（別人的 id 一律當成未歸）。
+// 顯示名稱可改名；同名不自動合併（那是業務的決定，不是字串比對）。
+message Brand {
+  string workspace_id = 1;
+  string brand_id = 2;
+  string display_name = 3; // 業務認得的那個名字；改名只動這一欄
+  // 只有建立與改名會讓它前進；把草稿改選到這個品牌不算改品牌本身，
+  // 才不會讓同時改名的人無故撞版本。
+  int64 revision = 4;
+  google.protobuf.Timestamp created_at = 5;
+  google.protobuf.Timestamp updated_at = 6;
+}
+
+// 這個帳號的品牌清單（建立順序）。手機選品牌、以及模型挑品牌都用同一份。
+message BrandList {
+  string workspace_id = 1;
+  repeated Brand brands = 2;
+}
+
+// 只改顯示名稱；品牌底下的案子、草稿、事實一概不動。entity_id 是 brand_id。
+message RenameBrand {
+  MutationRef mutation = 1;
+  string display_name = 2;
+}
+
+// 草稿改選品牌的方式：挑既有的，或建一個新的（名稱可原地改）。
+enum BrandAssignmentTarget {
+  BRAND_ASSIGNMENT_TARGET_UNSPECIFIED = 0;
+  BRAND_ASSIGNMENT_TARGET_EXISTING_BRAND = 1; // 確認或改選到既有品牌
+  BRAND_ASSIGNMENT_TARGET_NEW_BRAND = 2; // 新品牌（名稱自填或用模型建議）
+}
+
+// 改選品牌：草稿、這一場的待辦與事實一起移過去，同一個交易全部成立或全部不動。
+// 換品牌時原本的案子不屬於新品牌，所以案子一起退回未歸（要做什麼案子由業務再決定）。
+// 雲端不判斷「這個名稱像不像既有品牌」：同名也照建，不合併。
+// entity_id 是 draft_id；base_revision 是 Draft.revision，兩台手機同時改選時較晚的被擋下。
+message AssignDraftBrand {
+  MutationRef mutation = 1;
+  BrandAssignmentTarget target = 2;
+  string brand_id = 3; // EXISTING_BRAND 用；必須是這個帳號的品牌
+  string display_name = 4; // NEW_BRAND 用；空白時由伺服器拒絕，不自己編
+  // 反向動作（4 秒復原）：一併把原本那一案還原，必須是這個帳號、屬於這次選定的品牌；
+  // 空白＝只還原品牌，案子停在未歸。
+  string restore_deal_id = 5;
+}
+
+// 品牌改名與改選的回執：Receipt 對版本，brand 是這次確認或新建的品牌。
+message BrandMutationResult {
+  Receipt receipt = 1;
+  Brand brand = 2;
+}
+
+// 改選品牌的回執多帶舊值，手機不必自己記著就能送反向動作。
+message BrandAssignmentResult {
+  Receipt receipt = 1;
+  Brand brand = 2;
+  string previous_brand_id = 3;
+  string previous_deal_id = 4;
+}

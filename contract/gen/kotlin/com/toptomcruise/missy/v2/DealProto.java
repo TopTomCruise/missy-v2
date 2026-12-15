@@ -73,48 +73,50 @@ public final class DealProto {
       "\n\023missy/v2/deal.proto\022\010missy.v2\032\037google/" +
       "protobuf/timestamp.proto\032\027missy/v2/mutat" +
       "ion.proto\032\026missy/v2/pending.proto\032\023missy" +
-      "/v2/todo.proto\"\216\002\n\004Deal\022!\n\014workspace_id\030" +
+      "/v2/todo.proto\"\274\002\n\004Deal\022!\n\014workspace_id\030" +
       "\001 \001(\tR\013workspaceId\022\027\n\007deal_id\030\002 \001(\tR\006dea" +
       "lId\022\031\n\010brand_id\030\003 \001(\tR\007brandId\022\035\n\nshort_" +
       "name\030\004 \001(\tR\tshortName\022\032\n\010revision\030\005 \001(\003R" +
       "\010revision\0229\n\ncreated_at\030\006 \001(\0132\032.google.p" +
       "rotobuf.TimestampR\tcreatedAt\0229\n\nupdated_" +
       "at\030\007 \001(\0132\032.google.protobuf.TimestampR\tup" +
-      "datedAt\"n\n\010DealList\022!\n\014workspace_id\030\001 \001(" +
-      "\tR\013workspaceId\022\031\n\010brand_id\030\002 \001(\tR\007brandI" +
-      "d\022$\n\005deals\030\003 \003(\0132\016.missy.v2.DealR\005deals\"" +
-      "\307\001\n\014DealSnapshot\022!\n\014workspace_id\030\001 \001(\tR\013" +
-      "workspaceId\022\"\n\004deal\030\002 \001(\0132\016.missy.v2.Dea" +
-      "lR\004deal\022)\n\005facts\030\003 \003(\0132\023.missy.v2.BrandF" +
-      "actR\005facts\022(\n\005todos\030\004 \003(\0132\022.missy.v2.Tod" +
-      "oCardR\005todos\022\033\n\tdraft_ids\030\005 \003(\tR\010draftId" +
-      "s\"y\n\nCreateDeal\0221\n\010mutation\030\001 \001(\0132\025.miss" +
-      "y.v2.MutationRefR\010mutation\022\031\n\010brand_id\030\002" +
-      " \001(\tR\007brandId\022\035\n\nshort_name\030\003 \001(\tR\tshort" +
-      "Name\"^\n\nRenameDeal\0221\n\010mutation\030\001 \001(\0132\025.m" +
-      "issy.v2.MutationRefR\010mutation\022\035\n\nshort_n" +
-      "ame\030\002 \001(\tR\tshortName\"\314\001\n\013AssignDraft\0221\n\010" +
-      "mutation\030\001 \001(\0132\025.missy.v2.MutationRefR\010m" +
-      "utation\0227\n\006target\030\002 \001(\0162\037.missy.v2.Draft" +
-      "AssignmentTargetR\006target\022\027\n\007deal_id\030\003 \001(" +
-      "\tR\006dealId\022\031\n\010brand_id\030\004 \001(\tR\007brandId\022\035\n\n" +
-      "short_name\030\005 \001(\tR\tshortName\"e\n\022DealMutat" +
-      "ionResult\022+\n\007receipt\030\001 \001(\0132\021.missy.v2.Re" +
-      "ceiptR\007receipt\022\"\n\004deal\030\002 \001(\0132\016.missy.v2." +
-      "DealR\004deal*\266\001\n\025DraftAssignmentStatus\022\'\n#" +
-      "DRAFT_ASSIGNMENT_STATUS_UNSPECIFIED\020\000\022%\n" +
-      "!DRAFT_ASSIGNMENT_STATUS_SUGGESTED\020\001\022%\n!" +
-      "DRAFT_ASSIGNMENT_STATUS_CONFIRMED\020\002\022&\n\"D" +
-      "RAFT_ASSIGNMENT_STATUS_UNASSIGNED\020\003*c\n\025D" +
-      "raftAssignmentSource\022\'\n#DRAFT_ASSIGNMENT" +
-      "_SOURCE_UNSPECIFIED\020\000\022!\n\035DRAFT_ASSIGNMEN" +
-      "T_SOURCE_MODEL\020\001*\221\001\n\025DraftAssignmentTarg" +
-      "et\022\'\n#DRAFT_ASSIGNMENT_TARGET_UNSPECIFIE" +
-      "D\020\000\022)\n%DRAFT_ASSIGNMENT_TARGET_EXISTING_" +
-      "DEAL\020\001\022$\n DRAFT_ASSIGNMENT_TARGET_NEW_DE" +
-      "AL\020\002Bg\n\031com.toptomcruise.missy.v2B\tDealP" +
-      "rotoP\001\242\002\003MXX\252\002\010Missy.V2\312\002\010Missy\\V2\342\002\024Mis" +
-      "sy\\V2\\GPBMetadata\352\002\tMissy::V2b\006proto3"
+      "datedAt\022,\n\022brand_display_name\030\010 \001(\tR\020bra" +
+      "ndDisplayName\"n\n\010DealList\022!\n\014workspace_i" +
+      "d\030\001 \001(\tR\013workspaceId\022\031\n\010brand_id\030\002 \001(\tR\007" +
+      "brandId\022$\n\005deals\030\003 \003(\0132\016.missy.v2.DealR\005" +
+      "deals\"\307\001\n\014DealSnapshot\022!\n\014workspace_id\030\001" +
+      " \001(\tR\013workspaceId\022\"\n\004deal\030\002 \001(\0132\016.missy." +
+      "v2.DealR\004deal\022)\n\005facts\030\003 \003(\0132\023.missy.v2." +
+      "BrandFactR\005facts\022(\n\005todos\030\004 \003(\0132\022.missy." +
+      "v2.TodoCardR\005todos\022\033\n\tdraft_ids\030\005 \003(\tR\010d" +
+      "raftIds\"y\n\nCreateDeal\0221\n\010mutation\030\001 \001(\0132" +
+      "\025.missy.v2.MutationRefR\010mutation\022\031\n\010bran" +
+      "d_id\030\002 \001(\tR\007brandId\022\035\n\nshort_name\030\003 \001(\tR" +
+      "\tshortName\"^\n\nRenameDeal\0221\n\010mutation\030\001 \001" +
+      "(\0132\025.missy.v2.MutationRefR\010mutation\022\035\n\ns" +
+      "hort_name\030\002 \001(\tR\tshortName\"\314\001\n\013AssignDra" +
+      "ft\0221\n\010mutation\030\001 \001(\0132\025.missy.v2.Mutation" +
+      "RefR\010mutation\0227\n\006target\030\002 \001(\0162\037.missy.v2" +
+      ".DraftAssignmentTargetR\006target\022\027\n\007deal_i" +
+      "d\030\003 \001(\tR\006dealId\022\031\n\010brand_id\030\004 \001(\tR\007brand" +
+      "Id\022\035\n\nshort_name\030\005 \001(\tR\tshortName\"e\n\022Dea" +
+      "lMutationResult\022+\n\007receipt\030\001 \001(\0132\021.missy" +
+      ".v2.ReceiptR\007receipt\022\"\n\004deal\030\002 \001(\0132\016.mis" +
+      "sy.v2.DealR\004deal*\266\001\n\025DraftAssignmentStat" +
+      "us\022\'\n#DRAFT_ASSIGNMENT_STATUS_UNSPECIFIE" +
+      "D\020\000\022%\n!DRAFT_ASSIGNMENT_STATUS_SUGGESTED" +
+      "\020\001\022%\n!DRAFT_ASSIGNMENT_STATUS_CONFIRMED\020" +
+      "\002\022&\n\"DRAFT_ASSIGNMENT_STATUS_UNASSIGNED\020" +
+      "\003*\206\001\n\025DraftAssignmentSource\022\'\n#DRAFT_ASS" +
+      "IGNMENT_SOURCE_UNSPECIFIED\020\000\022!\n\035DRAFT_AS" +
+      "SIGNMENT_SOURCE_MODEL\020\001\022!\n\035DRAFT_ASSIGNM" +
+      "ENT_SOURCE_HUMAN\020\002*\221\001\n\025DraftAssignmentTa" +
+      "rget\022\'\n#DRAFT_ASSIGNMENT_TARGET_UNSPECIF" +
+      "IED\020\000\022)\n%DRAFT_ASSIGNMENT_TARGET_EXISTIN" +
+      "G_DEAL\020\001\022$\n DRAFT_ASSIGNMENT_TARGET_NEW_" +
+      "DEAL\020\002Bg\n\031com.toptomcruise.missy.v2B\tDea" +
+      "lProtoP\001\242\002\003MXX\252\002\010Missy.V2\312\002\010Missy\\V2\342\002\024M" +
+      "issy\\V2\\GPBMetadata\352\002\tMissy::V2b\006proto3"
     };
     descriptor = com.google.protobuf.Descriptors.FileDescriptor
       .internalBuildGeneratedFileFrom(descriptorData,
@@ -129,7 +131,7 @@ public final class DealProto {
     internal_static_missy_v2_Deal_fieldAccessorTable = new
       com.google.protobuf.GeneratedMessage.FieldAccessorTable(
         internal_static_missy_v2_Deal_descriptor,
-        new java.lang.String[] { "WorkspaceId", "DealId", "BrandId", "ShortName", "Revision", "CreatedAt", "UpdatedAt", });
+        new java.lang.String[] { "WorkspaceId", "DealId", "BrandId", "ShortName", "Revision", "CreatedAt", "UpdatedAt", "BrandDisplayName", });
     internal_static_missy_v2_DealList_descriptor =
       getDescriptor().getMessageTypes().get(1);
     internal_static_missy_v2_DealList_fieldAccessorTable = new

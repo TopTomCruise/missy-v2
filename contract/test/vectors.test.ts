@@ -35,7 +35,13 @@ import {
   SourceAvailabilitySchema,
 } from "../gen/ts/missy/v2/local_source_pb.js";
 import { DraftSchema } from "../gen/ts/missy/v2/draft_pb.js";
-import { DraftAssignmentStatus, DraftAssignmentTarget } from "../gen/ts/missy/v2/deal_pb.js";
+import { DraftAssignmentSource, DraftAssignmentStatus, DraftAssignmentTarget, DealSchema } from "../gen/ts/missy/v2/deal_pb.js";
+import {
+  AssignDraftBrandSchema,
+  BrandAssignmentTarget,
+  BrandListSchema,
+  BrandSchema,
+} from "../gen/ts/missy/v2/brand_pb.js";
 import { CreateDraftRequestSchema } from "../gen/ts/missy/v2/draft_request_pb.js";
 import { RememberedTermsSchema } from "../gen/ts/missy/v2/terminology_pb.js";
 import { SegmentUploadResponseSchema, TranscriptSegmentSchema } from "../gen/ts/missy/v2/transcription_pb.js";
@@ -476,4 +482,108 @@ test("連接 Gmail：同一 Google 帳號才准接、三態固定、撤銷後重
       (vector.never_in_response_or_log as string[]).includes("access_token"),
     "權杖永不進回應與日誌",
   );
+});
+
+test("品牌身分：端點、列舉與可選欄位固定，舊版 App 忽略不認得的品牌欄位", () => {
+  const vector = read("brand-identity.json");
+
+  // 手機直接打這三條；改路徑或方法就是跨端破壞，必須先動這份向量。
+  const endpoints = vector.endpoints as Record<string, Record<string, unknown>>;
+  const expected: Record<string, { method: string; path: string; status: number }> = {
+    list: { method: "GET", path: "/v1/brands", status: 200 },
+    assign: { method: "POST", path: "/v1/drafts/:draftId/brand-assignments", status: 200 },
+    rename: { method: "POST", path: "/v1/brands/:brandId/renames", status: 200 },
+  };
+  for (const [name, want] of Object.entries(expected)) {
+    const endpoint = endpoints[name];
+    assert.ok(endpoint, `缺少 ${name} 端點`);
+    assert.equal(endpoint.method, want.method);
+    assert.equal(endpoint.path, want.path);
+    assert.equal(endpoint.success_status, want.status);
+    assert.equal(endpoint.auth, "bearer_session", "品牌清單與改選都要帶自己的登入");
+  }
+
+  // 列舉的數字是線路契約的一部分：兩端不能各自編號。
+  const expectation = vector.expect as Record<string, unknown>;
+  assert.equal(fromEnum(BrandAssignmentTarget, (vector.assign as Record<string, unknown>).target, "BRAND_ASSIGNMENT_TARGET_"), BrandAssignmentTarget.NEW_BRAND);
+  assert.equal(fromEnum(BrandAssignmentTarget, (vector.undo as Record<string, unknown>).target, "BRAND_ASSIGNMENT_TARGET_"), BrandAssignmentTarget.EXISTING_BRAND);
+  assert.equal(fromEnum(BrandAssignmentTarget, (vector.stale as Record<string, unknown>).target, "BRAND_ASSIGNMENT_TARGET_"), BrandAssignmentTarget.EXISTING_BRAND);
+  assert.equal(
+    fromEnum(DraftAssignmentStatus, expectation["brand_assignment_status_after_assign"], "DRAFT_ASSIGNMENT_STATUS_"),
+    DraftAssignmentStatus.CONFIRMED,
+  );
+  assert.equal(
+    fromEnum(DraftAssignmentSource, expectation["brand_assignment_source_after_assign"], "DRAFT_ASSIGNMENT_SOURCE_"),
+    DraftAssignmentSource.HUMAN,
+  );
+
+  // 名稱規則與升級名稱：雲端與手機讀同一個數字、同一個字。
+  const brandName = vector.brand_name as Record<string, unknown>;
+  assert.equal(brandName.max_chars, 40, "品牌顯示名稱上限是跨端常數，不是各端各自決定");
+  assert.equal(brandName.unnamed_display_name, "未命名品牌", "升級時不從摘要或信稿主旨猜品牌名");
+
+  // 反向動作的 base_revision 就是改選回執給的版本：手機拿著回執就能送復原。
+  const assign = vector.assign as { mutation: { base_revision: string } };
+  const undo = vector.undo as { mutation: { base_revision: string } };
+  assert.equal(assign.mutation.base_revision, "1");
+  assert.equal(undo.mutation.base_revision, expectation["assign_revision"]);
+  assert.equal(vector.undo_window_ms, 4000, "4 秒復原");
+
+  // 伺服器收的就是這一包：請求可以直接解成契約型別。
+  const assignRequest = fromJson(AssignDraftBrandSchema, vector.assign as unknown as JsonValue);
+  assert.equal(assignRequest.target, BrandAssignmentTarget.NEW_BRAND);
+  assert.equal(assignRequest.displayName, "山霧設計");
+  assert.equal(assignRequest.brandId, "");
+  const undoRequest = fromJson(AssignDraftBrandSchema, vector.undo as unknown as JsonValue);
+  assert.equal(undoRequest.brandId, "brand_from");
+  assert.equal(undoRequest.restoreDealId, "deal_from", "反向動作要帶回原本的案子");
+});
+
+test("品牌的品牌名與案子：草稿帶品牌狀態（系統猜的／已確認）與名稱建議，案子帶品牌顯示名稱", () => {
+  const vector = read("brand-identity.json");
+  const expectation = vector.expect as Record<string, unknown>;
+
+  // 已確認的草稿：有品牌、有顯示名稱，沒有新品牌的名字建議。
+  const draft = fromJson(DraftSchema, vector.draft as JsonValue);
+  assert.equal(draft.brandId, "brand_qinghe");
+  assert.equal(draft.brandDisplayName, "晴禾選品");
+  assert.equal(draft.brandAssignmentStatus, DraftAssignmentStatus.CONFIRMED);
+  assert.equal(draft.brandAssignmentSource, DraftAssignmentSource.HUMAN);
+  assert.equal(draft.suggestedBrandName, "");
+
+  // 系統猜的新品牌：品牌還沒建立（顯示名稱留空），只有名字建議，案子還沒歸。
+  const guessed = fromJson(DraftSchema, vector.guessed_new_brand_draft as JsonValue);
+  assert.equal(guessed.brandId, "brand_shanwu_20261215", "未歸時仍是這場錄音的穩定鍵");
+  assert.equal(guessed.brandDisplayName, "");
+  assert.equal(guessed.brandAssignmentStatus, DraftAssignmentStatus.SUGGESTED);
+  assert.equal(guessed.brandAssignmentSource, DraftAssignmentSource.MODEL);
+  assert.equal(guessed.suggestedBrandName, "山霧設計");
+  assert.equal(guessed.assignmentStatus, DraftAssignmentStatus.UNASSIGNED, "品牌未確定時案子不歸");
+
+  // 案子回應帶品牌顯示名稱；品牌本身只有顯示名稱與版本會變。
+  const deal = fromJson(DealSchema, vector.deal as JsonValue);
+  assert.equal(deal.brandDisplayName, "晴禾選品");
+  assert.equal(deal.shortName, "五店擴點");
+  const brand = fromJson(BrandSchema, vector.brand as JsonValue);
+  assert.equal(brand.displayName, "晴禾選品");
+  assert.equal(brand.revision, 2n);
+  assert.deepEqual(Object.keys(toJson(BrandSchema, brand) as Record<string, unknown>).sort(), [
+    "brandId",
+    "createdAt",
+    "displayName",
+    "revision",
+    "updatedAt",
+    "workspaceId",
+  ]);
+
+  // 品牌清單是同一個訊息重複：手機選品牌與模型挑品牌讀同一份。
+  const list = fromJson(BrandListSchema, { workspaceId: "ws_qinghe", brands: [vector.brand] } as JsonValue);
+  assert.deepEqual(list.brands.map((item) => item.brandId), ["brand_qinghe"]);
+
+  // 舊 APK 會遇到它不認得的欄位：必須可以忽略，而不是整包失敗。
+  const withUnknown = { ...(vector.draft as Record<string, unknown>), ...(vector.unknown_field as Record<string, unknown>) } as JsonValue;
+  const parsed = fromJson(DraftSchema, withUnknown, { ignoreUnknownFields: true });
+  assert.ok(equals(DraftSchema, draft, parsed), "不認得的欄位不能改變已知欄位");
+  assert.equal(expectation["brand_fields_additive"], true);
+  assert.equal(expectation["unknown_fields_ignored"], true);
 });

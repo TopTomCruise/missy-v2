@@ -20,6 +20,8 @@ message Deal {
   int64 revision = 5;
   google.protobuf.Timestamp created_at = 6;
   google.protobuf.Timestamp updated_at = 7;
+  // 案子所屬品牌的顯示名稱（讀品牌表，改名後下一次讀就是新名字）；沒有品牌資料時留空。
+  string brand_display_name = 8;
 }
 
 message DealList {
@@ -48,7 +50,8 @@ enum DraftAssignmentStatus {
 
 enum DraftAssignmentSource {
   DRAFT_ASSIGNMENT_SOURCE_UNSPECIFIED = 0;
-  DRAFT_ASSIGNMENT_SOURCE_MODEL = 1; // 產生草稿的模型從既有案子選的
+  DRAFT_ASSIGNMENT_SOURCE_MODEL = 1; // 產生草稿的模型從既有案子（或品牌）選的
+  DRAFT_ASSIGNMENT_SOURCE_HUMAN = 2; // 裝置帶進來的品牌，或業務自己確認／改選的
 }
 
 enum DraftAssignmentTarget {

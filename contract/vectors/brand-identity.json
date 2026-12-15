@@ -1,0 +1,143 @@
+{
+  "name": "brand-identity-assign-and-undo",
+  "note": "品牌是新增的實體，草稿的品牌欄位都是新增可選欄位（舊版 App 一律忽略）：模型只能從這個帳號的既有品牌挑一個、或說「這是新品牌」並給名字，雲端只驗挑到的品牌屬於這個帳號，別人的或不存在的 id 當成未歸、不寫入。改選品牌把草稿、這一場的待辦與事實一次搬過去，原本的案子退回未歸；反向動作帶回原本的案子就一起還原。同名不自動合併。",
+  "endpoints": {
+    "list": {
+      "auth": "bearer_session",
+      "method": "GET",
+      "path": "/v1/brands",
+      "success_status": 200
+    },
+    "assign": {
+      "auth": "bearer_session",
+      "method": "POST",
+      "path": "/v1/drafts/:draftId/brand-assignments",
+      "success_status": 200
+    },
+    "rename": {
+      "auth": "bearer_session",
+      "method": "POST",
+      "path": "/v1/brands/:brandId/renames",
+      "success_status": 200
+    }
+  },
+  "brand_name": {
+    "max_chars": 40,
+    "unnamed_display_name": "未命名品牌",
+    "note": "升級時每個既有品牌鍵各自變成一個品牌；雲端沒有存過品牌名（只有 brand_<錄音> 這個儲存鍵），所以顯示名稱一律「未命名品牌」，不從摘要或信稿主旨猜一個名字，也不自動合併同名品牌。"
+  },
+  "undo_window_ms": 4000,
+  "assign": {
+    "mutation": {
+      "workspace_id": "ws_qinghe",
+      "client_mutation_id": "cm_brand_assign_1",
+      "entity_id": "draft_qinghe_20261211",
+      "base_revision": "1"
+    },
+    "target": "BRAND_ASSIGNMENT_TARGET_NEW_BRAND",
+    "display_name": "山霧設計"
+  },
+  "undo": {
+    "mutation": {
+      "workspace_id": "ws_qinghe",
+      "client_mutation_id": "cm_brand_assign_undo",
+      "entity_id": "draft_qinghe_20261211",
+      "base_revision": "2"
+    },
+    "target": "BRAND_ASSIGNMENT_TARGET_EXISTING_BRAND",
+    "brand_id": "brand_from",
+    "restore_deal_id": "deal_from"
+  },
+  "stale": {
+    "mutation": {
+      "workspace_id": "ws_qinghe",
+      "client_mutation_id": "cm_brand_assign_stale",
+      "entity_id": "draft_qinghe_20261211",
+      "base_revision": "1"
+    },
+    "target": "BRAND_ASSIGNMENT_TARGET_EXISTING_BRAND",
+    "brand_id": "brand_from"
+  },
+  "rename": {
+    "mutation": {
+      "workspace_id": "ws_qinghe",
+      "client_mutation_id": "cm_brand_rename_1",
+      "entity_id": "brand_qinghe",
+      "base_revision": "1"
+    },
+    "display_name": "晴禾選品"
+  },
+  "model_guess": {
+    "existing_choice": {
+      "brand_id": "brand_qinghe"
+    },
+    "unknown_choice": {
+      "brand_id": "brand_ghost"
+    },
+    "new_brand": {
+      "suggested_name": "山霧設計"
+    }
+  },
+  "draft": {
+    "workspaceId": "ws_qinghe",
+    "draftId": "draft_qinghe_20261211",
+    "recordingId": "rec_qinghe_20261211",
+    "revision": "1",
+    "brandId": "brand_qinghe",
+    "brandDisplayName": "晴禾選品",
+    "brandAssignmentStatus": "DRAFT_ASSIGNMENT_STATUS_CONFIRMED",
+    "brandAssignmentSource": "DRAFT_ASSIGNMENT_SOURCE_HUMAN",
+    "dealId": "deal_qinghe",
+    "assignmentStatus": "DRAFT_ASSIGNMENT_STATUS_CONFIRMED",
+    "dealShortName": "五店擴點"
+  },
+  "guessed_new_brand_draft": {
+    "workspaceId": "ws_qinghe",
+    "draftId": "draft_shanwu_20261215",
+    "recordingId": "rec_shanwu_20261215",
+    "revision": "1",
+    "brandId": "brand_shanwu_20261215",
+    "brandDisplayName": "",
+    "brandAssignmentStatus": "DRAFT_ASSIGNMENT_STATUS_SUGGESTED",
+    "brandAssignmentSource": "DRAFT_ASSIGNMENT_SOURCE_MODEL",
+    "suggestedBrandName": "山霧設計",
+    "assignmentStatus": "DRAFT_ASSIGNMENT_STATUS_UNASSIGNED"
+  },
+  "deal": {
+    "workspaceId": "ws_qinghe",
+    "dealId": "deal_qinghe",
+    "brandId": "brand_qinghe",
+    "brandDisplayName": "晴禾選品",
+    "shortName": "五店擴點",
+    "revision": "2"
+  },
+  "brand": {
+    "workspaceId": "ws_qinghe",
+    "brandId": "brand_qinghe",
+    "displayName": "晴禾選品",
+    "revision": "2",
+    "createdAt": "2026-12-10T06:00:00Z",
+    "updatedAt": "2026-12-12T02:00:00Z"
+  },
+  "expect": {
+    "assign_status": "RECEIPT_STATUS_APPLIED",
+    "assign_revision": "2",
+    "stale_status": "RECEIPT_STATUS_CONFLICT",
+    "stale_revision": "2",
+    "stale_field": "brand_id",
+    "undo_status": "RECEIPT_STATUS_APPLIED",
+    "undo_revision": "3",
+    "brand_assignment_status_after_assign": "DRAFT_ASSIGNMENT_STATUS_CONFIRMED",
+    "brand_assignment_source_after_assign": "DRAFT_ASSIGNMENT_SOURCE_HUMAN",
+    "items_move_together": true,
+    "deal_reset_on_brand_change": true,
+    "same_name_not_merged": true,
+    "unknown_brand_is_unassigned": true,
+    "other_account_brand_is_unassigned": true,
+    "brand_fields_additive": true,
+    "unknown_fields_ignored": true
+  },
+  "unknown_field": {
+    "fieldFromANewerServer": "舊版 App 不認得這個欄位，必須整份忽略而不是整份丟掉"
+  }
+}

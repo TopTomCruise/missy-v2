@@ -27,7 +27,8 @@ export const file_missy_v2_draft_request: GenFile = /*@__PURE__*/
  */
 export type CreateDraftRequest = Message<"missy.v2.CreateDraftRequest"> & {
   /**
-   * 空＝還沒指定品牌；雲端用 recording_id 派生穩定鍵
+   * 手機已經知道的品牌（行事曆或設定帶來的）。空＝還沒指定：雲端把這個帳號的品牌清單交給模型，
+   * 由模型挑一個或說「這是新品牌」並給名字，草稿停在「系統猜的」等業務確認。
    *
    * @generated from field: string brand_id = 1;
    */

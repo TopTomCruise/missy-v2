@@ -43,6 +43,11 @@ private static final long serialVersionUID = 0L;
     assignmentSource_ = 0;
     suggestedDealShortName_ = "";
     dealShortName_ = "";
+    brandId_ = "";
+    brandDisplayName_ = "";
+    brandAssignmentStatus_ = 0;
+    brandAssignmentSource_ = 0;
+    suggestedBrandName_ = "";
   }
 
   public static final com.google.protobuf.Descriptors.Descriptor
@@ -764,6 +769,185 @@ private static final long serialVersionUID = 0L;
     }
   }
 
+  public static final int BRAND_ID_FIELD_NUMBER = 21;
+  @SuppressWarnings("serial")
+  private volatile java.lang.Object brandId_ = "";
+  /**
+   * <pre>
+   * 這一場屬於哪個品牌。未指定品牌時是「這場錄音」的穩定鍵（每場各自一個），
+   * 品牌歸屬狀態才是「有沒有認出來」的真相：系統猜的／已確認／未歸。
+   * </pre>
+   *
+   * <code>string brand_id = 21 [json_name = "brandId"];</code>
+   * @return The brandId.
+   */
+  @java.lang.Override
+  public java.lang.String getBrandId() {
+    java.lang.Object ref = brandId_;
+    if (ref instanceof java.lang.String) {
+      return (java.lang.String) ref;
+    } else {
+      com.google.protobuf.ByteString bs = 
+          (com.google.protobuf.ByteString) ref;
+      java.lang.String s = bs.toStringUtf8();
+      brandId_ = s;
+      return s;
+    }
+  }
+  /**
+   * <pre>
+   * 這一場屬於哪個品牌。未指定品牌時是「這場錄音」的穩定鍵（每場各自一個），
+   * 品牌歸屬狀態才是「有沒有認出來」的真相：系統猜的／已確認／未歸。
+   * </pre>
+   *
+   * <code>string brand_id = 21 [json_name = "brandId"];</code>
+   * @return The bytes for brandId.
+   */
+  @java.lang.Override
+  public com.google.protobuf.ByteString
+      getBrandIdBytes() {
+    java.lang.Object ref = brandId_;
+    if (ref instanceof java.lang.String) {
+      com.google.protobuf.ByteString b = 
+          com.google.protobuf.ByteString.copyFromUtf8(
+              (java.lang.String) ref);
+      brandId_ = b;
+      return b;
+    } else {
+      return (com.google.protobuf.ByteString) ref;
+    }
+  }
+
+  public static final int BRAND_DISPLAY_NAME_FIELD_NUMBER = 22;
+  @SuppressWarnings("serial")
+  private volatile java.lang.Object brandDisplayName_ = "";
+  /**
+   * <pre>
+   * 品牌的顯示名稱（讀品牌表）；品牌還沒建立（未歸或只有名稱建議）時留空。
+   * </pre>
+   *
+   * <code>string brand_display_name = 22 [json_name = "brandDisplayName"];</code>
+   * @return The brandDisplayName.
+   */
+  @java.lang.Override
+  public java.lang.String getBrandDisplayName() {
+    java.lang.Object ref = brandDisplayName_;
+    if (ref instanceof java.lang.String) {
+      return (java.lang.String) ref;
+    } else {
+      com.google.protobuf.ByteString bs = 
+          (com.google.protobuf.ByteString) ref;
+      java.lang.String s = bs.toStringUtf8();
+      brandDisplayName_ = s;
+      return s;
+    }
+  }
+  /**
+   * <pre>
+   * 品牌的顯示名稱（讀品牌表）；品牌還沒建立（未歸或只有名稱建議）時留空。
+   * </pre>
+   *
+   * <code>string brand_display_name = 22 [json_name = "brandDisplayName"];</code>
+   * @return The bytes for brandDisplayName.
+   */
+  @java.lang.Override
+  public com.google.protobuf.ByteString
+      getBrandDisplayNameBytes() {
+    java.lang.Object ref = brandDisplayName_;
+    if (ref instanceof java.lang.String) {
+      com.google.protobuf.ByteString b = 
+          com.google.protobuf.ByteString.copyFromUtf8(
+              (java.lang.String) ref);
+      brandDisplayName_ = b;
+      return b;
+    } else {
+      return (com.google.protobuf.ByteString) ref;
+    }
+  }
+
+  public static final int BRAND_ASSIGNMENT_STATUS_FIELD_NUMBER = 23;
+  private int brandAssignmentStatus_ = 0;
+  /**
+   * <code>.missy.v2.DraftAssignmentStatus brand_assignment_status = 23 [json_name = "brandAssignmentStatus"];</code>
+   * @return The enum numeric value on the wire for brandAssignmentStatus.
+   */
+  @java.lang.Override public int getBrandAssignmentStatusValue() {
+    return brandAssignmentStatus_;
+  }
+  /**
+   * <code>.missy.v2.DraftAssignmentStatus brand_assignment_status = 23 [json_name = "brandAssignmentStatus"];</code>
+   * @return The brandAssignmentStatus.
+   */
+  @java.lang.Override public com.toptomcruise.missy.v2.DraftAssignmentStatus getBrandAssignmentStatus() {
+    com.toptomcruise.missy.v2.DraftAssignmentStatus result = com.toptomcruise.missy.v2.DraftAssignmentStatus.forNumber(brandAssignmentStatus_);
+    return result == null ? com.toptomcruise.missy.v2.DraftAssignmentStatus.UNRECOGNIZED : result;
+  }
+
+  public static final int BRAND_ASSIGNMENT_SOURCE_FIELD_NUMBER = 24;
+  private int brandAssignmentSource_ = 0;
+  /**
+   * <code>.missy.v2.DraftAssignmentSource brand_assignment_source = 24 [json_name = "brandAssignmentSource"];</code>
+   * @return The enum numeric value on the wire for brandAssignmentSource.
+   */
+  @java.lang.Override public int getBrandAssignmentSourceValue() {
+    return brandAssignmentSource_;
+  }
+  /**
+   * <code>.missy.v2.DraftAssignmentSource brand_assignment_source = 24 [json_name = "brandAssignmentSource"];</code>
+   * @return The brandAssignmentSource.
+   */
+  @java.lang.Override public com.toptomcruise.missy.v2.DraftAssignmentSource getBrandAssignmentSource() {
+    com.toptomcruise.missy.v2.DraftAssignmentSource result = com.toptomcruise.missy.v2.DraftAssignmentSource.forNumber(brandAssignmentSource_);
+    return result == null ? com.toptomcruise.missy.v2.DraftAssignmentSource.UNRECOGNIZED : result;
+  }
+
+  public static final int SUGGESTED_BRAND_NAME_FIELD_NUMBER = 25;
+  @SuppressWarnings("serial")
+  private volatile java.lang.Object suggestedBrandName_ = "";
+  /**
+   * <pre>
+   * 模型說「這是新品牌」時給的名字建議；業務可直接用或自己改，不自動建立。
+   * </pre>
+   *
+   * <code>string suggested_brand_name = 25 [json_name = "suggestedBrandName"];</code>
+   * @return The suggestedBrandName.
+   */
+  @java.lang.Override
+  public java.lang.String getSuggestedBrandName() {
+    java.lang.Object ref = suggestedBrandName_;
+    if (ref instanceof java.lang.String) {
+      return (java.lang.String) ref;
+    } else {
+      com.google.protobuf.ByteString bs = 
+          (com.google.protobuf.ByteString) ref;
+      java.lang.String s = bs.toStringUtf8();
+      suggestedBrandName_ = s;
+      return s;
+    }
+  }
+  /**
+   * <pre>
+   * 模型說「這是新品牌」時給的名字建議；業務可直接用或自己改，不自動建立。
+   * </pre>
+   *
+   * <code>string suggested_brand_name = 25 [json_name = "suggestedBrandName"];</code>
+   * @return The bytes for suggestedBrandName.
+   */
+  @java.lang.Override
+  public com.google.protobuf.ByteString
+      getSuggestedBrandNameBytes() {
+    java.lang.Object ref = suggestedBrandName_;
+    if (ref instanceof java.lang.String) {
+      com.google.protobuf.ByteString b = 
+          com.google.protobuf.ByteString.copyFromUtf8(
+              (java.lang.String) ref);
+      suggestedBrandName_ = b;
+      return b;
+    } else {
+      return (com.google.protobuf.ByteString) ref;
+    }
+  }
+
   private byte memoizedIsInitialized = -1;
   @java.lang.Override
   public final boolean isInitialized() {
@@ -837,6 +1021,21 @@ private static final long serialVersionUID = 0L;
     }
     if (!com.google.protobuf.GeneratedMessage.isStringEmpty(dealShortName_)) {
       com.google.protobuf.GeneratedMessage.writeString(output, 20, dealShortName_);
+    }
+    if (!com.google.protobuf.GeneratedMessage.isStringEmpty(brandId_)) {
+      com.google.protobuf.GeneratedMessage.writeString(output, 21, brandId_);
+    }
+    if (!com.google.protobuf.GeneratedMessage.isStringEmpty(brandDisplayName_)) {
+      com.google.protobuf.GeneratedMessage.writeString(output, 22, brandDisplayName_);
+    }
+    if (brandAssignmentStatus_ != com.toptomcruise.missy.v2.DraftAssignmentStatus.DRAFT_ASSIGNMENT_STATUS_UNSPECIFIED.getNumber()) {
+      output.writeEnum(23, brandAssignmentStatus_);
+    }
+    if (brandAssignmentSource_ != com.toptomcruise.missy.v2.DraftAssignmentSource.DRAFT_ASSIGNMENT_SOURCE_UNSPECIFIED.getNumber()) {
+      output.writeEnum(24, brandAssignmentSource_);
+    }
+    if (!com.google.protobuf.GeneratedMessage.isStringEmpty(suggestedBrandName_)) {
+      com.google.protobuf.GeneratedMessage.writeString(output, 25, suggestedBrandName_);
     }
     getUnknownFields().writeTo(output);
   }
@@ -921,6 +1120,23 @@ private static final long serialVersionUID = 0L;
     if (!com.google.protobuf.GeneratedMessage.isStringEmpty(dealShortName_)) {
       size += com.google.protobuf.GeneratedMessage.computeStringSize(20, dealShortName_);
     }
+    if (!com.google.protobuf.GeneratedMessage.isStringEmpty(brandId_)) {
+      size += com.google.protobuf.GeneratedMessage.computeStringSize(21, brandId_);
+    }
+    if (!com.google.protobuf.GeneratedMessage.isStringEmpty(brandDisplayName_)) {
+      size += com.google.protobuf.GeneratedMessage.computeStringSize(22, brandDisplayName_);
+    }
+    if (brandAssignmentStatus_ != com.toptomcruise.missy.v2.DraftAssignmentStatus.DRAFT_ASSIGNMENT_STATUS_UNSPECIFIED.getNumber()) {
+      size += com.google.protobuf.CodedOutputStream
+        .computeEnumSize(23, brandAssignmentStatus_);
+    }
+    if (brandAssignmentSource_ != com.toptomcruise.missy.v2.DraftAssignmentSource.DRAFT_ASSIGNMENT_SOURCE_UNSPECIFIED.getNumber()) {
+      size += com.google.protobuf.CodedOutputStream
+        .computeEnumSize(24, brandAssignmentSource_);
+    }
+    if (!com.google.protobuf.GeneratedMessage.isStringEmpty(suggestedBrandName_)) {
+      size += com.google.protobuf.GeneratedMessage.computeStringSize(25, suggestedBrandName_);
+    }
     size += getUnknownFields().getSerializedSize();
     memoizedSize = size;
     return size;
@@ -985,6 +1201,14 @@ private static final long serialVersionUID = 0L;
         .equals(other.getSuggestedDealShortName())) return false;
     if (!getDealShortName()
         .equals(other.getDealShortName())) return false;
+    if (!getBrandId()
+        .equals(other.getBrandId())) return false;
+    if (!getBrandDisplayName()
+        .equals(other.getBrandDisplayName())) return false;
+    if (brandAssignmentStatus_ != other.brandAssignmentStatus_) return false;
+    if (brandAssignmentSource_ != other.brandAssignmentSource_) return false;
+    if (!getSuggestedBrandName()
+        .equals(other.getSuggestedBrandName())) return false;
     if (!getUnknownFields().equals(other.getUnknownFields())) return false;
     return true;
   }
@@ -1057,6 +1281,16 @@ private static final long serialVersionUID = 0L;
     hash = (53 * hash) + getSuggestedDealShortName().hashCode();
     hash = (37 * hash) + DEAL_SHORT_NAME_FIELD_NUMBER;
     hash = (53 * hash) + getDealShortName().hashCode();
+    hash = (37 * hash) + BRAND_ID_FIELD_NUMBER;
+    hash = (53 * hash) + getBrandId().hashCode();
+    hash = (37 * hash) + BRAND_DISPLAY_NAME_FIELD_NUMBER;
+    hash = (53 * hash) + getBrandDisplayName().hashCode();
+    hash = (37 * hash) + BRAND_ASSIGNMENT_STATUS_FIELD_NUMBER;
+    hash = (53 * hash) + brandAssignmentStatus_;
+    hash = (37 * hash) + BRAND_ASSIGNMENT_SOURCE_FIELD_NUMBER;
+    hash = (53 * hash) + brandAssignmentSource_;
+    hash = (37 * hash) + SUGGESTED_BRAND_NAME_FIELD_NUMBER;
+    hash = (53 * hash) + getSuggestedBrandName().hashCode();
     hash = (29 * hash) + getUnknownFields().hashCode();
     memoizedHashCode = hash;
     return hash;
@@ -1275,6 +1509,11 @@ private static final long serialVersionUID = 0L;
       assignmentSource_ = 0;
       suggestedDealShortName_ = "";
       dealShortName_ = "";
+      brandId_ = "";
+      brandDisplayName_ = "";
+      brandAssignmentStatus_ = 0;
+      brandAssignmentSource_ = 0;
+      suggestedBrandName_ = "";
       return this;
     }
 
@@ -1420,6 +1659,21 @@ private static final long serialVersionUID = 0L;
       }
       if (((from_bitField0_ & 0x00080000) != 0)) {
         result.dealShortName_ = dealShortName_;
+      }
+      if (((from_bitField0_ & 0x00100000) != 0)) {
+        result.brandId_ = brandId_;
+      }
+      if (((from_bitField0_ & 0x00200000) != 0)) {
+        result.brandDisplayName_ = brandDisplayName_;
+      }
+      if (((from_bitField0_ & 0x00400000) != 0)) {
+        result.brandAssignmentStatus_ = brandAssignmentStatus_;
+      }
+      if (((from_bitField0_ & 0x00800000) != 0)) {
+        result.brandAssignmentSource_ = brandAssignmentSource_;
+      }
+      if (((from_bitField0_ & 0x01000000) != 0)) {
+        result.suggestedBrandName_ = suggestedBrandName_;
       }
       result.bitField0_ |= to_bitField0_;
     }
@@ -1646,6 +1900,27 @@ private static final long serialVersionUID = 0L;
         bitField0_ |= 0x00080000;
         onChanged();
       }
+      if (!other.getBrandId().isEmpty()) {
+        brandId_ = other.brandId_;
+        bitField0_ |= 0x00100000;
+        onChanged();
+      }
+      if (!other.getBrandDisplayName().isEmpty()) {
+        brandDisplayName_ = other.brandDisplayName_;
+        bitField0_ |= 0x00200000;
+        onChanged();
+      }
+      if (other.brandAssignmentStatus_ != 0) {
+        setBrandAssignmentStatusValue(other.getBrandAssignmentStatusValue());
+      }
+      if (other.brandAssignmentSource_ != 0) {
+        setBrandAssignmentSourceValue(other.getBrandAssignmentSourceValue());
+      }
+      if (!other.getSuggestedBrandName().isEmpty()) {
+        suggestedBrandName_ = other.suggestedBrandName_;
+        bitField0_ |= 0x01000000;
+        onChanged();
+      }
       this.mergeUnknownFields(other.getUnknownFields());
       onChanged();
       return this;
@@ -1828,6 +2103,31 @@ private static final long serialVersionUID = 0L;
               bitField0_ |= 0x00080000;
               break;
             } // case 162
+            case 170: {
+              brandId_ = input.readStringRequireUtf8();
+              bitField0_ |= 0x00100000;
+              break;
+            } // case 170
+            case 178: {
+              brandDisplayName_ = input.readStringRequireUtf8();
+              bitField0_ |= 0x00200000;
+              break;
+            } // case 178
+            case 184: {
+              brandAssignmentStatus_ = input.readEnum();
+              bitField0_ |= 0x00400000;
+              break;
+            } // case 184
+            case 192: {
+              brandAssignmentSource_ = input.readEnum();
+              bitField0_ |= 0x00800000;
+              break;
+            } // case 192
+            case 202: {
+              suggestedBrandName_ = input.readStringRequireUtf8();
+              bitField0_ |= 0x01000000;
+              break;
+            } // case 202
             default: {
               if (!super.parseUnknownField(input, extensionRegistry, tag)) {
                 done = true; // was an endgroup tag
@@ -4550,6 +4850,389 @@ private static final long serialVersionUID = 0L;
       checkByteStringIsUtf8(value);
       dealShortName_ = value;
       bitField0_ |= 0x00080000;
+      onChanged();
+      return this;
+    }
+
+    private java.lang.Object brandId_ = "";
+    /**
+     * <pre>
+     * 這一場屬於哪個品牌。未指定品牌時是「這場錄音」的穩定鍵（每場各自一個），
+     * 品牌歸屬狀態才是「有沒有認出來」的真相：系統猜的／已確認／未歸。
+     * </pre>
+     *
+     * <code>string brand_id = 21 [json_name = "brandId"];</code>
+     * @return The brandId.
+     */
+    public java.lang.String getBrandId() {
+      java.lang.Object ref = brandId_;
+      if (!(ref instanceof java.lang.String)) {
+        com.google.protobuf.ByteString bs =
+            (com.google.protobuf.ByteString) ref;
+        java.lang.String s = bs.toStringUtf8();
+        brandId_ = s;
+        return s;
+      } else {
+        return (java.lang.String) ref;
+      }
+    }
+    /**
+     * <pre>
+     * 這一場屬於哪個品牌。未指定品牌時是「這場錄音」的穩定鍵（每場各自一個），
+     * 品牌歸屬狀態才是「有沒有認出來」的真相：系統猜的／已確認／未歸。
+     * </pre>
+     *
+     * <code>string brand_id = 21 [json_name = "brandId"];</code>
+     * @return The bytes for brandId.
+     */
+    public com.google.protobuf.ByteString
+        getBrandIdBytes() {
+      java.lang.Object ref = brandId_;
+      if (ref instanceof String) {
+        com.google.protobuf.ByteString b = 
+            com.google.protobuf.ByteString.copyFromUtf8(
+                (java.lang.String) ref);
+        brandId_ = b;
+        return b;
+      } else {
+        return (com.google.protobuf.ByteString) ref;
+      }
+    }
+    /**
+     * <pre>
+     * 這一場屬於哪個品牌。未指定品牌時是「這場錄音」的穩定鍵（每場各自一個），
+     * 品牌歸屬狀態才是「有沒有認出來」的真相：系統猜的／已確認／未歸。
+     * </pre>
+     *
+     * <code>string brand_id = 21 [json_name = "brandId"];</code>
+     * @param value The brandId to set.
+     * @return This builder for chaining.
+     */
+    public Builder setBrandId(
+        java.lang.String value) {
+      if (value == null) { throw new NullPointerException(); }
+      brandId_ = value;
+      bitField0_ |= 0x00100000;
+      onChanged();
+      return this;
+    }
+    /**
+     * <pre>
+     * 這一場屬於哪個品牌。未指定品牌時是「這場錄音」的穩定鍵（每場各自一個），
+     * 品牌歸屬狀態才是「有沒有認出來」的真相：系統猜的／已確認／未歸。
+     * </pre>
+     *
+     * <code>string brand_id = 21 [json_name = "brandId"];</code>
+     * @return This builder for chaining.
+     */
+    public Builder clearBrandId() {
+      brandId_ = getDefaultInstance().getBrandId();
+      bitField0_ = (bitField0_ & ~0x00100000);
+      onChanged();
+      return this;
+    }
+    /**
+     * <pre>
+     * 這一場屬於哪個品牌。未指定品牌時是「這場錄音」的穩定鍵（每場各自一個），
+     * 品牌歸屬狀態才是「有沒有認出來」的真相：系統猜的／已確認／未歸。
+     * </pre>
+     *
+     * <code>string brand_id = 21 [json_name = "brandId"];</code>
+     * @param value The bytes for brandId to set.
+     * @return This builder for chaining.
+     */
+    public Builder setBrandIdBytes(
+        com.google.protobuf.ByteString value) {
+      if (value == null) { throw new NullPointerException(); }
+      checkByteStringIsUtf8(value);
+      brandId_ = value;
+      bitField0_ |= 0x00100000;
+      onChanged();
+      return this;
+    }
+
+    private java.lang.Object brandDisplayName_ = "";
+    /**
+     * <pre>
+     * 品牌的顯示名稱（讀品牌表）；品牌還沒建立（未歸或只有名稱建議）時留空。
+     * </pre>
+     *
+     * <code>string brand_display_name = 22 [json_name = "brandDisplayName"];</code>
+     * @return The brandDisplayName.
+     */
+    public java.lang.String getBrandDisplayName() {
+      java.lang.Object ref = brandDisplayName_;
+      if (!(ref instanceof java.lang.String)) {
+        com.google.protobuf.ByteString bs =
+            (com.google.protobuf.ByteString) ref;
+        java.lang.String s = bs.toStringUtf8();
+        brandDisplayName_ = s;
+        return s;
+      } else {
+        return (java.lang.String) ref;
+      }
+    }
+    /**
+     * <pre>
+     * 品牌的顯示名稱（讀品牌表）；品牌還沒建立（未歸或只有名稱建議）時留空。
+     * </pre>
+     *
+     * <code>string brand_display_name = 22 [json_name = "brandDisplayName"];</code>
+     * @return The bytes for brandDisplayName.
+     */
+    public com.google.protobuf.ByteString
+        getBrandDisplayNameBytes() {
+      java.lang.Object ref = brandDisplayName_;
+      if (ref instanceof String) {
+        com.google.protobuf.ByteString b = 
+            com.google.protobuf.ByteString.copyFromUtf8(
+                (java.lang.String) ref);
+        brandDisplayName_ = b;
+        return b;
+      } else {
+        return (com.google.protobuf.ByteString) ref;
+      }
+    }
+    /**
+     * <pre>
+     * 品牌的顯示名稱（讀品牌表）；品牌還沒建立（未歸或只有名稱建議）時留空。
+     * </pre>
+     *
+     * <code>string brand_display_name = 22 [json_name = "brandDisplayName"];</code>
+     * @param value The brandDisplayName to set.
+     * @return This builder for chaining.
+     */
+    public Builder setBrandDisplayName(
+        java.lang.String value) {
+      if (value == null) { throw new NullPointerException(); }
+      brandDisplayName_ = value;
+      bitField0_ |= 0x00200000;
+      onChanged();
+      return this;
+    }
+    /**
+     * <pre>
+     * 品牌的顯示名稱（讀品牌表）；品牌還沒建立（未歸或只有名稱建議）時留空。
+     * </pre>
+     *
+     * <code>string brand_display_name = 22 [json_name = "brandDisplayName"];</code>
+     * @return This builder for chaining.
+     */
+    public Builder clearBrandDisplayName() {
+      brandDisplayName_ = getDefaultInstance().getBrandDisplayName();
+      bitField0_ = (bitField0_ & ~0x00200000);
+      onChanged();
+      return this;
+    }
+    /**
+     * <pre>
+     * 品牌的顯示名稱（讀品牌表）；品牌還沒建立（未歸或只有名稱建議）時留空。
+     * </pre>
+     *
+     * <code>string brand_display_name = 22 [json_name = "brandDisplayName"];</code>
+     * @param value The bytes for brandDisplayName to set.
+     * @return This builder for chaining.
+     */
+    public Builder setBrandDisplayNameBytes(
+        com.google.protobuf.ByteString value) {
+      if (value == null) { throw new NullPointerException(); }
+      checkByteStringIsUtf8(value);
+      brandDisplayName_ = value;
+      bitField0_ |= 0x00200000;
+      onChanged();
+      return this;
+    }
+
+    private int brandAssignmentStatus_ = 0;
+    /**
+     * <code>.missy.v2.DraftAssignmentStatus brand_assignment_status = 23 [json_name = "brandAssignmentStatus"];</code>
+     * @return The enum numeric value on the wire for brandAssignmentStatus.
+     */
+    @java.lang.Override public int getBrandAssignmentStatusValue() {
+      return brandAssignmentStatus_;
+    }
+    /**
+     * <code>.missy.v2.DraftAssignmentStatus brand_assignment_status = 23 [json_name = "brandAssignmentStatus"];</code>
+     * @param value The enum numeric value on the wire for brandAssignmentStatus to set.
+     * @return This builder for chaining.
+     */
+    public Builder setBrandAssignmentStatusValue(int value) {
+      brandAssignmentStatus_ = value;
+      bitField0_ |= 0x00400000;
+      onChanged();
+      return this;
+    }
+    /**
+     * <code>.missy.v2.DraftAssignmentStatus brand_assignment_status = 23 [json_name = "brandAssignmentStatus"];</code>
+     * @return The brandAssignmentStatus.
+     */
+    @java.lang.Override
+    public com.toptomcruise.missy.v2.DraftAssignmentStatus getBrandAssignmentStatus() {
+      com.toptomcruise.missy.v2.DraftAssignmentStatus result = com.toptomcruise.missy.v2.DraftAssignmentStatus.forNumber(brandAssignmentStatus_);
+      return result == null ? com.toptomcruise.missy.v2.DraftAssignmentStatus.UNRECOGNIZED : result;
+    }
+    /**
+     * <code>.missy.v2.DraftAssignmentStatus brand_assignment_status = 23 [json_name = "brandAssignmentStatus"];</code>
+     * @param value The brandAssignmentStatus to set.
+     * @return This builder for chaining.
+     */
+    public Builder setBrandAssignmentStatus(com.toptomcruise.missy.v2.DraftAssignmentStatus value) {
+      if (value == null) { throw new NullPointerException(); }
+      bitField0_ |= 0x00400000;
+      brandAssignmentStatus_ = value.getNumber();
+      onChanged();
+      return this;
+    }
+    /**
+     * <code>.missy.v2.DraftAssignmentStatus brand_assignment_status = 23 [json_name = "brandAssignmentStatus"];</code>
+     * @return This builder for chaining.
+     */
+    public Builder clearBrandAssignmentStatus() {
+      bitField0_ = (bitField0_ & ~0x00400000);
+      brandAssignmentStatus_ = 0;
+      onChanged();
+      return this;
+    }
+
+    private int brandAssignmentSource_ = 0;
+    /**
+     * <code>.missy.v2.DraftAssignmentSource brand_assignment_source = 24 [json_name = "brandAssignmentSource"];</code>
+     * @return The enum numeric value on the wire for brandAssignmentSource.
+     */
+    @java.lang.Override public int getBrandAssignmentSourceValue() {
+      return brandAssignmentSource_;
+    }
+    /**
+     * <code>.missy.v2.DraftAssignmentSource brand_assignment_source = 24 [json_name = "brandAssignmentSource"];</code>
+     * @param value The enum numeric value on the wire for brandAssignmentSource to set.
+     * @return This builder for chaining.
+     */
+    public Builder setBrandAssignmentSourceValue(int value) {
+      brandAssignmentSource_ = value;
+      bitField0_ |= 0x00800000;
+      onChanged();
+      return this;
+    }
+    /**
+     * <code>.missy.v2.DraftAssignmentSource brand_assignment_source = 24 [json_name = "brandAssignmentSource"];</code>
+     * @return The brandAssignmentSource.
+     */
+    @java.lang.Override
+    public com.toptomcruise.missy.v2.DraftAssignmentSource getBrandAssignmentSource() {
+      com.toptomcruise.missy.v2.DraftAssignmentSource result = com.toptomcruise.missy.v2.DraftAssignmentSource.forNumber(brandAssignmentSource_);
+      return result == null ? com.toptomcruise.missy.v2.DraftAssignmentSource.UNRECOGNIZED : result;
+    }
+    /**
+     * <code>.missy.v2.DraftAssignmentSource brand_assignment_source = 24 [json_name = "brandAssignmentSource"];</code>
+     * @param value The brandAssignmentSource to set.
+     * @return This builder for chaining.
+     */
+    public Builder setBrandAssignmentSource(com.toptomcruise.missy.v2.DraftAssignmentSource value) {
+      if (value == null) { throw new NullPointerException(); }
+      bitField0_ |= 0x00800000;
+      brandAssignmentSource_ = value.getNumber();
+      onChanged();
+      return this;
+    }
+    /**
+     * <code>.missy.v2.DraftAssignmentSource brand_assignment_source = 24 [json_name = "brandAssignmentSource"];</code>
+     * @return This builder for chaining.
+     */
+    public Builder clearBrandAssignmentSource() {
+      bitField0_ = (bitField0_ & ~0x00800000);
+      brandAssignmentSource_ = 0;
+      onChanged();
+      return this;
+    }
+
+    private java.lang.Object suggestedBrandName_ = "";
+    /**
+     * <pre>
+     * 模型說「這是新品牌」時給的名字建議；業務可直接用或自己改，不自動建立。
+     * </pre>
+     *
+     * <code>string suggested_brand_name = 25 [json_name = "suggestedBrandName"];</code>
+     * @return The suggestedBrandName.
+     */
+    public java.lang.String getSuggestedBrandName() {
+      java.lang.Object ref = suggestedBrandName_;
+      if (!(ref instanceof java.lang.String)) {
+        com.google.protobuf.ByteString bs =
+            (com.google.protobuf.ByteString) ref;
+        java.lang.String s = bs.toStringUtf8();
+        suggestedBrandName_ = s;
+        return s;
+      } else {
+        return (java.lang.String) ref;
+      }
+    }
+    /**
+     * <pre>
+     * 模型說「這是新品牌」時給的名字建議；業務可直接用或自己改，不自動建立。
+     * </pre>
+     *
+     * <code>string suggested_brand_name = 25 [json_name = "suggestedBrandName"];</code>
+     * @return The bytes for suggestedBrandName.
+     */
+    public com.google.protobuf.ByteString
+        getSuggestedBrandNameBytes() {
+      java.lang.Object ref = suggestedBrandName_;
+      if (ref instanceof String) {
+        com.google.protobuf.ByteString b = 
+            com.google.protobuf.ByteString.copyFromUtf8(
+                (java.lang.String) ref);
+        suggestedBrandName_ = b;
+        return b;
+      } else {
+        return (com.google.protobuf.ByteString) ref;
+      }
+    }
+    /**
+     * <pre>
+     * 模型說「這是新品牌」時給的名字建議；業務可直接用或自己改，不自動建立。
+     * </pre>
+     *
+     * <code>string suggested_brand_name = 25 [json_name = "suggestedBrandName"];</code>
+     * @param value The suggestedBrandName to set.
+     * @return This builder for chaining.
+     */
+    public Builder setSuggestedBrandName(
+        java.lang.String value) {
+      if (value == null) { throw new NullPointerException(); }
+      suggestedBrandName_ = value;
+      bitField0_ |= 0x01000000;
+      onChanged();
+      return this;
+    }
+    /**
+     * <pre>
+     * 模型說「這是新品牌」時給的名字建議；業務可直接用或自己改，不自動建立。
+     * </pre>
+     *
+     * <code>string suggested_brand_name = 25 [json_name = "suggestedBrandName"];</code>
+     * @return This builder for chaining.
+     */
+    public Builder clearSuggestedBrandName() {
+      suggestedBrandName_ = getDefaultInstance().getSuggestedBrandName();
+      bitField0_ = (bitField0_ & ~0x01000000);
+      onChanged();
+      return this;
+    }
+    /**
+     * <pre>
+     * 模型說「這是新品牌」時給的名字建議；業務可直接用或自己改，不自動建立。
+     * </pre>
+     *
+     * <code>string suggested_brand_name = 25 [json_name = "suggestedBrandName"];</code>
+     * @param value The bytes for suggestedBrandName to set.
+     * @return This builder for chaining.
+     */
+    public Builder setSuggestedBrandNameBytes(
+        com.google.protobuf.ByteString value) {
+      if (value == null) { throw new NullPointerException(); }
+      checkByteStringIsUtf8(value);
+      suggestedBrandName_ = value;
+      bitField0_ |= 0x01000000;
       onChanged();
       return this;
     }

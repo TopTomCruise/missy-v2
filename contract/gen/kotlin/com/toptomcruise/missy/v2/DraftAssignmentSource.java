@@ -17,12 +17,20 @@ public enum DraftAssignmentSource
   DRAFT_ASSIGNMENT_SOURCE_UNSPECIFIED(0),
   /**
    * <pre>
-   * 產生草稿的模型從既有案子選的
+   * 產生草稿的模型從既有案子（或品牌）選的
    * </pre>
    *
    * <code>DRAFT_ASSIGNMENT_SOURCE_MODEL = 1;</code>
    */
   DRAFT_ASSIGNMENT_SOURCE_MODEL(1),
+  /**
+   * <pre>
+   * 裝置帶進來的品牌，或業務自己確認／改選的
+   * </pre>
+   *
+   * <code>DRAFT_ASSIGNMENT_SOURCE_HUMAN = 2;</code>
+   */
+  DRAFT_ASSIGNMENT_SOURCE_HUMAN(2),
   UNRECOGNIZED(-1),
   ;
 
@@ -41,12 +49,20 @@ public enum DraftAssignmentSource
   public static final int DRAFT_ASSIGNMENT_SOURCE_UNSPECIFIED_VALUE = 0;
   /**
    * <pre>
-   * 產生草稿的模型從既有案子選的
+   * 產生草稿的模型從既有案子（或品牌）選的
    * </pre>
    *
    * <code>DRAFT_ASSIGNMENT_SOURCE_MODEL = 1;</code>
    */
   public static final int DRAFT_ASSIGNMENT_SOURCE_MODEL_VALUE = 1;
+  /**
+   * <pre>
+   * 裝置帶進來的品牌，或業務自己確認／改選的
+   * </pre>
+   *
+   * <code>DRAFT_ASSIGNMENT_SOURCE_HUMAN = 2;</code>
+   */
+  public static final int DRAFT_ASSIGNMENT_SOURCE_HUMAN_VALUE = 2;
 
 
   public final int getNumber() {
@@ -75,6 +91,7 @@ public enum DraftAssignmentSource
     switch (value) {
       case 0: return DRAFT_ASSIGNMENT_SOURCE_UNSPECIFIED;
       case 1: return DRAFT_ASSIGNMENT_SOURCE_MODEL;
+      case 2: return DRAFT_ASSIGNMENT_SOURCE_HUMAN;
       default: return null;
     }
   }
