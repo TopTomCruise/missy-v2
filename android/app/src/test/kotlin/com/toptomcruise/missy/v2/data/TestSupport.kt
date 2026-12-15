@@ -62,6 +62,15 @@ class FakeCloudApi : CloudApi {
     var getDraftFailure: Boolean = false
     var getDraftCalls: Int = 0
     var googleSessionResult: GoogleSession = GoogleSession("token", "ws_test")
+    var logoutAllCalls: Int = 0
+    var logoutAllError: ApiException? = null
+
+    override suspend fun logoutAll() {
+        logoutAllCalls++
+        failIfExpired()
+        logoutAllError?.let { throw it }
+        expiredSession = true
+    }
 
     /** 雲端說這個登入過期了：所有帶登入的請求都回 401，什麼都不套用（票 #40）。 */
     var expiredSession = false

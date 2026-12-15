@@ -30,6 +30,7 @@ import com.toptomcruise.missy.v2.data.state.TranscriptUi
 import com.toptomcruise.missy.v2.data.state.SyncUi
 import com.toptomcruise.missy.v2.data.auth.AuthRepository
 import com.toptomcruise.missy.v2.data.auth.AuthState
+import com.toptomcruise.missy.v2.data.auth.LogoutAllResult
 import com.toptomcruise.missy.v2.data.auth.SignInFailure
 import com.toptomcruise.missy.v2.data.draft.MutationRejection
 import com.toptomcruise.missy.v2.data.upload.ProcessingCoordinator
@@ -57,6 +58,8 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
+private const val LOGGED_OUT_ALL_MESSAGE = "已登出所有裝置，這台也要重新登入"
+
 /**
  * 資料層與畫面之間的唯一轉接頭：只讀 MissyRepository 的 Flow、只呼叫它的動作函式。
  * 畫面不碰網路與資料庫；T1 的寄出只示範畫面，confirmSend 不會送出任何東西。
@@ -75,6 +78,8 @@ class T1Presenter(
     private var notificationAsked = false
     private var pendingStartAfterNotification = false
     private var micDenied = false
+    /** 剛按完登出所有裝置：回到登入畫面時多一句說明，開始登入或登入完成就收掉。 */
+    private var loggedOutAll = false
     private var home: HomeUi? = null
     private var processing: ProcessingUi? = null
     private var draft: DraftUi? = null
@@ -164,10 +169,15 @@ class T1Presenter(
         pendingStartAfterNotification = false
         consent = ConsentUi(0, 3, true)
         sync = SyncUi(true, 0)
+        if (next != null) loggedOutAll = false
+        val state = auth.state.value
         _ui.value = T1Ui(
             // 沒登入就沒有要讀的東西：直接顯示登入卡，不要卡在「正在讀取首頁」。
-            home = HomeView(signedIn = authState.signedIn, loaded = next == null),
-            login = LoginView(canSignIn = !authState.missingClientId),
+            home = HomeView(signedIn = state.signedIn, loaded = next == null),
+            login = LoginView(
+                canSignIn = !state.missingClientId,
+                message = if (next == null && loggedOutAll) LOGGED_OUT_ALL_MESSAGE else null,
+            ),
         )
         val source = next ?: run {
             _boundWorkspace.value = null
@@ -390,6 +400,7 @@ class T1Presenter(
 
     override fun signInWithGoogle() {
         if (_ui.value.login.signingIn) return
+        loggedOutAll = false
         _ui.value = _ui.value.copy(login = _ui.value.login.copy(signingIn = true, message = null))
         requestGoogleSignIn()
     }
@@ -554,6 +565,78 @@ class T1Presenter(
     override fun openProcessing(recordingId: String) {
         processingId.value = recordingId
         _ui.value = _ui.value.copy(screen = T1Screen.Processing)
+    }
+
+    // ------------------------------------------------------------ 設定與登出所有裝置
+
+    override fun openSettings() {
+        _ui.value = _ui.value.copy(screen = T1Screen.Settings, settings = SettingsView())
+    }
+
+    override fun closeSettings() {
+        if (_ui.value.settings.loggingOutAll) return
+        _ui.value = _ui.value.copy(
+            screen = if (_ui.value.screen == T1Screen.Settings) T1Screen.Home else _ui.value.screen,
+            settings = SettingsView(),
+        )
+    }
+
+    override fun askLogoutAll() {
+        val settings = _ui.value.settings
+        if (settings.loggingOutAll || !authState.signedIn) return
+        _ui.value = _ui.value.copy(
+            settings = settings.copy(logoutAllConfirmVisible = true, logoutAllError = null),
+        )
+    }
+
+    override fun cancelLogoutAll() {
+        val settings = _ui.value.settings
+        if (settings.loggingOutAll) return
+        _ui.value = _ui.value.copy(settings = SettingsView())
+    }
+
+    override fun confirmLogoutAll() {
+        val settings = _ui.value.settings
+        val startedWorkspace = repository?.workspaceId ?: return
+        if (!settings.logoutAllConfirmVisible || settings.loggingOutAll) return
+        _ui.value = _ui.value.copy(settings = settings.copy(loggingOutAll = true, logoutAllError = null))
+        boundScope.launch {
+            val result = auth.logoutAll()
+            if (result == LogoutAllResult.SignedOut) {
+                // AuthRepository 只在同一個登入被這次登出清掉時回 SignedOut；bind(null) 可能先後於這裡執行，兩邊都補上提示。
+                loggedOutAll = true
+                if (repository == null) {
+                    _ui.value = _ui.value.copy(login = _ui.value.login.copy(message = LOGGED_OUT_ALL_MESSAGE))
+                } else if (_boundWorkspace.value == startedWorkspace && repository?.workspaceId == startedWorkspace) {
+                    _ui.value = _ui.value.copy(screen = T1Screen.Home, settings = SettingsView())
+                }
+                return@launch
+            }
+            // 結果只寫回發起它的那個帳號；途中換了帳號就不再碰新帳號的畫面或提示。
+            if (_boundWorkspace.value != startedWorkspace || repository?.workspaceId != startedWorkspace) return@launch
+            when (result) {
+                LogoutAllResult.Superseded -> Unit
+                LogoutAllResult.Failed -> {
+                    if (auth.state.value.workspaceId != startedWorkspace) return@launch
+                    _ui.value = _ui.value.copy(
+                        settings = _ui.value.settings.copy(
+                            loggingOutAll = false,
+                            logoutAllError = "登出失敗，請檢查網路後再試一次。",
+                        ),
+                    )
+                }
+                LogoutAllResult.RecordingActive -> {
+                    if (auth.state.value.workspaceId != startedWorkspace) return@launch
+                    _ui.value = _ui.value.copy(
+                        settings = _ui.value.settings.copy(
+                            loggingOutAll = false,
+                            logoutAllError = "先停止錄音，再登出所有裝置。",
+                        ),
+                    )
+                }
+                LogoutAllResult.SignedOut -> Unit
+            }
+        }
     }
 
     // ------------------------------------------------------------ 導覽

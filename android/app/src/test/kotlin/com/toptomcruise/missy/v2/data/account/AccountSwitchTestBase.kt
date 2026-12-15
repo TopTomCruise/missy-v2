@@ -135,6 +135,28 @@ abstract class AccountSwitchTestBase {
         /** 雲端說這個登入過期了：所有帶登入的請求都回 401（PR #41 之後真的會這樣）。 */
         var expiredSession = false
 
+        /** 登出所有裝置：真的送出幾次、途中閘門、失敗與 401 的假回應。 */
+        var logoutAllCalls = 0
+        var logoutAllGate: kotlinx.coroutines.CompletableDeferred<Unit>? = null
+        var logoutAllFailure: ApiException? = null
+        var logoutAllUnauthorized = false
+
+        override suspend fun logoutAll() {
+            logoutAllCalls++
+            request { token ->
+                logoutAllGate?.await()
+                if (logoutAllUnauthorized) throw ApiException(ApiException.CODE_UNAUTHORIZED, 401, "unauthorized")
+                logoutAllFailure?.let { throw it }
+                revokeAllSessions()
+            }
+        }
+
+        /** 另一台裝置按下登出所有裝置：這個帳號先前發出的登入全部失效。 */
+        fun revokeAllSessions() {
+            expiredSession = true
+            reference.fallback.expiredSession = true
+        }
+
         /**
          * 跟真的 [com.toptomcruise.missy.v2.data.net.ApiClient] 同一個邊界：帶登入的請求送出前先拿定
          * 這一次的 token，回應回來就回報（成功＝雲端可能帶新登入，401＝這一個登入過期）；
@@ -146,7 +168,7 @@ abstract class AccountSwitchTestBase {
             try {
                 if (offline) throw ApiException(ApiException.CODE_NETWORK, 0, "連不上")
                 // 雲端說這個登入過期了：帶著它也還是 401，什麼都不套用。
-                if (token != "token_$workspaceId" || expiredSession) {
+                if (token != "token_$workspaceId" || expiredSession || reference.fallback.expiredSession) {
                     throw ApiException(ApiException.CODE_UNAUTHORIZED, 401, "unauthorized")
                 }
                 val value = block(token)
@@ -223,6 +245,11 @@ abstract class AccountSwitchTestBase {
     private val loginCloud: CloudApi = object : CloudApi by FakeCloudApi() {
         override suspend fun googleSession(idToken: String): GoogleSession {
             val workspace = idToken.removePrefix("sign:")
+            // 重新登入換到的是新的登入：舊登入（含所有裝置撤銷）不再擋這一個新登入。
+            clouds[workspace]?.let { cloud ->
+                cloud.expiredSession = false
+                cloud.reference.fallback.expiredSession = false
+            }
             return GoogleSession(token = "token_$workspace", workspaceId = workspace)
         }
     }

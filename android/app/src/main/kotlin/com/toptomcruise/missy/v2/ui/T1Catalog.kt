@@ -57,6 +57,7 @@ fun T1CatalogScreen(
                             T1Screen.Pager -> PagerScreen(ui, actions)
                             T1Screen.Draft -> DraftScreen(ui, actions)
                             T1Screen.Due -> DueScreen(ui, actions)
+                            T1Screen.Settings -> SettingsScreen(ui, actions)
                         }
                     }
                 }

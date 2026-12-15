@@ -40,6 +40,8 @@ data class GoogleSession(
 interface CloudApi {
     suspend fun devSession(workspaceId: String): String
     suspend fun googleSession(idToken: String): GoogleSession
+    /** `POST /v1/session/logout-all`：撤銷這個帳號先前發出的所有登入（含這台）；沒有回應本文。 */
+    suspend fun logoutAll()
     suspend fun uploadSegment(
         recordingId: String,
         index: Int,
@@ -93,6 +95,11 @@ class ApiClient(
             token = json.getString("token"),
             workspaceId = json.getString("workspaceId"),
         )
+    }
+
+    override suspend fun logoutAll(): Unit = withContext(Dispatchers.IO) {
+        execute(request("/v1/session/logout-all").post(ByteArray(0).toRequestBody(null)))
+        Unit
     }
 
     override suspend fun uploadSegment(
