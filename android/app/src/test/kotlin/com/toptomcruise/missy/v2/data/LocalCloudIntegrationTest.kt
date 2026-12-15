@@ -6,6 +6,7 @@ import com.toptomcruise.missy.v2.Draft
 import com.toptomcruise.missy.v2.PendingAnswer
 import com.toptomcruise.missy.v2.PendingAnswerKind
 import com.toptomcruise.missy.v2.PendingStatus
+import com.toptomcruise.missy.v2.Receipt
 import com.toptomcruise.missy.v2.ReceiptStatus
 import com.toptomcruise.missy.v2.TodoActionKind
 import com.toptomcruise.missy.v2.TodoState
@@ -21,6 +22,7 @@ import com.toptomcruise.missy.v2.data.draft.Mutations
 import com.toptomcruise.missy.v2.data.draft.PendingMutation
 import com.toptomcruise.missy.v2.data.net.ApiClient
 import com.toptomcruise.missy.v2.data.net.ApiException
+import com.toptomcruise.missy.v2.data.net.CloudApi
 import com.toptomcruise.missy.v2.data.net.DeviceIdProvider
 import com.toptomcruise.missy.v2.data.net.ProtoJson
 import com.toptomcruise.missy.v2.data.net.TokenProvider
@@ -36,6 +38,7 @@ import org.junit.jupiter.api.Assumptions.assumeTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import java.io.File
+import java.io.IOException
 import java.nio.file.Files
 import java.util.UUID
 
@@ -137,23 +140,39 @@ class LocalCloudIntegrationTest {
 
     @Test
     fun `同一筆回應遺失後重送只有一筆事實`() {
-        val session = newSession()
+        // 第一個請求其實已經在伺服器套用，只是回應在回來的路上掉了：手機只看到失聯、佇列原件留著。
+        var dropsLeft = 1
+        val session = newSession { real ->
+            object : CloudApi by real {
+                override suspend fun sendMutation(mutation: PendingMutation): Receipt {
+                    val receipt = real.sendMutation(mutation)
+                    if (dropsLeft > 0) {
+                        dropsLeft -= 1
+                        throw ApiException.network(IOException("回應在回來的路上遺失"))
+                    }
+                    return receipt
+                }
+            }
+        }
         try {
             val target = session.pendingByKey("decision_process")
             val text = "由資訊部副總簽核"
             val id = session.editor.answerPending(target.pendingId, PendingAnswerKind.PENDING_ANSWER_KIND_TEXT, text)!!
-            val mutation = session.vault.mutation(id)!!
 
-            // 伺服器已套用，但回應在網路途中遺失（手機沒拿到回執、佇列沒刪）。
-            val applied = runBlocking { session.api.sendMutation(mutation) }
-            assertEquals(ReceiptStatus.RECEIPT_STATUS_APPLIED, applied.status)
+            // 手機沒拿到回執：佇列不刪、等退避重送（不是假裝沒發生）。
+            val lost = runBlocking { session.sender.flush() }
+            assertEquals(0, lost.sent)
+            assertTrue(lost.retryWithBackoff)
             assertEquals(MutationStatus.PENDING, session.vault.mutation(id)!!.status)
+            // 伺服器其實已經套用了。
+            assertEquals(PendingStatus.PENDING_STATUS_ANSWERED, session.serverPending(target.pendingId).status)
 
-            // 重送同一個 client_mutation_id：伺服器回同一張回執，版本不再前進。
+            // 重送同一個 client_mutation_id：伺服器回同一張回執，版本不再前進，事實只有一筆。
             val result = runBlocking { session.sender.flush() }
             assertEquals(1, result.sent)
             assertTrue(session.vault.mutations().isEmpty())
             assertEquals(listOf(target.pendingId to text), session.serverFacts().filter { it.first == target.pendingId })
+            assertEquals(target.revision + 1, session.serverPending(target.pendingId).revision)
         } finally {
             session.close()
         }
@@ -337,7 +356,8 @@ class LocalCloudIntegrationTest {
         }
     }
 
-    private fun newSession(): Session {
+    /** 包一層假的送出端：只為了模擬「伺服器套用了，但回應在回來的路上掉了」。 */
+    private fun newSession(wrapSenderApi: (CloudApi) -> CloudApi = { it }): Session {
         val suffix = UUID.randomUUID().toString().replace("-", "").take(12)
         val workspace = "ws_dev_it_$suffix"
         val device = "device_it_$suffix"
@@ -355,7 +375,7 @@ class LocalCloudIntegrationTest {
         val editor = DraftEditor(vault, api, clock, {}) { "cm_it_${suffix}_${counter++}" }
         val sender = MutationSender(
             vault = vault,
-            api = api,
+            api = wrapSenderApi(api),
             clock = clock,
             onReceipt = { mutation, receipt -> editor.applyReceipt(mutation, receipt) },
             onRejected = { mutation, serverRevision -> editor.onMutationRejected(mutation, serverRevision) },
