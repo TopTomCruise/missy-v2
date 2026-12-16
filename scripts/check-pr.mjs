@@ -88,23 +88,32 @@ function mutationKindsIn(source) {
 }
 
 /**
+ * 這次 PR 有沒有動到「離線動作清單」：清單檔本身，或 MutationKind 的列舉常數。
+ * @param {{ files?: string[], sourceBefore?: string|null, sourceAtHead?: string|null }} input
+ * @returns {boolean} 讀不到列舉就當動了
+ */
+export function offlineKindsTouched({ files = [], sourceBefore = null, sourceAtHead = null } = {}) {
+  const changed = files.map(pathOf).filter(Boolean);
+  // 清單檔本身就是白名單：新增、修改、刪除都算改到它。
+  if (changed.includes(MUTATION_KINDS_LIST_FILE)) return true;
+  if (!changed.includes(MUTATION_KINDS_FILE)) return false;
+  const before = mutationKindsIn(sourceBefore);
+  const atHead = mutationKindsIn(sourceAtHead);
+  // 讀不到就證明不了列舉沒動；寧可當動了。
+  if (before === null || atHead === null) return true;
+  return before.join() !== atHead.join();
+}
+
+/**
  * 純函式：離線佇列的動作種類有沒有在沒有核准的情況下被改動。
  * @param {{ files?: string[], labels?: string[], sourceBefore?: string|null, sourceAtHead?: string|null }} input
  *   改動檔案清單（可帶 git 狀態前綴）、PR 標籤、以及改動前後的 Mutations.kt 全文
  * @returns {string[]} 擋下來的理由；空陣列代表通過
  */
 export function checkOfflineKinds({ files = [], labels = [], sourceBefore = null, sourceAtHead = null } = {}) {
-  // 有標籤就是核准了：不再看動到哪裡。
+  // 有標籤就是 Tom／Andrj 核准了：不再看動到哪裡。
   if (labels.some((label) => String(label).trim() === OFFLINE_LABEL)) return [];
-  const changed = files.map(pathOf).filter(Boolean);
-  // 清單檔本身就是白名單：新增、修改、刪除都算改到它。
-  if (changed.includes(MUTATION_KINDS_LIST_FILE)) return [OFFLINE_REFUSAL];
-  if (!changed.includes(MUTATION_KINDS_FILE)) return [];
-  const before = mutationKindsIn(sourceBefore);
-  const atHead = mutationKindsIn(sourceAtHead);
-  // 讀不到就證明不了列舉沒動；寧可擋下來讓人貼標籤。
-  if (before === null || atHead === null) return [OFFLINE_REFUSAL];
-  return before.join() === atHead.join() ? [] : [OFFLINE_REFUSAL];
+  return offlineKindsTouched({ files, sourceBefore, sourceAtHead }) ? [OFFLINE_REFUSAL] : [];
 }
 
 /**
@@ -234,21 +243,19 @@ if (isMain) {
   if (warnings.length) console.log('以上只是提醒，不影響合併。');
 
   // 離線佇列的動作清單：這一條會擋合併。只真的動到 Mutations.kt 時才去撈前後兩版。
-  const kindsTouched = files.map(pathOf).includes(MUTATION_KINDS_FILE);
+  const kindsTouched = !readFailed && files.map(pathOf).includes(MUTATION_KINDS_FILE);
   const { base, head } = revisions();
-  const blocking = readFailed
-    ? []
-    : checkOfflineKinds({
-      files,
-      labels: labelsFromEnv(),
-      sourceBefore: kindsTouched ? mutationsSourceAt(base) : null,
-      sourceAtHead: kindsTouched ? mutationsSourceAt(head) : null,
-    });
-  if (blocking.length) {
-    for (const failure of blocking) console.log(`::error::${failure}`);
+  const sourceBefore = kindsTouched ? mutationsSourceAt(base) : null;
+  const sourceAtHead = kindsTouched ? mutationsSourceAt(head) : null;
+  const offlineTouched = !readFailed && offlineKindsTouched({ files, sourceBefore, sourceAtHead });
+  const offlineFailures = readFailed ? [] : checkOfflineKinds({ files, labels: labelsFromEnv(), sourceBefore, sourceAtHead });
+  if (offlineFailures.length) {
+    for (const failure of offlineFailures) console.log(`::error::${failure}`);
     console.log('這個檢查會擋合併：貼上或拿掉 offline-approved 標籤、或推新的 commit 都會重跑。');
     process.exitCode = 1;
   } else if (!readFailed && warnings.length === 0) {
-    console.log(`check-pr：改動 ${files.length} 個檔案，票與技能都寫了，離線動作清單沒動。`);
+    console.log(`check-pr：改動 ${files.length} 個檔案，票與技能都寫了。`);
   }
+  // 清單或其列舉有動時說清楚是標籤放行的，不然 log 會像「沒檢查」。
+  if (offlineTouched && offlineFailures.length === 0) console.log('離線動作清單有動：offline-approved 標籤已核准。');
 }
