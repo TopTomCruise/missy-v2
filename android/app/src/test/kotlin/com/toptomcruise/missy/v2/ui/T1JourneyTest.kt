@@ -1331,6 +1331,11 @@ class T1JourneyTest {
         compose.onNode(hasText("放棄修改") and hasClickAction()).performScrollTo().performClick()
         compose.waitForIdle()
 
+        // 放棄之後要補拉雲端內容才換回未決定；那趟補拉是背景協程（IO），
+        // 只等 compose idle 會在慢的機器上搶在補拉前面斷言（CI 曾紅成 ADDED）。
+        compose.waitUntil(10_000) {
+            journey.vault.todo(first.todoId)?.state == TodoState.TODO_STATE_SUGGESTED
+        }
         assertEquals(
             TodoState.TODO_STATE_SUGGESTED,
             journey.vault.todo(first.todoId)?.state,
