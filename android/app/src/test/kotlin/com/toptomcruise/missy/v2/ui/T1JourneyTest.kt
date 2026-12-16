@@ -1787,6 +1787,11 @@ class T1JourneyTest {
         journey.network.setOnline(false)
         compose.waitUntil(5_000) { !presenterState.value.ui.value.sync.online }
 
+        // 票 #120：等畫面真的換成離線那一版再斷言；只等旗標會抓到還沒重組的舊畫面。
+        compose.awaitDisabled("due-complete")
+        compose.awaitDisabled("due-snooze")
+        compose.awaitDisabled("due-remove")
+
         // 沒網路：按鈕變灰、手勢沒有動作、也沒有任何說明文字，只有連線後才做得了。
         compose.onNodeWithTag("due-complete").assertIsNotEnabled()
         compose.onNodeWithTag("due-snooze").assertIsNotEnabled()
@@ -1799,6 +1804,7 @@ class T1JourneyTest {
 
         journey.network.setOnline(true)
         compose.waitUntil(5_000) { presenterState.value.ui.value.sync.online }
+        compose.awaitEnabled("due-complete")
         compose.onNodeWithTag("due-complete").performClick()
         waitForText("已完成")
         journey.clock.now += 4_000
@@ -2607,6 +2613,9 @@ class T1JourneyTest {
         journey.network.setOnline(false)
         compose.waitUntil(5_000) { !presenterState.value.ui.value.sync.online }
 
+        // 票 #120：等畫面真的換成離線那一版再斷言；只等旗標會抓到還沒重組的舊畫面。
+        compose.awaitDisabled("due-snooze")
+        compose.awaitDisabled("due-remove")
         compose.onNodeWithTag("due-snooze").assertIsNotEnabled()
         compose.onNodeWithTag("due-remove").assertIsNotEnabled()
         compose.onAllNodes(hasText("已記在手機，連上網就送出")).assertCountEquals(0)
@@ -2616,7 +2625,7 @@ class T1JourneyTest {
 
         journey.network.setOnline(true)
         compose.waitUntil(5_000) { presenterState.value.ui.value.sync.online }
-        compose.waitUntil(5_000) { hasTag("due-remove") }
+        compose.awaitEnabled("due-remove")
         compose.onNodeWithTag("due-remove").performClick()
         waitForText("這件已移除")
         journey.clock.now += 4_000
@@ -2778,6 +2787,8 @@ class T1JourneyTest {
         waitForText(seeded.todosList[1].text)
         journey.network.setOnline(false)
         compose.waitUntil(5_000) { !presenterState.value.ui.value.sync.online }
+        // 票 #120：等畫面真的換成離線那一版再斷言；只等旗標會抓到還沒重組的舊畫面。
+        compose.awaitDisabled("due-complete")
         compose.onNodeWithTag("due-complete").assertIsNotEnabled()
         compose.onAllNodes(hasText("已記在手機，連上網就送出")).assertCountEquals(0)
         listOf(1f, 1.3f).forEach { fontScale ->
