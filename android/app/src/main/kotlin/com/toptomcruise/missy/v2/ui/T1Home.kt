@@ -76,6 +76,7 @@ import com.toptomcruise.missy.v2.designsystem.MissyBorders
 import com.toptomcruise.missy.v2.designsystem.MissyColors
 import com.toptomcruise.missy.v2.designsystem.MissyFoldContainer
 import com.toptomcruise.missy.v2.designsystem.MissyMotion
+import com.toptomcruise.missy.v2.designsystem.missySharedElement
 import com.toptomcruise.missy.v2.designsystem.missyImeRoom
 import com.toptomcruise.missy.v2.designsystem.MissyRadii
 import com.toptomcruise.missy.v2.designsystem.MissyShadowSite
@@ -220,6 +221,15 @@ fun HomeScreen(
                     }
                 }
                 if (drafts.isNotEmpty()) {
+                    // 換頁共享字標只綁一張卡：要開的草稿那一張；底部導覽開品牌時用最上面那一張。
+                    val sharedDraftId = ui.draft?.draftId?.takeIf { id -> drafts.any { it.draftId == id } }
+                        ?: drafts.firstOrNull()?.draftId
+                    // 進品牌頁才和品牌頁同 key；進草稿頁改用不相干的 key，兩頁各有自己的字標。
+                    val sharedMonoKey = if (ui.screen == T1Screen.Draft) {
+                        "home-mono:${sharedDraftId.orEmpty()}"
+                    } else {
+                        "brand-monogram"
+                    }
                     drafts.forEach { draft ->
                         key(draft.draftId) {
                             HomeDraftCard(
@@ -231,6 +241,7 @@ fun HomeScreen(
                                 onSnooze = { snooze(draft) },
                                 onMore = { moreFor = draft.draftId },
                                 actions = actions,
+                                sharedMonogramKey = if (draft.draftId == sharedDraftId) sharedMonoKey else null,
                             )
                         }
                     }
@@ -438,6 +449,7 @@ private fun HomeDraftCard(
     onSnooze: () -> Unit,
     onMore: () -> Unit,
     actions: T1Actions,
+    sharedMonogramKey: String? = null,
 ) {
     val items = com.toptomcruise.missy.v2.data.domain.HomeDraftRules.actionableItemCount(
         pendingOpen = draft.pendingOpen,
@@ -483,7 +495,15 @@ private fun HomeDraftCard(
                     verticalArrangement = Arrangement.spacedBy(MissySpacing.x8),
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(MissySpacing.x8)) {
-                        BrandMonogram(draft.brandMonogram, 28)
+                        BrandMonogram(
+                            draft.brandMonogram,
+                            28,
+                            modifier = if (sharedMonogramKey != null) {
+                                Modifier.missySharedElement(sharedMonogramKey, "shared-brand-monogram")
+                            } else {
+                                Modifier
+                            },
+                        )
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                             Meta(draft.startedLabel.ifBlank { "這場會議" }, color = MissyColors.textPrimary)
                             T1Text("會後草稿好了", MissyType.titleCard)

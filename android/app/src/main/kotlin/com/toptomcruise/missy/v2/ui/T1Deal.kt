@@ -63,6 +63,8 @@ import com.toptomcruise.missy.v2.designsystem.PrimaryPillButton
 import com.toptomcruise.missy.v2.designsystem.SmallPillButton
 import com.toptomcruise.missy.v2.designsystem.concentricRadius
 import com.toptomcruise.missy.v2.designsystem.missyDashedBorder
+import com.toptomcruise.missy.v2.designsystem.missySharedBounds
+import com.toptomcruise.missy.v2.designsystem.missySharedElement
 import com.toptomcruise.missy.v2.designsystem.numberWithUnit
 import kotlinx.coroutines.delay
 
@@ -225,7 +227,16 @@ fun DealAssignmentCard(
                     horizontalArrangement = Arrangement.spacedBy(MissySpacing.x8),
                 ) {
                     Chip("已歸到", MissyColors.doneTint, MissyColors.done)
-                    T1Text(deal.fullLabel, MissyType.titleRow, modifier = Modifier.weight(1f).testTag("deal-label"))
+                    T1Text(
+                        deal.fullLabel,
+                        MissyType.titleRow,
+                        modifier = Modifier
+                            .weight(1f)
+                            .missySharedBounds(
+                                key = "deal-short:${deal.dealId}",
+                                tag = "shared-deal-short:${deal.dealId}",
+                            ),
+                    )
                 }
                 if (deal.brandId.isNotBlank()) {
                     val total = (deal.choices.size + 1).coerceAtLeast(1)
@@ -742,20 +753,33 @@ fun BrandScreen(ui: T1Ui, actions: T1Actions) {
                 if (page == null) {
                     Meta("正在讀取品牌…")
                 } else {
-                    Column(
-                        modifier = Modifier.padding(top = MissySpacing.x4),
-                        verticalArrangement = Arrangement.spacedBy(MissySpacing.x4),
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = MissySpacing.x4),
+                        horizontalArrangement = Arrangement.spacedBy(MissySpacing.x12),
+                        verticalAlignment = Alignment.Top,
                     ) {
-                        T1Text(
-                            page.brandDisplayName.ifBlank { "品牌" },
-                            MissyType.titleEntity,
-                            modifier = Modifier.testTag("brand-title"),
+                        BrandMonogram(
+                            page.brandDisplayName.ifBlank { "品牌" }.take(1),
+                            52,
+                            modifier = Modifier.missySharedElement("brand-monogram", "shared-brand-monogram"),
                         )
-                        T1Text(
-                            numberWithUnit(page.deals.size, "個案子"),
-                            MissyType.titleRow,
-                            modifier = Modifier.testTag("brand-count"),
-                        )
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(MissySpacing.x4),
+                        ) {
+                            T1Text(
+                                page.brandDisplayName.ifBlank { "品牌" },
+                                MissyType.titleEntity,
+                                modifier = Modifier.testTag("brand-title"),
+                            )
+                            T1Text(
+                                numberWithUnit(page.deals.size, "個案子"),
+                                MissyType.titleRow,
+                                modifier = Modifier.testTag("brand-count"),
+                            )
+                        }
                     }
                     if (page.deals.isEmpty()) {
                         Meta("這個品牌底下還沒有案子。")
@@ -785,7 +809,14 @@ fun BrandScreen(ui: T1Ui, actions: T1Actions) {
                             ) {
                                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                     T1Text("個案", MissyType.label, MissyColors.textSecondary)
-                                    T1Text(deal.shortName, MissyType.titleCard)
+                                    T1Text(
+                                        deal.shortName,
+                                        MissyType.titleCard,
+                                        modifier = Modifier.missySharedBounds(
+                                            key = "deal-short:${deal.dealId}",
+                                            tag = "shared-deal-short:${deal.dealId}",
+                                        ),
+                                    )
                                 }
                                 Icon(
                                     if (expanded) Icons.Rounded.KeyboardArrowDown else Icons.Rounded.KeyboardArrowRight,

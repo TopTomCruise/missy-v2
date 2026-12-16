@@ -369,14 +369,14 @@ fun RowText(text: String, modifier: Modifier = Modifier, color: Color = MissyCol
     T1Text(text, MissyType.titleRow, color, modifier)
 
 @Composable
-fun BrandMonogram(text: String, size: Int = 28, tone: Int = 2) {
+fun BrandMonogram(text: String, size: Int = 28, tone: Int = 2, modifier: Modifier = Modifier) {
     val (ink, tint) = when (tone) {
         1 -> MissyColors.brand1Ink to MissyColors.brand1Tint
         3 -> MissyColors.brand3Ink to MissyColors.brand3Tint
         else -> MissyColors.brand2Ink to MissyColors.brand2Tint
     }
     Box(
-        modifier = Modifier
+        modifier = modifier
             .size(size.dp)
             .background(tint, CircleShape),
         contentAlignment = Alignment.Center,

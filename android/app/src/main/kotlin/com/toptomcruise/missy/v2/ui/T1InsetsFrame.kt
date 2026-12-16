@@ -48,6 +48,8 @@ fun T1InsetsFrame(
     val safe = insets ?: WindowInsets.systemBars.union(WindowInsets.displayCutout)
     val view = LocalView.current
     val density = LocalDensity.current
+    // 測試與預覽可以直接覆寫成 true；否則照系統「移除動畫」設定。
+    val inheritedReducedMotion = LocalMissyReducedMotion.current
     val top = with(density) { safe.getTop(this).toDp() }
     val bottom = with(density) { safe.getBottom(this).toDp() }
     val keyboard = imeBottom ?: with(density) { WindowInsets.ime.getBottom(this).toDp() }
@@ -70,7 +72,7 @@ fun T1InsetsFrame(
             LocalMissySheetTopInset provides top,
             LocalMissyImeBottom provides keyboard,
             LocalMissyImeVisible provides keyboardOpen,
-            LocalMissyReducedMotion provides rememberMissyReducedMotion(),
+            LocalMissyReducedMotion provides (inheritedReducedMotion || rememberMissyReducedMotion()),
         ) {
             Box(modifier.fillMaxSize().windowInsetsPadding(safe)) {
                 content()
