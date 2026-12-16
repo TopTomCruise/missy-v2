@@ -8,7 +8,6 @@ import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -31,6 +30,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
@@ -70,7 +70,7 @@ fun SwipeCard(
     initialHalf: Boolean = false,
     /** 展開的面板（輸入框、改選清單）等互動區打開時關掉卡片滑動，避免右滑誤確認。 */
     swipeEnabled: Boolean = true,
-    /** 非 null 時，這張卡第一次出現自動向右輕推 44dp 一次（已播過或移除動畫就不播）。 */
+    /** 非 null 且本機設定尚未播過時，自動向右輕推 44dp 一次（全 App 共用單一 key；移除動畫就不播）。 */
     nudgeKey: String? = null,
     /** 查本機設定：這個 key 是否已播過（跨重啟記住）。 */
     nudgeSeen: () -> Boolean = { false },
@@ -92,6 +92,7 @@ fun SwipeCard(
     var widthPx by remember { mutableIntStateOf(0) }
     var offsetX by remember { mutableFloatStateOf(if (initialHalf && leftEnabled) -halfPx else 0f) }
     var animation by remember { mutableStateOf<Job?>(null) }
+    var firing by remember { mutableStateOf(false) }
     var dragging by remember { mutableStateOf(false) }
     // 這一下拖到的是被擋住的方向：鬆手回彈並叫呼叫端閃離線圖示，卡片一秒都不跟著手指走。
     var blockedAttempt by remember { mutableStateOf(false) }
@@ -134,11 +135,13 @@ fun SwipeCard(
     }
 
     fun fire(direction: Int) {
+        if (firing) return
         val action = if (direction > 0) onRight else onLeft
         if (action == null) {
             settle(0f)
             return
         }
+        firing = true
         val target = if (direction > 0) widthPx * 1.1f else -widthPx * 1.1f
         animation?.cancel()
         animation = scope.launch {
@@ -146,18 +149,29 @@ fun SwipeCard(
                 offsetX = value
             }
             offsetX = 0f
+            firing = false
             action()
         }
     }
 
-    BoxWithConstraints(modifier = modifier.fillMaxWidth()) {
-        val trayWidth = maxWidth + 8.dp
+    // 動作層只有真的被拖開（offsetX 拉開該側）才可點；靜止、首次輕推的位移都只是意符，不攔截點擊。
+    val rightTrayActive = rightEnabled && !firing && offsetX > 0f
+    val leftTrayActive = leftEnabled && !firing && offsetX < 0f
+    Box(modifier = modifier.fillMaxWidth()) {
         // 靜止時左右各露 4dp 動作底層邊：動作層比前景卡寬 8dp、置中，外側 4dp 是 border.strong。
         Box(Modifier.matchParentSize()) {
             Row(
                 modifier = Modifier
-                    .offset(x = (-4).dp)
-                    .width(trayWidth)
+                    .layout { measurable, constraints ->
+                        val overhang = 4.dp.roundToPx()
+                        val width = constraints.maxWidth + overhang * 2
+                        val placeable = measurable.measure(
+                            constraints.copy(minWidth = width, maxWidth = width),
+                        )
+                        layout(constraints.maxWidth, placeable.height) {
+                            placeable.placeRelative(-overhang, 0)
+                        }
+                    }
                     .fillMaxHeight()
                     .clip(RoundedCornerShape(corner))
                     .drawBehind { drawRect(MissyColors.sunken) },
@@ -168,6 +182,7 @@ fun SwipeCard(
                         background = MissyColors.doneTint,
                         ink = MissyColors.done,
                         edgeStart = true,
+                        interactive = rightTrayActive,
                         modifier = Modifier.align(Alignment.CenterVertically),
                         onClick = { fire(1) },
                     )
@@ -179,6 +194,7 @@ fun SwipeCard(
                         background = MissyColors.sunken,
                         ink = MissyColors.textPrimary,
                         edgeStart = false,
+                        interactive = leftTrayActive,
                         modifier = Modifier.align(Alignment.CenterVertically),
                         onClick = { fire(-1) },
                     )
@@ -249,6 +265,7 @@ private fun TrayAction(
     background: androidx.compose.ui.graphics.Color,
     ink: androidx.compose.ui.graphics.Color,
     edgeStart: Boolean,
+    interactive: Boolean,
     modifier: Modifier = Modifier,
     onClick: () -> Unit = {},
 ) {
@@ -270,7 +287,13 @@ private fun TrayAction(
                 }
             }
             .testTag("swipe-tray")
-            .clickable(role = androidx.compose.ui.semantics.Role.Button, onClick = onClick)
+            .then(
+                if (interactive) {
+                    Modifier.clickable(role = androidx.compose.ui.semantics.Role.Button, onClick = onClick)
+                } else {
+                    Modifier
+                },
+            )
             .padding(MissySpacing.x8),
         contentAlignment = Alignment.Center,
     ) {

@@ -134,7 +134,7 @@ fun TodoTab(ui: T1Ui, draft: DraftView, session: DraftSession, actions: T1Action
                             session = session,
                             actions = actions,
                             initialHalf = session.half && todo.id == visible.firstOrNull()?.id,
-                            nudgeKey = if (todo.id == firstOpen?.id) todoNudgeKey(draft.draftId, todo.id) else null,
+                            nudgeKey = if (todo.id == firstOpen?.id) TODO_NUDGE_KEY else null,
                         )
                     }
                     Spacer(Modifier.height(MissySpacing.x12))

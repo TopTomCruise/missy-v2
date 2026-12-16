@@ -373,7 +373,7 @@ class T1JourneyTest {
         journey.seedReadyDraft()
         val draftId = journey.draft.draftId
         val todoId = journey.draft.todosList.first().todoId
-        val key = todoNudgeKey(draftId, todoId)
+        val key = TODO_NUDGE_KEY
         showJourney()
         presenterState.value.openDraftById(draftId, DraftTab.Todo)
         waitForText(journey.draft.todosList.first().text)

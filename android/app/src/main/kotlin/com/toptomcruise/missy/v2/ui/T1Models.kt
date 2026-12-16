@@ -605,8 +605,8 @@ data class NoticeView(val message: String, val undo: UndoView? = null, val reaso
 internal fun draftSnoozedMessage(wakeLabel: String): String =
     "已稍後\u00A0·\u00A0${wakeLabel.ifBlank { "今天 17:00" }} 再出現"
 
-/** 待辦卡首次輕推的本機設定 key（跨重啟記住已播過）；用 draftId:todoId 對到原本那一張。 */
-internal fun todoNudgeKey(draftId: String, todoId: String): String = "todo:$draftId:$todoId"
+/** 首次輕推全 App 只播一次：所有卡片共用同一個本機設定 key（不再綁草稿或待辦 id）。 */
+internal const val TODO_NUDGE_KEY = "first"
 
 /** All calls the screens make; the real app routes them to MissyRepository. */
 interface T1Actions {
@@ -655,7 +655,7 @@ interface T1Actions {
     /** 從逐項處理 ⋯ 整場稍後：同一動作並給 4 秒復原快訊。 */
     fun snoozeDraftWithUndo(draftId: String) = snoozeDraft(draftId)
     fun restoreDraft(draftId: String) = Unit
-    /** 這張待辦卡的首次輕推是否已播過（本機設定，跨重啟記住）。 */
+    /** 全 App 首次輕推是否已播過（單一本機設定 key，跨重啟記住）。 */
     fun todoNudgeSeen(key: String): Boolean = false
     fun markTodoNudgeSeen(key: String) = Unit
     fun refreshHome() = Unit

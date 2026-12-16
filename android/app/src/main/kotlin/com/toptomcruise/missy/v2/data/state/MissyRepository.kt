@@ -1108,17 +1108,17 @@ class MissyRepository(
     private fun clearExpiredSnoozes() {
         val nowMs = clock.nowMs()
         vault.settings().forEach { (key, value) ->
-            if (!key.startsWith(SNOOZE_PREFIX)) return
-            val wakeAt = value.toLongOrNull() ?: return
+            if (!key.startsWith(SNOOZE_PREFIX)) return@forEach
+            val wakeAt = value.toLongOrNull() ?: return@forEach
             if (wakeAt <= nowMs) vault.clearSetting(key)
         }
     }
 
     private fun scheduleSnoozeWakes() {
         vault.settings().forEach { (key, value) ->
-            if (!key.startsWith(SNOOZE_PREFIX)) return
+            if (!key.startsWith(SNOOZE_PREFIX)) return@forEach
             val draftId = key.removePrefix(SNOOZE_PREFIX)
-            val wakeAt = value.toLongOrNull() ?: return
+            val wakeAt = value.toLongOrNull() ?: return@forEach
             scheduleSnoozeWake(draftId, wakeAt)
         }
     }

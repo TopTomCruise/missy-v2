@@ -13,6 +13,7 @@ import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.toptomcruise.missy.v2.designsystem.LocalMissyReducedMotion
 import com.toptomcruise.missy.v2.designsystem.MissyTheme
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -82,18 +83,18 @@ class GestureNudgeTest {
         compose.mainClock.advanceTimeBy(1_300)
         val end = leftOf("nudge_first")
         assertTrue("輕推結束要回原位：rest=$rest end=$end", abs(end - rest) < 1f)
-        assertTrue("播過要記在本機設定：${actions.seen}", "todo:draft_1:nudge_first" in actions.seen)
+        assertEquals("播過要記在單一本機設定 key：${actions.seen}", setOf(TODO_NUDGE_KEY), actions.seen)
         compose.mainClock.autoAdvance = true
     }
 
     @Test
-    fun secondAppearanceDoesNotNudgeAgain() {
+    fun anotherNewCardDoesNotNudgeAgain() {
         val show = mutableStateOf(false)
-        val ui = todoUi("nudge_second")
+        val ui = mutableStateOf(todoUi("nudge_first"))
         val actions = NudgeActions()
         compose.setContent {
             MissyTheme {
-                if (show.value) DraftScreen(ui, actions) else Box(Modifier.size(1.dp))
+                if (show.value) DraftScreen(ui.value, actions) else Box(Modifier.size(1.dp))
             }
         }
         compose.waitForIdle()
@@ -102,16 +103,17 @@ class GestureNudgeTest {
         compose.waitForIdle()
         compose.mainClock.advanceTimeByFrame()
         compose.mainClock.advanceTimeByFrame()
-        val firstRest = leftOf("nudge_second")
+        val firstRest = leftOf("nudge_first")
         compose.mainClock.advanceTimeBy(600)
-        val firstMid = leftOf("nudge_second")
-        assertTrue("第一次出現應播輕推：rest=$firstRest mid=$firstMid", firstMid - firstRest > 20f)
+        val firstMid = leftOf("nudge_first")
+        assertTrue("第一張卡出現應播輕推：rest=$firstRest mid=$firstMid", firstMid - firstRest > 20f)
         compose.mainClock.advanceTimeBy(1_300)
-        assertTrue("第一次播過要記下來：${actions.seen}", "todo:draft_1:nudge_second" in actions.seen)
-        // 離開畫面再一次出現：同一個 key 已在本機設定，不該再播。
+        assertEquals("全 App 只記一次：${actions.seen}", setOf(TODO_NUDGE_KEY), actions.seen)
+        // 換另一張全新 id 的卡：共用同一個 key，已播過，不該再播。
         show.value = false
         compose.waitForIdle()
         compose.mainClock.advanceTimeByFrame()
+        ui.value = todoUi("nudge_second")
         show.value = true
         compose.waitForIdle()
         compose.mainClock.advanceTimeByFrame()
@@ -119,7 +121,8 @@ class GestureNudgeTest {
         val rest = leftOf("nudge_second")
         compose.mainClock.advanceTimeBy(600)
         val secondMid = leftOf("nudge_second")
-        assertTrue("第二次出現不該再播輕推：rest=$rest mid=$secondMid", abs(secondMid - rest) < 1f)
+        assertTrue("換另一張新卡不該再播輕推：rest=$rest mid=$secondMid", abs(secondMid - rest) < 1f)
+        assertEquals("新卡不該再寫入其他 key：${actions.seen}", setOf(TODO_NUDGE_KEY), actions.seen)
         compose.mainClock.autoAdvance = true
     }
 
