@@ -39,6 +39,7 @@ import com.toptomcruise.missy.v2.designsystem.MissyColors
 import com.toptomcruise.missy.v2.designsystem.MissyRadii
 import com.toptomcruise.missy.v2.designsystem.MissySizes
 import com.toptomcruise.missy.v2.designsystem.MissySpacing
+import com.toptomcruise.missy.v2.data.state.GmailConnectionStateUi
 import com.toptomcruise.missy.v2.designsystem.MissyType
 import com.toptomcruise.missy.v2.designsystem.PrimaryPillButton
 import com.toptomcruise.missy.v2.designsystem.SecondaryPillButton
@@ -59,10 +60,17 @@ fun SettingsScreen(ui: T1Ui, actions: T1Actions) {
                     .padding(start = MissySpacing.pageGutter, end = MissySpacing.pageGutter, bottom = 112.dp),
             ) {
                 T1Text(
-                    "帳號與裝置",
+                    "Google 與 Gmail",
                     MissyType.label,
                     MissyColors.textSecondary,
                     Modifier.padding(top = MissySpacing.x20, bottom = MissySpacing.x8),
+                )
+                GmailSettingsCard(ui, actions)
+                T1Text(
+                    "帳號與裝置",
+                    MissyType.label,
+                    MissyColors.textSecondary,
+                    Modifier.padding(top = MissySpacing.x28, bottom = MissySpacing.x8),
                 )
                 val cardShape = RoundedCornerShape(MissyRadii.card)
                 Column(
@@ -97,6 +105,126 @@ fun SettingsScreen(ui: T1Ui, actions: T1Actions) {
             }
         }
         if (ui.settings.logoutAllConfirmVisible) LogoutAllSheet(ui.settings, actions)
+        if (ui.gmail.disconnectConfirmVisible) GmailDisconnectSheet(ui, actions)
+    }
+}
+
+/** S6「Google 與 Gmail」區塊：帳號、已連接／未連接／過期 chip、連接或中斷膠囊。 */
+@Composable
+private fun GmailSettingsCard(ui: T1Ui, actions: T1Actions) {
+    val gmail = ui.gmail
+    val online = ui.sync.online
+    val cardShape = RoundedCornerShape(MissyRadii.card)
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .border(MissyBorders.glass, MissyColors.borderSubtle, cardShape)
+            .background(MissyColors.raised, cardShape)
+            .padding(MissySpacing.x16)
+            .testTag("settings-gmail-card"),
+        verticalArrangement = Arrangement.spacedBy(MissySpacing.x12),
+    ) {
+        Row(
+            Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(MissySpacing.x12),
+        ) {
+            GmailMark()
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Row(
+                    Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(MissySpacing.x8),
+                ) {
+                    T1Text("Gmail", MissyType.titleRow, modifier = Modifier.weight(1f))
+                    when (gmail.state) {
+                        GmailConnectionStateUi.CONNECTED -> Chip("已連接", MissyColors.sunken, MissyColors.textPrimary)
+                        GmailConnectionStateUi.EXPIRED -> Chip("授權已過期", MissyColors.highlighterTint, MissyColors.highlighterText)
+                        GmailConnectionStateUi.NOT_CONNECTED -> Chip("未連接", MissyColors.sunken, MissyColors.textPrimary)
+                    }
+                }
+                if (gmail.state != GmailConnectionStateUi.NOT_CONNECTED && gmail.email.isNotBlank()) {
+                    Meta(gmail.email)
+                }
+            }
+        }
+        Meta("Missy 的 Google 登入")
+        GmailStatusMessage(gmail, actions)
+        when (gmail.state) {
+            GmailConnectionStateUi.CONNECTED -> GmailActionButton(
+                text = "中斷連接",
+                onClick = actions::askDisconnectGmail,
+                modifier = Modifier.testTag("gmail-disconnect"),
+                primary = false,
+                enabled = !gmail.busy && !gmail.disconnecting,
+                offline = !online,
+            )
+
+            GmailConnectionStateUi.EXPIRED -> if (!gmail.retryAvailable) {
+                GmailActionButton(
+                    text = if (gmail.busy) "重新連接中…" else "重新連接",
+                    onClick = actions::connectGmail,
+                    modifier = Modifier.testTag("gmail-connect"),
+                    primary = true,
+                    enabled = !gmail.busy,
+                    offline = !online,
+                )
+            }
+
+            GmailConnectionStateUi.NOT_CONNECTED -> if (!gmail.retryAvailable) {
+                GmailActionButton(
+                    text = if (gmail.busy) "連接中…" else "連接 Gmail",
+                    onClick = actions::connectGmail,
+                    modifier = Modifier.testTag("gmail-connect"),
+                    primary = true,
+                    enabled = !gmail.busy,
+                    offline = !online,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun GmailDisconnectSheet(ui: T1Ui, actions: T1Actions) {
+    val gmail = ui.gmail
+    val online = ui.sync.online
+    MissyBottomSheet(
+        title = "中斷 Gmail 連接？",
+        onDismissRequest = actions::cancelDisconnectGmail,
+        dismissEnabled = !gmail.disconnecting,
+        actions = {
+            SecondaryPillButton(
+                "取消",
+                onClick = actions::cancelDisconnectGmail,
+                enabled = !gmail.disconnecting,
+                modifier = Modifier.testTag("gmail-disconnect-cancel"),
+            )
+            GmailActionButton(
+                text = if (gmail.disconnecting) "中斷連接中…" else "中斷連接",
+                onClick = actions::confirmDisconnectGmail,
+                modifier = Modifier.testTag("gmail-disconnect-confirm"),
+                primary = true,
+                enabled = !gmail.disconnecting && !gmail.busy,
+                offline = !online,
+                fill = false,
+            )
+        },
+    ) {
+        Body("Missy 不再讀取你的 Gmail 信件。")
+        Meta("案情、事實與待辦都會留著。")
+        gmail.disconnectError?.let { error ->
+            Spacer(Modifier.height(MissySpacing.x12))
+            T1Text(
+                error,
+                MissyType.body,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(MissyColors.sunken, RoundedCornerShape(MissyRadii.compactMax))
+                    .padding(MissySpacing.x12)
+                    .testTag("gmail-disconnect-error"),
+            )
+        }
     }
 }
 

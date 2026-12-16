@@ -111,6 +111,7 @@ dependencies {
     implementation(libs.credentials)
     implementation(libs.credentials.play.services)
     implementation(libs.googleid)
+    implementation(libs.play.services.auth)
     implementation(libs.security.crypto)
     implementation(libs.sqldelight.runtime)
     implementation(libs.sqldelight.android.driver)

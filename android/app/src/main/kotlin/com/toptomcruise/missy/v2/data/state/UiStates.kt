@@ -350,3 +350,33 @@ data class SourceTarget(
     val recordingId: String,
     val audioPath: String?,
 )
+
+/** 票 #60：Gmail 連接三態；UNSPECIFIED 一律當未連接，不另外當第四種畫面狀態。 */
+enum class GmailConnectionStateUi { NOT_CONNECTED, CONNECTED, EXPIRED }
+
+/** 畫面只看這個；未連接時 email 一律空白（不在本機另存上次看到的帳號）。 */
+data class GmailConnectionUi(
+    val state: GmailConnectionStateUi = GmailConnectionStateUi.NOT_CONNECTED,
+    val email: String = "",
+)
+
+/** 連接／中斷失敗的白話分類；畫面照這個挑一句話，不顯示 HTTP 碼或上游訊息。 */
+enum class GmailConnectFailure {
+    CANCELLED,
+    MISSING_READ_SCOPE,
+    WRONG_ACCOUNT,
+    INVALID_CODE,
+    NETWORK,
+    UNAUTHORIZED,
+    OTHER,
+}
+
+sealed interface GmailConnectResult {
+    data class Connected(val email: String) : GmailConnectResult
+    data class Failed(val failure: GmailConnectFailure, val retryable: Boolean) : GmailConnectResult
+}
+
+sealed interface GmailDisconnectResult {
+    data object Disconnected : GmailDisconnectResult
+    data class Failed(val failure: GmailConnectFailure, val retryable: Boolean) : GmailDisconnectResult
+}

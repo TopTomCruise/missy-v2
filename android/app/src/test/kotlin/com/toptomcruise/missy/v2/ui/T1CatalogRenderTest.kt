@@ -162,6 +162,9 @@ class T1CatalogRenderTest {
         T1StateId.S2 -> "已移到"
         T1StateId.S3 -> "這場是哪個案子"
         T1StateId.S4 -> "五店擴點"
+        T1StateId.G1 -> "連接 Gmail，讓 Missy 讀這家客戶的來信"
+        T1StateId.G2 -> "已連接"
+        T1StateId.G3 -> "Gmail 授權已過期"
         T1StateId.N3 -> "整理 POS 欄位對照表"
         T1StateId.N10 -> "這件不會再提醒。"
         T1StateId.N12 -> "這件已移除"
@@ -446,6 +449,15 @@ class T1CatalogRenderTest {
 
     @Test
     fun s4() = render(T1StateId.S4)
+
+    @Test
+    fun g1() = render(T1StateId.G1)
+
+    @Test
+    fun g2() = render(T1StateId.G2)
+
+    @Test
+    fun g3() = render(T1StateId.G3)
 
     @Test
     fun n3() = render(T1StateId.N3)

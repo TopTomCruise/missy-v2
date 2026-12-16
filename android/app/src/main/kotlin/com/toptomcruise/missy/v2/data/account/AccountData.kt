@@ -291,6 +291,7 @@ class Accounts(
             surfaces = env.surfaces,
             deals = deals,
             dealNoticesFlow = notices,
+            gmailApi = api,
         )
         val data = AccountData(
             workspaceId = workspaceId,

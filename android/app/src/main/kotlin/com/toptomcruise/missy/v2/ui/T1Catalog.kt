@@ -93,7 +93,8 @@ internal fun catalogUi(id: T1StateId): T1Ui {
             id == T1StateId.C9T -> T1Screen.Transcript
             id == T1StateId.D1P || id == T1StateId.FP -> T1Screen.Pager
             id in setOf(T1StateId.N3, T1StateId.N10, T1StateId.N12) -> T1Screen.Due
-            id == T1StateId.S4 -> T1Screen.Brand
+            id == T1StateId.S4 || id == T1StateId.G1 || id == T1StateId.G3 -> T1Screen.Brand
+            id == T1StateId.G2 -> T1Screen.Settings
             else -> T1Screen.Draft
         },
         home = home,
@@ -127,7 +128,18 @@ internal fun catalogUi(id: T1StateId): T1Ui {
                 else -> draft
             }
         } else draft,
-        brandPage = if (id == T1StateId.S4) brandFixture() else null,
+        brandPage = if (id == T1StateId.S4 || id == T1StateId.G1 || id == T1StateId.G3) brandFixture() else null,
+        gmail = when (id) {
+            T1StateId.G2 -> GmailView(
+                state = com.toptomcruise.missy.v2.data.state.GmailConnectionStateUi.CONNECTED,
+                email = "tom@mg.example",
+            )
+            T1StateId.G3 -> GmailView(
+                state = com.toptomcruise.missy.v2.data.state.GmailConnectionStateUi.EXPIRED,
+                email = "tom@mg.example",
+            )
+            else -> GmailView()
+        },
         due = dueFixture(id),
         transcript = transcript,
         consent = ConsentView(3, if (id == T1StateId.A2) 0 else 3, id == T1StateId.A2),

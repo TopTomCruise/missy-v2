@@ -13,6 +13,8 @@ coroutines = "1.10.2"
 work = "2.11.2"
 credentials = "1.6.0"
 googleid = "1.1.1"
+# Existing transitive version in this build (via credentials-play-services-auth/googleid); same Authorization API.
+playServicesAuth = "21.1.1"
 securityCrypto = "1.1.0"
 sqldelight = "2.0.2"
 jqwik = "1.10.2"
@@ -53,6 +55,7 @@ work-testing = { module = "androidx.work:work-testing", version.ref = "work" }
 credentials = { module = "androidx.credentials:credentials", version.ref = "credentials" }
 credentials-play-services = { module = "androidx.credentials:credentials-play-services-auth", version.ref = "credentials" }
 googleid = { module = "com.google.android.libraries.identity.googleid:googleid", version.ref = "googleid" }
+play-services-auth = { module = "com.google.android.gms:play-services-auth", version.ref = "playServicesAuth" }
 security-crypto = { module = "androidx.security:security-crypto", version.ref = "securityCrypto" }
 sqldelight-runtime = { module = "app.cash.sqldelight:runtime", version.ref = "sqldelight" }
 sqldelight-android-driver = { module = "app.cash.sqldelight:android-driver", version.ref = "sqldelight" }

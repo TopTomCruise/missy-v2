@@ -3,8 +3,10 @@ package com.toptomcruise.missy.v2.data.net
 import com.toptomcruise.missy.v2.BrandAssignmentResult
 import com.toptomcruise.missy.v2.DealList
 import com.toptomcruise.missy.v2.DealMutationResult
+import com.toptomcruise.missy.v2.ConnectGmailRequest
 import com.toptomcruise.missy.v2.DealSnapshot
 import com.toptomcruise.missy.v2.Draft
+import com.toptomcruise.missy.v2.GmailConnection
 import com.toptomcruise.missy.v2.Receipt
 import com.toptomcruise.missy.v2.RewriteAsk
 import com.toptomcruise.missy.v2.SegmentUploadResponse
@@ -85,6 +87,18 @@ interface CloudApi {
     /** `POST /v1/drafts/{draftId}/brand-assignments`：跨品牌選案與復原都走這一條。 */
     suspend fun assignDraftBrand(draftId: String, bodyJson: String): BrandAssignmentResult =
         throw ApiException("unsupported_action", 400, "這個版本還不能跨品牌歸案")
+
+    /** `GET /v1/gmail/connection`：Gmail 連接狀態（三態，永遠不帶 token／授權碼）。 */
+    suspend fun gmailConnection(): GmailConnection =
+        throw ApiException("unsupported_action", 400, "這個版本還不能連接 Gmail")
+
+    /** `POST /v1/gmail/connection`：一次性授權碼交給雲端；同一個 client_mutation_id 冪等。 */
+    suspend fun connectGmail(clientMutationId: String, serverAuthCode: String): GmailConnection =
+        throw ApiException("unsupported_action", 400, "這個版本還不能連接 Gmail")
+
+    /** `DELETE /v1/gmail/connection`：只斷開雲端的 Gmail 連接，不動 Google 登入授權。 */
+    suspend fun disconnectGmail(): GmailConnection =
+        throw ApiException("unsupported_action", 400, "這個版本還不能中斷 Gmail")
 }
 
 class ApiClient(
@@ -215,6 +229,28 @@ class ApiClient(
             request("/v1/drafts/$draftId/brand-assignments").post(bodyJson.toRequestBody(jsonMedia)),
         )
         BrandAssignmentResult.newBuilder().also { ProtoJson.parseInto(response, it) }.build()
+    }
+
+    override suspend fun gmailConnection(): GmailConnection = withContext(Dispatchers.IO) {
+        val response = execute(request("/v1/gmail/connection").get())
+        GmailConnection.newBuilder().also { ProtoJson.parseInto(response, it) }.build()
+    }
+
+    override suspend fun connectGmail(clientMutationId: String, serverAuthCode: String): GmailConnection =
+        withContext(Dispatchers.IO) {
+            val request = ConnectGmailRequest.newBuilder()
+                .setClientMutationId(clientMutationId)
+                .setServerAuthCode(serverAuthCode)
+                .build()
+            val response = execute(
+                request("/v1/gmail/connection").post(ProtoJson.write(request).toRequestBody(jsonMedia)),
+            )
+            GmailConnection.newBuilder().also { ProtoJson.parseInto(response, it) }.build()
+        }
+
+    override suspend fun disconnectGmail(): GmailConnection = withContext(Dispatchers.IO) {
+        val response = execute(request("/v1/gmail/connection").delete())
+        GmailConnection.newBuilder().also { ProtoJson.parseInto(response, it) }.build()
     }
 
     override suspend fun sendMutation(mutation: PendingMutation): Receipt = withContext(Dispatchers.IO) {

@@ -1,0 +1,230 @@
+package com.toptomcruise.missy.v2.ui
+
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.rounded.Email
+import androidx.compose.material3.Icon
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.toptomcruise.missy.v2.data.state.GmailConnectionStateUi
+import com.toptomcruise.missy.v2.designsystem.MissyBorders
+import com.toptomcruise.missy.v2.designsystem.MissyColors
+import com.toptomcruise.missy.v2.designsystem.MissyRadii
+import com.toptomcruise.missy.v2.designsystem.MissySizes
+import com.toptomcruise.missy.v2.designsystem.MissySpacing
+import com.toptomcruise.missy.v2.designsystem.MissyType
+import com.toptomcruise.missy.v2.designsystem.PrimaryPillButton
+import com.toptomcruise.missy.v2.designsystem.SecondaryPillButton
+import com.toptomcruise.missy.v2.designsystem.SmallPillButton
+import kotlinx.coroutines.delay
+
+/**
+ * 票 #60：連接與中斷都是連網動作（沿用 PR #93 的離線按鈕）：
+ * 沒網路時按鈕變灰、點一下閃離線圖示；送出中停用；兩者都不進離線佇列。
+ */
+@Composable
+internal fun GmailActionButton(
+    text: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    primary: Boolean = true,
+    enabled: Boolean = true,
+    offline: Boolean = false,
+    fill: Boolean = true,
+) {
+    var offlineFlash by remember { mutableStateOf(false) }
+    LaunchedEffect(offlineFlash) {
+        if (offlineFlash) {
+            delay(700)
+            offlineFlash = false
+        }
+    }
+    Box(
+        modifier = if (fill) Modifier.fillMaxWidth() else Modifier,
+        contentAlignment = Alignment.Center,
+    ) {
+        val buttonModifier = modifier.then(if (fill) Modifier.fillMaxWidth() else Modifier)
+        if (primary) {
+            PrimaryPillButton(text, onClick, buttonModifier, enabled = enabled && !offline, fill = fill)
+        } else {
+            SecondaryPillButton(text, onClick, buttonModifier, enabled = enabled && !offline, fill = fill)
+        }
+        if (offline && enabled) {
+            // 灰掉的按鈕仍接得到點擊：只閃離線圖示，不做任何事。
+            Box(Modifier.matchParentSize().clickable(role = Role.Button) { offlineFlash = true })
+        }
+        AnimatedVisibility(
+            visible = offlineFlash,
+            modifier = Modifier.align(Alignment.TopEnd),
+            enter = fadeIn(),
+            exit = fadeOut(),
+        ) {
+            OfflineFlashIcon(Modifier.testTag("gmail-offline-flash"))
+        }
+    }
+}
+
+/** 連接失敗的一句白話；可原碼重試時給「再試一次」與「放棄」。 */
+@Composable
+internal fun GmailStatusMessage(gmail: GmailView, actions: T1Actions, modifier: Modifier = Modifier) {
+    if (gmail.message == null && !gmail.retryAvailable) return
+    Column(
+        modifier = modifier.fillMaxWidth().testTag("gmail-message"),
+        verticalArrangement = Arrangement.spacedBy(MissySpacing.x8),
+    ) {
+        gmail.message?.let { message -> Body(message) }
+        if (gmail.retryAvailable) {
+            Row(horizontalArrangement = Arrangement.spacedBy(MissySpacing.x8)) {
+                SmallPillButton(
+                    "再試一次",
+                    onClick = actions::retryGmailConnect,
+                    modifier = Modifier.testTag("gmail-retry"),
+                )
+                SmallPillButton(
+                    "放棄",
+                    onClick = actions::abandonGmailConnect,
+                    modifier = Modifier.testTag("gmail-abandon"),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+internal fun GmailMark() {
+    Box(
+        Modifier
+            .size(32.dp)
+            .background(MissyColors.raised, CircleShape)
+            .border(MissyBorders.emphasis, MissyColors.borderStrong, CircleShape),
+        contentAlignment = Alignment.Center,
+    ) {
+        T1Text("G", MissyType.titleRow.copy(fontSize = 16.sp), MissyColors.textPrimary)
+    }
+}
+
+@Composable
+private fun EmailBadge() {
+    Box(
+        Modifier.size(36.dp).background(MissyColors.sunken, CircleShape),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(Icons.Rounded.Email, contentDescription = null, tint = MissyColors.textPrimary, modifier = Modifier.size(20.dp))
+    }
+}
+
+/**
+ * 案子頁的「客戶來信」卡（S5 未連接、S7 過期、已連接三態）。
+ * 這張只顯示 Gmail 連接狀態與入口，不讀也不顯示任何信件內容（那是 #61）。
+ */
+@Composable
+internal fun CustomerEmailCard(dealId: String, ui: T1Ui, actions: T1Actions) {
+    val gmail = ui.gmail
+    val online = ui.sync.online
+    when (gmail.state) {
+        GmailConnectionStateUi.CONNECTED -> Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = MissySizes.rowMinHeight)
+                .clip(RoundedCornerShape(MissyRadii.row))
+                .clickable(role = Role.Button, onClick = actions::openSettings)
+                .testTag("gmail-card-open-settings:$dealId")
+                .padding(vertical = MissySpacing.x8),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(MissySpacing.x12),
+        ) {
+            EmailBadge()
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                T1Text("客戶來信", MissyType.label, MissyColors.textSecondary)
+                T1Text("Gmail 已連接", MissyType.titleRow)
+                if (gmail.email.isNotBlank()) Meta(gmail.email)
+            }
+            Icon(
+                Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                contentDescription = null,
+                tint = MissyColors.iconMuted,
+            )
+        }
+
+        GmailConnectionStateUi.EXPIRED -> Column(
+            Modifier.fillMaxWidth().testTag("deal-email-card:$dealId"),
+            verticalArrangement = Arrangement.spacedBy(MissySpacing.x12),
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(MissySpacing.x12),
+            ) {
+                EmailBadge()
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    T1Text("客戶來信", MissyType.titleRow)
+                    T1Text("Gmail 授權已過期", MissyType.label, MissyColors.highlighterText)
+                }
+            }
+            GmailStatusMessage(gmail, actions)
+            if (!gmail.retryAvailable) {
+                GmailActionButton(
+                    text = if (gmail.busy) "重新連接中…" else "重新連接",
+                    onClick = actions::connectGmail,
+                    modifier = Modifier.testTag("gmail-reconnect:$dealId"),
+                    primary = true,
+                    enabled = !gmail.busy,
+                    offline = !online,
+                )
+            }
+        }
+
+        GmailConnectionStateUi.NOT_CONNECTED -> Column(
+            Modifier.fillMaxWidth().testTag("deal-email-card:$dealId"),
+            verticalArrangement = Arrangement.spacedBy(MissySpacing.x12),
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(MissySpacing.x12),
+            ) {
+                EmailBadge()
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    T1Text("客戶來信", MissyType.titleRow)
+                    Meta("Gmail 未連接")
+                }
+            }
+            GmailStatusMessage(gmail, actions)
+            if (!gmail.retryAvailable) {
+                GmailActionButton(
+                    text = if (gmail.busy) "連接中…" else "連接 Gmail，讓 Missy 讀這家客戶的來信",
+                    onClick = actions::connectGmail,
+                    modifier = Modifier.testTag("gmail-connect:$dealId"),
+                    primary = true,
+                    enabled = !gmail.busy,
+                    offline = !online,
+                )
+            }
+        }
+    }
+}

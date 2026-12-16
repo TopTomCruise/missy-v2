@@ -163,6 +163,10 @@ class T1AllActionsTest {
         }
 
         override fun openSettings() = record("openSettings")
+        override fun closeSettings() = record("closeSettings")
+        override fun askLogoutAll() = record("askLogoutAll")
+        override fun cancelLogoutAll() = record("cancelLogoutAll")
+        override fun confirmLogoutAll() = record("confirmLogoutAll")
         fun requestMicrophone() = record("requestMicrophone")
 
         override fun startRecording() = record("startRecording")
@@ -323,5 +327,11 @@ class T1AllActionsTest {
         override fun restoreDeal(draftId: String) = record("restoreDeal")
         override fun openBrand(brandId: String) = record("openBrand")
         override fun openBrands() = record("openBrands")
+        override fun connectGmail() = record("connectGmail")
+        override fun retryGmailConnect() = record("retryGmailConnect")
+        override fun abandonGmailConnect() = record("abandonGmailConnect")
+        override fun askDisconnectGmail() = record("askDisconnectGmail")
+        override fun cancelDisconnectGmail() = record("cancelDisconnectGmail")
+        override fun confirmDisconnectGmail() = record("confirmDisconnectGmail")
     }
 }
