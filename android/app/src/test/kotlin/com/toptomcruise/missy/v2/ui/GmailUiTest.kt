@@ -503,6 +503,96 @@ class GmailUiTest {
     }
 
     @Test
+    fun `重試送出中設定頁的再試一次與放棄都停用，畫面顯示連接中且不重複送出`() {
+        cloud.gmailConnectFailure = ApiException("upstream_unavailable", 502, "連不到 Google")
+        show()
+        openSettings()
+        clickTag("gmail-connect")
+        waitForTag("gmail-retry")
+        waitForText("連不上 Gmail，請檢查網路後再試一次。")
+        cloud.gmailConnectFailure = null
+        val gate = CompletableDeferred<Unit>()
+        cloud.gmailConnectGate = gate
+        clickTag("gmail-retry")
+        awaitPresenter { cloud.gmailConnectCalls.size == 2 }
+        awaitPresenter { presenter.ui.value.gmail.busy }
+        compose.waitForIdle()
+        assertTrue("按了再試一次要顯示連接中…", textExists("連接中…"))
+        compose.onNodeWithTag("gmail-retry").assertIsNotEnabled()
+        compose.onNodeWithTag("gmail-abandon").assertIsNotEnabled()
+        // 兩顆都停用了，點灰色按鈕不會被當成還要再送一筆，也不會把重試中的請求放棄掉。
+        compose.onNodeWithTag("gmail-retry").performTouchInput { click() }
+        compose.onNodeWithTag("gmail-abandon").performTouchInput { click() }
+        compose.waitForIdle()
+        assertEquals(2, cloud.gmailConnectCalls.size)
+        assertTrue(presenter.ui.value.gmail.busy)
+        assertEquals(cloud.gmailConnectCalls[0].clientMutationId, cloud.gmailConnectCalls[1].clientMutationId)
+        gate.complete(Unit)
+        awaitPresenter { presenter.ui.value.gmail.state == GmailConnectionStateUi.CONNECTED }
+        compose.waitForIdle()
+        waitForText("已連接")
+    }
+
+    @Test
+    fun `案子頁重新連接重試送出中，再試一次與放棄都停用並顯示重新連接中`() {
+        setGmail(GmailConnectionState.GMAIL_CONNECTION_STATE_EXPIRED, email)
+        seedBrandDeal()
+        cloud.gmailConnectFailure = ApiException("upstream_unavailable", 502, "連不到 Google")
+        show()
+        openBrand()
+        clickTag("gmail-reconnect:$dealId")
+        waitForTag("gmail-retry")
+        cloud.gmailConnectFailure = null
+        val gate = CompletableDeferred<Unit>()
+        cloud.gmailConnectGate = gate
+        clickTag("gmail-retry")
+        awaitPresenter { cloud.gmailConnectCalls.size == 2 }
+        awaitPresenter { presenter.ui.value.gmail.busy }
+        compose.waitForIdle()
+        assertTrue("重試送出中要顯示重新連接中…", textExists("重新連接中…"))
+        compose.onNodeWithTag("gmail-retry").assertIsNotEnabled()
+        compose.onNodeWithTag("gmail-abandon").assertIsNotEnabled()
+        compose.onNodeWithTag("gmail-retry").performTouchInput { click() }
+        compose.onNodeWithTag("gmail-abandon").performTouchInput { click() }
+        compose.waitForIdle()
+        assertEquals(2, cloud.gmailConnectCalls.size)
+        gate.complete(Unit)
+        awaitPresenter { presenter.ui.value.gmail.state == GmailConnectionStateUi.CONNECTED }
+        compose.waitForIdle()
+        waitForText("Gmail 已重新連接")
+    }
+
+    @Test
+    fun `有重試鈕時斷網，再試一次變灰並閃離線圖示，放棄仍可用`() {
+        cloud.gmailLoseNextConnectResponse = true
+        show()
+        openSettings()
+        clickTag("gmail-connect")
+        waitForTag("gmail-retry")
+        network.setOnline(false)
+        awaitPresenter { !presenter.ui.value.sync.online }
+        compose.waitForIdle()
+        val callsBefore = cloud.gmailConnectCalls.size
+        compose.onNodeWithTag("gmail-retry").assertIsNotEnabled()
+        compose.onNodeWithTag("gmail-retry").performTouchInput { click() }
+        compose.mainClock.advanceTimeBy(200)
+        compose.waitForIdle()
+        assertTrue(
+            "離線點再試一次要閃既有的離線圖示",
+            compose.onAllNodes(
+                hasContentDescription("沒有網路") and hasAnyAncestor(hasTestTag("gmail-message")),
+            ).fetchSemanticsNodes().isNotEmpty(),
+        )
+        assertEquals(callsBefore, cloud.gmailConnectCalls.size)
+        assertEquals(GmailConnectionStateUi.NOT_CONNECTED, presenter.ui.value.gmail.state)
+        compose.onNodeWithTag("gmail-abandon").assertIsEnabled()
+        clickTag("gmail-abandon")
+        compose.waitForIdle()
+        assertEquals(0, countTag("gmail-retry"))
+        assertTrue("放棄後主連接鈕回來", countTag("gmail-connect") == 1)
+    }
+
+    @Test
     fun `中斷失敗顯示中斷連接沒有成功，請再試一次，狀態保持已連接可再試`() {
         setGmail(GmailConnectionState.GMAIL_CONNECTION_STATE_CONNECTED, email)
         cloud.gmailDisconnectFailure = ApiException("upstream_unavailable", 502, "還連不到 Google，憑證先保留，請再試一次中斷連接")

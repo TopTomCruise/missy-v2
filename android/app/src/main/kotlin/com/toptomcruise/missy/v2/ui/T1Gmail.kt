@@ -90,26 +90,74 @@ internal fun GmailActionButton(
     }
 }
 
-/** 連接失敗的一句白話；可原碼重試時給「再試一次」與「放棄」。 */
+/** 小膠囊版的離線按鈕：斷網時變灰、點了閃既有的離線圖示，不讓可按卻不做事。 */
 @Composable
-internal fun GmailStatusMessage(gmail: GmailView, actions: T1Actions, modifier: Modifier = Modifier) {
-    if (gmail.message == null && !gmail.retryAvailable) return
+private fun GmailSmallActionButton(
+    text: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    offline: Boolean = false,
+) {
+    var offlineFlash by remember { mutableStateOf(false) }
+    LaunchedEffect(offlineFlash) {
+        if (offlineFlash) {
+            delay(1_200)
+            offlineFlash = false
+        }
+    }
+    Box(contentAlignment = Alignment.Center) {
+        SmallPillButton(text, onClick, modifier, enabled = enabled && !offline)
+        if (offline && enabled) {
+            // 灰掉的按鈕仍接得到點擊：只閃離線圖示，不做任何事。
+            Box(Modifier.matchParentSize().clickable(role = Role.Button) { offlineFlash = true })
+        }
+        AnimatedVisibility(
+            visible = offlineFlash,
+            modifier = Modifier.align(Alignment.TopEnd),
+            enter = fadeIn(),
+            exit = fadeOut(),
+        ) {
+            OfflineFlashIcon(Modifier.testTag("gmail-offline-flash"))
+        }
+    }
+}
+
+/** 連接失敗的一句白話；可原碼重試時給「再試一次」與「放棄」；重試送出中兩顆都停用並寫「連接中」。 */
+@Composable
+internal fun GmailStatusMessage(
+    gmail: GmailView,
+    actions: T1Actions,
+    online: Boolean = true,
+    modifier: Modifier = Modifier,
+) {
+    val busyLabel = if (gmail.busy) {
+        if (gmail.state == GmailConnectionStateUi.EXPIRED) "重新連接中…" else "連接中…"
+    } else {
+        null
+    }
+    if (gmail.message == null && !gmail.retryAvailable && busyLabel == null) return
     Column(
         modifier = modifier.fillMaxWidth().testTag("gmail-message"),
         verticalArrangement = Arrangement.spacedBy(MissySpacing.x8),
     ) {
+        busyLabel?.let { Body(it) }
         gmail.message?.let { message -> Body(message) }
         if (gmail.retryAvailable) {
             Row(horizontalArrangement = Arrangement.spacedBy(MissySpacing.x8)) {
-                SmallPillButton(
+                GmailSmallActionButton(
                     "再試一次",
                     onClick = actions::retryGmailConnect,
                     modifier = Modifier.testTag("gmail-retry"),
+                    enabled = !gmail.busy,
+                    offline = !online,
                 )
-                SmallPillButton(
+                GmailSmallActionButton(
                     "放棄",
                     onClick = actions::abandonGmailConnect,
                     modifier = Modifier.testTag("gmail-abandon"),
+                    enabled = !gmail.busy,
+                    offline = false,
                 )
             }
         }
@@ -186,7 +234,7 @@ internal fun CustomerEmailCard(dealId: String, ui: T1Ui, actions: T1Actions) {
                     T1Text("Gmail 授權已過期", MissyType.label, MissyColors.highlighterText)
                 }
             }
-            GmailStatusMessage(gmail, actions)
+            GmailStatusMessage(gmail, actions, online = online)
             if (!gmail.retryAvailable) {
                 GmailActionButton(
                     text = if (gmail.busy) "重新連接中…" else "重新連接",
@@ -213,7 +261,7 @@ internal fun CustomerEmailCard(dealId: String, ui: T1Ui, actions: T1Actions) {
                     Meta("Gmail 未連接")
                 }
             }
-            GmailStatusMessage(gmail, actions)
+            GmailStatusMessage(gmail, actions, online = online)
             if (!gmail.retryAvailable) {
                 GmailActionButton(
                     text = if (gmail.busy) "連接中…" else "連接 Gmail，讓 Missy 讀這家客戶的來信",

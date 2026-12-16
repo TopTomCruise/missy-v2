@@ -149,7 +149,7 @@ private fun GmailSettingsCard(ui: T1Ui, actions: T1Actions) {
             }
         }
         Meta("Missy 的 Google 登入")
-        GmailStatusMessage(gmail, actions)
+        GmailStatusMessage(gmail, actions, online = online)
         when (gmail.state) {
             GmailConnectionStateUi.CONNECTED -> GmailActionButton(
                 text = "中斷連接",

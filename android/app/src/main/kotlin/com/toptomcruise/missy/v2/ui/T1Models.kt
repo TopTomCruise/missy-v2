@@ -112,6 +112,8 @@ enum class T1StateId(val group: String, val label: String) {
     G1("G", "客戶來信・Gmail 未連接"),
     G2("G", "Gmail 已連接・設定"),
     G3("G", "客戶來信・Gmail 授權過期"),
+    G4("G", "Gmail 重試送出中"),
+    G5("G", "Gmail 有重試鈕・斷網"),
 
     N3("N", "待辦・單件"),
     N10("N", "待辦・已完成＋還有下一件"),

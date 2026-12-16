@@ -75,7 +75,9 @@ internal fun catalogUi(id: T1StateId): T1Ui {
     val recording = recordingFixture(id)
     val home = homeFixture(id, draft, processing)
     var sync = SyncView(true, 0)
-    if (id == T1StateId.C2 || id == T1StateId.C10 || id == T1StateId.D18 || id == T1StateId.D8 || id == T1StateId.D9) {
+    if (id == T1StateId.C2 || id == T1StateId.C10 || id == T1StateId.D18 || id == T1StateId.D8 ||
+        id == T1StateId.D9 || id == T1StateId.G5
+    ) {
         sync = SyncView(false, 1)
     }
     val sheet = when (id) {
@@ -93,8 +95,8 @@ internal fun catalogUi(id: T1StateId): T1Ui {
             id == T1StateId.C9T -> T1Screen.Transcript
             id == T1StateId.D1P || id == T1StateId.FP -> T1Screen.Pager
             id in setOf(T1StateId.N3, T1StateId.N10, T1StateId.N12) -> T1Screen.Due
-            id == T1StateId.S4 || id == T1StateId.G1 || id == T1StateId.G3 -> T1Screen.Brand
-            id == T1StateId.G2 -> T1Screen.Settings
+            id == T1StateId.S4 || id == T1StateId.G1 || id == T1StateId.G3 || id == T1StateId.G5 -> T1Screen.Brand
+            id == T1StateId.G2 || id == T1StateId.G4 -> T1Screen.Settings
             else -> T1Screen.Draft
         },
         home = home,
@@ -128,7 +130,7 @@ internal fun catalogUi(id: T1StateId): T1Ui {
                 else -> draft
             }
         } else draft,
-        brandPage = if (id == T1StateId.S4 || id == T1StateId.G1 || id == T1StateId.G3) brandFixture() else null,
+        brandPage = if (id == T1StateId.S4 || id == T1StateId.G1 || id == T1StateId.G3 || id == T1StateId.G5) brandFixture() else null,
         gmail = when (id) {
             T1StateId.G2 -> GmailView(
                 state = com.toptomcruise.missy.v2.data.state.GmailConnectionStateUi.CONNECTED,
@@ -137,6 +139,17 @@ internal fun catalogUi(id: T1StateId): T1Ui {
             T1StateId.G3 -> GmailView(
                 state = com.toptomcruise.missy.v2.data.state.GmailConnectionStateUi.EXPIRED,
                 email = "tom@mg.example",
+            )
+            T1StateId.G4 -> GmailView(
+                state = com.toptomcruise.missy.v2.data.state.GmailConnectionStateUi.NOT_CONNECTED,
+                busy = true,
+                retryAvailable = true,
+            )
+            T1StateId.G5 -> GmailView(
+                state = com.toptomcruise.missy.v2.data.state.GmailConnectionStateUi.EXPIRED,
+                email = "tom@mg.example",
+                message = "連不上 Gmail，請檢查網路後再試一次。",
+                retryAvailable = true,
             )
             else -> GmailView()
         },
