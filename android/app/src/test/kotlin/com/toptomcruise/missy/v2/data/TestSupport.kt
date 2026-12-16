@@ -4,6 +4,8 @@ import com.toptomcruise.missy.v2.data.account.TestDatabaseDirs
 import app.cash.sqldelight.driver.jdbc.sqlite.JdbcSqliteDriver
 import com.toptomcruise.missy.v2.BrandFact
 import com.toptomcruise.missy.v2.Draft
+import com.toptomcruise.missy.v2.GmailConnection
+import com.toptomcruise.missy.v2.GmailConnectionState
 import com.toptomcruise.missy.v2.PendingAnswer
 import com.toptomcruise.missy.v2.PendingAnswerKind
 import com.toptomcruise.missy.v2.PendingStatus
@@ -47,6 +49,8 @@ class FixedClock(var now: Long = 1_700_000_000_000L) : Clock {
     override fun nowMs(): Long = now
 }
 
+private const val GMAIL_READ_SCOPE = "https://www.googleapis.com/auth/gmail.readonly"
+
 /**
  * 假的雲端：只實作 T1 會用到的行為。同一個 client_mutation_id 重放回同一張回執、
  * 版本只前進一次（mutation-replay 的伺服器語義）。
@@ -64,6 +68,94 @@ class FakeCloudApi : CloudApi {
     var googleSessionResult: GoogleSession = GoogleSession("token", "ws_test")
     var logoutAllCalls: Int = 0
     var logoutAllError: ApiException? = null
+
+    // ---------------------------------------------------------------- 票 #60 Gmail 連接（假雲端）
+    data class GmailConnectCall(val clientMutationId: String, val serverAuthCode: String)
+    val gmailConnectCalls = mutableListOf<GmailConnectCall>()
+    var gmailDisconnectCalls: Int = 0
+    var gmailGetCalls: Int = 0
+    /** 同一個 client_mutation_id 真的套用幾次（重送回同一結果不算）。 */
+    var gmailAppliedCount: Int = 0
+    var gmailCurrent: GmailConnection = notConnectedGmail()
+    var gmailConnectedEmail: String = "tom@qinghe.example"
+    var gmailReadScope: Boolean = true
+    var gmailConnectFailure: ApiException? = null
+    var gmailDisconnectFailure: ApiException? = null
+    var gmailConnectGate: CompletableDeferred<Unit>? = null
+    var gmailDisconnectGate: CompletableDeferred<Unit>? = null
+    var gmailGetGate: CompletableDeferred<Unit>? = null
+    /** 雲端已套用但回應遺失：下一次同一個 id 重送回同一個結果。 */
+    var gmailLoseNextConnectResponse: Boolean = false
+    /** 授權碼已被 Google 用掉，但雲端在存下結果前就斷線：同一個碼重試會回 400。 */
+    var gmailLoseConnectAfterCodeUse: Boolean = false
+    private val gmailReceipts = mutableMapOf<String, GmailConnection>()
+    private val gmailUsedCodes = mutableSetOf<String>()
+
+    fun seedGmail(state: GmailConnectionState, email: String) {
+        gmailCurrent = when (state) {
+            GmailConnectionState.GMAIL_CONNECTION_STATE_CONNECTED,
+            GmailConnectionState.GMAIL_CONNECTION_STATE_EXPIRED,
+            -> GmailConnection.newBuilder()
+                .setState(state)
+                .setGoogleAccountEmail(email)
+                .addScopes(GMAIL_READ_SCOPE)
+                .build()
+            else -> notConnectedGmail()
+        }
+    }
+
+    private fun notConnectedGmail(): GmailConnection = GmailConnection.newBuilder()
+        .setState(GmailConnectionState.GMAIL_CONNECTION_STATE_NOT_CONNECTED)
+        .build()
+
+    override suspend fun gmailConnection(): GmailConnection {
+        failIfExpired()
+        gmailGetCalls++
+        gmailGetGate?.await()
+        return gmailCurrent
+    }
+
+    override suspend fun connectGmail(clientMutationId: String, serverAuthCode: String): GmailConnection {
+        failIfExpired()
+        gmailConnectCalls += GmailConnectCall(clientMutationId, serverAuthCode)
+        gmailConnectGate?.await()
+        gmailConnectFailure?.let { throw it }
+        gmailReceipts[clientMutationId]?.let { return it }
+        if (serverAuthCode in gmailUsedCodes) {
+            throw ApiException("bad_request", 400, "Google 授權碼無效或已用過，請重新連接")
+        }
+        gmailUsedCodes += serverAuthCode
+        if (gmailLoseConnectAfterCodeUse) {
+            gmailLoseConnectAfterCodeUse = false
+            throw ApiException.network(java.io.IOException("回應遺失"))
+        }
+        val result = if (!gmailReadScope) {
+            notConnectedGmail()
+        } else {
+            GmailConnection.newBuilder()
+                .setState(GmailConnectionState.GMAIL_CONNECTION_STATE_CONNECTED)
+                .setGoogleAccountEmail(gmailConnectedEmail)
+                .addScopes(GMAIL_READ_SCOPE)
+                .build()
+        }
+        gmailReceipts[clientMutationId] = result
+        gmailCurrent = result
+        gmailAppliedCount++
+        if (gmailLoseNextConnectResponse) {
+            gmailLoseNextConnectResponse = false
+            throw ApiException.network(java.io.IOException("回應遺失"))
+        }
+        return result
+    }
+
+    override suspend fun disconnectGmail(): GmailConnection {
+        failIfExpired()
+        gmailDisconnectCalls++
+        gmailDisconnectGate?.await()
+        gmailDisconnectFailure?.let { throw it }
+        gmailCurrent = notConnectedGmail()
+        return gmailCurrent
+    }
 
     override suspend fun logoutAll() {
         logoutAllCalls++

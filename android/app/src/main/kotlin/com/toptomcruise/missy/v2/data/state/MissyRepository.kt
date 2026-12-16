@@ -148,7 +148,35 @@ class MissyRepository(
     /** 歸案佇列與案子快取；舊測試沒接時只有畫面資料，不會送網路。 */
     private val deals: DealCoordinator? = null,
     dealNoticesFlow: SharedFlow<String>? = null,
+    /** 票 #60：Gmail 連接端點；舊測試沒接時只有未連接狀態，不會送網路。 */
+    gmailApi: com.toptomcruise.missy.v2.data.net.CloudApi? = null,
 ) {
+    private val gmail = gmailApi?.let { GmailConnectionCoordinator(it) }
+
+    /** Gmail 連接狀態（只在記憶體，雲端是唯一真相）。 */
+    val gmailConnection: StateFlow<GmailConnectionUi> =
+        gmail?.connection ?: MutableStateFlow(GmailConnectionUi()).asStateFlow()
+
+    /** 查雲端 Gmail 狀態；背景查詢失敗不影響畫面，保留目前狀態。 */
+    suspend fun refreshGmailConnection(): Boolean = gmail?.refresh() ?: false
+
+    /** 拿使用者同意的一次性授權碼去連接；可重試失敗時授權碼留記憶體供同 id 重送。 */
+    suspend fun connectGmail(serverAuthCode: String): GmailConnectResult =
+        gmail?.connect(serverAuthCode) ?: GmailConnectResult.Failed(GmailConnectFailure.OTHER, retryable = false)
+
+    /** 同一個 client_mutation_id 與授權碼重送；沒有等重試的連接回 null。 */
+    suspend fun retryGmailConnect(): GmailConnectResult? = gmail?.retry()
+
+    fun hasGmailRetry(): Boolean = gmail?.hasRetry() == true
+
+    /** 放棄等重試的連接：丟掉記憶體裡的授權碼與 client_mutation_id。 */
+    fun discardGmailConnect() {
+        gmail?.discardPending()
+    }
+
+    /** 中斷 Gmail 連接（只打雲端 DELETE，不撤銷 Google 登入授權）。 */
+    suspend fun disconnectGmail(): GmailDisconnectResult =
+        gmail?.disconnect() ?: GmailDisconnectResult.Failed(GmailConnectFailure.OTHER, retryable = false)
     /** 這個帳號的歸案快訊（例如衝突時以雲端為準的通知）；換帳號就隨 presenter 的綁定取消。 */
     val dealNotices: SharedFlow<String> = dealNoticesFlow ?: MutableSharedFlow()
     private val online = connectivity.online.stateIn(scope, SharingStarted.WhileSubscribed(5_000), connectivity.isOnlineNow())

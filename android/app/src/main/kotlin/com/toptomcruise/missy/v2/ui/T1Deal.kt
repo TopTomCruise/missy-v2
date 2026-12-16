@@ -798,7 +798,16 @@ fun BrandScreen(ui: T1Ui, actions: T1Actions) {
                                     expanded = expanded,
                                     modifier = Modifier.testTag("deal-card-body:${deal.dealId}"),
                                 ) {
-                                    DealSummaryRows(deal)
+                                    Column(verticalArrangement = Arrangement.spacedBy(MissySpacing.x16)) {
+                                        DealSummaryRows(deal)
+                                        Box(
+                                            Modifier
+                                                .fillMaxWidth()
+                                                .height(MissyBorders.glass)
+                                                .background(MissyColors.borderSubtle),
+                                        )
+                                        CustomerEmailCard(deal.dealId, ui, actions)
+                                    }
                                 }
                                 MissyFoldContainer(
                                     expanded = !expanded,

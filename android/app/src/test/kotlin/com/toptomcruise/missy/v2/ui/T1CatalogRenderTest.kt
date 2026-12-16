@@ -7,10 +7,17 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.click
+import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
@@ -162,6 +169,11 @@ class T1CatalogRenderTest {
         T1StateId.S2 -> "已移到"
         T1StateId.S3 -> "這場是哪個案子"
         T1StateId.S4 -> "五店擴點"
+        T1StateId.G1 -> "連接 Gmail，讓 Missy 讀這家客戶的來信"
+        T1StateId.G2 -> "已連接"
+        T1StateId.G3 -> "Gmail 授權已過期"
+        T1StateId.G4 -> "連接中…"
+        T1StateId.G5 -> "再試一次"
         T1StateId.N3 -> "整理 POS 欄位對照表"
         T1StateId.N10 -> "這件不會再提醒。"
         T1StateId.N12 -> "這件已移除"
@@ -446,6 +458,39 @@ class T1CatalogRenderTest {
 
     @Test
     fun s4() = render(T1StateId.S4)
+
+    @Test
+    fun g1() = render(T1StateId.G1)
+
+    @Test
+    fun g2() = render(T1StateId.G2)
+
+    @Test
+    fun g3() = render(T1StateId.G3)
+
+    @Test
+    fun g4() = render(T1StateId.G4)
+
+    @Test
+    fun g5() = render(T1StateId.G5)
+
+    @Test
+    fun g5OfflineRetryIsDisabledAndFlashesOfflineIcon() {
+        compose.setContent { T1CatalogApp(T1StateId.G5) }
+        compose.waitForIdle()
+        compose.waitUntilAtLeastOneExists(hasTestTag("gmail-retry"), 5_000)
+        val retry = compose.onAllNodes(hasTestTag("gmail-retry")).onFirst()
+        retry.performScrollTo().assertIsNotEnabled()
+        retry.performTouchInput { click() }
+        compose.mainClock.advanceTimeBy(200)
+        compose.waitForIdle()
+        assertTrue(
+            "斷網時點再試一次要閃既有的離線圖示",
+            compose.onAllNodes(
+                hasContentDescription("沒有網路") and hasAnyAncestor(hasTestTag("gmail-message")),
+            ).fetchSemanticsNodes().isNotEmpty(),
+        )
+    }
 
     @Test
     fun n3() = render(T1StateId.N3)

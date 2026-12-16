@@ -9,19 +9,24 @@ import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import com.toptomcruise.missy.v2.data.AppContainer
+import com.toptomcruise.missy.v2.data.auth.GmailAuthorization
 import com.toptomcruise.missy.v2.data.platform.DraftNotifier
 import com.toptomcruise.missy.v2.data.platform.ReminderNotifier
 import com.toptomcruise.missy.v2.designsystem.MissyTheme
 import com.toptomcruise.missy.v2.ui.DraftTab
 import com.toptomcruise.missy.v2.ui.T1AccountHost
 import com.toptomcruise.missy.v2.ui.T1Presenter
+import kotlinx.coroutines.CancellableContinuation
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlin.coroutines.resume
 
 /** T1 的唯一入口；畫面只透過 T1Presenter 讀寫 MissyRepository。 */
 class MainActivity : ComponentActivity() {
@@ -36,6 +41,13 @@ class MainActivity : ComponentActivity() {
         // 剛剛給了通知權限：重算一次；之前時間已過的提醒不會補響（已標 SKIPPED）。
         container.requestReminderReschedule()
     }
+    /** Google 同意畫面（StartIntentSenderForResult）回來；只有這趟等待中的授權收得到。 */
+    private var gmailAuthContinuation: CancellableContinuation<Intent?>? = null
+    private val gmailAuthorizationResult = registerForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { result ->
+        val continuation = gmailAuthContinuation
+        gmailAuthContinuation = null
+        if (continuation != null && continuation.isActive) continuation.resume(result.data)
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -48,6 +60,31 @@ class MainActivity : ComponentActivity() {
             scope.launch {
                 val failure = container.auth.signInWithGoogle(this@MainActivity)
                 presenter.finishGoogleSignIn(failure)
+            }
+        }
+        // 只有使用者按「連接 Gmail／重新連接」才會走到這裡；登入時不要求 Gmail 權限。
+        presenter.requestGmailAuthorization = {
+            scope.launch {
+                val outcome = GmailAuthorization().serverAuthCode(
+                    activity = this@MainActivity,
+                    webClientId = BuildConfig.GOOGLE_WEB_CLIENT_ID,
+                ) { pendingIntent ->
+                    suspendCancellableCoroutine { continuation ->
+                        gmailAuthContinuation = continuation
+                        continuation.invokeOnCancellation {
+                            if (gmailAuthContinuation === continuation) gmailAuthContinuation = null
+                        }
+                        runCatching {
+                            gmailAuthorizationResult.launch(
+                                IntentSenderRequest.Builder(pendingIntent.intentSender).build(),
+                            )
+                        }.onFailure {
+                            if (gmailAuthContinuation === continuation) gmailAuthContinuation = null
+                            if (continuation.isActive) continuation.resume(null)
+                        }
+                    }
+                }
+                presenter.finishGmailAuthorization(outcome)
             }
         }
         // 第一次要錄音時才問通知權限；拒絕也照常錄，草稿卡仍在首頁。
@@ -105,6 +142,8 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
+        gmailAuthContinuation?.cancel()
+        gmailAuthContinuation = null
         scope.cancel()
         super.onDestroy()
     }

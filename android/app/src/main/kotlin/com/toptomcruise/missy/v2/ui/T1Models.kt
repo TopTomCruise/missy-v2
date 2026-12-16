@@ -109,6 +109,12 @@ enum class T1StateId(val group: String, val label: String) {
     S3("S", "猜不出來・第一次見的品牌"),
     S4("S", "同品牌兩案・短名稱分開"),
 
+    G1("G", "客戶來信・Gmail 未連接"),
+    G2("G", "Gmail 已連接・設定"),
+    G3("G", "客戶來信・Gmail 授權過期"),
+    G4("G", "Gmail 重試送出中"),
+    G5("G", "Gmail 有重試鈕・斷網"),
+
     N3("N", "待辦・單件"),
     N10("N", "待辦・已完成＋還有下一件"),
     N12("N", "待辦・已移除"),
@@ -594,6 +600,22 @@ data class SettingsView(
     val logoutAllError: String? = null,
 )
 
+/** 票 #60：設定頁與案子頁共用的 Gmail 連接畫面狀態（只有一個來源）。 */
+data class GmailView(
+    val state: com.toptomcruise.missy.v2.data.state.GmailConnectionStateUi =
+        com.toptomcruise.missy.v2.data.state.GmailConnectionStateUi.NOT_CONNECTED,
+    val email: String = "",
+    /** 連接或重試送出中：按鈕停用。 */
+    val busy: Boolean = false,
+    /** 上一次連接失敗的一句白話；成功或重新開始就清掉。 */
+    val message: String? = null,
+    /** 同一個 client_mutation_id 與授權碼可以再送一次（不再向 Google 要授權碼）。 */
+    val retryAvailable: Boolean = false,
+    val disconnectConfirmVisible: Boolean = false,
+    val disconnecting: Boolean = false,
+    val disconnectError: String? = null,
+)
+
 data class SourceTargetView(val recordingId: String, val startMs: Long, val endMs: Long, val digest: String, val excerpt: String, val deviceId: String)
 
 /** Data layer capability result; screens only render what these say. */
@@ -723,6 +745,15 @@ interface T1Actions {
     fun restoreDeal(draftId: String) = Unit
     fun openBrand(brandId: String) = Unit
     fun openBrands() = Unit
+    /** 票 #60：按連接／重新連接才向 Google 要授權（已存可重試的嘗試時改送同一個 id 與授權碼）。 */
+    fun connectGmail() = Unit
+    /** 同一個 client_mutation_id 與授權碼重送，不再向 Google 要第二個授權碼。 */
+    fun retryGmailConnect() = Unit
+    /** 放棄等重試的連接，丟掉記憶體裡的授權碼。 */
+    fun abandonGmailConnect() = Unit
+    fun askDisconnectGmail() = Unit
+    fun cancelDisconnectGmail() = Unit
+    fun confirmDisconnectGmail() = Unit
 }
 
 object NoActions : T1Actions
@@ -741,6 +772,7 @@ data class T1Ui(
     val sync: SyncView = SyncView(),
     val login: LoginView = LoginView(),
     val settings: SettingsView = SettingsView(),
+    val gmail: GmailView = GmailView(),
     val sheet: SheetState? = null,
     val notice: NoticeView? = null,
     val playback: PlaybackView? = null,

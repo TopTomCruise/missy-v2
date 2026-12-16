@@ -32,11 +32,17 @@ import com.toptomcruise.missy.v2.data.state.ProcessingUi
 import com.toptomcruise.missy.v2.data.state.RecordingUi
 import com.toptomcruise.missy.v2.data.state.RetryOutcome
 import com.toptomcruise.missy.v2.data.state.DueReplyState
+import com.toptomcruise.missy.v2.data.state.GmailConnectFailure
+import com.toptomcruise.missy.v2.data.state.GmailConnectResult
+import com.toptomcruise.missy.v2.data.state.GmailConnectionStateUi
+import com.toptomcruise.missy.v2.data.state.GmailConnectionUi
+import com.toptomcruise.missy.v2.data.state.GmailDisconnectResult
 import com.toptomcruise.missy.v2.data.state.SourcePanelUi
 import com.toptomcruise.missy.v2.data.state.TranscriptUi
 import com.toptomcruise.missy.v2.data.state.SyncUi
 import com.toptomcruise.missy.v2.data.auth.AuthRepository
 import com.toptomcruise.missy.v2.data.auth.AuthState
+import com.toptomcruise.missy.v2.data.auth.GmailAuthOutcome
 import com.toptomcruise.missy.v2.data.auth.LogoutAllResult
 import com.toptomcruise.missy.v2.data.auth.SignInFailure
 import com.toptomcruise.missy.v2.data.draft.MutationRejection
@@ -68,6 +74,8 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 private const val LOGGED_OUT_ALL_MESSAGE = "已登出所有裝置，這台也要重新登入"
+private const val GMAIL_CANCELLED_MESSAGE = "沒有連上 Gmail，原本的狀態沒變。"
+private const val GMAIL_AUTH_FAILED_MESSAGE = "Google 授權沒有成功，再試一次就好。"
 /** 本機草稿「稍後」的復原快訊用這個前綴；不是同步 mutation id。 */
 private const val DRAFT_SNOOZE_UNDO_PREFIX = "draft-snooze:"
 
@@ -124,6 +132,19 @@ class T1Presenter(
     private var player: MediaPlayer? = null
     internal fun activePlayerForTest(): MediaPlayer? = player
     private var recordingNavigation = RecordingNavigation()
+    // ------------------------------------------------------------ 票 #60 Gmail 連接
+    private var gmailState: GmailConnectionUi = GmailConnectionUi()
+    private var gmailBusy = false
+    private var gmailReconnectAttempt = false
+    private var gmailMessage: String? = null
+    private var gmailRetryAvailable = false
+    private var gmailDisconnectVisible = false
+    private var gmailDisconnectBusy = false
+    private var gmailDisconnectError: String? = null
+    /** 這趟 Google 授權是為哪一個帳號發起的；換帳號後晚到的回應不寫進新帳號。 */
+    private var gmailAttemptWorkspace: String? = null
+    /** MainActivity 在使用者按連接時提供 Google 授權畫面；Presenter 只收結果，不保存 Activity。 */
+    var requestGmailAuthorization: () -> Unit = {}
     /** 目前帳號那一組的資料入口；沒登入就是 null，畫面只停在上面的登入卡。 */
     private var repository: MissyRepository? = null
     private var bound: Job? = null
@@ -176,6 +197,15 @@ class T1Presenter(
         pendingStartAfterNotification = false
         consent = ConsentUi(0, 3, true)
         sync = SyncUi(true, 0)
+        gmailState = GmailConnectionUi()
+        gmailBusy = false
+        gmailReconnectAttempt = false
+        gmailMessage = null
+        gmailRetryAvailable = false
+        gmailDisconnectVisible = false
+        gmailDisconnectBusy = false
+        gmailDisconnectError = null
+        gmailAttemptWorkspace = null
         if (next != null) loggedOutAll = false
         val state = auth.state.value
         _ui.value = T1Ui(
@@ -277,6 +307,20 @@ class T1Presenter(
                 brandPage = it
                 rebuild()
             }.launchIn(jobs)
+        source.gmailConnection.onEach {
+            gmailState = it
+            if (it.state == GmailConnectionStateUi.CONNECTED && !gmailBusy && gmailRetryAvailable) {
+                // 例如回應遺失後重新查詢發現雲端其實已連接：舊的失敗訊息與重試提示收掉。
+                gmailMessage = null
+                gmailRetryAvailable = false
+            }
+            rebuild()
+        }.launchIn(jobs)
+        refreshGmailInBackground(source)
+    }
+
+    private fun refreshGmailInBackground(source: MissyRepository) {
+        boundScope.launch(Dispatchers.IO) { runCatching { source.refreshGmailConnection() } }
     }
 
     /** 補拉所有品牌的案子時不重複開一次（面板連點不會打兩次雲端）。 */
@@ -303,6 +347,16 @@ class T1Presenter(
             consent = ConsentView(consent.requiredVersion, consent.acceptedVersion, consent.requiresAcceptance),
             sync = SyncView(sync.online, sync.pendingMutations),
             login = _ui.value.login.copy(canSignIn = !authState.missingClientId),
+            gmail = GmailView(
+                state = gmailState.state,
+                email = gmailState.email,
+                busy = gmailBusy,
+                message = gmailMessage,
+                retryAvailable = gmailRetryAvailable && repository?.hasGmailRetry() == true,
+                disconnectConfirmVisible = gmailDisconnectVisible,
+                disconnecting = gmailDisconnectBusy,
+                disconnectError = gmailDisconnectError,
+            ),
         )
     }
 
@@ -567,14 +621,196 @@ class T1Presenter(
 
     override fun openSettings() {
         _ui.value = _ui.value.copy(screen = T1Screen.Settings, settings = SettingsView())
+        repository?.let(::refreshGmailInBackground)
     }
 
     override fun closeSettings() {
-        if (_ui.value.settings.loggingOutAll) return
+        if (_ui.value.settings.loggingOutAll || gmailDisconnectBusy) return
+        gmailDisconnectVisible = false
+        gmailDisconnectError = null
         _ui.value = _ui.value.copy(
             screen = if (_ui.value.screen == T1Screen.Settings) T1Screen.Home else _ui.value.screen,
             settings = SettingsView(),
         )
+        rebuild()
+    }
+
+    // ------------------------------------------------------------ Gmail 連接（票 #60）
+
+    override fun connectGmail() {
+        val data = repository ?: return
+        if (!sync.online || gmailBusy) return
+        // 已有一筆可原碼重試的連接（回應遺失）：按連接直接重送同一個 id 與授權碼，不再向 Google 要第二個。
+        if (data.hasGmailRetry()) {
+            retryGmailConnect()
+            return
+        }
+        val started = data.workspaceId
+        gmailAttemptWorkspace = started
+        gmailReconnectAttempt = gmailState.state == GmailConnectionStateUi.EXPIRED
+        gmailBusy = true
+        gmailMessage = null
+        gmailRetryAvailable = false
+        rebuild()
+        runCatching { requestGmailAuthorization() }.onFailure {
+            finishGmailAuthorization(GmailAuthOutcome.Failed)
+        }
+    }
+
+    /** MainActivity 帶回 Google 授權結果。取消或失敗只說一句白話，狀態不變；換帳號後晚到的不算。 */
+    fun finishGmailAuthorization(outcome: GmailAuthOutcome) {
+        val started = gmailAttemptWorkspace ?: return
+        val data = repository ?: return
+        if (_boundWorkspace.value != started || data.workspaceId != started) {
+            gmailAttemptWorkspace = null
+            return
+        }
+        when (outcome) {
+            GmailAuthOutcome.Cancelled -> {
+                gmailAttemptWorkspace = null
+                gmailBusy = false
+                gmailReconnectAttempt = false
+                gmailMessage = GMAIL_CANCELLED_MESSAGE
+                gmailRetryAvailable = false
+                rebuild()
+            }
+            GmailAuthOutcome.Failed -> {
+                gmailAttemptWorkspace = null
+                gmailBusy = false
+                gmailReconnectAttempt = false
+                gmailMessage = GMAIL_AUTH_FAILED_MESSAGE
+                gmailRetryAvailable = false
+                rebuild()
+            }
+            is GmailAuthOutcome.Authorized -> {
+                gmailAttemptWorkspace = null
+                val reconnect = gmailReconnectAttempt
+                boundScope.launch {
+                    val result = data.connectGmail(outcome.serverAuthCode)
+                    if (repository?.workspaceId != started || _boundWorkspace.value != started) return@launch
+                    applyGmailConnectResult(data, result, reconnect)
+                }
+            }
+        }
+    }
+
+    override fun retryGmailConnect() {
+        val data = repository ?: return
+        if (!sync.online || gmailBusy || !data.hasGmailRetry()) return
+        val started = data.workspaceId
+        gmailReconnectAttempt = gmailState.state == GmailConnectionStateUi.EXPIRED
+        gmailBusy = true
+        gmailMessage = null
+        rebuild()
+        val reconnect = gmailReconnectAttempt
+        boundScope.launch {
+            val result = data.retryGmailConnect()
+            if (repository?.workspaceId != started || _boundWorkspace.value != started) return@launch
+            if (result == null) {
+                gmailBusy = false
+                gmailRetryAvailable = false
+                gmailReconnectAttempt = false
+                rebuild()
+                return@launch
+            }
+            applyGmailConnectResult(data, result, reconnect)
+        }
+    }
+
+    override fun abandonGmailConnect() {
+        if (gmailBusy) return
+        repository?.discardGmailConnect()
+        gmailMessage = null
+        gmailRetryAvailable = false
+        gmailReconnectAttempt = false
+        rebuild()
+    }
+
+    private fun applyGmailConnectResult(data: MissyRepository, result: GmailConnectResult, reconnect: Boolean) {
+        gmailBusy = false
+        gmailReconnectAttempt = false
+        when (result) {
+            is GmailConnectResult.Connected -> {
+                gmailMessage = null
+                gmailRetryAvailable = false
+                notice(if (reconnect) "Gmail 已重新連接" else "Gmail 已連接")
+            }
+            is GmailConnectResult.Failed -> {
+                if (result.failure == GmailConnectFailure.UNAUTHORIZED) {
+                    // 已撤銷的登入：走既有的過期登入流程（回首頁看「用 Google 登入」）。
+                    gmailMessage = null
+                    gmailRetryAvailable = false
+                    gmailDisconnectVisible = false
+                    gmailDisconnectBusy = false
+                    gmailDisconnectError = null
+                    _ui.value = _ui.value.copy(screen = T1Screen.Home, settings = SettingsView(), sheet = null)
+                } else {
+                    gmailMessage = gmailConnectMessage(result.failure)
+                    gmailRetryAvailable = result.retryable && data.hasGmailRetry()
+                }
+            }
+        }
+        rebuild()
+    }
+
+    private fun gmailConnectMessage(failure: GmailConnectFailure): String? = when (failure) {
+        GmailConnectFailure.CANCELLED -> GMAIL_CANCELLED_MESSAGE
+        GmailConnectFailure.MISSING_READ_SCOPE -> "沒有勾選讀信權限，Gmail 沒有連接。"
+        GmailConnectFailure.WRONG_ACCOUNT -> "連接的 Google 帳號必須和登入 Missy 的是同一個，Gmail 沒有連接。"
+        GmailConnectFailure.INVALID_CODE -> "Google 授權碼無效或已用過，請重新連接。"
+        GmailConnectFailure.NETWORK -> "連不上 Gmail，請檢查網路後再試一次。"
+        GmailConnectFailure.UNAUTHORIZED -> null
+        GmailConnectFailure.OTHER -> "Gmail 沒有連接，再試一次就好。"
+    }
+
+    override fun askDisconnectGmail() {
+        if (!sync.online || gmailBusy || gmailDisconnectBusy) return
+        if (gmailState.state == GmailConnectionStateUi.NOT_CONNECTED) return
+        gmailDisconnectVisible = true
+        gmailDisconnectError = null
+        rebuild()
+    }
+
+    override fun cancelDisconnectGmail() {
+        if (gmailDisconnectBusy) return
+        gmailDisconnectVisible = false
+        gmailDisconnectError = null
+        rebuild()
+    }
+
+    override fun confirmDisconnectGmail() {
+        val data = repository ?: return
+        if (!gmailDisconnectVisible || gmailDisconnectBusy || gmailBusy || !sync.online) return
+        val started = data.workspaceId
+        gmailDisconnectBusy = true
+        gmailDisconnectError = null
+        rebuild()
+        boundScope.launch {
+            val result = data.disconnectGmail()
+            if (repository?.workspaceId != started || _boundWorkspace.value != started) return@launch
+            gmailDisconnectBusy = false
+            when (result) {
+                GmailDisconnectResult.Disconnected -> {
+                    gmailDisconnectVisible = false
+                    gmailDisconnectError = null
+                    gmailMessage = null
+                    gmailRetryAvailable = false
+                    notice("已中斷 Gmail 連接")
+                }
+                is GmailDisconnectResult.Failed -> {
+                    if (result.failure == GmailConnectFailure.UNAUTHORIZED) {
+                        gmailDisconnectVisible = false
+                        gmailDisconnectError = null
+                        gmailMessage = null
+                        gmailRetryAvailable = false
+                        _ui.value = _ui.value.copy(screen = T1Screen.Home, settings = SettingsView(), sheet = null)
+                    } else {
+                        gmailDisconnectError = "中斷連接沒有成功，請再試一次。"
+                    }
+                }
+            }
+            rebuild()
+        }
     }
 
     override fun askLogoutAll() {
@@ -954,6 +1190,7 @@ class T1Presenter(
         if (brandId.isBlank()) return
         this.brandId.value = brandId
         _ui.value = _ui.value.copy(screen = T1Screen.Brand, sheet = null, sendStage = null, pagerIndex = null)
+        repository?.let(::refreshGmailInBackground)
     }
 
     override fun openBrands() {
