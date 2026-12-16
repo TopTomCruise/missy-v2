@@ -165,6 +165,8 @@ class DraftEditor(
                 ),
             )
             recomputeTodo(todoId)
+            // 跟排進佇列同一個交易、在 schedule 之前回報：就算背景馬上送完，回執也對得到這一筆。
+            if (kind == TodoActionKind.TODO_ACTION_KIND_REPLY) onReplyQueued(todoId, id, replyText)
             id
         } ?: return null
         schedule(defer)
@@ -361,6 +363,24 @@ class DraftEditor(
         refreshIfMarkedAndIdle(draftId)
     }
 
+    /**
+     * 改期限那一筆真的被雲端收下了：哪一筆、回執回的版號、有沒有真的前進一版。
+     * 在刪列的同一個交易內回報（見 [resolveCloudOnly]），補拉失敗或被取消都不會漏掉。
+     */
+    class AppliedReply(
+        val entityId: String,
+        val clientMutationId: String,
+        val text: String,
+        val revision: Long,
+        val advanced: Boolean,
+    )
+
+    /** 收下回執時同步回報；由 MissyRepository 接上，畫面只讀它推出來的 StateFlow。 */
+    var onReplyApplied: (AppliedReply) -> Unit = {}
+
+    /** 重試把回覆換了新 id、排進佇列時回報（在送出之前）：畫面才知道現在等的是哪一筆。 */
+    var onReplyQueued: (entityId: String, clientMutationId: String, text: String) -> Unit = { _, _, _ -> }
+
     /** 自己造成的新版：把那一筆套到 preimage 上，內容與版號一起換，後面的 preimage 跟著更新。 */
     private fun adopt(mutation: PendingMutation, revision: Long) {
         val entity = vault.syncEntityId(mutation)
@@ -430,6 +450,22 @@ class DraftEditor(
         }
         vault.transaction {
             rebaseRows(entity, confirmedJson)
+            if (mutation.kind == MutationKind.TODO_ACTION &&
+                replyKindOf(mutation) == TodoActionKind.TODO_ACTION_KIND_REPLY
+            ) {
+                // 跟刪列同一個交易，而且排在刪列之前：任何執行緒只要看得到「列沒了」，就一定看得到
+                // 這一筆的結果（反過來不會），不用等後面的補拉（可能失敗或被 Worker 取消）。
+                // 這一筆真的讓卡片前進一版才算「改好」。
+                onReplyApplied(
+                    AppliedReply(
+                        entityId = entity,
+                        clientMutationId = mutation.clientMutationId,
+                        text = replyTextOf(mutation).orEmpty(),
+                        revision = receipt.revision,
+                        advanced = receipt.revision == mutation.baseRevision + 1,
+                    ),
+                )
+            }
             vault.deleteMutation(mutation.clientMutationId)
             val remaining = vault.mutationsForSyncEntity(entity)
             if (!selfApplied || version > receipt.revision) {
@@ -505,6 +541,16 @@ class DraftEditor(
         TodoAction.newBuilder().also { ProtoJson.parseInto(mutation.bodyJson, it) }.build().kind
     }.getOrNull()
 
+    private fun PendingMutation.isReply(): Boolean =
+        kind == MutationKind.TODO_ACTION && replyKindOf(this) == TodoActionKind.TODO_ACTION_KIND_REPLY
+
+    private fun newestReply(entityId: String): PendingMutation? =
+        vault.mutationsForSyncEntity(entityId).lastOrNull { it.isReply() }
+
+    private fun replyTextOf(mutation: PendingMutation): String? = runCatching {
+        TodoAction.newBuilder().also { ProtoJson.parseInto(mutation.bodyJson, it) }.build().replyText
+    }.getOrNull()?.takeIf { it.isNotBlank() }
+
     private fun decisionKindOf(mutation: PendingMutation): SuggestionDecisionKind? = runCatching {
         SuggestionDecision.newBuilder().also { ProtoJson.parseInto(mutation.bodyJson, it) }.build().kind
     }.getOrNull()
@@ -550,6 +596,11 @@ class DraftEditor(
         val queued = vault.transactionResult {
             if (vault.mutation(clientMutationId)?.status != MutationStatus.REJECTED) return@transactionResult null
             vault.retryMutation(clientMutationId, id, clock.nowMs())
+            // 跟換 id 同一個交易、在送出之前回報：之後的回執一定對得到這一筆。
+            val row = vault.mutation(id)
+            if (row != null && row.isReply() && newestReply(row.entityId)?.clientMutationId == id) {
+                replyTextOf(row)?.let { onReplyQueued(row.entityId, id, it) }
+            }
             QueuedRetry(id, vault.mutation(id)?.let(::confirmedRevisionOf))
         } ?: return null
         schedule(0)

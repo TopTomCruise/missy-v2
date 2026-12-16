@@ -32,6 +32,7 @@ import com.toptomcruise.missy.v2.data.domain.SegmentPlan
 import com.toptomcruise.missy.v2.data.domain.SourcePanel
 import com.toptomcruise.missy.v2.data.draft.DraftEditor
 import com.toptomcruise.missy.v2.data.draft.MutationKind
+import com.toptomcruise.missy.v2.data.draft.MutationRejection
 import com.toptomcruise.missy.v2.data.draft.MutationStatus
 import com.toptomcruise.missy.v2.data.draft.PendingMutation
 import com.toptomcruise.missy.v2.data.draft.toEpochMs
@@ -60,6 +61,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
@@ -82,6 +84,28 @@ sealed interface RetryOutcome {
     data class Retried(val clientMutationId: String, val baseRevision: Long?) : RetryOutcome
     data object NotRejected : RetryOutcome
     data object Failed : RetryOutcome
+}
+
+/**
+ * 改期限區要顯示什麼：只從佇列上那一筆回覆與卡片版號推出來，畫面快照不參與判斷。
+ * 使用者打的字是新的一筆之前，狀態都照這裡走；離線、重試、重開看到的是同一個來源。
+ */
+sealed interface DueReplyState {
+    /** 佇列上沒有回覆，這一頁也沒有送出過（或已經收掉）。 */
+    data object None : DueReplyState
+
+    /** 佇列上有一筆回覆在等：顯示等待，字以佇列為準。 */
+    data class Waiting(val text: String) : DueReplyState
+
+    /** 佇列上那一筆被拒絕：可以改字再送或按叉放棄；版本衝突只能重送原本那句。 */
+    data class Rejected(
+        val text: String,
+        val rejection: MutationRejection?,
+        val clientMutationId: String,
+    ) : DueReplyState
+
+    /** 佇列已經沒有這一筆：confirmed 代表卡片版號正好是這一筆的下一版（真的讀懂並改好了）。 */
+    data class Settled(val text: String, val confirmed: Boolean) : DueReplyState
 }
 
 /**
@@ -430,7 +454,9 @@ class MissyRepository(
         snoozeUntilMs: Long? = null,
         replyText: String = "",
         removalReason: com.toptomcruise.missy.v2.SuppressionReason? = null,
-    ): String? = editor.todoAction(todoId, kind, snoozeUntilMs, replyText, removalReason)
+    ): String? =
+        // 改期限那一筆由 DraftEditor 在排進佇列的交易內回報（onReplyQueued），這裡不再補記。
+        editor.todoAction(todoId, kind, snoozeUntilMs, replyText, removalReason)
 
     fun editLetterField(letterId: String, field: LetterField, text: String = "", recipients: List<Recipient> = emptyList(), paragraphIndex: Int = 0): String? =
         editor.editLetterField(letterId, field, text, recipients, paragraphIndex)
@@ -465,16 +491,17 @@ class MissyRepository(
         val before = vault.mutation(clientMutationId) ?: return@withContext RetryOutcome.NotRejected
         if (before.status != MutationStatus.REJECTED) return@withContext RetryOutcome.NotRejected
         val queued = editor.retryWithBase(clientMutationId)
-        if (queued != null) {
-            return@withContext RetryOutcome.Retried(queued.clientMutationId, queued.baseRevision)
-        }
+        if (queued != null) return@withContext RetryOutcome.Retried(queued.clientMutationId, queued.baseRevision)
         val after = vault.mutation(clientMutationId)
         if (after == null || after.status != MutationStatus.REJECTED) RetryOutcome.NotRejected else RetryOutcome.Failed
     }
 
     /** B：放弃被拒絕的變更，回到雲端版本；回 false 代表那一筆已不在佇列。 */
     fun discardRejected(clientMutationId: String): Boolean {
+        // 放棄會把這張卡還沒送出的列全部丟掉，所以整件待辦的紀錄一起收起來。
+        val entity = vault.mutation(clientMutationId)?.let { vault.syncEntityId(it) }
         val draftId = editor.discard(clientMutationId) ?: return false
+        if (entity != null) replies.update { it - entity }
         // 回到 preimage 後立刻補拉雲端版本；失敗留記號，下次開草稿再補。
         pullIfMarked(draftId)
         return true
@@ -484,12 +511,95 @@ class MissyRepository(
      * 這一筆改動實際用的 base：送出前佇列最舊那筆的 preimage 版號，也就是已確認內容的版本。
      * 改期限要知道「雲端回的版號是不是正好是這一次送的下一版」，才不會把別台的版本說成 Missy 讀成。
      */
-    fun mutationBaseRevision(clientMutationId: String): Long? = vault.mutation(clientMutationId)?.let { row ->
-        runCatching { TodoCard.newBuilder().also { ProtoJson.parseInto(row.preImageJson, it) }.build().revision }.getOrNull()
-    }
-
     /** 這一筆還在佇列上（等待中或被拒絕）；沒有了代表已經有結果，或已被放棄。 */
     fun isMutationQueued(clientMutationId: String): Boolean = vault.mutation(clientMutationId) != null
+
+    /**
+     * 改期限區現在該顯示什麼：先看佇列那一筆回覆；佇列沒有了，就只認「雲端真的收下了那一筆」與卡片版號。
+     * 全程只讀資料層（佇列、preimage 版號、回執、卡片版號），畫面快照不參與。
+     */
+    fun dueReplyState(todoId: String): DueReplyState {
+        val reply = vault.mutationsForSyncEntity(todoId)
+            .lastOrNull { it.kind == MutationKind.TODO_ACTION && it.todoActionKind() == TodoActionKind.TODO_ACTION_KIND_REPLY }
+        if (reply != null) {
+            val text = reply.replyText() ?: return DueReplyState.None
+            return if (reply.status == MutationStatus.REJECTED) {
+                DueReplyState.Rejected(text, MutationRejection.of(reply.lastError), reply.clientMutationId)
+            } else {
+                DueReplyState.Waiting(text)
+            }
+        }
+        // 佇列上沒有這一筆了：只認資料層記下的那一筆回執與卡片版號。
+        val record = replies.value[todoId] ?: return DueReplyState.None
+        val revision = todoRevision(todoId) ?: return DueReplyState.None
+        // 回執跟刪列在同一個交易、而且在刪列之前寫：列沒了卻沒有回執，代表這一筆不是被雲端收下的
+        // （被後面的修改取代、或使用者復原掉）。這時候不能再標成等待——那會讓畫面永遠卡住。
+        val applied = record.appliedRevision ?: return DueReplyState.None
+        return when {
+            // 回執同一版：雲端收下了但內容沒換，不能說讀懂了，回一般顯示。
+            !record.advanced -> DueReplyState.Settled(record.text, confirmed = false)
+            // 卡片版號正好是回執那一版：這一筆真的讓卡片前進一版，就是已改好。
+            revision == applied -> DueReplyState.Settled(record.text, confirmed = true)
+            // 卡片已經越過回執那一版（別台或補拉先改了）：這不是這次改期限改成的。
+            revision > applied -> DueReplyState.Settled(record.text, confirmed = false)
+            // 套用那一筆的交易還沒寫完（讀到半套）：再等等。
+            else -> DueReplyState.Waiting(record.text)
+        }
+    }
+
+    /**
+     * 這一頁送出（或看到）的那一筆改期限回覆。以待辦 id 為鍵：A 的重試收尾碰不到 B 的紀錄。
+     * 只在記憶體；App 重啟後由收下的回執重建（回執本身帶原文），任何變更都推一次 [dueReplies]。
+     */
+    data class ReplyRecord(
+        val todoId: String,
+        val text: String,
+        val clientMutationId: String,
+        val appliedRevision: Long? = null,
+        val advanced: Boolean = false,
+    )
+
+    private val replies = MutableStateFlow<Map<String, ReplyRecord>>(emptyMap())
+
+    /** 改期限回覆的紀錄（可觀察）：畫面訂閱它，收到就重算一次，不必等下一張快照。 */
+    val dueReplies: StateFlow<Map<String, ReplyRecord>> = replies.asStateFlow()
+
+    init {
+        // 重試換了新 id 就在排進佇列時記下（送出之前）：之後的回執一定對得到這一筆。
+        editor.onReplyQueued = { entityId, clientMutationId, text ->
+            rememberReply(ReplyRecord(entityId, text, clientMutationId))
+        }
+        // 回執在刪列的同一個交易內回報：這裡只寫記憶體並通知，不碰網路，
+        // 所以補拉失敗或 Worker 被取消都不會讓畫面卡在等待。
+        editor.onReplyApplied = { applied ->
+            replies.update { current ->
+                val record = current[applied.entityId]
+                // 有紀錄但在等別一筆：這是被取代的舊回執，不能蓋掉。
+                if (record != null && record.clientMutationId != applied.clientMutationId) {
+                    current
+                } else {
+                    // 沒有紀錄（App 重開後佇列才送完）也照回執記下，畫面才看得到已改好。
+                    current + (
+                        applied.entityId to ReplyRecord(
+                            todoId = applied.entityId,
+                            text = record?.text ?: applied.text,
+                            clientMutationId = applied.clientMutationId,
+                            appliedRevision = applied.revision,
+                            advanced = applied.advanced,
+                        )
+                        )
+                }
+            }
+        }
+    }
+
+    private fun rememberReply(record: ReplyRecord) {
+        replies.update { current -> if (current[record.todoId] == record) current else current + (record.todoId to record) }
+    }
+
+    private fun PendingMutation.replyText(): String? = runCatching {
+        TodoAction.newBuilder().also { ProtoJson.parseInto(bodyJson, it) }.build()
+    }.getOrNull()?.takeIf { it.kind == TodoActionKind.TODO_ACTION_KIND_REPLY }?.replyText
 
     /** 這張待辦還有等著送出或被拒絕的修改：同一張卡一次只讓一筆改動上路。 */
     fun hasUnsyncedTodoMutation(todoId: String): Boolean = vault.mutationsForSyncEntity(todoId).isNotEmpty()

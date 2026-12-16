@@ -25,6 +25,7 @@ import com.toptomcruise.missy.v2.data.state.MutationSyncUi
 import com.toptomcruise.missy.v2.data.state.ProcessingUi
 import com.toptomcruise.missy.v2.data.state.RecordingUi
 import com.toptomcruise.missy.v2.data.state.RetryOutcome
+import com.toptomcruise.missy.v2.data.state.DueReplyState
 import com.toptomcruise.missy.v2.data.state.SourcePanelUi
 import com.toptomcruise.missy.v2.data.state.TranscriptUi
 import com.toptomcruise.missy.v2.data.state.SyncUi
@@ -100,14 +101,8 @@ class T1Presenter(
     private var noticeJob: Job? = null
     /** 已經按過重試、還在等快照換掉的舊 clientMutationId；成功後永遠留著，換帳號整組清掉。 */
     private val retries = mutableSetOf<String>()
-    /** 單件待辦頁的改期限區；狀態都在資料層的佇列裡，這裡只留畫面上那一次打開的選擇。 */
+    /** 單件待辦頁的改期限區；狀態只從資料層推導（佇列那一筆回覆與卡片版號），這裡只留畫面那一次打開的選擇。 */
     private var dueEdit: DueEditView? = null
-    /** 送出那一筆改期限的 base：雲端回的版號正好是它的下一版，才算讀懂並改好。 */
-    private var dueSubmittedRevision: Long? = null
-    /** 送出那一筆改期限的 clientMutationId；佇列裡沒有它了，才代表這一筆有結果。 */
-    private var dueSubmittedId: String? = null
-    /** 親眼看過佇列上這一筆回覆；重開時沒有 id，用它判斷等待已經開始。 */
-    private var dueSawReply = false
     /** 「已改好」成立時卡片的版號；版本再變（別台、補拉）就回到一般顯示。 */
     private var dueDoneRevision: Long? = null
     /** 這一頁第一次拿到資料時，從佇列還原等待／被拒絕；之後收起來就不會自己再長回來。 */
@@ -151,11 +146,8 @@ class T1Presenter(
         draft = null
         due = null
         dueEdit = null
-        dueSubmittedRevision = null
-        dueSubmittedId = null
         dueDoneRevision = null
         dueEditDerived = false
-        dueSawReply = false
         processing = null
         transcript = null
         recording = null
@@ -211,6 +203,10 @@ class T1Presenter(
         }.launchIn(jobs)
         source.sync().onEach {
             sync = it
+            rebuild()
+        }.launchIn(jobs)
+        // 改期限的回執在資料層落地時就重算一次：畫面不必等下一張快照，也不靠自己記旗標。
+        source.dueReplies.onEach {
             rebuild()
         }.launchIn(jobs)
         source.home().onEach {
@@ -284,114 +280,87 @@ class T1Presenter(
     }
 
     /**
-     * 改期限區的狀態由資料層推導，畫面不自己記一份：
-     * 佇列裡還有等待中的回覆就顯示等待、被拒絕就顯示被拒絕（原文一起帶回來）；
-     * 「已改好」只在卡片現在的版號，正是這次送出後雲端回的那一版時出現，版本再變就回到一般顯示。
-     * 重新進來時，佇列裡還有回覆也照實回到等待或被拒絕，打過的字還在。
+     * 改期限區的狀態只從資料層推導（佇列那一筆回覆＋卡片版號），畫面快照不參與：
+     * 佇列上還有回覆就顯示等待、被拒絕就顯示被拒絕（原文一起帶回來）；佇列空了才看卡片版號
+     * 是不是這一筆的下一版（是才標已改好）。使用者自己打的字（編輯區已打開）不被翻掉，
+     * 但資料層說佇列上有一筆、或版本衝突被拒絕時，以資料層為準。
      */
     private fun syncDueEdit() {
-        val current = due
-        if (current == null) {
+        val todoId = due?.todoId
+        if (todoId == null) {
             dueEdit = null
-            dueSubmittedRevision = null
-            dueSubmittedId = null
             dueDoneRevision = null
             dueEditDerived = false
-            dueSawReply = false
             return
         }
-        val reply = current.sync.replyText
-        // 重試中的舊 id：畫面維持等待，不退回被拒絕，等重試的新 id 進來。
-        val retrying = current.sync.state == MutationSyncState.REJECTED &&
-            current.sync.clientMutationId?.let { it in retries } == true
-        val rejected = reply != null && current.sync.state == MutationSyncState.REJECTED && !retrying
+        val state = try {
+            repository?.dueReplyState(todoId) ?: DueReplyState.None
+        } catch (_: Exception) {
+            // 讀不到就維持現在這樣，不要拿不確定的東西把畫面收掉。
+            return
+        }
+        // 重試中：資料層說被拒絕，但這一筆已經在重送，畫面維持等待。
+        val retrying = (state as? DueReplyState.Rejected)?.clientMutationId?.let { it in retries } == true
         if (!dueEditDerived) {
             dueEditDerived = true
-            if (dueEdit == null && reply != null) {
-                dueEdit = DueEditView(
-                    text = reply,
-                    phase = if (rejected) DueEditPhase.Rejected else DueEditPhase.Waiting,
-                    rejection = if (rejected) current.sync.rejection?.let(::toRejection) else null,
-                    rejectedMutationId = if (rejected) current.sync.clientMutationId else null,
-                )
-                // 等待中的那一筆，卡片現在的版號就是它的 base。
-                dueSubmittedRevision = if (rejected) null else current.revision
-                dueSawReply = true
+            if (dueEdit == null) {
+                dueEdit = when {
+                    state is DueReplyState.Waiting -> DueEditView(state.text, DueEditPhase.Waiting)
+                    state is DueReplyState.Rejected && retrying -> DueEditView(state.text, DueEditPhase.Waiting)
+                    state is DueReplyState.Rejected -> rejectedView(state)
+                    else -> null
+                }
             }
         }
         val edit = dueEdit ?: return
-        when {
-            // 已改好只認那一次雲端回來的版本；版本再變就回到一般顯示。
-            edit.phase == DueEditPhase.Done -> {
-                // 只有看到比「已改好」更新的版本才退場；舊快照晚到不算。
-                if (dueDoneRevision != null && current.revision > dueDoneRevision!!) {
-                    dueEdit = null
-                    dueDoneRevision = null
-                    dueSubmittedRevision = null
-                    dueSubmittedId = null
-                    dueSawReply = false
-                }
+        val next = when (edit.phase) {
+            // 已改好只認那一次雲端回來的版號；版本再變（別台、補拉）就回到一般顯示。
+            DueEditPhase.Done -> {
+                val revision = runCatching { repository?.todoRevision(todoId) }.getOrNull()
+                if (revision != null && dueDoneRevision != null && revision > dueDoneRevision!!) null else edit
             }
-            // 被拒絕：顯示處理那一筆的方式；使用者正在改字時保留他的字。
-            rejected -> {
-                if (edit.phase == DueEditPhase.Waiting && edit.text != reply) {
-                    // 剛重新送出的新字還沒進到快照：這是上一筆的拒絕，先維持等待。
+            // 使用者自己打的字：只有資料層說佇列上有一筆、或版本衝突只能重送時才接手。
+            DueEditPhase.Editing, DueEditPhase.Offline -> when {
+                state is DueReplyState.Rejected && state.rejection == MutationRejection.VERSION_CONFLICT && !retrying ->
+                    rejectedView(state)
+                state is DueReplyState.Waiting -> DueEditView(state.text, DueEditPhase.Waiting)
+                else -> edit
+            }
+            // 等待中：字以佇列為準；佇列空了就看這一筆是不是真的讀懂。
+            DueEditPhase.Waiting -> when (state) {
+                is DueReplyState.Waiting ->
+                    if (edit.text == state.text) edit else DueEditView(state.text, DueEditPhase.Waiting)
+                is DueReplyState.Rejected -> if (retrying) edit else rejectedView(state)
+                is DueReplyState.Settled -> if (state.confirmed) {
+                    dueDoneRevision = runCatching { repository?.todoRevision(todoId) }.getOrNull()
+                    DueEditView(state.text, DueEditPhase.Done)
                 } else {
-                    dueEdit = if (edit.phase == DueEditPhase.Rejected) {
-                        edit.copy(
-                            rejection = current.sync.rejection?.let(::toRejection),
-                            rejectedMutationId = current.sync.clientMutationId,
-                        )
-                    } else {
-                        DueEditView(
-                            text = reply.orEmpty(),
-                            phase = DueEditPhase.Rejected,
-                            rejection = current.sync.rejection?.let(::toRejection),
-                            rejectedMutationId = current.sync.clientMutationId,
-                        )
-                    }
-                    dueSubmittedRevision = null
+                    null
                 }
+                // 資料層已經沒有這一頁的事（那一筆被放棄、或本來就不是這一頁送的）：收掉。
+                DueReplyState.None -> null
             }
-            // 還有等待中的回覆（自己送的，或另一頁送的）：顯示等待；字以佇列為準。
-            reply != null -> {
-                dueSawReply = true
-                if (edit.phase != DueEditPhase.Waiting || edit.text != reply) {
-                    dueEdit = DueEditView(text = reply, phase = DueEditPhase.Waiting)
+            // 被拒絕：那一筆還在就照它顯示（使用者剛打的字留著）；不見了就是別處重試或放棄了。
+            DueEditPhase.Rejected -> when {
+                state is DueReplyState.Waiting -> DueEditView(state.text, DueEditPhase.Waiting)
+                state is DueReplyState.Rejected -> if (edit.text == state.text) {
+                    rejectedView(state)
+                } else {
+                    edit.copy(rejection = state.rejection?.let(::toRejection), rejectedMutationId = state.clientMutationId)
                 }
-                if (dueSubmittedRevision == null && !retrying) dueSubmittedRevision = current.revision
-            }
-            // 回覆離開佇列：版號正好是送出那一版的下一版才算讀懂，否則就是別台或補拉改的，回一般顯示。
-            edit.phase == DueEditPhase.Waiting && (dueSawReply || dueSubmittedId != null) -> {
-                val submittedId = dueSubmittedId
-                // 佇列裡還有這一筆就還在等；舊快照說沒有不算，直接問資料層（讀不到就先當還在等）。
-                val stillQueued = submittedId != null &&
-                    runCatching { repository?.isMutationQueued(submittedId) == true }.getOrDefault(true)
-                if (!stillQueued) {
-                    val base = dueSubmittedRevision
-                    // 佇列與卡片要同一刻看：直接讀最新版，舊快照的 revision 可能還沒換過來。
-                    val revision = runCatching { repository?.todoRevision(current.todoId) }.getOrNull()
-                    if (revision != null) {
-                        if (base != null && revision == base + 1) {
-                            dueEdit = DueEditView(text = edit.text, phase = DueEditPhase.Done)
-                            dueDoneRevision = revision
-                        } else {
-                            dueEdit = null
-                            dueDoneRevision = null
-                        }
-                        dueSubmittedRevision = null
-                        dueSubmittedId = null
-                        dueSawReply = false
-                    }
-                }
-            }
-            // 被拒絕的那一筆在別處被重試或放棄：回到編輯，字還留著。
-            edit.phase == DueEditPhase.Rejected -> {
-                dueEdit = edit.copy(phase = DueEditPhase.Editing, rejection = null, rejectedMutationId = null)
-                dueSubmittedRevision = null
+                else -> DueEditView(text = edit.text, phase = DueEditPhase.Editing)
             }
         }
+        if (next == null) dueDoneRevision = null
+        dueEdit = next
     }
+
+    private fun rejectedView(state: DueReplyState.Rejected): DueEditView = DueEditView(
+        text = state.text,
+        phase = DueEditPhase.Rejected,
+        rejection = state.rejection?.let(::toRejection),
+        rejectedMutationId = state.clientMutationId,
+    )
 
     // ------------------------------------------------------------ 登入
 
@@ -691,11 +660,8 @@ class T1Presenter(
         // 換一件（或再點同一件）就是重新打開：改期限區與打過的字都不帶過去，
         // 等待中／被拒絕的狀態會從佇列重新推導。
         dueEdit = null
-        dueSubmittedRevision = null
-        dueSubmittedId = null
         dueDoneRevision = null
         dueEditDerived = false
-        dueSawReply = false
         val request = ++dueRequest
         boundScope.launch {
             val target = withContext(Dispatchers.IO) { runCatching { data.dueTarget(todoId) }.getOrNull() }
@@ -805,11 +771,8 @@ class T1Presenter(
         dueTodoId.value = null
         due = null
         dueEdit = null
-        dueSubmittedRevision = null
-        dueSubmittedId = null
         dueDoneRevision = null
         dueEditDerived = false
-        dueSawReply = false
         _ui.value = _ui.value.copy(screen = T1Screen.Home, sheet = null, sendStage = null, pagerIndex = null, due = null, dueEdit = null)
     }
 
@@ -860,7 +823,6 @@ class T1Presenter(
         if (clientMutationId in retries) return null
         val data = repository ?: return null
         retries += clientMutationId
-        val dueTodo = due?.todoId
         rebuild()
         boundScope.launch {
             val outcome = try {
@@ -871,15 +833,9 @@ class T1Presenter(
                 RetryOutcome.Failed
             }
             when (outcome) {
-                // 舊 id 作廢：留著，等每一頁的快照換成新 id。改期限區正在等這一筆時，
-                // 記下重試後的新 id 與 base，才知道雲端回的版號是不是正好是這一版。
-                is RetryOutcome.Retried -> {
-                    if (dueTodo != null && due?.todoId == dueTodo && dueEdit?.phase == DueEditPhase.Waiting) {
-                        dueSubmittedId = outcome.clientMutationId
-                        dueSubmittedRevision = outcome.baseRevision
-                        dueSawReply = false
-                    }
-                }
+                // 舊 id 作廢：留著，等每一頁的快照換成新 id。新的一筆與它的 base 由資料層記下
+                // （dueReplyState 讀得到），畫面不用自己記；晚回來時也不會蓋掉使用者後來送的那一筆。
+                is RetryOutcome.Retried -> Unit
                 RetryOutcome.NotRejected -> retries.remove(clientMutationId)
                 RetryOutcome.Failed -> {
                     retries.remove(clientMutationId)
@@ -899,8 +855,8 @@ class T1Presenter(
     override fun openDueEdit() {
         val current = due ?: return
         // 一張卡同一時間只讓一筆改動在路上：等待中或被拒絕時，只處理那一筆，不能另外開改期限。
-        // 快照可能還停在 SYNCED，直接問資料層佇列，按完稍後／移除立刻按改期限也擋得住。
-        if (current.sync.state != MutationSyncState.SYNCED) return
+        // 這一條只問資料層：畫面那份快照可能還停在等待中（剛讀懂的那一瞬間），
+        // 拿它擋就會把使用者真的按下去的那一下吃掉（「已改好」卻按不下去）。
         if (repository?.hasUnsyncedTodoMutation(current.todoId) == true) return
         if (
             current.state == TodoState.TODO_STATE_DONE ||
@@ -908,36 +864,34 @@ class T1Presenter(
             current.state == TodoState.TODO_STATE_SNOOZED
         ) return
         dueEdit = DueEditView(text = "", phase = DueEditPhase.Editing)
-        dueSubmittedRevision = null
-        dueSubmittedId = null
         dueDoneRevision = null
         dueEditDerived = true
-        dueSawReply = false
         rebuild()
     }
 
     override fun closeDueEdit() {
         val edit = dueEdit ?: return
+        val todoId = due?.todoId ?: return
+        val state = runCatching { repository?.dueReplyState(todoId) }.getOrNull()
         // 送出中的回覆不能默默收掉：它會自己讀懂，或變成被拒絕讓使用者決定。
-        if (edit.phase == DueEditPhase.Waiting) return
-        if (edit.phase == DueEditPhase.Rejected && edit.rejectedMutationId != null) {
-            // 等於放棄這次修改：回到原本期限，原本那天的提醒照樣響。
-            repository?.discardRejected(edit.rejectedMutationId)
+        if (state is DueReplyState.Waiting || (edit.phase == DueEditPhase.Waiting && state is DueReplyState.Rejected)) return
+        if (state is DueReplyState.Rejected) {
+            // 等於放棄這次修改：回到原本期限，原本那天的提醒照樣響（不看畫面相位，離線也一樣）。
+            repository?.discardRejected(state.clientMutationId)
         }
         dueEdit = null
-        dueSubmittedRevision = null
-        dueSubmittedId = null
         dueDoneRevision = null
         dueEditDerived = true
-        dueSawReply = false
         rebuild()
     }
 
     override fun setDueText(text: String) {
         val edit = dueEdit ?: return
         if (edit.phase == DueEditPhase.Waiting || edit.phase == DueEditPhase.Done) return
-        // 版本衝突不能改字：唯讀顯示被拒絕的那一句，送出就是重試同一句、× 是放棄。
-        if (edit.phase == DueEditPhase.Rejected && edit.rejection == MutationRejectionUi.VERSION_CONFLICT) return
+        // 版本衝突只能重送原本那句：拒絕那一筆還在佇列上時不可改字（不看畫面相位，離線也一樣）。
+        val todoId = due?.todoId ?: return
+        val state = runCatching { repository?.dueReplyState(todoId) }.getOrNull()
+        if (state is DueReplyState.Rejected && state.rejection == MutationRejection.VERSION_CONFLICT) return
         dueEdit = edit.copy(text = text, phase = if (edit.phase == DueEditPhase.Offline) DueEditPhase.Editing else edit.phase)
         rebuild()
     }
@@ -948,33 +902,43 @@ class T1Presenter(
         val text = edit.text.trim()
         if (text.isEmpty()) return
         if (edit.phase == DueEditPhase.Waiting || edit.phase == DueEditPhase.Done) return
-        if (!sync.online) {
-            // 沒網路不排進待送：字留著，連上網後再按一次送出。
-            dueEdit = edit.copy(text = text, phase = DueEditPhase.Offline)
+        val data = repository ?: return
+        // 佇列上那一筆回覆是唯一依據：還在等就只處理那一筆，被拒絕就重試或取代，不能另外排一筆。
+        val state = runCatching { data.dueReplyState(current.todoId) }.getOrNull() ?: DueReplyState.None
+        val retrying = (state as? DueReplyState.Rejected)?.clientMutationId?.let { it in retries } == true
+        val inFlightText = when {
+            state is DueReplyState.Waiting -> state.text
+            state is DueReplyState.Rejected && retrying -> state.text
+            else -> null
+        }
+        if (inFlightText != null) {
+            dueEdit = edit.copy(text = inFlightText, phase = DueEditPhase.Waiting)
             rebuild()
             return
         }
-        val rejectedId = edit.rejectedMutationId
-        if (edit.phase == DueEditPhase.Rejected && edit.rejection == MutationRejectionUi.VERSION_CONFLICT && rejectedId != null) {
-            // 版本衝突：送出鍵就是現有的重試，用同一句再送一次；補拉後的新 id 與 base 由 retryRejected 記回來。
-            dueSubmittedRevision = null
-            dueSubmittedId = null
-            dueSawReply = false
-            dueEdit = DueEditView(text = edit.text, phase = DueEditPhase.Waiting)
-            retryRejected(rejectedId)
+        if (!sync.online) {
+            // 沒網路不排待送：字留著。佇列上已經有一筆被拒絕的，留著它才能重試或按叉放棄。
+            dueEdit = if (state is DueReplyState.Rejected) {
+                rejectedView(state)
+            } else {
+                edit.copy(text = text, phase = DueEditPhase.Offline)
+            }
+            rebuild()
+            return
+        }
+        if (state is DueReplyState.Rejected && state.rejection == MutationRejection.VERSION_CONFLICT) {
+            // 版本衝突：送出鍵就是重試，用同一句再送一次；新的那一筆與 base 由資料層記。
+            dueEdit = DueEditView(text = state.text, phase = DueEditPhase.Waiting)
+            retryRejected(state.clientMutationId)
             rebuild()
             return
         }
         // 第一次送出，或看不懂／額度／其他拒絕後改字再送：新的一筆取代舊的拒絕。
-        dueEdit = edit.copy(text = text, phase = DueEditPhase.Editing)
         val id = todo(current.todoId, com.toptomcruise.missy.v2.TodoActionKind.TODO_ACTION_KIND_REPLY, replyText = text)
         if (id == null) {
             rebuild()
             return
         }
-        dueSubmittedRevision = repository?.mutationBaseRevision(id)
-        dueSubmittedId = id
-        dueSawReply = false
         dueEdit = DueEditView(text = text, phase = DueEditPhase.Waiting)
         rebuild()
     }
@@ -986,12 +950,11 @@ class T1Presenter(
         replyText: String,
         removalReason: com.toptomcruise.missy.v2.SuppressionReason?,
     ): String? {
-        // 一張卡同一時間只讓一筆改動在路上：改期限或稍後／移除還在等或被拒絕時，其他動作先不排；
-        // 佇列直接問資料層，連點兩下在快照更新前也只排一筆。
+        // 一張卡同一時間只讓一筆改動在路上：稍後／移除／完成在佇列上還有這一張的修改時先不排。
+        // 只問資料層：畫面那份快照可能還停在等待中（剛讀懂的那一瞬間），拿它擋會把點擊吃掉。
         val onDue = due?.todoId == todoId
-        val dueEditing = dueEdit?.phase == DueEditPhase.Waiting || dueEdit?.phase == DueEditPhase.Rejected
         if (onDue && kind != com.toptomcruise.missy.v2.TodoActionKind.TODO_ACTION_KIND_REPLY &&
-            (dueEditing || due?.sync?.state != MutationSyncState.SYNCED || repository?.hasUnsyncedTodoMutation(todoId) == true)
+            repository?.hasUnsyncedTodoMutation(todoId) == true
         ) {
             return null
         }
