@@ -24,6 +24,7 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.toptomcruise.missy.v2.Deal
 import com.toptomcruise.missy.v2.DealSnapshot
+import com.toptomcruise.missy.v2.Draft
 import com.toptomcruise.missy.v2.GmailConnection
 import com.toptomcruise.missy.v2.GmailConnectionState
 import com.toptomcruise.missy.v2.data.FakeCloudApi
@@ -47,6 +48,7 @@ import com.toptomcruise.missy.v2.data.testDatabase
 import com.toptomcruise.missy.v2.data.upload.ProcessingCoordinator
 import com.toptomcruise.missy.v2.data.upload.SegmentUploader
 import com.toptomcruise.missy.v2.designsystem.MissyTheme
+import com.toptomcruise.missy.v2.summary
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -254,6 +256,28 @@ class GmailUiTest {
         waitForTag("settings-gmail-card")
         waitForText("已連接")
         waitForText(email)
+    }
+
+    @Test
+    fun `過期時草稿照常打得開可用，只有客戶來信卡不同`() {
+        setGmail(GmailConnectionState.GMAIL_CONNECTION_STATE_EXPIRED, email)
+        vault.saveDraft(
+            Draft.newBuilder()
+                .setWorkspaceId(workspace)
+                .setDraftId("draft_a")
+                .setRecordingId("rec_a")
+                .setRevision(1)
+                .setSummary(summary { conclusion = "這一場的結論" })
+                .build(),
+        )
+        show()
+        presenter.openDraftById("draft_a", DraftTab.Summary)
+        awaitScreen(T1Screen.Draft)
+        awaitPresenter { presenter.ui.value.draft?.draftId == "draft_a" }
+        compose.waitForIdle()
+        waitForText("這一場的結論")
+        assertEquals("過期不擋草稿", GmailConnectionStateUi.EXPIRED, presenter.ui.value.gmail.state)
+        assertEquals(email, presenter.ui.value.gmail.email)
     }
 
     @Test

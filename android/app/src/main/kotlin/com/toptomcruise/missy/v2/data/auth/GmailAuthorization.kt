@@ -48,7 +48,11 @@ class GmailAuthorization {
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (error: ApiException) {
-            if (error.statusCode == CommonStatusCodes.CANCELED) GmailAuthOutcome.Cancelled else GmailAuthOutcome.Failed
+            if (error.statusCode == CommonStatusCodes.CANCELED || error.statusCode == SIGN_IN_CANCELLED) {
+                GmailAuthOutcome.Cancelled
+            } else {
+                GmailAuthOutcome.Failed
+            }
         } catch (_: Exception) {
             GmailAuthOutcome.Failed
         }
@@ -63,6 +67,9 @@ class GmailAuthorization {
 }
 
 internal const val GMAIL_READONLY_SCOPE = "https://www.googleapis.com/auth/gmail.readonly"
+
+/** GoogleSignInStatusCodes.SIGN_IN_CANCELLED：使用者在 Google 畫面按取消時另一個常見的狀態碼。 */
+private const val SIGN_IN_CANCELLED = 12501
 
 /** 增量授權只多要 gmail.readonly；離線存取用 Missy 既有的 Google Web client id 換回一次性 server auth code。 */
 internal fun gmailAuthorizationRequest(webClientId: String): AuthorizationRequest =

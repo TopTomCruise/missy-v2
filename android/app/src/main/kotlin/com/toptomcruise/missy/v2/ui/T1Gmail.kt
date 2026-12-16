@@ -32,7 +32,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.toptomcruise.missy.v2.data.state.GmailConnectionStateUi
 import com.toptomcruise.missy.v2.designsystem.MissyBorders
 import com.toptomcruise.missy.v2.designsystem.MissyColors
@@ -126,7 +125,7 @@ internal fun GmailMark() {
             .border(MissyBorders.emphasis, MissyColors.borderStrong, CircleShape),
         contentAlignment = Alignment.Center,
     ) {
-        T1Text("G", MissyType.titleRow.copy(fontSize = 16.sp), MissyColors.textPrimary)
+        T1Text("G", MissyType.titleRow, MissyColors.textPrimary)
     }
 }
 
