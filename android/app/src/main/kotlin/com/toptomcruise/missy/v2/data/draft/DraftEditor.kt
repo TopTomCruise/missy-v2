@@ -165,6 +165,8 @@ class DraftEditor(
                 ),
             )
             recomputeTodo(todoId)
+            // 跟排進佇列同一個交易、在 schedule 之前回報：就算背景馬上送完，回執也對得到這一筆。
+            if (kind == TodoActionKind.TODO_ACTION_KIND_REPLY) onReplyQueued(todoId, id, replyText)
             id
         } ?: return null
         schedule(defer)
@@ -368,6 +370,7 @@ class DraftEditor(
     class AppliedReply(
         val entityId: String,
         val clientMutationId: String,
+        val text: String,
         val revision: Long,
         val advanced: Boolean,
     )
@@ -457,6 +460,7 @@ class DraftEditor(
                     AppliedReply(
                         entityId = entity,
                         clientMutationId = mutation.clientMutationId,
+                        text = replyTextOf(mutation).orEmpty(),
                         revision = receipt.revision,
                         advanced = receipt.revision == mutation.baseRevision + 1,
                     ),

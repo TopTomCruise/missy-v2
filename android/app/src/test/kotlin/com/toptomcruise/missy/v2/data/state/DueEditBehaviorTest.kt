@@ -1182,7 +1182,7 @@ class DueEditBehaviorTest {
             try {
                 val random = Random(seed)
                 repeat(8 + random.nextInt(5)) {
-                    when (random.nextInt(10)) {
+                    when (random.nextInt(12)) {
                         0 -> { log += "submitA"; rig.submit(rig.first, texts[random.nextInt(texts.size)]) }
                         1 -> { log += "submitB"; rig.submit(rig.second, texts[random.nextInt(texts.size)]) }
                         2 -> { log += "conflictA"; rig.conflict(rig.first) }
@@ -1192,6 +1192,9 @@ class DueEditBehaviorTest {
                         6 -> { rig.cancelGetOnce = true; log += "pullCancel" }
                         7 -> { log += "switch=" + if (random.nextBoolean()) "A" else "B"; rig.switchTo(if (log.last().endsWith("A")) rig.first else rig.second) }
                         8 -> { log += "leave"; rig.leave() }
+                        // 刪列之後的那一趟補拉才失敗／被取消：回執必須在這之前就記下。
+                        9 -> { rig.failAfterResolve = true; log += "pullFailAfterResolve" }
+                        10 -> { rig.cancelAfterResolve = true; log += "pullCancelAfterResolve" }
                         else -> { log += "flush"; rig.pump() }
                     }
                     rig.pump()
@@ -1293,6 +1296,10 @@ class DueEditBehaviorTest {
         var secondReplyDue: String? = "2026-12-23"
         var failGetOnce = false
         var cancelGetOnce = false
+        /** 收下回執後第二趟 getDraft（第一趟是刪列前的補拉，第二趟是刪列後的 refreshIfMarkedAndIdle）。 */
+        var failAfterResolve = false
+        var cancelAfterResolve = false
+        private var getsSinceSend = 0
         var submittedFirst = 0
         var submittedSecond = 0
         private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
@@ -1315,6 +1322,15 @@ class DueEditBehaviorTest {
 
         val api: CloudApi = object : CloudApi by cloud {
             override suspend fun getDraft(draftId: String): Draft {
+                getsSinceSend += 1
+                if (getsSinceSend == 2 && failAfterResolve) {
+                    failAfterResolve = false
+                    throw java.io.IOException("刪列後補拉失敗")
+                }
+                if (getsSinceSend == 2 && cancelAfterResolve) {
+                    cancelAfterResolve = false
+                    throw CancellationException("刪列後補拉途中 Worker 被系統停掉")
+                }
                 if (failGetOnce) {
                     failGetOnce = false
                     throw java.io.IOException("補拉失敗")
@@ -1327,6 +1343,7 @@ class DueEditBehaviorTest {
             }
 
             override suspend fun sendMutation(mutation: PendingMutation): Receipt {
+                getsSinceSend = 0
                 if (mutation.entityId != second) return cloud.sendMutation(mutation)
                 return sendSecond(mutation)
             }

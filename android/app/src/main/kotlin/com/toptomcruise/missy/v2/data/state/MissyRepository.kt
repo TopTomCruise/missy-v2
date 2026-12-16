@@ -454,13 +454,9 @@ class MissyRepository(
         snoozeUntilMs: Long? = null,
         replyText: String = "",
         removalReason: com.toptomcruise.missy.v2.SuppressionReason? = null,
-    ): String? {
-        val id = editor.todoAction(todoId, kind, snoozeUntilMs, replyText, removalReason) ?: return null
-        // 改期限那一筆：排進佇列的同時就記下「這一頁送的是哪一句、哪一筆」，
-        // 之後佇列比畫面先清空也答得出來（不用等協程回畫面）。
-        if (kind == TodoActionKind.TODO_ACTION_KIND_REPLY) rememberReply(ReplyRecord(todoId, replyText, id))
-        return id
-    }
+    ): String? =
+        // 改期限那一筆由 DraftEditor 在排進佇列的交易內回報（onReplyQueued），這裡不再補記。
+        editor.todoAction(todoId, kind, snoozeUntilMs, replyText, removalReason)
 
     fun editLetterField(letterId: String, field: LetterField, text: String = "", recipients: List<Recipient> = emptyList(), paragraphIndex: Int = 0): String? =
         editor.editLetterField(letterId, field, text, recipients, paragraphIndex)
@@ -553,7 +549,7 @@ class MissyRepository(
 
     /**
      * 這一頁送出（或看到）的那一筆改期限回覆。以待辦 id 為鍵：A 的重試收尾碰不到 B 的紀錄。
-     * 只在記憶體：App 重啟後「已改好」就該消失；任何變更都推一次 [dueReplies]。
+     * 只在記憶體；App 重啟後由收下的回執重建（回執本身帶原文），任何變更都推一次 [dueReplies]。
      */
     data class ReplyRecord(
         val todoId: String,
@@ -578,11 +574,16 @@ class MissyRepository(
         editor.onReplyApplied = { applied ->
             replies.update { current ->
                 val record = current[applied.entityId]
-                if (record == null || record.clientMutationId != applied.clientMutationId) {
+                // 有紀錄但在等別一筆：這是被取代的舊回執，不能蓋掉。
+                if (record != null && record.clientMutationId != applied.clientMutationId) {
                     current
                 } else {
+                    // 沒有紀錄（App 重開後佇列才送完）也照回執記下，畫面才看得到已改好。
                     current + (
-                        applied.entityId to record.copy(
+                        applied.entityId to ReplyRecord(
+                            todoId = applied.entityId,
+                            text = record?.text ?: applied.text,
+                            clientMutationId = applied.clientMutationId,
                             appliedRevision = applied.revision,
                             advanced = applied.advanced,
                         )
