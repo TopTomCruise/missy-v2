@@ -50,8 +50,6 @@ import com.toptomcruise.missy.v2.ui.T1Presenter
 import com.toptomcruise.missy.v2.ui.T1Screen
 import java.time.Instant
 import java.time.ZoneId
-import java.util.concurrent.CountDownLatch
-import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.random.Random
 import kotlinx.coroutines.CompletableDeferred
@@ -719,24 +717,21 @@ class DueEditBehaviorTest {
         awaitEdit(DueEditPhase.Rejected)
 
         cloud.replyDueDate = "2026-12-24"
-        // 重試按下就用新的 id 與新的 base 直接送出；雲端收下後要讀回它讀懂的那一次期限
-        // （resolveCloudOnly 那趟補拉）才換卡片。讓那趟停在閘門上＝送出比畫面先跑完。
-        val readBack = gatePullAfterSend()
         val sendsBefore = cloud.attempts.count { it.field == "due" }
-        sendOverride = { mutation ->
-            armSendGate()
-            cloud.sendMutation(mutation)
-        }
+        // ① 換新 base、② 讀回期限照常；③ 用 suspend 閘門停住＝送完了，重試協程還沒回到畫面。
+        val hold = gatePull(ahead = 3)
         presenter.submitDue()
-        awaitCondition { gateEnters > 0 }
-
-        // 雲端已經收下，讀回期限那趟還沒回來：改期限區不能被收掉，也不能先說已改好。
-        assertNotNull("回執讀回來之前不能把改期限區收掉", presenter.ui.value.dueEdit)
-        assertNotEquals("期限還沒讀回來就不能說已改好", DueEditPhase.Done, presenter.ui.value.dueEdit?.phase)
-        assertEquals("這一段就是等待中", DueEditPhase.Waiting, presenter.ui.value.dueEdit?.phase)
-        assertEquals("重試只送一筆，不會多送", sendsBefore + 1, cloud.attempts.count { it.field == "due" })
-
-        readBack.complete(Unit)
+        try {
+            awaitCondition { gateEnters > 0 }
+            // 扣住期間就是 main 版那兩條：畫面已經標已改好、改期限區沒有被收掉。
+            awaitCondition { presenter.ui.value.due?.dueDateIso == "2026-12-24" }
+            awaitCondition { presenter.ui.value.dueEdit?.phase == DueEditPhase.Done }
+            assertNotNull("扣住期間不能把改期限區收掉", presenter.ui.value.dueEdit)
+            assertFalse("斷言當下重試協程要還停著", hold.isCompleted)
+            assertEquals("重試只送一筆，不會多送", sendsBefore + 1, cloud.attempts.count { it.field == "due" })
+        } finally {
+            hold.complete(Unit)
+        }
         awaitEdit(DueEditPhase.Done)
         awaitCondition { presenter.ui.value.due?.dueDateIso == "2026-12-24" }
         assertEquals("2026-12-24", presenter.ui.value.due?.dueDateIso)
@@ -1071,27 +1066,20 @@ class DueEditBehaviorTest {
         awaitEdit(DueEditPhase.Rejected)
 
         cloud.replyDueDate = "2026-12-24"
-        // 前兩趟補拉照常：① 換新 base、② 回執後讀回期限；第三趟（補拉記號）慢一點才失敗。
-        val getCount = AtomicInteger(0)
-        val refreshStarted = CountDownLatch(1)
-        val allowRefreshFail = CountDownLatch(1)
-        onBeforeGetDraft = {
-            if (getCount.incrementAndGet() == 3) {
-                refreshStarted.countDown()
-                allowRefreshFail.await(40, TimeUnit.SECONDS)
-                throw ApiException.network(java.io.IOException("補拉暫時斷線"))
-            }
-        }
+        // ① 換新 base、② 回執後讀回期限照常；③（補拉記號）用 suspend 閘門停住。
+        // 不能用阻塞 latch：重試跑在 Main.immediate，會把測試執行緒一起卡住，斷言等於空的。
+        val hold = gatePull(ahead = 3)
         presenter.submitDue()
-        assertTrue("應該進到補拉記號那趟", refreshStarted.await(5, TimeUnit.SECONDS))
         try {
+            awaitCondition { gateEnters > 0 }
             // 第三趟補拉還沒回來，回執已經讀回來了：這一刻就要標成已送達。
             awaitCondition {
                 presenter.ui.value.due?.sync?.state == MutationSyncStateUi.SYNCED &&
                     presenter.ui.value.due?.dueDateIso == "2026-12-24"
             }
+            assertFalse("斷言當下第三趟補拉要還沒回來", hold.isCompleted)
         } finally {
-            allowRefreshFail.countDown()
+            hold.completeExceptionally(ApiException.network(java.io.IOException("補拉暫時斷線")))
         }
         composeIdle()
         assertEquals(
