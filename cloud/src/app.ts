@@ -147,6 +147,7 @@ const ROUTE_PATH: Record<RouteName, string> = {
   draft_get: "/v1/drafts/:draftId",
   deal_create: "/v1/brands/:brandId/deals",
   deal_list: "/v1/brands/:brandId/deals",
+  deal_list_all: "/v1/deals",
   deal_get: "/v1/deals/:dealId",
   deal_rename: "/v1/deals/:dealId/renames",
   draft_assign: "/v1/drafts/:draftId/assignments",
@@ -799,6 +800,13 @@ export function createApp(overrides: Partial<AppDeps> = {}): Hono<AppEnv> {
   });
 
   // ---------------------------------------------------------------- 案子
+
+  /** 這個帳號所有品牌的案子：歸案清單要能挑別的品牌的案子（依品牌、案子的建立順序）。 */
+  app.get("/v1/deals", async (c) => {
+    c.set("route", "deal_list_all");
+    const deals = await durableObject(c).listAllDeals(workspace(c));
+    return jsonResponse(JSON.parse(deals), 200);
+  });
 
   app.get("/v1/brands/:brandId/deals", async (c) => {
     c.set("route", "deal_list");

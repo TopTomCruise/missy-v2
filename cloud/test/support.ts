@@ -231,6 +231,12 @@ export interface DealListJson {
   deals: DealJson[];
 }
 
+/** 這個帳號所有品牌的案子（做歸案清單分組用；不是單一品牌）。 */
+export interface WorkspaceDealsJson {
+  workspaceId: string;
+  deals: DealJson[];
+}
+
 export interface DealSnapshotJson {
   workspaceId: string;
   deal: DealJson;
@@ -485,5 +491,12 @@ export async function createDeal(
 export async function listDeals(app: TestApp, token: string, brandId: string = BRAND_QINGHE): Promise<DealListJson> {
   const result = await call<DealListJson>(app, "GET", `/v1/brands/${brandId}/deals`, { token });
   if (result.status !== 200) throw new Error(`讀案子清單失敗：${result.status}`);
+  return result.body;
+}
+
+/** 這個帳號所有品牌的案子：歸案清單依品牌分組前先拿這一份。 */
+export async function listAllDeals(app: TestApp, token: string): Promise<WorkspaceDealsJson> {
+  const result = await call<WorkspaceDealsJson>(app, "GET", `/v1/deals`, { token });
+  if (result.status !== 200) throw new Error(`讀所有案子的清單失敗：${result.status}`);
   return result.body;
 }
