@@ -348,7 +348,7 @@ class T1JourneyTest {
         compose.onNode(hasContentDescription("更多動作") and hasClickAction()).performClick()
         compose.waitForIdle()
         waitForText("更多動作")
-        compose.onNode(hasText("稍後（今天") and hasClickAction()).performClick()
+        compose.onNode(hasText("稍後（") and hasClickAction()).performClick()
         compose.waitForIdle()
 
         // 整場稍後並回首頁，出 4 秒可復原 MissySnackbar（有倒數條與「復原」按鈕）。
