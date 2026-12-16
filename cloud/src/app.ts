@@ -497,6 +497,10 @@ export function createApp(overrides: Partial<AppDeps> = {}): Hono<AppEnv> {
     if (request.serverAuthCode.length === 0) throw ApiError.badRequest("缺少 Google 授權碼");
     if (request.serverAuthCode.length > MAX_AUTH_CODE_LENGTH) throw ApiError.badRequest("Google 授權碼格式不正確");
 
+    // 本文收完才驗：這份本文由客戶端決定何時送完，這期間「登出所有裝置」可能已經把這個登入
+    // 撤銷了，而上面的 `gmailConnection` 是在本文之前驗的。向 Google 換權杖之前再驗一次（#69 退修）。
+    await stub.assertSession(ctx);
+
     // 授權碼只能用一次：同一個 client_mutation_id 已經接上就直接回同一個結果，不再打 Google。
     if (existing !== null && existing.clientMutationId === request.clientMutationId) {
       return jsonResponse(gmailStatusJson(existing), 200);
@@ -617,10 +621,12 @@ export function createApp(overrides: Partial<AppDeps> = {}): Hono<AppEnv> {
     if (bytes.byteLength === 0) throw ApiError.badRequest("音訊片段是空的");
     if (bytes.byteLength > MAX_AUDIO_BYTES) throw new ApiError("bad_request", "單段音訊過大", { status: 413 });
 
+    // 本文收完才驗：音訊可能傳很久（上限 25 MB），這期間「登出所有裝置」可能已經把這個登入
+    // 撤銷了，而中介層是在本文之前驗的。扣全域額度與送上游之前再驗一次（#69 退修）。
+    await stub.assertSession(ctx);
+
     // 先把供應商建起來（缺金鑰會是設定錯誤），再扣額度：不讓設定壞掉也吃掉當日分鐘數。
     const providers = providersFor(c.env);
-    // 登入世代已由中介層在任何本文解析／設定讀取之前驗過（`authenticate`，見 #69）；
-    // 這裡不再自己補一次，否則每條上傳都多一跳 DO RPC。
     const reservedMs = audioReservationMs(bytes.byteLength);
     const reservedDay = await spendQuota(c, { audioMs: reservedMs, tokens: 0 });
     const cleanup: CleanupLedger = {
