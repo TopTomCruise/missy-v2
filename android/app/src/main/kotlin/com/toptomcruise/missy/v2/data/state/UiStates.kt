@@ -9,6 +9,7 @@ import com.toptomcruise.missy.v2.Suggestion
 import com.toptomcruise.missy.v2.TimeRange
 import com.toptomcruise.missy.v2.TodoCard
 import com.toptomcruise.missy.v2.UpcomingMeeting
+import com.toptomcruise.missy.v2.DraftAssignmentStatus
 import com.toptomcruise.missy.v2.data.draft.MutationRejection
 import com.toptomcruise.missy.v2.data.draft.MutationStatus
 import com.toptomcruise.missy.v2.data.draft.PendingMutation
@@ -174,6 +175,49 @@ object MutationSync {
             }
 }
 
+data class DealTodoUi(
+    val todoId: String,
+    val text: String,
+    val dueDate: String?,
+    val done: Boolean = false,
+)
+
+data class DealSummaryUi(
+    val dealId: String,
+    val shortName: String,
+    val facts: List<String>,
+    val todos: List<DealTodoUi>,
+)
+
+data class DealChoiceUi(
+    val dealId: String,
+    val brandId: String,
+    val shortName: String,
+    val factCount: Int,
+    val todoCount: Int,
+)
+
+data class DraftDealUi(
+    val brandId: String,
+    val brandDisplayName: String = "",
+    val dealId: String,
+    val shortName: String,
+    val status: DraftAssignmentStatus,
+    val suggestedShortName: String,
+    val choices: List<DealChoiceUi>,
+    val allChoices: List<DealChoiceUi>,
+    /** 稍後再問的時間（已排序成「今天 17:00」）；時間到就變回 null。 */
+    val snoozedLabel: String? = null,
+    /** 最近一次移案前原本猜的案子；改選後顯示「原本猜的案子」且看不到這場的草稿或待辦。 */
+    val previousDeal: DealSummaryUi? = null,
+)
+
+data class BrandPageUi(
+    val brandId: String,
+    val brandDisplayName: String = "",
+    val deals: List<DealSummaryUi>,
+)
+
 data class DraftUi(
     val draft: Draft,
     /** 本機 read_at；補拉雲端 payload 時不能被洗掉。 */
@@ -196,6 +240,8 @@ data class DraftUi(
     val todoSync: Map<String, MutationSyncUi> = emptyMap(),
     /** letterId → 同步狀態（B）。每封信都有一筆，預設 SYNCED。 */
     val letterSync: Map<String, MutationSyncUi> = emptyMap(),
+    /** 這場屬於哪個案子與可選清單；舊版沒有歸案欄位的草稿為 null（不硬猜）。 */
+    val deal: DraftDealUi? = null,
 )
 
 /**

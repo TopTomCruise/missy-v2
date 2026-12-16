@@ -1,0 +1,303 @@
+package com.toptomcruise.missy.v2.ui
+
+import com.toptomcruise.missy.v2.AssignDraft
+import com.toptomcruise.missy.v2.BrandFact
+import com.toptomcruise.missy.v2.Deal
+import com.toptomcruise.missy.v2.DealList
+import com.toptomcruise.missy.v2.DealMutationResult
+import com.toptomcruise.missy.v2.DealSnapshot
+import com.toptomcruise.missy.v2.Draft
+import com.toptomcruise.missy.v2.DraftAssignmentSource
+import com.toptomcruise.missy.v2.DraftAssignmentStatus
+import com.toptomcruise.missy.v2.DraftAssignmentTarget
+import com.toptomcruise.missy.v2.Receipt
+import com.toptomcruise.missy.v2.ReceiptStatus
+import com.toptomcruise.missy.v2.TodoCard
+import com.toptomcruise.missy.v2.TodoDueSource
+import com.toptomcruise.missy.v2.TodoDueState
+import com.toptomcruise.missy.v2.TodoState
+import com.toptomcruise.missy.v2.brandFact
+import com.toptomcruise.missy.v2.data.FakeCloudApi
+import com.toptomcruise.missy.v2.data.draft.timestampFromEpochMillis
+import com.toptomcruise.missy.v2.data.net.ApiException
+import com.toptomcruise.missy.v2.data.net.CloudApi
+import com.toptomcruise.missy.v2.data.net.ProtoJson
+import com.toptomcruise.missy.v2.draft
+import com.toptomcruise.missy.v2.fieldConflict
+import com.toptomcruise.missy.v2.meddicFramework
+import com.toptomcruise.missy.v2.mutationRef
+import com.toptomcruise.missy.v2.receipt
+import com.toptomcruise.missy.v2.summary
+import com.toptomcruise.missy.v2.summaryPoint
+import com.toptomcruise.missy.v2.todoCard
+import com.toptomcruise.missy.v2.todoDue
+import kotlinx.coroutines.CompletableDeferred
+import java.io.IOException
+
+/**
+ * 雲端案子端點的測試替身：版本鎖、同一個 client_mutation_id 冪等回同一包、
+ * 改選把草稿與這一場的待辦、事實一起換案；查案子只回自己的內容。
+ * 全部使用 contract/gen/kotlin 的生成型別，絕不打 staging，也不連其他網路。
+ */
+class DealFakeCloud(
+    val fallback: FakeCloudApi = FakeCloudApi(),
+) : CloudApi by fallback {
+    data class AssignCall(
+        val draftId: String,
+        val clientMutationId: String,
+        val baseRevision: Long,
+        val bodyJson: String,
+    )
+
+    val serverDrafts = LinkedHashMap<String, Draft>()
+    val serverDeals = LinkedHashMap<String, Deal>()
+    private val dealFacts = mutableMapOf<String, MutableList<BrandFact>>()
+    private val dealTodos = mutableMapOf<String, MutableList<TodoCard>>()
+    private val receipts = mutableMapOf<String, DealMutationResult>()
+
+    val assignCalls = mutableListOf<AssignCall>()
+    val appliedAssignments = mutableListOf<String>()
+    var offline = false
+
+    /** 先套用或決定衝突，再把回應卡在這裡（模擬晚到的回執）。 */
+    var returnGate: CompletableDeferred<Unit>? = null
+    var onAssignComputed: (() -> Unit)? = null
+    private var newDealCounter = 0
+
+    /** 雲端每份草稿都帶自己的 brand_id 與 brand_display_name；替身直接照草稿回傳。 */
+    fun seedDraft(draft: Draft) {
+        serverDrafts[draft.draftId] = draft
+    }
+
+    fun seedDeal(deal: Deal, facts: List<BrandFact> = emptyList(), todos: List<TodoCard> = emptyList()) {
+        serverDeals[deal.dealId] = deal
+        dealFacts[deal.dealId] = facts.toMutableList()
+        dealTodos[deal.dealId] = todos.toMutableList()
+    }
+
+    /** 另一台手機先改選了：伺服器版號前進、歸屬換案。 */
+    fun advanceAssignmentExternally(draftId: String, dealId: String, shortName: String) {
+        val draft = serverDrafts[draftId] ?: error("沒有這份草稿")
+        serverDrafts[draftId] = draft.toBuilder()
+            .setDealId(dealId)
+            .setAssignmentStatus(DraftAssignmentStatus.DRAFT_ASSIGNMENT_STATUS_CONFIRMED)
+            .setDealShortName(shortName)
+            .setRevision(draft.revision + 1)
+            .build()
+    }
+
+    fun snapshot(dealId: String): DealSnapshot {
+        val deal = serverDeals[dealId] ?: error("沒有這個案子 $dealId")
+        val draftIds = serverDrafts.values.filter { draft ->
+            draft.dealId == dealId && draft.assignmentStatus != DraftAssignmentStatus.DRAFT_ASSIGNMENT_STATUS_UNASSIGNED
+        }.map { it.draftId }
+        val facts = mutableListOf<BrandFact>()
+        facts += dealFacts[dealId].orEmpty()
+        for (id in draftIds) facts += serverDrafts[id]!!.brandFactsList
+        val todos = mutableListOf<TodoCard>()
+        todos += dealTodos[dealId].orEmpty()
+        for (id in draftIds) todos += serverDrafts[id]!!.todosList
+        return DealSnapshot.newBuilder()
+            .setWorkspaceId(deal.workspaceId)
+            .setDeal(deal)
+            .addAllFacts(facts)
+            .addAllTodos(todos)
+            .addAllDraftIds(draftIds)
+            .build()
+    }
+
+    override suspend fun getDraft(draftId: String): Draft =
+        serverDrafts[draftId] ?: throw ApiException("not_found", 404, "找不到草稿")
+
+    override suspend fun listDeals(brandId: String): DealList {
+        if (offline) throw ApiException.network(IOException("offline"))
+        return DealList.newBuilder()
+            .setWorkspaceId("ws_test")
+            .setBrandId(brandId)
+            .addAllDeals(serverDeals.values.filter { it.brandId == brandId })
+            .build()
+    }
+
+    override suspend fun dealSnapshot(dealId: String): DealSnapshot {
+        if (offline) throw ApiException.network(IOException("offline"))
+        return snapshot(dealId)
+    }
+
+    override suspend fun assignDraft(draftId: String, bodyJson: String): DealMutationResult {
+        val body = AssignDraft.newBuilder().also { ProtoJson.parseInto(bodyJson, it) }.build()
+        val clientId = body.mutation.clientMutationId
+        val baseRevision = body.mutation.baseRevision
+        assignCalls += AssignCall(draftId, clientId, baseRevision, bodyJson)
+        receipts[clientId]?.let { cached ->
+            returnGate?.await()
+            return cached
+        }
+        if (offline) throw ApiException.network(IOException("offline"))
+        val draft = serverDrafts[draftId] ?: throw ApiException("not_found", 404, "找不到草稿")
+        if (baseRevision != draft.revision) {
+            val receipt = buildReceipt(
+                clientId = clientId,
+                draftId = draftId,
+                status = ReceiptStatus.RECEIPT_STATUS_CONFLICT,
+                revision = draft.revision,
+                baseRevision = baseRevision,
+                conflictField = "deal_id",
+            )
+            val result = DealMutationResult.newBuilder().apply {
+                setReceipt(receipt)
+                serverDeals[draft.dealId]?.let { setDeal(it) }
+            }.build()
+            receipts[clientId] = result
+            onAssignComputed?.invoke()
+            returnGate?.await()
+            return result
+        }
+        val brandId = draft.brandId.ifBlank { throw ApiException("bad_request", 400, "草稿沒有品牌") }
+        val targetDeal: Deal = when (body.target) {
+            DraftAssignmentTarget.DRAFT_ASSIGNMENT_TARGET_EXISTING_DEAL -> {
+                val found = serverDeals[body.dealId] ?: throw ApiException("not_found", 404, "找不到這個案子")
+                if (found.brandId != brandId) throw ApiException("bad_request", 400, "這個案子不屬於這個品牌")
+                found
+            }
+            DraftAssignmentTarget.DRAFT_ASSIGNMENT_TARGET_NEW_DEAL -> {
+                val name = body.shortName.trim()
+                if (name.isEmpty()) throw ApiException("bad_request", 400, "短名稱不可空白")
+                if (body.brandId != brandId) throw ApiException("bad_request", 400, "新案必須是這個品牌")
+                val id = "deal_new_" + (++newDealCounter)
+                Deal.newBuilder()
+                    .setWorkspaceId(draft.workspaceId)
+                    .setDealId(id)
+                    .setBrandId(brandId)
+                    .setBrandDisplayName(draft.brandDisplayName)
+                    .setShortName(name)
+                    .setRevision(1)
+                    .setCreatedAt(timestampFromEpochMillis(1))
+                    .setUpdatedAt(timestampFromEpochMillis(1))
+                    .build()
+                    .also {
+                        serverDeals[id] = it
+                        dealFacts[id] = mutableListOf()
+                        dealTodos[id] = mutableListOf()
+                    }
+            }
+            else -> throw ApiException("bad_request", 400, "未知的歸案方式")
+        }
+        val nextRevision = draft.revision + 1
+        serverDrafts[draftId] = draft.toBuilder()
+            .setRevision(nextRevision)
+            .setDealId(targetDeal.dealId)
+            .setAssignmentStatus(DraftAssignmentStatus.DRAFT_ASSIGNMENT_STATUS_CONFIRMED)
+            .setDealShortName(targetDeal.shortName)
+            .build()
+        val receipt = buildReceipt(
+            clientId = clientId,
+            draftId = draftId,
+            status = ReceiptStatus.RECEIPT_STATUS_APPLIED,
+            revision = nextRevision,
+            baseRevision = baseRevision,
+        )
+        val result = DealMutationResult.newBuilder()
+            .setReceipt(receipt)
+            .setDeal(targetDeal)
+            .build()
+        receipts[clientId] = result
+        if (clientId !in appliedAssignments) appliedAssignments += clientId
+        onAssignComputed?.invoke()
+        returnGate?.await()
+        return result
+    }
+
+    private fun buildReceipt(
+        clientId: String,
+        draftId: String,
+        status: ReceiptStatus,
+        revision: Long,
+        baseRevision: Long,
+        conflictField: String? = null,
+    ): Receipt = receipt {
+        workspaceId = "ws_test"
+        mutation = mutationRef {
+            workspaceId = "ws_test"
+            clientMutationId = clientId
+            entityId = draftId
+            this.baseRevision = baseRevision
+        }
+        this.status = status
+        this.revision = revision
+        conflictField?.let { field ->
+            conflicts.add(
+                fieldConflict {
+                    this.field = field
+                    this.baseRevision = baseRevision
+                    serverRevision = revision
+                },
+            )
+        }
+    }
+}
+
+fun dealLabelDraft(
+    draftId: String,
+    dealId: String,
+    dealShortName: String,
+    status: DraftAssignmentStatus,
+    suggestedShortName: String = "",
+    conclusion: String = "先從兩家旗艦店導入",
+    todoList: List<TodoCard> = emptyList(),
+    factList: List<BrandFact> = emptyList(),
+    revision: Long = 1,
+    brandId: String = "",
+    brandDisplayName: String = "",
+): Draft = draft {
+    workspaceId = "ws_test"
+    this.draftId = draftId
+    recordingId = "rec_$draftId"
+    this.revision = revision
+    state = com.toptomcruise.missy.v2.DraftState.DRAFT_STATE_READY
+    this.brandId = brandId
+    this.brandDisplayName = brandDisplayName
+    this.dealId = dealId
+    this.dealShortName = dealShortName
+    assignmentStatus = status
+    assignmentSource = if (status == DraftAssignmentStatus.DRAFT_ASSIGNMENT_STATUS_SUGGESTED) {
+        DraftAssignmentSource.DRAFT_ASSIGNMENT_SOURCE_MODEL
+    } else {
+        DraftAssignmentSource.DRAFT_ASSIGNMENT_SOURCE_UNSPECIFIED
+    }
+    this.suggestedDealShortName = suggestedShortName
+    summary = summary {
+        this.conclusion = conclusion
+        points.add(
+            summaryPoint {
+                text = "第一個月看客單決定五店"
+            },
+        )
+    }
+    framework = meddicFramework {
+        name = "MEDDIC"
+    }
+    todoList.forEach { todos.add(it) }
+    factList.forEach { brandFacts.add(it) }
+}
+
+fun dealFact(id: String, brandId: String, text: String, pendingId: String = ""): BrandFact = brandFact {
+    workspaceId = "ws_test"
+    brandFactId = id
+    this.brandId = brandId
+    this.pendingId = pendingId
+    this.text = text
+}
+
+fun dealTodo(id: String, draftId: String, text: String, dueDate: String = "2026-12-21"): TodoCard = todoCard {
+    workspaceId = "ws_test"
+    todoId = id
+    this.draftId = draftId
+    this.text = text
+    state = TodoState.TODO_STATE_SUGGESTED
+    revision = 1
+    due = todoDue {
+        state = TodoDueState.TODO_DUE_STATE_FIXED
+        source = TodoDueSource.TODO_DUE_SOURCE_AGENT
+        this.dueDate = dueDate
+    }
+}

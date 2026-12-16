@@ -305,5 +305,12 @@ class T1AllActionsTest {
         override fun clearNotice() = record("clearNotice")
         override fun setDraftTab(tab: DraftTab) = record("setDraftTab")
         override fun setMailMode(mode: MailMode) = record("setMailMode")
+        override fun confirmDeal(draftId: String) = record("confirmDeal")
+        override fun assignDeal(draftId: String, dealId: String) = record("assignDeal")
+        override fun createDealForDraft(draftId: String, shortName: String) = record("createDealForDraft")
+        override fun snoozeDeal(draftId: String) = record("snoozeDeal")
+        override fun restoreDeal(draftId: String) = record("restoreDeal")
+        override fun openBrand(brandId: String) = record("openBrand")
+        override fun openBrands() = record("openBrands")
     }
 }

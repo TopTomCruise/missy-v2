@@ -304,6 +304,8 @@ class DraftEditor(
     /** 只有還在 4 秒窗內、且尚未送出的那筆能復原；回 false 代表重新整理畫面即可。 */
     fun undo(clientMutationId: String): Boolean = vault.transactionResult {
         val row = vault.mutation(clientMutationId) ?: return@transactionResult false
+        // 歸案復原要走反向 AssignDraft（DealCoordinator），不是把佇列列刪掉就好。
+        if (row.kind == MutationKind.DRAFT_ASSIGN) return@transactionResult false
         if (row.notBefore <= clock.nowMs()) return@transactionResult false
         val rows = vault.mutationsForSyncEntity(vault.syncEntityId(row))
         if (row.kind == MutationKind.SUGGESTION_DECISION) {
@@ -334,6 +336,7 @@ class DraftEditor(
             MutationKind.PENDING_ANSWER -> {
                 if (remaining.isEmpty()) restorePreimage(row) else recomputePending(row.entityId)
             }
+            MutationKind.DRAFT_ASSIGN -> Unit
         }
         true
     }
@@ -399,6 +402,7 @@ class DraftEditor(
                     vault.deleteMutation(mutation.clientMutationId)
                     if (vault.mutationsForSyncEntity(entity).isEmpty()) vault.updatePending(card) else recomputePending(entity)
                 }
+                MutationKind.DRAFT_ASSIGN -> Unit
                 else -> {
                     val letter = applyLetter(letterOf(mutation.preImageJson), mutation).toBuilder().setRevision(revision).build()
                     rebaseRows(entity, ProtoJson.write(letter))
@@ -682,6 +686,8 @@ class DraftEditor(
     private fun confirmedRevisionOf(row: PendingMutation): Long = when (row.kind) {
         MutationKind.TODO_ACTION -> todoOf(row.preImageJson).revision
         MutationKind.PENDING_ANSWER -> requireNotNull(PendingCard.questionOf(row.preImageJson)).revision
+        MutationKind.DRAFT_ASSIGN ->
+            com.toptomcruise.missy.v2.data.deal.AssignmentState.parse(row.preImageJson)?.revision ?: 0L
         else -> letterOf(row.preImageJson).revision
     }
 
@@ -770,6 +776,7 @@ class DraftEditor(
                 suggestion != null && suggestion.baseRevision == source.revision
             ) applySuggestion(source, suggestion) else source
         }
+        MutationKind.DRAFT_ASSIGN -> source
         else -> source
     }
 
@@ -842,6 +849,7 @@ class DraftEditor(
             MutationKind.TODO_ACTION -> vault.saveTodo(todoOf(row.preImageJson), preserveReminderOnRestore = preserveReminder)
             MutationKind.LETTER_EDIT, MutationKind.LETTER_ATTACHMENT, MutationKind.SUGGESTION_DECISION ->
                 vault.saveLetter(letterOf(row.preImageJson))
+            MutationKind.DRAFT_ASSIGN -> Unit
         }
     }
 
@@ -850,6 +858,7 @@ class DraftEditor(
         MutationKind.PENDING_ANSWER -> vault.pendingDraftId(mutation.entityId)
         MutationKind.TODO_ACTION -> vault.todoDraftId(mutation.entityId)
         MutationKind.SUGGESTION_DECISION -> vault.suggestionDraftId(mutation.entityId)
+        MutationKind.DRAFT_ASSIGN -> mutation.entityId
     }
 
     /** 前面那筆刪掉後，後面只是為了等它的立即動作可以馬上送；自己的 4 秒窗（建議決定）留著。 */
@@ -870,6 +879,11 @@ class DraftEditor(
      * 只有停住（被拒）的實體可以把雲端內容換成新的已確認版本，後面照順序重算畫面。
      */
     suspend fun refresh(draftId: String) {
+        // 這份草稿還有樂觀歸案在佇列裡：先不和雲端舊歸屬對撞，等回執或衝突處理完再補。
+        if (vault.mutationsForSyncEntity(draftId).any { it.kind == MutationKind.DRAFT_ASSIGN && it.status == MutationStatus.PENDING }) {
+            markRefreshNeeded(draftId)
+            return
+        }
         // 先記下「這一刻之後的卡要以雲端為準」：GET 途中被殺或斷網，下次仍會重補。
         markRefreshNeeded(draftId)
         val server = api.getDraft(draftId)
@@ -886,6 +900,12 @@ class DraftEditor(
             .filter { draftIdOf(it) == draftId }
             .map { vault.syncEntityId(it) }
             .toSet()
+        val localDraft = runCatching { vault.draft(draftId) }.getOrNull()
+        val pendingAssignment = vault.mutationsForSyncEntity(draftId).any {
+            it.kind == MutationKind.DRAFT_ASSIGN && it.status == MutationStatus.PENDING
+        }
+        // 網路在交易外：GET 在途期間使用者可能剛做了樂觀歸案；交易內要保留本機歸案欄位與版號。
+        val preserveAssignment = localDraft != null && (pendingAssignment || localDraft.revision > server.revision)
         var held = false
         for (letter in server.lettersList) {
             val rows = vault.mutationsForSyncEntity(letter.letterId)
@@ -963,6 +983,15 @@ class DraftEditor(
         }
         // 每一題整張二選一（問題＋狀態＋版號＋答案）：忙碌或本機版號較新用本機卡，否則用雲端卡。
         // 空字也是答案，不因為是空的就回頭找事實或畫面上的舊字。
+        if (preserveAssignment && localDraft != null) {
+            merged.setDealId(localDraft.dealId)
+            merged.setDealShortName(localDraft.dealShortName)
+            merged.setAssignmentStatus(localDraft.assignmentStatus)
+            merged.setAssignmentSource(localDraft.assignmentSource)
+            merged.setSuggestedDealShortName(localDraft.suggestedDealShortName)
+            merged.setRevision(localDraft.revision)
+            held = true
+        }
         return PreparedDraft(
             draft = merged.build(),
             cards = cards,

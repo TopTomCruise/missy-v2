@@ -7,6 +7,7 @@ import com.toptomcruise.missy.v2.data.auth.SessionAccess
 import com.toptomcruise.missy.v2.data.auth.SessionWatch
 import com.toptomcruise.missy.v2.data.db.MissyDatabase
 import com.toptomcruise.missy.v2.data.db.Vault
+import com.toptomcruise.missy.v2.data.deal.DealCoordinator
 import com.toptomcruise.missy.v2.data.draft.DraftEditor
 import com.toptomcruise.missy.v2.data.draft.MutationSender
 import com.toptomcruise.missy.v2.data.net.CloudApi
@@ -23,7 +24,9 @@ import com.toptomcruise.missy.v2.data.upload.SegmentUploader
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
@@ -38,6 +41,8 @@ class AccountData internal constructor(
     val database: MissyDatabase,
     val vault: Vault,
     val draftEditor: DraftEditor,
+    val deals: DealCoordinator,
+    val dealNotices: SharedFlow<String>,
     val mutationSender: MutationSender,
     val processing: ProcessingCoordinator,
     val repository: MissyRepository,
@@ -249,6 +254,15 @@ class Accounts(
             clock = env.clock,
             onDraftReady = { draft -> env.onDraftReady(workspaceId, draft.draftId, draft.recordingId) },
         )
+        val notices = MutableSharedFlow<String>(extraBufferCapacity = 8)
+        val deals = DealCoordinator(
+            vault = vault,
+            api = api,
+            clock = env.clock,
+            zone = env.zone,
+            scheduleFlush = env.scheduleFlush,
+            onNotice = { message -> notices.tryEmit(message) },
+        )
         val editor = DraftEditor(vault, api, env.clock, env.scheduleFlush)
         val sender = MutationSender(
             vault = vault,
@@ -257,6 +271,9 @@ class Accounts(
             onReceipt = { mutation, receipt -> editor.applyReceipt(mutation, receipt) },
             onRejected = { mutation, serverRevision -> editor.onMutationRejected(mutation, serverRevision) },
             onUnknown = { mutation -> editor.onUnknown(mutation) },
+            onDealReceipt = { mutation, result -> deals.applyReceipt(mutation, result) },
+            onDealConflict = { mutation, result -> deals.onConflict(mutation, result) },
+            onDealRejected = { mutation, serverRevision -> deals.onRejected(mutation, serverRevision) },
         )
         val repository = MissyRepository(
             vault = vault,
@@ -272,6 +289,8 @@ class Accounts(
             scope = env.scope,
             zone = env.zone,
             surfaces = env.surfaces,
+            deals = deals,
+            dealNoticesFlow = notices,
         )
         val data = AccountData(
             workspaceId = workspaceId,
@@ -279,6 +298,8 @@ class Accounts(
             database = database,
             vault = vault,
             draftEditor = editor,
+            deals = deals,
+            dealNotices = notices,
             mutationSender = sender,
             processing = processing,
             repository = repository,

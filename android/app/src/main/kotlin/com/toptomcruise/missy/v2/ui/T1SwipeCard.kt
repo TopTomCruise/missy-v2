@@ -39,6 +39,7 @@ import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import com.toptomcruise.missy.v2.designsystem.LocalMissyReducedMotion
 import com.toptomcruise.missy.v2.designsystem.MissyColors
 import com.toptomcruise.missy.v2.designsystem.MissyRadii
 import com.toptomcruise.missy.v2.designsystem.MissySizes
@@ -64,13 +65,18 @@ fun SwipeCard(
     modifier: Modifier = Modifier,
     corner: androidx.compose.ui.unit.Dp = MissyRadii.row,
     initialHalf: Boolean = false,
+    /** 展開的面板（輸入框、改選清單）等互動區打開時關掉卡片滑動，避免右滑誤確認。 */
+    swipeEnabled: Boolean = true,
     content: @Composable () -> Unit,
 ) {
-    val rightEnabled = rightLabel != null && onRight != null
-    val leftEnabled = leftLabel != null && onLeft != null
+    val rightEnabled = swipeEnabled && rightLabel != null && onRight != null
+    val leftEnabled = swipeEnabled && leftLabel != null && onLeft != null
     val density = LocalDensity.current
     val haptics = LocalHapticFeedback.current
     val scope = rememberCoroutineScope()
+    val reduced = LocalMissyReducedMotion.current
+    val settleMillis = if (reduced) 120 else 200
+    val fireMillis = if (reduced) 120 else 260
     val halfPx = with(density) { 128.dp.toPx() }
     var widthPx by remember { mutableIntStateOf(0) }
     var offsetX by remember { mutableFloatStateOf(if (initialHalf && leftEnabled) -halfPx else 0f) }
@@ -80,7 +86,7 @@ fun SwipeCard(
     fun settle(target: Float) {
         animation?.cancel()
         animation = scope.launch {
-            animate(offsetX, target, animationSpec = androidx.compose.animation.core.tween(200)) { value, _ ->
+            animate(offsetX, target, animationSpec = androidx.compose.animation.core.tween(settleMillis)) { value, _ ->
                 offsetX = value
             }
         }
@@ -95,7 +101,7 @@ fun SwipeCard(
         val target = if (direction > 0) widthPx * 1.1f else -widthPx * 1.1f
         animation?.cancel()
         animation = scope.launch {
-            animate(offsetX, target, animationSpec = androidx.compose.animation.core.tween(260)) { value, _ ->
+            animate(offsetX, target, animationSpec = androidx.compose.animation.core.tween(fireMillis)) { value, _ ->
                 offsetX = value
             }
             offsetX = 0f

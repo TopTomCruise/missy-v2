@@ -1,0 +1,220 @@
+package com.toptomcruise.missy.v2.data.deal
+
+import com.toptomcruise.missy.v2.Draft
+import com.toptomcruise.missy.v2.DraftAssignmentStatus
+import com.toptomcruise.missy.v2.TodoState
+import com.toptomcruise.missy.v2.data.db.Vault
+import com.toptomcruise.missy.v2.data.draft.toEpochMs
+import com.toptomcruise.missy.v2.data.state.BrandPageUi
+import com.toptomcruise.missy.v2.data.state.DealChoiceUi
+import com.toptomcruise.missy.v2.data.state.DealSummaryUi
+import com.toptomcruise.missy.v2.data.state.DealTodoUi
+import com.toptomcruise.missy.v2.data.state.DraftDealUi
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+
+/**
+ * 品牌／案子畫面的唯一投影：同一個品牌底下每個案子只看到自己的最新事實與待辦。
+ *
+ * 樂觀歸案的關鍵在這裡：本機草稿被改到哪一案，這一場的待辦與事實就跟著出現在那一案，
+ * 原案不再看得到它們；不是等雲端快照回來才換，也不會在舊案留下殘影。
+ * 所有契約欄位都直接讀 contract/gen/kotlin 的 Draft／DealSnapshot 生成型別。
+ */
+object DealProjection {
+    fun brandPage(vault: Vault, brandId: String, nowMs: Long, zone: ZoneId): BrandPageUi =
+        BrandPageUi(
+            brandId = brandId,
+            brandDisplayName = brandDisplayNameOf(vault, brandId),
+            deals = summaries(vault, brandId),
+        )
+
+    /** 品牌名稱只讀雲端回傳的 Deal／Draft brand_display_name，不在本機推測或快取。 */
+    private fun brandDisplayNameOf(vault: Vault, brandId: String): String {
+        val fromDeal = vault.dealsForBrand(brandId)
+            .asSequence()
+            .map { it.brandDisplayName }
+            .firstOrNull { it.isNotBlank() }
+        if (fromDeal != null) return fromDeal
+        val fromDealSnapshot = vault.dealsForBrand(brandId)
+            .asSequence()
+            .mapNotNull { vault.dealSnapshot(it.dealId)?.deal?.brandDisplayName?.takeIf(String::isNotBlank) }
+            .firstOrNull()
+        if (fromDealSnapshot != null) return fromDealSnapshot
+        return localDrafts(vault)
+            .asSequence()
+            .map { (_, draft) -> draft }
+            .firstOrNull { it.brandId == brandId && it.brandDisplayName.isNotBlank() }
+            ?.brandDisplayName
+            .orEmpty()
+    }
+
+    /** 可被選入的案子：只限同品牌、已拿到雲端 id 且不在本機暫存（pending／local_）的案子。 */
+    private fun selectableSummaries(vault: Vault, brandId: String): List<DealSummaryUi> =
+        summaries(vault, brandId).filter { summary ->
+            summary.dealId.isNotBlank() &&
+                !summary.dealId.startsWith("local_") &&
+                vault.dealRow(summary.dealId)?.pending == 0L
+        }
+
+    fun draftDealUi(vault: Vault, draftId: String, nowMs: Long, zone: ZoneId): DraftDealUi? {
+        val draft = runCatching { vault.draft(draftId) }.getOrNull() ?: return null
+        val hasDealData = draft.dealId.isNotBlank() || draft.dealShortName.isNotBlank() ||
+            draft.suggestedDealShortName.isNotBlank() ||
+            draft.assignmentStatus != DraftAssignmentStatus.DRAFT_ASSIGNMENT_STATUS_UNSPECIFIED
+        if (!hasDealData) return null
+        val brandId = draft.brandId
+        val selectable = selectableSummaries(vault, brandId)
+        val choices = selectable
+            .filter { it.dealId != draft.dealId }
+            .map { summary ->
+                DealChoiceUi(
+                    dealId = summary.dealId,
+                    brandId = brandId,
+                    shortName = summary.shortName,
+                    factCount = summary.facts.size,
+                    todoCount = summary.todos.size,
+                )
+            }
+        val allChoices = selectable.map { summary ->
+            DealChoiceUi(
+                dealId = summary.dealId,
+                brandId = brandId,
+                shortName = summary.shortName,
+                factCount = summary.facts.size,
+                todoCount = summary.todos.size,
+            )
+        }
+        val last = DealLastEvent.parse(vault.setting("deal_last:$draftId"))
+        val previous = last?.takeIf {
+            it.fromDealId.isNotBlank() && it.fromDealId != draft.dealId && it.toDealId == draft.dealId
+        }?.let { event -> summaryOf(vault, brandId, event.fromDealId, event.fromShortName) }
+        val wakeAt = vault.setting("deal_snooze:$draftId")?.toLongOrNull()
+        return DraftDealUi(
+            brandId = brandId,
+            brandDisplayName = draft.brandDisplayName,
+            dealId = draft.dealId,
+            shortName = draft.dealShortName,
+            status = draft.assignmentStatus,
+            suggestedShortName = draft.suggestedDealShortName,
+            choices = choices,
+            allChoices = allChoices,
+            snoozedLabel = wakeAt?.takeIf { it > nowMs }?.let { formatSnooze(it, nowMs, zone) },
+            previousDeal = previous,
+        )
+    }
+
+    fun summaries(vault: Vault, brandId: String): List<DealSummaryUi> {
+        val deals = vault.dealsForBrand(brandId)
+        val result = deals.map { deal -> summaryOf(vault, brandId, deal.dealId, deal.shortName) }.toMutableList()
+        // 草稿已歸到這個品牌、但案子清單快取還沒有它時，補一個暫存卡（例如離線開新案剛回執前）。
+        val listed = deals.map { it.dealId }.toMutableSet()
+        val localDrafts = localDrafts(vault)
+        for ((_, draft) in localDrafts) {
+            if (draft.dealId.isBlank() || draft.dealId in listed) continue
+            if (draft.brandId != brandId) continue
+            val summary = summaryOf(vault, brandId, draft.dealId, draft.dealShortName)
+            if (summary.facts.isNotEmpty() || summary.todos.isNotEmpty()) {
+                result += summary
+                listed += draft.dealId
+            }
+        }
+        return result
+    }
+
+    private fun localDrafts(vault: Vault): List<Pair<String, Draft>> = vault.allDrafts().mapNotNull { row ->
+        runCatching { row.draft_id to vault.draft(row.draft_id) }.getOrNull()
+    }
+
+    private fun summaryOf(vault: Vault, brandId: String, dealId: String, shortName: String): DealSummaryUi {
+        val drafts = localDrafts(vault)
+        val localDraftDeals = drafts.associate { (draftId, draft) -> draftId to draft.dealId }
+        val factsOfDraft: Map<String, String> = buildMap {
+            for ((draftId, draft) in drafts) {
+                for (pending in draft.pendingList) put(pending.pendingId, draftId)
+                for (fact in draft.brandFactsList) {
+                    if (fact.pendingId.isNotBlank()) put(fact.pendingId, draftId)
+                }
+            }
+        }
+        val localTodos = LinkedHashMap<String, DealTodoUi>()
+        for ((draftId, draft) in drafts) {
+            if (draft.dealId != dealId) continue
+            for (todo in vault.todos(draftId)) {
+                if (todo.state == TodoState.TODO_STATE_DONE || todo.state == TodoState.TODO_STATE_DISMISSED) continue
+                localTodos[todo.todoId] = dealTodo(todo)
+            }
+        }
+        val facts = LinkedHashSet<String>()
+        val todos = LinkedHashMap<String, DealTodoUi>()
+        val snapshot = vault.dealSnapshot(dealId)
+        // 快照裡已含這題待查的最新答案時，本機 payload 的舊答案不可再蓋回來或一起顯示。
+        val snapshotPendingIds = HashSet<String>()
+        if (snapshot != null) {
+            for (fact in snapshot.factsList) {
+                if (fact.text.isBlank()) continue
+                val owner = factsOfDraft[fact.pendingId]
+                if (owner != null) {
+                    val assigned = localDraftDeals[owner]
+                    // 這一場已改到別的案子：原案的快照不能再留下它的事實。
+                    if (assigned != null && assigned != dealId) continue
+                }
+                facts += fact.text
+                if (fact.pendingId.isNotBlank()) snapshotPendingIds += fact.pendingId
+            }
+            for (todo in snapshot.todosList) {
+                if (todo.state == TodoState.TODO_STATE_DONE || todo.state == TodoState.TODO_STATE_DISMISSED) continue
+                val assigned = localDraftDeals[todo.draftId]
+                if (assigned != null && assigned != dealId) continue
+                if (todo.todoId in localTodos) continue
+                if (assigned == dealId && vault.todos(todo.draftId).isNotEmpty()) continue
+                todos[todo.todoId] = dealTodo(todo)
+            }
+        }
+        for ((_, draft) in drafts) {
+            if (draft.dealId != dealId) continue
+            for (fact in draft.brandFactsList) {
+                if (fact.text.isBlank()) continue
+                if (fact.pendingId.isNotBlank() && fact.pendingId in snapshotPendingIds) continue
+                facts += fact.text
+            }
+        }
+        for ((id, todo) in localTodos) todos[id] = todo
+        // 已歸到這個案子的草稿，若快照尚未回來，仍看得到它的待辦與事實（離線可讀）。
+        return DealSummaryUi(
+            dealId = dealId,
+            shortName = shortName.ifBlank { snapshot?.deal?.shortName.orEmpty() },
+            facts = facts.toList(),
+            todos = todos.values.toList(),
+        )
+    }
+
+    private fun dealTodo(todo: com.toptomcruise.missy.v2.TodoCard): DealTodoUi {
+        val due = todo.due
+        val date = when {
+            due.dueDate.isNotBlank() -> due.dueDate
+            due.hasDueAt() && due.dueAt.seconds > 0 -> Instant.ofEpochMilli(due.dueAt.toEpochMs())
+                .atZone(ZoneId.of("UTC"))
+                .toLocalDate()
+                .toString()
+            else -> null
+        }
+        return DealTodoUi(
+            todoId = todo.todoId,
+            text = todo.text,
+            dueDate = date,
+            done = todo.state == TodoState.TODO_STATE_DONE,
+        )
+    }
+
+    private fun formatSnooze(wakeAtMs: Long, nowMs: Long, zone: ZoneId): String {
+        val wake = Instant.ofEpochMilli(wakeAtMs).atZone(zone)
+        val today = Instant.ofEpochMilli(nowMs).atZone(zone).toLocalDate()
+        val clock = wake.format(DateTimeFormatter.ofPattern("HH:mm"))
+        return when (wake.toLocalDate()) {
+            today -> "今天 $clock"
+            today.plusDays(1) -> "明天 $clock"
+            else -> "${wake.monthValue}月${wake.dayOfMonth}日 $clock"
+        }
+    }
+}

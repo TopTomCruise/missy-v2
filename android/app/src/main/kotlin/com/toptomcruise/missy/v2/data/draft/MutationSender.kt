@@ -41,6 +41,11 @@ class MutationSender(
     private val onRejected: suspend (PendingMutation, Long) -> Unit = { _, _ -> },
     /** 回應在網路途中遺失：雲端可能已套用，留下待補拉記號；同一 id 重送會拿回同一張回執。 */
     private val onUnknown: suspend (PendingMutation) -> Unit = {},
+    /** 歸案成功：回執帶著這次用到或新開的案子，交給案子協調器一起落地。 */
+    private val onDealReceipt: suspend (PendingMutation, com.toptomcruise.missy.v2.DealMutationResult) -> Unit = { _, _ -> },
+    /** 歸案版號衝突：以雲端為準補拉，並告訴業務；由協調器在同一個交易刪掉這一列。 */
+    private val onDealConflict: suspend (PendingMutation, com.toptomcruise.missy.v2.DealMutationResult) -> Unit = { _, _ -> },
+    private val onDealRejected: suspend (PendingMutation, Long) -> Unit = { _, _ -> },
 ) {
     suspend fun flush(): FlushResult {
         val now = clock.nowMs()
@@ -67,8 +72,13 @@ class MutationSender(
             }
             val base = revisionOf(mutation) ?: continue
             val outbound = mutation.copy(baseRevision = base, bodyJson = Mutations.withRef(mutation, base))
+            var dealResult: com.toptomcruise.missy.v2.DealMutationResult? = null
             val receipt = try {
-                api.sendMutation(outbound)
+                if (mutation.kind == MutationKind.DRAFT_ASSIGN) {
+                    api.assignDraft(mutation.entityId, outbound.bodyJson).also { dealResult = it }.receipt
+                } else {
+                    api.sendMutation(outbound)
+                }
             } catch (error: ApiException) {
                 if (error.isUnauthorized) throw error
                 vault.noteMutationAttempt(mutation.clientMutationId, mutation.attempts + 1, error.code)
@@ -81,6 +91,15 @@ class MutationSender(
                         break
                     }
                     skipped += entity
+                    continue
+                }
+                if (mutation.kind == MutationKind.DRAFT_ASSIGN) {
+                    // 歸案被明確拒絕：由協調器補拉或回滾到 preimage 並清掉這批列，不留在 REJECTED 卡住草稿。
+                    onDealRejected(outbound, base)
+                    if (vault.mutation(mutation.clientMutationId) != null) {
+                        retryWithBackoff = true
+                        skipped += entity
+                    }
                     continue
                 }
                 // 4xx：伺服器明確拒絕內容，但沒有新版本；同一實體後面的修改照順序送。
@@ -96,6 +115,16 @@ class MutationSender(
                 appliedAt = receipt.appliedAtOrNull?.let { it.seconds * 1000 } ?: clock.nowMs(),
             )
             if (receipt.status == ReceiptStatus.RECEIPT_STATUS_CONFLICT) {
+                if (dealResult != null) {
+                    // 歸案衝突：協調器補拉成功或永久失敗都會清掉 pending 列；補拉暫時失敗則維持 PENDING 退避重試。
+                    onDealConflict(outbound, dealResult!!)
+                    if (vault.mutation(mutation.clientMutationId) != null) {
+                        vault.noteMutationAttempt(mutation.clientMutationId, mutation.attempts + 1, MutationRejection.CODE_CONFLICT)
+                        retryWithBackoff = true
+                        skipped += entity
+                    }
+                    continue
+                }
                 // 只有使用者按重試才會用這個新版本重送；在那之前同一實體全部停在原地。
                 vault.rejectMutation(mutation.clientMutationId, MutationRejection.CODE_CONFLICT)
                 onRejected(outbound, receipt.revision)
@@ -125,7 +154,7 @@ class MutationSender(
                 vault.deleteSupersededRejections(mutation.entityId, older, mutation.kind, mutation.field)
             }
             // 再讓已確認內容換上回執的版本與內容（必要的話先補拉），最後決定後面的佇列。
-            onReceipt(outbound, receipt)
+            if (dealResult != null) onDealReceipt(outbound, dealResult!!) else onReceipt(outbound, receipt)
             if (vault.mutation(mutation.clientMutationId) != null) {
                 // 回覆的補拉沒成功：那一列留著，同一個實體後面的先等，worker 退避後同 id 重送再補拉。
                 retryWithBackoff = true
@@ -151,6 +180,8 @@ class MutationSender(
             MutationKind.TODO_ACTION -> TodoCard.newBuilder()
                 .also { ProtoJson.parseInto(oldest.preImageJson, it) }.build().revision
             MutationKind.PENDING_ANSWER -> PendingCard.questionOf(oldest.preImageJson)?.revision ?: return null
+            MutationKind.DRAFT_ASSIGN ->
+                com.toptomcruise.missy.v2.data.deal.AssignmentState.parse(oldest.preImageJson)?.revision ?: return null
             else -> Letter.newBuilder()
                 .also { ProtoJson.parseInto(oldest.preImageJson, it) }.build().revision
         }

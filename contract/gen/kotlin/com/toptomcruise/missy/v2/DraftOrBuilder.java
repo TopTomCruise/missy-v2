@@ -405,7 +405,7 @@ public interface DraftOrBuilder extends
 
   /**
    * <pre>
-   * 品牌的顯示名稱（讀品牌表）；品牌還沒建立（未歸或只有名稱建議）時留空。
+   * 品牌的顯示名稱（讀品牌表）；每份草稿都有品牌列，未命名的新品牌顯示「未命名品牌」。
    * </pre>
    *
    * <code>string brand_display_name = 22 [json_name = "brandDisplayName"];</code>
@@ -414,7 +414,7 @@ public interface DraftOrBuilder extends
   java.lang.String getBrandDisplayName();
   /**
    * <pre>
-   * 品牌的顯示名稱（讀品牌表）；品牌還沒建立（未歸或只有名稱建議）時留空。
+   * 品牌的顯示名稱（讀品牌表）；每份草稿都有品牌列，未命名的新品牌顯示「未命名品牌」。
    * </pre>
    *
    * <code>string brand_display_name = 22 [json_name = "brandDisplayName"];</code>

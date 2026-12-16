@@ -11,17 +11,18 @@ import org.junit.jupiter.api.Test
  * 確定要離線改，在 PR 貼 `offline-approved` 標籤並更新下面這份清單。
  */
 class MutationKindsTest {
-    /** main 上的五種：錄音與已經上線的動作照舊走離線佇列。 */
+    /** 已核准走離線佇列的六種：主幹五種＋票 #57 的 DRAFT_ASSIGN（PR 已貼 offline-approved）。 */
     private val offlineKinds = listOf(
         "LETTER_EDIT",
         "LETTER_ATTACHMENT",
         "PENDING_ANSWER",
         "TODO_ACTION",
         "SUGGESTION_DECISION",
+        "DRAFT_ASSIGN",
     )
 
     @Test
-    fun `離線佇列的動作只有已核准的五種`() {
+    fun `離線佇列的動作只有已核准的六種`() {
         assertEquals(
             offlineKinds,
             MutationKind.entries.map { it.name },

@@ -58,6 +58,7 @@ fun T1CatalogScreen(
                             T1Screen.Draft -> DraftScreen(ui, actions)
                             T1Screen.Due -> DueScreen(ui, actions)
                             T1Screen.Settings -> SettingsScreen(ui, actions)
+                            T1Screen.Brand -> BrandScreen(ui, actions)
                         }
                     }
                 }
@@ -91,12 +92,41 @@ internal fun catalogUi(id: T1StateId): T1Ui {
             id == T1StateId.C9T -> T1Screen.Transcript
             id == T1StateId.D1P || id == T1StateId.FP -> T1Screen.Pager
             id in setOf(T1StateId.N3, T1StateId.N10, T1StateId.N12) -> T1Screen.Due
+            id == T1StateId.S4 -> T1Screen.Brand
             else -> T1Screen.Draft
         },
         home = home,
         recording = recording,
         processing = processing,
-        draft = draft,
+        draft = if (id in setOf(T1StateId.S1, T1StateId.S2, T1StateId.S3)) {
+            when (id) {
+                T1StateId.S1 -> draft?.copy(
+                    title = "門市導入訪談",
+                    brand = null,
+                    brandMonogram = "會",
+                    dateLabel = "12月10日（四）",
+                    deal = dealFixture(id),
+                )
+                T1StateId.S2 -> draft?.copy(
+                    title = "官網改版討論",
+                    brand = null,
+                    brandMonogram = "會",
+                    dateLabel = "12月18日（五）",
+                    durationLabel = T1Format.duration(36 * 60_000L),
+                    deal = dealFixture(id),
+                )
+                T1StateId.S3 -> draft?.copy(
+                    title = "品牌合作討論",
+                    brand = null,
+                    brandMonogram = "會",
+                    dateLabel = "12月15日（二）",
+                    durationLabel = T1Format.duration(22 * 60_000L),
+                    deal = dealFixture(id),
+                )
+                else -> draft
+            }
+        } else draft,
+        brandPage = if (id == T1StateId.S4) brandFixture() else null,
         due = dueFixture(id),
         transcript = transcript,
         consent = ConsentView(3, if (id == T1StateId.A2) 0 else 3, id == T1StateId.A2),
@@ -381,8 +411,94 @@ private fun processingFixture(id: T1StateId): ProcessingView? = when (id) {
     else -> null
 }
 
+private fun dealChoice(
+    dealId: String,
+    brandId: String,
+    shortName: String,
+    facts: Int,
+    todos: Int,
+) = DealChoiceView(dealId, brandId, shortName, facts, todos)
+
+private fun dealSummaryFixtures(): Pair<DealSummaryView, DealSummaryView> {
+    val wudian = DealSummaryView(
+        dealId = "deal_wudian",
+        shortName = "五店擴點",
+        facts = listOf("五店：第一階段展店範圍", "商品主檔：由我方遠端協助匯入"),
+        todos = listOf(
+            DealTodoView("todo_wudian_1", "整理 POS 欄位對照表寄給林經理", "12月14日（一）"),
+            DealTodoView("todo_wudian_2", "安排首週遠端協助匯入", "12月21日（一）"),
+        ),
+    )
+    val web = DealSummaryView(
+        dealId = "deal_web",
+        shortName = "品牌官網改版",
+        facts = listOf("官網改版範圍：首頁＋商品頁", "會員系統：改版後一起接上"),
+        todos = listOf(
+            DealTodoView("todo_web_1", "寄改版報價給林經理", "12月23日（三）"),
+            DealTodoView("todo_web_2", "整理現有商品頁清單", "12月25日（五）"),
+        ),
+    )
+    return wudian to web
+}
+
+private fun dealFixture(id: T1StateId): DraftDealView? {
+    val (wudian, web) = dealSummaryFixtures()
+    val wudianChoice = dealChoice("deal_wudian", "brand_qinghe", "五店擴點", 2, 2)
+    val webChoice = dealChoice("deal_web", "brand_qinghe", "品牌官網改版", 2, 2)
+    val all = listOf(
+        wudianChoice,
+        webChoice,
+        dealChoice("deal_anniv", "brand_qinghe_life", "週年活動", 1, 1),
+        dealChoice("deal_review", "brand_hongyu", "第四季回顧", 1, 1),
+    )
+    return when (id) {
+        T1StateId.S1 -> DraftDealView(
+            brandId = "brand_qinghe",
+            brandDisplayName = "晴禾選品",
+            dealId = "deal_wudian",
+            shortName = "五店擴點",
+            status = DealAssignmentStateUi.SUGGESTED,
+            suggestedShortName = "門市導入",
+            choices = listOf(webChoice),
+            allChoices = all,
+        )
+        T1StateId.S2 -> DraftDealView(
+            brandId = "brand_qinghe",
+            brandDisplayName = "晴禾選品",
+            dealId = "deal_web",
+            shortName = "品牌官網改版",
+            status = DealAssignmentStateUi.CONFIRMED,
+            suggestedShortName = "門市導入",
+            choices = listOf(wudianChoice),
+            allChoices = all,
+            previousDeal = wudian,
+        )
+        T1StateId.S3 -> DraftDealView(
+            brandId = "brand_shanwu",
+            brandDisplayName = "未命名品牌",
+            dealId = "",
+            shortName = "",
+            status = DealAssignmentStateUi.UNASSIGNED,
+            suggestedShortName = "品牌合作",
+            choices = emptyList(),
+            allChoices = all,
+        )
+        else -> null
+    }
+}
+
+private fun brandFixture(): BrandPageView {
+    val (wudian, web) = dealSummaryFixtures()
+    return BrandPageView(
+        brandId = "brand_qinghe",
+        brandDisplayName = "晴禾選品",
+        deals = listOf(wudian, web),
+    )
+}
+
 private fun draftFixture(id: T1StateId): DraftView? {
-    val isDraftState = id.name.startsWith("D") || id.name.startsWith("E") || id == T1StateId.FP
+    val isDraftState = id.name.startsWith("D") || id.name.startsWith("E") || id == T1StateId.FP ||
+        id in setOf(T1StateId.S1, T1StateId.S2, T1StateId.S3)
     if (!isDraftState) return null
     val answeredQ1 = id == T1StateId.D3S || id == T1StateId.D3E || id == T1StateId.D12 || id == T1StateId.D2W
     val answeredBoth = id == T1StateId.D12

@@ -58,7 +58,7 @@ message Draft {
   // 這一場屬於哪個品牌。未指定品牌時是「這場錄音」的穩定鍵（每場各自一個），
   // 品牌歸屬狀態才是「有沒有認出來」的真相：系統猜的／已確認／未歸。
   string brand_id = 21;
-  // 品牌的顯示名稱（讀品牌表）；品牌還沒建立（未歸或只有名稱建議）時留空。
+  // 品牌的顯示名稱（讀品牌表）；每份草稿都有品牌列，未命名的新品牌顯示「未命名品牌」。
   string brand_display_name = 22;
   DraftAssignmentStatus brand_assignment_status = 23;
   DraftAssignmentSource brand_assignment_source = 24;

@@ -1,5 +1,8 @@
 package com.toptomcruise.missy.v2.data.net
 
+import com.toptomcruise.missy.v2.DealList
+import com.toptomcruise.missy.v2.DealMutationResult
+import com.toptomcruise.missy.v2.DealSnapshot
 import com.toptomcruise.missy.v2.Draft
 import com.toptomcruise.missy.v2.Receipt
 import com.toptomcruise.missy.v2.RewriteAsk
@@ -65,6 +68,14 @@ interface CloudApi {
     suspend fun getDraft(draftId: String): Draft
     suspend fun sendMutation(mutation: PendingMutation): Receipt
     suspend fun rewrite(letterId: String, field: String, paragraphIndex: Int, ask: RewriteAsk, askName: String): Suggestion
+
+    suspend fun listDeals(brandId: String): DealList = DealList.getDefaultInstance()
+
+    suspend fun dealSnapshot(dealId: String): DealSnapshot =
+        throw ApiException("not_found", 404, "找不到這個案子")
+
+    suspend fun assignDraft(draftId: String, bodyJson: String): DealMutationResult =
+        throw ApiException("unsupported_action", 400, "這個版本還不能歸案")
 }
 
 class ApiClient(
@@ -168,6 +179,23 @@ class ApiClient(
         Draft.newBuilder().also { ProtoJson.parseInto(response, it) }.build()
     }
 
+    override suspend fun listDeals(brandId: String): DealList = withContext(Dispatchers.IO) {
+        val response = execute(request("/v1/brands/$brandId/deals").get())
+        DealList.newBuilder().also { ProtoJson.parseInto(response, it) }.build()
+    }
+
+    override suspend fun dealSnapshot(dealId: String): DealSnapshot = withContext(Dispatchers.IO) {
+        val response = execute(request("/v1/deals/$dealId").get())
+        DealSnapshot.newBuilder().also { ProtoJson.parseInto(response, it) }.build()
+    }
+
+    override suspend fun assignDraft(draftId: String, bodyJson: String): DealMutationResult = withContext(Dispatchers.IO) {
+        val response = execute(
+            request("/v1/drafts/$draftId/assignments").post(bodyJson.toRequestBody(jsonMedia)),
+        )
+        DealMutationResult.newBuilder().also { ProtoJson.parseInto(response, it) }.build()
+    }
+
     override suspend fun sendMutation(mutation: PendingMutation): Receipt = withContext(Dispatchers.IO) {
         val path = when (mutation.kind) {
             MutationKind.LETTER_EDIT -> "/v1/letters/${mutation.entityId}/edits"
@@ -175,6 +203,7 @@ class ApiClient(
             MutationKind.PENDING_ANSWER -> "/v1/pending/${mutation.entityId}/answers"
             MutationKind.TODO_ACTION -> "/v1/todos/${mutation.entityId}/actions"
             MutationKind.SUGGESTION_DECISION -> "/v1/suggestions/${mutation.entityId}/decisions"
+            MutationKind.DRAFT_ASSIGN -> throw ApiException("unsupported_action", 400, "歸案走指派端點")
         }
         val response = execute(request(path).post(mutation.bodyJson.toRequestBody(jsonMedia)))
         Receipt.newBuilder().also { ProtoJson.parseInto(response, it) }.build()

@@ -15,7 +15,12 @@ import com.toptomcruise.missy.v2.SourceAvailability
 import com.toptomcruise.missy.v2.TodoDueState
 import com.toptomcruise.missy.v2.TodoState
 import com.toptomcruise.missy.v2.TranscriptCoverage
+import com.toptomcruise.missy.v2.DraftAssignmentStatus
+import com.toptomcruise.missy.v2.data.state.BrandPageUi
 import com.toptomcruise.missy.v2.data.state.ConsentUi
+import com.toptomcruise.missy.v2.data.state.DealChoiceUi
+import com.toptomcruise.missy.v2.data.state.DealSummaryUi
+import com.toptomcruise.missy.v2.data.state.DraftDealUi
 import com.toptomcruise.missy.v2.data.state.DraftUi
 import com.toptomcruise.missy.v2.data.state.DueUi
 import com.toptomcruise.missy.v2.data.state.HomeUi
@@ -93,6 +98,9 @@ class T1Presenter(
     /** 系統的通知權限；回到前景時重讀，首頁那張提示卡才會跟著收掉。 */
     private var notificationsAllowed: Boolean = notificationsAllowedNow()
     private val draftId = MutableStateFlow<String?>(null)
+    /** 品牌頁正在看哪一個品牌；換帳號整組清掉。 */
+    private val brandId = MutableStateFlow<String?>(null)
+    private var brandPage: BrandPageUi? = null
     /** 通知點進來的那一件；null 代表不在那一頁。 */
     private val dueTodoId = MutableStateFlow<String?>(null)
     private var dueRequest = 0
@@ -151,6 +159,8 @@ class T1Presenter(
         processing = null
         transcript = null
         recording = null
+        brandPage = null
+        brandId.value = null
         draftId.value = null
         dueTodoId.value = null
         dueRequest = 0
@@ -254,6 +264,14 @@ class T1Presenter(
                 transcript = it
                 rebuild()
             }.launchIn(jobs)
+        source.dealNotices.onEach { message ->
+            if (_boundWorkspace.value == source.workspaceId) notice(message)
+        }.launchIn(jobs)
+        brandId.flatMapLatest { id -> if (id == null) flowOf<BrandPageUi?>(null) else source.brand(id) }
+            .onEach {
+                brandPage = it
+                rebuild()
+            }.launchIn(jobs)
     }
 
     private fun rebuild() {
@@ -270,6 +288,7 @@ class T1Presenter(
             recording = recording?.let { toRecording(it) },
             processing = processingView,
             draft = draftView,
+            brandPage = brandPage?.let(::toBrandPage),
             due = due?.let(::toDue),
             dueEdit = dueEdit,
             transcript = transcript?.let { toTranscript(it, draft) },
@@ -773,7 +792,77 @@ class T1Presenter(
         dueEdit = null
         dueDoneRevision = null
         dueEditDerived = false
-        _ui.value = _ui.value.copy(screen = T1Screen.Home, sheet = null, sendStage = null, pagerIndex = null, due = null, dueEdit = null)
+        brandId.value = null
+        brandPage = null
+        _ui.value = _ui.value.copy(
+            screen = T1Screen.Home,
+            sheet = null,
+            sendStage = null,
+            pagerIndex = null,
+            due = null,
+            dueEdit = null,
+            brandPage = null,
+        )
+    }
+
+    override fun confirmDeal(draftId: String) {
+        val data = repository ?: return
+        val deal = _ui.value.draft?.deal
+        val brand = deal?.brandDisplayName.orEmpty()
+        val short = deal?.shortName.orEmpty()
+        val label = if (brand.isBlank() || short.isBlank()) short else "$brand・$short"
+        val id = data.confirmDraftDeal(draftId) ?: return
+        noticeWithUndo("已歸到〈$label〉", id)
+    }
+
+    override fun assignDeal(draftId: String, dealId: String) {
+        val data = repository ?: return
+        val deal = _ui.value.draft?.deal
+        val short = (deal?.choices.orEmpty() + deal?.allChoices.orEmpty())
+            .firstOrNull { it.dealId == dealId }?.shortName
+            ?: dealId
+        val brand = deal?.brandDisplayName.orEmpty()
+        val label = if (brand.isBlank()) short else "$brand・$short"
+        val id = data.assignDraftToDeal(draftId, dealId)
+        if (id == null) {
+            notice("這個案子現在不能歸入")
+            return
+        }
+        noticeWithUndo("已移到〈$label〉", id)
+    }
+
+    override fun createDealForDraft(draftId: String, shortName: String) {
+        val data = repository ?: return
+        val name = shortName.trim()
+        if (name.isEmpty()) return
+        val brand = _ui.value.draft?.deal?.brandDisplayName.orEmpty()
+        val label = if (brand.isBlank()) name else "$brand・$name"
+        val id = data.createDealForDraft(draftId, name) ?: return
+        noticeWithUndo("已建立並歸到〈$label〉", id)
+    }
+
+    override fun snoozeDeal(draftId: String) {
+        repository?.snoozeDeal(draftId)
+    }
+
+    override fun restoreDeal(draftId: String) {
+        repository?.restoreDeal(draftId)
+    }
+
+    override fun openBrand(brandId: String) {
+        if (brandId.isBlank()) return
+        this.brandId.value = brandId
+        _ui.value = _ui.value.copy(screen = T1Screen.Brand, sheet = null, sendStage = null, pagerIndex = null)
+    }
+
+    override fun openBrands() {
+        val data = repository ?: return
+        val id = data.latestBrandId()
+        if (id == null) {
+            notice("還沒有案子可以看")
+        } else {
+            openBrand(id)
+        }
     }
 
     override fun toggleHomeExpand() {
@@ -1442,8 +1531,61 @@ class T1Presenter(
             pendingSync = ui.pendingSync.mapValues { toSync(it.value) },
             todoSync = ui.todoSync.mapValues { toSync(it.value) },
             letterSync = ui.letterSync.mapValues { toSync(it.value) },
+            deal = ui.deal?.let(::toDraftDeal),
         )
     }
+
+    private fun dueLabelOf(dueDate: String?): String {
+        if (dueDate.isNullOrBlank()) return "期限待確認"
+        val date = runCatching { LocalDate.parse(dueDate) }.getOrNull()
+        return if (date != null) T1Format.date(date) else dueDate
+    }
+
+    private fun toDealSummary(summary: DealSummaryUi): DealSummaryView = DealSummaryView(
+        dealId = summary.dealId,
+        shortName = summary.shortName,
+        facts = summary.facts,
+        todos = summary.todos.map { todo ->
+            DealTodoView(
+                todoId = todo.todoId,
+                text = todo.text,
+                dueLabel = dueLabelOf(todo.dueDate),
+                done = todo.done,
+            )
+        },
+    )
+
+    private fun toDealChoice(choice: DealChoiceUi): DealChoiceView = DealChoiceView(
+        dealId = choice.dealId,
+        brandId = choice.brandId,
+        shortName = choice.shortName,
+        factCount = choice.factCount,
+        todoCount = choice.todoCount,
+    )
+
+    private fun toDraftDeal(deal: DraftDealUi): DraftDealView = DraftDealView(
+        brandId = deal.brandId,
+        brandDisplayName = deal.brandDisplayName,
+        dealId = deal.dealId,
+        shortName = deal.shortName,
+        status = when (deal.status) {
+            DraftAssignmentStatus.DRAFT_ASSIGNMENT_STATUS_SUGGESTED -> DealAssignmentStateUi.SUGGESTED
+            DraftAssignmentStatus.DRAFT_ASSIGNMENT_STATUS_CONFIRMED -> DealAssignmentStateUi.CONFIRMED
+            DraftAssignmentStatus.DRAFT_ASSIGNMENT_STATUS_UNASSIGNED -> DealAssignmentStateUi.UNASSIGNED
+            else -> DealAssignmentStateUi.UNSPECIFIED
+        },
+        suggestedShortName = deal.suggestedShortName,
+        choices = deal.choices.map(::toDealChoice),
+        allChoices = deal.allChoices.map(::toDealChoice),
+        snoozedLabel = deal.snoozedLabel,
+        previousDeal = deal.previousDeal?.let(::toDealSummary),
+    )
+
+    private fun toBrandPage(page: BrandPageUi): BrandPageView = BrandPageView(
+        brandId = page.brandId,
+        brandDisplayName = page.brandDisplayName,
+        deals = page.deals.map(::toDealSummary),
+    )
 
     private fun toSync(ui: MutationSyncUi): MutationSyncView {
         val retrying = ui.clientMutationId != null && ui.clientMutationId in retries

@@ -17,13 +17,14 @@ import com.toptomcruise.missy.v2.TodoAction
 import com.toptomcruise.missy.v2.TodoActionKind
 import com.toptomcruise.missy.v2.data.net.ProtoJson
 
-/** 五種會改伺服器狀態的動作；kind 決定要打哪一條路由（cloud/src/app.ts）。 */
+/** 會改伺服器狀態的動作；kind 決定要打哪一條路由（cloud/src/app.ts）。 */
 enum class MutationKind {
     LETTER_EDIT,
     LETTER_ATTACHMENT,
     PENDING_ANSWER,
     TODO_ACTION,
     SUGGESTION_DECISION,
+    DRAFT_ASSIGN,
 }
 
 enum class MutationStatus { PENDING, SENT, REJECTED }
@@ -175,6 +176,12 @@ object Mutations {
             }
             MutationKind.SUGGESTION_DECISION -> {
                 val body = SuggestionDecision.newBuilder().also { ProtoJson.parseInto(row.bodyJson, it) }.build()
+                ProtoJson.write(body.toBuilder().setMutation(body.mutation.filled()).build())
+            }
+            MutationKind.DRAFT_ASSIGN -> {
+                val body = com.toptomcruise.missy.v2.AssignDraft.newBuilder()
+                    .also { ProtoJson.parseInto(row.bodyJson, it) }
+                    .build()
                 ProtoJson.write(body.toBuilder().setMutation(body.mutation.filled()).build())
             }
         }

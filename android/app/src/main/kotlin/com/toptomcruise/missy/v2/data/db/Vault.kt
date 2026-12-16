@@ -6,8 +6,13 @@ import app.cash.sqldelight.coroutines.mapToOneOrNull
 import com.google.protobuf.Message
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
 import com.toptomcruise.missy.v2.BrandFact
+import com.toptomcruise.missy.v2.Deal
+import com.toptomcruise.missy.v2.DealSnapshot
 import com.toptomcruise.missy.v2.Draft
+import com.toptomcruise.missy.v2.DraftAssignmentSource
+import com.toptomcruise.missy.v2.DraftAssignmentStatus
 import com.toptomcruise.missy.v2.Letter
 import com.toptomcruise.missy.v2.PendingQuestion
 import com.toptomcruise.missy.v2.PendingStatus
@@ -23,11 +28,14 @@ import com.toptomcruise.missy.v2.data.draft.MutationRejection
 import com.toptomcruise.missy.v2.data.draft.PendingCard
 import com.toptomcruise.missy.v2.data.draft.MutationStatus
 import com.toptomcruise.missy.v2.data.draft.PendingMutation
+import com.toptomcruise.missy.v2.data.draft.timestampFromEpochMillis
 import com.toptomcruise.missy.v2.data.draft.toEpochMs
 import com.toptomcruise.missy.v2.data.net.ProtoJson
 import com.toptomcruise.missy.v2.data.time.Clock
 import java.time.ZoneId
 import com.toptomcruise.missy.v2.data.db.Brand_fact as BrandFactRow
+import com.toptomcruise.missy.v2.data.db.Deal as DealRow
+import com.toptomcruise.missy.v2.data.db.Deal_snapshot as DealSnapshotRow
 import com.toptomcruise.missy.v2.data.db.Draft as DraftRow
 import com.toptomcruise.missy.v2.data.db.Letter as LetterRow
 import com.toptomcruise.missy.v2.data.db.Mutation as MutationRow
@@ -431,6 +439,112 @@ class Vault(
         q.updateDraftReadAt(read_at = readAtIso, draft_id = draftId)
     }
 
+    /** 歸案回執或衝突補拉之後，把草稿版號與 payload 一起換成同一版（不能只改欄位讓兩份打架）。 */
+    fun updateDraftRevision(draftId: String, revision: Long) {
+        val row = q.selectDraft(draftId).executeAsOneOrNull() ?: return
+        val draft = runCatching { parseDraft(row.payload_json) }.getOrNull()
+        val payload = if (draft != null) ProtoJson.write(draft.toBuilder().setRevision(revision).build()) else row.payload_json
+        q.updateDraftRevision(revision = revision, payload_json = payload, draft_id = draftId)
+    }
+
+    /** 樂觀歸案或回執：把契約 Draft 的歸案欄位與版號一起寫進同一份 payload。 */
+    fun updateDraftDeal(
+        draftId: String,
+        dealId: String,
+        dealShortName: String,
+        assignmentStatus: DraftAssignmentStatus,
+        assignmentSource: DraftAssignmentSource,
+        revision: Long,
+        suggestedShortName: String? = null,
+        brandId: String? = null,
+        brandDisplayName: String? = null,
+    ) {
+        val row = q.selectDraft(draftId).executeAsOneOrNull() ?: return
+        val draft = runCatching { parseDraft(row.payload_json) }.getOrNull() ?: return
+        val updated = draft.toBuilder()
+            .setDealId(dealId)
+            .setDealShortName(dealShortName)
+            .setAssignmentStatus(assignmentStatus)
+            .setAssignmentSource(assignmentSource)
+            .apply {
+                if (suggestedShortName != null) setSuggestedDealShortName(suggestedShortName)
+                if (brandId != null) setBrandId(brandId)
+                if (brandDisplayName != null) setBrandDisplayName(brandDisplayName)
+            }
+            .setRevision(revision)
+            .build()
+        q.updateDraftRevision(revision = revision, payload_json = ProtoJson.write(updated), draft_id = draftId)
+    }
+
+    // ---------------------------------------------------------------- 案子與歸案
+
+    fun dealRow(dealId: String): DealRow? = q.selectDeal(dealId).executeAsOneOrNull()
+
+    fun deal(dealId: String): Deal? = q.selectDeal(dealId).executeAsOneOrNull()?.toDeal()
+
+    fun dealsForBrand(brandId: String): List<Deal> =
+        q.selectDealsForBrand(brandId).executeAsList().map { it.toDeal() }
+
+    fun allDeals(): List<Deal> = q.selectAllDeals().executeAsList().map { it.toDeal() }
+
+    fun pendingDealIds(): Set<String> =
+        q.selectAllDeals().executeAsList().filter { it.pending == 1L }.map { it.deal_id }.toSet()
+
+    fun dealRowsFlow(): Flow<List<DealRow>> = q.selectAllDeals().asFlow().mapToList(Dispatchers.IO)
+
+    fun saveDeal(deal: Deal, pending: Boolean = false, sortOrder: Long? = null) {
+        val existing = q.selectDeal(deal.dealId).executeAsOneOrNull()
+        val order = sortOrder ?: existing?.sort_order ?: ((q.selectAllDeals().executeAsList().maxOfOrNull { it.sort_order } ?: 0L) + 1L)
+        q.insertDeal(
+            deal_id = deal.dealId,
+            workspace_id = deal.workspaceId,
+            brand_id = deal.brandId,
+            brand_display_name = deal.brandDisplayName,
+            short_name = deal.shortName,
+            revision = deal.revision,
+            created_at = if (deal.hasCreatedAt()) deal.createdAt.toEpochMs() else 0L,
+            updated_at = if (deal.hasUpdatedAt()) deal.updatedAt.toEpochMs() else 0L,
+            sort_order = order,
+            pending = if (pending) 1L else 0L,
+        )
+    }
+
+    private fun DealRow.toDeal(): Deal = Deal.newBuilder()
+        .setWorkspaceId(workspace_id)
+        .setDealId(deal_id)
+        .setBrandId(brand_id)
+        .setBrandDisplayName(brand_display_name)
+        .setShortName(short_name)
+        .setRevision(revision)
+        .setCreatedAt(timestampFromEpochMillis(created_at))
+        .setUpdatedAt(timestampFromEpochMillis(updated_at))
+        .build()
+
+    fun deleteDeal(dealId: String) {
+        q.deleteDeal(dealId)
+    }
+
+    fun dealSnapshotRow(dealId: String): DealSnapshotRow? = q.selectDealSnapshot(dealId).executeAsOneOrNull()
+
+    fun dealSnapshot(dealId: String): DealSnapshot? = dealSnapshotRow(dealId)?.let { row ->
+        runCatching { DealSnapshot.newBuilder().also { ProtoJson.parseInto(row.payload_json, it) }.build() }.getOrNull()
+    }
+
+    fun dealSnapshotsFlow(): Flow<List<DealSnapshotRow>> =
+        q.selectAllDealSnapshots().asFlow().mapToList(Dispatchers.IO)
+
+    fun saveDealSnapshot(snapshot: DealSnapshot, fetchedAt: Long = clock.nowMs()) {
+        q.insertDealSnapshot(
+            deal_id = snapshot.deal.dealId,
+            workspace_id = snapshot.workspaceId,
+            payload_json = ProtoJson.write(snapshot),
+            fetched_at = fetchedAt,
+        )
+    }
+
+    fun settingsFlow(): Flow<Map<String, String>> =
+        q.selectAllSettings().asFlow().mapToList(Dispatchers.IO).map { rows -> rows.associate { it.key to it.value_ } }
+
     fun letters(draftId: String): List<Letter> =
         q.selectLettersForDraft(draftId).executeAsList().map { parseLetter(it.payload_json) }
 
@@ -610,6 +724,7 @@ class Vault(
             MutationKind.PENDING_ANSWER -> pendingDraftId(mutation.entityId)
             MutationKind.TODO_ACTION -> todoDraftId(mutation.entityId)
             MutationKind.SUGGESTION_DECISION -> suggestionDraftId(mutation.entityId)
+            MutationKind.DRAFT_ASSIGN -> mutation.entityId
         }
         if (draftId != null) markDraftNeedsRefresh(draftId)
     }

@@ -1,0 +1,931 @@
+package com.toptomcruise.missy.v2.ui
+
+import android.app.Application
+import androidx.compose.ui.semantics.SemanticsNode
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeLeft
+import androidx.compose.ui.test.swipeRight
+import androidx.test.core.app.ApplicationProvider
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.toptomcruise.missy.v2.Deal
+import com.toptomcruise.missy.v2.Draft
+import com.toptomcruise.missy.v2.DraftAssignmentStatus
+import com.toptomcruise.missy.v2.data.FakeCloudApi
+import com.toptomcruise.missy.v2.data.FixedClock
+import com.toptomcruise.missy.v2.data.account.TestDatabaseDirs
+import com.toptomcruise.missy.v2.data.auth.AuthRepository
+import com.toptomcruise.missy.v2.data.auth.SessionAccess
+import com.toptomcruise.missy.v2.data.auth.SessionPair
+import com.toptomcruise.missy.v2.data.db.Vault
+import com.toptomcruise.missy.v2.data.deal.DealCoordinator
+import com.toptomcruise.missy.v2.data.draft.ClientIds
+import com.toptomcruise.missy.v2.data.draft.DraftEditor
+import com.toptomcruise.missy.v2.data.draft.MutationKind
+import com.toptomcruise.missy.v2.data.draft.MutationSender
+import com.toptomcruise.missy.v2.data.draft.MutationStatus
+import com.toptomcruise.missy.v2.data.draft.timestampFromEpochMillis
+import com.toptomcruise.missy.v2.data.net.CloudApi
+import com.toptomcruise.missy.v2.data.platform.NetworkMonitor
+import com.toptomcruise.missy.v2.data.recording.RecorderState
+import com.toptomcruise.missy.v2.data.recording.RecordingRecovery
+import com.toptomcruise.missy.v2.data.recording.RecordingRuntime
+import com.toptomcruise.missy.v2.data.state.MissyRepository
+import com.toptomcruise.missy.v2.data.testDatabase
+import com.toptomcruise.missy.v2.data.upload.ProcessingCoordinator
+import com.toptomcruise.missy.v2.data.upload.SegmentUploader
+import com.toptomcruise.missy.v2.designsystem.MissyTheme
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import java.time.Instant
+import java.time.ZoneId
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+
+/**
+ * 票 #57：手機的「這場歸哪個案子」與同品牌兩案，從使用者看得到的畫面走真的資料層與佇列，
+ * 雲端只接 [DealFakeCloud] 替身。覆蓋任務書六條行為與四個特別狀況。
+ */
+@RunWith(AndroidJUnit4::class)
+@Config(sdk = [35], qualifiers = "w412dp-h915dp-xhdpi", application = Application::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@OptIn(ExperimentalTestApi::class)
+class T15DealJourneyTest {
+    @get:Rule
+    val compose = createAndroidComposeRule<T1TestHostActivity>()
+
+    private val context: Application = ApplicationProvider.getApplicationContext()
+    private val taipei = ZoneId.of("Asia/Taipei")
+    private val clock = FixedClock(Instant.parse("2026-12-14T00:00:00Z").toEpochMilli()) // 12月14日 08:00
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private val network = FakeNetwork()
+    private val cleanup = mutableListOf<() -> Unit>()
+    private var idCounter = 0
+
+    private lateinit var vault: Vault
+    private lateinit var api: DealFakeCloud
+    private lateinit var notices: MutableSharedFlow<String>
+    private lateinit var deals: DealCoordinator
+    private lateinit var editor: DraftEditor
+    private lateinit var sender: MutationSender
+    private lateinit var auth: AuthRepository
+    private lateinit var repository: MissyRepository
+    private lateinit var presenter: T1Presenter
+
+    private val brandId = "brand_qinghe"
+    private val dealA = "deal_wudian"
+    private val dealB = "deal_web"
+    private val dealC = "deal_review"
+
+    @Before
+    fun setUp() {
+        RecordingRuntime.reset()
+        RecorderState.capturing = false
+        vault = Vault(testDatabase(), clock, { taipei })
+        api = DealFakeCloud()
+        notices = MutableSharedFlow(extraBufferCapacity = 8)
+        deals = DealCoordinator(
+            vault = vault,
+            api = api,
+            clock = clock,
+            zone = { taipei },
+            scheduleFlush = { },
+            ids = ClientIds { "cm_deal_${++idCounter}" },
+            onNotice = { notices.tryEmit(it) },
+        )
+        editor = DraftEditor(vault, api, clock, schedule = {})
+        sender = MutationSender(
+            vault = vault,
+            api = api,
+            clock = clock,
+            onReceipt = { mutation, receipt -> editor.applyReceipt(mutation, receipt) },
+            onRejected = { mutation, revision -> editor.onMutationRejected(mutation, revision) },
+            onDealReceipt = { mutation, result -> deals.applyReceipt(mutation, result) },
+            onDealConflict = { mutation, result -> deals.onConflict(mutation, result) },
+            onDealRejected = { mutation, serverRevision -> deals.onRejected(mutation, serverRevision) },
+        )
+        auth = AuthRepository(
+            api = FakeCloudApi(),
+            session = FakeSession("ws_test"),
+            googleToken = { _, _ -> "id-token" },
+            clientId = "client-id",
+        )
+        repository = buildRepository(vault, api, deals, notices, "ws_test")
+        presenter = T1Presenter(repository, auth, context, scope)
+    }
+
+    @After
+    fun tearDown() {
+        scope.cancel()
+        cleanup.forEach { it() }
+        cleanup.clear()
+        RecordingRuntime.reset()
+        RecorderState.capturing = false
+    }
+
+    // ---------------------------------------------------------------- 1. 會後歸案卡
+
+    @Test
+    fun 會後歸案卡顯示系統猜測_確認後變成已歸到且只送一次() {
+        seedTwoDeals()
+        seedDraft(SUGGESTED_A)
+        show()
+        openDraft("draft_a")
+
+        waitForTag("deal-card")
+        waitForText("這場是")
+        waitForText("五店擴點")
+
+        clickTag("deal-confirm")
+        waitForText("已歸到")
+        awaitPresenter { presenter.ui.value.draft?.deal?.status == DealAssignmentStateUi.CONFIRMED }
+        assertEquals(
+            DraftAssignmentStatus.DRAFT_ASSIGNMENT_STATUS_CONFIRMED.name,
+            vault.draft("draft_a").assignmentStatus.name,
+        )
+
+        flushDeals()
+        awaitPresenter { vault.mutations().isEmpty() }
+        assertEquals("確認只送一次", 1, api.assignCalls.size)
+        assertEquals(listOf("cm_deal_1"), api.appliedAssignments)
+        assertEquals("回執版號換上草稿", 2L, vault.draftRow("draft_a")!!.revision)
+        assertEquals(dealA, api.serverDrafts["draft_a"]!!.dealId)
+    }
+
+    @Test
+    fun 歸案卡右滑確認與左滑稍後和按鈕同效() {
+        seedTwoDeals()
+        seedDraft(SUGGESTED_A)
+        show()
+        openDraft("draft_a")
+        waitForTag("deal-card")
+
+        compose.onNodeWithTag("deal-card").performTouchInput { swipeLeft() }
+        waitForTag("deal-snoozed")
+        waitForText("今天 17:00 再問你一次")
+        assertEquals(
+            DraftAssignmentStatus.DRAFT_ASSIGNMENT_STATUS_SUGGESTED.name,
+            vault.draft("draft_a").assignmentStatus.name,
+        )
+        assertNotNull(vault.setting("deal_snooze:draft_a"))
+
+        clickTag("deal-restore-later")
+        waitForTag("deal-card")
+        assertNull(vault.setting("deal_snooze:draft_a"))
+
+        compose.onNodeWithTag("deal-card").performTouchInput { swipeRight() }
+        waitForText("已歸到")
+        awaitPresenter { presenter.ui.value.draft?.deal?.status == DealAssignmentStateUi.CONFIRMED }
+        assertEquals(
+            DraftAssignmentStatus.DRAFT_ASSIGNMENT_STATUS_CONFIRMED.name,
+            vault.draft("draft_a").assignmentStatus.name,
+        )
+    }
+
+    @Test
+    fun 稍後按鈕和左滑一樣留下稍後狀態並可復原() {
+        seedTwoDeals()
+        seedDraft(SUGGESTED_A)
+        show()
+        openDraft("draft_a")
+        waitForTag("deal-later")
+
+        clickTag("deal-later")
+        waitForTag("deal-snoozed")
+        assertEquals(
+            DraftAssignmentStatus.DRAFT_ASSIGNMENT_STATUS_SUGGESTED.name,
+            vault.draft("draft_a").assignmentStatus.name,
+        )
+        clickTag("deal-restore-later")
+        waitForTag("deal-card")
+    }
+
+    // ---------------------------------------------------------------- 2. 改選與無殘影
+
+    @Test
+    fun 改選把草稿待辦一起移到新案_原案看不到這場的內容且有四秒復原() {
+        seedTwoDeals()
+        seedDraft(SUGGESTED_A, movedTodo = "整理 POS 欄位對照表寄給林經理", movedFact = "預算由總部核准")
+        show()
+        openDraft("draft_a")
+        waitForTag("deal-change")
+
+        clickTag("deal-change")
+        waitForTag("deal-option:$dealB")
+        waitForText("品牌官網改版")
+        clickTag("deal-option:$dealB")
+        waitForText("已歸到")
+        awaitPresenter { presenter.ui.value.draft?.deal?.dealId == dealB }
+        waitForText("已移到〈晴禾選品・品牌官網改版〉")
+        assertTrue("快訊要帶復原入口", compose.onAllNodes(hasText("復原")).fetchSemanticsNodes().isNotEmpty())
+
+        // 還沒送出雲端：樂觀投影就要立刻把草稿、待辦、事實移到新案，原案沒有殘影。
+        clickTag("deal-open-brand")
+        waitForTag("deal-card:$dealA")
+        waitForTag("deal-card:$dealB")
+        val oldTexts = normalizedTexts("deal-card:$dealA")
+        val newTexts = normalizedTexts("deal-card:$dealB")
+        assertFalse("原案不該還看得到這場的待辦：$oldTexts", oldTexts.contains("整理 POS 欄位對照表寄給林經理"))
+        assertFalse("原案不該還看得到這場的事實：$oldTexts", oldTexts.contains("預算由總部核准"))
+        assertTrue("新案要看得到移過去的待辦：$newTexts", newTexts.contains("整理 POS 欄位對照表寄給林經理"))
+        assertTrue("新案要看得到移過去的事實：$newTexts", newTexts.contains("預算由總部核准"))
+
+        flushDeals()
+        awaitPresenter { vault.mutations().isEmpty() }
+        assertEquals(1, api.appliedAssignments.size)
+        val snapshotOld = api.snapshot(dealA)
+        val snapshotNew = api.snapshot(dealB)
+        assertFalse(snapshotOld.todosList.any { it.text == "整理 POS 欄位對照表寄給林經理" })
+        assertTrue(snapshotNew.todosList.any { it.text == "整理 POS 欄位對照表寄給林經理" })
+        assertTrue(snapshotNew.draftIdsList.contains("draft_a"))
+        assertFalse(snapshotOld.draftIdsList.contains("draft_a"))
+        waitForText("整理 POS 欄位對照表寄給林經理")
+        assertFalse(normalizedTexts("deal-card:$dealA").contains("整理 POS 欄位對照表寄給林經理"))
+    }
+
+    // ---------------------------------------------------------------- 3. 開新案
+
+    @Test
+    fun 開新案點Missy建議短名稱chip建立並歸入() {
+        seedTwoDeals()
+        seedDraft(SUGGESTED_A, suggested = "門市導入", movedTodo = "安排首週遠端協助匯入")
+        show()
+        openDraft("draft_a")
+        waitForTag("deal-new")
+
+        clickTag("deal-new")
+        waitForTag("deal-new-panel")
+        waitForText("Missy 建議")
+        clickTag("deal-suggest")
+        waitForTag("deal-new-input")
+        assertTrue("chip 要帶進輸入框", editableText() == "門市導入")
+        clickTag("deal-create")
+
+        waitForText("已歸到")
+        waitForText("門市導入")
+        awaitPresenter { presenter.ui.value.draft?.deal?.shortName == "門市導入" }
+        flushDeals()
+        awaitPresenter { vault.mutations().isEmpty() }
+        val created = api.serverDeals.values.single { it.shortName == "門市導入" }
+        assertEquals(created.dealId, vault.draft("draft_a").dealId)
+        assertTrue(api.snapshot(created.dealId).todosList.any { it.text == "安排首週遠端協助匯入" })
+    }
+
+    @Test
+    fun 未歸案第一次見品牌自行輸入短名稱與快捷效力相同() {
+        seedDeal(dealA, "五店擴點", brandId = brandId, facts = listOf("五店：第一階段展店範圍"), todos = listOf("整理 POS 欄位對照表"))
+        seedDraft(
+            draftLabel(
+                "draft_s", "", "", DraftAssignmentStatus.DRAFT_ASSIGNMENT_STATUS_UNASSIGNED,
+                suggested = "品牌合作", todos = listOf("安排首週遠端協助匯入"),
+                brandId = "brand_shanwu", brandDisplayName = "未命名品牌",
+            ),
+            brandId = "brand_shanwu",
+        )
+        show()
+        openDraft("draft_s")
+        waitForTag("deal-unassigned")
+        waitForText("這場是哪個案子？")
+        compose.onAllNodes(hasExactText("這場是")).assertCountEquals(0)
+
+        clickTag("deal-new")
+        waitForTag("deal-new-panel")
+        waitForText("品牌合作")
+        compose.onNode(hasSetText()).performTextReplacement("通路聯名")
+        clickTag("deal-create")
+        waitForText("已歸到")
+        awaitPresenter { presenter.ui.value.draft?.deal?.shortName == "通路聯名" }
+        flushDeals()
+        awaitPresenter { vault.mutations().isEmpty() }
+        val created = api.serverDeals.values.single { it.shortName == "通路聯名" }
+        assertEquals("brand_shanwu", created.brandId)
+        assertEquals(created.dealId, vault.draft("draft_s").dealId)
+    }
+
+    // ---------------------------------------------------------------- 4. 未歸案
+
+    @Test
+    fun 未歸案不顯示猜測_可從選品牌案子面板指定既有案() {
+        seedTwoDeals()
+        seedDraft(UNASSIGNED_BRAND)
+        show()
+        openDraft("draft_u")
+        waitForTag("deal-unassigned")
+        waitForText("這場是哪個案子？")
+        compose.onAllNodes(hasExactText("這場是")).assertCountEquals(0)
+        assertFalse(normalizedTexts("deal-unassigned").contains("五店擴點"))
+
+        clickTag("deal-pick")
+        waitForTag("deal-pick-row:$dealA")
+        waitForText("選品牌或案子")
+        waitForText("五店擴點")
+        clickTag("deal-pick-row:$dealA")
+        waitForText("已歸到")
+        awaitPresenter { presenter.ui.value.draft?.deal?.dealId == dealA }
+        flushDeals()
+        awaitPresenter { vault.mutations().isEmpty() }
+        assertEquals(dealA, api.serverDrafts["draft_u"]!!.dealId)
+        assertEquals(
+            DraftAssignmentStatus.DRAFT_ASSIGNMENT_STATUS_CONFIRMED.name,
+            vault.draft("draft_u").assignmentStatus.name,
+        )
+    }
+
+    // ---------------------------------------------------------------- 5. 品牌頁兩案
+
+    @Test
+    fun 品牌頁用短名稱分兩案_各自事實待辦互不混且可原地展開收合() {
+        seedTwoDeals()
+        show()
+        presenter.openBrand(brandId)
+        awaitPresenter { presenter.ui.value.brandPage?.deals?.size == 2 }
+        waitForTag("brand-count")
+        waitForText("2 個案子")
+        waitForText("五店擴點")
+        waitForText("品牌官網改版")
+
+        val textsA = normalizedTexts("deal-card:$dealA")
+        val textsB = normalizedTexts("deal-card:$dealB")
+        assertTrue(textsA.contains("五店：第一階段展店範圍"))
+        assertTrue(textsA.contains("整理 POS 欄位對照表"))
+        assertFalse(textsA.contains("官網改版範圍"))
+        assertTrue(textsB.contains("官網改版範圍：首頁＋商品頁"))
+        assertTrue(textsB.contains("寄改版報價給林經理"))
+        assertFalse(textsB.contains("五店：第一階段展店範圍"))
+        waitForTag("deal-card-body:$dealB")
+        waitForText("會員系統：改版後一起接上")
+
+        clickTag("deal-card-head:$dealB")
+        compose.waitUntil(5_000) {
+            compose.onAllNodes(tagMatcher("deal-card-body:$dealB")).fetchSemanticsNodes().isEmpty()
+        }
+        compose.onAllNodes(hasText("會員系統：改版後一起接上")).assertCountEquals(0)
+
+        clickTag("deal-card-head:$dealB")
+        waitForTag("deal-card-body:$dealB")
+        waitForText("會員系統：改版後一起接上")
+    }
+
+    @Test
+    fun 雲端品牌id與錄音id無關時品牌頁與歸案仍用雲端id與名稱() {
+        val cloudBrandId = "brand_cloud_9f3a"
+        val cloudBrandName = "雲端辨識品牌"
+        val cloudDealA = "deal_cloud_a"
+        val cloudDealB = "deal_cloud_b"
+        seedDeal(cloudDealA, "雲端案一", brandId = cloudBrandId, brandDisplayName = cloudBrandName, facts = listOf("雲端案一事實"), todos = listOf("雲端案一待辦"))
+        seedDeal(cloudDealB, "雲端案二", brandId = cloudBrandId, brandDisplayName = cloudBrandName, facts = listOf("雲端案二事實"))
+        val draft = dealLabelDraft(
+            "draft_cloud",
+            "",
+            "",
+            DraftAssignmentStatus.DRAFT_ASSIGNMENT_STATUS_UNASSIGNED,
+            suggestedShortName = "雲端新案",
+            conclusion = "第一次合作",
+        ).toBuilder()
+            .setRecordingId("rec_unrelated_abc123")
+            .setBrandId(cloudBrandId)
+            .setBrandDisplayName(cloudBrandName)
+            .build()
+        vault.saveDraft(draft)
+        api.seedDraft(draft)
+        show()
+        openDraft("draft_cloud")
+        waitForTag("deal-unassigned")
+        awaitPresenter { presenter.ui.value.draft?.deal?.brandId == cloudBrandId }
+        assertEquals(cloudBrandName, presenter.ui.value.draft?.deal?.brandDisplayName)
+
+        clickTag("deal-new")
+        waitForTag("deal-new-panel")
+        compose.onNode(hasSetText()).performTextReplacement("雲端新案")
+        clickTag("deal-create")
+        waitForText("已歸到")
+        awaitPresenter { presenter.ui.value.draft?.deal?.shortName == "雲端新案" }
+        waitForText("$cloudBrandName・雲端新案")
+        flushDeals()
+        awaitPresenter { vault.mutations().isEmpty() }
+        val created = api.serverDeals.values.single { it.shortName == "雲端新案" }
+        assertEquals(cloudBrandId, created.brandId)
+        assertEquals(cloudBrandName, created.brandDisplayName)
+
+        clickTag("deal-open-brand")
+        awaitPresenter { presenter.ui.value.brandPage?.brandId == cloudBrandId }
+        assertEquals(cloudBrandName, presenter.ui.value.brandPage?.brandDisplayName)
+        waitForTag("brand-title")
+        waitForText(cloudBrandName)
+        waitForText("3 個案子")
+        waitForTag("deal-card:$cloudDealA")
+        waitForTag("deal-card:$cloudDealB")
+    }
+
+    // ---------------------------------------------------------------- 6. 離線佇列
+
+    @Test
+    fun 離線時歸案排隊上線再送只生效一次() {
+        seedTwoDeals()
+        seedDraft(SUGGESTED_A)
+        show()
+        openDraft("draft_a")
+        waitForTag("deal-confirm")
+        api.offline = true
+
+        clickTag("deal-confirm")
+        waitForText("已歸到")
+        assertEquals(
+            DraftAssignmentStatus.DRAFT_ASSIGNMENT_STATUS_CONFIRMED.name,
+            vault.draft("draft_a").assignmentStatus.name,
+        )
+        val queued = vault.mutationsForSyncEntity("draft_a").filter { it.kind == MutationKind.DRAFT_ASSIGN }
+        assertEquals(1, queued.size)
+        assertEquals(MutationStatus.PENDING, queued.single().status)
+
+        flushDeals()
+        awaitPresenter { vault.mutations().isNotEmpty() }
+        assertTrue("離線送不出去要留在佇列", vault.mutationsForSyncEntity("draft_a").any { it.kind == MutationKind.DRAFT_ASSIGN && it.status == MutationStatus.PENDING })
+        assertTrue(api.appliedAssignments.isEmpty())
+
+        api.offline = false
+        flushDeals()
+        awaitPresenter { vault.mutations().isEmpty() }
+        assertEquals(listOf("cm_deal_1"), api.appliedAssignments)
+        val callsAfterOnline = api.assignCalls.size
+        flushDeals()
+        assertEquals("再 flush 不會重送", callsAfterOnline, api.assignCalls.size)
+        assertEquals(2L, vault.draftRow("draft_a")!!.revision)
+        assertEquals(dealA, api.serverDrafts["draft_a"]!!.dealId)
+    }
+
+    // ---------------------------------------------------------------- 6. 雲端衝突
+
+    @Test
+    fun 雲端回衝突時以雲端為準並告訴業務() {
+        seedTwoDeals()
+        seedDeal(dealC, "第四季回顧", facts = listOf("第四季方向"), todos = listOf("回顧去年合作"))
+        seedDraft(SUGGESTED_A)
+        show()
+        openDraft("draft_a")
+        waitForTag("deal-confirm")
+
+        // 另一台先改選了：伺服器版號 2、歸到第四季回顧。
+        api.advanceAssignmentExternally("draft_a", dealC, "第四季回顧")
+        clickTag("deal-confirm")
+        waitForText("已歸到")
+        flushDeals()
+
+        awaitPresenter { presenter.ui.value.notice?.message?.contains("別台改過") == true }
+        val notice = presenter.ui.value.notice?.message.orEmpty()
+        assertTrue("要告訴業務衝突：$notice", notice.contains("第四季回顧"))
+        waitForText("別台改過")
+        awaitPresenter { presenter.ui.value.draft?.deal?.dealId == dealC }
+        assertEquals(dealC, vault.draft("draft_a").dealId)
+        assertEquals(
+            DraftAssignmentStatus.DRAFT_ASSIGNMENT_STATUS_CONFIRMED.name,
+            vault.draft("draft_a").assignmentStatus.name,
+        )
+        assertEquals(2L, vault.draftRow("draft_a")!!.revision)
+        assertTrue(vault.mutations().none { it.kind == MutationKind.DRAFT_ASSIGN })
+        assertTrue(api.appliedAssignments.isEmpty())
+    }
+
+    // ---------------------------------------------------------------- 連點確認／改選
+
+    @Test
+    fun 連點確認與改選只送一次() {
+        seedTwoDeals()
+        seedDraft(SUGGESTED_A)
+        seedDraft(
+            draftLabel(
+                "draft_b", dealA, "五店擴點", DraftAssignmentStatus.DRAFT_ASSIGNMENT_STATUS_SUGGESTED,
+                suggested = "門市導入",
+            ),
+        )
+        show()
+        openDraft("draft_a")
+        waitForTag("deal-confirm")
+
+        // 快速連按兩次：資料層在同一幀內就要擋下第二次。
+        presenter.confirmDeal("draft_a")
+        presenter.confirmDeal("draft_a")
+        presenter.assignDeal("draft_b", dealB)
+        presenter.assignDeal("draft_b", dealB)
+        assertEquals(1, vault.mutationsForSyncEntity("draft_a").count { it.kind == MutationKind.DRAFT_ASSIGN })
+        assertEquals(1, vault.mutationsForSyncEntity("draft_b").count { it.kind == MutationKind.DRAFT_ASSIGN })
+
+        flushDeals()
+        awaitPresenter { vault.mutations().isEmpty() }
+        assertEquals("兩張草稿各送一次", 2, api.assignCalls.size)
+        assertEquals(2, api.appliedAssignments.size)
+        assertEquals(dealA, api.serverDrafts["draft_a"]!!.dealId)
+        assertEquals(dealB, api.serverDrafts["draft_b"]!!.dealId)
+    }
+
+    // ---------------------------------------------------------------- 4 秒復原
+
+    @Test
+    fun 確認後顯示四秒復原快訊_按復原撤銷未送出的確認() {
+        seedTwoDeals()
+        seedDraft(SUGGESTED_A)
+        show()
+        openDraft("draft_a")
+        waitForTag("deal-confirm")
+        clickTag("deal-confirm")
+        waitForText("已歸到〈晴禾選品・五店擴點〉")
+        waitForText("復原")
+        compose.onNode(hasText("復原") and hasClickable()).performClick()
+        awaitPresenter {
+            presenter.ui.value.draft?.deal?.dealId == dealA &&
+                presenter.ui.value.draft?.deal?.status == DealAssignmentStateUi.SUGGESTED
+        }
+        awaitPresenter { vault.mutations().isEmpty() }
+        assertEquals(
+            DraftAssignmentStatus.DRAFT_ASSIGNMENT_STATUS_SUGGESTED.name,
+            vault.draft("draft_a").assignmentStatus.name,
+        )
+        flushDeals()
+        assertEquals("復原後不可再送確認", 0, api.assignCalls.size)
+        assertEquals(0, api.appliedAssignments.size)
+    }
+
+    @Test
+    fun 四秒內復原回到原案不留殘影() {
+        seedTwoDeals()
+        seedDraft(SUGGESTED_A, movedTodo = "整理 POS 欄位對照表寄給林經理")
+        show()
+        openDraft("draft_a")
+        waitForTag("deal-change")
+        clickTag("deal-change")
+        waitForTag("deal-option:$dealB")
+        clickTag("deal-option:$dealB")
+        waitForText("已歸到")
+        awaitPresenter { presenter.ui.value.draft?.deal?.dealId == dealB }
+
+        // 4 秒內、還沒送出：按快訊上的復原直接在同一個本機交易撤銷，不往雲端送。
+        compose.waitUntilAtLeastOneExists(hasText("復原"), 5_000)
+        compose.onNode(hasText("復原") and hasClickable()).performClick()
+        awaitPresenter { presenter.ui.value.draft?.deal?.dealId == dealA }
+        waitForText("五店擴點")
+        awaitPresenter { vault.mutations().isEmpty() }
+        assertEquals(
+            DraftAssignmentStatus.DRAFT_ASSIGNMENT_STATUS_SUGGESTED.name,
+            vault.draft("draft_a").assignmentStatus.name,
+        )
+        assertEquals(1L, api.serverDrafts["draft_a"]!!.revision)
+        assertEquals(1L, vault.draftRow("draft_a")!!.revision)
+        flushDeals()
+        assertEquals("撤銷後上線也不該送出", 0, api.assignCalls.size)
+        assertEquals(0, api.appliedAssignments.size)
+        assertEquals(1L, api.serverDrafts["draft_a"]!!.revision)
+        assertTrue(api.snapshot(dealA).todosList.any { it.text == "整理 POS 欄位對照表寄給林經理" })
+        assertFalse(api.snapshot(dealB).todosList.any { it.text == "整理 POS 欄位對照表寄給林經理" })
+
+        presenter.openBrand(brandId)
+        awaitPresenter { presenter.ui.value.brandPage != null }
+        waitForTag("deal-card:$dealA")
+        assertTrue(normalizedTexts("deal-card:$dealA").contains("整理 POS 欄位對照表"))
+        assertFalse(normalizedTexts("deal-card:$dealB").contains("整理 POS 欄位對照表"))
+    }
+
+    // ---------------------------------------------------------------- 換帳號晚到回執
+
+    @Test
+    fun 換帳號後晚到的回執與衝突通知不影響新帳號() {
+        seedTwoDeals()
+        seedDeal(dealC, "第四季回顧", facts = listOf("第四季方向"), todos = listOf("回顧去年合作"))
+        seedDraft(SUGGESTED_A)
+        show()
+        openDraft("draft_a")
+        waitForTag("deal-confirm")
+        api.advanceAssignmentExternally("draft_a", dealC, "第四季回顧")
+        // 先讓甲帳號的確認排進佇列，再讓雲端把回應卡住。
+        presenter.confirmDeal("draft_a")
+        val gate = CompletableDeferred<Unit>()
+        api.returnGate = gate
+        val computed = CountDownLatch(1)
+        api.onAssignComputed = { computed.countDown() }
+        clock.now += 4_000
+        val flushJob = scope.launch(Dispatchers.IO) { sender.flush() }
+        assertTrue("甲的歸案要真的送到假雲端", computed.await(5, TimeUnit.SECONDS))
+        assertEquals(1, api.assignCalls.size)
+
+        // 切到乙帳號：乙有自己的資料庫、案子與畫面。
+        val vaultB = Vault(testDatabase(), clock, { taipei })
+        val apiB = DealFakeCloud()
+        val dealsB = DealCoordinator(vaultB, apiB, clock, { taipei }, scheduleFlush = {})
+        val noticesB = MutableSharedFlow<String>(extraBufferCapacity = 8)
+        val repoB = buildRepository(vaultB, apiB, dealsB, noticesB, "ws_b")
+        val draftB = draftLabel(
+            "draft_b", "deal_b", "乙案", DraftAssignmentStatus.DRAFT_ASSIGNMENT_STATUS_CONFIRMED,
+            brandId = "brand_b", brandDisplayName = "乙品牌",
+        )
+        vaultB.saveDraft(draftB)
+        apiB.seedDraft(draftB)
+        val dealB = Deal.newBuilder()
+            .setWorkspaceId("ws_b")
+            .setDealId("deal_b")
+            .setBrandId("brand_b")
+            .setBrandDisplayName("乙品牌")
+            .setShortName("乙案")
+            .setRevision(1)
+            .setCreatedAt(timestampFromEpochMillis(1))
+            .setUpdatedAt(timestampFromEpochMillis(1))
+            .build()
+        vaultB.saveDeal(dealB)
+        apiB.seedDeal(dealB, listOf(dealFact("f_b", "brand_b", "乙案事實")), emptyList())
+
+        presenter.bind(repoB)
+        awaitPresenter { presenter.boundWorkspace.value == "ws_b" }
+        presenter.openDraftById("draft_b", DraftTab.Summary)
+        awaitPresenter { presenter.ui.value.draft?.deal?.shortName == "乙案" }
+        waitForText("乙案")
+
+        // 放行甲帳號晚到的衝突回執與通知：只能寫回甲的資料庫，乙的畫面與快訊不受影響。
+        gate.complete(Unit)
+        runBlocking { flushJob.join() }
+        repeat(20) {
+            shadowOf(android.os.Looper.getMainLooper()).idle()
+            Thread.sleep(10)
+        }
+        assertEquals("ws_b", presenter.boundWorkspace.value)
+        assertEquals("乙案", presenter.ui.value.draft?.deal?.shortName)
+        assertNull(presenter.ui.value.notice)
+        compose.onAllNodes(hasText("別台改過")).assertCountEquals(0)
+        awaitPresenter { vault.mutations().isEmpty() }
+        assertEquals(dealC, api.serverDrafts["draft_a"]!!.dealId)
+        assertEquals(dealC, vault.draft("draft_a").dealId)
+        assertEquals("deal_b", vaultB.draft("draft_b").dealId)
+        assertTrue(apiB.assignCalls.isEmpty())
+    }
+
+    // ---------------------------------------------------------------- 旅程駕駛
+
+    private fun buildRepository(
+        vault: Vault,
+        api: CloudApi,
+        deals: DealCoordinator,
+        notices: MutableSharedFlow<String>,
+        workspaceId: String,
+    ): MissyRepository {
+        val temp = TestDatabaseDirs.newDir("t15-deal-")
+        cleanup += { temp.deleteRecursively() }
+        val repoEditor = if (vault === this.vault) editor else DraftEditor(vault, api, clock, schedule = {})
+        return MissyRepository(
+            vault = vault,
+            editor = repoEditor,
+            processor = ProcessingCoordinator(
+                vault = vault,
+                api = api,
+                uploader = SegmentUploader(api) { emptyList() },
+                clock = clock,
+                timezone = { taipei.id },
+                onDraftReady = {},
+            ),
+            clock = clock,
+            appContext = context,
+            connectivity = network,
+            workspaceId = workspaceId,
+            deviceId = { "dev_test" },
+            auth = auth,
+            recovery = RecordingRecovery(temp, vault),
+            scope = scope,
+            zone = { taipei },
+            deals = deals,
+            dealNoticesFlow = notices,
+        )
+    }
+
+    private fun show() {
+        compose.setContent {
+            MissyTheme { T1App(presenter) }
+        }
+        compose.waitForIdle()
+    }
+
+    private fun openDraft(draftId: String) {
+        presenter.openDraftById(draftId, DraftTab.Summary)
+        awaitPresenter { presenter.ui.value.draft?.draftId == draftId }
+        compose.waitForIdle()
+    }
+
+    /** DRAFT_ASSIGN 和其他可復原修改一樣有 4 秒窗；測試要送出時先跨過窗再 flush。 */
+    private fun flushDeals() {
+        clock.now += 4_000
+        runBlocking { sender.flush() }
+    }
+
+    private fun clickTag(tag: String) {
+        compose.waitUntilAtLeastOneExists(tagMatcher(tag), 10_000)
+        compose.onNodeWithTag(tag).performClick()
+        compose.waitForIdle()
+    }
+
+    private fun waitForTag(tag: String) {
+        compose.waitUntilAtLeastOneExists(tagMatcher(tag), 10_000)
+    }
+
+    private fun tagMatcher(tag: String): SemanticsMatcher =
+        SemanticsMatcher("tag $tag") { it.config.getOrNull(SemanticsProperties.TestTag) == tag }
+
+    private fun hasSetText(): SemanticsMatcher =
+        SemanticsMatcher("可以輸入") { it.config.getOrNull(androidx.compose.ui.semantics.SemanticsActions.SetText) != null }
+
+    private fun waitForText(text: String) {
+        compose.waitUntilAtLeastOneExists(hasText(text), 10_000)
+    }
+
+    private fun editableText(): String =
+        compose.onAllNodes(hasSetText()).fetchSemanticsNodes().firstOrNull()
+            ?.config?.getOrNull(SemanticsProperties.EditableText)?.text.orEmpty()
+
+    private fun textsUnder(tag: String): List<String> {
+        val node = compose.onNodeWithTag(tag).fetchSemanticsNode()
+        return collectTexts(node)
+    }
+
+    private fun collectTexts(node: SemanticsNode): List<String> = buildList {
+        node.config.getOrNull(SemanticsProperties.Text)?.forEach { add(it.text) }
+        node.config.getOrNull(SemanticsProperties.EditableText)?.let { add(it.text) }
+        node.config.getOrNull(SemanticsProperties.ContentDescription)?.forEach { add(it) }
+        node.children.forEach { addAll(collectTexts(it)) }
+    }
+
+    private fun normalize(text: String): String = text.replace("\u2060", "").replace('\u00A0', ' ')
+
+    private fun normalizedTexts(tag: String): String =
+        textsUnder(tag).joinToString("\n") { normalize(it) }
+
+    private fun hasExactText(text: String): SemanticsMatcher = SemanticsMatcher("文字等於 $text") { node ->
+        val values = node.config.getOrNull(SemanticsProperties.Text).orEmpty().map { normalize(it.text) } +
+            listOfNotNull(node.config.getOrNull(SemanticsProperties.EditableText)?.text?.let(::normalize))
+        values.any { it == text }
+    }
+
+    private fun awaitPresenter(timeoutMs: Long = 10_000, predicate: () -> Boolean) {
+        val deadline = System.currentTimeMillis() + timeoutMs
+        while (System.currentTimeMillis() < deadline) {
+            shadowOf(android.os.Looper.getMainLooper()).idle()
+            compose.waitForIdle()
+            if (predicate()) return
+            Thread.sleep(10)
+        }
+        assertTrue("逾時未滿足條件", predicate())
+    }
+
+    private fun hasText(needle: String): SemanticsMatcher = SemanticsMatcher("文字包含 $needle") { node ->
+        val values = node.config.getOrNull(SemanticsProperties.Text).orEmpty().map { it.text } +
+            listOfNotNull(node.config.getOrNull(SemanticsProperties.EditableText)?.text)
+        values.any { normalize(it).contains(normalize(needle)) }
+    }
+
+    private fun hasClickable(): SemanticsMatcher = SemanticsMatcher("可點") {
+        it.config.getOrNull(androidx.compose.ui.semantics.SemanticsActions.OnClick) != null
+    }
+
+    // ---------------------------------------------------------------- 種資料
+
+    private fun seedDeal(
+        dealId: String,
+        shortName: String,
+        brandId: String = this.brandId,
+        brandDisplayName: String = "晴禾選品",
+        facts: List<String> = emptyList(),
+        todos: List<String> = emptyList(),
+    ) {
+        val deal = Deal.newBuilder()
+            .setWorkspaceId("ws_test")
+            .setDealId(dealId)
+            .setBrandId(brandId)
+            .setBrandDisplayName(brandDisplayName)
+            .setShortName(shortName)
+            .setRevision(1)
+            .setCreatedAt(timestampFromEpochMillis(1))
+            .setUpdatedAt(timestampFromEpochMillis(1))
+            .build()
+        vault.saveDeal(deal)
+        val factModels = facts.mapIndexed { index, text -> dealFact("${dealId}_fact_$index", brandId, text) }
+        val todoModels = todos.mapIndexed { index, text -> dealTodo("${dealId}_todo_$index", "own_$dealId", text) }
+        api.seedDeal(deal, factModels, todoModels)
+    }
+
+    private fun seedTwoDeals() {
+        seedDeal(dealA, "五店擴點", facts = listOf("五店：第一階段展店範圍"), todos = listOf("整理 POS 欄位對照表", "安排首週遠端協助匯入"))
+        seedDeal(dealB, "品牌官網改版", facts = listOf("官網改版範圍：首頁＋商品頁", "會員系統：改版後一起接上"), todos = listOf("寄改版報價給林經理", "整理現有商品頁清單"))
+    }
+
+    private val SUGGESTED_A = draftLabel(
+        "draft_a",
+        dealA,
+        "五店擴點",
+        DraftAssignmentStatus.DRAFT_ASSIGNMENT_STATUS_SUGGESTED,
+        suggested = "門市導入",
+    )
+
+    private val UNASSIGNED_BRAND = draftLabel(
+        "draft_u",
+        "",
+        "",
+        DraftAssignmentStatus.DRAFT_ASSIGNMENT_STATUS_UNASSIGNED,
+        suggested = "通路聯名",
+    )
+
+    private fun seedDraft(
+        draft: Draft,
+        brandId: String = this.brandId,
+        movedTodo: String? = null,
+        movedFact: String? = null,
+        suggested: String? = null,
+    ) {
+        val resolvedBrandId = draft.brandId.ifBlank { brandId }
+        val enrichedBrand = draft.toBuilder()
+            .setBrandId(resolvedBrandId)
+            .setBrandDisplayName(
+                draft.brandDisplayName.ifBlank {
+                    if (resolvedBrandId == this.brandId) "晴禾選品" else "未命名品牌"
+                },
+            )
+            .build()
+        var enriched = if (suggested != null) enrichedBrand.toBuilder().setSuggestedDealShortName(suggested).build() else enrichedBrand
+        if (movedTodo != null) {
+            enriched = enriched.toBuilder()
+                .addTodos(dealTodo("todo_moved_${draft.draftId}", draft.draftId, movedTodo))
+                .build()
+        }
+        if (movedFact != null) {
+            enriched = enriched.toBuilder()
+                .addBrandFacts(dealFact("fact_moved_${draft.draftId}", brandId, movedFact, pendingId = "pending_${draft.draftId}"))
+                .build()
+        }
+        vault.saveDraft(enriched)
+        api.seedDraft(enriched)
+    }
+
+    private fun draftLabel(
+        draftId: String,
+        dealId: String,
+        dealShortName: String,
+        status: DraftAssignmentStatus,
+        suggested: String = "",
+        todos: List<String> = emptyList(),
+        brandId: String = this.brandId,
+        brandDisplayName: String = "晴禾選品",
+    ) = dealLabelDraft(
+        draftId = draftId,
+        dealId = dealId,
+        dealShortName = dealShortName,
+        status = status,
+        suggestedShortName = suggested,
+        todoList = todos.mapIndexed { index, text -> dealTodo("todo_${draftId}_$index", draftId, text) },
+        brandId = brandId,
+        brandDisplayName = brandDisplayName,
+    )
+
+    private class FakeSession(private val workspaceId: String) : SessionAccess {
+        private var current: SessionPair? = SessionPair("tok", workspaceId)
+        override fun session(): SessionPair? = current
+        override fun deviceId(): String = "dev_test"
+        override fun save(session: SessionPair) {
+            current = session
+        }
+
+        override fun clear() {
+            current = null
+        }
+    }
+
+    private class FakeNetwork : NetworkMonitor {
+        private val state = MutableStateFlow(true)
+        override val online: Flow<Boolean> = state
+        override fun isOnlineNow(): Boolean = state.value
+        fun setOnline(value: Boolean) {
+            state.value = value
+        }
+    }
+}
