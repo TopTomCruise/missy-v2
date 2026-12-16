@@ -1,9 +1,11 @@
 name: check-pr
 
 # 只在 PR 跑：說明要有票與技能，漏寫只提醒、不擋合併。edited 是改 PR 說明會重跑，補一行就不再提醒。
+# 離線佇列的動作清單（票 #85）是唯一會擋合併的一條：沒有 offline-approved 標籤就失敗，
+# 貼上或拿掉標籤（labeled／unlabeled）會重跑這個檢查。
 on:
   pull_request:
-    types: [opened, synchronize, reopened, edited]
+    types: [opened, synchronize, reopened, edited, labeled, unlabeled]
 
 permissions:
   contents: read
@@ -27,10 +29,11 @@ jobs:
           node-version: 24
       - name: 判斷函式的測試
         run: node --test scripts/check-pr.test.mjs
-      - name: PR 說明要有票與技能
-        # 說明只從環境變數進來，引號、反引號、$(...) 都只是文字，不進 shell 指令。
+      - name: PR 說明要有票與技能，離線動作要有核准
+        # 說明與標籤只從環境變數進來，引號、反引號、$(...) 都只是文字，不進 shell 指令。
         env:
           PR_BODY: ${{ github.event.pull_request.body }}
+          PR_LABELS: ${{ toJSON(github.event.pull_request.labels.*.name) }}
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: node scripts/check-pr.mjs

@@ -2,7 +2,7 @@
 // 執行：node --test scripts/check-pr.test.mjs
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { checkPr } from './check-pr.mjs';
+import { checkOfflineKinds, checkPr } from './check-pr.mjs';
 
 const KOTLIN = 'android/app/src/main/kotlin/com/toptomcruise/missy/v2/ui/HomeScreen.kt';
 const TS = 'cloud/src/app.ts';
@@ -161,4 +161,98 @@ test('動到 .ts 且四個技能都列就通過', () => {
 
 test('只動 .mjs 不要求 typescript-best-practices', () => {
   passes(`${TICKET}\n${skillLine(...ALL)}`, [MJS]);
+});
+
+// ── 離線佇列的新動作要有 Tom 核准（票 #85）────────────────────────────
+
+const MUTATION_KINDS = 'android/app/src/main/kotlin/com/toptomcruise/missy/v2/data/draft/Mutations.kt';
+const MUTATION_KINDS_LIST = 'android/app/src/test/kotlin/com/toptomcruise/missy/v2/data/draft/MutationKindsTest.kt';
+// main 上允許進離線佇列的五種。
+const MAIN_KINDS = ['LETTER_EDIT', 'LETTER_ATTACHMENT', 'PENDING_ANSWER', 'TODO_ACTION', 'SUGGESTION_DECISION'];
+
+/** 一段 Mutations.kt：列舉加上一個不碰列舉的函式；note 改的是列舉以外的內容。 */
+function mutationsSource(kinds, { note = '    // 送出前補上 id 與版本。' } = {}) {
+  return [
+    '/** 五種會改伺服器狀態的動作；kind 決定要打哪一條路由（cloud/src/app.ts）。 */',
+    'enum class MutationKind {',
+    ...kinds.map((kind) => `    ${kind},`),
+    '}',
+    '',
+    'object Mutations {',
+    note,
+    '    fun withRef(row: PendingMutation, baseRevision: Long): String = ""',
+    '}',
+  ].join('\n');
+}
+
+const MAIN_SOURCE = mutationsSource(MAIN_KINDS);
+
+/** 至少一條訊息同時提到這句說明要講的兩件事。 */
+function offlineFailsWith(input) {
+  const failures = checkOfflineKinds(input);
+  assert.equal(failures.length, 1, JSON.stringify(failures));
+  assert.ok(failures[0].includes('offline-approved'), failures[0]);
+  assert.ok(failures[0].includes('新動作請走連網送出'), failures[0]);
+}
+
+function offlinePasses(input) {
+  assert.deepEqual(checkOfflineKinds(input), []);
+}
+
+test('改到離線清單又沒有 offline-approved 標籤：擋下來並說明要貼標籤', () => {
+  offlineFailsWith({ files: [`M\t${MUTATION_KINDS_LIST}`], labels: [] });
+});
+
+test('改到離線清單但有 offline-approved 標籤：通過', () => {
+  offlinePasses({ files: [`M\t${MUTATION_KINDS_LIST}`], labels: ['offline-approved'] });
+});
+
+test('沒改到清單也沒改列舉：通過', () => {
+  offlinePasses({ files: [`M\t${KOTLIN}`], labels: [], sourceBefore: MAIN_SOURCE, sourceAtHead: MAIN_SOURCE });
+});
+
+test('MutationKind 多一種、清單沒跟著改：擋', () => {
+  offlineFailsWith({
+    files: [`M\t${MUTATION_KINDS}`],
+    labels: [],
+    sourceBefore: MAIN_SOURCE,
+    sourceAtHead: mutationsSource([...MAIN_KINDS, 'DRAFT_ASSIGN']),
+  });
+});
+
+test('MutationKind 少一種：擋', () => {
+  offlineFailsWith({
+    files: [`M\t${MUTATION_KINDS}`],
+    labels: [],
+    sourceBefore: MAIN_SOURCE,
+    sourceAtHead: mutationsSource(MAIN_KINDS.slice(0, -1)),
+  });
+});
+
+test('Mutations.kt 只改列舉以外的程式：通過', () => {
+  offlinePasses({
+    files: [`M\t${MUTATION_KINDS}`],
+    labels: [],
+    sourceBefore: MAIN_SOURCE,
+    sourceAtHead: mutationsSource(MAIN_KINDS, { note: '    // 重試換新 id 後這裡也要換。' }),
+  });
+});
+
+test('MutationKind 那一行寫成一行也認得：多一種就擋，沒變就通過', () => {
+  const oneLine = (kinds) => `enum class MutationKind { ${kinds.join(', ')} }`;
+  offlineFailsWith({
+    files: [`M\t${MUTATION_KINDS}`],
+    labels: [],
+    sourceBefore: oneLine(MAIN_KINDS),
+    sourceAtHead: oneLine([...MAIN_KINDS, 'DRAFT_ASSIGN']),
+  });
+  offlinePasses({ files: [`M\t${MUTATION_KINDS}`], labels: [], sourceBefore: oneLine(MAIN_KINDS), sourceAtHead: oneLine(MAIN_KINDS) });
+});
+
+test('列舉讀不出來就不放行：證明不了沒動就當動了', () => {
+  offlineFailsWith({ files: [`M\t${MUTATION_KINDS}`], labels: [], sourceBefore: MAIN_SOURCE, sourceAtHead: null });
+});
+
+test('清單檔被刪掉：擋', () => {
+  offlineFailsWith({ files: [`D\t${MUTATION_KINDS_LIST}`], labels: [] });
 });

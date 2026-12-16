@@ -3,6 +3,7 @@
 // 用法：PR_BODY=... BASE_SHA=... HEAD_SHA=... node scripts/check-pr.mjs
 // 說明一律從環境變數讀，不進 shell 指令；改說明會由 CI 的 pull_request[edited] 重跑。
 // 只改文件、設定或生成碼的 PR 直接通過。
+// 離線佇列的動作清單是凍結的（票 #85）：多一種動作就得有 offline-approved 標籤，這一條會擋合併。
 import { execFileSync } from 'node:child_process';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -13,6 +14,14 @@ const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const CODE_EXTENSIONS = ['.kt', '.kts', '.ts', '.mjs', '.sq', '.proto'];
 // 生成碼是工具產物，改它不用寫票；路徑相對 repo 根。
 const GENERATED = [/^contract\/gen\//];
+
+// 離線佇列的動作種類（票 #85）：列舉本身，與凍結它的那份清單。
+const MUTATION_KINDS_FILE = 'android/app/src/main/kotlin/com/toptomcruise/missy/v2/data/draft/Mutations.kt';
+const MUTATION_KINDS_LIST_FILE = 'android/app/src/test/kotlin/com/toptomcruise/missy/v2/data/draft/MutationKindsTest.kt';
+// Tom／Andrj 貼這個標籤，代表核准新動作真的要走離線佇列。
+const OFFLINE_LABEL = 'offline-approved';
+// 和 MutationKindsTest 的失敗訊息同一句：動作變了就是這個結論。
+const OFFLINE_REFUSAL = '離線佇列的動作變了：新動作請走連網送出；確定要離線，要在 PR 貼 `offline-approved` 標籤並更新這份清單。';
 
 const TICKET_LINE = /^[ \t]*票[：:][ \t]*(#\d+\b|無[，,][ \t]*\S.*)$/gm;
 const SKILL_LINE = /^[ \t]*技能[：:][ \t]*(.+)$/gm;
@@ -44,6 +53,58 @@ function skillsOf(body) {
     }
   }
   return names;
+}
+
+/**
+ * Mutations.kt 裡 `enum class MutationKind` 的常數名，照宣告順序。
+ * 註解與 `;` 之後的宣告都不算動作；找不到這個列舉回 null，交給呼叫端當「證明不了」。
+ * @param {string | null} source 檔案全文
+ * @returns {string[] | null}
+ */
+function mutationKindsIn(source) {
+  const text = String(source ?? '').replace(/\r\n?/g, '\n');
+  const start = text.search(/\benum\s+class\s+MutationKind\b/);
+  if (start === -1) return null;
+  const open = text.indexOf('{', start);
+  if (open === -1) return null;
+  let depth = 0;
+  let body = null;
+  for (let index = open; index < text.length; index += 1) {
+    if (text[index] === '{') depth += 1;
+    else if (text[index] === '}') {
+      depth -= 1;
+      if (depth === 0) {
+        body = text.slice(open + 1, index);
+        break;
+      }
+    }
+  }
+  if (body === null) return null;
+  const declarations = body.replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/\/\/.*$/gm, ' ').split(';')[0];
+  return declarations
+    .split(',')
+    .map((entry) => (/^([A-Z][A-Z0-9_]*)/.exec(entry.trim()) ?? [])[1])
+    .filter(Boolean);
+}
+
+/**
+ * 純函式：離線佇列的動作種類有沒有在沒有核准的情況下被改動。
+ * @param {{ files?: string[], labels?: string[], sourceBefore?: string|null, sourceAtHead?: string|null }} input
+ *   改動檔案清單（可帶 git 狀態前綴）、PR 標籤、以及改動前後的 Mutations.kt 全文
+ * @returns {string[]} 擋下來的理由；空陣列代表通過
+ */
+export function checkOfflineKinds({ files = [], labels = [], sourceBefore = null, sourceAtHead = null } = {}) {
+  // 有標籤就是核准了：不再看動到哪裡。
+  if (labels.some((label) => String(label).trim() === OFFLINE_LABEL)) return [];
+  const changed = files.map(pathOf).filter(Boolean);
+  // 清單檔本身就是白名單：新增、修改、刪除都算改到它。
+  if (changed.includes(MUTATION_KINDS_LIST_FILE)) return [OFFLINE_REFUSAL];
+  if (!changed.includes(MUTATION_KINDS_FILE)) return [];
+  const before = mutationKindsIn(sourceBefore);
+  const atHead = mutationKindsIn(sourceAtHead);
+  // 讀不到就證明不了列舉沒動；寧可擋下來讓人貼標籤。
+  if (before === null || atHead === null) return [OFFLINE_REFUSAL];
+  return before.join() === atHead.join() ? [] : [OFFLINE_REFUSAL];
 }
 
 /**
@@ -102,10 +163,40 @@ export function checkPr({ body = '', files = [] } = {}) {
   return failures;
 }
 
+/** 這次要比對的兩個 commit：CI 由事件帶進來，本機跑就用 origin/main 與 HEAD。 */
+function revisions() {
+  return {
+    base: (process.env.BASE_SHA || '').trim() || 'origin/main',
+    head: (process.env.HEAD_SHA || '').trim() || 'HEAD',
+  };
+}
+
+/** 標籤由 CI 用 toJSON 帶進來；格式壞掉就當沒有標籤（擋下來比放行安全）。 */
+function labelsFromEnv() {
+  try {
+    const parsed = JSON.parse(process.env.PR_LABELS || '[]');
+    return Array.isArray(parsed) ? parsed.map(String) : [];
+  } catch {
+    return [];
+  }
+}
+
+/** 某一個 commit 的 Mutations.kt；檔案不存在或讀不到回 null。 */
+function mutationsSourceAt(commit) {
+  try {
+    return execFileSync('git', ['show', `${commit}:${MUTATION_KINDS_FILE}`], {
+      cwd: ROOT,
+      encoding: 'utf8',
+      maxBuffer: 8 * 1024 * 1024,
+    });
+  } catch {
+    return null;
+  }
+}
+
 /** 用 git 取這次 PR 動到的檔案，不經過 shell。 */
 function changedFiles() {
-  const base = (process.env.BASE_SHA || '').trim() || 'origin/main';
-  const head = (process.env.HEAD_SHA || '').trim() || 'HEAD';
+  const { base, head } = revisions();
   const output = execFileSync(
     'git',
     ['-c', 'core.quotepath=false', 'diff', '--name-status', '-z', `${base}...${head}`],
@@ -138,11 +229,26 @@ if (isMain) {
     console.log(`::warning::check-pr 讀不到改動清單（git diff）：${error.message.replace(/\s+/g, ' ').trim()}`);
     readFailed = true;
   }
-  const failures = readFailed ? [] : checkPr({ body: process.env.PR_BODY ?? '', files });
-  if (readFailed || failures.length) {
-    for (const failure of failures) console.log(`::warning::${failure}`);
-    console.log('只是提醒，不影響合併。');
-  } else {
-    console.log(`check-pr：改動 ${files.length} 個檔案，票與技能都寫了。`);
+  const warnings = readFailed ? [] : checkPr({ body: process.env.PR_BODY ?? '', files });
+  for (const warning of warnings) console.log(`::warning::${warning}`);
+  if (warnings.length) console.log('以上只是提醒，不影響合併。');
+
+  // 離線佇列的動作清單：這一條會擋合併。只真的動到 Mutations.kt 時才去撈前後兩版。
+  const kindsTouched = files.map(pathOf).includes(MUTATION_KINDS_FILE);
+  const { base, head } = revisions();
+  const blocking = readFailed
+    ? []
+    : checkOfflineKinds({
+      files,
+      labels: labelsFromEnv(),
+      sourceBefore: kindsTouched ? mutationsSourceAt(base) : null,
+      sourceAtHead: kindsTouched ? mutationsSourceAt(head) : null,
+    });
+  if (blocking.length) {
+    for (const failure of blocking) console.log(`::error::${failure}`);
+    console.log('這個檢查會擋合併：貼上或拿掉 offline-approved 標籤、或推新的 commit 都會重跑。');
+    process.exitCode = 1;
+  } else if (!readFailed && warnings.length === 0) {
+    console.log(`check-pr：改動 ${files.length} 個檔案，票與技能都寫了，離線動作清單沒動。`);
   }
 }
