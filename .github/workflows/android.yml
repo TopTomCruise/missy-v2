@@ -2,6 +2,10 @@ name: Android
 
 # 只在真的改到 Android 會吃的東西時跑。草稿 PR 不跑，標成 ready for review 時才跑。
 on:
+  # main 合併後再跑一次：兩個 PR 各自綠、合起來才紅的情況只有合併後看得到（票 #141）。
+  # 差異判斷沿用下面 areas 的 push 分支，沒動到 Android 會吃的東西就不進完整測試。
+  push:
+    branches: [main]
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
   workflow_dispatch:
@@ -10,9 +14,12 @@ permissions:
   contents: read
 
 # 同一個 PR 有新推上來就取消舊的：舊的那組結果已經沒人要看了。
+# push 到 main 相反：連續合併的每一次都要有自己的 run。沿用 refs/heads/main 當 key 的話，
+# 同一個 group 只留一個排隊，後到的會把排隊中的那個取代掉，加上取消，兩次合併只會剩最後一次有驗。
+# 所以只有 pull_request 取消；push 與手動觸發用 run_id 當 key，各自跑完。
 concurrency:
-  group: android-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: true
+  group: android-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   # 只有這個 job 在算「這次動到 Android 管的東西了嗎」。
@@ -68,7 +75,8 @@ jobs:
 
   android:
     needs: areas
-    if: needs.areas.outputs.android == 'true' && (github.event_name == 'workflow_dispatch' || github.event.pull_request.draft == false)
+    # push 沒有 pull_request 物件，draft 只對 PR 有意義；不是 PR 就當作非草稿，別靠 null 被當成 false 的隱性轉型。
+    if: needs.areas.outputs.android == 'true' && github.event.pull_request.draft != true
     runs-on: ubuntu-24.04
     timeout-minutes: 35
     steps:
