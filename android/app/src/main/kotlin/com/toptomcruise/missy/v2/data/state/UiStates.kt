@@ -236,6 +236,8 @@ data class DraftDealUi(
     val crossBrandSending: Boolean = false,
     /** 跨品牌選案失敗（斷線或被拒）：留重試的 client_mutation_id。 */
     val crossBrandRetryId: String? = null,
+    /** 失敗的原因（斷線＝OTHER）；畫面照實說，也決定要不要留重試。 */
+    val crossBrandRejection: MutationRejection? = null,
 )
 
 data class BrandPageUi(

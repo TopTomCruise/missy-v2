@@ -11,14 +11,17 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.PathParser
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.toptomcruise.missy.v2.designsystem.MissyBorders
@@ -38,15 +41,51 @@ fun OnlineTodoSyncRow(
     actions: T1Actions,
     modifier: Modifier = Modifier,
 ) {
+    OnlineActionSyncRow(
+        sync = sync,
+        onRetry = actions::retryPendingTodo,
+        modifier = modifier,
+    )
+}
+
+/**
+ * 連網送出的一筆動作在卡片原地顯示（票 #87 待辦、票 #94 跨品牌歸案共用同一套）。
+ * 送出中一行字；被拒或斷線回到原狀態，只給 48dp 圖示：重試一定有，
+ * [onDiscard] 給了才有「放棄」（跨品牌歸案要能放手，不然被拒的只能一直按重試）。
+ */
+@Composable
+fun OnlineActionSyncRow(
+    sync: MutationSyncView?,
+    onRetry: (String) -> Unit,
+    modifier: Modifier = Modifier,
+    onDiscard: ((String) -> Unit)? = null,
+    retryTestTag: String? = null,
+    discardTestTag: String? = null,
+) {
     if (sync?.onlineAction != true) return
     when (sync.state) {
         MutationSyncStateUi.WAITING -> Meta("送出中", modifier)
-        MutationSyncStateUi.REJECTED -> T1IconButton(
-            description = "重試",
-            onClick = { sync.clientMutationId?.let(actions::retryPendingTodo) },
-            modifier = modifier,
+        MutationSyncStateUi.REJECTED -> Row(
+            modifier,
+            horizontalArrangement = Arrangement.spacedBy(MissySpacing.x4),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            Icon(Icons.Rounded.Refresh, contentDescription = null, tint = MissyColors.textPrimary)
+            T1IconButton(
+                description = "重試",
+                onClick = { if (!sync.retrying) sync.clientMutationId?.let(onRetry) },
+                modifier = retryTestTag?.let(Modifier::testTag) ?: Modifier,
+            ) {
+                Icon(Icons.Rounded.Refresh, contentDescription = null, tint = MissyColors.textPrimary)
+            }
+            if (onDiscard != null) {
+                T1IconButton(
+                    description = "放棄這次歸案",
+                    onClick = { if (!sync.retrying) sync.clientMutationId?.let(onDiscard) },
+                    modifier = discardTestTag?.let(Modifier::testTag) ?: Modifier,
+                ) {
+                    Icon(Icons.Rounded.Close, contentDescription = null, tint = MissyColors.textPrimary)
+                }
+            }
         }
         else -> Unit
     }

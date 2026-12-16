@@ -71,6 +71,8 @@ class DealFakeCloud(
     val appliedAssignments = mutableListOf<String>()
     val brandAssignCalls = mutableListOf<BrandAssignCall>()
     val appliedBrandAssignments = mutableListOf<String>()
+    /** 接下來這幾次改選品牌要先拋的錯（重試、被拒、放棄）；用完就回到正常行為。 */
+    val brandAssignFailures = mutableListOf<ApiException>()
     /** `GET /v1/deals` 的順序：品牌建立順序、品牌內案子建立順序。沒設就照種子順序。 */
     var dealOrder: List<String> = emptyList()
     /** 雲端套用了，但回應在網路途中掉了：照樣生效，這一台收不到。 */
@@ -265,6 +267,7 @@ class DealFakeCloud(
         val clientId = body.mutation.clientMutationId
         val baseRevision = body.mutation.baseRevision
         brandAssignCalls += BrandAssignCall(draftId, clientId, baseRevision, bodyJson)
+        brandAssignFailures.removeFirstOrNull()?.let { failure -> throw failure }
         brandReceipts[clientId]?.let { cached ->
             if (dropNextBrandAssignmentResponse) {
                 dropNextBrandAssignmentResponse = false

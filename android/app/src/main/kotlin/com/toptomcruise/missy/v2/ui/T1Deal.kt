@@ -367,22 +367,18 @@ fun DealAssignmentCard(
 
 /**
  * 跨品牌選案的送出狀態（只在連網送出這條路上出現，同品牌歸案不會有）：
- * 送出中一行字；被拒或斷線留一顆重試（同一個 client_mutation_id 再送，雲端冪等只生效一次）。
+ * 跟待辦的連網送出共用同一列——送出中一行字；被拒或斷線回到原狀，給重試與放棄兩顆 48dp 圖示。
  */
 @Composable
 private fun DealCrossBrandSync(deal: DraftDealView, actions: T1Actions) {
-    if (deal.crossBrandSending) {
-        Meta("送出中", Modifier.testTag("deal-cross-sending"))
-    }
-    deal.crossBrandRetryId?.let { clientMutationId ->
-        T1IconButton(
-            description = "重試",
-            onClick = { actions.retryCrossBrand(clientMutationId) },
-            modifier = Modifier.testTag("deal-cross-retry"),
-        ) {
-            Icon(Icons.Rounded.Refresh, contentDescription = null, tint = MissyColors.textPrimary)
-        }
-    }
+    OnlineActionSyncRow(
+        sync = deal.crossBrand,
+        onRetry = actions::retryCrossBrand,
+        onDiscard = actions::discardCrossBrand,
+        retryTestTag = "deal-cross-retry",
+        discardTestTag = "deal-cross-discard",
+        modifier = Modifier.testTag("deal-cross-sending"),
+    )
 }
 
 /**

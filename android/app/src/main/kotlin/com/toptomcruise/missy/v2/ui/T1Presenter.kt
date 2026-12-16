@@ -16,6 +16,7 @@ import com.toptomcruise.missy.v2.TodoDueState
 import com.toptomcruise.missy.v2.TodoState
 import com.toptomcruise.missy.v2.TranscriptCoverage
 import com.toptomcruise.missy.v2.DraftAssignmentStatus
+import com.toptomcruise.missy.v2.data.deal.CrossBrandRetry
 import com.toptomcruise.missy.v2.data.state.BrandPageUi
 import com.toptomcruise.missy.v2.data.state.ConsentUi
 import com.toptomcruise.missy.v2.data.state.DealChoiceUi
@@ -874,23 +875,45 @@ class T1Presenter(
         noticeWithUndo("已歸到〈$label〉", id)
     }
 
-    /** 跨品牌選案被拒或斷線：同一個 client_mutation_id 再送一次（雲端有冪等）。 */
+    /**
+     * 跨品牌選案被拒或斷線：同一個 client_mutation_id、同一個 base 再送一次（雲端有冪等）。
+     * 資料層回什麼就說什麼：一定看得到結果，不會按了沒反應。
+     */
     override fun retryCrossBrand(clientMutationId: String): Boolean {
         if (clientMutationId in retries) return false
         val data = repository ?: return false
+        val deal = _ui.value.draft?.deal
+        val label = deal?.fullLabel.orEmpty()
         retries += clientMutationId
         boundScope.launch {
-            try {
+            val result = try {
                 data.retryCrossBrandNow(clientMutationId)
             } catch (cancelled: kotlinx.coroutines.CancellationException) {
                 throw cancelled
             } catch (_: Exception) {
-                notice("現在連不上，等一下再送一次")
+                CrossBrandRetry.STILL_FAILED
             } finally {
                 retries.remove(clientMutationId)
-                rebuild()
             }
+            when (result) {
+                CrossBrandRetry.APPLIED ->
+                    if (label.isBlank()) notice("已歸到") else noticeWithUndo("已歸到〈$label〉", clientMutationId)
+                CrossBrandRetry.STILL_FAILED -> notice("還沒送出：現在連不上，等一下再按重試")
+                CrossBrandRetry.REJECTED -> notice("雲端不收這個歸案，這一筆已經收掉；草稿回到原本的案子")
+                CrossBrandRetry.STALE -> notice("這筆跨品牌歸案已被較新的改動取代，草稿維持現在的歸案")
+                CrossBrandRetry.GONE -> Unit
+            }
+            rebuild()
         }
+        return true
+    }
+
+    /** 放棄這一筆跨品牌歸案：不再送，畫面回到原本的案子。 */
+    override fun discardCrossBrand(clientMutationId: String): Boolean {
+        val data = repository ?: return false
+        if (!data.dismissCrossBrand(clientMutationId)) return false
+        notice("已經放棄這次歸案，草稿回到原本的案子")
+        rebuild()
         return true
     }
 
@@ -1691,8 +1714,18 @@ class T1Presenter(
                 deals = group.deals.map { option -> DealOptionView(option.dealId, option.shortName) },
             )
         },
-        crossBrandSending = deal.crossBrandSending,
-        crossBrandRetryId = deal.crossBrandRetryId,
+        // 送出中一行字、被拒一顆重試（跟待辦的連網送出同一個三態）；放棄只有跨品牌這一條有。
+        crossBrand = when {
+            deal.crossBrandSending -> MutationSyncView(MutationSyncStateUi.WAITING, onlineAction = true)
+            deal.crossBrandRetryId != null -> MutationSyncView(
+                state = MutationSyncStateUi.REJECTED,
+                clientMutationId = deal.crossBrandRetryId,
+                rejection = deal.crossBrandRejection?.let(::toRejection),
+                retrying = deal.crossBrandRetryId in retries,
+                onlineAction = true,
+            )
+            else -> null
+        },
     )
 
     private fun toBrandPage(page: BrandPageUi): BrandPageView = BrandPageView(

@@ -118,6 +118,7 @@ object DealProjection {
             brandGroups = brandGroups(vault, brandId),
             crossBrandSending = crossBrand?.phase == CrossBrandPhase.SENDING,
             crossBrandRetryId = crossBrand?.takeIf { it.phase == CrossBrandPhase.FAILED }?.clientMutationId,
+            crossBrandRejection = crossBrand?.takeIf { it.phase == CrossBrandPhase.FAILED }?.rejection,
         )
     }
 

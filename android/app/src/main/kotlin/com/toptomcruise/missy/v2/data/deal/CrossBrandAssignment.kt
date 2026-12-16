@@ -1,7 +1,27 @@
 package com.toptomcruise.missy.v2.data.deal
 
+import com.toptomcruise.missy.v2.data.draft.MutationRejection
+
 /** 跨品牌選案走到哪裡：只有等復原的那一段在 4 秒窗內，之後都交給雲端。 */
 enum class CrossBrandPhase { WAITING_UNDO, SENDING, FAILED, APPLIED }
+
+/** 使用者按重試的結果：畫面照這一個說白話，不再用「有沒有例外」猜。 */
+enum class CrossBrandRetry {
+    /** 雲端收下了。 */
+    APPLIED,
+
+    /** 斷線或 5xx：還在等重試，畫面留著重試圖示。 */
+    STILL_FAILED,
+
+    /** 雲端不收這一筆（4xx）：這次就到這裡，那一筆收掉，畫面回原狀。 */
+    REJECTED,
+
+    /** 之後有較新的改動，舊的這一筆不再送（蓋不掉新的）。 */
+    STALE,
+
+    /** 已經沒有這一筆（送出過、復原過或放棄過）。 */
+    GONE,
+}
 
 /**
  * 跨品牌選案：品牌、案子、這一場的待辦與事實用一筆 `AssignDraftBrand` 一起搬過去。
@@ -24,8 +44,17 @@ data class CrossBrandAssignment(
     val previousDealId: String,
     val previousDealShortName: String,
     val previousRevision: Long,
+    /**
+     * 選案當時的已確認版號：送出與重試都用這一個，不拿當下的。
+     * 拿當下的會讓「失敗後使用者又改了別的」被這筆舊選擇蓋掉（base_revision 就擋不住了）。
+     */
+    val selectionBase: Long,
     val notBefore: Long,
     val phase: CrossBrandPhase,
+    /** 被拒或斷線的原因：畫面照實說，也決定重試還要不要留著。 */
+    val rejection: MutationRejection? = null,
+    /** 這一次是同一個 client_mutation_id 的重試。 */
+    val retried: Boolean = false,
 ) {
     /** 畫面要不要用使用者的動作蓋掉資料庫的內容：等復原與送出中都算。 */
     val showsTarget: Boolean

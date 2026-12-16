@@ -25,6 +25,7 @@ import com.toptomcruise.missy.v2.UpcomingMeeting
 import com.toptomcruise.missy.v2.data.auth.AuthRepository
 import com.toptomcruise.missy.v2.data.db.Draft as DraftRow
 import com.toptomcruise.missy.v2.data.db.Vault
+import com.toptomcruise.missy.v2.data.deal.CrossBrandRetry
 import com.toptomcruise.missy.v2.data.deal.DealCoordinator
 import com.toptomcruise.missy.v2.data.deal.DealProjection
 import com.toptomcruise.missy.v2.data.domain.DueReminder
@@ -303,9 +304,16 @@ class MissyRepository(
         return deals?.startCrossBrand(draftId, brandId, dealId)
     }
 
-    /** 跨品牌選案失敗（斷線或被拒）：同一個 client_mutation_id 再送一次。 */
-    suspend fun retryCrossBrandNow(clientMutationId: String): Boolean =
-        deals?.retryCrossBrand(clientMutationId) == true
+    /**
+     * 跨品牌選案失敗（斷線或被拒）：同一個 client_mutation_id、同一個 base 再送一次。
+     * 回傳這一次的結果（送成功、還是不通、雲端不收、已被較新的改動取代、已經沒有這一筆），
+     * 畫面照它說白話；沒有例外要猜。
+     */
+    suspend fun retryCrossBrandNow(clientMutationId: String): CrossBrandRetry =
+        deals?.retryCrossBrand(clientMutationId) ?: CrossBrandRetry.GONE
+
+    /** 放棄這一筆跨品牌歸案：不再送，畫面回到原本的歸案。 */
+    fun dismissCrossBrand(clientMutationId: String): Boolean = deals?.dismissCrossBrand(clientMutationId) == true
 
     /**
      * 把 4 秒窗已經過了（或復原的反向指令）的跨品牌選案送出去；回傳還要等多久。

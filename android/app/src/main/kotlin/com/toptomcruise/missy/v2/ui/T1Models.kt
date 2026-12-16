@@ -289,10 +289,11 @@ data class DraftDealView(
     val previousDeal: DealSummaryView? = null,
     /** 選案清單依品牌分組：所有品牌的案子都列出來，猜到的品牌排第一組。 */
     val brandGroups: List<BrandDealGroupView> = emptyList(),
-    /** 跨品牌選案正在送出（4 秒窗過了、雲端還沒回覆）。 */
-    val crossBrandSending: Boolean = false,
-    /** 跨品牌選案失敗（斷線或被拒）：留重試的 client_mutation_id。 */
-    val crossBrandRetryId: String? = null,
+    /**
+     * 跨品牌選案送出中或被拒（斷線、雲端不收）：和待辦的連網送出共用同一個三態與同一顆重試圖示。
+     * 沒有這一筆＝還沒送出或已經收掉了。
+     */
+    val crossBrand: MutationSyncView? = null,
 ) {
     val fullLabel: String
         get() = if (brandDisplayName.isBlank()) shortName else "$brandDisplayName・$shortName"
@@ -698,8 +699,10 @@ interface T1Actions {
     fun loadAllDeals() = Unit
     /** 選了別的品牌的案子：品牌、案子、這一場的待辦與事實一起搬過去（連網送出）。 */
     fun assignDealToBrand(draftId: String, brandId: String, dealId: String) = Unit
-    /** 跨品牌選案失敗（斷線或被拒）：同一個 client_mutation_id 再送一次。 */
+    /** 跨品牌選案失敗（斷線或被拒）：同一個 client_mutation_id、同一個 base 再送一次。 */
     fun retryCrossBrand(clientMutationId: String): Boolean = false
+    /** 放棄這一筆跨品牌歸案：不再送，畫面回到原本的歸案。 */
+    fun discardCrossBrand(clientMutationId: String): Boolean = false
     fun createDealForDraft(draftId: String, shortName: String) = Unit
     fun snoozeDeal(draftId: String) = Unit
     fun restoreDeal(draftId: String) = Unit

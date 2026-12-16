@@ -20,6 +20,7 @@ import com.toptomcruise.missy.v2.data.draft.ClientIds
 import com.toptomcruise.missy.v2.data.draft.DraftEditor
 import com.toptomcruise.missy.v2.data.draft.MutationSender
 import com.toptomcruise.missy.v2.data.draft.timestampFromEpochMillis
+import com.toptomcruise.missy.v2.data.net.ApiException
 import com.toptomcruise.missy.v2.data.net.ProtoJson
 import com.toptomcruise.missy.v2.data.platform.NetworkMonitor
 import com.toptomcruise.missy.v2.data.recording.RecorderState
@@ -270,15 +271,98 @@ class CrossBrandDealDataTest {
         assertEquals("本機資料沒被改", "", vault.draft("draft_u").dealId)
 
         api.offline = false
-        assertTrue("重試要成功", runBlocking { repository.retryCrossBrandNow(id) })
+        assertEquals("重試要成功", CrossBrandRetry.APPLIED, runBlocking { repository.retryCrossBrandNow(id) })
+        assertEquals("重試仍用選案當時的 base", 1L, api.brandAssignCalls.last().baseRevision)
         assertEquals(1, api.appliedBrandAssignments.size)
         assertEquals("重試用同一個 client_mutation_id", id, api.brandAssignCalls.last().clientMutationId)
         assertEquals(otherDeal, vault.draft("draft_u").dealId)
 
         // 重試成功後那一筆就收掉了：同一個 id 不會再送第二次。
-        assertFalse(runBlocking { repository.retryCrossBrandNow(id) })
+        assertEquals(CrossBrandRetry.GONE, runBlocking { repository.retryCrossBrandNow(id) })
         assertEquals(1, api.appliedBrandAssignments.size)
         assertEquals("雲端只生效一次：版號只前進一次", 2L, vault.draft("draft_u").revision)
+    }
+
+    // ---------------------------------------------------------------- 退修：重試不能蓋掉較新的歸案
+
+    @Test
+    fun 送出失敗後改選同品牌案子_按留下的重試不能把新選擇蓋掉() {
+        seedTwoBrands()
+        val web = "deal_web"
+        seedDeal(web, "品牌官網改版", brandId = brandId, displayName = brandName)
+        seedDraft("draft_u", dealId = "", status = DraftAssignmentStatus.DRAFT_ASSIGNMENT_STATUS_UNASSIGNED)
+
+        val id = repository.assignDraftToDealAcrossBrands("draft_u", otherBrand, otherDeal)!!
+        // 全程有網路，只是雲端這一次回 500。
+        api.brandAssignFailures += ApiException("internal", 500, "boom")
+        clock.now += 4_000
+        runBlocking { repository.flushCrossBrandAssignments() }
+        assertEquals("前提：送出失敗，留重試", id, awaitDeal().crossBrandRetryId)
+
+        // 使用者改點同品牌的〈品牌官網改版〉，雲端已經收下（版號 2）。
+        assertNotNull(repository.assignDraftToDeal("draft_u", web))
+        clock.now += 5_000
+        runBlocking { sender.flush() }
+        assertEquals("前提：較新的選擇已在雲端生效", web, api.serverDrafts["draft_u"]!!.dealId)
+        assertEquals(2L, api.serverDrafts["draft_u"]!!.revision)
+
+        assertNull("較新的歸案之後，舊的那一筆不能還亮著重試", awaitDeal().crossBrandRetryId)
+        assertEquals("按下去也不能送", CrossBrandRetry.GONE, runBlocking { repository.retryCrossBrandNow(id) })
+        val server = api.serverDrafts["draft_u"]!!
+        assertEquals(
+            "較新的選擇被舊的跨品牌選案蓋掉：brand=${server.brandId} deal=${server.dealId} revision=${server.revision}",
+            "$brandId/$web",
+            "${server.brandId}/${server.dealId}",
+        )
+    }
+
+    @Test
+    fun 送出失敗後別台改過且本機已補拉_重試也要被擋下() {
+        seedTwoBrands()
+        seedDraft("draft_u", dealId = "", status = DraftAssignmentStatus.DRAFT_ASSIGNMENT_STATUS_UNASSIGNED)
+
+        val id = repository.assignDraftToDealAcrossBrands("draft_u", otherBrand, otherDeal)!!
+        api.brandAssignFailures += ApiException("internal", 500, "boom")
+        clock.now += 4_000
+        runBlocking { repository.flushCrossBrandAssignments() }
+        // 另一台把這一場搬到〈五店擴點〉，這一台補拉到版號 2。
+        api.advanceBrandExternally("draft_u", brandId, brandName, dealA, "五店擴點", revision = 2)
+        vault.saveDraft(api.serverDrafts["draft_u"]!!)
+
+        val retry = runBlocking { repository.retryCrossBrandNow(id) }
+        assertTrue(
+            "舊的那一筆要被擋下或當作已經沒有了（實際 $retry）",
+            retry == CrossBrandRetry.STALE || retry == CrossBrandRetry.GONE,
+        )
+        assertEquals("一次都沒再送出去", 1, api.brandAssignCalls.size)
+        assertNull("也不能還亮著重試", awaitDeal().crossBrandRetryId)
+        val server = api.serverDrafts["draft_u"]!!
+        assertEquals(
+            "別台的歸案被舊的跨品牌選案蓋掉：brand=${server.brandId} deal=${server.dealId} revision=${server.revision}",
+            "$brandId/$dealA",
+            "${server.brandId}/${server.dealId}",
+        )
+    }
+
+    @Test
+    fun 重試不拿當下版號_本機版號前進後舊的那一筆就不送() {
+        seedTwoBrands()
+        seedDraft("draft_u", dealId = "", status = DraftAssignmentStatus.DRAFT_ASSIGNMENT_STATUS_UNASSIGNED)
+        val id = repository.assignDraftToDealAcrossBrands("draft_u", otherBrand, otherDeal)!!
+        api.brandAssignFailures += ApiException("internal", 500, "boom")
+        clock.now += 4_000
+        runBlocking { repository.flushCrossBrandAssignments() }
+        assertEquals("選案當時的版號是 1", 1L, api.brandAssignCalls.single().baseRevision)
+
+        // 本機補拉到更新的版號（別台改過）：舊的那一筆不能改拿新版號硬送。
+        vault.saveDraft(api.serverDrafts["draft_u"]!!.toBuilder().setRevision(2).build())
+        assertNotEquals(CrossBrandRetry.APPLIED, runBlocking { repository.retryCrossBrandNow(id) })
+        assertEquals(
+            "本機版號前進後還送出舊的選擇：多送了 ${api.brandAssignCalls.size - 1} 次、最後一次 base=${api.brandAssignCalls.last().baseRevision}",
+            1,
+            api.brandAssignCalls.size,
+        )
+        assertNull("也不該還亮著重試", awaitDeal().crossBrandRetryId)
     }
 
     @Test
@@ -294,7 +378,7 @@ class CrossBrandDealDataTest {
         assertEquals("雲端已經套用", otherDeal, api.serverDrafts["draft_u"]!!.dealId)
         assertEquals("畫面回到原狀、留重試", id, awaitDeal().crossBrandRetryId)
 
-        assertTrue(runBlocking { repository.retryCrossBrandNow(id) })
+        assertEquals(CrossBrandRetry.APPLIED, runBlocking { repository.retryCrossBrandNow(id) })
         assertEquals("同一個 id 重送回同一張回執，只生效一次", 1, api.appliedBrandAssignments.size)
         val draft = vault.draft("draft_u")
         assertEquals(otherDeal, draft.dealId)

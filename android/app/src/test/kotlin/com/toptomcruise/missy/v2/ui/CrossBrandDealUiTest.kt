@@ -22,6 +22,7 @@ import com.toptomcruise.missy.v2.data.auth.SessionPair
 import com.toptomcruise.missy.v2.data.db.Vault
 import com.toptomcruise.missy.v2.data.draft.DraftEditor
 import com.toptomcruise.missy.v2.data.draft.timestampFromEpochMillis
+import com.toptomcruise.missy.v2.data.net.ApiException
 import com.toptomcruise.missy.v2.data.platform.NetworkMonitor
 import com.toptomcruise.missy.v2.data.recording.RecordingRecovery
 import com.toptomcruise.missy.v2.data.state.MissyRepository
@@ -36,6 +37,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -46,6 +48,7 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.io.File
+import java.time.Duration
 import java.time.Instant
 import java.time.ZoneId
 
@@ -127,6 +130,51 @@ class CrossBrandDealUiTest {
         )
     }
 
+    // ---------------------------------------------------------------- 退修：重試要有回應、被拒要能放棄
+
+    @Test
+    fun 重試再失敗_畫面要有可見的回應() {
+        launch()
+        selectCrossBrandAndFail()
+        assertTrue("前提：第一次失敗留下重試", row("deal-cross-retry"))
+        // 選案當下的「已歸到」快訊還亮著：等它自己收掉，才分得出重試有沒有回應。
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(10))
+        settle()
+        assertTrue("前提：舊快訊已收掉（notice=${presenter.ui.value.notice?.message}）", presenter.ui.value.notice == null)
+
+        // 再按一次重試，雲端還是回 500。
+        api.brandAssignFailures += ApiException("internal", 500, "boom")
+        compose.onNodeWithTag("deal-cross-retry").performClick()
+        awaitCondition { api.brandAssignCalls.size == 2 }
+        settle()
+
+        val message = presenter.ui.value.notice?.message
+        assertTrue("按了重試、也再失敗了，但畫面上沒有任何回應（notice=$message）", message != null)
+        assertTrue("回應要說這次沒有送出（notice=$message）", message!!.contains("送出") || message.contains("連不上"))
+        assertTrue("重試失敗要把重試留著（notice=$message）", row("deal-cross-retry"))
+        assertEquals("本機維持原狀", "brand_shanwu", presenter.ui.value.draft?.deal?.brandId)
+    }
+
+    @Test
+    fun 被拒時可以放棄_回到原狀() {
+        launch()
+        selectCrossBrandAndFail(status = 404, code = "not_found")
+        assertTrue("前提：被拒也留著重試", row("deal-cross-retry"))
+        assertTrue("被拒要給放棄的路（沒有 deal-cross-discard）", row("deal-cross-discard"))
+        assertEquals("被拒時本機維持原狀", "brand_shanwu", presenter.ui.value.draft?.deal?.brandId)
+
+        compose.onNodeWithTag("deal-cross-discard").performClick()
+        settle()
+        assertTrue("放棄後不能再亮著重試", !row("deal-cross-retry"))
+        assertTrue("放棄後也不該留著放棄", !row("deal-cross-discard"))
+        assertEquals("放棄後回到原本的案子", "brand_shanwu", presenter.ui.value.draft?.deal?.brandId)
+        assertEquals(DealAssignmentStateUi.UNASSIGNED, presenter.ui.value.draft?.deal?.status)
+        assertTrue(
+            "放棄之後要有交代（notice=${presenter.ui.value.notice?.message}）",
+            presenter.ui.value.notice?.message != null,
+        )
+    }
+
     // ---------------------------------------------------------------- 底座
 
     private lateinit var vault: Vault
@@ -134,6 +182,7 @@ class CrossBrandDealUiTest {
     private lateinit var notices: MutableSharedFlow<String>
     private lateinit var deals: com.toptomcruise.missy.v2.data.deal.DealCoordinator
     private lateinit var editor: DraftEditor
+    private lateinit var repository: MissyRepository
     private lateinit var presenter: T1Presenter
     private var dir: File? = null
 
@@ -183,6 +232,7 @@ class CrossBrandDealUiTest {
             deals = deals,
             dealNoticesFlow = notices,
         )
+        repository = repo
         // 別的品牌（晴禾選品）已有一個案子；這一場的品牌（山霧設計）也有一個舊案。
         seedDeal("deal_wudian", "五店擴點", "brand_qinghe", "晴禾選品", order = 0)
         seedDeal("deal_shanwu_old", "山霧舊案", "brand_shanwu", "山霧設計", order = 1)
@@ -203,6 +253,19 @@ class CrossBrandDealUiTest {
         // 歸案清單要從雲端補拉所有品牌的案子（不是只看本機快取）。
         assertTrue(runBlockingRefresh(repo))
         awaitCondition { presenter.ui.value.draft?.deal?.brandGroups?.isNotEmpty() == true }
+    }
+
+    /** 開面板選〈晴禾選品・五店擴點〉，4 秒後送出失敗：卡上回到山霧設計並留重試。 */
+    private fun selectCrossBrandAndFail(status: Int = 500, code: String = "internal") {
+        api.brandAssignFailures += ApiException(code, status, "boom")
+        compose.onNodeWithTag("deal-pick").performClick()
+        compose.waitUntilAtLeastOneExists(tagMatcher("deal-pick-row:deal_wudian"), 5_000)
+        compose.onNodeWithTag("deal-pick-row:deal_wudian").performClick()
+        awaitCondition { presenter.ui.value.draft?.deal?.brandId == "brand_qinghe" }
+        clock.now += 4_000
+        runBlocking { repository.flushCrossBrandAssignments() }
+        settle()
+        awaitCondition { row("deal-cross-retry") }
     }
 
     private fun seedDeal(dealId: String, shortName: String, brandId: String, brandDisplayName: String, order: Long) {
