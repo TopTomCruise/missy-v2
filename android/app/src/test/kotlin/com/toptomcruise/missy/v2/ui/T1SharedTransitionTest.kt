@@ -51,7 +51,15 @@ class T1SharedTransitionTest {
     }
 
     private fun bounds(tag: String): Rect =
-        compose.onNodeWithTag(tag, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+        compose.onNodeWithTag(tag, useUnmergedTree = true).fetchSemanticsNode().let { node ->
+            // sharedBounds 過場中元素會暫時離開目標父層的版面範圍；boundsInRoot 會被父層裁成 0，改量實際位置與尺寸。
+            Rect(
+                node.positionInRoot.x,
+                node.positionInRoot.y,
+                node.positionInRoot.x + node.size.width,
+                node.positionInRoot.y + node.size.height,
+            )
+        }
 
     private fun count(tag: String): Int =
         compose.onAllNodesWithTag(tag, useUnmergedTree = true).fetchSemanticsNodes().size
