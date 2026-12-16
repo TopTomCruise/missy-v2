@@ -40,8 +40,10 @@ import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
 
 /**
- * 改期限紀錄的寫入時機：排進佇列當下就被背景送完、App 重開後佇列才送完，都要看得到已改好。
- * 需要自己組資料層（可插 schedule 與重建整組），所以跟 DueEditBehaviorTest 分開。
+ * 改期限紀錄的寫入時機（票 #108：回覆改成連網送出，不再進佇列）：
+ * 按下後 4 秒窗一過就送完，紀錄與回執同一個交易，畫面仍要看得到已改好；
+ * App 在窗內被關掉，那一筆不存在，重開以雲端為準、不會自己送出去。
+ * 需要自己組資料層（可重建整組），所以跟 DueEditBehaviorTest 分開。
  */
 @RunWith(AndroidJUnit4::class)
 @Config(sdk = [35], application = Application::class)
@@ -52,8 +54,6 @@ class DueEditQueueTimingTest {
     private val clock = FixedClock(Instant.parse("2026-12-13T22:00:00Z").toEpochMilli())
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var presenterScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
-    private var onSchedule: (() -> Unit)? = null
-
     private lateinit var vault: Vault
     private lateinit var cloud: ReferenceCloud
     private lateinit var auth: AuthRepository
@@ -67,7 +67,6 @@ class DueEditQueueTimingTest {
     fun setUp() {
         RecordingRuntime.reset()
         RecorderState.capturing = false
-        onSchedule = null
 
         vault = com.toptomcruise.missy.v2.data.testVault(clock, taipei)
         cloud = ReferenceCloud().apply {
@@ -85,12 +84,7 @@ class DueEditQueueTimingTest {
             vault,
             cloud,
             clock,
-            schedule = {
-                onSchedule?.let { hook ->
-                    onSchedule = null
-                    hook()
-                }
-            },
+            schedule = {},
         )
         auth = AuthRepository(cloud, FakeSession("ws_test"), { _, _ -> "id-token" }, "client-id")
         sender = MutationSender(
@@ -130,39 +124,39 @@ class DueEditQueueTimingTest {
     }
 
     /**
-     * schedule 一被呼叫就同步送完：紀錄若在 schedule 之後才寫，回執會先到、被當成沒人等的回執丟掉，
-     * 接著寫入的紀錄沒有回執版號，畫面讀到 None 把改期限區收掉。
+     * 4 秒窗一過就送完：紀錄若在收掉那一筆之後才寫，回執會先到、被當成沒人等的回執丟掉，
+     * 畫面讀到 None 把改期限區收掉。紀錄與回執要在同一個交易。
      */
     @Test
-    fun `首次改期限在排進佇列當下就被送掉，已改好仍會出現`() = runBlocking {
+    fun `首次改期限按下就送完，已改好仍會出現`() = runBlocking {
         vault.saveDraft(cloud.serverDraft())
         openDuePage()
 
-        onSchedule = { runBlocking { sender.flush() } }
         presenter.openDueEdit()
         presenter.setDueText("下週三")
         presenter.submitDue()
+        // Worker 的下一輪：窗過了就送，送完才輪到畫面。
+        clock.now += 4_000
+        repository.flushOnlineTodoActions()
 
-        awaitCondition {
-            vault.mutationsForEntity(todoId).isEmpty() && presenter.ui.value.due?.dueDateIso == "2026-12-23"
-        }
+        awaitCondition { presenter.ui.value.due?.dueDateIso == "2026-12-23" }
         composeIdle()
 
         assertEquals(
-            "首次改期限在排進佇列當下就送完，資料層必須在 schedule 之前記下紀錄，畫面應顯示已改好",
+            "按下就送完，資料層必須在收掉那一筆的同一個交易記下紀錄，畫面應顯示已改好",
             DueEditPhase.Done,
             presenter.ui.value.dueEdit?.phase,
         )
+        assertTrue("連網送出沒有佇列列", vault.mutationsForEntity(todoId).isEmpty())
     }
 
     /**
-     * App 被系統關掉後重開：
-     * 送出「下週三」後整個行程重建（新的 DraftEditor／MissyRepository／T1Presenter，共用同一個 Vault）。
-     * 重開進該待辦會看到 Waiting；記憶體裡的紀錄已經沒了，回執必須自己帶得出原文與版號，
-     * 不然送出成功後畫面會直接收掉改期限區，「已改好」不會出現。
+     * App 在 4 秒窗內被系統關掉：那一筆只在記憶體裡。
+     * 整個行程重建（新的 DraftEditor／MissyRepository／T1Presenter，共用同一個 Vault）後
+     * 以雲端為準：沒有等待中的改期限，也不會自己送出去。
      */
     @Test
-    fun `送出後App被關掉再開，等待中的改期限送出成功後會顯示已改好`() = runBlocking {
+    fun `送出後App在復原窗內被關掉，重開以雲端為準不會自己送`() = runBlocking {
         vault.saveDraft(cloud.serverDraft())
         openDuePage()
         presenter.openDueEdit()
@@ -173,19 +167,18 @@ class DueEditQueueTimingTest {
         // 模擬 App 行程被殺重開（共用同一個本機 SQLite Vault，但記憶體裡的 DraftEditor／MissyRepository 全新）
         buildStack()
         openDuePage()
-        assertEquals(DueEditPhase.Waiting, presenter.ui.value.dueEdit?.phase)
-
-        sender.flush()
-        awaitCondition {
-            vault.mutationsForEntity(todoId).isEmpty() && presenter.ui.value.due?.dueDateIso == "2026-12-23"
-        }
-        composeIdle()
-
         assertEquals(
-            "App 重開後看著等待中的改期限送出成功，應該顯示已改好而非直接收掉",
-            DueEditPhase.Done,
-            presenter.ui.value.dueEdit?.phase,
+            "復原窗內的改期限只在記憶體裡，重開不該還在等待",
+            null,
+            presenter.ui.value.dueEdit,
         )
+
+        clock.now += 4_000
+        repository.flushOnlineTodoActions()
+        composeIdle()
+        assertTrue("重開後沒有那一筆，不會自己送出去", cloud.attempts.isEmpty())
+        assertEquals("期限照雲端", "2026-12-14", vault.todo(todoId)!!.due.dueDate)
+        assertTrue("沒有佇列列", vault.mutationsForEntity(todoId).isEmpty())
     }
 
     private fun openDuePage() {

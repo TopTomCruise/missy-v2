@@ -219,6 +219,9 @@ private fun catalogActions(state: TodoState) = TodoActionAvailability(
     complete = state == TodoState.TODO_STATE_ADDED || state == TodoState.TODO_STATE_SUGGESTED,
     snooze = state != TodoState.TODO_STATE_SNOOZED,
     remove = state != TodoState.TODO_STATE_DISMISSED,
+    // 示意稿也要跟資料層同一個答案：加入只給還沒決定的卡，回覆只給還開著的卡。
+    add = state == TodoState.TODO_STATE_SUGGESTED,
+    reply = state == TodoState.TODO_STATE_ADDED || state == TodoState.TODO_STATE_SUGGESTED,
 )
 
 private fun homeFixture(id: T1StateId, draft: DraftView?, processing: ProcessingView?): HomeView {

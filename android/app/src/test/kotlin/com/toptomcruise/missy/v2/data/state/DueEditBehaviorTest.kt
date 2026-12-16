@@ -219,7 +219,9 @@ class DueEditBehaviorTest {
         assertEquals(DueEditPhase.Waiting, presenter.ui.value.dueEdit?.phase)
         assertEquals("下週三", presenter.ui.value.dueEdit?.text)
         assertEquals("2026-12-14", vault.todo(todoId)!!.due.dueDate)
-        assertEquals(1, vault.mutationsForEntity(todoId).size)
+        // 連網送出：不進佇列，路上就是這一筆（畫面與資料層同一個答案）。
+        assertEquals(emptyList<PendingMutation>(), vault.mutationsForEntity(todoId))
+        assertEquals(DueReplyState.Waiting("下週三"), repository.dueReplyState(todoId))
         assertTrue("還沒送出就不算已送", cloud.attempts.isEmpty())
     }
 
@@ -234,8 +236,12 @@ class DueEditBehaviorTest {
         presenter.submitDue()
         presenter.submitDue()
 
-        assertEquals(1, vault.mutationsForEntity(todoId).size)
+        // 連點不會多排：路上只有一筆，雲端也只會收到一筆。
+        assertEquals(DueReplyState.Waiting("下週三"), repository.dueReplyState(todoId))
         assertEquals(DueEditPhase.Waiting, presenter.ui.value.dueEdit?.phase)
+        flushAll()
+        awaitEdit(DueEditPhase.Done)
+        assertEquals(1, cloud.attempts.count { it.field == "due" })
     }
 
     @Test
@@ -244,7 +250,7 @@ class DueEditBehaviorTest {
         openDuePage()
 
         submit("下週三")
-        sender.flush()
+        flushAll()
         awaitEdit(DueEditPhase.Done)
         awaitCondition { presenter.ui.value.due?.dueDateIso == "2026-12-23" }
 
@@ -264,7 +270,7 @@ class DueEditBehaviorTest {
         openDuePage()
 
         submit("今天")
-        sender.flush()
+        flushAll()
         awaitEdit(DueEditPhase.Done)
 
         assertEquals("2026-12-14", presenter.ui.value.due?.dueDateIso)
@@ -278,7 +284,7 @@ class DueEditBehaviorTest {
         openDuePage()
 
         submit("今天")
-        sender.flush()
+        flushAll()
         awaitEdit(DueEditPhase.Done)
 
         assertFalse(presenter.ui.value.due!!.remindAgain)
@@ -291,7 +297,7 @@ class DueEditBehaviorTest {
         openDuePage()
 
         submit("昨天")
-        sender.flush()
+        flushAll()
         awaitEdit(DueEditPhase.Done)
 
         val plan = DueReminder.plan(listOf(vault.todo(todoId)!!), vault.dueReminders(), clock.nowMs(), taipei)
@@ -306,7 +312,7 @@ class DueEditBehaviorTest {
         openDuePage()
 
         submit("下週三")
-        sender.flush()
+        flushAll()
         awaitEdit(DueEditPhase.Done)
 
         assertEquals("2026-12-23", vault.todo(todoId)!!.due.dueDate)
@@ -319,7 +325,7 @@ class DueEditBehaviorTest {
         openDuePage()
 
         submit("再看看")
-        sender.flush()
+        flushAll()
         awaitEdit(DueEditPhase.Rejected)
 
         val edit = presenter.ui.value.dueEdit!!
@@ -327,7 +333,8 @@ class DueEditBehaviorTest {
         assertEquals(MutationRejectionUi.INVALID_INPUT, edit.rejection)
         assertNotNull(edit.rejectedMutationId)
         assertEquals("2026-12-14", presenter.ui.value.due?.dueDateIso)
-        assertEquals(1, vault.mutationsForEntity(todoId).count { it.status == MutationStatus.REJECTED })
+        assertEquals(emptyList<PendingMutation>(), vault.mutationsForEntity(todoId))
+        assertTrue("被拒的那一筆還在，可以重試或放棄", repository.hasOnlineTodoAction(edit.rejectedMutationId!!))
     }
 
     @Test
@@ -335,13 +342,13 @@ class DueEditBehaviorTest {
         seed(replyDue = null)
         openDuePage()
         submit("再看看")
-        sender.flush()
+        flushAll()
         awaitEdit(DueEditPhase.Rejected)
 
         cloud.replyDueDate = "2026-12-21"
         presenter.setDueText("下週一")
         presenter.submitDue()
-        sender.flush()
+        flushAll()
         awaitEdit(DueEditPhase.Done)
         awaitCondition { presenter.ui.value.due?.dueDateIso == "2026-12-21" }
 
@@ -376,7 +383,8 @@ class DueEditBehaviorTest {
         network.setOnline(true)
         presenter.submitDue()
         awaitEdit(DueEditPhase.Waiting)
-        assertEquals(1, vault.mutationsForEntity(todoId).size)
+        assertEquals(emptyList<PendingMutation>(), vault.mutationsForEntity(todoId))
+        assertEquals(DueReplyState.Waiting("下週三"), repository.dueReplyState(todoId))
     }
 
     // ---------------------------------------------------------------- 佇列與拒絕
@@ -389,12 +397,16 @@ class DueEditBehaviorTest {
 
         // 一張卡同一時間只讓一筆改動在路上：等待中被拒絕前，完成都先不排。
         assertNull("等待改期限時完成要收起", presenter.todo(todoId, TodoActionKind.TODO_ACTION_KIND_COMPLETE))
-        assertEquals(1, vault.mutationsForEntity(todoId).size)
+        assertEquals(emptyList<PendingMutation>(), vault.mutationsForEntity(todoId))
+        assertEquals(DueReplyState.Waiting("再看看"), repository.dueReplyState(todoId))
 
-        sender.flush()
+        flushAll()
         awaitEdit(DueEditPhase.Rejected)
         assertNull("被拒絕時先處理那一筆，不能另外排完成", presenter.todo(todoId, TodoActionKind.TODO_ACTION_KIND_COMPLETE))
-        assertEquals(1, vault.mutationsForEntity(todoId).size)
+        assertEquals(emptyList<PendingMutation>(), vault.mutationsForEntity(todoId))
+        val rejectedId = presenter.ui.value.dueEdit!!.rejectedMutationId!!
+        assertTrue("被拒的那一筆還在路上，只是停住了", repository.hasOnlineTodoAction(rejectedId))
+        assertTrue(repository.dueReplyState(todoId) is DueReplyState.Rejected)
         assertEquals("文字還在", "再看看", presenter.ui.value.dueEdit?.text)
     }
 
@@ -405,7 +417,7 @@ class DueEditBehaviorTest {
         submit("下週三")
         cloud.todoRevision = 4
         cloud.todoDueDate = "2026-12-20"
-        sender.flush()
+        flushAll()
         awaitEdit(DueEditPhase.Rejected)
         assertEquals(MutationRejectionUi.VERSION_CONFLICT, presenter.ui.value.dueEdit?.rejection)
 
@@ -416,11 +428,9 @@ class DueEditBehaviorTest {
         // 送出鍵就是現有的重試：補拉最新版後用同一句再送一次。
         cloud.replyDueDate = "2026-12-24"
         presenter.submitDue()
-        awaitCondition {
-            vault.mutationsForEntity(todoId).any { it.status == MutationStatus.PENDING && replyTextOf(it) == "下週三" }
-        }
+        // 重試用新的 id 與補拉後的新 base 立刻送出；路上只有這一筆。
         composeIdle()
-        sender.flush()
+        flushAll()
         awaitEdit(DueEditPhase.Done)
         awaitCondition { presenter.ui.value.due?.dueDateIso == "2026-12-24" }
 
@@ -436,7 +446,7 @@ class DueEditBehaviorTest {
         submit("下週三")
         cloud.todoRevision = 4
         cloud.todoDueDate = "2026-12-20"
-        sender.flush()
+        flushAll()
         awaitEdit(DueEditPhase.Rejected)
 
         presenter.closeDueEdit()
@@ -453,11 +463,9 @@ class DueEditBehaviorTest {
         assertEquals("下週一", presenter.ui.value.dueEdit?.text)
         cloud.replyDueDate = "2026-12-21"
         presenter.submitDue()
-        awaitCondition {
-            vault.mutationsForEntity(todoId).any { it.status == MutationStatus.PENDING && replyTextOf(it) == "下週一" }
-        }
+        awaitCondition { repository.dueReplyState(todoId) is DueReplyState.Waiting }
         composeIdle()
-        sender.flush()
+        flushAll()
         awaitEdit(DueEditPhase.Done)
         awaitCondition { presenter.ui.value.due?.dueDateIso == "2026-12-21" }
         assertEquals("2026-12-21", presenter.ui.value.due?.dueDateIso)
@@ -479,7 +487,7 @@ class DueEditBehaviorTest {
                 cloud.todoRevision = 5L
             }
         }
-        sender.flush()
+        flushAll()
         awaitCondition {
             vault.mutationsForEntity(todoId).isEmpty() && presenter.ui.value.due?.dueDateIso == "2026-12-30"
         }
@@ -496,18 +504,13 @@ class DueEditBehaviorTest {
 
         cloud.todoDueDate = "2026-12-20"
         cloud.todoRevision = 4L
-        sender.flush()
+        flushAll()
         awaitEdit(DueEditPhase.Rejected)
 
         // 衝突不能改字；送出鍵重送原本那句「明天」，補拉後的 base 是 4。
         presenter.setDueText("下週一")
         assertEquals("不能改字", "明天", presenter.ui.value.dueEdit?.text)
-        presenter.submitDue()
-        awaitCondition {
-            vault.mutationsForEntity(todoId).any { it.status == MutationStatus.PENDING && replyTextOf(it) == "明天" }
-        }
-        composeIdle()
-        // 重送後雲端沒有再前進（receipt.revision == 補拉後的 4）。
+        // 重送後雲端沒有再前進（receipt.revision == 補拉後的 4）：重試按下就送出，先裝好回執再按。
         sendOverride = { mutation ->
             Receipt.newBuilder().apply {
                 workspaceId = "ws_test"
@@ -522,16 +525,16 @@ class DueEditBehaviorTest {
             }.build()
         }
 
-        sender.flush()
+        presenter.submitDue()
         // 在同一畫面等：重送回同一版，卡片回到一般顯示，不能標成「已改好」把別台的 2026-12-20 說成 Missy 讀成。
         awaitCondition {
-            vault.mutationsForEntity(todoId).isEmpty() &&
-                presenter.ui.value.dueEdit == null &&
+            presenter.ui.value.dueEdit == null &&
                 presenter.ui.value.due?.dueDateIso == "2026-12-20"
         }
         composeIdle()
         assertNull("版號沒有前進，就不是這次改期限改成的那一版", presenter.ui.value.dueEdit)
         assertEquals("2026-12-20", presenter.ui.value.due?.dueDateIso)
+        assertEquals("沒有佇列列", emptyList<PendingMutation>(), vault.mutationsForEntity(todoId))
     }
 
     @Test
@@ -539,7 +542,7 @@ class DueEditBehaviorTest {
         seed(dueDate = "2026-12-14", replyDue = "2026-12-15")
         openDuePage()
         submit("明天")
-        sender.flush()
+        flushAll()
         awaitEdit(DueEditPhase.Done)
         awaitCondition { presenter.ui.value.due?.dueDateIso == "2026-12-15" }
         assertEquals("2026-12-15", presenter.ui.value.due?.dueDateIso)
@@ -592,7 +595,7 @@ class DueEditBehaviorTest {
         seed(replyDue = null)
         openDuePage()
         submit("再看看")
-        sender.flush()
+        flushAll()
         awaitEdit(DueEditPhase.Rejected)
 
         presenter.closeDueEdit()
@@ -626,7 +629,7 @@ class DueEditBehaviorTest {
         seed(replyDue = null)
         openDuePage()
         submit("再看看")
-        sender.flush()
+        flushAll()
         awaitEdit(DueEditPhase.Rejected)
 
         presenter = reopen()
@@ -642,7 +645,7 @@ class DueEditBehaviorTest {
         seed(replyDue = "2026-12-23")
         openDuePage()
         submit("下週三")
-        sender.flush()
+        flushAll()
         awaitEdit(DueEditPhase.Done)
 
         presenter = reopen()
@@ -657,7 +660,7 @@ class DueEditBehaviorTest {
         seed(replyDue = "2026-12-23")
         openDuePage()
         submit("下週三")
-        sender.flush()
+        flushAll()
         awaitEdit(DueEditPhase.Done)
 
         presenter.openDueEdit()
@@ -675,7 +678,7 @@ class DueEditBehaviorTest {
         awaitCondition { presenter.ui.value.due?.sync?.state == MutationSyncStateUi.WAITING }
 
         // 雲端讀懂、佇列清空、卡片換新版號，但畫面還沒收到新的快照。
-        sender.flush()
+        flushAll()
 
         // 使用者看得到的那一頁就是剛才那一頁，直接再按改期限。
         presenter.openDueEdit()
@@ -690,28 +693,17 @@ class DueEditBehaviorTest {
         submit("下週三")
         cloud.todoRevision = 4
         cloud.todoDueDate = "2026-12-20"
-        sender.flush()
+        flushAll()
         awaitEdit(DueEditPhase.Rejected)
 
         cloud.replyDueDate = "2026-12-24"
-        // 重試一排進佇列就在同一條執行緒上送掉：送出比畫面先跑完，畫面只看到「佇列空了」。
-        val queued = java.util.concurrent.CountDownLatch(1)
-        val release = java.util.concurrent.CountDownLatch(1)
-        onSchedule = {
-            queued.countDown()
-            runBlocking { sender.flush() }
-            // 比 awaitCondition（10 秒）長：產品碼壞掉時要讓上面那條等到逾時變紅，
-            // 不能讓這裡先自己放行而誤綠。
-            release.await(30, TimeUnit.SECONDS)
-        }
+        // 重試按下就用新的 id 與新的 base 直接送出：送出比畫面先跑完的那一刻，
+        // 回執在收掉那一筆的同一個交易就記下了，所以資料層已經知道雲端收下了，畫面要標成已改好。
         presenter.submitDue()
-        assertTrue("重試要排進佇列", queued.await(5, java.util.concurrent.TimeUnit.SECONDS))
-        // 佇列先空了（送出在 hook 裡就跑完），重試的協程還沒回到畫面：
-        // 回執在刪列的同一個交易就記下了，所以這一刻資料層已經知道雲端收下了，畫面要標成已改好。
+        awaitCondition { repository.dueReplyState(todoId) is DueReplyState.Settled }
         awaitCondition { presenter.ui.value.due?.sync?.state == MutationSyncStateUi.SYNCED }
         awaitCondition { presenter.ui.value.dueEdit?.phase == DueEditPhase.Done }
-        assertNotNull("佇列先清空時不能把改期限區收掉", presenter.ui.value.dueEdit)
-        release.countDown()
+        assertNotNull("改期限區不能在中途被收掉", presenter.ui.value.dueEdit)
 
         awaitEdit(DueEditPhase.Done)
         awaitCondition { presenter.ui.value.due?.dueDateIso == "2026-12-24" }
@@ -803,7 +795,7 @@ class DueEditBehaviorTest {
 
         openDuePage()
         submit("明天")
-        sender.flush()
+        flushAll()
         awaitEdit(DueEditPhase.Done)
         coordinator.run()
 
@@ -839,7 +831,7 @@ class DueEditBehaviorTest {
         submit("下週三")
         cloud.todoRevision = 4
         cloud.todoDueDate = "2026-12-20"
-        sender.flush()
+        flushAll()
         awaitEdit(DueEditPhase.Rejected)
         assertEquals(MutationRejectionUi.VERSION_CONFLICT, presenter.ui.value.dueEdit?.rejection)
 
@@ -849,21 +841,30 @@ class DueEditBehaviorTest {
         presenter.submitDue()
         composeIdle()
 
+        // 離線按送出：什麼都沒送出去，也沒有多一筆。
+        val sentBefore = cloud.attempts.count { it.field == "due" }
+        assertEquals(
+            "離線按送出不能送出任何東西（目前送過 ${cloud.attempts.map { it.field to it.clientMutationId }}）",
+            1,
+            sentBefore,
+        )
+        assertEquals("連網送出沒有佇列列", emptyList<PendingMutation>(), vault.mutationsForEntity(todoId))
+
         network.setOnline(true)
         awaitCondition { presenter.ui.value.sync.online }
         cloud.replyDueDate = "2026-12-24"
         presenter.submitDue()
         composeIdle()
 
-        val rows = vault.mutationsForEntity(todoId)
-        assertEquals(
-            "衝突那一筆還沒解決前，佇列不能多一筆（目前 rows=${rows.map { it.status to it.lastError }}）",
-            1,
-            rows.size,
-        )
-        awaitCondition { vault.mutationsForEntity(todoId).singleOrNull()?.status == MutationStatus.PENDING }
-        sender.flush()
+        // 連線後按送出：重試原本那一筆（同一句、新 id），不是另外多送一筆。
+        awaitCondition { cloud.attempts.count { it.field == "due" } == 2 }
         awaitEdit(DueEditPhase.Done)
+        assertEquals("重試送的是同一句", "下週三", replyTextOf(cloud.attempts.last()))
+        assertTrue(
+            "重試要換新 id（雲端把拒絕回執存在舊 id 上）",
+            cloud.attempts[0].clientMutationId != cloud.attempts[1].clientMutationId,
+        )
+        assertEquals("重試只換 id 重送同一句，雲端只收下一筆", 1, cloud.appliedIds.size)
         assertEquals("2026-12-24", vault.todo(todoId)?.due?.dueDate)
     }
 
@@ -874,7 +875,7 @@ class DueEditBehaviorTest {
         submit("下週三")
         cloud.todoRevision = 4
         cloud.todoDueDate = "2026-12-20"
-        sender.flush()
+        flushAll()
         awaitEdit(DueEditPhase.Rejected)
 
         network.setOnline(false)
@@ -895,7 +896,7 @@ class DueEditBehaviorTest {
         submit("下週三")
         cloud.todoRevision = 4
         cloud.todoDueDate = "2026-12-20"
-        sender.flush()
+        flushAll()
         awaitEdit(DueEditPhase.Rejected)
 
         network.setOnline(false)
@@ -920,7 +921,7 @@ class DueEditBehaviorTest {
         awaitCondition { presenter.ui.value.due?.sync?.state == MutationSyncStateUi.WAITING }
 
         // 雲端已讀懂、佇列已清空、卡片換到新版號，但畫面快照還沒換過來。
-        sender.flush()
+        flushAll()
 
         val completeId = presenter.todo(todoId, TodoActionKind.TODO_ACTION_KIND_COMPLETE)
         assertNotNull("佇列已清空時按完成不能被舊快照吃掉", completeId)
@@ -936,26 +937,18 @@ class DueEditBehaviorTest {
         submit("下週三")
         cloud.todoRevision = 4
         cloud.todoDueDate = "2026-12-20"
-        sender.flush()
+        flushAll()
         awaitEdit(DueEditPhase.Rejected)
 
-        // 重試那一筆排進佇列後先送出，得到看不懂；接著別台推進到 rev 5 並補拉，
-        // 這時 retryRejected 的協程還沒回到畫面。
+        // 重試那一筆送出得到看不懂；同時別台推進到 rev 5 並補拉，
+        // 補拉完成後畫面才收到看不懂。
         cloud.replyDueDate = null
-        val queued = java.util.concurrent.CountDownLatch(1)
-        val release = java.util.concurrent.CountDownLatch(1)
-        onSchedule = {
-            runBlocking {
-                sender.flush()
-                cloud.todoRevision = 5
-                cloud.todoDueDate = "2026-12-22"
-                repository.refreshDraft(cloud.draftId)
-            }
-            queued.countDown()
-            release.await(5, java.util.concurrent.TimeUnit.SECONDS)
+        onBeforeGetDraft = {
+            onBeforeGetDraft = null
+            cloud.todoRevision = 5
+            cloud.todoDueDate = "2026-12-22"
         }
         presenter.submitDue()
-        assertTrue(queued.await(5, java.util.concurrent.TimeUnit.SECONDS))
 
         awaitCondition {
             presenter.ui.value.dueEdit?.phase == DueEditPhase.Rejected &&
@@ -972,14 +965,9 @@ class DueEditBehaviorTest {
                 presenter.ui.value.dueEdit?.text == "下週一"
         }
 
-        // 舊的重試協程現在才回到畫面，帶著舊的 base 4：不能蓋掉新一筆。
-        release.countDown()
-        composeIdle()
-
-        sender.flush()
-        awaitCondition {
-            vault.mutationsForEntity(todoId).isEmpty() && presenter.ui.value.due?.dueDateIso == "2026-12-25"
-        }
+        // 新一筆送出後，舊那一筆的收尾不能蓋掉它。
+        flushAll()
+        awaitCondition { presenter.ui.value.due?.dueDateIso == "2026-12-25" }
         composeIdle()
 
         assertEquals(
@@ -996,25 +984,10 @@ class DueEditBehaviorTest {
         submit("明天")
         cloud.todoDueDate = "2026-12-20"
         cloud.todoRevision = 4L
-        sender.flush()
+        flushAll()
         awaitEdit(DueEditPhase.Rejected)
 
-        val pullStarted = java.util.concurrent.CountDownLatch(1)
-        val allowPull = java.util.concurrent.CountDownLatch(1)
-        onBeforeGetDraft = {
-            onBeforeGetDraft = null
-            pullStarted.countDown()
-            allowPull.await(5, java.util.concurrent.TimeUnit.SECONDS)
-        }
-        presenter.submitDue()
-        assertTrue(pullStarted.await(5, java.util.concurrent.TimeUnit.SECONDS))
-
-        // 重試還在補拉途中，使用者離開再重新打開同一件待辦。
-        presenter.backHome()
-        openDuePage()
-        assertEquals(DueEditPhase.Waiting, presenter.ui.value.dueEdit?.phase)
-
-        // 放行補拉，並讓重送回同一版（rev 4）。
+        // 讓重送回同一版（rev 4）。
         sendOverride = { mutation ->
             Receipt.newBuilder().apply {
                 workspaceId = "ws_test"
@@ -1028,15 +1001,17 @@ class DueEditBehaviorTest {
                 revision = 4L
             }.build()
         }
-        allowPull.countDown()
-        awaitCondition { vault.mutationsForEntity(todoId).any { it.status == MutationStatus.PENDING } }
-        sender.flush()
-        awaitCondition {
-            vault.mutationsForEntity(todoId).isEmpty() && presenter.ui.value.due?.dueDateIso == "2026-12-20"
-        }
+        presenter.submitDue()
+        // 重試補拉後拿到的仍是同一版（rev 4）：不能把別台的 2026-12-20 說成這次改期限讀懂的。
+        awaitCondition { presenter.ui.value.due?.dueDateIso == "2026-12-20" }
         composeIdle()
 
+        // 離開再重新打開同一件待辦：畫面看的是資料層那一筆，結果不變。
+        presenter.backHome()
+        openDuePage()
+        composeIdle()
         assertNull("雲端回同一版（rev 4）不能拿舊版號當 base 誤標成已改好", presenter.ui.value.dueEdit)
+        assertEquals("沒有佇列列", emptyList<PendingMutation>(), vault.mutationsForEntity(todoId))
     }
 
     @Test
@@ -1046,35 +1021,22 @@ class DueEditBehaviorTest {
         submit("下週三")
         cloud.todoRevision = 4
         cloud.todoDueDate = "2026-12-20"
-        sender.flush()
+        flushAll()
         awaitEdit(DueEditPhase.Rejected)
 
         cloud.replyDueDate = "2026-12-24"
-        presenter.submitDue()
-        awaitCondition { vault.mutationsForEntity(todoId).any { it.status == MutationStatus.PENDING } }
-        composeIdle()
-
-        // 第一趟 getDraft 是回覆的補拉（成功，刪列＋換新版號）；第二趟是補拉記號，慢一點才失敗。
+        // getDraft 的順序：① 換新 base 的補拉、② 回執後讀懂期限的補拉、③ 送達後的補拉記號（這裡失敗）。
         val getCount = AtomicInteger(0)
-        val refreshStarted = CountDownLatch(1)
-        val allowRefreshFail = CountDownLatch(1)
         onBeforeGetDraft = {
-            if (getCount.incrementAndGet() == 2) {
-                refreshStarted.countDown()
-                allowRefreshFail.await(5, TimeUnit.SECONDS)
-                throw ApiException.network(java.io.IOException("補拉暫時斷線"))
-            }
+            if (getCount.incrementAndGet() == 3) throw ApiException.network(java.io.IOException("補拉暫時斷線"))
         }
 
-        val worker = CoroutineScope(Dispatchers.IO).launch { sender.flush() }
-        assertTrue("應該進到補拉記號那趟", refreshStarted.await(5, TimeUnit.SECONDS))
-        // 回覆那一筆已經離開佇列：這一刻資料層就知道雲端收下了，不能等後面那趟補拉。
+        presenter.submitDue()
+        // 回覆那一筆已經離開路線：這一刻資料層就知道雲端收下了，不能等後面那趟補拉。
         awaitCondition {
             presenter.ui.value.due?.sync?.state == MutationSyncStateUi.SYNCED &&
                 presenter.ui.value.due?.dueDateIso == "2026-12-24"
         }
-        allowRefreshFail.countDown()
-        worker.join()
         composeIdle()
 
         assertEquals(
@@ -1091,25 +1053,21 @@ class DueEditBehaviorTest {
         submit("下週三")
         cloud.todoRevision = 4
         cloud.todoDueDate = "2026-12-20"
-        sender.flush()
+        flushAll()
         awaitEdit(DueEditPhase.Rejected)
 
         cloud.replyDueDate = "2026-12-24"
-        presenter.submitDue()
-        awaitCondition { vault.mutationsForEntity(todoId).any { it.status == MutationStatus.PENDING } }
-        composeIdle()
-
+        // 第③趟（送達後的補拉記號）被系統停掉：回執早已在收掉那一筆的同一個交易記下。
         val getCount = AtomicInteger(0)
         onBeforeGetDraft = {
-            if (getCount.incrementAndGet() == 2) throw CancellationException("Worker 被系統停掉")
+            if (getCount.incrementAndGet() == 3) throw CancellationException("Worker 被系統停掉")
         }
 
-        val workerScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-        val worker = workerScope.launch { sender.flush() }
-        worker.join()
-        workerScope.cancel()
+        presenter.submitDue()
+        awaitCondition { repository.dueReplyState(todoId) is DueReplyState.Settled }
+        composeIdle()
 
-        assertTrue("佇列已清空", vault.mutationsForEntity(todoId).isEmpty())
+        assertEquals("沒有佇列列", emptyList<PendingMutation>(), vault.mutationsForEntity(todoId))
         assertEquals("2026-12-24", vault.todo(todoId)?.due?.dueDate)
 
         // 使用者離開再重進：資料層已經記下這一筆，不能再鎖在等待。
@@ -1140,7 +1098,7 @@ class DueEditBehaviorTest {
         openDuePage()
         submit("下週三")
         rig.conflict(rig.first)
-        rig.sender.flush()
+        flushAll()
         awaitEdit(DueEditPhase.Rejected)
 
         // 使用者切到待辦 B 送出「後天」：B 在佇列上等。
@@ -1152,12 +1110,15 @@ class DueEditBehaviorTest {
         awaitEdit(DueEditPhase.Waiting)
 
         // A 的重試換了新 id 排進佇列：它的收尾不得把 B 的紀錄蓋掉。
-        val rejectedA = vault.mutationsForEntity(rig.first).single()
-        val outcome = rig.repository.retryRejected(rejectedA.clientMutationId)
+        val rejectedA = (rig.repository.dueReplyState(rig.first) as DueReplyState.Rejected).clientMutationId
+        val outcome = rig.repository.retryRejected(rejectedA)
         assertTrue("A 的重試要排得進去", outcome is RetryOutcome.Retried)
 
-        rig.sender.flush()
-        awaitCondition { vault.mutations().isEmpty() }
+        flushAll()
+        awaitCondition {
+            rig.repository.dueReplyState(rig.first) is DueReplyState.Settled &&
+                rig.repository.dueReplyState(rig.second) is DueReplyState.Settled
+        }
         composeIdle()
 
         assertEquals("B 的期限要換成雲端讀懂的", "2026-12-16", presenter.ui.value.due?.dueDateIso)
@@ -1244,6 +1205,16 @@ class DueEditBehaviorTest {
         presenter.openDueEdit()
         presenter.setDueText(text)
         presenter.submitDue()
+    }
+
+    /**
+     * 票 #108：改期限回覆是連網送出，按下先放 4 秒復原窗。送出的順序照 Worker：
+     * 先送連網動作（回覆），再送升級前留在佇列的舊列。
+     */
+    private suspend fun flushAll() {
+        clock.now += UndoWindow.WINDOW_MS
+        repository.flushOnlineTodoActions()
+        sender.flush()
     }
 
     private fun reopen(): T1Presenter {
@@ -1450,7 +1421,7 @@ class DueEditBehaviorTest {
         }
 
         suspend fun pump() {
-            runCatching { sender.flush() }
+            runCatching { flushAll() }
         }
 
         /** 收尾：能送就送、被拒絕就重試一次，還送不出去就放棄，讓每個序列都在佇列清空後受檢。 */

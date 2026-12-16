@@ -47,11 +47,11 @@ fun interface ClientIds {
 /** 重試排入後的新身分與它的 base：在同一交易讀出，送出端同時跑也拿得到。 */
 data class QueuedRetry(val clientMutationId: String, val baseRevision: Long?)
 
-/** 連網送出的三個待辦狀態動作現在走到哪裡；[FAILED] 的卡回到原本狀態，只留重試圖示。 */
+/** 連網送出的待辦動作現在走到哪裡；[FAILED] 的卡回到原本狀態，只留重試。 */
 enum class OnlineTodoPhase { WAITING_UNDO, SENDING, FAILED }
 
 /**
- * 這張待辦現在能不能做完成、稍後、移除。
+ * 這張待辦現在能不能做加入、完成、稍後、移除與改期限回覆。
  * 只有 [DraftEditor.todoActionAvailability] 回答這個問題：
  * 畫面拿它決定按鈕／手勢亮不亮，[DraftEditor.startOnlineTodoAction] 拿它決定收不收。
  * 兩邊不再各算一套，才不會出現「亮著但按了沒反應」。
@@ -60,11 +60,15 @@ data class TodoActionAvailability(
     val complete: Boolean = false,
     val snooze: Boolean = false,
     val remove: Boolean = false,
+    val add: Boolean = false,
+    val reply: Boolean = false,
 ) {
     fun allows(kind: TodoActionKind): Boolean = when (kind) {
         TodoActionKind.TODO_ACTION_KIND_COMPLETE -> complete
         TodoActionKind.TODO_ACTION_KIND_SNOOZE -> snooze
         TodoActionKind.TODO_ACTION_KIND_REMOVE -> remove
+        TodoActionKind.TODO_ACTION_KIND_ADD -> add
+        TodoActionKind.TODO_ACTION_KIND_REPLY -> reply
         else -> false
     }
 
@@ -74,18 +78,23 @@ data class TodoActionAvailability(
 }
 
 /**
- * 連網送出的待辦狀態動作（完成、稍後、移除）：
+ * 連網送出的待辦動作（加入、完成、稍後、移除、改期限回覆）：
  * 只存在記憶體，不進離線佇列、也不先寫進本機卡片。4 秒復原窗內畫面靠這一筆顯示新狀態；
  * App 被關掉就整個消失，重開後卡片就是雲端的狀態（資料庫從頭到尾沒被改過）。
+ * 回覆沒有本機能決定的目標狀態：期限只有雲端讀得懂，所以 [targetState] 是 null。
  */
 data class OnlineTodoAction(
     val clientMutationId: String,
     val todoId: String,
     val draftId: String,
     val kind: TodoActionKind,
-    val targetState: TodoState,
+    val targetState: TodoState?,
     val snoozeUntilMs: Long?,
     val removalReason: com.toptomcruise.missy.v2.SuppressionReason?,
+    /** 回覆的原文；只有 REPLY 有。 */
+    val replyText: String = "",
+    /** 按下送出那一刻：雲端用它算「這週五前」這種相對期限（只有 REPLY 有）。 */
+    val repliedAtMs: Long = 0,
     val phase: OnlineTodoPhase,
     val notBefore: Long,
     val rejection: MutationRejection? = null,
@@ -145,14 +154,20 @@ class DraftEditor(
 
     /**
      * 畫面上的那一張：4 秒復原窗與送出中都用使用者的動作，雲端回覆後才換成雲端內容。
-     * 被拒時回到原本狀態（資料庫本來就沒被改過），只留重試圖示。
+     * 被拒時回到原本狀態（資料庫本來就沒被改過），只留重試。回覆沒有本機能算的狀態，卡片不動。
      */
     fun displayTodo(source: TodoCard): TodoCard {
         val action = onlineTodoAction(source.todoId) ?: return source
-        if (action.phase == OnlineTodoPhase.FAILED) return source
+        // 版本衝突停住的「加入」還是以你的動作為準：卡片是已加入，停住的是下面那一筆（再送一次／放棄）。
+        // 其他被拒絕（斷線、看不懂）跟狀態動作一樣回到原狀態，由卡上的重試處理。
+        val stoppedAdd = action.phase == OnlineTodoPhase.FAILED &&
+            action.kind == TodoActionKind.TODO_ACTION_KIND_ADD &&
+            action.rejection == MutationRejection.VERSION_CONFLICT
+        if (action.phase == OnlineTodoPhase.FAILED && !stoppedAdd) return source
+        val target = action.targetState ?: return source
         return source.toBuilder().apply {
-            state = action.targetState
-            if (action.targetState == TodoState.TODO_STATE_SNOOZED && action.snoozeUntilMs != null) {
+            state = target
+            if (target == TodoState.TODO_STATE_SNOOZED && action.snoozeUntilMs != null) {
                 snoozedUntil = timestampFromEpochMillis(action.snoozeUntilMs)
             } else {
                 clearSnoozedUntil()
@@ -161,7 +176,7 @@ class DraftEditor(
     }
 
     /**
-     * 這張待辦現在能做哪些狀態動作。連網、這張卡沒有在路上的動作、佇列沒有還在等的舊筆、
+     * 這張待辦現在能做哪些動作。連網、這張卡沒有在路上的動作、佇列沒有還在等的舊筆，
      * 而且卡片還沒到目標狀態才算可以；版本衝突停住的卡要先處理那一筆，也先不做。
      */
     fun todoActionAvailability(
@@ -176,23 +191,27 @@ class DraftEditor(
     }
 
     /**
-     * 按下完成、稍後或移除。收不收完全由 [todoActionAvailability] 決定，
+     * 按下加入、完成、稍後、移除或送出改期限回覆。收不收完全由 [todoActionAvailability] 決定，
      * 這裡只負責在通過之後記在記憶體並排 4 秒後的送出。
      */
     fun startOnlineTodoAction(
         todoId: String,
         kind: TodoActionKind,
         snoozeUntilMs: Long? = null,
+        replyText: String = "",
         removalReason: com.toptomcruise.missy.v2.SuppressionReason? = null,
         onlineNow: Boolean,
         stopped: Boolean = false,
     ): String? {
-        val target = targetStateOf(kind) ?: return null
+        val target = targetStateOf(kind)
         if (kind == TodoActionKind.TODO_ACTION_KIND_SNOOZE) requireNotNull(snoozeUntilMs) { "稍後需要真實的喚回時間" }
         val now = clock.nowMs()
         val action = synchronized(onlineLock) {
             val plan = onlineTodoPlan(todoId, onlineNow, stopped, now) ?: return null
             if (!plan.availability.allows(kind)) return null
+            val previous = onlineActions[todoId]
+            // 被拒的回覆擋不住其他動作（PR #93 的同一條規則）：換做別的動作等於放棄那一筆。
+            if (previous != null && kind != TodoActionKind.TODO_ACTION_KIND_REPLY) onlineActions.remove(todoId)
             OnlineTodoAction(
                 clientMutationId = ids.nextClientMutationId(),
                 todoId = todoId,
@@ -201,6 +220,8 @@ class DraftEditor(
                 targetState = target,
                 snoozeUntilMs = snoozeUntilMs,
                 removalReason = removalReason,
+                replyText = if (kind == TodoActionKind.TODO_ACTION_KIND_REPLY) replyText else "",
+                repliedAtMs = if (kind == TodoActionKind.TODO_ACTION_KIND_REPLY) now else 0,
                 phase = OnlineTodoPhase.WAITING_UNDO,
                 notBefore = now + UndoWindow.WINDOW_MS,
             ).also { onlineActions[todoId] = it }
@@ -223,20 +244,29 @@ class DraftEditor(
         nowMs: Long,
     ): OnlineTodoPlan? {
         if (!onlineNow || stopped) return null
-        if (onlineActions.containsKey(todoId)) return null
+        val existing = onlineActions[todoId]
         val todo = vault.todo(todoId) ?: return null
         // 還在等送出的舊筆（升級前的狀態列、等模型讀期限的回覆）先照原順序送完，不從新的路插隊；
         // 被拒絕的是停下來的，不擋新的動作，否則按了會沒反應。
         if (vault.mutationsForSyncEntity(todoId).any { it.status == MutationStatus.PENDING }) return null
+        // 等復原或送出中的那一筆還沒有結果：這一張卡先不再排第二個動作。
+        if (existing != null && existing.phase != OnlineTodoPhase.FAILED) return null
+        // 被拒的狀態動作要用它自己的重試處理；只有回覆可以換一句話取代被拒的那一筆。
+        val replacedReply = existing != null && existing.kind == TodoActionKind.TODO_ACTION_KIND_REPLY
+        if (existing != null && !replacedReply) return null
         val draftId = vault.todoDraftId(todoId) ?: return null
+        val open = todo.state == TodoState.TODO_STATE_ADDED || todo.state == TodoState.TODO_STATE_SUGGESTED
         return OnlineTodoPlan(
             draftId = draftId,
             availability = TodoActionAvailability(
                 // 完成只在還開著的卡上出現（單件頁）；稍後／移除過的卡不另外給完成。
-                complete = todo.state == TodoState.TODO_STATE_ADDED ||
-                    todo.state == TodoState.TODO_STATE_SUGGESTED,
+                complete = open,
                 snooze = !stillAt(todo, TodoState.TODO_STATE_SNOOZED, nowMs),
                 remove = !stillAt(todo, TodoState.TODO_STATE_DISMISSED, nowMs),
+                // 加入只給還沒決定的卡；已加入的卡不給第二支「加入待辦」。
+                add = todo.state == TodoState.TODO_STATE_SUGGESTED,
+                // 回覆只在還開著的卡（完成／移除／稍後的卡沒有改期限可回）。
+                reply = open,
             ),
         )
     }
@@ -255,6 +285,9 @@ class DraftEditor(
     /**
      * 使用者按重試：同一個 client_mutation_id 再送一次（雲端已有冪等），
      * base 用這一刻的已確認版號，別台改過也不會拿舊版硬送。
+     * 回覆的 4xx／版本衝突是「雲端沒有套用」：同一個 id 只會拿回同一張拒絕回執，
+     * 所以比照舊佇列版的重試換一個新的 id、用最新的 base 再送（斷線／5xx 仍用同一個 id，
+     * 雲端可能已經套用了，換 id 會生效兩次）。
      */
     suspend fun retryOnlineTodoAction(clientMutationId: String): Boolean {
         val action = synchronized(onlineLock) {
@@ -262,6 +295,9 @@ class DraftEditor(
                 it.clientMutationId == clientMutationId && it.phase == OnlineTodoPhase.FAILED
             }
         } ?: return false
+        if (action.kind == TodoActionKind.TODO_ACTION_KIND_REPLY && action.mustRestartOnRetry()) {
+            return restartOnlineReply(action)
+        }
         val current = vault.todo(action.todoId) ?: run { forgetOnline(action); return false }
         if (synchronized(onlineLock) { !markSending(action.clientMutationId, retried = true) }) return false
         bumpOnline()
@@ -269,6 +305,8 @@ class DraftEditor(
         return when (sendOnline(action.copy(retried = true), current)) {
             OnlineSendOutcome.AppliedSent -> {
                 forgetOnline(action)
+                // 回執已到、那一筆已經不在路上：補拉記號趁現在補一次（失敗留著，下次開稿再補）。
+                refreshIfMarkedAndIdle(action.draftId)
                 true
             }
             // 同一個 id 重試仍被拒（雲端回同一張拒絕回執）：這次就到這裡，卡片回到雲端內容。
@@ -302,7 +340,8 @@ class DraftEditor(
             val current = vault.todo(action.todoId)
             when {
                 current == null -> forgetOnline(action)
-                stillAt(current, action.targetState, clock.nowMs()) -> forgetOnline(action)
+                // 已經到了目標狀態（另一台先做了）就不再送；回覆沒有目標狀態，永遠要送。
+                action.targetState != null && stillAt(current, action.targetState, clock.nowMs()) -> forgetOnline(action)
                 else -> {
                     when (sendOnline(action, current)) {
                         OnlineSendOutcome.AppliedSent -> {
@@ -341,18 +380,23 @@ class DraftEditor(
 
     /** 送出一次；成功才把雲端的版號與狀態寫進本機卡片，失敗只留重試記號。 */
     private suspend fun sendOnline(action: OnlineTodoAction, confirmed: TodoCard): OnlineSendOutcome {
+        val isReply = action.kind == TodoActionKind.TODO_ACTION_KIND_REPLY
         val body = Mutations.todoAction(
             Mutations.ref(confirmed.workspaceId, action.clientMutationId, action.todoId, confirmed.revision),
             action.kind,
             action.snoozeUntilMs,
-            "",
+            action.replyText,
             action.removalReason,
+            // 相對期限以按下的那一刻與裝置時區算：重試同一筆不能因為晚一天送而變成另一個日期。
+            repliedAtEpochMs = if (isReply) action.repliedAtMs else null,
+            timezone = if (isReply) timezone() else "",
         )
         val outbound = PendingMutation(
             clientMutationId = action.clientMutationId,
             entityId = action.todoId,
             kind = MutationKind.TODO_ACTION,
-            field = "state",
+            // 期限回覆和狀態操作是兩件事：欄位名跟舊的佇列列一致，回執對帳才不會認錯。
+            field = if (isReply) "due" else "state",
             baseRevision = confirmed.revision,
             bodyJson = ProtoJson.write(body),
             notBefore = 0,
@@ -398,6 +442,15 @@ class DraftEditor(
         }
         // 雲端回的新版就是這一個動作造成的：內容與版號一起前進，提醒重算在同一筆寫入後發生。
         // 補拉若先拿到更新的版本（別台也改了），就不拿舊版回寫。
+        if (isReply) {
+            // 期限只有雲端讀得懂：拿回執去補拉那一次的內容，換上新日期與版號（跟舊佇列列同一個出口）。
+            return if (resolveCloudOnly(outbound, receipt, action.draftId, selfApplied = true)) {
+                OnlineSendOutcome.AppliedSent
+            } else {
+                markOnlineFailed(action.clientMutationId, MutationRejection.OTHER, needsRefresh = true)
+                OnlineSendOutcome.Failed
+            }
+        }
         val latest = vault.todo(action.todoId)
         if (latest != null && receipt.revision >= latest.revision) {
             vault.saveTodo(
@@ -411,14 +464,17 @@ class DraftEditor(
     }
 
     /** 只把「這一個動作造成的狀態」套上去；卡片其他欄位照已確認內容（或剛補拉到的雲端內容）。 */
-    private fun applyTodoTarget(source: TodoCard, action: OnlineTodoAction): TodoCard = source.toBuilder().apply {
-        state = action.targetState
-        if (action.targetState == TodoState.TODO_STATE_SNOOZED && action.snoozeUntilMs != null) {
-            snoozedUntil = timestampFromEpochMillis(action.snoozeUntilMs)
-        } else {
-            clearSnoozedUntil()
-        }
-    }.build()
+    private fun applyTodoTarget(source: TodoCard, action: OnlineTodoAction): TodoCard {
+        val target = action.targetState ?: return source
+        return source.toBuilder().apply {
+            state = target
+            if (target == TodoState.TODO_STATE_SNOOZED && action.snoozeUntilMs != null) {
+                snoozedUntil = timestampFromEpochMillis(action.snoozeUntilMs)
+            } else {
+                clearSnoozedUntil()
+            }
+        }.build()
+    }
 
     private fun markSending(clientMutationId: String, retried: Boolean = false): Boolean {
         val current = onlineActions.values.firstOrNull { it.clientMutationId == clientMutationId } ?: return false
@@ -448,10 +504,79 @@ class DraftEditor(
         bumpOnline()
     }
 
+    /**
+     * 放棄一筆被拒的連網動作（畫面按叉或「放棄修改」）：回傳那一筆（要拿它的 draft／todoId），
+     * 沒有這一筆或還沒停住就回 null。仍未送出去的東西一律不寫進佇列。
+     */
+    fun discardOnlineTodoAction(clientMutationId: String): OnlineTodoAction? {
+        var removed: OnlineTodoAction? = null
+        synchronized(onlineLock) {
+            val current = onlineActions.values.firstOrNull { it.clientMutationId == clientMutationId } ?: return@synchronized
+            if (current.phase != OnlineTodoPhase.FAILED) return@synchronized
+            onlineActions.remove(current.todoId)
+            removed = current
+        }
+        if (removed != null) bumpOnline()
+        return removed
+    }
+
+    /** 雲端確定沒套用的拒絕（4xx、版本衝突）：重試要換 id 與 base；斷線／5xx 不確定，用同一個 id。 */
+    private fun OnlineTodoAction.mustRestartOnRetry(): Boolean =
+        rejection != null && rejection != MutationRejection.OTHER
+
+    /**
+     * 回覆被拒後重送：先補拉（衝突時 base 不會拿舊版硬送），再換一個新的 client_mutation_id
+     * 用同一句、同一個按下時間立刻送出（跟舊佇列版 retryWithBase 一樣，重試不另等 4 秒）。
+     */
+    private suspend fun restartOnlineReply(action: OnlineTodoAction): Boolean {
+        if (action.needsRefresh) {
+            val pulled = try {
+                refresh(action.draftId)
+                true
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                false
+            }
+            // 補拉失敗就維持停住：不拿舊版去撞同一個衝突（跟舊佇列版一樣）。
+            if (!pulled) return false
+        }
+        val current = vault.todo(action.todoId) ?: run { forgetOnline(action); return false }
+        val restarted = synchronized(onlineLock) {
+            if (onlineActions[action.todoId]?.clientMutationId != action.clientMutationId) return false
+            OnlineTodoAction(
+                clientMutationId = ids.nextClientMutationId(),
+                todoId = action.todoId,
+                draftId = action.draftId,
+                kind = action.kind,
+                targetState = null,
+                snoozeUntilMs = null,
+                removalReason = null,
+                replyText = action.replyText,
+                repliedAtMs = action.repliedAtMs,
+                phase = OnlineTodoPhase.SENDING,
+                notBefore = 0,
+            ).also { onlineActions[action.todoId] = it }
+        }
+        bumpOnline()
+        markRefreshNeeded(action.draftId)
+        return when (sendOnline(restarted, current)) {
+            OnlineSendOutcome.AppliedSent -> {
+                forgetOnline(restarted)
+                refreshIfMarkedAndIdle(action.draftId)
+                true
+            }
+            OnlineSendOutcome.Finalized -> false
+            OnlineSendOutcome.Failed -> false
+        }
+    }
+
     private fun targetStateOf(kind: TodoActionKind): TodoState? = when (kind) {
+        TodoActionKind.TODO_ACTION_KIND_ADD -> TodoState.TODO_STATE_ADDED
         TodoActionKind.TODO_ACTION_KIND_COMPLETE -> TodoState.TODO_STATE_DONE
         TodoActionKind.TODO_ACTION_KIND_SNOOZE -> TodoState.TODO_STATE_SNOOZED
         TodoActionKind.TODO_ACTION_KIND_REMOVE -> TodoState.TODO_STATE_DISMISSED
+        // 回覆只改期限，期限只有雲端讀得懂。
         else -> null
     }
 
@@ -525,6 +650,9 @@ class DraftEditor(
         removalReason: com.toptomcruise.missy.v2.SuppressionReason? = null,
     ): String? {
         if (kind == TodoActionKind.TODO_ACTION_KIND_SNOOZE) requireNotNull(snoozeUntilMs) { "稍後需要真實的喚回時間" }
+        // 連網送出才是現在的路（票 #87／#108）；這條只給升級前留在佇列的舊列重送。
+        // 同一張卡已經有一筆連網動作在路上或停住時，舊路不能繞過它先送出去。
+        if (onlineTodoAction(todoId) != null) return null
         val defer = when (kind) {
             TodoActionKind.TODO_ACTION_KIND_REMOVE,
             TodoActionKind.TODO_ACTION_KIND_SNOOZE,
@@ -1383,7 +1511,16 @@ class DraftEditor(
         for (todo in server.todosList) {
             val local = vault.todo(todo.todoId)
             val useLocal = local != null && (todo.todoId in busy || todo.todoId in onlineBusy || local.revision > todo.revision)
-            merged.addTodos(if (useLocal) local!! else todo)
+            val source = if (useLocal) local!! else todo
+            // 停住的「加入」：換上雲端的新版號，狀態仍是你按下的那個（卡上另有一筆停住的修改要你處理）。
+            val stoppedAdd = synchronized(onlineLock) {
+                onlineActions[todo.todoId]?.takeIf {
+                    it.phase == OnlineTodoPhase.FAILED &&
+                        it.kind == TodoActionKind.TODO_ACTION_KIND_ADD &&
+                        it.rejection == MutationRejection.VERSION_CONFLICT
+                }
+            }
+            merged.addTodos(if (stoppedAdd != null) applyTodoTarget(source, stoppedAdd) else source)
         }
         // 這份草稿還有修改（等待中或停住）、雲端這次沒給那張卡：留手機的卡，記號也留著。
         // 沒有修改的卡不在此列，照雲端移除；別份草稿的列不在 busy 裡。

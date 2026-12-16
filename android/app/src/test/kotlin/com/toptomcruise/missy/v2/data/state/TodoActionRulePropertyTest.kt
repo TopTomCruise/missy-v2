@@ -39,7 +39,7 @@ import java.time.Instant
 import java.time.ZoneId
 
 /**
- * 通則：畫面上「亮著」的完成／稍後／移除，按下去一定要能成立；
+ * 通則：畫面上「亮著」的加入／完成／稍後／移除／改期限回覆，按下去一定要能成立；
  * 不能成立時畫面就不能亮。隨機產生卡片狀態、佇列舊列、記憶體連網動作與網路，
  * 逐一對照 [DraftEditor.todoActionAvailability] 與 [DraftEditor.startOnlineTodoAction]。
  *
@@ -73,7 +73,7 @@ class TodoActionRulePropertyTest {
         @ForAll @IntRange(min = 0, max = 4) stateCode: Int,
         @ForAll @IntRange(min = 0, max = 4) queueCode: Int,
         @ForAll @IntRange(min = 0, max = 4) memoryCode: Int,
-        @ForAll @IntRange(min = 0, max = 2) setupKindCode: Int,
+        @ForAll @IntRange(min = 0, max = 4) setupKindCode: Int,
         @ForAll online: Boolean,
     ) {
         val id = "todo_rule_${seq++}"
@@ -124,6 +124,7 @@ class TodoActionRulePropertyTest {
             todoId = todoId,
             kind = kind,
             snoozeUntilMs = snoozeUntilMs,
+            replyText = "下週三",
             removalReason = null,
             onlineNow = online,
             stopped = stopped(todoId),
@@ -260,10 +261,13 @@ class TodoActionRulePropertyTest {
     }
 
     private companion object {
+        /** 票 #108：加入與改期限回覆也接上同一套連網送出，同一個「亮著 ⇔ 會收下」要成立。 */
         val kinds = listOf(
+            TodoActionKind.TODO_ACTION_KIND_ADD,
             TodoActionKind.TODO_ACTION_KIND_COMPLETE,
             TodoActionKind.TODO_ACTION_KIND_SNOOZE,
             TodoActionKind.TODO_ACTION_KIND_REMOVE,
+            TodoActionKind.TODO_ACTION_KIND_REPLY,
         )
     }
 }

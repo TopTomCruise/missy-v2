@@ -258,7 +258,8 @@ private fun TodoCard(
         leftLabel = if (canSnooze) "稍後" else null,
         onRight = if (locked) null else ::add,
         onLeft = if (canSnooze) ::snooze else null,
-        rightBlocked = false,
+        // 票 #108：加入也是連網送出。沒網路時手勢拉不動、鬆手回彈、右上角閃一下離線圖示。
+        rightBlocked = !locked && !todo.actions.add,
         // 沒網路時手勢拉不動、鬆手回彈，右上角閃一下離線圖示；不進離線佇列。
         leftBlocked = !online,
         onGestureBlocked = { offlineFlash = true },
@@ -359,7 +360,7 @@ private fun TodoCard(
                     ) {
                         SmallPillButton("稍後", onClick = ::snooze, enabled = canSnooze)
                         SmallPillButton("移除", onClick = ::remove, enabled = canRemove)
-                        SmallPillButton("加入待辦", onClick = ::add, filled = primary)
+                        SmallPillButton("加入待辦", onClick = ::add, filled = primary, enabled = todo.actions.add)
                     }
                 }
             }
@@ -410,7 +411,7 @@ private fun TodoCard(
                         placeholder = "跟 Missy 說怎麼改",
                         modifier = Modifier.weight(1f),
                     )
-                    val enabled = session.otherText.isNotBlank()
+                    val enabled = session.otherText.isNotBlank() && todo.actions.reply
                     ReplySendButton(
                         enabled = enabled,
                         onClick = {

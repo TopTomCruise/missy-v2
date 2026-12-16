@@ -359,6 +359,8 @@ private fun DueEditorBlock(due: DueView, edit: DueEditView, actions: T1Actions) 
                             actions.submitDue()
                         },
                         modifier = Modifier.testTag("due-quick:$index"),
+                        // 沒網路時送出鈕與快捷日期一起變灰（連網送出，不排待送）。
+                        enabled = due.actions.reply,
                     )
                 }
             }
@@ -372,7 +374,7 @@ private fun DueEditorBlock(due: DueView, edit: DueEditView, actions: T1Actions) 
             readOnly = conflict,
             action = {
                 ReplySendButton(
-                    enabled = edit.text.isNotBlank(),
+                    enabled = edit.text.isNotBlank() && due.actions.reply,
                     onClick = actions::submitDue,
                     modifier = Modifier.testTag("due-send"),
                 )

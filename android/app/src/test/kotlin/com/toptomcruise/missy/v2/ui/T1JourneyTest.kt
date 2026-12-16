@@ -31,6 +31,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performCustomAccessibilityActionWithLabel
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.unit.Density
 import androidx.test.core.app.ApplicationProvider
@@ -2182,7 +2183,12 @@ class T1JourneyTest {
         compose.onAllNodes(hasCustomAction("完成")).assertCountEquals(0)
         compose.onAllNodes(hasCustomAction("改期限")).assertCountEquals(0)
         assertNull("等待時不能再排完成", presenterState.value.todo(todo.todoId, TodoActionKind.TODO_ACTION_KIND_COMPLETE))
-        assertEquals(1, journey.vault.mutationsForEntity(todo.todoId).size)
+        // 連網送出（票 #108）：不進佇列，路上就是這一筆。
+        assertEquals(
+            com.toptomcruise.missy.v2.data.state.DueReplyState.Waiting("下週三"),
+            journey.repository.dueReplyState(todo.todoId),
+        )
+        assertTrue(journey.vault.mutationsForEntity(todo.todoId).isEmpty())
     }
 
     @Test
@@ -2343,9 +2349,9 @@ class T1JourneyTest {
         journey.network.setOnline(false)
         compose.waitUntil(5_000) { !presenterState.value.ui.value.sync.online }
 
-        compose.onNodeWithTag("due-send").performClick()
-        waitForText("現在沒有網路")
-        waitForText("你打的字先留著，連上網路再按送出。")
+        // 票 #108：沒網路時送出鈕變灰、字留在輸入框、不排待送。
+        compose.onNodeWithTag("due-send").assertIsNotEnabled()
+        assertEquals("下週三", presenterState.value.ui.value.dueEdit?.text)
         assertTrue("沒網路不排待送", journey.vault.mutations().isEmpty())
 
         journey.network.setOnline(true)
@@ -3644,13 +3650,16 @@ class T1JourneyTest {
         }
 
         fun flushMutations() {
+            // 票 #87／#108：完成、稍後、移除、加入與改期限回覆都是連網送出，按下先放 4 秒復原窗；
+            // 窗過了由 Worker 的另一半送。測試照同一個順序跑，時間也一起走過去。
+            clock.now += 4_000L
             runBlocking { sender.flush() }
-            // 票 #87：完成、稍後、移除是連網送出，4 秒窗過了由 Worker 的另一半送；測試照同一個順序跑。
             runBlocking { repository.flushOnlineTodoActions() }
         }
 
         /** 401 會照 MutationSender 的規則丟出來；測試要的是「佇列原封不動」。 */
         fun flushMutationsIgnoringFailure() {
+            clock.now += 4_000L
             runCatching { runBlocking { sender.flush() } }
             runCatching { runBlocking { repository.flushOnlineTodoActions() } }
         }
@@ -3700,6 +3709,7 @@ class T1JourneyTest {
          * 正式路徑是 Accounts.resync 叫醒這一組（SessionExpiryAccountsTest 守那一段）。
          */
         fun resumeAfterSignIn() {
+            clock.now += 4_000L
             runBlocking { sender.flush() }
             runBlocking { repository.flushOnlineTodoActions() }
             runBlocking { coordinator.process(draft.recordingId) }
