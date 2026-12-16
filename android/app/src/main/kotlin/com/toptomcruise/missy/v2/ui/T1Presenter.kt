@@ -1361,9 +1361,8 @@ class T1Presenter(
         val text = edit.text.trim()
         if (text.isEmpty()) return
         if (edit.phase == DueEditPhase.Waiting || edit.phase == DueEditPhase.Done) return
-        if (repository?.hasPendingOnlineTodo(current.todoId) == true) return
         val data = repository ?: return
-        // 佇列上那一筆回覆是唯一依據：還在等就只處理那一筆，被拒絕就重試或取代，不能另外排一筆。
+        // 回覆只有資料層那一份答案：等復原、送出中就是等待，被拒就是被拒（原文一起帶回來）。
         val state = runCatching { data.dueReplyState(current.todoId) }.getOrNull() ?: DueReplyState.None
         val retrying = (state as? DueReplyState.Rejected)?.clientMutationId?.let { it in retries } == true
         val inFlightText = when {
@@ -1377,23 +1376,27 @@ class T1Presenter(
             return
         }
         if (!sync.online) {
-            // 沒網路不排待送：字留著。佇列上已經有一筆被拒絕的，留著它才能重試或按叉放棄。
-            dueEdit = if (state is DueReplyState.Rejected) {
-                rejectedView(state)
-            } else {
-                edit.copy(text = text, phase = DueEditPhase.Offline)
+            // 連網送出：沒網路不排待送，字留著；送出鈕由 due.actions.reply 變灰，連上網再按。
+            dueEdit = if (state is DueReplyState.Rejected) rejectedView(state) else edit.copy(text = text, phase = DueEditPhase.Offline)
+            rebuild()
+            return
+        }
+        if (state is DueReplyState.Rejected) {
+            // 同一句：送出鍵就是重試那一筆（斷線用同一個 id；看不懂／衝突由資料層換新 id 與 base）。
+            // 改過字（只有看不懂等非衝突的拒絕能改字）：用新的字取代被拒的那一筆。
+            if (state.text == text) {
+                dueEdit = DueEditView(text = state.text, phase = DueEditPhase.Waiting)
+                if (data.hasOnlineTodoAction(state.clientMutationId)) {
+                    retryPendingTodo(state.clientMutationId)
+                } else {
+                    // 升級前留在佇列的舊回覆：照舊走佇列那一條重試。
+                    retryRejected(state.clientMutationId)
+                }
+                rebuild()
+                return
             }
-            rebuild()
-            return
         }
-        if (state is DueReplyState.Rejected && state.rejection == MutationRejection.VERSION_CONFLICT) {
-            // 版本衝突：送出鍵就是重試，用同一句再送一次；新的那一筆與 base 由資料層記。
-            dueEdit = DueEditView(text = state.text, phase = DueEditPhase.Waiting)
-            retryRejected(state.clientMutationId)
-            rebuild()
-            return
-        }
-        // 第一次送出，或看不懂／額度／其他拒絕後改字再送：新的一筆取代舊的拒絕。
+        // 第一次送出，或看不懂／額度／其他拒絕後改字再送：新的那一筆取代舊的拒絕。
         val id = todo(current.todoId, com.toptomcruise.missy.v2.TodoActionKind.TODO_ACTION_KIND_REPLY, replyText = text)
         if (id == null) {
             rebuild()
@@ -1410,40 +1413,15 @@ class T1Presenter(
         replyText: String,
         removalReason: com.toptomcruise.missy.v2.SuppressionReason?,
     ): String? {
-        // 一張卡同一時間只讓一筆改動在路上：稍後／移除／完成在佇列上還有這一張的修改時先不排。
-        // 只問資料層：畫面那份快照可能還停在等待中（剛讀懂的那一瞬間），拿它擋會把點擊吃掉。
+        // 票 #87／#108：加入、完成、稍後、移除、改期限回覆都只走資料層那一個答案
+        // （連網、佇列舊列、是否已到目標狀態、停住的那一筆）。畫面不再自己拼一套。
         val onDue = due?.todoId == todoId
-        val online = if (kind == com.toptomcruise.missy.v2.TodoActionKind.TODO_ACTION_KIND_COMPLETE ||
-            kind == com.toptomcruise.missy.v2.TodoActionKind.TODO_ACTION_KIND_SNOOZE ||
-            kind == com.toptomcruise.missy.v2.TodoActionKind.TODO_ACTION_KIND_REMOVE
-        ) {
-            true
-        } else {
-            false
-        }
-        // 票 #87：完成／稍後／移除只走資料層那一個答案（連網、佇列、是否已到目標狀態、版本衝突）。
-        // 單件頁的改期限被拒絕時先處理那一筆；等待中的 PENDING 由資料層擋，
-        // 這樣「快照還寫著等待中、佇列其實已清空」時按完成仍然按得下去。
-        if (online) {
-            if (onDue && dueEdit?.phase == DueEditPhase.Rejected) return null
-        } else {
-            if (repository?.hasPendingOnlineTodo(todoId) == true) return null
-            if (onDue && kind != com.toptomcruise.missy.v2.TodoActionKind.TODO_ACTION_KIND_REPLY &&
-                repository?.hasUnsyncedTodoMutation(todoId) == true
-            ) {
-                return null
-            }
-            if (onDue && kind == com.toptomcruise.missy.v2.TodoActionKind.TODO_ACTION_KIND_REPLY &&
-                repository?.hasUnsyncedNonReplyTodoMutation(todoId) == true
-            ) {
-                return null
-            }
-        }
-        val data = repository
-        val id = when {
-            !online -> data?.todoAction(todoId, kind, snoozeUntilMs, replyText, removalReason)
-            else -> data?.todoActionOnline(todoId, kind, snoozeUntilMs, removalReason)
-        }
+        // 單件頁的改期限被拒絕時先讓使用者處理那一筆；回覆本身要能改字再送，不在這裡擋。
+        if (onDue && kind != com.toptomcruise.missy.v2.TodoActionKind.TODO_ACTION_KIND_REPLY &&
+            dueEdit?.phase == DueEditPhase.Rejected
+        ) return null
+        val data = repository ?: return null
+        val id = data.todoActionOnline(todoId, kind, snoozeUntilMs, replyText, removalReason)
         if (id != null) {
             when (kind) {
                 com.toptomcruise.missy.v2.TodoActionKind.TODO_ACTION_KIND_SNOOZE ->
@@ -1454,7 +1432,7 @@ class T1Presenter(
                     )
                 com.toptomcruise.missy.v2.TodoActionKind.TODO_ACTION_KIND_REMOVE ->
                     noticeWithUndo("已移除這張待辦卡", id, reasons = listOf("已私下處理", "時機太早", "以後別推這類"))
-                com.toptomcruise.missy.v2.TodoActionKind.TODO_ACTION_KIND_ADD -> notice("已加入待辦")
+                com.toptomcruise.missy.v2.TodoActionKind.TODO_ACTION_KIND_ADD -> noticeWithUndo("已加入待辦", id)
                 com.toptomcruise.missy.v2.TodoActionKind.TODO_ACTION_KIND_COMPLETE -> {
                     val title = due?.takeIf { it.todoId == todoId }?.text
                         ?: draft?.todos?.firstOrNull { it.todoId == todoId }?.text

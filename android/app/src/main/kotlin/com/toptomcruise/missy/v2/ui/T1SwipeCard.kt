@@ -65,6 +65,8 @@ fun SwipeCard(
     rightBlocked: Boolean = false,
     leftBlocked: Boolean = false,
     onGestureBlocked: (() -> Unit)? = null,
+    /** 票 #108 退修：動作入口的列舉標記（手勢與自訂動作都在同一個節點上）。 */
+    tag: String? = null,
     modifier: Modifier = Modifier,
     corner: androidx.compose.ui.unit.Dp = MissyRadii.row,
     initialHalf: Boolean = false,
@@ -252,6 +254,7 @@ fun SwipeCard(
                         Modifier
                     },
                 )
+                .then(if (tag == null) Modifier else Modifier.testTag(tag))
                 .semantics {
                     customActions = buildList {
                         if (rightEnabled) add(CustomAccessibilityAction(rightLabel.orEmpty()) { onRight?.invoke(); true })

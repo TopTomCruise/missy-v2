@@ -356,11 +356,17 @@ private fun PagerPrimary(
             } else {
                 Row(horizontalArrangement = Arrangement.spacedBy(MissySpacing.x8)) {
                     SecondaryPillButton("跳過這件", onClick = next)
-                    PrimaryPillButton("加入待辦", onClick = {
-                        if (actions.todo(item.id, com.toptomcruise.missy.v2.TodoActionKind.TODO_ACTION_KIND_ADD) != null) {
-                            next()
-                        }
-                    })
+                    PrimaryPillButton(
+                        "加入待辦",
+                        onClick = {
+                            if (actions.todo(item.id, com.toptomcruise.missy.v2.TodoActionKind.TODO_ACTION_KIND_ADD) != null) {
+                                next()
+                            }
+                        },
+                        // 票 #108：加入也是連網送出；沒網路變灰，按了不會排一筆離線的。
+                        enabled = todo?.actions?.add == true,
+                        modifier = Modifier.testTag("todo-action:ADD:pager"),
+                    )
                 }
             }
         }

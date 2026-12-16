@@ -155,12 +155,12 @@ class TodoOnlineUiTest {
         network.setOnline(false)
         awaitPresenter { !presenter.ui.value.sync.online }
         // 票 #120：等畫面真的換成離線那一版再斷言；只等旗標會抓到還沒重組的舊畫面。
-        compose.awaitDisabled("due-complete")
-        compose.awaitDisabled("due-snooze")
-        compose.awaitDisabled("due-remove")
-        compose.onNodeWithTag("due-complete").assertIsNotEnabled()
-        compose.onNodeWithTag("due-snooze").assertIsNotEnabled()
-        compose.onNodeWithTag("due-remove").assertIsNotEnabled()
+        compose.awaitDisabled("todo-action:COMPLETE:due")
+        compose.awaitDisabled("todo-action:SNOOZE:due")
+        compose.awaitDisabled("todo-action:REMOVE:due")
+        compose.onNodeWithTag("todo-action:COMPLETE:due").assertIsNotEnabled()
+        compose.onNodeWithTag("todo-action:SNOOZE:due").assertIsNotEnabled()
+        compose.onNodeWithTag("todo-action:REMOVE:due").assertIsNotEnabled()
         // 改期限仍可開，只有這三個要連網的動作變灰。
         compose.onNodeWithTag("due-change").assertIsEnabled()
 
@@ -182,8 +182,8 @@ class TodoOnlineUiTest {
         // 連回來按鈕就恢復。
         network.setOnline(true)
         awaitPresenter { presenter.ui.value.sync.online }
-        compose.awaitEnabled("due-complete")
-        compose.onNodeWithTag("due-complete").assertIsEnabled()
+        compose.awaitEnabled("todo-action:COMPLETE:due")
+        compose.onNodeWithTag("todo-action:COMPLETE:due").assertIsEnabled()
     }
 
     @Test
@@ -201,7 +201,7 @@ class TodoOnlineUiTest {
         showDue()
         api.conflictEveryThing = true
 
-        compose.onNodeWithTag("due-complete").performClick()
+        compose.onNodeWithTag("todo-action:COMPLETE:due").performClick()
         compose.waitUntilAtLeastOneExists(hasText("已完成"), 5_000)
         clock.now += 4_000
         val flush = async(Dispatchers.IO) { repository.flushOnlineTodoActions() }

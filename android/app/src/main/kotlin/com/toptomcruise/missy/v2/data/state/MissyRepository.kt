@@ -589,11 +589,12 @@ class MissyRepository(
         replyText: String = "",
         removalReason: com.toptomcruise.missy.v2.SuppressionReason? = null,
     ): String? =
-        // 改期限那一筆由 DraftEditor 在排進佇列的交易內回報（onReplyQueued），這裡不再補記。
+        // 只有升級前留在佇列的舊列走這條（票 #108 之後畫面不再呼叫）；改期限那一筆由
+        // DraftEditor 在排進佇列的交易內回報（onReplyQueued），這裡不再補記。
         editor.todoAction(todoId, kind, snoozeUntilMs, replyText, removalReason)
 
     /**
-     * 這張待辦現在能做哪些狀態動作。畫面所有入口與 [todoActionOnline] 都只問這一個答案，
+     * 這張待辦現在能做哪些動作。畫面所有入口與 [todoActionOnline] 都只問這一個答案，
      * 不再各自用 online／queuedBusy／stopped 拼一套，才不會出現亮著卻沒有反應的按鈕。
      */
     fun todoActions(todoId: String): TodoActionAvailability =
@@ -604,18 +605,20 @@ class MissyRepository(
         )
 
     /**
-     * 票 #87：完成、稍後、移除走連網送出。沒有網路、或這張卡還有動作在路上就回 null；
-     * 不寫佇列、不動本機卡片，4 秒內復原也什麼都不送。
+     * 票 #87／#108：加入、完成、稍後、移除與改期限回覆都走連網送出。
+     * 沒有網路、或這張卡還有動作在路上就回 null；不寫佇列、不動本機卡片，4 秒內復原也什麼都不送。
      */
     fun todoActionOnline(
         todoId: String,
         kind: TodoActionKind,
         snoozeUntilMs: Long? = null,
+        replyText: String = "",
         removalReason: com.toptomcruise.missy.v2.SuppressionReason? = null,
     ): String? = editor.startOnlineTodoAction(
         todoId = todoId,
         kind = kind,
         snoozeUntilMs = snoozeUntilMs,
+        replyText = replyText,
         removalReason = removalReason,
         onlineNow = connectivity.isOnlineNow(),
         stopped = todoStopped(todoId),
@@ -708,6 +711,19 @@ class MissyRepository(
      * Failed 代表補拉或重排失敗，維持停住。
      */
     suspend fun retryRejected(clientMutationId: String): RetryOutcome = withContext(Dispatchers.IO) {
+        // 連網送出的動作沒有佇列列：直接重試那一筆（回覆的 4xx／衝突由資料層換新 id 與 base）。
+        val online = editor.onlineTodoActionById(clientMutationId)
+        if (online != null) {
+            if (!connectivity.isOnlineNow()) return@withContext RetryOutcome.Failed
+            retryOnlineTodoNow(clientMutationId)
+            val after = editor.onlineTodoAction(online.todoId)
+            return@withContext if (after == null || after.clientMutationId != clientMutationId) {
+                RetryOutcome.Retried(clientMutationId, null)
+            } else {
+                // 還是同一個拒絕（例如又碰撞一次）：留在原地讓使用者再按一次或放棄。
+                RetryOutcome.NotRejected
+            }
+        }
         val before = vault.mutation(clientMutationId) ?: return@withContext RetryOutcome.NotRejected
         if (before.status != MutationStatus.REJECTED) return@withContext RetryOutcome.NotRejected
         val queued = editor.retryWithBase(clientMutationId)
@@ -718,6 +734,15 @@ class MissyRepository(
 
     /** B：放弃被拒絕的變更，回到雲端版本；回 false 代表那一筆已不在佇列。 */
     fun discardRejected(clientMutationId: String): Boolean {
+        // 連網送出的動作不在佇列：丢掉那一筆（回覆連同它的原文紀錄），再補一次雲端內容。
+        val online = editor.discardOnlineTodoAction(clientMutationId)
+        if (online != null) {
+            if (online.kind == TodoActionKind.TODO_ACTION_KIND_REPLY) replies.update { it - online.todoId }
+            // 卡片剛才套著那一筆的目標狀態（加入）：丟掉它就要把雲端內容再拉回來一次。
+            if (online.targetState != null) editor.markRefreshNeeded(online.draftId)
+            pullIfMarked(online.draftId)
+            return true
+        }
         // 放棄會把這張卡還沒送出的列全部丟掉，所以整件待辦的紀錄一起收起來。
         val entity = vault.mutation(clientMutationId)?.let { vault.syncEntityId(it) }
         val draftId = editor.discard(clientMutationId) ?: return false
@@ -739,6 +764,20 @@ class MissyRepository(
      * 全程只讀資料層（佇列、preimage 版號、回執、卡片版號），畫面快照不參與。
      */
     fun dueReplyState(todoId: String): DueReplyState {
+        // 連網送出的回覆只存在記憶體：等復原、送出中都是等待，被拒就是被拒；
+        // 這一筆沒有了（送完或被放棄）才回頭看佇列舊列與回執。
+        val online = editor.onlineTodoAction(todoId)
+        if (online != null && online.kind == TodoActionKind.TODO_ACTION_KIND_REPLY) {
+            return if (online.phase == OnlineTodoPhase.FAILED) {
+                DueReplyState.Rejected(
+                    online.replyText,
+                    online.rejection ?: MutationRejection.OTHER,
+                    online.clientMutationId,
+                )
+            } else {
+                DueReplyState.Waiting(online.replyText)
+            }
+        }
         val reply = vault.mutationsForSyncEntity(todoId)
             .lastOrNull { it.kind == MutationKind.TODO_ACTION && it.todoActionKind() == TodoActionKind.TODO_ACTION_KIND_REPLY }
         if (reply != null) {
@@ -1252,18 +1291,38 @@ class MissyRepository(
     /**
      * 一張待辦的同步狀態：連網送出中／被拒的優先於佇列；
      * 4 秒復原窗內不畫成「送出中」（畫面已經是新狀態，復原由快訊提供）。
+     * 回覆不同：按下就開始等（期限還沒改），且被拒時要留原文、再送一次與放棄，
+     * 所以回覆不畫成只有一顆重試圖示的連網狀態列。
      */
     private fun todoSync(todoId: String, rows: List<PendingMutation> = vault.mutationsForSyncEntity(todoId)): MutationSyncUi {
         val online = editor.onlineTodoAction(todoId)
         if (online != null) {
+            val reply = online.kind == TodoActionKind.TODO_ACTION_KIND_REPLY
+            val text = online.replyText.takeIf { reply && it.isNotBlank() }
             when (online.phase) {
-                OnlineTodoPhase.WAITING_UNDO -> return MutationSyncUi.Synced
-                OnlineTodoPhase.SENDING -> return MutationSyncUi(MutationSyncState.WAITING, onlineAction = true)
+                // 回覆按下就進等待（期限還沒換）；狀態動作畫面已經是目標狀態，不必再寫一次。
+                OnlineTodoPhase.WAITING_UNDO -> return when {
+                    // 回覆：期限還沒換，卡上說正在送出。
+                    reply -> MutationSyncUi(MutationSyncState.WAITING, replyText = text, onlineAction = false)
+                    // 加入：卡片已經是「已加入」，跟舊佇列版一樣在卡上說正在送出。
+                    online.kind == TodoActionKind.TODO_ACTION_KIND_ADD ->
+                        MutationSyncUi(MutationSyncState.WAITING, onlineAction = false)
+                    // 完成、稍後、移除：畫面已經是目標狀態，不必再寫一次。
+                    else -> MutationSyncUi.Synced
+                }
+                OnlineTodoPhase.SENDING -> return MutationSyncUi(
+                    MutationSyncState.WAITING,
+                    replyText = text,
+                    // 完成、稍後、移除在卡上只留一行「送出中」；加入與回覆照原本的說明。
+                    onlineAction = !reply && online.kind != TodoActionKind.TODO_ACTION_KIND_ADD,
+                )
                 OnlineTodoPhase.FAILED -> return MutationSyncUi(
                     state = MutationSyncState.REJECTED,
                     clientMutationId = online.clientMutationId,
                     rejection = online.rejection,
-                    onlineAction = true,
+                    replyText = text,
+                    // 加入被拒要說清楚會用你的內容、放棄就換成最新的，不能只給一顆重試圖示。
+                    onlineAction = !reply && online.kind != TodoActionKind.TODO_ACTION_KIND_ADD,
                 )
             }
         }
