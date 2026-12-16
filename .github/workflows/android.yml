@@ -88,8 +88,11 @@ jobs:
           # 這裡不另外抄一份清單，直接從測試原始碼抽：多一個 SDK，key 自己就變，舊快取不會被誤用。
           sdks="$(grep -rhoE 'sdk = \[[0-9]+(, *[0-9]+)*\]' android/app/src/test | grep -oE '[0-9]+' | sort -un | paste -sd- -)"
           if [ -n "$version" ] && [ -n "$sdks" ]; then
+            # key 只在這一步組一次，還原與寫入都讀同一個輸出，不會兩邊算出不一樣的字。
+            key="robolectric-${RUNNER_OS}-${version}-sdk${sdks}"
             echo 'enabled=true' >> "$GITHUB_OUTPUT"
-            echo "Robolectric ${version}；測試用的 SDK：${sdks}"
+            echo "key=$key" >> "$GITHUB_OUTPUT"
+            echo "Robolectric ${version}；測試用的 SDK：${sdks}；快取 key：${key}"
           else
             # 抽不到就只是這次沒有快取，照舊執行期下載，不要把 CI 判紅（那是抽樣方式的問題，不是程式的）。
             echo 'enabled=false' >> "$GITHUB_OUTPUT"
@@ -102,7 +105,7 @@ jobs:
         uses: actions/cache/restore@v6
         with:
           path: ~/.m2/repository
-          key: robolectric-${{ runner.os }}-${{ steps.robolectric-key.outputs.version }}-sdk${{ steps.robolectric-key.outputs.sdks }}
+          key: ${{ steps.robolectric-key.outputs.key }}
       # 官方 action：快取 Gradle User Home（wrapper 發行版、相依套件、本機 build cache）。
       # cache-provider 用 MIT 的 basic；cache-read-only 明確設 false，
       # 否則 PR 觸發的 run 預設只讀不寫，同一個 PR 的第二次推上來就沒有東西可還原。
