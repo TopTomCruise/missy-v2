@@ -397,6 +397,28 @@ export async function storageContains(workspace: string, needle: string): Promis
   });
 }
 
+/**
+ * 讀出這個 workspace 的 WorkspaceDO 全部使用者表內容（順序固定）。
+ * 兩種請求前後比對同一份字串，就能斷言「這個請求沒有寫入任何一列」；
+ * 不用逐一知道有哪些表，新表自動被涵蓋。
+ */
+export async function workspaceRows(workspace: string): Promise<string> {
+  const { runInDurableObject } = await import("cloudflare:test");
+  const stub = env.WORKSPACE.get(env.WORKSPACE.idFromName(workspace));
+  return runInDurableObject(stub, (_instance, state) => {
+    const tables = state.storage.sql
+      .exec("SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name")
+      .toArray() as { name: string }[];
+    const dump: Record<string, unknown> = {};
+    for (const table of tables) {
+      // DO 的內部 metadata 表（alarm 等）不給 SELECT；只掃使用者表。
+      if (table.name.startsWith("_cf_")) continue;
+      dump[table.name] = state.storage.sql.exec(`SELECT * FROM "${table.name}"`).toArray();
+    }
+    return JSON.stringify(dump);
+  });
+}
+
 /** 讀出 WorkspaceDO 的待刪清單（只剩 id 與次數，沒有任何內容）。 */
 export async function pendingCleanupRows(workspace: string): Promise<
   { resource: string; externalId: string; attempts: number; createdAt: string; stuckAt: string | null }[]

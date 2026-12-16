@@ -180,6 +180,13 @@ const AUDIO_BITS_PER_SECOND_FLOOR = 4_000;
 /** dev 登入只能簽自己的命名空間；Google 帳號固定是 ws_g（見 google.ts），兩者不能混用。 */
 const DEV_WORKSPACE_PREFIX = "ws_dev_";
 
+/**
+ * 不用 Bearer session 的 `/v1` 路徑（其餘一律先驗登入才做任何事：不解析本文、不讀設定、
+ * 不扣配額、不外呼）。`test/auth-first.test.ts` 用同一份清單做排除，而且每一條都要寫下理由；
+ * 兩邊一起改，才可能讓一條新路徑變成免驗登入。
+ */
+export const PUBLIC_PATHS: readonly string[] = ["/v1/dev/session", "/v1/auth/google"];
+
 function jsonResponse(body: unknown, status: number): Response {
   return new Response(JSON.stringify(body), {
     status,
@@ -266,7 +273,7 @@ export function createApp(overrides: Partial<AppDeps> = {}): Hono<AppEnv> {
   const authenticate = async (c: Context<AppEnv>, next: () => Promise<void>): Promise<void> => {
     const path = new URL(c.req.url).pathname;
     // 登入端點自己驗證憑證（Google ID token／本機 dev token），不吃 Bearer session。
-    if (path.startsWith("/v1/dev/") || path.startsWith("/v1/auth/")) {
+    if (PUBLIC_PATHS.includes(path)) {
       await next();
       return;
     }
@@ -275,11 +282,12 @@ export function createApp(overrides: Partial<AppDeps> = {}): Hono<AppEnv> {
     const verified = await verifySessionToken(c.env.DEV_TOKEN_SECRET, token, nowSeconds);
     const ctx = contextFrom(verified);
     c.set("ctx", ctx);
-    // 要換發就先驗世代：早退的路徑（400／413／404、未匹配路由）根本不會進 WorkspaceDO，
-    // 已撤銷的登入若在這裡拿到新登入，就能一直續命。只在真的要換發時查一次
-    // （換到的登入還能用 30 天，所以一支手機一天最多一次），不是每個請求都多一跳。
+    // 授權先於一切副作用：登入世代只存在 `WorkspaceDO`，所以在這裡（路由跑起來之前）先驗一次。
+    // 放在路由裡就會漏：解析本文、讀設定、扣全域配額、叫上游都在 `authorize()` 之前，
+    // 已撤銷的登入因此換得到 400／500、燒得掉別人的額度（PR #52、#64 兩次退修的成因）。
+    // 每條已認證請求多一跳 DO RPC，換到的是「新端點自動先驗登入」，不用每條路由各自記得。
+    await workspaceObject(c, ctx.workspaceId).assertSession(ctx);
     const renewAfterResponse = sessionNeedsRenewal(verified, nowSeconds);
-    if (renewAfterResponse) await workspaceObject(c, ctx.workspaceId).assertSession(ctx);
     await next();
     // 登入本身沒問題就順著回應換新；4xx／5xx 也換（登入有效，錯的是這次請求）。
     // 兩類例外：401 代表這支登入已經不能用（過期、簽章不符、世代已被撤銷），不能再換一支新的；
@@ -611,10 +619,8 @@ export function createApp(overrides: Partial<AppDeps> = {}): Hono<AppEnv> {
 
     // 先把供應商建起來（缺金鑰會是設定錯誤），再扣額度：不讓設定壞掉也吃掉當日分鐘數。
     const providers = providersFor(c.env);
-    // 授權先於副作用：這條路由在進 WorkspaceDO 之前就會扣跨租戶共用的全域配額、
-    // 把音訊上傳到上游 STT，所以先用同一個 DO 驗一次世代（分段上傳頻率低，這一跳換來
-    // 「已撤銷的登入拿不到任何外呼，也燒不掉別的帳號的額度」）。
-    await stub.assertSession(ctx);
+    // 登入世代已由中介層在任何本文解析／設定讀取之前驗過（`authenticate`，見 #69）；
+    // 這裡不再自己補一次，否則每條上傳都多一跳 DO RPC。
     const reservedMs = audioReservationMs(bytes.byteLength);
     const reservedDay = await spendQuota(c, { audioMs: reservedMs, tokens: 0 });
     const cleanup: CleanupLedger = {
