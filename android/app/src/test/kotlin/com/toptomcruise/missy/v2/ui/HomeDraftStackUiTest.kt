@@ -15,7 +15,6 @@ import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
-import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
@@ -282,7 +281,7 @@ class HomeDraftStackUiTest {
     }
 
     @Test
-    fun longPressKeepsTargetWhenAnotherDraftIsInserted() {
+    fun moreMenuKeepsTargetWhenAnotherDraftIsInserted() {
         val a = card("a", "第一場結論")
         val b = card("b", "第二場結論")
         val rows = androidx.compose.runtime.mutableStateOf(listOf(a))
@@ -292,9 +291,8 @@ class HomeDraftStackUiTest {
             .performTouchInput { click() }
         compose.waitForIdle()
         compose.runOnIdle { rows.value = listOf(b, a) }
-        compose.onNode(textContains("第二場結論") and hasClickAction())
-            .performScrollTo()
-            .performTouchInput { longClick() }
+        compose.onAllNodes(hasContentDescription("草稿卡更多動作"))[0].performScrollTo().performClick()
+        compose.waitForIdle()
         compose.onNode(textContains("再回來") and hasClickAction()).performClick()
         assertEquals(listOf("snoozeDraft:b"), actions.calls)
     }

@@ -851,11 +851,6 @@ private fun MeddicTab(ui: T1Ui, draft: DraftView, session: DraftSession, actions
             leftLabel = null,
             onRight = onRight,
             onLeft = null,
-            onLongPress = {
-                session.moreKind = "facet"
-                session.moreId = facet.key + ":" + index
-                session.sheet = SheetKind.More
-            },
             modifier = Modifier
                 .padding(bottom = MissySpacing.x12)
                 .bringIntoViewRequester(reveals[index]),
@@ -1285,7 +1280,7 @@ private fun MoreSheet(ui: T1Ui, draft: DraftView, session: DraftSession, actions
 }
 
 @Composable
-private fun MoreRow(label: String, enabled: Boolean = true, onClick: () -> Unit) {
+internal fun MoreRow(label: String, enabled: Boolean = true, onClick: () -> Unit) {
     Row(
         Modifier
             .fillMaxWidth()

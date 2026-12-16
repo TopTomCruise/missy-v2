@@ -58,7 +58,7 @@ enum class T1StateId(val group: String, val label: String) {
     D5Q("T", "快捷回覆送出後"),
     D5R("T", "待辦回覆被拒絕"),
     D5A("T", "加入待辦被拒絕"),
-    D5M("T", "長按更多動作"),
+    D5M("T", "更多動作面板"),
     D5X("T", "雲端收卡：「已收掉」章"),
     D6("T", "移除後 4\u00A0秒內可復原"),
     D12("T", "都處理好了"),

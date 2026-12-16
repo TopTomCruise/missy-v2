@@ -51,8 +51,10 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
@@ -331,6 +333,10 @@ fun MissyItemPager(
     val controls = remember(index, count, enabled) {
         MissyPagerControls(index, count) { target, direction -> request(target, direction) }
     }
+    val gestureActions = buildList {
+        if (enabled && index > 0) add(CustomAccessibilityAction("上一件") { request(index - 1, -1); true })
+        if (enabled && index < count - 1) add(CustomAccessibilityAction("下一件") { request(index + 1, 1); true })
+    }
     val riseTravel = with(density) { 24.dp.toPx() }
     val currentAlpha = if (reduced) fade.value else rise.value
     val currentScale = if (reduced) 1f else 0.95f + 0.05f * rise.value
@@ -369,6 +375,7 @@ fun MissyItemPager(
             alpha = currentAlpha,
             y = currentY,
             scale = currentScale,
+            gestureActions = gestureActions,
 
             drag = {
                 if (!enabled || count < 2) {
@@ -424,6 +431,7 @@ private fun PagerLayer(
     y: Int,
     alpha: Float,
     scale: Float,
+    gestureActions: List<CustomAccessibilityAction> = emptyList(),
 
     drag: @Composable () -> Modifier = { Modifier },
     content: @Composable () -> Unit,
@@ -438,6 +446,7 @@ private fun PagerLayer(
                 scaleY = scale
             }
             .then(drag())
+            .semantics { if (gestureActions.isNotEmpty()) customActions = gestureActions }
             .testTag(tag),
     ) { content() }
 }

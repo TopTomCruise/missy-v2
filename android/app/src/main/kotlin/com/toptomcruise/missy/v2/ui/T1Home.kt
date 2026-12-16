@@ -416,7 +416,6 @@ private fun HomeDraftCard(
     SwipeCard(
         leftLabel = "稍後",
         onLeft = onSnooze,
-        onLongPress = onMore,
         corner = MissyRadii.hero,
     ) {
         Column(
