@@ -256,3 +256,13 @@ test('列舉讀不出來就不放行：證明不了沒動就當動了', () => {
 test('清單檔被刪掉：擋', () => {
   offlineFailsWith({ files: [`D\t${MUTATION_KINDS_LIST}`], labels: [] });
 });
+
+test('讀不到改動清單就不放行：無法確認離線清單，有標籤也一樣擋', () => {
+  // 這一道會擋合併，所以檢查自己壞掉時要 fail closed；票與技能的提醒才維持只提醒。
+  for (const labels of [[], ['offline-approved']]) {
+    const failures = checkOfflineKinds({ files: [], labels, readFailed: true });
+    assert.equal(failures.length, 1, JSON.stringify(failures));
+    assert.ok(failures[0].includes('讀不到改動清單'), failures[0]);
+    assert.ok(failures[0].includes('無法確認'), failures[0]);
+  }
+});

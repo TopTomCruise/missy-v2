@@ -22,6 +22,8 @@ const MUTATION_KINDS_LIST_FILE = 'android/app/src/test/kotlin/com/toptomcruise/m
 const OFFLINE_LABEL = 'offline-approved';
 // 和 MutationKindsTest 的失敗訊息同一句：動作變了就是這個結論。
 const OFFLINE_REFUSAL = '離線佇列的動作變了：新動作請走連網送出；確定要離線，要在 PR 貼 `offline-approved` 標籤並更新這份清單。';
+// 這一條會擋合併，所以檢查自己壞掉時要 fail closed：讀不到 diff 就不知道清單有沒有被動。
+const OFFLINE_UNREADABLE = '讀不到改動清單（git diff）：無法確認離線動作清單有沒有被改，這一條不放行；先讓 check-pr 讀得到 git 事件資料（BASE_SHA／HEAD_SHA）再合併。';
 
 const TICKET_LINE = /^[ \t]*票[：:][ \t]*(#\d+\b|無[，,][ \t]*\S.*)$/gm;
 const SKILL_LINE = /^[ \t]*技能[：:][ \t]*(.+)$/gm;
@@ -106,11 +108,13 @@ export function offlineKindsTouched({ files = [], sourceBefore = null, sourceAtH
 
 /**
  * 純函式：離線佇列的動作種類有沒有在沒有核准的情況下被改動。
- * @param {{ files?: string[], labels?: string[], sourceBefore?: string|null, sourceAtHead?: string|null }} input
- *   改動檔案清單（可帶 git 狀態前綴）、PR 標籤、以及改動前後的 Mutations.kt 全文
+ * @param {{ files?: string[], labels?: string[], sourceBefore?: string|null, sourceAtHead?: string|null, readFailed?: boolean }} input
+ *   改動檔案清單（可帶 git 狀態前綴）、PR 標籤、改動前後的 Mutations.kt 全文，以及 diff 是否讀不到
  * @returns {string[]} 擋下來的理由；空陣列代表通過
  */
-export function checkOfflineKinds({ files = [], labels = [], sourceBefore = null, sourceAtHead = null } = {}) {
+export function checkOfflineKinds({ files = [], labels = [], sourceBefore = null, sourceAtHead = null, readFailed = false } = {}) {
+  // 讀不到改動清單就不知道清單有沒有被動；這一條擋合併，所以不放行（有標籤也一樣：先修好檢查）。
+  if (readFailed) return [OFFLINE_UNREADABLE];
   // 有標籤就是 Tom／Andrj 核准了：不再看動到哪裡。
   if (labels.some((label) => String(label).trim() === OFFLINE_LABEL)) return [];
   return offlineKindsTouched({ files, sourceBefore, sourceAtHead }) ? [OFFLINE_REFUSAL] : [];
@@ -234,8 +238,9 @@ if (isMain) {
   try {
     files = changedFiles();
   } catch (error) {
-    // 讀不到改動清單就無從判斷；只提醒，不擋合併。訊息壓成一行，GitHub 的 ::warning:: 才讀得完。
-    console.log(`::warning::check-pr 讀不到改動清單（git diff）：${error.message.replace(/\s+/g, ' ').trim()}`);
+    // 讀不到改動清單就無從判斷：票與技能只提醒，離線清單那條由 checkOfflineKinds fail closed。
+    // 訊息壓成一行，GitHub 的 log 才讀得完。
+    console.log(`check-pr 讀不到改動清單（git diff）：${error.message.replace(/\s+/g, ' ').trim()}`);
     readFailed = true;
   }
   const warnings = readFailed ? [] : checkPr({ body: process.env.PR_BODY ?? '', files });
@@ -248,10 +253,12 @@ if (isMain) {
   const sourceBefore = kindsTouched ? mutationsSourceAt(base) : null;
   const sourceAtHead = kindsTouched ? mutationsSourceAt(head) : null;
   const offlineTouched = !readFailed && offlineKindsTouched({ files, sourceBefore, sourceAtHead });
-  const offlineFailures = readFailed ? [] : checkOfflineKinds({ files, labels: labelsFromEnv(), sourceBefore, sourceAtHead });
+  const offlineFailures = checkOfflineKinds({ files, labels: labelsFromEnv(), sourceBefore, sourceAtHead, readFailed });
   if (offlineFailures.length) {
     for (const failure of offlineFailures) console.log(`::error::${failure}`);
-    console.log('這個檢查會擋合併：貼上或拿掉 offline-approved 標籤、或推新的 commit 都會重跑。');
+    console.log(readFailed
+      ? '這個檢查會擋合併：git 讀得到改動清單之前，check-pr 都算失敗。'
+      : '這個檢查會擋合併：貼上或拿掉 offline-approved 標籤、或推新的 commit 都會重跑。');
     process.exitCode = 1;
   } else if (!readFailed && warnings.length === 0) {
     console.log(`check-pr：改動 ${files.length} 個檔案，票與技能都寫了。`);
