@@ -778,6 +778,12 @@ class T1Presenter(
         repository?.restoreDraft(draftId)
     }
 
+    override fun todoNudgeSeen(key: String): Boolean = repository?.todoNudgeSeen(key) == true
+
+    override fun markTodoNudgeSeen(key: String) {
+        repository?.markTodoNudgeSeen(key)
+    }
+
     override fun refreshHome() {
         repository?.refreshHome()
     }

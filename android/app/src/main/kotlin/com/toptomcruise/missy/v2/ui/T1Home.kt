@@ -1,12 +1,19 @@
 package com.toptomcruise.missy.v2.ui
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -15,7 +22,9 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
@@ -36,13 +45,20 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
@@ -54,10 +70,12 @@ import com.toptomcruise.missy.v2.R
 import com.toptomcruise.missy.v2.data.domain.HomeRecordingRules
 import com.toptomcruise.missy.v2.data.domain.HomeRecordingSlot
 import com.toptomcruise.missy.v2.data.upload.ProcessingCoordinator
+import com.toptomcruise.missy.v2.designsystem.LocalMissyReducedMotion
 import com.toptomcruise.missy.v2.designsystem.MissyBottomSheet
 import com.toptomcruise.missy.v2.designsystem.MissyBorders
 import com.toptomcruise.missy.v2.designsystem.MissyColors
 import com.toptomcruise.missy.v2.designsystem.MissyFoldContainer
+import com.toptomcruise.missy.v2.designsystem.MissyMotion
 import com.toptomcruise.missy.v2.designsystem.missyImeRoom
 import com.toptomcruise.missy.v2.designsystem.MissyRadii
 import com.toptomcruise.missy.v2.designsystem.MissyShadowSite
@@ -73,6 +91,7 @@ import com.toptomcruise.missy.v2.designsystem.metaLine
 import com.toptomcruise.missy.v2.designsystem.missyShadow
 import com.toptomcruise.missy.v2.designsystem.noOrphan
 import com.toptomcruise.missy.v2.designsystem.numberWithUnit
+import com.toptomcruise.missy.v2.designsystem.missyMillis
 import com.toptomcruise.missy.v2.designsystem.showMissySnackbar
 import kotlinx.coroutines.launch
 
@@ -407,7 +426,10 @@ private fun HomeSection(title: String, meta: String? = null) {
     }
 }
 
-/** 每場草稿一張卡：點卡身展開、左滑或「稍後」收起、卡片按鈕都對到這張的 draft_id。 */
+private data class DraftPreview(val title: String, val meta: String)
+
+/** 每場草稿一張卡：點卡身或右下箭頭展開、收合時露細項第一行淡出預覽；左滑或「稍後」收起。 */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun HomeDraftCard(
     draft: DraftCardView,
@@ -422,6 +444,16 @@ private fun HomeDraftCard(
         todoOpen = draft.todoOpen,
         emailLetterCount = draft.letterCount,
     )
+    val pendingTitle = "待查 ${numberWithUnit(draft.pendingOpen, "處")}"
+    val todoTitle = "待辦 ${numberWithUnit(draft.todoOpen, "張")}"
+    val letterTitle = "信稿 ${numberWithUnit(draft.letterCount, "封")}"
+    val preview = when {
+        draft.pendingOpen > 0 -> DraftPreview(pendingTitle, "補一句就好")
+        draft.todoOpen > 0 -> DraftPreview(todoTitle, "加入後就在待辦清單")
+        draft.letterCount > 0 -> DraftPreview(letterTitle, "核對後才寄出")
+        else -> DraftPreview("看全文", "打開這場的摘要")
+    }
+    val reduced = LocalMissyReducedMotion.current
     SwipeCard(
         leftLabel = "稍後",
         onLeft = onSnooze,
@@ -444,7 +476,10 @@ private fun HomeDraftCard(
                             onClickLabel = if (expanded) "收起明細" else "展開明細",
                             onClick = onToggle,
                         )
-                        .semantics { contentDescription = if (expanded) "收起明細" else "展開明細" },
+                        .semantics {
+                            contentDescription = if (expanded) "收起明細" else "展開明細"
+                            stateDescription = if (expanded) "已展開" else "已收合"
+                        },
                     verticalArrangement = Arrangement.spacedBy(MissySpacing.x8),
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(MissySpacing.x8)) {
@@ -459,6 +494,7 @@ private fun HomeDraftCard(
                 }
                 T1MoreIcon(onClick = onMore, description = "草稿卡更多動作")
             }
+            Box(Modifier.fillMaxWidth().height(1.dp).background(MissyColors.borderSubtle))
             MissyFoldContainer(expanded = expanded) {
                 Column(
                     Modifier
@@ -470,33 +506,134 @@ private fun HomeDraftCard(
                         actions.openDraftById(draft.draftId, DraftTab.Summary)
                     }
                     if (draft.pendingOpen > 0) {
-                        BundleRow("待查 ${numberWithUnit(draft.pendingOpen, "處")}", "看還缺哪些資料") {
+                        BundleRow(pendingTitle, "補一句就好") {
                             actions.openDraftById(draft.draftId, DraftTab.Summary)
                         }
                     }
                     if (draft.todoOpen > 0) {
-                        BundleRow("待辦 ${numberWithUnit(draft.todoOpen, "張")}", "逐張決定加入或稍後") {
+                        BundleRow(todoTitle, "加入後就在待辦清單") {
                             actions.openDraftById(draft.draftId, DraftTab.Todo)
                         }
                     }
                     if (draft.letterCount > 0) {
-                        BundleRow("信稿 ${numberWithUnit(draft.letterCount, "封")}", "核對後寄出") {
+                        BundleRow(letterTitle, "核對後才寄出") {
                             actions.openDraftById(draft.draftId, DraftTab.Mail)
                         }
                     }
                 }
             }
+            AnimatedVisibility(
+                visible = !expanded,
+                enter = fadeIn(tween(missyMillis(MissyMotion.FOLD_EXIT_MILLIS, reduced), easing = MissyMotion.Easing)),
+                exit = fadeOut(tween(missyMillis(120, reduced))),
+            ) {
+                DraftPeek(preview)
+            }
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(MissySpacing.x4),
+                verticalAlignment = Alignment.Bottom,
             ) {
-                SecondaryPillButton("稍後", onClick = onSnooze)
-                if (items > 0) {
-                    SecondaryPillButton("逐項處理（${numberWithUnit(items, "項")}）", onClick = {
-                        actions.openPagerById(draft.draftId)
-                    })
+                FlowRow(
+                    modifier = Modifier.weight(1f),
+                    horizontalArrangement = Arrangement.spacedBy(MissySpacing.x8),
+                    verticalArrangement = Arrangement.spacedBy(MissySpacing.x8),
+                ) {
+                    SecondaryPillButton("稍後", onClick = onSnooze)
+                    if (items > 0) {
+                        SecondaryPillButton("逐項處理（${numberWithUnit(items, "項")}）", onClick = {
+                            actions.openPagerById(draft.draftId)
+                        })
+                    }
                 }
+                DraftExpandArrow(expanded = expanded, onClick = onToggle)
+            }
+        }
+    }
+}
+
+/** 草稿卡右下 48dp 圓形展開箭頭：展開轉 180°（200ms；移除動畫直接到位）。 */
+@Composable
+private fun DraftExpandArrow(expanded: Boolean, onClick: () -> Unit) {
+    val reduced = LocalMissyReducedMotion.current
+    val rotation by animateFloatAsState(
+        targetValue = if (expanded) 180f else 0f,
+        animationSpec = if (reduced) snap() else tween(MissyMotion.EXPAND_MILLIS, easing = MissyMotion.Easing),
+        label = "draftExpandArrow",
+    )
+    Box(
+        modifier = Modifier
+            .size(MissySizes.minTouch)
+            .testTag("draft-expand-arrow")
+            .clip(CircleShape)
+            .clickable(
+                role = Role.Button,
+                onClickLabel = if (expanded) "收合草稿細項" else "展開草稿細項",
+                onClick = onClick,
+            )
+            .semantics {
+                contentDescription = if (expanded) "收合草稿細項" else "展開草稿細項"
+                stateDescription = if (expanded) "箭頭向上" else "箭頭向下"
+            },
+        contentAlignment = Alignment.Center,
+    ) {
+        Box(
+            modifier = Modifier
+                .size(36.dp)
+                .clip(CircleShape)
+                .background(MissyColors.raised)
+                .border(MissyBorders.emphasis, MissyColors.borderStrong, CircleShape),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                Icons.Rounded.KeyboardArrowDown,
+                contentDescription = null,
+                tint = MissyColors.textPrimary,
+                modifier = Modifier.size(22.dp).graphicsLayer { rotationZ = rotation },
+            )
+        }
+    }
+}
+
+/** 收合時露出的細項第一行預覽：下方 70% 淡出遮罩、不可點、對無障礙隱藏。 */
+@Composable
+private fun DraftPeek(preview: DraftPreview) {
+    Box(Modifier.fillMaxWidth().height(36.dp).testTag("draft-peek")) {
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .height(36.dp)
+                .clipToBounds()
+                .clearAndSetSemantics {}
+                .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+                .drawWithContent {
+                    drawContent()
+                    drawRect(
+                        brush = Brush.verticalGradient(
+                            0f to MissyColors.raised,
+                            0.30f to MissyColors.raised,
+                            1f to Color.Transparent,
+                        ),
+                        blendMode = BlendMode.DstIn,
+                    )
+                },
+        ) {
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .wrapContentHeight(align = Alignment.Top, unbounded = true)
+                    .padding(top = 2.dp),
+                verticalAlignment = Alignment.Top,
+            ) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    T1Text(preview.title, MissyType.titleRow)
+                    Meta(preview.meta)
+                }
+                Icon(
+                    Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                    contentDescription = null,
+                    tint = MissyColors.iconMuted,
+                )
             }
         }
     }

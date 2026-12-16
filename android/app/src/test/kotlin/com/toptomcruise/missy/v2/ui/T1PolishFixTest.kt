@@ -159,19 +159,20 @@ class T1PolishFixTest {
     }
 
     @Test
-    fun progressHeightMarksCurrentAndShadeMarksDoneAfterFlippingBack() {
+    fun progressSegmentsAre48dpClickableAndMarkCurrentAndDoneAfterFlippingBack() {
         val state = mutableStateOf(catalogUi(T1StateId.FP))
         compose.setContent { T1CatalogScreen(state.value, actions = Driver(state)) }
         compose.waitForIdle()
 
-        assertEquals("現在這件要高一點", 16, compose.onNodeWithTag("pager-seg:0").fetchSemanticsNode().size.height)
-        assertEquals("其他還沒處理的 4dp", 8, compose.onNodeWithTag("pager-seg:1").fetchSemanticsNode().size.height)
+        assertEquals("每段進度都是 48dp 高（xhdpi 96px）", 96, compose.onNodeWithTag("pager-seg:0").fetchSemanticsNode().size.height)
+        assertEquals("還沒到的段也是 48dp 熱區", 96, compose.onNodeWithTag("pager-seg:1").fetchSemanticsNode().size.height)
         assertTrue(description("pager-seg:0").contains("現在這件"))
         assertTrue(description("pager-seg:0").contains("還沒處理"))
+        assertTrue(description("pager-seg:1").contains("還沒處理"))
 
         current(hasNormalized("這場沒談到") and hasClickAction()).performClick()
         compose.waitForIdle()
-        assertEquals("處理完仍然是現在這件，高度不變", 16, compose.onNodeWithTag("pager-seg:0").fetchSemanticsNode().size.height)
+        assertEquals(96, compose.onNodeWithTag("pager-seg:0").fetchSemanticsNode().size.height)
         assertTrue(description("pager-seg:0").contains("現在這件"))
         assertTrue(description("pager-seg:0").contains("處理好了"))
 
@@ -180,9 +181,14 @@ class T1PolishFixTest {
         compose.waitForIdle()
         compose.runOnIdle { state.value = state.value.copy(pagerIndex = 0) }
         compose.waitForIdle()
-        assertEquals(16, compose.onNodeWithTag("pager-seg:0").fetchSemanticsNode().size.height)
+        assertEquals(96, compose.onNodeWithTag("pager-seg:0").fetchSemanticsNode().size.height)
         assertTrue(description("pager-seg:0").contains("現在這件"))
         assertTrue(description("pager-seg:0").contains("處理好了"))
+
+        // 分段進度可點直接跳件。
+        compose.onNodeWithTag("pager-seg:3").performClick()
+        compose.waitForIdle()
+        assertEquals(3, state.value.pagerIndex)
     }
 
     @Test

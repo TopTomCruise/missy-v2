@@ -20,15 +20,14 @@ import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -47,13 +46,16 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.CustomAccessibilityAction
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
@@ -97,6 +99,10 @@ object MissyMotion {
     const val ROW_COLLAPSE_MILLIS = 320
     /** 「移除動畫」開啟時的上限。 */
     const val REDUCED_MILLIS = 150
+    /** 待辦卡第一次出現的向右輕推：延遲 400ms、總時長 900ms、位移 44dp（EmphasizedEasing）。 */
+    const val NUDGE_DELAY_MILLIS = 400
+    const val NUDGE_MILLIS = 900
+    val NUDGE_TRAVEL = 44.dp
 
     /** 手指放開後的落點收斂：可中斷、接續速度，回彈幅度小。 */
     fun settle() = spring<Float>(dampingRatio = 0.9f, stiffness = Spring.StiffnessMediumLow)
@@ -248,10 +254,12 @@ class MissyPagerControls internal constructor(
 /**
  * 逐件翻頁共用容器（V0 `OriginItemPager` 的固定順序與穩定 key，加上 `DecisionDeck` 的飛出 260ms／升起 380ms）。
  *
- * 每一頁是同一層裡的完整畫面：換件時舊卡往手指方向飛出，新卡淡入並往上補位。
- * 手指拖曳越過 40% 卡寬或快甩才換件；放手用可中斷彈簧接續速度，拖到一半反向也不會跳位。
- * 卡片邊緣的空白左右側可點（[sideTapWidth]），文字、按鈕、輸入框的點擊照原本用途。
- * [enabled] 為 false（鍵盤開著）時，滑動與點邊緣都不翻頁。
+ * 新版手勢意符（票 #78／示意稿 B）：
+ * - 目前卡左留 24dp、右讓 40dp 露下一張卡邊緣、卡距 12dp；第 2 件起左緣露上一張 12dp。
+ * - 鄰卡不可操作、對無障礙隱藏（只留 testTag 給版面測試）。
+ * - 手指拖曳越過 40% 卡寬或快甩才換件；邊界橡皮筋 0.25 倍；放手用可中斷彈簧。
+ * - 點左右側非按鈕區翻件：左 28% 邊界內上一件、右 68% 邊界外下一件；按鈕優先。
+ * - [enabled] 為 false（鍵盤開著）時，滑動與點左右側都不翻頁。
  */
 @Composable
 fun MissyItemPager(
@@ -260,7 +268,6 @@ fun MissyItemPager(
     enabled: Boolean,
     onRequest: (Int) -> Unit,
     modifier: Modifier = Modifier,
-    sideTapWidth: Dp = 36.dp,
     tagPrefix: String = "pager-card",
     content: @Composable (page: Int, controls: MissyPagerControls) -> Unit,
 ) {
@@ -274,6 +281,13 @@ fun MissyItemPager(
     var busy by remember { mutableStateOf(false) }
     var dragging by remember { mutableStateOf(false) }
 
+    val leadingPx = with(density) { 24.dp.toPx() }
+    val trailingPeekPx = with(density) { 40.dp.toPx() }
+    val gapPx = with(density) { 12.dp.toPx() }
+    val cardWidthPx = (width - leadingPx - trailingPeekPx - gapPx).coerceAtLeast(0f)
+    val stepPx = cardWidthPx + gapPx
+    val cardWidth = with(density) { cardWidthPx.toDp() }
+
     fun request(target: Int, direction: Int) {
         if (!enabled || busy || target !in 0 until count || width == 0) return
         busy = true
@@ -285,14 +299,14 @@ fun MissyItemPager(
                 fade.snapTo(0f)
                 fade.animateTo(1f, tween(75))
             } else {
-                // 飛出 260ms：往翻頁方向離開，只動位移與透明度。
+                // 整條軌道滑一格 260ms（舊卡往手指方向離開、下一張接位）。
                 dragging = false
                 shift.animateTo(
-                    -direction * width.toFloat(),
+                    -direction * stepPx,
                     tween(MissyMotion.CARD_OUT_MILLIS, easing = MissyMotion.Emphasized),
                 )
                 onRequest(target)
-                // 舊卡換成隔壁層後剛好停在同一個位置；歸零不會被看見。
+                // 換件後 index 與 shift 一起變，每一張停在同一個像素位置。
                 shift.snapTo(0f)
                 // 新卡升起 380ms：淡入、微微放大、往上補位。
                 rise.snapTo(0f)
@@ -303,8 +317,8 @@ fun MissyItemPager(
     }
 
     fun settle(velocity: Float) {
-        if (width == 0 || busy) return
-        val threshold = width * MissyMotion.SWIPE_COMMIT_FRACTION
+        if (width == 0 || busy || cardWidthPx <= 0f) return
+        val threshold = cardWidthPx * MissyMotion.SWIPE_COMMIT_FRACTION
         val fling = with(density) { MissyMotion.SWIPE_FLING_DP_PER_SEC.dp.toPx() }
         val direction = when {
             shift.value < -threshold || (velocity < -fling && shift.value < -24f) -> 1
@@ -315,7 +329,7 @@ fun MissyItemPager(
         if (direction != 0 && target in 0 until count && enabled) {
             busy = true
             scope.launch {
-                shift.animateTo(-direction * width.toFloat(), MissyMotion.settle(), velocity)
+                shift.animateTo(-direction * stepPx, MissyMotion.settle(), velocity)
                 onRequest(target)
                 // 手指一路把下一張帶到定位，換件後它就在原地，不需要再升起。
                 shift.snapTo(0f)
@@ -330,7 +344,7 @@ fun MissyItemPager(
         }
     }
 
-    val controls = remember(index, count, enabled) {
+    val controls = remember(index, count, enabled, stepPx) {
         MissyPagerControls(index, count) { target, direction -> request(target, direction) }
     }
     val gestureActions = buildList {
@@ -348,42 +362,56 @@ fun MissyItemPager(
             .alpha(if (reduced) fade.value else 1f)
             .onSizeChanged { width = it.width },
     ) {
-        // 換件後的鄰頁：拖曳時跟著手指走；程式換件時留在原位，等新卡升起。
+        // 鄰頁：左右露出的意符；不可點、不可被無障礙聚焦，拖曳／換件時跟著軌道移動。
         if (index > 0) {
             PagerLayer(
                 tag = "$tagPrefix-${index - 1}",
-                x = (-width + if (dragging && !reduced) shift.value else 0f).roundToInt(),
-                alpha = 0.6f,
+                x = (leadingPx - stepPx + shift.value).roundToInt(),
                 y = 0,
+                alpha = 1f,
                 scale = 1f,
-
+                cardWidth = cardWidth,
+                interactive = false,
             ) { key(index - 1) { content(index - 1, controls) } }
         }
         if (index < count - 1) {
             PagerLayer(
                 tag = "$tagPrefix-${index + 1}",
-                x = (width + if (dragging && !reduced) shift.value else 0f).roundToInt(),
-                alpha = 0.6f,
+                x = (leadingPx + stepPx + shift.value).roundToInt(),
                 y = 0,
+                alpha = 1f,
                 scale = 1f,
-
+                cardWidth = cardWidth,
+                interactive = false,
             ) { key(index + 1) { content(index + 1, controls) } }
         }
         PagerLayer(
             tag = "$tagPrefix-$index",
-            x = shift.value.roundToInt(),
-            alpha = currentAlpha,
+            x = (leadingPx + shift.value).roundToInt(),
             y = currentY,
+            alpha = currentAlpha,
             scale = currentScale,
+            cardWidth = cardWidth,
+            interactive = true,
             gestureActions = gestureActions,
-
+            tap = if (enabled && count > 1) {
+                { offset ->
+                    val screenX = leadingPx + offset.x
+                    when {
+                        screenX < width * 0.28f && index > 0 -> request(index - 1, -1)
+                        screenX > width * 0.68f && index < count - 1 -> request(index + 1, 1)
+                    }
+                }
+            } else {
+                null
+            },
             drag = {
                 if (!enabled || count < 2) {
                     Modifier
                 } else {
                     Modifier.draggable(
                         state = rememberDraggableState { delta ->
-                            if (width == 0) return@rememberDraggableState
+                            if (width == 0 || cardWidthPx <= 0f) return@rememberDraggableState
                             val beyondStart = index == 0 && shift.value > 0f
                             val beyondEnd = index == count - 1 && shift.value < 0f
                             val damp = if (beyondStart || beyondEnd) 0.25f else 1f
@@ -399,30 +427,20 @@ fun MissyItemPager(
                 }
             },
         ) { key(index) { content(index, controls) } }
-        // 卡片左右緣的空白：點一下翻一件。只蓋住卡片內距，不會蓋到文字、按鈕或輸入框。
-        if (enabled && count > 1) {
-            Row(Modifier.fillMaxSize()) {
-                Box(
-                    Modifier
-                        .width(sideTapWidth)
-                        .fillMaxHeight()
-                        .clickable(enabled = index > 0, role = Role.Button) { request(index - 1, -1) }
-                        .semantics { contentDescription = "上一件" }
-                        .testTag("$tagPrefix-prev-edge"),
-                )
-                Spacer(Modifier.weight(1f))
-                Box(
-                    Modifier
-                        .width(sideTapWidth)
-                        .fillMaxHeight()
-                        .clickable(enabled = index < count - 1, role = Role.Button) { request(index + 1, 1) }
-                        .semantics { contentDescription = "下一件" }
-                        .testTag("$tagPrefix-next-edge"),
-                )
-            }
-        }
     }
 }
+
+/** 鄰卡只留 testTag 給版面測試，其餘語意全部藏起來；手指事件在 Initial pass 全部吃掉。 */
+private fun Modifier.inertLayer(tag: String): Modifier =
+    this
+        .pointerInput(Unit) {
+            awaitPointerEventScope {
+                while (true) {
+                    awaitPointerEvent(PointerEventPass.Initial).changes.forEach { it.consume() }
+                }
+            }
+        }
+        .clearAndSetSemantics { this[SemanticsProperties.TestTag] = tag }
 
 @Composable
 private fun PagerLayer(
@@ -431,23 +449,40 @@ private fun PagerLayer(
     y: Int,
     alpha: Float,
     scale: Float,
+    cardWidth: Dp,
+    interactive: Boolean,
     gestureActions: List<CustomAccessibilityAction> = emptyList(),
-
+    tap: ((Offset) -> Unit)? = null,
     drag: @Composable () -> Modifier = { Modifier },
     content: @Composable () -> Unit,
 ) {
     Box(
         Modifier
-            .fillMaxSize()
+            .fillMaxHeight()
+            .then(if (cardWidth > 0.dp) Modifier.width(cardWidth) else Modifier.fillMaxWidth())
             .offset { IntOffset(x, y) }
             .graphicsLayer {
                 this.alpha = alpha
                 scaleX = scale
                 scaleY = scale
             }
-            .then(drag())
-            .semantics { if (gestureActions.isNotEmpty()) customActions = gestureActions }
-            .testTag(tag),
+            .then(
+                if (interactive) {
+                    Modifier
+                        .then(
+                            if (tap != null) {
+                                Modifier.pointerInput(tag) { detectTapGestures { offset -> tap(offset) } }
+                            } else {
+                                Modifier
+                            },
+                        )
+                        .then(drag())
+                        .semantics { if (gestureActions.isNotEmpty()) customActions = gestureActions }
+                        .testTag(tag)
+                } else {
+                    Modifier.inertLayer(tag)
+                },
+            ),
     ) { content() }
 }
 

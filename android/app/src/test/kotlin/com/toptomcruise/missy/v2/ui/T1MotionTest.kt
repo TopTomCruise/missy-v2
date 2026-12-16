@@ -60,7 +60,7 @@ class T1MotionTest {
         val width = screenWidth()
 
         compose.mainClock.autoAdvance = false
-        compose.onNodeWithTag("pager-card-next-edge").performClick()
+        compose.onNodeWithTag("pager-next-outline").performClick()
 
         // 飛出 260ms：一半時間時，卡片必須在起點與終點之間，而不是已經換好或完全沒動。
         compose.mainClock.advanceTimeBy(130)
