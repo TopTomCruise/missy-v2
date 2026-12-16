@@ -19,6 +19,7 @@ import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertHasNoClickAction
+import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
@@ -44,6 +45,7 @@ import com.toptomcruise.missy.v2.SegmentState
 import com.toptomcruise.missy.v2.SegmentUploadResponse
 import com.toptomcruise.missy.v2.TodoAction
 import com.toptomcruise.missy.v2.TodoActionKind
+import com.toptomcruise.missy.v2.TodoCard
 import com.toptomcruise.missy.v2.TodoDueSource
 import com.toptomcruise.missy.v2.TodoDueState
 import com.toptomcruise.missy.v2.TodoState
@@ -668,6 +670,51 @@ class T1JourneyTest {
         second.complete(Unit)
         compose.waitUntilAtLeastOneExists(hasText("現在連不上，內容還在，等一下再送一次"), 10_000)
         gate.complete(Unit)
+    }
+
+    /**
+     * 重試還在等補拉時按「稍後」，只是把停住的那一筆暫時蓋掉。
+     * 復原後要回到同一張還在送的卡：不能再按，也不會多抓一次資料。
+     * 票 #87：稍後改成連網送出，4 秒內不寫佇列；等的是記憶體裡那一筆。
+     */
+    @Test
+    fun snoozeThenUndoDuringRetryKeepsTheSameSendingState() {
+        journey.seedReadyDraft()
+        val first = journey.draft.todosList[0]
+        val stopped = journey.editor.todoAction(first.todoId, TodoActionKind.TODO_ACTION_KIND_REMOVE)!!
+        journey.clock.now += 5_000
+        journey.vault.rejectMutation(stopped, "bad_request")
+        showJourney()
+        openSeededDraft(DraftTab.Todo)
+        waitForText("再送一次")
+
+        // 開稿時不補拉，重試才補拉一次；補拉停在半路，才有「正在送出」可看。
+        journey.editor.markRefreshNeeded(journey.draft.draftId)
+        val gate = holdRetryPull()
+        hitRetry()
+        waitForText("正在送出")
+        compose.waitUntil(5_000) { journey.api.getDraftCalls == 1 }
+
+        // 稍後只記在記憶體，把停住的那一筆暫時從卡片上蓋掉；第一個請求還在等。
+        compose.onNode(cardActionMatcher(first.text, "稍後"))
+            .performCustomAccessibilityActionWithLabel("稍後")
+        waitForText("已移到稍後")
+        compose.waitUntil(5_000) { journey.repository.hasPendingOnlineTodo(first.todoId) }
+
+        // 復原把舊的那一筆放回畫面，但請求還沒結束：同一張卡還是「正在送出」，不能再按。
+        compose.onNode(hasText("復原") and hasClickAction()).performClick()
+        compose.waitUntil(5_000) { todoSyncOf(first.todoId)?.clientMutationId == stopped }
+        compose.onAllNodes(hasText("正在送出")).assertCountEquals(1)
+        compose.onAllNodes(hasText("再送一次") and hasClickAction()).assertCountEquals(0)
+        assertTrue("同一個舊 id 應該還在送出", todoSyncOf(first.todoId)?.retrying == true)
+
+        // 這次重試自己結束才回到「再送一次」，內容與提示都還在。
+        gate.complete(Unit)
+        compose.waitUntilAtLeastOneExists(hasText("現在連不上，內容還在，等一下再送一次"), 10_000)
+        waitForText("沒有送出")
+        compose.onAllNodes(hasText("正在送出")).assertCountEquals(0)
+        compose.onAllNodes(hasText("再送一次") and hasClickAction()).assertCountEquals(1)
+        assertEquals(MutationStatus.REJECTED, journey.vault.mutation(stopped)!!.status)
     }
 
     @Test
@@ -1339,6 +1386,82 @@ class T1JourneyTest {
             compose.onAllNodes(hasText("加入待辦") and hasClickAction()).fetchSemanticsNodes().isNotEmpty(),
         )
         assertTrue(journey.sentTodoActions().isEmpty())
+    }
+
+    /**
+     * PR #93 第二輪：有被拒的改期限在卡上時，稍後送成功後卡片還留著（停住的卡要看得到）。
+     * 同一顆「稍後」不能還亮著：資料層已經在稍後狀態，再按不會有任何反應。
+     * 卡片上另一個還做得到的動作要真的能做，證明不是整張卡死掉。
+     */
+    @Test
+    fun snoozeAfterRejectedReplyDisablesOnlyTheSnoozeButton() {
+        val first = seedRejectedReplyCard()
+        pressCardStateAction("稍後", "已移到稍後")
+        settleAfterOnlineAction(first.todoId, TodoState.TODO_STATE_SNOOZED)
+
+        val snooze = requireNotNull(cardButton(first.text, "稍後"))
+        assertTrue("送成功後同一顆「稍後」不能再亮著", snooze.config.contains(SemanticsProperties.Disabled))
+        val remove = requireNotNull(cardButton(first.text, "移除"))
+        assertFalse("還做得到的「移除」不能跟著變灰", remove.config.contains(SemanticsProperties.Disabled))
+        compose.runOnUiThread { remove.config[SemanticsActions.OnClick].action!!.invoke() }
+        compose.waitUntil(5_000) { journey.repository.hasPendingOnlineTodo(first.todoId) }
+    }
+
+    /**
+     * PR #93 第二輪：同上，移除送成功後「移除」不可以還亮著；稍後還可以做。
+     */
+    @Test
+    fun removeAfterRejectedReplyDisablesOnlyTheRemoveButton() {
+        val first = seedRejectedReplyCard()
+        pressCardStateAction("移除", "已移除這張待辦卡")
+        settleAfterOnlineAction(first.todoId, TodoState.TODO_STATE_DISMISSED)
+
+        val remove = requireNotNull(cardButton(first.text, "移除"))
+        assertTrue("送成功後同一顆「移除」不能再亮著", remove.config.contains(SemanticsProperties.Disabled))
+        val snooze = requireNotNull(cardButton(first.text, "稍後"))
+        assertFalse("還做得到的「稍後」不能跟著變灰", snooze.config.contains(SemanticsProperties.Disabled))
+        compose.runOnUiThread { snooze.config[SemanticsActions.OnClick].action!!.invoke() }
+        compose.waitUntil(5_000) { journey.repository.hasPendingOnlineTodo(first.todoId) }
+    }
+
+    private fun seedRejectedReplyCard(): TodoCard {
+        journey.seedReadyDraft()
+        val first = journey.draft.todosList[0]
+        val rejected = journey.editor.todoAction(
+            first.todoId,
+            TodoActionKind.TODO_ACTION_KIND_REPLY,
+            replyText = "盡快",
+        )!!
+        journey.vault.rejectMutation(rejected, "bad_request")
+        showJourney()
+        openSeededDraft(DraftTab.Todo)
+        waitForText(first.text)
+        waitForText("看不出是哪一天")
+        return first
+    }
+
+    private fun pressCardStateAction(label: String, toast: String) {
+        compose.onAllNodes(hasTextExact(label) and hasClickAction())[0]
+            .performSemanticsAction(SemanticsActions.OnClick)
+        waitForText(toast)
+    }
+
+    /** 4 秒窗過了、送出成功、卡片被拒的回覆留著：畫面停在成功後的狀態。 */
+    private fun settleAfterOnlineAction(todoId: String, state: TodoState) {
+        journey.clock.now += 5_000
+        compose.mainClock.advanceTimeBy(5_200)
+        journey.flushMutations()
+        compose.waitUntil(5_000) {
+            shadowOf(Looper.getMainLooper()).idle()
+            journey.vault.todo(todoId)?.state == state &&
+                todoSyncOf(todoId)?.state == MutationSyncStateUi.REJECTED
+        }
+        repeat(10) {
+            shadowOf(Looper.getMainLooper()).idle()
+            compose.mainClock.advanceTimeBy(500)
+            compose.waitForIdle()
+            Thread.sleep(30)
+        }
     }
 
     @Test
@@ -2340,6 +2463,17 @@ class T1JourneyTest {
     }
 
     /** 原地換卡動畫在慢的 CI 會比資料層晚幾幀；等舊卡真的離場再斷言，不靠執行緒運氣。 */
+    /** 只找得到這張卡範圍內的那顆按鈕：卡片成功後可能被排到清單下方，不能用全域 [0]。 */
+    private fun cardButton(cardText: String, label: String): androidx.compose.ui.semantics.SemanticsNode? {
+        val top = compose.onAllNodes(hasText(cardText)).fetchSemanticsNodes().minOf { it.positionInRoot.y }
+        val nextTop = journey.draft.todosList.drop(1)
+            .flatMap { other -> compose.onAllNodes(hasText(other.text)).fetchSemanticsNodes() }
+            .map { it.positionInRoot.y }.filter { it > top }.minOrNull() ?: Float.MAX_VALUE
+        return compose.onAllNodes(hasTextExact(label) and hasClickAction()).fetchSemanticsNodes()
+            .filter { it.positionInRoot.y > top && it.positionInRoot.y < nextTop }
+            .minByOrNull { it.positionInRoot.y }
+    }
+
     private fun waitForNoNode(matcher: SemanticsMatcher) {
         compose.waitUntil(5_000) { compose.onAllNodes(matcher).fetchSemanticsNodes().isEmpty() }
     }

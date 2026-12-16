@@ -51,6 +51,29 @@ data class QueuedRetry(val clientMutationId: String, val baseRevision: Long?)
 enum class OnlineTodoPhase { WAITING_UNDO, SENDING, FAILED }
 
 /**
+ * 這張待辦現在能不能做完成、稍後、移除。
+ * 只有 [DraftEditor.todoActionAvailability] 回答這個問題：
+ * 畫面拿它決定按鈕／手勢亮不亮，[DraftEditor.startOnlineTodoAction] 拿它決定收不收。
+ * 兩邊不再各算一套，才不會出現「亮著但按了沒反應」。
+ */
+data class TodoActionAvailability(
+    val complete: Boolean = false,
+    val snooze: Boolean = false,
+    val remove: Boolean = false,
+) {
+    fun allows(kind: TodoActionKind): Boolean = when (kind) {
+        TodoActionKind.TODO_ACTION_KIND_COMPLETE -> complete
+        TodoActionKind.TODO_ACTION_KIND_SNOOZE -> snooze
+        TodoActionKind.TODO_ACTION_KIND_REMOVE -> remove
+        else -> false
+    }
+
+    companion object {
+        val None = TodoActionAvailability()
+    }
+}
+
+/**
  * 連網送出的待辦狀態動作（完成、稍後、移除）：
  * 只存在記憶體，不進離線佇列、也不先寫進本機卡片。4 秒復原窗內畫面靠這一筆顯示新狀態；
  * App 被關掉就整個消失，重開後卡片就是雲端的狀態（資料庫從頭到尾沒被改過）。
@@ -138,30 +161,42 @@ class DraftEditor(
     }
 
     /**
-     * 按下完成、稍後或移除：只記在記憶體並排 4 秒後的送出，不寫佇列、不動本機卡片。
-     * 同一張卡已經有動作等在送出、或佇列裡還有它的舊筆時回 null（一次只讓一筆上路）。
+     * 這張待辦現在能做哪些狀態動作。連網、這張卡沒有在路上的動作、佇列沒有還在等的舊筆、
+     * 而且卡片還沒到目標狀態才算可以；版本衝突停住的卡要先處理那一筆，也先不做。
+     */
+    fun todoActionAvailability(
+        todoId: String,
+        onlineNow: Boolean,
+        stopped: Boolean = false,
+    ): TodoActionAvailability {
+        val now = clock.nowMs()
+        return synchronized(onlineLock) {
+            onlineTodoPlan(todoId, onlineNow, stopped, now)?.availability ?: TodoActionAvailability.None
+        }
+    }
+
+    /**
+     * 按下完成、稍後或移除。收不收完全由 [todoActionAvailability] 決定，
+     * 這裡只負責在通過之後記在記憶體並排 4 秒後的送出。
      */
     fun startOnlineTodoAction(
         todoId: String,
         kind: TodoActionKind,
         snoozeUntilMs: Long? = null,
         removalReason: com.toptomcruise.missy.v2.SuppressionReason? = null,
+        onlineNow: Boolean,
+        stopped: Boolean = false,
     ): String? {
         val target = targetStateOf(kind) ?: return null
         if (kind == TodoActionKind.TODO_ACTION_KIND_SNOOZE) requireNotNull(snoozeUntilMs) { "稍後需要真實的喚回時間" }
         val now = clock.nowMs()
         val action = synchronized(onlineLock) {
-            if (onlineActions.containsKey(todoId)) return null
-            val todo = vault.todo(todoId) ?: return null
-            // 還在等送出的舊筆（升級前的狀態列、等模型讀期限的回覆）先照原順序送完，不從新的路插隊；
-            // 被拒絕的是停下來的，不擋新的動作，否則按了會沒反應。
-            if (vault.mutationsForSyncEntity(todoId).any { it.status == MutationStatus.PENDING }) return null
-            if (stillAt(todo, target, now)) return null
-            val draftId = vault.todoDraftId(todoId) ?: return null
+            val plan = onlineTodoPlan(todoId, onlineNow, stopped, now) ?: return null
+            if (!plan.availability.allows(kind)) return null
             OnlineTodoAction(
                 clientMutationId = ids.nextClientMutationId(),
                 todoId = todoId,
-                draftId = draftId,
+                draftId = plan.draftId,
                 kind = kind,
                 targetState = target,
                 snoozeUntilMs = snoozeUntilMs,
@@ -173,6 +208,37 @@ class DraftEditor(
         bumpOnline()
         schedule(UndoWindow.WINDOW_MS)
         return action.clientMutationId
+    }
+
+    /** 同一次讀取同時回答「能不能做」與「送出去要用哪個 draft」；畫面與 start 共用這一份。 */
+    private data class OnlineTodoPlan(
+        val draftId: String,
+        val availability: TodoActionAvailability,
+    )
+
+    private fun onlineTodoPlan(
+        todoId: String,
+        onlineNow: Boolean,
+        stopped: Boolean,
+        nowMs: Long,
+    ): OnlineTodoPlan? {
+        if (!onlineNow || stopped) return null
+        if (onlineActions.containsKey(todoId)) return null
+        val todo = vault.todo(todoId) ?: return null
+        // 還在等送出的舊筆（升級前的狀態列、等模型讀期限的回覆）先照原順序送完，不從新的路插隊；
+        // 被拒絕的是停下來的，不擋新的動作，否則按了會沒反應。
+        if (vault.mutationsForSyncEntity(todoId).any { it.status == MutationStatus.PENDING }) return null
+        val draftId = vault.todoDraftId(todoId) ?: return null
+        return OnlineTodoPlan(
+            draftId = draftId,
+            availability = TodoActionAvailability(
+                // 完成只在還開著的卡上出現（單件頁）；稍後／移除過的卡不另外給完成。
+                complete = todo.state == TodoState.TODO_STATE_ADDED ||
+                    todo.state == TodoState.TODO_STATE_SUGGESTED,
+                snooze = !stillAt(todo, TodoState.TODO_STATE_SNOOZED, nowMs),
+                remove = !stillAt(todo, TodoState.TODO_STATE_DISMISSED, nowMs),
+            ),
+        )
     }
 
     /** 4 秒內按復原：整件事沒發生過，什麼都不送；已經開始送或已有結果就回 false。 */

@@ -39,6 +39,7 @@ import com.toptomcruise.missy.v2.data.auth.AuthState
 import com.toptomcruise.missy.v2.data.auth.LogoutAllResult
 import com.toptomcruise.missy.v2.data.auth.SignInFailure
 import com.toptomcruise.missy.v2.data.draft.MutationRejection
+import com.toptomcruise.missy.v2.data.draft.TodoActionAvailability
 import com.toptomcruise.missy.v2.data.upload.ProcessingCoordinator
 import com.toptomcruise.missy.v2.designsystem.NO_BREAK_SPACE
 import com.toptomcruise.missy.v2.designsystem.metaLine
@@ -1077,18 +1078,23 @@ class T1Presenter(
         } else {
             false
         }
-        // 票 #87：這三個動作要連網；沒網路就按不下去（畫面也把按鈕變灰、手勢拉不動），不進離線佇列。
-        if (online && !_ui.value.sync.online) return null
-        if (repository?.hasPendingOnlineTodo(todoId) == true) return null
-        if (onDue && kind != com.toptomcruise.missy.v2.TodoActionKind.TODO_ACTION_KIND_REPLY &&
-            repository?.hasUnsyncedTodoMutation(todoId) == true
-        ) {
-            return null
-        }
-        if (onDue && kind == com.toptomcruise.missy.v2.TodoActionKind.TODO_ACTION_KIND_REPLY &&
-            repository?.hasUnsyncedNonReplyTodoMutation(todoId) == true
-        ) {
-            return null
+        // 票 #87：完成／稍後／移除只走資料層那一個答案（連網、佇列、是否已到目標狀態、版本衝突）。
+        // 單件頁的改期限被拒絕時先處理那一筆；等待中的 PENDING 由資料層擋，
+        // 這樣「快照還寫著等待中、佇列其實已清空」時按完成仍然按得下去。
+        if (online) {
+            if (onDue && dueEdit?.phase == DueEditPhase.Rejected) return null
+        } else {
+            if (repository?.hasPendingOnlineTodo(todoId) == true) return null
+            if (onDue && kind != com.toptomcruise.missy.v2.TodoActionKind.TODO_ACTION_KIND_REPLY &&
+                repository?.hasUnsyncedTodoMutation(todoId) == true
+            ) {
+                return null
+            }
+            if (onDue && kind == com.toptomcruise.missy.v2.TodoActionKind.TODO_ACTION_KIND_REPLY &&
+                repository?.hasUnsyncedNonReplyTodoMutation(todoId) == true
+            ) {
+                return null
+            }
         }
         val data = repository
         val id = when {
@@ -1544,7 +1550,7 @@ class T1Presenter(
             ),
             framework = FrameworkView(d.framework.name, facets),
             pending = pending,
-            todos = ui.todos.map { toTodo(it) },
+            todos = ui.todos.map { toTodo(it, ui.todoActions[it.todoId] ?: TodoActionAvailability.None) },
             letters = letters,
             suggestions = ui.suggestions.filter { it.state.name == "SUGGESTION_STATE_PENDING" }.map {
                 SuggestionView(
@@ -1684,7 +1690,10 @@ class T1Presenter(
         },
     )
 
-    private fun toTodo(todo: com.toptomcruise.missy.v2.TodoCard): TodoView {
+    private fun toTodo(
+        todo: com.toptomcruise.missy.v2.TodoCard,
+        actions: TodoActionAvailability,
+    ): TodoView {
         val due = todo.due
         val dueLabel = when {
             due.dueDate.isNotEmpty() -> formatDueDate(due.dueDate)
@@ -1704,6 +1713,7 @@ class T1Presenter(
             acceptsInput = todo.acceptsInput,
             quickReplies = todo.quickRepliesList,
             sourceRef = todo.sourceRef.takeIf { it.startMs > 0 },
+            actions = actions,
         )
     }
 
@@ -1753,6 +1763,7 @@ class T1Presenter(
             sync = toSync(ui.sync),
             nextTodoId = ui.othersDueToday.firstOrNull(),
             othersCount = ui.othersDueToday.size,
+            actions = ui.actions,
         )
     }
 

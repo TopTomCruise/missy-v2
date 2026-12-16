@@ -13,6 +13,7 @@ import com.toptomcruise.missy.v2.Recipient
 import com.toptomcruise.missy.v2.SourceAvailability
 import com.toptomcruise.missy.v2.TodoDueState
 import com.toptomcruise.missy.v2.TodoState
+import com.toptomcruise.missy.v2.data.draft.TodoActionAvailability
 import com.toptomcruise.missy.v2.data.upload.ProcessingCoordinator
 import com.toptomcruise.missy.v2.designsystem.MissyTheme
 import com.toptomcruise.missy.v2.designsystem.MissyScreenSwap
@@ -157,6 +158,11 @@ private fun dueFixture(id: T1StateId): DueView? {
     if (id != T1StateId.N3 && id != T1StateId.N10 && id != T1StateId.N12) return null
     val done = id == T1StateId.N10
     val removed = id == T1StateId.N12
+    val dueState = when {
+        removed -> TodoState.TODO_STATE_DISMISSED
+        done -> TodoState.TODO_STATE_DONE
+        else -> TodoState.TODO_STATE_ADDED
+    }
     return DueView(
         todoId = "todo_catalog",
         draftId = "draft_1",
@@ -174,18 +180,21 @@ private fun dueFixture(id: T1StateId): DueView? {
             localDigest = "digest_1"
             excerpt = "總部只看 POS 匯出格式對不對得上"
         },
-        state = when {
-            removed -> TodoState.TODO_STATE_DISMISSED
-            done -> TodoState.TODO_STATE_DONE
-            else -> TodoState.TODO_STATE_ADDED
-        },
+        state = dueState,
         done = done,
         removed = removed,
         sync = MutationSyncView.Synced,
         nextTodoId = if (done) "todo_catalog_next" else null,
         othersCount = if (done) 1 else 0,
+        actions = catalogActions(dueState),
     )
 }
+
+private fun catalogActions(state: TodoState) = TodoActionAvailability(
+    complete = state == TodoState.TODO_STATE_ADDED || state == TodoState.TODO_STATE_SUGGESTED,
+    snooze = state != TodoState.TODO_STATE_SNOOZED,
+    remove = state != TodoState.TODO_STATE_DISMISSED,
+)
 
 private fun homeFixture(id: T1StateId, draft: DraftView?, processing: ProcessingView?): HomeView {
     val meeting = HomeView(
@@ -503,6 +512,17 @@ private fun draftFixture(id: T1StateId): DraftView? {
     val answeredQ1 = id == T1StateId.D3S || id == T1StateId.D3E || id == T1StateId.D12 || id == T1StateId.D2W
     val answeredBoth = id == T1StateId.D12
     val q1Statement = if (answeredQ1) "預算由總部營運長核准" else "預算由總部財務長核准"
+    val t1State = when (id) {
+        T1StateId.D12, T1StateId.D5A -> TodoState.TODO_STATE_ADDED
+        T1StateId.D5L -> TodoState.TODO_STATE_SNOOZED
+        else -> TodoState.TODO_STATE_SUGGESTED
+    }
+    val t2State = when (id) {
+        T1StateId.D12 -> TodoState.TODO_STATE_ADDED
+        T1StateId.D6 -> TodoState.TODO_STATE_DISMISSED
+        else -> TodoState.TODO_STATE_SUGGESTED
+    }
+    val t3State = if (id == T1StateId.D12) TodoState.TODO_STATE_ADDED else TodoState.TODO_STATE_SUGGESTED
     val todos = listOf(
         TodoView(
             id = "t1",
@@ -511,14 +531,11 @@ private fun draftFixture(id: T1StateId): DraftView? {
             dueState = TodoDueState.TODO_DUE_STATE_FIXED,
             timecode = "11:05",
             quote = "週一我請資訊部把現在 POS 匯出的欄位範例整理一份給你。",
-            state = when (id) {
-                T1StateId.D12, T1StateId.D5A -> TodoState.TODO_STATE_ADDED
-                T1StateId.D5L -> TodoState.TODO_STATE_SNOOZED
-                else -> TodoState.TODO_STATE_SUGGESTED
-            },
+            state = t1State,
             snoozedUntil = if (id == T1StateId.D5L) 1_766_000_000_000L else null,
             acceptsInput = false,
             quickReplies = emptyList(),
+            actions = catalogActions(t1State),
         ),
         TodoView(
             id = "t2",
@@ -528,14 +545,11 @@ private fun draftFixture(id: T1StateId): DraftView? {
             dueSource = if (id == T1StateId.D5Q) com.toptomcruise.missy.v2.TodoDueSource.TODO_DUE_SOURCE_AGENT_FROM_USER_REPLY else com.toptomcruise.missy.v2.TodoDueSource.TODO_DUE_SOURCE_AGENT,
             timecode = "09:42",
             quote = "導入第一週如果能遠端先幫我們把商品主檔對好，推廣會順利很多。",
-            state = when (id) {
-                T1StateId.D12 -> TodoState.TODO_STATE_ADDED
-                T1StateId.D6 -> TodoState.TODO_STATE_DISMISSED
-                else -> TodoState.TODO_STATE_SUGGESTED
-            },
+            state = t2State,
             snoozedUntil = null,
             acceptsInput = true,
             quickReplies = listOf("這週五前", "下週一前"),
+            actions = catalogActions(t2State),
         ),
         TodoView(
             id = "t3",
@@ -544,10 +558,11 @@ private fun draftFixture(id: T1StateId): DraftView? {
             dueState = TodoDueState.TODO_DUE_STATE_FIXED,
             timecode = "13:20",
             quote = "下週三下午兩點我這邊空著，我們直接對欄位跟導入起始日。",
-            state = if (id == T1StateId.D12) TodoState.TODO_STATE_ADDED else TodoState.TODO_STATE_SUGGESTED,
+            state = t3State,
             snoozedUntil = null,
             acceptsInput = false,
             quickReplies = emptyList(),
+            actions = catalogActions(t3State),
         ),
     )
     val attachment = AttachmentView("att_1", "POS欄位對照表.xlsx", "48${NO_BREAK_SPACE}KB")

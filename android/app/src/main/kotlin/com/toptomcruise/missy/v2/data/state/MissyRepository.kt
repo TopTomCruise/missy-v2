@@ -38,6 +38,7 @@ import com.toptomcruise.missy.v2.data.draft.MutationRejection
 import com.toptomcruise.missy.v2.data.draft.MutationStatus
 import com.toptomcruise.missy.v2.data.draft.OnlineTodoPhase
 import com.toptomcruise.missy.v2.data.draft.PendingMutation
+import com.toptomcruise.missy.v2.data.draft.TodoActionAvailability
 import com.toptomcruise.missy.v2.data.draft.toEpochMs
 import com.toptomcruise.missy.v2.data.net.ProtoJson
 import com.toptomcruise.missy.v2.data.platform.DeviceSurfaces
@@ -261,6 +262,7 @@ class MissyRepository(
         vault.settingsFlow(),
         editor.onlineRevision,
         clockTick,
+        online,
         label = "draft",
         entityId = draftId,
     ) { snapshotDraft(draftId) }.onStart {
@@ -332,6 +334,7 @@ class MissyRepository(
         vault.mutationsFlow(),
         editor.onlineRevision,
         clockTick,
+        online,
         label = "due",
         entityId = todoId,
     ) { snapshotDue(todoId) }.flowOn(Dispatchers.IO)
@@ -359,6 +362,7 @@ class MissyRepository(
         val now = clock.nowMs()
         val today = java.time.Instant.ofEpochMilli(now).atZone(zone()).toLocalDate()
         val dueDate = DueReminder.dueDateOf(todo, zone())
+        val sync = todoSync(todoId, rows)
         return DueUi(
             todoId = todo.todoId,
             draftId = draftId,
@@ -369,7 +373,12 @@ class MissyRepository(
             startMs = todo.sourceRef.takeIf { it.startMs > 0 }?.startMs,
             quote = todo.sourceRef.excerpt,
             sourceRef = todo.sourceRef.takeIf { it.startMs > 0 },
-            sync = todoSync(todoId, rows),
+            sync = sync,
+            actions = editor.todoActionAvailability(
+                todoId = todoId,
+                onlineNow = online.value,
+                stopped = sync.stopped,
+            ),
             // 跟首頁清單同一個來源；單件頁再去掉自己、只算今天。
             othersDueToday = dueTodos(today, now)
                 .filter { it.dueDate == today.toString() && it.todoId != todoId }
@@ -519,6 +528,17 @@ class MissyRepository(
         editor.todoAction(todoId, kind, snoozeUntilMs, replyText, removalReason)
 
     /**
+     * 這張待辦現在能做哪些狀態動作。畫面所有入口與 [todoActionOnline] 都只問這一個答案，
+     * 不再各自用 online／queuedBusy／stopped 拼一套，才不會出現亮著卻沒有反應的按鈕。
+     */
+    fun todoActions(todoId: String): TodoActionAvailability =
+        editor.todoActionAvailability(
+            todoId = todoId,
+            onlineNow = connectivity.isOnlineNow(),
+            stopped = todoStopped(todoId),
+        )
+
+    /**
      * 票 #87：完成、稍後、移除走連網送出。沒有網路、或這張卡還有動作在路上就回 null；
      * 不寫佇列、不動本機卡片，4 秒內復原也什麼都不送。
      */
@@ -527,10 +547,18 @@ class MissyRepository(
         kind: TodoActionKind,
         snoozeUntilMs: Long? = null,
         removalReason: com.toptomcruise.missy.v2.SuppressionReason? = null,
-    ): String? {
-        if (!connectivity.isOnlineNow()) return null
-        return editor.startOnlineTodoAction(todoId, kind, snoozeUntilMs, removalReason)
-    }
+    ): String? = editor.startOnlineTodoAction(
+        todoId = todoId,
+        kind = kind,
+        snoozeUntilMs = snoozeUntilMs,
+        removalReason = removalReason,
+        onlineNow = connectivity.isOnlineNow(),
+        stopped = todoStopped(todoId),
+    )
+
+    /** 版本衝突停住的卡要先處理那一筆；其他被拒（例如看不懂期限）不擋新的動作。 */
+    private fun todoStopped(todoId: String): Boolean =
+        MutationSync.of(vault.mutationsForSyncEntity(todoId)).stopped
 
     /** 這張卡有完成／稍後／移除在等復原、送出中或等重試：不能再排第二個動作。 */
     fun hasPendingOnlineTodo(todoId: String): Boolean = editor.hasOnlineTodoAction(todoId)
@@ -1121,6 +1149,7 @@ class MissyRepository(
         )
         // 停住的待辦即使本機狀態已移除／稍後，也要留在列表資料裡，否則沒有入口可以重試或放棄。
         val todos = visibleTodos
+        val todoSyncs = todos.associate { it.todoId to todoSync(it.todoId) }
         return DraftUi(
             draft = draft,
             read = row.read_at != null || draft.hasReadAt(),
@@ -1133,7 +1162,14 @@ class MissyRepository(
             pendingEntities = queued,
             confirmableStatements = com.toptomcruise.missy.v2.data.domain.ConfirmableStatement.of(draft),
             pendingSync = pending.associate { it.pendingId to syncOf(it.pendingId) },
-            todoSync = todos.associate { it.todoId to todoSync(it.todoId) },
+            todoSync = todoSyncs,
+            todoActions = todos.associate { todo ->
+                todo.todoId to editor.todoActionAvailability(
+                    todoId = todo.todoId,
+                    onlineNow = online.value,
+                    stopped = todoSyncs.getValue(todo.todoId).stopped,
+                )
+            },
             letterSync = letters.associate { it.letterId to syncOf(it.letterId) },
             deal = DealProjection.draftDealUi(vault, draftId, clock.nowMs(), zone()),
         )

@@ -145,15 +145,17 @@ private fun DueOpenCard(
     }
     // 沒有原話就沒有東西可展開；只有時間碼時點標題不該長出一塊空白。
     val canExpand = due.quote.isNotBlank()
+    // 完成的滑動只問資料層那個答案；離線時留著手勢是為了顯示「拉不動」的離線提示。
+    val completeSwipe = canSwipe && !stopped && (due.actions.complete || !online)
     SwipeCard(
-        rightLabel = if (canSwipe && !stopped) "完成" else null,
-        onRight = if (canSwipe && !stopped) {
+        rightLabel = if (completeSwipe) "完成" else null,
+        onRight = if (completeSwipe) {
             { actions.todo(due.todoId, com.toptomcruise.missy.v2.TodoActionKind.TODO_ACTION_KIND_COMPLETE) }
         } else {
             null
         },
-        rightBlocked = canSwipe && !stopped && !online,
-        onGestureBlocked = { offlineFlash = true },
+        rightBlocked = completeSwipe && !due.actions.complete,
+        onGestureBlocked = { if (!online) offlineFlash = true },
         leftLabel = if (canSwipe && !stopped) "改期限" else null,
         onLeft = if (canSwipe && !stopped) actions::openDueEdit else null,
         corner = MissyRadii.card,
@@ -314,7 +316,7 @@ private fun DueEditArea(
     // 一張卡同一時間只讓一筆改動在路上：等待或被拒絕時，只處理那一筆，其他動作與滑動都收起。
     val showActions = (edit == null || phase == DueEditPhase.Done) && !stopped
     MissyFoldContainer(expanded = showActions) {
-        DueActions(due.todoId, actions, online)
+        DueActions(due, actions)
     }
 }
 
@@ -431,7 +433,7 @@ private fun DueNotice(
 
 /** 卡片右下角的動作列：只有沒有其他改動在路上、或已經改好時才出現。 */
 @Composable
-private fun DueActions(todoId: String, actions: T1Actions, online: Boolean) {
+private fun DueActions(due: DueView, actions: T1Actions) {
     Row(
         Modifier.fillMaxWidth().padding(top = MissySpacing.x4).testTag("due-actions"),
         horizontalArrangement = Arrangement.spacedBy(MissySpacing.x8, Alignment.End),
@@ -440,23 +442,23 @@ private fun DueActions(todoId: String, actions: T1Actions, online: Boolean) {
         SmallPillButton(
             "稍後",
             onClick = {
-                actions.todo(todoId, com.toptomcruise.missy.v2.TodoActionKind.TODO_ACTION_KIND_SNOOZE, nextMondayAtNine())
+                actions.todo(due.todoId, com.toptomcruise.missy.v2.TodoActionKind.TODO_ACTION_KIND_SNOOZE, nextMondayAtNine())
             },
             modifier = Modifier.testTag("due-snooze"),
-            enabled = online,
+            enabled = due.actions.snooze,
         )
         SmallPillButton(
             "移除",
-            onClick = { actions.todo(todoId, com.toptomcruise.missy.v2.TodoActionKind.TODO_ACTION_KIND_REMOVE) },
+            onClick = { actions.todo(due.todoId, com.toptomcruise.missy.v2.TodoActionKind.TODO_ACTION_KIND_REMOVE) },
             modifier = Modifier.testTag("due-remove"),
-            enabled = online,
+            enabled = due.actions.remove,
         )
         SmallPillButton(
             "完成",
-            onClick = { actions.todo(todoId, com.toptomcruise.missy.v2.TodoActionKind.TODO_ACTION_KIND_COMPLETE) },
+            onClick = { actions.todo(due.todoId, com.toptomcruise.missy.v2.TodoActionKind.TODO_ACTION_KIND_COMPLETE) },
             modifier = Modifier.testTag("due-complete"),
             filled = true,
-            enabled = online,
+            enabled = due.actions.complete,
         )
     }
 }

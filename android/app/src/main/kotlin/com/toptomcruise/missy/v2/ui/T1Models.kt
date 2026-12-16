@@ -13,6 +13,7 @@ import com.toptomcruise.missy.v2.TodoActionKind
 import com.toptomcruise.missy.v2.TodoDueSource
 import com.toptomcruise.missy.v2.TodoDueState
 import com.toptomcruise.missy.v2.TodoState
+import com.toptomcruise.missy.v2.data.draft.TodoActionAvailability
 
 /** 示意稿右側狀態清單；順序與 HTML 相同，測試會逐一走過。 */
 enum class T1StateId(val group: String, val label: String) {
@@ -387,6 +388,8 @@ data class DueView(
     /** 已完成時「還有 N 件今天到期」；點了直接到這一件。 */
     val nextTodoId: String?,
     val othersCount: Int,
+    /** 完成／稍後／移除可不可以做：跟草稿卡共用同一個答案。 */
+    val actions: TodoActionAvailability = TodoActionAvailability.None,
 )
 
 /** 單件待辦頁的改期限區：編輯、等待雲端讀懂、被拒絕、沒網路、已改好。 */
@@ -459,6 +462,8 @@ data class TodoView(
     val acceptsInput: Boolean,
     val quickReplies: List<String>,
     val sourceRef: LocalSourceRef? = null,
+    /** 完成／稍後／移除可不可以做：跟資料層、滑動與更多選單共用同一個答案。 */
+    val actions: TodoActionAvailability = TodoActionAvailability.None,
 )
 
 data class LetterView(
