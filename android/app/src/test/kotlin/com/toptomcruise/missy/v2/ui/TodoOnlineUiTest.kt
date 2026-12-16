@@ -154,6 +154,10 @@ class TodoOnlineUiTest {
 
         network.setOnline(false)
         awaitPresenter { !presenter.ui.value.sync.online }
+        // 票 #120：等畫面真的換成離線那一版再斷言；只等旗標會抓到還沒重組的舊畫面。
+        compose.awaitDisabled("due-complete")
+        compose.awaitDisabled("due-snooze")
+        compose.awaitDisabled("due-remove")
         compose.onNodeWithTag("due-complete").assertIsNotEnabled()
         compose.onNodeWithTag("due-snooze").assertIsNotEnabled()
         compose.onNodeWithTag("due-remove").assertIsNotEnabled()
@@ -178,6 +182,7 @@ class TodoOnlineUiTest {
         // 連回來按鈕就恢復。
         network.setOnline(true)
         awaitPresenter { presenter.ui.value.sync.online }
+        compose.awaitEnabled("due-complete")
         compose.onNodeWithTag("due-complete").assertIsEnabled()
     }
 

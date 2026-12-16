@@ -186,6 +186,8 @@ class HomeDueJourneyTest {
         network.setOnline(false)
         compose.waitUntil(5_000) { !presenter.ui.value.sync.online }
 
+        // 票 #120：等畫面真的換成離線那一版再斷言；只等旗標會抓到還沒重組的舊畫面。
+        compose.awaitDisabled("due-complete")
         compose.onNodeWithTag("due-complete").assertIsNotEnabled()
         compose.onAllNodes(hasText("已記在手機，連上網就送出")).assertCountEquals(0)
 
