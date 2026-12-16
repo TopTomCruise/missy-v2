@@ -99,21 +99,16 @@ class TodoActionRulePropertyTest {
         }
     }
 
-    /** 資料層的唯一答案；每一個動作都用同一個函式對照 start。 */
+    /** 資料層的唯一答案；每一個動作都用同一個函式對照 start（檢查本身是共用的那一份）。 */
     private fun assertSameAnswer(todoId: String, online: Boolean) {
         val availability = availability(todoId, online)
-        for (kind in kinds) {
-            val expected = availability.allows(kind)
-            val started = start(todoId, kind, online)
-            assertEquals(
-                expected,
-                started != null,
-                "亮著=$expected 但 start=${started != null}（todo=$todoId kind=$kind online=$online）",
-            )
-            if (started != null) {
-                assertTrue(editor.undoOnlineTodoAction(started), "剛亮起的動作要能立刻收回：$kind")
-            }
-        }
+        assertAvailabilityMatchesStart(
+            kinds = kinds,
+            allows = availability::allows,
+            start = { kind -> start(todoId, kind, online) },
+            label = { kind -> "todo=$todoId kind=$kind online=$online" },
+            undo = editor::undoOnlineTodoAction,
+        )
     }
 
     private fun availability(todoId: String, online: Boolean): TodoActionAvailability =
