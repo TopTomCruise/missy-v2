@@ -232,16 +232,19 @@ private fun WaveBars(levels: List<Float>, silenced: Boolean) {
 
 @Composable
 private fun StopConfirmSheet(recording: RecordingView, actions: T1Actions) {
-    MissyBottomSheet(title = "停止錄音？", onDismissRequest = { actions.dismissSheet() }) {
+    MissyBottomSheet(
+        title = "停止錄音？",
+        onDismissRequest = { actions.dismissSheet() },
+        actions = {
+            SecondaryPillButton("繼續錄音", onClick = { actions.dismissSheet() })
+            PrimaryPillButton("停止", onClick = { actions.stopRecording() })
+        },
+    ) {
         T1Text(
             metaLine(listOf("已錄", recording.elapsedLabel, "已加密存到手機", numberWithUnit(recording.segmentsSaved, "段"))),
             MissyType.meta,
             MissyColors.textSecondary,
         )
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(MissySpacing.x8, Alignment.End)) {
-            SecondaryPillButton("繼續錄音", onClick = { actions.dismissSheet() })
-            PrimaryPillButton("停止", onClick = { actions.stopRecording() })
-        }
     }
 }
 

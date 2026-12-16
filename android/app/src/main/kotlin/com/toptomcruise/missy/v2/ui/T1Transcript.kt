@@ -501,7 +501,32 @@ fun VocabSheet(draft: DraftView?, transcript: TranscriptView?, session: DraftSes
     val terms = transcript?.terms.orEmpty()
     if (transcript == null) return
     val found = if (session.vocabFound.isBlank()) emptyList() else occurrences(transcript.lines, session.vocabFound)
-    MissyBottomSheet(title = "修正用詞", onDismissRequest = { session.sheet = null }) {
+    MissyBottomSheet(
+        title = "修正用詞",
+        onDismissRequest = { session.sheet = null },
+        actions = {
+            SecondaryPillButton(
+                "看所有位置",
+                enabled = session.vocabBase.isNotBlank(),
+                onClick = { session.vocabFound = session.vocabBase.trim() },
+            )
+            PrimaryPillButton(
+                "套用修正",
+                enabled = session.vocabBase.isNotBlank() && session.vocabGood.isNotBlank() && session.vocabBase.trim() != session.vocabGood.trim(),
+                onClick = {
+                    val base = session.vocabBase.trim()
+                    val good = session.vocabGood.trim()
+                    val all = occurrences(transcript.lines, base)
+                    if (all.isEmpty()) {
+                        session.vocabFound = base
+                    } else {
+                        applyCorrection(transcript, base, good, all, session.vocabRemember, session, actions)
+                        session.sheet = null
+                    }
+                },
+            )
+        },
+    ) {
         Column(
             Modifier
                 .fillMaxWidth()
@@ -536,28 +561,6 @@ fun VocabSheet(draft: DraftView?, transcript: TranscriptView?, session: DraftSes
             T1Text("要不要記住", MissyType.label)
             RememberControl(session.vocabRemember) { session.vocabRemember = it }
             Meta("只存在這台手機。")
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(MissySpacing.x8, Alignment.End)) {
-                SecondaryPillButton(
-                    "看所有位置",
-                    enabled = session.vocabBase.isNotBlank(),
-                    onClick = { session.vocabFound = session.vocabBase.trim() },
-                )
-                PrimaryPillButton(
-                    "套用修正",
-                    enabled = session.vocabBase.isNotBlank() && session.vocabGood.isNotBlank() && session.vocabBase.trim() != session.vocabGood.trim(),
-                    onClick = {
-                        val base = session.vocabBase.trim()
-                        val good = session.vocabGood.trim()
-                        val all = occurrences(transcript.lines, base)
-                        if (all.isEmpty()) {
-                            session.vocabFound = base
-                        } else {
-                            applyCorrection(transcript, base, good, all, session.vocabRemember, session, actions)
-                            session.sheet = null
-                        }
-                    },
-                )
-            }
         }
         Box(Modifier.fillMaxWidth().padding(vertical = MissySpacing.x12).height(1.dp).background(MissyColors.borderSubtle))
         T1Text("Missy 記住的詞${NO_BREAK_SPACE}·${NO_BREAK_SPACE}${numberWithUnit(terms.size, "個")}", MissyType.titleSection)
@@ -659,7 +662,23 @@ fun SpeakerSheet(
         val otherNames = speakers.filter { it.first != current }.map { it.second }
         val name = session.renameDraft.trim()
         val valid = name.isNotEmpty() && name != currentName && name !in otherNames
-        MissyBottomSheet(title = "講者改名", onDismissRequest = { session.sheet = null }) {
+        MissyBottomSheet(
+            title = "講者改名",
+            onDismissRequest = { session.sheet = null },
+            actions = {
+                SecondaryPillButton("返回", onClick = { session.spkRename = false })
+                PrimaryPillButton("改好", enabled = valid, onClick = {
+                    actions.renameSpeaker(transcript.recordingId, current, name)
+                    session.localUndo = { actions.renameSpeaker(transcript.recordingId, current, currentName) }
+                    session.notice = NoticeView(
+                        "已把「$currentName」改名為「$name」，全場 ${transcript.lines.count { it.speakerLabel == current }} 段一起改",
+                        UndoView("local-rename-$current", "已改名"),
+                    )
+                    session.sheet = null
+                    session.spkRename = false
+                })
+            },
+        ) {
             Meta("$currentName${NO_BREAK_SPACE}·${NO_BREAK_SPACE}全場 ${transcript.lines.count { it.speakerLabel == current }} 段")
             T1Text("講者的名字", MissyType.label)
             T1Input(value = session.renameDraft, onValueChange = { session.renameDraft = it }, singleLine = true, placeholder = "輸入名字", autoFocus = true)
@@ -672,23 +691,16 @@ fun SpeakerSheet(
                 }
             }
             Meta("改名會套用到全場 ${transcript.lines.count { it.speakerLabel == current }} 段；名字不能和另一位講者一樣。")
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(MissySpacing.x8, Alignment.End)) {
-                SecondaryPillButton("返回", onClick = { session.spkRename = false })
-                PrimaryPillButton("改好", enabled = valid, onClick = {
-                    actions.renameSpeaker(transcript.recordingId, current, name)
-                    session.localUndo = { actions.renameSpeaker(transcript.recordingId, current, currentName) }
-                    session.notice = NoticeView(
-                        "已把「$currentName」改名為「$name」，全場 ${transcript.lines.count { it.speakerLabel == current }} 段一起改",
-                        UndoView("local-rename-$current", "已改名"),
-                    )
-                    session.sheet = null
-                    session.spkRename = false
-                })
-            }
         }
         return
     }
-    MissyBottomSheet(title = "這段是誰說的？", onDismissRequest = { session.sheet = null }) {
+    MissyBottomSheet(
+        title = "這段是誰說的？",
+        onDismissRequest = { session.sheet = null },
+        actions = {
+            SecondaryPillButton("關閉", onClick = { session.sheet = null })
+        },
+    ) {
         Meta(metaLine(listOf(line.timecode, "第 ${lineIndex + 1} 句")))
         T1Text("「${line.text}」", MissyType.body, MissyColors.pen)
         T1Text("目前標成：${line.speakerName}", MissyType.label)
@@ -728,9 +740,6 @@ fun SpeakerSheet(
                 T1Text("改名，全場套用", MissyType.micro)
             }
             Icon(Icons.Rounded.KeyboardArrowRight, contentDescription = null, tint = MissyColors.iconMuted)
-        }
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(MissySpacing.x8, Alignment.End)) {
-            SecondaryPillButton("關閉", onClick = { session.sheet = null })
         }
     }
 }

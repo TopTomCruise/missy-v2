@@ -321,7 +321,13 @@ fun DealAssignmentCard(deal: DraftDealView, draftId: String, actions: T1Actions)
                 }
             }
             if (pickerOpen) {
-                MissyBottomSheet(title = "選品牌或案子", onDismissRequest = { pickerOpen = false }) {
+                MissyBottomSheet(
+                    title = "選品牌或案子",
+                    onDismissRequest = { pickerOpen = false },
+                    actions = {
+                        SmallPillButton("先不選", onClick = { pickerOpen = false }, modifier = Modifier.fillMaxWidth(), fill = true)
+                    },
+                ) {
                     if (deal.allChoices.isEmpty()) {
                         Meta("還沒有其他案子，可以直接開新案。")
                     }
@@ -353,8 +359,6 @@ fun DealAssignmentCard(deal: DraftDealView, draftId: String, actions: T1Actions)
                             Icon(Icons.Rounded.KeyboardArrowRight, contentDescription = null, tint = MissyColors.iconMuted)
                         }
                     }
-                    Spacer(Modifier.height(MissySpacing.x8))
-                    SmallPillButton("先不選", onClick = { pickerOpen = false }, fill = true)
                 }
             }
         }

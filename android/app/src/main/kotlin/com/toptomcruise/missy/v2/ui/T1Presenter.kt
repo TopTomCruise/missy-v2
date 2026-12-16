@@ -40,6 +40,7 @@ import com.toptomcruise.missy.v2.data.auth.LogoutAllResult
 import com.toptomcruise.missy.v2.data.auth.SignInFailure
 import com.toptomcruise.missy.v2.data.draft.MutationRejection
 import com.toptomcruise.missy.v2.data.upload.ProcessingCoordinator
+import com.toptomcruise.missy.v2.designsystem.MissySnackbarTiming
 import com.toptomcruise.missy.v2.designsystem.NO_BREAK_SPACE
 import com.toptomcruise.missy.v2.designsystem.metaLine
 import com.toptomcruise.missy.v2.localSourceRef
@@ -1278,7 +1279,7 @@ class T1Presenter(
         noticeJob?.cancel()
         _ui.value = _ui.value.copy(notice = NoticeView(message))
         noticeJob = scope.launch {
-            delay(2_000)
+            delay(MissySnackbarTiming.durationMillis(undoable = false))
             if (_ui.value.notice?.undo == null) _ui.value = _ui.value.copy(notice = null)
         }
     }
@@ -1294,7 +1295,7 @@ class T1Presenter(
         noticeJob?.cancel()
         _ui.value = _ui.value.copy(notice = NoticeView(message, UndoView(clientMutationId, message), reasons))
         noticeJob = scope.launch {
-            delay(4_000)
+            delay(MissySnackbarTiming.durationMillis(undoable = true))
             _ui.value = _ui.value.copy(notice = null)
         }
     }

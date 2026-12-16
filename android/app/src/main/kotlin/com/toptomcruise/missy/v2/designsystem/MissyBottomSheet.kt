@@ -6,10 +6,12 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -50,6 +52,8 @@ private const val SETTLE_MILLIS = 200
 /** 測試量面板把手上緣與捲動區，才量得到「邊界只讓一次」。 */
 internal const val SHEET_HANDLE_TAG = "missy-sheet-handle"
 internal const val SHEET_BODY_TAG = "missy-sheet-body"
+/** 固定底部動作列；只有中間內容捲動（DESIGN.md §5.5）。 */
+internal const val SHEET_ACTIONS_TAG = "missy-sheet-actions"
 
 /**
  * 面板內容要讓開狀態列與導覽列；由共用 T1InsetsFrame 提供目前螢幕的值，面板在另一個視窗也能拿到同一份。
@@ -62,7 +66,11 @@ val LocalMissySheetTopInset = staticCompositionLocalOf { 0.dp }
 
 /**
  * DESIGN.md §5.5 bottom panel: raised fill, 36×4dp handle, 24dp top corners, 48dp close at the top right, scrim
- * behind, and a drag past 110dp closes it. The handle and title row are the drag zone so the body can scroll.
+ * behind, and a drag past 110dp closes it.
+ *
+ * Three fixed sections (票 #72 / PR #76): handle＋title, scrollable middle content, fixed bottom [actions] slot
+ * (which keeps clear of the system safe area). Only the middle content scrolls; the primary action never scrolls
+ * off screen. The handle and title row are the drag zone so the body can scroll.
  *
  * 每一種邊界只讓一次：鍵盤交給 [ModalBottomSheet] 自己的 imePadding（面板底邊就貼在鍵盤上），
  * 狀態列與導覽列由 [MissySheetLayout] 各補一次。
@@ -74,6 +82,7 @@ fun MissyBottomSheet(
     onDismissRequest: () -> Unit,
     modifier: Modifier = Modifier,
     dismissEnabled: Boolean = true,
+    actions: (@Composable RowScope.() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -111,6 +120,7 @@ fun MissyBottomSheet(
                     if (offset.value > threshold) close() else offset.animateTo(0f, tween(SETTLE_MILLIS))
                 },
             ),
+            actions = actions,
             content = content,
         )
     }
@@ -124,6 +134,7 @@ internal fun MissySheetLayout(
     modifier: Modifier = Modifier,
     closeEnabled: Boolean = true,
     dragZone: Modifier = Modifier,
+    actions: (@Composable RowScope.() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     // 鍵盤高度從面板這個視窗自己的 ime inset 來（ModalBottomSheet 已經用它把面板底邊抬到鍵盤上）。
@@ -139,6 +150,7 @@ internal fun MissySheetLayout(
                 bottom = (navBar - keyboard).coerceAtLeast(0.dp),
             ),
     ) {
+        // 第一段：把手＋標題固定。
         Column(dragZone.fillMaxWidth()) {
             Box(
                 Modifier
@@ -171,9 +183,11 @@ internal fun MissySheetLayout(
             }
         }
         Box(Modifier.fillMaxWidth().height(MissyBorders.glass).background(MissyColors.borderSubtle))
+        // 第二段：只有中間內容捲動；內容短時面板維持原高度。
         Column(
             Modifier
                 .fillMaxWidth()
+                .weight(1f, fill = false)
                 .verticalScroll(rememberScrollState())
                 .testTag(SHEET_BODY_TAG)
                 .padding(
@@ -184,6 +198,19 @@ internal fun MissySheetLayout(
                 ),
             content = content,
         )
+        // 第三段：動作列固定底部，系統安全區由外層底部 padding 讓開。
+        if (actions != null) {
+            Box(Modifier.fillMaxWidth().height(MissyBorders.glass).background(MissyColors.borderSubtle))
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag(SHEET_ACTIONS_TAG)
+                    .padding(horizontal = MissySpacing.x16, vertical = MissySpacing.x12),
+                horizontalArrangement = Arrangement.spacedBy(MissySpacing.x8, Alignment.End),
+                verticalAlignment = Alignment.CenterVertically,
+                content = actions,
+            )
+        }
     }
 }
 
@@ -191,7 +218,11 @@ internal fun MissySheetLayout(
 @Composable
 private fun MissyBottomSheetPreview() = PreviewCanvas {
     Box(Modifier.background(MissyColors.raised, MissyRadii.sheetTop)) {
-        MissySheetLayout(title = "選擇品牌", onClose = {}) {
+        MissySheetLayout(
+            title = "選擇品牌",
+            onClose = {},
+            actions = { SmallPillButton("先不選", onClick = {}, fill = true) },
+        ) {
             Text(
                 text = noOrphan("選好品牌後，這張卡會收進該品牌的往來時間線。"),
                 style = MissyType.body,

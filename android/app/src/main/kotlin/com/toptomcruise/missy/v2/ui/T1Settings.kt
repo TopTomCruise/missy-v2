@@ -106,6 +106,14 @@ private fun LogoutAllSheet(settings: SettingsView, actions: T1Actions) {
         title = "登出所有裝置？",
         onDismissRequest = actions::cancelLogoutAll,
         dismissEnabled = !settings.loggingOutAll,
+        actions = {
+            SecondaryPillButton("取消", onClick = actions::cancelLogoutAll, enabled = !settings.loggingOutAll)
+            PrimaryPillButton(
+                if (settings.logoutAllError != null) "再試一次" else "登出所有裝置",
+                onClick = actions::confirmLogoutAll,
+                enabled = !settings.loggingOutAll,
+            )
+        },
     ) {
         Body("所有登入過的裝置（包含這台）都會登出，下次要重新登入，無法復原。")
         settings.logoutAllError?.let { error ->
@@ -117,19 +125,6 @@ private fun LogoutAllSheet(settings: SettingsView, actions: T1Actions) {
                     .fillMaxWidth()
                     .background(MissyColors.sunken, RoundedCornerShape(MissyRadii.compactMax))
                     .padding(MissySpacing.x12),
-            )
-        }
-        Spacer(Modifier.height(MissySpacing.x16))
-        Row(
-            Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(MissySpacing.x8, Alignment.End),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            SecondaryPillButton("取消", onClick = actions::cancelLogoutAll, enabled = !settings.loggingOutAll)
-            PrimaryPillButton(
-                if (settings.logoutAllError != null) "再試一次" else "登出所有裝置",
-                onClick = actions::confirmLogoutAll,
-                enabled = !settings.loggingOutAll,
             )
         }
     }
