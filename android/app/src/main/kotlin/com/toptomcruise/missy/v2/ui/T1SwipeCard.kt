@@ -145,11 +145,14 @@ fun SwipeCard(
         val target = if (direction > 0) widthPx * 1.1f else -widthPx * 1.1f
         animation?.cancel()
         animation = scope.launch {
-            animate(offsetX, target, animationSpec = androidx.compose.animation.core.tween(fireMillis)) { value, _ ->
-                offsetX = value
+            try {
+                animate(offsetX, target, animationSpec = androidx.compose.animation.core.tween(fireMillis)) { value, _ ->
+                    offsetX = value
+                }
+                offsetX = 0f
+            } finally {
+                firing = false
             }
-            offsetX = 0f
-            firing = false
             action()
         }
     }
