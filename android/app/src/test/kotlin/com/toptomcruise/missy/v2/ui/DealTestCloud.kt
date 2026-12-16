@@ -1,6 +1,9 @@
 package com.toptomcruise.missy.v2.ui
 
 import com.toptomcruise.missy.v2.AssignDraft
+import com.toptomcruise.missy.v2.AssignDraftBrand
+import com.toptomcruise.missy.v2.BrandAssignmentResult
+import com.toptomcruise.missy.v2.BrandAssignmentTarget
 import com.toptomcruise.missy.v2.BrandFact
 import com.toptomcruise.missy.v2.Deal
 import com.toptomcruise.missy.v2.DealList
@@ -16,6 +19,7 @@ import com.toptomcruise.missy.v2.TodoCard
 import com.toptomcruise.missy.v2.TodoDueSource
 import com.toptomcruise.missy.v2.TodoDueState
 import com.toptomcruise.missy.v2.TodoState
+import com.toptomcruise.missy.v2.WorkspaceDeals
 import com.toptomcruise.missy.v2.brandFact
 import com.toptomcruise.missy.v2.data.FakeCloudApi
 import com.toptomcruise.missy.v2.data.draft.timestampFromEpochMillis
@@ -54,9 +58,23 @@ class DealFakeCloud(
     private val dealFacts = mutableMapOf<String, MutableList<BrandFact>>()
     private val dealTodos = mutableMapOf<String, MutableList<TodoCard>>()
     private val receipts = mutableMapOf<String, DealMutationResult>()
+    private val brandReceipts = mutableMapOf<String, BrandAssignmentResult>()
+
+    data class BrandAssignCall(
+        val draftId: String,
+        val clientMutationId: String,
+        val baseRevision: Long,
+        val bodyJson: String,
+    )
 
     val assignCalls = mutableListOf<AssignCall>()
     val appliedAssignments = mutableListOf<String>()
+    val brandAssignCalls = mutableListOf<BrandAssignCall>()
+    val appliedBrandAssignments = mutableListOf<String>()
+    /** `GET /v1/deals` 的順序：品牌建立順序、品牌內案子建立順序。沒設就照種子順序。 */
+    var dealOrder: List<String> = emptyList()
+    /** 雲端套用了，但回應在網路途中掉了：照樣生效，這一台收不到。 */
+    var dropNextBrandAssignmentResponse = false
     var offline = false
 
     /** 先套用或決定衝突，再把回應卡在這裡（模擬晚到的回執）。 */
@@ -83,6 +101,26 @@ class DealFakeCloud(
             .setAssignmentStatus(DraftAssignmentStatus.DRAFT_ASSIGNMENT_STATUS_CONFIRMED)
             .setDealShortName(shortName)
             .setRevision(draft.revision + 1)
+            .build()
+    }
+
+    /** 另一台手機先把這一場搬到別的品牌的案子：伺服器版號前進、品牌與案子一起換。 */
+    fun advanceBrandExternally(
+        draftId: String,
+        brandId: String,
+        brandDisplayName: String,
+        dealId: String,
+        shortName: String,
+        revision: Long,
+    ) {
+        val draft = serverDrafts[draftId] ?: error("沒有這份草稿")
+        serverDrafts[draftId] = draft.toBuilder()
+            .setBrandId(brandId)
+            .setBrandDisplayName(brandDisplayName)
+            .setDealId(dealId)
+            .setDealShortName(shortName)
+            .setAssignmentStatus(DraftAssignmentStatus.DRAFT_ASSIGNMENT_STATUS_CONFIRMED)
+            .setRevision(revision)
             .build()
     }
 
@@ -115,6 +153,16 @@ class DealFakeCloud(
             .setWorkspaceId("ws_test")
             .setBrandId(brandId)
             .addAllDeals(serverDeals.values.filter { it.brandId == brandId })
+            .build()
+    }
+
+    override suspend fun workspaceDeals(): WorkspaceDeals {
+        if (offline) throw ApiException.network(IOException("offline"))
+        val ordered = dealOrder.mapNotNull { serverDeals[it] } +
+            serverDeals.values.filter { it.dealId !in dealOrder }
+        return WorkspaceDeals.newBuilder()
+            .setWorkspaceId("ws_test")
+            .addAllDeals(ordered)
             .build()
     }
 
@@ -204,6 +252,102 @@ class DealFakeCloud(
         if (clientId !in appliedAssignments) appliedAssignments += clientId
         onAssignComputed?.invoke()
         returnGate?.await()
+        return result
+    }
+
+    /**
+     * 跨品牌選案與 4 秒後的復原都走這一條：`restore_deal_id` 是「這次一併歸到的案子」。
+     * 案子必須屬於選定的品牌；版號對不上就回 CONFLICT 並帶雲端現況；
+     * 同一個 client_mutation_id 重送回同一包（只生效一次）。
+     */
+    override suspend fun assignDraftBrand(draftId: String, bodyJson: String): BrandAssignmentResult {
+        val body = AssignDraftBrand.newBuilder().also { ProtoJson.parseInto(bodyJson, it) }.build()
+        val clientId = body.mutation.clientMutationId
+        val baseRevision = body.mutation.baseRevision
+        brandAssignCalls += BrandAssignCall(draftId, clientId, baseRevision, bodyJson)
+        brandReceipts[clientId]?.let { cached ->
+            if (dropNextBrandAssignmentResponse) {
+                dropNextBrandAssignmentResponse = false
+                throw ApiException.network(IOException("response lost"))
+            }
+            return cached
+        }
+        if (offline) throw ApiException.network(IOException("offline"))
+        val draft = serverDrafts[draftId] ?: throw ApiException("not_found", 404, "找不到草稿")
+        if (body.target != BrandAssignmentTarget.BRAND_ASSIGNMENT_TARGET_EXISTING_BRAND) {
+            throw ApiException("bad_request", 400, "未知的改選品牌方式")
+        }
+        if (baseRevision != draft.revision) {
+            val result = BrandAssignmentResult.newBuilder()
+                .setReceipt(
+                    buildReceipt(
+                        clientId = clientId,
+                        draftId = draftId,
+                        status = ReceiptStatus.RECEIPT_STATUS_CONFLICT,
+                        revision = draft.revision,
+                        baseRevision = baseRevision,
+                        conflictField = "brand_id",
+                    ),
+                )
+                .setBrand(
+                    com.toptomcruise.missy.v2.brand {
+                        brandId = draft.brandId
+                        displayName = draft.brandDisplayName
+                        revision = draft.revision
+                        createdAt = timestampFromEpochMillis(1)
+                        updatedAt = timestampFromEpochMillis(1)
+                    },
+                )
+                .setPreviousBrandId(draft.brandId)
+                .setPreviousDealId(draft.dealId)
+                .build()
+            brandReceipts[clientId] = result
+            return result
+        }
+        val targetDeal = serverDeals[body.restoreDealId]
+            ?: throw ApiException("not_found", 404, "找不到這個案子")
+        if (targetDeal.brandId != body.brandId) {
+            throw ApiException("bad_request", 400, "這個案子不屬於這個品牌")
+        }
+        val previousBrandId = draft.brandId
+        val previousDealId = draft.dealId
+        val nextRevision = draft.revision + 1
+        serverDrafts[draftId] = draft.toBuilder()
+            .setBrandId(targetDeal.brandId)
+            .setBrandDisplayName(targetDeal.brandDisplayName)
+            .setDealId(targetDeal.dealId)
+            .setDealShortName(targetDeal.shortName)
+            .setAssignmentStatus(DraftAssignmentStatus.DRAFT_ASSIGNMENT_STATUS_CONFIRMED)
+            .setRevision(nextRevision)
+            .build()
+        val result = BrandAssignmentResult.newBuilder()
+            .setReceipt(
+                buildReceipt(
+                    clientId = clientId,
+                    draftId = draftId,
+                    status = ReceiptStatus.RECEIPT_STATUS_APPLIED,
+                    revision = nextRevision,
+                    baseRevision = baseRevision,
+                ),
+            )
+            .setBrand(
+                com.toptomcruise.missy.v2.brand {
+                    brandId = targetDeal.brandId
+                    displayName = targetDeal.brandDisplayName
+                    revision = 1
+                    createdAt = timestampFromEpochMillis(1)
+                    updatedAt = timestampFromEpochMillis(1)
+                },
+            )
+            .setPreviousBrandId(previousBrandId)
+            .setPreviousDealId(previousDealId)
+            .build()
+        brandReceipts[clientId] = result
+        if (clientId !in appliedBrandAssignments) appliedBrandAssignments += clientId
+        if (dropNextBrandAssignmentResponse) {
+            dropNextBrandAssignmentResponse = false
+            throw ApiException.network(IOException("response lost"))
+        }
         return result
     }
 

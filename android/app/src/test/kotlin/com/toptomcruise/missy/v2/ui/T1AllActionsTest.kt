@@ -218,6 +218,15 @@ class T1AllActionsTest {
             return "cm_retry"
         }
 
+        override fun loadAllDeals() = record("loadAllDeals")
+
+        override fun assignDealToBrand(draftId: String, brandId: String, dealId: String) = record("assignDealToBrand")
+
+        override fun retryCrossBrand(clientMutationId: String): Boolean {
+            record("retryCrossBrand")
+            return true
+        }
+
         override fun discardRejected(clientMutationId: String): Boolean {
             record("discardRejected")
             return true

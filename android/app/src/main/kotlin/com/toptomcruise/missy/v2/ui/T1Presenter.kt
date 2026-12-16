@@ -276,6 +276,9 @@ class T1Presenter(
             }.launchIn(jobs)
     }
 
+    /** 補拉所有品牌的案子時不重複開一次（面板連點不會打兩次雲端）。 */
+    private var loadingAllDeals = false
+
     private fun rebuild() {
         syncDueEdit()
         val homeView = home?.let { toHome(it) }
@@ -831,6 +834,64 @@ class T1Presenter(
             return
         }
         noticeWithUndo("已移到〈$label〉", id)
+    }
+
+    /** 開「選品牌或案子」：補拉這個帳號所有品牌的案子（沒網路就用本機快取，別的品牌組會變灰）。 */
+    override fun loadAllDeals() {
+        val data = repository ?: return
+        if (!_ui.value.sync.online || loadingAllDeals) return
+        loadingAllDeals = true
+        boundScope.launch {
+            try {
+                data.refreshAllDeals()
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                // 補拉失敗不擋人：本機快取有什麼就列什麼。
+            } finally {
+                loadingAllDeals = false
+                rebuild()
+            }
+        }
+    }
+
+    /**
+     * 選了別的品牌的案子：品牌、案子、這一場的待辦與事實一起搬過去（一筆改選品牌的指令）。
+     * 新動作要連網：沒網路或雲端還沒回就不能開始；沒網路時畫面本來就把那幾組畫成灰的。
+     */
+    override fun assignDealToBrand(draftId: String, brandId: String, dealId: String) {
+        val data = repository ?: return
+        val deal = _ui.value.draft?.deal
+        val group = deal?.brandGroups.orEmpty().firstOrNull { it.brandId == brandId }
+        val short = group?.deals?.firstOrNull { it.dealId == dealId }?.shortName ?: dealId
+        val brand = group?.brandDisplayName.orEmpty()
+        val label = if (brand.isBlank()) short else "$brand・$short"
+        val id = data.assignDraftToDealAcrossBrands(draftId, brandId, dealId)
+        if (id == null) {
+            notice(if (_ui.value.sync.online) "這個案子現在不能歸入" else "現在連不上，等一下再選")
+            return
+        }
+        noticeWithUndo("已歸到〈$label〉", id)
+    }
+
+    /** 跨品牌選案被拒或斷線：同一個 client_mutation_id 再送一次（雲端有冪等）。 */
+    override fun retryCrossBrand(clientMutationId: String): Boolean {
+        if (clientMutationId in retries) return false
+        val data = repository ?: return false
+        retries += clientMutationId
+        boundScope.launch {
+            try {
+                data.retryCrossBrandNow(clientMutationId)
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                notice("現在連不上，等一下再送一次")
+            } finally {
+                retries.remove(clientMutationId)
+                rebuild()
+            }
+        }
+        return true
     }
 
     override fun createDealForDraft(draftId: String, shortName: String) {
@@ -1623,6 +1684,15 @@ class T1Presenter(
         allChoices = deal.allChoices.map(::toDealChoice),
         snoozedLabel = deal.snoozedLabel,
         previousDeal = deal.previousDeal?.let(::toDealSummary),
+        brandGroups = deal.brandGroups.map { group ->
+            BrandDealGroupView(
+                brandId = group.brandId,
+                brandDisplayName = group.brandDisplayName,
+                deals = group.deals.map { option -> DealOptionView(option.dealId, option.shortName) },
+            )
+        },
+        crossBrandSending = deal.crossBrandSending,
+        crossBrandRetryId = deal.crossBrandRetryId,
     )
 
     private fun toBrandPage(page: BrandPageUi): BrandPageView = BrandPageView(

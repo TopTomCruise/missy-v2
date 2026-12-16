@@ -5,8 +5,10 @@ import com.toptomcruise.missy.v2.DraftAssignmentStatus
 import com.toptomcruise.missy.v2.TodoState
 import com.toptomcruise.missy.v2.data.db.Vault
 import com.toptomcruise.missy.v2.data.draft.toEpochMs
+import com.toptomcruise.missy.v2.data.state.BrandDealGroupUi
 import com.toptomcruise.missy.v2.data.state.BrandPageUi
 import com.toptomcruise.missy.v2.data.state.DealChoiceUi
+import com.toptomcruise.missy.v2.data.state.DealOptionUi
 import com.toptomcruise.missy.v2.data.state.DealSummaryUi
 import com.toptomcruise.missy.v2.data.state.DealTodoUi
 import com.toptomcruise.missy.v2.data.state.DraftDealUi
@@ -57,16 +59,28 @@ object DealProjection {
                 vault.dealRow(summary.dealId)?.pending == 0L
         }
 
-    fun draftDealUi(vault: Vault, draftId: String, nowMs: Long, zone: ZoneId): DraftDealUi? {
+    fun draftDealUi(
+        vault: Vault,
+        draftId: String,
+        nowMs: Long,
+        zone: ZoneId,
+        crossBrand: CrossBrandAssignment? = null,
+    ): DraftDealUi? {
         val draft = runCatching { vault.draft(draftId) }.getOrNull() ?: return null
         val hasDealData = draft.dealId.isNotBlank() || draft.dealShortName.isNotBlank() ||
             draft.suggestedDealShortName.isNotBlank() ||
             draft.assignmentStatus != DraftAssignmentStatus.DRAFT_ASSIGNMENT_STATUS_UNSPECIFIED
         if (!hasDealData) return null
-        val brandId = draft.brandId
+        // 跨品牌選案已經選了、還沒收到雲端回覆：畫面先照使用者的動作顯示（本機資料不動）。
+        val target = crossBrand?.takeIf { it.showsTarget }
+        val brandId = target?.targetBrandId ?: draft.brandId
+        val brandDisplayName = target?.targetBrandDisplayName ?: draft.brandDisplayName
+        val dealId = target?.targetDealId ?: draft.dealId
+        val shortName = target?.targetDealShortName ?: draft.dealShortName
+        val status = if (target == null) draft.assignmentStatus else DraftAssignmentStatus.DRAFT_ASSIGNMENT_STATUS_CONFIRMED
         val selectable = selectableSummaries(vault, brandId)
         val choices = selectable
-            .filter { it.dealId != draft.dealId }
+            .filter { it.dealId != dealId }
             .map { summary ->
                 DealChoiceUi(
                     dealId = summary.dealId,
@@ -85,23 +99,53 @@ object DealProjection {
                 todoCount = summary.todos.size,
             )
         }
-        val last = DealLastEvent.parse(vault.setting("deal_last:$draftId"))
+        val last = if (target == null) DealLastEvent.parse(vault.setting("deal_last:$draftId")) else null
         val previous = last?.takeIf {
-            it.fromDealId.isNotBlank() && it.fromDealId != draft.dealId && it.toDealId == draft.dealId
+            it.fromDealId.isNotBlank() && it.fromDealId != dealId && it.toDealId == dealId
         }?.let { event -> summaryOf(vault, brandId, event.fromDealId, event.fromShortName) }
         val wakeAt = vault.setting("deal_snooze:$draftId")?.toLongOrNull()
         return DraftDealUi(
             brandId = brandId,
-            brandDisplayName = draft.brandDisplayName,
-            dealId = draft.dealId,
-            shortName = draft.dealShortName,
-            status = draft.assignmentStatus,
+            brandDisplayName = brandDisplayName,
+            dealId = dealId,
+            shortName = shortName,
+            status = status,
             suggestedShortName = draft.suggestedDealShortName,
             choices = choices,
             allChoices = allChoices,
             snoozedLabel = wakeAt?.takeIf { it > nowMs }?.let { formatSnooze(it, nowMs, zone) },
             previousDeal = previous,
+            brandGroups = brandGroups(vault, brandId),
+            crossBrandSending = crossBrand?.phase == CrossBrandPhase.SENDING,
+            crossBrandRetryId = crossBrand?.takeIf { it.phase == CrossBrandPhase.FAILED }?.clientMutationId,
         )
+    }
+
+    /**
+     * 選案清單的分組：這個帳號所有品牌的案子，猜到的（這一場目前的）品牌排第一組，
+     * 其餘照案子的建立順序；同一品牌内也照建立順序。本地暫存案（尚未拿到雲端 id）不列。
+     */
+    private fun brandGroups(vault: Vault, brandId: String): List<BrandDealGroupUi> {
+        val pending = vault.pendingDealIds()
+        val groups = LinkedHashMap<String, MutableList<DealOptionUi>>()
+        val names = LinkedHashMap<String, String>()
+        for (deal in vault.allDeals()) {
+            if (deal.dealId.isBlank() || deal.dealId.startsWith("local_") || deal.dealId in pending) continue
+            groups.getOrPut(deal.brandId) { mutableListOf() } += DealOptionUi(deal.dealId, deal.shortName)
+            if (names[deal.brandId].isNullOrBlank() && deal.brandDisplayName.isNotBlank()) {
+                names[deal.brandId] = deal.brandDisplayName
+            }
+        }
+        val ordered = LinkedHashMap<String, MutableList<DealOptionUi>>()
+        groups[brandId]?.let { ordered[brandId] = it }
+        for ((id, deals) in groups) if (id != brandId) ordered[id] = deals
+        return ordered.map { (id, deals) ->
+            BrandDealGroupUi(
+                brandId = id,
+                brandDisplayName = names[id].orEmpty(),
+                deals = deals,
+            )
+        }
     }
 
     fun summaries(vault: Vault, brandId: String): List<DealSummaryUi> {

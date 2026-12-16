@@ -266,6 +266,16 @@ data class DealChoiceView(
     val todoCount: Int,
 )
 
+/** 選案清單上的一案（分組靠品牌，不顯示事實與待辦張數）。 */
+data class DealOptionView(val dealId: String, val shortName: String)
+
+/** 選案清單的一組：同一個品牌底下的案子；猜到的品牌排第一組。 */
+data class BrandDealGroupView(
+    val brandId: String,
+    val brandDisplayName: String,
+    val deals: List<DealOptionView>,
+)
+
 data class DraftDealView(
     val brandId: String,
     val brandDisplayName: String = "",
@@ -277,6 +287,12 @@ data class DraftDealView(
     val allChoices: List<DealChoiceView>,
     val snoozedLabel: String? = null,
     val previousDeal: DealSummaryView? = null,
+    /** 選案清單依品牌分組：所有品牌的案子都列出來，猜到的品牌排第一組。 */
+    val brandGroups: List<BrandDealGroupView> = emptyList(),
+    /** 跨品牌選案正在送出（4 秒窗過了、雲端還沒回覆）。 */
+    val crossBrandSending: Boolean = false,
+    /** 跨品牌選案失敗（斷線或被拒）：留重試的 client_mutation_id。 */
+    val crossBrandRetryId: String? = null,
 ) {
     val fullLabel: String
         get() = if (brandDisplayName.isBlank()) shortName else "$brandDisplayName・$shortName"
@@ -678,6 +694,12 @@ interface T1Actions {
     fun setMailMode(mode: MailMode) = Unit
     fun confirmDeal(draftId: String) = Unit
     fun assignDeal(draftId: String, dealId: String) = Unit
+    /** 開「選品牌或案子」：順便補拉這個帳號所有品牌的案子（清單要能挑別的品牌的案子）。 */
+    fun loadAllDeals() = Unit
+    /** 選了別的品牌的案子：品牌、案子、這一場的待辦與事實一起搬過去（連網送出）。 */
+    fun assignDealToBrand(draftId: String, brandId: String, dealId: String) = Unit
+    /** 跨品牌選案失敗（斷線或被拒）：同一個 client_mutation_id 再送一次。 */
+    fun retryCrossBrand(clientMutationId: String): Boolean = false
     fun createDealForDraft(draftId: String, shortName: String) = Unit
     fun snoozeDeal(draftId: String) = Unit
     fun restoreDeal(draftId: String) = Unit

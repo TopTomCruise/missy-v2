@@ -152,6 +152,8 @@ class MissyRepository(
 
     /** 首頁資料的額外失效訊號：稍後／拿回來、或稍後到點時不必重開 App。 */
     private val homeRevision = MutableStateFlow(0L)
+    /** 跨品牌選案也只在記憶體：開始、送出、成功或被拒都要讓草稿頁重畫。 */
+    private val crossBrandRevision = deals?.crossRevision ?: MutableStateFlow(0L)
     private val snoozeJobs = java.util.concurrent.ConcurrentHashMap<String, Job>()
 
     /** B1／B2：收音中的計時、波形、被靜音時間、已存段數。 */
@@ -261,6 +263,7 @@ class MissyRepository(
         vault.dealSnapshotsFlow(),
         vault.settingsFlow(),
         editor.onlineRevision,
+        crossBrandRevision,
         clockTick,
         online,
         label = "draft",
@@ -290,6 +293,28 @@ class MissyRepository(
     fun confirmDraftDeal(draftId: String): String? = deals?.confirm(draftId)
 
     fun assignDraftToDeal(draftId: String, dealId: String): String? = deals?.assignExisting(draftId, dealId)
+
+    /**
+     * 選了別的品牌的案子：品牌、案子、這一場的待辦與事實一起搬過去。
+     * 新動作預設連網才能改（不進離線佇列）：沒網路就回 null，畫面自己說現在連不上。
+     */
+    fun assignDraftToDealAcrossBrands(draftId: String, brandId: String, dealId: String): String? {
+        if (!connectivity.isOnlineNow()) return null
+        return deals?.startCrossBrand(draftId, brandId, dealId)
+    }
+
+    /** 跨品牌選案失敗（斷線或被拒）：同一個 client_mutation_id 再送一次。 */
+    suspend fun retryCrossBrandNow(clientMutationId: String): Boolean =
+        deals?.retryCrossBrand(clientMutationId) == true
+
+    /**
+     * 把 4 秒窗已經過了（或復原的反向指令）的跨品牌選案送出去；回傳還要等多久。
+     * 送出成功或被拒都立刻重畫：畫面最後以雲端內容（或原狀＋重試）為準。
+     */
+    suspend fun flushCrossBrandAssignments(): Long? = deals?.flushCrossBrandAssignments()
+
+    /** 歸案清單要能挑別的品牌的案子：補拉這個帳號所有品牌的案子（失敗就用本機快取）。 */
+    suspend fun refreshAllDeals(): Boolean = deals?.refreshAllDeals() == true
 
     fun createDealForDraft(draftId: String, shortName: String): String? = deals?.createNew(draftId, shortName)
 
@@ -620,6 +645,8 @@ class MissyRepository(
 
     /** 4 秒內按復原：整筆不送；超過就回 false，畫面只要重畫即可。 */
     fun undo(clientMutationId: String): Boolean {
+        // 跨品牌選案只存在記憶體：4 秒內收掉，或送出後送反向指令。
+        if (deals?.undoCrossBrand(clientMutationId) == true) return true
         val row = vault.mutation(clientMutationId)
         if (row?.kind == MutationKind.DRAFT_ASSIGN ||
             (row == null && vault.setting("deal_undo:$clientMutationId") != null)
@@ -1171,7 +1198,7 @@ class MissyRepository(
                 )
             },
             letterSync = letters.associate { it.letterId to syncOf(it.letterId) },
-            deal = DealProjection.draftDealUi(vault, draftId, clock.nowMs(), zone()),
+            deal = DealProjection.draftDealUi(vault, draftId, clock.nowMs(), zone(), deals?.crossBrandAction(draftId)),
         )
     }
 

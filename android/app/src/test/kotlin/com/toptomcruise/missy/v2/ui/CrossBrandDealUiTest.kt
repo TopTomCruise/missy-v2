@@ -1,0 +1,267 @@
+package com.toptomcruise.missy.v2.ui
+
+import android.app.Application
+import android.os.Looper
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
+import androidx.test.core.app.ApplicationProvider
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.toptomcruise.missy.v2.Deal
+import com.toptomcruise.missy.v2.DraftAssignmentStatus
+import com.toptomcruise.missy.v2.data.FakeCloudApi
+import com.toptomcruise.missy.v2.data.FixedClock
+import com.toptomcruise.missy.v2.data.account.TestDatabaseDirs
+import com.toptomcruise.missy.v2.data.auth.AuthRepository
+import com.toptomcruise.missy.v2.data.auth.SessionAccess
+import com.toptomcruise.missy.v2.data.auth.SessionPair
+import com.toptomcruise.missy.v2.data.db.Vault
+import com.toptomcruise.missy.v2.data.draft.DraftEditor
+import com.toptomcruise.missy.v2.data.draft.timestampFromEpochMillis
+import com.toptomcruise.missy.v2.data.platform.NetworkMonitor
+import com.toptomcruise.missy.v2.data.recording.RecordingRecovery
+import com.toptomcruise.missy.v2.data.state.MissyRepository
+import com.toptomcruise.missy.v2.data.testDatabase
+import com.toptomcruise.missy.v2.data.upload.ProcessingCoordinator
+import com.toptomcruise.missy.v2.data.upload.SegmentUploader
+import com.toptomcruise.missy.v2.designsystem.MissyTheme
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import java.io.File
+import java.time.Instant
+import java.time.ZoneId
+
+/**
+ * 票 #94：歸案清單依品牌分組列出所有品牌的案子（S3），點別的品牌那一案就整場搬過去。
+ * 沒網路時別的品牌組變灰：點了只閃離線圖示，雲端什麼都不會收到；同品牌照原路排隊。
+ */
+@RunWith(AndroidJUnit4::class)
+@Config(sdk = [35], qualifiers = "w412dp-h915dp-xhdpi", application = Application::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@OptIn(ExperimentalTestApi::class)
+class CrossBrandDealUiTest {
+    @get:Rule
+    val compose = createAndroidComposeRule<T1TestHostActivity>()
+
+    private val context: Application = ApplicationProvider.getApplicationContext()
+    private val taipei = ZoneId.of("Asia/Taipei")
+    private val clock = FixedClock(Instant.parse("2026-12-14T00:00:00Z").toEpochMilli())
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private val network = FakeNetwork(online = true)
+
+    @After
+    fun tearDown() {
+        scope.cancel()
+    }
+
+    @Test
+    fun 面板依品牌分組_猜到的品牌排第一組() {
+        launch()
+        compose.onNodeWithTag("deal-pick").performClick()
+        compose.waitUntilAtLeastOneExists(tagMatcher("deal-pick-row:deal_wudian"), 5_000)
+        compose.waitForIdle()
+        val groups = groupOrder()
+        assertEquals(
+            "猜到的品牌（這場的品牌）排第一組，其餘照雲端給的案子順序",
+            listOf("brand_shanwu", "brand_qinghe"),
+            groups,
+        )
+        // 每一組只列自己的案子：晴禾選品那一組是五店擴點，山霧設計那一組是山霧舊案。
+        assertTrue(row("deal-pick-row:deal_wudian"))
+        assertTrue(row("deal-pick-row:deal_shanwu_old"))
+    }
+
+    @Test
+    fun 點別的品牌那一案_這一場跟著搬到那個品牌() {
+        launch()
+        compose.onNodeWithTag("deal-pick").performClick()
+        compose.waitUntilAtLeastOneExists(tagMatcher("deal-pick-row:deal_wudian"), 5_000)
+        compose.onNodeWithTag("deal-pick-row:deal_wudian").performClick()
+        settle()
+
+        val deal = presenter.ui.value.draft?.deal
+        assertEquals("整場搬到選定的品牌", "brand_qinghe", deal?.brandId)
+        assertEquals("晴禾選品", deal?.brandDisplayName)
+        assertEquals("五店擴點", deal?.shortName)
+        assertEquals(DealAssignmentStateUi.CONFIRMED, deal?.status)
+        assertTrue(
+            "要有「已歸到」快訊與 4 秒復原（${presenter.ui.value.notice?.message}）",
+            presenter.ui.value.notice?.message?.contains("已歸到") == true &&
+                presenter.ui.value.notice?.undo != null,
+        )
+    }
+
+    @Test
+    fun 沒網路時點別的品牌案子_不搬也不排隊_只閃離線圖示() {
+        network.setOnline(false)
+        launch()
+        compose.onNodeWithTag("deal-pick").performClick()
+        compose.waitUntilAtLeastOneExists(tagMatcher("deal-pick-row:deal_wudian"), 5_000)
+        compose.onNodeWithTag("deal-pick-row:deal_wudian").performClick()
+        compose.waitForIdle()
+
+        assertEquals("沒網路時不能搬品牌", "brand_shanwu", presenter.ui.value.draft?.deal?.brandId)
+        assertEquals(DealAssignmentStateUi.UNASSIGNED, presenter.ui.value.draft?.deal?.status)
+        assertTrue("點了要閃離線圖示", row("deal-pick-offline", unmerged = true))
+        assertTrue(
+            "不可留在本機或排進佇列（${vault.mutations().size}）",
+            vault.mutations().isEmpty(),
+        )
+    }
+
+    // ---------------------------------------------------------------- 底座
+
+    private lateinit var vault: Vault
+    private lateinit var api: DealFakeCloud
+    private lateinit var notices: MutableSharedFlow<String>
+    private lateinit var deals: com.toptomcruise.missy.v2.data.deal.DealCoordinator
+    private lateinit var editor: DraftEditor
+    private lateinit var presenter: T1Presenter
+    private var dir: File? = null
+
+    private fun launch() {
+        vault = Vault(testDatabase(), clock, { taipei })
+        api = DealFakeCloud()
+        notices = MutableSharedFlow(extraBufferCapacity = 8)
+        deals = com.toptomcruise.missy.v2.data.deal.DealCoordinator(
+            vault,
+            api,
+            clock,
+            { taipei },
+            onNotice = { notices.tryEmit(it) },
+        )
+        editor = DraftEditor(vault, api, clock, schedule = {})
+        val auth = AuthRepository(
+            api = FakeCloudApi(),
+            session = object : SessionAccess {
+                private var s: SessionPair? = SessionPair("tok", "ws_test")
+                override fun session() = s
+                override fun deviceId() = "dev_test"
+                override fun save(session: SessionPair) {
+                    s = session
+                }
+
+                override fun clear() {
+                    s = null
+                }
+            },
+            googleToken = { _, _ -> "id-token" },
+            clientId = "client-id",
+        )
+        dir = TestDatabaseDirs.newDir("cross-brand-ui-")
+        val repo = MissyRepository(
+            vault = vault,
+            editor = editor,
+            processor = ProcessingCoordinator(vault, api, SegmentUploader(api) { emptyList() }, clock, { taipei.id }),
+            clock = clock,
+            appContext = context,
+            connectivity = network,
+            workspaceId = "ws_test",
+            deviceId = { "dev_test" },
+            auth = auth,
+            recovery = RecordingRecovery(dir!!, vault),
+            scope = scope,
+            zone = { taipei },
+            deals = deals,
+            dealNoticesFlow = notices,
+        )
+        // 別的品牌（晴禾選品）已有一個案子；這一場的品牌（山霧設計）也有一個舊案。
+        seedDeal("deal_wudian", "五店擴點", "brand_qinghe", "晴禾選品", order = 0)
+        seedDeal("deal_shanwu_old", "山霧舊案", "brand_shanwu", "山霧設計", order = 1)
+        // 第一次見的品牌：歸案猜不出來（S3）。
+        val unassigned = dealLabelDraft(
+            "draft_s3", "", "", DraftAssignmentStatus.DRAFT_ASSIGNMENT_STATUS_UNASSIGNED,
+            suggestedShortName = "品牌合作",
+            brandId = "brand_shanwu",
+            brandDisplayName = "山霧設計",
+        )
+        vault.saveDraft(unassigned)
+        api.seedDraft(unassigned)
+
+        presenter = T1Presenter(repo, auth, context, scope)
+        compose.setContent { MissyTheme { T1App(presenter) } }
+        presenter.openDraftById("draft_s3", DraftTab.Summary)
+        awaitCondition { presenter.ui.value.draft?.draftId == "draft_s3" }
+        // 歸案清單要從雲端補拉所有品牌的案子（不是只看本機快取）。
+        assertTrue(runBlockingRefresh(repo))
+        awaitCondition { presenter.ui.value.draft?.deal?.brandGroups?.isNotEmpty() == true }
+    }
+
+    private fun seedDeal(dealId: String, shortName: String, brandId: String, brandDisplayName: String, order: Long) {
+        val deal = Deal.newBuilder()
+            .setWorkspaceId("ws_test")
+            .setDealId(dealId)
+            .setBrandId(brandId)
+            .setBrandDisplayName(brandDisplayName)
+            .setShortName(shortName)
+            .setRevision(1)
+            .setCreatedAt(timestampFromEpochMillis(1))
+            .setUpdatedAt(timestampFromEpochMillis(1))
+            .build()
+        vault.saveDeal(deal, sortOrder = order)
+        api.seedDeal(deal)
+    }
+
+    private fun runBlockingRefresh(repo: MissyRepository): Boolean =
+        kotlinx.coroutines.runBlocking { repo.refreshAllDeals() }
+
+    private fun groupOrder(): List<String> = compose
+        .onAllNodes(
+            SemanticsMatcher("選案分組") {
+                it.config.getOrNull(SemanticsProperties.TestTag)?.startsWith("deal-pick-group:") == true
+            },
+        )
+        .fetchSemanticsNodes()
+        .mapNotNull { it.config.getOrNull(SemanticsProperties.TestTag)?.removePrefix("deal-pick-group:") }
+
+    private fun row(tag: String, unmerged: Boolean = false): Boolean =
+        compose.onAllNodes(tagMatcher(tag), useUnmergedTree = unmerged).fetchSemanticsNodes().isNotEmpty()
+
+    private fun settle() {
+        repeat(3) {
+            shadowOf(Looper.getMainLooper()).idle()
+            compose.waitForIdle()
+        }
+    }
+
+    private fun tagMatcher(tag: String): SemanticsMatcher =
+        SemanticsMatcher("tag $tag") { it.config.getOrNull(SemanticsProperties.TestTag) == tag }
+
+    private fun awaitCondition(timeoutMs: Long = 5_000, predicate: () -> Boolean) {
+        val deadline = System.currentTimeMillis() + timeoutMs
+        while (System.currentTimeMillis() < deadline) {
+            shadowOf(Looper.getMainLooper()).idle()
+            compose.waitForIdle()
+            if (predicate()) return
+            Thread.sleep(10)
+        }
+        assertTrue("逾時", predicate())
+    }
+
+    private class FakeNetwork(online: Boolean) : NetworkMonitor {
+        private val state = MutableStateFlow(online)
+        override val online: Flow<Boolean> = state
+        override fun isOnlineNow() = state.value
+        fun setOnline(value: Boolean) {
+            state.value = value
+        }
+    }
+}

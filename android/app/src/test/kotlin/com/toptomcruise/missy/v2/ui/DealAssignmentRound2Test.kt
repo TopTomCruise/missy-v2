@@ -344,8 +344,9 @@ class DealAssignmentRound2Test {
         assertTrue("要有案子列：${all.size}", all.size >= 10)
         val body = compose.onNode(
             SemanticsMatcher("面板內容捲動區") { n ->
+                // 票 #94：案子列改成依品牌分組（組是案子列的父層），往下找一層以上都算。
                 n.config.getOrNull(SemanticsProperties.VerticalScrollAxisRange) != null &&
-                    n.children.any { c -> c.config.getOrNull(SemanticsProperties.TestTag)?.startsWith("deal-pick-row:") == true }
+                    collectTags(n).any { tag -> tag.startsWith("deal-pick-row:") }
             },
         ).fetchSemanticsNode()
         val range = body.config[SemanticsProperties.VerticalScrollAxisRange]
