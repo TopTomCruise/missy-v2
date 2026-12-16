@@ -153,8 +153,9 @@ class DraftEditor(
         val action = synchronized(onlineLock) {
             if (onlineActions.containsKey(todoId)) return null
             val todo = vault.todo(todoId) ?: return null
-            // 升級前留下的舊筆或改期限還在佇列：先照原順序送完，不從新的路插隊。
-            if (vault.mutationsForSyncEntity(todoId).isNotEmpty()) return null
+            // 還在等送出的舊筆（升級前的狀態列、等模型讀期限的回覆）先照原順序送完，不從新的路插隊；
+            // 被拒絕的是停下來的，不擋新的動作，否則按了會沒反應。
+            if (vault.mutationsForSyncEntity(todoId).any { it.status == MutationStatus.PENDING }) return null
             if (stillAt(todo, target, now)) return null
             val draftId = vault.todoDraftId(todoId) ?: return null
             OnlineTodoAction(

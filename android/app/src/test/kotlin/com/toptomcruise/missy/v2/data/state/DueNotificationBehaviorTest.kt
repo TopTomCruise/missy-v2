@@ -303,6 +303,78 @@ class DueNotificationBehaviorTest {
         assertTrue(vault.mutationsForEntity("todo_early").isEmpty())
     }
 
+    /**
+     * 舊佇列列的重試（升級前留下的完成、REPLY）仍然走 retryRejected：
+     * 補拉先過、due 快照還沒換新時，不能因為 draft 先刷新就提早解鎖。
+     */
+    @Test
+    fun `草稿讀得到時單件頁重試不會在due快照換新前提早解鎖`() = runBlocking {
+        val seeded = seedDraft("draft_early", "todo_early")
+        api.draft = seeded
+        presenter.openTodoById("todo_early")
+        awaitCondition {
+            presenter.ui.value.screen == T1Screen.Due &&
+                presenter.ui.value.due?.todoId == "todo_early" &&
+                presenter.ui.value.draft?.draftId == "draft_early"
+        }
+
+        api.conflictEveryThing = true
+        editor.todoAction("todo_early", TodoActionKind.TODO_ACTION_KIND_COMPLETE)
+        clock.now += 4_000
+        sender.flush()
+        awaitCondition {
+            presenter.ui.value.due?.sync?.state == MutationSyncStateUi.REJECTED &&
+                presenter.ui.value.draft?.todoSync?.get("todo_early")?.state == MutationSyncStateUi.REJECTED
+        }
+        val oldId = presenter.ui.value.due!!.sync.clientMutationId!!
+
+        // 重試的補拉先過，但在 due 的下一次 IO 快照前擋住 due 查詢；draft 在主執行緒先刷新。
+        api.conflictEveryThing = false
+        val gate = CompletableDeferred<Unit>()
+        getDraftGate.set(gate)
+        presenter.retryRejected(oldId)
+        assertTrue("重試中單件頁應顯示 retrying", presenter.ui.value.due!!.sync.retrying)
+
+        val dueBlocked = CountDownLatch(1)
+        val dueRelease = CountDownLatch(1)
+        dueQueryBlocked.set(dueBlocked)
+        dueQueryRelease.set(dueRelease)
+        blockDueQuery.set(true)
+
+        gate.complete(Unit)
+        awaitCondition(timeoutMs = 3_000) {
+            presenter.ui.value.draft?.todoSync?.get("todo_early")?.clientMutationId != oldId
+        }
+        repeat(20) {
+            org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+            Thread.sleep(10)
+        }
+
+        val dueSyncBeforeDueRefresh = presenter.ui.value.due!!.sync
+        try {
+            assertEquals(
+                "due 快照還沒更新時，仍要拿著舊的 clientMutationId",
+                oldId,
+                dueSyncBeforeDueRefresh.clientMutationId,
+            )
+            assertEquals(
+                "due 快照還沒更新時，仍要是被拒絕的狀態",
+                MutationSyncStateUi.REJECTED,
+                dueSyncBeforeDueRefresh.state,
+            )
+            assertTrue(
+                "due 快照還沒更新（仍拿著舊 id=$oldId）時，不能因為 draft 先刷新就提早解鎖！實際=$dueSyncBeforeDueRefresh",
+                dueSyncBeforeDueRefresh.retrying,
+            )
+        } finally {
+            blockDueQuery.set(false)
+            dueRelease.countDown()
+        }
+
+        awaitCondition { presenter.ui.value.due?.sync?.state == MutationSyncStateUi.WAITING }
+        assertFalse(presenter.ui.value.due!!.sync.retrying)
+    }
+
     @Test
     fun `按下去時那一筆已經不是被拒絕之後同一個id再被拒絕仍能再按`() = runBlocking {
         val seeded = seedDraft("draft_not_rejected", "todo_not_rejected")

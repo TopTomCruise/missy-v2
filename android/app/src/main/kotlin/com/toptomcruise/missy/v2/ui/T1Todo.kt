@@ -178,6 +178,10 @@ private fun TodoCard(
     val online = ui.sync.online
     val onlineBusy = sync.onlineAction
     val locked = stopped || onlineBusy
+    // 佇列上還有一筆在等（回覆讀期限、加入待辦、升級前的舊狀態列）：
+    // 三個連網動作先不給按，免得按了沒反應；加入待辦照舊走佇列。
+    val queuedBusy = sync.state == MutationSyncStateUi.WAITING && !onlineBusy
+    val actionsBlocked = locked || queuedBusy
     var offlineFlash by remember { mutableStateOf(false) }
     LaunchedEffect(offlineFlash) {
         if (offlineFlash) {
@@ -229,14 +233,14 @@ private fun TodoCard(
     }
     SwipeCard(
         rightLabel = if (locked) null else "加入待辦",
-        leftLabel = if (locked || !online) null else "稍後",
+        leftLabel = if (actionsBlocked || !online) null else "稍後",
         onRight = if (locked) null else ::add,
-        onLeft = if (locked || !online) null else ::snooze,
+        onLeft = if (actionsBlocked || !online) null else ::snooze,
         rightBlocked = false,
         // 沒網路時手勢拉不動、鬆手回彈，右上角閃一下離線圖示；不進離線佇列。
-        leftBlocked = !locked && !online,
+        leftBlocked = !actionsBlocked && !online,
         onGestureBlocked = { offlineFlash = true },
-        onLongPress = if (locked) {
+        onLongPress = if (actionsBlocked) {
             null
         } else {
             {
@@ -274,7 +278,7 @@ private fun TodoCard(
                     ) {
                         RowText(todo.text)
                     }
-                    if (!locked) {
+                    if (!actionsBlocked) {
                         T1MoreIcon(onClick = {
                             session.moreKind = "todo"
                             session.moreId = todo.id
@@ -326,8 +330,8 @@ private fun TodoCard(
                         Modifier.fillMaxWidth().padding(top = MissySpacing.x4),
                         horizontalArrangement = Arrangement.spacedBy(MissySpacing.x8, Alignment.End),
                     ) {
-                        SmallPillButton("稍後", onClick = ::snooze, enabled = online)
-                        SmallPillButton("移除", onClick = ::remove, enabled = online)
+                        SmallPillButton("稍後", onClick = ::snooze, enabled = online && !queuedBusy)
+                        SmallPillButton("移除", onClick = ::remove, enabled = online && !queuedBusy)
                         SmallPillButton("加入待辦", onClick = ::add, filled = primary)
                     }
                 }

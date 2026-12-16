@@ -1238,11 +1238,14 @@ private fun MoreSheet(ui: T1Ui, draft: DraftView, session: DraftSession, actions
                     MoreRow("移除這張待辦卡") {
                         session.sheet = null
                         val id = actions.todo(todo.id, com.toptomcruise.missy.v2.TodoActionKind.TODO_ACTION_KIND_REMOVE)
-                        session.notice = NoticeView(
-                            "已移除這張待辦卡",
-                            id?.let { UndoView(it, "已移除這張待辦卡") },
-                            reasons = listOf("已私下處理", "時機太早", "以後別推這類"),
-                        )
+                        // 資料層沒收下（沒網路、這張卡還有別筆在路上）就不能說已移除。
+                        if (id != null) {
+                            session.notice = NoticeView(
+                                "已移除這張待辦卡",
+                                UndoView(id, "已移除這張待辦卡"),
+                                reasons = listOf("已私下處理", "時機太早", "以後別推這類"),
+                            )
+                        }
                     }
                     MoreRow("看原話") {
                         session.sheet = null

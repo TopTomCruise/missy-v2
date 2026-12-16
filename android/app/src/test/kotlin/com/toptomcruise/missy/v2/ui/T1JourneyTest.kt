@@ -29,6 +29,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performCustomAccessibilityActionWithLabel
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.unit.Density
 import androidx.test.core.app.ApplicationProvider
@@ -90,6 +91,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -1225,6 +1227,118 @@ class T1JourneyTest {
             compose.onAllNodes(hasText("這裡在別處改過")).fetchSemanticsNodes().isEmpty()
         }
         compose.onAllNodes(hasText("這裡在別處改過")).assertCountEquals(0)
+    }
+
+    // ---------------------------------------------------------------- 有被拒列的卡片
+
+    /** 被拒絕的改期限只是停下來，不該讓稍後／移除變成按了沒反應的死按鈕。 */
+    @Test
+    fun rejectedTodoReplyDoesNotBlockSnoozeOrUndoOnTheCard() {
+        journey.seedReadyDraft()
+        val first = journey.draft.todosList[0]
+        val rejected = journey.editor.todoAction(
+            first.todoId,
+            TodoActionKind.TODO_ACTION_KIND_REPLY,
+            replyText = "盡快",
+        )!!
+        journey.vault.rejectMutation(rejected, "bad_request")
+        showJourney()
+        openSeededDraft(DraftTab.Todo)
+        waitForText(first.text)
+        waitForText("看不出是哪一天")
+        assertEquals("只有原本被拒的回覆", 1, journey.vault.mutationsForEntity(first.todoId).size)
+
+        compose.onAllNodes(hasTextExact("稍後") and hasClickAction())[0]
+            .performSemanticsAction(SemanticsActions.OnClick)
+        compose.waitUntilAtLeastOneExists(hasText("已移到稍後"), 5_000)
+        assertTrue("稍後要真的記在資料層", journey.repository.hasPendingOnlineTodo(first.todoId))
+        assertEquals("被拒的回覆還在，但不該多排一筆", 1, journey.vault.mutationsForEntity(first.todoId).size)
+
+        compose.onNode(hasText("復原") and hasClickAction()).performClick()
+        waitForText(first.text)
+        assertFalse(journey.repository.hasPendingOnlineTodo(first.todoId))
+        assertEquals(1, journey.vault.mutationsForEntity(first.todoId).size)
+        assertTrue("4 秒內復原就什麼都不送", journey.sentTodoActions().isEmpty())
+    }
+
+    @Test
+    fun rejectedTodoReplyDoesNotBlockRemoveFromTheMoreSheet() {
+        journey.seedReadyDraft()
+        val first = journey.draft.todosList[0]
+        val rejected = journey.editor.todoAction(
+            first.todoId,
+            TodoActionKind.TODO_ACTION_KIND_REPLY,
+            replyText = "盡快",
+        )!!
+        journey.vault.rejectMutation(rejected, "bad_request")
+        showJourney()
+        openSeededDraft(DraftTab.Todo)
+        waitForText(first.text)
+        waitForText("看不出是哪一天")
+
+        compose.onAllNodes(hasContentDescription("更多動作") and hasClickAction())[0]
+            .performScrollTo()
+            .performClick()
+        waitForText("移除這張待辦卡")
+        compose.onNode(hasText("移除這張待辦卡") and hasClickAction()).performClick()
+        waitForText("已移除這張待辦卡")
+        assertTrue(
+            "更多選單說已移除，資料層就要真的有這一筆",
+            journey.repository.hasPendingOnlineTodo(first.todoId),
+        )
+        assertEquals("被拒的回覆還在，但不該多排一筆", 1, journey.vault.mutationsForEntity(first.todoId).size)
+
+        compose.onNode(hasText("復原") and hasClickAction()).performClick()
+        waitForText(first.text)
+        assertFalse(journey.repository.hasPendingOnlineTodo(first.todoId))
+        assertEquals(1, journey.vault.mutationsForEntity(first.todoId).size)
+    }
+
+    @Test
+    fun moreRemoveWithoutNetworkDoesNotClaimRemoved() {
+        journey.seedReadyDraft()
+        val first = journey.draft.todosList[0]
+        showJourney()
+        openSeededDraft(DraftTab.Todo)
+        waitForText(first.text)
+        journey.network.setOnline(false)
+        compose.waitUntil(5_000) { !presenterState.value.ui.value.sync.online }
+
+        compose.onAllNodes(hasContentDescription("更多動作") and hasClickAction())[0]
+            .performScrollTo()
+            .performClick()
+        waitForText("移除這張待辦卡")
+        compose.onNode(hasText("移除這張待辦卡") and hasClickAction()).performClick()
+        compose.waitForIdle()
+
+        compose.onAllNodes(hasText("已移除這張待辦卡")).assertCountEquals(0)
+        assertFalse(journey.repository.hasPendingOnlineTodo(first.todoId))
+        assertTrue("沒網路不能寫任何佇列", journey.vault.mutationsForEntity(first.todoId).isEmpty())
+        waitForText(first.text)
+    }
+
+    @Test
+    fun pendingTodoReplyDisablesTheStateActionsUntilItSettles() {
+        journey.seedReadyDraft()
+        val first = journey.draft.todosList[0]
+        journey.editor.todoAction(
+            first.todoId,
+            TodoActionKind.TODO_ACTION_KIND_REPLY,
+            replyText = "盡快",
+        )
+        showJourney()
+        openSeededDraft(DraftTab.Todo)
+        waitForText(first.text)
+        waitForText("正在送出")
+
+        // 第一張卡就是有回覆在等的那張：稍後／移除變灰，加入待辦照常。
+        compose.onAllNodes(hasTextExact("稍後") and hasClickAction())[0].assertIsNotEnabled()
+        compose.onAllNodes(hasTextExact("移除") and hasClickAction())[0].assertIsNotEnabled()
+        assertTrue(
+            "加入待辦照舊可按",
+            compose.onAllNodes(hasText("加入待辦") and hasClickAction()).fetchSemanticsNodes().isNotEmpty(),
+        )
+        assertTrue(journey.sentTodoActions().isEmpty())
     }
 
     @Test
