@@ -136,7 +136,7 @@ class HomeDueJourneyTest {
 
         openRow("todo_a")
         waitForText("整理 POS 欄位對照表")
-        compose.onNodeWithTag("due-complete").performClick()
+        compose.onNodeWithTag("todo-action:COMPLETE:due").performClick()
         waitForText("已完成")
 
         compose.onNode(hasContentDescription("返回") and hasClickAction()).performClick()
@@ -156,7 +156,7 @@ class HomeDueJourneyTest {
         waitForText("完成沒送出")
 
         api.conflictEveryThing = true
-        compose.onNodeWithTag("due-complete").performClick()
+        compose.onNodeWithTag("todo-action:COMPLETE:due").performClick()
         waitForText("已完成")
         clock.now += 4_000
         runBlocking {
@@ -187,8 +187,8 @@ class HomeDueJourneyTest {
         compose.waitUntil(5_000) { !presenter.ui.value.sync.online }
 
         // 票 #120：等畫面真的換成離線那一版再斷言；只等旗標會抓到還沒重組的舊畫面。
-        compose.awaitDisabled("due-complete")
-        compose.onNodeWithTag("due-complete").assertIsNotEnabled()
+        compose.awaitDisabled("todo-action:COMPLETE:due")
+        compose.onNodeWithTag("todo-action:COMPLETE:due").assertIsNotEnabled()
         compose.onAllNodes(hasText("已記在手機，連上網就送出")).assertCountEquals(0)
 
         compose.onNode(hasContentDescription("返回") and hasClickAction()).performClick()
@@ -220,7 +220,7 @@ class HomeDueJourneyTest {
 
         openRow("todo_first")
         waitForText("第一件")
-        compose.onNodeWithTag("due-complete").performClick()
+        compose.onNodeWithTag("todo-action:COMPLETE:due").performClick()
         waitForText("還有 1 件今天到期")
     }
 

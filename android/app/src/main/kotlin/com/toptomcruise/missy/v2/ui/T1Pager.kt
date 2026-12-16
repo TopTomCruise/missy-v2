@@ -365,6 +365,7 @@ private fun PagerPrimary(
                         },
                         // 票 #108：加入也是連網送出；沒網路變灰，按了不會排一筆離線的。
                         enabled = todo?.actions?.add == true,
+                        modifier = Modifier.testTag("todo-action:ADD:pager"),
                     )
                 }
             }

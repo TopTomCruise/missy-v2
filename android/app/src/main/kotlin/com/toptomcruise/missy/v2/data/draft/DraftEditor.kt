@@ -130,6 +130,12 @@ class DraftEditor(
     /** 這一刻有哪些卡有連網送出在等；Key 是 todoId（一張卡同時只有一筆）。 */
     private val onlineLock = Any()
     private val onlineActions = LinkedHashMap<String, OnlineTodoAction>()
+
+    /**
+     * 票 #108 退修：被拒的回覆被另一個連網動作暫時蓋住時，先放這裡（鍵＝新動作的 id）。
+     * 新的動作在 4 秒內復原就把它還回 [onlineActions]；真的開始送或收掉就丟掉。
+     */
+    private val suspendedReplies = mutableMapOf<String, OnlineTodoAction>()
     private val _onlineRevision = MutableStateFlow(0L)
 
     /** 畫面快照的失效訊號：這一筆開始、送出中、成功或被拒都要重畫。 */
@@ -210,9 +216,7 @@ class DraftEditor(
             val plan = onlineTodoPlan(todoId, onlineNow, stopped, now) ?: return null
             if (!plan.availability.allows(kind)) return null
             val previous = onlineActions[todoId]
-            // 被拒的回覆擋不住其他動作（PR #93 的同一條規則）：換做別的動作等於放棄那一筆。
-            if (previous != null && kind != TodoActionKind.TODO_ACTION_KIND_REPLY) onlineActions.remove(todoId)
-            OnlineTodoAction(
+            val started = OnlineTodoAction(
                 clientMutationId = ids.nextClientMutationId(),
                 todoId = todoId,
                 draftId = plan.draftId,
@@ -224,8 +228,21 @@ class DraftEditor(
                 repliedAtMs = if (kind == TodoActionKind.TODO_ACTION_KIND_REPLY) now else 0,
                 phase = OnlineTodoPhase.WAITING_UNDO,
                 notBefore = now + UndoWindow.WINDOW_MS,
-            ).also { onlineActions[todoId] = it }
+            )
+            // 被拒的回覆擋不住其他動作（PR #93 的同一條規則）；但它是被「蓋住」不是被丟掉：
+            // 4 秒內按復原只退回這一步，那一筆原文與拒絕要還回來（票 #108 退修第 3 條）。
+            if (previous != null && kind != TodoActionKind.TODO_ACTION_KIND_REPLY) {
+                onlineActions.remove(todoId)
+                if (previous.phase == OnlineTodoPhase.FAILED && previous.kind == TodoActionKind.TODO_ACTION_KIND_REPLY) {
+                    suspendedReplies[started.clientMutationId] = previous
+                }
+            }
+            onlineActions[todoId] = started
+            started
         }
+        // 回覆的回執用 client_mutation_id 對回這一筆：升級前舊列留下的紀錄要換成新的，
+        // 不然雲端收下新的那一句也對不到，畫面收完就沒有結果。
+        if (kind == TodoActionKind.TODO_ACTION_KIND_REPLY) onReplyQueued(todoId, action.clientMutationId, replyText)
         bumpOnline()
         schedule(UndoWindow.WINDOW_MS)
         return action.clientMutationId
@@ -273,10 +290,15 @@ class DraftEditor(
 
     /** 4 秒內按復原：整件事沒發生過，什麼都不送；已經開始送或已有結果就回 false。 */
     fun undoOnlineTodoAction(clientMutationId: String): Boolean {
+        var restored: OnlineTodoAction? = null
         val removed = synchronized(onlineLock) {
             val current = onlineActions.values.firstOrNull { it.clientMutationId == clientMutationId } ?: return false
             if (current.phase != OnlineTodoPhase.WAITING_UNDO || current.notBefore <= clock.nowMs()) return false
-            onlineActions.remove(current.todoId) != null
+            val gone = onlineActions.remove(current.todoId) != null
+            // 這一步蓋住的被拒回覆跟著還回去；只在真的收掉這一個動作時做。
+            if (gone) restored = suspendedReplies.remove(clientMutationId)
+            restored?.let { onlineActions[it.todoId] = it }
+            gone
         }
         if (removed) bumpOnline()
         return removed
@@ -479,6 +501,8 @@ class DraftEditor(
     private fun markSending(clientMutationId: String, retried: Boolean = false): Boolean {
         val current = onlineActions.values.firstOrNull { it.clientMutationId == clientMutationId } ?: return false
         if (current.phase != OnlineTodoPhase.WAITING_UNDO && current.phase != OnlineTodoPhase.FAILED) return false
+        // 開始送了：被它蓋住的被拒回覆就到這裡為止（復原已經來不及）。
+        suspendedReplies.remove(clientMutationId)
         onlineActions[current.todoId] = current.copy(phase = OnlineTodoPhase.SENDING, rejection = null, retried = retried)
         return true
     }
@@ -500,6 +524,7 @@ class DraftEditor(
             if (onlineActions[action.todoId]?.clientMutationId == action.clientMutationId) {
                 onlineActions.remove(action.todoId)
             }
+            suspendedReplies.remove(action.clientMutationId)
         }
         bumpOnline()
     }
@@ -558,6 +583,8 @@ class DraftEditor(
                 notBefore = 0,
             ).also { onlineActions[action.todoId] = it }
         }
+        // 換了新 id，回執也要改成對這一筆，否則雲端收下後畫面找不到結果。
+        onReplyQueued(restarted.todoId, restarted.clientMutationId, restarted.replyText)
         bumpOnline()
         markRefreshNeeded(action.draftId)
         return when (sendOnline(restarted, current)) {
@@ -1006,6 +1033,18 @@ class DraftEditor(
                 )
             }
             vault.deleteMutation(mutation.clientMutationId)
+            // 票 #108 退修：升級前留在佇列的舊回覆被這次連網回覆取代（雲端真的收下新的那一句），
+            // 舊的內容拒絕要一起收掉；不然畫面收完這一筆又撈到舊列，永遠停在「看不出是哪一天」。
+            if (selfApplied && mutation.kind == MutationKind.TODO_ACTION &&
+                replyKindOf(mutation) == TodoActionKind.TODO_ACTION_KIND_REPLY
+            ) {
+                vault.deleteSupersededRejections(
+                    entity,
+                    vault.mutationsForSyncEntity(entity),
+                    MutationKind.TODO_ACTION,
+                    "due",
+                )
+            }
             val remaining = vault.mutationsForSyncEntity(entity)
             if (!selfApplied || version > receipt.revision) {
                 remaining.firstOrNull { it.status == MutationStatus.PENDING }?.let { vault.rejectMutation(it.clientMutationId, MutationRejection.CODE_CONFLICT) }

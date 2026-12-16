@@ -54,6 +54,7 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.random.Random
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -94,6 +95,15 @@ class DueEditBehaviorTest {
     private var allowNotifications = true
     private var reschedules = 0
     private var onBeforeGetDraft: (() -> Unit)? = null
+    /** 補拉閘門：第 [gatedPull] 趟 getDraft 停在 [draftGate] 上，等測試觀察完再放行。 */
+    private var gatedPull = -1
+    private var draftGate: CompletableDeferred<Unit>? = null
+    private var draftPulls = AtomicInteger(0)
+    /** 送出之後的每一趟補拉都停在閘門上＝送出比畫面先跑完的那一刻。 */
+    private var sendGate: CompletableDeferred<Unit>? = null
+    private var gatePullsAfterSend = false
+    /** 有幾趟補拉真的停在閘門上：測試用它確認情境真的被製造出來。 */
+    private var gateEnters = 0
     private var sendOverride: (suspend (PendingMutation) -> Receipt?)? = null
     /** 資料層排好一筆要送出的那一刻會呼叫一次（送出比畫面先跑完的情境要靠它卡住協程）。 */
     private var onSchedule: (() -> Unit)? = null
@@ -117,6 +127,12 @@ class DueEditBehaviorTest {
         onBeforeGetDraft = null
         sendOverride = null
         onSchedule = null
+        gatedPull = -1
+        draftGate = null
+        draftPulls = AtomicInteger(0)
+        sendGate = null
+        gatePullsAfterSend = false
+        gateEnters = 0
 
         vault = com.toptomcruise.missy.v2.data.testVault(clock, taipei)
         vault.todosChangedListener = { reschedules++ }
@@ -129,7 +145,13 @@ class DueEditBehaviorTest {
         }
         api = object : CloudApi by cloud {
             override suspend fun getDraft(draftId: String): Draft {
+                val pull = draftPulls.incrementAndGet()
                 onBeforeGetDraft?.invoke()
+                val stop = (pull == gatedPull) || gatePullsAfterSend
+                if (stop) {
+                    gateEnters++
+                    draftGate?.await()
+                }
                 return cloud.getDraft(draftId)
             }
 
@@ -241,7 +263,7 @@ class DueEditBehaviorTest {
         assertEquals(DueEditPhase.Waiting, presenter.ui.value.dueEdit?.phase)
         flushAll()
         awaitEdit(DueEditPhase.Done)
-        assertEquals(1, cloud.attempts.count { it.field == "due" })
+        assertEquals("連點只送一筆", 1, cloud.attempts.count { it.field == "due" })
     }
 
     @Test
@@ -687,7 +709,7 @@ class DueEditBehaviorTest {
     }
 
     @Test
-    fun `版本衝突重送時佇列先送掉，改期限區不會被收掉、已改好會出現`() = runBlocking {
+    fun `版本衝突重送時送出比畫面先跑完，改期限區不會被收掉、已改好會出現`() = runBlocking {
         seed(replyDue = "2026-12-23")
         openDuePage()
         submit("下週三")
@@ -697,14 +719,24 @@ class DueEditBehaviorTest {
         awaitEdit(DueEditPhase.Rejected)
 
         cloud.replyDueDate = "2026-12-24"
-        // 重試按下就用新的 id 與新的 base 直接送出：送出比畫面先跑完的那一刻，
-        // 回執在收掉那一筆的同一個交易就記下了，所以資料層已經知道雲端收下了，畫面要標成已改好。
+        // 重試按下就用新的 id 與新的 base 直接送出；雲端收下後要讀回它讀懂的那一次期限
+        // （resolveCloudOnly 那趟補拉）才換卡片。讓那趟停在閘門上＝送出比畫面先跑完。
+        val readBack = gatePullAfterSend()
+        val sendsBefore = cloud.attempts.count { it.field == "due" }
+        sendOverride = { mutation ->
+            armSendGate()
+            cloud.sendMutation(mutation)
+        }
         presenter.submitDue()
-        awaitCondition { repository.dueReplyState(todoId) is DueReplyState.Settled }
-        awaitCondition { presenter.ui.value.due?.sync?.state == MutationSyncStateUi.SYNCED }
-        awaitCondition { presenter.ui.value.dueEdit?.phase == DueEditPhase.Done }
-        assertNotNull("改期限區不能在中途被收掉", presenter.ui.value.dueEdit)
+        awaitCondition { gateEnters > 0 }
 
+        // 雲端已經收下，讀回期限那趟還沒回來：改期限區不能被收掉，也不能先說已改好。
+        assertNotNull("回執讀回來之前不能把改期限區收掉", presenter.ui.value.dueEdit)
+        assertNotEquals("期限還沒讀回來就不能說已改好", DueEditPhase.Done, presenter.ui.value.dueEdit?.phase)
+        assertEquals("這一段就是等待中", DueEditPhase.Waiting, presenter.ui.value.dueEdit?.phase)
+        assertEquals("重試只送一筆，不會多送", sendsBefore + 1, cloud.attempts.count { it.field == "due" })
+
+        readBack.complete(Unit)
         awaitEdit(DueEditPhase.Done)
         awaitCondition { presenter.ui.value.due?.dueDateIso == "2026-12-24" }
         assertEquals("2026-12-24", presenter.ui.value.due?.dueDateIso)
@@ -940,13 +972,18 @@ class DueEditBehaviorTest {
         flushAll()
         awaitEdit(DueEditPhase.Rejected)
 
-        // 重試那一筆送出得到看不懂；同時別台推進到 rev 5 並補拉，
-        // 補拉完成後畫面才收到看不懂。
+        // 重試先補拉（別台推進到 rev 5），送出還是看不懂；接著送達後那趟補拉停在閘門上，
+        // 重試協程還沒回到畫面。
         cloud.replyDueDate = null
         onBeforeGetDraft = {
             onBeforeGetDraft = null
             cloud.todoRevision = 5
             cloud.todoDueDate = "2026-12-22"
+        }
+        val lateRetry = gatePullAfterSend()
+        sendOverride = { mutation ->
+            armSendGate()
+            cloud.sendMutation(mutation)
         }
         presenter.submitDue()
 
@@ -956,7 +993,7 @@ class DueEditBehaviorTest {
                 presenter.ui.value.due?.dueDateIso == "2026-12-22"
         }
 
-        // 使用者改字再送新的一筆（base 是補拉後的 5）。
+        // 使用者改字再送新的一筆（base 是補拉後的 5）。先確認舊的重試真的還停在補拉上。
         cloud.replyDueDate = "2026-12-25"
         presenter.setDueText("下週一")
         presenter.submitDue()
@@ -964,8 +1001,12 @@ class DueEditBehaviorTest {
             presenter.ui.value.dueEdit?.phase == DueEditPhase.Waiting &&
                 presenter.ui.value.dueEdit?.text == "下週一"
         }
+        assertTrue("舊的重試要真的還停在補拉上，新一筆才是在它前面送出的", gateEnters > 0)
 
-        // 新一筆送出後，舊那一筆的收尾不能蓋掉它。
+        // 舊的重試協程現在才回到畫面，帶著舊的 base 5：不能蓋掉新一筆。
+        lateRetry.complete(Unit)
+        composeIdle()
+
         flushAll()
         awaitCondition { presenter.ui.value.due?.dueDateIso == "2026-12-25" }
         composeIdle()
@@ -1001,14 +1042,19 @@ class DueEditBehaviorTest {
                 revision = 4L
             }.build()
         }
+        val pulling = gatePull(ahead = 1)
         presenter.submitDue()
-        // 重試補拉後拿到的仍是同一版（rev 4）：不能把別台的 2026-12-20 說成這次改期限讀懂的。
-        awaitCondition { presenter.ui.value.due?.dueDateIso == "2026-12-20" }
-        composeIdle()
+        // 重試真的進到補拉才繼續（否則下面的「等待中」是空的）。
+        awaitCondition { draftPulls.get() >= gatedPull }
 
-        // 離開再重新打開同一件待辦：畫面看的是資料層那一筆，結果不變。
+        // 重試還在補拉途中，使用者離開再重新打開同一件待辦。
         presenter.backHome()
         openDuePage()
+        assertEquals(DueEditPhase.Waiting, presenter.ui.value.dueEdit?.phase)
+
+        // 放行補拉：重試拿到的仍是同一版（rev 4），不能把別台的 2026-12-20 說成這次改期限讀懂的。
+        pulling.complete(Unit)
+        awaitCondition { presenter.ui.value.due?.dueDateIso == "2026-12-20" }
         composeIdle()
         assertNull("雲端回同一版（rev 4）不能拿舊版號當 base 誤標成已改好", presenter.ui.value.dueEdit)
         assertEquals("沒有佇列列", emptyList<PendingMutation>(), vault.mutationsForEntity(todoId))
@@ -1025,20 +1071,29 @@ class DueEditBehaviorTest {
         awaitEdit(DueEditPhase.Rejected)
 
         cloud.replyDueDate = "2026-12-24"
-        // getDraft 的順序：① 換新 base 的補拉、② 回執後讀懂期限的補拉、③ 送達後的補拉記號（這裡失敗）。
+        // 前兩趟補拉照常：① 換新 base、② 回執後讀回期限；第三趟（補拉記號）慢一點才失敗。
         val getCount = AtomicInteger(0)
+        val refreshStarted = CountDownLatch(1)
+        val allowRefreshFail = CountDownLatch(1)
         onBeforeGetDraft = {
-            if (getCount.incrementAndGet() == 3) throw ApiException.network(java.io.IOException("補拉暫時斷線"))
+            if (getCount.incrementAndGet() == 3) {
+                refreshStarted.countDown()
+                allowRefreshFail.await(40, TimeUnit.SECONDS)
+                throw ApiException.network(java.io.IOException("補拉暫時斷線"))
+            }
         }
-
         presenter.submitDue()
-        // 回覆那一筆已經離開路線：這一刻資料層就知道雲端收下了，不能等後面那趟補拉。
-        awaitCondition {
-            presenter.ui.value.due?.sync?.state == MutationSyncStateUi.SYNCED &&
-                presenter.ui.value.due?.dueDateIso == "2026-12-24"
+        assertTrue("應該進到補拉記號那趟", refreshStarted.await(5, TimeUnit.SECONDS))
+        try {
+            // 第三趟補拉還沒回來，回執已經讀回來了：這一刻就要標成已送達。
+            awaitCondition {
+                presenter.ui.value.due?.sync?.state == MutationSyncStateUi.SYNCED &&
+                    presenter.ui.value.due?.dueDateIso == "2026-12-24"
+            }
+        } finally {
+            allowRefreshFail.countDown()
         }
         composeIdle()
-
         assertEquals(
             "回執已送達、後來那趟補拉失敗，畫面也不能卡在等待",
             DueEditPhase.Done,
@@ -1211,6 +1266,33 @@ class DueEditBehaviorTest {
      * 票 #108：改期限回覆是連網送出，按下先放 4 秒復原窗。送出的順序照 Worker：
      * 先送連網動作（回覆），再送升級前留在佇列的舊列。
      */
+    /**
+     * 讓「從現在算起第 [ahead] 趟」的 getDraft 停在閘門上，回傳放行用的 Deferred。
+     * 重試與送出都跑在協程裡，用 suspend 閘門停住它，才不會把主執行緒一起卡住。
+     */
+    private fun gatePull(ahead: Int = 1): CompletableDeferred<Unit> {
+        val gate = CompletableDeferred<Unit>()
+        gatedPull = draftPulls.get() + ahead
+        draftGate = gate
+        return gate
+    }
+
+    /** 送出之後的每一趟補拉都停在閘門上（＝送出比畫面先跑完）；回傳放行用的 Deferred。 */
+    private fun gatePullAfterSend(): CompletableDeferred<Unit> {
+        val gate = CompletableDeferred<Unit>()
+        sendGate = gate
+        return gate
+    }
+
+    /** 送出的那一刻才開閘門：這之前的那趟補拉（換新 base）照常跑完。 */
+    private fun armSendGate() {
+        sendGate?.let { gate ->
+            draftGate = gate
+            gatePullsAfterSend = true
+            sendGate = null
+        }
+    }
+
     private suspend fun flushAll() {
         clock.now += UndoWindow.WINDOW_MS
         repository.flushOnlineTodoActions()

@@ -358,7 +358,7 @@ private fun DueEditorBlock(due: DueView, edit: DueEditView, actions: T1Actions) 
                             actions.setDueText(label)
                             actions.submitDue()
                         },
-                        modifier = Modifier.testTag("due-quick:$index"),
+                        modifier = Modifier.testTag("todo-action:REPLY:due-quick:$index"),
                         // 沒網路時送出鈕與快捷日期一起變灰（連網送出，不排待送）。
                         enabled = due.actions.reply,
                     )
@@ -376,7 +376,7 @@ private fun DueEditorBlock(due: DueView, edit: DueEditView, actions: T1Actions) 
                 ReplySendButton(
                     enabled = edit.text.isNotBlank() && due.actions.reply,
                     onClick = actions::submitDue,
-                    modifier = Modifier.testTag("due-send"),
+                    modifier = Modifier.testTag("todo-action:REPLY:due-send"),
                 )
             },
         )
@@ -451,19 +451,19 @@ private fun DueActions(due: DueView, actions: T1Actions) {
             onClick = {
                 actions.todo(due.todoId, com.toptomcruise.missy.v2.TodoActionKind.TODO_ACTION_KIND_SNOOZE, nextMondayAtNine())
             },
-            modifier = Modifier.testTag("due-snooze"),
+            modifier = Modifier.testTag("todo-action:SNOOZE:due"),
             enabled = due.actions.snooze,
         )
         SmallPillButton(
             "移除",
             onClick = { actions.todo(due.todoId, com.toptomcruise.missy.v2.TodoActionKind.TODO_ACTION_KIND_REMOVE) },
-            modifier = Modifier.testTag("due-remove"),
+            modifier = Modifier.testTag("todo-action:REMOVE:due"),
             enabled = due.actions.remove,
         )
         SmallPillButton(
             "完成",
             onClick = { actions.todo(due.todoId, com.toptomcruise.missy.v2.TodoActionKind.TODO_ACTION_KIND_COMPLETE) },
-            modifier = Modifier.testTag("due-complete"),
+            modifier = Modifier.testTag("todo-action:COMPLETE:due"),
             filled = true,
             enabled = due.actions.complete,
         )

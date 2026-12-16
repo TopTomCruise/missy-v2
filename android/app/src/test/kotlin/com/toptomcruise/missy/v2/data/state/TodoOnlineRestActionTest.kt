@@ -364,6 +364,64 @@ class TodoOnlineRestActionTest {
         assertEquals("2026-12-23", vault.todo(todoId)!!.due.dueDate)
     }
 
+    // ---------------------------------------------------------------- 退修
+
+    /**
+     * 票 #108 退修（第 2 條）：升級前佇列裡「看不懂」的舊回覆列，被升級後的連網回覆
+     * 成功取代時要一起收掉。不然 dueReplyState 收完連網那一筆又撈到舊列，畫面永遠停在
+     * 「看不出是哪一天」，只留放棄那一條路。
+     */
+    @Test
+    fun `升級前看不懂的舊回覆被新的連網回覆取代後_不能再顯示舊的拒絕`() = runBlocking {
+        seed(state = TodoState.TODO_STATE_ADDED)
+        cloud.replyDue = { null }
+        editor.todoAction(todoId, TodoActionKind.TODO_ACTION_KIND_REPLY, replyText = "再看看")!!
+        sender.flush()
+        assertTrue(
+            "前置：升級前的舊列停在看不懂",
+            repository.dueReplyState(todoId) is DueReplyState.Rejected,
+        )
+
+        // 升級後改成「下週三」：雲端讀懂並換新期限。
+        cloud.replyDue = { "2026-12-23" }
+        requireNotNull(repository.todoActionOnline(todoId, TodoActionKind.TODO_ACTION_KIND_REPLY, replyText = "下週三"))
+        clock.now += UndoWindow.WINDOW_MS
+        repository.flushOnlineTodoActions()
+        sender.flush()
+
+        assertEquals("雲端已讀懂新的一句", "2026-12-23", vault.todo(todoId)!!.due.dueDate)
+        assertEquals(
+            "新回覆成功後不能再顯示升級前那句的拒絕",
+            DueReplyState.Settled("下週三", confirmed = true),
+            repository.dueReplyState(todoId),
+        )
+        assertTrue("被取代的舊列要一起收掉", vault.mutationsForEntity(todoId).isEmpty())
+    }
+
+    /**
+     * 票 #108 退修（第 3 條）：回覆被拒停著時按「加入待辦」，4 秒內復原只退回加入那一步；
+     * 之前打的字與那一筆拒絕都要還在（common.md「連續做好幾個動作再復原」）。
+     */
+    @Test
+    fun `回覆被拒停著時按加入再復原_原文與拒絕都還在`() = runBlocking {
+        seed(state = TodoState.TODO_STATE_SUGGESTED)
+        cloud.replyDue = { null }
+        val reply = requireNotNull(
+            repository.todoActionOnline(todoId, TodoActionKind.TODO_ACTION_KIND_REPLY, replyText = "再看看"),
+        )
+        clock.now += UndoWindow.WINDOW_MS
+        repository.flushOnlineTodoActions()
+        val rejected = repository.dueReplyState(todoId)
+        assertEquals(DueReplyState.Rejected("再看看", MutationRejection.INVALID_INPUT, reply), rejected)
+        assertTrue("前置：被拒的那一筆停著", repository.hasOnlineTodoAction(reply))
+
+        val add = requireNotNull(repository.todoActionOnline(todoId, TodoActionKind.TODO_ACTION_KIND_ADD))
+        assertTrue("加入在 4 秒內可以復原", repository.undo(add))
+
+        assertEquals("復原只退回加入那一步，被打的字與拒絕要還在", rejected, repository.dueReplyState(todoId))
+        assertTrue("被拒的那一筆還在，可以重試或放棄", repository.hasOnlineTodoAction(reply))
+    }
+
     /** 單件頁看到的這一張（displayTodo）：畫面狀態與同步狀態都在這裡，不另開草稿頁的補拉。 */
     private suspend fun card(): DueUi = requireNotNull(repository.due(todoId).first())
 

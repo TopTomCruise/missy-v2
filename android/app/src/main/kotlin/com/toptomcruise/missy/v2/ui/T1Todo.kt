@@ -262,6 +262,8 @@ private fun TodoCard(
         rightBlocked = !locked && !todo.actions.add,
         // 沒網路時手勢拉不動、鬆手回彈，右上角閃一下離線圖示；不進離線佇列。
         leftBlocked = !online,
+        // 手勢與 TalkBack 自訂動作是同一個入口：同一個標記列舉，按得到就要跟資料層同一個答案。
+        tag = "todo-action-swipe:${todo.id}",
         onGestureBlocked = { offlineFlash = true },
         corner = MissyRadii.row,
         initialHalf = initialHalf,
@@ -358,9 +360,25 @@ private fun TodoCard(
                         Modifier.fillMaxWidth().padding(top = MissySpacing.x4),
                         horizontalArrangement = Arrangement.spacedBy(MissySpacing.x8, Alignment.End),
                     ) {
-                        SmallPillButton("稍後", onClick = ::snooze, enabled = canSnooze)
-                        SmallPillButton("移除", onClick = ::remove, enabled = canRemove)
-                        SmallPillButton("加入待辦", onClick = ::add, filled = primary, enabled = todo.actions.add)
+                        SmallPillButton(
+                            "稍後",
+                            onClick = ::snooze,
+                            modifier = Modifier.testTag("todo-action:SNOOZE:${todo.id}:card"),
+                            enabled = canSnooze,
+                        )
+                        SmallPillButton(
+                            "移除",
+                            onClick = ::remove,
+                            modifier = Modifier.testTag("todo-action:REMOVE:${todo.id}:card"),
+                            enabled = canRemove,
+                        )
+                        SmallPillButton(
+                            "加入待辦",
+                            onClick = ::add,
+                            modifier = Modifier.testTag("todo-action:ADD:${todo.id}:card"),
+                            filled = primary,
+                            enabled = todo.actions.add,
+                        )
                     }
                 }
             }
@@ -428,8 +446,14 @@ private fun TodoCard(
                     horizontalArrangement = Arrangement.spacedBy(MissySpacing.x8),
                     verticalArrangement = Arrangement.spacedBy(MissySpacing.x8),
                 ) {
-                    todo.quickReplies.forEach { reply ->
-                        SmallPillButton(reply, onClick = { sendReply(reply) })
+                    todo.quickReplies.forEachIndexed { index, reply ->
+                        SmallPillButton(
+                            reply,
+                            onClick = { sendReply(reply) },
+                            modifier = Modifier.testTag("todo-action:REPLY:${todo.id}:quick:$index"),
+                            // 票 #108 退修：回覆等待中／沒網路時，這一列跟送出鈕一樣要變灰。
+                            enabled = todo.actions.reply,
+                        )
                     }
                     SmallPillButton("其他", onClick = { session.other = todo.id })
                 }
