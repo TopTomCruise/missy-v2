@@ -1222,14 +1222,17 @@ private fun MoreSheet(ui: T1Ui, draft: DraftView, session: DraftSession, actions
             "todo" -> {
                 val todo = draft.todos.firstOrNull { it.id == session.moreId } ?: draft.todos.firstOrNull()
                 if (todo != null) {
-                    MoreRow("移除這張待辦卡") {
+                    MoreRow("移除這張待辦卡", enabled = todo.actions.remove) {
                         session.sheet = null
                         val id = actions.todo(todo.id, com.toptomcruise.missy.v2.TodoActionKind.TODO_ACTION_KIND_REMOVE)
-                        session.notice = NoticeView(
-                            "已移除這張待辦卡",
-                            id?.let { UndoView(it, "已移除這張待辦卡") },
-                            reasons = listOf("已私下處理", "時機太早", "以後別推這類"),
-                        )
+                        // 資料層沒收下（沒網路、這張卡還有別筆在路上）就不能說已移除。
+                        if (id != null) {
+                            session.notice = NoticeView(
+                                "已移除這張待辦卡",
+                                UndoView(id, "已移除這張待辦卡"),
+                                reasons = listOf("已私下處理", "時機太早", "以後別推這類"),
+                            )
+                        }
                     }
                     MoreRow("看原話") {
                         session.sheet = null
@@ -1273,17 +1276,26 @@ private fun MoreSheet(ui: T1Ui, draft: DraftView, session: DraftSession, actions
 }
 
 @Composable
-private fun MoreRow(label: String, onClick: () -> Unit) {
+private fun MoreRow(label: String, enabled: Boolean = true, onClick: () -> Unit) {
     Row(
         Modifier
             .fillMaxWidth()
             .heightIn(min = MissySizes.rowMinHeight)
-            .clickable(role = Role.Button, onClick = onClick)
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
             .padding(horizontal = MissySpacing.x4, vertical = MissySpacing.x8),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        T1Text(label, MissyType.titleRow, modifier = Modifier.weight(1f))
-        Icon(Icons.Rounded.KeyboardArrowRight, contentDescription = null, tint = MissyColors.iconMuted)
+        T1Text(
+            label,
+            MissyType.titleRow,
+            color = if (enabled) MissyColors.textPrimary else MissyColors.iconMuted,
+            modifier = Modifier.weight(1f),
+        )
+        Icon(
+            Icons.Rounded.KeyboardArrowRight,
+            contentDescription = null,
+            tint = MissyColors.iconMuted.copy(alpha = if (enabled) 1f else 0.4f),
+        )
     }
 }
 

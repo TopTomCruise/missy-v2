@@ -21,6 +21,7 @@ import com.toptomcruise.missy.v2.data.db.MissyDatabase
 import com.toptomcruise.missy.v2.data.db.Recording_session
 import com.toptomcruise.missy.v2.data.db.Vault
 import com.toptomcruise.missy.v2.data.draft.DraftEditor
+import com.toptomcruise.missy.v2.data.net.ApiException
 import com.toptomcruise.missy.v2.data.draft.MutationKind
 import com.toptomcruise.missy.v2.data.draft.MutationSender
 import com.toptomcruise.missy.v2.data.draft.MutationStatus
@@ -224,7 +225,7 @@ class DueNotificationBehaviorTest {
     }
 
     @Test
-    fun `連點兩次完成只排一筆而且復原真的回得去`() = runBlocking {
+    fun `連點兩次完成只記一筆而且復原真的回得去`() = runBlocking {
         seedDraft("draft_double", "todo_double")
         presenter.openTodoById("todo_double")
         awaitCondition { presenter.ui.value.screen == T1Screen.Due }
@@ -238,21 +239,74 @@ class DueNotificationBehaviorTest {
         val secondId = presenter.todo("todo_double", TodoActionKind.TODO_ACTION_KIND_COMPLETE)
         assertNull("已經完成的待辦第二次呼叫完成是 no-op", secondId)
         assertEquals("重複完成被擋下後，第一次的提示不能被蓋掉", firstNotice, presenter.ui.value.notice)
-        assertEquals("同一張待辦連點兩次完成只排一筆", 1, vault.mutationsForEntity("todo_double").size)
+        assertTrue("連網送出不寫佇列", vault.mutationsForEntity("todo_double").isEmpty())
+        assertEquals(TodoState.TODO_STATE_ADDED, vault.todo("todo_double")!!.state)
 
         presenter.undo(firstId!!)
         assertNull(presenter.ui.value.notice)
         assertEquals("4 秒內按復原要回到 ADDED", TodoState.TODO_STATE_ADDED, vault.todo("todo_double")!!.state)
-        assertTrue("復原後佇列要清空，不能殘留另一筆完成", vault.mutationsForEntity("todo_double").isEmpty())
+        assertTrue("復原後不能殘留任何一筆", vault.mutationsForEntity("todo_double").isEmpty())
 
         val thirdId = presenter.todo("todo_double", TodoActionKind.TODO_ACTION_KIND_COMPLETE)
-        assertNotNull("復原後再完成要能正常排入", thirdId)
+        assertNotNull("復原後再完成要能正常記住", thirdId)
         assertNotEquals(firstId, thirdId)
-        assertEquals(1, vault.mutationsForEntity("todo_double").size)
-        assertEquals(TodoState.TODO_STATE_DONE, vault.todo("todo_double")!!.state)
         assertEquals(thirdId, presenter.ui.value.notice?.undo?.clientMutationId)
+        assertTrue(vault.mutationsForEntity("todo_double").isEmpty())
+
+        clock.now += 4_000
+        repository.flushOnlineTodoActions()
+        assertEquals(TodoState.TODO_STATE_DONE, vault.todo("todo_double")!!.state)
+        assertEquals(
+            "同一個動作只送一次，連點不會多送",
+            listOf(thirdId),
+            api.sentMutations.filter {
+                it.kind == com.toptomcruise.missy.v2.data.draft.MutationKind.TODO_ACTION
+            }.map { it.clientMutationId },
+        )
     }
 
+    @Test
+    fun `重試用同一個id送出，補拉被擋住也不倒退成別的樣子`() = runBlocking {
+        val seeded = seedDraft("draft_early", "todo_early")
+        api.draft = seeded
+        presenter.openTodoById("todo_early")
+        awaitCondition {
+            presenter.ui.value.screen == T1Screen.Due &&
+                presenter.ui.value.due?.todoId == "todo_early" &&
+                presenter.ui.value.draft?.draftId == "draft_early"
+        }
+
+        api.todoReject = ApiException("bad_request", 400, "內容被拒")
+        presenter.todo("todo_early", TodoActionKind.TODO_ACTION_KIND_COMPLETE)
+        clock.now += 4_000
+        repository.flushOnlineTodoActions()
+        awaitCondition {
+            presenter.ui.value.due?.sync?.state == MutationSyncStateUi.REJECTED &&
+                presenter.ui.value.draft?.todoSync?.get("todo_early")?.state == MutationSyncStateUi.REJECTED
+        }
+        val oldId = presenter.ui.value.due!!.sync.clientMutationId!!
+        assertTrue("被拒不寫佇列", vault.mutationsForEntity("todo_early").isEmpty())
+
+        // 重試同一個 id：雲端這次收下，單件頁立刻換成完成，補拉晚到也不會倒退。
+        assertTrue(presenter.retryPendingTodo(oldId))
+        awaitCondition { presenter.ui.value.due?.done == true }
+        assertEquals(TodoState.TODO_STATE_DONE, vault.todo("todo_early")!!.state)
+        awaitCondition { presenter.ui.value.due?.sync?.state == MutationSyncStateUi.SYNCED }
+        assertFalse(presenter.ui.value.due!!.sync.retrying)
+        assertEquals(
+            "重試要用同一個 id",
+            listOf(oldId, oldId),
+            api.sentMutations.filter {
+                it.kind == com.toptomcruise.missy.v2.data.draft.MutationKind.TODO_ACTION
+            }.map { it.clientMutationId },
+        )
+        assertTrue(vault.mutationsForEntity("todo_early").isEmpty())
+    }
+
+    /**
+     * 舊佇列列的重試（升級前留下的完成、REPLY）仍然走 retryRejected：
+     * 補拉先過、due 快照還沒換新時，不能因為 draft 先刷新就提早解鎖。
+     */
     @Test
     fun `草稿讀得到時單件頁重試不會在due快照換新前提早解鎖`() = runBlocking {
         val seeded = seedDraft("draft_early", "todo_early")
@@ -265,7 +319,7 @@ class DueNotificationBehaviorTest {
         }
 
         api.conflictEveryThing = true
-        presenter.todo("todo_early", TodoActionKind.TODO_ACTION_KIND_COMPLETE)
+        editor.todoAction("todo_early", TodoActionKind.TODO_ACTION_KIND_COMPLETE)
         clock.now += 4_000
         sender.flush()
         awaitCondition {
@@ -379,31 +433,26 @@ class DueNotificationBehaviorTest {
         presenter.openTodoById("todo_retry")
         awaitCondition { presenter.ui.value.screen == T1Screen.Due && presenter.ui.value.due?.todoId == "todo_retry" }
 
-        api.conflictEveryThing = true
+        api.todoReject = ApiException("bad_request", 400, "內容被拒")
         presenter.todo("todo_retry", TodoActionKind.TODO_ACTION_KIND_COMPLETE)
         clock.now += 4_000
-        sender.flush()
+        repository.flushOnlineTodoActions()
         awaitCondition { presenter.ui.value.due?.sync?.state == MutationSyncStateUi.REJECTED }
         val rejectedId = presenter.ui.value.due!!.sync.clientMutationId!!
+        assertTrue(vault.mutationsForEntity("todo_retry").isEmpty())
 
-        api.conflictEveryThing = false
-        presenter.retryRejected(rejectedId)
-        awaitCondition(timeoutMs = 1_500) {
-            vault.mutationsForEntity("todo_retry").any { it.status == MutationStatus.PENDING }
-        }
-        assertTrue(
-            "單件頁按再送一次要重新排入 PENDING",
-            vault.mutationsForEntity("todo_retry").any { it.status == MutationStatus.PENDING },
+        assertTrue(presenter.retryPendingTodo(rejectedId))
+        awaitCondition { presenter.ui.value.due?.done == true }
+        assertEquals(TodoState.TODO_STATE_DONE, vault.todo("todo_retry")!!.state)
+        awaitCondition { presenter.ui.value.due?.sync?.state == MutationSyncStateUi.SYNCED }
+        assertEquals(
+            "重試要用同一個 id，且只送一次",
+            listOf(rejectedId, rejectedId),
+            api.sentMutations.filter {
+                it.kind == com.toptomcruise.missy.v2.data.draft.MutationKind.TODO_ACTION
+            }.map { it.clientMutationId },
         )
-
-        // 雲端套用完成之後，畫面回到 SYNCED，不再停在「正在送出」。
-        val done = seeded.todosList.single().toBuilder().setState(TodoState.TODO_STATE_DONE).build()
-        api.draft = seeded.toBuilder().clearTodos().addTodos(done).build()
-        sender.flush()
-        awaitCondition {
-            presenter.ui.value.due?.sync?.state == MutationSyncStateUi.SYNCED &&
-                presenter.ui.value.due?.done == true
-        }
+        assertTrue(vault.mutationsForEntity("todo_retry").isEmpty())
     }
 
     @Test

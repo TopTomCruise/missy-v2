@@ -13,6 +13,7 @@ import com.toptomcruise.missy.v2.DraftAssignmentStatus
 import com.toptomcruise.missy.v2.data.draft.MutationRejection
 import com.toptomcruise.missy.v2.data.draft.MutationStatus
 import com.toptomcruise.missy.v2.data.draft.PendingMutation
+import com.toptomcruise.missy.v2.data.draft.TodoActionAvailability
 
 /** 畫面只讀這些型別；repo 之外的網路、資料庫細節都不外流（android/AGENTS.md §2）。 */
 data class HomeUi(
@@ -123,7 +124,16 @@ data class MutationSyncUi(
      * 畫面用它把「Missy 正在照你的回覆改期限」寫回卡片；其他狀態是 null。
      */
     val replyText: String? = null,
+    /**
+     * 這是連網送出的待辦狀態動作（完成、稍後、移除），不是離線佇列：
+     * 卡上只留「送出中」或重試圖示，不顯示佇列的等待／放棄那一大塊。
+     */
+    val onlineAction: Boolean = false,
 ) {
+    /** 版本衝突才是停住；看不懂的期限（4xx）仍算一般修改。 */
+    val stopped: Boolean
+        get() = state == MutationSyncState.REJECTED && rejection == MutationRejection.VERSION_CONFLICT
+
     companion object {
         val Synced = MutationSyncUi(MutationSyncState.SYNCED)
     }
@@ -238,6 +248,8 @@ data class DraftUi(
     val pendingSync: Map<String, MutationSyncUi> = emptyMap(),
     /** todoId → 同步狀態（B）。每張卡都有一筆，預設 SYNCED。 */
     val todoSync: Map<String, MutationSyncUi> = emptyMap(),
+    /** todoId → 完成／稍後／移除可不可以做；畫面與資料層共用同一個答案。 */
+    val todoActions: Map<String, TodoActionAvailability> = emptyMap(),
     /** letterId → 同步狀態（B）。每封信都有一筆，預設 SYNCED。 */
     val letterSync: Map<String, MutationSyncUi> = emptyMap(),
     /** 這場屬於哪個案子與可選清單；舊版沒有歸案欄位的草稿為 null（不硬猜）。 */
@@ -267,6 +279,8 @@ data class DueUi(
     val revision: Long = 0,
     /** 既有稍後的喚回時間（毫秒）；不是稍後狀態時為 null。 */
     val snoozedUntilMs: Long? = null,
+    /** 完成／稍後／移除可不可以做；跟草稿卡共用同一個答案。 */
+    val actions: TodoActionAvailability = TodoActionAvailability.None,
 )
 
 data class TranscriptLineUi(

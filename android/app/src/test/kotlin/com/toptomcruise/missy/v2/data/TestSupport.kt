@@ -266,6 +266,30 @@ class FakeCloudApi : CloudApi {
     /** 把已套用的信稿編輯寫進假草稿，模擬雲端補拉會回傳的內容。 */
     private fun applyToDraft(mutation: PendingMutation) {
         val current = draft ?: return
+        if (mutation.kind == MutationKind.TODO_ACTION) {
+            // 真的雲端會把狀態動作套進草稿：補拉才不會把使用者剛完成的卡片又蓋回待辦。
+            val index = current.todosList.indexOfFirst { it.todoId == mutation.entityId }
+            if (index < 0) return
+            val action = com.toptomcruise.missy.v2.TodoAction.newBuilder()
+                .also { ProtoJson.parseInto(mutation.bodyJson, it) }
+                .build()
+            val todo = current.getTodos(index)
+            val next = when (action.kind) {
+                com.toptomcruise.missy.v2.TodoActionKind.TODO_ACTION_KIND_COMPLETE ->
+                    todo.toBuilder().setState(com.toptomcruise.missy.v2.TodoState.TODO_STATE_DONE)
+                com.toptomcruise.missy.v2.TodoActionKind.TODO_ACTION_KIND_SNOOZE ->
+                    todo.toBuilder()
+                        .setState(com.toptomcruise.missy.v2.TodoState.TODO_STATE_SNOOZED)
+                        .setSnoozedUntil(action.snoozeUntil)
+                com.toptomcruise.missy.v2.TodoActionKind.TODO_ACTION_KIND_REMOVE ->
+                    todo.toBuilder().setState(com.toptomcruise.missy.v2.TodoState.TODO_STATE_DISMISSED)
+                com.toptomcruise.missy.v2.TodoActionKind.TODO_ACTION_KIND_ADD ->
+                    todo.toBuilder().setState(com.toptomcruise.missy.v2.TodoState.TODO_STATE_ADDED)
+                else -> todo.toBuilder()
+            }
+            draft = current.toBuilder().setTodos(index, next.build()).build()
+            return
+        }
         if (mutation.kind != MutationKind.LETTER_EDIT) return
         val index = current.lettersList.indexOfFirst { it.letterId == mutation.entityId }
         if (index < 0) return

@@ -39,6 +39,7 @@ import com.toptomcruise.missy.v2.data.auth.AuthState
 import com.toptomcruise.missy.v2.data.auth.LogoutAllResult
 import com.toptomcruise.missy.v2.data.auth.SignInFailure
 import com.toptomcruise.missy.v2.data.draft.MutationRejection
+import com.toptomcruise.missy.v2.data.draft.TodoActionAvailability
 import com.toptomcruise.missy.v2.data.upload.ProcessingCoordinator
 import com.toptomcruise.missy.v2.designsystem.MissySnackbarTiming
 import com.toptomcruise.missy.v2.designsystem.NO_BREAK_SPACE
@@ -940,6 +941,30 @@ class T1Presenter(
 
     override fun discardRejected(clientMutationId: String): Boolean = repository?.discardRejected(clientMutationId) == true
 
+    /**
+     * 連網送出的完成／稍後／移除被拒或斷線：同一個 client_mutation_id 再送一次。
+     * 送出中由資料層擋住重複點，畫面只等下一次快照換成「已送出」或再失敗。
+     */
+    override fun retryPendingTodo(clientMutationId: String): Boolean {
+        val data = repository ?: return false
+        if (clientMutationId in retries) return false
+        if (!data.hasOnlineTodoAction(clientMutationId)) return false
+        retries += clientMutationId
+        boundScope.launch {
+            try {
+                data.retryOnlineTodoNow(clientMutationId)
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                notice("現在連不上，等一下再送一次")
+            } finally {
+                retries.remove(clientMutationId)
+                rebuild()
+            }
+        }
+        return true
+    }
+
     // ------------------------------------------------------------ 單件待辦：改期限
 
     override fun openDueEdit() {
@@ -948,6 +973,8 @@ class T1Presenter(
         // 這一條只問資料層：畫面那份快照可能還停在等待中（剛讀懂的那一瞬間），
         // 拿它擋就會把使用者真的按下去的那一下吃掉（「已改好」卻按不下去）。
         if (repository?.hasUnsyncedTodoMutation(current.todoId) == true) return
+        // 票 #87：完成／稍後／移除正在連網送出（含等重試）時，這一張卡只處理那一筆。
+        if (repository?.hasPendingOnlineTodo(current.todoId) == true) return
         if (
             current.state == TodoState.TODO_STATE_DONE ||
             current.state == TodoState.TODO_STATE_DISMISSED ||
@@ -992,6 +1019,7 @@ class T1Presenter(
         val text = edit.text.trim()
         if (text.isEmpty()) return
         if (edit.phase == DueEditPhase.Waiting || edit.phase == DueEditPhase.Done) return
+        if (repository?.hasPendingOnlineTodo(current.todoId) == true) return
         val data = repository ?: return
         // 佇列上那一筆回覆是唯一依據：還在等就只處理那一筆，被拒絕就重試或取代，不能另外排一筆。
         val state = runCatching { data.dueReplyState(current.todoId) }.getOrNull() ?: DueReplyState.None
@@ -1043,21 +1071,36 @@ class T1Presenter(
         // 一張卡同一時間只讓一筆改動在路上：稍後／移除／完成在佇列上還有這一張的修改時先不排。
         // 只問資料層：畫面那份快照可能還停在等待中（剛讀懂的那一瞬間），拿它擋會把點擊吃掉。
         val onDue = due?.todoId == todoId
-        if (onDue && kind != com.toptomcruise.missy.v2.TodoActionKind.TODO_ACTION_KIND_REPLY &&
-            repository?.hasUnsyncedTodoMutation(todoId) == true
+        val online = if (kind == com.toptomcruise.missy.v2.TodoActionKind.TODO_ACTION_KIND_COMPLETE ||
+            kind == com.toptomcruise.missy.v2.TodoActionKind.TODO_ACTION_KIND_SNOOZE ||
+            kind == com.toptomcruise.missy.v2.TodoActionKind.TODO_ACTION_KIND_REMOVE
         ) {
-            return null
+            true
+        } else {
+            false
         }
-        if (onDue && kind == com.toptomcruise.missy.v2.TodoActionKind.TODO_ACTION_KIND_REPLY &&
-            repository?.hasUnsyncedNonReplyTodoMutation(todoId) == true
-        ) {
-            return null
+        // 票 #87：完成／稍後／移除只走資料層那一個答案（連網、佇列、是否已到目標狀態、版本衝突）。
+        // 單件頁的改期限被拒絕時先處理那一筆；等待中的 PENDING 由資料層擋，
+        // 這樣「快照還寫著等待中、佇列其實已清空」時按完成仍然按得下去。
+        if (online) {
+            if (onDue && dueEdit?.phase == DueEditPhase.Rejected) return null
+        } else {
+            if (repository?.hasPendingOnlineTodo(todoId) == true) return null
+            if (onDue && kind != com.toptomcruise.missy.v2.TodoActionKind.TODO_ACTION_KIND_REPLY &&
+                repository?.hasUnsyncedTodoMutation(todoId) == true
+            ) {
+                return null
+            }
+            if (onDue && kind == com.toptomcruise.missy.v2.TodoActionKind.TODO_ACTION_KIND_REPLY &&
+                repository?.hasUnsyncedNonReplyTodoMutation(todoId) == true
+            ) {
+                return null
+            }
         }
         val data = repository
-        val id = if (kind == com.toptomcruise.missy.v2.TodoActionKind.TODO_ACTION_KIND_COMPLETE) {
-            data?.completeTodo(todoId)
-        } else {
-            data?.todoAction(todoId, kind, snoozeUntilMs, replyText, removalReason)
+        val id = when {
+            !online -> data?.todoAction(todoId, kind, snoozeUntilMs, replyText, removalReason)
+            else -> data?.todoActionOnline(todoId, kind, snoozeUntilMs, removalReason)
         }
         if (id != null) {
             when (kind) {
@@ -1508,7 +1551,7 @@ class T1Presenter(
             ),
             framework = FrameworkView(d.framework.name, facets),
             pending = pending,
-            todos = ui.todos.map { toTodo(it) },
+            todos = ui.todos.map { toTodo(it, ui.todoActions[it.todoId] ?: TodoActionAvailability.None) },
             letters = letters,
             suggestions = ui.suggestions.filter { it.state.name == "SUGGESTION_STATE_PENDING" }.map {
                 SuggestionView(
@@ -1592,13 +1635,14 @@ class T1Presenter(
         val retrying = ui.clientMutationId != null && ui.clientMutationId in retries
         return when (ui.state) {
             MutationSyncState.SYNCED -> MutationSyncView.Synced
-            MutationSyncState.WAITING -> MutationSyncView(MutationSyncStateUi.WAITING, replyText = ui.replyText)
+            MutationSyncState.WAITING -> MutationSyncView(MutationSyncStateUi.WAITING, replyText = ui.replyText, onlineAction = ui.onlineAction)
             MutationSyncState.REJECTED -> MutationSyncView(
                 state = MutationSyncStateUi.REJECTED,
                 clientMutationId = ui.clientMutationId,
                 rejection = ui.rejection?.let(::toRejection),
                 replyText = ui.replyText,
                 retrying = retrying,
+                onlineAction = ui.onlineAction,
             )
         }
     }
@@ -1647,7 +1691,10 @@ class T1Presenter(
         },
     )
 
-    private fun toTodo(todo: com.toptomcruise.missy.v2.TodoCard): TodoView {
+    private fun toTodo(
+        todo: com.toptomcruise.missy.v2.TodoCard,
+        actions: TodoActionAvailability,
+    ): TodoView {
         val due = todo.due
         val dueLabel = when {
             due.dueDate.isNotEmpty() -> formatDueDate(due.dueDate)
@@ -1667,6 +1714,7 @@ class T1Presenter(
             acceptsInput = todo.acceptsInput,
             quickReplies = todo.quickRepliesList,
             sourceRef = todo.sourceRef.takeIf { it.startMs > 0 },
+            actions = actions,
         )
     }
 
@@ -1716,6 +1764,7 @@ class T1Presenter(
             sync = toSync(ui.sync),
             nextTodoId = ui.othersDueToday.firstOrNull(),
             othersCount = ui.othersDueToday.size,
+            actions = ui.actions,
         )
     }
 

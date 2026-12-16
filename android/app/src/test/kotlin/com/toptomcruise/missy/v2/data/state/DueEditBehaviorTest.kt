@@ -559,7 +559,7 @@ class DueEditBehaviorTest {
         presenter.todo(todoId, TodoActionKind.TODO_ACTION_KIND_COMPLETE)
         clock.now += UndoWindow.WINDOW_MS
         cloud.todoRevision = 4L
-        sender.flush()
+        repository.flushOnlineTodoActions()
         awaitCondition { presenter.ui.value.due?.sync?.state == MutationSyncStateUi.REJECTED }
 
         presenter.openDueEdit()
@@ -574,7 +574,7 @@ class DueEditBehaviorTest {
         val completeId = presenter.todo(todoId, TodoActionKind.TODO_ACTION_KIND_COMPLETE)!!
         clock.now += UndoWindow.WINDOW_MS
         cloud.todoRevision = 4L
-        sender.flush()
+        repository.flushOnlineTodoActions()
         awaitCondition { presenter.ui.value.due?.sync?.state == MutationSyncStateUi.REJECTED }
 
         presenter.openDueEdit()
@@ -582,8 +582,7 @@ class DueEditBehaviorTest {
         presenter.submitDue()
         composeIdle()
 
-        assertEquals("不能多排一筆改期限", 1, vault.mutationsForEntity(todoId).size)
-        assertEquals(completeId, vault.mutationsForEntity(todoId).single().clientMutationId)
+        assertEquals("完成被拒時不能多排一筆改期限", 0, vault.mutationsForEntity(todoId).size)
         assertNull(presenter.ui.value.dueEdit)
         assertEquals(completeId, presenter.ui.value.due?.sync?.clientMutationId)
     }
@@ -925,7 +924,9 @@ class DueEditBehaviorTest {
 
         val completeId = presenter.todo(todoId, TodoActionKind.TODO_ACTION_KIND_COMPLETE)
         assertNotNull("佇列已清空時按完成不能被舊快照吃掉", completeId)
-        assertEquals(TodoState.TODO_STATE_DONE, vault.todo(todoId)?.state)
+        // 票 #87：按下去只先動畫面，滿 4 秒才送；按得下去就是資料層收下了。
+        assertEquals(TodoState.TODO_STATE_ADDED, vault.todo(todoId)?.state)
+        assertTrue("連網送出不寫佇列", vault.mutationsForEntity(todoId).isEmpty())
     }
 
     @Test

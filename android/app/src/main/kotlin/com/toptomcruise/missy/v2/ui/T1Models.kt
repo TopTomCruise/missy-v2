@@ -13,6 +13,7 @@ import com.toptomcruise.missy.v2.TodoActionKind
 import com.toptomcruise.missy.v2.TodoDueSource
 import com.toptomcruise.missy.v2.TodoDueState
 import com.toptomcruise.missy.v2.TodoState
+import com.toptomcruise.missy.v2.data.draft.TodoActionAvailability
 
 /** 示意稿右側狀態清單；順序與 HTML 相同，測試會逐一走過。 */
 enum class T1StateId(val group: String, val label: String) {
@@ -345,6 +346,8 @@ data class MutationSyncView(
     val replyText: String? = null,
     /** 這次重試正在補拉／重排；同一張卡不能按第二次。 */
     val retrying: Boolean = false,
+    /** 連網送出的完成／稍後／移除：卡上只畫送出中或重試圖示，不畫佇列那一大塊。 */
+    val onlineAction: Boolean = false,
 ) {
     /** 版本衝突才是停住；看不懂的期限（4xx）仍算一般修改。 */
     val stopped: Boolean
@@ -385,6 +388,8 @@ data class DueView(
     /** 已完成時「還有 N 件今天到期」；點了直接到這一件。 */
     val nextTodoId: String?,
     val othersCount: Int,
+    /** 完成／稍後／移除可不可以做：跟草稿卡共用同一個答案。 */
+    val actions: TodoActionAvailability = TodoActionAvailability.None,
 )
 
 /** 單件待辦頁的改期限區：編輯、等待雲端讀懂、被拒絕、沒網路、已改好。 */
@@ -457,6 +462,8 @@ data class TodoView(
     val acceptsInput: Boolean,
     val quickReplies: List<String>,
     val sourceRef: LocalSourceRef? = null,
+    /** 完成／稍後／移除可不可以做：跟資料層、滑動與更多選單共用同一個答案。 */
+    val actions: TodoActionAvailability = TodoActionAvailability.None,
 )
 
 data class LetterView(
@@ -632,6 +639,8 @@ interface T1Actions {
     fun answerPending(pendingId: String, kind: PendingAnswerKind, text: String): String? = null
     fun confirmPending(pendingId: String): String? = null
     fun retryRejected(clientMutationId: String): String? = null
+    /** 連網送出的待辦動作被拒或斷線：同一個 id 再送一次，回 false 代表已經不在。 */
+    fun retryPendingTodo(clientMutationId: String): Boolean = false
     fun discardRejected(clientMutationId: String): Boolean = false
     fun todo(
         todoId: String,
