@@ -23,6 +23,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import kotlin.math.abs
 
 /** 票 #73：分頁不跳寬、卡片原地展開有高度動畫、移除動畫時不做高度位移。 */
 @RunWith(AndroidJUnit4::class)
@@ -45,6 +46,28 @@ class T73UiConsistencyTest {
             compose.onNodeWithTag(tag).fetchSemanticsNode().config
                 .getOrNull(SemanticsProperties.Text).orEmpty().joinToString("") { it.text },
         )
+
+    private fun measureHeight(tag: String): Float =
+        compose.onNodeWithTag(tag).getUnclippedBoundsInRoot().let { (it.bottom - it.top).value }
+
+    /** 暫停測試時鐘，逐幀量 40 幀（約 640ms，超過 150ms 淡入淡出）。 */
+    private fun recordHeights(tag: String, frames: Int = 40): List<Float> {
+        val heights = mutableListOf<Float>()
+        repeat(frames) {
+            compose.mainClock.advanceTimeByFrame()
+            heights += measureHeight(tag)
+        }
+        return heights
+    }
+
+    private fun assertPeakWithinEndpoints(label: String, start: Float, heights: List<Float>) {
+        val end = heights.last()
+        val peak = heights.maxOrNull() ?: start
+        assertTrue(
+            "$label 不應超過起訖高度：start=$start end=$end peak=$peak heights=$heights",
+            peak <= maxOf(start, end) + 1f,
+        )
+    }
 
     @Test
     fun draftTabWidthsStayEqualAcrossSelectionAndCountChanges() {
@@ -146,5 +169,73 @@ class T73UiConsistencyTest {
         assertTrue("移除動畫仍要顯示展開內容：start=$startHeight end=$endHeight", endHeight > startHeight + 20f)
         assertEquals("移除動畫時只淡入淡出，不應有高度位移", endHeight, midHeight, 1f)
         compose.mainClock.autoAdvance = true
+    }
+
+    @Test
+    fun reducedMotionBrandCardCollapseDoesNotExceedEndpoints() {
+        compose.setContent {
+            CompositionLocalProvider(LocalMissyReducedMotion provides true) {
+                MissyTheme { BrandScreen(catalogUi(T1StateId.S4), NoActions) }
+            }
+        }
+        compose.waitForIdle()
+        val tag = "deal-card:deal_wudian"
+        val start = measureHeight(tag)
+
+        compose.mainClock.autoAdvance = false
+        compose.onNodeWithTag("deal-card-head:deal_wudian").performClick()
+        val heights = recordHeights(tag)
+        compose.mainClock.autoAdvance = true
+
+        val end = heights.last()
+        assertTrue("品牌頁案卡收合後應變矮：start=$start end=$end", end < start - 20f)
+        assertPeakWithinEndpoints("移除動畫收合品牌頁案卡", start, heights)
+    }
+
+    @Test
+    fun reducedMotionBrandCardExpandDoesNotExceedEndpoints() {
+        compose.setContent {
+            CompositionLocalProvider(LocalMissyReducedMotion provides true) {
+                MissyTheme { BrandScreen(catalogUi(T1StateId.S4), NoActions) }
+            }
+        }
+        compose.waitForIdle()
+        val tag = "deal-card:deal_wudian"
+        // 品牌頁一開始全部展開，先收起作為展開測試的起點。
+        compose.onNodeWithTag("deal-card-head:deal_wudian").performClick()
+        compose.waitForIdle()
+        val start = measureHeight(tag)
+
+        compose.mainClock.autoAdvance = false
+        compose.onNodeWithTag("deal-card-head:deal_wudian").performClick()
+        val heights = recordHeights(tag)
+        compose.mainClock.autoAdvance = true
+
+        val end = heights.last()
+        assertTrue("品牌頁案卡展開後應變高：start=$start end=$end", end > start + 20f)
+        assertPeakWithinEndpoints("移除動畫展開品牌頁案卡", start, heights)
+    }
+
+    @Test
+    fun reducedMotionDealSwapDoesNotExceedEndpoints() {
+        compose.setContent {
+            CompositionLocalProvider(LocalMissyReducedMotion provides true) {
+                MissyTheme { DraftScreen(catalogUi(T1StateId.S1), NoActions) }
+            }
+        }
+        compose.waitForIdle()
+        compose.onNodeWithTag("deal-change").performClick()
+        compose.waitForIdle()
+        val tag = "deal-card"
+        val start = measureHeight(tag)
+
+        compose.mainClock.autoAdvance = false
+        compose.onNodeWithTag("deal-new").performClick()
+        val heights = recordHeights(tag)
+        compose.mainClock.autoAdvance = true
+
+        val end = heights.last()
+        assertTrue("改選換成開新案後高度應改變：start=$start end=$end", abs(end - start) > 20f)
+        assertPeakWithinEndpoints("移除動畫互換歸案卡面板", start, heights)
     }
 }
