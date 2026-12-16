@@ -327,6 +327,81 @@ class DealAssignmentRound2Test {
         assertTrue("24 字應成功排入佇列", vault.mutations().isNotEmpty())
     }
 
+    @Test
+    fun 案子很多時_手指落在案子列上往上滑_選案面板要能捲動() {
+        for (i in 1..30) seedDeal("deal_$i", "案子編號$i")
+        seedDraft(draftLabel("draft_a", "", "", DraftAssignmentStatus.DRAFT_ASSIGNMENT_STATUS_UNASSIGNED))
+        show()
+        openDraft("draft_a")
+        clickTag("deal-pick")
+        settleUi()
+        val rows = compose.onAllNodes(
+            SemanticsMatcher("案子列") {
+                it.config.getOrNull(SemanticsProperties.TestTag)?.startsWith("deal-pick-row:") == true
+            },
+        )
+        val all = rows.fetchSemanticsNodes()
+        assertTrue("要有案子列：${all.size}", all.size >= 10)
+        val body = compose.onNode(
+            SemanticsMatcher("面板內容捲動區") { n ->
+                n.config.getOrNull(SemanticsProperties.VerticalScrollAxisRange) != null &&
+                    n.children.any { c -> c.config.getOrNull(SemanticsProperties.TestTag)?.startsWith("deal-pick-row:") == true }
+            },
+        ).fetchSemanticsNode()
+        val range = body.config[SemanticsProperties.VerticalScrollAxisRange]
+        assertTrue("面板要長到需要捲動：max=${range.maxValue()}", range.maxValue() > 0f)
+        assertEquals(0f, range.value(), 0.5f)
+        val tag = all[3].config[SemanticsProperties.TestTag]
+        compose.onNodeWithTag(tag).performTouchInput {
+            down(center)
+            repeat(20) { moveBy(androidx.compose.ui.geometry.Offset(0f, -20f)) }
+            up()
+        }
+        settleUi()
+        assertTrue("不可因為往上滑就選案：${vault.mutations()}", vault.mutations().isEmpty())
+        assertTrue(
+            "手指落在案子列上往上滑，面板沒有捲動：scroll=${range.value()} / max=${range.maxValue()}",
+            range.value() > 0f,
+        )
+    }
+
+    @Test
+    fun 改選展開時_手指落在案子列上往上滑_草稿頁要能捲動() {
+        seedDeal(dealA, "五店擴點")
+        for (i in 1..12) seedDeal("deal_$i", "案子編號$i")
+        seedDraft(SUGGESTED_A)
+        show()
+        openDraft("draft_a")
+        clickTag("deal-change")
+        settleUi()
+        val page = compose.onNode(
+            SemanticsMatcher("草稿頁捲動區") { n ->
+                n.config.getOrNull(SemanticsProperties.VerticalScrollAxisRange) != null &&
+                    collectTags(n).contains("deal-pick-panel")
+            },
+        ).fetchSemanticsNode()
+        val range = page.config[SemanticsProperties.VerticalScrollAxisRange]
+        assertTrue("頁面要長到需要捲動：max=${range.maxValue()}", range.maxValue() > 0f)
+        assertEquals(0f, range.value(), 0.5f)
+        val tag = collectTags(page).first { it.startsWith("deal-option:") }
+        compose.onNodeWithTag(tag).performTouchInput {
+            down(center)
+            repeat(20) { moveBy(androidx.compose.ui.geometry.Offset(0f, -20f)) }
+            up()
+        }
+        settleUi()
+        assertTrue("不可因為往上滑就改選：${vault.mutations()}", vault.mutations().isEmpty())
+        assertTrue(
+            "手指落在改選列上往上滑，草稿頁沒有捲動：scroll=${range.value()} / max=${range.maxValue()}",
+            range.value() > 0f,
+        )
+    }
+
+    private fun collectTags(node: SemanticsNode): List<String> = buildList {
+        node.config.getOrNull(SemanticsProperties.TestTag)?.let { add(it) }
+        node.children.forEach { addAll(collectTags(it)) }
+    }
+
     // ---------------------------------------------------------------- 旅程駕駛
 
     private fun buildRepository(

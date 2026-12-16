@@ -69,7 +69,7 @@ private fun Modifier.tapWithoutDrag(role: Role, onClick: () -> Unit): Modifier =
                     if (!change.pressed) break
                     val dx = change.position.x - down.position.x
                     val dy = change.position.y - down.position.y
-                    if (dx * dx + dy * dy > slop * slop) change.consume()
+                    if (kotlin.math.abs(dx) > slop && kotlin.math.abs(dx) > kotlin.math.abs(dy)) change.consume()
                 }
             }
         }
