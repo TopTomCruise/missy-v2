@@ -68,6 +68,8 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 private const val LOGGED_OUT_ALL_MESSAGE = "已登出所有裝置，這台也要重新登入"
+/** 本機草稿「稍後」的復原快訊用這個前綴；不是同步 mutation id。 */
+private const val DRAFT_SNOOZE_UNDO_PREFIX = "draft-snooze:"
 
 /**
  * 資料層與畫面之間的唯一轉接頭：只讀 MissyRepository 的 Flow、只呼叫它的動作函式。
@@ -765,6 +767,13 @@ class T1Presenter(
         repository?.snoozeDraft(draftId)
     }
 
+    override fun snoozeDraftWithUndo(draftId: String) {
+        val data = repository ?: return
+        data.snoozeDraft(draftId)
+        val wakeLabel = _ui.value.home.nextSnoozeLabel
+        noticeWithUndo(draftSnoozedMessage(wakeLabel), "$DRAFT_SNOOZE_UNDO_PREFIX$draftId")
+    }
+
     override fun restoreDraft(draftId: String) {
         repository?.restoreDraft(draftId)
     }
@@ -951,8 +960,14 @@ class T1Presenter(
         }
     }
 
-    override fun toggleHomeExpand() {
-        _ui.value = _ui.value.copy(homeExpanded = !_ui.value.homeExpanded)
+    override fun expandHomeDraftCard(draftId: String) {
+        _ui.value = _ui.value.copy(homeExpandDraftId = draftId)
+    }
+
+    override fun consumeHomeDraftCardExpand() {
+        if (_ui.value.homeExpandDraftId != null) {
+            _ui.value = _ui.value.copy(homeExpandDraftId = null)
+        }
     }
 
     override fun dismissNotification() {
@@ -1315,6 +1330,14 @@ class T1Presenter(
     }
 
     override fun undo(clientMutationId: String) {
+        if (clientMutationId.startsWith(DRAFT_SNOOZE_UNDO_PREFIX)) {
+            repository?.restoreDraft(clientMutationId.removePrefix(DRAFT_SNOOZE_UNDO_PREFIX))
+            if (_ui.value.notice?.undo?.clientMutationId == clientMutationId) {
+                noticeJob?.cancel()
+                _ui.value = _ui.value.copy(notice = null)
+            }
+            return
+        }
         if (repository?.undo(clientMutationId) != true) {
             notice("沒有復原：可能超過 4${NO_BREAK_SPACE}秒，或後面已經改過")
             return

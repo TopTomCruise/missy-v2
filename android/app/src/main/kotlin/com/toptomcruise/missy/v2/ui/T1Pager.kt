@@ -16,6 +16,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -25,6 +28,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -35,6 +39,7 @@ import com.toptomcruise.missy.v2.PendingStatus
 import com.toptomcruise.missy.v2.TodoState
 import com.toptomcruise.missy.v2.data.domain.HomeDraftRules
 import com.toptomcruise.missy.v2.designsystem.LocalMissyImeVisible
+import com.toptomcruise.missy.v2.designsystem.MissyBottomSheet
 import com.toptomcruise.missy.v2.designsystem.MissyColors
 import com.toptomcruise.missy.v2.designsystem.MissyItemPager
 import com.toptomcruise.missy.v2.designsystem.MissyPagerControls
@@ -96,10 +101,15 @@ fun PagerScreen(ui: T1Ui, actions: T1Actions) {
     val session = remember(ui.stateId, draft?.draftId) { DraftSession(ui) }
     val keyboardOpen = LocalMissyImeVisible.current
     var reviewOpen by remember { mutableStateOf(false) }
+    var moreOpen by remember { mutableStateOf(false) }
 
     Box(Modifier.fillMaxSize().background(MissyColors.canvas)) {
         Column(Modifier.fillMaxSize()) {
-            TopBar(title = "逐項處理", recording = false, onBack = actions::closePager)
+            PagerTopBar(
+                showMore = index < items.size,
+                onMore = { moreOpen = true },
+                onClose = actions::closePager,
+            )
             PagerProgress(
                 count = items.size,
                 index = index,
@@ -140,6 +150,47 @@ fun PagerScreen(ui: T1Ui, actions: T1Actions) {
                     },
                 )
             }
+        }
+        if (moreOpen && draft != null && index < items.size) {
+            val wakeLabel = ui.home.nextSnoozeLabel.ifBlank { "今天 17:00" }
+            MissyBottomSheet(title = "更多動作", onDismissRequest = { moreOpen = false }) {
+                MoreRow("稍後（$wakeLabel）") {
+                    moreOpen = false
+                    actions.snoozeDraftWithUndo(draft.draftId)
+                    actions.closePager()
+                }
+                MoreRow("回草稿卡") {
+                    moreOpen = false
+                    actions.expandHomeDraftCard(draft.draftId)
+                    actions.closePager()
+                }
+                MoreRow("關閉逐項處理") {
+                    moreOpen = false
+                    actions.closePager()
+                }
+            }
+        }
+    }
+}
+
+/** 逐項處理頂欄：標題＋看得見的 48dp ⋯ 更多動作與 ✕ 關閉（不再有長按或返回箭頭）。 */
+@Composable
+private fun PagerTopBar(showMore: Boolean, onMore: () -> Unit, onClose: () -> Unit) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .heightIn(min = MissySizes.rowMinHeight)
+            .padding(start = MissySpacing.x16, end = MissySpacing.x4, top = MissySpacing.x4, bottom = MissySpacing.x4),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        T1Text(
+            "逐項處理",
+            MissyType.titleSection,
+            modifier = Modifier.weight(1f).semantics { heading() },
+        )
+        if (showMore) T1MoreIcon(onClick = onMore)
+        T1IconButton("關閉", onClose) {
+            Icon(Icons.Rounded.Close, contentDescription = null, tint = MissyColors.textPrimary)
         }
     }
 }

@@ -318,11 +318,6 @@ fun MailTab(ui: T1Ui, draft: DraftView, session: DraftSession, actions: T1Action
                 }
             },
             onLeft = null,
-            onLongPress = {
-                session.moreKind = "mail"
-                session.moreId = email.id
-                session.sheet = SheetKind.More
-            },
             corner = MissyRadii.card,
         ) { emailCard() }
     } else {

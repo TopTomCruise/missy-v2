@@ -248,15 +248,6 @@ private fun TodoCard(
         // 沒網路時手勢拉不動、鬆手回彈，右上角閃一下離線圖示；不進離線佇列。
         leftBlocked = !online,
         onGestureBlocked = { offlineFlash = true },
-        onLongPress = if (locked) {
-            null
-        } else {
-            {
-                session.moreKind = "todo"
-                session.moreId = todo.id
-                session.sheet = SheetKind.More
-            }
-        },
         corner = MissyRadii.row,
         initialHalf = initialHalf,
     ) {
