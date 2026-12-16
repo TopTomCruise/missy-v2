@@ -123,6 +123,11 @@ data class MutationSyncUi(
      * 畫面用它把「Missy 正在照你的回覆改期限」寫回卡片；其他狀態是 null。
      */
     val replyText: String? = null,
+    /**
+     * 這是連網送出的待辦狀態動作（完成、稍後、移除），不是離線佇列：
+     * 卡上只留「送出中」或重試圖示，不顯示佇列的等待／放棄那一大塊。
+     */
+    val onlineAction: Boolean = false,
 ) {
     companion object {
         val Synced = MutationSyncUi(MutationSyncState.SYNCED)

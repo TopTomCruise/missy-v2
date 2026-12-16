@@ -61,6 +61,10 @@ fun SwipeCard(
     leftLabel: String? = null,
     onRight: (() -> Unit)? = null,
     onLeft: (() -> Unit)? = null,
+    /** 票 #87：手勢還在，但沒網路時拉不動（回彈），鬆手叫 [onGestureBlocked] 閃一下離線圖示。 */
+    rightBlocked: Boolean = false,
+    leftBlocked: Boolean = false,
+    onGestureBlocked: (() -> Unit)? = null,
     onLongPress: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
     corner: androidx.compose.ui.unit.Dp = MissyRadii.row,
@@ -69,8 +73,11 @@ fun SwipeCard(
     swipeEnabled: Boolean = true,
     content: @Composable () -> Unit,
 ) {
-    val rightEnabled = swipeEnabled && rightLabel != null && onRight != null
-    val leftEnabled = swipeEnabled && leftLabel != null && onLeft != null
+    val rightReady = rightLabel != null && onRight != null
+    val leftReady = leftLabel != null && onLeft != null
+    val rightEnabled = swipeEnabled && rightReady && !rightBlocked
+    val leftEnabled = swipeEnabled && leftReady && !leftBlocked
+    val canGesture = swipeEnabled && (rightReady || leftReady)
     val density = LocalDensity.current
     val haptics = LocalHapticFeedback.current
     val scope = rememberCoroutineScope()
@@ -82,6 +89,8 @@ fun SwipeCard(
     var offsetX by remember { mutableFloatStateOf(if (initialHalf && leftEnabled) -halfPx else 0f) }
     var animation by remember { mutableStateOf<Job?>(null) }
     var dragging by remember { mutableStateOf(false) }
+    // 這一下拖到的是被擋住的方向：鬆手回彈並叫呼叫端閃離線圖示，卡片一秒都不跟著手指走。
+    var blockedAttempt by remember { mutableStateOf(false) }
 
     fun settle(target: Float) {
         animation?.cancel()
@@ -142,10 +151,14 @@ fun SwipeCard(
                 .offset { IntOffset(offsetX.roundToInt(), 0) }
                 .onSizeChanged { widthPx = it.width }
                 .then(
-                    if (rightEnabled || leftEnabled) {
+                    if (canGesture) {
                         Modifier.draggable(
                             state = rememberDraggableState { delta ->
                                 if (widthPx == 0) return@rememberDraggableState
+                                if ((delta > 0 && rightReady && rightBlocked) || (delta < 0 && leftReady && leftBlocked)) {
+                                    blockedAttempt = true
+                                    return@rememberDraggableState
+                                }
                                 val maxRight = if (rightEnabled) widthPx * 0.9f else 0f
                                 val maxLeft = if (leftEnabled) -widthPx * 0.9f else 0f
                                 offsetX = (offsetX + delta).coerceIn(maxLeft, maxRight)
@@ -157,6 +170,12 @@ fun SwipeCard(
                             },
                             onDragStopped = { velocity ->
                                 dragging = false
+                                if (blockedAttempt) {
+                                    blockedAttempt = false
+                                    offsetX = 0f
+                                    onGestureBlocked?.invoke()
+                                    return@draggable
+                                }
                                 val threshold = widthPx * 0.4f
                                 when {
                                     rightEnabled && (offsetX > threshold || (velocity > 600 && offsetX > 60)) -> fire(1)

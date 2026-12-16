@@ -7,6 +7,7 @@ import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasTestTag
@@ -52,6 +53,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -157,42 +159,41 @@ class HomeDueJourneyTest {
         compose.onNodeWithTag("due-complete").performClick()
         waitForText("已完成")
         clock.now += 4_000
-        runBlocking { sender.flush() }
-        waitForText("沒有送出")
+        runBlocking {
+            sender.flush()
+            repository.flushOnlineTodoActions()
+        }
+        // 單件頁回到原本那張，只留重試圖示；首頁那一列照樣標「沒有送出」。
+        compose.waitUntilAtLeastOneExists(hasContentDescription("重試"), 5_000)
+        assertTrue("連網送出被拒不寫佇列", vault.mutationsForEntity("todo_a").isEmpty())
 
         compose.onNode(hasContentDescription("返回") and hasClickAction()).performClick()
-        awaitPresenter { presenter.ui.value.home.dueTodos.singleOrNull()?.notSent == true }
+        awaitPresenter { presenter.ui.value.home.dueTodos.singleOrNull()?.todoId == "todo_a" }
         compose.waitUntilAtLeastOneExists(hasTestTag("home-due:todo_a"), 5_000)
-        compose.onNode(textContains("沒有送出")).assertExists()
+        assertFalse("被拒的那一張回到原本樣子，首頁不再標沒有送出", presenter.ui.value.home.dueTodos.single().notSent)
 
         openRow("todo_a")
-        waitForText("再送一次")
-        assertTrue(
-            "完成被拒那一筆要留在佇列等重送",
-            vault.mutationsForEntity("todo_a").any { it.status == MutationStatus.REJECTED },
-        )
+        compose.waitUntilAtLeastOneExists(hasContentDescription("重試"), 5_000)
+        assertTrue(vault.mutationsForEntity("todo_a").isEmpty())
     }
 
     @Test
-    fun 沒有網路時按完成列就不見而且還記在手機() {
+    fun 沒有網路時按完成沒有反應列照樣在() {
         seedDueDraft("draft_a", todo("todo_a", "離線完成"))
         show()
         awaitRow("todo_a")
         openRow("todo_a")
         network.setOnline(false)
-        compose.onNodeWithTag("due-complete").performClick()
-        waitForText("已記在手機，連上網就送出")
+        compose.waitUntil(5_000) { !presenter.ui.value.sync.online }
+
+        compose.onNodeWithTag("due-complete").assertIsNotEnabled()
+        compose.onAllNodes(hasText("已記在手機，連上網就送出")).assertCountEquals(0)
 
         compose.onNode(hasContentDescription("返回") and hasClickAction()).performClick()
-        rowGone("todo_a")
-        assertEquals(TodoState.TODO_STATE_DONE, vault.todo("todo_a")?.state)
-        assertTrue(
-            "離線完成要留在本機佇列等送出",
-            vault.mutationsForEntity("todo_a").any {
-                it.kind == com.toptomcruise.missy.v2.data.draft.MutationKind.TODO_ACTION &&
-                    it.status == MutationStatus.PENDING
-            },
-        )
+        awaitRow("todo_a")
+        assertEquals(TodoState.TODO_STATE_ADDED, vault.todo("todo_a")?.state)
+        assertTrue("沒網路不能排任何佇列", vault.mutationsForEntity("todo_a").isEmpty())
+        assertTrue(api.sentMutations.isEmpty())
     }
 
     @Test

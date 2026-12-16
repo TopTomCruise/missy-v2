@@ -345,6 +345,8 @@ data class MutationSyncView(
     val replyText: String? = null,
     /** 這次重試正在補拉／重排；同一張卡不能按第二次。 */
     val retrying: Boolean = false,
+    /** 連網送出的完成／稍後／移除：卡上只畫送出中或重試圖示，不畫佇列那一大塊。 */
+    val onlineAction: Boolean = false,
 ) {
     /** 版本衝突才是停住；看不懂的期限（4xx）仍算一般修改。 */
     val stopped: Boolean
@@ -632,6 +634,8 @@ interface T1Actions {
     fun answerPending(pendingId: String, kind: PendingAnswerKind, text: String): String? = null
     fun confirmPending(pendingId: String): String? = null
     fun retryRejected(clientMutationId: String): String? = null
+    /** 連網送出的待辦動作被拒或斷線：同一個 id 再送一次，回 false 代表已經不在。 */
+    fun retryPendingTodo(clientMutationId: String): Boolean = false
     fun discardRejected(clientMutationId: String): Boolean = false
     fun todo(
         todoId: String,

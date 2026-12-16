@@ -19,6 +19,7 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.KeyboardArrowRight
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -134,6 +135,14 @@ private fun DueOpenCard(
     // 編輯區開著（含送出後等待、被拒絕）不給滑動；送出中的「完成」由按鈕提供。
     val canSwipe = edit == null || done
     val stopped = rejected && phase != DueEditPhase.Rejected
+    // 票 #87：完成是連網送出；沒網路時按鈕變灰、手勢拉不動，鬆手閃一下離線圖示。
+    var offlineFlash by remember { mutableStateOf(false) }
+    LaunchedEffect(offlineFlash) {
+        if (offlineFlash) {
+            kotlinx.coroutines.delay(700)
+            offlineFlash = false
+        }
+    }
     // 沒有原話就沒有東西可展開；只有時間碼時點標題不該長出一塊空白。
     val canExpand = due.quote.isNotBlank()
     SwipeCard(
@@ -143,6 +152,8 @@ private fun DueOpenCard(
         } else {
             null
         },
+        rightBlocked = canSwipe && !stopped && !online,
+        onGestureBlocked = { offlineFlash = true },
         leftLabel = if (canSwipe && !stopped) "改期限" else null,
         onLeft = if (canSwipe && !stopped) actions::openDueEdit else null,
         corner = MissyRadii.card,
@@ -190,14 +201,18 @@ private fun DueOpenCard(
             }
             // 改期限區用自己的說法；只有完成等其他變更還走共用的同步說明。
             if (edit == null || done) {
-                MutationSyncBlock(
-                    due.sync,
-                    actions,
-                    online = online,
-                    invalidInputText = "看不出是哪一天，換個說法再送。",
-                    activity = stoppedTodoActivity(due.state, due.sync),
-                    discardWarning = TODO_DISCARD_WARNING,
-                )
+                if (due.sync.onlineAction) {
+                    OnlineTodoSyncRow(due.sync, actions)
+                } else {
+                    MutationSyncBlock(
+                        due.sync,
+                        actions,
+                        online = online,
+                        invalidInputText = "看不出是哪一天，換個說法再送。",
+                        activity = stoppedTodoActivity(due.state, due.sync),
+                        discardWarning = TODO_DISCARD_WARNING,
+                    )
+                }
             }
             MissyFoldContainer(expanded = expanded && canExpand) {
                 Column(
@@ -217,6 +232,15 @@ private fun DueOpenCard(
                 }
             }
             DueEditArea(due, actions, online, edit, shown, phase, stopped)
+            // 沒網路時試著滑或按：只閃一下圖示，不加說明文字。
+            androidx.compose.animation.AnimatedVisibility(
+                visible = offlineFlash,
+                modifier = Modifier.align(Alignment.End).padding(MissySpacing.x8),
+                enter = androidx.compose.animation.fadeIn(),
+                exit = androidx.compose.animation.fadeOut(),
+            ) {
+                OfflineFlashIcon()
+            }
         }
     }
 }
@@ -290,7 +314,7 @@ private fun DueEditArea(
     // 一張卡同一時間只讓一筆改動在路上：等待或被拒絕時，只處理那一筆，其他動作與滑動都收起。
     val showActions = (edit == null || phase == DueEditPhase.Done) && !stopped
     MissyFoldContainer(expanded = showActions) {
-        DueActions(due.todoId, actions)
+        DueActions(due.todoId, actions, online)
     }
 }
 
@@ -407,7 +431,7 @@ private fun DueNotice(
 
 /** 卡片右下角的動作列：只有沒有其他改動在路上、或已經改好時才出現。 */
 @Composable
-private fun DueActions(todoId: String, actions: T1Actions) {
+private fun DueActions(todoId: String, actions: T1Actions, online: Boolean) {
     Row(
         Modifier.fillMaxWidth().padding(top = MissySpacing.x4).testTag("due-actions"),
         horizontalArrangement = Arrangement.spacedBy(MissySpacing.x8, Alignment.End),
@@ -419,17 +443,20 @@ private fun DueActions(todoId: String, actions: T1Actions) {
                 actions.todo(todoId, com.toptomcruise.missy.v2.TodoActionKind.TODO_ACTION_KIND_SNOOZE, nextMondayAtNine())
             },
             modifier = Modifier.testTag("due-snooze"),
+            enabled = online,
         )
         SmallPillButton(
             "移除",
             onClick = { actions.todo(todoId, com.toptomcruise.missy.v2.TodoActionKind.TODO_ACTION_KIND_REMOVE) },
             modifier = Modifier.testTag("due-remove"),
+            enabled = online,
         )
         SmallPillButton(
             "完成",
             onClick = { actions.todo(todoId, com.toptomcruise.missy.v2.TodoActionKind.TODO_ACTION_KIND_COMPLETE) },
             modifier = Modifier.testTag("due-complete"),
             filled = true,
+            enabled = online,
         )
     }
 }
@@ -455,8 +482,11 @@ private fun DueDoneCard(due: DueView, actions: T1Actions, online: Boolean) {
         Chip("已完成", MissyColors.raised, MissyColors.done)
         T1Text(due.text, MissyType.titleCard)
         Meta("這件不會再提醒。")
-        // 線上時還在 4 秒復原窗內，不是「正在送出」；只有真的待送（沒網路）才說。
-        if (!online) {
+        // 連網送出中只寫一行；被拒回到原本狀態後這張卡就換回開著的卡，不會停在這裡。
+        if (due.sync.onlineAction) {
+            OnlineTodoSyncRow(due.sync, actions)
+        } else if (!online) {
+            // 離線的舊筆還在佇列等送：照佇列的方式說明白。
             MutationSyncBlock(
                 due.sync,
                 actions,
@@ -483,8 +513,10 @@ private fun DueRemovedCard(due: DueView, actions: T1Actions, online: Boolean) {
     ) {
         RowText("這件已移除")
         Meta("這件不會再提醒。")
-        // 跟完成一樣：線上時還在 4 秒復原窗內，不是「正在送出」；只有離線待送才說。
-        if (!online) {
+        if (due.sync.onlineAction) {
+            OnlineTodoSyncRow(due.sync, actions)
+        } else if (!online) {
+            // 跟完成一樣：離線的舊筆還在佇列等送，照佇列的方式說明白。
             MutationSyncBlock(
                 due.sync,
                 actions,
@@ -513,7 +545,9 @@ private fun DueSnoozedCard(due: DueView, actions: T1Actions, online: Boolean) {
         RowText("已移到稍後")
         T1Text(due.text, MissyType.titleCard)
         Meta(due.snoozedUntilMs?.let { "${snoozeLabel(it)} 再出現。" } ?: "時間到會再出現。")
-        if (!online) {
+        if (due.sync.onlineAction) {
+            OnlineTodoSyncRow(due.sync, actions)
+        } else if (!online) {
             MutationSyncBlock(
                 due.sync,
                 actions,

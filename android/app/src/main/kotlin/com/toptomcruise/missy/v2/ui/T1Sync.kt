@@ -3,19 +3,78 @@ package com.toptomcruise.missy.v2.ui
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.vector.PathParser
+import androidx.compose.ui.unit.dp
 import com.toptomcruise.missy.v2.designsystem.MissyBorders
 import com.toptomcruise.missy.v2.designsystem.MissyColors
 import com.toptomcruise.missy.v2.designsystem.MissyRadii
 import com.toptomcruise.missy.v2.designsystem.MissySpacing
 import com.toptomcruise.missy.v2.designsystem.SmallPillButton
+
+/**
+ * 票 #87：完成、稍後、移除是連網送出，不是離線佇列。
+ * 送出中只寫一行「送出中」；被拒或斷線回到原狀態，只給 48dp 重試圖示，不加說明文字。
+ */
+@Composable
+fun OnlineTodoSyncRow(
+    sync: MutationSyncView?,
+    actions: T1Actions,
+    modifier: Modifier = Modifier,
+) {
+    if (sync?.onlineAction != true) return
+    when (sync.state) {
+        MutationSyncStateUi.WAITING -> Meta("送出中", modifier)
+        MutationSyncStateUi.REJECTED -> T1IconButton(
+            description = "重試",
+            onClick = { sync.clientMutationId?.let(actions::retryPendingTodo) },
+            modifier = modifier,
+        ) {
+            Icon(Icons.Rounded.Refresh, contentDescription = null, tint = MissyColors.textPrimary)
+        }
+        else -> Unit
+    }
+}
+
+/** Material 的 cloud_off（material-icons-core 沒有）：沒網路時手勢回彈，閃這一個圖示。 */
+private val CloudOff: ImageVector by lazy {
+    ImageVector.Builder(
+        name = "CloudOff",
+        defaultWidth = 24.dp,
+        defaultHeight = 24.dp,
+        viewportWidth = 24f,
+        viewportHeight = 24f,
+    ).addPath(
+        PathParser().parsePathString(
+            "M19.35 10.04C18.67 6.59 15.64 4 12 4c-1.48 0-2.85.43-4.01 1.17l1.46 1.46C10.21 6.23 " +
+                "11.08 6 12 6c3.04 0 5.5 2.46 5.5 5.5v.5H19c1.66 0 3 1.34 3 3 0 1.13-.64 2.11-1.56 2.62l1.45 " +
+                "1.45C23.16 18.16 24 16.68 24 15c0-2.64-2.05-4.78-4.65-4.96zM3 5.27l2.75 2.74C2.56 8.15 0 " +
+                "10.77 0 14c0 3.31 2.69 6 6 6h11.73l2 2L21 20.73 4.27 4 3 5.27zM7.73 10l8 8H6c-2.21 0-4-1.79-4-4" +
+                "s1.79-4 4-4h1.73z",
+        ).toNodes(),
+        fill = SolidColor(MissyColors.iconMuted),
+    ).build()
+}
+
+/** 沒網路時試著按或滑：只閃一下圖示，不新增說明文字。 */
+@Composable
+fun OfflineFlashIcon(modifier: Modifier = Modifier) {
+    Icon(CloudOff, contentDescription = "沒有網路", tint = MissyColors.iconMuted, modifier = modifier.size(24.dp))
+}
 
 /**
  * 每一筆變更在卡片原地顯示的三態。

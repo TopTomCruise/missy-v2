@@ -3,6 +3,7 @@ package com.toptomcruise.missy.v2.ui
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
@@ -28,6 +29,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -172,6 +174,17 @@ private fun TodoCard(
 ) {
     val sync = draft.todoSync[todo.id] ?: MutationSyncView.Synced
     val stopped = sync.stopped
+    // 票 #87：三個狀態動作連網送出；送出中或被拒時整張卡先鎖住，只留重試圖示。
+    val online = ui.sync.online
+    val onlineBusy = sync.onlineAction
+    val locked = stopped || onlineBusy
+    var offlineFlash by remember { mutableStateOf(false) }
+    LaunchedEffect(offlineFlash) {
+        if (offlineFlash) {
+            kotlinx.coroutines.delay(700)
+            offlineFlash = false
+        }
+    }
     val keptReply = sync.replyText ?: session.replyDraft[todo.id]
     LaunchedEffect(sync.state, keptReply, sync.clientMutationId) {
         if (sync.state == MutationSyncStateUi.REJECTED && keptReply != null && session.other == null) {
@@ -215,11 +228,15 @@ private fun TodoCard(
         )
     }
     SwipeCard(
-        rightLabel = if (stopped) null else "加入待辦",
-        leftLabel = if (stopped) null else "稍後",
-        onRight = if (stopped) null else ::add,
-        onLeft = if (stopped) null else ::snooze,
-        onLongPress = if (stopped) {
+        rightLabel = if (locked) null else "加入待辦",
+        leftLabel = if (locked || !online) null else "稍後",
+        onRight = if (locked) null else ::add,
+        onLeft = if (locked || !online) null else ::snooze,
+        rightBlocked = false,
+        // 沒網路時手勢拉不動、鬆手回彈，右上角閃一下離線圖示；不進離線佇列。
+        leftBlocked = !locked && !online,
+        onGestureBlocked = { offlineFlash = true },
+        onLongPress = if (locked) {
             null
         } else {
             {
@@ -257,7 +274,7 @@ private fun TodoCard(
                     ) {
                         RowText(todo.text)
                     }
-                    if (!stopped) {
+                    if (!locked) {
                         T1MoreIcon(onClick = {
                             session.moreKind = "todo"
                             session.moreId = todo.id
@@ -268,19 +285,23 @@ private fun TodoCard(
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(MissySpacing.x8)) {
                     TodoDue(todo, sync)
                 }
-                MutationSyncBlock(
-                    sync,
-                    actions,
-                    online = ui.sync.online,
-                    invalidInputText = "看不出是哪一天，換個說法再送。",
-                    activity = stoppedTodoActivity(todo, sync),
-                    discardWarning = TODO_DISCARD_WARNING,
-                    onDiscard = {
-                        session.other = null
-                        session.otherText = ""
-                        session.replyDraft = session.replyDraft - todo.id
-                    },
-                )
+                if (onlineBusy) {
+                    OnlineTodoSyncRow(sync, actions)
+                } else {
+                    MutationSyncBlock(
+                        sync,
+                        actions,
+                        online = online,
+                        invalidInputText = "看不出是哪一天，換個說法再送。",
+                        activity = stoppedTodoActivity(todo, sync),
+                        discardWarning = TODO_DISCARD_WARNING,
+                        onDiscard = {
+                            session.other = null
+                            session.otherText = ""
+                            session.replyDraft = session.replyDraft - todo.id
+                        },
+                    )
+                }
                 MissyFoldContainer(expanded = todo.id in session.todoExpanded) {
                     Column(
                         Modifier
@@ -300,13 +321,13 @@ private fun TodoCard(
                         }
                     }
                 }
-                if (!stopped) {
+                if (!locked) {
                     Row(
                         Modifier.fillMaxWidth().padding(top = MissySpacing.x4),
                         horizontalArrangement = Arrangement.spacedBy(MissySpacing.x8, Alignment.End),
                     ) {
-                        SmallPillButton("稍後", onClick = ::snooze)
-                        SmallPillButton("移除", onClick = ::remove)
+                        SmallPillButton("稍後", onClick = ::snooze, enabled = online)
+                        SmallPillButton("移除", onClick = ::remove, enabled = online)
                         SmallPillButton("加入待辦", onClick = ::add, filled = primary)
                     }
                 }
@@ -326,6 +347,15 @@ private fun TodoCard(
                             .padding(horizontal = MissySpacing.x16, vertical = MissySpacing.x4),
                     ) { T1Text("已收掉", MissyType.titleRow) }
                 }
+            }
+            // 沒網路時試著滑：只閃一下圖示，不加說明文字。
+            androidx.compose.animation.AnimatedVisibility(
+                visible = offlineFlash,
+                modifier = Modifier.align(Alignment.TopEnd).padding(MissySpacing.x8),
+                enter = androidx.compose.animation.fadeIn(),
+                exit = androidx.compose.animation.fadeOut(),
+            ) {
+                OfflineFlashIcon()
             }
         }
     }
@@ -393,7 +423,9 @@ private fun AddedTodoRow(todo: TodoView, sync: MutationSyncView, actions: T1Acti
             }
             TodoDue(todo, sync)
         }
-        if (sync.state != MutationSyncStateUi.SYNCED) {
+        if (sync.onlineAction) {
+            OnlineTodoSyncRow(sync, actions)
+        } else if (sync.state != MutationSyncStateUi.SYNCED) {
             MutationSyncBlock(
                 sync,
                 actions,

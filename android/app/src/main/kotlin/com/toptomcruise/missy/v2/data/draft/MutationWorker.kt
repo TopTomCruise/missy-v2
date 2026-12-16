@@ -41,15 +41,23 @@ class MutationWorker(context: Context, params: WorkerParameters) : CoroutineWork
 internal suspend fun mutationWork(context: Context, account: AccountData?): ListenableWorker.Result {
     if (account == null) return ListenableWorker.Result.success()
     val result = try {
+        // 票 #87：完成／稍後／移除沒有離線佇列，4 秒窗過了就在這裡送；還在窗內就排下一次。
+        val onlineDue = account.repository.flushOnlineTodoActions()
         when (val next = MutationSyncDecision.next(account.mutationSender.flush())) {
             // 回執成功但補拉失敗（例如斷線）：不要等使用者點開草稿，Worker 自己退避重試。
             MutationSyncNext.Done ->
-                if (account.draftEditor.refreshPendingDrafts()) ListenableWorker.Result.success() else ListenableWorker.Result.retry()
+                if (account.draftEditor.refreshPendingDrafts()) {
+                    if (onlineDue != null) MutationScheduler.schedule(context, onlineDue)
+                    ListenableWorker.Result.success()
+                } else {
+                    ListenableWorker.Result.retry()
+                }
             // 上游暫時失敗：交給 WorkManager 指數退避重試（同一個 client_mutation_id），
             // 不能再用 0 延遲把自己排回來，那樣會一直打上游。
             MutationSyncNext.Backoff -> ListenableWorker.Result.retry()
             is MutationSyncNext.Schedule -> {
-                MutationScheduler.schedule(context, next.delayMs)
+                // 佇列與連網動作各排一個時間；先到哪個就哪個先醒。
+                MutationScheduler.schedule(context, minOf(next.delayMs, onlineDue ?: Long.MAX_VALUE))
                 ListenableWorker.Result.success()
             }
         }
