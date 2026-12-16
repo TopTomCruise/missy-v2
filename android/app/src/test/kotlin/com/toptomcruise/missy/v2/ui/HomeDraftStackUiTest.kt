@@ -161,10 +161,11 @@ class HomeDraftStackUiTest {
     }
 
     @Test
-    fun draftCardHasOneActionRowAndNoStandaloneExpandButton() {
+    fun draftCardShowsArrowAndPreviewAndCardFaceExpands() {
         render(HomeView(drafts = listOf(card("a", "第一場結論"))))
-        // 示意稿只有「稍後｜逐項處理」一列；展開靠卡身。
-        compose.onAllNodes(textContains("展開明細") and hasClickAction()).assertCountEquals(0)
+        // 示意稿「稍後｜逐項處理」一列＋右下箭頭；收合時露細項預覽。
+        compose.onNode(hasTestTag("draft-expand-arrow")).performScrollTo().assertIsDisplayed()
+        compose.onNode(hasTestTag("draft-peek")).assertExists()
         compose.onNode(textContains("第一場結論") and hasClickAction() and hasContentDescription("展開明細"))
             .performScrollTo()
             .assertIsDisplayed()

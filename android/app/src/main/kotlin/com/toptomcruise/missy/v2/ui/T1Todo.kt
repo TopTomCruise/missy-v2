@@ -21,7 +21,10 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.KeyboardArrowRight
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
@@ -35,6 +38,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
@@ -42,6 +46,7 @@ import com.toptomcruise.missy.v2.TodoActionKind
 import com.toptomcruise.missy.v2.TodoDueSource
 import com.toptomcruise.missy.v2.TodoDueState
 import com.toptomcruise.missy.v2.TodoState
+import com.toptomcruise.missy.v2.designsystem.LocalMissyReducedMotion
 import com.toptomcruise.missy.v2.designsystem.MissyBorders
 import com.toptomcruise.missy.v2.designsystem.MissyColors
 import com.toptomcruise.missy.v2.designsystem.MissyFoldContainer
@@ -129,6 +134,7 @@ fun TodoTab(ui: T1Ui, draft: DraftView, session: DraftSession, actions: T1Action
                             session = session,
                             actions = actions,
                             initialHalf = session.half && todo.id == visible.firstOrNull()?.id,
+                            nudgeKey = if (todo.id == firstOpen?.id) "todo:${draft.draftId}:${todo.id}" else null,
                         )
                     }
                     Spacer(Modifier.height(MissySpacing.x12))
@@ -180,6 +186,7 @@ private fun TodoCard(
     session: DraftSession,
     actions: T1Actions,
     initialHalf: Boolean,
+    nudgeKey: String?,
 ) {
     val sync = draft.todoSync[todo.id] ?: MutationSyncView.Synced
     val stopped = sync.stopped
@@ -197,6 +204,13 @@ private fun TodoCard(
             offlineFlash = false
         }
     }
+    val quoteOpen = todo.id in session.todoExpanded
+    val reduced = LocalMissyReducedMotion.current
+    val quoteChevron by animateFloatAsState(
+        targetValue = if (quoteOpen) 180f else 0f,
+        animationSpec = if (reduced) snap() else androidx.compose.animation.core.tween(MissyMotion.EXPAND_MILLIS, easing = MissyMotion.Easing),
+        label = "todoQuoteChevron",
+    )
     val keptReply = sync.replyText ?: session.replyDraft[todo.id]
     LaunchedEffect(sync.state, keptReply, sync.clientMutationId) {
         if (sync.state == MutationSyncStateUi.REJECTED && keptReply != null && session.other == null) {
@@ -250,6 +264,7 @@ private fun TodoCard(
         onGestureBlocked = { offlineFlash = true },
         corner = MissyRadii.row,
         initialHalf = initialHalf,
+        nudgeKey = nudgeKey,
     ) {
         Box {
             Column(
@@ -275,7 +290,18 @@ private fun TodoCard(
                             .testTag("todo-open:${todo.id}")
                             .padding(top = MissySpacing.x8),
                     ) {
-                        RowText(todo.text)
+                        Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(MissySpacing.x8)) {
+                            RowText(todo.text, Modifier.weight(1f))
+                            Icon(
+                                Icons.Rounded.KeyboardArrowDown,
+                                contentDescription = null,
+                                tint = MissyColors.iconMuted,
+                                modifier = Modifier
+                                    .padding(top = 2.dp)
+                                    .size(20.dp)
+                                    .graphicsLayer { rotationZ = quoteChevron },
+                            )
+                        }
                     }
                     if (!locked) {
                         T1MoreIcon(onClick = {

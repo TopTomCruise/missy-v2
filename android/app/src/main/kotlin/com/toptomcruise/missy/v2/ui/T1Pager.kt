@@ -32,6 +32,7 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.toptomcruise.missy.v2.LetterChannel
@@ -114,6 +115,7 @@ fun PagerScreen(ui: T1Ui, actions: T1Actions) {
                 count = items.size,
                 index = index,
                 done = { i -> pagerItemDone(draft, items[i]) },
+                onJump = actions::openPagerAt,
             )
             if (index >= items.size) {
                 DonePager(actions)
@@ -196,38 +198,67 @@ private fun PagerTopBar(showMore: Boolean, onMore: () -> Unit, onClose: () -> Un
 }
 
 /**
- * 進度段：高度＝現在這件（8dp，其他 4dp）；深色實心＝處理好了，淺灰＝還沒處理。
- * 不再用空心外框，所以翻回處理過的那一件時，看高度就知道現在在哪。
+ * 分段進度條：每段 48dp 高可按直接跳件；已過與目前段墨色、未到段 border.strong；
+ * 右側寫「第 N／M 件」（全部處理完寫「完成」）。
  */
 @Composable
-private fun PagerProgress(count: Int, index: Int, done: (Int) -> Boolean) {
+private fun PagerProgress(count: Int, index: Int, done: (Int) -> Boolean, onJump: (Int) -> Unit) {
     Row(
         Modifier
             .fillMaxWidth()
-            .padding(horizontal = MissySpacing.pageGutter, vertical = MissySpacing.x8),
-        horizontalArrangement = Arrangement.spacedBy(MissySpacing.x4),
+            .padding(horizontal = MissySpacing.pageGutter),
+        horizontalArrangement = Arrangement.spacedBy(MissySpacing.x12),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        val shape = RoundedCornerShape(percent = 50)
-        repeat(count) { i ->
-            val current = i == index
-            val finished = done(i)
-            Box(
-                Modifier
-                    .weight(1f)
-                    .height(if (current) 8.dp else 4.dp)
-                    .clip(shape)
-                    .background(if (finished) MissyColors.textPrimary else MissyColors.borderStrong)
-                    .testTag("pager-seg:$i")
-                    .semantics {
-                        contentDescription = buildString {
-                            append("第 ${i + 1}${NO_BREAK_SPACE}件")
-                            if (current) append("，現在這件")
-                            append(if (finished) "，處理好了" else "，還沒處理")
-                        }
-                    },
-            )
+        Row(
+            Modifier.weight(1f),
+            horizontalArrangement = Arrangement.spacedBy(MissySpacing.x4),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            val shape = RoundedCornerShape(percent = 50)
+            repeat(count) { i ->
+                val current = i == index
+                val finished = done(i)
+                val lit = finished || i <= index || index >= count
+                Box(
+                    Modifier
+                        .weight(1f)
+                        .height(MissySizes.minTouch)
+                        .testTag("pager-seg:$i")
+                        .clickable(role = Role.Tab) { onJump(i) }
+                        .semantics {
+                            selected = current
+                            contentDescription = buildString {
+                                append("第 ${i + 1}${NO_BREAK_SPACE}件")
+                                if (current) append("，現在這件")
+                                append(
+                                    when {
+                                        finished -> "，處理好了"
+                                        current -> "，還沒處理"
+                                        lit -> "，已過"
+                                        else -> "，還沒處理"
+                                    },
+                                )
+                            }
+                        },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Box(
+                        Modifier
+                            .fillMaxWidth()
+                            .height(4.dp)
+                            .clip(shape)
+                            .background(if (lit) MissyColors.textPrimary else MissyColors.borderStrong),
+                    )
+                }
+            }
         }
+        T1Text(
+            if (index >= count) "完成" else "第 ${index + 1}／$count${NO_BREAK_SPACE}件",
+            MissyType.label,
+            MissyColors.textPrimary,
+            modifier = Modifier.testTag("pager-progress-label"),
+        )
     }
 }
 
@@ -246,7 +277,7 @@ private fun PagerCard(
             .fillMaxSize()
             .missyImeRoom()
             .verticalScroll(rememberScrollState())
-            .padding(start = MissySpacing.pageGutter, end = MissySpacing.pageGutter, bottom = MissySpacing.x24),
+            .padding(bottom = MissySpacing.x24),
     ) {
         PagerCardShell(
             prevEnabled = controls.canPrev,
@@ -284,18 +315,9 @@ private fun PagerCardShell(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(MissySpacing.x8),
         ) {
-            // 左下角：不搶眼的純文字「上一件」；主要動作留在右下。
+            // 第 2 件起左下角「上一件」膠囊；主要動作留在右下。
             if (prevEnabled) {
-                Box(
-                    Modifier
-                        .heightIn(min = MissySizes.minTouch)
-                        .clickable(role = Role.Button, onClick = onPrev)
-                        .testTag("pager-prev-text")
-                        .padding(horizontal = MissySpacing.x8),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    T1Text("上一件", MissyType.label, MissyColors.textSecondary)
-                }
+                SmallPillButton("上一件", onClick = onPrev, modifier = Modifier.testTag("pager-prev-text"))
             }
             Spacer(Modifier.weight(1f))
             primary()

@@ -1,20 +1,23 @@
 package com.toptomcruise.missy.v2.ui
 
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animate
-import androidx.compose.foundation.background
+import androidx.compose.animation.core.keyframes
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -25,6 +28,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
@@ -35,14 +41,26 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import com.toptomcruise.missy.v2.designsystem.LocalMissyReducedMotion
 import com.toptomcruise.missy.v2.designsystem.MissyColors
+import com.toptomcruise.missy.v2.designsystem.MissyMotion
 import com.toptomcruise.missy.v2.designsystem.MissyRadii
-import com.toptomcruise.missy.v2.designsystem.MissySizes
 import com.toptomcruise.missy.v2.designsystem.MissySpacing
 import com.toptomcruise.missy.v2.designsystem.MissyType
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlin.math.abs
 import kotlin.math.roundToInt
+
+/** 記住哪些卡的首次輕推已播過（本次啟動有效；不進本機資料）。 */
+internal object GestureNudgeMemory {
+    private val played = java.util.Collections.synchronizedSet(mutableSetOf<String>())
+
+    /** 第一次看到這個 key 回 true；已播過回 false。 */
+    fun markPlayed(key: String): Boolean = played.add(key)
+
+    fun resetForTest() {
+        played.clear()
+    }
+}
 
 /**
  * DESIGN §5.4：拖過卡寬 40% 或快甩才執行；不到門檻停在 128dp 動作區；手勢都有按鈕入口。
@@ -64,6 +82,8 @@ fun SwipeCard(
     initialHalf: Boolean = false,
     /** 展開的面板（輸入框、改選清單）等互動區打開時關掉卡片滑動，避免右滑誤確認。 */
     swipeEnabled: Boolean = true,
+    /** 非 null 時，這張卡第一次出現自動向右輕推 44dp 一次（已播過或移除動畫就不播）。 */
+    nudgeKey: String? = null,
     content: @Composable () -> Unit,
 ) {
     val rightReady = rightLabel != null && onRight != null
@@ -83,6 +103,33 @@ fun SwipeCard(
     var dragging by remember { mutableStateOf(false) }
     // 這一下拖到的是被擋住的方向：鬆手回彈並叫呼叫端閃離線圖示，卡片一秒都不跟著手指走。
     var blockedAttempt by remember { mutableStateOf(false) }
+    val nudge = remember { Animatable(0f) }
+    var nudgeAnimation by remember { mutableStateOf<Job?>(null) }
+    val nudgePx = with(density) { MissyMotion.NUDGE_TRAVEL.toPx() }
+    val nudgePeakAt = MissyMotion.NUDGE_DELAY_MILLIS + (MissyMotion.NUDGE_MILLIS * 0.4f).roundToInt()
+    val nudgeEndAt = MissyMotion.NUDGE_DELAY_MILLIS + MissyMotion.NUDGE_MILLIS
+
+    // 首次輕推：延遲 400ms 後 900ms 內 0→44dp→0（EmphasizedEasing），整段用 frame clock 驅動。
+    LaunchedEffect(nudgeKey, reduced, rightEnabled) {
+        val key = nudgeKey ?: return@LaunchedEffect
+        if (reduced || !rightEnabled) return@LaunchedEffect
+        if (!GestureNudgeMemory.markPlayed(key)) return@LaunchedEffect
+        nudgeAnimation = launch {
+            try {
+                nudge.animateTo(
+                    targetValue = 0f,
+                    animationSpec = keyframes {
+                        durationMillis = nudgeEndAt
+                        0f at MissyMotion.NUDGE_DELAY_MILLIS
+                        nudgePx at nudgePeakAt using MissyMotion.Emphasized
+                        0f at nudgeEndAt
+                    },
+                )
+            } finally {
+                nudge.snapTo(0f)
+            }
+        }
+    }
 
     fun settle(target: Float) {
         animation?.cancel()
@@ -110,37 +157,45 @@ fun SwipeCard(
         }
     }
 
-    Box(modifier = modifier.fillMaxWidth()) {
-        Row(
-            modifier = Modifier
-                .matchParentSize()
-                .clip(RoundedCornerShape(corner))
-                .background(MissyColors.sunken),
-        ) {
-            if (rightEnabled) {
-                TrayAction(
-                    label = rightLabel.orEmpty(),
-                    background = MissyColors.doneTint,
-                    ink = MissyColors.done,
-                    modifier = Modifier.align(Alignment.CenterVertically),
-                    onClick = { fire(1) },
-                )
-            }
-            Box(Modifier.weight(1f))
-            if (leftEnabled) {
-                TrayAction(
-                    label = leftLabel.orEmpty(),
-                    background = MissyColors.sunken,
-                    ink = MissyColors.textPrimary,
-                    modifier = Modifier.align(Alignment.CenterVertically),
-                    onClick = { fire(-1) },
-                )
+    BoxWithConstraints(modifier = modifier.fillMaxWidth()) {
+        val trayWidth = maxWidth + 8.dp
+        // 靜止時左右各露 4dp 動作底層邊：動作層比前景卡寬 8dp、置中，外側 4dp 是 border.strong。
+        Box(Modifier.matchParentSize()) {
+            Row(
+                modifier = Modifier
+                    .offset(x = (-4).dp)
+                    .width(trayWidth)
+                    .fillMaxHeight()
+                    .clip(RoundedCornerShape(corner))
+                    .drawBehind { drawRect(MissyColors.sunken) },
+            ) {
+                if (rightEnabled) {
+                    TrayAction(
+                        label = rightLabel.orEmpty(),
+                        background = MissyColors.doneTint,
+                        ink = MissyColors.done,
+                        edgeStart = true,
+                        modifier = Modifier.align(Alignment.CenterVertically),
+                        onClick = { fire(1) },
+                    )
+                }
+                Box(Modifier.weight(1f))
+                if (leftEnabled) {
+                    TrayAction(
+                        label = leftLabel.orEmpty(),
+                        background = MissyColors.sunken,
+                        ink = MissyColors.textPrimary,
+                        edgeStart = false,
+                        modifier = Modifier.align(Alignment.CenterVertically),
+                        onClick = { fire(-1) },
+                    )
+                }
             }
         }
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .offset { IntOffset(offsetX.roundToInt(), 0) }
+                .offset { IntOffset((offsetX + nudge.value).roundToInt(), 0) }
                 .onSizeChanged { widthPx = it.width }
                 .then(
                     if (canGesture) {
@@ -158,6 +213,9 @@ fun SwipeCard(
                             orientation = Orientation.Horizontal,
                             onDragStarted = {
                                 animation?.cancel()
+                                nudgeAnimation?.cancel()
+                                nudgeAnimation = null
+                                scope.launch { nudge.snapTo(0f) }
                                 dragging = true
                             },
                             onDragStopped = { velocity ->
@@ -197,14 +255,27 @@ private fun TrayAction(
     label: String,
     background: androidx.compose.ui.graphics.Color,
     ink: androidx.compose.ui.graphics.Color,
+    edgeStart: Boolean,
     modifier: Modifier = Modifier,
     onClick: () -> Unit = {},
 ) {
     Box(
         modifier = modifier
             .width(128.dp)
-            .heightIn(min = 96.dp)
-            .background(background)
+            .fillMaxHeight()
+            .drawBehind {
+                drawRect(background)
+                val edge = 4.dp.toPx()
+                if (edgeStart) {
+                    drawRect(color = MissyColors.borderStrong, size = Size(edge, size.height))
+                } else {
+                    drawRect(
+                        color = MissyColors.borderStrong,
+                        topLeft = Offset(size.width - edge, 0f),
+                        size = Size(edge, size.height),
+                    )
+                }
+            }
             .testTag("swipe-tray")
             .clickable(role = androidx.compose.ui.semantics.Role.Button, onClick = onClick)
             .padding(MissySpacing.x8),
