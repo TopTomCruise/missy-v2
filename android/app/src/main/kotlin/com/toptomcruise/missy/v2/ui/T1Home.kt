@@ -26,6 +26,7 @@ import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -90,7 +91,15 @@ fun HomeScreen(
     val snoozedWakeLabel = snoozed
         .minByOrNull { it.snoozedUntilMs ?: Long.MAX_VALUE }
         ?.snoozedUntilLabel
-    var expanded by remember { mutableStateOf(if (ui.homeExpanded) drafts.map { it.draftId }.toSet() else emptySet<String>()) }
+    var expanded by remember {
+        val target = ui.homeExpandDraftId
+        mutableStateOf(if (target != null && drafts.any { it.draftId == target }) setOf(target) else emptySet())
+    }
+    LaunchedEffect(ui.homeExpandDraftId) {
+        val target = ui.homeExpandDraftId ?: return@LaunchedEffect
+        if (drafts.any { it.draftId == target }) expanded = expanded + target
+        actions.consumeHomeDraftCardExpand()
+    }
     var earlierOpen by remember { mutableStateOf(false) }
     var snoozedOpen by remember { mutableStateOf(false) }
     var dueOpen by remember { mutableStateOf(false) }
@@ -103,7 +112,7 @@ fun HomeScreen(
         actions.snoozeDraft(draft.draftId)
         scope.launch {
             val result = snackbar.showMissySnackbar(
-                "已稍後${NO_BREAK_SPACE}·${NO_BREAK_SPACE}${home.nextSnoozeLabel} 再出現",
+                draftSnoozedMessage(home.nextSnoozeLabel),
                 undoLabel = undoLabel,
             )
             if (result == androidx.compose.material3.SnackbarResult.ActionPerformed) {

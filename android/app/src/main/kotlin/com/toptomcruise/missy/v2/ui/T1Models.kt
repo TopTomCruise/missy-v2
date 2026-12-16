@@ -584,6 +584,10 @@ data class UndoView(val clientMutationId: String, val message: String, val reaso
 
 data class NoticeView(val message: String, val undo: UndoView? = null, val reasons: List<String> = emptyList())
 
+/** 首頁「稍後」與逐項處理 ⋯「稍後」共用同一句快訊文案。 */
+internal fun draftSnoozedMessage(wakeLabel: String): String =
+    "已稍後\u00A0·\u00A0${wakeLabel.ifBlank { "今天 17:00" }} 再出現"
+
 /** All calls the screens make; the real app routes them to MissyRepository. */
 interface T1Actions {
     fun startRecording() = Unit
@@ -618,13 +622,18 @@ interface T1Actions {
     fun openDraftTab(tab: DraftTab) = Unit
     fun openProcessing(recordingId: String) = Unit
     fun openRecording() = Unit
-    fun toggleHomeExpand() = Unit
+    /** 指定回首頁時只展開那一張草稿卡（一次性；首頁消費後清掉）。 */
+    fun expandHomeDraftCard(draftId: String) = Unit
+    /** 首頁已消費一次性的草稿卡展開指示。 */
+    fun consumeHomeDraftCardExpand() = Unit
     fun dismissNotification() = Unit
     fun openPager() = Unit
     /** 知道是哪一份草稿時，逐項處理只翻那一份。 */
     fun openPagerById(draftId: String) = Unit
     /** 整張草稿稍後：只存手機設定。 */
     fun snoozeDraft(draftId: String) = Unit
+    /** 從逐項處理 ⋯ 整場稍後：同一動作並給 4 秒復原快訊。 */
+    fun snoozeDraftWithUndo(draftId: String) = snoozeDraft(draftId)
     fun restoreDraft(draftId: String) = Unit
     fun refreshHome() = Unit
     fun closePager() = Unit
@@ -709,7 +718,8 @@ data class T1Ui(
     val sendStage: SendStage? = null,
     val pagerIndex: Int? = null,
     val notificationVisible: Boolean = false,
-    val homeExpanded: Boolean = false,
+    /** 回首頁時要展開的那一張草稿卡 id；只有一次，首頁用過即清。 */
+    val homeExpandDraftId: String? = null,
     val busy: Boolean = false,
     val stateId: T1StateId? = null,
 )

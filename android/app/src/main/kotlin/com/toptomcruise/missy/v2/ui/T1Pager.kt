@@ -156,12 +156,12 @@ fun PagerScreen(ui: T1Ui, actions: T1Actions) {
             MissyBottomSheet(title = "更多動作", onDismissRequest = { moreOpen = false }) {
                 MoreRow("稍後（$wakeLabel）") {
                     moreOpen = false
-                    actions.snoozeDraft(draft.draftId)
+                    actions.snoozeDraftWithUndo(draft.draftId)
                     actions.closePager()
                 }
                 MoreRow("回草稿卡") {
                     moreOpen = false
-                    if (!ui.homeExpanded) actions.toggleHomeExpand()
+                    actions.expandHomeDraftCard(draft.draftId)
                     actions.closePager()
                 }
                 MoreRow("關閉逐項處理") {

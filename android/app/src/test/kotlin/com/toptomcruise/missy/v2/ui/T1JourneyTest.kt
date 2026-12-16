@@ -65,6 +65,7 @@ import com.toptomcruise.missy.v2.data.draft.MutationKind
 import com.toptomcruise.missy.v2.data.draft.MutationStatus
 import com.toptomcruise.missy.v2.data.draft.PendingMutation
 import com.toptomcruise.missy.v2.data.draft.timestampFromEpochMillis
+import com.toptomcruise.missy.v2.data.domain.HomeDraftRules
 import com.toptomcruise.missy.v2.data.draft.MutationSender
 import com.toptomcruise.missy.v2.data.net.ProtoJson
 import com.toptomcruise.missy.v2.data.platform.NetworkMonitor
@@ -75,6 +76,7 @@ import com.toptomcruise.missy.v2.data.state.MissyRepository
 import com.toptomcruise.missy.v2.data.upload.ProcessingCoordinator
 import com.toptomcruise.missy.v2.data.upload.SegmentUploader
 import com.toptomcruise.missy.v2.designsystem.MissyTheme
+import com.toptomcruise.missy.v2.designsystem.SNACKBAR_TIMER_TAG
 import com.toptomcruise.missy.v2.letter
 import com.toptomcruise.missy.v2.letterParagraph
 import com.toptomcruise.missy.v2.pendingQuestion
@@ -332,6 +334,37 @@ class T1JourneyTest {
         waitForText("Email")
         compose.onNode(hasTextExact("LINE") and hasClickAction()).performClick()
         waitForText("LINE 訊息留在全文分頁")
+    }
+
+    @Test
+    fun pagerSnoozeShowsFourSecondUndoSnackbarAndUndoRestoresWholeDraft() {
+        journey.seedReadyDraft()
+        val draftId = journey.draft.draftId
+        showJourney()
+        waitForText("今天的草稿（1）")
+        presenterState.value.openPagerById(draftId)
+        waitForText("逐項處理")
+
+        compose.onNode(hasContentDescription("更多動作") and hasClickAction()).performClick()
+        compose.waitForIdle()
+        waitForText("更多動作")
+        compose.onNode(hasText("稍後（今天") and hasClickAction()).performClick()
+        compose.waitForIdle()
+
+        // 整場稍後並回首頁，出 4 秒可復原 MissySnackbar（有倒數條與「復原」按鈕）。
+        waitForText("已稍後")
+        waitForText("稍後 · 1 場")
+        compose.waitUntil(5_000) { journey.vault.setting(HomeDraftRules.snoozeKey(draftId)) != null }
+        assertEquals("可復原快訊要顯示倒數條", 1, compose.onAllNodes(hasTestTag(SNACKBAR_TIMER_TAG)).fetchSemanticsNodes().size)
+        compose.onAllNodes(hasContentDescription("展開明細") and hasClickAction()).assertCountEquals(0)
+
+        compose.onNode(hasText("復原") and hasClickAction()).performClick()
+        compose.waitForIdle()
+        compose.waitUntil(5_000) { journey.vault.setting(HomeDraftRules.snoozeKey(draftId)) == null }
+        compose.waitUntil(5_000) {
+            compose.onAllNodes(hasContentDescription("展開明細") and hasClickAction()).fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.onAllNodes(hasText("已稍後")).assertCountEquals(0)
     }
 
     @Test

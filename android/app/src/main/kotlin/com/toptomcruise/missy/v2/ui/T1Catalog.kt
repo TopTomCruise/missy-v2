@@ -142,7 +142,7 @@ internal fun catalogUi(id: T1StateId): T1Ui {
         },
         mailMode = if (id == T1StateId.D7L) MailMode.Line else MailMode.Email,
         login = if (id == T1StateId.A0E) LoginView(message = "登入沒有成功，再試一次") else LoginView(),
-        homeExpanded = id == T1StateId.D1X,
+        homeExpandDraftId = if (id == T1StateId.D1X) "draft_1" else null,
         notificationVisible = id == T1StateId.D0,
         pagerIndex = if (id == T1StateId.D1P || id == T1StateId.FP) 0 else null,
         playback = when (id) {
