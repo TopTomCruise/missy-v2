@@ -157,11 +157,11 @@ jobs:
           ./gradlew --no-daemon --max-workers=2 :app:testDebugUnitTest --no-build-cache
       - name: 跨端整合 6 例真的跑過（略過或失敗就紅）
         run: node scripts/check-integration-report.mjs android/app/build/test-results/testDebugUnitTest
-      # 這是「快取命不命中」的證據：命中時上面那步只還原、不新增；沒命中的 run 這裡會多出 jar。
+      # 這是「快取命不命中」的證據：還原到的 jar 時間早於這次 run，新下載的就是剛剛的時間。
       - name: Robolectric 實際用了哪些 jar
         if: always()
         run: |
-          found="$(find ~/.m2/repository/org/robolectric -name '*.jar' -printf '%k KB %p\n' 2>/dev/null || true)"
+          found="$(find ~/.m2/repository/org/robolectric -name '*.jar' -printf '%TY-%Tm-%TdT%TH:%TM %k KB %p\n' 2>/dev/null || true)"
           if [ -n "$found" ]; then printf '%s\n' "$found"; else echo '這個 runner 上沒有 Robolectric 的 jar。'; fi
       # 測試真的跑過才寫入：存進去的一定是一組能用的 jar，下一次還原就直接少掉這 200MB 的下載。
       - name: 存 Robolectric 執行期抓的 jar
