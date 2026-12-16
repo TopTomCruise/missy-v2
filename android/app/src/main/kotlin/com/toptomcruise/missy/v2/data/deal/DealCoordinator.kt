@@ -102,10 +102,8 @@ class DealCoordinator(
     }
 
     fun createNew(draftId: String, rawShortName: String): String? {
-        val shortName = rawShortName.trim()
-        if (shortName.isEmpty()) return null
-        if (shortName.codePointCount(0, shortName.length) > MAX_SHORT_NAME_CHARS) return null
-        if (shortName.any { it.code < 0x20 || it.code == 0x7f }) return null
+        if (!DealShortNameRules.isValid(rawShortName)) return null
+        val shortName = DealShortNameRules.normalized(rawShortName)
         val draft = currentDraft(draftId) ?: return null
         val brandId = draft.brandId.takeIf { it.isNotBlank() } ?: return null
         val localId = "local_" + UUID.randomUUID().toString().replace("-", "")
@@ -577,6 +575,6 @@ class DealCoordinator(
     private fun snoozeKey(draftId: String) = "deal_snooze:$draftId"
 
     companion object {
-        const val MAX_SHORT_NAME_CHARS = 24
+        const val MAX_SHORT_NAME_CHARS = DealShortNameRules.MAX_CHARS
     }
 }

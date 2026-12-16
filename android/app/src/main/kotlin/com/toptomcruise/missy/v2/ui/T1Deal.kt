@@ -3,6 +3,8 @@ package com.toptomcruise.missy.v2.ui
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -34,10 +36,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import com.toptomcruise.missy.v2.data.deal.DealShortNameRules
 import com.toptomcruise.missy.v2.designsystem.LocalMissyReducedMotion
 import com.toptomcruise.missy.v2.designsystem.MissyBorders
 import com.toptomcruise.missy.v2.designsystem.MissyBottomSheet
@@ -51,6 +55,25 @@ import com.toptomcruise.missy.v2.designsystem.PrimaryPillButton
 import com.toptomcruise.missy.v2.designsystem.SmallPillButton
 import com.toptomcruise.missy.v2.designsystem.missyDashedBorder
 import com.toptomcruise.missy.v2.designsystem.numberWithUnit
+
+/** 可點選列：水平拖曳超過 touch slop 就取消點擊，避免滑動被當成選案／確認。 */
+private fun Modifier.tapWithoutDrag(role: Role, onClick: () -> Unit): Modifier =
+    this
+        .pointerInput(Unit) {
+            awaitEachGesture {
+                val down = awaitFirstDown(requireUnconsumed = false)
+                val slop = viewConfiguration.touchSlop
+                while (true) {
+                    val event = awaitPointerEvent()
+                    val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                    if (!change.pressed) break
+                    val dx = change.position.x - down.position.x
+                    val dy = change.position.y - down.position.y
+                    if (dx * dx + dy * dy > slop * slop) change.consume()
+                }
+            }
+        }
+        .clickable(role = role, onClick = onClick)
 
 /**
  * 會後草稿頂端的歸案卡（S1 系統先猜、S2 已歸到、S3 未歸案）。
@@ -97,6 +120,7 @@ fun DealAssignmentCard(deal: DraftDealView, draftId: String, actions: T1Actions)
                     leftLabel = "稍後",
                     onRight = { actions.confirmDeal(draftId) },
                     onLeft = { actions.snoozeDeal(draftId) },
+                    swipeEnabled = expand == null,
                     corner = MissyRadii.card,
                     modifier = Modifier.padding(bottom = MissySpacing.x16),
                 ) {
@@ -306,7 +330,7 @@ fun DealAssignmentCard(deal: DraftDealView, draftId: String, actions: T1Actions)
                             Modifier
                                 .fillMaxWidth()
                                 .heightIn(min = MissySizes.rowMinHeight)
-                                .clickable(role = Role.Button) {
+                                .tapWithoutDrag(role = Role.Button) {
                                     pickerOpen = false
                                     actions.assignDeal(draftId, choice.dealId)
                                 }
@@ -358,7 +382,7 @@ private fun DealPickPanel(
                     .fillMaxWidth()
                     .heightIn(min = MissySizes.rowMinHeight)
                     .clip(RoundedCornerShape(MissyRadii.row))
-                    .clickable(role = Role.Button) { actions.assignDeal(draftId, choice.dealId) }
+                    .tapWithoutDrag(role = Role.Button) { actions.assignDeal(draftId, choice.dealId) }
                     .testTag("deal-option:${choice.dealId}")
                     .padding(horizontal = MissySpacing.x4, vertical = MissySpacing.x8),
                 verticalAlignment = Alignment.CenterVertically,
@@ -411,7 +435,8 @@ private fun DealNewPanel(
     onCreate: () -> Unit,
     unassigned: Boolean,
 ) {
-    val enabled = newName.trim().isNotEmpty()
+    val enabled = DealShortNameRules.isValid(newName)
+    val showError = newName.isNotBlank() && !enabled
     Column(
         Modifier.fillMaxWidth().testTag("deal-new-panel"),
         verticalArrangement = Arrangement.spacedBy(MissySpacing.x8),
@@ -438,6 +463,7 @@ private fun DealNewPanel(
             value = newName,
             onValueChange = onNameChange,
             singleLine = true,
+            error = showError,
             modifier = Modifier.fillMaxWidth().testTag("deal-new-input"),
             placeholder = "例：門市導入",
         )

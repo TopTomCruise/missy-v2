@@ -59,6 +59,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.error
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
@@ -307,6 +308,7 @@ fun T1Input(
                     if (error) MissyColors.record else MissyColors.textPrimary,
                     RoundedCornerShape(MissyRadii.compactMin),
                 )
+                .semantics { if (error) error("輸入內容不符合規則") }
                 .padding(horizontal = MissySpacing.x12, vertical = MissySpacing.x8)
                 .focusRequester(focusRequester)
                 .onFocusChanged { focused = it.isFocused },

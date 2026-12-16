@@ -65,10 +65,12 @@ fun SwipeCard(
     modifier: Modifier = Modifier,
     corner: androidx.compose.ui.unit.Dp = MissyRadii.row,
     initialHalf: Boolean = false,
+    /** 展開的面板（輸入框、改選清單）等互動區打開時關掉卡片滑動，避免右滑誤確認。 */
+    swipeEnabled: Boolean = true,
     content: @Composable () -> Unit,
 ) {
-    val rightEnabled = rightLabel != null && onRight != null
-    val leftEnabled = leftLabel != null && onLeft != null
+    val rightEnabled = swipeEnabled && rightLabel != null && onRight != null
+    val leftEnabled = swipeEnabled && leftLabel != null && onLeft != null
     val density = LocalDensity.current
     val haptics = LocalHapticFeedback.current
     val scope = rememberCoroutineScope()

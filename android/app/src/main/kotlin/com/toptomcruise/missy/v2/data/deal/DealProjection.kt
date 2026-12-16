@@ -138,20 +138,18 @@ object DealProjection {
             }
         }
         val localTodos = LinkedHashMap<String, DealTodoUi>()
-        val localFacts = LinkedHashSet<String>()
         for ((draftId, draft) in drafts) {
             if (draft.dealId != dealId) continue
             for (todo in vault.todos(draftId)) {
                 if (todo.state == TodoState.TODO_STATE_DONE || todo.state == TodoState.TODO_STATE_DISMISSED) continue
                 localTodos[todo.todoId] = dealTodo(todo)
             }
-            for (fact in draft.brandFactsList) {
-                if (fact.text.isNotBlank()) localFacts += fact.text
-            }
         }
         val facts = LinkedHashSet<String>()
         val todos = LinkedHashMap<String, DealTodoUi>()
         val snapshot = vault.dealSnapshot(dealId)
+        // 快照裡已含這題待查的最新答案時，本機 payload 的舊答案不可再蓋回來或一起顯示。
+        val snapshotPendingIds = HashSet<String>()
         if (snapshot != null) {
             for (fact in snapshot.factsList) {
                 if (fact.text.isBlank()) continue
@@ -160,9 +158,9 @@ object DealProjection {
                     val assigned = localDraftDeals[owner]
                     // 這一場已改到別的案子：原案的快照不能再留下它的事實。
                     if (assigned != null && assigned != dealId) continue
-                    if (assigned == dealId) continue // 本機草稿的事實下面一起補，不重複。
                 }
                 facts += fact.text
+                if (fact.pendingId.isNotBlank()) snapshotPendingIds += fact.pendingId
             }
             for (todo in snapshot.todosList) {
                 if (todo.state == TodoState.TODO_STATE_DONE || todo.state == TodoState.TODO_STATE_DISMISSED) continue
@@ -173,7 +171,14 @@ object DealProjection {
                 todos[todo.todoId] = dealTodo(todo)
             }
         }
-        for (fact in localFacts) facts += fact
+        for ((_, draft) in drafts) {
+            if (draft.dealId != dealId) continue
+            for (fact in draft.brandFactsList) {
+                if (fact.text.isBlank()) continue
+                if (fact.pendingId.isNotBlank() && fact.pendingId in snapshotPendingIds) continue
+                facts += fact.text
+            }
+        }
         for ((id, todo) in localTodos) todos[id] = todo
         // 已歸到這個案子的草稿，若快照尚未回來，仍看得到它的待辦與事實（離線可讀）。
         return DealSummaryUi(

@@ -792,7 +792,6 @@ class T1Presenter(
         dueEdit = null
         dueDoneRevision = null
         dueEditDerived = false
-        dueSawReply = false
         brandId.value = null
         brandPage = null
         _ui.value = _ui.value.copy(
