@@ -53,7 +53,6 @@ class T78ScreenshotTest {
             scale.floatValue = fontScale
 
             // 草稿卡收合（首頁 D1）
-            GestureNudgeMemory.resetForTest()
             current.value = T1StateId.D1
             generation.intValue++
             compose.waitForIdle()

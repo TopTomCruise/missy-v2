@@ -73,6 +73,7 @@ import com.toptomcruise.missy.v2.data.recording.RecorderState
 import com.toptomcruise.missy.v2.data.recording.RecordingRecovery
 import com.toptomcruise.missy.v2.data.recording.RecordingRuntime
 import com.toptomcruise.missy.v2.data.state.MissyRepository
+import com.toptomcruise.missy.v2.data.state.TODO_NUDGE_SETTING_PREFIX
 import com.toptomcruise.missy.v2.data.upload.ProcessingCoordinator
 import com.toptomcruise.missy.v2.data.upload.SegmentUploader
 import com.toptomcruise.missy.v2.designsystem.MissyTheme
@@ -365,6 +366,37 @@ class T1JourneyTest {
             compose.onAllNodes(hasContentDescription("展開明細") and hasClickAction()).fetchSemanticsNodes().isNotEmpty()
         }
         compose.onAllNodes(hasText("已稍後")).assertCountEquals(0)
+    }
+
+    @Test
+    fun todoNudgeIsPersistedInLocalSettingAndNotReplayedAfterRebuildingApp() {
+        journey.seedReadyDraft()
+        val draftId = journey.draft.draftId
+        val todoId = journey.draft.todosList.first().todoId
+        val key = todoNudgeKey(draftId, todoId)
+        showJourney()
+        presenterState.value.openDraftById(draftId, DraftTab.Todo)
+        waitForText(journey.draft.todosList.first().text)
+        compose.waitForIdle()
+
+        // 第一次出現真的播過，並把已播過寫進既有的 local_setting（跨重啟持久）。
+        assertTrue("第一次輕推要記在本機設定", journey.repository.todoNudgeSeen(key))
+        assertEquals("1", journey.vault.setting("$TODO_NUDGE_SETTING_PREFIX$key"))
+
+        // 重建 presenter 與 T1App（key(presenterGeneration) 重新組合），同一個 repository/vault。
+        compose.mainClock.autoAdvance = false
+        val next = journey.newPresenter()
+        next.openDraftById(draftId, DraftTab.Todo)
+        presenterGeneration.intValue++
+        presenterState.value = next
+        compose.waitForIdle()
+        compose.mainClock.advanceTimeByFrame()
+        compose.mainClock.advanceTimeByFrame()
+        val rest = compose.onNodeWithTag("todo-open:$todoId").fetchSemanticsNode().boundsInRoot.left
+        compose.mainClock.advanceTimeBy(600)
+        val mid = compose.onNodeWithTag("todo-open:$todoId").fetchSemanticsNode().boundsInRoot.left
+        assertTrue("重新組合 App 後同一個 key 不該再播：rest=$rest mid=$mid", kotlin.math.abs(mid - rest) < 1f)
+        compose.mainClock.autoAdvance = true
     }
 
     @Test

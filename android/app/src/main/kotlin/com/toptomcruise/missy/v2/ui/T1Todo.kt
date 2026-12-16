@@ -134,7 +134,7 @@ fun TodoTab(ui: T1Ui, draft: DraftView, session: DraftSession, actions: T1Action
                             session = session,
                             actions = actions,
                             initialHalf = session.half && todo.id == visible.firstOrNull()?.id,
-                            nudgeKey = if (todo.id == firstOpen?.id) "todo:${draft.draftId}:${todo.id}" else null,
+                            nudgeKey = if (todo.id == firstOpen?.id) todoNudgeKey(draft.draftId, todo.id) else null,
                         )
                     }
                     Spacer(Modifier.height(MissySpacing.x12))
@@ -265,6 +265,8 @@ private fun TodoCard(
         corner = MissyRadii.row,
         initialHalf = initialHalf,
         nudgeKey = nudgeKey,
+        nudgeSeen = { nudgeKey != null && actions.todoNudgeSeen(nudgeKey) },
+        onNudgePlayed = { if (nudgeKey != null) actions.markTodoNudgeSeen(nudgeKey) },
     ) {
         Box {
             Column(

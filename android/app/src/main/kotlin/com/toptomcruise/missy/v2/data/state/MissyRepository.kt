@@ -82,6 +82,10 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
 
+/** local_setting key 前綴：待辦卡首次輕推已播過。 */
+internal const val TODO_NUDGE_SETTING_PREFIX = "todo_nudge_seen:"
+internal fun todoNudgeSettingKey(key: String): String = "$TODO_NUDGE_SETTING_PREFIX$key"
+
 /**
  * 重試的結果：成功了（新的一筆 [Retried.clientMutationId]，[Retried.baseRevision] 是它的 base）、
  * 那一筆已經不是被拒絕（id 沒有換）、或補拉／重排失敗。
@@ -1088,6 +1092,13 @@ class MissyRepository(
         vault.clearSetting(HomeDraftRules.snoozeKey(draftId))
         snoozeJobs.remove(draftId)?.cancel()
         homeRevision.value += 1
+    }
+
+    /** 待辦卡首次輕推：存在既有的 local_setting（不新增資料表、不進同步）。 */
+    fun todoNudgeSeen(key: String): Boolean = vault.setting(todoNudgeSettingKey(key)) == "1"
+
+    fun markTodoNudgeSeen(key: String) {
+        vault.setSetting(todoNudgeSettingKey(key), "1")
     }
 
     fun refreshHome() {

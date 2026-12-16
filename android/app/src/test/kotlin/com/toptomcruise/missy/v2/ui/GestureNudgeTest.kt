@@ -14,7 +14,6 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.toptomcruise.missy.v2.designsystem.LocalMissyReducedMotion
 import com.toptomcruise.missy.v2.designsystem.MissyTheme
 import org.junit.Assert.assertTrue
-import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -34,9 +33,13 @@ class GestureNudgeTest {
     @get:Rule
     val compose = createAndroidComposeRule<T1TestHostActivity>()
 
-    @Before
-    fun resetNudgeMemory() {
-        GestureNudgeMemory.resetForTest()
+    /** 假的「已播過」本機設定：跨重新組合仍在，對應正式 App 的 local_setting。 */
+    private class NudgeActions : T1Actions {
+        val seen = mutableSetOf<String>()
+        override fun todoNudgeSeen(key: String): Boolean = key in seen
+        override fun markTodoNudgeSeen(key: String) {
+            seen += key
+        }
     }
 
     private fun todoUi(id: String): T1Ui {
@@ -53,9 +56,10 @@ class GestureNudgeTest {
     fun firstAppearanceNudgesRight44dpMidAnimationAndReturnsToRest() {
         val show = mutableStateOf(false)
         val ui = todoUi("nudge_first")
+        val actions = NudgeActions()
         compose.setContent {
             MissyTheme {
-                if (show.value) DraftScreen(ui, NoActions) else Box(Modifier.size(1.dp))
+                if (show.value) DraftScreen(ui, actions) else Box(Modifier.size(1.dp))
             }
         }
         compose.waitForIdle()
@@ -78,6 +82,7 @@ class GestureNudgeTest {
         compose.mainClock.advanceTimeBy(1_300)
         val end = leftOf("nudge_first")
         assertTrue("輕推結束要回原位：rest=$rest end=$end", abs(end - rest) < 1f)
+        assertTrue("播過要記在本機設定：${actions.seen}", "todo:draft_1:nudge_first" in actions.seen)
         compose.mainClock.autoAdvance = true
     }
 
@@ -85,9 +90,10 @@ class GestureNudgeTest {
     fun secondAppearanceDoesNotNudgeAgain() {
         val show = mutableStateOf(false)
         val ui = todoUi("nudge_second")
+        val actions = NudgeActions()
         compose.setContent {
             MissyTheme {
-                if (show.value) DraftScreen(ui, NoActions) else Box(Modifier.size(1.dp))
+                if (show.value) DraftScreen(ui, actions) else Box(Modifier.size(1.dp))
             }
         }
         compose.waitForIdle()
@@ -101,7 +107,8 @@ class GestureNudgeTest {
         val firstMid = leftOf("nudge_second")
         assertTrue("第一次出現應播輕推：rest=$firstRest mid=$firstMid", firstMid - firstRest > 20f)
         compose.mainClock.advanceTimeBy(1_300)
-        // 離開畫面再一次出現：同一個 key 不該再播。
+        assertTrue("第一次播過要記下來：${actions.seen}", "todo:draft_1:nudge_second" in actions.seen)
+        // 離開畫面再一次出現：同一個 key 已在本機設定，不該再播。
         show.value = false
         compose.waitForIdle()
         compose.mainClock.advanceTimeByFrame()
@@ -120,10 +127,11 @@ class GestureNudgeTest {
     fun reducedMotionDoesNotPlayNudge() {
         val show = mutableStateOf(false)
         val ui = todoUi("nudge_reduced")
+        val actions = NudgeActions()
         compose.setContent {
             CompositionLocalProvider(LocalMissyReducedMotion provides true) {
                 MissyTheme {
-                    if (show.value) DraftScreen(ui, NoActions) else Box(Modifier.size(1.dp))
+                    if (show.value) DraftScreen(ui, actions) else Box(Modifier.size(1.dp))
                 }
             }
         }
@@ -139,6 +147,7 @@ class GestureNudgeTest {
         assertTrue("移除動畫時不該輕推：rest=$rest mid=$mid", abs(mid - rest) < 1f)
         compose.mainClock.advanceTimeBy(1_300)
         assertTrue("移除動畫時全程停在原位", abs(leftOf("nudge_reduced") - rest) < 1f)
+        assertTrue("移除動畫時不該記成已播過：${actions.seen}", actions.seen.isEmpty())
         compose.mainClock.autoAdvance = true
     }
 }

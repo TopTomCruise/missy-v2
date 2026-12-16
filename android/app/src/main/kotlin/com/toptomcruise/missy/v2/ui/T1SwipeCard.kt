@@ -50,18 +50,6 @@ import kotlinx.coroutines.launch
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
-/** 記住哪些卡的首次輕推已播過（本次啟動有效；不進本機資料）。 */
-internal object GestureNudgeMemory {
-    private val played = java.util.Collections.synchronizedSet(mutableSetOf<String>())
-
-    /** 第一次看到這個 key 回 true；已播過回 false。 */
-    fun markPlayed(key: String): Boolean = played.add(key)
-
-    fun resetForTest() {
-        played.clear()
-    }
-}
-
 /**
  * DESIGN §5.4：拖過卡寬 40% 或快甩才執行；不到門檻停在 128dp 動作區；手勢都有按鈕入口。
  * 收起的卡片不會被手勢誤觸；所有動作也可以從卡上的按鈕或 TalkBack 自訂動作執行。
@@ -84,6 +72,10 @@ fun SwipeCard(
     swipeEnabled: Boolean = true,
     /** 非 null 時，這張卡第一次出現自動向右輕推 44dp 一次（已播過或移除動畫就不播）。 */
     nudgeKey: String? = null,
+    /** 查本機設定：這個 key 是否已播過（跨重啟記住）。 */
+    nudgeSeen: () -> Boolean = { false },
+    /** 開始播時寫入本機設定（已播過就不再播）。 */
+    onNudgePlayed: () -> Unit = {},
     content: @Composable () -> Unit,
 ) {
     val rightReady = rightLabel != null && onRight != null
@@ -111,9 +103,10 @@ fun SwipeCard(
 
     // 首次輕推：延遲 400ms 後 900ms 內 0→44dp→0（EmphasizedEasing），整段用 frame clock 驅動。
     LaunchedEffect(nudgeKey, reduced, rightEnabled) {
-        val key = nudgeKey ?: return@LaunchedEffect
+        nudgeKey ?: return@LaunchedEffect
         if (reduced || !rightEnabled) return@LaunchedEffect
-        if (!GestureNudgeMemory.markPlayed(key)) return@LaunchedEffect
+        if (nudgeSeen()) return@LaunchedEffect
+        onNudgePlayed()
         nudgeAnimation = launch {
             try {
                 nudge.animateTo(
