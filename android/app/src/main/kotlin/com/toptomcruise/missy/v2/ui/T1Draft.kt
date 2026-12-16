@@ -35,6 +35,7 @@ import kotlin.math.roundToInt
 import kotlin.math.abs
 import com.toptomcruise.missy.v2.designsystem.missyMillis
 import com.toptomcruise.missy.v2.designsystem.MissyMotion
+import com.toptomcruise.missy.v2.designsystem.missySharedElement
 import com.toptomcruise.missy.v2.designsystem.LocalMissyReducedMotion
 import com.toptomcruise.missy.v2.designsystem.LocalMissyImeVisible
 import androidx.compose.ui.unit.Dp
@@ -352,7 +353,12 @@ fun DraftScreen(ui: T1Ui, actions: T1Actions) {
                     .padding(horizontal = MissySpacing.pageGutter)
                     .padding(bottom = 112.dp),
             ) {
-                DraftHeader(draft, onPartial = { session.sheet = SheetKind.Partial })
+                DraftHeader(
+                    draft,
+                    // 回首頁時用不相干的 key，只有去品牌頁才和品牌頁共用同一個品牌字標。
+                    sharedKey = if (ui.screen == T1Screen.Home) "draft-mono:${draft.draftId}" else "brand-monogram",
+                    onPartial = { session.sheet = SheetKind.Partial },
+                )
                 draft.deal?.let { deal ->
                     DealAssignmentCard(deal, draft.draftId, actions, online = ui.sync.online)
                 }
@@ -407,12 +413,17 @@ fun DraftScreen(ui: T1Ui, actions: T1Actions) {
 }
 
 @Composable
-private fun DraftHeader(draft: DraftView, onPartial: () -> Unit) {
+private fun DraftHeader(draft: DraftView, sharedKey: String, onPartial: () -> Unit) {
     Row(
         Modifier.fillMaxWidth().padding(top = MissySpacing.x4, bottom = MissySpacing.x8),
         horizontalArrangement = Arrangement.spacedBy(MissySpacing.x12),
     ) {
-        BrandMonogram(draft.brandMonogram, 40)
+        BrandMonogram(
+            draft.brandMonogram,
+            40,
+            // 只有按「看這兩個案子／看所有案子」進品牌頁時 key 才和品牌頁相同；回首頁不共用。
+            modifier = Modifier.missySharedElement(sharedKey, "shared-brand-monogram"),
+        )
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(MissySpacing.x4)) {
             T1Text(draft.title, MissyType.titleEntity)
             Meta(metaLine(listOf(draft.dateLabel, draft.durationLabel)))

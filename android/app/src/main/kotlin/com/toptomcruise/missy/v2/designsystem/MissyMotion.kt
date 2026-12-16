@@ -3,6 +3,12 @@ package com.toptomcruise.missy.v2.designsystem
 import android.animation.ValueAnimator
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.AnimatedVisibilityScope
+import androidx.compose.animation.BoundsTransform
+import androidx.compose.animation.EnterExitState
+import androidx.compose.animation.ExperimentalSharedTransitionApi
+import androidx.compose.animation.SharedTransitionLayout
+import androidx.compose.animation.SharedTransitionScope
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.AnimationSpec
@@ -34,6 +40,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.compositionLocalOf
@@ -89,6 +96,8 @@ object MissyMotion {
     const val PUSH_MILLIS = 240
     /** 詳情返回。 */
     const val POP_MILLIS = 200
+    /** 共享品牌字標／水平軸。 */
+    const val SHARED_MILLIS = 340
     /** 卡片飛出。 */
     const val CARD_OUT_MILLIS = 260
     /** 下一張升起。 */
@@ -175,7 +184,11 @@ fun MissyFoldContainer(
 /**
  * 頁面推入／返回共用容器：前進推入 240ms、返回 200ms，只動位移與透明度。
  * 呼叫端只決定「這一頁比上一頁深還是淺」，方向與空間連續性都在這裡一致。
+ *
+ * 外層是 Compose 官方的 [SharedTransitionLayout]；[missySharedElement]／[missySharedBounds]
+ * 透過 [LocalMissySharedHost] 接到這頁的 AnimatedVisibilityScope，跨頁共用同一個元素。
  */
+@OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
 fun <T> MissyScreenSwap(
     target: T,
@@ -184,33 +197,112 @@ fun <T> MissyScreenSwap(
     content: @Composable (T) -> Unit,
 ) {
     val reduced = LocalMissyReducedMotion.current
-    AnimatedContent(
-        targetState = target,
-        modifier = modifier,
-        transitionSpec = {
-            val forward = rank(targetState) >= rank(initialState)
-            if (reduced) {
-                fadeIn(tween(MissyMotion.REDUCED_MILLIS)) togetherWith fadeOut(tween(MissyMotion.REDUCED_MILLIS))
-            } else if (forward) {
-                (
-                    slideInHorizontally(tween(MissyMotion.PUSH_MILLIS, easing = MissyMotion.Emphasized)) { width -> width } +
-                        fadeIn(tween(MissyMotion.PUSH_MILLIS, easing = MissyMotion.Emphasized))
-                    ) togetherWith (
-                    slideOutHorizontally(tween(MissyMotion.POP_MILLIS, easing = MissyMotion.Emphasized)) { width -> -width / 6 } +
-                        fadeOut(tween(MissyMotion.POP_MILLIS, easing = MissyMotion.Emphasized))
-                    )
-            } else {
-                (
-                    slideInHorizontally(tween(MissyMotion.POP_MILLIS, easing = MissyMotion.Emphasized)) { width -> -width / 6 } +
-                        fadeIn(tween(MissyMotion.POP_MILLIS, easing = MissyMotion.Emphasized))
-                    ) togetherWith (
-                    slideOutHorizontally(tween(MissyMotion.POP_MILLIS, easing = MissyMotion.Emphasized)) { width -> width } +
-                        fadeOut(tween(MissyMotion.POP_MILLIS, easing = MissyMotion.Emphasized))
-                    )
-            }.using(SizeTransform(clip = false) { _, _ -> tween<IntSize>(MissyMotion.PUSH_MILLIS) })
-        },
-        label = "missyScreen",
-    ) { state -> content(state) }
+    SharedTransitionLayout(modifier = modifier) {
+        val sharedScope = this
+        AnimatedContent(
+            targetState = target,
+            modifier = Modifier.fillMaxSize(),
+            transitionSpec = {
+                val forward = rank(targetState) >= rank(initialState)
+                if (reduced) {
+                    fadeIn(tween(MissyMotion.REDUCED_MILLIS)) togetherWith fadeOut(tween(MissyMotion.REDUCED_MILLIS))
+                } else if (forward) {
+                    (
+                        slideInHorizontally(tween(MissyMotion.PUSH_MILLIS, easing = MissyMotion.Emphasized)) { width -> width } +
+                            fadeIn(tween(MissyMotion.PUSH_MILLIS, easing = MissyMotion.Emphasized))
+                        ) togetherWith (
+                        slideOutHorizontally(tween(MissyMotion.POP_MILLIS, easing = MissyMotion.Emphasized)) { width -> -width / 6 } +
+                            fadeOut(tween(MissyMotion.POP_MILLIS, easing = MissyMotion.Emphasized))
+                        )
+                } else {
+                    (
+                        slideInHorizontally(tween(MissyMotion.POP_MILLIS, easing = MissyMotion.Emphasized)) { width -> -width / 6 } +
+                            fadeIn(tween(MissyMotion.POP_MILLIS, easing = MissyMotion.Emphasized))
+                        ) togetherWith (
+                        slideOutHorizontally(tween(MissyMotion.POP_MILLIS, easing = MissyMotion.Emphasized)) { width -> width } +
+                            fadeOut(tween(MissyMotion.POP_MILLIS, easing = MissyMotion.Emphasized))
+                        )
+                }.using(SizeTransform(clip = false) { _, _ -> tween<IntSize>(MissyMotion.PUSH_MILLIS) })
+            },
+            label = "missyScreen",
+        ) { state ->
+            CompositionLocalProvider(
+                LocalMissySharedHost provides MissySharedHost(sharedScope, this, reduced),
+            ) {
+                content(state)
+            }
+        }
+    }
+}
+
+/** 目前畫面的共享元素接頭：官方 SharedTransitionScope ＋ 這一頁在 AnimatedContent 的進出 scope。 */
+@OptIn(ExperimentalSharedTransitionApi::class)
+@Stable
+internal class MissySharedHost(
+    val shared: SharedTransitionScope,
+    val visibility: AnimatedVisibilityScope,
+    val reduced: Boolean,
+)
+
+@OptIn(ExperimentalSharedTransitionApi::class)
+internal val LocalMissySharedHost = compositionLocalOf<MissySharedHost?> { null }
+
+@OptIn(ExperimentalSharedTransitionApi::class)
+private fun missySharedBoundsTransform(): BoundsTransform = BoundsTransform { _, _ ->
+    tween(MissyMotion.SHARED_MILLIS, easing = MissyMotion.Emphasized)
+}
+
+/**
+ * 共享元素的語意：只有即將出現或目前這一頁留下一個節點（退場中的那一份不再重複報讀／被測試找到）。
+ * 系統「移除動畫」時不套幾何共享，只剩外層 MissyScreenSwap 的 ≤150ms 淡入淡出。
+ */
+@OptIn(ExperimentalSharedTransitionApi::class)
+@Composable
+private fun Modifier.missySharedSemantics(host: MissySharedHost, tag: String): Modifier =
+    if (host.visibility.transition.targetState == EnterExitState.Visible) {
+        testTag(tag)
+    } else {
+        clearAndSetSemantics {}
+    }
+
+/** 官方 `sharedElement`：同一元素（例如品牌字標）從上一頁的 bounds 接到下一頁。 */
+@OptIn(ExperimentalSharedTransitionApi::class)
+@Composable
+fun Modifier.missySharedElement(key: Any, tag: String): Modifier {
+    val host = LocalMissySharedHost.current ?: return this
+    val geometry = if (host.reduced) {
+        this
+    } else {
+        with(host.shared) {
+            this@missySharedElement.sharedElement(
+                sharedContentState = rememberSharedContentState(key),
+                animatedVisibilityScope = host.visibility,
+                boundsTransform = missySharedBoundsTransform(),
+            )
+        }
+    }
+    return geometry.missySharedSemantics(host, tag)
+}
+
+/** 官方 `sharedBounds`：bounds 相接、內容交叉淡換（例如案子短名稱由全名接到短名稱）。 */
+@OptIn(ExperimentalSharedTransitionApi::class)
+@Composable
+fun Modifier.missySharedBounds(key: Any, tag: String): Modifier {
+    val host = LocalMissySharedHost.current ?: return this
+    val geometry = if (host.reduced) {
+        this
+    } else {
+        with(host.shared) {
+            this@missySharedBounds.sharedBounds(
+                sharedContentState = rememberSharedContentState(key),
+                animatedVisibilityScope = host.visibility,
+                enter = fadeIn(tween(MissyMotion.SHARED_MILLIS, easing = MissyMotion.Emphasized)),
+                exit = fadeOut(tween(MissyMotion.SHARED_MILLIS, easing = MissyMotion.Emphasized)),
+                boundsTransform = missySharedBoundsTransform(),
+            )
+        }
+    }
+    return geometry.missySharedSemantics(host, tag)
 }
 
 /** 原地長大／收起（例如「待查」按一下長成輸入框）：200ms、只動透明度與極小的縮放，高度自己補間。 */
