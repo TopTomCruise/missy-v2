@@ -152,8 +152,9 @@ export type AssignDraftBrand = Message<"missy.v2.AssignDraftBrand"> & {
   displayName: string;
 
   /**
-   * 反向動作（4 秒復原）：一併把原本那一案還原，必須是這個帳號、屬於這次選定的品牌；
-   * 空白＝只還原品牌，案子停在未歸。
+   * 這次一併歸到的案子：必須是這個帳號、屬於這次選定的品牌；空白＝案子退回未歸。
+   * 正向的跨品牌選案（品牌與案子同一筆搬過去）與 4 秒復原（帶回原本那一案）共用這個欄位，
+   * 不另做第二套搬品牌交易。
    *
    * @generated from field: string restore_deal_id = 5;
    */
@@ -192,7 +193,7 @@ export const BrandMutationResultSchema: GenMessage<BrandMutationResult> = /*@__P
   messageDesc(file_missy_v2_brand, 4);
 
 /**
- * 改選品牌的回執多帶舊值，手機不必自己記著就能送反向動作。
+ * 改選品牌的回執多帶舊值，手機不必自己記著就能送反向動作（跨品牌選案也一樣）。
  *
  * @generated from message missy.v2.BrandAssignmentResult
  */
@@ -213,6 +214,8 @@ export type BrandAssignmentResult = Message<"missy.v2.BrandAssignmentResult"> & 
   previousBrandId: string;
 
   /**
+   * 這次搬動前那一場所在的案子；空白＝原本就未歸案。
+   *
    * @generated from field: string previous_deal_id = 4;
    */
   previousDealId: string;

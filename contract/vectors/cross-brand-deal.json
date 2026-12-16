@@ -1,0 +1,100 @@
+{
+  "name": "cross-brand-deal-pick",
+  "note": "歸案清單要能挑別的品牌的案子：清單是一次列出這個帳號所有品牌的案子（依品牌建立順序、品牌內案子建立順序），點別的品牌那一案就是一筆改選品牌指令，restore_deal_id 是「這次一併歸到的案子」（正向就是選定的那一案，4 秒後復原就是原本那一案）。不另外做第二套搬品牌的交易；同一個品牌仍照原本的案子歸案走法。",
+  "endpoints": {
+    "list_all": {
+      "auth": "bearer_session",
+      "method": "GET",
+      "path": "/v1/deals",
+      "success_status": 200
+    },
+    "assign": {
+      "auth": "bearer_session",
+      "method": "POST",
+      "path": "/v1/drafts/:draftId/brand-assignments",
+      "success_status": 200
+    }
+  },
+  "undo_window_ms": 4000,
+  "cross_brand_pick": {
+    "mutation": {
+      "workspace_id": "ws_qinghe",
+      "client_mutation_id": "cm_cross_brand_1",
+      "entity_id": "draft_shanwu_20261215",
+      "base_revision": "1"
+    },
+    "target": "BRAND_ASSIGNMENT_TARGET_EXISTING_BRAND",
+    "brand_id": "brand_qinghe",
+    "restore_deal_id": "deal_qinghe_wudian"
+  },
+  "undo_after_sent": {
+    "mutation": {
+      "workspace_id": "ws_qinghe",
+      "client_mutation_id": "cm_cross_brand_1_undo",
+      "entity_id": "draft_shanwu_20261215",
+      "base_revision": "2"
+    },
+    "target": "BRAND_ASSIGNMENT_TARGET_EXISTING_BRAND",
+    "brand_id": "brand_shanwu_20261215",
+    "restore_deal_id": ""
+  },
+  "receipt": {
+    "receipt": {
+      "workspaceId": "ws_qinghe",
+      "mutation": {
+        "workspaceId": "ws_qinghe",
+        "clientMutationId": "cm_cross_brand_1",
+        "entityId": "draft_shanwu_20261215",
+        "baseRevision": "1"
+      },
+      "status": "RECEIPT_STATUS_APPLIED",
+      "revision": "2"
+    },
+    "brand": {
+      "workspaceId": "ws_qinghe",
+      "brandId": "brand_qinghe",
+      "displayName": "晴禾選品",
+      "revision": "1"
+    },
+    "previousBrandId": "brand_shanwu_20261215",
+    "previousDealId": ""
+  },
+  "workspace_deals": {
+    "workspaceId": "ws_qinghe",
+    "deals": [
+      {
+        "workspaceId": "ws_qinghe",
+        "dealId": "deal_qinghe_wudian",
+        "brandId": "brand_qinghe",
+        "brandDisplayName": "晴禾選品",
+        "shortName": "五店擴點",
+        "revision": "2"
+      },
+      {
+        "workspaceId": "ws_qinghe",
+        "dealId": "deal_qinghe_web",
+        "brandId": "brand_qinghe",
+        "brandDisplayName": "晴禾選品",
+        "shortName": "品牌官網改版",
+        "revision": "1"
+      },
+      {
+        "workspaceId": "ws_qinghe",
+        "dealId": "deal_shanwu_coop",
+        "brandId": "brand_shanwu_20261215",
+        "brandDisplayName": "山霧設計",
+        "shortName": "品牌合作",
+        "revision": "1"
+      }
+    ]
+  },
+  "expect": {
+    "guessed_brand_first": true,
+    "items_move_together": true,
+    "undo_sends_reverse_command": true,
+    "undo_inside_window_sends_nothing": true,
+    "stale_base_revision_is_conflict": true,
+    "other_account_deal_not_listed": true,
+    "same_brand_keeps_queue_path": true
+  }
+}

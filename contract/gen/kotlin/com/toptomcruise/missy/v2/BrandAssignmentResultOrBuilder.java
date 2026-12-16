@@ -53,11 +53,19 @@ public interface BrandAssignmentResultOrBuilder extends
       getPreviousBrandIdBytes();
 
   /**
+   * <pre>
+   * 這次搬動前那一場所在的案子；空白＝原本就未歸案。
+   * </pre>
+   *
    * <code>string previous_deal_id = 4 [json_name = "previousDealId"];</code>
    * @return The previousDealId.
    */
   java.lang.String getPreviousDealId();
   /**
+   * <pre>
+   * 這次搬動前那一場所在的案子；空白＝原本就未歸案。
+   * </pre>
+   *
    * <code>string previous_deal_id = 4 [json_name = "previousDealId"];</code>
    * @return The bytes for previousDealId.
    */

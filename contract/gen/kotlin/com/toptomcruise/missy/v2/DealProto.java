@@ -37,6 +37,11 @@ public final class DealProto {
     com.google.protobuf.GeneratedMessage.FieldAccessorTable
       internal_static_missy_v2_DealList_fieldAccessorTable;
   static final com.google.protobuf.Descriptors.Descriptor
+    internal_static_missy_v2_WorkspaceDeals_descriptor;
+  static final 
+    com.google.protobuf.GeneratedMessage.FieldAccessorTable
+      internal_static_missy_v2_WorkspaceDeals_fieldAccessorTable;
+  static final com.google.protobuf.Descriptors.Descriptor
     internal_static_missy_v2_DealSnapshot_descriptor;
   static final 
     com.google.protobuf.GeneratedMessage.FieldAccessorTable
@@ -84,39 +89,42 @@ public final class DealProto {
       "ndDisplayName\"n\n\010DealList\022!\n\014workspace_i" +
       "d\030\001 \001(\tR\013workspaceId\022\031\n\010brand_id\030\002 \001(\tR\007" +
       "brandId\022$\n\005deals\030\003 \003(\0132\016.missy.v2.DealR\005" +
-      "deals\"\307\001\n\014DealSnapshot\022!\n\014workspace_id\030\001" +
-      " \001(\tR\013workspaceId\022\"\n\004deal\030\002 \001(\0132\016.missy." +
-      "v2.DealR\004deal\022)\n\005facts\030\003 \003(\0132\023.missy.v2." +
-      "BrandFactR\005facts\022(\n\005todos\030\004 \003(\0132\022.missy." +
-      "v2.TodoCardR\005todos\022\033\n\tdraft_ids\030\005 \003(\tR\010d" +
-      "raftIds\"y\n\nCreateDeal\0221\n\010mutation\030\001 \001(\0132" +
-      "\025.missy.v2.MutationRefR\010mutation\022\031\n\010bran" +
-      "d_id\030\002 \001(\tR\007brandId\022\035\n\nshort_name\030\003 \001(\tR" +
-      "\tshortName\"^\n\nRenameDeal\0221\n\010mutation\030\001 \001" +
-      "(\0132\025.missy.v2.MutationRefR\010mutation\022\035\n\ns" +
-      "hort_name\030\002 \001(\tR\tshortName\"\314\001\n\013AssignDra" +
-      "ft\0221\n\010mutation\030\001 \001(\0132\025.missy.v2.Mutation" +
-      "RefR\010mutation\0227\n\006target\030\002 \001(\0162\037.missy.v2" +
-      ".DraftAssignmentTargetR\006target\022\027\n\007deal_i" +
-      "d\030\003 \001(\tR\006dealId\022\031\n\010brand_id\030\004 \001(\tR\007brand" +
-      "Id\022\035\n\nshort_name\030\005 \001(\tR\tshortName\"e\n\022Dea" +
-      "lMutationResult\022+\n\007receipt\030\001 \001(\0132\021.missy" +
-      ".v2.ReceiptR\007receipt\022\"\n\004deal\030\002 \001(\0132\016.mis" +
-      "sy.v2.DealR\004deal*\266\001\n\025DraftAssignmentStat" +
-      "us\022\'\n#DRAFT_ASSIGNMENT_STATUS_UNSPECIFIE" +
-      "D\020\000\022%\n!DRAFT_ASSIGNMENT_STATUS_SUGGESTED" +
-      "\020\001\022%\n!DRAFT_ASSIGNMENT_STATUS_CONFIRMED\020" +
-      "\002\022&\n\"DRAFT_ASSIGNMENT_STATUS_UNASSIGNED\020" +
-      "\003*\206\001\n\025DraftAssignmentSource\022\'\n#DRAFT_ASS" +
-      "IGNMENT_SOURCE_UNSPECIFIED\020\000\022!\n\035DRAFT_AS" +
-      "SIGNMENT_SOURCE_MODEL\020\001\022!\n\035DRAFT_ASSIGNM" +
-      "ENT_SOURCE_HUMAN\020\002*\221\001\n\025DraftAssignmentTa" +
-      "rget\022\'\n#DRAFT_ASSIGNMENT_TARGET_UNSPECIF" +
-      "IED\020\000\022)\n%DRAFT_ASSIGNMENT_TARGET_EXISTIN" +
-      "G_DEAL\020\001\022$\n DRAFT_ASSIGNMENT_TARGET_NEW_" +
-      "DEAL\020\002Bg\n\031com.toptomcruise.missy.v2B\tDea" +
-      "lProtoP\001\242\002\003MXX\252\002\010Missy.V2\312\002\010Missy\\V2\342\002\024M" +
-      "issy\\V2\\GPBMetadata\352\002\tMissy::V2b\006proto3"
+      "deals\"Y\n\016WorkspaceDeals\022!\n\014workspace_id\030" +
+      "\001 \001(\tR\013workspaceId\022$\n\005deals\030\002 \003(\0132\016.miss" +
+      "y.v2.DealR\005deals\"\307\001\n\014DealSnapshot\022!\n\014wor" +
+      "kspace_id\030\001 \001(\tR\013workspaceId\022\"\n\004deal\030\002 \001" +
+      "(\0132\016.missy.v2.DealR\004deal\022)\n\005facts\030\003 \003(\0132" +
+      "\023.missy.v2.BrandFactR\005facts\022(\n\005todos\030\004 \003" +
+      "(\0132\022.missy.v2.TodoCardR\005todos\022\033\n\tdraft_i" +
+      "ds\030\005 \003(\tR\010draftIds\"y\n\nCreateDeal\0221\n\010muta" +
+      "tion\030\001 \001(\0132\025.missy.v2.MutationRefR\010mutat" +
+      "ion\022\031\n\010brand_id\030\002 \001(\tR\007brandId\022\035\n\nshort_" +
+      "name\030\003 \001(\tR\tshortName\"^\n\nRenameDeal\0221\n\010m" +
+      "utation\030\001 \001(\0132\025.missy.v2.MutationRefR\010mu" +
+      "tation\022\035\n\nshort_name\030\002 \001(\tR\tshortName\"\314\001" +
+      "\n\013AssignDraft\0221\n\010mutation\030\001 \001(\0132\025.missy." +
+      "v2.MutationRefR\010mutation\0227\n\006target\030\002 \001(\016" +
+      "2\037.missy.v2.DraftAssignmentTargetR\006targe" +
+      "t\022\027\n\007deal_id\030\003 \001(\tR\006dealId\022\031\n\010brand_id\030\004" +
+      " \001(\tR\007brandId\022\035\n\nshort_name\030\005 \001(\tR\tshort" +
+      "Name\"e\n\022DealMutationResult\022+\n\007receipt\030\001 " +
+      "\001(\0132\021.missy.v2.ReceiptR\007receipt\022\"\n\004deal\030" +
+      "\002 \001(\0132\016.missy.v2.DealR\004deal*\266\001\n\025DraftAss" +
+      "ignmentStatus\022\'\n#DRAFT_ASSIGNMENT_STATUS" +
+      "_UNSPECIFIED\020\000\022%\n!DRAFT_ASSIGNMENT_STATU" +
+      "S_SUGGESTED\020\001\022%\n!DRAFT_ASSIGNMENT_STATUS" +
+      "_CONFIRMED\020\002\022&\n\"DRAFT_ASSIGNMENT_STATUS_" +
+      "UNASSIGNED\020\003*\206\001\n\025DraftAssignmentSource\022\'" +
+      "\n#DRAFT_ASSIGNMENT_SOURCE_UNSPECIFIED\020\000\022" +
+      "!\n\035DRAFT_ASSIGNMENT_SOURCE_MODEL\020\001\022!\n\035DR" +
+      "AFT_ASSIGNMENT_SOURCE_HUMAN\020\002*\221\001\n\025DraftA" +
+      "ssignmentTarget\022\'\n#DRAFT_ASSIGNMENT_TARG" +
+      "ET_UNSPECIFIED\020\000\022)\n%DRAFT_ASSIGNMENT_TAR" +
+      "GET_EXISTING_DEAL\020\001\022$\n DRAFT_ASSIGNMENT_" +
+      "TARGET_NEW_DEAL\020\002Bg\n\031com.toptomcruise.mi" +
+      "ssy.v2B\tDealProtoP\001\242\002\003MXX\252\002\010Missy.V2\312\002\010M" +
+      "issy\\V2\342\002\024Missy\\V2\\GPBMetadata\352\002\tMissy::" +
+      "V2b\006proto3"
     };
     descriptor = com.google.protobuf.Descriptors.FileDescriptor
       .internalBuildGeneratedFileFrom(descriptorData,
@@ -138,32 +146,38 @@ public final class DealProto {
       com.google.protobuf.GeneratedMessage.FieldAccessorTable(
         internal_static_missy_v2_DealList_descriptor,
         new java.lang.String[] { "WorkspaceId", "BrandId", "Deals", });
-    internal_static_missy_v2_DealSnapshot_descriptor =
+    internal_static_missy_v2_WorkspaceDeals_descriptor =
       getDescriptor().getMessageTypes().get(2);
+    internal_static_missy_v2_WorkspaceDeals_fieldAccessorTable = new
+      com.google.protobuf.GeneratedMessage.FieldAccessorTable(
+        internal_static_missy_v2_WorkspaceDeals_descriptor,
+        new java.lang.String[] { "WorkspaceId", "Deals", });
+    internal_static_missy_v2_DealSnapshot_descriptor =
+      getDescriptor().getMessageTypes().get(3);
     internal_static_missy_v2_DealSnapshot_fieldAccessorTable = new
       com.google.protobuf.GeneratedMessage.FieldAccessorTable(
         internal_static_missy_v2_DealSnapshot_descriptor,
         new java.lang.String[] { "WorkspaceId", "Deal", "Facts", "Todos", "DraftIds", });
     internal_static_missy_v2_CreateDeal_descriptor =
-      getDescriptor().getMessageTypes().get(3);
+      getDescriptor().getMessageTypes().get(4);
     internal_static_missy_v2_CreateDeal_fieldAccessorTable = new
       com.google.protobuf.GeneratedMessage.FieldAccessorTable(
         internal_static_missy_v2_CreateDeal_descriptor,
         new java.lang.String[] { "Mutation", "BrandId", "ShortName", });
     internal_static_missy_v2_RenameDeal_descriptor =
-      getDescriptor().getMessageTypes().get(4);
+      getDescriptor().getMessageTypes().get(5);
     internal_static_missy_v2_RenameDeal_fieldAccessorTable = new
       com.google.protobuf.GeneratedMessage.FieldAccessorTable(
         internal_static_missy_v2_RenameDeal_descriptor,
         new java.lang.String[] { "Mutation", "ShortName", });
     internal_static_missy_v2_AssignDraft_descriptor =
-      getDescriptor().getMessageTypes().get(5);
+      getDescriptor().getMessageTypes().get(6);
     internal_static_missy_v2_AssignDraft_fieldAccessorTable = new
       com.google.protobuf.GeneratedMessage.FieldAccessorTable(
         internal_static_missy_v2_AssignDraft_descriptor,
         new java.lang.String[] { "Mutation", "Target", "DealId", "BrandId", "ShortName", });
     internal_static_missy_v2_DealMutationResult_descriptor =
-      getDescriptor().getMessageTypes().get(6);
+      getDescriptor().getMessageTypes().get(7);
     internal_static_missy_v2_DealMutationResult_fieldAccessorTable = new
       com.google.protobuf.GeneratedMessage.FieldAccessorTable(
         internal_static_missy_v2_DealMutationResult_descriptor,

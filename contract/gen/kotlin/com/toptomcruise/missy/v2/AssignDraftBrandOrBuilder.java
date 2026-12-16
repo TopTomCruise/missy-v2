@@ -78,8 +78,9 @@ public interface AssignDraftBrandOrBuilder extends
 
   /**
    * <pre>
-   * 反向動作（4 秒復原）：一併把原本那一案還原，必須是這個帳號、屬於這次選定的品牌；
-   * 空白＝只還原品牌，案子停在未歸。
+   * 這次一併歸到的案子：必須是這個帳號、屬於這次選定的品牌；空白＝案子退回未歸。
+   * 正向的跨品牌選案（品牌與案子同一筆搬過去）與 4 秒復原（帶回原本那一案）共用這個欄位，
+   * 不另做第二套搬品牌交易。
    * </pre>
    *
    * <code>string restore_deal_id = 5 [json_name = "restoreDealId"];</code>
@@ -88,8 +89,9 @@ public interface AssignDraftBrandOrBuilder extends
   java.lang.String getRestoreDealId();
   /**
    * <pre>
-   * 反向動作（4 秒復原）：一併把原本那一案還原，必須是這個帳號、屬於這次選定的品牌；
-   * 空白＝只還原品牌，案子停在未歸。
+   * 這次一併歸到的案子：必須是這個帳號、屬於這次選定的品牌；空白＝案子退回未歸。
+   * 正向的跨品牌選案（品牌與案子同一筆搬過去）與 4 秒復原（帶回原本那一案）共用這個欄位，
+   * 不另做第二套搬品牌交易。
    * </pre>
    *
    * <code>string restore_deal_id = 5 [json_name = "restoreDealId"];</code>
