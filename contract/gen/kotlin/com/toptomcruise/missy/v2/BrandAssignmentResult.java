@@ -7,7 +7,7 @@ package com.toptomcruise.missy.v2;
 
 /**
  * <pre>
- * 改選品牌的回執多帶舊值，手機不必自己記著就能送反向動作。
+ * 改選品牌的回執多帶舊值，手機不必自己記著就能送反向動作（跨品牌選案也一樣）。
  * </pre>
  *
  * Protobuf type {@code missy.v2.BrandAssignmentResult}
@@ -145,6 +145,10 @@ private static final long serialVersionUID = 0L;
   @SuppressWarnings("serial")
   private volatile java.lang.Object previousDealId_ = "";
   /**
+   * <pre>
+   * 這次搬動前那一場所在的案子；空白＝原本就未歸案。
+   * </pre>
+   *
    * <code>string previous_deal_id = 4 [json_name = "previousDealId"];</code>
    * @return The previousDealId.
    */
@@ -162,6 +166,10 @@ private static final long serialVersionUID = 0L;
     }
   }
   /**
+   * <pre>
+   * 這次搬動前那一場所在的案子；空白＝原本就未歸案。
+   * </pre>
+   *
    * <code>string previous_deal_id = 4 [json_name = "previousDealId"];</code>
    * @return The bytes for previousDealId.
    */
@@ -380,7 +388,7 @@ private static final long serialVersionUID = 0L;
   }
   /**
    * <pre>
-   * 改選品牌的回執多帶舊值，手機不必自己記著就能送反向動作。
+   * 改選品牌的回執多帶舊值，手機不必自己記著就能送反向動作（跨品牌選案也一樣）。
    * </pre>
    *
    * Protobuf type {@code missy.v2.BrandAssignmentResult}
@@ -901,6 +909,10 @@ private static final long serialVersionUID = 0L;
 
     private java.lang.Object previousDealId_ = "";
     /**
+     * <pre>
+     * 這次搬動前那一場所在的案子；空白＝原本就未歸案。
+     * </pre>
+     *
      * <code>string previous_deal_id = 4 [json_name = "previousDealId"];</code>
      * @return The previousDealId.
      */
@@ -917,6 +929,10 @@ private static final long serialVersionUID = 0L;
       }
     }
     /**
+     * <pre>
+     * 這次搬動前那一場所在的案子；空白＝原本就未歸案。
+     * </pre>
+     *
      * <code>string previous_deal_id = 4 [json_name = "previousDealId"];</code>
      * @return The bytes for previousDealId.
      */
@@ -934,6 +950,10 @@ private static final long serialVersionUID = 0L;
       }
     }
     /**
+     * <pre>
+     * 這次搬動前那一場所在的案子；空白＝原本就未歸案。
+     * </pre>
+     *
      * <code>string previous_deal_id = 4 [json_name = "previousDealId"];</code>
      * @param value The previousDealId to set.
      * @return This builder for chaining.
@@ -947,6 +967,10 @@ private static final long serialVersionUID = 0L;
       return this;
     }
     /**
+     * <pre>
+     * 這次搬動前那一場所在的案子；空白＝原本就未歸案。
+     * </pre>
+     *
      * <code>string previous_deal_id = 4 [json_name = "previousDealId"];</code>
      * @return This builder for chaining.
      */
@@ -957,6 +981,10 @@ private static final long serialVersionUID = 0L;
       return this;
     }
     /**
+     * <pre>
+     * 這次搬動前那一場所在的案子；空白＝原本就未歸案。
+     * </pre>
+     *
      * <code>string previous_deal_id = 4 [json_name = "previousDealId"];</code>
      * @param value The bytes for previousDealId to set.
      * @return This builder for chaining.

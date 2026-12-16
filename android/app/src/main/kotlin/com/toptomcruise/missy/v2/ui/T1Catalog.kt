@@ -491,6 +491,28 @@ private fun dealFixture(id: T1StateId): DraftDealView? {
             suggestedShortName = "品牌合作",
             choices = emptyList(),
             allChoices = all,
+            // 選品牌或案子：依品牌分組列出所有品牌的案子（S3）；猜不到的品牌沒有自己的案子，
+            // 所以第一組就是清單上的第一個品牌。
+            brandGroups = listOf(
+                BrandDealGroupView(
+                    brandId = "brand_qinghe",
+                    brandDisplayName = "晴禾選品",
+                    deals = listOf(
+                        DealOptionView("deal_wudian", "五店擴點"),
+                        DealOptionView("deal_web", "品牌官網改版"),
+                    ),
+                ),
+                BrandDealGroupView(
+                    brandId = "brand_qinghe_life",
+                    brandDisplayName = "晴禾生活",
+                    deals = listOf(DealOptionView("deal_anniv", "週年活動")),
+                ),
+                BrandDealGroupView(
+                    brandId = "brand_hongyu",
+                    brandDisplayName = "泓宇科技",
+                    deals = listOf(DealOptionView("deal_review", "第四季回顧")),
+                ),
+            ),
         )
         else -> null
     }

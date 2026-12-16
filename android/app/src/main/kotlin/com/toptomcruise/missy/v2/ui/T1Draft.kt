@@ -354,7 +354,7 @@ fun DraftScreen(ui: T1Ui, actions: T1Actions) {
             ) {
                 DraftHeader(draft, onPartial = { session.sheet = SheetKind.Partial })
                 draft.deal?.let { deal ->
-                    DealAssignmentCard(deal, draft.draftId, actions)
+                    DealAssignmentCard(deal, draft.draftId, actions, online = ui.sync.online)
                 }
                 if (draft.pending.isNotEmpty()) {
                     PendingStrip(draft) { actions.openPagerById(draft.draftId) }

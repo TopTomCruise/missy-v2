@@ -11,7 +11,7 @@ public inline fun brandAssignmentResult(block: com.toptomcruise.missy.v2.BrandAs
   com.toptomcruise.missy.v2.BrandAssignmentResultKt.Dsl._create(com.toptomcruise.missy.v2.BrandAssignmentResult.newBuilder()).apply { block() }._build()
 /**
  * ```
- * 改選品牌的回執多帶舊值，手機不必自己記著就能送反向動作。
+ * 改選品牌的回執多帶舊值，手機不必自己記著就能送反向動作（跨品牌選案也一樣）。
  * ```
  *
  * Protobuf type `missy.v2.BrandAssignmentResult`
@@ -104,6 +104,10 @@ public object BrandAssignmentResultKt {
     }
 
     /**
+     * ```
+     * 這次搬動前那一場所在的案子；空白＝原本就未歸案。
+     * ```
+     *
      * `string previous_deal_id = 4 [json_name = "previousDealId"];`
      */
     public var previousDealId: kotlin.String
@@ -114,6 +118,10 @@ public object BrandAssignmentResultKt {
         _builder.previousDealId = value
       }
     /**
+     * ```
+     * 這次搬動前那一場所在的案子；空白＝原本就未歸案。
+     * ```
+     *
      * `string previous_deal_id = 4 [json_name = "previousDealId"];`
      */
     public fun clearPreviousDealId() {

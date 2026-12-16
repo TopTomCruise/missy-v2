@@ -35,9 +35,16 @@ import {
   SourceAvailabilitySchema,
 } from "../gen/ts/missy/v2/local_source_pb.js";
 import { DraftSchema } from "../gen/ts/missy/v2/draft_pb.js";
-import { DraftAssignmentSource, DraftAssignmentStatus, DraftAssignmentTarget, DealSchema } from "../gen/ts/missy/v2/deal_pb.js";
+import {
+  DealSchema,
+  DraftAssignmentSource,
+  DraftAssignmentStatus,
+  DraftAssignmentTarget,
+  WorkspaceDealsSchema,
+} from "../gen/ts/missy/v2/deal_pb.js";
 import {
   AssignDraftBrandSchema,
+  BrandAssignmentResultSchema,
   BrandAssignmentTarget,
   BrandListSchema,
   BrandSchema,
@@ -537,6 +544,60 @@ test("品牌身分：端點、列舉與可選欄位固定，舊版 App 忽略不
   const undoRequest = fromJson(AssignDraftBrandSchema, vector.undo as unknown as JsonValue);
   assert.equal(undoRequest.brandId, "brand_from");
   assert.equal(undoRequest.restoreDealId, "deal_from", "反向動作要帶回原本的案子");
+});
+
+test("歸案清單可選別的品牌的案子：一次列出所有品牌的案子，一筆改選品牌指令搬整場", () => {
+  const vector = read("cross-brand-deal.json");
+
+  // 手機直接打這兩條；改路徑或方法就是跨端破壞，必須先動這份向量。
+  const endpoints = vector.endpoints as Record<string, Record<string, unknown>>;
+  const expected: Record<string, { method: string; path: string; status: number }> = {
+    list_all: { method: "GET", path: "/v1/deals", status: 200 },
+    assign: { method: "POST", path: "/v1/drafts/:draftId/brand-assignments", status: 200 },
+  };
+  for (const [name, want] of Object.entries(expected)) {
+    const endpoint = endpoints[name];
+    assert.ok(endpoint, `缺少 ${name} 端點`);
+    assert.equal(endpoint.method, want.method);
+    assert.equal(endpoint.path, want.path);
+    assert.equal(endpoint.success_status, want.status);
+    assert.equal(endpoint.auth, "bearer_session", "案子清單與跨品牌搬移都要帶自己的登入");
+  }
+
+  // 跨品牌選案就是一筆改選品牌指令：選定的案子帶在 restore_deal_id（這次一併歸到的案子）。
+  const pick = fromJson(AssignDraftBrandSchema, vector.cross_brand_pick as JsonValue);
+  assert.equal(pick.target, BrandAssignmentTarget.EXISTING_BRAND);
+  assert.equal(pick.brandId, "brand_qinghe");
+  assert.equal(pick.restoreDealId, "deal_qinghe_wudian");
+  assert.equal(pick.displayName, "", "選既有品牌不必再給名字");
+  assert.equal(pick.mutation?.baseRevision, 1n);
+
+  // 4 秒後才按復原：拿回執的舊品牌、舊案子再送一筆同樣的指令，不另外做第二套交易。
+  const receipt = fromJson(BrandAssignmentResultSchema, vector.receipt as JsonValue);
+  assert.equal(receipt.receipt?.status, ReceiptStatus.APPLIED);
+  assert.equal(receipt.receipt?.revision, 2n);
+  assert.equal(receipt.previousBrandId, "brand_shanwu_20261215");
+  assert.equal(receipt.previousDealId, "", "原本未歸案就復原成未歸");
+  const undo = fromJson(AssignDraftBrandSchema, vector.undo_after_sent as JsonValue);
+  assert.equal(undo.target, BrandAssignmentTarget.EXISTING_BRAND);
+  assert.equal(undo.brandId, receipt.previousBrandId);
+  assert.equal(undo.restoreDealId, receipt.previousDealId);
+  assert.equal(undo.mutation?.baseRevision, receipt.receipt?.revision);
+  assert.equal(vector.undo_window_ms, 4000, "4 秒內按復原雲端完全沒收到");
+
+  // 清單：這個帳號所有品牌的案子，依品牌建立序、品牌內案子建立序；案子自己帶品牌顯示名稱。
+  const list = fromJson(WorkspaceDealsSchema, vector.workspace_deals as JsonValue);
+  assert.deepEqual(
+    list.deals.map((deal) => deal.dealId),
+    ["deal_qinghe_wudian", "deal_qinghe_web", "deal_shanwu_coop"],
+  );
+  assert.equal(list.deals[2].brandDisplayName, "山霧設計", "清單分組用品牌顯示名稱，不必再問品牌端點");
+  assert.equal(list.deals[0].brandId, "brand_qinghe");
+
+  const expectation = vector.expect as Record<string, unknown>;
+  assert.equal(expectation.same_brand_keeps_queue_path, true, "同一個品牌照原本的歸案走法，不進這條");
+  assert.equal(expectation.other_account_deal_not_listed, true);
+  assert.equal(expectation.undo_inside_window_sends_nothing, true);
 });
 
 test("品牌的品牌名與案子：草稿帶品牌狀態（系統猜的／已確認）與名稱建議，案子帶品牌顯示名稱", () => {

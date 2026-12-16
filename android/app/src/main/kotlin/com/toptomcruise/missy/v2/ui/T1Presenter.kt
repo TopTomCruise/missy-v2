@@ -16,6 +16,7 @@ import com.toptomcruise.missy.v2.TodoDueState
 import com.toptomcruise.missy.v2.TodoState
 import com.toptomcruise.missy.v2.TranscriptCoverage
 import com.toptomcruise.missy.v2.DraftAssignmentStatus
+import com.toptomcruise.missy.v2.data.deal.CrossBrandRetry
 import com.toptomcruise.missy.v2.data.state.BrandPageUi
 import com.toptomcruise.missy.v2.data.state.ConsentUi
 import com.toptomcruise.missy.v2.data.state.DealChoiceUi
@@ -275,6 +276,9 @@ class T1Presenter(
                 rebuild()
             }.launchIn(jobs)
     }
+
+    /** 補拉所有品牌的案子時不重複開一次（面板連點不會打兩次雲端）。 */
+    private var loadingAllDeals = false
 
     private fun rebuild() {
         syncDueEdit()
@@ -831,6 +835,86 @@ class T1Presenter(
             return
         }
         noticeWithUndo("已移到〈$label〉", id)
+    }
+
+    /** 開「選品牌或案子」：補拉這個帳號所有品牌的案子（沒網路就用本機快取，別的品牌組會變灰）。 */
+    override fun loadAllDeals() {
+        val data = repository ?: return
+        if (!_ui.value.sync.online || loadingAllDeals) return
+        loadingAllDeals = true
+        boundScope.launch {
+            try {
+                data.refreshAllDeals()
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                // 補拉失敗不擋人：本機快取有什麼就列什麼。
+            } finally {
+                loadingAllDeals = false
+                rebuild()
+            }
+        }
+    }
+
+    /**
+     * 選了別的品牌的案子：品牌、案子、這一場的待辦與事實一起搬過去（一筆改選品牌的指令）。
+     * 新動作要連網：沒網路或雲端還沒回就不能開始；沒網路時畫面本來就把那幾組畫成灰的。
+     */
+    override fun assignDealToBrand(draftId: String, brandId: String, dealId: String) {
+        val data = repository ?: return
+        val deal = _ui.value.draft?.deal
+        val group = deal?.brandGroups.orEmpty().firstOrNull { it.brandId == brandId }
+        val short = group?.deals?.firstOrNull { it.dealId == dealId }?.shortName ?: dealId
+        val brand = group?.brandDisplayName.orEmpty()
+        val label = if (brand.isBlank()) short else "$brand・$short"
+        val id = data.assignDraftToDealAcrossBrands(draftId, brandId, dealId)
+        if (id == null) {
+            notice(if (_ui.value.sync.online) "這個案子現在不能歸入" else "現在連不上，等一下再選")
+            return
+        }
+        noticeWithUndo("已歸到〈$label〉", id)
+    }
+
+    /**
+     * 跨品牌選案被拒或斷線：同一個 client_mutation_id、同一個 base 再送一次（雲端有冪等）。
+     * 資料層回什麼就說什麼：一定看得到結果，不會按了沒反應。
+     */
+    override fun retryCrossBrand(clientMutationId: String): Boolean {
+        if (clientMutationId in retries) return false
+        val data = repository ?: return false
+        val deal = _ui.value.draft?.deal
+        val label = deal?.fullLabel.orEmpty()
+        retries += clientMutationId
+        boundScope.launch {
+            val result = try {
+                data.retryCrossBrandNow(clientMutationId)
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                CrossBrandRetry.STILL_FAILED
+            } finally {
+                retries.remove(clientMutationId)
+            }
+            when (result) {
+                CrossBrandRetry.APPLIED ->
+                    if (label.isBlank()) notice("已歸到") else noticeWithUndo("已歸到〈$label〉", clientMutationId)
+                CrossBrandRetry.STILL_FAILED -> notice("還沒送出：現在連不上，等一下再按重試")
+                CrossBrandRetry.REJECTED -> notice("雲端不收這個歸案，這一筆已經收掉；草稿回到原本的案子")
+                CrossBrandRetry.STALE -> notice("這筆跨品牌歸案已被較新的改動取代，草稿維持現在的歸案")
+                CrossBrandRetry.GONE -> Unit
+            }
+            rebuild()
+        }
+        return true
+    }
+
+    /** 放棄這一筆跨品牌歸案：不再送，畫面回到原本的案子。 */
+    override fun discardCrossBrand(clientMutationId: String): Boolean {
+        val data = repository ?: return false
+        if (!data.dismissCrossBrand(clientMutationId)) return false
+        notice("已經放棄這次歸案，草稿回到原本的案子")
+        rebuild()
+        return true
     }
 
     override fun createDealForDraft(draftId: String, shortName: String) {
@@ -1623,6 +1707,25 @@ class T1Presenter(
         allChoices = deal.allChoices.map(::toDealChoice),
         snoozedLabel = deal.snoozedLabel,
         previousDeal = deal.previousDeal?.let(::toDealSummary),
+        brandGroups = deal.brandGroups.map { group ->
+            BrandDealGroupView(
+                brandId = group.brandId,
+                brandDisplayName = group.brandDisplayName,
+                deals = group.deals.map { option -> DealOptionView(option.dealId, option.shortName) },
+            )
+        },
+        // 送出中一行字、被拒一顆重試（跟待辦的連網送出同一個三態）；放棄只有跨品牌這一條有。
+        crossBrand = when {
+            deal.crossBrandSending -> MutationSyncView(MutationSyncStateUi.WAITING, onlineAction = true)
+            deal.crossBrandRetryId != null -> MutationSyncView(
+                state = MutationSyncStateUi.REJECTED,
+                clientMutationId = deal.crossBrandRetryId,
+                rejection = deal.crossBrandRejection?.let(::toRejection),
+                retrying = deal.crossBrandRetryId in retries,
+                onlineAction = true,
+            )
+            else -> null
+        },
     )
 
     private fun toBrandPage(page: BrandPageUi): BrandPageView = BrandPageView(

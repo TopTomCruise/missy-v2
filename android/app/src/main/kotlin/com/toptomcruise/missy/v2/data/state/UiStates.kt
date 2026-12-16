@@ -207,6 +207,16 @@ data class DealChoiceUi(
     val todoCount: Int,
 )
 
+/** 選案清單上的一案：分組靠品牌，不需要事實與待辦的張數。 */
+data class DealOptionUi(val dealId: String, val shortName: String)
+
+/** 選案清單的一組：同一個品牌底下的案子；猜到的品牌排第一組。 */
+data class BrandDealGroupUi(
+    val brandId: String,
+    val brandDisplayName: String,
+    val deals: List<DealOptionUi>,
+)
+
 data class DraftDealUi(
     val brandId: String,
     val brandDisplayName: String = "",
@@ -220,6 +230,14 @@ data class DraftDealUi(
     val snoozedLabel: String? = null,
     /** 最近一次移案前原本猜的案子；改選後顯示「原本猜的案子」且看不到這場的草稿或待辦。 */
     val previousDeal: DealSummaryUi? = null,
+    /** 選案清單依品牌分組：所有品牌的案子都列出來，猜到的品牌排第一組。 */
+    val brandGroups: List<BrandDealGroupUi> = emptyList(),
+    /** 跨品牌選案正在送出（4 秒窗過了、雲端還沒回覆）。 */
+    val crossBrandSending: Boolean = false,
+    /** 跨品牌選案失敗（斷線或被拒）：留重試的 client_mutation_id。 */
+    val crossBrandRetryId: String? = null,
+    /** 失敗的原因（斷線＝OTHER）；畫面照實說，也決定要不要留重試。 */
+    val crossBrandRejection: MutationRejection? = null,
 )
 
 data class BrandPageUi(

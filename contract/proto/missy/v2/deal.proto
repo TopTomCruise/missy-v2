@@ -30,6 +30,13 @@ message DealList {
   repeated Deal deals = 3; // 依建立順序，第一個是升級或最早建立的那一案
 }
 
+// 這個帳號所有品牌的案子：歸案清單要能挑別的品牌的案子，手機才會知道除了這場的品牌以外還有什麼。
+// 依品牌建立順序、同一品牌內依案子建立順序；只含這個帳號的案子（別人的不會出現）。
+message WorkspaceDeals {
+  string workspace_id = 1;
+  repeated Deal deals = 2;
+}
+
 // 查一個案子時只回自己的事實與待辦；同品牌另一個案子的內容不會混進來。
 message DealSnapshot {
   string workspace_id = 1;

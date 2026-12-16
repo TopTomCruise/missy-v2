@@ -1,5 +1,6 @@
 package com.toptomcruise.missy.v2.ui
 
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -26,6 +27,7 @@ import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -36,10 +38,16 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.toptomcruise.missy.v2.data.deal.DealShortNameRules
 import com.toptomcruise.missy.v2.designsystem.LocalMissyReducedMotion
@@ -56,6 +64,7 @@ import com.toptomcruise.missy.v2.designsystem.SmallPillButton
 import com.toptomcruise.missy.v2.designsystem.concentricRadius
 import com.toptomcruise.missy.v2.designsystem.missyDashedBorder
 import com.toptomcruise.missy.v2.designsystem.numberWithUnit
+import kotlinx.coroutines.delay
 
 /** 可點選列：水平拖曳超過 touch slop 就取消點擊，避免滑動被當成選案／確認。 */
 private fun Modifier.tapWithoutDrag(role: Role, onClick: () -> Unit): Modifier =
@@ -82,7 +91,13 @@ private fun Modifier.tapWithoutDrag(role: Role, onClick: () -> Unit): Modifier =
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun DealAssignmentCard(deal: DraftDealView, draftId: String, actions: T1Actions) {
+fun DealAssignmentCard(
+    deal: DraftDealView,
+    draftId: String,
+    actions: T1Actions,
+    /** 沒網路時別的品牌組變灰：跨品牌選案要連網，同品牌照原路排隊。 */
+    online: Boolean = true,
+) {
     var expand by remember(draftId) { mutableStateOf<String?>(null) }
     var newName by remember(draftId) { mutableStateOf("") }
     var pickerOpen by remember(draftId) { mutableStateOf(false) }
@@ -114,6 +129,7 @@ fun DealAssignmentCard(deal: DraftDealView, draftId: String, actions: T1Actions)
                         T1Text("${deal.snoozedLabel} 再問你一次", MissyType.titleRow, modifier = Modifier.weight(1f))
                     }
                     SmallPillButton("復原", onClick = { actions.restoreDeal(draftId) }, modifier = Modifier.testTag("deal-restore-later"))
+                    DealCrossBrandSync(deal, actions)
                 }
             } else {
                 SwipeCard(
@@ -185,6 +201,7 @@ fun DealAssignmentCard(deal: DraftDealView, draftId: String, actions: T1Actions)
                                 unassigned = false,
                             )
                         }
+                        DealCrossBrandSync(deal, actions)
                     }
                 }
             }
@@ -254,6 +271,7 @@ fun DealAssignmentCard(deal: DraftDealView, draftId: String, actions: T1Actions)
                         }
                     }
                 }
+                DealCrossBrandSync(deal, actions)
             }
         }
 
@@ -293,7 +311,10 @@ fun DealAssignmentCard(deal: DraftDealView, draftId: String, actions: T1Actions)
                 ) {
                     SmallPillButton(
                         "選品牌或案子",
-                        onClick = { pickerOpen = true },
+                        onClick = {
+                            pickerOpen = true
+                            actions.loadAllDeals()
+                        },
                         modifier = Modifier.testTag("deal-pick"),
                     )
                     SmallPillButton(
@@ -320,49 +341,154 @@ fun DealAssignmentCard(deal: DraftDealView, draftId: String, actions: T1Actions)
                         unassigned = true,
                     )
                 }
+                DealCrossBrandSync(deal, actions)
             }
             if (pickerOpen) {
-                MissyBottomSheet(
-                    title = "選品牌或案子",
-                    onDismissRequest = { pickerOpen = false },
-                    actions = {
-                        SmallPillButton("先不選", onClick = { pickerOpen = false }, modifier = Modifier.fillMaxWidth(), fill = true)
+                DealBrandPickerSheet(
+                    groups = deal.brandGroups,
+                    currentBrandId = deal.brandId,
+                    online = online,
+                    onPick = { brandId, dealId ->
+                        pickerOpen = false
+                        if (brandId == deal.brandId) {
+                            // 同一個品牌：照原本的歸案路徑（離線也排得進去）。
+                            actions.assignDeal(draftId, dealId)
+                        } else {
+                            // 別的品牌的案子：品牌、案子、這一場的待辦與事實一起搬過去。
+                            actions.assignDealToBrand(draftId, brandId, dealId)
+                        }
                     },
-                ) {
-                    if (deal.allChoices.isEmpty()) {
-                        Meta("還沒有其他案子，可以直接開新案。")
-                    }
-                    deal.allChoices.forEach { choice ->
-                        Row(
-                            Modifier
-                                .fillMaxWidth()
-                                .heightIn(min = MissySizes.rowMinHeight)
-                                .tapWithoutDrag(role = Role.Button) {
-                                    pickerOpen = false
-                                    actions.assignDeal(draftId, choice.dealId)
+                    onDismiss = { pickerOpen = false },
+                )
+            }
+        }
+    }
+}
+
+/**
+ * 跨品牌選案的送出狀態（只在連網送出這條路上出現，同品牌歸案不會有）：
+ * 跟待辦的連網送出共用同一列——送出中一行字；被拒或斷線回到原狀，給重試與放棄兩顆 48dp 圖示。
+ */
+@Composable
+private fun DealCrossBrandSync(deal: DraftDealView, actions: T1Actions) {
+    OnlineActionSyncRow(
+        sync = deal.crossBrand,
+        onRetry = actions::retryCrossBrand,
+        onDiscard = actions::discardCrossBrand,
+        retryTestTag = "deal-cross-retry",
+        discardTestTag = "deal-cross-discard",
+        modifier = Modifier.testTag("deal-cross-sending"),
+    )
+}
+
+/**
+ * 「選品牌或案子」面板：依品牌分組列出這個帳號所有品牌的案子，猜到的品牌排第一組（S3）。
+ * 點別的品牌的案子＝整場搬過去（品牌、案子、待辦與事實一起）。
+ * 沒網路時只把別的品牌組變灰：點了閃一下離線圖示，雲端什麼都不會收到；同品牌仍可排隊歸案。
+ */
+@Composable
+private fun DealBrandPickerSheet(
+    groups: List<BrandDealGroupView>,
+    currentBrandId: String,
+    online: Boolean,
+    onPick: (brandId: String, dealId: String) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    // 哪一列剛被點到但因為離線不能送：閃一下離線圖示就收起來。
+    var offlineFlash by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(offlineFlash) {
+        val flashed = offlineFlash ?: return@LaunchedEffect
+        delay(1_200)
+        if (offlineFlash == flashed) offlineFlash = null
+    }
+    MissyBottomSheet(
+        title = "選品牌或案子",
+        onDismissRequest = onDismiss,
+        // 主動作固定在底部，中間清單再長也不會把它捲走（票 #72 的共用面板）。
+        actions = {
+            SmallPillButton("先不選", onClick = onDismiss, modifier = Modifier.fillMaxWidth(), fill = true)
+        },
+    ) {
+        if (groups.isEmpty()) {
+            Meta("還沒有其他案子，可以直接開新案。")
+        }
+        groups.forEach { group ->
+            val otherBrand = group.brandId != currentBrandId
+            val muted = otherBrand && !online
+            Column(
+                Modifier.fillMaxWidth().testTag("deal-pick-group:${group.brandId}"),
+                verticalArrangement = Arrangement.spacedBy(MissySpacing.x8),
+            ) {
+                T1Text(
+                    group.brandDisplayName.ifBlank { "未命名品牌" },
+                    MissyType.label,
+                    MissyColors.textSecondary,
+                    Modifier.padding(top = MissySpacing.x4),
+                )
+                group.deals.forEach { option ->
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = MissySizes.rowMinHeight)
+                            .clip(RoundedCornerShape(MissyRadii.row))
+                            .then(if (muted) Modifier.background(MissyColors.sunken) else Modifier)
+                            .tapWithoutDrag(role = Role.Button) {
+                                if (muted) {
+                                    offlineFlash = option.dealId
+                                } else {
+                                    onPick(group.brandId, option.dealId)
                                 }
-                                .testTag("deal-pick-row:${choice.dealId}")
-                                .padding(vertical = MissySpacing.x8),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(MissySpacing.x8),
-                        ) {
-                            BrandMonogram(choice.shortName.take(1), 28)
-                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                RowText(choice.shortName)
-                                Meta(
-                                    if (choice.factCount + choice.todoCount > 0) {
-                                        "另有 ${numberWithUnit(choice.factCount, "項事實")}與 ${numberWithUnit(choice.todoCount, "張待辦")}"
-                                    } else {
-                                        "同品牌案子"
-                                    },
-                                )
                             }
+                            .testTag("deal-pick-row:${option.dealId}")
+                            .padding(horizontal = MissySpacing.x4, vertical = MissySpacing.x8),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(MissySpacing.x8),
+                    ) {
+                        BrandMonogram(option.shortName.take(1), 28)
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            RowText(
+                                option.shortName,
+                                color = if (muted) MissyColors.textSecondary else MissyColors.textPrimary,
+                            )
+                            Meta(group.brandDisplayName)
+                        }
+                        if (offlineFlash == option.dealId && muted) {
+                            OfflineIcon(18.dp, Modifier.testTag("deal-pick-offline"))
+                        } else {
                             Icon(Icons.Rounded.KeyboardArrowRight, contentDescription = null, tint = MissyColors.iconMuted)
                         }
                     }
                 }
             }
         }
+    }
+}
+
+/** 離線圖示：一朵打了斜線的雲（跟其他圖示一樣是 24dp 網格、1.8 線寬）。 */
+@Composable
+private fun OfflineIcon(size: Dp, modifier: Modifier = Modifier) {
+    Canvas(modifier.size(size)) {
+        val s = this.size.minDimension / 24f
+        val stroke = Stroke(width = 1.8f * s, cap = StrokeCap.Round, join = StrokeJoin.Round)
+        val cloud = Path().apply {
+            moveTo(7f * s, 17f * s)
+            lineTo(6f * s, 17f * s)
+            cubicTo(4.4f * s, 17f * s, 3f * s, 15.9f * s, 3f * s, 14f * s)
+            cubicTo(3f * s, 12.3f * s, 4.1f * s, 11.1f * s, 5.6f * s, 10.8f * s)
+            moveTo(8.6f * s, 6.4f * s)
+            cubicTo(9.7f * s, 4.9f * s, 11.9f * s, 4.1f * s, 13.9f * s, 4.9f * s)
+            cubicTo(15.2f * s, 5.4f * s, 15.9f * s, 6.3f * s, 16.2f * s, 7.4f * s)
+            cubicTo(18.4f * s, 7.8f * s, 20f * s, 9.8f * s, 20f * s, 12.2f * s)
+            cubicTo(20f * s, 13.9f * s, 19.2f * s, 15.5f * s, 18f * s, 16.5f * s)
+        }
+        drawPath(cloud, MissyColors.iconMuted, style = stroke)
+        drawLine(
+            color = MissyColors.iconMuted,
+            start = Offset(4f * s, 4f * s),
+            end = Offset(20f * s, 20f * s),
+            strokeWidth = 1.8f * s,
+            cap = StrokeCap.Round,
+        )
     }
 }
 

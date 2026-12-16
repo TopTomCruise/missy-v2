@@ -89,7 +89,7 @@ class Pr79ReviewUiReproTest {
     }
 
     @Test
-    fun REPRO_UI_1_未歸案點選品牌或案子中的他牌案子不該靜默失敗() {
+    fun REPRO_UI_1_未歸案點選品牌或案子中的他牌案子要整場搬到那個品牌() {
         val vault = Vault(testDatabase(), clock, { taipei })
         val api = DealFakeCloud()
         val notices = MutableSharedFlow<String>(extraBufferCapacity = 8)
@@ -172,13 +172,14 @@ class Pr79ReviewUiReproTest {
 
             compose.onNodeWithTag("deal-pick").performClick()
             compose.waitUntilAtLeastOneExists(tagMatcher("deal-pick-row:deal_shanwu_old"), 5_000)
-            // 票 #57 只做同品牌歸案：面板只列真的能歸進去的同品牌案子，他牌案件不可出現成靜默按鈕。
-            val crossBrandRows = compose.onAllNodes(tagMatcher("deal-pick-row:deal_wudian")).fetchSemanticsNodes()
-            assertTrue("面板列出了他牌案子：${crossBrandRows.size}", crossBrandRows.isEmpty())
-            compose.onNodeWithTag("deal-pick-row:deal_shanwu_old").performClick()
+            // 票 #94：面板依品牌分組列出所有品牌的案子，他牌案子不再是靜默按鈕，點了整場搬過去。
+            compose.waitUntilAtLeastOneExists(tagMatcher("deal-pick-group:brand_qinghe"), 5_000)
+            compose.onNodeWithTag("deal-pick-row:deal_wudian").performClick()
             compose.waitForIdle()
             shadowOf(android.os.Looper.getMainLooper()).idle()
-            awaitCondition { presenter.ui.value.draft?.deal?.status == DealAssignmentStateUi.CONFIRMED }
+            awaitCondition { presenter.ui.value.draft?.deal?.brandId == "brand_qinghe" }
+            assertEquals("brand_qinghe", presenter.ui.value.draft?.deal?.brandId)
+            assertEquals("五店擴點", presenter.ui.value.draft?.deal?.shortName)
             assertEquals(DealAssignmentStateUi.CONFIRMED, presenter.ui.value.draft?.deal?.status)
         } finally {
             dir.deleteRecursively()

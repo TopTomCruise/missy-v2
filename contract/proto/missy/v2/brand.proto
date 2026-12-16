@@ -50,8 +50,9 @@ message AssignDraftBrand {
   BrandAssignmentTarget target = 2;
   string brand_id = 3; // EXISTING_BRAND 用；必須是這個帳號的品牌
   string display_name = 4; // NEW_BRAND 用；空白時由伺服器拒絕，不自己編
-  // 反向動作（4 秒復原）：一併把原本那一案還原，必須是這個帳號、屬於這次選定的品牌；
-  // 空白＝只還原品牌，案子停在未歸。
+  // 這次一併歸到的案子：必須是這個帳號、屬於這次選定的品牌；空白＝案子退回未歸。
+  // 正向的跨品牌選案（品牌與案子同一筆搬過去）與 4 秒復原（帶回原本那一案）共用這個欄位，
+  // 不另做第二套搬品牌交易。
   string restore_deal_id = 5;
 }
 
@@ -61,10 +62,11 @@ message BrandMutationResult {
   Brand brand = 2;
 }
 
-// 改選品牌的回執多帶舊值，手機不必自己記著就能送反向動作。
+// 改選品牌的回執多帶舊值，手機不必自己記著就能送反向動作（跨品牌選案也一樣）。
 message BrandAssignmentResult {
   Receipt receipt = 1;
   Brand brand = 2;
   string previous_brand_id = 3;
+  // 這次搬動前那一場所在的案子；空白＝原本就未歸案。
   string previous_deal_id = 4;
 }

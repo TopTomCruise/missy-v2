@@ -26,6 +26,7 @@ import {
   DraftAssignmentStatus,
   DraftAssignmentTarget,
   RenameDealSchema,
+  WorkspaceDealsSchema,
   type Deal,
 } from "../../contract/gen/ts/missy/v2/deal_pb.js";
 import {
@@ -1699,6 +1700,32 @@ export class WorkspaceDO extends DurableObject<Env> {
         create(DealListSchema, {
           workspaceId: this.#workspaceId,
           brandId,
+          deals: rows.map((row) => this.dealMessage(this.dealRow(row))),
+        }),
+      ),
+    );
+  }
+
+  /**
+   * 這個帳號所有品牌的案子（依品牌建立順序、同一品牌內依案子建立順序）。
+   * 歸案清單要能挑別的品牌的案子，手機才知道除了這一場的品牌以外還有什麼；
+   * 別的帳號的案子不會出現（這個 DO 只看得到自己的資料）。
+   */
+  async listAllDeals(ctx: WorkspaceContext): Promise<string> {
+    this.authorize(ctx);
+    const rows = this.sql()
+      .exec(
+        `SELECT deal.deal_id AS deal_id, deal.brand_id AS brand_id, deal.short_name AS short_name,
+                deal.revision AS revision, deal.created_at AS created_at, deal.updated_at AS updated_at
+           FROM deal JOIN brand ON brand.brand_id = deal.brand_id
+          ORDER BY brand.rowid, deal.rowid`,
+      )
+      .toArray();
+    return JSON.stringify(
+      toJson(
+        WorkspaceDealsSchema,
+        create(WorkspaceDealsSchema, {
+          workspaceId: this.#workspaceId,
           deals: rows.map((row) => this.dealMessage(this.dealRow(row))),
         }),
       ),

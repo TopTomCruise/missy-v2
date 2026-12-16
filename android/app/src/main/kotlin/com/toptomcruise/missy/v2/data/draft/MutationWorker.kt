@@ -41,8 +41,12 @@ class MutationWorker(context: Context, params: WorkerParameters) : CoroutineWork
 internal suspend fun mutationWork(context: Context, account: AccountData?): ListenableWorker.Result {
     if (account == null) return ListenableWorker.Result.success()
     val result = try {
-        // 票 #87：完成／稍後／移除沒有離線佇列，4 秒窗過了就在這裡送；還在窗內就排下一次。
-        val onlineDue = account.repository.flushOnlineTodoActions()
+        // 票 #87／#94：沒有離線佇列的連網動作（待辦、跨品牌選案）4 秒窗過了就在這裡送，
+        // 還在窗內就排下一次；兩個各算自己的到期時間，先到哪個就哪個先醒。
+        val onlineDue = listOfNotNull(
+            account.repository.flushOnlineTodoActions(),
+            account.repository.flushCrossBrandAssignments(),
+        ).minOrNull()
         when (val next = MutationSyncDecision.next(account.mutationSender.flush())) {
             // 回執成功但補拉失敗（例如斷線）：不要等使用者點開草稿，Worker 自己退避重試。
             MutationSyncNext.Done ->

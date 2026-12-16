@@ -1,5 +1,6 @@
 package com.toptomcruise.missy.v2.data.net
 
+import com.toptomcruise.missy.v2.BrandAssignmentResult
 import com.toptomcruise.missy.v2.DealList
 import com.toptomcruise.missy.v2.DealMutationResult
 import com.toptomcruise.missy.v2.DealSnapshot
@@ -11,6 +12,7 @@ import com.toptomcruise.missy.v2.Suggestion
 import com.toptomcruise.missy.v2.TimeRange
 import com.toptomcruise.missy.v2.TranscriptSegment
 import com.toptomcruise.missy.v2.TranscriptionJob
+import com.toptomcruise.missy.v2.WorkspaceDeals
 import com.toptomcruise.missy.v2.data.auth.SESSION_HEADER
 import com.toptomcruise.missy.v2.data.auth.SessionWatch
 import com.toptomcruise.missy.v2.data.draft.MutationKind
@@ -76,6 +78,13 @@ interface CloudApi {
 
     suspend fun assignDraft(draftId: String, bodyJson: String): DealMutationResult =
         throw ApiException("unsupported_action", 400, "這個版本還不能歸案")
+
+    /** `GET /v1/deals`：這個帳號所有品牌的案子（歸案清單分組用）。 */
+    suspend fun workspaceDeals(): WorkspaceDeals = WorkspaceDeals.getDefaultInstance()
+
+    /** `POST /v1/drafts/{draftId}/brand-assignments`：跨品牌選案與復原都走這一條。 */
+    suspend fun assignDraftBrand(draftId: String, bodyJson: String): BrandAssignmentResult =
+        throw ApiException("unsupported_action", 400, "這個版本還不能跨品牌歸案")
 }
 
 class ApiClient(
@@ -194,6 +203,18 @@ class ApiClient(
             request("/v1/drafts/$draftId/assignments").post(bodyJson.toRequestBody(jsonMedia)),
         )
         DealMutationResult.newBuilder().also { ProtoJson.parseInto(response, it) }.build()
+    }
+
+    override suspend fun workspaceDeals(): WorkspaceDeals = withContext(Dispatchers.IO) {
+        val response = execute(request("/v1/deals").get())
+        WorkspaceDeals.newBuilder().also { ProtoJson.parseInto(response, it) }.build()
+    }
+
+    override suspend fun assignDraftBrand(draftId: String, bodyJson: String): BrandAssignmentResult = withContext(Dispatchers.IO) {
+        val response = execute(
+            request("/v1/drafts/$draftId/brand-assignments").post(bodyJson.toRequestBody(jsonMedia)),
+        )
+        BrandAssignmentResult.newBuilder().also { ProtoJson.parseInto(response, it) }.build()
     }
 
     override suspend fun sendMutation(mutation: PendingMutation): Receipt = withContext(Dispatchers.IO) {
