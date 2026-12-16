@@ -26,6 +26,7 @@ import androidx.core.graphics.Insets
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.toptomcruise.missy.v2.designsystem.SHEET_ACTIONS_TAG
 import com.toptomcruise.missy.v2.designsystem.SHEET_BODY_TAG
 import com.toptomcruise.missy.v2.designsystem.SHEET_HANDLE_TAG
 import kotlin.math.abs
@@ -115,7 +116,7 @@ class T1KeyboardTest {
     }
 
     /**
-     * 「修正用詞」：點「正確的詞」打字，那一行看得到，往下滑得到「套用修正」。
+     * 「修正用詞」：點「正確的詞」打字，那一行看得到，固定在底部的「套用修正」也在鍵盤上方。
      * 開的是真正的 MissyBottomSheet（另一個視窗），不是只擺 MissySheetLayout。
      */
     @Test
@@ -134,17 +135,16 @@ class T1KeyboardTest {
         assertTrue("打字那一行不能被狀態列蓋住：$field", field.top >= px(STATUS_BAR) - 1f)
         assertTrue("打字那一行要在鍵盤上方：$field 可見底線=$visibleBottom", field.bottom <= visibleBottom + 1f)
         assertClose("面板底邊要貼在鍵盤上，不能另外留一段空白", visibleBottom, sheetBounds().bottom)
-        assertClose("捲動區要接到面板底邊，不能被固定的留白壓扁", sheetBounds().bottom, sheetBody().bottom)
+        assertClose("動作列要固定在面板底邊", sheetBounds().bottom, sheetActions().bottom)
+        assertBodyMeetsActions()
 
-        compose.onNode(hasTextPart("套用修正")).performScrollTo()
-        settle()
         val apply = nodeInSheet(hasTextPart("套用修正")).boundsInRoot
         println("KB 修正用詞 套用修正=$apply")
         assertTrue("套用修正要完整露在鍵盤上方：$apply 可見底線=$visibleBottom", apply.bottom <= visibleBottom + 1f)
         assertTrue("套用修正不能被切掉：$apply", apply.height > px(24.dp))
     }
 
-    /** 「講者改名」：打字那一行看得到，往下滑得到最後一顆「改好」。 */
+    /** 「講者改名」：打字那一行看得到，固定在底部的「改好」也在鍵盤上方。 */
     @Test
     fun speakerRenameSheetKeepsTypingLineAndRenameButtonAboveTheKeyboard() {
         openSheet(T1StateId.D11N)
@@ -159,10 +159,8 @@ class T1KeyboardTest {
 
         assertTrue("打字那一行不能被狀態列蓋住：$field", field.top >= px(STATUS_BAR) - 1f)
         assertTrue("打字那一行要在鍵盤上方：$field 可見底線=$visibleBottom", field.bottom <= visibleBottom + 1f)
-        assertClose("捲動區要接到面板底邊，不能被固定的留白壓扁", sheetBounds().bottom, sheetBody().bottom)
+        assertBodyMeetsActions()
 
-        compose.onNode(hasTextPart("改好")).performScrollTo()
-        settle()
         val rename = nodeInSheet(hasTextPart("改好")).boundsInRoot
         println("KB 講者改名 改好=$rename")
         assertTrue("改好要完整露在鍵盤上方：$rename 可見底線=$visibleBottom", rename.bottom <= visibleBottom + 1f)
@@ -241,11 +239,8 @@ class T1KeyboardTest {
         val after = sheetBounds()
         println("KB 收放 after=$after bodyAfter=${sheetBody()}")
         assertClose("收鍵盤後面板要回到原本高度：before=$before after=$after", before.height, after.height)
-        assertClose(
-            "收鍵盤後捲動區要停在導覽列上方",
-            after.bottom - px(NAV_BAR),
-            sheetBody().bottom,
-        )
+        assertClose("收鍵盤後動作列要停在導覽列上方", after.bottom - px(NAV_BAR), sheetActions().bottom)
+        assertBodyMeetsActions()
     }
 
     // ---- 面板幾何：面板是另一個視窗，節點要在面板自己的子樹裡找 ----
@@ -272,6 +267,12 @@ class T1KeyboardTest {
     private fun sheetBounds(): Rect = sheetNode().boundsInRoot
 
     private fun sheetBody(): Rect = nodeInSheet(hasTag(SHEET_BODY_TAG)).boundsInRoot
+
+    private fun sheetActions(): Rect = nodeInSheet(hasTag(SHEET_ACTIONS_TAG)).boundsInRoot
+
+    private fun assertBodyMeetsActions() {
+        assertClose("捲動區要接到動作列上緣，不能被固定的留白壓扁", sheetActions().top - px(1.dp), sheetBody().bottom)
+    }
 
     private fun handleBounds(): Rect = nodeInSheet(hasTag(SHEET_HANDLE_TAG)).boundsInRoot
 

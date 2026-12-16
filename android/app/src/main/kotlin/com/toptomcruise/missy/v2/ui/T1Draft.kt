@@ -63,7 +63,9 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.res.stringResource
 import com.toptomcruise.missy.v2.FacetEvidenceStatus
+import com.toptomcruise.missy.v2.R
 import com.toptomcruise.missy.v2.LetterChannel
 import com.toptomcruise.missy.v2.LetterField
 import com.toptomcruise.missy.v2.LocalSourceRef
@@ -78,7 +80,9 @@ import com.toptomcruise.missy.v2.designsystem.MissyInPlaceSwap
 import com.toptomcruise.missy.v2.designsystem.missyImeRoom
 import com.toptomcruise.missy.v2.designsystem.MissyRadii
 import com.toptomcruise.missy.v2.designsystem.MissySizes
-import com.toptomcruise.missy.v2.designsystem.MissySnackbar
+import com.toptomcruise.missy.v2.designsystem.MissyNoticeBar
+import com.toptomcruise.missy.v2.designsystem.MissySnackbarSlot
+import com.toptomcruise.missy.v2.designsystem.MissySnackbarTiming
 import com.toptomcruise.missy.v2.designsystem.MissySpacing
 import com.toptomcruise.missy.v2.designsystem.MissyType
 import com.toptomcruise.missy.v2.designsystem.NO_BREAK_SPACE
@@ -312,7 +316,7 @@ fun DraftScreen(ui: T1Ui, actions: T1Actions) {
     LaunchedEffect(session.notice) {
         val current = session.notice
         if (current != null) {
-            delay(MissySnackbarTimingUi.UNDO_MILLIS)
+            delay(MissySnackbarTiming.durationMillis(undoable = current.undo != null))
             if (session.notice === current) {
                 session.notice = null
                 session.localUndo = null
@@ -375,16 +379,18 @@ fun DraftScreen(ui: T1Ui, actions: T1Actions) {
         }
         DraftSheets(ui, draft, transcript, session, actions)
         session.notice?.let { notice ->
-            Box(Modifier.align(Alignment.BottomCenter).padding(horizontal = MissySpacing.x12, vertical = 92.dp)) {
-                NoticeBar(
-                    notice = notice,
-                    onUndo = {
+            MissySnackbarSlot {
+                MissyNoticeBar(
+                    message = notice.message,
+                    actionLabel = notice.undo?.let { stringResource(R.string.missy_snackbar_undo) },
+                    onAction = {
                         notice.undo?.let { undo ->
                             if (session.localUndo != null) session.localUndo?.invoke() else actions.undo(undo.clientMutationId)
                         }
                         session.notice = null
                         session.undoReasons = emptyList()
                     },
+                    reasons = notice.reasons,
                     onReason = { reason ->
                         session.undoReasons = session.undoReasons + reason
                         session.notice = session.notice?.copy(reasons = emptyList())
@@ -394,28 +400,6 @@ fun DraftScreen(ui: T1Ui, actions: T1Actions) {
             }
         }
     }
-}
-
-@Composable
-fun NoticeBar(notice: NoticeView, onUndo: () -> Unit, onReason: (String) -> Unit = {}) {
-    Column(verticalArrangement = Arrangement.spacedBy(MissySpacing.x8)) {
-        if (notice.reasons.isNotEmpty()) {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(MissySpacing.x8, Alignment.End)) {
-                notice.reasons.forEach { reason ->
-                    SmallPillButton(reason, onClick = { onReason(reason) })
-                }
-            }
-        }
-        MissySnackbar(
-            message = notice.message,
-            actionLabel = notice.undo?.let { "復原" },
-            onAction = onUndo,
-        )
-    }
-}
-
-private object MissySnackbarTimingUi {
-    const val UNDO_MILLIS = 4_000L
 }
 
 @Composable
@@ -1189,7 +1173,16 @@ private fun DraftSheets(
 ) {
     when (session.sheet) {
         SheetKind.Partial -> {
-            MissyBottomSheet(title = "部分內容", onDismissRequest = { session.sheet = null }) {
+            MissyBottomSheet(
+                title = "部分內容",
+                onDismissRequest = { session.sheet = null },
+                actions = {
+                    PrimaryPillButton("重新轉這段", onClick = {
+                        session.sheet = null
+                        actions.retryProcessing(draft.recordingId)
+                    })
+                },
+            ) {
                 val range = draft.transcript?.missingRanges?.firstOrNull() ?: transcript?.missingRanges?.firstOrNull()
                 Body(
                     if (range != null) {
@@ -1199,12 +1192,6 @@ private fun DraftSheets(
                     },
                 )
                 Meta(draft.audioUntilLabel?.let { "這段的聲音還在手機裡，保留到 $it。" } ?: "這段的聲音還在手機裡。")
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                    PrimaryPillButton("重新轉這段", onClick = {
-                        session.sheet = null
-                        actions.retryProcessing(draft.recordingId)
-                    })
-                }
             }
         }
         SheetKind.More -> MoreSheet(ui, draft, session, actions)
@@ -1418,7 +1405,7 @@ fun TranscriptOnlyScreen(ui: T1Ui, actions: T1Actions) {
     LaunchedEffect(session.notice) {
         val current = session.notice
         if (current != null) {
-            delay(MissySnackbarTimingUi.UNDO_MILLIS)
+            delay(MissySnackbarTiming.durationMillis(undoable = current.undo != null))
             if (session.notice === current) {
                 session.notice = null
                 session.localUndo = null
@@ -1446,14 +1433,16 @@ fun TranscriptOnlyScreen(ui: T1Ui, actions: T1Actions) {
             else -> Unit
         }
         session.notice?.let { notice ->
-            Box(Modifier.align(Alignment.BottomCenter).padding(horizontal = MissySpacing.x12, vertical = 92.dp)) {
-                NoticeBar(
-                    notice = notice,
-                    onUndo = {
+            MissySnackbarSlot {
+                MissyNoticeBar(
+                    message = notice.message,
+                    actionLabel = notice.undo?.let { stringResource(R.string.missy_snackbar_undo) },
+                    onAction = {
                         if (session.localUndo != null) session.localUndo?.invoke() else notice.undo?.let { actions.undo(it.clientMutationId) }
                         session.notice = null
                         session.localUndo = null
                     },
+                    reasons = notice.reasons,
                     onReason = { reason ->
                         session.notice = session.notice?.copy(reasons = emptyList())
                         actions.notice("已記下原因：$reason")

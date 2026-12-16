@@ -2,16 +2,16 @@ package com.toptomcruise.missy.v2.ui
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.unit.dp
+import androidx.compose.ui.res.stringResource
+import com.toptomcruise.missy.v2.R
+import com.toptomcruise.missy.v2.designsystem.MissyNoticeBar
 import com.toptomcruise.missy.v2.designsystem.MissyScreenSwap
-import com.toptomcruise.missy.v2.designsystem.MissySpacing
+import com.toptomcruise.missy.v2.designsystem.MissySnackbarSlot
 import com.toptomcruise.missy.v2.designsystem.MissyTheme
 
 @Composable
@@ -40,16 +40,14 @@ fun T1App(
                 }
                 if (ui.screen != T1Screen.Draft && ui.screen != T1Screen.Transcript) {
                     ui.notice?.let { notice ->
-                        Box(
-                            Modifier
-                                .align(Alignment.BottomCenter)
-                                .padding(horizontal = MissySpacing.x12, vertical = 92.dp),
-                        ) {
-                            NoticeBar(
-                                notice = notice,
-                                onUndo = {
+                        MissySnackbarSlot(aboveBottomNav = ui.screen == T1Screen.Home || ui.screen == T1Screen.Brand) {
+                            MissyNoticeBar(
+                                message = notice.message,
+                                actionLabel = notice.undo?.let { stringResource(R.string.missy_snackbar_undo) },
+                                onAction = {
                                     notice.undo?.let { presenter.undo(it.clientMutationId) }
                                 },
+                                reasons = notice.reasons,
                                 onReason = { presenter.notice("已記下原因：$it") },
                             )
                         }

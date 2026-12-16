@@ -40,6 +40,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -48,6 +49,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.toptomcruise.missy.v2.R
 import com.toptomcruise.missy.v2.data.domain.HomeRecordingRules
 import com.toptomcruise.missy.v2.data.domain.HomeRecordingSlot
 import com.toptomcruise.missy.v2.data.upload.ProcessingCoordinator
@@ -94,13 +96,14 @@ fun HomeScreen(
     var moreFor by remember { mutableStateOf<String?>(null) }
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
+    val undoLabel = stringResource(R.string.missy_snackbar_undo)
     fun snooze(draft: DraftCardView) {
         // 先寫本機設定、畫面 0ms 反應；4 秒內可按復原拿回來。
         actions.snoozeDraft(draft.draftId)
         scope.launch {
             val result = snackbar.showMissySnackbar(
                 "已稍後${NO_BREAK_SPACE}·${NO_BREAK_SPACE}${home.nextSnoozeLabel} 再出現",
-                undoLabel = "復原",
+                undoLabel = undoLabel,
             )
             if (result == androidx.compose.material3.SnackbarResult.ActionPerformed) {
                 actions.restoreDraft(draft.draftId)
@@ -236,15 +239,17 @@ fun HomeScreen(
             }
             BottomNav(onBrands = actions::openBrands)
         }
-        Box(
-            Modifier
-                .align(Alignment.BottomCenter)
-                .padding(horizontal = MissySpacing.x12, vertical = 92.dp),
-        ) { MissySnackbarHost(snackbar) }
+        MissySnackbarHost(snackbar, aboveBottomNav = true)
         moreFor?.let { id ->
             val draft = (drafts + snoozed + receiptsToday + receiptsEarlier).firstOrNull { it.draftId == id }
             if (draft != null) {
-                MissyBottomSheet(title = "更多動作", onDismissRequest = { moreFor = null }) {
+                MissyBottomSheet(
+                    title = "更多動作",
+                    onDismissRequest = { moreFor = null },
+                    actions = {
+                        SecondaryPillButton("取消", onClick = { moreFor = null })
+                    },
+                ) {
                     HomeSheetRow("看全文", "打開這場的摘要") {
                         moreFor = null
                         actions.openDraftById(draft.draftId, DraftTab.Summary)
@@ -263,9 +268,6 @@ fun HomeScreen(
                     HomeSheetRow("稍後", "${home.nextSnoozeLabel} 再回來") {
                         moreFor = null
                         snooze(draft)
-                    }
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                        SecondaryPillButton("取消", onClick = { moreFor = null })
                     }
                 }
             }
@@ -971,7 +973,14 @@ private fun NotificationOverlay(onOpen: () -> Unit) {
 private fun HomeSheets(ui: T1Ui, actions: T1Actions, onRequestMicrophone: () -> Unit) {
     val context = androidx.compose.ui.platform.LocalContext.current
     when (ui.sheet?.kind) {
-        SheetKind.Consent -> MissyBottomSheet(title = "開始錄音前", onDismissRequest = { actions.dismissSheet() }) {
+        SheetKind.Consent -> MissyBottomSheet(
+            title = "開始錄音前",
+            onDismissRequest = { actions.dismissSheet() },
+            actions = {
+                SecondaryPillButton("先不要", onClick = { actions.dismissSheet() })
+                RecordPillButton("開始錄音", onClick = { actions.acceptConsent() })
+            },
+        ) {
             Column(
                 Modifier
                     .fillMaxWidth()
@@ -985,15 +994,11 @@ private fun HomeSheets(ui: T1Ui, actions: T1Actions, onRequestMicrophone: () -> 
                 ConsentLine("逐字稿文字送到雲端整理摘要，整理完不留。")
                 ConsentLine("原音 ${numberWithUnit(7, "天")}、逐字稿 ${numberWithUnit(30, "天")}後自動從手機清除；摘要、信稿和待辦會保留。")
             }
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(MissySpacing.x8, Alignment.End)) {
-                SecondaryPillButton("先不要", onClick = { actions.dismissSheet() })
-                RecordPillButton("開始錄音", onClick = { actions.acceptConsent() })
-            }
         }
-        SheetKind.Storage -> MissyBottomSheet(title = "手機空間不太夠", onDismissRequest = { actions.dismissSheet() }) {
-            Body("手機剩下的空間不多，這場可能錄不完。")
-            Meta("空間用完會自動停止，已錄的部分會保存。")
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(MissySpacing.x8, Alignment.End)) {
+        SheetKind.Storage -> MissyBottomSheet(
+            title = "手機空間不太夠",
+            onDismissRequest = { actions.dismissSheet() },
+            actions = {
                 SecondaryPillButton("先清出空間", onClick = {
                     actions.dismissSheet()
                     runCatching {
@@ -1001,7 +1006,10 @@ private fun HomeSheets(ui: T1Ui, actions: T1Actions, onRequestMicrophone: () -> 
                     }
                 })
                 PrimaryPillButton("仍要開始", onClick = { actions.startRecordingAnyway() })
-            }
+            },
+        ) {
+            Body("手機剩下的空間不多，這場可能錄不完。")
+            Meta("空間用完會自動停止，已錄的部分會保存。")
         }
         else -> Unit
     }

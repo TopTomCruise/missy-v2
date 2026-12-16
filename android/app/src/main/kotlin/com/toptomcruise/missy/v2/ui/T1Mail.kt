@@ -566,17 +566,17 @@ fun ReviewSheet(
         title = "寄出這封信？",
         onDismissRequest = { if (!sending) onDismiss() },
         dismissEnabled = !sending,
-    ) {
-        ReviewRows(letter, audioUntil = null)
-        Meta("確認後寄出的就是上面這一版；之後再改要重新核對。")
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(MissySpacing.x8, Alignment.End)) {
+        actions = {
             SecondaryPillButton("取消", onClick = onDismiss, enabled = !sending)
             PrimaryPillButton(
                 if (sending) "寄出中…" else "確認寄出",
                 onClick = onConfirm,
                 enabled = !sending,
             )
-        }
+        },
+    ) {
+        ReviewRows(letter, audioUntil = null)
+        Meta("確認後寄出的就是上面這一版；之後再改要重新核對。")
     }
 }
 
