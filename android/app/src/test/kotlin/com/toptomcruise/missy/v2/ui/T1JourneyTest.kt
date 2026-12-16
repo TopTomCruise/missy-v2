@@ -842,7 +842,7 @@ class T1JourneyTest {
 
         openTab("MEDDIC")
         waitForText("12 間門市、8 萬會員")
-        openTab("待辦 3")
+        openTab("待辦")
         waitForText("寄出會員整合方案與報價給林經理")
         openTab("信稿")
         waitForText("會員整合方案與 12/22 會議安排")

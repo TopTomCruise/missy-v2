@@ -66,6 +66,7 @@ import com.toptomcruise.missy.v2.designsystem.MissySpacing
 import com.toptomcruise.missy.v2.designsystem.MissyType
 import com.toptomcruise.missy.v2.designsystem.NO_BREAK_SPACE
 import com.toptomcruise.missy.v2.designsystem.PrimaryPillButton
+import com.toptomcruise.missy.v2.designsystem.concentricRadius
 import com.toptomcruise.missy.v2.designsystem.SecondaryPillButton
 import com.toptomcruise.missy.v2.designsystem.metaLine
 import com.toptomcruise.missy.v2.designsystem.missyShadow
@@ -454,7 +455,7 @@ private fun HomeDraftCard(
                 Column(
                     Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(MissyRadii.compactMin))
+                        .clip(RoundedCornerShape(concentricRadius(MissyRadii.hero, MissySpacing.draftCardPadding)))
                         .background(MissyColors.sunken),
                 ) {
                     BundleRow("看全文", "打開這場的摘要") {
@@ -681,7 +682,7 @@ private fun NextMeetingCard(ui: T1Ui, home: HomeView, actions: T1Actions, onRequ
                 modifier = Modifier
                     .fillMaxWidth()
                     .heightIn(min = MissySizes.rowMinHeight)
-                    .clip(RoundedCornerShape(MissyRadii.row))
+                    .clip(RoundedCornerShape(concentricRadius(MissyRadii.hero, MissySpacing.cardPadding)))
                     .clickable(role = Role.Button) {
                         if (home.microphoneDenied) onRequestMicrophone() else actions.startRecording()
                     }
@@ -842,7 +843,7 @@ private fun ProcessingHomeCard(processing: ProcessingView, online: Boolean, acti
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(MissyRadii.row))
+                .clip(RoundedCornerShape(concentricRadius(MissyRadii.hero, MissySpacing.cardPadding)))
                 .background(MissyColors.sunken)
                 .padding(MissySpacing.x12),
             verticalAlignment = Alignment.CenterVertically,

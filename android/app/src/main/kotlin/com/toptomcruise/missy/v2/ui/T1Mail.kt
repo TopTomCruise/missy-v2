@@ -37,6 +37,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.toptomcruise.missy.v2.LetterChannel
 import com.toptomcruise.missy.v2.LetterField
@@ -45,11 +46,13 @@ import com.toptomcruise.missy.v2.data.draft.LetterBody
 import com.toptomcruise.missy.v2.designsystem.MissyBottomSheet
 import com.toptomcruise.missy.v2.designsystem.MissyBorders
 import com.toptomcruise.missy.v2.designsystem.MissyColors
+import com.toptomcruise.missy.v2.designsystem.MissyFoldContainer
 import com.toptomcruise.missy.v2.designsystem.MissyRadii
 import com.toptomcruise.missy.v2.designsystem.MissySizes
 import com.toptomcruise.missy.v2.designsystem.MissySpacing
 import com.toptomcruise.missy.v2.designsystem.MissyType
 import com.toptomcruise.missy.v2.designsystem.NO_BREAK_SPACE
+import com.toptomcruise.missy.v2.designsystem.concentricRadius
 import com.toptomcruise.missy.v2.designsystem.PrimaryPillButton
 import com.toptomcruise.missy.v2.designsystem.SecondaryPillButton
 import com.toptomcruise.missy.v2.designsystem.SmallPillButton
@@ -91,7 +94,6 @@ fun MailTab(ui: T1Ui, draft: DraftView, session: DraftSession, actions: T1Action
     val sending = session.sendStage == SendStage.Sending
     if (session.sendStage == SendStage.Sent) {
         ReceiptBlock(email, session.receiptOpen) { session.receiptOpen = !session.receiptOpen }
-        if (session.receiptOpen) ReviewRows(effectiveLetter(email, session), draft.audioUntilLabel)
         return
     }
     if (session.sendStage == SendStage.Hold) {
@@ -107,7 +109,7 @@ fun MailTab(ui: T1Ui, draft: DraftView, session: DraftSession, actions: T1Action
         ) {
             T1Text("寄出的版本（唯讀）", MissyType.micro)
             Spacer(Modifier.height(MissySpacing.x8))
-            ReviewRows(effective, draft.audioUntilLabel)
+            ReviewRows(effective, draft.audioUntilLabel, corner = concentricRadius(MissyRadii.card, MissySpacing.x16))
         }
         return
     }
@@ -116,6 +118,7 @@ fun MailTab(ui: T1Ui, draft: DraftView, session: DraftSession, actions: T1Action
     }
     val letterSync = draft.letterSync[email.id] ?: MutationSyncView.Synced
     val mailShape = RoundedCornerShape(MissyRadii.card)
+    val innerCorner = concentricRadius(MissyRadii.card, MissySpacing.x16)
     val emailCard: @Composable () -> Unit = {
     Column(
         Modifier
@@ -138,7 +141,7 @@ fun MailTab(ui: T1Ui, draft: DraftView, session: DraftSession, actions: T1Action
                 session.sheet = SheetKind.More
             })
         }
-        MutationSyncBlock(letterSync, actions, online = ui.sync.online)
+        MutationSyncBlock(letterSync, actions, online = ui.sync.online, corner = innerCorner)
         if (session.newSuggestion) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
                 SecondaryPillButton("有新建議${NO_BREAK_SPACE}·${NO_BREAK_SPACE}點此查看", onClick = {
@@ -213,7 +216,7 @@ fun MailTab(ui: T1Ui, draft: DraftView, session: DraftSession, actions: T1Action
                     }
                     paragraph.pendingId?.let { pendingId ->
                         val pending = draft.pending.firstOrNull { it.id == pendingId }
-                        if (pending != null) PendingBlock(pending, paragraph.text, ui, session, actions)
+                        if (pending != null) PendingBlock(pending, paragraph.text, ui, session, actions, corner = innerCorner)
                     }
                 }
             }
@@ -402,7 +405,7 @@ private fun RevisionBox(rewriting: String?, onRewrite: (String) -> Unit) {
     Column(
         Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(MissyRadii.compactMin))
+            .clip(RoundedCornerShape(concentricRadius(MissyRadii.card, MissySpacing.x16)))
             .background(MissyColors.sunken)
             .padding(MissySpacing.x12),
         verticalArrangement = Arrangement.spacedBy(MissySpacing.x8),
@@ -417,10 +420,11 @@ private fun RevisionBox(rewriting: String?, onRewrite: (String) -> Unit) {
 
 @Composable
 private fun SuggestionDiff(suggestion: SuggestionView, onKeep: () -> Unit, onAccept: () -> Unit) {
+    val innerCorner = concentricRadius(MissyRadii.card, MissySpacing.x16)
     Column(
         Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(MissyRadii.compactMin))
+            .clip(RoundedCornerShape(innerCorner))
             .background(MissyColors.sunken)
             .padding(MissySpacing.x12),
         verticalArrangement = Arrangement.spacedBy(MissySpacing.x8),
@@ -434,7 +438,7 @@ private fun SuggestionDiff(suggestion: SuggestionView, onKeep: () -> Unit, onAcc
         Box(
             Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(4.dp))
+                .clip(RoundedCornerShape(concentricRadius(innerCorner, MissySpacing.x12)))
                 .background(MissyColors.missyTint)
                 .padding(horizontal = 2.dp),
         ) { Body(suggestion.proposedText) }
@@ -513,7 +517,7 @@ private fun LineLetterCard(letter: LetterView, sync: MutationSyncView, online: B
         verticalArrangement = Arrangement.spacedBy(MissySpacing.x12),
     ) {
         T1Text("LINE 訊息", MissyType.micro)
-        MutationSyncBlock(sync, actions, online = online)
+        MutationSyncBlock(sync, actions, online = online, corner = concentricRadius(MissyRadii.card, MissySpacing.x16))
         if (session.edit == LetterFieldUi.Body) {
             T1Input(
                 value = session.bodyDraft ?: letterBody(letter),
@@ -612,8 +616,10 @@ private fun ReceiptBlock(letter: LetterView, open: Boolean, onToggle: () -> Unit
                 tint = MissyColors.done,
             )
         }
-        if (open) {
-            Column(Modifier.padding(bottom = MissySpacing.x12)) { ReviewRows(letter, audioUntil = null) }
+        MissyFoldContainer(expanded = open) {
+            Column(Modifier.padding(bottom = MissySpacing.x12)) {
+                ReviewRows(letter, audioUntil = null, corner = concentricRadius(MissyRadii.compactMax, MissySpacing.x12))
+            }
         }
     }
 }
@@ -635,7 +641,7 @@ private fun HoldBlock() {
 }
 
 @Composable
-fun ReviewRows(letter: LetterView, audioUntil: String?) {
+fun ReviewRows(letter: LetterView, audioUntil: String?, corner: Dp = MissyRadii.compactMin) {
     Column(verticalArrangement = Arrangement.spacedBy(MissySpacing.x8)) {
         ReviewRow("寄件", "你連結的信箱")
         ReviewRow("收件人", letter.to.joinToString("、") { recipientLabel(it) }.ifEmpty { "無" })
@@ -646,7 +652,7 @@ fun ReviewRows(letter: LetterView, audioUntil: String?) {
         Column(
             Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(MissyRadii.compactMin))
+                .clip(RoundedCornerShape(corner))
                 .background(MissyColors.sunken)
                 .padding(MissySpacing.x12),
         ) { Body(letterBody(letter)) }

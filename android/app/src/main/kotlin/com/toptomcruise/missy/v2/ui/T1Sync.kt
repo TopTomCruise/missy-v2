@@ -19,12 +19,14 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.PathParser
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.toptomcruise.missy.v2.designsystem.MissyBorders
 import com.toptomcruise.missy.v2.designsystem.MissyColors
 import com.toptomcruise.missy.v2.designsystem.MissyRadii
 import com.toptomcruise.missy.v2.designsystem.MissySpacing
 import com.toptomcruise.missy.v2.designsystem.SmallPillButton
+import com.toptomcruise.missy.v2.designsystem.concentricRadius
 
 /**
  * 票 #87：完成、稍後、移除是連網送出，不是離線佇列。
@@ -92,6 +94,8 @@ fun MutationSyncBlock(
     /** 放棄前先講清楚會丟掉什麼；只有被拒絕時顯示。 */
     discardWarning: String? = null,
     onDiscard: (() -> Unit)? = null,
+    /** 卡片內的區塊用同心圓角；獨立區塊或面板維持預設。 */
+    corner: Dp = concentricRadius(MissyRadii.card, MissySpacing.cardPadding),
 ) {
     if (sync?.retrying == true) {
         Meta("正在送出", modifier)
@@ -107,7 +111,7 @@ fun MutationSyncBlock(
             Column(
                 modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(MissyRadii.compactMin))
+                    .clip(RoundedCornerShape(corner))
                     .background(MissyColors.highlighterTint)
                     .padding(MissySpacing.x12),
                 verticalArrangement = Arrangement.spacedBy(MissySpacing.x8),
@@ -162,12 +166,16 @@ fun rejectionMessage(
 
 /** 確認無誤前先看到要確認的那一句；沒有這句話就不出現確認動作。 */
 @Composable
-fun ConfirmSentenceBlock(statement: String, modifier: Modifier = Modifier) {
+fun ConfirmSentenceBlock(
+    statement: String,
+    modifier: Modifier = Modifier,
+    corner: Dp = concentricRadius(MissyRadii.card, MissySpacing.cardPadding),
+) {
     Column(
         modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(MissyRadii.compactMin))
-            .border(MissyBorders.glass, MissyColors.borderSubtle, RoundedCornerShape(MissyRadii.compactMin))
+            .clip(RoundedCornerShape(corner))
+            .border(MissyBorders.glass, MissyColors.borderSubtle, RoundedCornerShape(corner))
             .background(MissyColors.sunken)
             .padding(MissySpacing.x12),
         verticalArrangement = Arrangement.spacedBy(MissySpacing.x4),

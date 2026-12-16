@@ -52,6 +52,7 @@ import com.toptomcruise.missy.v2.designsystem.MissyType
 import com.toptomcruise.missy.v2.designsystem.NO_BREAK_SPACE
 import com.toptomcruise.missy.v2.designsystem.SecondaryPillButton
 import com.toptomcruise.missy.v2.designsystem.SmallPillButton
+import com.toptomcruise.missy.v2.designsystem.concentricRadius
 import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.LocalTime
@@ -60,6 +61,14 @@ import java.time.ZonedDateTime
 
 @Composable
 fun TodoTab(ui: T1Ui, draft: DraftView, session: DraftSession, actions: T1Actions) {
+    // 待辦件數放在內容標題，不放進分頁標籤，分頁寬度才不會跟著件數變。
+    T1Text(
+        "待辦 ${draft.openTodoIds().size}",
+        MissyType.titleSection,
+        modifier = Modifier
+            .padding(bottom = MissySpacing.x12)
+            .testTag("todo-count"),
+    )
     // 停住的待辦不論本機已加入、稍後或移除都要看得到，才有地方重試或放棄。
     val stopped = draft.stoppedTodoIds()
     val visible = draft.todos.filter { todo ->
@@ -310,7 +319,7 @@ private fun TodoCard(
                         Modifier
                             .fillMaxWidth()
                             .testTag("todo-quote")
-                            .clip(RoundedCornerShape(MissyRadii.compactMin))
+                            .clip(RoundedCornerShape(concentricRadius(MissyRadii.row, MissySpacing.x12)))
                             // sunken 底禁放 pen 藍字（DESIGN §3）；原話用 penTint 底。
                             .background(MissyColors.penTint)
                             .padding(MissySpacing.x12),

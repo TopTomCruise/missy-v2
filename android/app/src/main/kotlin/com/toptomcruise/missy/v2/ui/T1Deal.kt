@@ -53,6 +53,7 @@ import com.toptomcruise.missy.v2.designsystem.MissySpacing
 import com.toptomcruise.missy.v2.designsystem.MissyType
 import com.toptomcruise.missy.v2.designsystem.PrimaryPillButton
 import com.toptomcruise.missy.v2.designsystem.SmallPillButton
+import com.toptomcruise.missy.v2.designsystem.concentricRadius
 import com.toptomcruise.missy.v2.designsystem.missyDashedBorder
 import com.toptomcruise.missy.v2.designsystem.numberWithUnit
 
@@ -170,10 +171,10 @@ fun DealAssignmentCard(deal: DraftDealView, draftId: String, actions: T1Actions)
                                 modifier = Modifier.testTag("deal-confirm"),
                             )
                         }
-                        if (expand == "pick") {
+                        MissyFoldContainer(expanded = expand == "pick") {
                             DealPickPanel(deal, draftId, actions, onOpenNew = { expand = "new" })
                         }
-                        if (expand == "new") {
+                        MissyFoldContainer(expanded = expand == "new") {
                             DealNewPanel(
                                 deal = deal,
                                 newName = newName,
@@ -308,7 +309,7 @@ fun DealAssignmentCard(deal: DraftDealView, draftId: String, actions: T1Actions)
                         modifier = Modifier.testTag("deal-new"),
                     )
                 }
-                if (expand == "new") {
+                MissyFoldContainer(expanded = expand == "new") {
                     DealNewPanel(
                         deal = deal,
                         newName = newName,
@@ -385,7 +386,7 @@ private fun DealPickPanel(
                 Modifier
                     .fillMaxWidth()
                     .heightIn(min = MissySizes.rowMinHeight)
-                    .clip(RoundedCornerShape(MissyRadii.row))
+                    .clip(RoundedCornerShape(concentricRadius(MissyRadii.card, MissySpacing.x16)))
                     .tapWithoutDrag(role = Role.Button) { actions.assignDeal(draftId, choice.dealId) }
                     .testTag("deal-option:${choice.dealId}")
                     .padding(horizontal = MissySpacing.x4, vertical = MissySpacing.x8),
@@ -410,7 +411,7 @@ private fun DealPickPanel(
             Modifier
                 .fillMaxWidth()
                 .heightIn(min = MissySizes.rowMinHeight)
-                .clip(RoundedCornerShape(MissyRadii.row))
+                .clip(RoundedCornerShape(concentricRadius(MissyRadii.card, MissySpacing.x16)))
                 .clickable(role = Role.Button, onClick = onOpenNew)
                 .testTag("deal-pick-new")
                 .padding(horizontal = MissySpacing.x4, vertical = MissySpacing.x8),
@@ -666,12 +667,19 @@ fun BrandScreen(ui: T1Ui, actions: T1Actions) {
                                     tint = MissyColors.iconMuted,
                                 )
                             }
-                            if (expanded) {
-                                MissyFoldContainer(expanded = true, modifier = Modifier.testTag("deal-card-body:${deal.dealId}")) {
+                            Column(Modifier.fillMaxWidth()) {
+                                MissyFoldContainer(
+                                    expanded = expanded,
+                                    modifier = Modifier.testTag("deal-card-body:${deal.dealId}"),
+                                ) {
                                     DealSummaryRows(deal)
                                 }
-                            } else {
-                                DealPreview(deal)
+                                MissyFoldContainer(
+                                    expanded = !expanded,
+                                    modifier = Modifier.testTag("deal-card-preview:${deal.dealId}"),
+                                ) {
+                                    DealPreview(deal)
+                                }
                             }
                         }
                     }

@@ -1,6 +1,7 @@
 package com.toptomcruise.missy.v2.designsystem
 
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
 /** DESIGN.md §4 eight-step spacing: only 4, 8, 12, 16, 20, 24, 28, 32dp. */
@@ -41,6 +42,12 @@ object MissyRadii {
 
     val sheetTop = RoundedCornerShape(topStart = hero, topEnd = hero)
 }
+
+/**
+ * DESIGN.md §0 視覺工藝：同心圓角＝外圓角－內邊距，最低 4dp。
+ * 卡片內貼邊的區塊用它算內圓角，不能沿用卡片自己的半徑。
+ */
+fun concentricRadius(outer: Dp, padding: Dp): Dp = maxOf(outer - padding, 4.dp)
 
 /** DESIGN.md sizes that are not spacing (touch targets, clearances, sheet parts). */
 object MissySizes {

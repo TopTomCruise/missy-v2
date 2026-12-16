@@ -47,6 +47,7 @@ import com.toptomcruise.missy.v2.designsystem.MissySizes
 import com.toptomcruise.missy.v2.designsystem.MissySpacing
 import com.toptomcruise.missy.v2.designsystem.MissyType
 import com.toptomcruise.missy.v2.designsystem.NO_BREAK_SPACE
+import com.toptomcruise.missy.v2.designsystem.concentricRadius
 import com.toptomcruise.missy.v2.designsystem.PrimaryPillButton
 import com.toptomcruise.missy.v2.designsystem.SecondaryPillButton
 import com.toptomcruise.missy.v2.designsystem.SmallPillButton
@@ -162,6 +163,7 @@ fun TranscriptTab(
                 .padding(horizontal = MissySpacing.x8, vertical = 3.dp),
         ) { T1Text("可能聽錯", MissyType.micro) }
     }
+    val innerCorner = concentricRadius(MissyRadii.card, MissySpacing.x16)
     Column(
         Modifier
             .fillMaxWidth()
@@ -175,8 +177,8 @@ fun TranscriptTab(
                 Modifier
                     .fillMaxWidth()
                     .padding(vertical = MissySpacing.x8)
-                    .clip(RoundedCornerShape(MissyRadii.compactMin))
-                    .border(MissyBorders.emphasis, MissyColors.borderUi, RoundedCornerShape(MissyRadii.compactMin))
+                    .clip(RoundedCornerShape(innerCorner))
+                    .border(MissyBorders.emphasis, MissyColors.borderUi, RoundedCornerShape(innerCorner))
                     .padding(MissySpacing.x12),
             ) {
                 Meta("${T1Format.range(range.startMs, range.endMs)} 沒有逐字稿（這段略過了）")
@@ -268,13 +270,14 @@ private fun TranscriptLine(
             }
         }
         if (session.lineEdit == index) {
+            val editCorner = concentricRadius(MissyRadii.card, MissySpacing.x16)
             Column(
                 Modifier
                     .fillMaxWidth()
                     .padding(top = MissySpacing.x8)
-                    .clip(RoundedCornerShape(MissyRadii.compactMin))
+                    .clip(RoundedCornerShape(editCorner))
                     .background(MissyColors.raised)
-                    .border(MissyBorders.emphasis, MissyColors.textPrimary, RoundedCornerShape(MissyRadii.compactMin))
+                    .border(MissyBorders.emphasis, MissyColors.textPrimary, RoundedCornerShape(editCorner))
                     .padding(MissySpacing.x12),
                 verticalArrangement = Arrangement.spacedBy(MissySpacing.x8),
             ) {
@@ -390,12 +393,13 @@ private fun TranscriptLine(
 private fun TermEditor(transcript: TranscriptView, session: DraftSession, actions: T1Actions, term: TermEditState) {
     val found = occurrences(transcript.lines, term.base)
     val count = found.size
+    val innerCorner = concentricRadius(MissyRadii.card, MissySpacing.x16)
     Column(
         Modifier
             .fillMaxWidth()
             .padding(top = MissySpacing.x8)
-            .clip(RoundedCornerShape(MissyRadii.card))
-            .border(MissyBorders.emphasis, MissyColors.textPrimary, RoundedCornerShape(MissyRadii.card))
+            .clip(RoundedCornerShape(innerCorner))
+            .border(MissyBorders.emphasis, MissyColors.textPrimary, RoundedCornerShape(innerCorner))
             .background(MissyColors.raised)
             .padding(MissySpacing.x12),
         verticalArrangement = Arrangement.spacedBy(MissySpacing.x12),
@@ -434,8 +438,12 @@ private fun TermEditor(transcript: TranscriptView, session: DraftSession, action
             Column(
                 Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(MissyRadii.compactMin))
-                    .border(MissyBorders.glass, MissyColors.borderSubtle, RoundedCornerShape(MissyRadii.compactMin))
+                    .clip(RoundedCornerShape(concentricRadius(innerCorner, MissySpacing.x12)))
+                    .border(
+                        MissyBorders.glass,
+                        MissyColors.borderSubtle,
+                        RoundedCornerShape(concentricRadius(innerCorner, MissySpacing.x12)),
+                    )
                     .padding(MissySpacing.x8),
                 verticalArrangement = Arrangement.spacedBy(MissySpacing.x8),
             ) {

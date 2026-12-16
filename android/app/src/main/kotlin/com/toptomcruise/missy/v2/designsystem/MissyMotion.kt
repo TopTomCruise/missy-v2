@@ -35,6 +35,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
@@ -138,19 +139,26 @@ fun MissyFoldContainer(
     modifier: Modifier = Modifier,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    val reduced = LocalMissyReducedMotion.current
-    val enter = if (reduced) {
-        fadeIn(tween(missyMillis(MissyMotion.REDUCED_MILLIS, true)))
-    } else {
-        expandVertically(tween(MissyMotion.EXPAND_MILLIS, easing = MissyMotion.Easing)) +
-            fadeIn(tween(MissyMotion.EXPAND_MILLIS, easing = MissyMotion.Easing))
+    if (LocalMissyReducedMotion.current) {
+        // 移除動畫：舊內容直接離場，新內容只做 150ms 淡入，避免並列容器同時佔高度。
+        if (!expanded) return
+        val alpha = remember { Animatable(0f) }
+        LaunchedEffect(Unit) {
+            alpha.animateTo(
+                targetValue = 1f,
+                animationSpec = tween(missyMillis(MissyMotion.REDUCED_MILLIS, true)),
+            )
+        }
+        Column(
+            modifier = modifier.fillMaxWidth().alpha(alpha.value),
+            content = content,
+        )
+        return
     }
-    val exit = if (reduced) {
-        fadeOut(tween(missyMillis(MissyMotion.REDUCED_MILLIS, true)))
-    } else {
-        shrinkVertically(tween(MissyMotion.FOLD_EXIT_MILLIS, easing = MissyMotion.Easing)) +
-            fadeOut(tween(MissyMotion.FOLD_EXIT_MILLIS, easing = MissyMotion.Easing))
-    }
+    val enter = expandVertically(tween(MissyMotion.EXPAND_MILLIS, easing = MissyMotion.Easing)) +
+        fadeIn(tween(MissyMotion.EXPAND_MILLIS, easing = MissyMotion.Easing))
+    val exit = shrinkVertically(tween(MissyMotion.FOLD_EXIT_MILLIS, easing = MissyMotion.Easing)) +
+        fadeOut(tween(MissyMotion.FOLD_EXIT_MILLIS, easing = MissyMotion.Easing))
     AnimatedVisibility(visible = expanded, enter = enter, exit = exit, modifier = modifier) {
         Column(modifier = Modifier.fillMaxWidth(), content = content)
     }
