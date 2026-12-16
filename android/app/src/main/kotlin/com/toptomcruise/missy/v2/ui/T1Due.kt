@@ -40,6 +40,7 @@ import com.toptomcruise.missy.v2.designsystem.MissySpacing
 import com.toptomcruise.missy.v2.designsystem.MissyType
 import com.toptomcruise.missy.v2.designsystem.SecondaryPillButton
 import com.toptomcruise.missy.v2.designsystem.SmallPillButton
+import com.toptomcruise.missy.v2.designsystem.concentricRadius
 import com.toptomcruise.missy.v2.designsystem.numberWithUnit
 import java.time.LocalDate
 
@@ -222,7 +223,7 @@ private fun DueOpenCard(
                         .fillMaxWidth()
                         .testTag("due-quote")
                         .padding(top = MissySpacing.x4)
-                        .clip(RoundedCornerShape(MissyRadii.compactMin))
+                        .clip(RoundedCornerShape(concentricRadius(MissyRadii.card, MissySpacing.x16)))
                         // sunken 底禁放 pen 藍字（DESIGN §3）；原話用 penTint 底。
                         .background(MissyColors.penTint)
                         .padding(MissySpacing.x12),
@@ -329,7 +330,7 @@ private fun DueEditorBlock(due: DueView, edit: DueEditView, actions: T1Actions) 
         Modifier
             .fillMaxWidth()
             .testTag("due-edit")
-            .clip(RoundedCornerShape(MissyRadii.compactMin))
+            .clip(RoundedCornerShape(concentricRadius(MissyRadii.card, MissySpacing.x16)))
             .background(MissyColors.sunken)
             .padding(MissySpacing.x12),
         verticalArrangement = Arrangement.spacedBy(MissySpacing.x8),
@@ -413,12 +414,16 @@ private fun DueNotice(
         Modifier
             .fillMaxWidth()
             .testTag(tag)
-            .clip(RoundedCornerShape(MissyRadii.compactMin))
+            .clip(RoundedCornerShape(concentricRadius(MissyRadii.card, MissySpacing.x16)))
             .then(
                 if (outlined) {
                     Modifier
                         .background(MissyColors.raised)
-                        .border(MissyBorders.glass, MissyColors.borderSubtle, RoundedCornerShape(MissyRadii.compactMin))
+                        .border(
+                            MissyBorders.glass,
+                            MissyColors.borderSubtle,
+                            RoundedCornerShape(concentricRadius(MissyRadii.card, MissySpacing.x16)),
+                        )
                 } else {
                     Modifier.background(tint)
                 },

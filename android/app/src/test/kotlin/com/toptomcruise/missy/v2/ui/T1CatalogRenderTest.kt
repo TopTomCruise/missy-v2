@@ -480,7 +480,7 @@ class T1CatalogRenderTest {
         }
         compose.waitForIdle()
         val meddic = compose.onNode(hasTextIn("MEDDIC") and isTab()).fetchSemanticsNode().boundsInRoot
-        val todo = compose.onNode(hasTextIn("待辦 3") and isTab()).fetchSemanticsNode().boundsInRoot
+        val todo = compose.onNode(hasTextIn("待辦") and isTab()).fetchSemanticsNode().boundsInRoot
         assertEquals("分頁列的文字底線應該對齊", todo.bottom, meddic.bottom, 1f)
     }
 

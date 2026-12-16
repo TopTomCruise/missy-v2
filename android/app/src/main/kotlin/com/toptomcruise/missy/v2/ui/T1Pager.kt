@@ -46,6 +46,7 @@ import com.toptomcruise.missy.v2.designsystem.NO_BREAK_SPACE
 import com.toptomcruise.missy.v2.designsystem.PrimaryPillButton
 import com.toptomcruise.missy.v2.designsystem.SecondaryPillButton
 import com.toptomcruise.missy.v2.designsystem.SmallPillButton
+import com.toptomcruise.missy.v2.designsystem.concentricRadius
 import com.toptomcruise.missy.v2.designsystem.missyImeRoom
 import com.toptomcruise.missy.v2.designsystem.numberWithUnit
 
@@ -330,7 +331,7 @@ private fun TodoPagerCard(draft: DraftView?, todoId: String, online: Boolean, ac
             Modifier
                 .fillMaxWidth()
                 .testTag("todo-quote")
-                .clip(RoundedCornerShape(MissyRadii.compactMin))
+                .clip(RoundedCornerShape(concentricRadius(MissyRadii.hero, MissySpacing.x20)))
                 .background(MissyColors.sunken)
                 .padding(MissySpacing.x12),
             verticalArrangement = Arrangement.spacedBy(MissySpacing.x4),
