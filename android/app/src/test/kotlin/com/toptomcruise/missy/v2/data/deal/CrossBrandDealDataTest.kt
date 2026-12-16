@@ -432,6 +432,47 @@ class CrossBrandDealDataTest {
         assertTrue(api.snapshot(dealA).draftIdsList.contains("draft_u"))
     }
 
+    /**
+     * 退修：原本未歸案 → 選別的品牌 → 送出 500 → 按重試成功 → 按復原。
+     * 反向指令的 restore_deal_id 空白，雲端把這一場退回未歸；本機也要照回執的狀態寫，
+     * 不能寫成「已歸到一個空案子」（草稿頁會走已歸到分支，「選品牌或案子」入口就消失）。
+     */
+    @Test
+    fun 重試成功後復原到原本未歸案_本機也要回到未歸案() {
+        seedTwoBrands()
+        seedDraft("draft_u", dealId = "", status = DraftAssignmentStatus.DRAFT_ASSIGNMENT_STATUS_UNASSIGNED)
+
+        val id = repository.assignDraftToDealAcrossBrands("draft_u", otherBrand, otherDeal)!!
+        api.brandAssignFailures += ApiException("internal", 500, "boom")
+        clock.now += 4_000
+        runBlocking { repository.flushCrossBrandAssignments() }
+        assertEquals(CrossBrandRetry.APPLIED, runBlocking { repository.retryCrossBrandNow(id) })
+
+        // 送出成功之後按復原：反向指令送回原品牌，原本就沒有案子，雲端退回未歸案。
+        assertTrue("送出後按復原要能送反向指令", repository.undo(id))
+        clock.now += 10
+        runBlocking { repository.flushCrossBrandAssignments() }
+
+        val server = api.serverDrafts["draft_u"]!!
+        val local = vault.draft("draft_u")
+        assertEquals(
+            "前提：雲端真的退回未歸案（實際 ${server.assignmentStatus}）",
+            DraftAssignmentStatus.DRAFT_ASSIGNMENT_STATUS_UNASSIGNED,
+            server.assignmentStatus,
+        )
+        assertEquals("本機要等於雲端回執的狀態", server.assignmentStatus, local.assignmentStatus)
+        assertEquals("未歸案就沒有案子", "", local.dealId)
+        assertEquals("", local.dealShortName)
+        assertEquals(brandId, local.brandId)
+        assertEquals(brandName, local.brandDisplayName)
+        assertEquals(3L, local.revision)
+        // 草稿頁回到「這場是哪個案子？」：未歸案分支才看得到「選品牌或案子」。
+        val deal = awaitDeal()
+        assertEquals(DraftAssignmentStatus.DRAFT_ASSIGNMENT_STATUS_UNASSIGNED, deal.status)
+        assertEquals("", deal.dealId)
+        assertTrue("清單要留著才能再選", deal.brandGroups.isNotEmpty())
+    }
+
     @Test
     fun 四秒內連點兩個案子_只送最後一個() {
         seedTwoBrands()

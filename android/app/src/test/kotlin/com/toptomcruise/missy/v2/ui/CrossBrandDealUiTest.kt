@@ -8,6 +8,7 @@ import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -30,6 +31,7 @@ import com.toptomcruise.missy.v2.data.testDatabase
 import com.toptomcruise.missy.v2.data.upload.ProcessingCoordinator
 import com.toptomcruise.missy.v2.data.upload.SegmentUploader
 import com.toptomcruise.missy.v2.designsystem.MissyTheme
+import com.toptomcruise.missy.v2.designsystem.noOrphan
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -173,6 +175,42 @@ class CrossBrandDealUiTest {
             "放棄之後要有交代（notice=${presenter.ui.value.notice?.message}）",
             presenter.ui.value.notice?.message != null,
         )
+    }
+
+    /**
+     * 退修：原本未歸案 → 選別的品牌 → 送出 500 → 按重試成功 → 按復原。
+     * 雲端把這一場退回未歸（沒有案子），本機也要照回執寫：草稿頁回到「這場是哪個案子？」，
+     * 「選品牌或案子」入口要回來，不能卡在「已歸到一個空案子」直到補拉。
+     */
+    @Test
+    fun 重試成功後復原到原本未歸案_草稿頁回到這場是哪個案子() {
+        launch()
+        selectCrossBrandAndFail()
+        // 重試成功（這一輪新增的「送出後可復原」入口就在這裡）。
+        compose.onNodeWithTag("deal-cross-retry").performClick()
+        awaitCondition { api.appliedBrandAssignments.size == 1 }
+        settle()
+        assertTrue(
+            "前提：重試成功要給復原（notice=${presenter.ui.value.notice?.message}）",
+            presenter.ui.value.notice?.undo != null,
+        )
+
+        // 快訊的復原就是畫面上唯一的「復原」（排版會把兩個字綁在一起，用 noOrphan 對）。
+        compose.onNodeWithText(noOrphan("復原")).performClick()
+        clock.now += 10
+        runBlocking { repository.flushCrossBrandAssignments() }
+        settle()
+
+        val deal = presenter.ui.value.draft?.deal
+        assertEquals(
+            "雲端是未歸案，本機也要是未歸案（實際 status=${deal?.status} deal='${deal?.dealId}'）",
+            DealAssignmentStateUi.UNASSIGNED,
+            deal?.status,
+        )
+        assertEquals("未歸案就沒有案子", "", deal?.dealId)
+        assertEquals("品牌回到原本那一個", "brand_shanwu", deal?.brandId)
+        assertTrue("草稿頁要回到「這場是哪個案子？」", row("deal-pick"))
+        assertTrue("要走未歸案那一張卡（不是已歸到）", row("deal-unassigned"))
     }
 
     // ---------------------------------------------------------------- 底座

@@ -77,7 +77,8 @@ object DealProjection {
         val brandDisplayName = target?.targetBrandDisplayName ?: draft.brandDisplayName
         val dealId = target?.targetDealId ?: draft.dealId
         val shortName = target?.targetDealShortName ?: draft.dealShortName
-        val status = if (target == null) draft.assignmentStatus else DraftAssignmentStatus.DRAFT_ASSIGNMENT_STATUS_CONFIRMED
+        // 等復原／送出中先照使用者的動作顯示；沒有案子可放（復原到原本未歸）就是未歸案。
+        val status = target?.placement?.status ?: draft.assignmentStatus
         val selectable = selectableSummaries(vault, brandId)
         val choices = selectable
             .filter { it.dealId != dealId }

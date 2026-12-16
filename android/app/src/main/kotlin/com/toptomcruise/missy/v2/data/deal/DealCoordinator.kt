@@ -363,12 +363,15 @@ class DealCoordinator(
             if (cached != null && cached.brandDisplayName != brandName) {
                 vault.saveDeal(cached.toBuilder().setBrandDisplayName(brandName).build())
             }
+            // 回執的狀態就是雲端現在的狀態：有案子是已歸到，沒有案子（例如復原到原本未歸）
+            // 就是未歸案；照它寫，不一律寫 CONFIRMED，也不在這裡另外看字串猜。
+            val placement = action.placement
             vault.updateDraftDeal(
                 draftId = action.draftId,
-                dealId = action.targetDealId,
-                dealShortName = action.targetDealShortName,
-                assignmentStatus = DraftAssignmentStatus.DRAFT_ASSIGNMENT_STATUS_CONFIRMED,
-                assignmentSource = DraftAssignmentSource.DRAFT_ASSIGNMENT_SOURCE_HUMAN,
+                dealId = placement.dealId,
+                dealShortName = placement.dealShortName,
+                assignmentStatus = placement.status,
+                assignmentSource = placement.source,
                 revision = receipt.revision,
                 suggestedShortName = "",
                 brandId = brandId,

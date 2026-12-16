@@ -1,5 +1,7 @@
 package com.toptomcruise.missy.v2.data.deal
 
+import com.toptomcruise.missy.v2.DraftAssignmentSource
+import com.toptomcruise.missy.v2.DraftAssignmentStatus
 import com.toptomcruise.missy.v2.data.draft.MutationRejection
 
 /** 跨品牌選案走到哪裡：只有等復原的那一段在 4 秒窗內，之後都交給雲端。 */
@@ -21,6 +23,32 @@ enum class CrossBrandRetry {
 
     /** 已經沒有這一筆（送出過、復原過或放棄過）。 */
     GONE,
+}
+
+/**
+ * 這次送出去之後這一場留在哪裡：雲端最後寫下的品牌、案子與歸案狀態。
+ * 有案子＝已歸到那一案；沒有案子＝未歸案（品牌換了卻沒有案子可放，雲端就是退回未歸，
+ * 不會留下「已歸到一個空案子」）。套回執時照這一個寫，不在套用時另外看字串猜。
+ */
+data class CrossBrandPlacement(
+    val brandId: String,
+    val brandDisplayName: String,
+    val dealId: String,
+    val dealShortName: String,
+) {
+    val status: DraftAssignmentStatus
+        get() = if (dealId.isBlank()) {
+            DraftAssignmentStatus.DRAFT_ASSIGNMENT_STATUS_UNASSIGNED
+        } else {
+            DraftAssignmentStatus.DRAFT_ASSIGNMENT_STATUS_CONFIRMED
+        }
+
+    val source: DraftAssignmentSource
+        get() = if (dealId.isBlank()) {
+            DraftAssignmentSource.DRAFT_ASSIGNMENT_SOURCE_UNSPECIFIED
+        } else {
+            DraftAssignmentSource.DRAFT_ASSIGNMENT_SOURCE_HUMAN
+        }
 }
 
 /**
@@ -56,6 +84,10 @@ data class CrossBrandAssignment(
     /** 這一次是同一個 client_mutation_id 的重試。 */
     val retried: Boolean = false,
 ) {
+    /** 套回執時要寫下的歸案狀態；原本就未歸案的那一場，復原也是回到未歸。 */
+    val placement: CrossBrandPlacement
+        get() = CrossBrandPlacement(targetBrandId, targetBrandDisplayName, targetDealId, targetDealShortName)
+
     /** 畫面要不要用使用者的動作蓋掉資料庫的內容：等復原與送出中都算。 */
     val showsTarget: Boolean
         get() = phase == CrossBrandPhase.WAITING_UNDO || phase == CrossBrandPhase.SENDING

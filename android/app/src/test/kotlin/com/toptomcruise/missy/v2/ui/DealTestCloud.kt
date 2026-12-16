@@ -307,20 +307,42 @@ class DealFakeCloud(
             brandReceipts[clientId] = result
             return result
         }
-        val targetDeal = serverDeals[body.restoreDealId]
-            ?: throw ApiException("not_found", 404, "找不到這個案子")
-        if (targetDeal.brandId != body.brandId) {
+        // 照真雲端：「restore_deal_id 空白＝案子退回未歸」，只有帶案子才是已歸到那一案。
+        val targetDeal = if (body.restoreDealId.isBlank()) {
+            null
+        } else {
+            serverDeals[body.restoreDealId] ?: throw ApiException("not_found", 404, "找不到這個案子")
+        }
+        if (targetDeal != null && targetDeal.brandId != body.brandId) {
             throw ApiException("bad_request", 400, "這個案子不屬於這個品牌")
         }
+        val targetBrandId = targetDeal?.brandId ?: body.brandId
+        val targetBrandName = targetDeal?.brandDisplayName
+            ?: serverDeals.values.firstOrNull { it.brandId == targetBrandId }?.brandDisplayName
+            ?: draft.brandDisplayName
         val previousBrandId = draft.brandId
         val previousDealId = draft.dealId
         val nextRevision = draft.revision + 1
+        val assigned = targetDeal != null
         serverDrafts[draftId] = draft.toBuilder()
-            .setBrandId(targetDeal.brandId)
-            .setBrandDisplayName(targetDeal.brandDisplayName)
-            .setDealId(targetDeal.dealId)
-            .setDealShortName(targetDeal.shortName)
-            .setAssignmentStatus(DraftAssignmentStatus.DRAFT_ASSIGNMENT_STATUS_CONFIRMED)
+            .setBrandId(targetBrandId)
+            .setBrandDisplayName(targetBrandName)
+            .setDealId(targetDeal?.dealId.orEmpty())
+            .setDealShortName(targetDeal?.shortName.orEmpty())
+            .setAssignmentStatus(
+                if (assigned) {
+                    DraftAssignmentStatus.DRAFT_ASSIGNMENT_STATUS_CONFIRMED
+                } else {
+                    DraftAssignmentStatus.DRAFT_ASSIGNMENT_STATUS_UNASSIGNED
+                },
+            )
+            .setAssignmentSource(
+                if (assigned) {
+                    DraftAssignmentSource.DRAFT_ASSIGNMENT_SOURCE_HUMAN
+                } else {
+                    DraftAssignmentSource.DRAFT_ASSIGNMENT_SOURCE_UNSPECIFIED
+                },
+            )
             .setRevision(nextRevision)
             .build()
         val result = BrandAssignmentResult.newBuilder()
@@ -335,8 +357,8 @@ class DealFakeCloud(
             )
             .setBrand(
                 com.toptomcruise.missy.v2.brand {
-                    brandId = targetDeal.brandId
-                    displayName = targetDeal.brandDisplayName
+                    brandId = targetBrandId
+                    displayName = targetBrandName
                     revision = 1
                     createdAt = timestampFromEpochMillis(1)
                     updatedAt = timestampFromEpochMillis(1)
