@@ -447,6 +447,13 @@ resetLegacyWrite:
 UPDATE legacy_write SET not_before = :not_before, status = :status, attempts = 0, last_error = NULL
 WHERE client_mutation_id = :client_mutation_id;
 
+-- 雲端明確回過版本衝突、使用者按重試：同一列換新 id 原地解鎖（拒絕回執綁在舊 id 上，
+-- 同一個 id 再送只會拿回同一張衝突）。內容與 preimage 不動：preimage 已在補拉時換成雲端那一版。
+retryLegacyWrite:
+UPDATE legacy_write SET client_mutation_id = :new_id, not_before = :not_before, status = :status,
+  attempts = 0, last_error = NULL
+WHERE client_mutation_id = :client_mutation_id;
+
 updateLegacyWritePreImage:
 UPDATE legacy_write SET pre_image_json = ? WHERE client_mutation_id = ?;
 

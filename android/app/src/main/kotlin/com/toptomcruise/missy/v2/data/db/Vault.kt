@@ -889,6 +889,16 @@ class Vault(
         )
     }
 
+    /** 明確衝突後的使用者重試：同一列換新 id 原地解鎖；內容與 preimage 不動（base 照補拉後的 preimage）。 */
+    fun retryLegacyWrite(id: String, newId: String, notBefore: Long) {
+        q.retryLegacyWrite(
+            new_id = newId,
+            not_before = notBefore,
+            status = LegacyWriteStatus.PENDING.name,
+            client_mutation_id = id,
+        )
+    }
+
     fun updateLegacyWritePreImage(id: String, json: String) {
         q.updateLegacyWritePreImage(json, id)
     }

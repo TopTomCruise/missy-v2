@@ -2045,21 +2045,29 @@ class DraftEditor(
         val row = vault.legacyWrite(clientMutationId) ?: return null
         if (row.status != LegacyWriteStatus.REJECTED) return null
         val draftId = draftIdOf(row) ?: return null
+        val conflicting = row.lastError == MutationRejection.CODE_CONFLICT
         // 版本衝突的列一律先補拉：衝突已寫進 DB、記號還沒寫就中斷時，記號不可信，不能拿舊內容解鎖。
-        val mustPull = row.lastError == MutationRejection.CODE_CONFLICT ||
-            vault.setting(refreshKey(draftId)) == "1"
+        val mustPull = conflicting || vault.setting(refreshKey(draftId)) == "1"
         if (mustPull && !pullEntity(vault.syncEntityId(row), draftId)) {
             return null
         }
+        // 首次送出與「結果不明」（斷線、回應遺失）一律沿用原 id：雲端可能已經套用了，換 id 會生效兩次。
+        // 只有雲端明確回過版本衝突才換新 id：拒絕回執綁在原 id 上，同一個 id 再送只會拿回同一張衝突。
+        // base 不必另外寫：preimage 已在上面補拉成雲端那一版，送出端的 base 從它算。
+        val id = if (conflicting) ids.nextClientMutationId() else clientMutationId
         val queued = vault.transactionResult {
             if (vault.legacyWrite(clientMutationId)?.status != LegacyWriteStatus.REJECTED) return@transactionResult null
-            vault.resetLegacyWrite(clientMutationId, clock.nowMs())
-            // 跟解鎖同一個交易、在送出之前回報：之後的回執一定對得到這一筆。
-            val row = vault.legacyWrite(clientMutationId)
-            if (row != null && row.isReply() && newestReply(row.entityId)?.clientMutationId == clientMutationId) {
-                replyTextOf(row.route, row.bodyJson)?.let { onReplyQueued(row.entityId, clientMutationId, it) }
+            if (id == clientMutationId) {
+                vault.resetLegacyWrite(clientMutationId, clock.nowMs())
+            } else {
+                vault.retryLegacyWrite(clientMutationId, id, clock.nowMs())
             }
-            QueuedRetry(clientMutationId, vault.legacyWrite(clientMutationId)?.let(::confirmedRevisionOf))
+            // 跟解鎖同一個交易、在送出之前回報：之後的回執一定對得到這一筆。
+            val row = vault.legacyWrite(id)
+            if (row != null && row.isReply() && newestReply(row.entityId)?.clientMutationId == id) {
+                replyTextOf(row.route, row.bodyJson)?.let { onReplyQueued(row.entityId, id, it) }
+            }
+            QueuedRetry(id, vault.legacyWrite(id)?.let(::confirmedRevisionOf))
         } ?: return null
         schedule(0)
         return queued

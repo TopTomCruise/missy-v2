@@ -432,17 +432,18 @@ class DueNotificationBehaviorTest {
             Thread.sleep(10)
         }
 
-        // 同一個 id 之後真的被拒絕：還能再按；重試仍是同一個 client_mutation_id
-        // （連網的雲端存了同一張拒絕回執，換 id 只會多做一次，票 #164／#174）。
+        // 同一個 id 之後真的被拒絕（雲端明確回版本衝突）：還能再按，而且會換成新 id 重排。
+        // 拒絕回執綁在原 id 上，沿用同一個 id 只會拿回同一張衝突、永遠送不出去。
         vault.rejectLegacyWrite(id, "conflict")
         presenter.retryRejected(id)
         awaitCondition(timeoutMs = 2_000) {
-            vault.legacyWritesForEntity("todo_not_rejected").any { it.status == LegacyWriteStatus.PENDING }
+            vault.legacyWritesForEntity("todo_not_rejected").any {
+                it.status == LegacyWriteStatus.PENDING && it.clientMutationId != id
+            }
         }
-        assertEquals(
-            "重試是同一個 client_mutation_id，不再換 id 重排",
-            id,
-            vault.legacyWritesForEntity("todo_not_rejected").single().clientMutationId,
+        assertTrue(
+            "明確衝突後的重試要換新 id，否則重送只會撞同一張拒絕回執",
+            vault.legacyWritesForEntity("todo_not_rejected").any { it.clientMutationId != id },
         )
     }
 

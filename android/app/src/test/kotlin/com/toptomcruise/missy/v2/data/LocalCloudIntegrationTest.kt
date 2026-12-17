@@ -503,6 +503,156 @@ class LocalCloudIntegrationTest {
         }
     }
 
+    /**
+     * 升級前留在舊佇列的那一筆：雲端已經先被另一台改過，舊列送出去得到版本衝突。
+     * 使用者按重試要真的送得達——雲端把拒絕回執綁在原 id 上，同一個 id 再送只會拿回同一張衝突。
+     */
+    @Test
+    fun `it-legacy-conflict · 帶舊列升級：雲端先改過，衝突後按重試換新 id 才送得達`() {
+        val session = newSession()
+        try {
+            val question = session.pendingByKey("decision_process")
+            val id = "cm_legacy_conflict_${session.suffix}"
+            val mine = "我改的那一句"
+            val theirs = "另一台先補的"
+            val body = ProtoJson.write(
+                Mutations.pendingAnswer(
+                    Mutations.ref(session.workspace, id, question.pendingId, question.revision),
+                    question.pendingId,
+                    PendingAnswerKind.PENDING_ANSWER_KIND_TEXT,
+                    mine,
+                ),
+            )
+            val preImage = session.vault.pendingCard(question.pendingId)!!.preImageJson()
+
+            // 升級前的形狀：佇列表還叫 mutation，裡面真的有一列使用者的字。
+            session.driver.resetLegacyWriteToMutationTable()
+            session.driver.execute(
+                null,
+                "INSERT INTO mutation VALUES (?,?, 'PENDING_ANSWER','',0,?,0,'PENDING',0,NULL,?,0)",
+                4,
+            ) {
+                bindString(0, id)
+                bindString(1, question.pendingId)
+                bindString(2, body)
+                bindString(3, preImage)
+            }
+            session.driver.execute(null, "PRAGMA user_version = 3", 0)
+            MissyDatabase.Schema.migrate(session.driver, 3, MissyDatabase.Schema.version).value
+            assertEquals(body, session.vault.legacyWrite(id)!!.bodyJson, "升級後舊列與使用者的字都還在")
+
+            // 另一台先送了同一個 base 的答案：雲端版本前進一版。
+            val prior = Mutations.pendingAnswer(
+                Mutations.ref(session.workspace, "cm_prior_${session.suffix}", question.pendingId, question.revision),
+                question.pendingId,
+                PendingAnswerKind.PENDING_ANSWER_KIND_TEXT,
+                theirs,
+            )
+            runBlocking { session.api.sendMutation(session.pendingMutation(question.pendingId, prior, question.revision)) }
+            assertEquals(theirs, session.serverFacts().single { it.first == question.pendingId }.second)
+
+            // 舊列送出去 → 衝突：停住，使用者的字與拒絕原因都還在（重開也一樣）。
+            assertEquals(0, runBlocking { session.sender.drain() }.sent)
+            val (reopened, driver) = session.reopen()
+            try {
+                assertEquals(MutationRejection.CODE_CONFLICT, reopened.legacyWrite(id)!!.lastError)
+                assertEquals(body, reopened.legacyWrite(id)!!.bodyJson)
+            } finally {
+                driver.close()
+            }
+
+            // 使用者按重試：先補拉雲端那一版，再以新的 id 與新的 base 重送。這次真的送達。
+            val retry = runBlocking { session.editor.retryWithBase(id) }!!
+            assertTrue(
+                retry.clientMutationId != id,
+                "明確衝突後重試要換新 id：雲端把拒絕回執綁在原 id 上，同一個 id 只會再撞一次",
+            )
+            assertEquals(1, runBlocking { session.sender.drain() }.sent)
+            assertNull(session.vault.legacyWrite(id), "送達就收掉舊的那一列")
+            assertEquals(mine, session.serverFacts().single { it.first == question.pendingId }.second)
+            assertEquals(question.revision + 2, session.serverPending(question.pendingId).revision, "另一台一版、重試一版")
+            assertEquals(PendingStatus.PENDING_STATUS_ANSWERED, session.serverPending(question.pendingId).status)
+        } finally {
+            session.close()
+        }
+    }
+
+    /**
+     * 升級前留在舊佇列的那一筆送出後，回應在回程遺失：雲端其實已經套用。
+     * 重開要看得到使用者的原字，重送沿用同一個 client_mutation_id（雲端只生效一次），成功才清列。
+     */
+    @Test
+    fun `it-legacy-lost · 帶舊列升級：套用後回應遺失，重開讀原字，同一個 id 重送只生效一次`() {
+        var dropsLeft = 1
+        val sentIds = mutableListOf<String>()
+        val session = newSession { real ->
+            object : CloudApi by real {
+                override suspend fun sendMutation(mutation: PendingMutation): Receipt {
+                    sentIds += mutation.clientMutationId
+                    val receipt = real.sendMutation(mutation)
+                    if (dropsLeft > 0) {
+                        dropsLeft -= 1
+                        throw ApiException.network(IOException("回應在回來的路上遺失"))
+                    }
+                    return receipt
+                }
+            }
+        }
+        try {
+            val question = session.pendingByKey("decision_process")
+            val id = "cm_legacy_lost_${session.suffix}"
+            val text = "帶舊列升級的字"
+            val body = ProtoJson.write(
+                Mutations.pendingAnswer(
+                    Mutations.ref(session.workspace, id, question.pendingId, question.revision),
+                    question.pendingId,
+                    PendingAnswerKind.PENDING_ANSWER_KIND_TEXT,
+                    text,
+                ),
+            )
+            val preImage = session.vault.pendingCard(question.pendingId)!!.preImageJson()
+            session.driver.resetLegacyWriteToMutationTable()
+            session.driver.execute(
+                null,
+                "INSERT INTO mutation VALUES (?,?, 'PENDING_ANSWER','',0,?,0,'PENDING',0,NULL,?,0)",
+                4,
+            ) {
+                bindString(0, id)
+                bindString(1, question.pendingId)
+                bindString(2, body)
+                bindString(3, preImage)
+            }
+            session.driver.execute(null, "PRAGMA user_version = 3", 0)
+            MissyDatabase.Schema.migrate(session.driver, 3, MissyDatabase.Schema.version).value
+            assertEquals(body, session.vault.legacyWrite(id)!!.bodyJson)
+
+            // 送出：雲端真的改了，只是回應沒回來。
+            val lost = runBlocking { session.sender.drain() }
+            assertEquals(0, lost.sent)
+            assertTrue(lost.retryWithBackoff, "回應遺失要退避重送，不是當成沒發生")
+            assertEquals(text, session.serverFacts().single { it.first == question.pendingId }.second, "雲端其實已經收下")
+
+            // 重開（新的 Vault 連線）：舊列還在、原字還在、狀態仍是等重送。
+            val (reopened, driver) = session.reopen()
+            try {
+                val row = reopened.legacyWrite(id)!!
+                assertEquals(LegacyWriteStatus.PENDING, row.status)
+                assertEquals(body, row.bodyJson)
+            } finally {
+                driver.close()
+            }
+
+            // 同一個 client_mutation_id 再送一次：雲端回同一張回執，版本只前進一版，成功才清列。
+            assertEquals(1, runBlocking { session.sender.drain() }.sent)
+            assertEquals(listOf(id, id), sentIds, "結果不明的那一筆必須沿用原 id，換 id 會生效兩次")
+            assertNull(session.vault.legacyWrite(id))
+            assertEquals(question.revision + 1, session.serverPending(question.pendingId).revision)
+            assertEquals(listOf(question.pendingId to text), session.serverFacts().filter { it.first == question.pendingId })
+        } finally {
+            session.close()
+        }
+    }
+
     // ---------------------------------------------------------------- 測試大廳
 
     private class Session(
@@ -514,7 +664,7 @@ class LocalCloudIntegrationTest {
         val sender: LegacyWriteDrain,
         val draft: Draft,
         val clock: FixedClock,
-        private val driver: JdbcSqliteDriver,
+        val driver: JdbcSqliteDriver,
         private val databaseFile: File,
     ) {
         fun pendingByKey(key: String) = draft.pendingList.first { it.questionKey == key }

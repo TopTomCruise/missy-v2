@@ -28,6 +28,8 @@ export const REQUIRED_SCENARIOS = [
   { id: 'it-todo-reply-invalid', what: '看不出期限時伺服器回 4xx、期限不變、輸入留著可以放棄' },
   { id: 'it-todo-online-due', what: '連網改期限 4 秒內復原不送、逾時只送一次，回執補拉後日期一致' },
   { id: 'it-todo-online-invalid', what: '連網改期限看不懂時期限不變、原文留著可以放棄' },
+  { id: 'it-legacy-lost', what: '帶舊列升級：套用後回應遺失，重開讀原字，同一個 id 重送只生效一次' },
+  { id: 'it-legacy-conflict', what: '帶舊列升級：雲端先改過，衝突後按重試換新 id 才送得達' },
 ];
 
 /** 至少要看到這麼多必要情境各自通過；少一個就代表有人刪掉而不是修好。 */
