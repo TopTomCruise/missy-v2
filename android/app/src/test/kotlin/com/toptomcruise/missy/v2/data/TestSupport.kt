@@ -36,6 +36,30 @@ import kotlinx.coroutines.CompletableDeferred
 import java.nio.file.Files
 import java.util.concurrent.atomic.AtomicInteger
 
+/**
+ * 把測試資料庫倒回 3.sqm 之前的形狀：舊版佇列叫 `mutation`（票 #112 之前的表名）。
+ * 升級測試要從真的舊表跑 3.sqm，不是從改名後的表假裝。
+ */
+const val LEGACY_MUTATION_TABLE_SQL = """CREATE TABLE mutation (
+  client_mutation_id TEXT NOT NULL PRIMARY KEY,
+  entity_id TEXT NOT NULL,
+  kind TEXT NOT NULL,
+  field TEXT NOT NULL,
+  base_revision INTEGER NOT NULL,
+  body_json TEXT NOT NULL,
+  not_before INTEGER NOT NULL,
+  status TEXT NOT NULL,
+  attempts INTEGER NOT NULL,
+  last_error TEXT,
+  pre_image_json TEXT NOT NULL,
+  created_at INTEGER NOT NULL
+)"""
+
+fun app.cash.sqldelight.driver.jdbc.sqlite.JdbcSqliteDriver.resetLegacyWriteToMutationTable() {
+    execute(null, "DROP TABLE IF EXISTS legacy_write", 0)
+    execute(null, LEGACY_MUTATION_TABLE_SQL, 0)
+}
+
 /** 測試資料庫與它的 driver：模擬舊列時要直接寫 legacy_write（見 [seedLegacyWrite]）。 */
 private val testDrivers = java.util.Collections.synchronizedMap(java.util.WeakHashMap<MissyDatabase, JdbcSqliteDriver>())
 private val testVaultDatabases = java.util.Collections.synchronizedMap(java.util.WeakHashMap<Vault, MissyDatabase>())

@@ -3,7 +3,7 @@
 // 用法：PR_BODY=... BASE_SHA=... HEAD_SHA=... node scripts/check-pr.mjs
 // 說明一律從環境變數讀，不進 shell 指令；改說明會由 CI 的 pull_request[edited] 重跑。
 // 只改文件、設定或生成碼的 PR 直接通過。
-// 離線佇列的動作清單是凍結的（票 #85）：多一種動作就得有 offline-approved 標籤，這一條會擋合併。
+// 離線寫入佇列已刪（票 #112）：正式程式再出現入列入口或離線動作清單就擋合併，除非貼 offline-approved。
 import { execFileSync } from 'node:child_process';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -21,7 +21,8 @@ const MUTATION_KINDS_LIST_FILE = 'android/app/src/test/kotlin/com/toptomcruise/m
 // Tom／Andrj 貼這個標籤，代表核准新動作真的要走離線佇列。
 const OFFLINE_LABEL = 'offline-approved';
 // 和 MutationKindsTest 的失敗訊息同一句：動作變了就是這個結論。
-const OFFLINE_REFUSAL = '離線佇列的動作變了：新動作請走連網送出；確定要離線，要在 PR 貼 `offline-approved` 標籤並更新這份清單。';
+const OFFLINE_REFUSAL =
+  '離線寫入佇列已刪（票 #112）：正式程式不能再有 INSERT INTO legacy_write 或 `enum class MutationKind`；動作一律連網送出。確定要恢復離線，要在 PR 貼 `offline-approved` 標籤。';
 // 這一條會擋合併，所以檢查自己壞掉時要 fail closed：讀不到 diff 就不知道清單有沒有被動。
 const OFFLINE_UNREADABLE = '讀不到改動清單（git diff）：無法確認離線動作清單有沒有被改，這一條不放行；先讓 check-pr 讀得到 git 事件資料（BASE_SHA／HEAD_SHA）再合併。';
 
@@ -90,20 +91,33 @@ function mutationKindsIn(source) {
 }
 
 /**
- * 這次 PR 有沒有動到「離線動作清單」：清單檔本身，或 MutationKind 的列舉常數。
- * @param {{ files?: string[], sourceBefore?: string|null, sourceAtHead?: string|null }} input
- * @returns {boolean} 讀不到列舉就當動了
+ * 正式程式裡還有沒有「寫進舊離線佇列」的入口（票 #112）。
+ * 現在只剩升級前留下的 `legacy_write` 舊列可讀、送、刪；任何 INSERT 或離線動作清單都算回來。
+ * @param {string | null} source Vault.sq 或 Mutations.kt 全文
+ * @returns {boolean} 讀不到就當有：這一條擋合併，不放行。
+ */
+export function offlineWritesIn(source) {
+  const text = String(source ?? '').replace(/\s+/g, ' ').toLowerCase();
+  if (text.trim() === '') return false;
+  // 入列入口：任何寫 legacy_write 的 INSERT（含 INSERT OR REPLACE）都算離線佇列回來。
+  if (text.includes('into legacy_write') && text.includes('insert')) return true;
+  if (text.includes('enum class mutationkind')) return true;
+  return text.includes('fun insertlegacywrite') || text.includes('fun insertmutation') || text.includes('fun enqueuemutation');
+}
+
+/**
+ * 這次 PR 有沒有動到「離線寫入的入口」：Vault.sq、Mutations.kt 或 Vault.kt。
+ * 讀不到就當動了。
  */
 export function offlineKindsTouched({ files = [], sourceBefore = null, sourceAtHead = null } = {}) {
   const changed = files.map(pathOf).filter(Boolean);
-  // 清單檔本身就是白名單：新增、修改、刪除都算改到它。
   if (changed.includes(MUTATION_KINDS_LIST_FILE)) return true;
+  if (changed.some((file) => file.endsWith('Vault.sq') || file.endsWith('Vault.kt'))) {
+    // 動到資料層：以改完的內容判斷，不看列舉差異。
+    return offlineWritesIn(sourceAtHead) || String(sourceAtHead ?? '').trim() === '';
+  }
   if (!changed.includes(MUTATION_KINDS_FILE)) return false;
-  const before = mutationKindsIn(sourceBefore);
-  const atHead = mutationKindsIn(sourceAtHead);
-  // 讀不到就證明不了列舉沒動；寧可當動了。
-  if (before === null || atHead === null) return true;
-  return before.join() !== atHead.join();
+  return offlineWritesIn(sourceAtHead) || String(sourceAtHead ?? '').trim() === '';
 }
 
 /**
