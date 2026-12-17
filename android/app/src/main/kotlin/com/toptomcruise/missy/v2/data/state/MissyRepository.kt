@@ -890,10 +890,34 @@ class MissyRepository(
         if (deals?.undoCrossBrand(clientMutationId) == true) return true
         // 歸案的確認／改選／開新案：4 秒內收掉，還沒送出的東西什麼都不送。
         if (deals?.undoOnlineAssignment(clientMutationId) == true) return true
-        if (editor.undoOnlineTodoAction(clientMutationId)) return true
-        if (editor.undoOnlinePendingAnswer(clientMutationId)) return true
-        if (editor.undoOnlineSuggestionDecision(clientMutationId)) return true
-        return editor.undoOnlineLetterAction(clientMutationId)
+        // 復原後補拉記號可能還在（剛才的補拉被這一筆擋下）：收回來就立刻補一次。
+        editor.onlineTodoActionById(clientMutationId)?.let { action ->
+            if (editor.undoOnlineTodoAction(clientMutationId)) {
+                pullIfMarked(action.draftId)
+                return true
+            }
+        }
+        editor.onlinePendingAnswer(clientMutationId)?.let { action ->
+            if (editor.undoOnlinePendingAnswer(clientMutationId)) {
+                pullIfMarked(action.draftId)
+                return true
+            }
+        }
+        editor.onlineSuggestionDecision(clientMutationId)?.let { action ->
+            if (editor.undoOnlineSuggestionDecision(clientMutationId)) {
+                pullIfMarked(action.draftId)
+                return true
+            }
+        }
+        editor.onlineLetterActionById(clientMutationId)?.let { action ->
+            if (editor.undoOnlineLetterAction(clientMutationId)) {
+                pullIfMarked(action.draftId)
+                return true
+            }
+        }
+        // 升級前留在佇列的舊列已經沒有「4 秒內復原」這條路（復原窗只給連網動作）；
+        // 那一筆還在佇列就代表它會照原順序送出去。
+        return false
     }
 
     /**
