@@ -1,5 +1,6 @@
 package com.toptomcruise.missy.v2.data.draft
 
+import com.toptomcruise.missy.v2.data.todoAction
 import app.cash.sqldelight.driver.jdbc.sqlite.JdbcSqliteDriver
 import com.toptomcruise.missy.v2.Draft
 import com.toptomcruise.missy.v2.TodoActionKind
@@ -55,9 +56,9 @@ class RefreshHardStopTest {
             vault.saveDraft(cloud.serverDraft())
             val editor = DraftEditor(vault, hungApi, clock, {})
             val id = editor.todoAction(cloud.todoId, TodoActionKind.TODO_ACTION_KIND_REPLY, replyText = "tomorrow")!!
-            val sender = MutationSender(vault, hungApi, clock, editor::applyReceipt, editor::onMutationRejected)
+            val sender = LegacyWriteDrain(vault, hungApi, clock, editor::applyReceipt, editor::onMutationRejected)
             val job: suspend () -> Unit = {
-                sender.flush()
+                sender.drain()
                 Unit
             }
             job.startCoroutine(Continuation(EmptyCoroutineContext) { firstRunFinished = true; it.getOrThrow() })
@@ -75,8 +76,8 @@ class RefreshHardStopTest {
             assertEquals(LegacyWriteStatus.PENDING, vault.legacyWrite(queuedId)!!.status, "重開後只有原本那一筆")
             assertEquals(1, cloud.appliedIds.count { it == queuedId }, "關掉前雲端只套用一次")
 
-            val sender = MutationSender(vault, cloud, clock, editor::applyReceipt, editor::onMutationRejected)
-            val flushed = runBlocking { sender.flush() }
+            val sender = LegacyWriteDrain(vault, cloud, clock, editor::applyReceipt, editor::onMutationRejected)
+            val flushed = runBlocking { sender.drain() }
             assertEquals(1, flushed.sent)
             assertEquals(listOf(queuedId, queuedId), cloud.attempts.map { it.clientMutationId }, "同一個 id 重送，不是新的一筆")
             assertEquals(1, cloud.appliedIds.count { it == queuedId }, "重送沒有讓同一筆再生效一次")

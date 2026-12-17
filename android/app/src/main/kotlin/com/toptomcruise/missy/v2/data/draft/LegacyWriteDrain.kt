@@ -67,6 +67,7 @@ class LegacyWriteDrain(
                 entityId = row.entityId,
                 route = row.route,
                 bodyJson = Mutations.withRef(row, base),
+                baseRevision = base,
             )
             var dealResult: com.toptomcruise.missy.v2.DealMutationResult? = null
             val receipt = try {

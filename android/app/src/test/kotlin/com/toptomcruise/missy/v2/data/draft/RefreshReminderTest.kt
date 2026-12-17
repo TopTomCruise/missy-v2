@@ -1,5 +1,6 @@
 package com.toptomcruise.missy.v2.data.draft
 
+import com.toptomcruise.missy.v2.data.todoAction
 import app.cash.sqldelight.driver.jdbc.sqlite.JdbcSqliteDriver
 import com.toptomcruise.missy.v2.Draft
 import com.toptomcruise.missy.v2.Receipt
@@ -66,7 +67,7 @@ class RefreshReminderTest {
 
         // COMPLETE 的 4 秒窗過了才送；送達後 Worker 的補拉不能再把卡翻回未完成。
         clock.now += UndoWindow.WINDOW_MS
-        val result = sender().flush()
+        val result = sender().drain()
         assertEquals(1, result.sent)
         assertEquals(1, api.receivedIds.size)
         assertEquals(TodoState.TODO_STATE_DONE, vault.todo(TODO_ID)!!.state)
@@ -99,7 +100,7 @@ class RefreshReminderTest {
 
         // 送出回覆後雲端才改期限；舊日期已響過，新日期要重新排。
         clock.now += 5_000
-        assertEquals(1, sender().flush().sent)
+        assertEquals(1, sender().drain().sent)
         assertEquals(next.toString(), vault.todo(TODO_ID)!!.due.dueDate)
         clock.now = at(next, LocalTime.of(7, 30))
         coordinator(vault).run()
@@ -220,7 +221,7 @@ class RefreshReminderTest {
         )
         .build()
 
-    private fun sender() = MutationSender(
+    private fun sender() = LegacyWriteDrain(
         vault = vault,
         api = api,
         clock = clock,
@@ -292,7 +293,7 @@ class RefreshReminderTest {
 
         override suspend fun sendMutation(mutation: PendingMutation): Receipt {
             val receipt = base.sendMutation(mutation)
-            if (receipt.status == ReceiptStatus.RECEIPT_STATUS_APPLIED && mutation.kind == MutationRoute.TODO_ACTION) {
+            if (receipt.status == ReceiptStatus.RECEIPT_STATUS_APPLIED && mutation.route == MutationRoute.TODO_ACTION) {
                 applyTodo(mutation, receipt)
             }
             return receipt

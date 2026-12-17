@@ -1,5 +1,6 @@
 package com.toptomcruise.missy.v2.data.account
 
+import com.toptomcruise.missy.v2.data.todoAction
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.work.ListenableWorker
 import com.toptomcruise.missy.v2.TodoActionKind
@@ -23,7 +24,7 @@ import org.robolectric.annotation.Config
 
 /**
  * 改期限後提醒要換到新日期：舊日期已經貼在通知列上的那一則也要收掉；
- * 由背景待送工作（MutationSender.flush）寫回時，跟開著畫面改一樣。
+ * 由背景待送工作（LegacyWriteDrain.flush）寫回時，跟開著畫面改一樣。
  */
 @RunWith(AndroidJUnit4::class)
 @Config(sdk = [35], application = TestWorkApp::class)
@@ -60,7 +61,7 @@ class DueRescheduleNotificationTest : AccountSwitchTestBase() {
         assertTrue(id != null)
         val bgApp = launchApp()
         bgApp.awaitAccount("ws_jia")
-        bgApp.currentAccount().mutationSender.flush()
+        bgApp.currentAccount().legacyDrain.drain()
         bgApp.currentAccount().awaitReminder()
 
         // 等 todosChangedListener → requestReminderReschedule() 跑完（CI 較慢時多給一點時間）。

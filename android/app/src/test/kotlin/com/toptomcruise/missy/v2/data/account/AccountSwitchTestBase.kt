@@ -1,5 +1,8 @@
 package com.toptomcruise.missy.v2.data.account
 
+import com.toptomcruise.missy.v2.data.todoAction
+import com.toptomcruise.missy.v2.data.editLetterField
+import com.toptomcruise.missy.v2.data.answerPending
 import android.app.Application
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -28,7 +31,7 @@ import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
 
 /**
- * 換帳號的共同測試大廳：真的 AppContainer／Accounts／Vault／DraftEditor／MutationSender，
+ * 換帳號的共同測試大廳：真的 AppContainer／Accounts／Vault／DraftEditor／LegacyWriteDrain，
  * 只有三個 Android 邊界換成測試替身：session 儲存、雲端（[ReferenceCloud]）、SQLite 驅動。
  *
  * 驗收只從兩邊看：Repository 對外讀寫（首頁／草稿／佇列），以及雲端實際收到的請求（身分與 id）。

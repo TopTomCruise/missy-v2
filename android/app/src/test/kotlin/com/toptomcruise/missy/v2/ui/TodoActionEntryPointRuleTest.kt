@@ -1,5 +1,6 @@
 package com.toptomcruise.missy.v2.ui
 
+import com.toptomcruise.missy.v2.data.undo
 import android.app.Application
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -28,7 +29,7 @@ import com.toptomcruise.missy.v2.data.auth.SessionPair
 import com.toptomcruise.missy.v2.data.db.Recording_session
 import com.toptomcruise.missy.v2.data.db.Vault
 import com.toptomcruise.missy.v2.data.draft.DraftEditor
-import com.toptomcruise.missy.v2.data.draft.MutationSender
+import com.toptomcruise.missy.v2.data.draft.LegacyWriteDrain
 import com.toptomcruise.missy.v2.data.draft.TodoActionAvailability
 import com.toptomcruise.missy.v2.data.draft.UndoWindow
 import com.toptomcruise.missy.v2.data.net.ApiException
@@ -95,7 +96,7 @@ class TodoActionEntryPointRuleTest {
     private lateinit var api: FakeCloudApi
     private lateinit var cloud: CloudApi
     private lateinit var editor: DraftEditor
-    private lateinit var sender: MutationSender
+    private lateinit var sender: LegacyWriteDrain
     private lateinit var repository: MissyRepository
     private lateinit var presenter: T1Presenter
 
@@ -313,7 +314,7 @@ class TodoActionEntryPointRuleTest {
 
     private fun rebuild() {
         editor = DraftEditor(vault, cloud, clock, schedule = {}, timezone = { taipei.id })
-        sender = MutationSender(
+        sender = LegacyWriteDrain(
             vault = vault,
             api = cloud,
             clock = clock,

@@ -1,5 +1,7 @@
 package com.toptomcruise.missy.v2.data.account
 
+import com.toptomcruise.missy.v2.data.editLetterField
+import com.toptomcruise.missy.v2.data.answerPending
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.toptomcruise.missy.v2.PendingAnswerKind
 import com.toptomcruise.missy.v2.data.AppContainer
@@ -80,7 +82,7 @@ class AccountSwitchSequenceTest : AccountSwitchTestBase() {
         val pendingId = draft.pendingList.first().pendingId
 
         val id = jia.repository.answerPending(pendingId, PendingAnswerKind.PENDING_ANSWER_KIND_TEXT, "第一次")!!
-        jia.mutationSender.flush()
+        jia.legacyDrain.drain()
         assertEquals("第一次套用只記一次", listOf(id), jiaCloud.applied)
 
         // 雲端忘記收過這個 id：清掉回執，同一個 id 用對得上的版本再送一次，真的會再套用。
@@ -150,7 +152,7 @@ class AccountSwitchSequenceTest : AccountSwitchTestBase() {
                     // 送出：模擬背景被叫醒，手上每一組的佇列都試一次（不是目前那一組會被擋下、留著）。
                     4 -> for (workspace in models.keys) {
                         val group = held[workspace] ?: continue
-                        runCatching { group.mutationSender.flush() }
+                        runCatching { group.legacyDrain.drain() }
                     }
                     5 -> offline = true
                     6 -> offline = false

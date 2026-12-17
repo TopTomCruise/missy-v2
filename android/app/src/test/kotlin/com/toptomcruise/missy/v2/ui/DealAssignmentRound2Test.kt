@@ -1,5 +1,6 @@
 package com.toptomcruise.missy.v2.ui
 
+import com.toptomcruise.missy.v2.data.answerPending
 import android.app.Application
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -32,7 +33,7 @@ import com.toptomcruise.missy.v2.data.deal.DealCoordinator
 import com.toptomcruise.missy.v2.data.deal.DealProjection
 import com.toptomcruise.missy.v2.data.draft.ClientIds
 import com.toptomcruise.missy.v2.data.draft.DraftEditor
-import com.toptomcruise.missy.v2.data.draft.MutationSender
+import com.toptomcruise.missy.v2.data.draft.LegacyWriteDrain
 import com.toptomcruise.missy.v2.data.draft.timestampFromEpochMillis
 import com.toptomcruise.missy.v2.data.platform.NetworkMonitor
 import com.toptomcruise.missy.v2.data.recording.RecorderState
@@ -90,7 +91,7 @@ class DealAssignmentRound2Test {
     private lateinit var notices: MutableSharedFlow<String>
     private lateinit var deals: DealCoordinator
     private lateinit var editor: DraftEditor
-    private lateinit var sender: MutationSender
+    private lateinit var sender: LegacyWriteDrain
     private lateinit var auth: AuthRepository
     private lateinit var repository: MissyRepository
     private lateinit var presenter: T1Presenter
@@ -123,7 +124,7 @@ class DealAssignmentRound2Test {
             assignmentInFlight = { deals.hasAssignmentInFlight(it) },
             assignmentWaitingRetry = { deals.hasAssignmentWaitingRetry(it) },
         )
-        sender = MutationSender(
+        sender = LegacyWriteDrain(
             vault = vault,
             api = api,
             clock = clock,
@@ -492,7 +493,7 @@ class DealAssignmentRound2Test {
 
     private fun flushDeals() {
         clock.now += 4_000
-        runBlocking { sender.flush() }
+        runBlocking { sender.drain() }
     }
 
     private fun clickTag(tag: String) {

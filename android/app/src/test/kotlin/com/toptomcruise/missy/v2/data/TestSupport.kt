@@ -1,5 +1,6 @@
 package com.toptomcruise.missy.v2.data
 
+import com.toptomcruise.missy.v2.data.seedLegacyWrite
 import com.toptomcruise.missy.v2.data.account.TestDatabaseDirs
 import app.cash.sqldelight.driver.jdbc.sqlite.JdbcSqliteDriver
 import com.toptomcruise.missy.v2.AttachmentState
@@ -22,6 +23,7 @@ import com.toptomcruise.missy.v2.TranscriptionJob
 import com.toptomcruise.missy.v2.data.db.MissyDatabase
 import com.toptomcruise.missy.v2.data.db.Vault
 import com.toptomcruise.missy.v2.data.draft.LetterBody
+import com.toptomcruise.missy.v2.data.draft.LegacyWrite
 import com.toptomcruise.missy.v2.data.draft.MutationRoute
 import com.toptomcruise.missy.v2.data.draft.PendingMutation
 import com.toptomcruise.missy.v2.data.net.ApiException
@@ -33,16 +35,104 @@ import kotlinx.coroutines.CompletableDeferred
 import java.nio.file.Files
 import java.util.concurrent.atomic.AtomicInteger
 
+/** 測試資料庫與它的 driver：模擬舊列時要直接寫 legacy_write（見 [seedLegacyWrite]）。 */
+private val testDrivers = java.util.Collections.synchronizedMap(java.util.WeakHashMap<MissyDatabase, JdbcSqliteDriver>())
+private val testVaultDatabases = java.util.Collections.synchronizedMap(java.util.WeakHashMap<Vault, MissyDatabase>())
+
 fun testDatabase(): MissyDatabase {
     // Robolectric 的 sandbox classloader 不一定會觸發 JDBC ServiceLoader；明確載入一次。
     Class.forName("org.sqlite.JDBC")
     val driver = JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY)
     MissyDatabase.Schema.create(driver).value
-    return MissyDatabase(driver)
+    return MissyDatabase(driver).also { testDrivers[it] = driver }
 }
 
-fun testVault(clock: Clock = FixedClock(), zone: java.time.ZoneId = java.time.ZoneId.of("Asia/Taipei")): Vault =
-    Vault(testDatabase(), clock, { zone })
+fun testVault(clock: Clock = FixedClock(), zone: java.time.ZoneId = java.time.ZoneId.of("Asia/Taipei")): Vault {
+    val database = testDatabase()
+    return Vault(database, clock, { zone }).also { testVaultDatabases[it] = database }
+}
+
+/**
+ * 測試專用：模擬 3.sqm 之前留在 `mutation` 表的舊列。
+ * main 沒有任何寫 `legacy_write` 的 INSERT（票 #112），這裡直接對測試資料庫下 SQL。
+ */
+fun MissyDatabase.seedLegacyWrite(
+    clientMutationId: String,
+    entityId: String,
+    route: MutationRoute,
+    bodyJson: String,
+    preImageJson: String = "{}",
+    field: String = "",
+    status: String = "PENDING",
+    lastError: String? = null,
+    notBefore: Long = 0,
+    attempts: Long = 0,
+    createdAt: Long = 0,
+) {
+    val driver = checkNotNull(testDrivers[this]) { "這個資料庫不是 testDatabase() 建的" }
+    driver.execute(
+        identifier = null,
+        sql = """INSERT INTO legacy_write(client_mutation_id, entity_id, kind, field, base_revision, body_json,
+            not_before, status, attempts, last_error, pre_image_json, created_at)
+            VALUES (?, ?, ?, ?, 0, ?, ?, ?, ?, ?, ?, ?)""",
+        parameters = 11,
+    ) {
+        bindString(0, clientMutationId)
+        bindString(1, entityId)
+        bindString(2, route.name)
+        bindString(3, field)
+        bindString(4, bodyJson)
+        bindLong(5, notBefore)
+        bindString(6, status)
+        bindLong(7, attempts)
+        bindString(8, lastError)
+        bindString(9, preImageJson)
+        bindLong(10, createdAt)
+    }
+}
+
+fun MissyDatabase.seedLegacyWrite(write: LegacyWrite) = seedLegacyWrite(
+    clientMutationId = write.clientMutationId,
+    entityId = write.entityId,
+    route = write.route,
+    bodyJson = write.bodyJson,
+    preImageJson = write.preImageJson,
+    field = write.field,
+    status = write.status.name,
+    lastError = write.lastError,
+    attempts = write.attempts.toLong(),
+    createdAt = write.createdAt,
+)
+
+fun Vault.seedLegacyWrite(write: LegacyWrite) = seedLegacyWrite(
+    clientMutationId = write.clientMutationId,
+    entityId = write.entityId,
+    route = write.route,
+    bodyJson = write.bodyJson,
+    preImageJson = write.preImageJson,
+    field = write.field,
+    status = write.status.name,
+    lastError = write.lastError,
+    attempts = write.attempts.toLong(),
+    createdAt = write.createdAt,
+)
+
+fun Vault.seedLegacyWrite(
+    clientMutationId: String,
+    entityId: String,
+    route: MutationRoute,
+    bodyJson: String,
+    preImageJson: String = "{}",
+    field: String = "",
+    status: String = "PENDING",
+    lastError: String? = null,
+    notBefore: Long = 0,
+    attempts: Long = 0,
+    createdAt: Long = 0,
+) {
+    val database = checkNotNull(testVaultDatabases[this]) { "這個 Vault 不是 testVault() 建的；請留下 testDatabase() 回傳值直接呼叫 MissyDatabase.seedLegacyWrite" }
+    database.seedLegacyWrite(clientMutationId, entityId, route, bodyJson, preImageJson, field, status, lastError, notBefore, attempts, createdAt)
+}
 
 fun tempDir(): java.io.File = TestDatabaseDirs.newDir("tmp-")
 
@@ -266,7 +356,7 @@ class FakeCloudApi : CloudApi {
         }
         receipts[mutation.clientMutationId]?.let { return it }
         // 待辦動作可以被明確拒絕（4xx）：不套用、不算已生效。
-        if (mutation.kind == MutationRoute.TODO_ACTION) {
+        if (mutation.route == MutationRoute.TODO_ACTION) {
             todoReject?.let {
                 todoReject = null
                 throw it
@@ -366,7 +456,7 @@ class FakeCloudApi : CloudApi {
     /** 把已套用的信稿編輯寫進假草稿，模擬雲端補拉會回傳的內容。 */
     private fun applyToDraft(mutation: PendingMutation) {
         val current = draft ?: return
-        if (mutation.kind == MutationRoute.TODO_ACTION) {
+        if (mutation.route == MutationRoute.TODO_ACTION) {
             // 真的雲端會把狀態動作套進草稿：補拉才不會把使用者剛完成的卡片又蓋回待辦。
             val index = current.todosList.indexOfFirst { it.todoId == mutation.entityId }
             if (index < 0) return
@@ -390,7 +480,7 @@ class FakeCloudApi : CloudApi {
             draft = current.toBuilder().setTodos(index, next.build()).build()
             return
         }
-        if (mutation.kind == MutationRoute.LETTER_ATTACHMENT) {
+        if (mutation.route == MutationRoute.LETTER_ATTACHMENT) {
             // 真雲端一次收一個附件：新增放進清單、人移除的留 tombstone（同 workspace-do.ts）。
             val index = current.lettersList.indexOfFirst { it.letterId == mutation.entityId }
             if (index < 0) return
@@ -413,7 +503,7 @@ class FakeCloudApi : CloudApi {
             draft = current.toBuilder().setLetters(index, letter).build()
             return
         }
-        if (mutation.kind != MutationRoute.LETTER_EDIT) return
+        if (mutation.route != MutationRoute.LETTER_EDIT) return
         val index = current.lettersList.indexOfFirst { it.letterId == mutation.entityId }
         if (index < 0) return
         val edit = LetterEdit.newBuilder().also { ProtoJson.parseInto(mutation.bodyJson, it) }.build()
@@ -453,7 +543,7 @@ class FakeCloudApi : CloudApi {
     /** 待查也要照真雲端套用：狀態、事實一起換；沒談到／不用再問只改狀態，事實留著。 */
     private fun applyPendingToDraft(mutation: PendingMutation) {
         val current = draft ?: return
-        if (mutation.kind != MutationRoute.PENDING_ANSWER) return
+        if (mutation.route != MutationRoute.PENDING_ANSWER) return
         val index = current.pendingList.indexOfFirst { it.pendingId == mutation.entityId }
         if (index < 0) return
         val answer = PendingAnswer.newBuilder().also { ProtoJson.parseInto(mutation.bodyJson, it) }.build()

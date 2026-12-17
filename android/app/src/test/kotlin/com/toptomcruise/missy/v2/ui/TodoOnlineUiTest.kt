@@ -33,7 +33,7 @@ import com.toptomcruise.missy.v2.data.auth.SessionPair
 import com.toptomcruise.missy.v2.data.db.Recording_session
 import com.toptomcruise.missy.v2.data.db.Vault
 import com.toptomcruise.missy.v2.data.draft.DraftEditor
-import com.toptomcruise.missy.v2.data.draft.MutationSender
+import com.toptomcruise.missy.v2.data.draft.LegacyWriteDrain
 import com.toptomcruise.missy.v2.data.draft.PendingMutation
 import com.toptomcruise.missy.v2.data.net.CloudApi
 import com.toptomcruise.missy.v2.data.platform.NetworkMonitor
@@ -90,7 +90,7 @@ class TodoOnlineUiTest {
     private lateinit var api: FakeCloudApi
     private lateinit var cloud: CloudApi
     private lateinit var editor: DraftEditor
-    private lateinit var sender: MutationSender
+    private lateinit var sender: LegacyWriteDrain
     private lateinit var repository: MissyRepository
     private lateinit var presenter: T1Presenter
 
@@ -106,7 +106,7 @@ class TodoOnlineUiTest {
         api = FakeCloudApi()
         cloud = api
         editor = DraftEditor(vault, cloud, clock, schedule = {})
-        sender = MutationSender(
+        sender = LegacyWriteDrain(
             vault = vault,
             api = cloud,
             clock = clock,
@@ -259,7 +259,7 @@ class TodoOnlineUiTest {
     /** 換一個雲端（例如把送出卡住）時，編輯器、資料入口與 presenter 都要跟著重建。 */
     private fun rebuildAll(cloud: CloudApi) {
         editor = DraftEditor(vault, cloud, clock, schedule = {})
-        sender = MutationSender(
+        sender = LegacyWriteDrain(
             vault = vault,
             api = cloud,
             clock = clock,

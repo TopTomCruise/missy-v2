@@ -31,7 +31,7 @@ import com.toptomcruise.missy.v2.data.auth.SessionPair
 import com.toptomcruise.missy.v2.data.db.Recording_session
 import com.toptomcruise.missy.v2.data.db.Vault
 import com.toptomcruise.missy.v2.data.draft.DraftEditor
-import com.toptomcruise.missy.v2.data.draft.MutationSender
+import com.toptomcruise.missy.v2.data.draft.LegacyWriteDrain
 import com.toptomcruise.missy.v2.data.draft.LegacyWriteStatus
 import com.toptomcruise.missy.v2.data.platform.NetworkMonitor
 import com.toptomcruise.missy.v2.data.recording.RecorderState
@@ -88,7 +88,7 @@ class HomeDueJourneyTest {
     private lateinit var api: FakeCloudApi
     private lateinit var authApi: FakeCloudApi
     private lateinit var editor: DraftEditor
-    private lateinit var sender: MutationSender
+    private lateinit var sender: LegacyWriteDrain
     private lateinit var auth: AuthRepository
     private lateinit var repository: MissyRepository
     private lateinit var presenter: T1Presenter
@@ -108,7 +108,7 @@ class HomeDueJourneyTest {
             clientId = "client-id",
         )
         editor = DraftEditor(vault, api, clock, schedule = {})
-        sender = MutationSender(
+        sender = LegacyWriteDrain(
             vault = vault,
             api = api,
             clock = clock,
@@ -160,7 +160,7 @@ class HomeDueJourneyTest {
         waitForText("已完成")
         clock.now += 4_000
         runBlocking {
-            sender.flush()
+            sender.drain()
             repository.flushOnlineTodoActions()
         }
         // 單件頁回到原本那張，只留重試圖示；首頁那一列照樣標「沒有送出」。

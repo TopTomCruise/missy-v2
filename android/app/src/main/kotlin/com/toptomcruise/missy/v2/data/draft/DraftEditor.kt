@@ -564,7 +564,8 @@ class DraftEditor(
             clientMutationId = action.clientMutationId,
             entityId = action.todoId,
             route = MutationRoute.TODO_ACTION,
-        bodyJson = ProtoJson.write(body),
+            bodyJson = ProtoJson.write(body),
+            baseRevision = confirmed.revision,
         )
         // 斷線、5xx、明確拒絕、同一個 id 重試仍被拒：分類與收尾是共用規則（票 #113）。
         val sent = sendOnlineAction(action, online) { api.sendMutation(outbound) }
@@ -1033,7 +1034,8 @@ class DraftEditor(
             clientMutationId = action.clientMutationId,
             entityId = action.pendingId,
             route = MutationRoute.PENDING_ANSWER,
-        bodyJson = ProtoJson.write(body),
+            bodyJson = ProtoJson.write(body),
+            baseRevision = confirmed.revision,
         )
         // 斷線、5xx、明確拒絕、同一個 id 重試仍被拒：分類與收尾是共用規則（票 #113）。
         val sent = sendOnlineAction(action, onlinePendingAnswers) { api.sendMutation(outbound) }
@@ -1207,7 +1209,8 @@ class DraftEditor(
             clientMutationId = action.clientMutationId,
             entityId = action.suggestionId,
             route = MutationRoute.SUGGESTION_DECISION,
-        bodyJson = ProtoJson.write(body),
+            bodyJson = ProtoJson.write(body),
+            baseRevision = suggestion.baseRevision,
         )
         val sent = sendOnlineAction(action, onlineSuggestionDecisions) { api.sendMutation(outbound) }
         val receipt = sent.receipt ?: return sent
@@ -1447,7 +1450,8 @@ class DraftEditor(
                     clientMutationId = action.clientMutationId,
                     entityId = action.letterId,
                     route = if (action.kind.isAttachment) MutationRoute.LETTER_ATTACHMENT else MutationRoute.LETTER_EDIT,
-                bodyJson = ProtoJson.write(body),
+                    bodyJson = ProtoJson.write(body),
+                    baseRevision = confirmed.revision,
                 ),
             )
         }
@@ -1528,7 +1532,8 @@ class DraftEditor(
             clientMutationId = clientMutationId,
             entityId = action.letterId,
             route = MutationRoute.LETTER_ATTACHMENT,
-        bodyJson = ProtoJson.write(body),
+            bodyJson = ProtoJson.write(body),
+            baseRevision = revision,
         )
     }
 

@@ -1,5 +1,7 @@
 package com.toptomcruise.missy.v2.data.state
 
+import com.toptomcruise.missy.v2.data.undo
+import com.toptomcruise.missy.v2.data.decideSuggestion
 import android.app.Application
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -16,7 +18,7 @@ import com.toptomcruise.missy.v2.data.auth.SessionPair
 import com.toptomcruise.missy.v2.data.db.Vault
 import com.toptomcruise.missy.v2.data.draft.DraftEditor
 import com.toptomcruise.missy.v2.data.draft.MutationRejection
-import com.toptomcruise.missy.v2.data.draft.MutationSender
+import com.toptomcruise.missy.v2.data.draft.LegacyWriteDrain
 import com.toptomcruise.missy.v2.data.draft.OnlineActionPhase
 import com.toptomcruise.missy.v2.data.draft.UndoWindow
 import com.toptomcruise.missy.v2.data.net.ApiException
@@ -73,7 +75,7 @@ class SuggestionDecisionOnlineTest {
     private lateinit var vault: Vault
     private lateinit var cloud: DecisionCloud
     private lateinit var editor: DraftEditor
-    private lateinit var sender: MutationSender
+    private lateinit var sender: LegacyWriteDrain
     private lateinit var repository: MissyRepository
 
     private val workspace = "ws_sugg"
@@ -93,7 +95,7 @@ class SuggestionDecisionOnlineTest {
         vault = testVault(clock, taipei)
         cloud = DecisionCloud()
         editor = DraftEditor(vault, cloud, clock, schedule = {})
-        sender = MutationSender(
+        sender = LegacyWriteDrain(
             vault = vault,
             api = cloud,
             clock = clock,
@@ -455,7 +457,7 @@ class SuggestionDecisionOnlineTest {
         clock.now += UndoWindow.WINDOW_MS
         assertFalse("舊列還沒送完，新的決定先不插隊", repository.suggestionActions(suggestionId).accept)
 
-        val flushed = sender.flush()
+        val flushed = sender.drain()
         assertEquals(1, flushed.sent)
         assertEquals(listOf(id), cloud.appliedIds)
         assertTrue("舊列送完就離開佇列", vault.legacyWrites().isEmpty())
@@ -506,7 +508,7 @@ class SuggestionDecisionOnlineTest {
     /** 程序被殺再開：同一個資料庫，新的編輯器、送出器與資料入口。 */
     private fun restart() {
         editor = DraftEditor(vault, cloud, clock, schedule = {})
-        sender = MutationSender(
+        sender = LegacyWriteDrain(
             vault = vault,
             api = cloud,
             clock = clock,

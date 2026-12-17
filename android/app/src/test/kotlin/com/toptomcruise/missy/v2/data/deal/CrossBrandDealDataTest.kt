@@ -1,5 +1,7 @@
 package com.toptomcruise.missy.v2.data.deal
 
+import com.toptomcruise.missy.v2.data.undo
+import com.toptomcruise.missy.v2.data.assignDraftToDeal
 import android.app.Application
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -18,7 +20,7 @@ import com.toptomcruise.missy.v2.data.auth.SessionPair
 import com.toptomcruise.missy.v2.data.db.Vault
 import com.toptomcruise.missy.v2.data.draft.ClientIds
 import com.toptomcruise.missy.v2.data.draft.DraftEditor
-import com.toptomcruise.missy.v2.data.draft.MutationSender
+import com.toptomcruise.missy.v2.data.draft.LegacyWriteDrain
 import com.toptomcruise.missy.v2.data.draft.timestampFromEpochMillis
 import com.toptomcruise.missy.v2.data.net.ApiException
 import com.toptomcruise.missy.v2.data.net.ProtoJson
@@ -78,7 +80,7 @@ class CrossBrandDealDataTest {
     private lateinit var notices: MutableSharedFlow<String>
     private lateinit var deals: DealCoordinator
     private lateinit var editor: DraftEditor
-    private lateinit var sender: MutationSender
+    private lateinit var sender: LegacyWriteDrain
     private lateinit var auth: AuthRepository
     private lateinit var repository: MissyRepository
 
@@ -109,7 +111,7 @@ class CrossBrandDealDataTest {
             onNotice = { notices.tryEmit(it) },
         )
         editor = DraftEditor(vault, api, clock, schedule = {})
-        sender = MutationSender(
+        sender = LegacyWriteDrain(
             vault = vault,
             api = api,
             clock = clock,
@@ -302,7 +304,7 @@ class CrossBrandDealDataTest {
         // 使用者改點同品牌的〈品牌官網改版〉，雲端已經收下（版號 2）。
         assertNotNull(repository.assignDraftToDeal("draft_u", web))
         clock.now += 5_000
-        runBlocking { sender.flush() }
+        runBlocking { sender.drain() }
         assertEquals("前提：較新的選擇已在雲端生效", web, api.serverDrafts["draft_u"]!!.dealId)
         assertEquals(2L, api.serverDrafts["draft_u"]!!.revision)
 
@@ -522,7 +524,7 @@ class CrossBrandDealDataTest {
         val queued = repository.assignDraftToDeal("draft_u", secondDeal)
         assertNotNull("同品牌照原路排進 DRAFT_ASSIGN 佇列", queued)
         clock.now += 4_000
-        runBlocking { sender.flush() }
+        runBlocking { sender.drain() }
         assertEquals(secondDeal, api.serverDrafts["draft_u"]!!.dealId)
         assertTrue("跨品牌那條指令完全沒被用到", api.brandAssignCalls.isEmpty())
     }

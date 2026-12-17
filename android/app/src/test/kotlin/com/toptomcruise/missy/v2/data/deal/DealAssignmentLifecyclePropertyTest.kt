@@ -1,5 +1,9 @@
 package com.toptomcruise.missy.v2.data.deal
 
+import com.toptomcruise.missy.v2.data.undoAssignment
+import com.toptomcruise.missy.v2.data.createNew
+import com.toptomcruise.missy.v2.data.confirm
+import com.toptomcruise.missy.v2.data.assignExisting
 import com.toptomcruise.missy.v2.Deal
 import com.toptomcruise.missy.v2.DealMutationResult
 import com.toptomcruise.missy.v2.Draft
@@ -9,7 +13,7 @@ import com.toptomcruise.missy.v2.data.db.Vault
 import com.toptomcruise.missy.v2.data.draft.ClientIds
 import com.toptomcruise.missy.v2.data.draft.DraftEditor
 import com.toptomcruise.missy.v2.data.draft.MutationRoute
-import com.toptomcruise.missy.v2.data.draft.MutationSender
+import com.toptomcruise.missy.v2.data.draft.LegacyWriteDrain
 import com.toptomcruise.missy.v2.data.draft.LegacyWriteStatus
 import com.toptomcruise.missy.v2.data.draft.UndoWindow
 import com.toptomcruise.missy.v2.data.draft.timestampFromEpochMillis
@@ -67,7 +71,7 @@ class DealAssignmentLifecyclePropertyTest {
             onNotice = {},
         )
         val editor = DraftEditor(vault, cloud, clock, schedule = {})
-        val sender = MutationSender(
+        val sender = LegacyWriteDrain(
             vault = vault,
             api = cloud,
             clock = clock,
@@ -222,7 +226,7 @@ class DealAssignmentLifecyclePropertyTest {
                         purgeExpiredUndo()
                         if (rng.nextInt(3) == 0) armRandomAssignFault()
                         if (rng.nextBoolean()) base.offline = !base.offline
-                        runBlocking { sender.flush() }
+                        runBlocking { sender.drain() }
                         steps += "時間+$delta 離線=${base.offline} fault=${cloud.nextAssignFault} getDraftTimeout=${cloud.nextGetDraftTimeout} flush"
                     }
                     10 -> doBackgroundRefreshWithHook()
@@ -243,7 +247,7 @@ class DealAssignmentLifecyclePropertyTest {
             var drain = 0
             while (vault.legacyWrites().isNotEmpty() && drain < 30) {
                 clock.now += 5_000
-                runBlocking { sender.flush() }
+                runBlocking { sender.drain() }
                 drain++
             }
             steps += "最終清空 flush 次數=$drain 剩餘 mutations=${vault.legacyWrites().size}"

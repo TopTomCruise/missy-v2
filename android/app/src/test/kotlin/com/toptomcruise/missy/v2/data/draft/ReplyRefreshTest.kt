@@ -1,5 +1,6 @@
 package com.toptomcruise.missy.v2.data.draft
 
+import com.toptomcruise.missy.v2.data.todoAction
 import com.toptomcruise.missy.v2.Draft
 import com.toptomcruise.missy.v2.Receipt
 import com.toptomcruise.missy.v2.TodoActionKind
@@ -52,7 +53,7 @@ class ReplyRefreshTest {
         seed()
         editor.todoAction(TODO_ID, TodoActionKind.TODO_ACTION_KIND_REPLY, replyText = "Friday")
 
-        assertEquals(1, sender().flush().sent)
+        assertEquals(1, sender().drain().sent)
 
         assertEquals(1, cloud.getDraftCalls, "回覆成功只需要一次整稿 GET")
         assertEquals(next.toString(), vault.todo(TODO_ID)!!.due.dueDate)
@@ -66,7 +67,7 @@ class ReplyRefreshTest {
         editor.todoAction(TODO_ID, TodoActionKind.TODO_ACTION_KIND_REPLY, replyText = "Friday")
         cloud.reference.failGetDraft = true
 
-        sender().flush()
+        sender().drain()
 
         assertEquals(LegacyWriteStatus.PENDING, vault.legacyWrites().single().status)
         assertEquals(4L, cloud.reference.todoRevision, "雲端只套用一次")
@@ -74,7 +75,7 @@ class ReplyRefreshTest {
 
         // App 重開：換一個 Editor／Sender，同一筆 PENDING 原 id 重送。
         val reopened = DraftEditor(vault, cloud, clock, {})
-        val reopenedSender = MutationSender(
+        val reopenedSender = LegacyWriteDrain(
             vault = vault,
             api = cloud,
             clock = clock,
@@ -83,7 +84,7 @@ class ReplyRefreshTest {
             onUnknown = reopened::onUnknown,
         )
         cloud.reference.failGetDraft = false
-        reopenedSender.flush()
+        reopenedSender.drain()
 
         assertTrue(vault.legacyWrite(oldId) == null, "同 id 重送成功後才能刪列")
         assertEquals(next.toString(), vault.todo(TODO_ID)!!.due.dueDate)
@@ -114,7 +115,7 @@ class ReplyRefreshTest {
         editor.markRefreshNeeded(DRAFT_ID)
         editor.todoAction(TODO_ID, TodoActionKind.TODO_ACTION_KIND_REPLY, replyText = "Friday")
 
-        assertEquals(1, sender().flush().sent)
+        assertEquals(1, sender().drain().sent)
 
         assertEquals(next.toString(), vault.todo(TODO_ID)!!.due.dueDate)
         assertEquals("別處改的主旨", vault.letter(cloud.reference.letterId)!!.subject)
@@ -122,7 +123,7 @@ class ReplyRefreshTest {
         assertTrue(cloud.getDraftCalls >= 2, "回執一次、其他卡再補一次")
     }
 
-    private fun sender() = MutationSender(
+    private fun sender() = LegacyWriteDrain(
         vault = vault,
         api = cloud,
         clock = clock,

@@ -1,5 +1,12 @@
 package com.toptomcruise.missy.v2.ui
 
+import com.toptomcruise.missy.v2.data.draft.LegacyWrite
+import com.toptomcruise.missy.v2.data.undo
+import com.toptomcruise.missy.v2.data.todoAction
+import com.toptomcruise.missy.v2.data.seedLegacyWrite
+import com.toptomcruise.missy.v2.data.editLetterField
+import com.toptomcruise.missy.v2.data.discard
+import com.toptomcruise.missy.v2.data.answerPending
 import com.toptomcruise.missy.v2.data.account.TestDatabaseDirs
 import android.app.Application
 import android.content.Context
@@ -67,7 +74,7 @@ import com.toptomcruise.missy.v2.data.draft.LegacyWriteStatus
 import com.toptomcruise.missy.v2.data.draft.PendingMutation
 import com.toptomcruise.missy.v2.data.draft.timestampFromEpochMillis
 import com.toptomcruise.missy.v2.data.domain.HomeDraftRules
-import com.toptomcruise.missy.v2.data.draft.MutationSender
+import com.toptomcruise.missy.v2.data.draft.LegacyWriteDrain
 import com.toptomcruise.missy.v2.data.net.ProtoJson
 import com.toptomcruise.missy.v2.data.platform.NetworkMonitor
 import com.toptomcruise.missy.v2.data.recording.RecorderState
@@ -3334,7 +3341,7 @@ class T1JourneyTest {
             scope = repositoryScope,
             zone = { java.time.ZoneId.of("Asia/Taipei") },
         )
-        val sender = MutationSender(
+        val sender = LegacyWriteDrain(
             vault = vault,
             api = api,
             clock = clock,
@@ -3538,15 +3545,13 @@ class T1JourneyTest {
             vault.saveDraft(saved)
             vault.putProcessing(draft.recordingId, ProcessingCoordinator.PHASE_READY, saved.draftId)
             saved.todosList.forEachIndexed { index, todo ->
-                vault.insertMutation(
-                    PendingMutation(
+                vault.seedLegacyWrite(
+            LegacyWrite(
                         clientMutationId = "cm_stopped_$index",
                         entityId = todo.todoId,
-                        kind = MutationRoute.TODO_ACTION,
+                        route = MutationRoute.TODO_ACTION,
                         field = "state",
-                        baseRevision = 0,
                         bodyJson = ProtoJson.write(TodoAction.newBuilder().build()),
-                        notBefore = clock.nowMs(),
                         status = LegacyWriteStatus.REJECTED,
                         attempts = 1,
                         lastError = "conflict",
@@ -3677,15 +3682,15 @@ class T1JourneyTest {
             // 票 #87／#108：完成、稍後、移除、加入與改期限回覆都是連網送出，按下先放 4 秒復原窗；
             // 窗過了由 Worker 的另一半送。測試照同一個順序跑，時間也一起走過去。
             clock.now += 4_000L
-            runBlocking { sender.flush() }
+            runBlocking { sender.drain() }
             runBlocking { repository.flushOnlineTodoActions() }
             runBlocking { repository.flushOnlineDecisions() }
         }
 
-        /** 401 會照 MutationSender 的規則丟出來；測試要的是「佇列原封不動」。 */
+        /** 401 會照 LegacyWriteDrain 的規則丟出來；測試要的是「佇列原封不動」。 */
         fun flushMutationsIgnoringFailure() {
             clock.now += 4_000L
-            runCatching { runBlocking { sender.flush() } }
+            runCatching { runBlocking { sender.drain() } }
             runCatching { runBlocking { repository.flushOnlineTodoActions() } }
             runCatching { runBlocking { repository.flushOnlineDecisions() } }
         }
@@ -3736,7 +3741,7 @@ class T1JourneyTest {
          */
         fun resumeAfterSignIn() {
             clock.now += 4_000L
-            runBlocking { sender.flush() }
+            runBlocking { sender.drain() }
             runBlocking { repository.flushOnlineTodoActions() }
             runBlocking { coordinator.process(draft.recordingId) }
         }
@@ -3747,11 +3752,11 @@ class T1JourneyTest {
         }
 
         fun sentPendingAnswers(): List<PendingAnswer> = api.sentMutations
-            .filter { it.kind == MutationRoute.PENDING_ANSWER }
+            .filter { it.route == MutationRoute.PENDING_ANSWER }
             .map { PendingAnswer.newBuilder().also { answer -> ProtoJson.parseInto(it.bodyJson, answer) }.build() }
 
         fun sentTodoReplies(): List<TodoAction> = api.sentMutations
-            .filter { it.kind == MutationRoute.TODO_ACTION }
+            .filter { it.route == MutationRoute.TODO_ACTION }
             .mapNotNull { row ->
                 runCatching { TodoAction.newBuilder().also { action -> ProtoJson.parseInto(row.bodyJson, action) }.build() }.getOrNull()
             }
@@ -3759,7 +3764,7 @@ class T1JourneyTest {
 
         /** 真的送出去的待辦動作（含完成）；body 的 entity 欄位不在 TodoAction 裡，對回佇列那一筆。 */
         fun sentTodoActions(): List<TodoAction> = api.sentMutations
-            .filter { it.kind == MutationRoute.TODO_ACTION }
+            .filter { it.route == MutationRoute.TODO_ACTION }
             .mapNotNull { row ->
                 runCatching {
                     val action = TodoAction.newBuilder().also { builder -> ProtoJson.parseInto(row.bodyJson, builder) }.build()

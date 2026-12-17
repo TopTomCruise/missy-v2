@@ -1,5 +1,6 @@
 package com.toptomcruise.missy.v2.data.deal
 
+import com.toptomcruise.missy.v2.data.confirm
 import android.app.Application
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -16,7 +17,7 @@ import com.toptomcruise.missy.v2.data.db.Vault
 import com.toptomcruise.missy.v2.data.draft.ClientIds
 import com.toptomcruise.missy.v2.data.draft.DraftEditor
 import com.toptomcruise.missy.v2.data.draft.MutationRoute
-import com.toptomcruise.missy.v2.data.draft.MutationSender
+import com.toptomcruise.missy.v2.data.draft.LegacyWriteDrain
 import com.toptomcruise.missy.v2.data.draft.OnlineActionPhase
 import com.toptomcruise.missy.v2.data.draft.timestampFromEpochMillis
 import com.toptomcruise.missy.v2.data.net.ApiException
@@ -79,7 +80,7 @@ class AssignmentOnlineTest {
     private lateinit var notices: MutableSharedFlow<String>
     private lateinit var deals: DealCoordinator
     private lateinit var editor: DraftEditor
-    private lateinit var sender: MutationSender
+    private lateinit var sender: LegacyWriteDrain
     private lateinit var repository: MissyRepository
 
     private val brandId = "brand_qinghe"
@@ -439,9 +440,9 @@ class AssignmentOnlineTest {
 
         // 升級前的畫面用的那一條路：先寫本機與待決佇列。
         val queued = requireNotNull(deals.confirm("draft_a"))
-        assertEquals(1, vault.legacyWritesForSyncEntity("draft_a").count { it.kind == MutationRoute.DRAFT_ASSIGN })
+        assertEquals(1, vault.legacyWritesForSyncEntity("draft_a").count { it.route == MutationRoute.DRAFT_ASSIGN })
         clock.now += 4_000
-        runBlocking { sender.flush() }
+        runBlocking { sender.drain() }
 
         assertEquals(listOf(queued), api.assignCalls.map { it.clientMutationId })
         assertEquals(dealA, api.serverDrafts["draft_a"]!!.dealId)
@@ -528,7 +529,7 @@ class AssignmentOnlineTest {
             assignmentInFlight = { deals.hasAssignmentInFlight(it) },
             assignmentWaitingRetry = { deals.hasAssignmentWaitingRetry(it) },
         )
-        sender = MutationSender(
+        sender = LegacyWriteDrain(
             vault = vault,
             api = api,
             clock = clock,

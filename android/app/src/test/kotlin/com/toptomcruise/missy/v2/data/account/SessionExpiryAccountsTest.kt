@@ -1,5 +1,6 @@
 package com.toptomcruise.missy.v2.data.account
 
+import com.toptomcruise.missy.v2.data.answerPending
 import androidx.work.ListenableWorker
 import com.toptomcruise.missy.v2.PendingAnswerKind
 import com.toptomcruise.missy.v2.SegmentState
@@ -40,7 +41,7 @@ class SessionExpiryAccountsTest : AccountSwitchTestBase() {
         )!!
 
         cloud("ws_jia").expiredSession = true
-        assertTrue("401 要照舊丟出來", runCatching { jia.mutationSender.flush() }.isFailure)
+        assertTrue("401 要照舊丟出來", runCatching { jia.legacyDrain.drain() }.isFailure)
         // 背景工作碰到 401：安靜結束、不算失敗（回 failure 會連累排在後面的工作）。
         assertEquals(ListenableWorker.Result.success(), processingWork(app.accounts, "ws_jia", "rec_jia"))
 
@@ -62,7 +63,7 @@ class SessionExpiryAccountsTest : AccountSwitchTestBase() {
         val draft = seedServerDraft(jia)
         queueAnAnswer(jia, draft)
         cloud("ws_jia").expiredSession = true
-        runCatching { jia.mutationSender.flush() }
+        runCatching { jia.legacyDrain.drain() }
         assertTrue("401 才會有記號：${session.markedExpired}", session.expired())
 
         val reopened = launchApp()
@@ -92,7 +93,7 @@ class SessionExpiryAccountsTest : AccountSwitchTestBase() {
         }
         jiaCloud.expiredSession = true
         processWithRetry(app, "rec_jia")
-        runCatching { jia.mutationSender.flush() }
+        runCatching { jia.legacyDrain.drain() }
         assertTrue(session.expired())
 
         // 同一個帳號登回來：自己接著送，畫面不用重開。
@@ -106,7 +107,7 @@ class SessionExpiryAccountsTest : AccountSwitchTestBase() {
         // 工作本體（正式路徑由 WorkManager 叫它）跑一輪：錄音段自己補傳。
         assertEquals(ListenableWorker.Result.success(), processingWork(app.accounts, "ws_jia", "rec_jia"))
         assertEquals(1, jiaCloud.uploads.count { it.recordingId == "rec_jia" && it.index == 0 })
-        assertEquals(1, runBlocking { jia.mutationSender.flush() }.sent)
+        assertEquals(1, runBlocking { jia.legacyDrain.drain() }.sent)
         assertEquals(1, jiaCloud.reference.facts.size)
         assertNull("收尾後佇列不該還留著", jia.vault.legacyWrite(id))
 
@@ -114,7 +115,7 @@ class SessionExpiryAccountsTest : AccountSwitchTestBase() {
         jia.resumeProcessing()
         runBlocking { jia.awaitResume() }
         assertEquals(ListenableWorker.Result.success(), processingWork(app.accounts, "ws_jia", "rec_jia"))
-        runBlocking { jia.mutationSender.flush() }
+        runBlocking { jia.legacyDrain.drain() }
         assertEquals("錄音段只送一次", 1, jiaCloud.uploads.count { it.recordingId == "rec_jia" })
         assertEquals("修改只生效一次", 1, jiaCloud.reference.facts.size)
     }
@@ -151,7 +152,7 @@ class SessionExpiryAccountsTest : AccountSwitchTestBase() {
         )!!
         cloud("ws_jia").expiredSession = true
         processWithRetry(app, "rec_jia")
-        runCatching { jia.mutationSender.flush() }
+        runCatching { jia.legacyDrain.drain() }
         assertTrue(session.expired())
 
         app.signIn("ws_yi")
@@ -167,7 +168,7 @@ class SessionExpiryAccountsTest : AccountSwitchTestBase() {
         assertEquals(LegacyWriteStatus.PENDING, jia.vault.legacyWrite(id)?.status)
         assertEquals(ProcessingCoordinator.PHASE_LOCAL, jia.vault.segment("rec_jia", 0)?.state)
         awaitWake(app, flushBefore)
-        assertEquals(1, runBlocking { jia.mutationSender.flush() }.sent)
+        assertEquals(1, runBlocking { jia.legacyDrain.drain() }.sent)
         assertEquals(1, jiaCloud.reference.facts.size)
     }
 

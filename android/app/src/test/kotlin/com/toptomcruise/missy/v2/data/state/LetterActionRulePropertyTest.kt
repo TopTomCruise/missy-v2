@@ -1,5 +1,7 @@
 package com.toptomcruise.missy.v2.data.state
 
+import com.toptomcruise.missy.v2.data.seedLegacyWrite
+import com.toptomcruise.missy.v2.data.draft.LegacyWrite
 import com.toptomcruise.missy.v2.AttachmentState
 import com.toptomcruise.missy.v2.Draft
 import com.toptomcruise.missy.v2.Letter
@@ -80,7 +82,7 @@ class LetterActionRulePropertyTest {
                 .build(),
         )
         val rows = queueRows(id, queueCode)
-        rows.forEach(vault::insertMutation)
+        rows.forEach({ write -> vault.seedLegacyWrite(write) })
         cloud.reset()
 
         val setupKind = LetterActionKind.entries[setupKindCode]
@@ -183,7 +185,7 @@ class LetterActionRulePropertyTest {
         }
         .build()
 
-    private fun queueRows(letterId: String, code: Int): List<PendingMutation> {
+    private fun queueRows(letterId: String, code: Int): List<LegacyWrite> {
         if (code == 0) return emptyList()
         val (status, error) = when (code) {
             1 -> LegacyWriteStatus.PENDING to null
@@ -197,14 +199,12 @@ class LetterActionRulePropertyTest {
                 .build(),
         )
         return listOf(
-            PendingMutation(
+            LegacyWrite(
                 clientMutationId = "cm_${letterId}_$code",
                 entityId = letterId,
-                kind = MutationRoute.LETTER_EDIT,
+                route = MutationRoute.LETTER_EDIT,
                 field = "subject",
-                baseRevision = 1,
                 bodyJson = body,
-                notBefore = 0,
                 status = status,
                 attempts = 1,
                 lastError = error,

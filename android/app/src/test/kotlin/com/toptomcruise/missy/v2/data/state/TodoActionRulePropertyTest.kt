@@ -1,5 +1,7 @@
 package com.toptomcruise.missy.v2.data.state
 
+import com.toptomcruise.missy.v2.data.seedLegacyWrite
+import com.toptomcruise.missy.v2.data.draft.LegacyWrite
 import com.toptomcruise.missy.v2.Draft
 import com.toptomcruise.missy.v2.Receipt
 import com.toptomcruise.missy.v2.ReceiptStatus
@@ -80,7 +82,7 @@ class TodoActionRulePropertyTest {
         val state = stateOf(stateCode)
         vault.saveTodo(todo(id, state, stateCode))
         val rows = queueRows(id, queueCode)
-        rows.forEach(vault::insertMutation)
+        rows.forEach({ write -> vault.seedLegacyWrite(write) })
         cloud.reset()
 
         // 先把記憶體動作帶到指定階段；沒有可做的動作就當作沒有記憶體動作。
@@ -184,7 +186,7 @@ class TodoActionRulePropertyTest {
         }
     }
 
-    private fun queueRows(todoId: String, code: Int): List<PendingMutation> {
+    private fun queueRows(todoId: String, code: Int): List<LegacyWrite> {
         if (code == 0) return emptyList()
         val (status, error, body) = when (code) {
             1 -> Triple(LegacyWriteStatus.PENDING, null, replyBody())
@@ -193,14 +195,12 @@ class TodoActionRulePropertyTest {
             else -> Triple(LegacyWriteStatus.REJECTED, "bad_request", stateBody())
         }
         return listOf(
-            PendingMutation(
+            LegacyWrite(
                 clientMutationId = "cm_${todoId}_$code",
                 entityId = todoId,
-                kind = MutationRoute.TODO_ACTION,
+                route = MutationRoute.TODO_ACTION,
                 field = "state",
-                baseRevision = 1,
                 bodyJson = body,
-                notBefore = 0,
                 status = status,
                 attempts = 1,
                 lastError = error,

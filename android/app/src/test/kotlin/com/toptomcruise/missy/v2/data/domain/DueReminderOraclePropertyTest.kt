@@ -1,5 +1,8 @@
 package com.toptomcruise.missy.v2.data.domain
 
+import com.toptomcruise.missy.v2.data.undo
+import com.toptomcruise.missy.v2.data.todoAction
+import com.toptomcruise.missy.v2.data.discard
 import com.toptomcruise.missy.v2.Draft
 import com.toptomcruise.missy.v2.TodoActionKind
 import com.toptomcruise.missy.v2.TodoCard
@@ -10,7 +13,7 @@ import com.toptomcruise.missy.v2.data.FakeCloudApi
 import com.toptomcruise.missy.v2.data.FixedClock
 import com.toptomcruise.missy.v2.data.db.Vault
 import com.toptomcruise.missy.v2.data.draft.DraftEditor
-import com.toptomcruise.missy.v2.data.draft.MutationSender
+import com.toptomcruise.missy.v2.data.draft.LegacyWriteDrain
 import com.toptomcruise.missy.v2.data.draft.timestampFromEpochMillis
 import com.toptomcruise.missy.v2.data.net.ApiException
 import com.toptomcruise.missy.v2.data.net.CloudApi
@@ -59,7 +62,7 @@ class DueReminderOraclePropertyTest {
         val api = FakeCloudApi().apply { revision = 1 }
         var counter = 0
         val editor = DraftEditor(vault, api, clock, {}) { "cm_${counter++}" }
-        val sender = MutationSender(vault, api, clock, onReceipt = { mutation, receipt -> editor.applyReceipt(mutation, receipt) })
+        val sender = LegacyWriteDrain(vault, api, clock, onReceipt = { mutation, receipt -> editor.applyReceipt(mutation, receipt) })
         seed(vault, clock)
         val reference = Reference().also { it.sync(vault, clock.now, zone) }
 
@@ -90,7 +93,7 @@ class DueReminderOraclePropertyTest {
                     runs += 2
                 }
                 9 -> undoNewest(vault, editor)
-                10 -> runBlocking { sender.flush() }
+                10 -> runBlocking { sender.drain() }
                 11 -> zone = if (zone == taipei) utc else taipei
                 12 -> allowed = !allowed
                 13 -> {
@@ -174,9 +177,9 @@ class DueReminderOraclePropertyTest {
         }
 
         // 回執／衝突後補拉要用「這一個 sender 的 client」才知道是斷網或取消；不能借用主 editor 的 api。
-        fun senderFor(client: CloudApi = api): MutationSender {
+        fun senderFor(client: CloudApi = api): LegacyWriteDrain {
             val e = DraftEditor(vault, client, clock, {}, timezone = { "Asia/Taipei" }) { "cm_sender_${counter++}" }
-            return MutationSender(vault, client, clock, onReceipt = { m, r -> e.applyReceipt(m, r) }, onRejected = { m, r -> e.onMutationRejected(m, r) })
+            return LegacyWriteDrain(vault, client, clock, onReceipt = { m, r -> e.applyReceipt(m, r) }, onRejected = { m, r -> e.onMutationRejected(m, r) })
         }
 
         val atDue = ZonedDateTime.of(due, LocalTime.of(7, 30), taipei).toInstant().toEpochMilli() + minutesAfter * 60_000L
@@ -193,12 +196,12 @@ class DueReminderOraclePropertyTest {
                         throw ApiException.network(IOException())
                     }
                 }
-                runCatching { runBlocking { senderFor(lost).flush() } }
+                runCatching { runBlocking { senderFor(lost).drain() } }
                 sync()
                 runAt(atDue)
                 assertEquals(listOf(TODO_ID to due.toString()), notifier.deliveries)
 
-                runBlocking { senderFor().flush() }
+                runBlocking { senderFor().drain() }
                 sync()
                 runAt(atDue)
                 runAt(ZonedDateTime.of(nextDue, LocalTime.of(7, 30), taipei).toInstant().toEpochMilli() + minutesAfter * 60_000L)
@@ -211,13 +214,13 @@ class DueReminderOraclePropertyTest {
                 val cancelled = object : CloudApi by api {
                     override suspend fun getDraft(draftId: String): Draft = throw CancellationException("worker replaced")
                 }
-                runCatching { runBlocking { senderFor(cancelled).flush() } }
+                runCatching { runBlocking { senderFor(cancelled).drain() } }
                 sync()
                 assertTrue(vault.pendingRefreshDraftIds().isNotEmpty())
                 api.draft = draft(todo(TODO_ID), TodoState.TODO_STATE_ADDED, nextDue, 2)
                 resetVault()
                 // 重開後同一個 id 先拿回回執，補拉入口才沒有等待中的列。
-                runBlocking { senderFor().flush() }
+                runBlocking { senderFor().drain() }
                 assertTrue(runBlocking { editor.refreshPendingDrafts() })
                 sync()
                 runAt(ZonedDateTime.of(nextDue, LocalTime.of(7, 30), taipei).toInstant().toEpochMilli() + minutesAfter * 60_000L)
@@ -235,7 +238,7 @@ class DueReminderOraclePropertyTest {
                 val offline = object : CloudApi by api {
                     override suspend fun getDraft(draftId: String): Draft = throw ApiException.network(IOException())
                 }
-                runCatching { runBlocking { senderFor(offline).flush() } }
+                runCatching { runBlocking { senderFor(offline).drain() } }
                 sync()
                 runAt(atDue)
                 assertEquals(emptyList<Pair<String, String>>(), notifier.deliveries)
@@ -254,8 +257,8 @@ class DueReminderOraclePropertyTest {
                 seed(TodoState.TODO_STATE_SUGGESTED)
                 editor.todoAction(TODO_ID, TodoActionKind.TODO_ACTION_KIND_ADD)
                 sync()
-                val interrupted = MutationSender(vault, api, clock, onReceipt = { _, _ -> throw CancellationException() })
-                runCatching { runBlocking { interrupted.flush() } }
+                val interrupted = LegacyWriteDrain(vault, api, clock, onReceipt = { _, _ -> throw CancellationException() })
+                runCatching { runBlocking { interrupted.drain() } }
                 resetVault()
                 runAt(atDue)
                 assertEquals(listOf(TODO_ID to due.toString()), notifier.deliveries)
@@ -284,13 +287,13 @@ class DueReminderOraclePropertyTest {
                 api.revision = 2
                 api.draft = draft(todo(TODO_ID), TodoState.TODO_STATE_DONE, due, 2)
                 clock.now += 5_000
-                runBlocking { senderFor().flush() }
+                runBlocking { senderFor().drain() }
                 sync()
                 assertEquals(TodoState.TODO_STATE_SNOOZED, vault.todo(TODO_ID)!!.state)
                 api.conflictEveryThing = false
                 val rejected = vault.legacyWrites().single()
                 runBlocking { editor.retry(rejected.clientMutationId) }
-                assertEquals(1, runBlocking { senderFor().flush() }.sent)
+                assertEquals(1, runBlocking { senderFor().drain() }.sent)
                 sync()
                 // 重試的稍後套在補拉回來的 DONE 上；不是 ADDED，所以不響。
                 // 假雲端不套用待辦動作，補拉可能回 DONE；這裡守的是不回到 ADDED。

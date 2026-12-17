@@ -32,7 +32,7 @@ import com.toptomcruise.missy.v2.data.deal.DealCoordinator
 import com.toptomcruise.missy.v2.data.draft.ClientIds
 import com.toptomcruise.missy.v2.data.draft.DraftEditor
 import com.toptomcruise.missy.v2.data.draft.MutationRoute
-import com.toptomcruise.missy.v2.data.draft.MutationSender
+import com.toptomcruise.missy.v2.data.draft.LegacyWriteDrain
 import com.toptomcruise.missy.v2.data.draft.LegacyWriteStatus
 import com.toptomcruise.missy.v2.data.draft.timestampFromEpochMillis
 import com.toptomcruise.missy.v2.data.net.CloudApi
@@ -98,7 +98,7 @@ class T15DealJourneyTest {
     private lateinit var notices: MutableSharedFlow<String>
     private lateinit var deals: DealCoordinator
     private lateinit var editor: DraftEditor
-    private lateinit var sender: MutationSender
+    private lateinit var sender: LegacyWriteDrain
     private lateinit var auth: AuthRepository
     private lateinit var repository: MissyRepository
     private lateinit var presenter: T1Presenter
@@ -132,7 +132,7 @@ class T15DealJourneyTest {
             assignmentInFlight = { deals.hasAssignmentInFlight(it) },
             assignmentWaitingRetry = { deals.hasAssignmentWaitingRetry(it) },
         )
-        sender = MutationSender(
+        sender = LegacyWriteDrain(
             vault = vault,
             api = api,
             clock = clock,
@@ -562,7 +562,7 @@ class T15DealJourneyTest {
             vault.draft("draft_a").assignmentStatus.name,
         )
         assertEquals(2L, vault.draftRow("draft_a")!!.revision)
-        assertTrue(vault.legacyWrites().none { it.kind == MutationRoute.DRAFT_ASSIGN })
+        assertTrue(vault.legacyWrites().none { it.route == MutationRoute.DRAFT_ASSIGN })
         assertTrue(api.appliedAssignments.isEmpty())
     }
 
@@ -793,7 +793,7 @@ class T15DealJourneyTest {
      */
     private fun flushDeals() {
         clock.now += 4_000
-        runBlocking { sender.flush() }
+        runBlocking { sender.drain() }
         runBlocking { repository.flushOnlineAssignments() }
     }
 

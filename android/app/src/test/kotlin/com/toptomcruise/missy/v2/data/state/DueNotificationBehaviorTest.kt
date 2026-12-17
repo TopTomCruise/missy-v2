@@ -1,5 +1,9 @@
 package com.toptomcruise.missy.v2.data.state
 
+import com.toptomcruise.missy.v2.data.draft.LegacyWrite
+import com.toptomcruise.missy.v2.data.undo
+import com.toptomcruise.missy.v2.data.todoAction
+import com.toptomcruise.missy.v2.data.seedLegacyWrite
 import android.app.Application
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -23,7 +27,7 @@ import com.toptomcruise.missy.v2.data.db.Vault
 import com.toptomcruise.missy.v2.data.draft.DraftEditor
 import com.toptomcruise.missy.v2.data.net.ApiException
 import com.toptomcruise.missy.v2.data.draft.MutationRoute
-import com.toptomcruise.missy.v2.data.draft.MutationSender
+import com.toptomcruise.missy.v2.data.draft.LegacyWriteDrain
 import com.toptomcruise.missy.v2.data.draft.LegacyWriteStatus
 import com.toptomcruise.missy.v2.data.draft.PendingMutation
 import com.toptomcruise.missy.v2.data.net.CloudApi
@@ -94,7 +98,7 @@ class DueNotificationBehaviorTest {
     private lateinit var api: FakeCloudApi
     private lateinit var gatedApi: CloudApi
     private lateinit var editor: DraftEditor
-    private lateinit var sender: MutationSender
+    private lateinit var sender: LegacyWriteDrain
     private lateinit var repository: MissyRepository
     private lateinit var presenter: T1Presenter
 
@@ -151,7 +155,7 @@ class DueNotificationBehaviorTest {
             clientId = "client-id",
         )
         editor = DraftEditor(vault, gatedApi, clock, schedule = {})
-        sender = MutationSender(
+        sender = LegacyWriteDrain(
             vault = vault,
             api = gatedApi,
             clock = clock,
@@ -260,7 +264,7 @@ class DueNotificationBehaviorTest {
             "同一個動作只送一次，連點不會多送",
             listOf(thirdId),
             api.sentMutations.filter {
-                it.kind == com.toptomcruise.missy.v2.data.draft.MutationRoute.TODO_ACTION
+                it.route == com.toptomcruise.missy.v2.data.draft.MutationRoute.TODO_ACTION
             }.map { it.clientMutationId },
         )
     }
@@ -297,7 +301,7 @@ class DueNotificationBehaviorTest {
             "重試要用同一個 id",
             listOf(oldId, oldId),
             api.sentMutations.filter {
-                it.kind == com.toptomcruise.missy.v2.data.draft.MutationRoute.TODO_ACTION
+                it.route == com.toptomcruise.missy.v2.data.draft.MutationRoute.TODO_ACTION
             }.map { it.clientMutationId },
         )
         assertTrue(vault.legacyWritesForEntity("todo_early").isEmpty())
@@ -321,7 +325,7 @@ class DueNotificationBehaviorTest {
         api.conflictEveryThing = true
         editor.todoAction("todo_early", TodoActionKind.TODO_ACTION_KIND_COMPLETE)
         clock.now += 4_000
-        sender.flush()
+        sender.drain()
         awaitCondition {
             presenter.ui.value.due?.sync?.state == MutationSyncStateUi.REJECTED &&
                 presenter.ui.value.draft?.todoSync?.get("todo_early")?.state == MutationSyncStateUi.REJECTED
@@ -381,17 +385,15 @@ class DueNotificationBehaviorTest {
         api.draft = seeded
         val todo = vault.todo("todo_not_rejected")!!
         val id = "cm_not_rejected_yet"
-        vault.insertMutation(
-            PendingMutation(
+        vault.seedLegacyWrite(
+            LegacyWrite(
                 clientMutationId = id,
                 entityId = "todo_not_rejected",
-                kind = MutationRoute.TODO_ACTION,
+                route = MutationRoute.TODO_ACTION,
                 field = "state",
-                baseRevision = 0,
                 bodyJson = ProtoJson.write(
                     TodoAction.newBuilder().setKind(TodoActionKind.TODO_ACTION_KIND_COMPLETE).build(),
                 ),
-                notBefore = clock.nowMs(),
                 status = LegacyWriteStatus.PENDING,
                 attempts = 0,
                 lastError = null,
@@ -449,7 +451,7 @@ class DueNotificationBehaviorTest {
             "重試要用同一個 id，且只送一次",
             listOf(rejectedId, rejectedId),
             api.sentMutations.filter {
-                it.kind == com.toptomcruise.missy.v2.data.draft.MutationRoute.TODO_ACTION
+                it.route == com.toptomcruise.missy.v2.data.draft.MutationRoute.TODO_ACTION
             }.map { it.clientMutationId },
         )
         assertTrue(vault.legacyWritesForEntity("todo_retry").isEmpty())

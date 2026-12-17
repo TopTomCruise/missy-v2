@@ -1,5 +1,9 @@
 package com.toptomcruise.missy.v2.data.state
 
+import com.toptomcruise.missy.v2.data.draft.LegacyWrite
+import com.toptomcruise.missy.v2.data.undo
+import com.toptomcruise.missy.v2.data.seedLegacyWrite
+import com.toptomcruise.missy.v2.data.answerPending
 import com.toptomcruise.missy.v2.data.account.TestDatabaseDirs
 import android.app.Application
 import androidx.test.core.app.ApplicationProvider
@@ -209,15 +213,13 @@ class MissyHomeStackTest {
         val todo = vault.todo("t_draft_stopped") ?: error("缺少待辦")
         vault.saveTodo(todo.toBuilder().setState(TodoState.TODO_STATE_DISMISSED).build())
         // 本機看起來已處理完，但佇列還有一筆被拒絕的待辦修改：首頁要留著，才有地方重試或放棄。
-        vault.insertMutation(
-            PendingMutation(
+        vault.seedLegacyWrite(
+            LegacyWrite(
                 clientMutationId = "cm_stopped",
                 entityId = "t_draft_stopped",
-                kind = MutationRoute.TODO_ACTION,
+                route = MutationRoute.TODO_ACTION,
                 field = "state",
-                baseRevision = 0,
                 bodyJson = "{}",
-                notBefore = clock.nowMs(),
                 status = LegacyWriteStatus.REJECTED,
                 attempts = 1,
                 lastError = "bad_request",

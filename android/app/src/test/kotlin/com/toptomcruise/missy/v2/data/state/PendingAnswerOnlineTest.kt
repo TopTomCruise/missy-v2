@@ -1,5 +1,7 @@
 package com.toptomcruise.missy.v2.data.state
 
+import com.toptomcruise.missy.v2.data.undo
+import com.toptomcruise.missy.v2.data.answerPending
 import android.app.Application
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -16,7 +18,7 @@ import com.toptomcruise.missy.v2.data.auth.SessionPair
 import com.toptomcruise.missy.v2.data.db.Vault
 import com.toptomcruise.missy.v2.data.draft.DraftEditor
 import com.toptomcruise.missy.v2.data.draft.MutationRejection
-import com.toptomcruise.missy.v2.data.draft.MutationSender
+import com.toptomcruise.missy.v2.data.draft.LegacyWriteDrain
 import com.toptomcruise.missy.v2.data.draft.OnlineActionPhase
 import com.toptomcruise.missy.v2.data.draft.UndoWindow
 import com.toptomcruise.missy.v2.data.net.ApiException
@@ -75,7 +77,7 @@ class PendingAnswerOnlineTest {
     private lateinit var vault: Vault
     private lateinit var cloud: DecisionCloud
     private lateinit var editor: DraftEditor
-    private lateinit var sender: MutationSender
+    private lateinit var sender: LegacyWriteDrain
     private lateinit var repository: MissyRepository
 
     private val workspace = "ws_pending"
@@ -91,7 +93,7 @@ class PendingAnswerOnlineTest {
         vault = testVault(clock, taipei)
         cloud = DecisionCloud()
         editor = DraftEditor(vault, cloud, clock, schedule = {})
-        sender = MutationSender(
+        sender = LegacyWriteDrain(
             vault = vault,
             api = cloud,
             clock = clock,
@@ -429,7 +431,7 @@ class PendingAnswerOnlineTest {
         clock.now += UndoWindow.WINDOW_MS
         assertTrue("舊列的答案先送完才輪到新的動作", repository.pendingActions(pendingId).let { it.text.not() })
 
-        val flushed = sender.flush()
+        val flushed = sender.drain()
         assertEquals(1, flushed.sent)
         assertEquals(listOf(id), cloud.appliedIds)
         assertTrue("舊列送完就離開佇列", vault.legacyWrites().isEmpty())

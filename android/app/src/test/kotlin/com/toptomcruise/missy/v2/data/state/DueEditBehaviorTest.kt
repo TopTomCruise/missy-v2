@@ -1,5 +1,7 @@
 package com.toptomcruise.missy.v2.data.state
 
+import com.toptomcruise.missy.v2.data.field
+import com.toptomcruise.missy.v2.data.todoAction
 import android.app.Application
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -24,7 +26,7 @@ import com.toptomcruise.missy.v2.data.domain.DueReminderRecord
 import com.toptomcruise.missy.v2.data.domain.DueReminderState
 import com.toptomcruise.missy.v2.data.domain.DueReminderKey
 import com.toptomcruise.missy.v2.data.draft.DraftEditor
-import com.toptomcruise.missy.v2.data.draft.MutationSender
+import com.toptomcruise.missy.v2.data.draft.LegacyWriteDrain
 import com.toptomcruise.missy.v2.data.draft.LegacyWriteStatus
 import com.toptomcruise.missy.v2.data.draft.PendingMutation
 import com.toptomcruise.missy.v2.data.draft.UndoWindow
@@ -111,7 +113,7 @@ class DueEditBehaviorTest {
     private lateinit var api: CloudApi
     private lateinit var auth: AuthRepository
     private lateinit var editor: DraftEditor
-    private lateinit var sender: MutationSender
+    private lateinit var sender: LegacyWriteDrain
     private lateinit var repository: MissyRepository
     private lateinit var presenter: T1Presenter
     private val network = FakeNetwork()
@@ -175,7 +177,7 @@ class DueEditBehaviorTest {
             googleToken = { _, _ -> "id-token" },
             clientId = "client-id",
         )
-        sender = MutationSender(
+        sender = LegacyWriteDrain(
             vault = vault,
             api = api,
             clock = clock,
@@ -375,7 +377,7 @@ class DueEditBehaviorTest {
         assertEquals("2026-12-21", presenter.ui.value.due?.dueDateIso)
         assertEquals(
             listOf("再看看", "下週一"),
-            cloud.attempts.filter { it.kind == com.toptomcruise.missy.v2.data.draft.MutationRoute.TODO_ACTION }
+            cloud.attempts.filter { it.route == com.toptomcruise.missy.v2.data.draft.MutationRoute.TODO_ACTION }
                 .mapNotNull { row ->
                     com.toptomcruise.missy.v2.TodoAction.newBuilder()
                         .also { com.toptomcruise.missy.v2.data.net.ProtoJson.parseInto(row.bodyJson, it) }
@@ -1284,7 +1286,7 @@ class DueEditBehaviorTest {
     private suspend fun flushAll() {
         clock.now += UndoWindow.WINDOW_MS
         repository.flushOnlineTodoActions()
-        sender.flush()
+        sender.drain()
     }
 
     private fun reopen(): T1Presenter {
@@ -1416,7 +1418,7 @@ class DueEditBehaviorTest {
         }.build()
 
         val editor = DraftEditor(vault, api, clock, schedule = {})
-        val sender = MutationSender(
+        val sender = LegacyWriteDrain(
             vault = vault,
             api = api,
             clock = clock,

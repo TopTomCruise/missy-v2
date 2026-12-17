@@ -1,5 +1,7 @@
 package com.toptomcruise.missy.v2.data.state
 
+import com.toptomcruise.missy.v2.data.undo
+import com.toptomcruise.missy.v2.data.todoAction
 import android.Manifest
 import android.app.Application
 import androidx.test.core.app.ApplicationProvider
@@ -22,7 +24,7 @@ import com.toptomcruise.missy.v2.data.db.Vault
 import com.toptomcruise.missy.v2.data.domain.DueReminder
 import com.toptomcruise.missy.v2.data.draft.DraftEditor
 import com.toptomcruise.missy.v2.data.draft.MutationRoute
-import com.toptomcruise.missy.v2.data.draft.MutationSender
+import com.toptomcruise.missy.v2.data.draft.LegacyWriteDrain
 import com.toptomcruise.missy.v2.data.draft.LegacyWriteStatus
 import com.toptomcruise.missy.v2.data.draft.UndoWindow
 import com.toptomcruise.missy.v2.data.draft.timestampFromEpochMillis
@@ -77,7 +79,7 @@ class HomeDueListTest {
     private lateinit var vault: Vault
     private lateinit var api: FakeCloudApi
     private lateinit var editor: DraftEditor
-    private lateinit var sender: MutationSender
+    private lateinit var sender: LegacyWriteDrain
     private lateinit var auth: AuthRepository
     private lateinit var repository: MissyRepository
 
@@ -94,7 +96,7 @@ class HomeDueListTest {
             clientId = "client-id",
         )
         editor = DraftEditor(vault, api, clock, schedule = {})
-        sender = MutationSender(
+        sender = LegacyWriteDrain(
             vault = vault,
             api = api,
             clock = clock,
@@ -308,13 +310,13 @@ class HomeDueListTest {
         api.conflictEveryThing = true
         repository.completeTodo("todo_rejected")
         clock.now += UndoWindow.WINDOW_MS
-        sender.flush()
+        sender.drain()
 
         assertEquals("本機仍是已完成（被拒由佇列表達）", TodoState.TODO_STATE_DONE, vault.todo("todo_rejected")?.state)
         assertTrue(
             "完成那一筆被拒絕停在佇列",
             vault.legacyWritesForEntity("todo_rejected").any {
-                it.status == LegacyWriteStatus.REJECTED && it.kind == MutationRoute.TODO_ACTION
+                it.status == LegacyWriteStatus.REJECTED && it.route == MutationRoute.TODO_ACTION
             },
         )
 
@@ -337,7 +339,7 @@ class HomeDueListTest {
         editor.todoAction("todo_sug_snooze", TodoActionKind.TODO_ACTION_KIND_SNOOZE, snoozeUntilMs = clock.nowMs() + 3_600_000)
         editor.todoAction("todo_sug_reply", TodoActionKind.TODO_ACTION_KIND_REPLY, replyText = "下週三")
         clock.now += UndoWindow.WINDOW_MS
-        sender.flush()
+        sender.drain()
 
         assertTrue(vault.legacyWritesForEntity("todo_sug_remove").any { it.status == LegacyWriteStatus.REJECTED })
         assertTrue(vault.legacyWritesForEntity("todo_sug_snooze").any { it.status == LegacyWriteStatus.REJECTED })
@@ -361,7 +363,7 @@ class HomeDueListTest {
             replyDueDate = null
         }
         val refEditor = DraftEditor(vault, refCloud, clock, schedule = {})
-        val refSender = MutationSender(
+        val refSender = LegacyWriteDrain(
             vault = vault,
             api = refCloud,
             clock = clock,
@@ -374,10 +376,10 @@ class HomeDueListTest {
         val completeId = refEditor.todoAction("todo_done_with_old_reply", TodoActionKind.TODO_ACTION_KIND_COMPLETE)
         assertNotNull(completeId)
         // t=0：REPLY 回 400 INVALID_INPUT
-        refSender.flush()
+        refSender.drain()
         // t=4s：COMPLETE 送到雲端成功，雲端與本機都已是 TODO_STATE_DONE（rev=4），但舊 REPLY(REJECTED) 留在佇列。
         clock.now += UndoWindow.WINDOW_MS
-        refSender.flush()
+        refSender.drain()
         assertEquals(TodoState.TODO_STATE_DONE, vault.todo("todo_done_with_old_reply")?.state)
         assertTrue(vault.legacyWritesForEntity("todo_done_with_old_reply").none { it.clientMutationId == completeId })
 
@@ -442,7 +444,7 @@ class HomeDueListTest {
         api.conflictEveryThing = true
         repository.completeTodo("todo_second_rejected")
         clock.now += UndoWindow.WINDOW_MS
-        sender.flush()
+        sender.drain()
         assertTrue(vault.legacyWritesForEntity("todo_second_rejected").any { it.status == LegacyWriteStatus.REJECTED })
 
         val homeBefore = withTimeout(5_000) { repository.home().first { it.dueTodos.size == 2 } }

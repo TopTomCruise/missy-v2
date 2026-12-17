@@ -1,5 +1,9 @@
 package com.toptomcruise.missy.v2.data.deal
 
+import com.toptomcruise.missy.v2.data.undoAssignment
+import com.toptomcruise.missy.v2.data.createNew
+import com.toptomcruise.missy.v2.data.confirm
+import com.toptomcruise.missy.v2.data.assignExisting
 import app.cash.sqldelight.driver.jdbc.sqlite.JdbcSqliteDriver
 import com.toptomcruise.missy.v2.Deal
 import com.toptomcruise.missy.v2.DealMutationResult
@@ -11,7 +15,7 @@ import com.toptomcruise.missy.v2.data.db.Vault
 import com.toptomcruise.missy.v2.data.draft.ClientIds
 import com.toptomcruise.missy.v2.data.draft.DraftEditor
 import com.toptomcruise.missy.v2.data.draft.MutationRoute
-import com.toptomcruise.missy.v2.data.draft.MutationSender
+import com.toptomcruise.missy.v2.data.draft.LegacyWriteDrain
 import com.toptomcruise.missy.v2.data.draft.LegacyWriteStatus
 import com.toptomcruise.missy.v2.data.draft.timestampFromEpochMillis
 import com.toptomcruise.missy.v2.data.net.ApiException
@@ -96,7 +100,7 @@ class Pr79ReviewDataReproTest {
             var seq = 0
             val c1 = DealCoordinator(v1, flakyCloud, clock, { taipei }, ids = ClientIds { "cm_${++seq}" })
             val e1 = DraftEditor(v1, flakyCloud, clock, schedule = {})
-            val s1 = MutationSender(
+            val s1 = LegacyWriteDrain(
                 v1, flakyCloud, clock,
                 onUnknown = { e1.onUnknown(it) },
                 onDealReceipt = { m, r -> c1.applyReceipt(m, r) },
@@ -105,7 +109,7 @@ class Pr79ReviewDataReproTest {
             val id = c1.createNew("draft_a", "門市導入")
             assertNotNull(id)
             clock.now += 4_000
-            runBlocking { s1.flush() }
+            runBlocking { s1.drain() }
             assertEquals(1, baseCloud.appliedAssignments.size, "雲端其實已套用")
             assertEquals(1, v1.legacyWrites().size, "回應遺失所以本機列還在")
             d1.close()
@@ -114,12 +118,12 @@ class Pr79ReviewDataReproTest {
             val d2 = JdbcSqliteDriver("jdbc:sqlite:${dbFile.absolutePath}")
             val v2 = Vault(MissyDatabase(d2), clock, { taipei })
             val c2 = DealCoordinator(v2, flakyCloud, clock, { taipei }, ids = ClientIds { "cm_new_${++seq}" })
-            val s2 = MutationSender(
+            val s2 = LegacyWriteDrain(
                 v2, flakyCloud, clock,
                 onDealReceipt = { m, r -> c2.applyReceipt(m, r) },
                 onDealConflict = { m, r -> c2.onConflict(m, r) },
             )
-            runBlocking { s2.flush() }
+            runBlocking { s2.drain() }
 
             assertEquals(2, baseCloud.assignCalls.size)
             assertEquals(baseCloud.assignCalls[0].clientMutationId, baseCloud.assignCalls[1].clientMutationId)
@@ -144,7 +148,7 @@ class Pr79ReviewDataReproTest {
         val cloud = DealFakeCloud()
         val notices = mutableListOf<String>()
         val deals = DealCoordinator(vault, cloud, clock, { taipei }, onNotice = { notices += it })
-        val sender = MutationSender(
+        val sender = LegacyWriteDrain(
             vault = vault,
             api = cloud,
             clock = clock,
@@ -166,7 +170,7 @@ class Pr79ReviewDataReproTest {
 
         assertNotNull(deals.assignExisting("draft_a", "deal_deleted"))
         clock.now += 4_000
-        runBlocking { sender.flush() }
+        runBlocking { sender.drain() }
 
         // 雲端回 404 後，本機應該回到正確狀態（非 CONFIRMED 指向不存在的 deal_deleted），且不留卡死的 REJECTED 列。
         val after = vault.draft("draft_a")
@@ -194,7 +198,7 @@ class Pr79ReviewDataReproTest {
             }
         }
         val deals = DealCoordinator(vault, flakyGetDraftCloud, clock, { taipei })
-        val sender = MutationSender(
+        val sender = LegacyWriteDrain(
             vault = vault,
             api = flakyGetDraftCloud,
             clock = clock,
@@ -220,9 +224,9 @@ class Pr79ReviewDataReproTest {
 
         clock.now += 4_000
         // 第一次 flush：收到 200 CONFLICT，但 getDraft 暫時逾時。
-        runBlocking { sender.flush() }
+        runBlocking { sender.drain() }
         // 網路恢復後再 flush：應能恢復到雲端 deal_c，不應永久被標成 REJECTED(conflict) 卡死！
-        runBlocking { sender.flush() }
+        runBlocking { sender.drain() }
 
         assertEquals(
             "deal_c",
@@ -248,7 +252,7 @@ class Pr79ReviewDataReproTest {
             }
         }
         val deals = DealCoordinator(vault, conflict409Cloud, clock, { taipei })
-        val sender = MutationSender(
+        val sender = LegacyWriteDrain(
             vault = vault,
             api = conflict409Cloud,
             clock = clock,
@@ -270,7 +274,7 @@ class Pr79ReviewDataReproTest {
 
         assertNotNull(deals.assignExisting("draft_a", "deal_b"))
         clock.now += 4_000
-        runBlocking { sender.flush() }
+        runBlocking { sender.drain() }
 
         // 雲端回 409 拒絕後，本機不應停在 CONFIRMED(deal_b)，更不應留下永久阻擋整份草稿的 REJECTED(conflict) 列。
         assertNotEquals("deal_b", vault.draft("draft_a").dealId, "HTTP 409 後仍停在錯誤樂觀案 deal_b")
@@ -334,7 +338,7 @@ class Pr79ReviewDataReproTest {
         val vault = Vault(testDatabase(), clock, { taipei })
         val cloud = DealFakeCloud()
         val deals = DealCoordinator(vault, cloud, clock, { taipei })
-        val sender = MutationSender(
+        val sender = LegacyWriteDrain(
             vault = vault,
             api = cloud,
             clock = clock,
@@ -374,7 +378,7 @@ class Pr79ReviewDataReproTest {
         // 上線 flush：甲的新案拿到雲端 id；乙沒有送出任何 local_ id，維持原本的猜測。
         cloud.offline = false
         clock.now += 4_000
-        runBlocking { sender.flush() }
+        runBlocking { sender.drain() }
 
         val serverNew = cloud.serverDeals.values.single { it.shortName == "新案X" }
         assertTrue(cloud.assignCalls.none { it.bodyJson.contains("local_") }, "有送出的請求帶 local_ id")
@@ -390,7 +394,7 @@ class Pr79ReviewDataReproTest {
         val vault = Vault(testDatabase(), clock, { taipei })
         val cloud = DealFakeCloud()
         val deals = DealCoordinator(vault, cloud, clock, { taipei })
-        val sender = MutationSender(
+        val sender = LegacyWriteDrain(
             vault = vault,
             api = cloud,
             clock = clock,
@@ -415,7 +419,7 @@ class Pr79ReviewDataReproTest {
 
         // 上線送出
         cloud.offline = false
-        runBlocking { sender.flush() }
+        runBlocking { sender.drain() }
 
         assertTrue(
             cloud.serverDeals.values.none { it.shortName == "誤開的新案" },
@@ -447,7 +451,7 @@ class Pr79ReviewDataReproTest {
             }
         }
         val deals = DealCoordinator(vault, cloud, clock, { taipei })
-        val sender = MutationSender(
+        val sender = LegacyWriteDrain(
             vault = vault,
             api = cloud,
             clock = clock,
@@ -468,7 +472,7 @@ class Pr79ReviewDataReproTest {
         assertNotNull(vault.setting("deal_last:draft_u"))
         assertTrue(vault.pendingDealIds().isNotEmpty())
         clock.now += 4_000
-        runBlocking { sender.flush() }
+        runBlocking { sender.drain() }
 
         val after = vault.draft("draft_u")
         assertEquals("", after.dealId)

@@ -1,5 +1,7 @@
 package com.toptomcruise.missy.v2.data.domain
 
+import com.toptomcruise.missy.v2.data.undo
+import com.toptomcruise.missy.v2.data.todoAction
 import com.toptomcruise.missy.v2.TodoActionKind
 import com.toptomcruise.missy.v2.TodoDueSource
 import com.toptomcruise.missy.v2.TodoDueState
@@ -7,7 +9,7 @@ import com.toptomcruise.missy.v2.TodoState
 import com.toptomcruise.missy.v2.data.FakeCloudApi
 import com.toptomcruise.missy.v2.data.FixedClock
 import com.toptomcruise.missy.v2.data.draft.DraftEditor
-import com.toptomcruise.missy.v2.data.draft.MutationSender
+import com.toptomcruise.missy.v2.data.draft.LegacyWriteDrain
 import com.toptomcruise.missy.v2.data.draft.timestampFromEpochMillis
 import com.toptomcruise.missy.v2.data.reminder.DueReminderAlarms
 import com.toptomcruise.missy.v2.data.reminder.DueReminderCoordinator
@@ -570,7 +572,7 @@ class DueReminderTest {
         vault.saveDraft(draftWith(todo(id = "todo_1")))
         api.draft = vault.draft("draft_test")
         val editor = DraftEditor(vault, api, clock, {}, timezone = { "Asia/Taipei" })
-        val sender = MutationSender(
+        val sender = LegacyWriteDrain(
             vault = vault,
             api = api,
             clock = clock,
@@ -586,7 +588,7 @@ class DueReminderTest {
 
         // 07:30 到達、4 秒窗結束，稍後送出到雲端；這時還不能響。
         clock.now = at(7, 30) + 5_000
-        runBlocking { sender.flush() }
+        runBlocking { sender.drain() }
         coordinator.run()
         assertEquals(emptyList<String>(), notifier.delivered)
 
@@ -613,7 +615,7 @@ class DueReminderTest {
         vault.saveDraft(draftWith(todo(id = "todo_1")))
         api.draft = vault.draft("draft_test")
         val editor = DraftEditor(vault, api, clock, {}, timezone = { "Asia/Taipei" })
-        val sender = MutationSender(
+        val sender = LegacyWriteDrain(
             vault = vault,
             api = api,
             clock = clock,
@@ -626,7 +628,7 @@ class DueReminderTest {
         val mondayNine = at(9, 0, date)
         editor.todoAction("todo_1", TodoActionKind.TODO_ACTION_KIND_SNOOZE, snoozeUntilMs = mondayNine)
         clock.now += 4_000
-        runBlocking { sender.flush() }
+        runBlocking { sender.drain() }
 
         clock.now = at(7, 30, date)
         coordinator.run()

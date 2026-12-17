@@ -64,6 +64,8 @@ data class PendingMutation(
     val entityId: String,
     val route: MutationRoute,
     val bodyJson: String,
+    /** 送出那一刻填的已確認版號：跟 body 裡的 mutation.baseRevision 同一個值（冪等對帳用）。 */
+    val baseRevision: Long = 0,
 )
 
 /** 升級前留在離線佇列的舊列（票 #112）：只讀、送、刪，沒有任何新增入口。 */

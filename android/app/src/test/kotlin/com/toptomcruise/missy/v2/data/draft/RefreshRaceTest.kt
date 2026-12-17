@@ -1,5 +1,10 @@
 package com.toptomcruise.missy.v2.data.draft
 
+import com.toptomcruise.missy.v2.data.draft.LegacyWrite
+import com.toptomcruise.missy.v2.data.todoAction
+import com.toptomcruise.missy.v2.data.editLetterField
+import com.toptomcruise.missy.v2.data.discard
+import com.toptomcruise.missy.v2.data.answerPending
 import app.cash.sqldelight.driver.jdbc.sqlite.JdbcSqliteDriver
 import com.toptomcruise.missy.v2.Draft
 import com.toptomcruise.missy.v2.LetterField
@@ -133,7 +138,7 @@ class RefreshRaceTest {
         assertTrue(refresh.get(8, java.util.concurrent.TimeUnit.SECONDS))
         assertEquals("A", vault.pendingCard(pendingId)!!.answer)
         assertEquals(1, vault.legacyWrites().count { it.entityId == pendingId })
-        val sent = MutationSender(vault, api, clock, editor::applyReceipt, editor::onMutationRejected, editor::onUnknown).flush()
+        val sent = LegacyWriteDrain(vault, api, clock, editor::applyReceipt, editor::onMutationRejected, editor::onUnknown).drain()
         assertEquals(1, sent.sent)
         assertEquals("A", api.draft!!.brandFactsList.single().text)
         assertEquals("A", vault.pendingCard(pendingId)!!.answer)
@@ -192,7 +197,7 @@ class RefreshRaceTest {
         hook = {
             runBlocking {
                 answer("A")
-                assertEquals(1, MutationSender(vault, api, clock, editor::applyReceipt, editor::onMutationRejected, editor::onUnknown).flush().sent)
+                assertEquals(1, LegacyWriteDrain(vault, api, clock, editor::applyReceipt, editor::onMutationRejected, editor::onUnknown).drain().sent)
             }
         }
         editor.refresh(draftId)
@@ -216,8 +221,8 @@ class RefreshRaceTest {
                     }
                 }
                 assertTrue(
-                    MutationSender(vault, lost, clock, editor::applyReceipt, editor::onMutationRejected, editor::onUnknown)
-                        .flush().retryWithBackoff,
+                    LegacyWriteDrain(vault, lost, clock, editor::applyReceipt, editor::onMutationRejected, editor::onUnknown)
+                        .drain().retryWithBackoff,
                 )
             }
         }

@@ -1,5 +1,8 @@
 package com.toptomcruise.missy.v2.data.state
 
+import com.toptomcruise.missy.v2.data.field
+import com.toptomcruise.missy.v2.data.undo
+import com.toptomcruise.missy.v2.data.todoAction
 import android.app.Application
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -19,7 +22,7 @@ import com.toptomcruise.missy.v2.data.auth.SessionPair
 import com.toptomcruise.missy.v2.data.db.Vault
 import com.toptomcruise.missy.v2.data.draft.DraftEditor
 import com.toptomcruise.missy.v2.data.draft.MutationRejection
-import com.toptomcruise.missy.v2.data.draft.MutationSender
+import com.toptomcruise.missy.v2.data.draft.LegacyWriteDrain
 import com.toptomcruise.missy.v2.data.draft.LegacyWriteStatus
 import com.toptomcruise.missy.v2.data.draft.OnlineTodoPhase
 import com.toptomcruise.missy.v2.data.draft.PendingMutation
@@ -78,7 +81,7 @@ class TodoOnlineRestActionTest {
     private lateinit var vault: Vault
     private lateinit var cloud: RestCloud
     private lateinit var editor: DraftEditor
-    private lateinit var sender: MutationSender
+    private lateinit var sender: LegacyWriteDrain
     private lateinit var repository: MissyRepository
 
     private val workspace = "ws_test"
@@ -94,7 +97,7 @@ class TodoOnlineRestActionTest {
         vault.todosChangedListener = { todoChanges++ }
         cloud = RestCloud()
         editor = DraftEditor(vault, cloud, clock, schedule = {}, timezone = { taipei.id })
-        sender = MutationSender(
+        sender = LegacyWriteDrain(
             vault = vault,
             api = cloud,
             clock = clock,
@@ -356,7 +359,7 @@ class TodoOnlineRestActionTest {
         assertEquals(2, vault.legacyWrites().count { it.status == LegacyWriteStatus.PENDING })
         clock.now += UndoWindow.WINDOW_MS
 
-        val flushed = sender.flush()
+        val flushed = sender.drain()
         assertEquals(2, flushed.sent)
         assertEquals(setOf(add, reply), cloud.appliedIds.toSet())
         assertTrue("舊筆送完就離開佇列", vault.legacyWrites().isEmpty())
@@ -376,7 +379,7 @@ class TodoOnlineRestActionTest {
         seed(state = TodoState.TODO_STATE_ADDED)
         cloud.replyDue = { null }
         editor.todoAction(todoId, TodoActionKind.TODO_ACTION_KIND_REPLY, replyText = "再看看")!!
-        sender.flush()
+        sender.drain()
         assertTrue(
             "前置：升級前的舊列停在看不懂",
             repository.dueReplyState(todoId) is DueReplyState.Rejected,
@@ -387,7 +390,7 @@ class TodoOnlineRestActionTest {
         requireNotNull(repository.todoActionOnline(todoId, TodoActionKind.TODO_ACTION_KIND_REPLY, replyText = "下週三"))
         clock.now += UndoWindow.WINDOW_MS
         repository.flushOnlineTodoActions()
-        sender.flush()
+        sender.drain()
 
         assertEquals("雲端已讀懂新的一句", "2026-12-23", vault.todo(todoId)!!.due.dueDate)
         assertEquals(

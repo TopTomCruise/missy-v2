@@ -1,5 +1,6 @@
 package com.toptomcruise.missy.v2.data.account
 
+import com.toptomcruise.missy.v2.data.answerPending
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.toptomcruise.missy.v2.PendingAnswerKind
 import com.toptomcruise.missy.v2.data.auth.SessionPair
@@ -76,20 +77,20 @@ class AccountSwitchTest : AccountSwitchTestBase() {
         // 乙登入並連線：乙的佇列沒有東西，甲那一組被背景叫醒也只能拿到「不是自己」。
         app.signIn("ws_yi")
         val yi = app.currentAccount()
-        assertEquals(0, runBlocking { yi.mutationSender.flush() }.sent)
-        runCatching { jia.mutationSender.flush() }
+        assertEquals(0, runBlocking { yi.legacyDrain.drain() }.sent)
+        runCatching { jia.legacyDrain.drain() }
         assertTrue("甲的三筆不能用乙的身分送出", cloud("ws_jia").received.isEmpty())
         assertTrue("甲的佇列要留著", jia.vault.legacyWrites().all { it.status == LegacyWriteStatus.PENDING })
 
         // 甲登回來：自己接著送，各只生效一次。
         app.signIn("ws_jia")
         assertTrue("回到甲的帳號要自己排一次送出：$flushRequests", 0L in flushRequests)
-        assertEquals(3, runBlocking { jia.mutationSender.flush() }.sent)
+        assertEquals(3, runBlocking { jia.legacyDrain.drain() }.sent)
         assertEquals(ids.toSet(), cloud("ws_jia").received.map { it.clientMutationId }.toSet())
         assertOnlyOwnIdentity(jia)
         assertEquals(1, cloud("ws_jia").reference.facts.size)
         // 再送一次：沒有東西可送，雲端事實不變（同一個 id 只生效一次）。
-        assertEquals(0, runBlocking { jia.mutationSender.flush() }.sent)
+        assertEquals(0, runBlocking { jia.legacyDrain.drain() }.sent)
         assertEquals(1, cloud("ws_jia").reference.facts.size)
     }
 
@@ -106,7 +107,7 @@ class AccountSwitchTest : AccountSwitchTestBase() {
         // 伺服器套用後把回應弄丟：手機沒拿到回執，佇列那一筆留著等重送。
         jiaCloud.reference.loseNextResponse = true
         jiaCloud.gate = CompletableDeferred()
-        val inFlight = launch(Dispatchers.IO) { jia.mutationSender.flush() }
+        val inFlight = launch(Dispatchers.IO) { jia.legacyDrain.drain() }
         jiaCloud.awaitReceived(id)
 
         // 已送出、還沒回來：這時換成乙，回應才會到。
@@ -122,7 +123,7 @@ class AccountSwitchTest : AccountSwitchTestBase() {
 
         // 甲登回來：同一個 id 收尾，雲端只生效一次。
         app.signIn("ws_jia")
-        assertEquals(1, runBlocking { jia.mutationSender.flush() }.sent)
+        assertEquals(1, runBlocking { jia.legacyDrain.drain() }.sent)
         assertEquals(1, jiaCloud.reference.facts.size)
         assertEquals(1, jiaCloud.reference.receipts.size)
         assertNull("收尾後佇列不該還留著", jia.vault.legacyWrite(id))
@@ -144,7 +145,7 @@ class AccountSwitchTest : AccountSwitchTestBase() {
         assertEquals("ws_yi", woke.workspaceId)
         assertEquals(0, woke.vault.legacyWrites().size)
         assertEquals(ProcessOutcome.NothingToDo, woke.processing.process(draft.recordingId))
-        assertEquals(0, runBlocking { woke.mutationSender.flush() }.sent)
+        assertEquals(0, runBlocking { woke.legacyDrain.drain() }.sent)
         assertTrue(cloud("ws_jia").received.isEmpty())
         assertEquals(3, jia.vault.legacyWrites().count { it.status == LegacyWriteStatus.PENDING })
     }

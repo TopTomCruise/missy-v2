@@ -1,5 +1,6 @@
 package com.toptomcruise.missy.v2.data.account
 
+import com.toptomcruise.missy.v2.data.answerPending
 import android.app.Application
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
@@ -164,7 +165,7 @@ class LogoutAllComposeTest : AccountSwitchTestBase() {
         val pendingId = draft.pendingList.first().pendingId
         val id = jia.repository.answerPending(pendingId, PendingAnswerKind.PENDING_ANSWER_KIND_TEXT, "補一下")!!
         cloud("ws_jia").revokeAllSessions()
-        assertTrue(runCatching { runBlocking { jia.mutationSender.flush() } }.isFailure)
+        assertTrue(runCatching { runBlocking { jia.legacyDrain.drain() } }.isFailure)
         compose.waitUntilAtLeastOneExists(hasText("登入過期了，重新登入就會接著送"), 10_000)
         compose.onNode(hasText("用 Google 登入") and hasClickAction()).assertExists()
         assertTrue(app.auth.state.value.expired && app.auth.state.value.signedIn)
@@ -213,7 +214,7 @@ class LogoutAllComposeTest : AccountSwitchTestBase() {
         compose.onNode(hasText("用 Google 登入") and hasClickAction()).performClick()
         awaitIdle { app.auth.state.value.signedIn && app.account?.workspaceId == "ws_jia" }
         assertEquals(LegacyWriteStatus.PENDING, app.currentAccount().vault.legacyWrite(id)?.status)
-        val flushed = runBlocking { app.currentAccount().mutationSender.flush() }
+        val flushed = runBlocking { app.currentAccount().legacyDrain.drain() }
         assertEquals(1, flushed.sent)
         assertEquals(listOf(id), cloud("ws_jia").applied)
         assertEquals("之後補", cloud("ws_jia").reference.facts[pendingId])
@@ -237,7 +238,7 @@ class LogoutAllComposeTest : AccountSwitchTestBase() {
         inFlight.cancel()
         val reopened = launchApp()
         assertTrue(reopened.auth.state.value.signedIn)
-        runCatching { runBlocking { reopened.currentAccount().mutationSender.flush() } }
+        runCatching { runBlocking { reopened.currentAccount().legacyDrain.drain() } }
         assertTrue("下一次請求 401 走既有過期流程", reopened.auth.state.value.expired)
         assertTrue(reopened.auth.state.value.signedIn)
         assertEquals(LegacyWriteStatus.PENDING, reopened.currentAccount().vault.legacyWrite(id)?.status)
@@ -282,8 +283,8 @@ class LogoutAllComposeTest : AccountSwitchTestBase() {
         compose.onNode(hasText("用 Google 登入") and hasClickAction()).performClick()
         awaitIdle { app.auth.state.value.signedIn && app.account?.workspaceId == "ws_yi" }
         val yi = app.currentAccount()
-        assertEquals(0, runBlocking { yi.mutationSender.flush() }.sent)
-        runCatching { runBlocking { jia.mutationSender.flush() } }
+        assertEquals(0, runBlocking { yi.legacyDrain.drain() }.sent)
+        runCatching { runBlocking { jia.legacyDrain.drain() } }
         assertTrue("乙的雲端不能收到甲的修改", cloud("ws_yi").received.isEmpty())
         assertTrue("甲的雲端不能在乙登入時收到修改", cloud("ws_jia").received.isEmpty())
         assertNull("乙看不到甲的草稿", yi.vault.draftRow(draft.draftId))
@@ -298,7 +299,7 @@ class LogoutAllComposeTest : AccountSwitchTestBase() {
         compose.onNode(hasText("用 Google 登入") and hasClickAction()).performClick()
         awaitIdle { app.auth.state.value.signedIn && app.account?.workspaceId == "ws_jia" }
         assertTrue("重新登入甲後應排程自動同步", flushRequests.drop(flushesBefore).contains(0L))
-        val flushed = runBlocking { app.currentAccount().mutationSender.flush() }
+        val flushed = runBlocking { app.currentAccount().legacyDrain.drain() }
         assertEquals(3, flushed.sent)
         assertEquals(ids.toSet(), cloud("ws_jia").received.map { it.clientMutationId }.toSet())
         assertOnlyOwnIdentity(app.currentAccount())

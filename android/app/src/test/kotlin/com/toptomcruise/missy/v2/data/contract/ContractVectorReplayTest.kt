@@ -1,5 +1,8 @@
 package com.toptomcruise.missy.v2.data.contract
 
+import com.toptomcruise.missy.v2.data.draft.LegacyWrite
+import com.toptomcruise.missy.v2.data.undo
+import com.toptomcruise.missy.v2.data.seedLegacyWrite
 import com.google.protobuf.Message
 import com.toptomcruise.missy.v2.AttachmentState
 import com.toptomcruise.missy.v2.CreateDraftRequest
@@ -36,7 +39,7 @@ import com.toptomcruise.missy.v2.data.domain.Retention
 import com.toptomcruise.missy.v2.data.domain.SourcePanel
 import com.toptomcruise.missy.v2.data.draft.DraftEditor
 import com.toptomcruise.missy.v2.data.draft.MutationRoute
-import com.toptomcruise.missy.v2.data.draft.MutationSender
+import com.toptomcruise.missy.v2.data.draft.LegacyWriteDrain
 import com.toptomcruise.missy.v2.data.draft.LegacyWriteStatus
 import com.toptomcruise.missy.v2.data.draft.PendingMutation
 import com.toptomcruise.missy.v2.data.draft.UndoWindow
@@ -74,7 +77,7 @@ class ContractVectorReplayTest {
     private lateinit var vault: Vault
     private lateinit var api: FakeCloudApi
     private lateinit var editor: DraftEditor
-    private lateinit var sender: MutationSender
+    private lateinit var sender: LegacyWriteDrain
 
     @BeforeAll
     fun setUp() {
@@ -84,7 +87,7 @@ class ContractVectorReplayTest {
         vault = testVault(clock)
         api = FakeCloudApi()
         editor = DraftEditor(vault, api, clock, {})
-        sender = MutationSender(vault, api, clock, onReceipt = { m, r -> editor.applyReceipt(m, r) })
+        sender = LegacyWriteDrain(vault, api, clock, onReceipt = { m, r -> editor.applyReceipt(m, r) })
     }
 
     @Test
@@ -183,15 +186,13 @@ class ContractVectorReplayTest {
             .build()
         vault.saveDraft(draft)
         val id = action.getJSONObject("mutation").getString("client_mutation_id")
-        vault.insertMutation(
-            PendingMutation(
+        vault.seedLegacyWrite(
+            LegacyWrite(
                 clientMutationId = id,
                 entityId = "todo_qinghe_2",
-                kind = MutationRoute.TODO_ACTION,
+                route = MutationRoute.TODO_ACTION,
                 field = "state",
-                baseRevision = 3,
                 bodyJson = action.toString(),
-                notBefore = clock.now + UndoWindow.WINDOW_MS,
                 status = LegacyWriteStatus.PENDING,
                 attempts = 0,
                 lastError = null,
@@ -202,7 +203,7 @@ class ContractVectorReplayTest {
         vault.saveTodo(todo.toBuilder().setState(TodoState.TODO_STATE_DISMISSED).build())
         clock.now += vector.getLong("undone_after_ms")
         assertTrue(editor.undo(id))
-        assertEquals(0, sender.flush().sent)
+        assertEquals(0, sender.drain().sent)
         assertEquals(0, api.sentMutations.size)
         assertEquals(TodoState.TODO_STATE_SUGGESTED, vault.todo("todo_qinghe_2")!!.state)
     }

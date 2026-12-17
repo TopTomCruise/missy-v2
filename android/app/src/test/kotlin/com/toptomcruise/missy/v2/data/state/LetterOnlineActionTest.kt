@@ -1,5 +1,8 @@
 package com.toptomcruise.missy.v2.data.state
 
+import com.toptomcruise.missy.v2.data.undo
+import com.toptomcruise.missy.v2.data.editLetterField
+import com.toptomcruise.missy.v2.data.editAttachment
 import android.app.Application
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -20,7 +23,7 @@ import com.toptomcruise.missy.v2.data.db.Vault
 import com.toptomcruise.missy.v2.data.draft.DraftEditor
 import com.toptomcruise.missy.v2.data.draft.LetterActionKind
 import com.toptomcruise.missy.v2.data.draft.MutationRejection
-import com.toptomcruise.missy.v2.data.draft.MutationSender
+import com.toptomcruise.missy.v2.data.draft.LegacyWriteDrain
 import com.toptomcruise.missy.v2.data.draft.LegacyWriteStatus
 import com.toptomcruise.missy.v2.data.draft.OnlineActionPhase
 import com.toptomcruise.missy.v2.data.draft.PendingMutation
@@ -81,7 +84,7 @@ class LetterOnlineActionTest {
     private lateinit var vault: Vault
     private lateinit var cloud: LetterCloud
     private lateinit var editor: DraftEditor
-    private lateinit var sender: MutationSender
+    private lateinit var sender: LegacyWriteDrain
     private lateinit var repository: MissyRepository
 
     private val workspace = "ws_letters"
@@ -96,7 +99,7 @@ class LetterOnlineActionTest {
         vault = testVault(clock, taipei)
         cloud = LetterCloud()
         editor = DraftEditor(vault, cloud, clock, schedule = {})
-        sender = MutationSender(
+        sender = LegacyWriteDrain(
             vault = vault,
             api = cloud,
             clock = clock,
@@ -593,7 +596,7 @@ class LetterOnlineActionTest {
         assertEquals(2, vault.legacyWrites().count { it.status == LegacyWriteStatus.PENDING })
         clock.now += UndoWindow.WINDOW_MS
 
-        val flushed = sender.flush()
+        val flushed = sender.drain()
         assertEquals(2, flushed.sent)
         assertEquals(setOf(subject, attachment), cloud.appliedIds.toSet())
         assertTrue("舊筆送完就離開佇列", vault.legacyWrites().isEmpty())
@@ -964,7 +967,7 @@ class LetterOnlineActionTest {
             val index = current.lettersList.indexOfFirst { it.letterId == mutation.entityId }
             if (index < 0) return
             val before = current.getLetters(index)
-            val after = if (mutation.kind == com.toptomcruise.missy.v2.data.draft.MutationRoute.LETTER_EDIT) {
+            val after = if (mutation.route == com.toptomcruise.missy.v2.data.draft.MutationRoute.LETTER_EDIT) {
                 val edit = LetterEdit.newBuilder().also { ProtoJson.parseInto(mutation.bodyJson, it) }.build()
                 before.toBuilder().apply {
                     when (edit.field) {
