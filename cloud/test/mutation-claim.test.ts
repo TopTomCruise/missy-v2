@@ -31,6 +31,8 @@ import {
  */
 
 const RECORDING = "rec_claim";
+/** 手機問「好了沒」的間隔：與接手期限（5 分鐘）分開，所以幾秒就問得到結果。 */
+const CLAIM_POLL_MS = 1_000;
 const DUE_DATE = "2026-12-14";
 const ASK = "shorter";
 
@@ -290,6 +292,8 @@ describe("處理到一半當掉留下的記號會過期（票 #164）", () => {
     expect(blocked.status).toBe(409);
     expect(blocked.body.error.code).toBe("mutation_in_progress");
     expect(blocked.body.error.retryAfterMs).toBeGreaterThan(0);
+    // 記號新鮮時回的是「查詢間隔」，不是記號到期剩餘時間（那是接手期限，近 5 分鐘）。
+    expect(blocked.body.error.retryAfterMs).toBeLessThanOrEqual(CLAIM_POLL_MS);
     expect(calls).toBe(0);
 
     // 過期：同一個 id 重送就接手做完，不會永久卡住。
@@ -350,5 +354,36 @@ describe("第一筆失敗：記號與預扣額度一起退回，重送可重做�
     expect(replay.body).toEqual(redone.body);
     expect(calls).toBe(2);
     expect(await tokensSpent()).toBe(charged);
+  });
+});
+
+// ---------------------------------------------------------------- 改寫中斷
+
+describe("改寫寫到一半中斷：建議與記號的完成在同一個交易（票 #164 退修）", () => {
+  it("完成記號那一步失敗時不會留下孤兒建議，重送之後只留下一則", async () => {
+    const workspace = uniqueWorkspace("ws_claim_rewrite_crash");
+    const token = await tokenFor(workspace);
+    const app = makeApp();
+    const draft = await createDraft(app, token, `${RECORDING}_rewrite_crash`);
+    const letter: LetterJson = letterOfChannel(draft, "EMAIL");
+    const url = `/v1/letters/${letter.letterId}/rewrite`;
+    const body = { field: "subject", ask: ASK, clientMutationId: "cm_claim_rewrite_crash" };
+    const stub = env.WORKSPACE.get(env.WORKSPACE.idFromName(workspace));
+    const sql = (statement: string) =>
+      runInDurableObject(stub, (_instance, state) => state.storage.sql.exec(statement).toArray());
+    const suggestionCount = async (): Promise<number> => (await sql("SELECT suggestion_id FROM suggestion")).length;
+
+    // 模擬「建議已經寫進去、完成記號那一步才斷掉」：讓寫結果那一句失敗。
+    await sql(
+      "CREATE TRIGGER fail_completion BEFORE UPDATE OF result_json ON mutation_claim BEGIN SELECT RAISE(ABORT,'failed_completion'); END",
+    );
+    expect((await call(app, "POST", url, { token, json: body })).status).toBe(500);
+    // 中斷不能留下半套：建議和「這一筆做完了」要嘛一起成立、要嘛都不成立。
+    expect(await suggestionCount()).toBe(0);
+
+    await sql("DROP TRIGGER fail_completion");
+    const retried = await call<{ suggestionId: string }>(app, "POST", url, { token, json: body });
+    expect(retried.status).toBe(201);
+    expect(await suggestionCount()).toBe(1);
   });
 });

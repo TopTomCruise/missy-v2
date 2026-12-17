@@ -51,7 +51,8 @@ interface StreamedCompletion {
 
 type StreamAttempt =
   | { readonly ok: true; readonly value: StreamedCompletion }
-  | { readonly ok: false; readonly failure: "input_rejected" | "retryable" };
+  /** 失敗也帶 usage：串流走到一半就壞掉時，上游可能已經回報了這一輪的用量。 */
+  | { readonly ok: false; readonly failure: "input_rejected" | "retryable"; readonly usage?: TokenUsage };
 
 function asObject(value: unknown): Record<string, unknown> | null {
   return typeof value === "object" && value !== null && !Array.isArray(value) ? (value as Record<string, unknown>) : null;
@@ -208,7 +209,9 @@ export function createOpendesignLlmClient(endpoint: ZdrEndpoint, options: Opende
         if (buffer.trim().length > 0) consumeEvent(buffer);
       }
       await reader.cancel().catch(() => undefined);
-      if (content.trim().length === 0) return { ok: false, failure: "retryable" };
+      if (content.trim().length === 0) {
+        return { ok: false, failure: "retryable", ...(usage === undefined ? {} : { usage }) };
+      }
       return { ok: true, value: { content, ...(usage === undefined ? {} : { usage }) } };
     } catch {
       return { ok: false, failure: "retryable" };
@@ -218,7 +221,12 @@ export function createOpendesignLlmClient(endpoint: ZdrEndpoint, options: Opende
     }
   }
 
-  /** 同一份 prompt 最多試 `attempts` 次；只有上游明確拒絕輸入（400／422）不重試。 */
+  /**
+   * 同一份 prompt 最多試 `attempts` 次；只有上游明確拒絕輸入（400／422）不重試。
+   *
+   * 每一輪真的花掉的用量都累加，失敗時一起交回去：呼叫端要拿它結算，
+   * 不能因為「這一輪內容不合格」就把上游已經回報的用量當成沒發生（票 #164 退修）。
+   */
   async function complete<T>(
     system: string,
     user: string,
@@ -227,14 +235,30 @@ export function createOpendesignLlmClient(endpoint: ZdrEndpoint, options: Opende
     // 重試共用同一個 deadline；手機只有 300 秒，不能每次嘗試各拿 240 秒。
     const deadlineAt = Date.now() + totalTimeoutMs;
     const remaining = (): number => deadlineAt - Date.now();
+    const spent = { promptTokens: 0, completionTokens: 0, totalTokens: 0 };
+    let reported = false;
+    const record = (usage: TokenUsage | undefined): void => {
+      if (usage === undefined) return;
+      reported = true;
+      spent.promptTokens += usage.promptTokens;
+      spent.completionTokens += usage.completionTokens;
+      spent.totalTokens += usage.totalTokens;
+    };
+    const failed = (failure: SummarizeFailure): LlmResult<T> => ({
+      ok: false,
+      failure,
+      ...(reported ? { usage: { ...spent } } : {}),
+    });
     for (let attempt = 1; attempt <= attempts; attempt++) {
       if (remaining() <= 0) break;
       const streamed = await streamOnce(system, user, remaining());
       if (!streamed.ok) {
-        if (streamed.failure === "input_rejected") return { ok: false, failure: SummarizeFailure.INPUT_REJECTED };
+        record(streamed.usage);
+        if (streamed.failure === "input_rejected") return failed(SummarizeFailure.INPUT_REJECTED);
         if (attempt < attempts && remaining() > 0) await sleep(Math.min(retryDelayMs * attempt, remaining()));
         continue;
       }
+      record(streamed.value.usage);
       let parsed: unknown;
       try {
         parsed = JSON.parse(streamed.value.content) as unknown;
@@ -252,7 +276,7 @@ export function createOpendesignLlmClient(endpoint: ZdrEndpoint, options: Opende
       }
       if (attempt < attempts && remaining() > 0) await sleep(Math.min(retryDelayMs * attempt, remaining()));
     }
-    return { ok: false, failure: SummarizeFailure.UPSTREAM_UNAVAILABLE };
+    return failed(SummarizeFailure.UPSTREAM_UNAVAILABLE);
   }
 
   return {

@@ -12,6 +12,7 @@ import { LetterField } from "../../contract/gen/ts/missy/v2/letter_pb.js";
 import { SuggestionOrigin, RewriteAsk } from "../../contract/gen/ts/missy/v2/suggestion_pb.js";
 import { SummarizeFailure } from "../../contract/gen/ts/missy/v2/summarization_pb.js";
 import { RememberedTermsSchema, type RememberedTerms } from "../../contract/gen/ts/missy/v2/terminology_pb.js";
+import { RewriteLetterRequestSchema } from "../../contract/gen/ts/missy/v2/http_pb.js";
 import { SegmentState, TranscriptionFailure } from "../../contract/gen/ts/missy/v2/transcription_pb.js";
 import { TodoActionKind, TodoActionSchema } from "../../contract/gen/ts/missy/v2/todo_pb.js";
 
@@ -347,8 +348,11 @@ export function createApp(overrides: Partial<AppDeps> = {}): Hono<AppEnv> {
   };
 
   /**
-   * 這次沒有寫入成功時把預扣的額度退回：沒有結果就不能算錢（票 #164）。
-   * 上游有回報實際用量就結算到那個數字，沒回報就歸零（預扣全退）。
+   * 這次沒有寫入成功時把預扣的額度結算掉：沒有結果就不收整筆（票 #164）。
+   *
+   * 只退「沒有用掉的那一段」：上游已經回報的用量照實記帳（`actualTokens`），
+   * 完全沒回報用量才整筆退回 0。否則「模型跑了、錢花了、帳本卻是 0」，
+   * 同一天可以無限再借一輪額度，日限形同虛設（PR #174 退修）。
    */
   const refundTokenQuota = async (
     c: Context<AppEnv>,
@@ -784,7 +788,8 @@ export function createApp(overrides: Partial<AppDeps> = {}): Hono<AppEnv> {
         brands,
         deals,
       });
-      actualTokens = drafted.ok ? (drafted.usage?.totalTokens ?? null) : null;
+      // 成功與失敗都可能有用量：失敗但上游回報了用量時，那筆錢已經花了（下面結算不退它）。
+      actualTokens = drafted.usage?.totalTokens ?? null;
       if (!drafted.ok) throw mapSummarizeFailure(drafted.failure);
 
       const result = await stub.createDraft(ctx, {
@@ -891,16 +896,19 @@ export function createApp(overrides: Partial<AppDeps> = {}): Hono<AppEnv> {
     const ctx = workspace(c);
     const letterId = LetterId.parse(c.req.param("letterId"));
     if (!letterId) throw ApiError.badRequest("letter_id 格式不正確");
-    const body = (await c.req.json()) as Record<string, unknown>;
-    const fieldName = typeof body["field"] === "string" ? body["field"] : "subject";
+    const body = (await c.req.json()) as JsonValue;
+    // 請求本文是契約的（contract/proto/missy/v2/http.proto RewriteLetterRequest）：
+    // 舊版手機沒帶的欄位就是 proto 的預設值（沒有 client_mutation_id＝照舊不搶記號）。
+    const request = fromJson(RewriteLetterRequestSchema, body, { ignoreUnknownFields: true });
+    const fieldName = request.field.length === 0 ? "subject" : request.field;
     const field = FIELD_BY_NAME[fieldName];
     if (field === undefined) throw ApiError.badRequest("未知的信稿欄位");
-    const paragraphIndex = typeof body["paragraphIndex"] === "number" ? body["paragraphIndex"] : 0;
-    const askRaw = typeof body["ask"] === "string" ? body["ask"] : "";
+    const paragraphIndex = request.paragraphIndex;
+    const askRaw = request.ask;
     const ask = askRaw === "shorter" ? RewriteAsk.SHORTER : askRaw === "more_formal" ? RewriteAsk.MORE_FORMAL : RewriteAsk.UNSPECIFIED;
     // 票 #164：同一按的自動重試帶同一個 id 才不會叫兩次模型。
     // 舊版手機沒這個欄位（空字串）就照舊不搶記號，行為與以前一樣。
-    const clientMutationId = typeof body["clientMutationId"] === "string" ? body["clientMutationId"] : "";
+    const clientMutationId = request.clientMutationId;
     if (clientMutationId !== "" && !isSafeIdPart(clientMutationId)) {
       throw ApiError.badRequest("clientMutationId 格式不正確");
     }
@@ -936,10 +944,10 @@ export function createApp(overrides: Partial<AppDeps> = {}): Hono<AppEnv> {
         originalText: snapshot.originalText,
         ask,
       });
-      actualTokens = rewritten.ok ? (rewritten.usage?.totalTokens ?? null) : null;
+      actualTokens = rewritten.usage?.totalTokens ?? null;
       if (!rewritten.ok) throw mapSummarizeFailure(rewritten.failure);
 
-      const suggestion = await stub.createSuggestion(ctx, {
+      const input = {
         letterId,
         field,
         paragraphIndex,
@@ -949,11 +957,10 @@ export function createApp(overrides: Partial<AppDeps> = {}): Hono<AppEnv> {
         proposedText: rewritten.value.proposedText,
         proposedAttachments: rewritten.value.proposedAttachments ?? [],
         proposedRecipients: rewritten.value.proposedRecipients ?? [],
-      });
-      if (handover !== null) {
-        await stub.completeMutation(ctx, handover, suggestion);
-        finished = true;
-      }
+      };
+      // 建議與「這一筆做完了」同一個交易（票 #164 退修）：中斷不會留下孤兒建議、重送不會多一則。
+      const suggestion = handover === null ? await stub.createSuggestion(ctx, input) : await stub.createSuggestionForClaim(ctx, input, handover);
+      finished = handover !== null;
       await settleTokenQuota(c, reservedDay, reservedTokens, actualTokens);
       return jsonResponse(JSON.parse(suggestion), 201);
     } catch (error) {
@@ -1008,7 +1015,7 @@ export function createApp(overrides: Partial<AppDeps> = {}): Hono<AppEnv> {
         timezone,
         replyText,
       });
-      actualTokens = parsed.ok ? (parsed.usage?.totalTokens ?? null) : null;
+      actualTokens = parsed.usage?.totalTokens ?? null;
       if (!parsed.ok) throw new ApiError("upstream_unavailable", "期限解析暫時不可用，請稍後再送");
       if (parsed.value.dueDate === undefined && parsed.value.dueAt === undefined) {
         // 看不出期限是使用者要處理的（改個說法），不是伺服器壞了：4xx、不改任何狀態。

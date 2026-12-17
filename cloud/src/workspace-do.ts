@@ -424,6 +424,15 @@ export const CLAIM_IN_PROGRESS_MS = 5 * 60_000;
 /** 完成的結果留這麼久，供同一個 id 重放；更久的長期來源還是回執與草稿表。 */
 export const CLAIM_RETENTION_MS = 24 * 60 * 60_000;
 
+/**
+ * 「還在處理」時請手機多久之後再問一次（票 #164 退修）。
+ *
+ * 這個數字和上面那個接手期限是兩件事：期限是「多久沒動靜就換人做」，
+ * 這裡是「多久問一次好了沒」。回期限本身（好幾分鐘）會讓手機空等整段時間——
+ * 第一筆往往幾秒就做完，等到的卻是 5 分鐘後才再問。
+ */
+export const CLAIM_POLL_MS = 1_000;
+
 /** 回執內文裡的實體 id：純回執在頂層，DealMutationResult 包在 receipt 裡。 */
 function receiptEntityId(receiptJson: string): string | null {
   try {
@@ -1099,6 +1108,30 @@ export class WorkspaceDO extends DurableObject<Env> {
 
   async createSuggestion(ctx: WorkspaceContext, input: SuggestionIngest): Promise<string> {
     this.authorize(ctx);
+    return this.insertSuggestion(input);
+  }
+
+  /**
+   * 改寫：寫下建議與「這一筆做完了」在同一個交易（票 #164 退修）。
+   *
+   * 兩步分開寫的話，中間斷掉會留下一則沒人認領的建議，同一個 id 重送又多一則：
+   * 使用者看到兩張一樣的建議膠囊，兩張都指回同一封信。合在一個交易裡，
+   * 中斷就是「兩件都沒發生」，重送那次才是唯一的一次。
+   */
+  async createSuggestionForClaim(ctx: WorkspaceContext, input: SuggestionIngest, claim: ClaimHandover): Promise<string> {
+    this.authorize(ctx);
+    return this.ctx.storage.transactionSync(() => {
+      const suggestionJson = this.insertSuggestion(input);
+      // 記號已經不是自己的（中途被接手）：這一則不能留，整筆回滾，對方那一次才是結果。
+      if (this.complete(claim, suggestionJson) === 0) {
+        throw ApiError.conflict("這個動作已經由另一個請求接手，請用同一個 id 重送");
+      }
+      return suggestionJson;
+    });
+  }
+
+  /** 寫入一則建議（含版本與內容檢查）；呼叫端負責交易與授權。 */
+  private insertSuggestion(input: SuggestionIngest): string {
     const letter = this.loadLetter(input.letterId);
     if (letter === null) throw ApiError.notFound("找不到這封信稿");
     // 人看到舊版之後又改了字：新提案只能依現行版本重算，不套用過期版本。
@@ -2107,8 +2140,10 @@ export class WorkspaceDO extends DurableObject<Env> {
       // 上一筆剛好在這次寫入與讀取之間被清掉：再搶一次，不要回一個沒有列在手上的「搶到」。
       if (live === null) continue;
       if (live.resultJson !== null) return { kind: "replayed", resultJson: live.resultJson };
+      // 只回「下次可以再問」的短間隔，剩下的接手期限不關手機的事；
+      // 記號已經接近過期時就以剩下的時間為準（下一刻就輪到接手的人）。
       const leftMs = Date.parse(live.claimedAt) + CLAIM_IN_PROGRESS_MS - nowMs;
-      return { kind: "busy", retryAfterMs: leftMs > 1 ? leftMs : 1 };
+      return { kind: "busy", retryAfterMs: Math.max(1, Math.min(leftMs, CLAIM_POLL_MS)) };
     }
     // 兩次都撞上「剛好被清掉」：當作還在處理，手機重試就會走到上面兩條。
     return { kind: "busy", retryAfterMs: 1 };
@@ -2129,9 +2164,12 @@ export class WorkspaceDO extends DurableObject<Env> {
     return { resultJson: maybeText(row, "result_json"), claimedAt: text(row, "claimed_at") };
   }
 
-  /** 寫回結果：只有還拿著同一個憑證的那個請求寫得進去（中途被接手就不覆蓋對方的結果）。 */
-  private complete(claim: ClaimHandover, resultJson: string): void {
-    this.sql().exec(
+  /**
+   * 寫回結果：只有還拿著同一個憑證的那個請求寫得進去（中途被接手就不覆蓋對方的結果）。
+   * 回傳真的寫進去幾列：0 代表記號已經換人，呼叫端不能把這一次的寫入當成結果。
+   */
+  private complete(claim: ClaimHandover, resultJson: string): number {
+    const cursor = this.sql().exec(
       `UPDATE mutation_claim SET result_json = ?, claimed_at = ?
        WHERE claim_key = ? AND operation = ? AND entity_id = ? AND claimed_at = ? AND result_json IS NULL`,
       resultJson,
@@ -2141,6 +2179,7 @@ export class WorkspaceDO extends DurableObject<Env> {
       claim.entityId,
       claim.token,
     );
+    return cursor.rowsWritten;
   }
 
   /** 這次沒有結果：記號放掉（已完成的不動），同一個 id 重送可以重做。 */

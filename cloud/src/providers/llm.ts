@@ -34,7 +34,11 @@ export { MAX_SOURCE_EXCERPT_CHARS } from "../draftProtocol";
 
 export type LlmResult<T> =
   | { readonly ok: true; readonly value: T; readonly usage?: TokenUsage }
-  | { readonly ok: false; readonly failure: SummarizeFailure };
+  /**
+   * 失敗時也帶用量：上游已經回報 `usage` 的那些呼叫，錢已經花了，
+   * 帳本要照實記（票 #164 退修）。只有整段都沒有回報用量時才是 `undefined`。
+   */
+  | { readonly ok: false; readonly failure: SummarizeFailure; readonly usage?: TokenUsage };
 
 export interface DraftRequest {
   readonly workspaceId: WorkspaceId;

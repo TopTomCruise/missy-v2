@@ -1,3 +1,7 @@
+import { create, toJson } from "@bufbuild/protobuf";
+
+import { MutationInProgressResponseSchema, MutationInProgressSchema } from "../../contract/gen/ts/missy/v2/http_pb.js";
+
 /**
  * API 錯誤碼是契約的一部分（手機只認這些英文字串，不讀訊息文字）。
  * 狀態碼在此固定，路由層不得各自決定，否則同一種失敗會出現兩種 HTTP 語義。
@@ -133,6 +137,20 @@ export interface ApiErrorBody {
   };
 }
 
+/** 409 的本文由契約產生（contract/proto/missy/v2/http.proto）：欄位名只有那一份。 */
+function inProgressBody(error: ApiError): unknown {
+  return toJson(
+    MutationInProgressResponseSchema,
+    create(MutationInProgressResponseSchema, {
+      error: create(MutationInProgressSchema, {
+        code: error.code,
+        message: error.message,
+        retryAfterMs: error.retryAfterMs ?? 1,
+      }),
+    }),
+  );
+}
+
 const ERROR_CODES: readonly ErrorCode[] = [
   "unauthorized",
   "forbidden",
@@ -188,8 +206,10 @@ export function toApiError(error: unknown): ApiError {
   });
 }
 
-export function errorBody(error: ApiError): ApiErrorBody {
-  return {
+export function errorBody(error: ApiError): unknown {
+  // 「還在處理」的信封住契約裡（handover 的 409 是新的線路格式，不是舊的錯誤信封）。
+  if (error.code === "mutation_in_progress") return inProgressBody(error);
+  const body: ApiErrorBody = {
     error: {
       code: error.code,
       message: error.message,
@@ -197,4 +217,5 @@ export function errorBody(error: ApiError): ApiErrorBody {
       ...(error.retryAfterMs === null ? {} : { retryAfterMs: error.retryAfterMs }),
     },
   };
+  return body;
 }
