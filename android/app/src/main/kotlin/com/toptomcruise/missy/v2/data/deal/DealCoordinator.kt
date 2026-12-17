@@ -18,8 +18,14 @@ import com.toptomcruise.missy.v2.data.draft.ClientIds
 import com.toptomcruise.missy.v2.data.draft.MutationKind
 import com.toptomcruise.missy.v2.data.draft.MutationRejection
 import com.toptomcruise.missy.v2.data.draft.MutationStatus
+import com.toptomcruise.missy.v2.data.draft.OnlineActionEngine
+import com.toptomcruise.missy.v2.data.draft.OnlineActionPhase
+import com.toptomcruise.missy.v2.data.draft.OnlineSendOutcome
+import com.toptomcruise.missy.v2.data.draft.OnlineSendResult
 import com.toptomcruise.missy.v2.data.draft.PendingMutation
 import com.toptomcruise.missy.v2.data.draft.UndoWindow
+import com.toptomcruise.missy.v2.data.draft.retryOnlineAction
+import com.toptomcruise.missy.v2.data.draft.sendOnlineAction
 import com.toptomcruise.missy.v2.data.draft.timestampFromEpochMillis
 import com.toptomcruise.missy.v2.data.net.ApiException
 import com.toptomcruise.missy.v2.data.net.CloudApi
@@ -49,6 +55,359 @@ class DealCoordinator(
     private val ids: ClientIds = ClientIds.Uuid,
     private val onNotice: (String) -> Unit = {},
 ) {
+    // ---------------------------------------------------------------- 歸案（連網送出，票 #111）
+
+    /** 一份草稿同時只有一筆在路上的歸案；4 秒復原窗與送出都在共用引擎（票 #113）。 */
+    private val assignments = OnlineActionEngine<OnlineDealAssignment>(
+        clock = clock,
+        schedule = scheduleFlush,
+        onChanged = ::bumpAssignments,
+    )
+    private val _assignmentRevision = MutableStateFlow(0L)
+
+    /** 畫面的失效訊號：歸案開始、送出中、成功或被拒都要重畫。 */
+    val assignmentRevision: StateFlow<Long> = _assignmentRevision.asStateFlow()
+
+    private fun bumpAssignments() {
+        _assignmentRevision.value = _assignmentRevision.value + 1
+    }
+
+    /** 這一場現在等復原、送出中或等重試的歸案；沒有就是 null。 */
+    fun onlineAssignment(draftId: String): OnlineDealAssignment? = assignments.current(draftId)
+
+    fun onlineAssignmentById(clientMutationId: String): OnlineDealAssignment? = assignments.byId(clientMutationId)
+
+    /** 這一筆歸案還在等重試（畫面上亮著「重試」）。跟資料層「再送一次收不收」共用同一個答案。 */
+    fun isAssignmentRetry(clientMutationId: String): Boolean =
+        onlineAssignmentById(clientMutationId)?.phase == OnlineActionPhase.FAILED
+
+    /** 還沒有結果的歸案（送出中或等復原）。 */
+    fun hasAssignmentInFlight(draftId: String): Boolean = assignments.inFlight(draftId).isNotEmpty()
+
+    /** 失敗等重試、而且不是要回去對雲端內容的那一種。 */
+    fun hasAssignmentWaitingRetry(draftId: String): Boolean = assignments.heldByRefresh(draftId).isNotEmpty()
+
+    /** 這一刻到期、還沒送的歸案（送出前先留補拉記號用）。 */
+    fun dueAssignmentDraftIds(): List<String> = assignments.due(clock.nowMs()).map { it.draftId }.distinct()
+
+    /**
+     * 這張歸案卡現在能按哪些動作。畫面所有入口與 [startOnlineAssignment] 都只問這一個答案。
+     * 沒網路、還有升級前的舊列要送、或已有一筆在路上（含等重試）就全部不亮。
+     */
+    fun assignmentAvailability(draftId: String, onlineNow: Boolean): DealAssignmentAvailability =
+        assignments.locked {
+            assignmentPlan(draftId, onlineNow)?.availability ?: DealAssignmentAvailability.None
+        }
+
+    /**
+     * 按下確認、改選或開新案。收不收完全由 [assignmentAvailability] 決定，
+     * 這裡只負責在通過之後記在記憶體並排 4 秒後的送出。
+     */
+    fun startOnlineAssignment(
+        draftId: String,
+        kind: DealAssignKind,
+        dealId: String = "",
+        shortName: String = "",
+        onlineNow: Boolean,
+    ): String? {
+        val action = assignments.locked {
+            val plan = assignmentPlan(draftId, onlineNow) ?: return@locked null
+            if (!plan.availability.allows(kind, shortName)) return@locked null
+            val draft = plan.draft
+            val normalized = DealShortNameRules.normalized(shortName)
+            val target: Pair<String, String> = when (kind) {
+                DealAssignKind.CONFIRM -> {
+                    if (draft.dealId.isBlank()) return@locked null
+                    draft.dealId to draft.dealShortName
+                }
+                DealAssignKind.PICK -> {
+                    if (dealId.isBlank() || dealId.startsWith("local_")) return@locked null
+                    val row = vault.dealRow(dealId) ?: return@locked null
+                    if (row.pending == 1L) return@locked null
+                    val deal = vault.deal(dealId) ?: return@locked null
+                    if (draft.brandId.isNotBlank() && deal.brandId.isNotBlank() && deal.brandId != draft.brandId) {
+                        return@locked null
+                    }
+                    deal.dealId to deal.shortName
+                }
+                DealAssignKind.NEW -> {
+                    if (draft.brandId.isBlank()) return@locked null
+                    "" to normalized
+                }
+            }
+            val started = OnlineDealAssignment(
+                clientMutationId = ids.nextClientMutationId(),
+                draftId = draftId,
+                workspaceId = draft.workspaceId.ifBlank { vault.draftRow(draftId)?.workspace_id.orEmpty() },
+                kind = kind,
+                targetDealId = target.first,
+                targetShortName = target.second,
+                brandId = draft.brandId,
+                brandDisplayName = draft.brandDisplayName,
+                previousDealId = draft.dealId,
+                previousDealShortName = draft.dealShortName,
+                previousStatus = draft.assignmentStatus,
+                phase = OnlineActionPhase.WAITING_UNDO,
+                notBefore = clock.nowMs() + UndoWindow.WINDOW_MS,
+            )
+            assignments.start(started)
+            // 這一刻輸入框裡的那一版名字記在這一筆名下：之後只有它送出成功才清得掉，
+            // 送出途中新打的字是下一筆（與信稿 clearLetterDraftFor 同一套 owner key 形狀）。
+            claimDealNewName(started)
+            started
+        } ?: return null
+        return action.clientMutationId
+    }
+
+    /** 4 秒內按復原：整件事沒發生過，什麼都不送；已經開始送或已有結果就回 false。 */
+    fun undoOnlineAssignment(clientMutationId: String): Boolean {
+        val undone = assignments.undo(clientMutationId)
+        if (undone != null) releaseDealNewNameClaim(undone)
+        return undone != null
+    }
+
+    /**
+     * 放棄一筆被拒的歸案（畫面按叉）：這一筆不要再送，本機資料本來就沒被改過。
+     * 只有「失敗、畫面亮著」的這一筆能放棄；送出中的要等回執。
+     */
+    fun dismissOnlineAssignment(clientMutationId: String): OnlineDealAssignment? =
+        assignments.discard(clientMutationId)?.also { releaseDealNewNameClaim(it) }
+
+    /** 同一次讀取同時回答「能不能做」與「要用哪一份草稿送」；畫面與 start 共用這一份。 */
+    private data class AssignmentPlan(
+        val draft: Draft,
+        val availability: DealAssignmentAvailability,
+    )
+
+    private fun assignmentPlan(draftId: String, onlineNow: Boolean): AssignmentPlan? {
+        if (!onlineNow) return null
+        // 升級前留在佇列的舊列照原順序送完，不從新的路插隊；送錯順序會讓這一場卡在舊歸案。
+        if (vault.mutationsForSyncEntity(draftId).any {
+                it.kind == MutationKind.DRAFT_ASSIGN && it.status == MutationStatus.PENDING
+            }
+        ) {
+            return null
+        }
+        // 一份草稿同時只跑一筆（含等重試）：先處理那一筆，才不會兩筆互蓋。
+        if (assignments.current(draftId) != null) return null
+        // 跨品牌選案在路上或等重試時也不能同時歸案：兩條都會改同一份草稿的歸屬。
+        val cross = synchronized(crossLock) { crossActions.values.firstOrNull { it.draftId == draftId } }
+        if (cross != null && cross.phase != CrossBrandPhase.APPLIED) return null
+        val draft = runCatching { vault.draft(draftId) }.getOrNull() ?: return null
+        return AssignmentPlan(
+            draft = draft,
+            availability = DealAssignmentAvailability(
+                // 確認只給系統先猜、而且猜得到案子的那一張卡。
+                confirm = draft.assignmentStatus == DraftAssignmentStatus.DRAFT_ASSIGNMENT_STATUS_SUGGESTED &&
+                    draft.dealId.isNotBlank(),
+                pick = true,
+                // 開新案要有品牌：新案一定掛在這個品牌底下。
+                create = draft.brandId.isNotBlank(),
+            ),
+        )
+    }
+
+    /**
+     * 把 4 秒窗已經過了的歸案送出去。每一輪只送當下到期的那幾筆；
+     * 回傳還要等多久與成功／被拒的清單，呼叫端拿去補拉。
+     */
+    suspend fun flushOnlineAssignments(): OnlineAssignmentFlush {
+        val due = assignments.due(clock.nowMs()).map { it.clientMutationId }
+        val applied = mutableListOf<OnlineDealAssignment>()
+        val rejected = mutableListOf<OnlineDealAssignment>()
+        val refreshDraftIds = linkedSetOf<String>()
+        for (clientMutationId in due) {
+            val action = assignments.byId(clientMutationId) ?: continue
+            if (action.phase != OnlineActionPhase.WAITING_UNDO) continue
+            if (!assignments.beginSend(clientMutationId)) continue
+            when (sendAssignment(action).outcome) {
+                OnlineSendOutcome.APPLIED -> {
+                    applied += action
+                    refreshDraftIds += action.draftId
+                }
+                // 同一個 id 重試仍被拒：到此為止，卡片回到雲端內容（補拉記號留著）。
+                OnlineSendOutcome.FINALIZED -> refreshDraftIds += action.draftId
+                OnlineSendOutcome.FAILED -> {
+                    val failed = assignments.byId(clientMutationId)
+                        ?.takeIf { it.phase == OnlineActionPhase.FAILED }
+                    if (failed != null) {
+                        rejected += failed
+                        // 另一台先改了：以雲端為準，並像舊佇列那條路一樣告訴業務（不是安靜換一張卡）。
+                        if (failed.rejection == MutationRejection.VERSION_CONFLICT) {
+                            applyAssignmentConflict(failed.draftId)
+                        }
+                        if (failed.needsRefresh) refreshDraftIds += failed.draftId
+                    }
+                }
+            }
+        }
+        return OnlineAssignmentFlush(assignments.earliestDueInMs(), applied, rejected, refreshDraftIds)
+    }
+
+    /**
+     * 使用者按重試：同一個 client_mutation_id 再送一次（雲端已有冪等，回應遺失也不會生效兩次）。
+     * 明確拒絕（4xx）不換 id：同一個 id 只會拿回同一張拒絕，這次動作就到這裡。
+     */
+    suspend fun retryOnlineAssignment(clientMutationId: String): DealAssignmentRetry {
+        val action = onlineAssignmentById(clientMutationId)
+            ?.takeIf { it.phase == OnlineActionPhase.FAILED } ?: return DealAssignmentRetry.GONE
+        // 補拉與記號由資料入口（MissyRepository）負責：這裡只管送出與收尾。
+        val sent = retryOnlineAction(
+            online = assignments,
+            clientMutationId = clientMutationId,
+            markRefreshNeeded = {},
+            refreshIfMarkedAndIdle = {},
+            mustRestart = { false },
+            resendSameId = { current -> sendAssignment(current) },
+            restart = { false },
+        )
+        if (sent) return DealAssignmentRetry.APPLIED
+        val left = onlineAssignmentById(clientMutationId)
+        return if (left == null || left.needsRefresh) DealAssignmentRetry.REJECTED else DealAssignmentRetry.STILL_FAILED
+    }
+
+    /**
+     * 送出一次；成功才把回執寫回本機草稿與案子，失敗只回原狀、留重試（本機資料從頭到尾沒被改過）。
+     * base 用這一刻的已確認版號：這一份草稿上別的連網動作剛好先落地時，不會拿舊版硬撞。
+     */
+    private suspend fun sendAssignment(action: OnlineDealAssignment): OnlineSendResult {
+        val draft = runCatching { vault.draft(action.draftId) }.getOrNull()
+            ?: run {
+                assignments.forget(action)
+                return OnlineSendResult(OnlineSendOutcome.FAILED)
+            }
+        val isNew = action.kind == DealAssignKind.NEW
+        val body = AssignDraft.newBuilder()
+            .setMutation(
+                MutationRef.newBuilder()
+                    .setWorkspaceId(draft.workspaceId.ifBlank { action.workspaceId })
+                    .setClientMutationId(action.clientMutationId)
+                    .setEntityId(action.draftId)
+                    .setBaseRevision(draft.revision)
+                    .build(),
+            )
+            .setTarget(
+                if (isNew) {
+                    DraftAssignmentTarget.DRAFT_ASSIGNMENT_TARGET_NEW_DEAL
+                } else {
+                    DraftAssignmentTarget.DRAFT_ASSIGNMENT_TARGET_EXISTING_DEAL
+                },
+            )
+            .setDealId(if (isNew) "" else action.targetDealId)
+            .setBrandId(if (isNew) draft.brandId.ifBlank { action.brandId } else "")
+            .setShortName(if (isNew) action.targetShortName else "")
+            .build()
+        var dealResult: DealMutationResult? = null
+        val sent = sendOnlineAction(action, assignments) {
+            api.assignDraft(action.draftId, ProtoJson.write(body)).also { dealResult = it }.receipt
+        }
+        if (sent.outcome != OnlineSendOutcome.APPLIED) return sent
+        val result = dealResult
+        if (result == null) {
+            // 雲端說收下卻沒有回執：當成斷線，回原狀等重試（同一個 id 重送只會有一筆）。
+            assignments.fail(action.clientMutationId, MutationRejection.OTHER, needsRefresh = false)
+            return OnlineSendResult(OnlineSendOutcome.FAILED)
+        }
+        applyAssignmentReceipt(action, result)
+        assignments.forget(action)
+        return sent
+    }
+
+    /** 回執寫回本機：案子快取、草稿歸屬與版號、「原本猜的案子」一起在同一個交易換掉。 */
+    private fun applyAssignmentReceipt(action: OnlineDealAssignment, result: DealMutationResult) {
+        val returned = if (result.hasDeal()) result.deal else null
+        val receipt = result.receipt
+        vault.transaction {
+            val draft = runCatching { vault.draft(action.draftId) }.getOrNull() ?: return@transaction
+            if (returned != null) {
+                val saved = if (returned.workspaceId.isBlank()) {
+                    returned.toBuilder().setWorkspaceId(draft.workspaceId).build()
+                } else {
+                    returned
+                }
+                vault.saveDeal(saved, pending = false)
+            }
+            val dealId = returned?.dealId ?: action.targetDealId
+            val shortName = returned?.shortName ?: action.targetShortName
+            val brandId = returned?.brandId?.takeIf { it.isNotBlank() } ?: draft.brandId
+            val brandDisplayName = returned?.brandDisplayName?.takeIf { it.isNotBlank() } ?: draft.brandDisplayName
+            // 比本機還舊的回執（另一筆先落地）不能把較新的歸案寫回去。
+            if (receipt.revision >= draft.revision) {
+                vault.updateDraftDeal(
+                    draftId = action.draftId,
+                    dealId = dealId,
+                    dealShortName = shortName,
+                    assignmentStatus = DraftAssignmentStatus.DRAFT_ASSIGNMENT_STATUS_CONFIRMED,
+                    assignmentSource = draft.assignmentSource,
+                    revision = receipt.revision,
+                    suggestedShortName = "",
+                    brandId = brandId.takeIf { it.isNotBlank() },
+                    brandDisplayName = brandDisplayName.takeIf { it.isNotBlank() },
+                )
+            }
+            // 換了案子才留「原本猜的案子」；確認同一案不另外記一筆。
+            if (dealId.isNotBlank() && dealId != action.previousDealId) {
+                vault.setSetting(
+                    "deal_last:${action.draftId}",
+                    DealLastEvent(
+                        clientMutationId = action.clientMutationId,
+                        fromDealId = action.previousDealId,
+                        fromShortName = action.previousDealShortName,
+                        fromStatus = action.previousStatus,
+                        toDealId = dealId,
+                        toShortName = shortName,
+                        createdAtMs = clock.nowMs(),
+                        draftId = action.draftId,
+                    ).toJson(),
+                )
+            }
+            // 打的名字已經用在雲端那一案：只清「這一筆擁有的那一版」。
+            // 送出途中使用者又打了別的名字，名分已經收回，回執不可以把它清掉。
+            clearDealNewNameFor(action)
+        }
+    }
+
+    /** 開新案打到一半的字：只存在本機，斷網或 App 被殺再開都還在。 */
+    fun newDealName(draftId: String): String = vault.setting(dealNewNameKey(draftId)).orEmpty()
+
+    fun rememberNewDealName(draftId: String, name: String) {
+        vault.transaction {
+            if (name.isBlank()) {
+                vault.clearSetting(dealNewNameKey(draftId))
+                vault.clearSetting(dealNewNameOwnerKey(draftId))
+            } else {
+                vault.setSetting(dealNewNameKey(draftId), name)
+                // 新打的字不屬於任何已經在路上的那一筆：那一筆成功或放棄時都不能把它清掉。
+                vault.clearSetting(dealNewNameOwnerKey(draftId))
+            }
+        }
+    }
+
+    /** 按下開新案的那一刻，把輸入框那一版記在這一筆名下（內容要對得上才記）。 */
+    private fun claimDealNewName(action: OnlineDealAssignment) {
+        if (action.kind != DealAssignKind.NEW) return
+        val current = vault.setting(dealNewNameKey(action.draftId)) ?: return
+        if (DealShortNameRules.normalized(current) != action.targetShortName) return
+        vault.setSetting(dealNewNameOwnerKey(action.draftId), action.clientMutationId)
+    }
+
+    /** 雲端收下：只清這一筆擁有的那一版，之後新打的字留著。 */
+    private fun clearDealNewNameFor(action: OnlineDealAssignment) {
+        if (action.kind != DealAssignKind.NEW) return
+        if (vault.setting(dealNewNameOwnerKey(action.draftId)) != action.clientMutationId) return
+        vault.clearSetting(dealNewNameKey(action.draftId))
+        vault.clearSetting(dealNewNameOwnerKey(action.draftId))
+    }
+
+    /** 復原或放棄：字還在使用者手上，只把名分收回來，內容不動（下一次送出可以再認領）。 */
+    private fun releaseDealNewNameClaim(action: OnlineDealAssignment) {
+        if (action.kind != DealAssignKind.NEW) return
+        if (vault.setting(dealNewNameOwnerKey(action.draftId)) != action.clientMutationId) return
+        vault.clearSetting(dealNewNameOwnerKey(action.draftId))
+    }
+
+    private fun dealNewNameOwnerKey(draftId: String) = "deal_new_name_owner:$draftId"
+
     // ---------------------------------------------------------------- 跨品牌選案（連網送出）
 
     private val crossLock = Any()
@@ -793,36 +1152,61 @@ class DealCoordinator(
             return
         }
         vault.transaction {
-            val current = currentDraft(draftId)
-            val workspaceId = current?.workspaceId?.takeIf { it.isNotBlank() }
-                ?: vault.draftRow(draftId)?.workspace_id ?: serverDraft.workspaceId
             clearPendingAssignmentsLocked(draftId)
-            vault.updateDraftDeal(
-                draftId = draftId,
-                dealId = serverDraft.dealId,
-                dealShortName = serverDraft.dealShortName,
-                assignmentStatus = serverDraft.assignmentStatus,
-                assignmentSource = serverDraft.assignmentSource,
-                revision = serverDraft.revision,
-                suggestedShortName = serverDraft.suggestedDealShortName,
-                brandId = serverDraft.brandId,
-                brandDisplayName = serverDraft.brandDisplayName,
-            )
-            if (result.hasDeal()) {
-                val deal = result.deal
-                val saved = if (deal.workspaceId.isBlank()) deal.toBuilder().setWorkspaceId(workspaceId).build() else deal
-                vault.saveDeal(saved, pending = false)
-            }
-            vault.clearSetting("deal_last:$draftId")
+            applyServerAssignmentLocked(draftId, serverDraft, result)
         }
+        onNotice(conflictNotice(serverDraft))
+    }
+
+    /**
+     * 連網送出的歸案回衝突（票 #111）：本機沒有任何等待中的列，直接以雲端那一版換掉，
+     * 並把「原本猜的案子」收掉；通知文字跟舊佇列同一句。
+     */
+    private suspend fun applyAssignmentConflict(draftId: String) {
+        val serverDraft: Draft = try {
+            api.getDraft(draftId)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            return
+        }
+        vault.transaction {
+            applyServerAssignmentLocked(draftId, serverDraft, result = null)
+        }
+        onNotice(conflictNotice(serverDraft))
+    }
+
+    private fun conflictNotice(serverDraft: Draft): String {
         val label = serverDraft.dealShortName
-        onNotice(
-            if (label.isBlank()) {
-                "這份草稿已在別台改過，已用雲端的最新內容"
-            } else {
-                "這份草稿已在別台改過，已用雲端最新的〈$label〉"
-            },
+        return if (label.isBlank()) {
+            "這份草稿已在別台改過，已用雲端的最新內容"
+        } else {
+            "這份草稿已在別台改過，已用雲端最新的〈$label〉"
+        }
+    }
+
+    /** 以雲端那一版換掉本機的歸屬與案子快取；呼叫端負責交易與等待中列。 */
+    private fun applyServerAssignmentLocked(draftId: String, serverDraft: Draft, result: DealMutationResult?) {
+        val current = currentDraft(draftId)
+        val workspaceId = current?.workspaceId?.takeIf { it.isNotBlank() }
+            ?: vault.draftRow(draftId)?.workspace_id ?: serverDraft.workspaceId
+        vault.updateDraftDeal(
+            draftId = draftId,
+            dealId = serverDraft.dealId,
+            dealShortName = serverDraft.dealShortName,
+            assignmentStatus = serverDraft.assignmentStatus,
+            assignmentSource = serverDraft.assignmentSource,
+            revision = serverDraft.revision,
+            suggestedShortName = serverDraft.suggestedDealShortName,
+            brandId = serverDraft.brandId,
+            brandDisplayName = serverDraft.brandDisplayName,
         )
+        val deal = result?.takeIf { it.hasDeal() }?.deal
+        if (deal != null) {
+            val saved = if (deal.workspaceId.isBlank()) deal.toBuilder().setWorkspaceId(workspaceId).build() else deal
+            vault.saveDeal(saved, pending = false)
+        }
+        vault.clearSetting("deal_last:$draftId")
     }
 
     /**

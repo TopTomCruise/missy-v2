@@ -30,3 +30,7 @@ captures/
 
 # Kotlin property-test scratch
 .jqwik-database
+
+# JVM 崩潰時倒在專案裡的原生紀錄（Gradle／Kotlin daemon）
+hs_err_pid*.log
+replay_pid*.log

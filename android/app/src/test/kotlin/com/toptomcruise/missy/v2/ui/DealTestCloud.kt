@@ -173,11 +173,18 @@ class DealFakeCloud(
         return snapshot(dealId)
     }
 
+    /** 雲端套用了，但回應在網路途中掉了（歸案那一條）：照樣生效，這一台收不到。 */
+    var dropNextAssignResponse = false
+
+    /** 上游暫時失敗（503）：可重試，雲端沒有套用。 */
+    var assignUnavailable = false
+
     override suspend fun assignDraft(draftId: String, bodyJson: String): DealMutationResult {
         val body = AssignDraft.newBuilder().also { ProtoJson.parseInto(bodyJson, it) }.build()
         val clientId = body.mutation.clientMutationId
         val baseRevision = body.mutation.baseRevision
         assignCalls += AssignCall(draftId, clientId, baseRevision, bodyJson)
+        if (assignUnavailable) throw ApiException("upstream_unavailable", 503, "忙碌中")
         receipts[clientId]?.let { cached ->
             returnGate?.await()
             return cached
@@ -253,6 +260,10 @@ class DealFakeCloud(
         receipts[clientId] = result
         if (clientId !in appliedAssignments) appliedAssignments += clientId
         onAssignComputed?.invoke()
+        if (dropNextAssignResponse) {
+            dropNextAssignResponse = false
+            throw ApiException.network(IOException("response lost"))
+        }
         returnGate?.await()
         return result
     }

@@ -7,6 +7,7 @@ import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -123,7 +124,14 @@ class T15DealJourneyTest {
             ids = ClientIds { "cm_deal_${++idCounter}" },
             onNotice = { notices.tryEmit(it) },
         )
-        editor = DraftEditor(vault, api, clock, schedule = {})
+        editor = DraftEditor(
+            vault = vault,
+            api = api,
+            clock = clock,
+            schedule = {},
+            assignmentInFlight = { deals.hasAssignmentInFlight(it) },
+            assignmentWaitingRetry = { deals.hasAssignmentWaitingRetry(it) },
+        )
         sender = MutationSender(
             vault = vault,
             api = api,
@@ -166,16 +174,21 @@ class T15DealJourneyTest {
         waitForText("這場是")
         waitForText("五店擴點")
 
-        clickTag("deal-confirm")
+        clickTag("deal-action:CONFIRM:draft_a")
         waitForText("已歸到")
         awaitPresenter { presenter.ui.value.draft?.deal?.status == DealAssignmentStateUi.CONFIRMED }
+        // 連網送出：按下去只改記憶體，4 秒內本機草稿還是原狀。
         assertEquals(
-            DraftAssignmentStatus.DRAFT_ASSIGNMENT_STATUS_CONFIRMED.name,
+            DraftAssignmentStatus.DRAFT_ASSIGNMENT_STATUS_SUGGESTED.name,
             vault.draft("draft_a").assignmentStatus.name,
         )
+        assertEquals(1L, vault.draftRow("draft_a")!!.revision)
+        assertEquals(0, api.assignCalls.size)
 
         flushDeals()
-        awaitPresenter { vault.mutations().isEmpty() }
+        awaitPresenter {
+            vault.draft("draft_a").assignmentStatus == DraftAssignmentStatus.DRAFT_ASSIGNMENT_STATUS_CONFIRMED
+        }
         assertEquals("確認只送一次", 1, api.assignCalls.size)
         assertEquals(listOf("cm_deal_1"), api.appliedAssignments)
         assertEquals("回執版號換上草稿", 2L, vault.draftRow("draft_a")!!.revision)
@@ -206,10 +219,11 @@ class T15DealJourneyTest {
         compose.onNodeWithTag("deal-card").performTouchInput { swipeRight() }
         waitForText("已歸到")
         awaitPresenter { presenter.ui.value.draft?.deal?.status == DealAssignmentStateUi.CONFIRMED }
-        assertEquals(
-            DraftAssignmentStatus.DRAFT_ASSIGNMENT_STATUS_CONFIRMED.name,
-            vault.draft("draft_a").assignmentStatus.name,
-        )
+        flushDeals()
+        awaitPresenter {
+            vault.draft("draft_a").assignmentStatus == DraftAssignmentStatus.DRAFT_ASSIGNMENT_STATUS_CONFIRMED
+        }
+        assertEquals(listOf("cm_deal_1"), api.appliedAssignments)
     }
 
     @Test
@@ -241,15 +255,26 @@ class T15DealJourneyTest {
         waitForTag("deal-change")
 
         clickTag("deal-change")
-        waitForTag("deal-option:$dealB")
+        waitForTag("deal-action:PICK:$dealB")
         waitForText("品牌官網改版")
-        clickTag("deal-option:$dealB")
+        clickTag("deal-action:PICK:$dealB")
         waitForText("已歸到")
         awaitPresenter { presenter.ui.value.draft?.deal?.dealId == dealB }
         waitForText("已移到〈晴禾選品・品牌官網改版〉")
         assertTrue("快訊要帶復原入口", compose.onAllNodes(hasText("復原")).fetchSemanticsNodes().isNotEmpty())
 
-        // 還沒送出雲端：樂觀投影就要立刻把草稿、待辦、事實移到新案，原案沒有殘影。
+        // 卡片在記憶體裡已經到新案；本機草稿與案子內容要等回執（4 秒窗內不寫本機）。
+        assertEquals(
+            DraftAssignmentStatus.DRAFT_ASSIGNMENT_STATUS_SUGGESTED.name,
+            vault.draft("draft_a").assignmentStatus.name,
+        )
+        assertEquals(dealA, vault.draft("draft_a").dealId)
+
+        // 回執到了以後：樂觀投影把草稿、待辦、事實移到新案，原案沒有殘影。
+        flushDeals()
+        awaitPresenter {
+            vault.draft("draft_a").assignmentStatus == DraftAssignmentStatus.DRAFT_ASSIGNMENT_STATUS_CONFIRMED
+        }
         clickTag("deal-open-brand")
         waitForTag("deal-card:$dealA")
         waitForTag("deal-card:$dealB")
@@ -260,8 +285,6 @@ class T15DealJourneyTest {
         assertTrue("新案要看得到移過去的待辦：$newTexts", newTexts.contains("整理 POS 欄位對照表寄給林經理"))
         assertTrue("新案要看得到移過去的事實：$newTexts", newTexts.contains("預算由總部核准"))
 
-        flushDeals()
-        awaitPresenter { vault.mutations().isEmpty() }
         assertEquals(1, api.appliedAssignments.size)
         val snapshotOld = api.snapshot(dealA)
         val snapshotNew = api.snapshot(dealB)
@@ -289,7 +312,7 @@ class T15DealJourneyTest {
         clickTag("deal-suggest")
         waitForTag("deal-new-input")
         assertTrue("chip 要帶進輸入框", editableText() == "門市導入")
-        clickTag("deal-create")
+        clickTag("deal-action:NEW:draft_a")
 
         waitForText("已歸到")
         waitForText("門市導入")
@@ -322,7 +345,7 @@ class T15DealJourneyTest {
         waitForTag("deal-new-panel")
         waitForText("品牌合作")
         compose.onNode(hasSetText()).performTextReplacement("通路聯名")
-        clickTag("deal-create")
+        clickTag("deal-action:NEW:draft_s")
         waitForText("已歸到")
         awaitPresenter { presenter.ui.value.draft?.deal?.shortName == "通路聯名" }
         flushDeals()
@@ -346,10 +369,11 @@ class T15DealJourneyTest {
         assertFalse(normalizedTexts("deal-unassigned").contains("五店擴點"))
 
         clickTag("deal-pick")
-        waitForTag("deal-pick-row:$dealA")
+        // 同品牌那一列就是歸案卡的「改選」入口，沒網路時跟按鈕同一個答案。
+        waitForTag("deal-action:PICK:$dealA")
         waitForText("選品牌或案子")
         waitForText("五店擴點")
-        clickTag("deal-pick-row:$dealA")
+        clickTag("deal-action:PICK:$dealA")
         waitForText("已歸到")
         awaitPresenter { presenter.ui.value.draft?.deal?.dealId == dealA }
         flushDeals()
@@ -427,7 +451,7 @@ class T15DealJourneyTest {
         clickTag("deal-new")
         waitForTag("deal-new-panel")
         compose.onNode(hasSetText()).performTextReplacement("雲端新案")
-        clickTag("deal-create")
+        clickTag("deal-action:NEW:draft_cloud")
         waitForText("已歸到")
         awaitPresenter { presenter.ui.value.draft?.deal?.shortName == "雲端新案" }
         waitForText("$cloudBrandName・雲端新案")
@@ -450,38 +474,64 @@ class T15DealJourneyTest {
     // ---------------------------------------------------------------- 6. 離線佇列
 
     @Test
-    fun 離線時歸案排隊上線再送只生效一次() {
+    fun 離線時歸案按鈕不亮_滑了彈回_不排隊也不改本機() {
         seedTwoDeals()
         seedDraft(SUGGESTED_A)
         show()
         openDraft("draft_a")
-        waitForTag("deal-confirm")
+        waitForTag("deal-action:CONFIRM:draft_a")
+        network.setOnline(false)
         api.offline = true
+        awaitPresenter { presenter.ui.value.draft?.deal?.actions?.confirm == false }
 
-        clickTag("deal-confirm")
-        waitForText("已歸到")
+        // 五個入口同一個答案：按鈕不亮。
+        compose.onNodeWithTag("deal-action:CONFIRM:draft_a").assertIsNotEnabled()
+
+        // 滑：彈回原狀，只閃一下離線圖示。
+        compose.onNodeWithTag("deal-card").performTouchInput { swipeRight() }
+        compose.waitUntilAtLeastOneExists(tagMatcher("deal-confirm-offline"), 5_000)
+        awaitPresenter { presenter.ui.value.draft?.deal?.status == DealAssignmentStateUi.SUGGESTED }
+
+        // 改選與開新案也一樣：打得下字，但按不下去。
+        compose.onNodeWithTag("deal-change").performClick()
+        waitForTag("deal-action:PICK:$dealB")
+        compose.onNodeWithTag("deal-action:PICK:$dealB").assertIsNotEnabled()
+        compose.onNodeWithTag("deal-change").performClick()
+        compose.onNodeWithTag("deal-new").performClick()
+        waitForTag("deal-new-panel")
+        compose.onNode(hasSetText()).performTextReplacement("通路聯名")
+        compose.onNodeWithTag("deal-action:NEW:draft_a").assertIsNotEnabled()
+        assertEquals("通路聯名", editableText())
+
+        // 雲端什麼都沒收到、本機沒變、佇列也沒有東西。
+        flushDeals()
+        assertEquals(0, api.assignCalls.size)
+        assertTrue(vault.mutations().isEmpty())
         assertEquals(
-            DraftAssignmentStatus.DRAFT_ASSIGNMENT_STATUS_CONFIRMED.name,
+            DraftAssignmentStatus.DRAFT_ASSIGNMENT_STATUS_SUGGESTED.name,
             vault.draft("draft_a").assignmentStatus.name,
         )
-        val queued = vault.mutationsForSyncEntity("draft_a").filter { it.kind == MutationKind.DRAFT_ASSIGN }
-        assertEquals(1, queued.size)
-        assertEquals(MutationStatus.PENDING, queued.single().status)
+        assertEquals(1L, vault.draftRow("draft_a")!!.revision)
 
-        flushDeals()
-        awaitPresenter { vault.mutations().isNotEmpty() }
-        assertTrue("離線送不出去要留在佇列", vault.mutationsForSyncEntity("draft_a").any { it.kind == MutationKind.DRAFT_ASSIGN && it.status == MutationStatus.PENDING })
-        assertTrue(api.appliedAssignments.isEmpty())
-
+        // 連上網就按得下去，同一個 client_mutation_id 只生效一次。
+        network.setOnline(true)
         api.offline = false
+        awaitPresenter { presenter.ui.value.draft?.deal?.actions?.confirm == true }
+        compose.onNodeWithTag("deal-new-close").performClick()
+        clickTag("deal-action:CONFIRM:draft_a")
         flushDeals()
-        awaitPresenter { vault.mutations().isEmpty() }
+        awaitPresenter {
+            vault.draft("draft_a").assignmentStatus == DraftAssignmentStatus.DRAFT_ASSIGNMENT_STATUS_CONFIRMED
+        }
         assertEquals(listOf("cm_deal_1"), api.appliedAssignments)
-        val callsAfterOnline = api.assignCalls.size
-        flushDeals()
-        assertEquals("再 flush 不會重送", callsAfterOnline, api.assignCalls.size)
         assertEquals(2L, vault.draftRow("draft_a")!!.revision)
         assertEquals(dealA, api.serverDrafts["draft_a"]!!.dealId)
+
+        // 送完再 flush 一次不會重送：記憶體那一筆已經收掉，雲端也不會多收一份。
+        val callsAfter = api.assignCalls.size
+        flushDeals()
+        assertEquals("再 flush 不會重送", callsAfter, api.assignCalls.size)
+        assertEquals(1, api.appliedAssignments.size)
     }
 
     // ---------------------------------------------------------------- 6. 雲端衝突
@@ -493,11 +543,11 @@ class T15DealJourneyTest {
         seedDraft(SUGGESTED_A)
         show()
         openDraft("draft_a")
-        waitForTag("deal-confirm")
+        waitForTag("deal-action:CONFIRM:draft_a")
 
         // 另一台先改選了：伺服器版號 2、歸到第四季回顧。
         api.advanceAssignmentExternally("draft_a", dealC, "第四季回顧")
-        clickTag("deal-confirm")
+        clickTag("deal-action:CONFIRM:draft_a")
         waitForText("已歸到")
         flushDeals()
 
@@ -530,19 +580,21 @@ class T15DealJourneyTest {
         )
         show()
         openDraft("draft_a")
-        waitForTag("deal-confirm")
+        waitForTag("deal-action:CONFIRM:draft_a")
 
         // 快速連按兩次：資料層在同一幀內就要擋下第二次。
         presenter.confirmDeal("draft_a")
+        val first = requireNotNull(deals.onlineAssignment("draft_a")).clientMutationId
         presenter.confirmDeal("draft_a")
         presenter.assignDeal("draft_b", dealB)
         presenter.assignDeal("draft_b", dealB)
-        assertEquals(1, vault.mutationsForSyncEntity("draft_a").count { it.kind == MutationKind.DRAFT_ASSIGN })
-        assertEquals(1, vault.mutationsForSyncEntity("draft_b").count { it.kind == MutationKind.DRAFT_ASSIGN })
+        // 同一份草稿只留一筆在路上：第二次連按不會換一個 id，也不會排進佇列。
+        assertEquals(first, deals.onlineAssignment("draft_a")?.clientMutationId)
+        assertTrue(vault.mutations().isEmpty())
 
         flushDeals()
-        awaitPresenter { vault.mutations().isEmpty() }
         assertEquals("兩張草稿各送一次", 2, api.assignCalls.size)
+        assertEquals("每張各一個 id", 2, api.assignCalls.map { it.clientMutationId }.distinct().size)
         assertEquals(2, api.appliedAssignments.size)
         assertEquals(dealA, api.serverDrafts["draft_a"]!!.dealId)
         assertEquals(dealB, api.serverDrafts["draft_b"]!!.dealId)
@@ -556,8 +608,8 @@ class T15DealJourneyTest {
         seedDraft(SUGGESTED_A)
         show()
         openDraft("draft_a")
-        waitForTag("deal-confirm")
-        clickTag("deal-confirm")
+        waitForTag("deal-action:CONFIRM:draft_a")
+        clickTag("deal-action:CONFIRM:draft_a")
         waitForText("已歸到〈晴禾選品・五店擴點〉")
         waitForText("復原")
         compose.onNode(hasText("復原") and hasClickable()).performClick()
@@ -583,8 +635,8 @@ class T15DealJourneyTest {
         openDraft("draft_a")
         waitForTag("deal-change")
         clickTag("deal-change")
-        waitForTag("deal-option:$dealB")
-        clickTag("deal-option:$dealB")
+        waitForTag("deal-action:PICK:$dealB")
+        clickTag("deal-action:PICK:$dealB")
         waitForText("已歸到")
         awaitPresenter { presenter.ui.value.draft?.deal?.dealId == dealB }
 
@@ -623,7 +675,7 @@ class T15DealJourneyTest {
         seedDraft(SUGGESTED_A)
         show()
         openDraft("draft_a")
-        waitForTag("deal-confirm")
+        waitForTag("deal-action:CONFIRM:draft_a")
         api.advanceAssignmentExternally("draft_a", dealC, "第四季回顧")
         // 先讓甲帳號的確認排進佇列，再讓雲端把回應卡住。
         presenter.confirmDeal("draft_a")
@@ -632,7 +684,7 @@ class T15DealJourneyTest {
         val computed = CountDownLatch(1)
         api.onAssignComputed = { computed.countDown() }
         clock.now += 4_000
-        val flushJob = scope.launch(Dispatchers.IO) { sender.flush() }
+        val flushJob = scope.launch(Dispatchers.IO) { repository.flushOnlineAssignments() }
         assertTrue("甲的歸案要真的送到假雲端", computed.await(5, TimeUnit.SECONDS))
         assertEquals(1, api.assignCalls.size)
 
@@ -735,10 +787,14 @@ class T15DealJourneyTest {
         compose.waitForIdle()
     }
 
-    /** DRAFT_ASSIGN 和其他可復原修改一樣有 4 秒窗；測試要送出時先跨過窗再 flush。 */
+    /**
+     * 歸案現在是連網送出（票 #111）：按下去只改記憶體，跨過 4 秒窗才送；
+     * 送出後補拉一次讓畫面以雲端為準。舊佇列的 flush 留著，升級前的列照樣要送得出去。
+     */
     private fun flushDeals() {
         clock.now += 4_000
         runBlocking { sender.flush() }
+        runBlocking { repository.flushOnlineAssignments() }
     }
 
     private fun clickTag(tag: String) {

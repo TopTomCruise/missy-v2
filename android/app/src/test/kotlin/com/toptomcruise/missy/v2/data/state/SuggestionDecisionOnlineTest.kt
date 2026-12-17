@@ -465,9 +465,56 @@ class SuggestionDecisionOnlineTest {
         assertFalse(repository.suggestionActions(suggestionId).accept)
     }
 
+    // ---------------------------------------------------- 重開後不自動補送（退修第 2 輪）
+
+    /**
+     * 第一次送出 503、雲端沒有生效（本機也沒有佇列）。重開後只跑啟動補拉、使用者沒有按重試，
+     * 就必須零 POST：建議決定在雲端是另一個物件、`GET /draft` 看不到它，重開時沒有唯讀的
+     * 「問結果」可用，自動補送等於把沒生效的決定送出去（離線佇列從後門回來）。
+     * 要送就等使用者自己按「再送一次」。
+     */
+    @Test
+    fun reviewNoAutomaticFirstApply() = runBlocking {
+        seed()
+        val id = requireNotNull(
+            repository.suggestionDecisionOnline(suggestionId, SuggestionDecisionKind.SUGGESTION_DECISION_KIND_ACCEPT),
+        )
+        clock.now += UndoWindow.WINDOW_MS
+        cloud.failNext = ApiException("upstream_unavailable", 503, "忙碌中")
+        repository.flushOnlineDecisions()
+        assertEquals("第一次 503：本機記下被拒，沒有生效", listOf(id), cloud.sentIds)
+        assertTrue(cloud.appliedIds.isEmpty())
+        assertEquals(original, vault.letter(letterId)!!.subject)
+        assertTrue("連不上不排隊", vault.mutations().isEmpty())
+
+        restart()
+        editor.refreshPendingDrafts()
+        editor.refreshPendingDrafts()
+
+        assertEquals(
+            "重開沒按重試：POST 次數、生效次數、信稿主旨都不能變",
+            listOf(1, 0, original),
+            listOf(cloud.sentIds.size, cloud.appliedIds.size, vault.letter(letterId)!!.subject),
+        )
+        assertEquals(SuggestionState.SUGGESTION_STATE_PENDING, draftUi().suggestions.single().state)
+    }
+
     // ------------------------------------------------------------ 測試資料
 
     private fun draftUi() = runBlocking { repository.draft(draftId).first()!! }
+
+    /** 程序被殺再開：同一個資料庫，新的編輯器、送出器與資料入口。 */
+    private fun restart() {
+        editor = DraftEditor(vault, cloud, clock, schedule = {})
+        sender = MutationSender(
+            vault = vault,
+            api = cloud,
+            clock = clock,
+            onReceipt = { mutation, receipt -> editor.applyReceipt(mutation, receipt) },
+            onRejected = { mutation, revision -> editor.onMutationRejected(mutation, revision) },
+        )
+        repository = reopen()
+    }
 
     private fun reopen(): MissyRepository {
         val reopenedEditor = DraftEditor(vault, cloud, clock, schedule = {})

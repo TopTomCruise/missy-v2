@@ -17,6 +17,8 @@ import com.toptomcruise.missy.v2.TodoState
 import com.toptomcruise.missy.v2.TranscriptCoverage
 import com.toptomcruise.missy.v2.DraftAssignmentStatus
 import com.toptomcruise.missy.v2.data.deal.CrossBrandRetry
+import com.toptomcruise.missy.v2.data.deal.DealAssignmentRetry
+import com.toptomcruise.missy.v2.data.deal.DealAssignKind
 import com.toptomcruise.missy.v2.data.state.BrandPageUi
 import com.toptomcruise.missy.v2.data.state.ConsentUi
 import com.toptomcruise.missy.v2.data.state.DealChoiceUi
@@ -1070,7 +1072,11 @@ class T1Presenter(
         val brand = deal?.brandDisplayName.orEmpty()
         val short = deal?.shortName.orEmpty()
         val label = if (brand.isBlank() || short.isBlank()) short else "$brand・$short"
-        val id = data.confirmDraftDeal(draftId) ?: return
+        // 票 #111：確認是連網送出。按鈕能不能按由資料層那一個答案決定，這裡只收下與回報。
+        val id = data.confirmDraftDealOnline(draftId) ?: run {
+            notice(if (_ui.value.sync.online) "這個案子現在不能歸入" else "現在連不上，等一下再按")
+            return
+        }
         noticeWithUndo("已歸到〈$label〉", id)
     }
 
@@ -1082,9 +1088,8 @@ class T1Presenter(
             ?: dealId
         val brand = deal?.brandDisplayName.orEmpty()
         val label = if (brand.isBlank()) short else "$brand・$short"
-        val id = data.assignDraftToDeal(draftId, dealId)
-        if (id == null) {
-            notice("這個案子現在不能歸入")
+        val id = data.assignDraftToDealOnline(draftId, dealId) ?: run {
+            notice(if (_ui.value.sync.online) "這個案子現在不能歸入" else "現在連不上，等一下再選")
             return
         }
         noticeWithUndo("已移到〈$label〉", id)
@@ -1176,8 +1181,57 @@ class T1Presenter(
         if (name.isEmpty()) return
         val brand = _ui.value.draft?.deal?.brandDisplayName.orEmpty()
         val label = if (brand.isBlank()) name else "$brand・$name"
-        val id = data.createDealForDraft(draftId, name) ?: return
+        // 票 #111：開新案是連網送出；打的名字留在本機，成功建立後才清掉。
+        val id = data.createDealForDraftOnline(draftId, name) ?: run {
+            notice(if (_ui.value.sync.online) "這個名字現在不能建立新案" else "現在連不上，等一下再按")
+            return
+        }
         noticeWithUndo("已建立並歸到〈$label〉", id)
+    }
+
+    /**
+     * 歸案被拒或斷線：同一個 client_mutation_id 再送一次（雲端有冪等）。
+     * 資料層回什麼就說什麼：一定看得到結果，不會按了沒反應。
+     */
+    override fun retryDealAssignment(clientMutationId: String): Boolean {
+        if (clientMutationId in retries) return false
+        val data = repository ?: return false
+        val label = _ui.value.draft?.deal?.fullLabel.orEmpty()
+        retries += clientMutationId
+        boundScope.launch {
+            val result = try {
+                data.retryDealAssignmentNow(clientMutationId)
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                DealAssignmentRetry.STILL_FAILED
+            } finally {
+                retries.remove(clientMutationId)
+            }
+            when (result) {
+                // 重試已經是送出後的事：4 秒復原窗過了，這裡只交代結果，不給一顆按了會失敗的復原。
+                DealAssignmentRetry.APPLIED ->
+                    if (label.isBlank()) notice("已歸到") else notice("已歸到〈$label〉")
+                DealAssignmentRetry.STILL_FAILED -> notice("還沒送出：現在連不上，等一下再按重試")
+                DealAssignmentRetry.REJECTED -> notice("雲端不收這次歸案，這一筆已經收掉；草稿回到原本的案子")
+                DealAssignmentRetry.GONE -> Unit
+            }
+            rebuild()
+        }
+        return true
+    }
+
+    /** 放棄這一筆歸案：不再送，畫面回到原本的案子。 */
+    override fun discardDealAssignment(clientMutationId: String): Boolean {
+        val data = repository ?: return false
+        if (!data.dismissDealAssignment(clientMutationId)) return false
+        notice("已經放棄這次歸案，草稿回到原本的案子")
+        rebuild()
+        return true
+    }
+
+    override fun rememberDealName(draftId: String, name: String) {
+        repository?.rememberNewDealName(draftId, name)
     }
 
     override fun snoozeDeal(draftId: String) {
@@ -2022,6 +2076,21 @@ class T1Presenter(
             )
             else -> null
         },
+        // 確認、改選、開新案（票 #111）：同一個三態；重試與放棄都走資料層那一個答案。
+        actions = deal.assignmentActions,
+        assignment = when {
+            deal.assignmentSending -> MutationSyncView(MutationSyncStateUi.WAITING, onlineAction = true)
+            deal.assignmentRetryId != null -> MutationSyncView(
+                state = MutationSyncStateUi.REJECTED,
+                clientMutationId = deal.assignmentRetryId,
+                rejection = deal.assignmentRejection?.let(::toRejection),
+                retrying = deal.assignmentRetryId in retries,
+                onlineAction = true,
+                retryEnabled = canRetryRejected(deal.assignmentRetryId),
+            )
+            else -> null
+        },
+        newDealName = deal.newDealName,
     )
 
     private fun toBrandPage(page: BrandPageUi): BrandPageView = BrandPageView(

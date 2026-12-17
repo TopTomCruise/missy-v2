@@ -257,6 +257,14 @@ class DraftEditor(
     private val schedule: (Long) -> Unit,
     /** REPLY 要帶裝置時區（IANA），雲端才能把「這週五前」換算成當地日期。 */
     private val timezone: () -> String = { java.util.TimeZone.getDefault().id },
+    /**
+     * 歸案的連網動作（票 #111）補拉要先讓開的兩段：
+     * [assignmentInFlight] 送出中或等復原（整份補拉先不做，補拉記號也要留著）；
+     * [assignmentWaitingRetry] 失敗等重試（可以補其他內容，但歸案那幾個欄位保持原狀）。
+     * 歸案在另一個資料入口（DealCoordinator），自己不碰它的引擎；沒接時就不讓開。
+     */
+    private val assignmentInFlight: (String) -> Boolean = { false },
+    private val assignmentWaitingRetry: (String) -> Boolean = { false },
     private val ids: ClientIds = ClientIds.Uuid,
 ) {
     // ---------------------------------------------------------------- 連網送出的待辦狀態動作
@@ -2153,6 +2161,8 @@ class DraftEditor(
         if (onlineTodoActionsInFlight(draftId).isNotEmpty()) return false
         if (onlinePendingAnswersInFlight(draftId).isNotEmpty()) return false
         if (onlineSuggestionDecisionsInFlight(draftId).isNotEmpty()) return false
+        // 歸案還在送出中或等復原：整份補拉先不要動，等它被送出、失敗或復原後再補這一張。
+        if (assignmentInFlight(draftId)) return false
         return try {
             refresh(draftId)
             true
@@ -2584,8 +2594,12 @@ class DraftEditor(
         val pendingAssignment = vault.mutationsForSyncEntity(draftId).any {
             it.kind == MutationKind.DRAFT_ASSIGN && it.status == MutationStatus.PENDING
         }
+        // 歸案的連網動作（票 #111）：等復原與送出中照使用者的動作；失敗等重試也一樣，
+        // 雲端可能已經收下（回應遺失），只有同一個 client_mutation_id 的重試能收尾。
+        val assignmentHeld = assignmentInFlight(draftId) || assignmentWaitingRetry(draftId)
         // 網路在交易外：GET 在途期間使用者可能剛做了樂觀歸案；交易內要保留本機歸案欄位與版號。
-        val preserveAssignment = localDraft != null && (pendingAssignment || localDraft.revision > server.revision)
+        val preserveAssignment = localDraft != null &&
+            (pendingAssignment || localDraft.revision > server.revision || assignmentHeld)
         // 送出中或等復原的待辦：畫面以使用者的動作為準，補拉的快照不能蓋掉它。
         // 失敗等重試的也算：雲端可能已經收下（回應遺失），只有同一個 id 的重試能收尾（退修第 1 輪第 1 項）。
         val onlineBusy = online.heldByRefresh(draftId).map { it.todoId }.toSet()
@@ -2701,7 +2715,15 @@ class DraftEditor(
             merged.setAssignmentSource(localDraft.assignmentSource)
             merged.setSuggestedDealShortName(localDraft.suggestedDealShortName)
             merged.setRevision(localDraft.revision)
-            held = true
+            // 送出中：補拉記號要留著，程序被殺重開才知道雲端可能已套用（與待辦、待查同一條）。
+            // 失敗等重試不用留：這一版除了歸案欄位都已經套進來，那一筆由同一個 id 的重試收尾；
+            // 一直留著只會讓每一輪背景工作都白白補拉同一份（票 #162 退修第 1 輪第 1 項的同一條）。
+            val assignmentDiffers = localDraft.dealId != server.dealId ||
+                localDraft.dealShortName != server.dealShortName ||
+                localDraft.assignmentStatus != server.assignmentStatus ||
+                localDraft.revision != server.revision
+            // 等待重試的歸案跟雲端那一版不同：記號留到真的對過帳，重開才換得到雲端那一版。
+            if (assignmentInFlight(draftId) || (assignmentWaitingRetry(draftId) && assignmentDiffers)) held = true
         }
         return PreparedDraft(
             draft = merged.build(),

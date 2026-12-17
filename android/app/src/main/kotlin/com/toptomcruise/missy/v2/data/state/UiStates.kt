@@ -10,6 +10,7 @@ import com.toptomcruise.missy.v2.TimeRange
 import com.toptomcruise.missy.v2.TodoCard
 import com.toptomcruise.missy.v2.UpcomingMeeting
 import com.toptomcruise.missy.v2.DraftAssignmentStatus
+import com.toptomcruise.missy.v2.data.deal.DealAssignmentAvailability
 import com.toptomcruise.missy.v2.data.draft.MutationRejection
 import com.toptomcruise.missy.v2.data.draft.MutationStatus
 import com.toptomcruise.missy.v2.data.draft.PendingAnswerAvailability
@@ -245,6 +246,16 @@ data class DraftDealUi(
     val crossBrandRetryId: String? = null,
     /** 失敗的原因（斷線＝OTHER）；畫面照實說，也決定要不要留重試。 */
     val crossBrandRejection: MutationRejection? = null,
+    /** 確認、改選、開新案三種動作能不能按（含開新案打的字）；跟資料層收不收同一個答案。 */
+    val assignmentActions: DealAssignmentAvailability = DealAssignmentAvailability.None,
+    /** 歸案的連網動作正在送出（4 秒窗過了、雲端還沒回覆）。 */
+    val assignmentSending: Boolean = false,
+    /** 歸案失敗（斷線或被拒）：留重試的 client_mutation_id。 */
+    val assignmentRetryId: String? = null,
+    /** 歸案失敗的原因（斷線＝OTHER）；畫面照實說。 */
+    val assignmentRejection: MutationRejection? = null,
+    /** 開新案打到一半的名字（存在本機，斷網或重開都還在）。 */
+    val newDealName: String = "",
 )
 
 data class BrandPageUi(

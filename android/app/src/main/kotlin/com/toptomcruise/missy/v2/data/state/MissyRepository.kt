@@ -26,8 +26,12 @@ import com.toptomcruise.missy.v2.data.auth.AuthRepository
 import com.toptomcruise.missy.v2.data.db.Draft as DraftRow
 import com.toptomcruise.missy.v2.data.db.Vault
 import com.toptomcruise.missy.v2.data.deal.CrossBrandRetry
+import com.toptomcruise.missy.v2.data.deal.DealAssignmentAvailability
+import com.toptomcruise.missy.v2.data.deal.DealAssignmentRetry
+import com.toptomcruise.missy.v2.data.deal.DealAssignKind
 import com.toptomcruise.missy.v2.data.deal.DealCoordinator
 import com.toptomcruise.missy.v2.data.deal.DealProjection
+import com.toptomcruise.missy.v2.data.deal.dealNewNameKey
 import com.toptomcruise.missy.v2.data.domain.DueReminder
 import com.toptomcruise.missy.v2.data.domain.HomeDraft
 import com.toptomcruise.missy.v2.data.domain.HomeDraftRules
@@ -192,6 +196,8 @@ class MissyRepository(
     private val homeRevision = MutableStateFlow(0L)
     /** 跨品牌選案也只在記憶體：開始、送出、成功或被拒都要讓草稿頁重畫。 */
     private val crossBrandRevision = deals?.crossRevision ?: MutableStateFlow(0L)
+    /** 歸案（確認、改選、開新案）也只在記憶體：開始、送出、成功或被拒都要讓草稿頁重畫。 */
+    private val assignmentRevision = deals?.assignmentRevision ?: MutableStateFlow(0L)
     private val snoozeJobs = java.util.concurrent.ConcurrentHashMap<String, Job>()
 
     /** B1／B2：收音中的計時、波形、被靜音時間、已存段數。 */
@@ -302,6 +308,7 @@ class MissyRepository(
         vault.settingsFlow(),
         editor.onlineRevision,
         crossBrandRevision,
+        assignmentRevision,
         clockTick,
         online,
         label = "draft",
@@ -333,6 +340,85 @@ class MissyRepository(
     fun assignDraftToDeal(draftId: String, dealId: String): String? = deals?.assignExisting(draftId, dealId)
 
     /**
+     * 票 #111：確認、改選、開新案都走連網送出。沒網路、還有舊列要送、或這一份草稿已有一筆在路上就回 null；
+     * 不寫佇列、不動本機草稿，4 秒內復原也什麼都不送。舊的佇列入口（[confirmDraftDeal] 等）只給升級前的測試用。
+     */
+    fun confirmDraftDealOnline(draftId: String): String? = deals?.startOnlineAssignment(
+        draftId = draftId,
+        kind = DealAssignKind.CONFIRM,
+        onlineNow = connectivity.isOnlineNow(),
+    )
+
+    fun assignDraftToDealOnline(draftId: String, dealId: String): String? = deals?.startOnlineAssignment(
+        draftId = draftId,
+        kind = DealAssignKind.PICK,
+        dealId = dealId,
+        onlineNow = connectivity.isOnlineNow(),
+    )
+
+    fun createDealForDraftOnline(draftId: String, shortName: String): String? = deals?.startOnlineAssignment(
+        draftId = draftId,
+        kind = DealAssignKind.NEW,
+        shortName = shortName,
+        onlineNow = connectivity.isOnlineNow(),
+    )
+
+    /** 這張歸案卡現在能按哪些動作；畫面所有入口與上面三個 start 都只問這一個答案。 */
+    fun dealActions(draftId: String): DealAssignmentAvailability =
+        deals?.assignmentAvailability(draftId, onlineNow = connectivity.isOnlineNow()) ?: DealAssignmentAvailability.None
+
+    /** 開新案打到一半的名字（存在本機）；deals 沒接時也讀得到同一個 key。 */
+    fun newDealName(draftId: String): String = deals?.newDealName(draftId) ?: vault.setting(dealNewNameKey(draftId)).orEmpty()
+
+    fun rememberNewDealName(draftId: String, name: String) {
+        if (deals != null) {
+            deals.rememberNewDealName(draftId, name)
+        } else if (name.isBlank()) {
+            vault.clearSetting(dealNewNameKey(draftId))
+        } else {
+            vault.setSetting(dealNewNameKey(draftId), name)
+        }
+    }
+
+    /** 歸案被拒或斷線：同一個 client_mutation_id 再送一次（雲端有冪等）。 */
+    suspend fun retryDealAssignmentNow(clientMutationId: String): DealAssignmentRetry {
+        val data = deals ?: return DealAssignmentRetry.GONE
+        if (!connectivity.isOnlineNow()) return DealAssignmentRetry.STILL_FAILED
+        val action = data.onlineAssignmentById(clientMutationId) ?: return DealAssignmentRetry.GONE
+        // 送出前先留補拉記號；成功或被拒都補一次，失敗等重試的這一筆由下面那一條的補拉保住原狀。
+        editor.markRefreshNeeded(action.draftId)
+        val result = try {
+            data.retryOnlineAssignment(clientMutationId)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            DealAssignmentRetry.STILL_FAILED
+        }
+        if (result != DealAssignmentRetry.STILL_FAILED) runCatching { editor.refreshPendingDrafts() }
+        return result
+    }
+
+    /** 放棄一筆被拒的歸案：不再送，畫面回到原本的案子。 */
+    fun dismissDealAssignment(clientMutationId: String): Boolean =
+        deals?.dismissOnlineAssignment(clientMutationId) != null
+
+    /**
+     * 把 4 秒窗已經過了（或復原的反向指令）的歸案送出去；回傳還要等多久。
+     * 送出成功或被拒都立刻補拉一次：卡片最後以雲端內容為準。
+     */
+    suspend fun flushOnlineAssignments(): Long? {
+        val data = deals ?: return null
+        // 送出前先留補拉記號：送出中被關掉時，重開會以雲端為準，不會只做一半。
+        data.dueAssignmentDraftIds().forEach(editor::markRefreshNeeded)
+        val result = data.flushOnlineAssignments()
+        if (result.refreshDraftIds.isNotEmpty()) {
+            result.refreshDraftIds.forEach(editor::markRefreshNeeded)
+            runCatching { editor.refreshPendingDrafts() }
+        }
+        return result.earliestDueInMs
+    }
+
+    /**
      * 選了別的品牌的案子：品牌、案子、這一場的待辦與事實一起搬過去。
      * 新動作預設連網才能改（不進離線佇列）：沒網路就回 null，畫面自己說現在連不上。
      */
@@ -361,6 +447,7 @@ class MissyRepository(
     /** 歸案清單要能挑別的品牌的案子：補拉這個帳號所有品牌的案子（失敗就用本機快取）。 */
     suspend fun refreshAllDeals(): Boolean = deals?.refreshAllDeals() == true
 
+    /** 舊的佇列入口（票 #111 之後畫面不再呼叫）：只給升級前留在佇列的舊列與既有測試用。 */
     fun createDealForDraft(draftId: String, shortName: String): String? = deals?.createNew(draftId, shortName)
 
     fun snoozeDeal(draftId: String) {
@@ -686,6 +773,7 @@ class MissyRepository(
     fun canRetryRejected(clientMutationId: String): Boolean {
         if (editor.isOnlineAction(clientMutationId)) return connectivity.isOnlineNow()
         if (deals?.isCrossBrandRetry(clientMutationId) == true) return connectivity.isOnlineNow()
+        if (deals?.isAssignmentRetry(clientMutationId) == true) return connectivity.isOnlineNow()
         return vault.mutation(clientMutationId)?.status == MutationStatus.REJECTED
     }
 
@@ -838,6 +926,8 @@ class MissyRepository(
     fun undo(clientMutationId: String): Boolean {
         // 跨品牌選案只存在記憶體：4 秒內收掉，或送出後送反向指令。
         if (deals?.undoCrossBrand(clientMutationId) == true) return true
+        // 歸案的確認／改選／開新案：4 秒內收掉，還沒送出的東西什麼都不送。
+        if (deals?.undoOnlineAssignment(clientMutationId) == true) return true
         val row = vault.mutation(clientMutationId)
         if (row?.kind == MutationKind.DRAFT_ASSIGN ||
             (row == null && vault.setting("deal_undo:$clientMutationId") != null)
@@ -1503,7 +1593,16 @@ class MissyRepository(
             suggestionActions = suggestions.associate { suggestion ->
                 suggestion.suggestionId to editor.suggestionDecisionAvailability(suggestion.suggestionId, onlineNow = online.value)
             },
-            deal = DealProjection.draftDealUi(vault, draftId, clock.nowMs(), zone(), deals?.crossBrandAction(draftId)),
+            deal = DealProjection.draftDealUi(
+                vault = vault,
+                draftId = draftId,
+                nowMs = clock.nowMs(),
+                zone = zone(),
+                crossBrand = deals?.crossBrandAction(draftId),
+                assignment = deals?.onlineAssignment(draftId),
+                assignmentActions = deals?.assignmentAvailability(draftId, onlineNow = online.value)
+                    ?: DealAssignmentAvailability.None,
+            ),
         )
     }
 
