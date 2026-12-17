@@ -77,7 +77,7 @@ for (const file of files) {
 // 6. 每條路由的日誌標記都只屬於它自己（票 #150）。
 //    舊版從路由宣告往後讀 900 字元找 `c.set("route", ...)`：短 handler 會借到下一個 handler 的
 //    標記（draft_get 借到 brand_list），稽核 25 條有 14 條拿掉標記仍然放行。
-//    現在只認 `registerRoute(app, 方法, 路徑, 名稱, handler)`：名稱與路徑在同一個呼叫裡綁定，
+//    現在只認 `registerRoute(app, { method, path, name }, handler)`：名稱與路徑在同一個呼叫裡綁定，
 //    檢查逐個呼叫掃自己的引數範圍。「原始碼解析到的路由表＝Hono 實際路由表」由
 //    cloud/test/route-log-markers.test.ts 守著（那邊才拿得到真的路由表）。
 const appSource = readFileSync(join(SRC, "app.ts"), "utf8");

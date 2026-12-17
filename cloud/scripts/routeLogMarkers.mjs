@@ -5,8 +5,8 @@
  *
  * 舊版是從路由宣告往後讀固定字元數（900）找 `c.set("route", ...)`：短 handler 會借到下一個
  * handler 的標記，稽核 25 條非 `/healthz` 路由時有 14 條拿掉標記仍然放行。現在只認
- * `registerRoute(app, 方法, 路徑, 名稱, handler)`：每個呼叫的引數範圍自己掃出來，
- * 標記（第 4 個引數）只能屬於那一條路由。
+ * `registerRoute(app, { method, path, name }, handler)`：每個呼叫的引數範圍自己掃出來，
+ * 標記（options 的 `name`）只能屬於那一條路由。
  */
 
 const CALL = /\bregisterRoute\s*\(/g;
