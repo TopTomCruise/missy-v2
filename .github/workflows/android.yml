@@ -65,8 +65,8 @@ jobs:
           sed 's/^/  /' "$changed"
           # contract：android 直接吃 contract/gen/kotlin 與 contract/vectors。
           # DESIGN.md：:app 的 lint 規則（checkRules）就是在守它。
-          # cloud：跨端整合的 6 例真的打本機雲端（票 #48），雲端改了就得跟著驗。
-          # scripts/check-integration-report：判讀這 6 例怎麼算過的腳本（票 #148），
+          # cloud：跨端整合的必要情境真的打本機雲端（票 #48），雲端改了就得跟著驗。
+          # scripts/check-integration-report：判讀必要情境怎麼算過的腳本（票 #148、#149），
           # 只有這裡會拿真的成績單跑它；只改它也該跑一次，否則判讀壞掉沒人看得到。
           if grep -qE '^android/|^contract/|^cloud/|^DESIGN\.md$|^scripts/check-integration-report' "$changed" ||
              grep -qxF '.github/workflows/android.yml' "$thispush"; then
@@ -146,7 +146,7 @@ jobs:
             fi
             sleep 2
           done
-          echo '::error::本機雲端 180 秒內沒起來，這 6 例不會跑，直接紅' >&2
+          echo '::error::本機雲端 180 秒內沒起來，跨端整合的必要情境不會跑，直接紅' >&2
           tail -80 "$RUNNER_TEMP/local-cloud.log" >&2 || true
           exit 1
       - name: 判斷成績單的測試
@@ -156,16 +156,16 @@ jobs:
         run: |
           export JAVA_HOME="$JAVA_HOME_17_X64"
           ./gradlew --no-daemon --max-workers=2 checkRules :app:assembleDebug
-      - name: 單元測試（含真的打本機雲端的 6 例）
+      - name: 單元測試（含真的打本機雲端的整合案例）
         working-directory: android
         env:
-          # 有給位址這 6 例才會跑；沒給就整批略過，下面那一步會把略過判成紅。
+          # 有給位址這些案例才會跑；沒給就整批略過，下面那一步會把略過判成紅。
           MISSY_LOCAL_CLOUD_URL: http://localhost:8797
         run: |
           export JAVA_HOME="$JAVA_HOME_17_X64"
           # --no-build-cache：成績單要是這一次真的跑出來的；從 build cache 還原的等於沒跑（票 #48）。
           ./gradlew --no-daemon --max-workers=2 :app:testDebugUnitTest --no-build-cache
-      - name: 跨端整合 6 例真的跑過（略過或失敗就紅）
+      - name: 跨端整合必要情境真的跑過（略過或失敗就紅）
         run: node scripts/check-integration-report.mjs android/app/build/test-results/testDebugUnitTest
       # 這是「快取命不命中」的證據：還原到的 jar 時間早於這次 run，新下載的就是剛剛的時間。
       - name: Robolectric 實際用了哪些 jar
