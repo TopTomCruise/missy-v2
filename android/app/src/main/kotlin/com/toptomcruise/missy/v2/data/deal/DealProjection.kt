@@ -4,6 +4,7 @@ import com.toptomcruise.missy.v2.Draft
 import com.toptomcruise.missy.v2.DraftAssignmentStatus
 import com.toptomcruise.missy.v2.TodoState
 import com.toptomcruise.missy.v2.data.db.Vault
+import com.toptomcruise.missy.v2.data.draft.OnlineActionPhase
 import com.toptomcruise.missy.v2.data.draft.toEpochMs
 import com.toptomcruise.missy.v2.data.state.BrandDealGroupUi
 import com.toptomcruise.missy.v2.data.state.BrandPageUi
@@ -65,20 +66,24 @@ object DealProjection {
         nowMs: Long,
         zone: ZoneId,
         crossBrand: CrossBrandAssignment? = null,
+        assignment: OnlineDealAssignment? = null,
+        assignmentActions: DealAssignmentAvailability = DealAssignmentAvailability.None,
     ): DraftDealUi? {
         val draft = runCatching { vault.draft(draftId) }.getOrNull() ?: return null
         val hasDealData = draft.dealId.isNotBlank() || draft.dealShortName.isNotBlank() ||
             draft.suggestedDealShortName.isNotBlank() ||
             draft.assignmentStatus != DraftAssignmentStatus.DRAFT_ASSIGNMENT_STATUS_UNSPECIFIED
         if (!hasDealData) return null
-        // 跨品牌選案已經選了、還沒收到雲端回覆：畫面先照使用者的動作顯示（本機資料不動）。
-        val target = crossBrand?.takeIf { it.showsTarget }
-        val brandId = target?.targetBrandId ?: draft.brandId
-        val brandDisplayName = target?.targetBrandDisplayName ?: draft.brandDisplayName
-        val dealId = target?.targetDealId ?: draft.dealId
-        val shortName = target?.targetDealShortName ?: draft.dealShortName
+        // 跨品牌選案或歸案已經選了、還沒收到雲端回覆：畫面先照使用者的動作顯示（本機資料不動）。
+        val crossTarget = crossBrand?.takeIf { it.showsTarget }
+        val pendingTarget = assignment?.takeIf { it.showsTarget }
+        val brandId = crossTarget?.targetBrandId ?: draft.brandId
+        val brandDisplayName = crossTarget?.targetBrandDisplayName ?: draft.brandDisplayName
+        val dealId = crossTarget?.targetDealId ?: pendingTarget?.displayDealId ?: draft.dealId
+        val shortName = crossTarget?.targetDealShortName ?: pendingTarget?.displayShortName ?: draft.dealShortName
         // 等復原／送出中先照使用者的動作顯示；沒有案子可放（復原到原本未歸）就是未歸案。
-        val status = target?.placement?.status ?: draft.assignmentStatus
+        val status = crossTarget?.placement?.status
+            ?: if (pendingTarget != null) DraftAssignmentStatus.DRAFT_ASSIGNMENT_STATUS_CONFIRMED else draft.assignmentStatus
         val selectable = selectableSummaries(vault, brandId)
         val choices = selectable
             .filter { it.dealId != dealId }
@@ -100,7 +105,11 @@ object DealProjection {
                 todoCount = summary.todos.size,
             )
         }
-        val last = if (target == null) DealLastEvent.parse(vault.setting("deal_last:$draftId")) else null
+        val last = if (crossTarget == null && pendingTarget == null) {
+            DealLastEvent.parse(vault.setting("deal_last:$draftId"))
+        } else {
+            null
+        }
         val previous = last?.takeIf {
             it.fromDealId.isNotBlank() && it.fromDealId != dealId && it.toDealId == dealId
         }?.let { event -> summaryOf(vault, brandId, event.fromDealId, event.fromShortName) }
@@ -120,6 +129,11 @@ object DealProjection {
             crossBrandSending = crossBrand?.phase == CrossBrandPhase.SENDING,
             crossBrandRetryId = crossBrand?.takeIf { it.phase == CrossBrandPhase.FAILED }?.clientMutationId,
             crossBrandRejection = crossBrand?.takeIf { it.phase == CrossBrandPhase.FAILED }?.rejection,
+            assignmentActions = assignmentActions,
+            assignmentSending = assignment?.phase == OnlineActionPhase.SENDING,
+            assignmentRetryId = assignment?.takeIf { it.phase == OnlineActionPhase.FAILED }?.clientMutationId,
+            assignmentRejection = assignment?.takeIf { it.phase == OnlineActionPhase.FAILED }?.rejection,
+            newDealName = vault.setting(dealNewNameKey(draftId)).orEmpty(),
         )
     }
 

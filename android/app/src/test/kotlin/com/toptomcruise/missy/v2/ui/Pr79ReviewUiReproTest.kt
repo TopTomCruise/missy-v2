@@ -171,7 +171,7 @@ class Pr79ReviewUiReproTest {
             awaitCondition { presenter.ui.value.draft?.draftId == "draft_shanwu" }
 
             compose.onNodeWithTag("deal-pick").performClick()
-            compose.waitUntilAtLeastOneExists(tagMatcher("deal-pick-row:deal_shanwu_old"), 5_000)
+            compose.waitUntilAtLeastOneExists(tagMatcher("deal-action:PICK:deal_shanwu_old"), 5_000)
             // 票 #94：面板依品牌分組列出所有品牌的案子，他牌案子不再是靜默按鈕，點了整場搬過去。
             compose.waitUntilAtLeastOneExists(tagMatcher("deal-pick-group:brand_qinghe"), 5_000)
             compose.onNodeWithTag("deal-pick-row:deal_wudian").performClick()

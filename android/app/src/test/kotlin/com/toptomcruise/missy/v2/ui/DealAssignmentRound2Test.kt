@@ -114,7 +114,14 @@ class DealAssignmentRound2Test {
             ids = ClientIds { "cm_deal_${++idCounter}" },
             onNotice = { notices.tryEmit(it) },
         )
-        editor = DraftEditor(vault, api, clock, schedule = {})
+        editor = DraftEditor(
+            vault = vault,
+            api = api,
+            clock = clock,
+            schedule = {},
+            assignmentInFlight = { deals.hasAssignmentInFlight(it) },
+            assignmentWaitingRetry = { deals.hasAssignmentWaitingRetry(it) },
+        )
         sender = MutationSender(
             vault = vault,
             api = api,
@@ -174,9 +181,9 @@ class DealAssignmentRound2Test {
         show()
         openDraft("draft_a")
         clickTag("deal-change")
-        waitForTag("deal-option:$dealB")
+        waitForTag("deal-action:PICK:$dealB")
 
-        compose.onNodeWithTag("deal-option:$dealB").performTouchInput { swipeRight() }
+        compose.onNodeWithTag("deal-action:PICK:$dealB").performTouchInput { swipeRight() }
         settleUi()
 
         val saved = vault.draft("draft_a")
@@ -284,7 +291,7 @@ class DealAssignmentRound2Test {
         assertEquals(25, name.codePointCount(0, name.length))
         compose.onNode(hasSetText()).performTextReplacement(name)
         compose.waitForIdle()
-        val button = compose.onNodeWithTag("deal-create").fetchSemanticsNode()
+        val button = compose.onNodeWithTag("deal-action:NEW:draft_a").fetchSemanticsNode()
         assertTrue(
             "25 字短名稱時建立新案按鈕仍可按",
             button.config.contains(SemanticsProperties.Disabled),
@@ -294,7 +301,7 @@ class DealAssignmentRound2Test {
             "超過 24 字時輸入框應顯示錯誤狀態（紅框／無障礙錯誤）",
             input.config.contains(SemanticsProperties.Error),
         )
-        clickTag("deal-create")
+        clickTag("deal-action:NEW:draft_a")
         settleUi()
         assertTrue("按鈕不可按時不應排入佇列", vault.mutations().isEmpty())
         assertEquals(DraftAssignmentStatus.DRAFT_ASSIGNMENT_STATUS_SUGGESTED, vault.draft("draft_a").assignmentStatus)
@@ -312,7 +319,7 @@ class DealAssignmentRound2Test {
         assertEquals(24, name24.codePointCount(0, name24.length))
         compose.onNode(hasSetText()).performTextReplacement(name24)
         compose.waitForIdle()
-        val button = compose.onNodeWithTag("deal-create").fetchSemanticsNode()
+        val button = compose.onNodeWithTag("deal-action:NEW:draft_a").fetchSemanticsNode()
         assertTrue(
             "24 字短名稱時建立新案按鈕應可按",
             !button.config.contains(SemanticsProperties.Disabled),
@@ -322,9 +329,18 @@ class DealAssignmentRound2Test {
             "24 字短名稱不應標成錯誤狀態",
             !input.config.contains(SemanticsProperties.Error),
         )
-        clickTag("deal-create")
+        clickTag("deal-action:NEW:draft_a")
         awaitPresenter { presenter.ui.value.draft?.deal?.shortName == name24 }
-        assertTrue("24 字應成功排入佇列", vault.mutations().isNotEmpty())
+        // 票 #111：建立新案是連網送出，按下只改記憶體，不寫佇列也不先改本機。
+        assertTrue("連網送出不進佇列", vault.mutations().isEmpty())
+        assertEquals(DraftAssignmentStatus.DRAFT_ASSIGNMENT_STATUS_SUGGESTED, vault.draft("draft_a").assignmentStatus)
+        clock.now += 4_000
+        runBlocking { repository.flushOnlineAssignments() }
+        awaitPresenter {
+            vault.draft("draft_a").assignmentStatus == DraftAssignmentStatus.DRAFT_ASSIGNMENT_STATUS_CONFIRMED
+        }
+        val created = api.serverDeals.values.single { it.shortName == name24 }
+        assertEquals(created.dealId, vault.draft("draft_a").dealId)
     }
 
     @Test
@@ -337,7 +353,7 @@ class DealAssignmentRound2Test {
         settleUi()
         val rows = compose.onAllNodes(
             SemanticsMatcher("案子列") {
-                it.config.getOrNull(SemanticsProperties.TestTag)?.startsWith("deal-pick-row:") == true
+                it.config.getOrNull(SemanticsProperties.TestTag)?.let { tag -> tag.startsWith("deal-pick-row:") || tag.startsWith("deal-action:PICK:") } == true
             },
         )
         val all = rows.fetchSemanticsNodes()
@@ -346,7 +362,7 @@ class DealAssignmentRound2Test {
             SemanticsMatcher("面板內容捲動區") { n ->
                 // 票 #94：案子列改成依品牌分組（組是案子列的父層），往下找一層以上都算。
                 n.config.getOrNull(SemanticsProperties.VerticalScrollAxisRange) != null &&
-                    collectTags(n).any { tag -> tag.startsWith("deal-pick-row:") }
+                    collectTags(n).any { tag -> tag.startsWith("deal-pick-row:") || tag.startsWith("deal-action:PICK:") }
             },
         ).fetchSemanticsNode()
         val range = body.config[SemanticsProperties.VerticalScrollAxisRange]
@@ -384,7 +400,7 @@ class DealAssignmentRound2Test {
         val range = page.config[SemanticsProperties.VerticalScrollAxisRange]
         assertTrue("頁面要長到需要捲動：max=${range.maxValue()}", range.maxValue() > 0f)
         assertEquals(0f, range.value(), 0.5f)
-        val tag = collectTags(page).first { it.startsWith("deal-option:") }
+        val tag = collectTags(page).first { it.startsWith("deal-action:PICK:") }
         compose.onNodeWithTag(tag).performTouchInput {
             down(center)
             repeat(20) { moveBy(androidx.compose.ui.geometry.Offset(0f, -20f)) }

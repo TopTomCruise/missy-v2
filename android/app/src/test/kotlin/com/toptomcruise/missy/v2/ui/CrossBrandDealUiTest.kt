@@ -5,6 +5,8 @@ import android.os.Looper
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -91,7 +93,7 @@ class CrossBrandDealUiTest {
         )
         // 每一組只列自己的案子：晴禾選品那一組是五店擴點，山霧設計那一組是山霧舊案。
         assertTrue(row("deal-pick-row:deal_wudian"))
-        assertTrue(row("deal-pick-row:deal_shanwu_old"))
+        assertTrue(row("deal-action:PICK:deal_shanwu_old"))
     }
 
     @Test
@@ -130,6 +132,27 @@ class CrossBrandDealUiTest {
             "不可留在本機或排進佇列（${vault.mutations().size}）",
             vault.mutations().isEmpty(),
         )
+    }
+
+    /**
+     * 票 #171：跨品牌歸案的重試圖示只看 `retrying` 的話，斷網時還亮著。
+     * 圖示的可按與資料層 `canRetryRejected` 同一個答案：斷網＝灰，連回來＝亮。
+     */
+    @Test
+    fun retryIconOffline() {
+        launch()
+        selectCrossBrandAndFail()
+        assertTrue("前提：第一次失敗留下重試", row("deal-cross-retry"))
+        awaitCondition { presenter.ui.value.draft?.deal?.crossBrand?.retryEnabled == true }
+        compose.onNodeWithTag("deal-cross-retry").assertIsEnabled()
+
+        network.setOnline(false)
+        awaitCondition { presenter.ui.value.draft?.deal?.crossBrand?.retryEnabled == false }
+        compose.onNodeWithTag("deal-cross-retry").assertIsNotEnabled()
+
+        network.setOnline(true)
+        awaitCondition { presenter.ui.value.draft?.deal?.crossBrand?.retryEnabled == true }
+        compose.onNodeWithTag("deal-cross-retry").assertIsEnabled()
     }
 
     // ---------------------------------------------------------------- 退修：重試要有回應、被拒要能放棄
@@ -235,7 +258,14 @@ class CrossBrandDealUiTest {
             { taipei },
             onNotice = { notices.tryEmit(it) },
         )
-        editor = DraftEditor(vault, api, clock, schedule = {})
+        editor = DraftEditor(
+            vault = vault,
+            api = api,
+            clock = clock,
+            schedule = {},
+            assignmentInFlight = { deals.hasAssignmentInFlight(it) },
+            assignmentWaitingRetry = { deals.hasAssignmentWaitingRetry(it) },
+        )
         val auth = AuthRepository(
             api = FakeCloudApi(),
             session = object : SessionAccess {

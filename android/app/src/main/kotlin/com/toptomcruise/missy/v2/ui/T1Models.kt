@@ -13,6 +13,7 @@ import com.toptomcruise.missy.v2.TodoActionKind
 import com.toptomcruise.missy.v2.TodoDueSource
 import com.toptomcruise.missy.v2.TodoDueState
 import com.toptomcruise.missy.v2.TodoState
+import com.toptomcruise.missy.v2.data.deal.DealAssignmentAvailability
 import com.toptomcruise.missy.v2.data.draft.PendingAnswerAvailability
 import com.toptomcruise.missy.v2.data.draft.SuggestionDecisionAvailability
 import com.toptomcruise.missy.v2.data.draft.TodoActionAvailability
@@ -297,6 +298,15 @@ data class DraftDealView(
      * 沒有這一筆＝還沒送出或已經收掉了。
      */
     val crossBrand: MutationSyncView? = null,
+    /**
+     * 確認、改選、開新案三種動作能不能按（含開新案輸入框裡這一刻的字）：
+     * 跟資料層收不收同一個答案，畫面不自己拼一套。
+     */
+    val actions: DealAssignmentAvailability = DealAssignmentAvailability.None,
+    /** 歸案送出中或被拒：跟跨品牌選案、待辦共用同一個三態與同一顆重試圖示。 */
+    val assignment: MutationSyncView? = null,
+    /** 開新案打到一半的名字（存在本機，斷網或重開都還在）。 */
+    val newDealName: String = "",
 ) {
     val fullLabel: String
         get() = if (brandDisplayName.isBlank()) shortName else "$brandDisplayName・$shortName"
@@ -757,6 +767,12 @@ interface T1Actions {
     /** 放棄這一筆跨品牌歸案：不再送，畫面回到原本的歸案。 */
     fun discardCrossBrand(clientMutationId: String): Boolean = false
     fun createDealForDraft(draftId: String, shortName: String) = Unit
+    /** 歸案被拒或斷線：同一個 client_mutation_id 再送一次（雲端有冪等）。 */
+    fun retryDealAssignment(clientMutationId: String): Boolean = false
+    /** 放棄這一筆歸案：不再送，畫面回到原本的案子。 */
+    fun discardDealAssignment(clientMutationId: String): Boolean = false
+    /** 開新案打到一半的字：存在本機，重開還在。 */
+    fun rememberDealName(draftId: String, name: String) = Unit
     fun snoozeDeal(draftId: String) = Unit
     fun restoreDeal(draftId: String) = Unit
     fun openBrand(brandId: String) = Unit

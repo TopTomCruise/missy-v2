@@ -173,6 +173,9 @@ class DealFakeCloud(
         return snapshot(dealId)
     }
 
+    /** 雲端套用了，但回應在網路途中掉了（歸案那一條）：照樣生效，這一台收不到。 */
+    var dropNextAssignResponse = false
+
     override suspend fun assignDraft(draftId: String, bodyJson: String): DealMutationResult {
         val body = AssignDraft.newBuilder().also { ProtoJson.parseInto(bodyJson, it) }.build()
         val clientId = body.mutation.clientMutationId
@@ -253,6 +256,10 @@ class DealFakeCloud(
         receipts[clientId] = result
         if (clientId !in appliedAssignments) appliedAssignments += clientId
         onAssignComputed?.invoke()
+        if (dropNextAssignResponse) {
+            dropNextAssignResponse = false
+            throw ApiException.network(IOException("response lost"))
+        }
         returnGate?.await()
         return result
     }

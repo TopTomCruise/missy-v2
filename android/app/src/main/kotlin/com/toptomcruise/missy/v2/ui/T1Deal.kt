@@ -46,9 +46,12 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.disabled
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.toptomcruise.missy.v2.data.deal.DealAssignKind
 import com.toptomcruise.missy.v2.data.deal.DealShortNameRules
 import com.toptomcruise.missy.v2.designsystem.LocalMissyReducedMotion
 import com.toptomcruise.missy.v2.designsystem.MissyBorders
@@ -101,8 +104,23 @@ fun DealAssignmentCard(
     online: Boolean = true,
 ) {
     var expand by remember(draftId) { mutableStateOf<String?>(null) }
-    var newName by remember(draftId) { mutableStateOf("") }
+    // 票 #111：打的名字存在本機（資料層給的最新一份），斷網或 App 被殺再開都還在。
+    var newName by remember(draftId) { mutableStateOf(deal.newDealName) }
     var pickerOpen by remember(draftId) { mutableStateOf(false) }
+    // 沒網路時試著滑：只閃一下離線圖示，不新增說明文字。
+    var offlineFlash by remember { mutableStateOf(false) }
+    LaunchedEffect(offlineFlash) {
+        if (offlineFlash) {
+            delay(700)
+            offlineFlash = false
+        }
+    }
+
+    // 打字與存檔一起做：畫面用這一刻的字，本機記住的是同一份。
+    fun rememberName(name: String) {
+        newName = name
+        actions.rememberDealName(draftId, name)
+    }
 
     LaunchedEffect(deal.status, deal.dealId) {
         if (deal.status == DealAssignmentStateUi.CONFIRMED) expand = null
@@ -139,71 +157,90 @@ fun DealAssignmentCard(
                     leftLabel = "稍後",
                     onRight = { actions.confirmDeal(draftId) },
                     onLeft = { actions.snoozeDeal(draftId) },
+                    // 票 #111：確認是連網送出。手勢與 TalkBack 自訂動作跟按鈕同一個答案。
+                    rightBlocked = !deal.actions.confirm,
+                    onGestureBlocked = { if (!online) offlineFlash = true },
+                    tag = "deal-action-swipe:$draftId",
                     swipeEnabled = expand == null,
                     corner = MissyRadii.card,
                     modifier = Modifier.padding(bottom = MissySpacing.x16),
                 ) {
-                    Column(
-                        Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(MissyRadii.card))
-                            .background(MissyColors.raised)
-                            .border(MissyBorders.glass, MissyColors.borderSubtle, RoundedCornerShape(MissyRadii.card))
-                            .padding(MissySpacing.x16)
-                            .testTag("deal-card"),
-                        verticalArrangement = Arrangement.spacedBy(MissySpacing.x8),
-                    ) {
-                        T1Text("這場是", MissyType.label, MissyColors.textSecondary)
-                        T1Text(deal.fullLabel, MissyType.titleCard, modifier = Modifier.testTag("deal-label"))
-                        FlowRow(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(MissySpacing.x8),
+                    Box {
+                        Column(
+                            Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(MissyRadii.card))
+                                .background(MissyColors.raised)
+                                .border(MissyBorders.glass, MissyColors.borderSubtle, RoundedCornerShape(MissyRadii.card))
+                                .padding(MissySpacing.x16)
+                                .testTag("deal-card"),
                             verticalArrangement = Arrangement.spacedBy(MissySpacing.x8),
                         ) {
-                            SmallPillButton(
-                                "稍後",
-                                onClick = { actions.snoozeDeal(draftId) },
-                                modifier = Modifier.testTag("deal-later"),
-                            )
-                            SmallPillButton(
-                                "改選",
-                                onClick = { expand = if (expand == "pick") null else "pick" },
-                                modifier = Modifier.testTag("deal-change"),
-                            )
-                            SmallPillButton(
-                                "開新案",
-                                onClick = {
-                                    if (expand == "new") {
-                                        expand = null
-                                    } else {
-                                        expand = "new"
-                                        if (newName.isBlank()) newName = deal.suggestedShortName
-                                    }
-                                },
-                                modifier = Modifier.testTag("deal-new"),
-                            )
-                            SmallPillButton(
-                                "確認",
-                                onClick = { actions.confirmDeal(draftId) },
-                                filled = true,
-                                modifier = Modifier.testTag("deal-confirm"),
-                            )
+                            T1Text("這場是", MissyType.label, MissyColors.textSecondary)
+                            T1Text(deal.fullLabel, MissyType.titleCard, modifier = Modifier.testTag("deal-label"))
+                            FlowRow(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(MissySpacing.x8),
+                                verticalArrangement = Arrangement.spacedBy(MissySpacing.x8),
+                            ) {
+                                SmallPillButton(
+                                    "稍後",
+                                    onClick = { actions.snoozeDeal(draftId) },
+                                    modifier = Modifier.testTag("deal-later"),
+                                )
+                                SmallPillButton(
+                                    "改選",
+                                    onClick = { expand = if (expand == "pick") null else "pick" },
+                                    modifier = Modifier.testTag("deal-change"),
+                                )
+                                SmallPillButton(
+                                    "開新案",
+                                    onClick = {
+                                        if (expand == "new") {
+                                            expand = null
+                                        } else {
+                                            expand = "new"
+                                            if (newName.isBlank()) rememberName(deal.suggestedShortName)
+                                        }
+                                    },
+                                    modifier = Modifier.testTag("deal-new"),
+                                )
+                                SmallPillButton(
+                                    "確認",
+                                    onClick = { actions.confirmDeal(draftId) },
+                                    filled = true,
+                                    enabled = deal.actions.confirm,
+                                    modifier = Modifier.testTag("deal-action:CONFIRM:$draftId"),
+                                )
+                            }
+                            MissyFoldContainer(expanded = expand == "pick") {
+                                DealPickPanel(deal, draftId, actions, onOpenNew = { expand = "new" })
+                            }
+                            MissyFoldContainer(expanded = expand == "new") {
+                                DealNewPanel(
+                                    deal = deal,
+                                    draftId = draftId,
+                                    newName = newName,
+                                    enabled = deal.actions.allows(DealAssignKind.NEW, newName),
+                                    onNameChange = { rememberName(it) },
+                                    onSuggestion = { rememberName(it) },
+                                    onClose = { expand = null },
+                                    onCreate = { actions.createDealForDraft(draftId, newName) },
+                                    unassigned = false,
+                                )
+                            }
+                            DealAssignmentSync(deal, actions)
+                            DealCrossBrandSync(deal, actions)
                         }
-                        MissyFoldContainer(expanded = expand == "pick") {
-                            DealPickPanel(deal, draftId, actions, onOpenNew = { expand = "new" })
+                        // 沒網路時試著滑：只閃一下圖示，不加說明文字。
+                        androidx.compose.animation.AnimatedVisibility(
+                            visible = offlineFlash,
+                            modifier = Modifier.align(Alignment.TopEnd).padding(MissySpacing.x8),
+                            enter = androidx.compose.animation.fadeIn(),
+                            exit = androidx.compose.animation.fadeOut(),
+                        ) {
+                            OfflineFlashIcon(Modifier.testTag("deal-confirm-offline"))
                         }
-                        MissyFoldContainer(expanded = expand == "new") {
-                            DealNewPanel(
-                                deal = deal,
-                                newName = newName,
-                                onNameChange = { newName = it },
-                                onSuggestion = { newName = it },
-                                onClose = { expand = null },
-                                onCreate = { actions.createDealForDraft(draftId, newName) },
-                                unassigned = false,
-                            )
-                        }
-                        DealCrossBrandSync(deal, actions)
                     }
                 }
             }
@@ -282,6 +319,7 @@ fun DealAssignmentCard(
                         }
                     }
                 }
+                DealAssignmentSync(deal, actions)
                 DealCrossBrandSync(deal, actions)
             }
         }
@@ -335,7 +373,7 @@ fun DealAssignmentCard(
                                 expand = null
                             } else {
                                 expand = "new"
-                                if (newName.isBlank()) newName = deal.suggestedShortName
+                                if (newName.isBlank()) rememberName(deal.suggestedShortName)
                             }
                         },
                         modifier = Modifier.testTag("deal-new"),
@@ -344,14 +382,17 @@ fun DealAssignmentCard(
                 MissyFoldContainer(expanded = expand == "new") {
                     DealNewPanel(
                         deal = deal,
+                        draftId = draftId,
                         newName = newName,
-                        onNameChange = { newName = it },
-                        onSuggestion = { newName = it },
+                        enabled = deal.actions.allows(DealAssignKind.NEW, newName),
+                        onNameChange = { rememberName(it) },
+                        onSuggestion = { rememberName(it) },
                         onClose = { expand = null },
                         onCreate = { actions.createDealForDraft(draftId, newName) },
                         unassigned = true,
                     )
                 }
+                DealAssignmentSync(deal, actions)
                 DealCrossBrandSync(deal, actions)
             }
             if (pickerOpen) {
@@ -359,10 +400,11 @@ fun DealAssignmentCard(
                     groups = deal.brandGroups,
                     currentBrandId = deal.brandId,
                     online = online,
+                    // 同品牌的案子也走連網送出：能不能按只問資料層那一個答案。
+                    sameBrandEnabled = deal.actions.pick,
                     onPick = { brandId, dealId ->
                         pickerOpen = false
                         if (brandId == deal.brandId) {
-                            // 同一個品牌：照原本的歸案路徑（離線也排得進去）。
                             actions.assignDeal(draftId, dealId)
                         } else {
                             // 別的品牌的案子：品牌、案子、這一場的待辦與事實一起搬過去。
@@ -377,6 +419,22 @@ fun DealAssignmentCard(
 }
 
 /**
+ * 歸案的送出狀態（票 #111）：送出中一行字；被拒或斷線回到原狀，給重試與放棄兩顆 48dp 圖示。
+ * 跟待辦、跨品牌選案共用同一列；重試能不能按只看資料層那一個答案（`retryEnabled`）。
+ */
+@Composable
+private fun DealAssignmentSync(deal: DraftDealView, actions: T1Actions) {
+    OnlineActionSyncRow(
+        sync = deal.assignment,
+        onRetry = actions::retryDealAssignment,
+        onDiscard = actions::discardDealAssignment,
+        retryTag = "deal-assignment-retry",
+        discardTag = "deal-assignment-discard",
+        modifier = Modifier.testTag("deal-assignment-sending"),
+    )
+}
+
+/**
  * 跨品牌選案的送出狀態（只在連網送出這條路上出現，同品牌歸案不會有）：
  * 跟待辦的連網送出共用同一列——送出中一行字；被拒或斷線回到原狀，給重試與放棄兩顆 48dp 圖示。
  */
@@ -386,8 +444,8 @@ private fun DealCrossBrandSync(deal: DraftDealView, actions: T1Actions) {
         sync = deal.crossBrand,
         onRetry = actions::retryCrossBrand,
         onDiscard = actions::discardCrossBrand,
-        retryTestTag = "deal-cross-retry",
-        discardTestTag = "deal-cross-discard",
+        retryTag = "deal-cross-retry",
+        discardTag = "deal-cross-discard",
         modifier = Modifier.testTag("deal-cross-sending"),
     )
 }
@@ -395,13 +453,16 @@ private fun DealCrossBrandSync(deal: DraftDealView, actions: T1Actions) {
 /**
  * 「選品牌或案子」面板：依品牌分組列出這個帳號所有品牌的案子，猜到的品牌排第一組（S3）。
  * 點別的品牌的案子＝整場搬過去（品牌、案子、待辦與事實一起）。
- * 沒網路時只把別的品牌組變灰：點了閃一下離線圖示，雲端什麼都不會收到；同品牌仍可排隊歸案。
+ * 能不能按只問資料層那一個答案：沒網路時同品牌（連網歸案）與別的品牌（跨品牌選案）都不收；
+ * 點了只閃一下離線圖示，雲端什麼都不會收到。
  */
 @Composable
 private fun DealBrandPickerSheet(
     groups: List<BrandDealGroupView>,
     currentBrandId: String,
     online: Boolean,
+    /** 同品牌那一列能不能按：跟歸案卡上的改選同一個答案。 */
+    sameBrandEnabled: Boolean,
     onPick: (brandId: String, dealId: String) -> Unit,
     onDismiss: () -> Unit,
 ) {
@@ -425,7 +486,7 @@ private fun DealBrandPickerSheet(
         }
         groups.forEach { group ->
             val otherBrand = group.brandId != currentBrandId
-            val muted = otherBrand && !online
+            val muted = if (otherBrand) !online else !sameBrandEnabled
             Column(
                 Modifier.fillMaxWidth().testTag("deal-pick-group:${group.brandId}"),
                 verticalArrangement = Arrangement.spacedBy(MissySpacing.x8),
@@ -443,6 +504,7 @@ private fun DealBrandPickerSheet(
                             .heightIn(min = MissySizes.rowMinHeight)
                             .clip(RoundedCornerShape(MissyRadii.row))
                             .then(if (muted) Modifier.background(MissyColors.sunken) else Modifier)
+                            .then(if (muted) Modifier.semantics { disabled() } else Modifier)
                             .tapWithoutDrag(role = Role.Button) {
                                 if (muted) {
                                     offlineFlash = option.dealId
@@ -450,7 +512,10 @@ private fun DealBrandPickerSheet(
                                     onPick(group.brandId, option.dealId)
                                 }
                             }
-                            .testTag("deal-pick-row:${option.dealId}")
+                            // 同品牌那一列是歸案卡的「改選」入口；別的品牌的入口列在跨品牌選案那一條。
+                            .testTag(
+                                if (otherBrand) "deal-pick-row:${option.dealId}" else "deal-action:PICK:${option.dealId}",
+                            )
                             .padding(horizontal = MissySpacing.x4, vertical = MissySpacing.x8),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(MissySpacing.x8),
@@ -519,13 +584,17 @@ private fun DealPickPanel(
             Meta("這個品牌還沒有其他案子")
         }
         deal.choices.forEach { choice ->
+            val pickEnabled = deal.actions.pick
             Row(
                 Modifier
                     .fillMaxWidth()
                     .heightIn(min = MissySizes.rowMinHeight)
                     .clip(RoundedCornerShape(concentricRadius(MissyRadii.card, MissySpacing.x16)))
-                    .tapWithoutDrag(role = Role.Button) { actions.assignDeal(draftId, choice.dealId) }
-                    .testTag("deal-option:${choice.dealId}")
+                    .then(if (pickEnabled) Modifier else Modifier.semantics { disabled() })
+                    .tapWithoutDrag(role = Role.Button) {
+                        if (pickEnabled) actions.assignDeal(draftId, choice.dealId)
+                    }
+                    .testTag("deal-action:PICK:${choice.dealId}")
                     .padding(horizontal = MissySpacing.x4, vertical = MissySpacing.x8),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(MissySpacing.x8),
@@ -570,15 +639,17 @@ private fun DealPickPanel(
 @Composable
 private fun DealNewPanel(
     deal: DraftDealView,
+    draftId: String,
     newName: String,
+    /** 建立新案能不能按：資料層那一個答案（含名字有效與否），不在這裡另算一套。 */
+    enabled: Boolean,
     onNameChange: (String) -> Unit,
     onSuggestion: (String) -> Unit,
     onClose: () -> Unit,
     onCreate: () -> Unit,
     unassigned: Boolean,
 ) {
-    val enabled = DealShortNameRules.isValid(newName)
-    val showError = newName.isNotBlank() && !enabled
+    val showError = newName.isNotBlank() && !DealShortNameRules.isValid(newName)
     Column(
         Modifier.fillMaxWidth().testTag("deal-new-panel"),
         verticalArrangement = Arrangement.spacedBy(MissySpacing.x8),
@@ -615,7 +686,7 @@ private fun DealNewPanel(
                 onClick = onCreate,
                 enabled = enabled,
                 fill = true,
-                modifier = Modifier.testTag("deal-create"),
+                modifier = Modifier.testTag("deal-action:NEW:$draftId"),
             )
         } else {
             FlowRow(
@@ -629,7 +700,7 @@ private fun DealNewPanel(
                     onClick = onCreate,
                     filled = false,
                     enabled = enabled,
-                    modifier = Modifier.testTag("deal-create"),
+                    modifier = Modifier.testTag("deal-action:NEW:$draftId"),
                 )
             }
         }

@@ -263,7 +263,16 @@ class Accounts(
             scheduleFlush = env.scheduleFlush,
             onNotice = { message -> notices.tryEmit(message) },
         )
-        val editor = DraftEditor(vault, api, env.clock, env.scheduleFlush)
+        // 歸案的連網動作也只在記憶體：補拉要先讓開（等復原／送出中／失敗等重試），
+        // 不然回應遺失的那一筆會被整份補拉套成已完成（票 #162 同一條）。
+        val editor = DraftEditor(
+            vault,
+            api,
+            env.clock,
+            env.scheduleFlush,
+            assignmentInFlight = deals::hasAssignmentInFlight,
+            assignmentWaitingRetry = deals::hasAssignmentWaitingRetry,
+        )
         val sender = MutationSender(
             vault = vault,
             api = api,

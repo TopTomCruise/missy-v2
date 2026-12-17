@@ -13,6 +13,7 @@ import com.toptomcruise.missy.v2.Recipient
 import com.toptomcruise.missy.v2.SourceAvailability
 import com.toptomcruise.missy.v2.TodoDueState
 import com.toptomcruise.missy.v2.TodoState
+import com.toptomcruise.missy.v2.data.deal.DealAssignmentAvailability
 import com.toptomcruise.missy.v2.data.draft.PendingAnswerAvailability
 import com.toptomcruise.missy.v2.data.draft.SuggestionDecisionAvailability
 import com.toptomcruise.missy.v2.data.draft.TodoActionAvailability
@@ -500,6 +501,8 @@ private fun dealFixture(id: T1StateId): DraftDealView? {
             suggestedShortName = "門市導入",
             choices = listOf(webChoice),
             allChoices = all,
+            // 示意狀態的按鈕都要真的按得下去（T1AllActionsTest 逐顆按）。
+            actions = DealAssignmentAvailability(confirm = true, pick = true, create = true),
         )
         T1StateId.S2 -> DraftDealView(
             brandId = "brand_qinghe",
@@ -511,6 +514,7 @@ private fun dealFixture(id: T1StateId): DraftDealView? {
             choices = listOf(wudianChoice),
             allChoices = all,
             previousDeal = wudian,
+            actions = DealAssignmentAvailability(confirm = true, pick = true, create = true),
         )
         T1StateId.S3 -> DraftDealView(
             brandId = "brand_shanwu",
@@ -543,6 +547,7 @@ private fun dealFixture(id: T1StateId): DraftDealView? {
                     deals = listOf(DealOptionView("deal_review", "第四季回顧")),
                 ),
             ),
+            actions = DealAssignmentAvailability(confirm = true, pick = true, create = true),
         )
         else -> null
     }

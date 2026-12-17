@@ -226,6 +226,34 @@ class TodoOnlineUiTest {
         assertEquals("重試用同一個 id", listOf(firstId, firstId), api.sentMutations.map { it.clientMutationId })
     }
 
+    /**
+     * 票 #171：重試圖示只看 `retrying` 的話，斷網時還亮著，按下去什麼都不會發生。
+     * 圖示的可按與資料層 `canRetryRejected` 同一個答案：斷網＝灰，連回來＝亮。
+     */
+    @Test
+    fun retryIconOffline() {
+        seed()
+        showDue()
+        // 被雲端拒一次（版本衝突），卡片回到原狀只留重試。
+        api.conflictEveryThing = true
+        compose.onNodeWithTag("todo-action:COMPLETE:due").performClick()
+        clock.now += 4_000
+        runBlocking { repository.flushOnlineTodoActions() }
+        awaitPresenter { presenter.ui.value.due?.sync?.retryEnabled == true }
+        val id = requireNotNull(presenter.ui.value.due?.sync?.clientMutationId)
+        compose.awaitEnabled("online-retry:$id")
+
+        network.setOnline(false)
+        awaitPresenter { presenter.ui.value.due?.sync?.retryEnabled == false }
+        compose.awaitDisabled("online-retry:$id")
+        compose.onNodeWithTag("online-retry:$id").assertIsNotEnabled()
+
+        network.setOnline(true)
+        awaitPresenter { presenter.ui.value.due?.sync?.retryEnabled == true }
+        compose.awaitEnabled("online-retry:$id")
+        compose.onNodeWithTag("online-retry:$id").assertIsEnabled()
+    }
+
     // ---------------------------------------------------------------- 測試資料
 
     /** 換一個雲端（例如把送出卡住）時，編輯器、資料入口與 presenter 都要跟著重建。 */

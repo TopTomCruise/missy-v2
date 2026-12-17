@@ -59,10 +59,12 @@ fun OnlineActionSyncRow(
     onRetry: (String) -> Unit,
     modifier: Modifier = Modifier,
     onDiscard: ((String) -> Unit)? = null,
-    retryTestTag: String? = null,
-    discardTestTag: String? = null,
+    /** 入口列舉用的固定標記；不給就用 `online-retry:<id>`／`online-discard:<id>`。 */
+    retryTag: String? = null,
+    discardTag: String? = null,
 ) {
     if (sync?.onlineAction != true) return
+    val mutationId = sync.clientMutationId
     when (sync.state) {
         MutationSyncStateUi.WAITING -> Meta("送出中", modifier)
         MutationSyncStateUi.REJECTED -> Row(
@@ -72,16 +74,27 @@ fun OnlineActionSyncRow(
         ) {
             T1IconButton(
                 description = "重試",
-                onClick = { if (!sync.retrying) sync.clientMutationId?.let(onRetry) },
-                modifier = retryTestTag?.let(Modifier::testTag) ?: Modifier,
+                onClick = { if (!sync.retrying) mutationId?.let(onRetry) },
+                modifier = when {
+                    retryTag != null -> Modifier.testTag(retryTag)
+                    mutationId != null -> Modifier.testTag("online-retry:$mutationId")
+                    else -> Modifier
+                },
+                // 票 #171：亮著 ⇔ 資料層現在按得下去（斷網時不亮）。
+                enabled = sync.retryEnabled && !sync.retrying,
             ) {
                 Icon(Icons.Rounded.Refresh, contentDescription = null, tint = MissyColors.textPrimary)
             }
             if (onDiscard != null) {
                 T1IconButton(
                     description = "放棄這次歸案",
-                    onClick = { if (!sync.retrying) sync.clientMutationId?.let(onDiscard) },
-                    modifier = discardTestTag?.let(Modifier::testTag) ?: Modifier,
+                    onClick = { if (!sync.retrying) mutationId?.let(onDiscard) },
+                    modifier = when {
+                        discardTag != null -> Modifier.testTag(discardTag)
+                        mutationId != null -> Modifier.testTag("online-discard:$mutationId")
+                        else -> Modifier
+                    },
+                    enabled = !sync.retrying,
                 ) {
                     Icon(Icons.Rounded.Close, contentDescription = null, tint = MissyColors.textPrimary)
                 }
