@@ -2356,10 +2356,6 @@ class DraftEditor(
      * 網路快照只是輸入。只看這份草稿的列；任何一張卡比手機已知的舊，就留本機並留記號。
      */
     private fun mergeFromServer(draftId: String, server: Draft): PreparedDraft {
-        val busy = vault.legacyWrites()
-            .filter { draftIdOf(it) == draftId }
-            .map { vault.syncEntityId(it) }
-            .toSet()
         val localDraft = runCatching { vault.draft(draftId) }.getOrNull()
         val pendingAssignment = vault.legacyWritesForSyncEntity(draftId).any {
             it.route == MutationRoute.DRAFT_ASSIGN && it.status == LegacyWriteStatus.PENDING
@@ -2378,6 +2374,16 @@ class DraftEditor(
         val onlineLetterBusy = onlineSuggestionDecisions.heldByRefresh(draftId).map { it.letterId }.toSet()
         // 信稿改字與附件（票 #110）：送出中、等復原或失敗等重試的那一封也先以使用者的動作為準。
         val onlineLetterEditBusy = onlineLetters.heldByRefresh(draftId).map { it.letterId }.toSet()
+        // 這份草稿還有未確認的修改（升級前留下的舊列或連網動作）雲端這次偏偏沒給那張卡：
+        // 卡片與補拉記號都要留著。留不住的話使用者的字、重試與放棄的入口一起消失，
+        // 連「這一列屬於哪份草稿」都反查不到（連網動作沒有佇列列可以靠，一律要算進來）。
+        val busy = buildSet {
+            vault.legacyWrites().filter { draftIdOf(it) == draftId }.forEach { add(vault.syncEntityId(it)) }
+            addAll(onlineBusy)
+            addAll(onlinePendingBusy)
+            addAll(onlineLetterBusy)
+            addAll(onlineLetterEditBusy)
+        }
         var held = false
         for (letter in server.lettersList) {
             if (letter.letterId in onlineLetterBusy || letter.letterId in onlineLetterEditBusy) {
