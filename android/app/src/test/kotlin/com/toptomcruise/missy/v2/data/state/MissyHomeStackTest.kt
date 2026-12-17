@@ -3,6 +3,7 @@ package com.toptomcruise.missy.v2.data.state
 import com.toptomcruise.missy.v2.data.registerTestDriver
 import com.toptomcruise.missy.v2.data.draft.LegacyWrite
 import com.toptomcruise.missy.v2.data.undo
+import com.toptomcruise.missy.v2.data.rememberTestDatabase
 import com.toptomcruise.missy.v2.data.seedLegacyWrite
 import com.toptomcruise.missy.v2.data.answerPending
 import com.toptomcruise.missy.v2.data.account.TestDatabaseDirs
@@ -90,6 +91,7 @@ class MissyHomeStackTest {
         // 舊列測試要直接寫資料庫：把這一條 Proxy 連線登記給測試輔助（main 沒有這種入口）。
         database.registerTestDriver(proxy)
         com.toptomcruise.missy.v2.data.db.Vault(database, clock)
+            .also { it.rememberTestDatabase(database) }
     }
 
     private val scope = CoroutineScope(

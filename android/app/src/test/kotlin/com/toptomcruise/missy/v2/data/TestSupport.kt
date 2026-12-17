@@ -188,8 +188,16 @@ fun Vault.seedLegacyWrite(
     attempts: Long = 0,
     createdAt: Long = 0,
 ) {
-    val database = checkNotNull(testVaultDatabases[this]) { "這個 Vault 不是 testVault() 建的；請留下 testDatabase() 回傳值直接呼叫 MissyDatabase.seedLegacyWrite" }
+    val database = checkNotNull(testVaultDatabases[this]) { "這個 Vault 不是 testVault() 建的；請先用 rememberTestDatabase 登記它的資料庫，或留下 testDatabase() 回傳值直接呼叫 MissyDatabase.seedLegacyWrite" }
     database.seedLegacyWrite(clientMutationId, entityId, route, bodyJson, preImageJson, field, status, lastError, notBefore, attempts, createdAt)
+}
+
+/**
+ * 測試自己建 Vault（例如注入故障的 Proxy 連線）時登記它的資料庫：
+ * 只有登記過的 Vault 能用 [seedLegacyWrite]，正式程式沒有這種入口。
+ */
+fun Vault.rememberTestDatabase(database: MissyDatabase) {
+    testVaultDatabases[this] = database
 }
 
 fun tempDir(): java.io.File = TestDatabaseDirs.newDir("tmp-")

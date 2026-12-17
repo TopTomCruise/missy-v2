@@ -1292,6 +1292,8 @@ class MissyRepository(
                     return@mapNotNull null
                 }
                 val rows = byEntity[todo.todoId].orEmpty()
+                // 連網送出失敗等重試的也一樣要留在首頁並說沒有送出（本機卡片沒被改，狀態仍是已加入）。
+                val onlineFailed = editor.onlineTodoAction(todo.todoId)?.phase == OnlineTodoPhase.FAILED
                 val rejected = MutationSync.of(rows).state == MutationSyncState.REJECTED
                 // 稍後／移除原本是已加入的今天到期，被拒絕時要回到清單才有入口重試或放棄；
                 // 草稿頁從未加入（preimage 不是 ADDED）的不在此列。
@@ -1319,8 +1321,9 @@ class MissyRepository(
                     text = shown.text,
                     dueDate = date.toString(),
                     todayIso = today.toString(),
-                    // 走到這裡的 DONE／DISMISSED／SNOOZED 只有被拒絕停住的那一種。
-                    notSent = shown.state != TodoState.TODO_STATE_ADDED,
+                    // 走到這裡的 DONE／DISMISSED／SNOOZED 只有被拒絕停住的那一種；
+                    // 連網失敗停在原狀的那一張也要說沒有送出。
+                    notSent = shown.state != TodoState.TODO_STATE_ADDED || onlineFailed,
                 )
             }
             // ISO 當地日期字串可以直接比大小；遞減就是今天最前、過期由近到遠。

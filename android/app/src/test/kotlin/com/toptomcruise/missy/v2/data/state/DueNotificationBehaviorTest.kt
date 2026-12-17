@@ -1,6 +1,7 @@
 package com.toptomcruise.missy.v2.data.state
 
 import com.toptomcruise.missy.v2.data.registerTestDriver
+import com.toptomcruise.missy.v2.data.rememberTestDatabase
 import com.toptomcruise.missy.v2.data.draft.LegacyWrite
 import com.toptomcruise.missy.v2.data.undo
 import com.toptomcruise.missy.v2.data.todoAction
@@ -144,7 +145,7 @@ class DueNotificationBehaviorTest {
         val database = MissyDatabase(proxy)
         // 舊列測試要直接寫資料庫：把這一條 Proxy 連線登記給測試輔助（main 沒有這種入口）。
         database.registerTestDriver(proxy)
-        vault = Vault(database, clock, { taipei })
+        vault = Vault(database, clock, { taipei }).also { it.rememberTestDatabase(database) }
         api = FakeCloudApi()
         gatedApi = object : CloudApi by api {
             override suspend fun getDraft(draftId: String): Draft {
