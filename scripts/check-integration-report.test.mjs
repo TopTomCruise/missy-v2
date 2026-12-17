@@ -9,21 +9,29 @@ import { join } from 'node:path';
 import {
   INTEGRATION_CLASS,
   MIN_CASES,
+  REQUIRED_SCENARIOS,
   check,
   judge,
   parseCases,
   run,
 } from './check-integration-report.mjs';
 
-// 六個案例的名字照抄 LocalCloudIntegrationTest：略過時訊息要看得出是哪一題沒跑。
-const CASES = [
-  '確認一句後雲端事實等於那一句，重開 Vault 仍在',
-  '空白被擋：本機不進佇列，伺服器也拒絕空白事實',
-  '同一筆回應遺失後重送只有一筆事實',
-  '衝突後輸入還在，重送用最新版本送達',
-  '待辦回覆：模型讀懂後改期限，回執後補拉，新期限出現',
-  '看不出期限時伺服器回 4xx、期限不變、輸入留著可以放棄',
+// 六個必要情境：id 是穩定的行為識別，寫在 Kotlin 測試名的開頭；後面才是給人看的顯示名稱，
+// 顯示名稱可以改，id 改了就是另一個情境。名稱照抄 LocalCloudIntegrationTest：
+// 略過時訊息要看得出是哪一題沒跑。
+const SCENARIOS = [
+  { id: 'it-confirm-fact', name: '確認一句後雲端事實等於那一句，重開 Vault 仍在' },
+  { id: 'it-blank-rejected', name: '空白被擋：本機不進佇列，伺服器也拒絕空白事實' },
+  { id: 'it-resend-dedupe', name: '同一筆回應遺失後重送只有一筆事實' },
+  { id: 'it-conflict-retry', name: '衝突後輸入還在，重送用最新版本送達' },
+  { id: 'it-todo-reply-due', name: '待辦回覆：模型讀懂後改期限，回執後補拉，新期限出現' },
+  { id: 'it-todo-reply-invalid', name: '看不出期限時伺服器回 4xx、期限不變、輸入留著可以放棄' },
 ];
+
+/** 報告裡的一列測試名：`<id> · <顯示名稱>`。 */
+const label = (scenario, name = scenario.name) => `${scenario.id} · ${name}`;
+
+const CASES = SCENARIOS.map((one) => label(one));
 
 /** 一列測試；body 放 <skipped/>、<failure> 或 <error>，空字串代表通過。 */
 function testcase(name, body = '', className = INTEGRATION_CLASS) {
@@ -99,10 +107,63 @@ test('有一例錯誤：紅', () => {
   assert.equal(judge(parseCases(suite(cases))).length, 1);
 });
 
-test('少一例（被刪掉）：紅，人數不足就不算 6 例都跑過', () => {
+test('缺項：少一例（被刪掉），紅，訊息指出缺的是哪一個必要情境', () => {
   const failures = judge(parseCases(suite(allPassed().slice(0, MIN_CASES - 1))));
   assert.equal(failures.length, 1, JSON.stringify(failures));
-  assert.ok(failures[0].includes(String(MIN_CASES)), failures[0]);
+  assert.ok(failures[0].includes(SCENARIOS.at(-1).id), failures[0]);
+});
+
+test('同名重複：一例被換成別例重複跑，紅，並指出被頂替的那一情境', () => {
+  const cases = allPassed();
+  cases[3] = testcase(CASES[4]);
+  const failures = judge(parseCases(suite(cases)));
+  assert.ok(failures.some((failure) => failure.includes(SCENARIOS[3].id)), failures.join('\n'));
+});
+
+test('同名重複：同一個必要情境出現兩次就紅，即使六個 id 都在', () => {
+  const cases = [...allPassed(), testcase(CASES[0])];
+  const failures = judge(parseCases(suite(cases)));
+  assert.equal(failures.length, 1, failures.join('\n'));
+  assert.ok(failures[0].includes(SCENARIOS[0].id), failures[0]);
+});
+
+test('無關替補：一例換成同班但不相干的案例，紅，並指出被頂替的那一情境', () => {
+  const cases = allPassed();
+  cases[1] = testcase('不相干的案例：畫面標題看得到');
+  const failures = judge(parseCases(suite(cases)));
+  assert.ok(failures.some((failure) => failure.includes(SCENARIOS[1].id)), failures.join('\n'));
+});
+
+test('合法新增案例：多一例不在必要清單裡，綠', () => {
+  const cases = [
+    ...allPassed(),
+    testcase('it-new-scenario · 新加的必要情境還沒進清單'),
+    testcase('順手多寫的案例：畫面看得到'),
+  ];
+  assert.deepEqual(judge(parseCases(suite(cases))), []);
+});
+
+test('改顯示名稱：id 沒變、文字改了，綠', () => {
+  const cases = allPassed();
+  cases[2] = testcase(label(SCENARIOS[2], '顯示名稱改過：重送仍然只有一筆事實'));
+  assert.deepEqual(judge(parseCases(suite(cases))), []);
+});
+
+test('必要清單與真的測試來源對得上：每個 id 在 LocalCloudIntegrationTest 出現一次', () => {
+  const source = readFileSync(
+    join(
+      import.meta.dirname,
+      '..',
+      'android', 'app', 'src', 'test', 'kotlin', 'com', 'toptomcruise', 'missy', 'v2', 'data',
+      'LocalCloudIntegrationTest.kt',
+    ),
+    'utf8',
+  );
+  const ids = [...source.matchAll(/fun `([^`]*)`\(\)/g)]
+    .map((match) => /^([a-z0-9]+(?:-[a-z0-9]+)*)\s*·\s*/.exec(match[1]))
+    .filter(Boolean)
+    .map((match) => match[1]);
+  assert.deepEqual(ids.toSorted(), REQUIRED_SCENARIOS.map((one) => one.id).toSorted());
 });
 
 test('一例都沒有（測試沒跑）：紅', () => {

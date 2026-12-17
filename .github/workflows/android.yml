@@ -66,7 +66,9 @@ jobs:
           # contract：android 直接吃 contract/gen/kotlin 與 contract/vectors。
           # DESIGN.md：:app 的 lint 規則（checkRules）就是在守它。
           # cloud：跨端整合的 6 例真的打本機雲端（票 #48），雲端改了就得跟著驗。
-          if grep -qE '^android/|^contract/|^cloud/|^DESIGN\.md$' "$changed" ||
+          # scripts/check-integration-report：判讀這 6 例怎麼算過的腳本（票 #148），
+          # 只有這裡會拿真的成績單跑它；只改它也該跑一次，否則判讀壞掉沒人看得到。
+          if grep -qE '^android/|^contract/|^cloud/|^DESIGN\.md$|^scripts/check-integration-report' "$changed" ||
              grep -qxF '.github/workflows/android.yml' "$thispush"; then
             echo 'android=true' >> "$GITHUB_OUTPUT"
           else

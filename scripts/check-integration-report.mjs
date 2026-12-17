@@ -1,6 +1,9 @@
 #!/usr/bin/env node
-// 跨端整合測試的成績單：LocalCloudIntegrationTest 的 6 例要真的跑完，略過不算過。
+// 跨端整合測試的成績單：LocalCloudIntegrationTest 的 6 個必要情境要各自真的跑完，略過不算過。
 // 票 #48：以前 CI 沒給位址，6 例全被 assumeTrue 略過，Android 檢查照樣綠。
+// 票 #148：只數「幾例」時，同名重複或無關案例可以頂替缺掉的那一例。現在每個必要情境
+// 有一個穩定 id，寫在 Kotlin 測試名的開頭（`<id> · <顯示名稱>`）；判讀只認 id，
+// 顯示名稱可以改，多出來的新案例也不影響。
 // 用法：node scripts/check-integration-report.mjs [test-results 目錄]
 // CI 會把最後幾行寫進 $GITHUB_STEP_SUMMARY，run 頁面就看得到哪一例沒過。
 import { existsSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
@@ -10,8 +13,23 @@ import { fileURLToPath } from 'node:url';
 /** 要盯的那一班（Kotlin 的 FQN，Gradle 寫進 JUnit XML 的 classname）。 */
 export const INTEGRATION_CLASS = 'com.toptomcruise.missy.v2.data.LocalCloudIntegrationTest';
 
-/** 至少要有這麼多例真的跑過：少一例就代表有人刪掉而不是修好。 */
-export const MIN_CASES = 6;
+/**
+ * 必要情境清單：只有這一處。判讀只認 id，所以顯示名稱改了也不會紅；同名重複、被換成無關
+ * 案例、少一例，都因為對不到 id 而紅。
+ * 要加一個必要情境（票 #149）：在 LocalCloudIntegrationTest 的測試名前寫一個新 id，再往
+ * 下面加一行，兩邊的 id 一樣就好。
+ */
+export const REQUIRED_SCENARIOS = [
+  { id: 'it-confirm-fact', what: '確認一句後雲端事實等於那一句，重開本機金庫仍在' },
+  { id: 'it-blank-rejected', what: '空白被擋：本機不進佇列，伺服器也拒絕' },
+  { id: 'it-resend-dedupe', what: '回應遺失後重送只有一筆事實' },
+  { id: 'it-conflict-retry', what: '版本衝突後輸入還在，重送用最新版本送達' },
+  { id: 'it-todo-reply-due', what: '待辦回覆後模型改期限，回執後補拉，新期限出現' },
+  { id: 'it-todo-reply-invalid', what: '看不出期限時伺服器回 4xx、期限不變、輸入留著可以放棄' },
+];
+
+/** 至少要看到這麼多必要情境各自通過；少一個就代表有人刪掉而不是修好。 */
+export const MIN_CASES = REQUIRED_SCENARIOS.length;
 
 const DEFAULT_DIR = join('android', 'app', 'build', 'test-results', 'testDebugUnitTest');
 
@@ -42,20 +60,40 @@ export function parseCases(xml, className = INTEGRATION_CLASS) {
   return cases;
 }
 
-/** 把讀到的案例轉成「該紅的原因」清單；空的代表這 6 例真的全過。 */
+/** 測試名開頭的穩定識別：`<id> · <顯示名稱>`（只有 id 沒有顯示名稱也收）。 */
+const SCENARIO_ID = /^([a-z0-9]+(?:-[a-z0-9]+)*)(?:\s*·\s*|$)/;
+
+function scenarioId(name) {
+  const match = SCENARIO_ID.exec(name);
+  return match ? match[1] : null;
+}
+
+/** 把讀到的案例轉成「該紅的原因」清單；空的代表六個必要情境各自真的全過。 */
 export function judge(cases) {
   if (cases.length === 0) {
     return [
-      `沒有任何 ${INTEGRATION_CLASS} 的結果：這 6 例沒跑（位址沒給、本機雲端沒起，或補拉成績單的步驟壞了）`,
+      `沒有任何 ${INTEGRATION_CLASS} 的結果：這 ${MIN_CASES} 例沒跑（位址沒給、本機雲端沒起，或補拉成績單的步驟壞了）`,
     ];
   }
   const failures = [];
+  // 同一個 id 出現在幾列：一列都不缺才算那一個情境通過，兩列以上就分不出哪一列是真的。
+  const seen = new Map();
   for (const one of cases) {
+    const id = scenarioId(one.name);
+    if (id !== null) seen.set(id, [...(seen.get(id) ?? []), one.name]);
     if (one.status === 'skipped') failures.push(`${one.name}：略過不算通過，跨端整合測試要真的打本機雲端`);
     if (one.status === 'failed') failures.push(`${one.name}：失敗或錯誤`);
   }
-  if (cases.length < MIN_CASES) {
-    failures.push(`只跑了 ${cases.length} 例，少於 ${MIN_CASES} 例：少掉的那幾例等於沒人守`);
+  for (const [id, names] of seen) {
+    if (names.length > 1) {
+      const distinct = [...new Set(names)].join('、');
+      failures.push(`${id}：同一個必要情境出現 ${names.length} 次（${distinct}），分不出哪一例才是真的`);
+    }
+  }
+  for (const scenario of REQUIRED_SCENARIOS) {
+    if (!seen.has(scenario.id)) {
+      failures.push(`${scenario.id}（${scenario.what}）：這一個必要情境沒有結果，被刪掉或換成別的案例`);
+    }
   }
   return failures;
 }
