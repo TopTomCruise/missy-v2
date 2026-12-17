@@ -45,7 +45,7 @@ class OnlineActionShapeTest {
         assertEquals("原本那句", flow.display("line_1"))
 
         clock.now += UndoWindow.WINDOW_MS + 1
-        runBlocking { flow.drain() }
+        runBlocking { flow.flush() }
         assertEquals(emptyList<String>(), cloud.sentIds, "收回了就不該送出")
     }
 
@@ -55,7 +55,7 @@ class OnlineActionShapeTest {
         flow.start("line_2", RenameKind.RENAME, "新的一句", onlineNow = true)
 
         clock.now += UndoWindow.WINDOW_MS
-        runBlocking { flow.drain() }
+        runBlocking { flow.flush() }
 
         assertEquals(listOf("cm_fake_1"), cloud.appliedIds)
         assertEquals("新的一句", flow.display("line_2"))
@@ -68,7 +68,7 @@ class OnlineActionShapeTest {
         val id = flow.start("line_3", RenameKind.RENAME, "新的一句", onlineNow = true)!!
         clock.now += UndoWindow.WINDOW_MS
         cloud.failure = ApiException.network(IOException("offline"))
-        runBlocking { flow.drain() }
+        runBlocking { flow.flush() }
 
         assertEquals("原本那句", flow.display("line_3"), "斷線要回到原本那句")
         assertEquals(OnlineActionPhase.FAILED, flow.online.byId(id)?.phase)
@@ -87,7 +87,7 @@ class OnlineActionShapeTest {
         val id = flow.start("line_4", RenameKind.RENAME, "新的一句", onlineNow = true)!!
         clock.now += UndoWindow.WINDOW_MS
         cloud.failure = ApiException("bad_request", 400, "看不懂")
-        runBlocking { flow.drain() }
+        runBlocking { flow.flush() }
 
         assertEquals("原本那句", flow.display("line_4"))
         assertEquals(MutationRejection.INVALID_INPUT, flow.online.byId(id)?.rejection)
@@ -178,13 +178,13 @@ class OnlineActionShapeTest {
             started != null && memoryCode == 2 -> {
                 clock.now += UndoWindow.WINDOW_MS
                 cloud.failure = ApiException.network(IOException("offline"))
-                runBlocking { flow.drain() }
+                runBlocking { flow.flush() }
                 cloud.failure = null
             }
             // 已經收下：那一筆不在路上了。
             started != null && memoryCode == 3 -> {
                 clock.now += UndoWindow.WINDOW_MS
-                runBlocking { flow.drain() }
+                runBlocking { flow.flush() }
             }
             else -> Unit
         }
@@ -300,7 +300,7 @@ class OnlineActionShapeTest {
 
         fun undo(clientMutationId: String): Boolean = online.undo(clientMutationId) != null
 
-        suspend fun drain() {
+        suspend fun flush() {
             for (clientMutationId in online.due(clock.nowMs()).map { it.clientMutationId }) {
                 val action = online.byId(clientMutationId) ?: continue
                 if (!online.beginSend(clientMutationId)) continue
@@ -329,6 +329,7 @@ class OnlineActionShapeTest {
                         clientMutationId = "cm_fake_${++nextId}",
                         phase = OnlineActionPhase.SENDING,
                         rejection = null,
+                        notBefore = 0,
                     ).also { online.put(it) }
                 }
             } ?: return false

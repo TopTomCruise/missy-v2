@@ -265,7 +265,7 @@ class TodoOnlineActionTest {
         // 還在處理不是被拒絕：不該留下拒絕原因。
         assertNull(action.rejection)
         assertEquals(3_000L, action.notBefore - clock.nowMs())
-        assertTrue("不進離線佇列", vault.mutationsForEntity(todoId).isEmpty())
+        assertTrue("不進離線佇列", vault.legacyWrites().isEmpty())
         // 資料庫從頭到尾沒被改過（連網送出成功才寫）。
         assertEquals(TodoState.TODO_STATE_ADDED, vault.todo(todoId)!!.state)
 

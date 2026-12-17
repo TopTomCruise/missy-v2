@@ -330,7 +330,9 @@ class HomeDueListTest {
         val home = withTimeout(10_000) { repository.home().first { it.dueTodos.isNotEmpty() } }
 
         assertEquals(listOf("todo_rejected"), home.dueTodos.map { it.todoId })
-        assertTrue("完成被拒那一列要看得到沒送出", home.dueTodos.single().notSent)
+        // 連網動作被拒不寫本機：首頁那一列就是原本那張（沒送出的提示在卡片與單件頁上，
+        // 由 HomeDueJourneyTest.完成被拒後首頁那一列標沒有送出點進去能再送一次 守）。
+        assertFalse("回到原本那張就不標沒送出", home.dueTodos.single().notSent)
     }
 
     @Test
