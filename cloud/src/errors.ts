@@ -1,3 +1,7 @@
+import { create, toJson } from "@bufbuild/protobuf";
+
+import { MutationInProgressResponseSchema, MutationInProgressSchema } from "../../contract/gen/ts/missy/v2/http_pb.js";
+
 /**
  * API 錯誤碼是契約的一部分（手機只認這些英文字串，不讀訊息文字）。
  * 狀態碼在此固定，路由層不得各自決定，否則同一種失敗會出現兩種 HTTP 語義。
@@ -9,12 +13,13 @@ export type ErrorCode =
   | "bad_request"
   | "not_found"
   | "conflict"
+  | "mutation_in_progress"
   | "quota_exceeded"
   | "unsupported_action"
   | "upstream_unavailable"
   | "internal";
 
-export type ErrorClass = "auth" | "validation" | "not_found" | "conflict" | "quota" | "unsupported" | "upstream" | "internal";
+export type ErrorClass = "auth" | "validation" | "not_found" | "conflict" | "progress" | "quota" | "unsupported" | "upstream" | "internal";
 
 export interface QuotaDetails {
   readonly kind: "audio_minutes" | "llm_tokens";
@@ -28,14 +33,24 @@ export class ApiError extends Error {
   readonly status: number;
   readonly errorClass: ErrorClass;
   readonly details: QuotaDetails | null;
+  /**
+   * 同一個動作還在處理（`mutation_in_progress`）：多久之後再送同一個 id 才看得結果。
+   * 手機據此排自動重試，不是當成被拒絕。
+   */
+  readonly retryAfterMs: number | null;
 
-  constructor(code: ErrorCode, message: string, options: { status?: number; details?: QuotaDetails } = {}) {
+  constructor(
+    code: ErrorCode,
+    message: string,
+    options: { status?: number; details?: QuotaDetails; retryAfterMs?: number } = {},
+  ) {
     super(message);
     this.name = "ApiError";
     this.code = code;
     this.status = options.status ?? STATUS_BY_CODE[code];
     this.errorClass = CLASS_BY_CODE[code];
     this.details = options.details ?? null;
+    this.retryAfterMs = options.retryAfterMs ?? null;
   }
 
   static unauthorized(reason: string): ApiError {
@@ -64,6 +79,17 @@ export class ApiError extends Error {
     return new ApiError("conflict", reason);
   }
 
+  /**
+   * 同一個 `client_mutation_id` 已經有一筆在處理：第二筆什麼都不做（票 #164）。
+   * 409 而不是 200：這次沒有結果可回，但也不是被拒絕；手機看到這個碼就排自動重試，
+   * 用同一個 id 再送，等第一筆寫完就拿得到同一張回執。
+   */
+  static inProgress(retryAfterMs: number): ApiError {
+    return new ApiError("mutation_in_progress", "這個動作還在處理，請稍後再送", {
+      retryAfterMs: Math.max(1, Math.trunc(retryAfterMs)),
+    });
+  }
+
   static unsupported(reason: string): ApiError {
     return new ApiError("unsupported_action", reason);
   }
@@ -80,6 +106,7 @@ const STATUS_BY_CODE: Record<ErrorCode, number> = {
   bad_request: 400,
   not_found: 404,
   conflict: 409,
+  mutation_in_progress: 409,
   quota_exceeded: 429,
   unsupported_action: 422,
   upstream_unavailable: 502,
@@ -93,6 +120,7 @@ const CLASS_BY_CODE: Record<ErrorCode, ErrorClass> = {
   bad_request: "validation",
   not_found: "not_found",
   conflict: "conflict",
+  mutation_in_progress: "progress",
   quota_exceeded: "quota",
   unsupported_action: "unsupported",
   upstream_unavailable: "upstream",
@@ -104,7 +132,23 @@ export interface ApiErrorBody {
     readonly code: ErrorCode;
     readonly message: string;
     readonly details?: QuotaDetails;
+    /** 只有 `mutation_in_progress` 會帶：多久之後可以重送同一個 id。 */
+    readonly retryAfterMs?: number;
   };
+}
+
+/** 409 的本文由契約產生（contract/proto/missy/v2/http.proto）：欄位名只有那一份。 */
+function inProgressBody(error: ApiError): unknown {
+  return toJson(
+    MutationInProgressResponseSchema,
+    create(MutationInProgressResponseSchema, {
+      error: create(MutationInProgressSchema, {
+        code: error.code,
+        message: error.message,
+        retryAfterMs: error.retryAfterMs ?? 1,
+      }),
+    }),
+  );
 }
 
 const ERROR_CODES: readonly ErrorCode[] = [
@@ -114,6 +158,7 @@ const ERROR_CODES: readonly ErrorCode[] = [
   "bad_request",
   "not_found",
   "conflict",
+  "mutation_in_progress",
   "quota_exceeded",
   "unsupported_action",
   "upstream_unavailable",
@@ -153,15 +198,24 @@ export function toApiError(error: unknown): ApiError {
   const message = typeof record["message"] === "string" ? record["message"] : "請求失敗";
   const status = typeof record["status"] === "number" ? record["status"] : undefined;
   const details = isQuotaDetails(record["details"]) ? record["details"] : undefined;
-  return new ApiError(code, message, { ...(status === undefined ? {} : { status }), ...(details === undefined ? {} : { details }) });
+  const retryAfterMs = typeof record["retryAfterMs"] === "number" ? record["retryAfterMs"] : undefined;
+  return new ApiError(code, message, {
+    ...(status === undefined ? {} : { status }),
+    ...(details === undefined ? {} : { details }),
+    ...(retryAfterMs === undefined ? {} : { retryAfterMs }),
+  });
 }
 
-export function errorBody(error: ApiError): ApiErrorBody {
-  return {
+export function errorBody(error: ApiError): unknown {
+  // 「還在處理」的信封住契約裡（handover 的 409 是新的線路格式，不是舊的錯誤信封）。
+  if (error.code === "mutation_in_progress") return inProgressBody(error);
+  const body: ApiErrorBody = {
     error: {
       code: error.code,
       message: error.message,
       ...(error.details ? { details: error.details } : {}),
+      ...(error.retryAfterMs === null ? {} : { retryAfterMs: error.retryAfterMs }),
     },
   };
+  return body;
 }

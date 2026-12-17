@@ -14,7 +14,7 @@ export interface SqlExecutor {
   exec(query: string, ...bindings: (string | number | null)[]): SqlCursor;
 }
 
-export const SCHEMA_VERSION = 9;
+export const SCHEMA_VERSION = 10;
 
 interface Migration {
   readonly version: number;
@@ -285,6 +285,23 @@ const V9: readonly MigrationStep[] = [
   `UPDATE draft SET brand_assignment_status = 2 WHERE brand_assignment_status = 0`,
 ];
 
+// v10：同一個動作的「處理中」記號（票 #164）。
+// 一段「先查回執 → 叫模型／扣額度 → 寫回執」的窗口裡，第二筆同名請求以前會再做一次；
+// 現在先原子搶下這一列，第二筆看到它就什麼都不做、回可重試的「處理中」。
+// 完成的結果留在 result_json，同一個 id 重放直接拿回那一次的回應，不再叫模型。
+// 沒有完成結果且超過有效期的列＝上一次請求死在半路，下一個同名請求接手做完（不會永久卡住）。
+// 這張表只留 24 小時（每次搶記號時順手清掉更舊的），長期來源仍是各自的回執與草稿表。
+const V10: readonly MigrationStep[] = [
+  `CREATE TABLE IF NOT EXISTS mutation_claim (
+     claim_key TEXT PRIMARY KEY,
+     operation TEXT NOT NULL,
+     entity_id TEXT NOT NULL,
+     claimed_at TEXT NOT NULL,
+     result_json TEXT
+   )`,
+  `CREATE INDEX IF NOT EXISTS mutation_claim_claimed_at ON mutation_claim (claimed_at)`,
+];
+
 const MIGRATIONS: readonly Migration[] = [
   { version: 1, statements: V1 },
   { version: 2, statements: V2 },
@@ -295,6 +312,7 @@ const MIGRATIONS: readonly Migration[] = [
   { version: 7, statements: V7 },
   { version: 8, statements: V8 },
   { version: 9, statements: V9 },
+  { version: 10, statements: V10 },
 ];
 
 /** 版本號存在自家的表，不用 `PRAGMA user_version`（DO SQLite 對它回 SQLITE_AUTH）。 */

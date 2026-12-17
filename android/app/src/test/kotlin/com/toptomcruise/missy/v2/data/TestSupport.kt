@@ -482,7 +482,14 @@ class FakeCloudApi : CloudApi {
         draft = next.build()
     }
 
-    override suspend fun rewrite(letterId: String, field: String, paragraphIndex: Int, ask: RewriteAsk, askName: String): Suggestion {
+    override suspend fun rewrite(
+        letterId: String,
+        field: String,
+        paragraphIndex: Int,
+        ask: RewriteAsk,
+        askName: String,
+        clientMutationId: String,
+    ): Suggestion {
         failIfExpired()
         return Suggestion.newBuilder().apply {
             workspaceId = "ws_test"

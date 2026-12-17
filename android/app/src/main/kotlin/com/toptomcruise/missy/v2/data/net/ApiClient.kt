@@ -7,8 +7,10 @@ import com.toptomcruise.missy.v2.ConnectGmailRequest
 import com.toptomcruise.missy.v2.DealSnapshot
 import com.toptomcruise.missy.v2.Draft
 import com.toptomcruise.missy.v2.GmailConnection
+import com.toptomcruise.missy.v2.MutationInProgressResponse
 import com.toptomcruise.missy.v2.Receipt
 import com.toptomcruise.missy.v2.RewriteAsk
+import com.toptomcruise.missy.v2.RewriteLetterRequest
 import com.toptomcruise.missy.v2.SegmentUploadResponse
 import com.toptomcruise.missy.v2.Suggestion
 import com.toptomcruise.missy.v2.TimeRange
@@ -71,7 +73,18 @@ interface CloudApi {
     ): Draft
     suspend fun getDraft(draftId: String): Draft
     suspend fun sendMutation(mutation: PendingMutation): Receipt
-    suspend fun rewrite(letterId: String, field: String, paragraphIndex: Int, ask: RewriteAsk, askName: String): Suggestion
+    /**
+     * 「請 Missy 改」。[clientMutationId] 是同一次按下的重放身分（票 #164）：
+     * 雲端用它擋掉同時抵達的第二筆，重試也用它拿回同一則建議。
+     */
+    suspend fun rewrite(
+        letterId: String,
+        field: String,
+        paragraphIndex: Int,
+        ask: RewriteAsk,
+        askName: String,
+        clientMutationId: String,
+    ): Suggestion
 
     suspend fun listDeals(brandId: String): DealList = DealList.getDefaultInstance()
 
@@ -266,10 +279,25 @@ class ApiClient(
         Receipt.newBuilder().also { ProtoJson.parseInto(response, it) }.build()
     }
 
-    override suspend fun rewrite(letterId: String, field: String, paragraphIndex: Int, ask: RewriteAsk, askName: String): Suggestion = withContext(Dispatchers.IO) {
-        val body = JSONObject().put("field", field).put("paragraphIndex", paragraphIndex).put("ask", askName)
+    override suspend fun rewrite(
+        letterId: String,
+        field: String,
+        paragraphIndex: Int,
+        ask: RewriteAsk,
+        askName: String,
+        clientMutationId: String,
+    ): Suggestion = withContext(Dispatchers.IO) {
+        // 請求本文是契約的（RewriteLetterRequest）：欄位名只有那一份，兩端不各手寫一次。
+        val body = ProtoJson.write(
+            RewriteLetterRequest.newBuilder()
+                .setField(field)
+                .setParagraphIndex(paragraphIndex)
+                .setAsk(askName)
+                .setClientMutationId(clientMutationId)
+                .build(),
+        )
         val response = execute(
-            request("/v1/letters/$letterId/rewrite").post(body.toString().toRequestBody(jsonMedia)),
+            request("/v1/letters/$letterId/rewrite").post(body.toRequestBody(jsonMedia)),
             longReadHttp,
         )
         Suggestion.newBuilder().also { ProtoJson.parseInto(response, it) }.build()
@@ -312,8 +340,23 @@ class ApiClient(
         val code = error?.optString("code")?.takeIf { it.isNotEmpty() } ?: if (status >= 500) "internal" else "bad_request"
         val message = error?.optString("message")?.takeIf { it.isNotEmpty() } ?: "請求失敗"
         val resetsAt = error?.optJSONObject("details")?.optString("resetsAt")?.takeIf { it.isNotEmpty() }
-        return ApiException(code, status, message, resetsAt)
+        // 「還在處理」時雲端說多久之後可以重送同一個 id（票 #164）；其他錯誤沒這個欄位。
+        // 這個信封是契約的（contract/proto/missy/v2/http.proto）：欄位名與單位不在這裡手寫第二份。
+        val retryAfterMs = if (code == ApiException.CODE_IN_PROGRESS) inProgressRetryAfterMs(text) else ApiException.DEFAULT_PROCESSING_RETRY_MS
+        return ApiException(code, status, message, resetsAt, retryAfterMs)
     }
+
+    /** 409 的本文照契約讀；讀不出來（舊雲端、壞掉的閘道）就用預設等待時間，不要因此丢掉整個錯誤。 */
+    private fun inProgressRetryAfterMs(text: String): Long = runCatching {
+        MutationInProgressResponse.newBuilder()
+            .also { ProtoJson.parseInto(text, it) }
+            .build()
+            .error
+            .retryAfterMs
+            .toLong()
+    }.getOrDefault(ApiException.DEFAULT_PROCESSING_RETRY_MS)
+        .takeIf { it > 0 }
+        ?: ApiException.DEFAULT_PROCESSING_RETRY_MS
 
     companion object {
         private const val BEARER = "Bearer "

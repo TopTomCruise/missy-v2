@@ -1,0 +1,18 @@
+{
+  "name": "mutation-in-progress",
+  "note": "409「這個動作還在處理」（票 #164）：同一筆 client_mutation_id 的第一筆還沒寫完。欄位名與單位由 contract/proto/missy/v2/http.proto 定義；雲端照它產生、手機照它解析，兩端都讀這一份。retryAfterMs 是查詢間隔（秒級），不是記號的接手期限。",
+  "status": 409,
+  "body": {
+    "error": {
+      "code": "mutation_in_progress",
+      "message": "這個動作還在處理，請稍後再送",
+      "retryAfterMs": 1000
+    }
+  },
+  "rewriteRequest": {
+    "field": "subject",
+    "paragraphIndex": 1,
+    "ask": "shorter",
+    "clientMutationId": "cm_vector_rewrite"
+  }
+}

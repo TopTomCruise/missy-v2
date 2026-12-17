@@ -218,7 +218,8 @@ class DealCoordinator(
         val refreshDraftIds = linkedSetOf<String>()
         for (clientMutationId in due) {
             val action = assignments.byId(clientMutationId) ?: continue
-            if (action.phase != OnlineActionPhase.WAITING_UNDO) continue
+            // 等復原或等雲端說「還在處理」的時間到了，都可以送。
+            if (action.phase != OnlineActionPhase.WAITING_UNDO && action.phase != OnlineActionPhase.WAITING_RETRY) continue
             if (!assignments.beginSend(clientMutationId)) continue
             when (sendAssignment(action).outcome) {
                 OnlineSendOutcome.APPLIED -> {
@@ -227,6 +228,8 @@ class DealCoordinator(
                 }
                 // 同一個 id 重試仍被拒：到此為止，卡片回到雲端內容（補拉記號留著）。
                 OnlineSendOutcome.FINALIZED -> refreshDraftIds += action.draftId
+                // 雲端說這一筆還在處理：不是被拒絕，下一個時間點已經排好了，這一輪不再動它。
+                OnlineSendOutcome.RETRY_LATER -> Unit
                 OnlineSendOutcome.FAILED -> {
                     val failed = assignments.byId(clientMutationId)
                         ?.takeIf { it.phase == OnlineActionPhase.FAILED }

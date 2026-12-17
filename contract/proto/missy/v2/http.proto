@@ -1,0 +1,36 @@
+syntax = "proto3";
+
+package missy.v2;
+
+// 只有 HTTP 層看得到的封包（不是資料實體）：請求本文與錯誤信封。
+// contract/AGENTS.md §1：跨端看得到的欄位名只有這一份，雲端與手機都不自己手寫。
+
+// 「請 Missy 改」的請求本文（POST /v1/letters/{letterId}/rewrite）。
+// 舊版手機沒有 client_mutation_id（空字串）＝照舊不搶記號，行為與以前一樣（additive-only）。
+message RewriteLetterRequest {
+  // 信稿欄位名（subject／to／cc／bcc／body／attachments）；空＝subject。
+  string field = 1;
+  // 正文的第幾段（只有 body 用得到）。
+  uint32 paragraph_index = 2;
+  // 改寫方向：shorter／more_formal；空＝照原文語氣。
+  string ask = 3;
+  // 同一次按下帶同一個 id：雲端用它當重放記號，重送不會再做一次、扣第二份額度（票 #164）。
+  string client_mutation_id = 4;
+}
+
+// 409「這個動作還在處理」的信封：同一個 client_mutation_id 的第一筆還沒寫完。
+// 手機看到它要排自動重試、用同一個 id 再送，不是當成被拒絕。
+message MutationInProgress {
+  // 固定 "mutation_in_progress"（cloud/src/errors.ts 的 ErrorCode）。
+  string code = 1;
+  // 給人看的一句話；手機不解析它。
+  string message = 2;
+  // 多久之後用同一個 id 再問一次。這是**查詢間隔**（秒級），不是記號的接手期限；
+  // 用 int32 是因為它永遠是短間隔，而且 proto JSON 的 int64 是字串、兩端讀法會多一份。
+  int32 retry_after_ms = 3;
+}
+
+// 409 的完整回應本文：{"error": {...}}。
+message MutationInProgressResponse {
+  MutationInProgress error = 1;
+}

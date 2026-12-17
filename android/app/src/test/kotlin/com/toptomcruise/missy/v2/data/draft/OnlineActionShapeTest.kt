@@ -99,6 +99,65 @@ class OnlineActionShapeTest {
         assertEquals("新的一句", flow.display("line_4"))
     }
 
+    @Test
+    fun `雲端說還在處理時不是被拒絕：等雲端說的時間用同一個 id 再送，畫面上的字還在`() {
+        flow.seed("line_5", "原本那句")
+        val id = flow.start("line_5", RenameKind.RENAME, "新的一句", onlineNow = true)!!
+        clock.now += UndoWindow.WINDOW_MS
+        cloud.busyOnceMs = 3_000L
+
+        runBlocking { flow.flush() }
+
+        // 不是被拒絕：畫面仍是新的那句，那一筆還在路上等重送（沒有退成「再試一次」）。
+        assertEquals("新的一句", flow.display("line_5"))
+        val waiting = flow.online.byId(id)!!
+        assertEquals(OnlineActionPhase.WAITING_RETRY, waiting.phase)
+        assertNull(waiting.rejection, "還在處理不是被拒絕，不該留下拒絕原因")
+        assertEquals(3_000L, waiting.notBefore - clock.nowMs())
+        assertEquals(listOf(id), cloud.sentIds)
+
+        // 時間還沒到：不打雲端，畫面不變。
+        runBlocking { flow.flush() }
+        assertEquals(listOf(id), cloud.sentIds)
+        assertEquals("新的一句", flow.display("line_5"))
+
+        // 時間到了：用同一個 client_mutation_id 再送，雲端這次收下。
+        clock.now += 3_000
+        runBlocking { flow.flush() }
+        assertEquals(listOf(id, id), cloud.sentIds)
+        assertEquals(listOf(id), cloud.appliedIds)
+        assertEquals("新的一句", flow.display("line_5"))
+        assertNull(flow.online.byId(id), "收下之後就不該再有在路上的動作")
+    }
+
+    /**
+     * 票 #164 退修：雲端一直說「還在處理」時要有停損點。
+     *
+     * 沒有上限的話，畫面會永遠停在「送出中」，使用者只能自己重開 App；
+     * 等夠多次就當這次失敗、回到已確認的內容，只留「再試一次」給他自己決定。
+     */
+    @Test
+    fun `雲端一直說還在處理：等夠多次就停下來當失敗，不會永遠停在送出中`() {
+        flow.seed("line_busy", "原本那句")
+        val id = flow.start("line_busy", RenameKind.RENAME, "新的一句", onlineNow = true)!!
+        clock.now += UndoWindow.WINDOW_MS
+
+        // 每一輪送出都回「還在處理」：每一輪都等到時間到了再送一次，直到它自己停下來。
+        var rounds = 0
+        while (flow.online.byId(id)?.phase != OnlineActionPhase.FAILED && rounds < 100) {
+            cloud.busyOnceMs = 1_000L
+            clock.now += 1_000
+            runBlocking { flow.flush() }
+            rounds += 1
+        }
+
+        val settled = flow.online.byId(id)!!
+        assertEquals(OnlineActionPhase.FAILED, settled.phase, "等到上限就當失敗，不要永遠停在送出中")
+        assertEquals(MutationRejection.OTHER, settled.rejection, "不是被拒絕，是這一輪等夠了")
+        assertEquals("原本那句", flow.display("line_busy"), "沒有結果就回到原本那句")
+        assertTrue(rounds <= PROCESSING_RETRY_MAX_ATTEMPTS, "重試次數要有上限（跑了 $rounds 輪）")
+    }
+
     /**
      * 同一個檢查、同一種產生方式：隨機產生「有字／空白」的句子、記憶體動作走到哪裡與網路，
      * 逐一對照 [RenameFlow.allows] 與 [RenameFlow.start]，兩者都從同一個 `plan()` 算出來。
@@ -165,11 +224,13 @@ class OnlineActionShapeTest {
             rejection: MutationRejection?,
             needsRefresh: Boolean,
             retried: Boolean,
+            notBefore: Long,
         ): RenameAction = copy(
             phase = phase,
             rejection = rejection,
             needsRefresh = needsRefresh,
             retried = retried,
+            notBefore = notBefore,
         )
     }
 
@@ -303,17 +364,24 @@ class OnlineActionShapeTest {
         val sentIds = mutableListOf<String>()
         val appliedIds = mutableListOf<String>()
         var failure: ApiException? = null
+        /** 下一次送出時雲端回「還在處理」的等待毫秒；用過就清掉（票 #164）。 */
+        var busyOnceMs: Long? = null
         private val revisions = mutableMapOf<String, Long>()
 
         fun reset() {
             sentIds.clear()
             appliedIds.clear()
             failure = null
+            busyOnceMs = null
         }
 
         override suspend fun sendMutation(mutation: PendingMutation): Receipt {
             sentIds += mutation.clientMutationId
             failure?.let { throw it }
+            busyOnceMs?.let { wait ->
+                busyOnceMs = null
+                throw ApiException(ApiException.CODE_IN_PROGRESS, 409, "這個動作還在處理", null, wait)
+            }
             appliedIds += mutation.clientMutationId
             val next = (revisions[mutation.entityId] ?: mutation.baseRevision) + 1
             revisions[mutation.entityId] = next

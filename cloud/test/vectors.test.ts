@@ -1,4 +1,4 @@
-import { equals, fromJson, toJson } from "@bufbuild/protobuf";
+import { equals, fromJson, toJson, type JsonValue } from "@bufbuild/protobuf";
 import { describe, expect, it } from "vitest";
 
 import {
@@ -10,6 +10,8 @@ import { ReceiptSchema, ReceiptStatus, UndoWindowSchema } from "../../contract/g
 import { SuggestionState } from "../../contract/gen/ts/missy/v2/suggestion_pb.js";
 import { TodoActionKind, TodoCardSchema, TodoDueState, TodoState } from "../../contract/gen/ts/missy/v2/todo_pb.js";
 
+import { MutationInProgressResponseSchema, RewriteLetterRequestSchema } from "../../contract/gen/ts/missy/v2/http_pb.js";
+import { ApiError, errorBody } from "../src/errors";
 import { FIXED_DRAFT_PLAN } from "../src/providers/llm";
 import { createFakeProviders } from "../src/providers/index";
 import {
@@ -673,5 +675,28 @@ describe("contract/vectors 在雲端重放", () => {
     expect(expectation["unknown_brand_is_unassigned"]).toBe(true);
     const finalBrands = await call<BrandListJson>(ghostApp, "GET", "/v1/brands", { token });
     expect(finalBrands.body.brands.map((brand) => brand.brandId)).not.toContain("brand_ghost");
+  });
+});
+
+/**
+ * 票 #164 退修：409「還在處理」與改寫請求是新的線路格式，兩端不再各手寫一份。
+ * 這一份黃金本文手機（JUnit）也讀；這裡驗雲端產生出來的就是同一份。
+ */
+describe("409 還在處理與改寫請求（票 #164 退修）", () => {
+  it("雲端回的 409 本文與 contract/vectors 的黃金本文逐位元相同", () => {
+    const data = vector("mutation-in-progress.json");
+    expect(data["status"]).toBe(409);
+    expect(errorBody(ApiError.inProgress(1_000))).toEqual(data["body"]);
+    // 作者照契約寫的中間商（另一個服務、錯誤頁）也解析得到同一個數字。
+    const parsed = fromJson(MutationInProgressResponseSchema, data["body"] as JsonValue);
+    expect(parsed.error?.code).toBe("mutation_in_progress");
+    expect(parsed.error?.retryAfterMs).toBe(1_000);
+  });
+
+  it("改寫請求的 clientMutationId 在契約的請求本文裡，舊版手機沒有它也不變", () => {
+    const data = vector("mutation-in-progress.json");
+    const request = fromJson(RewriteLetterRequestSchema, data["rewriteRequest"] as JsonValue);
+    expect(request.clientMutationId).toBe("cm_vector_rewrite");
+    expect(toJson(RewriteLetterRequestSchema, request)).toEqual(data["rewriteRequest"]);
   });
 });

@@ -53,6 +53,7 @@ class AccountPresenterScopeTest : AccountSwitchTestBase() {
                         paragraphIndex: Int,
                         ask: RewriteAsk,
                         askName: String,
+                        clientMutationId: String,
                     ): Suggestion {
                         calls += Triple(workspace, tokens.sessionToken(), letterId)
                         return Suggestion.newBuilder()
