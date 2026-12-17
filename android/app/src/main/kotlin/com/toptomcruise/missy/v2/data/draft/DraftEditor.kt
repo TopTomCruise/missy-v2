@@ -317,7 +317,22 @@ class DraftEditor(
      * 所以比照舊佇列版的重試換一個新的 id、用最新的 base 再送（斷線／5xx 仍用同一個 id，
      * 雲端可能已經套用了，換 id 會生效兩次）。
      */
-    suspend fun retryOnlineTodoAction(clientMutationId: String): Boolean = retryOnlineAction(
+    suspend fun retryOnlineTodoAction(clientMutationId: String): Boolean {
+        val retried = try {
+            retryOnlineTodoActionOnce(clientMutationId)
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            online.byId(clientMutationId)?.let { onSendCancelled(it.draftId, cancelled) }
+            throw cancelled
+        }
+        online.byId(clientMutationId)?.let { action ->
+            if (action.phase == OnlineActionPhase.FAILED && !action.needsRefresh) {
+                unmarkRefreshAfterRetryableFailure(action.draftId)
+            }
+        }
+        return retried
+    }
+
+    private suspend fun retryOnlineTodoActionOnce(clientMutationId: String): Boolean = retryOnlineAction(
         online = online,
         clientMutationId = clientMutationId,
         markRefreshNeeded = ::markRefreshNeeded,
@@ -363,7 +378,7 @@ class DraftEditor(
                 // 已經到了目標狀態（另一台先做了）就不再送；回覆沒有目標狀態，永遠要送。
                 action.targetState != null && stillAt(current, action.targetState, clock.nowMs()) -> forgetOnline(action)
                 else -> {
-                    when (sendOnline(action, current).outcome) {
+                    when (sendTodoCatchingCancel(action, current).outcome) {
                         OnlineSendOutcome.APPLIED -> {
                             applied += action
                             refreshDraftIds += action.draftId
@@ -389,6 +404,13 @@ class DraftEditor(
     /** 送出失敗後那一筆（共用引擎已把它標成 FAILED）：要拿它的 draft 與 rejection。 */
     private fun onlineByIdAfterFailure(clientMutationId: String): OnlineTodoAction? =
         online.byId(clientMutationId)?.takeIf { it.phase == OnlineTodoPhase.FAILED }
+
+    private suspend fun sendTodoCatchingCancel(action: OnlineTodoAction, confirmed: TodoCard): OnlineSendResult =
+        try {
+            sendOnline(action, confirmed)
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            onSendCancelled(action.draftId, cancelled)
+        }
 
     /** 送出一次；成功才把雲端的版號與狀態寫進本機卡片，失敗只留重試記號。 */
     private suspend fun sendOnline(action: OnlineTodoAction, confirmed: TodoCard): OnlineSendResult {
@@ -539,6 +561,517 @@ class DraftEditor(
         TodoState.TODO_STATE_SNOOZED ->
             todo.state == TodoState.TODO_STATE_SNOOZED && todo.hasSnoozedUntil() && todo.snoozedUntil.toEpochMs() > nowMs
         else -> todo.state == target
+    }
+
+    // ---------------------------------------------------------------- 連網送出的待查回答與建議決定（票 #109）
+
+    /** 待查與建議決定各一個引擎：一題（一封信用一筆）同時只有一筆在路上的動作。 */
+    private val onlinePendingAnswers = OnlineActionEngine<OnlinePendingAnswer>(
+        clock = clock,
+        schedule = schedule,
+        onChanged = ::bumpOnline,
+    )
+    private val onlineSuggestionDecisions = OnlineActionEngine<OnlineSuggestionDecision>(
+        clock = clock,
+        schedule = schedule,
+        onChanged = ::bumpOnline,
+    )
+
+    fun onlinePendingAnswerFor(pendingId: String): OnlinePendingAnswer? = onlinePendingAnswers.current(pendingId)
+
+    fun onlinePendingAnswer(clientMutationId: String): OnlinePendingAnswer? = onlinePendingAnswers.byId(clientMutationId)
+
+    /** 送出中或等復原的待查回答：背景補拉先不算這一題。 */
+    fun onlinePendingAnswersInFlight(draftId: String): List<OnlinePendingAnswer> = onlinePendingAnswers.inFlight(draftId)
+
+    /** 一個實體是「那一封信」：同一封信同時只讓一個決定上路。 */
+    fun onlineSuggestionDecisionFor(letterId: String): OnlineSuggestionDecision? = onlineSuggestionDecisions.current(letterId)
+
+    fun onlineSuggestionDecision(clientMutationId: String): OnlineSuggestionDecision? =
+        onlineSuggestionDecisions.byId(clientMutationId)
+
+    fun onlineSuggestionDecisionsInFlight(draftId: String): List<OnlineSuggestionDecision> =
+        onlineSuggestionDecisions.inFlight(draftId)
+
+    /** 這個 id 是不是連網送出的動作（三種動作共用同一個形狀）；佇列列不算。 */
+    fun isOnlineAction(clientMutationId: String): Boolean =
+        online.byId(clientMutationId) != null ||
+            onlinePendingAnswers.byId(clientMutationId) != null ||
+            onlineSuggestionDecisions.byId(clientMutationId) != null
+
+    /**
+     * 畫面上的那一張待查卡：4 秒復原窗與送出中都用使用者的答案，雲端回覆後才換成雲端內容。
+     * 被拒時回到原本那一張（題目照樣是待查），只把打的字留著讓「改這筆」帶回來；重試由卡上的同步列給。
+     */
+    fun displayPending(source: PendingCard): PendingCard {
+        val action = onlinePendingAnswers.current(source.pendingId) ?: return source
+        if (action.phase == OnlineActionPhase.FAILED) {
+            return if (action.answer.isEmpty()) source else source.withAnswer(action.answer)
+        }
+        return source.withAnswer(action.answer).withStatus(
+            when (action.kind) {
+                PendingAnswerKind.PENDING_ANSWER_KIND_CONFIRM,
+                PendingAnswerKind.PENDING_ANSWER_KIND_TEXT,
+                -> PendingStatus.PENDING_STATUS_ANSWERED
+                PendingAnswerKind.PENDING_ANSWER_KIND_NOT_DISCUSSED -> PendingStatus.PENDING_STATUS_NOT_DISCUSSED
+                PendingAnswerKind.PENDING_ANSWER_KIND_NEVER_ASK_AGAIN -> PendingStatus.PENDING_STATUS_NEVER_ASK_AGAIN
+                else -> source.status
+            },
+        )
+    }
+
+    /**
+     * 這張待查卡現在能不能按哪一種答案。連網、這一題還開著、佇列沒有還在等的舊列、
+     * 而且這一題沒有在路上的動作才算可以；`TEXT` 另外要看輸入框裡這一刻有沒有字。
+     */
+    fun pendingAnswerAvailability(pendingId: String, onlineNow: Boolean): PendingAnswerAvailability {
+        val now = clock.nowMs()
+        return onlinePendingAnswers.locked {
+            pendingAnswerPlan(pendingId, onlineNow, now)?.availability ?: PendingAnswerAvailability.None
+        }
+    }
+
+    /**
+     * 送出一個待查答案。收不收完全由 [pendingAnswerAvailability] 決定，
+     * 這裡只負責在通過之後記在記憶體並排 4 秒後的送出。
+     * `CONFIRM` 一律用資料層自己讀到的可確認陳述，不採畫面帶進來的字（A 規則）。
+     */
+    fun startOnlinePendingAnswer(
+        pendingId: String,
+        kind: PendingAnswerKind,
+        text: String = "",
+        onlineNow: Boolean,
+    ): String? {
+        val now = clock.nowMs()
+        val action = onlinePendingAnswers.locked {
+            val plan = pendingAnswerPlan(pendingId, onlineNow, now) ?: return@locked null
+            val (fact, answer) = when (kind) {
+                PendingAnswerKind.PENDING_ANSWER_KIND_CONFIRM -> {
+                    val statement = plan.statement ?: return@locked null
+                    statement to ""
+                }
+                PendingAnswerKind.PENDING_ANSWER_KIND_TEXT -> {
+                    val typed = text.trim().takeIf { it.isNotEmpty() } ?: return@locked null
+                    typed to typed
+                }
+                PendingAnswerKind.PENDING_ANSWER_KIND_NOT_DISCUSSED,
+                PendingAnswerKind.PENDING_ANSWER_KIND_NEVER_ASK_AGAIN,
+                -> "" to ""
+                else -> return@locked null
+            }
+            if (!plan.availability.allows(kind, fact)) return@locked null
+            OnlinePendingAnswer(
+                clientMutationId = ids.nextClientMutationId(),
+                pendingId = pendingId,
+                draftId = plan.draftId,
+                kind = kind,
+                text = fact,
+                answer = answer,
+                phase = OnlineActionPhase.WAITING_UNDO,
+                notBefore = now + UndoWindow.WINDOW_MS,
+            ).also { onlinePendingAnswers.start(it) }
+        } ?: return null
+        return action.clientMutationId
+    }
+
+    /** 同一次讀取同時回答「能不能按」與「送出去要用哪個 draft／哪一句」；畫面與 start 共用這一份。 */
+    private data class PendingAnswerPlan(
+        val draftId: String,
+        val statement: String?,
+        val availability: PendingAnswerAvailability,
+    )
+
+    private fun pendingAnswerPlan(pendingId: String, onlineNow: Boolean, nowMs: Long): PendingAnswerPlan? {
+        if (!onlineNow) return null
+        val card = vault.pendingCard(pendingId) ?: return null
+        // 升級前留在佇列的答案（還在送或被拒停住）先照原順序處理完，不從新的路插隊。
+        val queued = vault.mutationsForSyncEntity(pendingId).any {
+            it.kind == MutationKind.PENDING_ANSWER &&
+                (it.status == MutationStatus.PENDING || it.status == MutationStatus.REJECTED)
+        }
+        if (queued) return null
+        // 這一題已經有一筆在等復原、送出中或等重試：先用它自己的重試／放棄處理。
+        if (onlinePendingAnswers.current(pendingId) != null) return null
+        val draftId = vault.pendingDraftId(pendingId) ?: return null
+        val statement = vault.confirmableStatement(draftId, pendingId)
+        return PendingAnswerPlan(
+            draftId = draftId,
+            statement = statement,
+            availability = PendingAnswerAvailability(
+                // 沒有可確認的陳述就沒有「確認無誤」：不拿問句或理由頂替（A 規則）。
+                confirm = statement != null,
+                text = true,
+                notDiscussed = true,
+                neverAskAgain = true,
+            ),
+        )
+    }
+
+    /** 4 秒內按復原：整件事沒發生過，什麼都不送；已經開始送或已有結果就回 false。 */
+    fun undoOnlinePendingAnswer(clientMutationId: String): Boolean =
+        onlinePendingAnswers.undo(clientMutationId) != null
+
+    /** 放棄一筆被拒的待查回答（畫面按叉或「放棄修改」）：回傳那一筆（要拿它的 draft）；沒停住就回 null。 */
+    fun discardOnlinePendingAnswer(clientMutationId: String): OnlinePendingAnswer? =
+        onlinePendingAnswers.discard(clientMutationId)
+
+    /** 使用者按重試：同一個 client_mutation_id 再送一次（雲端已有冪等），base 用這一刻的已確認版號。 */
+    suspend fun retryOnlinePendingAnswer(clientMutationId: String): Boolean {
+        val retried = try {
+            retryOnlinePendingAnswerOnce(clientMutationId)
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            onlinePendingAnswers.byId(clientMutationId)?.let { onSendCancelled(it.draftId, cancelled) }
+            throw cancelled
+        }
+        onlinePendingAnswers.byId(clientMutationId)?.let { action ->
+            if (action.phase == OnlineActionPhase.FAILED && !action.needsRefresh) {
+                unmarkRefreshAfterRetryableFailure(action.draftId)
+            }
+        }
+        return retried
+    }
+
+    private suspend fun retryOnlinePendingAnswerOnce(clientMutationId: String): Boolean {
+        val retried = retryOnlineAction(
+            online = onlinePendingAnswers,
+            clientMutationId = clientMutationId,
+            markRefreshNeeded = ::markRefreshNeeded,
+            refreshIfMarkedAndIdle = ::refreshIfMarkedAndIdle,
+            // 待查回答的 4xx／衝突是「雲端沒有套用」：同一個 id 只會拿回同一張拒絕回執，不再無限重送。
+            mustRestart = { false },
+            resendSameId = { action -> sendPendingAnswer(action) },
+            restart = { false },
+        )
+        return retried
+    }
+
+    /**
+     * 送出被取消（排程 REPLACE 換掉那一次工作、換帳號收掉 scope）是「等重試」，不是「等補拉」：
+     * 取消前先留的補拉記號在這裡收起來，否則下次開稿的補拉會把這一筆靜默成雲端那一版。
+     */
+    private fun onSendCancelled(draftId: String, cancelled: kotlinx.coroutines.CancellationException): Nothing {
+        unmarkRefreshAfterRetryableFailure(draftId)
+        throw cancelled
+    }
+
+    private suspend fun sendPendingAnswerCatchingCancel(action: OnlinePendingAnswer): OnlineSendResult =
+        try {
+            sendPendingAnswer(action)
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            onSendCancelled(action.draftId, cancelled)
+        }
+
+    private suspend fun sendSuggestionDecisionCatchingCancel(action: OnlineSuggestionDecision): OnlineSendResult =
+        try {
+            sendSuggestionDecision(action)
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            onSendCancelled(action.draftId, cancelled)
+        }
+
+    /** 送出一次待查回答；成功才把雲端的版號與狀態寫進本機卡片，失敗只留重試記號。 */
+    private suspend fun sendPendingAnswer(action: OnlinePendingAnswer): OnlineSendResult {
+        val confirmed = vault.pendingCard(action.pendingId)
+            ?: run {
+                onlinePendingAnswers.forget(action)
+                return OnlineSendResult(OnlineSendOutcome.FAILED)
+            }
+        val body = Mutations.pendingAnswer(
+            Mutations.ref(confirmed.question.workspaceId, action.clientMutationId, action.pendingId, confirmed.revision),
+            action.pendingId,
+            action.kind,
+            action.text,
+        )
+        val outbound = PendingMutation(
+            clientMutationId = action.clientMutationId,
+            entityId = action.pendingId,
+            kind = MutationKind.PENDING_ANSWER,
+            // 跟舊佇列列一致：回執對帳才不會認錯。
+            field = "status",
+            baseRevision = confirmed.revision,
+            bodyJson = ProtoJson.write(body),
+            notBefore = 0,
+            status = MutationStatus.PENDING,
+            attempts = 0,
+            lastError = null,
+            preImageJson = confirmed.preImageJson(),
+            createdAt = clock.nowMs(),
+        )
+        // 斷線、5xx、明確拒絕、同一個 id 重試仍被拒：分類與收尾是共用規則（票 #113）。
+        val sent = sendOnlineAction(action, onlinePendingAnswers) { api.sendMutation(outbound) }
+        val receipt = sent.receipt ?: return sent
+        val latest = vault.pendingCard(action.pendingId) ?: return sent
+        if (receipt.revision >= latest.revision) {
+            vault.updatePending(applyPendingTarget(latest, action).withRevision(receipt.revision))
+        }
+        return sent
+    }
+
+    /** 只把「這一個答案造成的狀態」套上去；卡片其他欄位照已確認內容。 */
+    private fun applyPendingTarget(source: PendingCard, action: OnlinePendingAnswer): PendingCard = when (action.kind) {
+        PendingAnswerKind.PENDING_ANSWER_KIND_CONFIRM -> source.withStatus(PendingStatus.PENDING_STATUS_ANSWERED).withAnswer("")
+        PendingAnswerKind.PENDING_ANSWER_KIND_TEXT ->
+            source.withStatus(PendingStatus.PENDING_STATUS_ANSWERED).withAnswer(action.answer)
+        PendingAnswerKind.PENDING_ANSWER_KIND_NOT_DISCUSSED ->
+            source.withStatus(PendingStatus.PENDING_STATUS_NOT_DISCUSSED).withAnswer("")
+        PendingAnswerKind.PENDING_ANSWER_KIND_NEVER_ASK_AGAIN ->
+            source.withStatus(PendingStatus.PENDING_STATUS_NEVER_ASK_AGAIN).withAnswer("")
+        else -> source
+    }
+
+    /**
+     * 畫面上的建議：等復原與送出中都當成已經有結果（卡片收起），被拒就回到還在等你的那一張。
+     */
+    fun displaySuggestion(source: Suggestion): Suggestion {
+        val action = onlineSuggestionDecisions.current(source.letterId) ?: return source
+        if (action.suggestionId != source.suggestionId || action.phase == OnlineActionPhase.FAILED) return source
+        val decided = when (action.kind) {
+            SuggestionDecisionKind.SUGGESTION_DECISION_KIND_ACCEPT -> SuggestionState.SUGGESTION_STATE_ACCEPTED
+            SuggestionDecisionKind.SUGGESTION_DECISION_KIND_KEEP_ORIGINAL -> SuggestionState.SUGGESTION_STATE_KEPT_ORIGINAL
+            else -> return source
+        }
+        return source.toBuilder().setState(decided).build()
+    }
+
+    /**
+     * 畫面上的信稿：採用中的那一段先換成建議的句子，雲端收下之後才真的寫進本機。
+     * 只有已確認內容還停在建議產生那一版才換得動（跟舊佇列版的 `applyLetter` 同一個規則）。
+     */
+    fun displayLetter(source: Letter): Letter {
+        val action = onlineSuggestionDecisions.current(source.letterId) ?: return source
+        if (action.phase == OnlineActionPhase.FAILED) return source
+        if (action.kind != SuggestionDecisionKind.SUGGESTION_DECISION_KIND_ACCEPT) return source
+        val suggestion = vault.suggestion(action.suggestionId) ?: return source
+        if (suggestion.baseRevision != source.revision) return source
+        return applySuggestion(source, suggestion)
+    }
+
+    /**
+     * 這一筆建議能不能按「採用這段」與「保留原文」。連網、建議還在等、
+     * 這一封信沒有在路上的決定、佇列沒有還在等的舊建議列；採用另外要求信稿還停在建議那一版。
+     */
+    fun suggestionDecisionAvailability(suggestionId: String, onlineNow: Boolean): SuggestionDecisionAvailability {
+        val now = clock.nowMs()
+        return onlineSuggestionDecisions.locked {
+            suggestionDecisionPlan(suggestionId, onlineNow, now)?.availability ?: SuggestionDecisionAvailability.None
+        }
+    }
+
+    /** 送出一個建議決定。收不收完全由 [suggestionDecisionAvailability] 決定。 */
+    fun startOnlineSuggestionDecision(
+        suggestionId: String,
+        kind: SuggestionDecisionKind,
+        onlineNow: Boolean,
+    ): String? {
+        val now = clock.nowMs()
+        val action = onlineSuggestionDecisions.locked {
+            val plan = suggestionDecisionPlan(suggestionId, onlineNow, now) ?: return@locked null
+            if (!plan.availability.allows(kind)) return@locked null
+            OnlineSuggestionDecision(
+                clientMutationId = ids.nextClientMutationId(),
+                suggestionId = suggestionId,
+                letterId = plan.letterId,
+                draftId = plan.draftId,
+                kind = kind,
+                phase = OnlineActionPhase.WAITING_UNDO,
+                notBefore = now + UndoWindow.WINDOW_MS,
+            ).also { onlineSuggestionDecisions.start(it) }
+        } ?: return null
+        return action.clientMutationId
+    }
+
+    private data class SuggestionDecisionPlan(
+        val letterId: String,
+        val draftId: String,
+        val availability: SuggestionDecisionAvailability,
+    )
+
+    private fun suggestionDecisionPlan(suggestionId: String, onlineNow: Boolean, nowMs: Long): SuggestionDecisionPlan? {
+        if (!onlineNow) return null
+        val suggestion = vault.suggestion(suggestionId) ?: return null
+        if (suggestion.state != SuggestionState.SUGGESTION_STATE_PENDING) return null
+        val letterId = suggestion.letterId
+        // 升級前留在佇列的建議決定（還在送或被拒停住）先照原順序處理完，不從新的路插隊。
+        val queued = vault.mutationsForSyncEntity(suggestionId).any {
+            it.kind == MutationKind.SUGGESTION_DECISION &&
+                (it.status == MutationStatus.PENDING || it.status == MutationStatus.REJECTED)
+        }
+        if (queued) return null
+        // 這一封信已經有一個決定在等復原、送出中或等重試：先用它自己的重試／放棄處理。
+        if (onlineSuggestionDecisions.current(letterId) != null) return null
+        val draftId = vault.suggestionDraftId(suggestionId) ?: return null
+        val confirmed = confirmedLetter(letterId)
+        return SuggestionDecisionPlan(
+            letterId = letterId,
+            draftId = draftId,
+            availability = SuggestionDecisionAvailability(
+                // 採用會寫進信稿：只有已確認內容還停在建議那一版才不會被雲端判衝突。
+                accept = confirmed != null && confirmed.revision == suggestion.baseRevision,
+                keepOriginal = true,
+            ),
+        )
+    }
+
+    fun undoOnlineSuggestionDecision(clientMutationId: String): Boolean =
+        onlineSuggestionDecisions.undo(clientMutationId) != null
+
+    fun discardOnlineSuggestionDecision(clientMutationId: String): OnlineSuggestionDecision? =
+        onlineSuggestionDecisions.discard(clientMutationId)
+
+    suspend fun retryOnlineSuggestionDecision(clientMutationId: String): Boolean {
+        val retried = try {
+            retryOnlineSuggestionDecisionOnce(clientMutationId)
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            onlineSuggestionDecisions.byId(clientMutationId)?.let { onSendCancelled(it.draftId, cancelled) }
+            throw cancelled
+        }
+        onlineSuggestionDecisions.byId(clientMutationId)?.let { action ->
+            if (action.phase == OnlineActionPhase.FAILED && !action.needsRefresh) {
+                unmarkRefreshAfterRetryableFailure(action.draftId)
+            }
+        }
+        return retried
+    }
+
+    private suspend fun retryOnlineSuggestionDecisionOnce(clientMutationId: String): Boolean =
+        retryOnlineAction(
+            online = onlineSuggestionDecisions,
+            clientMutationId = clientMutationId,
+            markRefreshNeeded = ::markRefreshNeeded,
+            refreshIfMarkedAndIdle = ::refreshIfMarkedAndIdle,
+            mustRestart = { false },
+            resendSameId = { action -> sendSuggestionDecision(action) },
+            restart = { false },
+        )
+
+    /** 送出一次建議決定；雲端收下之後才把信稿（採用）與建議狀態寫進本機。 */
+    private suspend fun sendSuggestionDecision(action: OnlineSuggestionDecision): OnlineSendResult {
+        val suggestion = vault.suggestion(action.suggestionId)
+        val letter = suggestion?.let { vault.letter(it.letterId) }
+        if (suggestion == null || letter == null) {
+            onlineSuggestionDecisions.forget(action)
+            return OnlineSendResult(OnlineSendOutcome.FAILED)
+        }
+        val body = Mutations.suggestionDecision(
+            // 雲端用「建議產生時那一版」當鎖，不是信稿現在的版號。
+            Mutations.ref(letter.workspaceId, action.clientMutationId, action.suggestionId, suggestion.baseRevision),
+            action.suggestionId,
+            action.kind,
+        )
+        val outbound = PendingMutation(
+            clientMutationId = action.clientMutationId,
+            entityId = action.suggestionId,
+            kind = MutationKind.SUGGESTION_DECISION,
+            field = "suggestion",
+            baseRevision = suggestion.baseRevision,
+            bodyJson = ProtoJson.write(body),
+            notBefore = 0,
+            status = MutationStatus.PENDING,
+            attempts = 0,
+            lastError = null,
+            preImageJson = ProtoJson.write(letter),
+            createdAt = clock.nowMs(),
+        )
+        val sent = sendOnlineAction(action, onlineSuggestionDecisions) { api.sendMutation(outbound) }
+        val receipt = sent.receipt ?: return sent
+        // 採用：信稿內容與版號一起前進（版號比本機舊就不拿舊的蓋回去）。
+        if (action.kind == SuggestionDecisionKind.SUGGESTION_DECISION_KIND_ACCEPT) {
+            val latest = vault.letter(action.letterId)
+            if (latest != null && receipt.revision >= latest.revision) {
+                vault.saveLetter(applySuggestion(latest, suggestion).toBuilder().setRevision(receipt.revision).build())
+            }
+        }
+        vault.suggestion(action.suggestionId)?.let {
+            vault.saveSuggestion(
+                it.toBuilder().setState(
+                    when (action.kind) {
+                        SuggestionDecisionKind.SUGGESTION_DECISION_KIND_ACCEPT -> SuggestionState.SUGGESTION_STATE_ACCEPTED
+                        else -> SuggestionState.SUGGESTION_STATE_KEPT_ORIGINAL
+                    },
+                ).build(),
+            )
+        }
+        return sent
+    }
+
+    /**
+     * 把 4 秒窗已經過了的待查回答與建議決定送出去。每一輪只送當下到期的那幾筆；
+     * 回傳還要等多久與成功／被拒的清單，Worker 拿去排下一次、補拉被拒的草稿。
+     */
+    suspend fun flushOnlineDecisions(): OnlineDecisionFlush {
+        val applied = mutableListOf<String>()
+        val rejected = mutableListOf<String>()
+        val refreshDraftIds = linkedSetOf<String>()
+        for (clientMutationId in onlinePendingAnswers.due(clock.nowMs()).map { it.clientMutationId }) {
+            val action = onlinePendingAnswers.byId(clientMutationId) ?: continue
+            if (action.phase != OnlineActionPhase.WAITING_UNDO) continue
+            // 送出前先留補拉記號：送出中被關掉時，重開會以雲端為準，不會只做一半。
+            markRefreshNeeded(action.draftId)
+            if (!onlinePendingAnswers.beginSend(clientMutationId)) continue
+            val card = vault.pendingCard(action.pendingId)
+            if (card == null) {
+                // 這一題已經不在了：不必再送，畫面以雲端為準。
+                refreshDraftIds += action.draftId
+                onlinePendingAnswers.forget(action)
+                continue
+            }
+            when (sendPendingAnswerCatchingCancel(action).outcome) {
+                OnlineSendOutcome.APPLIED -> {
+                    applied += clientMutationId
+                    refreshDraftIds += action.draftId
+                    onlinePendingAnswers.forget(action)
+                }
+                // 同一個 id 重試仍被拒：到此為止，卡片回到雲端內容（補拉記號留著）。
+                OnlineSendOutcome.FINALIZED -> refreshDraftIds += action.draftId
+                OnlineSendOutcome.FAILED -> {
+                    val failed = onlinePendingAnswers.byId(clientMutationId)
+                        ?.takeIf { it.phase == OnlineActionPhase.FAILED }
+                    if (failed != null) {
+                        rejected += clientMutationId
+                        if (failed.needsRefresh) refreshDraftIds += failed.draftId
+                        else unmarkRefreshAfterRetryableFailure(failed.draftId)
+                    }
+                }
+            }
+        }
+        for (clientMutationId in onlineSuggestionDecisions.due(clock.nowMs()).map { it.clientMutationId }) {
+            val action = onlineSuggestionDecisions.byId(clientMutationId) ?: continue
+            if (action.phase != OnlineActionPhase.WAITING_UNDO) continue
+            markRefreshNeeded(action.draftId)
+            if (!onlineSuggestionDecisions.beginSend(clientMutationId)) continue
+            val suggestion = vault.suggestion(action.suggestionId)
+            if (suggestion == null || suggestion.state != SuggestionState.SUGGESTION_STATE_PENDING) {
+                // 建議已經不在、或另一台先決定了：不必再送，畫面以雲端為準。
+                refreshDraftIds += action.draftId
+                onlineSuggestionDecisions.forget(action)
+                continue
+            }
+            when (sendSuggestionDecisionCatchingCancel(action).outcome) {
+                OnlineSendOutcome.APPLIED -> {
+                    applied += clientMutationId
+                    refreshDraftIds += action.draftId
+                    onlineSuggestionDecisions.forget(action)
+                }
+                OnlineSendOutcome.FINALIZED -> refreshDraftIds += action.draftId
+                OnlineSendOutcome.FAILED -> {
+                    val failed = onlineSuggestionDecisions.byId(clientMutationId)
+                        ?.takeIf { it.phase == OnlineActionPhase.FAILED }
+                    if (failed != null) {
+                        rejected += clientMutationId
+                        if (failed.needsRefresh) refreshDraftIds += failed.draftId
+                        else unmarkRefreshAfterRetryableFailure(failed.draftId)
+                    }
+                }
+            }
+        }
+        return OnlineDecisionFlush(
+            earliestDueInMs = listOfNotNull(
+                onlinePendingAnswers.earliestDueInMs(),
+                onlineSuggestionDecisions.earliestDueInMs(),
+            ).minOrNull(),
+            applied = applied,
+            rejected = rejected,
+            refreshDraftIds = refreshDraftIds,
+        )
     }
 
     // ---------------------------------------------------------------- 待查
@@ -1017,6 +1550,8 @@ class DraftEditor(
         if (vault.mutations().any { draftIdOf(it) == draftId && it.status == MutationStatus.PENDING }) return false
         // 送出中或等復原的卡不能用補拉蓋掉；等它被送出、失敗或復原後再補這一張。
         if (onlineTodoActionsInFlight(draftId).isNotEmpty()) return false
+        if (onlinePendingAnswersInFlight(draftId).isNotEmpty()) return false
+        if (onlineSuggestionDecisionsInFlight(draftId).isNotEmpty()) return false
         return try {
             refresh(draftId)
             true
@@ -1028,6 +1563,20 @@ class DraftEditor(
     }
 
     fun needsRefresh(draftId: String): Boolean = vault.setting(refreshKey(draftId)) == "1"
+
+    /**
+     * 斷線（雲端可能沒收下）是「留在原地等重試」，不是「回去對一次雲端」。
+     * 送出前先留下的補拉記號在這裡收起來：否則下次開稿的補拉會把這一筆靜默成雲端那一版，
+     * 畫面就從「回到原狀＋重試」偷偷變成「已完成」。
+     * 同一份草稿還有別筆真的要補拉（被拒、衝突）就留著。
+     */
+    private fun unmarkRefreshAfterRetryableFailure(draftId: String) {
+        if (onlinePendingAnswers.inFlight(draftId).any { it.needsRefresh }) return
+        if (onlineSuggestionDecisions.inFlight(draftId).any { it.needsRefresh }) return
+        if (onlineTodoActionsInFlight(draftId).any { it.needsRefresh }) return
+        if (vault.mutations().any { draftIdOf(it) == draftId && it.status == MutationStatus.PENDING }) return
+        vault.setSetting(refreshKey(draftId), "0")
+    }
 
     /** 給 UI／Repository 在復原後找這份草稿：那一列可能已被刪掉，先在手上前查。 */
     fun draftIdOfMutation(clientMutationId: String): String? =
@@ -1410,9 +1959,17 @@ class DraftEditor(
         // 網路在交易外：GET 在途期間使用者可能剛做了樂觀歸案；交易內要保留本機歸案欄位與版號。
         val preserveAssignment = localDraft != null && (pendingAssignment || localDraft.revision > server.revision)
         // 送出中或等復原的待辦：畫面以使用者的動作為準，補拉的快照不能蓋掉它。
-        val onlineBusy = onlineTodoActionsInFlight(draftId).map { it.todoId }.toSet()
+        // 失敗等重試的也算：雲端可能已經收下（回應遺失），只有同一個 id 的重試能收尾（退修第 1 輪第 1 項）。
+        val onlineBusy = online.heldByRefresh(draftId).map { it.todoId }.toSet()
+        // 待查回答與建議決定也一樣：送出中、等復原或失敗等重試的那一題／那一封信先以使用者的動作為準。
+        val onlinePendingBusy = onlinePendingAnswers.heldByRefresh(draftId).map { it.pendingId }.toSet()
+        val onlineLetterBusy = onlineSuggestionDecisions.heldByRefresh(draftId).map { it.letterId }.toSet()
         var held = false
         for (letter in server.lettersList) {
+            if (letter.letterId in onlineLetterBusy) {
+                held = true
+                continue
+            }
             val rows = vault.mutationsForSyncEntity(letter.letterId)
             val local = vault.letter(letter.letterId)
             if (local != null && local.revision > letter.revision) held = true
@@ -1442,6 +1999,10 @@ class DraftEditor(
             }
         }
         for (pending in server.pendingList) {
+            if (pending.pendingId in onlinePendingBusy) {
+                held = true
+                continue
+            }
             val rows = vault.mutationsForSyncEntity(pending.pendingId)
             val local = vault.pendingCard(pending.pendingId)
             if (local != null && local.revision > pending.revision) held = true
@@ -1461,14 +2022,16 @@ class DraftEditor(
         merged.clearLetters()
         for (serverLetter in server.lettersList) {
             val local = vault.letter(serverLetter.letterId)
-            val useLocal = local != null && (serverLetter.letterId in busy || local.revision > serverLetter.revision)
+            val useLocal = local != null &&
+                (serverLetter.letterId in busy || serverLetter.letterId in onlineLetterBusy || local.revision > serverLetter.revision)
             merged.addLetters(if (useLocal) local!! else serverLetter)
         }
         merged.clearPending()
         val cards = LinkedHashMap<String, PendingCard>()
         for (pending in server.pendingList) {
             val local = vault.pendingCard(pending.pendingId)
-            val useLocal = local != null && (pending.pendingId in busy || local.revision > pending.revision)
+            val useLocal = local != null &&
+                (pending.pendingId in busy || pending.pendingId in onlinePendingBusy || local.revision > pending.revision)
             val card = if (useLocal) local!! else PendingCard(pending, vault.answerFromFact(server, pending))
             cards[pending.pendingId] = card
             merged.addPending(card.question)

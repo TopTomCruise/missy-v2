@@ -77,7 +77,7 @@ class T1KeyboardTest {
         val screenHeight = compose.onRoot().fetchSemanticsNode().boundsInRoot.height
         val visibleBottom = screenHeight - keyboardPx
         val field = compose.onNode(hasSetTextAction()).fetchSemanticsNode().boundsInRoot
-        val send = compose.onNodeWithTag("pending-fill-send").fetchSemanticsNode().boundsInRoot
+        val send = compose.onNodeWithTag("pending-action:TEXT:q1").fetchSemanticsNode().boundsInRoot
 
         assertTrue("欄位應在畫面內，實際 top=${field.top}", field.top >= -1f)
         assertTrue(

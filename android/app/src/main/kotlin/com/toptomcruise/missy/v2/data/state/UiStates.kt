@@ -12,7 +12,9 @@ import com.toptomcruise.missy.v2.UpcomingMeeting
 import com.toptomcruise.missy.v2.DraftAssignmentStatus
 import com.toptomcruise.missy.v2.data.draft.MutationRejection
 import com.toptomcruise.missy.v2.data.draft.MutationStatus
+import com.toptomcruise.missy.v2.data.draft.PendingAnswerAvailability
 import com.toptomcruise.missy.v2.data.draft.PendingMutation
+import com.toptomcruise.missy.v2.data.draft.SuggestionDecisionAvailability
 import com.toptomcruise.missy.v2.data.draft.TodoActionAvailability
 
 /** 畫面只讀這些型別；repo 之外的網路、資料庫細節都不外流（android/AGENTS.md §2）。 */
@@ -264,6 +266,10 @@ data class DraftUi(
     val confirmableStatements: Map<String, String> = emptyMap(),
     /** pendingId → 同步狀態（B）。每題都有一筆，預設 SYNCED。 */
     val pendingSync: Map<String, MutationSyncUi> = emptyMap(),
+    /** pendingId → 能不能按哪一種答案；畫面與資料層共用同一個答案。 */
+    val pendingActions: Map<String, PendingAnswerAvailability> = emptyMap(),
+    /** suggestionId → 能不能按採用／保留原文；跟建議目前的版本與在路上那一筆同一個答案。 */
+    val suggestionActions: Map<String, SuggestionDecisionAvailability> = emptyMap(),
     /** todoId → 同步狀態（B）。每張卡都有一筆，預設 SYNCED。 */
     val todoSync: Map<String, MutationSyncUi> = emptyMap(),
     /** todoId → 完成／稍後／移除可不可以做；畫面與資料層共用同一個答案。 */

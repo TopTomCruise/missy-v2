@@ -13,6 +13,8 @@ import com.toptomcruise.missy.v2.Recipient
 import com.toptomcruise.missy.v2.SourceAvailability
 import com.toptomcruise.missy.v2.TodoDueState
 import com.toptomcruise.missy.v2.TodoState
+import com.toptomcruise.missy.v2.data.draft.PendingAnswerAvailability
+import com.toptomcruise.missy.v2.data.draft.SuggestionDecisionAvailability
 import com.toptomcruise.missy.v2.data.draft.TodoActionAvailability
 import com.toptomcruise.missy.v2.data.upload.ProcessingCoordinator
 import com.toptomcruise.missy.v2.designsystem.MissyTheme
@@ -759,6 +761,16 @@ private fun draftFixture(id: T1StateId): DraftView? {
         } else {
             emptyMap()
         },
+        // 示意稿也要跟資料層同一個答案：可確認的題目才有「確認無誤」，輸入框有字才能送出。
+        pendingActions = pending.associate { card ->
+            card.id to PendingAnswerAvailability(
+                confirm = statements.containsKey(card.id),
+                text = true,
+                notDiscussed = true,
+                neverAskAgain = true,
+            )
+        },
+        suggestionActions = mapOf("sugg_1" to SuggestionDecisionAvailability(accept = true, keepOriginal = true)),
         todoSync = when (id) {
             T1StateId.D5R -> mapOf(
                 "t2" to MutationSyncView(

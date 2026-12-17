@@ -77,6 +77,7 @@ import com.toptomcruise.missy.v2.PendingAnswerKind
 import com.toptomcruise.missy.v2.PendingStatus
 import com.toptomcruise.missy.v2.SourceAvailability
 import com.toptomcruise.missy.v2.TodoState
+import com.toptomcruise.missy.v2.data.draft.PendingAnswerAvailability
 import com.toptomcruise.missy.v2.designsystem.MissyBorders
 import com.toptomcruise.missy.v2.designsystem.MissyBottomSheet
 import com.toptomcruise.missy.v2.designsystem.MissyColors
@@ -817,6 +818,14 @@ private fun MeddicTab(ui: T1Ui, draft: DraftView, session: DraftSession, actions
     Spacer(Modifier.height(MissySpacing.x8))
     val scope = rememberCoroutineScope()
     val reveals = remember(facets.size) { List(facets.size) { BringIntoViewRequester() } }
+    // 沒網路或這一題還有動作在路上時試著右滑：只閃一下離線圖示，不送、不排隊（票 #109）。
+    var offlineFlash by remember { mutableStateOf(false) }
+    LaunchedEffect(offlineFlash) {
+        if (offlineFlash) {
+            kotlinx.coroutines.delay(700)
+            offlineFlash = false
+        }
+    }
     FacetCells(facets, basis.tones) { index ->
         scope.launch {
             reveals.getOrNull(index)?.bringIntoView()
@@ -828,6 +837,8 @@ private fun MeddicTab(ui: T1Ui, draft: DraftView, session: DraftSession, actions
         val pending = pendingId?.let { id -> draft.pending.firstOrNull { it.id == id } }
         val canAnswer = pending?.status == PendingStatus.PENDING_STATUS_OPEN
         val statement = pendingId?.takeIf { canAnswer }?.let { draft.confirmableStatements[it] }
+        // 能不能確認只問資料層那一個答案：亮著就不能是「滑了沒反應」。
+        val confirm = pendingId?.let { draft.pendingActions[it] } ?: PendingAnswerAvailability.None
         val rightLabel = when {
             statement != null -> "確認無誤"
             pendingId != null && canAnswer -> "補答"
@@ -848,51 +859,67 @@ private fun MeddicTab(ui: T1Ui, draft: DraftView, session: DraftSession, actions
             }
             else -> null
         }
-        SwipeCard(
-            rightLabel = rightLabel,
-            leftLabel = null,
-            onRight = onRight,
-            onLeft = null,
-            modifier = Modifier
-                .padding(bottom = MissySpacing.x12)
-                .bringIntoViewRequester(reveals[index]),
-            corner = MissyRadii.row,
-        ) {
-            Column(
-                Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(MissyRadii.row))
-                    .background(MissyColors.raised)
-                    .border(MissyBorders.glass, MissyColors.borderSubtle, RoundedCornerShape(MissyRadii.row))
-                    .padding(MissySpacing.x12),
-                verticalArrangement = Arrangement.spacedBy(MissySpacing.x8),
+        Box {
+            SwipeCard(
+                rightLabel = rightLabel,
+                leftLabel = null,
+                onRight = onRight,
+                onLeft = null,
+                // 確認無誤是連網送出：不行的時候手勢拉不動、鬆手回彈（補答只是開輸入框，不受影響）。
+                rightBlocked = statement != null && !confirm.confirm,
+                onGestureBlocked = { offlineFlash = true },
+                // 手勢與 TalkBack 自訂動作是同一個入口：同一個標記列舉，按得到就要跟資料層同一個答案。
+                tag = pendingId?.let { "pending-action-swipe:$it" },
+                modifier = Modifier
+                    .padding(bottom = MissySpacing.x12)
+                    .bringIntoViewRequester(reveals[index]),
+                corner = MissyRadii.row,
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(MissySpacing.x8)) {
-                    T1Text(facet.key.take(1), MissyType.titleCard, MissyColors.textPrimary)
-                    T1Text(facet.label, MissyType.label, modifier = Modifier.weight(1f))
-                    if (facet.status == FacetEvidenceStatus.FACET_EVIDENCE_STATUS_CONFIRMED) {
-                        Chip("已確認", MissyColors.sunken, MissyColors.textPrimary)
+                Column(
+                    Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(MissyRadii.row))
+                        .background(MissyColors.raised)
+                        .border(MissyBorders.glass, MissyColors.borderSubtle, RoundedCornerShape(MissyRadii.row))
+                        .padding(MissySpacing.x12),
+                    verticalArrangement = Arrangement.spacedBy(MissySpacing.x8),
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(MissySpacing.x8)) {
+                        T1Text(facet.key.take(1), MissyType.titleCard, MissyColors.textPrimary)
+                        T1Text(facet.label, MissyType.label, modifier = Modifier.weight(1f))
+                        if (facet.status == FacetEvidenceStatus.FACET_EVIDENCE_STATUS_CONFIRMED) {
+                            Chip("已確認", MissyColors.sunken, MissyColors.textPrimary)
+                        }
+                        T1MoreIcon(onClick = {
+                            session.moreKind = "facet"
+                            session.moreId = facet.key + ":" + index
+                            session.sheet = SheetKind.More
+                        })
                     }
-                    T1MoreIcon(onClick = {
-                        session.moreKind = "facet"
-                        session.moreId = facet.key + ":" + index
-                        session.sheet = SheetKind.More
-                    })
-                }
-                if (facet.point.isNotBlank()) Body(facet.point)
-                Row(horizontalArrangement = Arrangement.spacedBy(MissySpacing.x4)) {
-                    facet.timecodes.forEachIndexed { index, stamp ->
-                        TimecodeChip(stamp) { openSource(facet.sourceRefs.getOrNull(index), stamp, facet.point, draft, session, actions) }
+                    if (facet.point.isNotBlank()) Body(facet.point)
+                    Row(horizontalArrangement = Arrangement.spacedBy(MissySpacing.x4)) {
+                        facet.timecodes.forEachIndexed { index, stamp ->
+                            TimecodeChip(stamp) { openSource(facet.sourceRefs.getOrNull(index), stamp, facet.point, draft, session, actions) }
+                        }
+                    }
+                    // 展開時由輸入框顯示一次；收合時才在這裡補給使用者看。
+                    if (statement != null && statement.trim() != facet.point.trim() && session.fillOpen != pendingId) {
+                        ConfirmSentenceBlock(statement)
+                    }
+                    if (pendingId != null) {
+                        val pending = draft.pending.firstOrNull { it.id == pendingId }
+                        if (pending != null) PendingBlock(pending, facet.point, ui, session, actions)
                     }
                 }
-                // 展開時由輸入框顯示一次；收合時才在這裡補給使用者看。
-                if (statement != null && statement.trim() != facet.point.trim() && session.fillOpen != pendingId) {
-                    ConfirmSentenceBlock(statement)
-                }
-                if (pendingId != null) {
-                    val pending = draft.pending.firstOrNull { it.id == pendingId }
-                    if (pending != null) PendingBlock(pending, facet.point, ui, session, actions)
-                }
+            }
+            // 沒網路時試著滑：只閃一下圖示，不加說明文字。
+            androidx.compose.animation.AnimatedVisibility(
+                visible = offlineFlash,
+                modifier = Modifier.align(Alignment.TopEnd).padding(MissySpacing.x8),
+                enter = androidx.compose.animation.fadeIn(),
+                exit = androidx.compose.animation.fadeOut(),
+            ) {
+                OfflineFlashIcon()
             }
         }
     }
@@ -941,7 +968,7 @@ fun PendingBlock(
                 corner,
             )
             1 -> AnsweredPendingBlock(pending, statement, sync, online, session, actions, corner)
-            else -> OpenPendingBlock(pending, sync, online, session, corner)
+            else -> OpenPendingBlock(pending, sync, online, session, actions, corner)
         }
     }
 }
@@ -952,6 +979,7 @@ private fun OpenPendingBlock(
     sync: MutationSyncView,
     online: Boolean,
     session: DraftSession,
+    actions: T1Actions,
     corner: Dp,
 ) {
     Column(
@@ -959,7 +987,13 @@ private fun OpenPendingBlock(
             .fillMaxWidth()
             .padding(top = MissySpacing.x8)
             .clip(RoundedCornerShape(corner))
-            .clickable(role = Role.Button) { session.fillOpen = pending.id }
+            .clickable(role = Role.Button) {
+                session.fillOpen = pending.id
+                // 被拒時卡片回到原狀、打的字還在 localAnswer：再打開輸入框就接回去。
+                if (session.draftOf(pending.id).isEmpty() && pending.localAnswer.isNotEmpty()) {
+                    session.setDraft(pending.id, pending.localAnswer)
+                }
+            }
             .testTag("pending-open:${pending.id}")
             .background(MissyColors.highlighterTint)
             .padding(horizontal = MissySpacing.x12, vertical = MissySpacing.x8),
@@ -974,7 +1008,7 @@ private fun OpenPendingBlock(
         if (pending.quote.isNotBlank() && !quoteAlreadyInReason(pending.reason, pending.quote)) {
             T1Text("「${pending.quote.trim('「', '」')}」", MissyType.meta, MissyColors.pen)
         }
-        MutationSyncBlock(sync, actions = NoActions, online = online, corner = concentricRadius(corner, MissySpacing.x12))
+        MutationSyncBlock(sync, actions, online = online, corner = concentricRadius(corner, MissySpacing.x12))
     }
 }
 
@@ -1099,47 +1133,32 @@ private fun PendingFillBox(
         // 卡片標題已經寫了同一句時不再重放；不一樣才顯示確認框。
         if (statement != null && statement.trim() != sentence.trim()) ConfirmSentenceBlock(statement, corner = innerCorner)
         MutationSyncBlock(sync, actions, online = online, corner = innerCorner)
+        val typed = session.draftOf(pending.id)
+        // 能不能按只問資料層那一個答案；打的字也算在同一個判斷裡。
+        val availability = draft?.pendingActions?.get(pending.id) ?: PendingAnswerAvailability.None
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(MissySpacing.x8)) {
             val options = buildList {
-                if (statement != null) add("確認無誤")
-                add("這場沒談到")
-                add("不用再問")
+                if (statement != null) add("確認無誤" to PendingAnswerKind.PENDING_ANSWER_KIND_CONFIRM)
+                add("這場沒談到" to PendingAnswerKind.PENDING_ANSWER_KIND_NOT_DISCUSSED)
+                add("不用再問" to PendingAnswerKind.PENDING_ANSWER_KIND_NEVER_ASK_AGAIN)
             }
-            options.forEach { option ->
+            options.forEach { (option, kind) ->
                 SmallPillButton(
                     text = option,
                     onClick = {
-                        when (option) {
-                            "確認無誤" -> {
-                                if (actions.confirmPending(pending.id) != null) {
-                                    session.setDraft(pending.id, "")
-                                    session.fillOpen = null
-                                }
-                            }
-                            "這場沒談到" -> {
-                                if (actions.answerPending(pending.id, PendingAnswerKind.PENDING_ANSWER_KIND_NOT_DISCUSSED, "") != null) {
-                                    session.fillOpen = null
-                                }
-                            }
-                            else -> {
-                                val id = actions.answerPending(pending.id, PendingAnswerKind.PENDING_ANSWER_KIND_NEVER_ASK_AGAIN, "")
-                                if (id != null) {
-                                    session.notice = NoticeView(
-                                        "之後不再問這題",
-                                        UndoView(id, "之後不再問這題"),
-                                    )
-                                    session.fillOpen = null
-                                }
-                            }
+                        val id = when (kind) {
+                            PendingAnswerKind.PENDING_ANSWER_KIND_CONFIRM -> actions.confirmPending(pending.id)
+                            else -> actions.answerPending(pending.id, kind, "")
                         }
+                        if (id != null) session.fillOpen = null
                     },
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier.weight(1f).testTag("pending-action:${kind.name.removePrefix("PENDING_ANSWER_KIND_")}:${pending.id}"),
+                    enabled = availability.allows(kind, typed),
                     fill = true,
                 )
             }
         }
-        val typed = session.draftOf(pending.id)
-        val enabled = typed.isNotBlank()
+        val enabled = availability.allows(PendingAnswerKind.PENDING_ANSWER_KIND_TEXT, typed)
         T1Input(
             value = typed,
             onValueChange = { session.setDraft(pending.id, it) },
@@ -1150,13 +1169,13 @@ private fun PendingFillBox(
                 Box(
                     Modifier
                         .size(MissySizes.minTouch)
-                        .testTag("pending-fill-send")
+                        .testTag("pending-action:TEXT:${pending.id}")
                         .clip(RoundedCornerShape(percent = 50))
                         .background(if (enabled) MissyColors.textPrimary else MissyColors.sunken)
                         .clickable(enabled = enabled, role = Role.Button) {
                             val id = actions.answerPending(pending.id, PendingAnswerKind.PENDING_ANSWER_KIND_TEXT, typed.trim())
                             if (id != null) {
-                                session.setDraft(pending.id, "")
+                                // 打的字先留著：被拒時再打開輸入框就還在（送出成功後卡片以 localAnswer 顯示）。
                                 session.fillOpen = null
                             }
                         },
@@ -1265,8 +1284,9 @@ private fun MoreSheet(ui: T1Ui, draft: DraftView, session: DraftSession, actions
                 val canAnswer = pendingId?.let { id -> draft.pending.firstOrNull { it.id == id }?.status == PendingStatus.PENDING_STATUS_OPEN } == true
                 val statement = pendingId?.takeIf { canAnswer }?.let { draft.confirmableStatements[it] }
                 if (statement != null) ConfirmSentenceBlock(statement)
+                val confirm = pendingId?.let { draft.pendingActions[it] } ?: PendingAnswerAvailability.None
                 if (statement != null && pendingId != null) {
-                    MoreRow("確認無誤") {
+                    MoreRow("確認無誤", enabled = confirm.confirm) {
                         session.sheet = null
                         actions.confirmPending(pendingId)
                     }

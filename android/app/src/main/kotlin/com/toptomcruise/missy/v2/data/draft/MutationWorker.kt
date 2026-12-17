@@ -45,6 +45,7 @@ internal suspend fun mutationWork(context: Context, account: AccountData?): List
         // 還在窗內就排下一次；兩個各算自己的到期時間，先到哪個就哪個先醒。
         val onlineDue = listOfNotNull(
             account.repository.flushOnlineTodoActions(),
+            account.repository.flushOnlineDecisions(),
             account.repository.flushCrossBrandAssignments(),
         ).minOrNull()
         when (val next = MutationSyncDecision.next(account.mutationSender.flush())) {

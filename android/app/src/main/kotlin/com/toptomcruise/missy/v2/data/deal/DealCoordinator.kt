@@ -103,6 +103,14 @@ class DealCoordinator(
     }
 
     /**
+     * 這一筆跨品牌選案還在等重試（畫面上亮著「再送一次」）。
+     * 跟資料層的「再送一次收不收」共用同一個答案：斷網時不收。
+     */
+    fun isCrossBrandRetry(clientMutationId: String): Boolean = synchronized(crossLock) {
+        crossActions[clientMutationId]?.phase == CrossBrandPhase.FAILED
+    }
+
+    /**
      * 選了別的品牌的案子：品牌、案子、這一場的待辦與事實用一筆改選品牌指令一起搬過去。
      * 只記在記憶體（不是離線佇列），4 秒後才送出；同一個品牌照原本的歸案路徑，這裡回 null。
      * 4 秒內又選了別的案，就以最後一次為準（前面那一次還沒送出、等於沒發生過）。

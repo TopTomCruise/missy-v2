@@ -77,6 +77,19 @@ class OnlineActionEngine<A : OnlineActionRecord<A>>(
         actions.values.filter { it.draftId == draftId && it.phase != OnlineActionPhase.FAILED }
     }
 
+    /**
+     * 補拉要先讓開的動作：等復原、送出中，還有**失敗等重試**（票 #109 退修第 1 輪第 1 項）。
+     *
+     * 失敗等重試的雲端可能已經收下（只是回應遺失），只有同一個 client_mutation_id 的重試能收尾；
+     * 讓別筆動作觸發的整份補拉把它套成雲端那一版，畫面就會同時說「已回答」和「送出失敗」。
+     * 要回去對一次雲端的失敗（版本衝突、4xx）不算：那一種本來就以雲端內容為準。
+     */
+    fun heldByRefresh(draftId: String): List<A> = synchronized(lock) {
+        actions.values.filter {
+            it.draftId == draftId && (it.phase != OnlineActionPhase.FAILED || !it.needsRefresh)
+        }
+    }
+
     /** 這一張還有沒結果的動作：先不再排第二個。 */
     fun busy(entityId: String): Boolean =
         synchronized(lock) { actions[entityId]?.let { it.phase != OnlineActionPhase.FAILED } == true }
@@ -208,6 +221,9 @@ suspend fun <A : OnlineActionRecord<A>> sendOnlineAction(
     val receipt = try {
         send()
     } catch (cancelled: CancellationException) {
+        // 送出被取消（排程 REPLACE 換掉那一次工作、換帳號收掉 scope）：雲端可能已經收下，
+        // 這一筆不能停在「送出中」等一個不會回來的回執；回到原狀只留重試，同一個 id 重送只生效一次。
+        online.fail(action.clientMutationId, MutationRejection.OTHER, needsRefresh = false)
         throw cancelled
     } catch (error: ApiException) {
         if (error.isUnauthorized) {

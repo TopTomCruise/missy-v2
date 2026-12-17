@@ -13,6 +13,8 @@ import com.toptomcruise.missy.v2.TodoActionKind
 import com.toptomcruise.missy.v2.TodoDueSource
 import com.toptomcruise.missy.v2.TodoDueState
 import com.toptomcruise.missy.v2.TodoState
+import com.toptomcruise.missy.v2.data.draft.PendingAnswerAvailability
+import com.toptomcruise.missy.v2.data.draft.SuggestionDecisionAvailability
 import com.toptomcruise.missy.v2.data.draft.TodoActionAvailability
 
 /** 示意稿右側狀態清單；順序與 HTML 相同，測試會逐一走過。 */
@@ -329,6 +331,10 @@ data class DraftView(
     /** pendingId → 資料層給的可確認陳述；查不到就代表這題沒有「確認無誤」。 */
     val confirmableStatements: Map<String, String> = emptyMap(),
     val pendingSync: Map<String, MutationSyncView> = emptyMap(),
+    /** pendingId → 四種答案能不能按（含輸入框裡打的字）；跟資料層收不收同一個答案。 */
+    val pendingActions: Map<String, PendingAnswerAvailability> = emptyMap(),
+    /** suggestionId → 採用／保留原文能不能按；跟資料層收不收同一個答案。 */
+    val suggestionActions: Map<String, SuggestionDecisionAvailability> = emptyMap(),
     val todoSync: Map<String, MutationSyncView> = emptyMap(),
     val letterSync: Map<String, MutationSyncView> = emptyMap(),
     /** 這場歸哪個案子；舊版沒有歸案資料為 null（不顯示猜測）。 */
@@ -366,6 +372,12 @@ data class MutationSyncView(
     val retrying: Boolean = false,
     /** 連網送出的完成／稍後／移除：卡上只畫送出中或重試圖示，不畫佇列那一大塊。 */
     val onlineAction: Boolean = false,
+    /**
+     * 現在按「再送一次」資料層會不會收下（票 #109 退修第 1 輪第 6 項）。
+     * 由資料層一個函式回答（`MissyRepository.canRetryRejected`），畫面不自己猜：
+     * 連網動作斷網時資料層直接回 Failed，按鈕就不能亮著。
+     */
+    val retryEnabled: Boolean = true,
 ) {
     /** 版本衝突才是停住；看不懂的期限（4xx）仍算一般修改。 */
     val stopped: Boolean

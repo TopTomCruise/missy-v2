@@ -32,6 +32,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.Dp
@@ -39,7 +40,9 @@ import androidx.compose.ui.unit.dp
 import com.toptomcruise.missy.v2.LetterChannel
 import com.toptomcruise.missy.v2.LetterField
 import com.toptomcruise.missy.v2.Recipient
+import com.toptomcruise.missy.v2.SuggestionDecisionKind
 import com.toptomcruise.missy.v2.data.draft.LetterBody
+import com.toptomcruise.missy.v2.data.draft.SuggestionDecisionAvailability
 import com.toptomcruise.missy.v2.designsystem.MissyBottomSheet
 import com.toptomcruise.missy.v2.designsystem.MissyBorders
 import com.toptomcruise.missy.v2.designsystem.MissyColors
@@ -189,8 +192,10 @@ fun MailTab(ui: T1Ui, draft: DraftView, session: DraftSession, actions: T1Action
             }
         }
         session.suggestion?.let { suggestion ->
+            val availability = ui.draft?.suggestionActions?.get(suggestion.id) ?: SuggestionDecisionAvailability.None
             SuggestionDiff(
                 suggestion = suggestion,
+                availability = availability,
                 onKeep = {
                     actions.decideSuggestion(suggestion.id, false)
                     session.suggestion = null
@@ -332,7 +337,12 @@ private fun RevisionBox(rewriting: String?, onRewrite: (String) -> Unit) {
 }
 
 @Composable
-private fun SuggestionDiff(suggestion: SuggestionView, onKeep: () -> Unit, onAccept: () -> Unit) {
+private fun SuggestionDiff(
+    suggestion: SuggestionView,
+    availability: SuggestionDecisionAvailability,
+    onKeep: () -> Unit,
+    onAccept: () -> Unit,
+) {
     val innerCorner = concentricRadius(MissyRadii.card, MissySpacing.x16)
     Column(
         Modifier
@@ -356,8 +366,19 @@ private fun SuggestionDiff(suggestion: SuggestionView, onKeep: () -> Unit, onAcc
                 .padding(horizontal = 2.dp),
         ) { Body(suggestion.proposedText) }
         Row(horizontalArrangement = Arrangement.spacedBy(MissySpacing.x8)) {
-            SmallPillButton("保留原文", onClick = onKeep)
-            SmallPillButton("採用這段", onClick = onAccept, filled = true)
+            SmallPillButton(
+                "保留原文",
+                onClick = onKeep,
+                modifier = Modifier.testTag("suggestion-action:KEEP_ORIGINAL:${suggestion.id}"),
+                enabled = availability.allows(SuggestionDecisionKind.SUGGESTION_DECISION_KIND_KEEP_ORIGINAL),
+            )
+            SmallPillButton(
+                "採用這段",
+                onClick = onAccept,
+                modifier = Modifier.testTag("suggestion-action:ACCEPT:${suggestion.id}"),
+                enabled = availability.allows(SuggestionDecisionKind.SUGGESTION_DECISION_KIND_ACCEPT),
+                filled = true,
+            )
         }
     }
 }
