@@ -41,6 +41,13 @@ class AccountSwitchSequenceTest : AccountSwitchTestBase() {
         val drafts = mutableSetOf<String>()
         val answers = mutableMapOf<String, String>()
         val subjects = mutableMapOf<String, String>()
+
+        /**
+         * 這封信在雲端那一版與這個帳號自己打過的主旨（每封信只有這個帳號碰得到）。
+         * 認的是「值屬於誰」：別的帳號、別封信、空白都會落在這份集合之外。
+         * 不隨重開清掉：資料庫那一列是「雲端已確認的版本」，一定是其中一個。
+         */
+        val subjectSeen = mutableMapOf<String, MutableSet<String>>()
         val recordings = mutableSetOf<String>()
         val mutations = mutableSetOf<String>()
 
@@ -149,6 +156,7 @@ class AccountSwitchSequenceTest : AccountSwitchTestBase() {
                         val id = account.repository.editLetterField(letterId, field, text)
                         if (id != null) {
                             model.subjects[letterId] = text
+                            model.subjectSeen.getOrPut(letterId) { mutableSetOf() } += text
                             model.mutations += id
                         }
                     }
@@ -359,9 +367,13 @@ class AccountSwitchSequenceTest : AccountSwitchTestBase() {
                 if (pending != null) {
                     assertEquals("${current.workspaceId} 看到的主旨跟模型不同（$where）", text, pending.text)
                 } else {
+                    // 不在路上時資料庫那一列是雲端已確認的版本：只能是雲端那一版或這個帳號打過的字。
+                    // 別的帳號、別封信的主旨、空白都在集合之外（非空句擋不住錯帳號的主旨）。
+                    val allowed = model.subjectSeen[letterId].orEmpty()
                     assertTrue(
-                        "${current.workspaceId} 的主旨是空的（$where）",
-                        letter.subject.isNotBlank(),
+                        "${current.workspaceId} 的主旨不是這個帳號的那一份（$where）：" +
+                            "實際=${letter.subject}，可接受=$allowed",
+                        letter.subject in allowed,
                     )
                 }
             }
@@ -378,6 +390,9 @@ class AccountSwitchSequenceTest : AccountSwitchTestBase() {
         val reference = cloud(workspace).reference
         val draft = reference.serverDraft()
         if (vault.draftRow(draft.draftId) == null) vault.saveDraft(draft)
+        for (letter in draft.lettersList) {
+            model.subjectSeen.getOrPut(letter.letterId) { mutableSetOf() } += letter.subject
+        }
         model.mainDraft = draft.draftId
         model.drafts += draft.draftId
         reference.fallback.uploadResponse = { call ->
