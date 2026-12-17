@@ -37,7 +37,7 @@ import com.toptomcruise.missy.v2.data.auth.SessionPair
 import com.toptomcruise.missy.v2.data.db.Recording_session
 import com.toptomcruise.missy.v2.data.db.Vault
 import com.toptomcruise.missy.v2.data.draft.DraftEditor
-import com.toptomcruise.missy.v2.data.draft.MutationSender
+import com.toptomcruise.missy.v2.data.draft.LegacyWriteDrain
 import com.toptomcruise.missy.v2.data.draft.UndoWindow
 import com.toptomcruise.missy.v2.data.net.CloudApi
 import com.toptomcruise.missy.v2.data.platform.NetworkMonitor
@@ -92,7 +92,7 @@ class LetterOnlineUiTest {
     private lateinit var vault: Vault
     private lateinit var api: FakeCloudApi
     private lateinit var editor: DraftEditor
-    private lateinit var sender: MutationSender
+    private lateinit var sender: LegacyWriteDrain
     private lateinit var repository: MissyRepository
     private lateinit var presenter: T1Presenter
 
@@ -234,7 +234,7 @@ class LetterOnlineUiTest {
         // 兩份都送出去：雲端收下兩筆、本機也留兩份。
         clock.now += UndoWindow.WINDOW_MS
         runBlocking { repository.flushOnlineLetterActions() }
-        val sent = api.sentMutations.count { it.kind == com.toptomcruise.missy.v2.data.draft.MutationKind.LETTER_ATTACHMENT }
+        val sent = api.sentMutations.count { it.route == com.toptomcruise.missy.v2.data.draft.MutationRoute.LETTER_ATTACHMENT }
         assertEquals("同一次選的每個檔案都要送出", 2, sent)
         awaitPresenter {
             val stored = api.draft!!.lettersList.single().attachmentsList.map { it.fileName }
@@ -367,7 +367,7 @@ class LetterOnlineUiTest {
 
     private fun rebuild() {
         editor = DraftEditor(vault, api, clock, schedule = {})
-        sender = MutationSender(
+        sender = LegacyWriteDrain(
             vault = vault,
             api = api,
             clock = clock,

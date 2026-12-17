@@ -1,5 +1,7 @@
 package com.toptomcruise.missy.v2.data.state
 
+import com.toptomcruise.missy.v2.data.undo
+import com.toptomcruise.missy.v2.data.answerPending
 import android.app.Application
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -16,7 +18,13 @@ import com.toptomcruise.missy.v2.data.auth.SessionPair
 import com.toptomcruise.missy.v2.data.db.Vault
 import com.toptomcruise.missy.v2.data.draft.DraftEditor
 import com.toptomcruise.missy.v2.data.draft.MutationRejection
-import com.toptomcruise.missy.v2.data.draft.MutationSender
+import com.toptomcruise.missy.v2.data.seedLegacyWrite
+import com.toptomcruise.missy.v2.data.draft.PendingMutation
+import com.toptomcruise.missy.v2.data.draft.MutationRoute
+import com.toptomcruise.missy.v2.data.draft.Mutations
+import com.toptomcruise.missy.v2.data.draft.LegacyWriteStatus
+import com.toptomcruise.missy.v2.data.draft.LegacyWrite
+import com.toptomcruise.missy.v2.data.draft.LegacyWriteDrain
 import com.toptomcruise.missy.v2.data.draft.OnlineActionPhase
 import com.toptomcruise.missy.v2.data.draft.UndoWindow
 import com.toptomcruise.missy.v2.data.net.ApiException
@@ -75,7 +83,7 @@ class PendingAnswerOnlineTest {
     private lateinit var vault: Vault
     private lateinit var cloud: DecisionCloud
     private lateinit var editor: DraftEditor
-    private lateinit var sender: MutationSender
+    private lateinit var sender: LegacyWriteDrain
     private lateinit var repository: MissyRepository
 
     private val workspace = "ws_pending"
@@ -91,7 +99,7 @@ class PendingAnswerOnlineTest {
         vault = testVault(clock, taipei)
         cloud = DecisionCloud()
         editor = DraftEditor(vault, cloud, clock, schedule = {})
-        sender = MutationSender(
+        sender = LegacyWriteDrain(
             vault = vault,
             api = cloud,
             clock = clock,
@@ -119,14 +127,14 @@ class PendingAnswerOnlineTest {
         val id = requireNotNull(repository.pendingAnswerOnline(pendingId, PendingAnswerKind.PENDING_ANSWER_KIND_NOT_DISCUSSED))
         assertEquals("按下就結束這一題", PendingStatus.PENDING_STATUS_NOT_DISCUSSED, shown().status)
         assertEquals("不先寫本機卡片", PendingStatus.PENDING_STATUS_OPEN.name, vault.pendingRow(pendingId)!!.status)
-        assertTrue("不進離線佇列", vault.mutations().isEmpty())
+        assertTrue("不進離線佇列", vault.legacyWrites().isEmpty())
 
         assertTrue(repository.undo(id))
         assertEquals(PendingStatus.PENDING_STATUS_OPEN, shown().status)
         clock.now += UndoWindow.WINDOW_MS
         assertNull(repository.flushOnlineDecisions())
         assertTrue("復原等於沒按過", cloud.sentIds.isEmpty())
-        assertTrue(vault.mutations().isEmpty())
+        assertTrue(vault.legacyWrites().isEmpty())
     }
 
     @Test
@@ -139,7 +147,7 @@ class PendingAnswerOnlineTest {
         assertEquals(PendingStatus.PENDING_STATUS_ANSWERED, card.status)
         assertEquals("改成總部營運長核准", draftUi().localAnswers[pendingId])
         assertEquals("本機卡片沒動", PendingStatus.PENDING_STATUS_OPEN.name, vault.pendingRow(pendingId)!!.status)
-        assertTrue(vault.mutations().isEmpty())
+        assertTrue(vault.legacyWrites().isEmpty())
         assertTrue(repository.undo(id))
         assertEquals(PendingStatus.PENDING_STATUS_OPEN, shown().status)
     }
@@ -161,7 +169,7 @@ class PendingAnswerOnlineTest {
         assertEquals(PendingStatus.PENDING_STATUS_ANSWERED.name, row.status)
         assertEquals("版號照雲端回執前進", 3, row.revision)
         assertEquals("確認無誤沒有自己打的字", "", row.local_answer)
-        assertTrue("沒有進離線佇列", vault.mutations().isEmpty())
+        assertTrue("沒有進離線佇列", vault.legacyWrites().isEmpty())
         assertEquals(MutationSyncState.SYNCED, draftUi().pendingSync.getValue(pendingId).state)
     }
 
@@ -194,7 +202,7 @@ class PendingAnswerOnlineTest {
         assertEquals("同一個 id 只生效一次", listOf(id), cloud.appliedIds)
         assertNull("收下之後就不在路上", editor.onlinePendingAnswerFor(pendingId))
         assertEquals(PendingStatus.PENDING_STATUS_ANSWERED, shown().status)
-        assertTrue(vault.mutations().isEmpty())
+        assertTrue(vault.legacyWrites().isEmpty())
     }
 
     @Test
@@ -211,7 +219,7 @@ class PendingAnswerOnlineTest {
         assertEquals("被拒要回到原狀", PendingStatus.PENDING_STATUS_OPEN, failed.pending.single().status)
         assertEquals(MutationRejection.INVALID_INPUT, failed.pendingSync.getValue(pendingId).rejection)
         assertEquals("打的字要還在", "總部財務長", failed.localAnswers[pendingId])
-        assertTrue("沒有進離線佇列", vault.mutations().isEmpty())
+        assertTrue("沒有進離線佇列", vault.legacyWrites().isEmpty())
 
         // 同一句、同一個 id 再送一次：這次雲端收下。
         assertTrue(repository.retryRejected(id) is RetryOutcome.Retried)
@@ -234,7 +242,7 @@ class PendingAnswerOnlineTest {
         assertEquals(3, rejected.pending.single().revision)
         assertEquals(MutationSyncState.REJECTED, rejected.pendingSync.getValue(pendingId).state)
         assertEquals(MutationRejection.VERSION_CONFLICT, rejected.pendingSync.getValue(pendingId).rejection)
-        assertTrue(vault.mutations().isEmpty())
+        assertTrue(vault.legacyWrites().isEmpty())
 
         // 同一個 id 重送只會拿到同一張衝突回執：不再留重試圖示，停在雲端那一版。
         repository.retryRejected(id)
@@ -259,7 +267,7 @@ class PendingAnswerOnlineTest {
         assertNull(repository.pendingAnswerOnline(pendingId, PendingAnswerKind.PENDING_ANSWER_KIND_NOT_DISCUSSED))
         assertNull(repository.pendingAnswerOnline(pendingId, PendingAnswerKind.PENDING_ANSWER_KIND_NEVER_ASK_AGAIN))
         assertEquals(PendingStatus.PENDING_STATUS_OPEN, shown().status)
-        assertTrue(vault.mutations().isEmpty())
+        assertTrue(vault.legacyWrites().isEmpty())
         clock.now += UndoWindow.WINDOW_MS
         assertNull(repository.flushOnlineDecisions())
         assertTrue(cloud.sentIds.isEmpty())
@@ -285,7 +293,7 @@ class PendingAnswerOnlineTest {
         assertEquals(PendingStatus.PENDING_STATUS_OPEN, reopened.draft(draftId).first()!!.pending.single().status)
         assertNull(reopened.flushOnlineDecisions())
         assertTrue(cloud.sentIds.isEmpty())
-        assertTrue(vault.mutations().isEmpty())
+        assertTrue(vault.legacyWrites().isEmpty())
     }
 
     // ------------------------------------------------------------ 背景補拉碰到送出中
@@ -424,19 +432,46 @@ class PendingAnswerOnlineTest {
     @Test
     fun `升級前留在佇列的待查回答照舊送完，不丟`() = runBlocking {
         seed()
-        // 升級前就是走這條路（DraftEditor.answerPending）把意圖寫進佇列；現在只剩舊列會這樣進來。
-        val id = requireNotNull(editor.answerPending(pendingId, PendingAnswerKind.PENDING_ANSWER_KIND_TEXT, "舊版寫的回答"))
+        // 升級前舊版把意圖寫進佇列；現在只剩資料庫裡的舊列會這樣進來，沒有新增入口。
+        val id = legacyAnswerRow("舊版寫的回答")
         clock.now += UndoWindow.WINDOW_MS
-        assertTrue("舊列的答案先送完才輪到新的動作", repository.pendingActions(pendingId).let { it.text.not() })
 
-        val flushed = sender.flush()
+        val flushed = sender.drain()
         assertEquals(1, flushed.sent)
         assertEquals(listOf(id), cloud.appliedIds)
-        assertTrue("舊列送完就離開佇列", vault.mutations().isEmpty())
+        assertTrue("舊列送完就離開佇列", vault.legacyWrites().isEmpty())
         assertEquals(PendingStatus.PENDING_STATUS_ANSWERED.name, vault.pendingRow(pendingId)!!.status)
         assertEquals("舊版寫的回答", vault.pendingRow(pendingId)!!.local_answer)
         // 舊列送完、卡片已經是雲端那一版：要改這一題還是可以再送一個新的答案。
         assertTrue(repository.pendingActions(pendingId).text)
+    }
+
+    /** 升級前的離線佇列舊列：只寫進資料庫，正式程式沒有這個入口（票 #112）。 */
+    private fun legacyAnswerRow(text: String): String {
+        val id = "cm_legacy_answer"
+        val body = Mutations.pendingAnswer(
+            Mutations.ref(workspace, id, pendingId, vault.pendingRow(pendingId)!!.revision),
+            pendingId,
+            PendingAnswerKind.PENDING_ANSWER_KIND_TEXT,
+            text,
+        )
+        // 升級前那一列帶著當時的卡片快照；送出的版本由快照決定，不是現在猜一個。
+        val card = requireNotNull(vault.pendingCard(pendingId))
+        vault.seedLegacyWrite(
+            LegacyWrite(
+                clientMutationId = id,
+                entityId = pendingId,
+                route = MutationRoute.PENDING_ANSWER,
+                field = "status",
+                bodyJson = ProtoJson.write(body),
+                preImageJson = card.preImageJson(),
+                status = LegacyWriteStatus.PENDING,
+                lastError = null,
+                attempts = 0,
+                createdAt = 0,
+            ),
+        )
+        return id
     }
 
     // ------------------------------------------------------------ 測試資料

@@ -1,5 +1,6 @@
 package com.toptomcruise.missy.v2.data.account
 
+import com.toptomcruise.missy.v2.data.todoAction
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.work.ListenableWorker
 import com.toptomcruise.missy.v2.TodoActionKind
@@ -23,7 +24,7 @@ import org.robolectric.annotation.Config
 
 /**
  * 改期限後提醒要換到新日期：舊日期已經貼在通知列上的那一則也要收掉；
- * 由背景待送工作（MutationSender.flush）寫回時，跟開著畫面改一樣。
+ * 由背景待送工作（LegacyWriteDrain.flush）寫回時，跟開著畫面改一樣。
  */
 @RunWith(AndroidJUnit4::class)
 @Config(sdk = [35], application = TestWorkApp::class)
@@ -55,13 +56,13 @@ class DueRescheduleNotificationTest : AccountSwitchTestBase() {
         jia.rescheduleNow()
         assertEquals(listOf("todo_jia_due"), posted().flatMap { it.notificationOwners() })
 
-        // 送出改期限「明天」後把 App 關掉，由背景待送工作寫回（沒有打開任何畫面）。
+        // 送出改期限「明天」，都由背景待送工作寫回（沒有打開任何畫面）。
+        // 連網動作只在記憶體（票 #112）：程序被關掉就沒有那一筆，所以這裡讓背景工作跑在原本那一組。
         val id = jia.repository.todoAction("todo_jia_due", TodoActionKind.TODO_ACTION_KIND_REPLY, replyText = "明天")
         assertTrue(id != null)
-        val bgApp = launchApp()
-        bgApp.awaitAccount("ws_jia")
-        bgApp.currentAccount().mutationSender.flush()
-        bgApp.currentAccount().awaitReminder()
+        advanceWindow()
+        jia.flushEdits()
+        jia.awaitReminder()
 
         // 等 todosChangedListener → requestReminderReschedule() 跑完（CI 較慢時多給一點時間）。
         val deadline = System.currentTimeMillis() + 10_000
@@ -107,14 +108,12 @@ class DueRescheduleNotificationTest : AccountSwitchTestBase() {
         first.rescheduleNow()
         assertEquals(listOf("todo_bg_due"), posted().flatMap { it.notificationOwners() })
 
-        // 送出改期限「明天」後把 App 關掉，只剩背景待送工作。
+        // 送出改期限「明天」，只剩背景待送工作（連網動作留在原本那一組的記憶體）。
         val id = first.repository.todoAction("todo_bg_due", TodoActionKind.TODO_ACTION_KIND_REPLY, replyText = "明天")
         assertTrue(id != null)
-        val bgApp = launchApp()
-        bgApp.awaitAccount("ws_bg")
-        // App 啟動時自己排的那一次重算也是背景的：先讓它做完，才不會蓋掉工作寫回來之後的結果。
-        bgApp.currentAccount().awaitReminder()
-        val account = bgApp.currentAccount()
+        advanceWindow()
+        first.awaitReminder()
+        val account = first
 
         // 重算本身是同一個 Coordinator 上的一次 run（一次只跑一次）：抓著它就等於「重算還沒做完」。
         var worker: CompletableFuture<ListenableWorker.Result>? = null

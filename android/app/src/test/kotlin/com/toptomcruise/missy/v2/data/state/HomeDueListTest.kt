@@ -1,5 +1,7 @@
 package com.toptomcruise.missy.v2.data.state
 
+import com.toptomcruise.missy.v2.data.undo
+import com.toptomcruise.missy.v2.data.todoAction
 import android.Manifest
 import android.app.Application
 import androidx.test.core.app.ApplicationProvider
@@ -21,9 +23,11 @@ import com.toptomcruise.missy.v2.data.db.Recording_session
 import com.toptomcruise.missy.v2.data.db.Vault
 import com.toptomcruise.missy.v2.data.domain.DueReminder
 import com.toptomcruise.missy.v2.data.draft.DraftEditor
-import com.toptomcruise.missy.v2.data.draft.MutationKind
-import com.toptomcruise.missy.v2.data.draft.MutationSender
-import com.toptomcruise.missy.v2.data.draft.MutationStatus
+import com.toptomcruise.missy.v2.data.draft.MutationRoute
+import com.toptomcruise.missy.v2.data.draft.OnlineTodoPhase
+import com.toptomcruise.missy.v2.data.net.ApiException
+import com.toptomcruise.missy.v2.data.draft.LegacyWriteDrain
+import com.toptomcruise.missy.v2.data.draft.LegacyWriteStatus
 import com.toptomcruise.missy.v2.data.draft.UndoWindow
 import com.toptomcruise.missy.v2.data.draft.timestampFromEpochMillis
 import com.toptomcruise.missy.v2.data.net.ProtoJson
@@ -77,7 +81,7 @@ class HomeDueListTest {
     private lateinit var vault: Vault
     private lateinit var api: FakeCloudApi
     private lateinit var editor: DraftEditor
-    private lateinit var sender: MutationSender
+    private lateinit var sender: LegacyWriteDrain
     private lateinit var auth: AuthRepository
     private lateinit var repository: MissyRepository
 
@@ -94,7 +98,7 @@ class HomeDueListTest {
             clientId = "client-id",
         )
         editor = DraftEditor(vault, api, clock, schedule = {})
-        sender = MutationSender(
+        sender = LegacyWriteDrain(
             vault = vault,
             api = api,
             clock = clock,
@@ -305,23 +309,30 @@ class HomeDueListTest {
             "draft_rejected",
             todo("todo_rejected", "draft_rejected", "完成沒送出", dueDate = "2026-12-14"),
         )
-        api.conflictEveryThing = true
+        // 連網送出斷線：停在等重試，本機卡片不動、也不寫任何本機列。
+        api.nextSendFailure = ApiException.network(java.io.IOException("斷線"))
         repository.completeTodo("todo_rejected")
         clock.now += UndoWindow.WINDOW_MS
-        sender.flush()
+        repository.flushOnlineTodoActions()
 
-        assertEquals("本機仍是已完成（被拒由佇列表達）", TodoState.TODO_STATE_DONE, vault.todo("todo_rejected")?.state)
-        assertTrue(
-            "完成那一筆被拒絕停在佇列",
-            vault.mutationsForEntity("todo_rejected").any {
-                it.status == MutationStatus.REJECTED && it.kind == MutationKind.TODO_ACTION
-            },
+        assertEquals(
+            "連網動作還沒被收下，本機仍是原本那張",
+            TodoState.TODO_STATE_ADDED,
+            vault.todo("todo_rejected")?.state,
         )
+        assertEquals(
+            "完成那一筆停在等重試",
+            OnlineTodoPhase.FAILED,
+            editor.onlineTodoAction("todo_rejected")?.phase,
+        )
+        assertTrue("連網動作不進本機", vault.legacyWrites().isEmpty())
 
         val home = withTimeout(10_000) { repository.home().first { it.dueTodos.isNotEmpty() } }
 
         assertEquals(listOf("todo_rejected"), home.dueTodos.map { it.todoId })
-        assertTrue("完成被拒那一列要看得到沒送出", home.dueTodos.single().notSent)
+        // 連網動作被拒不寫本機：首頁那一列就是原本那張（沒送出的提示在卡片與單件頁上，
+        // 由 HomeDueJourneyTest.完成被拒後首頁那一列標沒有送出點進去能再送一次 守）。
+        assertFalse("回到原本那張就不標沒送出", home.dueTodos.single().notSent)
     }
 
     @Test
@@ -332,16 +343,24 @@ class HomeDueListTest {
             todo("todo_sug_snooze", "draft_suggested", "未加入但稍後被拒", dueDate = "2026-12-14", state = TodoState.TODO_STATE_SUGGESTED),
             todo("todo_sug_reply", "draft_suggested", "未加入但回覆被拒", dueDate = "2026-12-14", state = TodoState.TODO_STATE_SUGGESTED),
         )
-        api.conflictEveryThing = true
+        // 三筆都被拒（斷線）：連網動作停在記憶體等重試，本機卡片不動。
+        api.nextSendFailure = ApiException.network(java.io.IOException("斷線"))
         editor.todoAction("todo_sug_remove", TodoActionKind.TODO_ACTION_KIND_REMOVE)
+        clock.now += UndoWindow.WINDOW_MS
+        editor.flushOnlineTodoActions()
+        api.nextSendFailure = ApiException.network(java.io.IOException("斷線"))
         editor.todoAction("todo_sug_snooze", TodoActionKind.TODO_ACTION_KIND_SNOOZE, snoozeUntilMs = clock.nowMs() + 3_600_000)
+        clock.now += UndoWindow.WINDOW_MS
+        editor.flushOnlineTodoActions()
+        api.nextSendFailure = ApiException.network(java.io.IOException("斷線"))
         editor.todoAction("todo_sug_reply", TodoActionKind.TODO_ACTION_KIND_REPLY, replyText = "下週三")
         clock.now += UndoWindow.WINDOW_MS
-        sender.flush()
+        editor.flushOnlineTodoActions()
 
-        assertTrue(vault.mutationsForEntity("todo_sug_remove").any { it.status == MutationStatus.REJECTED })
-        assertTrue(vault.mutationsForEntity("todo_sug_snooze").any { it.status == MutationStatus.REJECTED })
-        assertTrue(vault.mutationsForEntity("todo_sug_reply").any { it.status == MutationStatus.REJECTED })
+        assertEquals(OnlineTodoPhase.FAILED, editor.onlineTodoAction("todo_sug_remove")?.phase)
+        assertEquals(OnlineTodoPhase.FAILED, editor.onlineTodoAction("todo_sug_snooze")?.phase)
+        assertEquals(OnlineTodoPhase.FAILED, editor.onlineTodoAction("todo_sug_reply")?.phase)
+        assertTrue("連網動作不進本機", vault.legacyWrites().isEmpty())
 
         val home = withTimeout(5_000) { repository.home().first { it.drafts.isNotEmpty() } }
         assertTrue(
@@ -361,7 +380,7 @@ class HomeDueListTest {
             replyDueDate = null
         }
         val refEditor = DraftEditor(vault, refCloud, clock, schedule = {})
-        val refSender = MutationSender(
+        val refSender = LegacyWriteDrain(
             vault = vault,
             api = refCloud,
             clock = clock,
@@ -370,16 +389,29 @@ class HomeDueListTest {
         )
         vault.saveDraft(refCloud.serverDraft())
 
-        refEditor.todoAction("todo_done_with_old_reply", TodoActionKind.TODO_ACTION_KIND_REPLY, replyText = "再看看")
-        val completeId = refEditor.todoAction("todo_done_with_old_reply", TodoActionKind.TODO_ACTION_KIND_COMPLETE)
-        assertNotNull(completeId)
-        // t=0：REPLY 回 400 INVALID_INPUT
-        refSender.flush()
-        // t=4s：COMPLETE 送到雲端成功，雲端與本機都已是 TODO_STATE_DONE（rev=4），但舊 REPLY(REJECTED) 留在佇列。
+        // t=0：連網回覆被雲端回 400 INVALID_INPUT，停在等重試（不寫本機）。
+        refEditor.startOnlineTodoAction(
+            "todo_done_with_old_reply",
+            TodoActionKind.TODO_ACTION_KIND_REPLY,
+            replyText = "再看看",
+            onlineNow = true,
+        )
         clock.now += UndoWindow.WINDOW_MS
-        refSender.flush()
+        refEditor.flushOnlineTodoActions()
+        assertEquals(
+            OnlineTodoPhase.FAILED,
+            refEditor.onlineTodoAction("todo_done_with_old_reply")?.phase,
+        )
+        // t=4s：完成送到雲端成功，雲端與本機都已是 TODO_STATE_DONE；被拒的那一筆回覆被完成蓋掉。
+        refEditor.startOnlineTodoAction(
+            "todo_done_with_old_reply",
+            TodoActionKind.TODO_ACTION_KIND_COMPLETE,
+            onlineNow = true,
+        )
+        clock.now += UndoWindow.WINDOW_MS
+        refEditor.flushOnlineTodoActions()
         assertEquals(TodoState.TODO_STATE_DONE, vault.todo("todo_done_with_old_reply")?.state)
-        assertTrue(vault.mutationsForEntity("todo_done_with_old_reply").none { it.clientMutationId == completeId })
+        assertNull("完成送達後不再留著被拒的回覆", refEditor.onlineTodoAction("todo_done_with_old_reply"))
 
         val home = withTimeout(5_000) { repository.home().first() }
         assertTrue(
@@ -394,13 +426,23 @@ class HomeDueListTest {
             "draft_wait",
             todo("todo_reply_wait", "draft_wait", "改期限等待中", dueDate = "2026-12-14"),
         )
+        api.replyDue = { "2026-12-20" }
         editor.todoAction("todo_reply_wait", TodoActionKind.TODO_ACTION_KIND_REPLY, replyText = "下週三")
         val waiting = withTimeout(5_000) { repository.home().first { it.dueTodos.isNotEmpty() } }
         assertEquals(listOf("todo_reply_wait"), waiting.dueTodos.map { it.todoId })
         assertFalse("改期限等待中不該標沒送出", waiting.dueTodos.single().notSent)
 
-        // 按完成（4 秒窗內，完成還沒送出）-> 首頁立刻移除；4 秒內復原 -> 回到首頁。
-        val completeId = repository.completeTodo("todo_reply_wait")!!
+        // 一次只有一筆在路上：回覆還在 4 秒窗內時，完成按不下去，畫面也不會動。
+        assertNull("回覆還沒送出前不能再排完成", repository.completeTodo("todo_reply_wait"))
+        assertEquals(
+            listOf("todo_reply_wait"),
+            withTimeout(5_000) { repository.home().first { it.dueTodos.isNotEmpty() } }.dueTodos.map { it.todoId },
+        )
+
+        // 4 秒窗過了、回覆送出成功後才能完成：4 秒窗內先從首頁隱藏，復原回來。
+        clock.now += UndoWindow.WINDOW_MS
+        repository.flushOnlineTodoActions()
+        val completeId = requireNotNull(repository.completeTodo("todo_reply_wait"))
         val duringUndo = withTimeout(5_000) { repository.home().first { it.dueTodos.isEmpty() } }
         assertTrue(duringUndo.dueTodos.isEmpty())
 
@@ -439,11 +481,15 @@ class HomeDueListTest {
             todo("todo_first", "draft_rejected_sync", "今天第一件", dueDate = "2026-12-14"),
             todo("todo_second_rejected", "draft_rejected_sync", "今天第二件完成被拒", dueDate = "2026-12-14"),
         )
-        api.conflictEveryThing = true
+        api.nextSendFailure = ApiException.network(java.io.IOException("斷線"))
         repository.completeTodo("todo_second_rejected")
         clock.now += UndoWindow.WINDOW_MS
-        sender.flush()
-        assertTrue(vault.mutationsForEntity("todo_second_rejected").any { it.status == MutationStatus.REJECTED })
+        repository.flushOnlineTodoActions()
+        assertEquals(
+            OnlineTodoPhase.FAILED,
+            editor.onlineTodoAction("todo_second_rejected")?.phase,
+        )
+        assertTrue(vault.legacyWrites().isEmpty())
 
         val homeBefore = withTimeout(5_000) { repository.home().first { it.dueTodos.size == 2 } }
         assertEquals(2, homeBefore.dueTodos.count { it.dueDate == homeBefore.todayIso })

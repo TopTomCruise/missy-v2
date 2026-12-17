@@ -1,5 +1,6 @@
 package com.toptomcruise.missy.v2.data.draft
 
+import com.toptomcruise.missy.v2.data.undo
 import com.toptomcruise.missy.v2.Receipt
 import com.toptomcruise.missy.v2.ReceiptStatus
 import com.toptomcruise.missy.v2.data.FakeCloudApi
@@ -347,16 +348,8 @@ class OnlineActionShapeTest {
         private fun outbound(action: RenameAction): PendingMutation = PendingMutation(
             clientMutationId = action.clientMutationId,
             entityId = action.entityId,
-            kind = MutationKind.LETTER_EDIT,
-            field = "text",
-            baseRevision = 1,
+            route = MutationRoute.LETTER_EDIT,
             bodyJson = """{"text":"${action.text}"}""",
-            notBefore = 0,
-            status = MutationStatus.PENDING,
-            attempts = 0,
-            lastError = null,
-            preImageJson = "{}",
-            createdAt = clock.nowMs(),
         )
     }
 

@@ -304,7 +304,14 @@ class AccountSurfacesTest : AccountSwitchTestBase() {
             posted().flatMap { it.notificationOwners() }.toSet(),
         )
 
-        assertNotNull("完成要進佇列", jia.repository.completeTodo("todo_jia_today"))
+        // 完成已由雲端收下：提醒看的是收下後的卡片（送出時的失敗與重試由 TodoOnlineActionTest 守）。
+        jia.vault.saveTodo(
+            jia.vault.todo("todo_jia_today")!!.toBuilder()
+                .setState(TodoState.TODO_STATE_DONE)
+                .setRevision(2)
+                .build(),
+        )
+        jia.awaitReminder()
 
         assertEquals(TodoState.TODO_STATE_DONE, jia.vault.todo("todo_jia_today")!!.state)
         assertEquals(

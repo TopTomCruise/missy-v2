@@ -1,5 +1,11 @@
 package com.toptomcruise.missy.v2.data.state
 
+import com.toptomcruise.missy.v2.data.registerTestDriver
+import com.toptomcruise.missy.v2.data.draft.LegacyWrite
+import com.toptomcruise.missy.v2.data.undo
+import com.toptomcruise.missy.v2.data.rememberTestDatabase
+import com.toptomcruise.missy.v2.data.seedLegacyWrite
+import com.toptomcruise.missy.v2.data.answerPending
 import com.toptomcruise.missy.v2.data.account.TestDatabaseDirs
 import android.app.Application
 import androidx.test.core.app.ApplicationProvider
@@ -18,8 +24,8 @@ import com.toptomcruise.missy.v2.data.auth.AuthRepository
 import com.toptomcruise.missy.v2.data.auth.SessionAccess
 import com.toptomcruise.missy.v2.data.auth.SessionPair
 import com.toptomcruise.missy.v2.data.draft.DraftEditor
-import com.toptomcruise.missy.v2.data.draft.MutationKind
-import com.toptomcruise.missy.v2.data.draft.MutationStatus
+import com.toptomcruise.missy.v2.data.draft.MutationRoute
+import com.toptomcruise.missy.v2.data.draft.LegacyWriteStatus
 import com.toptomcruise.missy.v2.data.draft.PendingMutation
 import com.toptomcruise.missy.v2.data.draft.timestampFromEpochMillis
 import com.toptomcruise.missy.v2.data.platform.NetworkMonitor
@@ -81,10 +87,11 @@ class MissyHomeStackTest {
             }
             method.invoke(raw, *(args ?: emptyArray()))
         } as app.cash.sqldelight.db.SqlDriver
-        com.toptomcruise.missy.v2.data.db.Vault(
-            com.toptomcruise.missy.v2.data.db.MissyDatabase(proxy),
-            clock,
-        )
+        val database = com.toptomcruise.missy.v2.data.db.MissyDatabase(proxy)
+        // 舊列測試要直接寫資料庫：把這一條 Proxy 連線登記給測試輔助（main 沒有這種入口）。
+        database.registerTestDriver(proxy)
+        com.toptomcruise.missy.v2.data.db.Vault(database, clock)
+            .also { it.rememberTestDatabase(database) }
     }
 
     private val scope = CoroutineScope(
@@ -209,16 +216,14 @@ class MissyHomeStackTest {
         val todo = vault.todo("t_draft_stopped") ?: error("缺少待辦")
         vault.saveTodo(todo.toBuilder().setState(TodoState.TODO_STATE_DISMISSED).build())
         // 本機看起來已處理完，但佇列還有一筆被拒絕的待辦修改：首頁要留著，才有地方重試或放棄。
-        vault.insertMutation(
-            PendingMutation(
+        vault.seedLegacyWrite(
+            LegacyWrite(
                 clientMutationId = "cm_stopped",
                 entityId = "t_draft_stopped",
-                kind = MutationKind.TODO_ACTION,
+                route = MutationRoute.TODO_ACTION,
                 field = "state",
-                baseRevision = 0,
                 bodyJson = "{}",
-                notBefore = clock.nowMs(),
-                status = MutationStatus.REJECTED,
+                status = LegacyWriteStatus.REJECTED,
                 attempts = 1,
                 lastError = "bad_request",
                 preImageJson = "{}",

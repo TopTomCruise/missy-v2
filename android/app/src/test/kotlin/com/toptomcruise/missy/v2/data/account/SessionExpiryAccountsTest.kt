@@ -1,5 +1,6 @@
 package com.toptomcruise.missy.v2.data.account
 
+import com.toptomcruise.missy.v2.data.answerPending
 import androidx.work.ListenableWorker
 import com.toptomcruise.missy.v2.PendingAnswerKind
 import com.toptomcruise.missy.v2.SegmentState
@@ -7,7 +8,7 @@ import com.toptomcruise.missy.v2.recordingSegment
 import com.toptomcruise.missy.v2.segmentUploadResponse
 import com.toptomcruise.missy.v2.transcriptSegment
 import com.toptomcruise.missy.v2.data.AppContainer
-import com.toptomcruise.missy.v2.data.draft.MutationStatus
+import com.toptomcruise.missy.v2.data.draft.LegacyWriteStatus
 import com.toptomcruise.missy.v2.data.upload.ProcessingCoordinator
 import com.toptomcruise.missy.v2.data.upload.processingWork
 import kotlinx.coroutines.runBlocking
@@ -24,6 +25,8 @@ import org.junit.Test
  * 驗收只看兩邊：Repository／Vault 對外看得到的東西，以及雲端實際收到的請求。
  */
 class SessionExpiryAccountsTest : AccountSwitchTestBase() {
+    /** 4 秒復原窗要能用手上的固定時鐘走過去（連網動作只在窗過了才送）。 */
+    override val appClock: com.toptomcruise.missy.v2.data.time.Clock get() = clock
 
     /** 帶登入的請求回 401：記成過期，但登入、草稿、佇列、錄音全部留在手機上。 */
     @Test
@@ -33,14 +36,16 @@ class SessionExpiryAccountsTest : AccountSwitchTestBase() {
         val jia = app.currentAccount()
         val draft = seedServerDraft(jia)
         jia.seedRecording("rec_jia", localSegments = listOf(0))
-        val id = jia.repository.answerPending(
+        val id = jia.draftEditor.startOnlinePendingAnswer(
             draft.pendingList.first().pendingId,
             PendingAnswerKind.PENDING_ANSWER_KIND_TEXT,
             "甲補的內容",
+            onlineNow = true,
         )!!
 
         cloud("ws_jia").expiredSession = true
-        assertTrue("401 要照舊丟出來", runCatching { jia.mutationSender.flush() }.isFailure)
+        advanceWindow()
+        assertTrue("401 要照舊丟出來", runCatching { runBlocking { jia.flushEdits() } }.isFailure)
         // 背景工作碰到 401：安靜結束、不算失敗（回 failure 會連累排在後面的工作）。
         assertEquals(ListenableWorker.Result.success(), processingWork(app.accounts, "ws_jia", "rec_jia"))
 
@@ -48,7 +53,8 @@ class SessionExpiryAccountsTest : AccountSwitchTestBase() {
         assertTrue("過期不是登出", app.auth.state.value.signedIn)
         assertEquals("ws_jia", app.auth.state.value.workspaceId)
         assertEquals("畫面照樣讀得到草稿", draft.draftId, jia.vault.draftRow(draft.draftId)?.draft_id)
-        assertEquals("沒送出的修改留在佇列", MutationStatus.PENDING, jia.vault.mutation(id)?.status)
+        assertEquals("沒送出的修改停在等重試", 1, jia.heldForRetry(listOf(id)).size)
+        assertTrue("連網動作不進資料庫", jia.vault.legacyWrites().isEmpty())
         assertEquals("段還在手機上等補傳", ProcessingCoordinator.PHASE_LOCAL, jia.vault.segment("rec_jia", 0)?.state)
         assertTrue("雲端什麼都沒套用", cloud("ws_jia").applied.isEmpty())
     }
@@ -60,10 +66,12 @@ class SessionExpiryAccountsTest : AccountSwitchTestBase() {
         app.signIn("ws_jia")
         val jia = app.currentAccount()
         val draft = seedServerDraft(jia)
-        queueAnAnswer(jia, draft)
+        val id = queueAnAnswer(jia, draft)
         cloud("ws_jia").expiredSession = true
-        runCatching { jia.mutationSender.flush() }
+        advanceWindow()
+        runCatching { jia.flushEdits() }
         assertTrue("401 才會有記號：${session.markedExpired}", session.expired())
+        assertEquals("等重試的修改還在記憶體", 1, jia.heldForRetry(listOf(id)).size)
 
         val reopened = launchApp()
 
@@ -80,10 +88,11 @@ class SessionExpiryAccountsTest : AccountSwitchTestBase() {
         val jia = app.currentAccount()
         val draft = seedServerDraft(jia)
         jia.seedRecording("rec_jia", localSegments = listOf(0))
-        val id = jia.repository.answerPending(
+        val id = jia.draftEditor.startOnlinePendingAnswer(
             draft.pendingList.first().pendingId,
             PendingAnswerKind.PENDING_ANSWER_KIND_TEXT,
             "甲補的內容",
+            onlineNow = true,
         )!!
         val jiaCloud = cloud("ws_jia")
         jiaCloud.reference.fallback.draft = draft
@@ -92,7 +101,8 @@ class SessionExpiryAccountsTest : AccountSwitchTestBase() {
         }
         jiaCloud.expiredSession = true
         processWithRetry(app, "rec_jia")
-        runCatching { jia.mutationSender.flush() }
+        advanceWindow()
+        runCatching { jia.flushEdits() }
         assertTrue(session.expired())
 
         // 同一個帳號登回來：自己接著送，畫面不用重開。
@@ -106,15 +116,15 @@ class SessionExpiryAccountsTest : AccountSwitchTestBase() {
         // 工作本體（正式路徑由 WorkManager 叫它）跑一輪：錄音段自己補傳。
         assertEquals(ListenableWorker.Result.success(), processingWork(app.accounts, "ws_jia", "rec_jia"))
         assertEquals(1, jiaCloud.uploads.count { it.recordingId == "rec_jia" && it.index == 0 })
-        assertEquals(1, runBlocking { jia.mutationSender.flush() }.sent)
+        assertTrue("登回來按重試送出去", jia.retryHeld(id))
         assertEquals(1, jiaCloud.reference.facts.size)
-        assertNull("收尾後佇列不該還留著", jia.vault.mutation(id))
+        assertNull("收尾後動作收掉", jia.draftEditor.onlinePendingAnswer(id))
 
         // 再叫一次也不會多送一次：同一個 clientMutationId，雲端只生效一次。
         jia.resumeProcessing()
         runBlocking { jia.awaitResume() }
         assertEquals(ListenableWorker.Result.success(), processingWork(app.accounts, "ws_jia", "rec_jia"))
-        runBlocking { jia.mutationSender.flush() }
+        runBlocking { jia.flushEdits() }
         assertEquals("錄音段只送一次", 1, jiaCloud.uploads.count { it.recordingId == "rec_jia" })
         assertEquals("修改只生效一次", 1, jiaCloud.reference.facts.size)
     }
@@ -144,19 +154,21 @@ class SessionExpiryAccountsTest : AccountSwitchTestBase() {
         val jia = app.currentAccount()
         val draft = seedServerDraft(jia)
         jia.seedRecording("rec_jia", localSegments = listOf(0))
-        val id = jia.repository.answerPending(
+        val id = jia.draftEditor.startOnlinePendingAnswer(
             draft.pendingList.first().pendingId,
             PendingAnswerKind.PENDING_ANSWER_KIND_TEXT,
             "甲補的內容",
+            onlineNow = true,
         )!!
         cloud("ws_jia").expiredSession = true
         processWithRetry(app, "rec_jia")
-        runCatching { jia.mutationSender.flush() }
+        advanceWindow()
+        runCatching { jia.flushEdits() }
         assertTrue(session.expired())
 
         app.signIn("ws_yi")
         assertFalse("換了帳號就沒有過期記號", session.expired())
-        assertNull("乙看不到甲的修改", app.currentAccount().vault.mutation(id))
+        assertNull("乙看不到甲的修改", app.currentAccount().draftEditor.onlinePendingAnswer(id))
         assertNull("乙看不到甲的錄音", app.currentAccount().vault.segment("rec_jia", 0))
 
         // 甲登回來：東西都還在，還沒送出的自己接著送。
@@ -164,10 +176,10 @@ class SessionExpiryAccountsTest : AccountSwitchTestBase() {
         jiaCloud.expiredSession = false
         val flushBefore = flushRequests.size
         app.signIn("ws_jia")
-        assertEquals(MutationStatus.PENDING, jia.vault.mutation(id)?.status)
+        assertEquals("甲的修改還在等重試", 1, jia.heldForRetry(listOf(id)).size)
         assertEquals(ProcessingCoordinator.PHASE_LOCAL, jia.vault.segment("rec_jia", 0)?.state)
         awaitWake(app, flushBefore)
-        assertEquals(1, runBlocking { jia.mutationSender.flush() }.sent)
+        assertTrue("登回來按重試送出去", jia.retryHeld(id))
         assertEquals(1, jiaCloud.reference.facts.size)
     }
 
@@ -203,10 +215,11 @@ class SessionExpiryAccountsTest : AccountSwitchTestBase() {
     /** 一份待查回答先放進佇列（4 秒窗內不送），之後的 flush 才真的會出門。 */
     private fun queueAnAnswer(account: AccountData, draft: com.toptomcruise.missy.v2.Draft): String =
         requireNotNull(
-            account.repository.answerPending(
+            account.draftEditor.startOnlinePendingAnswer(
                 draft.pendingList.first().pendingId,
                 PendingAnswerKind.PENDING_ANSWER_KIND_TEXT,
                 "甲補的內容",
+                onlineNow = true,
             ),
         )
 

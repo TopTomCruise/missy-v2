@@ -1,5 +1,9 @@
 package com.toptomcruise.missy.v2.data.deal
 
+import com.toptomcruise.missy.v2.data.undoAssignment
+import com.toptomcruise.missy.v2.data.createNew
+import com.toptomcruise.missy.v2.data.confirm
+import com.toptomcruise.missy.v2.data.assignExisting
 import app.cash.sqldelight.driver.jdbc.sqlite.JdbcSqliteDriver
 import com.toptomcruise.missy.v2.Deal
 import com.toptomcruise.missy.v2.DealMutationResult
@@ -10,9 +14,11 @@ import com.toptomcruise.missy.v2.data.db.MissyDatabase
 import com.toptomcruise.missy.v2.data.db.Vault
 import com.toptomcruise.missy.v2.data.draft.ClientIds
 import com.toptomcruise.missy.v2.data.draft.DraftEditor
-import com.toptomcruise.missy.v2.data.draft.MutationKind
-import com.toptomcruise.missy.v2.data.draft.MutationSender
-import com.toptomcruise.missy.v2.data.draft.MutationStatus
+import com.toptomcruise.missy.v2.data.draft.MutationRejection
+import com.toptomcruise.missy.v2.data.draft.MutationRoute
+import com.toptomcruise.missy.v2.data.draft.OnlineActionPhase
+import com.toptomcruise.missy.v2.data.draft.LegacyWriteDrain
+import com.toptomcruise.missy.v2.data.draft.LegacyWriteStatus
 import com.toptomcruise.missy.v2.data.draft.timestampFromEpochMillis
 import com.toptomcruise.missy.v2.data.net.ApiException
 import com.toptomcruise.missy.v2.data.net.CloudApi
@@ -58,83 +64,6 @@ class Pr79ReviewDataReproTest {
         .setUpdatedAt(timestampFromEpochMillis(1))
         .build()
 
-    // ---------------------------------------------------------------- 回應遺失＋App 被殺再開冪等驗證
-
-    @Test
-    fun `開新案回應遺失且 App 被殺再開後用同一 client_mutation_id 重送只建一案`() {
-        Class.forName("org.sqlite.JDBC")
-        val tempDir = Files.createTempDirectory("pr79-kill-").toFile()
-        try {
-            val dbFile = File(tempDir, "vault.db")
-            val clock = FixedClock(Instant.parse("2026-12-14T00:00:00Z").toEpochMilli())
-            val baseCloud = DealFakeCloud()
-            var dropResponseOnce = true
-            val flakyCloud = object : CloudApi by baseCloud {
-                override suspend fun assignDraft(draftId: String, bodyJson: String): DealMutationResult {
-                    val result = baseCloud.assignDraft(draftId, bodyJson)
-                    if (dropResponseOnce) {
-                        dropResponseOnce = false
-                        throw ApiException.network(IOException("connection reset after server commit"))
-                    }
-                    return result
-                }
-            }
-
-            // 第一段程序：建立草稿、開新案、送出但回應在路上遺失，接著關閉 DB 模擬 App 被殺。
-            val d1 = JdbcSqliteDriver("jdbc:sqlite:${dbFile.absolutePath}")
-            MissyDatabase.Schema.create(d1).value
-            val v1 = Vault(MissyDatabase(d1), clock, { taipei })
-            val draftA = dealLabelDraft(
-                "draft_a", "deal_a", "五店擴點", DraftAssignmentStatus.DRAFT_ASSIGNMENT_STATUS_SUGGESTED,
-                brandId = "brand_qinghe", brandDisplayName = "晴禾選品",
-            )
-            v1.saveDraft(draftA)
-            baseCloud.seedDraft(draftA)
-            baseCloud.seedDeal(makeDeal("deal_a", "五店擴點"))
-            v1.saveDeal(makeDeal("deal_a", "五店擴點"))
-
-            var seq = 0
-            val c1 = DealCoordinator(v1, flakyCloud, clock, { taipei }, ids = ClientIds { "cm_${++seq}" })
-            val e1 = DraftEditor(v1, flakyCloud, clock, schedule = {})
-            val s1 = MutationSender(
-                v1, flakyCloud, clock,
-                onUnknown = { e1.onUnknown(it) },
-                onDealReceipt = { m, r -> c1.applyReceipt(m, r) },
-                onDealConflict = { m, r -> c1.onConflict(m, r) },
-            )
-            val id = c1.createNew("draft_a", "門市導入")
-            assertNotNull(id)
-            clock.now += 4_000
-            runBlocking { s1.flush() }
-            assertEquals(1, baseCloud.appliedAssignments.size, "雲端其實已套用")
-            assertEquals(1, v1.mutations().size, "回應遺失所以本機列還在")
-            d1.close()
-
-            // 第二段程序：重開同一個 SQLite 檔，重新 flush。
-            val d2 = JdbcSqliteDriver("jdbc:sqlite:${dbFile.absolutePath}")
-            val v2 = Vault(MissyDatabase(d2), clock, { taipei })
-            val c2 = DealCoordinator(v2, flakyCloud, clock, { taipei }, ids = ClientIds { "cm_new_${++seq}" })
-            val s2 = MutationSender(
-                v2, flakyCloud, clock,
-                onDealReceipt = { m, r -> c2.applyReceipt(m, r) },
-                onDealConflict = { m, r -> c2.onConflict(m, r) },
-            )
-            runBlocking { s2.flush() }
-
-            assertEquals(2, baseCloud.assignCalls.size)
-            assertEquals(baseCloud.assignCalls[0].clientMutationId, baseCloud.assignCalls[1].clientMutationId)
-            assertEquals(1, baseCloud.appliedAssignments.size, "同一冪等鍵重送只生效一次")
-            assertEquals(1, baseCloud.serverDeals.values.count { it.shortName == "門市導入" }, "不可建出兩筆同名新案")
-            val serverNew = baseCloud.serverDeals.values.single { it.shortName == "門市導入" }
-            assertEquals(serverNew.dealId, v2.draft("draft_a").dealId)
-            assertTrue(v2.mutations().isEmpty())
-            assertTrue(v2.pendingDealIds().isEmpty())
-            d2.close()
-        } finally {
-            tempDir.deleteRecursively()
-        }
-    }
-
     // ---------------------------------------------------------------- 3. RED REPROS (預期紅燈)
 
     @Test
@@ -144,7 +73,7 @@ class Pr79ReviewDataReproTest {
         val cloud = DealFakeCloud()
         val notices = mutableListOf<String>()
         val deals = DealCoordinator(vault, cloud, clock, { taipei }, onNotice = { notices += it })
-        val sender = MutationSender(
+        val sender = LegacyWriteDrain(
             vault = vault,
             api = cloud,
             clock = clock,
@@ -166,16 +95,16 @@ class Pr79ReviewDataReproTest {
 
         assertNotNull(deals.assignExisting("draft_a", "deal_deleted"))
         clock.now += 4_000
-        runBlocking { sender.flush() }
+        runBlocking { sender.drain() }
 
         // 雲端回 404 後，本機應該回到正確狀態（非 CONFIRMED 指向不存在的 deal_deleted），且不留卡死的 REJECTED 列。
         val after = vault.draft("draft_a")
         assertNotEquals(
             "deal_deleted",
             after.dealId,
-            "雲端已回 404 拒絕，本機草稿仍停在已歸到 deal_deleted（status=${after.assignmentStatus}, mutations=${vault.mutations()}）",
+            "雲端已回 404 拒絕，本機草稿仍停在已歸到 deal_deleted（status=${after.assignmentStatus}, mutations=${vault.legacyWrites()}）",
         )
-        assertTrue(vault.mutations().isEmpty(), "不應留下無人能清的 REJECTED 列：${vault.mutations()}")
+        assertTrue(vault.legacyWrites().isEmpty(), "不應留下無人能清的 REJECTED 列：${vault.legacyWrites()}")
     }
 
     @Test
@@ -194,14 +123,7 @@ class Pr79ReviewDataReproTest {
             }
         }
         val deals = DealCoordinator(vault, flakyGetDraftCloud, clock, { taipei })
-        val sender = MutationSender(
-            vault = vault,
-            api = flakyGetDraftCloud,
-            clock = clock,
-            onDealReceipt = { m, r -> deals.applyReceipt(m, r) },
-            onDealConflict = { m, r -> deals.onConflict(m, r) },
-            onDealRejected = { m, r -> deals.onRejected(m, r) },
-        )
+        val editor = DraftEditor(vault, flakyGetDraftCloud, clock, schedule = {})
 
         val draftA = dealLabelDraft(
             "draft_a", "deal_a", "五店擴點", DraftAssignmentStatus.DRAFT_ASSIGNMENT_STATUS_SUGGESTED,
@@ -216,20 +138,25 @@ class Pr79ReviewDataReproTest {
 
         // 另一台先改到 deal_c
         baseCloud.advanceAssignmentExternally("draft_a", "deal_c", "第四季回顧")
-        assertNotNull(deals.confirm("draft_a"))
+        val id = requireNotNull(deals.confirm("draft_a")) { "確認要收下" }
 
+        // 四秒後送出：雲端回衝突，衝突當下那一次補拉又剛好逾時。
         clock.now += 4_000
-        // 第一次 flush：收到 200 CONFLICT，但 getDraft 暫時逾時。
-        runBlocking { sender.flush() }
-        // 網路恢復後再 flush：應能恢復到雲端 deal_c，不應永久被標成 REJECTED(conflict) 卡死！
-        runBlocking { sender.flush() }
-
+        val flush = runBlocking { deals.flushOnlineAssignments() }
+        assertEquals(setOf("draft_a"), flush.refreshDraftIds, "衝突要回去對一次雲端")
         assertEquals(
-            "deal_c",
-            vault.draft("draft_a").dealId,
-            "網路恢復後草稿仍卡在舊樂觀值 ${vault.draft("draft_a").dealId}，mutations=${vault.mutations()}",
+            MutationRejection.VERSION_CONFLICT,
+            deals.onlineAssignmentById(id)?.rejection,
+            "停在原地等重試，不是安靜換一張卡",
         )
-        assertTrue(vault.mutations().isEmpty(), "衝突佇列永久卡死：${vault.mutations()}")
+        assertTrue(vault.legacyWrites().isEmpty(), "連網動作不進佇列：${vault.legacyWrites()}")
+
+        // 網路恢復後再補拉一次：換到雲端那一版；放棄這一筆之後卡片回到可以再按。
+        runBlocking { editor.refresh("draft_a") }
+        assertEquals("deal_c", vault.draft("draft_a").dealId)
+        assertEquals(DraftAssignmentStatus.DRAFT_ASSIGNMENT_STATUS_CONFIRMED, vault.draft("draft_a").assignmentStatus)
+        assertNotNull(deals.dismissOnlineAssignment(id), "補拉過後這一筆還收得掉")
+        assertTrue(deals.assignmentAvailability("draft_a", onlineNow = true).pick, "不會被永久擋住")
     }
 
     @Test
@@ -248,7 +175,7 @@ class Pr79ReviewDataReproTest {
             }
         }
         val deals = DealCoordinator(vault, conflict409Cloud, clock, { taipei })
-        val sender = MutationSender(
+        val sender = LegacyWriteDrain(
             vault = vault,
             api = conflict409Cloud,
             clock = clock,
@@ -270,11 +197,11 @@ class Pr79ReviewDataReproTest {
 
         assertNotNull(deals.assignExisting("draft_a", "deal_b"))
         clock.now += 4_000
-        runBlocking { sender.flush() }
+        runBlocking { sender.drain() }
 
         // 雲端回 409 拒絕後，本機不應停在 CONFIRMED(deal_b)，更不應留下永久阻擋整份草稿的 REJECTED(conflict) 列。
         assertNotEquals("deal_b", vault.draft("draft_a").dealId, "HTTP 409 後仍停在錯誤樂觀案 deal_b")
-        assertTrue(vault.mutations().isEmpty(), "HTTP 409 留下永久阻擋的 REJECTED(conflict) 列：${vault.mutations()}")
+        assertTrue(vault.legacyWrites().isEmpty(), "HTTP 409 留下永久阻擋的 REJECTED(conflict) 列：${vault.legacyWrites()}")
     }
 
     @Test
@@ -310,78 +237,33 @@ class Pr79ReviewDataReproTest {
         val refreshJob = async { editor.refresh("draft_a") }
         getStarted.await()
 
-        // 網路在途期間，使用者把 draft_a 改選到 deal_b
-        assertNotNull(deals.assignExisting("draft_a", "deal_b"))
-        assertEquals("deal_b", vault.draft("draft_a").dealId)
-        assertEquals(DraftAssignmentStatus.DRAFT_ASSIGNMENT_STATUS_CONFIRMED, vault.draft("draft_a").assignmentStatus)
+        // 網路在途期間，使用者把 draft_a 改選到 deal_b（連網入口：本機資料還沒動，動作已經排好了）
+        val id = requireNotNull(deals.assignExisting("draft_a", "deal_b")) { "改選要收下" }
+        assertEquals(id, deals.onlineAssignment("draft_a")?.clientMutationId, "使用者按的就是這一筆")
+        assertEquals("deal_b", deals.onlineAssignment("draft_a")?.targetDealId, "動作指向使用者選的那一案")
+        assertEquals("deal_a", vault.draft("draft_a").dealId, "連網模型不先寫本機草稿")
 
         // 放行舊的 GET 回應
         releaseGet.complete(Unit)
         refreshJob.await()
 
-        // 使用者剛做的樂觀歸案不可被舊的雲端回應蓋回 SUGGESTED / deal_a！
-        assertEquals("deal_b", vault.draft("draft_a").dealId, "背景 refresh 覆蓋了使用者剛做的改選")
+        // 舊的雲端回應不可以把使用者剛做的改選收掉，也不可以蓋掉它的目標。
+        assertEquals(id, deals.onlineAssignment("draft_a")?.clientMutationId, "背景 refresh 收掉了使用者的改選")
+        assertEquals("deal_b", deals.onlineAssignment("draft_a")?.targetDealId)
         assertEquals(
-            DraftAssignmentStatus.DRAFT_ASSIGNMENT_STATUS_CONFIRMED,
+            DraftAssignmentStatus.DRAFT_ASSIGNMENT_STATUS_SUGGESTED,
             vault.draft("draft_a").assignmentStatus,
-            "背景 refresh 把已歸到覆蓋回 SUGGESTED",
-        )
-    }
-
-    @Test
-    fun `REPRO_4_兩件草稿交錯_甲離線開新案後乙選到該暫存案上線不可送出 local id 造成 404`() {
-        val clock = FixedClock(Instant.parse("2026-12-14T00:00:00Z").toEpochMilli())
-        val vault = Vault(testDatabase(), clock, { taipei })
-        val cloud = DealFakeCloud()
-        val deals = DealCoordinator(vault, cloud, clock, { taipei })
-        val sender = MutationSender(
-            vault = vault,
-            api = cloud,
-            clock = clock,
-            onDealReceipt = { m, r -> deals.applyReceipt(m, r) },
-            onDealConflict = { m, r -> deals.onConflict(m, r) },
-            onDealRejected = { m, r -> deals.onRejected(m, r) },
+            "舊回應只換已確認內容，不動使用者剛按的那一筆",
         )
 
-        vault.saveDeal(makeDeal("deal_a", "五店擴點"))
-        cloud.seedDeal(makeDeal("deal_a", "五店擴點"))
-        val draftA = dealLabelDraft(
-            "draft_a", "deal_a", "五店擴點", DraftAssignmentStatus.DRAFT_ASSIGNMENT_STATUS_SUGGESTED,
-            brandId = "brand_qinghe", brandDisplayName = "晴禾選品",
-        )
-        val draftB = dealLabelDraft(
-            "draft_b", "deal_a", "五店擴點", DraftAssignmentStatus.DRAFT_ASSIGNMENT_STATUS_SUGGESTED,
-            brandId = "brand_qinghe", brandDisplayName = "晴禾選品",
-        )
-        vault.saveDraft(draftA)
-        vault.saveDraft(draftB)
-        cloud.seedDraft(draftA)
-        cloud.seedDraft(draftB)
-
-        // 離線：甲草稿開新案「新案X」
-        cloud.offline = true
-        assertNotNull(deals.createNew("draft_a", "新案X"))
-
-        // 乙草稿打開改選清單：不可看到尚未拿到雲端 id 的 local_ 暫存案，直接點也必須被擋下。
-        val localId = vault.pendingDealIds().single()
-        val uiB = DealProjection.draftDealUi(vault, "draft_b", clock.nowMs(), taipei)!!
-        assertTrue(
-            uiB.choices.none { it.dealId == localId || it.dealId.startsWith("local_") },
-            "改選清單露出了本機暫存案：${uiB.choices.map { it.dealId }}",
-        )
-        assertNull(deals.assignExisting("draft_b", localId), "local_ 暫存案不可被別的草稿選入")
-
-        // 上線 flush：甲的新案拿到雲端 id；乙沒有送出任何 local_ id，維持原本的猜測。
-        cloud.offline = false
+        // 四秒後送出：使用者最後做的選擇才是結果。
         clock.now += 4_000
-        runBlocking { sender.flush() }
-
-        val serverNew = cloud.serverDeals.values.single { it.shortName == "新案X" }
-        assertTrue(cloud.assignCalls.none { it.bodyJson.contains("local_") }, "有送出的請求帶 local_ id")
-        assertEquals(serverNew.dealId, vault.draft("draft_a").dealId)
-        assertEquals("deal_a", cloud.serverDrafts["draft_b"]!!.dealId)
-        assertEquals("deal_a", vault.draft("draft_b").dealId)
-        assertTrue(vault.mutations().isEmpty(), "留下失敗列：${vault.mutations()}")
+        val flush = runBlocking { deals.flushOnlineAssignments() }
+        assertEquals(1, flush.applied.size)
+        assertEquals("deal_b", baseCloud.serverDrafts["draft_a"]!!.dealId)
+        assertEquals("deal_b", vault.draft("draft_a").dealId)
+        assertEquals(DraftAssignmentStatus.DRAFT_ASSIGNMENT_STATUS_CONFIRMED, vault.draft("draft_a").assignmentStatus)
+        assertTrue(vault.legacyWrites().isEmpty())
     }
 
     @Test
@@ -390,7 +272,7 @@ class Pr79ReviewDataReproTest {
         val vault = Vault(testDatabase(), clock, { taipei })
         val cloud = DealFakeCloud()
         val deals = DealCoordinator(vault, cloud, clock, { taipei })
-        val sender = MutationSender(
+        val sender = LegacyWriteDrain(
             vault = vault,
             api = cloud,
             clock = clock,
@@ -415,7 +297,7 @@ class Pr79ReviewDataReproTest {
 
         // 上線送出
         cloud.offline = false
-        runBlocking { sender.flush() }
+        runBlocking { sender.drain() }
 
         assertTrue(
             cloud.serverDeals.values.none { it.shortName == "誤開的新案" },
@@ -424,11 +306,11 @@ class Pr79ReviewDataReproTest {
         assertEquals("deal_a", vault.draft("draft_a").dealId)
         assertEquals(DraftAssignmentStatus.DRAFT_ASSIGNMENT_STATUS_SUGGESTED, vault.draft("draft_a").assignmentStatus)
         assertTrue(vault.pendingDealIds().isEmpty(), "復原後仍留下 local_ 暫存案")
-        assertTrue(vault.mutations().isEmpty())
+        assertTrue(vault.legacyWrites().isEmpty())
     }
 
     @Test
-    fun `REPRO_7_雲端 400 拒絕且補拉失敗時回滾 preimage 並清掉 local 暫存案與 deal_last`() {
+    fun `REPRO_7_雲端 400 拒絕後草稿回到未歸案，本機不留暫存案與挑選記號`() {
         val clock = FixedClock(Instant.parse("2026-12-14T00:00:00Z").toEpochMilli())
         val vault = Vault(testDatabase(), clock, { taipei })
         val baseCloud = DealFakeCloud()
@@ -447,14 +329,6 @@ class Pr79ReviewDataReproTest {
             }
         }
         val deals = DealCoordinator(vault, cloud, clock, { taipei })
-        val sender = MutationSender(
-            vault = vault,
-            api = cloud,
-            clock = clock,
-            onDealReceipt = { m, r -> deals.applyReceipt(m, r) },
-            onDealConflict = { m, r -> deals.onConflict(m, r) },
-            onDealRejected = { m, r -> deals.onRejected(m, r) },
-        )
         val unassigned = dealLabelDraft(
             "draft_u", "", "", DraftAssignmentStatus.DRAFT_ASSIGNMENT_STATUS_UNASSIGNED,
             suggestedShortName = "通路聯名",
@@ -464,21 +338,30 @@ class Pr79ReviewDataReproTest {
         vault.saveDraft(unassigned)
         baseCloud.seedDraft(unassigned)
 
-        assertNotNull(deals.createNew("draft_u", "通路聯名"))
-        assertNotNull(vault.setting("deal_last:draft_u"))
-        assertTrue(vault.pendingDealIds().isNotEmpty())
+        val id = requireNotNull(deals.createNew("draft_u", "通路聯名")) { "開新案要收下" }
+        // 連網入口不先建本機暫存案，也不留「挑選過的案子」記號：送的當下才問雲端要 id。
+        assertTrue(vault.pendingDealIds().isEmpty(), "連網模型不建 local_ 暫存案：${vault.pendingDealIds()}")
+        assertTrue(vault.allDeals().none { it.shortName == "通路聯名" })
+        assertTrue(
+            vault.settings().keys.none { it.startsWith("deal_undo:") || it.startsWith("deal_after_status:") },
+        )
         clock.now += 4_000
-        runBlocking { sender.flush() }
+        runBlocking { deals.flushOnlineAssignments() }
 
         val after = vault.draft("draft_u")
         assertEquals("", after.dealId)
         assertEquals(DraftAssignmentStatus.DRAFT_ASSIGNMENT_STATUS_UNASSIGNED, after.assignmentStatus)
         assertEquals("", after.dealShortName)
-        assertTrue(vault.pendingDealIds().isEmpty(), "回滾後仍留下 local_ 暫存案：${vault.pendingDealIds()}")
+        assertEquals(OnlineActionPhase.FAILED, deals.onlineAssignmentById(id)?.phase, "停在原地等使用者決定")
+        assertTrue(vault.pendingDealIds().isEmpty(), "拒絕後仍留下 local_ 暫存案：${vault.pendingDealIds()}")
         assertTrue(vault.allDeals().none { it.dealId.startsWith("local_") || it.shortName == "通路聯名" })
-        assertNull(vault.setting("deal_last:draft_u"), "回滾後仍留下 deal_last")
-        assertTrue(vault.mutations().isEmpty(), "拒絕後留下卡死列：${vault.mutations()}")
+        assertNull(vault.setting("deal_last:draft_u"), "拒絕後仍留下挑選記號")
+        assertTrue(vault.legacyWrites().isEmpty(), "拒絕後留下卡死列：${vault.legacyWrites()}")
         assertTrue(vault.settings().keys.none { it.startsWith("deal_undo:") || it.startsWith("deal_after_status:") })
+
+        // 放棄這一筆之後，這張卡回到可以再開一次新案。
+        assertNotNull(deals.dismissOnlineAssignment(id))
+        assertTrue(deals.assignmentAvailability("draft_u", onlineNow = true).create, "不會被永久擋住")
     }
 
     @Test

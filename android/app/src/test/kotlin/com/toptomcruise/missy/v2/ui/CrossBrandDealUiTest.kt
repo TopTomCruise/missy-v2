@@ -129,8 +129,8 @@ class CrossBrandDealUiTest {
         assertEquals(DealAssignmentStateUi.UNASSIGNED, presenter.ui.value.draft?.deal?.status)
         assertTrue("點了要閃離線圖示", row("deal-pick-offline", unmerged = true))
         assertTrue(
-            "不可留在本機或排進佇列（${vault.mutations().size}）",
-            vault.mutations().isEmpty(),
+            "不可留在本機或排進佇列（${vault.legacyWrites().size}）",
+            vault.legacyWrites().isEmpty(),
         )
     }
 

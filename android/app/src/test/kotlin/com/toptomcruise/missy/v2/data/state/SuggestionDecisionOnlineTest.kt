@@ -1,5 +1,12 @@
 package com.toptomcruise.missy.v2.data.state
 
+import com.toptomcruise.missy.v2.data.seedLegacyWrite
+import com.toptomcruise.missy.v2.data.net.ProtoJson
+import com.toptomcruise.missy.v2.data.draft.PendingMutation
+import com.toptomcruise.missy.v2.data.draft.MutationRoute
+import com.toptomcruise.missy.v2.data.draft.Mutations
+import com.toptomcruise.missy.v2.data.undo
+import com.toptomcruise.missy.v2.data.decideSuggestion
 import android.app.Application
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -16,7 +23,7 @@ import com.toptomcruise.missy.v2.data.auth.SessionPair
 import com.toptomcruise.missy.v2.data.db.Vault
 import com.toptomcruise.missy.v2.data.draft.DraftEditor
 import com.toptomcruise.missy.v2.data.draft.MutationRejection
-import com.toptomcruise.missy.v2.data.draft.MutationSender
+import com.toptomcruise.missy.v2.data.draft.LegacyWriteDrain
 import com.toptomcruise.missy.v2.data.draft.OnlineActionPhase
 import com.toptomcruise.missy.v2.data.draft.UndoWindow
 import com.toptomcruise.missy.v2.data.net.ApiException
@@ -73,7 +80,7 @@ class SuggestionDecisionOnlineTest {
     private lateinit var vault: Vault
     private lateinit var cloud: DecisionCloud
     private lateinit var editor: DraftEditor
-    private lateinit var sender: MutationSender
+    private lateinit var sender: LegacyWriteDrain
     private lateinit var repository: MissyRepository
 
     private val workspace = "ws_sugg"
@@ -93,7 +100,7 @@ class SuggestionDecisionOnlineTest {
         vault = testVault(clock, taipei)
         cloud = DecisionCloud()
         editor = DraftEditor(vault, cloud, clock, schedule = {})
-        sender = MutationSender(
+        sender = LegacyWriteDrain(
             vault = vault,
             api = cloud,
             clock = clock,
@@ -124,7 +131,7 @@ class SuggestionDecisionOnlineTest {
         assertEquals("建議卡立刻收起", SuggestionState.SUGGESTION_STATE_ACCEPTED, ui.suggestions.single().state)
         assertEquals("不先寫本機信稿", original, vault.letter(letterId)!!.subject)
         assertEquals("本機建議還是等決定", SuggestionState.SUGGESTION_STATE_PENDING, vault.suggestion(suggestionId)!!.state)
-        assertTrue("不進離線佇列", vault.mutations().isEmpty())
+        assertTrue("不進離線佇列", vault.legacyWrites().isEmpty())
 
         assertTrue(repository.undo(id))
         assertEquals(original, draftUi().letters.single().subject)
@@ -132,7 +139,7 @@ class SuggestionDecisionOnlineTest {
         clock.now += UndoWindow.WINDOW_MS
         assertNull(repository.flushOnlineDecisions())
         assertTrue("復原等於沒按過", cloud.sentIds.isEmpty())
-        assertTrue(vault.mutations().isEmpty())
+        assertTrue(vault.legacyWrites().isEmpty())
     }
 
     // ------------------------------------------------------------ 送出成功
@@ -154,7 +161,7 @@ class SuggestionDecisionOnlineTest {
         assertEquals("版號照雲端回執前進", 3L, vault.letter(letterId)!!.revision)
         assertEquals(SuggestionState.SUGGESTION_STATE_ACCEPTED, vault.suggestion(suggestionId)!!.state)
         assertEquals(MutationSyncState.SYNCED, draftUi().letterSync.getValue(letterId).state)
-        assertTrue(vault.mutations().isEmpty())
+        assertTrue(vault.legacyWrites().isEmpty())
     }
 
     @Test
@@ -166,7 +173,7 @@ class SuggestionDecisionOnlineTest {
         assertEquals("主旨不動", original, draftUi().letters.single().subject)
         assertEquals(SuggestionState.SUGGESTION_STATE_KEPT_ORIGINAL, draftUi().suggestions.single().state)
         assertEquals(SuggestionState.SUGGESTION_STATE_PENDING, vault.suggestion(suggestionId)!!.state)
-        assertTrue(vault.mutations().isEmpty())
+        assertTrue(vault.legacyWrites().isEmpty())
 
         clock.now += UndoWindow.WINDOW_MS
         repository.flushOnlineDecisions()
@@ -174,7 +181,7 @@ class SuggestionDecisionOnlineTest {
         assertEquals(original, vault.letter(letterId)!!.subject)
         assertEquals("保留原文不換信稿版號", 2L, vault.letter(letterId)!!.revision)
         assertEquals(SuggestionState.SUGGESTION_STATE_KEPT_ORIGINAL, vault.suggestion(suggestionId)!!.state)
-        assertTrue(vault.mutations().isEmpty())
+        assertTrue(vault.legacyWrites().isEmpty())
     }
 
     // ------------------------------------------------------------ 失敗與重試
@@ -209,7 +216,7 @@ class SuggestionDecisionOnlineTest {
         assertNull(editor.onlineSuggestionDecisionFor(letterId))
         assertEquals(proposed, draftUi().letters.single().subject)
         assertEquals(SuggestionState.SUGGESTION_STATE_ACCEPTED, draftUi().suggestions.single().state)
-        assertTrue(vault.mutations().isEmpty())
+        assertTrue(vault.legacyWrites().isEmpty())
     }
 
     @Test
@@ -226,7 +233,7 @@ class SuggestionDecisionOnlineTest {
         assertEquals("回到原文後以雲端最新內容為準", "別台改過的主旨", rejected.letters.single().subject)
         assertEquals(MutationSyncState.REJECTED, rejected.letterSync.getValue(letterId).state)
         assertEquals(MutationRejection.VERSION_CONFLICT, rejected.letterSync.getValue(letterId).rejection)
-        assertTrue(vault.mutations().isEmpty())
+        assertTrue(vault.legacyWrites().isEmpty())
 
         // 同一個 id 重送只會拿到同一張衝突回執：不再留重試圖示，停在雲端那一版。
         repository.retryRejected(id)
@@ -268,7 +275,7 @@ class SuggestionDecisionOnlineTest {
         assertNull(repository.suggestionDecisionOnline(suggestionId, SuggestionDecisionKind.SUGGESTION_DECISION_KIND_KEEP_ORIGINAL))
         assertEquals(original, draftUi().letters.single().subject)
         assertEquals(SuggestionState.SUGGESTION_STATE_PENDING, vault.suggestion(suggestionId)!!.state)
-        assertTrue(vault.mutations().isEmpty())
+        assertTrue(vault.legacyWrites().isEmpty())
         clock.now += UndoWindow.WINDOW_MS
         assertNull(repository.flushOnlineDecisions())
         assertTrue(cloud.sentIds.isEmpty())
@@ -284,7 +291,7 @@ class SuggestionDecisionOnlineTest {
         assertFalse("版號對不上就不能採用", availability.accept)
         assertTrue("保留原文只改建議狀態，還是可以按", availability.keepOriginal)
         assertNull(repository.suggestionDecisionOnline(suggestionId, SuggestionDecisionKind.SUGGESTION_DECISION_KIND_ACCEPT))
-        assertTrue(vault.mutations().isEmpty())
+        assertTrue(vault.legacyWrites().isEmpty())
     }
 
     @Test
@@ -448,17 +455,14 @@ class SuggestionDecisionOnlineTest {
     @Test
     fun `升級前留在佇列的建議決定照舊送完，不丟`() = runBlocking {
         seed()
-        // 升級前就是走這條路（DraftEditor.decideSuggestion）把意圖寫進佇列；現在只剩舊列會這樣進來。
-        val id = requireNotNull(
-            editor.decideSuggestion(suggestionId, SuggestionDecisionKind.SUGGESTION_DECISION_KIND_ACCEPT),
-        )
+        // 升級前留在資料庫裡的舊列；正式程式沒有新增入口，只有測試會直接寫這一張表（票 #112）。
+        val id = legacyDecisionRow(SuggestionDecisionKind.SUGGESTION_DECISION_KIND_ACCEPT)
         clock.now += UndoWindow.WINDOW_MS
-        assertFalse("舊列還沒送完，新的決定先不插隊", repository.suggestionActions(suggestionId).accept)
 
-        val flushed = sender.flush()
+        val flushed = sender.drain()
         assertEquals(1, flushed.sent)
         assertEquals(listOf(id), cloud.appliedIds)
-        assertTrue("舊列送完就離開佇列", vault.mutations().isEmpty())
+        assertTrue("舊列送完就離開佇列", vault.legacyWrites().isEmpty())
         assertEquals(proposed, vault.letter(letterId)!!.subject)
         assertEquals(SuggestionState.SUGGESTION_STATE_ACCEPTED, vault.suggestion(suggestionId)!!.state)
         // 舊列送完、建議已經有結果：兩個入口都不再亮。
@@ -485,7 +489,7 @@ class SuggestionDecisionOnlineTest {
         assertEquals("第一次 503：本機記下被拒，沒有生效", listOf(id), cloud.sentIds)
         assertTrue(cloud.appliedIds.isEmpty())
         assertEquals(original, vault.letter(letterId)!!.subject)
-        assertTrue("連不上不排隊", vault.mutations().isEmpty())
+        assertTrue("連不上不排隊", vault.legacyWrites().isEmpty())
 
         restart()
         editor.refreshPendingDrafts()
@@ -506,7 +510,7 @@ class SuggestionDecisionOnlineTest {
     /** 程序被殺再開：同一個資料庫，新的編輯器、送出器與資料入口。 */
     private fun restart() {
         editor = DraftEditor(vault, cloud, clock, schedule = {})
-        sender = MutationSender(
+        sender = LegacyWriteDrain(
             vault = vault,
             api = cloud,
             clock = clock,
@@ -519,6 +523,19 @@ class SuggestionDecisionOnlineTest {
     private fun reopen(): MissyRepository {
         val reopenedEditor = DraftEditor(vault, cloud, clock, schedule = {})
         return buildRepository(vault, cloud, reopenedEditor)
+    }
+
+    /** 升級前那一筆建議決定：preimage 是當時那封信（送出的版本照它）。 */
+    private fun legacyDecisionRow(kind: SuggestionDecisionKind): String {
+        val id = "cm_legacy_$suggestionId"
+        val letter = requireNotNull(vault.letter(letterId))
+        val body = Mutations.suggestionDecision(Mutations.ref(workspace, id, suggestionId, 0), suggestionId, kind)
+        vault.seedLegacyWrite(
+            PendingMutation(id, suggestionId, MutationRoute.SUGGESTION_DECISION, ProtoJson.write(body)),
+            preImageJson = ProtoJson.write(letter),
+            field = "suggestion",
+        )
+        return id
     }
 
     private fun seed() {

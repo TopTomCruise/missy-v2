@@ -17,8 +17,8 @@ import com.toptomcruise.missy.v2.TodoAction
 import com.toptomcruise.missy.v2.TodoActionKind
 import com.toptomcruise.missy.v2.data.net.ProtoJson
 
-/** 會改伺服器狀態的動作；kind 決定要打哪一條路由（cloud/src/app.ts）。 */
-enum class MutationKind {
+/** 會改伺服器狀態的動作；route 決定要打哪一條路由（cloud/src/app.ts）。不是可以排隊的清單。 */
+enum class MutationRoute {
     LETTER_EDIT,
     LETTER_ATTACHMENT,
     PENDING_ANSWER,
@@ -27,7 +27,8 @@ enum class MutationKind {
     DRAFT_ASSIGN,
 }
 
-enum class MutationStatus { PENDING, SENT, REJECTED }
+/** 升級前舊列的狀態（票 #112）：佇列已刪，只剩「還沒送出去」與「停住等使用者」。 */
+enum class LegacyWriteStatus { PENDING, REJECTED }
 
 /**
  * 被拒絕的可顯示原因類別（B）：畫面依這幾類對文案，不直接顯示伺服器訊息。
@@ -57,18 +58,27 @@ enum class MutationRejection {
     }
 }
 
+/** 一筆要送給雲端的變更：身分、路由與內容；佇列已刪，這不再是資料庫的一列。 */
 data class PendingMutation(
     val clientMutationId: String,
     val entityId: String,
-    val kind: MutationKind,
-    val field: String,
-    val baseRevision: Long,
+    val route: MutationRoute,
     val bodyJson: String,
-    val notBefore: Long,
-    val status: MutationStatus,
-    val attempts: Int,
-    val lastError: String?,
+    /** 送出那一刻填的已確認版號：跟 body 裡的 mutation.baseRevision 同一個值（冪等對帳用）。 */
+    val baseRevision: Long = 0,
+)
+
+/** 升級前留在離線佇列的舊列（票 #112）：只讀、送、刪，沒有任何新增入口。 */
+data class LegacyWrite(
+    val clientMutationId: String,
+    val entityId: String,
+    val route: MutationRoute,
+    val field: String,
+    val bodyJson: String,
     val preImageJson: String,
+    val status: LegacyWriteStatus,
+    val lastError: String?,
+    val attempts: Int = 0,
     val createdAt: Long,
 )
 
@@ -174,36 +184,36 @@ object Mutations {
             .build()
 
     /**
-     * 送出前才把 id 與版本寫進內容：佇列只存「要做什麼」，不存預測的版號。
-     * 同一個 id 重送靠雲端先查回執；重試換新 id 後這裡也要換，否則只會拿回舊回執。
+     * 送出前才把 id 與版本寫進內容：舊列只存「要做什麼」，不存預測的版號。
+     * 同一個 id 重送靠雲端先查回執，不會生效兩次。
      */
-    fun withRef(row: PendingMutation, baseRevision: Long): String {
+    fun withRef(row: LegacyWrite, baseRevision: Long): String {
         fun MutationRef.filled() = toBuilder()
             .setClientMutationId(row.clientMutationId)
             .setBaseRevision(baseRevision)
             .build()
-        return when (row.kind) {
-            MutationKind.PENDING_ANSWER -> {
+        return when (row.route) {
+            MutationRoute.PENDING_ANSWER -> {
                 val body = PendingAnswer.newBuilder().also { ProtoJson.parseInto(row.bodyJson, it) }.build()
                 ProtoJson.write(body.toBuilder().setMutation(body.mutation.filled()).build())
             }
-            MutationKind.TODO_ACTION -> {
+            MutationRoute.TODO_ACTION -> {
                 val body = TodoAction.newBuilder().also { ProtoJson.parseInto(row.bodyJson, it) }.build()
                 ProtoJson.write(body.toBuilder().setMutation(body.mutation.filled()).build())
             }
-            MutationKind.LETTER_EDIT -> {
+            MutationRoute.LETTER_EDIT -> {
                 val body = LetterEdit.newBuilder().also { ProtoJson.parseInto(row.bodyJson, it) }.build()
                 ProtoJson.write(body.toBuilder().setMutation(body.mutation.filled()).build())
             }
-            MutationKind.LETTER_ATTACHMENT -> {
+            MutationRoute.LETTER_ATTACHMENT -> {
                 val body = LetterAttachmentEdit.newBuilder().also { ProtoJson.parseInto(row.bodyJson, it) }.build()
                 ProtoJson.write(body.toBuilder().setMutation(body.mutation.filled()).build())
             }
-            MutationKind.SUGGESTION_DECISION -> {
+            MutationRoute.SUGGESTION_DECISION -> {
                 val body = SuggestionDecision.newBuilder().also { ProtoJson.parseInto(row.bodyJson, it) }.build()
                 ProtoJson.write(body.toBuilder().setMutation(body.mutation.filled()).build())
             }
-            MutationKind.DRAFT_ASSIGN -> {
+            MutationRoute.DRAFT_ASSIGN -> {
                 val body = com.toptomcruise.missy.v2.AssignDraft.newBuilder()
                     .also { ProtoJson.parseInto(row.bodyJson, it) }
                     .build()

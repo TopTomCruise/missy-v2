@@ -1,5 +1,7 @@
 package com.toptomcruise.missy.v2.data.state
 
+import com.toptomcruise.missy.v2.data.field
+import com.toptomcruise.missy.v2.data.todoAction
 import android.app.Application
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -24,8 +26,10 @@ import com.toptomcruise.missy.v2.data.domain.DueReminderRecord
 import com.toptomcruise.missy.v2.data.domain.DueReminderState
 import com.toptomcruise.missy.v2.data.domain.DueReminderKey
 import com.toptomcruise.missy.v2.data.draft.DraftEditor
-import com.toptomcruise.missy.v2.data.draft.MutationSender
-import com.toptomcruise.missy.v2.data.draft.MutationStatus
+import com.toptomcruise.missy.v2.data.draft.LegacyWriteDrain
+import com.toptomcruise.missy.v2.data.draft.OnlineActionPhase
+import com.toptomcruise.missy.v2.data.draft.LegacyWriteStatus
+import com.toptomcruise.missy.v2.data.draft.MutationRejection
 import com.toptomcruise.missy.v2.data.draft.PendingMutation
 import com.toptomcruise.missy.v2.data.draft.UndoWindow
 import com.toptomcruise.missy.v2.data.net.ApiException
@@ -111,7 +115,7 @@ class DueEditBehaviorTest {
     private lateinit var api: CloudApi
     private lateinit var auth: AuthRepository
     private lateinit var editor: DraftEditor
-    private lateinit var sender: MutationSender
+    private lateinit var sender: LegacyWriteDrain
     private lateinit var repository: MissyRepository
     private lateinit var presenter: T1Presenter
     private val network = FakeNetwork()
@@ -175,7 +179,7 @@ class DueEditBehaviorTest {
             googleToken = { _, _ -> "id-token" },
             clientId = "client-id",
         )
-        sender = MutationSender(
+        sender = LegacyWriteDrain(
             vault = vault,
             api = api,
             clock = clock,
@@ -225,7 +229,7 @@ class DueEditBehaviorTest {
         presenter.openDueEdit()
 
         assertEquals(DueEditPhase.Editing, presenter.ui.value.dueEdit?.phase)
-        assertTrue(vault.mutations().isEmpty())
+        assertTrue(vault.legacyWrites().isEmpty())
         assertEquals("2026-12-14", presenter.ui.value.due?.dueDateIso)
     }
 
@@ -240,7 +244,7 @@ class DueEditBehaviorTest {
         assertEquals("下週三", presenter.ui.value.dueEdit?.text)
         assertEquals("2026-12-14", vault.todo(todoId)!!.due.dueDate)
         // 連網送出：不進佇列，路上就是這一筆（畫面與資料層同一個答案）。
-        assertEquals(emptyList<PendingMutation>(), vault.mutationsForEntity(todoId))
+        assertEquals(emptyList<PendingMutation>(), vault.legacyWritesForEntity(todoId))
         assertEquals(DueReplyState.Waiting("下週三"), repository.dueReplyState(todoId))
         assertTrue("還沒送出就不算已送", cloud.attempts.isEmpty())
     }
@@ -278,7 +282,7 @@ class DueEditBehaviorTest {
         assertEquals(DueEditPhase.Done, edit.phase)
         assertEquals("2026-12-23", presenter.ui.value.due?.dueDateIso)
         assertTrue("未來的新期限那天會再響一次", presenter.ui.value.due!!.remindAgain)
-        assertTrue(vault.mutations().isEmpty())
+        assertTrue(vault.legacyWrites().isEmpty())
         assertTrue("補拉後本機期限真的換了", reschedules > 0)
     }
 
@@ -353,7 +357,7 @@ class DueEditBehaviorTest {
         assertEquals(MutationRejectionUi.INVALID_INPUT, edit.rejection)
         assertNotNull(edit.rejectedMutationId)
         assertEquals("2026-12-14", presenter.ui.value.due?.dueDateIso)
-        assertEquals(emptyList<PendingMutation>(), vault.mutationsForEntity(todoId))
+        assertEquals(emptyList<PendingMutation>(), vault.legacyWritesForEntity(todoId))
         assertTrue("被拒的那一筆還在，可以重試或放棄", repository.hasOnlineTodoAction(edit.rejectedMutationId!!))
     }
 
@@ -375,14 +379,14 @@ class DueEditBehaviorTest {
         assertEquals("2026-12-21", presenter.ui.value.due?.dueDateIso)
         assertEquals(
             listOf("再看看", "下週一"),
-            cloud.attempts.filter { it.kind == com.toptomcruise.missy.v2.data.draft.MutationKind.TODO_ACTION }
+            cloud.attempts.filter { it.route == com.toptomcruise.missy.v2.data.draft.MutationRoute.TODO_ACTION }
                 .mapNotNull { row ->
                     com.toptomcruise.missy.v2.TodoAction.newBuilder()
                         .also { com.toptomcruise.missy.v2.data.net.ProtoJson.parseInto(row.bodyJson, it) }
                         .build().replyText
                 },
         )
-        assertTrue(vault.mutations().isEmpty())
+        assertTrue(vault.legacyWrites().isEmpty())
     }
 
     @Test
@@ -398,12 +402,12 @@ class DueEditBehaviorTest {
         composeIdle()
         assertEquals(DueEditPhase.Offline, presenter.ui.value.dueEdit?.phase)
         assertEquals("下週三", presenter.ui.value.dueEdit?.text)
-        assertTrue(vault.mutations().isEmpty())
+        assertTrue(vault.legacyWrites().isEmpty())
 
         network.setOnline(true)
         presenter.submitDue()
         awaitEdit(DueEditPhase.Waiting)
-        assertEquals(emptyList<PendingMutation>(), vault.mutationsForEntity(todoId))
+        assertEquals(emptyList<PendingMutation>(), vault.legacyWritesForEntity(todoId))
         assertEquals(DueReplyState.Waiting("下週三"), repository.dueReplyState(todoId))
     }
 
@@ -417,13 +421,13 @@ class DueEditBehaviorTest {
 
         // 一張卡同一時間只讓一筆改動在路上：等待中被拒絕前，完成都先不排。
         assertNull("等待改期限時完成要收起", presenter.todo(todoId, TodoActionKind.TODO_ACTION_KIND_COMPLETE))
-        assertEquals(emptyList<PendingMutation>(), vault.mutationsForEntity(todoId))
+        assertEquals(emptyList<PendingMutation>(), vault.legacyWritesForEntity(todoId))
         assertEquals(DueReplyState.Waiting("再看看"), repository.dueReplyState(todoId))
 
         flushAll()
         awaitEdit(DueEditPhase.Rejected)
         assertNull("被拒絕時先處理那一筆，不能另外排完成", presenter.todo(todoId, TodoActionKind.TODO_ACTION_KIND_COMPLETE))
-        assertEquals(emptyList<PendingMutation>(), vault.mutationsForEntity(todoId))
+        assertEquals(emptyList<PendingMutation>(), vault.legacyWritesForEntity(todoId))
         val rejectedId = presenter.ui.value.dueEdit!!.rejectedMutationId!!
         assertTrue("被拒的那一筆還在路上，只是停住了", repository.hasOnlineTodoAction(rejectedId))
         assertTrue(repository.dueReplyState(todoId) is DueReplyState.Rejected)
@@ -475,7 +479,7 @@ class DueEditBehaviorTest {
                 presenter.ui.value.due?.sync?.state == MutationSyncStateUi.SYNCED &&
                 presenter.ui.value.due?.dueDateIso == "2026-12-20"
         }
-        assertTrue(vault.mutations().isEmpty())
+        assertTrue(vault.legacyWrites().isEmpty())
 
         // 放棄後回到最新內容，重新打開就可以打新的字。
         presenter.openDueEdit()
@@ -509,7 +513,7 @@ class DueEditBehaviorTest {
         }
         flushAll()
         awaitCondition {
-            vault.mutationsForEntity(todoId).isEmpty() && presenter.ui.value.due?.dueDateIso == "2026-12-30"
+            vault.legacyWritesForEntity(todoId).isEmpty() && presenter.ui.value.due?.dueDateIso == "2026-12-30"
         }
 
         assertNull("不是這次回覆的那一版，就要回到一般顯示", presenter.ui.value.dueEdit)
@@ -554,7 +558,7 @@ class DueEditBehaviorTest {
         composeIdle()
         assertNull("版號沒有前進，就不是這次改期限改成的那一版", presenter.ui.value.dueEdit)
         assertEquals("2026-12-20", presenter.ui.value.due?.dueDateIso)
-        assertEquals("沒有佇列列", emptyList<PendingMutation>(), vault.mutationsForEntity(todoId))
+        assertEquals("沒有佇列列", emptyList<PendingMutation>(), vault.legacyWritesForEntity(todoId))
     }
 
     @Test
@@ -605,7 +609,7 @@ class DueEditBehaviorTest {
         presenter.submitDue()
         composeIdle()
 
-        assertEquals("完成被拒時不能多排一筆改期限", 0, vault.mutationsForEntity(todoId).size)
+        assertEquals("完成被拒時不能多排一筆改期限", 0, vault.legacyWritesForEntity(todoId).size)
         assertNull(presenter.ui.value.dueEdit)
         assertEquals(completeId, presenter.ui.value.due?.sync?.clientMutationId)
     }
@@ -624,7 +628,7 @@ class DueEditBehaviorTest {
             presenter.ui.value.dueEdit == null && presenter.ui.value.due?.dueDateIso == "2026-12-14"
         }
         assertEquals("2026-12-14", presenter.ui.value.due?.dueDateIso)
-        assertTrue(vault.mutations().isEmpty())
+        assertTrue(vault.legacyWrites().isEmpty())
         assertTrue("原本那天的提醒照樣響", presenter.ui.value.due?.remindAgain == true)
     }
 
@@ -875,7 +879,7 @@ class DueEditBehaviorTest {
             1,
             sentBefore,
         )
-        assertEquals("連網送出沒有佇列列", emptyList<PendingMutation>(), vault.mutationsForEntity(todoId))
+        assertEquals("連網送出沒有佇列列", emptyList<PendingMutation>(), vault.legacyWritesForEntity(todoId))
 
         network.setOnline(true)
         awaitCondition { presenter.ui.value.sync.online }
@@ -935,8 +939,8 @@ class DueEditBehaviorTest {
         composeIdle()
 
         assertTrue(
-            "按叉放棄必須刪掉被拒絕的修改，不能留孤兒在佇列裡（rows=${vault.mutationsForEntity(todoId).size}）",
-            vault.mutationsForEntity(todoId).isEmpty(),
+            "按叉放棄必須刪掉被拒絕的修改，不能留孤兒在佇列裡（rows=${vault.legacyWritesForEntity(todoId).size}）",
+            vault.legacyWritesForEntity(todoId).isEmpty(),
         )
     }
 
@@ -954,7 +958,7 @@ class DueEditBehaviorTest {
         assertNotNull("佇列已清空時按完成不能被舊快照吃掉", completeId)
         // 票 #87：按下去只先動畫面，滿 4 秒才送；按得下去就是資料層收下了。
         assertEquals(TodoState.TODO_STATE_ADDED, vault.todo(todoId)?.state)
-        assertTrue("連網送出不寫佇列", vault.mutationsForEntity(todoId).isEmpty())
+        assertTrue("連網送出不寫佇列", vault.legacyWritesForEntity(todoId).isEmpty())
     }
 
     @Test
@@ -1052,7 +1056,7 @@ class DueEditBehaviorTest {
         awaitCondition { presenter.ui.value.due?.dueDateIso == "2026-12-20" }
         composeIdle()
         assertNull("雲端回同一版（rev 4）不能拿舊版號當 base 誤標成已改好", presenter.ui.value.dueEdit)
-        assertEquals("沒有佇列列", emptyList<PendingMutation>(), vault.mutationsForEntity(todoId))
+        assertEquals("沒有佇列列", emptyList<PendingMutation>(), vault.legacyWritesForEntity(todoId))
     }
 
     @Test
@@ -1110,7 +1114,7 @@ class DueEditBehaviorTest {
         awaitCondition { repository.dueReplyState(todoId) is DueReplyState.Settled }
         composeIdle()
 
-        assertEquals("沒有佇列列", emptyList<PendingMutation>(), vault.mutationsForEntity(todoId))
+        assertEquals("沒有佇列列", emptyList<PendingMutation>(), vault.legacyWritesForEntity(todoId))
         assertEquals("2026-12-24", vault.todo(todoId)?.due?.dueDate)
 
         // 使用者離開再重進：資料層已經記下這一筆，不能再鎖在等待。
@@ -1204,17 +1208,56 @@ class DueEditBehaviorTest {
                     }
                     rig.pump()
                 }
+
+                // 收尾前先看「雲端明確拒絕、那一筆還停著等使用者按重試」：畫面要說被拒，
+                // 而且是被雲端那一個原因拒絕。收尾會把這一筆解掉（再送一次或收成 None），之後就看不到這一種。
+                for ((todo, name) in listOf(rig.first to "A", rig.second to "B")) {
+                    val action = rig.editor.onlineTodoAction(todo) ?: continue
+                    if (action.phase != OnlineActionPhase.FAILED) continue
+                    val failed = rig.sent.lastOrNull { it.todoId == todo } ?: continue
+                    if (failed.applied || failed.rejection == null) continue
+                    val state = rig.repository.dueReplyState(todo)
+                    if (state !is DueReplyState.Rejected ||
+                        state.text != failed.text ||
+                        state.rejection != failed.rejection
+                    ) {
+                        violations += "序列 $index（seed $seed）$name 明確被拒（${failed.text}／${failed.rejection}）" +
+                            "畫面卻是 $state last=$failed：${log.joinToString(" ")}"
+                    }
+                }
                 rig.settle()
 
                 for ((todo, name) in listOf(rig.first to "A", rig.second to "B")) {
-                    if (rig.vault.mutationsForEntity(todo).isNotEmpty()) continue
+                    // 佇列已空＝沒有等送的舊列，也沒有還在路上的連網動作。
+                    if (rig.vault.legacyWritesForEntity(todo).isNotEmpty()) continue
+                    if (rig.editor.onlineTodoAction(todo) != null) continue
                     val submitted = if (todo == rig.first) rig.submittedFirst else rig.submittedSecond
                     val state = rig.repository.dueReplyState(todo)
                     if (submitted == 0 && state != DueReplyState.None) {
                         violations += "序列 $index（seed $seed）$name 沒送出過卻是 $state：${log.joinToString(" ")}"
                     }
-                    if (submitted > 0 && state !is DueReplyState.Settled) {
-                        violations += "序列 $index（seed $seed）$name 佇列已空卻停在 $state：${log.joinToString(" ")}"
+                    if (submitted == 0) continue
+                    // 送出去過、而且沒有任何東西還在路上：狀態要跟「雲端真的收到什麼」對得上。
+                    // 不是只排除 Waiting——那會同時放過「成功卻不是已改好」與「被拒卻沒有被拒」。
+                    val last = rig.sent.lastOrNull { it.todoId == todo }
+                    val where = "序列 $index（seed $seed）$name 佇列已空 state=$state" +
+                        " 最後一次送出=$last record=${rig.repository.dueReplies.value[todo]}" +
+                        " rev=${rig.vault.todo(todo)?.revision}：${log.joinToString(" ")}"
+                    when {
+                        last == null -> violations += "$where（送出去過卻沒有送出紀錄）"
+                        // 雲端收下了：只能是已改好，而且標的是雲端讀成的那一句。
+                        last.applied -> {
+                            if (state !is DueReplyState.Settled || state.text != last.text) {
+                                violations += "$where（雲端收下了，畫面要是 Settled(${last.text})）"
+                            }
+                        }
+                        // 沒有被收下、又沒有東西留在路上（收尾把它解掉了）：這一筆到此為止。
+                        // 只留 None 是合法的；Rejected／Settled 都代表畫面還有一筆已經不存在的結果。
+                        else -> {
+                            if (state != DueReplyState.None) {
+                                violations += "$where（沒有被收下、也沒有動作了，只會是 None）"
+                            }
+                        }
                     }
                 }
             } finally {
@@ -1284,7 +1327,7 @@ class DueEditBehaviorTest {
     private suspend fun flushAll() {
         clock.now += UndoWindow.WINDOW_MS
         repository.flushOnlineTodoActions()
-        sender.flush()
+        sender.drain()
     }
 
     private fun reopen(): T1Presenter {
@@ -1344,6 +1387,9 @@ class DueEditBehaviorTest {
         private var getsSinceSend = 0
         var submittedFirst = 0
         var submittedSecond = 0
+
+        /** 假雲端真的收到什麼：每一次送出的結果（外部系統收到什麼就是行為，不看內部佇列）。 */
+        val sent = mutableListOf<SentMutation>()
         private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
         private val presenterScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
@@ -1386,8 +1432,35 @@ class DueEditBehaviorTest {
 
             override suspend fun sendMutation(mutation: PendingMutation): Receipt {
                 getsSinceSend = 0
-                if (mutation.entityId != second) return cloud.sendMutation(mutation)
-                return sendSecond(mutation)
+                val text = com.toptomcruise.missy.v2.TodoAction.newBuilder()
+                    .also { ProtoJson.parseInto(mutation.bodyJson, it) }.build().replyText
+                val retried = sent.any { it.id == mutation.clientMutationId }
+                val receipt = try {
+                    if (mutation.entityId != second) cloud.sendMutation(mutation) else sendSecond(mutation)
+                } catch (error: ApiException) {
+                    sent += SentMutation(
+                        todoId = mutation.entityId,
+                        id = mutation.clientMutationId,
+                        text = text,
+                        applied = false,
+                        rejection = if (error.retryable) null else MutationRejection.of(error.code),
+                        retried = retried,
+                    )
+                    throw error
+                }
+                sent += SentMutation(
+                    todoId = mutation.entityId,
+                    id = mutation.clientMutationId,
+                    text = text,
+                    applied = receipt.status == ReceiptStatus.RECEIPT_STATUS_APPLIED,
+                    rejection = if (receipt.status == ReceiptStatus.RECEIPT_STATUS_CONFLICT) {
+                        MutationRejection.VERSION_CONFLICT
+                    } else {
+                        null
+                    },
+                    retried = retried,
+                )
+                return receipt
             }
         }
 
@@ -1416,7 +1489,7 @@ class DueEditBehaviorTest {
         }.build()
 
         val editor = DraftEditor(vault, api, clock, schedule = {})
-        val sender = MutationSender(
+        val sender = LegacyWriteDrain(
             vault = vault,
             api = api,
             clock = clock,
@@ -1486,19 +1559,33 @@ class DueEditBehaviorTest {
         }
 
         suspend fun retryOne(): RetryOutcome? {
-            val row = vault.mutations().firstOrNull { it.status == MutationStatus.REJECTED } ?: return null
-            return runCatching { repository.retryRejected(row.clientMutationId) }.getOrNull()
+            val row = vault.legacyWrites().firstOrNull { it.status == LegacyWriteStatus.REJECTED }
+            if (row != null) return runCatching { repository.retryRejected(row.clientMutationId) }.getOrNull()
+            val online = listOf(first, second)
+                .mapNotNull { editor.onlineTodoAction(it) }
+                .firstOrNull { it.phase == OnlineActionPhase.FAILED }
+                ?: return null
+            return runCatching { repository.retryRejected(online.clientMutationId) }.getOrNull()
         }
 
+        /** 這個 rig 自己的資料入口：連網動作只存在這一組 editor 的記憶體，別組的 flush 看不到。 */
         suspend fun pump() {
-            runCatching { flushAll() }
+            clock.now += UndoWindow.WINDOW_MS
+            runCatching { repository.flushOnlineTodoActions() }
+            runCatching { sender.drain() }
         }
 
         /** 收尾：能送就送、被拒絕就重試一次，還送不出去就放棄，讓每個序列都在佇列清空後受檢。 */
         suspend fun settle() {
             repeat(3) { pump() }
-            for (row in vault.mutations().filter { it.status == MutationStatus.REJECTED }) {
+            for (row in vault.legacyWrites().filter { it.status == LegacyWriteStatus.REJECTED }) {
                 if (runCatching { repository.retryRejected(row.clientMutationId) }.getOrNull() is RetryOutcome.Retried) {
+                    pump()
+                }
+            }
+            for (action in listOf(first, second).mapNotNull { editor.onlineTodoAction(it) }
+                .filter { it.phase == OnlineActionPhase.FAILED }) {
+                if (runCatching { repository.retryRejected(action.clientMutationId) }.getOrNull() is RetryOutcome.Retried) {
                     pump()
                 }
             }
@@ -1510,6 +1597,16 @@ class DueEditBehaviorTest {
             scope.cancel()
         }
     }
+
+/** 假的雲端真的收到哪一筆、結果是什麼：屬性測試用它把畫面狀態釘在外部世界的結果上。 */
+private data class SentMutation(
+    val todoId: String,
+    val id: String,
+    val text: String,
+    val applied: Boolean,
+    val rejection: MutationRejection?,
+    val retried: Boolean,
+)
 
     private class FakeSession(private val workspaceId: String) : SessionAccess {
         private var current: SessionPair? = SessionPair("tok", workspaceId)

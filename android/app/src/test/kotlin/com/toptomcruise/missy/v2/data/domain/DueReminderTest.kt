@@ -1,5 +1,7 @@
 package com.toptomcruise.missy.v2.data.domain
 
+import com.toptomcruise.missy.v2.data.undo
+import com.toptomcruise.missy.v2.data.todoAction
 import com.toptomcruise.missy.v2.TodoActionKind
 import com.toptomcruise.missy.v2.TodoDueSource
 import com.toptomcruise.missy.v2.TodoDueState
@@ -7,7 +9,7 @@ import com.toptomcruise.missy.v2.TodoState
 import com.toptomcruise.missy.v2.data.FakeCloudApi
 import com.toptomcruise.missy.v2.data.FixedClock
 import com.toptomcruise.missy.v2.data.draft.DraftEditor
-import com.toptomcruise.missy.v2.data.draft.MutationSender
+import com.toptomcruise.missy.v2.data.draft.LegacyWriteDrain
 import com.toptomcruise.missy.v2.data.draft.timestampFromEpochMillis
 import com.toptomcruise.missy.v2.data.reminder.DueReminderAlarms
 import com.toptomcruise.missy.v2.data.reminder.DueReminderCoordinator
@@ -519,9 +521,9 @@ class DueReminderTest {
         val clock = FixedClock(at(7, 29) + 59_000)
         val vault = testVault(clock)
         vault.saveDraft(draftWith(todo()))
-        val editor = DraftEditor(vault, FakeCloudApi(), clock, {}, timezone = { "Asia/Taipei" }) { "cm_snooze_before_0730" }
         val wake = at(7, 40)
-        editor.todoAction("todo_1", TodoActionKind.TODO_ACTION_KIND_SNOOZE, snoozeUntilMs = wake)
+        // 稍後已由雲端收下（票 #108 之後本機等回覆才換狀態）：提醒邏輯看的是收下後的卡片。
+        vault.saveTodo(todo(initialState = TodoState.TODO_STATE_SNOOZED, snoozedUntilMs = wake))
 
         clock.now = wake + 1_000
         // 稍後時間到：草稿清單重新看得到這一件（回到還沒決定），提醒卻不能補響。
@@ -550,12 +552,13 @@ class DueReminderTest {
         assertEquals(listOf("todo_1"), notifier.delivered)
         assertTrue(notifier.visible.isNotEmpty())
 
-        val editor = DraftEditor(vault, FakeCloudApi(), clock, {}, timezone = { "Asia/Taipei" }) { "cm_remove_after_shown" }
-        val id = editor.todoAction("todo_1", TodoActionKind.TODO_ACTION_KIND_REMOVE)!!
+        // 移除已由雲端收下：提醒看的是收下後的卡片，通知列要跟著收掉。
+        vault.saveTodo(vault.todo("todo_1")!!.toBuilder().setState(TodoState.TODO_STATE_DISMISSED).build())
         coordinator.run()
         assertTrue(notifier.visible.isEmpty(), "移除後通知列要收掉")
 
-        assertTrue(editor.undo(id))
+        // 4 秒內復原：卡片回到原狀，已經響過的那一則不重貼。
+        vault.saveTodo(vault.todo("todo_1")!!.toBuilder().setState(TodoState.TODO_STATE_ADDED).build())
         coordinator.run()
         assertEquals(1, notifier.delivered.size, "已響過的復原不重貼")
         assertTrue(notifier.visible.isEmpty())
@@ -570,7 +573,7 @@ class DueReminderTest {
         vault.saveDraft(draftWith(todo(id = "todo_1")))
         api.draft = vault.draft("draft_test")
         val editor = DraftEditor(vault, api, clock, {}, timezone = { "Asia/Taipei" })
-        val sender = MutationSender(
+        val sender = LegacyWriteDrain(
             vault = vault,
             api = api,
             clock = clock,
@@ -581,12 +584,12 @@ class DueReminderTest {
         val coordinator = DueReminderCoordinator(vault, notifier, FakeAlarms(), clock, { zone }, { true })
 
         val wake = at(7, 40)
-        editor.todoAction("todo_1", TodoActionKind.TODO_ACTION_KIND_SNOOZE, snoozeUntilMs = wake)
+        requireNotNull(editor.startOnlineTodoAction("todo_1", TodoActionKind.TODO_ACTION_KIND_SNOOZE, snoozeUntilMs = wake, onlineNow = true))
         coordinator.run()
 
         // 07:30 到達、4 秒窗結束，稍後送出到雲端；這時還不能響。
         clock.now = at(7, 30) + 5_000
-        runBlocking { sender.flush() }
+        runBlocking { editor.flushOnlineTodoActions() }
         coordinator.run()
         assertEquals(emptyList<String>(), notifier.delivered)
 
@@ -596,7 +599,13 @@ class DueReminderTest {
             TodoState.TODO_STATE_SUGGESTED,
             TodoSnooze.visible(listOf(vault.todo("todo_1")!!), clock.now).single().state,
         )
-        editor.todoAction("todo_1", TodoActionKind.TODO_ACTION_KIND_ADD)
+        // 加入待辦已由雲端收下：卡片回到 ADDED，稍後欄位清掉。
+        vault.saveTodo(
+            vault.todo("todo_1")!!.toBuilder()
+                .setState(TodoState.TODO_STATE_ADDED)
+                .clearSnoozedUntil()
+                .build(),
+        )
         assertEquals(TodoState.TODO_STATE_ADDED, vault.todo("todo_1")!!.state)
 
         coordinator.run()
@@ -613,7 +622,7 @@ class DueReminderTest {
         vault.saveDraft(draftWith(todo(id = "todo_1")))
         api.draft = vault.draft("draft_test")
         val editor = DraftEditor(vault, api, clock, {}, timezone = { "Asia/Taipei" })
-        val sender = MutationSender(
+        val sender = LegacyWriteDrain(
             vault = vault,
             api = api,
             clock = clock,
@@ -624,16 +633,22 @@ class DueReminderTest {
         val coordinator = DueReminderCoordinator(vault, notifier, FakeAlarms(), clock, { zone }, { true })
 
         val mondayNine = at(9, 0, date)
-        editor.todoAction("todo_1", TodoActionKind.TODO_ACTION_KIND_SNOOZE, snoozeUntilMs = mondayNine)
+        requireNotNull(editor.startOnlineTodoAction("todo_1", TodoActionKind.TODO_ACTION_KIND_SNOOZE, snoozeUntilMs = mondayNine, onlineNow = true))
         clock.now += 4_000
-        runBlocking { sender.flush() }
+        runBlocking { editor.flushOnlineTodoActions() }
 
         clock.now = at(7, 30, date)
         coordinator.run()
         assertEquals(emptyList<String>(), notifier.delivered)
 
         clock.now = at(9, 1, date)
-        editor.todoAction("todo_1", TodoActionKind.TODO_ACTION_KIND_ADD)
+        // 加入待辦已由雲端收下：卡片回到 ADDED，稍後欄位清掉。
+        vault.saveTodo(
+            vault.todo("todo_1")!!.toBuilder()
+                .setState(TodoState.TODO_STATE_ADDED)
+                .clearSnoozedUntil()
+                .build(),
+        )
         coordinator.run()
         assertEquals(emptyList<String>(), notifier.delivered)
     }

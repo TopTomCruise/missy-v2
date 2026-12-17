@@ -1,5 +1,11 @@
 package com.toptomcruise.missy.v2.data.state
 
+import com.toptomcruise.missy.v2.data.seedLegacyWrite
+import com.toptomcruise.missy.v2.data.draft.MutationRoute
+import com.toptomcruise.missy.v2.data.draft.Mutations
+import com.toptomcruise.missy.v2.data.field
+import com.toptomcruise.missy.v2.data.undo
+import com.toptomcruise.missy.v2.data.todoAction
 import android.app.Application
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -19,8 +25,8 @@ import com.toptomcruise.missy.v2.data.auth.SessionPair
 import com.toptomcruise.missy.v2.data.db.Vault
 import com.toptomcruise.missy.v2.data.draft.DraftEditor
 import com.toptomcruise.missy.v2.data.draft.MutationRejection
-import com.toptomcruise.missy.v2.data.draft.MutationSender
-import com.toptomcruise.missy.v2.data.draft.MutationStatus
+import com.toptomcruise.missy.v2.data.draft.LegacyWriteDrain
+import com.toptomcruise.missy.v2.data.draft.LegacyWriteStatus
 import com.toptomcruise.missy.v2.data.draft.OnlineTodoPhase
 import com.toptomcruise.missy.v2.data.draft.PendingMutation
 import com.toptomcruise.missy.v2.data.draft.UndoWindow
@@ -78,7 +84,7 @@ class TodoOnlineRestActionTest {
     private lateinit var vault: Vault
     private lateinit var cloud: RestCloud
     private lateinit var editor: DraftEditor
-    private lateinit var sender: MutationSender
+    private lateinit var sender: LegacyWriteDrain
     private lateinit var repository: MissyRepository
 
     private val workspace = "ws_test"
@@ -94,7 +100,7 @@ class TodoOnlineRestActionTest {
         vault.todosChangedListener = { todoChanges++ }
         cloud = RestCloud()
         editor = DraftEditor(vault, cloud, clock, schedule = {}, timezone = { taipei.id })
-        sender = MutationSender(
+        sender = LegacyWriteDrain(
             vault = vault,
             api = cloud,
             clock = clock,
@@ -123,14 +129,14 @@ class TodoOnlineRestActionTest {
         // 畫面立刻是已加入；資料庫與佇列一個字都沒動。
         assertEquals(TodoState.TODO_STATE_ADDED, card().state)
         assertEquals("不先寫本機卡片", TodoState.TODO_STATE_SUGGESTED, vault.todo(todoId)!!.state)
-        assertTrue("不進離線佇列", vault.mutations().isEmpty())
+        assertTrue("不進離線佇列", vault.legacyWrites().isEmpty())
 
         assertTrue(repository.undo(id))
         assertEquals(TodoState.TODO_STATE_SUGGESTED, card().state)
         clock.now += UndoWindow.WINDOW_MS
         assertNull(repository.flushOnlineTodoActions())
         assertTrue(cloud.sentIds.isEmpty())
-        assertTrue(vault.mutations().isEmpty())
+        assertTrue(vault.legacyWrites().isEmpty())
     }
 
     @Test
@@ -147,7 +153,7 @@ class TodoOnlineRestActionTest {
         assertEquals(TodoState.TODO_STATE_ADDED, vault.todo(todoId)!!.state)
         assertEquals("版號照雲端回執前進", 2L, vault.todo(todoId)!!.revision)
         assertTrue("提醒要重算（Vault 一換卡就通知）", todoChanges > 0)
-        assertTrue("沒有進離線佇列", vault.mutations().isEmpty())
+        assertTrue("沒有進離線佇列", vault.legacyWrites().isEmpty())
         assertEquals(TodoState.TODO_STATE_ADDED, card().state)
     }
 
@@ -163,7 +169,7 @@ class TodoOnlineRestActionTest {
         // 按下立刻是等待；期限還沒換，資料庫與佇列一個字都沒動。
         assertEquals(DueReplyState.Waiting("下週三"), repository.dueReplyState(todoId))
         assertEquals("2026-12-14", vault.todo(todoId)!!.due.dueDate)
-        assertTrue("不進離線佇列", vault.mutations().isEmpty())
+        assertTrue("不進離線佇列", vault.legacyWrites().isEmpty())
         assertTrue(cloud.sentIds.isEmpty())
 
         clock.now += UndoWindow.WINDOW_MS
@@ -182,7 +188,7 @@ class TodoOnlineRestActionTest {
         )
         assertEquals("卡片版號前進", 2L, vault.todo(todoId)!!.revision)
         assertEquals(DueReplyState.Settled("下週三", confirmed = true), repository.dueReplyState(todoId))
-        assertTrue(vault.mutations().isEmpty())
+        assertTrue(vault.legacyWrites().isEmpty())
     }
 
     // ---------------------------------------------------------------- 沒網路
@@ -198,7 +204,7 @@ class TodoOnlineRestActionTest {
         )
         assertEquals(TodoState.TODO_STATE_SUGGESTED, card().state)
         assertEquals("2026-12-14", vault.todo(todoId)!!.due.dueDate)
-        assertTrue("不進離線佇列", vault.mutations().isEmpty())
+        assertTrue("不進離線佇列", vault.legacyWrites().isEmpty())
         clock.now += UndoWindow.WINDOW_MS
         assertNull(repository.flushOnlineTodoActions())
         assertTrue(cloud.sentIds.isEmpty())
@@ -221,7 +227,7 @@ class TodoOnlineRestActionTest {
         assertEquals(MutationSyncState.REJECTED, failed.sync.state)
         // 加入被拒照原本的說明（再送一次會用你的內容、放棄就換成最新的），不是只給一顆重試圖示。
         assertFalse(failed.sync.onlineAction)
-        assertTrue(vault.mutations().isEmpty())
+        assertTrue(vault.legacyWrites().isEmpty())
 
         assertTrue(repository.retryOnlineTodoNow(id))
         assertEquals(listOf(id, id), cloud.sentIds)
@@ -252,7 +258,7 @@ class TodoOnlineRestActionTest {
         assertEquals("同一個 id 只生效一次", listOf(id), cloud.appliedIds)
         assertEquals("回應遺失那一筆拿回來了", "2026-12-23", vault.todo(todoId)!!.due.dueDate)
         assertEquals(DueReplyState.Settled("下週三", confirmed = true), repository.dueReplyState(todoId))
-        assertTrue(vault.mutations().isEmpty())
+        assertTrue(vault.legacyWrites().isEmpty())
     }
 
     @Test
@@ -310,7 +316,7 @@ class TodoOnlineRestActionTest {
         assertEquals("2026-12-23", vault.todo(todoId)!!.due.dueDate)
         assertEquals(3L, vault.todo(todoId)!!.revision)
         assertEquals(DueReplyState.Settled("下週三", confirmed = true), repository.dueReplyState(todoId))
-        assertTrue(vault.mutations().isEmpty())
+        assertTrue(vault.legacyWrites().isEmpty())
     }
 
     // ---------------------------------------------------------------- 背景補拉剛好拉到舊期限
@@ -346,20 +352,16 @@ class TodoOnlineRestActionTest {
     @Test
     fun `升級前留在佇列的加入與回覆舊列照舊送完`() = runBlocking {
         seed(state = TodoState.TODO_STATE_SUGGESTED)
-        // 升級前就是走這條路（DraftEditor.todoAction）把意圖寫進佇列；現在只剩舊筆會這樣進來。
-        val add = editor.todoAction(todoId, TodoActionKind.TODO_ACTION_KIND_ADD)!!
-        val reply = editor.todoAction(
-            todoId,
-            TodoActionKind.TODO_ACTION_KIND_REPLY,
-            replyText = "下週三",
-        )!!
-        assertEquals(2, vault.mutations().count { it.status == MutationStatus.PENDING })
+        // 升級前留在資料庫裡的舊筆；正式程式沒有新增入口，只有測試會直接寫這一張表（票 #112）。
+        val add = legacyTodo(TodoActionKind.TODO_ACTION_KIND_ADD)
+        val reply = legacyTodo(TodoActionKind.TODO_ACTION_KIND_REPLY, replyText = "下週三")
+        assertEquals(2, vault.legacyWrites().count { it.status == LegacyWriteStatus.PENDING })
         clock.now += UndoWindow.WINDOW_MS
 
-        val flushed = sender.flush()
+        val flushed = sender.drain()
         assertEquals(2, flushed.sent)
         assertEquals(setOf(add, reply), cloud.appliedIds.toSet())
-        assertTrue("舊筆送完就離開佇列", vault.mutations().isEmpty())
+        assertTrue("舊筆送完就離開佇列", vault.legacyWrites().isEmpty())
         assertEquals(TodoState.TODO_STATE_ADDED, vault.todo(todoId)!!.state)
         assertEquals("2026-12-23", vault.todo(todoId)!!.due.dueDate)
     }
@@ -375,8 +377,8 @@ class TodoOnlineRestActionTest {
     fun `升級前看不懂的舊回覆被新的連網回覆取代後_不能再顯示舊的拒絕`() = runBlocking {
         seed(state = TodoState.TODO_STATE_ADDED)
         cloud.replyDue = { null }
-        editor.todoAction(todoId, TodoActionKind.TODO_ACTION_KIND_REPLY, replyText = "再看看")!!
-        sender.flush()
+        legacyTodo(TodoActionKind.TODO_ACTION_KIND_REPLY, replyText = "再看看")
+        sender.drain()
         assertTrue(
             "前置：升級前的舊列停在看不懂",
             repository.dueReplyState(todoId) is DueReplyState.Rejected,
@@ -387,7 +389,7 @@ class TodoOnlineRestActionTest {
         requireNotNull(repository.todoActionOnline(todoId, TodoActionKind.TODO_ACTION_KIND_REPLY, replyText = "下週三"))
         clock.now += UndoWindow.WINDOW_MS
         repository.flushOnlineTodoActions()
-        sender.flush()
+        sender.drain()
 
         assertEquals("雲端已讀懂新的一句", "2026-12-23", vault.todo(todoId)!!.due.dueDate)
         assertEquals(
@@ -395,7 +397,7 @@ class TodoOnlineRestActionTest {
             DueReplyState.Settled("下週三", confirmed = true),
             repository.dueReplyState(todoId),
         )
-        assertTrue("被取代的舊列要一起收掉", vault.mutationsForEntity(todoId).isEmpty())
+        assertTrue("被取代的舊列要一起收掉", vault.legacyWritesForEntity(todoId).isEmpty())
     }
 
     /**
@@ -432,6 +434,26 @@ class TodoOnlineRestActionTest {
             Thread.sleep(5)
         }
         assertTrue("逾時未滿足條件", predicate())
+    }
+
+    /** 升級前那一筆待辦動作：帶著當時的卡片快照，送出的版本照快照。 */
+    private fun legacyTodo(kind: TodoActionKind, replyText: String = ""): String {
+        val todo = requireNotNull(vault.todo(todoId))
+        val clientId = "cm_legacy_${todoId}_${kind.name}"
+        val body = Mutations.todoAction(
+            Mutations.ref(workspace, clientId, todoId, todo.revision),
+            kind,
+            snoozeUntilEpochMs = null,
+            replyText = replyText,
+            removalReason = null,
+        )
+        vault.seedLegacyWrite(
+            PendingMutation(clientId, todoId, MutationRoute.TODO_ACTION, ProtoJson.write(body)),
+            preImageJson = ProtoJson.write(todo),
+            // 舊列記的是它改哪個伺服器欄位：回覆走 due，其餘狀態動作走 state。
+            field = if (kind == TodoActionKind.TODO_ACTION_KIND_REPLY) "due" else "state",
+        )
+        return clientId
     }
 
     private fun seed(state: TodoState) {

@@ -1,5 +1,7 @@
 package com.toptomcruise.missy.v2.data.state
 
+import com.toptomcruise.missy.v2.data.seedLegacyWrite
+import com.toptomcruise.missy.v2.data.draft.LegacyWrite
 import com.toptomcruise.missy.v2.Draft
 import com.toptomcruise.missy.v2.Receipt
 import com.toptomcruise.missy.v2.ReceiptStatus
@@ -12,8 +14,8 @@ import com.toptomcruise.missy.v2.TodoState
 import com.toptomcruise.missy.v2.data.FixedClock
 import com.toptomcruise.missy.v2.data.db.Vault
 import com.toptomcruise.missy.v2.data.draft.DraftEditor
-import com.toptomcruise.missy.v2.data.draft.MutationKind
-import com.toptomcruise.missy.v2.data.draft.MutationStatus
+import com.toptomcruise.missy.v2.data.draft.MutationRoute
+import com.toptomcruise.missy.v2.data.draft.LegacyWriteStatus
 import com.toptomcruise.missy.v2.data.draft.OnlineTodoPhase
 import com.toptomcruise.missy.v2.data.draft.PendingMutation
 import com.toptomcruise.missy.v2.data.draft.TodoActionAvailability
@@ -80,7 +82,7 @@ class TodoActionRulePropertyTest {
         val state = stateOf(stateCode)
         vault.saveTodo(todo(id, state, stateCode))
         val rows = queueRows(id, queueCode)
-        rows.forEach(vault::insertMutation)
+        rows.forEach({ write -> vault.seedLegacyWrite(write) })
         cloud.reset()
 
         // 先把記憶體動作帶到指定階段；沒有可做的動作就當作沒有記憶體動作。
@@ -126,7 +128,7 @@ class TodoActionRulePropertyTest {
         )
 
     private fun stopped(todoId: String): Boolean =
-        MutationSync.of(vault.mutationsForSyncEntity(todoId)).stopped
+        MutationSync.of(vault.legacyWritesForSyncEntity(todoId)).stopped
 
     private fun failAction(clientMutationId: String, todoId: String, online: Boolean) {
         clock.now += UndoWindow.WINDOW_MS
@@ -184,23 +186,21 @@ class TodoActionRulePropertyTest {
         }
     }
 
-    private fun queueRows(todoId: String, code: Int): List<PendingMutation> {
+    private fun queueRows(todoId: String, code: Int): List<LegacyWrite> {
         if (code == 0) return emptyList()
         val (status, error, body) = when (code) {
-            1 -> Triple(MutationStatus.PENDING, null, replyBody())
-            2 -> Triple(MutationStatus.REJECTED, "bad_request", replyBody())
-            3 -> Triple(MutationStatus.REJECTED, "conflict", replyBody())
-            else -> Triple(MutationStatus.REJECTED, "bad_request", stateBody())
+            1 -> Triple(LegacyWriteStatus.PENDING, null, replyBody())
+            2 -> Triple(LegacyWriteStatus.REJECTED, "bad_request", replyBody())
+            3 -> Triple(LegacyWriteStatus.REJECTED, "conflict", replyBody())
+            else -> Triple(LegacyWriteStatus.REJECTED, "bad_request", stateBody())
         }
         return listOf(
-            PendingMutation(
+            LegacyWrite(
                 clientMutationId = "cm_${todoId}_$code",
                 entityId = todoId,
-                kind = MutationKind.TODO_ACTION,
+                route = MutationRoute.TODO_ACTION,
                 field = "state",
-                baseRevision = 1,
                 bodyJson = body,
-                notBefore = 0,
                 status = status,
                 attempts = 1,
                 lastError = error,

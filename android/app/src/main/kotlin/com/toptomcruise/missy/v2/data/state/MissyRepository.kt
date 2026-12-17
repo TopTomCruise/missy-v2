@@ -40,13 +40,13 @@ import com.toptomcruise.missy.v2.data.domain.SourcePanel
 import com.toptomcruise.missy.v2.data.draft.DraftEditor
 import com.toptomcruise.missy.v2.data.draft.LetterActionAvailability
 import com.toptomcruise.missy.v2.data.draft.LetterActionKind
-import com.toptomcruise.missy.v2.data.draft.MutationKind
+import com.toptomcruise.missy.v2.data.draft.MutationRoute
 import com.toptomcruise.missy.v2.data.draft.MutationRejection
-import com.toptomcruise.missy.v2.data.draft.MutationStatus
+import com.toptomcruise.missy.v2.data.draft.LegacyWriteStatus
 import com.toptomcruise.missy.v2.data.draft.OnlineActionPhase
 import com.toptomcruise.missy.v2.data.draft.OnlineTodoPhase
 import com.toptomcruise.missy.v2.data.draft.PendingAnswerAvailability
-import com.toptomcruise.missy.v2.data.draft.PendingMutation
+import com.toptomcruise.missy.v2.data.draft.LegacyWrite
 import com.toptomcruise.missy.v2.data.draft.SuggestionDecisionAvailability
 import com.toptomcruise.missy.v2.data.draft.TodoActionAvailability
 import com.toptomcruise.missy.v2.data.draft.toEpochMs
@@ -235,7 +235,7 @@ class MissyRepository(
                 vault.allProcessingFlow(),
                 vault.allSegmentsFlow(),
                 vault.allTodosFlow(),
-                vault.mutationsFlow(),
+                vault.legacyWritesFlow(),
                 editor.onlineRevision,
                 homeRevision,
                 clockTick,
@@ -302,7 +302,7 @@ class MissyRepository(
         vault.todosFlow(draftId),
         vault.pendingFlow(draftId),
         vault.suggestionsFlow(draftId),
-        vault.mutationsFlow(),
+        vault.legacyWritesFlow(),
         vault.dealRowsFlow(),
         vault.dealSnapshotsFlow(),
         vault.settingsFlow(),
@@ -335,13 +335,9 @@ class MissyRepository(
         scope.launch(Dispatchers.IO) { runCatching { deals?.refreshBrand(brandId) } }
     }.flowOn(Dispatchers.IO)
 
-    fun confirmDraftDeal(draftId: String): String? = deals?.confirm(draftId)
-
-    fun assignDraftToDeal(draftId: String, dealId: String): String? = deals?.assignExisting(draftId, dealId)
-
     /**
      * 票 #111：確認、改選、開新案都走連網送出。沒網路、還有舊列要送、或這一份草稿已有一筆在路上就回 null；
-     * 不寫佇列、不動本機草稿，4 秒內復原也什麼都不送。舊的佇列入口（[confirmDraftDeal] 等）只給升級前的測試用。
+     * 不寫佇列、不動本機草稿，4 秒內復原也什麼都不送。
      */
     fun confirmDraftDealOnline(draftId: String): String? = deals?.startOnlineAssignment(
         draftId = draftId,
@@ -447,9 +443,6 @@ class MissyRepository(
     /** 歸案清單要能挑別的品牌的案子：補拉這個帳號所有品牌的案子（失敗就用本機快取）。 */
     suspend fun refreshAllDeals(): Boolean = deals?.refreshAllDeals() == true
 
-    /** 舊的佇列入口（票 #111 之後畫面不再呼叫）：只給升級前留在佇列的舊列與既有測試用。 */
-    fun createDealForDraft(draftId: String, shortName: String): String? = deals?.createNew(draftId, shortName)
-
     fun snoozeDeal(draftId: String) {
         if (deals != null) {
             deals.snooze(draftId)
@@ -488,7 +481,7 @@ class MissyRepository(
     fun due(todoId: String): Flow<DueUi?> = snapshots(
         vault.todoFlow(todoId),
         vault.allTodosFlow(),
-        vault.mutationsFlow(),
+        vault.legacyWritesFlow(),
         editor.onlineRevision,
         clockTick,
         online,
@@ -509,7 +502,7 @@ class MissyRepository(
     private fun snapshotDue(todoId: String): DueUi? {
         // 先讀佇列再讀卡片：回覆的刪除與新期限的寫入在同一個交易，
         // 佇列裡已經沒有回覆時，接著讀到的卡片一定已經是新的，不會拿舊期限標「已改好」。
-        val rows = vault.mutationsForSyncEntity(todoId)
+        val rows = vault.legacyWritesForSyncEntity(todoId)
         val source = vault.todo(todoId) ?: return null
         // 4 秒復原窗與送出中都以使用者的動作為準；被拒時回到原本狀態、只留重試圖示。
         val todo = editor.displayTodo(source)
@@ -551,7 +544,7 @@ class MissyRepository(
     /** 完成這一張待辦，並收掉通知列上這一件那一則；其他路徑不直接碰通知。 */
     fun completeTodo(todoId: String): String? {
         val dueDate = vault.todo(todoId)?.let { DueReminder.dueDateOf(it, zone())?.toString() }
-        val id = todoAction(todoId, TodoActionKind.TODO_ACTION_KIND_COMPLETE) ?: return null
+        val id = todoActionOnline(todoId, TodoActionKind.TODO_ACTION_KIND_COMPLETE) ?: return null
         if (dueDate != null) surfaces?.cancelReminder(workspaceId, todoId, dueDate)
         return id
     }
@@ -568,8 +561,8 @@ class MissyRepository(
     ) { snapshotTranscript(recordingId) }
 
     /** D9：待同步筆數；D8 用 online 判斷。 */
-    fun sync(): Flow<SyncUi> = invalidate(vault.mutationsFlow(), online).map {
-        SyncUi(online.value, vault.mutations().size)
+    fun sync(): Flow<SyncUi> = invalidate(vault.legacyWritesFlow(), online).map {
+        SyncUi(online.value, vault.legacyWrites().size)
     }.distinctUntilChanged()
 
     // ---------------------------------------------------------------- 錄音動作（A1～B4）
@@ -666,16 +659,6 @@ class MissyRepository(
 
     // ---------------------------------------------------------------- 待查、待辦、信稿（D3/D5/D7）
 
-    fun answerPending(pendingId: String, kind: PendingAnswerKind, text: String = ""): String? =
-        // 只有升級前留在佇列的舊列走這條（票 #109 之後畫面不再呼叫）。
-        editor.answerPending(pendingId, kind, text)
-
-    /**
-     * A：「確認無誤」一律走這裡。資料層自己取可確認的陳述；沒有陳述就回 null，不假裝補好。
-     * （舊佇列版；畫面的「確認無誤」走 [confirmPendingOnline]。）
-     */
-    fun confirmPending(pendingId: String): String? = editor.confirmPending(pendingId)
-
     /**
      * 這一題現在能按哪一種答案。畫面所有入口與 [pendingAnswerOnline] 都只問這一個答案，
      * 包括輸入框裡打的字：空白不能送，跟資料層收不收同一個判斷。
@@ -713,17 +696,6 @@ class MissyRepository(
     fun suggestionDecisionOnline(suggestionId: String, kind: SuggestionDecisionKind): String? =
         editor.startOnlineSuggestionDecision(suggestionId, kind, onlineNow = connectivity.isOnlineNow())
 
-    fun todoAction(
-        todoId: String,
-        kind: TodoActionKind,
-        snoozeUntilMs: Long? = null,
-        replyText: String = "",
-        removalReason: com.toptomcruise.missy.v2.SuppressionReason? = null,
-    ): String? =
-        // 只有升級前留在佇列的舊列走這條（票 #108 之後畫面不再呼叫）；改期限那一筆由
-        // DraftEditor 在排進佇列的交易內回報（onReplyQueued），這裡不再補記。
-        editor.todoAction(todoId, kind, snoozeUntilMs, replyText, removalReason)
-
     /**
      * 這張待辦現在能做哪些動作。畫面所有入口與 [todoActionOnline] 都只問這一個答案，
      * 不再各自用 online／queuedBusy／stopped 拼一套，才不會出現亮著卻沒有反應的按鈕。
@@ -757,7 +729,7 @@ class MissyRepository(
 
     /** 版本衝突停住的卡要先處理那一筆；其他被拒（例如看不懂期限）不擋新的動作。 */
     private fun todoStopped(todoId: String): Boolean =
-        MutationSync.of(vault.mutationsForSyncEntity(todoId)).stopped
+        MutationSync.of(vault.legacyWritesForSyncEntity(todoId)).stopped
 
     /** 這張卡有完成／稍後／移除在等復原、送出中或等重試：不能再排第二個動作。 */
     fun hasPendingOnlineTodo(todoId: String): Boolean = editor.hasOnlineTodoAction(todoId)
@@ -774,7 +746,7 @@ class MissyRepository(
         if (editor.isOnlineAction(clientMutationId)) return connectivity.isOnlineNow()
         if (deals?.isCrossBrandRetry(clientMutationId) == true) return connectivity.isOnlineNow()
         if (deals?.isAssignmentRetry(clientMutationId) == true) return connectivity.isOnlineNow()
-        return vault.mutation(clientMutationId)?.status == MutationStatus.REJECTED
+        return vault.legacyWrite(clientMutationId)?.status == LegacyWriteStatus.REJECTED
     }
 
     /** 重試並等結果（背景工作、測試與畫面共用）。被拒的那一筆失敗後再補拉一次雲端內容。 */
@@ -909,18 +881,8 @@ class MissyRepository(
      * 升級前留在佇列的信稿舊列才走這條（票 #110 之後畫面不再呼叫）：
      * 新動作一律走 [letterActionOnline]，不進離線佇列。
      */
-    fun editLetterField(letterId: String, field: LetterField, text: String = "", recipients: List<Recipient> = emptyList(), paragraphIndex: Int = 0): String? =
-        editor.editLetterField(letterId, field, text, recipients, paragraphIndex)
-    fun addAttachment(letterId: String, attachmentId: String, fileName: String, sizeBytes: Long): String? =
-        editor.editAttachment(letterId, attachmentId, AttachmentEditAction.ATTACHMENT_EDIT_ACTION_ADD, fileName, sizeBytes)
-
-    fun removeAttachment(letterId: String, attachmentId: String): String? =
-        editor.editAttachment(letterId, attachmentId, AttachmentEditAction.ATTACHMENT_EDIT_ACTION_REMOVE)
-
     suspend fun rewrite(letterId: String, field: LetterField, paragraphIndex: Int, ask: String): Suggestion? =
         editor.rewrite(letterId, field, paragraphIndex, ask)
-
-    fun decideSuggestion(suggestionId: String, kind: SuggestionDecisionKind): String? = editor.decideSuggestion(suggestionId, kind)
 
     /** 4 秒內按復原：整筆不送；超過就回 false，畫面只要重畫即可。 */
     fun undo(clientMutationId: String): Boolean {
@@ -928,21 +890,34 @@ class MissyRepository(
         if (deals?.undoCrossBrand(clientMutationId) == true) return true
         // 歸案的確認／改選／開新案：4 秒內收掉，還沒送出的東西什麼都不送。
         if (deals?.undoOnlineAssignment(clientMutationId) == true) return true
-        val row = vault.mutation(clientMutationId)
-        if (row?.kind == MutationKind.DRAFT_ASSIGN ||
-            (row == null && vault.setting("deal_undo:$clientMutationId") != null)
-        ) {
-            return deals?.undoAssignment(clientMutationId) ?: false
+        // 復原後補拉記號可能還在（剛才的補拉被這一筆擋下）：收回來就立刻補一次。
+        editor.onlineTodoActionById(clientMutationId)?.let { action ->
+            if (editor.undoOnlineTodoAction(clientMutationId)) {
+                pullIfMarked(action.draftId)
+                return true
+            }
         }
-        if (editor.undoOnlineTodoAction(clientMutationId)) return true
-        if (editor.undoOnlinePendingAnswer(clientMutationId)) return true
-        if (editor.undoOnlineSuggestionDecision(clientMutationId)) return true
-        if (editor.undoOnlineLetterAction(clientMutationId)) return true
-        val draftId = editor.draftIdOfMutation(clientMutationId)
-        if (!editor.undo(clientMutationId)) return false
-        // 復原後記號還在、這份草稿沒有等待中的列：立刻補拉；失敗留記號，下次開稿再補。
-        if (draftId != null) pullIfMarked(draftId)
-        return true
+        editor.onlinePendingAnswer(clientMutationId)?.let { action ->
+            if (editor.undoOnlinePendingAnswer(clientMutationId)) {
+                pullIfMarked(action.draftId)
+                return true
+            }
+        }
+        editor.onlineSuggestionDecision(clientMutationId)?.let { action ->
+            if (editor.undoOnlineSuggestionDecision(clientMutationId)) {
+                pullIfMarked(action.draftId)
+                return true
+            }
+        }
+        editor.onlineLetterActionById(clientMutationId)?.let { action ->
+            if (editor.undoOnlineLetterAction(clientMutationId)) {
+                pullIfMarked(action.draftId)
+                return true
+            }
+        }
+        // 升級前留在佇列的舊列已經沒有「4 秒內復原」這條路（復原窗只給連網動作）；
+        // 那一筆還在佇列就代表它會照原順序送出去。
+        return false
     }
 
     /**
@@ -999,12 +974,12 @@ class MissyRepository(
                 RetryOutcome.NotRejected
             }
         }
-        val before = vault.mutation(clientMutationId) ?: return@withContext RetryOutcome.NotRejected
-        if (before.status != MutationStatus.REJECTED) return@withContext RetryOutcome.NotRejected
+        val before = vault.legacyWrite(clientMutationId) ?: return@withContext RetryOutcome.NotRejected
+        if (before.status != LegacyWriteStatus.REJECTED) return@withContext RetryOutcome.NotRejected
         val queued = editor.retryWithBase(clientMutationId)
         if (queued != null) return@withContext RetryOutcome.Retried(queued.clientMutationId, queued.baseRevision)
-        val after = vault.mutation(clientMutationId)
-        if (after == null || after.status != MutationStatus.REJECTED) RetryOutcome.NotRejected else RetryOutcome.Failed
+        val after = vault.legacyWrite(clientMutationId)
+        if (after == null || after.status != LegacyWriteStatus.REJECTED) RetryOutcome.NotRejected else RetryOutcome.Failed
     }
 
     /** B：放弃被拒絕的變更，回到雲端版本；回 false 代表那一筆已不在佇列。 */
@@ -1038,7 +1013,7 @@ class MissyRepository(
             return true
         }
         // 放棄會把這張卡還沒送出的列全部丟掉，所以整件待辦的紀錄一起收起來。
-        val entity = vault.mutation(clientMutationId)?.let { vault.syncEntityId(it) }
+        val entity = vault.legacyWrite(clientMutationId)?.let { vault.syncEntityId(it) }
         val draftId = editor.discard(clientMutationId) ?: return false
         if (entity != null) replies.update { it - entity }
         // 回到 preimage 後立刻補拉雲端版本；失敗留記號，下次開草稿再補。
@@ -1051,7 +1026,7 @@ class MissyRepository(
      * 改期限要知道「雲端回的版號是不是正好是這一次送的下一版」，才不會把別台的版本說成 Missy 讀成。
      */
     /** 這一筆還在佇列上（等待中或被拒絕）；沒有了代表已經有結果，或已被放棄。 */
-    fun isMutationQueued(clientMutationId: String): Boolean = vault.mutation(clientMutationId) != null
+    fun isMutationQueued(clientMutationId: String): Boolean = vault.legacyWrite(clientMutationId) != null
 
     /**
      * 改期限區現在該顯示什麼：先看佇列那一筆回覆；佇列沒有了，就只認「雲端真的收下了那一筆」與卡片版號。
@@ -1072,11 +1047,11 @@ class MissyRepository(
                 DueReplyState.Waiting(online.replyText)
             }
         }
-        val reply = vault.mutationsForSyncEntity(todoId)
-            .lastOrNull { it.kind == MutationKind.TODO_ACTION && it.todoActionKind() == TodoActionKind.TODO_ACTION_KIND_REPLY }
+        val reply = vault.legacyWritesForSyncEntity(todoId)
+            .lastOrNull { it.route == MutationRoute.TODO_ACTION && it.todoActionKind() == TodoActionKind.TODO_ACTION_KIND_REPLY }
         if (reply != null) {
             val text = reply.replyText() ?: return DueReplyState.None
-            return if (reply.status == MutationStatus.REJECTED) {
+            return if (reply.status == LegacyWriteStatus.REJECTED) {
                 DueReplyState.Rejected(text, MutationRejection.of(reply.lastError), reply.clientMutationId)
             } else {
                 DueReplyState.Waiting(text)
@@ -1150,17 +1125,17 @@ class MissyRepository(
         replies.update { current -> if (current[record.todoId] == record) current else current + (record.todoId to record) }
     }
 
-    private fun PendingMutation.replyText(): String? = runCatching {
+    private fun LegacyWrite.replyText(): String? = runCatching {
         TodoAction.newBuilder().also { ProtoJson.parseInto(bodyJson, it) }.build()
     }.getOrNull()?.takeIf { it.kind == TodoActionKind.TODO_ACTION_KIND_REPLY }?.replyText
 
     /** 這張待辦還有等著送出或被拒絕的修改：同一張卡一次只讓一筆改動上路。 */
-    fun hasUnsyncedTodoMutation(todoId: String): Boolean = vault.mutationsForSyncEntity(todoId).isNotEmpty()
+    fun hasUnsyncedTodoMutation(todoId: String): Boolean = vault.legacyWritesForSyncEntity(todoId).isNotEmpty()
 
     /** 這張待辦已有非 REPLY（稍後／移除／完成等狀態動作）還沒送出：不能再插一筆 REPLY 排在它後面。 */
     fun hasUnsyncedNonReplyTodoMutation(todoId: String): Boolean =
-        vault.mutationsForSyncEntity(todoId).any { row ->
-            row.kind == MutationKind.TODO_ACTION && row.todoActionKind() != TodoActionKind.TODO_ACTION_KIND_REPLY
+        vault.legacyWritesForSyncEntity(todoId).any { row ->
+            row.route == MutationRoute.TODO_ACTION && row.todoActionKind() != TodoActionKind.TODO_ACTION_KIND_REPLY
         }
 
     /** 這張待辦現在的本機版號：回覆離開佇列後，用同一次讀到的最新版判斷是不是自己那一版。 */
@@ -1331,7 +1306,7 @@ class MissyRepository(
     private fun dueTodos(today: java.time.LocalDate, nowMs: Long): List<HomeDueUi> {
         val draftIds = vault.allDrafts().map { it.draft_id }.toSet()
         // 佇列一次分組，不替每一件待辦各查一次。
-        val byEntity = vault.mutations().groupBy { vault.syncEntityId(it) }
+        val byEntity = vault.legacyWrites().groupBy { vault.syncEntityId(it) }
         return vault.allTodos()
             .mapNotNull { todo ->
                 if (todo.draftId !in draftIds) return@mapNotNull null
@@ -1344,9 +1319,9 @@ class MissyRepository(
                 val rejected = MutationSync.of(rows).state == MutationSyncState.REJECTED
                 // 稍後／移除原本是已加入的今天到期，被拒絕時要回到清單才有入口重試或放棄；
                 // 草稿頁從未加入（preimage 不是 ADDED）的不在此列。
-                fun rejectedFromAdded(matches: PendingMutation.() -> Boolean) =
+                fun rejectedFromAdded(matches: LegacyWrite.() -> Boolean) =
                     rejected && rows.any {
-                        it.status == MutationStatus.REJECTED && it.matches() &&
+                        it.status == LegacyWriteStatus.REJECTED && it.matches() &&
                             it.preimageTodoState() == TodoState.TODO_STATE_ADDED
                     }
                 val listed = when (shown.state) {
@@ -1354,7 +1329,7 @@ class MissyRepository(
                     TodoState.TODO_STATE_ADDED -> !shown.hasSnoozedUntil() || shown.snoozedUntil.toEpochMs() <= nowMs
                     // 完成在 4 秒窗內（還在佇列等送）先不列；被拒絕停住才留著並標「沒有送出」。
                     TodoState.TODO_STATE_DONE ->
-                        rejected && rows.any { it.isComplete() && it.status == MutationStatus.REJECTED }
+                        rejected && rows.any { it.isComplete() && it.status == LegacyWriteStatus.REJECTED }
                     TodoState.TODO_STATE_DISMISSED -> rejectedFromAdded { isRemove() }
                     TodoState.TODO_STATE_SNOOZED -> rejectedFromAdded { isSnooze() }
                     else -> false
@@ -1376,21 +1351,21 @@ class MissyRepository(
             .sortedWith(compareByDescending<HomeDueUi> { it.dueDate }.thenBy { it.todoId })
     }
 
-    private fun PendingMutation.todoActionKind(): TodoActionKind? = if (kind != MutationKind.TODO_ACTION) {
+    private fun LegacyWrite.todoActionKind(): TodoActionKind? = if (route != MutationRoute.TODO_ACTION) {
         null
     } else {
         runCatching { TodoAction.newBuilder().also { ProtoJson.parseInto(bodyJson, it) }.build().kind }.getOrNull()
     }
 
     /** 佇列那一筆是不是「完成」；同一實體的改期限、移除、稍後都不算。 */
-    private fun PendingMutation.isComplete(): Boolean = todoActionKind() == TodoActionKind.TODO_ACTION_KIND_COMPLETE
+    private fun LegacyWrite.isComplete(): Boolean = todoActionKind() == TodoActionKind.TODO_ACTION_KIND_COMPLETE
 
-    private fun PendingMutation.isRemove(): Boolean = todoActionKind() == TodoActionKind.TODO_ACTION_KIND_REMOVE
+    private fun LegacyWrite.isRemove(): Boolean = todoActionKind() == TodoActionKind.TODO_ACTION_KIND_REMOVE
 
-    private fun PendingMutation.isSnooze(): Boolean = todoActionKind() == TodoActionKind.TODO_ACTION_KIND_SNOOZE
+    private fun LegacyWrite.isSnooze(): Boolean = todoActionKind() == TodoActionKind.TODO_ACTION_KIND_SNOOZE
 
     /** 已確認內容（preimage）原本是不是已加入；用來分辨首頁要接回的拒絕。 */
-    private fun PendingMutation.preimageTodoState(): TodoState? = runCatching {
+    private fun LegacyWrite.preimageTodoState(): TodoState? = runCatching {
         TodoCard.newBuilder().also { ProtoJson.parseInto(preImageJson, it) }.build().state
     }.getOrNull()
 
@@ -1402,8 +1377,8 @@ class MissyRepository(
         // 首頁張數與草稿頁用同一個判斷：稍後到期就回來，沒到期的不算。
         // 停住的待辦也要算一張（含本機已移除／已加入），否則首頁會把它歸成已處理、沒有入口重試。
         val todos = vault.todos(row.draft_id).map(editor::displayTodo)
-        val stoppedTodoIds = vault.mutations()
-            .filter { it.status == MutationStatus.REJECTED && it.kind == MutationKind.TODO_ACTION }
+        val stoppedTodoIds = vault.legacyWrites()
+            .filter { it.status == LegacyWriteStatus.REJECTED && it.route == MutationRoute.TODO_ACTION }
             .map { it.entityId }
             .toSet() +
             todos.filter { editor.onlineTodoAction(it.todoId)?.phase == OnlineTodoPhase.FAILED }.map { it.todoId }.toSet()
@@ -1545,16 +1520,16 @@ class MissyRepository(
         val pending = pendingCards.map { it.question }
         val letters = vault.letters(draftId).map(editor::displayLetter)
         val suggestions = vault.suggestions(draftId).map(editor::displaySuggestion)
-        val mutations = vault.mutations()
+        val mutations = vault.legacyWrites()
         val queued = mutations.map { vault.syncEntityId(it) }.toSet()
-        fun syncOf(entityId: String): MutationSyncUi = MutationSync.of(vault.mutationsForSyncEntity(entityId))
+        fun syncOf(entityId: String): MutationSyncUi = MutationSync.of(vault.legacyWritesForSyncEntity(entityId))
         // 稍後到點就回到還沒決定（讀取時用注入的時鐘判定，不加 worker、不加鬧鐘）。
         // 連網送出的那三種動作只在記憶體：卡片顯示使用者的動作，被拒就先回到原本狀態。
         val onlineTodos = vault.todos(draftId).map(editor::displayTodo)
         val visibleTodos = com.toptomcruise.missy.v2.data.domain.TodoSnooze.forList(
             onlineTodos,
             // 停住的（被拒、等重試）也要算，卡才有入口。
-            mutations.filter { it.status == MutationStatus.REJECTED }.map { it.entityId }.toSet() +
+            mutations.filter { it.status == LegacyWriteStatus.REJECTED }.map { it.entityId }.toSet() +
                 onlineTodos.filter { editor.onlineTodoAction(it.todoId)?.phase == OnlineTodoPhase.FAILED }.map { it.todoId },
             clock.nowMs(),
         )
@@ -1612,7 +1587,7 @@ class MissyRepository(
      * 回覆不同：按下就開始等（期限還沒改），且被拒時要留原文、再送一次與放棄，
      * 所以回覆不畫成只有一顆重試圖示的連網狀態列。
      */
-    private fun todoSync(todoId: String, rows: List<PendingMutation> = vault.mutationsForSyncEntity(todoId)): MutationSyncUi {
+    private fun todoSync(todoId: String, rows: List<LegacyWrite> = vault.legacyWritesForSyncEntity(todoId)): MutationSyncUi {
         val online = editor.onlineTodoAction(todoId)
         if (online != null) {
             val reply = online.kind == TodoActionKind.TODO_ACTION_KIND_REPLY
@@ -1672,14 +1647,14 @@ class MissyRepository(
                 )
             }
         }
-        return MutationSync.of(vault.mutationsForSyncEntity(pendingId))
+        return MutationSync.of(vault.legacyWritesForSyncEntity(pendingId))
     }
 
     /**
      * 一封信的同步狀態：連網送出的建議決定與改字／附件中／被拒的優先於佇列。
      * 4 秒復原窗內不畫成「送出中」（信稿與建議已經是結果，復原由快訊提供）。
      */
-    private fun letterSync(letterId: String, rows: List<PendingMutation> = vault.mutationsForSyncEntity(letterId)): MutationSyncUi {
+    private fun letterSync(letterId: String, rows: List<LegacyWrite> = vault.legacyWritesForSyncEntity(letterId)): MutationSyncUi {
         val decision = editor.onlineSuggestionDecisionFor(letterId)
         if (decision != null) {
             return when (decision.phase) {

@@ -31,8 +31,8 @@ import com.toptomcruise.missy.v2.data.auth.SessionPair
 import com.toptomcruise.missy.v2.data.db.Recording_session
 import com.toptomcruise.missy.v2.data.db.Vault
 import com.toptomcruise.missy.v2.data.draft.DraftEditor
-import com.toptomcruise.missy.v2.data.draft.MutationSender
-import com.toptomcruise.missy.v2.data.draft.MutationStatus
+import com.toptomcruise.missy.v2.data.draft.LegacyWriteDrain
+import com.toptomcruise.missy.v2.data.draft.LegacyWriteStatus
 import com.toptomcruise.missy.v2.data.platform.NetworkMonitor
 import com.toptomcruise.missy.v2.data.recording.RecorderState
 import com.toptomcruise.missy.v2.data.recording.RecordingRecovery
@@ -88,7 +88,7 @@ class HomeDueJourneyTest {
     private lateinit var api: FakeCloudApi
     private lateinit var authApi: FakeCloudApi
     private lateinit var editor: DraftEditor
-    private lateinit var sender: MutationSender
+    private lateinit var sender: LegacyWriteDrain
     private lateinit var auth: AuthRepository
     private lateinit var repository: MissyRepository
     private lateinit var presenter: T1Presenter
@@ -108,7 +108,7 @@ class HomeDueJourneyTest {
             clientId = "client-id",
         )
         editor = DraftEditor(vault, api, clock, schedule = {})
-        sender = MutationSender(
+        sender = LegacyWriteDrain(
             vault = vault,
             api = api,
             clock = clock,
@@ -160,12 +160,12 @@ class HomeDueJourneyTest {
         waitForText("已完成")
         clock.now += 4_000
         runBlocking {
-            sender.flush()
+            sender.drain()
             repository.flushOnlineTodoActions()
         }
         // 單件頁回到原本那張，只留重試圖示；首頁那一列照樣標「沒有送出」。
         compose.waitUntilAtLeastOneExists(hasContentDescription("重試"), 5_000)
-        assertTrue("連網送出被拒不寫佇列", vault.mutationsForEntity("todo_a").isEmpty())
+        assertTrue("連網送出被拒不寫佇列", vault.legacyWritesForEntity("todo_a").isEmpty())
 
         compose.onNode(hasContentDescription("返回") and hasClickAction()).performClick()
         awaitPresenter { presenter.ui.value.home.dueTodos.singleOrNull()?.todoId == "todo_a" }
@@ -174,7 +174,7 @@ class HomeDueJourneyTest {
 
         openRow("todo_a")
         compose.waitUntilAtLeastOneExists(hasContentDescription("重試"), 5_000)
-        assertTrue(vault.mutationsForEntity("todo_a").isEmpty())
+        assertTrue(vault.legacyWritesForEntity("todo_a").isEmpty())
     }
 
     @Test
@@ -194,7 +194,7 @@ class HomeDueJourneyTest {
         compose.onNode(hasContentDescription("返回") and hasClickAction()).performClick()
         awaitRow("todo_a")
         assertEquals(TodoState.TODO_STATE_ADDED, vault.todo("todo_a")?.state)
-        assertTrue("沒網路不能排任何佇列", vault.mutationsForEntity("todo_a").isEmpty())
+        assertTrue("沒網路不能排任何佇列", vault.legacyWritesForEntity("todo_a").isEmpty())
         assertTrue(api.sentMutations.isEmpty())
     }
 

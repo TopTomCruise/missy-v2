@@ -23,11 +23,11 @@ import com.toptomcruise.missy.v2.TodoState
 import com.toptomcruise.missy.v2.data.domain.DueReminder
 import com.toptomcruise.missy.v2.data.domain.DueReminderRecord
 import com.toptomcruise.missy.v2.data.domain.DueReminderState
-import com.toptomcruise.missy.v2.data.draft.MutationKind
+import com.toptomcruise.missy.v2.data.draft.LegacyWrite
+import com.toptomcruise.missy.v2.data.draft.LegacyWriteStatus
+import com.toptomcruise.missy.v2.data.draft.MutationRoute
 import com.toptomcruise.missy.v2.data.draft.MutationRejection
 import com.toptomcruise.missy.v2.data.draft.PendingCard
-import com.toptomcruise.missy.v2.data.draft.MutationStatus
-import com.toptomcruise.missy.v2.data.draft.PendingMutation
 import com.toptomcruise.missy.v2.data.draft.timestampFromEpochMillis
 import com.toptomcruise.missy.v2.data.draft.toEpochMs
 import com.toptomcruise.missy.v2.data.net.ProtoJson
@@ -38,7 +38,7 @@ import com.toptomcruise.missy.v2.data.db.Deal as DealRow
 import com.toptomcruise.missy.v2.data.db.Deal_snapshot as DealSnapshotRow
 import com.toptomcruise.missy.v2.data.db.Draft as DraftRow
 import com.toptomcruise.missy.v2.data.db.Letter as LetterRow
-import com.toptomcruise.missy.v2.data.db.Mutation as MutationRow
+import com.toptomcruise.missy.v2.data.db.Legacy_write as MutationRow
 import com.toptomcruise.missy.v2.data.db.Pending_question as PendingRow
 import com.toptomcruise.missy.v2.data.db.Transcript_line as TranscriptLineRow
 import com.toptomcruise.missy.v2.data.db.Todo_card as TodoRow
@@ -208,7 +208,7 @@ class Vault(
     fun speakerNamesFlow(recordingId: String): Flow<List<Speaker_name>> =
         q.selectSpeakerNames(recordingId).asFlow().mapToList(Dispatchers.IO)
 
-    fun mutationsFlow(): Flow<List<MutationRow>> = q.selectMutations().asFlow().mapToList(Dispatchers.IO)
+    fun legacyWritesFlow(): Flow<List<MutationRow>> = q.selectLegacyWrites().asFlow().mapToList(Dispatchers.IO)
 
     fun processingFlow(recordingId: String): Flow<ProcessingRow?> =
         q.selectProcessingState(recordingId).asFlow().mapToOneOrNull(Dispatchers.IO)
@@ -391,15 +391,29 @@ class Vault(
             payload_json = ProtoJson.write(draft),
             fetched_at = fetchedAt,
         )
-        q.deleteLettersForDraft(draft.draftId)
+        // 只刪雲端已經沒有的那幾列：整批先刪再重建，另一條執行緒在同一條連線上讀會看到
+        // 「一份沒有信稿、沒有待辦、沒有待查的空草稿」——補拉只是換內容，不該讓本機資料消失一瞬。
+        val keptLetters = draft.lettersList.mapTo(HashSet()) { it.letterId }
+        q.selectLettersForDraft(draft.draftId).executeAsList()
+            .map { it.letter_id }
+            .filterNot { it in keptLetters }
+            .forEach { q.deleteLetter(it) }
         for (letter in draft.lettersList) saveLetter(letter)
         // 先留下舊卡：刪掉重建後才比得出期限是否真的改了（舊日期的 PENDING 要失效）。
-        val previousTodos = q.selectTodoCardsForDraft(draft.draftId).executeAsList()
+        val previousTodoRows = q.selectTodoCardsForDraft(draft.draftId).executeAsList()
+        val previousTodos = previousTodoRows
             .mapNotNull { row -> runCatching { row.todo_id to parseTodo(row.payload_json) }.getOrNull() }
             .toMap()
-        q.deleteTodoCardsForDraft(draft.draftId)
+        val keptTodos = draft.todosList.mapTo(HashSet()) { it.todoId }
+        previousTodoRows.map { it.todo_id }
+            .filterNot { it in keptTodos }
+            .forEach { q.deleteTodoCard(it) }
         for (todo in draft.todosList) saveTodoRow(todo, previousTodos[todo.todoId])
-        q.deletePendingQuestionsForDraft(draft.draftId)
+        val keptPending = draft.pendingList.mapTo(HashSet()) { it.pendingId }
+        q.selectPendingQuestionsForDraft(draft.draftId).executeAsList()
+            .map { it.pending_id }
+            .filterNot { it in keptPending }
+            .forEach { q.deletePendingQuestion(it) }
         // 忙碌或較新的本機卡片由呼叫端整張傳進來；其他一律照雲端規則換卡。
         for (pending in draft.pendingList) {
             savePending(cards[pending.pendingId] ?: PendingCard(pending, answerFromFact(draft, pending)))
@@ -718,13 +732,13 @@ class Vault(
         }
     }
 
-    fun markDraftNeedsRefresh(mutation: PendingMutation) {
-        val draftId = when (mutation.kind) {
-            MutationKind.LETTER_EDIT, MutationKind.LETTER_ATTACHMENT -> letterDraftId(mutation.entityId)
-            MutationKind.PENDING_ANSWER -> pendingDraftId(mutation.entityId)
-            MutationKind.TODO_ACTION -> todoDraftId(mutation.entityId)
-            MutationKind.SUGGESTION_DECISION -> suggestionDraftId(mutation.entityId)
-            MutationKind.DRAFT_ASSIGN -> mutation.entityId
+    fun markDraftNeedsRefresh(write: LegacyWrite) {
+        val draftId = when (write.route) {
+            MutationRoute.LETTER_EDIT, MutationRoute.LETTER_ATTACHMENT -> letterDraftId(write.entityId)
+            MutationRoute.PENDING_ANSWER -> pendingDraftId(write.entityId)
+            MutationRoute.TODO_ACTION -> todoDraftId(write.entityId)
+            MutationRoute.SUGGESTION_DECISION -> suggestionDraftId(write.entityId)
+            MutationRoute.DRAFT_ASSIGN -> write.entityId
         }
         if (draftId != null) markDraftNeedsRefresh(draftId)
     }
@@ -826,76 +840,67 @@ class Vault(
 
     fun pendingDraftId(pendingId: String): String? = q.selectPendingQuestion(pendingId).executeAsOneOrNull()?.draft_id
 
-    // ---------------------------------------------------------------- 待決 mutation 與回執
+    // ---------------------------------------------------------------- 升級前的離線寫入舊列（只讀、送、刪）
 
-    fun insertMutation(mutation: PendingMutation) {
-        q.insertMutation(
-            client_mutation_id = mutation.clientMutationId,
-            entity_id = mutation.entityId,
-            kind = mutation.kind.name,
-            field_ = mutation.field,
-            base_revision = mutation.baseRevision,
-            body_json = mutation.bodyJson,
-            not_before = mutation.notBefore,
-            status = mutation.status.name,
-            attempts = mutation.attempts.toLong(),
-            last_error = mutation.lastError,
-            pre_image_json = mutation.preImageJson,
-            created_at = mutation.createdAt,
-        )
-    }
-
-    fun mutations(): List<PendingMutation> = q.selectMutations().executeAsList().map { it.toDomain() }
+    /**
+     * 升級前留在佇列的舊列：只減不增。沒有任何 insert：唯一進來的方式是 3.sqm 把舊表原地改名。
+     */
+    fun legacyWrites(): List<LegacyWrite> = q.selectLegacyWrites().executeAsList().map { it.toLegacyWrite() }
 
     /** 同一個同步實體的變更：信稿、附件與對它的建議決定算同一組，嚴格照寫入順序。 */
-    fun mutationsForSyncEntity(entityId: String): List<PendingMutation> =
-        mutations().filter { syncEntityId(it) == entityId }
+    fun legacyWritesForSyncEntity(entityId: String): List<LegacyWrite> =
+        legacyWrites().filter { syncEntityId(it) == entityId }
 
-    fun syncEntityId(row: PendingMutation): String =
-        if (row.kind == MutationKind.SUGGESTION_DECISION) suggestion(row.entityId)?.letterId ?: row.entityId else row.entityId
+    fun syncEntityId(row: LegacyWrite): String =
+        if (row.route == MutationRoute.SUGGESTION_DECISION) suggestion(row.entityId)?.letterId ?: row.entityId else row.entityId
 
     /** 同一個實體上的所有變更（含等待中與被拒絕）；重送與放棄都要看整組。 */
-    fun mutationsForEntity(entityId: String): List<PendingMutation> =
-        q.selectMutationsForEntity(entityId).executeAsList().map { it.toDomain() }
+    fun legacyWritesForEntity(entityId: String): List<LegacyWrite> =
+        q.selectLegacyWritesForEntity(entityId).executeAsList().map { it.toLegacyWrite() }
 
-    fun mutation(id: String): PendingMutation? = q.selectMutation(id).executeAsOneOrNull()?.toDomain()
+    fun legacyWrite(id: String): LegacyWrite? = q.selectLegacyWrite(id).executeAsOneOrNull()?.toLegacyWrite()
 
-    fun deleteMutation(id: String) {
-        q.deleteMutation(id)
+    fun deleteLegacyWrite(id: String) {
+        q.deleteLegacyWrite(id)
     }
 
     /** 同一個實體、同一個意圖有了更新的變更：[rows] 裡較舊、被拒絕的就不用再處理。
-     *  版本衝突是「這個實體停住」的記號，只能由使用者重試或放棄清掉，不能被下一次編輯默默取代。 */
-    fun deleteSupersededRejections(entityId: String, rows: List<PendingMutation>, kind: MutationKind, field: String) {
+     *  版本衝突是「這個實體停住」的記號，只能由使用者重試或放棄清掉。 */
+    fun deleteSupersededRejections(entityId: String, rows: List<LegacyWrite>, route: MutationRoute, field: String) {
         for (row in rows) {
-            if (row.entityId == entityId && row.kind == kind && row.field == field &&
-                row.status == MutationStatus.REJECTED && row.lastError != MutationRejection.CODE_CONFLICT
+            if (row.entityId == entityId && row.route == route && row.field == field &&
+                row.status == LegacyWriteStatus.REJECTED && row.lastError != MutationRejection.CODE_CONFLICT
             ) {
-                deleteMutation(row.clientMutationId)
+                deleteLegacyWrite(row.clientMutationId)
             }
         }
     }
 
-    fun noteMutationAttempt(id: String, attempts: Int, error: String?) {
-        q.noteMutationAttempt(attempts.toLong(), error, id)
+    fun noteLegacyWriteAttempt(id: String, attempts: Int, error: String?) {
+        q.noteLegacyWriteAttempt(attempts.toLong(), error, id)
     }
 
-    /** 重試：同一個 rowid 換新 id，內容與 preimage 不動，所以附件不會少。 */
-    fun retryMutation(oldId: String, newId: String, notBefore: Long) {
-        q.retryMutation(
-            new_id = newId,
+    /** 使用者按重試：同一個 client_mutation_id、同一個 rowid 原地解鎖；內容與 preimage 不動。 */
+    fun resetLegacyWrite(id: String, notBefore: Long) {
+        q.resetLegacyWrite(
             not_before = notBefore,
-            status = MutationStatus.PENDING.name,
-            old_id = oldId,
+            status = LegacyWriteStatus.PENDING.name,
+            client_mutation_id = id,
         )
     }
 
-    fun updateMutationNotBefore(id: String, notBefore: Long) {
-        q.updateMutationNotBefore(notBefore, id)
+    /** 明確衝突後的使用者重試：同一列換新 id 原地解鎖；內容與 preimage 不動（base 照補拉後的 preimage）。 */
+    fun retryLegacyWrite(id: String, newId: String, notBefore: Long) {
+        q.retryLegacyWrite(
+            new_id = newId,
+            not_before = notBefore,
+            status = LegacyWriteStatus.PENDING.name,
+            client_mutation_id = id,
+        )
     }
 
-    fun updateMutationPreImage(id: String, json: String) {
-        q.updateMutationPreImage(json, id)
+    fun updateLegacyWritePreImage(id: String, json: String) {
+        q.updateLegacyWritePreImage(json, id)
     }
 
     /** 把「對版本與佇列的改動」放進同一個 SQLite 交易：重試與放棄都不會只做一半。 */
@@ -905,9 +910,9 @@ class Vault(
 
     fun <T> transactionResult(block: () -> T): T = q.transactionWithResult { block() }
 
-    /** 被拒絕的變更不刪（使用者的字還在），只標狀態與可顯示的原因類別。 */
-    fun rejectMutation(id: String, reason: String) {
-        q.rejectMutation(status = MutationStatus.REJECTED.name, last_error = reason, client_mutation_id = id)
+    /** 被拒絕的舊列不刪（使用者的字還在），只標狀態與可顯示的原因類別。 */
+    fun rejectLegacyWrite(id: String, reason: String) {
+        q.rejectLegacyWrite(status = LegacyWriteStatus.REJECTED.name, last_error = reason, client_mutation_id = id)
     }
 
     fun insertReceipt(id: String, receiptJson: String, status: String, revision: Long, appliedAt: Long) {
@@ -967,18 +972,16 @@ class Vault(
     private fun parsePending(json: String): PendingQuestion =
         PendingQuestion.newBuilder().also { ProtoJson.parseInto(json, it) }.build()
 
-    private fun MutationRow.toDomain(): PendingMutation = PendingMutation(
+    private fun MutationRow.toLegacyWrite(): LegacyWrite = LegacyWrite(
         clientMutationId = client_mutation_id,
         entityId = entity_id,
-        kind = MutationKind.valueOf(kind),
+        route = MutationRoute.valueOf(kind),
         field = field_,
-        baseRevision = base_revision,
         bodyJson = body_json,
-        notBefore = not_before,
-        status = MutationStatus.valueOf(status),
-        attempts = attempts.toInt(),
-        lastError = last_error,
         preImageJson = pre_image_json,
+        status = LegacyWriteStatus.valueOf(status),
+        lastError = last_error,
+        attempts = attempts.toInt(),
         createdAt = created_at,
     )
 }

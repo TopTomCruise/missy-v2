@@ -9,7 +9,7 @@ import com.toptomcruise.missy.v2.data.db.MissyDatabase
 import com.toptomcruise.missy.v2.data.db.Vault
 import com.toptomcruise.missy.v2.data.deal.DealCoordinator
 import com.toptomcruise.missy.v2.data.draft.DraftEditor
-import com.toptomcruise.missy.v2.data.draft.MutationSender
+import com.toptomcruise.missy.v2.data.draft.LegacyWriteDrain
 import com.toptomcruise.missy.v2.data.net.CloudApi
 import com.toptomcruise.missy.v2.data.net.TokenProvider
 import com.toptomcruise.missy.v2.data.platform.DeviceSurfaces
@@ -32,7 +32,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 
 /**
- * 一個帳號那一組：資料庫、雲端身分、送出佇列、補拉、處理流程與 Repository 都在這裡。
+ * 一個帳號那一組：資料庫、雲端身分、舊列 drain、補拉、處理流程與 Repository 都在這裡。
  * 建立後 workspace 不變；換帳號是換掉整個物件，不是在這裡改身分。
  */
 class AccountData internal constructor(
@@ -43,7 +43,8 @@ class AccountData internal constructor(
     val draftEditor: DraftEditor,
     val deals: DealCoordinator,
     val dealNotices: SharedFlow<String>,
-    val mutationSender: MutationSender,
+    /** 升級前留在佇列的舊列就只能走這一條（票 #112）：沒有新增入口。 */
+    val legacyDrain: LegacyWriteDrain,
     val processing: ProcessingCoordinator,
     val repository: MissyRepository,
     val api: CloudApi,
@@ -273,7 +274,7 @@ class Accounts(
             assignmentInFlight = deals::hasAssignmentInFlight,
             assignmentWaitingRetry = deals::hasAssignmentWaitingRetry,
         )
-        val sender = MutationSender(
+        val sender = LegacyWriteDrain(
             vault = vault,
             api = api,
             clock = env.clock,
@@ -310,7 +311,7 @@ class Accounts(
             draftEditor = editor,
             deals = deals,
             dealNotices = notices,
-            mutationSender = sender,
+            legacyDrain = sender,
             processing = processing,
             repository = repository,
             api = api,

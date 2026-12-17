@@ -1,5 +1,7 @@
 package com.toptomcruise.missy.v2.data.account
 
+import com.toptomcruise.missy.v2.data.draft.LegacyWrite
+import com.toptomcruise.missy.v2.data.answerPending
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.toptomcruise.missy.v2.LetterField
 import com.toptomcruise.missy.v2.PendingAnswerKind
@@ -130,7 +132,7 @@ class AccountPresenterScopeTest : AccountSwitchTestBase() {
             PendingAnswerKind.PENDING_ANSWER_KIND_TEXT,
             "甲的答案",
         )!!
-        jia.vault.rejectMutation(mutationId, MutationRejection.CODE_CONFLICT)
+        jia.vault.rejectLegacyWrite(mutationId, MutationRejection.CODE_CONFLICT)
 
         val presenterScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
         val main = org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper())

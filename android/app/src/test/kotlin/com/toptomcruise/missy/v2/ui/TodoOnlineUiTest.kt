@@ -33,7 +33,7 @@ import com.toptomcruise.missy.v2.data.auth.SessionPair
 import com.toptomcruise.missy.v2.data.db.Recording_session
 import com.toptomcruise.missy.v2.data.db.Vault
 import com.toptomcruise.missy.v2.data.draft.DraftEditor
-import com.toptomcruise.missy.v2.data.draft.MutationSender
+import com.toptomcruise.missy.v2.data.draft.LegacyWriteDrain
 import com.toptomcruise.missy.v2.data.draft.PendingMutation
 import com.toptomcruise.missy.v2.data.net.CloudApi
 import com.toptomcruise.missy.v2.data.platform.NetworkMonitor
@@ -90,7 +90,7 @@ class TodoOnlineUiTest {
     private lateinit var api: FakeCloudApi
     private lateinit var cloud: CloudApi
     private lateinit var editor: DraftEditor
-    private lateinit var sender: MutationSender
+    private lateinit var sender: LegacyWriteDrain
     private lateinit var repository: MissyRepository
     private lateinit var presenter: T1Presenter
 
@@ -106,7 +106,7 @@ class TodoOnlineUiTest {
         api = FakeCloudApi()
         cloud = api
         editor = DraftEditor(vault, cloud, clock, schedule = {})
-        sender = MutationSender(
+        sender = LegacyWriteDrain(
             vault = vault,
             api = cloud,
             clock = clock,
@@ -170,7 +170,7 @@ class TodoOnlineUiTest {
         compose.onNodeWithTag("due-card-open").assertIsDisplayed()
         assertTrue("沒網路不送任何東西", api.sentMutations.isEmpty())
         assertEquals(TodoState.TODO_STATE_ADDED, vault.todo(todoId)?.state)
-        assertEquals("也不進離線佇列", emptyList<PendingMutation>(), vault.mutations())
+        assertEquals("也不進離線佇列", emptyList<PendingMutation>(), vault.legacyWrites())
         // 閃一下離線圖示（不新增說明文字）。
         compose.mainClock.advanceTimeBy(200)
         compose.waitForIdle()
@@ -215,7 +215,7 @@ class TodoOnlineUiTest {
         awaitPresenter { presenter.ui.value.due?.state == TodoState.TODO_STATE_ADDED }
         compose.waitUntilAtLeastOneExists(hasContentDescription("重試"), 5_000)
         assertEquals(TodoState.TODO_STATE_ADDED, vault.todo(todoId)?.state)
-        assertTrue("沒有進離線佇列", vault.mutations().isEmpty())
+        assertTrue("沒有進離線佇列", vault.legacyWrites().isEmpty())
 
         val firstId = api.sentMutations.single().clientMutationId
         api.conflictEveryThing = false
@@ -259,7 +259,7 @@ class TodoOnlineUiTest {
     /** 換一個雲端（例如把送出卡住）時，編輯器、資料入口與 presenter 都要跟著重建。 */
     private fun rebuildAll(cloud: CloudApi) {
         editor = DraftEditor(vault, cloud, clock, schedule = {})
-        sender = MutationSender(
+        sender = LegacyWriteDrain(
             vault = vault,
             api = cloud,
             clock = clock,

@@ -19,7 +19,7 @@ import com.toptomcruise.missy.v2.TranscriptionJob
 import com.toptomcruise.missy.v2.WorkspaceDeals
 import com.toptomcruise.missy.v2.data.auth.SESSION_HEADER
 import com.toptomcruise.missy.v2.data.auth.SessionWatch
-import com.toptomcruise.missy.v2.data.draft.MutationKind
+import com.toptomcruise.missy.v2.data.draft.MutationRoute
 import com.toptomcruise.missy.v2.data.draft.PendingMutation
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -267,13 +267,13 @@ class ApiClient(
     }
 
     override suspend fun sendMutation(mutation: PendingMutation): Receipt = withContext(Dispatchers.IO) {
-        val path = when (mutation.kind) {
-            MutationKind.LETTER_EDIT -> "/v1/letters/${mutation.entityId}/edits"
-            MutationKind.LETTER_ATTACHMENT -> "/v1/letters/${mutation.entityId}/attachments"
-            MutationKind.PENDING_ANSWER -> "/v1/pending/${mutation.entityId}/answers"
-            MutationKind.TODO_ACTION -> "/v1/todos/${mutation.entityId}/actions"
-            MutationKind.SUGGESTION_DECISION -> "/v1/suggestions/${mutation.entityId}/decisions"
-            MutationKind.DRAFT_ASSIGN -> throw ApiException("unsupported_action", 400, "歸案走指派端點")
+        val path = when (mutation.route) {
+            MutationRoute.LETTER_EDIT -> "/v1/letters/${mutation.entityId}/edits"
+            MutationRoute.LETTER_ATTACHMENT -> "/v1/letters/${mutation.entityId}/attachments"
+            MutationRoute.PENDING_ANSWER -> "/v1/pending/${mutation.entityId}/answers"
+            MutationRoute.TODO_ACTION -> "/v1/todos/${mutation.entityId}/actions"
+            MutationRoute.SUGGESTION_DECISION -> "/v1/suggestions/${mutation.entityId}/decisions"
+            MutationRoute.DRAFT_ASSIGN -> throw ApiException("unsupported_action", 400, "歸案走指派端點")
         }
         val response = execute(request(path).post(mutation.bodyJson.toRequestBody(jsonMedia)))
         Receipt.newBuilder().also { ProtoJson.parseInto(response, it) }.build()

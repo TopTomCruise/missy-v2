@@ -1,5 +1,7 @@
 package com.toptomcruise.missy.v2.data.account
 
+import com.toptomcruise.missy.v2.data.editLetterField
+import com.toptomcruise.missy.v2.data.answerPending
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.toptomcruise.missy.v2.PendingAnswerKind
 import com.toptomcruise.missy.v2.data.AppContainer
@@ -33,10 +35,19 @@ import java.util.Random
 @RunWith(AndroidJUnit4::class)
 @Config(sdk = [35], application = TestWorkApp::class)
 class AccountSwitchSequenceTest : AccountSwitchTestBase() {
+    /** 4 秒復原窗要能用手上的固定時鐘走過去（連網動作只在窗過了才送）。 */
+    override val appClock: com.toptomcruise.missy.v2.data.time.Clock get() = clock
     private class Model {
         val drafts = mutableSetOf<String>()
         val answers = mutableMapOf<String, String>()
         val subjects = mutableMapOf<String, String>()
+
+        /**
+         * 這封信在雲端那一版與這個帳號自己打過的主旨（每封信只有這個帳號碰得到）。
+         * 認的是「值屬於誰」：別的帳號、別封信、空白都會落在這份集合之外。
+         * 不隨重開清掉：資料庫那一列是「雲端已確認的版本」，一定是其中一個。
+         */
+        val subjectSeen = mutableMapOf<String, MutableSet<String>>()
         val recordings = mutableSetOf<String>()
         val mutations = mutableSetOf<String>()
 
@@ -80,7 +91,8 @@ class AccountSwitchSequenceTest : AccountSwitchTestBase() {
         val pendingId = draft.pendingList.first().pendingId
 
         val id = jia.repository.answerPending(pendingId, PendingAnswerKind.PENDING_ANSWER_KIND_TEXT, "第一次")!!
-        jia.mutationSender.flush()
+        advanceWindow()
+        jia.flushEdits()
         assertEquals("第一次套用只記一次", listOf(id), jiaCloud.applied)
 
         // 雲端忘記收過這個 id：清掉回執，同一個 id 用對得上的版本再送一次，真的會再套用。
@@ -144,16 +156,28 @@ class AccountSwitchSequenceTest : AccountSwitchTestBase() {
                         val id = account.repository.editLetterField(letterId, field, text)
                         if (id != null) {
                             model.subjects[letterId] = text
+                            model.subjectSeen.getOrPut(letterId) { mutableSetOf() } += text
                             model.mutations += id
                         }
                     }
-                    // 送出：模擬背景被叫醒，手上每一組的佇列都試一次（不是目前那一組會被擋下、留著）。
+                    // 送出：模擬背景被叫醒，手上每一組的連網動作都送一輪（不是目前那一組會被擋下、留著）。
                     4 -> for (workspace in models.keys) {
                         val group = held[workspace] ?: continue
-                        runCatching { group.mutationSender.flush() }
+                        advanceWindow()
+                        runCatching { runBlocking { group.flushEdits() } }
                     }
                     5 -> offline = true
-                    6 -> offline = false
+                    // 連線回來：斷線時失敗的動作由使用者按重試（連網動作沒有自動重送）。
+                    6 -> {
+                        offline = false
+                        for (workspace in models.keys) {
+                            val group = held[workspace] ?: continue
+                            val model = models.getValue(workspace)
+                            for (mutationId in model.mutations) {
+                                runCatching { runBlocking { group.retryHeld(mutationId) } }
+                            }
+                        }
+                    }
                     // 錄一場：場次記在開始錄的那一組；收尾之後就結束，不再讀「目前帳號」。
                     7 -> {
                         val account = app.account ?: return@retryBusy
@@ -246,6 +270,11 @@ class AccountSwitchSequenceTest : AccountSwitchTestBase() {
                             posted().flatMap { it.notificationOwners() }.toSet(),
                         )
                         if (before.isNotEmpty()) restartsWithNotifications++
+                        // 連網動作只在記憶體：程序被關掉，所有帳號未送出的修改都沒了，模型回到雲端那一版。
+                        models.values.forEach {
+                            it.answers.clear()
+                            it.subjects.clear()
+                        }
                         held.clear()
                         app.account?.let { held[it.workspaceId] = it }
                     }
@@ -331,7 +360,22 @@ class AccountSwitchSequenceTest : AccountSwitchTestBase() {
             for ((letterId, text) in model.subjects) {
                 val letter = ui.letters.firstOrNull { it.letterId == letterId }
                     ?: error("${current.workspaceId} 讀不到自己的信 $letterId（$where）")
-                assertEquals("${current.workspaceId} 看到的主旨跟模型不同（$where）", text, letter.subject)
+                // 連網送出：按下立刻變的是畫面（本機稿或還在路上的那一筆），雲端收下才寫進資料庫那一列；
+                // 被拒就回到已確認內容（這一刻不比對模型打的那一句，送出成功後由補拉對上）。
+                val pending = current.draftEditor.onlineLetterAction(letterId)
+                    ?.takeIf { it.phase != com.toptomcruise.missy.v2.data.draft.OnlineActionPhase.FAILED }
+                if (pending != null) {
+                    assertEquals("${current.workspaceId} 看到的主旨跟模型不同（$where）", text, pending.text)
+                } else {
+                    // 不在路上時資料庫那一列是雲端已確認的版本：只能是雲端那一版或這個帳號打過的字。
+                    // 別的帳號、別封信的主旨、空白都在集合之外（非空句擋不住錯帳號的主旨）。
+                    val allowed = model.subjectSeen[letterId].orEmpty()
+                    assertTrue(
+                        "${current.workspaceId} 的主旨不是這個帳號的那一份（$where）：" +
+                            "實際=${letter.subject}，可接受=$allowed",
+                        letter.subject in allowed,
+                    )
+                }
             }
         }
         assertEquals(
@@ -346,6 +390,9 @@ class AccountSwitchSequenceTest : AccountSwitchTestBase() {
         val reference = cloud(workspace).reference
         val draft = reference.serverDraft()
         if (vault.draftRow(draft.draftId) == null) vault.saveDraft(draft)
+        for (letter in draft.lettersList) {
+            model.subjectSeen.getOrPut(letter.letterId) { mutableSetOf() } += letter.subject
+        }
         model.mainDraft = draft.draftId
         model.drafts += draft.draftId
         reference.fallback.uploadResponse = { call ->

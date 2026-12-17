@@ -21,13 +21,15 @@ import {
 // 略過時訊息要看得出是哪一題沒跑。
 const SCENARIOS = [
   { id: 'it-confirm-fact', name: '確認一句後雲端事實等於那一句，重開 Vault 仍在' },
-  { id: 'it-blank-rejected', name: '空白被擋：本機不進佇列，伺服器也拒絕空白事實' },
+  { id: 'it-blank-rejected', name: '空白被擋：本機不收空白文字，伺服器也拒絕空白事實' },
   { id: 'it-resend-dedupe', name: '同一筆回應遺失後重送只有一筆事實' },
   { id: 'it-conflict-retry', name: '衝突後輸入還在，重送用最新版本送達' },
   { id: 'it-todo-reply-due', name: '待辦回覆：模型讀懂後改期限，回執後補拉，新期限出現' },
   { id: 'it-todo-reply-invalid', name: '看不出期限時伺服器回 4xx、期限不變、輸入留著可以放棄' },
   { id: 'it-todo-online-due', name: '連網改期限：4 秒內復原不送、逾時只送一次，回執補拉後三處日期一致' },
   { id: 'it-todo-online-invalid', name: '連網改期限看不懂時期限不變、原文留著可以放棄' },
+  { id: 'it-legacy-lost', name: '帶舊列升級：套用後回應遺失，重開讀原字，同一個 id 重送只生效一次' },
+  { id: 'it-legacy-conflict', name: '帶舊列升級：雲端先改過，衝突後按重試換新 id 才送得達' },
 ];
 
 /** 報告裡的一列測試名：`<id> · <顯示名稱>`。 */

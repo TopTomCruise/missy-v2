@@ -1,0 +1,3 @@
+-- 離線寫入佇列已刪（票 #112）：升級前的舊列原地改名，資料不動、不搬列。
+-- 之後 Kotlin 只剩讀、送、刪：沒有 INSERT，成功送出或使用者放棄才刪列。
+ALTER TABLE mutation RENAME TO legacy_write;

@@ -3,7 +3,7 @@
 // 用法：PR_BODY=... BASE_SHA=... HEAD_SHA=... node scripts/check-pr.mjs
 // 說明一律從環境變數讀，不進 shell 指令；改說明會由 CI 的 pull_request[edited] 重跑。
 // 只改文件、設定或生成碼的 PR 直接通過。
-// 離線佇列的動作清單是凍結的（票 #85）：多一種動作就得有 offline-approved 標籤，這一條會擋合併。
+// 離線寫入佇列已刪（票 #112）：正式程式再出現入列入口或離線動作清單就擋合併，除非貼 offline-approved。
 import { execFileSync } from 'node:child_process';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -21,7 +21,8 @@ const MUTATION_KINDS_LIST_FILE = 'android/app/src/test/kotlin/com/toptomcruise/m
 // Tom／Andrj 貼這個標籤，代表核准新動作真的要走離線佇列。
 const OFFLINE_LABEL = 'offline-approved';
 // 和 MutationKindsTest 的失敗訊息同一句：動作變了就是這個結論。
-const OFFLINE_REFUSAL = '離線佇列的動作變了：新動作請走連網送出；確定要離線，要在 PR 貼 `offline-approved` 標籤並更新這份清單。';
+const OFFLINE_REFUSAL =
+  '離線寫入佇列已刪（票 #112）：正式程式不能再有 INSERT INTO legacy_write 或 `enum class MutationKind`；動作一律連網送出。確定要恢復離線，要在 PR 貼 `offline-approved` 標籤。';
 // 這一條會擋合併，所以檢查自己壞掉時要 fail closed：讀不到 diff 就不知道清單有沒有被動。
 const OFFLINE_UNREADABLE = '讀不到改動清單（git diff）：無法確認離線動作清單有沒有被改，這一條不放行；先讓 check-pr 讀得到 git 事件資料（BASE_SHA／HEAD_SHA）再合併。';
 
@@ -32,6 +33,10 @@ const SKILL_NONE_LINE = /^[ \t]*技能[：:][ \t]*無[，,][ \t]*\S.*$/gm;
 const SKILL_NAME = /^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/;
 
 const SKILL_PATH = (name) => `.agents/skills/${name}/SKILL.md`;
+
+/** 離線佇列守門會看內容的檔案：動作清單本身與資料層（舊列只讀、送、刪）。 */
+const isOfflineGuardFile = (path) =>
+  path === MUTATION_KINDS_FILE || path.endsWith('Vault.sq') || path.endsWith('Vault.kt');
 
 /** `git diff --name-status -z` 的「狀態\t路徑」或裸路徑都能吃，回傳 repo 相對路徑。 */
 function pathOf(entry) {
@@ -90,20 +95,38 @@ function mutationKindsIn(source) {
 }
 
 /**
- * 這次 PR 有沒有動到「離線動作清單」：清單檔本身，或 MutationKind 的列舉常數。
- * @param {{ files?: string[], sourceBefore?: string|null, sourceAtHead?: string|null }} input
- * @returns {boolean} 讀不到列舉就當動了
+ * 正式程式裡還有沒有「寫進舊離線佇列」的入口（票 #112）。
+ * 現在只剩升級前留下的 `legacy_write` 舊列可讀、送、刪；任何 INSERT 或離線動作清單都算回來。
+ * @param {string | null} source Vault.sq 或 Mutations.kt 全文
+ * @returns {boolean} 讀不到就當有：這一條擋合併，不放行。
  */
-export function offlineKindsTouched({ files = [], sourceBefore = null, sourceAtHead = null } = {}) {
+export function offlineWritesIn(source) {
+  const text = String(source ?? '').replace(/\s+/g, ' ').toLowerCase();
+  if (text.trim() === '') return false;
+  // 入列入口：任何寫 legacy_write 的 INSERT（含 INSERT OR REPLACE）都算離線佇列回來。
+  if (text.includes('into legacy_write') && text.includes('insert')) return true;
+  if (text.includes('enum class mutationkind')) return true;
+  return text.includes('fun insertlegacywrite') || text.includes('fun insertmutation') || text.includes('fun enqueuemutation');
+}
+
+/**
+ * 這次 PR 有沒有動到「離線寫入的入口」：Vault.sq、Mutations.kt 或 Vault.kt。
+ * 讀不到就當動了。
+ */
+export function offlineKindsTouched({ files = [], sourceBefore = null, sourceAtHead = null, sources = null } = {}) {
   const changed = files.map(pathOf).filter(Boolean);
-  // 清單檔本身就是白名單：新增、修改、刪除都算改到它。
   if (changed.includes(MUTATION_KINDS_LIST_FILE)) return true;
-  if (!changed.includes(MUTATION_KINDS_FILE)) return false;
-  const before = mutationKindsIn(sourceBefore);
-  const atHead = mutationKindsIn(sourceAtHead);
-  // 讀不到就證明不了列舉沒動；寧可當動了。
-  if (before === null || atHead === null) return true;
-  return before.join() !== atHead.join();
+  const guards = changed.filter(isOfflineGuardFile);
+  if (!guards.length) return false;
+  // 看這張 PR 真的改到的每一個守門檔案改完的內容（只改 Vault 的 PR 也要拿到 Vault 的內容，
+  // 不能拿 Mutations.kt 那一份去比，更不可以把「沒讀」當成「有寫」）。
+  const texts = guards.map((file) => (sources ? sources[file] : sourceAtHead));
+  if (texts.some((text) => text == null)) {
+    // 讀不到改完的內容：證明不了沒有入列入口，照樣當有（fail closed），空檔案也一樣。
+    return true;
+  }
+  const joined = texts.join('\n');
+  return offlineWritesIn(joined) || joined.trim() === '';
 }
 
 /**
@@ -112,12 +135,12 @@ export function offlineKindsTouched({ files = [], sourceBefore = null, sourceAtH
  *   改動檔案清單（可帶 git 狀態前綴）、PR 標籤、改動前後的 Mutations.kt 全文，以及 diff 是否讀不到
  * @returns {string[]} 擋下來的理由；空陣列代表通過
  */
-export function checkOfflineKinds({ files = [], labels = [], sourceBefore = null, sourceAtHead = null, readFailed = false } = {}) {
+export function checkOfflineKinds({ files = [], labels = [], sourceBefore = null, sourceAtHead = null, sources = null, readFailed = false } = {}) {
   // 讀不到改動清單就不知道清單有沒有被動；這一條擋合併，所以不放行（有標籤也一樣：先修好檢查）。
   if (readFailed) return [OFFLINE_UNREADABLE];
   // 有標籤就是 Tom／Andrj 核准了：不再看動到哪裡。
   if (labels.some((label) => String(label).trim() === OFFLINE_LABEL)) return [];
-  return offlineKindsTouched({ files, sourceBefore, sourceAtHead }) ? [OFFLINE_REFUSAL] : [];
+  return offlineKindsTouched({ files, sourceBefore, sourceAtHead, sources }) ? [OFFLINE_REFUSAL] : [];
 }
 
 /**
@@ -194,10 +217,10 @@ function labelsFromEnv() {
   }
 }
 
-/** 某一個 commit 的 Mutations.kt；檔案不存在或讀不到回 null。 */
-function mutationsSourceAt(commit) {
+/** 某一個 commit 的某一個檔案；檔案不存在或讀不到回 null（呼叫端照 fail closed 處理）。 */
+function sourceFileAt(commit, file) {
   try {
-    return execFileSync('git', ['show', `${commit}:${MUTATION_KINDS_FILE}`], {
+    return execFileSync('git', ['show', `${commit}:${file}`], {
       cwd: ROOT,
       encoding: 'utf8',
       maxBuffer: 8 * 1024 * 1024,
@@ -205,6 +228,18 @@ function mutationsSourceAt(commit) {
   } catch {
     return null;
   }
+}
+
+/**
+ * 這張 PR 真的改到的守門檔案，在 head 那一版的內容（路徑 → 全文；讀不到是 null）。
+ * 逐檔讀：只改 Vault 的 PR 拿到的是 Vault 的內容，不是 Mutations.kt。
+ */
+export function guardSources({ files = [], head = 'HEAD', read = sourceFileAt } = {}) {
+  const guards = files.map(pathOf).filter(isOfflineGuardFile);
+  if (!guards.length) return null;
+  const sources = {};
+  for (const file of guards) sources[file] = read(head, file);
+  return sources;
 }
 
 /** 用 git 取這次 PR 動到的檔案，不經過 shell。 */
@@ -248,12 +283,10 @@ if (isMain) {
   if (warnings.length) console.log('以上只是提醒，不影響合併。');
 
   // 離線佇列的動作清單：這一條會擋合併。只真的動到 Mutations.kt 時才去撈前後兩版。
-  const kindsTouched = !readFailed && files.map(pathOf).includes(MUTATION_KINDS_FILE);
-  const { base, head } = revisions();
-  const sourceBefore = kindsTouched ? mutationsSourceAt(base) : null;
-  const sourceAtHead = kindsTouched ? mutationsSourceAt(head) : null;
-  const offlineTouched = !readFailed && offlineKindsTouched({ files, sourceBefore, sourceAtHead });
-  const offlineFailures = checkOfflineKinds({ files, labels: labelsFromEnv(), sourceBefore, sourceAtHead, readFailed });
+  const { head } = revisions();
+  const sources = readFailed ? null : guardSources({ files, head });
+  const offlineTouched = !readFailed && offlineKindsTouched({ files, sources });
+  const offlineFailures = checkOfflineKinds({ files, labels: labelsFromEnv(), sources, readFailed });
   if (offlineFailures.length) {
     for (const failure of offlineFailures) console.log(`::error::${failure}`);
     console.log(readFailed

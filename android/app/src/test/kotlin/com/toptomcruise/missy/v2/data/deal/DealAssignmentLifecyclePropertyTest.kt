@@ -1,5 +1,9 @@
 package com.toptomcruise.missy.v2.data.deal
 
+import com.toptomcruise.missy.v2.data.undoAssignment
+import com.toptomcruise.missy.v2.data.createNew
+import com.toptomcruise.missy.v2.data.confirm
+import com.toptomcruise.missy.v2.data.assignExisting
 import com.toptomcruise.missy.v2.Deal
 import com.toptomcruise.missy.v2.DealMutationResult
 import com.toptomcruise.missy.v2.Draft
@@ -8,9 +12,8 @@ import com.toptomcruise.missy.v2.data.FixedClock
 import com.toptomcruise.missy.v2.data.db.Vault
 import com.toptomcruise.missy.v2.data.draft.ClientIds
 import com.toptomcruise.missy.v2.data.draft.DraftEditor
-import com.toptomcruise.missy.v2.data.draft.MutationKind
-import com.toptomcruise.missy.v2.data.draft.MutationSender
-import com.toptomcruise.missy.v2.data.draft.MutationStatus
+import com.toptomcruise.missy.v2.data.draft.MutationRoute
+import com.toptomcruise.missy.v2.data.draft.LegacyWriteStatus
 import com.toptomcruise.missy.v2.data.draft.UndoWindow
 import com.toptomcruise.missy.v2.data.draft.timestampFromEpochMillis
 import com.toptomcruise.missy.v2.data.net.ApiException
@@ -46,13 +49,21 @@ class DealAssignmentLifecyclePropertyTest {
 
     @Test
     fun `隨機交錯歸案操作兩百序列_佇列清空後本機與雲端一致且無 local id 或幽靈案`() {
+        val sentPerSequence = mutableListOf<Int>()
         for (sequence in 0 until sequenceCount) {
             val rng = Random(seed * 1_000_003L + sequence)
-            runSequence(sequence, rng)
+            sentPerSequence += runSequence(sequence, rng)
         }
+        // 守門：這些斷言不能是空的——兩百條序列裡要有一半以上真的把歸案送出去。
+        val sending = sentPerSequence.count { it > 0 }
+        assertTrue(
+            sending * 2 > sequenceCount,
+            "兩百條序列要有一半以上真的送出歸案（實際 $sending 條），不然下面的斷言等於沒驗",
+        )
     }
 
-    private fun runSequence(sequence: Int, rng: Random) {
+    /** 回傳這一條序列真的送出幾筆歸案（呼叫端拿來確認不是空跑）。 */
+    private fun runSequence(sequence: Int, rng: Random): Int {
         val clock = FixedClock(1_797_206_400_000L)
         val vault = Vault(testDatabase(), clock, { taipei })
         val base = DealFakeCloud()
@@ -67,17 +78,16 @@ class DealAssignmentLifecyclePropertyTest {
             onNotice = {},
         )
         val editor = DraftEditor(vault, cloud, clock, schedule = {})
-        val sender = MutationSender(
-            vault = vault,
-            api = cloud,
-            clock = clock,
-            onReceipt = { m, r -> editor.applyReceipt(m, r) },
-            onRejected = { m, r -> editor.onMutationRejected(m, r) },
-            onUnknown = { m -> editor.onUnknown(m) },
-            onDealReceipt = { m, r -> deals.applyReceipt(m, r) },
-            onDealConflict = { m, r -> deals.onConflict(m, r) },
-            onDealRejected = { m, r -> deals.onRejected(m, r) },
-        )
+
+        /** 背景送出：連網歸案動作走自己的 flush，補拉跟 MissyRepository.flushOnlineAssignments 一樣。 */
+        suspend fun flush() {
+            deals.dueAssignmentDraftIds().forEach(editor::markRefreshNeeded)
+            val result = runCatching { deals.flushOnlineAssignments() }.getOrNull() ?: return
+            if (result.refreshDraftIds.isNotEmpty()) {
+                result.refreshDraftIds.forEach(editor::markRefreshNeeded)
+                runCatching { editor.refreshPendingDrafts() }
+            }
+        }
 
         val dealShortNames = mapOf(dealA to "五店擴點", dealB to "品牌官網改版", dealC to "第四季回顧")
         for ((id, short) in dealShortNames) {
@@ -222,7 +232,7 @@ class DealAssignmentLifecyclePropertyTest {
                         purgeExpiredUndo()
                         if (rng.nextInt(3) == 0) armRandomAssignFault()
                         if (rng.nextBoolean()) base.offline = !base.offline
-                        runBlocking { sender.flush() }
+                        runBlocking { flush() }
                         steps += "時間+$delta 離線=${base.offline} fault=${cloud.nextAssignFault} getDraftTimeout=${cloud.nextGetDraftTimeout} flush"
                     }
                     10 -> doBackgroundRefreshWithHook()
@@ -241,17 +251,19 @@ class DealAssignmentLifecyclePropertyTest {
             cloud.nextGetDraftTimeout = false
             cloud.onGetDraftBeforeReturn = null
             var drain = 0
-            while (vault.mutations().isNotEmpty() && drain < 30) {
+            while (drain < 30) {
                 clock.now += 5_000
-                runBlocking { sender.flush() }
+                runBlocking { flush() }
+                // 等復原／等重送的都送過了才收工；被拒絕的那一筆沒有入口（跟使用者要按重試一樣），不擋收尾。
+                if (deals.dueAssignmentDraftIds().isEmpty()) break
                 drain++
             }
-            steps += "最終清空 flush 次數=$drain 剩餘 mutations=${vault.mutations().size}"
+            steps += "最終清空 flush 次數=$drain 還在等送出的草稿=${deals.dueAssignmentDraftIds()}"
             // 最後一次背景補拉把任何「別台在雲端改案」的本機草稿同步到雲端現況（模擬開稿時的 refresh）。
             for (id in draftIds) runBlocking { runCatching { editor.refresh(id) } }
 
-            assertTrue(vault.mutations().isEmpty(), "佇列未清空：${vault.mutations()}")
-            assertTrue(vault.mutations().none { it.status == MutationStatus.REJECTED }, "留下 REJECTED 列")
+            assertTrue(vault.legacyWrites().isEmpty(), "舊列不該再出現：${vault.legacyWrites()}")
+            assertTrue(vault.legacyWrites().none { it.status == LegacyWriteStatus.REJECTED }, "留下 REJECTED 列")
             assertTrue(vault.pendingDealIds().isEmpty(), "本機留下 pending 暫存案：${vault.pendingDealIds()}")
             assertTrue(vault.allDeals().none { it.dealId.startsWith("local_") }, "本機留下 local_ 案")
             assertTrue(vault.settings().none { (key, value) -> key.startsWith("deal_last:") && value.contains("local_") }, "deal_last 留下 local_ id")
@@ -274,6 +286,7 @@ class DealAssignmentLifecyclePropertyTest {
                 undoneNewDealNames.none { name -> base.serverDeals.values.any { it.shortName == name } },
                 "被復原掉的開新案在雲端留下幽靈案：${undoneNewDealNames.filter { name -> base.serverDeals.values.any { it.shortName == name } }}",
             )
+            return base.assignCalls.size
         } catch (error: Throwable) {
             val message = buildString {
                 append("seed=$seed sequence=$sequence 失敗：${error.message}\n")

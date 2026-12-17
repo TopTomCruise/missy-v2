@@ -226,7 +226,7 @@ class GmailUiTest {
         assertEquals("中斷成功後不顯示 email", 0, countText("@qinghe.example"))
         waitForTextGone("中斷 Gmail 連接？")
         assertEquals(1, cloud.gmailDisconnectCalls)
-        assertTrue("中斷不進離線佇列", vault.mutations().isEmpty())
+        assertTrue("中斷不進離線佇列", vault.legacyWrites().isEmpty())
     }
 
     @Test
@@ -345,7 +345,7 @@ class GmailUiTest {
         )
         assertEquals(0, authRequests)
         assertTrue(cloud.gmailConnectCalls.isEmpty())
-        assertTrue("不進離線佇列", vault.mutations().isEmpty())
+        assertTrue("不進離線佇列", vault.legacyWrites().isEmpty())
         assertEquals(GmailConnectionStateUi.NOT_CONNECTED, presenter.ui.value.gmail.state)
     }
 

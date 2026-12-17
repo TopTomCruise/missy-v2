@@ -1,5 +1,7 @@
 package com.toptomcruise.missy.v2.data.state
 
+import com.toptomcruise.missy.v2.data.seedLegacyWrite
+import com.toptomcruise.missy.v2.data.draft.LegacyWrite
 import com.toptomcruise.missy.v2.AttachmentState
 import com.toptomcruise.missy.v2.Draft
 import com.toptomcruise.missy.v2.Letter
@@ -14,9 +16,9 @@ import com.toptomcruise.missy.v2.data.db.Vault
 import com.toptomcruise.missy.v2.data.draft.DraftEditor
 import com.toptomcruise.missy.v2.data.draft.LetterActionAvailability
 import com.toptomcruise.missy.v2.data.draft.LetterActionKind
-import com.toptomcruise.missy.v2.data.draft.MutationKind
+import com.toptomcruise.missy.v2.data.draft.MutationRoute
 import com.toptomcruise.missy.v2.data.draft.MutationRejection
-import com.toptomcruise.missy.v2.data.draft.MutationStatus
+import com.toptomcruise.missy.v2.data.draft.LegacyWriteStatus
 import com.toptomcruise.missy.v2.data.draft.OnlineActionPhase
 import com.toptomcruise.missy.v2.data.draft.PendingMutation
 import com.toptomcruise.missy.v2.data.draft.UndoWindow
@@ -80,7 +82,7 @@ class LetterActionRulePropertyTest {
                 .build(),
         )
         val rows = queueRows(id, queueCode)
-        rows.forEach(vault::insertMutation)
+        rows.forEach({ write -> vault.seedLegacyWrite(write) })
         cloud.reset()
 
         val setupKind = LetterActionKind.entries[setupKindCode]
@@ -183,12 +185,12 @@ class LetterActionRulePropertyTest {
         }
         .build()
 
-    private fun queueRows(letterId: String, code: Int): List<PendingMutation> {
+    private fun queueRows(letterId: String, code: Int): List<LegacyWrite> {
         if (code == 0) return emptyList()
         val (status, error) = when (code) {
-            1 -> MutationStatus.PENDING to null
-            2 -> MutationStatus.REJECTED to "bad_request"
-            else -> MutationStatus.REJECTED to MutationRejection.CODE_CONFLICT
+            1 -> LegacyWriteStatus.PENDING to null
+            2 -> LegacyWriteStatus.REJECTED to "bad_request"
+            else -> LegacyWriteStatus.REJECTED to MutationRejection.CODE_CONFLICT
         }
         val body = ProtoJson.write(
             LetterEdit.newBuilder()
@@ -197,14 +199,12 @@ class LetterActionRulePropertyTest {
                 .build(),
         )
         return listOf(
-            PendingMutation(
+            LegacyWrite(
                 clientMutationId = "cm_${letterId}_$code",
                 entityId = letterId,
-                kind = MutationKind.LETTER_EDIT,
+                route = MutationRoute.LETTER_EDIT,
                 field = "subject",
-                baseRevision = 1,
                 bodyJson = body,
-                notBefore = 0,
                 status = status,
                 attempts = 1,
                 lastError = error,
