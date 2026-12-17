@@ -45,6 +45,7 @@ import {
   mintTraceId,
   type TraceId,
 } from "./ids";
+import type { ClaimHandover } from "./workspace-do";
 import { logRequest, type RouteName } from "./log";
 import { createProviders, type Providers } from "./providers/index";
 import type { CleanupLedger, SpeakerSegment } from "./providers/stt";
@@ -343,6 +344,20 @@ export function createApp(overrides: Partial<AppDeps> = {}): Hono<AppEnv> {
   ): Promise<void> => {
     if (actualTokens === null || actualTokens === reservedTokens) return;
     await directoryObject(c).settle({ day: reservedDay, audioMsDelta: 0, tokensDelta: actualTokens - reservedTokens });
+  };
+
+  /**
+   * 這次沒有寫入成功時把預扣的額度退回：沒有結果就不能算錢（票 #164）。
+   * 上游有回報實際用量就結算到那個數字，沒回報就歸零（預扣全退）。
+   */
+  const refundTokenQuota = async (
+    c: Context<AppEnv>,
+    reservedDay: string | null,
+    reservedTokens: number,
+    actualTokens: number | null,
+  ): Promise<void> => {
+    if (reservedDay === null || reservedTokens === 0) return;
+    await settleTokenQuota(c, reservedDay, reservedTokens, actualTokens ?? 0);
   };
 
   // 只回白名單與信任等級（zdr／owner-accepted-risk）；沒有任何金鑰或客戶內容。
@@ -735,40 +750,64 @@ export function createApp(overrides: Partial<AppDeps> = {}): Hono<AppEnv> {
     const existing = await stub.peekDraft(ctx, recordingId);
     if (existing !== null) return jsonResponse(JSON.parse(existing), 200);
 
-    const providers = providersFor(c.env);
-    // 品牌清單是這個帳號的全部品牌；案子清單在已指定品牌時只給那個品牌，
-    // 未指定時附上品牌 id 讓模型先挑品牌再挑該品牌的案子（寫入前再由 DO 驗）。
-    const brands = await stub.brandCandidates(ctx);
-    const deals = await stub.dealCandidates(ctx, requestedBrandId);
-    const meeting = { startedAt, timezone: request.timezone };
-    // 配額預留要和實際送出的 prompt 同一份（含品牌與案子清單），不然會少扣。
-    const reservedTokens = estimateDraftTokens(lines, meeting, deals, brands);
-    const reservedDay = await spendQuota(c, { audioMs: 0, tokens: reservedTokens });
-
-    const drafted = await providers.llm.draft({
-      workspaceId: ctx.workspaceId,
-      brandId: requestedBrandId ?? fallbackBrandId,
-      transcript: Ephemeral.seal(lines),
-      startedAt,
-      timezone: request.timezone,
-      brands,
-      deals,
+    // 票 #164：同樣的請求同時抵達（例如手機等不及又送一次）時只有一個叫得到模型。
+    // 這條路徑本來就有唯一鍵（錄音），用它的重放身分。
+    const claimed = await stub.claimMutation(ctx, {
+      key: `recording:${recordingId}`,
+      operation: "draft_create",
+      entityId: recordingId,
     });
-    await settleTokenQuota(c, reservedDay, reservedTokens, drafted.ok ? (drafted.usage?.totalTokens ?? null) : null);
-    if (!drafted.ok) throw mapSummarizeFailure(drafted.failure);
+    if (claimed.kind === "replayed") return jsonResponse(JSON.parse(claimed.resultJson), 200);
+    if (claimed.kind === "busy") throw ApiError.inProgress(claimed.retryAfterMs);
 
-    const result = await stub.createDraft(ctx, {
-      recordingId,
-      requestedBrandId,
-      fallbackBrandId,
-      deviceId: ctx.deviceId,
-      plan: drafted.value,
-      durationMs,
-      segmentCount: request.segmentCount,
-      missingRanges,
-      completedAt: new Date(deps.now()).toISOString(),
-    });
-    return jsonResponse(JSON.parse(result.draftJson), result.created ? 201 : 200);
+    let reservedDay: string | null = null;
+    let reservedTokens = 0;
+    let actualTokens: number | null = null;
+    let finished = false;
+    try {
+      const providers = providersFor(c.env);
+      // 品牌清單是這個帳號的全部品牌；案子清單在已指定品牌時只給那個品牌，
+      // 未指定時附上品牌 id 讓模型先挑品牌再挑該品牌的案子（寫入前再由 DO 驗）。
+      const brands = await stub.brandCandidates(ctx);
+      const deals = await stub.dealCandidates(ctx, requestedBrandId);
+      const meeting = { startedAt, timezone: request.timezone };
+      // 配額預留要和實際送出的 prompt 同一份（含品牌與案子清單），不然會少扣。
+      reservedTokens = estimateDraftTokens(lines, meeting, deals, brands);
+      reservedDay = await spendQuota(c, { audioMs: 0, tokens: reservedTokens });
+
+      const drafted = await providers.llm.draft({
+        workspaceId: ctx.workspaceId,
+        brandId: requestedBrandId ?? fallbackBrandId,
+        transcript: Ephemeral.seal(lines),
+        startedAt,
+        timezone: request.timezone,
+        brands,
+        deals,
+      });
+      actualTokens = drafted.ok ? (drafted.usage?.totalTokens ?? null) : null;
+      if (!drafted.ok) throw mapSummarizeFailure(drafted.failure);
+
+      const result = await stub.createDraft(ctx, {
+        recordingId,
+        requestedBrandId,
+        fallbackBrandId,
+        deviceId: ctx.deviceId,
+        plan: drafted.value,
+        durationMs,
+        segmentCount: request.segmentCount,
+        missingRanges,
+        completedAt: new Date(deps.now()).toISOString(),
+      });
+      await stub.completeMutation(ctx, claimed.claim, result.draftJson);
+      finished = true;
+      await settleTokenQuota(c, reservedDay, reservedTokens, actualTokens);
+      return jsonResponse(JSON.parse(result.draftJson), result.created ? 201 : 200);
+    } catch (error) {
+      // 這次沒有草稿：記號與預扣的額度一起退回，同一個 recording 重送可以重做。
+      await stub.releaseMutation(ctx, claimed.claim);
+      if (!finished) await refundTokenQuota(c, reservedDay, reservedTokens, actualTokens);
+      throw error;
+    }
   });
 
   registerRoute(app, { method: "GET", path: "/v1/drafts/:draftId", name: "draft_get" }, async (c) => {
@@ -859,36 +898,69 @@ export function createApp(overrides: Partial<AppDeps> = {}): Hono<AppEnv> {
     const paragraphIndex = typeof body["paragraphIndex"] === "number" ? body["paragraphIndex"] : 0;
     const askRaw = typeof body["ask"] === "string" ? body["ask"] : "";
     const ask = askRaw === "shorter" ? RewriteAsk.SHORTER : askRaw === "more_formal" ? RewriteAsk.MORE_FORMAL : RewriteAsk.UNSPECIFIED;
+    // 票 #164：同一按的自動重試帶同一個 id 才不會叫兩次模型。
+    // 舊版手機沒這個欄位（空字串）就照舊不搶記號，行為與以前一樣。
+    const clientMutationId = typeof body["clientMutationId"] === "string" ? body["clientMutationId"] : "";
+    if (clientMutationId !== "" && !isSafeIdPart(clientMutationId)) {
+      throw ApiError.badRequest("clientMutationId 格式不正確");
+    }
 
     const stub = durableObject(c);
-    const snapshot = await stub.readLetterField(ctx, letterId, field, paragraphIndex);
-    const providers = providersFor(c.env);
-    const reservedTokens = estimateTextTokens(snapshot.originalText);
-    const reservedDay = await spendQuota(c, { audioMs: 0, tokens: reservedTokens });
+    let handover: ClaimHandover | null = null;
+    if (clientMutationId !== "") {
+      const claimed = await stub.claimMutation(ctx, {
+        key: clientMutationId,
+        operation: "letter_rewrite",
+        entityId: letterId,
+      });
+      if (claimed.kind === "replayed") return jsonResponse(JSON.parse(claimed.resultJson), 201);
+      if (claimed.kind === "busy") throw ApiError.inProgress(claimed.retryAfterMs);
+      handover = claimed.claim;
+    }
 
-    const rewritten = await providers.llm.rewrite({
-      workspaceId: ctx.workspaceId,
-      letterId,
-      field: fieldName,
-      paragraphIndex,
-      originalText: snapshot.originalText,
-      ask,
-    });
-    await settleTokenQuota(c, reservedDay, reservedTokens, rewritten.ok ? (rewritten.usage?.totalTokens ?? null) : null);
-    if (!rewritten.ok) throw mapSummarizeFailure(rewritten.failure);
+    let reservedDay: string | null = null;
+    let reservedTokens = 0;
+    let actualTokens: number | null = null;
+    let finished = false;
+    try {
+      const snapshot = await stub.readLetterField(ctx, letterId, field, paragraphIndex);
+      const providers = providersFor(c.env);
+      reservedTokens = estimateTextTokens(snapshot.originalText);
+      reservedDay = await spendQuota(c, { audioMs: 0, tokens: reservedTokens });
 
-    const suggestion = await stub.createSuggestion(ctx, {
-      letterId,
-      field,
-      paragraphIndex,
-      baseRevision: snapshot.revision,
-      origin: SuggestionOrigin.HUMAN_REQUESTED_REWRITE,
-      ask,
-      proposedText: rewritten.value.proposedText,
-      proposedAttachments: rewritten.value.proposedAttachments ?? [],
-      proposedRecipients: rewritten.value.proposedRecipients ?? [],
-    });
-    return jsonResponse(JSON.parse(suggestion), 201);
+      const rewritten = await providers.llm.rewrite({
+        workspaceId: ctx.workspaceId,
+        letterId,
+        field: fieldName,
+        paragraphIndex,
+        originalText: snapshot.originalText,
+        ask,
+      });
+      actualTokens = rewritten.ok ? (rewritten.usage?.totalTokens ?? null) : null;
+      if (!rewritten.ok) throw mapSummarizeFailure(rewritten.failure);
+
+      const suggestion = await stub.createSuggestion(ctx, {
+        letterId,
+        field,
+        paragraphIndex,
+        baseRevision: snapshot.revision,
+        origin: SuggestionOrigin.HUMAN_REQUESTED_REWRITE,
+        ask,
+        proposedText: rewritten.value.proposedText,
+        proposedAttachments: rewritten.value.proposedAttachments ?? [],
+        proposedRecipients: rewritten.value.proposedRecipients ?? [],
+      });
+      if (handover !== null) {
+        await stub.completeMutation(ctx, handover, suggestion);
+        finished = true;
+      }
+      await settleTokenQuota(c, reservedDay, reservedTokens, actualTokens);
+      return jsonResponse(JSON.parse(suggestion), 201);
+    } catch (error) {
+      if (handover !== null) await stub.releaseMutation(ctx, handover);
+      if (!finished) await refundTokenQuota(c, reservedDay, reservedTokens, actualTokens);
+      throw error;
+    }
   });
 
   registerRoute(app, { method: "POST", path: "/v1/pending/:pendingId/answers", name: "pending_answer" }, async (c) => {
@@ -908,35 +980,50 @@ export function createApp(overrides: Partial<AppDeps> = {}): Hono<AppEnv> {
       return jsonResponse(JSON.parse(receipt), 200);
     }
 
-    // D5Q：回覆要聽懂人話。先查回執與版本（重放不再花模型額度），再呼叫模型，寫入前重查一次。
+    // D5Q：回覆要聽懂人話。先搶「處理中」的記號（同一個交易裡查回執與版本），再叫模型，
+    // 寫入前重查一次；模型呼叫中重送的同一筆看到記號就什麼都不做（票 #164）。
     const replyText = action.replyText.trim();
     if (replyText.length === 0) throw ApiError.badRequest("回覆內容不可為空");
-    const prepared = await stub.prepareTodoReply(ctx, todoId, raw);
-    if ("receipt" in prepared) return jsonResponse(JSON.parse(prepared.receipt), 200);
+    const claimed = await stub.claimTodoReply(ctx, todoId, raw);
+    if (claimed.kind === "replayed") return jsonResponse(JSON.parse(claimed.receipt), 200);
+    if (claimed.kind === "busy") throw ApiError.inProgress(claimed.retryAfterMs);
 
-    const providers = providersFor(c.env);
-    const reservedTokens = estimateTextTokens(prepared.todoText) + estimateTextTokens(replyText);
-    const reservedDay = await spendQuota(c, { audioMs: 0, tokens: reservedTokens });
-    // 離線時週五回「這週五前」、週一才送達：期限依按下的時間與裝置時區算。
-    const repliedAtMs = action.repliedAt === undefined ? deps.now() : Number(action.repliedAt.seconds) * 1000;
-    const timezone = action.timezone.length === 0 ? "Asia/Taipei" : action.timezone;
-    const parsed = await providers.llm.todoReply({
-      workspaceId: ctx.workspaceId,
-      todoId,
-      todoText: prepared.todoText,
-      currentDue: prepared.currentDue,
-      repliedAt: new Date(repliedAtMs),
-      timezone,
-      replyText,
-    });
-    await settleTokenQuota(c, reservedDay, reservedTokens, parsed.ok ? (parsed.usage?.totalTokens ?? null) : null);
-    if (!parsed.ok) throw new ApiError("upstream_unavailable", "期限解析暫時不可用，請稍後再送");
-    if (parsed.value.dueDate === undefined && parsed.value.dueAt === undefined) {
-      // 看不出期限是使用者要處理的（改個說法），不是伺服器壞了：4xx、不改任何狀態。
-      throw ApiError.badRequest("看不出回覆裡的期限，換句話說再送一次");
+    let reservedDay: string | null = null;
+    let reservedTokens = 0;
+    let actualTokens: number | null = null;
+    let finished = false;
+    try {
+      const providers = providersFor(c.env);
+      reservedTokens = estimateTextTokens(claimed.todoText) + estimateTextTokens(replyText);
+      reservedDay = await spendQuota(c, { audioMs: 0, tokens: reservedTokens });
+      // 離線時週五回「這週五前」、週一才送達：期限依按下的時間與裝置時區算。
+      const repliedAtMs = action.repliedAt === undefined ? deps.now() : Number(action.repliedAt.seconds) * 1000;
+      const timezone = action.timezone.length === 0 ? "Asia/Taipei" : action.timezone;
+      const parsed = await providers.llm.todoReply({
+        workspaceId: ctx.workspaceId,
+        todoId,
+        todoText: claimed.todoText,
+        currentDue: claimed.currentDue,
+        repliedAt: new Date(repliedAtMs),
+        timezone,
+        replyText,
+      });
+      actualTokens = parsed.ok ? (parsed.usage?.totalTokens ?? null) : null;
+      if (!parsed.ok) throw new ApiError("upstream_unavailable", "期限解析暫時不可用，請稍後再送");
+      if (parsed.value.dueDate === undefined && parsed.value.dueAt === undefined) {
+        // 看不出期限是使用者要處理的（改個說法），不是伺服器壞了：4xx、不改任何狀態。
+        throw ApiError.badRequest("看不出回覆裡的期限，換句話說再送一次");
+      }
+      const receipt = await stub.finishTodoReply(ctx, todoId, raw, parsed.value, claimed.claim);
+      finished = true;
+      await settleTokenQuota(c, reservedDay, reservedTokens, actualTokens);
+      return jsonResponse(JSON.parse(receipt), 200);
+    } catch (error) {
+      // 這次沒有寫入：記號與預扣的額度一起退回，同一個 id 重送可以重做。
+      await stub.releaseMutation(ctx, claimed.claim);
+      if (!finished) await refundTokenQuota(c, reservedDay, reservedTokens, actualTokens);
+      throw error;
     }
-    const receipt = await stub.finishTodoReply(ctx, todoId, raw, parsed.value);
-    return jsonResponse(JSON.parse(receipt), 200);
   });
 
   registerRoute(app, { method: "POST", path: "/v1/suggestions/:suggestionId/decisions", name: "suggestion_decision" }, async (c) => {

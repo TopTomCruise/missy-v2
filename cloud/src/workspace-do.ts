@@ -391,6 +391,39 @@ const LATER_RECEIPT_OPERATIONS: ReadonlySet<ReceiptOperation> = new Set([
   "draft_brand_assign",
 ]);
 
+/**
+ * 「先查回執 → 叫模型／扣額度 → 寫回執」的每一條路徑共用同一個「處理中」記號（票 #164）。
+ * 鍵就是那個動作的重放身分：`client_mutation_id`，或本來就有唯一鍵的路徑
+ * （錄音產生草稿用 recording_id，那條路徑沒有 mutation）。
+ */
+export type ClaimedOperation = ReceiptOperation | "letter_rewrite" | "draft_create";
+
+export interface MutationClaim {
+  readonly key: string;
+  readonly operation: ClaimedOperation;
+  readonly entityId: string;
+}
+
+/** 搶到記號的憑證：帶著它才能把結果寫回那一列（中途被接手時不覆蓋對方的結果）。 */
+export interface ClaimHandover extends MutationClaim {
+  /** 搶到的那一刻；同時是這一列的擁有憑證（接手後就對不上）。 */
+  readonly token: string;
+}
+
+export type ClaimOutcome =
+  | { readonly kind: "acquired"; readonly claim: ClaimHandover }
+  | { readonly kind: "busy"; readonly retryAfterMs: number }
+  | { readonly kind: "replayed"; readonly resultJson: string };
+
+/**
+ * 記號的有效期：超過就當上一次請求死在半路，下一個同一個 id 的請求接手做完，不會永久卡住。
+ * 要比任何一次模型呼叫長（上游讀取逾時 180 秒）才不會把還在跑的第一筆踢掉。
+ */
+export const CLAIM_IN_PROGRESS_MS = 5 * 60_000;
+
+/** 完成的結果留這麼久，供同一個 id 重放；更久的長期來源還是回執與草稿表。 */
+export const CLAIM_RETENTION_MS = 24 * 60 * 60_000;
+
 /** 回執內文裡的實體 id：純回執在頂層，DealMutationResult 包在 receipt 裡。 */
 function receiptEntityId(receiptJson: string): string | null {
   try {
@@ -1308,19 +1341,32 @@ export class WorkspaceDO extends DurableObject<Env> {
   }
 
   /**
-   * 待辦回覆的第一階段：只查回執與版本，不花模型額度。
-   * 重放回同一張回執、版本被推進回衝突，兩種都不必再呼叫模型。
+   * 待辦回覆的第一階段：查回執與版本、搶「處理中」記號，都在同一個同步交易裡，不花模型額度。
+   *
+   * 順序就是票 #164 的重點：重放直接回同一張回執；版本被推進回衝突；
+   * 兩者都不是時**先搶記號**才回可以叫模型。同一個 client_mutation_id 的第二筆
+   * 撞在「記號還在、結果還沒寫」的窗口裡時拿到「處理中」，因此不會再叫一次模型、再扣一份額度。
    */
-  async prepareTodoReply(
+  async claimTodoReply(
     ctx: WorkspaceContext,
     todoIdRaw: string,
     raw: string,
-  ): Promise<{ receipt: string } | { todoText: string; currentDue: string; revision: number }> {
+  ): Promise<
+    | { readonly kind: "replayed"; readonly receipt: string }
+    | { readonly kind: "busy"; readonly retryAfterMs: number }
+    | {
+        readonly kind: "acquired";
+        readonly claim: ClaimHandover;
+        readonly todoText: string;
+        readonly currentDue: string;
+        readonly revision: number;
+      }
+  > {
     this.authorize(ctx);
     const action = fromJson(TodoActionSchema, JSON.parse(raw) as JsonValue, JSON_READ);
     const mutation = this.mutationOf(action.mutation);
     const replayed = this.replayReceipt("todo_action", mutation);
-    if (replayed !== null) return { receipt: replayed };
+    if (replayed !== null) return { kind: "replayed", receipt: replayed };
     const todoId = TodoId.parse(mutation.entityId);
     if (!todoId) throw ApiError.badRequest("todo_id 格式不正確");
     if (todoId !== todoIdRaw) throw ApiError.badRequest("路徑與內容的 todo_id 不一致");
@@ -1328,9 +1374,21 @@ export class WorkspaceDO extends DurableObject<Env> {
     if (row === undefined) throw ApiError.notFound("找不到這張待辦");
     const revision = num(row, "revision");
     if (mutation.baseRevision !== BigInt(revision)) {
-      return { receipt: this.saveReceipt("todo_action", mutation, this.staleReceipt(mutation, "state", revision)) };
+      return {
+        kind: "replayed",
+        receipt: this.saveReceipt("todo_action", mutation, this.staleReceipt(mutation, "state", revision)),
+      };
     }
+    const claimed = this.claim({
+      key: mutation.clientMutationId,
+      operation: "todo_action",
+      entityId: mutation.entityId,
+    });
+    if (claimed.kind === "replayed") return { kind: "replayed", receipt: claimed.resultJson };
+    if (claimed.kind === "busy") return claimed;
     return {
+      kind: "acquired",
+      claim: claimed.claim,
       todoText: text(row, "text"),
       currentDue: maybeText(row, "due_date") ?? maybeText(row, "due_at") ?? "",
       revision,
@@ -1340,18 +1398,26 @@ export class WorkspaceDO extends DurableObject<Env> {
   /**
    * 待辦回覆的第二階段：模型回來後重查回執與版本才寫入。
    * 模型呼叫期間別人推進了版本，就回衝突（不是拿舊版本覆蓋）；同一個 client_mutation_id 只生效一次。
+   *
+   * 改期限、寫回執與寫完記號在同一個交易裡：中斷只會「全部沒寫」，下次還是重做一次，
+   * 不會留下「改了期限卻沒有記號」或相反。
    */
   async finishTodoReply(
     ctx: WorkspaceContext,
     todoIdRaw: string,
     raw: string,
     due: { readonly dueDate?: string; readonly dueAt?: string },
+    claim: ClaimHandover,
   ): Promise<string> {
     this.authorize(ctx);
     const action = fromJson(TodoActionSchema, JSON.parse(raw) as JsonValue, JSON_READ);
     const mutation = this.mutationOf(action.mutation);
     const replayed = this.replayReceipt("todo_action", mutation);
-    if (replayed !== null) return replayed;
+    if (replayed !== null) {
+      // 已經寫完（例如另一個請求先收工）：補上記號的結果，兩邊拿到的是同一張。
+      this.complete(claim, replayed);
+      return replayed;
+    }
     const todoId = TodoId.parse(mutation.entityId);
     if (!todoId) throw ApiError.badRequest("todo_id 格式不正確");
     if (todoId !== todoIdRaw) throw ApiError.badRequest("路徑與內容的 todo_id 不一致");
@@ -1359,24 +1425,52 @@ export class WorkspaceDO extends DurableObject<Env> {
     if (row === undefined) throw ApiError.notFound("找不到這張待辦");
     const revision = num(row, "revision");
     if (mutation.baseRevision !== BigInt(revision)) {
-      return this.saveReceipt("todo_action", mutation, this.staleReceipt(mutation, "state", revision));
+      const stale = this.saveReceipt("todo_action", mutation, this.staleReceipt(mutation, "state", revision));
+      this.complete(claim, stale);
+      return stale;
     }
     const next = revision + 1;
-    // 只換期限與來源；待辦文字與 state 不動（回覆不是重新命名，也不是加入／稍後）。
-    this.sql().exec(
-      "UPDATE todo SET due_state = ?, due_date = ?, due_at = ?, due_source = ?, revision = ? WHERE todo_id = ?",
-      TodoDueState.FIXED,
-      due.dueDate ?? null,
-      due.dueAt ?? null,
-      TodoDueSource.AGENT_FROM_USER_REPLY,
-      next,
-      todoId,
-    );
-    return this.saveReceipt("todo_action", mutation, this.appliedReceipt(mutation, next));
+    return this.ctx.storage.transactionSync(() => {
+      // 只換期限與來源；待辦文字與 state 不動（回覆不是重新命名，也不是加入／稍後）。
+      this.sql().exec(
+        "UPDATE todo SET due_state = ?, due_date = ?, due_at = ?, due_source = ?, revision = ? WHERE todo_id = ?",
+        TodoDueState.FIXED,
+        due.dueDate ?? null,
+        due.dueAt ?? null,
+        TodoDueSource.AGENT_FROM_USER_REPLY,
+        next,
+        todoId,
+      );
+      const receipt = this.saveReceipt("todo_action", mutation, this.appliedReceipt(mutation, next));
+      this.complete(claim, receipt);
+      return receipt;
+    });
   }
 
-  async applyLetterEdit(ctx: WorkspaceContext, letterIdRaw: string, raw: string): Promise<string> {
+  // ---------------------------------------------------------------- 處理中記號（票 #164）
+
+  /**
+   * 搶「處理中」記號：同一個動作同時只有一個請求叫得到模型、扣得到額度。
+   * 給沒有專用兩段式方法的「查回執 → 叫模型 → 寫回執」路徑（信稿改寫、錄音產生草稿）用。
+   */
+  async claimMutation(ctx: WorkspaceContext, input: MutationClaim): Promise<ClaimOutcome> {
     this.authorize(ctx);
+    return this.claim(input);
+  }
+
+  /** 這次的結果寫回去（與正本的同一次回應一模一樣）：同一個 id 重放就拿得到它。 */
+  async completeMutation(ctx: WorkspaceContext, claim: ClaimHandover, resultJson: string): Promise<void> {
+    this.authorize(ctx);
+    this.complete(claim, resultJson);
+  }
+
+  /** 這次沒有結果（上游失敗、額度不足、模型看不懂）：記號放掉，同一個 id 重送可以重做。 */
+  async releaseMutation(ctx: WorkspaceContext, claim: ClaimHandover): Promise<void> {
+    this.authorize(ctx);
+    this.release(claim);
+  }
+
+  async applyLetterEdit(ctx: WorkspaceContext, letterIdRaw: string, raw: string): Promise<string> {    this.authorize(ctx);
     const edit = fromJson(LetterEditSchema, JSON.parse(raw) as JsonValue, JSON_READ);
     const mutation = this.mutationOf(edit.mutation);
     const replayed = this.replayReceipt("letter_edit", mutation);
@@ -1892,7 +1986,6 @@ export class WorkspaceDO extends DurableObject<Env> {
   }
 
   // ---------------------------------------------------------------- 內部：回執
-
   private mutationOf(raw: MutationRef | undefined): MutationRef {
     const mutation = fromJson(MutationRefSchema, raw === undefined ? {} : toJson(MutationRefSchema, raw));
     if (mutation.workspaceId !== this.#workspaceId) throw ApiError.workspaceMismatch();
@@ -1970,6 +2063,93 @@ export class WorkspaceDO extends DurableObject<Env> {
       receiptJson,
     );
     return receiptJson;
+  }
+
+  // ---------------------------------------------------------------- 內部：處理中記號（票 #164）
+
+  /**
+   * 搶「處理中」記號：同一個鍵同時只有一個請求做得到事。
+   * 已完成（有結果）就直接回那次的結果；還在處理中就回「處理中」與可重試的時間。
+   *
+   * 只用一次寫入定輸贏：`INSERT ... ON CONFLICT DO UPDATE ... WHERE 過期`，
+   * 影響列數 1 代表這一列現在是我的（新插入或接手過期），0 代表別人正拿著或已經做完。
+   * 不靠「先讀再寫」：那正是票 #164 要修掉的空窗。
+   */
+  private claim(input: MutationClaim): ClaimOutcome {
+    const known = this.claimRow(input);
+    if (known !== null && known.resultJson !== null) return { kind: "replayed", resultJson: known.resultJson };
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const nowMs = Date.now();
+      const token = new Date(nowMs).toISOString();
+      const staleBefore = new Date(nowMs - CLAIM_IN_PROGRESS_MS).toISOString();
+      const retentionBefore = new Date(nowMs - CLAIM_RETENTION_MS).toISOString();
+      const won = this.ctx.storage.transactionSync(() => {
+        const cursor = this.sql().exec(
+          `INSERT INTO mutation_claim (claim_key, operation, entity_id, claimed_at, result_json)
+           VALUES (?, ?, ?, ?, NULL)
+           ON CONFLICT (claim_key) DO UPDATE SET
+             claimed_at = excluded.claimed_at,
+             operation = excluded.operation,
+             entity_id = excluded.entity_id
+           WHERE mutation_claim.result_json IS NULL AND mutation_claim.claimed_at < ?`,
+          input.key,
+          input.operation,
+          input.entityId,
+          token,
+          staleBefore,
+        );
+        // 順手清掉過舊的列（含完成的結果），這張表才不會無限長大。
+        this.sql().exec("DELETE FROM mutation_claim WHERE claimed_at < ?", retentionBefore);
+        return cursor.rowsWritten > 0;
+      });
+      if (won) return { kind: "acquired", claim: { ...input, token } };
+      const live = this.claimRow(input);
+      // 上一筆剛好在這次寫入與讀取之間被清掉：再搶一次，不要回一個沒有列在手上的「搶到」。
+      if (live === null) continue;
+      if (live.resultJson !== null) return { kind: "replayed", resultJson: live.resultJson };
+      const leftMs = Date.parse(live.claimedAt) + CLAIM_IN_PROGRESS_MS - nowMs;
+      return { kind: "busy", retryAfterMs: leftMs > 1 ? leftMs : 1 };
+    }
+    // 兩次都撞上「剛好被清掉」：當作還在處理，手機重試就會走到上面兩條。
+    return { kind: "busy", retryAfterMs: 1 };
+  }
+
+  /** 這一列的現況；同一個鍵換一個操作或實體重用時與回執一樣回明確的 409。 */
+  private claimRow(input: MutationClaim): { readonly resultJson: string | null; readonly claimedAt: string } | null {
+    const row = this.sql()
+      .exec(
+        "SELECT operation, entity_id, claimed_at, result_json FROM mutation_claim WHERE claim_key = ?",
+        input.key,
+      )
+      .toArray()[0];
+    if (row === undefined) return null;
+    if (text(row, "operation") !== input.operation || text(row, "entity_id") !== input.entityId) {
+      throw ApiError.conflict("這個 client_mutation_id 已用於其他操作，請換一個新的");
+    }
+    return { resultJson: maybeText(row, "result_json"), claimedAt: text(row, "claimed_at") };
+  }
+
+  /** 寫回結果：只有還拿著同一個憑證的那個請求寫得進去（中途被接手就不覆蓋對方的結果）。 */
+  private complete(claim: ClaimHandover, resultJson: string): void {
+    this.sql().exec(
+      `UPDATE mutation_claim SET result_json = ?, claimed_at = ?
+       WHERE claim_key = ? AND operation = ? AND entity_id = ? AND claimed_at = ? AND result_json IS NULL`,
+      resultJson,
+      new Date().toISOString(),
+      claim.key,
+      claim.operation,
+      claim.entityId,
+      claim.token,
+    );
+  }
+
+  /** 這次沒有結果：記號放掉（已完成的不動），同一個 id 重送可以重做。 */
+  private release(claim: ClaimHandover): void {
+    this.sql().exec(
+      "DELETE FROM mutation_claim WHERE claim_key = ? AND claimed_at = ? AND result_json IS NULL",
+      claim.key,
+      claim.token,
+    );
   }
 
   // ---------------------------------------------------------------- 內部：實體

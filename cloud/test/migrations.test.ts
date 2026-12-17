@@ -91,7 +91,12 @@ describe("WorkspaceDO 結構遷移", () => {
       const gmailTable = sql
         .exec("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'gmail_connection'")
         .toArray() as { sql: string }[];
-      return { atV1, atLatest, row, todo, pendingRow, cleanupTable, termTable, gmailTable };
+      // 票 #164 的「處理中」記號表：舊租戶升上來也要有，不需要先跑過一筆請求。
+      const claimTable = sql
+        .exec("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'mutation_claim'")
+        .toArray() as { sql: string }[];
+      const claimRows = sql.exec("SELECT COUNT(*) AS count FROM mutation_claim").one() as { count: number };
+      return { atV1, atLatest, row, todo, pendingRow, cleanupTable, termTable, gmailTable, claimTable, claimRows };
     });
 
     expect(result.atV1).toBe(1);
@@ -109,7 +114,10 @@ describe("WorkspaceDO 結構遷移", () => {
     expect(result.gmailTable.length).toBe(1);
     expect(result.gmailTable[0]?.sql).toContain("refresh_token_sealed TEXT");
     expect(result.gmailTable[0]?.sql).toContain("access_token_sealed TEXT");
-    expect(migrationVersions()).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9]);
+    expect(result.claimTable.length).toBe(1);
+    expect(result.claimTable[0]?.sql).toContain("result_json TEXT");
+    expect(result.claimRows.count).toBe(0);
+    expect(migrationVersions()).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
   });
 
   it("v5 → v6 只補登入世代表，既有資料原封不動，世代從 0 起算", async () => {
@@ -533,5 +541,53 @@ describe("品牌升級（v8 → v9）", () => {
       ["brand_rec_a", "未命名品牌"],
       ["brand_rec_b", "未命名品牌"],
     ]);
+  });
+});
+
+/**
+ * 「處理中」記號是 v10 新增（票 #164）。升級只多一張表：
+ * 既有的回執、草稿、待辦一列都不動，舊租戶醒來後第一次同時送兩筆才開始用到它。
+ */
+describe("處理中記號升級（v9 → v10）", () => {
+  it("只多一張記號表，既有回執與待辦原封不動", async () => {
+    const workspace = uniqueWorkspace();
+    const stub = env.WORKSPACE.get(env.WORKSPACE.idFromName(workspace));
+
+    const result = await runInDurableObject(stub, (_instance, state) => {
+      const sql = state.storage.sql as unknown as SqlExecutor;
+      const tables = sql.exec("SELECT name FROM sqlite_master WHERE type = 'table'").toArray() as { name: string }[];
+      for (const table of tables) sql.exec(`DROP TABLE "${table.name}"`);
+
+      const atV9 = migrate(sql, 9);
+      sql.exec(
+        `INSERT INTO todo (todo_id, draft_id, text, due_state, due_at, due_date, due_source, state, snoozed_until,
+                           accepts_input, quick_replies_json, source_ref_json, removal_reason, revision, reminder_title)
+         VALUES ('todo_v9', 'draft_v9', 'v9 的待辦', 2, NULL, '2026-12-14', 1, 2, NULL, 1, '[]', NULL, NULL, 4, '')`,
+      );
+      sql.exec(
+        "INSERT INTO receipt (client_mutation_id, operation, receipt_json) VALUES ('cm_v9', 'todo_action', '{\"old\":true}')",
+      );
+      const atV10 = migrate(sql);
+
+      const tablesAfter = sql
+        .exec("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'mutation_claim'")
+        .toArray() as { name: string }[];
+      const todo = sql.exec("SELECT text, revision FROM todo WHERE todo_id = 'todo_v9'").one() as {
+        text: string;
+        revision: number;
+      };
+      const receipt = sql.exec("SELECT receipt_json FROM receipt WHERE client_mutation_id = 'cm_v9'").one() as {
+        receipt_json: string;
+      };
+      const claimRows = sql.exec("SELECT COUNT(*) AS count FROM mutation_claim").one() as { count: number };
+      return { atV9, atV10, tablesAfter, todo, receipt, claimRows };
+    });
+
+    expect(result.atV9).toBe(9);
+    expect(result.atV10).toBe(SCHEMA_VERSION);
+    expect(result.tablesAfter).toEqual([{ name: "mutation_claim" }]);
+    expect(result.todo).toEqual({ text: "v9 的待辦", revision: 4 });
+    expect(result.receipt.receipt_json).toBe('{"old":true}');
+    expect(result.claimRows.count).toBe(0);
   });
 });

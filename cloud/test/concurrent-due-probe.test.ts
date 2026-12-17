@@ -10,6 +10,7 @@ import {
   resetGlobalUsage,
   tokenFor,
   uniqueWorkspace,
+  type CallResult,
   type DraftJson,
   type ReceiptJson,
   type TodoJson,
@@ -118,9 +119,11 @@ async function singleMutationCharge(): Promise<number> {
 
 interface ConcurrentObservation {
   /** 先送出的那一筆。 */
-  readonly first: ReceiptJson;
+  readonly first: CallResult<ReceiptJson>;
   /** 模型還沒回來時重送的同一個 client_mutation_id。 */
-  readonly second: ReceiptJson;
+  readonly second: CallResult<ReceiptJson>;
+  /** 第二筆晚一點用同一個 client_mutation_id 再送一次：這才是手機看到「處理中」之後做的事。 */
+  readonly retried: CallResult<ReceiptJson>;
   readonly modelCalls: number;
   /** 這兩筆都收工之後，全域額度多了多少 Token。 */
   readonly tokens: number;
@@ -129,8 +132,9 @@ interface ConcurrentObservation {
 }
 
 /**
- * 探針主序列（現況下最短的失敗序列）：
- * 送第一筆 → 它停在模型呼叫中 → 送同一個 client_mutation_id 的第二筆 → 放行第一筆。
+ * 序列（票 #151 探針，票 #164 修好後的行為）：
+ * 送第一筆 → 它停在模型呼叫中 → 送同一個 client_mutation_id 的第二筆（回「處理中」，不做事）
+ * → 放行第一筆 → 手機拿同一個 id 再送一次（拿到第一筆那張回執）。
  * 全程只走既有的 HTTP 端點，不動產品程式。
  */
 async function concurrentReply(): Promise<ConcurrentObservation> {
@@ -150,12 +154,15 @@ async function concurrentReply(): Promise<ConcurrentObservation> {
   const second = await call<ReceiptJson>(app, "POST", url, { token, json: body });
   probe.open();
   const first = await pending;
+  // 手機收到「處理中」不會把字丟掉，也不會換一個 id：等到第一筆寫完就用同一個 id 再送。
+  const retried = await call<ReceiptJson>(app, "POST", url, { token, json: body });
   const tokens = await spentTokens();
 
   const after = (await getDraft(app, token, draft.draftId)).todos.find((item) => item.todoId === todo.todoId);
   return {
-    first: first.body,
-    second: second.body,
+    first,
+    second,
+    retried,
     modelCalls: probe.calls.length,
     tokens,
     revision: after?.revision ?? "",
@@ -163,31 +170,36 @@ async function concurrentReply(): Promise<ConcurrentObservation> {
   };
 }
 
-describe("探針（票 #151）：同一個 client_mutation_id 同時抵達的改期限回覆", () => {
-  // 結論：已重現。同一個 mutation 的兩筆同時抵達時，模型被叫兩次、全域額度扣兩次；
-  // 資料與回執只寫一次（下一條測試守著），所以「只寫一次」不能用來證明沒有重複計算。
-  it.fails("已重現：同時抵達時模型只該叫一次、額度只該扣一次（票 #151）", async () => {
+describe("同一個 client_mutation_id 同時抵達的改期限回覆（票 #151 探針 → 票 #164）", () => {
+  // 探針重現的是「查回執 → 叫模型／扣額度 → 寫回執」之間的空窗。修好之後：
+  // 第二筆看到處理中的記號就不做事，回可重試的「處理中」；同一個 id 再送就拿到第一筆那張回執。
+  it("同時抵達時模型只該叫一次、額度只該扣一次，第二筆拿到跟第一筆相同的結果（票 #164）", async () => {
     const reference = await singleMutationCharge();
     const observed = await concurrentReply();
 
-    // 兩筆都必須「已套用」，量到的才是同一個 mutation 的兩次計算，不是一次衝突。
-    expect(observed.first.status).toBe("RECEIPT_STATUS_APPLIED");
-    expect(observed.second.status).toBe("RECEIPT_STATUS_APPLIED");
-
-    // 量一：模型呼叫次數。現況 2 次（期望 1）。
-    expect(observed.modelCalls).toBe(1);
-    // 量二：全域額度變化。現況 40030（單次 20015 的兩倍），期望等於單次。
+    // 第一筆照常做完。
+    expect(observed.first.status).toBe(200);
+    expect(observed.first.body.status).toBe("RECEIPT_STATUS_APPLIED");
+    // 量一：全域額度變化。修好之前是 40030（單次 20015 的兩倍），期望等於單次。
     expect(observed.tokens).toBe(reference);
+    // 量二：模型呼叫次數。修好之前是 2 次。
+    expect(observed.modelCalls).toBe(1);
+    // 第二筆不是被拒絕：明確的「處理中」，手機據此自動重試同一個 id。
+    expect(observed.second.status).toBe(409);
+    expect((observed.second.body as unknown as { error: { code: string } }).error.code).toBe("mutation_in_progress");
+    // 重試拿到第一筆那張回執：同一個 appliedAt、同一個 revision。
+    expect(observed.retried.status).toBe(200);
+    expect(observed.retried.body).toEqual(observed.first.body);
   });
 
-  it("同一序列下資料與回執仍只寫一次：版本只前進一次、兩張回執相同、期限只寫一次", async () => {
+  it("同一序列下資料與回執仍只寫一次：版本只前進一次、期限只寫一次", async () => {
     const observed = await concurrentReply();
 
-    expect(observed.first.status).toBe("RECEIPT_STATUS_APPLIED");
+    expect(observed.first.body.status).toBe("RECEIPT_STATUS_APPLIED");
     // 量三：版本只前進一次（1 → 2），不是兩次。
     expect(observed.revision).toBe("2");
     // 量四：重送拿回同一張回執（同一個 appliedAt、同一個 revision）。
-    expect(observed.first).toEqual(observed.second);
+    expect(observed.first.body).toEqual(observed.retried.body);
     // 期限只寫一次，來源是這次回覆。
     expect(observed.due).toMatchObject({
       state: "TODO_DUE_STATE_FIXED",
@@ -196,7 +208,7 @@ describe("探針（票 #151）：同一個 client_mutation_id 同時抵達的改
     });
   });
 
-  it.fails(`已重現：改變延遲與重放順序跑一批序列仍然重複計算（${PROBE_RUNS} 條，seed ${PROBE_SEED}）`, async () => {
+  it(`改變延遲與重放順序跑一批序列仍然只算一次（${PROBE_RUNS} 條，seed ${PROBE_SEED}）`, async () => {
     const reference = await singleMutationCharge();
     await fc.assert(
       fc.asyncProperty(
@@ -243,24 +255,32 @@ describe("探針（票 #151）：同一個 client_mutation_id 同時抵達的改
           const pending = call<ReceiptJson>(app, "POST", url, { token, json: body });
           let first: Awaited<typeof pending>;
           let second: Awaited<typeof pending>;
+          let blockedStatus = 0;
           if (replayDuringModel) {
             await reached;
-            const other = call<ReceiptJson>(app, "POST", url, { token, json: body });
+            // 重放一定撞在模型裡：先拿到「處理中」才放行第一筆，不跟真實排程賭誰先跑。
+            blockedStatus = (await call<ReceiptJson>(app, "POST", url, { token, json: body })).status;
             open();
-            [first, second] = await Promise.all([pending, other]);
+            first = await pending;
+            // 手機收到「處理中」不換 id：第一筆寫完之後再送一次，拿回同一張回執。
+            second = await call<ReceiptJson>(app, "POST", url, { token, json: body });
           } else {
             first = await pending;
             second = await call<ReceiptJson>(app, "POST", url, { token, json: body });
           }
           const tokens = await spentTokens();
 
-          expect(first.body.status).toBe("RECEIPT_STATUS_APPLIED");
-          expect(second.body.status).toBe("RECEIPT_STATUS_APPLIED");
-          // 資料與回執在每一條序列上仍只寫一次。
-          expect(first.body).toEqual(second.body);
-          // 模型與額度卻依抵達時序重複計算。
+          // 模型與額度只算一次，不隨抵達時序重複（修好之前每一條重放都是 2 次）。
           expect(calls.length).toBe(1);
           expect(tokens).toBe(reference);
+          expect(first.status).toBe(200);
+          expect(first.body.status).toBe("RECEIPT_STATUS_APPLIED");
+          expect(second.status).toBe(200);
+          expect(second.body.status).toBe("RECEIPT_STATUS_APPLIED");
+          // 資料與回執在每一條序列上仍只寫一次、拿到同一張。
+          expect(first.body).toEqual(second.body);
+          // 撞在模型裡的那一筆是「處理中」，不是又做一次。
+          if (replayDuringModel) expect(blockedStatus).toBe(409);
         },
       ),
       { numRuns: PROBE_RUNS, seed: PROBE_SEED },
