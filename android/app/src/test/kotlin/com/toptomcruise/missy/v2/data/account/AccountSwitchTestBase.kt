@@ -348,6 +348,33 @@ abstract class AccountSwitchTestBase {
         )
     }
 
+    /**
+     * 手機覺得自己有網路：連網動作的入口會問這個（票 #107）。要模擬斷線用 [offline]，
+     * 那是雲端那一側的失敗注入，跟「手機現在有沒有連線」是兩件事。
+     */
+    @org.junit.Before
+    fun networkOnline() {
+        val manager = context.getSystemService(android.net.ConnectivityManager::class.java)
+        val shadow = org.robolectric.Shadows.shadowOf(manager)
+        shadow.setActiveNetworkInfo(
+            org.robolectric.shadows.ShadowNetworkInfo.newInstance(
+                android.net.NetworkInfo.DetailedState.CONNECTED,
+                android.net.ConnectivityManager.TYPE_WIFI,
+                0,
+                true,
+                true,
+            ),
+        )
+        manager.activeNetwork?.let { network ->
+            val capabilities = org.robolectric.shadows.ShadowNetworkCapabilities.newInstance()
+            org.robolectric.Shadows.shadowOf(capabilities)
+                .addCapability(android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET)
+            org.robolectric.Shadows.shadowOf(capabilities)
+                .addCapability(android.net.NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+            shadow.setNetworkCapabilities(network, capabilities)
+        }
+    }
+
     @org.junit.Before
     fun allowNotificationsBeforeEachTest() = allowNotifications()
 

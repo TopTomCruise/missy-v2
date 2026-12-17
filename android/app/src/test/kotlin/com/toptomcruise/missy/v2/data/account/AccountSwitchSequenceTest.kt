@@ -35,6 +35,8 @@ import java.util.Random
 @RunWith(AndroidJUnit4::class)
 @Config(sdk = [35], application = TestWorkApp::class)
 class AccountSwitchSequenceTest : AccountSwitchTestBase() {
+    /** 4 秒復原窗要能用手上的固定時鐘走過去（連網動作只在窗過了才送）。 */
+    override val appClock: com.toptomcruise.missy.v2.data.time.Clock get() = clock
     private class Model {
         val drafts = mutableSetOf<String>()
         val answers = mutableMapOf<String, String>()
@@ -82,7 +84,8 @@ class AccountSwitchSequenceTest : AccountSwitchTestBase() {
         val pendingId = draft.pendingList.first().pendingId
 
         val id = jia.repository.answerPending(pendingId, PendingAnswerKind.PENDING_ANSWER_KIND_TEXT, "第一次")!!
-        jia.legacyDrain.drain()
+        advanceWindow()
+        jia.flushEdits()
         assertEquals("第一次套用只記一次", listOf(id), jiaCloud.applied)
 
         // 雲端忘記收過這個 id：清掉回執，同一個 id 用對得上的版本再送一次，真的會再套用。
@@ -149,13 +152,24 @@ class AccountSwitchSequenceTest : AccountSwitchTestBase() {
                             model.mutations += id
                         }
                     }
-                    // 送出：模擬背景被叫醒，手上每一組的佇列都試一次（不是目前那一組會被擋下、留著）。
+                    // 送出：模擬背景被叫醒，手上每一組的連網動作都送一輪（不是目前那一組會被擋下、留著）。
                     4 -> for (workspace in models.keys) {
                         val group = held[workspace] ?: continue
-                        runCatching { group.legacyDrain.drain() }
+                        advanceWindow()
+                        runCatching { runBlocking { group.flushEdits() } }
                     }
                     5 -> offline = true
-                    6 -> offline = false
+                    // 連線回來：斷線時失敗的動作由使用者按重試（連網動作沒有自動重送）。
+                    6 -> {
+                        offline = false
+                        for (workspace in models.keys) {
+                            val group = held[workspace] ?: continue
+                            val model = models.getValue(workspace)
+                            for (mutationId in model.mutations) {
+                                runCatching { runBlocking { group.retryHeld(mutationId) } }
+                            }
+                        }
+                    }
                     // 錄一場：場次記在開始錄的那一組；收尾之後就結束，不再讀「目前帳號」。
                     7 -> {
                         val account = app.account ?: return@retryBusy
@@ -248,6 +262,11 @@ class AccountSwitchSequenceTest : AccountSwitchTestBase() {
                             posted().flatMap { it.notificationOwners() }.toSet(),
                         )
                         if (before.isNotEmpty()) restartsWithNotifications++
+                        // 連網動作只在記憶體：程序被關掉，所有帳號未送出的修改都沒了，模型回到雲端那一版。
+                        models.values.forEach {
+                            it.answers.clear()
+                            it.subjects.clear()
+                        }
                         held.clear()
                         app.account?.let { held[it.workspaceId] = it }
                     }
