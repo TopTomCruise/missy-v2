@@ -61,7 +61,7 @@ fun app.cash.sqldelight.driver.jdbc.sqlite.JdbcSqliteDriver.resetLegacyWriteToMu
 }
 
 /** 測試資料庫與它的 driver：模擬舊列時要直接寫 legacy_write（見 [seedLegacyWrite]）。 */
-private val testDrivers = java.util.Collections.synchronizedMap(java.util.WeakHashMap<MissyDatabase, JdbcSqliteDriver>())
+private val testDrivers = java.util.Collections.synchronizedMap(java.util.WeakHashMap<MissyDatabase, app.cash.sqldelight.db.SqlDriver>())
 private val testVaultDatabases = java.util.Collections.synchronizedMap(java.util.WeakHashMap<Vault, MissyDatabase>())
 
 fun testDatabase(): MissyDatabase {
@@ -130,7 +130,7 @@ fun MissyDatabase.seedLegacyWrite(write: LegacyWrite) = seedLegacyWrite(
 )
 
 /** 測試專用：讓不是 [testVault] 建的 Vault 也能寫舊列（記憶體資料庫的 driver 由測試自己留著）。 */
-fun MissyDatabase.registerTestDriver(driver: JdbcSqliteDriver) {
+fun MissyDatabase.registerTestDriver(driver: app.cash.sqldelight.db.SqlDriver) {
     testDrivers[this] = driver
 }
 
