@@ -72,7 +72,7 @@ class RefreshHardStopTest {
         JdbcSqliteDriver(url).use { driver ->
             val vault = Vault(MissyDatabase(driver), clock, { zone })
             val editor = DraftEditor(vault, cloud, clock, {})
-            assertEquals(MutationStatus.PENDING, vault.mutation(queuedId)!!.status, "重開後只有原本那一筆")
+            assertEquals(LegacyWriteStatus.PENDING, vault.legacyWrite(queuedId)!!.status, "重開後只有原本那一筆")
             assertEquals(1, cloud.appliedIds.count { it == queuedId }, "關掉前雲端只套用一次")
 
             val sender = MutationSender(vault, cloud, clock, editor::applyReceipt, editor::onMutationRejected)
@@ -81,7 +81,7 @@ class RefreshHardStopTest {
             assertEquals(listOf(queuedId, queuedId), cloud.attempts.map { it.clientMutationId }, "同一個 id 重送，不是新的一筆")
             assertEquals(1, cloud.appliedIds.count { it == queuedId }, "重送沒有讓同一筆再生效一次")
             assertEquals(day.plusDays(1).toString(), vault.todo(cloud.todoId)!!.due.dueDate, "重開後補到新期限")
-            assertTrue(vault.mutations().isEmpty(), "做完就沒有待決")
+            assertTrue(vault.legacyWrites().isEmpty(), "做完就沒有待決")
             assertFalse(editor.needsRefresh(cloud.draftId))
 
             // 新期限還沒到的那一天，提醒照新期限排；舊期限不會補響。

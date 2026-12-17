@@ -119,7 +119,7 @@ class GmailConnectionTest {
         assertTrue("client_mutation_id 不可空白", call.clientMutationId.isNotBlank())
         assertEquals("4/server-auth-code-secret", call.serverAuthCode)
         assertTrue("授權碼只放記憶體，不寫進資料庫", vault.settings().values.none { "4/server-auth-code-secret" in it })
-        assertTrue("連接不進離線佇列", vault.mutations().isEmpty())
+        assertTrue("連接不進離線佇列", vault.legacyWrites().isEmpty())
         assertFalse(repository.hasGmailRetry())
     }
 
@@ -207,7 +207,7 @@ class GmailConnectionTest {
         assertEquals(1, cloud.gmailDisconnectCalls)
         assertEquals(GmailConnectionStateUi.NOT_CONNECTED, repository.gmailConnection.value.state)
         assertEquals("", repository.gmailConnection.value.email)
-        assertTrue("中斷不進離線佇列", vault.mutations().isEmpty())
+        assertTrue("中斷不進離線佇列", vault.legacyWrites().isEmpty())
 
         // 重送：雲端已經沒有憑證也回未連接，手機結果一致。
         assertEquals(GmailDisconnectResult.Disconnected, repository.disconnectGmail())

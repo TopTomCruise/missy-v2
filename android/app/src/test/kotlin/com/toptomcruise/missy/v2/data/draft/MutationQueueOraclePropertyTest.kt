@@ -116,12 +116,12 @@ class MutationQueueOraclePropertyTest {
                         PendingMutation(
                             clientMutationId = id,
                             entityId = TODO_ID,
-                            kind = MutationKind.TODO_ACTION,
+                            kind = MutationRoute.TODO_ACTION,
                             field = "state",
                             baseRevision = 0,
                             bodyJson = api.sentMutations.first { it.clientMutationId == id }.bodyJson,
                             notBefore = clock.now,
-                            status = MutationStatus.PENDING,
+                            status = LegacyWriteStatus.PENDING,
                             attempts = 0,
                             lastError = null,
                             // 重放的是「已經生效、回執遺失」的那一筆：preimage 要是現在已確認的內容，
@@ -141,7 +141,7 @@ class MutationQueueOraclePropertyTest {
             assertEquals(reference.state, vault.todo(TODO_ID)!!.state, "todo 狀態不一致，ops=$ops op=$op")
             assertEquals(reference.revision, vault.todo(TODO_ID)!!.revision, "todo 版本不一致，ops=$ops op=$op")
             if (reference.queued == null) {
-                assertEquals(0, vault.mutations().size, "佇列應為空，ops=$ops")
+                assertEquals(0, vault.legacyWrites().size, "佇列應為空，ops=$ops")
             }
         }
     }
@@ -188,13 +188,13 @@ class MutationQueueOraclePropertyTest {
         val realToLogical = mutableMapOf<String, Int>()
 
         fun confirmedLetter(): Letter {
-            val rows = vault.mutationsForSyncEntity(LETTER_ID)
+            val rows = vault.legacyWritesForSyncEntity(LETTER_ID)
             return if (rows.isEmpty()) vault.letter(LETTER_ID)!!
             else Letter.newBuilder().also { ProtoJson.parseInto(rows.first().preImageJson, it) }.build()
         }
 
-        fun hasConflict(): Boolean = vault.mutationsForSyncEntity(LETTER_ID)
-            .any { it.status == MutationStatus.REJECTED && it.lastError == MutationRejection.CODE_CONFLICT }
+        fun hasConflict(): Boolean = vault.legacyWritesForSyncEntity(LETTER_ID)
+            .any { it.status == LegacyWriteStatus.REJECTED && it.lastError == MutationRejection.CODE_CONFLICT }
 
         fun addLogical(newId: String, entry: Logical) {
             realToLogical[newId] = logical.size
@@ -212,9 +212,9 @@ class MutationQueueOraclePropertyTest {
             val attachments = confirmed.attachmentsList.associate {
                 it.attachmentId to (it.state == AttachmentState.ATTACHMENT_STATE_PRESENT)
             }.toMutableMap()
-            for (row in vault.mutationsForSyncEntity(LETTER_ID)) {
+            for (row in vault.legacyWritesForSyncEntity(LETTER_ID)) {
                 when (row.kind) {
-                    MutationKind.LETTER_EDIT -> {
+                    MutationRoute.LETTER_EDIT -> {
                         val edit = LetterEdit.newBuilder().also { ProtoJson.parseInto(row.bodyJson, it) }.build()
                         when (edit.field) {
                             LetterField.LETTER_FIELD_SUBJECT -> subject = edit.text
@@ -222,11 +222,11 @@ class MutationQueueOraclePropertyTest {
                             else -> Unit
                         }
                     }
-                    MutationKind.LETTER_ATTACHMENT -> {
+                    MutationRoute.LETTER_ATTACHMENT -> {
                         val edit = LetterAttachmentEdit.newBuilder().also { ProtoJson.parseInto(row.bodyJson, it) }.build()
                         attachments[edit.attachmentId] = edit.action == AttachmentEditAction.ATTACHMENT_EDIT_ACTION_ADD
                     }
-                    MutationKind.SUGGESTION_DECISION -> {
+                    MutationRoute.SUGGESTION_DECISION -> {
                         val decision = SuggestionDecision.newBuilder().also { ProtoJson.parseInto(row.bodyJson, it) }.build()
                         if (decision.kind == SuggestionDecisionKind.SUGGESTION_DECISION_KIND_ACCEPT) {
                             // 被拒的採用只是「沒送成」的舊本機寫入；後面又有主旨寫入時，畫面以最後那筆為準。
@@ -257,7 +257,7 @@ class MutationQueueOraclePropertyTest {
 
         /** 被下一筆同欄位修改取代、或已生效而刪列的，從對帳表收掉；消失但沒生效才算取消。 */
         fun reconcile(context: String) {
-            val live = vault.mutationsForSyncEntity(LETTER_ID).map { it.clientMutationId }.toSet()
+            val live = vault.legacyWritesForSyncEntity(LETTER_ID).map { it.clientMutationId }.toSet()
             for ((realId, index) in realToLogical.toList()) {
                 if (realId in live) continue
                 if (logical[index].applied) {
@@ -286,11 +286,11 @@ class MutationQueueOraclePropertyTest {
             )
             // 停住後沒有按重試/放棄就送出，就是繞過使用者的決定。
             assertFalse(stopped, "停住後沒按重試就送出：ops=$ops id=${mutation.clientMutationId}")
-            val rows = vault.mutationsForSyncEntity(LETTER_ID)
+            val rows = vault.legacyWritesForSyncEntity(LETTER_ID)
             val index = rows.indexOfFirst { it.clientMutationId == mutation.clientMutationId }
             if (index >= 0) {
                 assertTrue(
-                    rows.take(index).none { it.status == MutationStatus.PENDING },
+                    rows.take(index).none { it.status == LegacyWriteStatus.PENDING },
                     "後面排的修改搶在前一筆 PENDING 之前送出：ops=$ops",
                 )
             }
@@ -304,7 +304,7 @@ class MutationQueueOraclePropertyTest {
             val index = realToLogical[mutation.clientMutationId] ?: error("衝突的修改不在對帳表：${mutation.clientMutationId}")
             stopped = true
             // 遺失回執、或建議產生後信稿又被改過，都會讓決定變舊；這兩種是合法衝突，不是預測版號造成。
-            val staleSuggestion = mutation.kind == MutationKind.SUGGESTION_DECISION &&
+            val staleSuggestion = mutation.kind == MutationRoute.SUGGESTION_DECISION &&
                 vault.suggestion(mutation.entityId)?.baseRevision != vault.letter(LETTER_ID)!!.revision
             assertTrue(
                 cloud.revision > vault.letter(LETTER_ID)!!.revision || staleSuggestion,
@@ -362,7 +362,7 @@ class MutationQueueOraclePropertyTest {
                 }
                 4 -> {
                     // 使用者看著已確認的版本請 AI 改寫，並立刻採用；有佇列時 UI 不會給這條路。
-                    if (vault.mutationsForSyncEntity(LETTER_ID).isEmpty() &&
+                    if (vault.legacyWritesForSyncEntity(LETTER_ID).isEmpty() &&
                         cloud.revision == vault.letter(LETTER_ID)!!.revision
                     ) {
                         val suggestionId = "sugg_$step"
@@ -400,7 +400,7 @@ class MutationQueueOraclePropertyTest {
                     // 4 秒內復原最後一個還沒送出的採用；內容已經被改掉或窗過了就照實回 false。
                     val target = logical.lastOrNull {
                         it.kind == Logical.Kind.SUGGESTION && !it.cancelled && !it.applied &&
-                            vault.mutation(it.realId) != null
+                            vault.legacyWrite(it.realId) != null
                     }
                     if (target != null) {
                         val undone = editor.undo(target.realId)
@@ -444,7 +444,7 @@ class MutationQueueOraclePropertyTest {
                 }
                 12 -> {
                     val rejected = com.toptomcruise.missy.v2.data.state.MutationSync
-                        .of(vault.mutationsForSyncEntity(LETTER_ID)).clientMutationId
+                        .of(vault.legacyWritesForSyncEntity(LETTER_ID)).clientMutationId
                     if (rejected != null) {
                         val index = realToLogical[rejected]
                         val newId = runBlocking { editor.retry(rejected) }
@@ -459,9 +459,9 @@ class MutationQueueOraclePropertyTest {
                 }
                 13 -> {
                     val rejected = com.toptomcruise.missy.v2.data.state.MutationSync
-                        .of(vault.mutationsForSyncEntity(LETTER_ID)).clientMutationId
+                        .of(vault.legacyWritesForSyncEntity(LETTER_ID)).clientMutationId
                     if (rejected != null) {
-                        val doomed = vault.mutationsForSyncEntity(LETTER_ID).map { it.clientMutationId }
+                        val doomed = vault.legacyWritesForSyncEntity(LETTER_ID).map { it.clientMutationId }
                         val draftId = editor.discard(rejected)
                         if (draftId != null) {
                             for (id in doomed) {
@@ -484,7 +484,7 @@ class MutationQueueOraclePropertyTest {
                 }
                 16 -> {
                     // 保留原文：雲端只改建議狀態，回執版號可能是別處早就推到的版本，不能拿來當已確認版本。
-                    if (vault.mutationsForSyncEntity(LETTER_ID).isEmpty() &&
+                    if (vault.legacyWritesForSyncEntity(LETTER_ID).isEmpty() &&
                         cloud.revision == vault.letter(LETTER_ID)!!.revision
                     ) {
                         val suggestionId = "sugg_keep_$step"
@@ -516,9 +516,9 @@ class MutationQueueOraclePropertyTest {
             for (entry in logical) {
                 if (entry.cancelled) {
                     assertFalse(entry.applied, "放棄或復原的修改仍然生效：$context id=${entry.realId}")
-                    assertNull(vault.mutation(entry.realId), "放棄或復原的修改還在佇列：$context id=${entry.realId}")
+                    assertNull(vault.legacyWrite(entry.realId), "放棄或復原的修改還在佇列：$context id=${entry.realId}")
                 } else if (!entry.applied) {
-                    assertNotNull(vault.mutation(entry.realId), "沒被放棄或復原的修改從佇列消失：$context id=${entry.realId}")
+                    assertNotNull(vault.legacyWrite(entry.realId), "沒被放棄或復原的修改從佇列消失：$context id=${entry.realId}")
                 }
             }
             assertEquals(cloud.appliedIds.size, cloud.applied.size, "同一筆修改生效不只一次：$context")
@@ -551,12 +551,12 @@ class MutationQueueOraclePropertyTest {
         editor.editLetterField(LETTER_ID, LetterField.LETTER_FIELD_BODY, "mine")
         sender.flush()
         val rejected = com.toptomcruise.missy.v2.data.state.MutationSync
-            .of(vault.mutationsForSyncEntity(LETTER_ID)).clientMutationId
+            .of(vault.legacyWritesForSyncEntity(LETTER_ID)).clientMutationId
         if (rejected != null) {
             editor.retry(rejected)
             sender.flush()
         }
-        assertTrue(vault.mutations().isEmpty(), "佇列應已清空")
+        assertTrue(vault.legacyWrites().isEmpty(), "佇列應已清空")
         assertEquals(
             cloud.contentOf(cloud.draft().getLetters(0)),
             cloud.contentOf(vault.letter(LETTER_ID)!!),
@@ -591,8 +591,8 @@ class MutationQueueOraclePropertyTest {
 
         fun assertNotStopped(context: String) {
             if (remoteTouched) return
-            val stopped = vault.mutations().firstOrNull {
-                it.status == MutationStatus.REJECTED && it.lastError == MutationRejection.CODE_CONFLICT
+            val stopped = vault.legacyWrites().firstOrNull {
+                it.status == LegacyWriteStatus.REJECTED && it.lastError == MutationRejection.CODE_CONFLICT
             }
             assertNull(stopped, "沒有別處改動卻停住：$context id=${stopped?.clientMutationId}")
         }
@@ -600,10 +600,10 @@ class MutationQueueOraclePropertyTest {
         fun assertSettled(context: String) {
             // 佇列空掉的那一步（復原、放棄、送達）App 會立刻補拉；記號還在就是有一條路沒接上。
             // 這裡不再主動補拉，否則會蓋掉「復原後畫面還停在舊版」這種錯。
-            if (vault.mutations().isEmpty()) {
+            if (vault.legacyWrites().isEmpty()) {
                 assertNull(vault.setting("draft_needs_refresh:$DRAFT_ID"), "佇列空了還留著補拉記號：$context")
             }
-            if (vault.mutations().isNotEmpty()) return
+            if (vault.legacyWrites().isNotEmpty()) return
             val letter = vault.letter(LETTER_ID)!!
             assertEquals(cloud.content(), cloud.contentOf(letter), "信稿內容與雲端不同：$context")
             assertEquals(cloud.revision, letter.revision, "信稿版號與雲端不同：$context")
@@ -642,15 +642,15 @@ class MutationQueueOraclePropertyTest {
                 )
                 10 -> {
                     // 復原佇列裡最後一筆、還在 4 秒窗內的動作（待辦移除／稍後、待查不用再問）。
-                    val target = vault.mutations().lastOrNull { row ->
+                    val target = vault.legacyWrites().lastOrNull { row ->
                         row.notBefore > clock.nowMs() &&
-                            vault.mutationsForSyncEntity(vault.syncEntityId(row)).lastOrNull()
+                            vault.legacyWritesForSyncEntity(vault.syncEntityId(row)).lastOrNull()
                                 ?.clientMutationId == row.clientMutationId
                     }
                     if (target != null) {
                         editor.undo(target.clientMutationId)
                         // App 的復原：佇列空了、記號還在就立刻補拉（規則 2 的唯一出口）。
-                        if (vault.mutations().isEmpty() && editor.needsRefresh(DRAFT_ID)) {
+                        if (vault.legacyWrites().isEmpty() && editor.needsRefresh(DRAFT_ID)) {
                             assertTrue(
                                 runBlocking { editor.refreshIfMarkedAndIdle(DRAFT_ID) },
                                 "復原後佇列空了，要立刻補拉清掉記號：$context",
@@ -705,7 +705,7 @@ class MutationQueueOraclePropertyTest {
                 15 -> editor.todoAction(TODO_ID, TodoActionKind.TODO_ACTION_KIND_COMPLETE)
                 14 -> {
                     // 雲端這次漏給一張卡：這份草稿還有修改時，卡與記號都要留著，重試/放棄才找得到。
-                    val victim = vault.mutations().lastOrNull()?.let { vault.syncEntityId(it) }
+                    val victim = vault.legacyWrites().lastOrNull()?.let { vault.syncEntityId(it) }
                     if (victim != null) {
                         cloud.omitNext = victim
                         runBlocking { editor.refresh(DRAFT_ID) }
@@ -729,15 +729,15 @@ class MutationQueueOraclePropertyTest {
         clock.now += 5_000
         for (i in 0 until 3) {
             runBlocking { sender.flush() }
-            if (vault.mutations().isEmpty()) break
+            if (vault.legacyWrites().isEmpty()) break
             val rejected = com.toptomcruise.missy.v2.data.state.MutationSync
-                .of(vault.mutations()).clientMutationId ?: continue
+                .of(vault.legacyWrites()).clientMutationId ?: continue
             runBlocking { editor.retry(rejected) } ?: continue
         }
         runBlocking { sender.flush() }
         assertNotStopped("收尾")
         assertSettled("收尾")
-        assertTrue(vault.mutations().isEmpty(), "收尾後佇列仍非空：$ops")
+        assertTrue(vault.legacyWrites().isEmpty(), "收尾後佇列仍非空：$ops")
     }
 
     @net.jqwik.api.Example
@@ -799,14 +799,14 @@ class MutationQueueOraclePropertyTest {
     }
 
     private fun assertQueue(vault: Vault, reference: Reference, context: String = "") {
-        val rows = vault.mutations()
+        val rows = vault.legacyWrites()
         if (reference.queued == null) {
             assertEquals(emptyList<String>(), rows.map { it.clientMutationId }, "期望空佇列：$context")
         } else {
             assertEquals(1, rows.size, "期望一筆待送：$context")
             assertEquals(reference.queued, rows.single().clientMutationId, "待送 id 不一致：$context")
             assertEquals(reference.notBefore, rows.single().notBefore, "notBefore 不一致：$context")
-            assertEquals(MutationStatus.PENDING, rows.single().status, "狀態不一致：$context")
+            assertEquals(LegacyWriteStatus.PENDING, rows.single().status, "狀態不一致：$context")
         }
     }
 
@@ -966,11 +966,11 @@ class MutationQueueOraclePropertyTest {
                 throw ApiException("bad_request", 400, "伺服器看不懂這次內容")
             }
             val receipt = when (mutation.kind) {
-                MutationKind.LETTER_EDIT -> sendLetterEdit(mutation)
-                MutationKind.LETTER_ATTACHMENT -> sendAttachment(mutation)
-                MutationKind.SUGGESTION_DECISION -> sendDecision(mutation)
-                MutationKind.TODO_ACTION -> sendTodo(mutation)
-                MutationKind.PENDING_ANSWER -> sendPendingAnswer(mutation)
+                MutationRoute.LETTER_EDIT -> sendLetterEdit(mutation)
+                MutationRoute.LETTER_ATTACHMENT -> sendAttachment(mutation)
+                MutationRoute.SUGGESTION_DECISION -> sendDecision(mutation)
+                MutationRoute.TODO_ACTION -> sendTodo(mutation)
+                MutationRoute.PENDING_ANSWER -> sendPendingAnswer(mutation)
                 else -> error("這個屬性測試不送其他種類：${mutation.kind}")
             }
             if (receipt.status == ReceiptStatus.RECEIPT_STATUS_APPLIED && loseNextResponse) {

@@ -83,7 +83,7 @@ class MutationQueueTest {
         assertEquals(TodoState.TODO_STATE_SUGGESTED, vault.todo(TODO_ID)!!.state)
         assertEquals(0, sender.flush().sent)
         assertEquals(0, api.sentMutations.size)
-        assertEquals(0, vault.mutations().size)
+        assertEquals(0, vault.legacyWrites().size)
     }
 
     @Test
@@ -108,7 +108,7 @@ class MutationQueueTest {
         clock.now += 5_000
         replySender.flush()
         assertEquals(listOf(3L, 4L), cloud.attempts.map { it.baseRevision })
-        assertTrue(vault.mutations().isEmpty())
+        assertTrue(vault.legacyWrites().isEmpty())
     }
 
     @Test
@@ -123,8 +123,8 @@ class MutationQueueTest {
         clock.now += 5_000
         replySender.flush()
         assertEquals(listOf(3L, 4L, 5L), cloud.attempts.map { it.baseRevision })
-        assertTrue(vault.mutations().isEmpty())
-        assertTrue(vault.mutations().none { it.status == MutationStatus.REJECTED })
+        assertTrue(vault.legacyWrites().isEmpty())
+        assertTrue(vault.legacyWrites().none { it.status == LegacyWriteStatus.REJECTED })
     }
 
     @Test
@@ -153,8 +153,8 @@ class MutationQueueTest {
         sender.flush()
         // 稍後是以「回覆會成功」的版本排的；回覆撞到別處的第 5 版，稍後不能自動改用第 5 版送出去。
         assertEquals(listOf(3L), api.sentMutations.map { it.baseRevision })
-        val rows = vault.mutationsForEntity(TODO_ID)
-        assertEquals(listOf(MutationStatus.REJECTED, MutationStatus.PENDING), rows.map { it.status })
+        val rows = vault.legacyWritesForEntity(TODO_ID)
+        assertEquals(listOf(LegacyWriteStatus.REJECTED, LegacyWriteStatus.PENDING), rows.map { it.status })
         assertEquals(MutationRejection.CODE_CONFLICT, rows[0].lastError)
         assertNull(rows[1].lastError)
         // 後面的修改留在原位等重試，沒有偷偷用新版本送出去；版本在送出那一刻才填。
@@ -185,13 +185,13 @@ class MutationQueueTest {
         val strictEditor = DraftEditor(vault, strict, clock, {}) { "cm_strict_${idCounter++}" }
         val strictSender = MutationSender(vault, strict, clock, strictEditor::applyReceipt, strictEditor::onMutationRejected)
         val result = strictSender.flush()
-        assertEquals(1, result.sent, "bases=" + server.sentMutations.map { it.baseRevision } + " remaining=" + vault.mutations().size)
+        assertEquals(1, result.sent, "bases=" + server.sentMutations.map { it.baseRevision } + " remaining=" + vault.legacyWrites().size)
         assertEquals(listOf(4L, 5L), server.sentMutations.map { it.baseRevision })
         // 沒按重試以前，別處的版本不會被蓋掉：伺服器停在 9。
         assertEquals(9L, server.revision)
         assertEquals("c", vault.letter(LETTER_ID)!!.subject)
-        val rows = vault.mutationsForEntity(LETTER_ID)
-        assertEquals(listOf(MutationStatus.REJECTED, MutationStatus.PENDING), rows.map { it.status })
+        val rows = vault.legacyWritesForEntity(LETTER_ID)
+        assertEquals(listOf(LegacyWriteStatus.REJECTED, LegacyWriteStatus.PENDING), rows.map { it.status })
         assertEquals(MutationRejection.CODE_CONFLICT, rows[0].lastError)
         assertNull(rows[1].lastError)
         assertEquals(MutationSyncState.REJECTED, MutationSync.of(rows).state)
@@ -215,18 +215,18 @@ class MutationQueueTest {
         val late = editor.editLetterField(LETTER_ID, LetterField.LETTER_FIELD_BODY, "衝突後寫的段落", paragraphIndex = 0)!!
         // 衝突回執只標停住，版號不動；重試時才補拉到第 9 版。
         assertEquals(4L, vault.letter(LETTER_ID)!!.revision)
-        assertEquals(0L, vault.mutation(late)!!.baseRevision)
+        assertEquals(0L, vault.legacyWrite(late)!!.baseRevision)
 
         // 使用者看過並按重試：主旨先用最新版本送出，副本與內文照原順序接在它後面。
         api.conflictEveryThing = false
-        assertNotNull(editor.retry(vault.mutationsForEntity(LETTER_ID).last { it.status == MutationStatus.REJECTED }.clientMutationId))
+        assertNotNull(editor.retry(vault.legacyWritesForEntity(LETTER_ID).last { it.status == LegacyWriteStatus.REJECTED }.clientMutationId))
         assertEquals(3, sender.flush().sent)
         assertEquals(listOf(4L, 9L, 10L, 11L), api.sentMutations.map { it.baseRevision })
         assertEquals("我改的主旨", vault.letter(LETTER_ID)!!.subject)
         assertEquals("cc@example.com", vault.letter(LETTER_ID)!!.ccList.single().email)
         assertEquals("衝突後寫的段落", vault.letter(LETTER_ID)!!.paragraphsList.single().text)
         assertEquals(12L, vault.letter(LETTER_ID)!!.revision)
-        assertTrue(vault.mutations().isEmpty())
+        assertTrue(vault.legacyWrites().isEmpty())
     }
 
     @Test
@@ -267,7 +267,7 @@ class MutationQueueTest {
         assertTrue(editor.undo(id))
         assertEquals("原本的主旨", vault.letter(LETTER_ID)!!.subject)
         assertEquals("採用後寫的段落", vault.letter(LETTER_ID)!!.paragraphsList.single().text)
-        assertEquals(MutationStatus.PENDING, vault.mutationsForEntity(LETTER_ID).single().status)
+        assertEquals(LegacyWriteStatus.PENDING, vault.legacyWritesForEntity(LETTER_ID).single().status)
     }
 
     // ---------------------------------------------------------------- 第三次審查的紅燈（review-20b）
@@ -282,7 +282,7 @@ class MutationQueueTest {
 
     private fun body() = editor.editLetterField(LETTER_ID, LetterField.LETTER_FIELD_BODY, "later", paragraphIndex = 0)
 
-    private fun stopped() = MutationSync.of(vault.mutations()).clientMutationId!!
+    private fun stopped() = MutationSync.of(vault.legacyWrites()).clientMutationId!!
 
     /** 兩段正文：採用第二段改寫，重現 review-20b 的單機序列。 */
     private fun acceptBody(): String {
@@ -335,11 +335,11 @@ class MutationQueueTest {
             editor.editAttachment(LETTER_ID, name, AttachmentEditAction.ATTACHMENT_EDIT_ACTION_ADD, name, 10)
         }
         sender.flush()
-        assertEquals(2, vault.mutations().size)
+        assertEquals(2, vault.legacyWrites().size)
         assertNotNull(editor.retry(stopped()))
         api.conflictEveryThing = false
         sender.flush()
-        assertTrue(vault.mutations().isEmpty())
+        assertTrue(vault.legacyWrites().isEmpty())
         assertEquals(
             listOf("att_a", "att_b"),
             api.sentMutations.drop(1).map { row ->
@@ -359,10 +359,10 @@ class MutationQueueTest {
         )
         sender.flush()
         body()
-        assertEquals(3, vault.mutations().size)
+        assertEquals(3, vault.legacyWrites().size)
         val id = editor.discard(stopped())!!
         editor.refresh(id)
-        assertTrue(vault.mutations().isEmpty())
+        assertTrue(vault.legacyWrites().isEmpty())
         assertEquals("remote", vault.letter(LETTER_ID)!!.subject)
     }
 
@@ -389,11 +389,11 @@ class MutationQueueTest {
         }
         val strictSender = MutationSender(vault, strict, clock, editor::applyReceipt, editor::onMutationRejected)
         strictSender.flush()
-        if (vault.mutations().isNotEmpty()) {
+        if (vault.legacyWrites().isNotEmpty()) {
             assertNotNull(editor.retry(stopped()))
             strictSender.flush()
         }
-        assertTrue(vault.mutations().isEmpty())
+        assertTrue(vault.legacyWrites().isEmpty())
         assertEquals(6L, api.revision, "sent=" + api.sentMutations.map { it.baseRevision })
     }
 
@@ -422,11 +422,11 @@ class MutationQueueTest {
         }
         val strictSender = MutationSender(vault, strict, clock, editor::applyReceipt, editor::onMutationRejected)
         strictSender.flush()
-        if (vault.mutations().isNotEmpty()) {
+        if (vault.legacyWrites().isNotEmpty()) {
             assertNotNull(editor.retry(stopped()))
             strictSender.flush()
         }
-        assertTrue(vault.mutations().isEmpty())
+        assertTrue(vault.legacyWrites().isEmpty())
         assertEquals(6L, api.revision, "sent=" + api.sentMutations.map { it.baseRevision })
     }
 
@@ -477,13 +477,13 @@ class MutationQueueTest {
             )
             firstApi.conflictEveryThing = false
             val attemptsBefore = firstApi.sentMutations.size
-            assertEquals(0, reopenedSender.flush().sent, "revision=${firstApi.revision} remaining=${reopened.mutations().size}")
+            assertEquals(0, reopenedSender.flush().sent, "revision=${firstApi.revision} remaining=${reopened.legacyWrites().size}")
             assertEquals(attemptsBefore, firstApi.sentMutations.size, "停住後重開不該再打伺服器")
             assertEquals("b", reopened.letter(LETTER_ID)!!.subject)
-            val id = MutationSync.of(reopened.mutations()).clientMutationId!!
+            val id = MutationSync.of(reopened.legacyWrites()).clientMutationId!!
             assertEquals(DRAFT_ID, reopenedEditor.discard(id))
             reopenedEditor.refresh(DRAFT_ID)
-            assertTrue(reopened.mutations().isEmpty())
+            assertTrue(reopened.legacyWrites().isEmpty())
             assertEquals("remote", reopened.letter(LETTER_ID)!!.subject)
         } finally {
             reopenedDriver.close()
@@ -661,7 +661,7 @@ class MutationQueueTest {
         val id = editor.answerPending(PENDING_ID, PendingAnswerKind.PENDING_ANSWER_KIND_NEVER_ASK_AGAIN, "")!!
         editor.refresh(DRAFT_ID)
         assertTrue(editor.undo(id))
-        assertEquals(1, vault.mutations().size)
+        assertEquals(1, vault.legacyWrites().size)
         assertEquals(PendingStatus.PENDING_STATUS_ANSWERED, pendingStatus())
         assertEquals("", display())
     }
@@ -703,12 +703,12 @@ class MutationQueueTest {
             PendingMutation(
                 clientMutationId = "cm_legacy",
                 entityId = PENDING_ID,
-                kind = MutationKind.PENDING_ANSWER,
+                kind = MutationRoute.PENDING_ANSWER,
                 field = "status",
                 baseRevision = 0,
                 bodyJson = ProtoJson.write(body),
                 notBefore = clock.nowMs() + 4_000,
-                status = MutationStatus.PENDING,
+                status = LegacyWriteStatus.PENDING,
                 attempts = 0,
                 lastError = null,
                 preImageJson = ProtoJson.write(vault.pendingCard(PENDING_ID)!!.question),
@@ -725,7 +725,7 @@ class MutationQueueTest {
     private fun strictSender(target: DraftEditor = editor): MutationSender {
         val strict = object : CloudApi by api {
             override suspend fun sendMutation(mutation: PendingMutation): Receipt {
-                if (mutation.kind == MutationKind.LETTER_EDIT) {
+                if (mutation.kind == MutationRoute.LETTER_EDIT) {
                     val body = LetterEdit.newBuilder().also { ProtoJson.parseInto(mutation.bodyJson, it) }.build()
                     assertEquals(body.mutation.baseRevision, mutation.baseRevision)
                     assertEquals(body.mutation.clientMutationId, mutation.clientMutationId)
@@ -742,12 +742,12 @@ class MutationQueueTest {
         api.revision = 2
         editor.answerPending(PENDING_ID, PendingAnswerKind.PENDING_ANSWER_KIND_TEXT, "Mary")
         assertEquals(1, strictSender().flush().sent)
-        assertTrue(vault.mutations().isEmpty())
+        assertTrue(vault.legacyWrites().isEmpty())
         assertEquals(3L, vault.pendingRow(PENDING_ID)!!.revision)
 
         editor.answerPending(PENDING_ID, PendingAnswerKind.PENDING_ANSWER_KIND_TEXT, "Lynn")
-        assertEquals(1, strictSender().flush().sent, "bases=" + api.sentMutations.map { it.baseRevision } + " error=" + vault.mutations().firstOrNull()?.lastError)
-        assertTrue(vault.mutations().isEmpty())
+        assertEquals(1, strictSender().flush().sent, "bases=" + api.sentMutations.map { it.baseRevision } + " error=" + vault.legacyWrites().firstOrNull()?.lastError)
+        assertTrue(vault.legacyWrites().isEmpty())
         assertEquals(listOf(2L, 3L), api.sentMutations.map { it.baseRevision })
         assertEquals(4L, vault.pendingRow(PENDING_ID)!!.revision)
         assertEquals(PendingStatus.PENDING_STATUS_ANSWERED.name, vault.pendingRow(PENDING_ID)!!.status)
@@ -758,7 +758,7 @@ class MutationQueueTest {
         editor.answerPending(PENDING_ID, PendingAnswerKind.PENDING_ANSWER_KIND_TEXT, "Mary")
         val id = editor.answerPending(PENDING_ID, PendingAnswerKind.PENDING_ANSWER_KIND_NEVER_ASK_AGAIN, "")!!
         assertTrue(editor.undo(id))
-        assertEquals(1, vault.mutations().size)
+        assertEquals(1, vault.legacyWrites().size)
         val row = vault.pendingRow(PENDING_ID)!!
         assertEquals(PendingStatus.PENDING_STATUS_ANSWERED.name, row.status)
         assertEquals("Mary", row.local_answer)
@@ -795,7 +795,7 @@ class MutationQueueTest {
         // 建議還沒復原（undo false），送出的是建議決定＋整篇正文；正文全文必須和畫面一樣。
         clock.now += 5_000
         strictSender().flush()
-        val sent = api.sentMutations.filter { it.kind == MutationKind.LETTER_EDIT }.single()
+        val sent = api.sentMutations.filter { it.kind == MutationRoute.LETTER_EDIT }.single()
         assertEquals("edited\n\nproposal", LetterEdit.newBuilder().also { ProtoJson.parseInto(sent.bodyJson, it) }.build().text)
     }
 
@@ -819,7 +819,7 @@ class MutationQueueTest {
         api.draft = draft(subject = "remote", revision = 2)
         api.conflictEveryThing = true
         subject()
-        val row = vault.mutations().single()
+        val row = vault.legacyWrites().single()
         vault.insertMutation(row.copy(baseRevision = 1, bodyJson = Mutations.withRef(row, 1)))
         vault.saveLetter(vault.letter(LETTER_ID)!!.toBuilder().setRevision(2).build())
         strictSender().flush()
@@ -847,7 +847,7 @@ class MutationQueueTest {
         subject()
         val keep = object : CloudApi by api {
             override suspend fun sendMutation(mutation: PendingMutation): Receipt {
-                if (mutation.kind == MutationKind.SUGGESTION_DECISION) {
+                if (mutation.kind == MutationRoute.SUGGESTION_DECISION) {
                     return Receipt.newBuilder()
                         .setStatus(com.toptomcruise.missy.v2.ReceiptStatus.RECEIPT_STATUS_APPLIED)
                         .setRevision(api.revision)
@@ -871,7 +871,7 @@ class MutationQueueTest {
         assertEquals("原本的主旨", vault.letter(LETTER_ID)!!.subject)
         assertNotNull(editor.retry(stopped()!!))
         assertEquals(1, sender.flush().sent)
-        assertTrue(vault.mutations().isEmpty())
+        assertTrue(vault.legacyWrites().isEmpty())
         api.draft = api.draft!!.toBuilder()
             .setLetters(0, api.draft!!.getLetters(0).toBuilder().setRevision(6).addParagraphs(letterParagraph { text = "later" }))
             .build()
@@ -883,7 +883,7 @@ class MutationQueueTest {
     fun `遺失回執後遠端再改，佇列清空要補拉到最新版本`() = runBlocking {
         vault.saveLetter(vault.letter(LETTER_ID)!!.toBuilder().setRevision(1).build())
         subject()
-        val first = vault.mutations().single()
+        val first = vault.legacyWrites().single()
         api.revision = 1
         api.sendMutation(first.copy(baseRevision = 1, bodyJson = Mutations.withRef(first, 1)))
         remote(3)
@@ -891,7 +891,7 @@ class MutationQueueTest {
         assertEquals("mine", vault.letter(LETTER_ID)!!.subject)
         assertEquals(1, strictSender().flush().sent)
         assertEquals(3L, api.revision)
-        assertTrue(vault.mutations().isEmpty())
+        assertTrue(vault.legacyWrites().isEmpty())
         editor.refreshIfNeeded(DRAFT_ID)
         val letter = vault.letter(LETTER_ID)!!
         assertEquals("remote:3", letter.subject + ":" + letter.revision)
@@ -918,12 +918,12 @@ class MutationQueueTest {
         val row = PendingMutation(
             clientMutationId = id,
             entityId = LETTER_ID,
-            kind = MutationKind.LETTER_EDIT,
+            kind = MutationRoute.LETTER_EDIT,
             field = "subject",
             baseRevision = 4,
             bodyJson = api.sentMutations.single().bodyJson,
             notBefore = clock.now,
-            status = MutationStatus.PENDING,
+            status = LegacyWriteStatus.PENDING,
             attempts = 0,
             lastError = null,
             preImageJson = ProtoJson.write(vault.letter(LETTER_ID)!!),
@@ -946,7 +946,7 @@ class MutationQueueTest {
         assertEquals("我改的主旨", vault.letter(LETTER_ID)!!.subject)
         // 版本衝突不是「送出成功」：留著讓使用者決定重送或放棄，不自動重送。
         assertEquals(0, sender.flush().sent)
-        assertEquals(MutationStatus.REJECTED, vault.mutation(id)!!.status)
+        assertEquals(LegacyWriteStatus.REJECTED, vault.legacyWrite(id)!!.status)
         assertEquals("我改的主旨", vault.letter(LETTER_ID)!!.subject)
         assertEquals(FieldOwner.FIELD_OWNER_HUMAN, vault.letter(LETTER_ID)!!.ownershipList.single().owner)
     }
@@ -957,21 +957,21 @@ class MutationQueueTest {
         api.draft = draft(subject = "別處的主旨", revision = 4)
         val conflictId = editor.editLetterField(LETTER_ID, LetterField.LETTER_FIELD_SUBJECT, "我的主旨")!!
         assertEquals(0, sender.flush().sent)
-        assertEquals(MutationStatus.REJECTED, vault.mutation(conflictId)!!.status)
+        assertEquals(LegacyWriteStatus.REJECTED, vault.legacyWrite(conflictId)!!.status)
         assertEquals(4L, vault.letter(LETTER_ID)!!.revision)
 
         // 同一個欄位又打了一次：使用者的新內容要看得到，但沒有按重試以前不可以送；
         // 舊的衝突列留著當「這個實體停住」的記號，不能被這次編輯默默清掉。
         val laterId = editor.editLetterField(LETTER_ID, LetterField.LETTER_FIELD_SUBJECT, "我的第二版")!!
-        assertNotNull(vault.mutation(conflictId))
-        assertEquals(listOf(conflictId, laterId), vault.mutations().map { it.clientMutationId })
-        assertEquals(MutationSyncState.REJECTED, MutationSync.of(vault.mutations()).state)
+        assertNotNull(vault.legacyWrite(conflictId))
+        assertEquals(listOf(conflictId, laterId), vault.legacyWrites().map { it.clientMutationId })
+        assertEquals(MutationSyncState.REJECTED, MutationSync.of(vault.legacyWrites()).state)
         assertEquals("我的第二版", vault.letter(LETTER_ID)!!.subject)
 
         api.conflictEveryThing = false
         assertEquals(0, sender.flush().sent)
         assertEquals(4L, api.revision)
-        assertEquals(2, vault.mutations().size)
+        assertEquals(2, vault.legacyWrites().size)
     }
 
     @Test
@@ -983,7 +983,7 @@ class MutationQueueTest {
         assertEquals("新的主旨", after.subject)
         assertEquals(FieldOwner.FIELD_OWNER_HUMAN, after.ownershipList.single().owner)
         assertEquals(0, scheduled.single())
-        assertEquals(MutationStatus.PENDING, vault.mutation(id)!!.status)
+        assertEquals(LegacyWriteStatus.PENDING, vault.legacyWrite(id)!!.status)
     }
 
     @Test
@@ -1002,8 +1002,8 @@ class MutationQueueTest {
         val id = editor.todoAction(TODO_ID, TodoActionKind.TODO_ACTION_KIND_REPLY, replyText = "下週五")!!
         assertEquals(0L, scheduled.last())
         // Fake 雲端沒有回 4xx；這裡只驗證佇列有一筆且可重放，真正的 422 由雲端契約決定。
-        assertEquals(1, vault.mutations().size)
-        assertNotNull(vault.mutation(id))
+        assertEquals(1, vault.legacyWrites().size)
+        assertNotNull(vault.legacyWrite(id))
     }
 
     private fun pendingStatus(): PendingStatus = PendingStatus.valueOf(vault.pendingRow(PENDING_ID)!!.status)
@@ -1095,7 +1095,7 @@ class MutationQueueTest {
         val delivered = vault.pendingCard(PENDING_ID)!!
 
         val id = editor.answerPending(PENDING_ID, PendingAnswerKind.PENDING_ANSWER_KIND_TEXT, "B")!!
-        vault.updateMutationPreImage(id, ProtoJson.write(delivered.question))
+        vault.updateLegacyWritePreImage(id, ProtoJson.write(delivered.question))
         val reject = object : CloudApi by api {
             override suspend fun sendMutation(mutation: PendingMutation): Receipt =
                 throw com.toptomcruise.missy.v2.data.net.ApiException("bad_request", 400, "rejected")

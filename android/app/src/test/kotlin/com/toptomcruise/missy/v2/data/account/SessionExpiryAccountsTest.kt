@@ -7,7 +7,7 @@ import com.toptomcruise.missy.v2.recordingSegment
 import com.toptomcruise.missy.v2.segmentUploadResponse
 import com.toptomcruise.missy.v2.transcriptSegment
 import com.toptomcruise.missy.v2.data.AppContainer
-import com.toptomcruise.missy.v2.data.draft.MutationStatus
+import com.toptomcruise.missy.v2.data.draft.LegacyWriteStatus
 import com.toptomcruise.missy.v2.data.upload.ProcessingCoordinator
 import com.toptomcruise.missy.v2.data.upload.processingWork
 import kotlinx.coroutines.runBlocking
@@ -48,7 +48,7 @@ class SessionExpiryAccountsTest : AccountSwitchTestBase() {
         assertTrue("過期不是登出", app.auth.state.value.signedIn)
         assertEquals("ws_jia", app.auth.state.value.workspaceId)
         assertEquals("畫面照樣讀得到草稿", draft.draftId, jia.vault.draftRow(draft.draftId)?.draft_id)
-        assertEquals("沒送出的修改留在佇列", MutationStatus.PENDING, jia.vault.mutation(id)?.status)
+        assertEquals("沒送出的修改留在佇列", LegacyWriteStatus.PENDING, jia.vault.legacyWrite(id)?.status)
         assertEquals("段還在手機上等補傳", ProcessingCoordinator.PHASE_LOCAL, jia.vault.segment("rec_jia", 0)?.state)
         assertTrue("雲端什麼都沒套用", cloud("ws_jia").applied.isEmpty())
     }
@@ -108,7 +108,7 @@ class SessionExpiryAccountsTest : AccountSwitchTestBase() {
         assertEquals(1, jiaCloud.uploads.count { it.recordingId == "rec_jia" && it.index == 0 })
         assertEquals(1, runBlocking { jia.mutationSender.flush() }.sent)
         assertEquals(1, jiaCloud.reference.facts.size)
-        assertNull("收尾後佇列不該還留著", jia.vault.mutation(id))
+        assertNull("收尾後佇列不該還留著", jia.vault.legacyWrite(id))
 
         // 再叫一次也不會多送一次：同一個 clientMutationId，雲端只生效一次。
         jia.resumeProcessing()
@@ -156,7 +156,7 @@ class SessionExpiryAccountsTest : AccountSwitchTestBase() {
 
         app.signIn("ws_yi")
         assertFalse("換了帳號就沒有過期記號", session.expired())
-        assertNull("乙看不到甲的修改", app.currentAccount().vault.mutation(id))
+        assertNull("乙看不到甲的修改", app.currentAccount().vault.legacyWrite(id))
         assertNull("乙看不到甲的錄音", app.currentAccount().vault.segment("rec_jia", 0))
 
         // 甲登回來：東西都還在，還沒送出的自己接著送。
@@ -164,7 +164,7 @@ class SessionExpiryAccountsTest : AccountSwitchTestBase() {
         jiaCloud.expiredSession = false
         val flushBefore = flushRequests.size
         app.signIn("ws_jia")
-        assertEquals(MutationStatus.PENDING, jia.vault.mutation(id)?.status)
+        assertEquals(LegacyWriteStatus.PENDING, jia.vault.legacyWrite(id)?.status)
         assertEquals(ProcessingCoordinator.PHASE_LOCAL, jia.vault.segment("rec_jia", 0)?.state)
         awaitWake(app, flushBefore)
         assertEquals(1, runBlocking { jia.mutationSender.flush() }.sent)

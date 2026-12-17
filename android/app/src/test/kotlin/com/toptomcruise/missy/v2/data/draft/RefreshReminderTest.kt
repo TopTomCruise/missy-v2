@@ -58,7 +58,7 @@ class RefreshReminderTest {
         }
         assertTrue(editor.refreshIfMarkedAndIdle(DRAFT_ID))
         assertEquals(TodoState.TODO_STATE_DONE, vault.todo(TODO_ID)!!.state)
-        assertEquals(1, vault.mutations().count { it.entityId == TODO_ID })
+        assertEquals(1, vault.legacyWrites().count { it.entityId == TODO_ID })
 
         clock.now = at(due, LocalTime.of(7, 30))
         coordinator(vault).run()
@@ -70,7 +70,7 @@ class RefreshReminderTest {
         assertEquals(1, result.sent)
         assertEquals(1, api.receivedIds.size)
         assertEquals(TodoState.TODO_STATE_DONE, vault.todo(TODO_ID)!!.state)
-        assertTrue(vault.mutations().isEmpty())
+        assertTrue(vault.legacyWrites().isEmpty())
         // 送達後 Worker 補拉也不能把已完成的卡翻回來，所以再跑一次鬧鐘仍不響。
         clock.now += 1_000
         coordinator(vault).run()
@@ -89,7 +89,7 @@ class RefreshReminderTest {
         }
         assertTrue(editor.refreshIfMarkedAndIdle(DRAFT_ID))
         assertEquals(due.toString(), vault.todo(TODO_ID)!!.due.dueDate)
-        assertEquals(1, vault.mutations().count { it.entityId == TODO_ID })
+        assertEquals(1, vault.legacyWrites().count { it.entityId == TODO_ID })
         assertTrue(editor.needsRefresh(DRAFT_ID))
 
         // 回線前：鬧鐘只能照手機留下來的舊卡。
@@ -292,7 +292,7 @@ class RefreshReminderTest {
 
         override suspend fun sendMutation(mutation: PendingMutation): Receipt {
             val receipt = base.sendMutation(mutation)
-            if (receipt.status == ReceiptStatus.RECEIPT_STATUS_APPLIED && mutation.kind == MutationKind.TODO_ACTION) {
+            if (receipt.status == ReceiptStatus.RECEIPT_STATUS_APPLIED && mutation.kind == MutationRoute.TODO_ACTION) {
                 applyTodo(mutation, receipt)
             }
             return receipt

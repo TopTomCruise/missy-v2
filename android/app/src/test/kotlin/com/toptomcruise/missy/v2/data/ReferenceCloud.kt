@@ -88,11 +88,11 @@ class ReferenceCloud(
             rejectNext = false
             throw ApiException("bad_request", 400, "伺服器拒絕這次內容")
         }
-        if (mutation.kind == com.toptomcruise.missy.v2.data.draft.MutationKind.TODO_ACTION) {
+        if (mutation.kind == com.toptomcruise.missy.v2.data.draft.MutationRoute.TODO_ACTION) {
             return sendTodo(mutation)
         }
         // 只有待查回答與待辦回覆由這裡模擬；信稿沿用 FakeCloudApi 的版本語義。
-        if (mutation.kind != com.toptomcruise.missy.v2.data.draft.MutationKind.PENDING_ANSWER) {
+        if (mutation.kind != com.toptomcruise.missy.v2.data.draft.MutationRoute.PENDING_ANSWER) {
             val applied = fallback.sendMutation(mutation)
             if (applied.status == ReceiptStatus.RECEIPT_STATUS_APPLIED) appliedIds += mutation.clientMutationId
             return applied

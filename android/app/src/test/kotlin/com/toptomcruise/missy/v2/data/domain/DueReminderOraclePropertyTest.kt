@@ -240,7 +240,7 @@ class DueReminderOraclePropertyTest {
                 runAt(atDue)
                 assertEquals(emptyList<Pair<String, String>>(), notifier.deliveries)
                 api.conflictEveryThing = false
-                val rejected = vault.mutations().single { it.entityId == TODO_ID }
+                val rejected = vault.legacyWrites().single { it.entityId == TODO_ID }
                 resetVault()
                 editor.discard(rejected.clientMutationId)
                 assertTrue(runBlocking { editor.refreshPendingDrafts() })
@@ -288,7 +288,7 @@ class DueReminderOraclePropertyTest {
                 sync()
                 assertEquals(TodoState.TODO_STATE_SNOOZED, vault.todo(TODO_ID)!!.state)
                 api.conflictEveryThing = false
-                val rejected = vault.mutations().single()
+                val rejected = vault.legacyWrites().single()
                 runBlocking { editor.retry(rejected.clientMutationId) }
                 assertEquals(1, runBlocking { senderFor().flush() }.sent)
                 sync()
@@ -401,7 +401,7 @@ class DueReminderOraclePropertyTest {
     }
 
     private fun undoNewest(vault: Vault, editor: DraftEditor) {
-        val newest = vault.mutations().maxByOrNull { it.createdAt } ?: return
+        val newest = vault.legacyWrites().maxByOrNull { it.createdAt } ?: return
         editor.undo(newest.clientMutationId)
     }
 

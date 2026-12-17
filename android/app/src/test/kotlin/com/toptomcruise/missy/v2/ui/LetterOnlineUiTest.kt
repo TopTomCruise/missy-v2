@@ -234,7 +234,7 @@ class LetterOnlineUiTest {
         // 兩份都送出去：雲端收下兩筆、本機也留兩份。
         clock.now += UndoWindow.WINDOW_MS
         runBlocking { repository.flushOnlineLetterActions() }
-        val sent = api.sentMutations.count { it.kind == com.toptomcruise.missy.v2.data.draft.MutationKind.LETTER_ATTACHMENT }
+        val sent = api.sentMutations.count { it.kind == com.toptomcruise.missy.v2.data.draft.MutationRoute.LETTER_ATTACHMENT }
         assertEquals("同一次選的每個檔案都要送出", 2, sent)
         awaitPresenter {
             val stored = api.draft!!.lettersList.single().attachmentsList.map { it.fileName }

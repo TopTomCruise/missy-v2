@@ -168,7 +168,7 @@ class DealAssignmentRound2Test {
 
         val saved = vault.draft("draft_a")
         assertEquals(
-            "在開新案輸入框右滑後 status=${saved.assignmentStatus} deal=${saved.dealShortName} 佇列=${vault.mutations().size} notice=${presenter.ui.value.notice?.message}",
+            "在開新案輸入框右滑後 status=${saved.assignmentStatus} deal=${saved.dealShortName} 佇列=${vault.legacyWrites().size} notice=${presenter.ui.value.notice?.message}",
             DraftAssignmentStatus.DRAFT_ASSIGNMENT_STATUS_SUGGESTED,
             saved.assignmentStatus,
         )
@@ -217,7 +217,7 @@ class DealAssignmentRound2Test {
         val answer = "預算三百萬由總部核准"
         assertNotNull(editor.answerPending("p_budget", PendingAnswerKind.PENDING_ANSWER_KIND_TEXT, answer))
         flushDeals()
-        assertTrue("待查回覆要已送達：${vault.mutations()}", vault.mutations().isEmpty())
+        assertTrue("待查回覆要已送達：${vault.legacyWrites()}", vault.legacyWrites().isEmpty())
 
         val server = api.serverDrafts["draft_a"]!!
         api.serverDrafts["draft_a"] = server.toBuilder()
@@ -263,7 +263,7 @@ class DealAssignmentRound2Test {
         val answer = "預算三百萬"
         assertNotNull(editor.answerPending("p_budget", PendingAnswerKind.PENDING_ANSWER_KIND_TEXT, answer))
         flushDeals()
-        assertTrue("待查回覆要已送達：${vault.mutations()}", vault.mutations().isEmpty())
+        assertTrue("待查回覆要已送達：${vault.legacyWrites()}", vault.legacyWrites().isEmpty())
         val server = api.serverDrafts["draft_a"]!!
         api.serverDrafts["draft_a"] = server.toBuilder()
             .setBrandFacts(0, dealFact("fact_budget", brandId, answer, pendingId = "p_budget"))
@@ -332,7 +332,7 @@ class DealAssignmentRound2Test {
         clickTag("deal-action:NEW:draft_a")
         awaitPresenter { presenter.ui.value.draft?.deal?.shortName == name24 }
         // 票 #111：建立新案是連網送出，按下只改記憶體，不寫佇列也不先改本機。
-        assertTrue("連網送出不進佇列", vault.mutations().isEmpty())
+        assertTrue("連網送出不進佇列", vault.legacyWrites().isEmpty())
         assertEquals(DraftAssignmentStatus.DRAFT_ASSIGNMENT_STATUS_SUGGESTED, vault.draft("draft_a").assignmentStatus)
         clock.now += 4_000
         runBlocking { repository.flushOnlineAssignments() }
@@ -431,7 +431,7 @@ class DealAssignmentRound2Test {
     ) {
         assertNull("$label：資料層不該收下這一筆", deals.onlineAssignment(draftId))
         assertEquals("$label：卡片要停在原本那一張", card, presenter.ui.value.draft?.deal?.status)
-        assertTrue("$label：沒有進佇列 ${vault.mutations()}", vault.mutations().isEmpty())
+        assertTrue("$label：沒有進佇列 ${vault.legacyWrites()}", vault.legacyWrites().isEmpty())
         clock.now += 4_000
         runBlocking { repository.flushOnlineAssignments() }
         assertTrue("$label：雲端零呼叫（${api.assignCalls.size}）", api.assignCalls.isEmpty())

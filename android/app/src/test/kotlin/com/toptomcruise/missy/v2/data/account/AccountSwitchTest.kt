@@ -6,7 +6,7 @@ import com.toptomcruise.missy.v2.data.auth.SessionPair
 import com.toptomcruise.missy.v2.data.auth.SignInFailure
 import com.toptomcruise.missy.v2.data.db.Recording_session
 import com.toptomcruise.missy.v2.data.db.Vault
-import com.toptomcruise.missy.v2.data.draft.MutationStatus
+import com.toptomcruise.missy.v2.data.draft.LegacyWriteStatus
 import com.toptomcruise.missy.v2.data.recording.RecorderState
 import com.toptomcruise.missy.v2.data.upload.ProcessOutcome
 import kotlinx.coroutines.CompletableDeferred
@@ -70,7 +70,7 @@ class AccountSwitchTest : AccountSwitchTestBase() {
         val ids = editThreeThings(jia, draft.pendingList.first().pendingId, draft.todosList.first().todoId, draft.lettersList.first().letterId)
 
         // 甲離線：三筆都在佇列，雲端什麼都沒收到。
-        assertEquals(3, jia.vault.mutations().size)
+        assertEquals(3, jia.vault.legacyWrites().size)
         assertTrue(cloud("ws_jia").received.isEmpty())
 
         // 乙登入並連線：乙的佇列沒有東西，甲那一組被背景叫醒也只能拿到「不是自己」。
@@ -79,7 +79,7 @@ class AccountSwitchTest : AccountSwitchTestBase() {
         assertEquals(0, runBlocking { yi.mutationSender.flush() }.sent)
         runCatching { jia.mutationSender.flush() }
         assertTrue("甲的三筆不能用乙的身分送出", cloud("ws_jia").received.isEmpty())
-        assertTrue("甲的佇列要留著", jia.vault.mutations().all { it.status == MutationStatus.PENDING })
+        assertTrue("甲的佇列要留著", jia.vault.legacyWrites().all { it.status == LegacyWriteStatus.PENDING })
 
         // 甲登回來：自己接著送，各只生效一次。
         app.signIn("ws_jia")
@@ -117,7 +117,7 @@ class AccountSwitchTest : AccountSwitchTestBase() {
 
         assertEquals(1, jiaCloud.reference.facts.size)
         assertNull("回應不能寫進乙的資料", yi.vault.receipt(id))
-        assertNull("甲那一筆不能出現在乙的佇列", yi.vault.mutation(id))
+        assertNull("甲那一筆不能出現在乙的佇列", yi.vault.legacyWrite(id))
         assertNull(yi.vault.draftRow(draft.draftId))
 
         // 甲登回來：同一個 id 收尾，雲端只生效一次。
@@ -125,7 +125,7 @@ class AccountSwitchTest : AccountSwitchTestBase() {
         assertEquals(1, runBlocking { jia.mutationSender.flush() }.sent)
         assertEquals(1, jiaCloud.reference.facts.size)
         assertEquals(1, jiaCloud.reference.receipts.size)
-        assertNull("收尾後佇列不該還留著", jia.vault.mutation(id))
+        assertNull("收尾後佇列不該還留著", jia.vault.legacyWrite(id))
         assertNotNull(jia.vault.receipt(id))
     }
 
@@ -142,11 +142,11 @@ class AccountSwitchTest : AccountSwitchTestBase() {
         // 背景醒來看到的是乙那一組：找不到甲的場次與佇列，安靜結束。
         val woke = app.currentAccount()
         assertEquals("ws_yi", woke.workspaceId)
-        assertEquals(0, woke.vault.mutations().size)
+        assertEquals(0, woke.vault.legacyWrites().size)
         assertEquals(ProcessOutcome.NothingToDo, woke.processing.process(draft.recordingId))
         assertEquals(0, runBlocking { woke.mutationSender.flush() }.sent)
         assertTrue(cloud("ws_jia").received.isEmpty())
-        assertEquals(3, jia.vault.mutations().count { it.status == MutationStatus.PENDING })
+        assertEquals(3, jia.vault.legacyWrites().count { it.status == LegacyWriteStatus.PENDING })
     }
 
     /** 7. 換到一半 App 被關掉：重開後是完整的甲或完整的乙，不會是甲的資料配乙的身分。 */
@@ -223,7 +223,7 @@ class AccountSwitchTest : AccountSwitchTestBase() {
         val after = back.repository.home().first()
         assertEquals(before.drafts.map { it.draftId }, after.drafts.map { it.draftId })
         assertEquals(before.handledToday.map { it.draftId }, after.handledToday.map { it.draftId })
-        assertEquals(ids.toSet(), back.vault.mutations().map { it.clientMutationId }.toSet())
+        assertEquals(ids.toSet(), back.vault.legacyWrites().map { it.clientMutationId }.toSet())
     }
 
     /** 錄音中不能換成另一個帳號：停在原帳號，同一個帳號重新登入不受限。 */

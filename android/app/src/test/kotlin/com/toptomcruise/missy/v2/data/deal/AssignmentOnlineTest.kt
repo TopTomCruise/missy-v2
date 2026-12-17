@@ -15,7 +15,7 @@ import com.toptomcruise.missy.v2.data.auth.SessionPair
 import com.toptomcruise.missy.v2.data.db.Vault
 import com.toptomcruise.missy.v2.data.draft.ClientIds
 import com.toptomcruise.missy.v2.data.draft.DraftEditor
-import com.toptomcruise.missy.v2.data.draft.MutationKind
+import com.toptomcruise.missy.v2.data.draft.MutationRoute
 import com.toptomcruise.missy.v2.data.draft.MutationSender
 import com.toptomcruise.missy.v2.data.draft.OnlineActionPhase
 import com.toptomcruise.missy.v2.data.draft.timestampFromEpochMillis
@@ -121,7 +121,7 @@ class AssignmentOnlineTest {
 
         // 四秒內不送、不寫佇列、本機資料也沒被改過。
         assertTrue("四秒內不送", api.assignCalls.isEmpty())
-        assertTrue("不進離線佇列：${vault.mutations()}", vault.mutations().isEmpty())
+        assertTrue("不進離線佇列：${vault.legacyWrites()}", vault.legacyWrites().isEmpty())
         assertEquals(
             DraftAssignmentStatus.DRAFT_ASSIGNMENT_STATUS_SUGGESTED.name,
             vault.draft("draft_a").assignmentStatus.name,
@@ -181,7 +181,7 @@ class AssignmentOnlineTest {
         network.setOnline(false)
         assertNull("沒網路不能建立", repository.createDealForDraftOnline("draft_a", "通路聯名"))
         assertEquals("沒網路時打的字還在", "通路聯名", repository.newDealName("draft_a"))
-        assertTrue(vault.mutations().isEmpty())
+        assertTrue(vault.legacyWrites().isEmpty())
 
         // 連回來按下：立刻顯示打的那個名字（還沒有雲端 id）。
         network.setOnline(true)
@@ -217,7 +217,7 @@ class AssignmentOnlineTest {
         assertNull(repository.confirmDraftDealOnline("draft_a"))
         assertNull(repository.assignDraftToDealOnline("draft_a", dealB))
         assertNull(repository.createDealForDraftOnline("draft_a", "通路聯名"))
-        assertTrue("不排任何佇列列：${vault.mutations()}", vault.mutations().isEmpty())
+        assertTrue("不排任何佇列列：${vault.legacyWrites()}", vault.legacyWrites().isEmpty())
         assertEquals(
             DraftAssignmentStatus.DRAFT_ASSIGNMENT_STATUS_SUGGESTED.name,
             vault.draft("draft_a").assignmentStatus.name,
@@ -439,7 +439,7 @@ class AssignmentOnlineTest {
 
         // 升級前的畫面用的那一條路：先寫本機與待決佇列。
         val queued = requireNotNull(deals.confirm("draft_a"))
-        assertEquals(1, vault.mutationsForSyncEntity("draft_a").count { it.kind == MutationKind.DRAFT_ASSIGN })
+        assertEquals(1, vault.legacyWritesForSyncEntity("draft_a").count { it.kind == MutationRoute.DRAFT_ASSIGN })
         clock.now += 4_000
         runBlocking { sender.flush() }
 
@@ -450,7 +450,7 @@ class AssignmentOnlineTest {
             DraftAssignmentStatus.DRAFT_ASSIGNMENT_STATUS_CONFIRMED.name,
             vault.draft("draft_a").assignmentStatus.name,
         )
-        assertTrue("送完就沒有舊列：${vault.mutations()}", vault.mutations().isEmpty())
+        assertTrue("送完就沒有舊列：${vault.legacyWrites()}", vault.legacyWrites().isEmpty())
     }
 
     // ---------------------------------------------------------------- 亮著 ⇔ 會收下

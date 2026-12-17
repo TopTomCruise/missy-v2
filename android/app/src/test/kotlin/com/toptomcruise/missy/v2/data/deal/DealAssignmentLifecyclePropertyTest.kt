@@ -8,9 +8,9 @@ import com.toptomcruise.missy.v2.data.FixedClock
 import com.toptomcruise.missy.v2.data.db.Vault
 import com.toptomcruise.missy.v2.data.draft.ClientIds
 import com.toptomcruise.missy.v2.data.draft.DraftEditor
-import com.toptomcruise.missy.v2.data.draft.MutationKind
+import com.toptomcruise.missy.v2.data.draft.MutationRoute
 import com.toptomcruise.missy.v2.data.draft.MutationSender
-import com.toptomcruise.missy.v2.data.draft.MutationStatus
+import com.toptomcruise.missy.v2.data.draft.LegacyWriteStatus
 import com.toptomcruise.missy.v2.data.draft.UndoWindow
 import com.toptomcruise.missy.v2.data.draft.timestampFromEpochMillis
 import com.toptomcruise.missy.v2.data.net.ApiException
@@ -241,17 +241,17 @@ class DealAssignmentLifecyclePropertyTest {
             cloud.nextGetDraftTimeout = false
             cloud.onGetDraftBeforeReturn = null
             var drain = 0
-            while (vault.mutations().isNotEmpty() && drain < 30) {
+            while (vault.legacyWrites().isNotEmpty() && drain < 30) {
                 clock.now += 5_000
                 runBlocking { sender.flush() }
                 drain++
             }
-            steps += "最終清空 flush 次數=$drain 剩餘 mutations=${vault.mutations().size}"
+            steps += "最終清空 flush 次數=$drain 剩餘 mutations=${vault.legacyWrites().size}"
             // 最後一次背景補拉把任何「別台在雲端改案」的本機草稿同步到雲端現況（模擬開稿時的 refresh）。
             for (id in draftIds) runBlocking { runCatching { editor.refresh(id) } }
 
-            assertTrue(vault.mutations().isEmpty(), "佇列未清空：${vault.mutations()}")
-            assertTrue(vault.mutations().none { it.status == MutationStatus.REJECTED }, "留下 REJECTED 列")
+            assertTrue(vault.legacyWrites().isEmpty(), "佇列未清空：${vault.legacyWrites()}")
+            assertTrue(vault.legacyWrites().none { it.status == LegacyWriteStatus.REJECTED }, "留下 REJECTED 列")
             assertTrue(vault.pendingDealIds().isEmpty(), "本機留下 pending 暫存案：${vault.pendingDealIds()}")
             assertTrue(vault.allDeals().none { it.dealId.startsWith("local_") }, "本機留下 local_ 案")
             assertTrue(vault.settings().none { (key, value) -> key.startsWith("deal_last:") && value.contains("local_") }, "deal_last 留下 local_ id")

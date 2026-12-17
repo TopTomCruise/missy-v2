@@ -21,7 +21,7 @@ import com.toptomcruise.missy.v2.data.draft.DraftEditor
 import com.toptomcruise.missy.v2.data.draft.LetterActionKind
 import com.toptomcruise.missy.v2.data.draft.MutationRejection
 import com.toptomcruise.missy.v2.data.draft.MutationSender
-import com.toptomcruise.missy.v2.data.draft.MutationStatus
+import com.toptomcruise.missy.v2.data.draft.LegacyWriteStatus
 import com.toptomcruise.missy.v2.data.draft.OnlineActionPhase
 import com.toptomcruise.missy.v2.data.draft.PendingMutation
 import com.toptomcruise.missy.v2.data.draft.UndoWindow
@@ -126,7 +126,7 @@ class LetterOnlineActionTest {
         // 畫面：信稿就是新的主旨；資料庫：一個字都沒動；佇列：沒有這一筆。
         assertEquals("新的主旨", shownDraft().letters.single().subject)
         assertEquals("不先寫本機信稿", "原本的主旨", storedLetter().subject)
-        assertTrue("不進離線佇列", vault.mutations().isEmpty())
+        assertTrue("不進離線佇列", vault.legacyWrites().isEmpty())
 
         assertTrue(repository.undo(id))
         assertEquals("原本的主旨", shownDraft().letters.single().subject)
@@ -134,7 +134,7 @@ class LetterOnlineActionTest {
         clock.now += UndoWindow.WINDOW_MS
         assertNull(repository.flushOnlineLetterActions())
         assertTrue(cloud.sentIds.isEmpty())
-        assertTrue(vault.mutations().isEmpty())
+        assertTrue(vault.legacyWrites().isEmpty())
     }
 
     @Test
@@ -150,7 +150,7 @@ class LetterOnlineActionTest {
         assertEquals("雲端送出的就是同一筆 client_mutation_id", id, cloud.attempts.single().clientMutationId)
         assertEquals("新的主旨", storedLetter().subject)
         assertEquals("版號照雲端回執前進", 2L, storedLetter().revision)
-        assertTrue("不進離線佇列", vault.mutations().isEmpty())
+        assertTrue("不進離線佇列", vault.legacyWrites().isEmpty())
         val shown = shownDraft().letters.single()
         assertEquals("新的主旨", shown.subject)
         assertEquals(MutationSyncState.SYNCED, shownDraft().letterSync.getValue(letterId).state)
@@ -166,7 +166,7 @@ class LetterOnlineActionTest {
         assertNull(repository.letterActionOnline(letterId, LetterActionKind.BODY, text = "新的內文"))
         assertNull(repository.letterActionOnline(letterId, LetterActionKind.ATTACHMENT_ADD, attachmentId = "att_new", fileName = "新檔.pdf", sizeBytes = 10))
         assertEquals("原本的主旨", shownDraft().letters.single().subject)
-        assertTrue(vault.mutations().isEmpty())
+        assertTrue(vault.legacyWrites().isEmpty())
         clock.now += UndoWindow.WINDOW_MS
         assertNull(repository.flushOnlineLetterActions())
         assertTrue(cloud.sentIds.isEmpty())
@@ -198,7 +198,7 @@ class LetterOnlineActionTest {
         assertEquals("同一個 id 只生效一次", listOf(id), cloud.appliedIds)
         assertEquals("新的主旨", shownDraft().letters.single().subject)
         assertEquals(MutationSyncState.SYNCED, shownDraft().letterSync.getValue(letterId).state)
-        assertTrue("沒有進離線佇列", vault.mutations().isEmpty())
+        assertTrue("沒有進離線佇列", vault.legacyWrites().isEmpty())
     }
 
     @Test
@@ -215,7 +215,7 @@ class LetterOnlineActionTest {
         assertEquals("別台的內文要留下", "乙改的內文", rejected.letters.single().paragraphsList.single().text)
         assertEquals("補拉後的版號", 2L, rejected.letters.single().revision)
         assertEquals(MutationRejection.VERSION_CONFLICT, rejected.letterSync.getValue(letterId).rejection)
-        assertTrue("沒有進離線佇列", vault.mutations().isEmpty())
+        assertTrue("沒有進離線佇列", vault.legacyWrites().isEmpty())
 
         assertTrue(repository.retryOnlineLetterNow(id))
         val retried = cloud.sentIds.last()
@@ -311,7 +311,7 @@ class LetterOnlineActionTest {
         clock.now += UndoWindow.WINDOW_MS
         assertNull(repository.flushOnlineLetterActions())
         assertTrue("收回的都不送", cloud.sentIds.isEmpty())
-        assertTrue(vault.mutations().isEmpty())
+        assertTrue(vault.legacyWrites().isEmpty())
     }
 
     @Test
@@ -590,13 +590,13 @@ class LetterOnlineActionTest {
             "舊列附件.pdf",
             30,
         )!!
-        assertEquals(2, vault.mutations().count { it.status == MutationStatus.PENDING })
+        assertEquals(2, vault.legacyWrites().count { it.status == LegacyWriteStatus.PENDING })
         clock.now += UndoWindow.WINDOW_MS
 
         val flushed = sender.flush()
         assertEquals(2, flushed.sent)
         assertEquals(setOf(subject, attachment), cloud.appliedIds.toSet())
-        assertTrue("舊筆送完就離開佇列", vault.mutations().isEmpty())
+        assertTrue("舊筆送完就離開佇列", vault.legacyWrites().isEmpty())
         assertEquals("舊列主旨", storedLetter().subject)
         assertEquals(listOf("舊列附件.pdf"), storedLetter().attachmentsList.map { it.fileName })
     }
@@ -964,7 +964,7 @@ class LetterOnlineActionTest {
             val index = current.lettersList.indexOfFirst { it.letterId == mutation.entityId }
             if (index < 0) return
             val before = current.getLetters(index)
-            val after = if (mutation.kind == com.toptomcruise.missy.v2.data.draft.MutationKind.LETTER_EDIT) {
+            val after = if (mutation.kind == com.toptomcruise.missy.v2.data.draft.MutationRoute.LETTER_EDIT) {
                 val edit = LetterEdit.newBuilder().also { ProtoJson.parseInto(mutation.bodyJson, it) }.build()
                 before.toBuilder().apply {
                     when (edit.field) {

@@ -20,10 +20,10 @@ import com.toptomcruise.missy.v2.data.auth.SessionAccess
 import com.toptomcruise.missy.v2.data.auth.SessionPair
 import com.toptomcruise.missy.v2.data.db.Vault
 import com.toptomcruise.missy.v2.data.draft.DraftEditor
-import com.toptomcruise.missy.v2.data.draft.MutationKind
+import com.toptomcruise.missy.v2.data.draft.MutationRoute
 import com.toptomcruise.missy.v2.data.draft.MutationRejection
 import com.toptomcruise.missy.v2.data.draft.MutationSender
-import com.toptomcruise.missy.v2.data.draft.MutationStatus
+import com.toptomcruise.missy.v2.data.draft.LegacyWriteStatus
 import com.toptomcruise.missy.v2.data.draft.PendingMutation
 import com.toptomcruise.missy.v2.data.draft.UndoWindow
 import com.toptomcruise.missy.v2.data.draft.toEpochMs
@@ -138,7 +138,7 @@ class DueSnoozeRemoveBehaviorTest {
         assertEquals(TodoState.TODO_STATE_SNOOZED, snoozed.state)
         assertTrue(snoozed.hasSnoozedUntil())
         assertEquals(wakeAt, snoozed.snoozedUntil.toEpochMs())
-        assertTrue("稍後沿用既有 4 秒復原窗", vault.mutation(id!!)!!.notBefore == clock.nowMs() + UndoWindow.WINDOW_MS)
+        assertTrue("稍後沿用既有 4 秒復原窗", vault.legacyWrite(id!!)!!.notBefore == clock.nowMs() + UndoWindow.WINDOW_MS)
         assertTrue("今天到期清單立刻收起", repository.home().first().dueTodos.isEmpty())
         val due = repository.due(todoId).first()!!
         assertEquals(TodoState.TODO_STATE_SNOOZED, due.state)
@@ -147,7 +147,7 @@ class DueSnoozeRemoveBehaviorTest {
         assertTrue(repository.undo(id))
         assertEquals(TodoState.TODO_STATE_ADDED, vault.todo(todoId)!!.state)
         assertFalse(vault.todo(todoId)!!.hasSnoozedUntil())
-        assertTrue("4 秒內復原等於沒有痕跡", vault.mutations().isEmpty())
+        assertTrue("4 秒內復原等於沒有痕跡", vault.legacyWrites().isEmpty())
         assertEquals(listOf(todoId), repository.home().first().dueTodos.map { it.todoId })
         assertEquals(0, sender.flush().sent)
         assertTrue(api.sentMutations.isEmpty())
@@ -166,7 +166,7 @@ class DueSnoozeRemoveBehaviorTest {
 
         assertTrue(repository.undo(id!!))
         assertEquals(TodoState.TODO_STATE_ADDED, vault.todo(todoId)!!.state)
-        assertTrue(vault.mutations().isEmpty())
+        assertTrue(vault.legacyWrites().isEmpty())
         assertEquals(listOf(todoId), repository.home().first().dueTodos.map { it.todoId })
         assertTrue(api.sentMutations.isEmpty())
     }
@@ -179,7 +179,7 @@ class DueSnoozeRemoveBehaviorTest {
         assertFalse("4 秒後不能再復原", repository.undo(snoozeId))
         assertEquals(1, sender.flush().sent)
         assertEquals(1, api.appliedIds.size)
-        assertTrue(vault.mutations().isEmpty())
+        assertTrue(vault.legacyWrites().isEmpty())
         assertEquals(TodoState.TODO_STATE_SNOOZED, vault.todo(todoId)!!.state)
 
         seed(draftId = "draft_second", todoId = "todo_second")
@@ -217,14 +217,14 @@ class DueSnoozeRemoveBehaviorTest {
         clock.now += UndoWindow.WINDOW_MS
         lostSender.flush()
         assertEquals("雲端已套用但回應遺失", listOf(id), api.appliedIds)
-        assertNotNull("同一筆留在手機等同 id 重送", vault.mutation(id))
+        assertNotNull("同一筆留在手機等同 id 重送", vault.legacyWrite(id))
 
         val retry = lostSender.flush()
         assertEquals(1, retry.sent)
         assertEquals("重送回同一個 id 只生效一次", listOf(id), api.appliedIds)
         assertEquals(1, api.sentMutations.map { it.clientMutationId }.distinct().size)
         assertEquals(listOf(id, id), api.sentMutations.map { it.clientMutationId })
-        assertTrue(vault.mutations().isEmpty())
+        assertTrue(vault.legacyWrites().isEmpty())
         assertEquals(TodoState.TODO_STATE_DISMISSED, vault.todo(todoId)!!.state)
     }
 
@@ -237,7 +237,7 @@ class DueSnoozeRemoveBehaviorTest {
         assertTrue("今天到期清單立刻收起", repository.home().first().dueTodos.isEmpty())
         assertTrue(repository.undo(id))
         assertEquals(TodoState.TODO_STATE_ADDED, vault.todo(todoId)!!.state)
-        assertTrue(vault.mutations().isEmpty())
+        assertTrue(vault.legacyWrites().isEmpty())
         assertTrue("復原的那一筆不會送", api.sentMutations.isEmpty())
 
         val snoozeId = repository.todoAction(todoId, TodoActionKind.TODO_ACTION_KIND_SNOOZE, snoozeUntilMs = clock.nowMs() + 60_000)!!
@@ -265,8 +265,8 @@ class DueSnoozeRemoveBehaviorTest {
         clock.now += UndoWindow.WINDOW_MS
         sender.flush()
 
-        val rejected = vault.mutation(id)!!
-        assertEquals(MutationStatus.REJECTED, rejected.status)
+        val rejected = vault.legacyWrite(id)!!
+        assertEquals(LegacyWriteStatus.REJECTED, rejected.status)
         assertEquals(MutationRejection.CODE_CONFLICT, rejected.lastError)
         val due = repository.due(todoId).first()!!
         assertEquals(MutationSyncState.REJECTED, due.sync.state)
@@ -279,9 +279,9 @@ class DueSnoozeRemoveBehaviorTest {
         api.conflictEveryThing = false
         val retried = repository.retryRejected(id)
         assertTrue(retried is RetryOutcome.Retried)
-        assertNotNull("重試不沿用舊 id", vault.mutation((retried as RetryOutcome.Retried).clientMutationId))
+        assertNotNull("重試不沿用舊 id", vault.legacyWrite((retried as RetryOutcome.Retried).clientMutationId))
         sender.flush()
-        assertTrue(vault.mutations().isEmpty())
+        assertTrue(vault.legacyWrites().isEmpty())
         assertEquals(TodoState.TODO_STATE_DISMISSED, vault.todo(todoId)!!.state)
         assertEquals("別台改的新期限不能被舊版蓋掉", "2026-12-20", vault.todo(todoId)!!.due.dueDate)
         assertEquals(1, api.appliedIds.size)
@@ -307,7 +307,7 @@ class DueSnoozeRemoveBehaviorTest {
         assertTrue(repository.discardRejected(id))
         assertEquals(TodoState.TODO_STATE_ADDED, vault.todo(todoId)!!.state)
         assertFalse(vault.todo(todoId)!!.hasSnoozedUntil())
-        assertTrue(vault.mutations().isEmpty())
+        assertTrue(vault.legacyWrites().isEmpty())
         // 放棄後背景補拉雲端版本，補完前清單可能短暫空著；等下一次快照回來再驗。
         val restored = repository.home().first { it.dueTodos.isNotEmpty() }.dueTodos.single()
         assertEquals(todoId, restored.todoId)
@@ -334,7 +334,7 @@ class DueSnoozeRemoveBehaviorTest {
         clock.now += UndoWindow.WINDOW_MS
         assertFalse("復原機會已經結束", reopenedEditor.undo(id))
         assertEquals(1, reopenedSender.flush().sent)
-        assertTrue(vault.mutations().isEmpty())
+        assertTrue(vault.legacyWrites().isEmpty())
 
         val reopenedAuth = AuthRepository(cloud, FakeSession(workspace), { _, _ -> "id-token" }, "client-id")
         val reopenedRepo = buildRepository(vault, cloud, reopenedAuth, workspace, reopenedEditor)
@@ -351,7 +351,7 @@ class DueSnoozeRemoveBehaviorTest {
         seed()
         val firstRemove = editor.todoAction(todoId, TodoActionKind.TODO_ACTION_KIND_REMOVE)!!
         val secondRemove = editor.todoAction(todoId, TodoActionKind.TODO_ACTION_KIND_REMOVE)
-        val queuedAfterRemove = vault.mutationsForEntity(todoId).size
+        val queuedAfterRemove = vault.legacyWritesForEntity(todoId).size
         val undoRemove = editor.undo(secondRemove ?: firstRemove)
         val stateAfterRemoveUndo = vault.todo(todoId)!!.state
         clock.now += UndoWindow.WINDOW_MS
@@ -365,7 +365,7 @@ class DueSnoozeRemoveBehaviorTest {
         val wakeAt = clock.nowMs() + 60_000
         val firstSnooze = editor.todoAction(todoId, TodoActionKind.TODO_ACTION_KIND_SNOOZE, snoozeUntilMs = wakeAt)!!
         val secondSnooze = editor.todoAction(todoId, TodoActionKind.TODO_ACTION_KIND_SNOOZE, snoozeUntilMs = wakeAt)
-        val queuedAfterSnooze = vault.mutationsForEntity(todoId).size
+        val queuedAfterSnooze = vault.legacyWritesForEntity(todoId).size
         val undoSnooze = editor.undo(secondSnooze ?: firstSnooze)
         val stateAfterSnoozeUndo = vault.todo(todoId)!!.state
         clock.now += UndoWindow.WINDOW_MS
@@ -409,8 +409,8 @@ class DueSnoozeRemoveBehaviorTest {
         // 切到 B 後背景工作送的是 B 自己的佇列：A 的那一筆還在 A 的手機資料庫裡，沒被送進 B 的雲端。
         senderB.flush()
         assertTrue("B 的雲端沒有收到 A 的動作", apiB.sentMutations.isEmpty())
-        assertTrue("B 的佇列也沒有 A 的動作", vaultB.mutations().isEmpty())
-        assertEquals(listOf(id), vault.mutations().map { it.clientMutationId })
+        assertTrue("B 的佇列也沒有 A 的動作", vaultB.legacyWrites().isEmpty())
+        assertEquals(listOf(id), vault.legacyWrites().map { it.clientMutationId })
         assertTrue("A 的雲端在使用者回到 A 之前也還沒收到", api.sentMutations.isEmpty())
         assertTrue(repoB.due("todo_b").first() != null)
 
@@ -425,7 +425,7 @@ class DueSnoozeRemoveBehaviorTest {
 
     /** 假雲端套用待辦動作後，補拉拿到的草稿也要是新狀態（跟真雲端一樣）。 */
     private fun mirrorTodoAction(mutation: PendingMutation, receipt: Receipt) {
-        if (mutation.kind != MutationKind.TODO_ACTION || receipt.status != ReceiptStatus.RECEIPT_STATUS_APPLIED) return
+        if (mutation.kind != MutationRoute.TODO_ACTION || receipt.status != ReceiptStatus.RECEIPT_STATUS_APPLIED) return
         val action = TodoAction.newBuilder().also { ProtoJson.parseInto(mutation.bodyJson, it) }.build()
         val current = api.draft ?: return
         val index = current.todosList.indexOfFirst { it.todoId == mutation.entityId }

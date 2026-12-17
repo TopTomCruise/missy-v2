@@ -31,9 +31,9 @@ import com.toptomcruise.missy.v2.data.db.Vault
 import com.toptomcruise.missy.v2.data.deal.DealCoordinator
 import com.toptomcruise.missy.v2.data.draft.ClientIds
 import com.toptomcruise.missy.v2.data.draft.DraftEditor
-import com.toptomcruise.missy.v2.data.draft.MutationKind
+import com.toptomcruise.missy.v2.data.draft.MutationRoute
 import com.toptomcruise.missy.v2.data.draft.MutationSender
-import com.toptomcruise.missy.v2.data.draft.MutationStatus
+import com.toptomcruise.missy.v2.data.draft.LegacyWriteStatus
 import com.toptomcruise.missy.v2.data.draft.timestampFromEpochMillis
 import com.toptomcruise.missy.v2.data.net.CloudApi
 import com.toptomcruise.missy.v2.data.platform.NetworkMonitor
@@ -318,7 +318,7 @@ class T15DealJourneyTest {
         waitForText("門市導入")
         awaitPresenter { presenter.ui.value.draft?.deal?.shortName == "門市導入" }
         flushDeals()
-        awaitPresenter { vault.mutations().isEmpty() }
+        awaitPresenter { vault.legacyWrites().isEmpty() }
         val created = api.serverDeals.values.single { it.shortName == "門市導入" }
         assertEquals(created.dealId, vault.draft("draft_a").dealId)
         assertTrue(api.snapshot(created.dealId).todosList.any { it.text == "安排首週遠端協助匯入" })
@@ -349,7 +349,7 @@ class T15DealJourneyTest {
         waitForText("已歸到")
         awaitPresenter { presenter.ui.value.draft?.deal?.shortName == "通路聯名" }
         flushDeals()
-        awaitPresenter { vault.mutations().isEmpty() }
+        awaitPresenter { vault.legacyWrites().isEmpty() }
         val created = api.serverDeals.values.single { it.shortName == "通路聯名" }
         assertEquals("brand_shanwu", created.brandId)
         assertEquals(created.dealId, vault.draft("draft_s").dealId)
@@ -377,7 +377,7 @@ class T15DealJourneyTest {
         waitForText("已歸到")
         awaitPresenter { presenter.ui.value.draft?.deal?.dealId == dealA }
         flushDeals()
-        awaitPresenter { vault.mutations().isEmpty() }
+        awaitPresenter { vault.legacyWrites().isEmpty() }
         assertEquals(dealA, api.serverDrafts["draft_u"]!!.dealId)
         assertEquals(
             DraftAssignmentStatus.DRAFT_ASSIGNMENT_STATUS_CONFIRMED.name,
@@ -456,7 +456,7 @@ class T15DealJourneyTest {
         awaitPresenter { presenter.ui.value.draft?.deal?.shortName == "雲端新案" }
         waitForText("$cloudBrandName・雲端新案")
         flushDeals()
-        awaitPresenter { vault.mutations().isEmpty() }
+        awaitPresenter { vault.legacyWrites().isEmpty() }
         val created = api.serverDeals.values.single { it.shortName == "雲端新案" }
         assertEquals(cloudBrandId, created.brandId)
         assertEquals(cloudBrandName, created.brandDisplayName)
@@ -506,7 +506,7 @@ class T15DealJourneyTest {
         // 雲端什麼都沒收到、本機沒變、佇列也沒有東西。
         flushDeals()
         assertEquals(0, api.assignCalls.size)
-        assertTrue(vault.mutations().isEmpty())
+        assertTrue(vault.legacyWrites().isEmpty())
         assertEquals(
             DraftAssignmentStatus.DRAFT_ASSIGNMENT_STATUS_SUGGESTED.name,
             vault.draft("draft_a").assignmentStatus.name,
@@ -562,7 +562,7 @@ class T15DealJourneyTest {
             vault.draft("draft_a").assignmentStatus.name,
         )
         assertEquals(2L, vault.draftRow("draft_a")!!.revision)
-        assertTrue(vault.mutations().none { it.kind == MutationKind.DRAFT_ASSIGN })
+        assertTrue(vault.legacyWrites().none { it.kind == MutationRoute.DRAFT_ASSIGN })
         assertTrue(api.appliedAssignments.isEmpty())
     }
 
@@ -590,7 +590,7 @@ class T15DealJourneyTest {
         presenter.assignDeal("draft_b", dealB)
         // 同一份草稿只留一筆在路上：第二次連按不會換一個 id，也不會排進佇列。
         assertEquals(first, deals.onlineAssignment("draft_a")?.clientMutationId)
-        assertTrue(vault.mutations().isEmpty())
+        assertTrue(vault.legacyWrites().isEmpty())
 
         flushDeals()
         assertEquals("兩張草稿各送一次", 2, api.assignCalls.size)
@@ -617,7 +617,7 @@ class T15DealJourneyTest {
             presenter.ui.value.draft?.deal?.dealId == dealA &&
                 presenter.ui.value.draft?.deal?.status == DealAssignmentStateUi.SUGGESTED
         }
-        awaitPresenter { vault.mutations().isEmpty() }
+        awaitPresenter { vault.legacyWrites().isEmpty() }
         assertEquals(
             DraftAssignmentStatus.DRAFT_ASSIGNMENT_STATUS_SUGGESTED.name,
             vault.draft("draft_a").assignmentStatus.name,
@@ -645,7 +645,7 @@ class T15DealJourneyTest {
         compose.onNode(hasText("復原") and hasClickable()).performClick()
         awaitPresenter { presenter.ui.value.draft?.deal?.dealId == dealA }
         waitForText("五店擴點")
-        awaitPresenter { vault.mutations().isEmpty() }
+        awaitPresenter { vault.legacyWrites().isEmpty() }
         assertEquals(
             DraftAssignmentStatus.DRAFT_ASSIGNMENT_STATUS_SUGGESTED.name,
             vault.draft("draft_a").assignmentStatus.name,
@@ -730,7 +730,7 @@ class T15DealJourneyTest {
         assertEquals("乙案", presenter.ui.value.draft?.deal?.shortName)
         assertNull(presenter.ui.value.notice)
         compose.onAllNodes(hasText("別台改過")).assertCountEquals(0)
-        awaitPresenter { vault.mutations().isEmpty() }
+        awaitPresenter { vault.legacyWrites().isEmpty() }
         assertEquals(dealC, api.serverDrafts["draft_a"]!!.dealId)
         assertEquals(dealC, vault.draft("draft_a").dealId)
         assertEquals("deal_b", vaultB.draft("draft_b").dealId)

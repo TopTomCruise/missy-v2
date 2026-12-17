@@ -132,7 +132,7 @@ class RefreshRaceTest {
         }
         assertTrue(refresh.get(8, java.util.concurrent.TimeUnit.SECONDS))
         assertEquals("A", vault.pendingCard(pendingId)!!.answer)
-        assertEquals(1, vault.mutations().count { it.entityId == pendingId })
+        assertEquals(1, vault.legacyWrites().count { it.entityId == pendingId })
         val sent = MutationSender(vault, api, clock, editor::applyReceipt, editor::onMutationRejected, editor::onUnknown).flush()
         assertEquals(1, sent.sent)
         assertEquals("A", api.draft!!.brandFactsList.single().text)
@@ -146,7 +146,7 @@ class RefreshRaceTest {
         hook = { editor.editLetterField(letterId, LetterField.LETTER_FIELD_SUBJECT, "剛剛改的") }
         assertTrue(editor.refreshIfMarkedAndIdle(draftId))
         assertEquals("剛剛改的", vault.letter(letterId)!!.subject)
-        assertEquals(1, vault.mutations().count { it.entityId == letterId })
+        assertEquals(1, vault.legacyWrites().count { it.entityId == letterId })
         // 這份草稿還有待送的列：補拉不能把記號清掉，下次開稿要再確認一次。
         assertTrue(editor.needsRefresh(draftId))
     }
@@ -159,7 +159,7 @@ class RefreshRaceTest {
         assertTrue(editor.refreshIfMarkedAndIdle(draftId))
         val todo = vault.todo(todoId)!!
         assertEquals(TodoState.TODO_STATE_SNOOZED, todo.state)
-        assertEquals(1, vault.mutations().count { it.entityId == todoId })
+        assertEquals(1, vault.legacyWrites().count { it.entityId == todoId })
         assertTrue(editor.needsRefresh(draftId))
     }
 
@@ -168,7 +168,7 @@ class RefreshRaceTest {
         vault.saveDraft(snapshot(revision = 2, answer = "A", status = PendingStatus.PENDING_STATUS_ANSWERED))
         api.draft = snapshot(revision = 3, answer = "A", status = PendingStatus.PENDING_STATUS_ANSWERED)
         val key = answer("B")
-        vault.rejectMutation(key, MutationRejection.CODE_CONFLICT)
+        vault.rejectLegacyWrite(key, MutationRejection.CODE_CONFLICT)
         editor.markRefreshNeeded(draftId)
         hook = {
             assertEquals(draftId, editor.discard(key))
@@ -176,7 +176,7 @@ class RefreshRaceTest {
             assertTrue(editor.needsRefresh(draftId))
         }
         assertTrue(editor.refreshIfMarkedAndIdle(draftId))
-        assertTrue(vault.mutations().isEmpty())
+        assertTrue(vault.legacyWrites().isEmpty())
         assertEquals("A", vault.pendingCard(pendingId)!!.answer)
         // 放棄排定的下一次補拉：這次的結果若還沒套上，記號會留著；套上了就不再需要。
         if (editor.needsRefresh(draftId)) assertTrue(editor.refreshIfMarkedAndIdle(draftId))
@@ -223,7 +223,7 @@ class RefreshRaceTest {
         }
         editor.refresh(draftId)
         assertEquals("A", vault.pendingCard(pendingId)!!.answer)
-        assertEquals(1, vault.mutations().count { it.entityId == pendingId && it.status == MutationStatus.PENDING })
+        assertEquals(1, vault.legacyWrites().count { it.entityId == pendingId && it.status == LegacyWriteStatus.PENDING })
         assertTrue(editor.needsRefresh(draftId))
     }
 
@@ -271,7 +271,7 @@ class RefreshRaceTest {
         assertThrows(Exception::class.java) {
             local.answerPending(pendingId, PendingAnswerKind.PENDING_ANSWER_KIND_TEXT, "A")
         }
-        assertTrue(db.mutations().isEmpty(), "佇列不能留下半筆")
+        assertTrue(db.legacyWrites().isEmpty(), "佇列不能留下半筆")
         assertEquals(before.answer, db.pendingCard(pendingId)!!.answer, "畫面不能先變")
         driver.execute(null, "DROP TRIGGER fail_answer_screen", 0)
         driver.close()

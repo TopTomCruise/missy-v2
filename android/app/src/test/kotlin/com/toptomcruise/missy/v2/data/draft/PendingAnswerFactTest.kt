@@ -63,7 +63,7 @@ class PendingAnswerFactTest {
         assertEquals(PendingStatus.PENDING_STATUS_OPEN.name, row.status)
         assertEquals("", row.local_answer)
         assertEquals(2, row.revision)
-        assertTrue(vault.mutations().isEmpty())
+        assertTrue(vault.legacyWrites().isEmpty())
         assertTrue(scheduled.isEmpty())
     }
 
@@ -71,7 +71,7 @@ class PendingAnswerFactTest {
     fun `TEXT 空白同樣擋下`() {
         assertNull(editor.answerPending(PENDING_ID, PendingAnswerKind.PENDING_ANSWER_KIND_TEXT, "\t "))
         assertEquals(PendingStatus.PENDING_STATUS_OPEN.name, vault.pendingRow(PENDING_ID)!!.status)
-        assertTrue(vault.mutations().isEmpty())
+        assertTrue(vault.legacyWrites().isEmpty())
     }
 
     @Test
@@ -120,7 +120,7 @@ class PendingAnswerFactTest {
 
     private fun pendingAnswer(id: String): com.toptomcruise.missy.v2.PendingAnswer =
         com.toptomcruise.missy.v2.PendingAnswer.newBuilder()
-            .also { ProtoJson.parseInto(vault.mutation(id)!!.bodyJson, it) }
+            .also { ProtoJson.parseInto(vault.legacyWrite(id)!!.bodyJson, it) }
             .build()
 
     private companion object {

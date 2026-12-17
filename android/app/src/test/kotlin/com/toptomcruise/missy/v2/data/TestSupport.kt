@@ -22,7 +22,7 @@ import com.toptomcruise.missy.v2.TranscriptionJob
 import com.toptomcruise.missy.v2.data.db.MissyDatabase
 import com.toptomcruise.missy.v2.data.db.Vault
 import com.toptomcruise.missy.v2.data.draft.LetterBody
-import com.toptomcruise.missy.v2.data.draft.MutationKind
+import com.toptomcruise.missy.v2.data.draft.MutationRoute
 import com.toptomcruise.missy.v2.data.draft.PendingMutation
 import com.toptomcruise.missy.v2.data.net.ApiException
 import com.toptomcruise.missy.v2.data.net.ProtoJson
@@ -266,7 +266,7 @@ class FakeCloudApi : CloudApi {
         }
         receipts[mutation.clientMutationId]?.let { return it }
         // 待辦動作可以被明確拒絕（4xx）：不套用、不算已生效。
-        if (mutation.kind == MutationKind.TODO_ACTION) {
+        if (mutation.kind == MutationRoute.TODO_ACTION) {
             todoReject?.let {
                 todoReject = null
                 throw it
@@ -366,7 +366,7 @@ class FakeCloudApi : CloudApi {
     /** 把已套用的信稿編輯寫進假草稿，模擬雲端補拉會回傳的內容。 */
     private fun applyToDraft(mutation: PendingMutation) {
         val current = draft ?: return
-        if (mutation.kind == MutationKind.TODO_ACTION) {
+        if (mutation.kind == MutationRoute.TODO_ACTION) {
             // 真的雲端會把狀態動作套進草稿：補拉才不會把使用者剛完成的卡片又蓋回待辦。
             val index = current.todosList.indexOfFirst { it.todoId == mutation.entityId }
             if (index < 0) return
@@ -390,7 +390,7 @@ class FakeCloudApi : CloudApi {
             draft = current.toBuilder().setTodos(index, next.build()).build()
             return
         }
-        if (mutation.kind == MutationKind.LETTER_ATTACHMENT) {
+        if (mutation.kind == MutationRoute.LETTER_ATTACHMENT) {
             // 真雲端一次收一個附件：新增放進清單、人移除的留 tombstone（同 workspace-do.ts）。
             val index = current.lettersList.indexOfFirst { it.letterId == mutation.entityId }
             if (index < 0) return
@@ -413,7 +413,7 @@ class FakeCloudApi : CloudApi {
             draft = current.toBuilder().setLetters(index, letter).build()
             return
         }
-        if (mutation.kind != MutationKind.LETTER_EDIT) return
+        if (mutation.kind != MutationRoute.LETTER_EDIT) return
         val index = current.lettersList.indexOfFirst { it.letterId == mutation.entityId }
         if (index < 0) return
         val edit = LetterEdit.newBuilder().also { ProtoJson.parseInto(mutation.bodyJson, it) }.build()
@@ -453,7 +453,7 @@ class FakeCloudApi : CloudApi {
     /** 待查也要照真雲端套用：狀態、事實一起換；沒談到／不用再問只改狀態，事實留著。 */
     private fun applyPendingToDraft(mutation: PendingMutation) {
         val current = draft ?: return
-        if (mutation.kind != MutationKind.PENDING_ANSWER) return
+        if (mutation.kind != MutationRoute.PENDING_ANSWER) return
         val index = current.pendingList.indexOfFirst { it.pendingId == mutation.entityId }
         if (index < 0) return
         val answer = PendingAnswer.newBuilder().also { ProtoJson.parseInto(mutation.bodyJson, it) }.build()

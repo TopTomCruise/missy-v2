@@ -21,9 +21,9 @@ import com.toptomcruise.missy.v2.data.db.Recording_session
 import com.toptomcruise.missy.v2.data.db.Vault
 import com.toptomcruise.missy.v2.data.domain.DueReminder
 import com.toptomcruise.missy.v2.data.draft.DraftEditor
-import com.toptomcruise.missy.v2.data.draft.MutationKind
+import com.toptomcruise.missy.v2.data.draft.MutationRoute
 import com.toptomcruise.missy.v2.data.draft.MutationSender
-import com.toptomcruise.missy.v2.data.draft.MutationStatus
+import com.toptomcruise.missy.v2.data.draft.LegacyWriteStatus
 import com.toptomcruise.missy.v2.data.draft.UndoWindow
 import com.toptomcruise.missy.v2.data.draft.timestampFromEpochMillis
 import com.toptomcruise.missy.v2.data.net.ProtoJson
@@ -313,8 +313,8 @@ class HomeDueListTest {
         assertEquals("本機仍是已完成（被拒由佇列表達）", TodoState.TODO_STATE_DONE, vault.todo("todo_rejected")?.state)
         assertTrue(
             "完成那一筆被拒絕停在佇列",
-            vault.mutationsForEntity("todo_rejected").any {
-                it.status == MutationStatus.REJECTED && it.kind == MutationKind.TODO_ACTION
+            vault.legacyWritesForEntity("todo_rejected").any {
+                it.status == LegacyWriteStatus.REJECTED && it.kind == MutationRoute.TODO_ACTION
             },
         )
 
@@ -339,9 +339,9 @@ class HomeDueListTest {
         clock.now += UndoWindow.WINDOW_MS
         sender.flush()
 
-        assertTrue(vault.mutationsForEntity("todo_sug_remove").any { it.status == MutationStatus.REJECTED })
-        assertTrue(vault.mutationsForEntity("todo_sug_snooze").any { it.status == MutationStatus.REJECTED })
-        assertTrue(vault.mutationsForEntity("todo_sug_reply").any { it.status == MutationStatus.REJECTED })
+        assertTrue(vault.legacyWritesForEntity("todo_sug_remove").any { it.status == LegacyWriteStatus.REJECTED })
+        assertTrue(vault.legacyWritesForEntity("todo_sug_snooze").any { it.status == LegacyWriteStatus.REJECTED })
+        assertTrue(vault.legacyWritesForEntity("todo_sug_reply").any { it.status == LegacyWriteStatus.REJECTED })
 
         val home = withTimeout(5_000) { repository.home().first { it.drafts.isNotEmpty() } }
         assertTrue(
@@ -379,7 +379,7 @@ class HomeDueListTest {
         clock.now += UndoWindow.WINDOW_MS
         refSender.flush()
         assertEquals(TodoState.TODO_STATE_DONE, vault.todo("todo_done_with_old_reply")?.state)
-        assertTrue(vault.mutationsForEntity("todo_done_with_old_reply").none { it.clientMutationId == completeId })
+        assertTrue(vault.legacyWritesForEntity("todo_done_with_old_reply").none { it.clientMutationId == completeId })
 
         val home = withTimeout(5_000) { repository.home().first() }
         assertTrue(
@@ -443,7 +443,7 @@ class HomeDueListTest {
         repository.completeTodo("todo_second_rejected")
         clock.now += UndoWindow.WINDOW_MS
         sender.flush()
-        assertTrue(vault.mutationsForEntity("todo_second_rejected").any { it.status == MutationStatus.REJECTED })
+        assertTrue(vault.legacyWritesForEntity("todo_second_rejected").any { it.status == LegacyWriteStatus.REJECTED })
 
         val homeBefore = withTimeout(5_000) { repository.home().first { it.dueTodos.size == 2 } }
         assertEquals(2, homeBefore.dueTodos.count { it.dueDate == homeBefore.todayIso })

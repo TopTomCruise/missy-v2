@@ -35,9 +35,9 @@ import com.toptomcruise.missy.v2.data.domain.LetterMerge
 import com.toptomcruise.missy.v2.data.domain.Retention
 import com.toptomcruise.missy.v2.data.domain.SourcePanel
 import com.toptomcruise.missy.v2.data.draft.DraftEditor
-import com.toptomcruise.missy.v2.data.draft.MutationKind
+import com.toptomcruise.missy.v2.data.draft.MutationRoute
 import com.toptomcruise.missy.v2.data.draft.MutationSender
-import com.toptomcruise.missy.v2.data.draft.MutationStatus
+import com.toptomcruise.missy.v2.data.draft.LegacyWriteStatus
 import com.toptomcruise.missy.v2.data.draft.PendingMutation
 import com.toptomcruise.missy.v2.data.draft.UndoWindow
 import com.toptomcruise.missy.v2.data.net.ApiException
@@ -187,12 +187,12 @@ class ContractVectorReplayTest {
             PendingMutation(
                 clientMutationId = id,
                 entityId = "todo_qinghe_2",
-                kind = MutationKind.TODO_ACTION,
+                kind = MutationRoute.TODO_ACTION,
                 field = "state",
                 baseRevision = 3,
                 bodyJson = action.toString(),
                 notBefore = clock.now + UndoWindow.WINDOW_MS,
-                status = MutationStatus.PENDING,
+                status = LegacyWriteStatus.PENDING,
                 attempts = 0,
                 lastError = null,
                 preImageJson = ProtoJson.write(todo),

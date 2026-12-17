@@ -21,7 +21,7 @@ import com.toptomcruise.missy.v2.data.db.Vault
 import com.toptomcruise.missy.v2.data.draft.DraftEditor
 import com.toptomcruise.missy.v2.data.draft.MutationRejection
 import com.toptomcruise.missy.v2.data.draft.MutationSender
-import com.toptomcruise.missy.v2.data.draft.MutationStatus
+import com.toptomcruise.missy.v2.data.draft.LegacyWriteStatus
 import com.toptomcruise.missy.v2.data.draft.OnlineTodoPhase
 import com.toptomcruise.missy.v2.data.draft.PendingMutation
 import com.toptomcruise.missy.v2.data.draft.UndoWindow
@@ -127,7 +127,7 @@ class TodoOnlineActionTest {
         // 畫面：卡片就是完成；資料庫：一個字都沒動；佇列：沒有這一筆。
         assertEquals(TodoState.TODO_STATE_DONE, repository.due(todoId).first()!!.state)
         assertEquals("不先寫本機卡片", TodoState.TODO_STATE_ADDED, vault.todo(todoId)!!.state)
-        assertTrue("不進離線佇列", vault.mutations().isEmpty())
+        assertTrue("不進離線佇列", vault.legacyWrites().isEmpty())
         assertEquals("首頁今天到期立刻收起", emptyList<String>(), repository.home().first().dueTodos.map { it.todoId })
 
         assertTrue(repository.undo(id))
@@ -136,7 +136,7 @@ class TodoOnlineActionTest {
         clock.now += UndoWindow.WINDOW_MS
         assertNull(repository.flushOnlineTodoActions())
         assertTrue(cloud.sentIds.isEmpty())
-        assertTrue(vault.mutations().isEmpty())
+        assertTrue(vault.legacyWrites().isEmpty())
     }
 
     @Test
@@ -179,7 +179,7 @@ class TodoOnlineActionTest {
         val due = repository.due(todoId).first()!!
         assertEquals(TodoState.TODO_STATE_DONE, due.state)
         assertEquals(MutationSyncState.SYNCED, due.sync.state)
-        assertTrue(vault.mutations().isEmpty())
+        assertTrue(vault.legacyWrites().isEmpty())
         assertEquals(emptyList<String>(), repository.home().first().dueTodos.map { it.todoId })
     }
 
@@ -207,7 +207,7 @@ class TodoOnlineActionTest {
         val done = repository.due(todoId).first()!!
         assertEquals(TodoState.TODO_STATE_DISMISSED, done.state)
         assertEquals(MutationSyncState.SYNCED, done.sync.state)
-        assertTrue(vault.mutations().isEmpty())
+        assertTrue(vault.legacyWrites().isEmpty())
     }
 
     @Test
@@ -226,7 +226,7 @@ class TodoOnlineActionTest {
         assertTrue(rejected.sync.onlineAction)
         assertEquals("回原狀態後以雲端最新內容為準", "別台改過的文字", rejected.text)
         assertEquals("補拉後的版號", 2L, rejected.revision)
-        assertTrue("沒有進離線佇列", vault.mutations().isEmpty())
+        assertTrue("沒有進離線佇列", vault.legacyWrites().isEmpty())
 
         // 重試用同一個 id；雲端把同一張拒絕回執存起來了，所以這次不會生效，也不再留重試圖示。
         assertFalse(repository.retryOnlineTodoNow(id))
@@ -348,7 +348,7 @@ class TodoOnlineActionTest {
         )
         assertNull(repository.todoActionOnline(todoId, TodoActionKind.TODO_ACTION_KIND_REMOVE))
         assertEquals(TodoState.TODO_STATE_ADDED, repository.due(todoId).first()!!.state)
-        assertTrue(vault.mutations().isEmpty())
+        assertTrue(vault.legacyWrites().isEmpty())
         clock.now += UndoWindow.WINDOW_MS
         assertNull(repository.flushOnlineTodoActions())
         assertTrue(cloud.sentIds.isEmpty())
@@ -366,7 +366,7 @@ class TodoOnlineActionTest {
         clock.now += UndoWindow.WINDOW_MS
         assertNull(reopened.flushOnlineTodoActions())
         assertTrue(cloud.sentIds.isEmpty())
-        assertTrue(vault.mutations().isEmpty())
+        assertTrue(vault.legacyWrites().isEmpty())
     }
 
     @Test
@@ -460,13 +460,13 @@ class TodoOnlineActionTest {
             TodoActionKind.TODO_ACTION_KIND_SNOOZE,
             snoozeUntilMs = clock.nowMs() + 60_000,
         )!!
-        assertEquals(3, vault.mutations().count { it.status == MutationStatus.PENDING })
+        assertEquals(3, vault.legacyWrites().count { it.status == LegacyWriteStatus.PENDING })
         clock.now += UndoWindow.WINDOW_MS
 
         val flushed = sender.flush()
         assertEquals(3, flushed.sent)
         assertEquals(setOf(complete, remove, snooze), cloud.appliedIds.toSet())
-        assertTrue("舊筆送完就離開佇列", vault.mutations().isEmpty())
+        assertTrue("舊筆送完就離開佇列", vault.legacyWrites().isEmpty())
         assertEquals(TodoState.TODO_STATE_DONE, vault.todo(todoId)!!.state)
         assertEquals(TodoState.TODO_STATE_DISMISSED, vault.todo(otherTodoId)!!.state)
         assertEquals(TodoState.TODO_STATE_SNOOZED, vault.todo("todo_snooze")!!.state)

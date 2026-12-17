@@ -56,7 +56,7 @@ class ReplyRefreshTest {
 
         assertEquals(1, cloud.getDraftCalls, "回覆成功只需要一次整稿 GET")
         assertEquals(next.toString(), vault.todo(TODO_ID)!!.due.dueDate)
-        assertTrue(vault.mutations().isEmpty())
+        assertTrue(vault.legacyWrites().isEmpty())
         assertFalse(editor.needsRefresh(DRAFT_ID), "成功後不該留下補拉記號")
     }
 
@@ -68,9 +68,9 @@ class ReplyRefreshTest {
 
         sender().flush()
 
-        assertEquals(MutationStatus.PENDING, vault.mutations().single().status)
+        assertEquals(LegacyWriteStatus.PENDING, vault.legacyWrites().single().status)
         assertEquals(4L, cloud.reference.todoRevision, "雲端只套用一次")
-        val oldId = vault.mutations().single().clientMutationId
+        val oldId = vault.legacyWrites().single().clientMutationId
 
         // App 重開：換一個 Editor／Sender，同一筆 PENDING 原 id 重送。
         val reopened = DraftEditor(vault, cloud, clock, {})
@@ -85,7 +85,7 @@ class ReplyRefreshTest {
         cloud.reference.failGetDraft = false
         reopenedSender.flush()
 
-        assertTrue(vault.mutation(oldId) == null, "同 id 重送成功後才能刪列")
+        assertTrue(vault.legacyWrite(oldId) == null, "同 id 重送成功後才能刪列")
         assertEquals(next.toString(), vault.todo(TODO_ID)!!.due.dueDate)
         assertEquals(4L, cloud.reference.todoRevision, "重送不能讓雲端再套用一次")
         assertTrue(vault.dueReminders().any { it.dueDate == next.toString() })

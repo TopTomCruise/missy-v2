@@ -170,7 +170,7 @@ class TodoOnlineUiTest {
         compose.onNodeWithTag("due-card-open").assertIsDisplayed()
         assertTrue("沒網路不送任何東西", api.sentMutations.isEmpty())
         assertEquals(TodoState.TODO_STATE_ADDED, vault.todo(todoId)?.state)
-        assertEquals("也不進離線佇列", emptyList<PendingMutation>(), vault.mutations())
+        assertEquals("也不進離線佇列", emptyList<PendingMutation>(), vault.legacyWrites())
         // 閃一下離線圖示（不新增說明文字）。
         compose.mainClock.advanceTimeBy(200)
         compose.waitForIdle()
@@ -215,7 +215,7 @@ class TodoOnlineUiTest {
         awaitPresenter { presenter.ui.value.due?.state == TodoState.TODO_STATE_ADDED }
         compose.waitUntilAtLeastOneExists(hasContentDescription("重試"), 5_000)
         assertEquals(TodoState.TODO_STATE_ADDED, vault.todo(todoId)?.state)
-        assertTrue("沒有進離線佇列", vault.mutations().isEmpty())
+        assertTrue("沒有進離線佇列", vault.legacyWrites().isEmpty())
 
         val firstId = api.sentMutations.single().clientMutationId
         api.conflictEveryThing = false

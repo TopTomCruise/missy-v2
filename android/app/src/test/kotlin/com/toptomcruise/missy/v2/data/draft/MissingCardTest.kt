@@ -79,7 +79,7 @@ class MissingCardTest {
     fun `停住的待查連續兩次缺卡，第三次恢復後重試送得出去`(): Unit = runBlocking {
         seed()
         val key = editor.answerPending(pendingId, PendingAnswerKind.PENDING_ANSWER_KIND_TEXT, "B")!!
-        vault.rejectMutation(key, MutationRejection.CODE_CONFLICT)
+        vault.rejectLegacyWrite(key, MutationRejection.CODE_CONFLICT)
         editor.markRefreshNeeded(draftId)
 
         api.draft = snapshot().toBuilder().clearPending().build()
@@ -95,7 +95,7 @@ class MissingCardTest {
         assertNotNull(vault.pendingCard(pendingId))
         val retried = editor.retry(key)
         assertNotNull(retried, "第三次恢復後，原本的停住列要能重試")
-        assertEquals(MutationStatus.PENDING, vault.mutation(retried!!)!!.status)
+        assertEquals(LegacyWriteStatus.PENDING, vault.legacyWrite(retried!!)!!.status)
         assertEquals("B", vault.pendingCard(pendingId)!!.answer)
     }
 
@@ -103,7 +103,7 @@ class MissingCardTest {
     fun `停住的待辦連續兩次缺卡，第三次恢復後重試送得出去`(): Unit = runBlocking {
         seed()
         val key = editor.todoAction(todoId, TodoActionKind.TODO_ACTION_KIND_REMOVE)!!
-        vault.rejectMutation(key, MutationRejection.CODE_CONFLICT)
+        vault.rejectLegacyWrite(key, MutationRejection.CODE_CONFLICT)
         editor.markRefreshNeeded(draftId)
 
         api.draft = snapshot().toBuilder().clearTodos().build()
@@ -124,7 +124,7 @@ class MissingCardTest {
     fun `停住的信稿兩次缺卡，第三次恢復後重試送得出去`(): Unit = runBlocking {
         seed()
         val key = editor.editLetterField(letterId, LetterField.LETTER_FIELD_SUBJECT, "剛剛改的")!!
-        vault.rejectMutation(key, MutationRejection.CODE_CONFLICT)
+        vault.rejectLegacyWrite(key, MutationRejection.CODE_CONFLICT)
         editor.markRefreshNeeded(draftId)
 
         api.draft = snapshot().toBuilder().clearLetters().build()
@@ -145,13 +145,13 @@ class MissingCardTest {
     fun `缺卡期間按再送一次，維持停住，字還在`(): Unit = runBlocking {
         seed()
         val key = editor.answerPending(pendingId, PendingAnswerKind.PENDING_ANSWER_KIND_TEXT, "B")!!
-        vault.rejectMutation(key, MutationRejection.CODE_CONFLICT)
+        vault.rejectLegacyWrite(key, MutationRejection.CODE_CONFLICT)
         editor.markRefreshNeeded(draftId)
         api.draft = snapshot().toBuilder().clearPending().build()
         assertTrue(editor.refreshIfNeeded(draftId))
 
         assertNull(editor.retry(key))
-        assertEquals(MutationStatus.REJECTED, vault.mutation(key)!!.status)
+        assertEquals(LegacyWriteStatus.REJECTED, vault.legacyWrite(key)!!.status)
         assertEquals("B", vault.pendingCard(pendingId)!!.answer)
         assertTrue(editor.needsRefresh(draftId))
     }
@@ -160,13 +160,13 @@ class MissingCardTest {
     fun `缺卡期間放棄，佇列清掉，下一次補拉照雲端讓卡消失`(): Unit = runBlocking {
         seed()
         val key = editor.answerPending(pendingId, PendingAnswerKind.PENDING_ANSWER_KIND_TEXT, "B")!!
-        vault.rejectMutation(key, MutationRejection.CODE_CONFLICT)
+        vault.rejectLegacyWrite(key, MutationRejection.CODE_CONFLICT)
         editor.markRefreshNeeded(draftId)
         api.draft = snapshot().toBuilder().clearPending().build()
         assertTrue(editor.refreshIfNeeded(draftId))
 
         assertEquals(draftId, editor.discard(key))
-        assertTrue(vault.mutations().isEmpty())
+        assertTrue(vault.legacyWrites().isEmpty())
         assertTrue(editor.refreshIfMarkedAndIdle(draftId))
         assertNull(vault.pendingCard(pendingId))
         assertFalse(editor.needsRefresh(draftId))

@@ -105,13 +105,13 @@ class ConfirmableStatementTest {
         val id = editor.confirmPending(PENDING)
         assertEquals("cm_stmt_0", id)
         val body = com.toptomcruise.missy.v2.PendingAnswer.newBuilder()
-            .also { com.toptomcruise.missy.v2.data.net.ProtoJson.parseInto(vault.mutation(id!!)!!.bodyJson, it) }
+            .also { com.toptomcruise.missy.v2.data.net.ProtoJson.parseInto(vault.legacyWrite(id!!)!!.bodyJson, it) }
             .build()
         assertEquals("預算由總部核准", body.text)
         // 沒有可確認的陳述：不假裝補好，連佇列都不進。
         assertNull(editor.confirmPending("pending_quant"))
         assertEquals(com.toptomcruise.missy.v2.PendingStatus.PENDING_STATUS_OPEN.name, vault.pendingRow("pending_quant")!!.status)
-        assertEquals(1, vault.mutations().size)
+        assertEquals(1, vault.legacyWrites().size)
     }
 
     private fun pending(block: com.toptomcruise.missy.v2.PendingQuestionKt.Dsl.() -> Unit) = pendingQuestion {

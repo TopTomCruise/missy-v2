@@ -92,8 +92,8 @@ class MutationSyncStateTest {
         assertEquals(0, result.sent)
         assertEquals(0, result.pending)
         assertFalse(result.retryWithBackoff)
-        val rejected = vault.mutation(id)!!
-        assertEquals(MutationStatus.REJECTED, rejected.status)
+        val rejected = vault.legacyWrite(id)!!
+        assertEquals(LegacyWriteStatus.REJECTED, rejected.status)
         assertEquals("bad_request", rejected.lastError)
         assertTrue(rejected.preImageJson.isNotEmpty())
         assertEquals("總部財務長核准", vault.pendingRow(PENDING_ID)!!.local_answer)
@@ -104,7 +104,7 @@ class MutationSyncStateTest {
         val before = cloud.attempts.size
         sender.flush()
         assertEquals(before, cloud.attempts.size)
-        val sync = MutationSync.of(vault.mutations())
+        val sync = MutationSync.of(vault.legacyWrites())
         assertEquals(MutationSyncState.REJECTED, sync.state)
         assertEquals(MutationRejection.INVALID_INPUT, sync.rejection)
     }
@@ -116,9 +116,9 @@ class MutationSyncStateTest {
         sender.flush()
 
         val undone = editor.answerPending(PENDING_ID, PendingAnswerKind.PENDING_ANSWER_KIND_NEVER_ASK_AGAIN, "")!!
-        assertEquals(MutationSyncState.WAITING, MutationSync.of(vault.mutationsForEntity(PENDING_ID)).state)
+        assertEquals(MutationSyncState.WAITING, MutationSync.of(vault.legacyWritesForEntity(PENDING_ID)).state)
         assertTrue(editor.undo(undone))
-        val back = MutationSync.of(vault.mutationsForEntity(PENDING_ID))
+        val back = MutationSync.of(vault.legacyWritesForEntity(PENDING_ID))
         assertEquals(MutationSyncState.REJECTED, back.state)
         assertEquals(rejected, back.clientMutationId)
         assertEquals("總部財務長核准", vault.pendingRow(PENDING_ID)!!.local_answer)
@@ -126,7 +126,7 @@ class MutationSyncStateTest {
         editor.answerPending(PENDING_ID, PendingAnswerKind.PENDING_ANSWER_KIND_NEVER_ASK_AGAIN, "")
         clock.now += UndoWindow.WINDOW_MS
         assertEquals(1, sender.flush().sent)
-        assertEquals(0, vault.mutations().size)
+        assertEquals(0, vault.legacyWrites().size)
     }
 
     @Test
@@ -138,7 +138,7 @@ class MutationSyncStateTest {
         assertFalse(editor.undo(snoozed))
         clock.now += UndoWindow.WINDOW_MS
         assertEquals(2, sender.flush().sent)
-        assertEquals(MutationSyncState.SYNCED, MutationSync.of(vault.mutationsForEntity(TODO_ID)).state)
+        assertEquals(MutationSyncState.SYNCED, MutationSync.of(vault.legacyWritesForEntity(TODO_ID)).state)
     }
 
     @Test
@@ -149,13 +149,13 @@ class MutationSyncStateTest {
         val result = sender.flush()
 
         assertEquals(0, result.sent)
-        assertEquals(MutationStatus.REJECTED, vault.mutation(id)!!.status)
-        assertEquals(MutationRejection.CODE_CONFLICT, vault.mutation(id)!!.lastError)
+        assertEquals(LegacyWriteStatus.REJECTED, vault.legacyWrite(id)!!.status)
+        assertEquals(MutationRejection.CODE_CONFLICT, vault.legacyWrite(id)!!.lastError)
         assertEquals("總部財務長核准", vault.pendingRow(PENDING_ID)!!.local_answer)
         // 回執留著，但版號沒有內容不可以先動；按重試補拉成功後才會變成第 5 版。
         assertEquals(5, vault.receipt(id)!!.revision)
         assertEquals(2, vault.pendingRow(PENDING_ID)!!.revision)
-        val sync = MutationSync.of(vault.mutations())
+        val sync = MutationSync.of(vault.legacyWrites())
         assertEquals(MutationSyncState.REJECTED, sync.state)
         assertEquals(MutationRejection.VERSION_CONFLICT, sync.rejection)
         assertEquals(id, sync.clientMutationId)
@@ -166,20 +166,20 @@ class MutationSyncStateTest {
         cloud.rejectNext = true
         val rejectedId = editor.answerPending(PENDING_ID, PendingAnswerKind.PENDING_ANSWER_KIND_TEXT, "被拒絕的內容")!!
         sender.flush()
-        assertEquals(MutationStatus.REJECTED, vault.mutation(rejectedId)!!.status)
+        assertEquals(LegacyWriteStatus.REJECTED, vault.legacyWrite(rejectedId)!!.status)
 
         val retried = editor.retry(rejectedId)!!
         assertTrue(retried != rejectedId)
-        assertNull(vault.mutation(rejectedId))
-        assertEquals(MutationStatus.PENDING, vault.mutation(retried)!!.status)
+        assertNull(vault.legacyWrite(rejectedId))
+        assertEquals(LegacyWriteStatus.PENDING, vault.legacyWrite(retried)!!.status)
         // 佇列不存預測版號：送出時才填目前已確認的版本。
-        assertEquals(0, vault.mutation(retried)!!.baseRevision)
+        assertEquals(0, vault.legacyWrite(retried)!!.baseRevision)
 
         val result = sender.flush()
         assertEquals(1, result.sent)
         assertEquals(2, cloud.attempts.last().baseRevision)
         assertEquals("被拒絕的內容", cloud.facts[PENDING_ID])
-        assertEquals(MutationSyncState.SYNCED, MutationSync.of(vault.mutations()).state)
+        assertEquals(MutationSyncState.SYNCED, MutationSync.of(vault.legacyWrites()).state)
     }
 
     @Test
@@ -187,18 +187,18 @@ class MutationSyncStateTest {
         cloud.rejectNext = true
         val rejectedId = editor.answerPending(PENDING_ID, PendingAnswerKind.PENDING_ANSWER_KIND_TEXT, "第一版內容")!!
         sender.flush()
-        assertEquals(MutationStatus.REJECTED, vault.mutation(rejectedId)!!.status)
+        assertEquals(LegacyWriteStatus.REJECTED, vault.legacyWrite(rejectedId)!!.status)
 
         val newer = editor.answerPending(PENDING_ID, PendingAnswerKind.PENDING_ANSWER_KIND_TEXT, "第二版內容")!!
         // 同一個意圖的新編輯取代過期的拒絕，使用者不必再處理那一筆。
-        assertNull(vault.mutation(rejectedId))
-        assertEquals(0, vault.mutation(newer)!!.baseRevision)
+        assertNull(vault.legacyWrite(rejectedId))
+        assertEquals(0, vault.legacyWrite(newer)!!.baseRevision)
 
         val result = sender.flush()
         assertEquals(1, result.sent)
         assertEquals(2, cloud.attempts.last().baseRevision)
         assertEquals("第二版內容", cloud.facts[PENDING_ID])
-        assertEquals(MutationSyncState.SYNCED, MutationSync.of(vault.mutations()).state)
+        assertEquals(MutationSyncState.SYNCED, MutationSync.of(vault.legacyWrites()).state)
     }
 
     @Test
@@ -207,11 +207,11 @@ class MutationSyncStateTest {
         val id = editor.editLetterField(LETTER_ID, LetterField.LETTER_FIELD_SUBJECT, "我亂改的主旨")!!
         assertEquals("我亂改的主旨", vault.letter(LETTER_ID)!!.subject)
         sender.flush()
-        assertEquals(MutationStatus.REJECTED, vault.mutation(id)!!.status)
+        assertEquals(LegacyWriteStatus.REJECTED, vault.legacyWrite(id)!!.status)
 
         assertEquals(DRAFT_ID, editor.discard(id))
         assertEquals("原本的主旨", vault.letter(LETTER_ID)!!.subject)
-        assertTrue(vault.mutations().isEmpty())
+        assertTrue(vault.legacyWrites().isEmpty())
         assertNull(editor.discard(id))
     }
 
@@ -219,8 +219,8 @@ class MutationSyncStateTest {
     fun `同一題離線改兩次，最後一次的內容送達雲端`() = runBlocking {
         val first = editor.answerPending(PENDING_ID, PendingAnswerKind.PENDING_ANSWER_KIND_TEXT, "第一版")!!
         val second = editor.answerPending(PENDING_ID, PendingAnswerKind.PENDING_ANSWER_KIND_TEXT, "第二版")!!
-        assertEquals(0, vault.mutation(first)!!.baseRevision)
-        assertEquals(0, vault.mutation(second)!!.baseRevision)
+        assertEquals(0, vault.legacyWrite(first)!!.baseRevision)
+        assertEquals(0, vault.legacyWrite(second)!!.baseRevision)
 
         assertEquals(2, sender.flush().sent)
         assertEquals(listOf(2L, 3L), cloud.attempts.map { it.baseRevision })
@@ -240,12 +240,12 @@ class MutationSyncStateTest {
             editor.answerPending(PENDING_ID, PendingAnswerKind.PENDING_ANSWER_KIND_TEXT, "第二次")
             editor.todoAction(TODO_ID, TodoActionKind.TODO_ACTION_KIND_REPLY, replyText = "下週一前")
 
-            val replies = vault.mutationsForEntity(TODO_ID)
+            val replies = vault.legacyWritesForEntity(TODO_ID)
             assertEquals("下週一前", MutationSync.of(replies).replyText, "畫面拿到最後一次回覆：時鐘差 $clockStepMs")
             clock.now += 120_000
             sender.flush()
             assertEquals("第二次", cloud.facts.values.single(), "雲端留下最後一次輸入：時鐘差 $clockStepMs")
-            assertTrue(vault.mutationsForEntity(PENDING_ID).isEmpty(), "不會自己撞版本：時鐘差 $clockStepMs")
+            assertTrue(vault.legacyWritesForEntity(PENDING_ID).isEmpty(), "不會自己撞版本：時鐘差 $clockStepMs")
         }
     }
 
@@ -305,7 +305,7 @@ class MutationSyncStateTest {
         assertEquals(PendingStatus.PENDING_STATUS_ANSWERED.name, vault.pendingRow(PENDING_ID)!!.status)
         assertEquals(TodoState.TODO_STATE_DISMISSED, vault.todo(TODO_ID)!!.state)
         for (entity in listOf(LETTER_ID, PENDING_ID, TODO_ID)) {
-            assertEquals(MutationSyncState.WAITING, MutationSync.of(vault.mutationsForEntity(entity)).state, entity)
+            assertEquals(MutationSyncState.WAITING, MutationSync.of(vault.legacyWritesForEntity(entity)).state, entity)
         }
     }
 
@@ -314,14 +314,14 @@ class MutationSyncStateTest {
         cloud.rejectNext = true
         val id = editor.editLetterField(LETTER_ID, LetterField.LETTER_FIELD_SUBJECT, "我改的主旨")!!
         sender.flush()
-        assertEquals(MutationStatus.REJECTED, vault.mutation(id)!!.status)
+        assertEquals(LegacyWriteStatus.REJECTED, vault.legacyWrite(id)!!.status)
 
         // 雲端已推進到別的版本，而且主旨是別人（人）改的。
         cloud.fallback.draft = draftOf(subject = "別人的新主旨", letterRevision = 12, human = true)
         editor.refresh(DRAFT_ID)
 
         assertEquals("我改的主旨", vault.letter(LETTER_ID)!!.subject)
-        assertEquals(MutationSyncState.REJECTED, MutationSync.of(vault.mutationsForEntity(LETTER_ID)).state)
+        assertEquals(MutationSyncState.REJECTED, MutationSync.of(vault.legacyWritesForEntity(LETTER_ID)).state)
     }
 
     @Test
@@ -350,14 +350,14 @@ class MutationSyncStateTest {
         // 重開：同一份 SQLite 檔、新的 Vault 與佇列。
         val reopenedDriver = JdbcSqliteDriver("jdbc:sqlite:${file.absolutePath}")
         val reopened = Vault(MissyDatabase(reopenedDriver), clock)
-        val rejected = reopened.mutation(rejectedId)!!
-        assertEquals(MutationStatus.REJECTED, rejected.status)
+        val rejected = reopened.legacyWrite(rejectedId)!!
+        assertEquals(LegacyWriteStatus.REJECTED, rejected.status)
         assertEquals("重開前的內容", reopened.pendingRow(PENDING_ID)!!.local_answer)
-        assertEquals(MutationSyncState.REJECTED, MutationSync.of(reopened.mutationsForEntity(PENDING_ID)).state)
-        assertEquals(MutationSyncState.WAITING, MutationSync.of(reopened.mutationsForEntity(LETTER_ID)).state)
+        assertEquals(MutationSyncState.REJECTED, MutationSync.of(reopened.legacyWritesForEntity(PENDING_ID)).state)
+        assertEquals(MutationSyncState.WAITING, MutationSync.of(reopened.legacyWritesForEntity(LETTER_ID)).state)
         assertEquals("等待中的主旨", reopened.letter(LETTER_ID)!!.subject)
         // preimage 也還在：放棄時要能回到雲端那一版。
-        val waiting = reopened.mutationsForEntity(LETTER_ID).single()
+        val waiting = reopened.legacyWritesForEntity(LETTER_ID).single()
         val preimage = com.toptomcruise.missy.v2.Letter.newBuilder()
             .also { com.toptomcruise.missy.v2.data.net.ProtoJson.parseInto(waiting.preImageJson, it) }
             .build()
@@ -368,9 +368,9 @@ class MutationSyncStateTest {
     @Test
     fun `同步狀態三態：已同步、等待、被拒絕`() {
         assertEquals(MutationSyncUi(MutationSyncState.SYNCED), MutationSync.of(emptyList()))
-        val waiting = mutation(id = "cm_1", status = MutationStatus.PENDING, createdAt = 1)
+        val waiting = mutation(id = "cm_1", status = LegacyWriteStatus.PENDING, createdAt = 1)
         assertEquals(MutationSyncState.WAITING, MutationSync.of(listOf(waiting)).state)
-        val rejected = mutation(id = "cm_2", status = MutationStatus.REJECTED, createdAt = 2, error = "conflict")
+        val rejected = mutation(id = "cm_2", status = LegacyWriteStatus.REJECTED, createdAt = 2, error = "conflict")
         val sync = MutationSync.of(listOf(waiting, rejected))
         assertEquals(MutationSyncState.REJECTED, sync.state)
         assertEquals("cm_2", sync.clientMutationId)
@@ -383,7 +383,7 @@ class MutationSyncStateTest {
         cloud.rejectNext = true
         editor.todoAction(TODO_ID, TodoActionKind.TODO_ACTION_KIND_REPLY, replyText = "這週五前")
         sender.flush()
-        val rejected = MutationSync.of(vault.mutationsForEntity(TODO_ID))
+        val rejected = MutationSync.of(vault.legacyWritesForEntity(TODO_ID))
         assertEquals(MutationSyncState.REJECTED, rejected.state)
         assertEquals("這週五前", rejected.replyText)
 
@@ -392,8 +392,8 @@ class MutationSyncStateTest {
         cloud.failNext = com.toptomcruise.missy.v2.data.net.ApiException("upstream_unavailable", 502, "上游掛了")
         val retriedId = editor.todoAction(TODO_ID, TodoActionKind.TODO_ACTION_KIND_REPLY, replyText = "下週一前")!!
         assertEquals(0, sender.flush().sent)
-        assertEquals(MutationStatus.PENDING, vault.mutation(retriedId)!!.status)
-        val waiting = MutationSync.of(vault.mutationsForEntity(TODO_ID))
+        assertEquals(LegacyWriteStatus.PENDING, vault.legacyWrite(retriedId)!!.status)
+        val waiting = MutationSync.of(vault.legacyWritesForEntity(TODO_ID))
         assertEquals(MutationSyncState.WAITING, waiting.state)
         assertEquals("下週一前", waiting.replyText)
     }
@@ -403,15 +403,15 @@ class MutationSyncStateTest {
         cloud.rejectNext = true
         editor.todoAction(TODO_ID, TodoActionKind.TODO_ACTION_KIND_REPLY, replyText = "這週五前")
         sender.flush()
-        assertEquals(MutationSyncState.REJECTED, MutationSync.of(vault.mutationsForEntity(TODO_ID)).state)
-        assertEquals("這週五前", MutationSync.of(vault.mutationsForEntity(TODO_ID)).replyText)
+        assertEquals(MutationSyncState.REJECTED, MutationSync.of(vault.legacyWritesForEntity(TODO_ID)).state)
+        assertEquals("這週五前", MutationSync.of(vault.legacyWritesForEntity(TODO_ID)).replyText)
 
         // 稍後是另一個意圖；它成功送達只代表狀態同步，不取代還沒處理的期限回覆。
         clock.now += 1_000
         editor.todoAction(TODO_ID, TodoActionKind.TODO_ACTION_KIND_SNOOZE, clock.now + 60_000)
         clock.now += 5_000
         assertEquals(1, sender.flush().sent)
-        assertEquals("這週五前", MutationSync.of(vault.mutationsForEntity(TODO_ID)).replyText)
+        assertEquals("這週五前", MutationSync.of(vault.legacyWritesForEntity(TODO_ID)).replyText)
     }
 
     @Test
@@ -424,14 +424,14 @@ class MutationSyncStateTest {
         cloud.rejectNext = true
         val id = editor.todoAction(TODO_ID, TodoActionKind.TODO_ACTION_KIND_ADD)!!
         sender.flush()
-        assertEquals(MutationStatus.REJECTED, vault.mutation(id)!!.status)
+        assertEquals(LegacyWriteStatus.REJECTED, vault.legacyWrite(id)!!.status)
         // 被拒絕的加入仍留在畫面（使用者看得到自己新增的卡），要重試的那一筆留在佇列。
         assertEquals(TodoState.TODO_STATE_ADDED, vault.todo(TODO_ID)!!.state)
 
         val retried = editor.retry(id)!!
-        assertEquals(MutationStatus.PENDING, vault.mutation(retried)!!.status)
+        assertEquals(LegacyWriteStatus.PENDING, vault.legacyWrite(retried)!!.status)
         assertEquals(0, sender.flush().pending)
-        assertTrue(vault.mutations().isEmpty())
+        assertTrue(vault.legacyWrites().isEmpty())
         assertEquals(TodoState.TODO_STATE_ADDED, vault.todo(TODO_ID)!!.state)
     }
 
@@ -440,12 +440,12 @@ class MutationSyncStateTest {
         clock.now = 1_700_000_123_000L
         val id = editor.todoAction(TODO_ID, TodoActionKind.TODO_ACTION_KIND_REPLY, replyText = "這週五前")!!
         val body = com.toptomcruise.missy.v2.TodoAction.newBuilder()
-            .also { com.toptomcruise.missy.v2.data.net.ProtoJson.parseInto(vault.mutation(id)!!.bodyJson, it) }
+            .also { com.toptomcruise.missy.v2.data.net.ProtoJson.parseInto(vault.legacyWrite(id)!!.bodyJson, it) }
             .build()
         assertEquals(1_700_000_123_000L, body.repliedAt.toEpochMs())
         assertEquals("Asia/Taipei", body.timezone)
         // 回覆不進 4 秒復原窗：按下去就送，不能 undo 掉。
-        assertEquals(clock.now, vault.mutation(id)!!.notBefore)
+        assertEquals(clock.now, vault.legacyWrite(id)!!.notBefore)
         assertFalse(editor.undo(id))
     }
 
@@ -453,7 +453,7 @@ class MutationSyncStateTest {
     fun `回覆成功後補拉草稿，新期限才會出現`() = runBlocking {
         val id = editor.todoAction(TODO_ID, TodoActionKind.TODO_ACTION_KIND_REPLY, replyText = "這週五前")!!
         sender.flush()
-        assertNull(vault.mutation(id))
+        assertNull(vault.legacyWrite(id))
         assertEquals("2026-12-14", vault.todo(TODO_ID)!!.due.dueDate)
         assertEquals(
             com.toptomcruise.missy.v2.TodoDueSource.TODO_DUE_SOURCE_AGENT_FROM_USER_REPLY,
@@ -486,7 +486,7 @@ class MutationSyncStateTest {
         )
         editorWithBrokenFetch.todoAction(TODO_ID, TodoActionKind.TODO_ACTION_KIND_REPLY, replyText = "這週五前")
         senderWithBrokenFetch.flush()
-        assertEquals(1, vault.mutations().count { it.status == MutationStatus.PENDING })
+        assertEquals(1, vault.legacyWrites().count { it.status == LegacyWriteStatus.PENDING })
         assertEquals("", vault.todo(TODO_ID)!!.due.dueDate)
         assertEquals(4, cloud.todoRevision)
 
@@ -501,7 +501,7 @@ class MutationSyncStateTest {
             onUnknown = { m -> recoveredEditor.onUnknown(m) },
         )
         recoveredSender.flush()
-        assertTrue(vault.mutations().isEmpty())
+        assertTrue(vault.legacyWrites().isEmpty())
         assertEquals("2026-12-14", vault.todo(TODO_ID)!!.due.dueDate)
         // 同一個 id 重放回同一張回執：期限只往前一次。
         assertEquals(4, cloud.todoRevision)
@@ -517,8 +517,8 @@ class MutationSyncStateTest {
         assertEquals(1, first.sent)
         assertEquals(1, first.pending)
         assertTrue(first.retryWithBackoff)
-        assertEquals(1, vault.mutationsForEntity(PENDING_ID).count { it.status == MutationStatus.PENDING })
-        assertTrue(vault.mutationsForEntity(LETTER_ID).isEmpty())
+        assertEquals(1, vault.legacyWritesForEntity(PENDING_ID).count { it.status == LegacyWriteStatus.PENDING })
+        assertTrue(vault.legacyWritesForEntity(LETTER_ID).isEmpty())
 
         // 斷網：整個批次停下來，不一個一個打。
         editor.editLetterField(LETTER_ID, LetterField.LETTER_FIELD_SUBJECT, "第二次改")
@@ -542,7 +542,7 @@ class MutationSyncStateTest {
         cloud.fallback.conflictEveryThing = true
         cloud.fallback.revision = 12
         sender.flush()
-        assertEquals(MutationStatus.REJECTED, vault.mutation(id)!!.status)
+        assertEquals(LegacyWriteStatus.REJECTED, vault.legacyWrite(id)!!.status)
 
         assertEquals(DRAFT_ID, editor.discard(id))
         // 回到 preimage：主旨是原本的，版本是 preimage 自己的第 4 版（不是伺服器的 12）。
@@ -552,14 +552,14 @@ class MutationSyncStateTest {
         // 放棄後補拉失敗或還沒拉到：下一次編輯用第 4 版為基礎，雲端會判衝突，不會靜默覆蓋別人的字。
         editor.editLetterField(LETTER_ID, LetterField.LETTER_FIELD_SUBJECT, "我又改")
         sender.flush()
-        assertEquals(MutationStatus.REJECTED, vault.mutationsForEntity(LETTER_ID).single().status)
-        assertEquals(MutationRejection.VERSION_CONFLICT, MutationRejection.of(vault.mutationsForEntity(LETTER_ID).single().lastError))
+        assertEquals(LegacyWriteStatus.REJECTED, vault.legacyWritesForEntity(LETTER_ID).single().status)
+        assertEquals(MutationRejection.VERSION_CONFLICT, MutationRejection.of(vault.legacyWritesForEntity(LETTER_ID).single().lastError))
     }
 
-    private fun mutation(id: String, status: MutationStatus, createdAt: Long, error: String? = null) = PendingMutation(
+    private fun mutation(id: String, status: LegacyWriteStatus, createdAt: Long, error: String? = null) = PendingMutation(
         clientMutationId = id,
         entityId = PENDING_ID,
-        kind = MutationKind.PENDING_ANSWER,
+        kind = MutationRoute.PENDING_ANSWER,
         field = "status",
         baseRevision = 2,
         bodyJson = "{}",
@@ -596,8 +596,8 @@ class MutationSyncStateTest {
         clock.now += 5_000
         sender.flush()
 
-        val rejected = vault.mutations().single { it.entityId == TODO_ID }
-        assertEquals(MutationStatus.REJECTED, rejected.status)
+        val rejected = vault.legacyWrites().single { it.entityId == TODO_ID }
+        assertEquals(LegacyWriteStatus.REJECTED, rejected.status)
         // 停住的稍後仍在畫面上（佇列是畫面唯一來源），不是 ADDED，所以不會響。
         assertEquals(TodoState.TODO_STATE_SNOOZED, vault.todo(TODO_ID)!!.state)
 
@@ -773,7 +773,7 @@ class MutationSyncStateTest {
         clock.now = ZonedDateTime.of(due, LocalTime.of(7, 30), ZONE).toInstant().toEpochMilli()
         reminderCoordinator(clock) { delivered += it }.run()
         assertEquals(emptyList<String>(), delivered)
-        val rejected = vault.mutations().single { it.entityId == TODO_ID }
+        val rejected = vault.legacyWrites().single { it.entityId == TODO_ID }
         editor.discard(rejected.clientMutationId)
         assertTrue(editor.refreshPendingDrafts())
         assertEquals(TodoState.TODO_STATE_DONE, vault.todo(TODO_ID)!!.state)
@@ -798,10 +798,10 @@ class MutationSyncStateTest {
         }
         // 回執已落地、套用前被殺：佇列那一列還在，重開後同一個 id 會拿回同一張回執。
         assertNotNull(vault.receipt(id))
-        assertNotNull(vault.mutation(id))
+        assertNotNull(vault.legacyWrite(id))
         assertEquals(TodoState.TODO_STATE_ADDED, vault.todo(TODO_ID)!!.state)
         sender.flush()
-        assertNull(vault.mutation(id))
+        assertNull(vault.legacyWrite(id))
         assertEquals(TodoState.TODO_STATE_ADDED, vault.todo(TODO_ID)!!.state)
         val delivered = mutableListOf<String>()
         clock.now = ZonedDateTime.of(due, LocalTime.of(7, 30), ZONE).toInstant().toEpochMilli()
@@ -828,7 +828,7 @@ class MutationSyncStateTest {
         sender.flush()
         // 停住的稍後留在畫面上；重試補拉前不是 DONE。
         assertEquals(TodoState.TODO_STATE_SNOOZED, vault.todo(TODO_ID)!!.state)
-        val rejected = vault.mutations().single()
+        val rejected = vault.legacyWrites().single()
         editor.retry(rejected.clientMutationId)
         assertEquals(1, sender.flush().sent)
         // 重試的稍後套在補拉回來的 DONE 上；不是 ADDED，所以不響。
@@ -917,7 +917,7 @@ class MutationSyncStateTest {
         val complete = editor.todoAction(TODO_ID, TodoActionKind.TODO_ACTION_KIND_COMPLETE)!!
         clock.now += UndoWindow.WINDOW_MS
         sender.flush()
-        assertEquals(MutationStatus.REJECTED, vault.mutation(complete)!!.status)
+        assertEquals(LegacyWriteStatus.REJECTED, vault.legacyWrite(complete)!!.status)
         assertEquals(TodoState.TODO_STATE_DONE, vault.todo(TODO_ID)!!.state)
         assertEquals(DRAFT_ID, editor.discard(complete))
         assertEquals(TodoState.TODO_STATE_ADDED, vault.todo(TODO_ID)!!.state)

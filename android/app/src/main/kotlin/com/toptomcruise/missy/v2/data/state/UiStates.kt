@@ -12,9 +12,9 @@ import com.toptomcruise.missy.v2.UpcomingMeeting
 import com.toptomcruise.missy.v2.DraftAssignmentStatus
 import com.toptomcruise.missy.v2.data.deal.DealAssignmentAvailability
 import com.toptomcruise.missy.v2.data.draft.MutationRejection
-import com.toptomcruise.missy.v2.data.draft.MutationStatus
+import com.toptomcruise.missy.v2.data.draft.LegacyWriteStatus
 import com.toptomcruise.missy.v2.data.draft.PendingAnswerAvailability
-import com.toptomcruise.missy.v2.data.draft.PendingMutation
+import com.toptomcruise.missy.v2.data.draft.LegacyWrite
 import com.toptomcruise.missy.v2.data.draft.SuggestionDecisionAvailability
 import com.toptomcruise.missy.v2.data.draft.TodoActionAvailability
 
@@ -147,19 +147,19 @@ data class MutationSyncUi(
     }
 }
 
-/** 把佇列上的變更收成畫面看得懂的三態；同一實體多筆時，被拒絕優先於等待中。 */
+/** 把升級前的舊列收成畫面看得懂的三態；同一實體多筆時，被拒絕優先於等待中。 */
 object MutationSync {
     /** [rows] 照寫入順序（Vault 的查詢順序），最後一筆就是使用者最後一次輸入。 */
-    fun of(rows: List<PendingMutation>): MutationSyncUi {
+    fun of(rows: List<LegacyWrite>): MutationSyncUi {
         val replyText = replyTextOf(rows)
         // 版本衝突是「這個實體停住」的記號：即使後面又排了同欄位的修改，也要讓使用者看得到重試／放棄。
         val conflict = rows.firstOrNull {
-            it.status == MutationStatus.REJECTED && it.lastError == MutationRejection.CODE_CONFLICT
+            it.status == LegacyWriteStatus.REJECTED && it.lastError == MutationRejection.CODE_CONFLICT
         }
         // 後面又有同一個意圖的新變更在等，舊的 4xx 拒絕就由它取代，不再要求處理。
         val rejected = conflict ?: rows.withIndex().lastOrNull { (index, row) ->
-            row.status == MutationStatus.REJECTED && rows.drop(index + 1).none {
-                it.status == MutationStatus.PENDING && it.kind == row.kind && it.field == row.field
+            row.status == LegacyWriteStatus.REJECTED && rows.drop(index + 1).none {
+                it.status == LegacyWriteStatus.PENDING && it.route == row.route && it.field == row.field
             }
         }?.value
         if (rejected != null) {
@@ -170,17 +170,17 @@ object MutationSync {
                 replyText = replyText,
             )
         }
-        if (rows.any { it.status == MutationStatus.PENDING }) {
+        if (rows.any { it.status == LegacyWriteStatus.PENDING }) {
             return MutationSyncUi(MutationSyncState.WAITING, replyText = replyText)
         }
         return MutationSyncUi.Synced
     }
 
     /** 等待中或被拒絕的最後一則 REPLY 原文；回覆後又按了「稍後」或「加入待辦」也還看得到。 */
-    private fun replyTextOf(rows: List<PendingMutation>): String? =
+    private fun replyTextOf(rows: List<LegacyWrite>): String? =
         rows.asReversed().filter {
-            it.kind == com.toptomcruise.missy.v2.data.draft.MutationKind.TODO_ACTION &&
-                (it.status == MutationStatus.PENDING || it.status == MutationStatus.REJECTED)
+            it.route == com.toptomcruise.missy.v2.data.draft.MutationRoute.TODO_ACTION &&
+                (it.status == LegacyWriteStatus.PENDING || it.status == LegacyWriteStatus.REJECTED)
         }
             .firstNotNullOfOrNull { row ->
                 runCatching {

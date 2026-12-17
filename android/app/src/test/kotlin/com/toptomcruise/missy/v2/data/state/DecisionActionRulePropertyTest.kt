@@ -13,9 +13,9 @@ import com.toptomcruise.missy.v2.data.FakeCloudApi
 import com.toptomcruise.missy.v2.data.FixedClock
 import com.toptomcruise.missy.v2.data.db.Vault
 import com.toptomcruise.missy.v2.data.draft.DraftEditor
-import com.toptomcruise.missy.v2.data.draft.MutationKind
+import com.toptomcruise.missy.v2.data.draft.MutationRoute
 import com.toptomcruise.missy.v2.data.draft.MutationRejection
-import com.toptomcruise.missy.v2.data.draft.MutationStatus
+import com.toptomcruise.missy.v2.data.draft.LegacyWriteStatus
 import com.toptomcruise.missy.v2.data.draft.OnlineActionPhase
 import com.toptomcruise.missy.v2.data.draft.PendingMutation
 import com.toptomcruise.missy.v2.data.draft.UndoWindow
@@ -187,7 +187,7 @@ class DecisionActionRulePropertyTest {
         vault.saveDraft(letterDraft(draftId, letterId, if (moved) 3 else 2))
         // 缺建議的那一輪：連本機建議都沒有（畫面根本沒有入口）。
         if (suggestCode != 3) vault.saveSuggestion(localSuggestion(letterId, suggestionId, suggestCode))
-        queueRows(suggestionId, queueCode, kind = MutationKind.SUGGESTION_DECISION, field = "suggestion").forEach(vault::insertMutation)
+        queueRows(suggestionId, queueCode, kind = MutationRoute.SUGGESTION_DECISION, field = "suggestion").forEach(vault::insertMutation)
         cloud.reset()
 
         val setup = if (memoryCode == 0) null else startSuggestion(suggestionId, SuggestionDecisionKind.SUGGESTION_DECISION_KIND_ACCEPT, online)
@@ -259,11 +259,11 @@ class DecisionActionRulePropertyTest {
     private fun queueRows(
         entityId: String,
         code: Int,
-        kind: MutationKind = MutationKind.PENDING_ANSWER,
+        kind: MutationRoute = MutationRoute.PENDING_ANSWER,
         field: String = "status",
     ): List<PendingMutation> {
         if (code == 0) return emptyList()
-        val status = if (code == 1) MutationStatus.PENDING else MutationStatus.REJECTED
+        val status = if (code == 1) LegacyWriteStatus.PENDING else LegacyWriteStatus.REJECTED
         return listOf(
             PendingMutation(
                 clientMutationId = "cm_legacy_$entityId",
@@ -275,7 +275,7 @@ class DecisionActionRulePropertyTest {
                 notBefore = 0,
                 status = status,
                 attempts = 1,
-                lastError = if (status == MutationStatus.REJECTED) "bad_request" else null,
+                lastError = if (status == LegacyWriteStatus.REJECTED) "bad_request" else null,
                 preImageJson = "{}",
                 createdAt = clock.nowMs(),
             ),

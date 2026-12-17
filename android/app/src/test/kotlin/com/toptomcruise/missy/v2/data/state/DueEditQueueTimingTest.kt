@@ -147,7 +147,7 @@ class DueEditQueueTimingTest {
             DueEditPhase.Done,
             presenter.ui.value.dueEdit?.phase,
         )
-        assertTrue("連網送出沒有佇列列", vault.mutationsForEntity(todoId).isEmpty())
+        assertTrue("連網送出沒有佇列列", vault.legacyWritesForEntity(todoId).isEmpty())
     }
 
     /**
@@ -178,7 +178,7 @@ class DueEditQueueTimingTest {
         composeIdle()
         assertTrue("重開後沒有那一筆，不會自己送出去", cloud.attempts.isEmpty())
         assertEquals("期限照雲端", "2026-12-14", vault.todo(todoId)!!.due.dueDate)
-        assertTrue("沒有佇列列", vault.mutationsForEntity(todoId).isEmpty())
+        assertTrue("沒有佇列列", vault.legacyWritesForEntity(todoId).isEmpty())
     }
 
     private fun openDuePage() {

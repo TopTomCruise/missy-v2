@@ -10,9 +10,9 @@ import com.toptomcruise.missy.v2.data.db.MissyDatabase
 import com.toptomcruise.missy.v2.data.db.Vault
 import com.toptomcruise.missy.v2.data.draft.ClientIds
 import com.toptomcruise.missy.v2.data.draft.DraftEditor
-import com.toptomcruise.missy.v2.data.draft.MutationKind
+import com.toptomcruise.missy.v2.data.draft.MutationRoute
 import com.toptomcruise.missy.v2.data.draft.MutationSender
-import com.toptomcruise.missy.v2.data.draft.MutationStatus
+import com.toptomcruise.missy.v2.data.draft.LegacyWriteStatus
 import com.toptomcruise.missy.v2.data.draft.timestampFromEpochMillis
 import com.toptomcruise.missy.v2.data.net.ApiException
 import com.toptomcruise.missy.v2.data.net.CloudApi
@@ -107,7 +107,7 @@ class Pr79ReviewDataReproTest {
             clock.now += 4_000
             runBlocking { s1.flush() }
             assertEquals(1, baseCloud.appliedAssignments.size, "雲端其實已套用")
-            assertEquals(1, v1.mutations().size, "回應遺失所以本機列還在")
+            assertEquals(1, v1.legacyWrites().size, "回應遺失所以本機列還在")
             d1.close()
 
             // 第二段程序：重開同一個 SQLite 檔，重新 flush。
@@ -127,7 +127,7 @@ class Pr79ReviewDataReproTest {
             assertEquals(1, baseCloud.serverDeals.values.count { it.shortName == "門市導入" }, "不可建出兩筆同名新案")
             val serverNew = baseCloud.serverDeals.values.single { it.shortName == "門市導入" }
             assertEquals(serverNew.dealId, v2.draft("draft_a").dealId)
-            assertTrue(v2.mutations().isEmpty())
+            assertTrue(v2.legacyWrites().isEmpty())
             assertTrue(v2.pendingDealIds().isEmpty())
             d2.close()
         } finally {
@@ -173,9 +173,9 @@ class Pr79ReviewDataReproTest {
         assertNotEquals(
             "deal_deleted",
             after.dealId,
-            "雲端已回 404 拒絕，本機草稿仍停在已歸到 deal_deleted（status=${after.assignmentStatus}, mutations=${vault.mutations()}）",
+            "雲端已回 404 拒絕，本機草稿仍停在已歸到 deal_deleted（status=${after.assignmentStatus}, mutations=${vault.legacyWrites()}）",
         )
-        assertTrue(vault.mutations().isEmpty(), "不應留下無人能清的 REJECTED 列：${vault.mutations()}")
+        assertTrue(vault.legacyWrites().isEmpty(), "不應留下無人能清的 REJECTED 列：${vault.legacyWrites()}")
     }
 
     @Test
@@ -227,9 +227,9 @@ class Pr79ReviewDataReproTest {
         assertEquals(
             "deal_c",
             vault.draft("draft_a").dealId,
-            "網路恢復後草稿仍卡在舊樂觀值 ${vault.draft("draft_a").dealId}，mutations=${vault.mutations()}",
+            "網路恢復後草稿仍卡在舊樂觀值 ${vault.draft("draft_a").dealId}，mutations=${vault.legacyWrites()}",
         )
-        assertTrue(vault.mutations().isEmpty(), "衝突佇列永久卡死：${vault.mutations()}")
+        assertTrue(vault.legacyWrites().isEmpty(), "衝突佇列永久卡死：${vault.legacyWrites()}")
     }
 
     @Test
@@ -274,7 +274,7 @@ class Pr79ReviewDataReproTest {
 
         // 雲端回 409 拒絕後，本機不應停在 CONFIRMED(deal_b)，更不應留下永久阻擋整份草稿的 REJECTED(conflict) 列。
         assertNotEquals("deal_b", vault.draft("draft_a").dealId, "HTTP 409 後仍停在錯誤樂觀案 deal_b")
-        assertTrue(vault.mutations().isEmpty(), "HTTP 409 留下永久阻擋的 REJECTED(conflict) 列：${vault.mutations()}")
+        assertTrue(vault.legacyWrites().isEmpty(), "HTTP 409 留下永久阻擋的 REJECTED(conflict) 列：${vault.legacyWrites()}")
     }
 
     @Test
@@ -381,7 +381,7 @@ class Pr79ReviewDataReproTest {
         assertEquals(serverNew.dealId, vault.draft("draft_a").dealId)
         assertEquals("deal_a", cloud.serverDrafts["draft_b"]!!.dealId)
         assertEquals("deal_a", vault.draft("draft_b").dealId)
-        assertTrue(vault.mutations().isEmpty(), "留下失敗列：${vault.mutations()}")
+        assertTrue(vault.legacyWrites().isEmpty(), "留下失敗列：${vault.legacyWrites()}")
     }
 
     @Test
@@ -424,7 +424,7 @@ class Pr79ReviewDataReproTest {
         assertEquals("deal_a", vault.draft("draft_a").dealId)
         assertEquals(DraftAssignmentStatus.DRAFT_ASSIGNMENT_STATUS_SUGGESTED, vault.draft("draft_a").assignmentStatus)
         assertTrue(vault.pendingDealIds().isEmpty(), "復原後仍留下 local_ 暫存案")
-        assertTrue(vault.mutations().isEmpty())
+        assertTrue(vault.legacyWrites().isEmpty())
     }
 
     @Test
@@ -477,7 +477,7 @@ class Pr79ReviewDataReproTest {
         assertTrue(vault.pendingDealIds().isEmpty(), "回滾後仍留下 local_ 暫存案：${vault.pendingDealIds()}")
         assertTrue(vault.allDeals().none { it.dealId.startsWith("local_") || it.shortName == "通路聯名" })
         assertNull(vault.setting("deal_last:draft_u"), "回滾後仍留下 deal_last")
-        assertTrue(vault.mutations().isEmpty(), "拒絕後留下卡死列：${vault.mutations()}")
+        assertTrue(vault.legacyWrites().isEmpty(), "拒絕後留下卡死列：${vault.legacyWrites()}")
         assertTrue(vault.settings().keys.none { it.startsWith("deal_undo:") || it.startsWith("deal_after_status:") })
     }
 

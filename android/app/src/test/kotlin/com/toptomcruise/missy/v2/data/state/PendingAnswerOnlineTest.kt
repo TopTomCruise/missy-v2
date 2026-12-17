@@ -119,14 +119,14 @@ class PendingAnswerOnlineTest {
         val id = requireNotNull(repository.pendingAnswerOnline(pendingId, PendingAnswerKind.PENDING_ANSWER_KIND_NOT_DISCUSSED))
         assertEquals("按下就結束這一題", PendingStatus.PENDING_STATUS_NOT_DISCUSSED, shown().status)
         assertEquals("不先寫本機卡片", PendingStatus.PENDING_STATUS_OPEN.name, vault.pendingRow(pendingId)!!.status)
-        assertTrue("不進離線佇列", vault.mutations().isEmpty())
+        assertTrue("不進離線佇列", vault.legacyWrites().isEmpty())
 
         assertTrue(repository.undo(id))
         assertEquals(PendingStatus.PENDING_STATUS_OPEN, shown().status)
         clock.now += UndoWindow.WINDOW_MS
         assertNull(repository.flushOnlineDecisions())
         assertTrue("復原等於沒按過", cloud.sentIds.isEmpty())
-        assertTrue(vault.mutations().isEmpty())
+        assertTrue(vault.legacyWrites().isEmpty())
     }
 
     @Test
@@ -139,7 +139,7 @@ class PendingAnswerOnlineTest {
         assertEquals(PendingStatus.PENDING_STATUS_ANSWERED, card.status)
         assertEquals("改成總部營運長核准", draftUi().localAnswers[pendingId])
         assertEquals("本機卡片沒動", PendingStatus.PENDING_STATUS_OPEN.name, vault.pendingRow(pendingId)!!.status)
-        assertTrue(vault.mutations().isEmpty())
+        assertTrue(vault.legacyWrites().isEmpty())
         assertTrue(repository.undo(id))
         assertEquals(PendingStatus.PENDING_STATUS_OPEN, shown().status)
     }
@@ -161,7 +161,7 @@ class PendingAnswerOnlineTest {
         assertEquals(PendingStatus.PENDING_STATUS_ANSWERED.name, row.status)
         assertEquals("版號照雲端回執前進", 3, row.revision)
         assertEquals("確認無誤沒有自己打的字", "", row.local_answer)
-        assertTrue("沒有進離線佇列", vault.mutations().isEmpty())
+        assertTrue("沒有進離線佇列", vault.legacyWrites().isEmpty())
         assertEquals(MutationSyncState.SYNCED, draftUi().pendingSync.getValue(pendingId).state)
     }
 
@@ -194,7 +194,7 @@ class PendingAnswerOnlineTest {
         assertEquals("同一個 id 只生效一次", listOf(id), cloud.appliedIds)
         assertNull("收下之後就不在路上", editor.onlinePendingAnswerFor(pendingId))
         assertEquals(PendingStatus.PENDING_STATUS_ANSWERED, shown().status)
-        assertTrue(vault.mutations().isEmpty())
+        assertTrue(vault.legacyWrites().isEmpty())
     }
 
     @Test
@@ -211,7 +211,7 @@ class PendingAnswerOnlineTest {
         assertEquals("被拒要回到原狀", PendingStatus.PENDING_STATUS_OPEN, failed.pending.single().status)
         assertEquals(MutationRejection.INVALID_INPUT, failed.pendingSync.getValue(pendingId).rejection)
         assertEquals("打的字要還在", "總部財務長", failed.localAnswers[pendingId])
-        assertTrue("沒有進離線佇列", vault.mutations().isEmpty())
+        assertTrue("沒有進離線佇列", vault.legacyWrites().isEmpty())
 
         // 同一句、同一個 id 再送一次：這次雲端收下。
         assertTrue(repository.retryRejected(id) is RetryOutcome.Retried)
@@ -234,7 +234,7 @@ class PendingAnswerOnlineTest {
         assertEquals(3, rejected.pending.single().revision)
         assertEquals(MutationSyncState.REJECTED, rejected.pendingSync.getValue(pendingId).state)
         assertEquals(MutationRejection.VERSION_CONFLICT, rejected.pendingSync.getValue(pendingId).rejection)
-        assertTrue(vault.mutations().isEmpty())
+        assertTrue(vault.legacyWrites().isEmpty())
 
         // 同一個 id 重送只會拿到同一張衝突回執：不再留重試圖示，停在雲端那一版。
         repository.retryRejected(id)
@@ -259,7 +259,7 @@ class PendingAnswerOnlineTest {
         assertNull(repository.pendingAnswerOnline(pendingId, PendingAnswerKind.PENDING_ANSWER_KIND_NOT_DISCUSSED))
         assertNull(repository.pendingAnswerOnline(pendingId, PendingAnswerKind.PENDING_ANSWER_KIND_NEVER_ASK_AGAIN))
         assertEquals(PendingStatus.PENDING_STATUS_OPEN, shown().status)
-        assertTrue(vault.mutations().isEmpty())
+        assertTrue(vault.legacyWrites().isEmpty())
         clock.now += UndoWindow.WINDOW_MS
         assertNull(repository.flushOnlineDecisions())
         assertTrue(cloud.sentIds.isEmpty())
@@ -285,7 +285,7 @@ class PendingAnswerOnlineTest {
         assertEquals(PendingStatus.PENDING_STATUS_OPEN, reopened.draft(draftId).first()!!.pending.single().status)
         assertNull(reopened.flushOnlineDecisions())
         assertTrue(cloud.sentIds.isEmpty())
-        assertTrue(vault.mutations().isEmpty())
+        assertTrue(vault.legacyWrites().isEmpty())
     }
 
     // ------------------------------------------------------------ 背景補拉碰到送出中
@@ -432,7 +432,7 @@ class PendingAnswerOnlineTest {
         val flushed = sender.flush()
         assertEquals(1, flushed.sent)
         assertEquals(listOf(id), cloud.appliedIds)
-        assertTrue("舊列送完就離開佇列", vault.mutations().isEmpty())
+        assertTrue("舊列送完就離開佇列", vault.legacyWrites().isEmpty())
         assertEquals(PendingStatus.PENDING_STATUS_ANSWERED.name, vault.pendingRow(pendingId)!!.status)
         assertEquals("舊版寫的回答", vault.pendingRow(pendingId)!!.local_answer)
         // 舊列送完、卡片已經是雲端那一版：要改這一題還是可以再送一個新的答案。

@@ -73,8 +73,8 @@ class MutationSyncOraclePropertyTest {
 
         fun todoHasPendingStateAction(): Boolean =
             vault.todo(TODO_ID)?.state == TodoState.TODO_STATE_SNOOZED &&
-                vault.mutationsForEntity(TODO_ID).lastOrNull()?.let {
-                    it.kind == MutationKind.TODO_ACTION && it.field == "state" && it.status == MutationStatus.PENDING
+                vault.legacyWritesForEntity(TODO_ID).lastOrNull()?.let {
+                    it.kind == MutationRoute.TODO_ACTION && it.field == "state" && it.status == LegacyWriteStatus.PENDING
                 } == true
 
         var lastInput: String? = null
@@ -101,12 +101,12 @@ class MutationSyncOraclePropertyTest {
                 }
                 4 -> {
                     // 只有這一題還有沒送出的變更時才可能撞版本（別的裝置先補了同一題）。
-                    if (vault.mutationsForEntity(PENDING_ID).any { it.status == MutationStatus.PENDING }) {
+                    if (vault.legacyWritesForEntity(PENDING_ID).any { it.status == LegacyWriteStatus.PENDING }) {
                         externalCounter += 1
                         // 我的答案已經送達（或只是回應遺失），別的裝置才又改：後改的那一句才是事實，重新讀取就要看到它。
                         // 看最後一筆等待中的意圖；前面被 4xx 拒絕的舊意圖不影響「這一筆已送達」。
-                        val delivered = vault.mutationsForEntity(PENDING_ID)
-                            .lastOrNull { it.status == MutationStatus.PENDING }
+                        val delivered = vault.legacyWritesForEntity(PENDING_ID)
+                            .lastOrNull { it.status == LegacyWriteStatus.PENDING }
                             ?.let { cloud.receipts[it.clientMutationId]?.status == ReceiptStatus.RECEIPT_STATUS_APPLIED } == true
                         cloud.advanceExternally("別的裝置補的 $externalCounter")
                         runBlocking {
@@ -155,7 +155,7 @@ class MutationSyncOraclePropertyTest {
                 11 -> {
                     // 使用者放棄一筆被拒絕的變更：整個同步實體所有還沒送的修改一起收掉，
                     // 包含之後才打的字；那些都不再算「最後一次輸入」。
-                    val rejected = vault.mutations().firstOrNull { it.status == MutationStatus.REJECTED }
+                    val rejected = vault.legacyWrites().firstOrNull { it.status == LegacyWriteStatus.REJECTED }
                     if (rejected != null) {
                         val entity = vault.syncEntityId(rejected)
                         assertNotNull(editor.discard(rejected.clientMutationId))
@@ -217,16 +217,16 @@ class MutationSyncOraclePropertyTest {
 
         // 回覆：還沒送達（等待或被拒絕）時原文一定看得到，後面又按了別的動作也一樣；送達後本機期限等於雲端。
         if (lastReply != null) {
-            val undelivered = vault.mutation(lastReplyId!!)?.status in setOf(MutationStatus.PENDING, MutationStatus.REJECTED)
+            val undelivered = vault.legacyWrite(lastReplyId!!)?.status in setOf(LegacyWriteStatus.PENDING, LegacyWriteStatus.REJECTED)
             if (undelivered) {
-                assertEquals(lastReply, MutationSync.of(vault.mutationsForEntity(TODO_ID)).replyText, "還沒送達的回覆原文不能消失：$context")
+                assertEquals(lastReply, MutationSync.of(vault.legacyWritesForEntity(TODO_ID)).replyText, "還沒送達的回覆原文不能消失：$context")
             } else if (cloud.todoDueDate.isNotEmpty()) {
                 assertEquals(cloud.todoDueDate, vault.todo(TODO_ID)?.due?.dueDate, "送達後本機期限要等於雲端：$context")
             }
         }
 
         val input = lastInput ?: return
-        val sync = MutationSync.of(vault.mutationsForEntity(PENDING_ID))
+        val sync = MutationSync.of(vault.legacyWritesForEntity(PENDING_ID))
         // 不管同步到哪一步、重新讀取幾次，畫面上都是他打的那一句，不能變成「你確認這句沒問題」。
         assertEquals(input, vault.pendingRow(PENDING_ID)!!.local_answer, "畫面上的答案不是使用者打的那一句：$context")
         when (sync.state) {

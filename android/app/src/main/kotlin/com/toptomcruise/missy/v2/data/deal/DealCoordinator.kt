@@ -15,9 +15,10 @@ import com.toptomcruise.missy.v2.ReceiptStatus
 import com.toptomcruise.missy.v2.data.db.Vault
 import com.toptomcruise.missy.v2.data.domain.HomeDraftRules
 import com.toptomcruise.missy.v2.data.draft.ClientIds
-import com.toptomcruise.missy.v2.data.draft.MutationKind
+import com.toptomcruise.missy.v2.data.draft.LegacyWrite
+import com.toptomcruise.missy.v2.data.draft.MutationRoute
 import com.toptomcruise.missy.v2.data.draft.MutationRejection
-import com.toptomcruise.missy.v2.data.draft.MutationStatus
+import com.toptomcruise.missy.v2.data.draft.LegacyWriteStatus
 import com.toptomcruise.missy.v2.data.draft.OnlineActionEngine
 import com.toptomcruise.missy.v2.data.draft.OnlineActionPhase
 import com.toptomcruise.missy.v2.data.draft.OnlineSendOutcome
@@ -42,7 +43,7 @@ import java.util.UUID
  * 歸案與案子快取的唯一資料入口。契約型別全部用 contract/gen/kotlin 的生成碼
  * （Deal／DealList／DealSnapshot／AssignDraft／DealMutationResult／Draft）。
  *
- * 確認、改選、開新案與復原都走同一個 AssignDraft 佇列列（MutationKind.DRAFT_ASSIGN）：
+ * 確認、改選、開新案與復原都走同一個 AssignDraft 佇列列（MutationRoute.DRAFT_ASSIGN）：
  * 先在同一個本機交易寫歸屬、草稿版號與佇列，立刻可看；送出、重試、離線與冪等沿用 MutationSender。
  * 4 秒復原送反向的 AssignDraft（contract/deal.proto），不是把已送出的列從雲端抽掉。
  */
@@ -182,8 +183,8 @@ class DealCoordinator(
     private fun assignmentPlan(draftId: String, onlineNow: Boolean): AssignmentPlan? {
         if (!onlineNow) return null
         // 升級前留在佇列的舊列照原順序送完，不從新的路插隊；送錯順序會讓這一場卡在舊歸案。
-        if (vault.mutationsForSyncEntity(draftId).any {
-                it.kind == MutationKind.DRAFT_ASSIGN && it.status == MutationStatus.PENDING
+        if (vault.legacyWritesForSyncEntity(draftId).any {
+                it.route == MutationRoute.DRAFT_ASSIGN && it.status == LegacyWriteStatus.PENDING
             }
         ) {
             return null
@@ -827,236 +828,17 @@ class DealCoordinator(
         AssignDraft.newBuilder().also { ProtoJson.parseInto(json, it) }.build()
     }.getOrNull()
 
-    // ---------------------------------------------------------------- 寫入：確認／改選／開新案
-
-    fun confirm(draftId: String): String? {
-        val draft = currentDraft(draftId) ?: return null
-        if (draft.assignmentStatus != DraftAssignmentStatus.DRAFT_ASSIGNMENT_STATUS_SUGGESTED) return null
-        if (draft.dealId.isBlank()) return null
-        return assignExisting(draftId, draft.dealId)
-    }
-
-    fun assignExisting(draftId: String, dealId: String): String? {
-        if (dealId.isBlank()) return null
-        if (dealId.startsWith("local_")) return null
-        val row = vault.dealRow(dealId) ?: return null
-        if (row.pending == 1L) return null
-        val deal = vault.deal(dealId) ?: return null
-        val draft = currentDraft(draftId) ?: return null
-        val brandId = draft.brandId
-        if (brandId.isNotEmpty() && deal.brandId.isNotBlank() && deal.brandId != brandId) return null
-        val id = enqueue(
-            draftId = draftId,
-            target = DraftAssignmentTarget.DRAFT_ASSIGNMENT_TARGET_EXISTING_DEAL,
-            bodyDealId = deal.dealId,
-            bodyBrandId = "",
-            bodyShortName = "",
-            targetDealId = deal.dealId,
-            targetShortName = deal.shortName,
-            targetBrandId = deal.brandId.ifBlank { brandId },
-            resultStatus = DraftAssignmentStatus.DRAFT_ASSIGNMENT_STATUS_CONFIRMED,
-            savePendingDeal = false,
-        )
-        if (id != null) scheduleFlush(0)
-        return id
-    }
-
-    fun createNew(draftId: String, rawShortName: String): String? {
-        if (!DealShortNameRules.isValid(rawShortName)) return null
-        val shortName = DealShortNameRules.normalized(rawShortName)
-        val draft = currentDraft(draftId) ?: return null
-        val brandId = draft.brandId.takeIf { it.isNotBlank() } ?: return null
-        val localId = "local_" + UUID.randomUUID().toString().replace("-", "")
-        val id = enqueue(
-            draftId = draftId,
-            target = DraftAssignmentTarget.DRAFT_ASSIGNMENT_TARGET_NEW_DEAL,
-            bodyDealId = "",
-            bodyBrandId = brandId,
-            bodyShortName = shortName,
-            targetDealId = localId,
-            targetShortName = shortName,
-            targetBrandId = brandId,
-            resultStatus = DraftAssignmentStatus.DRAFT_ASSIGNMENT_STATUS_CONFIRMED,
-            savePendingDeal = true,
-        )
-        if (id != null) scheduleFlush(0)
-        return id
-    }
-
-    private fun enqueue(
-        draftId: String,
-        target: DraftAssignmentTarget,
-        bodyDealId: String,
-        bodyBrandId: String,
-        bodyShortName: String,
-        targetDealId: String,
-        targetShortName: String,
-        targetBrandId: String,
-        resultStatus: DraftAssignmentStatus,
-        savePendingDeal: Boolean,
-    ): String? {
-        return vault.transactionResult {
-            val draftRow = vault.draftRow(draftId) ?: return@transactionResult null
-            val draft = currentDraft(draftId) ?: return@transactionResult null
-            val isNew = target == DraftAssignmentTarget.DRAFT_ASSIGNMENT_TARGET_NEW_DEAL
-            val brandId = draft.brandId
-            val pendingRows = vault.mutationsForSyncEntity(draftId).filter {
-                it.kind == MutationKind.DRAFT_ASSIGN && it.status == MutationStatus.PENDING
-            }
-            // 連點防護：同一目標已經在佇列等待，或已經就是目前這一案，就不再排第二筆。
-            val lastBody = pendingRows.lastOrNull()?.let { parseAssign(it.bodyJson) }
-            val samePending = lastBody != null && when {
-                isNew -> lastBody.target == DraftAssignmentTarget.DRAFT_ASSIGNMENT_TARGET_NEW_DEAL &&
-                    lastBody.brandId == bodyBrandId && lastBody.shortName == bodyShortName
-                else -> lastBody.target == DraftAssignmentTarget.DRAFT_ASSIGNMENT_TARGET_EXISTING_DEAL &&
-                    lastBody.dealId == bodyDealId
-            }
-            if (samePending) return@transactionResult null
-            if (pendingRows.isEmpty()) {
-                if (!isNew && draft.assignmentStatus == DraftAssignmentStatus.DRAFT_ASSIGNMENT_STATUS_CONFIRMED &&
-                    draft.dealId == targetDealId
-                ) {
-                    return@transactionResult null
-                }
-                if (isNew && draft.assignmentStatus == DraftAssignmentStatus.DRAFT_ASSIGNMENT_STATUS_CONFIRMED &&
-                    draft.dealShortName == targetShortName && targetShortName.isNotBlank()
-                ) {
-                    return@transactionResult null
-                }
-            }
-            val now = clock.nowMs()
-            val afterQueued = pendingRows.maxOfOrNull { it.notBefore } ?: 0L
-            val clientId = ids.nextClientMutationId()
-            val before = AssignmentState(
-                dealId = draft.dealId,
-                brandId = brandId,
-                shortName = draft.dealShortName,
-                status = draft.assignmentStatus,
-                revision = draft.revision,
-            )
-            if (savePendingDeal) {
-                val pendingDeal = Deal.newBuilder()
-                    .setWorkspaceId(draft.workspaceId)
-                    .setDealId(targetDealId)
-                    .setBrandId(targetBrandId.ifBlank { brandId })
-                    .setBrandDisplayName(draft.brandDisplayName)
-                    .setShortName(targetShortName)
-                    .setRevision(0)
-                    .setCreatedAt(timestampFromEpochMillis(now))
-                    .setUpdatedAt(timestampFromEpochMillis(now))
-                    .build()
-                vault.saveDeal(pendingDeal, pending = true)
-            }
-            val ref = MutationRef.newBuilder()
-                .setWorkspaceId(draft.workspaceId.ifBlank { draftRow.workspace_id })
-                .setClientMutationId(clientId)
-                .setEntityId(draftId)
-                .setBaseRevision(before.revision)
-                .build()
-            val assignment = AssignDraft.newBuilder()
-                .setMutation(ref)
-                .setTarget(target)
-                .setDealId(bodyDealId)
-                .setBrandId(bodyBrandId)
-                .setShortName(bodyShortName)
-                .build()
-            vault.insertMutation(
-                PendingMutation(
-                    clientMutationId = clientId,
-                    entityId = draftId,
-                    kind = MutationKind.DRAFT_ASSIGN,
-                    field = "deal_id",
-                    baseRevision = before.revision,
-                    bodyJson = ProtoJson.write(assignment),
-                    notBefore = maxOf(now + UndoWindow.WINDOW_MS, afterQueued),
-                    status = MutationStatus.PENDING,
-                    attempts = 0,
-                    lastError = null,
-                    preImageJson = before.toJson(),
-                    createdAt = now,
-                ),
-            )
-            vault.updateDraftDeal(
-                draftId = draftId,
-                dealId = targetDealId,
-                dealShortName = targetShortName,
-                assignmentStatus = resultStatus,
-                assignmentSource = draft.assignmentSource,
-                revision = draft.revision + 1,
-            )
-            vault.setSetting("deal_after_status:$clientId", resultStatus.name)
-            val event = DealLastEvent(
-                clientMutationId = clientId,
-                fromDealId = before.dealId,
-                fromShortName = before.shortName,
-                fromStatus = before.status,
-                toDealId = targetDealId,
-                toShortName = targetShortName,
-                createdAtMs = now,
-                draftId = draftId,
-            )
-            vault.setSetting("deal_last:$draftId", event.toJson())
-            vault.setSetting("deal_undo:$clientId", event.toJson())
-            clientId
-        }
-    }
-
-    // ---------------------------------------------------------------- 4 秒復原
-
-    fun undoAssignment(clientMutationId: String): Boolean {
-        val event = DealLastEvent.parse(vault.setting("deal_undo:$clientMutationId")) ?: return false
-        val now = clock.nowMs()
-        if (now - event.createdAtMs >= UndoWindow.WINDOW_MS) return false
-        val row = vault.mutation(clientMutationId) ?: return false
-        if (row.kind != MutationKind.DRAFT_ASSIGN) return false
-        // 四秒窗內、還沒送出的那筆：同一個本機交易直接撤銷，不往雲端送。
-        if (row.status != MutationStatus.PENDING || row.attempts != 0 || row.notBefore <= now) return false
-        val draftId = event.draftId.ifBlank { row.entityId }
-        if (draftId.isBlank()) return false
-        return vault.transactionResult {
-            val pending = vault.mutationsForSyncEntity(draftId).filter {
-                it.kind == MutationKind.DRAFT_ASSIGN && it.status == MutationStatus.PENDING
-            }
-            // 只有最後一筆待送歸案可以撤銷；前面那筆的成功／失敗會由後面這筆接續。
-            if (pending.lastOrNull()?.clientMutationId != clientMutationId) return@transactionResult false
-            val pre = AssignmentState.parse(row.preImageJson) ?: return@transactionResult false
-            val draft = currentDraft(draftId) ?: return@transactionResult false
-            val body = parseAssign(row.bodyJson)
-            if (body?.target == DraftAssignmentTarget.DRAFT_ASSIGNMENT_TARGET_NEW_DEAL) {
-                val localId = event.toDealId.ifBlank { draft.dealId }
-                if (localId.startsWith("local_") || vault.dealRow(localId)?.pending == 1L) {
-                    vault.deleteDeal(localId)
-                }
-            }
-            vault.updateDraftDeal(
-                draftId = draftId,
-                dealId = pre.dealId,
-                dealShortName = pre.shortName,
-                assignmentStatus = pre.status,
-                assignmentSource = draft.assignmentSource,
-                revision = pre.revision,
-            )
-            vault.clearSetting("deal_after_status:$clientMutationId")
-            vault.clearSetting("deal_undo:$clientMutationId")
-            DealLastEvent.parse(vault.setting("deal_last:$draftId"))?.let { last ->
-                if (last.clientMutationId == clientMutationId) vault.clearSetting("deal_last:$draftId")
-            }
-            vault.deleteMutation(clientMutationId)
-            true
-        }
-    }
-
     // ---------------------------------------------------------------- 回執與衝突
 
     /** 送出成功：刪列、更新案子快取與草稿版號；後面的歸案列 preimage 一起前進。 */
-    fun applyReceipt(mutation: PendingMutation, result: DealMutationResult) {
+    fun applyReceipt(mutation: LegacyWrite, result: DealMutationResult) {
         val draftId = mutation.entityId
         vault.transaction {
             val receipt = result.receipt
             val body = parseAssign(mutation.bodyJson)
-            val remaining = vault.mutationsForSyncEntity(draftId).filter {
+            val remaining = vault.legacyWritesForSyncEntity(draftId).filter {
                 it.clientMutationId != mutation.clientMutationId &&
-                    it.kind == MutationKind.DRAFT_ASSIGN && it.status == MutationStatus.PENDING
+                    it.route == MutationRoute.DRAFT_ASSIGN && it.status == LegacyWriteStatus.PENDING
             }
             val draft = currentDraft(draftId)
             val localEvent = DealLastEvent.parse(vault.setting("deal_undo:${mutation.clientMutationId}"))
@@ -1120,7 +902,7 @@ class DealCoordinator(
             } else {
                 vault.updateDraftRevision(draftId, receipt.revision + remaining.size)
             }
-            vault.deleteMutation(mutation.clientMutationId)
+            vault.deleteLegacyWrite(mutation.clientMutationId)
             vault.clearSetting("deal_undo:${mutation.clientMutationId}")
             val serverState = AssignmentState(
                 dealId = targetDealId,
@@ -1129,7 +911,7 @@ class DealCoordinator(
                 status = desired,
                 revision = receipt.revision,
             ).toJson()
-            for (row in remaining) vault.updateMutationPreImage(row.clientMutationId, serverState)
+            for (row in remaining) vault.updateLegacyWritePreImage(row.clientMutationId, serverState)
         }
         // 較新的歸案已經寫進本機：還沒送出的跨品牌選案再也送不過，收掉（連重試一起）。
         forgetStaleCrossBrand(draftId, currentDraft(draftId)?.revision ?: 0L)
@@ -1139,7 +921,7 @@ class DealCoordinator(
      * 雲端回衝突（另一台先改了）：以雲端為準補拉最新草稿與歸屬，覆蓋本機、清掉所有等待中的歸案列。
      * 補拉遇到暫時網路失敗時保留 PENDING 讓 MutationSender 退避重試；永久失敗才回滾到 preimage。
      */
-    suspend fun onConflict(mutation: PendingMutation, result: DealMutationResult) {
+    suspend fun onConflict(mutation: LegacyWrite, result: DealMutationResult) {
         val draftId = mutation.entityId
         val serverDraft: Draft = try {
             api.getDraft(draftId)
@@ -1216,7 +998,7 @@ class DealCoordinator(
      * 雲端明確拒絕（404／409／400）：先補拉雲端草稿還原正確歸屬；補拉失敗就回滾這批 pending
      * 歸案列的 preimage、清掉本機暫存案與 deal_last，且不留下無人能處理的 REJECTED 列。
      */
-    suspend fun onRejected(mutation: PendingMutation, serverRevision: Long) {
+    suspend fun onRejected(mutation: LegacyWrite, serverRevision: Long) {
         val draftId = mutation.entityId
         val serverDraft: Draft? = try {
             api.getDraft(draftId)
@@ -1257,7 +1039,7 @@ class DealCoordinator(
             val next = replace(event)
             if (next != event) vault.setSetting("deal_last:$draftId", next.toJson())
         }
-        for (row in vault.mutationsForSyncEntity(draftId)) {
+        for (row in vault.legacyWritesForSyncEntity(draftId)) {
             val key = "deal_undo:${row.clientMutationId}"
             val event = DealLastEvent.parse(vault.setting(key)) ?: continue
             val next = replace(event)
@@ -1270,7 +1052,7 @@ class DealCoordinator(
      * 必須在 transaction 內呼叫。
      */
     private fun clearPendingAssignmentsLocked(draftId: String) {
-        val rows = vault.mutationsForSyncEntity(draftId).filter { it.kind == MutationKind.DRAFT_ASSIGN }
+        val rows = vault.legacyWritesForSyncEntity(draftId).filter { it.route == MutationRoute.DRAFT_ASSIGN }
         val localCandidates = mutableSetOf<String>()
         val current = currentDraft(draftId)
         if (current != null && (current.dealId.startsWith("local_") || vault.dealRow(current.dealId)?.pending == 1L)) {
@@ -1285,7 +1067,7 @@ class DealCoordinator(
                 event?.toDealId?.let { if (it.isNotBlank()) localCandidates += it }
             }
             event?.toDealId?.takeIf { it.startsWith("local_") }?.let { localCandidates += it }
-            vault.deleteMutation(row.clientMutationId)
+            vault.deleteLegacyWrite(row.clientMutationId)
         }
         for (id in localCandidates) {
             if (id.isNotBlank() && (id.startsWith("local_") || vault.dealRow(id)?.pending == 1L)) {
@@ -1296,8 +1078,8 @@ class DealCoordinator(
 
     /** 補拉失敗：回滾到這批 pending 歸案列最早的 preimage，清掉暫存案與 deal_last。必須在 transaction 內呼叫。 */
     private fun rollbackPendingAssignmentsLocked(draftId: String, clientMutationId: String) {
-        val rows = vault.mutationsForSyncEntity(draftId).filter { it.kind == MutationKind.DRAFT_ASSIGN }
-        val target = rows.firstOrNull { it.status == MutationStatus.PENDING }
+        val rows = vault.legacyWritesForSyncEntity(draftId).filter { it.route == MutationRoute.DRAFT_ASSIGN }
+        val target = rows.firstOrNull { it.status == LegacyWriteStatus.PENDING }
             ?: rows.firstOrNull { it.clientMutationId == clientMutationId }
         val pre = target?.let { AssignmentState.parse(it.preImageJson) }
         val draft = currentDraft(draftId)

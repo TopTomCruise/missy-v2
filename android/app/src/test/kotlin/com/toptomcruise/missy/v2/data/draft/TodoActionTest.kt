@@ -33,13 +33,13 @@ class TodoActionTest {
         val snoozed = vault.todo(Id)!!
         assertEquals(TodoState.TODO_STATE_SNOOZED, snoozed.state)
         assertTrue(snoozed.hasSnoozedUntil())
-        assertTrue(vault.mutation(id)!!.notBefore > clock.now, "稍後要留 4 秒復原")
+        assertTrue(vault.legacyWrite(id)!!.notBefore > clock.now, "稍後要留 4 秒復原")
 
         // 4 秒內復原：整筆不送，卡片回到已加入、喚回時間也還原。
         assertTrue(editor.undo(id))
         assertEquals(TodoState.TODO_STATE_ADDED, vault.todo(Id)!!.state)
         assertFalse(vault.todo(Id)!!.hasSnoozedUntil())
-        assertEquals(0, vault.mutations().size)
+        assertEquals(0, vault.legacyWrites().size)
 
         // 時間過了就等於沒設：畫面讀取時回到還沒決定（主線的稍後語義）。
         editor.todoAction(Id, TodoActionKind.TODO_ACTION_KIND_SNOOZE, snoozeUntilMs = clock.now + 60_000)
@@ -62,13 +62,13 @@ class TodoActionTest {
 
         val id = editor.todoAction(Id, TodoActionKind.TODO_ACTION_KIND_COMPLETE)!!
         assertEquals(TodoState.TODO_STATE_DONE, vault.todo(Id)!!.state)
-        assertEquals(1, vault.mutations().size)
-        assertTrue(vault.mutation(id)!!.notBefore - clock.now == UndoWindow.WINDOW_MS)
+        assertEquals(1, vault.legacyWrites().size)
+        assertTrue(vault.legacyWrite(id)!!.notBefore - clock.now == UndoWindow.WINDOW_MS)
 
         assertTrue(editor.undo(id))
         assertEquals(before.state, vault.todo(Id)!!.state)
         assertEquals(before.revision, vault.todo(Id)!!.revision)
-        assertEquals(0, vault.mutations().size, "復原等於沒有痕跡")
+        assertEquals(0, vault.legacyWrites().size, "復原等於沒有痕跡")
     }
 
     private fun seed(initialState: TodoState) {

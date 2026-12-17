@@ -22,9 +22,9 @@ import com.toptomcruise.missy.v2.data.db.Recording_session
 import com.toptomcruise.missy.v2.data.db.Vault
 import com.toptomcruise.missy.v2.data.draft.DraftEditor
 import com.toptomcruise.missy.v2.data.net.ApiException
-import com.toptomcruise.missy.v2.data.draft.MutationKind
+import com.toptomcruise.missy.v2.data.draft.MutationRoute
 import com.toptomcruise.missy.v2.data.draft.MutationSender
-import com.toptomcruise.missy.v2.data.draft.MutationStatus
+import com.toptomcruise.missy.v2.data.draft.LegacyWriteStatus
 import com.toptomcruise.missy.v2.data.draft.PendingMutation
 import com.toptomcruise.missy.v2.data.net.CloudApi
 import com.toptomcruise.missy.v2.data.net.ProtoJson
@@ -239,19 +239,19 @@ class DueNotificationBehaviorTest {
         val secondId = presenter.todo("todo_double", TodoActionKind.TODO_ACTION_KIND_COMPLETE)
         assertNull("已經完成的待辦第二次呼叫完成是 no-op", secondId)
         assertEquals("重複完成被擋下後，第一次的提示不能被蓋掉", firstNotice, presenter.ui.value.notice)
-        assertTrue("連網送出不寫佇列", vault.mutationsForEntity("todo_double").isEmpty())
+        assertTrue("連網送出不寫佇列", vault.legacyWritesForEntity("todo_double").isEmpty())
         assertEquals(TodoState.TODO_STATE_ADDED, vault.todo("todo_double")!!.state)
 
         presenter.undo(firstId!!)
         assertNull(presenter.ui.value.notice)
         assertEquals("4 秒內按復原要回到 ADDED", TodoState.TODO_STATE_ADDED, vault.todo("todo_double")!!.state)
-        assertTrue("復原後不能殘留任何一筆", vault.mutationsForEntity("todo_double").isEmpty())
+        assertTrue("復原後不能殘留任何一筆", vault.legacyWritesForEntity("todo_double").isEmpty())
 
         val thirdId = presenter.todo("todo_double", TodoActionKind.TODO_ACTION_KIND_COMPLETE)
         assertNotNull("復原後再完成要能正常記住", thirdId)
         assertNotEquals(firstId, thirdId)
         assertEquals(thirdId, presenter.ui.value.notice?.undo?.clientMutationId)
-        assertTrue(vault.mutationsForEntity("todo_double").isEmpty())
+        assertTrue(vault.legacyWritesForEntity("todo_double").isEmpty())
 
         clock.now += 4_000
         repository.flushOnlineTodoActions()
@@ -260,7 +260,7 @@ class DueNotificationBehaviorTest {
             "同一個動作只送一次，連點不會多送",
             listOf(thirdId),
             api.sentMutations.filter {
-                it.kind == com.toptomcruise.missy.v2.data.draft.MutationKind.TODO_ACTION
+                it.kind == com.toptomcruise.missy.v2.data.draft.MutationRoute.TODO_ACTION
             }.map { it.clientMutationId },
         )
     }
@@ -285,7 +285,7 @@ class DueNotificationBehaviorTest {
                 presenter.ui.value.draft?.todoSync?.get("todo_early")?.state == MutationSyncStateUi.REJECTED
         }
         val oldId = presenter.ui.value.due!!.sync.clientMutationId!!
-        assertTrue("被拒不寫佇列", vault.mutationsForEntity("todo_early").isEmpty())
+        assertTrue("被拒不寫佇列", vault.legacyWritesForEntity("todo_early").isEmpty())
 
         // 重試同一個 id：雲端這次收下，單件頁立刻換成完成，補拉晚到也不會倒退。
         assertTrue(presenter.retryPendingTodo(oldId))
@@ -297,10 +297,10 @@ class DueNotificationBehaviorTest {
             "重試要用同一個 id",
             listOf(oldId, oldId),
             api.sentMutations.filter {
-                it.kind == com.toptomcruise.missy.v2.data.draft.MutationKind.TODO_ACTION
+                it.kind == com.toptomcruise.missy.v2.data.draft.MutationRoute.TODO_ACTION
             }.map { it.clientMutationId },
         )
-        assertTrue(vault.mutationsForEntity("todo_early").isEmpty())
+        assertTrue(vault.legacyWritesForEntity("todo_early").isEmpty())
     }
 
     /**
@@ -385,14 +385,14 @@ class DueNotificationBehaviorTest {
             PendingMutation(
                 clientMutationId = id,
                 entityId = "todo_not_rejected",
-                kind = MutationKind.TODO_ACTION,
+                kind = MutationRoute.TODO_ACTION,
                 field = "state",
                 baseRevision = 0,
                 bodyJson = ProtoJson.write(
                     TodoAction.newBuilder().setKind(TodoActionKind.TODO_ACTION_KIND_COMPLETE).build(),
                 ),
                 notBefore = clock.nowMs(),
-                status = MutationStatus.PENDING,
+                status = LegacyWriteStatus.PENDING,
                 attempts = 0,
                 lastError = null,
                 preImageJson = ProtoJson.write(todo),
@@ -410,16 +410,16 @@ class DueNotificationBehaviorTest {
         }
 
         // 同一個 id 之後真的被拒絕：還能再按，而且會換成新 id 重排。
-        vault.rejectMutation(id, "conflict")
+        vault.rejectLegacyWrite(id, "conflict")
         presenter.retryRejected(id)
         awaitCondition(timeoutMs = 2_000) {
-            vault.mutationsForEntity("todo_not_rejected").any {
-                it.status == MutationStatus.PENDING && it.clientMutationId != id
+            vault.legacyWritesForEntity("todo_not_rejected").any {
+                it.status == LegacyWriteStatus.PENDING && it.clientMutationId != id
             }
         }
         assertTrue(
             "id 沒換的那一次解鎖後，同一個 id 再被拒絕仍要能重試",
-            vault.mutationsForEntity("todo_not_rejected").any { it.clientMutationId != id },
+            vault.legacyWritesForEntity("todo_not_rejected").any { it.clientMutationId != id },
         )
     }
 
@@ -439,7 +439,7 @@ class DueNotificationBehaviorTest {
         repository.flushOnlineTodoActions()
         awaitCondition { presenter.ui.value.due?.sync?.state == MutationSyncStateUi.REJECTED }
         val rejectedId = presenter.ui.value.due!!.sync.clientMutationId!!
-        assertTrue(vault.mutationsForEntity("todo_retry").isEmpty())
+        assertTrue(vault.legacyWritesForEntity("todo_retry").isEmpty())
 
         assertTrue(presenter.retryPendingTodo(rejectedId))
         awaitCondition { presenter.ui.value.due?.done == true }
@@ -449,10 +449,10 @@ class DueNotificationBehaviorTest {
             "重試要用同一個 id，且只送一次",
             listOf(rejectedId, rejectedId),
             api.sentMutations.filter {
-                it.kind == com.toptomcruise.missy.v2.data.draft.MutationKind.TODO_ACTION
+                it.kind == com.toptomcruise.missy.v2.data.draft.MutationRoute.TODO_ACTION
             }.map { it.clientMutationId },
         )
-        assertTrue(vault.mutationsForEntity("todo_retry").isEmpty())
+        assertTrue(vault.legacyWritesForEntity("todo_retry").isEmpty())
     }
 
     @Test

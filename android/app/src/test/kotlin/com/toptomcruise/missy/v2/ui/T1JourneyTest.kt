@@ -62,8 +62,8 @@ import com.toptomcruise.missy.v2.data.db.Recording_segment
 import com.toptomcruise.missy.v2.data.db.Recording_session
 import com.toptomcruise.missy.v2.data.db.Vault
 import com.toptomcruise.missy.v2.data.draft.DraftEditor
-import com.toptomcruise.missy.v2.data.draft.MutationKind
-import com.toptomcruise.missy.v2.data.draft.MutationStatus
+import com.toptomcruise.missy.v2.data.draft.MutationRoute
+import com.toptomcruise.missy.v2.data.draft.LegacyWriteStatus
 import com.toptomcruise.missy.v2.data.draft.PendingMutation
 import com.toptomcruise.missy.v2.data.draft.timestampFromEpochMillis
 import com.toptomcruise.missy.v2.data.domain.HomeDraftRules
@@ -201,7 +201,7 @@ class T1JourneyTest {
         journey.expireSession()
         journey.flushMutationsIgnoringFailure()
         journey.processRecording()
-        assertEquals("修改還在佇列", MutationStatus.PENDING, journey.vault.mutation(mutationId)?.status)
+        assertEquals("修改還在佇列", LegacyWriteStatus.PENDING, journey.vault.legacyWrite(mutationId)?.status)
         assertEquals(
             "段還在手機上等補傳",
             ProcessingCoordinator.PHASE_LOCAL,
@@ -239,7 +239,7 @@ class T1JourneyTest {
             journey.api.uploads.count { it.recordingId == draft.recordingId && it.index == 1 },
         )
         assertEquals(1, journey.api.appliedIds.count { it == mutationId })
-        assertNull("收尾後佇列不該還留著", journey.vault.mutation(mutationId))
+        assertNull("收尾後佇列不該還留著", journey.vault.legacyWrite(mutationId))
 
         // 再叫一次也不會多送一次。
         journey.flushMutations()
@@ -432,11 +432,11 @@ class T1JourneyTest {
         compose.onAllNodes(hasText("再送一次") and hasClickAction())[1].performScrollTo().performClick()
         // 等那一列真的被換成新 id 的 PENDING，再斷言；不靠 waitForIdle 猜 IO 已完成。
         compose.waitUntil(5_000) {
-            journey.vault.mutationsForEntity("todo_stopped_added").singleOrNull()?.status == MutationStatus.PENDING
+            journey.vault.legacyWritesForEntity("todo_stopped_added").singleOrNull()?.status == LegacyWriteStatus.PENDING
         }
         assertEquals(
-            MutationStatus.PENDING,
-            journey.vault.mutationsForEntity("todo_stopped_added").single().status,
+            LegacyWriteStatus.PENDING,
+            journey.vault.legacyWritesForEntity("todo_stopped_added").single().status,
         )
         compose.waitUntilAtLeastOneExists(hasText("正在送出"), 5_000)
         compose.onAllNodes(hasText("沒有送出")).assertCountEquals(3)
@@ -587,13 +587,13 @@ class T1JourneyTest {
 
         gate.complete(Unit)
         compose.waitUntil(8_000) {
-            journey.vault.mutationsForEntity("todo_stopped_open").singleOrNull()?.status == MutationStatus.PENDING
+            journey.vault.legacyWritesForEntity("todo_stopped_open").singleOrNull()?.status == LegacyWriteStatus.PENDING
         }
         journey.api.getDraftGate = null
         journey.api.getDraftFailure = false
         journey.flushMutations()
         compose.waitUntil(8_000) {
-            journey.vault.mutationsForEntity("todo_stopped_open").none { it.status == MutationStatus.PENDING }
+            journey.vault.legacyWritesForEntity("todo_stopped_open").none { it.status == LegacyWriteStatus.PENDING }
         }
         returnToStopped(stopped)
         waitForText("停住的待辦 0")
@@ -610,10 +610,10 @@ class T1JourneyTest {
         waitForText("正在送出")
         gate.complete(Unit)
         compose.waitUntil(8_000) {
-            journey.vault.mutationsForEntity("todo_stopped_open").singleOrNull()?.status == MutationStatus.PENDING
+            journey.vault.legacyWritesForEntity("todo_stopped_open").singleOrNull()?.status == LegacyWriteStatus.PENDING
         }
-        val newId = journey.vault.mutationsForEntity("todo_stopped_open").single().clientMutationId
-        journey.vault.rejectMutation(newId, "conflict")
+        val newId = journey.vault.legacyWritesForEntity("todo_stopped_open").single().clientMutationId
+        journey.vault.rejectLegacyWrite(newId, "conflict")
         compose.waitUntil(5_000) {
             compose.onAllNodes(hasText("再送一次") and hasClickAction()).fetchSemanticsNodes().size == 4
         }
@@ -648,7 +648,7 @@ class T1JourneyTest {
         compose.waitUntilAtLeastOneExists(hasContentDescription("重試"), 5_000)
         compose.onAllNodes(hasContentDescription("重試")).assertCountEquals(1)
         assertEquals(TodoState.TODO_STATE_ADDED, journey.vault.todo(todo.todoId)?.state)
-        assertTrue(journey.vault.mutations().isEmpty())
+        assertTrue(journey.vault.legacyWrites().isEmpty())
         val firstId = journey.sentTodoActions().single().mutation.clientMutationId
 
         // 同一個 id 再送；雲端把同一張拒絕回執存起來，第二次就到這裡，卡片回雲端內容、不再卡重試。
@@ -656,7 +656,7 @@ class T1JourneyTest {
         waitForNoNode(hasContentDescription("重試"))
         assertEquals(2, journey.sentTodoActions().count { it.mutation.clientMutationId == firstId })
         assertEquals(TodoState.TODO_STATE_ADDED, journey.vault.todo(todo.todoId)?.state)
-        assertTrue(journey.vault.mutations().isEmpty())
+        assertTrue(journey.vault.legacyWrites().isEmpty())
         waitForText(todo.text)
     }
 
@@ -671,7 +671,7 @@ class T1JourneyTest {
         val first = journey.draft.todosList[0]
         val stopped = journey.editor.todoAction(first.todoId, TodoActionKind.TODO_ACTION_KIND_REMOVE)!!
         journey.clock.now += 5_000
-        journey.vault.rejectMutation(stopped, "conflict")
+        journey.vault.rejectLegacyWrite(stopped, "conflict")
         showJourney()
         openSeededDraft(DraftTab.Todo)
         waitForText("再送一次")
@@ -725,7 +725,7 @@ class T1JourneyTest {
 
         compose.onAllNodes(hasText("正在送出")).assertCountEquals(0)
         compose.onAllNodes(hasText("再送一次") and hasClickAction()).assertCountEquals(4)
-        assertEquals(MutationStatus.REJECTED, journey.vault.mutation("cm_stopped_0")!!.status)
+        assertEquals(LegacyWriteStatus.REJECTED, journey.vault.legacyWrite("cm_stopped_0")!!.status)
 
         // 同一筆要真的按得下去：再按一次會再補拉一次（第二次也先攔住，才看得到「正在送出」）。
         val second = CompletableDeferred<Unit>()
@@ -749,7 +749,7 @@ class T1JourneyTest {
         val first = journey.draft.todosList[0]
         val stopped = journey.editor.todoAction(first.todoId, TodoActionKind.TODO_ACTION_KIND_REMOVE)!!
         journey.clock.now += 5_000
-        journey.vault.rejectMutation(stopped, "bad_request")
+        journey.vault.rejectLegacyWrite(stopped, "bad_request")
         showJourney()
         openSeededDraft(DraftTab.Todo)
         waitForText("再送一次")
@@ -780,7 +780,7 @@ class T1JourneyTest {
         waitForText("沒有送出")
         compose.onAllNodes(hasText("正在送出")).assertCountEquals(0)
         compose.onAllNodes(hasText("再送一次") and hasClickAction()).assertCountEquals(1)
-        assertEquals(MutationStatus.REJECTED, journey.vault.mutation(stopped)!!.status)
+        assertEquals(LegacyWriteStatus.REJECTED, journey.vault.legacyWrite(stopped)!!.status)
     }
 
     @Test
@@ -788,7 +788,7 @@ class T1JourneyTest {
         journey.seedReadyDraft()
         val letter = journey.draft.lettersList.first { it.channel == LetterChannel.LETTER_CHANNEL_EMAIL }
         val id = journey.editor.editLetterField(letter.letterId, LetterField.LETTER_FIELD_SUBJECT, "新版主旨")!!
-        journey.vault.rejectMutation(id, "conflict")
+        journey.vault.rejectLegacyWrite(id, "conflict")
         showJourney()
         openSeededDraft(DraftTab.Mail)
         waitForText("再送一次")
@@ -800,13 +800,13 @@ class T1JourneyTest {
         waitForText("現在連不上，內容還在，等一下再送一次")
         waitForText("再送一次")
         waitForText("放棄修改")
-        assertEquals(MutationStatus.REJECTED, journey.vault.mutation(id)!!.status)
+        assertEquals(LegacyWriteStatus.REJECTED, journey.vault.legacyWrite(id)!!.status)
 
         journey.api.getDraftGate = null
         journey.api.getDraftFailure = false
         hitRetry()
-        compose.waitUntil(8_000) { journey.vault.mutation(id) == null }
-        assertEquals(MutationStatus.PENDING, journey.vault.mutations().single().status)
+        compose.waitUntil(8_000) { journey.vault.legacyWrite(id) == null }
+        assertEquals(LegacyWriteStatus.PENDING, journey.vault.legacyWrites().single().status)
     }
 
     @Test
@@ -818,7 +818,7 @@ class T1JourneyTest {
             com.toptomcruise.missy.v2.PendingAnswerKind.PENDING_ANSWER_KIND_TEXT,
             "王副總核准",
         )!!
-        journey.vault.rejectMutation(id, "conflict")
+        journey.vault.rejectLegacyWrite(id, "conflict")
         showJourney()
         openSeededDraft()
         waitForText("再送一次")
@@ -830,13 +830,13 @@ class T1JourneyTest {
         waitForText("現在連不上，內容還在，等一下再送一次")
         waitForText("再送一次")
         waitForText("放棄修改")
-        assertEquals(MutationStatus.REJECTED, journey.vault.mutation(id)!!.status)
+        assertEquals(LegacyWriteStatus.REJECTED, journey.vault.legacyWrite(id)!!.status)
 
         journey.api.getDraftGate = null
         journey.api.getDraftFailure = false
         hitRetry()
-        compose.waitUntil(8_000) { journey.vault.mutation(id) == null }
-        assertEquals(MutationStatus.PENDING, journey.vault.mutations().single().status)
+        compose.waitUntil(8_000) { journey.vault.legacyWrite(id) == null }
+        assertEquals(LegacyWriteStatus.PENDING, journey.vault.legacyWrites().single().status)
     }
 
     @Test
@@ -1077,7 +1077,7 @@ class T1JourneyTest {
         // 沒網路：送不出去（按鈕灰的），打的字留著，也不進佇列。
         compose.awaitDisabled(send)
         waitForText("王副總核准")
-        assertTrue(journey.vault.mutations().isEmpty())
+        assertTrue(journey.vault.legacyWrites().isEmpty())
 
         // 連回來才亮：同一個入口送出去，畫面立刻換成打的字。
         journey.network.setOnline(true)
@@ -1378,23 +1378,23 @@ class T1JourneyTest {
             TodoActionKind.TODO_ACTION_KIND_REPLY,
             replyText = "盡快",
         )!!
-        journey.vault.rejectMutation(rejected, "bad_request")
+        journey.vault.rejectLegacyWrite(rejected, "bad_request")
         showJourney()
         openSeededDraft(DraftTab.Todo)
         waitForText(first.text)
         waitForText("看不出是哪一天")
-        assertEquals("只有原本被拒的回覆", 1, journey.vault.mutationsForEntity(first.todoId).size)
+        assertEquals("只有原本被拒的回覆", 1, journey.vault.legacyWritesForEntity(first.todoId).size)
 
         compose.onAllNodes(hasTextExact("稍後") and hasClickAction())[0]
             .performSemanticsAction(SemanticsActions.OnClick)
         compose.waitUntilAtLeastOneExists(hasText("已移到稍後"), 5_000)
         assertTrue("稍後要真的記在資料層", journey.repository.hasPendingOnlineTodo(first.todoId))
-        assertEquals("被拒的回覆還在，但不該多排一筆", 1, journey.vault.mutationsForEntity(first.todoId).size)
+        assertEquals("被拒的回覆還在，但不該多排一筆", 1, journey.vault.legacyWritesForEntity(first.todoId).size)
 
         compose.onNode(hasText("復原") and hasClickAction()).performClick()
         waitForText(first.text)
         assertFalse(journey.repository.hasPendingOnlineTodo(first.todoId))
-        assertEquals(1, journey.vault.mutationsForEntity(first.todoId).size)
+        assertEquals(1, journey.vault.legacyWritesForEntity(first.todoId).size)
         assertTrue("4 秒內復原就什麼都不送", journey.sentTodoActions().isEmpty())
     }
 
@@ -1407,7 +1407,7 @@ class T1JourneyTest {
             TodoActionKind.TODO_ACTION_KIND_REPLY,
             replyText = "盡快",
         )!!
-        journey.vault.rejectMutation(rejected, "bad_request")
+        journey.vault.rejectLegacyWrite(rejected, "bad_request")
         showJourney()
         openSeededDraft(DraftTab.Todo)
         waitForText(first.text)
@@ -1423,12 +1423,12 @@ class T1JourneyTest {
             "更多選單說已移除，資料層就要真的有這一筆",
             journey.repository.hasPendingOnlineTodo(first.todoId),
         )
-        assertEquals("被拒的回覆還在，但不該多排一筆", 1, journey.vault.mutationsForEntity(first.todoId).size)
+        assertEquals("被拒的回覆還在，但不該多排一筆", 1, journey.vault.legacyWritesForEntity(first.todoId).size)
 
         compose.onNode(hasText("復原") and hasClickAction()).performClick()
         waitForText(first.text)
         assertFalse(journey.repository.hasPendingOnlineTodo(first.todoId))
-        assertEquals(1, journey.vault.mutationsForEntity(first.todoId).size)
+        assertEquals(1, journey.vault.legacyWritesForEntity(first.todoId).size)
     }
 
     @Test
@@ -1450,7 +1450,7 @@ class T1JourneyTest {
 
         compose.onAllNodes(hasText("已移除這張待辦卡")).assertCountEquals(0)
         assertFalse(journey.repository.hasPendingOnlineTodo(first.todoId))
-        assertTrue("沒網路不能寫任何佇列", journey.vault.mutationsForEntity(first.todoId).isEmpty())
+        assertTrue("沒網路不能寫任何佇列", journey.vault.legacyWritesForEntity(first.todoId).isEmpty())
         waitForText(first.text)
     }
 
@@ -1522,7 +1522,7 @@ class T1JourneyTest {
             TodoActionKind.TODO_ACTION_KIND_REPLY,
             replyText = "盡快",
         )!!
-        journey.vault.rejectMutation(rejected, "bad_request")
+        journey.vault.rejectLegacyWrite(rejected, "bad_request")
         showJourney()
         openSeededDraft(DraftTab.Todo)
         waitForText(first.text)
@@ -1777,7 +1777,7 @@ class T1JourneyTest {
         waitForText("這件不會再提醒。")
         // 票 #87：4 秒窗內只動畫面；本機卡片、佇列與雲端都還是原樣。
         assertEquals(TodoState.TODO_STATE_ADDED, journey.vault.todo(todo.todoId)?.state)
-        assertTrue(journey.vault.mutations().isEmpty())
+        assertTrue(journey.vault.legacyWrites().isEmpty())
         assertTrue(journey.sentTodoActions().isEmpty())
 
         compose.onNode(hasText("復原") and hasClickAction()).performClick()
@@ -1786,7 +1786,7 @@ class T1JourneyTest {
         waitForNoNode(hasText("已完成"))
         compose.onAllNodes(hasText("已完成")).assertCountEquals(0)
         assertEquals(TodoState.TODO_STATE_ADDED, journey.vault.todo(todo.todoId)?.state)
-        assertTrue("4 秒內復原就什麼都不送", journey.vault.mutations().isEmpty())
+        assertTrue("4 秒內復原就什麼都不送", journey.vault.legacyWrites().isEmpty())
         assertTrue(journey.sentTodoActions().isEmpty())
     }
 
@@ -1803,7 +1803,7 @@ class T1JourneyTest {
         waitForText("已完成")
         // 畫面先變，雲端收下才寫本機。
         assertEquals(TodoState.TODO_STATE_ADDED, journey.vault.todo(todo.todoId)?.state)
-        assertTrue(journey.vault.mutations().isEmpty())
+        assertTrue(journey.vault.legacyWrites().isEmpty())
 
         journey.clock.now += 4_000
         compose.mainClock.advanceTimeBy(4_200)
@@ -1856,7 +1856,7 @@ class T1JourneyTest {
         compose.onAllNodes(hasCustomAction("完成")).assertCountEquals(0)
         compose.onAllNodes(hasText("已記在手機，連上網就送出")).assertCountEquals(0)
         assertEquals(TodoState.TODO_STATE_ADDED, journey.vault.todo(todo.todoId)?.state)
-        assertTrue(journey.vault.mutations().isEmpty())
+        assertTrue(journey.vault.legacyWrites().isEmpty())
         assertTrue(journey.sentTodoActions().isEmpty())
 
         journey.network.setOnline(true)
@@ -1891,7 +1891,7 @@ class T1JourneyTest {
         waitForText(todo.text)
         compose.waitUntilAtLeastOneExists(hasContentDescription("重試"), 5_000)
         assertEquals(TodoState.TODO_STATE_ADDED, journey.vault.todo(todo.todoId)?.state)
-        assertTrue(journey.vault.mutations().isEmpty())
+        assertTrue(journey.vault.legacyWrites().isEmpty())
         val id = journey.sentTodoActions().single().mutation.clientMutationId
 
         // 草稿頁的同一張卡也說同一件事：只剩重試圖示。
@@ -1905,7 +1905,7 @@ class T1JourneyTest {
         waitForNoNode(hasContentDescription("重試"))
         assertEquals(2, journey.sentTodoActions().count { it.mutation.clientMutationId == id })
         assertEquals(TodoState.TODO_STATE_ADDED, journey.vault.todo(todo.todoId)?.state)
-        assertTrue(journey.vault.mutations().isEmpty())
+        assertTrue(journey.vault.legacyWrites().isEmpty())
     }
 
     @Test
@@ -2145,7 +2145,7 @@ class T1JourneyTest {
         waitForText("下週一（12月22日）")
         waitForText("下週五（12月26日）")
         waitForText("或自己打")
-        assertTrue("空白不能送出", journey.vault.mutations().isEmpty())
+        assertTrue("空白不能送出", journey.vault.legacyWrites().isEmpty())
 
         // 快捷日期按了就直接送，送出的字就是按鈕上的日期。
         compose.onNode(hasText("明天（12月19日）") and hasClickAction()).performClick()
@@ -2183,7 +2183,7 @@ class T1JourneyTest {
         compose.waitForIdle()
         assertTrue("改期限區要收起", !hasTag("due-edit"))
         compose.mainClock.autoAdvance = true
-        assertTrue(journey.vault.mutations().isEmpty())
+        assertTrue(journey.vault.legacyWrites().isEmpty())
     }
 
     @Test
@@ -2212,7 +2212,7 @@ class T1JourneyTest {
             com.toptomcruise.missy.v2.data.state.DueReplyState.Waiting("下週三"),
             journey.repository.dueReplyState(todo.todoId),
         )
-        assertTrue(journey.vault.mutationsForEntity(todo.todoId).isEmpty())
+        assertTrue(journey.vault.legacyWritesForEntity(todo.todoId).isEmpty())
     }
 
     @Test
@@ -2237,7 +2237,7 @@ class T1JourneyTest {
         compose.onAllNodes(hasCustomAction("完成")).assertCountEquals(0)
         presenterState.value.openDueEdit()
         assertNull(presenterState.value.ui.value.dueEdit)
-        assertTrue(journey.vault.mutations().isEmpty())
+        assertTrue(journey.vault.legacyWrites().isEmpty())
     }
 
     @Test
@@ -2376,7 +2376,7 @@ class T1JourneyTest {
         // 票 #108：沒網路時送出鈕變灰、字留在輸入框、不排待送。
         compose.onNodeWithTag("todo-action:REPLY:due-send").assertIsNotEnabled()
         assertEquals("下週三", presenterState.value.ui.value.dueEdit?.text)
-        assertTrue("沒網路不排待送", journey.vault.mutations().isEmpty())
+        assertTrue("沒網路不排待送", journey.vault.legacyWrites().isEmpty())
 
         journey.network.setOnline(true)
         compose.waitUntil(5_000) { presenterState.value.ui.value.sync.online }
@@ -2452,7 +2452,7 @@ class T1JourneyTest {
         waitForText("已移到稍後")
         // 畫面立刻變；4 秒內本機卡片、佇列與雲端都還是原樣。
         assertEquals(TodoState.TODO_STATE_ADDED, journey.vault.todo(todo.todoId)?.state)
-        assertTrue("票 #87 不再寫離線佇列", journey.vault.mutations().isEmpty())
+        assertTrue("票 #87 不再寫離線佇列", journey.vault.legacyWrites().isEmpty())
         assertTrue(journey.sentTodoActions().isEmpty())
         waitForNoNode(hasTestTag("due-card-open"))
         compose.onAllNodes(hasTestTag("todo-action:COMPLETE:due")).assertCountEquals(0)
@@ -2464,7 +2464,7 @@ class T1JourneyTest {
         waitForText(todo.text)
         waitForNoNode(hasText("已移到稍後"))
         assertEquals(TodoState.TODO_STATE_ADDED, journey.vault.todo(todo.todoId)?.state)
-        assertTrue("4 秒內復原就什麼都不送", journey.vault.mutations().isEmpty())
+        assertTrue("4 秒內復原就什麼都不送", journey.vault.legacyWrites().isEmpty())
         assertTrue(journey.sentTodoActions().isEmpty())
     }
 
@@ -2481,7 +2481,7 @@ class T1JourneyTest {
         waitForText("這件已移除")
         waitForText("這件不會再提醒。")
         assertEquals(TodoState.TODO_STATE_ADDED, journey.vault.todo(todo.todoId)?.state)
-        assertTrue(journey.vault.mutations().isEmpty())
+        assertTrue(journey.vault.legacyWrites().isEmpty())
         assertTrue(journey.sentTodoActions().isEmpty())
         waitForNoNode(hasTestTag("due-card-open"))
         compose.onAllNodes(hasTestTag("todo-action:COMPLETE:due")).assertCountEquals(0)
@@ -2493,7 +2493,7 @@ class T1JourneyTest {
         waitForText(todo.text)
         waitForNoNode(hasText("這件已移除"))
         assertEquals(TodoState.TODO_STATE_ADDED, journey.vault.todo(todo.todoId)?.state)
-        assertTrue("4 秒內復原就什麼都不送", journey.vault.mutations().isEmpty())
+        assertTrue("4 秒內復原就什麼都不送", journey.vault.legacyWrites().isEmpty())
         assertTrue(journey.sentTodoActions().isEmpty())
     }
 
@@ -2530,7 +2530,7 @@ class T1JourneyTest {
         assertNull("等待送出時不能再排完成", presenterState.value.todo(todoId, TodoActionKind.TODO_ACTION_KIND_COMPLETE))
         presenterState.value.openDueEdit()
         assertNull("等待送出時不能打開改期限區", presenterState.value.ui.value.dueEdit)
-        assertTrue("連網送出不寫佇列", journey.vault.mutationsForEntity(todoId).isEmpty())
+        assertTrue("連網送出不寫佇列", journey.vault.legacyWritesForEntity(todoId).isEmpty())
         assertTrue("4 秒還沒到，什麼都還沒送", journey.sentTodoActions().isEmpty())
     }
 
@@ -2547,7 +2547,7 @@ class T1JourneyTest {
         assertNull("被拒時不能再排完成", presenterState.value.todo(todoId, TodoActionKind.TODO_ACTION_KIND_COMPLETE))
         presenterState.value.openDueEdit()
         assertNull("被拒時不能打開改期限區", presenterState.value.ui.value.dueEdit)
-        assertTrue(journey.vault.mutationsForEntity(todoId).isEmpty())
+        assertTrue(journey.vault.legacyWritesForEntity(todoId).isEmpty())
     }
 
     private fun assertBusyCardOnlyHasQueuedAction(todoId: String) {
@@ -2560,7 +2560,7 @@ class T1JourneyTest {
         assertNull("等待中不能再排完成", presenterState.value.todo(todoId, TodoActionKind.TODO_ACTION_KIND_COMPLETE))
         presenterState.value.openDueEdit()
         assertNull("等待中不能打開改期限區", presenterState.value.ui.value.dueEdit)
-        assertEquals("同一張卡只排一筆", 1, journey.vault.mutationsForEntity(todoId).size)
+        assertEquals("同一張卡只排一筆", 1, journey.vault.legacyWritesForEntity(todoId).size)
     }
 
     /** 原地換卡動畫在慢的 CI 會比資料層晚幾幀；等舊卡真的離場再斷言，不靠執行緒運氣。 */
@@ -2603,7 +2603,7 @@ class T1JourneyTest {
         presenterState.value.openDueEdit()
         presenterState.value.setDueText("明天")
         presenterState.value.submitDue()
-        val queuedAfterSnooze = journey.vault.mutationsForEntity(first.todoId).size
+        val queuedAfterSnooze = journey.vault.legacyWritesForEntity(first.todoId).size
         val undoAfterSnooze = journey.repository.undo(snoozeId!!)
         assertTrue(
             "稍後在路上時不能打開改期限並破壞 4 秒復原（dueEdit=${presenterState.value.ui.value.dueEdit}, queued=$queuedAfterSnooze, undo=$undoAfterSnooze）",
@@ -2620,7 +2620,7 @@ class T1JourneyTest {
         presenterState.value.openDueEdit()
         presenterState.value.setDueText("明天")
         presenterState.value.submitDue()
-        val queuedAfterRemove = journey.vault.mutationsForEntity(second.todoId).size
+        val queuedAfterRemove = journey.vault.legacyWritesForEntity(second.todoId).size
         val undoAfterRemove = journey.repository.undo(removeId!!)
         assertTrue(
             "移除在路上時不能打開改期限並破壞 4 秒復原（dueEdit=${presenterState.value.ui.value.dueEdit}, queued=$queuedAfterRemove, undo=$undoAfterRemove）",
@@ -2660,7 +2660,7 @@ class T1JourneyTest {
         val second = presenterState.value.todo(todo.todoId, TodoActionKind.TODO_ACTION_KIND_SNOOZE, target)
         assertTrue("第一次稍後要記住", first != null)
         assertNull("連點第二下不能再記一筆", second)
-        assertTrue("連網送出不寫佇列", journey.vault.mutationsForEntity(todo.todoId).isEmpty())
+        assertTrue("連網送出不寫佇列", journey.vault.legacyWritesForEntity(todo.todoId).isEmpty())
         assertTrue(journey.sentTodoActions().isEmpty())
     }
 
@@ -2682,7 +2682,7 @@ class T1JourneyTest {
         compose.onNodeWithTag("todo-action:REMOVE:due").assertIsNotEnabled()
         compose.onAllNodes(hasText("已記在手機，連上網就送出")).assertCountEquals(0)
         assertEquals(TodoState.TODO_STATE_ADDED, journey.vault.todo(todo.todoId)?.state)
-        assertTrue(journey.vault.mutations().isEmpty())
+        assertTrue(journey.vault.legacyWrites().isEmpty())
         assertTrue(journey.api.sentMutations.isEmpty())
 
         journey.network.setOnline(true)
@@ -2719,7 +2719,7 @@ class T1JourneyTest {
         waitForText(todo.text)
         assertEquals(TodoState.TODO_STATE_ADDED, journey.vault.todo(todo.todoId)?.state)
         assertBusyCardOnlyOffersRetry(todo.todoId)
-        assertTrue(journey.vault.mutations().isEmpty())
+        assertTrue(journey.vault.legacyWrites().isEmpty())
     }
 
     @Test
@@ -2741,7 +2741,7 @@ class T1JourneyTest {
         waitForText(todo.text)
         assertEquals(TodoState.TODO_STATE_ADDED, journey.vault.todo(todo.todoId)?.state)
         assertBusyCardOnlyOffersRetry(todo.todoId)
-        assertTrue(journey.vault.mutations().isEmpty())
+        assertTrue(journey.vault.legacyWrites().isEmpty())
     }
 
     @Test
@@ -2768,7 +2768,7 @@ class T1JourneyTest {
         compose.onNode(hasContentDescription("重試")).performClick()
         waitForNoNode(hasContentDescription("重試"))
         assertEquals(TodoState.TODO_STATE_ADDED, journey.vault.todo(todo.todoId)?.state)
-        assertTrue(journey.vault.mutations().isEmpty())
+        assertTrue(journey.vault.legacyWrites().isEmpty())
         assertEquals(2, journey.sentTodoActions().count { it.kind == TodoActionKind.TODO_ACTION_KIND_REMOVE })
     }
 
@@ -3542,12 +3542,12 @@ class T1JourneyTest {
                     PendingMutation(
                         clientMutationId = "cm_stopped_$index",
                         entityId = todo.todoId,
-                        kind = MutationKind.TODO_ACTION,
+                        kind = MutationRoute.TODO_ACTION,
                         field = "state",
                         baseRevision = 0,
                         bodyJson = ProtoJson.write(TodoAction.newBuilder().build()),
                         notBefore = clock.nowMs(),
-                        status = MutationStatus.REJECTED,
+                        status = LegacyWriteStatus.REJECTED,
                         attempts = 1,
                         lastError = "conflict",
                         preImageJson = ProtoJson.write(
@@ -3747,11 +3747,11 @@ class T1JourneyTest {
         }
 
         fun sentPendingAnswers(): List<PendingAnswer> = api.sentMutations
-            .filter { it.kind == MutationKind.PENDING_ANSWER }
+            .filter { it.kind == MutationRoute.PENDING_ANSWER }
             .map { PendingAnswer.newBuilder().also { answer -> ProtoJson.parseInto(it.bodyJson, answer) }.build() }
 
         fun sentTodoReplies(): List<TodoAction> = api.sentMutations
-            .filter { it.kind == MutationKind.TODO_ACTION }
+            .filter { it.kind == MutationRoute.TODO_ACTION }
             .mapNotNull { row ->
                 runCatching { TodoAction.newBuilder().also { action -> ProtoJson.parseInto(row.bodyJson, action) }.build() }.getOrNull()
             }
@@ -3759,7 +3759,7 @@ class T1JourneyTest {
 
         /** 真的送出去的待辦動作（含完成）；body 的 entity 欄位不在 TodoAction 裡，對回佇列那一筆。 */
         fun sentTodoActions(): List<TodoAction> = api.sentMutations
-            .filter { it.kind == MutationKind.TODO_ACTION }
+            .filter { it.kind == MutationRoute.TODO_ACTION }
             .mapNotNull { row ->
                 runCatching {
                     val action = TodoAction.newBuilder().also { builder -> ProtoJson.parseInto(row.bodyJson, builder) }.build()

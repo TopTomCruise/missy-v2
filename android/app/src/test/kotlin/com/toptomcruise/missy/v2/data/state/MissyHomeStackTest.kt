@@ -18,8 +18,8 @@ import com.toptomcruise.missy.v2.data.auth.AuthRepository
 import com.toptomcruise.missy.v2.data.auth.SessionAccess
 import com.toptomcruise.missy.v2.data.auth.SessionPair
 import com.toptomcruise.missy.v2.data.draft.DraftEditor
-import com.toptomcruise.missy.v2.data.draft.MutationKind
-import com.toptomcruise.missy.v2.data.draft.MutationStatus
+import com.toptomcruise.missy.v2.data.draft.MutationRoute
+import com.toptomcruise.missy.v2.data.draft.LegacyWriteStatus
 import com.toptomcruise.missy.v2.data.draft.PendingMutation
 import com.toptomcruise.missy.v2.data.draft.timestampFromEpochMillis
 import com.toptomcruise.missy.v2.data.platform.NetworkMonitor
@@ -213,12 +213,12 @@ class MissyHomeStackTest {
             PendingMutation(
                 clientMutationId = "cm_stopped",
                 entityId = "t_draft_stopped",
-                kind = MutationKind.TODO_ACTION,
+                kind = MutationRoute.TODO_ACTION,
                 field = "state",
                 baseRevision = 0,
                 bodyJson = "{}",
                 notBefore = clock.nowMs(),
-                status = MutationStatus.REJECTED,
+                status = LegacyWriteStatus.REJECTED,
                 attempts = 1,
                 lastError = "bad_request",
                 preImageJson = "{}",

@@ -13,7 +13,7 @@ import com.toptomcruise.missy.v2.SuggestionDecisionKind
 import com.toptomcruise.missy.v2.SuggestionState
 import com.toptomcruise.missy.v2.brandFact
 import com.toptomcruise.missy.v2.data.FakeCloudApi
-import com.toptomcruise.missy.v2.data.draft.MutationKind
+import com.toptomcruise.missy.v2.data.draft.MutationRoute
 import com.toptomcruise.missy.v2.data.draft.PendingMutation
 import com.toptomcruise.missy.v2.data.net.ApiException
 import com.toptomcruise.missy.v2.data.net.CloudApi
@@ -97,8 +97,8 @@ class DecisionCloud : CloudApi by FakeCloudApi() {
         receipts[mutation.clientMutationId]?.let { return it }
         val current = draft ?: error("沒有設定草稿")
         val receipt = when (mutation.kind) {
-            MutationKind.PENDING_ANSWER -> answerPending(current, mutation)
-            MutationKind.SUGGESTION_DECISION -> decideSuggestion(current, mutation)
+            MutationRoute.PENDING_ANSWER -> answerPending(current, mutation)
+            MutationRoute.SUGGESTION_DECISION -> decideSuggestion(current, mutation)
             else -> error("假的雲端只收待查回答與建議決定：${mutation.kind}")
         }
         receipts[mutation.clientMutationId] = receipt

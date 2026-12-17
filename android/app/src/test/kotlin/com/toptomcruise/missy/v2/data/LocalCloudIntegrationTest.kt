@@ -14,10 +14,10 @@ import com.toptomcruise.missy.v2.data.db.MissyDatabase
 import com.toptomcruise.missy.v2.data.db.Vault
 import com.toptomcruise.missy.v2.data.domain.ConfirmableStatement
 import com.toptomcruise.missy.v2.data.draft.DraftEditor
-import com.toptomcruise.missy.v2.data.draft.MutationKind
+import com.toptomcruise.missy.v2.data.draft.MutationRoute
 import com.toptomcruise.missy.v2.data.draft.MutationRejection
 import com.toptomcruise.missy.v2.data.draft.MutationSender
-import com.toptomcruise.missy.v2.data.draft.MutationStatus
+import com.toptomcruise.missy.v2.data.draft.LegacyWriteStatus
 import com.toptomcruise.missy.v2.data.draft.Mutations
 import com.toptomcruise.missy.v2.data.draft.OnlineTodoPhase
 import com.toptomcruise.missy.v2.data.draft.PendingMutation
@@ -87,7 +87,7 @@ class LocalCloudIntegrationTest {
             assertNotNull(id)
             // 送出去的內容就是資料層給畫面的那一句。
             val sentText = PendingAnswer.newBuilder()
-                .also { ProtoJson.parseInto(session.vault.mutation(id!!)!!.bodyJson, it) }
+                .also { ProtoJson.parseInto(session.vault.legacyWrite(id!!)!!.bodyJson, it) }
                 .build()
             assertEquals(statement, sentText.text)
             val result = runBlocking { session.sender.flush() }
@@ -120,7 +120,7 @@ class LocalCloudIntegrationTest {
         try {
             val budget = session.pendingByKey("budget_owner")
             assertNull(session.editor.answerPending(budget.pendingId, PendingAnswerKind.PENDING_ANSWER_KIND_CONFIRM, "   "))
-            assertTrue(session.vault.mutations().isEmpty())
+            assertTrue(session.vault.legacyWrites().isEmpty())
             assertEquals(PendingStatus.PENDING_STATUS_OPEN.name, session.vault.pendingRow(budget.pendingId)!!.status)
 
             // 繞過手機直接打伺服器：空白 CONFIRM 是 400，也不會留下事實。
@@ -168,14 +168,14 @@ class LocalCloudIntegrationTest {
             val lost = runBlocking { session.sender.flush() }
             assertEquals(0, lost.sent)
             assertTrue(lost.retryWithBackoff)
-            assertEquals(MutationStatus.PENDING, session.vault.mutation(id)!!.status)
+            assertEquals(LegacyWriteStatus.PENDING, session.vault.legacyWrite(id)!!.status)
             // 伺服器其實已經套用了。
             assertEquals(PendingStatus.PENDING_STATUS_ANSWERED, session.serverPending(target.pendingId).status)
 
             // 重送同一個 client_mutation_id：伺服器回同一張回執，版本不再前進，事實只有一筆。
             val result = runBlocking { session.sender.flush() }
             assertEquals(1, result.sent)
-            assertTrue(session.vault.mutations().isEmpty())
+            assertTrue(session.vault.legacyWrites().isEmpty())
             assertEquals(listOf(target.pendingId to text), session.serverFacts().filter { it.first == target.pendingId })
             assertEquals(target.revision + 1, session.serverPending(target.pendingId).revision)
         } finally {
@@ -206,18 +206,18 @@ class LocalCloudIntegrationTest {
             // 手機送出 → 版本衝突：留著使用者的字，標成被拒絕（不自動重送）。
             val result = runBlocking { session.sender.flush() }
             assertEquals(0, result.sent)
-            val rejected = session.vault.mutation(id)!!
-            assertEquals(MutationStatus.REJECTED, rejected.status)
+            val rejected = session.vault.legacyWrite(id)!!
+            assertEquals(LegacyWriteStatus.REJECTED, rejected.status)
             assertEquals(MutationRejection.CODE_CONFLICT, rejected.lastError)
             assertEquals(mine, session.vault.pendingRow(target.pendingId)!!.local_answer)
-            val sync = MutationSync.of(session.vault.mutationsForEntity(target.pendingId))
+            val sync = MutationSync.of(session.vault.legacyWritesForEntity(target.pendingId))
             assertEquals(MutationSyncState.REJECTED, sync.state)
             assertEquals(MutationRejection.VERSION_CONFLICT, sync.rejection)
 
             // App 重開後被拒絕的狀態還在；衝突回執沒有內容，版號仍停在已確認的那一版。
             val (reopened, driver) = session.reopen()
             try {
-                assertEquals(MutationStatus.REJECTED, reopened.mutation(id)!!.status)
+                assertEquals(LegacyWriteStatus.REJECTED, reopened.legacyWrite(id)!!.status)
                 assertEquals(mine, reopened.pendingRow(target.pendingId)!!.local_answer)
                 assertEquals(target.revision, reopened.pendingRow(target.pendingId)!!.revision)
             } finally {
@@ -251,7 +251,7 @@ class LocalCloudIntegrationTest {
 
             val result = runBlocking { session.sender.flush() }
             assertEquals(1, result.sent)
-            assertNull(session.vault.mutation(id))
+            assertNull(session.vault.legacyWrite(id))
 
             // 回執成功後補拉：新期限、來源是「照你的回覆改」；待辦文字與 state 不動。
             val local = session.vault.todo(todo.todoId)!!
@@ -290,11 +290,11 @@ class LocalCloudIntegrationTest {
             val result = runBlocking { session.sender.flush() }
             assertEquals(0, result.sent)
             assertEquals(0, result.pending)
-            val rejected = session.vault.mutation(id)!!
-            assertEquals(MutationStatus.REJECTED, rejected.status)
+            val rejected = session.vault.legacyWrite(id)!!
+            assertEquals(LegacyWriteStatus.REJECTED, rejected.status)
             assertEquals("bad_request", rejected.lastError)
             assertTrue(rejected.preImageJson.isNotEmpty())
-            val sync = MutationSync.of(session.vault.mutationsForEntity(todo.todoId))
+            val sync = MutationSync.of(session.vault.legacyWritesForEntity(todo.todoId))
             assertEquals(MutationRejection.INVALID_INPUT, sync.rejection)
             // 使用者打的字還在（畫面才有東西可改）。
             assertEquals("再看看", sync.replyText)
@@ -306,7 +306,7 @@ class LocalCloudIntegrationTest {
 
             // 放棄：回到雲端版本，佇列清空。
             assertNotNull(session.editor.discard(id))
-            assertTrue(session.vault.mutations().isEmpty())
+            assertTrue(session.vault.legacyWrites().isEmpty())
             assertEquals(TodoState.TODO_STATE_SUGGESTED, session.vault.todo(todo.todoId)!!.state)
         } finally {
             session.close()
@@ -338,7 +338,7 @@ class LocalCloudIntegrationTest {
                 onlineNow = true,
             )!!
             assertEquals(original, session.vault.todo(todo.todoId)!!.due.dueDate)
-            assertTrue(session.vault.mutations().isEmpty(), "連網送出不吃離線佇列")
+            assertTrue(session.vault.legacyWrites().isEmpty(), "連網送出不吃離線佇列")
             assertEquals(0, attempts.size, "復原窗內不可以先送")
 
             // 4 秒內按復原：整件事沒發生過，Worker 一筆都收不到。
@@ -404,7 +404,7 @@ class LocalCloudIntegrationTest {
             // 再 flush 一次：沒有第二筆送出，也沒有東西留在佇列。
             assertNull(runBlocking { session.editor.flushOnlineTodoActions() }.earliestDueInMs)
             assertEquals(1, attempts.size, "逾時只送一次")
-            assertTrue(session.vault.mutations().isEmpty())
+            assertTrue(session.vault.legacyWrites().isEmpty())
         } finally {
             session.close()
         }
@@ -452,19 +452,19 @@ class LocalCloudIntegrationTest {
             assertEquals(original, server.due.dueDate, "Worker 也沒改期限")
             assertEquals(todo.revision, server.revision, "Worker 版號沒前進")
             assertEquals(todo.state, local.state, "待辦狀態不動")
-            assertTrue(session.vault.mutations().isEmpty(), "被拒的連網動作不進佇列")
+            assertTrue(session.vault.legacyWrites().isEmpty(), "被拒的連網動作不進佇列")
 
             // 使用者打的字還在（畫面才有東西可以改字重送），也留著放棄這一條路。
             assertEquals("再看看", session.editor.onlineTodoAction(todo.todoId)!!.replyText)
             assertNotNull(session.editor.discardOnlineTodoAction(id))
             assertNull(session.editor.onlineTodoAction(todo.todoId))
-            assertTrue(session.vault.mutations().isEmpty())
+            assertTrue(session.vault.legacyWrites().isEmpty())
 
             // 重開 Vault 也沒留下半筆、期限還是原本那一天。
             val (reopened, driver) = session.reopen()
             try {
                 assertEquals(original, reopened.todo(todo.todoId)!!.due.dueDate)
-                assertTrue(reopened.mutations().isEmpty())
+                assertTrue(reopened.legacyWrites().isEmpty())
             } finally {
                 driver.close()
             }
@@ -500,12 +500,12 @@ class LocalCloudIntegrationTest {
         fun pendingMutation(entityId: String, body: PendingAnswer, baseRevision: Long) = PendingMutation(
             clientMutationId = body.mutation.clientMutationId,
             entityId = entityId,
-            kind = MutationKind.PENDING_ANSWER,
+            kind = MutationRoute.PENDING_ANSWER,
             field = "status",
             baseRevision = baseRevision,
             bodyJson = ProtoJson.write(body),
             notBefore = 0,
-            status = MutationStatus.PENDING,
+            status = LegacyWriteStatus.PENDING,
             attempts = 0,
             lastError = null,
             preImageJson = "{}",

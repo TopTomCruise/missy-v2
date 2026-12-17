@@ -19,7 +19,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.toptomcruise.missy.v2.Draft
 import com.toptomcruise.missy.v2.PendingAnswerKind
 import com.toptomcruise.missy.v2.data.AppContainer
-import com.toptomcruise.missy.v2.data.draft.MutationStatus
+import com.toptomcruise.missy.v2.data.draft.LegacyWriteStatus
 import com.toptomcruise.missy.v2.data.net.ApiException
 import com.toptomcruise.missy.v2.designsystem.MissyTheme
 import com.toptomcruise.missy.v2.ui.T1AccountHost
@@ -168,7 +168,7 @@ class LogoutAllComposeTest : AccountSwitchTestBase() {
         compose.waitUntilAtLeastOneExists(hasText("登入過期了，重新登入就會接著送"), 10_000)
         compose.onNode(hasText("用 Google 登入") and hasClickAction()).assertExists()
         assertTrue(app.auth.state.value.expired && app.auth.state.value.signedIn)
-        assertEquals(MutationStatus.PENDING, jia.vault.mutation(id)?.status)
+        assertEquals(LegacyWriteStatus.PENDING, jia.vault.legacyWrite(id)?.status)
         assertEquals(draft.draftId, jia.vault.draftRow(draft.draftId)?.draft_id)
     }
 
@@ -202,17 +202,17 @@ class LogoutAllComposeTest : AccountSwitchTestBase() {
         val jia = app.currentAccount()
         val pendingId = draft.pendingList.first().pendingId
         val id = jia.repository.answerPending(pendingId, PendingAnswerKind.PENDING_ANSWER_KIND_TEXT, "之後補")!!
-        assertEquals(MutationStatus.PENDING, jia.vault.mutation(id)?.status)
+        assertEquals(LegacyWriteStatus.PENDING, jia.vault.legacyWrite(id)?.status)
         openSettings()
         confirmLogoutAll()
         awaitIdle { !app.auth.state.value.signedIn && session.saved == null }
         compose.waitUntilAtLeastOneExists(hasText("用 Google 登入") and hasClickAction(), 10_000)
-        assertEquals("登出沒有刪掉待同步修改", MutationStatus.PENDING, jia.vault.mutation(id)?.status)
+        assertEquals("登出沒有刪掉待同步修改", LegacyWriteStatus.PENDING, jia.vault.legacyWrite(id)?.status)
         assertTrue(cloud("ws_jia").applied.isEmpty())
 
         compose.onNode(hasText("用 Google 登入") and hasClickAction()).performClick()
         awaitIdle { app.auth.state.value.signedIn && app.account?.workspaceId == "ws_jia" }
-        assertEquals(MutationStatus.PENDING, app.currentAccount().vault.mutation(id)?.status)
+        assertEquals(LegacyWriteStatus.PENDING, app.currentAccount().vault.legacyWrite(id)?.status)
         val flushed = runBlocking { app.currentAccount().mutationSender.flush() }
         assertEquals(1, flushed.sent)
         assertEquals(listOf(id), cloud("ws_jia").applied)
@@ -240,7 +240,7 @@ class LogoutAllComposeTest : AccountSwitchTestBase() {
         runCatching { runBlocking { reopened.currentAccount().mutationSender.flush() } }
         assertTrue("下一次請求 401 走既有過期流程", reopened.auth.state.value.expired)
         assertTrue(reopened.auth.state.value.signedIn)
-        assertEquals(MutationStatus.PENDING, reopened.currentAccount().vault.mutation(id)?.status)
+        assertEquals(LegacyWriteStatus.PENDING, reopened.currentAccount().vault.legacyWrite(id)?.status)
         assertTrue(reopened.currentAccount().vault.draftRow(draft.draftId) != null)
     }
 
@@ -275,7 +275,7 @@ class LogoutAllComposeTest : AccountSwitchTestBase() {
         confirmLogoutAll()
         awaitIdle { !app.auth.state.value.signedIn && session.saved == null }
         compose.waitUntilAtLeastOneExists(hasText("用 Google 登入") and hasClickAction(), 10_000)
-        assertEquals(3, jia.vault.mutations().count { it.status == MutationStatus.PENDING })
+        assertEquals(3, jia.vault.legacyWrites().count { it.status == LegacyWriteStatus.PENDING })
         assertTrue(cloud("ws_jia").received.isEmpty())
 
         nextLoginWorkspace = "ws_yi"
@@ -287,7 +287,7 @@ class LogoutAllComposeTest : AccountSwitchTestBase() {
         assertTrue("乙的雲端不能收到甲的修改", cloud("ws_yi").received.isEmpty())
         assertTrue("甲的雲端不能在乙登入時收到修改", cloud("ws_jia").received.isEmpty())
         assertNull("乙看不到甲的草稿", yi.vault.draftRow(draft.draftId))
-        assertEquals(3, jia.vault.mutations().count { it.status == MutationStatus.PENDING })
+        assertEquals(3, jia.vault.legacyWrites().count { it.status == LegacyWriteStatus.PENDING })
 
         openSettings()
         confirmLogoutAll()
