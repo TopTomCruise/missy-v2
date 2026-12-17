@@ -77,6 +77,11 @@ class OnlineActionEngine<A : OnlineActionRecord<A>>(
         actions.values.filter { it.draftId == draftId && it.phase != OnlineActionPhase.FAILED }
     }
 
+    /** 這份草稿上所有動作（含已失敗）：補拉確認實體已被刪掉時，要把沒有入口的那一筆收掉。 */
+    fun all(draftId: String): List<A> = synchronized(lock) {
+        actions.values.filter { it.draftId == draftId }
+    }
+
     /**
      * 補拉要先讓開的動作：等復原、送出中，還有**失敗等重試**（票 #109 退修第 1 輪第 1 項）。
      *

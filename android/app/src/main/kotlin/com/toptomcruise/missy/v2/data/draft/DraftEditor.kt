@@ -13,6 +13,8 @@ import com.toptomcruise.missy.v2.LetterField
 import com.toptomcruise.missy.v2.PendingAnswer
 import com.toptomcruise.missy.v2.PendingAnswerKind
 import com.toptomcruise.missy.v2.PendingStatus
+import com.toptomcruise.missy.v2.Receipt
+import com.toptomcruise.missy.v2.ReceiptStatus
 import com.toptomcruise.missy.v2.Recipient
 import com.toptomcruise.missy.v2.RewriteAsk
 import com.toptomcruise.missy.v2.Suggestion
@@ -118,6 +120,123 @@ data class OnlineTodoAction(
         retried = retried,
     )
 }
+
+/**
+ * 信稿的一種連網動作：改一欄、加一個附件、移除一個附件。
+ * 畫面每一個入口都用這一份問「現在能不能按」，[DraftEditor.startOnlineLetterAction] 也用同一份決定收不收。
+ */
+enum class LetterActionKind {
+    TO,
+    CC,
+    BCC,
+    SUBJECT,
+    BODY,
+    ATTACHMENT_ADD,
+    ATTACHMENT_REMOVE,
+    ;
+
+    val field: LetterField?
+        get() = when (this) {
+            TO -> LetterField.LETTER_FIELD_TO
+            CC -> LetterField.LETTER_FIELD_CC
+            BCC -> LetterField.LETTER_FIELD_BCC
+            SUBJECT -> LetterField.LETTER_FIELD_SUBJECT
+            BODY -> LetterField.LETTER_FIELD_BODY
+            ATTACHMENT_ADD, ATTACHMENT_REMOVE -> LetterField.LETTER_FIELD_ATTACHMENTS
+        }
+
+    val isAttachment: Boolean
+        get() = this == ATTACHMENT_ADD || this == ATTACHMENT_REMOVE
+}
+
+/**
+ * 這封信現在能不能改。一封信同一刻只有一筆在路上的動作（雲端的版號是整封的），
+ * 所以除了「這封信能不能改」以外，只剩「哪些附件真的可以移除」需要逐個回答。
+ * 畫面所有入口與 [DraftEditor.startOnlineLetterAction] 都只問這一個答案。
+ */
+data class LetterActionAvailability(
+    val editable: Boolean = false,
+    val removableAttachmentIds: Set<String> = emptySet(),
+    /**
+     * 同一次選多個附件：第一批還在等復原（還沒真的送出）時，後面的檔案可以併進同一批。
+     * 跟 [editable] 分開，才不會讓改字在附件等待期間也跟著亮起來。
+     */
+    val canAddAttachments: Boolean = false,
+) {
+    fun allows(kind: LetterActionKind, attachmentId: String = ""): Boolean = when (kind) {
+        LetterActionKind.ATTACHMENT_ADD -> editable || canAddAttachments
+        LetterActionKind.ATTACHMENT_REMOVE -> attachmentId in removableAttachmentIds
+        else -> editable
+    }
+
+    companion object {
+        val None = LetterActionAvailability()
+    }
+}
+
+/**
+ * 連網送出的一次信稿編輯或附件動作：只存在記憶體，不進離線佇列、也不先寫本機信稿。
+ * 4 秒復原窗內畫面靠這一筆顯示新內容；App 被關掉就整個消失，本機信稿從頭到尾沒被改過。
+ * 一封信就是一個實體（雲端的版號是整封的），所以同一刻只有一筆在路上。
+ */
+data class OnlineLetterAction(
+    override val clientMutationId: String,
+    val letterId: String,
+    override val draftId: String,
+    val kind: LetterActionKind,
+    val text: String = "",
+    val recipients: List<Recipient> = emptyList(),
+    val paragraphIndex: Int = 0,
+    val attachmentId: String = "",
+    val fileName: String = "",
+    val sizeBytes: Long = 0,
+    /**
+     * ATTACHMENT_ADD 的整批附件：同一次選了 a.pdf 與 b.pdf 就一起顯示、一起送。
+     * 雲端一次只收一個附件，送出時依序換成各自的 client_mutation_id（第一個沿用這一筆的 id）。
+     */
+    val addedAttachments: List<LetterAttachment> = emptyList(),
+    /**
+     * 這一趟已經拿到回執的檔案：重試時跳過，不再送第二次。
+     * 明確被拒換新 id 重送時，已成功的檔案也一併從 [addedAttachments] 拿掉（雲端已補拉回來）。
+     */
+    val confirmedAttachmentIds: Set<String> = emptySet(),
+    override val phase: OnlineActionPhase,
+    override val notBefore: Long,
+    override val rejection: MutationRejection? = null,
+    /** 被拒（版本衝突、找不到等非網路原因）：補拉一次，信稿以雲端最新內容為準。 */
+    override val needsRefresh: Boolean = false,
+    /** 這一次是同一個 id 的重試：雲端若還是回同一個拒絕，就不再留重試圖示。 */
+    override val retried: Boolean = false,
+) : OnlineActionRecord<OnlineLetterAction> {
+    override val entityId: String get() = letterId
+
+    /** 還沒拿到回執的檔案（依選取順序）：畫面列「還沒送成」、重試只送這些。 */
+    val pendingAttachments: List<LetterAttachment>
+        get() = addedAttachments.filter { it.attachmentId !in confirmedAttachmentIds }
+
+    val field: LetterField get() = kind.field ?: LetterField.LETTER_FIELD_ATTACHMENTS
+
+    override fun patched(
+        phase: OnlineActionPhase,
+        rejection: MutationRejection?,
+        needsRefresh: Boolean,
+        retried: Boolean,
+    ): OnlineLetterAction = copy(
+        phase = phase,
+        rejection = rejection,
+        needsRefresh = needsRefresh,
+        retried = retried,
+    )
+}
+
+/** 一輪信稿連網送出的結果：還要等多久，以及哪些成功、哪些被拒（呼叫端拿去補拉）。 */
+data class OnlineLetterFlush(
+    val earliestDueInMs: Long? = null,
+    val applied: List<OnlineLetterAction> = emptyList(),
+    val rejected: List<OnlineLetterAction> = emptyList(),
+    /** 這一輪要補拉的草稿：成功、被拒（非網路原因）與重試後仍是同一個拒絕的都在這裡。 */
+    val refreshDraftIds: Set<String> = emptySet(),
+)
 
 /** 一輪連網送出的結果：還要等多久，以及哪些成功、哪些被拒（呼叫端拿去補拉與重算提醒）。 */
 data class OnlineTodoFlush(
@@ -577,6 +696,18 @@ class DraftEditor(
         onChanged = ::bumpOnline,
     )
 
+    // ---------------------------------------------------------------- 連網送出的信稿欄位與附件
+
+    /**
+     * 信稿的改字與附件（票 #110）：與待辦同一套引擎，一封信同時只有一筆在路上。
+     * 按下立刻變、4 秒復原只存在記憶體；到期才用 client_mutation_id 連網送出。
+     */
+    private val onlineLetters = OnlineActionEngine<OnlineLetterAction>(
+        clock = clock,
+        schedule = schedule,
+        onChanged = ::bumpOnline,
+    )
+
     fun onlinePendingAnswerFor(pendingId: String): OnlinePendingAnswer? = onlinePendingAnswers.current(pendingId)
 
     fun onlinePendingAnswer(clientMutationId: String): OnlinePendingAnswer? = onlinePendingAnswers.byId(clientMutationId)
@@ -597,7 +728,8 @@ class DraftEditor(
     fun isOnlineAction(clientMutationId: String): Boolean =
         online.byId(clientMutationId) != null ||
             onlinePendingAnswers.byId(clientMutationId) != null ||
-            onlineSuggestionDecisions.byId(clientMutationId) != null
+            onlineSuggestionDecisions.byId(clientMutationId) != null ||
+            onlineLetters.byId(clientMutationId) != null
 
     /**
      * 畫面上的那一張待查卡：4 秒復原窗與送出中都用使用者的答案，雲端回覆後才換成雲端內容。
@@ -671,6 +803,103 @@ class DraftEditor(
                 notBefore = now + UndoWindow.WINDOW_MS,
             ).also { onlinePendingAnswers.start(it) }
         } ?: return null
+        return action.clientMutationId
+    }
+
+    fun onlineLetterAction(letterId: String): OnlineLetterAction? = onlineLetters.current(letterId)
+
+    fun onlineLetterActionById(clientMutationId: String): OnlineLetterAction? = onlineLetters.byId(clientMutationId)
+
+    fun hasOnlineLetterAction(letterId: String): Boolean = onlineLetterAction(letterId) != null
+
+    /** 等復原或送出中的信稿：背景補拉先不算這封，畫面上的內容要等雲端回覆才算數。 */
+    fun onlineLetterActionsInFlight(draftId: String): List<OnlineLetterAction> = onlineLetters.inFlight(draftId)
+
+    /** 這封信現在能不能改：畫面與 start 共用這一份。 */
+    fun letterActionAvailability(letterId: String, onlineNow: Boolean): LetterActionAvailability =
+        onlineLetters.locked {
+            val pending = onlineLetters.current(letterId)
+            if (onlineNow &&
+                pending != null &&
+                pending.kind == LetterActionKind.ATTACHMENT_ADD &&
+                pending.phase == OnlineActionPhase.WAITING_UNDO
+            ) {
+                // 還在等復原的整批附件：同一次選的後幾個檔案可以再併進來，其他欄位仍先讓它完成。
+                return@locked LetterActionAvailability(canAddAttachments = true)
+            }
+            onlineLetterPlan(letterId, onlineNow)?.availability ?: LetterActionAvailability.None
+        }
+
+    /**
+     * 按下改一欄、加附件或移除附件。收不收完全由 [letterActionAvailability] 決定，
+     * 這裡只負責在通過之後記在記憶體並排 4 秒後的送出。
+     */
+    fun startOnlineLetterAction(
+        letterId: String,
+        kind: LetterActionKind,
+        text: String = "",
+        recipients: List<Recipient> = emptyList(),
+        paragraphIndex: Int = 0,
+        attachmentId: String = "",
+        fileName: String = "",
+        sizeBytes: Long = 0,
+        onlineNow: Boolean,
+    ): String? {
+        val now = clock.nowMs()
+        val action = onlineLetters.locked {
+            // 同一次選了多個附件：第一筆還在等復原（還沒真的送出去）就併進同一筆，整批一起送。
+            // 離線時畫面判斷是「不能新增」，這裡也要回 null，不能讓回呼把檔案塞進去。
+            if (kind == LetterActionKind.ATTACHMENT_ADD && onlineNow) {
+                val pending = onlineLetters.current(letterId)
+                if (pending != null &&
+                    pending.kind == LetterActionKind.ATTACHMENT_ADD &&
+                    pending.phase == OnlineActionPhase.WAITING_UNDO
+                ) {
+                    val added = LetterAttachment.newBuilder()
+                        .setAttachmentId(attachmentId)
+                        .setFileName(fileName)
+                        .setSizeBytes(sizeBytes)
+                        .build()
+                    if (pending.addedAttachments.any { it.attachmentId == attachmentId }) return@locked pending
+                    return@locked pending.copy(addedAttachments = pending.addedAttachments + added).also {
+                        onlineLetters.put(it)
+                    }
+                }
+            }
+            val plan = onlineLetterPlan(letterId, onlineNow) ?: return@locked null
+            if (!plan.availability.allows(kind, attachmentId)) return@locked null
+            if (kind.isAttachment && attachmentId.isBlank()) return@locked null
+            OnlineLetterAction(
+                clientMutationId = ids.nextClientMutationId(),
+                letterId = letterId,
+                draftId = plan.draftId,
+                kind = kind,
+                text = if (kind.isAttachment) "" else text,
+                recipients = if (kind == LetterActionKind.TO || kind == LetterActionKind.CC || kind == LetterActionKind.BCC) {
+                    recipients
+                } else {
+                    emptyList()
+                },
+                paragraphIndex = if (kind == LetterActionKind.BODY) paragraphIndex else 0,
+                attachmentId = attachmentId,
+                fileName = if (kind == LetterActionKind.ATTACHMENT_ADD) fileName else "",
+                sizeBytes = if (kind == LetterActionKind.ATTACHMENT_ADD) sizeBytes else 0,
+                addedAttachments = if (kind == LetterActionKind.ATTACHMENT_ADD) {
+                    listOf(
+                        LetterAttachment.newBuilder()
+                            .setAttachmentId(attachmentId)
+                            .setFileName(fileName)
+                            .setSizeBytes(sizeBytes)
+                            .build(),
+                    )
+                } else {
+                    emptyList()
+                },
+                phase = OnlineActionPhase.WAITING_UNDO,
+                notBefore = now + UndoWindow.WINDOW_MS,
+            ).also { onlineLetters.start(it) }
+        } ?: return null
+        claimLetterDraft(action)
         return action.clientMutationId
     }
 
@@ -833,10 +1062,17 @@ class DraftEditor(
     }
 
     /**
-     * 畫面上的信稿：採用中的那一段先換成建議的句子，雲端收下之後才真的寫進本機。
-     * 只有已確認內容還停在建議產生那一版才換得動（跟舊佇列版的 `applyLetter` 同一個規則）。
+     * 畫面上的信稿：採用中的那一段先換成建議的句子（雲端收下之後才真的寫進本機）；
+     * 改字與附件的等復原／送出中也照使用者的動作，被拒就回到已確認內容（票 #110）。
+     * 建議只有已確認內容還停在建議產生那一版才換得動（跟舊佇列版的 `applyLetter` 同一個規則）。
      */
     fun displayLetter(source: Letter): Letter {
+        val withSuggestion = displaySuggestionOnLetter(source)
+        val action = pendingForDisplay(onlineLetters.current(source.letterId)) ?: return withSuggestion
+        return applyOnlineLetter(withSuggestion, action)
+    }
+
+    private fun displaySuggestionOnLetter(source: Letter): Letter {
         val action = onlineSuggestionDecisions.current(source.letterId) ?: return source
         if (action.phase == OnlineActionPhase.FAILED) return source
         if (action.kind != SuggestionDecisionKind.SUGGESTION_DECISION_KIND_ACCEPT) return source
@@ -993,6 +1229,321 @@ class DraftEditor(
         return sent
     }
 
+    /** 這一刻能不能改這封信：[plan] 同時回答「能改哪些」與送出要用的 draft。 */
+    private data class OnlineLetterPlan(
+        val draftId: String,
+        val availability: LetterActionAvailability,
+    )
+
+    private fun onlineLetterPlan(letterId: String, onlineNow: Boolean): OnlineLetterPlan? {
+        if (!onlineNow) return null
+        val letter = vault.letter(letterId) ?: return null
+        // 升級前留在佇列的舊列（含被拒停住、待決建議）先照原順序處理完，不從新的路插隊。
+        if (vault.mutationsForSyncEntity(letterId).isNotEmpty()) return null
+        // 這封信已經有一筆在等復原、送出中或停住：先讓它完成，或由使用者重試／放棄。
+        if (onlineLetters.current(letterId) != null) return null
+        val draftId = vault.letterDraftId(letterId) ?: return null
+        val removable = letter.attachmentsList
+            .filter { it.attachmentId.isNotBlank() && it.state != AttachmentState.ATTACHMENT_STATE_REMOVED_BY_HUMAN }
+            .map { it.attachmentId }
+            .toSet()
+        return OnlineLetterPlan(draftId, LetterActionAvailability(editable = true, removableAttachmentIds = removable))
+    }
+
+    private fun applyOnlineLetter(source: Letter, action: OnlineLetterAction): Letter = when (action.kind) {
+        LetterActionKind.ATTACHMENT_ADD -> action.addedAttachments.fold(source) { letter, added ->
+            applyLetterAttachment(
+                source = letter,
+                attachmentId = added.attachmentId,
+                action = AttachmentEditAction.ATTACHMENT_EDIT_ACTION_ADD,
+                added = added,
+            )
+        }
+        LetterActionKind.ATTACHMENT_REMOVE -> applyLetterAttachment(
+            source = source,
+            attachmentId = action.attachmentId,
+            action = AttachmentEditAction.ATTACHMENT_EDIT_ACTION_REMOVE,
+            added = null,
+        )
+        else -> applyLetterField(source, action.field, action.text, action.recipients, action.paragraphIndex)
+    }
+
+    /** 4 秒內按復原：整件事沒發生過，什麼都不送；已經開始送或已有結果就回 false。 */
+    fun undoOnlineLetterAction(clientMutationId: String): Boolean {
+        val undone = onlineLetters.undo(clientMutationId) ?: return false
+        releaseLetterDraftClaim(undone)
+        return true
+    }
+
+    /** 放棄一筆被拒的信稿動作（畫面按叉或「放棄修改」）：還沒停住就回 null。 */
+    fun discardOnlineLetterAction(clientMutationId: String): OnlineLetterAction? =
+        onlineLetters.discard(clientMutationId)?.also { clearLetterDraftFor(it) }
+
+    /**
+     * 把 4 秒窗已經過了的信稿動作送出去。每一輪只送當下到期的那幾筆；
+     * 回傳還要等多久與成功／被拒的清單，Worker 拿去排下一次、補拉被拒的草稿。
+     */
+    suspend fun flushOnlineLetterActions(): OnlineLetterFlush {
+        val due = onlineLetters.due(clock.nowMs()).map { it.clientMutationId }
+        val applied = mutableListOf<OnlineLetterAction>()
+        val rejected = mutableListOf<OnlineLetterAction>()
+        val refreshDraftIds = linkedSetOf<String>()
+        for (clientMutationId in due) {
+            val action = onlineLetters.byId(clientMutationId) ?: continue
+            if (action.phase != OnlineActionPhase.WAITING_UNDO) continue
+            // 送出前先留補拉記號：送出中被關掉時，重開會以雲端為準，不會只做一半。
+            markRefreshNeeded(action.draftId)
+            if (!onlineLetters.beginSend(clientMutationId)) continue
+            when (sendOnlineLetterCatchingCancel(action).outcome) {
+                OnlineSendOutcome.APPLIED -> {
+                    applied += action
+                    refreshDraftIds += action.draftId
+                    onlineLetters.forget(action)
+                    clearLetterDraftFor(action)
+                }
+                // 同一個 id 重試仍被拒：到此為止，信稿回到雲端內容（補拉記號留著）。
+                OnlineSendOutcome.FINALIZED -> refreshDraftIds += action.draftId
+                OnlineSendOutcome.FAILED -> {
+                    val failed = onlineLetters.byId(clientMutationId)?.takeIf { it.phase == OnlineActionPhase.FAILED }
+                    if (failed != null) {
+                        rejected += failed
+                        if (failed.needsRefresh) refreshDraftIds += failed.draftId
+                        else unmarkRefreshAfterRetryableFailure(failed.draftId)
+                    }
+                }
+            }
+        }
+        return OnlineLetterFlush(onlineLetters.earliestDueInMs(), applied, rejected, refreshDraftIds)
+    }
+
+    /**
+     * 使用者按重試（票 #110）：斷線／5xx 用同一個 client_mutation_id 再送一次（雲端已有冪等）；
+     * 明確拒絕或版本衝突是「雲端沒套用」，先補拉再換新 id、用最新的 base 重送。
+     */
+    suspend fun retryOnlineLetterAction(clientMutationId: String): Boolean {
+        val before = onlineLetters.byId(clientMutationId)
+        val retried = try {
+            retryOnlineLetterActionOnce(clientMutationId)
+        } catch (cancelled: CancellationException) {
+            onlineLetters.byId(clientMutationId)?.let { onSendCancelled(it.draftId, cancelled) }
+            throw cancelled
+        }
+        // 同一個 id 重試成功：本機稿是這一筆的，收掉；換新 id 的成功由 restart 自己清。
+        if (retried && before != null) clearLetterDraftFor(before)
+        onlineLetters.byId(clientMutationId)?.let { action ->
+            if (action.phase == OnlineActionPhase.FAILED && !action.needsRefresh) {
+                unmarkRefreshAfterRetryableFailure(action.draftId)
+            }
+        }
+        return retried
+    }
+
+    private suspend fun retryOnlineLetterActionOnce(clientMutationId: String): Boolean = retryOnlineAction(
+        online = onlineLetters,
+        clientMutationId = clientMutationId,
+        markRefreshNeeded = ::markRefreshNeeded,
+        refreshIfMarkedAndIdle = ::refreshIfMarkedAndIdle,
+        mustRestart = { it.rejection != null && it.rejection != MutationRejection.OTHER },
+        resendSameId = { action ->
+            // 本機這一刻讀不到那一封（背景補拉刪掉再寫回的中間）：筆留著等下一輪，
+            // 不把使用者的修改當成「信已不存在」收掉。
+            if (vault.letter(action.letterId) == null) missingLetter(action) else sendOnlineLetter(action)
+        },
+        restart = ::restartOnlineLetter,
+    )
+
+    /**
+     * 送出被取消（排程 REPLACE 換掉那一次工作、換帳號收掉 scope）是「等重試」，不是「等補拉」：
+     * 取消前先留的補拉記號在這裡收起來，否則下次開稿的補拉會把這一筆靜默成雲端那一版。
+     */
+    private suspend fun sendOnlineLetterCatchingCancel(action: OnlineLetterAction): OnlineSendResult =
+        try {
+            sendOnlineLetter(action)
+        } catch (cancelled: CancellationException) {
+            onSendCancelled(action.draftId, cancelled)
+        }
+
+    /** 明確拒絕：先補拉（不拿舊版撞同一個衝突），再換新 id、用最新的 base 送同一個內容。 */
+    private suspend fun restartOnlineLetter(action: OnlineLetterAction): Boolean {
+        if (action.needsRefresh) {
+            val pulled = try {
+                refresh(action.draftId)
+                true
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                false
+            }
+            // 補拉失敗就維持停住：不拿舊版去撞同一個衝突。
+            if (!pulled) return false
+        }
+        if (vault.letter(action.letterId) == null) {
+            markRefreshNeeded(action.draftId)
+            return false
+        }
+        val restarted = onlineLetters.locked {
+            if (onlineLetters.current(action.letterId)?.clientMutationId != action.clientMutationId) {
+                null
+            } else {
+                action.copy(
+                    clientMutationId = ids.nextClientMutationId(),
+                    // 已經確認成功的檔案剛才已補拉回來：從這一筆拿掉，重試不會再送一次。
+                    addedAttachments = action.pendingAttachments,
+                    confirmedAttachmentIds = emptySet(),
+                    phase = OnlineActionPhase.SENDING,
+                    rejection = null,
+                    needsRefresh = false,
+                    retried = false,
+                    notBefore = 0,
+                ).also { onlineLetters.put(it) }
+            }
+        } ?: return false
+        transferLetterDraftClaim(action, restarted)
+        markRefreshNeeded(action.draftId)
+        return when (sendOnlineLetter(restarted).outcome) {
+            OnlineSendOutcome.APPLIED -> {
+                onlineLetters.forget(restarted)
+                clearLetterDraftFor(restarted)
+                refreshIfMarkedAndIdle(action.draftId)
+                true
+            }
+            OnlineSendOutcome.FINALIZED, OnlineSendOutcome.FAILED -> false
+        }
+    }
+
+    /** 送出一次；雲端收下才把那一欄套到本機已確認內容上，版號一起前進（跟舊佇列 adopt 同一個形狀）。 */
+    private suspend fun sendOnlineLetter(action: OnlineLetterAction): OnlineSendResult {
+        val confirmed = vault.letter(action.letterId) ?: return missingLetter(action)
+        // 雲端一次只收一個附件：同一次選的整批依序送出。
+        // 已拿到回執的檔案跳過；換新 id 重送時清單只剩未完成的，所以這裡的序號就是接下來的版。
+        val outbound = if (action.kind == LetterActionKind.ATTACHMENT_ADD) {
+            action.addedAttachments.withIndex()
+                .filter { (_, added) -> added.attachmentId !in action.confirmedAttachmentIds }
+                .map { (index, added) -> attachmentAddMutation(action, confirmed, added, index) }
+        } else {
+            val body = if (action.kind == LetterActionKind.ATTACHMENT_REMOVE) {
+                Mutations.attachmentEdit(
+                    Mutations.ref(confirmed.workspaceId, action.clientMutationId, action.letterId, confirmed.revision),
+                    action.attachmentId,
+                    AttachmentEditAction.ATTACHMENT_EDIT_ACTION_REMOVE,
+                    action.fileName,
+                    action.sizeBytes,
+                )
+            } else {
+                Mutations.letterEdit(
+                    Mutations.ref(confirmed.workspaceId, action.clientMutationId, action.letterId, confirmed.revision),
+                    action.field.name,
+                    action.text,
+                    action.recipients,
+                    action.paragraphIndex,
+                )
+            }
+            listOf(
+                PendingMutation(
+                    clientMutationId = action.clientMutationId,
+                    entityId = action.letterId,
+                    kind = if (action.kind.isAttachment) MutationKind.LETTER_ATTACHMENT else MutationKind.LETTER_EDIT,
+                    field = if (action.kind.isAttachment) "attachments" else serverFieldName(action.field),
+                    baseRevision = confirmed.revision,
+                    bodyJson = ProtoJson.write(body),
+                    notBefore = 0,
+                    status = MutationStatus.PENDING,
+                    attempts = 0,
+                    lastError = null,
+                    preImageJson = ProtoJson.write(confirmed),
+                    createdAt = clock.nowMs(),
+                ),
+            )
+        }
+        // 斷線、5xx、明確拒絕、同一個 id 重試仍被拒：分類與收尾是共用規則（票 #113）。
+        // 整批附件不算「同一個內容被拒第二次」：每一輪剩下的檔案不同，仍要讓使用者只重送剩下的。
+        val sent = sendOnlineAction(
+            if (action.kind == LetterActionKind.ATTACHMENT_ADD) action.copy(retried = false) else action,
+            onlineLetters,
+        ) {
+            var last: Receipt? = null
+            for (mutation in outbound) {
+                val receipt = api.sendMutation(mutation)
+                // 任何一個被拒就停在這裡：前面的已套用，同一個 id 重試會拿回同一張回執。
+                if (receipt.status != ReceiptStatus.RECEIPT_STATUS_APPLIED) return@sendOnlineAction receipt
+                // 記住這一個檔案已經在雲端了：後面失敗時重試只送剩下的。
+                if (action.kind == LetterActionKind.ATTACHMENT_ADD) {
+                    recordAttachmentProgress(action.clientMutationId, mutation)
+                }
+                last = receipt
+            }
+            checkNotNull(last) { "沒有送出任何變更" }
+        }
+        val receipt = sent.receipt ?: return sent
+        // 雲端回的新版就是這一個動作造成的：內容與版號一起前進；補拉若先拿到更新的版本，就不拿舊版回寫。
+        val latest = vault.letter(action.letterId)
+        if (latest != null && receipt.revision >= latest.revision) {
+            vault.saveLetter(applyOnlineLetter(latest, action).toBuilder().setRevision(receipt.revision).build())
+        }
+        return sent
+    }
+
+    /**
+     * 把剛拿到回執的檔案記進這一筆的進度（引擎裡的那一筆，不是呼叫端的舊副本）。
+     * 停在中途時那一筆已經是 FAILED：先記進度，共用規則才不會把已成功的檔案再送一次。
+     */
+    private fun recordAttachmentProgress(clientMutationId: String, mutation: PendingMutation) {
+        val edit = com.toptomcruise.missy.v2.LetterAttachmentEdit.newBuilder()
+            .also { ProtoJson.parseInto(mutation.bodyJson, it) }
+            .build()
+        onlineLetters.locked {
+            val current = onlineLetters.byId(clientMutationId) ?: return@locked
+            if (edit.attachmentId in current.confirmedAttachmentIds) return@locked
+            onlineLetters.put(
+                current.copy(confirmedAttachmentIds = current.confirmedAttachmentIds + edit.attachmentId),
+            )
+        }
+    }
+
+    /**
+     * 本機這一刻讀不到那一封：留著這一筆等補拉後再送，不當成已刪除收掉
+     * （補拉原本就是先刪再寫回，讀的這一刻可能剛好在中間）。
+     */
+    private fun missingLetter(action: OnlineLetterAction): OnlineSendResult {
+        onlineLetters.fail(action.clientMutationId, MutationRejection.OTHER, needsRefresh = true)
+        return OnlineSendResult(OnlineSendOutcome.FAILED)
+    }
+
+    /**
+     * 同一筆動作裡的第 [index] 個附件。第一個沿用動作自己的 client_mutation_id，
+     * 其餘由它衍生：重試時每個檔案都拿回同一張回執，雲端只生效一次。
+     */
+    private fun attachmentAddMutation(
+        action: OnlineLetterAction,
+        confirmed: Letter,
+        added: LetterAttachment,
+        index: Int,
+    ): PendingMutation {
+        val clientMutationId = if (index == 0) action.clientMutationId else "${action.clientMutationId}-$index"
+        val revision = confirmed.revision + index
+        val body = Mutations.attachmentEdit(
+            Mutations.ref(confirmed.workspaceId, clientMutationId, action.letterId, revision),
+            added.attachmentId,
+            AttachmentEditAction.ATTACHMENT_EDIT_ACTION_ADD,
+            added.fileName,
+            added.sizeBytes,
+        )
+        return PendingMutation(
+            clientMutationId = clientMutationId,
+            entityId = action.letterId,
+            kind = MutationKind.LETTER_ATTACHMENT,
+            field = "attachments",
+            baseRevision = revision,
+            bodyJson = ProtoJson.write(body),
+            notBefore = 0,
+            status = MutationStatus.PENDING,
+            attempts = 0,
+            lastError = null,
+            preImageJson = ProtoJson.write(confirmed),
+            createdAt = clock.nowMs(),
+        )
+    }
+
     /**
      * 把 4 秒窗已經過了的待查回答與建議決定送出去。每一輪只送當下到期的那幾筆；
      * 回傳還要等多久與成功／被拒的清單，Worker 拿去排下一次、補拉被拒的草稿。
@@ -1073,6 +1624,56 @@ class DraftEditor(
             refreshDraftIds = refreshDraftIds,
         )
     }
+
+    /** 打字留本機：改到一半斷網或 App 被殺，重開後打的字還在（票 #110）。 */
+    fun letterDraftText(letterId: String, field: LetterField): String? = vault.setting(letterDraftKey(letterId, field))
+
+    fun setLetterDraftText(letterId: String, field: LetterField, text: String) {
+        vault.setSetting(letterDraftKey(letterId, field), text)
+        // 新打的字不屬於任何已經在路上的那一筆：那一筆成功或放棄時都不能把它清掉。
+        vault.clearSetting(letterDraftOwnerKey(letterId, field))
+    }
+
+    fun clearLetterDraftText(letterId: String, field: LetterField) {
+        vault.clearSetting(letterDraftKey(letterId, field))
+        vault.clearSetting(letterDraftOwnerKey(letterId, field))
+    }
+
+    /** 按完成時把這一版本機稿記在這一筆名下；之後只有在同一筆結束時才清得掉它。 */
+    private fun claimLetterDraft(action: OnlineLetterAction) {
+        if (action.kind.isAttachment) return
+        val field = action.field
+        if (vault.setting(letterDraftKey(action.letterId, field)) == null) return
+        vault.setSetting(letterDraftOwnerKey(action.letterId, field), action.clientMutationId)
+    }
+
+    /** 雲端收下或使用者明確放棄：只清這一筆的版本，之後新打的字留著。 */
+    private fun clearLetterDraftFor(action: OnlineLetterAction) {
+        if (action.kind.isAttachment) return
+        val field = action.field
+        if (vault.setting(letterDraftOwnerKey(action.letterId, field)) != action.clientMutationId) return
+        clearLetterDraftText(action.letterId, field)
+    }
+
+    /** 4 秒內復原：字還在使用者手上，只把名分收回來，不動內容。 */
+    private fun releaseLetterDraftClaim(action: OnlineLetterAction) {
+        if (action.kind.isAttachment) return
+        val field = action.field
+        if (vault.setting(letterDraftOwnerKey(action.letterId, field)) != action.clientMutationId) return
+        vault.clearSetting(letterDraftOwnerKey(action.letterId, field))
+    }
+
+    /** 換新 id 重送：本機稿的名分跟著換，新的那一筆成功才清得掉。 */
+    private fun transferLetterDraftClaim(from: OnlineLetterAction, to: OnlineLetterAction) {
+        if (to.kind.isAttachment) return
+        val field = to.field
+        if (vault.setting(letterDraftOwnerKey(to.letterId, field)) != from.clientMutationId) return
+        vault.setSetting(letterDraftOwnerKey(to.letterId, field), to.clientMutationId)
+    }
+
+    private fun letterDraftKey(letterId: String, field: LetterField) = "letter_draft:$letterId:${field.name}"
+
+    private fun letterDraftOwnerKey(letterId: String, field: LetterField) = "letter_draft_owner:$letterId:${field.name}"
 
     // ---------------------------------------------------------------- 待查
 
@@ -1573,6 +2174,7 @@ class DraftEditor(
     private fun unmarkRefreshAfterRetryableFailure(draftId: String) {
         if (onlinePendingAnswers.inFlight(draftId).any { it.needsRefresh }) return
         if (onlineSuggestionDecisions.inFlight(draftId).any { it.needsRefresh }) return
+        if (onlineLetters.inFlight(draftId).any { it.needsRefresh }) return
         if (onlineTodoActionsInFlight(draftId).any { it.needsRefresh }) return
         if (vault.mutations().any { draftIdOf(it) == draftId && it.status == MutationStatus.PENDING }) return
         vault.setSetting(refreshKey(draftId), "0")
@@ -1764,62 +2366,15 @@ class DraftEditor(
     private fun rebaseRows(entity: String, confirmedJson: String) {
         for (row in vault.mutationsForSyncEntity(entity)) vault.updateMutationPreImage(row.clientMutationId, confirmedJson)
     }
-
     /** 一個純函式：把一筆 mutation 套到一張信稿上；編輯、復原、放棄、補拉與回執都共用。 */
     private fun applyLetter(source: Letter, row: PendingMutation): Letter = when (row.kind) {
         MutationKind.LETTER_EDIT -> {
             val edit = LetterEdit.newBuilder().also { ProtoJson.parseInto(row.bodyJson, it) }.build()
-            source.toBuilder().apply {
-                when (edit.field) {
-                    LetterField.LETTER_FIELD_SUBJECT -> subject = edit.text
-                    LetterField.LETTER_FIELD_BODY -> {
-                        if (edit.paragraphIndex == 0) {
-                            val next = LetterBody.paragraphs(paragraphsList, edit.text)
-                            clearParagraphs()
-                            addAllParagraphs(next)
-                        } else if (edit.paragraphIndex < paragraphsCount) {
-                            setParagraphs(
-                                edit.paragraphIndex,
-                                getParagraphs(edit.paragraphIndex).toBuilder().setText(edit.text).build(),
-                            )
-                        }
-                    }
-                    LetterField.LETTER_FIELD_TO -> {
-                        clearTo()
-                        addAllTo(edit.recipientsList)
-                    }
-                    LetterField.LETTER_FIELD_CC -> {
-                        clearCc()
-                        addAllCc(edit.recipientsList)
-                    }
-                    LetterField.LETTER_FIELD_BCC -> {
-                        clearBcc()
-                        addAllBcc(edit.recipientsList)
-                    }
-                    else -> Unit
-                }
-                setOwnership(edit.field, source.revision)
-            }.build()
+            applyLetterField(source, edit.field, edit.text, edit.recipientsList, edit.paragraphIndex)
         }
         MutationKind.LETTER_ATTACHMENT -> {
             val edit = LetterAttachmentEdit.newBuilder().also { ProtoJson.parseInto(row.bodyJson, it) }.build()
-            source.toBuilder().apply {
-                val index = attachmentsList.indexOfFirst { it.attachmentId == edit.attachmentId }
-                if (edit.action == AttachmentEditAction.ATTACHMENT_EDIT_ACTION_ADD) {
-                    val added = edit.attachment.toBuilder()
-                        .setAttachmentId(edit.attachmentId)
-                        .setState(AttachmentState.ATTACHMENT_STATE_PRESENT)
-                        .build()
-                    if (index >= 0) setAttachments(index, added) else addAttachments(added)
-                } else if (index >= 0) {
-                    // 人移除的附件留 tombstone；AI 之後只能建議，不能讓它復活（D7A）。
-                    setAttachments(
-                        index,
-                        getAttachments(index).toBuilder().setState(AttachmentState.ATTACHMENT_STATE_REMOVED_BY_HUMAN).build(),
-                    )
-                }
-                setOwnership(LetterField.LETTER_FIELD_ATTACHMENTS, source.revision)
-            }.build()
+            applyLetterAttachment(source, edit.attachmentId, edit.action, edit.attachment)
         }
         MutationKind.SUGGESTION_DECISION -> {
             val decision = SuggestionDecision.newBuilder().also { ProtoJson.parseInto(row.bodyJson, it) }.build()
@@ -1831,6 +2386,69 @@ class DraftEditor(
         MutationKind.DRAFT_ASSIGN -> source
         else -> source
     }
+
+    /** 改一欄：佇列舊列與連網動作走同一份，不讓兩邊的合併規則不同。 */
+    private fun applyLetterField(
+        source: Letter,
+        field: LetterField,
+        text: String,
+        recipients: List<Recipient>,
+        paragraphIndex: Int,
+    ): Letter = source.toBuilder().apply {
+        when (field) {
+            LetterField.LETTER_FIELD_SUBJECT -> subject = text
+            LetterField.LETTER_FIELD_BODY -> {
+                if (paragraphIndex == 0) {
+                    val next = LetterBody.paragraphs(paragraphsList, text)
+                    clearParagraphs()
+                    addAllParagraphs(next)
+                } else if (paragraphIndex < paragraphsCount) {
+                    setParagraphs(
+                        paragraphIndex,
+                        getParagraphs(paragraphIndex).toBuilder().setText(text).build(),
+                    )
+                }
+            }
+            LetterField.LETTER_FIELD_TO -> {
+                clearTo()
+                addAllTo(recipients)
+            }
+            LetterField.LETTER_FIELD_CC -> {
+                clearCc()
+                addAllCc(recipients)
+            }
+            LetterField.LETTER_FIELD_BCC -> {
+                clearBcc()
+                addAllBcc(recipients)
+            }
+            else -> Unit
+        }
+        setOwnership(field, source.revision)
+    }.build()
+
+    /** 加或移除一個附件；人移除的留 tombstone，AI 之後只能建議，不能讓它復活（D7A）。 */
+    private fun applyLetterAttachment(
+        source: Letter,
+        attachmentId: String,
+        action: AttachmentEditAction,
+        added: LetterAttachment?,
+    ): Letter = source.toBuilder().apply {
+        val index = attachmentsList.indexOfFirst { it.attachmentId == attachmentId }
+        if (action == AttachmentEditAction.ATTACHMENT_EDIT_ACTION_ADD && added != null) {
+            val next = added.toBuilder()
+                .setAttachmentId(attachmentId)
+                .setState(AttachmentState.ATTACHMENT_STATE_PRESENT)
+                .build()
+            if (index >= 0) setAttachments(index, next) else addAttachments(next)
+        } else if (index >= 0) {
+            setAttachments(
+                index,
+                getAttachments(index).toBuilder().setState(AttachmentState.ATTACHMENT_STATE_REMOVED_BY_HUMAN).build(),
+            )
+        }
+        setOwnership(LetterField.LETTER_FIELD_ATTACHMENTS, source.revision)
+    }.build()
+
 
     private fun applyTodo(source: TodoCard, row: PendingMutation): TodoCard {
         val body = TodoAction.newBuilder().also { ProtoJson.parseInto(row.bodyJson, it) }.build()
@@ -1941,6 +2559,16 @@ class DraftEditor(
         val server = api.getDraft(draftId)
         // 記號跟新內容在同一個交易清；GET 前先留，途中被殺或斷網才會再補。
         vault.saveDraftPrepared { mergeFromServer(draftId, server) }
+        // 補拉確認這封信已經不在雲端：收掉沒有入口的失敗動作。
+        // 本機稿（打的字）不動：那個版本還沒確認成功，信被刪掉也要留給使用者。
+        val serverLetters = server.lettersList.map { it.letterId }.toSet()
+        for (action in onlineLetters.all(draftId)) {
+            if (action.letterId !in serverLetters && action.phase == OnlineActionPhase.FAILED) {
+                onlineLetters.forget(action)
+                // 只收回名分、不動內容：這個版本還沒確認成功，本機稿要留著。
+                releaseLetterDraftClaim(action)
+            }
+        }
     }
 
     /**
@@ -1964,9 +2592,11 @@ class DraftEditor(
         // 待查回答與建議決定也一樣：送出中、等復原或失敗等重試的那一題／那一封信先以使用者的動作為準。
         val onlinePendingBusy = onlinePendingAnswers.heldByRefresh(draftId).map { it.pendingId }.toSet()
         val onlineLetterBusy = onlineSuggestionDecisions.heldByRefresh(draftId).map { it.letterId }.toSet()
+        // 信稿改字與附件（票 #110）：送出中、等復原或失敗等重試的那一封也先以使用者的動作為準。
+        val onlineLetterEditBusy = onlineLetters.heldByRefresh(draftId).map { it.letterId }.toSet()
         var held = false
         for (letter in server.lettersList) {
-            if (letter.letterId in onlineLetterBusy) {
+            if (letter.letterId in onlineLetterBusy || letter.letterId in onlineLetterEditBusy) {
                 held = true
                 continue
             }
@@ -2023,7 +2653,10 @@ class DraftEditor(
         for (serverLetter in server.lettersList) {
             val local = vault.letter(serverLetter.letterId)
             val useLocal = local != null &&
-                (serverLetter.letterId in busy || serverLetter.letterId in onlineLetterBusy || local.revision > serverLetter.revision)
+                (serverLetter.letterId in busy ||
+                    serverLetter.letterId in onlineLetterBusy ||
+                    serverLetter.letterId in onlineLetterEditBusy ||
+                    local.revision > serverLetter.revision)
             merged.addLetters(if (useLocal) local!! else serverLetter)
         }
         merged.clearPending()

@@ -117,9 +117,10 @@ fun T1IconButton(
     description: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    enabled: Boolean = true,
     icon: @Composable () -> Unit,
 ) {
-    IconButton(onClick = onClick, modifier = modifier.size(MissySizes.minTouch)) {
+    IconButton(onClick = onClick, modifier = modifier.size(MissySizes.minTouch), enabled = enabled) {
         Box(Modifier.clearAndSetSemantics { contentDescription = description }) { icon() }
     }
 }
@@ -130,7 +131,11 @@ fun T1BackIcon(onClick: () -> Unit) = T1IconButton("返回", onClick) {
 }
 
 @Composable
-fun T1MoreIcon(onClick: () -> Unit, description: String = "更多動作") = T1IconButton(description, onClick) {
+fun T1MoreIcon(
+    onClick: () -> Unit,
+    description: String = "更多動作",
+    modifier: Modifier = Modifier,
+) = T1IconButton(description, onClick, modifier) {
     Icon(Icons.Rounded.MoreVert, contentDescription = null, tint = MissyColors.textPrimary)
 }
 

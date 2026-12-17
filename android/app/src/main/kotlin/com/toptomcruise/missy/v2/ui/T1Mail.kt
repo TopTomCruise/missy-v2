@@ -41,6 +41,7 @@ import com.toptomcruise.missy.v2.LetterChannel
 import com.toptomcruise.missy.v2.LetterField
 import com.toptomcruise.missy.v2.Recipient
 import com.toptomcruise.missy.v2.SuggestionDecisionKind
+import com.toptomcruise.missy.v2.data.draft.LetterActionKind
 import com.toptomcruise.missy.v2.data.draft.LetterBody
 import com.toptomcruise.missy.v2.data.draft.SuggestionDecisionAvailability
 import com.toptomcruise.missy.v2.designsystem.MissyBottomSheet
@@ -87,7 +88,7 @@ fun MailTab(ui: T1Ui, draft: DraftView, session: DraftSession, actions: T1Action
     }
     LaunchedEffect(session.edit) {
         if (session.edit == LetterFieldUi.Body && session.bodyDraft == null) {
-            session.bodyDraft = letterBody(email)
+            session.bodyDraft = actions.letterDraft(email.id, LetterField.LETTER_FIELD_BODY) ?: letterBody(email)
         }
     }
     val letterSync = draft.letterSync[email.id] ?: MutationSyncView.Synced
@@ -100,7 +101,8 @@ fun MailTab(ui: T1Ui, draft: DraftView, session: DraftSession, actions: T1Action
             .clip(mailShape)
             .background(MissyColors.raised)
             .border(MissyBorders.glass, MissyColors.borderSubtle, mailShape)
-            .padding(MissySpacing.x16),
+            .padding(MissySpacing.x16)
+            .testTag("letter-card:${email.id}"),
         verticalArrangement = Arrangement.spacedBy(MissySpacing.x12),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(MissySpacing.x8)) {
@@ -109,13 +111,23 @@ fun MailTab(ui: T1Ui, draft: DraftView, session: DraftSession, actions: T1Action
                 Chip("已修改", MissyColors.sunken, MissyColors.textPrimary)
             }
             Spacer(Modifier.weight(1f))
-            T1MoreIcon(onClick = {
-                session.moreKind = "mail"
-                session.moreId = email.id
-                session.sheet = SheetKind.More
-            })
+            T1MoreIcon(
+                onClick = {
+                    session.moreKind = "mail"
+                    session.moreId = email.id
+                    session.sheet = SheetKind.More
+                },
+                modifier = Modifier.testTag("letter-more:${email.id}"),
+            )
         }
-        MutationSyncBlock(letterSync, actions, online = ui.sync.online, corner = innerCorner)
+        MutationSyncBlock(
+            letterSync,
+            actions,
+            online = ui.sync.online,
+            corner = innerCorner,
+            retryTag = "letter-sync-retry:${email.id}",
+            discardTag = "letter-sync-discard:${email.id}",
+        )
         if (session.newSuggestion) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
                 SecondaryPillButton("有新建議${NO_BREAK_SPACE}·${NO_BREAK_SPACE}點此查看", onClick = {
@@ -134,36 +146,49 @@ fun MailTab(ui: T1Ui, draft: DraftView, session: DraftSession, actions: T1Action
             label = "收件人",
             value = if (session.edit == LetterFieldUi.To) session.toDraft else email.to.joinToString(", ") { recipientLabel(it) },
             isEditing = session.edit == LetterFieldUi.To,
-            onChange = { session.toDraft = it },
+            onChange = {
+                session.toDraft = it
+                actions.setLetterDraft(email.id, LetterField.LETTER_FIELD_TO, it)
+            },
             onStart = {
-                session.toDraft = email.to.joinToString(", ") { recipientLabel(it) }
+                // 改到一半斷網或 App 被殺：本機留著的那一份先拿回來，不從雲端那版重打。
+                session.toDraft = actions.letterDraft(email.id, LetterField.LETTER_FIELD_TO)
+                    ?: email.to.joinToString(", ") { recipientLabel(it) }
                 session.edit = LetterFieldUi.To
             },
             autoFocus = session.edit == LetterFieldUi.To,
             keyboardTypeEmail = true,
+            openTag = "letter-open:TO:${email.id}",
         )
         MailField(
             label = "主旨",
             value = if (session.edit == LetterFieldUi.Subject) session.subjectDraft else email.subject,
             isEditing = session.edit == LetterFieldUi.Subject,
-            onChange = { session.subjectDraft = it },
+            onChange = {
+                session.subjectDraft = it
+                actions.setLetterDraft(email.id, LetterField.LETTER_FIELD_SUBJECT, it)
+            },
             onStart = {
-                session.subjectDraft = email.subject
+                session.subjectDraft = actions.letterDraft(email.id, LetterField.LETTER_FIELD_SUBJECT) ?: email.subject
                 session.edit = LetterFieldUi.Subject
             },
             autoFocus = session.edit == LetterFieldUi.Subject,
+            openTag = "letter-open:SUBJECT:${email.id}",
         )
         Box(Modifier.fillMaxWidth().height(1.dp).background(MissyColors.borderSubtle))
         if (session.edit == LetterFieldUi.Body) {
             T1Input(
                 value = session.bodyDraft.orEmpty(),
-                onValueChange = { session.bodyDraft = it },
+                onValueChange = {
+                    session.bodyDraft = it
+                    actions.setLetterDraft(email.id, LetterField.LETTER_FIELD_BODY, it)
+                },
                 placeholder = "信件內文",
                 minHeight = 240.dp,
                 maxLines = 30,
                 autoFocus = true,
                 // 長信留在一個視窗高的範圍內自己捲，游標那一行才留得住。
-                modifier = Modifier.heightIn(max = 360.dp),
+                modifier = Modifier.heightIn(max = 360.dp).testTag("letter-body-input:${email.id}"),
             )
         } else {
             Column(Modifier.fillMaxWidth()) {
@@ -174,8 +199,10 @@ fun MailTab(ui: T1Ui, draft: DraftView, session: DraftSession, actions: T1Action
                                 .fillMaxWidth()
                                 .heightIn(min = MissySizes.minTouch)
                                 .clip(RoundedCornerShape(MissyRadii.chip))
+                                .testTag("letter-open:BODY:${email.id}")
                                 .clickable(role = Role.Button) {
-                                    session.bodyDraft = letterBody(email)
+                                    session.bodyDraft = actions.letterDraft(email.id, LetterField.LETTER_FIELD_BODY)
+                                        ?: letterBody(email)
                                     session.edit = LetterFieldUi.Body
                                 }
                                 .padding(vertical = MissySpacing.x8),
@@ -218,17 +245,34 @@ fun MailTab(ui: T1Ui, draft: DraftView, session: DraftSession, actions: T1Action
             }
         }
         if (session.edit != null) {
+            val kind = when (session.edit) {
+                LetterFieldUi.To -> LetterActionKind.TO
+                LetterFieldUi.Subject -> LetterActionKind.SUBJECT
+                else -> LetterActionKind.BODY
+            }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                PrimaryPillButton("完成", onClick = { commitEmail(session, email, actions) })
+                PrimaryPillButton(
+                    "完成",
+                    onClick = { commitEmail(session, email, actions) },
+                    modifier = Modifier.testTag("letter-action:${kind.name}:${email.id}"),
+                    // 亮不亮只由資料層那一個答案決定（亮著 ⇔ 按下去會收下）。
+                    enabled = email.actions.allows(kind),
+                )
             }
         }
         email.attachments.filter { it.id.isNotEmpty() }.forEach { attachment ->
-            AttachmentChip(attachment, removable = true) {
+            AttachmentChip(
+                attachment,
+                removable = true,
+                enabled = email.actions.allows(LetterActionKind.ATTACHMENT_REMOVE, attachment.id),
+                removeTag = "letter-action:ATTACHMENT_REMOVE:${email.id}:${attachment.id}",
+            ) {
                 actions.removeAttachment(email.id, attachment.id)
             }
         }
         RevisionBox(
             rewriting = session.rewriting,
+            tagPrefix = "letter-rewrite:${email.id}",
             onRewrite = { ask ->
                 if (session.rewriting != null) return@RevisionBox
                 session.rewriting = ask
@@ -239,8 +283,13 @@ fun MailTab(ui: T1Ui, draft: DraftView, session: DraftSession, actions: T1Action
             Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(MissySpacing.x8, Alignment.End),
         ) {
-            AttachmentPicker(email, actions) {
-                SecondaryPillButton("上傳附件", onClick = it)
+            AttachmentPicker(email, actions, enabled = email.actions.allows(LetterActionKind.ATTACHMENT_ADD)) {
+                SecondaryPillButton(
+                    "上傳附件",
+                    onClick = it,
+                    modifier = Modifier.testTag("letter-action:ATTACHMENT_ADD:${email.id}"),
+                    enabled = email.actions.allows(LetterActionKind.ATTACHMENT_ADD),
+                )
             }
         }
     }
@@ -257,6 +306,8 @@ private fun MailField(
     onStart: () -> Unit,
     autoFocus: Boolean,
     keyboardTypeEmail: Boolean = false,
+    /** 打開這一欄編輯的入口（測試列舉入口用）。 */
+    openTag: String = "",
 ) {
     Row(
         Modifier.fillMaxWidth(),
@@ -277,6 +328,7 @@ private fun MailField(
                 Modifier
                     .weight(1f)
                     .heightIn(min = MissySizes.minTouch)
+                    .then(if (openTag.isEmpty()) Modifier else Modifier.testTag(openTag))
                     .clickable(role = Role.Button, onClick = onStart)
                     .padding(vertical = MissySpacing.x8),
                 verticalAlignment = Alignment.CenterVertically,
@@ -319,7 +371,7 @@ private fun MailModeControl(mode: MailMode, onChange: (MailMode) -> Unit) {
 }
 
 @Composable
-private fun RevisionBox(rewriting: String?, onRewrite: (String) -> Unit) {
+private fun RevisionBox(rewriting: String?, tagPrefix: String, onRewrite: (String) -> Unit) {
     Column(
         Modifier
             .fillMaxWidth()
@@ -330,8 +382,18 @@ private fun RevisionBox(rewriting: String?, onRewrite: (String) -> Unit) {
     ) {
         T1Text("請 Missy 改", MissyType.micro)
         Row(horizontalArrangement = Arrangement.spacedBy(MissySpacing.x8)) {
-            SmallPillButton("短一點", onClick = { onRewrite("短一點") }, enabled = rewriting == null)
-            SmallPillButton("語氣正式一點", onClick = { onRewrite("語氣正式一點") }, enabled = rewriting == null)
+            SmallPillButton(
+                "短一點",
+                onClick = { onRewrite("短一點") },
+                enabled = rewriting == null,
+                modifier = Modifier.testTag("$tagPrefix:short"),
+            )
+            SmallPillButton(
+                "語氣正式一點",
+                onClick = { onRewrite("語氣正式一點") },
+                enabled = rewriting == null,
+                modifier = Modifier.testTag("$tagPrefix:formal"),
+            )
         }
     }
 }
@@ -394,7 +456,13 @@ private fun BodyTextDecoration(text: String, decoration: TextDecoration, color: 
 }
 
 @Composable
-fun AttachmentChip(attachment: AttachmentView, removable: Boolean, onRemove: () -> Unit) {
+fun AttachmentChip(
+    attachment: AttachmentView,
+    removable: Boolean,
+    enabled: Boolean = true,
+    removeTag: String = "",
+    onRemove: () -> Unit,
+) {
     Row(
         modifier = Modifier
             .clip(RoundedCornerShape(MissyRadii.chip))
@@ -406,7 +474,12 @@ fun AttachmentChip(attachment: AttachmentView, removable: Boolean, onRemove: () 
     ) {
         T1Text("${attachment.name}${NO_BREAK_SPACE}·${NO_BREAK_SPACE}${attachment.sizeLabel}", MissyType.meta, MissyColors.textPrimary)
         if (removable) {
-            T1IconButton("移除附件 ${attachment.name}", onRemove) {
+            T1IconButton(
+                description = "移除附件 ${attachment.name}",
+                onClick = onRemove,
+                modifier = if (removeTag.isEmpty()) Modifier else Modifier.testTag(removeTag),
+                enabled = enabled,
+            ) {
                 Icon(Icons.Rounded.Close, contentDescription = null, tint = MissyColors.textPrimary)
             }
         } else {
@@ -416,7 +489,12 @@ fun AttachmentChip(attachment: AttachmentView, removable: Boolean, onRemove: () 
 }
 
 @Composable
-private fun AttachmentPicker(letter: LetterView, actions: T1Actions, button: (@Composable (() -> Unit) -> Unit)) {
+private fun AttachmentPicker(
+    letter: LetterView,
+    actions: T1Actions,
+    enabled: Boolean,
+    button: (@Composable (() -> Unit) -> Unit),
+) {
     val context = LocalContext.current
     val launcher = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
         uris.forEach { uri ->
@@ -435,7 +513,7 @@ private fun AttachmentPicker(letter: LetterView, actions: T1Actions, button: (@C
             actions.addAttachment(letter.id, "att_" + UUID.randomUUID().toString().replace("-", ""), name, size)
         }
     }
-    button { launcher.launch(arrayOf("*/*")) }
+    button { if (enabled) launcher.launch(arrayOf("*/*")) }
 }
 
 @Composable
@@ -447,33 +525,51 @@ private fun LineLetterCard(letter: LetterView, sync: MutationSyncView, online: B
             .clip(shape)
             .background(MissyColors.raised)
             .border(MissyBorders.glass, MissyColors.borderSubtle, shape)
-            .padding(MissySpacing.x16),
+            .padding(MissySpacing.x16)
+            .testTag("letter-card:${letter.id}"),
         verticalArrangement = Arrangement.spacedBy(MissySpacing.x12),
     ) {
         T1Text("LINE 訊息", MissyType.micro)
-        MutationSyncBlock(sync, actions, online = online, corner = concentricRadius(MissyRadii.card, MissySpacing.x16))
+        MutationSyncBlock(
+            sync,
+            actions,
+            online = online,
+            corner = concentricRadius(MissyRadii.card, MissySpacing.x16),
+            retryTag = "letter-sync-retry:${letter.id}",
+            discardTag = "letter-sync-discard:${letter.id}",
+        )
         if (session.edit == LetterFieldUi.Body) {
             T1Input(
-                value = session.bodyDraft ?: letterBody(letter),
-                onValueChange = { session.bodyDraft = it },
+                value = session.bodyDraft ?: actions.letterDraft(letter.id, LetterField.LETTER_FIELD_BODY) ?: letterBody(letter),
+                onValueChange = {
+                    session.bodyDraft = it
+                    actions.setLetterDraft(letter.id, LetterField.LETTER_FIELD_BODY, it)
+                },
                 minHeight = 160.dp,
                 maxLines = 20,
                 autoFocus = true,
-                modifier = Modifier.heightIn(max = 260.dp),
+                modifier = Modifier.heightIn(max = 260.dp).testTag("letter-body-input:${letter.id}"),
             )
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                PrimaryPillButton("完成", onClick = {
-                    actions.editLetter(letter.id, LetterField.LETTER_FIELD_BODY, session.bodyDraft.orEmpty())
-                    session.edit = null
-                })
+                PrimaryPillButton(
+                    "完成",
+                    onClick = {
+                        actions.editLetter(letter.id, LetterField.LETTER_FIELD_BODY, session.bodyDraft.orEmpty())
+                        session.edit = null
+                        session.bodyDraft = null
+                    },
+                    modifier = Modifier.testTag("letter-action:BODY:${letter.id}"),
+                    enabled = letter.actions.allows(LetterActionKind.BODY),
+                )
             }
         } else {
             Column(
                 Modifier
                     .fillMaxWidth()
                     .heightIn(min = MissySizes.minTouch)
+                    .testTag("letter-open:BODY:${letter.id}")
                     .clickable(role = Role.Button) {
-                        session.bodyDraft = letterBody(letter)
+                        session.bodyDraft = actions.letterDraft(letter.id, LetterField.LETTER_FIELD_BODY) ?: letterBody(letter)
                         session.edit = LetterFieldUi.Body
                     }
                     .padding(vertical = MissySpacing.x8),
@@ -484,10 +580,14 @@ private fun LineLetterCard(letter: LetterView, sync: MutationSyncView, online: B
             Meta("由你在 LINE 送出")
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-            PrimaryPillButton("複製", onClick = {
-                actions.copyToClipboard(letterBody(letter))
-                actions.notice("已複製 LINE 訊息")
-            })
+            PrimaryPillButton(
+                "複製",
+                onClick = {
+                    actions.copyToClipboard(letterBody(letter))
+                    actions.notice("已複製 LINE 訊息")
+                },
+                modifier = Modifier.testTag("letter-copy:${letter.id}"),
+            )
         }
     }
 }

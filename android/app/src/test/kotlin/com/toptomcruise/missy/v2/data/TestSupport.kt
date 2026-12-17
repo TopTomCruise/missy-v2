@@ -2,6 +2,7 @@ package com.toptomcruise.missy.v2.data
 
 import com.toptomcruise.missy.v2.data.account.TestDatabaseDirs
 import app.cash.sqldelight.driver.jdbc.sqlite.JdbcSqliteDriver
+import com.toptomcruise.missy.v2.AttachmentState
 import com.toptomcruise.missy.v2.BrandFact
 import com.toptomcruise.missy.v2.Draft
 import com.toptomcruise.missy.v2.GmailConnection
@@ -252,10 +253,17 @@ class FakeCloudApi : CloudApi {
         return draft ?: error("沒有設定草稿")
     }
 
+    /** 送出的第幾筆要回 429（1 起算）：整批附件中途被拒的畫面測試用。 */
+    var reviewRejectAt: Int = -1
+    private val sendAttempts = AtomicInteger()
+
     override suspend fun sendMutation(mutation: PendingMutation): Receipt {
         failIfExpired()
         sentMutations += mutation
         receivedIds += mutation.clientMutationId
+        if (sendAttempts.incrementAndGet() == reviewRejectAt) {
+            throw com.toptomcruise.missy.v2.data.net.ApiException("quota_exceeded", 429, "quota")
+        }
         receipts[mutation.clientMutationId]?.let { return it }
         // 待辦動作可以被明確拒絕（4xx）：不套用、不算已生效。
         if (mutation.kind == MutationKind.TODO_ACTION) {
@@ -380,6 +388,29 @@ class FakeCloudApi : CloudApi {
                 else -> todo.toBuilder()
             }
             draft = current.toBuilder().setTodos(index, next.build()).build()
+            return
+        }
+        if (mutation.kind == MutationKind.LETTER_ATTACHMENT) {
+            // 真雲端一次收一個附件：新增放進清單、人移除的留 tombstone（同 workspace-do.ts）。
+            val index = current.lettersList.indexOfFirst { it.letterId == mutation.entityId }
+            if (index < 0) return
+            val edit = com.toptomcruise.missy.v2.LetterAttachmentEdit.newBuilder()
+                .also { ProtoJson.parseInto(mutation.bodyJson, it) }
+                .build()
+            val before = current.getLetters(index)
+            val at = before.attachmentsList.indexOfFirst { it.attachmentId == edit.attachmentId }
+            val letter = before.toBuilder().apply {
+                if (edit.action == com.toptomcruise.missy.v2.AttachmentEditAction.ATTACHMENT_EDIT_ACTION_ADD) {
+                    val added = edit.attachment.toBuilder().setState(AttachmentState.ATTACHMENT_STATE_PRESENT).build()
+                    if (at >= 0) setAttachments(at, added) else addAttachments(added)
+                } else if (at >= 0) {
+                    setAttachments(
+                        at,
+                        getAttachments(at).toBuilder().setState(AttachmentState.ATTACHMENT_STATE_REMOVED_BY_HUMAN).build(),
+                    )
+                }
+            }.build()
+            draft = current.toBuilder().setLetters(index, letter).build()
             return
         }
         if (mutation.kind != MutationKind.LETTER_EDIT) return
