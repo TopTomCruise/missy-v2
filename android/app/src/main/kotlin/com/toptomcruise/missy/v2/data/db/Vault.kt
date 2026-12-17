@@ -933,17 +933,6 @@ class Vault(
         q.deleteSetting(key)
     }
 
-    /**
-     * 只清自己那一版：目前的值還是這一筆送出去的那一版才刪（[matches] 由呼叫端用同一個正規化判斷）。
-     *
-     * 送出成功時用來收掉「打到一半的草稿字」（開新案的短名稱）：送出途中使用者又打了新的字，
-     * 記的是另一版，回執不可以把它清掉；目前的值還是這一筆送出去的那一版才收掉。
-     */
-    fun clearSettingIf(key: String, matches: (String) -> Boolean) {
-        val current = setting(key) ?: return
-        if (matches(current)) clearSetting(key)
-    }
-
     fun putProcessing(recordingId: String, phase: String, detail: String) {
         q.putProcessingState(recordingId, phase, detail, clock.nowMs())
     }

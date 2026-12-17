@@ -151,19 +151,27 @@ class DealCoordinator(
                 notBefore = clock.nowMs() + UndoWindow.WINDOW_MS,
             )
             assignments.start(started)
+            // 這一刻輸入框裡的那一版名字記在這一筆名下：之後只有它送出成功才清得掉，
+            // 送出途中新打的字是下一筆（與信稿 clearLetterDraftFor 同一套 owner key 形狀）。
+            claimDealNewName(started)
             started
         } ?: return null
         return action.clientMutationId
     }
 
     /** 4 秒內按復原：整件事沒發生過，什麼都不送；已經開始送或已有結果就回 false。 */
-    fun undoOnlineAssignment(clientMutationId: String): Boolean = assignments.undo(clientMutationId) != null
+    fun undoOnlineAssignment(clientMutationId: String): Boolean {
+        val undone = assignments.undo(clientMutationId)
+        if (undone != null) releaseDealNewNameClaim(undone)
+        return undone != null
+    }
 
     /**
      * 放棄一筆被拒的歸案（畫面按叉）：這一筆不要再送，本機資料本來就沒被改過。
      * 只有「失敗、畫面亮著」的這一筆能放棄；送出中的要等回執。
      */
-    fun dismissOnlineAssignment(clientMutationId: String): OnlineDealAssignment? = assignments.discard(clientMutationId)
+    fun dismissOnlineAssignment(clientMutationId: String): OnlineDealAssignment? =
+        assignments.discard(clientMutationId)?.also { releaseDealNewNameClaim(it) }
 
     /** 同一次讀取同時回答「能不能做」與「要用哪一份草稿送」；畫面與 start 共用這一份。 */
     private data class AssignmentPlan(
@@ -353,13 +361,9 @@ class DealCoordinator(
                     ).toJson(),
                 )
             }
-            // 打的名字已經用在雲端那一案：只清「這一筆送出去的那一版」。
-            // 送出途中使用者又打了別的名字，那是下一筆的事，回執不可以把它清掉。
-            if (action.kind == DealAssignKind.NEW) {
-                vault.clearSettingIf(dealNewNameKey(action.draftId)) {
-                    DealShortNameRules.normalized(it) == action.targetShortName
-                }
-            }
+            // 打的名字已經用在雲端那一案：只清「這一筆擁有的那一版」。
+            // 送出途中使用者又打了別的名字，名分已經收回，回執不可以把它清掉。
+            clearDealNewNameFor(action)
         }
     }
 
@@ -367,12 +371,42 @@ class DealCoordinator(
     fun newDealName(draftId: String): String = vault.setting(dealNewNameKey(draftId)).orEmpty()
 
     fun rememberNewDealName(draftId: String, name: String) {
-        if (name.isBlank()) {
-            vault.clearSetting(dealNewNameKey(draftId))
-        } else {
-            vault.setSetting(dealNewNameKey(draftId), name)
+        vault.transaction {
+            if (name.isBlank()) {
+                vault.clearSetting(dealNewNameKey(draftId))
+                vault.clearSetting(dealNewNameOwnerKey(draftId))
+            } else {
+                vault.setSetting(dealNewNameKey(draftId), name)
+                // 新打的字不屬於任何已經在路上的那一筆：那一筆成功或放棄時都不能把它清掉。
+                vault.clearSetting(dealNewNameOwnerKey(draftId))
+            }
         }
     }
+
+    /** 按下開新案的那一刻，把輸入框那一版記在這一筆名下（內容要對得上才記）。 */
+    private fun claimDealNewName(action: OnlineDealAssignment) {
+        if (action.kind != DealAssignKind.NEW) return
+        val current = vault.setting(dealNewNameKey(action.draftId)) ?: return
+        if (DealShortNameRules.normalized(current) != action.targetShortName) return
+        vault.setSetting(dealNewNameOwnerKey(action.draftId), action.clientMutationId)
+    }
+
+    /** 雲端收下：只清這一筆擁有的那一版，之後新打的字留著。 */
+    private fun clearDealNewNameFor(action: OnlineDealAssignment) {
+        if (action.kind != DealAssignKind.NEW) return
+        if (vault.setting(dealNewNameOwnerKey(action.draftId)) != action.clientMutationId) return
+        vault.clearSetting(dealNewNameKey(action.draftId))
+        vault.clearSetting(dealNewNameOwnerKey(action.draftId))
+    }
+
+    /** 復原或放棄：字還在使用者手上，只把名分收回來，內容不動（下一次送出可以再認領）。 */
+    private fun releaseDealNewNameClaim(action: OnlineDealAssignment) {
+        if (action.kind != DealAssignKind.NEW) return
+        if (vault.setting(dealNewNameOwnerKey(action.draftId)) != action.clientMutationId) return
+        vault.clearSetting(dealNewNameOwnerKey(action.draftId))
+    }
+
+    private fun dealNewNameOwnerKey(draftId: String) = "deal_new_name_owner:$draftId"
 
     // ---------------------------------------------------------------- 跨品牌選案（連網送出）
 

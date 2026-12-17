@@ -373,6 +373,34 @@ class AssignmentOnlineTest {
     }
 
     /**
+     * 退修第 3 輪（統一「只清自己擁有的本機稿」）：失敗後使用者把同一段字重新打一次
+     * （先清空、再打一樣的），那是新的那一版；舊那一筆重試成功不能把它清掉。
+     * 用 owner key 才分得出來，比對內容分不出「同一段字的另一版」。
+     */
+    @Test
+    fun reviewRetryKeepsRetypedSameName() {
+        seedTwoDeals()
+        seedDraft("draft_a", dealA, DraftAssignmentStatus.DRAFT_ASSIGNMENT_STATUS_SUGGESTED)
+        repository.rememberNewDealName("draft_a", "原案")
+        val id = requireNotNull(repository.createDealForDraftOnline("draft_a", "原案"))
+        api.assignUnavailable = true
+        clock.now += 4_000
+        runBlocking { repository.flushOnlineAssignments() }
+        api.assignUnavailable = false
+        assertEquals(OnlineActionPhase.FAILED, deals.onlineAssignment("draft_a")?.phase)
+
+        // 使用者把輸入框清空再打一次一樣的字：內容相同、版本不同。
+        repository.rememberNewDealName("draft_a", "")
+        repository.rememberNewDealName("draft_a", "原案")
+
+        assertEquals(
+            DealAssignmentRetry.APPLIED,
+            runBlocking { repository.retryDealAssignmentNow(id) },
+        )
+        assertEquals("重新打過的同一段字要留下", "原案", repository.newDealName("draft_a"))
+    }
+
+    /**
      * 退修第 1 輪（擋合併）：雲端已經套用但回應遺失；補拉把本機留在舊案並留著重試。
      * 重開後記憶體那一筆不見了，補拉記號要還在，啟動補拉才對得到雲端那一版。
      */
