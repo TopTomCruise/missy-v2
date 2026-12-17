@@ -65,6 +65,12 @@ class OnlineActionEngine<A : OnlineActionRecord<A>>(
     private val lock = Any()
     private val actions = LinkedHashMap<String, A>()
 
+    /**
+     * 這一筆「還在處理」等過幾次、總共等掉多少毫秒（票 #164 退修）。
+     * 只存在記憶體：它算的是「這個使用者這一次等多久」，不是要留到下次的資料。
+     */
+    private val processingWaits = HashMap<String, LongArray>()
+
     /** 在鎖內算一次：畫面問「亮不亮」與 start 問「收不收」用同一份答案。 */
     fun <R> locked(block: () -> R): R = synchronized(lock) { block() }
 
@@ -157,6 +163,8 @@ class OnlineActionEngine<A : OnlineActionRecord<A>>(
     /** 開始送：等復原、等重試或被拒的都可以（後兩者就是重試）。收不到就 false。 */
     fun beginSend(clientMutationId: String, retried: Boolean = false): Boolean {
         val started = synchronized(lock) {
+            // 使用者自己按的重試是新的開始：「還在處理」等多久重新算，不要拿上一輪的額度。
+            if (retried) processingWaits.remove(clientMutationId)
             val current = actions.values.firstOrNull { it.clientMutationId == clientMutationId }
                 ?: return@synchronized false
             if (current.phase != OnlineActionPhase.WAITING_UNDO &&
@@ -176,14 +184,29 @@ class OnlineActionEngine<A : OnlineActionRecord<A>>(
      * 雲端說這一筆還在處理（票 #164）：不是被拒，也不是沒送出去。
      * 回到「等送去」的狀態、過 [delayMs] 之後用**同一個** client_mutation_id 再送；
      * 畫面靠[WAITING_RETRY] 維持原本送出的樣子（打的字還在），復原也不再受理。
+     *
+     * 等夠了就停損（[PROCESSING_RETRY_MAX_ATTEMPTS]／[PROCESSING_RETRY_MAX_WAIT_MS]）：
+     * 這一筆轉成失敗，回到已確認的內容，只留「再試一次」——不讓畫面永遠停在送出中。
      */
     fun retryLater(clientMutationId: String, delayMs: Long): A? {
         val delay = delayMs.coerceAtLeast(MIN_RETRY_DELAY_MS)
-        val waited = synchronized(lock) {
+        val settled = synchronized(lock) {
             val current = actions.values.firstOrNull { it.clientMutationId == clientMutationId }
                 ?: return@synchronized null
             // 只從「送出中」轉：已經有結果或已經在等的不動。
             if (current.phase != OnlineActionPhase.SENDING) return@synchronized null
+            val seen = processingWaits[clientMutationId] ?: longArrayOf(0L, 0L)
+            val attempts = seen[0] + 1
+            val waitedMs = seen[1] + delay
+            if (attempts >= PROCESSING_RETRY_MAX_ATTEMPTS || waitedMs >= PROCESSING_RETRY_MAX_WAIT_MS) {
+                processingWaits.remove(clientMutationId)
+                return@synchronized current.patched(
+                    phase = OnlineActionPhase.FAILED,
+                    rejection = MutationRejection.OTHER,
+                    needsRefresh = false,
+                ).also { actions[current.entityId] = it }
+            }
+            processingWaits[clientMutationId] = longArrayOf(attempts, waitedMs)
             current.patched(
                 phase = OnlineActionPhase.WAITING_RETRY,
                 rejection = null,
@@ -192,9 +215,9 @@ class OnlineActionEngine<A : OnlineActionRecord<A>>(
             ).also { actions[current.entityId] = it }
         } ?: return null
         onChanged()
-        // 時間到了要有人醒來送：跟 4 秒復原窗同一條排程。
-        schedule(delay)
-        return waited
+        // 時間到了要有人醒來送：跟 4 秒復原窗同一條排程。停損的那一筆不用再排。
+        if (settled.phase == OnlineActionPhase.WAITING_RETRY) schedule(delay)
+        return settled
     }
 
     /** 送出被拒或斷線：回到已確認內容，只留這一筆等重試。 */
@@ -212,7 +235,10 @@ class OnlineActionEngine<A : OnlineActionRecord<A>>(
     /** 這一筆有結果了（成功、放棄、或到此為止）：不要誤刪後來的那一筆。 */
     fun forget(action: A) {
         synchronized(lock) {
-            if (actions[action.entityId]?.clientMutationId == action.clientMutationId) actions.remove(action.entityId)
+            if (actions[action.entityId]?.clientMutationId == action.clientMutationId) {
+                actions.remove(action.entityId)
+                processingWaits.remove(action.clientMutationId)
+            }
         }
         onChanged()
     }
@@ -222,6 +248,7 @@ class OnlineActionEngine<A : OnlineActionRecord<A>>(
             val current = actions.values.firstOrNull { it.clientMutationId == clientMutationId }
                 ?: return@synchronized false
             actions.remove(current.entityId)
+            processingWaits.remove(clientMutationId)
             true
         }
         if (gone) onChanged()
@@ -273,7 +300,9 @@ suspend fun <A : OnlineActionRecord<A>> sendOnlineAction(
             // 同一筆還在雲端處理（票 #164）：不是被拒絕，也不是沒送出去。
             // 換 id 會白白多做一次，所以等雲端說的時間、用同一個 id 再送；
             // 畫面維持送出中（打的字還在），不要退成「再試一次」。
-            online.retryLater(action.clientMutationId, error.retryAfterMs)
+            // 等夠了（[retryLater] 停損）就退成失敗，讓使用者自己決定要不要再試。
+            val settled = online.retryLater(action.clientMutationId, error.retryAfterMs)
+            if (settled?.phase == OnlineActionPhase.FAILED) return OnlineSendResult(OnlineSendOutcome.FAILED)
             return OnlineSendResult(OnlineSendOutcome.RETRY_LATER)
         }
         if (action.retried && !error.retryable) {

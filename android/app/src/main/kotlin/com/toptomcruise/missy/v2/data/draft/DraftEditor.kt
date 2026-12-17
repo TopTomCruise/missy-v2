@@ -1912,8 +1912,11 @@ class DraftEditor(
             else -> RewriteAsk.REWRITE_ASK_UNSPECIFIED
         }
         val clientMutationId = ids.nextClientMutationId()
-        val deadline = clock.nowMs() + maxWaitMs
-        // 兩個上限都要有：時間是給使用者的，次數是給「時鐘不會動」的環境（測試、暫停中的裝置）。
+        val startedAt = clock.nowMs()
+        // 真的等掉多少自己記：牆上的時鐘不一定會動（測試、暫停中的裝置），
+        // 預算是給使用者的，只認真的等掉的時間，不認一個可能不會前進的時鐘。
+        var waitedMs = 0L
+        // 兩個上限都要有：時間是給使用者的，次數是給「時鐘不會動」的環境。
         for (attempt in 1..REWRITE_PROCESSING_MAX_ATTEMPTS) {
             try {
                 val suggestion = api.rewrite(letterId, serverFieldName(field), paragraphIndex, entry, askName, clientMutationId)
@@ -1921,8 +1924,16 @@ class DraftEditor(
                 return suggestion
             } catch (busy: ApiException) {
                 // 同一個 id 的一筆還在雲端處理：不是失敗，等一等再用同一個 id 問一次。
-                if (!busy.isProcessing || attempt == REWRITE_PROCESSING_MAX_ATTEMPTS || clock.nowMs() >= deadline) throw busy
-                delay(busy.retryAfterMs.coerceAtLeast(MIN_RETRY_DELAY_MS))
+                if (!busy.isProcessing || attempt == REWRITE_PROCESSING_MAX_ATTEMPTS) throw busy
+                waitedMs = maxOf(waitedMs, clock.nowMs() - startedAt)
+                val leftMs = maxWaitMs - waitedMs
+                // 剩下的預算連一次最短的等待都不夠：不要再拖，直接當失敗。
+                if (leftMs < MIN_RETRY_DELAY_MS) throw busy
+                // 單次等待不超過剩餘預算：雲端的「還在處理」可能回近五分鐘，
+                // 但使用者只願意坐在這裡三十秒，不能拿整段去睡。
+                val waitMs = busy.retryAfterMs.coerceIn(MIN_RETRY_DELAY_MS, leftMs)
+                delay(waitMs)
+                waitedMs += waitMs
             }
         }
         // 迴圈一定在上面 return 或 throw；這行只讓編譯器閉嘴。

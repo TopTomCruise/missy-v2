@@ -8,6 +8,8 @@ import com.toptomcruise.missy.v2.FieldOwner
 import com.toptomcruise.missy.v2.Letter
 import com.toptomcruise.missy.v2.LetterEdit
 import com.toptomcruise.missy.v2.LetterField
+import com.toptomcruise.missy.v2.MutationInProgressResponse
+import com.toptomcruise.missy.v2.RewriteLetterRequest
 import com.toptomcruise.missy.v2.LocalSourceRef
 import com.toptomcruise.missy.v2.PendingAnswer
 import com.toptomcruise.missy.v2.PendingStatus
@@ -38,6 +40,7 @@ import com.toptomcruise.missy.v2.data.draft.MutationSender
 import com.toptomcruise.missy.v2.data.draft.MutationStatus
 import com.toptomcruise.missy.v2.data.draft.PendingMutation
 import com.toptomcruise.missy.v2.data.draft.UndoWindow
+import com.toptomcruise.missy.v2.data.net.ApiException
 import com.toptomcruise.missy.v2.data.net.ProtoJson
 import com.toptomcruise.missy.v2.data.terms.RememberedTermsCodec
 import com.toptomcruise.missy.v2.data.testVault
@@ -366,6 +369,31 @@ class ContractVectorReplayTest {
         assertFalse(vector.getJSONObject("expect").getBoolean("negative_brand_fact"))
         val next = vector.getJSONObject("next_meeting_same_brand").getJSONArray("pending")
         assertEquals("quant_target", next.getJSONObject(0).getString("question_key"))
+    }
+
+    /**
+     * 票 #164 退修：409「還在處理」與改寫請求是新的線路格式（contract/proto/missy/v2/http.proto），
+     * 兩端讀同一份黃金本文。手機送出的改寫本文要解析得回同一筆，409 的信封也要讀得到同一個等待時間。
+     */
+    @Test
+    fun `mutation-in-progress：409 信封與改寫請求跨端讀同一份`() {
+        val vector = vector("mutation-in-progress.json")
+        assertEquals(409, vector.getInt("status"))
+
+        val inProgress = parseOf<MutationInProgressResponse>(vector.getJSONObject("body"))
+        assertEquals(ApiException.CODE_IN_PROGRESS, inProgress.error.code)
+        assertEquals(1000L, inProgress.error.retryAfterMs.toLong())
+
+        val golden = parseOf<RewriteLetterRequest>(vector.getJSONObject("rewriteRequest"))
+        assertEquals("cm_vector_rewrite", golden.clientMutationId)
+        // 手機是照契約組請求本文（ApiClient.rewrite）：寫出去再讀回來要等於黃金本文那一筆。
+        val written = RewriteLetterRequest.newBuilder()
+            .setField("subject")
+            .setParagraphIndex(1)
+            .setAsk("shorter")
+            .setClientMutationId("cm_vector_rewrite")
+            .build()
+        assertEquals(golden, parseOf<RewriteLetterRequest>(JSONObject(ProtoJson.write(written))))
     }
 
     private fun parseTerms(vector: JSONObject): List<com.toptomcruise.missy.v2.RememberedTerm> {

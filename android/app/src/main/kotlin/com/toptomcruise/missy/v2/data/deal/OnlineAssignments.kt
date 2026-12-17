@@ -68,16 +68,19 @@ data class OnlineDealAssignment(
         rejection: MutationRejection?,
         needsRefresh: Boolean,
         retried: Boolean,
+        notBefore: Long,
     ): OnlineDealAssignment = copy(
         phase = phase,
         rejection = rejection,
         needsRefresh = needsRefresh,
         retried = retried,
+        notBefore = notBefore,
     )
 
-    /** 畫面要不要用使用者的動作蓋掉資料庫的內容：等復原與送出中都算。 */
+    /** 畫面要不要用使用者的動作蓋掉資料庫的內容：等復原、送出中、等雲端處理完都算。 */
     val showsTarget: Boolean
-        get() = phase == OnlineActionPhase.WAITING_UNDO || phase == OnlineActionPhase.SENDING
+        get() = phase == OnlineActionPhase.WAITING_UNDO || phase == OnlineActionPhase.SENDING ||
+            phase == OnlineActionPhase.WAITING_RETRY
 
     /** 等復原與送出中顯示的案子；開新案還沒拿到雲端 id，先只顯示名字。 */
     val displayDealId: String
