@@ -7,10 +7,11 @@
 - **Logical Tenant Isolation**：租戶隔離靠每 Workspace 獨立 `WorkspaceDO` 儲存與 `WorkspaceContext` 型別邊界，不是專用主機或專用資料庫實例。
 - **OAuth & Webhook Hardening**：用戶連接之 Gmail / Calendar / LINE 等第三方憑證須以租戶隔離加密存放於 Token Vault，僅在授權執行閘門內解密使用；所有外部 Webhook 必先驗簽並以事件 ID 去重冪等處理。
 
-## 2. 薄 Harness、防提示詞注入與上游零留存（ZDR）
-- **Thin Harness & Untrusted Input Isolation**：客戶來信、逐字稿與名片文字一律標記為不可信資料區段，與系統指令隔離；高風險與不可逆工具（外寄、刪除、授權變更）由確定性程式碼查驗人類簽章回執，模型文字與 Prompt Injection 無法繞過。
-- **Ephemeral Audio/Transcript & ZDR**：會中串流音訊與完整逐字原話以不可序列化至永久儲存的 `Ephemeral` 容器處理，轉出提詞與結構化筆記後即刻釋放；上游 STT/LLM client 只能由已驗證 ZDR 的 endpoint／model／區域白名單建構。
-- **Cost & Loop Breakers**：每日 Token／音訊分鐘數為全域上限（`DirectoryDO` 跨租戶累計），單輪迴圈步數按 Workspace 設上限；超限即降級回狀態碼。
+## 2. 薄 Harness、防提示詞注入與上游留存
+- **Thin Harness & Untrusted Input Isolation**：來信、逐字稿、名片文字是不可信資料，與系統指令隔離；高風險與不可逆工具（外寄、刪除、授權變更）由確定性程式碼驗人類簽章回執，Prompt Injection 繞不過。
+- **Ephemeral Audio/Transcript**：會中音訊與完整逐字原話放不可序列化至永久儲存的 `Ephemeral` 容器，轉出提詞與結構化筆記後即釋放。
+- **上游 client 與留存**：只由 `providers/zdr.ts` 白名單的 endpoint／model／區域建構；三類：保證不留存、主動刪除（Soniox 取回後刪轉寫與檔案）、已接受風險（opendesign `owner-accepted-risk`，Tom 2026-12-11 接受）。
+- **Cost & Loop Breakers**：每日 Token／音訊分鐘數為全域上限（`DirectoryDO` 跨租戶累計），單輪迴圈步數按 Workspace 設限；超限降級回狀態碼。
 
 ## 3. 資料庫遷移、零個資觀測與環境隔離
 - **Schema Migration & Rollback**：所有雲端 SQLite（DO / D1）表結構變更必附向前遷移腳本與舊資料升級測試，禁止無遷移直接改表。
