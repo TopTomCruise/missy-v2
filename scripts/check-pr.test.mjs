@@ -2,7 +2,7 @@
 // 執行：node --test scripts/check-pr.test.mjs
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { checkOfflineKinds, checkPr } from './check-pr.mjs';
+import { checkOfflineKinds, checkPr, guardSources, offlineKindsTouched } from './check-pr.mjs';
 
 const KOTLIN = 'android/app/src/main/kotlin/com/toptomcruise/missy/v2/ui/HomeScreen.kt';
 const TS = 'cloud/src/app.ts';
@@ -228,6 +228,52 @@ test('正式程式加回離線動作清單（enum class MutationKind）：擋', 
 
 test('資料層只讀、送、刪：通過', () => {
   offlinePasses({ files: [`M\t${VAULT_SQ}`], labels: [], sourceBefore: CLEAN_VAULT_SQ, sourceAtHead: CLEAN_VAULT_SQ });
+});
+
+test('只改 Vault 檔、內容沒有新入口：不擋（讀的是這張 PR 真的改道的檔案，不是只看 Mutations.kt）', () => {
+  offlinePasses({ files: [`M	${VAULT_SQ}`], labels: [], sources: { [VAULT_SQ]: CLEAN_VAULT_SQ } });
+});
+
+test('只改 Vault 檔、新增 INSERT INTO legacy_write：擋', () => {
+  offlineFailsWith({
+    files: [`M	${VAULT_SQ}`],
+    labels: [],
+    sources: { [VAULT_SQ]: `${CLEAN_VAULT_SQ}
+
+queued:
+INSERT INTO legacy_write(client_mutation_id) VALUES (?);` },
+  });
+});
+
+test('只改 Vault 檔、讀不到那一版的內容：擋', () => {
+  offlineFailsWith({ files: [`M	${VAULT_SQ}`], labels: [], sources: { [VAULT_SQ]: null } });
+});
+
+test('guardSources：逐檔讀這張 PR 改到的守門檔案，只改 Vault 時拿的是 Vault 的內容', () => {
+  const seen = [];
+  const read = (commit, file) => {
+    seen.push(`${commit}:${file}`);
+    return `contents of ${file}`;
+  };
+  assert.deepEqual(guardSources({ files: [`M	${VAULT_SQ}`], head: 'abc123', read }), {
+    [VAULT_SQ]: `contents of ${VAULT_SQ}`,
+  });
+  assert.deepEqual(seen, [`abc123:${VAULT_SQ}`]);
+});
+
+test('guardSources：Mutations.kt 與 Vault 檔都改時兩個都讀（不是只掃 Mutations.kt）', () => {
+  const sources = guardSources({
+    files: [`M	${MUTATION_KINDS}`, `M	${VAULT_SQ}`],
+    head: 'abc123',
+    read: (commit, file) => file,
+  });
+  assert.deepEqual(Object.keys(sources).toSorted(), [MUTATION_KINDS, VAULT_SQ].toSorted());
+});
+
+test('offlineKindsTouched：只改 Vault、內容乾淨又沒有給內容時不誤判成「有寫」', () => {
+  // 沒有 sources 也沒有 sourceAtHead（舊呼叫端）＝真的沒讀到：照 fail closed 當有。
+  assert.equal(offlineKindsTouched({ files: [`M	${VAULT_SQ}`] }), true);
+  assert.equal(offlineKindsTouched({ files: [`M	${VAULT_SQ}`], sources: { [VAULT_SQ]: CLEAN_VAULT_SQ } }), false);
 });
 
 test('讀不到改完的內容就不放行：證明不了沒有入列入口就當有', () => {
