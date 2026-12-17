@@ -301,18 +301,21 @@ class CrossBrandDealDataTest {
         runBlocking { repository.flushCrossBrandAssignments() }
         assertEquals("前提：送出失敗，留重試", id, awaitDeal().crossBrandRetryId)
 
-        // 使用者改點同品牌的〈品牌官網改版〉，雲端已經收下（版號 2）。
+        // 舊的那一筆還亮著重試：同一份草稿先不排第二筆歸案（兩條都會改同一份歸屬）。
+        assertNull("舊的還沒收尾，新的歸案先不排", repository.assignDraftToDeal("draft_u", web))
+        assertEquals("放棄舊的那一筆之後才可以改選", true, repository.dismissCrossBrand(id))
+        assertEquals(CrossBrandRetry.GONE, runBlocking { repository.retryCrossBrandNow(id) })
+
+        // 使用者改點同品牌的〈品牌官網改版〉：照原本的歸案路徑送出去，雲端停在新選的那一案。
         assertNotNull(repository.assignDraftToDeal("draft_u", web))
         clock.now += 5_000
-        runBlocking { sender.drain() }
-        assertEquals("前提：較新的選擇已在雲端生效", web, api.serverDrafts["draft_u"]!!.dealId)
+        runBlocking { repository.flushOnlineAssignments() }
+        assertEquals("較新的選擇已在雲端生效", web, api.serverDrafts["draft_u"]!!.dealId)
         assertEquals(2L, api.serverDrafts["draft_u"]!!.revision)
-
-        assertNull("較新的歸案之後，舊的那一筆不能還亮著重試", awaitDeal().crossBrandRetryId)
-        assertEquals("按下去也不能送", CrossBrandRetry.GONE, runBlocking { repository.retryCrossBrandNow(id) })
+        assertNull("舊的那一筆已經不在路上", awaitDeal().crossBrandRetryId)
         val server = api.serverDrafts["draft_u"]!!
         assertEquals(
-            "較新的選擇被舊的跨品牌選案蓋掉：brand=${server.brandId} deal=${server.dealId} revision=${server.revision}",
+            "舊的跨品牌選案蓋掉了較新的選擇：brand=${server.brandId} deal=${server.dealId} revision=${server.revision}",
             "$brandId/$web",
             "${server.brandId}/${server.dealId}",
         )
@@ -521,11 +524,12 @@ class CrossBrandDealDataTest {
             "同品牌不是跨品牌選案",
             repository.assignDraftToDealAcrossBrands("draft_u", brandId, secondDeal),
         )
-        val queued = repository.assignDraftToDeal("draft_u", secondDeal)
-        assertNotNull("同品牌照原路排進 DRAFT_ASSIGN 佇列", queued)
+        val id = repository.assignDraftToDeal("draft_u", secondDeal)
+        assertNotNull("同品牌照原本的歸案路徑收下", id)
         clock.now += 4_000
-        runBlocking { sender.drain() }
+        runBlocking { repository.flushOnlineAssignments() }
         assertEquals(secondDeal, api.serverDrafts["draft_u"]!!.dealId)
+        assertEquals(listOf(id), api.assignCalls.map { it.clientMutationId })
         assertTrue("跨品牌那條指令完全沒被用到", api.brandAssignCalls.isEmpty())
     }
 
