@@ -77,6 +77,21 @@ object UndoWindow {
     const val WINDOW_MS = 4_000L
 }
 
+/**
+ * 雲端說「這個動作還在處理」時最短等多久再送（票 #164）。
+ * 比一次模型呼叫短很多，所以只是不要空轉；實際等多久以雲端回的 `retryAfterMs` 為準。
+ */
+const val MIN_RETRY_DELAY_MS = 500L
+
+/**
+ * 信稿改寫遇到「還在處理」最多等這麼久：一次模型改寫的合理等待（使用者真的坐在螢幕前），
+ * 超過就當失敗回 null，畫面照舊說「改寫沒有成功，原文沒有動」。
+ */
+const val REWRITE_PROCESSING_MAX_WAIT_MS = 30_000L
+
+/** 同一次改寫最多問幾次（雲端一直說「還在處理」時的硬上限）。 */
+const val REWRITE_PROCESSING_MAX_ATTEMPTS = 8
+
 object Mutations {
     fun ref(workspaceId: String, clientMutationId: String, entityId: String, baseRevision: Long): MutationRef =
         MutationRef.newBuilder()

@@ -238,6 +238,69 @@ class TodoOnlineActionTest {
         assertEquals("別台改的文字不能被舊版蓋掉", "別台改過的文字", vault.todo(todoId)!!.text)
     }
 
+    /**
+     * 票 #164：同一個 client_mutation_id 在雲端還在處理時，手機不能把它當成被拒絕，
+     * 也不能換一個 id 重送（那會白白多做一次）。等雲端說的時間，用同一個 id 再送。
+     */
+    @Test
+    fun `雲端說還在處理時不是被拒絕：時間到自動用同一個 id 再送，卡片維持送出中`() = runBlocking {
+        seed()
+        val id = requireNotNull(repository.todoActionOnline(todoId, TodoActionKind.TODO_ACTION_KIND_COMPLETE))
+        clock.now += UndoWindow.WINDOW_MS
+        cloud.busyOnceMs = 3_000L
+
+        repository.flushOnlineTodoActions()
+
+        // 卡片照使用者的動作（完成），而且還說「送出中」——不是被拒絕。
+        val waiting = repository.due(todoId).first()!!
+        assertEquals(MutationSyncState.WAITING, waiting.sync.state)
+        assertEquals(TodoState.TODO_STATE_DONE, waiting.state)
+        val action = requireNotNull(editor.onlineTodoAction(todoId))
+        assertEquals(OnlineTodoPhase.WAITING_RETRY, action.phase)
+        // 還在處理不是被拒絕：不該留下拒絕原因。
+        assertNull(action.rejection)
+        assertEquals(3_000L, action.notBefore - clock.nowMs())
+        assertTrue("不進離線佇列", vault.mutationsForEntity(todoId).isEmpty())
+        // 資料庫從頭到尾沒被改過（連網送出成功才寫）。
+        assertEquals(TodoState.TODO_STATE_ADDED, vault.todo(todoId)!!.state)
+
+        // 時間還沒到：不打雲端。
+        repository.flushOnlineTodoActions()
+        assertEquals(listOf(id), cloud.sentIds)
+
+        // 時間到了：同一個 id 再送，雲端這次收下。
+        clock.now += 3_000
+        repository.flushOnlineTodoActions()
+        assertEquals(listOf(id, id), cloud.sentIds)
+        assertEquals("同一個 id 只生效一次", listOf(id), cloud.appliedIds)
+        assertEquals(TodoState.TODO_STATE_DONE, vault.todo(todoId)!!.state)
+        assertEquals(MutationSyncState.SYNCED, repository.due(todoId).first()!!.sync.state)
+    }
+
+    @Test
+    fun `改期限回覆遇到還在處理：按鈕不變被拒絕，打的字留著，時間到用同一個 id 再送`() = runBlocking {
+        seed()
+        val id = requireNotNull(
+            repository.todoActionOnline(todoId, TodoActionKind.TODO_ACTION_KIND_REPLY, replyText = "下週三"),
+        )
+        clock.now += UndoWindow.WINDOW_MS
+        cloud.busyOnceMs = 2_000L
+
+        repository.flushOnlineTodoActions()
+
+        // 打的字還在、畫面是等待（不是被拒絕那顆重試）。
+        assertEquals(DueReplyState.Waiting("下週三"), repository.dueReplyState(todoId))
+        val waiting = repository.due(todoId).first()!!
+        assertEquals(MutationSyncState.WAITING, waiting.sync.state)
+        assertEquals(OnlineTodoPhase.WAITING_RETRY, editor.onlineTodoAction(todoId)?.phase)
+
+        // 時間到了用同一個 id 再送；雲端收下後才是真的送出。
+        clock.now += 2_000
+        repository.flushOnlineTodoActions()
+        assertEquals(listOf(id, id), cloud.sentIds)
+        assertEquals(listOf(id), cloud.appliedIds)
+    }
+
     // ------------------------------------------------------------ 行為 3
 
     @Test
@@ -506,6 +569,8 @@ class TodoOnlineActionTest {
         var gate: CompletableDeferred<Unit>? = null
         var loseNextResponse = false
         var dropResponseFor: String? = null
+        /** 下一次送出時雲端回「還在處理」的等待毫秒；用過就清掉（票 #164）。 */
+        var busyOnceMs: Long? = null
 
         fun seed(todos: List<TodoCard>, workspaceId: String, draftId: String) {
             draft = Draft.newBuilder()
@@ -534,6 +599,10 @@ class TodoOnlineActionTest {
             attempts += mutation
             sentIds += mutation.clientMutationId
             gate?.await()
+            busyOnceMs?.let { wait ->
+                busyOnceMs = null
+                throw ApiException(ApiException.CODE_IN_PROGRESS, 409, "這個動作還在處理", null, wait)
+            }
             receipts[mutation.clientMutationId]?.let {
                 if (dropResponseFor == mutation.clientMutationId) throw ApiException.network(IOException("回應遺失"))
                 return it

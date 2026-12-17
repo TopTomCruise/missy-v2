@@ -9,8 +9,9 @@ import kotlinx.coroutines.CancellationException
 /**
  * 連網送出的一筆動作走到哪裡。[FAILED] 的動作回到已確認內容，只留重試；
  * 資料庫從頭到尾沒被改過，App 被關掉就整個消失（票 #113）。
+ * [WAITING_RETRY]：雲端說同一筆「還在處理」（票 #164），時間到就用同一個 id 再送。
  */
-enum class OnlineActionPhase { WAITING_UNDO, SENDING, FAILED }
+enum class OnlineActionPhase { WAITING_UNDO, SENDING, WAITING_RETRY, FAILED }
 
 /**
  * 一筆連網送出的動作：只存在記憶體，不進離線佇列，也不先寫進本機。
@@ -26,7 +27,7 @@ interface OnlineActionRecord<Self : OnlineActionRecord<Self>> {
     val draftId: String
     val phase: OnlineActionPhase
 
-    /** 4 秒復原窗到期的那一刻。 */
+    /** 4 秒復原窗到期的那一刻；[OnlineActionPhase.WAITING_RETRY] 則是下一次重送的那一刻。 */
     val notBefore: Long
 
     /** 被拒的原因；斷線／5xx 是 [MutationRejection.OTHER]，明確拒絕才換 id 重試。 */
@@ -43,6 +44,7 @@ interface OnlineActionRecord<Self : OnlineActionRecord<Self>> {
         rejection: MutationRejection? = this.rejection,
         needsRefresh: Boolean = this.needsRefresh,
         retried: Boolean = this.retried,
+        notBefore: Long = this.notBefore,
     ): Self
 }
 
@@ -144,17 +146,23 @@ class OnlineActionEngine<A : OnlineActionRecord<A>>(
         return gone
     }
 
-    /** 這一刻復原窗已經過了、該送的那幾筆。 */
+    /** 這一刻該送的那幾筆：復原窗過了，或雲端說「還在處理」等的時間到了。 */
     fun due(nowMs: Long): List<A> = synchronized(lock) {
-        actions.values.filter { it.phase == OnlineActionPhase.WAITING_UNDO && it.notBefore <= nowMs }
+        actions.values.filter {
+            (it.phase == OnlineActionPhase.WAITING_UNDO || it.phase == OnlineActionPhase.WAITING_RETRY) &&
+                it.notBefore <= nowMs
+        }
     }
 
-    /** 開始送：等復原或被拒的都可以（後者就是重試）。收不到就 false。 */
+    /** 開始送：等復原、等重試或被拒的都可以（後兩者就是重試）。收不到就 false。 */
     fun beginSend(clientMutationId: String, retried: Boolean = false): Boolean {
         val started = synchronized(lock) {
             val current = actions.values.firstOrNull { it.clientMutationId == clientMutationId }
                 ?: return@synchronized false
-            if (current.phase != OnlineActionPhase.WAITING_UNDO && current.phase != OnlineActionPhase.FAILED) {
+            if (current.phase != OnlineActionPhase.WAITING_UNDO &&
+                current.phase != OnlineActionPhase.WAITING_RETRY &&
+                current.phase != OnlineActionPhase.FAILED
+            ) {
                 return@synchronized false
             }
             actions[current.entityId] = current.patched(phase = OnlineActionPhase.SENDING, rejection = null, retried = retried)
@@ -162,6 +170,31 @@ class OnlineActionEngine<A : OnlineActionRecord<A>>(
         }
         if (started) onChanged()
         return started
+    }
+
+    /**
+     * 雲端說這一筆還在處理（票 #164）：不是被拒，也不是沒送出去。
+     * 回到「等送去」的狀態、過 [delayMs] 之後用**同一個** client_mutation_id 再送；
+     * 畫面靠[WAITING_RETRY] 維持原本送出的樣子（打的字還在），復原也不再受理。
+     */
+    fun retryLater(clientMutationId: String, delayMs: Long): A? {
+        val delay = delayMs.coerceAtLeast(MIN_RETRY_DELAY_MS)
+        val waited = synchronized(lock) {
+            val current = actions.values.firstOrNull { it.clientMutationId == clientMutationId }
+                ?: return@synchronized null
+            // 只從「送出中」轉：已經有結果或已經在等的不動。
+            if (current.phase != OnlineActionPhase.SENDING) return@synchronized null
+            current.patched(
+                phase = OnlineActionPhase.WAITING_RETRY,
+                rejection = null,
+                needsRefresh = false,
+                notBefore = clock.nowMs() + delay,
+            ).also { actions[current.entityId] = it }
+        } ?: return null
+        onChanged()
+        // 時間到了要有人醒來送：跟 4 秒復原窗同一條排程。
+        schedule(delay)
+        return waited
     }
 
     /** 送出被拒或斷線：回到已確認內容，只留這一筆等重試。 */
@@ -194,17 +227,18 @@ class OnlineActionEngine<A : OnlineActionRecord<A>>(
         if (gone) onChanged()
     }
 
-    /** 還有幾毫秒要送下一筆；null＝沒有在等復原的。 */
+    /** 還有幾毫秒要送下一筆；null＝沒有在等的。 */
     fun earliestDueInMs(): Long? = synchronized(lock) {
         actions.values
-            .filter { it.phase == OnlineActionPhase.WAITING_UNDO }
+            .filter { it.phase == OnlineActionPhase.WAITING_UNDO || it.phase == OnlineActionPhase.WAITING_RETRY }
             .minOfOrNull { it.notBefore - clock.nowMs() }
             ?.coerceAtLeast(0)
     }
 }
 
-/** 送一次的結果：雲端收下（[APPLIED]）／失敗停住等重試（[FAILED]）／這個 id 到此為止（[FINALIZED]）。 */
-enum class OnlineSendOutcome { APPLIED, FAILED, FINALIZED }
+/** 送一次的結果：雲端收下（[APPLIED]）／失敗停住等重試（[FAILED]）／這個 id 到此為止（[FINALIZED]）／
+ * 雲端還在處理、時間到用同一個 id 再送（[RETRY_LATER]）。 */
+enum class OnlineSendOutcome { APPLIED, FAILED, FINALIZED, RETRY_LATER }
 
 /** 送一次的結果與雲端回執：收下時才有回執，呼叫端拿它換卡片或到期日。 */
 data class OnlineSendResult(
@@ -234,6 +268,13 @@ suspend fun <A : OnlineActionRecord<A>> sendOnlineAction(
         if (error.isUnauthorized) {
             online.fail(action.clientMutationId, MutationRejection.OTHER, needsRefresh = false)
             throw error
+        }
+        if (error.isProcessing) {
+            // 同一筆還在雲端處理（票 #164）：不是被拒絕，也不是沒送出去。
+            // 換 id 會白白多做一次，所以等雲端說的時間、用同一個 id 再送；
+            // 畫面維持送出中（打的字還在），不要退成「再試一次」。
+            online.retryLater(action.clientMutationId, error.retryAfterMs)
+            return OnlineSendResult(OnlineSendOutcome.RETRY_LATER)
         }
         if (action.retried && !error.retryable) {
             // 同一個 id 重試還是同一個內容拒絕：不再留重試圖示，回到雲端內容。
@@ -294,8 +335,8 @@ suspend fun <A : OnlineActionRecord<A>> retryOnlineAction(
             refreshIfMarkedAndIdle(action.draftId)
             true
         }
-        // 同一個 id 重試仍被拒（雲端回同一張拒絕回執），或又斷線：留在原地等使用者再按一次。
-        OnlineSendOutcome.FINALIZED, OnlineSendOutcome.FAILED -> false
+        // 同一個 id 重試仍被拒（雲端回同一張拒絕回執）、又斷線、或雲端還在處理：留在原地。
+        OnlineSendOutcome.FINALIZED, OnlineSendOutcome.FAILED, OnlineSendOutcome.RETRY_LATER -> false
     }
 }
 

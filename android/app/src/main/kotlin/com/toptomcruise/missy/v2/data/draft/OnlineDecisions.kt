@@ -60,11 +60,13 @@ data class OnlinePendingAnswer(
         rejection: MutationRejection?,
         needsRefresh: Boolean,
         retried: Boolean,
+        notBefore: Long,
     ): OnlinePendingAnswer = copy(
         phase = phase,
         rejection = rejection,
         needsRefresh = needsRefresh,
         retried = retried,
+        notBefore = notBefore,
     )
 }
 
@@ -115,11 +117,13 @@ data class OnlineSuggestionDecision(
         rejection: MutationRejection?,
         needsRefresh: Boolean,
         retried: Boolean,
+        notBefore: Long,
     ): OnlineSuggestionDecision = copy(
         phase = phase,
         rejection = rejection,
         needsRefresh = needsRefresh,
         retried = retried,
+        notBefore = notBefore,
     )
 }
 

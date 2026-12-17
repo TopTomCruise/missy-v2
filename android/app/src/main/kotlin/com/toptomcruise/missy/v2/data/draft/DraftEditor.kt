@@ -32,6 +32,7 @@ import com.toptomcruise.missy.v2.data.net.ApiException
 import com.toptomcruise.missy.v2.data.net.ProtoJson
 import com.toptomcruise.missy.v2.data.time.Clock
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -113,11 +114,13 @@ data class OnlineTodoAction(
         rejection: MutationRejection?,
         needsRefresh: Boolean,
         retried: Boolean,
+        notBefore: Long,
     ): OnlineTodoAction = copy(
         phase = phase,
         rejection = rejection,
         needsRefresh = needsRefresh,
         retried = retried,
+        notBefore = notBefore,
     )
 }
 
@@ -221,11 +224,13 @@ data class OnlineLetterAction(
         rejection: MutationRejection?,
         needsRefresh: Boolean,
         retried: Boolean,
+        notBefore: Long,
     ): OnlineLetterAction = copy(
         phase = phase,
         rejection = rejection,
         needsRefresh = needsRefresh,
         retried = retried,
+        notBefore = notBefore,
     )
 }
 
@@ -493,7 +498,7 @@ class DraftEditor(
         val refreshDraftIds = linkedSetOf<String>()
         for (clientMutationId in due) {
             val action = online.byId(clientMutationId) ?: continue
-            if (action.phase != OnlineTodoPhase.WAITING_UNDO) continue
+            if (action.phase != OnlineTodoPhase.WAITING_UNDO && action.phase != OnlineTodoPhase.WAITING_RETRY) continue
             // 送出前先留補拉記號：送出中被關掉時，重開會以雲端為準，不會只做一半。
             markRefreshNeeded(action.draftId)
             if (!online.beginSend(clientMutationId)) continue
@@ -513,6 +518,9 @@ class DraftEditor(
                         }
                         // 同一個 id 重試仍被拒：到此為止，卡片回到雲端內容（補拉記號留著）。
                         OnlineSendOutcome.FINALIZED -> refreshDraftIds += action.draftId
+                        // 雲端說這一筆還在處理（票 #164）：不是被拒，已經排了同一個 id 的下一次；
+                        // 什麼都不收，下一輪醒來它自己會再到期。
+                        OnlineSendOutcome.RETRY_LATER -> Unit
                         OnlineSendOutcome.FAILED -> {
                             // 失敗的種類已寫在那一筆上（要補拉的才補）；這裡只把它收成畫面狀態。
                             val failed = onlineByIdAfterFailure(clientMutationId)
@@ -670,7 +678,8 @@ class DraftEditor(
                 refreshIfMarkedAndIdle(action.draftId)
                 true
             }
-            OnlineSendOutcome.FINALIZED, OnlineSendOutcome.FAILED -> false
+            // 還在處理：已經排了同一個 id 的下一次，這一輪先當還沒完成。
+            OnlineSendOutcome.FINALIZED, OnlineSendOutcome.FAILED, OnlineSendOutcome.RETRY_LATER -> false
         }
     }
 
@@ -1298,7 +1307,7 @@ class DraftEditor(
         val refreshDraftIds = linkedSetOf<String>()
         for (clientMutationId in due) {
             val action = onlineLetters.byId(clientMutationId) ?: continue
-            if (action.phase != OnlineActionPhase.WAITING_UNDO) continue
+            if (action.phase != OnlineActionPhase.WAITING_UNDO && action.phase != OnlineActionPhase.WAITING_RETRY) continue
             // 送出前先留補拉記號：送出中被關掉時，重開會以雲端為準，不會只做一半。
             markRefreshNeeded(action.draftId)
             if (!onlineLetters.beginSend(clientMutationId)) continue
@@ -1311,6 +1320,7 @@ class DraftEditor(
                 }
                 // 同一個 id 重試仍被拒：到此為止，信稿回到雲端內容（補拉記號留著）。
                 OnlineSendOutcome.FINALIZED -> refreshDraftIds += action.draftId
+                OnlineSendOutcome.RETRY_LATER -> Unit
                 OnlineSendOutcome.FAILED -> {
                     val failed = onlineLetters.byId(clientMutationId)?.takeIf { it.phase == OnlineActionPhase.FAILED }
                     if (failed != null) {
@@ -1415,7 +1425,8 @@ class DraftEditor(
                 refreshIfMarkedAndIdle(action.draftId)
                 true
             }
-            OnlineSendOutcome.FINALIZED, OnlineSendOutcome.FAILED -> false
+            // 還在處理：已經排了同一個 id 的下一次，這一輪先當還沒完成。
+            OnlineSendOutcome.FINALIZED, OnlineSendOutcome.FAILED, OnlineSendOutcome.RETRY_LATER -> false
         }
     }
 
@@ -1562,7 +1573,7 @@ class DraftEditor(
         val refreshDraftIds = linkedSetOf<String>()
         for (clientMutationId in onlinePendingAnswers.due(clock.nowMs()).map { it.clientMutationId }) {
             val action = onlinePendingAnswers.byId(clientMutationId) ?: continue
-            if (action.phase != OnlineActionPhase.WAITING_UNDO) continue
+            if (action.phase != OnlineActionPhase.WAITING_UNDO && action.phase != OnlineActionPhase.WAITING_RETRY) continue
             // 送出前先留補拉記號：送出中被關掉時，重開會以雲端為準，不會只做一半。
             markRefreshNeeded(action.draftId)
             if (!onlinePendingAnswers.beginSend(clientMutationId)) continue
@@ -1581,6 +1592,7 @@ class DraftEditor(
                 }
                 // 同一個 id 重試仍被拒：到此為止，卡片回到雲端內容（補拉記號留著）。
                 OnlineSendOutcome.FINALIZED -> refreshDraftIds += action.draftId
+                OnlineSendOutcome.RETRY_LATER -> Unit
                 OnlineSendOutcome.FAILED -> {
                     val failed = onlinePendingAnswers.byId(clientMutationId)
                         ?.takeIf { it.phase == OnlineActionPhase.FAILED }
@@ -1594,7 +1606,7 @@ class DraftEditor(
         }
         for (clientMutationId in onlineSuggestionDecisions.due(clock.nowMs()).map { it.clientMutationId }) {
             val action = onlineSuggestionDecisions.byId(clientMutationId) ?: continue
-            if (action.phase != OnlineActionPhase.WAITING_UNDO) continue
+            if (action.phase != OnlineActionPhase.WAITING_UNDO && action.phase != OnlineActionPhase.WAITING_RETRY) continue
             markRefreshNeeded(action.draftId)
             if (!onlineSuggestionDecisions.beginSend(clientMutationId)) continue
             val suggestion = vault.suggestion(action.suggestionId)
@@ -1611,6 +1623,7 @@ class DraftEditor(
                     onlineSuggestionDecisions.forget(action)
                 }
                 OnlineSendOutcome.FINALIZED -> refreshDraftIds += action.draftId
+                OnlineSendOutcome.RETRY_LATER -> Unit
                 OnlineSendOutcome.FAILED -> {
                     val failed = onlineSuggestionDecisions.byId(clientMutationId)
                         ?.takeIf { it.phase == OnlineActionPhase.FAILED }
@@ -1881,15 +1894,39 @@ class DraftEditor(
 
     // ---------------------------------------------------------------- 建議
 
-    suspend fun rewrite(letterId: String, field: LetterField, paragraphIndex: Int, askName: String): Suggestion? {
+    /**
+     * 「請 Missy 改」（票 #164）：同一次按下帶一個 client_mutation_id，
+     * 雲端回「還在處理」時用**同一個** id 再送（換 id 只會多做一次），最多等到 [maxWaitMs]。
+     * 舊行為不變：真的失敗就回 null，畫面說「改寫沒有成功，原文沒有動」。
+     */
+    suspend fun rewrite(
+        letterId: String,
+        field: LetterField,
+        paragraphIndex: Int,
+        askName: String,
+        maxWaitMs: Long = REWRITE_PROCESSING_MAX_WAIT_MS,
+    ): Suggestion? {
         val entry = when (askName) {
             "shorter" -> RewriteAsk.REWRITE_ASK_SHORTER
             "more_formal" -> RewriteAsk.REWRITE_ASK_MORE_FORMAL
             else -> RewriteAsk.REWRITE_ASK_UNSPECIFIED
         }
-        val suggestion = api.rewrite(letterId, serverFieldName(field), paragraphIndex, entry, askName)
-        vault.saveSuggestion(suggestion)
-        return suggestion
+        val clientMutationId = ids.nextClientMutationId()
+        val deadline = clock.nowMs() + maxWaitMs
+        // 兩個上限都要有：時間是給使用者的，次數是給「時鐘不會動」的環境（測試、暫停中的裝置）。
+        for (attempt in 1..REWRITE_PROCESSING_MAX_ATTEMPTS) {
+            try {
+                val suggestion = api.rewrite(letterId, serverFieldName(field), paragraphIndex, entry, askName, clientMutationId)
+                vault.saveSuggestion(suggestion)
+                return suggestion
+            } catch (busy: ApiException) {
+                // 同一個 id 的一筆還在雲端處理：不是失敗，等一等再用同一個 id 問一次。
+                if (!busy.isProcessing || attempt == REWRITE_PROCESSING_MAX_ATTEMPTS || clock.nowMs() >= deadline) throw busy
+                delay(busy.retryAfterMs.coerceAtLeast(MIN_RETRY_DELAY_MS))
+            }
+        }
+        // 迴圈一定在上面 return 或 throw；這行只讓編譯器閉嘴。
+        throw ApiException(ApiException.CODE_IN_PROGRESS, 409, "這個動作還在處理")
     }
 
     fun decideSuggestion(suggestionId: String, kind: SuggestionDecisionKind): String? {

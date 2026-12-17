@@ -1628,6 +1628,12 @@ class MissyRepository(
                     // 完成、稍後、移除：畫面已經是目標狀態，不必再寫一次。
                     else -> MutationSyncUi.Synced
                 }
+                // 雲端說「還在處理」（票 #164）：跟送出中一樣寫等待，不畫成被拒。
+                OnlineTodoPhase.WAITING_RETRY -> return MutationSyncUi(
+                    MutationSyncState.WAITING,
+                    replyText = text,
+                    onlineAction = false,
+                )
                 OnlineTodoPhase.SENDING -> return MutationSyncUi(
                     MutationSyncState.WAITING,
                     replyText = text,
@@ -1656,7 +1662,7 @@ class MissyRepository(
         val online = editor.onlinePendingAnswerFor(pendingId)
         if (online != null) {
             return when (online.phase) {
-                OnlineActionPhase.WAITING_UNDO, OnlineActionPhase.SENDING ->
+                OnlineActionPhase.WAITING_UNDO, OnlineActionPhase.SENDING, OnlineActionPhase.WAITING_RETRY ->
                     MutationSyncUi(MutationSyncState.WAITING, onlineAction = true)
                 OnlineActionPhase.FAILED -> MutationSyncUi(
                     state = MutationSyncState.REJECTED,
@@ -1678,7 +1684,8 @@ class MissyRepository(
         if (decision != null) {
             return when (decision.phase) {
                 OnlineActionPhase.WAITING_UNDO -> MutationSyncUi.Synced
-                OnlineActionPhase.SENDING -> MutationSyncUi(MutationSyncState.WAITING, onlineAction = true)
+                OnlineActionPhase.SENDING, OnlineActionPhase.WAITING_RETRY ->
+                    MutationSyncUi(MutationSyncState.WAITING, onlineAction = true)
                 OnlineActionPhase.FAILED -> MutationSyncUi(
                     state = MutationSyncState.REJECTED,
                     clientMutationId = decision.clientMutationId,
@@ -1691,7 +1698,8 @@ class MissyRepository(
         if (online != null) {
             return when (online.phase) {
                 OnlineActionPhase.WAITING_UNDO -> MutationSyncUi.Synced
-                OnlineActionPhase.SENDING -> MutationSyncUi(MutationSyncState.WAITING, onlineAction = true)
+                OnlineActionPhase.SENDING, OnlineActionPhase.WAITING_RETRY ->
+                    MutationSyncUi(MutationSyncState.WAITING, onlineAction = true)
                 OnlineActionPhase.FAILED -> MutationSyncUi(
                     state = MutationSyncState.REJECTED,
                     clientMutationId = online.clientMutationId,

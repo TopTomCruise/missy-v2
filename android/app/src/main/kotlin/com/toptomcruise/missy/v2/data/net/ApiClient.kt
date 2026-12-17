@@ -71,7 +71,18 @@ interface CloudApi {
     ): Draft
     suspend fun getDraft(draftId: String): Draft
     suspend fun sendMutation(mutation: PendingMutation): Receipt
-    suspend fun rewrite(letterId: String, field: String, paragraphIndex: Int, ask: RewriteAsk, askName: String): Suggestion
+    /**
+     * 「請 Missy 改」。[clientMutationId] 是同一次按下的重放身分（票 #164）：
+     * 雲端用它擋掉同時抵達的第二筆，重試也用它拿回同一則建議。
+     */
+    suspend fun rewrite(
+        letterId: String,
+        field: String,
+        paragraphIndex: Int,
+        ask: RewriteAsk,
+        askName: String,
+        clientMutationId: String,
+    ): Suggestion
 
     suspend fun listDeals(brandId: String): DealList = DealList.getDefaultInstance()
 
@@ -266,8 +277,19 @@ class ApiClient(
         Receipt.newBuilder().also { ProtoJson.parseInto(response, it) }.build()
     }
 
-    override suspend fun rewrite(letterId: String, field: String, paragraphIndex: Int, ask: RewriteAsk, askName: String): Suggestion = withContext(Dispatchers.IO) {
-        val body = JSONObject().put("field", field).put("paragraphIndex", paragraphIndex).put("ask", askName)
+    override suspend fun rewrite(
+        letterId: String,
+        field: String,
+        paragraphIndex: Int,
+        ask: RewriteAsk,
+        askName: String,
+        clientMutationId: String,
+    ): Suggestion = withContext(Dispatchers.IO) {
+        val body = JSONObject()
+            .put("field", field)
+            .put("paragraphIndex", paragraphIndex)
+            .put("ask", askName)
+            .put("clientMutationId", clientMutationId)
         val response = execute(
             request("/v1/letters/$letterId/rewrite").post(body.toString().toRequestBody(jsonMedia)),
             longReadHttp,
@@ -312,7 +334,9 @@ class ApiClient(
         val code = error?.optString("code")?.takeIf { it.isNotEmpty() } ?: if (status >= 500) "internal" else "bad_request"
         val message = error?.optString("message")?.takeIf { it.isNotEmpty() } ?: "請求失敗"
         val resetsAt = error?.optJSONObject("details")?.optString("resetsAt")?.takeIf { it.isNotEmpty() }
-        return ApiException(code, status, message, resetsAt)
+        // 「還在處理」時雲端說多久之後可以重送同一個 id（票 #164）；其他錯誤沒這個欄位。
+        val retryAfterMs = error?.optLong("retryAfterMs")?.takeIf { it > 0 } ?: ApiException.DEFAULT_PROCESSING_RETRY_MS
+        return ApiException(code, status, message, resetsAt, retryAfterMs)
     }
 
     companion object {
