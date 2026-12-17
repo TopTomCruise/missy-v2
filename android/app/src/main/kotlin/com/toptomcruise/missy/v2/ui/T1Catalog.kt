@@ -23,7 +23,7 @@ import com.toptomcruise.missy.v2.designsystem.NO_BREAK_SPACE
 import com.toptomcruise.missy.v2.localSourceRef
 
 /**
- * 示意稿 68 個狀態的測試／預覽入口。真實 App 走 T1App + T1Presenter；
+ * 示意稿各狀態的測試／預覽入口。真實 App 走 T1App + T1Presenter；
  * 這裡只把同一批畫面元件用固定資料點亮，讓每個狀態都能單獨截圖與驗收。
  */
 @Composable
@@ -77,7 +77,7 @@ internal fun catalogUi(id: T1StateId): T1Ui {
     val recording = recordingFixture(id)
     val home = homeFixture(id, draft, processing)
     var sync = SyncView(true, 0)
-    if (id == T1StateId.C2 || id == T1StateId.C10 || id == T1StateId.D18 || id == T1StateId.D8 ||
+    if (id == T1StateId.C2 || id == T1StateId.C10 || id == T1StateId.D8 ||
         id == T1StateId.D9 || id == T1StateId.G5
     ) {
         sync = SyncView(false, 1)
@@ -163,7 +163,7 @@ internal fun catalogUi(id: T1StateId): T1Ui {
         tab = when (id) {
             T1StateId.D13, T1StateId.D13F, T1StateId.D13N -> DraftTab.Meddic
             T1StateId.D5, T1StateId.D5H, T1StateId.D5L, T1StateId.D5O, T1StateId.D5Q, T1StateId.D5R, T1StateId.D5A, T1StateId.D5M, T1StateId.D5X, T1StateId.D6 -> DraftTab.Todo
-            T1StateId.D7, T1StateId.D7G, T1StateId.D7E, T1StateId.D7A, T1StateId.D7L, T1StateId.D8, T1StateId.D9, T1StateId.D10, T1StateId.D7R, T1StateId.D14, T1StateId.D15, T1StateId.D16, T1StateId.D17, T1StateId.D18 -> DraftTab.Mail
+            T1StateId.D7, T1StateId.D7G, T1StateId.D7E, T1StateId.D7A, T1StateId.D7L, T1StateId.D8, T1StateId.D9, T1StateId.D10, T1StateId.D7R -> DraftTab.Mail
             T1StateId.D11, T1StateId.D11T, T1StateId.D11G, T1StateId.D11W, T1StateId.D11A, T1StateId.D11V, T1StateId.D11F, T1StateId.D11E, T1StateId.D11S, T1StateId.D11N, T1StateId.D11P, T1StateId.D11Q, T1StateId.D11D -> DraftTab.Transcript
             else -> DraftTab.Summary
         },
@@ -231,7 +231,7 @@ private fun homeFixture(id: T1StateId, draft: DraftView?, processing: Processing
         meetingTitle = "晴禾選品門市導入訪談",
         meetingStartLabel = "14:00",
         meetingBrandLabel = "晴禾選品",
-        online = id != T1StateId.C2 && id != T1StateId.D18,
+        online = id != T1StateId.C2,
         signedIn = true,
     )
     return when (id) {
@@ -618,9 +618,7 @@ private fun draftFixture(id: T1StateId): DraftView? {
         ),
     )
     val attachment = AttachmentView("att_1", "POS欄位對照表.xlsx", "48${NO_BREAK_SPACE}KB")
-    val withAttachment = id in setOf(
-        T1StateId.D7A, T1StateId.D14, T1StateId.D15, T1StateId.D16, T1StateId.D17,
-    )
+    val withAttachment = id == T1StateId.D7A
     val emailParagraphs = listOf(
         ParagraphView("林經理您好：", null),
         ParagraphView("謝謝今天撥空。我們先以兩家旗艦門市導入，商品主檔由我們在首週遠端協助匯入。", null),

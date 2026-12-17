@@ -289,7 +289,6 @@ class T1PolishFixTest {
             removalReason: com.toptomcruise.missy.v2.SuppressionReason?,
         ): String? = "cm_$todoId"
 
-        override fun openReview() = Unit
     }
 }
 

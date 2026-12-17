@@ -101,7 +101,6 @@ fun PagerScreen(ui: T1Ui, actions: T1Actions) {
     val index = (ui.pagerIndex ?: 0).coerceAtLeast(0)
     val session = remember(ui.stateId, draft?.draftId) { DraftSession(ui) }
     val keyboardOpen = LocalMissyImeVisible.current
-    var reviewOpen by remember { mutableStateOf(false) }
     var moreOpen by remember { mutableStateOf(false) }
 
     Box(Modifier.fillMaxSize().background(MissyColors.canvas)) {
@@ -135,21 +134,6 @@ fun PagerScreen(ui: T1Ui, actions: T1Actions) {
                     session = session,
                     actions = actions,
                     controls = controls,
-                    onReview = { reviewOpen = true },
-                )
-            }
-        }
-        if (reviewOpen) {
-            val letter = draft?.letters?.firstOrNull { it.channel == LetterChannel.LETTER_CHANNEL_EMAIL }
-            if (letter != null) {
-                ReviewSheet(
-                    letter = letter,
-                    stage = SendStage.Review,
-                    onDismiss = { reviewOpen = false },
-                    onConfirm = {
-                        reviewOpen = false
-                        actions.confirmSend()
-                    },
                 )
             }
         }
@@ -270,7 +254,6 @@ private fun PagerCard(
     session: DraftSession,
     actions: T1Actions,
     controls: MissyPagerControls,
-    onReview: () -> Unit,
 ) {
     Column(
         Modifier
@@ -282,7 +265,7 @@ private fun PagerCard(
         PagerCardShell(
             prevEnabled = controls.canPrev,
             onPrev = controls::prev,
-            primary = { PagerPrimary(item, draft, actions, controls, onReview) },
+            primary = { PagerPrimary(item, draft, actions, controls) },
         ) {
             when (item.kind) {
                 PagerKind.Pending -> PendingPagerCard(ui, item.id, session, actions)
@@ -332,11 +315,9 @@ private fun PagerPrimary(
     draft: DraftView?,
     actions: T1Actions,
     controls: MissyPagerControls,
-    onReview: () -> Unit,
 ) {
     // 走共用翻頁容器，才有飛出 260ms／升起 380ms；最後一件才直接進完成頁。
     val next: () -> Unit = { if (controls.canNext) controls.next() else actions.nextPager() }
-    val mailLetter = draft?.letters?.firstOrNull { it.channel == LetterChannel.LETTER_CHANNEL_EMAIL }
     when (item.kind) {
         PagerKind.Pending -> {
             val pending = draft?.pending?.firstOrNull { it.id == item.id }
@@ -371,14 +352,7 @@ private fun PagerPrimary(
             }
         }
         PagerKind.Mail -> {
-            if (mailLetter == null) {
-                PrimaryPillButton("下一件", onClick = next)
-            } else {
-                Row(horizontalArrangement = Arrangement.spacedBy(MissySpacing.x8)) {
-                    SecondaryPillButton("跳過這件", onClick = next)
-                    PrimaryPillButton("核對寄出", onClick = onReview)
-                }
-            }
+            PrimaryPillButton("下一件", onClick = next)
         }
     }
 }

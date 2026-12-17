@@ -478,7 +478,7 @@ class MissyRepository(
         entityId = recordingId,
     ) { snapshotTranscript(recordingId) }
 
-    /** D9：待同步筆數；D8/D18 用 online 判斷。 */
+    /** D9：待同步筆數；D8 用 online 判斷。 */
     fun sync(): Flow<SyncUi> = invalidate(vault.mutationsFlow(), online).map {
         SyncUi(online.value, vault.mutations().size)
     }.distinctUntilChanged()

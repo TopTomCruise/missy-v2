@@ -9,7 +9,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 
-/** C2／D8／D18 只分「有／沒有」網路；行動網路也算有（示意稿已定：任何網路都自動送出）。 */
+/** C2／D8 只分「有／沒有」網路；行動網路也算有（示意稿已定：任何網路都自動送出）。 */
 class Connectivity(private val context: Context) : NetworkMonitor {
     override val online: Flow<Boolean> = callbackFlow {
         val manager = context.getSystemService(ConnectivityManager::class.java)

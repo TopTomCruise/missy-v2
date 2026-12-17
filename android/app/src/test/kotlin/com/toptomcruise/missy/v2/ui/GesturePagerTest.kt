@@ -110,9 +110,6 @@ class GesturePagerTest {
             return "cm_$todoId"
         }
 
-        override fun openReview() {
-            calls += "openReview"
-        }
     }
 
     private fun render(ui: T1Ui, driver: T1Actions = NoActions): MutableState<T1Ui> {

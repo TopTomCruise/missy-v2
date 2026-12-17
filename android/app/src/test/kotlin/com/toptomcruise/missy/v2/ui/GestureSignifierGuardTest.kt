@@ -60,8 +60,7 @@ class GestureSignifierGuardTest {
     /** 手勢自訂動作 → 同一動作在卡上可見按鈕的文字（多個同義入口都算）。 */
     private fun equivalents(label: String): List<String> = when (label) {
         "確認歸入" -> listOf("確認")
-        "核對寄出" -> listOf("寄出")
-        "下一件" -> listOf("下一件", "跳過這件", "加入待辦", "核對寄出")
+        "下一件" -> listOf("下一件", "跳過這件", "加入待辦")
         else -> listOf(label)
     }
 
@@ -88,7 +87,7 @@ class GestureSignifierGuardTest {
             failures += "${renderId.name}｜節點掛了 OnLongClick（長按）：${labels(node).joinToString("／")}"
         }
         // 隱藏在卡片底下的滑動動作區（swipe-tray）不算「看得見的同義按鈕」；卡上按鈕即使是捲動內容也算。
-        // 灰掉的按鈕仍是看得見的入口（例如離線時的「寄出」）；只排除隱藏在卡片底下的滑動動作區。
+        // 灰掉的按鈕仍是看得見的入口；只排除隱藏在卡片底下的滑動動作區。
         val clickables = nodes.filter { node ->
             node.config.getOrNull(SemanticsActions.OnClick) != null &&
                 node.size.width > 0 && node.size.height > 0 &&
@@ -149,7 +148,6 @@ class GestureSignifierGuardTest {
         require(T1StateId.D5, "稍後", 3)
         require(T1StateId.D5, "加入待辦", 3)
         require(T1StateId.D7, "更多動作")
-        require(T1StateId.D7, "寄出")
 
         val totalGestureNodes = scans.sumOf { it.gestureNodes } + pagerScan.gestureNodes
         val totalActions = scans.sumOf { it.actionCount } + pagerScan.actionCount

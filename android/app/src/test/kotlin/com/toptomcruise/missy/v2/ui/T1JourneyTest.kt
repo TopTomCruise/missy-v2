@@ -130,7 +130,7 @@ class T1JourneyTest {
     private lateinit var presenterState: MutableState<T1Presenter>
     private val presenterGeneration = mutableIntStateOf(0)
 
-    private val swipeTrayLabels = setOf("確認無誤", "稍後", "加入待辦", "核對寄出", "移除")
+    private val swipeTrayLabels = setOf("確認無誤", "稍後", "加入待辦", "移除")
 
     @Before
     fun setUp() {
@@ -917,13 +917,12 @@ class T1JourneyTest {
     }
 
     @Test
-    fun missingRecipientEmailIsExplainedBeforeSend() {
+    fun missingRecipientEmailIsNotRenderedAsBlankAngleBrackets() {
         journey.seedReadyDraft()
         showJourney()
         openSeededDraft(DraftTab.Mail)
         waitForText("會員整合方案與 12/22 會議安排")
 
-        waitForText("收件人還沒有 Email，補上才能寄出")
         compose.onAllNodes(hasText("林經理 <>")).assertCountEquals(0)
     }
 

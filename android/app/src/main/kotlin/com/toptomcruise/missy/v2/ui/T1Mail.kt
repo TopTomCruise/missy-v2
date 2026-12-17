@@ -21,9 +21,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Email
-import androidx.compose.material.icons.rounded.KeyboardArrowDown
-import androidx.compose.material.icons.rounded.KeyboardArrowRight
-import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -49,7 +46,6 @@ import com.toptomcruise.missy.v2.data.draft.SuggestionDecisionAvailability
 import com.toptomcruise.missy.v2.designsystem.MissyBottomSheet
 import com.toptomcruise.missy.v2.designsystem.MissyBorders
 import com.toptomcruise.missy.v2.designsystem.MissyColors
-import com.toptomcruise.missy.v2.designsystem.MissyFoldContainer
 import com.toptomcruise.missy.v2.designsystem.MissyRadii
 import com.toptomcruise.missy.v2.designsystem.MissySizes
 import com.toptomcruise.missy.v2.designsystem.MissySpacing
@@ -93,31 +89,6 @@ fun MailTab(ui: T1Ui, draft: DraftView, session: DraftSession, actions: T1Action
         if (session.edit == LetterFieldUi.Body && session.bodyDraft == null) {
             session.bodyDraft = letterBody(email)
         }
-    }
-    val sending = session.sendStage == SendStage.Sending
-    if (session.sendStage == SendStage.Sent) {
-        ReceiptBlock(email, session.receiptOpen) { session.receiptOpen = !session.receiptOpen }
-        return
-    }
-    if (session.sendStage == SendStage.Hold) {
-        HoldBlock()
-        val effective = effectiveLetter(email, session)
-        Column(
-            Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(MissyRadii.card))
-                .background(MissyColors.raised)
-                .border(MissyBorders.glass, MissyColors.borderSubtle, RoundedCornerShape(MissyRadii.card))
-                .padding(MissySpacing.x16),
-        ) {
-            T1Text("寄出的版本（唯讀）", MissyType.micro)
-            Spacer(Modifier.height(MissySpacing.x8))
-            ReviewRows(effective, draft.audioUntilLabel, corner = concentricRadius(MissyRadii.card, MissySpacing.x16))
-        }
-        return
-    }
-    if (sending) {
-        // 寄出中時面板鎖住；底下仍保留凍結稿。
     }
     val letterSync = draft.letterSync[email.id] ?: MutationSyncView.Synced
     val mailShape = RoundedCornerShape(MissyRadii.card)
@@ -171,10 +142,6 @@ fun MailTab(ui: T1Ui, draft: DraftView, session: DraftSession, actions: T1Action
             autoFocus = session.edit == LetterFieldUi.To,
             keyboardTypeEmail = true,
         )
-        val touched = true
-        if (touched && !validRecipients(session.toDraft) && session.edit != LetterFieldUi.To) {
-            Meta("收件人還沒有 Email，補上才能寄出", color = MissyColors.highlighterText)
-        }
         MailField(
             label = "主旨",
             value = if (session.edit == LetterFieldUi.Subject) session.subjectDraft else email.subject,
@@ -275,59 +242,10 @@ fun MailTab(ui: T1Ui, draft: DraftView, session: DraftSession, actions: T1Action
             AttachmentPicker(email, actions) {
                 SecondaryPillButton("上傳附件", onClick = it)
             }
-            if (session.edit != null) {
-                SecondaryPillButton("寄出", enabled = validRecipients(session.toDraft) && ui.sync.online, onClick = {
-                    commitEmail(session, email, actions)
-                    if (!validRecipients(session.toDraft)) {
-                        actions.notice("收件人還沒有 Email，補上才能寄出")
-                    } else if (!ui.sync.online) {
-                        actions.notice("沒有網路，連上網路才能寄出")
-                    } else {
-                        session.sendStage = SendStage.Review
-                    }
-                })
-            } else {
-                PrimaryPillButton(
-                    "寄出",
-                    enabled = validRecipients(session.toDraft) && ui.sync.online,
-                    onClick = {
-                        if (!validRecipients(session.toDraft)) {
-                            actions.notice("收件人還沒有 Email，補上才能寄出")
-                        } else if (!ui.sync.online) {
-                            actions.notice("沒有網路，連上網路才能寄出")
-                        } else {
-                            session.sendStage = SendStage.Review
-                        }
-                    },
-                )
-            }
-        }
-        if (!ui.sync.online) {
-            Meta("沒有網路，連上網路才能寄出；可以先改稿")
-        } else if (!validRecipients(session.toDraft)) {
-            Meta("收件人還沒有 Email，補上才能寄出")
         }
     }
     }
-    if (session.edit == null && session.sendStage == null) {
-        SwipeCard(
-            rightLabel = "核對寄出",
-            leftLabel = null,
-            onRight = {
-                if (!validRecipients(session.toDraft)) {
-                    actions.notice("收件人還沒有 Email，補上才能寄出")
-                } else if (!ui.sync.online) {
-                    actions.notice("沒有網路，連上網路才能寄出")
-                } else {
-                    session.sendStage = SendStage.Review
-                }
-            },
-            onLeft = null,
-            corner = MissyRadii.card,
-        ) { emailCard() }
-    } else {
-        emailCard()
-    }
+    emailCard()
 }
 
 @Composable
@@ -579,7 +497,7 @@ fun ReviewSheet(
     letter: LetterView,
     stage: SendStage,
     onDismiss: () -> Unit,
-    onConfirm: () -> Unit,
+    onConfirm: (() -> Unit)? = null,
 ) {
     val sending = stage == SendStage.Sending
     MissyBottomSheet(
@@ -590,69 +508,13 @@ fun ReviewSheet(
             SecondaryPillButton("取消", onClick = onDismiss, enabled = !sending)
             PrimaryPillButton(
                 if (sending) "寄出中…" else "確認寄出",
-                onClick = onConfirm,
-                enabled = !sending,
+                onClick = { onConfirm?.invoke() },
+                enabled = !sending && onConfirm != null,
             )
         },
     ) {
         ReviewRows(letter, audioUntil = null)
         Meta("確認後寄出的就是上面這一版；之後再改要重新核對。")
-    }
-}
-
-@Composable
-private fun ReceiptBlock(letter: LetterView, open: Boolean, onToggle: () -> Unit) {
-    Column(
-        Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(MissyRadii.compactMax))
-            .background(MissyColors.doneTint)
-            .padding(horizontal = MissySpacing.x12),
-    ) {
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .heightIn(min = MissySizes.rowMinHeight)
-                .clickable(role = Role.Button, onClick = onToggle)
-                .padding(vertical = MissySpacing.x8),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(MissySpacing.x8),
-        ) {
-            T1Text(
-                "已寄出${NO_BREAK_SPACE}·${NO_BREAK_SPACE}14:52${NO_BREAK_SPACE}·${NO_BREAK_SPACE}" +
-                    (letter.to.firstOrNull()?.let { recipientLabel(it) } ?: "收件人") +
-                    "${NO_BREAK_SPACE}·${NO_BREAK_SPACE}${letter.subject}",
-                MissyType.meta,
-                MissyColors.done,
-                Modifier.weight(1f),
-            )
-            Icon(
-                if (open) Icons.Rounded.KeyboardArrowDown else Icons.Rounded.KeyboardArrowRight,
-                contentDescription = null,
-                tint = MissyColors.done,
-            )
-        }
-        MissyFoldContainer(expanded = open) {
-            Column(Modifier.padding(bottom = MissySpacing.x12)) {
-                ReviewRows(letter, audioUntil = null, corner = concentricRadius(MissyRadii.compactMax, MissySpacing.x12))
-            }
-        }
-    }
-}
-
-@Composable
-private fun HoldBlock() {
-    Column(
-        Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(MissyRadii.compactMax))
-            .background(MissyColors.highlighterTint)
-            .padding(MissySpacing.x16),
-        verticalArrangement = Arrangement.spacedBy(MissySpacing.x4),
-    ) {
-        Chip("寄送結果待查", MissyColors.raised, MissyColors.highlighterText)
-        RowText("這封可能已寄出")
-        T1Text("先到 Gmail 寄件備份確認，不要重寄。", MissyType.meta, MissyColors.textPrimary)
     }
 }
 
@@ -698,16 +560,6 @@ private fun commitEmail(session: DraftSession, letter: LetterView, actions: T1Ac
     session.bodyDraft = null
 }
 
-private fun effectiveLetter(letter: LetterView, session: DraftSession): LetterView = letter.copy(
-    to = if (session.edit == LetterFieldUi.To) parseRecipients(session.toDraft) else letter.to,
-    subject = if (session.edit == LetterFieldUi.Subject) session.subjectDraft else letter.subject,
-    paragraphs = if (session.edit == LetterFieldUi.Body && session.bodyDraft != null) {
-        LetterBody.split(session.bodyDraft.orEmpty()).map { ParagraphView(it, null) }
-    } else {
-        letter.paragraphs.filter { it.text.isNotBlank() }
-    },
-)
-
 fun letterBody(letter: LetterView): String = LetterBody.text(letter.paragraphs.map { it.text })
 
 fun parseRecipients(text: String): List<Recipient> =
@@ -731,11 +583,4 @@ fun recipientLabel(recipient: Recipient): String = when {
     recipient.email.isBlank() -> recipient.name
     recipient.name.isBlank() -> recipient.email
     else -> "${recipient.name} <${recipient.email}>"
-}
-
-fun validRecipients(text: String): Boolean {
-    val list = parseRecipients(text)
-    if (list.isEmpty()) return false
-    val email = Regex("^[^\\s@<>]+@[^\\s@<>]+\\.[a-zA-Z]{2,}$")
-    return list.all { email.matches(it.email) }
 }

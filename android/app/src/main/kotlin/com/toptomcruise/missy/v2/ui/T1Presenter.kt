@@ -81,7 +81,7 @@ private const val DRAFT_SNOOZE_UNDO_PREFIX = "draft-snooze:"
 
 /**
  * 資料層與畫面之間的唯一轉接頭：只讀 MissyRepository 的 Flow、只呼叫它的動作函式。
- * 畫面不碰網路與資料庫；T1 的寄出只示範畫面，confirmSend 不會送出任何東西。
+ * 畫面不碰網路與資料庫；寄出排在 T3，T1 沒有任何寄出入口。
  */
 class T1Presenter(
     repository: MissyRepository?,
@@ -1221,10 +1221,6 @@ class T1Presenter(
         _ui.value = _ui.value.copy(sheet = null)
     }
 
-    override fun openReview() {
-        _ui.value = _ui.value.copy(sheet = SheetState(SheetKind.Review))
-    }
-
     override fun setDraftTab(tab: DraftTab) {
         _ui.value = _ui.value.copy(tab = tab)
     }
@@ -1583,15 +1579,6 @@ class T1Presenter(
     override fun refreshDraft(draftId: String) {
         val data = repository ?: return
         boundScope.launch { runCatching { data.refreshDraft(draftId) } }
-    }
-
-    override fun confirmSend() {
-        _ui.value = _ui.value.copy(sendStage = SendStage.Sending)
-        boundScope.launch {
-            delay(1_200)
-            _ui.value = _ui.value.copy(sendStage = null)
-            notice("寄出功能會在 T3 接上，這封還沒有寄出")
-        }
     }
 
     override fun copyToClipboard(text: String) {
