@@ -4,8 +4,11 @@ import com.toptomcruise.missy.v2.data.confirm
 import android.app.Application
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.toptomcruise.missy.v2.AssignDraft
 import com.toptomcruise.missy.v2.Deal
+import com.toptomcruise.missy.v2.DraftAssignmentTarget
 import com.toptomcruise.missy.v2.Draft
+import com.toptomcruise.missy.v2.MutationRef
 import com.toptomcruise.missy.v2.DraftAssignmentStatus
 import com.toptomcruise.missy.v2.data.FakeCloudApi
 import com.toptomcruise.missy.v2.data.FixedClock
@@ -13,14 +16,19 @@ import com.toptomcruise.missy.v2.data.account.TestDatabaseDirs
 import com.toptomcruise.missy.v2.data.auth.AuthRepository
 import com.toptomcruise.missy.v2.data.auth.SessionAccess
 import com.toptomcruise.missy.v2.data.auth.SessionPair
+import com.toptomcruise.missy.v2.data.db.MissyDatabase
 import com.toptomcruise.missy.v2.data.db.Vault
 import com.toptomcruise.missy.v2.data.draft.ClientIds
 import com.toptomcruise.missy.v2.data.draft.DraftEditor
+import com.toptomcruise.missy.v2.data.draft.LegacyWrite
+import com.toptomcruise.missy.v2.data.draft.LegacyWriteStatus
 import com.toptomcruise.missy.v2.data.draft.MutationRoute
 import com.toptomcruise.missy.v2.data.draft.LegacyWriteDrain
 import com.toptomcruise.missy.v2.data.draft.OnlineActionPhase
 import com.toptomcruise.missy.v2.data.draft.timestampFromEpochMillis
 import com.toptomcruise.missy.v2.data.net.ApiException
+import com.toptomcruise.missy.v2.data.net.ProtoJson
+import com.toptomcruise.missy.v2.data.seedLegacyWrite
 import com.toptomcruise.missy.v2.data.platform.NetworkMonitor
 import com.toptomcruise.missy.v2.data.recording.RecorderState
 import com.toptomcruise.missy.v2.data.recording.RecordingRecovery
@@ -75,6 +83,7 @@ class AssignmentOnlineTest {
     private val cleanup = mutableListOf<() -> Unit>()
     private var idCounter = 0
 
+    private lateinit var database: MissyDatabase
     private lateinit var vault: Vault
     private lateinit var api: DealFakeCloud
     private lateinit var notices: MutableSharedFlow<String>
@@ -92,7 +101,8 @@ class AssignmentOnlineTest {
     fun setUp() {
         RecordingRuntime.reset()
         RecorderState.capturing = false
-        vault = Vault(testDatabase(), clock, { taipei })
+        database = testDatabase()
+        vault = Vault(database, clock, { taipei })
         api = DealFakeCloud()
         notices = MutableSharedFlow(extraBufferCapacity = 8)
         rebuild()
@@ -438,8 +448,36 @@ class AssignmentOnlineTest {
         seedTwoDeals()
         seedDraft("draft_a", dealA, DraftAssignmentStatus.DRAFT_ASSIGNMENT_STATUS_SUGGESTED)
 
-        // 升級前的畫面用的那一條路：先寫本機與待決佇列。
-        val queued = requireNotNull(deals.confirm("draft_a"))
+        // 升級前的畫面用的那一條路：舊版把歸案寫進待決佇列。連網入口不再寫這種列，
+        // 只剩升級前留下的資料庫才有；這裡直接照舊版的形狀寫進去，驗它還送得出去。
+        val queued = "cm_legacy_assign"
+        val draft = vault.draft("draft_a")
+        val body = AssignDraft.newBuilder()
+            .setMutation(
+                MutationRef.newBuilder()
+                    .setWorkspaceId("ws_test")
+                    .setClientMutationId(queued)
+                    .setEntityId("draft_a")
+                    .setBaseRevision(draft.revision)
+                    .build(),
+            )
+            .setTarget(DraftAssignmentTarget.DRAFT_ASSIGNMENT_TARGET_EXISTING_DEAL)
+            .setDealId(dealA)
+            .build()
+        database.seedLegacyWrite(
+            LegacyWrite(
+                clientMutationId = queued,
+                entityId = "draft_a",
+                route = MutationRoute.DRAFT_ASSIGN,
+                field = "deal_id",
+                bodyJson = ProtoJson.write(body),
+                status = LegacyWriteStatus.PENDING,
+                attempts = 0,
+                lastError = null,
+                preImageJson = ProtoJson.write(draft),
+                createdAt = clock.nowMs(),
+            ),
+        )
         assertEquals(1, vault.legacyWritesForSyncEntity("draft_a").count { it.route == MutationRoute.DRAFT_ASSIGN })
         clock.now += 4_000
         runBlocking { sender.drain() }
