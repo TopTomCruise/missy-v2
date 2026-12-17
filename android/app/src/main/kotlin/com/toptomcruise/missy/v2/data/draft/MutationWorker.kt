@@ -12,20 +12,33 @@ import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import com.toptomcruise.missy.v2.MissyApp
 import com.toptomcruise.missy.v2.data.account.AccountData
+import com.toptomcruise.missy.v2.data.account.SyncWake
 import com.toptomcruise.missy.v2.data.net.ApiException
 import java.util.concurrent.TimeUnit
 
 object MutationScheduler {
     private const val WORK = "mutation-sync"
 
-    /** 4 秒復原窗還沒過就等；0 表示立刻送（改信稿、補待查）。 */
+    /** 使用者動作到期（4 秒復原窗還沒過就等；0 表示立刻送）：重排，新的到期時間取代舊的。 */
     fun schedule(context: Context, delayMs: Long) {
+        enqueue(context, delayMs, ExistingWorkPolicy.REPLACE)
+    }
+
+    /**
+     * 登入生命週期叫醒（票 #152）：原因決定保留排著的那一個還是重排一個新的。
+     * 重開保留（不重置退避、不重排）；切回與換帳號一定重排，不能讓另一個帳號排著的工作把自己吃掉。
+     */
+    fun wake(context: Context, reason: SyncWake) {
+        enqueue(context, 0, if (reason.keepQueued) ExistingWorkPolicy.KEEP else ExistingWorkPolicy.REPLACE)
+    }
+
+    private fun enqueue(context: Context, delayMs: Long, policy: ExistingWorkPolicy) {
         val request = OneTimeWorkRequestBuilder<MutationWorker>()
             .setInitialDelay(delayMs.coerceAtLeast(0), TimeUnit.MILLISECONDS)
             .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
             .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 15, TimeUnit.SECONDS)
             .build()
-        WorkManager.getInstance(context).enqueueUniqueWork(WORK, ExistingWorkPolicy.REPLACE, request)
+        WorkManager.getInstance(context).enqueueUniqueWork(WORK, policy, request)
     }
 }
 

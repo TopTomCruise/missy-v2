@@ -107,11 +107,11 @@ class SessionExpiryAccountsTest : AccountSwitchTestBase() {
 
         // 同一個帳號登回來：自己接著送，畫面不用重開。
         jiaCloud.expiredSession = false
-        val flushBefore = flushRequests.size
+        val wakeBefore = wakeRequests.size
         app.signIn("ws_jia")
 
         assertFalse("登回來就不算過期", app.auth.state.value.expired)
-        awaitWake(app, flushBefore)
+        awaitWake(app, wakeBefore, SyncWake.SwitchBack)
         awaitQueuedProcessing("rec_jia")
         // 工作本體（正式路徑由 WorkManager 叫它）跑一輪：錄音段自己補傳。
         assertEquals(ListenableWorker.Result.success(), processingWork(app.accounts, "ws_jia", "rec_jia"))
@@ -121,7 +121,7 @@ class SessionExpiryAccountsTest : AccountSwitchTestBase() {
         assertNull("收尾後動作收掉", jia.draftEditor.onlinePendingAnswer(id))
 
         // 再叫一次也不會多送一次：同一個 clientMutationId，雲端只生效一次。
-        jia.resumeProcessing()
+        jia.resumeProcessing(SyncWake.SwitchBack)
         runBlocking { jia.awaitResume() }
         assertEquals(ListenableWorker.Result.success(), processingWork(app.accounts, "ws_jia", "rec_jia"))
         runBlocking { jia.flushEdits() }
@@ -174,11 +174,11 @@ class SessionExpiryAccountsTest : AccountSwitchTestBase() {
         // 甲登回來：東西都還在，還沒送出的自己接著送。
         val jiaCloud = cloud("ws_jia")
         jiaCloud.expiredSession = false
-        val flushBefore = flushRequests.size
+        val wakeBefore = wakeRequests.size
         app.signIn("ws_jia")
         assertEquals("甲的修改還在等重試", 1, jia.heldForRetry(listOf(id)).size)
         assertEquals(ProcessingCoordinator.PHASE_LOCAL, jia.vault.segment("rec_jia", 0)?.state)
-        awaitWake(app, flushBefore)
+        awaitWake(app, wakeBefore, SyncWake.AccountSwitched)
         assertTrue("登回來按重試送出去", jia.retryHeld(id))
         assertEquals(1, jiaCloud.reference.facts.size)
     }
@@ -224,18 +224,20 @@ class SessionExpiryAccountsTest : AccountSwitchTestBase() {
         )
 
     /**
-     * 等「同一個帳號登回來」把這一組的工作叫醒（正式路徑是背景的，畫面不等它）。
-     * 只看這次登入之後新排的送出：之前換組排的那幾個不算。
+     * 等「登回來」把這一組的工作叫醒（正式路徑是背景的，畫面不等它），並確認叫醒的原因。
+     * 只看這次登入之後新排的叫醒：之前換組排的那幾個不算。
      */
-    private fun awaitWake(app: AppContainer, since: Int) {
+    private fun awaitWake(app: AppContainer, since: Int, expected: SyncWake) {
         repeat(400) {
-            if (flushRequests.drop(since).contains(0L)) {
+            val after = wakeRequests.drop(since)
+            if (after.isNotEmpty()) {
+                assertEquals("叫醒背景同步的原因", expected, after.first())
                 runBlocking { app.account?.awaitResume() }
                 return
             }
             Thread.sleep(5)
         }
-        error("同一個帳號登回來沒有叫醒工作：${flushRequests.drop(since)}（全部：$flushRequests）")
+        error("登回來沒有叫醒工作：${wakeRequests.drop(since)}（全部：$wakeRequests）")
     }
 
     /** 背景處理跑一輪；401 不該留下失敗，段要留在手機上等補傳。 */

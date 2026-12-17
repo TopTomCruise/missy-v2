@@ -20,6 +20,12 @@ data class AuthState(
     val missingClientId: Boolean,
     /** 雲端回過 401。只是記號：一樣算登入，資料、錄音與背景工作都留著；登回來就清掉。 */
     val expired: Boolean = false,
+    /**
+     * 登入序號：真的換了一個登入才 +1（登入、登出、登出所有裝置清掉登入）；同一個登入換發 token 不變。
+     * 它是「這是哪一次登入」的唯一來源：登出後用同一個帳號登回來，signedIn 與 workspaceId 跟登出前
+     * 一模一樣，只看那兩個值分不出「重新登入」與「同一份狀態再送一次」（票 #128）。
+     */
+    val loginEpoch: Long = 0,
 )
 
 /** 登出所有裝置的結果：已清掉本機登入 / 失敗可重試 / 途中換了新登入不再作用 / 錄音中先擋下。 */
@@ -229,6 +235,7 @@ class AuthRepository internal constructor(
             missingClientId = clientId.isEmpty(),
             // 過期只是一個記號，signedIn 的意思不變：畫面照樣讀得到資料、改得了東西。
             expired = current != null && session.expired(),
+            loginEpoch = loginEpoch,
         )
     }
 }

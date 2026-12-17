@@ -22,6 +22,7 @@ import com.toptomcruise.missy.v2.TodoActionKind
 import com.toptomcruise.missy.v2.TodoCard
 import com.toptomcruise.missy.v2.TodoState
 import com.toptomcruise.missy.v2.UpcomingMeeting
+import com.toptomcruise.missy.v2.data.account.SyncWake
 import com.toptomcruise.missy.v2.data.auth.AuthRepository
 import com.toptomcruise.missy.v2.data.db.Draft as DraftRow
 import com.toptomcruise.missy.v2.data.db.Vault
@@ -614,10 +615,11 @@ class MissyRepository(
     }
 
     /**
-     * 登回來時：把沒傳完的場次排回背景佇列。已傳的段不會重傳，已有草稿的也不會再產生一份；
+     * 叫醒時：把沒傳完的場次排回背景佇列。已傳的段不會重傳，已有草稿的也不會再產生一份；
      * 還沒結束的場次不排（使用者要先選接著錄或用這段整理）。
+     * [reason] 決定排著的那一個保留還是重排：App 重開保留（不每開一次疊一個），切回與換帳號重排。
      */
-    fun resumePendingProcessing(ifPending: Boolean = false) {
+    fun resumePendingProcessing(reason: SyncWake) {
         for (session in vault.allSessions()) {
             if (session.ended_at == null) continue
             val phase = vault.processing(session.recording_id)?.phase
@@ -625,7 +627,7 @@ class MissyRepository(
                 phase == ProcessingCoordinator.PHASE_UPLOADING ||
                 phase == ProcessingCoordinator.PHASE_DRAFTING
             if (!unfinished) continue
-            if (ifPending) {
+            if (reason.keepQueued) {
                 ProcessingScheduler.enqueueIfPending(appContext, workspaceId, session.recording_id)
             } else {
                 ProcessingScheduler.enqueue(appContext, workspaceId, session.recording_id)
