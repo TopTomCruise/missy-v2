@@ -121,7 +121,7 @@ class DraftSession(private val ui: T1Ui) {
         when {
             ui.stateId == T1StateId.D13 || ui.stateId == T1StateId.D13F || ui.stateId == T1StateId.D13N -> DraftTab.Meddic
             ui.stateId in setOf(T1StateId.D5, T1StateId.D5H, T1StateId.D5L, T1StateId.D5O, T1StateId.D5Q, T1StateId.D5R, T1StateId.D5A, T1StateId.D5M, T1StateId.D5X, T1StateId.D6) -> DraftTab.Todo
-            ui.stateId in setOf(T1StateId.D7, T1StateId.D7G, T1StateId.D7E, T1StateId.D7A, T1StateId.D7L, T1StateId.D8, T1StateId.D9, T1StateId.D10, T1StateId.D7R, T1StateId.D14, T1StateId.D15, T1StateId.D16, T1StateId.D17, T1StateId.D18) -> DraftTab.Mail
+            ui.stateId in setOf(T1StateId.D7, T1StateId.D7G, T1StateId.D7E, T1StateId.D7A, T1StateId.D7L, T1StateId.D8, T1StateId.D9, T1StateId.D10, T1StateId.D7R) -> DraftTab.Mail
             ui.stateId in setOf(T1StateId.D11, T1StateId.D11T, T1StateId.D11G, T1StateId.D11W, T1StateId.D11A, T1StateId.D11V, T1StateId.D11F, T1StateId.D11E, T1StateId.D11S, T1StateId.D11N, T1StateId.D11P, T1StateId.D11Q, T1StateId.D11D) -> DraftTab.Transcript
             else -> ui.tab
         },
@@ -163,16 +163,7 @@ class DraftSession(private val ui: T1Ui) {
     )
     var moreKind by mutableStateOf(if (ui.stateId == T1StateId.D5M) "todo" else null)
     var moreId by mutableStateOf(if (ui.stateId == T1StateId.D5M) ui.draft?.todos?.firstOrNull()?.id else null)
-    var sendStage by mutableStateOf(
-        when (ui.stateId) {
-            T1StateId.D14 -> SendStage.Review
-            T1StateId.D15 -> SendStage.Sending
-            T1StateId.D16 -> SendStage.Sent
-            T1StateId.D17 -> SendStage.Hold
-            else -> ui.sendStage
-        },
-    )
-    var receiptOpen by mutableStateOf(false)
+    var sendStage by mutableStateOf(ui.sendStage)
     var mailMode by mutableStateOf(if (ui.stateId == T1StateId.D7L) MailMode.Line else ui.mailMode)
     var edit by mutableStateOf<LetterFieldUi?>(
         when (ui.stateId) {
@@ -309,7 +300,7 @@ fun DraftScreen(ui: T1Ui, actions: T1Actions) {
     val transcript = ui.transcript ?: draft.transcript
     val session = remember(ui.stateId, draft.draftId) { DraftSession(ui) }
     val tabSwitch = remember { mutableStateOf<((DraftTab) -> Unit)?>(null) }
-    LaunchedEffect(ui.sendStage) { if (ui.sendStage != null) session.sendStage = ui.sendStage }
+    LaunchedEffect(ui.sendStage) { session.sendStage = ui.sendStage }
     LaunchedEffect(ui.tab) { session.tab = ui.tab }
     LaunchedEffect(ui.mailMode) { session.mailMode = ui.mailMode }
     LaunchedEffect(ui.notice) {
@@ -1219,11 +1210,11 @@ private fun DraftSheets(
         val stage = session.sendStage ?: SendStage.Review
         val letter = draft.letters.firstOrNull { it.channel == LetterChannel.LETTER_CHANNEL_EMAIL }
         if (letter != null) {
+            // 寄出排在 T3：面板元件與 sendStage 同步留著，目前沒有任何入口會把它設成非 null。
             ReviewSheet(
                 letter = letter,
                 stage = stage,
                 onDismiss = { session.sendStage = null },
-                onConfirm = { actions.confirmSend() },
             )
         }
     }

@@ -133,11 +133,6 @@ class T1CatalogRenderTest {
         T1StateId.D9 -> "已記在手機"
         T1StateId.D10 -> "有新建議"
         T1StateId.D7R -> "採用這段"
-        T1StateId.D14 -> "確認寄出"
-        T1StateId.D15 -> "寄出中"
-        T1StateId.D16 -> "已寄出"
-        T1StateId.D17 -> "寄送結果待查"
-        T1StateId.D18 -> "連上網路才能寄出"
         T1StateId.D11 -> "Missy 記住的詞 3"
         T1StateId.D11T -> "我們現在線上店用九一APP"
         T1StateId.D11G -> "改錯字"
@@ -350,21 +345,6 @@ class T1CatalogRenderTest {
 
     @Test
     fun d7r() = render(T1StateId.D7R)
-
-    @Test
-    fun d14() = render(T1StateId.D14)
-
-    @Test
-    fun d15() = render(T1StateId.D15)
-
-    @Test
-    fun d16() = render(T1StateId.D16)
-
-    @Test
-    fun d17() = render(T1StateId.D17)
-
-    @Test
-    fun d18() = render(T1StateId.D18)
 
     @Test
     fun d11() = render(T1StateId.D11)

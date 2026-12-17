@@ -6,15 +6,12 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
-import androidx.compose.ui.semantics.SemanticsActions
-import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -45,7 +42,6 @@ class T1InteractionTest {
         val retried = mutableListOf<String>()
         val discarded = mutableListOf<String>()
         val todos = mutableListOf<Pair<String, TodoActionKind>>()
-        var sends = 0
         var consents = 0
         var edits = mutableListOf<Triple<String, Int, String>>()
         var remembered = 0
@@ -81,10 +77,6 @@ class T1InteractionTest {
         ): String? {
             todos += todoId to kind
             return "cm_todo"
-        }
-
-        override fun confirmSend() {
-            sends++
         }
 
         override fun acceptConsent() {
@@ -324,31 +316,6 @@ class T1InteractionTest {
         }
         compose.waitForIdle()
         assertTrue(actions.todos.any { it.second == TodoActionKind.TODO_ACTION_KIND_ADD })
-    }
-
-    @Test
-    fun reviewConfirmCallsSend() {
-        val actions = Recorder()
-        compose.setContent { DraftScreen(catalogUi(T1StateId.D14), actions) }
-        compose.waitForIdle()
-        compose.waitUntilAtLeastOneExists(hasNormalized("確認寄出") and hasClickAction(), 5_000)
-        compose.onNode(hasNormalized("確認寄出") and hasClickAction())
-            .performSemanticsAction(SemanticsActions.OnClick)
-        compose.waitForIdle()
-        assertEquals(1, actions.sends)
-    }
-
-    @Test
-    fun mailSendButtonIsEnabledAndOpensReview() {
-        val session = DraftSession(catalogUi(T1StateId.D7))
-        assertTrue("to=${session.toDraft}", validRecipients(session.toDraft))
-        val actions = Recorder()
-        compose.setContent { DraftScreen(catalogUi(T1StateId.D7), actions) }
-        compose.waitForIdle()
-        compose.onNode(hasNormalized("寄出") and hasClickAction()).performScrollTo().assertIsEnabled().performClick()
-        compose.mainClock.advanceTimeBy(1_500)
-        compose.waitForIdle()
-        compose.waitUntilAtLeastOneExists(hasNormalized("確認寄出") and hasClickAction(), 5_000)
     }
 
     @Test

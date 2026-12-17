@@ -223,7 +223,6 @@ class T1MotionTest {
             removalReason: com.toptomcruise.missy.v2.SuppressionReason?,
         ): String? = "cm_todo"
 
-        override fun openReview() = Unit
     }
 }
 

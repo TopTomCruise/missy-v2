@@ -462,7 +462,7 @@ private fun HomeDraftCard(
     val preview = when {
         draft.pendingOpen > 0 -> DraftPreview(pendingTitle, "補一句就好")
         draft.todoOpen > 0 -> DraftPreview(todoTitle, "加入後就在待辦清單")
-        draft.letterCount > 0 -> DraftPreview(letterTitle, "核對後才寄出")
+        draft.letterCount > 0 -> DraftPreview(letterTitle, "打開看信稿")
         else -> DraftPreview("看全文", "打開這場的摘要")
     }
     val reduced = LocalMissyReducedMotion.current
@@ -536,7 +536,7 @@ private fun HomeDraftCard(
                         }
                     }
                     if (draft.letterCount > 0) {
-                        BundleRow(letterTitle, "核對後才寄出") {
+                        BundleRow(letterTitle, "打開看信稿") {
                             actions.openDraftById(draft.draftId, DraftTab.Mail)
                         }
                     }

@@ -360,6 +360,5 @@ class T1ScreenshotTest {
             removalReason: com.toptomcruise.missy.v2.SuppressionReason?,
         ): String? = "cm_$todoId"
 
-        override fun openReview() = Unit
     }
 }
