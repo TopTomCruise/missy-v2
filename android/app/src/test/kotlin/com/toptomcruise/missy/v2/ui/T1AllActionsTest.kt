@@ -207,7 +207,6 @@ class T1AllActionsTest {
         override fun openPagerAt(index: Int) = record("openPagerAt")
         override fun backHome() = record("backHome")
         override fun dismissSheet() = record("dismissSheet")
-        override fun openReview() = record("openReview")
 
         override fun answerPending(pendingId: String, kind: PendingAnswerKind, text: String): String? {
             record("answerPending")
@@ -308,7 +307,6 @@ class T1AllActionsTest {
 
         override fun undo(clientMutationId: String) = record("undo")
         override fun refreshDraft(draftId: String) = record("refreshDraft")
-        override fun confirmSend() = record("confirmSend")
         override fun copyToClipboard(text: String) = record("copyToClipboard")
         override fun playAudio(path: String?, timecode: String, startMs: Long, endMs: Long) = record("playAudio")
         override fun stopAudio() = record("stopAudio")

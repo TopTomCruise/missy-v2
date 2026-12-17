@@ -71,11 +71,6 @@ enum class T1StateId(val group: String, val label: String) {
     D9("W", "改好了、還沒同步"),
     D10("W", "改稿時雲端有新建議"),
     D7R("W", "Missy 改寫的差異審查"),
-    D14("W", "寄出核對面板"),
-    D15("W", "寄出中"),
-    D16("W", "已寄出收據"),
-    D17("W", "寄送結果待查"),
-    D18("W", "離線時的寄出鍵"),
     D11("R", "正式逐字稿（含講者）"),
     D11T("R", "點一句直接改"),
     D11G("R", "改完：別的句子也有一樣的詞"),
@@ -134,9 +129,9 @@ enum class MailMode { Email, Line }
 
 enum class LetterFieldUi { To, Cc, Bcc, Subject, Body }
 
-enum class SendStage { Review, Sending, Sent, Hold }
+enum class SendStage { Review, Sending }
 
-enum class SheetKind { Consent, Storage, StopConfirm, Partial, Review, More, Vocab, Speaker, SpeakerRename, Source }
+enum class SheetKind { Consent, Storage, StopConfirm, Partial, More, Vocab, Speaker, SpeakerRename, Source }
 
 data class SheetState(
     val kind: SheetKind,
@@ -689,7 +684,6 @@ interface T1Actions {
     fun openPagerAt(index: Int) = Unit
     fun backHome() = Unit
     fun dismissSheet() = Unit
-    fun openReview() = Unit
     fun answerPending(pendingId: String, kind: PendingAnswerKind, text: String): String? = null
     fun confirmPending(pendingId: String): String? = null
     fun retryRejected(clientMutationId: String): String? = null
@@ -721,7 +715,6 @@ interface T1Actions {
     fun source(ref: SourceTargetView): SourceView? = null
     fun undo(clientMutationId: String) = Unit
     fun refreshDraft(draftId: String) = Unit
-    fun confirmSend() = Unit
     fun copyToClipboard(text: String) = Unit
     fun playAudio(path: String?, timecode: String = "", startMs: Long = 0, endMs: Long = 0) = Unit
     fun stopAudio() = Unit

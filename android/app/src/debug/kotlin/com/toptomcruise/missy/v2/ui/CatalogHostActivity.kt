@@ -65,7 +65,6 @@ private class CatalogDriver(
     override fun openDraftById(draftId: String, tab: DraftTab) = openDraft(tab)
     override fun openDraftTab(tab: DraftTab) = write(read().copy(tab = tab))
     override fun setDraftTab(tab: DraftTab) = write(read().copy(tab = tab))
-    override fun openReview() = write(read().copy(sendStage = SendStage.Review))
 
     override fun answerPending(pendingId: String, kind: PendingAnswerKind, text: String): String? {
         val ui = read()
