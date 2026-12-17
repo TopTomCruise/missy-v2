@@ -934,10 +934,17 @@ class T1JourneyTest {
         val letter = journey.draft.lettersList.first { it.channel.name == "LETTER_CHANNEL_EMAIL" }
         waitForText(letter.subject)
 
+        // 票 #110：改字是連網送出。按下立刻變，畫面先把一段一個區塊畫出來；
+        // 雲端收下才寫回本機，段落切法與原本一致（不把空行拆成另一段）。
         val body = letter.paragraphsList.joinToString("\n\n") { it.text }
         presenterState.value.editLetter(letter.letterId, LetterField.LETTER_FIELD_BODY, body)
         compose.waitForIdle()
+        val shown = presenterState.value.ui.value.draft!!.letters.first { it.id == letter.letterId }
+        assertEquals("按下就要一段一個區塊", letter.paragraphsCount, shown.paragraphs.size)
+        assertTrue(shown.paragraphs.none { it.text.isBlank() })
 
+        journey.clock.now += com.toptomcruise.missy.v2.data.draft.UndoWindow.WINDOW_MS
+        runBlocking { journey.repository.flushOnlineLetterActions() }
         val stored = journey.vault.letter(letter.letterId)!!
         assertEquals(letter.paragraphsCount, stored.paragraphsCount)
         assertTrue(stored.paragraphsList.none { it.text.isBlank() })

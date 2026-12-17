@@ -34,6 +34,8 @@ import com.toptomcruise.missy.v2.data.domain.HomeDraftRules
 import com.toptomcruise.missy.v2.data.domain.SegmentPlan
 import com.toptomcruise.missy.v2.data.domain.SourcePanel
 import com.toptomcruise.missy.v2.data.draft.DraftEditor
+import com.toptomcruise.missy.v2.data.draft.LetterActionAvailability
+import com.toptomcruise.missy.v2.data.draft.LetterActionKind
 import com.toptomcruise.missy.v2.data.draft.MutationKind
 import com.toptomcruise.missy.v2.data.draft.MutationRejection
 import com.toptomcruise.missy.v2.data.draft.MutationStatus
@@ -738,9 +740,89 @@ class MissyRepository(
         return result.earliestDueInMs
     }
 
+    /**
+     * 這封信現在能不能改：畫面所有入口與 [letterActionOnline] 都只問這一個答案，
+     * 才不會出現「亮著但按了沒反應」。
+     */
+    fun letterActions(letterId: String): LetterActionAvailability =
+        editor.letterActionAvailability(letterId, connectivity.isOnlineNow())
+
+    /**
+     * 票 #110：改字與附件都走連網送出。沒有網路、或這封信還有動作在路上就回 null；
+     * 不寫佇列、不動本機信稿，4 秒內復原也什麼都不送。
+     */
+    fun letterActionOnline(
+        letterId: String,
+        kind: LetterActionKind,
+        text: String = "",
+        recipients: List<Recipient> = emptyList(),
+        paragraphIndex: Int = 0,
+        attachmentId: String = "",
+        fileName: String = "",
+        sizeBytes: Long = 0,
+    ): String? = editor.startOnlineLetterAction(
+        letterId = letterId,
+        kind = kind,
+        text = text,
+        recipients = recipients,
+        paragraphIndex = paragraphIndex,
+        attachmentId = attachmentId,
+        fileName = fileName,
+        sizeBytes = sizeBytes,
+        onlineNow = connectivity.isOnlineNow(),
+    )
+
+    /** 這一筆信稿動作還在（等復原、送出中或等重試）。 */
+    fun hasOnlineLetterAction(clientMutationId: String): Boolean = editor.onlineLetterActionById(clientMutationId) != null
+
+    /** 重試並等結果（畫面與背景工作共用）；失敗後依那一筆的記號補拉雲端內容。 */
+    suspend fun retryOnlineLetterNow(clientMutationId: String): Boolean {
+        if (!connectivity.isOnlineNow()) return false
+        val action = editor.onlineLetterActionById(clientMutationId) ?: return false
+        val sent = try {
+            editor.retryOnlineLetterAction(clientMutationId)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            false
+        }
+        if (!sent) {
+            // 重試後仍是同一個拒絕時那一筆已經收掉：記號還在就補拉一次。
+            val latest = editor.onlineLetterActionById(clientMutationId)
+            if (latest == null || latest.needsRefresh) {
+                editor.markRefreshNeeded(latest?.draftId ?: action.draftId)
+                runCatching { editor.refreshPendingDrafts() }
+            }
+        }
+        return sent
+    }
+
+    /**
+     * 把 4 秒窗已經過了的信稿動作送出去，回傳還要等多久（null＝沒有等復原的）。
+     * 送出成功或被拒都立刻補拉一次：信稿最後以雲端內容為準（別台改的別欄一起留下）。
+     */
+    suspend fun flushOnlineLetterActions(): Long? {
+        val result = editor.flushOnlineLetterActions()
+        if (result.refreshDraftIds.isNotEmpty()) {
+            result.refreshDraftIds.forEach(editor::markRefreshNeeded)
+            runCatching { editor.refreshPendingDrafts() }
+        }
+        return result.earliestDueInMs
+    }
+
+    /** 打字留本機：改到一半斷網或 App 被殺，重開後打的字還在。 */
+    fun letterDraftText(letterId: String, field: LetterField): String? = editor.letterDraftText(letterId, field)
+
+    fun setLetterDraftText(letterId: String, field: LetterField, text: String) = editor.setLetterDraftText(letterId, field, text)
+
+    fun clearLetterDraftText(letterId: String, field: LetterField) = editor.clearLetterDraftText(letterId, field)
+
+    /**
+     * 升級前留在佇列的信稿舊列才走這條（票 #110 之後畫面不再呼叫）：
+     * 新動作一律走 [letterActionOnline]，不進離線佇列。
+     */
     fun editLetterField(letterId: String, field: LetterField, text: String = "", recipients: List<Recipient> = emptyList(), paragraphIndex: Int = 0): String? =
         editor.editLetterField(letterId, field, text, recipients, paragraphIndex)
-
     fun addAttachment(letterId: String, attachmentId: String, fileName: String, sizeBytes: Long): String? =
         editor.editAttachment(letterId, attachmentId, AttachmentEditAction.ATTACHMENT_EDIT_ACTION_ADD, fileName, sizeBytes)
 
@@ -765,6 +847,7 @@ class MissyRepository(
         if (editor.undoOnlineTodoAction(clientMutationId)) return true
         if (editor.undoOnlinePendingAnswer(clientMutationId)) return true
         if (editor.undoOnlineSuggestionDecision(clientMutationId)) return true
+        if (editor.undoOnlineLetterAction(clientMutationId)) return true
         val draftId = editor.draftIdOfMutation(clientMutationId)
         if (!editor.undo(clientMutationId)) return false
         // 復原後記號還在、這份草稿沒有等待中的列：立刻補拉；失敗留記號，下次開稿再補。
@@ -814,6 +897,18 @@ class MissyRepository(
                 RetryOutcome.NotRejected
             }
         }
+        val letterSending = editor.onlineLetterActionById(clientMutationId)
+        if (letterSending != null) {
+            if (!connectivity.isOnlineNow()) return@withContext RetryOutcome.Failed
+            retryOnlineLetterNow(clientMutationId)
+            val after = editor.onlineLetterAction(letterSending.letterId)
+            return@withContext if (after == null || after.clientMutationId != clientMutationId) {
+                RetryOutcome.Retried(clientMutationId, null)
+            } else {
+                // 還是同一個拒絕（例如又碰撞一次）：留在原地讓使用者再按一次或放棄。
+                RetryOutcome.NotRejected
+            }
+        }
         val before = vault.mutation(clientMutationId) ?: return@withContext RetryOutcome.NotRejected
         if (before.status != MutationStatus.REJECTED) return@withContext RetryOutcome.NotRejected
         val queued = editor.retryWithBase(clientMutationId)
@@ -842,6 +937,14 @@ class MissyRepository(
         editor.discardOnlineSuggestionDecision(clientMutationId)?.let { decision ->
             editor.markRefreshNeeded(decision.draftId)
             pullIfMarked(decision.draftId)
+            return true
+        }
+        // 信稿的連網動作也不在佇列：丟掉那一筆；本機稿只清屬於那一筆的版本，
+        // 之後在同一欄打的新字要留著（不然「放棄修改」會把新的輸入一起吃掉）。
+        val letterGone = editor.discardOnlineLetterAction(clientMutationId)
+        if (letterGone != null) {
+            if (letterGone.needsRefresh) editor.markRefreshNeeded(letterGone.draftId)
+            pullIfMarked(letterGone.draftId)
             return true
         }
         // 放棄會把這張卡還沒送出的列全部丟掉，所以整件待辦的紀錄一起收起來。
@@ -1368,13 +1471,15 @@ class MissyRepository(
         // 停住的待辦即使本機狀態已移除／稍後，也要留在列表資料裡，否則沒有入口可以重試或放棄。
         val todos = visibleTodos
         val todoSyncs = todos.associate { it.todoId to todoSync(it.todoId) }
+        // 連網送出的信稿動作只在記憶體：畫面顯示使用者的那一欄，被拒先回到雲端內容。
+        val shownLetters = letters.map(editor::displayLetter)
         return DraftUi(
             draft = draft,
             read = row.read_at != null || draft.hasReadAt(),
             pending = pending,
             localAnswers = pendingCards.associate { it.pendingId to it.answer },
             todos = todos,
-            letters = letters,
+            letters = shownLetters,
             suggestions = suggestions,
             humanFields = letters.associate { it.letterId to vault.humanFields(it.letterId) },
             pendingEntities = queued,
@@ -1391,7 +1496,10 @@ class MissyRepository(
                     stopped = todoSyncs.getValue(todo.todoId).stopped,
                 )
             },
-            letterSync = letters.associate { it.letterId to letterSync(it.letterId) },
+            letterSync = shownLetters.associate { it.letterId to letterSync(it.letterId) },
+            letterActions = shownLetters.associate {
+                it.letterId to editor.letterActionAvailability(it.letterId, online.value)
+            },
             suggestionActions = suggestions.associate { suggestion ->
                 suggestion.suggestionId to editor.suggestionDecisionAvailability(suggestion.suggestionId, onlineNow = online.value)
             },
@@ -1440,6 +1548,7 @@ class MissyRepository(
         return MutationSync.of(rows)
     }
 
+
     /**
      * 一張待查卡的同步狀態：連網送出中／被拒的優先於佇列。
      * 按下就進等待（跟舊佇列版一樣寫「正在送出」）；被拒回到原狀，只留再送一次與放棄。
@@ -1462,11 +1571,24 @@ class MissyRepository(
     }
 
     /**
-     * 一封信的同步狀態：建議決定送出中／被拒的優先於佇列。
+     * 一封信的同步狀態：連網送出的建議決定與改字／附件中／被拒的優先於佇列。
      * 4 秒復原窗內不畫成「送出中」（信稿與建議已經是結果，復原由快訊提供）。
      */
-    private fun letterSync(letterId: String): MutationSyncUi {
-        val online = editor.onlineSuggestionDecisionFor(letterId)
+    private fun letterSync(letterId: String, rows: List<PendingMutation> = vault.mutationsForSyncEntity(letterId)): MutationSyncUi {
+        val decision = editor.onlineSuggestionDecisionFor(letterId)
+        if (decision != null) {
+            return when (decision.phase) {
+                OnlineActionPhase.WAITING_UNDO -> MutationSyncUi.Synced
+                OnlineActionPhase.SENDING -> MutationSyncUi(MutationSyncState.WAITING, onlineAction = true)
+                OnlineActionPhase.FAILED -> MutationSyncUi(
+                    state = MutationSyncState.REJECTED,
+                    clientMutationId = decision.clientMutationId,
+                    rejection = decision.rejection,
+                    onlineAction = true,
+                )
+            }
+        }
+        val online = editor.onlineLetterAction(letterId)
         if (online != null) {
             return when (online.phase) {
                 OnlineActionPhase.WAITING_UNDO -> MutationSyncUi.Synced
@@ -1476,10 +1598,12 @@ class MissyRepository(
                     clientMutationId = online.clientMutationId,
                     rejection = online.rejection,
                     onlineAction = true,
+                    // 整批附件：把還沒拿到回執的檔名交給畫面點名。
+                    pendingAttachmentNames = online.pendingAttachments.map { it.fileName },
                 )
             }
         }
-        return MutationSync.of(vault.mutationsForSyncEntity(letterId))
+        return MutationSync.of(rows)
     }
 
     private fun snapshotTranscript(recordingId: String): TranscriptUi {

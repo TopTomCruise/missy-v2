@@ -337,6 +337,8 @@ data class DraftView(
     val suggestionActions: Map<String, SuggestionDecisionAvailability> = emptyMap(),
     val todoSync: Map<String, MutationSyncView> = emptyMap(),
     val letterSync: Map<String, MutationSyncView> = emptyMap(),
+    /** letterId → 改字／附件可不可以做；資料層只有一份答案，畫面不自己算。 */
+    val letterActions: Map<String, com.toptomcruise.missy.v2.data.draft.LetterActionAvailability> = emptyMap(),
     /** 這場歸哪個案子；舊版沒有歸案資料為 null（不顯示猜測）。 */
     val deal: DraftDealView? = null,
 )
@@ -378,6 +380,8 @@ data class MutationSyncView(
      * 連網動作斷網時資料層直接回 Failed，按鈕就不能亮著。
      */
     val retryEnabled: Boolean = true,
+    /** 整批附件還沒送成的檔名：被拒那一塊要點名，不能只說「沒有送出」。 */
+    val pendingAttachmentNames: List<String> = emptyList(),
 ) {
     /** 版本衝突才是停住；看不懂的期限（4xx）仍算一般修改。 */
     val stopped: Boolean
@@ -507,6 +511,9 @@ data class LetterView(
     val attachments: List<AttachmentView>,
     val revision: Long,
     val editedByHuman: Boolean,
+    /** 改字與附件可不可以做；畫面與資料層共用同一個答案（票 #110）。 */
+    val actions: com.toptomcruise.missy.v2.data.draft.LetterActionAvailability =
+        com.toptomcruise.missy.v2.data.draft.LetterActionAvailability.None,
 )
 
 data class ParagraphView(
@@ -718,6 +725,10 @@ interface T1Actions {
     ): String? = null
     fun addAttachment(letterId: String, attachmentId: String, fileName: String, sizeBytes: Long): String? = null
     fun removeAttachment(letterId: String, attachmentId: String): String? = null
+
+    /** 改到一半的字留在本機（斷網、App 被殺都還在）；畫面打開編輯時先問這一份。 */
+    fun letterDraft(letterId: String, field: LetterField): String? = null
+    fun setLetterDraft(letterId: String, field: LetterField, text: String) = Unit
     fun rewrite(letterId: String, field: LetterField, paragraphIndex: Int, ask: String): String? = null
     fun decideSuggestion(suggestionId: String, accept: Boolean): String? = null
     fun editTranscriptLine(recordingId: String, ordinal: Int, text: String) = Unit

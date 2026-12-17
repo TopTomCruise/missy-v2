@@ -131,6 +131,11 @@ data class MutationSyncUi(
      * 卡上只留「送出中」或重試圖示，不顯示佇列的等待／放棄那一大塊。
      */
     val onlineAction: Boolean = false,
+    /**
+     * 整批附件被拒時，還沒拿到回執的檔名（依選取順序）：
+     * 畫面要點名哪些檔案沒送成，不是只說一句「沒有送出」。
+     */
+    val pendingAttachmentNames: List<String> = emptyList(),
 ) {
     /** 版本衝突才是停住；看不懂的期限（4xx）仍算一般修改。 */
     val stopped: Boolean
@@ -276,6 +281,8 @@ data class DraftUi(
     val todoActions: Map<String, TodoActionAvailability> = emptyMap(),
     /** letterId → 同步狀態（B）。每封信都有一筆，預設 SYNCED。 */
     val letterSync: Map<String, MutationSyncUi> = emptyMap(),
+    /** letterId → 改字／附件可不可以做；畫面與資料層共用同一個答案（票 #110）。 */
+    val letterActions: Map<String, com.toptomcruise.missy.v2.data.draft.LetterActionAvailability> = emptyMap(),
     /** 這場屬於哪個案子與可選清單；舊版沒有歸案欄位的草稿為 null（不硬猜）。 */
     val deal: DraftDealUi? = null,
 )

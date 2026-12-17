@@ -648,6 +648,11 @@ private fun draftFixture(id: T1StateId): DraftView? {
         attachments = if (withAttachment) listOf(attachment) else emptyList(),
         revision = 2,
         editedByHuman = id in setOf(T1StateId.D9, T1StateId.D10),
+        // 示意稿沒有資料層；按鈕維持可按，才看得到要示範的編輯狀態。
+        actions = com.toptomcruise.missy.v2.data.draft.LetterActionAvailability(
+            editable = true,
+            removableAttachmentIds = setOf(attachment.id),
+        ),
     )
     val line = LetterView(
         id = "letter_line",
@@ -665,6 +670,7 @@ private fun draftFixture(id: T1StateId): DraftView? {
         attachments = emptyList(),
         revision = 2,
         editedByHuman = false,
+        actions = com.toptomcruise.missy.v2.data.draft.LetterActionAvailability(editable = true),
     )
     val pending = listOf(
         PendingView(

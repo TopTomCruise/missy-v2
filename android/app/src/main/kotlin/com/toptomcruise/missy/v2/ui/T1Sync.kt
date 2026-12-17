@@ -135,6 +135,9 @@ fun MutationSyncBlock(
     onDiscard: (() -> Unit)? = null,
     /** 卡片內的區塊用同心圓角；獨立區塊或面板維持預設。 */
     corner: Dp = concentricRadius(MissyRadii.card, MissySpacing.cardPadding),
+    /** 信稿卡內的兩顆按鈕要能從卡片列舉時認出來（票 #110 退修）；其他卡片留空。 */
+    retryTag: String = "",
+    discardTag: String = "",
 ) {
     if (sync?.retrying == true) {
         Meta("正在送出", modifier)
@@ -158,6 +161,10 @@ fun MutationSyncBlock(
                 Chip("沒有送出", MissyColors.raised, MissyColors.highlighterText)
                 activity?.let { Body(it, color = MissyColors.textPrimary) }
                 Body(rejectionMessage(sync.rejection, invalidInputText, canRetry), color = MissyColors.textPrimary)
+                if (sync.pendingAttachmentNames.isNotEmpty()) {
+                    // 整批附件停在中途：點名哪幾個還沒送成，使用者才知道重試會補哪些。
+                    Meta("還沒送成：" + sync.pendingAttachmentNames.joinToString("、"))
+                }
                 discardWarning?.let { Meta(it) }
                 Row(horizontalArrangement = Arrangement.spacedBy(MissySpacing.x8)) {
                     if (canRetry) {
@@ -166,6 +173,7 @@ fun MutationSyncBlock(
                             onClick = { mutationId?.let(actions::retryRejected) },
                             // 亮著 ⇔ 資料層現在收得下（斷網時連網動作直接回 Failed）。
                             enabled = mutationId != null && sync.retryEnabled,
+                            modifier = if (retryTag.isEmpty()) Modifier else Modifier.testTag(retryTag),
                         )
                     }
                     SmallPillButton(
@@ -174,6 +182,7 @@ fun MutationSyncBlock(
                             if (mutationId != null && actions.discardRejected(mutationId)) onDiscard?.invoke()
                         },
                         enabled = mutationId != null,
+                        modifier = if (discardTag.isEmpty()) Modifier else Modifier.testTag(discardTag),
                     )
                 }
             }

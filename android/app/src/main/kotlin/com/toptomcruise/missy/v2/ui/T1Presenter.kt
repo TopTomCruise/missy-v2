@@ -45,6 +45,8 @@ import com.toptomcruise.missy.v2.data.auth.AuthState
 import com.toptomcruise.missy.v2.data.auth.GmailAuthOutcome
 import com.toptomcruise.missy.v2.data.auth.LogoutAllResult
 import com.toptomcruise.missy.v2.data.auth.SignInFailure
+import com.toptomcruise.missy.v2.data.draft.LetterActionAvailability
+import com.toptomcruise.missy.v2.data.draft.LetterActionKind
 import com.toptomcruise.missy.v2.data.draft.MutationRejection
 import com.toptomcruise.missy.v2.data.draft.TodoActionAvailability
 import com.toptomcruise.missy.v2.data.upload.ProcessingCoordinator
@@ -1452,6 +1454,10 @@ class T1Presenter(
         return id
     }
 
+    /**
+     * 票 #110：改字與附件都是連網送出。按下立刻變、4 秒可在快訊上復原；
+     * 收下來才算數，本機留著的打字稿到這時才收掉（沒收下就留著，斷網或 App 被殺都還在）。
+     */
     override fun editLetter(
         letterId: String,
         field: LetterField,
@@ -1459,18 +1465,62 @@ class T1Presenter(
         recipients: List<Recipient>,
         paragraphIndex: Int,
     ): String? {
-        val id = repository?.editLetterField(letterId, field, text, recipients, paragraphIndex)
-        if (id == null) notice("這次修改沒有存進去")
+        val data = repository ?: return null
+        val kind = when (field) {
+            LetterField.LETTER_FIELD_TO -> LetterActionKind.TO
+            LetterField.LETTER_FIELD_CC -> LetterActionKind.CC
+            LetterField.LETTER_FIELD_BCC -> LetterActionKind.BCC
+            LetterField.LETTER_FIELD_SUBJECT -> LetterActionKind.SUBJECT
+            else -> LetterActionKind.BODY
+        }
+        val id = data.letterActionOnline(letterId, kind, text, recipients, paragraphIndex)
+        if (id == null) {
+            // 沒網路或這封信還有動作在路上：按鈕本來就是灰的；分頁換頁這種必經路徑走到這裡，
+            // 打的字留在本機稿裡，不跳提示、不假裝存好了。
+            return null
+        }
+        // 打的字先留著：雲端回執成功或使用者明確放棄時，資料層才清掉屬於這一筆的版本。
+        noticeWithUndo(letterChangedNotice(field), id)
         return id
     }
 
-    override fun addAttachment(letterId: String, attachmentId: String, fileName: String, sizeBytes: Long): String? =
-        repository?.addAttachment(letterId, attachmentId, fileName, sizeBytes)?.also {
-            notice("已加上附件 $fileName")
-        }
+    override fun addAttachment(letterId: String, attachmentId: String, fileName: String, sizeBytes: Long): String? {
+        val id = repository?.letterActionOnline(
+            letterId = letterId,
+            kind = LetterActionKind.ATTACHMENT_ADD,
+            attachmentId = attachmentId,
+            fileName = fileName,
+            sizeBytes = sizeBytes,
+        )
+        if (id != null) noticeWithUndo("已加上附件 $fileName", id)
+        return id
+    }
 
-    override fun removeAttachment(letterId: String, attachmentId: String): String? =
-        repository?.removeAttachment(letterId, attachmentId)
+    override fun removeAttachment(letterId: String, attachmentId: String): String? {
+        val id = repository?.letterActionOnline(
+            letterId = letterId,
+            kind = LetterActionKind.ATTACHMENT_REMOVE,
+            attachmentId = attachmentId,
+        )
+        if (id != null) noticeWithUndo("已移除這個附件", id)
+        return id
+    }
+
+    override fun letterDraft(letterId: String, field: LetterField): String? =
+        repository?.letterDraftText(letterId, field)
+
+    override fun setLetterDraft(letterId: String, field: LetterField, text: String) {
+        repository?.setLetterDraftText(letterId, field, text)
+    }
+
+    private fun letterChangedNotice(field: LetterField): String = when (field) {
+        LetterField.LETTER_FIELD_SUBJECT -> "已改好信件主旨"
+        LetterField.LETTER_FIELD_BODY -> "已改好信件內文"
+        LetterField.LETTER_FIELD_TO -> "已改好收件人"
+        LetterField.LETTER_FIELD_CC -> "已改好副本"
+        LetterField.LETTER_FIELD_BCC -> "已改好密件副本"
+        else -> "已改好這封信"
+    }
 
     override fun rewrite(letterId: String, field: LetterField, paragraphIndex: Int, ask: String): String? {
         // 一開始就拿定這一組：換帳號後恢復執行也不再用新帳號的 repository 送舊帳號的信。
@@ -1903,6 +1953,7 @@ class T1Presenter(
             suggestionActions = ui.suggestionActions,
             todoSync = ui.todoSync.mapValues { toSync(it.value) },
             letterSync = ui.letterSync.mapValues { toSync(it.value) },
+            letterActions = ui.letterActions,
             deal = ui.deal?.let(::toDraftDeal),
         )
     }
@@ -1994,6 +2045,7 @@ class T1Presenter(
                 retrying = retrying,
                 onlineAction = ui.onlineAction,
                 retryEnabled = retryEnabled,
+                pendingAttachmentNames = ui.pendingAttachmentNames,
             )
         }
     }
@@ -2141,6 +2193,7 @@ class T1Presenter(
             .map { AttachmentView(it.attachmentId, it.fileName, T1Format.size(it.sizeBytes)) },
         revision = letter.revision,
         editedByHuman = ui.humanFields[letter.letterId].orEmpty().isNotEmpty(),
+        actions = ui.letterActions[letter.letterId] ?: LetterActionAvailability.None,
     )
 
     private fun formatDueDate(date: String): String = runCatching {
