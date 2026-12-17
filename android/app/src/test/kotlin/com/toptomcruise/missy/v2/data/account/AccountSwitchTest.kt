@@ -1,5 +1,6 @@
 package com.toptomcruise.missy.v2.data.account
 
+import com.toptomcruise.missy.v2.data.state.RetryOutcome
 import com.toptomcruise.missy.v2.data.answerPending
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.toptomcruise.missy.v2.PendingAnswerKind
@@ -30,6 +31,8 @@ import org.robolectric.annotation.Config
 @RunWith(AndroidJUnit4::class)
 @Config(sdk = [35], application = TestWorkApp::class)
 class AccountSwitchTest : AccountSwitchTestBase() {
+    /** 4 秒復原窗要能用手上的固定時鐘走過去（連網動作只在窗過了才送）。 */
+    override val appClock: com.toptomcruise.missy.v2.data.time.Clock get() = clock
     /** 1. 甲有草稿，乙登入：首頁是乙的，甲的什麼都讀不到。 */
     @Test
     fun 甲有草稿乙登入後只看得到乙的資料() = runBlocking {
@@ -68,29 +71,41 @@ class AccountSwitchTest : AccountSwitchTestBase() {
         app.signIn("ws_jia")
         val jia = app.currentAccount()
         val draft = seedDraft(jia)
+        offline = true
         val ids = editThreeThings(jia, draft.pendingList.first().pendingId, draft.todosList.first().todoId, draft.lettersList.first().letterId)
+        advanceWindow()
+        jia.flushEdits()
 
-        // 甲離線：三筆都在佇列，雲端什麼都沒收到。
-        assertEquals(3, jia.vault.legacyWrites().size)
+        // 甲離線：三筆都停在等重試（只在記憶體），雲端什麼都沒收到，資料庫沒有佇列列。
+        assertEquals(3, jia.heldForRetry(ids).size)
         assertTrue(cloud("ws_jia").received.isEmpty())
+        assertTrue("連網動作不進資料庫", jia.vault.legacyWrites().isEmpty())
 
-        // 乙登入並連線：乙的佇列沒有東西，甲那一組被背景叫醒也只能拿到「不是自己」。
+        // 乙登入並連線：乙沒有甲的動作，甲那一組被背景叫醒也只能拿到「不是自己」。
+        offline = false
         app.signIn("ws_yi")
         val yi = app.currentAccount()
+        assertEquals(0, yi.heldForRetry(ids).size)
         assertEquals(0, runBlocking { yi.legacyDrain.drain() }.sent)
-        runCatching { jia.legacyDrain.drain() }
+        runCatching { runBlocking { jia.flushEdits() } }
         assertTrue("甲的三筆不能用乙的身分送出", cloud("ws_jia").received.isEmpty())
-        assertTrue("甲的佇列要留著", jia.vault.legacyWrites().all { it.status == LegacyWriteStatus.PENDING })
+        assertTrue("甲的動作要留著等重試", jia.heldForRetry(ids).size == 3)
 
-        // 甲登回來：自己接著送，各只生效一次。
+        // 甲登回來：使用者按重試接著送，各只生效一次。
         app.signIn("ws_jia")
-        assertTrue("回到甲的帳號要自己排一次送出：$flushRequests", 0L in flushRequests)
-        assertEquals(3, runBlocking { jia.legacyDrain.drain() }.sent)
+        val back = app.currentAccount()
+        assertEquals(3, back.heldForRetry(ids).size)
+        ids.forEach { id ->
+            assertTrue("重試要送得出去：$id", back.retryHeld(id))
+        }
         assertEquals(ids.toSet(), cloud("ws_jia").received.map { it.clientMutationId }.toSet())
-        assertOnlyOwnIdentity(jia)
+        assertOnlyOwnIdentity(back)
         assertEquals(1, cloud("ws_jia").reference.facts.size)
-        // 再送一次：沒有東西可送，雲端事實不變（同一個 id 只生效一次）。
-        assertEquals(0, runBlocking { jia.legacyDrain.drain() }.sent)
+        // 再按一次：沒有東西可送，雲端事實不變（同一個 id 只生效一次）。
+        assertEquals(0, back.heldForRetry(ids).size)
+        ids.forEach { id ->
+            assertTrue("收掉之後不能再重試：$id", !back.retryHeld(id))
+        }
         assertEquals(1, cloud("ws_jia").reference.facts.size)
     }
 
@@ -102,12 +117,18 @@ class AccountSwitchTest : AccountSwitchTestBase() {
         val jia = app.currentAccount()
         val draft = seedDraft(jia)
         val pendingId = draft.pendingList.first().pendingId
-        val id = jia.repository.answerPending(pendingId, PendingAnswerKind.PENDING_ANSWER_KIND_TEXT, "甲補的內容")!!
+        val id = jia.draftEditor.startOnlinePendingAnswer(
+            pendingId,
+            PendingAnswerKind.PENDING_ANSWER_KIND_TEXT,
+            "甲補的內容",
+            onlineNow = true,
+        )!!
         val jiaCloud = cloud("ws_jia")
-        // 伺服器套用後把回應弄丟：手機沒拿到回執，佇列那一筆留著等重送。
+        // 伺服器套用後把回應弄丟：手機沒拿到回執，這一筆停在等重試。
         jiaCloud.reference.loseNextResponse = true
         jiaCloud.gate = CompletableDeferred()
-        val inFlight = launch(Dispatchers.IO) { jia.legacyDrain.drain() }
+        advanceWindow()
+        val inFlight = launch(Dispatchers.IO) { jia.flushEdits() }
         jiaCloud.awaitReceived(id)
 
         // 已送出、還沒回來：這時換成乙，回應才會到。
@@ -117,17 +138,17 @@ class AccountSwitchTest : AccountSwitchTestBase() {
         inFlight.join()
 
         assertEquals(1, jiaCloud.reference.facts.size)
-        assertNull("回應不能寫進乙的資料", yi.vault.receipt(id))
-        assertNull("甲那一筆不能出現在乙的佇列", yi.vault.legacyWrite(id))
+        assertNull("甲那一筆不能出現在乙的記憶體", yi.draftEditor.onlinePendingAnswer(id))
+        assertNull("甲那一筆不能出現在乙的資料", yi.vault.pendingRow(pendingId))
+        assertTrue("乙的資料庫沒有佇列列", yi.vault.legacyWrites().isEmpty())
         assertNull(yi.vault.draftRow(draft.draftId))
 
-        // 甲登回來：同一個 id 收尾，雲端只生效一次。
+        // 甲登回來：同一筆重試收尾，雲端只生效一次。
         app.signIn("ws_jia")
-        assertEquals(1, runBlocking { jia.legacyDrain.drain() }.sent)
+        assertTrue(jia.retryHeld(id))
         assertEquals(1, jiaCloud.reference.facts.size)
         assertEquals(1, jiaCloud.reference.receipts.size)
-        assertNull("收尾後佇列不該還留著", jia.vault.legacyWrite(id))
-        assertNotNull(jia.vault.receipt(id))
+        assertNull("收尾後動作收掉", jia.draftEditor.onlinePendingAnswer(id))
     }
 
     /** 5. 甲的背景工作在乙登入時被叫醒：找不到那筆就安靜結束，不送、不閃退。 */
@@ -137,17 +158,21 @@ class AccountSwitchTest : AccountSwitchTestBase() {
         app.signIn("ws_jia")
         val jia = app.currentAccount()
         val draft = seedDraft(jia)
-        editThreeThings(jia, draft.pendingList.first().pendingId, draft.todosList.first().todoId, draft.lettersList.first().letterId)
+        offline = true
+        val ids = editThreeThings(jia, draft.pendingList.first().pendingId, draft.todosList.first().todoId, draft.lettersList.first().letterId)
+        advanceWindow()
+        jia.flushEdits()
+        offline = false
 
         app.signIn("ws_yi")
-        // 背景醒來看到的是乙那一組：找不到甲的場次與佇列，安靜結束。
+        // 背景醒來看到的是乙那一組：找不到甲的場次與動作，安靜結束。
         val woke = app.currentAccount()
         assertEquals("ws_yi", woke.workspaceId)
         assertEquals(0, woke.vault.legacyWrites().size)
         assertEquals(ProcessOutcome.NothingToDo, woke.processing.process(draft.recordingId))
         assertEquals(0, runBlocking { woke.legacyDrain.drain() }.sent)
         assertTrue(cloud("ws_jia").received.isEmpty())
-        assertEquals(3, jia.vault.legacyWrites().count { it.status == LegacyWriteStatus.PENDING })
+        assertEquals(3, jia.heldForRetry(ids).size)
     }
 
     /** 7. 換到一半 App 被關掉：重開後是完整的甲或完整的乙，不會是甲的資料配乙的身分。 */
@@ -224,7 +249,7 @@ class AccountSwitchTest : AccountSwitchTestBase() {
         val after = back.repository.home().first()
         assertEquals(before.drafts.map { it.draftId }, after.drafts.map { it.draftId })
         assertEquals(before.handledToday.map { it.draftId }, after.handledToday.map { it.draftId })
-        assertEquals(ids.toSet(), back.vault.legacyWrites().map { it.clientMutationId }.toSet())
+        assertEquals(ids.toSet(), back.heldEdits(ids))
     }
 
     /** 錄音中不能換成另一個帳號：停在原帳號，同一個帳號重新登入不受限。 */

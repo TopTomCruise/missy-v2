@@ -427,16 +427,68 @@ abstract class AccountSwitchTestBase {
     /** 這一組自己的雲端紀錄。 */
     protected fun AccountData.received(): List<Received> = cloud(workspaceId).received
 
-    /** 甲的三種修改動線都走真的 Repository：待查回答、待辦、信稿。 */
+    /** 甲的三種修改動線都走真的 Repository：待查回答、待辦、信稿（都是連網送出，票 #112）。 */
     protected fun editThreeThings(account: AccountData, pendingId: String, todoId: String, letterId: String): List<String> {
+        // 直接走資料層的連網入口：按下時判斷得出「現在有網路」，送出時才由雲端決定成功或失敗。
         val ids = listOfNotNull(
-            account.repository.answerPending(pendingId, com.toptomcruise.missy.v2.PendingAnswerKind.PENDING_ANSWER_KIND_TEXT, "甲補的內容"),
-            account.repository.todoAction(todoId, com.toptomcruise.missy.v2.TodoActionKind.TODO_ACTION_KIND_REPLY, replyText = "這週五前"),
-            account.repository.editLetterField(letterId, com.toptomcruise.missy.v2.LetterField.LETTER_FIELD_SUBJECT, "甲改的主旨"),
+            account.draftEditor.startOnlinePendingAnswer(
+                pendingId,
+                com.toptomcruise.missy.v2.PendingAnswerKind.PENDING_ANSWER_KIND_TEXT,
+                "甲補的內容",
+                onlineNow = true,
+            ),
+            account.draftEditor.startOnlineTodoAction(
+                todoId,
+                com.toptomcruise.missy.v2.TodoActionKind.TODO_ACTION_KIND_REPLY,
+                replyText = "這週五前",
+                onlineNow = true,
+            ),
+            account.draftEditor.startOnlineLetterAction(
+                letterId,
+                com.toptomcruise.missy.v2.data.draft.LetterActionKind.SUBJECT,
+                text = "甲改的主旨",
+                onlineNow = true,
+            ),
         )
-        assertEquals("三種修改都要進佇列", 3, ids.size)
+        assertEquals("三種修改都要收得下來", 3, ids.size)
         return ids
     }
+
+    /** 4 秒復原窗過了才輪到送出（正式路徑是 Worker）。 */
+    protected fun advanceWindow() {
+        clock.now += com.toptomcruise.missy.v2.data.draft.UndoWindow.WINDOW_MS
+    }
+
+    /** 這一組的送出工作：三種動作都送一輪（斷線時各自失敗、停在等重試）。 */
+    protected suspend fun AccountData.flushEdits() {
+        repository.flushOnlineDecisions()
+        repository.flushOnlineTodoActions()
+        repository.flushOnlineLetterActions()
+    }
+
+    /** 還留在記憶體裡的那幾筆（等復原或等重試）：只有記憶體裡有，資料庫沒有佇列列。 */
+    protected fun AccountData.heldEdits(ids: Collection<String>): Set<String> = ids.filter { id ->
+        draftEditor.onlineTodoActionById(id) != null ||
+            draftEditor.onlinePendingAnswer(id) != null ||
+            draftEditor.onlineLetterActionById(id) != null
+    }.toSet()
+
+    /** 使用者按重試：同一個 client_mutation_id 再送一次（雲端冪等）。 */
+    protected suspend fun AccountData.retryHeld(id: String): Boolean = when {
+        draftEditor.onlineTodoActionById(id) != null -> draftEditor.retryOnlineTodoAction(id)
+        draftEditor.onlinePendingAnswer(id) != null -> draftEditor.retryOnlinePendingAnswer(id)
+        draftEditor.onlineLetterActionById(id) != null -> draftEditor.retryOnlineLetterAction(id)
+        else -> false
+    }
+
+    /** 還停在等重試的那幾筆（畫面看得到重試圖示）：只有記憶體裡有，資料庫沒有佇列列。 */
+    protected fun AccountData.heldForRetry(ids: Collection<String>): Set<String> = ids.filter { id ->
+        listOfNotNull(
+            draftEditor.onlineTodoActionById(id)?.phase,
+            draftEditor.onlinePendingAnswer(id)?.phase,
+            draftEditor.onlineLetterActionById(id)?.phase,
+        ).any { it == com.toptomcruise.missy.v2.data.draft.OnlineActionPhase.FAILED }
+    }.toSet()
 
     /**
      * 測試的 JDBC driver 是每個執行緒各一條連線（正式環境的 AndroidSqliteDriver 共用一條、內部排隊），
