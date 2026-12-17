@@ -164,7 +164,8 @@ fun MutationSyncBlock(
                         SmallPillButton(
                             "再送一次",
                             onClick = { mutationId?.let(actions::retryRejected) },
-                            enabled = mutationId != null,
+                            // 亮著 ⇔ 資料層現在收得下（斷網時連網動作直接回 Failed）。
+                            enabled = mutationId != null && sync.retryEnabled,
                         )
                     }
                     SmallPillButton(

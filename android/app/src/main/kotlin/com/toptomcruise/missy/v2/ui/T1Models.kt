@@ -377,6 +377,12 @@ data class MutationSyncView(
     val retrying: Boolean = false,
     /** 連網送出的完成／稍後／移除：卡上只畫送出中或重試圖示，不畫佇列那一大塊。 */
     val onlineAction: Boolean = false,
+    /**
+     * 現在按「再送一次」資料層會不會收下（票 #109 退修第 1 輪第 6 項）。
+     * 由資料層一個函式回答（`MissyRepository.canRetryRejected`），畫面不自己猜：
+     * 連網動作斷網時資料層直接回 Failed，按鈕就不能亮著。
+     */
+    val retryEnabled: Boolean = true,
 ) {
     /** 版本衝突才是停住；看不懂的期限（4xx）仍算一般修改。 */
     val stopped: Boolean

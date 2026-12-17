@@ -80,7 +80,10 @@ class SuggestionDecisionOnlineTest {
     private val draftId = "draft_sugg"
     private val letterId = "letter_sugg"
     private val suggestionId = "sugg_1"
+    private val secondLetterId = "letter_sugg2"
+    private val secondSuggestionId = "sugg_2"
     private val original = "原本的主旨"
+    private val secondOriginal = "第二封原本的主旨"
     private val proposed = "Missy 改寫的主旨"
 
     @Before
@@ -372,6 +375,74 @@ class SuggestionDecisionOnlineTest {
         assertEquals(listOf(id), cloud.appliedIds)
     }
 
+    // ------------------------------------------------------------ 同一份草稿連做兩個決定
+
+    @Test
+    fun `同一份草稿連做兩個決定，第二個的補拉不能把第一個靜默成已採用`() = runBlocking {
+        seedTwoLetters()
+        // 第一封：採用。雲端收下了，回應在路上遺失（網路仍在線）。
+        val first = requireNotNull(
+            repository.suggestionDecisionOnline(suggestionId, SuggestionDecisionKind.SUGGESTION_DECISION_KIND_ACCEPT),
+        )
+        clock.now += UndoWindow.WINDOW_MS
+        cloud.loseNextResponse = true
+        repository.flushOnlineDecisions()
+        assertEquals(listOf(first), cloud.appliedIds)
+        assertEquals("第一封回到原文", original, draftUi().letters.single { it.letterId == letterId }.subject)
+        assertFalse("斷線不留補拉記號", editor.needsRefresh(draftId))
+
+        // 第二封保留原文、雲端收下：成功後補拉整份草稿一次。
+        val second = requireNotNull(
+            repository.suggestionDecisionOnline(secondSuggestionId, SuggestionDecisionKind.SUGGESTION_DECISION_KIND_KEEP_ORIGINAL),
+        )
+        clock.now += UndoWindow.WINDOW_MS
+        repository.flushOnlineDecisions()
+        assertEquals(listOf(first, second), cloud.appliedIds)
+
+        val after = draftUi()
+        assertEquals(
+            "第一封要停在原文，不能被第二個決定的補拉套成已採用",
+            original,
+            after.letters.single { it.letterId == letterId }.subject,
+        )
+        assertEquals("失敗列還是指向第一個決定", first, after.letterSync.getValue(letterId).clientMutationId)
+        assertEquals(MutationSyncState.REJECTED, after.letterSync.getValue(letterId).state)
+
+        // 用原本的 client_mutation_id 重送，拿到回執才換成採用的內容。
+        assertTrue(repository.retryRejected(first) is RetryOutcome.Retried)
+        assertEquals("同一個 id 重送", listOf(first, second, first), cloud.sentIds)
+        assertEquals("雲端只生效一次", listOf(first, second), cloud.appliedIds)
+        assertEquals(proposed, draftUi().letters.single { it.letterId == letterId }.subject)
+        assertEquals(MutationSyncState.SYNCED, draftUi().letterSync.getValue(letterId).state)
+    }
+
+    // ------------------------------------------------------------ 送出被取消
+
+    @Test
+    fun `送出被取消不能卡在送出中，回到原狀可以重試同一筆`() = runBlocking {
+        seed()
+        val id = requireNotNull(
+            repository.suggestionDecisionOnline(suggestionId, SuggestionDecisionKind.SUGGESTION_DECISION_KIND_ACCEPT),
+        )
+        clock.now += UndoWindow.WINDOW_MS
+        cloud.gate = CompletableDeferred()
+        val job = async(Dispatchers.IO) { repository.flushOnlineDecisions() }
+        waitUntil { editor.onlineSuggestionDecisionFor(letterId)?.phase == OnlineActionPhase.SENDING }
+        job.cancel()
+        job.join()
+        cloud.gate = null
+
+        assertEquals("取消不能停在送出中", OnlineActionPhase.FAILED, editor.onlineSuggestionDecisionFor(letterId)?.phase)
+        val afterCancel = draftUi()
+        assertEquals("回到原文", original, afterCancel.letters.single().subject)
+        assertEquals(MutationSyncState.REJECTED, afterCancel.letterSync.getValue(letterId).state)
+        assertFalse("是等重試，不是等補拉", editor.needsRefresh(draftId))
+
+        assertTrue("取消之後還按得下去", repository.retryRejected(id) is RetryOutcome.Retried)
+        assertEquals(listOf(id), cloud.appliedIds)
+        assertEquals(proposed, draftUi().letters.single().subject)
+    }
+
     // ------------------------------------------------------------ 升級前的舊列
 
     @Test
@@ -408,6 +479,29 @@ class SuggestionDecisionOnlineTest {
         vault.saveDraft(seeded)
         vault.saveSuggestion(localSuggestion(workspace, letterId, suggestionId))
         cloud.seed(seeded, cloudSuggestion(letterId, suggestionId))
+    }
+
+    /** 同一份草稿有兩封各有一個建議：連做兩個決定是日常路徑，不是競態。 */
+    private fun seedTwoLetters() {
+        val one = seeded(workspace, draftId, letterId, original)
+        val both = one.toBuilder()
+            .addLetters(
+                letter {
+                    this.workspaceId = this@SuggestionDecisionOnlineTest.workspace
+                    this.draftId = this@SuggestionDecisionOnlineTest.draftId
+                    this.letterId = secondLetterId
+                    channel = LetterChannel.LETTER_CHANNEL_EMAIL
+                    subject = secondOriginal
+                    revision = 2
+                    paragraphs.add(letterParagraph { text = "第二段" })
+                },
+            )
+            .build()
+        vault.saveDraft(both)
+        vault.saveSuggestion(localSuggestion(workspace, letterId, suggestionId))
+        vault.saveSuggestion(localSuggestion(workspace, secondLetterId, secondSuggestionId))
+        cloud.seed(both, cloudSuggestion(letterId, suggestionId))
+        cloud.suggestions[secondSuggestionId] = cloudSuggestion(secondLetterId, secondSuggestionId)
     }
 
     private fun localSuggestion(workspaceId: String, letterId: String, suggestionId: String) =

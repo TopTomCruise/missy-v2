@@ -1980,6 +1980,7 @@ class T1Presenter(
                 rejection = deal.crossBrandRejection?.let(::toRejection),
                 retrying = deal.crossBrandRetryId in retries,
                 onlineAction = true,
+                retryEnabled = canRetryRejected(deal.crossBrandRetryId),
             )
             else -> null
         },
@@ -1993,6 +1994,8 @@ class T1Presenter(
 
     private fun toSync(ui: MutationSyncUi): MutationSyncView {
         val retrying = ui.clientMutationId != null && ui.clientMutationId in retries
+        // 按鈕能不能按只問資料層那一個函式：亮著 ⇔ 現在按下去會收下。
+        val retryEnabled = ui.clientMutationId?.let(::canRetryRejected) ?: false
         return when (ui.state) {
             MutationSyncState.SYNCED -> MutationSyncView.Synced
             MutationSyncState.WAITING -> MutationSyncView(MutationSyncStateUi.WAITING, replyText = ui.replyText, onlineAction = ui.onlineAction)
@@ -2003,9 +2006,13 @@ class T1Presenter(
                 replyText = ui.replyText,
                 retrying = retrying,
                 onlineAction = ui.onlineAction,
+                retryEnabled = retryEnabled,
             )
         }
     }
+
+    private fun canRetryRejected(clientMutationId: String): Boolean =
+        repository?.canRetryRejected(clientMutationId) == true
 
     private fun toRejection(rejection: MutationRejection): MutationRejectionUi = when (rejection) {
         MutationRejection.VERSION_CONFLICT -> MutationRejectionUi.VERSION_CONFLICT

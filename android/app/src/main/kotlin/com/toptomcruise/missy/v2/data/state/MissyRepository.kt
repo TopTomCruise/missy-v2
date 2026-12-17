@@ -676,6 +676,17 @@ class MissyRepository(
     /** 這一筆連網動作還在（等復原、送出中或等重試）。 */
     fun hasOnlineTodoAction(clientMutationId: String): Boolean = editor.onlineTodoActionById(clientMutationId) != null
 
+    /**
+     * 這一筆現在按「再送一次」會不會收下（票 #109 退修第 1 輪第 6 項）。
+     * 連網送出的動作（待辦、待查、建議、跨品牌選案）沒有佇列列：斷網時直接回 Failed，畫面就不能亮著。
+     * 舊佇列的列只是重排：斷網也收，連線後由 Worker 送。
+     */
+    fun canRetryRejected(clientMutationId: String): Boolean {
+        if (editor.isOnlineAction(clientMutationId)) return connectivity.isOnlineNow()
+        if (deals?.isCrossBrandRetry(clientMutationId) == true) return connectivity.isOnlineNow()
+        return vault.mutation(clientMutationId)?.status == MutationStatus.REJECTED
+    }
+
     /** 重試並等結果（背景工作、測試與畫面共用）。被拒的那一筆失敗後再補拉一次雲端內容。 */
     suspend fun retryOnlineTodoNow(clientMutationId: String): Boolean {
         if (!connectivity.isOnlineNow()) return false

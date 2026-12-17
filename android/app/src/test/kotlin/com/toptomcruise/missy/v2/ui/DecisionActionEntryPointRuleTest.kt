@@ -34,12 +34,17 @@ import com.toptomcruise.missy.v2.data.db.Recording_session
 import com.toptomcruise.missy.v2.data.db.Vault
 import com.toptomcruise.missy.v2.data.draft.DraftEditor
 import com.toptomcruise.missy.v2.data.draft.MutationSender
+import com.toptomcruise.missy.v2.Receipt
+import com.toptomcruise.missy.v2.data.draft.PendingMutation
+import com.toptomcruise.missy.v2.data.net.ApiException
 import com.toptomcruise.missy.v2.data.net.CloudApi
 import com.toptomcruise.missy.v2.data.platform.NetworkMonitor
 import com.toptomcruise.missy.v2.data.recording.RecorderState
 import com.toptomcruise.missy.v2.data.recording.RecordingRecovery
 import com.toptomcruise.missy.v2.data.recording.RecordingRuntime
 import com.toptomcruise.missy.v2.data.state.MissyRepository
+import com.toptomcruise.missy.v2.data.state.MutationSyncState
+import com.toptomcruise.missy.v2.data.state.RetryOutcome
 import com.toptomcruise.missy.v2.data.testDatabase
 import com.toptomcruise.missy.v2.data.upload.ProcessingCoordinator
 import com.toptomcruise.missy.v2.data.upload.SegmentUploader
@@ -57,6 +62,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -100,6 +106,9 @@ class DecisionActionEntryPointRuleTest {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val network = FakeNetwork()
 
+    /** 可切換的送出失敗：離線那一刻的送出、重試都走同一條路。 */
+    private var sendFails = false
+
     private lateinit var vault: Vault
     private lateinit var api: FakeCloudApi
     private lateinit var cloud: CloudApi
@@ -120,7 +129,12 @@ class DecisionActionEntryPointRuleTest {
         RecorderState.capturing = false
         vault = Vault(testDatabase(), clock, { taipei })
         api = FakeCloudApi()
-        cloud = api
+        cloud = object : CloudApi by api {
+            override suspend fun sendMutation(mutation: PendingMutation): Receipt {
+                if (sendFails) throw ApiException.network(java.io.IOException("離線"))
+                return api.sendMutation(mutation)
+            }
+        }
         editor = DraftEditor(vault, cloud, clock, schedule = {}, timezone = { taipei.id })
         MutationSender(
             vault = vault,
@@ -230,6 +244,50 @@ class DecisionActionEntryPointRuleTest {
             presenter.openDraftById(draftId, DraftTab.Summary)
             compose.waitForIdle()
         }
+    }
+
+    // ------------------------------------------------------------ 再送一次：斷網時不能亮著
+
+    @Test
+    fun `再送一次的可按與資料層同一個答案：斷網時按不下去，連回來才亮`() {
+        network.setOnline(true)
+        seedDraft()
+        // 離線那一刻的送出（不是被雲端拒）：列停在「沒有送出」，只留再送一次。
+        sendFails = true
+        val id = requireNotNull(
+            repository.pendingAnswerOnline(pendingId, PendingAnswerKind.PENDING_ANSWER_KIND_TEXT, typed),
+        )
+        clock.now += 4000L
+        runBlocking { repository.flushOnlineDecisions() }
+        assertEquals(MutationSyncState.REJECTED, runBlocking { repository.draft(draftId).first()!!.pendingSync.getValue(pendingId).state })
+
+        for (online in listOf(false, true)) {
+            sendFails = !online
+            network.setOnline(online)
+            awaitPresenter { presenter.ui.value.sync.online == online }
+            openFillBox()
+            val retry = retryNode()
+            val enabled = !retry.config.contains(SemanticsProperties.Disabled)
+            assertEquals(
+                "online=$online：再送一次可按=$enabled 但資料層 canRetryRejected=${repository.canRetryRejected(id)}",
+                repository.canRetryRejected(id),
+                enabled,
+            )
+            val outcome = runBlocking { repository.retryRejected(id) }
+            if (enabled) {
+                assertTrue("亮著就要收下：$outcome", outcome is RetryOutcome.Retried)
+                return
+            }
+            assertEquals("灰著就要拒收：$outcome", RetryOutcome.Failed, outcome)
+        }
+    }
+
+    private fun retryNode(): androidx.compose.ui.semantics.SemanticsNode {
+        val matcher = SemanticsMatcher("再送一次") { node ->
+            node.config.getOrNull(SemanticsProperties.Text).orEmpty().any { it.text.replace("\u2060", "") == "再送一次" }
+        } and hasClickAction()
+        compose.waitUntilAtLeastOneExists(matcher, 10_000)
+        return compose.onAllNodes(matcher)[0].fetchSemanticsNode()
     }
 
     // ------------------------------------------------------------ 斷言

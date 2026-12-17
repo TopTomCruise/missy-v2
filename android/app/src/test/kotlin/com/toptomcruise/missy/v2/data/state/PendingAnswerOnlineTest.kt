@@ -81,6 +81,7 @@ class PendingAnswerOnlineTest {
     private val workspace = "ws_pending"
     private val draftId = "draft_pending"
     private val pendingId = "pending_budget"
+    private val secondPendingId = "pending_owner"
     private val statement = "預算由總部財務長核准"
 
     @Before
@@ -344,6 +345,80 @@ class PendingAnswerOnlineTest {
         assertEquals(listOf(id), cloud.appliedIds)
     }
 
+    // ------------------------------------------------------------ 同一份草稿連答兩題
+
+    @Test
+    fun `同一份草稿連答兩題，第二題的補拉不能把第一題靜默成已回答`() = runBlocking {
+        seedTwoPendings()
+        // 第一題：雲端收下了，回應在路上遺失（網路仍在線）。
+        val first = requireNotNull(
+            repository.pendingAnswerOnline(pendingId, PendingAnswerKind.PENDING_ANSWER_KIND_TEXT, "總部營運長"),
+        )
+        clock.now += UndoWindow.WINDOW_MS
+        cloud.loseNextResponse = true
+        repository.flushOnlineDecisions()
+        assertEquals(listOf(first), cloud.appliedIds)
+        assertEquals("第一題回到原狀", PendingStatus.PENDING_STATUS_OPEN, shown(pendingId).status)
+        assertFalse("斷線不留補拉記號", editor.needsRefresh(draftId))
+
+        // 第二題正常送出、雲端收下：成功後會補拉整份草稿一次。
+        val second = requireNotNull(
+            repository.pendingAnswerOnline(secondPendingId, PendingAnswerKind.PENDING_ANSWER_KIND_NOT_DISCUSSED),
+        )
+        clock.now += UndoWindow.WINDOW_MS
+        repository.flushOnlineDecisions()
+        assertEquals(listOf(first, second), cloud.appliedIds)
+
+        val after = draftUi()
+        assertEquals(
+            "第一題要維持原狀，不能被第二題的補拉套成已回答",
+            PendingStatus.PENDING_STATUS_OPEN,
+            after.pending.single { it.pendingId == pendingId }.status,
+        )
+        assertEquals("失敗列還是指向第一題那一筆", first, after.pendingSync.getValue(pendingId).clientMutationId)
+        assertEquals(MutationSyncState.REJECTED, after.pendingSync.getValue(pendingId).state)
+        assertEquals(
+            "第二題以雲端為準",
+            PendingStatus.PENDING_STATUS_NOT_DISCUSSED,
+            after.pending.single { it.pendingId == secondPendingId }.status,
+        )
+
+        // 用原本的 client_mutation_id 重送，拿到回執才算結束。
+        assertTrue(repository.retryRejected(first) is RetryOutcome.Retried)
+        assertEquals("同一個 id 重送", listOf(first, second, first), cloud.sentIds)
+        assertEquals("雲端只生效一次", listOf(first, second), cloud.appliedIds)
+        assertEquals(PendingStatus.PENDING_STATUS_ANSWERED, shown(pendingId).status)
+        assertEquals(MutationSyncState.SYNCED, draftUi().pendingSync.getValue(pendingId).state)
+    }
+
+    // ------------------------------------------------------------ 送出被取消
+
+    @Test
+    fun `送出被取消不能卡在送出中，回到原狀可以重試同一筆`() = runBlocking {
+        seed()
+        val id = requireNotNull(
+            repository.pendingAnswerOnline(pendingId, PendingAnswerKind.PENDING_ANSWER_KIND_TEXT, "總部營運長"),
+        )
+        clock.now += UndoWindow.WINDOW_MS
+        cloud.gate = CompletableDeferred()
+        val job = async(Dispatchers.IO) { repository.flushOnlineDecisions() }
+        waitUntil { editor.onlinePendingAnswerFor(pendingId)?.phase == OnlineActionPhase.SENDING }
+        // 排程被換掉（WorkManager 的 REPLACE）或換帳號：送出中的協程被取消。
+        job.cancel()
+        job.join()
+        cloud.gate = null
+
+        assertEquals("取消不能停在送出中", OnlineActionPhase.FAILED, editor.onlinePendingAnswerFor(pendingId)?.phase)
+        val afterCancel = draftUi()
+        assertEquals("回到原狀", PendingStatus.PENDING_STATUS_OPEN, afterCancel.pending.single().status)
+        assertEquals(MutationSyncState.REJECTED, afterCancel.pendingSync.getValue(pendingId).state)
+        assertFalse("是等重試，不是等補拉", editor.needsRefresh(draftId))
+
+        assertTrue("取消之後還按得下去", repository.retryRejected(id) is RetryOutcome.Retried)
+        assertEquals(listOf(id), cloud.appliedIds)
+        assertEquals(PendingStatus.PENDING_STATUS_ANSWERED, shown().status)
+    }
+
     // ------------------------------------------------------------ 升級前的舊列
 
     @Test
@@ -368,6 +443,8 @@ class PendingAnswerOnlineTest {
 
     private fun shown() = draftUi().pending.single()
 
+    private fun shown(pendingId: String) = draftUi().pending.single { it.pendingId == pendingId }
+
     private fun draftUi() = runBlocking { repository.draft(draftId).first()!! }
 
     private fun sentAnswer(): com.toptomcruise.missy.v2.PendingAnswer =
@@ -384,6 +461,27 @@ class PendingAnswerOnlineTest {
         val seeded = draft(workspace, draftId, pendingId, "原話沒有提到是誰核准", statement)
         vault.saveDraft(seeded)
         cloud.seed(seeded)
+    }
+
+    /** 同一份會後稿剩兩題待查：連答兩題是日常路徑，不是競態。 */
+    private fun seedTwoPendings() {
+        val one = draft(workspace, draftId, pendingId, "原話沒有提到是誰核准", statement)
+        val both = one.toBuilder()
+            .addPending(
+                pendingQuestion {
+                    this.workspaceId = this@PendingAnswerOnlineTest.workspace
+                    this.pendingId = secondPendingId
+                    this.draftId = this@PendingAnswerOnlineTest.draftId
+                    reason = "原話沒有提到下一步"
+                    status = PendingStatus.PENDING_STATUS_OPEN
+                    revision = 2
+                    questionKey = "next_step"
+                    confirmable = false
+                },
+            )
+            .build()
+        vault.saveDraft(both)
+        cloud.seed(both)
     }
 
     private fun draft(

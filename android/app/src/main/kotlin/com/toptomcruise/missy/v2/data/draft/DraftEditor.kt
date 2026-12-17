@@ -317,7 +317,22 @@ class DraftEditor(
      * 所以比照舊佇列版的重試換一個新的 id、用最新的 base 再送（斷線／5xx 仍用同一個 id，
      * 雲端可能已經套用了，換 id 會生效兩次）。
      */
-    suspend fun retryOnlineTodoAction(clientMutationId: String): Boolean = retryOnlineAction(
+    suspend fun retryOnlineTodoAction(clientMutationId: String): Boolean {
+        val retried = try {
+            retryOnlineTodoActionOnce(clientMutationId)
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            online.byId(clientMutationId)?.let { onSendCancelled(it.draftId, cancelled) }
+            throw cancelled
+        }
+        online.byId(clientMutationId)?.let { action ->
+            if (action.phase == OnlineActionPhase.FAILED && !action.needsRefresh) {
+                unmarkRefreshAfterRetryableFailure(action.draftId)
+            }
+        }
+        return retried
+    }
+
+    private suspend fun retryOnlineTodoActionOnce(clientMutationId: String): Boolean = retryOnlineAction(
         online = online,
         clientMutationId = clientMutationId,
         markRefreshNeeded = ::markRefreshNeeded,
@@ -363,7 +378,7 @@ class DraftEditor(
                 // 已經到了目標狀態（另一台先做了）就不再送；回覆沒有目標狀態，永遠要送。
                 action.targetState != null && stillAt(current, action.targetState, clock.nowMs()) -> forgetOnline(action)
                 else -> {
-                    when (sendOnline(action, current).outcome) {
+                    when (sendTodoCatchingCancel(action, current).outcome) {
                         OnlineSendOutcome.APPLIED -> {
                             applied += action
                             refreshDraftIds += action.draftId
@@ -389,6 +404,13 @@ class DraftEditor(
     /** 送出失敗後那一筆（共用引擎已把它標成 FAILED）：要拿它的 draft 與 rejection。 */
     private fun onlineByIdAfterFailure(clientMutationId: String): OnlineTodoAction? =
         online.byId(clientMutationId)?.takeIf { it.phase == OnlineTodoPhase.FAILED }
+
+    private suspend fun sendTodoCatchingCancel(action: OnlineTodoAction, confirmed: TodoCard): OnlineSendResult =
+        try {
+            sendOnline(action, confirmed)
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            onSendCancelled(action.draftId, cancelled)
+        }
 
     /** 送出一次；成功才把雲端的版號與狀態寫進本機卡片，失敗只留重試記號。 */
     private suspend fun sendOnline(action: OnlineTodoAction, confirmed: TodoCard): OnlineSendResult {
@@ -571,6 +593,12 @@ class DraftEditor(
     fun onlineSuggestionDecisionsInFlight(draftId: String): List<OnlineSuggestionDecision> =
         onlineSuggestionDecisions.inFlight(draftId)
 
+    /** 這個 id 是不是連網送出的動作（三種動作共用同一個形狀）；佇列列不算。 */
+    fun isOnlineAction(clientMutationId: String): Boolean =
+        online.byId(clientMutationId) != null ||
+            onlinePendingAnswers.byId(clientMutationId) != null ||
+            onlineSuggestionDecisions.byId(clientMutationId) != null
+
     /**
      * 畫面上的那一張待查卡：4 秒復原窗與送出中都用使用者的答案，雲端回覆後才換成雲端內容。
      * 被拒時回到原本那一張（題目照樣是待查），只把打的字留著讓「改這筆」帶回來；重試由卡上的同步列給。
@@ -689,6 +717,21 @@ class DraftEditor(
 
     /** 使用者按重試：同一個 client_mutation_id 再送一次（雲端已有冪等），base 用這一刻的已確認版號。 */
     suspend fun retryOnlinePendingAnswer(clientMutationId: String): Boolean {
+        val retried = try {
+            retryOnlinePendingAnswerOnce(clientMutationId)
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            onlinePendingAnswers.byId(clientMutationId)?.let { onSendCancelled(it.draftId, cancelled) }
+            throw cancelled
+        }
+        onlinePendingAnswers.byId(clientMutationId)?.let { action ->
+            if (action.phase == OnlineActionPhase.FAILED && !action.needsRefresh) {
+                unmarkRefreshAfterRetryableFailure(action.draftId)
+            }
+        }
+        return retried
+    }
+
+    private suspend fun retryOnlinePendingAnswerOnce(clientMutationId: String): Boolean {
         val retried = retryOnlineAction(
             online = onlinePendingAnswers,
             clientMutationId = clientMutationId,
@@ -699,13 +742,31 @@ class DraftEditor(
             resendSameId = { action -> sendPendingAnswer(action) },
             restart = { false },
         )
-        onlinePendingAnswers.byId(clientMutationId)?.let { action ->
-            if (action.phase == OnlineActionPhase.FAILED && !action.needsRefresh) {
-                unmarkRefreshAfterRetryableFailure(action.draftId)
-            }
-        }
         return retried
     }
+
+    /**
+     * 送出被取消（排程 REPLACE 換掉那一次工作、換帳號收掉 scope）是「等重試」，不是「等補拉」：
+     * 取消前先留的補拉記號在這裡收起來，否則下次開稿的補拉會把這一筆靜默成雲端那一版。
+     */
+    private fun onSendCancelled(draftId: String, cancelled: kotlinx.coroutines.CancellationException): Nothing {
+        unmarkRefreshAfterRetryableFailure(draftId)
+        throw cancelled
+    }
+
+    private suspend fun sendPendingAnswerCatchingCancel(action: OnlinePendingAnswer): OnlineSendResult =
+        try {
+            sendPendingAnswer(action)
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            onSendCancelled(action.draftId, cancelled)
+        }
+
+    private suspend fun sendSuggestionDecisionCatchingCancel(action: OnlineSuggestionDecision): OnlineSendResult =
+        try {
+            sendSuggestionDecision(action)
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            onSendCancelled(action.draftId, cancelled)
+        }
 
     /** 送出一次待查回答；成功才把雲端的版號與狀態寫進本機卡片，失敗只留重試記號。 */
     private suspend fun sendPendingAnswer(action: OnlinePendingAnswer): OnlineSendResult {
@@ -857,7 +918,22 @@ class DraftEditor(
         onlineSuggestionDecisions.discard(clientMutationId)
 
     suspend fun retryOnlineSuggestionDecision(clientMutationId: String): Boolean {
-        val retried = retryOnlineAction(
+        val retried = try {
+            retryOnlineSuggestionDecisionOnce(clientMutationId)
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            onlineSuggestionDecisions.byId(clientMutationId)?.let { onSendCancelled(it.draftId, cancelled) }
+            throw cancelled
+        }
+        onlineSuggestionDecisions.byId(clientMutationId)?.let { action ->
+            if (action.phase == OnlineActionPhase.FAILED && !action.needsRefresh) {
+                unmarkRefreshAfterRetryableFailure(action.draftId)
+            }
+        }
+        return retried
+    }
+
+    private suspend fun retryOnlineSuggestionDecisionOnce(clientMutationId: String): Boolean =
+        retryOnlineAction(
             online = onlineSuggestionDecisions,
             clientMutationId = clientMutationId,
             markRefreshNeeded = ::markRefreshNeeded,
@@ -866,13 +942,6 @@ class DraftEditor(
             resendSameId = { action -> sendSuggestionDecision(action) },
             restart = { false },
         )
-        onlineSuggestionDecisions.byId(clientMutationId)?.let { action ->
-            if (action.phase == OnlineActionPhase.FAILED && !action.needsRefresh) {
-                unmarkRefreshAfterRetryableFailure(action.draftId)
-            }
-        }
-        return retried
-    }
 
     /** 送出一次建議決定；雲端收下之後才把信稿（採用）與建議狀態寫進本機。 */
     private suspend fun sendSuggestionDecision(action: OnlineSuggestionDecision): OnlineSendResult {
@@ -945,7 +1014,7 @@ class DraftEditor(
                 onlinePendingAnswers.forget(action)
                 continue
             }
-            when (sendPendingAnswer(action).outcome) {
+            when (sendPendingAnswerCatchingCancel(action).outcome) {
                 OnlineSendOutcome.APPLIED -> {
                     applied += clientMutationId
                     refreshDraftIds += action.draftId
@@ -976,7 +1045,7 @@ class DraftEditor(
                 onlineSuggestionDecisions.forget(action)
                 continue
             }
-            when (sendSuggestionDecision(action).outcome) {
+            when (sendSuggestionDecisionCatchingCancel(action).outcome) {
                 OnlineSendOutcome.APPLIED -> {
                     applied += clientMutationId
                     refreshDraftIds += action.draftId
@@ -1890,10 +1959,11 @@ class DraftEditor(
         // 網路在交易外：GET 在途期間使用者可能剛做了樂觀歸案；交易內要保留本機歸案欄位與版號。
         val preserveAssignment = localDraft != null && (pendingAssignment || localDraft.revision > server.revision)
         // 送出中或等復原的待辦：畫面以使用者的動作為準，補拉的快照不能蓋掉它。
-        val onlineBusy = onlineTodoActionsInFlight(draftId).map { it.todoId }.toSet()
-        // 待查回答與建議決定也一樣：送出中的那一題／那一封信先以使用者的動作為準。
-        val onlinePendingBusy = onlinePendingAnswersInFlight(draftId).map { it.pendingId }.toSet()
-        val onlineLetterBusy = onlineSuggestionDecisionsInFlight(draftId).map { it.letterId }.toSet()
+        // 失敗等重試的也算：雲端可能已經收下（回應遺失），只有同一個 id 的重試能收尾（退修第 1 輪第 1 項）。
+        val onlineBusy = online.heldByRefresh(draftId).map { it.todoId }.toSet()
+        // 待查回答與建議決定也一樣：送出中、等復原或失敗等重試的那一題／那一封信先以使用者的動作為準。
+        val onlinePendingBusy = onlinePendingAnswers.heldByRefresh(draftId).map { it.pendingId }.toSet()
+        val onlineLetterBusy = onlineSuggestionDecisions.heldByRefresh(draftId).map { it.letterId }.toSet()
         var held = false
         for (letter in server.lettersList) {
             if (letter.letterId in onlineLetterBusy) {
