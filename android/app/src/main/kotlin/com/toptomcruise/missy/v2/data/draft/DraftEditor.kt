@@ -2376,13 +2376,13 @@ class DraftEditor(
         val onlineLetterEditBusy = onlineLetters.heldByRefresh(draftId).map { it.letterId }.toSet()
         // 這份草稿還有未確認的修改（升級前留下的舊列或連網動作）雲端這次偏偏沒給那張卡：
         // 卡片與補拉記號都要留著。留不住的話使用者的字、重試與放棄的入口一起消失，
-        // 連「這一列屬於哪份草稿」都反查不到（連網動作沒有佇列列可以靠，一律要算進來）。
+        // 連「這一列屬於哪份草稿」都反查不到（連網動作沒有佇列列可以靠，要算進來）。
+        // 信稿例外：雲端沒給這封信就是「已經刪掉了」（票 #110），照該規則收動作、留本機打的字。
         val busy = buildSet {
             vault.legacyWrites().filter { draftIdOf(it) == draftId }.forEach { add(vault.syncEntityId(it)) }
             addAll(onlineBusy)
             addAll(onlinePendingBusy)
             addAll(onlineLetterBusy)
-            addAll(onlineLetterEditBusy)
         }
         var held = false
         for (letter in server.lettersList) {

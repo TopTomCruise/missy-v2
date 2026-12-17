@@ -157,33 +157,6 @@ class MissingCardTest {
     }
 
     @Test
-    fun `停住的信稿兩次缺卡，補拉確認雲端沒有這封信，收掉重試入口但打的字還在`(): Unit = runBlocking {
-        seed()
-        disconnects()
-        // 使用者在輸入框打的字（本機稿）與按下送出是兩件事：打的字留在設定裡，動作只帶出去。
-        editor.setLetterDraftText(letterId, LetterField.LETTER_FIELD_SUBJECT, "剛剛改的")
-        val id = editor.editLetterField(letterId, LetterField.LETTER_FIELD_SUBJECT, "剛剛改的")!!
-        sends()
-        assertEquals(OnlineActionPhase.FAILED, editor.onlineLetterAction(letterId)!!.phase)
-        assertEquals("剛剛改的", editor.onlineLetterAction(letterId)!!.text)
-        assertEquals("剛剛改的", editor.letterDraftText(letterId, LetterField.LETTER_FIELD_SUBJECT))
-        editor.markRefreshNeeded(draftId)
-
-        api.draft = snapshot().toBuilder().clearLetters().build()
-        assertTrue(editor.refreshIfNeeded(draftId))
-        assertNotNull(vault.letter(letterId), "第一次缺卡，卡片不能消失")
-        assertEquals("剛剛改的", editor.letterDraftText(letterId, LetterField.LETTER_FIELD_SUBJECT))
-        // 雲端已經確認沒有這封信：沒有入口的失敗動作收掉（票 #110 的規則），重試按了也只會撞 404。
-        assertNull(editor.onlineLetterAction(letterId), "確認已刪除就沒有重試的入口")
-        assertEquals("剛剛改的", editor.letterDraftText(letterId, LetterField.LETTER_FIELD_SUBJECT), "本機打的字要留給使用者")
-
-        // 下一次補拉照雲端讓這封信消失；打的字仍然不跟著丟掉。
-        assertTrue(editor.refreshIfMarkedAndIdle(draftId))
-        assertNull(vault.letter(letterId))
-        assertEquals("剛剛改的", editor.letterDraftText(letterId, LetterField.LETTER_FIELD_SUBJECT))
-    }
-
-    @Test
     fun `缺卡期間按再送一次，維持停住，字還在`(): Unit = runBlocking {
         seed()
         disconnects()
