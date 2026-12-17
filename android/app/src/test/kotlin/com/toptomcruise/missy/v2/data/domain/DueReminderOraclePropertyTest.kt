@@ -13,7 +13,6 @@ import com.toptomcruise.missy.v2.data.FakeCloudApi
 import com.toptomcruise.missy.v2.data.FixedClock
 import com.toptomcruise.missy.v2.data.db.Vault
 import com.toptomcruise.missy.v2.data.draft.DraftEditor
-import com.toptomcruise.missy.v2.data.draft.LegacyWriteDrain
 import com.toptomcruise.missy.v2.data.draft.MutationRejection
 import com.toptomcruise.missy.v2.data.draft.OnlineActionPhase
 import com.toptomcruise.missy.v2.data.draft.timestampFromEpochMillis
@@ -61,7 +60,6 @@ class DueReminderOraclePropertyTest {
         val api = FakeCloudApi().apply { revision = 1 }
         var counter = 0
         val editor = DraftEditor(vault, api, clock, {}) { "cm_${counter++}" }
-        val sender = LegacyWriteDrain(vault, api, clock, onReceipt = { mutation, receipt -> editor.applyReceipt(mutation, receipt) })
         seed(vault, clock)
         val reference = Reference().also { it.sync(vault, clock.now, zone) }
 
@@ -91,8 +89,9 @@ class DueReminderOraclePropertyTest {
                     runOnce(coordinator, reference, notifier, vault, clock, zone, allowed, "$todoId@$index#2/${ops.joinToString(",")}")
                     runs += 2
                 }
-                9 -> undoNewest(vault, editor)
-                10 -> runBlocking { sender.drain() }
+                9 -> undoNewest(editor)
+                // 送出 4 秒窗已過的連網動作（雲端真的收到；不是對空的舊佇列 drain）。
+                10 -> runBlocking { editor.flushOnlineTodoActions() }
                 11 -> zone = if (zone == taipei) utc else taipei
                 12 -> allowed = !allowed
                 13 -> {
@@ -452,9 +451,13 @@ class DueReminderOraclePropertyTest {
         )
     }
 
-    private fun undoNewest(vault: Vault, editor: DraftEditor) {
-        val newest = vault.legacyWrites().maxByOrNull { it.createdAt } ?: return
-        editor.undo(newest.clientMutationId)
+    /** 復原最新按下的那一筆連網動作（4 秒窗內才有東西可復原；送出去就只能放棄）。 */
+    private fun undoNewest(editor: DraftEditor) {
+        val newest = listOf(TODO_A, TODO_B)
+            .mapNotNull { editor.onlineTodoAction(it) }
+            .maxByOrNull { it.notBefore }
+            ?: return
+        editor.undoOnlineTodoAction(newest.clientMutationId)
     }
 
     private fun runOnce(
