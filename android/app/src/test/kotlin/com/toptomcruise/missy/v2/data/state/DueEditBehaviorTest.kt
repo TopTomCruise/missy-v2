@@ -29,6 +29,7 @@ import com.toptomcruise.missy.v2.data.draft.DraftEditor
 import com.toptomcruise.missy.v2.data.draft.LegacyWriteDrain
 import com.toptomcruise.missy.v2.data.draft.OnlineActionPhase
 import com.toptomcruise.missy.v2.data.draft.LegacyWriteStatus
+import com.toptomcruise.missy.v2.data.draft.MutationRejection
 import com.toptomcruise.missy.v2.data.draft.PendingMutation
 import com.toptomcruise.missy.v2.data.draft.UndoWindow
 import com.toptomcruise.missy.v2.data.net.ApiException
@@ -1207,6 +1208,23 @@ class DueEditBehaviorTest {
                     }
                     rig.pump()
                 }
+
+                // 收尾前先看「雲端明確拒絕、那一筆還停著等使用者按重試」：畫面要說被拒，
+                // 而且是被雲端那一個原因拒絕。收尾會把這一筆解掉（再送一次或收成 None），之後就看不到這一種。
+                for ((todo, name) in listOf(rig.first to "A", rig.second to "B")) {
+                    val action = rig.editor.onlineTodoAction(todo) ?: continue
+                    if (action.phase != OnlineActionPhase.FAILED) continue
+                    val failed = rig.sent.lastOrNull { it.todoId == todo } ?: continue
+                    if (failed.applied || failed.rejection == null) continue
+                    val state = rig.repository.dueReplyState(todo)
+                    if (state !is DueReplyState.Rejected ||
+                        state.text != failed.text ||
+                        state.rejection != failed.rejection
+                    ) {
+                        violations += "序列 $index（seed $seed）$name 明確被拒（${failed.text}／${failed.rejection}）" +
+                            "畫面卻是 $state last=$failed：${log.joinToString(" ")}"
+                    }
+                }
                 rig.settle()
 
                 for ((todo, name) in listOf(rig.first to "A", rig.second to "B")) {
@@ -1218,14 +1236,28 @@ class DueEditBehaviorTest {
                     if (submitted == 0 && state != DueReplyState.None) {
                         violations += "序列 $index（seed $seed）$name 沒送出過卻是 $state：${log.joinToString(" ")}"
                     }
-                    // 送出去過、而且沒有任何東西還在路上：只能有結果或「這一筆沒有被雲端收下」。
-                    // 連網送出的是同一個 id 重試，明確拒絕之後就到此為止（沒有回執、也不再排隊），
-                    // 所以 None 是合法的收尾；留在 Waiting 才是卡住。
-                    if (submitted > 0 && state is DueReplyState.Waiting) {
-                        violations += "序列 $index（seed $seed）$name 佇列已空卻停在 $state" +
-                            " record=${rig.repository.dueReplies.value[todo]}" +
-                            " rev=${rig.vault.todo(todo)?.revision}" +
-                            "：${log.joinToString(" ")}"
+                    if (submitted == 0) continue
+                    // 送出去過、而且沒有任何東西還在路上：狀態要跟「雲端真的收到什麼」對得上。
+                    // 不是只排除 Waiting——那會同時放過「成功卻不是已改好」與「被拒卻沒有被拒」。
+                    val last = rig.sent.lastOrNull { it.todoId == todo }
+                    val where = "序列 $index（seed $seed）$name 佇列已空 state=$state" +
+                        " 最後一次送出=$last record=${rig.repository.dueReplies.value[todo]}" +
+                        " rev=${rig.vault.todo(todo)?.revision}：${log.joinToString(" ")}"
+                    when {
+                        last == null -> violations += "$where（送出去過卻沒有送出紀錄）"
+                        // 雲端收下了：只能是已改好，而且標的是雲端讀成的那一句。
+                        last.applied -> {
+                            if (state !is DueReplyState.Settled || state.text != last.text) {
+                                violations += "$where（雲端收下了，畫面要是 Settled(${last.text})）"
+                            }
+                        }
+                        // 沒有被收下、又沒有東西留在路上（收尾把它解掉了）：這一筆到此為止。
+                        // 只留 None 是合法的；Rejected／Settled 都代表畫面還有一筆已經不存在的結果。
+                        else -> {
+                            if (state != DueReplyState.None) {
+                                violations += "$where（沒有被收下、也沒有動作了，只會是 None）"
+                            }
+                        }
                     }
                 }
             } finally {
@@ -1355,6 +1387,9 @@ class DueEditBehaviorTest {
         private var getsSinceSend = 0
         var submittedFirst = 0
         var submittedSecond = 0
+
+        /** 假雲端真的收到什麼：每一次送出的結果（外部系統收到什麼就是行為，不看內部佇列）。 */
+        val sent = mutableListOf<SentMutation>()
         private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
         private val presenterScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
@@ -1397,8 +1432,35 @@ class DueEditBehaviorTest {
 
             override suspend fun sendMutation(mutation: PendingMutation): Receipt {
                 getsSinceSend = 0
-                if (mutation.entityId != second) return cloud.sendMutation(mutation)
-                return sendSecond(mutation)
+                val text = com.toptomcruise.missy.v2.TodoAction.newBuilder()
+                    .also { ProtoJson.parseInto(mutation.bodyJson, it) }.build().replyText
+                val retried = sent.any { it.id == mutation.clientMutationId }
+                val receipt = try {
+                    if (mutation.entityId != second) cloud.sendMutation(mutation) else sendSecond(mutation)
+                } catch (error: ApiException) {
+                    sent += SentMutation(
+                        todoId = mutation.entityId,
+                        id = mutation.clientMutationId,
+                        text = text,
+                        applied = false,
+                        rejection = if (error.retryable) null else MutationRejection.of(error.code),
+                        retried = retried,
+                    )
+                    throw error
+                }
+                sent += SentMutation(
+                    todoId = mutation.entityId,
+                    id = mutation.clientMutationId,
+                    text = text,
+                    applied = receipt.status == ReceiptStatus.RECEIPT_STATUS_APPLIED,
+                    rejection = if (receipt.status == ReceiptStatus.RECEIPT_STATUS_CONFLICT) {
+                        MutationRejection.VERSION_CONFLICT
+                    } else {
+                        null
+                    },
+                    retried = retried,
+                )
+                return receipt
             }
         }
 
@@ -1535,6 +1597,16 @@ class DueEditBehaviorTest {
             scope.cancel()
         }
     }
+
+/** 假的雲端真的收到哪一筆、結果是什麼：屬性測試用它把畫面狀態釘在外部世界的結果上。 */
+private data class SentMutation(
+    val todoId: String,
+    val id: String,
+    val text: String,
+    val applied: Boolean,
+    val rejection: MutationRejection?,
+    val retried: Boolean,
+)
 
     private class FakeSession(private val workspaceId: String) : SessionAccess {
         private var current: SessionPair? = SessionPair("tok", workspaceId)
