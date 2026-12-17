@@ -19,7 +19,9 @@ import com.toptomcruise.missy.v2.data.draft.MutationRejection
 import com.toptomcruise.missy.v2.data.draft.MutationSender
 import com.toptomcruise.missy.v2.data.draft.MutationStatus
 import com.toptomcruise.missy.v2.data.draft.Mutations
+import com.toptomcruise.missy.v2.data.draft.OnlineTodoPhase
 import com.toptomcruise.missy.v2.data.draft.PendingMutation
+import com.toptomcruise.missy.v2.data.draft.UndoWindow
 import com.toptomcruise.missy.v2.data.net.ApiClient
 import com.toptomcruise.missy.v2.data.net.ApiException
 import com.toptomcruise.missy.v2.data.net.CloudApi
@@ -311,6 +313,166 @@ class LocalCloudIntegrationTest {
         }
     }
 
+    @Test
+    fun `it-todo-online-due · 連網改期限：4 秒內復原不送、逾時只送一次，回執補拉後三處日期一致`() {
+        // 本機 Worker 真的收到幾筆送出（外部系統收到什麼就是行為，不是看內部佇列）。
+        val attempts = mutableListOf<PendingMutation>()
+        val session = newSession { real ->
+            object : CloudApi by real {
+                override suspend fun sendMutation(mutation: PendingMutation): Receipt {
+                    attempts += mutation
+                    return real.sendMutation(mutation)
+                }
+            }
+        }
+        try {
+            val todo = session.draft.todosList.first()
+            val original = "2026-12-14"
+            assertEquals(original, todo.due.dueDate, "前置：本機 Worker 的假 LLM 草稿期限")
+
+            // 按下送出：期限不動、本機不寫、Worker 還沒收到（4 秒復原窗內還來得及）。
+            val undone = session.editor.startOnlineTodoAction(
+                todoId = todo.todoId,
+                kind = TodoActionKind.TODO_ACTION_KIND_REPLY,
+                replyText = "這週五前",
+                onlineNow = true,
+            )!!
+            assertEquals(original, session.vault.todo(todo.todoId)!!.due.dueDate)
+            assertTrue(session.vault.mutations().isEmpty(), "連網送出不吃離線佇列")
+            assertEquals(0, attempts.size, "復原窗內不可以先送")
+
+            // 4 秒內按復原：整件事沒發生過，Worker 一筆都收不到。
+            session.clock.now += UndoWindow.WINDOW_MS - 1
+            assertTrue(session.editor.undoOnlineTodoAction(undone))
+            assertNull(runBlocking { session.editor.flushOnlineTodoActions() }.earliestDueInMs)
+            assertEquals(0, attempts.size, "復原過的動作不可以送出去")
+            assertEquals(original, session.vault.todo(todo.todoId)!!.due.dueDate)
+
+            // 再按一次，這次讓復原窗真的過完。
+            val pressedAt = session.clock.now
+            val id = session.editor.startOnlineTodoAction(
+                todoId = todo.todoId,
+                kind = TodoActionKind.TODO_ACTION_KIND_REPLY,
+                replyText = "這週五前",
+                onlineNow = true,
+            )!!
+            session.clock.now += UndoWindow.WINDOW_MS - 1
+            val early = runBlocking { session.editor.flushOnlineTodoActions() }
+            assertEquals(0, attempts.size, "差 1 毫秒還沒到期，不准送")
+            assertEquals(1L, early.earliestDueInMs, "還差 1 毫秒")
+
+            session.clock.now += 1
+            val sent = runBlocking { session.editor.flushOnlineTodoActions() }
+            assertEquals(listOf(id), sent.applied.map { it.clientMutationId })
+            assertNull(sent.earliestDueInMs, "沒有還在等復原的")
+            assertEquals(1, attempts.size, "逾時只送一次")
+
+            // 送出去的就是使用者打的那一句；時間是按下那一刻，不是晚 4 秒送出那一刻（相對期限才不會算錯）。
+            val body = com.toptomcruise.missy.v2.TodoAction.newBuilder()
+                .also { ProtoJson.parseInto(attempts.single().bodyJson, it) }
+                .build()
+            assertEquals("這週五前", body.replyText)
+            assertEquals("due", attempts.single().field, "回執對帳認的是 due 欄位")
+            assertEquals(Math.floorDiv(pressedAt, 1000), body.repliedAt.seconds, "帶按下那一刻")
+            assertEquals("Asia/Taipei", body.timezone, "相對期限照裝置時區算")
+
+            // 回執補拉（MissyRepository.flushOnlineTodoActions 的收尾）：本機、Worker、重開的 Vault 同一個日期。
+            sent.refreshDraftIds.forEach(session.editor::markRefreshNeeded)
+            assertTrue(
+                runBlocking { session.editor.refreshIfMarkedAndIdle(session.draft.draftId) },
+                "送出後要真的補拉一次",
+            )
+            val local = session.vault.todo(todo.todoId)!!
+            val server = session.serverTodo(todo.todoId)
+            assertEquals("2026-01-09", local.due.dueDate, "手機本機換上雲端讀懂的新期限")
+            assertEquals(local.due.dueDate, server.due.dueDate, "本機與 Worker 同一個日期")
+            assertEquals(
+                com.toptomcruise.missy.v2.TodoDueSource.TODO_DUE_SOURCE_AGENT_FROM_USER_REPLY,
+                local.due.source,
+            )
+            assertEquals(todo.text, local.text, "回覆只改期限")
+            assertEquals(todo.state, local.state, "回覆不動待辦狀態")
+            assertEquals(server.revision, local.revision, "版號也一起換")
+
+            val (reopened, driver) = session.reopen()
+            try {
+                assertEquals("2026-01-09", reopened.todo(todo.todoId)!!.due.dueDate, "重開 Vault 也是同一天")
+            } finally {
+                driver.close()
+            }
+
+            // 再 flush 一次：沒有第二筆送出，也沒有東西留在佇列。
+            assertNull(runBlocking { session.editor.flushOnlineTodoActions() }.earliestDueInMs)
+            assertEquals(1, attempts.size, "逾時只送一次")
+            assertTrue(session.vault.mutations().isEmpty())
+        } finally {
+            session.close()
+        }
+    }
+
+    @Test
+    fun `it-todo-online-invalid · 連網改期限看不懂時期限不變、原文留著可以放棄`() {
+        val attempts = mutableListOf<PendingMutation>()
+        val session = newSession { real ->
+            object : CloudApi by real {
+                override suspend fun sendMutation(mutation: PendingMutation): Receipt {
+                    attempts += mutation
+                    return real.sendMutation(mutation)
+                }
+            }
+        }
+        try {
+            val todo = session.draft.todosList.first()
+            val original = "2026-12-14"
+            assertEquals(original, todo.due.dueDate, "前置：本機 Worker 的假 LLM 草稿期限")
+
+            val id = session.editor.startOnlineTodoAction(
+                todoId = todo.todoId,
+                kind = TodoActionKind.TODO_ACTION_KIND_REPLY,
+                replyText = "再看看",
+                onlineNow = true,
+            )!!
+            session.clock.now += UndoWindow.WINDOW_MS
+            val sent = runBlocking { session.editor.flushOnlineTodoActions() }
+
+            // Worker 真的收到一筆，並以 4xx 拒絕：什麼都沒套用。
+            assertEquals(1, attempts.size)
+            assertTrue(sent.applied.isEmpty())
+            val stopped = sent.rejected.single()
+            assertEquals(id, stopped.clientMutationId)
+            assertEquals(MutationRejection.INVALID_INPUT, stopped.rejection)
+            assertEquals(OnlineTodoPhase.FAILED, stopped.phase)
+
+            // 回執補拉（被拒也要補一次）：期限、版號、待辦狀態都還是原樣。
+            sent.refreshDraftIds.forEach(session.editor::markRefreshNeeded)
+            runBlocking { session.editor.refreshIfMarkedAndIdle(session.draft.draftId) }
+            val local = session.vault.todo(todo.todoId)!!
+            val server = session.serverTodo(todo.todoId)
+            assertEquals(original, local.due.dueDate, "期限不變")
+            assertEquals(original, server.due.dueDate, "Worker 也沒改期限")
+            assertEquals(todo.revision, server.revision, "Worker 版號沒前進")
+            assertEquals(todo.state, local.state, "待辦狀態不動")
+            assertTrue(session.vault.mutations().isEmpty(), "被拒的連網動作不進佇列")
+
+            // 使用者打的字還在（畫面才有東西可以改字重送），也留著放棄這一條路。
+            assertEquals("再看看", session.editor.onlineTodoAction(todo.todoId)!!.replyText)
+            assertNotNull(session.editor.discardOnlineTodoAction(id))
+            assertNull(session.editor.onlineTodoAction(todo.todoId))
+            assertTrue(session.vault.mutations().isEmpty())
+
+            // 重開 Vault 也沒留下半筆、期限還是原本那一天。
+            val (reopened, driver) = session.reopen()
+            try {
+                assertEquals(original, reopened.todo(todo.todoId)!!.due.dueDate)
+                assertTrue(reopened.mutations().isEmpty())
+            } finally {
+                driver.close()
+            }
+        } finally {
+            session.close()
+        }
+    }
+
     // ---------------------------------------------------------------- 測試大廳
 
     private class Session(
@@ -321,12 +483,15 @@ class LocalCloudIntegrationTest {
         val editor: DraftEditor,
         val sender: MutationSender,
         val draft: Draft,
+        val clock: FixedClock,
         private val driver: JdbcSqliteDriver,
         private val databaseFile: File,
     ) {
         fun pendingByKey(key: String) = draft.pendingList.first { it.questionKey == key }
 
         fun serverDraft(): Draft = runBlocking { api.getDraft(draft.draftId) }
+
+        fun serverTodo(todoId: String) = serverDraft().todosList.first { it.todoId == todoId }
 
         fun serverFacts(): List<Pair<String, String>> = serverDraft().brandFactsList.map { it.pendingId to it.text }
 
@@ -359,14 +524,18 @@ class LocalCloudIntegrationTest {
         }
     }
 
-    /** 包一層假的送出端：只為了模擬「伺服器套用了，但回應在回來的路上掉了」。 */
-    private fun newSession(wrapSenderApi: (CloudApi) -> CloudApi = { it }): Session {
+    /**
+     * 包一層假的送出端：模擬「伺服器套用了，但回應在回來的路上掉了」，或數 Worker 真的收到幾筆。
+     * 包到的 API 同時給 [DraftEditor]（連網送出）與 [MutationSender]（升級前的舊佇列），兩條路都看得到。
+     */
+    private fun newSession(wrapApi: (CloudApi) -> CloudApi = { it }): Session {
         val suffix = UUID.randomUUID().toString().replace("-", "").take(12)
         val workspace = "ws_dev_it_$suffix"
         val device = "device_it_$suffix"
         var token: String? = null
         val api = ApiClient(BASE_URL!!, TokenProvider { token }, DeviceIdProvider { device })
         token = runBlocking { api.devSession(workspace) }
+        val online = wrapApi(api)
 
         val clock = FixedClock()
         val directory = TestDatabaseDirs.newDir("it-")
@@ -375,10 +544,13 @@ class LocalCloudIntegrationTest {
         MissyDatabase.Schema.create(driver).value
         val vault = Vault(MissyDatabase(driver), clock)
         var counter = 0
-        val editor = DraftEditor(vault, api, clock, {}) { "cm_it_${suffix}_${counter++}" }
+        // 時區寫死不跟 CI 機器跑：回覆的相對期限照裝置時區算（D5Q）。
+        val editor = DraftEditor(vault, online, clock, {}, timezone = { "Asia/Taipei" }) {
+            "cm_it_${suffix}_${counter++}"
+        }
         val sender = MutationSender(
             vault = vault,
-            api = wrapSenderApi(api),
+            api = online,
             clock = clock,
             onReceipt = { mutation, receipt -> editor.applyReceipt(mutation, receipt) },
             onRejected = { mutation, serverRevision -> editor.onMutationRejected(mutation, serverRevision) },
@@ -409,7 +581,7 @@ class LocalCloudIntegrationTest {
             )
         }
         vault.saveDraft(draft)
-        return Session(workspace, suffix, api, vault, editor, sender, draft, driver, databaseFile)
+        return Session(workspace, suffix, api, vault, editor, sender, draft, clock, driver, databaseFile)
     }
 
     private companion object {

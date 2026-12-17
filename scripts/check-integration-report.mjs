@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// 跨端整合測試的成績單：LocalCloudIntegrationTest 的 6 個必要情境要各自真的跑完，略過不算過。
+// 跨端整合測試的成績單：LocalCloudIntegrationTest 的必要情境要各自真的跑完，略過不算過。
 // 票 #48：以前 CI 沒給位址，6 例全被 assumeTrue 略過，Android 檢查照樣綠。
 // 票 #148：只數「幾例」時，同名重複或無關案例可以頂替缺掉的那一例。現在每個必要情境
 // 有一個穩定 id，寫在 Kotlin 測試名的開頭（`<id> · <顯示名稱>`）；判讀只認 id，
@@ -26,6 +26,8 @@ export const REQUIRED_SCENARIOS = [
   { id: 'it-conflict-retry', what: '版本衝突後輸入還在，重送用最新版本送達' },
   { id: 'it-todo-reply-due', what: '待辦回覆後模型改期限，回執後補拉，新期限出現' },
   { id: 'it-todo-reply-invalid', what: '看不出期限時伺服器回 4xx、期限不變、輸入留著可以放棄' },
+  { id: 'it-todo-online-due', what: '連網改期限 4 秒內復原不送、逾時只送一次，回執補拉後日期一致' },
+  { id: 'it-todo-online-invalid', what: '連網改期限看不懂時期限不變、原文留著可以放棄' },
 ];
 
 /** 至少要看到這麼多必要情境各自通過；少一個就代表有人刪掉而不是修好。 */
@@ -68,7 +70,7 @@ function scenarioId(name) {
   return match ? match[1] : null;
 }
 
-/** 把讀到的案例轉成「該紅的原因」清單；空的代表六個必要情境各自真的全過。 */
+/** 把讀到的案例轉成「該紅的原因」清單；空的代表每個必要情境都真的全過。 */
 export function judge(cases) {
   if (cases.length === 0) {
     return [

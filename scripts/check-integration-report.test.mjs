@@ -16,7 +16,7 @@ import {
   run,
 } from './check-integration-report.mjs';
 
-// 六個必要情境：id 是穩定的行為識別，寫在 Kotlin 測試名的開頭；後面才是給人看的顯示名稱，
+// 必要情境：id 是穩定的行為識別，寫在 Kotlin 測試名的開頭；後面才是給人看的顯示名稱，
 // 顯示名稱可以改，id 改了就是另一個情境。名稱照抄 LocalCloudIntegrationTest：
 // 略過時訊息要看得出是哪一題沒跑。
 const SCENARIOS = [
@@ -26,6 +26,8 @@ const SCENARIOS = [
   { id: 'it-conflict-retry', name: '衝突後輸入還在，重送用最新版本送達' },
   { id: 'it-todo-reply-due', name: '待辦回覆：模型讀懂後改期限，回執後補拉，新期限出現' },
   { id: 'it-todo-reply-invalid', name: '看不出期限時伺服器回 4xx、期限不變、輸入留著可以放棄' },
+  { id: 'it-todo-online-due', name: '連網改期限：4 秒內復原不送、逾時只送一次，回執補拉後三處日期一致' },
+  { id: 'it-todo-online-invalid', name: '連網改期限看不懂時期限不變、原文留著可以放棄' },
 ];
 
 /** 報告裡的一列測試名：`<id> · <顯示名稱>`。 */
@@ -60,7 +62,7 @@ const allPassed = () => CASES.map((name) => testcase(name));
 
 // ── 解析 ────────────────────────────────────────────────────────────
 
-test('六例全過：每一例都讀得到，狀態是 passed', () => {
+test('必要情境全過：每一例都讀得到，狀態是 passed', () => {
   const cases = parseCases(suite(allPassed()));
   assert.equal(cases.length, MIN_CASES);
   assert.deepEqual(
@@ -80,7 +82,7 @@ test('別的測試類別不算數：只挑這一班', () => {
 
 // ── 判斷 ────────────────────────────────────────────────────────────
 
-test('六例全過：沒有話要說', () => {
+test('必要情境全過：沒有話要說', () => {
   assert.deepEqual(judge(parseCases(suite(allPassed()))), []);
 });
 
@@ -120,7 +122,7 @@ test('同名重複：一例被換成別例重複跑，紅，並指出被頂替�
   assert.ok(failures.some((failure) => failure.includes(SCENARIOS[3].id)), failures.join('\n'));
 });
 
-test('同名重複：同一個必要情境出現兩次就紅，即使六個 id 都在', () => {
+test('同名重複：同一個必要情境出現兩次就紅，即使全部 id 都在', () => {
   const cases = [...allPassed(), testcase(CASES[0])];
   const failures = judge(parseCases(suite(cases)));
   assert.equal(failures.length, 1, failures.join('\n'));
@@ -173,7 +175,7 @@ test('一例都沒有（測試沒跑）：紅', () => {
 
 // ── 讀檔案 ──────────────────────────────────────────────────────────
 
-test('報告目錄裡有這個類別：讀得到六例', () => {
+test('報告目錄裡有這個類別：讀得到每一例', () => {
   const dir = reportDir(suite(allPassed()));
   const { cases, failures } = check({ dir });
   assert.deepEqual(failures, []);
@@ -186,7 +188,7 @@ test('報告目錄不存在：紅，不是悄悄放過', () => {
   assert.ok(failures[0].includes('test-results'), failures[0]);
 });
 
-test('目錄裡只有別的測試：紅（等於這 6 例沒跑）', () => {
+test('目錄裡只有別的測試：紅（等於必要情境都沒跑）', () => {
   const dir = reportDir(suite([testcase('unrelated', '', 'com.toptomcruise.missy.v2.ui.HomeTest')], 'com.toptomcruise.missy.v2.ui.HomeTest'));
   assert.equal(check({ dir }).failures.length, 1);
 });
