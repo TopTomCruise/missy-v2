@@ -221,6 +221,8 @@ class FakeCloudApi : CloudApi {
     var draft: Draft? = null
     var getDraftGate: CompletableDeferred<Unit>? = null
     var getDraftFailure: Boolean = false
+    /** 下一次補拉要丟 CancellationException（Worker 被換掉、App 被關）：記號要留著等重開再補。 */
+    var getDraftCancels: Boolean = false
     var getDraftCalls: Int = 0
     var googleSessionResult: GoogleSession = GoogleSession("token", "ws_test")
     var logoutAllCalls: Int = 0
@@ -340,6 +342,11 @@ class FakeCloudApi : CloudApi {
     var todoReject: com.toptomcruise.missy.v2.data.net.ApiException? = null
     /** 下一次任何送出要回的失敗（斷線、5xx）；用完就清掉，雲端不套用。 */
     var nextSendFailure: com.toptomcruise.missy.v2.data.net.ApiException? = null
+    /**
+     * 下一次送出先套用、再把回應丟掉（回程斷線）：同一個 client_mutation_id 重送只拿回同一張回執。
+     * 用完就清掉；和 [nextSendFailure] 的差別是雲端真的改了。
+     */
+    var loseNextSendResponse = false
     private val receipts = mutableMapOf<String, Receipt>()
     private val calls = AtomicInteger()
 
@@ -407,6 +414,10 @@ class FakeCloudApi : CloudApi {
         failIfExpired()
         getDraftCalls++
         getDraftGate?.await()
+        if (getDraftCancels) {
+            getDraftCancels = false
+            throw kotlinx.coroutines.CancellationException("worker replaced")
+        }
         if (getDraftFailure) error("getDraft failed")
         return draft ?: error("沒有設定草稿")
     }
@@ -504,6 +515,10 @@ class FakeCloudApi : CloudApi {
                     setPending(i, getPending(i).toBuilder().setRevision(this@FakeCloudApi.revision).build())
                 }
             }?.build()
+        }
+        if (loseNextSendResponse) {
+            loseNextSendResponse = false
+            throw com.toptomcruise.missy.v2.data.net.ApiException.network(java.io.IOException("回應在網路途中遺失"))
         }
         return receipt
     }

@@ -14,16 +14,15 @@ import com.toptomcruise.missy.v2.data.FixedClock
 import com.toptomcruise.missy.v2.data.db.Vault
 import com.toptomcruise.missy.v2.data.draft.DraftEditor
 import com.toptomcruise.missy.v2.data.draft.LegacyWriteDrain
+import com.toptomcruise.missy.v2.data.draft.MutationRejection
+import com.toptomcruise.missy.v2.data.draft.OnlineActionPhase
 import com.toptomcruise.missy.v2.data.draft.timestampFromEpochMillis
-import com.toptomcruise.missy.v2.data.net.ApiException
-import com.toptomcruise.missy.v2.data.net.CloudApi
 import com.toptomcruise.missy.v2.data.reminder.DueReminderAlarms
 import com.toptomcruise.missy.v2.data.reminder.DueReminderCoordinator
 import com.toptomcruise.missy.v2.data.reminder.DueReminderNotifier
 import com.toptomcruise.missy.v2.data.testDatabase
 import com.toptomcruise.missy.v2.todoCard
 import com.toptomcruise.missy.v2.todoDue
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.runBlocking
 import net.jqwik.api.ForAll
 import net.jqwik.api.Property
@@ -31,7 +30,7 @@ import net.jqwik.api.constraints.IntRange
 import net.jqwik.api.constraints.Size
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
-import java.io.IOException
+import org.junit.jupiter.api.Test
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalTime
@@ -128,18 +127,34 @@ class DueReminderOraclePropertyTest {
         @ForAll @IntRange(min = 0, max = 6) scenario: Int,
         @ForAll @IntRange(min = 0, max = 30) minutesAfter: Int,
     ) {
+        syncScenario(scenario, minutesAfter)
+    }
+
+    /** jqwik 只抽 30 組；這裡把同一個情境空間（7×31）逐一跑完，紅燈不會靠種子才出現。 */
+    @Test
+    fun `同步情境每個組合都跑過`() {
+        for (scenario in 0..6) {
+            for (minutesAfter in 0..30) syncScenario(scenario, minutesAfter)
+        }
+    }
+
+    /**
+     * 連網版：動作只活在 editor 記憶體（沒有本機佇列列可重放），所以每一步都走畫面上那個入口
+     * ——按下、4 秒窗、送出、再送一次／放棄。雲端的失敗模式由假雲端注入（丟回應、取消補拉、斷網、衝突）。
+     */
+    private fun syncScenario(scenario: Int, minutesAfter: Int) {
         val due = LocalDate.of(2026, 12, 14)
         val nextDue = due.plusDays(1)
         val clock = FixedClock(ZonedDateTime.of(due, LocalTime.of(6, 30), taipei).toInstant().toEpochMilli())
         val db = testDatabase()
         val api = FakeCloudApi().apply { revision = 1 }
         var vault = Vault(db, clock) { taipei }
-        var editor = DraftEditor(vault, api, clock, {}, timezone = { "Asia/Taipei" }) { "cm_sync_0" }
         var counter = 0
+        fun newEditor() = DraftEditor(vault, api, clock, {}, timezone = { "Asia/Taipei" }) { "cm_sync_${counter++}" }
+        var editor = newEditor()
         fun resetEditor() {
-            editor = DraftEditor(vault, api, clock, {}, timezone = { "Asia/Taipei" }) { "cm_sync_${counter++}" }
+            editor = newEditor()
         }
-        resetEditor()
 
         val notifier = RecordingNotifier()
         val reference = Reference()
@@ -171,106 +186,125 @@ class DueReminderOraclePropertyTest {
             runAt(clock.now)
         }
 
-        fun reply() {
-            editor.todoAction(TODO_ID, TodoActionKind.TODO_ACTION_KIND_REPLY, replyText = nextDue.toString())
-            sync()
+        /** 連網的改期限回覆：回傳它的 client_mutation_id（重試要沿用同一個）。 */
+        fun reply(): String = requireNotNull(
+            editor.todoAction(TODO_ID, TodoActionKind.TODO_ACTION_KIND_REPLY, replyText = nextDue.toString()),
+        ) { "回覆排不進去" }
+
+        /** 4 秒復原窗過了才送得出去。 */
+        fun afterWindow() {
+            clock.now += 5_000
         }
 
-        // 回執／衝突後補拉要用「這一個 sender 的 client」才知道是斷網或取消；不能借用主 editor 的 api。
-        fun senderFor(client: CloudApi = api): LegacyWriteDrain {
-            val e = DraftEditor(vault, client, clock, {}, timezone = { "Asia/Taipei" }) { "cm_sender_${counter++}" }
-            return LegacyWriteDrain(vault, client, clock, onReceipt = { m, r -> e.applyReceipt(m, r) }, onRejected = { m, r -> e.onMutationRejected(m, r) })
+        fun sends() {
+            runBlocking { editor.flushOnlineTodoActions() }
         }
 
         val atDue = ZonedDateTime.of(due, LocalTime.of(7, 30), taipei).toInstant().toEpochMilli() + minutesAfter * 60_000L
+        val atNextDue = ZonedDateTime.of(nextDue, LocalTime.of(7, 30), taipei).toInstant().toEpochMilli() + minutesAfter * 60_000L
 
         when (scenario) {
             0 -> {
-                // 回執遺失：伺服器已改明天，回程斷線；先照手機已知的舊日期響一次，重送後改新日期。
+                // 雲端套用後回應遺失：動作停在等重試；用同一個 client_mutation_id 重送，雲端只算一次，
+                // 手機已知的舊日期照樣響一次，補拉換成新日期後再響一次，不重複也不漏。
+                api.replyDue = { nextDue.toString() }
                 seed(TodoState.TODO_STATE_ADDED)
-                reply()
-                val lost = object : CloudApi by api {
-                    override suspend fun sendMutation(mutation: com.toptomcruise.missy.v2.data.draft.PendingMutation): com.toptomcruise.missy.v2.Receipt {
-                        val receipt = api.sendMutation(mutation)
-                        api.draft = draft(todo(TODO_ID), TodoState.TODO_STATE_ADDED, nextDue, receipt.revision)
-                        throw ApiException.network(IOException())
-                    }
-                }
-                runCatching { runBlocking { senderFor(lost).drain() } }
+                val replyId = reply()
+                api.loseNextSendResponse = true
+                afterWindow()
+                sends()
+                assertEquals(OnlineActionPhase.FAILED, editor.onlineTodoAction(TODO_ID)!!.phase, "回應遺失後停在等重試")
                 sync()
                 runAt(atDue)
                 assertEquals(listOf(TODO_ID to due.toString()), notifier.deliveries)
 
-                runBlocking { senderFor().drain() }
+                assertTrue(runBlocking { editor.retryOnlineTodoAction(replyId) }, "再送一次要用同一個 id 才拿得到那一張回執")
+                assertEquals(listOf(replyId), api.appliedIds, "雲端只算一次")
                 sync()
+                assertEquals(nextDue.toString(), vault.todo(TODO_ID)!!.due.dueDate, "補拉換成雲端讀成的新日期")
                 runAt(atDue)
-                runAt(ZonedDateTime.of(nextDue, LocalTime.of(7, 30), taipei).toInstant().toEpochMilli() + minutesAfter * 60_000L)
+                runAt(atNextDue)
                 assertEquals(listOf(TODO_ID to due.toString(), TODO_ID to nextDue.toString()), notifier.deliveries)
             }
             1 -> {
-                // 補拉在 GET 被取消：記號在 GET 前落地；重開後由同一個入口補完，新日期響。
+                // 送出已套用、補拉的 GET 被取消（Worker 被換掉）：記號在 GET 之前就落地，
+                // 動作只在本機記憶體、重開就沒了，所以重開一定要補拉；舊日期不響，新日期響一次。
+                api.replyDue = { nextDue.toString() }
                 seed(TodoState.TODO_STATE_ADDED)
                 reply()
-                val cancelled = object : CloudApi by api {
-                    override suspend fun getDraft(draftId: String): Draft = throw CancellationException("worker replaced")
-                }
-                runCatching { runBlocking { senderFor(cancelled).drain() } }
+                api.getDraftCancels = true
+                afterWindow()
+                runCatching { sends() }
                 sync()
-                assertTrue(vault.pendingRefreshDraftIds().isNotEmpty())
-                api.draft = draft(todo(TODO_ID), TodoState.TODO_STATE_ADDED, nextDue, 2)
+                assertTrue(editor.needsRefresh(DRAFT), "補拉被取消也要留記號")
+                assertEquals(nextDue.toString(), api.draft!!.todosList.single().due.dueDate, "雲端已經套用了")
+                assertEquals(due.toString(), vault.todo(TODO_ID)!!.due.dueDate, "手機還沒看到新日期")
                 resetVault()
-                // 重開後同一個 id 先拿回回執，補拉入口才沒有等待中的列。
-                runBlocking { senderFor().drain() }
-                assertTrue(runBlocking { editor.refreshPendingDrafts() })
+                assertTrue(runBlocking { editor.refreshPendingDrafts() }, "重開後補拉要補完")
                 sync()
-                runAt(ZonedDateTime.of(nextDue, LocalTime.of(7, 30), taipei).toInstant().toEpochMilli() + minutesAfter * 60_000L)
+                runAt(atDue)
+                runAt(atNextDue)
                 assertEquals(listOf(TODO_ID to nextDue.toString()), notifier.deliveries)
             }
             2 -> {
-                // 衝突後補拉斷網：手機只知道本機的稍後（不是 ADDED），這一天不響；恢復後看到 DONE，也不響。
+                // 衝突後補拉斷網：手機只知道已確認的已加入，07:30 照這張卡響一次；
+                // 恢復後看到雲端的 DONE，之後不補響、不重響。
                 seed(TodoState.TODO_STATE_ADDED)
                 editor.todoAction(TODO_ID, TodoActionKind.TODO_ACTION_KIND_SNOOZE, snoozeUntilMs = clock.now + 60_000)
                 sync()
                 api.conflictEveryThing = true
                 api.revision = 2
                 api.draft = draft(todo(TODO_ID), TodoState.TODO_STATE_DONE, due, 2)
-                clock.now += 5_000
-                val offline = object : CloudApi by api {
-                    override suspend fun getDraft(draftId: String): Draft = throw ApiException.network(IOException())
-                }
-                runCatching { runBlocking { senderFor(offline).drain() } }
+                afterWindow()
+                sends()
+                val stopped = editor.onlineTodoAction(TODO_ID)!!
+                assertEquals(OnlineActionPhase.FAILED, stopped.phase)
+                assertEquals(MutationRejection.VERSION_CONFLICT, stopped.rejection)
+                api.getDraftFailure = true
+                assertTrue(!runBlocking { editor.refreshPendingDrafts() }, "補拉斷網：記號留著")
                 sync()
+                assertEquals(TodoState.TODO_STATE_ADDED, vault.todo(TODO_ID)!!.state)
                 runAt(atDue)
-                assertEquals(emptyList<Pair<String, String>>(), notifier.deliveries)
+                assertEquals(listOf(TODO_ID to due.toString()), notifier.deliveries, "卡片仍是已加入，這一天照這張卡響一次")
+
+                api.getDraftFailure = false
                 api.conflictEveryThing = false
-                val rejected = vault.legacyWrites().single { it.entityId == TODO_ID }
-                resetVault()
-                editor.discard(rejected.clientMutationId)
                 assertTrue(runBlocking { editor.refreshPendingDrafts() })
                 sync()
-                runAt(atDue)
-                assertEquals(emptyList<Pair<String, String>>(), notifier.deliveries)
                 assertEquals(TodoState.TODO_STATE_DONE, vault.todo(TODO_ID)!!.state)
+                runAt(atDue)
+                assertEquals(listOf(TODO_ID to due.toString()), notifier.deliveries, "看到 DONE 之後不補響也不重響")
             }
             3 -> {
-                // 加入成功、回呼前被殺：卡片已是本機的已加入；重開後仍要響一次。
+                // 加入已套用、回執在回程遺失就被殺：動作只在記憶體，重開靠補拉看到雲端的已加入，
+                // 07:30 照樣響一次（不漏）。
                 seed(TodoState.TODO_STATE_SUGGESTED)
                 editor.todoAction(TODO_ID, TodoActionKind.TODO_ACTION_KIND_ADD)
                 sync()
-                val interrupted = LegacyWriteDrain(vault, api, clock, onReceipt = { _, _ -> throw CancellationException() })
-                runCatching { runBlocking { interrupted.drain() } }
+                api.loseNextSendResponse = true
+                afterWindow()
+                sends()
+                assertEquals(TodoState.TODO_STATE_SUGGESTED, vault.todo(TODO_ID)!!.state, "回執遺失，本機還沒套用")
                 resetVault()
+                assertTrue(runBlocking { editor.refreshPendingDrafts() }, "重開要補拉雲端已經收下的那一版")
+                assertEquals(TodoState.TODO_STATE_ADDED, vault.todo(TODO_ID)!!.state)
+                sync()
                 runAt(atDue)
                 assertEquals(listOf(TODO_ID to due.toString()), notifier.deliveries)
             }
             4 -> {
-                // 離線加入後，07:29:59 完成、07:30:01 在復原窗內復原：原本的資格要留著。
+                // 07:29:59 按下完成（還在 4 秒窗）、07:30:01 復原：兩次都沒送出去，
+                // 這張卡一直是已加入，07:30 照樣響一次（沒送出的動作不算數，復原不動資格）。
                 seed(TodoState.TODO_STATE_SUGGESTED)
                 editor.todoAction(TODO_ID, TodoActionKind.TODO_ACTION_KIND_ADD)
                 sync()
-                clock.now = ZonedDateTime.of(due, LocalTime.of(7, 29, 59), taipei).toInstant().toEpochMilli()
-                val complete = editor.todoAction(TODO_ID, TodoActionKind.TODO_ACTION_KIND_COMPLETE)!!
+                afterWindow()
+                sends()
                 sync()
+                clock.now = ZonedDateTime.of(due, LocalTime.of(7, 29, 59), taipei).toInstant().toEpochMilli()
+                val complete = requireNotNull(editor.todoAction(TODO_ID, TodoActionKind.TODO_ACTION_KIND_COMPLETE))
+                sync()
+                assertEquals(TodoState.TODO_STATE_ADDED, vault.todo(TODO_ID)!!.state, "等復原的完成還沒寫進本機")
                 clock.now = ZonedDateTime.of(due, LocalTime.of(7, 30, 1), taipei).toInstant().toEpochMilli()
                 assertTrue(editor.undo(complete))
                 sync()
@@ -278,26 +312,38 @@ class DueReminderOraclePropertyTest {
                 assertEquals(listOf(TODO_ID to due.toString()), notifier.deliveries)
             }
             5 -> {
-                // 衝突拉回 DONE 後重試稍後：不再回到 ADDED、不誤響。
-                // 重試沿用主線的版號與補拉規則；這裡只守住提醒。
+                // 版本衝突：補拉回雲端的 DONE，放棄那一筆稍後、再按一次（新的 id、新的 base）。
+                // 稍後套在 DONE 上，不回到已加入、不誤響。
+                // 衝突那一筆不能用同一個 id 再送（雲端把拒絕回執存起來，重送只會拿回同一張）。
                 seed(TodoState.TODO_STATE_ADDED)
-                editor.todoAction(TODO_ID, TodoActionKind.TODO_ACTION_KIND_SNOOZE, snoozeUntilMs = clock.now + 60_000)
+                val snoozeId = requireNotNull(
+                    editor.todoAction(TODO_ID, TodoActionKind.TODO_ACTION_KIND_SNOOZE, snoozeUntilMs = clock.now + 60_000),
+                )
                 sync()
                 api.conflictEveryThing = true
                 api.revision = 2
                 api.draft = draft(todo(TODO_ID), TodoState.TODO_STATE_DONE, due, 2)
-                clock.now += 5_000
-                runBlocking { senderFor().drain() }
-                sync()
-                assertEquals(TodoState.TODO_STATE_SNOOZED, vault.todo(TODO_ID)!!.state)
+                afterWindow()
+                sends()
+                val stopped = editor.onlineTodoAction(TODO_ID)!!
+                assertEquals(OnlineActionPhase.FAILED, stopped.phase)
+                assertEquals(MutationRejection.VERSION_CONFLICT, stopped.rejection)
+
                 api.conflictEveryThing = false
-                val rejected = vault.legacyWrites().single()
-                runBlocking { editor.retry(rejected.clientMutationId) }
-                assertEquals(1, runBlocking { senderFor().drain() }.sent)
+                assertTrue(runBlocking { editor.refreshPendingDrafts() }, "先補拉回雲端的 DONE")
                 sync()
-                // 重試的稍後套在補拉回來的 DONE 上；不是 ADDED，所以不響。
-                // 假雲端不套用待辦動作，補拉可能回 DONE；這裡守的是不回到 ADDED。
-                assertTrue(vault.todo(TODO_ID)!!.state != TodoState.TODO_STATE_ADDED)
+                assertEquals(TodoState.TODO_STATE_DONE, vault.todo(TODO_ID)!!.state)
+
+                assertTrue(editor.discardOnlineTodoAction(snoozeId) != null, "放棄被衝突擋住的那一筆")
+                val again = requireNotNull(
+                    editor.todoAction(TODO_ID, TodoActionKind.TODO_ACTION_KIND_SNOOZE, snoozeUntilMs = clock.now + 60_000),
+                ) { "放棄後可以再按一次稍後" }
+                afterWindow()
+                sends()
+                sync()
+                assertEquals(listOf(again), api.appliedIds, "只有新的那一筆真的套用")
+                assertTrue(vault.todo(TODO_ID)!!.state != TodoState.TODO_STATE_ADDED, "不回到已加入")
+                assertEquals(TodoState.TODO_STATE_SNOOZED, vault.todo(TODO_ID)!!.state)
                 runAt(atDue)
                 assertEquals(emptyList<Pair<String, String>>(), notifier.deliveries)
             }
@@ -306,7 +352,10 @@ class DueReminderOraclePropertyTest {
                 seed(TodoState.TODO_STATE_SUGGESTED)
                 clock.now = ZonedDateTime.of(due, LocalTime.of(7, 31), taipei).toInstant().toEpochMilli()
                 editor.todoAction(TODO_ID, TodoActionKind.TODO_ACTION_KIND_ADD)
+                afterWindow()
+                sends()
                 sync()
+                assertEquals(TodoState.TODO_STATE_ADDED, vault.todo(TODO_ID)!!.state)
                 runAt(clock.now + minutesAfter * 60_000L)
                 assertEquals(emptyList<Pair<String, String>>(), notifier.deliveries)
             }

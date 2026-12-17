@@ -544,6 +544,12 @@ class DraftEditor(
         try {
             sendOnline(action, confirmed)
         } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            // 回執已經到了、回執之後的補拉被取消（Worker 被換掉、App 被關）：雲端一定已經套用，
+            // 而這一筆只活在本機記憶體、重開就沒了。記號無論如何要留著，重開才會以雲端為準；
+            // 送去途中被取消（下面那條已經標成 FAILED）仍是「等重試」，不補拉。
+            if (online.byId(action.clientMutationId)?.phase == OnlineActionPhase.SENDING) {
+                online.fail(action.clientMutationId, MutationRejection.OTHER, needsRefresh = true)
+            }
             onSendCancelled(action.draftId, cancelled)
         }
 
@@ -1966,10 +1972,11 @@ class DraftEditor(
      * 同一份草稿還有別筆真的要補拉（被拒、衝突）就留著。
      */
     private fun unmarkRefreshAfterRetryableFailure(draftId: String) {
-        if (onlinePendingAnswers.inFlight(draftId).any { it.needsRefresh }) return
-        if (onlineSuggestionDecisions.inFlight(draftId).any { it.needsRefresh }) return
-        if (onlineLetters.inFlight(draftId).any { it.needsRefresh }) return
-        if (onlineTodoActionsInFlight(draftId).any { it.needsRefresh }) return
+        // 記號要留給「要回去對一次雲端」的那一筆：它已經是 FAILED，不在 inFlight 裡。
+        if (onlinePendingAnswers.all(draftId).any { it.needsRefresh }) return
+        if (onlineSuggestionDecisions.all(draftId).any { it.needsRefresh }) return
+        if (onlineLetters.all(draftId).any { it.needsRefresh }) return
+        if (online.all(draftId).any { it.needsRefresh }) return
         if (vault.legacyWrites().any { draftIdOf(it) == draftId && it.status == LegacyWriteStatus.PENDING }) return
         vault.setSetting(refreshKey(draftId), "0")
     }
