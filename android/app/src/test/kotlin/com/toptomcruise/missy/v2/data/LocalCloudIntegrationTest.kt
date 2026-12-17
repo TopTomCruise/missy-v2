@@ -58,6 +58,9 @@ import java.util.UUID
  * ```
  *
  * （也可以設環境變數 MISSY_LOCAL_CLOUD_URL；8787 是本機開發用，不要指過去。）
+ *
+ * 每個測試名開頭的 `it-...` 是穩定 id：scripts/check-integration-report.mjs 只認 id 判讀
+ * （後面的顯示名稱可以改）。新增必要情境就給一個新 id，並加進那份清單（票 #148）。
  */
 class LocalCloudIntegrationTest {
     @BeforeEach
@@ -68,7 +71,7 @@ class LocalCloudIntegrationTest {
     }
 
     @Test
-    fun `確認一句後雲端事實等於那一句，重開 Vault 仍在`() {
+    fun `it-confirm-fact · 確認一句後雲端事實等於那一句，重開 Vault 仍在`() {
         val session = newSession()
         try {
             val budget = session.pendingByKey("budget_owner")
@@ -110,7 +113,7 @@ class LocalCloudIntegrationTest {
     }
 
     @Test
-    fun `空白被擋：本機不進佇列，伺服器也拒絕空白事實`() {
+    fun `it-blank-rejected · 空白被擋：本機不進佇列，伺服器也拒絕空白事實`() {
         val session = newSession()
         try {
             val budget = session.pendingByKey("budget_owner")
@@ -139,7 +142,7 @@ class LocalCloudIntegrationTest {
     }
 
     @Test
-    fun `同一筆回應遺失後重送只有一筆事實`() {
+    fun `it-resend-dedupe · 同一筆回應遺失後重送只有一筆事實`() {
         // 第一個請求其實已經在伺服器套用，只是回應在回來的路上掉了：手機只看到失聯、佇列原件留著。
         var dropsLeft = 1
         val session = newSession { real ->
@@ -179,7 +182,7 @@ class LocalCloudIntegrationTest {
     }
 
     @Test
-    fun `衝突後輸入還在，重送用最新版本送達`() {
+    fun `it-conflict-retry · 衝突後輸入還在，重送用最新版本送達`() {
         val session = newSession()
         try {
             val target = session.pendingByKey("decision_process")
@@ -231,7 +234,7 @@ class LocalCloudIntegrationTest {
     }
 
     @Test
-    fun `待辦回覆：模型讀懂後改期限，回執後補拉，新期限出現`() {
+    fun `it-todo-reply-due · 待辦回覆：模型讀懂後改期限，回執後補拉，新期限出現`() {
         val session = newSession()
         try {
             val todo = session.draft.todosList.first()
@@ -273,7 +276,7 @@ class LocalCloudIntegrationTest {
     }
 
     @Test
-    fun `看不出期限時伺服器回 4xx、期限不變、輸入留著可以放棄`() {
+    fun `it-todo-reply-invalid · 看不出期限時伺服器回 4xx、期限不變、輸入留著可以放棄`() {
         val session = newSession()
         try {
             val todo = session.draft.todosList.first()
