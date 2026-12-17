@@ -178,8 +178,9 @@ export function createOpendesignLlmClient(endpoint: ZdrEndpoint, options: Opende
         }
         const chunk = asObject(parsed);
         if (chunk === null) throw new Error("串流事件不是物件");
-        if (chunk["error"] !== undefined) throw new Error("上游串流回報錯誤");
+        // 先記用量再分流：同一個事件可能同時帶 usage 與 error，錢已經花了（票 #164 第三輪）。
         usage = usageOf(chunk["usage"]) ?? usage;
+        if (chunk["error"] !== undefined) throw new Error("上游串流回報錯誤");
         const choices = asArray(chunk["choices"]);
         const first = choices === null ? null : asObject(choices[0]);
         if (first === null) return;

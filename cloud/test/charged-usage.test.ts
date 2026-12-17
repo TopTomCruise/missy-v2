@@ -162,6 +162,8 @@ interface RoundScript {
   readonly malformedUsage: boolean;
   /** usage 先送還是內容先送。 */
   readonly usageFirst: boolean;
+  /** usage 跟誰在同一個事件：自己一個、跟內容同一個、或跟 error 同一個（ending 不是 error 時視同自己一個）。 */
+  readonly usagePlacement: "own" | "with_content" | "with_error";
   /** 串流怎麼結束：正常 DONE、上游 error 事件、壞掉的 JSON、或直接斷線（沒有 DONE）。 */
   readonly ending: "done" | "error" | "bad_json" | "eof";
 }
@@ -170,20 +172,19 @@ const USABLE_CONTENT = '{"due":"2026-12-14"}';
 const UNUSABLE_CONTENT = "{}";
 
 function sseBody(round: RoundScript): string {
+  const usageField =
+    round.usage > 0 ? { usage: { total_tokens: round.usage } } : round.malformedUsage ? { usage: { total_tokens: "不知道" } } : null;
+  const placement = round.usagePlacement === "with_error" && round.ending !== "error" ? "own" : round.usagePlacement;
   const contentEvent = `data: ${JSON.stringify({
     choices: [{ delta: { content: round.emptyContent ? "" : round.usableContent ? USABLE_CONTENT : UNUSABLE_CONTENT } }],
+    ...(placement === "with_content" && usageField !== null ? usageField : {}),
   })}`;
-  const usageEvent =
-    round.usage > 0
-      ? `data: ${JSON.stringify({ choices: [], usage: { total_tokens: round.usage } })}`
-      : round.malformedUsage
-        ? `data: ${JSON.stringify({ choices: [], usage: { total_tokens: "不知道" } })}`
-        : null;
+  const usageEvent = placement === "own" && usageField !== null ? `data: ${JSON.stringify({ choices: [], ...usageField })}` : null;
   const endingEvent =
     round.ending === "done"
       ? "data: [DONE]"
       : round.ending === "error"
-        ? 'data: {"error":"stream interrupted"}'
+        ? `data: ${JSON.stringify({ error: "stream interrupted", ...(placement === "with_error" && usageField !== null ? usageField : {}) })}`
         : round.ending === "bad_json"
           ? "data: 這不是 JSON"
           : null;
@@ -220,6 +221,7 @@ function round(overrides: Partial<RoundScript>): RoundScript {
     usage: 0,
     malformedUsage: false,
     usageFirst: false,
+    usagePlacement: "own",
     ending: "done",
     ...overrides,
   };
@@ -247,6 +249,27 @@ describe("串流錯誤或中斷時，已回報的用量一定記帳（PR #174 �
 
     const again = await call(app, "POST", `/v1/todos/${todo.todoId}/actions`, { token, bindings, json: body });
     expect({ status: again.status, calls: model.calls.length }).toEqual({ status: 429, calls: 2 });
+  });
+
+  it("同一個事件同時帶 error 與 usage：用量照記，同一個 id 重送仍被擋下", async () => {
+    // 審查探針 sameEvent（PR #174 第三輪）：data: {"error":"upstream","usage":{"total_tokens":350}}。
+    const model = scriptedModel([round({ emptyContent: true, usage: 350, usagePlacement: "with_error", ending: "error" })], 1);
+    const app = makeApp({ providers: { ...createFakeProviders(), llm: model.llm } });
+    const workspace = uniqueWorkspace("ws_same_event");
+    const token = await tokenFor(workspace);
+    const draft = await createDraft(makeApp(), token, "rec_same_event");
+    const todo = draft.todos[0];
+    if (todo === undefined) throw new Error("草稿沒有待辦");
+    const body = replyBody(workspace, todo, "cm_same_event");
+
+    await resetGlobalUsage();
+    const bindings = { LLM_TOKENS_PER_DAY: "20019" };
+    const failed = await call(app, "POST", `/v1/todos/${todo.todoId}/actions`, { token, bindings, json: body });
+    expect(failed.status).toBe(502);
+    expect(await tokensSpent()).toBe(350);
+
+    const again = await call(app, "POST", `/v1/todos/${todo.todoId}/actions`, { token, bindings, json: body });
+    expect({ status: again.status, calls: model.calls.length }).toEqual({ status: 429, calls: 1 });
   });
 
   it("第一輪內容不合格、第二輪成功：兩輪回報的用量都要記到 700，不是只記最後一輪", async () => {
@@ -280,6 +303,7 @@ describe("串流錯誤或中斷時，已回報的用量一定記帳（PR #174 �
       usage: fc.oneof(fc.constant(0), fc.integer({ min: 1, max: 900 })),
       malformedUsage: fc.boolean(),
       usageFirst: fc.boolean(),
+      usagePlacement: fc.constantFrom<RoundScript["usagePlacement"]>("own", "with_content", "with_error"),
       ending: fc.constantFrom<RoundScript["ending"]>("done", "error", "bad_json", "eof"),
     });
 
