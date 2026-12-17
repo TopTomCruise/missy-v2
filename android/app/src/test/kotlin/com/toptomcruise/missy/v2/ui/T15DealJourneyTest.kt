@@ -526,6 +526,12 @@ class T15DealJourneyTest {
         assertEquals(listOf("cm_deal_1"), api.appliedAssignments)
         assertEquals(2L, vault.draftRow("draft_a")!!.revision)
         assertEquals(dealA, api.serverDrafts["draft_a"]!!.dealId)
+
+        // 送完再 flush 一次不會重送：記憶體那一筆已經收掉，雲端也不會多收一份。
+        val callsAfter = api.assignCalls.size
+        flushDeals()
+        assertEquals("再 flush 不會重送", callsAfter, api.assignCalls.size)
+        assertEquals(1, api.appliedAssignments.size)
     }
 
     // ---------------------------------------------------------------- 6. 雲端衝突

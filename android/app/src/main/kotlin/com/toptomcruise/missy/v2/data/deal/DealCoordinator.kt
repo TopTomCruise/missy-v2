@@ -353,8 +353,13 @@ class DealCoordinator(
                     ).toJson(),
                 )
             }
-            // 打的名字已經用在雲端那一案：輸入框不再留著。
-            if (action.kind == DealAssignKind.NEW) vault.clearSetting(dealNewNameKey(action.draftId))
+            // 打的名字已經用在雲端那一案：只清「這一筆送出去的那一版」。
+            // 送出途中使用者又打了別的名字，那是下一筆的事，回執不可以把它清掉。
+            if (action.kind == DealAssignKind.NEW) {
+                vault.clearSettingIf(dealNewNameKey(action.draftId)) {
+                    DealShortNameRules.normalized(it) == action.targetShortName
+                }
+            }
         }
     }
 

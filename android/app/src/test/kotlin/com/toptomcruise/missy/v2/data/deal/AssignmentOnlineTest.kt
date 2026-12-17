@@ -337,6 +337,71 @@ class AssignmentOnlineTest {
         assertEquals(2L, api.serverDrafts["draft_a"]!!.revision)
     }
 
+    // ---------------------------------------------------------------- 退修第 1 輪
+
+    /**
+     * 退修第 1 輪（擋合併）：開新案送出失敗後，使用者回卡片另外打了一個名字；
+     * 舊那一筆重試成功時，只清「它自己送出去的那一版」，之後新打的字要留下。
+     */
+    @Test
+    fun reviewRetryKeepsLaterName() {
+        seedTwoDeals()
+        seedDraft("draft_a", dealA, DraftAssignmentStatus.DRAFT_ASSIGNMENT_STATUS_SUGGESTED)
+        repository.rememberNewDealName("draft_a", "原案")
+        val id = requireNotNull(repository.createDealForDraftOnline("draft_a", "原案"))
+        api.assignUnavailable = true
+        clock.now += 4_000
+        runBlocking { repository.flushOnlineAssignments() }
+        api.assignUnavailable = false
+        assertEquals(OnlineActionPhase.FAILED, deals.onlineAssignment("draft_a")?.phase)
+
+        // 失敗後使用者把名字改成別的（還沒送出）。
+        repository.rememberNewDealName("draft_a", "後打的名字")
+
+        assertEquals(
+            DealAssignmentRetry.APPLIED,
+            runBlocking { repository.retryDealAssignmentNow(id) },
+        )
+        assertEquals("雲端收到的是原本那一版", "原案", api.assignCalls.last().bodyJson.let { body ->
+            com.toptomcruise.missy.v2.AssignDraft.newBuilder()
+                .also { com.toptomcruise.missy.v2.data.net.ProtoJson.parseInto(body, it) }
+                .build()
+                .shortName
+        })
+        rebuild()
+        assertEquals("成功只清自己那一版，之後打的字要留下", "後打的名字", repository.newDealName("draft_a"))
+    }
+
+    /**
+     * 退修第 1 輪（擋合併）：雲端已經套用但回應遺失；補拉把本機留在舊案並留著重試。
+     * 重開後記憶體那一筆不見了，補拉記號要還在，啟動補拉才對得到雲端那一版。
+     */
+    @Test
+    fun reviewLostThenRestart() {
+        seedTwoDeals()
+        seedDraft("draft_a", dealA, DraftAssignmentStatus.DRAFT_ASSIGNMENT_STATUS_SUGGESTED)
+        requireNotNull(repository.assignDraftToDealOnline("draft_a", dealB))
+        api.dropNextAssignResponse = true
+        clock.now += 4_000
+        runBlocking {
+            repository.flushOnlineAssignments()
+            // Worker 這一輪結尾的整份補拉：畫面維持舊案，重試還在。
+            editor.refreshPendingDrafts()
+        }
+        assertEquals(dealA, vault.draft("draft_a").dealId)
+        assertEquals(dealB, api.serverDrafts["draft_a"]!!.dealId)
+        assertEquals(OnlineActionPhase.FAILED, deals.onlineAssignment("draft_a")?.phase)
+        assertTrue("重試還在", repository.canRetryRejected(requireNotNull(deals.onlineAssignment("draft_a")).clientMutationId))
+        assertTrue("補拉記號要留著，重開才對得到雲端那一版", editor.needsRefresh("draft_a"))
+
+        // 程序被殺再開：記憶體那一筆消失，只剩補拉記號。
+        rebuild()
+        assertNull("重開後記憶體沒有那一筆", deals.onlineAssignment("draft_a"))
+        runBlocking { editor.refreshPendingDrafts() }
+        assertEquals(dealB, vault.draft("draft_a").dealId)
+        assertFalse("對帳完才清記號", editor.needsRefresh("draft_a"))
+    }
+
     // ---------------------------------------------------------------- 舊佇列
 
     @Test

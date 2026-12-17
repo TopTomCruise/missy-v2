@@ -52,6 +52,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -171,7 +172,7 @@ class DealAssignmentRound2Test {
             DraftAssignmentStatus.DRAFT_ASSIGNMENT_STATUS_SUGGESTED,
             saved.assignmentStatus,
         )
-        assertTrue("右滑不可排入確認佇列：${vault.mutations()}", vault.mutations().isEmpty())
+        assertNothingSent("draft_a", "在開新案輸入框右滑")
     }
 
     @Test
@@ -192,7 +193,7 @@ class DealAssignmentRound2Test {
             DraftAssignmentStatus.DRAFT_ASSIGNMENT_STATUS_SUGGESTED,
             saved.assignmentStatus,
         )
-        assertTrue("右滑不可排入確認佇列：${vault.mutations()}", vault.mutations().isEmpty())
+        assertNothingSent("draft_a", "在改選列右滑")
     }
 
     @Test
@@ -303,8 +304,7 @@ class DealAssignmentRound2Test {
         )
         clickTag("deal-action:NEW:draft_a")
         settleUi()
-        assertTrue("按鈕不可按時不應排入佇列", vault.mutations().isEmpty())
-        assertEquals(DraftAssignmentStatus.DRAFT_ASSIGNMENT_STATUS_SUGGESTED, vault.draft("draft_a").assignmentStatus)
+        assertNothingSent("draft_a", "25 字按不下去")
     }
 
     @Test
@@ -375,7 +375,12 @@ class DealAssignmentRound2Test {
             up()
         }
         settleUi()
-        assertTrue("不可因為往上滑就選案：${vault.mutations()}", vault.mutations().isEmpty())
+        assertNothingSent(
+            "draft_a",
+            "在案子列上往上滑",
+            card = DealAssignmentStateUi.UNASSIGNED,
+            saved = DraftAssignmentStatus.DRAFT_ASSIGNMENT_STATUS_UNASSIGNED,
+        )
         assertTrue(
             "手指落在案子列上往上滑，面板沒有捲動：scroll=${range.value()} / max=${range.maxValue()}",
             range.value() > 0f,
@@ -407,11 +412,30 @@ class DealAssignmentRound2Test {
             up()
         }
         settleUi()
-        assertTrue("不可因為往上滑就改選：${vault.mutations()}", vault.mutations().isEmpty())
+        assertNothingSent("draft_a", "在改選列上往上滑")
         assertTrue(
             "手指落在改選列上往上滑，草稿頁沒有捲動：scroll=${range.value()} / max=${range.maxValue()}",
             range.value() > 0f,
         )
+    }
+
+    /**
+     * 「不該送出」要看得出來：佇列在 4 秒窗內本來就是空的，光看舊庫看不出誤收。
+     * 先看畫面與資料層有沒有收下這一筆，再跨過 4 秒窗 flush，確認雲端一次都沒被呼叫。
+     */
+    private fun assertNothingSent(
+        draftId: String,
+        label: String,
+        card: DealAssignmentStateUi = DealAssignmentStateUi.SUGGESTED,
+        saved: DraftAssignmentStatus = DraftAssignmentStatus.DRAFT_ASSIGNMENT_STATUS_SUGGESTED,
+    ) {
+        assertNull("$label：資料層不該收下這一筆", deals.onlineAssignment(draftId))
+        assertEquals("$label：卡片要停在原本那一張", card, presenter.ui.value.draft?.deal?.status)
+        assertTrue("$label：沒有進佇列 ${vault.mutations()}", vault.mutations().isEmpty())
+        clock.now += 4_000
+        runBlocking { repository.flushOnlineAssignments() }
+        assertTrue("$label：雲端零呼叫（${api.assignCalls.size}）", api.assignCalls.isEmpty())
+        assertEquals("$label：本機也沒變", saved, vault.draft(draftId).assignmentStatus)
     }
 
     private fun collectTags(node: SemanticsNode): List<String> = buildList {

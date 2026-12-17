@@ -2,6 +2,7 @@ package com.toptomcruise.missy.v2.ui
 
 import android.app.Application
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.ExperimentalTestApi
@@ -260,6 +261,8 @@ class DealActionEntryPointRuleTest {
         runBlocking { repository.flushOnlineAssignments() }
         awaitPresenter { repository.canRetryRejected(id) }
         compose.waitUntilAtLeastOneExists(hasTestTag("deal-assignment-retry"), 10_000)
+        // 有重試列的時候也要一起列舉：多出來的重試圖示（`online-retry:` 之類）要在這裡被看到。
+        assertEveryEntry("重試列")
 
         // 斷網：圖示要跟著按不下去（票 #171：只看 retrying 的話這裡會亮著）。
         network.setOnline(false)
@@ -291,30 +294,94 @@ class DealActionEntryPointRuleTest {
         )
     }
 
+    /**
+     * 卡片上「每一個可按的東西」都要有標記、而且分得出是哪一種入口。
+     *
+     * 不是只列 `deal-action:` 前綴：沒標記的按鈕、多出來的 `online-retry:` 圖示都按得到，
+     * 卻不在清單裡，規則就守不住（退修第 1 輪「規範與安全」第 1 點）。所以從卡片根節點
+     * 往下把所有可按節點（含自訂動作）列舉出來，種類未知就紅。
+     */
     private fun assertEveryEntry(label: String) {
         val typed = typedName()
         val availability = repository.dealActions(draftId)
-        assertEquals(
-            "$label：畫面顯示的可用性要跟資料層同一個答案",
-            availability,
-            presenter.ui.value.draft!!.deal!!.actions,
-        )
-        val entries = compose.onAllNodes(tagPrefix(ENTRY_PREFIX)).fetchSemanticsNodes()
-        assertTrue("$label：至少要列舉到一個入口", entries.isNotEmpty())
+        val card = presenter.ui.value.draft!!.deal!!
+        assertEquals("$label：畫面顯示的可用性要跟資料層同一個答案", availability, card.actions)
+
+        val root = compose.onNodeWithTag("deal-action-swipe:$draftId").fetchSemanticsNode()
+        val clickable = mutableListOf<SemanticsNode>()
+        collectClickable(root, clickable)
+        assertTrue("$label：至少要列舉到一個可按的東西", clickable.isNotEmpty())
         var checked = 0
-        for (node in entries) {
-            val tag = node.config[SemanticsProperties.TestTag]
-            val kind = entryKind(tag)
-            if (kind == null) continue
-            checked++
-            val enabled = !node.config.contains(SemanticsProperties.Disabled)
-            assertEquals(
-                "$label：$tag 可按=$enabled 但資料層 allows($kind)=${availability.allows(kind, typed)}",
-                availability.allows(kind, typed),
-                enabled,
-            )
+        for (node in clickable) {
+            val own = node.config.getOrNull(SemanticsProperties.TestTag)
+            val description = node.config.getOrNull(SemanticsProperties.Text).orEmpty().joinToString("/") { it.text } +
+                node.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty().joinToString("/")
+            // 文字輸入框的內層節點自己沒有標記，算在外層那個本機控制項裡；
+            // 其他沒有自己標記的可按元素就是漏標，種類再怎麼看都看不出來。
+            if (own == null) {
+                assertTrue(
+                    "$label：卡片上有沒標記的可按元素（$description，外層標記=${inheritedTag(node)}）",
+                    inheritedTag(node) in LOCAL_TAGS,
+                )
+                continue
+            }
+            val tag = own
+            when {
+                tag.startsWith(ENTRY_PREFIX) -> {
+                    val kind = entryKind(tag)
+                    assertTrue("$label：$tag 的動作種類看不出來", kind != null)
+                    checked++
+                    val enabled = !node.config.contains(SemanticsProperties.Disabled)
+                    assertEquals(
+                        "$label：$tag 可按=$enabled 但資料層 allows($kind)=${availability.allows(kind!!, typed)}",
+                        availability.allows(kind, typed),
+                        enabled,
+                    )
+                }
+                tag == "deal-action-swipe:$draftId" -> {
+                    checked++
+                    val labels = node.config.getOrNull(SemanticsActions.CustomActions).orEmpty().map { it.label }
+                    assertEquals(
+                        "$label：滑動與 TalkBack 的確認要跟資料層同一個答案（自訂動作=$labels）",
+                        availability.confirm,
+                        "確認歸入" in labels,
+                    )
+                    assertTrue("$label：稍後要留著（自訂動作=$labels）", "稍後" in labels)
+                }
+                tag == ASSIGNMENT_RETRY || tag == ASSIGNMENT_DISCARD || tag == CROSS_RETRY || tag == CROSS_DISCARD -> {
+                    checked++
+                    val sync = when (tag) {
+                        ASSIGNMENT_RETRY, ASSIGNMENT_DISCARD -> card.assignment
+                        else -> card.crossBrand
+                    }
+                    assertTrue("$label：$tag 出現就要有那一列狀態", sync != null)
+                    val enabled = !node.config.contains(SemanticsProperties.Disabled)
+                    // 重試跟資料層同一個答案（斷網不亮）；放棄不用連網，只看有沒有在重試。
+                    val retry = tag == ASSIGNMENT_RETRY || tag == CROSS_RETRY
+                    val expected = !sync!!.retrying && (!retry || sync.retryEnabled)
+                    assertEquals("$label：$tag 可按=$enabled 但資料層說 $expected", expected, enabled)
+                }
+                tag in LOCAL_TAGS -> checked++
+                else -> throw AssertionError("$label：卡片上有種類未知的可按元素 $tag（$description）")
+            }
         }
         assertTrue("$label：入口標記要看得出動作種類", checked > 0)
+    }
+
+    private fun inheritedTag(node: SemanticsNode): String? {
+        var current = node.parent
+        while (current != null) {
+            current.config.getOrNull(SemanticsProperties.TestTag)?.let { return it }
+            current = current.parent
+        }
+        return null
+    }
+
+    private fun collectClickable(node: SemanticsNode, into: MutableList<SemanticsNode>) {
+        val clickable = node.config.contains(SemanticsActions.OnClick) ||
+            !node.config.getOrNull(SemanticsActions.CustomActions).isNullOrEmpty()
+        if (clickable) into += node
+        node.children.forEach { collectClickable(it, into) }
     }
 
     private fun entryKind(tag: String): DealAssignKind? {
@@ -326,6 +393,19 @@ class DealActionEntryPointRuleTest {
             else -> null
         }
     }
+
+    /** 卡片裡不歸連網送出管的控制項：本機動作（稍後、展開面板）與輸入框。 */
+    private val LOCAL_TAGS = setOf(
+        "deal-later",
+        "deal-change",
+        "deal-new",
+        "deal-new-close",
+        "deal-pick-new",
+        "deal-new-input",
+        "deal-suggest",
+        "deal-open-brand",
+        "deal-restore-later",
+    )
 
     private fun typedName(): String =
         presenter.ui.value.draft?.deal?.newDealName.orEmpty()
@@ -414,5 +494,10 @@ class DealActionEntryPointRuleTest {
 
     private companion object {
         const val ENTRY_PREFIX = "deal-action:"
+        /** 兩條連網送出的狀態列：重試與放棄各一顆，標記固定（不能是任意 online-retry）。 */
+        const val ASSIGNMENT_RETRY = "deal-assignment-retry"
+        const val ASSIGNMENT_DISCARD = "deal-assignment-discard"
+        const val CROSS_RETRY = "deal-cross-retry"
+        const val CROSS_DISCARD = "deal-cross-discard"
     }
 }

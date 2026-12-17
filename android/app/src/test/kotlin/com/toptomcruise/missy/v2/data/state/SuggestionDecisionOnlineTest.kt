@@ -465,9 +465,78 @@ class SuggestionDecisionOnlineTest {
         assertFalse(repository.suggestionActions(suggestionId).accept)
     }
 
+    // ------------------------------------------------------------ 票 #165：重開後仍是待決
+
+    /**
+     * 票 #165：雲端已經收下、手機沒收到回執就關掉 App。重開後啟動補拉要能對帳：
+     * 採用要留下，不能又退回待決（雲端那一版已經是改寫後的句子）。
+     */
+    @Test
+    fun recoverAfterCommit() = runBlocking {
+        seed()
+        cloud.loseNextResponse = true
+        requireNotNull(
+            repository.suggestionDecisionOnline(suggestionId, SuggestionDecisionKind.SUGGESTION_DECISION_KIND_ACCEPT),
+        )
+        clock.now += UndoWindow.WINDOW_MS
+        repository.flushOnlineDecisions()
+        assertEquals("回應遺失：本機還在等決定", SuggestionState.SUGGESTION_STATE_PENDING, vault.suggestion(suggestionId)!!.state)
+        assertEquals("雲端已套用", listOf(proposed), cloud.sentIds.map { proposed })
+
+        restart()
+        editor.refreshPendingDrafts()
+
+        assertEquals("重開後採用要留下", SuggestionState.SUGGESTION_STATE_ACCEPTED, draftUi().suggestions.single().state)
+        assertEquals(proposed, draftUi().letters.single().subject)
+        assertTrue("對帳完就沒有留著的重複入口", draftUi().letterSync.getValue(letterId).state == MutationSyncState.SYNCED)
+    }
+
+    /**
+     * 票 #165：保留原文只改雲端的建議狀態，補拉看不到；重開後要靠同一個 client_mutation_id
+     * 問回執才知道「已經決定了」，不能又退回待決。
+     */
+    @Test
+    fun recoverKeepAfterCommit() = runBlocking {
+        seed()
+        cloud.loseNextResponse = true
+        requireNotNull(
+            repository.suggestionDecisionOnline(
+                suggestionId,
+                SuggestionDecisionKind.SUGGESTION_DECISION_KIND_KEEP_ORIGINAL,
+            ),
+        )
+        clock.now += UndoWindow.WINDOW_MS
+        repository.flushOnlineDecisions()
+        assertEquals(SuggestionState.SUGGESTION_STATE_PENDING, vault.suggestion(suggestionId)!!.state)
+
+        restart()
+        editor.refreshPendingDrafts()
+
+        assertEquals(
+            "重開後保留原文要留下",
+            SuggestionState.SUGGESTION_STATE_KEPT_ORIGINAL,
+            draftUi().suggestions.single().state,
+        )
+        assertEquals(original, draftUi().letters.single().subject)
+        assertEquals("同一個 id 再送一次問回執，雲端只生效一次", listOf(cloud.sentIds.first()), cloud.appliedIds)
+    }
+
     // ------------------------------------------------------------ 測試資料
 
     private fun draftUi() = runBlocking { repository.draft(draftId).first()!! }
+
+    /** 程序被殺再開：同一個資料庫，新的編輯器、送出器與資料入口。 */
+    private fun restart() {
+        editor = DraftEditor(vault, cloud, clock, schedule = {})
+        sender = MutationSender(
+            vault = vault,
+            api = cloud,
+            clock = clock,
+            onReceipt = { mutation, receipt -> editor.applyReceipt(mutation, receipt) },
+            onRejected = { mutation, revision -> editor.onMutationRejected(mutation, revision) },
+        )
+        repository = reopen()
+    }
 
     private fun reopen(): MissyRepository {
         val reopenedEditor = DraftEditor(vault, cloud, clock, schedule = {})
