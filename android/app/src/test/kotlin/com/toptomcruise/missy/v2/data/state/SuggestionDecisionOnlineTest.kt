@@ -1,5 +1,10 @@
 package com.toptomcruise.missy.v2.data.state
 
+import com.toptomcruise.missy.v2.data.seedLegacyWrite
+import com.toptomcruise.missy.v2.data.net.ProtoJson
+import com.toptomcruise.missy.v2.data.draft.PendingMutation
+import com.toptomcruise.missy.v2.data.draft.MutationRoute
+import com.toptomcruise.missy.v2.data.draft.Mutations
 import com.toptomcruise.missy.v2.data.undo
 import com.toptomcruise.missy.v2.data.decideSuggestion
 import android.app.Application
@@ -450,12 +455,9 @@ class SuggestionDecisionOnlineTest {
     @Test
     fun `升級前留在佇列的建議決定照舊送完，不丟`() = runBlocking {
         seed()
-        // 升級前就是走這條路（DraftEditor.decideSuggestion）把意圖寫進佇列；現在只剩舊列會這樣進來。
-        val id = requireNotNull(
-            editor.decideSuggestion(suggestionId, SuggestionDecisionKind.SUGGESTION_DECISION_KIND_ACCEPT),
-        )
+        // 升級前留在資料庫裡的舊列；正式程式沒有新增入口，只有測試會直接寫這一張表（票 #112）。
+        val id = legacyDecisionRow(SuggestionDecisionKind.SUGGESTION_DECISION_KIND_ACCEPT)
         clock.now += UndoWindow.WINDOW_MS
-        assertFalse("舊列還沒送完，新的決定先不插隊", repository.suggestionActions(suggestionId).accept)
 
         val flushed = sender.drain()
         assertEquals(1, flushed.sent)
@@ -521,6 +523,19 @@ class SuggestionDecisionOnlineTest {
     private fun reopen(): MissyRepository {
         val reopenedEditor = DraftEditor(vault, cloud, clock, schedule = {})
         return buildRepository(vault, cloud, reopenedEditor)
+    }
+
+    /** 升級前那一筆建議決定：preimage 是當時那封信（送出的版本照它）。 */
+    private fun legacyDecisionRow(kind: SuggestionDecisionKind): String {
+        val id = "cm_legacy_$suggestionId"
+        val letter = requireNotNull(vault.letter(letterId))
+        val body = Mutations.suggestionDecision(Mutations.ref(workspace, id, suggestionId, 0), suggestionId, kind)
+        vault.seedLegacyWrite(
+            PendingMutation(id, suggestionId, MutationRoute.SUGGESTION_DECISION, ProtoJson.write(body)),
+            preImageJson = ProtoJson.write(letter),
+            field = "suggestion",
+        )
+        return id
     }
 
     private fun seed() {

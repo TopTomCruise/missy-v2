@@ -1,5 +1,8 @@
 package com.toptomcruise.missy.v2.data.state
 
+import com.toptomcruise.missy.v2.data.seedLegacyWrite
+import com.toptomcruise.missy.v2.data.draft.MutationRoute
+import com.toptomcruise.missy.v2.data.draft.Mutations
 import com.toptomcruise.missy.v2.data.undo
 import com.toptomcruise.missy.v2.data.todoAction
 import android.app.Application
@@ -454,14 +457,10 @@ class TodoOnlineActionTest {
     @Test
     fun `升級前留在佇列的完成稍後移除照舊送完`() = runBlocking {
         seed(secondTodo = true, thirdTodo = true)
-        // 升級前就是走這條路（DraftEditor.todoAction）把意圖寫進佇列；現在只剩舊筆會這樣進來。
-        val complete = editor.todoAction(todoId, TodoActionKind.TODO_ACTION_KIND_COMPLETE)!!
-        val remove = editor.todoAction(otherTodoId, TodoActionKind.TODO_ACTION_KIND_REMOVE)!!
-        val snooze = editor.todoAction(
-            "todo_snooze",
-            TodoActionKind.TODO_ACTION_KIND_SNOOZE,
-            snoozeUntilMs = clock.nowMs() + 60_000,
-        )!!
+        // 升級前留在資料庫裡的舊筆；正式程式沒有新增入口，只有測試會直接寫這一張表（票 #112）。
+        val complete = legacyTodo(todoId, TodoActionKind.TODO_ACTION_KIND_COMPLETE)
+        val remove = legacyTodo(otherTodoId, TodoActionKind.TODO_ACTION_KIND_REMOVE)
+        val snooze = legacyTodo("todo_snooze", TodoActionKind.TODO_ACTION_KIND_SNOOZE, snoozeUntilMs = clock.nowMs() + 60_000)
         assertEquals(3, vault.legacyWrites().count { it.status == LegacyWriteStatus.PENDING })
         clock.now += UndoWindow.WINDOW_MS
 
@@ -472,6 +471,25 @@ class TodoOnlineActionTest {
         assertEquals(TodoState.TODO_STATE_DONE, vault.todo(todoId)!!.state)
         assertEquals(TodoState.TODO_STATE_DISMISSED, vault.todo(otherTodoId)!!.state)
         assertEquals(TodoState.TODO_STATE_SNOOZED, vault.todo("todo_snooze")!!.state)
+    }
+
+    /** 升級前那一筆待辦動作：帶著當時的卡片快照，送出的版本照快照。 */
+    private fun legacyTodo(id: String, kind: TodoActionKind, snoozeUntilMs: Long? = null, replyText: String = ""): String {
+        val todo = requireNotNull(vault.todo(id))
+        val clientId = "cm_legacy_${id}_${kind.name}"
+        val body = Mutations.todoAction(
+            Mutations.ref(workspace, clientId, id, todo.revision),
+            kind,
+            snoozeUntilEpochMs = snoozeUntilMs,
+            replyText = replyText,
+            removalReason = null,
+        )
+        vault.seedLegacyWrite(
+            PendingMutation(clientId, id, MutationRoute.TODO_ACTION, ProtoJson.write(body)),
+            preImageJson = ProtoJson.write(todo),
+            field = if (kind == TodoActionKind.TODO_ACTION_KIND_REPLY) "due" else "state",
+        )
+        return clientId
     }
 
     // ------------------------------------------------------------ 測試資料

@@ -24,6 +24,7 @@ import com.toptomcruise.missy.v2.data.db.MissyDatabase
 import com.toptomcruise.missy.v2.data.db.Vault
 import com.toptomcruise.missy.v2.data.draft.LetterBody
 import com.toptomcruise.missy.v2.data.draft.LegacyWrite
+import com.toptomcruise.missy.v2.data.draft.LegacyWriteStatus
 import com.toptomcruise.missy.v2.data.draft.MutationRoute
 import com.toptomcruise.missy.v2.data.draft.PendingMutation
 import com.toptomcruise.missy.v2.data.net.ApiException
@@ -102,6 +103,39 @@ fun MissyDatabase.seedLegacyWrite(write: LegacyWrite) = seedLegacyWrite(
     lastError = write.lastError,
     attempts = write.attempts.toLong(),
     createdAt = write.createdAt,
+)
+
+/** 測試專用：讓不是 [testVault] 建的 Vault 也能寫舊列（記憶體資料庫的 driver 由測試自己留著）。 */
+fun MissyDatabase.registerTestDriver(driver: JdbcSqliteDriver) {
+    testDrivers[this] = driver
+}
+
+fun Vault.registerTestDatabase(database: MissyDatabase) {
+    testVaultDatabases[this] = database
+}
+
+/** 升級前的舊列帶著當時那一張卡的快照：送出的版本照快照，不另外猜。 */
+fun Vault.seedLegacyWrite(write: PendingMutation, preImageJson: String, field: String = "", status: LegacyWriteStatus = LegacyWriteStatus.PENDING, lastError: String? = null) =
+    seedLegacyWrite(
+        LegacyWrite(
+            clientMutationId = write.clientMutationId,
+            entityId = write.entityId,
+            route = write.route,
+            field = field,
+            bodyJson = write.bodyJson,
+            preImageJson = preImageJson,
+            status = status,
+            lastError = lastError,
+            attempts = 0,
+            createdAt = 0,
+        ),
+    )
+
+fun Vault.seedLegacyWrite(write: PendingMutation) = seedLegacyWrite(
+    clientMutationId = write.clientMutationId,
+    entityId = write.entityId,
+    route = write.route,
+    bodyJson = write.bodyJson,
 )
 
 fun Vault.seedLegacyWrite(write: LegacyWrite) = seedLegacyWrite(

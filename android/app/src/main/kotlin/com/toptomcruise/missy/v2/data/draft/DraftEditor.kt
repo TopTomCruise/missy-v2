@@ -1760,6 +1760,19 @@ class DraftEditor(
                 selfApplied = false,
             )
         }
+        // 升級前的建議決定送達：本機建議狀態跟著落地（舊版在入列那一刻就寫，現在等雲端收下才算）。
+        if (mutation.route == MutationRoute.SUGGESTION_DECISION) {
+            vault.suggestion(mutation.entityId)?.let { suggestion ->
+                vault.saveSuggestion(
+                    suggestion.toBuilder().setState(
+                        when (decisionKindOf(mutation.route, mutation.bodyJson)) {
+                            SuggestionDecisionKind.SUGGESTION_DECISION_KIND_ACCEPT -> SuggestionState.SUGGESTION_STATE_ACCEPTED
+                            else -> SuggestionState.SUGGESTION_STATE_KEPT_ORIGINAL
+                        },
+                    ).build(),
+                )
+            }
+        }
         // 送達後跟復原、放棄走同一個出口：記號還在、這份草稿沒有等待中的列就立刻補拉。
         refreshIfMarkedAndIdle(draftId)
     }

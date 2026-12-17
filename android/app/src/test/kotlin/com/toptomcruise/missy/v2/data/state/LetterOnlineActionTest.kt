@@ -1,5 +1,8 @@
 package com.toptomcruise.missy.v2.data.state
 
+import com.toptomcruise.missy.v2.data.seedLegacyWrite
+import com.toptomcruise.missy.v2.data.draft.MutationRoute
+import com.toptomcruise.missy.v2.data.draft.Mutations
 import com.toptomcruise.missy.v2.data.undo
 import com.toptomcruise.missy.v2.data.editLetterField
 import com.toptomcruise.missy.v2.data.editAttachment
@@ -584,15 +587,9 @@ class LetterOnlineActionTest {
     @Test
     fun `升級前留在佇列的改字與附件照舊送完`() = runBlocking {
         seed()
-        // 升級前就是走這條路（DraftEditor.editLetterField／editAttachment）把意圖寫進佇列；現在只剩舊筆會這樣進來。
-        val subject = editor.editLetterField(letterId, LetterField.LETTER_FIELD_SUBJECT, "舊列主旨")!!
-        val attachment = editor.editAttachment(
-            letterId,
-            "att_old",
-            com.toptomcruise.missy.v2.AttachmentEditAction.ATTACHMENT_EDIT_ACTION_ADD,
-            "舊列附件.pdf",
-            30,
-        )!!
+        // 升級前留在資料庫裡的舊筆；正式程式沒有新增入口，只有測試會直接寫這一張表（票 #112）。
+        val subject = legacyLetterEdit("舊列主旨")
+        val attachment = legacyAttachmentAdd("att_old", "舊列附件.pdf", 30)
         assertEquals(2, vault.legacyWrites().count { it.status == LegacyWriteStatus.PENDING })
         clock.now += UndoWindow.WINDOW_MS
 
@@ -754,6 +751,45 @@ class LetterOnlineActionTest {
     }
 
     // ------------------------------------------------------------ 測試資料
+
+    /** 升級前那一筆改字：preimage 是當時那封信（送出的版本照它）。 */
+    private fun legacyLetterEdit(text: String): String {
+        val id = "cm_legacy_letter_edit"
+        val letter = requireNotNull(vault.letter(letterId))
+        val body = Mutations.letterEdit(
+            Mutations.ref(workspace, id, letterId, 0),
+            com.toptomcruise.missy.v2.LetterField.LETTER_FIELD_SUBJECT.name,
+            text,
+        )
+        vault.seedLegacyWrite(
+            PendingMutation(id, letterId, MutationRoute.LETTER_EDIT, ProtoJson.write(body)),
+            preImageJson = ProtoJson.write(letter),
+            field = "subject",
+        )
+        return id
+    }
+
+    /** 升級前那一筆附件：同一個附件的下一個動作才算取代，不同附件各自留著。 */
+    private fun legacyAttachmentAdd(attachmentId: String, fileName: String, sizeBytes: Long): String {
+        val id = "cm_legacy_$attachmentId"
+        val letter = requireNotNull(vault.letter(letterId))
+        val body = com.toptomcruise.missy.v2.LetterAttachmentEdit.newBuilder()
+            .setMutation(Mutations.ref(workspace, id, letterId, 0))
+            .setAttachmentId(attachmentId)
+            .setAction(com.toptomcruise.missy.v2.AttachmentEditAction.ATTACHMENT_EDIT_ACTION_ADD)
+            .setAttachment(
+                com.toptomcruise.missy.v2.LetterAttachment.newBuilder()
+                    .setFileName(fileName)
+                    .setSizeBytes(sizeBytes),
+            )
+            .build()
+        vault.seedLegacyWrite(
+            PendingMutation(id, letterId, MutationRoute.LETTER_ATTACHMENT, ProtoJson.write(body)),
+            preImageJson = ProtoJson.write(letter),
+            field = "attachments",
+        )
+        return id
+    }
 
     private fun seed(withAttachment: Boolean = false, withLine: Boolean = false) {
         val now = clock.nowMs()

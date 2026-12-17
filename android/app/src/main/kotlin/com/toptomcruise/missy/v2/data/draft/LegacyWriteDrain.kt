@@ -171,18 +171,34 @@ class LegacyWriteDrain(
     }
 
     /** base 在送出那一刻才填：已確認內容的版本（這一組最舊那筆的 preimage），不預測。 */
-    private fun revisionOf(row: LegacyWrite): Long? = runCatching {
-        val oldest = vault.legacyWritesForSyncEntity(vault.syncEntityId(row)).firstOrNull() ?: return null
+    private fun revisionOf(row: LegacyWrite): Long? {
+        val oldest = vault.legacyWritesForSyncEntity(vault.syncEntityId(row)).firstOrNull()
+        val fromPreImage = oldest?.let { preImageRevision(it) }
+        return fromPreImage ?: localRevisionOf(row)
+    }
+
+    private fun preImageRevision(oldest: LegacyWrite): Long? = runCatching {
         when (oldest.route) {
             MutationRoute.TODO_ACTION -> TodoCard.newBuilder()
                 .also { ProtoJson.parseInto(oldest.preImageJson, it) }.build().revision
-            MutationRoute.PENDING_ANSWER -> PendingCard.questionOf(oldest.preImageJson)?.revision ?: return null
+            MutationRoute.PENDING_ANSWER -> PendingCard.questionOf(oldest.preImageJson)?.revision
             MutationRoute.DRAFT_ASSIGN ->
-                com.toptomcruise.missy.v2.data.deal.AssignmentState.parse(oldest.preImageJson)?.revision ?: return null
+                com.toptomcruise.missy.v2.data.deal.AssignmentState.parse(oldest.preImageJson)?.revision
             else -> Letter.newBuilder()
                 .also { ProtoJson.parseInto(oldest.preImageJson, it) }.build().revision
         }
     }.getOrNull()
+
+    /**
+     * 舊列沒有可用的 preimage 快照時，用本機當下版本送一次：
+     * 內容一定送得出去，版本對不上就由伺服器回衝突，使用者的字留著可以重試或放棄，不會被默默跳過。
+     */
+    private fun localRevisionOf(row: LegacyWrite): Long? = when (row.route) {
+        MutationRoute.TODO_ACTION -> vault.todo(row.entityId)?.revision
+        MutationRoute.PENDING_ANSWER -> vault.pendingCard(row.entityId)?.revision
+        MutationRoute.LETTER_EDIT, MutationRoute.LETTER_ATTACHMENT -> vault.letter(row.entityId)?.revision
+        else -> null
+    }
 
     private fun attachmentIdOf(bodyJson: String): String? = runCatching {
         LetterAttachmentEdit.newBuilder().also { ProtoJson.parseInto(bodyJson, it) }.build().attachmentId
