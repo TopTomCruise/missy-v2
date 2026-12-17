@@ -5,6 +5,8 @@ import { readdirSync, readFileSync, statSync, existsSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { checkRouteLogMarkers } from "./routeLogMarkers.mjs";
+
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const SRC = join(ROOT, "src");
 const failures = [];
@@ -72,20 +74,21 @@ for (const file of files) {
   }
 }
 
-// 6. 每個需要觀測/授權的路由都要標 route 名稱（日誌才有可讀的 route 欄位）。
-for (const file of files) {
-  const rel = relative(ROOT, file).replaceAll("\\", "/");
-  if (rel !== "src/app.ts") continue;
-  const source = readFileSync(file, "utf8");
-  const routeStarts = [...source.matchAll(/^ {2}app\.(get|post|put|delete)\(\s*"([^"]+)"/gm)];
-  for (const match of routeStarts) {
-    const path = match[2];
-    if (path === "/healthz") continue;
-    const rest = source.slice(match.index, match.index + 900);
-    if (!rest.includes('c.set("route"')) {
-      failures.push(`src/app.ts: 路由 ${path} 沒有設定 route 名稱（結構化日誌會退化成 health）`);
-    }
-  }
+// 6. 每條路由的日誌標記都只屬於它自己（票 #150）。
+//    舊版從路由宣告往後讀 900 字元找 `c.set("route", ...)`：短 handler 會借到下一個 handler 的
+//    標記（draft_get 借到 brand_list），稽核 25 條有 14 條拿掉標記仍然放行。
+//    現在只認 `registerRoute(app, 方法, 路徑, 名稱, handler)`：名稱與路徑在同一個呼叫裡綁定，
+//    檢查逐個呼叫掃自己的引數範圍。「原始碼解析到的路由表＝Hono 實際路由表」由
+//    cloud/test/route-log-markers.test.ts 守著（那邊才拿得到真的路由表）。
+const appSource = readFileSync(join(SRC, "app.ts"), "utf8");
+const { routes: markedRoutes, problems: markingProblems } = checkRouteLogMarkers({
+  appSource,
+  logSource: readFileSync(join(SRC, "log.ts"), "utf8"),
+});
+for (const problem of markingProblems) failures.push(problem);
+// 一條都解析不到就等於這條規則沒跑；寧可紅燈，也不要安靜地什麼都沒檢查。
+if (markedRoutes.length === 0) {
+  failures.push("src/app.ts: 解析不到任何 registerRoute(...)，路由標記檢查等於沒跑");
 }
 
 // 7. 本機密鑰不得進版控：.dev.vars 要有範例檔，且被 .gitignore 擋掉。
@@ -96,14 +99,17 @@ if (!existsSync(join(ROOT, ".dev.vars.example"))) failures.push("缺少 cloud/.d
 // 8. WorkspaceDO 每個收 `WorkspaceContext` 的公開方法都必須先 this.authorize(ctx)：
 //    「用 DO 自己的名字對帳」與「比對登入世代」只有這一條路。新方法漏掉的話，
 //    「登出所有裝置」之後的舊 token 會繼續在那個端點上有效（而且沒有測試會知道）。
+//    邊界是「到下一個方法為止」，不是固定字元數：讀固定字元數會讓短 method 借到下一個
+//    method 的 this.authorize(ctx)，跟票 #150 的日誌標記是同一種錯。
 const workspaceDo = join(SRC, "workspace-do.ts");
 if (existsSync(workspaceDo)) {
   const source = readFileSync(workspaceDo, "utf8");
   for (const match of source.matchAll(/^ {2}async (\w+)\(/gm)) {
     const name = match[1];
-    const head = source.slice(match.index, match.index + 400);
-    if (!/ctx:\s*WorkspaceContext/.test(head)) continue;
-    if (!head.includes("this.authorize(ctx)")) {
+    const nextMethod = source.indexOf("\n  async ", match.index + 1);
+    const body = source.slice(match.index, nextMethod < 0 ? source.length : nextMethod);
+    if (!/ctx:\s*WorkspaceContext/.test(body)) continue;
+    if (!body.includes("this.authorize(ctx)")) {
       failures.push(`${relPath(workspaceDo)}: ${name} 收了 WorkspaceContext 卻沒有先 this.authorize(ctx)（租戶對帳＋登入世代）`);
     }
   }
@@ -117,4 +123,6 @@ if (failures.length > 0) {
   for (const failure of failures) console.error(`FAIL ${failure}`);
   process.exit(1);
 }
-console.log(`cloud lint：${files.length} 個檔案通過（無 any、日誌唯讀結構化欄位、DO 無正文、外呼只在白名單、無寄送路由）。`);
+console.log(
+  `cloud lint：${files.length} 個檔案通過（無 any、日誌唯讀結構化欄位、DO 無正文、外呼只在白名單、無寄送路由、${markedRoutes.length} 條路由的日誌標記各自對應）。`,
+);
