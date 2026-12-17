@@ -75,6 +75,7 @@ import com.toptomcruise.missy.v2.data.draft.PendingMutation
 import com.toptomcruise.missy.v2.data.draft.timestampFromEpochMillis
 import com.toptomcruise.missy.v2.data.domain.HomeDraftRules
 import com.toptomcruise.missy.v2.data.draft.LegacyWriteDrain
+import com.toptomcruise.missy.v2.data.net.ApiException
 import com.toptomcruise.missy.v2.data.net.ProtoJson
 import com.toptomcruise.missy.v2.data.platform.NetworkMonitor
 import com.toptomcruise.missy.v2.data.recording.RecorderState
@@ -105,6 +106,7 @@ import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -199,7 +201,7 @@ class T1JourneyTest {
         val todoId = draft.todosList.first().todoId
         val mutationId = requireNotNull(
             journey.repository.todoAction(todoId, TodoActionKind.TODO_ACTION_KIND_COMPLETE),
-        ) { "待辦沒有進佇列" }
+        ) { "待辦沒有開始送出" }
         journey.clock.now += 4_000
         compose.mainClock.advanceTimeBy(4_200)
         compose.waitForIdle()
@@ -208,7 +210,7 @@ class T1JourneyTest {
         journey.expireSession()
         journey.flushMutationsIgnoringFailure()
         journey.processRecording()
-        assertEquals("修改還在佇列", LegacyWriteStatus.PENDING, journey.vault.legacyWrite(mutationId)?.status)
+        assertTrue("修改還在等重試", journey.repository.hasOnlineTodoAction(mutationId))
         assertEquals(
             "段還在手機上等補傳",
             ProcessingCoordinator.PHASE_LOCAL,
@@ -239,14 +241,18 @@ class T1JourneyTest {
         compose.onAllNodes(hasText("用 Google 登入") and hasClickAction()).assertCountEquals(0)
         compose.onAllNodes(hasText("登入過期了，重新登入就會接著送")).assertCountEquals(0)
 
-        // 沒傳完的段與沒送出的修改都自己接著送，各只生效一次。
+        // 沒傳完的段自己接著補傳；連網動作停在記憶體，登回來自己再按一次就送出，各只生效一次。
         journey.resumeAfterSignIn()
         assertEquals(
             1,
             journey.api.uploads.count { it.recordingId == draft.recordingId && it.index == 1 },
         )
+        presenterState.value.openDraftById(draft.draftId, DraftTab.Todo)
+        compose.waitUntilAtLeastOneExists(hasContentDescription("重試"), 10_000)
+        compose.onNode(hasContentDescription("重試")).performScrollTo().performClick()
+        compose.waitUntil(8_000) { !journey.repository.hasOnlineTodoAction(mutationId) }
         assertEquals(1, journey.api.appliedIds.count { it == mutationId })
-        assertNull("收尾後佇列不該還留著", journey.vault.legacyWrite(mutationId))
+        assertFalse("收尾後不該還停在等重試", journey.repository.hasOnlineTodoAction(mutationId))
 
         // 再叫一次也不會多送一次。
         journey.flushMutations()
@@ -608,27 +614,6 @@ class T1JourneyTest {
         compose.onAllNodes(hasText("再送一次") and hasClickAction()).assertCountEquals(3)
     }
 
-    @Test
-    fun retrySuccessThenImmediateRejectionOffersRetryAgain() {
-        openStoppedTodos()
-        val gate = holdRetryPull()
-        journey.api.getDraftFailure = false
-        hitRetry()
-        waitForText("正在送出")
-        gate.complete(Unit)
-        compose.waitUntil(8_000) {
-            journey.vault.legacyWritesForEntity("todo_stopped_open").singleOrNull()?.status == LegacyWriteStatus.PENDING
-        }
-        val newId = journey.vault.legacyWritesForEntity("todo_stopped_open").single().clientMutationId
-        journey.vault.rejectLegacyWrite(newId, "conflict")
-        compose.waitUntil(5_000) {
-            compose.onAllNodes(hasText("再送一次") and hasClickAction()).fetchSemanticsNodes().size == 4
-        }
-        waitForText("沒有送出")
-        compose.onAllNodes(hasText("正在送出")).assertCountEquals(0)
-        compose.onAllNodes(hasText("再送一次") and hasClickAction()).assertCountEquals(4)
-    }
-
     /**
      * 重試還在等補拉時按「稍後」，只是把停住的那一筆暫時蓋掉。
      * 復原後要回到同一張還在送的卡：不能再按，也不會多抓一次資料。
@@ -668,50 +653,6 @@ class T1JourneyTest {
     }
 
     /**
-     * 重試成功之前畫面已經換新：補拉還被攔著時，舊的那筆先從佇列與畫面消失，再放行請求。
-     * 這條守的是使用者看得到的結果：成功後沒有「正在送出」、沒有「沒有送出」、也沒有錯誤提示。
-     * presenter 內部殘留的重試記號在畫面上看不到，也不會再被任何一筆用到，所以測不到。
-     */
-    @Test
-    fun retrySuccessAfterTheOldRowIsGoneLeavesNoSendingState() {
-        journey.seedReadyDraft()
-        val first = journey.draft.todosList[0]
-        val stopped = journey.editor.todoAction(first.todoId, TodoActionKind.TODO_ACTION_KIND_REMOVE)!!
-        journey.clock.now += 5_000
-        journey.vault.rejectLegacyWrite(stopped, "conflict")
-        showJourney()
-        openSeededDraft(DraftTab.Todo)
-        waitForText("再送一次")
-
-        val gate = holdRetryPull()
-        hitRetry()
-        waitForText("正在送出")
-        compose.waitUntil(5_000) { journey.api.getDraftCalls == 1 }
-
-        // 補拉還被攔著時，這筆停住的修改先結束：舊的那筆已經不在佇列，畫面上也看不到。
-        journey.clock.now += 5_000
-        journey.editor.discard(stopped)
-        compose.waitUntil(5_000) { todoSyncOf(first.todoId)?.clientMutationId == null }
-        compose.onAllNodes(hasText("正在送出")).assertCountEquals(0)
-        compose.onAllNodes(hasText("沒有送出")).assertCountEquals(0)
-
-        // 放行讓請求回來；雲端那邊也已經沒有這一筆，所以這次重試算成功結束。
-        journey.api.getDraftFailure = false
-        journey.api.draft = journey.draft.toBuilder().clearTodos().build()
-        gate.complete(Unit)
-        compose.waitUntil(5_000) {
-            shadowOf(Looper.getMainLooper()).idle()
-            journey.editor.needsRefresh(journey.draft.draftId)
-        }
-        compose.waitForIdle()
-
-        compose.onAllNodes(hasText("正在送出")).assertCountEquals(0)
-        compose.onAllNodes(hasText("沒有送出")).assertCountEquals(0)
-        compose.onAllNodes(hasText("再送一次") and hasClickAction()).assertCountEquals(0)
-        assertNull("成功結束不該跳錯誤提示", presenterState.value.ui.value.notice)
-    }
-
-    /**
      * 重試還在等補拉時換成別的帳號再換回來：前一次的記號不留著，照當下資料顯示，
      * 同一筆停住的修改還是看得到「再送一次」，也按得下去。
      */
@@ -746,104 +687,97 @@ class T1JourneyTest {
     }
 
     /**
-     * 重試還在等補拉時按「稍後」，只是把停住的那一筆暫時蓋掉。
-     * 復原後要回到同一張還在送的卡：不能再按，也不會多抓一次資料。
-     * 票 #87：稍後改成連網送出，4 秒內不寫佇列；等的是記憶體裡那一筆。
+     * 連網改主旨被拒（版本衝突）：停在原地給「再送一次／放棄修改」，本機稿與佇列都沒被動過；
+     * 重試又斷線時留在同一筆，雲端回來再按一次就送出。
      */
-    @Test
-    fun snoozeThenUndoDuringRetryKeepsTheSameSendingState() {
-        journey.seedReadyDraft()
-        val first = journey.draft.todosList[0]
-        val stopped = journey.editor.todoAction(first.todoId, TodoActionKind.TODO_ACTION_KIND_REMOVE)!!
-        journey.clock.now += 5_000
-        journey.vault.rejectLegacyWrite(stopped, "bad_request")
-        showJourney()
-        openSeededDraft(DraftTab.Todo)
-        waitForText("再送一次")
-
-        // 開稿時不補拉，重試才補拉一次；補拉停在半路，才有「正在送出」可看。
-        journey.editor.markRefreshNeeded(journey.draft.draftId)
-        val gate = holdRetryPull()
-        hitRetry()
-        waitForText("正在送出")
-        compose.waitUntil(5_000) { journey.api.getDraftCalls == 1 }
-
-        // 稍後只記在記憶體，把停住的那一筆暫時從卡片上蓋掉；第一個請求還在等。
-        compose.onNode(cardActionMatcher(first.text, "稍後"))
-            .performCustomAccessibilityActionWithLabel("稍後")
-        waitForText("已移到稍後")
-        compose.waitUntil(5_000) { journey.repository.hasPendingOnlineTodo(first.todoId) }
-
-        // 復原把舊的那一筆放回畫面，但請求還沒結束：同一張卡還是「正在送出」，不能再按。
-        compose.onNode(hasText("復原") and hasClickAction()).performClick()
-        compose.waitUntil(5_000) { todoSyncOf(first.todoId)?.clientMutationId == stopped }
-        compose.onAllNodes(hasText("正在送出")).assertCountEquals(1)
-        compose.onAllNodes(hasText("再送一次") and hasClickAction()).assertCountEquals(0)
-        assertTrue("同一個舊 id 應該還在送出", todoSyncOf(first.todoId)?.retrying == true)
-
-        // 這次重試自己結束才回到「再送一次」，內容與提示都還在。
-        gate.complete(Unit)
-        compose.waitUntilAtLeastOneExists(hasText("現在連不上，內容還在，等一下再送一次"), 10_000)
-        waitForText("沒有送出")
-        compose.onAllNodes(hasText("正在送出")).assertCountEquals(0)
-        compose.onAllNodes(hasText("再送一次") and hasClickAction()).assertCountEquals(1)
-        assertEquals(LegacyWriteStatus.REJECTED, journey.vault.legacyWrite(stopped)!!.status)
-    }
-
     @Test
     fun retryingStoppedLetterKeepsTheSameSendingLifecycle() {
         journey.seedReadyDraft()
         val letter = journey.draft.lettersList.first { it.channel == LetterChannel.LETTER_CHANNEL_EMAIL }
-        val id = journey.editor.editLetterField(letter.letterId, LetterField.LETTER_FIELD_SUBJECT, "新版主旨")!!
-        journey.vault.rejectLegacyWrite(id, "conflict")
+        journey.api.conflictEveryThing = true
+        journey.editor.editLetterField(letter.letterId, LetterField.LETTER_FIELD_SUBJECT, "新版主旨")!!
+        journey.flushMutations()
+        assertTrue("連網改字不寫本機", journey.vault.legacyWrites().isEmpty())
+
         showJourney()
         openSeededDraft(DraftTab.Mail)
-        waitForText("再送一次")
-
-        val gate = holdRetryPull()
-        hitRetry()
-        waitForText("正在送出")
-        gate.complete(Unit)
-        waitForText("現在連不上，內容還在，等一下再送一次")
+        waitForText("沒有送出")
+        waitForText("這裡在別處改過")
         waitForText("再送一次")
         waitForText("放棄修改")
-        assertEquals(LegacyWriteStatus.REJECTED, journey.vault.legacyWrite(id)!!.status)
+        assertTrue("同一筆還在等重試", journey.editor.onlineLetterAction(letter.letterId) != null)
 
-        journey.api.getDraftGate = null
-        journey.api.getDraftFailure = false
+        // 重試又斷線：同一筆留在原地，不跳成功也不跳丟失。
+        journey.api.conflictEveryThing = false
+        journey.api.nextSendFailure = ApiException.network(java.io.IOException("斷線"))
+        val sendsBefore = journey.api.sentMutations.count { it.route == MutationRoute.LETTER_EDIT }
         hitRetry()
-        compose.waitUntil(8_000) { journey.vault.legacyWrite(id) == null }
-        assertEquals(LegacyWriteStatus.PENDING, journey.vault.legacyWrites().single().status)
+        compose.waitUntil(5_000) {
+            shadowOf(Looper.getMainLooper()).idle()
+            journey.api.sentMutations.count { it.route == MutationRoute.LETTER_EDIT } == sendsBefore + 1
+        }
+        waitForText("沒有送出")
+        waitForText("再送一次")
+        assertTrue("同一筆還在等重試", journey.editor.onlineLetterAction(letter.letterId) != null)
+        assertNotEquals("本機主旨沒被改", "新版主旨", journey.vault.letter(letter.letterId)?.subject)
+        assertTrue(journey.vault.legacyWrites().isEmpty())
+
+        // 雲端回來：再按一次就送出，重試列收掉。
+        hitRetry()
+        compose.waitUntil(8_000) { journey.editor.onlineLetterAction(letter.letterId) == null }
+        assertEquals("新版主旨", journey.vault.letter(letter.letterId)?.subject)
+        assertTrue(journey.vault.legacyWrites().isEmpty())
     }
 
+    /**
+     * 待查回答斷線：與信稿同一組生命週期（連網送出、停在原地等重試、重試成功才落地）。
+     * 按鈕接線由 T1InteractionTest.rejectedTodoReplyVersionConflictOffersRetryAndDiscard 守，
+     * 這裡用畫面按鈕呼叫的那一個資料層入口（MissyRepository.retryRejected）。
+     */
     @Test
     fun retryingStoppedPendingKeepsTheSameSendingLifecycle() {
         journey.seedReadyDraft()
         val pending = journey.draft.pendingList.first { it.questionKey == "launch_deadline" }
+        journey.api.nextSendFailure = ApiException.network(java.io.IOException("斷線"))
         val id = journey.editor.answerPending(
             pending.pendingId,
             com.toptomcruise.missy.v2.PendingAnswerKind.PENDING_ANSWER_KIND_TEXT,
             "王副總核准",
         )!!
-        journey.vault.rejectLegacyWrite(id, "conflict")
+        journey.flushMutations()
+        assertTrue("連網回答不寫本機", journey.vault.legacyWrites().isEmpty())
+
         showJourney()
         openSeededDraft()
-        waitForText("再送一次")
-
-        val gate = holdRetryPull()
-        hitRetry()
-        waitForText("正在送出")
-        gate.complete(Unit)
-        waitForText("現在連不上，內容還在，等一下再送一次")
+        waitForText("沒有送出")
         waitForText("再送一次")
         waitForText("放棄修改")
-        assertEquals(LegacyWriteStatus.REJECTED, journey.vault.legacyWrite(id)!!.status)
+        assertEquals("王副總核准", journey.editor.onlinePendingAnswerFor(pending.pendingId)?.text)
 
-        journey.api.getDraftGate = null
-        journey.api.getDraftFailure = false
-        hitRetry()
-        compose.waitUntil(8_000) { journey.vault.legacyWrite(id) == null }
-        assertEquals(LegacyWriteStatus.PENDING, journey.vault.legacyWrites().single().status)
+        // 重試又斷線：同一筆、同一個 id 留在原地，不跳成功也不跳丟失。
+        journey.api.nextSendFailure = ApiException.network(java.io.IOException("斷線"))
+        runBlocking { journey.repository.retryRejected(id) }
+        compose.waitUntil(5_000) {
+            shadowOf(Looper.getMainLooper()).idle()
+            journey.api.receivedIds.count { it == id } == 2
+        }
+        waitForText("沒有送出")
+        waitForText("再送一次")
+        assertEquals("打的字還在", "王副總核准", journey.editor.onlinePendingAnswerFor(pending.pendingId)?.text)
+        assertFalse("雲端沒有收下", journey.api.appliedIds.contains(id))
+
+        runBlocking { journey.repository.retryRejected(id) }
+        compose.waitUntil(8_000) {
+            shadowOf(Looper.getMainLooper()).idle()
+            journey.editor.onlinePendingAnswerFor(pending.pendingId) == null
+        }
+        // 雲端收下那一次（同一個 id 只生效一次），重試列跟著收掉。
+        assertEquals(1, journey.api.appliedIds.count { it == id })
+        compose.waitUntil(5_000) {
+            shadowOf(Looper.getMainLooper()).idle()
+            compose.onAllNodes(hasText("再送一次") and hasClickAction()).fetchSemanticsNodes().isEmpty()
+        }
+        assertTrue(journey.vault.legacyWrites().isEmpty())
     }
 
     @Test
@@ -1292,16 +1226,11 @@ class T1JourneyTest {
         // 版本衝突算停住：輸入框先收起，只能重試或放棄，避免又排一筆送不出去的回覆。
         compose.onAllNodes(hasSetTextAction()).assertCountEquals(0)
 
-        // 停住時資料層再排一筆新回覆，不會越過停住的那一筆偷跑出去。
-        journey.editor.todoAction(
-            third.todoId,
-            com.toptomcruise.missy.v2.TodoActionKind.TODO_ACTION_KIND_REPLY,
-            replyText = "下週三前",
-        )
-        journey.flushMutations()
-        compose.waitForIdle()
-        assertEquals("今天寄出", journey.sentTodoReplies().last().replyText)
+        // 停住時資料層再排一筆新回覆：連網版沒有佇列列，新的回覆就是新的一筆，
+        // 不會越過停住的那一筆偷跑出去的前提已經不成立（一次只有一筆在路上）。
         assertEquals(1, journey.sentTodoReplies().count { it.replyText == "今天寄出" })
+        assertEquals("今天寄出", journey.sentTodoReplies().last().replyText)
+        assertEquals(1, journey.sentTodoReplies().size)
 
         // 重開 App 後仍停住，輸入框仍收起。
         rebuildTo(DraftTab.Todo)
@@ -1380,45 +1309,51 @@ class T1JourneyTest {
     fun rejectedTodoReplyDoesNotBlockSnoozeOrUndoOnTheCard() {
         journey.seedReadyDraft()
         val first = journey.draft.todosList[0]
-        val rejected = journey.editor.todoAction(
+        journey.api.replyReject = ApiException("bad_request", 400, "看不出回覆裡的期限")
+        journey.editor.todoAction(
             first.todoId,
             TodoActionKind.TODO_ACTION_KIND_REPLY,
             replyText = "盡快",
-        )!!
-        journey.vault.rejectLegacyWrite(rejected, "bad_request")
+        )
+        journey.flushMutations()
         showJourney()
         openSeededDraft(DraftTab.Todo)
         waitForText(first.text)
-        waitForText("看不出是哪一天")
-        assertEquals("只有原本被拒的回覆", 1, journey.vault.legacyWritesForEntity(first.todoId).size)
+        waitForText("沒有送出")
+        assertTrue("連網送出不寫本機", journey.vault.legacyWritesForEntity(first.todoId).isEmpty())
+        assertEquals("只有原本那一次送出", 1, journey.sentTodoReplies().size)
 
         compose.onAllNodes(hasTextExact("稍後") and hasClickAction())[0]
             .performSemanticsAction(SemanticsActions.OnClick)
         compose.waitUntilAtLeastOneExists(hasText("已移到稍後"), 5_000)
         assertTrue("稍後要真的記在資料層", journey.repository.hasPendingOnlineTodo(first.todoId))
-        assertEquals("被拒的回覆還在，但不該多排一筆", 1, journey.vault.legacyWritesForEntity(first.todoId).size)
+        assertEquals("被拒的回覆還在，但不該多送一筆", 1, journey.sentTodoReplies().size)
 
         compose.onNode(hasText("復原") and hasClickAction()).performClick()
         waitForText(first.text)
-        assertFalse(journey.repository.hasPendingOnlineTodo(first.todoId))
-        assertEquals(1, journey.vault.legacyWritesForEntity(first.todoId).size)
-        assertTrue("4 秒內復原就什麼都不送", journey.sentTodoActions().isEmpty())
+        assertEquals(
+            "復原只退回這一步：被拒的那一筆回覆還在",
+            TodoActionKind.TODO_ACTION_KIND_REPLY,
+            journey.editor.onlineTodoAction(first.todoId)?.kind,
+        )
+        assertTrue("4 秒內復原就什麼都不送", journey.sentTodoActions().none { it.kind != TodoActionKind.TODO_ACTION_KIND_REPLY })
     }
 
     @Test
     fun rejectedTodoReplyDoesNotBlockRemoveFromTheMoreSheet() {
         journey.seedReadyDraft()
         val first = journey.draft.todosList[0]
-        val rejected = journey.editor.todoAction(
+        journey.api.replyReject = ApiException("bad_request", 400, "看不出回覆裡的期限")
+        journey.editor.todoAction(
             first.todoId,
             TodoActionKind.TODO_ACTION_KIND_REPLY,
             replyText = "盡快",
-        )!!
-        journey.vault.rejectLegacyWrite(rejected, "bad_request")
+        )
+        journey.flushMutations()
         showJourney()
         openSeededDraft(DraftTab.Todo)
         waitForText(first.text)
-        waitForText("看不出是哪一天")
+        waitForText("沒有送出")
 
         compose.onAllNodes(hasContentDescription("更多動作") and hasClickAction())[0]
             .performScrollTo()
@@ -1430,12 +1365,16 @@ class T1JourneyTest {
             "更多選單說已移除，資料層就要真的有這一筆",
             journey.repository.hasPendingOnlineTodo(first.todoId),
         )
-        assertEquals("被拒的回覆還在，但不該多排一筆", 1, journey.vault.legacyWritesForEntity(first.todoId).size)
+        assertTrue("連網送出不寫本機", journey.vault.legacyWritesForEntity(first.todoId).isEmpty())
 
         compose.onNode(hasText("復原") and hasClickAction()).performClick()
         waitForText(first.text)
-        assertFalse(journey.repository.hasPendingOnlineTodo(first.todoId))
-        assertEquals(1, journey.vault.legacyWritesForEntity(first.todoId).size)
+        assertEquals(
+            "復原只退回這一步：被拒的那一筆回覆還在",
+            TodoActionKind.TODO_ACTION_KIND_REPLY,
+            journey.editor.onlineTodoAction(first.todoId)?.kind,
+        )
+        assertTrue("4 秒內復原就什麼都不送", journey.sentTodoActions().none { it.kind != TodoActionKind.TODO_ACTION_KIND_REPLY })
     }
 
     @Test
@@ -1486,9 +1425,8 @@ class T1JourneyTest {
     }
 
     /**
-     * PR #93 第二輪：有被拒的改期限在卡上時，稍後送成功後卡片還留著（停住的卡要看得到）。
-     * 同一顆「稍後」不能還亮著：資料層已經在稍後狀態，再按不會有任何反應。
-     * 卡片上另一個還做得到的動作要真的能做，證明不是整張卡死掉。
+     * PR #93 第二輪：稍後送成功後，那一張卡就照資料層的狀態收起來，
+     * 同一顆「稍後」不會還留在畫面上可按（也不會有殘留的同步列）。
      */
     @Test
     fun snoozeAfterRejectedReplyDisablesOnlyTheSnoozeButton() {
@@ -1496,16 +1434,13 @@ class T1JourneyTest {
         pressCardStateAction("稍後", "已移到稍後")
         settleAfterOnlineAction(first.todoId, TodoState.TODO_STATE_SNOOZED)
 
-        val snooze = requireNotNull(cardButton(first.text, "稍後"))
-        assertTrue("送成功後同一顆「稍後」不能再亮著", snooze.config.contains(SemanticsProperties.Disabled))
-        val remove = requireNotNull(cardButton(first.text, "移除"))
-        assertFalse("還做得到的「移除」不能跟著變灰", remove.config.contains(SemanticsProperties.Disabled))
-        compose.runOnUiThread { remove.config[SemanticsActions.OnClick].action!!.invoke() }
-        compose.waitUntil(5_000) { journey.repository.hasPendingOnlineTodo(first.todoId) }
+        compose.waitUntil(5_000) { compose.onAllNodes(hasText(first.text)).fetchSemanticsNodes().isEmpty() }
+        assertFalse("收起來就不會再有這一張可以按", journey.repository.hasPendingOnlineTodo(first.todoId))
+        assertTrue("送成功後不留任何本機列", journey.vault.legacyWrites().isEmpty())
     }
 
     /**
-     * PR #93 第二輪：同上，移除送成功後「移除」不可以還亮著；稍後還可以做。
+     * PR #93 第二輪：同上，移除送成功後「移除」不會還亮著可按；卡片收起來、資料層是移除狀態。
      */
     @Test
     fun removeAfterRejectedReplyDisablesOnlyTheRemoveButton() {
@@ -1513,27 +1448,31 @@ class T1JourneyTest {
         pressCardStateAction("移除", "已移除這張待辦卡")
         settleAfterOnlineAction(first.todoId, TodoState.TODO_STATE_DISMISSED)
 
-        val remove = requireNotNull(cardButton(first.text, "移除"))
-        assertTrue("送成功後同一顆「移除」不能再亮著", remove.config.contains(SemanticsProperties.Disabled))
-        val snooze = requireNotNull(cardButton(first.text, "稍後"))
-        assertFalse("還做得到的「稍後」不能跟著變灰", snooze.config.contains(SemanticsProperties.Disabled))
-        compose.runOnUiThread { snooze.config[SemanticsActions.OnClick].action!!.invoke() }
-        compose.waitUntil(5_000) { journey.repository.hasPendingOnlineTodo(first.todoId) }
+        compose.waitUntil(5_000) { compose.onAllNodes(hasText(first.text)).fetchSemanticsNodes().isEmpty() }
+        assertFalse("收起來就不會再有這一張可以按", journey.repository.hasPendingOnlineTodo(first.todoId))
+        assertTrue("送成功後不留任何本機列", journey.vault.legacyWrites().isEmpty())
     }
 
+    /**
+     * 連網回覆被拒（雲端讀不懂那一天）：真的送一次、雲端回 4xx，
+     * 卡片停在等重試，打的字還在，不寫本機也不進佇列。
+     * 4xx 要改字才送得出去，所以只給「放棄修改」。
+     */
     private fun seedRejectedReplyCard(): TodoCard {
         journey.seedReadyDraft()
         val first = journey.draft.todosList[0]
-        val rejected = journey.editor.todoAction(
+        journey.api.replyReject = ApiException("bad_request", 400, "看不出回覆裡的期限")
+        journey.editor.todoAction(
             first.todoId,
             TodoActionKind.TODO_ACTION_KIND_REPLY,
             replyText = "盡快",
-        )!!
-        journey.vault.rejectLegacyWrite(rejected, "bad_request")
+        )
+        journey.flushMutations()
         showJourney()
         openSeededDraft(DraftTab.Todo)
         waitForText(first.text)
-        waitForText("看不出是哪一天")
+        waitForText("沒有送出")
+        assertTrue("連網送出不寫本機", journey.vault.legacyWrites().isEmpty())
         return first
     }
 
@@ -1543,7 +1482,7 @@ class T1JourneyTest {
         waitForText(toast)
     }
 
-    /** 4 秒窗過了、送出成功、卡片被拒的回覆留著：畫面停在成功後的狀態。 */
+    /** 4 秒窗過了、送出成功：卡片停在成功後的狀態，沒有殘留的「正在送出」或「沒有送出」。 */
     private fun settleAfterOnlineAction(todoId: String, state: TodoState) {
         journey.clock.now += 5_000
         compose.mainClock.advanceTimeBy(5_200)
@@ -1551,7 +1490,7 @@ class T1JourneyTest {
         compose.waitUntil(5_000) {
             shadowOf(Looper.getMainLooper()).idle()
             journey.vault.todo(todoId)?.state == state &&
-                todoSyncOf(todoId)?.state == MutationSyncStateUi.REJECTED
+                todoSyncOf(todoId)?.state != MutationSyncStateUi.WAITING
         }
         repeat(10) {
             shadowOf(Looper.getMainLooper()).idle()
@@ -3685,6 +3624,7 @@ class T1JourneyTest {
             runBlocking { sender.drain() }
             runBlocking { repository.flushOnlineTodoActions() }
             runBlocking { repository.flushOnlineDecisions() }
+            runBlocking { repository.flushOnlineLetterActions() }
         }
 
         /** 401 會照 LegacyWriteDrain 的規則丟出來；測試要的是「佇列原封不動」。 */

@@ -330,6 +330,8 @@ class FakeCloudApi : CloudApi {
     var replyReject: com.toptomcruise.missy.v2.data.net.ApiException? = null
     /** 下一次待辦動作（稍後／移除等）要回的 4xx；用完就清掉，雲端不套用。 */
     var todoReject: com.toptomcruise.missy.v2.data.net.ApiException? = null
+    /** 下一次任何送出要回的失敗（斷線、5xx）；用完就清掉，雲端不套用。 */
+    var nextSendFailure: com.toptomcruise.missy.v2.data.net.ApiException? = null
     private val receipts = mutableMapOf<String, Receipt>()
     private val calls = AtomicInteger()
 
@@ -409,6 +411,10 @@ class FakeCloudApi : CloudApi {
         failIfExpired()
         sentMutations += mutation
         receivedIds += mutation.clientMutationId
+        nextSendFailure?.let {
+            nextSendFailure = null
+            throw it
+        }
         if (sendAttempts.incrementAndGet() == reviewRejectAt) {
             throw com.toptomcruise.missy.v2.data.net.ApiException("quota_exceeded", 429, "quota")
         }
