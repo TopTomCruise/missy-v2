@@ -1063,20 +1063,33 @@ class T1JourneyTest {
         waitForText("客戶痛點明確")
         journey.network.setOnline(false)
         val pending = journey.draft.pendingList.first { it.questionKey == "launch_deadline" }
+        val send = "pending-action:TEXT:${pending.pendingId}"
 
         compose.onNodeWithTag("pending-open:${pending.pendingId}").performScrollTo().performClick()
         compose.waitUntilAtLeastOneExists(hasSetTextAction(), 5_000)
         compose.onNode(hasSetTextAction()).performTextReplacement("王副總核准")
-        compose.onNode(hasText("送出") and hasClickAction()).performClick()
+        // 沒網路：送不出去（按鈕灰的），打的字留著，也不進佇列。
+        compose.awaitDisabled(send)
         waitForText("王副總核准")
+        assertTrue(journey.vault.mutations().isEmpty())
 
+        // 連回來才亮：同一個入口送出去，畫面立刻換成打的字。
+        journey.network.setOnline(true)
+        compose.awaitEnabled(send)
+        compose.onNodeWithTag(send).performClick()
+        waitForText("王副總核准")
+        journey.flushMutations()
+        compose.waitForIdle()
+        assertEquals("王副總核准", journey.sentPendingAnswers().last().text)
+        assertEquals("王副總核准", journey.vault.pendingRow(pending.pendingId)?.local_answer)
+
+        // 已補的一句還能改：再開一次輸入框，改成另一句一樣送得出去。
         compose.onNode(hasText("改這筆") and hasClickAction()).performScrollTo().performClick()
         compose.waitUntilAtLeastOneExists(hasSetTextAction(), 5_000)
         compose.onNode(hasSetTextAction()).performTextReplacement("總經理核准")
-        compose.onNode(hasText("送出") and hasClickAction()).performClick()
-        waitForText("總經理核准")
-
-        journey.network.setOnline(true)
+        compose.awaitEnabled(send)
+        // 打了字之後鍵盤還開著，座標點擊會落在鍵盤上：直接叫畫面給出的同一個語意動作。
+        compose.onNodeWithTag(send).performSemanticsAction(SemanticsActions.OnClick)
         journey.flushMutations()
         compose.waitForIdle()
         assertEquals("總經理核准", journey.sentPendingAnswers().last().text)
@@ -3660,6 +3673,7 @@ class T1JourneyTest {
             clock.now += 4_000L
             runBlocking { sender.flush() }
             runBlocking { repository.flushOnlineTodoActions() }
+            runBlocking { repository.flushOnlineDecisions() }
         }
 
         /** 401 會照 MutationSender 的規則丟出來；測試要的是「佇列原封不動」。 */
@@ -3667,6 +3681,7 @@ class T1JourneyTest {
             clock.now += 4_000L
             runCatching { runBlocking { sender.flush() } }
             runCatching { runBlocking { repository.flushOnlineTodoActions() } }
+            runCatching { runBlocking { repository.flushOnlineDecisions() } }
         }
 
         /**

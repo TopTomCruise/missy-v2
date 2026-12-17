@@ -13,6 +13,8 @@ import com.toptomcruise.missy.v2.TodoActionKind
 import com.toptomcruise.missy.v2.TodoDueSource
 import com.toptomcruise.missy.v2.TodoDueState
 import com.toptomcruise.missy.v2.TodoState
+import com.toptomcruise.missy.v2.data.draft.PendingAnswerAvailability
+import com.toptomcruise.missy.v2.data.draft.SuggestionDecisionAvailability
 import com.toptomcruise.missy.v2.data.draft.TodoActionAvailability
 
 /** 示意稿右側狀態清單；順序與 HTML 相同，測試會逐一走過。 */
@@ -334,6 +336,10 @@ data class DraftView(
     /** pendingId → 資料層給的可確認陳述；查不到就代表這題沒有「確認無誤」。 */
     val confirmableStatements: Map<String, String> = emptyMap(),
     val pendingSync: Map<String, MutationSyncView> = emptyMap(),
+    /** pendingId → 四種答案能不能按（含輸入框裡打的字）；跟資料層收不收同一個答案。 */
+    val pendingActions: Map<String, PendingAnswerAvailability> = emptyMap(),
+    /** suggestionId → 採用／保留原文能不能按；跟資料層收不收同一個答案。 */
+    val suggestionActions: Map<String, SuggestionDecisionAvailability> = emptyMap(),
     val todoSync: Map<String, MutationSyncView> = emptyMap(),
     val letterSync: Map<String, MutationSyncView> = emptyMap(),
     /** 這場歸哪個案子；舊版沒有歸案資料為 null（不顯示猜測）。 */

@@ -737,6 +737,10 @@ class Vault(
     fun pending(draftId: String): List<PendingQuestion> =
         q.selectPendingQuestionsForDraft(draftId).executeAsList().map { parsePending(it.payload_json) }
 
+    /** 一題一張卡（問題＋本機答案），同一次查詢；畫面、補拉與佇列快照滿同一張。 */
+    fun pendingCards(draftId: String): List<PendingCard> =
+        q.selectPendingQuestionsForDraft(draftId).executeAsList().map { PendingCard(parsePending(it.payload_json), it.local_answer) }
+
     fun pendingRows(draftId: String): List<PendingRow> = q.selectPendingQuestionsForDraft(draftId).executeAsList()
 
     fun pendingRow(pendingId: String): PendingRow? = q.selectPendingQuestion(pendingId).executeAsOneOrNull()
@@ -802,10 +806,12 @@ class Vault(
         )
     }
 
-    fun suggestions(letterId: String): List<Suggestion> =
-        q.selectSuggestionsForLetter(letterId).executeAsList().map {
+    /** 這份草稿底下的建議（每封信各自一筆）；畫面與「能不能按」都問這一份。 */
+    fun suggestions(draftId: String): List<Suggestion> =
+        q.selectSuggestionsForDraft(draftId).executeAsList().map {
             Suggestion.newBuilder().also { builder -> ProtoJson.parseInto(it.payload_json, builder) }.build()
         }
+
 
     fun suggestion(suggestionId: String): Suggestion? =
         q.selectSuggestion(suggestionId).executeAsOneOrNull()?.let {

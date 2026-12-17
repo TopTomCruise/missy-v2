@@ -1236,14 +1236,25 @@ class T1Presenter(
     // ------------------------------------------------------------ 待查、待辦、信稿
 
     override fun answerPending(pendingId: String, kind: PendingAnswerKind, text: String): String? {
-        val id = repository?.answerPending(pendingId, kind, text)
-        if (id != null && kind == PendingAnswerKind.PENDING_ANSWER_KIND_NEVER_ASK_AGAIN) {
-            noticeWithUndo("之後不再問這題", id)
+        // 票 #109：四種回答都是連網送出；沒網路或這一題還有動作在路上時資料層會回 null，畫面留著打的字。
+        val id = repository?.pendingAnswerOnline(pendingId, kind, text)
+        if (id != null) {
+            when (kind) {
+                PendingAnswerKind.PENDING_ANSWER_KIND_CONFIRM -> noticeWithUndo("已補上這句", id)
+                PendingAnswerKind.PENDING_ANSWER_KIND_TEXT -> noticeWithUndo("已補上你的答案", id)
+                PendingAnswerKind.PENDING_ANSWER_KIND_NOT_DISCUSSED -> noticeWithUndo("這場沒談到", id)
+                PendingAnswerKind.PENDING_ANSWER_KIND_NEVER_ASK_AGAIN -> noticeWithUndo("之後不再問這題", id)
+                else -> Unit
+            }
         }
         return id
     }
 
-    override fun confirmPending(pendingId: String): String? = repository?.confirmPending(pendingId)
+    override fun confirmPending(pendingId: String): String? {
+        val id = repository?.confirmPendingOnline(pendingId)
+        if (id != null) noticeWithUndo("已補上這句", id)
+        return id
+    }
 
     /**
      * 重試只在原地顯示「正在送出」，不讓同一張卡再按一次。
@@ -1478,12 +1489,12 @@ class T1Presenter(
     }
 
     override fun decideSuggestion(suggestionId: String, accept: Boolean): String? {
-        val id = repository?.decideSuggestion(
+        // 票 #109：採用與保留原文都走連網送出；沒網路或這封信還有決定在路上時回 null。
+        return repository?.suggestionDecisionOnline(
             suggestionId,
             if (accept) com.toptomcruise.missy.v2.SuggestionDecisionKind.SUGGESTION_DECISION_KIND_ACCEPT
             else com.toptomcruise.missy.v2.SuggestionDecisionKind.SUGGESTION_DECISION_KIND_KEEP_ORIGINAL,
         )
-        return id
     }
 
     override fun editTranscriptLine(recordingId: String, ordinal: Int, text: String) {
@@ -1901,6 +1912,8 @@ class T1Presenter(
             read = ui.read,
             confirmableStatements = ui.confirmableStatements,
             pendingSync = ui.pendingSync.mapValues { toSync(it.value) },
+            pendingActions = ui.pendingActions,
+            suggestionActions = ui.suggestionActions,
             todoSync = ui.todoSync.mapValues { toSync(it.value) },
             letterSync = ui.letterSync.mapValues { toSync(it.value) },
             deal = ui.deal?.let(::toDraftDeal),

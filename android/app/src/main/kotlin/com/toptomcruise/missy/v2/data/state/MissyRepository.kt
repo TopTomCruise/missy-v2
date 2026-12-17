@@ -37,8 +37,11 @@ import com.toptomcruise.missy.v2.data.draft.DraftEditor
 import com.toptomcruise.missy.v2.data.draft.MutationKind
 import com.toptomcruise.missy.v2.data.draft.MutationRejection
 import com.toptomcruise.missy.v2.data.draft.MutationStatus
+import com.toptomcruise.missy.v2.data.draft.OnlineActionPhase
 import com.toptomcruise.missy.v2.data.draft.OnlineTodoPhase
+import com.toptomcruise.missy.v2.data.draft.PendingAnswerAvailability
 import com.toptomcruise.missy.v2.data.draft.PendingMutation
+import com.toptomcruise.missy.v2.data.draft.SuggestionDecisionAvailability
 import com.toptomcruise.missy.v2.data.draft.TodoActionAvailability
 import com.toptomcruise.missy.v2.data.draft.toEpochMs
 import com.toptomcruise.missy.v2.data.net.ProtoJson
@@ -575,12 +578,51 @@ class MissyRepository(
     // ---------------------------------------------------------------- 待查、待辦、信稿（D3/D5/D7）
 
     fun answerPending(pendingId: String, kind: PendingAnswerKind, text: String = ""): String? =
+        // 只有升級前留在佇列的舊列走這條（票 #109 之後畫面不再呼叫）。
         editor.answerPending(pendingId, kind, text)
 
     /**
      * A：「確認無誤」一律走這裡。資料層自己取可確認的陳述；沒有陳述就回 null，不假裝補好。
+     * （舊佇列版；畫面的「確認無誤」走 [confirmPendingOnline]。）
      */
     fun confirmPending(pendingId: String): String? = editor.confirmPending(pendingId)
+
+    /**
+     * 這一題現在能按哪一種答案。畫面所有入口與 [pendingAnswerOnline] 都只問這一個答案，
+     * 包括輸入框裡打的字：空白不能送，跟資料層收不收同一個判斷。
+     */
+    fun pendingActions(pendingId: String): PendingAnswerAvailability =
+        editor.pendingAnswerAvailability(pendingId, onlineNow = connectivity.isOnlineNow())
+
+    /**
+     * 票 #109：四種待查回答都走連網送出。沒網路、或這一題還有動作在路上就回 null；
+     * 不寫佇列、不動本機卡片，4 秒內復原也什麼都不送。
+     */
+    fun pendingAnswerOnline(pendingId: String, kind: PendingAnswerKind, text: String = ""): String? =
+        editor.startOnlinePendingAnswer(
+            pendingId = pendingId,
+            kind = kind,
+            text = text,
+            onlineNow = connectivity.isOnlineNow(),
+        )
+
+    fun confirmPendingOnline(pendingId: String): String? =
+        editor.startOnlinePendingAnswer(
+            pendingId = pendingId,
+            kind = PendingAnswerKind.PENDING_ANSWER_KIND_CONFIRM,
+            onlineNow = connectivity.isOnlineNow(),
+        )
+
+    /** 這一段建議現在能按哪兩個決定；畫面所有入口與 [suggestionDecisionOnline] 都只問這一個答案。 */
+    fun suggestionActions(suggestionId: String): SuggestionDecisionAvailability =
+        editor.suggestionDecisionAvailability(suggestionId, onlineNow = connectivity.isOnlineNow())
+
+    /**
+     * 票 #109：採用與保留原文都走連網送出（一個實體是那一封信）。
+     * 沒網路、或這封信還有決定在路上就回 null；不寫佇列、也不先改信稿與建議狀態。
+     */
+    fun suggestionDecisionOnline(suggestionId: String, kind: SuggestionDecisionKind): String? =
+        editor.startOnlineSuggestionDecision(suggestionId, kind, onlineNow = connectivity.isOnlineNow())
 
     fun todoAction(
         todoId: String,
@@ -672,6 +714,19 @@ class MissyRepository(
         return result.earliestDueInMs
     }
 
+    /**
+     * 票 #109：待查回答與建議決定的 4 秒窗過了就送；成功或被拒都立刻補拉一次。
+     * 回傳還要等多久（null＝沒有等復原的）。
+     */
+    suspend fun flushOnlineDecisions(): Long? {
+        val result = editor.flushOnlineDecisions()
+        if (result.refreshDraftIds.isNotEmpty()) {
+            result.refreshDraftIds.forEach(editor::markRefreshNeeded)
+            runCatching { editor.refreshPendingDrafts() }
+        }
+        return result.earliestDueInMs
+    }
+
     fun editLetterField(letterId: String, field: LetterField, text: String = "", recipients: List<Recipient> = emptyList(), paragraphIndex: Int = 0): String? =
         editor.editLetterField(letterId, field, text, recipients, paragraphIndex)
 
@@ -697,6 +752,8 @@ class MissyRepository(
             return deals?.undoAssignment(clientMutationId) ?: false
         }
         if (editor.undoOnlineTodoAction(clientMutationId)) return true
+        if (editor.undoOnlinePendingAnswer(clientMutationId)) return true
+        if (editor.undoOnlineSuggestionDecision(clientMutationId)) return true
         val draftId = editor.draftIdOfMutation(clientMutationId)
         if (!editor.undo(clientMutationId)) return false
         // 復原後記號還在、這份草稿沒有等待中的列：立刻補拉；失敗留記號，下次開稿再補。
@@ -724,6 +781,28 @@ class MissyRepository(
                 RetryOutcome.NotRejected
             }
         }
+        // 待查回答：同一個 client_mutation_id 再送一次（回應遺失也不會生效兩次）。
+        editor.onlinePendingAnswer(clientMutationId)?.let { pending ->
+            if (!connectivity.isOnlineNow()) return@withContext RetryOutcome.Failed
+            editor.retryOnlinePendingAnswer(clientMutationId)
+            val after = editor.onlinePendingAnswerFor(pending.pendingId)
+            return@withContext if (after == null || after.clientMutationId != clientMutationId) {
+                RetryOutcome.Retried(clientMutationId, null)
+            } else {
+                RetryOutcome.NotRejected
+            }
+        }
+        // 建議決定：雲端已經有冪等，同一個 id 重送只會拿回同一張回執。
+        editor.onlineSuggestionDecision(clientMutationId)?.let { decision ->
+            if (!connectivity.isOnlineNow()) return@withContext RetryOutcome.Failed
+            editor.retryOnlineSuggestionDecision(clientMutationId)
+            val after = editor.onlineSuggestionDecisionFor(decision.letterId)
+            return@withContext if (after == null || after.clientMutationId != clientMutationId) {
+                RetryOutcome.Retried(clientMutationId, null)
+            } else {
+                RetryOutcome.NotRejected
+            }
+        }
         val before = vault.mutation(clientMutationId) ?: return@withContext RetryOutcome.NotRejected
         if (before.status != MutationStatus.REJECTED) return@withContext RetryOutcome.NotRejected
         val queued = editor.retryWithBase(clientMutationId)
@@ -741,6 +820,17 @@ class MissyRepository(
             // 卡片剛才套著那一筆的目標狀態（加入）：丟掉它就要把雲端內容再拉回來一次。
             if (online.targetState != null) editor.markRefreshNeeded(online.draftId)
             pullIfMarked(online.draftId)
+            return true
+        }
+        // 被拒的待查回答／建議決定也不在佇列：丟掉那一筆，再把雲端最新內容拉回來。
+        editor.discardOnlinePendingAnswer(clientMutationId)?.let { pending ->
+            editor.markRefreshNeeded(pending.draftId)
+            pullIfMarked(pending.draftId)
+            return true
+        }
+        editor.discardOnlineSuggestionDecision(clientMutationId)?.let { decision ->
+            editor.markRefreshNeeded(decision.draftId)
+            pullIfMarked(decision.draftId)
             return true
         }
         // 放棄會把這張卡還沒送出的列全部丟掉，所以整件待辦的紀錄一起收起來。
@@ -1102,7 +1192,8 @@ class MissyRepository(
 
     private fun card(row: DraftRow, startedAtMs: Long?, settings: Map<String, String>, nowMs: Long): DraftCardUi? {
         val draft = runCatching { parseDraft(row.payload_json) }.getOrNull() ?: return null
-        val pending = vault.pending(row.draft_id)
+        // 首頁的待查張數跟草稿頁同一份畫面：按下回答就立刻少一題（資料庫沒被改過）。
+        val pending = vault.pendingCards(row.draft_id).map(editor::displayPending)
         val pendingOpen = pending.count { it.status == PendingStatus.PENDING_STATUS_OPEN }
         // 首頁張數與草稿頁用同一個判斷：稍後到期就回來，沒到期的不算。
         // 停住的待辦也要算一張（含本機已移除／已加入），否則首頁會把它歸成已處理、沒有入口重試。
@@ -1245,8 +1336,11 @@ class MissyRepository(
     private fun snapshotDraft(draftId: String): DraftUi? {
         val row = vault.draftRow(draftId) ?: return null
         val draft = runCatching { parseDraft(row.payload_json) }.getOrNull() ?: return null
-        val letters = vault.letters(draftId)
-        val pending = vault.pending(draftId)
+        // 待查、信稿與建議都先疊上記憶體裡連網送出的那一筆：按下立刻變，資料庫從頭到尾沒被改過。
+        val pendingCards = vault.pendingCards(draftId).map(editor::displayPending)
+        val pending = pendingCards.map { it.question }
+        val letters = vault.letters(draftId).map(editor::displayLetter)
+        val suggestions = vault.suggestions(draftId).map(editor::displaySuggestion)
         val mutations = vault.mutations()
         val queued = mutations.map { vault.syncEntityId(it) }.toSet()
         fun syncOf(entityId: String): MutationSyncUi = MutationSync.of(vault.mutationsForSyncEntity(entityId))
@@ -1267,14 +1361,17 @@ class MissyRepository(
             draft = draft,
             read = row.read_at != null || draft.hasReadAt(),
             pending = pending,
-            localAnswers = vault.pendingRows(draftId).associate { it.pending_id to it.local_answer },
+            localAnswers = pendingCards.associate { it.pendingId to it.answer },
             todos = todos,
             letters = letters,
-            suggestions = vault.suggestions(draftId),
+            suggestions = suggestions,
             humanFields = letters.associate { it.letterId to vault.humanFields(it.letterId) },
             pendingEntities = queued,
             confirmableStatements = com.toptomcruise.missy.v2.data.domain.ConfirmableStatement.of(draft),
-            pendingSync = pending.associate { it.pendingId to syncOf(it.pendingId) },
+            pendingSync = pending.associate { it.pendingId to pendingSync(it.pendingId) },
+            pendingActions = pending.associate { card ->
+                card.pendingId to editor.pendingAnswerAvailability(card.pendingId, onlineNow = online.value)
+            },
             todoSync = todoSyncs,
             todoActions = todos.associate { todo ->
                 todo.todoId to editor.todoActionAvailability(
@@ -1283,7 +1380,10 @@ class MissyRepository(
                     stopped = todoSyncs.getValue(todo.todoId).stopped,
                 )
             },
-            letterSync = letters.associate { it.letterId to syncOf(it.letterId) },
+            letterSync = letters.associate { it.letterId to letterSync(it.letterId) },
+            suggestionActions = suggestions.associate { suggestion ->
+                suggestion.suggestionId to editor.suggestionDecisionAvailability(suggestion.suggestionId, onlineNow = online.value)
+            },
             deal = DealProjection.draftDealUi(vault, draftId, clock.nowMs(), zone(), deals?.crossBrandAction(draftId)),
         )
     }
@@ -1327,6 +1427,48 @@ class MissyRepository(
             }
         }
         return MutationSync.of(rows)
+    }
+
+    /**
+     * 一張待查卡的同步狀態：連網送出中／被拒的優先於佇列。
+     * 按下就進等待（跟舊佇列版一樣寫「正在送出」）；被拒回到原狀，只留再送一次與放棄。
+     */
+    private fun pendingSync(pendingId: String): MutationSyncUi {
+        val online = editor.onlinePendingAnswerFor(pendingId)
+        if (online != null) {
+            return when (online.phase) {
+                OnlineActionPhase.WAITING_UNDO, OnlineActionPhase.SENDING ->
+                    MutationSyncUi(MutationSyncState.WAITING, onlineAction = true)
+                OnlineActionPhase.FAILED -> MutationSyncUi(
+                    state = MutationSyncState.REJECTED,
+                    clientMutationId = online.clientMutationId,
+                    rejection = online.rejection,
+                    onlineAction = true,
+                )
+            }
+        }
+        return MutationSync.of(vault.mutationsForSyncEntity(pendingId))
+    }
+
+    /**
+     * 一封信的同步狀態：建議決定送出中／被拒的優先於佇列。
+     * 4 秒復原窗內不畫成「送出中」（信稿與建議已經是結果，復原由快訊提供）。
+     */
+    private fun letterSync(letterId: String): MutationSyncUi {
+        val online = editor.onlineSuggestionDecisionFor(letterId)
+        if (online != null) {
+            return when (online.phase) {
+                OnlineActionPhase.WAITING_UNDO -> MutationSyncUi.Synced
+                OnlineActionPhase.SENDING -> MutationSyncUi(MutationSyncState.WAITING, onlineAction = true)
+                OnlineActionPhase.FAILED -> MutationSyncUi(
+                    state = MutationSyncState.REJECTED,
+                    clientMutationId = online.clientMutationId,
+                    rejection = online.rejection,
+                    onlineAction = true,
+                )
+            }
+        }
+        return MutationSync.of(vault.mutationsForSyncEntity(letterId))
     }
 
     private fun snapshotTranscript(recordingId: String): TranscriptUi {
