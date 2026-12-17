@@ -925,10 +925,6 @@ class Vault(
     fun settings(): Map<String, String> =
         q.selectAllSettings().executeAsList().associate { it.key to it.value_ }
 
-    /** 前綴查詢（設定表很小）：重開後要對帳的東西一次讀出來。 */
-    fun settingsWithPrefix(prefix: String): Map<String, String> =
-        settings().filterKeys { it.startsWith(prefix) }
-
     fun setSetting(key: String, value: String) {
         q.putSetting(key, value)
     }
@@ -940,8 +936,8 @@ class Vault(
     /**
      * 只清自己那一版：目前的值還是這一筆送出去的那一版才刪（[matches] 由呼叫端用同一個正規化判斷）。
      *
-     * 送出成功時用來收掉「打到一半的草稿字」（開新案的短名稱、信稿打的字）：送出途中使用者
-     * 又打了新的字，記的是另一版，回執不可以把它清掉；送出前就存過同一版就照樣收掉。
+     * 送出成功時用來收掉「打到一半的草稿字」（開新案的短名稱）：送出途中使用者又打了新的字，
+     * 記的是另一版，回執不可以把它清掉；目前的值還是這一筆送出去的那一版才收掉。
      */
     fun clearSettingIf(key: String, matches: (String) -> Boolean) {
         val current = setting(key) ?: return

@@ -465,60 +465,38 @@ class SuggestionDecisionOnlineTest {
         assertFalse(repository.suggestionActions(suggestionId).accept)
     }
 
-    // ------------------------------------------------------------ 票 #165：重開後仍是待決
+    // ---------------------------------------------------- 重開後不自動補送（退修第 2 輪）
 
     /**
-     * 票 #165：雲端已經收下、手機沒收到回執就關掉 App。重開後啟動補拉要能對帳：
-     * 採用要留下，不能又退回待決（雲端那一版已經是改寫後的句子）。
+     * 第一次送出 503、雲端沒有生效（本機也沒有佇列）。重開後只跑啟動補拉、使用者沒有按重試，
+     * 就必須零 POST：建議決定在雲端是另一個物件、`GET /draft` 看不到它，重開時沒有唯讀的
+     * 「問結果」可用，自動補送等於把沒生效的決定送出去（離線佇列從後門回來）。
+     * 要送就等使用者自己按「再送一次」。
      */
     @Test
-    fun recoverAfterCommit() = runBlocking {
+    fun reviewNoAutomaticFirstApply() = runBlocking {
         seed()
-        cloud.loseNextResponse = true
-        requireNotNull(
+        val id = requireNotNull(
             repository.suggestionDecisionOnline(suggestionId, SuggestionDecisionKind.SUGGESTION_DECISION_KIND_ACCEPT),
         )
         clock.now += UndoWindow.WINDOW_MS
+        cloud.failNext = ApiException("upstream_unavailable", 503, "忙碌中")
         repository.flushOnlineDecisions()
-        assertEquals("回應遺失：本機還在等決定", SuggestionState.SUGGESTION_STATE_PENDING, vault.suggestion(suggestionId)!!.state)
-        assertEquals("雲端已套用", listOf(proposed), cloud.sentIds.map { proposed })
+        assertEquals("第一次 503：本機記下被拒，沒有生效", listOf(id), cloud.sentIds)
+        assertTrue(cloud.appliedIds.isEmpty())
+        assertEquals(original, vault.letter(letterId)!!.subject)
+        assertTrue("連不上不排隊", vault.mutations().isEmpty())
 
         restart()
         editor.refreshPendingDrafts()
-
-        assertEquals("重開後採用要留下", SuggestionState.SUGGESTION_STATE_ACCEPTED, draftUi().suggestions.single().state)
-        assertEquals(proposed, draftUi().letters.single().subject)
-        assertTrue("對帳完就沒有留著的重複入口", draftUi().letterSync.getValue(letterId).state == MutationSyncState.SYNCED)
-    }
-
-    /**
-     * 票 #165：保留原文只改雲端的建議狀態，補拉看不到；重開後要靠同一個 client_mutation_id
-     * 問回執才知道「已經決定了」，不能又退回待決。
-     */
-    @Test
-    fun recoverKeepAfterCommit() = runBlocking {
-        seed()
-        cloud.loseNextResponse = true
-        requireNotNull(
-            repository.suggestionDecisionOnline(
-                suggestionId,
-                SuggestionDecisionKind.SUGGESTION_DECISION_KIND_KEEP_ORIGINAL,
-            ),
-        )
-        clock.now += UndoWindow.WINDOW_MS
-        repository.flushOnlineDecisions()
-        assertEquals(SuggestionState.SUGGESTION_STATE_PENDING, vault.suggestion(suggestionId)!!.state)
-
-        restart()
         editor.refreshPendingDrafts()
 
         assertEquals(
-            "重開後保留原文要留下",
-            SuggestionState.SUGGESTION_STATE_KEPT_ORIGINAL,
-            draftUi().suggestions.single().state,
+            "重開沒按重試：POST 次數、生效次數、信稿主旨都不能變",
+            listOf(1, 0, original),
+            listOf(cloud.sentIds.size, cloud.appliedIds.size, vault.letter(letterId)!!.subject),
         )
-        assertEquals(original, draftUi().letters.single().subject)
-        assertEquals("同一個 id 再送一次問回執，雲端只生效一次", listOf(cloud.sentIds.first()), cloud.appliedIds)
+        assertEquals(SuggestionState.SUGGESTION_STATE_PENDING, draftUi().suggestions.single().state)
     }
 
     // ------------------------------------------------------------ 測試資料

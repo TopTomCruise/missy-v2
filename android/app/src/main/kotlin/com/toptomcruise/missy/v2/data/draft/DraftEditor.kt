@@ -13,8 +13,6 @@ import com.toptomcruise.missy.v2.LetterField
 import com.toptomcruise.missy.v2.PendingAnswer
 import com.toptomcruise.missy.v2.PendingAnswerKind
 import com.toptomcruise.missy.v2.PendingStatus
-import com.toptomcruise.missy.v2.Receipt
-import com.toptomcruise.missy.v2.ReceiptStatus
 import com.toptomcruise.missy.v2.Recipient
 import com.toptomcruise.missy.v2.RewriteAsk
 import com.toptomcruise.missy.v2.Suggestion
@@ -35,7 +33,6 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import org.json.JSONObject
 import java.util.UUID
 
 /** 測試要固定 id 才好對帳；正式路徑用 UUID。 */
@@ -1160,10 +1157,7 @@ class DraftEditor(
         onlineSuggestionDecisions.undo(clientMutationId) != null
 
     fun discardOnlineSuggestionDecision(clientMutationId: String): OnlineSuggestionDecision? =
-        onlineSuggestionDecisions.discard(clientMutationId)?.also {
-            // 放棄了就不要在下次重開時又拿它去問回執：使用者已經說這一筆不算。
-            forgetDecisionTrace(clientMutationId)
-        }
+        onlineSuggestionDecisions.discard(clientMutationId)
 
     suspend fun retryOnlineSuggestionDecision(clientMutationId: String): Boolean {
         val retried = try {
@@ -1219,171 +1213,26 @@ class DraftEditor(
             preImageJson = ProtoJson.write(letter),
             createdAt = clock.nowMs(),
         )
-        // 送出前先留對帳記號：回應遺失、程序被殺，重開後才問得回同一張回執（票 #165）。
-        val trace = DecisionTrace(
-            clientMutationId = action.clientMutationId,
-            suggestionId = action.suggestionId,
-            draftId = action.draftId,
-            kind = action.kind,
-            baseRevision = suggestion.baseRevision,
-        )
-        rememberDecisionTrace(trace)
-        val sent = try {
-            sendOnlineAction(action, onlineSuggestionDecisions) { api.sendMutation(outbound) }
-        } catch (cancelled: CancellationException) {
-            // 取消＝不知道雲端收下了沒：記號留著，重開再對帳（同一個 id 重送只會有一筆）。
-            throw cancelled
-        }
-        val receipt = sent.receipt ?: run {
-            // 被拒（明確拒絕、同一個 id 重試仍被拒）有答案了；斷線／5xx 沒有，記號留到下次對帳。
-            val failed = onlineSuggestionDecisions.byId(action.clientMutationId)
-            if (failed != null && failed.needsRefresh) forgetDecisionTrace(action.clientMutationId)
-            if (sent.outcome == OnlineSendOutcome.FINALIZED) forgetDecisionTrace(action.clientMutationId)
-            return sent
-        }
-        applySuggestionDecision(action.kind, suggestion, receipt)
-        forgetDecisionTrace(action.clientMutationId)
-        return sent
-    }
-
-    /**
-     * 回執到了才寫本機：採用的話信稿內容與版號一起前進（版號比本機舊就不拿舊的蓋回去），
-     * 建議狀態收成結果。第一次送出與重開後的對帳都走這一個，不另外寫一份。
-     */
-    private fun applySuggestionDecision(
-        kind: SuggestionDecisionKind,
-        suggestion: Suggestion,
-        receipt: Receipt,
-    ) {
-        if (kind == SuggestionDecisionKind.SUGGESTION_DECISION_KIND_ACCEPT) {
-            val latest = vault.letter(suggestion.letterId)
+        val sent = sendOnlineAction(action, onlineSuggestionDecisions) { api.sendMutation(outbound) }
+        val receipt = sent.receipt ?: return sent
+        // 採用：信稿內容與版號一起前進（版號比本機舊就不拿舊的蓋回去）。
+        if (action.kind == SuggestionDecisionKind.SUGGESTION_DECISION_KIND_ACCEPT) {
+            val latest = vault.letter(action.letterId)
             if (latest != null && receipt.revision >= latest.revision) {
                 vault.saveLetter(applySuggestion(latest, suggestion).toBuilder().setRevision(receipt.revision).build())
             }
         }
-        vault.suggestion(suggestion.suggestionId)?.let {
+        vault.suggestion(action.suggestionId)?.let {
             vault.saveSuggestion(
                 it.toBuilder().setState(
-                    when (kind) {
+                    when (action.kind) {
                         SuggestionDecisionKind.SUGGESTION_DECISION_KIND_ACCEPT -> SuggestionState.SUGGESTION_STATE_ACCEPTED
                         else -> SuggestionState.SUGGESTION_STATE_KEPT_ORIGINAL
                     },
                 ).build(),
             )
         }
-    }
-
-    /**
-     * 已經送出、還在等回執的建議決定（重開後對帳用，票 #165）。
-     *
-     * 待辦、待查、信稿、歸案的效果整稿補拉就讀得到；建議決定在雲端是另一個物件，`GET /draft`
-     * 看不到它（保留原文連信稿都不動），重開後只能拿同一個 client_mutation_id 再送一次問回執
-     * （雲端有冪等，問到的是同一張回執）。這不是離線佇列：連不上時按不下去、不會有；
-     * 拿到結果就刪；同一程序內那一筆還在記憶體時不重送，讓畫面留著「再送一次」給使用者按。
-     */
-    private data class DecisionTrace(
-        val clientMutationId: String,
-        val suggestionId: String,
-        val draftId: String,
-        val kind: SuggestionDecisionKind,
-        val baseRevision: Long,
-    ) {
-        fun toJson(): String = JSONObject()
-            .put("clientMutationId", clientMutationId)
-            .put("suggestionId", suggestionId)
-            .put("draftId", draftId)
-            .put("kind", kind.name)
-            .put("baseRevision", baseRevision)
-            .toString()
-
-        companion object {
-            fun parse(raw: String): DecisionTrace? = runCatching {
-                val json = JSONObject(raw)
-                DecisionTrace(
-                    clientMutationId = json.getString("clientMutationId"),
-                    suggestionId = json.getString("suggestionId"),
-                    draftId = json.getString("draftId"),
-                    kind = SuggestionDecisionKind.valueOf(json.getString("kind")),
-                    baseRevision = json.getLong("baseRevision"),
-                )
-            }.getOrNull()
-        }
-    }
-
-    private fun rememberDecisionTrace(trace: DecisionTrace) {
-        vault.setSetting(DECISION_TRACE_PREFIX + trace.clientMutationId, trace.toJson())
-    }
-
-    private fun forgetDecisionTrace(clientMutationId: String) {
-        vault.clearSetting(DECISION_TRACE_PREFIX + clientMutationId)
-    }
-
-    /**
-     * 重開後對帳：把上一次送出沒有回執的建議決定，用同一個 client_mutation_id 再送一次問回執，
-     * 拿到才寫本機（採用要留下，不能又退回待決）。回 false 代表還有沒問成功的，Worker 要退避再試。
-     */
-    private suspend fun reconcileDecisionTraces(): Boolean {
-        var all = true
-        for ((key, raw) in vault.settingsWithPrefix(DECISION_TRACE_PREFIX)) {
-            val trace = DecisionTrace.parse(raw)
-            if (trace == null) {
-                vault.clearSetting(key)
-                continue
-            }
-            // 同一程序內那一筆還在記憶體：畫面留著「再送一次」，不偷偷替使用者送。
-            if (onlineSuggestionDecisions.byId(trace.clientMutationId) != null) continue
-            val suggestion = vault.suggestion(trace.suggestionId)
-            val letter = suggestion?.let { vault.letter(it.letterId) }
-            if (suggestion == null || letter == null || suggestion.state != SuggestionState.SUGGESTION_STATE_PENDING) {
-                // 建議已經不在、或本機已經有結果：沒有東西要對。
-                vault.clearSetting(key)
-                continue
-            }
-            val body = Mutations.suggestionDecision(
-                Mutations.ref(letter.workspaceId, trace.clientMutationId, trace.suggestionId, trace.baseRevision),
-                trace.suggestionId,
-                trace.kind,
-            )
-            val outbound = PendingMutation(
-                clientMutationId = trace.clientMutationId,
-                entityId = trace.suggestionId,
-                kind = MutationKind.SUGGESTION_DECISION,
-                field = "suggestion",
-                baseRevision = trace.baseRevision,
-                bodyJson = ProtoJson.write(body),
-                notBefore = 0,
-                status = MutationStatus.PENDING,
-                attempts = 0,
-                lastError = null,
-                preImageJson = ProtoJson.write(letter),
-                createdAt = clock.nowMs(),
-            )
-            val receipt = try {
-                api.sendMutation(outbound)
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (error: ApiException) {
-                if (error.isUnauthorized) throw error
-                if (error.retryable) {
-                    all = false
-                } else {
-                    // 明確拒絕：這一筆不會生效，畫面以雲端為準。
-                    vault.clearSetting(key)
-                    markRefreshNeeded(trace.draftId)
-                }
-                continue
-            } catch (_: Exception) {
-                all = false
-                continue
-            }
-            if (receipt.status == ReceiptStatus.RECEIPT_STATUS_APPLIED) {
-                applySuggestionDecision(trace.kind, suggestion, receipt)
-            } else {
-                markRefreshNeeded(trace.draftId)
-            }
-            vault.clearSetting(key)
-        }
-        return all
+        return sent
     }
 
     /** 這一刻能不能改這封信：[plan] 同時回答「能改哪些」與送出要用的 draft。 */
@@ -2290,12 +2139,9 @@ class DraftEditor(
         }
     }
 
-    /**
-     * 自己重試所有補拉失敗的草稿；回 false 代表還有沒補成功的，Worker 要退避再試。
-     * 先對上一次送出沒有回執的建議決定（票 #165），再做整稿補拉。
-     */
+    /** 自己重試所有補拉失敗的草稿；回 false 代表還有沒補成功的，Worker 要退避再試。 */
     suspend fun refreshPendingDrafts(): Boolean {
-        var all = reconcileDecisionTraces()
+        var all = true
         for (draftId in vault.pendingRefreshDraftIds()) {
             if (!refreshIfNeeded(draftId)) all = false
         }
@@ -2356,11 +2202,6 @@ class DraftEditor(
     }
 
     private fun refreshKey(draftId: String) = "draft_needs_refresh:$draftId"
-
-    private companion object {
-        /** 送出後等回執的建議決定（重開後對帳用，票 #165）。 */
-        const val DECISION_TRACE_PREFIX = "online_decision_trace:"
-    }
 
     private fun replyKindOf(mutation: PendingMutation): TodoActionKind? = runCatching {
         TodoAction.newBuilder().also { ProtoJson.parseInto(mutation.bodyJson, it) }.build().kind
@@ -2873,13 +2714,13 @@ class DraftEditor(
             merged.setSuggestedDealShortName(localDraft.suggestedDealShortName)
             merged.setRevision(localDraft.revision)
             // 送出中：補拉記號要留著，程序被殺重開才知道雲端可能已套用（與待辦、待查同一條）。
-            // 失敗等重試：雲端可能已經收下（回應遺失），本機卻只能先維持舊案；記號留到真的對過帳，
-            // 否則重開後記憶體那一筆不見了、又沒有記號，畫面就永遠停在舊案（退修第 1 輪第 2 項）。
-            // 只有雲端這一版已經跟本機一樣（沒有東西要對）才不收：否則每一輪背景工作都白補同一份。
+            // 失敗等重試不用留：這一版除了歸案欄位都已經套進來，那一筆由同一個 id 的重試收尾；
+            // 一直留著只會讓每一輪背景工作都白白補拉同一份（票 #162 退修第 1 輪第 1 項的同一條）。
             val assignmentDiffers = localDraft.dealId != server.dealId ||
                 localDraft.dealShortName != server.dealShortName ||
                 localDraft.assignmentStatus != server.assignmentStatus ||
                 localDraft.revision != server.revision
+            // 等待重試的歸案跟雲端那一版不同：記號留到真的對過帳，重開才換得到雲端那一版。
             if (assignmentInFlight(draftId) || (assignmentWaitingRetry(draftId) && assignmentDiffers)) held = true
         }
         return PreparedDraft(
