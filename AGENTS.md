@@ -16,8 +16,8 @@
 5. **分工（Tom 定，不開 fast）**：
    - Andrj：統籌、示意稿審查、合併。
    - 程式審查（過了才合併；派工時按出錯後果定級，完成後照 diff 核對，只升不降）：
-     - 同步、本機資料、`contract/`、登入權限、寄送、刪除或跨層＝Codex `gpt-6.3-astra` medium，經 Andrj 轉交。
-     - 其餘（畫面、prompt、單一小功能）＝Antigravity Neon high：執行者直接交審、直接退修，兩輪未過交 Andrj。
+     - 同步、本機資料、`contract/`、登入權限、寄送、刪除或跨層＝單一 Codex `gpt-6.3-astra` medium 依序做兩軸，經 Andrj 轉交。
+     - 其餘（畫面、prompt、單一小功能）＝Antigravity Neon high（沒額度或不可用時 Claude Sonnet high 備用）：執行者直接交審、直接退修，兩輪未過交 Andrj。
      - 只改文件、純文字或測試＝CI 綠即可。
    - `deepseek-v4.1-flash` max：opencode2 做示意稿與畫面，Pi 做其餘程式與真模型驗收。
    - Antigravity Neon：medium 驗模擬器（備援 `gpt-6.1-terra`），high 做模型評測、部署。Astra 與 Neon high 互為備援。
@@ -30,4 +30,4 @@
    - TypeScript 新功能或重構：`typescript-best-practices`。
    - 審查：`code-review`，需求與規範兩軸分開寫。
    - 回報完成前：`principle-prove-it-works`。
-   技能要派子代理、問使用者或跑全部測試時，改成自己依序做，測試邊界照任務書。PR 說明寫「票：#號碼」和「技能：用過的名稱」，沒用就寫「技能：無，小改」；漏寫只提醒，擋合併的是測試、Lint 和審查。
+   與 `code-review`、`tdd` 衝突時以技能原文為準；無法委派時回報寫明沒做的步驟，不得聲稱已獨立審查。PR 說明寫「票：#號碼」和「技能：用過的名稱」，沒用就寫「技能：無，小改」；漏寫只提醒，擋合併的是測試、Lint 和審查。
