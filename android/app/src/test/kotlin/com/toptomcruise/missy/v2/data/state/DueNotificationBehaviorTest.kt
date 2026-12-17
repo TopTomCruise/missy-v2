@@ -327,8 +327,24 @@ class DueNotificationBehaviorTest {
                 presenter.ui.value.draft?.draftId == "draft_early"
         }
 
+        // 升級前留下的那一筆完成動作（舊版寫進佇列）：現在只有舊列會走這條路。
+        vault.seedLegacyWrite(
+            LegacyWrite(
+                clientMutationId = "cm_early_legacy",
+                entityId = "todo_early",
+                route = MutationRoute.TODO_ACTION,
+                field = "state",
+                bodyJson = ProtoJson.write(
+                    TodoAction.newBuilder().setKind(TodoActionKind.TODO_ACTION_KIND_COMPLETE).build(),
+                ),
+                status = LegacyWriteStatus.PENDING,
+                attempts = 0,
+                lastError = null,
+                preImageJson = ProtoJson.write(vault.todo("todo_early")!!),
+                createdAt = clock.nowMs(),
+            ),
+        )
         api.conflictEveryThing = true
-        editor.todoAction("todo_early", TodoActionKind.TODO_ACTION_KIND_COMPLETE)
         clock.now += 4_000
         sender.drain()
         awaitCondition {
@@ -416,17 +432,17 @@ class DueNotificationBehaviorTest {
             Thread.sleep(10)
         }
 
-        // 同一個 id 之後真的被拒絕：還能再按，而且會換成新 id 重排。
+        // 同一個 id 之後真的被拒絕：還能再按；重試仍是同一個 client_mutation_id
+        // （連網的雲端存了同一張拒絕回執，換 id 只會多做一次，票 #164／#174）。
         vault.rejectLegacyWrite(id, "conflict")
         presenter.retryRejected(id)
         awaitCondition(timeoutMs = 2_000) {
-            vault.legacyWritesForEntity("todo_not_rejected").any {
-                it.status == LegacyWriteStatus.PENDING && it.clientMutationId != id
-            }
+            vault.legacyWritesForEntity("todo_not_rejected").any { it.status == LegacyWriteStatus.PENDING }
         }
-        assertTrue(
-            "id 沒換的那一次解鎖後，同一個 id 再被拒絕仍要能重試",
-            vault.legacyWritesForEntity("todo_not_rejected").any { it.clientMutationId != id },
+        assertEquals(
+            "重試是同一個 client_mutation_id，不再換 id 重排",
+            id,
+            vault.legacyWritesForEntity("todo_not_rejected").single().clientMutationId,
         )
     }
 
