@@ -21,7 +21,7 @@ import {
 // 略過時訊息要看得出是哪一題沒跑。
 const SCENARIOS = [
   { id: 'it-confirm-fact', name: '確認一句後雲端事實等於那一句，重開 Vault 仍在' },
-  { id: 'it-blank-rejected', name: '空白被擋：本機不進佇列，伺服器也拒絕空白事實' },
+  { id: 'it-blank-rejected', name: '空白被擋：本機不收空白文字，伺服器也拒絕空白事實' },
   { id: 'it-resend-dedupe', name: '同一筆回應遺失後重送只有一筆事實' },
   { id: 'it-conflict-retry', name: '衝突後輸入還在，重送用最新版本送達' },
   { id: 'it-todo-reply-due', name: '待辦回覆：模型讀懂後改期限，回執後補拉，新期限出現' },

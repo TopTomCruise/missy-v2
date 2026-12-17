@@ -24,6 +24,7 @@ import com.toptomcruise.missy.v2.data.draft.MutationRejection
 import com.toptomcruise.missy.v2.data.draft.LegacyWriteDrain
 import com.toptomcruise.missy.v2.data.draft.LegacyWriteStatus
 import com.toptomcruise.missy.v2.data.draft.Mutations
+import com.toptomcruise.missy.v2.data.draft.OnlineActionPhase
 import com.toptomcruise.missy.v2.data.draft.OnlineTodoPhase
 import com.toptomcruise.missy.v2.data.draft.PendingMutation
 import com.toptomcruise.missy.v2.data.draft.UndoWindow
@@ -91,26 +92,27 @@ class LocalCloudIntegrationTest {
 
             val id = session.editor.confirmPending(budget.pendingId)
             assertNotNull(id)
-            // 送出去的內容就是資料層給畫面的那一句。
-            val sentText = PendingAnswer.newBuilder()
-                .also { ProtoJson.parseInto(session.vault.legacyWrite(id!!)!!.bodyJson, it) }
-                .build()
-            assertEquals(statement, sentText.text)
-            val result = runBlocking { session.sender.drain() }
-            assertEquals(1, result.sent)
-            assertFalse(result.retryWithBackoff)
+            // 送出去的內容就是資料層給畫面的那一句（這一筆還在等復原）。
+            assertEquals(statement, session.editor.onlinePendingAnswer(id!!)!!.text)
+            session.clock.now += UndoWindow.WINDOW_MS
+            val result = runBlocking { session.editor.flushOnlineDecisions() }
+            assertEquals(listOf(id), result.applied)
+            assertTrue(session.vault.legacyWrites().isEmpty(), "連網送出不吃離線佇列")
+
+            // 回執之後補拉（MissyRepository.flushOnlineDecisions 的收尾）：卡片跟著雲端那一版。
+            result.refreshDraftIds.forEach(session.editor::markRefreshNeeded)
+            runBlocking { session.editor.refreshPendingDrafts() }
 
             val expected = statement!!
             assertEquals(listOf(budget.pendingId to expected), session.serverFacts())
             assertEquals(PendingStatus.PENDING_STATUS_ANSWERED, session.serverPending(budget.pendingId).status)
 
-            // 重建 Vault 連線（App 重開）：本機答案與回執都還在。
+            // 重建 Vault 連線（App 重開）：本機答案與狀態都還在。
             val (reopened, driver) = session.reopen()
             try {
                 // 確認無誤沒有打的字，本機答案留空；狀態與雲端事實才是事實的來源。
                 assertEquals("", reopened.pendingRow(budget.pendingId)!!.local_answer)
                 assertEquals(PendingStatus.PENDING_STATUS_ANSWERED.name, reopened.pendingRow(budget.pendingId)!!.status)
-                assertNotNull(reopened.receipt(id!!))
             } finally {
                 driver.close()
             }
@@ -119,13 +121,14 @@ class LocalCloudIntegrationTest {
             session.close()
         }
     }
-
     @Test
-    fun `it-blank-rejected · 空白被擋：本機不進佇列，伺服器也拒絕空白事實`() {
+    fun `it-blank-rejected · 空白被擋：本機不收空白文字，伺服器也拒絕空白事實`() {
         val session = newSession()
         try {
             val budget = session.pendingByKey("budget_owner")
-            assertNull(session.editor.answerPending(budget.pendingId, PendingAnswerKind.PENDING_ANSWER_KIND_CONFIRM, "   "))
+            // 空白文字本機就不收：連一筆動作都不排，卡片留在開放。
+            assertNull(session.editor.answerPending(budget.pendingId, PendingAnswerKind.PENDING_ANSWER_KIND_TEXT, "   "))
+            assertNull(session.editor.onlinePendingAnswerFor(budget.pendingId))
             assertTrue(session.vault.legacyWrites().isEmpty())
             assertEquals(PendingStatus.PENDING_STATUS_OPEN.name, session.vault.pendingRow(budget.pendingId)!!.status)
 
@@ -148,10 +151,9 @@ class LocalCloudIntegrationTest {
             session.close()
         }
     }
-
     @Test
     fun `it-resend-dedupe · 同一筆回應遺失後重送只有一筆事實`() {
-        // 第一個請求其實已經在伺服器套用，只是回應在回來的路上掉了：手機只看到失聯、佇列原件留著。
+        // 第一個請求其實已經在伺服器套用，只是回應在回來的路上掉了：手機只看到失聯、動作停在等重試。
         var dropsLeft = 1
         val session = newSession { real ->
             object : CloudApi by real {
@@ -169,26 +171,27 @@ class LocalCloudIntegrationTest {
             val target = session.pendingByKey("decision_process")
             val text = "由資訊部副總簽核"
             val id = session.editor.answerPending(target.pendingId, PendingAnswerKind.PENDING_ANSWER_KIND_TEXT, text)!!
+            session.clock.now += UndoWindow.WINDOW_MS
 
-            // 手機沒拿到回執：佇列不刪、等退避重送（不是假裝沒發生）。
-            val lost = runBlocking { session.sender.drain() }
-            assertEquals(0, lost.sent)
-            assertTrue(lost.retryWithBackoff)
-            assertEquals(LegacyWriteStatus.PENDING, session.vault.legacyWrite(id)!!.status)
+            // 手機沒拿到回執：動作停在等重試（不是假裝沒發生），打的字還在。
+            val lost = runBlocking { session.editor.flushOnlineDecisions() }
+            assertTrue(lost.applied.isEmpty())
+            val stopped = session.editor.onlinePendingAnswer(id)!!
+            assertEquals(OnlineActionPhase.FAILED, stopped.phase)
+            assertEquals(text, stopped.answer, "打的字還在，可以再送一次")
             // 伺服器其實已經套用了。
             assertEquals(PendingStatus.PENDING_STATUS_ANSWERED, session.serverPending(target.pendingId).status)
 
             // 重送同一個 client_mutation_id：伺服器回同一張回執，版本不再前進，事實只有一筆。
-            val result = runBlocking { session.sender.drain() }
-            assertEquals(1, result.sent)
-            assertTrue(session.vault.legacyWrites().isEmpty())
+            assertTrue(runBlocking { session.editor.retryOnlinePendingAnswer(id) }, "同一個 id 重送拿回那一張回執")
+            assertNull(session.editor.onlinePendingAnswer(id))
+            assertTrue(session.vault.legacyWrites().isEmpty(), "連網送出不吃離線佇列")
             assertEquals(listOf(target.pendingId to text), session.serverFacts().filter { it.first == target.pendingId })
             assertEquals(target.revision + 1, session.serverPending(target.pendingId).revision)
         } finally {
             session.close()
         }
     }
-
     @Test
     fun `it-conflict-retry · 衝突後輸入還在，重送用最新版本送達`() {
         val session = newSession()
@@ -209,38 +212,41 @@ class LocalCloudIntegrationTest {
             }
             assertEquals(ReceiptStatus.RECEIPT_STATUS_APPLIED, other.status)
 
-            // 手機送出 → 版本衝突：留著使用者的字，標成被拒絕（不自動重送）。
-            val result = runBlocking { session.sender.drain() }
-            assertEquals(0, result.sent)
-            val rejected = session.vault.legacyWrite(id)!!
-            assertEquals(LegacyWriteStatus.REJECTED, rejected.status)
-            assertEquals(MutationRejection.CODE_CONFLICT, rejected.lastError)
-            assertEquals(mine, session.vault.pendingRow(target.pendingId)!!.local_answer)
-            val sync = MutationSync.of(session.vault.legacyWritesForEntity(target.pendingId))
-            assertEquals(MutationSyncState.REJECTED, sync.state)
-            assertEquals(MutationRejection.VERSION_CONFLICT, sync.rejection)
+            // 手機送出 → 版本衝突：動作停住不自動重送，使用者打的字還在這一筆上。
+            session.clock.now += UndoWindow.WINDOW_MS
+            val lost = runBlocking { session.editor.flushOnlineDecisions() }
+            assertTrue(lost.applied.isEmpty())
+            val stopped = session.editor.onlinePendingAnswer(id)!!
+            assertEquals(OnlineActionPhase.FAILED, stopped.phase)
+            assertEquals(MutationRejection.VERSION_CONFLICT, stopped.rejection)
+            assertEquals(mine, stopped.answer, "使用者打的字要留著才有東西可以再送")
 
-            // App 重開後被拒絕的狀態還在；衝突回執沒有內容，版號仍停在已確認的那一版。
+            // 衝突要回去對一次雲端：本機卡片換成雲端那一版，版號跟著前進。
+            lost.refreshDraftIds.forEach(session.editor::markRefreshNeeded)
+            assertTrue(runBlocking { session.editor.refreshPendingDrafts() })
+            assertEquals(target.revision + 1, session.vault.pendingRow(target.pendingId)!!.revision)
+
+            // App 重開後：動作只在記憶體，重開就沒有那一筆；卡片是補拉回來的雲端版本。
             val (reopened, driver) = session.reopen()
             try {
-                assertEquals(LegacyWriteStatus.REJECTED, reopened.legacyWrite(id)!!.status)
-                assertEquals(mine, reopened.pendingRow(target.pendingId)!!.local_answer)
-                assertEquals(target.revision, reopened.pendingRow(target.pendingId)!!.revision)
+                assertEquals(target.revision + 1, reopened.pendingRow(target.pendingId)!!.revision)
             } finally {
                 driver.close()
             }
 
-            // 用新內容再送一次：先補拉伺服器最新版本，再以它為基礎。
-            val retried = runBlocking { session.editor.retry(id) }!!
-            assertTrue(retried != id)
-            assertEquals(1, runBlocking { session.sender.drain() }.sent)
+            // 用新內容再送一次：先放棄被衝突擋住的那一筆，再以補拉後的最新版號重送（新的 id）。
+            assertTrue(session.editor.discardOnlinePendingAnswer(id) != null, "放棄被衝突擋住的那一筆")
+            val again = session.editor.answerPending(target.pendingId, PendingAnswerKind.PENDING_ANSWER_KIND_TEXT, mine)!!
+            assertTrue(again != id, "衝突那一筆不能沿用同一個 id：雲端只會回同一張拒絕回執")
+            session.clock.now += UndoWindow.WINDOW_MS
+            val sent = runBlocking { session.editor.flushOnlineDecisions() }
+            assertEquals(listOf(again), sent.applied)
             assertEquals(listOf(target.pendingId to mine), session.serverFacts().filter { it.first == target.pendingId })
             assertEquals(PendingStatus.PENDING_STATUS_ANSWERED, session.serverPending(target.pendingId).status)
         } finally {
             session.close()
         }
     }
-
     @Test
     fun `it-todo-reply-due · 待辦回覆：模型讀懂後改期限，回執後補拉，新期限出現`() {
         val session = newSession()
@@ -254,12 +260,19 @@ class LocalCloudIntegrationTest {
             )!!
             // 手機沒有自己算期限：送出前本機期限還是原本那一份。
             assertEquals(todo.due.dueDate, session.vault.todo(todo.todoId)!!.due.dueDate)
+            assertTrue(session.vault.legacyWrites().isEmpty(), "連網送出不吃離線佇列")
 
-            val result = runBlocking { session.sender.drain() }
-            assertEquals(1, result.sent)
+            session.clock.now += UndoWindow.WINDOW_MS
+            val result = runBlocking { session.editor.flushOnlineTodoActions() }
+            assertEquals(listOf(id), result.applied.map { it.clientMutationId })
             assertNull(session.vault.legacyWrite(id))
 
             // 回執成功後補拉：新期限、來源是「照你的回覆改」；待辦文字與 state 不動。
+            result.refreshDraftIds.forEach(session.editor::markRefreshNeeded)
+            assertTrue(
+                runBlocking { session.editor.refreshIfMarkedAndIdle(session.draft.draftId) },
+                "送出後要真的補拉一次",
+            )
             val local = session.vault.todo(todo.todoId)!!
             assertEquals("2026-01-09", local.due.dueDate)
             assertEquals(com.toptomcruise.missy.v2.TodoDueSource.TODO_DUE_SOURCE_AGENT_FROM_USER_REPLY, local.due.source)
@@ -282,7 +295,6 @@ class LocalCloudIntegrationTest {
             session.close()
         }
     }
-
     @Test
     fun `it-todo-reply-invalid · 看不出期限時伺服器回 4xx、期限不變、輸入留著可以放棄`() {
         val session = newSession()
@@ -293,32 +305,44 @@ class LocalCloudIntegrationTest {
                 TodoActionKind.TODO_ACTION_KIND_REPLY,
                 replyText = "再看看",
             )!!
-            val result = runBlocking { session.sender.drain() }
-            assertEquals(0, result.sent)
-            assertFalse(result.retryWithBackoff, "被拒絕不是暫時失敗，不要退避重送")
-            val rejected = session.vault.legacyWrite(id)!!
-            assertEquals(LegacyWriteStatus.REJECTED, rejected.status)
-            assertEquals("bad_request", rejected.lastError)
-            assertTrue(rejected.preImageJson.isNotEmpty())
-            val sync = MutationSync.of(session.vault.legacyWritesForEntity(todo.todoId))
-            assertEquals(MutationRejection.INVALID_INPUT, sync.rejection)
-            // 使用者打的字還在（畫面才有東西可改）。
-            assertEquals("再看看", sync.replyText)
+            session.clock.now += UndoWindow.WINDOW_MS
+            val result = runBlocking { session.editor.flushOnlineTodoActions() }
+            // 被拒絕不是暫時失敗，不要退避重送。
+            assertTrue(result.applied.isEmpty())
+            val rejected = result.rejected.single()
+            assertEquals(id, rejected.clientMutationId)
+            assertEquals(MutationRejection.INVALID_INPUT, rejected.rejection)
+            assertEquals(OnlineTodoPhase.FAILED, rejected.phase)
+
+            // 被拒也要補拉一次：期限、版號、待辦狀態都還是原樣。
+            result.refreshDraftIds.forEach(session.editor::markRefreshNeeded)
+            runBlocking { session.editor.refreshIfMarkedAndIdle(session.draft.draftId) }
 
             // 伺服器什麼都沒改。
             val server = session.serverDraft().todosList.first { it.todoId == todo.todoId }
             assertEquals(todo.due.dueDate, server.due.dueDate)
             assertEquals(todo.revision, server.revision)
+            assertTrue(session.vault.legacyWrites().isEmpty(), "被拒的連網動作不進佇列")
 
-            // 放棄：回到雲端版本，佇列清空。
-            assertNotNull(session.editor.discard(id))
+            // 使用者打的字還在（畫面才有東西可改），也留著放棄這一條路。
+            assertEquals("再看看", session.editor.onlineTodoAction(todo.todoId)!!.replyText)
+            assertNotNull(session.editor.discardOnlineTodoAction(id))
+            assertNull(session.editor.onlineTodoAction(todo.todoId))
             assertTrue(session.vault.legacyWrites().isEmpty())
             assertEquals(TodoState.TODO_STATE_SUGGESTED, session.vault.todo(todo.todoId)!!.state)
+
+            // 重開 Vault 也沒留下半筆、期限還是原本那一天。
+            val (reopened, driver) = session.reopen()
+            try {
+                assertEquals(todo.due.dueDate, reopened.todo(todo.todoId)!!.due.dueDate)
+                assertTrue(reopened.legacyWrites().isEmpty())
+            } finally {
+                driver.close()
+            }
         } finally {
             session.close()
         }
     }
-
     @Test
     fun `it-todo-online-due · 連網改期限：4 秒內復原不送、逾時只送一次，回執補拉後三處日期一致`() {
         // 本機 Worker 真的收到幾筆送出（外部系統收到什麼就是行為，不是看內部佇列）。

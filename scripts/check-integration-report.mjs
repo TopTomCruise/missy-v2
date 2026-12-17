@@ -21,7 +21,7 @@ export const INTEGRATION_CLASS = 'com.toptomcruise.missy.v2.data.LocalCloudInteg
  */
 export const REQUIRED_SCENARIOS = [
   { id: 'it-confirm-fact', what: '確認一句後雲端事實等於那一句，重開本機金庫仍在' },
-  { id: 'it-blank-rejected', what: '空白被擋：本機不進佇列，伺服器也拒絕' },
+  { id: 'it-blank-rejected', what: '空白被擋：本機不收空白文字，伺服器也拒絕' },
   { id: 'it-resend-dedupe', what: '回應遺失後重送只有一筆事實' },
   { id: 'it-conflict-retry', what: '版本衝突後輸入還在，重送用最新版本送達' },
   { id: 'it-todo-reply-due', what: '待辦回覆後模型改期限，回執後補拉，新期限出現' },
