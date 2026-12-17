@@ -391,15 +391,29 @@ class Vault(
             payload_json = ProtoJson.write(draft),
             fetched_at = fetchedAt,
         )
-        q.deleteLettersForDraft(draft.draftId)
+        // 只刪雲端已經沒有的那幾列：整批先刪再重建，另一條執行緒在同一條連線上讀會看到
+        // 「一份沒有信稿、沒有待辦、沒有待查的空草稿」——補拉只是換內容，不該讓本機資料消失一瞬。
+        val keptLetters = draft.lettersList.mapTo(HashSet()) { it.letterId }
+        q.selectLettersForDraft(draft.draftId).executeAsList()
+            .map { it.letter_id }
+            .filterNot { it in keptLetters }
+            .forEach { q.deleteLetter(it) }
         for (letter in draft.lettersList) saveLetter(letter)
         // 先留下舊卡：刪掉重建後才比得出期限是否真的改了（舊日期的 PENDING 要失效）。
-        val previousTodos = q.selectTodoCardsForDraft(draft.draftId).executeAsList()
+        val previousTodoRows = q.selectTodoCardsForDraft(draft.draftId).executeAsList()
+        val previousTodos = previousTodoRows
             .mapNotNull { row -> runCatching { row.todo_id to parseTodo(row.payload_json) }.getOrNull() }
             .toMap()
-        q.deleteTodoCardsForDraft(draft.draftId)
+        val keptTodos = draft.todosList.mapTo(HashSet()) { it.todoId }
+        previousTodoRows.map { it.todo_id }
+            .filterNot { it in keptTodos }
+            .forEach { q.deleteTodoCard(it) }
         for (todo in draft.todosList) saveTodoRow(todo, previousTodos[todo.todoId])
-        q.deletePendingQuestionsForDraft(draft.draftId)
+        val keptPending = draft.pendingList.mapTo(HashSet()) { it.pendingId }
+        q.selectPendingQuestionsForDraft(draft.draftId).executeAsList()
+            .map { it.pending_id }
+            .filterNot { it in keptPending }
+            .forEach { q.deletePendingQuestion(it) }
         // 忙碌或較新的本機卡片由呼叫端整張傳進來；其他一律照雲端規則換卡。
         for (pending in draft.pendingList) {
             savePending(cards[pending.pendingId] ?: PendingCard(pending, answerFromFact(draft, pending)))

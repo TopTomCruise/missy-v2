@@ -271,6 +271,9 @@ UPDATE letter SET revision = ?, human_fields = ?, payload_json = ? WHERE letter_
 deleteLettersForDraft:
 DELETE FROM letter WHERE draft_id = ?;
 
+deleteLetter:
+DELETE FROM letter WHERE letter_id = ?;
+
 CREATE TABLE suggestion (
   suggestion_id TEXT NOT NULL PRIMARY KEY,
   letter_id TEXT NOT NULL,
@@ -382,6 +385,9 @@ UPDATE pending_question SET status = ?, revision = ?, local_answer = ?, payload_
 
 deletePendingQuestionsForDraft:
 DELETE FROM pending_question WHERE draft_id = ?;
+
+deletePendingQuestion:
+DELETE FROM pending_question WHERE pending_id = ?;
 
 CREATE TABLE brand_fact (
   brand_fact_id TEXT NOT NULL PRIMARY KEY,
