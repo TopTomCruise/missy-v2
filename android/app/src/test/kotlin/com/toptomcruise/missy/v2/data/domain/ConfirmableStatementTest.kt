@@ -105,14 +105,14 @@ class ConfirmableStatementTest {
 
         val id = editor.confirmPending(PENDING)
         assertEquals("cm_stmt_0", id)
-        val body = com.toptomcruise.missy.v2.PendingAnswer.newBuilder()
-            .also { com.toptomcruise.missy.v2.data.net.ProtoJson.parseInto(vault.legacyWrite(id!!)!!.bodyJson, it) }
-            .build()
-        assertEquals("預算由總部核准", body.text)
-        // 沒有可確認的陳述：不假裝補好，連佇列都不進。
+        // 連網送出：要送的事實只存在記憶體裡的這一筆，資料庫從頭到尾沒被改過。
+        val action = requireNotNull(editor.onlinePendingAnswer(id!!))
+        assertEquals("預算由總部核准", action.text)
+        assertEquals(com.toptomcruise.missy.v2.PendingStatus.PENDING_STATUS_OPEN.name, vault.pendingRow(PENDING)!!.status)
+        // 沒有可確認的陳述：不假裝補好，連動作都收不下來。
         assertNull(editor.confirmPending("pending_quant"))
         assertEquals(com.toptomcruise.missy.v2.PendingStatus.PENDING_STATUS_OPEN.name, vault.pendingRow("pending_quant")!!.status)
-        assertEquals(1, vault.legacyWrites().size)
+        assertTrue(vault.legacyWrites().isEmpty())
     }
 
     private fun pending(block: com.toptomcruise.missy.v2.PendingQuestionKt.Dsl.() -> Unit) = pendingQuestion {

@@ -185,23 +185,13 @@ class ContractVectorReplayTest {
             .addTodos(todo)
             .build()
         vault.saveDraft(draft)
-        val id = action.getJSONObject("mutation").getString("client_mutation_id")
-        vault.seedLegacyWrite(
-            LegacyWrite(
-                clientMutationId = id,
-                entityId = "todo_qinghe_2",
-                route = MutationRoute.TODO_ACTION,
-                field = "state",
-                bodyJson = action.toString(),
-                status = LegacyWriteStatus.PENDING,
-                attempts = 0,
-                lastError = null,
-                preImageJson = ProtoJson.write(todo),
-                createdAt = clock.now,
-            ),
+        // 按下那一刻先記在記憶體，雲端什麼都還沒收到（票 #87／#108 之後所有待辦動作都走連網）。
+        val id = requireNotNull(
+            editor.startOnlineTodoAction("todo_qinghe_2", TodoActionKind.TODO_ACTION_KIND_REMOVE, onlineNow = true),
         )
-        vault.saveTodo(todo.toBuilder().setState(TodoState.TODO_STATE_DISMISSED).build())
+        assertEquals(0, api.sentMutations.size)
         clock.now += vector.getLong("undone_after_ms")
+        // 4 秒內按復原：整件事沒發生過，連送出都不會發生。
         assertTrue(editor.undo(id))
         assertEquals(0, sender.drain().sent)
         assertEquals(0, api.sentMutations.size)

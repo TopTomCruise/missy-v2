@@ -1,5 +1,6 @@
 package com.toptomcruise.missy.v2.data.draft
 
+import com.toptomcruise.missy.v2.data.undo
 import com.toptomcruise.missy.v2.Draft
 import com.toptomcruise.missy.v2.PendingAnswerKind
 import com.toptomcruise.missy.v2.PendingStatus
@@ -23,6 +24,7 @@ import org.junit.jupiter.api.Test
 class PendingAnswerFactTest {
     private lateinit var vault: Vault
     private lateinit var clock: FixedClock
+    private lateinit var cloud: FakeCloudApi
     private lateinit var editor: DraftEditor
     private val scheduled = mutableListOf<Long>()
     private var counter = 0
@@ -32,13 +34,44 @@ class PendingAnswerFactTest {
         clock = FixedClock()
         vault = testVault(clock)
         counter = 0
-        editor = DraftEditor(vault, FakeCloudApi(), clock, { scheduled += it }) { "cm_fact_${counter++}" }
+        cloud = FakeCloudApi()
+        editor = DraftEditor(vault, cloud, clock, { scheduled += it }) { "cm_fact_${counter++}" }
+        seed(confirmable = false)
+    }
+
+    /**
+     * [confirmable] 決定題目有沒有「看得到、有來源」的摘要重點：沒有就沒有「確認無誤」可按，
+     * 空白 CONFIRM 一定要被擋下（A 規則：不拿問句或理由頂替）。
+     */
+    private fun seed(confirmable: Boolean) {
+        val builder = Draft.newBuilder()
+            .setWorkspaceId("ws_test")
+            .setDraftId(DRAFT_ID)
+            .setRecordingId("rec_test")
+            .setRevision(1)
+        if (confirmable) {
+            builder.setSummary(
+                com.toptomcruise.missy.v2.summary {
+                    conclusion = "客戶有興趣"
+                    points.add(
+                        com.toptomcruise.missy.v2.summaryPoint {
+                            text = "預算由總部營運長核准"
+                            this.pendingId = PENDING_ID
+                            sourceRef = com.toptomcruise.missy.v2.localSourceRef {
+                                deviceId = "dev_test"
+                                recordingId = "rec_test"
+                                startMs = 1_000
+                                endMs = 2_000
+                                localDigest = "digest"
+                                excerpt = "預算由總部營運長核准"
+                            }
+                        },
+                    )
+                },
+            )
+        }
         vault.saveDraft(
-            Draft.newBuilder()
-                .setWorkspaceId("ws_test")
-                .setDraftId(DRAFT_ID)
-                .setRecordingId("rec_test")
-                .setRevision(1)
+            builder
                 .addPending(
                     pendingQuestion {
                         workspaceId = "ws_test"
@@ -48,6 +81,7 @@ class PendingAnswerFactTest {
                         status = PendingStatus.PENDING_STATUS_OPEN
                         revision = 2
                         questionKey = "budget_owner"
+                        this.confirmable = confirmable
                     },
                 )
                 .build(),
@@ -75,7 +109,7 @@ class PendingAnswerFactTest {
     }
 
     @Test
-    fun `NOT_DISCUSSED 與 NEVER_ASK_AGAIN 一律不帶文字`() {
+    fun `NOT_DISCUSSED 與 NEVER_ASK_AGAIN 一律不帶文字`() = kotlinx.coroutines.runBlocking {
         val notDiscussed = editor.startOnlinePendingAnswer(
             PENDING_ID,
             PendingAnswerKind.PENDING_ANSWER_KIND_NOT_DISCUSSED,
@@ -84,6 +118,8 @@ class PendingAnswerFactTest {
         )!!
         assertEquals("", pendingAnswer(notDiscussed).text)
         assertEquals("", vault.pendingRow(PENDING_ID)!!.local_answer)
+        // 一題同時只有一筆在路上的動作：復原第一筆（4 秒窗內什麼都沒送）再按第二種。
+        assertTrue(editor.undo(notDiscussed))
 
         val never = editor.startOnlinePendingAnswer(
             PENDING_ID,
@@ -96,7 +132,8 @@ class PendingAnswerFactTest {
     }
 
     @Test
-    fun `CONFIRM 把那一句寫進待送事實，離線再改一次用新版本當基礎`() {
+    fun `CONFIRM 把那一句寫進待送事實，離線再改一次用新版本當基礎`() = kotlinx.coroutines.runBlocking {
+        seed(confirmable = true)
         val first = editor.startOnlinePendingAnswer(
             PENDING_ID,
             PendingAnswerKind.PENDING_ANSWER_KIND_CONFIRM,
@@ -105,12 +142,11 @@ class PendingAnswerFactTest {
         )!!
         val firstBody = pendingAnswer(first)
         assertEquals("預算由總部營運長核准", firstBody.text)
-        assertEquals(0, firstBody.mutation.baseRevision)
-        // 本機版本仍是已確認的雲端版本；第二次離線修改的 base 在送出時才填。
+        // 還沒送出去：本機版本與狀態都還是雲端那一版。
         assertEquals(2, vault.pendingRow(PENDING_ID)!!.revision)
-        assertEquals(PendingStatus.PENDING_STATUS_ANSWERED.name, vault.pendingRow(PENDING_ID)!!.status)
-        // 確認無誤沒有「打的字」：本機答案留空，畫面才分得出確認與自行輸入。
-        assertEquals("", vault.pendingRow(PENDING_ID)!!.local_answer)
+        assertEquals(PendingStatus.PENDING_STATUS_OPEN.name, vault.pendingRow(PENDING_ID)!!.status)
+        // 4 秒內復原：這一筆等於沒發生，才能接著改成自己打的字。
+        assertTrue(editor.undo(first))
 
         val second = editor.startOnlinePendingAnswer(
             PENDING_ID,
@@ -118,7 +154,17 @@ class PendingAnswerFactTest {
             "改成總部財務長核准",
             onlineNow = true,
         )!!
-        assertEquals(0, pendingAnswer(second).mutation.baseRevision)
+        // 送出前都不寫本機：打的字只存在記憶體裡的這一筆。
+        assertEquals("", vault.pendingRow(PENDING_ID)!!.local_answer)
+
+        // 送出那一刻才填已確認的版本（2）：伺服器對帳看的是這個基礎，不是猜的。
+        clock.now += UndoWindow.WINDOW_MS
+        editor.flushOnlineDecisions()
+        assertEquals(2, cloud.sentMutations.single().baseRevision)
+        val sentBody = com.toptomcruise.missy.v2.PendingAnswer.newBuilder()
+            .also { ProtoJson.parseInto(cloud.sentMutations.single().bodyJson, it) }
+            .build()
+        assertEquals("改成總部財務長核准", sentBody.text)
         assertEquals("改成總部財務長核准", vault.pendingRow(PENDING_ID)!!.local_answer)
     }
 
