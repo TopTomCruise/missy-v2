@@ -55,7 +55,9 @@ type AppEnv = {
   Variables: {
     ctx: WorkspaceContext;
     traceId: TraceId;
-    route: RouteName;
+    /** 由 `registerRoute()` 一起寫入；未命中任何路由時是 undefined，日誌記成 unmatched。 */
+    route?: RouteName;
+    routePath?: string;
     errorClass: ErrorClass | "none";
     /** 預設換發；「登出所有裝置」把自己也登出，所以不回 `x-missy-session`。 */
     renewal: "allow" | "suppress";
@@ -132,36 +134,31 @@ function segmentsJson(segments: readonly SpeakerSegment[]): unknown[] {
   }));
 }
 
-/** 日誌只記模板，不記原始 pathname（避免把 id、token 或客戶資料寫進日誌）。 */
-const ROUTE_PATH: Record<RouteName, string> = {
-  health: "/healthz",
-  google_session: "/v1/auth/google",
-  gmail_status: "/v1/gmail/connection",
-  gmail_connect: "/v1/gmail/connection",
-  gmail_disconnect: "/v1/gmail/connection",
-  dev_session: "/v1/dev/session",
-  logout_all: "/v1/session/logout-all",
-  segment_put: "/v1/recordings/:recordingId/segments/:index",
-  transcription_get: "/v1/recordings/:recordingId/transcription",
-  draft_create: "/v1/recordings/:recordingId/draft",
-  draft_get: "/v1/drafts/:draftId",
-  deal_create: "/v1/brands/:brandId/deals",
-  deal_list: "/v1/brands/:brandId/deals",
-  deal_list_all: "/v1/deals",
-  deal_get: "/v1/deals/:dealId",
-  deal_rename: "/v1/deals/:dealId/renames",
-  draft_assign: "/v1/drafts/:draftId/assignments",
-  brand_list: "/v1/brands",
-  brand_rename: "/v1/brands/:brandId/renames",
-  draft_brand_assign: "/v1/drafts/:draftId/brand-assignments",
-  letter_edit: "/v1/letters/:letterId/edits",
-  letter_attachment_edit: "/v1/letters/:letterId/attachments",
-  letter_rewrite: "/v1/letters/:letterId/rewrite",
-  pending_answer: "/v1/pending/:pendingId/answers",
-  todo_action: "/v1/todos/:todoId/actions",
-  suggestion_decision: "/v1/suggestions/:suggestionId/decisions",
-  unmatched: "unmatched",
-};
+/**
+ * 路由的唯一註冊入口：方法、路徑與日誌名稱在同一個呼叫裡綁定（票 #150）。
+ *
+ * 日誌的 `route`／`routePath` 只從這裡寫入，所以每一條路由的標記都只屬於它自己：
+ * 舊版讓 handler 自己 `c.set("route", ...)`，而 `scripts/checkRules.mjs` 是往後讀固定字元數
+ * 找標記，於是 draft_get 這種短 handler 會借到 brand_list 的標記，稽核時 25 條有 14 條漏攔。
+ * 名稱型別是 `RouteName`：漏寫、寫錯在 `tsc` 就紅，`scripts/checkRules.mjs` 再從原始碼逐條對一次。
+ */
+interface RouteRegistration<P extends string> {
+  readonly method: "GET" | "POST" | "PUT" | "DELETE";
+  readonly path: P;
+  readonly name: RouteName;
+}
+
+function registerRoute<P extends string>(
+  app: Hono<AppEnv>,
+  route: RouteRegistration<P>,
+  handler: (c: Context<AppEnv, P>) => Response | Promise<Response>,
+): void {
+  app.on(route.method, route.path, (c) => {
+    c.set("route", route.name);
+    c.set("routePath", route.path);
+    return handler(c);
+  });
+}
 
 const FIELD_BY_NAME: Record<string, LetterField> = {
   subject: LetterField.SUBJECT,
@@ -242,14 +239,16 @@ export function createApp(overrides: Partial<AppDeps> = {}): Hono<AppEnv> {
     const started = deps.now();
     await next();
     c.header("x-trace-id", c.get("traceId"));
-    const route = (c.get("route") as RouteName | undefined) ?? "unmatched";
+    // 只記註冊時的模板，不記原始 pathname（避免把 id、token 或客戶資料寫進日誌）。
+    const route = c.get("route") ?? "unmatched";
+    const routePath = c.get("routePath") ?? "unmatched";
     logRequest({
       evt: "request",
       traceId: c.get("traceId"),
       workspaceId: (c.get("ctx") as WorkspaceContext | undefined)?.workspaceId ?? null,
       route,
       method: c.req.method,
-      path: ROUTE_PATH[route],
+      path: routePath,
       status: c.res.status,
       latencyMs: Math.max(0, deps.now() - started),
       errorClass: c.get("errorClass"),
@@ -347,8 +346,7 @@ export function createApp(overrides: Partial<AppDeps> = {}): Hono<AppEnv> {
   };
 
   // 只回白名單與信任等級（zdr／owner-accepted-risk）；沒有任何金鑰或客戶內容。
-  app.get("/healthz", (c) => {
-    c.set("route", "health");
+  registerRoute(app, { method: "GET", path: "/healthz", name: "health" }, (c) => {
     return jsonResponse(
       {
         ok: true,
@@ -368,8 +366,7 @@ export function createApp(overrides: Partial<AppDeps> = {}): Hono<AppEnv> {
    * 本機開發用登入：只發 HMAC dev token，`ENV !== "local"` 一律 404。
    * 正式登入在 `/v1/auth/google`（Tom 2026-12-11 定案）；這條只在 local 保留，兩者簽的是同一種 token。
    */
-  app.post("/v1/dev/session", async (c) => {
-    c.set("route", "dev_session");
+  registerRoute(app, { method: "POST", path: "/v1/dev/session", name: "dev_session" }, async (c) => {
     if (c.env.ENV !== "local") throw ApiError.notFound("找不到這個端點");
     const body = (await c.req.json()) as Record<string, unknown>;
     const workspaceId = WorkspaceId.parse(body["workspaceId"] ?? body["workspace_id"]);
@@ -395,8 +392,7 @@ export function createApp(overrides: Partial<AppDeps> = {}): Hono<AppEnv> {
    * → 對應到 workspace → 發 Missy 自己的 session token（沿用同一組 HMAC）。
    * 一個 Google 帳號＝一個 workspace，首次登入就建立；sub 決定 workspace，重登入必得同一個。
    */
-  app.post("/v1/auth/google", async (c) => {
-    c.set("route", "google_session");
+  registerRoute(app, { method: "POST", path: "/v1/auth/google", name: "google_session" }, async (c) => {
     const body = (await c.req.json()) as Record<string, unknown>;
     const rawToken = body["idToken"] ?? body["id_token"];
     if (typeof rawToken !== "string" || rawToken.length === 0) throw ApiError.badRequest("缺少 Google ID token");
@@ -431,8 +427,7 @@ export function createApp(overrides: Partial<AppDeps> = {}): Hono<AppEnv> {
    * 204 沒有本文，也不回 `x-missy-session`：呼叫端自己要一起登出。
    * 重送會拿到 401（它手上的登入已在上一步失效），跟過期走同一條路，不會再多撤一次。
    */
-  app.post("/v1/session/logout-all", async (c) => {
-    c.set("route", "logout_all");
+  registerRoute(app, { method: "POST", path: "/v1/session/logout-all", name: "logout_all" }, async (c) => {
     c.set("renewal", "suppress");
     await durableObject(c).revokeAllSessions(workspace(c));
     return new Response(null, { status: 204 });
@@ -459,8 +454,7 @@ export function createApp(overrides: Partial<AppDeps> = {}): Hono<AppEnv> {
    * 狀態端點：三態共用 `gmailStatusJson`。已連接時順便確認授權還活著（access token 還在
    * 快取效期內就不打 Google）；Google 說 invalid_grant 才會變成已過期，暫時連不上維持已連接。
    */
-  app.get("/v1/gmail/connection", async (c) => {
-    c.set("route", "gmail_status");
+  registerRoute(app, { method: "GET", path: "/v1/gmail/connection", name: "gmail_status" }, async (c) => {
     const ctx = workspace(c);
     const stub = durableObject(c);
     const record = await stub.gmailConnection(ctx);
@@ -481,8 +475,7 @@ export function createApp(overrides: Partial<AppDeps> = {}): Hono<AppEnv> {
    * 帳號必須是同一個（以 sub 推導的 workspace 比對）：不同就拒絕、什麼都不存。
    * 拒絕時刻意不呼叫 Google `/revoke`：那是 grant 級的撤銷，會連別人在 Google 的既有授權（或自己還有效的連接）一起撤掉。
    */
-  app.post("/v1/gmail/connection", async (c) => {
-    c.set("route", "gmail_connect");
+  registerRoute(app, { method: "POST", path: "/v1/gmail/connection", name: "gmail_connect" }, async (c) => {
     const ctx = workspace(c);
     const stub = durableObject(c);
     // 登入世代先驗（authorize 在 DO 裡）：已撤銷的登入一律 401，不解析本文、不讀設定、不打 Google。
@@ -568,8 +561,7 @@ export function createApp(overrides: Partial<AppDeps> = {}): Hono<AppEnv> {
    * 中斷連接：先向 Google 撤銷，再刪掉存的憑證。重送結果一致（已經沒有憑證就回未連接，
    * 不會再撤一次）。撤銷連不上時保留憑證並回 502，使用者可以再試一次。
    */
-  app.delete("/v1/gmail/connection", async (c) => {
-    c.set("route", "gmail_disconnect");
+  registerRoute(app, { method: "DELETE", path: "/v1/gmail/connection", name: "gmail_disconnect" }, async (c) => {
     const ctx = workspace(c);
     const stub = durableObject(c);
     const record = await stub.gmailConnection(ctx);
@@ -597,8 +589,7 @@ export function createApp(overrides: Partial<AppDeps> = {}): Hono<AppEnv> {
 
   // ---------------------------------------------------------------- 分段上傳轉逐字稿
 
-  app.put("/v1/recordings/:recordingId/segments/:index", async (c) => {
-    c.set("route", "segment_put");
+  registerRoute(app, { method: "PUT", path: "/v1/recordings/:recordingId/segments/:index", name: "segment_put" }, async (c) => {
     const ctx = workspace(c);
     const recordingId = RecordingId.parse(c.req.param("recordingId"));
     if (!recordingId) throw ApiError.badRequest("recording_id 格式不正確");
@@ -689,16 +680,14 @@ export function createApp(overrides: Partial<AppDeps> = {}): Hono<AppEnv> {
     );
   });
 
-  app.get("/v1/recordings/:recordingId/transcription", async (c) => {
-    c.set("route", "transcription_get");
+  registerRoute(app, { method: "GET", path: "/v1/recordings/:recordingId/transcription", name: "transcription_get" }, async (c) => {
     const job = await durableObject(c).getTranscription(workspace(c), c.req.param("recordingId"));
     return jsonResponse(JSON.parse(job), 200);
   });
 
   // ---------------------------------------------------------------- 會後草稿
 
-  app.post("/v1/recordings/:recordingId/draft", async (c) => {
-    c.set("route", "draft_create");
+  registerRoute(app, { method: "POST", path: "/v1/recordings/:recordingId/draft", name: "draft_create" }, async (c) => {
     const ctx = workspace(c);
     const recordingId = RecordingId.parse(c.req.param("recordingId"));
     if (!recordingId) throw ApiError.badRequest("recording_id 格式不正確");
@@ -782,30 +771,26 @@ export function createApp(overrides: Partial<AppDeps> = {}): Hono<AppEnv> {
     return jsonResponse(JSON.parse(result.draftJson), result.created ? 201 : 200);
   });
 
-  app.get("/v1/drafts/:draftId", async (c) => {
-    c.set("route", "draft_get");
+  registerRoute(app, { method: "GET", path: "/v1/drafts/:draftId", name: "draft_get" }, async (c) => {
     const draft = await durableObject(c).getDraft(workspace(c), c.req.param("draftId"));
     return jsonResponse(JSON.parse(draft), 200);
   });
 
   // ---------------------------------------------------------------- 品牌
 
-  app.get("/v1/brands", async (c) => {
-    c.set("route", "brand_list");
+  registerRoute(app, { method: "GET", path: "/v1/brands", name: "brand_list" }, async (c) => {
     const brands = await durableObject(c).listBrands(workspace(c));
     return jsonResponse(JSON.parse(brands), 200);
   });
 
-  app.post("/v1/brands/:brandId/renames", async (c) => {
-    c.set("route", "brand_rename");
+  registerRoute(app, { method: "POST", path: "/v1/brands/:brandId/renames", name: "brand_rename" }, async (c) => {
     const raw = await bodyText(c);
     const result = await durableObject(c).renameBrand(workspace(c), c.req.param("brandId"), raw);
     return jsonResponse(JSON.parse(result), 200);
   });
 
   /** 草稿改選品牌：確認、改選、建新品牌都是同一個指令；失敗（含版本被別人推進）就全部不動。 */
-  app.post("/v1/drafts/:draftId/brand-assignments", async (c) => {
-    c.set("route", "draft_brand_assign");
+  registerRoute(app, { method: "POST", path: "/v1/drafts/:draftId/brand-assignments", name: "draft_brand_assign" }, async (c) => {
     const raw = await bodyText(c);
     const result = await durableObject(c).assignDraftBrand(workspace(c), c.req.param("draftId"), raw);
     return jsonResponse(JSON.parse(result), 200);
@@ -814,41 +799,35 @@ export function createApp(overrides: Partial<AppDeps> = {}): Hono<AppEnv> {
   // ---------------------------------------------------------------- 案子
 
   /** 這個帳號所有品牌的案子：歸案清單要能挑別的品牌的案子（依品牌、案子的建立順序）。 */
-  app.get("/v1/deals", async (c) => {
-    c.set("route", "deal_list_all");
+  registerRoute(app, { method: "GET", path: "/v1/deals", name: "deal_list_all" }, async (c) => {
     const deals = await durableObject(c).listAllDeals(workspace(c));
     return jsonResponse(JSON.parse(deals), 200);
   });
 
-  app.get("/v1/brands/:brandId/deals", async (c) => {
-    c.set("route", "deal_list");
+  registerRoute(app, { method: "GET", path: "/v1/brands/:brandId/deals", name: "deal_list" }, async (c) => {
     const deals = await durableObject(c).listDeals(workspace(c), c.req.param("brandId"));
     return jsonResponse(JSON.parse(deals), 200);
   });
 
-  app.post("/v1/brands/:brandId/deals", async (c) => {
-    c.set("route", "deal_create");
+  registerRoute(app, { method: "POST", path: "/v1/brands/:brandId/deals", name: "deal_create" }, async (c) => {
     const raw = await bodyText(c);
     const result = await durableObject(c).createDeal(workspace(c), c.req.param("brandId"), raw);
     return jsonResponse(JSON.parse(result), 201);
   });
 
-  app.get("/v1/deals/:dealId", async (c) => {
-    c.set("route", "deal_get");
+  registerRoute(app, { method: "GET", path: "/v1/deals/:dealId", name: "deal_get" }, async (c) => {
     const snapshot = await durableObject(c).dealSnapshot(workspace(c), c.req.param("dealId"));
     return jsonResponse(JSON.parse(snapshot), 200);
   });
 
-  app.post("/v1/deals/:dealId/renames", async (c) => {
-    c.set("route", "deal_rename");
+  registerRoute(app, { method: "POST", path: "/v1/deals/:dealId/renames", name: "deal_rename" }, async (c) => {
     const raw = await bodyText(c);
     const result = await durableObject(c).renameDeal(workspace(c), c.req.param("dealId"), raw);
     return jsonResponse(JSON.parse(result), 200);
   });
 
   /** 歸案：確認、改選、開新案都是同一個指令；改選失敗（含版本被別人推進）就全部不動。 */
-  app.post("/v1/drafts/:draftId/assignments", async (c) => {
-    c.set("route", "draft_assign");
+  registerRoute(app, { method: "POST", path: "/v1/drafts/:draftId/assignments", name: "draft_assign" }, async (c) => {
     const raw = await bodyText(c);
     const result = await durableObject(c).assignDraft(workspace(c), c.req.param("draftId"), raw);
     return jsonResponse(JSON.parse(result), 200);
@@ -856,23 +835,20 @@ export function createApp(overrides: Partial<AppDeps> = {}): Hono<AppEnv> {
 
   // ---------------------------------------------------------------- 變更（版本鎖＋冪等）
 
-  app.post("/v1/letters/:letterId/edits", async (c) => {
-    c.set("route", "letter_edit");
+  registerRoute(app, { method: "POST", path: "/v1/letters/:letterId/edits", name: "letter_edit" }, async (c) => {
     const raw = await bodyText(c);
     const receipt = await durableObject(c).applyLetterEdit(workspace(c), c.req.param("letterId"), raw);
     return jsonResponse(JSON.parse(receipt), 200);
   });
 
-  app.post("/v1/letters/:letterId/attachments", async (c) => {
-    c.set("route", "letter_attachment_edit");
+  registerRoute(app, { method: "POST", path: "/v1/letters/:letterId/attachments", name: "letter_attachment_edit" }, async (c) => {
     const raw = await bodyText(c);
     const receipt = await durableObject(c).applyLetterAttachmentEdit(workspace(c), c.req.param("letterId"), raw);
     return jsonResponse(JSON.parse(receipt), 200);
   });
 
   /** 「請 Missy 改」：AI 只產生 Suggestion，永遠不直接寫信稿。 */
-  app.post("/v1/letters/:letterId/rewrite", async (c) => {
-    c.set("route", "letter_rewrite");
+  registerRoute(app, { method: "POST", path: "/v1/letters/:letterId/rewrite", name: "letter_rewrite" }, async (c) => {
     const ctx = workspace(c);
     const letterId = LetterId.parse(c.req.param("letterId"));
     if (!letterId) throw ApiError.badRequest("letter_id 格式不正確");
@@ -915,15 +891,13 @@ export function createApp(overrides: Partial<AppDeps> = {}): Hono<AppEnv> {
     return jsonResponse(JSON.parse(suggestion), 201);
   });
 
-  app.post("/v1/pending/:pendingId/answers", async (c) => {
-    c.set("route", "pending_answer");
+  registerRoute(app, { method: "POST", path: "/v1/pending/:pendingId/answers", name: "pending_answer" }, async (c) => {
     const raw = await bodyText(c);
     const receipt = await durableObject(c).answerPending(workspace(c), c.req.param("pendingId"), raw);
     return jsonResponse(JSON.parse(receipt), 200);
   });
 
-  app.post("/v1/todos/:todoId/actions", async (c) => {
-    c.set("route", "todo_action");
+  registerRoute(app, { method: "POST", path: "/v1/todos/:todoId/actions", name: "todo_action" }, async (c) => {
     const ctx = workspace(c);
     const todoId = c.req.param("todoId");
     const raw = await bodyText(c);
@@ -965,8 +939,7 @@ export function createApp(overrides: Partial<AppDeps> = {}): Hono<AppEnv> {
     return jsonResponse(JSON.parse(receipt), 200);
   });
 
-  app.post("/v1/suggestions/:suggestionId/decisions", async (c) => {
-    c.set("route", "suggestion_decision");
+  registerRoute(app, { method: "POST", path: "/v1/suggestions/:suggestionId/decisions", name: "suggestion_decision" }, async (c) => {
     const raw = await bodyText(c);
     const receipt = await durableObject(c).decideSuggestion(workspace(c), c.req.param("suggestionId"), raw);
     return jsonResponse(JSON.parse(receipt), 200);
