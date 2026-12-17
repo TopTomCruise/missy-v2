@@ -184,6 +184,9 @@ class PendingAnswerOnlineTest {
         assertEquals(MutationSyncState.REJECTED, failed.pendingSync.getValue(pendingId).state)
         assertEquals(MutationRejection.OTHER, failed.pendingSync.getValue(pendingId).rejection)
         assertEquals(OnlineActionPhase.FAILED, editor.onlinePendingAnswerFor(pendingId)?.phase)
+        // 斷線是「留在原地等重試」：不能留補拉記號，否則下次開稿的補拉會把這一題靜默成已回答。
+        assertFalse("斷線不能留補拉記號", editor.needsRefresh(draftId))
+        assertEquals("重新訂閱也還是待查", PendingStatus.PENDING_STATUS_OPEN, draftUi().pending.single().status)
 
         assertTrue("有網路就能重試", repository.retryRejected(id) is RetryOutcome.Retried)
         assertEquals("同一個 id 重送", listOf(id, id), cloud.sentIds)

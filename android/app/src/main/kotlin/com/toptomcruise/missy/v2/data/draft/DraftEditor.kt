@@ -688,16 +688,24 @@ class DraftEditor(
         onlinePendingAnswers.discard(clientMutationId)
 
     /** 使用者按重試：同一個 client_mutation_id 再送一次（雲端已有冪等），base 用這一刻的已確認版號。 */
-    suspend fun retryOnlinePendingAnswer(clientMutationId: String): Boolean = retryOnlineAction(
-        online = onlinePendingAnswers,
-        clientMutationId = clientMutationId,
-        markRefreshNeeded = ::markRefreshNeeded,
-        refreshIfMarkedAndIdle = ::refreshIfMarkedAndIdle,
-        // 待查回答的 4xx／衝突是「雲端沒有套用」：同一個 id 只會拿回同一張拒絕回執，不再無限重送。
-        mustRestart = { false },
-        resendSameId = { action -> sendPendingAnswer(action) },
-        restart = { false },
-    )
+    suspend fun retryOnlinePendingAnswer(clientMutationId: String): Boolean {
+        val retried = retryOnlineAction(
+            online = onlinePendingAnswers,
+            clientMutationId = clientMutationId,
+            markRefreshNeeded = ::markRefreshNeeded,
+            refreshIfMarkedAndIdle = ::refreshIfMarkedAndIdle,
+            // 待查回答的 4xx／衝突是「雲端沒有套用」：同一個 id 只會拿回同一張拒絕回執，不再無限重送。
+            mustRestart = { false },
+            resendSameId = { action -> sendPendingAnswer(action) },
+            restart = { false },
+        )
+        onlinePendingAnswers.byId(clientMutationId)?.let { action ->
+            if (action.phase == OnlineActionPhase.FAILED && !action.needsRefresh) {
+                unmarkRefreshAfterRetryableFailure(action.draftId)
+            }
+        }
+        return retried
+    }
 
     /** 送出一次待查回答；成功才把雲端的版號與狀態寫進本機卡片，失敗只留重試記號。 */
     private suspend fun sendPendingAnswer(action: OnlinePendingAnswer): OnlineSendResult {
@@ -848,15 +856,23 @@ class DraftEditor(
     fun discardOnlineSuggestionDecision(clientMutationId: String): OnlineSuggestionDecision? =
         onlineSuggestionDecisions.discard(clientMutationId)
 
-    suspend fun retryOnlineSuggestionDecision(clientMutationId: String): Boolean = retryOnlineAction(
-        online = onlineSuggestionDecisions,
-        clientMutationId = clientMutationId,
-        markRefreshNeeded = ::markRefreshNeeded,
-        refreshIfMarkedAndIdle = ::refreshIfMarkedAndIdle,
-        mustRestart = { false },
-        resendSameId = { action -> sendSuggestionDecision(action) },
-        restart = { false },
-    )
+    suspend fun retryOnlineSuggestionDecision(clientMutationId: String): Boolean {
+        val retried = retryOnlineAction(
+            online = onlineSuggestionDecisions,
+            clientMutationId = clientMutationId,
+            markRefreshNeeded = ::markRefreshNeeded,
+            refreshIfMarkedAndIdle = ::refreshIfMarkedAndIdle,
+            mustRestart = { false },
+            resendSameId = { action -> sendSuggestionDecision(action) },
+            restart = { false },
+        )
+        onlineSuggestionDecisions.byId(clientMutationId)?.let { action ->
+            if (action.phase == OnlineActionPhase.FAILED && !action.needsRefresh) {
+                unmarkRefreshAfterRetryableFailure(action.draftId)
+            }
+        }
+        return retried
+    }
 
     /** 送出一次建議決定；雲端收下之後才把信稿（採用）與建議狀態寫進本機。 */
     private suspend fun sendSuggestionDecision(action: OnlineSuggestionDecision): OnlineSendResult {
@@ -943,6 +959,7 @@ class DraftEditor(
                     if (failed != null) {
                         rejected += clientMutationId
                         if (failed.needsRefresh) refreshDraftIds += failed.draftId
+                        else unmarkRefreshAfterRetryableFailure(failed.draftId)
                     }
                 }
             }
@@ -972,6 +989,7 @@ class DraftEditor(
                     if (failed != null) {
                         rejected += clientMutationId
                         if (failed.needsRefresh) refreshDraftIds += failed.draftId
+                        else unmarkRefreshAfterRetryableFailure(failed.draftId)
                     }
                 }
             }
@@ -1476,6 +1494,20 @@ class DraftEditor(
     }
 
     fun needsRefresh(draftId: String): Boolean = vault.setting(refreshKey(draftId)) == "1"
+
+    /**
+     * 斷線（雲端可能沒收下）是「留在原地等重試」，不是「回去對一次雲端」。
+     * 送出前先留下的補拉記號在這裡收起來：否則下次開稿的補拉會把這一筆靜默成雲端那一版，
+     * 畫面就從「回到原狀＋重試」偷偷變成「已完成」。
+     * 同一份草稿還有別筆真的要補拉（被拒、衝突）就留著。
+     */
+    private fun unmarkRefreshAfterRetryableFailure(draftId: String) {
+        if (onlinePendingAnswers.inFlight(draftId).any { it.needsRefresh }) return
+        if (onlineSuggestionDecisions.inFlight(draftId).any { it.needsRefresh }) return
+        if (onlineTodoActionsInFlight(draftId).any { it.needsRefresh }) return
+        if (vault.mutations().any { draftIdOf(it) == draftId && it.status == MutationStatus.PENDING }) return
+        vault.setSetting(refreshKey(draftId), "0")
+    }
 
     /** 給 UI／Repository 在復原後找這份草稿：那一列可能已被刪掉，先在手上前查。 */
     fun draftIdOfMutation(clientMutationId: String): String? =

@@ -194,6 +194,11 @@ class SuggestionDecisionOnlineTest {
         assertEquals(MutationSyncState.REJECTED, failed.letterSync.getValue(letterId).state)
         assertEquals(MutationRejection.OTHER, failed.letterSync.getValue(letterId).rejection)
         assertEquals(OnlineActionPhase.FAILED, editor.onlineSuggestionDecisionFor(letterId)?.phase)
+        // 斷線是「留在原地等重試」：不能留補拉記號，否則下次開稿的補拉會把這一筆靜默成雲端那一版。
+        assertFalse("斷線不能留補拉記號", editor.needsRefresh(draftId))
+        val reopenedView = draftUi()
+        assertEquals("重新訂閱也還是原文", original, reopenedView.letters.single().subject)
+        assertEquals(SuggestionState.SUGGESTION_STATE_PENDING, reopenedView.suggestions.single().state)
 
         assertTrue(repository.retryRejected(id) is RetryOutcome.Retried)
         assertEquals("同一個 id 重送", listOf(id, id), cloud.sentIds)
