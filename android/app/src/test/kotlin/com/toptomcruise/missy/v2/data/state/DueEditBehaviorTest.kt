@@ -27,6 +27,7 @@ import com.toptomcruise.missy.v2.data.domain.DueReminderState
 import com.toptomcruise.missy.v2.data.domain.DueReminderKey
 import com.toptomcruise.missy.v2.data.draft.DraftEditor
 import com.toptomcruise.missy.v2.data.draft.LegacyWriteDrain
+import com.toptomcruise.missy.v2.data.draft.OnlineActionPhase
 import com.toptomcruise.missy.v2.data.draft.LegacyWriteStatus
 import com.toptomcruise.missy.v2.data.draft.PendingMutation
 import com.toptomcruise.missy.v2.data.draft.UndoWindow
@@ -1209,14 +1210,22 @@ class DueEditBehaviorTest {
                 rig.settle()
 
                 for ((todo, name) in listOf(rig.first to "A", rig.second to "B")) {
+                    // 佇列已空＝沒有等送的舊列，也沒有還在路上的連網動作。
                     if (rig.vault.legacyWritesForEntity(todo).isNotEmpty()) continue
+                    if (rig.editor.onlineTodoAction(todo) != null) continue
                     val submitted = if (todo == rig.first) rig.submittedFirst else rig.submittedSecond
                     val state = rig.repository.dueReplyState(todo)
                     if (submitted == 0 && state != DueReplyState.None) {
                         violations += "序列 $index（seed $seed）$name 沒送出過卻是 $state：${log.joinToString(" ")}"
                     }
-                    if (submitted > 0 && state !is DueReplyState.Settled) {
-                        violations += "序列 $index（seed $seed）$name 佇列已空卻停在 $state：${log.joinToString(" ")}"
+                    // 送出去過、而且沒有任何東西還在路上：只能有結果或「這一筆沒有被雲端收下」。
+                    // 連網送出的是同一個 id 重試，明確拒絕之後就到此為止（沒有回執、也不再排隊），
+                    // 所以 None 是合法的收尾；留在 Waiting 才是卡住。
+                    if (submitted > 0 && state is DueReplyState.Waiting) {
+                        violations += "序列 $index（seed $seed）$name 佇列已空卻停在 $state" +
+                            " record=${rig.repository.dueReplies.value[todo]}" +
+                            " rev=${rig.vault.todo(todo)?.revision}" +
+                            "：${log.joinToString(" ")}"
                     }
                 }
             } finally {
@@ -1488,12 +1497,20 @@ class DueEditBehaviorTest {
         }
 
         suspend fun retryOne(): RetryOutcome? {
-            val row = vault.legacyWrites().firstOrNull { it.status == LegacyWriteStatus.REJECTED } ?: return null
-            return runCatching { repository.retryRejected(row.clientMutationId) }.getOrNull()
+            val row = vault.legacyWrites().firstOrNull { it.status == LegacyWriteStatus.REJECTED }
+            if (row != null) return runCatching { repository.retryRejected(row.clientMutationId) }.getOrNull()
+            val online = listOf(first, second)
+                .mapNotNull { editor.onlineTodoAction(it) }
+                .firstOrNull { it.phase == OnlineActionPhase.FAILED }
+                ?: return null
+            return runCatching { repository.retryRejected(online.clientMutationId) }.getOrNull()
         }
 
+        /** 這個 rig 自己的資料入口：連網動作只存在這一組 editor 的記憶體，別組的 flush 看不到。 */
         suspend fun pump() {
-            runCatching { flushAll() }
+            clock.now += UndoWindow.WINDOW_MS
+            runCatching { repository.flushOnlineTodoActions() }
+            runCatching { sender.drain() }
         }
 
         /** 收尾：能送就送、被拒絕就重試一次，還送不出去就放棄，讓每個序列都在佇列清空後受檢。 */
@@ -1501,6 +1518,12 @@ class DueEditBehaviorTest {
             repeat(3) { pump() }
             for (row in vault.legacyWrites().filter { it.status == LegacyWriteStatus.REJECTED }) {
                 if (runCatching { repository.retryRejected(row.clientMutationId) }.getOrNull() is RetryOutcome.Retried) {
+                    pump()
+                }
+            }
+            for (action in listOf(first, second).mapNotNull { editor.onlineTodoAction(it) }
+                .filter { it.phase == OnlineActionPhase.FAILED }) {
+                if (runCatching { repository.retryRejected(action.clientMutationId) }.getOrNull() is RetryOutcome.Retried) {
                     pump()
                 }
             }
