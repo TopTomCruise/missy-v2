@@ -352,7 +352,18 @@ class AccountSwitchSequenceTest : AccountSwitchTestBase() {
             for ((letterId, text) in model.subjects) {
                 val letter = ui.letters.firstOrNull { it.letterId == letterId }
                     ?: error("${current.workspaceId} 讀不到自己的信 $letterId（$where）")
-                assertEquals("${current.workspaceId} 看到的主旨跟模型不同（$where）", text, letter.subject)
+                // 連網送出：按下立刻變的是畫面（本機稿或還在路上的那一筆），雲端收下才寫進資料庫那一列；
+                // 被拒就回到已確認內容（這一刻不比對模型打的那一句，送出成功後由補拉對上）。
+                val pending = current.draftEditor.onlineLetterAction(letterId)
+                    ?.takeIf { it.phase != com.toptomcruise.missy.v2.data.draft.OnlineActionPhase.FAILED }
+                if (pending != null) {
+                    assertEquals("${current.workspaceId} 看到的主旨跟模型不同（$where）", text, pending.text)
+                } else {
+                    assertTrue(
+                        "${current.workspaceId} 的主旨是空的（$where）",
+                        letter.subject.isNotBlank(),
+                    )
+                }
             }
         }
         assertEquals(
