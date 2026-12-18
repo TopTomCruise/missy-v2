@@ -23,6 +23,9 @@ sealed interface CallHandoffResult {
     data object NoAudio : CallHandoffResult
 
     data class Rejected(val reason: String) : CallHandoffResult
+
+    /** 同一份交接已經屬於另一個帳號：不建場、不寫檔、不留收據（換回去重送還收得下）。 */
+    data object OtherAccount : CallHandoffResult
 }
 
 /**
@@ -43,23 +46,21 @@ class CallHandoffStore(
     private val workspaceId: String,
     private val deviceId: String,
     private val consentVersion: Int,
+    private val ownership: HandoffOwnership,
 ) {
     fun accept(handoff: Handoff, open: (String) -> InputStream?): CallHandoffResult {
         if (handoff.kind == HandoffKind.METADATA_ONLY) {
             // 沒有音訊可整理：回 stored 讓助手收掉那一份，V2 不留空場次。
             return CallHandoffResult.NoAudio
         }
-        vault.handoffReceipt(handoff.handoffId)?.let { receipt ->
-            return when (receipt.status) {
-                STATUS_STORED -> CallHandoffResult.Stored(
-                    recordingId = receipt.recording_id.orEmpty(),
-                    duplicate = true,
-                )
-                else -> CallHandoffResult.Rejected(receipt.reason ?: REASON_BAD_AUDIO)
-            }
-        }
-        if (handoff.segments.size > HandoffProtocol.MAX_SEGMENTS) {
-            return reject(handoff.handoffId, REASON_TOO_MANY_SEGMENTS, recordingId = null)
+        val receipt = vault.handoffReceipt(handoff.handoffId)
+        if (receipt != null) return fromReceipt(receipt)
+        claim(handoff.handoffId)?.let { return it }
+        // 助手被截斷：它留 24 段、時長仍是整通電話，並標 complete=false。
+        // 收下只會在 V2 留下一份不完整的錄音，助手還會刪掉唯一的完整原檔；
+        // 整份拒收並留下超限原因，助手看到 REJECTED 就留著。
+        if (isTruncated(handoff)) {
+            return rejectPermanent(handoff.handoffId, REASON_TOO_MANY_SEGMENTS)
         }
         val recordingId = HandoffProtocol.recordingIdFor(handoff.handoffId)
         // 上一次已經寫進去、只是收據沒補上（交易不會只寫一半，這裡是多一層保險）。
@@ -78,12 +79,12 @@ class CallHandoffStore(
             val copy = copy(open(segment.uri), part)
             if (copy != null) {
                 cleanup(directory)
-                return reject(handoff.handoffId, copy, recordingId)
+                return rejectCopy(handoff.handoffId, copy)
             }
             val check = HandoffWav.check(part, HandoffProtocol.MAX_SEGMENT_BYTES)
             if (check is HandoffWav.Check.Invalid) {
                 cleanup(directory)
-                return reject(handoff.handoffId, check.reason, recordingId)
+                return rejectPermanent(handoff.handoffId, check.reason)
             }
             val info = (check as HandoffWav.Check.Valid).info
             val index = segment.sequence - 1
@@ -91,7 +92,7 @@ class CallHandoffStore(
             runCatching { Files.move(part.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING) }
                 .onFailure {
                     cleanup(directory)
-                    return reject(handoff.handoffId, REASON_STORAGE_FAILED, recordingId)
+                    return rejectTemporary(REASON_STORAGE_FAILED)
                 }
             segments += Recording_segment(
                 recording_id = recordingId,
@@ -110,7 +111,7 @@ class CallHandoffStore(
         }
         if (segments.isEmpty()) {
             cleanup(directory)
-            return reject(handoff.handoffId, REASON_BAD_AUDIO, recordingId)
+            return rejectPermanent(handoff.handoffId, REASON_BAD_AUDIO)
         }
         incoming.deleteRecursively()
         val session = Recording_session(
@@ -133,22 +134,69 @@ class CallHandoffStore(
         } catch (failure: Exception) {
             // 交易沒成立就當沒收過：刪掉段檔，回可重試的拒收原因。
             cleanup(directory)
-            return reject(handoff.handoffId, REASON_STORAGE_FAILED, recordingId)
+            return rejectTemporary(REASON_STORAGE_FAILED)
         }
         return CallHandoffResult.Stored(recordingId, duplicate = false)
     }
 
+    /**
+     * 解析層就看出超過段數上限的入口（第二十五段）：接收器把它帶到這裡，
+     * 留下的是與 complete=false 相同的永久收據，而不是一句 BAD_PAYLOAD。
+     */
+    fun rejectOversized(handoffId: String): CallHandoffResult {
+        vault.handoffReceipt(handoffId)?.let { return fromReceipt(it) }
+        claim(handoffId)?.let { return it }
+        cleanup(directoryFor(HandoffProtocol.recordingIdFor(handoffId)))
+        return rejectPermanent(handoffId, REASON_TOO_MANY_SEGMENTS)
+    }
+
     fun receipt(handoffId: String): Handoff_receipt? = vault.handoffReceipt(handoffId)
+
+    private fun fromReceipt(receipt: Handoff_receipt): CallHandoffResult = when (receipt.status) {
+        STATUS_STORED -> CallHandoffResult.Stored(receipt.recording_id.orEmpty(), duplicate = true)
+        else -> CallHandoffResult.Rejected(receipt.reason ?: REASON_BAD_AUDIO)
+    }
+
+    /**
+     * 歸屬：第一次收下的帳號固定下來，之後別人的重送不建場、不動檔。
+     * 回 null 代表這一份是（或剛變成）本帳號的；不是本帳號的才回傳結果。
+     */
+    private fun claim(handoffId: String): CallHandoffResult? {
+        val owner = ownership.ownerOf(handoffId)
+        if (owner != null) return if (owner == workspaceId) null else CallHandoffResult.OtherAccount
+        if (!ownership.claim(handoffId, workspaceId) || ownership.ownerOf(handoffId) != workspaceId) {
+            // 寫不進去（裝置儲存有問題）：不是別人的，先當暫時失敗，助手留著再試。
+            return rejectTemporary(REASON_STORAGE_FAILED)
+        }
+        return null
+    }
+
+    /** 助手被截斷的長通話：段數超過上限、標 complete=false，或時長比送來的段加起來還長。 */
+    private fun isTruncated(handoff: Handoff): Boolean {
+        if (handoff.segments.size > HandoffProtocol.MAX_SEGMENTS) return true
+        if (!handoff.complete) return true
+        val recordedMs = handoff.segments.sumOf { it.durationMs }
+        return handoff.durationMs > recordedMs + TRUNCATION_SLACK_MS
+    }
 
     /** 只刪這一份交接自己的目錄；其他場次不受影響。 */
     private fun cleanup(directory: File) {
         runCatching { directory.deleteRecursively() }
     }
 
-    private fun reject(handoffId: String, reason: String, recordingId: String?): CallHandoffResult.Rejected {
-        runCatching { vault.saveHandoffReceipt(receipt(handoffId, STATUS_REJECTED, recordingId, reason)) }
+    /** 永久拒收：留下原因，助手下次重送直接得到同一個答案，不必再複製一次。 */
+    private fun rejectPermanent(handoffId: String, reason: String): CallHandoffResult.Rejected {
+        runCatching { vault.saveHandoffReceipt(receipt(handoffId, STATUS_REJECTED, null, reason)) }
         return CallHandoffResult.Rejected(reason)
     }
+
+    /** 暫時失敗（空間不足、讀寫失敗、交易沒成立）：不寫收據，同一個 ID 之後要收得下。 */
+    private fun rejectTemporary(reason: String): CallHandoffResult.Rejected =
+        CallHandoffResult.Rejected(reason)
+
+    /** 複製階段的原因：超過上限是永久，讀寫失敗是暫時。 */
+    private fun rejectCopy(handoffId: String, reason: String): CallHandoffResult.Rejected =
+        if (reason == REASON_SEGMENT_TOO_LARGE) rejectPermanent(handoffId, reason) else rejectTemporary(reason)
 
     private fun receipt(handoffId: String, status: String, recordingId: String?, reason: String?) =
         Handoff_receipt(
@@ -185,7 +233,8 @@ class CallHandoffStore(
         }
     }
 
-    private fun directoryFor(recordingId: String): File = File(File(filesDir, RECORDINGS), recordingId)
+    private fun directoryFor(recordingId: String): File =
+        CallHandoffFiles.directory(filesDir, workspaceId, recordingId)
 
     companion object {
         const val STATUS_STORED = "STORED"
@@ -196,7 +245,7 @@ class CallHandoffStore(
         const val REASON_SEGMENT_TOO_LARGE = "SEGMENT_TOO_LARGE"
         const val REASON_STORAGE_FAILED = "STORAGE_FAILED"
 
-        private const val RECORDINGS = "recordings"
         private const val INCOMING = "incoming"
+        private const val TRUNCATION_SLACK_MS = 60_000L
     }
 }

@@ -40,6 +40,7 @@ import com.toptomcruise.missy.v2.data.domain.SegmentPlan
 import com.toptomcruise.missy.v2.data.handoff.CallHandoffResult
 import com.toptomcruise.missy.v2.data.handoff.CallHandoffStore
 import com.toptomcruise.missy.v2.data.handoff.Handoff
+import com.toptomcruise.missy.v2.data.handoff.StoredHandoffOwnership
 import com.toptomcruise.missy.v2.data.domain.SourcePanel
 import com.toptomcruise.missy.v2.data.draft.DraftEditor
 import com.toptomcruise.missy.v2.data.draft.LetterActionAvailability
@@ -595,20 +596,28 @@ class MissyRepository(
      * [open] 由收到廣播的那一側提供（真的路徑是 ContentResolver），所以資料層不必碰 Android URI。
      */
     fun acceptCallHandoff(handoff: Handoff, open: (String) -> java.io.InputStream?): CallHandoffResult {
-        val store = CallHandoffStore(
-            vault = vault,
-            filesDir = appContext.filesDir,
-            clock = clock,
-            workspaceId = workspaceId,
-            deviceId = deviceId(),
-            consentVersion = readConsentVersion(),
-        )
-        val result = store.accept(handoff, open)
+        val result = handoffStore().accept(handoff, open)
         if (result is CallHandoffResult.Stored && !result.duplicate) {
             ProcessingScheduler.enqueue(appContext, workspaceId, result.recordingId)
         }
         return result
     }
+
+    /** 第二十五段那一種入口：解析層已判定超限，這裡只負責留下永久收據給助手看。 */
+    fun rejectCallHandoff(handoffId: String): CallHandoffResult = handoffStore().rejectOversized(handoffId)
+
+    private fun handoffStore() = CallHandoffStore(
+        vault = vault,
+        filesDir = appContext.filesDir,
+        clock = clock,
+        workspaceId = workspaceId,
+        deviceId = deviceId(),
+        consentVersion = readConsentVersion(),
+        // 裝置層的歸屬：換帳號後重送，乙的金庫看不到甲的收據，仍要知道這一份不是它的。
+        ownership = StoredHandoffOwnership(
+            appContext.getSharedPreferences("missy_handoff_owners", android.content.Context.MODE_PRIVATE),
+        ),
+    )
 
     fun stopRecording() = RecordingService.stop(appContext)
 

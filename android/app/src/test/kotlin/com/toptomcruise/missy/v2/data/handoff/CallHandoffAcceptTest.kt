@@ -111,6 +111,32 @@ class CallHandoffAcceptTest : AccountSwitchTestBase() {
         )
     }
 
+    @Test
+    fun `replayAfterAccountSwitch 切到乙後重送同一份不替乙建場也不動甲的音檔`() {
+        val app = launchApp()
+        app.signIn(WORKSPACE)
+        val accountA = app.currentAccount()
+        val mine = stored(accountA.repository.acceptCallHandoff(handoff(), open()))
+        val files = accountA.vault.segments(mine.recordingId).associate {
+            it.file_path to File(it.file_path).readBytes().toList()
+        }
+        assertTrue(files.isNotEmpty())
+
+        app.signIn(HandoffFixtures.OTHER_WORKSPACE)
+        val accountB = app.currentAccount()
+        val result = accountB.repository.acceptCallHandoff(handoff(), open())
+
+        assertEquals("同一份交接只屬於第一次收下它的帳號", CallHandoffResult.OtherAccount, result)
+        assertTrue("乙不能因為重送多一場", accountB.vault.allSessions().isEmpty())
+        assertEquals(
+            "甲的音檔不能被乙覆寫或刪掉",
+            files,
+            accountA.vault.segments(mine.recordingId).associate {
+                it.file_path to File(it.file_path).readBytes().toList()
+            },
+        )
+    }
+
     private fun stored(result: CallHandoffResult): CallHandoffResult.Stored {
         assertTrue("預期收下：$result", result is CallHandoffResult.Stored)
         return result as CallHandoffResult.Stored

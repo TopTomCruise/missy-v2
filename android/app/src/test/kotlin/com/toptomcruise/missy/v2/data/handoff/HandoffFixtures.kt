@@ -15,17 +15,53 @@ internal object HandoffFixtures {
         kind: HandoffKind = HandoffKind.AUDIO,
         source: HandoffSource = HandoffSource.PHONE_INCOMING,
         segments: Int = 2,
+        complete: Boolean = true,
+        /** 小 app 被截斷時保留整個通話時長，但只送得出上限內的段；預設等於各段之和。 */
+        durationMs: Long = segments * 1_000L,
+        segmentMs: Long = 1_000L,
     ) = Handoff(
         handoffId = handoffId,
         kind = kind,
         sourceKind = source,
         occurredAtMs = OCCURRED,
-        durationMs = segments * 1_000L,
-        complete = true,
+        durationMs = durationMs,
+        complete = complete,
         segments = (1..segments).map {
-            HandoffSegment(it, segmentUri(handoffId, it), 1_000)
+            HandoffSegment(it, segmentUri(handoffId, it), segmentMs)
         },
     )
+
+    /** 助手 HandoffEntry.toJson 的形狀；用來走「從 payload 進來」的那條入口。 */
+    fun payload(handoffId: String = HANDOFF_ID, segments: Int = 2, complete: Boolean = true): String = buildString {
+        append('{')
+        append("\"schemaVersion\":1,\"protocol\":1,\"kind\":\"AUDIO\",\"handoffId\":\"$handoffId\",")
+        append("\"sourceKind\":\"PHONE_INCOMING\",\"occurredAt\":\"2026-12-18T06:00:00Z\",")
+        append("\"durationMs\":${segments * 1_000L},\"direction\":\"INCOMING\",")
+        append("\"phoneNumber\":null,\"callerName\":null,\"audioSides\":\"BOTH\",\"complete\":$complete,")
+        append("\"channelLayout\":\"MONO_MIXED\",\"segments\":[")
+        append(
+            (1..segments).joinToString(",") {
+                """{"sequence":$it,"durationMs":1000,"uri":"${segmentUri(handoffId, it)}"}"""
+            },
+        )
+        append("]}")
+    }
+
+    /** 測試用的歸屬：正式路徑是裝置上的 SharedPreferences，跨帳號共用同一份。 */
+    class Ownership : HandoffOwnership {
+        private val owners = mutableMapOf<String, String>()
+
+        override fun ownerOf(handoffId: String): String? = owners[handoffId]
+
+        override fun claim(handoffId: String, workspaceId: String): Boolean {
+            val owner = owners[handoffId]
+            if (owner == null) {
+                owners[handoffId] = workspaceId
+                return true
+            }
+            return owner == workspaceId
+        }
+    }
 
     fun segmentUri(handoffId: String, sequence: Int) =
         "content://${HandoffProtocol.HELPER_FILES_AUTHORITY}/handoffs/$handoffId/$sequence.wav"

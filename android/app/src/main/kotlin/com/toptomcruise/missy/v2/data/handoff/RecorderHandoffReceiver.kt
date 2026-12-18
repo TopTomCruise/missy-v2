@@ -41,26 +41,36 @@ class RecorderHandoffReceiver : BroadcastReceiver() {
     private fun handleHandoff(context: Context, payload: String?) {
         // 助手重送與第一次可能同時到：檢查收據、複製、寫入不能交錯。
         synchronized(RecorderHandoffReceiver::class.java) {
-            val parsed = HandoffProtocol.parse(payload)
-            if (parsed is HandoffProtocol.Parsed.Invalid) {
-                // 壞掉的也回一句，否則助手會一直重送同一份。
-                HandoffProtocol.handoffId(payload)?.let {
-                    ack(context, it, HandoffProtocol.STATUS_REJECTED, HandoffAck.BAD_PAYLOAD)
+            when (val step = HandoffIntake.of(payload)) {
+                is HandoffIntake.Step.Bad -> {
+                    // 壞掉的也回一句，否則助手會一直重送同一份。
+                    step.handoffId?.let { ack(context, it, HandoffProtocol.STATUS_REJECTED, HandoffAck.BAD_PAYLOAD) }
                 }
-                return
+                is HandoffIntake.Step.Oversized -> {
+                    // 第二十五段不是一般壞 payload：要留下 TOO_MANY_SEGMENTS 的收據，
+                    // 助手才知道為什麼不收，也不會刪掉唯一的完整原檔。
+                    val account = container(context)?.account
+                    if (account == null) {
+                        ack(context, step.handoffId, HandoffProtocol.STATUS_REJECTED, HandoffAck.NOT_SIGNED_IN)
+                        return
+                    }
+                    val (status, problem) = HandoffAck.of(account.repository.rejectCallHandoff(step.handoffId))
+                    ack(context, step.handoffId, status, problem)
+                }
+                is HandoffIntake.Step.Accept -> {
+                    val account = container(context)?.account
+                    if (account == null) {
+                        // 沒登入不是壞掉：助手保留那一份，等下一次重送。
+                        ack(context, step.handoff.handoffId, HandoffProtocol.STATUS_REJECTED, HandoffAck.NOT_SIGNED_IN)
+                        return
+                    }
+                    val result = account.repository.acceptCallHandoff(step.handoff) { uri ->
+                        runCatching { context.contentResolver.openInputStream(Uri.parse(uri)) }.getOrNull()
+                    }
+                    val (status, problem) = HandoffAck.of(result)
+                    ack(context, step.handoff.handoffId, status, problem)
+                }
             }
-            val handoff = (parsed as HandoffProtocol.Parsed.Ok).value
-            val account = container(context)?.account
-            if (account == null) {
-                // 沒登入不是壞掉：助手保留那一份，等下一次重送。
-                ack(context, handoff.handoffId, HandoffProtocol.STATUS_REJECTED, HandoffAck.NOT_SIGNED_IN)
-                return
-            }
-            val result = account.repository.acceptCallHandoff(handoff) { uri ->
-                runCatching { context.contentResolver.openInputStream(Uri.parse(uri)) }.getOrNull()
-            }
-            val (status, problem) = HandoffAck.of(result)
-            ack(context, handoff.handoffId, status, problem)
         }
     }
 
@@ -102,12 +112,15 @@ class RecorderHandoffReceiver : BroadcastReceiver() {
 object HandoffAck {
     const val NOT_SIGNED_IN = "NOT_SIGNED_IN"
     const val BAD_PAYLOAD = "BAD_PAYLOAD"
+    const val OTHER_ACCOUNT = "OTHER_ACCOUNT"
 
     fun of(result: CallHandoffResult): Pair<String, String?> = when (result) {
         is CallHandoffResult.Stored -> HandoffProtocol.STATUS_STORED to null
         // 沒有音訊可整理：助手可以收掉那一份，V2 沒有要多一場空的。
         CallHandoffResult.NoAudio -> HandoffProtocol.STATUS_STORED to null
         is CallHandoffResult.Rejected -> HandoffProtocol.STATUS_REJECTED to result.reason
+        // 換了帳號：這一份還在這裡等原帳號，助手留著原檔，換回去重送就能收下。
+        CallHandoffResult.OtherAccount -> HandoffProtocol.STATUS_REJECTED to HandoffAck.OTHER_ACCOUNT
     }
 }
 
@@ -116,12 +129,12 @@ object HandoffAck {
  * 沒有安裝助手就什麼都不做（V2 沒有通話錄音來源）。
  */
 object HandoffResend {
+    /**
+     * 不先查安裝狀態：兩邊 targetSdk 都是 36，沒有 `<queries>` 宣告時
+     * `getPackageInfo` 對已安裝的小 app 也會回查無；補送因此漏掉，助手手上的原音就沒人收。
+     * 顯式廣播只有同簽章且宣告了這個接收器的小 app 收得到，送給沒安裝的元件由系統直接丟棄。
+     */
     fun requestPending(context: Context) {
-        val installed = runCatching {
-            context.packageManager.getPackageInfo(HandoffProtocol.HELPER_PACKAGE, 0)
-            true
-        }.getOrDefault(false)
-        if (!installed) return
         val intent = Intent(HandoffProtocol.ACTION_RESEND)
             .setComponent(ComponentName(HandoffProtocol.HELPER_PACKAGE, HandoffProtocol.HELPER_RECEIVER))
         runCatching { context.sendBroadcast(intent) }

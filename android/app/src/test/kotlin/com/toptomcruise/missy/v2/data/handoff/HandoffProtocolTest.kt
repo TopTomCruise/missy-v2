@@ -65,7 +65,11 @@ class HandoffProtocolTest {
     @Test
     fun `超過二十四段整份拒收`() {
         val many = (1..25).map { segment(it, 1_000) }
-        assertEquals("segments", invalidReason(HandoffProtocol.parse(payload(segments = many))))
+        assertEquals(
+            HandoffIntake.REASON_TOO_MANY_SEGMENTS,
+            invalidReason(HandoffProtocol.parse(payload(segments = many))),
+            "超限要與缺段分開，接收器才知道要留下永久收據",
+        )
     }
 
     @Test

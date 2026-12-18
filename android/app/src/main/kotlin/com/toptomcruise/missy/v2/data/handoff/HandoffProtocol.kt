@@ -125,7 +125,8 @@ object HandoffProtocol {
             else -> return Parsed.Invalid("kind")
         }
         val segments = obj.optJSONArray("segments") ?: return Parsed.Invalid("segments")
-        if (segments.length() > MAX_SEGMENTS) return Parsed.Invalid("segments")
+        // 與「缺段」分開：這一種要在 Store 留下 TOO_MANY_SEGMENTS 的永久收據。
+        if (segments.length() > MAX_SEGMENTS) return Parsed.Invalid(HandoffIntake.REASON_TOO_MANY_SEGMENTS)
         val parsed = ArrayList<HandoffSegment>(segments.length())
         for (index in 0 until segments.length()) {
             val segment = segments.optJSONObject(index) ?: return Parsed.Invalid("segment")

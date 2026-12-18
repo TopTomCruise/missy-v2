@@ -30,6 +30,7 @@ class CallHandoffStoreTest {
     private val clock = FixedClock(OCCURRED + 60_000)
     private val filesDir: File = TestDatabaseDirs.newDir("handoff-")
     private val vault = Vault(testDatabase(), clock)
+    private val ownership = HandoffFixtures.Ownership()
 
     @Test
     fun `S-148 沒有行事曆事件仍建立一場錄音且不是會議`() {
@@ -80,13 +81,13 @@ class CallHandoffStoreTest {
         try {
             val firstVault = Vault(MissyDatabase(driver), clock)
             val first = stored(
-                CallHandoffStore(firstVault, filesDir, clock, WORKSPACE, "dev", 1).accept(handoff(), open()),
+                CallHandoffStore(firstVault, filesDir, clock, WORKSPACE, "dev", 1, ownership).accept(handoff(), open()),
             )
             val reopenedDriver = JdbcSqliteDriver("jdbc:sqlite:${file.absolutePath}")
             try {
                 val reopened = Vault(MissyDatabase(reopenedDriver), clock)
                 val again = stored(
-                    CallHandoffStore(reopened, filesDir, clock, WORKSPACE, "dev", 1).accept(handoff(), open()),
+                    CallHandoffStore(reopened, filesDir, clock, WORKSPACE, "dev", 1, ownership).accept(handoff(), open()),
                 )
                 assertTrue(again.duplicate)
                 assertEquals(first.recordingId, again.recordingId)
@@ -110,7 +111,7 @@ class CallHandoffStoreTest {
         assertEquals(CallHandoffResult.Rejected(CallHandoffStore.REASON_BAD_AUDIO), result)
         assertNull(vault.session(recordingId))
         assertTrue(vault.segments(recordingId).isEmpty())
-        assertFalse(File(filesDir, "recordings/$recordingId").exists(), "不留半份檔")
+        assertFalse(handoffDir(WORKSPACE, recordingId).exists(), "不留半份檔")
         assertTrue(vault.session("rec_other") != null, "其他場次照常")
         assertEquals(
             CallHandoffStore.REASON_BAD_AUDIO,
@@ -129,15 +130,87 @@ class CallHandoffStoreTest {
     }
 
     @Test
-    fun `讀不到來源那一份不留半份錄音`() {
+    fun `retryAfterReadRestored 暫時讀不到的那一份恢復後同一 ID 仍收得下`() {
         val recordingId = HandoffProtocol.recordingIdFor(HANDOFF_ID)
 
-        val result = store().accept(handoff()) { null }
+        val first = store().accept(handoff()) { null }
 
-        assertEquals(CallHandoffResult.Rejected(CallHandoffStore.REASON_STORAGE_FAILED), result)
+        assertEquals(CallHandoffResult.Rejected(CallHandoffStore.REASON_STORAGE_FAILED), first)
         assertNull(vault.session(recordingId))
-        assertFalse(File(filesDir, "recordings/$recordingId").exists())
-        assertEquals(CallHandoffStore.REASON_STORAGE_FAILED, vault.handoffReceipt(HANDOFF_ID)!!.reason)
+        assertFalse(handoffDir(WORKSPACE, recordingId).exists(), "不留半份檔")
+        assertNull(vault.handoffReceipt(HANDOFF_ID), "暫時失敗不是永久拒收，不能留下會擋住重送的收據")
+
+        // 權限補回來（或空間空出來）後，新的 Store、同一份交接、同一個 ID 要真的收下。
+        val retry = stored(store().accept(handoff(), open()))
+
+        assertFalse(retry.duplicate)
+        assertEquals(2, vault.segments(retry.recordingId).size)
+        assertEquals(CallHandoffStore.STATUS_STORED, vault.handoffReceipt(HANDOFF_ID)!!.status)
+    }
+
+    @Test
+    fun `truncatedHelperMustNotDeleteOriginal 被截斷的長通話整份拒收並留下超限原因`() {
+        // 小 app 的 HandoffAudio 只留 24 段，但 payload 保留整個通話時長並設 complete=false。
+        val truncated = handoff(
+            segments = HandoffProtocol.MAX_SEGMENTS,
+            complete = false,
+            durationMs = 14_401_000,
+            segmentMs = HandoffProtocol.MAX_SEGMENT_MS,
+        )
+
+        val result = store().accept(truncated, open())
+
+        assertEquals(CallHandoffResult.Rejected(CallHandoffStore.REASON_TOO_MANY_SEGMENTS), result)
+        assertEquals(
+            HandoffProtocol.STATUS_REJECTED to CallHandoffStore.REASON_TOO_MANY_SEGMENTS,
+            HandoffAck.of(result),
+            "助手只刪 STORED 的那一份，回 REJECTED 它才會留著唯一的完整原檔",
+        )
+        assertEquals(
+            CallHandoffStore.REASON_TOO_MANY_SEGMENTS,
+            vault.handoffReceipt(HANDOFF_ID)!!.reason,
+            "永久拒收要留下可查的原因",
+        )
+        assertTrue(vault.allSessions().isEmpty(), "被截斷的不能當成完整的一場")
+        assertFalse(handoffDir(WORKSPACE, HandoffProtocol.recordingIdFor(HANDOFF_ID)).exists())
+    }
+
+    @Test
+    fun `replayAfterAccountChange 兩個帳號共用 filesDir 也不會覆寫或刪掉別人的檔案`() {
+        val otherVault = Vault(testDatabase(), clock)
+        val mine = stored(store().accept(handoff(), open()))
+        val mineFiles = vault.segments(mine.recordingId).map { File(it.file_path) }
+        val before = mineFiles.associate { it.absolutePath to it.readBytes().toList() }
+        assertTrue(before.isNotEmpty())
+
+        // 乙的金庫與甲的檔案在同一個 filesDir：重送同一份不能替乙建場、也不能動甲的音檔。
+        val result = CallHandoffStore(otherVault, filesDir, clock, OTHER_WORKSPACE, "dev_other", 1, ownership)
+            .accept(handoff(), open())
+
+        assertEquals(CallHandoffResult.OtherAccount, result)
+        assertTrue(otherVault.allSessions().isEmpty(), "乙不能因為重送多一場")
+        assertEquals(
+            before,
+            mineFiles.associate { it.absolutePath to it.readBytes().toList() },
+            "甲的音檔不能被乙覆寫或刪掉",
+        )
+        assertFalse(handoffDir(OTHER_WORKSPACE, mine.recordingId).exists(), "乙沒有任何自己的目錄")
+    }
+
+    @Test
+    fun `第二十五段的入口走到 Store 留下 TOO_MANY_SEGMENTS 收據`() {
+        val payload = HandoffFixtures.payload(segments = HandoffProtocol.MAX_SEGMENTS + 1)
+
+        val step = HandoffIntake.of(payload)
+
+        assertTrue(step is HandoffIntake.Step.Oversized, "解析層就要告訴接收器這是超限，不是一般壞 payload：$step")
+        val result = store().rejectOversized((step as HandoffIntake.Step.Oversized).handoffId)
+
+        assertEquals(CallHandoffResult.Rejected(CallHandoffStore.REASON_TOO_MANY_SEGMENTS), result)
+        val receipt = vault.handoffReceipt(HANDOFF_ID)!!
+        assertEquals(CallHandoffStore.STATUS_REJECTED, receipt.status)
+        assertEquals(CallHandoffStore.REASON_TOO_MANY_SEGMENTS, receipt.reason)
+        assertTrue(vault.allSessions().isEmpty())
     }
 
     @Test
@@ -176,7 +249,7 @@ class CallHandoffStoreTest {
     fun `本機檔名只有場次識別與段號，不含電話或姓名`() {
         val stored = stored(store().accept(handoff(), open()))
 
-        val directory = File(filesDir, "recordings/${stored.recordingId}")
+        val directory = handoffDir(WORKSPACE, stored.recordingId)
         val names = directory.listFiles().orEmpty().map { it.name }.sorted()
         assertEquals(listOf("00000.wav", "00001.wav"), names)
         assertTrue(names.none { it.contains("886") || it.contains("王") }, "檔名不能含電話或姓名：$names")
@@ -190,7 +263,7 @@ class CallHandoffStoreTest {
         val mine = stored(store().accept(handoff(), open()))
         val otherFiles = TestDatabaseDirs.newDir("handoff-other-")
         val theirs = stored(
-            CallHandoffStore(otherVault, otherFiles, clock, OTHER_WORKSPACE, "dev_other", 1)
+            CallHandoffStore(otherVault, otherFiles, clock, OTHER_WORKSPACE, "dev_other", 1, HandoffFixtures.Ownership())
                 .accept(handoff(handoffId = "hnd_other_account"), open()),
         )
 
@@ -202,7 +275,10 @@ class CallHandoffStoreTest {
     // ---------------------------------------------------------------- 測試資料
 
     private fun store(): CallHandoffStore =
-        CallHandoffStore(vault, filesDir, clock, workspaceId = WORKSPACE, deviceId = "dev_test", consentVersion = 3)
+        CallHandoffStore(vault, filesDir, clock, WORKSPACE, "dev_test", 3, ownership)
+
+    private fun handoffDir(workspace: String, recordingId: String) =
+        File(filesDir, "recordings/$workspace/$recordingId")
 
     private fun stored(result: CallHandoffResult): CallHandoffResult.Stored {
         assertTrue(result is CallHandoffResult.Stored, "預期收下：$result")

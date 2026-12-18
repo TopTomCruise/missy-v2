@@ -681,6 +681,7 @@ class LocalCloudIntegrationTest {
                 workspaceId = workspace,
                 deviceId = device,
                 consentVersion = 1,
+                ownership = com.toptomcruise.missy.v2.data.handoff.HandoffFixtures.Ownership(),
             )
             val stored = store.accept(
                 com.toptomcruise.missy.v2.data.handoff.HandoffFixtures.handoff(),
