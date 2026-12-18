@@ -798,6 +798,7 @@ export function createApp(overrides: Partial<AppDeps> = {}): Hono<AppEnv> {
         fallbackBrandId,
         deviceId: ctx.deviceId,
         plan: drafted.value,
+        startedAt: startedAt.toISOString(),
         durationMs,
         segmentCount: request.segmentCount,
         missingRanges,
@@ -1031,6 +1032,12 @@ export function createApp(overrides: Partial<AppDeps> = {}): Hono<AppEnv> {
       if (!finished) await refundTokenQuota(c, reservedDay, reservedTokens, actualTokens);
       throw error;
     }
+  });
+
+  registerRoute(app, { method: "POST", path: "/v1/facts/:brandFactId/actions", name: "fact_action" }, async (c) => {
+    const raw = await bodyText(c);
+    const result = await durableObject(c).applyBrandFactAction(workspace(c), c.req.param("brandFactId"), raw);
+    return jsonResponse(JSON.parse(result), 200);
   });
 
   registerRoute(app, { method: "POST", path: "/v1/suggestions/:suggestionId/decisions", name: "suggestion_decision" }, async (c) => {

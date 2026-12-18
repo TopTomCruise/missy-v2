@@ -117,7 +117,7 @@ describe("WorkspaceDO 結構遷移", () => {
     expect(result.claimTable.length).toBe(1);
     expect(result.claimTable[0]?.sql).toContain("result_json TEXT");
     expect(result.claimRows.count).toBe(0);
-    expect(migrationVersions()).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
+    expect(migrationVersions()).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]);
   });
 
   it("v5 → v6 只補登入世代表，既有資料原封不動，世代從 0 起算", async () => {
@@ -589,5 +589,47 @@ describe("處理中記號升級（v9 → v10）", () => {
     expect(result.todo).toEqual({ text: "v9 的待辦", revision: 4 });
     expect(result.receipt.receipt_json).toBe('{"old":true}');
     expect(result.claimRows.count).toBe(0);
+  });
+});
+
+/**
+ * 事實的確認層級是 v11 新增（票 #58）。舊事實都是人確認過的（v7 起就是這個語意），
+ * 所以升級一律補成已確認；confirmed_at 用建立時間回填，不捏造新的確認時間。
+ */
+describe("事實確認層級升級（v10 → v11）", () => {
+  it("舊事實一律變成已確認，確認時間就是建立時間，來源留空", async () => {
+    const workspace = uniqueWorkspace();
+    const stub = env.WORKSPACE.get(env.WORKSPACE.idFromName(workspace));
+    const result = await runInDurableObject(stub, (_instance, state) => {
+      const sql = state.storage.sql as unknown as SqlExecutor;
+      const tables = sql.exec("SELECT name FROM sqlite_master WHERE type = 'table'").toArray() as { name: string }[];
+      for (const table of tables) sql.exec(`DROP TABLE "${table.name}"`);
+      migrate(sql, 10);
+      sql.exec(
+        `INSERT INTO brand_fact (brand_fact_id, draft_id, brand_id, text, pending_id, created_at, deal_id)
+         VALUES ('bfact_old', 'draft_old', 'brand_qinghe', '舊事實', NULL, '2026-12-11T09:00:00.000Z', NULL)`,
+      );
+      const atLatest = migrate(sql);
+      const row = sql
+        .exec("SELECT state, revision, confirmed_at, later_until, source_json FROM brand_fact WHERE brand_fact_id = 'bfact_old'")
+        .one() as Record<string, unknown>;
+      // 模擬中斷重跑：欄位與版本都已存在，再跑一次不會改掉確認時間。
+      sql.exec("DELETE FROM schema_migration WHERE version = 11");
+      migrate(sql);
+      const again = sql
+        .exec("SELECT state, revision, confirmed_at FROM brand_fact WHERE brand_fact_id = 'bfact_old'")
+        .one() as Record<string, unknown>;
+      return { atLatest, row, again };
+    });
+
+    expect(result.atLatest).toBe(SCHEMA_VERSION);
+    expect(result.row).toEqual({
+      state: 1,
+      revision: 1,
+      confirmed_at: "2026-12-11T09:00:00.000Z",
+      later_until: null,
+      source_json: null,
+    });
+    expect(result.again).toEqual({ state: 1, revision: 1, confirmed_at: "2026-12-11T09:00:00.000Z" });
   });
 });

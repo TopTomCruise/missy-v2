@@ -1,5 +1,11 @@
 package com.toptomcruise.missy.v2.data
 
+import com.toptomcruise.missy.v2.BrandFact
+import com.toptomcruise.missy.v2.BrandFactAction
+import com.toptomcruise.missy.v2.BrandFactActionKind
+import com.toptomcruise.missy.v2.laterUntilOrNull
+import com.toptomcruise.missy.v2.BrandFactMutationResult
+import com.toptomcruise.missy.v2.BrandFactState
 import com.toptomcruise.missy.v2.Draft
 import com.toptomcruise.missy.v2.FacetEvidenceStatus
 import com.toptomcruise.missy.v2.PendingAnswer
@@ -284,6 +290,157 @@ class ReferenceCloud(
             this.status = status
             this.revision = revision
         }.build()
+
+    // ---------------------------------------------------------------- 案情事實（票 #58）
+
+    /** 事實動作的每一次送出（重試也算一筆）：用來核對同一個 id 只生效一次。 */
+    data class FactAttempt(
+        val factId: String,
+        val clientMutationId: String,
+        val baseRevision: Long,
+        val kind: BrandFactActionKind,
+        val laterUntilMs: Long?,
+    )
+
+    /** 雲端的事實：proto 就是真相，缺 state 一律當已確認（升級前的舊列）。 */
+    val factProtos = linkedMapOf<String, BrandFact>()
+    val factAttempts = mutableListOf<FactAttempt>()
+
+    /** 雲端真的改了東西的 id：同一個 id 出現兩次就是套用兩次。 */
+    val appliedFactIds = mutableListOf<String>()
+
+    /** 每一次真的改動後的版本（同一筆事實照時間序）：版號只能往上、已確認不能變回希望。 */
+    val factTransitions = mutableListOf<BrandFact>()
+
+    private val factReceipts = mutableMapOf<String, BrandFactMutationResult>()
+
+    /** 確認時間只由這裡決定，測試可比對。 */
+    var factConfirmedAtMs: Long = 1_767_000_000_000L
+
+    /** 下一次送出先套用、再把回應弄丟（模擬斷線）：重送同一個 id 只會拿到同一包，不會再套用一次。 */
+    var loseNextFactResponse = false
+
+    fun seedFact(fact: BrandFact) {
+        factProtos[fact.brandFactId] = fact
+    }
+
+    fun resetFacts() {
+        factProtos.clear()
+        factAttempts.clear()
+        appliedFactIds.clear()
+        factTransitions.clear()
+        factReceipts.clear()
+    }
+
+    /**
+     * `POST /v1/facts/{id}/actions` 的參考語意：
+     * - 同一個 client_mutation_id 重送回同一包，不再套用。
+     * - 以最後要的狀態判斷：已經確認就回成功、版號與確認時間都不動（不論 base 多舊）。
+     * - 真的要改才看 base：對不上回 CONFLICT 並帶雲端現況；對得上才套用、版號 +1。
+     * - 稍後不改層級，只把再問的時間往後；改成已確認會清掉那個時間。
+     */
+    override suspend fun factAction(brandFactId: String, bodyJson: String): BrandFactMutationResult {
+        val action = BrandFactAction.newBuilder().also { ProtoJson.parseInto(bodyJson, it) }.build()
+        val clientMutationId = action.mutation.clientMutationId
+        val baseRevision = action.mutation.baseRevision
+        factAttempts += FactAttempt(
+            factId = brandFactId,
+            clientMutationId = clientMutationId,
+            baseRevision = baseRevision,
+            kind = action.kind,
+            laterUntilMs = action.laterUntilOrNull?.let { it.seconds * 1000 + it.nanos / 1_000_000 },
+        )
+        factReceipts[clientMutationId]?.let { return it }
+        val current = factProtos[brandFactId] ?: throw ApiException("not_found", 404, "找不到這筆事實")
+        val state = effectiveState(current)
+        if (state == BrandFactState.BRAND_FACT_STATE_CONFIRMED) {
+            return settle(clientMutationId, current, baseRevision).also { throwIfLost() }
+        }
+        if (baseRevision != current.revision) {
+            return factReceipt(clientMutationId, brandFactId, ReceiptStatus.RECEIPT_STATUS_CONFLICT, current, baseRevision)
+        }
+        val updated = when (action.kind) {
+            BrandFactActionKind.BRAND_FACT_ACTION_KIND_PROMOTE_TO_CONFIRMED -> current.toBuilder()
+                .setState(BrandFactState.BRAND_FACT_STATE_CONFIRMED)
+                .setConfirmedAt(timestampFromEpochMillis(factConfirmedAtMs))
+                .setRevision(current.revision + 1)
+                .clearLaterUntil()
+                .build()
+            BrandFactActionKind.BRAND_FACT_ACTION_KIND_SNOOZE -> current.toBuilder()
+                .setLaterUntil(action.laterUntil)
+                .setRevision(current.revision + 1)
+                .build()
+            else -> throw ApiException("bad_request", 400, "未知的事實動作")
+        }
+        factProtos[brandFactId] = updated
+        factTransitions += updated
+        appliedFactIds += clientMutationId
+        return settle(clientMutationId, updated, baseRevision)
+            .also { throwIfLost() }
+    }
+
+    private fun throwIfLost() {
+        if (loseNextFactResponse) {
+            loseNextFactResponse = false
+            throw ApiException.network(IOException("回應在網路途中遺失"))
+        }
+    }
+
+    /** 另一支手機先送出了同一筆：版本往前；這台之後拿舊 base 送出就會被拒。 */
+    fun advanceFactExternally(fact: BrandFact) {
+        val current = factProtos[fact.brandFactId]
+        // 已確認後再按一次：雲端什麼都不改，不記一筆新版本。
+        if (current != null && fact.revision <= current.revision) return
+        factProtos[fact.brandFactId] = fact
+        factTransitions += fact
+    }
+
+    private fun settle(
+        clientMutationId: String,
+        fact: BrandFact,
+        baseRevision: Long,
+    ): BrandFactMutationResult =
+        factReceipt(
+            clientMutationId,
+            fact.brandFactId,
+            ReceiptStatus.RECEIPT_STATUS_APPLIED,
+            fact,
+            baseRevision,
+        )
+
+    private fun factReceipt(
+        clientMutationId: String,
+        factId: String,
+        status: ReceiptStatus,
+        fact: BrandFact,
+        baseRevision: Long,
+    ): BrandFactMutationResult {
+        val result = BrandFactMutationResult.newBuilder()
+            .setReceipt(
+                Receipt.newBuilder().apply {
+                    workspaceId = WORKSPACE
+                    mutation = com.toptomcruise.missy.v2.mutationRef {
+                        workspaceId = WORKSPACE
+                        this.clientMutationId = clientMutationId
+                        entityId = factId
+                        this.baseRevision = baseRevision
+                    }
+                    this.status = status
+                    revision = fact.revision
+                }.build(),
+            )
+            .setFact(fact)
+            .build()
+        factReceipts[clientMutationId] = result
+        return result
+    }
+
+    fun effectiveState(fact: BrandFact): BrandFactState =
+        if (fact.state == BrandFactState.BRAND_FACT_STATE_UNSPECIFIED) {
+            BrandFactState.BRAND_FACT_STATE_CONFIRMED
+        } else {
+            fact.state
+        }
 
     private companion object {
         const val WORKSPACE = "ws_test"

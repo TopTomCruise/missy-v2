@@ -14,7 +14,7 @@ export interface SqlExecutor {
   exec(query: string, ...bindings: (string | number | null)[]): SqlCursor;
 }
 
-export const SCHEMA_VERSION = 10;
+export const SCHEMA_VERSION = 11;
 
 interface Migration {
   readonly version: number;
@@ -302,6 +302,19 @@ const V10: readonly MigrationStep[] = [
   `CREATE INDEX IF NOT EXISTS mutation_claim_claimed_at ON mutation_claim (claimed_at)`,
 ];
 
+// v11：案情事實分「已確認」與「客戶希望」（票 #58）。
+// 舊資料沒有新欄位時一律當已確認：既有事實都已經過人確認歸案（v7 的既定語意），
+// confirmed_at 回填成建立的時間，版本從 1 起算；source 留空（舊事實沒有會議來源）。
+// 新欄位都有安全的預設值，舊版手機讀到的欄位一個都沒少。
+const V11: readonly MigrationStep[] = [
+  ...addColumn("brand_fact", "state", "ALTER TABLE brand_fact ADD COLUMN state INTEGER NOT NULL DEFAULT 1"),
+  ...addColumn("brand_fact", "revision", "ALTER TABLE brand_fact ADD COLUMN revision INTEGER NOT NULL DEFAULT 1"),
+  ...addColumn("brand_fact", "confirmed_at", "ALTER TABLE brand_fact ADD COLUMN confirmed_at TEXT"),
+  ...addColumn("brand_fact", "later_until", "ALTER TABLE brand_fact ADD COLUMN later_until TEXT"),
+  ...addColumn("brand_fact", "source_json", "ALTER TABLE brand_fact ADD COLUMN source_json TEXT"),
+  `UPDATE brand_fact SET confirmed_at = created_at WHERE confirmed_at IS NULL`,
+];
+
 const MIGRATIONS: readonly Migration[] = [
   { version: 1, statements: V1 },
   { version: 2, statements: V2 },
@@ -313,6 +326,7 @@ const MIGRATIONS: readonly Migration[] = [
   { version: 8, statements: V8 },
   { version: 9, statements: V9 },
   { version: 10, statements: V10 },
+  { version: 11, statements: V11 },
 ];
 
 /** 版本號存在自家的表，不用 `PRAGMA user_version`（DO SQLite 對它回 SQLITE_AUTH）。 */

@@ -34,6 +34,7 @@ export type RouteName =
   | "letter_rewrite"
   | "pending_answer"
   | "todo_action"
+  | "fact_action"
   | "suggestion_decision"
   | "unmatched";
 

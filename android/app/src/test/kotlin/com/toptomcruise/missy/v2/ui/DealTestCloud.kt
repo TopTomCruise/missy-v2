@@ -5,6 +5,10 @@ import com.toptomcruise.missy.v2.AssignDraftBrand
 import com.toptomcruise.missy.v2.BrandAssignmentResult
 import com.toptomcruise.missy.v2.BrandAssignmentTarget
 import com.toptomcruise.missy.v2.BrandFact
+import com.toptomcruise.missy.v2.BrandFactAction
+import com.toptomcruise.missy.v2.BrandFactActionKind
+import com.toptomcruise.missy.v2.BrandFactMutationResult
+import com.toptomcruise.missy.v2.BrandFactState
 import com.toptomcruise.missy.v2.Deal
 import com.toptomcruise.missy.v2.DealList
 import com.toptomcruise.missy.v2.DealMutationResult
@@ -131,16 +135,19 @@ class DealFakeCloud(
         val draftIds = serverDrafts.values.filter { draft ->
             draft.dealId == dealId && draft.assignmentStatus != DraftAssignmentStatus.DRAFT_ASSIGNMENT_STATUS_UNASSIGNED
         }.map { it.draftId }
-        val facts = mutableListOf<BrandFact>()
-        facts += dealFacts[dealId].orEmpty()
-        for (id in draftIds) facts += serverDrafts[id]!!.brandFactsList
+        // 同一個 brand_fact_id 只回一份（雲端就是以事實 id 去重）：先案子自己的，再草稿的。
+        val facts = LinkedHashMap<String, BrandFact>()
+        for (fact in dealFacts[dealId].orEmpty()) facts[fact.brandFactId] = fact
+        for (id in draftIds) {
+            for (fact in serverDrafts[id]!!.brandFactsList) facts[fact.brandFactId] = fact
+        }
         val todos = mutableListOf<TodoCard>()
         todos += dealTodos[dealId].orEmpty()
         for (id in draftIds) todos += serverDrafts[id]!!.todosList
         return DealSnapshot.newBuilder()
             .setWorkspaceId(deal.workspaceId)
             .setDeal(deal)
-            .addAllFacts(facts)
+            .addAllFacts(facts.values)
             .addAllTodos(todos)
             .addAllDraftIds(draftIds)
             .build()
@@ -385,6 +392,146 @@ class DealFakeCloud(
             throw ApiException.network(IOException("response lost"))
         }
         return result
+    }
+
+    // ---------------------------------------------------------------- 案情事實（票 #58）
+
+    data class FactCall(
+        val factId: String,
+        val clientMutationId: String,
+        val baseRevision: Long,
+        val bodyJson: String,
+    )
+
+    val factCalls = mutableListOf<FactCall>()
+    val appliedFacts = mutableListOf<String>()
+    /** 接下來這幾次事實動作要先拋的錯（重試、被拒）；用完就回到正常行為。 */
+    val factFailures = mutableListOf<ApiException>()
+    private val factReceipts = mutableMapOf<String, BrandFactMutationResult>()
+
+    /** 雲端套用了，但回應在網路途中掉了：照樣生效，這一台收不到。 */
+    var dropNextFactResponse = false
+
+    /** 種一筆舊資料（沒有 state）：呼叫端自己組，升級時要當已確認。 */
+    fun seedLegacyFact(dealId: String, fact: BrandFact) {
+        dealFacts.getOrPut(dealId) { mutableListOf() } += fact
+    }
+
+    /**
+     * `POST /v1/facts/{id}/actions`：以「最後要的狀態」判斷，已經到了就回成功且什麼都不改
+     * （版號不動）；真的要改且 base 過時才回 CONFLICT。同一個 client_mutation_id 只生效一次。
+     */
+    override suspend fun factAction(brandFactId: String, bodyJson: String): BrandFactMutationResult {
+        val body = BrandFactAction.newBuilder().also { ProtoJson.parseInto(bodyJson, it) }.build()
+        val clientId = body.mutation.clientMutationId
+        val baseRevision = body.mutation.baseRevision
+        factCalls += FactCall(brandFactId, clientId, baseRevision, bodyJson)
+        factFailures.removeFirstOrNull()?.let { failure -> throw failure }
+        factReceipts[clientId]?.let { cached ->
+            if (dropNextFactResponse) {
+                dropNextFactResponse = false
+                throw ApiException.network(IOException("response lost"))
+            }
+            return cached
+        }
+        if (offline) throw ApiException.network(IOException("offline"))
+        val current = lookupFact(brandFactId) ?: throw ApiException("not_found", 404, "找不到這筆事實")
+        val state = effectiveState(current)
+        val wantsChange = when (body.kind) {
+            BrandFactActionKind.BRAND_FACT_ACTION_KIND_PROMOTE_TO_CONFIRMED -> state != BrandFactState.BRAND_FACT_STATE_CONFIRMED
+            BrandFactActionKind.BRAND_FACT_ACTION_KIND_SNOOZE -> state != BrandFactState.BRAND_FACT_STATE_CONFIRMED
+            else -> throw ApiException("bad_request", 400, "未知的事實動作")
+        }
+        if (!wantsChange) return store(clientId, brandFactId, baseRevision, current, changed = false)
+        if (baseRevision != current.revision) {
+            val conflict = BrandFactMutationResult.newBuilder()
+                .setReceipt(
+                    buildReceipt(
+                        clientId = clientId,
+                        draftId = brandFactId,
+                        status = ReceiptStatus.RECEIPT_STATUS_CONFLICT,
+                        revision = current.revision,
+                        baseRevision = baseRevision,
+                        conflictField = "revision",
+                    ),
+                )
+                .setFact(current)
+                .build()
+            factReceipts[clientId] = conflict
+            return conflict
+        }
+        val updated = if (body.kind == BrandFactActionKind.BRAND_FACT_ACTION_KIND_PROMOTE_TO_CONFIRMED) {
+            current.toBuilder()
+                .setState(BrandFactState.BRAND_FACT_STATE_CONFIRMED)
+                .setConfirmedAt(timestampFromEpochMillis(1_767_000_000_000))
+                .setRevision(current.revision + 1)
+                .clearLaterUntil()
+                .build()
+        } else {
+            current.toBuilder()
+                .setLaterUntil(body.laterUntil)
+                .setRevision(current.revision + 1)
+                .build()
+        }
+        replaceFact(updated)
+        return store(clientId, brandFactId, baseRevision, updated, changed = true)
+    }
+
+    private fun store(
+        clientId: String,
+        factId: String,
+        baseRevision: Long,
+        fact: BrandFact,
+        changed: Boolean,
+    ): BrandFactMutationResult {
+        val result = BrandFactMutationResult.newBuilder()
+            .setReceipt(
+                buildReceipt(
+                    clientId = clientId,
+                    draftId = factId,
+                    status = ReceiptStatus.RECEIPT_STATUS_APPLIED,
+                    revision = fact.revision,
+                    baseRevision = baseRevision,
+                ),
+            )
+            .setFact(fact)
+            .build()
+        factReceipts[clientId] = result
+        if (changed && clientId !in appliedFacts) appliedFacts += clientId
+        if (dropNextFactResponse) {
+            dropNextFactResponse = false
+            throw ApiException.network(IOException("response lost"))
+        }
+        return result
+    }
+
+    private fun effectiveState(fact: BrandFact): BrandFactState =
+        if (fact.state == BrandFactState.BRAND_FACT_STATE_UNSPECIFIED) {
+            BrandFactState.BRAND_FACT_STATE_CONFIRMED
+        } else {
+            fact.state
+        }
+
+    fun lookupFact(factId: String): BrandFact? {
+        dealFacts.values.forEach { list -> list.firstOrNull { it.brandFactId == factId }?.let { return it } }
+        serverDrafts.values.forEach { draft -> draft.brandFactsList.firstOrNull { it.brandFactId == factId }?.let { return it } }
+        return null
+    }
+
+    /** 另一台手機先改了這一筆：伺服器版號前進，內容照傳進來的。 */
+    fun advanceFactExternally(fact: BrandFact) {
+        replaceFact(fact)
+    }
+
+    private fun replaceFact(fact: BrandFact) {
+        for (list in dealFacts.values) {
+            val index = list.indexOfFirst { it.brandFactId == fact.brandFactId }
+            if (index >= 0) list[index] = fact
+        }
+        for ((draftId, draft) in serverDrafts.entries.toList()) {
+            val index = draft.brandFactsList.indexOfFirst { it.brandFactId == fact.brandFactId }
+            if (index >= 0) serverDrafts[draftId] = draft.toBuilder().setBrandFacts(index, fact).build()
+        }
     }
 
     private fun buildReceipt(

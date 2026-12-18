@@ -1,6 +1,7 @@
 package com.toptomcruise.missy.v2.data.net
 
 import com.toptomcruise.missy.v2.BrandAssignmentResult
+import com.toptomcruise.missy.v2.BrandFactMutationResult
 import com.toptomcruise.missy.v2.DealList
 import com.toptomcruise.missy.v2.DealMutationResult
 import com.toptomcruise.missy.v2.ConnectGmailRequest
@@ -100,6 +101,10 @@ interface CloudApi {
     /** `POST /v1/drafts/{draftId}/brand-assignments`：跨品牌選案與復原都走這一條。 */
     suspend fun assignDraftBrand(draftId: String, bodyJson: String): BrandAssignmentResult =
         throw ApiException("unsupported_action", 400, "這個版本還不能跨品牌歸案")
+
+    /** `POST /v1/facts/{brandFactId}/actions`：改成已確認、稍後；回執帶更新後的那一筆事實。 */
+    suspend fun factAction(brandFactId: String, bodyJson: String): BrandFactMutationResult =
+        throw ApiException("unsupported_action", 400, "這個版本還不能改事實")
 
     /** `GET /v1/gmail/connection`：Gmail 連接狀態（三態，永遠不帶 token／授權碼）。 */
     suspend fun gmailConnection(): GmailConnection =
@@ -242,6 +247,13 @@ class ApiClient(
             request("/v1/drafts/$draftId/brand-assignments").post(bodyJson.toRequestBody(jsonMedia)),
         )
         BrandAssignmentResult.newBuilder().also { ProtoJson.parseInto(response, it) }.build()
+    }
+
+    override suspend fun factAction(brandFactId: String, bodyJson: String): BrandFactMutationResult = withContext(Dispatchers.IO) {
+        val response = execute(
+            request("/v1/facts/$brandFactId/actions").post(bodyJson.toRequestBody(jsonMedia)),
+        )
+        BrandFactMutationResult.newBuilder().also { ProtoJson.parseInto(response, it) }.build()
     }
 
     override suspend fun gmailConnection(): GmailConnection = withContext(Dispatchers.IO) {

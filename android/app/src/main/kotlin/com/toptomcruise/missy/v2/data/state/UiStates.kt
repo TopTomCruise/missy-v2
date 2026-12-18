@@ -203,8 +203,38 @@ data class DealTodoUi(
 data class DealSummaryUi(
     val dealId: String,
     val shortName: String,
-    val facts: List<String>,
+    /** 最新事實：已確認與客戶希望各自一筆，順序照雲端（先寫入的先列）。 */
+    val facts: List<DealFactUi>,
     val todos: List<DealTodoUi>,
+)
+
+/**
+ * 事實的確認層級（票 #58）：已確認＝有人看過並按了確認；客戶希望＝客戶的期望，還沒有人確認。
+ * 缺欄位的舊資料一律當已確認（跟雲端升級同一個語意）。
+ */
+enum class DealFactState { CONFIRMED, CUSTOMER_HOPE }
+
+/** 客戶希望從哪裡來：哪場會議、那句原話、原話的時間點。 */
+data class DealFactSourceUi(
+    val draftId: String,
+    val quote: String,
+    val startMs: Long,
+    val occurredAtMs: Long? = null,
+)
+
+/**
+ * 案情卡上的一筆事實。
+ * [asksNow]：現在要不要問「要不要改成已確認」。稍後只延後這個提問，事實照樣列出來。
+ */
+data class DealFactUi(
+    val factId: String,
+    val text: String,
+    val state: DealFactState,
+    val source: DealFactSourceUi? = null,
+    val confirmedAtMs: Long? = null,
+    val laterUntilMs: Long? = null,
+    val revision: Long = 1,
+    val asksNow: Boolean = state == DealFactState.CUSTOMER_HOPE && laterUntilMs == null,
 )
 
 data class DealChoiceUi(

@@ -547,6 +547,10 @@ class Vault(
     fun dealSnapshotsFlow(): Flow<List<DealSnapshotRow>> =
         q.selectAllDealSnapshots().asFlow().mapToList(Dispatchers.IO)
 
+    fun allDealSnapshots(): List<DealSnapshot> = q.selectAllDealSnapshots().executeAsList().mapNotNull { row ->
+        runCatching { DealSnapshot.newBuilder().also { ProtoJson.parseInto(row.payload_json, it) }.build() }.getOrNull()
+    }
+
     fun saveDealSnapshot(snapshot: DealSnapshot, fetchedAt: Long = clock.nowMs()) {
         q.insertDealSnapshot(
             deal_id = snapshot.deal.dealId,
@@ -808,6 +812,40 @@ class Vault(
     }
 
     fun brandFacts(draftId: String): List<BrandFactRow> = q.selectBrandFactsForDraft(draftId).executeAsList()
+
+    /**
+     * 事實動作的回執寫回本機（票 #58）：同一筆事實可能在草稿 payload 與案子快照各一份，
+     * 兩邊都要換成雲端那一版（確認時間、版本、稍後時間），否則品牌頁會拿舊的希望蓋回去。
+     * 兩邊都沒有這一筆時什麼都不寫：下次補拉就會帶回來。
+     */
+    fun saveBrandFactEverywhere(fact: BrandFact) {
+        for (row in allDrafts()) {
+            val draft = runCatching { parseDraft(row.payload_json) }.getOrNull() ?: continue
+            val current = draft.brandFactsList.firstOrNull { it.brandFactId == fact.brandFactId } ?: continue
+            if (!replaces(current, fact)) continue
+            val updated = draft.toBuilder()
+                .clearBrandFacts()
+                .addAllBrandFacts(
+                    draft.brandFactsList.map { if (it.brandFactId == fact.brandFactId) fact else it },
+                )
+                .build()
+            saveDraft(updated)
+        }
+        val dealId = fact.dealId.takeIf { it.isNotBlank() } ?: return
+        val snapshot = dealSnapshot(dealId) ?: return
+        val current = snapshot.factsList.firstOrNull { it.brandFactId == fact.brandFactId } ?: return
+        if (!replaces(current, fact)) return
+        saveDealSnapshot(
+            snapshot.toBuilder()
+                .clearFacts()
+                .addAllFacts(snapshot.factsList.map { if (it.brandFactId == fact.brandFactId) fact else it })
+                .build(),
+        )
+    }
+
+    /** 過時的回執（舊版號）不能蓋掉新版：晚到的回應只能補上不比現在舊的那一版。 */
+    private fun replaces(current: BrandFact, incoming: BrandFact): Boolean =
+        incoming.revision >= current.revision
 
     fun saveSuggestion(suggestion: Suggestion) {
         val draftId = letter(suggestion.letterId)?.draftId ?: ""

@@ -11,7 +11,7 @@ package com.toptomcruise.missy.v2;
  * 所以同一筆待查在三處會同時變成已補（D3S）。
  * 「這場沒談到」與「不用再問」都不建立事實，也不記成負面事實（Q4）。
  * MEDDIC 的補充說明也寫在這裡，pending_id 留空。
- * T1 只存你親手寫的；Missy 自己抽的事實不寫進來。
+ * 待查補答寫進來的事實是已確認（有人親手確認）；會後草稿由模型抽的客戶希望不是。
  * </pre>
  *
  * Protobuf type {@code missy.v2.BrandFact}
@@ -42,6 +42,7 @@ private static final long serialVersionUID = 0L;
     text_ = "";
     pendingId_ = "";
     dealId_ = "";
+    state_ = 0;
   }
 
   public static final com.google.protobuf.Descriptors.Descriptor
@@ -326,6 +327,141 @@ private static final long serialVersionUID = 0L;
     }
   }
 
+  public static final int STATE_FIELD_NUMBER = 8;
+  private int state_ = 0;
+  /**
+   * <code>.missy.v2.BrandFactState state = 8 [json_name = "state"];</code>
+   * @return The enum numeric value on the wire for state.
+   */
+  @java.lang.Override public int getStateValue() {
+    return state_;
+  }
+  /**
+   * <code>.missy.v2.BrandFactState state = 8 [json_name = "state"];</code>
+   * @return The state.
+   */
+  @java.lang.Override public com.toptomcruise.missy.v2.BrandFactState getState() {
+    com.toptomcruise.missy.v2.BrandFactState result = com.toptomcruise.missy.v2.BrandFactState.forNumber(state_);
+    return result == null ? com.toptomcruise.missy.v2.BrandFactState.UNRECOGNIZED : result;
+  }
+
+  public static final int SOURCE_FIELD_NUMBER = 9;
+  private com.toptomcruise.missy.v2.BrandFactSource source_;
+  /**
+   * <code>.missy.v2.BrandFactSource source = 9 [json_name = "source"];</code>
+   * @return Whether the source field is set.
+   */
+  @java.lang.Override
+  public boolean hasSource() {
+    return ((bitField0_ & 0x00000002) != 0);
+  }
+  /**
+   * <code>.missy.v2.BrandFactSource source = 9 [json_name = "source"];</code>
+   * @return The source.
+   */
+  @java.lang.Override
+  public com.toptomcruise.missy.v2.BrandFactSource getSource() {
+    return source_ == null ? com.toptomcruise.missy.v2.BrandFactSource.getDefaultInstance() : source_;
+  }
+  /**
+   * <code>.missy.v2.BrandFactSource source = 9 [json_name = "source"];</code>
+   */
+  @java.lang.Override
+  public com.toptomcruise.missy.v2.BrandFactSourceOrBuilder getSourceOrBuilder() {
+    return source_ == null ? com.toptomcruise.missy.v2.BrandFactSource.getDefaultInstance() : source_;
+  }
+
+  public static final int CONFIRMED_AT_FIELD_NUMBER = 10;
+  private com.google.protobuf.Timestamp confirmedAt_;
+  /**
+   * <pre>
+   * 人按下確認的那一刻（伺服器時間）；客戶希望與舊資料留空。
+   * </pre>
+   *
+   * <code>.google.protobuf.Timestamp confirmed_at = 10 [json_name = "confirmedAt"];</code>
+   * @return Whether the confirmedAt field is set.
+   */
+  @java.lang.Override
+  public boolean hasConfirmedAt() {
+    return ((bitField0_ & 0x00000004) != 0);
+  }
+  /**
+   * <pre>
+   * 人按下確認的那一刻（伺服器時間）；客戶希望與舊資料留空。
+   * </pre>
+   *
+   * <code>.google.protobuf.Timestamp confirmed_at = 10 [json_name = "confirmedAt"];</code>
+   * @return The confirmedAt.
+   */
+  @java.lang.Override
+  public com.google.protobuf.Timestamp getConfirmedAt() {
+    return confirmedAt_ == null ? com.google.protobuf.Timestamp.getDefaultInstance() : confirmedAt_;
+  }
+  /**
+   * <pre>
+   * 人按下確認的那一刻（伺服器時間）；客戶希望與舊資料留空。
+   * </pre>
+   *
+   * <code>.google.protobuf.Timestamp confirmed_at = 10 [json_name = "confirmedAt"];</code>
+   */
+  @java.lang.Override
+  public com.google.protobuf.TimestampOrBuilder getConfirmedAtOrBuilder() {
+    return confirmedAt_ == null ? com.google.protobuf.Timestamp.getDefaultInstance() : confirmedAt_;
+  }
+
+  public static final int LATER_UNTIL_FIELD_NUMBER = 11;
+  private com.google.protobuf.Timestamp laterUntil_;
+  /**
+   * <pre>
+   * 稍後：下次再問「要不要改成已確認」的時間。事實本身照樣列出來，狀態不變。
+   * </pre>
+   *
+   * <code>.google.protobuf.Timestamp later_until = 11 [json_name = "laterUntil"];</code>
+   * @return Whether the laterUntil field is set.
+   */
+  @java.lang.Override
+  public boolean hasLaterUntil() {
+    return ((bitField0_ & 0x00000008) != 0);
+  }
+  /**
+   * <pre>
+   * 稍後：下次再問「要不要改成已確認」的時間。事實本身照樣列出來，狀態不變。
+   * </pre>
+   *
+   * <code>.google.protobuf.Timestamp later_until = 11 [json_name = "laterUntil"];</code>
+   * @return The laterUntil.
+   */
+  @java.lang.Override
+  public com.google.protobuf.Timestamp getLaterUntil() {
+    return laterUntil_ == null ? com.google.protobuf.Timestamp.getDefaultInstance() : laterUntil_;
+  }
+  /**
+   * <pre>
+   * 稍後：下次再問「要不要改成已確認」的時間。事實本身照樣列出來，狀態不變。
+   * </pre>
+   *
+   * <code>.google.protobuf.Timestamp later_until = 11 [json_name = "laterUntil"];</code>
+   */
+  @java.lang.Override
+  public com.google.protobuf.TimestampOrBuilder getLaterUntilOrBuilder() {
+    return laterUntil_ == null ? com.google.protobuf.Timestamp.getDefaultInstance() : laterUntil_;
+  }
+
+  public static final int REVISION_FIELD_NUMBER = 12;
+  private long revision_ = 0L;
+  /**
+   * <pre>
+   * 動作以「最後要的狀態」判斷，版號只用來擋「會改到東西又拿舊版」的送出。
+   * </pre>
+   *
+   * <code>int64 revision = 12 [json_name = "revision"];</code>
+   * @return The revision.
+   */
+  @java.lang.Override
+  public long getRevision() {
+    return revision_;
+  }
+
   private byte memoizedIsInitialized = -1;
   @java.lang.Override
   public final boolean isInitialized() {
@@ -361,6 +497,21 @@ private static final long serialVersionUID = 0L;
     if (!com.google.protobuf.GeneratedMessage.isStringEmpty(dealId_)) {
       com.google.protobuf.GeneratedMessage.writeString(output, 7, dealId_);
     }
+    if (state_ != com.toptomcruise.missy.v2.BrandFactState.BRAND_FACT_STATE_UNSPECIFIED.getNumber()) {
+      output.writeEnum(8, state_);
+    }
+    if (((bitField0_ & 0x00000002) != 0)) {
+      output.writeMessage(9, getSource());
+    }
+    if (((bitField0_ & 0x00000004) != 0)) {
+      output.writeMessage(10, getConfirmedAt());
+    }
+    if (((bitField0_ & 0x00000008) != 0)) {
+      output.writeMessage(11, getLaterUntil());
+    }
+    if (revision_ != 0L) {
+      output.writeInt64(12, revision_);
+    }
     getUnknownFields().writeTo(output);
   }
 
@@ -391,6 +542,26 @@ private static final long serialVersionUID = 0L;
     }
     if (!com.google.protobuf.GeneratedMessage.isStringEmpty(dealId_)) {
       size += com.google.protobuf.GeneratedMessage.computeStringSize(7, dealId_);
+    }
+    if (state_ != com.toptomcruise.missy.v2.BrandFactState.BRAND_FACT_STATE_UNSPECIFIED.getNumber()) {
+      size += com.google.protobuf.CodedOutputStream
+        .computeEnumSize(8, state_);
+    }
+    if (((bitField0_ & 0x00000002) != 0)) {
+      size += com.google.protobuf.CodedOutputStream
+        .computeMessageSize(9, getSource());
+    }
+    if (((bitField0_ & 0x00000004) != 0)) {
+      size += com.google.protobuf.CodedOutputStream
+        .computeMessageSize(10, getConfirmedAt());
+    }
+    if (((bitField0_ & 0x00000008) != 0)) {
+      size += com.google.protobuf.CodedOutputStream
+        .computeMessageSize(11, getLaterUntil());
+    }
+    if (revision_ != 0L) {
+      size += com.google.protobuf.CodedOutputStream
+        .computeInt64Size(12, revision_);
     }
     size += getUnknownFields().getSerializedSize();
     memoizedSize = size;
@@ -424,6 +595,24 @@ private static final long serialVersionUID = 0L;
     }
     if (!getDealId()
         .equals(other.getDealId())) return false;
+    if (state_ != other.state_) return false;
+    if (hasSource() != other.hasSource()) return false;
+    if (hasSource()) {
+      if (!getSource()
+          .equals(other.getSource())) return false;
+    }
+    if (hasConfirmedAt() != other.hasConfirmedAt()) return false;
+    if (hasConfirmedAt()) {
+      if (!getConfirmedAt()
+          .equals(other.getConfirmedAt())) return false;
+    }
+    if (hasLaterUntil() != other.hasLaterUntil()) return false;
+    if (hasLaterUntil()) {
+      if (!getLaterUntil()
+          .equals(other.getLaterUntil())) return false;
+    }
+    if (getRevision()
+        != other.getRevision()) return false;
     if (!getUnknownFields().equals(other.getUnknownFields())) return false;
     return true;
   }
@@ -451,6 +640,23 @@ private static final long serialVersionUID = 0L;
     }
     hash = (37 * hash) + DEAL_ID_FIELD_NUMBER;
     hash = (53 * hash) + getDealId().hashCode();
+    hash = (37 * hash) + STATE_FIELD_NUMBER;
+    hash = (53 * hash) + state_;
+    if (hasSource()) {
+      hash = (37 * hash) + SOURCE_FIELD_NUMBER;
+      hash = (53 * hash) + getSource().hashCode();
+    }
+    if (hasConfirmedAt()) {
+      hash = (37 * hash) + CONFIRMED_AT_FIELD_NUMBER;
+      hash = (53 * hash) + getConfirmedAt().hashCode();
+    }
+    if (hasLaterUntil()) {
+      hash = (37 * hash) + LATER_UNTIL_FIELD_NUMBER;
+      hash = (53 * hash) + getLaterUntil().hashCode();
+    }
+    hash = (37 * hash) + REVISION_FIELD_NUMBER;
+    hash = (53 * hash) + com.google.protobuf.Internal.hashLong(
+        getRevision());
     hash = (29 * hash) + getUnknownFields().hashCode();
     memoizedHashCode = hash;
     return hash;
@@ -554,7 +760,7 @@ private static final long serialVersionUID = 0L;
    * 所以同一筆待查在三處會同時變成已補（D3S）。
    * 「這場沒談到」與「不用再問」都不建立事實，也不記成負面事實（Q4）。
    * MEDDIC 的補充說明也寫在這裡，pending_id 留空。
-   * T1 只存你親手寫的；Missy 自己抽的事實不寫進來。
+   * 待查補答寫進來的事實是已確認（有人親手確認）；會後草稿由模型抽的客戶希望不是。
    * </pre>
    *
    * Protobuf type {@code missy.v2.BrandFact}
@@ -590,6 +796,9 @@ private static final long serialVersionUID = 0L;
       if (com.google.protobuf.GeneratedMessage
               .alwaysUseFieldBuilders) {
         internalGetCreatedAtFieldBuilder();
+        internalGetSourceFieldBuilder();
+        internalGetConfirmedAtFieldBuilder();
+        internalGetLaterUntilFieldBuilder();
       }
     }
     @java.lang.Override
@@ -607,6 +816,23 @@ private static final long serialVersionUID = 0L;
         createdAtBuilder_ = null;
       }
       dealId_ = "";
+      state_ = 0;
+      source_ = null;
+      if (sourceBuilder_ != null) {
+        sourceBuilder_.dispose();
+        sourceBuilder_ = null;
+      }
+      confirmedAt_ = null;
+      if (confirmedAtBuilder_ != null) {
+        confirmedAtBuilder_.dispose();
+        confirmedAtBuilder_ = null;
+      }
+      laterUntil_ = null;
+      if (laterUntilBuilder_ != null) {
+        laterUntilBuilder_.dispose();
+        laterUntilBuilder_ = null;
+      }
+      revision_ = 0L;
       return this;
     }
 
@@ -665,6 +891,30 @@ private static final long serialVersionUID = 0L;
       if (((from_bitField0_ & 0x00000040) != 0)) {
         result.dealId_ = dealId_;
       }
+      if (((from_bitField0_ & 0x00000080) != 0)) {
+        result.state_ = state_;
+      }
+      if (((from_bitField0_ & 0x00000100) != 0)) {
+        result.source_ = sourceBuilder_ == null
+            ? source_
+            : sourceBuilder_.build();
+        to_bitField0_ |= 0x00000002;
+      }
+      if (((from_bitField0_ & 0x00000200) != 0)) {
+        result.confirmedAt_ = confirmedAtBuilder_ == null
+            ? confirmedAt_
+            : confirmedAtBuilder_.build();
+        to_bitField0_ |= 0x00000004;
+      }
+      if (((from_bitField0_ & 0x00000400) != 0)) {
+        result.laterUntil_ = laterUntilBuilder_ == null
+            ? laterUntil_
+            : laterUntilBuilder_.build();
+        to_bitField0_ |= 0x00000008;
+      }
+      if (((from_bitField0_ & 0x00000800) != 0)) {
+        result.revision_ = revision_;
+      }
       result.bitField0_ |= to_bitField0_;
     }
 
@@ -712,6 +962,21 @@ private static final long serialVersionUID = 0L;
         dealId_ = other.dealId_;
         bitField0_ |= 0x00000040;
         onChanged();
+      }
+      if (other.state_ != 0) {
+        setStateValue(other.getStateValue());
+      }
+      if (other.hasSource()) {
+        mergeSource(other.getSource());
+      }
+      if (other.hasConfirmedAt()) {
+        mergeConfirmedAt(other.getConfirmedAt());
+      }
+      if (other.hasLaterUntil()) {
+        mergeLaterUntil(other.getLaterUntil());
+      }
+      if (other.getRevision() != 0L) {
+        setRevision(other.getRevision());
       }
       this.mergeUnknownFields(other.getUnknownFields());
       onChanged();
@@ -776,6 +1041,37 @@ private static final long serialVersionUID = 0L;
               bitField0_ |= 0x00000040;
               break;
             } // case 58
+            case 64: {
+              state_ = input.readEnum();
+              bitField0_ |= 0x00000080;
+              break;
+            } // case 64
+            case 74: {
+              input.readMessage(
+                  internalGetSourceFieldBuilder().getBuilder(),
+                  extensionRegistry);
+              bitField0_ |= 0x00000100;
+              break;
+            } // case 74
+            case 82: {
+              input.readMessage(
+                  internalGetConfirmedAtFieldBuilder().getBuilder(),
+                  extensionRegistry);
+              bitField0_ |= 0x00000200;
+              break;
+            } // case 82
+            case 90: {
+              input.readMessage(
+                  internalGetLaterUntilFieldBuilder().getBuilder(),
+                  extensionRegistry);
+              bitField0_ |= 0x00000400;
+              break;
+            } // case 90
+            case 96: {
+              revision_ = input.readInt64();
+              bitField0_ |= 0x00000800;
+              break;
+            } // case 96
             default: {
               if (!super.parseUnknownField(input, extensionRegistry, tag)) {
                 done = true; // was an endgroup tag
@@ -1362,6 +1658,536 @@ private static final long serialVersionUID = 0L;
       checkByteStringIsUtf8(value);
       dealId_ = value;
       bitField0_ |= 0x00000040;
+      onChanged();
+      return this;
+    }
+
+    private int state_ = 0;
+    /**
+     * <code>.missy.v2.BrandFactState state = 8 [json_name = "state"];</code>
+     * @return The enum numeric value on the wire for state.
+     */
+    @java.lang.Override public int getStateValue() {
+      return state_;
+    }
+    /**
+     * <code>.missy.v2.BrandFactState state = 8 [json_name = "state"];</code>
+     * @param value The enum numeric value on the wire for state to set.
+     * @return This builder for chaining.
+     */
+    public Builder setStateValue(int value) {
+      state_ = value;
+      bitField0_ |= 0x00000080;
+      onChanged();
+      return this;
+    }
+    /**
+     * <code>.missy.v2.BrandFactState state = 8 [json_name = "state"];</code>
+     * @return The state.
+     */
+    @java.lang.Override
+    public com.toptomcruise.missy.v2.BrandFactState getState() {
+      com.toptomcruise.missy.v2.BrandFactState result = com.toptomcruise.missy.v2.BrandFactState.forNumber(state_);
+      return result == null ? com.toptomcruise.missy.v2.BrandFactState.UNRECOGNIZED : result;
+    }
+    /**
+     * <code>.missy.v2.BrandFactState state = 8 [json_name = "state"];</code>
+     * @param value The state to set.
+     * @return This builder for chaining.
+     */
+    public Builder setState(com.toptomcruise.missy.v2.BrandFactState value) {
+      if (value == null) { throw new NullPointerException(); }
+      bitField0_ |= 0x00000080;
+      state_ = value.getNumber();
+      onChanged();
+      return this;
+    }
+    /**
+     * <code>.missy.v2.BrandFactState state = 8 [json_name = "state"];</code>
+     * @return This builder for chaining.
+     */
+    public Builder clearState() {
+      bitField0_ = (bitField0_ & ~0x00000080);
+      state_ = 0;
+      onChanged();
+      return this;
+    }
+
+    private com.toptomcruise.missy.v2.BrandFactSource source_;
+    private com.google.protobuf.SingleFieldBuilder<
+        com.toptomcruise.missy.v2.BrandFactSource, com.toptomcruise.missy.v2.BrandFactSource.Builder, com.toptomcruise.missy.v2.BrandFactSourceOrBuilder> sourceBuilder_;
+    /**
+     * <code>.missy.v2.BrandFactSource source = 9 [json_name = "source"];</code>
+     * @return Whether the source field is set.
+     */
+    public boolean hasSource() {
+      return ((bitField0_ & 0x00000100) != 0);
+    }
+    /**
+     * <code>.missy.v2.BrandFactSource source = 9 [json_name = "source"];</code>
+     * @return The source.
+     */
+    public com.toptomcruise.missy.v2.BrandFactSource getSource() {
+      if (sourceBuilder_ == null) {
+        return source_ == null ? com.toptomcruise.missy.v2.BrandFactSource.getDefaultInstance() : source_;
+      } else {
+        return sourceBuilder_.getMessage();
+      }
+    }
+    /**
+     * <code>.missy.v2.BrandFactSource source = 9 [json_name = "source"];</code>
+     */
+    public Builder setSource(com.toptomcruise.missy.v2.BrandFactSource value) {
+      if (sourceBuilder_ == null) {
+        if (value == null) {
+          throw new NullPointerException();
+        }
+        source_ = value;
+      } else {
+        sourceBuilder_.setMessage(value);
+      }
+      bitField0_ |= 0x00000100;
+      onChanged();
+      return this;
+    }
+    /**
+     * <code>.missy.v2.BrandFactSource source = 9 [json_name = "source"];</code>
+     */
+    public Builder setSource(
+        com.toptomcruise.missy.v2.BrandFactSource.Builder builderForValue) {
+      if (sourceBuilder_ == null) {
+        source_ = builderForValue.build();
+      } else {
+        sourceBuilder_.setMessage(builderForValue.build());
+      }
+      bitField0_ |= 0x00000100;
+      onChanged();
+      return this;
+    }
+    /**
+     * <code>.missy.v2.BrandFactSource source = 9 [json_name = "source"];</code>
+     */
+    public Builder mergeSource(com.toptomcruise.missy.v2.BrandFactSource value) {
+      if (sourceBuilder_ == null) {
+        if (((bitField0_ & 0x00000100) != 0) &&
+          source_ != null &&
+          source_ != com.toptomcruise.missy.v2.BrandFactSource.getDefaultInstance()) {
+          getSourceBuilder().mergeFrom(value);
+        } else {
+          source_ = value;
+        }
+      } else {
+        sourceBuilder_.mergeFrom(value);
+      }
+      if (source_ != null) {
+        bitField0_ |= 0x00000100;
+        onChanged();
+      }
+      return this;
+    }
+    /**
+     * <code>.missy.v2.BrandFactSource source = 9 [json_name = "source"];</code>
+     */
+    public Builder clearSource() {
+      bitField0_ = (bitField0_ & ~0x00000100);
+      source_ = null;
+      if (sourceBuilder_ != null) {
+        sourceBuilder_.dispose();
+        sourceBuilder_ = null;
+      }
+      onChanged();
+      return this;
+    }
+    /**
+     * <code>.missy.v2.BrandFactSource source = 9 [json_name = "source"];</code>
+     */
+    public com.toptomcruise.missy.v2.BrandFactSource.Builder getSourceBuilder() {
+      bitField0_ |= 0x00000100;
+      onChanged();
+      return internalGetSourceFieldBuilder().getBuilder();
+    }
+    /**
+     * <code>.missy.v2.BrandFactSource source = 9 [json_name = "source"];</code>
+     */
+    public com.toptomcruise.missy.v2.BrandFactSourceOrBuilder getSourceOrBuilder() {
+      if (sourceBuilder_ != null) {
+        return sourceBuilder_.getMessageOrBuilder();
+      } else {
+        return source_ == null ?
+            com.toptomcruise.missy.v2.BrandFactSource.getDefaultInstance() : source_;
+      }
+    }
+    /**
+     * <code>.missy.v2.BrandFactSource source = 9 [json_name = "source"];</code>
+     */
+    private com.google.protobuf.SingleFieldBuilder<
+        com.toptomcruise.missy.v2.BrandFactSource, com.toptomcruise.missy.v2.BrandFactSource.Builder, com.toptomcruise.missy.v2.BrandFactSourceOrBuilder> 
+        internalGetSourceFieldBuilder() {
+      if (sourceBuilder_ == null) {
+        sourceBuilder_ = new com.google.protobuf.SingleFieldBuilder<
+            com.toptomcruise.missy.v2.BrandFactSource, com.toptomcruise.missy.v2.BrandFactSource.Builder, com.toptomcruise.missy.v2.BrandFactSourceOrBuilder>(
+                getSource(),
+                getParentForChildren(),
+                isClean());
+        source_ = null;
+      }
+      return sourceBuilder_;
+    }
+
+    private com.google.protobuf.Timestamp confirmedAt_;
+    private com.google.protobuf.SingleFieldBuilder<
+        com.google.protobuf.Timestamp, com.google.protobuf.Timestamp.Builder, com.google.protobuf.TimestampOrBuilder> confirmedAtBuilder_;
+    /**
+     * <pre>
+     * 人按下確認的那一刻（伺服器時間）；客戶希望與舊資料留空。
+     * </pre>
+     *
+     * <code>.google.protobuf.Timestamp confirmed_at = 10 [json_name = "confirmedAt"];</code>
+     * @return Whether the confirmedAt field is set.
+     */
+    public boolean hasConfirmedAt() {
+      return ((bitField0_ & 0x00000200) != 0);
+    }
+    /**
+     * <pre>
+     * 人按下確認的那一刻（伺服器時間）；客戶希望與舊資料留空。
+     * </pre>
+     *
+     * <code>.google.protobuf.Timestamp confirmed_at = 10 [json_name = "confirmedAt"];</code>
+     * @return The confirmedAt.
+     */
+    public com.google.protobuf.Timestamp getConfirmedAt() {
+      if (confirmedAtBuilder_ == null) {
+        return confirmedAt_ == null ? com.google.protobuf.Timestamp.getDefaultInstance() : confirmedAt_;
+      } else {
+        return confirmedAtBuilder_.getMessage();
+      }
+    }
+    /**
+     * <pre>
+     * 人按下確認的那一刻（伺服器時間）；客戶希望與舊資料留空。
+     * </pre>
+     *
+     * <code>.google.protobuf.Timestamp confirmed_at = 10 [json_name = "confirmedAt"];</code>
+     */
+    public Builder setConfirmedAt(com.google.protobuf.Timestamp value) {
+      if (confirmedAtBuilder_ == null) {
+        if (value == null) {
+          throw new NullPointerException();
+        }
+        confirmedAt_ = value;
+      } else {
+        confirmedAtBuilder_.setMessage(value);
+      }
+      bitField0_ |= 0x00000200;
+      onChanged();
+      return this;
+    }
+    /**
+     * <pre>
+     * 人按下確認的那一刻（伺服器時間）；客戶希望與舊資料留空。
+     * </pre>
+     *
+     * <code>.google.protobuf.Timestamp confirmed_at = 10 [json_name = "confirmedAt"];</code>
+     */
+    public Builder setConfirmedAt(
+        com.google.protobuf.Timestamp.Builder builderForValue) {
+      if (confirmedAtBuilder_ == null) {
+        confirmedAt_ = builderForValue.build();
+      } else {
+        confirmedAtBuilder_.setMessage(builderForValue.build());
+      }
+      bitField0_ |= 0x00000200;
+      onChanged();
+      return this;
+    }
+    /**
+     * <pre>
+     * 人按下確認的那一刻（伺服器時間）；客戶希望與舊資料留空。
+     * </pre>
+     *
+     * <code>.google.protobuf.Timestamp confirmed_at = 10 [json_name = "confirmedAt"];</code>
+     */
+    public Builder mergeConfirmedAt(com.google.protobuf.Timestamp value) {
+      if (confirmedAtBuilder_ == null) {
+        if (((bitField0_ & 0x00000200) != 0) &&
+          confirmedAt_ != null &&
+          confirmedAt_ != com.google.protobuf.Timestamp.getDefaultInstance()) {
+          getConfirmedAtBuilder().mergeFrom(value);
+        } else {
+          confirmedAt_ = value;
+        }
+      } else {
+        confirmedAtBuilder_.mergeFrom(value);
+      }
+      if (confirmedAt_ != null) {
+        bitField0_ |= 0x00000200;
+        onChanged();
+      }
+      return this;
+    }
+    /**
+     * <pre>
+     * 人按下確認的那一刻（伺服器時間）；客戶希望與舊資料留空。
+     * </pre>
+     *
+     * <code>.google.protobuf.Timestamp confirmed_at = 10 [json_name = "confirmedAt"];</code>
+     */
+    public Builder clearConfirmedAt() {
+      bitField0_ = (bitField0_ & ~0x00000200);
+      confirmedAt_ = null;
+      if (confirmedAtBuilder_ != null) {
+        confirmedAtBuilder_.dispose();
+        confirmedAtBuilder_ = null;
+      }
+      onChanged();
+      return this;
+    }
+    /**
+     * <pre>
+     * 人按下確認的那一刻（伺服器時間）；客戶希望與舊資料留空。
+     * </pre>
+     *
+     * <code>.google.protobuf.Timestamp confirmed_at = 10 [json_name = "confirmedAt"];</code>
+     */
+    public com.google.protobuf.Timestamp.Builder getConfirmedAtBuilder() {
+      bitField0_ |= 0x00000200;
+      onChanged();
+      return internalGetConfirmedAtFieldBuilder().getBuilder();
+    }
+    /**
+     * <pre>
+     * 人按下確認的那一刻（伺服器時間）；客戶希望與舊資料留空。
+     * </pre>
+     *
+     * <code>.google.protobuf.Timestamp confirmed_at = 10 [json_name = "confirmedAt"];</code>
+     */
+    public com.google.protobuf.TimestampOrBuilder getConfirmedAtOrBuilder() {
+      if (confirmedAtBuilder_ != null) {
+        return confirmedAtBuilder_.getMessageOrBuilder();
+      } else {
+        return confirmedAt_ == null ?
+            com.google.protobuf.Timestamp.getDefaultInstance() : confirmedAt_;
+      }
+    }
+    /**
+     * <pre>
+     * 人按下確認的那一刻（伺服器時間）；客戶希望與舊資料留空。
+     * </pre>
+     *
+     * <code>.google.protobuf.Timestamp confirmed_at = 10 [json_name = "confirmedAt"];</code>
+     */
+    private com.google.protobuf.SingleFieldBuilder<
+        com.google.protobuf.Timestamp, com.google.protobuf.Timestamp.Builder, com.google.protobuf.TimestampOrBuilder> 
+        internalGetConfirmedAtFieldBuilder() {
+      if (confirmedAtBuilder_ == null) {
+        confirmedAtBuilder_ = new com.google.protobuf.SingleFieldBuilder<
+            com.google.protobuf.Timestamp, com.google.protobuf.Timestamp.Builder, com.google.protobuf.TimestampOrBuilder>(
+                getConfirmedAt(),
+                getParentForChildren(),
+                isClean());
+        confirmedAt_ = null;
+      }
+      return confirmedAtBuilder_;
+    }
+
+    private com.google.protobuf.Timestamp laterUntil_;
+    private com.google.protobuf.SingleFieldBuilder<
+        com.google.protobuf.Timestamp, com.google.protobuf.Timestamp.Builder, com.google.protobuf.TimestampOrBuilder> laterUntilBuilder_;
+    /**
+     * <pre>
+     * 稍後：下次再問「要不要改成已確認」的時間。事實本身照樣列出來，狀態不變。
+     * </pre>
+     *
+     * <code>.google.protobuf.Timestamp later_until = 11 [json_name = "laterUntil"];</code>
+     * @return Whether the laterUntil field is set.
+     */
+    public boolean hasLaterUntil() {
+      return ((bitField0_ & 0x00000400) != 0);
+    }
+    /**
+     * <pre>
+     * 稍後：下次再問「要不要改成已確認」的時間。事實本身照樣列出來，狀態不變。
+     * </pre>
+     *
+     * <code>.google.protobuf.Timestamp later_until = 11 [json_name = "laterUntil"];</code>
+     * @return The laterUntil.
+     */
+    public com.google.protobuf.Timestamp getLaterUntil() {
+      if (laterUntilBuilder_ == null) {
+        return laterUntil_ == null ? com.google.protobuf.Timestamp.getDefaultInstance() : laterUntil_;
+      } else {
+        return laterUntilBuilder_.getMessage();
+      }
+    }
+    /**
+     * <pre>
+     * 稍後：下次再問「要不要改成已確認」的時間。事實本身照樣列出來，狀態不變。
+     * </pre>
+     *
+     * <code>.google.protobuf.Timestamp later_until = 11 [json_name = "laterUntil"];</code>
+     */
+    public Builder setLaterUntil(com.google.protobuf.Timestamp value) {
+      if (laterUntilBuilder_ == null) {
+        if (value == null) {
+          throw new NullPointerException();
+        }
+        laterUntil_ = value;
+      } else {
+        laterUntilBuilder_.setMessage(value);
+      }
+      bitField0_ |= 0x00000400;
+      onChanged();
+      return this;
+    }
+    /**
+     * <pre>
+     * 稍後：下次再問「要不要改成已確認」的時間。事實本身照樣列出來，狀態不變。
+     * </pre>
+     *
+     * <code>.google.protobuf.Timestamp later_until = 11 [json_name = "laterUntil"];</code>
+     */
+    public Builder setLaterUntil(
+        com.google.protobuf.Timestamp.Builder builderForValue) {
+      if (laterUntilBuilder_ == null) {
+        laterUntil_ = builderForValue.build();
+      } else {
+        laterUntilBuilder_.setMessage(builderForValue.build());
+      }
+      bitField0_ |= 0x00000400;
+      onChanged();
+      return this;
+    }
+    /**
+     * <pre>
+     * 稍後：下次再問「要不要改成已確認」的時間。事實本身照樣列出來，狀態不變。
+     * </pre>
+     *
+     * <code>.google.protobuf.Timestamp later_until = 11 [json_name = "laterUntil"];</code>
+     */
+    public Builder mergeLaterUntil(com.google.protobuf.Timestamp value) {
+      if (laterUntilBuilder_ == null) {
+        if (((bitField0_ & 0x00000400) != 0) &&
+          laterUntil_ != null &&
+          laterUntil_ != com.google.protobuf.Timestamp.getDefaultInstance()) {
+          getLaterUntilBuilder().mergeFrom(value);
+        } else {
+          laterUntil_ = value;
+        }
+      } else {
+        laterUntilBuilder_.mergeFrom(value);
+      }
+      if (laterUntil_ != null) {
+        bitField0_ |= 0x00000400;
+        onChanged();
+      }
+      return this;
+    }
+    /**
+     * <pre>
+     * 稍後：下次再問「要不要改成已確認」的時間。事實本身照樣列出來，狀態不變。
+     * </pre>
+     *
+     * <code>.google.protobuf.Timestamp later_until = 11 [json_name = "laterUntil"];</code>
+     */
+    public Builder clearLaterUntil() {
+      bitField0_ = (bitField0_ & ~0x00000400);
+      laterUntil_ = null;
+      if (laterUntilBuilder_ != null) {
+        laterUntilBuilder_.dispose();
+        laterUntilBuilder_ = null;
+      }
+      onChanged();
+      return this;
+    }
+    /**
+     * <pre>
+     * 稍後：下次再問「要不要改成已確認」的時間。事實本身照樣列出來，狀態不變。
+     * </pre>
+     *
+     * <code>.google.protobuf.Timestamp later_until = 11 [json_name = "laterUntil"];</code>
+     */
+    public com.google.protobuf.Timestamp.Builder getLaterUntilBuilder() {
+      bitField0_ |= 0x00000400;
+      onChanged();
+      return internalGetLaterUntilFieldBuilder().getBuilder();
+    }
+    /**
+     * <pre>
+     * 稍後：下次再問「要不要改成已確認」的時間。事實本身照樣列出來，狀態不變。
+     * </pre>
+     *
+     * <code>.google.protobuf.Timestamp later_until = 11 [json_name = "laterUntil"];</code>
+     */
+    public com.google.protobuf.TimestampOrBuilder getLaterUntilOrBuilder() {
+      if (laterUntilBuilder_ != null) {
+        return laterUntilBuilder_.getMessageOrBuilder();
+      } else {
+        return laterUntil_ == null ?
+            com.google.protobuf.Timestamp.getDefaultInstance() : laterUntil_;
+      }
+    }
+    /**
+     * <pre>
+     * 稍後：下次再問「要不要改成已確認」的時間。事實本身照樣列出來，狀態不變。
+     * </pre>
+     *
+     * <code>.google.protobuf.Timestamp later_until = 11 [json_name = "laterUntil"];</code>
+     */
+    private com.google.protobuf.SingleFieldBuilder<
+        com.google.protobuf.Timestamp, com.google.protobuf.Timestamp.Builder, com.google.protobuf.TimestampOrBuilder> 
+        internalGetLaterUntilFieldBuilder() {
+      if (laterUntilBuilder_ == null) {
+        laterUntilBuilder_ = new com.google.protobuf.SingleFieldBuilder<
+            com.google.protobuf.Timestamp, com.google.protobuf.Timestamp.Builder, com.google.protobuf.TimestampOrBuilder>(
+                getLaterUntil(),
+                getParentForChildren(),
+                isClean());
+        laterUntil_ = null;
+      }
+      return laterUntilBuilder_;
+    }
+
+    private long revision_ ;
+    /**
+     * <pre>
+     * 動作以「最後要的狀態」判斷，版號只用來擋「會改到東西又拿舊版」的送出。
+     * </pre>
+     *
+     * <code>int64 revision = 12 [json_name = "revision"];</code>
+     * @return The revision.
+     */
+    @java.lang.Override
+    public long getRevision() {
+      return revision_;
+    }
+    /**
+     * <pre>
+     * 動作以「最後要的狀態」判斷，版號只用來擋「會改到東西又拿舊版」的送出。
+     * </pre>
+     *
+     * <code>int64 revision = 12 [json_name = "revision"];</code>
+     * @param value The revision to set.
+     * @return This builder for chaining.
+     */
+    public Builder setRevision(long value) {
+
+      revision_ = value;
+      bitField0_ |= 0x00000800;
+      onChanged();
+      return this;
+    }
+    /**
+     * <pre>
+     * 動作以「最後要的狀態」判斷，版號只用來擋「會改到東西又拿舊版」的送出。
+     * </pre>
+     *
+     * <code>int64 revision = 12 [json_name = "revision"];</code>
+     * @return This builder for chaining.
+     */
+    public Builder clearRevision() {
+      bitField0_ = (bitField0_ & ~0x00000800);
+      revision_ = 0L;
       onChanged();
       return this;
     }

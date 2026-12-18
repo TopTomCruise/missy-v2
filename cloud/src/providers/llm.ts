@@ -177,6 +177,7 @@ export const FIXED_DRAFT_PLAN: DraftPlan = {
     },
   ],
   framework: MEDDIC_FRAMEWORK,
+  customerHopes: [],
   evidence: [
     {
       facetKey: "E",

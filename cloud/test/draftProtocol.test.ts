@@ -356,6 +356,27 @@ describe("會後草稿協定：逐項收與行號查表", () => {
     expect(DRAFT_SYSTEM).toContain("D1 決策標準、D2 決策流程");
   });
 
+  it("客戶希望只從 customerHopes 收；模型自己標已確認的那一筆丟掉，空白也丟", () => {
+    const result = materializeDraftPlanWithDiagnostics(
+      draft({
+        customerHopes: [
+          { text: "希望五店同月上線", lines: [1] },
+          { text: "已確認五店", lines: [1], state: "confirmed" },
+          { text: "", lines: [1] },
+        ],
+      }),
+      LINES,
+      "Asia/Taipei",
+    );
+    expect(result.plan?.customerHopes.map((item) => item.text)).toEqual(["希望五店同月上線"]);
+    expect(result.plan?.customerHopes[0]?.sourceRef?.excerpt).toBe("我們門市的欄位跟你們不太一樣。");
+    expect(result.dropped).toContainEqual({ kind: "fact", reason: "human_state_not_allowed" });
+    expect(result.dropped).toContainEqual({ kind: "fact", reason: "missing_text" });
+    // 欄位名本身就是「客戶希望」：模型沒有 state 可填，prompt 也不能請它判斷確認層級。
+    expect(DRAFT_SYSTEM).toContain("客戶希望");
+    expect(DRAFT_SYSTEM).not.toContain("已確認事實");
+  });
+
   it("只有整份空掉才算失敗；單一信稿壞掉不拖垮其他內容", () => {
     expect(materializeDraftPlan({}, LINES, "Asia/Taipei")).toBeNull();
     expect(materializeDraftPlan(draft({ conclusion: "", points: [], todos: [], letters: [] }), LINES, "Asia/Taipei")).toBeNull();

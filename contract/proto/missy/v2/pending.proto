@@ -59,11 +59,39 @@ message PendingQuestionSuppression {
   google.protobuf.Timestamp created_at = 4;
 }
 
+// 事實的確認層級：已確認＝有人看過並按了確認；客戶希望＝客戶講的期望，還沒有人確認。
+// 只有人的 BrandFactAction 能把希望改成已確認，模型輸出永遠只能寫成希望。
+// 缺欄位（舊資料、舊手機的本機 payload）一律當已確認：舊事實本來就都經人確認歸案。
+enum BrandFactState {
+  BRAND_FACT_STATE_UNSPECIFIED = 0;
+  BRAND_FACT_STATE_CONFIRMED = 1;
+  BRAND_FACT_STATE_CUSTOMER_HOPE = 2;
+  // 暫緩屬於 #61：這裡只保留值，雲端與手機都沒有任何寫入或顯示行為。
+  BRAND_FACT_STATE_PAUSED = 3;
+}
+
+enum BrandFactSourceKind {
+  BRAND_FACT_SOURCE_KIND_UNSPECIFIED = 0;
+  BRAND_FACT_SOURCE_KIND_MEETING = 1;
+  // 來信引用的來源屬另一票；這裡只保留值，這次不會寫入。
+  BRAND_FACT_SOURCE_KIND_EMAIL = 2;
+}
+
+// 這筆事實從哪裡來：哪場會議、當時那句原話、原話在那一場的時間點。
+// 時間碼由雲端查逐字稿行號算出，不信任模型自己給的時間。
+message BrandFactSource {
+  BrandFactSourceKind kind = 1;
+  string draft_id = 2;
+  string quote = 3; // 逐字稿摘錄，上限 60 字
+  int64 start_ms = 4;
+  google.protobuf.Timestamp occurred_at = 5;
+}
+
 // 你補的內容只存這一份；摘要、MEDDIC、信稿都靠 pending_id 指回來，不各自複製，
 // 所以同一筆待查在三處會同時變成已補（D3S）。
 // 「這場沒談到」與「不用再問」都不建立事實，也不記成負面事實（Q4）。
 // MEDDIC 的補充說明也寫在這裡，pending_id 留空。
-// T1 只存你親手寫的；Missy 自己抽的事實不寫進來。
+// 待查補答寫進來的事實是已確認（有人親手確認）；會後草稿由模型抽的客戶希望不是。
 message BrandFact {
   string workspace_id = 1;
   string brand_fact_id = 2;
@@ -73,4 +101,33 @@ message BrandFact {
   google.protobuf.Timestamp created_at = 6;
   // 這筆事實屬於哪個案子；改選時跟著草稿一起搬。未歸案的草稿留空。
   string deal_id = 7;
+  BrandFactState state = 8;
+  BrandFactSource source = 9;
+  // 人按下確認的那一刻（伺服器時間）；客戶希望與舊資料留空。
+  google.protobuf.Timestamp confirmed_at = 10;
+  // 稍後：下次再問「要不要改成已確認」的時間。事實本身照樣列出來，狀態不變。
+  google.protobuf.Timestamp later_until = 11;
+  // 動作以「最後要的狀態」判斷，版號只用來擋「會改到東西又拿舊版」的送出。
+  int64 revision = 12;
+}
+
+enum BrandFactActionKind {
+  BRAND_FACT_ACTION_KIND_UNSPECIFIED = 0;
+  BRAND_FACT_ACTION_KIND_PROMOTE_TO_CONFIRMED = 1; // 改成已確認；只有人能發
+  BRAND_FACT_ACTION_KIND_SNOOZE = 2; // 稍後：延後的只是「要不要改成已確認」這個提問
+}
+
+// 一份事實同一時間只有一筆在路上；entity_id 是 brand_fact_id。
+// 已經是最後要的狀態就回成功並附上目前那筆（不推進版號、不改確認時間），
+// 所以重複按、別台先按都不會變成衝突；只有「會改到東西又 base 過時」才回衝突。
+message BrandFactAction {
+  MutationRef mutation = 1;
+  BrandFactActionKind kind = 2;
+  google.protobuf.Timestamp later_until = 3; // SNOOZE 才用；手機算絕對時間
+}
+
+// 回執帶更新後的那一筆：手機不必再拉一次就有已確認時間與新版本。
+message BrandFactMutationResult {
+  Receipt receipt = 1;
+  BrandFact fact = 2;
 }

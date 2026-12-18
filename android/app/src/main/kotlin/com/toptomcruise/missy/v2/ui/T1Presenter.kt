@@ -2021,7 +2021,8 @@ class T1Presenter(
     private fun toDealSummary(summary: DealSummaryUi): DealSummaryView = DealSummaryView(
         dealId = summary.dealId,
         shortName = summary.shortName,
-        facts = summary.facts,
+        // 票 #58：事實多了確認層級；畫面這一版只顯示文字，旗標與手勢由畫面 worker 接手。
+        facts = summary.facts.map { it.text },
         todos = summary.todos.map { todo ->
             DealTodoView(
                 todoId = todo.todoId,

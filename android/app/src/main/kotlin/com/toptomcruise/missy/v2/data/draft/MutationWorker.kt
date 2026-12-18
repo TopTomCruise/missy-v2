@@ -63,6 +63,8 @@ internal suspend fun mutationWork(context: Context, account: AccountData?): List
             account.repository.flushOnlineLetterActions(),
             account.repository.flushCrossBrandAssignments(),
             account.repository.flushOnlineAssignments(),
+            // 票 #58：案情事實的改成已確認／稍後也在這裡送，4 秒窗過了才輪到它。
+            account.repository.flushOnlineFactActions(),
         ).minOrNull()
         // 升級前留在佇列的舊列（票 #112）：照連網方式各送一次，沒有自己的排程。
         val drained = account.legacyDrain.drain()
