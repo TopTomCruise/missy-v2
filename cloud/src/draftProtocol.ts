@@ -236,18 +236,34 @@ function sessionNoun(source: DraftSourceKind): string {
 }
 
 /**
+ * 「會議」在這份 prompt 裡有兩種意思：這一場（要換成來源的名詞），以及業務之後要再開的會。
+ * 後者就是期限規則那一句（「不是會議或活動發生的時間」）：電話裡常會約下次開會，它必須原樣保留。
+ */
+const KEEP_MEETING_PHRASES: readonly string[] = ["不是會議或活動發生的時間"];
+
+/** 換詞前先把不能動的句子收成佔位符，換完再放回去；NUL 不會出現在 prompt 正文裡。 */
+const NOUN_SLOT = "\u0000";
+
+/**
  * 把「會議」換成來源的名詞。名詞以拉丁字母開頭（LINE）又接在中文後面時補一個半形空格：
  * 「的會議逐字稿」→「的 LINE 通話逐字稿」，不要黏成「的LINE」。其餘字元原樣搬過去。
  */
 function withSessionNoun(text: string, noun: string): string {
-  const parts = text.split(MEETING_NOUN);
+  let guarded = text;
+  KEEP_MEETING_PHRASES.forEach((phrase, index) => {
+    guarded = guarded.split(phrase).join(`${NOUN_SLOT}${index}${NOUN_SLOT}`);
+  });
+  const parts = guarded.split(MEETING_NOUN);
   let result = parts[0] ?? "";
   for (const part of parts.slice(1)) {
     const previous = result.at(-1) ?? "";
     const gap = /^[A-Za-z]/.test(noun) && /[\u4e00-\u9fff]/.test(previous) ? " " : "";
     result += `${gap}${noun}${part}`;
   }
-  return result;
+  return KEEP_MEETING_PHRASES.reduce(
+    (carry, phrase, index) => carry.split(`${NOUN_SLOT}${index}${NOUN_SLOT}`).join(phrase),
+    result,
+  );
 }
 
 /**

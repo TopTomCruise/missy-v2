@@ -233,9 +233,12 @@ const DRAFT_SOURCE_KINDS: Readonly<Record<DraftSource, DraftSourceKind>> = {
   [DraftSource.IMPORTED_AUDIO]: "imported_audio",
 };
 
-/** 列舉在線路上是開放集合：不認得的數值（舊 proto 留下的未知值）當未指定，用今天的「會議」措詞。 */
-function draftSourceKind(source: DraftSource): DraftSourceKind {
-  return DRAFT_SOURCE_KINDS[source] ?? "unspecified";
+/**
+ * 列舉在線路上是開放集合，但值只認契約裡的那五個：不認得的數值回 null（路由在查草稿與扣額度之前就 400）。
+ * 缺欄位或 0 才是「未指定」，照今天的「會議」措詞。
+ */
+function draftSourceKind(source: DraftSource): DraftSourceKind | null {
+  return DRAFT_SOURCE_KINDS[source] ?? null;
 }
 
 export function createApp(overrides: Partial<AppDeps> = {}): Hono<AppEnv> {
@@ -754,6 +757,7 @@ export function createApp(overrides: Partial<AppDeps> = {}): Hono<AppEnv> {
     }));
     // 來源只影響 prompt 的用詞，不進草稿、不進任何鍵（重送與冪等仍只看錄音）。
     const source = draftSourceKind(request.source);
+    if (source === null) throw ApiError.badRequest("草稿來源不認得");
     const lines = compileDraftLines(
       request.transcript.map((segment) => ({
         speakerLabel: segment.speakerLabel,

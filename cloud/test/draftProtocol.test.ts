@@ -475,12 +475,14 @@ describe("回覆的期限字串：只容忍格式小差異", () => {
  */
 type DraftSourceSentence = { readonly source: string; readonly kind: DraftSourceKind; readonly same_as_today: boolean; readonly sentence: string };
 
+type DraftSourceGolden = { readonly expect: { readonly sentences: readonly DraftSourceSentence[]; readonly unchanged_sentence: string } };
+
 const draftSourceGolden = Object.values(
-  import.meta.glob("../../contract/vectors/draft-source.json", { eager: true, import: "default" }) as Record<
-    string,
-    { readonly expect: { readonly sentences: readonly DraftSourceSentence[] } }
-  >,
-)[0] as { readonly expect: { readonly sentences: readonly DraftSourceSentence[] } };
+  import.meta.glob("../../contract/vectors/draft-source.json", { eager: true, import: "default" }) as Record<string, DraftSourceGolden>,
+)[0] as DraftSourceGolden;
+
+/** 這一句講的是之後要再開的會，不是這一場：任何來源都必須原樣保留。 */
+const UNCHANGED_SENTENCE = draftSourceGolden.expect.unchanged_sentence;
 
 const MEETING_TIME = { startedAt: new Date("2026-12-11T06:00:00.000Z"), timezone: "Asia/Taipei" };
 
@@ -500,8 +502,9 @@ describe("草稿來源只換 prompt 的用詞，不影響草稿內容", () => {
         expect(buildDraftUserMessage(LINES, MEETING_TIME, [], [], golden.kind)).toBe(buildDraftUserMessage(LINES, MEETING_TIME));
         return;
       }
-      // 電話、LINE 通話、匯入錄音：整份 prompt 不再把這一場叫成「會議」。
-      expect(prompt).not.toContain("會議");
+      // 這一場的每一處都換掉了：整份 prompt 只剩「之後要再開的會」那一句還叫「會議」。
+      expect(prompt.split("會議")).toHaveLength(2);
+      expect(prompt).toContain(UNCHANGED_SENTENCE);
       const user = buildDraftUserMessage(LINES, MEETING_TIME, [], [], golden.kind);
       expect(user).not.toContain("會議");
       // 逐字稿、品牌與案子那些資料行一個字都沒動，換掉的只有標籤那一行。
@@ -512,5 +515,13 @@ describe("草稿來源只換 prompt 的用詞，不影響草稿內容", () => {
   it("沒有帶來源就是今天：draftSystemPrompt() 與 DRAFT_SYSTEM 逐位元相同", () => {
     expect(draftSystemPrompt()).toBe(DRAFT_SYSTEM);
     expect(draftSystemPrompt("unspecified")).toBe(DRAFT_SYSTEM);
+  });
+
+  it("期限規則那一句講的是之後要再開的會：每一種來源都跟會議逐字相同", () => {
+    for (const golden of draftSourceGolden.expect.sentences) {
+      const prompt = draftSystemPrompt(golden.kind);
+      // 恰好出現一次、逐位元相同（不是「通話或活動發生的時間」這種被換掉的版本）。
+      expect(prompt.split(UNCHANGED_SENTENCE)).toHaveLength(2);
+    }
   });
 });

@@ -252,6 +252,40 @@ describe("會後草稿", () => {
     expect(modelCalls).toBe(1);
   });
 
+  it("來源是列舉以外的值：查草稿與扣額度之前就回 400，缺欄位與 0 照舊（票 #184）", async () => {
+    let modelCalls = 0;
+    const app = makeApp({
+      providers: createFakeProviders({
+        llm: {
+          draft: () => {
+            modelCalls += 1;
+            return FIXED_DRAFT_PLAN;
+          },
+        },
+      }),
+    });
+    const token = await tokenFor(uniqueWorkspace());
+    const quotaBefore = await quotaUsage();
+
+    const unknown = await call<{ error: { code: string } }>(app, "POST", "/v1/recordings/rec_source_999/draft", {
+      token,
+      json: draftRequestJson("林經理：總部這邊就能簽。", BRAND_QINGHE, { source: 999 }),
+    });
+
+    expect(unknown.status).toBe(400);
+    expect(unknown.body.error.code).toBe("bad_request");
+    // 沒有叫模型、沒有扣額度：拒絕發生在 peekDraft 與 spendQuota 之前。
+    expect(modelCalls).toBe(0);
+    expect(await quotaUsage()).toEqual(quotaBefore);
+    // 被擋掉的請求沒有留下草稿：同一個錄音補送合法請求是「新建」而不是重播。
+    const retry = await call<DraftJson>(app, "POST", "/v1/recordings/rec_source_999/draft", {
+      token,
+      json: draftRequestJson("林經理：總部這邊就能簽。", BRAND_QINGHE, { source: "DRAFT_SOURCE_UNSPECIFIED" }),
+    });
+    expect(retry.status).toBe(201);
+    expect(modelCalls).toBe(1);
+  });
+
   it("沒有指定品牌是合法狀態：空與缺欄位都建立草稿，品牌 id 由錄音派生且重試不變", async () => {
     const workspace = uniqueWorkspace();
     const app = makeApp();

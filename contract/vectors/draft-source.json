@@ -1,6 +1,6 @@
 {
   "name": "draft-source",
-  "note": "草稿請求新增可選的 source：這一場是會議、電話、LINE 通話還是匯入的錄音檔。舊手機不帶＝DRAFT_SOURCE_UNSPECIFIED，prompt 與今天逐位元相同（草稿的結構與其他欄位都不變）；其他來源只換掉 prompt 指涉這一場的那個名詞，其餘一字不動。",
+  "note": "草稿請求新增可選的 source：這一場是會議、電話、LINE 通話還是匯入的錄音檔。舊手機不帶＝DRAFT_SOURCE_UNSPECIFIED，prompt 與今天逐位元相同（草稿的結構與其他欄位都不變）；其他來源只換掉 prompt 指涉這一場的那個名詞，其餘一字不動。 期限規則那一句講的是之後要再開的會，不是這一場：任何來源都必須原樣保留，所以 UNSPECIFIED／MEETING 是「這一場的每一處都叫會議」，其他來源只剩那一處。",
   "request": {
     "brand_id": "",
     "transcript": [
@@ -54,6 +54,7 @@
         "same_as_today": false,
         "sentence": "讀完一場業務與客戶的錄音逐字稿"
       }
-    ]
+    ],
+    "unchanged_sentence": "due 是業務要完成這件事的期限，不是會議或活動發生的時間。"
   }
 }
