@@ -51,6 +51,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.toptomcruise.missy.v2.data.deal.DealAssignKind
@@ -1046,12 +1047,17 @@ fun DealScreen(ui: T1Ui, actions: T1Actions) {
                 if (deal.facts.isEmpty()) {
                     Meta("還沒有事實")
                 }
+                val primaryHopeId = deal.facts.firstOrNull { fact ->
+                    fact.state == DealFactStateUi.CUSTOMER_HOPE && fact.asksNow && fact.sync == null
+                }?.factId
                 Column(
                     modifier = Modifier.fillMaxWidth(),
                     verticalArrangement = Arrangement.spacedBy(MissySpacing.x12),
                 ) {
                     deal.facts.forEach { fact ->
-                        key(fact.factId) { DealFactCard(fact, actions) }
+                        key(fact.factId) {
+                            DealFactCard(fact, actions, primary = fact.factId == primaryHopeId)
+                        }
                     }
                 }
             }
@@ -1060,7 +1066,7 @@ fun DealScreen(ui: T1Ui, actions: T1Actions) {
 }
 
 @Composable
-private fun DealFactCard(fact: DealFactView, actions: T1Actions) {
+private fun DealFactCard(fact: DealFactView, actions: T1Actions, primary: Boolean) {
     val stage = when {
         fact.state == DealFactStateUi.CONFIRMED -> FactStage.Confirmed
         fact.sync?.state == MutationSyncStateUi.REJECTED -> FactStage.Failed
@@ -1074,7 +1080,7 @@ private fun DealFactCard(fact: DealFactView, actions: T1Actions) {
         ) { target ->
             when (target) {
                 FactStage.Confirmed -> FactConfirmedCard(fact, actions)
-                FactStage.Hope, FactStage.Snoozed, FactStage.Failed -> FactHopeCard(fact, target, actions)
+                FactStage.Hope, FactStage.Snoozed, FactStage.Failed -> FactHopeCard(fact, target, primary, actions)
             }
         }
     }
@@ -1112,7 +1118,7 @@ private fun FactConfirmedCard(fact: DealFactView, actions: T1Actions) {
 }
 
 @Composable
-private fun FactHopeCard(fact: DealFactView, stage: FactStage, actions: T1Actions) {
+private fun FactHopeCard(fact: DealFactView, stage: FactStage, primary: Boolean, actions: T1Actions) {
     val stateTag = when (stage) {
         FactStage.Failed -> "fact-failed:${fact.factId}"
         FactStage.Snoozed -> "fact-snoozed:${fact.factId}"
@@ -1201,9 +1207,12 @@ private fun FactHopeCard(fact: DealFactView, stage: FactStage, actions: T1Action
                         SmallPillButton(
                             "改成已確認",
                             onClick = { actions.promoteFact(fact.factId) },
-                            filled = true,
+                            // 一屏只能有一顆實心主鈕：第一張待決希望卡才實心，其餘同義按鈕用次要膠囊。
+                            filled = primary,
                             enabled = fact.actions.promote,
-                            modifier = Modifier.testTag("fact-action:PROMOTE:${fact.factId}"),
+                            modifier = Modifier
+                                .testTag("fact-action:PROMOTE:${fact.factId}")
+                                .then(if (primary) Modifier.semantics { stateDescription = "主要動作" } else Modifier),
                         )
                     }
                 }

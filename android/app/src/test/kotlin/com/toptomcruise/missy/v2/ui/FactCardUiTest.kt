@@ -316,6 +316,41 @@ class FactCardUiTest {
     }
 
     @Test
+    fun 多張待決希望卡時只有第一張是實心主鈕() {
+        seedFacts(
+            listOf(
+                confirmedFact(confirmedId, "五店：第一階段展店範圍"),
+                hopeFact("bfact_hope_a", "五店同月上線", "希望五店同月上線", 12_000),
+                hopeFact("bfact_hope_b", "會員系統一起接上", "會員系統希望一起接上", 20_000),
+            ),
+        )
+        show()
+        openDeal()
+        waitForTag("fact-action:PROMOTE:bfact_hope_a")
+        waitForTag("fact-action:PROMOTE:bfact_hope_b")
+
+        val primaryNodes = compose.onAllNodes(
+            SemanticsMatcher("實心主鈕") { node ->
+                node.config.getOrNull(SemanticsProperties.StateDescription) == "主要動作" &&
+                    node.config.getOrNull(SemanticsActions.OnClick) != null
+            },
+        ).fetchSemanticsNodes()
+        assertEquals("同一屏只能有一顆實心主鈕：${primaryNodes.size}", 1, primaryNodes.size)
+        assertEquals(
+            "第一張待決希望卡才是實心主鈕",
+            "主要動作",
+            compose.onNodeWithTag("fact-action:PROMOTE:bfact_hope_a").fetchSemanticsNode()
+                .config.getOrNull(SemanticsProperties.StateDescription),
+        )
+        assertEquals(
+            "第二張待決希望卡應是次要膠囊",
+            null,
+            compose.onNodeWithTag("fact-action:PROMOTE:bfact_hope_b").fetchSemanticsNode()
+                .config.getOrNull(SemanticsProperties.StateDescription),
+        )
+    }
+
+    @Test
     fun 稍後中的希望卡照樣列出但不排在待決位置() {
         val laterUntil = clock.now + 24 * 60 * 60_000L
         seedFacts(
