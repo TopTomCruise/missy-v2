@@ -1,0 +1,1375 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Missy V2 行事曆（下一場、待錄、讀取的行事曆、週視圖）— 互動示意稿</title>
+<style>
+/* Tokens: DESIGN.md §3 */
+:root {
+  --canvas: #E9EBEC; --raised: #FFFFFF; --raised-glass: rgba(255,255,255,0.80);
+  --nav-glass-fallback: rgba(255,255,255,0.92); --missy-entry: rgba(255,255,255,0.92);
+  --sunken: #E0E3E4; --border-subtle: #E2E5E6; --border-strong: #D3D7D9; --border-ui: #7D7C82;
+  --ink: #26222F; --mut: #595D61; --inv: #FFFFFF; --icon-muted: #7D7C82;
+  --pen: #2F5FD0; --pen-tint: #E8EEFC;
+  --hl: #EBB800; --hl-tint: #FFF4C2; --hl-text: #735600;
+  --done: #237A49; --done-tint: #E6F3EC;
+  --now: #EC5216; --now-text: #B23C0B; --now-tint: #FFEDE5;
+  --rec: #D42F25; --scrim: rgba(38,34,47,0.36);
+  --missy: #A39DBC; --missy-tint: #E9E6F0; --missy-glow: #CFC8E6; --blush: #F4B9C1;
+  --stack-1: #F4F5F6; --stack-2: #EEF0F1;
+  --sky-day-0: #E3DDF2; --sky-day-1: #EFE3EA;
+  --b1-ink: #8A5426; --b1-tint: #F6E9DC;
+  --b2-ink: #3B7354; --b2-tint: #E3F0E8;
+  --b3-ink: #9A3F2E; --b3-tint: #F5E3DF;
+  --shadow-next: 0 8px 24px -12px rgba(38,34,47,0.18);
+  --shadow-missy: 0 8px 22px rgba(163,157,188,0.38);
+  --shadow-sheet: 0 -8px 32px rgba(38,34,47,0.12);
+  --ease-enter: cubic-bezier(0.23,1,0.32,1);
+  --ease-sheet: cubic-bezier(0.32,0.72,0,1);
+  --k: 1;
+}
+*, *::before, *::after { box-sizing: border-box; }
+html, body { margin: 0; padding: 0; }
+body { background: #F4F4F5; color: var(--ink); font-family: "Noto Sans TC","PingFang TC","Microsoft JhengHei",system-ui,sans-serif; -webkit-font-smoothing: antialiased; overflow-x: hidden; }
+button, input, textarea { font: inherit; color: inherit; }
+button { text-align: inherit; }
+button:focus-visible, input:focus-visible, textarea:focus-visible, [tabindex="0"]:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+.nw { white-space: nowrap; }
+.tnum { font-variant-numeric: tabular-nums; }
+[hidden] { display: none !important; }
+.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0,0,0,0); white-space: nowrap; border: 0; }
+
+/* ---------- 示意稿外殼（不是 App 畫面） ---------- */
+.page { max-width: 1240px; margin: 0 auto; padding: 20px 20px 64px; }
+.page-head h1 { font-size: 22px; line-height: 30px; font-weight: 600; margin: 0 0 4px; }
+.honest { font-size: 14px; line-height: 1.65; color: var(--mut); margin: 0 0 12px; }
+.honest b { color: var(--ink); }
+.ctrl { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; background: var(--raised); border: 1px solid var(--border-subtle); border-radius: 16px; padding: 10px 14px; margin-bottom: 16px; position: sticky; top: 8px; z-index: 100; }
+.ctrl label { font-size: 13px; font-weight: 700; color: var(--mut); display: inline-flex; gap: 8px; align-items: center; }
+.seg { display: inline-flex; background: var(--sunken); border-radius: 12px; padding: 3px; gap: 2px; }
+.seg button { border: 0; background: transparent; border-radius: 9px; min-height: 36px; padding: 0 12px; font-size: 13px; font-weight: 600; cursor: pointer; }
+.seg button.on { background: var(--raised); box-shadow: 0 1px 2px rgba(38,34,47,0.12); }
+.ctrl select { min-height: 36px; border-radius: 10px; border: 1.5px solid var(--border-strong); background: var(--raised); padding: 0 8px; font-size: 14px; max-width: 100%; }
+.mbtn { min-height: 36px; border-radius: 18px; border: 1.5px solid var(--border-strong); background: var(--raised); padding: 0 12px; font-size: 13px; font-weight: 600; cursor: pointer; }
+.layout { display: grid; grid-template-columns: 412px minmax(0,1fr); gap: 24px; align-items: start; }
+@media (max-width: 980px) { .layout { grid-template-columns: minmax(0,1fr); } }
+.side { display: grid; gap: 12px; min-width: 0; }
+.panel { background: var(--raised); border: 1px solid var(--border-subtle); border-radius: 16px; padding: 12px 14px; }
+.panel > summary { cursor: pointer; font-weight: 700; font-size: 15px; min-height: 36px; display: flex; align-items: center; }
+.panel h3 { font-size: 15px; margin: 4px 0 8px; }
+.sim-row { display: flex; flex-wrap: wrap; gap: 8px; }
+.cur-state { font-size: 14px; line-height: 1.65; }
+.cur-state b { font-size: 16px; }
+.cur-state dl { display: grid; grid-template-columns: 84px minmax(0,1fr); gap: 4px 8px; margin: 8px 0 0; }
+.cur-state dt { color: var(--mut); font-weight: 700; font-size: 13px; }
+.cur-state dd { margin: 0; overflow-wrap: anywhere; }
+.flow-rail { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 4px; }
+.flow-rail span { font-size: 12px; font-weight: 700; padding: 4px 8px; border-radius: 8px; background: var(--sunken); }
+.flow-rail span.on { background: var(--ink); color: var(--inv); }
+.state-nav { display: grid; gap: 10px; }
+.state-nav .grp { font-size: 12px; font-weight: 700; color: var(--mut); margin-top: 4px; }
+.state-nav .btns { display: flex; flex-wrap: wrap; gap: 6px; }
+.state-nav button { border: 1.5px solid var(--border-strong); background: var(--raised); border-radius: 10px; min-height: 36px; padding: 4px 10px; font-size: 13px; cursor: pointer; text-align: left; }
+.state-nav button.on { border-color: var(--ink); background: var(--ink); color: var(--inv); }
+.tscroll { overflow-x: auto; max-height: 70vh; }
+.slist { width: 100%; border-collapse: collapse; font-size: 13px; line-height: 1.55; }
+.slist th, .slist td { border-top: 1px solid var(--border-subtle); padding: 8px 6px; vertical-align: top; text-align: left; }
+.slist th { font-size: 12px; color: var(--mut); position: sticky; top: 0; background: var(--raised); }
+.slist td:first-child { white-space: nowrap; font-weight: 700; }
+.ptable { width: 100%; border-collapse: collapse; font-size: 13px; line-height: 1.5; }
+.ptable th, .ptable td { text-align: left; vertical-align: top; padding: 4px 8px 4px 0; border-bottom: 1px solid var(--border-subtle); }
+.ptable .cat td { background: var(--sunken); font-weight: 700; padding: 4px 8px; }
+.ptable td:nth-child(2) { white-space: normal; }
+.qlist { margin: 0; padding-left: 20px; font-size: 14px; line-height: 1.65; }
+.qlist li { margin-bottom: 8px; }
+.gap-list { margin: 0; padding-left: 20px; font-size: 13px; line-height: 1.6; }
+.gap-list li { margin-bottom: 8px; }
+.gap-list b { color: var(--ink); }
+
+/* ---------- 手機（412px 寬） ---------- */
+.phone { width: 412px; height: 915px; border-radius: 28px; overflow: hidden; overflow: clip; position: relative; background: var(--canvas); isolation: isolate; font-size: calc(16px * var(--k)); line-height: 1.5; color: var(--ink); box-shadow: 0 18px 48px -16px rgba(38,34,47,0.22); }
+.phone-screen { position: absolute; inset: 0; display: flex; flex-direction: column; background: var(--canvas); overflow: hidden; overflow: clip; }
+.sky-bg { position: absolute; top: 0; left: 0; right: 0; height: 380px; background: linear-gradient(180deg, var(--sky-day-0) 0%, var(--sky-day-1) 54%, var(--canvas) 100%); z-index: 0; pointer-events: none; }
+.ghost-word { position: absolute; right: -18px; top: 34px; font-size: calc(176px * var(--k)); line-height: 0.95; font-weight: 900; color: rgba(38,34,47,0.05); z-index: 0; pointer-events: none; user-select: none; font-variant-numeric: tabular-nums; }
+.sbar { height: 28px; flex: none; display: flex; justify-content: space-between; align-items: center; padding: 0 24px; font-size: calc(13px * var(--k)); font-weight: 600; position: relative; z-index: 4; font-variant-numeric: tabular-nums; }
+.topbar { display: flex; align-items: center; min-height: 56px; padding: 4px 4px 4px 16px; gap: 4px; flex: none; position: relative; z-index: 4; }
+.topbar.has-back { padding-left: 4px; }
+.topbar-title { flex: 1 1 auto; min-width: 0; margin: 0; font-size: calc(26px * var(--k)); line-height: 1.3; font-weight: 500; overflow-wrap: anywhere; }
+.topbar.sub .topbar-title { font-size: calc(18px * var(--k)); line-height: 1.44; font-weight: 600; }
+.topbar-right { display: flex; align-items: center; gap: 2px; flex: none; margin-left: auto; }
+.status-chip { display: inline-flex; align-items: center; min-height: 48px; padding: 0 4px; border: 0; background: transparent; cursor: pointer; font-size: calc(13px * var(--k)); line-height: 1.3; font-weight: 700; color: var(--ink); }
+.status-chip .chip-pill { display: inline-flex; align-items: center; gap: 4px; padding: 4px 8px; border-radius: 999px; background: var(--raised); border: 1px solid var(--border-subtle); white-space: nowrap; }
+.status-dot { width: 8px; height: 8px; border-radius: 50%; flex: none; }
+.status-dot.armed { border: 1.5px solid var(--ink); }
+.status-dot.armed.on { background: var(--ink); }
+.ib { width: 48px; height: 48px; border: 0; background: transparent; border-radius: 24px; display: grid; place-items: center; flex: none; cursor: pointer; color: inherit; transition: transform 160ms var(--ease-enter); }
+.ib:active { transform: scale(0.94); }
+svg.i { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; flex: none; display: block; }
+svg.i.right, svg.i.chev { color: var(--icon-muted); }
+svg.i.i14 { width: 14px; height: 14px; }
+svg.i.i18 { width: 18px; height: 18px; }
+.pscr { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; padding: 4px 16px 32px; position: relative; z-index: 2; scrollbar-width: none; overscroll-behavior: contain; }
+.pscr::-webkit-scrollbar { display: none; }
+.pscr.has-fab { padding-bottom: 96px; }
+.pscr.with-nav { padding-bottom: 112px; }
+.pscr.no-nav { padding-bottom: 32px; }
+.pscr.has-bar { padding-bottom: 112px; }
+
+.bnav { position: absolute; left: 0; right: 0; bottom: 0; background: var(--nav-glass-fallback); border-top: 1px solid rgba(255,255,255,0.95); padding: 8px 8px 12px; display: flex; justify-content: space-around; align-items: center; z-index: 12; }
+.bnav-tab { border: 0; background: transparent; display: flex; flex-direction: column; align-items: center; gap: 2px; min-width: 88px; min-height: 52px; color: var(--mut); font-size: calc(12px * var(--k)); font-weight: 700; cursor: pointer; padding: 0; }
+.bnav-tab .np { width: 56px; height: 30px; border-radius: 999px; display: grid; place-items: center; }
+.bnav-tab.on { color: var(--ink); }
+.bnav-tab.on .np { background: var(--ink); color: var(--inv); }
+.bnav-tab svg.i { width: 22px; height: 22px; }
+.missy-nav-btn { width: 64px; height: 64px; border-radius: 50%; border: 1.5px solid #FFF; background: var(--missy-entry); box-shadow: var(--shadow-missy); display: grid; place-items: center; margin-top: -18px; position: relative; cursor: pointer; padding: 0; }
+.fab-missy { position: absolute; right: 16px; bottom: 16px; width: 56px; height: 56px; border-radius: 50%; border: 1.5px solid #FFF; background: var(--missy-entry); box-shadow: var(--shadow-missy); display: grid; place-items: center; z-index: 12; cursor: pointer; padding: 0; transition: transform 160ms var(--ease-enter); }
+.fab-missy:active { transform: scale(0.97); }
+
+/* 字級（12 階，隨 --k 放大） */
+.t-entity { font-size: calc(24px * var(--k)); line-height: 1.34; font-weight: 500; margin: 0; overflow-wrap: anywhere; }
+.t-card { font-size: calc(22px * var(--k)); line-height: 1.32; font-weight: 500; margin: 0; overflow-wrap: anywhere; }
+.t-sec { font-size: calc(18px * var(--k)); line-height: 1.44; font-weight: 600; margin: 0; overflow-wrap: anywhere; }
+.t-row { font-size: calc(16px * var(--k)); line-height: 1.5; font-weight: 500; overflow-wrap: anywhere; }
+.t-body { font-size: calc(16px * var(--k)); line-height: 1.55; font-weight: 400; overflow-wrap: anywhere; margin: 0; }
+.t-meta { font-size: calc(14px * var(--k)); line-height: 1.5; font-weight: 400; color: var(--mut); overflow-wrap: anywhere; margin: 0; }
+.t-lbl { font-size: calc(13px * var(--k)); line-height: 1.4; font-weight: 700; color: var(--mut); overflow-wrap: anywhere; }
+.t-micro { font-size: calc(12px * var(--k)); line-height: 1.34; font-weight: 700; color: var(--mut); overflow-wrap: anywhere; }
+.hl-text { color: var(--hl-text); }
+.ink-text { color: var(--ink); }
+
+/* 動作入口：膠囊、整列、48 圖示 */
+.pill { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 40px; max-width: 100%; border-radius: 18px; padding: 8px 16px; border: 1.5px solid var(--border-strong); background: var(--raised); color: var(--ink); font-size: calc(14px * var(--k)); line-height: 1.35; font-weight: 500; cursor: pointer; position: relative; text-align: center; white-space: normal; transition: transform 160ms var(--ease-enter), background-color 160ms, border-color 160ms; }
+.pill::after { content: ""; position: absolute; inset: -4px -2px; }
+.pill:active { transform: scale(0.97); }
+.pill.ink { background: var(--ink); border-color: var(--ink); color: var(--inv); font-weight: 600; }
+.pill.rec { background: var(--rec); border-color: var(--rec); color: var(--inv); font-weight: 600; }
+.pill.lg { min-height: 48px; border-radius: 24px; padding: 12px 20px; font-size: calc(15px * var(--k)); font-weight: 600; }
+.pill.lg::after { inset: 0; }
+.pill.full { width: 100%; }
+.pill.on { border-color: var(--ink); background: var(--sunken); }
+.pill.sm { min-height: 36px; padding: 4px 12px; font-size: calc(13px * var(--k)); border-radius: 18px; }
+.pill.sm::after { inset: -6px -2px; }
+.pill:disabled { background: var(--sunken); border-color: transparent; color: var(--mut); cursor: default; transform: none; }
+.pill:disabled::after { display: none; }
+.pill.ink:disabled { background: var(--sunken); border-color: transparent; color: var(--mut); }
+.pill svg.i { width: 18px; height: 18px; }
+.tap-row { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 56px; padding: 8px 12px; border: 0; background: transparent; border-radius: 16px; cursor: pointer; text-align: left; color: var(--ink); }
+.tap-row-body { flex: 1; min-width: 0; display: grid; gap: 2px; }
+.row-card { background: var(--raised); border: 1px solid var(--border-subtle); border-radius: 20px; margin-bottom: 12px; }
+.acts-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.chip-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.meta-line { display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: center; }
+.chip { display: inline-flex; align-items: center; gap: 4px; padding: 4px 8px; border-radius: 8px; font-size: calc(12px * var(--k)); line-height: 1.34; font-weight: 700; white-space: normal; overflow-wrap: anywhere; }
+.chip svg.i { width: 14px; height: 14px; }
+.chip-sunk { background: var(--sunken); color: var(--ink); }
+.chip-hl { background: var(--hl-tint); color: var(--hl-text); box-shadow: inset 0 0 0 1.5px rgba(115,86,0,0.6); }
+.chip-done { background: var(--done-tint); color: var(--done); }
+.chip-pen { background: var(--pen-tint); color: var(--pen); }
+.chip-wait { background: var(--raised); color: var(--ink); box-shadow: inset 0 0 0 1.5px var(--ink); }
+.ico-circle { width: 40px; height: 40px; border-radius: 50%; background: var(--sunken); color: var(--ink); display: grid; place-items: center; flex: none; }
+.ico-circle.small { width: 36px; height: 36px; }
+.ico-circle.small svg.i { width: 20px; height: 20px; }
+
+/* 卡片與內文 */
+.card { background: var(--raised); border: 1px solid var(--border-subtle); border-radius: 20px; padding: 16px; display: grid; gap: 12px; margin-bottom: 16px; }
+.dcard { background: var(--raised); border-radius: 24px; padding: 16px; display: grid; grid-template-columns: minmax(0,1fr); gap: 12px; position: relative; }
+.dcard.next { box-shadow: var(--shadow-next); cursor: pointer; transition: box-shadow 160ms var(--ease-enter); }
+.dcard.next.is-updated { box-shadow: 0 0 0 1.5px var(--ink), var(--shadow-next); }
+.dcard-head { display: flex; align-items: center; gap: 8px; min-width: 0; flex-wrap: wrap; }
+.sec-label { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 24px 0 8px; }
+.sec-label:first-child { margin-top: 4px; }
+.sec-label-sub { margin: 20px 0 8px; }
+.one-liner { display: flex; align-items: center; gap: 10px; background: var(--raised-glass); border: 1px solid #FFF; border-radius: 16px; padding: 12px 16px; margin-bottom: 16px; }
+.missy-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--missy); flex: none; }
+.todo-card { padding: 4px 16px; gap: 0; }
+.plain-todo { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; padding: 12px 0; }
+.plain-todo + .plain-todo { border-top: 1px solid var(--border-subtle); }
+.plain-todo .t-meta { flex: none; text-align: right; }
+
+/* 首頁下一場卡 */
+.next-card .next-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.next-card .next-kicker { color: var(--now-text); }
+.next-card .next-when { color: var(--now-text); }
+.next-card .next-title { margin: 0; }
+.next-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.next-meta .time { font-size: calc(18px * var(--k)); line-height: 1.44; font-weight: 500; }
+.next-card .acts-row { margin-top: 2px; }
+
+/* 週視圖 */
+.week-toolbar { display: grid; gap: 8px; margin: 2px 0 12px; }
+.week-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.week-range { font-size: calc(18px * var(--k)); line-height: 1.44; font-weight: 600; }
+.week-nav { display: flex; gap: 8px; }
+.week-nav .pill { flex: 1 1 0; min-height: 44px; }
+.week-pager { touch-action: pan-y; }
+.week-inner { will-change: transform, opacity; }
+.week-inner.enter-next { animation: weekInNext 200ms var(--ease-enter); }
+@keyframes weekInNext { from { opacity: 0; transform: translateX(28px); } to { opacity: 1; transform: none; } }
+.week-inner.enter-prev { animation: weekInPrev 200ms var(--ease-enter); }
+@keyframes weekInPrev { from { opacity: 0; transform: translateX(-28px); } to { opacity: 1; transform: none; } }
+.day-strip { display: grid; grid-template-columns: repeat(7, minmax(0,1fr)); gap: 4px; margin-bottom: 12px; }
+.day-cell { border: 0; background: transparent; border-radius: 14px; min-height: 64px; padding: 6px 2px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; color: var(--ink); cursor: pointer; transition: transform 160ms var(--ease-enter), background-color 160ms; }
+.day-cell:active { transform: scale(0.97); }
+.day-cell .dow { font-size: calc(12px * var(--k)); line-height: 1.34; font-weight: 700; color: var(--mut); }
+.day-cell .dnum { font-size: calc(16px * var(--k)); line-height: 1.5; font-weight: 500; }
+.day-cell .ddot { width: 5px; height: 5px; border-radius: 50%; background: var(--ink); }
+.day-cell .ddot.empty { background: transparent; }
+.day-cell.today .dow { color: var(--now-text); }
+.day-cell.sel { background: var(--ink); color: var(--inv); }
+.day-cell.sel .dow { color: rgba(255,255,255,0.84); }
+.day-cell.sel .ddot { background: var(--inv); }
+.day-cell.sel .ddot.empty { background: transparent; }
+.day-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 2px 0 8px; }
+.day-head .t-meta { margin-left: auto; }
+.agenda-card { background: var(--raised); border: 1px solid var(--border-subtle); border-radius: 20px; padding: 2px 16px; margin-bottom: 16px; }
+.ev-row { display: grid; grid-template-columns: auto 20px minmax(0,1fr) 20px; column-gap: 8px; align-items: flex-start; width: 100%; min-height: 64px; padding: 12px 0; border: 0; background: transparent; border-radius: 0; color: var(--ink); cursor: pointer; text-align: left; }
+.ev-row + .ev-row { border-top: 1px solid var(--border-subtle); }
+.ev-row:active { background: var(--stack-1); }
+.ev-time { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding-top: 1px; white-space: nowrap; }
+.ev-start { font-size: calc(13px * var(--k)); line-height: 1.4; font-weight: 700; color: var(--ink); }
+.ev-end { font-size: calc(14px * var(--k)); line-height: 1.5; color: var(--mut); }
+.ev-end.cont { color: var(--ink); font-weight: 700; }
+.ev-axis { position: relative; align-self: stretch; display: flex; justify-content: center; min-height: 44px; }
+.ev-axis::before { content: ""; position: absolute; left: 50%; top: 0; bottom: 0; width: 2px; transform: translateX(-50%); background: var(--border-strong); }
+.ev-dot { position: relative; z-index: 1; width: 14px; height: 14px; border-radius: 50%; margin-top: 6px; background: var(--raised); border: 2px solid var(--border-strong); flex: none; }
+.ev-axis.past .ev-dot { background: var(--ink); border-color: var(--ink); }
+.ev-axis.now .ev-dot { background: var(--now); border-color: var(--now); box-shadow: 0 0 0 6px var(--now-tint); }
+.ev-main { min-width: 0; display: grid; gap: 2px; }
+.ev-title { margin: 0; }
+.ev-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
+.ev-chev { display: grid; place-items: center; color: var(--icon-muted); margin-top: 2px; }
+.ev-chev svg.i { width: 20px; height: 20px; }
+.empty-block { background: var(--raised); border: 1px solid var(--border-subtle); border-radius: 20px; padding: 16px; margin-bottom: 16px; }
+.unavailable-card { margin-top: 8px; }
+.unavailable-card .acts-row .pill { flex: 1 1 140px; }
+
+/* 底部面板 */
+.sheet-scrim { position: absolute; inset: 0; background: var(--scrim); z-index: 40; animation: fadeIn 200ms ease-out; }
+.missy-sheet { position: absolute; left: 0; right: 0; bottom: 0; background: var(--raised); border-radius: 24px 24px 0 0; box-shadow: var(--shadow-sheet); max-height: 92%; display: flex; flex-direction: column; z-index: 41; overflow: hidden; color: var(--ink); }
+.sheet-handle { width: 36px; height: 4px; border-radius: 999px; background: var(--border-strong); margin: 8px auto 2px; flex: none; }
+.sheet-head { display: flex; align-items: center; min-height: 56px; padding: 0 4px 0 16px; gap: 8px; flex: none; }
+.sheet-head h4 { flex: 1; min-width: 0; margin: 0; font-size: calc(18px * var(--k)); line-height: 1.44; font-weight: 600; overflow-wrap: anywhere; }
+.sheet-body { flex: 1; min-height: 0; overflow-y: auto; padding: 8px 16px 24px; display: grid; gap: 16px; align-content: start; overscroll-behavior: contain; }
+.sheet-in { animation: sheetIn 420ms var(--ease-sheet); }
+@keyframes sheetIn { from { transform: translateY(100%); } to { transform: none; } }
+@keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+.detail-list { display: grid; gap: 0; }
+.detail-row { display: grid; grid-template-columns: 64px minmax(0,1fr); gap: 8px 12px; align-items: baseline; padding: 10px 0; }
+.detail-row + .detail-row { border-top: 1px solid var(--border-subtle); }
+.detail-row .t-lbl { color: var(--mut); }
+.detail-row .t-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+
+/* 快訊 */
+.snack-wrap { position: absolute; left: 12px; right: 12px; bottom: 24px; z-index: 50; }
+.snack { background: var(--ink); color: var(--inv); border-radius: 16px; min-height: 48px; display: flex; align-items: center; gap: 8px; padding: 10px 16px; font-size: calc(14px * var(--k)); line-height: 1.4; animation: snackIn 200ms var(--ease-enter); }
+.snack > span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+@keyframes snackIn { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: none; } }
+
+/* 設定、狀態卡、清單、勾選 */
+.setting-card { padding: 4px 16px; gap: 0; }
+.setting-row { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 56px; padding: 12px 0; border: 0; background: transparent; text-align: left; cursor: pointer; color: var(--ink); border-radius: 12px; }
+.setting-row + .setting-row { border-top: 1px solid var(--border-subtle); }
+.setting-row .grow { flex: 1; min-width: 0; display: grid; gap: 2px; }
+.setting-sec { margin: 20px 0 8px; }
+.setting-sec:first-child { margin-top: 4px; }
+.status-card { padding: 16px; gap: 12px; border-radius: 20px; }
+.status-card h2 { margin: 0; }
+.status-card .acts-row { margin-top: 0; }
+.list-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; margin: 8px 0 8px; }
+.cal-card { padding: 0 16px; gap: 0; }
+.cal-row { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 64px; padding: 12px 0; border: 0; background: transparent; text-align: left; cursor: pointer; color: var(--ink); }
+.cal-row + .cal-row { border-top: 1px solid var(--border-subtle); }
+.cal-row:active { background: var(--stack-1); }
+.cal-row .grow { flex: 1; min-width: 0; display: grid; gap: 2px; }
+.cbx { width: 22px; height: 22px; border-radius: 6px; border: 1.5px solid var(--border-ui); background: var(--raised); display: grid; place-items: center; flex: none; transition: background-color 160ms, border-color 160ms; }
+.cbx svg.i { width: 16px; height: 16px; stroke-width: 2.4; color: var(--inv); opacity: 0; transition: opacity 120ms; }
+.cal-row[aria-checked="true"] .cbx { background: var(--ink); border-color: var(--ink); }
+.cal-row[aria-checked="true"] .cbx svg.i { opacity: 1; }
+.action-bar { position: absolute; left: 0; right: 0; bottom: 0; padding: 12px 16px 20px; background: var(--canvas); border-top: 1px solid var(--border-subtle); z-index: 11; display: grid; gap: 8px; }
+.action-bar .pill.ink { width: 100%; }
+
+/* 待錄 */
+.remind-card { padding: 4px 16px; gap: 0; }
+.remind-row { display: flex; align-items: center; gap: 12px; min-height: 56px; padding: 10px 0; }
+.remind-row + .remind-row { border-top: 1px solid var(--border-subtle); }
+.remind-time { flex: none; min-width: 52px; font-size: calc(16px * var(--k)); line-height: 1.5; font-weight: 700; font-variant-numeric: tabular-nums; }
+.remind-row .grow { flex: 1; min-width: 0; display: grid; gap: 2px; }
+.remind-bell { color: var(--icon-muted); display: grid; place-items: center; flex: none; }
+.remind-bell svg.i { width: 20px; height: 20px; }
+.remind-row.is-updated { background: var(--sunken); border-radius: 12px; padding-left: 10px; padding-right: 10px; margin: 0 -10px; box-shadow: inset 0 0 0 1.5px var(--ink); }
+.remind-row.is-updated + .remind-row { border-top-color: transparent; }
+.empty-inline { padding: 14px 0; color: var(--mut); font-size: calc(14px * var(--k)); line-height: 1.5; }
+
+/* 通知鎖定畫面（系統示意） */
+.lock-bg { position: absolute; inset: 0; z-index: 0; pointer-events: none; background: linear-gradient(180deg, var(--sky-day-0) 0%, var(--sky-day-1) 46%, var(--canvas) 100%); }
+.lock-screen { position: absolute; inset: 0; z-index: 1; display: flex; flex-direction: column; }
+.lock-clock { flex: none; padding: 24px 24px 0; text-align: center; }
+.lock-time { font-size: calc(84px * var(--k)); line-height: 1.05; font-weight: 500; letter-spacing: -2px; font-variant-numeric: tabular-nums; }
+.lock-date { font-size: calc(16px * var(--k)); line-height: 1.5; font-weight: 500; color: var(--mut); }
+.lock-notifs { flex: 1; min-height: 0; padding: 20px 12px 0; display: grid; gap: 8px; align-content: start; overflow-y: auto; overscroll-behavior: contain; }
+.lock-note-wrap { flex: none; padding: 16px 24px 24px; text-align: center; }
+.lock-note { display: inline-flex; align-items: center; justify-content: center; gap: 6px; font-size: calc(14px * var(--k)); line-height: 1.5; font-weight: 700; color: var(--mut); }
+.lock-note svg.i { width: 16px; height: 16px; }
+.notif { display: grid; grid-template-columns: 36px minmax(0,1fr); gap: 4px 12px; width: 100%; background: #F7F7F8; border: 0; border-radius: 20px; padding: 14px 16px; box-shadow: 0 10px 28px rgba(18,18,21,0.25); cursor: pointer; text-align: left; color: #1B1B1F; animation: notifIn 300ms var(--ease-enter); }
+@keyframes notifIn { from { transform: translateY(-24px); opacity: 0; } to { transform: none; opacity: 1; } }
+.notif .app { grid-column: 2; display: flex; gap: 6px; flex-wrap: wrap; font-size: calc(12px * var(--k)); line-height: 1.3; color: #46464C; }
+.notif .ico { grid-row: 1 / span 4; width: 36px; height: 36px; border-radius: 50%; background: var(--missy-tint); display: grid; place-items: center; }
+.notif .ttl { grid-column: 2; font-size: calc(15px * var(--k)); line-height: 1.4; font-weight: 600; overflow-wrap: anywhere; }
+.notif .txt { grid-column: 2; font-size: calc(14px * var(--k)); line-height: 1.45; color: #46464C; overflow-wrap: anywhere; }
+.notif .notif-meta { grid-column: 2; font-size: calc(12px * var(--k)); line-height: 1.33; color: var(--mut); font-weight: 700; }
+
+/* 收音畫面（RecordingColors 局部微暗模式） */
+.rec-screen { position: absolute; inset: 0; z-index: 5; background: #121215; color: #F4F4F5; display: flex; flex-direction: column; }
+.rec-sbar { color: #A1A1A8; }
+.rec-body { flex: 1; min-height: 0; overflow-y: auto; padding: 20px 20px 16px; display: flex; flex-direction: column; gap: 16px; scrollbar-width: none; }
+.rec-body::-webkit-scrollbar { display: none; }
+.rec-live { display: inline-flex; align-items: center; gap: 8px; align-self: flex-start; background: rgba(255,69,58,0.16); color: #FF453A; border-radius: 999px; padding: 4px 10px; font-size: calc(13px * var(--k)); line-height: 1.4; font-weight: 700; }
+.rec-dot { width: 8px; height: 8px; border-radius: 50%; background: #FF453A; flex: none; }
+.rec-main { display: grid; gap: 8px; margin-top: 8px; }
+.rec-lbl { color: #A1A1A8; }
+.rec-title { margin: 0; font-size: calc(26px * var(--k)); line-height: 1.34; font-weight: 500; overflow-wrap: anywhere; }
+.rec-meta { font-size: calc(15px * var(--k)); line-height: 1.5; color: #A1A1A8; }
+.rec-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.rec-chip { background: #1E1E23; border: 1px solid #34343B; color: #F4F4F5; }
+.rec-chip.red { background: rgba(255,69,58,0.16); border-color: transparent; color: #FF453A; }
+.rec-timer { margin-top: auto; font-size: calc(84px * var(--k)); line-height: 1.05; font-weight: 500; font-variant-numeric: tabular-nums; letter-spacing: -1px; }
+.rec-note { margin: 0; font-size: calc(14px * var(--k)); line-height: 1.5; color: #A1A1A8; }
+.rec-actions { flex: none; padding: 12px 20px 28px; }
+.pill.rec-stop { background: #F4F4F5; border-color: #F4F4F5; color: #121215; }
+
+/* 動效（只動 transform / opacity；減少動態降為 ≤150ms 淡入） */
+.grow-in { animation: growIn 200ms var(--ease-enter); }
+@keyframes growIn { from { opacity: 0; transform: translateY(-6px); } to { opacity: 1; transform: none; } }
+.screen-in { animation: screenIn 200ms var(--ease-enter); }
+@keyframes screenIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+body.rm .pill, body.rm .ib, body.rm .day-cell, body.rm .dcard.next { transition: none !important; }
+body.rm :is(.grow-in, .screen-in, .sheet-in, .snack, .notif, .week-inner.enter-next, .week-inner.enter-prev, .sheet-scrim) { animation: rmFade 150ms ease-out !important; }
+body.rm .week-inner { animation: rmFade 150ms ease-out !important; }
+@keyframes rmFade { from { opacity: 0; } to { opacity: 1; } }
+body.rm .pill:active, body.rm .ib:active, body.rm .day-cell:active { transform: none; }
+@media (prefers-reduced-motion: reduce) {
+  .pill, .ib, .day-cell, .dcard.next { transition: none !important; }
+  :is(.grow-in, .screen-in, .sheet-in, .snack, .notif, .week-inner.enter-next, .week-inner.enter-prev, .sheet-scrim) { animation: rmFade 150ms ease-out !important; }
+  .week-inner { animation: rmFade 150ms ease-out !important; }
+  .pill:active, .ib:active, .day-cell:active { transform: none; }
+}
+
+/* 截圖模式：只留 412×915 App 畫面 */
+body.shot { background: var(--canvas); overflow: hidden; }
+body.shot .page { padding: 0; max-width: none; margin: 0; }
+body.shot .page-head, body.shot .ctrl, body.shot .side { display: none !important; }
+body.shot .layout { display: block; }
+body.shot .phone { width: 412px; height: 915px; border-radius: 0; box-shadow: none; }
+body.shot :is(.grow-in, .screen-in, .sheet-in, .snack, .notif, .sheet-scrim, .week-inner.enter-next, .week-inner.enter-prev) { animation: none !important; }
+body.shot :is(.pill, .ib, .day-cell, .dcard.next) { transition: none !important; }
+</style>
+</head>
+<body>
+<div class="page">
+  <header class="page-head">
+    <h1>Missy V2 · 行事曆（下一場、待錄、讀取的行事曆、週視圖）— 互動示意稿</h1>
+    <p class="honest"><b>這是給 Tom 確認流程的示意稿，不是 App。</b>資料全是虛構（晴禾選品、泓宇科技；行事曆帳號 tom@toptom.example）。只讀手機上已同步的行事曆，只讀不寫、不接 Google Calendar API、不做業務會議判定；示意稿不會真的讀行事曆、發通知或錄音。手機外面的按鈕是模擬事件，不屬於 App 畫面。右側有 20 個狀態清單、contract 缺口、V0 待錄行為對照與設計原則自查；手機內所有按鈕、日格、行程列、勾選列、底部面板、左右滑與通知都可以點。</p>
+    <div class="flow-rail" id="flowRail"></div>
+  </header>
+
+  <div class="ctrl" role="toolbar" aria-label="示意稿控制">
+    <label>寬度 412px</label>
+    <label>字級 <span class="seg" id="segK"><button data-k="1">100%</button><button data-k="1.3">130%</button></span></label>
+    <label>狀態 <select id="jump" aria-label="跳到狀態"></select></label>
+    <button class="mbtn" id="btnRestart">從頭走一次</button>
+    <label><input type="checkbox" id="chkRm"> 減少動態效果</label>
+  </div>
+
+  <div class="layout">
+    <div class="phone" id="phone"><div class="phone-screen" id="screen"></div></div>
+
+    <aside class="side">
+      <section class="panel cur-state" id="curState" aria-live="polite"></section>
+      <section class="panel">
+        <h3>模擬事件（手機外，非 App 畫面）</h3>
+        <div class="sim-row" id="simRow"></div>
+      </section>
+      <details class="panel">
+        <summary>依流程點選任一狀態（20 個）</summary>
+        <div class="state-nav" id="stateNav"></div>
+      </details>
+      <details class="panel" id="stateListPanel">
+        <summary>狀態清單（之後轉成 contract/）</summary>
+        <div class="tscroll"><table class="slist" id="stateTable"></table></div>
+      </details>
+      <details class="panel">
+        <summary>V0 待錄行為與本稿差異（讀自 Missy-App）</summary>
+        <ol class="qlist">
+          <li><b>V0 待錄＝今天限定的待命。</b>設定列「待錄」顯示「今天已啟用／未啟用」；頁面只有狀態、啟用／停用主鈕與「今天有效，午夜自動關閉」。要麥克風＋通知權限、已允許讀行事曆且已勾選行事曆才能啟用；程序重建、開機、權限失效即關閉不自動恢復；午夜只關待錄，不停止已在錄的場次（<code>ArmedSettingsScreen.kt</code>、<code>MissyCore.kt</code> 的 enableArmedRecording／disarmArmed）。</li>
+          <li><b>V0 由 Core 自動開麥，不是提醒。</b>符合關鍵字的業務會議開始時，Core 先用新鮮快照重讀（不用舊快取），成功才開始；行程改時間後舊鬧鐘到點先重讀、不在舊時間開麥，改排新時間；取消或不再符合就不開；重疊時只跳過並提示，不動既有錄音；同一場只自動一次（<code>ArmedRecordingTest.kt</code>）。</li>
+          <li><b>CalendarFreshnessTest 守的是「開錄通知」的新鮮度。</b>開機或 App 重啟不得直接用快取恢復通知：要先成功重讀，事件仍存在且尚未結束才恢復一則；重讀失敗、來源消失或已結束都不推；事件刪除時鬧鐘先要求重讀，不推送；通知權限恢復也先重讀（<code>CalendarFreshnessTest.kt</code>）。</li>
+          <li><b>本稿依票 #195 改成 V2 行為：</b>沿用「今天限定、午夜自動關、重讀成功才算數」；但到行程開始時改成跳提醒通知，點通知直接開錄並帶入這一場（<code>occurrence_key</code>）；行程改時間提醒跟著改、取消時收回；App 重啟或開機先成功重讀才恢復仍有效的提醒；不沿用 V0 的業務會議判定與自動開麥（本次不做）。</li>
+          <li><b>V0 畫面只取行為：</b>週視圖取自 <code>CalendarWeekScreen.kt</code>（週工具列、七日格、當日清單、時間欄「續」、未更新／讀不到不假裝空白）；<code>CalendarEventPicker.kt</code>（列出行事曆事件、時間，選一場後手動標記業務會議）屬業務會議判定，本次不搬，V2 改成點行程開底部詳情＋直接開始錄音；<code>SettingsScreen.kt:230-243</code> 只取「讀取的行事曆」列與已選數量，會議關鍵字／會前簡報／手動標記屬其他票不畫。外觀全照 V2 DESIGN.md 與 t15-deal-mock 元件。</li>
+        </ol>
+      </details>
+      <details class="panel" id="gapPanel">
+        <summary>這個示意稿用到、但 contract 還沒有的狀態清單</summary>
+        <ol class="gap-list" id="gapList"></ol>
+      </details>
+      <details class="panel" id="principlePanel">
+        <summary>設計原則自查（DESIGN.md §0、§1、§5、§6）</summary>
+        <div class="tscroll"><table class="ptable" id="pTable"></table></div>
+      </details>
+    </aside>
+  </div>
+</div>
+
+<script>
+/* ======================= helpers ======================= */
+const params = new URLSearchParams(location.search);
+const SHOT = params.get('shot') === '1';
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+/* DESIGN §4：日期（12月18日（五））與時刻（14:00–15:00）不拆行；末 3 字綁定避免孤字 */
+const ATOM = /(\d{1,2}月\d{1,2}日(?:（.）)?|\d{1,2}:\d{2}(?:–\d{1,2}:\d{2})?(?:–隔天 \d{1,2}:\d{2})?)/;
+const no = s => {
+  const parts = String(s).split(ATOM);
+  const out = parts.map((p, i) => i % 2 ? `<span class="nw">${esc(p)}</span>` : esc(p));
+  const last = parts[parts.length - 1];
+  if (parts.length > 1 && last.length <= 3) { out[out.length - 2] = `<span class="nw">${esc(parts[parts.length - 2] + last)}</span>`; out[out.length - 1] = ''; }
+  else if (last.length >= 6) out[out.length - 1] = `${esc(last.slice(0, -3))}<span class="nw">${esc(last.slice(-3))}</span>`;
+  return out.join('');
+};
+const ic = (p, cls = '') => `<svg class="i ${cls}" viewBox="0 0 24 24" aria-hidden="true">${p}</svg>`;
+const I = {
+  back: ic('<path d="M15 6l-6 6 6 6"/>'),
+  right: ic('<path d="M9 6l6 6-6 6"/>', 'right'),
+  close: ic('<path d="M6 6l12 12M18 6L6 18"/>'),
+  check: ic('<path d="M5.5 12.5l4 4 9-9"/>'),
+  checkSmall: ic('<path d="M5.5 12.5l4 4 9-9"/>', 'i14'),
+  cal: ic('<rect x="3.5" y="5" width="17" height="15.5" rx="3"/><path d="M3.5 10h17M8 3v4M16 3v4"/>'),
+  tune: ic('<path d="M4 7h9M19 7h1M4 17h3M13 17h7"/><circle cx="16" cy="7" r="2.4"/><circle cx="10" cy="17" r="2.4"/>'),
+  clock: ic('<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>'),
+  mic: ic('<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/>'),
+  bell: ic('<path d="M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 1.5h-15L6 16.5z"/><path d="M10 20.5a2 2 0 0 0 4 0"/>'),
+  alert: ic('<circle cx="12" cy="12" r="8.5"/><path d="M12 8v4.5M12 16h.01"/>'),
+  refresh: ic('<path d="M19.5 12a7.5 7.5 0 1 1-2.2-5.3"/><path d="M19.5 4.5v4h-4"/>'),
+  go: ic('<circle cx="12" cy="12" r="8.5"/><path d="M8.5 12h7M12.5 9l3 3-3 3"/>'),
+  brands: ic('<circle cx="12" cy="8.5" r="3.5"/><path d="M5.5 19.5c1-3.5 3.5-5 6.5-5s5.5 1.5 6.5 5"/>'),
+  left: ic('<path d="M14 6l-6 6 6 6"/>', 'chev'),
+  rightSm: ic('<path d="M10 6l6 6-6 6"/>', 'chev')
+};
+/* 沿用 t15-deal-mock 的 Missy 向量（DESIGN §2.4） */
+function missySvg(width = 64, state = 'IDLE') {
+  const h = Math.round(width * 0.642);
+  const body = state === 'FIX' ? '#B2B0B9' : '#A39DBC';
+  const eyes = state === 'DONE'
+    ? '<path d="M81.4 11.8 Q83.6 8.4 85.8 11.4" fill="none" stroke="#26222F" stroke-width="2.1" stroke-linecap="round"/><path d="M91.4 8.8 Q93.6 5.4 95.8 8.4" fill="none" stroke="#26222F" stroke-width="2.1" stroke-linecap="round"/>'
+    : '<circle cx="83.6" cy="11.0" r="2.0" fill="#26222F"/><circle cx="93.6" cy="8.0" r="2.0" fill="#26222F"/>';
+  return `<svg width="${width}" height="${h}" viewBox="0 0 104 68" aria-hidden="true" style="display:block;flex:none;overflow:visible">
+    <path d="M11.5 56.5 C20.5 58 23 40.5 30.9 40.5 C39 40.5 39 58.8 46.3 58.8 C53.8 58.8 54.2 40.5 61.7 40.5 C69.5 40.5 70.5 58.8 79.5 58.8 C89.5 58.8 91.5 47 92 23" fill="none" stroke="#E9E6F0" stroke-width="7.2" stroke-linecap="round"/>
+    <path d="M7.2 49.5 C14 55.5 20.5 32.5 30.9 32.5 C39 32.5 40.5 50.8 46.3 51 C52.5 51 53.5 32.2 61.7 32.2 C70 32.2 71.5 51.2 78.8 51.2 C85.5 51.2 85.2 40 85.6 22" fill="none" stroke="${body}" stroke-width="16.4" stroke-linecap="round"/>
+    <ellipse cx="86.6" cy="13.5" rx="13.4" ry="12.5" fill="${body}"/>
+    <circle cx="81.6" cy="16.0" r="2.5" fill="#F4B9C1"/><circle cx="97.2" cy="11.2" r="2.3" fill="#F4B9C1"/>${eyes}</svg>`;
+}
+
+/* ======================= 虛構資料 ======================= */
+const TODAY = '2026-12-18';
+const BASE_MON = '2026-12-14'; // 本週一
+const NOW_MIN = 13 * 60 + 35;
+const DAY_MS = 86400000;
+const DOW = ['一', '二', '三', '四', '五', '六', '日'];
+const CALENDARS = [
+  { id: 'work', name: '工作', account: 'tom@toptom.example' },
+  { id: 'personal', name: '個人', account: 'tom@personal.example' },
+  { id: 'family', name: '家庭', account: 'shared@family.example' },
+  { id: 'holiday', name: '假日', account: 'tom@toptom.example' }
+];
+const EVENTS = [
+  // 上一週（12/7–12/13）
+  { id: 'ev-prev1', cal: 'work', date: '2026-12-08', start: '11:00', end: '12:00', title: '晴禾選品・年度合約討論' },
+  { id: 'ev-prev2', cal: 'work', date: '2026-12-10', start: '15:00', end: '16:00', title: '團隊回顧' },
+  // 本週（12/14–12/20）
+  { id: 'ev-m1', cal: 'work', date: '2026-12-14', start: '10:00', end: '11:00', title: '內部週啟動' },
+  { id: 'ev-t1', cal: 'work', date: '2026-12-15', start: '14:00', end: '15:00', title: '晴禾選品・需求訪談' },
+  { id: 'ev-w1', cal: 'work', date: '2026-12-16', start: '09:30', end: '10:30', title: '設計審查' },
+  { id: 'ev-th1', cal: 'work', date: '2026-12-17', start: '15:00', end: '16:00', title: '泓宇科技・報價討論' },
+  { id: 'ev2', cal: 'work', date: '2026-12-18', start: '10:00', end: '11:00', title: '團隊週會' },
+  { id: 'ev1', cal: 'work', date: '2026-12-18', start: '14:00', end: '15:00', title: '晴禾選品・五店擴點討論' },
+  { id: 'ev3', cal: 'work', date: '2026-12-18', start: '16:30', end: '17:30', title: '泓宇科技・季度回顧' },
+  { id: 'ev4', cal: 'work', date: '2026-12-18', start: '23:00', end: '01:00', title: '夜間盤點支援', cross: true, endDate: '2026-12-19' },
+  { id: 'ev-p1', cal: 'personal', date: '2026-12-19', start: '10:00', end: '11:00', title: '牙醫回診' },
+  { id: 'ev-f1', cal: 'family', date: '2026-12-20', start: '18:00', end: '19:30', title: '家庭晚餐' },
+  // 下一週（12/21–12/27）
+  { id: 'ev-n1', cal: 'work', date: '2026-12-21', start: '10:00', end: '11:00', title: '晴禾選品・導入啟動' },
+  { id: 'ev-n2', cal: 'work', date: '2026-12-22', start: '14:00', end: '15:00', title: '泓宇科技・簽約討論' },
+  { id: 'ev-n3', cal: 'work', date: '2026-12-24', start: '11:00', end: '12:00', title: '團隊月會' },
+  { id: 'ev-n4', cal: 'work', date: '2026-12-26', start: '09:00', end: '10:30', title: '年末盤點' }
+];
+const TIMES = { C1: '13:35', C2: '17:40', C3: '13:35', C4: '13:35', C5: '14:02', C6: '13:50', C7: '13:50', C8: '13:50', C9: '13:52', C10: '13:40', C11: '13:40', C12: '13:42', C13: '13:44', C14: '13:45', C15: '13:46', C16: '14:00', C17: '13:54', C18: '13:47', C19: '13:48', C20: '13:50' };
+
+/* ---- 日期工具 ---- */
+const parseKey = k => { const [y, m, d] = k.split('-').map(Number); return Date.UTC(y, m - 1, d); };
+const keyOf = ts => { const d = new Date(ts); return `${d.getUTCFullYear()}-${String(d.getUTCMonth()+1).padStart(2,'0')}-${String(d.getUTCDate()).padStart(2,'0')}`; };
+const addDaysKey = (k, n) => keyOf(parseKey(k) + n * DAY_MS);
+const dowIdx = k => { const w = new Date(parseKey(k)).getUTCDay(); return (w + 6) % 7; }; // 0=一..6=日
+const mdOf = k => { const d = new Date(parseKey(k)); return { m: d.getUTCMonth() + 1, d: d.getUTCDate() }; };
+const fmtDate = k => { const { m, d } = mdOf(k); return `${m}月${d}日（${DOW[dowIdx(k)]}）`; };
+const fmtDateShort = k => { const { m, d } = mdOf(k); return `${m}月${d}日`; };
+const weekStartKey = off => addDaysKey(BASE_MON, off * 7);
+const toMin = t => { const [h, m] = t.split(':').map(Number); return h * 60 + m; };
+const calName = id => (CALENDARS.find(c => c.id === id) || {}).name || '';
+const rangeLabel = start => {
+  const end = addDaysKey(start, 6), a = mdOf(start), b = mdOf(end);
+  return a.m === b.m ? `${a.m}月${a.d}日 – ${b.d}日` : `${a.m}月${a.d}日 – ${b.m}月${b.d}日`;
+};
+const countdownLabel = (fromMin, toMinV) => {
+  const m = Math.max(0, toMinV - fromMin);
+  if (m <= 0) return '現在';
+  if (m < 60) return `還有 ${m} 分鐘`;
+  const h = Math.floor(m / 60), r = m % 60;
+  return r ? `還有 ${h} 小時 ${r} 分鐘` : `還有 ${h} 小時`;
+};
+
+/* ======================= 狀態定義 ======================= */
+const STEPS = ['首頁・下一場', '週視圖與詳情', '設定與允許', '待錄與通知'];
+const GROUPS = { A: '首頁與開錄', B: '週視圖', C: '設定與允許', D: '待錄與通知' };
+const ST = (id, g, step, name, enter, exit, shows, data) => ({ id, g, step, name, enter, exit, shows, data });
+const STATES = [
+  ST('C1', 'A', 0, '首頁・有下一場',
+    '13:35 打開 App，手機行事曆已允許，只勾工作行事曆；下一場 14:00 晴禾選品・五店擴點討論。',
+    '點卡片或「開始錄音」→ C5；點頂欄日曆 → C6；齒輪 → C10；待錄 chip → C14；模擬事件「行程改到 15:30」→ C4。',
+    '天色＋背景大字 1；one-liner「下一場 14:00 開始，還有 25 分鐘。」；下一場卡（標題、14:00–15:00、工作、唯一實心紅「開始錄音」）；待辦 2 筆；頂欄待錄 chip＋48dp 日曆＋齒輪。',
+    'NextEvent{occurrence_key(calendar_id+event_id+instance_start), title, start, end, calendar_id}；唯讀手機行事曆快照；開錄帶入 occurrence_key。'),
+  ST('C2', 'A', 0, '首頁・今天沒有下一場',
+    '今天行程都結束了（模擬事件：今天沒有下一場）。',
+    '點日曆 → C6 看本週；回首頁 → C1；其他首頁內容照常。',
+    'one-liner「今天沒有下一場了。」；不留空卡、不放主鈕；待辦 2 筆照常；背景大字 ✓。',
+    'NextEvent=null（今天已無後續行程）；待辦清單不依賴行事曆。'),
+  ST('C3', 'A', 0, '首頁・沒有行事曆權限',
+    'Android 未允許讀取行事曆（模擬事件：收回行事曆權限）。',
+    '點頂欄日曆 → C9 未允許整頁說明；齒輪 → C10 → C11 允許；待錄 chip → C14。',
+    '首頁不出現下一場卡，也不寫「今天沒有下一場」；one-liner 只講待辦；待辦照常；背景大字 2。',
+    'CalendarPermission=denied；NextEvent 無資料（absent，不是 none）；其他首頁內容不依賴行事曆。'),
+  ST('C4', 'A', 0, '首頁・行程改時間原地更新',
+    '手機行事曆把 14:00 那場改到 15:30（模擬事件：行程改到 15:30）。',
+    '點「開始錄音」→ C5（帶 15:30）；待錄頁看提醒跟著改 → C18；回首頁 → C1。',
+    '同一張卡原地變成 15:30–16:30，墨色 1.5px 焦點框＋「已更新」chip；快訊「行程改到 15:30，下一場已更新」；只有一張卡。',
+    'NextEvent{同一 occurrence_key, start=15:30, end=16:30, revision}；原地替換不新增第二張。'),
+  ST('C5', 'A', 0, '已開錄・帶入這一場',
+    '從首頁卡、行程詳情或待錄通知點開錄。',
+    '停止錄音 → C1（示意）；三條入口都到同一個帶入結果。',
+    '深色收音畫面：靜態紅點「錄音中」、行程標題、12月18日（五）14:00–15:00、行事曆「工作」＋「已帶入這一場」chip、計時 00:12、停止鈕、原音留存一句。',
+    'RecordingSession linked occurrence_key；之後草稿認得同一場。'),
+  ST('C6', 'B', 1, '週視圖・本週',
+    '首頁頂欄點日曆圖示。',
+    '左右滑／上一週／下一週 → C7 等週；點日格換當日；點行程 → C8；回本週反灰；返回 → C1；待錄 chip → C14/C15。',
+    '標題「行事曆」；週範圍 12月14日 – 20日、回到本週（已在本週反灰）、上一週／下一週；七日格（今天橘字、選中反墨、有行程小點）；週五清單：團隊週會、晴禾 14:00（now 橘光圈）、泓宇 16:30、夜間盤點 23:00 / 續。',
+    'CalendarWeek{week_start, days[7], events[{occurrence_key,title,start,end,calendar_id,continues_next_day}]}；只含已勾選行事曆。'),
+  ST('C7', 'B', 1, '週視圖・換週（下一週）',
+    '在週視圖按「下一週」，或在日格／清單上向左滑（過場 200ms 滑入淡入）。',
+    '回到本週 → C6；點行程 → C8；返回 → C1；再滑／再按可換更多週。',
+    '週範圍 12月21日 – 27日；「回到本週」可按；選中週一 12/21，清單顯示晴禾選品・導入啟動 10:00–11:00；日格 21–27 有行程小點。',
+    'week_start 加 7 天；換週後選日落在新週一；方向由手勢或按鈕決定，邊界不卡死。'),
+  ST('C8', 'B', 1, '週視圖・行程詳情',
+    '在週視圖點任一場行程（或 C20 點跨午夜場）。',
+    '開始錄音 → C5；✕／點遮罩／Esc → C6。',
+    '底部面板：36×4 把手、右上 48dp ✕、行程標題、日期 12月18日（五）、時間 14:00–15:00、行事曆 工作、唯一實心紅「開始錄音」；scrim 遮罩。',
+    'selected occurrence_key；行程詳情；開始錄音帶入同一 occurrence_key。'),
+  ST('C9', 'B', 1, '週視圖・讀不到資料',
+    '讀取失敗（模擬事件：週視圖讀取失敗），或未允許時點日曆圖示。',
+    '重新整理成功 → C6；讀取的行事曆 → C13；未允許版「允許讀取」→ C11；返回 → C1。',
+    '不顯示七日格、不畫空白骨架；整頁寫「讀不到這一週」、手機行事曆暫時沒有回應、上次成功 今天 09:10；唯一實心「重新整理」＋外框「讀取的行事曆」；未允許版寫「未允許讀取行事曆」＋「允許讀取」。',
+    'CalendarReadFailure{state=read_failed,last_success_at}；沒有 days，不捏造空週；未允許版 state=permission_denied。'),
+  ST('C10', 'C', 2, '設定・總覽',
+    '首頁右上齒輪，或各子頁返回。',
+    '待錄列 → C14/C15；讀取的行事曆列 → C11/C12/C13；返回 → C1。',
+    '設定：錄音組「待錄 未啟用」；行事曆組「讀取的行事曆 未允許」；兩列皆整列可點 ≥56dp、列尾 ›；頂欄待錄 chip。',
+    'armed 狀態；calendar permission / read state / selected count 同一份摘要。'),
+  ST('C11', 'C', 2, '讀取的行事曆・未允許',
+    '設定點「讀取的行事曆」，或待錄要啟用但尚未允許時被導來。',
+    '允許讀取 → C12（預設只勾工作）；返回 → C10。',
+    '狀態卡大標「未允許」＋一句「Missy 只能讀這支手機上已同步的行事曆，只讀不寫，也不連到 Google 行事曆。」；唯一實心「允許讀取」；不顯示空清單。',
+    'CalendarPermission=denied/not_determined；只讀手機 provider；無 Google OAuth／API。'),
+  ST('C12', 'C', 2, '讀取的行事曆・已允許',
+    '在未允許頁按「允許讀取」（示意稿直接視為系統允許）。',
+    '點列勾選／取消勾選立即更新；完成或返回 → C10（顯示 N 個）。',
+    '說明「只讀這支手機上已同步的行事曆，不會寫回。」；手機上的行事曆 4 列：工作（預設勾）、個人、家庭、假日；已選 1 個；底部唯一實心「完成」。',
+    'PhoneCalendar[{id,display_name,account_name}]；selected 預設只勾工作帳號；取消勾選那本事件立即不讀，其他不動。'),
+  ST('C13', 'C', 2, '讀取的行事曆・讀取失敗',
+    '已允許後讀取失敗（模擬事件：讀取失敗保留上次，或 C9 點「讀取的行事曆」）。',
+    '重新整理成功 → C12；勾選仍可改；返回 → C10。',
+    '警示卡：黃色「讀取失敗」chip＋上次成功 今天 09:10＋「這次沒有讀成功」＋手機行事曆暫時沒有回應、保留上次資料；唯一實心「重新整理」；下方保留上次讀到的清單與勾選。',
+    'CalendarReadFailure{state=read_failed,last_success_at}；上次成功 CalendarSnapshot 保留不清、不假裝成功。'),
+  ST('C14', 'D', 3, '待錄・今天未啟用',
+    '設定點待錄列、首頁待錄 chip，或停用待錄後。',
+    '啟用待錄（需已允許且勾選行事曆）→ C15；未設定 → C11/C12；返回 → C10。',
+    '狀態卡大標「今天未啟用」＋一句「啟用後，今天行程開始時會通知你開錄。只到今天午夜。」；唯一實心「啟用待錄」。',
+    'armed=false；只到今天午夜（隔天要重新啟用）；未允許或未勾選行事曆時不啟用，導去設定。'),
+  ST('C15', 'D', 3, '待錄・今天已啟用',
+    '在待錄頁按「啟用待錄」。',
+    '停用待錄 → C14；模擬事件「行程改到 15:30」→ C18；「行程取消收回提醒」→ C17；返回 → C10。',
+    '狀態卡大標「今天已啟用」＋「今天有效，午夜自動關閉。」；唯一實心「停用待錄」；「今天會提醒」依時間列 14:00 晴禾、16:30 泓宇、23:00 夜間盤點。',
+    'armed=true, until=隔天 00:00；提醒清單由已勾選行事曆今日未開始行程推導；重讀失敗不清舊資料也不新排提醒。'),
+  ST('C16', 'D', 3, '通知・行程開始',
+    '14:00 待錄啟用中，那場行程開始（模擬事件：14:00 待錄通知）。',
+    '點通知 → C5（帶入同一場）；模擬事件「行程取消收回提醒」→ C17；模擬事件「行程改到 15:30」→ C18。',
+    '鎖定畫面 14:00、12月18日（五）；Missy 通知「晴禾選品・五店擴點討論 開始了」＋「點一下直接開始錄音，帶入這一場」＋14:00–15:00・工作；底部標「手機系統通知（示意）」。',
+    'ArmedReminder{occurrence_key, fire_at=event.start, notification_id}；到點前先成功重讀才發；點通知 deep link 帶 occurrence_key。'),
+  ST('C17', 'D', 3, '待錄・行程取消提醒收回',
+    '14:00 那場取消（模擬事件：行程取消收回提醒）。',
+    '不再有該場通知；其他提醒（16:30、23:00）照常；返回 → C10。',
+    '待錄頁仍「今天已啟用」；「今天會提醒」只剩 16:30 泓宇、23:00 夜間盤點；快訊「行程已取消，提醒已收回」；不會跳出取消那場的通知。',
+    '行程刪除 → 以 occurrence_key 收回 ArmedReminder；不用舊資料推提醒；待錄不因此關閉。'),
+  ST('C18', 'D', 3, '待錄・行程改時間提醒跟著改',
+    '14:00 那場改到 15:30（模擬事件：行程改到 15:30）。',
+    '新時間 15:30 到點才發通知，舊的 14:00 不響；返回 → C10。',
+    '待錄頁「今天已啟用」；清單同一列改成 15:30、sunken 底＋墨框＋「已改時間」；快訊「行程改到 15:30，提醒已跟著改」；沒有重複列。',
+    '同 occurrence_key 更新 start/end；舊鬧鐘到點先重讀、不在舊時間發；重排 15:30 的提醒。'),
+  ST('C19', 'C', 2, '設定・已允許且待錄已啟用',
+    '允許並勾工作、啟用待錄後回設定。',
+    '可再進兩頁；返回 → C1。',
+    '設定兩列狀態更新：待錄「今天已啟用」；讀取的行事曆「1 個」；版型同 C10。',
+    '摘要由同一份 armed 與 calendar state 推導，不各自記一份。'),
+  ST('C20', 'B', 1, '週視圖・跨午夜選週六',
+    '在 C6 點日格「六 19」查看續到隔天的行程。',
+    '點行程 → C8（同一場詳情）；回選週五 → C6；返回 → C1。',
+    '選中週六 19；清單顯示夜間盤點支援（23:00–隔天 01:00）的隔天段：時間欄「續 / 1:00」＋標題旁「續」chip＋行事曆 工作；今天日格仍橘字。',
+    '同一 occurrence_key 跨日投影：day=19 startLabel=續、endLabel=01:00；顯示 12月19日（六）。')
+];
+
+/* ======================= contract 缺口清單 ======================= */
+const GAPS = [
+  '<b>手機行事曆權限與清單</b>：CalendarPermission（not_determined／denied／granted，系統權限視窗屬 OS）、PhoneCalendar{id, display_name, account_name, selected}；預設只勾工作帳號；只讀手機已同步行事曆、只讀不寫、無 Google Calendar API／OAuth。',
+  '<b>讀取狀態與快照保留</b>：CalendarReadStatus{state: ok／permission_denied／read_failed／no_calendar_selected, last_success_at, failure_kind}；讀取失敗保留上次成功 CalendarSnapshot、不假裝成功；同一時間重複請求合併一次畫面更新（票 #185）。',
+  '<b>下一場事件投影</b>：NextEvent{occurrence_key（calendar_id＋event_id＋instance_start）, title, start, end, calendar_id, all_day}；行程改時間以同一 occurrence_key 原地更新、不兩張並列；無權限時 absent（不是 none）；點開錄把 occurrence_key 帶進 RecordingSession／Draft（票 #186）。',
+  '<b>週視圖</b>：CalendarWeek{week_start, days[7], events[], loaded, failure, last_success_at}；跨午夜事件投影到兩天並標「續」；讀不到時 loaded=false、不給 days，整頁說明、不畫空白七日格（票 #187）。',
+  '<b>待錄提醒</b>：ArmedToday{armed_until=隔天 00:00}；ReminderOccurrence{occurrence_key, fire_at=event.start, notification_id}；行程改時間先重讀再重排、取消即收回；重讀失敗不用舊資料推提醒；開機／App 重啟先成功重讀才恢復仍有效提醒；沿用 V2 鬧鐘 receiver 與待辦提醒寫法（票 #195）。',
+  '<b>本稿明確不做</b>：業務會議判定（會議關鍵字、手動標記行程、只對業務會議提醒）、Google Calendar API／Google 登入讀行事曆、行程寫回、跨裝置行事曆同步、自動開麥（V0 行為，票 #195 已改為提醒後由人點開錄）。'
+];
+
+/* ======================= 設計原則自查表 ======================= */
+const CHECKS = [
+  ['§0 零思考・自解釋介面', '首頁下一場卡＝標題＋時間＋行事曆＋唯一「開始錄音」；週視圖＝七日格＋當日時軸清單＋列尾 ›；頂欄日曆／齒輪 48dp 圖示鈕', 'C1、C6、C8、C20'],
+  ['§0 零思考・意符', '可滑的週視圖有同義「上一週／下一週」按鈕與「回到本週」；可點列有 › 或 checkbox；底部面板有把手＋✕＋scrim', 'C6、C7、C8、C12'],
+  ['§0 零思考・識別優於回憶', '已允許頁直接列手機上的行事曆與帳號；待錄頁列「今天會提醒」的行程時間與標題', 'C12、C15、C18'],
+  ['§0 零思考・極簡／漸進揭露', '首頁只放下一場；行程詳情收在底部面板；設定只有待錄與讀取的行事曆兩列；無操作說明句，只留必要揭露（只讀不寫、只到今天午夜、原音留存）', 'C1、C8、C10、C11、C15、C5'],
+  ['§0 零焦慮・狀態可見', '允許／未允許／讀取失敗、今天已啟用／未啟用、錄音中靜態紅點、更新與取消快訊都寫出實際狀態；失敗頁保留上次成功時間', 'C3、C9、C11、C13、C14、C15、C5'],
+  ['§0 零焦慮・即時回饋', '勾選立即變勾與已選數量；行程改時間原地墨框＋「已更新」＋快訊；換週 200ms 滑入；按壓 160ms scale', 'C4、C12、C18、C6、C7'],
+  ['§0 高容錯・防呆', '未允許只給「允許讀取」不顯示空清單；讀取失敗不清資料、不假裝成功；無權限首頁不出現下一場卡也不假裝今天沒有；讀不到週視圖不畫空白七日格；未允許／未勾選行事曆不能啟用待錄', 'C3、C9、C11、C13、C14'],
+  ['§0 高容錯・復原', '各頁可返回；失敗頁「重新整理」；面板可關；週視圖可回本週；待錄可停用；勾選可改；取消行程如實收回提醒', 'C6、C8、C9、C13、C14、C15、C17'],
+  ['§1 檢驗 1・一個主角與下一步', '每屏單一主角、最多 1 顆實心主鈕：C1 開始錄音（紅）、C5 停止錄音、C8 開始錄音（紅）、C9 重新整理、C11 允許讀取、C12 完成、C13 重新整理、C14 啟用待錄、C15 停用待錄；C2／C3 沒有主鈕', '全 20 狀態'],
+  ['§1 檢驗 2・順序服務理解', '週視圖當日清單依開始時間排、時軸貫穿；七日格按一～日順序、今天有標記；待錄提醒清單依時間排序', 'C6、C7、C15、C18、C20'],
+  ['§1 檢驗 3・證據可查', '不適用診斷槽；不捏造時間碼；所有行程都附日期時間與所屬行事曆名稱，失敗頁附上次成功時間', 'C6、C8、C13、C15、C20'],
+  ['§1 檢驗 4・三種聲音', '無客戶原話與 Missy 判斷卡；事實資料（日期、時間、行程、狀態）全用 text.primary；Missy 只以淡紫向量出現在首頁 one-liner 與通知圖示，不作文字色；黃色僅用於「讀取失敗（需要修正）」', 'C1、C11、C13、C16、C5'],
+  ['§1 檢驗 5・留白與克制', '每屏最多 1 顆實心主鈕；天色只在下一步；無彩色左邊條、無 dashboard 卡牆、無裝飾漸層；record 紅只給開始錄音／錄音中', '全 20 狀態'],
+  ['§1 硬規則 1・動作入口三種', '膠囊按鈕（上一週／下一週／回到本週／重新整理／允許讀取／完成／啟用／停用／開始錄音）、整列可點（設定列、行程列≥56dp＋›、行事曆勾選列≥64dp）、48dp 圖示鈕（返回、日曆、齒輪、關閉）；無純文字動作', 'C1、C6、C8、C10、C12、C14、C15'],
+  ['§1 硬規則 2・顏色單一語義', 'ink 主字與主鈕；record 紅只給開始錄音／錄音中；now 橘只給下一場文字／點／今天星期；hl 黃只給讀取失敗（需要修正）；pen 藍與 done 綠不用作裝飾；missy 淡紫只作 Missy 圖形', '全 20 狀態'],
+  ['§1 硬規則 3・零工程外洩', 'App 畫面無 ISO 日期、狀態代碼、欄位名；不重複相同標題；揭露留在決定處：只讀不寫不連 Google、只到今天午夜、錄音中原音留存；示意稿外殼標明虛構與非 App', 'C5、C11、C14、C15'],
+  ['§5 手勢與同義入口', '週視圖左右滑換週（>40% 寬或快甩 >60px、軸向鎖定、垂直捲動不誤觸），同義可見按鈕「上一週／下一週／回到本週」＋鍵盤 ←→', 'C6、C7'],
+  ['§5 手勢與同義入口', '底部面板：scrim／✕／Esc 關閉、把手、24dp 上圓角；無長按功能；卡片內按鈕列優先', 'C8'],
+  ['§6 動效時序', '按壓 160ms scale(0.97)；換週進場 200ms translateX(28px)+淡入（拖曳離手 160ms 滑出）；底部面板升起 420ms；快訊 200ms 進場；勾選 160ms；只動 transform／opacity', 'C6、C7、C8、C4、C12、C18'],
+  ['§6 動效・減少動態', 'body.rm 與 prefers-reduced-motion：幾何位移全降為 150ms 純淡入、按壓不縮放、不滑出；沒有 scale(0)、沒有閃爍紅點', '全 20 狀態（控制列勾選）'],
+  ['資料前提', '只讀手機已同步行事曆、只讀不寫、不接 Google Calendar API；不判定業務會議（無關鍵字、無手動標記）；待錄提醒所有已勾選行事曆的行程', 'C11、C12、C15、C17、側欄 GAPS']
+];
+
+/* ======================= 可變狀態 ======================= */
+let S = { id: 'C1', k: 1 };
+const scrEl = document.getElementById('screen');
+let snackTimer = null;
+let suppressClickUntil = 0;
+const reducedMotion = () => document.body.classList.contains('rm') || matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+function fresh() {
+  return {
+    id: 'C1', k: 1,
+    calAllowed: true, readFailed: false, calSelected: ['work'],
+    noNext: false, movedToday: false, canceledToday: false, updated: false,
+    armed: false,
+    weekOffset: 0, selectedDate: TODAY, weekEnter: null,
+    sheetEvent: null, recEvent: 'ev1', updatedRow: null,
+    snack: null, focusTo: null
+  };
+}
+function preset(id) {
+  if (id === 'C2') S.noNext = true;
+  if (id === 'C3') S.calAllowed = false;
+  if (id === 'C4') { S.movedToday = true; S.updated = true; S.snack = { msg: '行程改到 15:30，下一場已更新' }; }
+  if (id === 'C7') { S.weekOffset = 1; S.selectedDate = '2026-12-21'; }
+  if (id === 'C8') S.sheetEvent = 'ev1';
+  if (id === 'C9') S.readFailed = true;
+  if (id === 'C10') S.calAllowed = false;
+  if (id === 'C11') S.calAllowed = false;
+  if (id === 'C12') S.calSelected = ['work'];
+  if (id === 'C13') { S.readFailed = true; S.calSelected = ['work']; }
+  if (id === 'C14') S.armed = false;
+  if (id === 'C15') S.armed = true;
+  if (id === 'C16') S.armed = true;
+  if (id === 'C17') { S.armed = true; S.canceledToday = true; S.snack = { msg: '行程已取消，提醒已收回' }; }
+  if (id === 'C18') { S.armed = true; S.movedToday = true; S.updatedRow = 'ev1'; S.snack = { msg: '行程改到 15:30，提醒已跟著改' }; }
+  if (id === 'C19') S.armed = true;
+  if (id === 'C20') S.selectedDate = '2026-12-19';
+}
+function carry() {
+  return {
+    calAllowed: S.calAllowed, readFailed: S.readFailed, calSelected: S.calSelected.slice(),
+    armed: S.armed, movedToday: S.movedToday, canceledToday: S.canceledToday,
+    updated: S.updated, updatedRow: S.updatedRow, weekOffset: S.weekOffset,
+    selectedDate: S.selectedDate, recEvent: S.recEvent, noNext: S.noNext
+  };
+}
+function go(id, init) {
+  clearTimeout(snackTimer); snackTimer = null;
+  const k = S.k;
+  S = Object.assign(fresh(), { id }, init || {});
+  S.k = k;
+  preset(id);
+  if (init) Object.assign(S, init);
+  render();
+}
+function goCarry(id, extra) {
+  go(id, Object.assign(carry(), extra || {}));
+}
+function notify(msg) { S.snack = { msg }; }
+
+/* ======================= 行事曆查詢 ======================= */
+function eventTime(ev) {
+  if (ev.id === 'ev1' && S.movedToday) return { start: '15:30', end: '16:30' };
+  return { start: ev.start, end: ev.end };
+}
+function visibleEvents() {
+  return EVENTS.filter(ev => S.calSelected.includes(ev.cal) && !(ev.id === 'ev1' && S.canceledToday));
+}
+function eventsOn(dateKey) {
+  const out = [];
+  for (const ev of visibleEvents()) {
+    const t = eventTime(ev);
+    if (ev.date === dateKey) {
+      const continues = !!(ev.cross && ev.endDate && ev.endDate !== dateKey);
+      out.push({ ev, t, startLabel: t.start, endLabel: continues ? '續' : t.end, contStart: false, contEnd: continues, date: dateKey, sortMin: toMin(t.start) });
+    } else if (ev.cross && ev.endDate === dateKey) {
+      out.push({ ev, t, startLabel: '續', endLabel: t.end, contStart: true, contEnd: false, date: dateKey, sortMin: 0 });
+    }
+  }
+  return out.sort((a, b) => a.sortMin - b.sortMin || a.ev.title.localeCompare(b.ev.title));
+}
+function nextOccurrence() {
+  if (S.noNext || !S.calAllowed) return null;
+  const list = eventsOn(TODAY).filter(o => !o.contStart && toMin(o.t.start) > NOW_MIN);
+  return list[0] || null;
+}
+function todayUpcoming() {
+  return eventsOn(TODAY).filter(o => !o.contStart && toMin(o.t.start) > NOW_MIN);
+}
+
+/* ======================= 共用片段 ======================= */
+const sbar = (time) => `<div class="sbar"><span class="tnum">${time}</span><span>82%</span></div>`;
+const statusChip = () => `<button class="status-chip" data-act="openArmed" aria-label="待錄：${S.armed ? '今天已啟用' : '今天未啟用'}"><span class="chip-pill"><span class="status-dot armed ${S.armed ? 'on' : ''}"></span>待錄</span></button>`;
+function topbar(o) {
+  const sub = o.sub !== false;
+  return `<header class="topbar ${sub ? 'sub' : ''} ${o.back ? 'has-back' : ''}">
+    ${o.back ? `<button class="ib" data-go="${o.back}" aria-label="返回">${I.back}</button>` : ''}
+    <h1 class="topbar-title">${o.titleHtml || no(o.title)}</h1>
+    <div class="topbar-right">${o.right || ''}${statusChip()}</div>
+  </header>`;
+}
+function bnav(active) {
+  return `<nav class="bnav" aria-label="主要導覽">
+    <button class="bnav-tab ${active === 'next' ? 'on' : ''}" data-go="C1"><span class="np">${I.go}</span>下一步</button>
+    <button class="missy-nav-btn" data-act="toast" data-msg="Missy 在這裡（示意）" aria-label="Missy">${missySvg(38, 'IDLE')}</button>
+    <button class="bnav-tab" data-act="toast" data-msg="品牌（示意稿不展開）"><span class="np">${I.brands}</span>品牌</button>
+  </nav>`;
+}
+function snackHTML(offset) {
+  if (!S.snack) return '';
+  const b = offset == null ? 24 : offset;
+  return `<div class="snack-wrap" style="bottom:${b}px" role="status"><div class="snack"><span>${esc(S.snack.msg)}</span></div></div>`;
+}
+function scheduleSnackTimer() {
+  clearTimeout(snackTimer); snackTimer = null;
+  if (SHOT || !S.snack) return;
+  snackTimer = setTimeout(() => { if (!S.snack) return; S.snack = null; render(); }, 2800);
+}
+function calRows() {
+  return `<section class="card cal-card">
+    ${CALENDARS.map(c => `<button class="cal-row" role="checkbox" aria-checked="${S.calSelected.includes(c.id)}" data-act="toggleCal" data-cal="${c.id}">
+      <span class="cbx" aria-hidden="true">${I.check}</span>
+      <span class="grow"><span class="t-row">${esc(c.name)}</span><span class="t-meta">${esc(c.account)}</span></span>
+    </button>`).join('')}
+  </section>`;
+}
+
+/* ======================= 首頁 C1–C4 ======================= */
+function homeView() {
+  const next = nextOccurrence();
+  const showNext = S.calAllowed && !S.noNext && next;
+  let line, ghost;
+  if (!S.calAllowed) { line = '今天有 2 件待辦。'; ghost = '2'; }
+  else if (S.noNext || !next) { line = '今天沒有下一場了。'; ghost = '✓'; }
+  else { line = `下一場 ${next.t.start} 開始，${countdownLabel(NOW_MIN, toMin(next.t.start))}。`; ghost = '1'; }
+  let nextHtml = '';
+  if (showNext) {
+    const moved = S.movedToday && next.ev.id === 'ev1';
+    nextHtml = `<div class="dcard next next-card ${moved ? 'is-updated' : ''}" data-act="startRec" data-ev="${next.ev.id}" aria-label="下一場 ${esc(next.ev.title)}，${next.t.start} 到 ${next.t.end}，點開始錄音">
+      <div class="next-top">
+        <span class="t-lbl next-kicker">下一場</span>
+        <span class="t-lbl next-when tnum">${countdownLabel(NOW_MIN, toMin(next.t.start))}</span>
+      </div>
+      <h4 class="t-card next-title">${esc(next.ev.title)}</h4>
+      <div class="next-meta tnum">
+        <span class="time">${next.t.start}–${next.t.end}</span>
+        <span class="chip chip-sunk">${I.cal}${esc(calName(next.ev.cal))}</span>
+        ${moved ? `<span class="chip chip-sunk">${I.checkSmall}已更新</span>` : ''}
+      </div>
+      <div class="acts-row">
+        <button class="pill rec lg" data-act="startRec" data-ev="${next.ev.id}">開始錄音</button>
+      </div>
+    </div>`;
+  }
+  return `<div class="sky-bg"></div><div class="ghost-word" aria-hidden="true">${ghost}</div>${sbar(TIMES[S.id] || '13:35')}
+  ${topbar({ title: '下一步', sub: false, right: `<button class="ib" data-act="openWeek" aria-label="行事曆">${I.cal}</button><button class="ib" data-go="C10" aria-label="設定">${I.tune}</button>` })}
+  <div class="pscr with-nav">
+    <div class="one-liner"><span class="missy-dot" aria-hidden="true"></span><span class="t-row" style="font-weight:400">${no(line)}</span></div>
+    ${nextHtml}
+    <div class="sec-label"><span class="t-sec">待辦</span></div>
+    <section class="card todo-card" aria-label="待辦 2 件">
+      <div class="plain-todo"><span class="t-row">整理 POS 欄位對照表寄給林經理</span><span class="t-meta tnum">今天</span></div>
+      <div class="plain-todo"><span class="t-row">安排首週遠端協助匯入</span><span class="t-meta tnum">12月21日（一）</span></div>
+    </section>
+  </div>
+  ${bnav('next')}${snackHTML(96)}`;
+}
+
+/* ======================= 週視圖 C6 / C7 / C8 / C9 / C20 ======================= */
+function weekUnavailableHTML() {
+  if (!S.calAllowed) {
+    return `<div class="pscr no-nav">
+      <section class="card status-card unavailable-card">
+        <span class="chip chip-sunk">行事曆</span>
+        <h2 class="t-entity">未允許讀取行事曆</h2>
+        <p class="t-body">${no('允許讀取後，這裡才會顯示這支手機上已同步的行程。')}</p>
+        <div class="acts-row"><button class="pill ink lg full" data-act="openAllow">允許讀取</button></div>
+      </section>
+    </div>${snackHTML()}`;
+  }
+  return `<div class="pscr no-nav">
+    <section class="card status-card unavailable-card">
+      <div class="chip-row"><span class="chip chip-hl">${I.alert}讀取失敗</span><span class="t-meta tnum">上次成功 今天 09:10</span></div>
+      <h2 class="t-entity">讀不到這一週</h2>
+      <p class="t-body">${no('手機的行事曆剛剛沒有回應，這一週還沒有讀到。')}</p>
+      <div class="acts-row">
+        <button class="pill ink lg" data-act="retryRead">${I.refresh}重新整理</button>
+        <button class="pill lg" data-act="openCalSettings">讀取的行事曆</button>
+      </div>
+    </section>
+  </div>${snackHTML()}`;
+}
+function eventSheetHTML() {
+  const ev = EVENTS.find(e => e.id === S.sheetEvent);
+  if (!ev) return '';
+  const t = eventTime(ev);
+  const cross = !!ev.cross;
+  const timeLabel = cross ? `${t.start} – 隔天 ${t.end}` : `${t.start}–${t.end}`;
+  return `<div class="sheet-scrim" data-act="closeSheet"></div>
+  <div class="missy-sheet sheet-in" role="dialog" aria-modal="true" aria-label="行程詳情">
+    <div class="sheet-handle"></div>
+    <div class="sheet-head"><h4>${esc(ev.title)}</h4><button class="ib" data-act="closeSheet" aria-label="關閉">${I.close}</button></div>
+    <div class="sheet-body">
+      <div class="detail-list">
+        <div class="detail-row"><span class="t-lbl">日期</span><span class="t-row tnum">${no(cross ? fmtDate(ev.date) : fmtDate(ev.date))}</span></div>
+        <div class="detail-row"><span class="t-lbl">時間</span><span class="t-row tnum">${no(timeLabel)}${cross ? '<span class="chip chip-sunk">續</span>' : ''}</span></div>
+        <div class="detail-row"><span class="t-lbl">行事曆</span><span class="t-row">${esc(calName(ev.cal))}</span></div>
+      </div>
+      <button class="pill rec lg full" data-act="startRec" data-ev="${ev.id}">開始錄音</button>
+    </div>
+  </div>`;
+}
+function weekView() {
+  const header = `${sbar(TIMES[S.id] || '13:50')}${topbar({ title: '行事曆', back: 'C1' })}`;
+  if (!S.calAllowed || S.readFailed) return header + weekUnavailableHTML();
+  const weekStart = weekStartKey(S.weekOffset);
+  const days = Array.from({ length: 7 }, (_, i) => addDaysKey(weekStart, i));
+  const selected = days.includes(S.selectedDate) ? S.selectedDate : days[0];
+  const isCurrent = S.weekOffset === 0;
+  const next = nextOccurrence();
+  const nextKey = next ? next.ev.id : null;
+  const cells = days.map((k, i) => {
+    const sel = k === selected, today = k === TODAY, has = eventsOn(k).length > 0;
+    const { d } = mdOf(k);
+    return `<button class="day-cell ${sel ? 'sel' : ''} ${today ? 'today' : ''}" role="tab" aria-selected="${sel}" aria-label="${fmtDate(k)}${today ? '，今天' : ''}${has ? '，有行程' : ''}" data-act="pickDate" data-date="${k}">
+      <span class="dow">${DOW[i]}</span><span class="dnum tnum">${d}</span><span class="ddot ${has ? '' : 'empty'}" aria-hidden="true"></span>
+    </button>`;
+  }).join('');
+  const occs = eventsOn(selected);
+  let agenda;
+  if (!occs.length) {
+    agenda = `<div class="empty-block"><span class="t-body">這一天沒有行程</span></div>`;
+  } else {
+    agenda = `<div class="agenda-card">${occs.map(o => {
+      const isNext = selected === TODAY && !o.contStart && o.ev.id === nextKey;
+      const past = selected === TODAY && !isNext && (o.contStart ? false : toMin(o.t.start) < NOW_MIN);
+      const axisCls = isNext ? 'now' : (past ? 'past' : 'future');
+      const crossMark = o.contStart || o.contEnd;
+      const t = eventTime(o.ev);
+      const ariaTime = o.contStart ? `續到 ${o.endLabel}` : (o.contEnd ? `${t.start} 到隔天 ${t.end}` : `${t.start} 到 ${t.end}`);
+      return `<button class="ev-row" data-act="openEvent" data-ev="${o.ev.id}" aria-label="${esc(o.ev.title)}，${esc(ariaTime)}，${esc(calName(o.ev.cal))}">
+        <span class="ev-time"><span class="ev-start tnum">${o.startLabel}</span><span class="ev-end tnum ${o.endLabel === '續' ? 'cont' : ''}">${o.endLabel}</span></span>
+        <span class="ev-axis ${axisCls}" aria-hidden="true"><span class="ev-dot"></span></span>
+        <span class="ev-main"><span class="ev-title t-row">${esc(o.ev.title)}</span><span class="ev-meta"><span class="t-meta">${esc(calName(o.ev.cal))}</span>${crossMark ? '<span class="chip chip-sunk">續</span>' : ''}</span></span>
+        <span class="ev-chev" aria-hidden="true">${I.right}</span>
+      </button>`;
+    }).join('')}</div>`;
+  }
+  const dayInfo = fmtDate(selected);
+  const animCls = S.weekEnter ? ` enter-${S.weekEnter}` : '';
+  return `${header}
+  <div class="pscr no-nav">
+    <div class="week-toolbar">
+      <div class="week-top">
+        <div class="week-range tnum">${rangeLabel(weekStart)}</div>
+        <button class="pill sm" data-act="thisWeek" ${isCurrent ? 'disabled' : ''}>回到本週</button>
+      </div>
+      <div class="week-nav">
+        <button class="pill" data-act="prevWeek" aria-label="上一週">${I.left}上一週</button>
+        <button class="pill" data-act="nextWeek" aria-label="下一週">下一週${I.rightSm}</button>
+      </div>
+    </div>
+    <div class="week-pager" data-week-swipe="1">
+      <div class="week-inner${animCls}">
+        <div class="day-strip" role="tablist" aria-label="七日日期">${cells}</div>
+        <div class="day-head"><h2 class="t-sec">${dayInfo}</h2>${selected === TODAY ? '<span class="chip chip-sunk">今天</span>' : ''}<span class="t-meta tnum">${occs.length ? `${occs.length} 場` : ''}</span></div>
+        ${agenda}
+      </div>
+    </div>
+  </div>
+  ${S.sheetEvent ? eventSheetHTML() : ''}${snackHTML()}`;
+}
+
+/* ======================= 收音 C5 ======================= */
+function recView() {
+  const ev = EVENTS.find(e => e.id === (S.recEvent || 'ev1')) || EVENTS.find(e => e.id === 'ev1');
+  const t = eventTime(ev);
+  const timeText = ev.cross ? `${t.start} – 隔天 ${t.end}` : `${t.start}–${t.end}`;
+  return `<div class="rec-screen">
+    <div class="sbar rec-sbar"><span class="tnum">${t.start}</span><span>82%</span></div>
+    <div class="rec-body">
+      <div class="rec-live"><span class="rec-dot" aria-hidden="true"></span><span>錄音中</span></div>
+      <div class="rec-main">
+        <div class="t-lbl rec-lbl">這一場</div>
+        <h1 class="rec-title">${esc(ev.title)}</h1>
+        <div class="rec-meta tnum">${no(`${fmtDate(ev.date)} · ${timeText}`)}</div>
+        <div class="rec-chips">
+          <span class="chip rec-chip">${I.cal}${esc(calName(ev.cal))}</span>
+          <span class="chip rec-chip">${I.checkSmall}已帶入這一場</span>
+          ${ev.cross ? '<span class="chip rec-chip">續</span>' : ''}
+        </div>
+      </div>
+      <div class="rec-timer" aria-label="已錄 12 秒">00:12</div>
+      <p class="rec-note">${no('原音先存在這支手機，停止後才整理。')}</p>
+    </div>
+    <div class="rec-actions"><button class="pill rec-stop lg full" data-act="stopRec">停止錄音</button></div>
+  </div>`;
+}
+
+/* ======================= 設定 C10–C13 / C19 ======================= */
+function settingsView() {
+  const calVal = !S.calAllowed ? '未允許' : (S.readFailed ? '讀取失敗' : `${S.calSelected.length} 個`);
+  const armedVal = S.armed ? '今天已啟用' : '未啟用';
+  return `${sbar(TIMES[S.id] || '13:40')}${topbar({ title: '設定', back: 'C1' })}
+  <div class="pscr no-nav">
+    <div class="setting-sec t-lbl">錄音</div>
+    <section class="card setting-card">
+      <button class="setting-row" data-act="openArmed" aria-label="待錄，${armedVal}">
+        <span class="ico-circle small" aria-hidden="true">${I.mic}</span>
+        <span class="grow"><span class="t-row">待錄</span><span class="t-meta">${armedVal}</span></span>${I.right}
+      </button>
+    </section>
+    <div class="setting-sec t-lbl">行事曆</div>
+    <section class="card setting-card">
+      <button class="setting-row" data-act="openCal" aria-label="讀取的行事曆，${calVal}">
+        <span class="ico-circle small" aria-hidden="true">${I.cal}</span>
+        <span class="grow"><span class="t-row">讀取的行事曆</span><span class="t-meta">${calVal}</span></span>${I.right}
+      </button>
+    </section>
+  </div>${snackHTML()}`;
+}
+function calNotAllowedView() {
+  return `${sbar(TIMES[S.id] || '13:40')}${topbar({ title: '讀取的行事曆', back: 'C10' })}
+  <div class="pscr no-nav">
+    <section class="card status-card">
+      <h2 class="t-entity">未允許</h2>
+      <p class="t-body">${no('Missy 只能讀這支手機上已同步的行事曆，只讀不寫，也不連到 Google 行事曆。')}</p>
+      <button class="pill ink lg full" data-act="allowRead">允許讀取</button>
+    </section>
+  </div>${snackHTML()}`;
+}
+function calAllowedView() {
+  return `${sbar(TIMES[S.id] || '13:42')}${topbar({ title: '讀取的行事曆', back: 'C10' })}
+  <div class="pscr has-bar">
+    <p class="t-meta" style="margin-top:4px">只讀這支手機上已同步的行事曆，不會寫回。</p>
+    <div class="list-head"><span class="t-lbl ink-text">手機上的行事曆</span><span class="t-lbl tnum">已選 ${S.calSelected.length} 個</span></div>
+    ${calRows()}
+  </div>
+  <div class="action-bar"><button class="pill ink lg full" data-act="finishCal">完成</button></div>${snackHTML(92)}`;
+}
+function calFailedView() {
+  return `${sbar(TIMES[S.id] || '13:44')}${topbar({ title: '讀取的行事曆', back: 'C10' })}
+  <div class="pscr no-nav">
+    <section class="card status-card">
+      <div class="chip-row"><span class="chip chip-hl">${I.alert}讀取失敗</span><span class="t-meta tnum">上次成功 今天 09:10</span></div>
+      <h2 class="t-entity">這次沒有讀成功</h2>
+      <p class="t-body">${no('手機的行事曆暫時沒有回應。下面是上次成功讀到的行事曆，沒有清除。')}</p>
+      <button class="pill ink lg full" data-act="retryRead">${I.refresh}重新整理</button>
+    </section>
+    <div class="list-head"><span class="t-lbl ink-text">上次讀到的行事曆</span><span class="t-lbl tnum">已選 ${S.calSelected.length} 個</span></div>
+    ${calRows()}
+  </div>${snackHTML()}`;
+}
+
+/* ======================= 待錄 C14–C18 ======================= */
+function armedOffView() {
+  return `${sbar(TIMES[S.id] || '13:45')}${topbar({ title: '待錄', back: 'C10' })}
+  <div class="pscr no-nav">
+    <section class="card status-card">
+      <h2 class="t-entity">今天未啟用</h2>
+      <p class="t-body">${no('啟用後，今天行程開始時會通知你開錄。只到今天午夜。')}</p>
+      <button class="pill ink lg full" data-act="enableArmed">啟用待錄</button>
+    </section>
+  </div>${snackHTML()}`;
+}
+function armedOnView() {
+  const list = todayUpcoming();
+  return `${sbar(TIMES[S.id] || '13:46')}${topbar({ title: '待錄', back: 'C10' })}
+  <div class="pscr no-nav">
+    <section class="card status-card">
+      <h2 class="t-entity">今天已啟用</h2>
+      <p class="t-body">${no('今天有效，午夜自動關閉。')}</p>
+      <button class="pill ink lg full" data-act="disableArmed">停用待錄</button>
+    </section>
+    <div class="sec-label-sub"><span class="t-sec">今天會提醒</span></div>
+    <section class="card remind-card">
+      ${list.length ? list.map(o => {
+        const moved = S.updatedRow === o.ev.id && S.movedToday;
+        return `<div class="remind-row ${moved ? 'is-updated' : ''}">
+          <span class="remind-time">${o.t.start}</span>
+          <span class="grow"><span class="t-row">${esc(o.ev.title)}</span><span class="t-meta">${esc(calName(o.ev.cal))}${moved ? ' · 已改時間' : ''}</span></span>
+          <span class="remind-bell" aria-hidden="true">${I.bell}</span>
+        </div>`;
+      }).join('') : '<div class="empty-inline">今天沒有其他行程了</div>'}
+    </section>
+  </div>${snackHTML()}`;
+}
+function lockView() {
+  const ev = EVENTS.find(e => e.id === 'ev1');
+  const t = eventTime(ev);
+  const title = `${ev.title} 開始了`;
+  return `<div class="lock-bg"></div>
+  <div class="lock-screen">
+    ${sbar('14:00')}
+    <div class="lock-clock"><div class="lock-time">14:00</div><div class="lock-date">${fmtDate(TODAY)}</div></div>
+    <div class="lock-notifs">
+      <button class="notif" data-act="openNotif" aria-label="Missy 通知：${esc(title)}，點一下直接開始錄音">
+        <span class="ico" aria-hidden="true">${missySvg(28, 'IDLE')}</span>
+        <span class="app"><span>Missy</span><span>·</span><span>現在</span></span>
+        <span class="ttl">${esc(title)}</span>
+        <span class="txt">點一下直接開始錄音，帶入這一場</span>
+        <span class="notif-meta tnum">${t.start}–${t.end} · ${esc(calName('work'))}</span>
+      </button>
+    </div>
+    <div class="lock-note-wrap"><div class="lock-note">${I.bell}<span>手機系統通知（示意）</span></div></div>
+  </div>`;
+}
+
+/* ======================= 週切換與選日 ======================= */
+function setWeek(offset, anim) {
+  S.weekOffset = offset;
+  S.selectedDate = offset === 0 ? TODAY : addDaysKey(weekStartKey(offset), 0);
+  S.weekEnter = anim || null;
+  S.id = offset === 1 ? 'C7' : 'C6';
+  S.sheetEvent = null;
+  S.snack = null;
+  render();
+}
+function applyWeekChange(dir) {
+  const next = S.weekOffset + dir;
+  setWeek(next, dir > 0 ? 'next' : 'prev');
+}
+
+const VIEWS = {
+  C1: homeView, C2: homeView, C3: homeView, C4: homeView, C5: recView,
+  C6: weekView, C7: weekView, C8: weekView, C9: weekView, C20: weekView,
+  C10: settingsView, C11: calNotAllowedView, C12: calAllowedView, C13: calFailedView, C19: settingsView,
+  C14: armedOffView, C15: armedOnView, C16: lockView, C17: armedOnView, C18: armedOnView
+};
+STATES.forEach(s => { s.view = VIEWS[s.id]; });
+
+/* ======================= 動作 ======================= */
+const ACT = {
+  toast: t => { notify(t.dataset.msg || '示意稿'); render(); },
+  openWeek: () => {
+    const carryNow = carry();
+    if (!S.calAllowed || S.readFailed) go('C9', carryNow);
+    else go('C6', carryNow);
+  },
+  openArmed: () => goCarry(S.armed ? 'C15' : 'C14'),
+  openCal: () => {
+    if (!S.calAllowed) goCarry('C11');
+    else if (S.readFailed) goCarry('C13');
+    else goCarry('C12');
+  },
+  openAllow: () => goCarry('C11', { calAllowed: false, readFailed: false }),
+  startRec: t => {
+    const evId = t.dataset.ev || 'ev1';
+    goCarry('C5', { recEvent: evId, snack: null });
+  },
+  stopRec: () => goCarry('C1', { recEvent: 'ev1', snack: { msg: '已停止錄音' } }),
+  prevWeek: () => applyWeekChange(-1),
+  nextWeek: () => applyWeekChange(1),
+  thisWeek: () => {
+    if (S.weekOffset === 0) return;
+    const dir = S.weekOffset > 0 ? -1 : 1;
+    applyWeekChange(dir);
+  },
+  pickDate: t => {
+    S.selectedDate = t.dataset.date;
+    S.id = (S.weekOffset === 0 && t.dataset.date === '2026-12-19') ? 'C20' : 'C6';
+    S.sheetEvent = null; S.snack = null; render();
+  },
+  openEvent: t => { S.sheetEvent = t.dataset.ev; S.id = 'C8'; S.snack = null; render(); },
+  closeSheet: () => {
+    const d = S.selectedDate;
+    S.sheetEvent = null;
+    if (S.id === 'C8') S.id = S.weekOffset === 1 ? 'C7' : (S.weekOffset === 0 && d === '2026-12-19' ? 'C20' : 'C6');
+    render();
+  },
+  allowRead: () => {
+    const sel = S.calSelected.length ? S.calSelected.slice() : ['work'];
+    goCarry('C12', { calAllowed: true, readFailed: false, calSelected: sel, snack: { msg: '已允許讀取行事曆' } });
+  },
+  toggleCal: t => {
+    const id = t.dataset.cal;
+    const i = S.calSelected.indexOf(id);
+    if (i >= 0) S.calSelected.splice(i, 1); else S.calSelected.push(id);
+    render();
+  },
+  finishCal: () => {
+    const n = S.calSelected.length;
+    const msg = S.readFailed ? '已保留上次讀到的行事曆' : (n ? `已選 ${n} 個行事曆` : '還沒有勾選行事曆');
+    goCarry('C10', { snack: { msg } });
+  },
+  retryRead: () => {
+    if (S.id === 'C13') { goCarry('C12', { readFailed: false, snack: { msg: '已重新讀取行事曆' } }); return; }
+    if (!S.calAllowed) { goCarry('C11'); return; }
+    goCarry('C6', { readFailed: false, snack: { msg: '已重新讀取行事曆' } });
+  },
+  openCalSettings: () => {
+    if (!S.calAllowed) goCarry('C11', { calAllowed: false, readFailed: false });
+    else goCarry('C13', { readFailed: true });
+  },
+  enableArmed: () => {
+    if (!S.calAllowed) { goCarry('C11', { calAllowed: false, readFailed: false, snack: { msg: '先允許讀取行事曆才能啟用待錄' } }); return; }
+    if (S.calSelected.length === 0) { goCarry('C12', { readFailed: false, snack: { msg: '先勾選要讀的行事曆' } }); return; }
+    goCarry('C15', { armed: true, snack: { msg: '今天已啟用待錄' } });
+  },
+  disableArmed: () => goCarry('C14', { armed: false, snack: { msg: '已停用待錄' } }),
+  openNotif: () => goCarry('C5', { recEvent: 'ev1', armed: true, snack: null }),
+  /* 模擬事件（側欄） */
+  simMove: () => {
+    const armedCtx = S.armed || ['C14', 'C15', 'C16', 'C17', 'C18'].includes(S.id);
+    if (armedCtx) {
+      go('C18', Object.assign(carry(), { armed: true, movedToday: true, canceledToday: false, updatedRow: 'ev1', snack: { msg: '行程改到 15:30，提醒已跟著改' } }));
+    } else {
+      go('C4', Object.assign(carry(), { movedToday: true, canceledToday: false, updated: true, snack: { msg: '行程改到 15:30，下一場已更新' } }));
+    }
+  },
+  simCancel: () => go('C17', { armed: true, canceledToday: true, movedToday: false, snack: { msg: '行程已取消，提醒已收回' } }),
+  simNoNext: () => go('C2', Object.assign(carry(), { noNext: true, snack: null })),
+  simRevoke: () => go('C3', { calAllowed: false, armed: S.armed }),
+  simWeekFail: () => go('C9', Object.assign(carry(), { readFailed: true, calAllowed: true, snack: null })),
+  simNotif: () => go('C16', { armed: true, movedToday: false, canceledToday: false })
+};
+const SIMS = [
+  ['行程改到 15:30', () => ACT.simMove()],
+  ['行程取消收回提醒', () => ACT.simCancel()],
+  ['今天沒有下一場', () => ACT.simNoNext()],
+  ['收回行事曆權限', () => ACT.simRevoke()],
+  ['週視圖讀取失敗', () => ACT.simWeekFail()],
+  ['14:00 待錄通知', () => ACT.simNotif()]
+];
+
+/* ======================= 週滑動 ======================= */
+function bindWeekSwipe() {
+  const pager = scrEl.querySelector('[data-week-swipe]');
+  if (!pager) return;
+  const inner = pager.querySelector('.week-inner');
+  let st = null;
+  pager.addEventListener('pointerdown', e => {
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    if (e.target.closest('input, textarea')) return;
+    st = { x: e.clientX, y: e.clientY, t: performance.now(), lastT: performance.now(), dx: 0, id: e.pointerId, lock: false, cancel: false };
+  });
+  pager.addEventListener('pointermove', e => {
+    if (!st || e.pointerId !== st.id) return;
+    const dx = e.clientX - st.x, dy = e.clientY - st.y;
+    if (!st.lock && !st.cancel) {
+      if (Math.abs(dy) > 12 && Math.abs(dy) > Math.abs(dx)) { st.cancel = true; return; }
+      if (Math.abs(dx) > 10 && Math.abs(dx) > Math.abs(dy) * 1.2) {
+        st.lock = true;
+        try { pager.setPointerCapture(e.pointerId); } catch (_) {}
+        pager.classList.add('dragging');
+      }
+    }
+    if (st.cancel || !st.lock) return;
+    st.dx = dx; st.lastT = performance.now();
+    if (!reducedMotion()) {
+      const w = pager.offsetWidth || 380;
+      const lim = Math.max(-w * 0.6, Math.min(w * 0.6, dx));
+      inner.style.transition = 'none';
+      inner.style.transform = `translateX(${lim}px)`;
+      inner.style.opacity = String(1 - Math.min(0.25, Math.abs(lim) / w * 0.35));
+    }
+  });
+  const end = e => {
+    if (!st || e.pointerId !== st.id) return;
+    const s = st; st = null;
+    pager.classList.remove('dragging');
+    if (!inner) return;
+    if (!s.lock || s.cancel) return;
+    const dx = s.dx || 0;
+    const dt = Math.max(1, (s.lastT || performance.now()) - s.t);
+    const v = Math.abs(dx) / dt;
+    const w = pager.offsetWidth || 380;
+    suppressClickUntil = performance.now() + 180;
+    if (Math.abs(dx) > w * 0.4 || (v > 0.6 && Math.abs(dx) > 60)) {
+      const dir = dx < 0 ? 1 : -1;
+      if (reducedMotion() || SHOT) { inner.style.transform = ''; inner.style.opacity = ''; applyWeekChange(dir); return; }
+      inner.style.transition = 'transform 160ms ease-out, opacity 160ms ease-out';
+      inner.style.transform = `translateX(${dx < 0 ? '-38%' : '38%'})`;
+      inner.style.opacity = '0';
+      setTimeout(() => applyWeekChange(dir), 160);
+    } else {
+      inner.style.transition = reducedMotion() ? 'none' : 'transform 200ms var(--ease-enter), opacity 200ms';
+      inner.style.transform = '';
+      inner.style.opacity = '';
+    }
+  };
+  pager.addEventListener('pointerup', end);
+  pager.addEventListener('pointercancel', () => {
+    if (st) { st = null; pager.classList.remove('dragging'); if (inner) { inner.style.transition = ''; inner.style.transform = ''; inner.style.opacity = ''; } }
+  });
+}
+
+/* ======================= 渲染 ======================= */
+function render() {
+  clearTimeout(snackTimer); snackTimer = null;
+  const st = STATES.find(x => x.id === S.id) || STATES[0];
+  scrEl.innerHTML = st.view();
+  S.weekEnter = null;
+  bindWeekSwipe();
+  paintSide();
+  if (!SHOT) {
+    const u = new URL(location);
+    u.searchParams.set('s', S.id);
+    history.replaceState(null, '', u);
+  }
+  scheduleSnackTimer();
+}
+
+/* ======================= 事件 ======================= */
+scrEl.addEventListener('click', e => {
+  if (performance.now() < suppressClickUntil) { e.preventDefault(); e.stopPropagation(); return; }
+  const goEl = e.target.closest('[data-go]');
+  if (goEl && scrEl.contains(goEl)) { goCarry(goEl.dataset.go); return; }
+  const t = e.target.closest('[data-act]');
+  if (!t || !scrEl.contains(t)) return;
+  const fn = ACT[t.dataset.act];
+  if (fn) fn(t, e);
+}, true);
+document.addEventListener('keydown', e => {
+  const weekState = ['C6', 'C7', 'C9', 'C20'].includes(S.id) || (S.id === 'C8' && !S.sheetEvent);
+  if (S.sheetEvent) {
+    if (e.key === 'Escape') { e.preventDefault(); ACT.closeSheet(); return; }
+    if (e.key === 'Tab') {
+      const modal = scrEl.querySelector('.missy-sheet');
+      if (!modal) return;
+      const f = [...modal.querySelectorAll('button:not([disabled])')].filter(x => x.getClientRects().length);
+      if (!f.length) return;
+      const i = f.indexOf(document.activeElement);
+      if (e.shiftKey && i <= 0) { e.preventDefault(); f[f.length - 1].focus(); }
+      else if (!e.shiftKey && (i === -1 || i === f.length - 1)) { e.preventDefault(); f[0].focus(); }
+    }
+    return;
+  }
+  if (weekState) {
+    if (e.key === 'ArrowRight') { e.preventDefault(); applyWeekChange(1); return; }
+    if (e.key === 'ArrowLeft') { e.preventDefault(); applyWeekChange(-1); return; }
+  }
+  if (e.key === 'Tab') {
+    const modal = scrEl.querySelector('.missy-sheet');
+    if (!modal) return;
+    const f = [...modal.querySelectorAll('button:not([disabled])')].filter(x => x.getClientRects().length);
+    if (!f.length) return;
+    const i = f.indexOf(document.activeElement);
+    if (e.shiftKey && i <= 0) { e.preventDefault(); f[f.length - 1].focus(); }
+    else if (!e.shiftKey && (i === -1 || i === f.length - 1)) { e.preventDefault(); f[0].focus(); }
+  }
+});
+
+/* ======================= 側欄 ======================= */
+function paintSide() {
+  if (SHOT) return;
+  const st = STATES.find(s => s.id === S.id) || STATES[0];
+  const cur = document.getElementById('curState');
+  if (cur) cur.innerHTML = `<div class="t-lbl" style="font-size:12px">${GROUPS[st.g]} · ${st.id}</div><b>${esc(st.name)}</b>
+    <dl><dt>何時進入</dt><dd>${st.enter}</dd><dt>何時離開</dt><dd>${st.exit}</dd><dt>畫面顯示</dt><dd>${st.shows}</dd><dt>需要資料</dt><dd>${st.data}</dd></dl>`;
+  const rail = document.getElementById('flowRail');
+  if (rail) rail.innerHTML = STEPS.map((s, i) => `<span class="${i === st.step ? 'on' : ''}">${i + 1}. ${esc(s)}</span>`).join('');
+  const simRow = document.getElementById('simRow');
+  if (simRow) simRow.innerHTML = SIMS.map((s, i) => `<button class="mbtn" data-sim="${i}">${esc(s[0])}</button>`).join('');
+  document.querySelectorAll('#stateNav button').forEach(b => b.classList.toggle('on', b.dataset.s === S.id));
+  const jump = document.getElementById('jump');
+  if (jump) jump.value = S.id;
+  const seg = document.getElementById('segK');
+  if (seg) seg.querySelectorAll('button').forEach(b => b.classList.toggle('on', Number(b.dataset.k) === S.k));
+}
+function buildSide() {
+  const jump = document.getElementById('jump');
+  if (jump) {
+    jump.innerHTML = Object.entries(GROUPS).map(([g, n]) => `<optgroup label="${esc(n)}">${STATES.filter(s => s.g === g).map(s => `<option value="${s.id}">${s.id} ${esc(s.name)}</option>`).join('')}</optgroup>`).join('');
+    jump.onchange = () => go(jump.value);
+  }
+  const stateNav = document.getElementById('stateNav');
+  if (stateNav) {
+    stateNav.innerHTML = Object.entries(GROUPS).map(([g, n]) => `<div class="grp">${esc(n)}</div><div class="btns">${STATES.filter(s => s.g === g).map(s => `<button data-s="${s.id}">${s.id} ${esc(s.name)}</button>`).join('')}</div>`).join('');
+    stateNav.onclick = e => { const b = e.target.closest('[data-s]'); if (b) go(b.dataset.s); };
+  }
+  const stateTable = document.getElementById('stateTable');
+  if (stateTable) stateTable.innerHTML = `<thead><tr><th>狀態</th><th>何時進入</th><th>何時離開</th><th>畫面顯示</th><th>需要後端／本機提供</th></tr></thead><tbody>${STATES.map(s => `<tr><td>${s.id}<br>${esc(s.name)}</td><td>${s.enter}</td><td>${s.exit}</td><td>${s.shows}</td><td>${s.data}</td></tr>`).join('')}</tbody>`;
+  const gapList = document.getElementById('gapList');
+  if (gapList) gapList.innerHTML = GAPS.map(g => `<li>${g}</li>`).join('');
+  const pTable = document.getElementById('pTable');
+  if (pTable) pTable.innerHTML = `<thead><tr><th>檢驗</th><th>做在哪個狀態</th></tr></thead><tbody>${CHECKS.map(([cat, item, where], i) => `${i === 0 || CHECKS[i - 1][0] !== cat ? `<tr class="cat"><td colspan="2">${esc(cat)}</td></tr>` : ''}<tr><td>${esc(item)}</td><td>${esc(where)}</td></tr>`).join('')}</tbody>`;
+  const simRow = document.getElementById('simRow');
+  if (simRow) simRow.onclick = e => { const b = e.target.closest('[data-sim]'); if (b && SIMS[+b.dataset.sim]) SIMS[+b.dataset.sim][1](); };
+  const seg = document.getElementById('segK');
+  const applyK = () => { document.documentElement.style.setProperty('--k', S.k); };
+  if (seg) seg.onclick = e => { const b = e.target.closest('button'); if (b) { S.k = Number(b.dataset.k); applyK(); paintSide(); } };
+  applyK();
+  const chk = document.getElementById('chkRm');
+  if (chk) chk.onchange = e => { document.body.classList.toggle('rm', e.target.checked); };
+  const restart = document.getElementById('btnRestart');
+  if (restart) restart.onclick = () => go('C1');
+}
+
+/* ======================= 啟動 ======================= */
+(function boot() {
+  const startId = params.get('s') || 'C1';
+  const k = Number(params.get('k') || 1);
+  S = Object.assign(fresh(), { id: STATES.some(s => s.id === startId) ? startId : 'C1', k: [1, 1.3].includes(k) ? k : 1 });
+  preset(S.id);
+  if (params.get('rm') === '1') document.body.classList.add('rm');
+  if (SHOT) {
+    document.body.classList.add('shot');
+    document.documentElement.style.setProperty('--k', S.k);
+  }
+  buildSide();
+  render();
+})();
+</script>
+</body>
+</html>
