@@ -30,6 +30,7 @@ export const REQUIRED_SCENARIOS = [
   { id: 'it-todo-online-invalid', what: '連網改期限看不懂時期限不變、原文留著可以放棄' },
   { id: 'it-legacy-lost', what: '帶舊列升級：套用後回應遺失，重開讀原字，同一個 id 重送只生效一次' },
   { id: 'it-legacy-conflict', what: '帶舊列升級：雲端先改過，衝突後按重試換新 id 才送得達' },
+  { id: 'it-call-handoff', what: '助手交接進來的分段照常上傳，草稿也產得出來' },
 ];
 
 /** 至少要看到這麼多必要情境各自通過；少一個就代表有人刪掉而不是修好。 */
