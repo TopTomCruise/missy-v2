@@ -31,6 +31,15 @@ class HandoffReplyTest {
     }
 
     @Test
+    fun `換了帳號的那一份回 rejected，助手留著換回去再送`() {
+        assertEquals(
+            "REJECTED" to HandoffAck.OTHER_ACCOUNT,
+            HandoffAck.of(CallHandoffResult.OtherAccount),
+            "不是 STORED 助手才不會刪掉唯一的原檔；換回原帳號重送仍收得下",
+        )
+    }
+
+    @Test
     fun `V2 宣告自己的簽章權限與交接接收器`() {
         val manifest = File(main, "AndroidManifest.xml").readText()
 
