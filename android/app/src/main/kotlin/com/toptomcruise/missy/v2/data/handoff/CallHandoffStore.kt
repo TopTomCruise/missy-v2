@@ -71,7 +71,6 @@ class CallHandoffStore(
         val directory = directoryFor(recordingId)
         val incoming = File(directory, INCOMING)
         incoming.deleteRecursively()
-        val copied = mutableListOf<File>()
         val segments = mutableListOf<Recording_segment>()
         var startMs = 0L
         for (segment in handoff.segments) {
@@ -94,7 +93,6 @@ class CallHandoffStore(
                     cleanup(directory)
                     return reject(handoff.handoffId, REASON_STORAGE_FAILED, recordingId)
                 }
-            copied += target
             segments += Recording_segment(
                 recording_id = recordingId,
                 idx = index.toLong(),
