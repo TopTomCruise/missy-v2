@@ -49,7 +49,7 @@ import {
   BrandListSchema,
   BrandSchema,
 } from "../gen/ts/missy/v2/brand_pb.js";
-import { CreateDraftRequestSchema } from "../gen/ts/missy/v2/draft_request_pb.js";
+import { CreateDraftRequestSchema, DraftSource } from "../gen/ts/missy/v2/draft_request_pb.js";
 import { RememberedTermsSchema } from "../gen/ts/missy/v2/terminology_pb.js";
 import { SegmentUploadResponseSchema, TranscriptSegmentSchema } from "../gen/ts/missy/v2/transcription_pb.js";
 import {
@@ -106,6 +106,38 @@ test("會後草稿請求用結構化行，空 brand_id 代表尚未指定品牌"
     Object.keys(toJson(CreateDraftRequestSchema, request) as Record<string, unknown>).sort(),
     ["durationMs", "missingRanges", "segmentCount", "startedAt", "timezone", "transcript"],
   );
+});
+
+test("草稿來源是新增的可選欄位：舊手機不帶，其餘欄位逐位元不變", () => {
+  const vector = read("draft-source.json");
+  const expect = vector.expect as Record<string, unknown>;
+  const parse = (json: unknown) => fromJson(CreateDraftRequestSchema, json as JsonValue);
+  const legacy = parse(vector.request);
+  const legacyJson = toJson(CreateDraftRequestSchema, legacy) as Record<string, unknown>;
+  assert.equal(legacy.source, fromEnum(DraftSource, expect["legacy_source"], "DRAFT_SOURCE_"));
+  assert.equal("source" in legacyJson, expect["legacy_json_has_source_key"], "未指定時不送 source，舊手機的請求形狀不變");
+
+  const phoneJson = toJson(CreateDraftRequestSchema, parse({ ...(vector.request as object), ...(vector.request_extra as object) })) as Record<
+    string,
+    unknown
+  >;
+  assert.equal(phoneJson["source"], "DRAFT_SOURCE_PHONE_CALL");
+  // 來源只多一個欄位：其他欄位原封不動，草稿結構與欄位不受影響。
+  const withoutSource = { ...phoneJson };
+  delete withoutSource["source"];
+  assert.deepEqual(withoutSource, legacyJson);
+
+  const sentences = expect["sentences"] as readonly { source: string; kind: string; same_as_today: boolean; sentence: string }[];
+  const seen = new Set<number>();
+  for (const entry of sentences) {
+    const value = fromEnum(DraftSource, entry.source, "DRAFT_SOURCE_");
+    assert.ok(typeof value === "number", `${entry.source} 不是契約裡的來源`);
+    assert.ok(!seen.has(value), `來源重複：${entry.source}`);
+    seen.add(value);
+    const request = create(CreateDraftRequestSchema, { source: value });
+    assert.equal(request.source, value);
+  }
+  assert.equal(seen.size, Object.keys(DraftSource).length / 2, "每一種來源都要有一條");
 });
 
 test("同一個 client_mutation_id 重放得到同一張回執", () => {

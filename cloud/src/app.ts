@@ -2,7 +2,7 @@ import { fromJson, type JsonValue } from "@bufbuild/protobuf";
 import { Hono } from "hono";
 import type { Context } from "hono";
 
-import { CreateDraftRequestSchema, type CreateDraftRequest } from "../../contract/gen/ts/missy/v2/draft_request_pb.js";
+import { CreateDraftRequestSchema, DraftSource, type CreateDraftRequest } from "../../contract/gen/ts/missy/v2/draft_request_pb.js";
 import {
   ConnectGmailRequestSchema,
   GmailConnectionState,
@@ -20,7 +20,7 @@ import { base64UrlDecode, contextFrom, preSessionContextFrom, renewSessionToken,
 import { SESSION_HEADER, SESSION_TTL_SECONDS } from "./auth";
 import type { WorkspaceContext } from "./auth";
 import { DIRECTORY_OBJECT_NAME } from "./directory-do";
-import { compileDraftLines, estimateDraftTokens, estimateTextTokens } from "./draftProtocol";
+import { compileDraftLines, estimateDraftTokens, estimateTextTokens, type DraftSourceKind } from "./draftProtocol";
 import { Ephemeral } from "./ephemeral";
 import { DEFAULT_AUDIO_MINUTES_PER_DAY, DEFAULT_LLM_TOKENS_PER_DAY, positiveInt, type Env } from "./env";
 import { ApiError, errorBody, toApiError, type ErrorClass } from "./errors";
@@ -222,6 +222,20 @@ function mapSummarizeFailure(failure: SummarizeFailure): ApiError {
   return failure === SummarizeFailure.INPUT_REJECTED
     ? new ApiError("bad_request", "上游拒絕了這份輸入")
     : new ApiError("upstream_unavailable", "摘要服務暫時不可用");
+}
+
+/** 契約的來源 → prompt 名詞（票 #184）。草稿的結構與其他欄位都不看這一欄。 */
+const DRAFT_SOURCE_KINDS: Readonly<Record<DraftSource, DraftSourceKind>> = {
+  [DraftSource.UNSPECIFIED]: "unspecified",
+  [DraftSource.MEETING]: "meeting",
+  [DraftSource.PHONE_CALL]: "phone_call",
+  [DraftSource.LINE_CALL]: "line_call",
+  [DraftSource.IMPORTED_AUDIO]: "imported_audio",
+};
+
+/** 列舉在線路上是開放集合：不認得的數值（舊 proto 留下的未知值）當未指定，用今天的「會議」措詞。 */
+function draftSourceKind(source: DraftSource): DraftSourceKind {
+  return DRAFT_SOURCE_KINDS[source] ?? "unspecified";
 }
 
 export function createApp(overrides: Partial<AppDeps> = {}): Hono<AppEnv> {
@@ -706,6 +720,7 @@ export function createApp(overrides: Partial<AppDeps> = {}): Hono<AppEnv> {
 
   // ---------------------------------------------------------------- 會後草稿
 
+
   registerRoute(app, { method: "POST", path: "/v1/recordings/:recordingId/draft", name: "draft_create" }, async (c) => {
     const ctx = workspace(c);
     const recordingId = RecordingId.parse(c.req.param("recordingId"));
@@ -737,6 +752,8 @@ export function createApp(overrides: Partial<AppDeps> = {}): Hono<AppEnv> {
       startMs: Number(range.startMs),
       endMs: Number(range.endMs),
     }));
+    // 來源只影響 prompt 的用詞，不進草稿、不進任何鍵（重送與冪等仍只看錄音）。
+    const source = draftSourceKind(request.source);
     const lines = compileDraftLines(
       request.transcript.map((segment) => ({
         speakerLabel: segment.speakerLabel,
@@ -776,12 +793,13 @@ export function createApp(overrides: Partial<AppDeps> = {}): Hono<AppEnv> {
       const deals = await stub.dealCandidates(ctx, requestedBrandId);
       const meeting = { startedAt, timezone: request.timezone };
       // 配額預留要和實際送出的 prompt 同一份（含品牌與案子清單），不然會少扣。
-      reservedTokens = estimateDraftTokens(lines, meeting, deals, brands);
+      reservedTokens = estimateDraftTokens(lines, meeting, deals, brands, source);
       reservedDay = await spendQuota(c, { audioMs: 0, tokens: reservedTokens });
 
       const drafted = await providers.llm.draft({
         workspaceId: ctx.workspaceId,
         brandId: requestedBrandId ?? fallbackBrandId,
+        source,
         transcript: Ephemeral.seal(lines),
         startedAt,
         timezone: request.timezone,

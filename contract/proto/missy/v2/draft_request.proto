@@ -6,6 +6,16 @@ import "google/protobuf/timestamp.proto";
 import "missy/v2/transcript.proto";
 import "missy/v2/transcription.proto";
 
+// 這一場的來源。只換掉 prompt 指涉這一場的那個名詞（會議／通話／錄音），
+// 草稿的結構與其他欄位都不受影響。舊手機不帶＝UNSPECIFIED：prompt 與加入這個欄位之前逐位元相同。
+enum DraftSource {
+  DRAFT_SOURCE_UNSPECIFIED = 0;
+  DRAFT_SOURCE_MEETING = 1;
+  DRAFT_SOURCE_PHONE_CALL = 2;
+  DRAFT_SOURCE_LINE_CALL = 3;
+  DRAFT_SOURCE_IMPORTED_AUDIO = 4; // 匯入的錄音檔（不是這一場現場收音）
+}
+
 // 建立會後草稿的請求。手機是逐字稿的唯一真相；雲端只在這次請求內使用正文，
 // 轉成提詞後不落地。transcript 依時間排序，line_no 由伺服器依陣列位置從 1 起算，
 // prompt 與模型回傳的 lines 都用這個號碼；時間與原話由伺服器查表，不信任模型。
@@ -21,4 +31,5 @@ message CreateDraftRequest {
   int64 duration_ms = 5;
   uint32 segment_count = 6;
   repeated TimeRange missing_ranges = 7;
+  DraftSource source = 8;
 }

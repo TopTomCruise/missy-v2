@@ -304,6 +304,30 @@ public object CreateDraftRequestKt {
     public fun com.google.protobuf.kotlin.DslList<com.toptomcruise.missy.v2.TimeRange, MissingRangesProxy>.clear() {
       _builder.clearMissingRanges()
     }
+
+    /**
+     * `.missy.v2.DraftSource source = 8 [json_name = "source"];`
+     */
+    public var source: com.toptomcruise.missy.v2.DraftSource
+      @kotlin.jvm.JvmName("getSource")
+        get() = _builder.source
+      @kotlin.jvm.JvmName("setSource")
+        set(value) {
+        _builder.source = value
+      }
+    public var sourceValue: kotlin.Int
+      @kotlin.jvm.JvmName("getSourceValue")
+        get() = _builder.sourceValue
+      @kotlin.jvm.JvmName("setSourceValue")
+        set(value) {
+        _builder.sourceValue = value
+      }
+    /**
+     * `.missy.v2.DraftSource source = 8 [json_name = "source"];`
+     */
+    public fun clearSource() {
+      _builder.clearSource()
+    }
   }
 }
 @kotlin.jvm.JvmSynthetic

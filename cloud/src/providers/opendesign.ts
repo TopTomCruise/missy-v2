@@ -1,8 +1,8 @@
 import { SummarizeFailure } from "../../../contract/gen/ts/missy/v2/summarization_pb.js";
 import { RewriteAsk } from "../../../contract/gen/ts/missy/v2/suggestion_pb.js";
 import {
-  DRAFT_SYSTEM,
   buildDraftUserMessage,
+  draftSystemPrompt,
   materializeDraftPlan,
   parseDueText,
   formatMeetingDateTime,
@@ -282,13 +282,15 @@ export function createOpendesignLlmClient(endpoint: ZdrEndpoint, options: Opende
   return {
     async draft(request) {
       const lines: readonly DraftTranscriptLine[] = request.transcript.use((value) => value);
+      const source = request.source ?? "unspecified";
       const user = buildDraftUserMessage(
         lines,
         { startedAt: request.startedAt, timezone: request.timezone },
         request.deals ?? [],
         request.brands ?? [],
+        source,
       );
-      return complete(DRAFT_SYSTEM, user, (raw) => materializeDraftPlan(raw, lines, request.timezone));
+      return complete(draftSystemPrompt(source), user, (raw) => materializeDraftPlan(raw, lines, request.timezone));
     },
     async todoReply(request) {
       const pressed = { startedAt: request.repliedAt, timezone: request.timezone };
