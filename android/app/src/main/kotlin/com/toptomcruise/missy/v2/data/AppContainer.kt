@@ -8,6 +8,7 @@ import com.toptomcruise.missy.v2.data.account.AccountDatabases
 import com.toptomcruise.missy.v2.data.account.AccountEnvironment
 import com.toptomcruise.missy.v2.data.account.Accounts
 import com.toptomcruise.missy.v2.data.account.OpenedDatabase
+import com.toptomcruise.missy.v2.data.account.SyncWake
 import com.toptomcruise.missy.v2.data.account.legacyWorkspaceOf
 import com.toptomcruise.missy.v2.data.auth.AuthRepository
 import com.toptomcruise.missy.v2.data.auth.GoogleSignIn
@@ -60,6 +61,8 @@ class AppContainer(
     openExistingDatabase: (fileName: String) -> OpenedDatabase = { name -> openKeepingCorrupt(context.applicationContext, name) },
     private val accountFiles: AccountDatabases? = null,
     scheduleFlush: (delayMs: Long) -> Unit = { delayMs -> MutationScheduler.schedule(context.applicationContext, delayMs) },
+    /** 登入生命週期叫醒：啟動保留排著的，切回與換帳號重排（票 #152，見 [SyncWake]）。 */
+    wakeSync: (reason: SyncWake) -> Unit = { reason -> MutationScheduler.wake(context.applicationContext, reason) },
     googleToken: suspend (Activity, String) -> String = { activity, clientId -> GoogleSignIn().idToken(activity, clientId) },
     val clock: Clock = Clock.System,
     private val zone: () -> ZoneId = { ZoneId.systemDefault() },
@@ -101,6 +104,7 @@ class AppContainer(
                 surfaces.onlyFor(workspaceId) { notifier.notifyDraftReady(draftId, recordingId) }
             },
             scheduleFlush = scheduleFlush,
+            wakeSync = wakeSync,
             openDatabase = openDatabase,
             openExistingDatabase = openExistingDatabase,
             api = apiFor,

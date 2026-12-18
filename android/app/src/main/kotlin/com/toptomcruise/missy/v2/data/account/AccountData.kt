@@ -71,13 +71,13 @@ class AccountData internal constructor(
     }
 
     /**
-     * 登回來：沒傳完的場次自己排回背景佇列（跟提醒重算一樣在背景，不在主執行緒、也不在 Accounts 的鎖裡掃）。
-     * 已傳的段與已有的草稿不會重做；[ifPending]＝App 啟動時的重排，已經排著就不疊一個。
+     * 叫醒這一組的背景工作：沒傳完的場次自己排回背景佇列（跟提醒重算一樣在背景，不在主執行緒、也不在 Accounts 的鎖裡掃）。
+     * 已傳的段與已有的草稿不會重做；[reason] 決定排著的那一個保留還是重排（[SyncWake.keepQueued]）。
      */
-    fun resumeProcessing(ifPending: Boolean = false) {
+    fun resumeProcessing(reason: SyncWake) {
         resumeJob?.cancel()
         resumeJob = scope.launch(Dispatchers.IO) {
-            runCatching { repository.resumePendingProcessing(ifPending) }
+            runCatching { repository.resumePendingProcessing(reason) }
         }
     }
 
@@ -112,6 +112,11 @@ class AccountEnvironment(
     val surfaces: DeviceSurfaces,
     val onDraftReady: (workspaceId: String, draftId: String, recordingId: String) -> Unit,
     val scheduleFlush: (delayMs: Long) -> Unit,
+    /**
+     * 登入生命週期叫醒背景同步：呼叫端只說是哪一種登入（[SyncWake]），保留或重排由那一個值決定。
+     * 使用者動作到期的排程走 [scheduleFlush]，不是這一條。
+     */
+    val wakeSync: (reason: SyncWake) -> Unit,
     val openDatabase: (fileName: String) -> OpenedDatabase,
     /** 只讀既有的檔（清理、判主人用）：壞檔不能被系統刪掉重建成空的。 */
     val openExistingDatabase: (fileName: String) -> OpenedDatabase,
@@ -137,8 +142,9 @@ class Accounts(
     private val _current = MutableStateFlow<AccountData?>(null)
     val current: StateFlow<AccountData?> = _current.asStateFlow()
 
-    /** 上一次 resync 看到的過期記號：同一個帳號重新登入時用它分辨「是登回來，不是重算」。 */
-    private var expiredSeen = false
+    /** 上一次 resync 看到的登入序號與帳號：同一個帳號重新登入時用它分辨「真的重新登入」與「同一份狀態再送一次」。 */
+    private var seenLoginEpoch = 0L
+    private var seenWorkspaceId: String? = null
 
     val auth = AuthRepository(
         api = authApi,
@@ -155,7 +161,7 @@ class Accounts(
         auth.canSwitchTo = ::canSwitchTo
         // 更新後第一次開：先把舊檔歸給一個帳號，之後才有人開資料庫。
         files.attributeLegacy(auth.state.value.workspaceId)
-        resync(startup = true)
+        startup()
         env.scope.launch { auth.state.collect { resync() } }
     }
 
@@ -172,35 +178,49 @@ class Accounts(
      * 依 session 決定目前那一組；沒登入就沒有組，也就不開任何人的資料庫。
      * 只有這一個入口、一次跑一個：同一時間兩次切換不會把同一個帳號建出兩組。
      * 換帳號先收掉手機上全部的通知與鬧鐘，再從新的一組自己的資料重算。
-     * [startup]：一次啟動也重算（程序被殺、鬧鐘被系統清掉，都回到「只剩目前帳號」）。
      *
-     * 同一個帳號回來（登入過期後重新登入）不換組：只把這一組沒送完的工作叫醒。
+     * 叫醒背景同步的原因由 [SyncWake] 決定，呼叫端不用傳旗標：
+     * [startup] 是「App 重開」，[resync] 是「登入狀態變了」（依登入序號分辨是切回還是換帳號）。
      */
     @Synchronized
-    fun resync(startup: Boolean = false) {
+    fun startup() = syncSession(startup = true)
+
+    /** 登入狀態變了：同一份狀態再送一次（過期記號、換發 token、重複通知）不算重新登入，什麼都不動。 */
+    @Synchronized
+    fun resync() = syncSession(startup = false)
+
+    private fun syncSession(startup: Boolean) {
         val state = auth.state.value
         val wanted = state.workspaceId?.takeIf { state.signedIn }
-        val wasExpired = expiredSeen
-        expiredSeen = state.expired
-        if (!startup && _current.value?.workspaceId == wanted) {
-            // 同一個帳號重新登入：資料、佇列、背景工作都是現成的，只是剛才沒人叫它們。
-            if (wasExpired && !state.expired) _current.value?.let(::resumeWork)
+        val same = _current.value?.workspaceId == wanted
+        // 原因只看「上一份看到的帳號」與登入序號：中間那一段有沒有被背景收到都不影響答案。
+        val reason = when {
+            startup -> SyncWake.Startup
+            state.loginEpoch != seenLoginEpoch ->
+                if (wanted != null && wanted == seenWorkspaceId) SyncWake.SwitchBack else SyncWake.AccountSwitched
+            else -> null
+        }
+        seenLoginEpoch = state.loginEpoch
+        if (wanted != null) seenWorkspaceId = wanted
+        if (!startup && same) {
+            // 同一個帳號：只有真的重新登入才叫醒工作；資料、通知與鬧鐘都不動。
+            if (reason != null) _current.value?.let { resumeWork(it, reason) }
             return
         }
         env.surfaces.switchTo(wanted)
-        _current.value = wanted?.let(::group)
-        _current.value?.let {
-            // 回來就自己接著送：佇列裡還沒送出的修改用同一個 id 收尾，雲端只生效一次。
-            env.scheduleFlush(0)
-            it.requestReminderReschedule()
-            it.resumeProcessing(ifPending = startup)
+        val next = wanted?.let(::group)
+        _current.value = next
+        if (next != null) {
+            // 換組一定重排：登入序號沒變卻換了帳號是不可能的事，遇到也寧可再排一次。
+            resumeWork(next, reason ?: SyncWake.AccountSwitched)
+            next.requestReminderReschedule()
         }
     }
 
-    /** 同一組自己接著送：修改排回送出佇列，沒傳完的場次排回處理（各只生效一次）。 */
-    private fun resumeWork(data: AccountData) {
-        env.scheduleFlush(0)
-        data.resumeProcessing()
+    /** 這一組自己接著送：叫醒送出工作（原因決定保留或重排），沒傳完的場次排回處理。 */
+    private fun resumeWork(data: AccountData, reason: SyncWake) {
+        env.wakeSync(reason)
+        data.resumeProcessing(reason)
     }
 
     /**

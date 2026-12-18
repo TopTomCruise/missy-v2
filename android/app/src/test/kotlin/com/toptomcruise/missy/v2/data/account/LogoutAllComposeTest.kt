@@ -343,9 +343,11 @@ class LogoutAllComposeTest : AccountSwitchTestBase() {
         confirmLogoutAll()
         awaitIdle { !app.auth.state.value.signedIn && session.saved == null }
         compose.waitUntilAtLeastOneExists(hasText("用 Google 登入") and hasClickAction(), 10_000)
+        val wakeBefore = wakeRequests.size
         nextLoginWorkspace = "ws_jia"
         compose.onNode(hasText("用 Google 登入") and hasClickAction()).performClick()
         awaitIdle { app.auth.state.value.signedIn && app.account?.workspaceId == "ws_jia" }
+        awaitWake(wakeBefore)
         val back = app.currentAccount()
         assertEquals(3, back.heldForRetry(ids).size)
         ids.forEach { id ->
@@ -430,6 +432,26 @@ class LogoutAllComposeTest : AccountSwitchTestBase() {
             Thread.sleep(20)
         }
         error("條件沒有到")
+    }
+
+    /**
+     * 等背景真的排了同步（不是剛好畫面先看到）：原本這裡看「有沒有叫一次 0 秒的送出」，#128 就是
+     * 偶爾等到畫面換了、背景還沒排到；現在等到叫醒為止，並確認不是「啟動」那一種。
+     */
+    private fun awaitWake(since: Int) {
+        repeat(500) {
+            compose.waitForIdle()
+            val woke = wakeRequests.drop(since)
+            if (woke.isNotEmpty()) {
+                assertTrue(
+                    "重新登入甲應該重排同步（切回或換帳號）：$woke",
+                    woke.first() == SyncWake.SwitchBack || woke.first() == SyncWake.AccountSwitched,
+                )
+                return
+            }
+            Thread.sleep(20)
+        }
+        error("重新登入甲後應排程自動同步（叫醒的原因 ${wakeRequests.drop(since)}）")
     }
 
     private fun hasText(text: String): SemanticsMatcher =

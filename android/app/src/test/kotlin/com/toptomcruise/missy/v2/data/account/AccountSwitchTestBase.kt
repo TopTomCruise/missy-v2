@@ -52,6 +52,9 @@ abstract class AccountSwitchTestBase {
     /** 送出佇列什麼時候要跑（正式路徑是 WorkManager）；測試只記下來，需要時自己叫。 */
     protected val flushRequests = mutableListOf<Long>()
 
+    /** 登入生命週期叫醒背景同步的原因（正式路徑排真的 WorkManager）：測試記下來驗「保留還是重排、為什麼」。 */
+    protected val wakeRequests = mutableListOf<SyncWake>()
+
     /** 同一個資料庫檔在同一個測試裡只建一次表；跨 AppContainer 沿用同一個檔案。 */
     private val created = mutableSetOf<String>()
 
@@ -267,12 +270,30 @@ abstract class AccountSwitchTestBase {
     /** 上一次「App 啟動」的 container：重開與測試結束都要先停掉它的背景協程。 */
     private var running: AppContainer? = null
 
-    protected fun launchApp(): AppContainer {
+    protected fun launchApp(): AppContainer = launchApp(
+        scheduleFlush = { delayMs -> flushRequests += delayMs },
+        wakeSync = { reason -> wakeRequests += reason },
+    )
+
+    /**
+     * 開一次 App，但背景排程走真的 WorkManager（[com.toptomcruise.missy.v2.data.draft.MutationScheduler]）：
+     * 驗「重開不重複排、切回不漏」要看真的佇列（保留還是換掉），不是只看有沒有叫。
+     */
+    protected fun launchAppWithRealSync(): AppContainer = launchApp(
+        scheduleFlush = { delayMs ->
+            com.toptomcruise.missy.v2.data.draft.MutationScheduler.schedule(context, delayMs)
+        },
+        wakeSync = { reason ->
+            com.toptomcruise.missy.v2.data.draft.MutationScheduler.wake(context, reason)
+        },
+    )
+
+    protected fun launchApp(scheduleFlush: (Long) -> Unit, wakeSync: (SyncWake) -> Unit): AppContainer {
         // 重開 App＝上一個 process 真的結束：先停它的 scope，再關連線、刪暫存檔。
         stopRunningApp()
         openDrivers.forEach { runCatching { it.close() } }
         openDrivers.clear()
-        return buildApp().also { running = it }
+        return buildApp(scheduleFlush, wakeSync).also { running = it }
     }
 
     private fun stopRunningApp() {
@@ -284,7 +305,10 @@ abstract class AccountSwitchTestBase {
         }
     }
 
-    private fun buildApp(): AppContainer = AppContainer(
+    private fun buildApp(
+        scheduleFlush: (Long) -> Unit,
+        wakeSync: (SyncWake) -> Unit,
+    ): AppContainer = AppContainer(
         context = context,
         session = session,
         authApi = loginCloud,
@@ -305,7 +329,8 @@ abstract class AccountSwitchTestBase {
         openDatabase = ::openedDatabase,
         openExistingDatabase = ::openedDatabase,
         accountFiles = AccountDatabases(accountPrefs, databaseDir, ::legacyWorkspaceOf),
-        scheduleFlush = { delayMs -> flushRequests += delayMs },
+        scheduleFlush = scheduleFlush,
+        wakeSync = wakeSync,
         googleToken = { _, idToken -> idToken },
         clock = appClock,
         zone = { appZone },

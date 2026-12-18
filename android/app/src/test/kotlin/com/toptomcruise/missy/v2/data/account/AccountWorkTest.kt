@@ -71,7 +71,7 @@ class AccountWorkTest : AccountSwitchTestBase() {
             "ws_jia",
             ProcessingScheduler.request("ws_jia", "rec_jia_1").workSpec.input.getString(ProcessingWorker.KEY_WORKSPACE_ID),
         )
-        jia.resumeProcessing()
+        jia.resumeProcessing(SyncWake.SwitchBack)
         awaitQueuedProcessing("rec_jia_1", 2)
         assertEquals("切回來會再排一個：新的一次不能被還在收尾的舊工作吃掉", 2, queuedProcessing("rec_jia_1").size)
 
@@ -116,7 +116,7 @@ class AccountWorkTest : AccountSwitchTestBase() {
         app.signIn("ws_jia")
         val jia = app.currentAccount()
         jia.seedRecording("rec_jia_1", localSegments = listOf(0))
-        jia.resumeProcessing()
+        jia.resumeProcessing(SyncWake.SwitchBack)
         awaitQueuedProcessing("rec_jia_1")
         assertEquals("排著一個還沒跑完的", 1, queuedProcessing("rec_jia_1").size)
 
@@ -139,7 +139,7 @@ class AccountWorkTest : AccountSwitchTestBase() {
         app.signIn("ws_jia")
         val jia = app.currentAccount()
         jia.seedRecording("rec_jia_1", localSegments = listOf(0))
-        jia.resumeProcessing()
+        jia.resumeProcessing(SyncWake.SwitchBack)
         awaitQueuedProcessing("rec_jia_1")
 
         app.signIn("ws_yi")
@@ -261,6 +261,7 @@ class AccountWorkTest : AccountSwitchTestBase() {
             openExistingDatabase = ::counting,
             accountFiles = AccountDatabases(accountPrefs, databaseDir, ::legacyWorkspaceOf),
             scheduleFlush = {},
+            wakeSync = {},
             clock = appClock,
             zone = { appZone },
             surfaceOwnership = com.toptomcruise.missy.v2.data.platform.SurfaceOwnership(surfacePrefs),

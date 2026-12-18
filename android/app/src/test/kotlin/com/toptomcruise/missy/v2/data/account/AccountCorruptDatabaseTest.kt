@@ -183,6 +183,7 @@ class AccountCorruptDatabaseTest : AccountSwitchTestBase() {
             session = TestSession(null),
             accountFiles = AccountDatabases(prefs, dbDir, ::legacyWorkspaceOf),
             scheduleFlush = {},
+            wakeSync = {},
             clock = appClock,
             zone = { appZone },
             surfaceOwnership = SurfaceOwnership(surfacePrefs),
