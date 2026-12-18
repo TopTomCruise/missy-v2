@@ -37,6 +37,9 @@ import com.toptomcruise.missy.v2.data.domain.DueReminder
 import com.toptomcruise.missy.v2.data.domain.HomeDraft
 import com.toptomcruise.missy.v2.data.domain.HomeDraftRules
 import com.toptomcruise.missy.v2.data.domain.SegmentPlan
+import com.toptomcruise.missy.v2.data.handoff.CallHandoffResult
+import com.toptomcruise.missy.v2.data.handoff.CallHandoffStore
+import com.toptomcruise.missy.v2.data.handoff.Handoff
 import com.toptomcruise.missy.v2.data.domain.SourcePanel
 import com.toptomcruise.missy.v2.data.draft.DraftEditor
 import com.toptomcruise.missy.v2.data.draft.LetterActionAvailability
@@ -584,6 +587,27 @@ class MissyRepository(
         // 場次的身分就是這一組的帳號；RecordingService 會再確認目前帳號還是它。
         RecordingService.start(appContext, recordingId, workspaceId, meetingId, brandId, consentVersion)
         return recordingId
+    }
+
+    /**
+     * 助手交接進來的通話（票 #181）：逐段複製、驗 WAV 標頭、登記一場已經結束的錄音，
+     * 收下就排進既有分段上傳（跟會議錄音同一條路）。同一份重送只會認回同一場。
+     * [open] 由收到廣播的那一側提供（真的路徑是 ContentResolver），所以資料層不必碰 Android URI。
+     */
+    fun acceptCallHandoff(handoff: Handoff, open: (String) -> java.io.InputStream?): CallHandoffResult {
+        val store = CallHandoffStore(
+            vault = vault,
+            filesDir = appContext.filesDir,
+            clock = clock,
+            workspaceId = workspaceId,
+            deviceId = deviceId(),
+            consentVersion = readConsentVersion(),
+        )
+        val result = store.accept(handoff, open)
+        if (result is CallHandoffResult.Stored && !result.duplicate) {
+            ProcessingScheduler.enqueue(appContext, workspaceId, result.recordingId)
+        }
+        return result
     }
 
     fun stopRecording() = RecordingService.stop(appContext)

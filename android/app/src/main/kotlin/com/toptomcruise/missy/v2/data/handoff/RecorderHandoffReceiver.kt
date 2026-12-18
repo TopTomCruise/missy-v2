@@ -1,0 +1,129 @@
+package com.toptomcruise.missy.v2.data.handoff
+
+import android.content.BroadcastReceiver
+import android.content.ComponentName
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.util.Log
+import com.toptomcruise.missy.v2.MissyApp
+import com.toptomcruise.missy.v2.data.recording.RecorderState
+import java.time.Instant
+
+/**
+ * 助手（小 app）交接的唯一入口：簽章權限 + 顯式廣播（manifest 上 android:permission）。
+ * 廣播進來時 App 可能完全沒開著，所以接收器自己把 bytes 複製完、寫進金庫、才回 ACK；
+ * 沒登入就先拒絕，助手保留那一份，之後重送（重開 App 會主動叫它補送）。
+ *
+ * 這一條路不動麥克風：V2 的收音只有使用者自己按的那一個 Service，通話期間不會長出錄音畫面。
+ */
+class RecorderHandoffReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        val action = intent.action ?: return
+        if (action != HandoffProtocol.ACTION_HANDOFF && action != HandoffProtocol.ACTION_CALL_STARTED) return
+        val payload = intent.getStringExtra(HandoffProtocol.EXTRA_PAYLOAD)
+        val appContext = context.applicationContext
+        val pending = goAsync()
+        Thread({
+            try {
+                when (action) {
+                    HandoffProtocol.ACTION_HANDOFF -> handleHandoff(appContext, payload)
+                    HandoffProtocol.ACTION_CALL_STARTED -> handleCallStart(appContext, payload)
+                }
+            } catch (failure: Exception) {
+                Log.w(TAG, "handoff: ${failure.javaClass.simpleName}")
+            } finally {
+                pending.finish()
+            }
+        }, "missy-handoff").start()
+    }
+
+    private fun handleHandoff(context: Context, payload: String?) {
+        // 助手重送與第一次可能同時到：檢查收據、複製、寫入不能交錯。
+        synchronized(RecorderHandoffReceiver::class.java) {
+            val parsed = HandoffProtocol.parse(payload)
+            if (parsed is HandoffProtocol.Parsed.Invalid) {
+                // 壞掉的也回一句，否則助手會一直重送同一份。
+                HandoffProtocol.handoffId(payload)?.let {
+                    ack(context, it, HandoffProtocol.STATUS_REJECTED, HandoffAck.BAD_PAYLOAD)
+                }
+                return
+            }
+            val handoff = (parsed as HandoffProtocol.Parsed.Ok).value
+            val account = container(context)?.account
+            if (account == null) {
+                // 沒登入不是壞掉：助手保留那一份，等下一次重送。
+                ack(context, handoff.handoffId, HandoffProtocol.STATUS_REJECTED, HandoffAck.NOT_SIGNED_IN)
+                return
+            }
+            val result = account.repository.acceptCallHandoff(handoff) { uri ->
+                runCatching { context.contentResolver.openInputStream(Uri.parse(uri)) }.getOrNull()
+            }
+            val (status, problem) = HandoffAck.of(result)
+            ack(context, handoff.handoffId, status, problem)
+        }
+    }
+
+    /**
+     * S-152 屏障：助手在開始錄音前問 V2「你那邊有在錄嗎」。
+     * V2 只有使用者自己按的會議錄音；沒有在錄就回 NO_MEETING（助手可以錄這通電話），
+     * 正在錄就回 RECORDING（助手這通不錄，避免兩邊搶同一路音訊）。
+     */
+    private fun handleCallStart(context: Context, payload: String?) {
+        val parsed = HandoffProtocol.parseCallStart(payload)
+        if (parsed is HandoffProtocol.Parsed.Invalid) return
+        val call = (parsed as HandoffProtocol.Parsed.Ok).value
+        if (call.remainingMillis(Instant.now()) == 0L) return
+        val status = if (RecorderState.capturing) HandoffProtocol.CALL_START_RECORDING else HandoffProtocol.CALL_START_IDLE
+        send(context, HandoffProtocol.ACTION_CALL_START_ACK, HandoffProtocol.callStartAck(call.handoffId, status))
+    }
+
+    private fun ack(context: Context, handoffId: String, status: String, problem: String?) {
+        send(context, HandoffProtocol.ACTION_HANDOFF_ACK, HandoffProtocol.ack(handoffId, status, problem))
+    }
+
+    private fun send(context: Context, action: String, payload: String) {
+        val intent = Intent(action)
+            .setComponent(ComponentName(HandoffProtocol.HELPER_PACKAGE, HandoffProtocol.HELPER_RECEIVER))
+            .putExtra(HandoffProtocol.EXTRA_PAYLOAD, payload)
+        // 小 app 的接收器自己宣告簽章權限，這裡只送；不是它簽章的就收不到。
+        runCatching { context.sendBroadcast(intent) }
+            .onFailure { Log.w(TAG, "handoff: 回覆送不出去（${it.javaClass.simpleName}）") }
+    }
+
+    private fun container(context: Context) = (context.applicationContext as? MissyApp)?.container
+
+    private companion object {
+        const val TAG = "MissyHandoff"
+    }
+}
+
+/** 收下結果 → 回覆助手的狀態；助手只認 STORED／DUPLICATE／REJECTED。 */
+object HandoffAck {
+    const val NOT_SIGNED_IN = "NOT_SIGNED_IN"
+    const val BAD_PAYLOAD = "BAD_PAYLOAD"
+
+    fun of(result: CallHandoffResult): Pair<String, String?> = when (result) {
+        is CallHandoffResult.Stored -> HandoffProtocol.STATUS_STORED to null
+        // 沒有音訊可整理：助手可以收掉那一份，V2 沒有要多一場空的。
+        CallHandoffResult.NoAudio -> HandoffProtocol.STATUS_STORED to null
+        is CallHandoffResult.Rejected -> HandoffProtocol.STATUS_REJECTED to result.reason
+    }
+}
+
+/**
+ * 重開 App 時把還沒交接完的段補收回來：叫助手立刻把它手上還留著的交接再送一次。
+ * 沒有安裝助手就什麼都不做（V2 沒有通話錄音來源）。
+ */
+object HandoffResend {
+    fun requestPending(context: Context) {
+        val installed = runCatching {
+            context.packageManager.getPackageInfo(HandoffProtocol.HELPER_PACKAGE, 0)
+            true
+        }.getOrDefault(false)
+        if (!installed) return
+        val intent = Intent(HandoffProtocol.ACTION_RESEND)
+            .setComponent(ComponentName(HandoffProtocol.HELPER_PACKAGE, HandoffProtocol.HELPER_RECEIVER))
+        runCatching { context.sendBroadcast(intent) }
+    }
+}

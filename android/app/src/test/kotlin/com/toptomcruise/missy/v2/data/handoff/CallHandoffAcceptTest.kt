@@ -1,0 +1,118 @@
+package com.toptomcruise.missy.v2.data.handoff
+
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.work.WorkInfo
+import com.toptomcruise.missy.v2.data.account.AccountSwitchTestBase
+import com.toptomcruise.missy.v2.data.account.TestWorkApp
+import com.toptomcruise.missy.v2.data.handoff.HandoffFixtures.WORKSPACE
+import com.toptomcruise.missy.v2.data.handoff.HandoffFixtures.handoff
+import com.toptomcruise.missy.v2.data.handoff.HandoffFixtures.open
+import com.toptomcruise.missy.v2.data.recording.RecorderState
+import com.toptomcruise.missy.v2.data.upload.ProcessingCoordinator
+import java.io.File
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.annotation.Config
+
+/**
+ * 接收器收到交接之後，只用 Repository 對外的方法檢查（票 #181）：
+ * 本機有一場錄音、各段都排進上傳、首頁的「正在處理」看得到、重送不會多出第二場、
+ * 而且這條路不會長出麥克風錄音畫面。
+ */
+@RunWith(AndroidJUnit4::class)
+@Config(sdk = [35], application = TestWorkApp::class)
+class CallHandoffAcceptTest : AccountSwitchTestBase() {
+    @Test
+    fun `交接進來後本機多一場錄音且各段排進上傳`() {
+        val app = launchApp()
+        app.signIn(WORKSPACE)
+        val account = app.currentAccount()
+
+        val stored = stored(account.repository.acceptCallHandoff(handoff(), open()))
+
+        assertNotNull("本機要有一場錄音", account.vault.session(stored.recordingId))
+        val processing = runBlocking {
+            withTimeout(10_000) { account.repository.processing(stored.recordingId).first() }
+        }
+        assertEquals(2, processing.segmentsTotal)
+        assertTrue(
+            "各段都要排進上傳：${processing.segmentStates}",
+            processing.segmentStates.all { it == ProcessingCoordinator.PHASE_LOCAL },
+        )
+        assertTrue(
+            "收下就排進既有 WorkManager 佇列",
+            queuedProcessing(stored.recordingId).any { it.state == WorkInfo.State.ENQUEUED },
+        )
+        val home = runBlocking {
+            withTimeout(10_000) { account.repository.home().first { it.processings.isNotEmpty() } }
+        }
+        assertEquals(
+            "首頁的「正在處理」要有這一場",
+            stored.recordingId,
+            home.processings.single { it.recordingId == stored.recordingId }.recordingId,
+        )
+    }
+
+    @Test
+    fun `同一份交接重送只多一場錄音也不會多排一次工作`() {
+        val app = launchApp()
+        app.signIn(WORKSPACE)
+        val account = app.currentAccount()
+
+        val first = stored(account.repository.acceptCallHandoff(handoff(), open()))
+        val second = stored(account.repository.acceptCallHandoff(handoff(), open()))
+
+        assertTrue(second.duplicate)
+        assertEquals(first.recordingId, second.recordingId)
+        assertEquals(1, account.vault.allSessions().count { it.recording_id == first.recordingId })
+        assertEquals(
+            "同一場只有一個處理工作",
+            1,
+            queuedProcessing(first.recordingId).count { it.state == WorkInfo.State.ENQUEUED },
+        )
+    }
+
+    @Test
+    fun `交接不會長出麥克風錄音畫面`() {
+        val app = launchApp()
+        app.signIn(WORKSPACE)
+        val account = app.currentAccount()
+
+        account.repository.acceptCallHandoff(handoff(), open())
+
+        assertFalse("V2 沒有在錄音", RecorderState.capturing)
+        assertNull("畫面上的錄音狀態仍是空的", account.repository.recording.value)
+    }
+
+    @Test
+    fun `換成另一個帳號看不到上一場交接`() {
+        val app = launchApp()
+        app.signIn(WORKSPACE)
+        val mine = stored(app.currentAccount().repository.acceptCallHandoff(handoff(), open()))
+
+        app.signIn(HandoffFixtures.OTHER_WORKSPACE)
+        val theirs = app.currentAccount()
+
+        assertNull(theirs.vault.session(mine.recordingId))
+        val home = runBlocking {
+            withTimeout(10_000) { theirs.repository.home().first() }
+        }
+        assertTrue(
+            "乙的首頁不該出現甲的交接",
+            home.processings.none { it.recordingId == mine.recordingId },
+        )
+    }
+
+    private fun stored(result: CallHandoffResult): CallHandoffResult.Stored {
+        assertTrue("預期收下：$result", result is CallHandoffResult.Stored)
+        return result as CallHandoffResult.Stored
+    }
+}
