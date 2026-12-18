@@ -15,7 +15,7 @@ public inline fun brandFact(block: com.toptomcruise.missy.v2.BrandFactKt.Dsl.() 
  * 所以同一筆待查在三處會同時變成已補（D3S）。
  * 「這場沒談到」與「不用再問」都不建立事實，也不記成負面事實（Q4）。
  * MEDDIC 的補充說明也寫在這裡，pending_id 留空。
- * T1 只存你親手寫的；Missy 自己抽的事實不寫進來。
+ * 待查補答寫進來的事實是已確認（有人親手確認）；會後草稿由模型抽的客戶希望不是。
  * ```
  *
  * Protobuf type `missy.v2.BrandFact`
@@ -172,6 +172,160 @@ public object BrandFactKt {
     public fun clearDealId() {
       _builder.clearDealId()
     }
+
+    /**
+     * `.missy.v2.BrandFactState state = 8 [json_name = "state"];`
+     */
+    public var state: com.toptomcruise.missy.v2.BrandFactState
+      @kotlin.jvm.JvmName("getState")
+        get() = _builder.state
+      @kotlin.jvm.JvmName("setState")
+        set(value) {
+        _builder.state = value
+      }
+    public var stateValue: kotlin.Int
+      @kotlin.jvm.JvmName("getStateValue")
+        get() = _builder.stateValue
+      @kotlin.jvm.JvmName("setStateValue")
+        set(value) {
+        _builder.stateValue = value
+      }
+    /**
+     * `.missy.v2.BrandFactState state = 8 [json_name = "state"];`
+     */
+    public fun clearState() {
+      _builder.clearState()
+    }
+
+    /**
+     * `.missy.v2.BrandFactSource source = 9 [json_name = "source"];`
+     */
+    public var source: com.toptomcruise.missy.v2.BrandFactSource
+      @kotlin.jvm.JvmName("getSource")
+        get() = _builder.source
+      @kotlin.jvm.JvmName("setSource")
+        set(value) {
+        _builder.source = value
+      }
+    /**
+     * `.missy.v2.BrandFactSource source = 9 [json_name = "source"];`
+     */
+    public fun clearSource() {
+      _builder.clearSource()
+    }
+    /**
+     * `.missy.v2.BrandFactSource source = 9 [json_name = "source"];`
+     * @return Whether the source field is set.
+     */
+    public fun hasSource(): kotlin.Boolean {
+      return _builder.hasSource()
+    }
+
+    public val BrandFactKt.Dsl.sourceOrNull: com.toptomcruise.missy.v2.BrandFactSource?
+      get() = _builder.sourceOrNull
+
+    /**
+     * ```
+     * 人按下確認的那一刻（伺服器時間）；客戶希望與舊資料留空。
+     * ```
+     *
+     * `.google.protobuf.Timestamp confirmed_at = 10 [json_name = "confirmedAt"];`
+     */
+    public var confirmedAt: com.google.protobuf.Timestamp
+      @kotlin.jvm.JvmName("getConfirmedAt")
+        get() = _builder.confirmedAt
+      @kotlin.jvm.JvmName("setConfirmedAt")
+        set(value) {
+        _builder.confirmedAt = value
+      }
+    /**
+     * ```
+     * 人按下確認的那一刻（伺服器時間）；客戶希望與舊資料留空。
+     * ```
+     *
+     * `.google.protobuf.Timestamp confirmed_at = 10 [json_name = "confirmedAt"];`
+     */
+    public fun clearConfirmedAt() {
+      _builder.clearConfirmedAt()
+    }
+    /**
+     * ```
+     * 人按下確認的那一刻（伺服器時間）；客戶希望與舊資料留空。
+     * ```
+     *
+     * `.google.protobuf.Timestamp confirmed_at = 10 [json_name = "confirmedAt"];`
+     * @return Whether the confirmedAt field is set.
+     */
+    public fun hasConfirmedAt(): kotlin.Boolean {
+      return _builder.hasConfirmedAt()
+    }
+
+    public val BrandFactKt.Dsl.confirmedAtOrNull: com.google.protobuf.Timestamp?
+      get() = _builder.confirmedAtOrNull
+
+    /**
+     * ```
+     * 稍後：下次再問「要不要改成已確認」的時間。事實本身照樣列出來，狀態不變。
+     * ```
+     *
+     * `.google.protobuf.Timestamp later_until = 11 [json_name = "laterUntil"];`
+     */
+    public var laterUntil: com.google.protobuf.Timestamp
+      @kotlin.jvm.JvmName("getLaterUntil")
+        get() = _builder.laterUntil
+      @kotlin.jvm.JvmName("setLaterUntil")
+        set(value) {
+        _builder.laterUntil = value
+      }
+    /**
+     * ```
+     * 稍後：下次再問「要不要改成已確認」的時間。事實本身照樣列出來，狀態不變。
+     * ```
+     *
+     * `.google.protobuf.Timestamp later_until = 11 [json_name = "laterUntil"];`
+     */
+    public fun clearLaterUntil() {
+      _builder.clearLaterUntil()
+    }
+    /**
+     * ```
+     * 稍後：下次再問「要不要改成已確認」的時間。事實本身照樣列出來，狀態不變。
+     * ```
+     *
+     * `.google.protobuf.Timestamp later_until = 11 [json_name = "laterUntil"];`
+     * @return Whether the laterUntil field is set.
+     */
+    public fun hasLaterUntil(): kotlin.Boolean {
+      return _builder.hasLaterUntil()
+    }
+
+    public val BrandFactKt.Dsl.laterUntilOrNull: com.google.protobuf.Timestamp?
+      get() = _builder.laterUntilOrNull
+
+    /**
+     * ```
+     * 動作以「最後要的狀態」判斷，版號只用來擋「會改到東西又拿舊版」的送出。
+     * ```
+     *
+     * `int64 revision = 12 [json_name = "revision"];`
+     */
+    public var revision: kotlin.Long
+      @kotlin.jvm.JvmName("getRevision")
+        get() = _builder.revision
+      @kotlin.jvm.JvmName("setRevision")
+        set(value) {
+        _builder.revision = value
+      }
+    /**
+     * ```
+     * 動作以「最後要的狀態」判斷，版號只用來擋「會改到東西又拿舊版」的送出。
+     * ```
+     *
+     * `int64 revision = 12 [json_name = "revision"];`
+     */
+    public fun clearRevision() {
+      _builder.clearRevision()
+    }
   }
 }
 @kotlin.jvm.JvmSynthetic
@@ -180,4 +334,13 @@ public inline fun com.toptomcruise.missy.v2.BrandFact.copy(block: `com.toptomcru
 
 public val com.toptomcruise.missy.v2.BrandFactOrBuilder.createdAtOrNull: com.google.protobuf.Timestamp?
   get() = if (hasCreatedAt()) getCreatedAt() else null
+
+public val com.toptomcruise.missy.v2.BrandFactOrBuilder.sourceOrNull: com.toptomcruise.missy.v2.BrandFactSource?
+  get() = if (hasSource()) getSource() else null
+
+public val com.toptomcruise.missy.v2.BrandFactOrBuilder.confirmedAtOrNull: com.google.protobuf.Timestamp?
+  get() = if (hasConfirmedAt()) getConfirmedAt() else null
+
+public val com.toptomcruise.missy.v2.BrandFactOrBuilder.laterUntilOrNull: com.google.protobuf.Timestamp?
+  get() = if (hasLaterUntil()) getLaterUntil() else null
 

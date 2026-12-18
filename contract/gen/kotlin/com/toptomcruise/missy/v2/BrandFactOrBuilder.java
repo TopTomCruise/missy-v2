@@ -104,4 +104,94 @@ public interface BrandFactOrBuilder extends
    */
   com.google.protobuf.ByteString
       getDealIdBytes();
+
+  /**
+   * <code>.missy.v2.BrandFactState state = 8 [json_name = "state"];</code>
+   * @return The enum numeric value on the wire for state.
+   */
+  int getStateValue();
+  /**
+   * <code>.missy.v2.BrandFactState state = 8 [json_name = "state"];</code>
+   * @return The state.
+   */
+  com.toptomcruise.missy.v2.BrandFactState getState();
+
+  /**
+   * <code>.missy.v2.BrandFactSource source = 9 [json_name = "source"];</code>
+   * @return Whether the source field is set.
+   */
+  boolean hasSource();
+  /**
+   * <code>.missy.v2.BrandFactSource source = 9 [json_name = "source"];</code>
+   * @return The source.
+   */
+  com.toptomcruise.missy.v2.BrandFactSource getSource();
+  /**
+   * <code>.missy.v2.BrandFactSource source = 9 [json_name = "source"];</code>
+   */
+  com.toptomcruise.missy.v2.BrandFactSourceOrBuilder getSourceOrBuilder();
+
+  /**
+   * <pre>
+   * 人按下確認的那一刻（伺服器時間）；客戶希望與舊資料留空。
+   * </pre>
+   *
+   * <code>.google.protobuf.Timestamp confirmed_at = 10 [json_name = "confirmedAt"];</code>
+   * @return Whether the confirmedAt field is set.
+   */
+  boolean hasConfirmedAt();
+  /**
+   * <pre>
+   * 人按下確認的那一刻（伺服器時間）；客戶希望與舊資料留空。
+   * </pre>
+   *
+   * <code>.google.protobuf.Timestamp confirmed_at = 10 [json_name = "confirmedAt"];</code>
+   * @return The confirmedAt.
+   */
+  com.google.protobuf.Timestamp getConfirmedAt();
+  /**
+   * <pre>
+   * 人按下確認的那一刻（伺服器時間）；客戶希望與舊資料留空。
+   * </pre>
+   *
+   * <code>.google.protobuf.Timestamp confirmed_at = 10 [json_name = "confirmedAt"];</code>
+   */
+  com.google.protobuf.TimestampOrBuilder getConfirmedAtOrBuilder();
+
+  /**
+   * <pre>
+   * 稍後：下次再問「要不要改成已確認」的時間。事實本身照樣列出來，狀態不變。
+   * </pre>
+   *
+   * <code>.google.protobuf.Timestamp later_until = 11 [json_name = "laterUntil"];</code>
+   * @return Whether the laterUntil field is set.
+   */
+  boolean hasLaterUntil();
+  /**
+   * <pre>
+   * 稍後：下次再問「要不要改成已確認」的時間。事實本身照樣列出來，狀態不變。
+   * </pre>
+   *
+   * <code>.google.protobuf.Timestamp later_until = 11 [json_name = "laterUntil"];</code>
+   * @return The laterUntil.
+   */
+  com.google.protobuf.Timestamp getLaterUntil();
+  /**
+   * <pre>
+   * 稍後：下次再問「要不要改成已確認」的時間。事實本身照樣列出來，狀態不變。
+   * </pre>
+   *
+   * <code>.google.protobuf.Timestamp later_until = 11 [json_name = "laterUntil"];</code>
+   */
+  com.google.protobuf.TimestampOrBuilder getLaterUntilOrBuilder();
+
+  /**
+   * <pre>
+   * 動作以「最後要的狀態」判斷，版號只用來擋「會改到東西又拿舊版」的送出。
+   * </pre>
+   *
+   * <code>int64 revision = 12 [json_name = "revision"];</code>
+   * @return The revision.
+   */
+  long getRevision();
 }

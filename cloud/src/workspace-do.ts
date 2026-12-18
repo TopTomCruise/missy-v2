@@ -55,8 +55,15 @@ import {
   PendingAnswerSchema,
   PendingQuestionSchema,
   PendingStatus,
+  BrandFactActionKind,
+  BrandFactActionSchema,
+  BrandFactMutationResultSchema,
   BrandFactSchema,
+  BrandFactSourceKind,
+  BrandFactSourceSchema,
+  BrandFactState,
   type BrandFact,
+  type BrandFactSource,
   type PendingQuestion,
 } from "../../contract/gen/ts/missy/v2/pending_pb.js";
 import { SummaryPointSchema, SummarySchema } from "../../contract/gen/ts/missy/v2/summarization_pb.js";
@@ -109,6 +116,7 @@ import {
   type DealRef,
 } from "./deals";
 import {
+  BrandFactId,
   BrandId,
   DealId,
   DraftId,
@@ -118,6 +126,7 @@ import {
   SuggestionId,
   TodoId,
   brandFactIdFor,
+  customerHopeFactIdFor,
   draftIdFor,
   evidenceIdFor,
   isSafeIdPart,
@@ -247,6 +256,29 @@ function sourceRefFrom(raw: string | null): LocalSourceRef | null {
   return raw === null ? null : fromJson(LocalSourceRefSchema, JSON.parse(raw) as JsonValue, JSON_READ);
 }
 
+/** 客戶希望的來源；舊資料沒有這個欄位，缺了就當沒有來源，不捏造。 */
+function factSourceFrom(raw: string | null): BrandFactSource | null {
+  return raw === null ? null : fromJson(BrandFactSourceSchema, JSON.parse(raw) as JsonValue, JSON_READ);
+}
+
+/** 缺欄位（升級前的舊資料）與 UNSPECIFIED 一律當已確認：舊事實都已經過人確認歸案。 */
+function factStateOf(row: unknown): BrandFactState {
+  const raw = maybeNum(row, "state") ?? BrandFactState.CONFIRMED;
+  return raw === BrandFactState.UNSPECIFIED ? BrandFactState.CONFIRMED : (raw as BrandFactState);
+}
+
+function factRevisionOf(row: unknown): number {
+  return maybeNum(row, "revision") ?? 1;
+}
+
+/** 兩個時間字串是不是同一個瞬間：同一台手機重按、兩台各自選了隔日 09:00 都算。 */
+function sameInstant(left: string | null, right: string): boolean {
+  if (left === null) return false;
+  const leftMs = Date.parse(left);
+  const rightMs = Date.parse(right);
+  return Number.isFinite(leftMs) && leftMs === rightMs;
+}
+
 function recipientsJson(recipients: readonly Recipient[]): string {
   return JSON.stringify(recipients.map((recipient) => toJson(RecipientSchema, recipient)));
 }
@@ -304,6 +336,8 @@ export interface DraftIngest {
   readonly fallbackBrandId: BrandId;
   readonly deviceId: string;
   readonly plan: DraftPlan;
+  /** 這一場的會議時間；客戶希望的來源要用它，由路由帶進來。 */
+  readonly startedAt: string;
   readonly durationMs: number;
   readonly segmentCount: number;
   readonly missingRanges: readonly { readonly startMs: number; readonly endMs: number }[];
@@ -377,7 +411,8 @@ type ReceiptOperation =
   | "deal_rename"
   | "draft_assign"
   | "brand_rename"
-  | "draft_brand_assign";
+  | "draft_brand_assign"
+  | "brand_fact_action";
 
 /**
  * v7 之後才有的操作（案子、品牌）：更早寫的舊回執沒有操作名（NULL），
@@ -389,6 +424,7 @@ const LATER_RECEIPT_OPERATIONS: ReadonlySet<ReceiptOperation> = new Set([
   "draft_assign",
   "brand_rename",
   "draft_brand_assign",
+  "brand_fact_action",
 ]);
 
 /**
@@ -1063,6 +1099,30 @@ export class WorkspaceDO extends DurableObject<Env> {
           1,
         );
       });
+      // 客戶希望：模型只能寫這一種事實，狀態與來源由雲端決定；重播同一場也不回寫。
+      input.plan.customerHopes.forEach((hope, index) => {
+        const source = create(BrandFactSourceSchema, {
+          kind: BrandFactSourceKind.MEETING,
+          draftId,
+          quote: hope.sourceRef?.excerpt ?? "",
+          startMs: BigInt(hope.sourceRef?.startMs ?? 0),
+          occurredAt: timestampFromDate(new Date(input.startedAt)),
+        });
+        this.sql().exec(
+          `INSERT INTO brand_fact (brand_fact_id, draft_id, brand_id, text, pending_id, created_at, deal_id,
+                                     state, source_json, confirmed_at, later_until, revision)
+             VALUES (?, ?, ?, ?, NULL, ?, ?, ?, ?, NULL, NULL, 1)
+             ON CONFLICT (brand_fact_id) DO NOTHING`,
+          customerHopeFactIdFor(draftId, index),
+          draftId,
+          brand.brandId,
+          hope.text,
+          createdAt,
+          guess === null ? null : guess,
+          BrandFactState.CUSTOMER_HOPE,
+          JSON.stringify(toJson(BrandFactSourceSchema, source)),
+        );
+      });
     });
 
     return { created: true, draftJson: this.draftJson(draftId) };
@@ -1245,9 +1305,11 @@ export class WorkspaceDO extends DurableObject<Env> {
         const factId = brandFactIdFor(pendingId);
         this.ctx.storage.transactionSync(() => {
           this.sql().exec(
-            `INSERT INTO brand_fact (brand_fact_id, draft_id, brand_id, text, pending_id, created_at, deal_id)
-             VALUES (?, ?, ?, ?, ?, ?, ?)
-             ON CONFLICT (brand_fact_id) DO UPDATE SET text = excluded.text`,
+            `INSERT INTO brand_fact (brand_fact_id, draft_id, brand_id, text, pending_id, created_at, deal_id,
+                                       state, source_json, confirmed_at, later_until, revision)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, NULL, 1)
+             ON CONFLICT (brand_fact_id) DO UPDATE SET text = excluded.text,
+               revision = brand_fact.revision + 1, confirmed_at = excluded.confirmed_at`,
             factId,
             text(row, "draft_id"),
             brandId,
@@ -1255,6 +1317,8 @@ export class WorkspaceDO extends DurableObject<Env> {
             pendingId,
             createdAt,
             dealId,
+            BrandFactState.CONFIRMED,
+            createdAt,
           );
           this.sql().exec(
             "UPDATE pending SET status = ?, brand_fact_id = ?, revision = ? WHERE pending_id = ?",
@@ -1370,6 +1434,84 @@ export class WorkspaceDO extends DurableObject<Env> {
         throw ApiError.badRequest("待辦回覆要先解析期限");
       default:
         throw ApiError.badRequest("未知的待辦動作");
+    }
+  }
+
+  /**
+   * 案情事實的兩個動作：改成已確認、稍後。
+   *
+   * 動作以「最後要的狀態」判断，不比版號：已經是最後要的狀態就回成功並附上目前那一筆，
+   * 重複按、別台先按都不會變成衝突；只有「會改到東西、base 又過時」才回衝突。
+   * 稍後只延後「要不要改成已確認」這個提問，事實本身一直在案情裡。
+   */
+  async applyBrandFactAction(ctx: WorkspaceContext, brandFactIdRaw: string, raw: string): Promise<string> {
+    this.authorize(ctx);
+    const action = fromJson(BrandFactActionSchema, JSON.parse(raw) as JsonValue, JSON_READ);
+    const mutation = this.mutationOf(action.mutation);
+    const brandFactId = BrandFactId.parse(brandFactIdRaw);
+    if (!brandFactId) throw ApiError.badRequest("brand_fact_id 格式不正確");
+    if (mutation.entityId !== brandFactId) throw ApiError.badRequest("mutation.entity_id 必須等於 brand_fact_id");
+    const replayed = this.replayReceipt("brand_fact_action", mutation);
+    if (replayed !== null) return replayed;
+    const row = this.sql().exec("SELECT * FROM brand_fact WHERE brand_fact_id = ?", brandFactId).toArray()[0];
+    if (row === undefined) throw ApiError.notFound("找不到這筆事實");
+    const revision = factRevisionOf(row);
+    const state = factStateOf(row);
+
+    switch (action.kind) {
+      case BrandFactActionKind.PROMOTE_TO_CONFIRMED: {
+        // 已經是最後要的狀態：不管 base 多舊都回成功，版號與確認時間都不動。
+        if (state === BrandFactState.CONFIRMED) {
+          return this.saveReceipt("brand_fact_action", mutation, this.factMutationResult(this.appliedReceipt(mutation, revision), row));
+        }
+        if (mutation.baseRevision !== BigInt(revision)) {
+          return this.saveReceipt(
+            "brand_fact_action",
+            mutation,
+            this.factMutationResult(this.staleReceipt(mutation, "state", revision), row),
+          );
+        }
+        const next = revision + 1;
+        this.sql().exec(
+          "UPDATE brand_fact SET state = ?, confirmed_at = ?, later_until = NULL, revision = ? WHERE brand_fact_id = ?",
+          BrandFactState.CONFIRMED,
+          new Date().toISOString(),
+          next,
+          brandFactId,
+        );
+        const updated = this.sql().exec("SELECT * FROM brand_fact WHERE brand_fact_id = ?", brandFactId).toArray()[0];
+        return this.saveReceipt("brand_fact_action", mutation, this.factMutationResult(this.appliedReceipt(mutation, next), updated));
+      }
+      case BrandFactActionKind.SNOOZE: {
+        // 已確認沒有「要不要確認」可問：回成功，什麼都不改。
+        if (state === BrandFactState.CONFIRMED) {
+          return this.saveReceipt("brand_fact_action", mutation, this.factMutationResult(this.appliedReceipt(mutation, revision), row));
+        }
+        if (!action.laterUntil) throw ApiError.badRequest("稍後需要真實的喚回時間");
+        // 目標時間已經是這個：另一台（或同一台重按）要的東西已經滿足了，
+        // 不再比版號、也不加版號，回目前那一筆。
+        if (sameInstant(maybeText(row, "later_until"), toJson(TimestampSchema, action.laterUntil))) {
+          return this.saveReceipt("brand_fact_action", mutation, this.factMutationResult(this.appliedReceipt(mutation, revision), row));
+        }
+        if (mutation.baseRevision !== BigInt(revision)) {
+          return this.saveReceipt(
+            "brand_fact_action",
+            mutation,
+            this.factMutationResult(this.staleReceipt(mutation, "later_until", revision), row),
+          );
+        }
+        const next = revision + 1;
+        this.sql().exec(
+          "UPDATE brand_fact SET later_until = ?, revision = ? WHERE brand_fact_id = ?",
+          toJson(TimestampSchema, action.laterUntil),
+          next,
+          brandFactId,
+        );
+        const updated = this.sql().exec("SELECT * FROM brand_fact WHERE brand_fact_id = ?", brandFactId).toArray()[0];
+        return this.saveReceipt("brand_fact_action", mutation, this.factMutationResult(this.appliedReceipt(mutation, next), updated));
+      }
+      default:
+        throw ApiError.badRequest("未知的事實動作");
     }
   }
 
@@ -2432,6 +2574,9 @@ export class WorkspaceDO extends DurableObject<Env> {
 
   private brandFactMessage(row: unknown): BrandFact {
     const dealId = maybeText(row, "deal_id");
+    const source = factSourceFrom(maybeText(row, "source_json"));
+    const confirmedAt = maybeText(row, "confirmed_at");
+    const laterUntil = maybeText(row, "later_until");
     return create(BrandFactSchema, {
       workspaceId: this.#workspaceId,
       brandFactId: text(row, "brand_fact_id"),
@@ -2440,7 +2585,25 @@ export class WorkspaceDO extends DurableObject<Env> {
       pendingId: maybeText(row, "pending_id") ?? "",
       createdAt: timestampFromDate(new Date(text(row, "created_at"))),
       ...(dealId === null ? {} : { dealId }),
+      state: factStateOf(row),
+      ...(source === null ? {} : { source }),
+      ...(confirmedAt === null ? {} : { confirmedAt: timestampFromDate(new Date(confirmedAt)) }),
+      ...(laterUntil === null ? {} : { laterUntil: timestampFromDate(new Date(laterUntil)) }),
+      revision: BigInt(factRevisionOf(row)),
     });
+  }
+
+  /** 動作的回執多帶更新後的那一筆事實：手機不必再拉一次就有確認時間與新版本。 */
+  private factMutationResult(receiptJson: string, row: unknown): string {
+    return JSON.stringify(
+      toJson(
+        BrandFactMutationResultSchema,
+        create(BrandFactMutationResultSchema, {
+          receipt: fromJson(ReceiptSchema, JSON.parse(receiptJson) as JsonValue),
+          fact: this.brandFactMessage(row),
+        }),
+      ),
+    );
   }
 
   private todoMessage(row: unknown, draftId: DraftId): TodoCard {

@@ -8,7 +8,7 @@ import type { Timestamp } from "@bufbuild/protobuf/wkt";
 import { file_google_protobuf_timestamp } from "@bufbuild/protobuf/wkt";
 import type { LocalSourceRef } from "./local_source_pb.js";
 import { file_missy_v2_local_source } from "./local_source_pb.js";
-import type { MutationRef } from "./mutation_pb.js";
+import type { MutationRef, Receipt } from "./mutation_pb.js";
 import { file_missy_v2_mutation } from "./mutation_pb.js";
 import type { Message } from "@bufbuild/protobuf";
 
@@ -16,7 +16,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file missy/v2/pending.proto.
  */
 export const file_missy_v2_pending: GenFile = /*@__PURE__*/
-  fileDesc("ChZtaXNzeS92Mi9wZW5kaW5nLnByb3RvEghtaXNzeS52MiKQAgoPUGVuZGluZ1F1ZXN0aW9uEhQKDHdvcmtzcGFjZV9pZBgBIAEoCRISCgpwZW5kaW5nX2lkGAIgASgJEhAKCGRyYWZ0X2lkGAMgASgJEg4KBnJlYXNvbhgEIAEoCRI0ChJuZWFyZXN0X3NvdXJjZV9yZWYYBSABKAsyGC5taXNzeS52Mi5Mb2NhbFNvdXJjZVJlZhInCgZzdGF0dXMYBiABKA4yFy5taXNzeS52Mi5QZW5kaW5nU3RhdHVzEhUKDWJyYW5kX2ZhY3RfaWQYByABKAkSEAoIcmV2aXNpb24YCCABKAMSFAoMcXVlc3Rpb25fa2V5GAkgASgJEhMKC2NvbmZpcm1hYmxlGAogASgIIoUBCg1QZW5kaW5nQW5zd2VyEicKCG11dGF0aW9uGAEgASgLMhUubWlzc3kudjIuTXV0YXRpb25SZWYSEgoKcGVuZGluZ19pZBgCIAEoCRIpCgRraW5kGAMgASgOMhsubWlzc3kudjIuUGVuZGluZ0Fuc3dlcktpbmQSDAoEdGV4dBgEIAEoCSKKAQoaUGVuZGluZ1F1ZXN0aW9uU3VwcHJlc3Npb24SFAoMd29ya3NwYWNlX2lkGAEgASgJEhAKCGJyYW5kX2lkGAIgASgJEhQKDHF1ZXN0aW9uX2tleRgDIAEoCRIuCgpjcmVhdGVkX2F0GAQgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcCKtAQoJQnJhbmRGYWN0EhQKDHdvcmtzcGFjZV9pZBgBIAEoCRIVCg1icmFuZF9mYWN0X2lkGAIgASgJEhAKCGJyYW5kX2lkGAMgASgJEgwKBHRleHQYBCABKAkSEgoKcGVuZGluZ19pZBgFIAEoCRIuCgpjcmVhdGVkX2F0GAYgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIPCgdkZWFsX2lkGAcgASgJKqsBCg1QZW5kaW5nU3RhdHVzEh4KGlBFTkRJTkdfU1RBVFVTX1VOU1BFQ0lGSUVEEAASFwoTUEVORElOR19TVEFUVVNfT1BFThABEhsKF1BFTkRJTkdfU1RBVFVTX0FOU1dFUkVEEAISIAocUEVORElOR19TVEFUVVNfTk9UX0RJU0NVU1NFRBADEiIKHlBFTkRJTkdfU1RBVFVTX05FVkVSX0FTS19BR0FJThAEKscBChFQZW5kaW5nQW5zd2VyS2luZBIjCh9QRU5ESU5HX0FOU1dFUl9LSU5EX1VOU1BFQ0lGSUVEEAASHwobUEVORElOR19BTlNXRVJfS0lORF9DT05GSVJNEAESHAoYUEVORElOR19BTlNXRVJfS0lORF9URVhUEAISJQohUEVORElOR19BTlNXRVJfS0lORF9OT1RfRElTQ1VTU0VEEAMSJwojUEVORElOR19BTlNXRVJfS0lORF9ORVZFUl9BU0tfQUdBSU4QBEJwCh9jb20udG9wdG9tY3J1aXNlLm1pc3N5Lm1pc3N5LnYyQgxQZW5kaW5nUHJvdG9QAaICA01YWKoCCE1pc3N5LlYyygIITWlzc3lcVjLiAhRNaXNzeVxWMlxHUEJNZXRhZGF0YeoCCU1pc3N5OjpWMmIGcHJvdG8z", [file_google_protobuf_timestamp, file_missy_v2_local_source, file_missy_v2_mutation]);
+  fileDesc("ChZtaXNzeS92Mi9wZW5kaW5nLnByb3RvEghtaXNzeS52MiKQAgoPUGVuZGluZ1F1ZXN0aW9uEhQKDHdvcmtzcGFjZV9pZBgBIAEoCRISCgpwZW5kaW5nX2lkGAIgASgJEhAKCGRyYWZ0X2lkGAMgASgJEg4KBnJlYXNvbhgEIAEoCRI0ChJuZWFyZXN0X3NvdXJjZV9yZWYYBSABKAsyGC5taXNzeS52Mi5Mb2NhbFNvdXJjZVJlZhInCgZzdGF0dXMYBiABKA4yFy5taXNzeS52Mi5QZW5kaW5nU3RhdHVzEhUKDWJyYW5kX2ZhY3RfaWQYByABKAkSEAoIcmV2aXNpb24YCCABKAMSFAoMcXVlc3Rpb25fa2V5GAkgASgJEhMKC2NvbmZpcm1hYmxlGAogASgIIoUBCg1QZW5kaW5nQW5zd2VyEicKCG11dGF0aW9uGAEgASgLMhUubWlzc3kudjIuTXV0YXRpb25SZWYSEgoKcGVuZGluZ19pZBgCIAEoCRIpCgRraW5kGAMgASgOMhsubWlzc3kudjIuUGVuZGluZ0Fuc3dlcktpbmQSDAoEdGV4dBgEIAEoCSKKAQoaUGVuZGluZ1F1ZXN0aW9uU3VwcHJlc3Npb24SFAoMd29ya3NwYWNlX2lkGAEgASgJEhAKCGJyYW5kX2lkGAIgASgJEhQKDHF1ZXN0aW9uX2tleRgDIAEoCRIuCgpjcmVhdGVkX2F0GAQgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcCKiAQoPQnJhbmRGYWN0U291cmNlEisKBGtpbmQYASABKA4yHS5taXNzeS52Mi5CcmFuZEZhY3RTb3VyY2VLaW5kEhAKCGRyYWZ0X2lkGAIgASgJEg0KBXF1b3RlGAMgASgJEhAKCHN0YXJ0X21zGAQgASgDEi8KC29jY3VycmVkX2F0GAUgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcCL2AgoJQnJhbmRGYWN0EhQKDHdvcmtzcGFjZV9pZBgBIAEoCRIVCg1icmFuZF9mYWN0X2lkGAIgASgJEhAKCGJyYW5kX2lkGAMgASgJEgwKBHRleHQYBCABKAkSEgoKcGVuZGluZ19pZBgFIAEoCRIuCgpjcmVhdGVkX2F0GAYgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIPCgdkZWFsX2lkGAcgASgJEicKBXN0YXRlGAggASgOMhgubWlzc3kudjIuQnJhbmRGYWN0U3RhdGUSKQoGc291cmNlGAkgASgLMhkubWlzc3kudjIuQnJhbmRGYWN0U291cmNlEjAKDGNvbmZpcm1lZF9hdBgKIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASLwoLbGF0ZXJfdW50aWwYCyABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEhAKCHJldmlzaW9uGAwgASgDIpgBCg9CcmFuZEZhY3RBY3Rpb24SJwoIbXV0YXRpb24YASABKAsyFS5taXNzeS52Mi5NdXRhdGlvblJlZhIrCgRraW5kGAIgASgOMh0ubWlzc3kudjIuQnJhbmRGYWN0QWN0aW9uS2luZBIvCgtsYXRlcl91bnRpbBgDIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXAiYAoXQnJhbmRGYWN0TXV0YXRpb25SZXN1bHQSIgoHcmVjZWlwdBgBIAEoCzIRLm1pc3N5LnYyLlJlY2VpcHQSIQoEZmFjdBgCIAEoCzITLm1pc3N5LnYyLkJyYW5kRmFjdCqrAQoNUGVuZGluZ1N0YXR1cxIeChpQRU5ESU5HX1NUQVRVU19VTlNQRUNJRklFRBAAEhcKE1BFTkRJTkdfU1RBVFVTX09QRU4QARIbChdQRU5ESU5HX1NUQVRVU19BTlNXRVJFRBACEiAKHFBFTkRJTkdfU1RBVFVTX05PVF9ESVNDVVNTRUQQAxIiCh5QRU5ESU5HX1NUQVRVU19ORVZFUl9BU0tfQUdBSU4QBCrHAQoRUGVuZGluZ0Fuc3dlcktpbmQSIwofUEVORElOR19BTlNXRVJfS0lORF9VTlNQRUNJRklFRBAAEh8KG1BFTkRJTkdfQU5TV0VSX0tJTkRfQ09ORklSTRABEhwKGFBFTkRJTkdfQU5TV0VSX0tJTkRfVEVYVBACEiUKIVBFTkRJTkdfQU5TV0VSX0tJTkRfTk9UX0RJU0NVU1NFRBADEicKI1BFTkRJTkdfQU5TV0VSX0tJTkRfTkVWRVJfQVNLX0FHQUlOEAQqkwEKDkJyYW5kRmFjdFN0YXRlEiAKHEJSQU5EX0ZBQ1RfU1RBVEVfVU5TUEVDSUZJRUQQABIeChpCUkFORF9GQUNUX1NUQVRFX0NPTkZJUk1FRBABEiIKHkJSQU5EX0ZBQ1RfU1RBVEVfQ1VTVE9NRVJfSE9QRRACEhsKF0JSQU5EX0ZBQ1RfU1RBVEVfUEFVU0VEEAMqgwEKE0JyYW5kRmFjdFNvdXJjZUtpbmQSJgoiQlJBTkRfRkFDVF9TT1VSQ0VfS0lORF9VTlNQRUNJRklFRBAAEiIKHkJSQU5EX0ZBQ1RfU09VUkNFX0tJTkRfTUVFVElORxABEiAKHEJSQU5EX0ZBQ1RfU09VUkNFX0tJTkRfRU1BSUwQAiqRAQoTQnJhbmRGYWN0QWN0aW9uS2luZBImCiJCUkFORF9GQUNUX0FDVElPTl9LSU5EX1VOU1BFQ0lGSUVEEAASLworQlJBTkRfRkFDVF9BQ1RJT05fS0lORF9QUk9NT1RFX1RPX0NPTkZJUk1FRBABEiEKHUJSQU5EX0ZBQ1RfQUNUSU9OX0tJTkRfU05PT1pFEAJCcAofY29tLnRvcHRvbWNydWlzZS5taXNzeS5taXNzeS52MkIMUGVuZGluZ1Byb3RvUAGiAgNNWFiqAghNaXNzeS5WMsoCCE1pc3N5XFYy4gIUTWlzc3lcVjJcR1BCTWV0YWRhdGHqAglNaXNzeTo6VjJiBnByb3RvMw", [file_google_protobuf_timestamp, file_missy_v2_local_source, file_missy_v2_mutation]);
 
 /**
  * 待查是「Missy 不確定、需要你補」的那一格。reason 寫成白話，手機直接顯示；
@@ -167,11 +167,53 @@ export const PendingQuestionSuppressionSchema: GenMessage<PendingQuestionSuppres
   messageDesc(file_missy_v2_pending, 2);
 
 /**
+ * 這筆事實從哪裡來：哪場會議、當時那句原話、原話在那一場的時間點。
+ * 時間碼由雲端查逐字稿行號算出，不信任模型自己給的時間。
+ *
+ * @generated from message missy.v2.BrandFactSource
+ */
+export type BrandFactSource = Message<"missy.v2.BrandFactSource"> & {
+  /**
+   * @generated from field: missy.v2.BrandFactSourceKind kind = 1;
+   */
+  kind: BrandFactSourceKind;
+
+  /**
+   * @generated from field: string draft_id = 2;
+   */
+  draftId: string;
+
+  /**
+   * 逐字稿摘錄，上限 60 字
+   *
+   * @generated from field: string quote = 3;
+   */
+  quote: string;
+
+  /**
+   * @generated from field: int64 start_ms = 4;
+   */
+  startMs: bigint;
+
+  /**
+   * @generated from field: google.protobuf.Timestamp occurred_at = 5;
+   */
+  occurredAt?: Timestamp | undefined;
+};
+
+/**
+ * Describes the message missy.v2.BrandFactSource.
+ * Use `create(BrandFactSourceSchema)` to create a new message.
+ */
+export const BrandFactSourceSchema: GenMessage<BrandFactSource> = /*@__PURE__*/
+  messageDesc(file_missy_v2_pending, 3);
+
+/**
  * 你補的內容只存這一份；摘要、MEDDIC、信稿都靠 pending_id 指回來，不各自複製，
  * 所以同一筆待查在三處會同時變成已補（D3S）。
  * 「這場沒談到」與「不用再問」都不建立事實，也不記成負面事實（Q4）。
  * MEDDIC 的補充說明也寫在這裡，pending_id 留空。
- * T1 只存你親手寫的；Missy 自己抽的事實不寫進來。
+ * 待查補答寫進來的事實是已確認（有人親手確認）；會後草稿由模型抽的客戶希望不是。
  *
  * @generated from message missy.v2.BrandFact
  */
@@ -212,6 +254,37 @@ export type BrandFact = Message<"missy.v2.BrandFact"> & {
    * @generated from field: string deal_id = 7;
    */
   dealId: string;
+
+  /**
+   * @generated from field: missy.v2.BrandFactState state = 8;
+   */
+  state: BrandFactState;
+
+  /**
+   * @generated from field: missy.v2.BrandFactSource source = 9;
+   */
+  source?: BrandFactSource | undefined;
+
+  /**
+   * 人按下確認的那一刻（伺服器時間）；客戶希望與舊資料留空。
+   *
+   * @generated from field: google.protobuf.Timestamp confirmed_at = 10;
+   */
+  confirmedAt?: Timestamp | undefined;
+
+  /**
+   * 稍後：下次再問「要不要改成已確認」的時間。事實本身照樣列出來，狀態不變。
+   *
+   * @generated from field: google.protobuf.Timestamp later_until = 11;
+   */
+  laterUntil?: Timestamp | undefined;
+
+  /**
+   * 動作以「最後要的狀態」判斷，版號只用來擋「會改到東西又拿舊版」的送出。
+   *
+   * @generated from field: int64 revision = 12;
+   */
+  revision: bigint;
 };
 
 /**
@@ -219,7 +292,64 @@ export type BrandFact = Message<"missy.v2.BrandFact"> & {
  * Use `create(BrandFactSchema)` to create a new message.
  */
 export const BrandFactSchema: GenMessage<BrandFact> = /*@__PURE__*/
-  messageDesc(file_missy_v2_pending, 3);
+  messageDesc(file_missy_v2_pending, 4);
+
+/**
+ * 一份事實同一時間只有一筆在路上；entity_id 是 brand_fact_id。
+ * 已經是最後要的狀態就回成功並附上目前那筆（不推進版號、不改確認時間），
+ * 所以重複按、別台先按都不會變成衝突；只有「會改到東西又 base 過時」才回衝突。
+ *
+ * @generated from message missy.v2.BrandFactAction
+ */
+export type BrandFactAction = Message<"missy.v2.BrandFactAction"> & {
+  /**
+   * @generated from field: missy.v2.MutationRef mutation = 1;
+   */
+  mutation?: MutationRef | undefined;
+
+  /**
+   * @generated from field: missy.v2.BrandFactActionKind kind = 2;
+   */
+  kind: BrandFactActionKind;
+
+  /**
+   * SNOOZE 才用；手機算絕對時間
+   *
+   * @generated from field: google.protobuf.Timestamp later_until = 3;
+   */
+  laterUntil?: Timestamp | undefined;
+};
+
+/**
+ * Describes the message missy.v2.BrandFactAction.
+ * Use `create(BrandFactActionSchema)` to create a new message.
+ */
+export const BrandFactActionSchema: GenMessage<BrandFactAction> = /*@__PURE__*/
+  messageDesc(file_missy_v2_pending, 5);
+
+/**
+ * 回執帶更新後的那一筆：手機不必再拉一次就有已確認時間與新版本。
+ *
+ * @generated from message missy.v2.BrandFactMutationResult
+ */
+export type BrandFactMutationResult = Message<"missy.v2.BrandFactMutationResult"> & {
+  /**
+   * @generated from field: missy.v2.Receipt receipt = 1;
+   */
+  receipt?: Receipt | undefined;
+
+  /**
+   * @generated from field: missy.v2.BrandFact fact = 2;
+   */
+  fact?: BrandFact | undefined;
+};
+
+/**
+ * Describes the message missy.v2.BrandFactMutationResult.
+ * Use `create(BrandFactMutationResultSchema)` to create a new message.
+ */
+export const BrandFactMutationResultSchema: GenMessage<BrandFactMutationResult> = /*@__PURE__*/
+  messageDesc(file_missy_v2_pending, 6);
 
 /**
  * @generated from enum missy.v2.PendingStatus
@@ -309,4 +439,99 @@ export enum PendingAnswerKind {
  */
 export const PendingAnswerKindSchema: GenEnum<PendingAnswerKind> = /*@__PURE__*/
   enumDesc(file_missy_v2_pending, 1);
+
+/**
+ * 事實的確認層級：已確認＝有人看過並按了確認；客戶希望＝客戶講的期望，還沒有人確認。
+ * 只有人的 BrandFactAction 能把希望改成已確認，模型輸出永遠只能寫成希望。
+ * 缺欄位（舊資料、舊手機的本機 payload）一律當已確認：舊事實本來就都經人確認歸案。
+ *
+ * @generated from enum missy.v2.BrandFactState
+ */
+export enum BrandFactState {
+  /**
+   * @generated from enum value: BRAND_FACT_STATE_UNSPECIFIED = 0;
+   */
+  UNSPECIFIED = 0,
+
+  /**
+   * @generated from enum value: BRAND_FACT_STATE_CONFIRMED = 1;
+   */
+  CONFIRMED = 1,
+
+  /**
+   * @generated from enum value: BRAND_FACT_STATE_CUSTOMER_HOPE = 2;
+   */
+  CUSTOMER_HOPE = 2,
+
+  /**
+   * 暫緩屬於 #61：這裡只保留值，雲端與手機都沒有任何寫入或顯示行為。
+   *
+   * @generated from enum value: BRAND_FACT_STATE_PAUSED = 3;
+   */
+  PAUSED = 3,
+}
+
+/**
+ * Describes the enum missy.v2.BrandFactState.
+ */
+export const BrandFactStateSchema: GenEnum<BrandFactState> = /*@__PURE__*/
+  enumDesc(file_missy_v2_pending, 2);
+
+/**
+ * @generated from enum missy.v2.BrandFactSourceKind
+ */
+export enum BrandFactSourceKind {
+  /**
+   * @generated from enum value: BRAND_FACT_SOURCE_KIND_UNSPECIFIED = 0;
+   */
+  UNSPECIFIED = 0,
+
+  /**
+   * @generated from enum value: BRAND_FACT_SOURCE_KIND_MEETING = 1;
+   */
+  MEETING = 1,
+
+  /**
+   * 來信引用的來源屬另一票；這裡只保留值，這次不會寫入。
+   *
+   * @generated from enum value: BRAND_FACT_SOURCE_KIND_EMAIL = 2;
+   */
+  EMAIL = 2,
+}
+
+/**
+ * Describes the enum missy.v2.BrandFactSourceKind.
+ */
+export const BrandFactSourceKindSchema: GenEnum<BrandFactSourceKind> = /*@__PURE__*/
+  enumDesc(file_missy_v2_pending, 3);
+
+/**
+ * @generated from enum missy.v2.BrandFactActionKind
+ */
+export enum BrandFactActionKind {
+  /**
+   * @generated from enum value: BRAND_FACT_ACTION_KIND_UNSPECIFIED = 0;
+   */
+  UNSPECIFIED = 0,
+
+  /**
+   * 改成已確認；只有人能發
+   *
+   * @generated from enum value: BRAND_FACT_ACTION_KIND_PROMOTE_TO_CONFIRMED = 1;
+   */
+  PROMOTE_TO_CONFIRMED = 1,
+
+  /**
+   * 稍後：延後的只是「要不要改成已確認」這個提問
+   *
+   * @generated from enum value: BRAND_FACT_ACTION_KIND_SNOOZE = 2;
+   */
+  SNOOZE = 2,
+}
+
+/**
+ * Describes the enum missy.v2.BrandFactActionKind.
+ */
+export const BrandFactActionKindSchema: GenEnum<BrandFactActionKind> = /*@__PURE__*/
+  enumDesc(file_missy_v2_pending, 4);
 

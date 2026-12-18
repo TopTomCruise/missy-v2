@@ -4,6 +4,11 @@ import com.toptomcruise.missy.v2.AssignDraft
 import com.toptomcruise.missy.v2.AssignDraftBrand
 import com.toptomcruise.missy.v2.BrandAssignmentResult
 import com.toptomcruise.missy.v2.BrandAssignmentTarget
+import com.toptomcruise.missy.v2.BrandFact
+import com.toptomcruise.missy.v2.BrandFactAction
+import com.toptomcruise.missy.v2.BrandFactActionKind
+import com.toptomcruise.missy.v2.BrandFactMutationResult
+import com.toptomcruise.missy.v2.BrandFactState
 import com.toptomcruise.missy.v2.Deal
 import com.toptomcruise.missy.v2.DealMutationResult
 import com.toptomcruise.missy.v2.Draft
@@ -28,6 +33,8 @@ import com.toptomcruise.missy.v2.data.draft.UndoWindow
 import com.toptomcruise.missy.v2.data.draft.retryOnlineAction
 import com.toptomcruise.missy.v2.data.draft.sendOnlineAction
 import com.toptomcruise.missy.v2.data.draft.timestampFromEpochMillis
+import com.toptomcruise.missy.v2.data.draft.toEpochMs
+import com.toptomcruise.missy.v2.laterUntilOrNull
 import com.toptomcruise.missy.v2.data.net.ApiException
 import com.toptomcruise.missy.v2.data.net.CloudApi
 import com.toptomcruise.missy.v2.data.net.ProtoJson
@@ -1165,6 +1172,208 @@ class DealCoordinator(
             }
         }
         return true
+    }
+
+    // ---------------------------------------------------------------- 案情事實（連網送出，票 #58）
+
+    /** 一筆事實同時只有一筆在路上的動作；4 秒復原窗與送出都在共用引擎。 */
+    private val factActions = OnlineActionEngine<OnlineFactAction>(
+        clock = clock,
+        schedule = scheduleFlush,
+        onChanged = ::bumpFacts,
+    )
+    private val _factRevision = MutableStateFlow(0L)
+
+    /** 事實動作的失效訊號：開始、送出、成功或被拒都要讓品牌頁重畫。 */
+    val factRevision: StateFlow<Long> = _factRevision.asStateFlow()
+
+    private fun bumpFacts() {
+        _factRevision.value = _factRevision.value + 1
+    }
+
+    fun onlineFactAction(factId: String): OnlineFactAction? = factActions.current(factId)
+
+    fun onlineFactActionById(clientMutationId: String): OnlineFactAction? = factActions.byId(clientMutationId)
+
+    /** 這筆事實目前的本機版本：先找案子快照，再找本機草稿的那一份。 */
+    fun localFact(factId: String): BrandFact? {
+        for (snapshot in vault.allDealSnapshots()) {
+            snapshot.factsList.firstOrNull { it.brandFactId == factId }?.let { return it }
+        }
+        for (row in vault.allDrafts()) {
+            val draft = runCatching { vault.draft(row.draft_id) }.getOrNull() ?: continue
+            draft.brandFactsList.firstOrNull { it.brandFactId == factId }?.let { return it }
+        }
+        return null
+    }
+
+    /**
+     * 畫面上的那一份：等復原、送出中與等雲端處理完先照使用者的動作顯示；
+     * 被拒就回到原本的（雲端）內容。資料庫在回執回來之前不動。
+     */
+    fun displayFact(source: BrandFact): BrandFact {
+        val action = factActions.current(source.brandFactId) ?: return source
+        if (!action.showsTarget) return source
+        return when (action.kind) {
+            FactActionKind.PROMOTE -> source.toBuilder()
+                .setState(BrandFactState.BRAND_FACT_STATE_CONFIRMED)
+                .clearLaterUntil()
+                .build()
+            FactActionKind.SNOOZE -> action.laterUntilMs?.let { until ->
+                source.toBuilder().setLaterUntil(timestampFromEpochMillis(until)).build()
+            } ?: source
+        }
+    }
+
+    /** 事實的確認層級：缺欄位（舊 payload）一律當已確認，跟雲端升級同一個語意。 */
+    private fun factState(fact: BrandFact): BrandFactState =
+        if (fact.state == BrandFactState.BRAND_FACT_STATE_UNSPECIFIED) {
+            BrandFactState.BRAND_FACT_STATE_CONFIRMED
+        } else {
+            fact.state
+        }
+
+    /**
+     * 這張希望卡現在能不能按。沒網路、已確認、還沒到再問的時間，或這一筆已經有動作在路上
+     * （含失敗等重試）就都不亮。事實本身一直留在案情裡，稍後只延後提問。
+     */
+    fun factAvailability(factId: String, onlineNow: Boolean, nowMs: Long = clock.nowMs()): FactActionAvailability =
+        factActions.locked {
+            if (!onlineNow) return@locked FactActionAvailability.None
+            val current = factActions.current(factId)
+            if (current != null) return@locked FactActionAvailability.None
+            val fact = localFact(factId) ?: return@locked FactActionAvailability.None
+            if (factState(fact) != BrandFactState.BRAND_FACT_STATE_CUSTOMER_HOPE) return@locked FactActionAvailability.None
+            val asksNow = fact.laterUntilOrNull?.let { it.toEpochMs() <= nowMs } ?: true
+            if (!asksNow) return@locked FactActionAvailability.None
+            FactActionAvailability(promote = true, snooze = true)
+        }
+
+    /** 按下改成已確認或稍後：收不收完全由 [factAvailability] 決定。 */
+    fun startOnlineFactAction(
+        factId: String,
+        kind: FactActionKind,
+        laterUntilMs: Long? = null,
+        onlineNow: Boolean,
+    ): String? {
+        if (kind == FactActionKind.SNOOZE) requireNotNull(laterUntilMs) { "稍後需要真實的喚回時間" }
+        val now = clock.nowMs()
+        val action = factActions.locked {
+            val fact = localFact(factId)
+            if (fact == null || !factAvailability(factId, onlineNow, now).allows(kind)) return@locked null
+            val started = OnlineFactAction(
+                clientMutationId = ids.nextClientMutationId(),
+                factId = factId,
+                dealId = fact.dealId,
+                draftId = fact.source?.draftId.orEmpty(),
+                kind = kind,
+                laterUntilMs = if (kind == FactActionKind.SNOOZE) laterUntilMs else null,
+                phase = OnlineActionPhase.WAITING_UNDO,
+                notBefore = now + UndoWindow.WINDOW_MS,
+            )
+            factActions.start(started)
+            started
+        } ?: return null
+        return action.clientMutationId
+    }
+
+    /** 4 秒內按復原：整件事沒發生過，什麼都不送。 */
+    fun undoOnlineFactAction(clientMutationId: String): Boolean = factActions.undo(clientMutationId) != null
+
+    /** 放棄一筆被拒的事實動作（畫面按叉）：本機資料本來就沒被改過。 */
+    fun discardOnlineFactAction(clientMutationId: String): Boolean = factActions.discard(clientMutationId) != null
+
+    /**
+     * 把 4 秒窗已經過了的事實動作送出去。回傳還要等多久與成功／被拒的清單，
+     * 呼叫端（資料入口）拿被拒的案子補拉，以雲端為準。
+     */
+    suspend fun flushOnlineFactActions(): OnlineFactFlush {
+        val due = factActions.due(clock.nowMs()).map { it.clientMutationId }
+        val applied = mutableListOf<OnlineFactAction>()
+        val rejected = mutableListOf<OnlineFactAction>()
+        val refreshDealIds = linkedSetOf<String>()
+        for (clientMutationId in due) {
+            val action = factActions.byId(clientMutationId) ?: continue
+            if (action.phase != OnlineActionPhase.WAITING_UNDO && action.phase != OnlineActionPhase.WAITING_RETRY) continue
+            if (!factActions.beginSend(clientMutationId)) continue
+            when (sendFactAction(action).outcome) {
+                OnlineSendOutcome.APPLIED -> applied += action
+                // 同一個 id 重試仍被拒：到此為止，畫面回到雲端內容（要補拉）。
+                OnlineSendOutcome.FINALIZED -> if (action.dealId.isNotBlank()) refreshDealIds += action.dealId
+                // 雲端說這一筆還在處理：下一個時間點已經排好了。
+                OnlineSendOutcome.RETRY_LATER -> Unit
+                OnlineSendOutcome.FAILED -> {
+                    val failed = factActions.byId(clientMutationId)?.takeIf { it.phase == OnlineActionPhase.FAILED }
+                    if (failed != null) {
+                        rejected += failed
+                        if (failed.needsRefresh && failed.dealId.isNotBlank()) refreshDealIds += failed.dealId
+                    }
+                }
+            }
+        }
+        return OnlineFactFlush(factActions.earliestDueInMs(), applied, rejected, refreshDealIds)
+    }
+
+    /** 使用者按重試：同一個 client_mutation_id 再送一次，雲端只會生效一次。 */
+    suspend fun retryOnlineFactAction(clientMutationId: String): FactRetry {
+        factActions.byId(clientMutationId)
+            ?.takeIf { it.phase == OnlineActionPhase.FAILED } ?: return FactRetry.GONE
+        val sent = retryOnlineAction(
+            online = factActions,
+            clientMutationId = clientMutationId,
+            markRefreshNeeded = {},
+            refreshIfMarkedAndIdle = {},
+            mustRestart = { false },
+            resendSameId = { current -> sendFactAction(current) },
+            restart = { false },
+        )
+        if (sent) return FactRetry.APPLIED
+        val left = factActions.byId(clientMutationId)
+        return if (left == null || left.needsRefresh) FactRetry.REJECTED else FactRetry.STILL_FAILED
+    }
+
+    /**
+     * 送出一次；雲端收下才把那一筆事實寫回本機（確認時間與新版本都以回執為準）。
+     * base 用這一刻的本機版號：動作以「最後要的狀態」判斷，雲端已經到了就不算衝突。
+     */
+    private suspend fun sendFactAction(action: OnlineFactAction): OnlineSendResult {
+        val fact = localFact(action.factId)
+        if (fact == null) {
+            factActions.forget(action)
+            return OnlineSendResult(OnlineSendOutcome.FAILED)
+        }
+        val builder = BrandFactAction.newBuilder()
+            .setMutation(
+                MutationRef.newBuilder()
+                    .setWorkspaceId(fact.workspaceId)
+                    .setClientMutationId(action.clientMutationId)
+                    .setEntityId(action.factId)
+                    .setBaseRevision(fact.revision),
+            )
+            .setKind(
+                if (action.kind == FactActionKind.PROMOTE) {
+                    BrandFactActionKind.BRAND_FACT_ACTION_KIND_PROMOTE_TO_CONFIRMED
+                } else {
+                    BrandFactActionKind.BRAND_FACT_ACTION_KIND_SNOOZE
+                },
+            )
+        if (action.kind == FactActionKind.SNOOZE) {
+            action.laterUntilMs?.let { builder.setLaterUntil(timestampFromEpochMillis(it)) }
+        }
+        var result: BrandFactMutationResult? = null
+        val sent = sendOnlineAction(action, factActions) {
+            api.factAction(action.factId, ProtoJson.write(builder.build())).also { result = it }.receipt
+        }
+        if (sent.outcome != OnlineSendOutcome.APPLIED) return sent
+        val applied = result
+        if (applied == null) {
+            // 雲端說收下卻沒有回執：當成斷線，回原狀等重試（同一個 id 重送只會生效一次）。
+            factActions.fail(action.clientMutationId, MutationRejection.OTHER, needsRefresh = false)
+            return OnlineSendResult(OnlineSendOutcome.FAILED)
+        }
+        vault.saveBrandFactEverywhere(applied.fact)
+        factActions.forget(action)
+        return sent
     }
 
     private fun snoozeKey(draftId: String) = "deal_snooze:$draftId"

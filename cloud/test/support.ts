@@ -212,6 +212,18 @@ export interface BrandFactJson {
   text: string;
   pendingId: string;
   dealId?: string;
+  /** 確認層級（票 #58）；proto3 JSON 不輸出 UNSPECIFIED。 */
+  state?: string;
+  source?: {
+    kind: string;
+    draftId?: string;
+    quote?: string;
+    startMs?: string;
+    occurredAt?: string;
+  };
+  confirmedAt?: string;
+  laterUntil?: string;
+  revision?: string;
 }
 
 export interface DealJson {
@@ -273,6 +285,11 @@ export interface BrandAssignmentResultJson {
   brand: BrandJson;
   previousBrandId?: string;
   previousDealId?: string;
+}
+
+export interface BrandFactMutationResultJson {
+  receipt: ReceiptJson;
+  fact: BrandFactJson;
 }
 
 export interface ReceiptJson {

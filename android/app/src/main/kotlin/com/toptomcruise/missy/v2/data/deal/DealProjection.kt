@@ -1,14 +1,24 @@
 package com.toptomcruise.missy.v2.data.deal
 
+import com.toptomcruise.missy.v2.BrandFact
+import com.toptomcruise.missy.v2.BrandFactSourceKind
+import com.toptomcruise.missy.v2.BrandFactState
 import com.toptomcruise.missy.v2.Draft
 import com.toptomcruise.missy.v2.DraftAssignmentStatus
 import com.toptomcruise.missy.v2.TodoState
+import com.toptomcruise.missy.v2.confirmedAtOrNull
+import com.toptomcruise.missy.v2.laterUntilOrNull
+import com.toptomcruise.missy.v2.occurredAtOrNull
+import com.toptomcruise.missy.v2.sourceOrNull
 import com.toptomcruise.missy.v2.data.db.Vault
 import com.toptomcruise.missy.v2.data.draft.OnlineActionPhase
 import com.toptomcruise.missy.v2.data.draft.toEpochMs
 import com.toptomcruise.missy.v2.data.state.BrandDealGroupUi
 import com.toptomcruise.missy.v2.data.state.BrandPageUi
 import com.toptomcruise.missy.v2.data.state.DealChoiceUi
+import com.toptomcruise.missy.v2.data.state.DealFactSourceUi
+import com.toptomcruise.missy.v2.data.state.DealFactState
+import com.toptomcruise.missy.v2.data.state.DealFactUi
 import com.toptomcruise.missy.v2.data.state.DealOptionUi
 import com.toptomcruise.missy.v2.data.state.DealSummaryUi
 import com.toptomcruise.missy.v2.data.state.DealTodoUi
@@ -25,11 +35,17 @@ import java.time.format.DateTimeFormatter
  * 所有契約欄位都直接讀 contract/gen/kotlin 的 Draft／DealSnapshot 生成型別。
  */
 object DealProjection {
-    fun brandPage(vault: Vault, brandId: String, nowMs: Long, zone: ZoneId): BrandPageUi =
+    fun brandPage(
+        vault: Vault,
+        brandId: String,
+        nowMs: Long,
+        zone: ZoneId,
+        displayFact: (BrandFact) -> BrandFact = { it },
+    ): BrandPageUi =
         BrandPageUi(
             brandId = brandId,
             brandDisplayName = brandDisplayNameOf(vault, brandId),
-            deals = summaries(vault, brandId),
+            deals = summaries(vault, brandId, nowMs, displayFact),
         )
 
     /** 品牌名稱只讀雲端回傳的 Deal／Draft brand_display_name，不在本機推測或快取。 */
@@ -53,8 +69,13 @@ object DealProjection {
     }
 
     /** 可被選入的案子：只限同品牌、已拿到雲端 id 且不在本機暫存（pending／local_）的案子。 */
-    private fun selectableSummaries(vault: Vault, brandId: String): List<DealSummaryUi> =
-        summaries(vault, brandId).filter { summary ->
+    private fun selectableSummaries(
+        vault: Vault,
+        brandId: String,
+        nowMs: Long,
+        displayFact: (BrandFact) -> BrandFact,
+    ): List<DealSummaryUi> =
+        summaries(vault, brandId, nowMs, displayFact).filter { summary ->
             summary.dealId.isNotBlank() &&
                 !summary.dealId.startsWith("local_") &&
                 vault.dealRow(summary.dealId)?.pending == 0L
@@ -68,6 +89,7 @@ object DealProjection {
         crossBrand: CrossBrandAssignment? = null,
         assignment: OnlineDealAssignment? = null,
         assignmentActions: DealAssignmentAvailability = DealAssignmentAvailability.None,
+        displayFact: (BrandFact) -> BrandFact = { it },
     ): DraftDealUi? {
         val draft = runCatching { vault.draft(draftId) }.getOrNull() ?: return null
         val hasDealData = draft.dealId.isNotBlank() || draft.dealShortName.isNotBlank() ||
@@ -84,7 +106,7 @@ object DealProjection {
         // 等復原／送出中先照使用者的動作顯示；沒有案子可放（復原到原本未歸）就是未歸案。
         val status = crossTarget?.placement?.status
             ?: if (pendingTarget != null) DraftAssignmentStatus.DRAFT_ASSIGNMENT_STATUS_CONFIRMED else draft.assignmentStatus
-        val selectable = selectableSummaries(vault, brandId)
+        val selectable = selectableSummaries(vault, brandId, nowMs, displayFact)
         val choices = selectable
             .filter { it.dealId != dealId }
             .map { summary ->
@@ -112,7 +134,7 @@ object DealProjection {
         }
         val previous = last?.takeIf {
             it.fromDealId.isNotBlank() && it.fromDealId != dealId && it.toDealId == dealId
-        }?.let { event -> summaryOf(vault, brandId, event.fromDealId, event.fromShortName) }
+        }?.let { event -> summaryOf(vault, brandId, event.fromDealId, event.fromShortName, nowMs, displayFact) }
         val wakeAt = vault.setting("deal_snooze:$draftId")?.toLongOrNull()
         return DraftDealUi(
             brandId = brandId,
@@ -164,16 +186,21 @@ object DealProjection {
         }
     }
 
-    fun summaries(vault: Vault, brandId: String): List<DealSummaryUi> {
+    fun summaries(
+        vault: Vault,
+        brandId: String,
+        nowMs: Long,
+        displayFact: (BrandFact) -> BrandFact = { it },
+    ): List<DealSummaryUi> {
         val deals = vault.dealsForBrand(brandId)
-        val result = deals.map { deal -> summaryOf(vault, brandId, deal.dealId, deal.shortName) }.toMutableList()
+        val result = deals.map { deal -> summaryOf(vault, brandId, deal.dealId, deal.shortName, nowMs, displayFact) }.toMutableList()
         // 草稿已歸到這個品牌、但案子清單快取還沒有它時，補一個暫存卡（例如離線開新案剛回執前）。
         val listed = deals.map { it.dealId }.toMutableSet()
         val localDrafts = localDrafts(vault)
         for ((_, draft) in localDrafts) {
             if (draft.dealId.isBlank() || draft.dealId in listed) continue
             if (draft.brandId != brandId) continue
-            val summary = summaryOf(vault, brandId, draft.dealId, draft.dealShortName)
+            val summary = summaryOf(vault, brandId, draft.dealId, draft.dealShortName, nowMs, displayFact)
             if (summary.facts.isNotEmpty() || summary.todos.isNotEmpty()) {
                 result += summary
                 listed += draft.dealId
@@ -186,7 +213,14 @@ object DealProjection {
         runCatching { row.draft_id to vault.draft(row.draft_id) }.getOrNull()
     }
 
-    private fun summaryOf(vault: Vault, brandId: String, dealId: String, shortName: String): DealSummaryUi {
+    private fun summaryOf(
+        vault: Vault,
+        brandId: String,
+        dealId: String,
+        shortName: String,
+        nowMs: Long,
+        displayFact: (BrandFact) -> BrandFact,
+    ): DealSummaryUi {
         val drafts = localDrafts(vault)
         val localDraftDeals = drafts.associate { (draftId, draft) -> draftId to draft.dealId }
         val factsOfDraft: Map<String, String> = buildMap {
@@ -205,22 +239,22 @@ object DealProjection {
                 localTodos[todo.todoId] = dealTodo(todo)
             }
         }
-        val facts = LinkedHashSet<String>()
+        // 事實以 fact_id 為鍵：快照是雲端的真相，本機舊 payload 不能把它蓋回希望。
+        val facts = LinkedHashMap<String, DealFactUi>()
         val todos = LinkedHashMap<String, DealTodoUi>()
         val snapshot = vault.dealSnapshot(dealId)
-        // 快照裡已含這題待查的最新答案時，本機 payload 的舊答案不可再蓋回來或一起顯示。
-        val snapshotPendingIds = HashSet<String>()
         if (snapshot != null) {
-            for (fact in snapshot.factsList) {
-                if (fact.text.isBlank()) continue
+            for (source in snapshot.factsList) {
+                if (source.text.isBlank()) continue
+                val fact = displayFact(source)
                 val owner = factsOfDraft[fact.pendingId]
+                    ?: fact.source?.draftId?.takeIf { it.isNotBlank() }
                 if (owner != null) {
                     val assigned = localDraftDeals[owner]
                     // 這一場已改到別的案子：原案的快照不能再留下它的事實。
                     if (assigned != null && assigned != dealId) continue
                 }
-                facts += fact.text
-                if (fact.pendingId.isNotBlank()) snapshotPendingIds += fact.pendingId
+                putFact(facts, fact, nowMs)
             }
             for (todo in snapshot.todosList) {
                 if (todo.state == TodoState.TODO_STATE_DONE || todo.state == TodoState.TODO_STATE_DISMISSED) continue
@@ -233,10 +267,12 @@ object DealProjection {
         }
         for ((_, draft) in drafts) {
             if (draft.dealId != dealId) continue
-            for (fact in draft.brandFactsList) {
-                if (fact.text.isBlank()) continue
-                if (fact.pendingId.isNotBlank() && fact.pendingId in snapshotPendingIds) continue
-                facts += fact.text
+            for (source in draft.brandFactsList) {
+                if (source.text.isBlank()) continue
+                val fact = displayFact(source)
+                // 快照已有的同一筆（含剛補答的答案）一律以雲端為準，不讓本機舊 payload 蓋回來。
+                if (facts.containsKey(fact.brandFactId)) continue
+                putFact(facts, fact, nowMs)
             }
         }
         for ((id, todo) in localTodos) todos[id] = todo
@@ -244,8 +280,44 @@ object DealProjection {
         return DealSummaryUi(
             dealId = dealId,
             shortName = shortName.ifBlank { snapshot?.deal?.shortName.orEmpty() },
-            facts = facts.toList(),
+            facts = facts.values.toList(),
             todos = todos.values.toList(),
+        )
+    }
+
+    /** 同一筆事實出現兩份（雲端快照與本機草稿各一份）時，版號大的那一份才算數。 */
+    private fun putFact(into: MutableMap<String, DealFactUi>, fact: BrandFact, nowMs: Long) {
+        val existing = into[fact.brandFactId]
+        if (existing != null && existing.revision > fact.revision) return
+        into[fact.brandFactId] = dealFact(fact, nowMs)
+    }
+
+    /** 缺欄位（舊資料）與保留值都當已確認；客戶希望才需要問「要不要改成已確認」。 */
+    private fun dealFact(fact: BrandFact, nowMs: Long): DealFactUi {
+        val state = when (fact.state) {
+            BrandFactState.BRAND_FACT_STATE_CUSTOMER_HOPE -> DealFactState.CUSTOMER_HOPE
+            else -> DealFactState.CONFIRMED
+        }
+        val laterUntilMs = fact.laterUntilOrNull?.let { it.toEpochMs() }
+        val source = fact.source
+        return DealFactUi(
+            factId = fact.brandFactId,
+            text = fact.text,
+            state = state,
+            source = source
+                ?.takeIf { it.kind == BrandFactSourceKind.BRAND_FACT_SOURCE_KIND_MEETING && it.draftId.isNotBlank() }
+                ?.let {
+                    DealFactSourceUi(
+                        draftId = it.draftId,
+                        quote = it.quote,
+                        startMs = it.startMs,
+                        occurredAtMs = it.occurredAtOrNull?.let { at -> at.toEpochMs() },
+                    )
+                },
+            confirmedAtMs = fact.confirmedAtOrNull?.let { it.toEpochMs() },
+            laterUntilMs = laterUntilMs,
+            revision = fact.revision,
+            asksNow = state == DealFactState.CUSTOMER_HOPE && (laterUntilMs == null || laterUntilMs <= nowMs),
         )
     }
 

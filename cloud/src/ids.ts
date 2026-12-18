@@ -103,6 +103,11 @@ export function brandFactIdFor(pendingId: PendingId): BrandFactId {
   return BrandFactId.trust(`bfact_${pendingId.slice("pending_".length)}`);
 }
 
+/** 同一場草稿的第 i 筆客戶希望：重播同一場時 id 不變，才不會生出第二筆。 */
+export function customerHopeFactIdFor(draftId: DraftId, index: number): BrandFactId {
+  return BrandFactId.trust(`bfact_${draftId.slice("draft_".length)}_hope_${index}`);
+}
+
 export function transcriptIdFor(recordingId: RecordingId): TranscriptId {
   return TranscriptId.trust(`transcript_${recordingId.slice("rec_".length)}`);
 }

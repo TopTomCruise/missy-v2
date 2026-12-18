@@ -199,6 +199,8 @@ class MissyRepository(
     private val crossBrandRevision = deals?.crossRevision ?: MutableStateFlow(0L)
     /** 歸案（確認、改選、開新案）也只在記憶體：開始、送出、成功或被拒都要讓草稿頁重畫。 */
     private val assignmentRevision = deals?.assignmentRevision ?: MutableStateFlow(0L)
+    /** 事實動作（改成已確認、稍後）只在記憶體：開始、送出、成功或被拒都要讓品牌頁重畫。 */
+    private val factRevision = deals?.factRevision ?: MutableStateFlow(0L)
     private val snoozeJobs = java.util.concurrent.ConcurrentHashMap<String, Job>()
 
     /** B1／B2：收音中的計時、波形、被靜音時間、已存段數。 */
@@ -330,11 +332,75 @@ class MissyRepository(
         vault.allTodosFlow(),
         vault.dealSnapshotsFlow(),
         vault.settingsFlow(),
+        factRevision,
         label = "brand",
         entityId = brandId,
-    ) { DealProjection.brandPage(vault, brandId, clock.nowMs(), zone()) }.onStart {
+    ) {
+        DealProjection.brandPage(
+            vault,
+            brandId,
+            clock.nowMs(),
+            zone(),
+            displayFact = { fact -> deals?.displayFact(fact) ?: fact },
+        )
+    }.onStart {
         scope.launch(Dispatchers.IO) { runCatching { deals?.refreshBrand(brandId) } }
     }.flowOn(Dispatchers.IO)
+
+    // ---------------------------------------------------------------- 案情事實（票 #58）
+
+    /** 這張希望卡現在能不能按；畫面與資料層共用同一個答案。 */
+    fun factActions(factId: String, nowMs: Long = clock.nowMs()): com.toptomcruise.missy.v2.data.deal.FactActionAvailability =
+        deals?.factAvailability(factId, connectivity.isOnlineNow(), nowMs)
+            ?: com.toptomcruise.missy.v2.data.deal.FactActionAvailability.None
+
+    /** 按「改成已確認」或「稍後」：先只在記憶體顯示，4 秒後才送；收不收由 [factActions] 決定。 */
+    fun startFactAction(
+        factId: String,
+        kind: com.toptomcruise.missy.v2.data.deal.FactActionKind,
+        laterUntilMs: Long? = null,
+    ): String? = deals?.startOnlineFactAction(
+        factId = factId,
+        kind = kind,
+        laterUntilMs = laterUntilMs,
+        onlineNow = connectivity.isOnlineNow(),
+    )
+
+    /** 4 秒內按復原：整件事沒發生過，什麼都不送。 */
+    fun undoFactAction(clientMutationId: String): Boolean = deals?.undoOnlineFactAction(clientMutationId) == true
+
+    fun hasOnlineFactAction(clientMutationId: String): Boolean =
+        deals?.onlineFactActionById(clientMutationId) != null
+
+    /** 這一筆事實還有沒結果的動作（含失敗等重試）。 */
+    fun hasPendingFactAction(factId: String): Boolean = deals?.onlineFactAction(factId) != null
+
+    /** 放棄等重試的動作：本機資料沒被改過，直接回原狀。 */
+    fun discardFactAction(clientMutationId: String): Boolean = deals?.discardOnlineFactAction(clientMutationId) == true
+
+    /** 重試一筆被拒的動作：同一個 client_mutation_id，雲端只生效一次。 */
+    suspend fun retryFactAction(clientMutationId: String): com.toptomcruise.missy.v2.data.deal.FactRetry {
+        val coordinator = deals ?: return com.toptomcruise.missy.v2.data.deal.FactRetry.GONE
+        val dealId = coordinator.onlineFactActionById(clientMutationId)?.dealId.orEmpty()
+        val result = coordinator.retryOnlineFactAction(clientMutationId)
+        // 重試到此為止（被拒或已生效）就以雲端為準補拉一次；等重試的不動，畫面留著重試。
+        if (result != com.toptomcruise.missy.v2.data.deal.FactRetry.STILL_FAILED && dealId.isNotBlank()) {
+            runCatching { vault.deal(dealId)?.brandId?.let { coordinator.refreshBrand(it) } }
+        }
+        return result
+    }
+
+    /** 背景工作叫醒：送完這一輪到期的事實動作，回傳下一次幾毫秒後要再醒。 */
+    suspend fun flushOnlineFactActions(): Long? {
+        val coordinator = deals ?: return null
+        val result = coordinator.flushOnlineFactActions()
+        for (dealId in result.refreshDealIds) {
+            // 被拒是那一筆事實的案子：以雲端為準補拉整個品牌（案子與快照一起換）。
+            val brandId = runCatching { vault.deal(dealId)?.brandId }.getOrNull().orEmpty()
+            if (brandId.isNotBlank()) runCatching { coordinator.refreshBrand(brandId) }
+        }
+        return result.earliestDueInMs
+    }
 
     /**
      * 票 #111：確認、改選、開新案都走連網送出。沒網路、還有舊列要送、或這一份草稿已有一筆在路上就回 null；

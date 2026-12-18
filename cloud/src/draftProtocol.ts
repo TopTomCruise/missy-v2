@@ -64,6 +64,15 @@ export interface PlanParagraph {
   readonly pendingKey?: string;
 }
 
+/**
+ * 客戶希望：客戶表達希望、要求或期待的那一句。來源由雲端拿行號查表，不信任模型給的時間碼。
+ * 模型只能寫這一種事實；已確認永遠只能由人的 BrandFactAction 寫入。
+ */
+export interface PlanCustomerHope {
+  readonly text: string;
+  readonly sourceRef?: PlanSourceRef;
+}
+
 export interface PlanAttachment {
   readonly attachmentId: string;
   readonly fileName: string;
@@ -128,6 +137,8 @@ export interface DraftPlan {
   readonly letters: readonly PlanLetter[];
   readonly framework: PlanFramework;
   readonly evidence: readonly PlanEvidence[];
+  /** 客戶的期望；會後草稿寫進來的事實一律是客戶希望，不是已確認。 */
+  readonly customerHopes: readonly PlanCustomerHope[];
   /** 模型從這個帳號既有品牌選的那一個；留空＝猜不出來（第一次見的品牌）。 */
   readonly brandId?: string;
   /** 模型說「這是新品牌」時的名字建議；沒給就留空。 */
@@ -179,6 +190,7 @@ export const DRAFT_SYSTEM = `你是 Missy，B2B 業務的會後助理。讀完�
 - 收件人（to）：只填逐字稿裡真的聽得到的對方姓名，可以連職稱一起寫；整場聽不出對方叫什麼，to 就給空陣列，不要填問候語（例如「您好」）、單獨的職稱、講者代號或「客戶窗口」這類泛稱。信的開頭要不要問候、怎麼問候，照你的判斷。
 - MEDDIC：M 量化指標、E 經濟決策者、D1 決策標準、D2 決策流程、I 痛點、C 內部推手。有原話支持的寫 evidence；會影響推進、但這場沒講清楚的寫 pending，並連到一題待查。
 - 待查：業務需要知道、但逐字稿沒有答案或說得含糊的事。只問真正影響成交或交付的，最重要的排前面；逐字稿已經有答案的不要問。每一題用 confirmable 標記：連到這題、摘要裡留給使用者確認的那一句，必須是「會議裡已經成立、按確認就能整句存成事實」的完整陳述才填 true。那句話只要是在說「尚未確認／待確認／不確定／還沒定」、是問句、占位字或只寫「待補」，都填 false（那句話本身不是事實）。例：「預算由總部核准，但沒說是誰」→ true；「預算與決策者尚未確認」→ false；「預算是誰核准的？」→ false。依語意判斷，不要只看問號。
+- 客戶希望：客戶明確表達希望、要求或期待的內容（例：「希望五店同月上線」）。只寫客戶那邊的期望，不要寫成確定發生的事實，也不要寫業務自己要做的事。一件一張，文字照客戶原意；lines 填最直接講出這件事的那一行。
 - 品牌：使用者訊息會列出這個帳號現有的品牌（id｜顯示名稱）。從裡面挑一個這場對話最相符的，brandId 填它的 id；對不上任何一個就留空字串，不要硬挑，也不要自己編 id。若這場看起來是第一次見到的新品牌，brandName 給一個 12 字以內的名字建議（客戶自己的名字，不要日期、不要專案名稱）；看不出來就留空字串。brandId 與 brandName 只填一個。
 - 案子：使用者訊息會列出案子（id｜所屬品牌｜短名稱）。從裡面挑一件這場對話最相符的，dealId 填它的 id；對不上任何一件就留空字串，不要硬挑，也不要自己編 id。案子必須屬於你選的那個品牌；選不到品牌就把案子也留空。若這場看起來是一件新案子，給 shortName 一個 12 字以內的短名稱建議（不要公司名、不要日期）；看不出來就留空字串。
 
@@ -193,6 +205,7 @@ export const DRAFT_SYSTEM = `你是 Missy，B2B 業務的會後助理。讀完�
   "todos": [{"text": "", "due": "YYYY-MM-DD 或 YYYY-MM-DDTHH:mm 或 null", "lines": [1], "quickReplies": ["這週五前"], "reminderTitle": ""}],
   "letters": [{"channel": "email 或 line", "subject": "", "to": ["王大明"], "paragraphs": [{"text": "", "pendingKey": null}]}],
   "meddic": [{"facet": "M|E|D1|D2|I|C", "status": "evidence 或 pending", "point": "", "lines": [1], "pendingKey": null}],
+  "customerHopes": [{"text": "", "lines": [1]}],
   "brandId": "",
   "brandName": "",
   "dealId": "",
@@ -655,6 +668,65 @@ function parseLetters(
   return letters;
 }
 
+/** 事實的確認層級是人的欄位：模型在客戶希望這一筆夾帶其中任何一個，整筆都不收。 */
+const HUMAN_FACT_STATUS_FIELDS = [
+  "state",
+  "confirmed",
+  "confirmedAt",
+  "confirmed_at",
+  "status",
+  "human",
+  "humanState",
+  "human_state",
+  "approved",
+  "verified",
+] as const;
+
+/**
+ * 模型是不是在替人決定確認層級。`state` 只接受「希望」這一種字串；
+ * 其他欄位（例如 `confirmed: true`）只要出現就算，不看值——那不在模型能填的欄位裡。
+ */
+function claimsHumanFactStatus(entry: Record<string, unknown>): boolean {
+  for (const key of HUMAN_FACT_STATUS_FIELDS) {
+    if (!(key in entry)) continue;
+    const value = entry[key];
+    if (value === null || value === undefined || value === "") continue;
+    if (key === "state" && (value === "customer_hope" || value === "hope")) continue;
+    return true;
+  }
+  return false;
+}
+
+/**
+ * 客戶希望：只收「客戶希望」這一種事實。模型自己標確認層級的一律不信任（整筆 drop），
+ * 跟 MEDDIC 的 user／confirmed 一致：確認層級只能由人的 mutation 寫入。
+ */
+function parseCustomerHopes(
+  value: unknown,
+  lines: readonly DraftTranscriptLine[],
+  dropped: DraftDrop[],
+): PlanCustomerHope[] {
+  const items = asArray(value);
+  if (items === null) return [];
+  const hopes: PlanCustomerHope[] = [];
+  for (const item of items) {
+    const entry = asObject(item);
+    // 欄位名已經是 customerHopes；模型再帶任何「人的狀態」欄位就代表它在自己判斷確認層級。
+    if (entry !== null && claimsHumanFactStatus(entry)) {
+      dropped.push({ kind: "fact", reason: "human_state_not_allowed" });
+      continue;
+    }
+    const text = entry === null ? null : asText(entry["text"]);
+    if (text === null || text.length === 0) {
+      dropped.push({ kind: "fact", reason: "missing_text" });
+      continue;
+    }
+    const sourceRef = entry === null ? undefined : firstRef(entry["lines"], lines);
+    hopes.push({ text, ...(sourceRef === undefined ? {} : { sourceRef }) });
+  }
+  return hopes;
+}
+
 function parseEvidence(
   value: unknown,
   lines: readonly DraftTranscriptLine[],
@@ -729,6 +801,7 @@ export function materializeDraftPlanWithDiagnostics(
   const todos = parseTodos(root["todos"], lines, timeZone, dropped);
   const letters = parseLetters(root["letters"], knownPending, dropped);
   const evidence = parseEvidence(root["meddic"], lines, knownPending, dropped);
+  const customerHopes = parseCustomerHopes(root["customerHopes"], lines, dropped);
   // 模型猜的品牌、案子與兩個名稱建議：不合法就當作沒給（丢那一欄），不丢整份草稿。
   const brandId = asText(root["brandId"]) ?? "";
   const brandName = asText(root["brandName"]) ?? "";
@@ -748,6 +821,7 @@ export function materializeDraftPlanWithDiagnostics(
       letters,
       framework: MEDDIC_FRAMEWORK,
       evidence,
+      customerHopes,
       // 品牌與案子只收字串，不判斷對不對：由雲端對這個帳號的品牌與品牌底下的案子驗。
       ...(brandId.length === 0 ? {} : { brandId: clip(brandId, 200) }),
       ...(brandName.length === 0 ? {} : { suggestedBrandName: clip(brandName, 200) }),
