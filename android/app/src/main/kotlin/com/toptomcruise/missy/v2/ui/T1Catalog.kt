@@ -14,6 +14,7 @@ import com.toptomcruise.missy.v2.SourceAvailability
 import com.toptomcruise.missy.v2.TodoDueState
 import com.toptomcruise.missy.v2.TodoState
 import com.toptomcruise.missy.v2.data.deal.DealAssignmentAvailability
+import com.toptomcruise.missy.v2.data.deal.FactActionAvailability
 import com.toptomcruise.missy.v2.data.draft.PendingAnswerAvailability
 import com.toptomcruise.missy.v2.data.draft.SuggestionDecisionAvailability
 import com.toptomcruise.missy.v2.data.draft.TodoActionAvailability
@@ -63,6 +64,7 @@ fun T1CatalogScreen(
                             T1Screen.Due -> DueScreen(ui, actions)
                             T1Screen.Settings -> SettingsScreen(ui, actions)
                             T1Screen.Brand -> BrandScreen(ui, actions)
+                            T1Screen.Deal -> DealScreen(ui, actions)
                         }
                     }
                 }
@@ -99,6 +101,7 @@ internal fun catalogUi(id: T1StateId): T1Ui {
             id == T1StateId.D1P || id == T1StateId.FP -> T1Screen.Pager
             id in setOf(T1StateId.N3, T1StateId.N10, T1StateId.N12) -> T1Screen.Due
             id == T1StateId.S4 || id == T1StateId.G1 || id == T1StateId.G3 || id == T1StateId.G5 -> T1Screen.Brand
+            id in setOf(T1StateId.S9, T1StateId.S9C, T1StateId.S9L, T1StateId.S9F) -> T1Screen.Deal
             id == T1StateId.G2 || id == T1StateId.G4 -> T1Screen.Settings
             else -> T1Screen.Draft
         },
@@ -133,7 +136,13 @@ internal fun catalogUi(id: T1StateId): T1Ui {
                 else -> draft
             }
         } else draft,
-        brandPage = if (id == T1StateId.S4 || id == T1StateId.G1 || id == T1StateId.G3 || id == T1StateId.G5) brandFixture() else null,
+        brandPage = if (
+            id == T1StateId.S4 || id == T1StateId.G1 || id == T1StateId.G3 || id == T1StateId.G5 ||
+            id in setOf(T1StateId.S9, T1StateId.S9C, T1StateId.S9L, T1StateId.S9F)
+        ) {
+            brandFixture()
+        } else null,
+        dealPage = dealDetailFixture(id),
         gmail = when (id) {
             T1StateId.G2 -> GmailView(
                 state = com.toptomcruise.missy.v2.data.state.GmailConnectionStateUi.CONNECTED,
@@ -463,7 +472,10 @@ private fun dealSummaryFixtures(): Pair<DealSummaryView, DealSummaryView> {
     val wudian = DealSummaryView(
         dealId = "deal_wudian",
         shortName = "五店擴點",
-        facts = listOf("五店：第一階段展店範圍", "商品主檔：由我方遠端協助匯入"),
+        facts = listOf(
+            DealFactView("fact_wudian_1", "五店：第一階段展店範圍", DealFactStateUi.CONFIRMED),
+            DealFactView("fact_wudian_2", "商品主檔：由我方遠端協助匯入", DealFactStateUi.CONFIRMED),
+        ),
         todos = listOf(
             DealTodoView("todo_wudian_1", "整理 POS 欄位對照表寄給林經理", "12月14日（一）"),
             DealTodoView("todo_wudian_2", "安排首週遠端協助匯入", "12月21日（一）"),
@@ -472,7 +484,10 @@ private fun dealSummaryFixtures(): Pair<DealSummaryView, DealSummaryView> {
     val web = DealSummaryView(
         dealId = "deal_web",
         shortName = "品牌官網改版",
-        facts = listOf("官網改版範圍：首頁＋商品頁", "會員系統：改版後一起接上"),
+        facts = listOf(
+            DealFactView("fact_web_1", "官網改版範圍：首頁＋商品頁", DealFactStateUi.CONFIRMED),
+            DealFactView("fact_web_2", "會員系統：改版後一起接上", DealFactStateUi.CONFIRMED),
+        ),
         todos = listOf(
             DealTodoView("todo_web_1", "寄改版報價給林經理", "12月23日（三）"),
             DealTodoView("todo_web_2", "整理現有商品頁清單", "12月25日（五）"),
@@ -559,6 +574,64 @@ private fun brandFixture(): BrandPageView {
         brandId = "brand_qinghe",
         brandDisplayName = "晴禾選品",
         deals = listOf(wudian, web),
+    )
+}
+
+/** S9：已確認＋客戶希望；S9C 改成已確認後；S9L 稍後中；S9F 送出失敗等重試。 */
+private fun dealDetailFixture(id: T1StateId): DealSummaryView? {
+    if (id !in setOf(T1StateId.S9, T1StateId.S9C, T1StateId.S9L, T1StateId.S9F)) return null
+    val confirmed = DealFactView(
+        factId = "fact_wudian_confirmed",
+        text = "五店：第一階段展店範圍",
+        state = DealFactStateUi.CONFIRMED,
+        asksNow = false,
+    )
+    val source = DealFactSourceView(quote = "希望五店同月上線", chip = "會議 00:12")
+    val hope = when (id) {
+        T1StateId.S9C -> DealFactView(
+            factId = "fact_wudian_hope",
+            text = "五店同月上線",
+            state = DealFactStateUi.CONFIRMED,
+            source = source,
+            asksNow = false,
+        )
+        T1StateId.S9L -> DealFactView(
+            factId = "fact_wudian_hope",
+            text = "五店同月上線",
+            state = DealFactStateUi.CUSTOMER_HOPE,
+            source = source,
+            asksNow = false,
+            laterUntilMs = 1_767_000_000_000L,
+        )
+        T1StateId.S9F -> DealFactView(
+            factId = "fact_wudian_hope",
+            text = "五店同月上線",
+            state = DealFactStateUi.CUSTOMER_HOPE,
+            source = source,
+            asksNow = true,
+            actions = FactActionAvailability.None,
+            sync = MutationSyncView(
+                state = MutationSyncStateUi.REJECTED,
+                clientMutationId = "cm_fact_demo",
+                rejection = MutationRejectionUi.OTHER,
+                onlineAction = true,
+                retryEnabled = true,
+            ),
+        )
+        else -> DealFactView(
+            factId = "fact_wudian_hope",
+            text = "五店同月上線",
+            state = DealFactStateUi.CUSTOMER_HOPE,
+            source = source,
+            asksNow = true,
+            actions = FactActionAvailability(promote = true, snooze = true),
+        )
+    }
+    return DealSummaryView(
+        dealId = "deal_wudian",
+        shortName = "五店擴點",
+        facts = listOf(confirmed, hope),
+        todos = emptyList(),
     )
 }
 

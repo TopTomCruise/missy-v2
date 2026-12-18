@@ -62,6 +62,8 @@ fun OnlineActionSyncRow(
     /** 入口列舉用的固定標記；不給就用 `online-retry:<id>`／`online-discard:<id>`。 */
     retryTag: String? = null,
     discardTag: String? = null,
+    /** 放棄那顆圖示的無障礙說明；事實卡用「放棄」，歸案沿用「放棄這次歸案」。 */
+    discardDescription: String = "放棄這次歸案",
 ) {
     if (sync?.onlineAction != true) return
     val mutationId = sync.clientMutationId
@@ -87,7 +89,7 @@ fun OnlineActionSyncRow(
             }
             if (onDiscard != null) {
                 T1IconButton(
-                    description = "放棄這次歸案",
+                    description = discardDescription,
                     onClick = { if (!sync.retrying) mutationId?.let(onDiscard) },
                     modifier = when {
                         discardTag != null -> Modifier.testTag(discardTag)

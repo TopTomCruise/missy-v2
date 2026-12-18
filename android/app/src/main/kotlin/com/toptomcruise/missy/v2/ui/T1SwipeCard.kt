@@ -37,6 +37,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import com.toptomcruise.missy.v2.designsystem.LocalMissyReducedMotion
@@ -78,6 +79,8 @@ fun SwipeCard(
     nudgeSeen: () -> Boolean = { false },
     /** 開始播時寫入本機設定（已播過就不再播）。 */
     onNudgePlayed: () -> Unit = {},
+    /** TalkBack 的狀態說明（例如「客戶希望卡，可右滑改成已確認、左滑稍後」）。 */
+    description: String? = null,
     content: @Composable () -> Unit,
 ) {
     val rightReady = rightLabel != null && onRight != null
@@ -256,6 +259,7 @@ fun SwipeCard(
                 )
                 .then(if (tag == null) Modifier else Modifier.testTag(tag))
                 .semantics {
+                    if (description != null) stateDescription = description
                     customActions = buildList {
                         if (rightEnabled) add(CustomAccessibilityAction(rightLabel.orEmpty()) { onRight?.invoke(); true })
                         if (leftEnabled) add(CustomAccessibilityAction(leftLabel.orEmpty()) { onLeft?.invoke(); true })

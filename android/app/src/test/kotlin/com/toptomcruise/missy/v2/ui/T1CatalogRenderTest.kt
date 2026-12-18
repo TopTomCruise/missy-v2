@@ -164,6 +164,10 @@ class T1CatalogRenderTest {
         T1StateId.S2 -> "已移到"
         T1StateId.S3 -> "這場是哪個案子"
         T1StateId.S4 -> "五店擴點"
+        T1StateId.S9 -> "客戶希望"
+        T1StateId.S9C -> "五店同月上線"
+        T1StateId.S9L -> "明天 09:00 再問你一次"
+        T1StateId.S9F -> "客戶希望"
         T1StateId.G1 -> "連接 Gmail，讓 Missy 讀這家客戶的來信"
         T1StateId.G2 -> "已連接"
         T1StateId.G3 -> "Gmail 授權已過期"
@@ -438,6 +442,18 @@ class T1CatalogRenderTest {
 
     @Test
     fun s4() = render(T1StateId.S4)
+
+    @Test
+    fun s9() = render(T1StateId.S9)
+
+    @Test
+    fun s9c() = render(T1StateId.S9C)
+
+    @Test
+    fun s9l() = render(T1StateId.S9L)
+
+    @Test
+    fun s9f() = render(T1StateId.S9F)
 
     @Test
     fun g1() = render(T1StateId.G1)

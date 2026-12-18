@@ -19,6 +19,10 @@ import com.toptomcruise.missy.v2.DraftAssignmentStatus
 import com.toptomcruise.missy.v2.data.deal.CrossBrandRetry
 import com.toptomcruise.missy.v2.data.deal.DealAssignmentRetry
 import com.toptomcruise.missy.v2.data.deal.DealAssignKind
+import com.toptomcruise.missy.v2.data.deal.FactActionKind
+import com.toptomcruise.missy.v2.data.state.DealFactState
+import com.toptomcruise.missy.v2.data.state.DealFactUi
+import com.toptomcruise.missy.v2.data.time.Clock
 import com.toptomcruise.missy.v2.data.state.BrandPageUi
 import com.toptomcruise.missy.v2.data.state.ConsentUi
 import com.toptomcruise.missy.v2.data.state.DealChoiceUi
@@ -82,6 +86,9 @@ private const val GMAIL_CANCELLED_MESSAGE = "沒有連上 Gmail，原本的狀�
 private const val GMAIL_AUTH_FAILED_MESSAGE = "Google 授權沒有成功，再試一次就好。"
 /** 本機草稿「稍後」的復原快訊用這個前綴；不是同步 mutation id。 */
 private const val DRAFT_SNOOZE_UNDO_PREFIX = "draft-snooze:"
+/** 希望卡「稍後」：明天 09:00 台北時間再問，由手機換算成絕對時間。 */
+private val FACT_SNOOZE_ZONE: ZoneId = ZoneId.of("Asia/Taipei")
+private const val FACT_SNOOZE_HOUR = 9
 
 /**
  * 資料層與畫面之間的唯一轉接頭：只讀 MissyRepository 的 Flow、只呼叫它的動作函式。
@@ -92,6 +99,8 @@ class T1Presenter(
     private val auth: AuthRepository,
     private val context: Context,
     private val scope: CoroutineScope,
+    /** 正式路徑與資料層共用同一個時鐘；測試用固定時鐘推過稍後到期時間。 */
+    private val clock: Clock = Clock.System,
 ) : T1Actions {
     private val _ui = MutableStateFlow(T1Ui())
     val ui: StateFlow<T1Ui> = _ui.asStateFlow()
@@ -118,6 +127,8 @@ class T1Presenter(
     /** 品牌頁正在看哪一個品牌；換帳號整組清掉。 */
     private val brandId = MutableStateFlow<String?>(null)
     private var brandPage: BrandPageUi? = null
+    /** 個案頁（S9）正在看哪一案；返回品牌或回首頁就清掉。 */
+    private var openedDealId: String? = null
     /** 通知點進來的那一件；null 代表不在那一頁。 */
     private val dueTodoId = MutableStateFlow<String?>(null)
     private var dueRequest = 0
@@ -191,6 +202,7 @@ class T1Presenter(
         recording = null
         brandPage = null
         brandId.value = null
+        openedDealId = null
         draftId.value = null
         dueTodoId.value = null
         dueRequest = 0
@@ -336,6 +348,8 @@ class T1Presenter(
             ?: HomeView(signedIn = authState.signedIn, loaded = repository == null)
         val draftView = draft?.let { toDraft(it) }
         val processingView = processing?.let { toProcessing(it) }
+        val brandView = brandPage?.let(::toBrandPage)
+        val dealView = openedDealId?.let { id -> brandView?.deals?.firstOrNull { it.dealId == id } }
         _ui.value = _ui.value.copy(
             home = homeView.copy(
                 microphoneDenied = micDenied || (homeView.recording?.error != null),
@@ -344,7 +358,8 @@ class T1Presenter(
             recording = recording?.let { toRecording(it) },
             processing = processingView,
             draft = draftView,
-            brandPage = brandPage?.let(::toBrandPage),
+            brandPage = brandView,
+            dealPage = dealView,
             due = due?.let(::toDue),
             dueEdit = dueEdit,
             transcript = transcript?.let { toTranscript(it, draft) },
@@ -1055,6 +1070,7 @@ class T1Presenter(
         dueEditDerived = false
         brandId.value = null
         brandPage = null
+        openedDealId = null
         _ui.value = _ui.value.copy(
             screen = T1Screen.Home,
             sheet = null,
@@ -1063,6 +1079,7 @@ class T1Presenter(
             due = null,
             dueEdit = null,
             brandPage = null,
+            dealPage = null,
         )
     }
 
@@ -1245,8 +1262,89 @@ class T1Presenter(
     override fun openBrand(brandId: String) {
         if (brandId.isBlank()) return
         this.brandId.value = brandId
-        _ui.value = _ui.value.copy(screen = T1Screen.Brand, sheet = null, sendStage = null, pagerIndex = null)
+        openedDealId = null
+        _ui.value = _ui.value.copy(
+            screen = T1Screen.Brand,
+            sheet = null,
+            sendStage = null,
+            pagerIndex = null,
+            dealPage = null,
+        )
         repository?.let(::refreshGmailInBackground)
+    }
+
+    override fun openDeal(dealId: String) {
+        if (dealId.isBlank()) return
+        openedDealId = dealId
+        val deal = _ui.value.brandPage?.deals?.firstOrNull { it.dealId == dealId }
+        _ui.value = _ui.value.copy(
+            screen = T1Screen.Deal,
+            sheet = null,
+            sendStage = null,
+            pagerIndex = null,
+            dealPage = deal,
+        )
+    }
+
+    override fun backToBrand() {
+        openedDealId = null
+        _ui.value = _ui.value.copy(
+            screen = T1Screen.Brand,
+            sheet = null,
+            sendStage = null,
+            pagerIndex = null,
+            dealPage = null,
+        )
+        rebuild()
+    }
+
+    /** 明天 09:00（台北時間）的絕對毫秒：由手機用現在時間算出，不信雲端也不寫死日期。 */
+    private fun nextFactAskAtMs(): Long {
+        val today = java.time.Instant.ofEpochMilli(clock.nowMs()).atZone(FACT_SNOOZE_ZONE).toLocalDate()
+        return today.plusDays(1).atTime(FACT_SNOOZE_HOUR, 0).atZone(FACT_SNOOZE_ZONE).toInstant().toEpochMilli()
+    }
+
+    override fun promoteFact(factId: String) {
+        val data = repository ?: return
+        val id = data.startFactAction(factId, FactActionKind.PROMOTE) ?: return
+        noticeWithUndo("已改成已確認", id)
+        rebuild()
+    }
+
+    override fun snoozeFact(factId: String) {
+        val data = repository ?: return
+        val until = nextFactAskAtMs()
+        val id = data.startFactAction(factId, FactActionKind.SNOOZE, laterUntilMs = until) ?: return
+        noticeWithUndo("已稍後，明天 09:00 再問你", id)
+        rebuild()
+    }
+
+    override fun retryFactAction(clientMutationId: String): Boolean {
+        if (clientMutationId in retries) return false
+        val data = repository ?: return false
+        if (!data.hasOnlineFactAction(clientMutationId)) return false
+        retries += clientMutationId
+        rebuild()
+        boundScope.launch {
+            try {
+                data.retryFactAction(clientMutationId)
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                // 還是連不上：留在原狀等使用者再按重試；不另外跳新的說明。
+            } finally {
+                retries.remove(clientMutationId)
+                rebuild()
+            }
+        }
+        return true
+    }
+
+    override fun discardFactAction(clientMutationId: String): Boolean {
+        val data = repository ?: return false
+        if (!data.discardFactAction(clientMutationId)) return false
+        rebuild()
+        return true
     }
 
     override fun openBrands() {
@@ -1670,7 +1768,9 @@ class T1Presenter(
             }
             return
         }
-        if (repository?.undo(clientMutationId) != true) {
+        val undone = repository?.undo(clientMutationId) == true ||
+            repository?.undoFactAction(clientMutationId) == true
+        if (!undone) {
             notice("沒有復原：可能超過 4${NO_BREAK_SPACE}秒，或後面已經改過")
             return
         }
@@ -2018,19 +2118,44 @@ class T1Presenter(
         return if (date != null) T1Format.date(date) else dueDate
     }
 
-    private fun toDealSummary(summary: DealSummaryUi): DealSummaryView = DealSummaryView(
-        dealId = summary.dealId,
-        shortName = summary.shortName,
-        // 票 #58：事實多了確認層級；畫面這一版只顯示文字，旗標與手勢由畫面 worker 接手。
-        facts = summary.facts.map { it.text },
-        todos = summary.todos.map { todo ->
-            DealTodoView(
-                todoId = todo.todoId,
-                text = todo.text,
-                dueLabel = dueLabelOf(todo.dueDate),
-                done = todo.done,
+    private fun toDealSummary(summary: DealSummaryUi): DealSummaryView {
+        val facts = summary.facts.map(::toDealFact)
+        // 稍後中的希望卡照樣列出來，但不排在待決的位置：只有它被移到其他事實後面；原地改成已確認不換位。
+        val ordered = facts.filterNot { it.state == DealFactStateUi.CUSTOMER_HOPE && !it.asksNow } +
+            facts.filter { it.state == DealFactStateUi.CUSTOMER_HOPE && !it.asksNow }
+        return DealSummaryView(
+            dealId = summary.dealId,
+            shortName = summary.shortName,
+            facts = ordered,
+            todos = summary.todos.map { todo ->
+                DealTodoView(
+                    todoId = todo.todoId,
+                    text = todo.text,
+                    dueLabel = dueLabelOf(todo.dueDate),
+                    done = todo.done,
+                )
+            },
+        )
+    }
+
+    private fun toDealFact(fact: DealFactUi): DealFactView = DealFactView(
+        factId = fact.factId,
+        text = fact.text,
+        state = when (fact.state) {
+            DealFactState.CONFIRMED -> DealFactStateUi.CONFIRMED
+            else -> DealFactStateUi.CUSTOMER_HOPE
+        },
+        source = fact.source?.let { source ->
+            val quote = source.quote.trim('「', '」')
+            DealFactSourceView(
+                quote = quote,
+                chip = if (source.startMs > 0) "會議 ${T1Format.timecode(source.startMs)}" else "會議",
             )
         },
+        asksNow = fact.asksNow,
+        laterUntilMs = fact.laterUntilMs,
+        actions = fact.actions,
+        sync = fact.sync?.let(::toSync),
     )
 
     private fun toDealChoice(choice: DealChoiceUi): DealChoiceView = DealChoiceView(

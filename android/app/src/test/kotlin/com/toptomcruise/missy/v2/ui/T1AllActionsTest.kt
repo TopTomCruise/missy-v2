@@ -330,6 +330,18 @@ class T1AllActionsTest {
         override fun restoreDeal(draftId: String) = record("restoreDeal")
         override fun openBrand(brandId: String) = record("openBrand")
         override fun openBrands() = record("openBrands")
+        override fun openDeal(dealId: String) = record("openDeal:$dealId")
+        override fun backToBrand() = record("backToBrand")
+        override fun promoteFact(factId: String) = record("promoteFact:$factId")
+        override fun snoozeFact(factId: String) = record("snoozeFact:$factId")
+        override fun retryFactAction(clientMutationId: String): Boolean {
+            record("retryFactAction:$clientMutationId")
+            return true
+        }
+        override fun discardFactAction(clientMutationId: String): Boolean {
+            record("discardFactAction:$clientMutationId")
+            return true
+        }
         override fun connectGmail() = record("connectGmail")
         override fun retryGmailConnect() = record("retryGmailConnect")
         override fun abandonGmailConnect() = record("abandonGmailConnect")
