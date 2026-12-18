@@ -817,30 +817,41 @@ class Vault(
      * 事實動作的回執寫回本機（票 #58）：同一筆事實可能在草稿 payload 與案子快照各一份，
      * 兩邊都要換成雲端那一版（確認時間、版本、稍後時間），否則品牌頁會拿舊的希望蓋回去。
      * 兩邊都沒有這一筆時什麼都不寫：下次補拉就會帶回來。
+     *
+     * 只改 payload 裡的事實欄位，不整份 [saveDraft]：草稿 payload 可能是舊的，
+     * 而信稿、待辦、待查各自有自己的列（可能已經是比較新的版本），整份重存會把它們蓋回去。
      */
     fun saveBrandFactEverywhere(fact: BrandFact) {
-        for (row in allDrafts()) {
-            val draft = runCatching { parseDraft(row.payload_json) }.getOrNull() ?: continue
-            val current = draft.brandFactsList.firstOrNull { it.brandFactId == fact.brandFactId } ?: continue
-            if (!replaces(current, fact)) continue
-            val updated = draft.toBuilder()
-                .clearBrandFacts()
-                .addAllBrandFacts(
-                    draft.brandFactsList.map { if (it.brandFactId == fact.brandFactId) fact else it },
+        q.transaction {
+            for (row in q.selectAllDrafts().executeAsList()) {
+                val draft = runCatching { parseDraft(row.payload_json) }.getOrNull() ?: continue
+                val current = draft.brandFactsList.firstOrNull { it.brandFactId == fact.brandFactId } ?: continue
+                if (!replaces(current, fact)) continue
+                val updated = draft.toBuilder()
+                    .clearBrandFacts()
+                    .addAllBrandFacts(
+                        draft.brandFactsList.map { if (it.brandFactId == fact.brandFactId) fact else it },
+                    )
+                    .build()
+                q.updateDraftBrandFacts(
+                    brand_facts_json = updated.brandFactsList.joinToString(",") { ProtoJson.write(it) },
+                    payload_json = ProtoJson.write(updated),
+                    draft_id = row.draft_id,
                 )
-                .build()
-            saveDraft(updated)
-        }
-        val dealId = fact.dealId.takeIf { it.isNotBlank() } ?: return
-        val snapshot = dealSnapshot(dealId) ?: return
-        val current = snapshot.factsList.firstOrNull { it.brandFactId == fact.brandFactId } ?: return
-        if (!replaces(current, fact)) return
-        saveDealSnapshot(
-            snapshot.toBuilder()
+            }
+            val dealId = fact.dealId.takeIf { it.isNotBlank() } ?: return@transaction
+            val row = q.selectDealSnapshot(dealId).executeAsOneOrNull() ?: return@transaction
+            val snapshot = runCatching {
+                DealSnapshot.newBuilder().also { ProtoJson.parseInto(row.payload_json, it) }.build()
+            }.getOrNull() ?: return@transaction
+            val current = snapshot.factsList.firstOrNull { it.brandFactId == fact.brandFactId } ?: return@transaction
+            if (!replaces(current, fact)) return@transaction
+            val updated = snapshot.toBuilder()
                 .clearFacts()
                 .addAllFacts(snapshot.factsList.map { if (it.brandFactId == fact.brandFactId) fact else it })
-                .build(),
-        )
+                .build()
+            q.updateDealSnapshotPayload(payload_json = ProtoJson.write(updated), deal_id = dealId)
+        }
     }
 
     /** 過時的回執（舊版號）不能蓋掉新版：晚到的回應只能補上不比現在舊的那一版。 */

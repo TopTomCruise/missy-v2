@@ -271,6 +271,14 @@ function factRevisionOf(row: unknown): number {
   return maybeNum(row, "revision") ?? 1;
 }
 
+/** 兩個時間字串是不是同一個瞬間：同一台手機重按、兩台各自選了隔日 09:00 都算。 */
+function sameInstant(left: string | null, right: string): boolean {
+  if (left === null) return false;
+  const leftMs = Date.parse(left);
+  const rightMs = Date.parse(right);
+  return Number.isFinite(leftMs) && leftMs === rightMs;
+}
+
 function recipientsJson(recipients: readonly Recipient[]): string {
   return JSON.stringify(recipients.map((recipient) => toJson(RecipientSchema, recipient)));
 }
@@ -1480,6 +1488,11 @@ export class WorkspaceDO extends DurableObject<Env> {
           return this.saveReceipt("brand_fact_action", mutation, this.factMutationResult(this.appliedReceipt(mutation, revision), row));
         }
         if (!action.laterUntil) throw ApiError.badRequest("稍後需要真實的喚回時間");
+        // 目標時間已經是這個：另一台（或同一台重按）要的東西已經滿足了，
+        // 不再比版號、也不加版號，回目前那一筆。
+        if (sameInstant(maybeText(row, "later_until"), toJson(TimestampSchema, action.laterUntil))) {
+          return this.saveReceipt("brand_fact_action", mutation, this.factMutationResult(this.appliedReceipt(mutation, revision), row));
+        }
         if (mutation.baseRevision !== BigInt(revision)) {
           return this.saveReceipt(
             "brand_fact_action",

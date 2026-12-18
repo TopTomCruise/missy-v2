@@ -197,6 +197,11 @@ UPDATE draft SET read_at = ? WHERE draft_id = ?;
 updateDraftRevision:
 UPDATE draft SET revision = ?, payload_json = ? WHERE draft_id = ?;
 
+-- 事實回執只換草稿 payload 裡的事實欄位：信稿、待辦、待查各有自己的列，
+-- 不能被一份舊 payload 整份蓋回去（票 #58 退修）。
+updateDraftBrandFacts:
+UPDATE draft SET brand_facts_json = ?, payload_json = ? WHERE draft_id = ?;
+
 -- 案子清單快取（同一個品牌底下用短名稱分案）。
 CREATE TABLE deal (
   deal_id TEXT NOT NULL PRIMARY KEY,
@@ -237,6 +242,9 @@ CREATE TABLE deal_snapshot (
 
 insertDealSnapshot:
 INSERT OR REPLACE INTO deal_snapshot(deal_id, workspace_id, payload_json, fetched_at) VALUES (?, ?, ?, ?);
+
+updateDealSnapshotPayload:
+UPDATE deal_snapshot SET payload_json = ? WHERE deal_id = ?;
 
 selectDealSnapshot:
 SELECT * FROM deal_snapshot WHERE deal_id = ?;

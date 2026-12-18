@@ -377,6 +377,23 @@ describe("會後草稿協定：逐項收與行號查表", () => {
     expect(DRAFT_SYSTEM).not.toContain("已確認事實");
   });
 
+  it("客戶希望夾帶 confirmed 或其他人的狀態欄位：整筆丟掉", () => {
+    const result = materializeDraftPlanWithDiagnostics(
+      draft({
+        customerHopes: [
+          { text: "希望五店同月上線", lines: [1] },
+          { text: "已確認五店", lines: [1], confirmed: true },
+          { text: "已確認六店", lines: [1], state: true },
+          { text: "已確認七店", lines: [1], status: "confirmed" },
+        ],
+      }),
+      LINES,
+      "Asia/Taipei",
+    );
+    expect(result.plan?.customerHopes.map((item) => item.text)).toEqual(["希望五店同月上線"]);
+    expect(result.dropped.filter((entry) => entry.reason === "human_state_not_allowed")).toHaveLength(3);
+  });
+
   it("只有整份空掉才算失敗；單一信稿壞掉不拖垮其他內容", () => {
     expect(materializeDraftPlan({}, LINES, "Asia/Taipei")).toBeNull();
     expect(materializeDraftPlan(draft({ conclusion: "", points: [], todos: [], letters: [] }), LINES, "Asia/Taipei")).toBeNull();

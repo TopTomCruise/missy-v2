@@ -165,6 +165,28 @@ describe("案情的客戶希望（票 #58）", () => {
     expect(snapshot.body.facts?.[0]?.laterUntil).toBe(laterUntil);
   });
 
+  it("同一個稍後時間再送一次：目標已滿足就回成功，不衝突也不加版號", async () => {
+    const { workspace, token, factId, app } = await setup();
+    const laterUntil = "2026-12-18T01:00:00Z";
+    const first = await call<BrandFactMutationResultJson>(app, "POST", `/v1/facts/${factId}/actions`, {
+      token,
+      json: actionBody(workspace, factId, "cm_fact_snooze_same_a", SNOOZE, "1", laterUntil),
+    });
+    expect(first.body.fact.revision).toBe("2");
+
+    // 另一台也選了同一個隔日 09:00、還拿著 base 1：目標已經到了，不是衝突。
+    const second = await call<BrandFactMutationResultJson>(app, "POST", `/v1/facts/${factId}/actions`, {
+      token,
+      json: actionBody(workspace, factId, "cm_fact_snooze_same_b", SNOOZE, "1", laterUntil),
+    });
+    expect(second.status).toBe(200);
+    expect(second.body.receipt.status).toBe("RECEIPT_STATUS_APPLIED");
+    expect(second.body.fact.state).toBe("BRAND_FACT_STATE_CUSTOMER_HOPE");
+    expect(second.body.fact.laterUntil).toBe(laterUntil);
+    expect(second.body.fact.revision).toBe("2");
+    expect(second.body.receipt.conflicts).toBeUndefined();
+  });
+
   it("在改到東西的前提下拿到舊版才衝突：舊手機的 promote 蓋不回來", async () => {
     const { workspace, token, factId, app } = await setup();
     const snoozed = await call<BrandFactMutationResultJson>(app, "POST", `/v1/facts/${factId}/actions`, {

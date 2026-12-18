@@ -668,8 +668,37 @@ function parseLetters(
   return letters;
 }
 
+/** 事實的確認層級是人的欄位：模型在客戶希望這一筆夾帶其中任何一個，整筆都不收。 */
+const HUMAN_FACT_STATUS_FIELDS = [
+  "state",
+  "confirmed",
+  "confirmedAt",
+  "confirmed_at",
+  "status",
+  "human",
+  "humanState",
+  "human_state",
+  "approved",
+  "verified",
+] as const;
+
 /**
- * 客戶希望：只收「客戶希望」這一種事實。模型自己標 state 的一律不信任（drop），
+ * 模型是不是在替人決定確認層級。`state` 只接受「希望」這一種字串；
+ * 其他欄位（例如 `confirmed: true`）只要出現就算，不看值——那不在模型能填的欄位裡。
+ */
+function claimsHumanFactStatus(entry: Record<string, unknown>): boolean {
+  for (const key of HUMAN_FACT_STATUS_FIELDS) {
+    if (!(key in entry)) continue;
+    const value = entry[key];
+    if (value === null || value === undefined || value === "") continue;
+    if (key === "state" && (value === "customer_hope" || value === "hope")) continue;
+    return true;
+  }
+  return false;
+}
+
+/**
+ * 客戶希望：只收「客戶希望」這一種事實。模型自己標確認層級的一律不信任（整筆 drop），
  * 跟 MEDDIC 的 user／confirmed 一致：確認層級只能由人的 mutation 寫入。
  */
 function parseCustomerHopes(
@@ -682,9 +711,8 @@ function parseCustomerHopes(
   const hopes: PlanCustomerHope[] = [];
   for (const item of items) {
     const entry = asObject(item);
-    // 欄位名已經是 customerHopes；模型再帶 state 就代表它在自己判斷確認層級，那一筆不收。
-    const state = entry === null ? null : asText(entry["state"]);
-    if (state !== null && state !== "" && state !== "customer_hope" && state !== "hope") {
+    // 欄位名已經是 customerHopes；模型再帶任何「人的狀態」欄位就代表它在自己判斷確認層級。
+    if (entry !== null && claimsHumanFactStatus(entry)) {
       dropped.push({ kind: "fact", reason: "human_state_not_allowed" });
       continue;
     }

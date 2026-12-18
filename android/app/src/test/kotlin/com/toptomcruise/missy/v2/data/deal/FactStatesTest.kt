@@ -10,6 +10,14 @@ import com.toptomcruise.missy.v2.BrandFactState
 import com.toptomcruise.missy.v2.Deal
 import com.toptomcruise.missy.v2.DealSnapshot
 import com.toptomcruise.missy.v2.DraftAssignmentStatus
+import com.toptomcruise.missy.v2.Letter
+import com.toptomcruise.missy.v2.LetterChannel
+import com.toptomcruise.missy.v2.PendingQuestion
+import com.toptomcruise.missy.v2.PendingStatus
+import com.toptomcruise.missy.v2.TodoCard
+import com.toptomcruise.missy.v2.TodoDue
+import com.toptomcruise.missy.v2.TodoDueState
+import com.toptomcruise.missy.v2.TodoState
 import com.toptomcruise.missy.v2.data.FakeCloudApi
 import com.toptomcruise.missy.v2.data.FixedClock
 import com.toptomcruise.missy.v2.data.account.TestDatabaseDirs
@@ -19,6 +27,8 @@ import com.toptomcruise.missy.v2.data.auth.SessionPair
 import com.toptomcruise.missy.v2.data.db.Vault
 import com.toptomcruise.missy.v2.data.draft.ClientIds
 import com.toptomcruise.missy.v2.data.draft.DraftEditor
+import com.toptomcruise.missy.v2.data.draft.LetterActionKind
+import com.toptomcruise.missy.v2.data.draft.PendingCard
 import com.toptomcruise.missy.v2.data.draft.LegacyWriteDrain
 import com.toptomcruise.missy.v2.data.draft.UndoWindow
 import com.toptomcruise.missy.v2.data.draft.timestampFromEpochMillis
@@ -463,7 +473,107 @@ class FactStatesTest {
         assertNotNull(repository.startFactAction(factId, FactActionKind.PROMOTE))
     }
 
+    // ---------------------------------------------------------------- 回執只改事實，不動同場其他卡片
+
+    @Test
+    fun `letter ack then fact ack keeps the newer letter`() {
+        seedDeal(listOf(hopeFact()))
+        val letter = letter(subject = "old")
+        vault.saveDraft(vault.draft(draftId).toBuilder().addLetters(letter).build())
+
+        // 信稿改字成功，但接著補拉失敗（正常使用會碰到）：草稿 payload 還停在舊主旨。
+        val letters = FakeCloudApi().apply {
+            draft = vault.draft(draftId)
+            getDraftFailure = true
+        }
+        val editor = DraftEditor(vault = vault, api = letters, clock = clock, schedule = {})
+        assertNotNull(editor.startOnlineLetterAction("let_review", LetterActionKind.SUBJECT, text = "new", onlineNow = true))
+        assertNotNull(repository.startFactAction(factId, FactActionKind.SNOOZE, laterUntilMs = nextMorning()))
+        clock.now += UndoWindow.WINDOW_MS + 1
+
+        runBlocking {
+            assertEquals(1, editor.flushOnlineLetterActions().applied.size)
+            assertFalse("補拉失敗才走得到這個情境", editor.refreshPendingDrafts())
+            assertEquals("new", vault.letter("let_review")!!.subject)
+            repository.flushOnlineFactActions()
+        }
+
+        // 事實回執寫回時不能整份 saveDraft：信稿仍是剛送達的新版。
+        assertEquals(2L, storedFact().revision)
+        assertEquals("new", vault.letter("let_review")!!.subject)
+    }
+
+    @Test
+    fun `fact ack keeps newer letter and todo`() {
+        seedDeal(listOf(hopeFact()))
+        // 草稿 payload 停在 r1；信稿與待辦各自被補拉成 r2（模擬另一條路徑先寫進來）。
+        vault.saveLetter(letter(subject = "new", revision = 2))
+        vault.saveTodo(todo(text = "new", revision = 2))
+
+        repository.startFactAction(factId, FactActionKind.PROMOTE)
+        clock.now += UndoWindow.WINDOW_MS + 1
+        runBlocking { repository.flushOnlineFactActions() }
+
+        assertEquals(2L, storedFact().revision)
+        assertEquals("new", vault.letter("let_review")!!.subject)
+        assertEquals("new", vault.todo("todo_review")!!.text)
+    }
+
+    @Test
+    fun `fact ack keeps newer pending answer`() {
+        seedDeal(listOf(hopeFact()))
+        val pending = PendingQuestion.newBuilder()
+            .setWorkspaceId("ws_test")
+            .setPendingId("pending_review")
+            .setDraftId(draftId)
+            .setQuestionKey("budget_owner")
+            .setReason("沒說是誰")
+            .setStatus(PendingStatus.PENDING_STATUS_OPEN)
+            .setRevision(1)
+            .build()
+        vault.saveDraft(vault.draft(draftId).toBuilder().addPending(pending).build())
+        // 補答成功：卡片已是 r2／已回答，草稿 payload 還停在 r1／未回答。
+        vault.savePending(
+            PendingCard(
+                pending.toBuilder()
+                    .setStatus(PendingStatus.PENDING_STATUS_ANSWERED)
+                    .setRevision(2)
+                    .build(),
+                "總部營運長",
+            ),
+        )
+
+        repository.startFactAction(factId, FactActionKind.PROMOTE)
+        clock.now += UndoWindow.WINDOW_MS + 1
+        runBlocking { repository.flushOnlineFactActions() }
+
+        assertEquals(2L, storedFact().revision)
+        val kept = vault.pendingCard("pending_review")!!
+        assertEquals(PendingStatus.PENDING_STATUS_ANSWERED, kept.question.status)
+        assertEquals(2L, kept.question.revision)
+        assertEquals("總部營運長", kept.answer)
+    }
+
     // ---------------------------------------------------------------- 駕駛
+
+    private fun letter(subject: String, revision: Long = 1): Letter = Letter.newBuilder()
+        .setWorkspaceId("ws_test")
+        .setDraftId(draftId)
+        .setLetterId("let_review")
+        .setRevision(revision)
+        .setSubject(subject)
+        .setChannel(LetterChannel.LETTER_CHANNEL_EMAIL)
+        .build()
+
+    private fun todo(text: String, revision: Long): TodoCard = TodoCard.newBuilder()
+        .setWorkspaceId("ws_test")
+        .setTodoId("todo_review")
+        .setDraftId(draftId)
+        .setText(text)
+        .setState(TodoState.TODO_STATE_SUGGESTED)
+        .setRevision(revision)
+        .setDue(TodoDue.newBuilder().setState(TodoDueState.TODO_DUE_STATE_PENDING).build())
+        .build()
 
     private fun nextMorning(): Long = clock.now + 25 * 60 * 60 * 1000L
 
