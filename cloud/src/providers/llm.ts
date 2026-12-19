@@ -1,5 +1,5 @@
 import type { Ephemeral } from "../ephemeral";
-import type { DraftPlan, DraftSourceKind, DraftTranscriptLine, PlanAttachment, PlanBrand, PlanDeal, PlanRecipient, TokenUsage } from "../draftProtocol";
+import type { DraftPlan, DraftSourceKind, DraftTranscriptLine, PlanAttachment, PlanBrand, PlanDeal, PlanDealFact, PlanRecipient, TokenUsage } from "../draftProtocol";
 import { MEDDIC_FRAMEWORK, parseDueText } from "../draftProtocol";
 import type { BrandId, WorkspaceId } from "../ids";
 import { SummarizeFailure } from "../../../contract/gen/ts/missy/v2/summarization_pb.js";
@@ -11,6 +11,7 @@ export type {
   PlanAttachment,
   PlanBrand,
   PlanDeal,
+  PlanDealFact,
   PlanEvidence,
   PlanFramework,
   PlanFrameworkFacet,
@@ -30,7 +31,7 @@ export type {
  * 變更只能走帶 `client_mutation_id` 與版本鎖的路由。
  */
 /** 摘要與 MEDDIC 只保留一句短摘錄；待辦與待查的引用不帶摘錄（local_source.proto）。 */
-export { MAX_SOURCE_EXCERPT_CHARS } from "../draftProtocol";
+export { MAX_DEAL_FACTS, MAX_SOURCE_EXCERPT_CHARS } from "../draftProtocol";
 
 export type LlmResult<T> =
   | { readonly ok: true; readonly value: T; readonly usage?: TokenUsage }

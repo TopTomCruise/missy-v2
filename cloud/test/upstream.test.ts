@@ -506,7 +506,7 @@ describe("opendesign deepseek-v4.1-flash（串流）", () => {
     const input = {
       ...draftInput(),
       brands: [{ brandId: "brand_qinghe", displayName: "晴禾選品" }],
-      deals: [{ dealId: "deal_wudian", brandId: "brand_qinghe", shortName: "五店擴點" }],
+      deals: [{ dealId: "deal_wudian", brandId: "brand_qinghe", shortName: "五店擴點", facts: [] }],
     };
     const result = await llmClient(upstream.fetch).draft(input);
 
