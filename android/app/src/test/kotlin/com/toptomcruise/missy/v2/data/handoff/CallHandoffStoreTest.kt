@@ -13,8 +13,10 @@ import com.toptomcruise.missy.v2.data.handoff.HandoffFixtures.WORKSPACE
 import com.toptomcruise.missy.v2.data.handoff.HandoffFixtures.handoff
 import com.toptomcruise.missy.v2.data.handoff.HandoffFixtures.open
 import com.toptomcruise.missy.v2.data.handoff.HandoffFixtures.wavBytes
+import com.toptomcruise.missy.v2.data.domain.Retention
 import com.toptomcruise.missy.v2.data.testDatabase
 import com.toptomcruise.missy.v2.data.upload.ProcessingCoordinator
+import com.toptomcruise.missy.v2.data.upload.RetentionCleanup
 import java.io.File
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
@@ -255,6 +257,124 @@ class CallHandoffStoreTest {
         assertTrue(names.none { it.contains("886") || it.contains("王") }, "檔名不能含電話或姓名：$names")
         val session = vault.session(stored.recordingId)!!
         assertTrue(session.recording_id.matches(Regex("""rec_[0-9a-f]{30}""")))
+    }
+
+    @Test
+    fun `異常帳號值只在 recordings 底下寫自己的檔且不碰正常帳號`() {
+        val normal = stored(store().accept(handoff(), open()))
+        val normalFiles = vault.segments(normal.recordingId).associate { it.file_path to File(it.file_path).readBytes().toList() }
+        val recordings = File(filesDir, "recordings").toPath().normalize().toFile()
+        val oddDirectories = mutableMapOf<String, File>()
+        val oddRecordings = mutableMapOf<String, File>()
+        val oddVaults = mutableMapOf<String, Vault>()
+
+        for ((odd, handoffId) in listOf(".." to "hnd_odd_dotdot", "." to "hnd_odd_dot")) {
+            val oddVault = Vault(testDatabase(), clock)
+            val oddStored = stored(
+                CallHandoffStore(oddVault, filesDir, clock, odd, "dev_odd", 3, HandoffFixtures.Ownership())
+                    .accept(handoff(handoffId = handoffId), open()),
+            )
+            val files = oddVault.segments(oddStored.recordingId).map { File(it.file_path).toPath().normalize().toFile() }
+            assertTrue(files.isNotEmpty(), "帳號 $odd 要真的寫下段檔")
+            files.forEach { file ->
+                assertTrue(
+                    file.path.startsWith(recordings.path + File.separator),
+                    "帳號 $odd 的段檔跑到 recordings 外：${file.path}",
+                )
+                assertEquals(
+                    recordings,
+                    file.parentFile.parentFile.parentFile,
+                    "帳號 $odd 的段檔要在 recordings/<該帳號目錄>/<場次>/ 底下：${file.path}",
+                )
+            }
+            assertFalse(
+                File(recordings, oddStored.recordingId).exists(),
+                "帳號 $odd 的場次不能直接放在共同目錄 recordings/ 下",
+            )
+            oddDirectories[odd] = files.first().parentFile.parentFile
+            oddRecordings[odd] = files.first().parentFile
+            oddVaults[odd] = oddVault
+        }
+        assertTrue(oddDirectories[".."] != oddDirectories["."], "兩個異常帳號值不能共用同一個目錄：$oddDirectories")
+
+        // 清理也只清自己的：兩個異常帳號各自清掉自己的場次目錄（帳號目錄留空），正常帳號的目錄與音檔不動。
+        val afterRetention = OCCURRED + Retention.AUDIO_MS + 1
+        for ((odd, oddVault) in oddVaults) {
+            RetentionCleanup.run(oddVault, filesDir, afterRetention)
+            assertFalse(oddRecordings.getValue(odd).exists(), "帳號 $odd 過期後要清得掉自己的場次目錄")
+            assertTrue(
+                oddDirectories.getValue(odd).listFiles().isNullOrEmpty(),
+                "帳號 $odd 清理完不能留下別的檔：${oddDirectories.getValue(odd).listFiles()?.toList()}",
+            )
+            assertTrue(handoffDir(WORKSPACE, normal.recordingId).isDirectory, "帳號 $odd 的清理不能動到正常帳號的目錄")
+        }
+        assertEquals(
+            normalFiles,
+            vault.segments(normal.recordingId).associate { it.file_path to File(it.file_path).readBytes().toList() },
+            "正常帳號的音檔不能被異常帳號的寫入或清理動到",
+        )
+        assertTrue(handoffDir(WORKSPACE, normal.recordingId).isDirectory, "正常帳號的既有位置不變")
+    }
+
+    @Test
+    fun `異常帳號值的同一份重送仍只一場`() {
+        val oddVault = Vault(testDatabase(), clock)
+        val ownershipForOdd = HandoffFixtures.Ownership()
+        fun store() = CallHandoffStore(oddVault, filesDir, clock, "..", "dev_odd", 3, ownershipForOdd)
+
+        val first = stored(store().accept(handoff(), open()))
+        val second = stored(store().accept(handoff(), open()))
+
+        assertTrue(second.duplicate, "重送不是新的一場")
+        assertEquals(first.recordingId, second.recordingId)
+        assertEquals(1, oddVault.allSessions().size)
+        assertEquals(2, oddVault.segments(first.recordingId).size, "重送不覆蓋掉第一份的各段")
+    }
+
+    @Test
+    fun `保留期清理只清自己帳號的交接目錄`() {
+        val mine = stored(store().accept(handoff(), open()))
+        val otherVault = Vault(testDatabase(), clock)
+        val theirs = stored(
+            CallHandoffStore(otherVault, filesDir, clock, OTHER_WORKSPACE, "dev_other", 3, HandoffFixtures.Ownership())
+                .accept(handoff(handoffId = "hnd_other_account"), open()),
+        )
+        val mineDir = handoffDir(WORKSPACE, mine.recordingId)
+        val theirsDir = handoffDir(OTHER_WORKSPACE, theirs.recordingId)
+        assertTrue(mineDir.isDirectory && theirsDir.isDirectory)
+
+        val afterRetention = OCCURRED + Retention.AUDIO_MS + 1
+        RetentionCleanup.run(vault, filesDir, afterRetention)
+
+        assertFalse(mineDir.exists(), "過期的交接目錄要在保留期到了之後清掉")
+        assertTrue(theirsDir.isDirectory, "甲的清理不能動到乙的目錄")
+        assertTrue(vault.segments(mine.recordingId).all { it.audio_removed == 1L })
+
+        RetentionCleanup.run(otherVault, filesDir, afterRetention)
+        assertFalse(theirsDir.exists())
+    }
+
+    /**
+     * 審查反例 r3d 的結論（票 #181 補強）：助手把「撞到 24 段上限」與「不是掛斷時收的（RECONCILE）」
+     * 都寫成 complete=false，durationMs 又是音檔長度（等於各段之和），V2 分不出完整與截斷，
+     * 所以一律保守拒收：助手只刪 STORED 的那一份，原音還在，等契約能分再說。
+     */
+    @Test
+    fun `無法證明完整的交接一律拒收且助手留著原音`() {
+        val cannotProve = handoff(segments = 2, complete = false, durationMs = 2_000)
+
+        val result = store().accept(cannotProve, open())
+
+        assertEquals(CallHandoffResult.Rejected(CallHandoffStore.REASON_TOO_MANY_SEGMENTS), result)
+        assertEquals(
+            HandoffProtocol.STATUS_REJECTED to CallHandoffStore.REASON_TOO_MANY_SEGMENTS,
+            HandoffAck.of(result),
+            "回 REJECTED 助手才不會刪掉唯一的原音",
+        )
+        assertEquals(CallHandoffStore.REASON_TOO_MANY_SEGMENTS, vault.handoffReceipt(HANDOFF_ID)!!.reason)
+        assertTrue(vault.allSessions().isEmpty(), "無法證明完整的不能當成完整的一場")
+        assertFalse(handoffDir(WORKSPACE, HandoffProtocol.recordingIdFor(HANDOFF_ID)).exists(), "不留半份檔")
+        assertEquals(result, store().accept(cannotProve, open()), "重送同一個答案，不進第二條路")
     }
 
     @Test
