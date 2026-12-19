@@ -171,6 +171,65 @@ class CalendarRepositoryTest {
     }
 
     @Test
+    fun firstGrantStartsEmptyAndManualChoiceIncludingUncheckingAllIsRememberedAcrossReopen() {
+        val db = testDatabase()
+        val source = FakeSource(allCalendars, allEvents)
+        val repo = repository(Vault(db, clock, { taipei }), source) { true }
+
+        // 首次允許：全部未勾、零行程讀取（只讀行事曆 metadata）。
+        await { repo.calendar.value.catalogLoaded }
+        assertTrue(repo.calendar.value.allowed)
+        assertEquals(0, repo.calendar.value.selectedCount)
+        assertEquals(4, repo.calendar.value.calendars.size)
+        assertTrue("首次授權不可預先勾選", repo.calendar.value.calendars.none { it.selected })
+        assertTrue("首次授權不自動讀任何行程", source.eventRequests.isEmpty())
+
+        // 使用者手動勾一本：只讀那一本的行程，選過就記住。
+        repo.setCalendarSelected("work", true)
+        await { repo.calendarSnapshot()?.events?.map { it.calendarId } == listOf("work") }
+        assertEquals(1, repo.calendar.value.selectedCount)
+        assertEquals("work", repo.calendar.value.calendars.single { it.selected }.id)
+        assertEquals(setOf("work"), source.eventRequests.last())
+
+        // 重開（同一個資料庫的新 Vault／Repository）：仍記住手選的工作，也只讀那一本。
+        val reopenedSource = FakeSource(allCalendars, allEvents)
+        val reopened = repository(Vault(db, clock, { taipei }), reopenedSource) { true }
+        await {
+            reopened.calendar.value.catalogLoaded &&
+                reopened.calendarSnapshot()?.events?.map { it.calendarId } == listOf("work")
+        }
+        assertEquals(1, reopened.calendar.value.selectedCount)
+        assertEquals(
+            mapOf("work" to true, "personal" to false, "family" to false, "holiday" to false),
+            reopened.calendar.value.calendars.associate { it.id to it.selected },
+        )
+        assertTrue(reopenedSource.eventRequests.isNotEmpty())
+        assertTrue("重開後只讀手選的那一本", reopenedSource.eventRequests.all { it == setOf("work") })
+        assertEquals(listOf("晴禾選品・五店擴點討論"), reopened.calendarSnapshot()?.events?.map { it.title })
+
+        // 主動全部取消：立刻 0 個、不讀行程；再重開仍是 0 個、零行程讀取，且是已允許不是未允許。
+        val eventReadsBeforeUncheck = reopenedSource.eventRequests.size
+        reopened.setCalendarSelected("work", false)
+        await {
+            reopened.calendar.value.selectedCount == 0 &&
+                reopened.calendarSnapshot()?.events.orEmpty().isEmpty()
+        }
+        assertTrue(reopened.calendar.value.allowed)
+        assertTrue(reopened.calendar.value.calendars.none { it.selected })
+        assertEquals("全部取消後不再讀行程", eventReadsBeforeUncheck, reopenedSource.eventRequests.size)
+
+        val zeroSource = FakeSource(allCalendars, allEvents)
+        val zeroReopened = repository(Vault(db, clock, { taipei }), zeroSource) { true }
+        await { zeroReopened.calendar.value.catalogLoaded }
+        assertTrue("0 個是已允許，要與權限被撤銷的未允許區分", zeroReopened.calendar.value.allowed)
+        assertEquals(4, zeroReopened.calendar.value.calendars.size)
+        assertEquals(0, zeroReopened.calendar.value.selectedCount)
+        assertTrue("全部取消重開仍全部未勾", zeroReopened.calendar.value.calendars.none { it.selected })
+        assertTrue("全部取消重開後零行程讀取", zeroSource.eventRequests.isEmpty())
+        assertTrue(zeroReopened.calendarSnapshot()?.events.orEmpty().isEmpty())
+    }
+
+    @Test
     fun readFailureKeepsLastSuccessfulSnapshotAndClearlyReportsFailure() {
         val db = testDatabase()
         val vault = Vault(db, clock, { taipei })

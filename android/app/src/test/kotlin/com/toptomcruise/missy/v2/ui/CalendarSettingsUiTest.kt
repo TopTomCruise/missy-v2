@@ -51,6 +51,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -186,6 +187,36 @@ class CalendarSettingsUiTest {
         compose.waitForIdle()
         assertTrue("回到設定總覽顯示已選數量", textExists("已選 1 個") || textExists("1 個"))
         assertEquals(1, presenter.ui.value.calendar.selectedCount)
+
+        // 重新進入仍記得剛才手動選的那本（個人）。
+        clickTag("settings-calendar")
+        awaitPresenter { presenter.ui.value.calendarPage == CalendarPage.SELECTION && repository.calendar.value.catalogLoaded }
+        compose.waitForIdle()
+        compose.onNodeWithTag("calendar-row:personal").assertIsOn()
+        compose.onNodeWithTag("calendar-row:work").assertIsOff()
+        assertTrue(textExists("已選 1 個"))
+
+        // 主動全部取消：記住 0 個；完成後設定列顯示 0 個（不是未允許），再進入仍全部未勾。
+        clickTag("calendar-row:personal")
+        awaitRepository {
+            repository.calendar.value.selectedCount == 0 &&
+                repository.calendarSnapshot()?.events.orEmpty().isEmpty()
+        }
+        compose.waitForIdle()
+        compose.onNodeWithTag("calendar-row:personal").assertIsOff()
+        assertTrue(textExists("已選 0 個"))
+        clickTag("calendar-done")
+        awaitPresenter { presenter.ui.value.calendarPage == CalendarPage.NONE && presenter.ui.value.screen == T1Screen.Settings }
+        compose.waitForIdle()
+        assertTrue("全部取消後設定列顯示 0 個", textExists("0 個"))
+        assertFalse("0 個不可寫成未允許", textExists("未允許"))
+        clickTag("settings-calendar")
+        awaitPresenter { presenter.ui.value.calendarPage == CalendarPage.SELECTION && repository.calendar.value.catalogLoaded }
+        compose.waitForIdle()
+        assertEquals(4, countCalendarRows())
+        compose.onNodeWithTag("calendar-row:personal").assertIsOff()
+        compose.onNodeWithTag("calendar-row:work").assertIsOff()
+        assertTrue(textExists("已選 0 個"))
     }
 
     @Test
