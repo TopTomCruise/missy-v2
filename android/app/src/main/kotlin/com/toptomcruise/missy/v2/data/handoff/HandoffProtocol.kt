@@ -68,7 +68,15 @@ object HandoffProtocol {
      */
     const val HELPER_PACKAGE = "com.toptomcruise.missy.recorderhelper"
     const val HELPER_RECEIVER = "$HELPER_PACKAGE.RecorderHelperReceiver"
+    const val HELPER_ACTIVITY = "$HELPER_PACKAGE.MainActivity"
     const val HELPER_FILES_AUTHORITY = "$HELPER_PACKAGE.files"
+
+    /** 助手狀態 provider（小 app 的 v2Debug 變體沿用同一個 applicationId，只換簽章權限）。 */
+    const val STATUS_AUTHORITY = "$HELPER_PACKAGE.status"
+    const val STATUS_URI = "content://$STATUS_AUTHORITY/status"
+
+    /** 目前小 app（0.1.0-r05）versionCode 是 100；低於它且簽章可確認才是「要更新」。 */
+    const val MIN_HELPER_VERSION_CODE = 100L
 
     /** V2 自己的簽章權限；小 app 的 V2 版建置也宣告這一個。 */
     const val PERMISSION = "com.toptomcruise.missy.v2.permission.RECORDER_HANDOFF"

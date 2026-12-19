@@ -18,6 +18,7 @@ import com.toptomcruise.missy.v2.data.deal.FactActionAvailability
 import com.toptomcruise.missy.v2.data.draft.PendingAnswerAvailability
 import com.toptomcruise.missy.v2.data.draft.SuggestionDecisionAvailability
 import com.toptomcruise.missy.v2.data.draft.TodoActionAvailability
+import com.toptomcruise.missy.v2.data.handoff.RecorderSourceKind
 
 /** 示意稿右側狀態清單；順序與 HTML 相同，測試會逐一走過。 */
 enum class T1StateId(val group: String, val label: String) {
@@ -121,9 +122,22 @@ enum class T1StateId(val group: String, val label: String) {
     N3("N", "待辦・單件"),
     N10("N", "待辦・已完成＋還有下一件"),
     N12("N", "待辦・已移除"),
+
+    H1("H", "設定・通話自動錄音（正在確認）"),
+    H2("H", "設定・通話自動錄音（可用）"),
+    H3("H", "通話自動錄音・正在確認"),
+    H4("H", "通話自動錄音・未安裝"),
+    H4D("H", "通話自動錄音・下載助手說明面板"),
+    H5("H", "通話自動錄音・需配對"),
+    H6("H", "通話自動錄音・要更新"),
+    H6D("H", "通話自動錄音・更新助手說明面板"),
+    H7("H", "通話自動錄音・不可用"),
+    H8("H", "通話自動錄音・可用"),
+    H9("H", "通話自動錄音・來源無法確認"),
+    H10("H", "通話自動錄音・讀不到狀態"),
 }
 
-enum class T1Screen { Home, Recording, Processing, Draft, Pager, Transcript, Due, Settings, Brand, Deal }
+enum class T1Screen { Home, Recording, Processing, Draft, Pager, Transcript, Due, Settings, Brand, Deal, CallRecording }
 
 enum class DraftTab(val title: String) {
     Summary("摘要"),
@@ -652,6 +666,50 @@ data class SettingsView(
     val logoutAllError: String? = null,
 )
 
+/** 票 #183：通話自動錄音設定頁的狀態卡種類；錯誤狀態各有自己的句子與可採取動作。 */
+enum class CallHelperKind {
+    CHECKING,
+    NOT_INSTALLED,
+    SETUP_INCOMPLETE,
+    UPDATE_REQUIRED,
+    UNAVAILABLE_REPORTED,
+    UNAVAILABLE_UNTRUSTED,
+    UNAVAILABLE_READ_FAILURE,
+    READY,
+}
+
+enum class CallHelperActionKind { RECHECK, DOWNLOAD_NOTICE, OPEN_PAIR, UPDATE_NOTICE, OPEN_REPAIR, OPEN_APP }
+
+enum class CallHelperTone { NORMAL, WARN, DONE }
+
+enum class CallHelperSheetKind { DOWNLOAD_NOTICE, UPDATE_NOTICE }
+
+data class CallHelperSourceView(
+    val kind: RecorderSourceKind,
+    val name: String,
+    val value: String,
+    val enabled: Boolean,
+)
+
+/** 通話自動錄音頁與設定列共用的一份投影；文字與能否按都只從這裡來。 */
+data class CallHelperView(
+    val kind: CallHelperKind = CallHelperKind.CHECKING,
+    val title: String = "正在確認",
+    val body: String = "正在確認手機上的通話錄音助手，請稍等。",
+    val actionKind: CallHelperActionKind = CallHelperActionKind.RECHECK,
+    val actionLabel: String = "重新確認",
+    val actionPrimary: Boolean = false,
+    val tone: CallHelperTone = CallHelperTone.NORMAL,
+    val topbarRecheck: Boolean = false,
+    val pendingLabel: String = "正在確認",
+    val pendingDetail: String? = null,
+    val pendingWarn: Boolean = false,
+    val lastLabel: String = "正在確認",
+    val sources: List<CallHelperSourceView> = emptyList(),
+    val summaryLabel: String = "正在確認",
+    val summaryTone: CallHelperTone = CallHelperTone.NORMAL,
+)
+
 /** 票 #60：設定頁與案子頁共用的 Gmail 連接畫面狀態（只有一個來源）。 */
 data class GmailView(
     val state: com.toptomcruise.missy.v2.data.state.GmailConnectionStateUi =
@@ -826,6 +884,17 @@ interface T1Actions {
     fun askDisconnectGmail() = Unit
     fun cancelDisconnectGmail() = Unit
     fun confirmDisconnectGmail() = Unit
+
+    /** 票 #183：設定列的「通話自動錄音」入口與頁面動作。 */
+    fun openCallHelperPage() = Unit
+    fun closeCallHelperPage() = Unit
+
+    /** 使用者主動重查（卡內重新確認或頂欄重新確認）：進入正在確認再查，不觸發補送。 */
+    fun recheckCallHelper() = Unit
+    fun openCallHelperApp() = Unit
+    fun openCallHelperDownloadNotice() = Unit
+    fun openCallHelperUpdateNotice() = Unit
+    fun dismissCallHelperSheet() = Unit
 }
 
 object NoActions : T1Actions
@@ -847,6 +916,8 @@ data class T1Ui(
     val login: LoginView = LoginView(),
     val settings: SettingsView = SettingsView(),
     val gmail: GmailView = GmailView(),
+    val callHelper: CallHelperView = CallHelperView(),
+    val callHelperSheet: CallHelperSheetKind? = null,
     val sheet: SheetState? = null,
     val notice: NoticeView? = null,
     val playback: PlaybackView? = null,

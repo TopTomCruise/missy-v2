@@ -32,15 +32,21 @@ object T1Format {
     fun monthDay(date: java.time.LocalDate): String = "${date.monthValue}月${date.dayOfMonth}日"
 
     /** 首頁開會時間：今天只寫「今天 09:30」，更早／更晚就加日期，不捏造會議名。 */
-    fun started(ms: Long, nowMs: Long = System.currentTimeMillis()): String {
+    fun started(ms: Long, nowMs: Long = System.currentTimeMillis()): String =
+        started(ms, nowMs, ZoneId.systemDefault())
+
+    /** 票 #183：同一套「今天/昨天/日期」規則，時間與跨日判斷共用同一個時區。 */
+    fun started(ms: Long, nowMs: Long, zone: ZoneId): String {
         if (ms <= 0) return ""
-        val local = Instant.ofEpochMilli(ms).atZone(ZoneId.systemDefault())
-        val today = Instant.ofEpochMilli(nowMs).atZone(ZoneId.systemDefault()).toLocalDate()
-        return when (local.toLocalDate()) {
-            today -> "今天 ${clock(ms)}"
-            today.minusDays(1) -> "昨天 ${clock(ms)}"
-            today.plusDays(1) -> "明天 ${clock(ms)}"
-            else -> "${date(ms)} ${clock(ms)}"
+        val local = Instant.ofEpochMilli(ms).atZone(zone)
+        val today = Instant.ofEpochMilli(nowMs).atZone(zone).toLocalDate()
+        val day = local.toLocalDate()
+        val time = String.format(Locale.TAIWAN, "%02d:%02d", local.hour, local.minute)
+        return when (day) {
+            today -> "今天 $time"
+            today.minusDays(1) -> "昨天 $time"
+            today.plusDays(1) -> "明天 $time"
+            else -> "${date(day)} $time"
         }
     }
 
