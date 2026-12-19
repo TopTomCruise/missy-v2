@@ -446,7 +446,7 @@ body.shot :is(.pill, .ib, .draft-expand .arrow, .fab-missy, .player .bar i) { tr
           <li><b>交接與來源取自 V0 RecorderHandoffSection／RecorderSourcesSection：</b>通話來源固定「電話／LINE 通話／雲端分機／Google Meet」，此頁唯讀、開關在助手裡；交接顯示「待交接 N 段／上次交接」。V0 在 CHECKING／NOT_INSTALLED 時整段隱藏，本稿改成每列如實寫「正在確認／尚未開始／還沒有交接／尚未安裝」，讓「正在確認」永遠不會讀成 0 段，也讓欄位不跳動。</li>
           <li><b>設定入口取自 V0 SettingsScreen 錄音組與 calendar-mock 的設定列型：</b>「錄音」分組放「待錄／通話自動錄音」兩列；其他設定（Gmail、帳號與裝置、LINE 名稱條件）不在本稿重畫。</li>
           <li><b>不搬 V0 的 CallBrandReview 逐通選品牌：</b>通話草稿沿用既有草稿頁與 t15-deal-mock 的歸案卡（確認／改選／開新案／稍後、右滑確認、左滑稍後、4 秒復原）；改選只示範同品牌另一案，不重畫跨品牌選案面板。</li>
-          <li><b>本機標籤（#182）：</b>標籤只存在原手機；換手機打開或舊場次沒有這筆資料時，整個通話對象與方向區塊省略、不留空欄。名稱來自通話紀錄權限與聯絡人比對；沒權限只少名稱，其餘照常。畫面不顯示電話號碼全文，也不虛構任何號碼。</li>
+          <li><b>本機標籤（#182）：</b>標籤只存在原手機；換手機（D2）或原手機舊逐字稿（D3）沒有這筆資料時，整個通話對象與方向區塊省略、不留空欄。逐字稿與原音只留原手機：D2 換手機只保留同步草稿，草稿頁省略「逐字稿」分頁與所有時間碼來源入口、不提供原音面板或播放，頁首說明逐字稿與原音只留在原手機；D3 是原手機有逐字稿但沒有通話標籤，從狀態清單仍可看舊逐字稿與來源面板。名稱來自通話紀錄權限與聯絡人比對；沒權限只少名稱，其餘照常。畫面不顯示電話號碼全文，也不虛構任何號碼。</li>
           <li><b>助手操作（#183）：</b>下載助手、配對助手、更新助手、助手修復、開啟助手都用標「（模擬）」的底部面板代替，不開其他 App、不下載、不配對、不要求任何權限，也沒有任何外部連結。</li>
           <li><b>首頁範圍：</b>「下一場／開始錄音」與待辦沿用 calendar-mock／t1-flow-mock 的既有卡片型，只作為首頁上下脈絡；按下只提示其他示意稿，不重畫行事曆或收音流程。</li>
         </ol>
@@ -603,10 +603,10 @@ const STATES = [
     '「草稿」區 1 張：晴禾選品字標、今天 14:06、「通話草稿好了」、call-id「來電・和林玉芬的通話」、結論、1 封信稿・2 張待辦・1 處待查；收起時露細項第一行淡出預覽；右下 48dp 圓形展開箭頭；「稍後」＋「逐項處理（4 項）」＋⋯ 更多動作。',
     '本機通話標籤投影到草稿卡；DraftCard{conclusion, counts, startedLabel}；Draft 已有品牌猜測晴禾選品。'),
   ST('A4', 'A', 3, '通話草稿・摘要與歸案卡',
-    '從 A3 點「看全文／逐項處理」，或 A5 返回。',
-    '確認／右滑 → A6 已歸到（4 秒復原）；稍後／左滑 → 原地稍後（可復原）；改選 → 原地列同品牌另一案；開新案 → 原地輸入短名稱；分頁「逐字稿」→ A5；時間碼 → 底部來源面板；返回 → A3。',
-    '頂欄「通話草稿」；頁首字標晴＋「和林玉芬的通話」＋「來電」chip＋今天 14:06・18 分鐘＋原音保留到 12月25日（五）；歸案卡「這場是（系統猜的）晴禾選品・五店擴點」＋稍後／改選／開新案／確認（右滑確認、左滑稍後）；分頁 摘要／MEDDIC／待辦／信稿／逐字稿；摘要：墨色結論卡、重點 2 條附 pen 藍時間碼、待查 1 處、Missy 建議。',
-    '本機通話標籤（頁首）；Draft＋本地歸案卡{候選 deal、guess、expand pick/new、4 秒復原}；沿用既有歸案流程，不進 CallBrandReview；Draft 分頁沿用 T1。'),
+    '從 A3 點「看全文／逐項處理」，或 A5 返回；從 D2（換手機）或 D3（原機舊逐字稿）進來時共用此頁但資料範圍不同。',
+    '確認／右滑 → A6 已歸到（4 秒復原）；稍後／左滑 → 原地稍後（可復原）；改選 → 原地列同品牌另一案；開新案 → 原地輸入短名稱；分頁「逐字稿」→ A5（只有非 remoteOnly 才出現）；時間碼 → 底部來源面板（只有非 remoteOnly 才有）；返回 → 生命週期對應的首頁（A3／D2）。',
+    '頂欄「通話草稿」；頁首字標晴＋「和林玉芬的通話」＋「來電」chip＋今天 14:06・18 分鐘＋原音保留到 12月25日（五）；歸案卡「這場是（系統猜的）晴禾選品・五店擴點」＋稍後／改選／開新案／確認（右滑確認、左滑稍後）；分頁 摘要／MEDDIC／待辦／信稿／逐字稿；摘要：墨色結論卡、重點 2 條附 pen 藍時間碼、待查 1 處、Missy 建議。從 D2 換手機進來時（remoteOnly）：頁首以品牌為題並寫「這台手機只有同步草稿；逐字稿與原音只留在原手機。」，只有摘要／MEDDIC／待辦／信稿四個分頁，沒有逐字稿分頁、時間碼來源按鈕或原音播放。',
+    '本機通話標籤（頁首；D2／D3 沒有）；Draft＋本地歸案卡{候選 deal、guess、expand pick/new、4 秒復原}；沿用既有歸案流程，不進 CallBrandReview；Draft 分頁沿用 T1；D2 remoteOnly 沒有本機 Transcript／原音。'),
   ST('A5', 'A', 2, '逐字稿・來電（和林玉芬的通話）',
     '從 A4 點「逐字稿」分頁，或側欄直接開此狀態。',
     '點時間碼 → 底部「來源」面板（可切換模擬播放、✕／scrim／Esc 關閉）；返回 → A4 摘要。',
@@ -648,30 +648,30 @@ const STATES = [
     '頁首晴禾選品字標＋「這通通話」＋「來電」chip＋今天 14:06・18 分鐘＋淡字說明「手機沒有開放通話紀錄權限，所以只顯示『這通通話』；其餘照常。」＋保留期限；5 句逐字稿與 A5 相同。',
     '本機通話標籤缺名稱，方向來自 HandoffSource；權限未給只影響名稱，不影響逐字稿、時間碼或來源面板。'),
   ST('D1', 'D', 0, '首頁・正在處理（本機標籤不存在）',
-    '換手機／換帳號或舊場次沒有這筆本機標籤（模擬事件「換手機打開」）。',
-    '點「查看」→ 處理進度只顯示今天 14:06・18 分鐘（不寫通話對象）；模擬事件或側欄到 D2、D3。',
+    '本機沒有這筆通話標籤（例如換帳號，或標籤尚未寫入的處理中場次；不是 D2 的換手機同步草稿）。',
+    '點「查看」→ 處理進度只顯示今天 14:06・18 分鐘（不寫通話對象）；模擬事件或側欄到 D2（換手機已同步草稿）、D3（原手機舊逐字稿）。',
     '首頁「正在處理」卡：電話圖示、只有「今天 14:06」；整個「來電／去電＋和某某的通話」區塊不出現、不留空欄；「正在轉逐字稿」、第 2／5 段、進度條照常。',
     '本機通話標籤不存在（不是空字串）；畫面省略整個標籤投影；RecordingSession 時間與音檔仍可讀。'),
-  ST('D2', 'D', 1, '首頁・草稿卡（本機標籤不存在）',
-    '換另一支手機打開已同步的草稿（雲端有草稿，本機沒有通話標籤）；模擬事件「換手機打開（沒有本機標籤）」。',
-    '展開、看全文／逐項處理、稍後、齒輪照常；草稿頁頁首改以品牌晴禾選品為題，沒有方向與對象列。',
-    '「草稿」區 1 張：晴禾選品字標、今天 14:06、「通話草稿好了」、結論與項數；卡片上完全沒有「來電／去電」「這通通話」或空欄位。',
-    'Draft 來自雲端同步；本機通話標籤表沒有此 recordingId；不從其他手機帳號借標籤、不顯示佔位字。'),
-  ST('D3', 'D', 2, '逐字稿・本機標籤不存在（整段省略）',
-    '本機有逐字稿但沒有本機標籤的舊場次；或側欄直接開。',
-    '時間碼 → 來源面板；返回 → 沒有標籤的草稿摘要（頁首以品牌為題）。',
-    '頁首晴禾選品字標＋品牌「晴禾選品」＋今天 14:06・18 分鐘＋逐字稿保留到 1月17日；沒有方向 chip、沒有「這通通話」、沒有「通話對象」空欄；5 句逐字稿與 A5 相同。',
-    '本機 Transcript 存在；本機通話標籤不存在 → 整段省略、不留空白欄位；重開 App 見到的結果一致。'),
+  ST('D2', 'D', 1, '首頁・草稿卡（換手機・只有同步草稿）',
+    '換另一支手機打開已同步的草稿（雲端有草稿；這台手機沒有本機通話標籤、逐字稿與原音）；模擬事件「換手機打開（沒有本機標籤）」。',
+    '展開、看全文／逐項處理、稍後、齒輪照常；看全文／逐項處理 → 只有同步草稿的通話草稿頁（沒有「逐字稿」分頁與時間碼來源按鈕，也不能開來源面板或播放）；返回 → D2。',
+    '「草稿」區 1 張：晴禾選品字標、今天 14:06、「通話草稿好了」、結論與項數；卡片上完全沒有「來電／去電」「這通通話」或空欄位；展開後與草稿頁都只有摘要／MEDDIC／待辦／信稿。',
+    'Draft 來自雲端同步；本機沒有通話標籤、Transcript 與原音（remoteOnly）；草稿頁頁首寫「這台手機只有同步草稿；逐字稿與原音只留在原手機。」，省略逐字稿分頁、時間碼來源按鈕與原音面板。'),
+  ST('D3', 'D', 2, '逐字稿・原手機舊場次（沒有標籤）',
+    '原手機上的舊場次：本機有逐字稿與原音，但沒有本機通話標籤；從側欄狀態清單直接開（不是從 D2 的換手機草稿頁進入）。',
+    '點時間碼 → 底部「來源」面板（原機可看原話與示範播放）；返回 → 沒有標籤的草稿摘要（頁首以品牌為題）；D3 不由 D2 草稿頁的逐字稿分頁進入。',
+    '頁首晴禾選品字標＋品牌「晴禾選品」＋今天 14:06・18 分鐘＋逐字稿保留到 1月17日；沒有方向 chip、沒有「這通通話」、沒有「通話對象」空欄；5 句逐字稿與 A5 相同，原機時間碼仍可按開來源面板。',
+    '原手機本機 Transcript 與原音存在；本機通話標籤不存在 → 通話對象整段省略、不留空白欄位；D2（換手機）不走這條路。'),
   ST('E1', 'E', 4, '設定・通話自動錄音（正在確認）',
     '首頁右上齒輪，剛打開 App、助手第一次還沒回答（或從助手頁返回時帶回已確認狀態）。',
     '點「通話自動錄音」列 → E2（正在確認）；「待錄／讀取的行事曆」列 → 快訊提示屬其他示意稿；返回 → A3。',
     '設定頁「錄音」組：待錄「未啟用」、通話自動錄音「正在確認」；「行事曆」組：讀取的行事曆「1 個」；三列皆整列可點 ≥56dp、列尾 ›；通話自動錄音列不寫 0、不寫可用。',
     '設定入口沿用 V0 SettingsScreen 錄音組；settingsSummary=RecorderHelperState.CHECKING 的投影；不在設定頁先寫 0 段或任何未確認來源狀態。'),
   ST('E2', 'E', 4, '通話自動錄音・正在確認',
-    '從 E1 點「通話自動錄音」，或任助手頁點頂欄重新確認。',
-    '點「重新確認」或頂欄重新確認 → 依 resolve 回到對應狀態（預設 E7 可用）；模擬事件可到 E3–E11；返回 → E1 設定（帶回目前狀態）。',
-    '頂欄「通話自動錄音」＋返回＋48dp 重新確認＋待錄 chip；狀態卡「正在確認／正在確認手機上的通話錄音助手，請稍等。」＋外框「重新確認」，無實心主鈕；交接兩列皆寫「正在確認」；通話來源四列皆寫「正在確認」；全頁沒有「0 段」。',
-    'RecorderHelperState.CHECKING：尚未取得助手回覆；pending/last 與 sources 皆未投影，用「正在確認」表示，不可投影成 0 段或未開啟。'),
+    '從 E1 點「通話自動錄音」，或 E3–E11 等助手頁點頂欄重新確認。',
+    '點卡內唯一的「重新確認」→ 依 resolve 回到對應狀態（預設 E7 可用）；模擬事件可到 E3–E11；返回 → E1 設定（帶回目前狀態）。',
+    '頂欄「通話自動錄音」＋返回＋待錄 chip（沒有第二個重新確認動作）；狀態卡「正在確認／正在確認手機上的通話錄音助手，請稍等。」＋唯一外框「重新確認」，無實心主鈕；交接兩列皆寫「正在確認」；通話來源四列皆寫「正在確認」；全頁沒有「0 段」。',
+    'RecorderHelperState.CHECKING：尚未取得助手回覆；pending/last 與 sources 皆未投影，用「正在確認」表示，不可投影成 0 段或未開啟；重新確認入口只有卡內一顆（DESIGN §1 同畫面不得重複入口）。'),
   ST('E3', 'E', 4, '通話自動錄音・未安裝',
     '助手回覆未安裝（模擬事件「助手回覆：未安裝」）。',
     '唯一主動作「下載助手」→ 底部（模擬）面板「完成下載並安裝（模擬）」→ E4 需配對；面板 ✕／取消／scrim／Esc 可返回；頂欄重新確認 → E2 再確認；返回 → E1 設定。',
@@ -726,7 +726,7 @@ const STATES = [
 
 /* ======================= contract 缺口清單 ======================= */
 const GAPS = [
-  '<b>通話場次本機標籤（#182）</b>：contract 目前的 Handoff／Draft／Transcript 沒有「通話對象與方向」本機標籤。需要 LocalCallLabel{recording_id, direction_label（來電／去電，來自 HandoffSource 的 PHONE_INCOMING／PHONE_OUTGOING）, counterpart_name?, created_at}，只存在原手機、依帳號隔離、換手機不回補；名稱取自通話紀錄權限＋聯絡人比對，查不到或沒權限時 counterpart_name=null，畫面顯示「這通通話」；標籤不存在時整段省略。不得把完整電話號碼寫進標籤或畫面。',
+  '<b>通話場次本機標籤（#182）</b>：contract 目前的 Handoff／Draft／Transcript 沒有「通話對象與方向」本機標籤。需要 LocalCallLabel{recording_id, direction_label（來電／去電，來自 HandoffSource 的 PHONE_INCOMING／PHONE_OUTGOING）, counterpart_name?, created_at}，只存在原手機、依帳號隔離、換手機不回補；名稱取自通話紀錄權限＋聯絡人比對，查不到或沒權限時 counterpart_name=null，畫面顯示「這通通話」；標籤不存在時整段省略。逐字稿與原音只留原機：換手機（D2）只有同步草稿，不得露出逐字稿分頁、時間碼來源面板或原音播放；原機無標籤舊逐字稿（D3）才可看本機逐字稿。不得把完整電話號碼寫進標籤或畫面。',
   '<b>通話錄音助手狀態（#183）</b>：RecorderHelperState（CHECKING／NOT_INSTALLED／UPDATE_REQUIRED／SETUP_INCOMPLETE／UNAVAILABLE／READY）與 problem（PAIRING_LOST／NOT_RESTORED_AFTER_BOOT／DAEMON_STOPPED）尚未進 contract；需要對應 UI projection，CHECKING 與 NOT_INSTALLED 不得投影成 0 段或空來源。',
   '<b>交接摘要與通話來源（#183）</b>：HandoffSummary{pending_count, oldest_pending_at, last_handoff_at} 與 RecorderSources[{kind: PHONE（來電＋去電共用）／LINE_CALL／CLOUD_PBX／GOOGLE_MEET, enabled}] 唯讀投影；pending 0 段只限已確認的助手狀態（READY）；CHECKING 一律「正在確認」。',
   '<b>助手操作入口（#183）</b>：下載助手／開啟助手配對／更新助手／開啟助手修復／開啟助手都由系統或外部助手 App 完成；示意稿用標「（模擬）」的底部面板代替，不接真實下載、權限、配對、電話或外連。V0 的 LINE 名稱條件與通知權限不在本稿重畫。',
@@ -741,14 +741,14 @@ const CHECKS = [
   ['§0 零思考・識別優於回憶／漸進式揭露', '草稿細項預設收起，點開才長出四列；歸案改選／開新案原地展開；助手頁五狀態各一句白話，不要求記狀態碼；缺口、V0 對照與規則只放側欄。', 'A3、A4、E2–E11、側欄'],
   ['§0 零焦慮・狀態可見', '處理中「第 2／5 段」＋靜態 Missy 想；歸案標「系統猜的」、確認後原地收據；助手六狀態各有標題與一句白話，錯誤頁寫原因；交接與來源用「已開啟／未開啟／正在確認／尚未開始／還沒有交接／尚未安裝／配對後顯示」文字，不只靠顏色。', 'A1、A2、A4、A6、E2–E11'],
   ['§0 零焦慮・即時回饋', '按壓 160ms scale(0.97)；加入待辦、確認／改選／開新案歸案、稍後、重新確認、完成助手操作都有快訊或原地狀態變化；草稿展開 200ms 原地長出；歸案卡拖曳中即時跟手、過門檻滑出。', 'A3、A4、A6、E2–E11、E7→E4 等'],
-  ['§0 高容錯・防呆', '沒通話紀錄權限只少名稱、其餘照常；本機標籤不存在整段省略不留空欄位；正在確認不寫 0 段、不顯示假來源；未安裝只有「下載助手」一個主動作、不顯示可用；開新案短名空白時「建立新案」停用；右滑才確認、左滑只稍後。', 'B1–B3、C1–C3、D1–D3、E2、E3、E8–E11、A4'],
+  ['§0 高容錯・防呆', '沒通話紀錄權限只少名稱、其餘照常；本機標籤不存在整段省略不留空欄位（D2 換手機的草稿頁另省略逐字稿分頁與時間碼來源按鈕、無原音播放；D3 原機舊逐字稿仍可看）；正在確認只有卡內一個重新確認、不寫 0 段、不顯示假來源；未安裝只有「下載助手」一個主動作、不顯示可用；開新案短名空白時「建立新案」停用；右滑才確認、左滑只稍後。', 'B1–B3、C1–C3、D1–D3、E2、E3、E8–E11、A4'],
   ['§0 高容錯・復原', '每頁左上返回；助手錯誤頁「再試一次／重新配對／重新檢查」可重走（或改走模擬事件）回到可用；歸案與草稿稍後有 4 秒復原或「現在處理」；所有面板可 ✕／取消／scrim／Esc 關閉。', 'A3、A4、A6、E8–E11、各 sheet'],
-  ['§1 檢驗1・一個主角與下一步', '每屏只有一張主卡與一顆實心主鈕：A4 確認（墨）、E3 下載助手、E4 開啟助手配對、E5 更新助手、E6 開啟助手修復、E8–E11 各一「再試一次／重新配對／重新檢查」；E2 正在確認只給外框「重新確認」；E7 可用「開啟助手」為外框安靜膠囊（同 V0）；首頁「開始錄音」紅只屬行事曆入口（示意稿不展開）。', '全 27 狀態'],
+  ['§1 檢驗1・一個主角與下一步', '每屏只有一張主卡與一顆實心主鈕：A4 確認（墨）、E3 下載助手、E4 開啟助手配對、E5 更新助手、E6 開啟助手修復、E8–E11 各一「再試一次／重新配對／重新檢查」；E2 正在確認只在卡內給外框「重新確認」（頂欄不放第二個動作）；E7 可用「開啟助手」為外框安靜膠囊（同 V0）；首頁「開始錄音」紅只屬行事曆入口（示意稿不展開）。', '全 27 狀態'],
   ['§1 檢驗2・順序服務理解', '處理步驟 1→4 依實際狀態（已加密存到手機→逐段轉成逐字稿→本機正式逐字稿→整理）；交接先「待交接」再「上次交接」；通話來源固定 電話→LINE 通話→雲端分機→Google Meet；逐字稿依時間碼排序。', 'A2、A5、B3、C3、D3、E2–E11'],
-  ['§1 檢驗3・證據可查', '逐字稿與筆記的時間碼是 pen 藍 chip，點開底部「來源」面板看原話、發言者與原音保留期限；不捏造時間碼；播放與進度只是示意且已標示，不會真的出聲。', 'A2、A4、A5、B3、C3、D3、來源 sheet'],
+  ['§1 檢驗3・證據可查', '逐字稿與筆記的時間碼是 pen 藍 chip，點開底部「來源」面板看原話、發言者與原音保留期限；不捏造時間碼；播放與進度只是示意且已標示，不會真的出聲；換手機（D2）只有同步草稿，頁首說明逐字稿與原音只留原機，草稿頁不提供逐字稿分頁、時間碼來源或播放入口。', 'A2、A4、A5、B3、C3、D3、D2 草稿頁、來源 sheet'],
   ['§1 檢驗4・三種聲音', '原話只在來源面板以 pen 藍＋「」呈現；Missy 建議用 sunken 底＋「Missy 建議」小標且不加「」；日期、時間、品牌、狀態、通話標籤等事實資料全用 text.primary；通話方向 chip 為 sunken 墨字。', 'A4、A5、來源 sheet'],
   ['§1 檢驗5・留白與克制', '每屏最多 1 張墨色結論卡（A4）與 1 顆實心主鈕；無彩色左邊條、無裝飾漸層、無 dashboard 卡牆；record 紅只給首頁「開始錄音」；天色只用在首頁頂層；Missy 淡紫只作向量與進行中節點，不作文字色。', '全 27 狀態'],
-  ['§1 硬規則1・動作入口三種', '膠囊（重新確認／下載助手／開啟助手配對／更新助手／開啟助手修復／開啟助手／確認／稍後／改選／開新案／加入待辦）、整列可點（設定列、草稿明細、歸案選項、更多動作，皆 ≥56dp）、48dp 圖示鈕（返回、重新確認、更多、關閉、展開箭頭、播放）；無純文字或藍字動作。', '全 27 狀態'],
+  ['§1 硬規則1・動作入口三種', '膠囊（重新確認／下載助手／開啟助手配對／更新助手／開啟助手修復／開啟助手／確認／稍後／改選／開新案／加入待辦）、整列可點（設定列、草稿明細、歸案選項、更多動作，皆 ≥56dp）、48dp 圖示鈕（返回、更多、關閉、展開箭頭、播放；其他助手狀態頂欄重新確認，E2 不重複）；無純文字或藍字動作。', '全 27 狀態'],
   ['§1 硬規則2・顏色單一語義', '墨紫＝主字與主鈕；pen 藍＝原話、時間碼、來源面板；done 綠＝已歸到、已加入待辦、可用勾；highlighter 黃＝待查、需要處理（更新／不可用／錯誤卡、待交接警示）；record 紅＝開始錄音；now 橘＝下一場；Missy 淡紫＝向量與進行中節點。', '全 27 狀態'],
   ['§1 硬規則3・零工程外洩', 'App 畫面無 ISO 日期、狀態代碼、欄位名或 contract 詞；沒有完整電話號碼；查不到助手寫「正在確認」不寫 0；未安裝寫「尚未開始」不顯示假的可用；缺口與 V0 對照只放側欄。', 'App 內全畫面（27 狀態）、側欄 GAPS'],
   ['§4 觸控與防跑版', '412px 寬、100% 與 130% 全 27 狀態逐狀態以 ego-browser 量測：App 內可點元素皆 ≥48×48px、無橫向溢出、無文字裁切；12 階字級 token、句子經 no() 防孤字、日期時間不拆行。', '全 27 狀態（screenshots/*-100.png、*-130.png）'],
@@ -766,7 +766,7 @@ const reducedMotion = () => document.body.classList.contains('rm') || matchMedia
 
 function fresh() {
   return {
-    id: 'A1', k: 1, label: 'named', homeMode: 'processing', tab: 'sum',
+    id: 'A1', k: 1, label: 'named', remoteOnly: false, homeMode: 'processing', tab: 'sum',
     expanded: false, snoozed: false, assigned: false, latered: false,
     expand: null, newName: '', added: [], dealName: null,
     assistant: 'checking', resolve: 'ready', error: null, sheet: null, playing: false,
@@ -788,6 +788,7 @@ function preset(id) {
   else if (id[0] === 'D') S.label = 'missing';
   else S.label = 'named';
   S.homeMode = ['A1', 'B1', 'C1', 'D1'].includes(id) ? 'processing' : 'draft';
+  if (id === 'D2') S.remoteOnly = true; // 換手機：只有雲端同步草稿，沒有本機逐字稿與原音
   if (id === 'A4') S.tab = 'sum';
   if (id === 'A6') { S.assigned = true; S.dealName = IN_CALL.deal; S.snack = { msg: `已歸到〈${IN_CALL.deal}〉`, undo: 'undoAssign' }; }
 }
@@ -817,7 +818,8 @@ function callInfo() {
   }
   return Object.assign({}, base, {
     dirLabel: dir, label, showIdentity: show,
-    permMissing: S.label === 'noperm', labelMissing: S.label === 'missing'
+    permMissing: S.label === 'noperm', labelMissing: S.label === 'missing',
+    remoteOnly: !!S.remoteOnly
   });
 }
 
@@ -1002,7 +1004,7 @@ function draftHeadHtml(c) {
         ? `<div class="meta-line"><span class="chip chip-sunk call-dir">${I.phone}<span>${esc(c.dirLabel)}</span></span><span class="t-meta tnum">${no(c.time + ' · ' + c.dur)}</span></div>`
         : `<div class="t-meta tnum">${no(c.time + ' · ' + c.dur)}</div>`}
       ${c.permMissing ? `<div class="t-meta call-note">${no('手機沒有開放通話紀錄權限，所以只顯示「這通通話」；其餘照常。')}</div>` : ''}
-      <div class="keep-line t-meta">${I.clock}<span>${no('原音保留到 12月25日（五）')}</span></div>
+      <div class="keep-line t-meta">${I.clock}<span>${no(c.remoteOnly ? '這台手機只有同步草稿；逐字稿與原音只留在原手機。' : '原音保留到 12月25日（五）')}</span></div>
     </div>
   </div>`;
 }
@@ -1050,24 +1052,25 @@ function assignBlockHtml(c) {
   </div>`;
 }
 function sumTab(c) {
+  const hint = c.remoteOnly ? c.pendingHint.replace(/^\d{2}:\d{2} 提到[，,]?\s*/, '') : c.pendingHint;
   return `<div class="ink-card"><div class="t-micro" style="color:rgba(255,255,255,0.72)">結論</div><div class="t-card">${no(c.conclusion)}</div></div>
   <div class="t-sec" style="margin:8px 0 8px">${no('重點')}</div>
-  <div class="pt-list">${c.points.map(p => `<div class="pt"><div class="t-body">${no(p.t)}</div><div class="src">${tcBtn(p.tc, c)}</div></div>`).join('')}</div>
+  <div class="pt-list">${c.points.map(p => `<div class="pt"><div class="t-body">${no(p.t)}</div>${c.remoteOnly ? '' : `<div class="src">${tcBtn(p.tc, c)}</div>`}</div>`).join('')}</div>
   <div class="check-box">
     <div class="t-row">${no(c.pendingTitle)}</div>
-    <div class="t-meta">${no(c.pendingHint)}</div>
-    <button class="check-btn" data-act="openSource" data-tc="${esc(c.pendingTc)}"><span class="grow">${no('看原話 ' + c.pendingTc)}</span>${I.right}</button>
+    <div class="t-meta">${no(hint)}</div>
+    ${c.remoteOnly ? '' : `<button class="check-btn" data-act="openSource" data-tc="${esc(c.pendingTc)}"><span class="grow">${no('看原話 ' + c.pendingTc)}</span>${I.right}</button>`}
   </div>
   <div class="sugg"><div class="lbl">${I.bulb}${no('Missy 建議')}</div><div class="t-body">${no(c.suggestion)}</div></div>`;
 }
 function medTab(c) {
   return `<div class="frame-head"><span class="t-lbl ink-text">${no('框架')}</span><span class="chip chip-sunk">MEDDIC</span><span class="t-lbl tnum">4／6 有依據</span></div>
   <div class="ev-bar full" aria-hidden="true"><span class="ev-seg pen"></span><span class="ev-seg pen"></span><span class="ev-seg pen"></span><span class="ev-seg gap"></span><span class="ev-seg hl"></span><span class="ev-seg pen"></span></div>
-  <div class="t-meta" style="margin:8px 0 14px">${no('4 段有原話 · 1 段待確認 · 1 段缺口')}</div>
+  <div class="t-meta" style="margin:8px 0 14px">${no(c.remoteOnly ? '4 段有依據 · 1 段待確認 · 1 段缺口' : '4 段有原話 · 1 段待確認 · 1 段缺口')}</div>
   <div class="task-row">
     <div class="dcard-head"><span class="facet-key">D</span><span class="t-lbl ink-text">${no('決策標準')}</span></div>
     <div class="t-body">${no(c.meddicPoint)}</div>
-    <div class="src-row">${tcBtn(c.points[1].tc, c)}</div>
+    ${c.remoteOnly ? '' : `<div class="src-row">${tcBtn(c.points[1].tc, c)}</div>`}
   </div>
   <div class="sugg"><div class="lbl">${I.bulb}${no('Missy 建議')}</div><div class="t-body">${no(c.meddicSuggestion)}</div></div>`;
 }
@@ -1075,7 +1078,7 @@ function todoTab(c) {
   return `<div class="t-meta" style="margin-bottom:8px">${no('草稿整理的待辦；加入後才會進待辦清單。')}</div>` + c.todos.map(t => {
     const done = S.added.includes(t.id);
     if (done) return `<div class="task-row added"><div class="t-row">${no(t.text)}</div><div class="task-meta"><span class="chip chip-done">${I.checkSmall}已加入待辦</span><span class="t-meta tnum">${no(t.due)}</span></div></div>`;
-    return `<div class="task-row"><div class="t-row">${no(t.text)}</div><div class="task-meta"><span class="t-meta tnum">${no(t.due)}</span>${tcBtn(t.tc, c)}</div><div class="acts-row"><button class="pill" data-act="addTodo" data-id="${esc(t.id)}">加入待辦</button></div></div>`;
+    return `<div class="task-row"><div class="t-row">${no(t.text)}</div><div class="task-meta"><span class="t-meta tnum">${no(t.due)}</span>${c.remoteOnly ? '' : tcBtn(t.tc, c)}</div><div class="acts-row"><button class="pill" data-act="addTodo" data-id="${esc(t.id)}">加入待辦</button></div></div>`;
   }).join('');
 }
 function mailTab(c) {
@@ -1093,8 +1096,11 @@ function mailTab(c) {
 function draftView() {
   const c = callInfo();
   const time = TIMES[S.id] || '14:34';
-  const tabs = [['sum', '摘要'], ['med', 'MEDDIC'], ['todo', '待辦'], ['mail', '信稿'], ['tr', '逐字稿']].map(([k, l]) => `<button class="st-tab ${S.tab === k ? 'on' : ''}" role="tab" aria-selected="${S.tab === k}" data-act="tab" data-tab="${k}">${esc(l)}</button>`).join('');
-  const body = S.tab === 'med' ? medTab(c) : S.tab === 'todo' ? todoTab(c) : S.tab === 'mail' ? mailTab(c) : sumTab(c);
+  const tabDefs = [['sum', '摘要'], ['med', 'MEDDIC'], ['todo', '待辦'], ['mail', '信稿']];
+  if (!c.remoteOnly) tabDefs.push(['tr', '逐字稿']);
+  const activeTab = (c.remoteOnly && S.tab === 'tr') ? 'sum' : S.tab;
+  const tabs = tabDefs.map(([k, l]) => `<button class="st-tab ${activeTab === k ? 'on' : ''}" role="tab" aria-selected="${activeTab === k}" data-act="tab" data-tab="${k}">${esc(l)}</button>`).join('');
+  const body = activeTab === 'med' ? medTab(c) : activeTab === 'todo' ? todoTab(c) : activeTab === 'mail' ? mailTab(c) : sumTab(c);
   return `${sbar(time)}${topbar({ title: '通話草稿', sub: true, back: 'backHomeLabel' })}
   <div class="pscr no-nav has-fab">
     ${draftHeadHtml(c)}
@@ -1204,7 +1210,8 @@ function assistantView() {
   const handoff = HANDOFF_DATA[a] || HANDOFF_DATA.checking;
   const sources = SOURCE_DATA[a] || SOURCE_DATA.checking;
   const time = TIMES[S.id] || '14:38';
-  return `${sbar(time)}${topbar({ title: '通話自動錄音', sub: true, back: 'backAssistant', right: `<button class="ib" data-act="recheck" aria-label="重新確認助手狀態">${I.refresh}</button>` })}
+  const topAction = a === 'checking' ? '' : `<button class="ib" data-act="recheck" aria-label="重新確認助手狀態">${I.refresh}</button>`;
+  return `${sbar(time)}${topbar({ title: '通話自動錄音', sub: true, back: 'backAssistant', right: topAction })}
   <div class="pscr no-nav has-fab">
     <section class="card status-card ${tone === 'warn' ? 'warn' : ''}">
       <div class="status-head">${icon}<h2 class="t-entity ${tone === 'done' ? 'done-text' : ''}">${no(title)}</h2></div>
@@ -1320,7 +1327,6 @@ const ACT = {
     else go(stateForAssistant(a), { assistant: a });
   },
   recheck: () => {
-    if (S.id === 'E2') { ACT.resolveCheck(); return; }
     const a = baseAssistant(S.assistant);
     go('E2', { assistant: 'checking', resolve: a });
   },
@@ -1345,13 +1351,18 @@ const ACT = {
   backDraftDetail: () => go('A4', { label: S.label, tab: 'sum' }),
   backAssistant: () => go('E1', { assistant: baseAssistant(S.assistant) }),
   openProc: () => go('A2', { label: S.label }),
-  openDraft: t => { S.swipeOpen = null; const tab = t.dataset.tab || 'sum'; if (tab === 'tr') go('A5', { label: S.label }); else go('A4', { label: S.label, tab }); },
-  openDraftFromMore: () => { S.sheet = null; S.swipeOpen = null; go('A4', { label: S.label, tab: 'sum' }); },
+  openDraft: t => {
+    S.swipeOpen = null;
+    const tab = t.dataset.tab || 'sum';
+    if (tab === 'tr') { if (S.remoteOnly) return; go('A5', { label: S.label }); }
+    else go('A4', { label: S.label, tab, remoteOnly: !!S.remoteOnly });
+  },
+  openDraftFromMore: () => { S.sheet = null; S.swipeOpen = null; go('A4', { label: S.label, tab: 'sum', remoteOnly: !!S.remoteOnly }); },
   openMore: () => { S.sheet = { type: 'more' }; render(); },
   toggleDraft: () => { S.expanded = !S.expanded; render(); },
   snooze: () => { S.snoozed = true; S.expanded = false; S.expand = null; S.swipeOpen = null; S.sheet = null; notify('已移到稍後，今天 17:00 再提醒你', 'unsnooze'); render(); },
   unsnooze: () => { S.snoozed = false; S.snack = null; render(); },
-  tab: t => { const tab = t.dataset.tab; if (tab === 'tr') { go('A5', { label: S.label }); return; } S.tab = tab; S.swipeOpen = null; render(); },
+  tab: t => { const tab = t.dataset.tab; if (tab === 'tr') { if (S.remoteOnly) return; go('A5', { label: S.label }); return; } S.tab = tab; S.swipeOpen = null; render(); },
   toggleExpand: t => { const v = t.dataset.v; S.expand = S.expand === v ? null : v; S.swipeOpen = null; render(); },
   setNewName: t => { S.newName = t.dataset.v || ''; render(); },
   createDeal: () => {
@@ -1381,7 +1392,7 @@ const ACT = {
     render();
   },
   addTodo: t => { const id = t.dataset.id; if (!S.added.includes(id)) S.added.push(id); notify('已加入待辦'); render(); },
-  openSource: t => { S.sheet = { type: 'source', tc: t.dataset.tc }; S.playing = false; render(); },
+  openSource: t => { if (callInfo().remoteOnly) return; S.sheet = { type: 'source', tc: t.dataset.tc }; S.playing = false; render(); },
   togglePlay: () => { S.playing = !S.playing; render(); }
 };
 
@@ -1515,7 +1526,10 @@ function paintSide() {
   if (SHOT) return;
   const st = STATES.find(s => s.id === S.id) || STATES[0];
   const cur = document.getElementById('curState');
-  if (cur) cur.innerHTML = `<div class="t-lbl" style="font-size:12px">${esc(GROUPS[st.g])} · ${st.id}</div><b>${esc(st.name)}</b>
+  const ctxNote = S.id === 'A4' && S.remoteOnly
+    ? `<div class="t-meta" style="margin-top:8px"><span class="chip chip-hl">D2 換手機情境</span> 這頁只有同步草稿：沒有逐字稿分頁、時間碼來源按鈕或原音播放。</div>`
+    : '';
+  if (cur) cur.innerHTML = `<div class="t-lbl" style="font-size:12px">${esc(GROUPS[st.g])} · ${st.id}</div><b>${esc(st.name)}</b>${ctxNote}
     <dl><dt>何時進入</dt><dd>${esc(st.enter)}</dd><dt>何時離開</dt><dd>${esc(st.exit)}</dd><dt>畫面顯示</dt><dd>${esc(st.shows)}</dd><dt>需要資料</dt><dd>${esc(st.data)}</dd></dl>`;
   const rail = document.getElementById('flowRail');
   if (rail) rail.innerHTML = STEPS.map((s, i) => `<span class="${i === st.step ? 'on' : ''}">${i + 1}. ${esc(s)}</span>`).join('');
