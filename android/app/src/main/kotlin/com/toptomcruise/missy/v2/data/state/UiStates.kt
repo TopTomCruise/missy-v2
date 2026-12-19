@@ -11,6 +11,7 @@ import com.toptomcruise.missy.v2.TodoCard
 import com.toptomcruise.missy.v2.UpcomingMeeting
 import com.toptomcruise.missy.v2.DraftAssignmentStatus
 import com.toptomcruise.missy.v2.data.deal.DealAssignmentAvailability
+import com.toptomcruise.missy.v2.data.deal.FactActionAvailability
 import com.toptomcruise.missy.v2.data.draft.MutationRejection
 import com.toptomcruise.missy.v2.data.draft.LegacyWriteStatus
 import com.toptomcruise.missy.v2.data.draft.PendingAnswerAvailability
@@ -235,6 +236,10 @@ data class DealFactUi(
     val laterUntilMs: Long? = null,
     val revision: Long = 1,
     val asksNow: Boolean = state == DealFactState.CUSTOMER_HOPE && laterUntilMs == null,
+    /** 這張卡現在能按哪些動作：畫面與資料層共用同一個答案。 */
+    val actions: FactActionAvailability = FactActionAvailability.None,
+    /** 連網送出的動作正在路上或被拒（等重試）；null＝沒有要畫的同步列。 */
+    val sync: MutationSyncUi? = null,
 )
 
 data class DealChoiceUi(

@@ -32,6 +32,7 @@ import com.toptomcruise.missy.v2.data.deal.DealAssignmentRetry
 import com.toptomcruise.missy.v2.data.deal.DealAssignKind
 import com.toptomcruise.missy.v2.data.deal.DealCoordinator
 import com.toptomcruise.missy.v2.data.deal.DealProjection
+import com.toptomcruise.missy.v2.data.deal.FactActionAvailability
 import com.toptomcruise.missy.v2.data.deal.dealNewNameKey
 import com.toptomcruise.missy.v2.data.domain.DueReminder
 import com.toptomcruise.missy.v2.data.domain.HomeDraft
@@ -333,6 +334,8 @@ class MissyRepository(
         vault.dealSnapshotsFlow(),
         vault.settingsFlow(),
         factRevision,
+        clockTick,
+        online,
         label = "brand",
         entityId = brandId,
     ) {
@@ -342,12 +345,36 @@ class MissyRepository(
             clock.nowMs(),
             zone(),
             displayFact = { fact -> deals?.displayFact(fact) ?: fact },
+            factActions = { factId ->
+                deals?.factAvailability(factId, connectivity.isOnlineNow(), clock.nowMs())
+                    ?: FactActionAvailability.None
+            },
+            factSync = ::factSync,
         )
     }.onStart {
         scope.launch(Dispatchers.IO) { runCatching { deals?.refreshBrand(brandId) } }
     }.flowOn(Dispatchers.IO)
 
     // ---------------------------------------------------------------- 案情事實（票 #58）
+
+    /**
+     * 一筆事實連網送出的三態；跟待辦共用 `OnlineActionSyncRow`。
+     * 4 秒復原窗內畫面已照使用者的動作顯示（不另外寫「送出中」），送出中與被拒才要有同步列。
+     */
+    private fun factSync(factId: String): MutationSyncUi? {
+        val action = deals?.onlineFactAction(factId) ?: return null
+        return when (action.phase) {
+            OnlineActionPhase.WAITING_UNDO -> null
+            OnlineActionPhase.SENDING, OnlineActionPhase.WAITING_RETRY ->
+                MutationSyncUi(MutationSyncState.WAITING, onlineAction = true)
+            OnlineActionPhase.FAILED -> MutationSyncUi(
+                state = MutationSyncState.REJECTED,
+                clientMutationId = action.clientMutationId,
+                rejection = action.rejection,
+                onlineAction = true,
+            )
+        }
+    }
 
     /** 這張希望卡現在能不能按；畫面與資料層共用同一個答案。 */
     fun factActions(factId: String, nowMs: Long = clock.nowMs()): com.toptomcruise.missy.v2.data.deal.FactActionAvailability =
@@ -814,6 +841,9 @@ class MissyRepository(
         if (editor.isOnlineAction(clientMutationId)) return connectivity.isOnlineNow()
         if (deals?.isCrossBrandRetry(clientMutationId) == true) return connectivity.isOnlineNow()
         if (deals?.isAssignmentRetry(clientMutationId) == true) return connectivity.isOnlineNow()
+        if (deals?.onlineFactActionById(clientMutationId)?.phase == OnlineActionPhase.FAILED) {
+            return connectivity.isOnlineNow()
+        }
         return vault.legacyWrite(clientMutationId)?.status == LegacyWriteStatus.REJECTED
     }
 
@@ -1508,6 +1538,7 @@ class MissyRepository(
 
     fun refreshHome() {
         homeRevision.value += 1
+        clockTick.value = clock.nowMs()
     }
 
     private fun clearExpiredSnoozes() {

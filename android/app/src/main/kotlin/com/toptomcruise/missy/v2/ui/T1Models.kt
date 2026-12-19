@@ -14,6 +14,7 @@ import com.toptomcruise.missy.v2.TodoDueSource
 import com.toptomcruise.missy.v2.TodoDueState
 import com.toptomcruise.missy.v2.TodoState
 import com.toptomcruise.missy.v2.data.deal.DealAssignmentAvailability
+import com.toptomcruise.missy.v2.data.deal.FactActionAvailability
 import com.toptomcruise.missy.v2.data.draft.PendingAnswerAvailability
 import com.toptomcruise.missy.v2.data.draft.SuggestionDecisionAvailability
 import com.toptomcruise.missy.v2.data.draft.TodoActionAvailability
@@ -106,6 +107,10 @@ enum class T1StateId(val group: String, val label: String) {
     S2("S", "改選後・原案無殘影"),
     S3("S", "猜不出來・第一次見的品牌"),
     S4("S", "同品牌兩案・短名稱分開"),
+    S9("S", "確認與希望"),
+    S9C("S", "改成已確認後"),
+    S9L("S", "稍後中"),
+    S9F("S", "送出失敗・等重試"),
 
     G1("G", "客戶來信・Gmail 未連接"),
     G2("G", "Gmail 已連接・設定"),
@@ -118,7 +123,7 @@ enum class T1StateId(val group: String, val label: String) {
     N12("N", "待辦・已移除"),
 }
 
-enum class T1Screen { Home, Recording, Processing, Draft, Pager, Transcript, Due, Settings, Brand }
+enum class T1Screen { Home, Recording, Processing, Draft, Pager, Transcript, Due, Settings, Brand, Deal }
 
 enum class DraftTab(val title: String) {
     Summary("摘要"),
@@ -255,10 +260,33 @@ data class DealTodoView(
     val done: Boolean = false,
 )
 
+/** 案情事實的確認層級（票 #58）：已確認＝白底墨色勾；客戶希望＝黃底旗標。 */
+enum class DealFactStateUi { CONFIRMED, CUSTOMER_HOPE }
+
+/** 客戶希望卡的來源：客戶原句＋來源 chip（會議時間）。 */
+data class DealFactSourceView(
+    val quote: String,
+    val chip: String,
+)
+
+/** 案情卡上的一筆事實；[asksNow] 為 false 時照樣列出，只是不問「要不要改成已確認」。 */
+data class DealFactView(
+    val factId: String,
+    val text: String,
+    val state: DealFactStateUi,
+    val source: DealFactSourceView? = null,
+    val asksNow: Boolean = state == DealFactStateUi.CUSTOMER_HOPE,
+    val laterUntilMs: Long? = null,
+    /** 這張卡現在能不能按；跟資料層 `MissyRepository.factActions` 同一個答案。 */
+    val actions: FactActionAvailability = FactActionAvailability.None,
+    /** 連網送出中或被拒（等重試）；null＝沒有要畫的同步列。 */
+    val sync: MutationSyncView? = null,
+)
+
 data class DealSummaryView(
     val dealId: String,
     val shortName: String,
-    val facts: List<String>,
+    val facts: List<DealFactView>,
     val todos: List<DealTodoView>,
 )
 
@@ -777,6 +805,18 @@ interface T1Actions {
     fun restoreDeal(draftId: String) = Unit
     fun openBrand(brandId: String) = Unit
     fun openBrands() = Unit
+    /** 從品牌頁的個案卡進去看案情（S9）。 */
+    fun openDeal(dealId: String) = Unit
+    /** 案情頁返回品牌頁。 */
+    fun backToBrand() = Unit
+    /** 希望卡上的「改成已確認」；右滑與按鈕同一個入口。 */
+    fun promoteFact(factId: String) = Unit
+    /** 希望卡上的「稍後」；左滑與按鈕同一個入口，明天 09:00（台北）再問。 */
+    fun snoozeFact(factId: String) = Unit
+    /** 連網送出失敗：同一個 client_mutation_id 再送一次。 */
+    fun retryFactAction(clientMutationId: String): Boolean = false
+    /** 放棄一筆失敗的事實動作：本機本來就沒被改過，回到雲端原狀。 */
+    fun discardFactAction(clientMutationId: String): Boolean = false
     /** 票 #60：按連接／重新連接才向 Google 要授權（已存可重試的嘗試時改送同一個 id 與授權碼）。 */
     fun connectGmail() = Unit
     /** 同一個 client_mutation_id 與授權碼重送，不再向 Google 要第二個授權碼。 */
@@ -797,6 +837,8 @@ data class T1Ui(
     val processing: ProcessingView? = null,
     val draft: DraftView? = null,
     val brandPage: BrandPageView? = null,
+    /** 個案頁（S9）的案情卡；目前開著的那一案，沒開就是 null。 */
+    val dealPage: DealSummaryView? = null,
     val due: DueView? = null,
     val dueEdit: DueEditView? = null,
     val transcript: TranscriptView? = null,

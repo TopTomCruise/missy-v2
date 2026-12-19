@@ -23,6 +23,7 @@ import com.toptomcruise.missy.v2.data.state.DealOptionUi
 import com.toptomcruise.missy.v2.data.state.DealSummaryUi
 import com.toptomcruise.missy.v2.data.state.DealTodoUi
 import com.toptomcruise.missy.v2.data.state.DraftDealUi
+import com.toptomcruise.missy.v2.data.state.MutationSyncUi
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -41,11 +42,13 @@ object DealProjection {
         nowMs: Long,
         zone: ZoneId,
         displayFact: (BrandFact) -> BrandFact = { it },
+        factActions: (String) -> FactActionAvailability = { FactActionAvailability.None },
+        factSync: (String) -> MutationSyncUi? = { null },
     ): BrandPageUi =
         BrandPageUi(
             brandId = brandId,
             brandDisplayName = brandDisplayNameOf(vault, brandId),
-            deals = summaries(vault, brandId, nowMs, displayFact),
+            deals = summaries(vault, brandId, nowMs, displayFact, factActions, factSync),
         )
 
     /** 品牌名稱只讀雲端回傳的 Deal／Draft brand_display_name，不在本機推測或快取。 */
@@ -74,8 +77,10 @@ object DealProjection {
         brandId: String,
         nowMs: Long,
         displayFact: (BrandFact) -> BrandFact,
+        factActions: (String) -> FactActionAvailability = { FactActionAvailability.None },
+        factSync: (String) -> MutationSyncUi? = { null },
     ): List<DealSummaryUi> =
-        summaries(vault, brandId, nowMs, displayFact).filter { summary ->
+        summaries(vault, brandId, nowMs, displayFact, factActions, factSync).filter { summary ->
             summary.dealId.isNotBlank() &&
                 !summary.dealId.startsWith("local_") &&
                 vault.dealRow(summary.dealId)?.pending == 0L
@@ -191,16 +196,18 @@ object DealProjection {
         brandId: String,
         nowMs: Long,
         displayFact: (BrandFact) -> BrandFact = { it },
+        factActions: (String) -> FactActionAvailability = { FactActionAvailability.None },
+        factSync: (String) -> MutationSyncUi? = { null },
     ): List<DealSummaryUi> {
         val deals = vault.dealsForBrand(brandId)
-        val result = deals.map { deal -> summaryOf(vault, brandId, deal.dealId, deal.shortName, nowMs, displayFact) }.toMutableList()
+        val result = deals.map { deal -> summaryOf(vault, brandId, deal.dealId, deal.shortName, nowMs, displayFact, factActions, factSync) }.toMutableList()
         // 草稿已歸到這個品牌、但案子清單快取還沒有它時，補一個暫存卡（例如離線開新案剛回執前）。
         val listed = deals.map { it.dealId }.toMutableSet()
         val localDrafts = localDrafts(vault)
         for ((_, draft) in localDrafts) {
             if (draft.dealId.isBlank() || draft.dealId in listed) continue
             if (draft.brandId != brandId) continue
-            val summary = summaryOf(vault, brandId, draft.dealId, draft.dealShortName, nowMs, displayFact)
+            val summary = summaryOf(vault, brandId, draft.dealId, draft.dealShortName, nowMs, displayFact, factActions, factSync)
             if (summary.facts.isNotEmpty() || summary.todos.isNotEmpty()) {
                 result += summary
                 listed += draft.dealId
@@ -220,6 +227,8 @@ object DealProjection {
         shortName: String,
         nowMs: Long,
         displayFact: (BrandFact) -> BrandFact,
+        factActions: (String) -> FactActionAvailability = { FactActionAvailability.None },
+        factSync: (String) -> MutationSyncUi? = { null },
     ): DealSummaryUi {
         val drafts = localDrafts(vault)
         val localDraftDeals = drafts.associate { (draftId, draft) -> draftId to draft.dealId }
@@ -254,7 +263,7 @@ object DealProjection {
                     // 這一場已改到別的案子：原案的快照不能再留下它的事實。
                     if (assigned != null && assigned != dealId) continue
                 }
-                putFact(facts, fact, nowMs)
+                putFact(facts, fact, nowMs, factActions, factSync)
             }
             for (todo in snapshot.todosList) {
                 if (todo.state == TodoState.TODO_STATE_DONE || todo.state == TodoState.TODO_STATE_DISMISSED) continue
@@ -272,7 +281,7 @@ object DealProjection {
                 val fact = displayFact(source)
                 // 快照已有的同一筆（含剛補答的答案）一律以雲端為準，不讓本機舊 payload 蓋回來。
                 if (facts.containsKey(fact.brandFactId)) continue
-                putFact(facts, fact, nowMs)
+                putFact(facts, fact, nowMs, factActions, factSync)
             }
         }
         for ((id, todo) in localTodos) todos[id] = todo
@@ -286,14 +295,25 @@ object DealProjection {
     }
 
     /** 同一筆事實出現兩份（雲端快照與本機草稿各一份）時，版號大的那一份才算數。 */
-    private fun putFact(into: MutableMap<String, DealFactUi>, fact: BrandFact, nowMs: Long) {
+    private fun putFact(
+        into: MutableMap<String, DealFactUi>,
+        fact: BrandFact,
+        nowMs: Long,
+        factActions: (String) -> FactActionAvailability,
+        factSync: (String) -> MutationSyncUi?,
+    ) {
         val existing = into[fact.brandFactId]
         if (existing != null && existing.revision > fact.revision) return
-        into[fact.brandFactId] = dealFact(fact, nowMs)
+        into[fact.brandFactId] = dealFact(fact, nowMs, factActions, factSync)
     }
 
     /** 缺欄位（舊資料）與保留值都當已確認；客戶希望才需要問「要不要改成已確認」。 */
-    private fun dealFact(fact: BrandFact, nowMs: Long): DealFactUi {
+    private fun dealFact(
+        fact: BrandFact,
+        nowMs: Long,
+        factActions: (String) -> FactActionAvailability,
+        factSync: (String) -> MutationSyncUi?,
+    ): DealFactUi {
         val state = when (fact.state) {
             BrandFactState.BRAND_FACT_STATE_CUSTOMER_HOPE -> DealFactState.CUSTOMER_HOPE
             else -> DealFactState.CONFIRMED
@@ -318,6 +338,8 @@ object DealProjection {
             laterUntilMs = laterUntilMs,
             revision = fact.revision,
             asksNow = state == DealFactState.CUSTOMER_HOPE && (laterUntilMs == null || laterUntilMs <= nowMs),
+            actions = factActions(fact.brandFactId),
+            sync = factSync(fact.brandFactId),
         )
     }
 

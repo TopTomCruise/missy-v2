@@ -35,6 +35,7 @@ fun T1App(
                             T1Screen.Due -> DueScreen(ui, presenter)
                             T1Screen.Settings -> SettingsScreen(ui, presenter)
                             T1Screen.Brand -> BrandScreen(ui, presenter)
+                            T1Screen.Deal -> DealScreen(ui, presenter)
                         }
                     }
                 }
@@ -61,6 +62,6 @@ fun T1App(
 /** 頁面深淺：用來決定推入方向。回來時反向，空間連續性才對得上。 */
 internal fun screenRank(screen: T1Screen): Int = when (screen) {
     T1Screen.Home, T1Screen.Brand -> 0
-    T1Screen.Recording, T1Screen.Processing, T1Screen.Draft, T1Screen.Transcript, T1Screen.Due, T1Screen.Settings -> 1
+    T1Screen.Recording, T1Screen.Processing, T1Screen.Draft, T1Screen.Transcript, T1Screen.Due, T1Screen.Settings, T1Screen.Deal -> 1
     T1Screen.Pager -> 2
 }

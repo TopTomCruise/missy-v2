@@ -54,7 +54,7 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         container = (application as MissyApp).container
         // 沒登入就沒有帳號那一組：畫面只顯示登入卡，presenter 不綁任何人的資料庫。
-        presenter = T1Presenter(container.account?.repository, container.auth, applicationContext, scope)
+        presenter = T1Presenter(container.account?.repository, container.auth, applicationContext, scope, container.clock)
         presenter.requestMicrophone = { microphone.launch(Manifest.permission.RECORD_AUDIO) }
         presenter.requestGoogleSignIn = {
             scope.launch {
