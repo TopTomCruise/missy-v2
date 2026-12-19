@@ -33,6 +33,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material.icons.rounded.Phone
 import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -506,7 +507,10 @@ private fun HomeDraftCard(
                         )
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                             Meta(draft.startedLabel.ifBlank { "這場會議" }, color = MissyColors.textPrimary)
-                            T1Text("會後草稿好了", MissyType.titleCard)
+                            T1Text(if (draft.callLabel != null) "通話草稿好了" else "會後草稿好了", MissyType.titleCard)
+                            draft.callLabel?.let { label ->
+                                CallIdentityLine(label, Modifier.padding(top = MissySpacing.x4))
+                            }
                         }
                     }
                     Body(draft.conclusion)
@@ -1001,9 +1005,29 @@ private fun ProcessingHomeCard(processing: ProcessingView, online: Boolean, acti
         }
     }
     HomeRaisedCard {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(MissySpacing.x8)) {
-            BrandMonogram("會", 28)
-            Meta(processing.startedLabel.ifBlank { "這場會議" })
+        if (processing.callLabel != null) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(MissySpacing.x8)) {
+                Box(
+                    Modifier.size(28.dp).clip(CircleShape).background(MissyColors.sunken),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        Icons.Rounded.Phone,
+                        contentDescription = null,
+                        tint = MissyColors.textPrimary,
+                        modifier = Modifier.size(16.dp),
+                    )
+                }
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(MissySpacing.x4)) {
+                    CallIdentityLine(processing.callLabel)
+                    Meta(processing.startedLabel.ifBlank { "這場通話" })
+                }
+            }
+        } else {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(MissySpacing.x8)) {
+                BrandMonogram("會", 28)
+                Meta(processing.startedLabel.ifBlank { "這場會議" })
+            }
         }
         Row(
             modifier = Modifier

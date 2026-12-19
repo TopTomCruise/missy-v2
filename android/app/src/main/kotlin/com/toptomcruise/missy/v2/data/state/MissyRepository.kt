@@ -34,6 +34,7 @@ import com.toptomcruise.missy.v2.data.deal.DealCoordinator
 import com.toptomcruise.missy.v2.data.deal.DealProjection
 import com.toptomcruise.missy.v2.data.deal.FactActionAvailability
 import com.toptomcruise.missy.v2.data.deal.dealNewNameKey
+import com.toptomcruise.missy.v2.data.domain.CallDirection
 import com.toptomcruise.missy.v2.data.domain.DueReminder
 import com.toptomcruise.missy.v2.data.domain.HomeDraft
 import com.toptomcruise.missy.v2.data.domain.HomeDraftRules
@@ -1542,6 +1543,7 @@ class MissyRepository(
             read = read,
             snoozedUntilMs = snoozeAt,
             handled = handled,
+            callLabel = callLabelOf(draft.recordingId),
         )
     }
 
@@ -1626,7 +1628,16 @@ class MissyRepository(
             draftId = draftId,
             quotaResetsAt = processing?.takeIf { it.phase == ProcessingCoordinator.PHASE_QUOTA }?.detail?.ifEmpty { null },
             detail = processing?.detail.orEmpty(),
+            callLabel = callLabelOf(recordingId),
+            durationMs = session?.duration_ms ?: 0,
         )
+    }
+
+    /** 本機通話標籤只從這個帳號的 Vault 讀；沒有資料或看不懂的方向都當作沒有，不猜。 */
+    private fun callLabelOf(recordingId: String): CallLabelUi? {
+        val row = runCatching { vault.callLabel(recordingId) }.getOrNull() ?: return null
+        val direction = CallDirection.entries.firstOrNull { it.name == row.direction } ?: return null
+        return CallLabelUi(direction, row.counterpart_name)
     }
 
     private fun missingRanges(detail: String?, segments: List<com.toptomcruise.missy.v2.data.db.Recording_segment>): List<TimeRange> {
@@ -1710,6 +1721,9 @@ class MissyRepository(
                 assignmentActions = deals?.assignmentAvailability(draftId, onlineNow = online.value)
                     ?: DealAssignmentAvailability.None,
             ),
+            callLabel = callLabelOf(draft.recordingId),
+            // 換手機判斷只看事實：草稿已同步到本機，但本機 Vault 沒有這一場的 recording_session。
+            localSession = vault.session(draft.recordingId) != null,
         )
     }
 
@@ -1861,6 +1875,7 @@ class MissyRepository(
             transcriptExpiresAtMs = session?.transcript_expires_at ?: 0,
             audioRemoved = segments.isNotEmpty() && segments.all { it.audio_removed == 1L },
             terms = vault.rememberedTerms(),
+            callLabel = callLabelOf(recordingId),
         )
     }
 

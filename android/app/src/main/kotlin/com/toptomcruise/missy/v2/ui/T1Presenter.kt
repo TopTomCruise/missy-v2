@@ -1944,8 +1944,18 @@ class T1Presenter(
             detail = ui.detail,
             durationLabel = null,
             transcriptUntilLabel = null,
+            callLabel = toCallLabel(ui.callLabel),
+            callDurationLabel = ui.durationMs.takeIf { it > 0 }?.let { T1Format.durationShort(it) },
         )
     }
+
+    private fun toCallLabel(label: com.toptomcruise.missy.v2.data.state.CallLabelUi?): CallLabelView? =
+        label?.let {
+            CallLabelView(
+                directionLabel = com.toptomcruise.missy.v2.data.domain.CallLabels.directionLabel(it.direction),
+                title = com.toptomcruise.missy.v2.data.domain.CallLabels.title(it.displayName),
+            )
+        }
 
     private fun toHome(ui: HomeUi): HomeView {
         val meeting = ui.nextMeeting
@@ -1966,6 +1976,7 @@ class T1Presenter(
             handled = it.handled,
             snoozedUntilMs = it.snoozedUntilMs,
             snoozedUntilLabel = it.snoozedUntilMs?.let { wake -> T1Format.snoozeWake(wake, nowMs) },
+            callLabel = toCallLabel(it.callLabel),
         )
         return HomeView(
             meetingTitle = meeting?.title,
@@ -2049,7 +2060,9 @@ class T1Presenter(
             )
         }
         val started = processing?.takeIf { it.recordingId == d.recordingId }?.startedAtMs?.takeIf { it > 0 }
-        val transcriptView = transcript?.let { toTranscript(it, ui, d) }
+        // 同步草稿且本機沒有這一場（換手機）：不帶本機逐字稿，不推斷標籤或載入中。
+        val remoteOnly = !ui.localSession
+        val transcriptView = if (remoteOnly) null else transcript?.let { toTranscript(it, ui, d) }
         // 處理完即時推導，沿用 contract 對 DRAFT_STATE_HANDLED 的定義，不看雲端旗標。
         val openPending = pending.count { it.status == PendingStatus.PENDING_STATUS_OPEN }
         val openTodos = ui.todos.count { it.state != TodoState.TODO_STATE_ADDED }
@@ -2109,6 +2122,8 @@ class T1Presenter(
             letterSync = ui.letterSync.mapValues { toSync(it.value) },
             letterActions = ui.letterActions,
             deal = ui.deal?.let(::toDraftDeal),
+            callLabel = toCallLabel(ui.callLabel),
+            remoteOnly = remoteOnly,
         )
     }
 
@@ -2290,6 +2305,7 @@ class T1Presenter(
                 rememberedLabel = "",
             )
         },
+        callLabel = toCallLabel(ui.callLabel),
     )
 
     private fun toTodo(

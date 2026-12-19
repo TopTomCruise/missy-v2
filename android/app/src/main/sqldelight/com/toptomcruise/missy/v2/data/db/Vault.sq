@@ -93,6 +93,25 @@ INSERT OR REPLACE INTO handoff_receipt(handoff_id, received_at, status, recordin
 selectHandoffReceipt:
 SELECT * FROM handoff_receipt WHERE handoff_id = ?;
 
+-- 本機通話標籤（票 #182）：只存原手機、跟帳號的 Vault 檔走，不進同步；沒有獨立保留期，不存時間。
+CREATE TABLE call_label (
+  recording_id TEXT NOT NULL PRIMARY KEY,
+  direction TEXT NOT NULL,
+  counterpart_name TEXT
+);
+
+insertCallLabelIfAbsent:
+INSERT OR IGNORE INTO call_label(recording_id, direction, counterpart_name) VALUES (?, ?, ?);
+
+selectCallLabel:
+SELECT * FROM call_label WHERE recording_id = ?;
+
+selectAllCallLabels:
+SELECT * FROM call_label ORDER BY recording_id;
+
+deleteCallLabel:
+DELETE FROM call_label WHERE recording_id = ?;
+
 CREATE TABLE transcript_line (
   recording_id TEXT NOT NULL,
   ordinal INTEGER NOT NULL,

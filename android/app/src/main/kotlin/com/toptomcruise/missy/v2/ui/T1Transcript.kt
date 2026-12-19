@@ -94,6 +94,7 @@ fun TranscriptTab(
     session: DraftSession,
     actions: T1Actions,
 ) {
+    if (draft?.remoteOnly == true) return
     if (transcript == null || transcript.lines.isEmpty()) {
         val live = transcript?.let { view -> ui.processing?.takeIf { it.recordingId == view.recordingId } }
         val emptyTranscript = live?.detail == ProcessingPhases.EmptyTranscript
@@ -262,8 +263,10 @@ private fun TranscriptLine(
                     Icon(Icons.Rounded.KeyboardArrowDown, contentDescription = null, tint = MissyColors.textPrimary, modifier = Modifier.size(14.dp))
                 }
             }
-            TimecodeChip(line.timecode) {
-                openSource(line.sourceRef, line.timecode, line.text, draft, session, actions)
+            if (draft?.remoteOnly != true) {
+                TimecodeChip(line.timecode) {
+                    openSource(line.sourceRef, line.timecode, line.text, draft, session, actions)
+                }
             }
             line.splitHint?.let {
                 Chip("可能有兩個人", MissyColors.highlighterTint, MissyColors.highlighterText)

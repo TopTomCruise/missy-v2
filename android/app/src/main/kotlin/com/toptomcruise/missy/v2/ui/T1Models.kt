@@ -214,6 +214,7 @@ data class DraftCardView(
     /** 稍後喚回時間；有值才顯示在「稍後」那一列。 */
     val snoozedUntilMs: Long? = null,
     val snoozedUntilLabel: String? = null,
+    val callLabel: CallLabelView? = null,
 )
 
 data class RecordingView(
@@ -226,6 +227,9 @@ data class RecordingView(
     val silencedLabel: String? = null,
     val error: String? = null,
 )
+
+/** 本機通話標籤（票 #182）；文字只由 [com.toptomcruise.missy.v2.data.domain.CallLabels] 產生。 */
+data class CallLabelView(val directionLabel: String, val title: String)
 
 data class ProcessingView(
     val recordingId: String,
@@ -247,6 +251,8 @@ data class ProcessingView(
     val detail: String,
     val durationLabel: String?,
     val transcriptUntilLabel: String?,
+    val callLabel: CallLabelView? = null,
+    val callDurationLabel: String? = null,
 )
 
 data class RangeView(val startMs: Long, val endMs: Long)
@@ -379,6 +385,9 @@ data class DraftView(
     val letterActions: Map<String, com.toptomcruise.missy.v2.data.draft.LetterActionAvailability> = emptyMap(),
     /** 這場歸哪個案子；舊版沒有歸案資料為 null（不顯示猜測）。 */
     val deal: DraftDealView? = null,
+    val callLabel: CallLabelView? = null,
+    /** 同步草稿且本機沒有這一場的 recording_session：隱藏逐字稿、時間碼與原音入口。 */
+    val remoteOnly: Boolean = false,
 )
 
 /** 停住的待辦 id：只要佇列還有被拒絕的修改，不論本機狀態都要留在清單裡。 */
@@ -585,6 +594,7 @@ data class TranscriptView(
     val speakerSuggestions: List<String> = emptyList(),
     val audioExpiresAtMs: Long = 0,
     val transcriptExpiresAtMs: Long = 0,
+    val callLabel: CallLabelView? = null,
 )
 
 data class TranscriptLineView(

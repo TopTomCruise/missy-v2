@@ -4,6 +4,7 @@ import com.toptomcruise.missy.v2.data.db.Handoff_receipt
 import com.toptomcruise.missy.v2.data.db.Recording_segment
 import com.toptomcruise.missy.v2.data.db.Recording_session
 import com.toptomcruise.missy.v2.data.db.Vault
+import com.toptomcruise.missy.v2.data.domain.CallDirection
 import com.toptomcruise.missy.v2.data.domain.Retention
 import com.toptomcruise.missy.v2.data.recording.segmentDigest
 import com.toptomcruise.missy.v2.data.time.Clock
@@ -130,7 +131,20 @@ class CallHandoffStore(
             interrupted_at = null,
         )
         try {
-            vault.storeCallHandoff(session, segments, receipt(handoff.handoffId, STATUS_STORED, recordingId, null))
+            // 只有電話來電／去電留下本機標籤；姓名沒有可靠來源時留空，不猜、不存號碼。
+            val direction = when (handoff.sourceKind) {
+                HandoffSource.PHONE_INCOMING -> CallDirection.INCOMING
+                HandoffSource.PHONE_OUTGOING -> CallDirection.OUTGOING
+                else -> null
+            }
+            val callLabel = direction?.let {
+                com.toptomcruise.missy.v2.data.db.Call_label(
+                    recording_id = recordingId,
+                    direction = it.name,
+                    counterpart_name = null,
+                )
+            }
+            vault.storeCallHandoff(session, segments, receipt(handoff.handoffId, STATUS_STORED, recordingId, null), callLabel)
         } catch (failure: Exception) {
             // 交易沒成立就當沒收過：刪掉段檔，回可重試的拒收原因。
             cleanup(directory)

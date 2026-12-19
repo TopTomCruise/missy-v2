@@ -347,8 +347,10 @@ private fun TodoCard(
                             .padding(MissySpacing.x12),
                         verticalArrangement = Arrangement.spacedBy(MissySpacing.x4),
                     ) {
-                        todo.timecode?.let {
-                            TimecodeChip(it) { openSource(todo.sourceRef, it, todo.quote, draft, session, actions) }
+                        if (draft?.remoteOnly != true) {
+                            todo.timecode?.let {
+                                TimecodeChip(it) { openSource(todo.sourceRef, it, todo.quote, draft, session, actions) }
+                            }
                         }
                         if (todo.quote.isNotBlank()) {
                             T1Text("「${todo.quote}」", MissyType.body, MissyColors.pen)

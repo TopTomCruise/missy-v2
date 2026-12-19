@@ -298,11 +298,13 @@ class DraftSession(private val ui: T1Ui) {
 @Composable
 fun DraftScreen(ui: T1Ui, actions: T1Actions) {
     val draft = ui.draft ?: return
-    val transcript = ui.transcript ?: draft.transcript
+    val transcript = if (draft.remoteOnly) null else ui.transcript ?: draft.transcript
     val session = remember(ui.stateId, draft.draftId) { DraftSession(ui) }
     val tabSwitch = remember { mutableStateOf<((DraftTab) -> Unit)?>(null) }
     LaunchedEffect(ui.sendStage) { session.sendStage = ui.sendStage }
-    LaunchedEffect(ui.tab) { session.tab = ui.tab }
+    LaunchedEffect(ui.tab, draft.remoteOnly) {
+        session.tab = if (draft.remoteOnly && ui.tab == DraftTab.Transcript) DraftTab.Summary else ui.tab
+    }
     LaunchedEffect(ui.mailMode) { session.mailMode = ui.mailMode }
     LaunchedEffect(ui.notice) {
         if (ui.notice != null) {
@@ -324,7 +326,7 @@ fun DraftScreen(ui: T1Ui, actions: T1Actions) {
     Box(Modifier.fillMaxSize().background(MissyColors.canvas)) {
         Column(Modifier.fillMaxSize()) {
             TopBar(
-                title = "會後草稿",
+                title = if (draft.callLabel != null) "通話草稿" else "會後草稿",
                 recording = ui.home.recording != null,
                 onBack = actions::backHome,
                 sub = true,
@@ -417,14 +419,29 @@ private fun DraftHeader(draft: DraftView, sharedKey: String, onPartial: () -> Un
             modifier = Modifier.missySharedElement(sharedKey, "shared-brand-monogram"),
         )
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(MissySpacing.x4)) {
-            T1Text(draft.title, MissyType.titleEntity)
-            Meta(metaLine(listOf(draft.dateLabel, draft.durationLabel)))
+            val label = draft.callLabel
+            if (label != null) {
+                T1Text(label.title, MissyType.titleEntity)
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(MissySpacing.x8)) {
+                    CallDirectionChip(label.directionLabel)
+                    Meta(metaLine(listOf(draft.dateLabel, draft.durationLabel)))
+                }
+            } else {
+                T1Text(draft.title, MissyType.titleEntity)
+                Meta(metaLine(listOf(draft.dateLabel, draft.durationLabel)))
+            }
             if (draft.skipped) {
                 SmallPillButton("部分內容 ›", onClick = onPartial)
             }
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(MissySpacing.x8)) {
                 Icon(Icons.Rounded.DateRange, contentDescription = null, tint = MissyColors.iconMuted, modifier = Modifier.size(18.dp))
-                Meta(draft.audioUntilLabel?.let { "原音保留到 $it" } ?: "原音保留在手機")
+                Meta(
+                    if (draft.remoteOnly) {
+                        "這台手機只有同步草稿；逐字稿與原音只留在原手機。"
+                    } else {
+                        draft.audioUntilLabel?.let { "原音保留到 $it" } ?: "原音保留在手機"
+                    },
+                )
             }
         }
     }
@@ -460,7 +477,8 @@ private fun DraftTabs(
     onTabClick: (DraftTab) -> Unit,
 ) {
     // 數量不進標籤：件數改放在待辦內容標題，分頁只留名稱，選中只換顏色與底線。
-    val tabs = DraftTab.entries.map { it to it.title }
+    // 換手機（同步草稿且本機無場次）：沒有本機逐字稿，整頁不提供逐字稿分頁。
+    val tabs = DraftTab.entries.filter { it != DraftTab.Transcript || !draft.remoteOnly }.map { it to it.title }
     Row(
         Modifier
             .fillMaxWidth()
@@ -509,7 +527,7 @@ private fun TabContent(
     actions: T1Actions,
     onSwitchReady: ((DraftTab) -> Unit) -> Unit,
 ) {
-    val tabs = DraftTab.entries
+    val tabs = DraftTab.entries.filter { it != DraftTab.Transcript || !draft.remoteOnly }
     val reduced = LocalMissyReducedMotion.current
     val keyboardOpen = LocalMissyImeVisible.current
     val scope = rememberCoroutineScope()
@@ -530,6 +548,7 @@ private fun TabContent(
     androidx.compose.runtime.SideEffect {
         onSwitchReady { target ->
             if (width <= 0) return@onSwitchReady
+            if (target !in tabs) return@onSwitchReady
             if (target == session.tab) {
                 // 已經在這一頁：回一個明確動作，並把半途的位移收回原位。
                 actions.setDraftTab(target)
@@ -633,7 +652,8 @@ private fun TabContent(
                 DraftTab.Meddic -> MeddicTab(ui, draft, session, actions)
                 DraftTab.Todo -> TodoTab(ui, draft, session, actions)
                 DraftTab.Mail -> MailTab(ui, draft, session, actions)
-                DraftTab.Transcript -> TranscriptTab(ui, draft, transcript, session, actions)
+                DraftTab.Transcript ->
+                    if (draft.remoteOnly) SummaryTab(ui, draft, session, actions) else TranscriptTab(ui, draft, transcript, session, actions)
             }
         }
     }
@@ -702,7 +722,9 @@ private fun SummaryTab(ui: T1Ui, draft: DraftView, session: DraftSession, action
                         PendingBlock(pending, point.text, ui, session, actions)
                     }
                 }
-                point.timecode?.let { TimecodeChip(it) { openSource(point.sourceRef, it, point.text, draft, session, actions) } }
+                if (!draft.remoteOnly) {
+                    point.timecode?.let { TimecodeChip(it) { openSource(point.sourceRef, it, point.text, draft, session, actions) } }
+                }
             }
         }
     }
@@ -897,9 +919,11 @@ private fun MeddicTab(ui: T1Ui, draft: DraftView, session: DraftSession, actions
                         })
                     }
                     if (facet.point.isNotBlank()) Body(facet.point)
-                    Row(horizontalArrangement = Arrangement.spacedBy(MissySpacing.x4)) {
-                        facet.timecodes.forEachIndexed { index, stamp ->
-                            TimecodeChip(stamp) { openSource(facet.sourceRefs.getOrNull(index), stamp, facet.point, draft, session, actions) }
+                    if (!draft.remoteOnly) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(MissySpacing.x4)) {
+                            facet.timecodes.forEachIndexed { index, stamp ->
+                                TimecodeChip(stamp) { openSource(facet.sourceRefs.getOrNull(index), stamp, facet.point, draft, session, actions) }
+                            }
                         }
                     }
                     // 展開時由輸入框顯示一次；收合時才在這裡補給使用者看。
@@ -966,6 +990,7 @@ fun PendingBlock(
                 showClose,
                 sourceEnabled,
                 corner,
+                hideTimecode = ui.draft?.remoteOnly == true,
             )
             1 -> AnsweredPendingBlock(pending, statement, sync, online, session, actions, corner)
             else -> OpenPendingBlock(pending, sync, online, session, actions, corner)
@@ -1086,6 +1111,7 @@ private fun PendingFillBox(
     showClose: Boolean = true,
     sourceEnabled: Boolean = true,
     corner: Dp = concentricRadius(MissyRadii.card, MissySpacing.cardPadding),
+    hideTimecode: Boolean = false,
 ) {
     val innerCorner = concentricRadius(corner, MissySpacing.x12)
     Column(
@@ -1113,21 +1139,23 @@ private fun PendingFillBox(
         if (pending.quote.isNotBlank() && !quoteAlreadyInReason(pending.reason, pending.quote)) {
             T1Text("「${pending.quote.trim('「', '」')}」", MissyType.body, MissyColors.pen)
         }
-        pending.timecode?.let { timecode ->
-            if (sourceEnabled) {
-                TimecodeChip(timecode) {
-                    openSource(
-                        pending.sourceRef,
-                        timecode,
-                        pending.quote.ifEmpty { pending.sentence },
-                        draft,
-                        session,
-                        actions,
-                    )
+        if (!hideTimecode) {
+            pending.timecode?.let { timecode ->
+                if (sourceEnabled) {
+                    TimecodeChip(timecode) {
+                        openSource(
+                            pending.sourceRef,
+                            timecode,
+                            pending.quote.ifEmpty { pending.sentence },
+                            draft,
+                            session,
+                            actions,
+                        )
+                    }
+                } else {
+                    // 逐項處理的快速卡沒有來源面板，時間碼只顯示不假裝可點。
+                    TimecodeChip(timecode)
                 }
-            } else {
-                // 逐項處理的快速卡沒有來源面板，時間碼只顯示不假裝可點。
-                TimecodeChip(timecode)
             }
         }
         // 卡片標題已經寫了同一句時不再重放；不一樣才顯示確認框。
@@ -1222,7 +1250,7 @@ private fun DraftSheets(
         SheetKind.More -> MoreSheet(ui, draft, session, actions)
         SheetKind.Vocab -> VocabSheet(draft, transcript, session, actions)
         SheetKind.Speaker -> SpeakerSheet(ui, draft, transcript, session, actions)
-        SheetKind.Source -> SourceSheet(ui, session, actions)
+        SheetKind.Source -> if (!draft.remoteOnly) SourceSheet(ui, session, actions)
         else -> Unit
     }
     if (session.sendStage == SendStage.Review || session.sendStage == SendStage.Sending) {
@@ -1259,13 +1287,15 @@ private fun MoreSheet(ui: T1Ui, draft: DraftView, session: DraftSession, actions
                             )
                         }
                     }
-                    MoreRow("看原話") {
-                        session.sheet = null
-                        val timecode = todo.timecode
-                        if (timecode != null) {
-                            openSource(todo.sourceRef, timecode, todo.quote, draft, session, actions)
-                        } else {
-                            session.todoExpanded = session.todoExpanded + todo.id
+                    if (!draft.remoteOnly) {
+                        MoreRow("看原話") {
+                            session.sheet = null
+                            val timecode = todo.timecode
+                            if (timecode != null) {
+                                openSource(todo.sourceRef, timecode, todo.quote, draft, session, actions)
+                            } else {
+                                session.todoExpanded = session.todoExpanded + todo.id
+                            }
                         }
                     }
                 }
@@ -1461,6 +1491,15 @@ fun TranscriptOnlyScreen(ui: T1Ui, actions: T1Actions) {
                     .padding(horizontal = MissySpacing.pageGutter)
                     .padding(bottom = 112.dp),
             ) {
+                transcript?.callLabel?.let { label ->
+                    Column(
+                        Modifier.fillMaxWidth().padding(top = MissySpacing.x8, bottom = MissySpacing.x12),
+                        verticalArrangement = Arrangement.spacedBy(MissySpacing.x4),
+                    ) {
+                        T1Text(label.title, MissyType.titleEntity)
+                        CallDirectionChip(label.directionLabel)
+                    }
+                }
                 TranscriptTab(ui, draft = null, transcript = transcript, session, actions)
             }
         }
@@ -1508,6 +1547,7 @@ internal fun openSource(
     session: DraftSession,
     actions: T1Actions,
 ) {
+    if (draft?.remoteOnly == true) return
     openSource(ref, timecode, text, draft, actions) { resolved ->
         session.source = resolved
         session.sheet = SheetKind.Source
@@ -1522,6 +1562,8 @@ internal fun openSource(
     actions: T1Actions,
     onOpen: (SourceView) -> Unit,
 ) {
+    // 換手機只有同步草稿：不提供原音面板或播放。
+    if (draft?.remoteOnly == true) return
     val resolved = ref?.let {
         actions.source(
             SourceTargetView(

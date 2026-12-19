@@ -31,6 +31,7 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DateRange
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Person
+import androidx.compose.material.icons.rounded.Phone
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.Icon
@@ -413,6 +414,35 @@ fun Chip(text: String, tint: Color, ink: Color, outlined: Boolean = false) {
         verticalAlignment = Alignment.CenterVertically,
     ) {
         T1Text(text, MissyType.micro, ink)
+    }
+}
+
+/** 通話方向 chip（票 #182）：只顯示來電／去電，sunken 底墨字，不用來電紅綠或裝飾色。 */
+@Composable
+fun CallDirectionChip(label: String) {
+    Row(
+        modifier = Modifier
+            .clip(RoundedCornerShape(MissyRadii.chip))
+            .background(MissyColors.sunken)
+            .padding(horizontal = MissySpacing.x8, vertical = 3.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(MissySpacing.x4),
+    ) {
+        Icon(Icons.Rounded.Phone, contentDescription = null, tint = MissyColors.textPrimary, modifier = Modifier.size(14.dp))
+        T1Text(label, MissyType.micro, MissyColors.textPrimary)
+    }
+}
+
+/** 一列通話識別：方向 chip ＋「和〇〇的通話」或「這通通話”。沒有標籤時呼叫端整段不畫。 */
+@Composable
+fun CallIdentityLine(label: CallLabelView, modifier: Modifier = Modifier) {
+    Row(
+        modifier = modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(MissySpacing.x8),
+    ) {
+        CallDirectionChip(label.directionLabel)
+        T1Text(label.title, MissyType.titleRow, modifier = Modifier.weight(1f))
     }
 }
 

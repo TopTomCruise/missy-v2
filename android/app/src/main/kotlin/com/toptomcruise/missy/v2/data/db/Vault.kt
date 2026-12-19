@@ -43,6 +43,7 @@ import com.toptomcruise.missy.v2.data.db.Pending_question as PendingRow
 import com.toptomcruise.missy.v2.data.db.Transcript_line as TranscriptLineRow
 import com.toptomcruise.missy.v2.data.db.Todo_card as TodoRow
 import com.toptomcruise.missy.v2.data.db.Receipt as ReceiptRow
+import com.toptomcruise.missy.v2.data.db.Call_label
 import com.toptomcruise.missy.v2.data.db.Recording_segment as SegmentRow
 import com.toptomcruise.missy.v2.data.db.Recording_session as SessionRow
 import com.toptomcruise.missy.v2.data.db.Processing_state as ProcessingRow
@@ -172,8 +173,17 @@ class Vault(
         session: SessionRow,
         segments: List<SegmentRow>,
         receipt: Handoff_receipt,
+        /** 只有電話來電／去電才有本機通話標籤；與場次、收據同一個交易寫入。 */
+        callLabel: Call_label? = null,
     ) {
         q.transaction {
+            if (callLabel != null) {
+                q.insertCallLabelIfAbsent(
+                    recording_id = callLabel.recording_id,
+                    direction = callLabel.direction,
+                    counterpart_name = callLabel.counterpart_name,
+                )
+            }
             q.insertRecordingSession(
                 recording_id = session.recording_id,
                 workspace_id = session.workspace_id,
@@ -221,6 +231,21 @@ class Vault(
             status = receipt.status,
             recording_id = receipt.recording_id,
             reason = receipt.reason,
+        )
+    }
+
+    // ---------------------------------------------------------------- 本機通話標籤（票 #182）
+
+    fun callLabel(recordingId: String): Call_label? = q.selectCallLabel(recordingId).executeAsOneOrNull()
+
+    fun allCallLabels(): List<Call_label> = q.selectAllCallLabels().executeAsList()
+
+    /** 重複寫入不覆蓋第一次：INSERT OR IGNORE；正式路徑只在 storeCallHandoff 的交易內呼叫。 */
+    fun insertCallLabelIfAbsent(recordingId: String, direction: String, counterpartName: String?) {
+        q.insertCallLabelIfAbsent(
+            recording_id = recordingId,
+            direction = direction,
+            counterpart_name = counterpartName,
         )
     }
 
@@ -378,6 +403,8 @@ class Vault(
         q.transaction {
             q.deleteTranscriptLines(recordingId)
             q.deleteTranscriptMeta(recordingId)
+            // 場次本體清理時，本機通話標籤跟著走；其他場次不受影響。
+            q.deleteCallLabel(recordingId)
         }
     }
 

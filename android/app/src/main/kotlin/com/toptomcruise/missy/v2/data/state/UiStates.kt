@@ -78,6 +78,9 @@ data class InterruptedUi(
     val interruptedAtMs: Long,
 )
 
+/** 本機通話標籤投影（票 #182）：只有原手機、本帳號的 Vault 有；沒有就是 null，整段省略。 */
+data class CallLabelUi(val direction: com.toptomcruise.missy.v2.data.domain.CallDirection, val displayName: String?)
+
 data class ProcessingUi(
     val recordingId: String,
     val startedAtMs: Long,
@@ -93,6 +96,9 @@ data class ProcessingUi(
     val draftId: String?,
     val quotaResetsAt: String?,
     val detail: String,
+    val callLabel: CallLabelUi? = null,
+    /** 已結束場次的時長；通話摘要卡顯示用，不從筆數推算。 */
+    val durationMs: Long = 0,
 )
 
 data class DraftCardUi(
@@ -109,6 +115,7 @@ data class DraftCardUi(
     val snoozedUntilMs: Long?,
     /** 即時推導：看過＋沒有未答待查＋沒有還沒決定的待辦。 */
     val handled: Boolean,
+    val callLabel: CallLabelUi? = null,
 )
 
 /**
@@ -331,6 +338,9 @@ data class DraftUi(
     val letterActions: Map<String, com.toptomcruise.missy.v2.data.draft.LetterActionAvailability> = emptyMap(),
     /** 這場屬於哪個案子與可選清單；舊版沒有歸案欄位的草稿為 null（不硬猜）。 */
     val deal: DraftDealUi? = null,
+    val callLabel: CallLabelUi? = null,
+    /** 本機 Vault 有這一場的 recording_session；同步草稿沒有本機場次時為 false（換手機）。 */
+    val localSession: Boolean = true,
 )
 
 /**
@@ -380,6 +390,7 @@ data class TranscriptUi(
     val transcriptExpiresAtMs: Long,
     val audioRemoved: Boolean,
     val terms: List<com.toptomcruise.missy.v2.RememberedTerm>,
+    val callLabel: CallLabelUi? = null,
 )
 
 data class SourcePanelUi(
