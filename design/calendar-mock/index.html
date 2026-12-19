@@ -181,6 +181,7 @@ svg.i.i18 { width: 18px; height: 18px; }
 .sec-label:first-child { margin-top: 4px; }
 .sec-label-sub { margin: 20px 0 8px; }
 .one-liner { display: flex; align-items: center; gap: 10px; background: var(--raised-glass); border: 1px solid #FFF; border-radius: 16px; padding: 12px 16px; margin-bottom: 16px; }
+.none-next { margin: 4px 4px 0; color: var(--ink); }
 .missy-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--missy); flex: none; }
 .todo-card { padding: 4px 16px; gap: 0; }
 .plain-todo { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; padding: 12px 0; }
@@ -299,6 +300,8 @@ svg.i.i18 { width: 18px; height: 18px; }
 .remind-bell svg.i { width: 20px; height: 20px; }
 .remind-row.is-updated { background: var(--sunken); border-radius: 12px; padding-left: 10px; padding-right: 10px; margin: 0 -10px; box-shadow: inset 0 0 0 1.5px var(--ink); }
 .remind-row.is-updated + .remind-row { border-top-color: transparent; }
+.remind-row .row-chip { flex: none; }
+.remind-row.is-updated .row-chip { background: var(--raised); }
 .empty-inline { padding: 14px 0; color: var(--mut); font-size: calc(14px * var(--k)); line-height: 1.5; }
 
 /* 通知鎖定畫面（系統示意） */
@@ -309,15 +312,19 @@ svg.i.i18 { width: 18px; height: 18px; }
 .lock-date { font-size: calc(16px * var(--k)); line-height: 1.5; font-weight: 500; color: var(--mut); }
 .lock-notifs { flex: 1; min-height: 0; padding: 20px 12px 0; display: grid; gap: 8px; align-content: start; overflow-y: auto; overscroll-behavior: contain; }
 .lock-note-wrap { flex: none; padding: 16px 24px 24px; text-align: center; }
-.lock-note { display: inline-flex; align-items: center; justify-content: center; gap: 6px; font-size: calc(14px * var(--k)); line-height: 1.5; font-weight: 700; color: var(--mut); }
+.lock-note { display: inline-flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 6px; font-size: calc(14px * var(--k)); line-height: 1.5; font-weight: 700; color: var(--mut); }
 .lock-note svg.i { width: 16px; height: 16px; }
-.notif { display: grid; grid-template-columns: 36px minmax(0,1fr); gap: 4px 12px; width: 100%; background: #F7F7F8; border: 0; border-radius: 20px; padding: 14px 16px; box-shadow: 0 10px 28px rgba(18,18,21,0.25); cursor: pointer; text-align: left; color: #1B1B1F; animation: notifIn 300ms var(--ease-enter); }
+.notif { width: 100%; background: #F7F7F8; border: 0; border-radius: 20px; box-shadow: 0 10px 28px rgba(18,18,21,0.25); color: #1B1B1F; animation: notifIn 300ms var(--ease-enter); overflow: hidden; }
 @keyframes notifIn { from { transform: translateY(-24px); opacity: 0; } to { transform: none; opacity: 1; } }
-.notif .app { grid-column: 2; display: flex; gap: 6px; flex-wrap: wrap; font-size: calc(12px * var(--k)); line-height: 1.3; color: #46464C; }
+.notif-open { display: grid; grid-template-columns: 36px minmax(0,1fr); gap: 4px 12px; width: 100%; background: transparent; border: 0; padding: 14px 16px; cursor: pointer; text-align: left; color: inherit; }
+.notif-open:active { background: var(--stack-1); }
+.notif .app { grid-column: 2; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: calc(12px * var(--k)); line-height: 1.3; color: #46464C; }
 .notif .ico { grid-row: 1 / span 4; width: 36px; height: 36px; border-radius: 50%; background: var(--missy-tint); display: grid; place-items: center; }
 .notif .ttl { grid-column: 2; font-size: calc(15px * var(--k)); line-height: 1.4; font-weight: 600; overflow-wrap: anywhere; }
 .notif .txt { grid-column: 2; font-size: calc(14px * var(--k)); line-height: 1.45; color: #46464C; overflow-wrap: anywhere; }
 .notif .notif-meta { grid-column: 2; font-size: calc(12px * var(--k)); line-height: 1.33; color: var(--mut); font-weight: 700; }
+.rec-dot-sm { width: 8px; height: 8px; border-radius: 50%; background: var(--rec); flex: none; }
+.notif-actions { display: flex; justify-content: flex-end; padding: 0 16px 12px; }
 
 /* 收音畫面（RecordingColors 局部微暗模式） */
 .rec-screen { position: absolute; inset: 0; z-index: 5; background: #121215; color: #F4F4F5; display: flex; flex-direction: column; }
@@ -369,7 +376,7 @@ body.shot :is(.pill, .ib, .day-cell, .dcard.next) { transition: none !important;
 <div class="page">
   <header class="page-head">
     <h1>Missy V2 · 行事曆（下一場、待錄、讀取的行事曆、週視圖）— 互動示意稿</h1>
-    <p class="honest"><b>這是給 Tom 確認流程的示意稿，不是 App。</b>資料全是虛構（晴禾選品、泓宇科技；行事曆帳號 tom@toptom.example）。只讀手機上已同步的行事曆，只讀不寫、不接 Google Calendar API、不做業務會議判定；示意稿不會真的讀行事曆、發通知或錄音。手機外面的按鈕是模擬事件，不屬於 App 畫面。右側有 20 個狀態清單、contract 缺口、V0 待錄行為對照與設計原則自查；手機內所有按鈕、日格、行程列、勾選列、底部面板、左右滑與通知都可以點。</p>
+    <p class="honest"><b>這是給 Tom 確認流程的示意稿，不是 App。</b>資料全是虛構（晴禾選品、泓宇科技；行事曆帳號 tom@toptom.example）。只讀手機上已同步的行事曆，只讀不寫、不接 Google Calendar API。待錄以虛構的「業務會議／私人／未確定」分類示意（沿用 V0 判斷，不重畫設定頁）；Android 背景與鎖屏自動錄音的限制待實機驗證，示意稿不會真的讀行事曆、自動錄音或發通知。手機外面的按鈕是模擬事件，不屬於 App 畫面。右側有 23 個狀態清單、contract 缺口、V0 待錄行為對照與設計原則自查；手機內所有按鈕、日格、行程列、勾選列、底部面板、左右滑與通知都可以點。</p>
     <div class="flow-rail" id="flowRail"></div>
   </header>
 
@@ -391,7 +398,7 @@ body.shot :is(.pill, .ib, .day-cell, .dcard.next) { transition: none !important;
         <div class="sim-row" id="simRow"></div>
       </section>
       <details class="panel">
-        <summary>依流程點選任一狀態（20 個）</summary>
+        <summary>依流程點選任一狀態（23 個）</summary>
         <div class="state-nav" id="stateNav"></div>
       </details>
       <details class="panel" id="stateListPanel">
@@ -404,8 +411,8 @@ body.shot :is(.pill, .ib, .day-cell, .dcard.next) { transition: none !important;
           <li><b>V0 待錄＝今天限定的待命。</b>設定列「待錄」顯示「今天已啟用／未啟用」；頁面只有狀態、啟用／停用主鈕與「今天有效，午夜自動關閉」。要麥克風＋通知權限、已允許讀行事曆且已勾選行事曆才能啟用；程序重建、開機、權限失效即關閉不自動恢復；午夜只關待錄，不停止已在錄的場次（<code>ArmedSettingsScreen.kt</code>、<code>MissyCore.kt</code> 的 enableArmedRecording／disarmArmed）。</li>
           <li><b>V0 由 Core 自動開麥，不是提醒。</b>符合關鍵字的業務會議開始時，Core 先用新鮮快照重讀（不用舊快取），成功才開始；行程改時間後舊鬧鐘到點先重讀、不在舊時間開麥，改排新時間；取消或不再符合就不開；重疊時只跳過並提示，不動既有錄音；同一場只自動一次（<code>ArmedRecordingTest.kt</code>）。</li>
           <li><b>CalendarFreshnessTest 守的是「開錄通知」的新鮮度。</b>開機或 App 重啟不得直接用快取恢復通知：要先成功重讀，事件仍存在且尚未結束才恢復一則；重讀失敗、來源消失或已結束都不推；事件刪除時鬧鐘先要求重讀，不推送；通知權限恢復也先重讀（<code>CalendarFreshnessTest.kt</code>）。</li>
-          <li><b>本稿依票 #195 改成 V2 行為：</b>沿用「今天限定、午夜自動關、重讀成功才算數」；但到行程開始時改成跳提醒通知，點通知直接開錄並帶入這一場（<code>occurrence_key</code>）；行程改時間提醒跟著改、取消時收回；App 重啟或開機先成功重讀才恢復仍有效的提醒；不沿用 V0 的業務會議判定與自動開麥（本次不做）。</li>
-          <li><b>V0 畫面只取行為：</b>週視圖取自 <code>CalendarWeekScreen.kt</code>（週工具列、七日格、當日清單、時間欄「續」、未更新／讀不到不假裝空白）；<code>CalendarEventPicker.kt</code>（列出行事曆事件、時間，選一場後手動標記業務會議）屬業務會議判定，本次不搬，V2 改成點行程開底部詳情＋直接開始錄音；<code>SettingsScreen.kt:230-243</code> 只取「讀取的行事曆」列與已選數量，會議關鍵字／會前簡報／手動標記屬其他票不畫。外觀全照 V2 DESIGN.md 與 t15-deal-mock 元件。</li>
+          <li><b>本稿依 12/19 更新的票 #195 同步：</b>沿用 V0 的「今天限定、午夜自動關、重讀成功才算數、業務會議才自動錄音」；今天啟用後，勾選行事曆的業務會議開始時自動錄並帶入這一場（<code>occurrence_key</code>），不用點通知才錄；通知呈現「正在錄音」與停止動作；私人、未確定、缺權限不錄；行程改時間自動錄跟著改、取消時收回；Android 背景／鎖屏限制擋下時如實顯示未錄、不繞過權限。示意稿只畫狀態，實際背景與鎖屏條件待 Android 實機驗證，不把示意當成已實證。</li>
+          <li><b>V0 畫面只取行為：</b>週視圖取自 <code>CalendarWeekScreen.kt</code>（週工具列、七日格、當日清單、時間欄「續」、未更新／讀不到不假裝空白）；<code>CalendarEventPicker.kt</code>（列出行事曆事件、時間，選一場後手動標記業務會議）與會議關鍵字沿用 V0 業務會議判斷，本稿以虛構的「業務會議／私人／未確定」分類示意，不重畫關鍵字或手動標記設定頁；<code>SettingsScreen.kt:230-243</code> 只取「讀取的行事曆」列與已選數量，會議關鍵字／會前簡報／手動標記設定列屬其他票不畫。外觀全照 V2 DESIGN.md 與 t15-deal-mock 元件。</li>
         </ol>
       </details>
       <details class="panel" id="gapPanel">
@@ -492,6 +499,7 @@ const EVENTS = [
   { id: 'ev2', cal: 'work', date: '2026-12-18', start: '10:00', end: '11:00', title: '團隊週會' },
   { id: 'ev1', cal: 'work', date: '2026-12-18', start: '14:00', end: '15:00', title: '晴禾選品・五店擴點討論' },
   { id: 'ev3', cal: 'work', date: '2026-12-18', start: '16:30', end: '17:30', title: '泓宇科技・季度回顧' },
+  { id: 'ev-priv', cal: 'work', date: '2026-12-18', start: '18:30', end: '19:30', title: '私人：晚間聚餐' },
   { id: 'ev4', cal: 'work', date: '2026-12-18', start: '23:00', end: '01:00', title: '夜間盤點支援', cross: true, endDate: '2026-12-19' },
   { id: 'ev-p1', cal: 'personal', date: '2026-12-19', start: '10:00', end: '11:00', title: '牙醫回診' },
   { id: 'ev-f1', cal: 'family', date: '2026-12-20', start: '18:00', end: '19:30', title: '家庭晚餐' },
@@ -534,33 +542,33 @@ const STATES = [
   ST('C1', 'A', 0, '首頁・有下一場',
     '13:35 打開 App，手機行事曆已允許，只勾工作行事曆；下一場 14:00 晴禾選品・五店擴點討論。',
     '點卡片或「開始錄音」→ C5；點頂欄日曆 → C6；齒輪 → C10；待錄 chip → C14；模擬事件「行程改到 15:30」→ C4。',
-    '天色＋背景大字 1；one-liner「下一場 14:00 開始，還有 25 分鐘。」；下一場卡（標題、14:00–15:00、工作、唯一實心紅「開始錄音」）；待辦 2 筆；頂欄待錄 chip＋48dp 日曆＋齒輪。',
+    '天色＋背景大字 1；不再有卡片上方重複的狀態行，只留下一場卡（標題、14:00–15:00、工作、唯一實心紅「開始錄音」）；待辦 2 筆；頂欄待錄 chip＋48dp 日曆＋齒輪。',
     'NextEvent{occurrence_key(calendar_id+event_id+instance_start), title, start, end, calendar_id}；唯讀手機行事曆快照；開錄帶入 occurrence_key。'),
   ST('C2', 'A', 0, '首頁・今天沒有下一場',
     '今天行程都結束了（模擬事件：今天沒有下一場）。',
     '點日曆 → C6 看本週；回首頁 → C1；其他首頁內容照常。',
-    'one-liner「今天沒有下一場了。」；不留空卡、不放主鈕；待辦 2 筆照常；背景大字 ✓。',
+    '一句現況「今天沒有下一場了。」（無玻璃狀態條、不留空卡、不放主鈕）；待辦 2 筆照常；背景大字 ✓。',
     'NextEvent=null（今天已無後續行程）；待辦清單不依賴行事曆。'),
   ST('C3', 'A', 0, '首頁・沒有行事曆權限',
     'Android 未允許讀取行事曆（模擬事件：收回行事曆權限）。',
     '點頂欄日曆 → C9 未允許整頁說明；齒輪 → C10 → C11 允許；待錄 chip → C14。',
-    '首頁不出現下一場卡，也不寫「今天沒有下一場」；one-liner 只講待辦；待辦照常；背景大字 2。',
+    '首頁不出現下一場卡，也不寫「今天沒有下一場」、沒有重複狀態行；待辦照常；背景大字 2。',
     'CalendarPermission=denied；NextEvent 無資料（absent，不是 none）；其他首頁內容不依賴行事曆。'),
   ST('C4', 'A', 0, '首頁・行程改時間原地更新',
     '手機行事曆把 14:00 那場改到 15:30（模擬事件：行程改到 15:30）。',
-    '點「開始錄音」→ C5（帶 15:30）；待錄頁看提醒跟著改 → C18；回首頁 → C1。',
-    '同一張卡原地變成 15:30–16:30，墨色 1.5px 焦點框＋「已更新」chip；快訊「行程改到 15:30，下一場已更新」；只有一張卡。',
+    '點「開始錄音」→ C5（帶 15:30）；待錄頁看排程跟著改 → C18；回首頁 → C1。',
+    '同一張卡原地變成 15:30–16:30，墨色 1.5px 焦點框＋「已更新」chip；快訊「行程改到 15:30，下一場已更新」；只有一張卡、沒有上方重複狀態行。',
     'NextEvent{同一 occurrence_key, start=15:30, end=16:30, revision}；原地替換不新增第二張。'),
   ST('C5', 'A', 0, '已開錄・帶入這一場',
-    '從首頁卡、行程詳情或待錄通知點開錄。',
-    '停止錄音 → C1（示意）；三條入口都到同一個帶入結果。',
-    '深色收音畫面：靜態紅點「錄音中」、行程標題、12月18日（五）14:00–15:00、行事曆「工作」＋「已帶入這一場」chip、計時 00:12、停止鈕、原音留存一句。',
-    'RecordingSession linked occurrence_key；之後草稿認得同一場。'),
+    '從首頁卡、行程詳情手動開錄，或待錄在業務會議開始時自動開錄後點通知查看。',
+    '停止錄音 → C1（手動）或 C22 已停止（自動錄）；三條入口都到同一個帶入結果。',
+    '深色收音畫面：靜態紅點「錄音中」、行程標題、12月18日（五）14:00–15:00、行事曆「工作」＋「已帶入這一場」chip、計時 00:12、停止鈕、原音留存一句；由待錄自動開始時多一個「待錄自動開始」chip。',
+    'RecordingSession linked occurrence_key；自動錄與手動錄都認得同一場，之後草稿認得是這一場。'),
   ST('C6', 'B', 1, '週視圖・本週',
     '首頁頂欄點日曆圖示。',
     '左右滑／上一週／下一週 → C7 等週；點日格換當日；點行程 → C8；回本週反灰；返回 → C1；待錄 chip → C14/C15。',
-    '標題「行事曆」；週範圍 12月14日 – 20日、回到本週（已在本週反灰）、上一週／下一週；七日格（今天橘字、選中反墨、有行程小點）；週五清單：團隊週會、晴禾 14:00（now 橘光圈）、泓宇 16:30、夜間盤點 23:00 / 續。',
-    'CalendarWeek{week_start, days[7], events[{occurrence_key,title,start,end,calendar_id,continues_next_day}]}；只含已勾選行事曆。'),
+    '標題「行事曆」；週範圍 12月14日 – 20日、回到本週（已在本週反灰）、上一週／下一週；七日格（今天橘字、選中反墨、有行程小點）；週五清單 5 場：團隊週會、晴禾 14:00（now 橘光圈）、泓宇 16:30、私人：晚間聚餐 18:30、夜間盤點 23:00 / 續。',
+    'CalendarWeek{week_start, days[7], events[{occurrence_key,title,start,end,calendar_id,continues_next_day}]}；只含已勾選行事曆；私人行程只是標題分類示意。'),
   ST('C7', 'B', 1, '週視圖・換週（下一週）',
     '在週視圖按「下一週」，或在日格／清單上向左滑（過場 200ms 滑入淡入）。',
     '回到本週 → C6；點行程 → C8；返回 → C1；再滑／再按可換更多週。',
@@ -599,28 +607,28 @@ const STATES = [
   ST('C14', 'D', 3, '待錄・今天未啟用',
     '設定點待錄列、首頁待錄 chip，或停用待錄後。',
     '啟用待錄（需已允許且勾選行事曆）→ C15；未設定 → C11/C12；返回 → C10。',
-    '狀態卡大標「今天未啟用」＋一句「啟用後，今天行程開始時會通知你開錄。只到今天午夜。」；唯一實心「啟用待錄」。',
-    'armed=false；只到今天午夜（隔天要重新啟用）；未允許或未勾選行事曆時不啟用，導去設定。'),
-  ST('C15', 'D', 3, '待錄・今天已啟用',
+    '狀態卡大標「今天未啟用」＋一句「啟用後，今天勾選行事曆的業務會議開始時會自動錄音；私人與未確定不錄。只到今天午夜。」；唯一實心「啟用待錄」。',
+    'armed=false（預設關閉）；只到今天午夜（隔天要重新啟用）；未允許或未勾選行事曆時不啟用，導去設定。'),
+  ST('C15', 'D', 3, '待錄・今天已啟用（自動錄）',
     '在待錄頁按「啟用待錄」。',
-    '停用待錄 → C14；模擬事件「行程改到 15:30」→ C18；「行程取消收回提醒」→ C17；返回 → C10。',
-    '狀態卡大標「今天已啟用」＋「今天有效，午夜自動關閉。」；唯一實心「停用待錄」；「今天會提醒」依時間列 14:00 晴禾、16:30 泓宇、23:00 夜間盤點。',
-    'armed=true, until=隔天 00:00；提醒清單由已勾選行事曆今日未開始行程推導；重讀失敗不清舊資料也不新排提醒。'),
-  ST('C16', 'D', 3, '通知・行程開始',
-    '14:00 待錄啟用中，那場行程開始（模擬事件：14:00 待錄通知）。',
-    '點通知 → C5（帶入同一場）；模擬事件「行程取消收回提醒」→ C17；模擬事件「行程改到 15:30」→ C18。',
-    '鎖定畫面 14:00、12月18日（五）；Missy 通知「晴禾選品・五店擴點討論 開始了」＋「點一下直接開始錄音，帶入這一場」＋14:00–15:00・工作；底部標「手機系統通知（示意）」。',
-    'ArmedReminder{occurrence_key, fire_at=event.start, notification_id}；到點前先成功重讀才發；點通知 deep link 帶 occurrence_key。'),
-  ST('C17', 'D', 3, '待錄・行程取消提醒收回',
-    '14:00 那場取消（模擬事件：行程取消收回提醒）。',
-    '不再有該場通知；其他提醒（16:30、23:00）照常；返回 → C10。',
-    '待錄頁仍「今天已啟用」；「今天會提醒」只剩 16:30 泓宇、23:00 夜間盤點；快訊「行程已取消，提醒已收回」；不會跳出取消那場的通知。',
-    '行程刪除 → 以 occurrence_key 收回 ArmedReminder；不用舊資料推提醒；待錄不因此關閉。'),
-  ST('C18', 'D', 3, '待錄・行程改時間提醒跟著改',
+    '停用待錄 → C14；模擬事件「行程改到 15:30」→ C18；「行程取消收回自動錄」→ C17；「14:00 業務會議自動錄」→ C16；「受限未錄通知」→ C21；返回 → C10。',
+    '狀態卡大標「今天已啟用」＋「今天有效，午夜自動關閉。」；唯一實心「停用待錄」；「今天會自動錄」列 14:00 晴禾（業務會議）、16:30 泓宇（業務會議）；「今天不會錄」列 18:30 私人：晚間聚餐（私人）、23:00 夜間盤點支援（未確定）。',
+    'armed=true, until=隔天 00:00；沿用 V0 業務會議判斷（關鍵字／手動標記；示意稿用虛構分類）；只對勾選行事曆的業務會議自動錄；重讀失敗不用舊資料開錄。'),
+  ST('C16', 'D', 3, '通知・業務會議開始自動錄',
+    '14:00 待錄啟用中，晴禾選品・五店擴點討論（業務會議）開始（模擬事件：14:00 業務會議自動錄）。',
+    '點通知本體 → C5（正在錄、帶入同一場）；點通知「停止」→ C22 已停止；模擬事件「行程取消收回」→ C17；「行程改到 15:30」→ C18。',
+    '鎖定畫面 14:00、12月18日（五）；Missy 通知「正在錄音」＋「晴禾選品・五店擴點討論」＋「業務會議 14:00 開始，已自動錄音」＋「14:00–15:00 · 工作 · 點一下查看」＋「停止」按鈕（不用點通知才錄）；底部標「系統通知示意 · Android 背景與鎖屏限制待實機驗證」。',
+    'ArmedAutoStart{occurrence_key, classification=business_meeting, trigger=event.start}；到點前先成功重讀；通過背景／鎖屏限制檢查才開麥；開麥後顯示錄音中通知與停止動作；不繞過權限。'),
+  ST('C17', 'D', 3, '待錄・行程取消自動錄收回',
+    '14:00 那場取消（模擬事件：行程取消收回自動錄）。',
+    '不再有該場自動錄或通知；其他（16:30 業務會議、18:30 私人、23:00 未確定）照常；返回 → C10。',
+    '待錄頁仍「今天已啟用」；清單只剩 16:30 泓宇（業務會議）、18:30 私人、23:00 未確定；快訊「行程已取消，自動錄音已收回」；不會跳出取消那場的通知。',
+    '行程刪除 → 以 occurrence_key 收回已排的自動錄音與通知；不用舊資料；待錄不因此關閉。'),
+  ST('C18', 'D', 3, '待錄・行程改時間自動錄跟著改',
     '14:00 那場改到 15:30（模擬事件：行程改到 15:30）。',
-    '新時間 15:30 到點才發通知，舊的 14:00 不響；返回 → C10。',
-    '待錄頁「今天已啟用」；清單同一列改成 15:30、sunken 底＋墨框＋「已改時間」；快訊「行程改到 15:30，提醒已跟著改」；沒有重複列。',
-    '同 occurrence_key 更新 start/end；舊鬧鐘到點先重讀、不在舊時間發；重排 15:30 的提醒。'),
+    '新時間 15:30 到點才自動錄，舊的 14:00 不響、不錄；返回 → C10。',
+    '待錄頁「今天已啟用」；「今天會自動錄」同一列改成 15:30、sunken 底＋墨框＋meta「已改時間」；快訊「行程改到 15:30，自動錄音已跟著改」；沒有重複列。',
+    '同 occurrence_key 更新 start/end；舊鬧鐘到點先重讀、不在舊時間開麥；重排 15:30 的自動錄音。'),
   ST('C19', 'C', 2, '設定・已允許且待錄已啟用',
     '允許並勾工作、啟用待錄後回設定。',
     '可再進兩頁；返回 → C1。',
@@ -630,7 +638,22 @@ const STATES = [
     '在 C6 點日格「六 19」查看續到隔天的行程。',
     '點行程 → C8（同一場詳情）；回選週五 → C6；返回 → C1。',
     '選中週六 19；清單顯示夜間盤點支援（23:00–隔天 01:00）的隔天段：時間欄「續 / 1:00」＋標題旁「續」chip＋行事曆 工作；今天日格仍橘字。',
-    '同一 occurrence_key 跨日投影：day=19 startLabel=續、endLabel=01:00；顯示 12月19日（六）。')
+    '同一 occurrence_key 跨日投影：day=19 startLabel=續、endLabel=01:00；顯示 12月19日（六）。'),
+  ST('C21', 'D', 3, '通知・受限未錄',
+    '14:00 業務會議開始，但 Android 背景／鎖屏限制無法開麥克風（模擬情境）。',
+    '點通知 → C23（待錄頁如實顯示未錄）；不開錄、不繞過權限；返回 → C10。',
+    '鎖定畫面 14:00；Missy 通知「未錄音」＋「這次沒有錄音」＋「晴禾選品・五店擴點討論 開始了，但手機目前不允許背景開麥克風（例如鎖屏或省電限制），沒有繞過權限，這次未錄。」＋「14:00–15:00 · 工作 · 點一下查看」；沒有錄音紅點／停止鈕；底部標「系統通知示意 · Android 背景與鎖屏限制待實機驗證」。',
+    '自動錄音被系統限制擋下（前景服務／鎖屏／麥克風權限／其他 App 佔用等）→ 狀態 unrecorded_restricted；如實通知未錄，不繞過權限、不假裝已錄；實際 Android 條件待實機驗證。'),
+  ST('C22', 'D', 3, '待錄・已停止錄音',
+    '在 C16 通知點「停止」，或在 C5 自動錄音畫面按「停止錄音」。',
+    '14:00 這場不再自動錄；16:30 業務會議照常；停用待錄 → C14；返回 → C10。',
+    '待錄頁「今天已啟用」；「今天會自動錄」的 14:00 晴禾同一列變 sunken 底＋墨框、chip「已停止」、meta「業務會議 · 工作」；快訊「已停止錄音」；其餘 16:30／18:30／23:00 不變。',
+    'RecordingSession stopped_by_user；occurrence 不再自動重開；其他符合條件的業務會議仍照排程自動錄。'),
+  ST('C23', 'D', 3, '待錄・受限未錄紀錄',
+    '在 C21 受限未錄通知點一下查看。',
+    '今天已啟用仍在，但 14:00 這場已過且未錄；其他業務會議照常；返回 → C10。',
+    '待錄頁「今天已啟用」；「今天會自動錄」只剩 16:30 泓宇；「今天不會錄」多了 14:00 晴禾，chip「未錄（受限）」、meta「業務會議 · 工作」、sunken 底＋墨框；快訊「這次未錄音：手機限制背景錄音」；底部無假裝錄音。',
+    'AutoStartOutcome=unrecorded_restricted{occurrence_key, reason=background_or_lockscreen_restricted}；不重試繞過、不背景偷開麥；Android 實際限制待實機驗證。')
 ];
 
 /* ======================= contract 缺口清單 ======================= */
@@ -639,33 +662,34 @@ const GAPS = [
   '<b>讀取狀態與快照保留</b>：CalendarReadStatus{state: ok／permission_denied／read_failed／no_calendar_selected, last_success_at, failure_kind}；讀取失敗保留上次成功 CalendarSnapshot、不假裝成功；同一時間重複請求合併一次畫面更新（票 #185）。',
   '<b>下一場事件投影</b>：NextEvent{occurrence_key（calendar_id＋event_id＋instance_start）, title, start, end, calendar_id, all_day}；行程改時間以同一 occurrence_key 原地更新、不兩張並列；無權限時 absent（不是 none）；點開錄把 occurrence_key 帶進 RecordingSession／Draft（票 #186）。',
   '<b>週視圖</b>：CalendarWeek{week_start, days[7], events[], loaded, failure, last_success_at}；跨午夜事件投影到兩天並標「續」；讀不到時 loaded=false、不給 days，整頁說明、不畫空白七日格（票 #187）。',
-  '<b>待錄提醒</b>：ArmedToday{armed_until=隔天 00:00}；ReminderOccurrence{occurrence_key, fire_at=event.start, notification_id}；行程改時間先重讀再重排、取消即收回；重讀失敗不用舊資料推提醒；開機／App 重啟先成功重讀才恢復仍有效提醒；沿用 V2 鬧鐘 receiver 與待辦提醒寫法（票 #195）。',
-  '<b>本稿明確不做</b>：業務會議判定（會議關鍵字、手動標記行程、只對業務會議提醒）、Google Calendar API／Google 登入讀行事曆、行程寫回、跨裝置行事曆同步、自動開麥（V0 行為，票 #195 已改為提醒後由人點開錄）。'
+  '<b>待錄自動錄音</b>：ArmedToday{armed_until=隔天 00:00}；沿用 V0 業務會議判定（business_meeting／private／uncertain；會議關鍵字與手動標記，示意稿以虛構分類示意）；AutoStartOccurrence{occurrence_key, fire_at=event.start}；只對勾選行事曆的業務會議自動錄，私人與未確定不錄；行程改時間先重讀再重排、取消即收回；重讀失敗不用舊資料開錄；開機／App 重啟先成功重讀才恢復仍有效排程；沿用 V2 鬧鐘 receiver 與待辦提醒寫法（票 #195）。',
+  '<b>自動錄音結果與限制</b>：AutoStartOutcome{started／stopped_by_user／unrecorded_restricted／read_failed}；開麥後通知顯示「正在錄音」與停止動作；Android 背景／鎖屏／前景服務／麥克風限制擋下時如實顯示未錄、不繞過權限；實際 Android 行為待實機驗證，示意稿不當成已證實。',
+  '<b>本稿明確不做</b>：不重畫會議關鍵字／手動標記設定頁（沿用 V0 判斷以分類示意）、Google Calendar API／Google 登入讀行事曆、行程寫回、跨裝置行事曆同步；不展示 Android 實機背景測試結果（示意稿只畫如實狀態）。'
 ];
 
 /* ======================= 設計原則自查表 ======================= */
 const CHECKS = [
-  ['§0 零思考・自解釋介面', '首頁下一場卡＝標題＋時間＋行事曆＋唯一「開始錄音」；週視圖＝七日格＋當日時軸清單＋列尾 ›；頂欄日曆／齒輪 48dp 圖示鈕', 'C1、C6、C8、C20'],
-  ['§0 零思考・意符', '可滑的週視圖有同義「上一週／下一週」按鈕與「回到本週」；可點列有 › 或 checkbox；底部面板有把手＋✕＋scrim', 'C6、C7、C8、C12'],
-  ['§0 零思考・識別優於回憶', '已允許頁直接列手機上的行事曆與帳號；待錄頁列「今天會提醒」的行程時間與標題', 'C12、C15、C18'],
-  ['§0 零思考・極簡／漸進揭露', '首頁只放下一場；行程詳情收在底部面板；設定只有待錄與讀取的行事曆兩列；無操作說明句，只留必要揭露（只讀不寫、只到今天午夜、原音留存）', 'C1、C8、C10、C11、C15、C5'],
-  ['§0 零焦慮・狀態可見', '允許／未允許／讀取失敗、今天已啟用／未啟用、錄音中靜態紅點、更新與取消快訊都寫出實際狀態；失敗頁保留上次成功時間', 'C3、C9、C11、C13、C14、C15、C5'],
-  ['§0 零焦慮・即時回饋', '勾選立即變勾與已選數量；行程改時間原地墨框＋「已更新」＋快訊；換週 200ms 滑入；按壓 160ms scale', 'C4、C12、C18、C6、C7'],
-  ['§0 高容錯・防呆', '未允許只給「允許讀取」不顯示空清單；讀取失敗不清資料、不假裝成功；無權限首頁不出現下一場卡也不假裝今天沒有；讀不到週視圖不畫空白七日格；未允許／未勾選行事曆不能啟用待錄', 'C3、C9、C11、C13、C14'],
-  ['§0 高容錯・復原', '各頁可返回；失敗頁「重新整理」；面板可關；週視圖可回本週；待錄可停用；勾選可改；取消行程如實收回提醒', 'C6、C8、C9、C13、C14、C15、C17'],
-  ['§1 檢驗 1・一個主角與下一步', '每屏單一主角、最多 1 顆實心主鈕：C1 開始錄音（紅）、C5 停止錄音、C8 開始錄音（紅）、C9 重新整理、C11 允許讀取、C12 完成、C13 重新整理、C14 啟用待錄、C15 停用待錄；C2／C3 沒有主鈕', '全 20 狀態'],
-  ['§1 檢驗 2・順序服務理解', '週視圖當日清單依開始時間排、時軸貫穿；七日格按一～日順序、今天有標記；待錄提醒清單依時間排序', 'C6、C7、C15、C18、C20'],
-  ['§1 檢驗 3・證據可查', '不適用診斷槽；不捏造時間碼；所有行程都附日期時間與所屬行事曆名稱，失敗頁附上次成功時間', 'C6、C8、C13、C15、C20'],
-  ['§1 檢驗 4・三種聲音', '無客戶原話與 Missy 判斷卡；事實資料（日期、時間、行程、狀態）全用 text.primary；Missy 只以淡紫向量出現在首頁 one-liner 與通知圖示，不作文字色；黃色僅用於「讀取失敗（需要修正）」', 'C1、C11、C13、C16、C5'],
-  ['§1 檢驗 5・留白與克制', '每屏最多 1 顆實心主鈕；天色只在下一步；無彩色左邊條、無 dashboard 卡牆、無裝飾漸層；record 紅只給開始錄音／錄音中', '全 20 狀態'],
-  ['§1 硬規則 1・動作入口三種', '膠囊按鈕（上一週／下一週／回到本週／重新整理／允許讀取／完成／啟用／停用／開始錄音）、整列可點（設定列、行程列≥56dp＋›、行事曆勾選列≥64dp）、48dp 圖示鈕（返回、日曆、齒輪、關閉）；無純文字動作', 'C1、C6、C8、C10、C12、C14、C15'],
-  ['§1 硬規則 2・顏色單一語義', 'ink 主字與主鈕；record 紅只給開始錄音／錄音中；now 橘只給下一場文字／點／今天星期；hl 黃只給讀取失敗（需要修正）；pen 藍與 done 綠不用作裝飾；missy 淡紫只作 Missy 圖形', '全 20 狀態'],
-  ['§1 硬規則 3・零工程外洩', 'App 畫面無 ISO 日期、狀態代碼、欄位名；不重複相同標題；揭露留在決定處：只讀不寫不連 Google、只到今天午夜、錄音中原音留存；示意稿外殼標明虛構與非 App', 'C5、C11、C14、C15'],
+  ['§0 零思考・自解釋介面', '首頁移除重複狀態行，只留下下一場卡（標題＋時間＋行事曆＋唯一「開始錄音」）；週視圖＝七日格＋當日時軸清單＋列尾 ›；待錄頁分「今天會自動錄／今天不會錄」；頂欄日曆／齒輪 48dp 圖示鈕', 'C1、C5、C6、C8、C15、C20'],
+  ['§0 零思考・意符', '可滑的週視圖有同義「上一週／下一週」按鈕與「回到本週」；可點列有 › 或 checkbox；底部面板有把手＋✕＋scrim；通知上有「停止」膠囊', 'C6、C7、C8、C12、C16'],
+  ['§0 零思考・識別優於回憶', '已允許頁直接列手機上的行事曆與帳號；待錄頁直接列今天會自動錄的業務會議與不會錄的私人／未確定行程', 'C12、C15、C18、C22、C23'],
+  ['§0 零思考・極簡／漸進揭露', '首頁只放下一場（無重複狀態行）；行程詳情收在底部面板；設定只有待錄與讀取的行事曆兩列；待錄清單只用分類 chip 標業務會議／私人／未確定；無操作說明句，只留必要揭露（只讀不寫、只到今天午夜、原音留存、背景限制待實機驗證）', 'C1、C2、C8、C10、C11、C14、C15、C5'],
+  ['§0 零焦慮・狀態可見', '允許／未允許／讀取失敗、今天已啟用／未啟用、錄音中靜態紅點、通知正在錄＋停止、已停止、未錄（受限）都寫出實際狀態；失敗頁保留上次成功時間；示意稿標明 Android 背景限制待實機驗證', 'C3、C9、C11、C13、C14、C15、C16、C21、C22、C23、C5'],
+  ['§0 零焦慮・即時回饋', '勾選立即變勾與已選數量；行程改時間原地墨框＋「已更新」＋快訊；停止後清單標「已停止」＋快訊；換週 200ms 滑入；按壓 160ms scale', 'C4、C12、C18、C22、C6、C7'],
+  ['§0 高容錯・防呆', '未允許只給「允許讀取」不顯示空清單；讀取失敗不清資料、不假裝成功；無權限首頁不出現下一場卡也不假裝今天沒有；讀不到週視圖不畫空白七日格；未允許／未勾選行事曆不能啟用待錄；私人、未確定不自動錄；背景受限如實顯示未錄、不繞過權限', 'C3、C9、C11、C13、C14、C15、C21、C23'],
+  ['§0 高容錯・復原', '各頁可返回；失敗頁「重新整理」；面板可關；週視圖可回本週；待錄可停用、自動錄音可停止；勾選可改；取消行程如實收回自動錄', 'C6、C8、C9、C13、C14、C15、C16、C17、C22'],
+  ['§1 檢驗 1・一個主角與下一步', '每屏單一主角、最多 1 顆實心主鈕：C1 開始錄音（紅）、C5 停止錄音、C8 開始錄音（紅）、C9 重新整理、C11 允許讀取、C12 完成、C13 重新整理、C14 啟用待錄、C15/C17/C18/C22/C23 停用待錄；C2／C3／C16／C21 沒有 App 主鈕（通知的停止是外框膠囊）', '全 23 狀態'],
+  ['§1 檢驗 2・順序服務理解', '週視圖當日清單依開始時間排、時軸貫穿；七日格按一～日順序、今天有標記；待錄頁分會自動錄／不會錄並依時間排序', 'C6、C7、C15、C18、C20'],
+  ['§1 檢驗 3・證據可查', '不適用診斷槽；不捏造時間碼；所有行程都附日期時間與所屬行事曆名稱，失敗頁附上次成功時間；未錄通知寫出受限原因，不假裝成功', 'C6、C8、C13、C15、C20、C21'],
+  ['§1 檢驗 4・三種聲音', '無客戶原話與 Missy 判斷卡；事實資料（日期、時間、行程、狀態）全用 text.primary；Missy 只以淡紫向量出現在底部 Missy 入口與通知圖示，不作文字色；黃色僅用於「讀取失敗（需要修正）」；record 紅只用在錄音相關（通知動態點、停止鈕外的錄音狀態）', 'C1、C11、C13、C16、C21、C5'],
+  ['§1 檢驗 5・留白與克制', '每屏最多 1 顆實心主鈕；天色只在下一步；無彩色左邊條、無 dashboard 卡牆、無裝飾漸層；record 紅只給開始錄音／錄音中', '全 23 狀態'],
+  ['§1 硬規則 1・動作入口三種', '膠囊按鈕（上一週／下一週／回到本週／重新整理／允許讀取／完成／啟用／停用／開始錄音／停止）、整列可點（設定列、行程列≥56dp＋›、行事曆勾選列≥64dp）、48dp 圖示鈕（返回、日曆、齒輪、關閉）；無純文字動作', 'C1、C6、C8、C10、C12、C14、C15、C16'],
+  ['§1 硬規則 2・顏色單一語義', 'ink 主字與主鈕；record 紅只給開始錄音／錄音中（含通知上的靜態紅點與停止錄音的錄音狀態）；now 橘只給下一場文字／點／今天星期；hl 黃只給讀取失敗（需要修正）；pen 藍與 done 綠不用作裝飾；missy 淡紫只作 Missy 圖形', '全 23 狀態'],
+  ['§1 硬規則 3・零工程外洩', 'App 畫面無 ISO 日期、狀態代碼、欄位名；不重複相同標題／狀態（首頁已移除重複 status 行）；揭露留在決定處：只讀不寫不連 Google、只到今天午夜、原音留存、未錄原因；示意稿外殼標明虛構與非 App、Android 限制待實機驗證', 'C1、C2、C5、C11、C14、C15、C16、C21'],
   ['§5 手勢與同義入口', '週視圖左右滑換週（>40% 寬或快甩 >60px、軸向鎖定、垂直捲動不誤觸），同義可見按鈕「上一週／下一週／回到本週」＋鍵盤 ←→', 'C6、C7'],
-  ['§5 手勢與同義入口', '底部面板：scrim／✕／Esc 關閉、把手、24dp 上圓角；無長按功能；卡片內按鈕列優先', 'C8'],
-  ['§6 動效時序', '按壓 160ms scale(0.97)；換週進場 200ms translateX(28px)+淡入（拖曳離手 160ms 滑出）；底部面板升起 420ms；快訊 200ms 進場；勾選 160ms；只動 transform／opacity', 'C6、C7、C8、C4、C12、C18'],
-  ['§6 動效・減少動態', 'body.rm 與 prefers-reduced-motion：幾何位移全降為 150ms 純淡入、按壓不縮放、不滑出；沒有 scale(0)、沒有閃爍紅點', '全 20 狀態（控制列勾選）'],
-  ['資料前提', '只讀手機已同步行事曆、只讀不寫、不接 Google Calendar API；不判定業務會議（無關鍵字、無手動標記）；待錄提醒所有已勾選行事曆的行程', 'C11、C12、C15、C17、側欄 GAPS']
+  ['§5 手勢與同義入口', '底部面板：scrim／✕／Esc 關閉、把手、24dp 上圓角；無長按功能；卡片內按鈕列優先；通知上停止與點通知查看分開', 'C8、C16'],
+  ['§6 動效時序', '按壓 160ms scale(0.97)；換週進場 200ms translateX(28px)+淡入（拖曳離手 160ms 滑出）；底部面板升起 420ms；快訊 200ms 進場；勾選 160ms；只動 transform／opacity；錄音紅點靜態不閃爍', 'C6、C7、C8、C4、C12、C18、C5、C16'],
+  ['§6 動效・減少動態', 'body.rm 與 prefers-reduced-motion：幾何位移全降為 150ms 純淡入、按壓不縮放、不滑出；沒有 scale(0)、沒有閃爍紅點', '全 23 狀態（控制列勾選）'],
+  ['資料前提', '只讀手機已同步行事曆、只讀不寫、不接 Google Calendar API；待錄沿用 V0 業務會議判斷（示意稿以虛構分類業務會議／私人／未確定），只自動錄勾選行事曆的業務會議；Android 背景與鎖屏限制待實機驗證，示意稿不當成已證實', 'C11、C12、C15、C16、C21、C22、C23、側欄 GAPS']
 ];
 
 /* ======================= 可變狀態 ======================= */
@@ -680,7 +704,7 @@ function fresh() {
     id: 'C1', k: 1,
     calAllowed: true, readFailed: false, calSelected: ['work'],
     noNext: false, movedToday: false, canceledToday: false, updated: false,
-    armed: false,
+    armed: false, autoStarted: false, stoppedToday: false, unrecordedToday: false,
     weekOffset: 0, selectedDate: TODAY, weekEnter: null,
     sheetEvent: null, recEvent: 'ev1', updatedRow: null,
     snack: null, focusTo: null
@@ -700,17 +724,21 @@ function preset(id) {
   if (id === 'C14') S.armed = false;
   if (id === 'C15') S.armed = true;
   if (id === 'C16') S.armed = true;
-  if (id === 'C17') { S.armed = true; S.canceledToday = true; S.snack = { msg: '行程已取消，提醒已收回' }; }
-  if (id === 'C18') { S.armed = true; S.movedToday = true; S.updatedRow = 'ev1'; S.snack = { msg: '行程改到 15:30，提醒已跟著改' }; }
+  if (id === 'C17') { S.armed = true; S.canceledToday = true; S.snack = { msg: '行程已取消，自動錄音已收回' }; }
+  if (id === 'C18') { S.armed = true; S.movedToday = true; S.updatedRow = 'ev1'; S.snack = { msg: '行程改到 15:30，自動錄音已跟著改' }; }
   if (id === 'C19') S.armed = true;
   if (id === 'C20') S.selectedDate = '2026-12-19';
+  if (id === 'C21') S.armed = true;
+  if (id === 'C22') { S.armed = true; S.stoppedToday = true; S.snack = { msg: '已停止錄音' }; }
+  if (id === 'C23') { S.armed = true; S.unrecordedToday = true; S.snack = { msg: '這次未錄音：手機限制背景錄音' }; }
 }
 function carry() {
   return {
     calAllowed: S.calAllowed, readFailed: S.readFailed, calSelected: S.calSelected.slice(),
     armed: S.armed, movedToday: S.movedToday, canceledToday: S.canceledToday,
     updated: S.updated, updatedRow: S.updatedRow, weekOffset: S.weekOffset,
-    selectedDate: S.selectedDate, recEvent: S.recEvent, noNext: S.noNext
+    selectedDate: S.selectedDate, recEvent: S.recEvent, noNext: S.noNext,
+    autoStarted: S.autoStarted, stoppedToday: S.stoppedToday, unrecordedToday: S.unrecordedToday
   };
 }
 function go(id, init) {
@@ -726,6 +754,11 @@ function goCarry(id, extra) {
   go(id, Object.assign(carry(), extra || {}));
 }
 function notify(msg) { S.snack = { msg }; }
+
+/* 沿用 V0 業務會議判斷：示意稿以虛構分類標示，不重畫設定頁。 */
+const AUTO_IDS = ['ev1', 'ev3'];
+const PRIVATE_IDS = ['ev-priv'];
+const classLabel = ev => AUTO_IDS.includes(ev.id) ? '業務會議' : (PRIVATE_IDS.includes(ev.id) ? '私人' : '未確定');
 
 /* ======================= 行事曆查詢 ======================= */
 function eventTime(ev) {
@@ -798,10 +831,10 @@ function calRows() {
 function homeView() {
   const next = nextOccurrence();
   const showNext = S.calAllowed && !S.noNext && next;
-  let line, ghost;
-  if (!S.calAllowed) { line = '今天有 2 件待辦。'; ghost = '2'; }
-  else if (S.noNext || !next) { line = '今天沒有下一場了。'; ghost = '✓'; }
-  else { line = `下一場 ${next.t.start} 開始，${countdownLabel(NOW_MIN, toMin(next.t.start))}。`; ghost = '1'; }
+  let ghost = '1';
+  let noneHtml = '';
+  if (!S.calAllowed) ghost = '2';
+  else if (S.noNext || !next) { ghost = '✓'; noneHtml = `<p class="none-next t-body">${no('今天沒有下一場了。')}</p>`; }
   let nextHtml = '';
   if (showNext) {
     const moved = S.movedToday && next.ev.id === 'ev1';
@@ -824,8 +857,7 @@ function homeView() {
   return `<div class="sky-bg"></div><div class="ghost-word" aria-hidden="true">${ghost}</div>${sbar(TIMES[S.id] || '13:35')}
   ${topbar({ title: '下一步', sub: false, right: `<button class="ib" data-act="openWeek" aria-label="行事曆">${I.cal}</button><button class="ib" data-go="C10" aria-label="設定">${I.tune}</button>` })}
   <div class="pscr with-nav">
-    <div class="one-liner"><span class="missy-dot" aria-hidden="true"></span><span class="t-row" style="font-weight:400">${no(line)}</span></div>
-    ${nextHtml}
+    ${nextHtml}${noneHtml}
     <div class="sec-label"><span class="t-sec">待辦</span></div>
     <section class="card todo-card" aria-label="待辦 2 件">
       <div class="plain-todo"><span class="t-row">整理 POS 欄位對照表寄給林經理</span><span class="t-meta tnum">今天</span></div>
@@ -956,6 +988,7 @@ function recView() {
         <div class="rec-chips">
           <span class="chip rec-chip">${I.cal}${esc(calName(ev.cal))}</span>
           <span class="chip rec-chip">${I.checkSmall}已帶入這一場</span>
+          ${S.autoStarted ? '<span class="chip rec-chip">待錄自動開始</span>' : ''}
           ${ev.cross ? '<span class="chip rec-chip">續</span>' : ''}
         </div>
       </div>
@@ -1021,19 +1054,36 @@ function calFailedView() {
   </div>${snackHTML()}`;
 }
 
-/* ======================= 待錄 C14–C18 ======================= */
+/* ======================= 待錄 C14–C18 / C21–C23 ======================= */
 function armedOffView() {
   return `${sbar(TIMES[S.id] || '13:45')}${topbar({ title: '待錄', back: 'C10' })}
   <div class="pscr no-nav">
     <section class="card status-card">
       <h2 class="t-entity">今天未啟用</h2>
-      <p class="t-body">${no('啟用後，今天行程開始時會通知你開錄。只到今天午夜。')}</p>
+      <p class="t-body">${no('啟用後，今天勾選行事曆的業務會議開始時會自動錄音；私人與未確定不錄。只到今天午夜。')}</p>
       <button class="pill ink lg full" data-act="enableArmed">啟用待錄</button>
     </section>
   </div>${snackHTML()}`;
 }
 function armedOnView() {
   const list = todayUpcoming();
+  const autoList = list.filter(o => AUTO_IDS.includes(o.ev.id) && !(S.unrecordedToday && o.ev.id === 'ev1'));
+  const skipList = list.filter(o => !autoList.includes(o));
+  const row = (o, kind) => {
+    const isStopped = S.stoppedToday && o.ev.id === 'ev1' && kind === 'auto';
+    const isUnrecorded = S.unrecordedToday && o.ev.id === 'ev1' && kind === 'skip';
+    const moved = S.updatedRow === o.ev.id && S.movedToday;
+    const chipLabel = kind === 'auto' ? (isStopped ? '已停止' : '業務會議') : (isUnrecorded ? '未錄（受限）' : classLabel(o.ev));
+    const metaParts = [];
+    if (isStopped || isUnrecorded) metaParts.push('業務會議');
+    metaParts.push(calName(o.ev.cal));
+    if (moved) metaParts.push('已改時間');
+    return `<div class="remind-row ${moved || isStopped || isUnrecorded ? 'is-updated' : ''}">
+      <span class="remind-time">${o.t.start}</span>
+      <span class="grow"><span class="t-row">${esc(o.ev.title)}</span><span class="t-meta">${esc(metaParts.join(' · '))}</span></span>
+      <span class="chip chip-sunk row-chip">${esc(chipLabel)}</span>
+    </div>`;
+  };
   return `${sbar(TIMES[S.id] || '13:46')}${topbar({ title: '待錄', back: 'C10' })}
   <div class="pscr no-nav">
     <section class="card status-card">
@@ -1041,37 +1091,58 @@ function armedOnView() {
       <p class="t-body">${no('今天有效，午夜自動關閉。')}</p>
       <button class="pill ink lg full" data-act="disableArmed">停用待錄</button>
     </section>
-    <div class="sec-label-sub"><span class="t-sec">今天會提醒</span></div>
+    <div class="sec-label-sub"><span class="t-sec">今天會自動錄</span></div>
     <section class="card remind-card">
-      ${list.length ? list.map(o => {
-        const moved = S.updatedRow === o.ev.id && S.movedToday;
-        return `<div class="remind-row ${moved ? 'is-updated' : ''}">
-          <span class="remind-time">${o.t.start}</span>
-          <span class="grow"><span class="t-row">${esc(o.ev.title)}</span><span class="t-meta">${esc(calName(o.ev.cal))}${moved ? ' · 已改時間' : ''}</span></span>
-          <span class="remind-bell" aria-hidden="true">${I.bell}</span>
-        </div>`;
-      }).join('') : '<div class="empty-inline">今天沒有其他行程了</div>'}
+      ${autoList.length ? autoList.map(o => row(o, 'auto')).join('') : '<div class="empty-inline">今天沒有可自動錄的業務會議</div>'}
+    </section>
+    <div class="sec-label-sub"><span class="t-sec">今天不會錄</span></div>
+    <section class="card remind-card">
+      ${skipList.length ? skipList.map(o => row(o, 'skip')).join('') : '<div class="empty-inline">今天沒有其他行程</div>'}
     </section>
   </div>${snackHTML()}`;
 }
-function lockView() {
+function lockNoteHTML() {
+  return `<div class="lock-note-wrap"><div class="lock-note">${I.bell}<span>系統通知示意 · Android 背景與鎖屏限制待實機驗證</span></div></div>`;
+}
+function lockRecView() {
   const ev = EVENTS.find(e => e.id === 'ev1');
   const t = eventTime(ev);
-  const title = `${ev.title} 開始了`;
   return `<div class="lock-bg"></div>
   <div class="lock-screen">
     ${sbar('14:00')}
     <div class="lock-clock"><div class="lock-time">14:00</div><div class="lock-date">${fmtDate(TODAY)}</div></div>
     <div class="lock-notifs">
-      <button class="notif" data-act="openNotif" aria-label="Missy 通知：${esc(title)}，點一下直接開始錄音">
-        <span class="ico" aria-hidden="true">${missySvg(28, 'IDLE')}</span>
-        <span class="app"><span>Missy</span><span>·</span><span>現在</span></span>
-        <span class="ttl">${esc(title)}</span>
-        <span class="txt">點一下直接開始錄音，帶入這一場</span>
-        <span class="notif-meta tnum">${t.start}–${t.end} · ${esc(calName('work'))}</span>
-      </button>
+      <div class="notif notif-live" role="group" aria-label="Missy 正在錄音通知">
+        <button class="notif-open" data-act="openRecNotif" aria-label="正在錄音：${esc(ev.title)}，點一下查看">
+          <span class="ico" aria-hidden="true">${missySvg(28, 'IDLE')}</span>
+          <span class="app"><span class="rec-dot-sm" aria-hidden="true"></span><span>Missy</span><span>·</span><span>正在錄音</span></span>
+          <span class="ttl">${esc(ev.title)}</span>
+          <span class="txt">業務會議 14:00 開始，已自動錄音</span>
+          <span class="notif-meta tnum">${t.start}–${t.end} · ${esc(calName(ev.cal))} · 點一下查看</span>
+        </button>
+        <div class="notif-actions"><button class="pill sm" data-act="stopNotif" aria-label="停止錄音">停止</button></div>
+      </div>
     </div>
-    <div class="lock-note-wrap"><div class="lock-note">${I.bell}<span>手機系統通知（示意）</span></div></div>
+    ${lockNoteHTML()}
+  </div>`;
+}
+function lockUnrecordedView() {
+  return `<div class="lock-bg"></div>
+  <div class="lock-screen">
+    ${sbar('14:00')}
+    <div class="lock-clock"><div class="lock-time">14:00</div><div class="lock-date">${fmtDate(TODAY)}</div></div>
+    <div class="lock-notifs">
+      <div class="notif notif-unrecorded" role="group" aria-label="Missy 未錄音通知">
+        <button class="notif-open" data-act="openUnrecorded" aria-label="Missy 未錄音：晴禾選品・五店擴點討論 開始了，手機限制背景錄音，這次沒有錄">
+          <span class="ico" aria-hidden="true">${missySvg(28, 'FIX')}</span>
+          <span class="app"><span>Missy</span><span>·</span><span>未錄音</span></span>
+          <span class="ttl">這次沒有錄音</span>
+          <span class="txt">晴禾選品・五店擴點討論 開始了，但手機目前不允許背景開麥克風（例如鎖屏或省電限制），沒有繞過權限，這次未錄。</span>
+          <span class="notif-meta tnum">14:00–15:00 · 工作 · 點一下查看</span>
+        </button>
+      </div>
+    </div>
+    ${lockNoteHTML()}
   </div>`;
 }
 
@@ -1094,7 +1165,8 @@ const VIEWS = {
   C1: homeView, C2: homeView, C3: homeView, C4: homeView, C5: recView,
   C6: weekView, C7: weekView, C8: weekView, C9: weekView, C20: weekView,
   C10: settingsView, C11: calNotAllowedView, C12: calAllowedView, C13: calFailedView, C19: settingsView,
-  C14: armedOffView, C15: armedOnView, C16: lockView, C17: armedOnView, C18: armedOnView
+  C14: armedOffView, C15: armedOnView, C16: lockRecView, C17: armedOnView, C18: armedOnView,
+  C21: lockUnrecordedView, C22: armedOnView, C23: armedOnView
 };
 STATES.forEach(s => { s.view = VIEWS[s.id]; });
 
@@ -1115,9 +1187,15 @@ const ACT = {
   openAllow: () => goCarry('C11', { calAllowed: false, readFailed: false }),
   startRec: t => {
     const evId = t.dataset.ev || 'ev1';
-    goCarry('C5', { recEvent: evId, snack: null });
+    goCarry('C5', { recEvent: evId, autoStarted: false, snack: null });
   },
-  stopRec: () => goCarry('C1', { recEvent: 'ev1', snack: { msg: '已停止錄音' } }),
+  stopRec: () => {
+    if (S.autoStarted) {
+      goCarry('C22', { armed: true, autoStarted: false, stoppedToday: true, snack: { msg: '已停止錄音' } });
+    } else {
+      goCarry('C1', { recEvent: 'ev1', autoStarted: false, snack: { msg: '已停止錄音' } });
+    }
+  },
   prevWeek: () => applyWeekChange(-1),
   nextWeek: () => applyWeekChange(1),
   thisWeek: () => {
@@ -1164,32 +1242,36 @@ const ACT = {
   enableArmed: () => {
     if (!S.calAllowed) { goCarry('C11', { calAllowed: false, readFailed: false, snack: { msg: '先允許讀取行事曆才能啟用待錄' } }); return; }
     if (S.calSelected.length === 0) { goCarry('C12', { readFailed: false, snack: { msg: '先勾選要讀的行事曆' } }); return; }
-    goCarry('C15', { armed: true, snack: { msg: '今天已啟用待錄' } });
+    goCarry('C15', { armed: true, autoStarted: false, stoppedToday: false, unrecordedToday: false, snack: { msg: '今天已啟用待錄' } });
   },
-  disableArmed: () => goCarry('C14', { armed: false, snack: { msg: '已停用待錄' } }),
-  openNotif: () => goCarry('C5', { recEvent: 'ev1', armed: true, snack: null }),
+  disableArmed: () => goCarry('C14', { armed: false, autoStarted: false, stoppedToday: false, unrecordedToday: false, snack: { msg: '已停用待錄' } }),
+  openRecNotif: () => goCarry('C5', { recEvent: 'ev1', armed: true, autoStarted: true, snack: null }),
+  stopNotif: () => goCarry('C22', { armed: true, autoStarted: false, stoppedToday: true, snack: { msg: '已停止錄音' } }),
+  openUnrecorded: () => go('C23', Object.assign(carry(), { armed: true, unrecordedToday: true, snack: { msg: '這次未錄音：手機限制背景錄音' } })),
   /* 模擬事件（側欄） */
   simMove: () => {
-    const armedCtx = S.armed || ['C14', 'C15', 'C16', 'C17', 'C18'].includes(S.id);
+    const armedCtx = S.armed || ['C14', 'C15', 'C16', 'C17', 'C18', 'C21', 'C22', 'C23'].includes(S.id);
     if (armedCtx) {
-      go('C18', Object.assign(carry(), { armed: true, movedToday: true, canceledToday: false, updatedRow: 'ev1', snack: { msg: '行程改到 15:30，提醒已跟著改' } }));
+      go('C18', Object.assign(carry(), { armed: true, movedToday: true, canceledToday: false, updatedRow: 'ev1', stoppedToday: false, unrecordedToday: false, snack: { msg: '行程改到 15:30，自動錄音已跟著改' } }));
     } else {
       go('C4', Object.assign(carry(), { movedToday: true, canceledToday: false, updated: true, snack: { msg: '行程改到 15:30，下一場已更新' } }));
     }
   },
-  simCancel: () => go('C17', { armed: true, canceledToday: true, movedToday: false, snack: { msg: '行程已取消，提醒已收回' } }),
+  simCancel: () => go('C17', { armed: true, canceledToday: true, movedToday: false, stoppedToday: false, unrecordedToday: false, snack: { msg: '行程已取消，自動錄音已收回' } }),
   simNoNext: () => go('C2', Object.assign(carry(), { noNext: true, snack: null })),
   simRevoke: () => go('C3', { calAllowed: false, armed: S.armed }),
   simWeekFail: () => go('C9', Object.assign(carry(), { readFailed: true, calAllowed: true, snack: null })),
-  simNotif: () => go('C16', { armed: true, movedToday: false, canceledToday: false })
+  simNotif: () => go('C16', { armed: true, movedToday: false, canceledToday: false }),
+  simUnrecorded: () => go('C21', { armed: true, movedToday: false, canceledToday: false })
 };
 const SIMS = [
   ['行程改到 15:30', () => ACT.simMove()],
-  ['行程取消收回提醒', () => ACT.simCancel()],
+  ['行程取消收回自動錄', () => ACT.simCancel()],
   ['今天沒有下一場', () => ACT.simNoNext()],
   ['收回行事曆權限', () => ACT.simRevoke()],
   ['週視圖讀取失敗', () => ACT.simWeekFail()],
-  ['14:00 待錄通知', () => ACT.simNotif()]
+  ['14:00 業務會議自動錄', () => ACT.simNotif()],
+  ['受限未錄通知', () => ACT.simUnrecorded()]
 ];
 
 /* ======================= 週滑動 ======================= */
