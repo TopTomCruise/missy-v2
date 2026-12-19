@@ -10,6 +10,8 @@
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <!-- 期限提醒：開機後把下一個 07:30 的鬧鐘補回。 -->
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <!-- 票 #185：只讀手機上已同步的行事曆，不要求寫入權限。 -->
+    <uses-permission android:name="android.permission.READ_CALENDAR" />
 
     <application
         android:name=".MissyApp"

@@ -24,6 +24,7 @@ import com.toptomcruise.missy.v2.data.state.DealFactState
 import com.toptomcruise.missy.v2.data.state.DealFactUi
 import com.toptomcruise.missy.v2.data.time.Clock
 import com.toptomcruise.missy.v2.data.state.BrandPageUi
+import com.toptomcruise.missy.v2.data.state.CalendarSettingsUi
 import com.toptomcruise.missy.v2.data.state.ConsentUi
 import com.toptomcruise.missy.v2.data.state.DealChoiceUi
 import com.toptomcruise.missy.v2.data.state.DealSummaryUi
@@ -59,6 +60,7 @@ import com.toptomcruise.missy.v2.data.upload.ProcessingCoordinator
 import com.toptomcruise.missy.v2.designsystem.MissySnackbarTiming
 import com.toptomcruise.missy.v2.designsystem.NO_BREAK_SPACE
 import com.toptomcruise.missy.v2.designsystem.metaLine
+import com.toptomcruise.missy.v2.designsystem.numberWithUnit
 import com.toptomcruise.missy.v2.localSourceRef
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -160,6 +162,11 @@ class T1Presenter(
     private var gmailAttemptWorkspace: String? = null
     /** MainActivity 在使用者按連接時提供 Google 授權畫面；Presenter 只收結果，不保存 Activity。 */
     var requestGmailAuthorization: () -> Unit = {}
+    // ------------------------------------------------------------ 票 #185 讀手機行事曆
+    private var calendarState: CalendarSettingsUi = CalendarSettingsUi()
+    private var calendarPage: CalendarPage = CalendarPage.NONE
+    /** MainActivity 在使用者按「允許讀取」時提供系統權限視窗；Presenter 只收結果。 */
+    var requestCalendarPermission: () -> Unit = {}
     /** 目前帳號那一組的資料入口；沒登入就是 null，畫面只停在上面的登入卡。 */
     private var repository: MissyRepository? = null
     private var bound: Job? = null
@@ -222,6 +229,8 @@ class T1Presenter(
         gmailDisconnectBusy = false
         gmailDisconnectError = null
         gmailAttemptWorkspace = null
+        calendarState = CalendarSettingsUi()
+        calendarPage = CalendarPage.NONE
         if (next != null) loggedOutAll = false
         val state = auth.state.value
         _ui.value = T1Ui(
@@ -332,6 +341,11 @@ class T1Presenter(
             }
             rebuild()
         }.launchIn(jobs)
+        source.calendar.onEach {
+            calendarState = it
+            syncCalendarPage()
+            rebuild()
+        }.launchIn(jobs)
         refreshGmailInBackground(source)
     }
 
@@ -376,7 +390,52 @@ class T1Presenter(
                 disconnecting = gmailDisconnectBusy,
                 disconnectError = gmailDisconnectError,
             ),
+            calendar = calendarView(),
+            calendarPage = calendarPage,
         )
+    }
+
+    private fun calendarView(): CalendarView {
+        val state = calendarState
+        val summary = when {
+            !state.allowed -> "未允許"
+            state.readFailed -> "讀取失敗"
+            state.catalogLoaded -> numberWithUnit(state.selectedCount, "個")
+            else -> "已允許"
+        }
+        return CalendarView(
+            allowed = state.allowed,
+            readFailed = state.readFailed,
+            calendars = state.calendars.map { CalendarRowView(it.id, it.displayName, it.accountName, it.selected) },
+            selectedCount = state.selectedCount,
+            summaryLabel = summary,
+            lastSuccessLabel = state.lastSuccessAtMs?.let { T1Format.started(it, clock.nowMs()) },
+            catalogLoaded = state.catalogLoaded,
+        )
+    }
+
+    /** 子頁跟著同一份行事曆狀態走：撤銷權限一律回未允許、讀取失敗自動停到 C13、重試成功回 C12。 */
+    private fun syncCalendarPage() {
+        calendarPage = when (calendarPage) {
+            CalendarPage.NONE -> CalendarPage.NONE
+            CalendarPage.NOT_ALLOWED -> if (!calendarState.allowed) CalendarPage.NOT_ALLOWED else if (calendarState.readFailed) CalendarPage.READ_FAILED else CalendarPage.SELECTION
+            CalendarPage.SELECTION -> when {
+                !calendarState.allowed -> CalendarPage.NOT_ALLOWED
+                calendarState.readFailed -> CalendarPage.READ_FAILED
+                else -> CalendarPage.SELECTION
+            }
+            CalendarPage.READ_FAILED -> when {
+                !calendarState.allowed -> CalendarPage.NOT_ALLOWED
+                !calendarState.readFailed -> CalendarPage.SELECTION
+                else -> CalendarPage.READ_FAILED
+            }
+        }
+    }
+
+    private fun pullCalendarState() {
+        val data = repository ?: return
+        calendarState = data.calendar.value
+        syncCalendarPage()
     }
 
     /**
@@ -639,7 +698,11 @@ class T1Presenter(
     // ------------------------------------------------------------ 設定與登出所有裝置
 
     override fun openSettings() {
+        calendarPage = CalendarPage.NONE
+        repository?.refreshCalendarPermission()
+        pullCalendarState()
         _ui.value = _ui.value.copy(screen = T1Screen.Settings, settings = SettingsView())
+        rebuild()
         repository?.let(::refreshGmailInBackground)
     }
 
@@ -647,10 +710,102 @@ class T1Presenter(
         if (_ui.value.settings.loggingOutAll || gmailDisconnectBusy) return
         gmailDisconnectVisible = false
         gmailDisconnectError = null
+        calendarPage = CalendarPage.NONE
         _ui.value = _ui.value.copy(
             screen = if (_ui.value.screen == T1Screen.Settings) T1Screen.Home else _ui.value.screen,
             settings = SettingsView(),
         )
+        rebuild()
+    }
+
+    // ------------------------------------------------------------ 票 #185 讀手機行事曆
+
+    override fun openCalendarSettings() {
+        val data = repository
+        if (data != null) {
+            data.refreshCalendarPermission()
+            pullCalendarState()
+        }
+        calendarPage = when {
+            data == null || !calendarState.allowed -> CalendarPage.NOT_ALLOWED
+            calendarState.readFailed -> CalendarPage.READ_FAILED
+            else -> CalendarPage.SELECTION
+        }
+        if (data != null && calendarState.allowed && !calendarState.catalogLoaded && !calendarState.readFailed) {
+            data.refreshCalendar()
+        }
+        rebuild()
+    }
+
+    override fun closeCalendarSettings() {
+        calendarPage = CalendarPage.NONE
+        rebuild()
+    }
+
+    override fun askCalendarPermission() {
+        val data = repository
+        if (data != null) {
+            data.refreshCalendarPermission()
+            pullCalendarState()
+            if (calendarState.allowed) {
+                calendarPage = if (calendarState.readFailed) CalendarPage.READ_FAILED else CalendarPage.SELECTION
+                rebuild()
+                return
+            }
+        }
+        runCatching { requestCalendarPermission.invoke() }
+    }
+
+    /** MainActivity 的系統權限視窗回來：重新檢查權限，允許就進 C12，否則留在 C11。 */
+    fun finishCalendarPermission(granted: Boolean) {
+        val data = repository ?: return
+        data.refreshCalendarPermission()
+        pullCalendarState()
+        calendarPage = when {
+            !granted || !calendarState.allowed -> CalendarPage.NOT_ALLOWED
+            calendarState.readFailed -> CalendarPage.READ_FAILED
+            else -> CalendarPage.SELECTION
+        }
+        rebuild()
+    }
+
+    /** 回到前景（MainActivity.onResume）：權限被系統收回時立刻收掉舊清單與舊行程。 */
+    fun refreshCalendarPermission() {
+        val data = repository ?: return
+        data.refreshCalendarPermission()
+        pullCalendarState()
+        rebuild()
+    }
+
+    override fun retryCalendar() {
+        val data = repository ?: return
+        data.refreshCalendarPermission()
+        pullCalendarState()
+        if (!calendarState.allowed) {
+            calendarPage = CalendarPage.NOT_ALLOWED
+            rebuild()
+            return
+        }
+        data.refreshCalendar()
+        rebuild()
+    }
+
+    override fun setCalendarSelected(calendarId: String, selected: Boolean) {
+        val data = repository ?: return
+        data.setCalendarSelected(calendarId, selected)
+        pullCalendarState()
+        rebuild()
+    }
+
+    override fun finishCalendarSelection() {
+        if (!calendarState.allowed) return
+        val message = when {
+            calendarState.readFailed -> "已保留上次讀到的行事曆"
+            calendarState.selectedCount == 0 -> "還沒有勾選行事曆"
+            else -> "已選 ${numberWithUnit(calendarState.selectedCount, "個")}行事曆"
+        }
+        calendarPage = CalendarPage.NONE
+        notice(message)
         rebuild()
     }
 

@@ -439,3 +439,25 @@ sealed interface GmailDisconnectResult {
     data object Disconnected : GmailDisconnectResult
     data class Failed(val failure: GmailConnectFailure, val retryable: Boolean) : GmailDisconnectResult
 }
+
+/** 票 #185：手機上的一本行事曆與勾選狀態（畫面只讀這一組）。 */
+data class PhoneCalendarUi(
+    val id: String,
+    val displayName: String,
+    val accountName: String,
+    val selected: Boolean,
+)
+
+/**
+ * 讀取的行事曆（票 #185）唯一一份畫面狀態：權限、上次讀到的行事曆清單與勾選、是否讀取失敗、
+ * 上次成功時間、有沒有上次成功的快照。未允許時清單一律空的，不把舊清單或舊行程帶到畫面。
+ */
+data class CalendarSettingsUi(
+    val allowed: Boolean = false,
+    val readFailed: Boolean = false,
+    val calendars: List<PhoneCalendarUi> = emptyList(),
+    val selectedCount: Int = 0,
+    val lastSuccessAtMs: Long? = null,
+    val hasSnapshot: Boolean = false,
+    val catalogLoaded: Boolean = false,
+)

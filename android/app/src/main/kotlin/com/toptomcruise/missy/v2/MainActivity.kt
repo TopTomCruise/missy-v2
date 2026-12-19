@@ -36,6 +36,10 @@ class MainActivity : ComponentActivity() {
     private val microphone = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted) presenter.startRecording() else presenter.notice("沒有麥克風權限，無法錄音")
     }
+    /** 票 #185：只要求 READ_CALENDAR；結果回來一律重新檢查系統權限再決定 C11/C12。 */
+    private val calendarPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        presenter.finishCalendarPermission(granted)
+    }
     private val notifications = registerForActivityResult(ActivityResultContracts.RequestPermission()) {
         presenter.finishNotificationPermission()
         // 剛剛給了通知權限：重算一次；之前時間已過的提醒不會補響（已標 SKIPPED）。
@@ -56,6 +60,7 @@ class MainActivity : ComponentActivity() {
         // 沒登入就沒有帳號那一組：畫面只顯示登入卡，presenter 不綁任何人的資料庫。
         presenter = T1Presenter(container.account?.repository, container.auth, applicationContext, scope, container.clock)
         presenter.requestMicrophone = { microphone.launch(Manifest.permission.RECORD_AUDIO) }
+        presenter.requestCalendarPermission = { calendarPermission.launch(Manifest.permission.READ_CALENDAR) }
         presenter.requestGoogleSignIn = {
             scope.launch {
                 val failure = container.auth.signInWithGoogle(this@MainActivity)
@@ -125,6 +130,8 @@ class MainActivity : ComponentActivity() {
         super.onResume()
         // 從系統設定開好通知回來：首頁那張「通知沒開」要跟著收掉。
         presenter.refreshNotificationPermission()
+        // 票 #185：行事曆權限可能在系統設定被撤銷或重新允許；回到前景一律重查。
+        presenter.refreshCalendarPermission()
     }
 
     private fun openDraftFromNotification(intent: Intent?) {

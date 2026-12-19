@@ -172,6 +172,12 @@ class T1AllActionsTest {
         override fun askLogoutAll() = record("askLogoutAll")
         override fun cancelLogoutAll() = record("cancelLogoutAll")
         override fun confirmLogoutAll() = record("confirmLogoutAll")
+        override fun openCalendarSettings() = record("openCalendarSettings")
+        override fun closeCalendarSettings() = record("closeCalendarSettings")
+        override fun askCalendarPermission() = record("askCalendarPermission")
+        override fun retryCalendar() = record("retryCalendar")
+        override fun setCalendarSelected(calendarId: String, selected: Boolean) = record("setCalendarSelected:$calendarId:$selected")
+        override fun finishCalendarSelection() = record("finishCalendarSelection")
         fun requestMicrophone() = record("requestMicrophone")
 
         override fun startRecording() = record("startRecording")
