@@ -141,6 +141,10 @@ object RetentionCleanup {
                 )
             }
             File(filesDir, "recordings/${session.recording_id}").deleteRecursively()
+            // 交接進來的場次放在帳號目錄底下（票 #181）：同一個保留期，一起清掉。
+            com.toptomcruise.missy.v2.data.handoff.CallHandoffFiles
+                .directory(filesDir, session.workspace_id, session.recording_id)
+                .deleteRecursively()
         }
         for (session in vault.expiredTranscriptSessions(nowMs)) {
             vault.deleteTranscript(session.recording_id)

@@ -30,6 +30,7 @@ const SCENARIOS = [
   { id: 'it-todo-online-invalid', name: '連網改期限看不懂時期限不變、原文留著可以放棄' },
   { id: 'it-legacy-lost', name: '帶舊列升級：套用後回應遺失，重開讀原字，同一個 id 重送只生效一次' },
   { id: 'it-legacy-conflict', name: '帶舊列升級：雲端先改過，衝突後按重試換新 id 才送得達' },
+  { id: 'it-call-handoff', name: '交接進來的分段照常上傳，草稿也產得出來' },
 ];
 
 /** 報告裡的一列測試名：`<id> · <顯示名稱>`。 */

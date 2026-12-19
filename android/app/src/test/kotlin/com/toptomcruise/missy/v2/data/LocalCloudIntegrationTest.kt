@@ -35,6 +35,9 @@ import com.toptomcruise.missy.v2.data.net.DeviceIdProvider
 import com.toptomcruise.missy.v2.data.net.ProtoJson
 import com.toptomcruise.missy.v2.data.net.TokenProvider
 import com.toptomcruise.missy.v2.data.state.MutationSync
+import com.toptomcruise.missy.v2.data.upload.ProcessingCoordinator
+import com.toptomcruise.missy.v2.data.upload.ProcessOutcome
+import com.toptomcruise.missy.v2.data.upload.SegmentUploader
 import com.toptomcruise.missy.v2.data.state.MutationSyncState
 import com.toptomcruise.missy.v2.transcriptSegment
 import kotlinx.coroutines.runBlocking
@@ -650,6 +653,64 @@ class LocalCloudIntegrationTest {
             assertEquals(listOf(question.pendingId to text), session.serverFacts().filter { it.first == question.pendingId })
         } finally {
             session.close()
+        }
+    }
+
+    /**
+     * 票 #181：助手交接進來的分段走的就是既有那條上傳與草稿路，不需要任何新端點。
+     * 假 STT 固定輸出、假 LLM 產生草稿；這裡驗的是「交接的音檔真的進得了這條路」。
+     */
+    @Test
+    fun `it-call-handoff · 交接進來的分段照常上傳，草稿也產得出來`() {
+        val suffix = UUID.randomUUID().toString().replace("-", "").take(12)
+        val workspace = "ws_dev_it_$suffix"
+        val device = "device_it_$suffix"
+        var token: String? = null
+        val api = ApiClient(BASE_URL!!, TokenProvider { token }, DeviceIdProvider { device })
+        token = runBlocking { api.devSession(workspace) }
+        val clock = FixedClock(1_766_000_000_000L)
+        val directory = TestDatabaseDirs.newDir("it-handoff-")
+        val driver = JdbcSqliteDriver("jdbc:sqlite:${File(directory, "vault.db").absolutePath}")
+        MissyDatabase.Schema.create(driver).value
+        try {
+            val vault = Vault(MissyDatabase(driver), clock)
+            val store = com.toptomcruise.missy.v2.data.handoff.CallHandoffStore(
+                vault = vault,
+                filesDir = File(directory, "files"),
+                clock = clock,
+                workspaceId = workspace,
+                deviceId = device,
+                consentVersion = 1,
+                ownership = com.toptomcruise.missy.v2.data.handoff.HandoffFixtures.Ownership(),
+            )
+            val stored = store.accept(
+                com.toptomcruise.missy.v2.data.handoff.HandoffFixtures.handoff(),
+                com.toptomcruise.missy.v2.data.handoff.HandoffFixtures.open(),
+            )
+            assertTrue(stored is com.toptomcruise.missy.v2.data.handoff.CallHandoffResult.Stored, "交接要先收下：$stored")
+            val recordingId = (stored as com.toptomcruise.missy.v2.data.handoff.CallHandoffResult.Stored).recordingId
+            assertEquals(
+                listOf(ProcessingCoordinator.PHASE_LOCAL, ProcessingCoordinator.PHASE_LOCAL),
+                vault.segments(recordingId).map { it.state },
+                "兩段都排進上傳",
+            )
+
+            val coordinator = ProcessingCoordinator(
+                vault = vault,
+                api = api,
+                uploader = SegmentUploader(api) { emptyList() },
+                clock = clock,
+                timezone = { "Asia/Taipei" },
+            )
+            val outcome = runBlocking { coordinator.process(recordingId) }
+            assertTrue(outcome is ProcessOutcome.Ready, "交接進來的音檔要能產出草稿：$outcome")
+            val draft = (outcome as ProcessOutcome.Ready).draft
+            assertEquals(recordingId, draft.recordingId, "草稿是這一場的")
+            assertTrue(vault.transcriptLines(recordingId).isNotEmpty(), "逐字稿真的從上傳回來")
+            assertEquals(draft.draftId, runBlocking { api.getDraft(draft.draftId) }.draftId, "雲端真的有一份")
+        } finally {
+            driver.close()
+            directory.deleteRecursively()
         }
     }
 

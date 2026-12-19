@@ -12,6 +12,7 @@ import com.toptomcruise.missy.v2.data.draft.DraftEditor
 import com.toptomcruise.missy.v2.data.draft.LegacyWriteDrain
 import com.toptomcruise.missy.v2.data.net.CloudApi
 import com.toptomcruise.missy.v2.data.net.TokenProvider
+import com.toptomcruise.missy.v2.data.handoff.HandoffResend
 import com.toptomcruise.missy.v2.data.platform.DeviceSurfaces
 import com.toptomcruise.missy.v2.data.platform.NetworkMonitor
 import com.toptomcruise.missy.v2.data.recording.RecordingRecovery
@@ -214,6 +215,8 @@ class Accounts(
             // 換組一定重排：登入序號沒變卻換了帳號是不可能的事，遇到也寧可再排一次。
             resumeWork(next, reason ?: SyncWake.AccountSwitched)
             next.requestReminderReschedule()
+            // 票 #181：App 重開或剛登回來，叫助手把還沒交接完的段再送一次（它自己會保留到收到 ACK）。
+            HandoffResend.requestPending(env.context)
         }
     }
 

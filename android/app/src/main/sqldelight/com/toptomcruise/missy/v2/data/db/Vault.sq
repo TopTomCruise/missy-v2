@@ -78,6 +78,21 @@ SELECT * FROM recording_segment ORDER BY recording_id, idx;
 selectRecordingSegment:
 SELECT * FROM recording_segment WHERE recording_id = ? AND idx = ?;
 
+-- 助手交接的收據（票 #181）：同一份重送認回同一場；拒收也留下可查的原因。
+CREATE TABLE handoff_receipt (
+  handoff_id TEXT NOT NULL PRIMARY KEY,
+  received_at INTEGER NOT NULL,
+  status TEXT NOT NULL,
+  recording_id TEXT,
+  reason TEXT
+);
+
+insertHandoffReceipt:
+INSERT OR REPLACE INTO handoff_receipt(handoff_id, received_at, status, recording_id, reason) VALUES (?, ?, ?, ?, ?);
+
+selectHandoffReceipt:
+SELECT * FROM handoff_receipt WHERE handoff_id = ?;
+
 CREATE TABLE transcript_line (
   recording_id TEXT NOT NULL,
   ordinal INTEGER NOT NULL,
