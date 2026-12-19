@@ -1,0 +1,1573 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Missy V2 通話場次與通話自動錄音（票 #182、#183）— 互動示意稿</title>
+<style>
+/* Tokens: DESIGN.md §3 */
+:root {
+  --canvas: #E9EBEC; --raised: #FFFFFF; --raised-glass: rgba(255,255,255,0.80);
+  --nav-glass-fallback: rgba(255,255,255,0.92); --missy-entry: rgba(255,255,255,0.92);
+  --sunken: #E0E3E4; --border-subtle: #E2E5E6; --border-strong: #D3D7D9; --border-ui: #7D7C82;
+  --ink: #26222F; --mut: #595D61; --inv: #FFFFFF; --icon-muted: #7D7C82;
+  --pen: #2F5FD0; --pen-tint: #E8EEFC;
+  --hl: #EBB800; --hl-tint: #FFF4C2; --hl-text: #735600;
+  --done: #237A49; --done-tint: #E6F3EC;
+  --now: #EC5216; --now-text: #B23C0B; --now-tint: #FFEDE5;
+  --rec: #D42F25; --scrim: rgba(38,34,47,0.36);
+  --missy: #A39DBC; --missy-tint: #E9E6F0; --missy-glow: #CFC8E6; --blush: #F4B9C1;
+  --stack-1: #F4F5F6; --stack-2: #EEF0F1;
+  --sky-day-0: #E3DDF2; --sky-day-1: #EFE3EA;
+  --b1-ink: #8A5426; --b1-tint: #F6E9DC;
+  --b2-ink: #3B7354; --b2-tint: #E3F0E8;
+  --b3-ink: #9A3F2E; --b3-tint: #F5E3DF;
+  --shadow-next: 0 8px 24px -12px rgba(38,34,47,0.18);
+  --shadow-missy: 0 8px 22px rgba(163,157,188,0.38);
+  --shadow-sheet: 0 -8px 32px rgba(38,34,47,0.12);
+  --ease-enter: cubic-bezier(0.23,1,0.32,1);
+  --ease-sheet: cubic-bezier(0.32,0.72,0,1);
+  --k: 1;
+}
+*, *::before, *::after { box-sizing: border-box; }
+html, body { margin: 0; padding: 0; }
+body { background: #F4F4F5; color: var(--ink); font-family: "Noto Sans TC","PingFang TC","Microsoft JhengHei",system-ui,sans-serif; -webkit-font-smoothing: antialiased; overflow-x: hidden; }
+button, input, textarea { font: inherit; color: inherit; }
+button { text-align: inherit; }
+button:focus-visible, input:focus-visible, textarea:focus-visible, [tabindex="0"]:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+.nw { white-space: nowrap; }
+.tnum { font-variant-numeric: tabular-nums; }
+[hidden] { display: none !important; }
+.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0,0,0,0); white-space: nowrap; border: 0; }
+
+/* ---------- 示意稿外殼（不是 App 畫面） ---------- */
+.page { max-width: 1240px; margin: 0 auto; padding: 20px 20px 64px; }
+.page-head h1 { font-size: 22px; line-height: 30px; font-weight: 600; margin: 0 0 4px; }
+.honest { font-size: 14px; line-height: 1.65; color: var(--mut); margin: 0 0 12px; }
+.honest b { color: var(--ink); }
+.ctrl { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; background: var(--raised); border: 1px solid var(--border-subtle); border-radius: 16px; padding: 10px 14px; margin-bottom: 16px; position: sticky; top: 8px; z-index: 100; }
+.ctrl label { font-size: 13px; font-weight: 700; color: var(--mut); display: inline-flex; gap: 8px; align-items: center; }
+.seg { display: inline-flex; background: var(--sunken); border-radius: 12px; padding: 3px; gap: 2px; }
+.seg button { border: 0; background: transparent; border-radius: 9px; min-height: 36px; padding: 0 12px; font-size: 13px; font-weight: 600; cursor: pointer; }
+.seg button.on { background: var(--raised); box-shadow: 0 1px 2px rgba(38,34,47,0.12); }
+.ctrl select { min-height: 36px; border-radius: 10px; border: 1.5px solid var(--border-strong); background: var(--raised); padding: 0 8px; font-size: 14px; max-width: 100%; }
+.mbtn { min-height: 36px; border-radius: 18px; border: 1.5px solid var(--border-strong); background: var(--raised); padding: 0 12px; font-size: 13px; font-weight: 600; cursor: pointer; }
+.layout { display: grid; grid-template-columns: 412px minmax(0,1fr); gap: 24px; align-items: start; }
+@media (max-width: 980px) { .layout { grid-template-columns: minmax(0,1fr); } }
+.side { display: grid; gap: 12px; min-width: 0; }
+.panel { background: var(--raised); border: 1px solid var(--border-subtle); border-radius: 16px; padding: 12px 14px; }
+.panel > summary { cursor: pointer; font-weight: 700; font-size: 15px; min-height: 36px; display: flex; align-items: center; }
+.panel h3 { font-size: 15px; margin: 4px 0 8px; }
+.sim-row { display: flex; flex-wrap: wrap; gap: 8px; }
+.cur-state { font-size: 14px; line-height: 1.65; }
+.cur-state b { font-size: 16px; }
+.cur-state dl { display: grid; grid-template-columns: 84px minmax(0,1fr); gap: 4px 8px; margin: 8px 0 0; }
+.cur-state dt { color: var(--mut); font-weight: 700; font-size: 13px; }
+.cur-state dd { margin: 0; overflow-wrap: anywhere; }
+.flow-rail { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 4px; }
+.flow-rail span { font-size: 12px; font-weight: 700; padding: 4px 8px; border-radius: 8px; background: var(--sunken); }
+.flow-rail span.on { background: var(--ink); color: var(--inv); }
+.state-nav { display: grid; gap: 10px; }
+.state-nav .grp { font-size: 12px; font-weight: 700; color: var(--mut); margin-top: 4px; }
+.state-nav .btns { display: flex; flex-wrap: wrap; gap: 6px; }
+.state-nav button { border: 1.5px solid var(--border-strong); background: var(--raised); border-radius: 10px; min-height: 36px; padding: 4px 10px; font-size: 13px; cursor: pointer; text-align: left; }
+.state-nav button.on { border-color: var(--ink); background: var(--ink); color: var(--inv); }
+.tscroll { overflow-x: auto; max-height: 70vh; }
+.slist { width: 100%; border-collapse: collapse; font-size: 13px; line-height: 1.55; }
+.slist th, .slist td { border-top: 1px solid var(--border-subtle); padding: 8px 6px; vertical-align: top; text-align: left; }
+.slist th { font-size: 12px; color: var(--mut); position: sticky; top: 0; background: var(--raised); }
+.slist td:first-child { white-space: nowrap; font-weight: 700; }
+.ptable { width: 100%; border-collapse: collapse; font-size: 13px; line-height: 1.5; }
+.ptable th, .ptable td { text-align: left; vertical-align: top; padding: 4px 8px 4px 0; border-bottom: 1px solid var(--border-subtle); }
+.ptable .cat td { background: var(--sunken); font-weight: 700; padding: 4px 8px; }
+.ptable td:first-child { width: 34%; }
+.qlist { margin: 0; padding-left: 20px; font-size: 14px; line-height: 1.65; }
+.qlist li { margin-bottom: 8px; }
+.gap-list { margin: 0; padding-left: 20px; font-size: 13px; line-height: 1.6; }
+.gap-list li { margin-bottom: 8px; }
+.gap-list b { color: var(--ink); }
+
+/* ---------- 手機（412px 寬） ---------- */
+.phone { width: 412px; height: 915px; border-radius: 28px; overflow: hidden; overflow: clip; position: relative; background: var(--canvas); isolation: isolate; font-size: calc(16px * var(--k)); line-height: 1.5; color: var(--ink); box-shadow: 0 18px 48px -16px rgba(38,34,47,0.22); }
+.phone-screen { position: absolute; inset: 0; display: flex; flex-direction: column; background: var(--canvas); overflow: hidden; overflow: clip; }
+.sky-bg { position: absolute; top: 0; left: 0; right: 0; height: 380px; background: linear-gradient(180deg, var(--sky-day-0) 0%, var(--sky-day-1) 54%, var(--canvas) 100%); z-index: 0; pointer-events: none; }
+.ghost-word { position: absolute; right: -18px; top: 34px; font-size: calc(176px * var(--k)); line-height: 0.95; font-weight: 900; color: rgba(38,34,47,0.05); z-index: 0; pointer-events: none; user-select: none; font-variant-numeric: tabular-nums; }
+.sbar { height: 28px; flex: none; display: flex; justify-content: space-between; align-items: center; padding: 0 24px; font-size: calc(13px * var(--k)); font-weight: 600; position: relative; z-index: 4; font-variant-numeric: tabular-nums; }
+.topbar { display: flex; align-items: center; min-height: 56px; padding: 4px 4px 4px 16px; gap: 4px; flex: none; position: relative; z-index: 4; }
+.topbar.has-back { padding-left: 4px; }
+.topbar-title { flex: 1 1 auto; min-width: 0; margin: 0; font-size: calc(26px * var(--k)); line-height: 1.3; font-weight: 500; overflow-wrap: anywhere; }
+.topbar.sub .topbar-title { font-size: calc(18px * var(--k)); line-height: 1.44; font-weight: 600; }
+.topbar-right { display: flex; align-items: center; gap: 2px; flex: none; margin-left: auto; }
+.status-chip { display: inline-flex; align-items: center; min-height: 48px; padding: 0 4px; border: 0; background: transparent; cursor: pointer; font-size: calc(13px * var(--k)); line-height: 1.3; font-weight: 700; color: var(--ink); }
+.status-chip .chip-pill { display: inline-flex; align-items: center; gap: 4px; padding: 4px 8px; border-radius: 999px; background: var(--raised); border: 1px solid var(--border-subtle); white-space: nowrap; }
+.status-dot { width: 8px; height: 8px; border-radius: 50%; flex: none; }
+.status-dot.armed { border: 1.5px solid var(--ink); }
+.ib { width: 48px; height: 48px; border: 0; background: transparent; border-radius: 24px; display: grid; place-items: center; flex: none; cursor: pointer; color: inherit; transition: transform 160ms var(--ease-enter); }
+.ib:active { transform: scale(0.94); }
+svg.i { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; flex: none; display: block; }
+svg.i.right, svg.i.chev { color: var(--icon-muted); }
+svg.i.i14 { width: 14px; height: 14px; }
+svg.i.i18 { width: 18px; height: 18px; }
+svg.i.i12 { width: 12px; height: 12px; }
+.pscr { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; padding: 4px 16px 32px; position: relative; z-index: 2; scrollbar-width: none; overscroll-behavior: contain; }
+.pscr::-webkit-scrollbar { display: none; }
+.pscr.has-fab { padding-bottom: 96px; }
+.pscr.with-nav { padding-bottom: 112px; }
+.pscr.no-nav { padding-bottom: 32px; }
+
+.bnav { position: absolute; left: 0; right: 0; bottom: 0; background: var(--nav-glass-fallback); border-top: 1px solid rgba(255,255,255,0.95); padding: 8px 8px 12px; display: flex; justify-content: space-around; align-items: center; z-index: 12; }
+.bnav-tab { border: 0; background: transparent; display: flex; flex-direction: column; align-items: center; gap: 2px; min-width: 88px; min-height: 52px; color: var(--mut); font-size: calc(12px * var(--k)); font-weight: 700; cursor: pointer; padding: 0; }
+.bnav-tab .np { width: 56px; height: 30px; border-radius: 999px; display: grid; place-items: center; }
+.bnav-tab.on { color: var(--ink); }
+.bnav-tab.on .np { background: var(--ink); color: var(--inv); }
+.bnav-tab svg.i { width: 22px; height: 22px; }
+.missy-nav-btn { width: 64px; height: 64px; border-radius: 50%; border: 1.5px solid #FFF; background: var(--missy-entry); box-shadow: var(--shadow-missy); display: grid; place-items: center; margin-top: -18px; position: relative; cursor: pointer; padding: 0; }
+.fab-missy { position: absolute; right: 16px; bottom: 16px; width: 56px; height: 56px; border-radius: 50%; border: 1.5px solid #FFF; background: var(--missy-entry); box-shadow: var(--shadow-missy); display: grid; place-items: center; z-index: 12; cursor: pointer; padding: 0; transition: transform 160ms var(--ease-enter); }
+.fab-missy:active { transform: scale(0.97); }
+
+/* 字級（12 階，隨 --k 放大） */
+.t-entity { font-size: calc(24px * var(--k)); line-height: 1.34; font-weight: 500; margin: 0; overflow-wrap: anywhere; }
+.t-card { font-size: calc(22px * var(--k)); line-height: 1.32; font-weight: 500; margin: 0; overflow-wrap: anywhere; }
+.t-sec { font-size: calc(18px * var(--k)); line-height: 1.44; font-weight: 600; margin: 0; overflow-wrap: anywhere; }
+.t-row { font-size: calc(16px * var(--k)); line-height: 1.5; font-weight: 500; overflow-wrap: anywhere; }
+.t-body { font-size: calc(16px * var(--k)); line-height: 1.55; font-weight: 400; overflow-wrap: anywhere; margin: 0; }
+.t-meta { font-size: calc(14px * var(--k)); line-height: 1.5; font-weight: 400; color: var(--mut); overflow-wrap: anywhere; margin: 0; }
+.t-lbl { font-size: calc(13px * var(--k)); line-height: 1.4; font-weight: 700; color: var(--mut); overflow-wrap: anywhere; }
+.t-micro { font-size: calc(12px * var(--k)); line-height: 1.34; font-weight: 700; color: var(--mut); overflow-wrap: anywhere; }
+.hl-text { color: var(--hl-text); }
+.done-text { color: var(--done); }
+.ink-text { color: var(--ink); }
+
+/* 動作入口：膠囊、整列、48 圖示（全部實際觸控盒 ≥48px） */
+.pill { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 48px; max-width: 100%; border-radius: 999px; padding: 8px 16px; border: 1.5px solid var(--border-strong); background: var(--raised); color: var(--ink); font-size: calc(14px * var(--k)); line-height: 1.35; font-weight: 500; cursor: pointer; position: relative; text-align: center; white-space: normal; overflow-wrap: anywhere; transition: transform 160ms var(--ease-enter), background-color 160ms, border-color 160ms; }
+.pill:active { transform: scale(0.97); }
+.pill.ink { background: var(--ink); border-color: var(--ink); color: var(--inv); font-weight: 600; }
+.pill.rec { background: var(--rec); border-color: var(--rec); color: var(--inv); font-weight: 600; }
+.pill.lg { min-height: 48px; border-radius: 999px; padding: 12px 20px; font-size: calc(15px * var(--k)); font-weight: 600; }
+.pill.full { width: 100%; }
+.pill.on { border-color: var(--ink); background: var(--sunken); }
+.pill.sm { min-height: 48px; padding: 6px 14px; font-size: calc(13px * var(--k)); border-radius: 999px; }
+.pill:disabled { background: var(--sunken); border-color: transparent; color: var(--mut); cursor: default; transform: none; }
+.pill.ink:disabled { background: var(--sunken); border-color: transparent; color: var(--mut); }
+.pill svg.i { width: 18px; height: 18px; }
+.tap-row { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 56px; padding: 8px 12px; border: 0; background: transparent; border-radius: 16px; cursor: pointer; text-align: left; color: var(--ink); }
+.tap-row-body { flex: 1; min-width: 0; display: grid; gap: 2px; }
+.acts-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.chip-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.meta-line { display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: center; }
+.chip { display: inline-flex; align-items: center; gap: 4px; padding: 4px 8px; border-radius: 8px; font-size: calc(12px * var(--k)); line-height: 1.34; font-weight: 700; white-space: normal; overflow-wrap: anywhere; max-width: 100%; }
+.chip svg.i { width: 14px; height: 14px; }
+.chip-sunk { background: var(--sunken); color: var(--ink); }
+.chip-hl { background: var(--hl-tint); color: var(--hl-text); box-shadow: inset 0 0 0 1.5px rgba(115,86,0,0.6); }
+.chip-done { background: var(--done-tint); color: var(--done); }
+.chip-pen { background: var(--pen-tint); color: var(--pen); }
+.ico-circle { width: 40px; height: 40px; border-radius: 50%; background: var(--sunken); color: var(--ink); display: grid; place-items: center; flex: none; }
+.ico-circle.small { width: 36px; height: 36px; }
+.ico-circle.small svg.i { width: 20px; height: 20px; }
+.mono { border-radius: 50%; display: grid; place-items: center; font-weight: 500; flex: none; line-height: 1; }
+.mono.m28 { width: 28px; height: 28px; font-size: calc(13px * var(--k)); }
+.mono.m40 { width: 40px; height: 40px; font-size: calc(17px * var(--k)); }
+.b1 { background: var(--b1-tint); color: var(--b1-ink); }
+.b2 { background: var(--b2-tint); color: var(--b2-ink); }
+.b3 { background: var(--b3-tint); color: var(--b3-ink); }
+
+/* 卡片與內文 */
+.card { background: var(--raised); border: 1px solid var(--border-subtle); border-radius: 20px; padding: 16px; display: grid; gap: 12px; margin-bottom: 16px; }
+.dcard { background: var(--raised); border-radius: 24px; padding: 16px; display: grid; grid-template-columns: minmax(0,1fr); gap: 12px; position: relative; }
+.dcard.next { box-shadow: var(--shadow-next); }
+.dcard-head { display: flex; align-items: center; gap: 8px; min-width: 0; flex-wrap: wrap; }
+.sec-label { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 24px 0 8px; }
+.sec-label:first-child { margin-top: 4px; }
+.sec-label-sub { margin: 20px 0 8px; }
+.empty-card { background: var(--raised); border: 1px solid var(--border-subtle); border-radius: 20px; padding: 20px 16px; display: grid; gap: 10px; justify-items: start; margin-bottom: 16px; }
+.todo-card { padding: 4px 16px; gap: 0; }
+.plain-todo { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; padding: 12px 0; }
+.plain-todo + .plain-todo { border-top: 1px solid var(--border-subtle); }
+.plain-todo .t-meta { flex: none; text-align: right; }
+.keep-line { display: flex; gap: 8px; align-items: flex-start; }
+.keep-line svg.i { width: 18px; height: 18px; color: var(--icon-muted); margin-top: 2px; }
+
+/* 首頁：下一場入口＋處理中＋草稿卡 */
+.rec-slot { display: grid; gap: 12px; margin-bottom: 16px; }
+.next-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.next-kicker, .next-when { color: var(--now-text); }
+.next-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.next-meta .time { font-size: calc(18px * var(--k)); line-height: 1.44; font-weight: 500; }
+.call-id { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; min-width: 0; }
+.call-name { min-width: 0; }
+.call-dir { flex: none; }
+.call-note { color: var(--mut); }
+.proc-home-card { margin-bottom: 16px; }
+.proc-head { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.proc-head .grow { flex: 1; min-width: 0; display: grid; gap: 4px; }
+.proc-inner { display: flex; align-items: center; gap: 12px; background: var(--sunken); border-radius: 12px; padding: 12px; min-width: 0; }
+.proc-inner .grow { flex: 1; min-width: 0; display: grid; gap: 2px; }
+.proc-inner .pill { flex: none; }
+.seg-bar { display: grid; grid-template-columns: repeat(5, minmax(0,1fr)); gap: 3px; }
+.seg-bar i { height: 8px; border-radius: 999px; background: var(--border-strong); }
+.seg-bar i.ok { background: var(--ink); }
+.seg-bar i.now { background: var(--missy); }
+.seg-track { display: grid; gap: 3px; margin-top: 4px; }
+.seg-track i { height: 8px; border-radius: 999px; background: var(--border-strong); }
+.seg-track i.ok { background: var(--ink); }
+.seg-track i.now { background: var(--missy); }
+
+/* 草稿卡（首頁） */
+.draft-home { padding: 20px; gap: 12px; }
+.draft-top { display: flex; align-items: flex-start; gap: 4px; }
+.draft-top .tap-body { flex: 1; min-width: 0; display: grid; gap: 8px; border: 0; background: transparent; padding: 0; text-align: left; cursor: pointer; color: inherit; }
+.draft-top .ib { margin-top: -8px; margin-right: -8px; flex: none; }
+.draft-peek { height: 36px; overflow: hidden; display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; pointer-events: none; -webkit-mask-image: linear-gradient(180deg, rgba(0,0,0,1) 30%, rgba(0,0,0,0) 100%); mask-image: linear-gradient(180deg, rgba(0,0,0,1) 30%, rgba(0,0,0,0) 100%); }
+.draft-peek .pk-txt { display: grid; gap: 2px; min-width: 0; }
+.draft-peek svg.i { margin-top: 2px; }
+.draft-acts { display: flex; align-items: flex-end; gap: 4px; }
+.draft-acts .acts-row { flex: 1; min-width: 0; }
+.draft-acts .pill.lg { flex: 1 1 auto; }
+.draft-expand { width: 48px; height: 48px; border: 0; background: transparent; display: grid; place-items: center; cursor: pointer; flex: none; padding: 0; }
+.draft-expand .arrow { width: 36px; height: 36px; border-radius: 50%; border: 1.5px solid var(--border-strong); background: var(--raised); display: grid; place-items: center; transition: transform 200ms var(--ease-enter); color: var(--ink); }
+.draft-expand .arrow.up { transform: rotate(180deg); }
+.draft-expand .arrow svg.i { width: 22px; height: 22px; }
+.in-exp { background: var(--sunken); border-radius: 12px; padding: 4px; display: grid; }
+.in-exp .tap-row { min-height: 56px; }
+.in-exp .tap-row + .tap-row { border-top: 1px solid var(--border-subtle); }
+.snooze-card { justify-items: start; }
+.sw { position: relative; touch-action: pan-y; margin-bottom: 16px; border-radius: 24px; }
+.sw.r24 { border-radius: 24px; }
+.sw-fg { position: relative; z-index: 1; transition: transform 200ms var(--ease-enter); border-radius: inherit; }
+.sw.dragging .sw-fg { transition: none; }
+.sw-tray { position: absolute; inset: 0; display: flex; justify-content: space-between; border-radius: inherit; overflow: hidden; background: var(--sunken); }
+.sw-tray.single { justify-content: flex-start; }
+.sw-tray button { width: 128px; border: 0; display: grid; place-items: center; align-content: center; gap: 4px; font-size: calc(14px * var(--k)); font-weight: 700; line-height: 1.3; cursor: pointer; padding: 8px; text-align: center; background: var(--sunken); color: var(--ink); min-height: 48px; overflow-wrap: anywhere; transition: background-color 160ms, color 160ms; }
+.sw-tray .tr-r { background: var(--done-tint); color: var(--done); }
+.sw-tray .tr-l { background: var(--sunken); color: var(--ink); }
+.sw-tray small { font-weight: 400; font-size: calc(12px * var(--k)); }
+.sw .dcard { margin: 0; }
+
+/* 處理進度 */
+.call-summary { display: flex; align-items: center; gap: 12px; padding: 12px; margin-bottom: 4px; gap: 12px; }
+.call-summary .grow { flex: 1; min-width: 0; display: grid; gap: 4px; }
+.proc-hero { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 8px; padding: 12px 0 18px; position: relative; }
+.proc-halo { position: absolute; width: 148px; height: 148px; border-radius: 50%; background: radial-gradient(circle, rgba(207,200,230,0.65) 0%, rgba(207,200,230,0) 70%); top: -8px; pointer-events: none; }
+.proc-hero > svg { position: relative; }
+.step-card { padding: 16px 16px 4px; }
+.step-row { display: grid; grid-template-columns: 28px minmax(0,1fr); gap: 10px; align-items: stretch; }
+.step-axis { display: flex; flex-direction: column; align-items: center; }
+.step-dot { width: 18px; height: 18px; border-radius: 50%; display: grid; place-items: center; flex: none; margin-top: 3px; }
+.step-dot svg.i { width: 12px; height: 12px; stroke-width: 2.6; }
+.step-dot.done { background: var(--done); color: #FFF; }
+.step-dot.active { background: var(--missy); box-shadow: 0 0 0 4px var(--missy-tint); }
+.step-dot.wait { border: 2px solid var(--border-strong); background: var(--canvas); }
+.step-wave { flex: 1; width: 12px; min-height: 22px; margin: 4px 0; background-repeat: repeat-y; background-position: center top; background-size: 10px 20px; }
+.step-wave.done { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='20' viewBox='0 0 10 20'%3E%3Cpath d='M5 0 C8 4 8 6 5 10 C2 14 2 16 5 20' fill='none' stroke='%2326222F' stroke-width='2' stroke-linecap='round'/%3E%3C/svg%3E"); }
+.step-wave.wait { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='20' viewBox='0 0 10 20'%3E%3Cpath d='M5 0 C8 4 8 6 5 10 C2 14 2 16 5 20' fill='none' stroke='%23D3D7D9' stroke-width='2' stroke-linecap='round'/%3E%3C/svg%3E"); }
+.step-row:last-child .step-wave { display: none; }
+.step-body { padding-bottom: 14px; min-width: 0; display: grid; gap: 4px; align-content: start; }
+.tr-peek { background: var(--sunken); border-radius: 12px; padding: 12px 14px; display: grid; gap: 8px; margin-bottom: 14px; }
+
+/* 草稿頁、歸案卡、分頁 */
+.draft-head { display: flex; align-items: flex-start; gap: 12px; margin: 4px 0 14px; }
+.draft-head .grow { flex: 1; min-width: 0; display: grid; gap: 4px; }
+.draft-head .t-entity { font-size: calc(24px * var(--k)); line-height: 1.34; }
+.confirm-card { background: var(--raised); border: 1.5px solid var(--ink); border-radius: 24px; padding: 16px; display: grid; gap: 12px; margin-bottom: 16px; }
+.sw .confirm-card { margin: 0; }
+.assign-kicker { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; }
+.done-strip { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; background: var(--done-tint); border-radius: 14px; padding: 12px; }
+.later-strip { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.later-strip .t-row { flex: 1 1 120px; min-width: 0; }
+.opt-row { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 56px; border: 0; background: transparent; padding: 8px 4px; text-align: left; cursor: pointer; color: var(--ink); }
+.opt-row + .opt-row { border-top: 1px solid var(--border-subtle); }
+.opt-row .grow { flex: 1; min-width: 0; display: grid; gap: 2px; }
+.opt-ico { width: 28px; height: 28px; border-radius: 50%; background: var(--raised); display: grid; place-items: center; flex: none; }
+.sugg-line { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; }
+.field-lab { font-size: calc(13px * var(--k)); line-height: 1.38; font-weight: 700; color: var(--mut); }
+.inline-in { width: 100%; min-height: 48px; border: 1.5px solid var(--border-strong); border-radius: 12px; padding: 10px 12px; font-size: calc(16px * var(--k)); line-height: 1.5; background: var(--canvas); }
+.inline-in:focus { border-color: var(--ink); background: var(--raised); outline: none; }
+.sticky-tabs { position: sticky; top: 0; z-index: 6; background: var(--canvas); border-bottom: 1px solid var(--border-subtle); display: flex; flex-wrap: wrap; scrollbar-width: none; margin: 0 -16px 14px; padding: 0 8px; }
+.sticky-tabs::-webkit-scrollbar { display: none; }
+.st-tab { flex: 1 0 auto; min-width: 56px; min-height: 48px; border: 0; background: transparent; font-size: calc(14px * var(--k)); font-weight: 500; color: var(--mut); cursor: pointer; padding: 0 10px; white-space: nowrap; border-bottom: 3px solid transparent; }
+.st-tab.on { color: var(--ink); font-weight: 700; border-bottom-color: var(--ink); }
+.ink-card { background: var(--ink); color: var(--inv); border-radius: 24px; padding: 18px 16px; display: grid; gap: 10px; margin-bottom: 14px; }
+.ink-card .t-card { color: #FFF; }
+.pt-list { background: var(--raised); border: 1px solid var(--border-subtle); border-radius: 20px; padding: 4px 16px; margin-bottom: 14px; }
+.pt { padding: 12px 0; display: grid; gap: 4px; }
+.pt + .pt { border-top: 1px solid var(--border-subtle); }
+.pt .src { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
+.src-row { display: flex; flex-wrap: wrap; align-items: center; gap: 0 8px; }
+.hit48 { display: inline-flex; align-items: center; justify-content: center; min-height: 48px; min-width: 48px; padding: 0 2px; border: 0; background: transparent; cursor: pointer; vertical-align: middle; }
+.timecode-vis { display: inline-flex; align-items: center; min-height: 28px; padding: 3px 8px; border-radius: 8px; background: var(--pen-tint); color: var(--pen); font-size: calc(13px * var(--k)); line-height: 1.3; font-weight: 700; font-variant-numeric: tabular-nums; }
+.sugg { background: var(--sunken); border-radius: 12px; padding: 12px; display: grid; gap: 6px; margin-bottom: 14px; }
+.sugg .lbl { display: flex; align-items: center; gap: 6px; font-size: calc(12px * var(--k)); font-weight: 700; color: var(--ink); }
+.sugg .lbl svg.i { width: 16px; height: 16px; }
+.check-box { background: var(--hl-tint); border-radius: 12px; padding: 12px; display: grid; gap: 8px; margin-bottom: 14px; }
+.check-box .t-meta { color: var(--ink); }
+.check-btn { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 48px; border: 0; background: transparent; padding: 0; cursor: pointer; color: var(--hl-text); font-size: calc(13px * var(--k)); font-weight: 700; text-align: left; }
+.check-btn .grow { flex: 1; min-width: 0; }
+.check-btn svg.i { width: 20px; height: 20px; color: var(--icon-muted); }
+.ev-bar { display: flex; gap: 4px; align-items: center; }
+.ev-bar.full { width: 100%; margin-bottom: 8px; }
+.ev-seg { flex: 1; height: 6px; border-radius: 999px; }
+.ev-bar.full .ev-seg { height: 10px; }
+.ev-seg.pen { background: var(--pen); }
+.ev-seg.hl { background: var(--hl); box-shadow: inset 0 0 0 1.5px rgba(115,86,0,0.6); }
+.ev-seg.gap { border: 1.5px dashed var(--border-ui); background: transparent; }
+.frame-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 8px; }
+.facet-key { font-size: calc(20px * var(--k)); line-height: 1.2; font-weight: 900; }
+.task-row { background: var(--raised); border: 1px solid var(--border-subtle); border-radius: 16px; padding: 12px 12px 10px 16px; display: grid; gap: 6px; margin-bottom: 10px; }
+.task-row.added { background: var(--done-tint); border-color: transparent; }
+.task-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; }
+.mail-card { background: var(--raised); border: 1px solid var(--border-subtle); border-radius: 20px; padding: 16px; display: grid; gap: 10px; margin-bottom: 14px; }
+.env-grid { display: grid; gap: 4px; font-size: calc(14px * var(--k)); line-height: 1.45; }
+.env-row { display: grid; grid-template-columns: calc(48px * var(--k)) minmax(0,1fr); gap: 8px; align-items: baseline; overflow-wrap: anywhere; }
+.hairline { height: 1px; background: var(--border-subtle); margin: 4px 0; }
+.mail-body p { margin: 0 0 12px; font-size: calc(15px * var(--k)); line-height: 1.7; overflow-wrap: anywhere; }
+.mail-body p:last-child { margin-bottom: 0; }
+.slot-row { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
+
+/* 逐字稿 */
+.tr-line { padding: 12px 0; display: block; border-top: 1px solid var(--border-subtle); }
+.tr-line:first-child { border-top: 0; }
+.tr-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 0 8px; min-height: 48px; }
+.spk-chip { display: inline-flex; align-items: center; min-height: 24px; padding: 3px 8px; border-radius: 8px; background: var(--sunken); color: var(--ink); font-size: calc(12px * var(--k)); line-height: 1.33; font-weight: 700; }
+.tr-text { font-size: calc(16px * var(--k)); line-height: 1.65; overflow-wrap: anywhere; }
+
+/* 設定與通話自動錄音 */
+.setting-card { padding: 4px 16px; gap: 0; }
+.setting-row { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 56px; padding: 12px 0; border: 0; background: transparent; text-align: left; cursor: pointer; color: var(--ink); border-radius: 12px; }
+.setting-row + .setting-row { border-top: 1px solid var(--border-subtle); }
+.setting-row .grow { flex: 1; min-width: 0; display: grid; gap: 2px; }
+.setting-sec { margin: 20px 0 8px; }
+.setting-sec:first-child { margin-top: 4px; }
+.status-card { padding: 16px; gap: 12px; border-radius: 20px; }
+.status-card.warn { background: var(--hl-tint); border-color: transparent; }
+.status-head { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.status-head h2 { margin: 0; min-width: 0; }
+.status-ic { display: grid; place-items: center; flex: none; }
+.status-ic svg.i { width: 24px; height: 24px; }
+.status-ic.done { color: var(--done); }
+.status-ic.warn { color: var(--hl-text); }
+.status-card .t-body { margin: 0; }
+.info-card { padding: 4px 16px; gap: 0; }
+.info-row { display: flex; align-items: center; gap: 12px; min-height: 56px; padding: 10px 0; }
+.info-row + .info-row { border-top: 1px solid var(--border-subtle); }
+.info-row .grow { flex: 1; min-width: 0; display: grid; gap: 2px; }
+.info-val { flex: 0 1 auto; max-width: 52%; text-align: right; overflow-wrap: anywhere; }
+.info-val.on { color: var(--ink); font-weight: 600; }
+.pair-num { font-size: calc(34px * var(--k)); line-height: 1.2; font-weight: 700; letter-spacing: 2px; }
+
+/* 底部面板與快訊 */
+.sheet-scrim { position: absolute; inset: 0; background: var(--scrim); z-index: 40; animation: fadeIn 200ms ease-out; }
+.missy-sheet { position: absolute; left: 0; right: 0; bottom: 0; background: var(--raised); border-radius: 24px 24px 0 0; box-shadow: var(--shadow-sheet); max-height: 92%; display: flex; flex-direction: column; z-index: 41; overflow: hidden; color: var(--ink); }
+.sheet-handle { width: 36px; height: 4px; border-radius: 999px; background: var(--border-strong); margin: 8px auto 2px; flex: none; }
+.sheet-head { display: flex; align-items: center; min-height: 56px; padding: 0 4px 0 16px; gap: 8px; flex: none; border-bottom: 1px solid var(--border-subtle); }
+.sheet-head h4 { flex: 1; min-width: 0; margin: 0; font-size: calc(18px * var(--k)); line-height: 1.4; font-weight: 600; overflow-wrap: anywhere; }
+.sheet-body { flex: 1; min-height: 0; overflow-y: auto; padding: 16px; display: grid; gap: 14px; align-content: start; overscroll-behavior: contain; }
+.sheet-actions { flex: none; padding: 12px 16px 20px; display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; border-top: 1px solid var(--border-subtle); background: var(--raised); }
+.sheet-actions .pill { flex: 1 1 auto; }
+.sheet-in { animation: sheetIn 420ms var(--ease-sheet); }
+@keyframes sheetIn { from { transform: translateY(100%); } to { transform: none; } }
+@keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+.slot { background: var(--sunken); border-radius: 12px; padding: 14px; display: grid; gap: 8px; }
+.player { display: flex; align-items: center; gap: 8px; background: var(--pen-tint); border-radius: 12px; padding: 4px 12px 4px 4px; }
+.player .bar { flex: 1; height: 6px; border-radius: 999px; background: rgba(47,95,208,0.25); overflow: hidden; }
+.player .bar i { display: block; height: 100%; border-radius: 999px; background: var(--pen); transition: width 160ms var(--ease-enter); }
+.quote { color: var(--pen); font-size: calc(15px * var(--k)); line-height: 1.6; overflow-wrap: anywhere; }
+
+.snack-wrap { position: absolute; left: 12px; right: 12px; z-index: 50; }
+.snack { background: var(--ink); color: var(--inv); border-radius: 16px; min-height: 48px; display: flex; align-items: center; gap: 8px; padding: 8px 8px 8px 16px; font-size: calc(14px * var(--k)); line-height: 1.4; animation: snackIn 200ms var(--ease-enter); }
+.snack > span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.snack .pill { flex: none; background: transparent; border-color: rgba(255,255,255,0.45); color: var(--inv); padding: 6px 14px; }
+.snack .pill.ink { background: var(--ink); }
+@keyframes snackIn { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: none; } }
+.grow-in { animation: growIn 200ms var(--ease-enter); }
+@keyframes growIn { from { opacity: 0; transform: translateY(-6px); } to { opacity: 1; transform: none; } }
+.screen-in { animation: screenIn 200ms var(--ease-enter); }
+@keyframes screenIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+
+/* 動效（只動 transform / opacity；減少動態降為 ≤150ms 淡入） */
+body.rm .pill, body.rm .ib, body.rm .draft-expand .arrow, body.rm .fab-missy, body.rm .player .bar i { transition: none !important; }
+body.rm .draft-expand .arrow { transform: none !important; }
+body.rm :is(.grow-in, .screen-in, .sheet-in, .snack, .sheet-scrim) { animation: rmFade 150ms ease-out !important; }
+@keyframes rmFade { from { opacity: 0; } to { opacity: 1; } }
+body.rm .pill:active, body.rm .ib:active, body.rm .fab-missy:active { transform: none; }
+@media (prefers-reduced-motion: reduce) {
+  .pill, .ib, .draft-expand .arrow, .fab-missy, .player .bar i { transition: none !important; }
+  .draft-expand .arrow { transform: none !important; }
+  :is(.grow-in, .screen-in, .sheet-in, .snack, .sheet-scrim) { animation: rmFade 150ms ease-out !important; }
+  .pill:active, .ib:active, .fab-missy:active { transform: none; }
+}
+
+/* 截圖模式：只留 412×915 App 畫面 */
+body.shot { background: var(--canvas); overflow: hidden; }
+body.shot .page { padding: 0; max-width: none; margin: 0; }
+body.shot .page-head, body.shot .ctrl, body.shot .side { display: none !important; }
+body.shot .layout { display: block; }
+body.shot .phone { width: 412px; height: 915px; border-radius: 0; box-shadow: none; }
+body.shot :is(.grow-in, .screen-in, .sheet-in, .snack, .sheet-scrim) { animation: none !important; }
+body.shot :is(.pill, .ib, .draft-expand .arrow, .fab-missy, .player .bar i) { transition: none !important; }
+</style>
+</head>
+<body>
+<div class="page">
+  <header class="page-head">
+    <h1>Missy V2 · 通話場次與通話自動錄音（票 #182、#183）— 互動示意稿</h1>
+    <p class="honest"><b>這是給 Tom 確認流程的示意稿，不是 App。</b>通話與資料全是虛構：主流程為虛構來電「林玉芬」（晴禾選品，今天 14:06，18 分鐘），無名稱變體為虛構去電（泓宇科技，今天 10:24，4 分鐘），畫面不出現完整電話號碼。票 #182 用同一組元件走「處理中 → 草稿 → 逐字稿 → 沿用既有歸案」，已知名稱、無名稱、沒通話紀錄權限、本機標籤不存在分開示範；票 #183 從設定進「通話自動錄音」，六個助手狀態（含正在確認）與錯誤／復原都可點。所有助手操作面板都標「（模擬）」；示意稿不會真的下載、安裝、配對、要求權限、打電話、收音或連到外部。缺口只列在右側側欄；手機外的按鈕是模擬事件，不屬於 App 畫面。</p>
+    <div class="flow-rail" id="flowRail"></div>
+  </header>
+
+  <div class="ctrl" role="toolbar" aria-label="示意稿控制">
+    <label>寬度 412px</label>
+    <label>字級 <span class="seg" id="segK"><button data-k="1">100%</button><button data-k="1.3">130%</button></span></label>
+    <label>狀態 <select id="jump" aria-label="跳到狀態"></select></label>
+    <button class="mbtn" id="btnRestart">從頭走一次</button>
+    <label><input type="checkbox" id="chkRm"> 減少動態效果</label>
+  </div>
+
+  <div class="layout">
+    <div class="phone" id="phone"><div class="phone-screen" id="screen"></div></div>
+
+    <aside class="side">
+      <section class="panel cur-state" id="curState" aria-live="polite"></section>
+      <section class="panel">
+        <h3>模擬事件（手機外，非 App 畫面）</h3>
+        <div class="sim-row" id="simRow"></div>
+      </section>
+      <details class="panel" open>
+        <summary>依流程點選任一狀態（27 個）</summary>
+        <div class="state-nav" id="stateNav"></div>
+      </details>
+      <details class="panel" id="stateListPanel">
+        <summary>狀態清單（之後轉成 contract/）</summary>
+        <div class="tscroll"><table class="slist" id="stateTable"></table></div>
+      </details>
+      <details class="panel">
+        <summary>V0 對照與本稿取捨（不搬逐通選品牌）</summary>
+        <ol class="qlist">
+          <li><b>頁面與狀態取自 V0 CallRecordingScreens.kt：</b>RecorderStatusCard 的 CHECKING／NOT_INSTALLED／UPDATE_REQUIRED／SETUP_INCOMPLETE／UNAVAILABLE／READY。五種助手狀態各自一句與下一步；未安裝、要更新、不可用有警示底；可用（READY）的「開啟助手」沿用 V0 較安靜的外框膠囊（primaryAction=false），其餘狀態各有唯一實心主鈕。</li>
+          <li><b>交接與來源取自 V0 RecorderHandoffSection／RecorderSourcesSection：</b>通話來源固定「電話／LINE 通話／雲端分機／Google Meet」，此頁唯讀、開關在助手裡；交接顯示「待交接 N 段／上次交接」。V0 在 CHECKING／NOT_INSTALLED 時整段隱藏，本稿改成每列如實寫「正在確認／尚未開始／還沒有交接／尚未安裝」，讓「正在確認」永遠不會讀成 0 段，也讓欄位不跳動。</li>
+          <li><b>設定入口取自 V0 SettingsScreen 錄音組與 calendar-mock 的設定列型：</b>「錄音」分組放「待錄／通話自動錄音」兩列；其他設定（Gmail、帳號與裝置、LINE 名稱條件）不在本稿重畫。</li>
+          <li><b>不搬 V0 的 CallBrandReview 逐通選品牌：</b>通話草稿沿用既有草稿頁與 t15-deal-mock 的歸案卡（確認／改選／開新案／稍後、右滑確認、左滑稍後、4 秒復原）；改選只示範同品牌另一案，不重畫跨品牌選案面板。</li>
+          <li><b>本機標籤（#182）：</b>標籤只存在原手機；換手機打開或舊場次沒有這筆資料時，整個通話對象與方向區塊省略、不留空欄。名稱來自通話紀錄權限與聯絡人比對；沒權限只少名稱，其餘照常。畫面不顯示電話號碼全文，也不虛構任何號碼。</li>
+          <li><b>助手操作（#183）：</b>下載助手、配對助手、更新助手、助手修復、開啟助手都用標「（模擬）」的底部面板代替，不開其他 App、不下載、不配對、不要求任何權限，也沒有任何外部連結。</li>
+          <li><b>首頁範圍：</b>「下一場／開始錄音」與待辦沿用 calendar-mock／t1-flow-mock 的既有卡片型，只作為首頁上下脈絡；按下只提示其他示意稿，不重畫行事曆或收音流程。</li>
+        </ol>
+      </details>
+      <details class="panel" id="gapPanel">
+        <summary>這個示意稿用到、但 contract 還沒有的狀態（展示缺口只放這裡）</summary>
+        <ol class="gap-list" id="gapList"></ol>
+      </details>
+      <details class="panel" id="principlePanel">
+        <summary>設計原則自查（DESIGN.md §0、§1、§5、§6）</summary>
+        <div class="tscroll"><table class="ptable" id="pTable"></table></div>
+      </details>
+    </aside>
+  </div>
+</div>
+
+<script>
+/* ======================= helpers ======================= */
+const params = new URLSearchParams(location.search);
+const SHOT = params.get('shot') === '1';
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+/* DESIGN §4：日期（12月18日（五））與時刻（14:06）不拆行；末 3 字綁定避免孤字 */
+const ATOM = /(\d{1,2}月\d{1,2}日(?:（.）)?|\d{1,2}:\d{2}(?:–\d{1,2}:\d{2})?)/;
+const no = s => {
+  const parts = String(s).split(ATOM);
+  const out = parts.map((p, i) => i % 2 ? `<span class="nw">${esc(p)}</span>` : esc(p));
+  const last = parts[parts.length - 1];
+  if (parts.length > 1 && last.length <= 3) { out[out.length - 2] = `<span class="nw">${esc(parts[parts.length - 2] + last)}</span>`; out[out.length - 1] = ''; }
+  else if (last.length >= 6) out[out.length - 1] = `${esc(last.slice(0, -3))}<span class="nw">${esc(last.slice(-3))}</span>`;
+  return out.join('');
+};
+const ic = (p, cls = '') => `<svg class="i ${cls}" viewBox="0 0 24 24" aria-hidden="true">${p}</svg>`;
+const I = {
+  back: ic('<path d="M15 6l-6 6 6 6"/>'),
+  right: ic('<path d="M9 6l6 6-6 6"/>', 'right'),
+  chev: ic('<path d="M9 6l6 6-6 6"/>', 'right'),
+  down: ic('<path d="M6 9l6 6 6-6"/>'),
+  close: ic('<path d="M6 6l12 12M18 6L6 18"/>'),
+  check: ic('<path d="M5.5 12.5l4 4 9-9"/>'),
+  checkSmall: ic('<path d="M5.5 12.5l4 4 9-9"/>', 'i14'),
+  cal: ic('<rect x="3.5" y="5" width="17" height="15.5" rx="3"/><path d="M3.5 10h17M8 3v4M16 3v4"/>'),
+  tune: ic('<path d="M4 7h9M19 7h1M4 17h3M13 17h7"/><circle cx="16" cy="7" r="2.4"/><circle cx="10" cy="17" r="2.4"/>'),
+  clock: ic('<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>'),
+  mic: ic('<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 1 13 0M12 17.5V21"/>'),
+  phone: ic('<path d="M6.5 4.5h3l1.5 4-2 1.5a12 12 0 0 0 5 5l1.5-2 4 1.5v3a2 2 0 0 1-2.2 2A16.5 16.5 0 0 1 4.5 6.7a2 2 0 0 1 2-2.2z"/>'),
+  alert: ic('<circle cx="12" cy="12" r="8.5"/><path d="M12 8v4.5M12 16h.01"/>'),
+  refresh: ic('<path d="M19.5 12a7.5 7.5 0 1 1-2.2-5.3"/><path d="M19.5 4.5v4h-4"/>'),
+  more: ic('<path d="M5 12h.01M12 12h.01M19 12h.01" stroke-width="2.6"/>'),
+  plus: ic('<path d="M12 5v14M5 12h14"/>'),
+  bulb: ic('<path d="M9.5 18h5M10.5 21h3M12 3.5a6 6 0 0 0-3.5 10.9c.6.4 1 1 1 1.7V16h5v-.9c0-.7.4-1.3 1-1.7A6 6 0 0 0 12 3.5z"/>'),
+  play: ic('<path d="M8 5.5v13l11-6.5z" fill="currentColor" stroke="none"/>'),
+  pause: ic('<path d="M8 5.5v13M16 5.5v13" stroke-width="2.4"/>'),
+  go: ic('<circle cx="12" cy="12" r="8.5"/><path d="M8.5 12h7M12.5 9l3 3-3 3"/>'),
+  brands: ic('<circle cx="12" cy="8.5" r="3.5"/><path d="M5.5 19.5c1-3.5 3.5-5 6.5-5s5.5 1.5 6.5 5"/>')
+};
+/* 沿用 calendar-mock／t15-deal-mock 的 Missy 向量（DESIGN §2.4） */
+function missySvg(width = 64, state = 'IDLE') {
+  const h = Math.round(width * 0.642);
+  const body = state === 'FIX' ? '#B2B0B9' : '#A39DBC';
+  const eyes = state === 'DONE'
+    ? '<path d="M81.4 11.8 Q83.6 8.4 85.8 11.4" fill="none" stroke="#26222F" stroke-width="2.1" stroke-linecap="round"/><path d="M91.4 8.8 Q93.6 5.4 95.8 8.4" fill="none" stroke="#26222F" stroke-width="2.1" stroke-linecap="round"/>'
+    : '<circle cx="83.6" cy="11.0" r="2.0" fill="#26222F"/><circle cx="93.6" cy="8.0" r="2.0" fill="#26222F"/>';
+  return `<svg width="${width}" height="${h}" viewBox="0 0 104 68" aria-hidden="true" style="display:block;flex:none;overflow:visible">
+    <path d="M11.5 56.5 C20.5 58 23 40.5 30.9 40.5 C39 40.5 39 58.8 46.3 58.8 C53.8 58.8 54.2 40.5 61.7 40.5 C69.5 40.5 70.5 58.8 79.5 58.8 C89.5 58.8 91.5 47 92 23" fill="none" stroke="#E9E6F0" stroke-width="7.2" stroke-linecap="round"/>
+    <path d="M7.2 49.5 C14 55.5 20.5 32.5 30.9 32.5 C39 32.5 40.5 50.8 46.3 51 C52.5 51 53.5 32.2 61.7 32.2 C70 32.2 71.5 51.2 78.8 51.2 C85.5 51.2 85.2 40 85.6 22" fill="none" stroke="${body}" stroke-width="16.4" stroke-linecap="round"/>
+    <ellipse cx="86.6" cy="13.5" rx="13.4" ry="12.5" fill="${body}"/>
+    <circle cx="81.6" cy="16.0" r="2.5" fill="#F4B9C1"/><circle cx="97.2" cy="11.2" r="2.3" fill="#F4B9C1"/>${eyes}</svg>`;
+}
+
+/* ======================= 虛構資料 ======================= */
+const IN_CALL = {
+  key: 'in', brand: '晴禾選品', mono: '晴', monoCls: 'b2', altDeal: '品牌官網改版', deal: '晴禾選品・五店擴點',
+  date: '12月18日（五）', start: '14:06', time: '今天 14:06', dur: '18 分鐘', segs: 5,
+  conclusion: '晴禾選品想先試兩家門市，週三前給導入時程。',
+  countsHtml: '1 封信稿 · 2 張待辦 · <b style="color:var(--hl-text);font-weight:700">1 處待查</b>', items: 4,
+  points: [
+    { t: '想先導入兩家旗艦門市，第一個月看客單再談五店。', tc: '00:04' },
+    { t: '商品主檔由我們遠端協助匯入，週三前給導入時程。', tc: '00:18' }
+  ],
+  pendingTitle: '待查：預算由誰核准', pendingHint: '00:41 提到要問財務，週三前回覆時程。', pendingTc: '00:41',
+  suggestion: '先回信確認兩家門市的導入順序，再約下週三看 POS 欄位。',
+  meddicPoint: '先導入兩家旗艦門市，第一個月看客單再談其他店。',
+  meddicSuggestion: '先用一句話向對方確認預算由誰核准，再寄出時程。',
+  todos: [
+    { id: 't1', text: '整理 POS 欄位對照表寄給林玉芬', due: '12月21日（一）', tc: '00:56' },
+    { id: 't2', text: '安排首週遠端協助匯入', due: '12月22日（二）', tc: '00:18' }
+  ],
+  mail: { to: 'lin@qinghe.example', subject: '五店導入時程與 POS 欄位', paras: [
+    '玉芬好：',
+    '謝謝今天的討論。我們會先協助兩家旗艦門市導入，商品主檔第一週由我們遠端協助匯入。',
+    'POS 欄位對照表今天整理好寄給你，週三前再和你確認導入時程。'
+  ] },
+  newSuggestions: ['門市導入', '五店合作'],
+  transcriptUntil: '1月17日（日）',
+  lines: [
+    { sp: '林玉芬', t: '00:04', text: '我們想先在兩家旗艦門市試試看，如果第一個月反應好，再談其他店。' },
+    { sp: '我', t: '00:18', text: '好，那商品主檔我們這邊可以先遠端協助匯入，第一個月再看客單決定。' },
+    { sp: '林玉芬', t: '00:41', text: '可以，不過預算最後要問我們財務，週三前我給你時程。' },
+    { sp: '我', t: '00:56', text: '沒問題，那我今天整理一份 POS 欄位對照表寄給你。' },
+    { sp: '林玉芬', t: '01:12', text: '好，收得到，謝謝。' }
+  ]
+};
+const OUT_CALL = {
+  key: 'out', brand: '泓宇科技', mono: '泓', monoCls: 'b1', altDeal: '簽約討論', deal: '泓宇科技・季度回顧',
+  date: '12月18日（五）', start: '10:24', time: '今天 10:24', dur: '4 分鐘', segs: 2,
+  conclusion: '泓宇科技想先看更新後的報價，週五前回覆。',
+  countsHtml: '1 封信稿 · 1 張待辦 · <b style="color:var(--hl-text);font-weight:700">1 處待查</b>', items: 3,
+  points: [
+    { t: '季度回顧改到週五下午三點後，對方都可以。', tc: '00:03' },
+    { t: '想看更新後的報價，週五前給回覆。', tc: '00:12' }
+  ],
+  pendingTitle: '待查：更新後的報價由誰核准', pendingHint: '00:21 提到要再寄一份更新後的報價。', pendingTc: '00:21',
+  suggestion: '先寄出更新後的報價，再確認週五下午的會議時間。',
+  meddicPoint: '季度回顧改到週五下午，更新後報價週五前回覆。',
+  meddicSuggestion: '先確認報價由誰核准，再寄出更新版本。',
+  todos: [
+    { id: 't1', text: '寄更新後的報價給泓宇科技', due: '12月19日（六）', tc: '00:21' }
+  ],
+  mail: { to: 'hello@hongyu.example', subject: '更新後的報價與週五回顧時間', paras: [
+    '您好：',
+    '依照今天的通話，我們會更新報價後寄出，週五下午三點後再一起看季度回顧。',
+    '有任何調整再跟我們說，謝謝。'
+  ] },
+  newSuggestions: ['報價更新', '年度合約'],
+  transcriptUntil: '1月17日（日）',
+  lines: [
+    { sp: '我', t: '00:03', text: '您好，想跟您確認季度回顧改到週五下午方便嗎？' },
+    { sp: '對方', t: '00:12', text: '可以，週五下午三點後都可以。' },
+    { sp: '我', t: '00:21', text: '好，那我再寄一份更新後的報價給您。' },
+    { sp: '對方', t: '00:32', text: '收到，週五前給回覆。' }
+  ]
+};
+const ASSIST_LABEL = { checking: '正在確認', not_installed: '未安裝', setup_incomplete: '需配對', update_required: '要更新', unavailable: '不可用', ready: '可用' };
+const TIMES = { A1: '14:12', A2: '14:12', A3: '14:31', A4: '14:34', A5: '14:36', A6: '14:35', B1: '10:30', B2: '10:33', B3: '10:34', C1: '14:12', C2: '14:31', C3: '14:36', D1: '14:12', D2: '14:31', D3: '14:36', E1: '14:38', E2: '14:38', E3: '14:39', E4: '14:39', E5: '14:40', E6: '14:40', E7: '14:41', E8: '14:40', E9: '14:41', E10: '14:42', E11: '14:43', E12: '14:41' };
+
+/* ======================= 狀態定義 ======================= */
+const STEPS = ['處理中', '草稿', '逐字稿', '歸案', '設定與助手'];
+const GROUPS = { A: 'A 主流程・已知名稱（來電）', B: 'B 無名稱（去電）', C: 'C 沒通話紀錄權限（來電）', D: 'D 本機標籤不存在', E: 'E 設定與通話自動錄音（#183）' };
+const ST = (id, g, step, name, enter, exit, shows, data) => ({ id, g, step, name, enter, exit, shows, data });
+const STATES = [
+  ST('A1', 'A', 0, '首頁・正在處理（來電・和林玉芬的通話）',
+    '14:12 通話剛結束，助手交進來 5 段音檔，Missy 自動排入處理；手機有通話紀錄權限，對方是林玉芬（晴禾選品）。',
+    '點「查看」→ A2 處理進度；點齒輪 → E1 設定；模擬事件「通話轉好了」→ A3。',
+    '首頁「正在處理」卡：電話圖示、「來電」chip＋「和林玉芬的通話」、今天 14:06；內層 Missy 想＋「正在轉逐字稿」＋「第 2／5 段」＋「查看」；5 格進度條第 1 格墨色、第 2 格 Missy 紫；上方下一場卡、下方待辦 2 筆照常。',
+    '本機 Handoff／RecordingSession（來源＝電話來電、今天 14:06、18 分鐘、5 段）；本機通話標籤{方向＝來電, 名稱＝林玉芬}；processing{segmentsDone=1, segmentsTotal=5}。'),
+  ST('A2', 'A', 0, '處理進度・轉逐字稿中',
+    '從 A1 點「查看」。',
+    '返回 → A1；模擬事件「通話轉好了，草稿出現」→ A3。',
+    '頂欄「處理進度」＋返回；通話摘要卡「來電・和林玉芬的通話／今天 14:06・18 分鐘」；Missy 想、正在轉逐字稿、第 2／5 段・可以先離開；4 步驟卡（已加密存到手機 18 分鐘・5 段 → 逐段轉成逐字稿 第 2／5 段＋5 格 → 轉完才開始 → 等逐字稿）；「已轉好的逐字稿」預覽 00:04 原句。',
+    'ProcessingView{segmentsTotal=5, segmentsDone=1}；本機音檔（已存好）＋逐字稿已轉好的第 1 段；時間碼由真實段落長度算，不捏造。'),
+  ST('A3', 'A', 1, '首頁・通話草稿好了（來電・和林玉芬的通話）',
+    '處理與整理完成（模擬事件：通話轉好了，草稿出現）。',
+    '點卡片上段／右下箭頭原地展開；「看全文」或「逐項處理（4 項）」→ A4；點「稍後」或左滑 → 原地稍後（可復原）；齒輪 → E1。',
+    '「草稿」區 1 張：晴禾選品字標、今天 14:06、「通話草稿好了」、call-id「來電・和林玉芬的通話」、結論、1 封信稿・2 張待辦・1 處待查；收起時露細項第一行淡出預覽；右下 48dp 圓形展開箭頭；「稍後」＋「逐項處理（4 項）」＋⋯ 更多動作。',
+    '本機通話標籤投影到草稿卡；DraftCard{conclusion, counts, startedLabel}；Draft 已有品牌猜測晴禾選品。'),
+  ST('A4', 'A', 3, '通話草稿・摘要與歸案卡',
+    '從 A3 點「看全文／逐項處理」，或 A5 返回。',
+    '確認／右滑 → A6 已歸到（4 秒復原）；稍後／左滑 → 原地稍後（可復原）；改選 → 原地列同品牌另一案；開新案 → 原地輸入短名稱；分頁「逐字稿」→ A5；時間碼 → 底部來源面板；返回 → A3。',
+    '頂欄「通話草稿」；頁首字標晴＋「和林玉芬的通話」＋「來電」chip＋今天 14:06・18 分鐘＋原音保留到 12月25日（五）；歸案卡「這場是（系統猜的）晴禾選品・五店擴點」＋稍後／改選／開新案／確認（右滑確認、左滑稍後）；分頁 摘要／MEDDIC／待辦／信稿／逐字稿；摘要：墨色結論卡、重點 2 條附 pen 藍時間碼、待查 1 處、Missy 建議。',
+    '本機通話標籤（頁首）；Draft＋本地歸案卡{候選 deal、guess、expand pick/new、4 秒復原}；沿用既有歸案流程，不進 CallBrandReview；Draft 分頁沿用 T1。'),
+  ST('A5', 'A', 2, '逐字稿・來電（和林玉芬的通話）',
+    '從 A4 點「逐字稿」分頁，或側欄直接開此狀態。',
+    '點時間碼 → 底部「來源」面板（可切換模擬播放、✕／scrim／Esc 關閉）；返回 → A4 摘要。',
+    '頂欄「逐字稿」＋返回；頁首字標晴＋「和林玉芬的通話」＋「來電」chip＋今天 14:06・18 分鐘＋「逐字稿保留到 1月17日（日），只在這支手機」；5 句逐字稿：講者 chip（林玉芬／我）、pen 藍時間碼（00:04、00:18、00:41、00:56、01:12）、原句文字；時間碼可按開來源。',
+    '本機 Transcript（只在原手機）；本機通話標籤（頁首）；LocalSourceRef{recordingId, startMs, endMs}；來源面板的原音與播放為示意。'),
+  ST('A6', 'A', 3, '通話草稿・已歸到（4 秒復原）',
+    '在 A4 按「確認」或右滑歸案卡。',
+    '按快訊「復原」→ 回 A4 未歸案（系統先猜）；返回 → A3；切分頁或看摘要照常。',
+    '頁首同 A4；歸案卡原地收成 done.tint 收據「已歸到 晴禾選品・五店擴點」與一句「沿用既有歸案；草稿、待辦與信稿都留在這一案。」；底部快訊「已歸到〈晴禾選品・五店擴點〉」＋「復原」（4 秒）。',
+    'Draft.deal_id＝五店擴點、assignment＝confirmed；4 秒內可 undo 回未歸案；沿用 t15-deal-mock S1 收據與復原。'),
+  ST('B1', 'B', 0, '首頁・正在處理（去電・這通通話）',
+    '10:30 虛構去電結束（泓宇科技，4 分鐘、2 段）；通話紀錄查不到有名字的聯絡人，只知道是去電。',
+    '點「查看」→ 處理進度（沿用 A2，帶去電・這通通話）；模擬事件「去電・無名稱（處理中）」可直接進來；點齒輪 → E1。',
+    '首頁「正在處理」卡：「去電」chip＋「這通通話」、今天 10:24；第 2／2 段、2 格進度條；不顯示任何名稱或號碼，沒有空白欄位；其餘首頁照常。',
+    '本機通話標籤{方向＝去電, 名稱＝null}（查無聯絡人）；RecordingSession 來源＝電話去電、4 分鐘、2 段；不顯示電話號碼全文。'),
+  ST('B2', 'B', 1, '首頁・草稿卡（去電・這通通話）',
+    '無名稱去電處理完成（模擬事件「通話轉好了」或側欄）。',
+    '同 A3：展開、看全文／逐項處理 → 草稿頁（帶去電標籤）、稍後可復原、齒輪 → E1。',
+    '「草稿」區 1 張：泓宇科技字標、今天 10:24、「通話草稿好了」、call-id「去電・這通通話」、結論「泓宇科技想先看更新後的報價，週五前回覆。」、1 封信稿・1 張待辦・1 處待查；無名稱但仍有方向、時間與其餘內容，不留空欄位。',
+    '本機通話標籤{方向＝去電, 名稱＝null}；Draft 仍可猜品牌泓宇科技；卡片不落電話號碼。'),
+  ST('B3', 'B', 2, '逐字稿・去電（這通通話）',
+    '從帶去電標籤的草稿頁點「逐字稿」分頁，或側欄直接開。',
+    '時間碼 → 來源面板；返回 → 帶去電標籤的通話草稿摘要。',
+    '頁首泓宇科技字標＋「這通通話」＋「去電」chip＋今天 10:24・4 分鐘＋逐字稿保留到 1月17日；4 句逐字稿（講者：我／對方，不猜名字）＋時間碼；沒有名稱欄、沒有空白。',
+    '本機通話標籤{方向＝去電, 名稱＝null}；講者顯示「對方」不硬套名字；Transcript 只留原手機。'),
+  ST('C1', 'C', 0, '首頁・正在處理（來電・這通通話；沒通話紀錄權限）',
+    '14:12 來電結束；手機沒開放通話紀錄權限（模擬事件「收回通話紀錄權限」）。',
+    '點「查看」→ 處理進度（方向仍是來電）；模擬事件或側欄可到 C3 逐字稿；齒輪 → E1。',
+    '首頁「正在處理」卡：「來電」chip＋「這通通話」、今天 14:06、第 2／5 段；沒有權限提示、沒有錯誤卡、沒有空白欄位，其他與 A1 相同。',
+    'HandoffSource＝PHONE_INCOMING（方向照常）；本機通話標籤{方向＝來電, 名稱＝null}、原因＝通話紀錄權限未給；不阻擋處理、草稿或逐字稿。'),
+  ST('C2', 'C', 1, '首頁・草稿卡（來電・這通通話；沒通話紀錄權限）',
+    '沒通話紀錄權限的來電處理完成。',
+    '同 A3；看全文 → 帶「來電・這通通話」的草稿頁（頁首加一句權限說明）；齒輪 → E1。',
+    '「草稿」區 1 張：晴禾選品字標、今天 14:06、「通話草稿好了」、call-id「來電・這通通話」、結論與項數同 A3；只是少了名字，其餘照常。',
+    '本機通話標籤{方向＝來電, 名稱＝null}；原因＝READ_CALL_LOG 未給或未查到；不顯示權限錯誤，不影響草稿產生。'),
+  ST('C3', 'C', 2, '逐字稿・來電（沒通話紀錄權限）',
+    '沒通話紀錄權限的來電，開逐字稿（從草稿頁分頁或側欄）。',
+    '時間碼 → 來源面板；返回 → 帶「來電・這通通話」的草稿摘要。',
+    '頁首晴禾選品字標＋「這通通話」＋「來電」chip＋今天 14:06・18 分鐘＋淡字說明「手機沒有開放通話紀錄權限，所以只顯示『這通通話』；其餘照常。」＋保留期限；5 句逐字稿與 A5 相同。',
+    '本機通話標籤缺名稱，方向來自 HandoffSource；權限未給只影響名稱，不影響逐字稿、時間碼或來源面板。'),
+  ST('D1', 'D', 0, '首頁・正在處理（本機標籤不存在）',
+    '換手機／換帳號或舊場次沒有這筆本機標籤（模擬事件「換手機打開」）。',
+    '點「查看」→ 處理進度只顯示今天 14:06・18 分鐘（不寫通話對象）；模擬事件或側欄到 D2、D3。',
+    '首頁「正在處理」卡：電話圖示、只有「今天 14:06」；整個「來電／去電＋和某某的通話」區塊不出現、不留空欄；「正在轉逐字稿」、第 2／5 段、進度條照常。',
+    '本機通話標籤不存在（不是空字串）；畫面省略整個標籤投影；RecordingSession 時間與音檔仍可讀。'),
+  ST('D2', 'D', 1, '首頁・草稿卡（本機標籤不存在）',
+    '換另一支手機打開已同步的草稿（雲端有草稿，本機沒有通話標籤）；模擬事件「換手機打開（沒有本機標籤）」。',
+    '展開、看全文／逐項處理、稍後、齒輪照常；草稿頁頁首改以品牌晴禾選品為題，沒有方向與對象列。',
+    '「草稿」區 1 張：晴禾選品字標、今天 14:06、「通話草稿好了」、結論與項數；卡片上完全沒有「來電／去電」「這通通話」或空欄位。',
+    'Draft 來自雲端同步；本機通話標籤表沒有此 recordingId；不從其他手機帳號借標籤、不顯示佔位字。'),
+  ST('D3', 'D', 2, '逐字稿・本機標籤不存在（整段省略）',
+    '本機有逐字稿但沒有本機標籤的舊場次；或側欄直接開。',
+    '時間碼 → 來源面板；返回 → 沒有標籤的草稿摘要（頁首以品牌為題）。',
+    '頁首晴禾選品字標＋品牌「晴禾選品」＋今天 14:06・18 分鐘＋逐字稿保留到 1月17日；沒有方向 chip、沒有「這通通話」、沒有「通話對象」空欄；5 句逐字稿與 A5 相同。',
+    '本機 Transcript 存在；本機通話標籤不存在 → 整段省略、不留空白欄位；重開 App 見到的結果一致。'),
+  ST('E1', 'E', 4, '設定・通話自動錄音（正在確認）',
+    '首頁右上齒輪，剛打開 App、助手第一次還沒回答（或從助手頁返回時帶回已確認狀態）。',
+    '點「通話自動錄音」列 → E2（正在確認）；「待錄／讀取的行事曆」列 → 快訊提示屬其他示意稿；返回 → A3。',
+    '設定頁「錄音」組：待錄「未啟用」、通話自動錄音「正在確認」；「行事曆」組：讀取的行事曆「1 個」；三列皆整列可點 ≥56dp、列尾 ›；通話自動錄音列不寫 0、不寫可用。',
+    '設定入口沿用 V0 SettingsScreen 錄音組；settingsSummary=RecorderHelperState.CHECKING 的投影；不在設定頁先寫 0 段或任何未確認來源狀態。'),
+  ST('E2', 'E', 4, '通話自動錄音・正在確認',
+    '從 E1 點「通話自動錄音」，或任助手頁點頂欄重新確認。',
+    '點「重新確認」或頂欄重新確認 → 依 resolve 回到對應狀態（預設 E7 可用）；模擬事件可到 E3–E11；返回 → E1 設定（帶回目前狀態）。',
+    '頂欄「通話自動錄音」＋返回＋48dp 重新確認＋待錄 chip；狀態卡「正在確認／正在確認手機上的通話錄音助手，請稍等。」＋外框「重新確認」，無實心主鈕；交接兩列皆寫「正在確認」；通話來源四列皆寫「正在確認」；全頁沒有「0 段」。',
+    'RecorderHelperState.CHECKING：尚未取得助手回覆；pending/last 與 sources 皆未投影，用「正在確認」表示，不可投影成 0 段或未開啟。'),
+  ST('E3', 'E', 4, '通話自動錄音・未安裝',
+    '助手回覆未安裝（模擬事件「助手回覆：未安裝」）。',
+    '唯一主動作「下載助手」→ 底部（模擬）面板「完成下載並安裝（模擬）」→ E4 需配對；面板 ✕／取消／scrim／Esc 可返回；頂欄重新確認 → E2 再確認；返回 → E1 設定。',
+    '狀態卡「還沒安裝助手／安裝 Missy 通話錄音助手後，通話結束會自動交給 Missy。」＋唯一實心「下載助手」；交接：待交接「尚未開始」、上次交接「還沒有交接」；通話來源四列皆「尚未安裝」；不顯示假的可或假的段數。',
+    'RecorderHelperState.NOT_INSTALLED；pending/last/sources 無資料，投影成「尚未開始／還沒有交接／尚未安裝」；下載助手由系統／外部完成，示意稿只開標「（模擬）」面板。'),
+  ST('E4', 'E', 4, '通話自動錄音・需配對',
+    '助手已安裝但尚未跟 Missy 配對（模擬事件、或 E3 下載完成後）。',
+    '唯一主動作「開啟助手配對」→ 底部（模擬）配對面板顯示配對碼 →「完成配對（模擬）」→ E7 可用；模擬事件「配對碼過期」→ E10；返回 → E1；重新確認 → E2。',
+    '狀態卡「還沒完成配對／助手已安裝，還沒跟 Missy 配對。開啟助手輸入配對碼，完成後就會開始交接通話。」＋唯一實心「開啟助手配對」；交接：尚未開始／還沒有交接；通話來源四列皆「配對後顯示」。',
+    'RecorderHelperState.SETUP_INCOMPLETE；配對碼只是示意（482 917），不傳送、不連線；配對成功才把來源與可用狀態投影出來。'),
+  ST('E5', 'E', 4, '通話自動錄音・要更新',
+    '助手版本太舊（模擬事件或側欄）。',
+    '唯一主動作「更新助手」→ 底部（模擬）更新面板 →「完成更新（模擬）」→ E7 可用；模擬事件「更新助手時網路中斷」→ E9；返回 → E1；重新確認 → E2。',
+    '警示底狀態卡「要更新助手／助手版本太舊，沒辦法把通話交給 Missy。更新後就能繼續。」＋唯一實心「更新助手」；交接：待交接 chip「1 段」（最早 今天 13:52・更新助手後會再補收）、上次交接「今天 13:40」；通話來源：電話 已開啟、LINE 通話 已開啟、雲端分機 未開啟、Google Meet 未開啟。',
+    'RecorderHelperState.UPDATE_REQUIRED＋problem；pendingHandoffs=1、oldestPendingAt 今天 13:52、lastHandoffAt 今天 13:40；sources 為助手最後回報，唯讀。'),
+  ST('E6', 'E', 4, '通話自動錄音・不可用',
+    '助手回報不可用（例如手機重新開機後還沒重新連上；模擬事件或側欄）。',
+    '唯一主動作「開啟助手修復」→ 底部（模擬）修復面板 →「重新連線（模擬）」→ E7 可用；模擬事件「手機重開機，還是連不上」→ E11；返回 → E1；重新確認 → E2。',
+    '警示底狀態卡「助手目前無法使用／手機重新開機後，助手還沒重新連上。開啟助手重新連線後再回來。」＋唯一實心「開啟助手修復」；交接：待交接 chip「2 段」（最早 今天 13:34・助手恢復後會再補收）、上次交接「今天 13:20」；通話來源：電話 已開啟、其餘三項未開啟。',
+    'RecorderHelperState.UNAVAILABLE＋problem=NOT_RESTORED_AFTER_BOOT；pendingHandoffs=2、lastHandoffAt 今天 13:20；修復流程由助手 App 執行，示意稿只示意。'),
+  ST('E7', 'E', 4, '通話自動錄音・可用',
+    '助手回報可用（模擬事件、或 E4/E5/E6/E10/E11 的復原成功）。',
+    '唯一動作「開啟助手」（外框，同 V0 READY 的安靜膠囊）→ 底部（模擬）助手面板 →「完成（模擬）」回本頁；頂欄重新確認 → E2；返回 → E1（列上顯示可用）。',
+    '狀態卡（白底、done 勾）「可用／通話結束後自動交給 Missy。」＋外框「開啟助手」；交接：待交接「0 段」、上次交接「今天 14:20」；通話來源：電話 已開啟、LINE 通話 已開啟、雲端分機 未開啟、Google Meet 未開啟，下方一句「唯讀；要改來源，請到助手裡設定。」',
+    'RecorderHelperState.READY；pendingHandoffs=0、lastHandoffAt 今天 14:20；sources 唯讀投影；READY 只有一顆次要外框動作，符合 V0 primaryAction=false。'),
+  ST('E8', 'E', 4, '錯誤・下載助手沒有完成',
+    '在 E3 下載助手時網路中斷（模擬事件「下載助手時網路中斷」）。',
+    '唯一主動作「再試一次」→ 重開（模擬）下載面板 →「完成下載並安裝（模擬）」→ E4 需配對；返回 → E1；重新確認 → E2。',
+    '警示底狀態卡「下載助手沒有完成／下載時網路中斷，助手還沒有安裝。確認網路後再試一次。」＋唯一實心「再試一次」；交接與來源維持未安裝版（尚未開始／還沒有交接／尚未安裝），不冒充可用。',
+    '下載失敗（可重試、無資料寫入）；重試成功後才進 SETUP_INCOMPLETE；不顯示假的安裝成功或可用。'),
+  ST('E9', 'E', 4, '錯誤・更新沒有完成',
+    '在 E5 更新助手時網路中斷（模擬事件「更新助手時網路中斷」）。',
+    '唯一主動作「再試一次」→ 重開（模擬）更新面板 →「完成更新（模擬）」→ E7 可用；返回 → E1；重新確認 → E2。',
+    '警示底狀態卡「更新沒有完成／下載更新時網路中斷，助手還是舊版。再試一次就好。」＋唯一實心「再試一次」；交接仍為待交接 1 段、上次交接 今天 13:40；來源同 E5。',
+    '更新失敗（可重試）；既有待交接段數與上次交接時間不清除、不假裝更新成功。'),
+  ST('E10', 'E', 4, '錯誤・配對碼過期',
+    '在 E4 配對面板停留超過有效期（模擬事件「配對碼過期」）。',
+    '唯一主動作「重新配對」→ 重開（模擬）配對面板（新配對碼）→「完成配對（模擬）」→ E7 可用；返回 → E1；重新確認 → E2。',
+    '警示底狀態卡「配對碼已過期／超過時間沒有完成配對。重新產生一組配對碼，再輸入一次。」＋唯一實心「重新配對」；交接：尚未開始／還沒有交接；來源四列「配對後顯示」。',
+    '配對未完成、配對碼過期（可重試）；不把未配對誤寫成可用或已開啟來源。'),
+  ST('E11', 'E', 4, '錯誤・還是連不上助手',
+    '在 E6 修復助手後仍連不上（模擬事件「手機重開機，還是連不上」）。',
+    '唯一主動作「重新檢查」→ 重開（模擬）修復面板 →「重新連線（模擬）」→ E7 可用；返回 → E1；重新確認 → E2。',
+    '警示底狀態卡「還是連不上助手／助手回報的背景服務還是沒有啟動。再開一次助手，重新連線看看。」＋唯一實心「重新檢查」；交接仍為待交接 2 段、上次交接 今天 13:20；來源同 E6。',
+    '修復後仍不可用（可重試）；待交接段數保留、不清空、不改寫成 0；不繞過權限。'),
+  ST('E12', 'E', 4, '設定・通話自動錄音（可用）',
+    '從 E7 按返回，或助手已確認可用後再打開設定。',
+    '點「通話自動錄音」列 → E7 可用；返回 → A3；其他列 → 快訊提示屬其他示意稿。',
+    '設定頁「錄音」組：待錄「未啟用」、通話自動錄音「可用」（done 綠字加粗，仍搭配「可用」文字不只靠色）；版型同 E1。',
+    '設定摘要由同一份 assistant state 推導；READY 投影為「可用」，不另存一份設定值。')
+];
+
+/* ======================= contract 缺口清單 ======================= */
+const GAPS = [
+  '<b>通話場次本機標籤（#182）</b>：contract 目前的 Handoff／Draft／Transcript 沒有「通話對象與方向」本機標籤。需要 LocalCallLabel{recording_id, direction_label（來電／去電，來自 HandoffSource 的 PHONE_INCOMING／PHONE_OUTGOING）, counterpart_name?, created_at}，只存在原手機、依帳號隔離、換手機不回補；名稱取自通話紀錄權限＋聯絡人比對，查不到或沒權限時 counterpart_name=null，畫面顯示「這通通話」；標籤不存在時整段省略。不得把完整電話號碼寫進標籤或畫面。',
+  '<b>通話錄音助手狀態（#183）</b>：RecorderHelperState（CHECKING／NOT_INSTALLED／UPDATE_REQUIRED／SETUP_INCOMPLETE／UNAVAILABLE／READY）與 problem（PAIRING_LOST／NOT_RESTORED_AFTER_BOOT／DAEMON_STOPPED）尚未進 contract；需要對應 UI projection，CHECKING 與 NOT_INSTALLED 不得投影成 0 段或空來源。',
+  '<b>交接摘要與通話來源（#183）</b>：HandoffSummary{pending_count, oldest_pending_at, last_handoff_at} 與 RecorderSources[{kind: PHONE（來電＋去電共用）／LINE_CALL／CLOUD_PBX／GOOGLE_MEET, enabled}] 唯讀投影；pending 0 段只限已確認的助手狀態（READY）；CHECKING 一律「正在確認」。',
+  '<b>助手操作入口（#183）</b>：下載助手／開啟助手配對／更新助手／開啟助手修復／開啟助手都由系統或外部助手 App 完成；示意稿用標「（模擬）」的底部面板代替，不接真實下載、權限、配對、電話或外連。V0 的 LINE 名稱條件與通知權限不在本稿重畫。',
+  '<b>不搬 V0 CallBrandReview（逐通選品牌）</b>：通話草稿沿用既有草稿→歸案（t15-deal-mock 的確認／改選／開新案／稍後＋右滑確認／左滑稍後＋4 秒復原）。V0 CallRecordingScreens 只取狀態文案、交接與來源區塊，SettingsScreen 只取錄音組入口。',
+  '<b>本稿明確不做</b>：真實下載、安裝、配對、權限請求、廣播、電話、收音、播放原音或外部連結；不改 App／V0／contract／既有示意稿／設定或金鑰；不重畫行事曆下一場卡與收音畫面（首頁僅保留既有卡片型作為脈絡，按下只提示其他示意稿）。'
+];
+
+/* ======================= 設計原則自查表 ======================= */
+const CHECKS = [
+  ['§0 零思考・自解釋介面', '首頁固定「正在處理／草稿」分區＋單張卡：處理卡直接寫「來電・和林玉芬的通話」「第 2／5 段」；草稿卡寫通話標籤、結論、項數；設定分「錄音／行事曆」，通話自動錄音列直接寫狀態字；助手頁一打開就是狀態卡＋一個下一步。', 'A1、A2、A3、E1、E2–E11、E12'],
+  ['§0 零思考・意符', '可點列有列尾 ›；草稿卡有層次、右下 48dp 圓形展開箭頭與收起預覽；歸案卡有左右滑底層動作區（滑開露出 128px）與同義可見按鈕；底部面板有 36×4 把手、✕、scrim；時間碼為 pen 藍 chip，來源面板有播放鍵。', 'A3、A4、A5、B3、C3、D3、E2–E11、各 sheet'],
+  ['§0 零思考・識別優於回憶／漸進式揭露', '草稿細項預設收起，點開才長出四列；歸案改選／開新案原地展開；助手頁五狀態各一句白話，不要求記狀態碼；缺口、V0 對照與規則只放側欄。', 'A3、A4、E2–E11、側欄'],
+  ['§0 零焦慮・狀態可見', '處理中「第 2／5 段」＋靜態 Missy 想；歸案標「系統猜的」、確認後原地收據；助手六狀態各有標題與一句白話，錯誤頁寫原因；交接與來源用「已開啟／未開啟／正在確認／尚未開始／還沒有交接／尚未安裝／配對後顯示」文字，不只靠顏色。', 'A1、A2、A4、A6、E2–E11'],
+  ['§0 零焦慮・即時回饋', '按壓 160ms scale(0.97)；加入待辦、確認／改選／開新案歸案、稍後、重新確認、完成助手操作都有快訊或原地狀態變化；草稿展開 200ms 原地長出；歸案卡拖曳中即時跟手、過門檻滑出。', 'A3、A4、A6、E2–E11、E7→E4 等'],
+  ['§0 高容錯・防呆', '沒通話紀錄權限只少名稱、其餘照常；本機標籤不存在整段省略不留空欄位；正在確認不寫 0 段、不顯示假來源；未安裝只有「下載助手」一個主動作、不顯示可用；開新案短名空白時「建立新案」停用；右滑才確認、左滑只稍後。', 'B1–B3、C1–C3、D1–D3、E2、E3、E8–E11、A4'],
+  ['§0 高容錯・復原', '每頁左上返回；助手錯誤頁「再試一次／重新配對／重新檢查」可重走（或改走模擬事件）回到可用；歸案與草稿稍後有 4 秒復原或「現在處理」；所有面板可 ✕／取消／scrim／Esc 關閉。', 'A3、A4、A6、E8–E11、各 sheet'],
+  ['§1 檢驗1・一個主角與下一步', '每屏只有一張主卡與一顆實心主鈕：A4 確認（墨）、E3 下載助手、E4 開啟助手配對、E5 更新助手、E6 開啟助手修復、E8–E11 各一「再試一次／重新配對／重新檢查」；E2 正在確認只給外框「重新確認」；E7 可用「開啟助手」為外框安靜膠囊（同 V0）；首頁「開始錄音」紅只屬行事曆入口（示意稿不展開）。', '全 27 狀態'],
+  ['§1 檢驗2・順序服務理解', '處理步驟 1→4 依實際狀態（已加密存到手機→逐段轉成逐字稿→本機正式逐字稿→整理）；交接先「待交接」再「上次交接」；通話來源固定 電話→LINE 通話→雲端分機→Google Meet；逐字稿依時間碼排序。', 'A2、A5、B3、C3、D3、E2–E11'],
+  ['§1 檢驗3・證據可查', '逐字稿與筆記的時間碼是 pen 藍 chip，點開底部「來源」面板看原話、發言者與原音保留期限；不捏造時間碼；播放與進度只是示意且已標示，不會真的出聲。', 'A2、A4、A5、B3、C3、D3、來源 sheet'],
+  ['§1 檢驗4・三種聲音', '原話只在來源面板以 pen 藍＋「」呈現；Missy 建議用 sunken 底＋「Missy 建議」小標且不加「」；日期、時間、品牌、狀態、通話標籤等事實資料全用 text.primary；通話方向 chip 為 sunken 墨字。', 'A4、A5、來源 sheet'],
+  ['§1 檢驗5・留白與克制', '每屏最多 1 張墨色結論卡（A4）與 1 顆實心主鈕；無彩色左邊條、無裝飾漸層、無 dashboard 卡牆；record 紅只給首頁「開始錄音」；天色只用在首頁頂層；Missy 淡紫只作向量與進行中節點，不作文字色。', '全 27 狀態'],
+  ['§1 硬規則1・動作入口三種', '膠囊（重新確認／下載助手／開啟助手配對／更新助手／開啟助手修復／開啟助手／確認／稍後／改選／開新案／加入待辦）、整列可點（設定列、草稿明細、歸案選項、更多動作，皆 ≥56dp）、48dp 圖示鈕（返回、重新確認、更多、關閉、展開箭頭、播放）；無純文字或藍字動作。', '全 27 狀態'],
+  ['§1 硬規則2・顏色單一語義', '墨紫＝主字與主鈕；pen 藍＝原話、時間碼、來源面板；done 綠＝已歸到、已加入待辦、可用勾；highlighter 黃＝待查、需要處理（更新／不可用／錯誤卡、待交接警示）；record 紅＝開始錄音；now 橘＝下一場；Missy 淡紫＝向量與進行中節點。', '全 27 狀態'],
+  ['§1 硬規則3・零工程外洩', 'App 畫面無 ISO 日期、狀態代碼、欄位名或 contract 詞；沒有完整電話號碼；查不到助手寫「正在確認」不寫 0；未安裝寫「尚未開始」不顯示假的可用；缺口與 V0 對照只放側欄。', 'App 內全畫面（27 狀態）、側欄 GAPS'],
+  ['§4 觸控與防跑版', '412px 寬、100% 與 130% 全 27 狀態逐狀態以 ego-browser 量測：App 內可點元素皆 ≥48×48px、無橫向溢出、無文字裁切；12 階字級 token、句子經 no() 防孤字、日期時間不拆行。', '全 27 狀態（screenshots/*-100.png、*-130.png）'],
+  ['§5 手勢與同義入口', '歸案卡可右滑確認歸入、左滑稍後（超過卡寬 40% 或快甩 >0.6px/ms 且 >60px；軸向鎖定；未過 40% 但 >48px 停 128px 露出完整動作區；<48px 彈回），同義可見按鈕「確認／稍後」；草稿卡可左滑稍後，同義「稍後」按鈕；底部面板 24px 上圓角、把手、✕、scrim、Esc 關閉。', 'A3、A4、B2、C2、D2、各 sheet'],
+  ['§6 動效與減少動態', '按壓 160ms scale(0.97/0.94)、草稿展開 200ms、面板升起 420ms、快訊與展開 200ms、滑卡回位 200ms／飛出 160ms，只動 transform／opacity；勾「減少動態效果」或系統 prefers-reduced-motion 時位移降為 150ms 淡入、按壓不縮放、展開箭頭不旋轉、播放條不漸變；無 scale(0)、無閃爍紅點。', '全 27 狀態、工具列「減少動態效果」'],
+  ['資料前提・模擬邊界', '主流程為虛構來電（林玉芬，晴禾選品，14:06，18 分鐘）；無名稱用虛構去電（泓宇科技，10:24，4 分鐘）；不顯示完整號碼；助手操作面板皆標「（模擬）」，無真實下載、安裝、配對、權限、電話、收音、播放或外連；V0 對照唯讀自 Missy-App（CallRecordingScreens.kt／SettingsScreen.kt）與 intake report §2。', '全 27 狀態、側欄']
+];
+
+/* ======================= 可變狀態 ======================= */
+let S = { id: 'A1', k: 1 };
+const scrEl = document.getElementById('screen');
+let snackTimer = null;
+let suppressClickUntil = 0;
+const reducedMotion = () => document.body.classList.contains('rm') || matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+function fresh() {
+  return {
+    id: 'A1', k: 1, label: 'named', homeMode: 'processing', tab: 'sum',
+    expanded: false, snoozed: false, assigned: false, latered: false,
+    expand: null, newName: '', added: [], dealName: null,
+    assistant: 'checking', resolve: 'ready', error: null, sheet: null, playing: false,
+    swipeOpen: null, snack: null
+  };
+}
+const E_PRESET = {
+  E1: { assistant: 'checking' }, E2: { assistant: 'checking', resolve: 'ready' },
+  E3: { assistant: 'not_installed' }, E4: { assistant: 'setup_incomplete' },
+  E5: { assistant: 'update_required' }, E6: { assistant: 'unavailable' },
+  E7: { assistant: 'ready' }, E8: { assistant: 'not_installed', error: 'download' },
+  E9: { assistant: 'update_required', error: 'update' }, E10: { assistant: 'setup_incomplete', error: 'pair' },
+  E11: { assistant: 'unavailable', error: 'repair' }, E12: { assistant: 'ready' }
+};
+function preset(id) {
+  if (E_PRESET[id]) { Object.assign(S, E_PRESET[id]); return; }
+  if (id[0] === 'B') S.label = 'noname';
+  else if (id[0] === 'C') S.label = 'noperm';
+  else if (id[0] === 'D') S.label = 'missing';
+  else S.label = 'named';
+  S.homeMode = ['A1', 'B1', 'C1', 'D1'].includes(id) ? 'processing' : 'draft';
+  if (id === 'A4') S.tab = 'sum';
+  if (id === 'A6') { S.assigned = true; S.dealName = IN_CALL.deal; S.snack = { msg: `已歸到〈${IN_CALL.deal}〉`, undo: 'undoAssign' }; }
+}
+function go(id, init) {
+  clearTimeout(snackTimer); snackTimer = null;
+  const k = S.k;
+  S = Object.assign(fresh(), { id }, init || {});
+  S.k = k;
+  preset(id);
+  if (init) Object.assign(S, init);
+  render();
+}
+function notify(msg, undo) { S.snack = { msg, undo: undo || null }; }
+const baseAssistant = a => a || 'checking';
+const stateForAssistant = a => ({ checking: 'E2', not_installed: 'E3', setup_incomplete: 'E4', update_required: 'E5', unavailable: 'E6', ready: 'E7' }[a] || 'E7');
+const homeForLabel = l => ({ named: 'A3', noname: 'B2', noperm: 'C2', missing: 'D2' }[l] || 'A3');
+const procHomeForLabel = l => ({ named: 'A1', noname: 'B1', noperm: 'C1', missing: 'D1' }[l] || 'A1');
+
+function callInfo() {
+  let base, dir, label, show = true;
+  if (S.label === 'noname') { base = OUT_CALL; dir = '去電'; label = '這通通話'; }
+  else {
+    base = IN_CALL; dir = '來電';
+    if (S.label === 'named') label = '和林玉芬的通話';
+    else if (S.label === 'noperm') label = '這通通話';
+    else { label = ''; show = false; }
+  }
+  return Object.assign({}, base, {
+    dirLabel: dir, label, showIdentity: show,
+    permMissing: S.label === 'noperm', labelMissing: S.label === 'missing'
+  });
+}
+
+/* ======================= 共用片段 ======================= */
+const sbar = time => `<div class="sbar"><span class="tnum">${esc(time)}</span><span>82%</span></div>`;
+const statusChip = () => `<button class="status-chip" data-act="toast" data-msg="待錄（其他示意稿不展開）" aria-label="待錄：其他示意稿不展開"><span class="chip-pill"><span class="status-dot armed" aria-hidden="true"></span>待錄</span></button>`;
+function topbar(o) {
+  return `<header class="topbar ${o.sub ? 'sub' : ''} ${o.back ? 'has-back' : ''}">
+    ${o.back ? `<button class="ib" data-act="${o.back}" aria-label="返回">${I.back}</button>` : ''}
+    <h1 class="topbar-title">${o.titleHtml || no(o.title)}</h1>
+    <div class="topbar-right">${o.right || ''}${statusChip()}</div>
+  </header>`;
+}
+function bnav() {
+  return `<nav class="bnav" aria-label="主要導覽">
+    <button class="bnav-tab on" data-act="toast" data-msg="下一步（這裡）"><span class="np">${I.go}</span>下一步</button>
+    <button class="missy-nav-btn" data-act="toast" data-msg="Missy 在這裡（示意）" aria-label="Missy">${missySvg(38, 'IDLE')}</button>
+    <button class="bnav-tab" data-act="toast" data-msg="品牌（示意稿不展開）"><span class="np">${I.brands}</span>品牌</button>
+  </nav>`;
+}
+const fabHtml = () => `<button class="fab-missy" data-act="toast" data-msg="Missy 在這裡（示意）" aria-label="Missy">${missySvg(34, 'IDLE')}</button>`;
+function snackHTML(offset) {
+  if (!S.snack || S.sheet) return '';
+  const b = offset == null ? 24 : offset;
+  const undo = S.snack.undo ? `<button class="pill sm" data-act="${S.snack.undo}">復原</button>` : '';
+  return `<div class="snack-wrap" style="bottom:${b}px" role="status"><div class="snack"><span>${esc(S.snack.msg)}</span>${undo}</div></div>`;
+}
+function scheduleSnackTimer() {
+  clearTimeout(snackTimer); snackTimer = null;
+  if (SHOT || !S.snack) return;
+  snackTimer = setTimeout(() => { if (!S.snack) return; S.snack = null; render(); }, S.snack.undo ? 4000 : 2800);
+}
+function callIdHtml(c, cls = '') {
+  if (!c.showIdentity) return '';
+  return `<span class="call-id ${cls}"><span class="chip chip-sunk call-dir">${I.phone}<span>${esc(c.dirLabel)}</span></span><span class="t-row call-name">${no(c.label)}</span></span>`;
+}
+function speakerOf(c, l) {
+  if (!c.showIdentity || c.permMissing) return l.sp === '林玉芬' ? '對方' : l.sp;
+  return l.sp;
+}
+function tcBtn(tc, c, label) {
+  const aria = label ? `${label} ${tc}，打開來源面板` : `時間碼 ${tc}，打開來源面板`;
+  return `<button class="hit48 tc-btn" data-act="openSource" data-tc="${esc(tc)}" aria-label="${esc(aria)}"><span class="timecode-vis tnum">${label ? esc(label + ' ') : ''}${esc(tc)}</span></button>`;
+}
+function minutesOf(t) { const [h, m] = t.split(':').map(Number); return h * 60 + m; }
+function countdownLabel(from, to) {
+  const m = Math.max(0, to - from);
+  if (m < 60) return `還有 ${m} 分鐘`;
+  const h = Math.floor(m / 60), r = m % 60;
+  return r ? `還有 ${h} 小時 ${r} 分鐘` : `還有 ${h} 小時`;
+}
+function swipeFgStyle() {
+  if (!S.swipeOpen) return '';
+  return ` style="transform:translateX(${S.swipeOpen === 'l' ? -128 : 128}px)"`;
+}
+
+/* ======================= 首頁 A1–D2 ======================= */
+function recSlotHtml() {
+  const now = minutesOf(TIMES[S.id] || '14:12');
+  return `<div class="dcard next rec-slot">
+    <div class="next-top"><span class="t-lbl next-kicker">下一場</span><span class="t-lbl next-when tnum">${esc(countdownLabel(now, 16 * 60 + 30))}</span></div>
+    <h4 class="t-card next-title">${no('泓宇科技・季度回顧')}</h4>
+    <div class="next-meta tnum"><span class="time">${no('16:30–17:30')}</span><span class="chip chip-sunk">行事曆</span></div>
+    <button class="pill rec lg full" data-act="toast" data-msg="開始錄音（行事曆示意稿不展開）">${no('開始錄音')}</button>
+  </div>`;
+}
+function procHomeCard(c) {
+  return `<section class="card proc-home-card" aria-label="正在處理：${esc(c.showIdentity ? c.label : '通話')}">
+    <div class="proc-head">
+      <span class="ico-circle small" aria-hidden="true">${I.phone}</span>
+      <div class="grow">
+        ${c.showIdentity ? callIdHtml(c) : ''}
+        <div class="t-meta tnum">${no(c.time)}</div>
+      </div>
+    </div>
+    <div class="proc-inner">
+      ${missySvg(48, 'THINK')}
+      <div class="grow"><div class="t-row">${no('正在轉逐字稿')}</div><div class="t-meta tnum">${no(`第 2／${c.segs} 段 · 可以先離開`)}</div></div>
+      <button class="pill" data-act="openProc">查看</button>
+    </div>
+    <div class="seg-bar" role="progressbar" aria-label="第 2／${c.segs} 段，已轉好 1 段" aria-valuemin="0" aria-valuemax="${c.segs}" aria-valuenow="1">${Array.from({ length: c.segs }, (_, i) => `<i class="${i < 1 ? 'ok' : i === 1 ? 'now' : ''}"></i>`).join('')}</div>
+  </section>`;
+}
+function draftCardHtml(c) {
+  if (S.snoozed) {
+    return `<div class="card snooze-card">
+      <div class="t-row">${no('這張通話草稿在稍後')}</div>
+      <div class="t-meta">${no('今天 17:00 再提醒你。')}</div>
+      <button class="pill ink" data-act="unsnooze">現在處理</button>
+    </div>`;
+  }
+  const exp = !!S.expanded;
+  const row = (tab, label, meta) => `<button class="tap-row" data-act="openDraft" data-tab="${tab}"><span class="tap-row-body"><span class="t-row">${no(label)}</span><span class="t-meta">${no(meta)}</span></span>${I.right}</button>`;
+  const rows = `${row('sum', '看全文', '打開這場的摘要')}${row('sum', '待查 1 處', '補一句就好')}${row('todo', `待辦 ${c.todos.length} 張`, '加入後就在待辦清單')}${row('mail', '信稿 1 封', '打開看信稿')}`;
+  const card = `<div class="dcard draft-home">
+    <div class="draft-top">
+      <button class="tap-body" data-act="toggleDraft" aria-expanded="${exp}" aria-label="${exp ? '收合草稿細項' : '展開草稿細項'}">
+        <span class="dcard-head"><span class="mono m28 ${c.monoCls}" aria-hidden="true">${esc(c.mono)}</span><span class="t-meta" style="color:var(--ink);font-weight:500">${esc(c.brand)}</span></span>
+        <span class="t-meta tnum" style="color:var(--ink)">${no(c.time)}</span>
+        <span class="t-card">${no('通話草稿好了')}</span>
+        ${c.showIdentity ? callIdHtml(c) : ''}
+        <span class="t-body">${no(c.conclusion)}</span>
+        <span class="t-meta tnum">${c.countsHtml}</span>
+      </button>
+      <button class="ib" data-act="openMore" aria-label="草稿卡更多動作">${I.more}</button>
+    </div>
+    ${exp ? `<div class="in-exp">${rows}</div>` : `<div class="draft-peek" aria-hidden="true"><span class="pk-txt"><span class="t-row">待查 1 處</span><span class="t-meta">補一句就好</span></span>${I.right}</div>`}
+    <div class="draft-acts">
+      <div class="acts-row"><button class="pill" data-act="snooze">稍後</button><button class="pill lg" data-act="openDraft" data-tab="sum">逐項處理（${c.items} 項）</button></div>
+      <button class="draft-expand" data-act="toggleDraft" aria-label="${exp ? '收合草稿細項' : '展開草稿細項'}" aria-expanded="${exp}"><span class="arrow ${exp ? 'up' : ''}">${I.down}</span></button>
+    </div>
+  </div>`;
+  return `<div class="sw r24" data-swipe="draft" data-id="draft">
+    <div class="sw-tray single" aria-hidden="true"><button class="tr-l" tabindex="-1" data-act="snooze">${no('稍後')}<small>${no('今天 17:00')}</small></button></div>
+    <div class="sw-fg"${swipeFgStyle()}>${card}</div>
+  </div>`;
+}
+function homeView() {
+  const c = callInfo();
+  const time = TIMES[S.id] || '14:12';
+  const isProc = S.homeMode === 'processing';
+  const section = isProc
+    ? `<div class="sec-label"><span class="t-sec">${no('正在處理')}</span></div>${procHomeCard(c)}`
+    : `<div class="sec-label"><span class="t-sec">${no('草稿')}</span><span class="t-lbl tnum">${S.snoozed ? '稍後 1 張' : '1 張'}</span></div>${draftCardHtml(c)}`;
+  return `<div class="sky-bg"></div><div class="ghost-word" aria-hidden="true">1</div>${sbar(time)}
+  <header class="topbar"><h1 class="topbar-title">${no('下一步')}</h1><div class="topbar-right">
+    <button class="ib" data-act="toast" data-msg="行事曆示意稿在 design/calendar-mock" aria-label="行事曆">${I.cal}</button>
+    <button class="ib" data-act="openSettings" aria-label="設定">${I.tune}</button>
+    ${statusChip()}
+  </div></header>
+  <div class="pscr with-nav">
+    ${recSlotHtml()}
+    ${section}
+    <div class="sec-label"><span class="t-sec">${no('待辦')}</span></div>
+    <section class="card todo-card" aria-label="待辦 2 件">
+      <div class="plain-todo"><span class="t-row">${no('整理 POS 欄位對照表寄給林經理')}</span><span class="t-meta tnum">${no('今天')}</span></div>
+      <div class="plain-todo"><span class="t-row">${no('安排首週遠端協助匯入')}</span><span class="t-meta tnum">${no('12月21日（一）')}</span></div>
+    </section>
+  </div>
+  ${bnav()}${overlayHTML()}${snackHTML(96)}`;
+}
+
+/* ======================= 處理進度 A2 ======================= */
+function stepRow(st, title, meta, extra = '') {
+  return `<div class="step-row">
+    <div class="step-axis"><span class="step-dot ${st}">${st === 'done' ? I.check : ''}</span><span class="step-wave ${st === 'done' ? 'done' : 'wait'}"></span></div>
+    <div class="step-body"><div class="t-row">${no(title)}</div><div class="t-meta">${no(meta)}</div>${extra}</div>
+  </div>`;
+}
+function processingView() {
+  const c = callInfo();
+  const time = TIMES[S.id] || '14:12';
+  const cells = `<div class="seg-track" style="grid-template-columns:repeat(${c.segs},minmax(0,1fr))" aria-hidden="true">${Array.from({ length: c.segs }, (_, i) => `<i class="${i < 1 ? 'ok' : i === 1 ? 'now' : ''}"></i>`).join('')}</div>`;
+  const first = c.lines[0];
+  return `${sbar(time)}${topbar({ title: '處理進度', sub: true, back: 'backProcHome' })}
+  <div class="pscr no-nav has-fab">
+    <div class="card call-summary">
+      <span class="ico-circle small" aria-hidden="true">${I.phone}</span>
+      <div class="grow">
+        ${c.showIdentity ? callIdHtml(c) : ''}
+        <div class="t-meta tnum">${no(c.time + ' · ' + c.dur)}</div>
+      </div>
+    </div>
+    <div class="proc-hero"><div class="proc-halo" aria-hidden="true"></div>${missySvg(72, 'THINK')}<h2 class="t-sec">${no('正在轉逐字稿')}</h2><div class="t-meta tnum">${no(`第 2／${c.segs} 段 · 可以先離開，好了會出現在首頁`)}</div></div>
+    <section class="card step-card">
+      ${stepRow('done', '錄音已加密存到手機', `${c.dur} · ${c.segs} 段`)}
+      ${stepRow('active', '逐段轉成逐字稿', `第 2／${c.segs} 段`, cells)}
+      ${stepRow('wait', '在手機產出正式逐字稿', '轉完才開始')}
+      ${stepRow('wait', '整理摘要、信稿與待辦', '等逐字稿')}
+    </section>
+    <div class="tr-peek"><div class="t-lbl">${no('已轉好的逐字稿')}</div><div class="t-meta" style="color:var(--ink)"><span class="tnum" style="color:var(--pen);font-weight:700">${esc(first.t)}</span> ${no(first.text)}</div></div>
+  </div>${fabHtml()}${overlayHTML()}${snackHTML(88)}`;
+}
+
+/* ======================= 通話草稿 A4 / A6 ======================= */
+function draftHeadHtml(c) {
+  return `<div class="draft-head">
+    <span class="mono m40 ${c.monoCls}" aria-hidden="true">${esc(c.mono)}</span>
+    <div class="grow">
+      <div class="t-entity">${c.showIdentity ? no(c.label) : esc(c.brand)}</div>
+      ${c.showIdentity
+        ? `<div class="meta-line"><span class="chip chip-sunk call-dir">${I.phone}<span>${esc(c.dirLabel)}</span></span><span class="t-meta tnum">${no(c.time + ' · ' + c.dur)}</span></div>`
+        : `<div class="t-meta tnum">${no(c.time + ' · ' + c.dur)}</div>`}
+      ${c.permMissing ? `<div class="t-meta call-note">${no('手機沒有開放通話紀錄權限，所以只顯示「這通通話」；其餘照常。')}</div>` : ''}
+      <div class="keep-line t-meta">${I.clock}<span>${no('原音保留到 12月25日（五）')}</span></div>
+    </div>
+  </div>`;
+}
+function assignBlockHtml(c) {
+  if (S.latered) {
+    return `<div class="confirm-card">
+      <div class="later-strip"><span class="chip chip-sunk">${I.clock}稍後</span><span class="t-row">${no('今天 17:00 再問你一次')}</span><button class="pill sm" data-act="undoLater">復原</button></div>
+    </div>`;
+  }
+  const deal = S.dealName || c.deal;
+  if (S.assigned) {
+    return `<div class="confirm-card grow-in">
+      <div class="done-strip"><span class="chip chip-done">${I.checkSmall}已歸到</span><span class="t-row">${no(deal)}</span></div>
+      <div class="t-meta">${no('沿用既有歸案；草稿、待辦與信稿都留在這一案。')}</div>
+    </div>`;
+  }
+  const inner = `<div class="confirm-card" role="group" aria-roledescription="歸案卡，可右滑確認歸入、左滑稍後；也可用下方按鈕">
+    <div class="assign-kicker"><span class="t-lbl">${no('這場是')}</span><span class="chip chip-sunk">系統猜的</span></div>
+    <h2 class="t-card">${no(deal)}</h2>
+    <div class="acts-row">
+      <button class="pill" data-act="assignLater">稍後</button>
+      <button class="pill ${S.expand === 'pick' ? 'on' : ''}" data-act="toggleExpand" data-v="pick" aria-expanded="${S.expand === 'pick'}">改選</button>
+      <button class="pill ${S.expand === 'new' ? 'on' : ''}" data-act="toggleExpand" data-v="new" aria-expanded="${S.expand === 'new'}">開新案</button>
+      <button class="pill ink" data-act="assignConfirm">確認</button>
+    </div>
+    ${S.expand === 'pick' ? `<div class="in-exp grow-in">
+      <div class="t-lbl" style="padding:8px 8px 0">同品牌另一案</div>
+      <button class="opt-row" data-act="pickDeal" data-name="${esc(c.brand + '・' + c.altDeal)}"><span class="mono m28 ${c.monoCls}" aria-hidden="true">${esc(c.mono)}</span><span class="grow"><span class="t-row">${no(c.brand + '・' + c.altDeal)}</span><span class="t-meta">另有 2 項事實與 2 張待辦</span></span>${I.right}</button>
+      <button class="opt-row" data-act="toggleExpand" data-v="new"><span class="opt-ico">${I.plus}</span><span class="grow"><span class="t-row">開新案</span></span>${I.right}</button>
+    </div>` : ''}
+    ${S.expand === 'new' ? `<div class="in-exp grow-in" style="padding:12px">
+      <div class="t-lbl">開新案</div>
+      <div class="sugg-line"><span class="chip chip-sunk">${I.bulb}Missy 建議</span>${c.newSuggestions.map(v => `<button class="pill sm" data-act="setNewName" data-v="${esc(v)}">${esc(v)}</button>`).join('')}</div>
+      <label class="field-lab" for="newName">短名稱</label>
+      <input id="newName" class="inline-in" data-input="newName" value="${esc(S.newName)}" autocomplete="off" aria-label="新案的短名稱">
+      <div class="acts-row"><button class="pill" data-act="toggleExpand" data-v="new">收起</button><button class="pill ink" data-act="createDeal" ${S.newName.trim() ? '' : 'disabled'}>建立新案</button></div>
+    </div>` : ''}
+  </div>`;
+  return `<div class="sw r24" data-swipe="assign" data-id="assign">
+    <div class="sw-tray" aria-hidden="true">
+      <button class="tr-l" tabindex="-1" data-act="assignLater">${no('稍後')}<small>${no('今天 17:00')}</small></button>
+      <button class="tr-r" tabindex="-1" data-act="assignConfirm">${no('確認歸入')}<small>${no(deal)}</small></button>
+    </div>
+    <div class="sw-fg"${swipeFgStyle()}>${inner}</div>
+  </div>`;
+}
+function sumTab(c) {
+  return `<div class="ink-card"><div class="t-micro" style="color:rgba(255,255,255,0.72)">結論</div><div class="t-card">${no(c.conclusion)}</div></div>
+  <div class="t-sec" style="margin:8px 0 8px">${no('重點')}</div>
+  <div class="pt-list">${c.points.map(p => `<div class="pt"><div class="t-body">${no(p.t)}</div><div class="src">${tcBtn(p.tc, c)}</div></div>`).join('')}</div>
+  <div class="check-box">
+    <div class="t-row">${no(c.pendingTitle)}</div>
+    <div class="t-meta">${no(c.pendingHint)}</div>
+    <button class="check-btn" data-act="openSource" data-tc="${esc(c.pendingTc)}"><span class="grow">${no('看原話 ' + c.pendingTc)}</span>${I.right}</button>
+  </div>
+  <div class="sugg"><div class="lbl">${I.bulb}${no('Missy 建議')}</div><div class="t-body">${no(c.suggestion)}</div></div>`;
+}
+function medTab(c) {
+  return `<div class="frame-head"><span class="t-lbl ink-text">${no('框架')}</span><span class="chip chip-sunk">MEDDIC</span><span class="t-lbl tnum">4／6 有依據</span></div>
+  <div class="ev-bar full" aria-hidden="true"><span class="ev-seg pen"></span><span class="ev-seg pen"></span><span class="ev-seg pen"></span><span class="ev-seg gap"></span><span class="ev-seg hl"></span><span class="ev-seg pen"></span></div>
+  <div class="t-meta" style="margin:8px 0 14px">${no('4 段有原話 · 1 段待確認 · 1 段缺口')}</div>
+  <div class="task-row">
+    <div class="dcard-head"><span class="facet-key">D</span><span class="t-lbl ink-text">${no('決策標準')}</span></div>
+    <div class="t-body">${no(c.meddicPoint)}</div>
+    <div class="src-row">${tcBtn(c.points[1].tc, c)}</div>
+  </div>
+  <div class="sugg"><div class="lbl">${I.bulb}${no('Missy 建議')}</div><div class="t-body">${no(c.meddicSuggestion)}</div></div>`;
+}
+function todoTab(c) {
+  return `<div class="t-meta" style="margin-bottom:8px">${no('草稿整理的待辦；加入後才會進待辦清單。')}</div>` + c.todos.map(t => {
+    const done = S.added.includes(t.id);
+    if (done) return `<div class="task-row added"><div class="t-row">${no(t.text)}</div><div class="task-meta"><span class="chip chip-done">${I.checkSmall}已加入待辦</span><span class="t-meta tnum">${no(t.due)}</span></div></div>`;
+    return `<div class="task-row"><div class="t-row">${no(t.text)}</div><div class="task-meta"><span class="t-meta tnum">${no(t.due)}</span>${tcBtn(t.tc, c)}</div><div class="acts-row"><button class="pill" data-act="addTodo" data-id="${esc(t.id)}">加入待辦</button></div></div>`;
+  }).join('');
+}
+function mailTab(c) {
+  return `<div class="mail-card">
+    <div class="slot-row"><span class="t-micro">${no('信稿 · Email')}</span><span class="chip chip-sunk">${no('Missy 起草')}</span></div>
+    <div class="env-grid">
+      <div class="env-row"><span class="t-meta">${no('收件')}</span><span>${esc(c.mail.to)}</span></div>
+      <div class="env-row"><span class="t-meta">${no('主旨')}</span><span style="font-weight:500">${no(c.mail.subject)}</span></div>
+    </div>
+    <div class="hairline"></div>
+    <div class="mail-body">${c.mail.paras.map(p => `<p>${no(p)}</p>`).join('')}</div>
+    <div class="t-meta">${no('寄出沿用 T3 核對流程；本示意稿不示範寄出。')}</div>
+  </div>`;
+}
+function draftView() {
+  const c = callInfo();
+  const time = TIMES[S.id] || '14:34';
+  const tabs = [['sum', '摘要'], ['med', 'MEDDIC'], ['todo', '待辦'], ['mail', '信稿'], ['tr', '逐字稿']].map(([k, l]) => `<button class="st-tab ${S.tab === k ? 'on' : ''}" role="tab" aria-selected="${S.tab === k}" data-act="tab" data-tab="${k}">${esc(l)}</button>`).join('');
+  const body = S.tab === 'med' ? medTab(c) : S.tab === 'todo' ? todoTab(c) : S.tab === 'mail' ? mailTab(c) : sumTab(c);
+  return `${sbar(time)}${topbar({ title: '通話草稿', sub: true, back: 'backHomeLabel' })}
+  <div class="pscr no-nav has-fab">
+    ${draftHeadHtml(c)}
+    ${assignBlockHtml(c)}
+    <div class="sticky-tabs" role="tablist" aria-label="通話草稿分頁">${tabs}</div>
+    <div class="tab-body">${body}</div>
+  </div>${fabHtml()}${overlayHTML()}${snackHTML(88)}`;
+}
+
+/* ======================= 逐字稿 A5 / B3 / C3 / D3 ======================= */
+function transcriptView() {
+  const c = callInfo();
+  const time = TIMES[S.id] || '14:36';
+  return `${sbar(time)}${topbar({ title: '逐字稿', sub: true, back: 'backDraftDetail' })}
+  <div class="pscr no-nav has-fab">
+    <div class="draft-head">
+      <span class="mono m40 ${c.monoCls}" aria-hidden="true">${esc(c.mono)}</span>
+      <div class="grow">
+        <div class="t-entity">${c.showIdentity ? no(c.label) : esc(c.brand)}</div>
+        ${c.showIdentity
+          ? `<div class="meta-line"><span class="chip chip-sunk call-dir">${I.phone}<span>${esc(c.dirLabel)}</span></span><span class="t-meta tnum">${no(c.time + ' · ' + c.dur)}</span></div>`
+          : `<div class="t-meta tnum">${no(c.time + ' · ' + c.dur)}</div>`}
+        ${c.permMissing ? `<div class="t-meta call-note">${no('手機沒有開放通話紀錄權限，所以只顯示「這通通話」；其餘照常。')}</div>` : ''}
+        <div class="keep-line t-meta">${I.clock}<span>${no('逐字稿保留到 ' + c.transcriptUntil + '，只在這支手機')}</span></div>
+      </div>
+    </div>
+    <div class="pt-list transcript-list">
+      ${c.lines.map(l => `<div class="tr-line"><div class="tr-meta"><span class="spk-chip">${esc(speakerOf(c, l))}</span>${tcBtn(l.t, c)}</div><div class="tr-text">${no(l.text)}</div></div>`).join('')}
+    </div>
+  </div>${fabHtml()}${overlayHTML()}${snackHTML(88)}`;
+}
+
+/* ======================= 設定 E1 / E12 ======================= */
+function settingsView() {
+  const a = S.assistant || 'checking';
+  const toneCls = a === 'ready' ? 'done-text' : (a === 'update_required' || a === 'unavailable' ? 'hl-text' : '');
+  const bold = (a === 'ready' || a === 'update_required' || a === 'unavailable') ? 'font-weight:700' : '';
+  const time = TIMES[S.id] || '14:38';
+  return `${sbar(time)}${topbar({ title: '設定', back: 'backSettingsHome' })}
+  <div class="pscr no-nav has-fab">
+    <div class="setting-sec t-lbl">${no('錄音')}</div>
+    <section class="card setting-card">
+      <button class="setting-row" data-act="toast" data-msg="待錄（其他示意稿不展開）">
+        <span class="ico-circle small" aria-hidden="true">${I.mic}</span>
+        <span class="grow"><span class="t-row">${no('待錄')}</span><span class="t-meta">${no('未啟用')}</span></span>${I.right}
+      </button>
+      <button class="setting-row" data-act="openAssistant" aria-label="通話自動錄音，${esc(ASSIST_LABEL[a])}">
+        <span class="ico-circle small" aria-hidden="true">${I.phone}</span>
+        <span class="grow"><span class="t-row">${no('通話自動錄音')}</span><span class="t-meta ${toneCls}" style="${bold}">${esc(ASSIST_LABEL[a])}</span></span>${I.right}
+      </button>
+    </section>
+    <div class="setting-sec t-lbl">${no('行事曆')}</div>
+    <section class="card setting-card">
+      <button class="setting-row" data-act="toast" data-msg="讀取的行事曆（行事曆示意稿不展開）">
+        <span class="ico-circle small" aria-hidden="true">${I.cal}</span>
+        <span class="grow"><span class="t-row">${no('讀取的行事曆')}</span><span class="t-meta">${no('1 個')}</span></span>${I.right}
+      </button>
+    </section>
+  </div>${fabHtml()}${overlayHTML()}${snackHTML(88)}`;
+}
+
+/* ======================= 通話自動錄音 E2–E11 ======================= */
+const ASSIST = {
+  checking: { tone: 'normal', title: '正在確認', body: '正在確認手機上的通話錄音助手，請稍等。', action: { act: 'resolveCheck', label: '重新確認', outline: true, icon: I.refresh } },
+  not_installed: { tone: 'normal', title: '還沒安裝助手', body: '安裝 Missy 通話錄音助手後，通話結束會自動交給 Missy。', action: { act: 'openAssist', kind: 'download', label: '下載助手' } },
+  setup_incomplete: { tone: 'normal', title: '還沒完成配對', body: '助手已安裝，還沒跟 Missy 配對。開啟助手輸入配對碼，完成後就會開始交接通話。', action: { act: 'openAssist', kind: 'pair', label: '開啟助手配對' } },
+  update_required: { tone: 'warn', title: '要更新助手', body: '助手版本太舊，沒辦法把通話交給 Missy。更新後就能繼續。', action: { act: 'openAssist', kind: 'update', label: '更新助手' } },
+  unavailable: { tone: 'warn', title: '助手目前無法使用', body: '手機重新開機後，助手還沒重新連上。開啟助手重新連線後再回來。', action: { act: 'openAssist', kind: 'repair', label: '開啟助手修復' } },
+  ready: { tone: 'done', title: '可用', body: '通話結束後自動交給 Missy。', action: { act: 'openAssist', kind: 'open', label: '開啟助手', outline: true } }
+};
+const ERRORS = {
+  download: { title: '下載助手沒有完成', body: '下載時網路中斷，助手還沒有安裝。確認網路後再試一次。', action: { act: 'openAssist', kind: 'download', label: '再試一次' } },
+  update: { title: '更新沒有完成', body: '下載更新時網路中斷，助手還是舊版。再試一次就好。', action: { act: 'openAssist', kind: 'update', label: '再試一次' } },
+  pair: { title: '配對碼已過期', body: '超過時間沒有完成配對。重新產生一組配對碼，再輸入一次。', action: { act: 'openAssist', kind: 'pair', label: '重新配對' } },
+  repair: { title: '還是連不上助手', body: '助手回報的背景服務還是沒有啟動。再開一次助手，重新連線看看。', action: { act: 'openAssist', kind: 'repair', label: '重新檢查' } }
+};
+const SOURCE_NAMES = ['電話', 'LINE 通話', '雲端分機', 'Google Meet'];
+const SOURCE_DATA = {
+  checking: ['正在確認', '正在確認', '正在確認', '正在確認'],
+  not_installed: ['尚未安裝', '尚未安裝', '尚未安裝', '尚未安裝'],
+  setup_incomplete: ['配對後顯示', '配對後顯示', '配對後顯示', '配對後顯示'],
+  update_required: ['已開啟', '已開啟', '未開啟', '未開啟'],
+  unavailable: ['已開啟', '未開啟', '未開啟', '未開啟'],
+  ready: ['已開啟', '已開啟', '未開啟', '未開啟']
+};
+const HANDOFF_DATA = {
+  checking: { pending: '正在確認', last: '正在確認' },
+  not_installed: { pending: '尚未開始', last: '還沒有交接' },
+  setup_incomplete: { pending: '尚未開始', last: '還沒有交接' },
+  update_required: { pending: '1 段', warn: true, detail: '最早 今天 13:52 · 更新助手後會再補收', last: '今天 13:40' },
+  unavailable: { pending: '2 段', warn: true, detail: '最早 今天 13:34 · 助手恢復後會再補收', last: '今天 13:20' },
+  ready: { pending: '0 段', last: '今天 14:20' }
+};
+function assistantView() {
+  const a = S.assistant || 'checking';
+  const base = ASSIST[a] || ASSIST.checking;
+  const err = S.error ? ERRORS[S.error] : null;
+  const tone = err ? 'warn' : base.tone;
+  const title = err ? err.title : base.title;
+  const body = err ? err.body : base.body;
+  const action = err ? err.action : base.action;
+  const icon = tone === 'done' ? `<span class="status-ic done">${I.check}</span>` : tone === 'warn' ? `<span class="status-ic warn">${I.alert}</span>` : '';
+  const actKind = action.kind ? ` data-kind="${action.kind}"` : '';
+  const actionHtml = action.outline
+    ? `<button class="pill lg full" data-act="${action.act}"${actKind}>${action.icon || ''}${esc(action.label)}</button>`
+    : `<button class="pill ink lg full" data-act="${action.act}"${actKind}>${esc(action.label)}</button>`;
+  const handoff = HANDOFF_DATA[a] || HANDOFF_DATA.checking;
+  const sources = SOURCE_DATA[a] || SOURCE_DATA.checking;
+  const time = TIMES[S.id] || '14:38';
+  return `${sbar(time)}${topbar({ title: '通話自動錄音', sub: true, back: 'backAssistant', right: `<button class="ib" data-act="recheck" aria-label="重新確認助手狀態">${I.refresh}</button>` })}
+  <div class="pscr no-nav has-fab">
+    <section class="card status-card ${tone === 'warn' ? 'warn' : ''}">
+      <div class="status-head">${icon}<h2 class="t-entity ${tone === 'done' ? 'done-text' : ''}">${no(title)}</h2></div>
+      <p class="t-body">${no(body)}</p>
+      ${actionHtml}
+    </section>
+    <div class="sec-label-sub"><span class="t-sec">${no('交接')}</span></div>
+    <section class="card info-card" aria-label="交接狀態">
+      <div class="info-row">
+        <div class="grow"><span class="t-row">${no('待交接')}</span>${handoff.detail ? `<span class="t-meta">${no(handoff.detail)}</span>` : ''}</div>
+        ${handoff.warn ? `<span class="info-val chip chip-hl">${esc(handoff.pending)}</span>` : `<span class="info-val t-meta">${esc(handoff.pending)}</span>`}
+      </div>
+      <div class="info-row"><div class="grow"><span class="t-row">${no('上次交接')}</span></div><span class="info-val t-meta">${esc(handoff.last)}</span></div>
+    </section>
+    <div class="sec-label-sub"><span class="t-sec">${no('通話來源')}</span></div>
+    <section class="card info-card" aria-label="通話來源，唯讀">
+      ${SOURCE_NAMES.map((name, i) => `<div class="info-row"><div class="grow"><span class="t-row">${esc(name)}</span></div><span class="info-val t-meta ${sources[i] === '已開啟' ? 'on' : ''}">${esc(sources[i])}</span></div>`).join('')}
+    </section>
+    <div class="t-meta" style="margin:-4px 4px 0">${no('唯讀；要改來源，請到助手裡設定。')}</div>
+  </div>${fabHtml()}${overlayHTML()}${snackHTML(88)}`;
+}
+
+/* ======================= 底部面板 ======================= */
+function sheetWrap(title, bodyHtml, actionsHtml, bodyStyle) {
+  return `<div class="sheet-scrim" data-act="closeSheet"></div>
+  <div class="missy-sheet sheet-in" role="dialog" aria-modal="true" aria-label="${esc(title)}">
+    <div class="sheet-handle"></div>
+    <div class="sheet-head"><h4>${esc(title)}</h4><button class="ib" data-act="closeSheet" aria-label="關閉">${I.close}</button></div>
+    <div class="sheet-body"${bodyStyle ? ` style="${bodyStyle}"` : ''}>${bodyHtml}</div>
+    ${actionsHtml ? `<div class="sheet-actions">${actionsHtml}</div>` : ''}
+  </div>`;
+}
+function sourceSheetHTML() {
+  const c = callInfo();
+  const line = c.lines.find(l => l.t === S.sheet.tc) || c.lines[0];
+  const sp = speakerOf(c, line);
+  const speaker = sp === '我' ? '這句是你說的' : `這句是 ${sp} 說的`;
+  return sheetWrap('來源 · ' + line.t, `
+    <div class="t-meta tnum">${no(c.date + ' ' + c.start + ' · ' + c.brand)}</div>
+    <div class="quote">「${no(line.text)}」</div>
+    <div class="player">
+      <button class="ib" data-act="togglePlay" aria-label="${S.playing ? '暫停原音（模擬）' : '播放原音（模擬）'}">${S.playing ? I.pause : I.play}</button>
+      <div class="bar"><i style="width:${S.playing ? 68 : 30}%"></i></div>
+      <span class="t-micro tnum" style="color:var(--pen)">${S.playing ? '播放中（模擬）' : esc(line.t)}</span>
+    </div>
+    <div class="t-meta">${no(speaker)}</div>
+    <div class="keep-line t-meta">${I.clock}<span>${no('原音保留到 12月25日（五），之後只留逐字稿')}</span></div>
+  `, '');
+}
+function moreSheetHTML() {
+  return sheetWrap('更多動作', `
+    <button class="tap-row" data-act="openDraftFromMore"><span class="tap-row-body"><span class="t-row">${no('看全文')}</span><span class="t-meta">${no('打開這場的摘要')}</span></span>${I.right}</button>
+    <button class="tap-row" data-act="snooze"><span class="tap-row-body"><span class="t-row">${no('稍後')}</span><span class="t-meta">${no('今天 17:00 再提醒你')}</span></span>${I.right}</button>
+  `, '', 'gap:0;padding-top:4px');
+}
+function assistSheetHTML(kind) {
+  const simNote = '<div class="t-meta">這是示意畫面：不會真的下載、安裝、開啟其他 App 或連到外部。</div>';
+  if (kind === 'download') {
+    return sheetWrap('下載助手（模擬）', `
+      <div class="slot"><div class="t-row">Missy 通話錄音助手</div><div class="t-meta">${no('安裝後，通話結束會自動把錄音交給 Missy。')}</div></div>
+      <div class="t-meta">${no('這是示意畫面：不會真的下載、安裝或連到外部。')}</div>
+    `, `<button class="pill" data-act="closeSheet">取消</button><button class="pill ink" data-act="assistDone" data-kind="download">完成下載並安裝（模擬）</button>`);
+  }
+  if (kind === 'pair') {
+    return sheetWrap('配對助手（模擬）', `
+      <div class="slot"><div class="t-lbl">配對碼</div><div class="pair-num tnum">482 917</div><div class="t-meta">${no('10 分鐘內有效（示意）')}</div></div>
+      <div class="t-meta">${no('1. 開啟通話錄音助手')}</div>
+      <div class="t-meta">${no('2. 輸入這組配對碼')}</div>
+      <div class="t-meta">${no('3. 完成後回到 Missy')}</div>
+      <div class="t-meta">${no('這是示意畫面：不會真的開啟其他 App 或配對。')}</div>
+    `, `<button class="pill" data-act="closeSheet">取消</button><button class="pill ink" data-act="assistDone" data-kind="pair">完成配對（模擬）</button>`);
+  }
+  if (kind === 'update') {
+    return sheetWrap('更新助手（模擬）', `
+      <div class="slot"><div class="t-row">助手版本太舊</div><div class="t-meta">${no('更新後，通話錄音才能交給 Missy。')}</div></div>
+      ${simNote}
+    `, `<button class="pill" data-act="closeSheet">取消</button><button class="pill ink" data-act="assistDone" data-kind="update">完成更新（模擬）</button>`);
+  }
+  if (kind === 'repair') {
+    return sheetWrap('助手修復（模擬）', `
+      <div class="slot"><div class="t-row">助手目前無法使用</div><div class="t-meta">${no('手機重新開機後，無線偵錯要重新連上。開著助手，連上 Wi-Fi 後再試。')}</div></div>
+      ${simNote}
+    `, `<button class="pill" data-act="closeSheet">取消</button><button class="pill ink" data-act="assistDone" data-kind="repair">重新連線（模擬）</button>`);
+  }
+  return sheetWrap('助手（模擬）', `
+    <div class="slot"><div class="t-row">通話錄音助手</div><div class="t-meta">${no('通話來源的開關在助手裡設定；Missy 這頁唯讀。')}</div></div>
+    ${simNote}
+  `, `<button class="pill ink" data-act="assistDone" data-kind="open" style="flex:1 1 100%">完成（模擬）</button>`);
+}
+function overlayHTML() {
+  if (!S.sheet) return '';
+  if (S.sheet.type === 'source') return sourceSheetHTML();
+  if (S.sheet.type === 'more') return moreSheetHTML();
+  if (S.sheet.type === 'assist') return assistSheetHTML(S.sheet.kind);
+  return '';
+}
+
+/* ======================= 路由與動作 ======================= */
+function viewFor(id) {
+  if (id === 'A2') return processingView;
+  if (id === 'A4' || id === 'A6') return draftView;
+  if (['A5', 'B3', 'C3', 'D3'].includes(id)) return transcriptView;
+  if (id === 'E1' || id === 'E12') return settingsView;
+  if (id[0] === 'E') return assistantView;
+  return homeView;
+}
+const ACT = {
+  toast: t => { notify(t.dataset.msg || '示意稿'); render(); },
+  openSettings: () => go('E1', { assistant: S.assistant || 'checking' }),
+  openAssistant: () => {
+    const a = S.assistant || 'checking';
+    if (a === 'checking') go('E2', { assistant: 'checking', resolve: 'ready' });
+    else go(stateForAssistant(a), { assistant: a });
+  },
+  recheck: () => {
+    if (S.id === 'E2') { ACT.resolveCheck(); return; }
+    const a = baseAssistant(S.assistant);
+    go('E2', { assistant: 'checking', resolve: a });
+  },
+  resolveCheck: () => {
+    const a = S.resolve || 'ready';
+    const msg = { ready: '已確認：助手可用', not_installed: '已確認：助手未安裝', setup_incomplete: '已確認：助手要配對', update_required: '已確認：助手要更新', unavailable: '已確認：助手不可用' }[a] || '已確認助手狀態';
+    go(stateForAssistant(a), { assistant: a, snack: { msg } });
+  },
+  openAssist: t => { S.sheet = { type: 'assist', kind: t.dataset.kind }; render(); },
+  assistDone: t => {
+    const kind = t.dataset.kind; S.sheet = null;
+    if (kind === 'download') go('E4', { assistant: 'setup_incomplete', snack: { msg: '助手已安裝，接著要配對' } });
+    else if (kind === 'pair') go('E7', { assistant: 'ready', snack: { msg: '配對完成，助手已可用' } });
+    else if (kind === 'update') go('E7', { assistant: 'ready', snack: { msg: '更新完成，助手已可用' } });
+    else if (kind === 'repair') go('E7', { assistant: 'ready', snack: { msg: '助手已重新連線' } });
+    else { notify('已從助手回來'); render(); }
+  },
+  closeSheet: () => { S.sheet = null; S.playing = false; render(); },
+  backSettingsHome: () => go('A3'),
+  backHomeLabel: () => go(homeForLabel(S.label), { label: S.label }),
+  backProcHome: () => go(procHomeForLabel(S.label), { label: S.label }),
+  backDraftDetail: () => go('A4', { label: S.label, tab: 'sum' }),
+  backAssistant: () => go('E1', { assistant: baseAssistant(S.assistant) }),
+  openProc: () => go('A2', { label: S.label }),
+  openDraft: t => { S.swipeOpen = null; const tab = t.dataset.tab || 'sum'; if (tab === 'tr') go('A5', { label: S.label }); else go('A4', { label: S.label, tab }); },
+  openDraftFromMore: () => { S.sheet = null; S.swipeOpen = null; go('A4', { label: S.label, tab: 'sum' }); },
+  openMore: () => { S.sheet = { type: 'more' }; render(); },
+  toggleDraft: () => { S.expanded = !S.expanded; render(); },
+  snooze: () => { S.snoozed = true; S.expanded = false; S.expand = null; S.swipeOpen = null; S.sheet = null; notify('已移到稍後，今天 17:00 再提醒你', 'unsnooze'); render(); },
+  unsnooze: () => { S.snoozed = false; S.snack = null; render(); },
+  tab: t => { const tab = t.dataset.tab; if (tab === 'tr') { go('A5', { label: S.label }); return; } S.tab = tab; S.swipeOpen = null; render(); },
+  toggleExpand: t => { const v = t.dataset.v; S.expand = S.expand === v ? null : v; S.swipeOpen = null; render(); },
+  setNewName: t => { S.newName = t.dataset.v || ''; render(); },
+  createDeal: () => {
+    const nm = S.newName.trim(); if (!nm) return;
+    const c = callInfo();
+    S.dealName = c.brand + '・' + nm; S.assigned = true; S.latered = false; S.expand = null; S.swipeOpen = null;
+    notify(`已建立並歸到〈${S.dealName}〉`, 'undoAssign'); render();
+  },
+  pickDeal: t => {
+    S.dealName = t.dataset.name; S.assigned = true; S.latered = false; S.expand = null; S.swipeOpen = null;
+    notify(`已移到〈${S.dealName}〉`, 'undoAssign'); render();
+  },
+  assignConfirm: () => {
+    const c = callInfo(); if (S.assigned) return;
+    const deal = S.dealName || c.deal;
+    S.assigned = true; S.latered = false; S.expand = null; S.swipeOpen = null;
+    notify(`已歸到〈${deal}〉`, 'undoAssign'); render();
+  },
+  assignLater: () => {
+    S.latered = true; S.assigned = false; S.expand = null; S.swipeOpen = null;
+    notify('已稍後這張歸案卡，今天 17:00 再問'); render();
+  },
+  undoLater: () => { S.latered = false; S.snack = null; render(); },
+  undoAssign: () => {
+    S.id = S.id === 'A6' ? 'A4' : S.id;
+    S.assigned = false; S.latered = false; S.dealName = null; S.expand = null; S.swipeOpen = null; S.snack = null;
+    render();
+  },
+  addTodo: t => { const id = t.dataset.id; if (!S.added.includes(id)) S.added.push(id); notify('已加入待辦'); render(); },
+  openSource: t => { S.sheet = { type: 'source', tc: t.dataset.tc }; S.playing = false; render(); },
+  togglePlay: () => { S.playing = !S.playing; render(); }
+};
+
+/* ======================= 滑卡（歸案卡右滑確認／左滑稍後；草稿卡左滑稍後） ======================= */
+function doSwipe(kind, dir) {
+  if (kind === 'assign') { if (dir === 'r') ACT.assignConfirm(); else ACT.assignLater(); }
+  else if (kind === 'draft' && dir === 'l') ACT.snooze();
+}
+function bindSwipes() {
+  scrEl.querySelectorAll('[data-swipe]').forEach(el => {
+    const kind = el.dataset.swipe;
+    const fg = el.querySelector('.sw-fg');
+    if (!fg) return;
+    let st = null;
+    el.addEventListener('pointerdown', e => {
+      if (e.pointerType === 'mouse' && e.button !== 0) return;
+      if (e.target.closest('input, textarea')) return;
+      st = { x: e.clientX, y: e.clientY, t: performance.now(), lastT: performance.now(), dx: 0, id: e.pointerId, lock: false, cancel: false };
+    });
+    el.addEventListener('pointermove', e => {
+      if (!st || e.pointerId !== st.id) return;
+      const dx = e.clientX - st.x, dy = e.clientY - st.y;
+      st.dx = dx; st.lastT = performance.now();
+      if (!st.lock && !st.cancel) {
+        if (Math.abs(dy) > 12 && Math.abs(dy) > Math.abs(dx)) { st.cancel = true; return; }
+        if (Math.abs(dx) > 10 && Math.abs(dx) > Math.abs(dy) * 1.2) {
+          if (kind === 'draft' && dx > 0) { st.cancel = true; return; }
+          st.lock = true;
+          try { el.setPointerCapture(e.pointerId); } catch (_) {}
+          el.classList.add('dragging');
+        }
+      }
+      if (st.cancel || !st.lock) return;
+      if (!reducedMotion()) {
+        const w = fg.offsetWidth || 380;
+        let lim = Math.max(-w * 0.6, Math.min(w * 0.6, dx));
+        if (kind === 'draft' && lim > 0) lim = 0;
+        fg.style.transition = 'none';
+        fg.style.transform = `translateX(${lim}px)`;
+      }
+    });
+    const end = e => {
+      if (!st || e.pointerId !== st.id) return;
+      const s = st; st = null;
+      el.classList.remove('dragging');
+      if (!s.lock || s.cancel) return;
+      const dx = s.dx || 0, dt = Math.max(1, (s.lastT || performance.now()) - s.t), v = Math.abs(dx) / dt;
+      const w = fg.offsetWidth || 380;
+      suppressClickUntil = performance.now() + 220;
+      const crossed = Math.abs(dx) > w * 0.4 || (v > 0.6 && Math.abs(dx) > 60);
+      if (crossed) {
+        const dir = dx < 0 ? 'l' : 'r';
+        fg.style.transition = reducedMotion() ? 'none' : 'transform 160ms ease-out';
+        fg.style.transform = `translateX(${dx < 0 ? '-128px' : '128px'})`;
+        if (reducedMotion() || SHOT) { doSwipe(kind, dir); return; }
+        setTimeout(() => doSwipe(kind, dir), 160);
+      } else if (Math.abs(dx) >= 48) {
+        const dir = dx < 0 ? 'l' : 'r';
+        S.swipeOpen = dir;
+        fg.style.transition = reducedMotion() ? 'none' : 'transform 200ms var(--ease-enter)';
+        fg.style.transform = `translateX(${dir === 'l' ? '-128px' : '128px'})`;
+      } else {
+        S.swipeOpen = null;
+        fg.style.transition = reducedMotion() ? 'none' : 'transform 200ms var(--ease-enter)';
+        fg.style.transform = '';
+      }
+    };
+    el.addEventListener('pointerup', end);
+    el.addEventListener('pointercancel', () => {
+      if (!st) return; st = null; el.classList.remove('dragging');
+      fg.style.transition = ''; fg.style.transform = S.swipeOpen ? `translateX(${S.swipeOpen === 'l' ? '-128px' : '128px'})` : '';
+    });
+  });
+}
+
+/* ======================= 渲染與事件 ======================= */
+function render() {
+  clearTimeout(snackTimer); snackTimer = null;
+  scrEl.innerHTML = viewFor(S.id)();
+  bindSwipes();
+  paintSide();
+  if (!SHOT) {
+    const u = new URL(location);
+    u.searchParams.set('s', S.id);
+    history.replaceState(null, '', u);
+  }
+  scheduleSnackTimer();
+}
+scrEl.addEventListener('click', e => {
+  if (performance.now() < suppressClickUntil) { e.preventDefault(); e.stopPropagation(); return; }
+  const t = e.target.closest('[data-act]');
+  if (!t || !scrEl.contains(t) || t.disabled) return;
+  const fn = ACT[t.dataset.act];
+  if (fn) fn(t, e);
+}, true);
+scrEl.addEventListener('input', e => {
+  if (e.target.matches('[data-input="newName"]')) {
+    S.newName = e.target.value;
+    const btn = scrEl.querySelector('[data-act="createDeal"]');
+    if (btn) btn.disabled = !S.newName.trim();
+  }
+});
+document.addEventListener('keydown', e => {
+  if (!S.sheet) return;
+  if (e.key === 'Escape') { e.preventDefault(); ACT.closeSheet(); return; }
+  if (e.key === 'Tab') {
+    const modal = scrEl.querySelector('.missy-sheet');
+    if (!modal) return;
+    const f = [...modal.querySelectorAll('button:not([disabled]), input:not([disabled])')].filter(x => x.getClientRects().length);
+    if (!f.length) return;
+    const i = f.indexOf(document.activeElement);
+    if (e.shiftKey && i <= 0) { e.preventDefault(); f[f.length - 1].focus(); }
+    else if (!e.shiftKey && (i === -1 || i === f.length - 1)) { e.preventDefault(); f[0].focus(); }
+  }
+});
+
+/* ======================= 側欄與模擬事件 ======================= */
+const SIMS = [
+  ['通話轉好了，草稿出現', () => go('A3')],
+  ['去電・無名稱（處理中）', () => go('B1')],
+  ['收回通話紀錄權限', () => go('C3')],
+  ['換手機打開（本機標籤不存在）', () => go('D2')],
+  ['助手回覆：可用', () => go('E7')],
+  ['助手回覆：未安裝', () => go('E3')],
+  ['下載助手時網路中斷', () => go('E8')],
+  ['配對碼過期', () => go('E10')],
+  ['更新助手時網路中斷', () => go('E9')],
+  ['手機重開機，還是連不上', () => go('E11')]
+];
+function paintSide() {
+  if (SHOT) return;
+  const st = STATES.find(s => s.id === S.id) || STATES[0];
+  const cur = document.getElementById('curState');
+  if (cur) cur.innerHTML = `<div class="t-lbl" style="font-size:12px">${esc(GROUPS[st.g])} · ${st.id}</div><b>${esc(st.name)}</b>
+    <dl><dt>何時進入</dt><dd>${esc(st.enter)}</dd><dt>何時離開</dt><dd>${esc(st.exit)}</dd><dt>畫面顯示</dt><dd>${esc(st.shows)}</dd><dt>需要資料</dt><dd>${esc(st.data)}</dd></dl>`;
+  const rail = document.getElementById('flowRail');
+  if (rail) rail.innerHTML = STEPS.map((s, i) => `<span class="${i === st.step ? 'on' : ''}">${i + 1}. ${esc(s)}</span>`).join('');
+  const simRow = document.getElementById('simRow');
+  if (simRow) simRow.innerHTML = SIMS.map((s, i) => `<button class="mbtn" data-sim="${i}">${esc(s[0])}</button>`).join('');
+  document.querySelectorAll('#stateNav button').forEach(b => b.classList.toggle('on', b.dataset.s === S.id));
+  const jump = document.getElementById('jump');
+  if (jump) jump.value = S.id;
+  const seg = document.getElementById('segK');
+  if (seg) seg.querySelectorAll('button').forEach(b => b.classList.toggle('on', Number(b.dataset.k) === S.k));
+}
+function buildSide() {
+  const jump = document.getElementById('jump');
+  if (jump) {
+    jump.innerHTML = Object.entries(GROUPS).map(([g, n]) => `<optgroup label="${esc(n)}">${STATES.filter(s => s.g === g).map(s => `<option value="${s.id}">${s.id} ${esc(s.name)}</option>`).join('')}</optgroup>`).join('');
+    jump.onchange = () => go(jump.value);
+  }
+  const stateNav = document.getElementById('stateNav');
+  if (stateNav) {
+    stateNav.innerHTML = Object.entries(GROUPS).map(([g, n]) => `<div class="grp">${esc(n)}</div><div class="btns">${STATES.filter(s => s.g === g).map(s => `<button data-s="${s.id}">${s.id} ${esc(s.name)}</button>`).join('')}</div>`).join('');
+    stateNav.onclick = e => { const b = e.target.closest('[data-s]'); if (b) go(b.dataset.s); };
+  }
+  const stateTable = document.getElementById('stateTable');
+  if (stateTable) stateTable.innerHTML = `<thead><tr><th>狀態</th><th>何時進入</th><th>何時離開／可去哪</th><th>畫面顯示</th><th>需要資料</th></tr></thead><tbody>${STATES.map(s => `<tr><td>${s.id}<br>${esc(s.name)}</td><td>${esc(s.enter)}</td><td>${esc(s.exit)}</td><td>${esc(s.shows)}</td><td>${esc(s.data)}</td></tr>`).join('')}</tbody>`;
+  const gapList = document.getElementById('gapList');
+  if (gapList) gapList.innerHTML = GAPS.map(g => `<li>${g}</li>`).join('');
+  const pTable = document.getElementById('pTable');
+  if (pTable) pTable.innerHTML = `<thead><tr><th>原則</th><th>在哪個狀態做到（證據）</th><th>狀態</th></tr></thead><tbody>${CHECKS.map(c => `<tr><td>${esc(c[0])}</td><td>${esc(c[1])}</td><td>${esc(c[2])}</td></tr>`).join('')}</tbody>`;
+  const simRow = document.getElementById('simRow');
+  if (simRow) simRow.onclick = e => { const b = e.target.closest('[data-sim]'); if (b && SIMS[+b.dataset.sim]) SIMS[+b.dataset.sim][1](); };
+  const seg = document.getElementById('segK');
+  const applyK = () => { document.documentElement.style.setProperty('--k', S.k); };
+  if (seg) seg.onclick = e => { const b = e.target.closest('button'); if (b) { S.k = Number(b.dataset.k); applyK(); paintSide(); } };
+  applyK();
+  const chk = document.getElementById('chkRm');
+  if (chk) chk.onchange = e => { document.body.classList.toggle('rm', e.target.checked); };
+  const restart = document.getElementById('btnRestart');
+  if (restart) restart.onclick = () => go('A1');
+}
+
+/* ======================= 啟動 ======================= */
+(function boot() {
+  const startId = params.get('s') || 'A1';
+  const k = Number(params.get('k') || 1);
+  S = Object.assign(fresh(), { id: STATES.some(s => s.id === startId) ? startId : 'A1', k: [1, 1.3].includes(k) ? k : 1 });
+  preset(S.id);
+  if (params.get('rm') === '1') document.body.classList.add('rm');
+  if (SHOT) document.body.classList.add('shot');
+  document.documentElement.style.setProperty('--k', S.k);
+  buildSide();
+  render();
+})();
+</script>
+</body>
+</html>
