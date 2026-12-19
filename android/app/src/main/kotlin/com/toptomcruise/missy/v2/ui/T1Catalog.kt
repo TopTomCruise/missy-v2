@@ -103,6 +103,7 @@ internal fun catalogUi(id: T1StateId): T1Ui {
             id == T1StateId.S4 || id == T1StateId.G1 || id == T1StateId.G3 || id == T1StateId.G5 -> T1Screen.Brand
             id in setOf(T1StateId.S9, T1StateId.S9C, T1StateId.S9L, T1StateId.S9F) -> T1Screen.Deal
             id == T1StateId.G2 || id == T1StateId.G4 -> T1Screen.Settings
+            id in setOf(T1StateId.CAL10, T1StateId.CAL11, T1StateId.CAL12, T1StateId.CAL13) -> T1Screen.Settings
             else -> T1Screen.Draft
         },
         home = home,
@@ -164,6 +165,30 @@ internal fun catalogUi(id: T1StateId): T1Ui {
                 retryAvailable = true,
             )
             else -> GmailView()
+        },
+        calendar = when (id) {
+            T1StateId.CAL12, T1StateId.CAL13 -> CalendarView(
+                allowed = true,
+                readFailed = id == T1StateId.CAL13,
+                calendars = listOf(
+                    CalendarRowView("work", "工作", "tom@toptom.example", selected = true),
+                    CalendarRowView("personal", "個人", "tom@personal.example", selected = false),
+                    CalendarRowView("family", "家庭", "shared@family.example", selected = false),
+                    CalendarRowView("holiday", "假日", "tom@toptom.example", selected = false),
+                ),
+                selectedCount = 1,
+                summaryLabel = if (id == T1StateId.CAL13) "讀取失敗" else "1${NO_BREAK_SPACE}個",
+                lastSuccessLabel = if (id == T1StateId.CAL13) "今天 09:10" else null,
+                catalogLoaded = true,
+            )
+            T1StateId.CAL10, T1StateId.CAL11 -> CalendarView(allowed = false, summaryLabel = "未允許")
+            else -> CalendarView()
+        },
+        calendarPage = when (id) {
+            T1StateId.CAL11 -> CalendarPage.NOT_ALLOWED
+            T1StateId.CAL12 -> CalendarPage.SELECTION
+            T1StateId.CAL13 -> CalendarPage.READ_FAILED
+            else -> CalendarPage.NONE
         },
         due = dueFixture(id),
         transcript = transcript,

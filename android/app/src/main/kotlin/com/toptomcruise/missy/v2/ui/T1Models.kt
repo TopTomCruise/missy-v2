@@ -118,6 +118,11 @@ enum class T1StateId(val group: String, val label: String) {
     G4("G", "Gmail 重試送出中"),
     G5("G", "Gmail 有重試鈕・斷網"),
 
+    CAL10("行事曆", "設定・讀取的行事曆（未允許）"),
+    CAL11("行事曆", "讀取的行事曆・未允許"),
+    CAL12("行事曆", "讀取的行事曆・已允許"),
+    CAL13("行事曆", "讀取的行事曆・讀取失敗"),
+
     N3("N", "待辦・單件"),
     N10("N", "待辦・已完成＋還有下一件"),
     N12("N", "待辦・已移除"),
@@ -652,6 +657,27 @@ data class SettingsView(
     val logoutAllError: String? = null,
 )
 
+/** 票 #185：「讀取的行事曆」設定子頁（C10 是設定總覽，這裡只有三個子頁）。 */
+enum class CalendarPage { NONE, NOT_ALLOWED, SELECTION, READ_FAILED }
+
+data class CalendarRowView(
+    val id: String,
+    val displayName: String,
+    val accountName: String,
+    val selected: Boolean,
+)
+
+/** 設定列與 C11–C13 的畫面狀態；摘要字與上次成功時間都在 presenter 由同一份 CalendarSettingsUi 推導。 */
+data class CalendarView(
+    val allowed: Boolean = false,
+    val readFailed: Boolean = false,
+    val calendars: List<CalendarRowView> = emptyList(),
+    val selectedCount: Int = 0,
+    val summaryLabel: String = "未允許",
+    val lastSuccessLabel: String? = null,
+    val catalogLoaded: Boolean = false,
+)
+
 /** 票 #60：設定頁與案子頁共用的 Gmail 連接畫面狀態（只有一個來源）。 */
 data class GmailView(
     val state: com.toptomcruise.missy.v2.data.state.GmailConnectionStateUi =
@@ -826,6 +852,13 @@ interface T1Actions {
     fun askDisconnectGmail() = Unit
     fun cancelDisconnectGmail() = Unit
     fun confirmDisconnectGmail() = Unit
+    /** 票 #185：設定總覽點「讀取的行事曆」、三個子頁返回、允許／重讀／勾選／完成。 */
+    fun openCalendarSettings() = Unit
+    fun closeCalendarSettings() = Unit
+    fun askCalendarPermission() = Unit
+    fun retryCalendar() = Unit
+    fun setCalendarSelected(calendarId: String, selected: Boolean) = Unit
+    fun finishCalendarSelection() = Unit
 }
 
 object NoActions : T1Actions
@@ -847,6 +880,8 @@ data class T1Ui(
     val login: LoginView = LoginView(),
     val settings: SettingsView = SettingsView(),
     val gmail: GmailView = GmailView(),
+    val calendar: CalendarView = CalendarView(),
+    val calendarPage: CalendarPage = CalendarPage.NONE,
     val sheet: SheetState? = null,
     val notice: NoticeView? = null,
     val playback: PlaybackView? = null,
