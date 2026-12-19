@@ -101,6 +101,42 @@ class CallLabelEndToEndTest : AccountSwitchTestBase() {
         assertNull(presenter.ui.value.draft)
     }
 
+    @Test
+    fun `170 合成 payload 的已核實名字從收件一路顯示到草稿，撤權後補送不會改掉首次成功`() {
+        val app = launchApp()
+        app.signIn(WORKSPACE)
+        val account = app.currentAccount()
+        val payload = com.toptomcruise.missy.v2.data.handoff.VerifiedCallerNameTest.VERIFIED_PAYLOAD
+        val step = com.toptomcruise.missy.v2.data.handoff.HandoffIntake.of(payload) as com.toptomcruise.missy.v2.data.handoff.HandoffIntake.Step.Accept
+        val name = com.toptomcruise.missy.v2.data.handoff.VerifiedCallerName.read(payload, step.handoff)
+        val stored = account.repository.acceptCallHandoff(
+            step.handoff,
+            com.toptomcruise.missy.v2.data.handoff.HandoffFixtures.open(),
+            verifiedCallerName = name,
+        ) as com.toptomcruise.missy.v2.data.handoff.CallHandoffResult.Stored
+        account.vault.saveDraft(draft {
+            workspaceId = WORKSPACE
+            draftId = "draft_verified_e2e"
+            recordingId = stored.recordingId
+            revision = 1
+            state = DraftState.DRAFT_STATE_READY
+            summary = summary { conclusion = "想先試兩家門市。" }
+        })
+        val presenter = T1Presenter(app.account?.repository, app.auth, context, presenterScope)
+        compose.setContent { MissyTheme { T1AccountHost(app.accounts, presenter) } }
+
+        compose.waitUntilAtLeastOneExists(hasText("和林小雨的通話"), 10_000)
+        compose.waitUntilAtLeastOneExists(hasText("來電"), 10_000)
+        compose.waitUntilAtLeastOneExists(hasText("通話草稿好了"), 10_000)
+        assertEquals("和林小雨的通話", presenter.ui.value.home.drafts.single().callLabel?.title)
+        assertEquals("來電", presenter.ui.value.home.drafts.single().callLabel?.directionLabel)
+
+        presenter.openDraftById("draft_verified_e2e", DraftTab.Summary)
+        compose.waitUntilAtLeastOneExists(hasText("通話草稿"), 10_000)
+        compose.waitUntilAtLeastOneExists(hasText("和林小雨的通話"), 10_000)
+        compose.onAllNodes(hasText("這通通話")).assertCountEquals(0)
+    }
+
     private fun awaitIdle(condition: () -> Boolean) {
         repeat(500) {
             compose.waitForIdle()

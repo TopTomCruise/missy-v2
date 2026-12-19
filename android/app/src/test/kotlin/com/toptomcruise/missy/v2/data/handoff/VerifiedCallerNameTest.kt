@@ -1,0 +1,316 @@
+package com.toptomcruise.missy.v2.data.handoff
+
+import com.toptomcruise.missy.v2.data.FixedClock
+import com.toptomcruise.missy.v2.data.account.TestDatabaseDirs
+import com.toptomcruise.missy.v2.data.db.Vault
+import com.toptomcruise.missy.v2.data.domain.CallLabels
+import com.toptomcruise.missy.v2.data.handoff.HandoffFixtures.OCCURRED
+import com.toptomcruise.missy.v2.data.handoff.HandoffFixtures.WORKSPACE
+import com.toptomcruise.missy.v2.data.handoff.HandoffFixtures.open
+import com.toptomcruise.missy.v2.data.testDatabase
+import java.io.File
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertNull
+import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.Test
+
+/**
+ * 票 #182：只在已驗證的 AUDIO 電話交接邊界接住助手 PR #170 輸出的可選
+ * verifiedCallerName；callerName、phoneNumber、CALL_STARTED 與非電話來源都不採信。
+ * 缺欄、型別錯誤、空名、號碼或 Unknown number 都退成只有方向與「這通通話」，錄音照收。
+ */
+class VerifiedCallerNameTest {
+    private val clock = FixedClock(OCCURRED + 60_000)
+    private val filesDir: File = TestDatabaseDirs.newDir("verified-caller-")
+    private val vault = Vault(testDatabase(), clock)
+    private val ownership = HandoffFixtures.Ownership()
+
+    companion object {
+        /** PR #170 公開的合成 payload（AUDIO 來電已核實名字；名字是虛構測試值）。 */
+        const val BASE_ID = "h-1820123456789abcdef0123456789ab"
+        const val VERIFIED_PAYLOAD =
+            """{"schemaVersion":1,"protocol":1,"kind":"AUDIO","handoffId":"h-1820123456789abcdef0123456789ab","sourceKind":"PHONE_INCOMING","occurredAt":"2025-12-18T03:33:20+08:00","durationMs":42000,"direction":"INCOMING","phoneNumber":null,"callerName":null,"verifiedCallerName":"林小雨","audioSides":"BOTH","complete":true,"channelLayout":"MONO_MIXED","segments":[{"sequence":1,"durationMs":42000,"uri":"content://com.toptomcruise.missy.recorderhelper.files/handoffs/h-1820123456789abcdef0123456789ab/1.wav"}]}"""
+
+        /** 同一筆在撤權後補送：沒有 verifiedCallerName。 */
+        const val REVOKED_PAYLOAD =
+            """{"schemaVersion":1,"protocol":1,"kind":"AUDIO","handoffId":"h-1820123456789abcdef0123456789ab","sourceKind":"PHONE_INCOMING","occurredAt":"2025-12-18T03:33:20+08:00","durationMs":42000,"direction":"INCOMING","phoneNumber":null,"callerName":null,"audioSides":"BOTH","complete":true,"channelLayout":"MONO_MIXED","segments":[{"sequence":1,"durationMs":42000,"uri":"content://com.toptomcruise.missy.recorderhelper.files/handoffs/h-1820123456789abcdef0123456789ab/1.wav"}]}"""
+    }
+
+    @Test
+    fun `170 合成 payload 真收件到 call_label 顯示和林小雨的通話且檔名收據不帶名字`() {
+        val (handoff, receivedName) = receive(VERIFIED_PAYLOAD)
+        assertEquals("林小雨", receivedName, "收件邊界只讀已核實欄位")
+
+        val stored = stored(store().accept(handoff, open(), verifiedCallerName = receivedName))
+
+        assertFalse(stored.duplicate)
+        val label = vault.callLabel(stored.recordingId)
+        assertEquals("INCOMING", label?.direction)
+        assertEquals("林小雨", label?.counterpart_name)
+        assertEquals("和林小雨的通話", CallLabels.title(label?.counterpart_name))
+        assertEquals("來電", CallLabels.directionLabel(com.toptomcruise.missy.v2.data.domain.CallDirection.INCOMING))
+        assertTrue(vault.session(stored.recordingId) != null)
+        assertEquals(CallHandoffStore.STATUS_STORED, vault.handoffReceipt(BASE_ID)?.status)
+        assertNull(vault.handoffReceipt(BASE_ID)?.reason)
+        // 姓名不進檔名、收據或收據原因，也不多出第二場。
+        val names = File(filesDir, "recordings/$WORKSPACE/${stored.recordingId}").listFiles().orEmpty().map { it.name }.sorted()
+        assertEquals(listOf("00000.wav"), names)
+        assertTrue(names.none { it.contains("林小雨") })
+        assertEquals(1, vault.allSessions().size)
+    }
+
+    @Test
+    fun `無名舊版與只帶 callerName phoneNumber 的 payload 都不進標籤，錄音照收`() {
+        val old = receive(REVOKED_PAYLOAD)
+        val first = stored(store().accept(old.first, open(), verifiedCallerName = old.second))
+        assertNull(old.second)
+        assertEquals("INCOMING", vault.callLabel(first.recordingId)?.direction)
+        assertNull(vault.callLabel(first.recordingId)?.counterpart_name)
+        assertEquals("這通通話", CallLabels.title(vault.callLabel(first.recordingId)?.counterpart_name))
+        assertTrue(vault.session(first.recordingId) != null)
+
+        // 未核實的 callerName／phoneNumber 即使有值也不能被拿來當名字。
+        val untrustedId = "h-182untrusted0000000000000000001"
+        val untrustedPayload = REVOKED_PAYLOAD
+            .replace(BASE_ID, untrustedId)
+            .replace("\"callerName\":null", "\"callerName\":\"未核實鄰居\"")
+            .replace("\"phoneNumber\":null", "\"phoneNumber\":\"+15550100000\"")
+        val untrusted = receive(untrustedPayload)
+        val second = stored(store().accept(untrusted.first, open(), verifiedCallerName = untrusted.second))
+        assertNull(untrusted.second)
+        assertEquals("INCOMING", vault.callLabel(second.recordingId)?.direction)
+        assertNull(vault.callLabel(second.recordingId)?.counterpart_name)
+        assertTrue(vault.session(second.recordingId) != null)
+    }
+
+    @Test
+    fun `callerName 與 phoneNumber 不覆蓋或取代 verifiedCallerName`() {
+        val id = "h-182mixedfield000000000000000001"
+        val payload = VERIFIED_PAYLOAD
+            .replace(BASE_ID, id)
+            .replace("\"callerName\":null", "\"callerName\":\"未核實鄰居\"")
+            .replace("\"phoneNumber\":null", "\"phoneNumber\":\"+15550100000\"")
+        val (handoff, receivedName) = receive(payload)
+        assertEquals("林小雨", receivedName)
+        val stored = stored(store().accept(handoff, open(), verifiedCallerName = receivedName))
+        assertEquals("林小雨", vault.callLabel(stored.recordingId)?.counterpart_name)
+    }
+
+    @Test
+    fun `缺欄與型別錯誤都不算名字，錄音照收`() {
+        val variants = listOf(
+            "missing" to null,
+            "null" to "\"verifiedCallerName\":null,",
+            "number" to "\"verifiedCallerName\":123,",
+            "boolean" to "\"verifiedCallerName\":true,",
+            "object" to "\"verifiedCallerName\":{\"name\":\"林小雨\"},",
+            "array" to "\"verifiedCallerName\":[\"林小雨\"],",
+            "empty" to "\"verifiedCallerName\":\"\",",
+            "blank" to "\"verifiedCallerName\":\"   \",",
+        )
+        variants.forEachIndexed { index, (label, field) ->
+            val id = "h-182type${index.toString().padStart(2, '0')}0000000000000000000000"
+            val payload = if (field == null) {
+                REVOKED_PAYLOAD.replace(BASE_ID, id)
+            } else {
+                VERIFIED_PAYLOAD.replace(BASE_ID, id).replace("\"verifiedCallerName\":\"林小雨\",", field)
+            }
+            val (handoff, name) = receive(payload)
+            assertNull(name, "$label 不得被當成名字")
+            val stored = stored(store().accept(handoff, open(), verifiedCallerName = name))
+            val callLabel = vault.callLabel(stored.recordingId)
+            assertEquals("INCOMING", callLabel?.direction, "$label 仍保留方向")
+            assertNull(callLabel?.counterpart_name, "$label 不得寫入姓名")
+            assertEquals("這通通話", CallLabels.title(callLabel?.counterpart_name))
+            assertTrue(vault.session(stored.recordingId) != null, "$label 錄音照收")
+        }
+    }
+
+    @Test
+    fun `號碼與 Unknown number 等佔位字都不是名字`() {
+        val badNames = listOf(
+            "+15550100000",
+            "0912-345-678",
+            "886912345678",
+            "Unknown number",
+            "unknown caller",
+            "Private",
+            "withheld",
+            "anonymous",
+            "no caller id",
+            "unavailable",
+            "12345",
+            "---",
+            "１２３４５",
+        )
+        badNames.forEachIndexed { index, bad ->
+            val id = "h-182badname${index.toString().padStart(2, '0')}00000000000000000000"
+            val payload = VERIFIED_PAYLOAD
+                .replace(BASE_ID, id)
+                .replace("\"林小雨\"", "\"$bad\"")
+            val (handoff, name) = receive(payload)
+            assertNull(name, "號碼／佔位字不得被當成名字：$bad")
+            val stored = stored(store().accept(handoff, open(), verifiedCallerName = name))
+            assertEquals("INCOMING", vault.callLabel(stored.recordingId)?.direction)
+            assertNull(vault.callLabel(stored.recordingId)?.counterpart_name, "不能把 $bad 寫進標籤")
+            assertEquals("這通通話", CallLabels.title(vault.callLabel(stored.recordingId)?.counterpart_name))
+            assertTrue(vault.session(stored.recordingId) != null)
+        }
+        assertEquals("這通通話", CallLabels.title("Unknown number"))
+        assertEquals("這通通話", CallLabels.title("unknown number"))
+        assertEquals("這通通話", CallLabels.title("private"))
+    }
+
+    @Test
+    fun `暫時失敗未成功的重送只採該次有效值，撤權後補送只剩方向`() {
+        // 第一次帶已核實名字但來源讀不到（暫時失敗）：不寫收據、場次或標籤。
+        val firstHandoff = receive(VERIFIED_PAYLOAD).first
+        val failed = store().accept(firstHandoff) { null }
+        assertEquals(CallHandoffResult.Rejected(CallHandoffStore.REASON_STORAGE_FAILED), failed)
+        val id = HandoffProtocol.recordingIdFor(BASE_ID)
+        assertNull(vault.session(id))
+        assertNull(vault.handoffReceipt(BASE_ID))
+        assertNull(vault.callLabel(id))
+
+        // 撤權後補送：同一個 handoffId 在這一次沒有名字，成功收下就只記方向。
+        val revoked = receive(REVOKED_PAYLOAD)
+        assertNull(revoked.second)
+        val stored = stored(store().accept(revoked.first, open(), verifiedCallerName = revoked.second))
+        assertEquals("INCOMING", vault.callLabel(stored.recordingId)?.direction)
+        assertNull(vault.callLabel(stored.recordingId)?.counterpart_name)
+        assertEquals("這通通話", CallLabels.title(vault.callLabel(stored.recordingId)?.counterpart_name))
+        assertTrue(vault.session(stored.recordingId) != null)
+    }
+
+    @Test
+    fun `首次失敗後用該次有效值成功`() {
+        val id = "h-182retry0000000000000000000002"
+        val payload = VERIFIED_PAYLOAD.replace(BASE_ID, id)
+        val (handoff, name) = receive(payload)
+        assertEquals("林小雨", name)
+        // 第一次讀不到檔（暫時失敗，無收據）。
+        assertEquals(
+            CallHandoffResult.Rejected(CallHandoffStore.REASON_STORAGE_FAILED),
+            store().accept(handoff, open = { null }, verifiedCallerName = "舊嘗試的名字"),
+        )
+
+        val stored = stored(store().accept(handoff, open(), verifiedCallerName = name))
+        assertEquals("林小雨", vault.callLabel(stored.recordingId)?.counterpart_name)
+    }
+
+    @Test
+    fun `首次成功有收據後補送不更新也不覆蓋既有標籤`() {
+        val (handoff, name) = receive(VERIFIED_PAYLOAD)
+        val first = stored(store().accept(handoff, open(), verifiedCallerName = name))
+        assertEquals("林小雨", vault.callLabel(first.recordingId)?.counterpart_name)
+
+        // 補送帶不同名字：收據已在，直接認回同一場，不覆蓋。
+        val changedPayload = VERIFIED_PAYLOAD.replace("\"林小雨\"", "\"王小明\"")
+        val (changedHandoff, changedName) = receive(changedPayload)
+        val second = stored(store().accept(changedHandoff, open(), verifiedCallerName = changedName))
+        assertTrue(second.duplicate)
+        assertEquals(first.recordingId, second.recordingId)
+        assertEquals("林小雨", vault.callLabel(first.recordingId)?.counterpart_name)
+
+        // 補送沒有名字：既有名字不被清掉。
+        val revoked = receive(REVOKED_PAYLOAD)
+        val third = stored(store().accept(revoked.first, open(), verifiedCallerName = revoked.second))
+        assertTrue(third.duplicate)
+        assertEquals("林小雨", vault.callLabel(first.recordingId)?.counterpart_name)
+    }
+
+    @Test
+    fun `首次成功無名字後補送帶名字也不回填覆蓋`() {
+        val (revoked, noName) = receive(REVOKED_PAYLOAD)
+        val first = stored(store().accept(revoked, open(), verifiedCallerName = noName))
+        assertNull(vault.callLabel(first.recordingId)?.counterpart_name)
+
+        val (named, name) = receive(VERIFIED_PAYLOAD)
+        val second = stored(store().accept(named, open(), verifiedCallerName = name))
+        assertTrue(second.duplicate)
+        assertEquals("INCOMING", vault.callLabel(first.recordingId)?.direction)
+        assertNull(vault.callLabel(first.recordingId)?.counterpart_name, "首次成功已收據，補送不能回填或覆蓋")
+    }
+
+    @Test
+    fun `去電也收已核實名字，非電話來源與無音檔中繼都不留名字`() {
+        val outgoingId = "h-182outgoing000000000000000001"
+        val outgoingPayload = VERIFIED_PAYLOAD
+            .replace(BASE_ID, outgoingId)
+            .replace("\"PHONE_INCOMING\"", "\"PHONE_OUTGOING\"")
+            .replace("\"direction\":\"INCOMING\"", "\"direction\":\"OUTGOING\"")
+        val (outgoing, outgoingName) = receive(outgoingPayload)
+        val outStored = stored(store().accept(outgoing, open(), verifiedCallerName = outgoingName))
+        assertEquals("OUTGOING", vault.callLabel(outStored.recordingId)?.direction)
+        assertEquals("林小雨", vault.callLabel(outStored.recordingId)?.counterpart_name)
+
+        listOf("LINE_CALL", "CLOUD_PBX", "GOOGLE_MEET").forEachIndexed { index, source ->
+            val id = "h-182nonphone${index}000000000000000000"
+            val payload = VERIFIED_PAYLOAD
+                .replace(BASE_ID, id)
+                .replace("\"PHONE_INCOMING\"", "\"$source\"")
+            val (handoff, name) = receive(payload)
+            assertNull(name, "$source 不得取電話已核實名字")
+            val stored = stored(store().accept(handoff, open(), verifiedCallerName = "林小雨"))
+            assertNull(vault.callLabel(stored.recordingId), "$source 不是電話，不能建立通話標籤")
+            assertTrue(vault.session(stored.recordingId) != null, "$source 錄音照收")
+        }
+
+        val noAudioId = "h-182noaudio0000000000000000001"
+        val noAudioPayload =
+            """{"schemaVersion":1,"protocol":1,"kind":"NO_AUDIO","handoffId":"$noAudioId","sourceKind":"PHONE_INCOMING","occurredAt":"2025-12-18T03:33:20+08:00","durationMs":42000,"direction":"INCOMING","phoneNumber":null,"callerName":null,"verifiedCallerName":"林小雨","audioSides":null,"complete":false,"segments":[]}"""
+        val noAudioStep = HandoffIntake.of(noAudioPayload)
+        assertTrue(noAudioStep is HandoffIntake.Step.Accept)
+        val noAudioHandoff = (noAudioStep as HandoffIntake.Step.Accept).handoff
+        assertNull(VerifiedCallerName.read(noAudioPayload, noAudioHandoff))
+        val noAudioResult = store().accept(noAudioHandoff, open(), verifiedCallerName = "林小雨")
+        assertEquals(CallHandoffResult.NoAudio, noAudioResult)
+        val noAudioRecordingId = HandoffProtocol.recordingIdFor(noAudioId)
+        assertNull(vault.session(noAudioRecordingId))
+        assertNull(vault.callLabel(noAudioRecordingId))
+        assertNull(vault.handoffReceipt(noAudioId))
+    }
+
+    @Test
+    fun `CALL_STARTED 帶名字也不進收件也不建標籤`() {
+        val callStarted = """{"schemaVersion":1,"protocol":1,"kind":"CALL_STARTED","handoffId":"h-182started0000000000000000001","sourceKind":"PHONE_INCOMING","occurredAt":"2025-12-18T03:33:20+08:00","verifiedCallerName":"林小雨"}"""
+        val step = HandoffIntake.of(callStarted)
+        assertTrue(step is HandoffIntake.Step.Bad, "CALL_STARTED 不是交接，不能走收件")
+        assertTrue(vault.allSessions().isEmpty())
+        assertTrue(vault.allCallLabels().isEmpty())
+        // 只讀 HANDOFF 的新欄位，不讀未核實的 callerName。
+        assertNull(VerifiedCallerName.read(callStarted, handoffOf(REVOKED_PAYLOAD)))
+    }
+
+    @Test
+    fun `已核實名字的標籤也隨所屬場次清理刪除`() {
+        val (handoff, name) = receive(VERIFIED_PAYLOAD)
+        val stored = stored(store().accept(handoff, open(), verifiedCallerName = name))
+        assertEquals("林小雨", vault.callLabel(stored.recordingId)?.counterpart_name)
+
+        vault.deleteTranscript(stored.recordingId)
+
+        assertNull(vault.callLabel(stored.recordingId))
+    }
+
+    // ---------------------------------------------------------------- helpers
+
+    private fun handoffOf(payload: String): Handoff =
+        (HandoffIntake.of(payload) as HandoffIntake.Step.Accept).handoff
+
+    private fun receive(payload: String): Pair<Handoff, String?> {
+        val step = HandoffIntake.of(payload)
+        assertTrue(step is HandoffIntake.Step.Accept, "預期通過既有解析：$step")
+        val handoff = (step as HandoffIntake.Step.Accept).handoff
+        return handoff to VerifiedCallerName.read(payload, handoff)
+    }
+
+    private fun store(): CallHandoffStore =
+        CallHandoffStore(vault, filesDir, clock, WORKSPACE, "dev_test", 3, ownership)
+
+    private fun stored(result: CallHandoffResult): CallHandoffResult.Stored {
+        assertTrue(result is CallHandoffResult.Stored, "預期收下：$result")
+        return result as CallHandoffResult.Stored
+    }
+}

@@ -64,9 +64,12 @@ class RecorderHandoffReceiver : BroadcastReceiver() {
                         ack(context, step.handoff.handoffId, HandoffProtocol.STATUS_REJECTED, HandoffAck.NOT_SIGNED_IN)
                         return
                     }
-                    val result = account.repository.acceptCallHandoff(step.handoff) { uri ->
-                        runCatching { context.contentResolver.openInputStream(Uri.parse(uri)) }.getOrNull()
-                    }
+                    val verifiedName = VerifiedCallerName.read(payload, step.handoff)
+                    val result = account.repository.acceptCallHandoff(
+                        step.handoff,
+                        open = { uri -> runCatching { context.contentResolver.openInputStream(Uri.parse(uri)) }.getOrNull() },
+                        verifiedCallerName = verifiedName,
+                    )
                     val (status, problem) = HandoffAck.of(result)
                     ack(context, step.handoff.handoffId, status, problem)
                 }

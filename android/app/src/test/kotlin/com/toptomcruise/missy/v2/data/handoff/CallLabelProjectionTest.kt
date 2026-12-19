@@ -114,6 +114,49 @@ class CallLabelProjectionTest : AccountSwitchTestBase() {
         assertTrue(named.localSession)
     }
 
+    @Test
+    fun `170 已核實名字經真收件投影到處理中草稿與逐字稿，補送不覆蓋且換帳號看不到`() {
+        val app = launchApp()
+        app.signIn(WORKSPACE)
+        val account = app.currentAccount()
+        val step = HandoffIntake.of(VerifiedCallerNameTest.VERIFIED_PAYLOAD) as HandoffIntake.Step.Accept
+        val verifiedName = VerifiedCallerName.read(VerifiedCallerNameTest.VERIFIED_PAYLOAD, step.handoff)
+        assertEquals("林小雨", verifiedName)
+        val stored = stored(account.repository.acceptCallHandoff(step.handoff, HandoffFixtures.open(), verifiedCallerName = verifiedName))
+        val recordingId = stored.recordingId
+
+        val home = runBlocking { withTimeout(10_000) { account.repository.home().first { it.processings.any { p -> p.recordingId == recordingId } } } }
+        assertEquals("林小雨", home.processings.single { it.recordingId == recordingId }.callLabel?.displayName)
+
+        // 補送帶不同名字也不能覆蓋第一次成功的標籤。
+        val changed = VerifiedCallerNameTest.VERIFIED_PAYLOAD.replace("\"林小雨\"", "\"王小明\"")
+        val changedStep = HandoffIntake.of(changed) as HandoffIntake.Step.Accept
+        val resend = stored(
+            account.repository.acceptCallHandoff(
+                changedStep.handoff,
+                HandoffFixtures.open(),
+                verifiedCallerName = VerifiedCallerName.read(changed, changedStep.handoff),
+            ),
+        )
+        assertTrue(resend.duplicate)
+        assertEquals("林小雨", account.vault.callLabel(recordingId)?.counterpart_name)
+
+        account.vault.saveDraft(draft("draft_verified", recordingId, WORKSPACE))
+        val withDraft = runBlocking { withTimeout(10_000) { account.repository.home().first { it.drafts.any { d -> d.draftId == "draft_verified" } } } }
+        assertEquals("林小雨", withDraft.drafts.single { it.draftId == "draft_verified" }.callLabel?.displayName)
+        val draftUi = runBlocking { withTimeout(10_000) { account.repository.draft("draft_verified").first() } }
+        assertEquals("林小雨", draftUi!!.callLabel?.displayName)
+        assertEquals(CallDirection.INCOMING, draftUi.callLabel?.direction)
+        assertEquals("林小雨", runBlocking { withTimeout(10_000) { account.repository.transcript(recordingId).first() } }.callLabel?.displayName)
+
+        app.signIn(OTHER_WORKSPACE)
+        val theirs = app.currentAccount()
+        assertNull(theirs.vault.callLabel(recordingId))
+        assertNull(runBlocking { withTimeout(10_000) { theirs.repository.draft("draft_verified").first() } })
+        val theirHome = runBlocking { withTimeout(10_000) { theirs.repository.home().first() } }
+        assertTrue(theirHome.processings.isEmpty() && theirHome.drafts.isEmpty())
+    }
+
     private fun stored(result: CallHandoffResult): CallHandoffResult.Stored {
         assertTrue("預期收下：$result", result is CallHandoffResult.Stored)
         return result as CallHandoffResult.Stored

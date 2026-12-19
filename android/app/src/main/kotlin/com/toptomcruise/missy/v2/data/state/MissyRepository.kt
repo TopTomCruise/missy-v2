@@ -689,8 +689,19 @@ class MissyRepository(
      * 收下就排進既有分段上傳（跟會議錄音同一條路）。同一份重送只會認回同一場。
      * [open] 由收到廣播的那一側提供（真的路徑是 ContentResolver），所以資料層不必碰 Android URI。
      */
-    fun acceptCallHandoff(handoff: Handoff, open: (String) -> java.io.InputStream?): CallHandoffResult {
-        val result = handoffStore().accept(handoff, open)
+    fun acceptCallHandoff(handoff: Handoff, open: (String) -> java.io.InputStream?): CallHandoffResult =
+        acceptCallHandoff(handoff, open, verifiedCallerName = null)
+
+    /**
+     * 票 #182：[verifiedCallerName] 只由簽章收件邊界從助手 PR #170 的已核實欄位取來；
+     * 第一次成功收下才寫進本帳號的同筆 call_label，已收據的補送不更新也不覆蓋。
+     */
+    fun acceptCallHandoff(
+        handoff: Handoff,
+        open: (String) -> java.io.InputStream?,
+        verifiedCallerName: String?,
+    ): CallHandoffResult {
+        val result = handoffStore().accept(handoff, open, verifiedCallerName)
         if (result is CallHandoffResult.Stored && !result.duplicate) {
             ProcessingScheduler.enqueue(appContext, workspaceId, result.recordingId)
         }
