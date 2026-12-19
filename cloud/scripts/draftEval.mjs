@@ -7,7 +7,7 @@
  * 逐項解析與 production 是同一份程式，不在評測腳本裡另外複製。
  *
  * 用法：
- *   OPENDESIGN_API_KEY=... node cloud/scripts/draftEval.mjs meeting.json [--show]
+ *   OPENDESIGN_API_KEY=... node cloud/scripts/draftEval.mjs meeting.json [--show] [--source phone_call]
  *
  * 金鑰只從環境變數讀，不寫入任何輸出。worker 不應執行這支腳本，也不應讀取金鑰。
  */
@@ -15,8 +15,8 @@ import { readFile } from "node:fs/promises";
 import process from "node:process";
 
 import {
-  DRAFT_SYSTEM,
   buildDraftUserMessage,
+  draftSystemPrompt,
   compileDraftLines,
   estimateDraftTokens,
   materializeDraftPlanWithDiagnostics,
@@ -27,8 +27,10 @@ const IDLE_TIMEOUT_MS = 30_000;
 const TOTAL_TIMEOUT_MS = 240_000;
 const ATTEMPTS = 2;
 
+const SOURCE_KINDS = ["unspecified", "meeting", "phone_call", "line_call", "imported_audio"];
+
 function usage() {
-  process.stderr.write("用法：node cloud/scripts/draftEval.mjs <meeting.json> [--show]\n");
+  process.stderr.write("用法：node cloud/scripts/draftEval.mjs <meeting.json> [--show] [--source <kind>]\n");
 }
 
 function asObject(value) {
@@ -174,9 +176,11 @@ async function streamOnce(endpoint, apiKey, system, user) {
 
 async function main() {
   const args = process.argv.slice(2);
-  const file = args.find((arg) => !arg.startsWith("--"));
+  const file = args.find((arg, index) => !arg.startsWith("--") && args[index - 1] !== "--source");
   const show = args.includes("--show");
-  if (file === undefined) {
+  const sourceIndex = args.indexOf("--source");
+  const source = sourceIndex < 0 ? "unspecified" : args[sourceIndex + 1];
+  if (file === undefined || !SOURCE_KINDS.includes(source)) {
     usage();
     process.exit(2);
   }
@@ -191,11 +195,11 @@ async function main() {
   const document = JSON.parse(await readFile(file, "utf8"));
   const { lines, startedAt, timezone } = readTranscript(document);
   const meeting = { startedAt, timezone };
-  const user = buildDraftUserMessage(lines, meeting);
+  const user = buildDraftUserMessage(lines, meeting, [], [], source);
   const started = performance.now();
   let last = null;
   for (let attempt = 1; attempt <= ATTEMPTS; attempt++) {
-    last = await streamOnce(spec.endpoint, apiKey, DRAFT_SYSTEM, user);
+    last = await streamOnce(spec.endpoint, apiKey, draftSystemPrompt(source), user);
     if (!last.ok && last.failure === "input_rejected") break;
     if (last.ok) break;
   }
@@ -206,8 +210,9 @@ async function main() {
         ok: false,
         elapsed_ms: elapsedMs,
         failure: last === null ? "unknown" : last.failure,
+        source,
         prompt_chars: user.length,
-        reserved_tokens: estimateDraftTokens(lines, meeting),
+        reserved_tokens: estimateDraftTokens(lines, meeting, [], [], source),
       })}\n`,
     );
     process.exitCode = 1;
@@ -240,8 +245,9 @@ async function main() {
     ok: true,
     elapsed_ms: elapsedMs,
     usage: last.usage,
+    source,
     prompt_chars: user.length,
-    reserved_tokens: estimateDraftTokens(lines, meeting),
+    reserved_tokens: estimateDraftTokens(lines, meeting, [], [], source),
     counts: {
       points: plan.summary.points.length,
       todos: plan.todos.length,

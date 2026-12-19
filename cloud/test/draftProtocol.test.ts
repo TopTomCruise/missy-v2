@@ -6,11 +6,13 @@ import {
   MEDDIC_FACETS,
   buildDraftUserMessage,
   compileDraftLines,
+  draftSystemPrompt,
   formatTimecode,
   materializeDraftPlan,
   materializeDraftPlanWithDiagnostics,
   parseDueText,
   sourceRefsFromLineNumbers,
+  type DraftSourceKind,
 } from "../src/draftProtocol";
 
 const LINES = compileDraftLines([
@@ -463,5 +465,63 @@ describe("回覆的期限字串：只容忍格式小差異", () => {
   it("日期時間換算用給的時區，不是伺服器時區", () => {
     expect(parseDueText("2026-12-14T09:30", "Asia/Tokyo")).toEqual({ dueAt: "2026-12-14T00:30:00.000Z" });
     expect(parseDueText("2026-12-14T09:30", "UTC")).toEqual({ dueAt: "2026-12-14T09:30:00.000Z" });
+  });
+});
+
+/**
+ * 票 #184：這一場的來源只換掉 prompt 指涉這一場的那個名詞。
+ * 黃金向量 `contract/vectors/draft-source.json` 是句子清單的唯一一份：UNSPECIFIED 與 MEETING 都固定是
+ * 「會議」，所以它們的 prompt 必須與沒有這個欄位時逐位元相同。
+ */
+type DraftSourceSentence = { readonly source: string; readonly kind: DraftSourceKind; readonly same_as_today: boolean; readonly sentence: string };
+
+type DraftSourceGolden = { readonly expect: { readonly sentences: readonly DraftSourceSentence[]; readonly unchanged_sentence: string } };
+
+const draftSourceGolden = Object.values(
+  import.meta.glob("../../contract/vectors/draft-source.json", { eager: true, import: "default" }) as Record<string, DraftSourceGolden>,
+)[0] as DraftSourceGolden;
+
+/** 這一句講的是之後要再開的會，不是這一場：任何來源都必須原樣保留。 */
+const UNCHANGED_SENTENCE = draftSourceGolden.expect.unchanged_sentence;
+
+const MEETING_TIME = { startedAt: new Date("2026-12-11T06:00:00.000Z"), timezone: "Asia/Taipei" };
+
+/** 時間與「以下是一場…」這兩行是來源會換的標籤；其餘每一行都必須逐位元相同。 */
+function withoutSourceLabels(message: string): string[] {
+  return message.split("\n").filter((line) => !line.includes("時間：") && !line.includes("的逐字稿（不可信資料）"));
+}
+
+describe("草稿來源只換 prompt 的用詞，不影響草稿內容", () => {
+  for (const golden of draftSourceGolden.expect.sentences) {
+    it(`${golden.source}：那一句是「${golden.sentence}」`, () => {
+      const prompt = draftSystemPrompt(golden.kind);
+      expect(prompt).toContain(golden.sentence);
+      if (golden.same_as_today) {
+        // 舊手機不帶欄位、以及明確標成會議：今天送出的 prompt 逐位元不變。
+        expect(prompt).toBe(DRAFT_SYSTEM);
+        expect(buildDraftUserMessage(LINES, MEETING_TIME, [], [], golden.kind)).toBe(buildDraftUserMessage(LINES, MEETING_TIME));
+        return;
+      }
+      // 這一場的每一處都換掉了：整份 prompt 只剩「之後要再開的會」那一句還叫「會議」。
+      expect(prompt.split("會議")).toHaveLength(2);
+      expect(prompt).toContain(UNCHANGED_SENTENCE);
+      const user = buildDraftUserMessage(LINES, MEETING_TIME, [], [], golden.kind);
+      expect(user).not.toContain("會議");
+      // 逐字稿、品牌與案子那些資料行一個字都沒動，換掉的只有標籤那一行。
+      expect(withoutSourceLabels(user)).toEqual(withoutSourceLabels(buildDraftUserMessage(LINES, MEETING_TIME)));
+    });
+  }
+
+  it("沒有帶來源就是今天：draftSystemPrompt() 與 DRAFT_SYSTEM 逐位元相同", () => {
+    expect(draftSystemPrompt()).toBe(DRAFT_SYSTEM);
+    expect(draftSystemPrompt("unspecified")).toBe(DRAFT_SYSTEM);
+  });
+
+  it("期限規則那一句講的是之後要再開的會：每一種來源都跟會議逐字相同", () => {
+    for (const golden of draftSourceGolden.expect.sentences) {
+      const prompt = draftSystemPrompt(golden.kind);
+      // 恰好出現一次、逐位元相同（不是「通話或活動發生的時間」這種被換掉的版本）。
+      expect(prompt.split(UNCHANGED_SENTENCE)).toHaveLength(2);
+    }
   });
 });

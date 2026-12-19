@@ -1,5 +1,5 @@
 import type { Ephemeral } from "../ephemeral";
-import type { DraftPlan, DraftTranscriptLine, PlanAttachment, PlanBrand, PlanDeal, PlanRecipient, TokenUsage } from "../draftProtocol";
+import type { DraftPlan, DraftSourceKind, DraftTranscriptLine, PlanAttachment, PlanBrand, PlanDeal, PlanRecipient, TokenUsage } from "../draftProtocol";
 import { MEDDIC_FRAMEWORK, parseDueText } from "../draftProtocol";
 import type { BrandId, WorkspaceId } from "../ids";
 import { SummarizeFailure } from "../../../contract/gen/ts/missy/v2/summarization_pb.js";
@@ -43,6 +43,8 @@ export type LlmResult<T> =
 export interface DraftRequest {
   readonly workspaceId: WorkspaceId;
   readonly brandId: BrandId;
+  /** 這一場的來源（契約 `DraftSource`）。只換 prompt 指涉這一場的那個名詞；缺欄位＝未指定（今天的「會議」）。 */
+  readonly source?: DraftSourceKind;
   /** 逐字稿只在這次請求內使用；模型看到的是伺服器產生的行號，不是可自由解讀的字串。 */
   readonly transcript: Ephemeral<readonly DraftTranscriptLine[]>;
   readonly startedAt: Date;
@@ -99,6 +101,8 @@ export interface FakeLlmOptions {
   readonly usage?: TokenUsage;
   readonly delayMs?: number;
   readonly plan?: DraftPlan;
+  /** 測試看得到模型實際收到的請求（例如這一場的來源），回傳值取代預設的固定草稿。 */
+  readonly draft?: (request: DraftRequest) => DraftPlan | SummarizeFailure;
   readonly rewrite?: (request: RewriteRequest) => RewriteProposal | SummarizeFailure;
   readonly todoReply?: (request: TodoReplyRequest) => TodoReplyProposal | SummarizeFailure | Promise<TodoReplyProposal | SummarizeFailure>;
 }
@@ -206,9 +210,14 @@ async function sleep(ms: number): Promise<void> {
 export function createFakeLlmClient(endpoint: ZdrEndpoint, options: FakeLlmOptions = {}): LlmClient {
   if (endpoint.kind !== "llm") throw new Error("LLM client 只能用 kind=llm 的 ZDR endpoint 建構");
   return {
-    async draft() {
+    async draft(request) {
       await sleep(options.delayMs ?? 0);
       if (options.failure !== undefined) return { ok: false, failure: options.failure };
+      if (options.draft) {
+        const value = options.draft(request);
+        if (typeof value === "number") return { ok: false, failure: value };
+        return { ok: true, value, ...(options.usage === undefined ? {} : { usage: options.usage }) };
+      }
       return {
         ok: true,
         value: options.plan ?? FIXED_DRAFT_PLAN,

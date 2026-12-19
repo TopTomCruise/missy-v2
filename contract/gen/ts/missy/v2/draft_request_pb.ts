@@ -2,8 +2,8 @@
 // @generated from file missy/v2/draft_request.proto (package missy.v2, syntax proto3)
 /* eslint-disable */
 
-import type { GenFile, GenMessage } from "@bufbuild/protobuf/codegenv2";
-import { fileDesc, messageDesc } from "@bufbuild/protobuf/codegenv2";
+import type { GenEnum, GenFile, GenMessage } from "@bufbuild/protobuf/codegenv2";
+import { enumDesc, fileDesc, messageDesc } from "@bufbuild/protobuf/codegenv2";
 import type { Timestamp } from "@bufbuild/protobuf/wkt";
 import { file_google_protobuf_timestamp } from "@bufbuild/protobuf/wkt";
 import type { TimeRange } from "./transcript_pb.js";
@@ -16,7 +16,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file missy/v2/draft_request.proto.
  */
 export const file_missy_v2_draft_request: GenFile = /*@__PURE__*/
-  fileDesc("ChxtaXNzeS92Mi9kcmFmdF9yZXF1ZXN0LnByb3RvEghtaXNzeS52MiLyAQoSQ3JlYXRlRHJhZnRSZXF1ZXN0EhAKCGJyYW5kX2lkGAEgASgJEi8KCnRyYW5zY3JpcHQYAiADKAsyGy5taXNzeS52Mi5UcmFuc2NyaXB0U2VnbWVudBIuCgpzdGFydGVkX2F0GAMgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIQCgh0aW1lem9uZRgEIAEoCRITCgtkdXJhdGlvbl9tcxgFIAEoAxIVCg1zZWdtZW50X2NvdW50GAYgASgNEisKDm1pc3NpbmdfcmFuZ2VzGAcgAygLMhMubWlzc3kudjIuVGltZVJhbmdlQnUKH2NvbS50b3B0b21jcnVpc2UubWlzc3kubWlzc3kudjJCEURyYWZ0UmVxdWVzdFByb3RvUAGiAgNNWFiqAghNaXNzeS5WMsoCCE1pc3N5XFYy4gIUTWlzc3lcVjJcR1BCTWV0YWRhdGHqAglNaXNzeTo6VjJiBnByb3RvMw", [file_google_protobuf_timestamp, file_missy_v2_transcript, file_missy_v2_transcription]);
+  fileDesc("ChxtaXNzeS92Mi9kcmFmdF9yZXF1ZXN0LnByb3RvEghtaXNzeS52MiKZAgoSQ3JlYXRlRHJhZnRSZXF1ZXN0EhAKCGJyYW5kX2lkGAEgASgJEi8KCnRyYW5zY3JpcHQYAiADKAsyGy5taXNzeS52Mi5UcmFuc2NyaXB0U2VnbWVudBIuCgpzdGFydGVkX2F0GAMgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIQCgh0aW1lem9uZRgEIAEoCRITCgtkdXJhdGlvbl9tcxgFIAEoAxIVCg1zZWdtZW50X2NvdW50GAYgASgNEisKDm1pc3NpbmdfcmFuZ2VzGAcgAygLMhMubWlzc3kudjIuVGltZVJhbmdlEiUKBnNvdXJjZRgIIAEoDjIVLm1pc3N5LnYyLkRyYWZ0U291cmNlKp8BCgtEcmFmdFNvdXJjZRIcChhEUkFGVF9TT1VSQ0VfVU5TUEVDSUZJRUQQABIYChREUkFGVF9TT1VSQ0VfTUVFVElORxABEhsKF0RSQUZUX1NPVVJDRV9QSE9ORV9DQUxMEAISGgoWRFJBRlRfU09VUkNFX0xJTkVfQ0FMTBADEh8KG0RSQUZUX1NPVVJDRV9JTVBPUlRFRF9BVURJTxAEQnUKH2NvbS50b3B0b21jcnVpc2UubWlzc3kubWlzc3kudjJCEURyYWZ0UmVxdWVzdFByb3RvUAGiAgNNWFiqAghNaXNzeS5WMsoCCE1pc3N5XFYy4gIUTWlzc3lcVjJcR1BCTWV0YWRhdGHqAglNaXNzeTo6VjJiBnByb3RvMw", [file_google_protobuf_timestamp, file_missy_v2_transcript, file_missy_v2_transcription]);
 
 /**
  * 建立會後草稿的請求。手機是逐字稿的唯一真相；雲端只在這次請求內使用正文，
@@ -69,6 +69,11 @@ export type CreateDraftRequest = Message<"missy.v2.CreateDraftRequest"> & {
    * @generated from field: repeated missy.v2.TimeRange missing_ranges = 7;
    */
   missingRanges: TimeRange[];
+
+  /**
+   * @generated from field: missy.v2.DraftSource source = 8;
+   */
+  source: DraftSource;
 };
 
 /**
@@ -77,4 +82,45 @@ export type CreateDraftRequest = Message<"missy.v2.CreateDraftRequest"> & {
  */
 export const CreateDraftRequestSchema: GenMessage<CreateDraftRequest> = /*@__PURE__*/
   messageDesc(file_missy_v2_draft_request, 0);
+
+/**
+ * 這一場的來源。只換掉 prompt 指涉這一場的那個名詞（會議／通話／錄音），
+ * 草稿的結構與其他欄位都不受影響。舊手機不帶＝UNSPECIFIED：prompt 與加入這個欄位之前逐位元相同。
+ *
+ * @generated from enum missy.v2.DraftSource
+ */
+export enum DraftSource {
+  /**
+   * @generated from enum value: DRAFT_SOURCE_UNSPECIFIED = 0;
+   */
+  UNSPECIFIED = 0,
+
+  /**
+   * @generated from enum value: DRAFT_SOURCE_MEETING = 1;
+   */
+  MEETING = 1,
+
+  /**
+   * @generated from enum value: DRAFT_SOURCE_PHONE_CALL = 2;
+   */
+  PHONE_CALL = 2,
+
+  /**
+   * @generated from enum value: DRAFT_SOURCE_LINE_CALL = 3;
+   */
+  LINE_CALL = 3,
+
+  /**
+   * 匯入的錄音檔（不是這一場現場收音）
+   *
+   * @generated from enum value: DRAFT_SOURCE_IMPORTED_AUDIO = 4;
+   */
+  IMPORTED_AUDIO = 4,
+}
+
+/**
+ * Describes the enum missy.v2.DraftSource.
+ */
+export const DraftSourceSchema: GenEnum<DraftSource> = /*@__PURE__*/
+  enumDesc(file_missy_v2_draft_request, 0);
 

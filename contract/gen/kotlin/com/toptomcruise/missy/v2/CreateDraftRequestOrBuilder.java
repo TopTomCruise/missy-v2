@@ -142,4 +142,15 @@ public interface CreateDraftRequestOrBuilder extends
    */
   com.toptomcruise.missy.v2.TimeRangeOrBuilder getMissingRangesOrBuilder(
       int index);
+
+  /**
+   * <code>.missy.v2.DraftSource source = 8 [json_name = "source"];</code>
+   * @return The enum numeric value on the wire for source.
+   */
+  int getSourceValue();
+  /**
+   * <code>.missy.v2.DraftSource source = 8 [json_name = "source"];</code>
+   * @return The source.
+   */
+  com.toptomcruise.missy.v2.DraftSource getSource();
 }

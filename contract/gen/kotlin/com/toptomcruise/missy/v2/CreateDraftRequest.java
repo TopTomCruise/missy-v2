@@ -38,6 +38,7 @@ private static final long serialVersionUID = 0L;
     transcript_ = java.util.Collections.emptyList();
     timezone_ = "";
     missingRanges_ = java.util.Collections.emptyList();
+    source_ = 0;
   }
 
   public static final com.google.protobuf.Descriptors.Descriptor
@@ -296,6 +297,24 @@ private static final long serialVersionUID = 0L;
     return missingRanges_.get(index);
   }
 
+  public static final int SOURCE_FIELD_NUMBER = 8;
+  private int source_ = 0;
+  /**
+   * <code>.missy.v2.DraftSource source = 8 [json_name = "source"];</code>
+   * @return The enum numeric value on the wire for source.
+   */
+  @java.lang.Override public int getSourceValue() {
+    return source_;
+  }
+  /**
+   * <code>.missy.v2.DraftSource source = 8 [json_name = "source"];</code>
+   * @return The source.
+   */
+  @java.lang.Override public com.toptomcruise.missy.v2.DraftSource getSource() {
+    com.toptomcruise.missy.v2.DraftSource result = com.toptomcruise.missy.v2.DraftSource.forNumber(source_);
+    return result == null ? com.toptomcruise.missy.v2.DraftSource.UNRECOGNIZED : result;
+  }
+
   private byte memoizedIsInitialized = -1;
   @java.lang.Override
   public final boolean isInitialized() {
@@ -330,6 +349,9 @@ private static final long serialVersionUID = 0L;
     }
     for (int i = 0; i < missingRanges_.size(); i++) {
       output.writeMessage(7, missingRanges_.get(i));
+    }
+    if (source_ != com.toptomcruise.missy.v2.DraftSource.DRAFT_SOURCE_UNSPECIFIED.getNumber()) {
+      output.writeEnum(8, source_);
     }
     getUnknownFields().writeTo(output);
   }
@@ -366,6 +388,10 @@ private static final long serialVersionUID = 0L;
       size += com.google.protobuf.CodedOutputStream
         .computeMessageSize(7, missingRanges_.get(i));
     }
+    if (source_ != com.toptomcruise.missy.v2.DraftSource.DRAFT_SOURCE_UNSPECIFIED.getNumber()) {
+      size += com.google.protobuf.CodedOutputStream
+        .computeEnumSize(8, source_);
+    }
     size += getUnknownFields().getSerializedSize();
     memoizedSize = size;
     return size;
@@ -398,6 +424,7 @@ private static final long serialVersionUID = 0L;
         != other.getSegmentCount()) return false;
     if (!getMissingRangesList()
         .equals(other.getMissingRangesList())) return false;
+    if (source_ != other.source_) return false;
     if (!getUnknownFields().equals(other.getUnknownFields())) return false;
     return true;
   }
@@ -430,6 +457,8 @@ private static final long serialVersionUID = 0L;
       hash = (37 * hash) + MISSING_RANGES_FIELD_NUMBER;
       hash = (53 * hash) + getMissingRangesList().hashCode();
     }
+    hash = (37 * hash) + SOURCE_FIELD_NUMBER;
+    hash = (53 * hash) + source_;
     hash = (29 * hash) + getUnknownFields().hashCode();
     memoizedHashCode = hash;
     return hash;
@@ -598,6 +627,7 @@ private static final long serialVersionUID = 0L;
         missingRangesBuilder_.clear();
       }
       bitField0_ = (bitField0_ & ~0x00000040);
+      source_ = 0;
       return this;
     }
 
@@ -671,6 +701,9 @@ private static final long serialVersionUID = 0L;
       }
       if (((from_bitField0_ & 0x00000020) != 0)) {
         result.segmentCount_ = segmentCount_;
+      }
+      if (((from_bitField0_ & 0x00000080) != 0)) {
+        result.source_ = source_;
       }
       result.bitField0_ |= to_bitField0_;
     }
@@ -758,6 +791,9 @@ private static final long serialVersionUID = 0L;
           }
         }
       }
+      if (other.source_ != 0) {
+        setSourceValue(other.getSourceValue());
+      }
       this.mergeUnknownFields(other.getUnknownFields());
       onChanged();
       return this;
@@ -837,6 +873,11 @@ private static final long serialVersionUID = 0L;
               }
               break;
             } // case 58
+            case 64: {
+              source_ = input.readEnum();
+              bitField0_ |= 0x00000080;
+              break;
+            } // case 64
             default: {
               if (!super.parseUnknownField(input, extensionRegistry, tag)) {
                 done = true; // was an endgroup tag
@@ -1752,6 +1793,57 @@ private static final long serialVersionUID = 0L;
         missingRanges_ = null;
       }
       return missingRangesBuilder_;
+    }
+
+    private int source_ = 0;
+    /**
+     * <code>.missy.v2.DraftSource source = 8 [json_name = "source"];</code>
+     * @return The enum numeric value on the wire for source.
+     */
+    @java.lang.Override public int getSourceValue() {
+      return source_;
+    }
+    /**
+     * <code>.missy.v2.DraftSource source = 8 [json_name = "source"];</code>
+     * @param value The enum numeric value on the wire for source to set.
+     * @return This builder for chaining.
+     */
+    public Builder setSourceValue(int value) {
+      source_ = value;
+      bitField0_ |= 0x00000080;
+      onChanged();
+      return this;
+    }
+    /**
+     * <code>.missy.v2.DraftSource source = 8 [json_name = "source"];</code>
+     * @return The source.
+     */
+    @java.lang.Override
+    public com.toptomcruise.missy.v2.DraftSource getSource() {
+      com.toptomcruise.missy.v2.DraftSource result = com.toptomcruise.missy.v2.DraftSource.forNumber(source_);
+      return result == null ? com.toptomcruise.missy.v2.DraftSource.UNRECOGNIZED : result;
+    }
+    /**
+     * <code>.missy.v2.DraftSource source = 8 [json_name = "source"];</code>
+     * @param value The source to set.
+     * @return This builder for chaining.
+     */
+    public Builder setSource(com.toptomcruise.missy.v2.DraftSource value) {
+      if (value == null) { throw new NullPointerException(); }
+      bitField0_ |= 0x00000080;
+      source_ = value.getNumber();
+      onChanged();
+      return this;
+    }
+    /**
+     * <code>.missy.v2.DraftSource source = 8 [json_name = "source"];</code>
+     * @return This builder for chaining.
+     */
+    public Builder clearSource() {
+      bitField0_ = (bitField0_ & ~0x00000080);
+      source_ = 0;
+      onChanged();
+      return this;
     }
 
     // @@protoc_insertion_point(builder_scope:missy.v2.CreateDraftRequest)

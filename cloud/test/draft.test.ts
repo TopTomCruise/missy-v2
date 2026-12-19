@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { FacetEvidenceStatus } from "../../contract/gen/ts/missy/v2/meddic_pb.js";
 import { SummarizeFailure } from "../../contract/gen/ts/missy/v2/summarization_pb.js";
 import { createFakeProviders } from "../src/providers/index";
-import { FIXED_DRAFT_PLAN, type DraftPlan } from "../src/providers/llm";
+import { FIXED_DRAFT_PLAN, type DraftPlan, type DraftRequest } from "../src/providers/llm";
 import {
   BRAND_QINGHE,
   call,
@@ -191,6 +191,99 @@ describe("會後草稿", () => {
     expect(replay.body.draftId).toBe(first.draftId);
     expect(replay.body.revision).toBe(first.revision);
     expect(replay.body.summary.conclusion).toBe(first.summary.conclusion);
+  });
+
+  it("這一場的來源送到模型：電話是 phone_call、舊手機不帶就是 unspecified（票 #184）", async () => {
+    const seen: DraftRequest[] = [];
+    const app = makeApp({
+      providers: createFakeProviders({
+        llm: {
+          draft: (request) => {
+            seen.push(request);
+            return FIXED_DRAFT_PLAN;
+          },
+        },
+      }),
+    });
+    const token = await tokenFor(uniqueWorkspace());
+
+    const phone = await call<DraftJson>(app, "POST", "/v1/recordings/rec_source_phone/draft", {
+      token,
+      json: draftRequestJson("林經理：總部這邊就能簽。", BRAND_QINGHE, { source: "DRAFT_SOURCE_PHONE_CALL" }),
+    });
+    // 舊手機：請求裡根本沒有這個欄位（不是空字串），照常產生草稿。
+    const legacy = await call<DraftJson>(app, "POST", "/v1/recordings/rec_source_legacy/draft", {
+      token,
+      json: draftRequestJson("林經理：總部這邊就能簽。", BRAND_QINGHE),
+    });
+
+    expect(phone.status).toBe(201);
+    expect(legacy.status).toBe(201);
+    expect(seen.map((request) => request.source)).toEqual(["phone_call", "unspecified"]);
+  });
+
+  it("同一場錄音換了來源重送：還是同一份草稿，模型也只跑一次（票 #184）", async () => {
+    let modelCalls = 0;
+    const app = makeApp({
+      providers: createFakeProviders({
+        llm: {
+          draft: () => {
+            modelCalls += 1;
+            return FIXED_DRAFT_PLAN;
+          },
+        },
+      }),
+    });
+    const token = await tokenFor(uniqueWorkspace());
+    const first = await call<DraftJson>(app, "POST", `/v1/recordings/${RECORDING}/draft`, {
+      token,
+      json: draftRequestJson("林經理：總部這邊就能簽。", BRAND_QINGHE, { source: "DRAFT_SOURCE_MEETING" }),
+    });
+    const replay = await call<DraftJson>(app, "POST", `/v1/recordings/${RECORDING}/draft`, {
+      token,
+      json: draftRequestJson("林經理：總部這邊就能簽。", BRAND_QINGHE, { source: "DRAFT_SOURCE_PHONE_CALL" }),
+    });
+
+    expect(first.status).toBe(201);
+    expect(replay.status).toBe(200);
+    // 重送拿到完整結果：整份草稿逐欄相同，不是只有 id。
+    expect(replay.body).toEqual(first.body);
+    // 來源不是鍵的一部分：換了來源重送不會再叫一次模型，也不會多一份草稿。
+    expect(modelCalls).toBe(1);
+  });
+
+  it("來源是列舉以外的值：查草稿與扣額度之前就回 400，缺欄位與 0 照舊（票 #184）", async () => {
+    let modelCalls = 0;
+    const app = makeApp({
+      providers: createFakeProviders({
+        llm: {
+          draft: () => {
+            modelCalls += 1;
+            return FIXED_DRAFT_PLAN;
+          },
+        },
+      }),
+    });
+    const token = await tokenFor(uniqueWorkspace());
+    const quotaBefore = await quotaUsage();
+
+    const unknown = await call<{ error: { code: string } }>(app, "POST", "/v1/recordings/rec_source_999/draft", {
+      token,
+      json: draftRequestJson("林經理：總部這邊就能簽。", BRAND_QINGHE, { source: 999 }),
+    });
+
+    expect(unknown.status).toBe(400);
+    expect(unknown.body.error.code).toBe("bad_request");
+    // 沒有叫模型、沒有扣額度：拒絕發生在 peekDraft 與 spendQuota 之前。
+    expect(modelCalls).toBe(0);
+    expect(await quotaUsage()).toEqual(quotaBefore);
+    // 被擋掉的請求沒有留下草稿：同一個錄音補送合法請求是「新建」而不是重播。
+    const retry = await call<DraftJson>(app, "POST", "/v1/recordings/rec_source_999/draft", {
+      token,
+      json: draftRequestJson("林經理：總部這邊就能簽。", BRAND_QINGHE, { source: "DRAFT_SOURCE_UNSPECIFIED" }),
+    });
+    expect(retry.status).toBe(201);
+    expect(modelCalls).toBe(1);
   });
 
   it("沒有指定品牌是合法狀態：空與缺欄位都建立草稿，品牌 id 由錄音派生且重試不變", async () => {

@@ -1,0 +1,60 @@
+{
+  "name": "draft-source",
+  "note": "草稿請求新增可選的 source：這一場是會議、電話、LINE 通話還是匯入的錄音檔。舊手機不帶＝DRAFT_SOURCE_UNSPECIFIED，prompt 與今天逐位元相同（草稿的結構與其他欄位都不變）；其他來源只換掉 prompt 指涉這一場的那個名詞，其餘一字不動。 期限規則那一句講的是之後要再開的會，不是這一場：任何來源都必須原樣保留，所以 UNSPECIFIED／MEETING 是「這一場的每一處都叫會議」，其他來源只剩那一處。",
+  "request": {
+    "brand_id": "",
+    "transcript": [
+      {
+        "speaker_label": "林經理",
+        "start_ms": "0",
+        "end_ms": "12000",
+        "text": "我們門市的欄位跟你們不太一樣。"
+      }
+    ],
+    "started_at": "2026-12-11T06:00:00Z",
+    "timezone": "Asia/Taipei",
+    "duration_ms": "12000",
+    "segment_count": 1,
+    "missing_ranges": []
+  },
+  "request_extra": {
+    "source": "DRAFT_SOURCE_PHONE_CALL"
+  },
+  "expect": {
+    "legacy_source": "DRAFT_SOURCE_UNSPECIFIED",
+    "legacy_json_has_source_key": false,
+    "sentences": [
+      {
+        "source": "DRAFT_SOURCE_UNSPECIFIED",
+        "kind": "unspecified",
+        "same_as_today": true,
+        "sentence": "讀完一場業務與客戶的會議逐字稿"
+      },
+      {
+        "source": "DRAFT_SOURCE_MEETING",
+        "kind": "meeting",
+        "same_as_today": true,
+        "sentence": "讀完一場業務與客戶的會議逐字稿"
+      },
+      {
+        "source": "DRAFT_SOURCE_PHONE_CALL",
+        "kind": "phone_call",
+        "same_as_today": false,
+        "sentence": "讀完一場業務與客戶的通話逐字稿"
+      },
+      {
+        "source": "DRAFT_SOURCE_LINE_CALL",
+        "kind": "line_call",
+        "same_as_today": false,
+        "sentence": "讀完一場業務與客戶的 LINE 通話逐字稿"
+      },
+      {
+        "source": "DRAFT_SOURCE_IMPORTED_AUDIO",
+        "kind": "imported_audio",
+        "same_as_today": false,
+        "sentence": "讀完一場業務與客戶的錄音逐字稿"
+      }
+    ],
+    "unchanged_sentence": "due 是業務要完成這件事的期限，不是會議或活動發生的時間。"
+  }
+}
