@@ -16,6 +16,7 @@ import com.toptomcruise.missy.v2.TodoDueState
 import com.toptomcruise.missy.v2.TodoState
 import com.toptomcruise.missy.v2.TranscriptCoverage
 import com.toptomcruise.missy.v2.DraftAssignmentStatus
+import com.toptomcruise.missy.v2.data.calendar.storageString
 import com.toptomcruise.missy.v2.data.deal.CrossBrandRetry
 import com.toptomcruise.missy.v2.data.deal.DealAssignmentRetry
 import com.toptomcruise.missy.v2.data.deal.DealAssignKind
@@ -60,6 +61,7 @@ import com.toptomcruise.missy.v2.data.handoff.AndroidRecorderHelperGateway
 import com.toptomcruise.missy.v2.data.handoff.LastHandoffReading
 import com.toptomcruise.missy.v2.data.handoff.RecorderHelperGateway
 import com.toptomcruise.missy.v2.data.handoff.RecorderHelperReading
+import com.toptomcruise.missy.v2.data.recording.PendingRecordingStart
 import com.toptomcruise.missy.v2.data.upload.ProcessingCoordinator
 import com.toptomcruise.missy.v2.designsystem.MissySnackbarTiming
 import com.toptomcruise.missy.v2.designsystem.NO_BREAK_SPACE
@@ -117,7 +119,6 @@ class T1Presenter(
     var requestMicrophone: () -> Unit = {}
     var requestNotifications: (() -> Unit)? = null
     private var notificationAsked = false
-    private var pendingStartAfterNotification = false
     private var micDenied = false
     /** 剛按完登出所有裝置：回到登入畫面時多一句說明，開始登入或登入完成就收掉。 */
     private var loggedOutAll = false
@@ -214,6 +215,8 @@ class T1Presenter(
      */
     fun bind(next: MissyRepository?) {
         if (next === repository) return
+        // 換帳號／登出：上一個帳號的待開始請求立刻取消，晚到的權限／空間回呼不能再拿它開錄音。
+        repository?.let { old -> runCatching { old.clearPendingRecordingStart() } }
         bound?.cancel()
         stopPlayback()
         noticeJob?.cancel()
@@ -237,7 +240,6 @@ class T1Presenter(
         recordingId.value = null
         retries.clear()
         recordingNavigation = RecordingNavigation()
-        pendingStartAfterNotification = false
         startingRecording = false
         sync = SyncUi(true, 0)
         gmailState = GmailConnectionUi()
@@ -298,6 +300,7 @@ class T1Presenter(
         }.launchIn(jobs)
         source.recordingError.onEach {
             if (it != null) startingRecording = false
+            rebuild()
         }.launchIn(jobs)
         source.sync().onEach {
             sync = it
@@ -596,8 +599,28 @@ class T1Presenter(
     /** 已經送出開始錄音、等系統真的開場前，連按第二次不開第二場。 */
     private var startingRecording = false
 
-    override fun startRecording() {
+    override fun startRecording() = beginStartRecording(occurrenceKey = null)
+
+    override fun startRecordingForOccurrence(occurrenceKey: String) =
+        beginStartRecording(occurrenceKey.takeIf { it.isNotBlank() })
+
+    private fun beginStartRecording(occurrenceKey: String?) {
         val data = repository ?: return
+        if (startingRecording) return
+        // 按下的那一刻產生一筆待開始請求（帳號、行程、請求編號）；存在本帳號 Vault 的 local_setting，
+        // 權限／空間回呼與 Activity 重建都只認這一筆，不存標題。
+        val request = PendingRecordingStart(
+            workspaceId = data.workspaceId,
+            occurrenceKey = occurrenceKey,
+            requestId = java.util.UUID.randomUUID().toString(),
+        )
+        data.savePendingRecordingStart(request)
+        // 新的一次開始先把上一次留下的訊息收掉，避免重按還看到上一次的錯誤。
+        data.clearRecordingError()
+        checkMicrophoneAndContinue(data, request)
+    }
+
+    private fun checkMicrophoneAndContinue(data: MissyRepository, request: PendingRecordingStart) {
         if (!data.hasMicrophonePermission()) {
             micDenied = true
             rebuild()
@@ -608,34 +631,74 @@ class T1Presenter(
         micDenied = false
         rebuild()
         if (data.availableRecordingMinutes() in 0..29) {
-            _ui.value = _ui.value.copy(sheet = SheetState(SheetKind.Storage))
+            _ui.value = _ui.value.copy(sheet = SheetState(SheetKind.Storage, pendingRequestId = request.requestId))
             return
         }
-        beginRecording()
+        beginRecording(data, request)
+    }
+
+    /** 只認按下時存下、而且仍屬於目前登入帳號的那一筆請求；帳號不同／登出／取消就清掉回 null。 */
+    private fun activePendingRequest(data: MissyRepository): PendingRecordingStart? {
+        val request = data.pendingRecordingStart() ?: return null
+        val current = auth.state.value
+        val valid = request.workspaceId == data.workspaceId &&
+            current.signedIn &&
+            current.workspaceId == data.workspaceId
+        if (!valid) {
+            data.clearPendingRecordingStart()
+            return null
+        }
+        return request
+    }
+
+    /** 麥克風權限回來：只認按下時那一筆請求；換帳號、登出、取消或讀不到就不開始也不提示。 */
+    fun finishMicrophonePermission(granted: Boolean) {
+        val data = repository
+        if (data == null) {
+            clearNotice()
+            return
+        }
+        val request = activePendingRequest(data)
+        if (request == null) {
+            clearNotice()
+            return
+        }
+        if (!granted) {
+            data.clearPendingRecordingStart()
+            notice("沒有麥克風權限，無法錄音")
+            return
+        }
+        checkMicrophoneAndContinue(data, request)
     }
 
     /**
      * Android 13+ 的通知權限在使用者第一次要錄音時問，時機才說得通；
      * 拒絕也照常開始錄音，草稿仍在首頁，不擋主流程。
      */
-    private fun beginRecording() {
-        if (pendingStartAfterNotification) return
-        val request = requestNotifications
-        if (!notificationAsked && request != null) {
+    private fun beginRecording(data: MissyRepository, request: PendingRecordingStart) {
+        val listener = requestNotifications
+        if (!notificationAsked && listener != null) {
             notificationAsked = true
-            pendingStartAfterNotification = true
-            runCatching { request() }.onFailure { finishNotificationPermission() }
+            runCatching { listener() }.onFailure { finishNotificationPermission() }
             return
         }
-        startNow()
+        startNow(data, request)
     }
 
     fun finishNotificationPermission() {
         // 系統對話框回來：權限可能剛被開啟或關掉，先讓首頁的提示卡跟上，再繼續原本的錄音流程。
         refreshNotificationPermission()
-        if (!pendingStartAfterNotification) return
-        pendingStartAfterNotification = false
-        startNow()
+        val data = repository
+        if (data == null) {
+            clearNotice()
+            return
+        }
+        val request = activePendingRequest(data)
+        if (request == null) {
+            clearNotice()
+            return
+        }
+        startNow(data, request)
     }
 
     /**
@@ -654,25 +717,45 @@ class T1Presenter(
             android.content.pm.PackageManager.PERMISSION_GRANTED
     }.getOrDefault(true)
 
-    private fun startNow() {
-        val data = repository ?: return
+    private fun startNow(data: MissyRepository, request: PendingRecordingStart) {
         if (startingRecording) return
         // 冷啟動或通知／空間回呼之後都可能拖了一段時間；真正開新場前再查一次。
         // 查不到未結束場次時也一律不開，未知狀態不能放行第二場。
         if (!data.canStartNewRecording()) {
+            data.clearPendingRecordingStart()
             _ui.value = _ui.value.copy(screen = T1Screen.Home, sheet = null)
             data.refreshHome()
             return
         }
         startingRecording = true
-        val id = data.startRecording()
+        data.clearPendingRecordingStart()
+        val id = data.startRecording(meetingId = request.occurrenceKey.orEmpty())
         recordingNavigation.onUserStart(id)
         _ui.value = _ui.value.copy(screen = T1Screen.Recording, sheet = null)
     }
 
-    override fun startRecordingAnyway() {
+    override fun startRecordingAnyway() = startRecordingFromStorage(requestId = null)
+
+    override fun startRecordingAnyway(requestId: String) = startRecordingFromStorage(requestId)
+
+    /** 空間不足面板的「仍要開始」：只認那一筆有效的待開始請求，取消／換帳號就不開始也不提示。 */
+    private fun startRecordingFromStorage(requestId: String?) {
+        val data = repository
+        if (data == null) {
+            _ui.value = _ui.value.copy(sheet = null)
+            clearNotice()
+            return
+        }
+        val request = activePendingRequest(data)
+        if (request == null) {
+            _ui.value = _ui.value.copy(sheet = null)
+            clearNotice()
+            return
+        }
+        // 舊面板晚到的回呼不能關掉／影響現在這筆更新的請求。
+        if (requestId != null && request.requestId != requestId) return
         _ui.value = _ui.value.copy(sheet = null)
-        beginRecording()
+        beginRecording(data, request)
     }
 
     override fun openStopConfirm() {
@@ -1662,6 +1745,7 @@ class T1Presenter(
     }
 
     override fun dismissSheet() {
+        if (_ui.value.sheet?.kind == SheetKind.Storage) repository?.clearPendingRecordingStart()
         _ui.value = _ui.value.copy(sheet = null)
     }
 
@@ -2236,6 +2320,7 @@ class T1Presenter(
             transcriptUntilLabel = null,
             callLabel = toCallLabel(ui.callLabel),
             callDurationLabel = ui.durationMs.takeIf { it > 0 }?.let { T1Format.durationShort(it) },
+            meetingTitle = ui.meetingTitle,
         )
     }
 
@@ -2269,8 +2354,9 @@ class T1Presenter(
         val nextEvent = when (val next = ui.nextEvent) {
             NextEventUi.Absent -> HomeNextEvent.Absent
             NextEventUi.None -> HomeNextEvent.None
+            NextEventUi.Loading -> HomeNextEvent.Loading
             is NextEventUi.Present -> HomeNextEvent.Present(
-                occurrenceKey = "${next.occurrenceKey.calendarId}|${next.occurrenceKey.eventId}|${next.occurrenceKey.instanceStartMs}",
+                occurrenceKey = next.occurrenceKey.storageString(),
                 title = next.title,
                 timeLabel = next.timeLabel,
                 countdownLabel = next.countdownLabel,
@@ -2297,6 +2383,7 @@ class T1Presenter(
             snoozedUntilMs = it.snoozedUntilMs,
             snoozedUntilLabel = it.snoozedUntilMs?.let { wake -> T1Format.snoozeWake(wake, nowMs) },
             callLabel = toCallLabel(it.callLabel),
+            meetingTitle = it.meetingTitle,
         )
         return HomeView(
             nextEvent = nextEvent,
@@ -2441,6 +2528,7 @@ class T1Presenter(
             letterActions = ui.letterActions,
             deal = ui.deal?.let(::toDraftDeal),
             callLabel = toCallLabel(ui.callLabel),
+            meetingTitle = ui.meetingTitle,
             remoteOnly = remoteOnly,
         )
     }
@@ -2624,6 +2712,7 @@ class T1Presenter(
             )
         },
         callLabel = toCallLabel(ui.callLabel),
+        meetingTitle = ui.meetingTitle,
     )
 
     private fun toTodo(

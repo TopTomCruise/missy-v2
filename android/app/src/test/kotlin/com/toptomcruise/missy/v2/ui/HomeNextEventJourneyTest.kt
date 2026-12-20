@@ -15,6 +15,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.toptomcruise.missy.v2.DraftState
 import com.toptomcruise.missy.v2.data.FakeCloudApi
 import com.toptomcruise.missy.v2.data.FixedClock
 import com.toptomcruise.missy.v2.data.account.TestDatabaseDirs
@@ -31,6 +32,7 @@ import com.toptomcruise.missy.v2.data.platform.NetworkMonitor
 import com.toptomcruise.missy.v2.data.recording.RecorderState
 import com.toptomcruise.missy.v2.data.recording.RecordingRecovery
 import com.toptomcruise.missy.v2.data.recording.RecordingRuntime
+import com.toptomcruise.missy.v2.data.recording.RecordingStart
 import com.toptomcruise.missy.v2.data.recording.RecordingService
 import com.toptomcruise.missy.v2.data.state.MissyRepository
 import com.toptomcruise.missy.v2.data.state.NextEventUi
@@ -38,9 +40,12 @@ import com.toptomcruise.missy.v2.data.testDatabase
 import com.toptomcruise.missy.v2.data.upload.ProcessingCoordinator
 import com.toptomcruise.missy.v2.data.upload.SegmentUploader
 import com.toptomcruise.missy.v2.designsystem.MissyTheme
+import com.toptomcruise.missy.v2.draft
+import com.toptomcruise.missy.v2.summary
 import java.io.IOException
 import java.time.Instant
 import java.time.ZoneId
+import java.util.concurrent.CountDownLatch
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -49,6 +54,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.runBlocking
+import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -246,6 +252,627 @@ class HomeNextEventJourneyTest {
     }
 
     @Test
+    fun nextEventStartPassesOccurrenceKeyToServiceIntentWithoutTitle() {
+        shadowOf(context).grantPermissions(android.Manifest.permission.RECORD_AUDIO)
+        awaitCalendarReady(repository)
+        repository.setCalendarSelected("work", true)
+        awaitPresenter { (presenter.ui.value.home.nextEvent as? HomeNextEvent.Present)?.title == "晴禾選品・五店擴點討論" }
+        show()
+        waitForText("開始錄音")
+
+        compose.onNode(textContains("開始錄音") and hasClickAction()).performScrollTo().performClick()
+        compose.waitForIdle()
+
+        val started = shadowOf(context).nextStartedService
+        assertEquals(RecordingService.ACTION_START, started?.action)
+        assertEquals("work|ev_next|0", started?.getStringExtra(RecordingService.EXTRA_MEETING_ID))
+        assertFalse(
+            "行程標題不能放進啟動錄音服務的 intent",
+            started?.extras?.toString()?.contains("晴禾選品・五店擴點討論") == true,
+        )
+        assertNull("一次只開一場", shadowOf(context).nextStartedService)
+    }
+
+    @Test
+    fun nextCardNotOnCalendarRowDoesNotCarryOccurrence() {
+        shadowOf(context).grantPermissions(android.Manifest.permission.RECORD_AUDIO)
+        awaitCalendarReady(repository)
+        repository.setCalendarSelected("work", true)
+        awaitPresenter { (presenter.ui.value.home.nextEvent as? HomeNextEvent.Present)?.title == "晴禾選品・五店擴點討論" }
+        show()
+
+        compose.onNode(textContains("不在行事曆上？現在錄一場") and hasClickAction()).performScrollTo().performClick()
+        compose.waitForIdle()
+
+        val started = shadowOf(context).nextStartedService
+        assertEquals(RecordingService.ACTION_START, started?.action)
+        assertEquals("", started?.getStringExtra(RecordingService.EXTRA_MEETING_ID))
+        assertFalse(started?.extras?.toString()?.contains("晴禾選品") == true)
+    }
+
+    @Test
+    fun todayNoNextManualEntryDoesNotCarryOccurrence() {
+        source.events = emptyList()
+        shadowOf(context).grantPermissions(android.Manifest.permission.RECORD_AUDIO)
+        awaitCalendarReady(repository)
+        repository.setCalendarSelected("work", true)
+        awaitPresenter { presenter.ui.value.home.nextEvent == HomeNextEvent.None }
+        show()
+        waitForText("現在錄一場")
+
+        compose.onNode(textContains("現在錄一場") and hasClickAction()).performScrollTo().performClick()
+        compose.waitForIdle()
+
+        val started = shadowOf(context).nextStartedService
+        assertEquals(RecordingService.ACTION_START, started?.action)
+        assertEquals("", started?.getStringExtra(RecordingService.EXTRA_MEETING_ID))
+    }
+
+    @Test
+    fun noCalendarPermissionManualEntryDoesNotCarryOccurrence() {
+        permission.set(false)
+        shadowOf(context).grantPermissions(android.Manifest.permission.RECORD_AUDIO)
+        repository.refreshCalendarPermission()
+        awaitPresenter { presenter.ui.value.home.nextEvent == HomeNextEvent.Absent && !presenter.ui.value.calendar.allowed }
+        show()
+        waitForText("現在錄一場")
+
+        compose.onNode(textContains("現在錄一場") and hasClickAction()).performScrollTo().performClick()
+        compose.waitForIdle()
+
+        val started = shadowOf(context).nextStartedService
+        assertEquals(RecordingService.ACTION_START, started?.action)
+        assertEquals("", started?.getStringExtra(RecordingService.EXTRA_MEETING_ID))
+    }
+
+    @Test
+    fun pressingNextEventFixesOccurrenceAcrossNotificationPermissionAndNextEventChange() {
+        shadowOf(context).grantPermissions(android.Manifest.permission.RECORD_AUDIO)
+        awaitCalendarReady(repository)
+        repository.setCalendarSelected("work", true)
+        awaitPresenter { (presenter.ui.value.home.nextEvent as? HomeNextEvent.Present)?.title == "晴禾選品・五店擴點討論" }
+        var notificationRequests = 0
+        presenter.requestNotifications = { notificationRequests++ }
+        show()
+        waitForText("開始錄音")
+
+        compose.onNode(textContains("開始錄音") and hasClickAction()).performScrollTo().performClick()
+        compose.waitForIdle()
+        assertEquals(1, notificationRequests)
+        assertNull("通知權限回來前還沒送出開始錄音", shadowOf(context).nextStartedService)
+        assertEquals(T1Screen.Home, presenter.ui.value.screen)
+
+        // 通知權限對話框期間行事曆重讀，下一場換成另一場。
+        source.events = listOf(
+            event("ev_later", "後來的下一場", start = "2026-12-18T07:30:00Z", end = "2026-12-18T08:30:00Z"),
+        )
+        repository.refreshCalendar()
+        awaitPresenter { (presenter.ui.value.home.nextEvent as? HomeNextEvent.Present)?.title == "後來的下一場" }
+
+        presenter.finishNotificationPermission()
+        compose.waitForIdle()
+
+        val started = shadowOf(context).nextStartedService
+        assertEquals(RecordingService.ACTION_START, started?.action)
+        assertEquals("按下那一刻的行程", "work|ev_next|0", started?.getStringExtra(RecordingService.EXTRA_MEETING_ID))
+        assertNull("一次只開一場", shadowOf(context).nextStartedService)
+    }
+
+    @Test
+    fun storagePanelKeepsPressedOccurrenceWhenNextEventChanges() {
+        installAccount(acceptedConsent = false, storageAvailableBytes = { 5L * 16_000L * 2 * 60 })
+        shadowOf(context).grantPermissions(android.Manifest.permission.RECORD_AUDIO)
+        awaitCalendarReady(repository)
+        repository.setCalendarSelected("work", true)
+        awaitPresenter { (presenter.ui.value.home.nextEvent as? HomeNextEvent.Present)?.title == "晴禾選品・五店擴點討論" }
+        show()
+        waitForText("開始錄音")
+
+        compose.onNode(textContains("開始錄音") and hasClickAction()).performScrollTo().performClick()
+        compose.waitForIdle()
+        assertEquals(SheetKind.Storage, presenter.ui.value.sheet?.kind)
+        assertNull(shadowOf(context).nextStartedService)
+
+        source.events = listOf(
+            event("ev_later", "後來的下一場", start = "2026-12-18T07:30:00Z", end = "2026-12-18T08:30:00Z"),
+        )
+        repository.refreshCalendar()
+        awaitPresenter { (presenter.ui.value.home.nextEvent as? HomeNextEvent.Present)?.title == "後來的下一場" }
+        waitForText("仍要開始")
+        compose.onNode(textContains("仍要開始") and hasClickAction()).performClick()
+        compose.waitForIdle()
+
+        val started = shadowOf(context).nextStartedService
+        assertEquals(RecordingService.ACTION_START, started?.action)
+        assertEquals("按下那一刻的行程", "work|ev_next|0", started?.getStringExtra(RecordingService.EXTRA_MEETING_ID))
+    }
+
+    @Test
+    fun microphoneGrantKeepsPressedOccurrenceWhenNextEventChanges() {
+        awaitCalendarReady(repository)
+        repository.setCalendarSelected("work", true)
+        awaitPresenter { (presenter.ui.value.home.nextEvent as? HomeNextEvent.Present)?.title == "晴禾選品・五店擴點討論" }
+        show()
+        waitForText("開始錄音")
+
+        compose.onNode(textContains("開始錄音") and hasClickAction()).performScrollTo().performClick()
+        compose.waitForIdle()
+        assertEquals(1, microphoneRequests)
+        assertNull(shadowOf(context).nextStartedService)
+
+        source.events = listOf(
+            event("ev_later", "後來的下一場", start = "2026-12-18T07:30:00Z", end = "2026-12-18T08:30:00Z"),
+        )
+        repository.refreshCalendar()
+        awaitPresenter { (presenter.ui.value.home.nextEvent as? HomeNextEvent.Present)?.title == "後來的下一場" }
+        shadowOf(context).grantPermissions(android.Manifest.permission.RECORD_AUDIO)
+        presenter.finishMicrophonePermission(true)
+        compose.waitForIdle()
+
+        val started = shadowOf(context).nextStartedService
+        assertEquals(RecordingService.ACTION_START, started?.action)
+        assertEquals("按下那一刻的行程", "work|ev_next|0", started?.getStringExtra(RecordingService.EXTRA_MEETING_ID))
+    }
+
+    @Test
+    fun resumeInterruptedRecordingKeepsOriginalMeetingAndDoesNotRewriteTitle() {
+        shadowOf(context).grantPermissions(android.Manifest.permission.RECORD_AUDIO)
+        awaitCalendarReady(repository)
+        repository.setCalendarSelected("work", true)
+        awaitPresenter { (presenter.ui.value.home.nextEvent as? HomeNextEvent.Present)?.title == "晴禾選品・五店擴點討論" }
+        show()
+        waitForText("開始錄音")
+        compose.onNode(textContains("開始錄音") and hasClickAction()).performScrollTo().performClick()
+        compose.waitForIdle()
+        val startIntent = shadowOf(context).nextStartedService!!
+        val recordingId = startIntent.getStringExtra(RecordingService.EXTRA_RECORDING_ID)!!
+        val created = RecordingStart.begin(
+            vault = vault,
+            recordingId = recordingId,
+            workspaceId = startIntent.getStringExtra(RecordingService.EXTRA_WORKSPACE_ID)!!,
+            deviceId = "dev_test",
+            meetingId = startIntent.getStringExtra(RecordingService.EXTRA_MEETING_ID).orEmpty(),
+            brandId = startIntent.getStringExtra(RecordingService.EXTRA_BRAND_ID).orEmpty(),
+            consentVersion = startIntent.getIntExtra(RecordingService.EXTRA_CONSENT_VERSION, 0),
+            nowMs = clock.now,
+        )
+
+        source.events = listOf(event("ev_next", "改名後的會議"))
+        repository.refreshCalendar()
+        awaitPresenter { repository.calendarSnapshot()?.events?.singleOrNull()?.title == "改名後的會議" }
+        presenter.backHome()
+        compose.waitForIdle()
+        waitForText("接著錄")
+        compose.onNode(textContains("接著錄") and hasClickAction()).performClick()
+        compose.waitForIdle()
+
+        val resumedIntent = shadowOf(context).nextStartedService!!
+        assertEquals(RecordingService.ACTION_START, resumedIntent.action)
+        assertEquals(recordingId, resumedIntent.getStringExtra(RecordingService.EXTRA_RECORDING_ID))
+        assertEquals("work|ev_next|0", resumedIntent.getStringExtra(RecordingService.EXTRA_MEETING_ID))
+        assertFalse(resumedIntent.extras?.toString()?.contains("改名後的會議") == true)
+        val resumed = RecordingStart.begin(
+            vault = vault,
+            recordingId = recordingId,
+            workspaceId = resumedIntent.getStringExtra(RecordingService.EXTRA_WORKSPACE_ID)!!,
+            deviceId = "dev_test",
+            meetingId = resumedIntent.getStringExtra(RecordingService.EXTRA_MEETING_ID).orEmpty(),
+            brandId = resumedIntent.getStringExtra(RecordingService.EXTRA_BRAND_ID).orEmpty(),
+            consentVersion = resumedIntent.getIntExtra(RecordingService.EXTRA_CONSENT_VERSION, 0),
+            nowMs = clock.now + 60_000,
+        )
+        assertEquals(created.started_at, resumed.started_at)
+        assertEquals("晴禾選品・五店擴點討論", vault.meetingLabel(recordingId)?.title)
+    }
+
+    @Test
+    fun retryAfterStartFailureClearsPreviousErrorMessage() {
+        shadowOf(context).grantPermissions(android.Manifest.permission.RECORD_AUDIO)
+        awaitCalendarReady(repository)
+        repository.setCalendarSelected("work", true)
+        awaitPresenter { (presenter.ui.value.home.nextEvent as? HomeNextEvent.Present)?.title == "晴禾選品・五店擴點討論" }
+        show()
+        waitForText("開始錄音")
+        compose.onNode(textContains("開始錄音") and hasClickAction()).performScrollTo().performClick()
+        compose.waitForIdle()
+        assertEquals(RecordingService.ACTION_START, shadowOf(context).nextStartedService?.action)
+
+        RecordingRuntime.fail("ws_a", "麥克風打不開")
+        awaitPresenter { repository.recordingError.value == "麥克風打不開" }
+        presenter.backHome()
+        compose.waitForIdle()
+        waitForText("開始錄音")
+
+        compose.onNode(textContains("開始錄音") and hasClickAction()).performScrollTo().performClick()
+        compose.waitForIdle()
+
+        assertNull("重新按開始錄音不能還看到上一次的錯誤", repository.recordingError.value)
+        assertFalse(presenter.ui.value.home.microphoneDenied)
+        assertEquals(T1Screen.Recording, presenter.ui.value.screen)
+        val retryIntent = shadowOf(context).nextStartedService
+        assertEquals(RecordingService.ACTION_START, retryIntent?.action)
+        val retryId = retryIntent!!.getStringExtra(RecordingService.EXTRA_RECORDING_ID)!!
+        RecordingRuntime.begin(retryId)
+        RecordingRuntime.publish(
+            RecordingRuntime.Live(
+                recordingId = retryId,
+                workspaceId = "ws_a",
+                startedAtMs = clock.now,
+                elapsedMs = 0,
+                segmentsSaved = 0,
+                silencedSinceMs = null,
+                levels = emptyList(),
+                autoStopAtMs = clock.now + 60_000,
+            ),
+        )
+        awaitPresenter { presenter.ui.value.recording?.recordingId == retryId }
+        assertNull("新的錄音畫面不能帶著上一次的失敗訊息", presenter.ui.value.recording?.error)
+    }
+
+    @Test
+    fun switchingAccountAfterStoragePressDoesNotStartInEitherAccount() {
+        installAccount(acceptedConsent = false, storageAvailableBytes = { 5L * 16_000L * 2 * 60 })
+        shadowOf(context).grantPermissions(android.Manifest.permission.RECORD_AUDIO)
+        awaitCalendarReady(repository)
+        repository.setCalendarSelected("work", true)
+        awaitPresenter { (presenter.ui.value.home.nextEvent as? HomeNextEvent.Present)?.title == "晴禾選品・五店擴點討論" }
+        show()
+        waitForText("開始錄音")
+        compose.onNode(textContains("開始錄音") and hasClickAction()).performScrollTo().performClick()
+        compose.waitForIdle()
+        assertEquals(SheetKind.Storage, presenter.ui.value.sheet?.kind)
+        assertTrue(
+            "按下的那一刻要留下待開始的請求（只放行程編號）",
+            vault.setting("pending_recording_start_v1")?.contains("work|ev_next|0") == true,
+        )
+
+        val otherVault = Vault(testDatabase(), clock, { taipei })
+        val otherSource = FakeSource().apply { events = listOf(event("ev_b", "乙帳號的會議")) }
+        val other = newRepo(otherVault, otherSource, { true }, "ws_b", clock)
+        authApi.googleSessionResult = GoogleSession("tok_b", "ws_b")
+        runBlocking { auth.signInWithGoogle { "id-token" } }
+        shadowOf(Looper.getMainLooper()).idle()
+        presenter.bind(other.repo)
+        compose.waitForIdle()
+
+        presenter.startRecordingAnyway()
+        compose.waitForIdle()
+        assertNull("換帳號後不能拿上一個帳號的仍要錄開始新錄音", shadowOf(context).nextStartedService)
+        assertTrue("乙帳號不能多錄一場", otherVault.allSessions().isEmpty())
+        assertTrue("甲帳號也不能補錄", vault.allSessions().isEmpty())
+        assertNull("甲的待開始請求要清掉", vault.setting("pending_recording_start_v1"))
+    }
+
+    @Test
+    fun switchingAccountThenMicrophoneGrantDoesNotStartInEitherAccount() {
+        awaitCalendarReady(repository)
+        repository.setCalendarSelected("work", true)
+        awaitPresenter { (presenter.ui.value.home.nextEvent as? HomeNextEvent.Present)?.title == "晴禾選品・五店擴點討論" }
+        show()
+        waitForText("開始錄音")
+        compose.onNode(textContains("開始錄音") and hasClickAction()).performScrollTo().performClick()
+        compose.waitForIdle()
+        assertEquals(1, microphoneRequests)
+        assertNull(shadowOf(context).nextStartedService)
+        assertTrue(
+            "等麥克風權限時也要記下待開始的請求",
+            vault.setting("pending_recording_start_v1")?.contains("work|ev_next|0") == true,
+        )
+
+        val otherVault = Vault(testDatabase(), clock, { taipei })
+        val otherSource = FakeSource().apply { events = listOf(event("ev_b", "乙帳號的會議")) }
+        val other = newRepo(otherVault, otherSource, { true }, "ws_b", clock)
+        authApi.googleSessionResult = GoogleSession("tok_b", "ws_b")
+        runBlocking { auth.signInWithGoogle { "id-token" } }
+        shadowOf(Looper.getMainLooper()).idle()
+        presenter.bind(other.repo)
+        compose.waitForIdle()
+
+        shadowOf(context).grantPermissions(android.Manifest.permission.RECORD_AUDIO)
+        presenter.finishMicrophonePermission(true)
+        compose.waitForIdle()
+
+        assertNull("換帳號後麥克風權限回來不能開錄音", shadowOf(context).nextStartedService)
+        assertTrue("乙帳號要到 0 場", otherVault.allSessions().isEmpty())
+        assertTrue("甲帳號也不能多錄", vault.allSessions().isEmpty())
+        assertNull("不能跳提示", presenter.ui.value.notice)
+        assertNull("甲的待開始請求要清掉", vault.setting("pending_recording_start_v1"))
+    }
+
+    @Test
+    fun recreatedPresenterSameAccountMicrophoneGrantUsesOriginalOccurrence() {
+        awaitCalendarReady(repository)
+        repository.setCalendarSelected("work", true)
+        awaitPresenter { (presenter.ui.value.home.nextEvent as? HomeNextEvent.Present)?.title == "晴禾選品・五店擴點討論" }
+        show()
+        waitForText("開始錄音")
+        compose.onNode(textContains("開始錄音") and hasClickAction()).performScrollTo().performClick()
+        compose.waitForIdle()
+        assertEquals(1, microphoneRequests)
+        assertNull(shadowOf(context).nextStartedService)
+        val saved = vault.setting("pending_recording_start_v1")
+        assertTrue("待開始請求要撐過 Activity 重建", saved?.contains("work|ev_next|0") == true)
+        assertFalse("待開始請求不能放標題", saved?.contains("晴禾選品・五店擴點討論") == true)
+
+        // Activity 重建：同一個帳號、同一組 repository/auth 的新 presenter 收到權限結果。
+        val recreated = newPresenter(repository, auth)
+        shadowOf(context).grantPermissions(android.Manifest.permission.RECORD_AUDIO)
+        recreated.finishMicrophonePermission(true)
+        shadowOf(Looper.getMainLooper()).idle()
+
+        val started = shadowOf(context).nextStartedService
+        assertEquals(RecordingService.ACTION_START, started?.action)
+        assertEquals("work|ev_next|0", started?.getStringExtra(RecordingService.EXTRA_MEETING_ID))
+        assertEquals(T1Screen.Recording, recreated.ui.value.screen)
+        assertNull(recreated.ui.value.notice)
+        assertNull("開始後要收掉待開始請求", vault.setting("pending_recording_start_v1"))
+    }
+
+    @Test
+    fun recreatedPresenterSameAccountNotificationGrantUsesOriginalOccurrence() {
+        shadowOf(context).grantPermissions(android.Manifest.permission.RECORD_AUDIO)
+        awaitCalendarReady(repository)
+        repository.setCalendarSelected("work", true)
+        awaitPresenter { (presenter.ui.value.home.nextEvent as? HomeNextEvent.Present)?.title == "晴禾選品・五店擴點討論" }
+        var notificationRequests = 0
+        presenter.requestNotifications = { notificationRequests++ }
+        show()
+        waitForText("開始錄音")
+        compose.onNode(textContains("開始錄音") and hasClickAction()).performScrollTo().performClick()
+        compose.waitForIdle()
+        assertEquals(1, notificationRequests)
+        assertNull(shadowOf(context).nextStartedService)
+
+        val recreated = newPresenter(repository, auth)
+        recreated.finishNotificationPermission()
+        shadowOf(Looper.getMainLooper()).idle()
+
+        val started = shadowOf(context).nextStartedService
+        assertEquals(RecordingService.ACTION_START, started?.action)
+        assertEquals("work|ev_next|0", started?.getStringExtra(RecordingService.EXTRA_MEETING_ID))
+        assertEquals(T1Screen.Recording, recreated.ui.value.screen)
+        assertNull("開始後要收掉待開始請求", vault.setting("pending_recording_start_v1"))
+    }
+
+    @Test
+    fun storageContinueOnlyAcceptsItsOwnRequestId() {
+        installAccount(acceptedConsent = false, storageAvailableBytes = { 5L * 16_000L * 2 * 60 })
+        shadowOf(context).grantPermissions(android.Manifest.permission.RECORD_AUDIO)
+        awaitCalendarReady(repository)
+        repository.setCalendarSelected("work", true)
+        awaitPresenter { (presenter.ui.value.home.nextEvent as? HomeNextEvent.Present)?.title == "晴禾選品・五店擴點討論" }
+        show()
+        waitForText("開始錄音")
+        compose.onNode(textContains("開始錄音") and hasClickAction()).performScrollTo().performClick()
+        compose.waitForIdle()
+        assertEquals(SheetKind.Storage, presenter.ui.value.sheet?.kind)
+        val firstId = JSONObject(vault.setting("pending_recording_start_v1")!!).getString("requestId")
+
+        presenter.startRecordingForOccurrence("work|ev_next|0")
+        val secondId = JSONObject(vault.setting("pending_recording_start_v1")!!).getString("requestId")
+        assertFalse("再按一次要是新的請求編號", firstId == secondId)
+
+        presenter.startRecordingAnyway(firstId)
+        compose.waitForIdle()
+        assertNull("舊回呼不能拿新請求開始錄音", shadowOf(context).nextStartedService)
+        assertEquals("舊回呼不能關掉新的空間面板", SheetKind.Storage, presenter.ui.value.sheet?.kind)
+
+        presenter.startRecordingAnyway(secondId)
+        compose.waitForIdle()
+        val started = shadowOf(context).nextStartedService
+        assertEquals(RecordingService.ACTION_START, started?.action)
+        assertEquals("work|ev_next|0", started?.getStringExtra(RecordingService.EXTRA_MEETING_ID))
+        assertEquals(T1Screen.Recording, presenter.ui.value.screen)
+    }
+
+    @Test
+    fun logoutThenMicrophoneCallbackDoesNotStartOrNotice() {
+        awaitCalendarReady(repository)
+        repository.setCalendarSelected("work", true)
+        awaitPresenter { (presenter.ui.value.home.nextEvent as? HomeNextEvent.Present)?.title == "晴禾選品・五店擴點討論" }
+        show()
+        waitForText("開始錄音")
+        compose.onNode(textContains("開始錄音") and hasClickAction()).performScrollTo().performClick()
+        compose.waitForIdle()
+        assertNull(shadowOf(context).nextStartedService)
+
+        assertNull(auth.signOut())
+        shadowOf(Looper.getMainLooper()).idle()
+        presenter.bind(null)
+        compose.waitForIdle()
+        shadowOf(context).grantPermissions(android.Manifest.permission.RECORD_AUDIO)
+        presenter.finishMicrophonePermission(true)
+        compose.waitForIdle()
+
+        assertNull("登出後權限回來不能開始錄音", shadowOf(context).nextStartedService)
+        assertNull("登出後回呼不能跳提示", presenter.ui.value.notice)
+        assertTrue(vault.allSessions().isEmpty())
+        assertNull("登出後要清掉待開始請求", vault.setting("pending_recording_start_v1"))
+    }
+
+    @Test
+    fun logoutBeforePresenterRebindThenMicrophoneCallbackDoesNotStartOrNotice() {
+        awaitCalendarReady(repository)
+        repository.setCalendarSelected("work", true)
+        awaitPresenter { (presenter.ui.value.home.nextEvent as? HomeNextEvent.Present)?.title == "晴禾選品・五店擴點討論" }
+        show()
+        waitForText("開始錄音")
+        compose.onNode(textContains("開始錄音") and hasClickAction()).performScrollTo().performClick()
+        compose.waitForIdle()
+        assertNull(shadowOf(context).nextStartedService)
+
+        // 登出狀態已更新，但 presenter 還沒被 bind(null)（回呼比換組先到）。
+        assertNull(auth.signOut())
+        shadowOf(Looper.getMainLooper()).idle()
+        shadowOf(context).grantPermissions(android.Manifest.permission.RECORD_AUDIO)
+        presenter.finishMicrophonePermission(true)
+        compose.waitForIdle()
+
+        assertNull("登出後、換組前的回呼也不能開始錄音", shadowOf(context).nextStartedService)
+        assertNull("登出後回呼不能跳提示", presenter.ui.value.notice)
+        assertTrue(vault.allSessions().isEmpty())
+        assertNull("登出後要清掉待開始請求", vault.setting("pending_recording_start_v1"))
+    }
+
+    @Test
+    fun corruptedPendingRequestAfterRecreationDoesNotStartOrCrashAndAllowsRetry() {
+        awaitCalendarReady(repository)
+        repository.setCalendarSelected("work", true)
+        awaitPresenter { (presenter.ui.value.home.nextEvent as? HomeNextEvent.Present)?.title == "晴禾選品・五店擴點討論" }
+        show()
+        waitForText("開始錄音")
+        compose.onNode(textContains("開始錄音") and hasClickAction()).performScrollTo().performClick()
+        compose.waitForIdle()
+        assertNull(shadowOf(context).nextStartedService)
+        assertTrue(vault.setting("pending_recording_start_v1") != null)
+
+        // 重建前把本機請求寫壞。
+        vault.setSetting("pending_recording_start_v1", "{broken-json")
+        val recreated = newPresenter(repository, auth)
+        shadowOf(context).grantPermissions(android.Manifest.permission.RECORD_AUDIO)
+        recreated.finishMicrophonePermission(true)
+        shadowOf(Looper.getMainLooper()).idle()
+
+        assertNull("重建讀到壞掉的請求不能開始錄音", shadowOf(context).nextStartedService)
+        assertNull("壞掉的請求不能跳提示", recreated.ui.value.notice)
+        assertEquals(T1Screen.Home, recreated.ui.value.screen)
+        assertNull("壞掉的請求要清掉", vault.setting("pending_recording_start_v1"))
+
+        // 回首頁照常可以再按一次。
+        recreated.startRecordingForOccurrence("work|ev_next|0")
+        shadowOf(Looper.getMainLooper()).idle()
+        val started = shadowOf(context).nextStartedService
+        assertEquals(RecordingService.ACTION_START, started?.action)
+        assertEquals("work|ev_next|0", started?.getStringExtra(RecordingService.EXTRA_MEETING_ID))
+        assertEquals(T1Screen.Recording, recreated.ui.value.screen)
+    }
+
+    @Test
+    fun loggingOutAfterPressStartsNothing() {
+        installAccount(acceptedConsent = false, storageAvailableBytes = { 5L * 16_000L * 2 * 60 })
+        shadowOf(context).grantPermissions(android.Manifest.permission.RECORD_AUDIO)
+        awaitCalendarReady(repository)
+        repository.setCalendarSelected("work", true)
+        awaitPresenter { (presenter.ui.value.home.nextEvent as? HomeNextEvent.Present)?.title == "晴禾選品・五店擴點討論" }
+        show()
+        waitForText("開始錄音")
+        compose.onNode(textContains("開始錄音") and hasClickAction()).performScrollTo().performClick()
+        compose.waitForIdle()
+        assertEquals(SheetKind.Storage, presenter.ui.value.sheet?.kind)
+
+        presenter.bind(null)
+        presenter.startRecordingAnyway()
+        compose.waitForIdle()
+
+        assertNull("登出後不能再用上一個按下的行程開始錄音", shadowOf(context).nextStartedService)
+    }
+
+    @Test
+    fun startFromNextCardThroughSessionProcessingCardAndDraftPageRecognizesOccurrence() {
+        shadowOf(context).grantPermissions(android.Manifest.permission.RECORD_AUDIO)
+        awaitCalendarReady(repository)
+        repository.setCalendarSelected("work", true)
+        awaitPresenter { (presenter.ui.value.home.nextEvent as? HomeNextEvent.Present)?.title == "晴禾選品・五店擴點討論" }
+        show()
+        waitForText("開始錄音")
+
+        compose.onNode(textContains("開始錄音") and hasClickAction()).performScrollTo().performClick()
+        compose.waitForIdle()
+        val started = shadowOf(context).nextStartedService!!
+        val recordingId = started.getStringExtra(RecordingService.EXTRA_RECORDING_ID)!!
+        val meetingKey = started.getStringExtra(RecordingService.EXTRA_MEETING_ID).orEmpty()
+        val serviceStart = RecordingStart.beginAuthorized(
+            accountWorkspaceId = "ws_a",
+            accountVault = vault,
+            startWorkspaceId = started.getStringExtra(RecordingService.EXTRA_WORKSPACE_ID)!!,
+            recordingId = recordingId,
+            deviceId = "dev_test",
+            meetingId = meetingKey,
+            brandId = started.getStringExtra(RecordingService.EXTRA_BRAND_ID).orEmpty(),
+            consentVersion = started.getIntExtra(RecordingService.EXTRA_CONSENT_VERSION, 0),
+            nowMs = clock.now,
+        )!!
+        val created = serviceStart.session
+        assertEquals("work|ev_next|0", created.meeting_id)
+        assertEquals("晴禾選品・五店擴點討論", vault.meetingLabel(recordingId)?.title)
+
+        vault.finishSession(
+            recordingId = recordingId,
+            endedAt = clock.now + 60_000,
+            durationMs = 60_000,
+            segmentCount = 0,
+            interruptedAt = null,
+        )
+        vault.putProcessing(recordingId, ProcessingCoordinator.PHASE_UPLOADING, "")
+        presenter.backHome()
+        awaitPresenter {
+            presenter.ui.value.home.processings.any {
+                it.recordingId == recordingId && it.meetingTitle == "晴禾選品・五店擴點討論"
+            }
+        }
+        compose.waitForIdle()
+
+        vault.saveDraft(
+            draft {
+                workspaceId = "ws_a"
+                draftId = "draft_meeting_journey"
+                this.recordingId = recordingId
+                revision = 1
+                state = DraftState.DRAFT_STATE_READY
+                summary = summary { conclusion = "想先試兩家門市。" }
+            },
+        )
+        awaitPresenter {
+            presenter.ui.value.home.drafts.any {
+                it.recordingId == recordingId && it.meetingTitle == "晴禾選品・五店擴點討論"
+            }
+        }
+        presenter.openDraftById("draft_meeting_journey", DraftTab.Summary)
+        awaitPresenter { presenter.ui.value.draft?.meetingTitle == "晴禾選品・五店擴點討論" }
+        compose.waitForIdle()
+        waitForText("晴禾選品・五店擴點討論")
+        compose.onAllNodes(textContains("這場會議的草稿")).assertCountEquals(0)
+    }
+
+    @Test
+    fun coldStartWithPersistedEmptySnapshotDoesNotFlashNoneBeforeCalendarReadFinishes() {
+        source.events = emptyList()
+        awaitCalendarReady(repository)
+        repository.setCalendarSelected("work", true)
+        awaitPresenter { presenter.ui.value.home.nextEvent == HomeNextEvent.None }
+
+        // 模擬重開：上一個快照是空的、權限與勾選都在；新的行事曆讀取還沒回來。
+        val gate = CountDownLatch(1)
+        source.events = listOf(event("ev_next", "晴禾選品・五店擴點討論"))
+        source.beforeEvents = { gate.await() }
+        val reopened = newRepo(vault, source, { permission.get() }, "ws_a", clock)
+        repository = reopened.repo
+        auth = reopened.auth
+        authApi = reopened.api
+        presenter = newPresenter(repository, auth)
+        show()
+
+        awaitPresenter {
+            presenter.ui.value.calendar.catalogLoaded &&
+                (presenter.ui.value.home.nextEvent == HomeNextEvent.Loading ||
+                    presenter.ui.value.home.nextEvent == HomeNextEvent.None)
+        }
+        assertFalse(
+            "冷啟動行事曆還沒讀完，不能先閃今天沒有下一場再換掉",
+            presenter.ui.value.home.nextEvent == HomeNextEvent.None,
+        )
+        assertEquals(HomeNextEvent.Loading, presenter.ui.value.home.nextEvent)
+        compose.waitForIdle()
+        compose.onAllNodes(textContains("今天沒有下一場了。")).assertCountEquals(0)
+
+        gate.countDown()
+        awaitPresenter { (presenter.ui.value.home.nextEvent as? HomeNextEvent.Present)?.title == "晴禾選品・五店擴點討論" }
+        compose.waitForIdle()
+        waitForText("晴禾選品・五店擴點討論")
+        compose.onAllNodes(textContains("今天沒有下一場了。")).assertCountEquals(0)
+    }
+
+    @Test
     fun startFailureBeforeLiveFrameDoesNotPermanentlyBlockNextRecording() {
         shadowOf(context).grantPermissions(android.Manifest.permission.RECORD_AUDIO)
         awaitCalendarReady(repository)
@@ -293,6 +920,7 @@ class HomeNextEventJourneyTest {
         val started = shadowOf(context).nextStartedService
         assertEquals(RecordingService.ACTION_START, started?.action)
         assertEquals(0, started?.getIntExtra(RecordingService.EXTRA_CONSENT_VERSION, -1))
+        assertEquals("work|ev_next|0", started?.getStringExtra(RecordingService.EXTRA_MEETING_ID))
         assertNull("連按兩次只開一場", shadowOf(context).nextStartedService)
     }
 
@@ -602,10 +1230,12 @@ class HomeNextEventJourneyTest {
         @Volatile var calendarsHandler: () -> List<DeviceCalendar> = { calendars }
         @Volatile var eventReadCount: Int = 0
             private set
+        @Volatile var beforeEvents: (() -> Unit)? = null
 
         override fun calendars(): List<DeviceCalendar> = calendarsHandler()
 
         override fun events(calendarIds: Set<String>, fromMs: Long, untilMs: Long): List<CalendarEvent> {
+            beforeEvents?.invoke()
             eventReadCount += 1
             return events.filter { it.calendarId in calendarIds }
         }

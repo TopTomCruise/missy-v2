@@ -37,6 +37,9 @@ class HomeNextEventUiTest {
     private class Recorder : T1Actions {
         val calls = mutableListOf<String>()
         override fun startRecording() { calls += "startRecording" }
+        override fun startRecordingForOccurrence(occurrenceKey: String) {
+            calls += "startRecordingForOccurrence:$occurrenceKey"
+        }
         override fun signInWithGoogle() { calls += "signInWithGoogle" }
         override fun unsupported(message: String) { calls += "unsupported:$message" }
     }
@@ -76,11 +79,27 @@ class HomeNextEventUiTest {
 
         compose.onNode(textContains("開始錄音") and hasClickAction()).performClick()
         compose.waitForIdle()
-        assertEquals(listOf("startRecording"), actions.calls)
+        assertEquals(listOf("startRecordingForOccurrence:work|ev1|0"), actions.calls)
 
         compose.onNode(textContains("不在行事曆上？現在錄一場") and hasClickAction()).performScrollTo().performClick()
         compose.waitForIdle()
-        assertEquals(listOf("startRecording", "startRecording"), actions.calls)
+        assertEquals(
+            listOf("startRecordingForOccurrence:work|ev1|0", "startRecording"),
+            actions.calls,
+        )
+    }
+
+    @Test
+    fun loadingNextEventShowsNeitherNoneSentenceNorCardNorManualRow() {
+        val actions = Recorder()
+        render(HomeView(nextEvent = HomeNextEvent.Loading), actions)
+
+        compose.onNode(textContains("正在讀取首頁…")).assertExists()
+        compose.onAllNodes(textContains("今天沒有下一場了。")).assertCountEquals(0)
+        compose.onAllNodes(hasTestTag("home-next-card")).assertCountEquals(0)
+        compose.onAllNodes(textContains("開始錄音")).assertCountEquals(0)
+        compose.onAllNodes(textContains("現在錄一場")).assertCountEquals(0)
+        assertTrue(actions.calls.isEmpty())
     }
 
     @Test

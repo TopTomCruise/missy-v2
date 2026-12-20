@@ -92,6 +92,13 @@ object RecordingRuntime {
         perWorkspace.forEach { (workspace, flow) -> flow.value = messageFor(workspace) }
     }
 
+    /** 只收起這個帳號自己的錄音錯誤；別的帳號留下的錯誤不動。 */
+    fun clearErrorFor(workspaceId: String) {
+        if (_failure.value?.workspaceId != workspaceId) return
+        _failure.value = null
+        perWorkspace.forEach { (workspace, flow) -> flow.value = messageFor(workspace) }
+    }
+
     internal fun reset() {
         synchronized(lock) {
             activeRecordingId = null
