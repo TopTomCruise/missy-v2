@@ -156,6 +156,9 @@ class T1Presenter(
     private var mailEmailLetterId: String? = null
     private var mailFailedMessage: String? = null
     private var mailFailedLetterId: String? = null
+    private var mailPickedContactId: String? = null
+    private var mailPickedLetterId: String? = null
+    private var mailPickedBaseRecipients: List<Recipient> = emptyList()
     /** 通知點進來的那一件；null 代表不在那一頁。 */
     private val dueTodoId = MutableStateFlow<String?>(null)
     private var dueRequest = 0
@@ -282,6 +285,9 @@ class T1Presenter(
         mailEmailLetterId = null
         mailFailedMessage = null
         mailFailedLetterId = null
+        mailPickedContactId = null
+        mailPickedLetterId = null
+        mailPickedBaseRecipients = emptyList()
         draftId.value = null
         dueTodoId.value = null
         dueRequest = 0
@@ -2382,7 +2388,13 @@ class T1Presenter(
         }
         val raw = runCatching { store.contactsForBrand(brandId) }.getOrDefault(emptyList())
         val recipient = letter.to.firstOrNull()
+        val picked = if (mailPickedLetterId == letter.id && mailPickedContactId != null && letter.to == mailPickedBaseRecipients) {
+            raw.firstOrNull { it.id == mailPickedContactId }
+        } else {
+            null
+        }
         val matched = when {
+            picked != null -> picked
             recipient == null -> null
             recipient.email.isNotBlank() -> raw.firstOrNull {
                 ContactMatcher.normalizeEmail(it.email) == ContactMatcher.normalizeEmail(recipient.email)
@@ -2395,10 +2407,11 @@ class T1Presenter(
             brandName = brandName,
             contacts = contactEditor.cardsForBrand(brandId, brandName),
             recipientContactId = matched?.id,
-            recipientNoEmail = letter.to.any { it.email.isBlank() },
+            recipientNoEmail = picked != null || letter.to.any { it.email.isBlank() },
             pickerOpen = mailPickerOpen && mailPickerLetterId == letter.id,
             emailDraft = if (mailEmailLetterId == letter.id) mailEmailDraft else "",
             updateFailed = if (mailFailedLetterId == letter.id) mailFailedMessage else null,
+            pendingRecipientName = picked?.name,
         )
     }
 
@@ -2429,14 +2442,30 @@ class T1Presenter(
 
     override fun pickMailRecipient(letterId: String, contactId: String) {
         val repo = repository ?: return
-        val mail = buildMailContacts(_ui.value.draft) ?: return
+        val draftView = _ui.value.draft
+        val mail = buildMailContacts(draftView) ?: return
         if (mail.letterId != letterId) return
         val store = contactStore ?: repository
         val contact = runCatching { store?.contact(contactId) }.getOrNull() ?: return
-        val recipient = Recipient.newBuilder().setName(contact.name).setEmail(contact.email.orEmpty()).build()
-        val id = repo.letterActionOnline(letterId, LetterActionKind.TO, recipients = listOf(recipient))
         mailPickerOpen = false
         mailPickerLetterId = null
+        if (contact.email.orEmpty().isBlank()) {
+            // 沒有 Email：先留在表單，等按下「存回」才一次寫進聯絡人與信稿，避免先送一次空 Email 卡住下一個動作。
+            mailPickedContactId = contact.id
+            mailPickedLetterId = letterId
+            mailPickedBaseRecipients = draftView?.letters?.firstOrNull { it.id == letterId }?.to.orEmpty()
+            mailFailedLetterId = null
+            mailFailedMessage = null
+            mailEmailLetterId = null
+            mailEmailDraft = ""
+            rebuild()
+            return
+        }
+        mailPickedContactId = null
+        mailPickedLetterId = null
+        mailPickedBaseRecipients = emptyList()
+        val recipient = Recipient.newBuilder().setName(contact.name).setEmail(contact.email.orEmpty()).build()
+        val id = repo.letterActionOnline(letterId, LetterActionKind.TO, recipients = listOf(recipient))
         if (id == null) {
             mailFailedLetterId = letterId
             mailFailedMessage = "信稿沒有更新，再試一次。"
@@ -2487,6 +2516,7 @@ class T1Presenter(
         val existing = letter?.to.orEmpty()
         val nextRecipient = Recipient.newBuilder().setName(saved.name).setEmail(saved.email.orEmpty()).build()
         val recipients = when {
+            mail.pendingRecipientName != null -> listOf(nextRecipient)
             existing.isEmpty() -> listOf(nextRecipient)
             existing.any { it.email.isBlank() && it.name.trim() == saved.name.trim() } ->
                 existing.map { if (it.email.isBlank() && it.name.trim() == saved.name.trim()) nextRecipient else it }
@@ -2504,6 +2534,9 @@ class T1Presenter(
         mailFailedMessage = null
         mailEmailLetterId = null
         mailEmailDraft = ""
+        mailPickedContactId = null
+        mailPickedLetterId = null
+        mailPickedBaseRecipients = emptyList()
         noticeWithUndo("已存回 ${saved.name}，並更新信稿收件人", id)
         rebuild()
     }

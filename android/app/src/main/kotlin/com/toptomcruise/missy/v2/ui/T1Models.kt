@@ -471,6 +471,8 @@ data class MailContactsView(
     val pickerOpen: Boolean = false,
     val emailDraft: String = "",
     val updateFailed: String? = null,
+    /** 從選單選到還沒有 Email 的聯絡人，先只停在表單；按「存回」才同時寫進信稿。 */
+    val pendingRecipientName: String? = null,
 )
 
 data class DraftView(

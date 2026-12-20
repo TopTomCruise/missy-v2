@@ -750,6 +750,49 @@ class ContactUiJourneyTest {
     }
 
     @Test
+    fun 從聯絡人選到沒有Email的那位_當場存回並成為收件人_內容不進日誌() {
+        seedDeal(dealId, brandId, "晴禾選品", "五店擴點")
+        val lin = saved(
+            vault.createContact(
+                ContactDraft(name = "林彥廷", brandIds = listOf(brandId), phone = "0912-345-678", title = "採購經理"),
+            ),
+        )
+        seedDraft(confirmed = true, recipient = Recipient.newBuilder().setName("林經理").setEmail("lin@example.com").build())
+        openMail()
+        ShadowLog.clear()
+
+        clickTag("letter-open:CONTACT:$letterId")
+        awaitTag("recipient-row:${lin.id}")
+        clickTag("recipient-row:${lin.id}")
+        awaitPresenter {
+            presenter.ui.value.mailContacts?.recipientContactId == lin.id &&
+                presenter.ui.value.mailContacts?.recipientNoEmail == true
+        }
+        compose.waitForIdle()
+        awaitTag("contact-store-email")
+        compose.onAllNodes(hasSetTextAction())[0].performTextReplacement("lin@qinghe.example")
+        compose.waitForIdle()
+        clickTag("letter-open:STORE_BACK:$letterId")
+        awaitPresenter {
+            presenter.ui.value.mailContacts?.updateFailed == null &&
+                presenter.ui.value.draft?.letters?.firstOrNull { it.id == letterId }?.to?.firstOrNull()?.email == "lin@qinghe.example"
+        }
+        compose.waitForIdle()
+        awaitText("林彥廷 <lin@qinghe.example>")
+        assertEquals("Email 存回原本那位聯絡人", "lin@qinghe.example", vault.contact(lin.id)!!.email)
+
+        clock.now += UndoWindow.WINDOW_MS
+        runBlocking { repository.flushOnlineLetterActions() }
+        val sent = api.sentMutations.last()
+        assertTrue("信稿送出姓名與 Email", sent.bodyJson.contains("林彥廷") && sent.bodyJson.contains("lin@qinghe.example"))
+        assertFalse("信稿請求不帶電話", sent.bodyJson.contains("0912-345-678"))
+        val logs = ShadowLog.getLogs().map { it.msg.orEmpty() + " " + it.throwable?.toString().orEmpty() }
+        for (secret in listOf("林彥廷", "0912-345-678", "lin@qinghe.example")) {
+            assertTrue("聯絡人內容不進日誌 $secret", logs.none { it.contains(secret) })
+        }
+    }
+
+    @Test
     fun 草稿還沒確認品牌_收件人選單不猜品牌只留直接打字() {
         seedDeal(dealId, brandId, "晴禾選品", "五店擴點")
         saved(vault.createContact(ContactDraft(name = "陳怡君", brandIds = listOf(brandId), email = "chen@qinghe.example")))

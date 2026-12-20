@@ -17,9 +17,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
@@ -348,7 +346,9 @@ private fun ContactRecipientRow(email: LetterView, mail: MailContactsView, onOpe
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(MissySpacing.x8),
         ) {
-            Body(email.to.joinToString(", ") { recipientLabel(it) }.ifEmpty { "未填寫" }, Modifier.weight(1f))
+            val label = mail.pendingRecipientName?.takeIf { it.isNotBlank() }
+                ?: email.to.joinToString(", ") { recipientLabel(it) }.ifEmpty { "未填寫" }
+            Body(label, Modifier.weight(1f))
             if (mail.recipientNoEmail) {
                 Chip("沒有 Email", MissyColors.highlighterTint, MissyColors.highlighterText)
             }
