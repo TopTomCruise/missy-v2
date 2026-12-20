@@ -881,6 +881,11 @@ fun BrandScreen(ui: T1Ui, actions: T1Actions) {
                             )
                         }
                     }
+                    ContactsSection(
+                        contacts = page.contacts,
+                        onOpen = actions::openEditContact,
+                        modifier = Modifier.padding(top = MissySpacing.x8),
+                    )
                     if (page.deals.isEmpty()) {
                         Meta("這個品牌底下還沒有案子。")
                     }
@@ -1059,6 +1064,14 @@ fun DealScreen(ui: T1Ui, actions: T1Actions) {
                             DealFactCard(fact, actions, primary = fact.factId == primaryHopeId)
                         }
                     }
+                }
+                ui.brandPage?.let { page ->
+                    ContactsSection(
+                        contacts = page.contacts,
+                        onOpen = actions::openEditContact,
+                        onAdd = { actions.openAddContact(page.brandId) },
+                        modifier = Modifier.padding(top = MissySpacing.x16),
+                    )
                 }
             }
         }
