@@ -1,4 +1,5 @@
 import { SummarizeFailure } from "../../../contract/gen/ts/missy/v2/summarization_pb.js";
+import { buildDealUpdateUserMessage, dealUpdateSystemPrompt, materializeDealUpdatePlan } from "../dealUpdateProtocol";
 import { RewriteAsk } from "../../../contract/gen/ts/missy/v2/suggestion_pb.js";
 import {
   buildDraftUserMessage,
@@ -319,6 +320,12 @@ export function createOpendesignLlmClient(endpoint: ZdrEndpoint, options: Opende
           const proposedText = parsed === null ? null : asString(parsed["proposedText"]);
           return proposedText === null || proposedText.trim().length === 0 ? null : { proposedText };
         },
+      );
+    },
+    async dealUpdate(request) {
+      const user = buildDealUpdateUserMessage(request.context, request.inputText);
+      return complete(dealUpdateSystemPrompt(), user, (raw) =>
+        materializeDealUpdatePlan(raw, request.inputText, request.context),
       );
     },
   };

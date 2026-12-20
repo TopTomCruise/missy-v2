@@ -19,6 +19,7 @@ import { SuggestionOrigin, SuggestionSchema, SuggestionState } from "../gen/ts/m
 import { SuppressionReason } from "../gen/ts/missy/v2/card_pb.js";
 import { TodoActionKind, TodoActionSchema, TodoCardSchema, TodoDueState, TodoState } from "../gen/ts/missy/v2/todo_pb.js";
 import {
+  BrandFactSourceKind,
   BrandFactSchema,
   PendingAnswerKind,
   PendingAnswerSchema,
@@ -52,6 +53,12 @@ import {
 import { CreateDraftRequestSchema, DraftSource } from "../gen/ts/missy/v2/draft_request_pb.js";
 import { RememberedTermsSchema } from "../gen/ts/missy/v2/terminology_pb.js";
 import { SegmentUploadResponseSchema, TranscriptSegmentSchema } from "../gen/ts/missy/v2/transcription_pb.js";
+import {
+  CreateDealUpdateRequestSchema,
+  DealUpdateStatus,
+  DealUpdateStatusSchema,
+  DealUpdateSuggestionSchema,
+} from "../gen/ts/missy/v2/deal_update_pb.js";
 import {
   ConnectGmailRequestSchema,
   GmailConnectionSchema,
@@ -679,4 +686,71 @@ test("品牌的品牌名與案子：草稿帶品牌狀態（系統猜的／已�
   assert.ok(equals(DraftSchema, draft, parsed), "不認得的欄位不能改變已知欄位");
   assert.equal(expectation["brand_fields_additive"], true);
   assert.equal(expectation["unknown_fields_ignored"], true);
+});
+
+test("更新狀況：契約固定輸入上限、業務補充來源、三種建議與未處理狀態", () => {
+  const vector = read("deal-update-suggestion.json");
+  const endpoints = vector.endpoints as Record<string, Record<string, unknown>>;
+  assert.deepEqual(endpoints["create"], {
+    method: "POST",
+    path: "/v1/deals/:dealId/update-suggestions",
+    auth: "bearer_session",
+    success_status: 201,
+  });
+  assert.deepEqual(endpoints["list"], {
+    method: "GET",
+    path: "/v1/deals/:dealId/update-suggestions",
+    auth: "bearer_session",
+    success_status: 200,
+  });
+
+  const limits = vector.limits as Record<string, unknown>;
+  assert.equal(limits["input_max_chars"], 4000);
+  assert.equal(limits["quote_max_chars"], 60);
+  assert.equal(limits["retention_days"], 30);
+
+  const request = fromJson(CreateDealUpdateRequestSchema, vector.request as JsonValue);
+  assert.equal(request.clientMutationId, "cm_update_1");
+  assert.equal(request.text, "林經理說本季先暫緩；三店改五店");
+  assert.deepEqual(Object.keys(toJson(CreateDealUpdateRequestSchema, request) as Record<string, unknown>).sort(), [
+    "clientMutationId",
+    "text",
+  ]);
+
+  // 來源固定是業務補充，不是客戶原話；模型沒有欄位可以標成已確認。
+  assert.equal(
+    fromEnum(BrandFactSourceKind, vector.source, "BRAND_FACT_SOURCE_KIND_"),
+    BrandFactSourceKind.BUSINESS_SUPPLEMENT,
+  );
+  assert.equal(BrandFactSourceKind.MEETING, 1, "既有的會議來源數字不能動");
+  assert.equal(BrandFactSourceKind.EMAIL, 2, "既有的來信來源數字不能動");
+
+  const suggestion = fromJson(DealUpdateSuggestionSchema, vector.suggestion as JsonValue);
+  assert.equal(suggestion.status, DealUpdateStatus.PENDING);
+  assert.equal(suggestion.source, BrandFactSourceKind.BUSINESS_SUPPLEMENT);
+  assert.equal(suggestion.items.length, 3);
+  assert.deepEqual(
+    suggestion.items.map((item) => item.item.case),
+    ["addFact", "replaceFact", "closeTodo"],
+  );
+  const asJson = toJson(DealUpdateSuggestionSchema, suggestion) as Record<string, unknown>;
+  const items = asJson["items"] as Record<string, Record<string, unknown>>[];
+  assert.equal((items[0]?.["addFact"]?.["quote"] as string).length <= 60, true);
+  assert.equal(items[1]?.["replaceFact"]?.["baseRevision"], "1");
+  assert.equal(items[2]?.["closeTodo"]?.["baseRevision"], "2");
+  assert.equal("inputText" in asJson, false, "建議不保存輸入全文");
+  assert.equal("text" in asJson, false, "建議不保存輸入全文");
+
+  const none = fromJson(DealUpdateSuggestionSchema, vector.noSuggestion as JsonValue);
+  assert.equal(none.status, DealUpdateStatus.NO_SUGGESTION);
+  assert.equal(none.items.length, 0);
+  assert.deepEqual(
+    (vector.expect as Record<string, unknown>)["statuses"],
+    DealUpdateStatusSchema.values.filter((value) => value.number !== 0).map((value) => value.name),
+  );
+  const expect = vector.expect as Record<string, unknown>;
+  assert.equal(expect["input_text_stored"], false);
+  assert.equal(expect["case_changed_before_confirm"], false);
+  assert.equal(expect["source_is_customer_quote"], false);
+  assert.equal(expect["model_may_mark_confirmed"], false);
 });

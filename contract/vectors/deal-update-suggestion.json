@@ -1,0 +1,82 @@
+{
+  "name": "deal-update-suggestion",
+  "note": "更新狀況（票 #222）：在案子送出一段文字得到案情更新建議。輸入最多 4000 字、原句引用最多 60 字、未處理建議 30 天後自動刪除；來源固定是業務補充，建議不直接改案情。",
+  "endpoints": {
+    "create": {
+      "method": "POST",
+      "path": "/v1/deals/:dealId/update-suggestions",
+      "auth": "bearer_session",
+      "success_status": 201
+    },
+    "list": {
+      "method": "GET",
+      "path": "/v1/deals/:dealId/update-suggestions",
+      "auth": "bearer_session",
+      "success_status": 200
+    }
+  },
+  "limits": {
+    "input_max_chars": 4000,
+    "quote_max_chars": 60,
+    "retention_days": 30
+  },
+  "source": "BRAND_FACT_SOURCE_KIND_BUSINESS_SUPPLEMENT",
+  "request": {
+    "text": "林經理說本季先暫緩；三店改五店",
+    "clientMutationId": "cm_update_1"
+  },
+  "suggestion": {
+    "workspaceId": "ws_qinghe",
+    "suggestionId": "sugg_update_1",
+    "dealId": "deal_qinghe_wudian",
+    "status": "DEAL_UPDATE_STATUS_PENDING",
+    "source": "BRAND_FACT_SOURCE_KIND_BUSINESS_SUPPLEMENT",
+    "items": [
+      {
+        "addFact": {
+          "text": "林經理說本季先暫緩",
+          "quote": "林經理說本季先暫緩"
+        }
+      },
+      {
+        "replaceFact": {
+          "factId": "bfact_wudian",
+          "text": "五店擴點",
+          "quote": "三店改五店",
+          "baseRevision": "1"
+        }
+      },
+      {
+        "closeTodo": {
+          "todoId": "todo_followup",
+          "quote": "本季先暫緩",
+          "baseRevision": "2"
+        }
+      }
+    ],
+    "createdAt": "2026-12-20T06:00:00Z",
+    "expiresAt": "2027-01-19T06:00:00Z"
+  },
+  "noSuggestion": {
+    "workspaceId": "ws_qinghe",
+    "suggestionId": "sugg_update_2",
+    "dealId": "deal_qinghe_wudian",
+    "status": "DEAL_UPDATE_STATUS_NO_SUGGESTION",
+    "source": "BRAND_FACT_SOURCE_KIND_BUSINESS_SUPPLEMENT",
+    "createdAt": "2026-12-20T06:00:00Z",
+    "expiresAt": "2027-01-19T06:00:00Z"
+  },
+  "expect": {
+    "input_text_stored": false,
+    "case_changed_before_confirm": false,
+    "quote_from_input": true,
+    "source_is_customer_quote": false,
+    "model_may_mark_confirmed": false,
+    "statuses": [
+      "DEAL_UPDATE_STATUS_PENDING",
+      "DEAL_UPDATE_STATUS_NO_SUGGESTION",
+      "DEAL_UPDATE_STATUS_APPLIED",
+      "DEAL_UPDATE_STATUS_DISMISSED"
+    ]
+  }
+}

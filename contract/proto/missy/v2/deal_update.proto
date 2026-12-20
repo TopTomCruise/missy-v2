@@ -1,0 +1,81 @@
+syntax = "proto3";
+
+package missy.v2;
+
+import "google/protobuf/timestamp.proto";
+import "missy/v2/pending.proto";
+
+// 更新狀況（票 #222）：業務在案子裡貼上一段客戶訊息（LINE 等）或自己打一句現況，
+// 雲端回一份案情更新建議。建議只提出「新增案情／取代現有案情／收掉待辦」，
+// 確認前案情與待辦完全不變（套用屬 #223）。輸入全文只在這次請求記憶體裡使用，
+// 不寫進資料庫、日誌或錯誤訊息；只留建議與每項最多 60 字的原句引用。
+// 未處理的建議 30 天後由雲端 alarm 自動刪除，不依賴下次有人打開。
+enum DealUpdateStatus {
+  DEAL_UPDATE_STATUS_UNSPECIFIED = 0;
+  DEAL_UPDATE_STATUS_PENDING = 1; // 有建議、尚未處理；重開 App 用清單端點拿得回
+  DEAL_UPDATE_STATUS_NO_SUGGESTION = 2; // 看不出要更新什麼：明確沒有建議
+  // 以下只給 #223（按完成套用）使用；#222 不會寫入。
+  DEAL_UPDATE_STATUS_APPLIED = 3;
+  DEAL_UPDATE_STATUS_DISMISSED = 4;
+}
+
+// 新增一條案情。text 是建議寫進案情的內容；quote 是輸入文字裡真的出現過的原句（上限 60 字）。
+message DealUpdateAddFact {
+  string text = 1;
+  string quote = 2;
+}
+
+// 取代某一條現有案情。fact_id 必須屬於這一案；base_revision 是產生建議時看到的那一版，
+// #223 用它判斷業務 / 另一台裝置在這段期間有沒有改過，改過就不覆蓋。
+message DealUpdateReplaceFact {
+  string fact_id = 1;
+  string text = 2;
+  string quote = 3;
+  int64 base_revision = 4;
+}
+
+// 收掉某張待辦。todo_id 必須屬於這一案；base_revision 是產生建議時看到的那一版。
+message DealUpdateCloseTodo {
+  string todo_id = 1;
+  string quote = 2;
+  int64 base_revision = 3;
+}
+
+// 每一項只會是三種之一；原句不在輸入裡、目標不屬於這一案或格式壞的，只丟那一項。
+message DealUpdateItem {
+  oneof item {
+    DealUpdateAddFact add_fact = 1;
+    DealUpdateReplaceFact replace_fact = 2;
+    DealUpdateCloseTodo close_todo = 3;
+  }
+}
+
+message DealUpdateSuggestion {
+  string workspace_id = 1;
+  string suggestion_id = 2;
+  string deal_id = 3;
+  DealUpdateStatus status = 4;
+  // 固定是 BRAND_FACT_SOURCE_KIND_BUSINESS_SUPPLEMENT（業務補充），不是客戶原話；
+  // 模型沒有欄位可以把它寫成已確認，確認層級只能由人決定。
+  BrandFactSourceKind source = 5;
+  repeated DealUpdateItem items = 6;
+  google.protobuf.Timestamp created_at = 7;
+  // 未處理（PENDING／NO_SUGGESTION）的到期時間：30 天後 alarm 直接刪除此列。
+  google.protobuf.Timestamp expires_at = 8;
+}
+
+// POST /v1/deals/{deal_id}/update-suggestions
+message CreateDealUpdateRequest {
+  // 1–4000 字；空白或超過 4000 字直接拒絕，不截斷。不寫進資料庫或日誌。
+  string text = 1;
+  // 同一次送出重送帶同一個 id：只有一份建議，模型與額度只算一次；
+  // 失敗、逾時、額度用完時記號會放掉，可以拿同一個 id 重試。
+  string client_mutation_id = 2;
+}
+
+// GET /v1/deals/{deal_id}/update-suggestions：重開 App 拿回未處理（PENDING）的建議。
+message DealUpdateSuggestionList {
+  string workspace_id = 1;
+  string deal_id = 2;
+  repeated DealUpdateSuggestion suggestions = 3;
+}

@@ -3,6 +3,17 @@ import { create, fromJson, toJson } from "@bufbuild/protobuf";
 import type { JsonValue } from "@bufbuild/protobuf";
 import { TimestampSchema, timestampFromDate } from "@bufbuild/protobuf/wkt";
 
+import {
+  DealUpdateAddFactSchema,
+  DealUpdateCloseTodoSchema,
+  DealUpdateItemSchema,
+  DealUpdateReplaceFactSchema,
+  DealUpdateStatus,
+  DealUpdateSuggestionListSchema,
+  DealUpdateSuggestionSchema,
+  type DealUpdateItem,
+  type DealUpdateSuggestion,
+} from "../../contract/gen/ts/missy/v2/deal_update_pb.js";
 import { DraftItemKind, DraftSchema, DraftState } from "../../contract/gen/ts/missy/v2/draft_pb.js";
 import { GmailConnectionState } from "../../contract/gen/ts/missy/v2/gmail_pb.js";
 import {
@@ -102,6 +113,7 @@ import {
   type BrandRef,
   type BrandSelection,
 } from "./brands";
+import type { DealUpdateDealContext, DealUpdatePlanItem } from "./dealUpdateProtocol";
 import type { Env } from "./env";
 import { ApiError } from "./errors";
 import type { GmailConnectionRecord } from "./gmail";
@@ -367,6 +379,19 @@ export interface SuggestionIngest {
   readonly proposedRecipients: readonly PlanRecipient[];
 }
 
+export interface DealUpdateIngest {
+  readonly dealId: DealId;
+  readonly clientMutationId: string;
+  readonly items: readonly DealUpdatePlanItem[];
+  readonly createdAt: string;
+  readonly expiresAt: string;
+}
+
+export type BeginDealUpdateOutcome =
+  | { readonly kind: "replayed"; readonly suggestionJson: string }
+  | { readonly kind: "busy"; readonly retryAfterMs: number }
+  | { readonly kind: "acquired"; readonly claim: ClaimHandover; readonly context: DealUpdateDealContext };
+
 interface LetterRow {
   letterId: LetterId;
   draftId: DraftId;
@@ -432,7 +457,7 @@ const LATER_RECEIPT_OPERATIONS: ReadonlySet<ReceiptOperation> = new Set([
  * 鍵就是那個動作的重放身分：`client_mutation_id`，或本來就有唯一鍵的路徑
  * （錄音產生草稿用 recording_id，那條路徑沒有 mutation）。
  */
-export type ClaimedOperation = ReceiptOperation | "letter_rewrite" | "draft_create";
+export type ClaimedOperation = ReceiptOperation | "letter_rewrite" | "draft_create" | "deal_update_suggest";
 
 export interface MutationClaim {
   readonly key: string;
@@ -707,75 +732,95 @@ export class WorkspaceDO extends DurableObject<Env> {
     this.sql().exec("DELETE FROM pending_cleanup WHERE resource = ? AND external_id = ?", resource, externalId);
   }
 
-  /** DO alarm：重試所有待刪資源；成功就清掉，失敗就加倍退避，卡住超過 24 小時記一次事件。 */
+  /** DO alarm：刪到期未處理的更新建議，並重試所有待刪資源（成功清掉、失敗加倍退避）。 */
   override async alarm(): Promise<void> {
-    const rows = this.sql().exec("SELECT * FROM pending_cleanup ORDER BY created_at, resource").toArray();
-    if (rows.length === 0) return;
-    let client: SonioxCleanupClient | null = null;
-    try {
-      client = this.cleanupClient();
-    } catch {
-      // 缺金鑰或白名單壞掉時不能讓 alarm 直接爆掉；照樣計次，24 小時後留下卡住事件。
-      client = null;
-    }
     const nowMs = Date.now();
     const nowIso = new Date(nowMs).toISOString();
+    // 票 #222：未處理（PENDING／NO_SUGGESTION）的建議 30 天到期就真的刪掉，
+    // 不依賴下一次有人打開案子。
+    this.sql().exec(
+      "DELETE FROM deal_update_suggestion WHERE status IN (?, ?) AND expires_at <= ?",
+      DealUpdateStatus.PENDING,
+      DealUpdateStatus.NO_SUGGESTION,
+      nowIso,
+    );
+    // 處理中記號的 result_json 也是同一份建議的副本；建議列被刪掉後不能讓它留著。
+    this.sql().exec(
+      "DELETE FROM mutation_claim WHERE operation = ? AND result_json IS NOT NULL AND claim_key NOT IN (SELECT client_mutation_id FROM deal_update_suggestion)",
+      "deal_update_suggest",
+    );
+    const rows = this.sql().exec("SELECT * FROM pending_cleanup ORDER BY created_at, resource").toArray();
     let failed = 0;
     let nextEligible = Number.POSITIVE_INFINITY;
-    for (const row of rows) {
-      const createdAt = Date.parse(text(row, "created_at"));
-      // 進行中的請求可能還沒刪；先跳過，等它自己完成或到期再接手。
-      if (Number.isFinite(createdAt) && nowMs - createdAt < CLEANUP_ORPHAN_DELAY_MS) {
-        nextEligible = Math.min(nextEligible, createdAt + CLEANUP_ORPHAN_DELAY_MS);
-        continue;
+    if (rows.length > 0) {
+      let client: SonioxCleanupClient | null = null;
+      try {
+        client = this.cleanupClient();
+      } catch {
+        // 缺金鑰或白名單壞掉時不能讓 alarm 直接爆掉；照樣計次，24 小時後留下卡住事件。
+        client = null;
       }
-      const resource = text(row, "resource") as CleanupResource;
-      const externalId = text(row, "external_id");
-      const attempts = num(row, "attempts") + 1;
-      let state: CleanupState = "failed";
-      if (client !== null) {
-        try {
-          const outcome =
-            resource === "transcription" ? await client.deleteTranscription(externalId) : await client.deleteFile(externalId);
-          state = outcome.state;
-        } catch {
-          state = "failed";
+      for (const row of rows) {
+        const createdAt = Date.parse(text(row, "created_at"));
+        // 進行中的請求可能還沒刪；先跳過，等它自己完成或到期再接手。
+        if (Number.isFinite(createdAt) && nowMs - createdAt < CLEANUP_ORPHAN_DELAY_MS) {
+          nextEligible = Math.min(nextEligible, createdAt + CLEANUP_ORPHAN_DELAY_MS);
+          continue;
         }
-      }
-      if (state === "deleted") {
-        this.sql().exec("DELETE FROM pending_cleanup WHERE resource = ? AND external_id = ?", resource, externalId);
-        continue;
-      }
-      failed += 1;
-      const stuckAt = maybeText(row, "stuck_at");
-      const stuck = Number.isFinite(createdAt) && nowMs - createdAt >= CLEANUP_STUCK_MS;
-      this.sql().exec(
-        "UPDATE pending_cleanup SET attempts = ?, stuck_at = ? WHERE resource = ? AND external_id = ?",
-        attempts,
-        stuck ? (stuckAt ?? nowIso) : stuckAt,
-        resource,
-        externalId,
-      );
-      if (stuck && stuckAt === null) {
-        logUpstreamCleanupStuck({
-          evt: "upstream_cleanup_stuck",
-          traceId: mintTraceId(),
-          workspaceId: this.#workspaceId,
-          upstream: "soniox",
-          resource,
+        const resource = text(row, "resource") as CleanupResource;
+        const externalId = text(row, "external_id");
+        const attempts = num(row, "attempts") + 1;
+        let state: CleanupState = "failed";
+        if (client !== null) {
+          try {
+            const outcome =
+              resource === "transcription" ? await client.deleteTranscription(externalId) : await client.deleteFile(externalId);
+            state = outcome.state;
+          } catch {
+            state = "failed";
+          }
+        }
+        if (state === "deleted") {
+          this.sql().exec("DELETE FROM pending_cleanup WHERE resource = ? AND external_id = ?", resource, externalId);
+          continue;
+        }
+        failed += 1;
+        const stuckAt = maybeText(row, "stuck_at");
+        const stuck = Number.isFinite(createdAt) && nowMs - createdAt >= CLEANUP_STUCK_MS;
+        this.sql().exec(
+          "UPDATE pending_cleanup SET attempts = ?, stuck_at = ? WHERE resource = ? AND external_id = ?",
           attempts,
-          errorClass: "delete_stuck",
-        });
+          stuck ? (stuckAt ?? nowIso) : stuckAt,
+          resource,
+          externalId,
+        );
+        if (stuck && stuckAt === null) {
+          logUpstreamCleanupStuck({
+            evt: "upstream_cleanup_stuck",
+            traceId: mintTraceId(),
+            workspaceId: this.#workspaceId,
+            upstream: "soniox",
+            resource,
+            attempts,
+            errorClass: "delete_stuck",
+          });
+        }
       }
     }
     const remaining = this.sql().exec("SELECT MAX(attempts) AS attempts FROM pending_cleanup").one() as Row | null;
     const maxAttempts = remaining === null ? null : maybeNum(remaining, "attempts");
+    let nextAlarm: number | null = null;
     if (failed > 0 && maxAttempts !== null) {
       const delay = Math.min(CLEANUP_RETRY_BASE_MS * 2 ** Math.min(Math.max(maxAttempts - 1, 0), 6), CLEANUP_RETRY_MAX_MS);
-      await this.ctx.storage.setAlarm(Math.min(nowMs + delay, nextEligible));
+      nextAlarm = Math.min(nowMs + delay, nextEligible);
     } else if (nextEligible !== Number.POSITIVE_INFINITY) {
-      await this.ctx.storage.setAlarm(nextEligible);
+      nextAlarm = nextEligible;
     }
+    const nextSuggestionExpiry = this.nextDealUpdateExpiryMs();
+    if (nextSuggestionExpiry !== null) {
+      nextAlarm = nextAlarm === null ? nextSuggestionExpiry : Math.min(nextAlarm, nextSuggestionExpiry);
+    }
+    if (nextAlarm !== null) await this.ctx.storage.setAlarm(nextAlarm);
   }
 
   private cleanupClient(): SonioxCleanupClient {
@@ -886,6 +931,212 @@ export class WorkspaceDO extends DurableObject<Env> {
       accessTokenExpiresAt: maybeText(row, "access_token_expires_at"),
       clientMutationId: text(row, "client_mutation_id"),
     };
+  }
+
+  // ---------------------------------------------------------------- 更新狀況（票 #222）
+
+  /**
+   * 更新狀況第一階段：驗案子存在、查同一個送出 id 的既有建議、原子搶處理中記號，
+   * 並在叫模型前讀定這一案的事實與待辦版本。模型呼叫期間別台改了案情，
+   * 建議仍帶著這份快照的 base_revision，讓 #223 判斷哪一項不能套用。
+   */
+  async beginDealUpdate(ctx: WorkspaceContext, dealIdRaw: string, clientMutationId: string): Promise<BeginDealUpdateOutcome> {
+    this.authorize(ctx);
+    const dealId = DealId.parse(dealIdRaw);
+    if (!dealId) throw ApiError.badRequest("deal_id 格式不正確");
+    if (!isSafeIdPart(clientMutationId)) throw ApiError.badRequest("client_mutation_id 格式不正確");
+    const deal = this.loadDeal(dealId);
+    if (deal === null) throw ApiError.notFound("找不到這個案子");
+
+    const existing = this.sql()
+      .exec("SELECT suggestion_id, deal_id FROM deal_update_suggestion WHERE client_mutation_id = ?", clientMutationId)
+      .toArray()[0];
+    if (existing !== undefined) {
+      if (text(existing, "deal_id") !== dealId) {
+        throw ApiError.conflict("這個 client_mutation_id 已用於其他操作，請換一個新的");
+      }
+      return {
+        kind: "replayed",
+        suggestionJson: this.dealUpdateSuggestionJson(SuggestionId.trust(text(existing, "suggestion_id"))),
+      };
+    }
+
+    const claimed = this.claim({ key: clientMutationId, operation: "deal_update_suggest", entityId: dealId });
+    if (claimed.kind === "replayed") return { kind: "replayed", suggestionJson: claimed.resultJson };
+    if (claimed.kind === "busy") return claimed;
+    return { kind: "acquired", claim: claimed.claim, context: this.loadDealUpdateContext(deal) };
+  }
+
+  /**
+   * 更新狀況第二階段：模型回來後只寫建議與處理中記號，同一個交易成立或全不成立。
+   * 案情、待辦、草稿、信稿一列都不動（套用屬 #223）；輸入全文也不寫入。
+   */
+  async finishDealUpdate(ctx: WorkspaceContext, input: DealUpdateIngest, claim: ClaimHandover): Promise<string> {
+    this.authorize(ctx);
+    const suggestionJson = this.ctx.storage.transactionSync(() => {
+      const existing = this.sql()
+        .exec("SELECT suggestion_id, deal_id FROM deal_update_suggestion WHERE client_mutation_id = ?", input.clientMutationId)
+        .toArray()[0];
+      let resultJson: string;
+      if (existing !== undefined) {
+        if (text(existing, "deal_id") !== input.dealId) {
+          throw ApiError.conflict("這個 client_mutation_id 已用於其他操作，請換一個新的");
+        }
+        resultJson = this.dealUpdateSuggestionJson(SuggestionId.trust(text(existing, "suggestion_id")));
+      } else {
+        const suggestionId = mintSuggestionId();
+        const status = input.items.length === 0 ? DealUpdateStatus.NO_SUGGESTION : DealUpdateStatus.PENDING;
+        this.sql().exec(
+          `INSERT INTO deal_update_suggestion (suggestion_id, client_mutation_id, deal_id, status, source, items_json, created_at, expires_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+          suggestionId,
+          input.clientMutationId,
+          input.dealId,
+          status,
+          BrandFactSourceKind.BUSINESS_SUPPLEMENT,
+          JSON.stringify(input.items),
+          input.createdAt,
+          input.expiresAt,
+        );
+        resultJson = this.dealUpdateSuggestionJson(suggestionId);
+      }
+      if (this.complete(claim, resultJson) === 0) {
+        throw ApiError.conflict("這個動作已經由另一個請求接手，請用同一個 id 重送");
+      }
+      return resultJson;
+    });
+    const expiresAtMs = Date.parse(input.expiresAt);
+    if (Number.isFinite(expiresAtMs)) await this.scheduleDealUpdateExpiry(expiresAtMs);
+    return suggestionJson;
+  }
+
+  /** 重開 App 拿回這一案未處理（PENDING）的建議，新的排前面；過期的絕不出現。 */
+  async listDealUpdateSuggestions(ctx: WorkspaceContext, dealIdRaw: string, nowMs: number): Promise<string> {
+    this.authorize(ctx);
+    const dealId = DealId.parse(dealIdRaw);
+    if (!dealId) throw ApiError.badRequest("deal_id 格式不正確");
+    if (this.loadDeal(dealId) === null) throw ApiError.notFound("找不到這個案子");
+    const nowIso = new Date(nowMs).toISOString();
+    const rows = this.sql()
+      .exec(
+        `SELECT suggestion_id FROM deal_update_suggestion
+          WHERE deal_id = ? AND status = ? AND expires_at > ?
+          ORDER BY created_at DESC, rowid DESC`,
+        dealId,
+        DealUpdateStatus.PENDING,
+        nowIso,
+      )
+      .toArray();
+    return JSON.stringify(
+      toJson(
+        DealUpdateSuggestionListSchema,
+        create(DealUpdateSuggestionListSchema, {
+          workspaceId: this.#workspaceId,
+          dealId,
+          suggestions: rows.map((row) => this.dealUpdateSuggestionMessage(SuggestionId.trust(text(row, "suggestion_id")))),
+        }),
+      ),
+    );
+  }
+
+  private loadDealUpdateContext(deal: DealRow): DealUpdateDealContext {
+    const factRows = this.sql()
+      .exec("SELECT brand_fact_id, text, state, revision FROM brand_fact WHERE deal_id = ? ORDER BY rowid", deal.dealId)
+      .toArray();
+    const todoRows = this.sql()
+      .exec("SELECT todo_id, text, state, revision FROM todo WHERE deal_id = ? ORDER BY rowid", deal.dealId)
+      .toArray();
+    return {
+      dealId: deal.dealId,
+      shortName: deal.shortName,
+      facts: factRows.map((row) => ({
+        factId: text(row, "brand_fact_id"),
+        text: text(row, "text"),
+        state: factStateOf(row) === BrandFactState.CUSTOMER_HOPE ? "customer_hope" : "confirmed",
+        revision: factRevisionOf(row),
+      })),
+      todos: todoRows.map((row) => ({
+        todoId: text(row, "todo_id"),
+        text: text(row, "text"),
+        state: TodoState[num(row, "state")] ?? String(num(row, "state")),
+        revision: num(row, "revision"),
+      })),
+    };
+  }
+
+  private dealUpdateSuggestionMessage(suggestionId: SuggestionId): DealUpdateSuggestion {
+    const row = this.sql().exec("SELECT * FROM deal_update_suggestion WHERE suggestion_id = ?", suggestionId).toArray()[0];
+    if (row === undefined) throw ApiError.notFound("找不到這筆更新建議");
+    const items = JSON.parse(text(row, "items_json")) as DealUpdatePlanItem[];
+    return create(DealUpdateSuggestionSchema, {
+      workspaceId: this.#workspaceId,
+      suggestionId,
+      dealId: text(row, "deal_id"),
+      status: num(row, "status") as DealUpdateStatus,
+      source: num(row, "source") as BrandFactSourceKind,
+      items: items.map((item) => this.dealUpdateItemMessage(item)),
+      createdAt: timestampFromDate(new Date(text(row, "created_at"))),
+      expiresAt: timestampFromDate(new Date(text(row, "expires_at"))),
+    });
+  }
+
+  private dealUpdateSuggestionJson(suggestionId: SuggestionId): string {
+    return JSON.stringify(toJson(DealUpdateSuggestionSchema, this.dealUpdateSuggestionMessage(suggestionId)));
+  }
+
+  private dealUpdateItemMessage(item: DealUpdatePlanItem): DealUpdateItem {
+    switch (item.kind) {
+      case "add_fact":
+        return create(DealUpdateItemSchema, {
+          item: { case: "addFact", value: create(DealUpdateAddFactSchema, { text: item.text, quote: item.quote }) },
+        });
+      case "replace_fact":
+        return create(DealUpdateItemSchema, {
+          item: {
+            case: "replaceFact",
+            value: create(DealUpdateReplaceFactSchema, {
+              factId: item.factId,
+              text: item.text,
+              quote: item.quote,
+              baseRevision: BigInt(item.baseRevision),
+            }),
+          },
+        });
+      case "close_todo":
+        return create(DealUpdateItemSchema, {
+          item: {
+            case: "closeTodo",
+            value: create(DealUpdateCloseTodoSchema, {
+              todoId: item.todoId,
+              quote: item.quote,
+              baseRevision: BigInt(item.baseRevision),
+            }),
+          },
+        });
+      default: {
+        const _exhaustive: never = item;
+        throw new Error(`未知的更新建議種類：${String(_exhaustive)}`);
+      }
+    }
+  }
+
+  private nextDealUpdateExpiryMs(): number | null {
+    const row = this.sql()
+      .exec(
+        "SELECT MIN(expires_at) AS expires_at FROM deal_update_suggestion WHERE status IN (?, ?)",
+        DealUpdateStatus.PENDING,
+        DealUpdateStatus.NO_SUGGESTION,
+      )
+      .one() as Row | null;
+    const raw = row === null ? null : maybeText(row, "expires_at");
+    if (raw === null) return null;
+    const ms = Date.parse(raw);
+    return Number.isFinite(ms) ? ms : null;
+  }
+
+  private async scheduleDealUpdateExpiry(expiresAtMs: number): Promise<void> {
+    const current = await this.ctx.storage.getAlarm();
+    if (current === null || expiresAtMs < current) await this.ctx.storage.setAlarm(expiresAtMs);
   }
 
   // ---------------------------------------------------------------- 會後草稿

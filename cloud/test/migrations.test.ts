@@ -117,7 +117,7 @@ describe("WorkspaceDO 結構遷移", () => {
     expect(result.claimTable.length).toBe(1);
     expect(result.claimTable[0]?.sql).toContain("result_json TEXT");
     expect(result.claimRows.count).toBe(0);
-    expect(migrationVersions()).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]);
+    expect(migrationVersions()).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]);
   });
 
   it("v5 → v6 只補登入世代表，既有資料原封不動，世代從 0 起算", async () => {
@@ -631,5 +631,76 @@ describe("事實確認層級升級（v10 → v11）", () => {
       source_json: null,
     });
     expect(result.again).toEqual({ state: 1, revision: 1, confirmed_at: "2026-12-11T09:00:00.000Z" });
+  });
+});
+
+/**
+ * 更新狀況建議表是 v12 新增（票 #222）。升級只多一張表，既有的品牌、案子、草稿、
+ * 事實、待辦與回執一列都不動；中斷後重跑遷移也只會收斂，不會重建資料。
+ */
+describe("更新狀況建議表升級（v11 → v12）", () => {
+  it("只補建議表，舊的案子、事實、待辦與回執原封不動", async () => {
+    const workspace = uniqueWorkspace();
+    const stub = env.WORKSPACE.get(env.WORKSPACE.idFromName(workspace));
+
+    const result = await runInDurableObject(stub, (_instance, state) => {
+      const sql = state.storage.sql as unknown as SqlExecutor;
+      const tables = sql.exec("SELECT name FROM sqlite_master WHERE type = 'table'").toArray() as { name: string }[];
+      for (const table of tables) sql.exec(`DROP TABLE "${table.name}"`);
+
+      const atV11 = migrate(sql, 11);
+      sql.exec(
+        `INSERT INTO brand (brand_id, display_name, revision, created_at, updated_at)
+         VALUES ('brand_qinghe', '晴禾選品', 2, '2026-12-01T00:00:00.000Z', '2026-12-02T00:00:00.000Z')`,
+      );
+      sql.exec(
+        `INSERT INTO deal (deal_id, brand_id, short_name, revision, created_at, updated_at)
+         VALUES ('deal_qinghe_wudian', 'brand_qinghe', '五店擴點', 3, '2026-12-01T00:00:00.000Z', '2026-12-02T00:00:00.000Z')`,
+      );
+      sql.exec(
+        `INSERT INTO brand_fact (brand_fact_id, draft_id, brand_id, text, pending_id, created_at, deal_id, state, revision, confirmed_at, later_until, source_json)
+         VALUES ('bfact_old', 'draft_old', 'brand_qinghe', '目前三店', NULL, '2026-12-01T00:00:00.000Z', 'deal_qinghe_wudian', 2, 4, NULL, NULL, '{"kind":1}')`,
+      );
+      sql.exec(
+        `INSERT INTO todo (todo_id, draft_id, text, due_state, due_at, due_date, due_source, state, snoozed_until, accepts_input, quick_replies_json, source_ref_json, removal_reason, revision, reminder_title, deal_id)
+         VALUES ('todo_old', 'draft_old', '約下週三對齊', 2, NULL, '2026-12-16', 1, 2, NULL, 1, '[]', NULL, NULL, 5, '', 'deal_qinghe_wudian')`,
+      );
+      sql.exec(
+        "INSERT INTO receipt (client_mutation_id, operation, receipt_json) VALUES ('cm_old', 'todo_action', '{\"old\":true}')",
+      );
+      const before = {
+        brand: sql.exec("SELECT * FROM brand").toArray(),
+        deal: sql.exec("SELECT * FROM deal").toArray(),
+        fact: sql.exec("SELECT * FROM brand_fact").toArray(),
+        todo: sql.exec("SELECT * FROM todo").toArray(),
+        receipt: sql.exec("SELECT * FROM receipt").toArray(),
+      };
+
+      const atLatest = migrate(sql);
+      // 模擬中斷重跑：表已存在，再跑一次仍不會改動舊資料或把表重建。
+      sql.exec("DELETE FROM schema_migration WHERE version = 12");
+      const rerun = migrate(sql);
+      const after = {
+        brand: sql.exec("SELECT * FROM brand").toArray(),
+        deal: sql.exec("SELECT * FROM deal").toArray(),
+        fact: sql.exec("SELECT * FROM brand_fact").toArray(),
+        todo: sql.exec("SELECT * FROM todo").toArray(),
+        receipt: sql.exec("SELECT * FROM receipt").toArray(),
+      };
+      const table = sql
+        .exec("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'deal_update_suggestion'")
+        .toArray() as { sql: string }[];
+      const count = sql.exec("SELECT COUNT(*) AS count FROM deal_update_suggestion").one() as { count: number };
+      return { atV11, atLatest, rerun, before, after, table, count };
+    });
+
+    expect(result.atV11).toBe(11);
+    expect(result.atLatest).toBe(SCHEMA_VERSION);
+    expect(result.rerun).toBe(SCHEMA_VERSION);
+    expect(result.after).toEqual(result.before);
+    expect(result.table).toHaveLength(1);
+    expect(result.table[0]?.sql).toContain("client_mutation_id TEXT NOT NULL UNIQUE");
+    expect(result.table[0]?.sql).toContain("items_json TEXT NOT NULL");
+    expect(result.count.count).toBe(0);
   });
 });
