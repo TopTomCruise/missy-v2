@@ -711,6 +711,9 @@ class MissyRepository(
     /** 第二十五段那一種入口：解析層已判定超限，這裡只負責留下永久收據給助手看。 */
     fun rejectCallHandoff(handoffId: String): CallHandoffResult = handoffStore().rejectOversized(handoffId)
 
+    /** 票 #183：本帳號最近一次成功收下的交接時間（毫秒）；只有 STORED 收據算數。 */
+    fun latestStoredHandoffAtMs(): Long? = vault.latestStoredHandoffAtMs()
+
     private fun handoffStore() = CallHandoffStore(
         vault = vault,
         filesDir = appContext.filesDir,

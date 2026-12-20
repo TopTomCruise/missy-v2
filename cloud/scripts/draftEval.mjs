@@ -30,7 +30,10 @@ const ATTEMPTS = 2;
 const SOURCE_KINDS = ["unspecified", "meeting", "phone_call", "line_call", "imported_audio"];
 
 function usage() {
-  process.stderr.write("用法：node cloud/scripts/draftEval.mjs <meeting.json> [--show] [--source <kind>]\n");
+  process.stderr.write(
+    "用法：node cloud/scripts/draftEval.mjs <meeting.json> [--show] [--no-facts] [--source <kind>]\n" +
+      "meeting.json 可帶 brands 與 deals（含 facts）做「第二場會議讀同一案」評測；--no-facts 拿掉事實當對照組。\n",
+  );
 }
 
 function asObject(value) {
@@ -65,7 +68,63 @@ function readTranscript(document) {
   const startedAt = typeof startedAtRaw === "string" ? new Date(startedAtRaw) : null;
   if (startedAt === null || !Number.isFinite(startedAt.getTime())) throw new Error("缺少合法的 started_at");
   const timezone = typeof root["timezone"] === "string" && root["timezone"].length > 0 ? root["timezone"] : "Asia/Taipei";
-  return { lines: compileDraftLines(lines), startedAt, timezone };
+  return {
+    lines: compileDraftLines(lines),
+    startedAt,
+    timezone,
+    ...readBrands(root),
+    ...readDeals(root),
+  };
+}
+
+function readBrands(root) {
+  const raw = root["brands"];
+  if (raw === undefined) return { brands: [] };
+  if (!Array.isArray(raw)) throw new Error("brands 必須是陣列");
+  return {
+    brands: raw.map((item, index) => {
+      const brand = asObject(item);
+      const brandId = brand === null ? null : (brand["brand_id"] ?? brand["brandId"]);
+      const displayName = brand === null ? null : (brand["display_name"] ?? brand["displayName"]);
+      if (typeof brandId !== "string" || typeof displayName !== "string") {
+        throw new Error(`brands[${index}] 需要 brand_id 與 display_name`);
+      }
+      return { brandId, displayName };
+    }),
+  };
+}
+
+/**
+ * 案子與它目前的事實（票 #59）：只吃正式 prompt 會用到的欄位；狀態只認已確認與客戶希望，
+ * 打錯就報錯，不能讓一次評測默默跑在不是你要測的資料上。
+ */
+function readDeals(root) {
+  const raw = root["deals"];
+  if (raw === undefined) return { deals: [] };
+  if (!Array.isArray(raw)) throw new Error("deals 必須是陣列");
+  return {
+    deals: raw.map((item, index) => {
+      const deal = asObject(item);
+      const dealId = deal === null ? null : (deal["deal_id"] ?? deal["dealId"]);
+      const brandId = deal === null ? null : (deal["brand_id"] ?? deal["brandId"]);
+      const shortName = deal === null ? null : (deal["short_name"] ?? deal["shortName"]);
+      if (typeof dealId !== "string" || typeof brandId !== "string" || typeof shortName !== "string") {
+        throw new Error(`deals[${index}] 需要 deal_id、brand_id 與 short_name`);
+      }
+      const rawFacts = deal["facts"];
+      if (rawFacts !== undefined && !Array.isArray(rawFacts)) throw new Error(`deals[${index}].facts 必須是陣列`);
+      const facts = (rawFacts ?? []).map((entry, factIndex) => {
+        const fact = asObject(entry);
+        const text = fact === null ? null : fact["text"];
+        const state = fact === null ? null : fact["state"];
+        if (typeof text !== "string" || (state !== "confirmed" && state !== "customer_hope")) {
+          throw new Error(`deals[${index}].facts[${factIndex}] 需要 text 與 state（confirmed／customer_hope）`);
+        }
+        return { text, state };
+      });
+      return { dealId, brandId, shortName, facts };
+    }),
+  };
 }
 
 function usageOf(value) {
@@ -178,6 +237,7 @@ async function main() {
   const args = process.argv.slice(2);
   const file = args.find((arg, index) => !arg.startsWith("--") && args[index - 1] !== "--source");
   const show = args.includes("--show");
+  const dropFacts = args.includes("--no-facts");
   const sourceIndex = args.indexOf("--source");
   const source = sourceIndex < 0 ? "unspecified" : args[sourceIndex + 1];
   if (file === undefined || !SOURCE_KINDS.includes(source)) {
@@ -193,9 +253,13 @@ async function main() {
   if (spec === undefined) throw new Error("白名單缺少 LLM endpoint");
 
   const document = JSON.parse(await readFile(file, "utf8"));
-  const { lines, startedAt, timezone } = readTranscript(document);
+  const meetingInput = readTranscript(document);
+  const { lines, startedAt, timezone } = meetingInput;
+  const brands = meetingInput.brands ?? [];
+  const deals = (meetingInput.deals ?? []).map((deal) => ({ ...deal, facts: dropFacts ? [] : deal.facts }));
+  const factCount = deals.reduce((sum, deal) => sum + deal.facts.length, 0);
   const meeting = { startedAt, timezone };
-  const user = buildDraftUserMessage(lines, meeting, [], [], source);
+  const user = buildDraftUserMessage(lines, meeting, deals, brands, source);
   const started = performance.now();
   let last = null;
   for (let attempt = 1; attempt <= ATTEMPTS; attempt++) {
@@ -211,8 +275,10 @@ async function main() {
         elapsed_ms: elapsedMs,
         failure: last === null ? "unknown" : last.failure,
         source,
+        deal_count: deals.length,
+        deal_fact_count: factCount,
         prompt_chars: user.length,
-        reserved_tokens: estimateDraftTokens(lines, meeting, [], [], source),
+        reserved_tokens: estimateDraftTokens(lines, meeting, deals, brands, source),
       })}\n`,
     );
     process.exitCode = 1;
@@ -246,8 +312,10 @@ async function main() {
     elapsed_ms: elapsedMs,
     usage: last.usage,
     source,
+    deal_count: deals.length,
+    deal_fact_count: factCount,
     prompt_chars: user.length,
-    reserved_tokens: estimateDraftTokens(lines, meeting, [], [], source),
+    reserved_tokens: estimateDraftTokens(lines, meeting, deals, brands, source),
     counts: {
       points: plan.summary.points.length,
       todos: plan.todos.length,

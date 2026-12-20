@@ -165,6 +165,10 @@ class Vault(
     fun handoffReceipt(handoffId: String): Handoff_receipt? =
         q.selectHandoffReceipt(handoffId).executeAsOneOrNull()
 
+    /** 最近一次成功收下的交接時間（毫秒）；沒有任何 STORED 收據回 null。 */
+    fun latestStoredHandoffAtMs(): Long? =
+        q.selectLatestStoredHandoffAt().executeAsOneOrNull()
+
     /**
      * 一場交接只寫一次：場次、各段與收據在同一個交易裡，中途失敗不會留下半份錄音。
      * 收據是「這一份來過了」的唯一真相，重送靠它認回同一場。

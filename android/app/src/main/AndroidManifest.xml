@@ -18,6 +18,11 @@
         android:protectionLevel="signature" />
     <uses-permission android:name="com.toptomcruise.missy.v2.permission.RECORDER_HANDOFF" />
 
+    <!-- 票 #183：targetSdk 36 的套件可見性下，查助手安裝與簽章要宣告這一個套件，不放大到其他 App。 -->
+    <queries>
+        <package android:name="com.toptomcruise.missy.recorderhelper" />
+    </queries>
+
     <application
         android:name=".MissyApp"
         android:allowBackup="false"

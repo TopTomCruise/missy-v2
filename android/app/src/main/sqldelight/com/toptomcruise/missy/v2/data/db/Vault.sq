@@ -112,6 +112,10 @@ SELECT * FROM call_label ORDER BY recording_id;
 deleteCallLabel:
 DELETE FROM call_label WHERE recording_id = ?;
 
+-- 票 #183：設定頁「上次交接」只讀本帳號最近一次成功收下的收據；不改表、不加欄。
+selectLatestStoredHandoffAt:
+SELECT received_at FROM handoff_receipt WHERE status = 'STORED' ORDER BY received_at DESC LIMIT 1;
+
 CREATE TABLE transcript_line (
   recording_id TEXT NOT NULL,
   ordinal INTEGER NOT NULL,
