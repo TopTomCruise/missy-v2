@@ -16,6 +16,7 @@ import com.toptomcruise.missy.v2.TodoDueState
 import com.toptomcruise.missy.v2.TodoState
 import com.toptomcruise.missy.v2.TranscriptCoverage
 import com.toptomcruise.missy.v2.DraftAssignmentStatus
+import com.toptomcruise.missy.v2.data.calendar.storageString
 import com.toptomcruise.missy.v2.data.deal.CrossBrandRetry
 import com.toptomcruise.missy.v2.data.deal.DealAssignmentRetry
 import com.toptomcruise.missy.v2.data.deal.DealAssignKind
@@ -238,6 +239,7 @@ class T1Presenter(
         retries.clear()
         recordingNavigation = RecordingNavigation()
         pendingStartAfterNotification = false
+        pendingOccurrenceKey = null
         startingRecording = false
         sync = SyncUi(true, 0)
         gmailState = GmailConnectionUi()
@@ -298,6 +300,7 @@ class T1Presenter(
         }.launchIn(jobs)
         source.recordingError.onEach {
             if (it != null) startingRecording = false
+            rebuild()
         }.launchIn(jobs)
         source.sync().onEach {
             sync = it
@@ -596,8 +599,24 @@ class T1Presenter(
     /** 已經送出開始錄音、等系統真的開場前，連按第二次不開第二場。 */
     private var startingRecording = false
 
-    override fun startRecording() {
+    /** 按下那一刻固定的行程識別（OccurrenceKey 字串）；權限／空間／通知回來後都沿用，不改成別場。 */
+    private var pendingOccurrenceKey: String? = null
+
+    override fun startRecording() = beginStartRecording(occurrenceKey = null)
+
+    override fun startRecordingForOccurrence(occurrenceKey: String) =
+        beginStartRecording(occurrenceKey.takeIf { it.isNotBlank() })
+
+    private fun beginStartRecording(occurrenceKey: String?) {
         val data = repository ?: return
+        if (startingRecording) return
+        pendingOccurrenceKey = occurrenceKey
+        // 新的一次開始先把上一次留下的訊息收掉，避免重按還看到上一次的錯誤。
+        data.clearRecordingError()
+        checkMicrophoneAndContinue(data)
+    }
+
+    private fun checkMicrophoneAndContinue(data: MissyRepository) {
         if (!data.hasMicrophonePermission()) {
             micDenied = true
             rebuild()
@@ -612,6 +631,17 @@ class T1Presenter(
             return
         }
         beginRecording()
+    }
+
+    /** 麥克風權限回來：允許就沿用按下時固定好的那一場繼續，拒絕就把這次開始收掉。 */
+    fun finishMicrophonePermission(granted: Boolean) {
+        if (!granted) {
+            pendingOccurrenceKey = null
+            notice("沒有麥克風權限，無法錄音")
+            return
+        }
+        val data = repository ?: return
+        checkMicrophoneAndContinue(data)
     }
 
     /**
@@ -660,12 +690,15 @@ class T1Presenter(
         // 冷啟動或通知／空間回呼之後都可能拖了一段時間；真正開新場前再查一次。
         // 查不到未結束場次時也一律不開，未知狀態不能放行第二場。
         if (!data.canStartNewRecording()) {
+            pendingOccurrenceKey = null
             _ui.value = _ui.value.copy(screen = T1Screen.Home, sheet = null)
             data.refreshHome()
             return
         }
         startingRecording = true
-        val id = data.startRecording()
+        val meetingId = pendingOccurrenceKey.orEmpty()
+        pendingOccurrenceKey = null
+        val id = data.startRecording(meetingId = meetingId)
         recordingNavigation.onUserStart(id)
         _ui.value = _ui.value.copy(screen = T1Screen.Recording, sheet = null)
     }
@@ -1662,6 +1695,7 @@ class T1Presenter(
     }
 
     override fun dismissSheet() {
+        if (_ui.value.sheet?.kind == SheetKind.Storage) pendingOccurrenceKey = null
         _ui.value = _ui.value.copy(sheet = null)
     }
 
@@ -2236,6 +2270,7 @@ class T1Presenter(
             transcriptUntilLabel = null,
             callLabel = toCallLabel(ui.callLabel),
             callDurationLabel = ui.durationMs.takeIf { it > 0 }?.let { T1Format.durationShort(it) },
+            meetingTitle = ui.meetingTitle,
         )
     }
 
@@ -2269,8 +2304,9 @@ class T1Presenter(
         val nextEvent = when (val next = ui.nextEvent) {
             NextEventUi.Absent -> HomeNextEvent.Absent
             NextEventUi.None -> HomeNextEvent.None
+            NextEventUi.Loading -> HomeNextEvent.Loading
             is NextEventUi.Present -> HomeNextEvent.Present(
-                occurrenceKey = "${next.occurrenceKey.calendarId}|${next.occurrenceKey.eventId}|${next.occurrenceKey.instanceStartMs}",
+                occurrenceKey = next.occurrenceKey.storageString(),
                 title = next.title,
                 timeLabel = next.timeLabel,
                 countdownLabel = next.countdownLabel,
@@ -2297,6 +2333,7 @@ class T1Presenter(
             snoozedUntilMs = it.snoozedUntilMs,
             snoozedUntilLabel = it.snoozedUntilMs?.let { wake -> T1Format.snoozeWake(wake, nowMs) },
             callLabel = toCallLabel(it.callLabel),
+            meetingTitle = it.meetingTitle,
         )
         return HomeView(
             nextEvent = nextEvent,
@@ -2441,6 +2478,7 @@ class T1Presenter(
             letterActions = ui.letterActions,
             deal = ui.deal?.let(::toDraftDeal),
             callLabel = toCallLabel(ui.callLabel),
+            meetingTitle = ui.meetingTitle,
             remoteOnly = remoteOnly,
         )
     }
@@ -2624,6 +2662,7 @@ class T1Presenter(
             )
         },
         callLabel = toCallLabel(ui.callLabel),
+        meetingTitle = ui.meetingTitle,
     )
 
     private fun toTodo(

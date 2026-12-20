@@ -175,6 +175,7 @@ data class SheetState(
 sealed interface HomeNextEvent {
     data object Absent : HomeNextEvent
     data object None : HomeNextEvent
+    data object Loading : HomeNextEvent
     data class Present(
         val occurrenceKey: String,
         val title: String,
@@ -250,6 +251,7 @@ data class DraftCardView(
     val snoozedUntilMs: Long? = null,
     val snoozedUntilLabel: String? = null,
     val callLabel: CallLabelView? = null,
+    val meetingTitle: String? = null,
 )
 
 data class RecordingView(
@@ -288,6 +290,7 @@ data class ProcessingView(
     val transcriptUntilLabel: String?,
     val callLabel: CallLabelView? = null,
     val callDurationLabel: String? = null,
+    val meetingTitle: String? = null,
 )
 
 data class RangeView(val startMs: Long, val endMs: Long)
@@ -421,6 +424,7 @@ data class DraftView(
     /** 這場歸哪個案子；舊版沒有歸案資料為 null（不顯示猜測）。 */
     val deal: DraftDealView? = null,
     val callLabel: CallLabelView? = null,
+    val meetingTitle: String? = null,
     /** 同步草稿且本機沒有這一場的 recording_session：隱藏逐字稿、時間碼與原音入口。 */
     val remoteOnly: Boolean = false,
 )
@@ -630,6 +634,7 @@ data class TranscriptView(
     val audioExpiresAtMs: Long = 0,
     val transcriptExpiresAtMs: Long = 0,
     val callLabel: CallLabelView? = null,
+    val meetingTitle: String? = null,
 )
 
 data class TranscriptLineView(
@@ -789,6 +794,8 @@ internal const val TODO_NUDGE_KEY = "first"
 /** All calls the screens make; the real app routes them to MissyRepository. */
 interface T1Actions {
     fun startRecording() = Unit
+    /** 從下一場卡按開始錄音：把當下那一場的固定識別記在這次開始流程。 */
+    fun startRecordingForOccurrence(occurrenceKey: String) = startRecording()
     fun startRecordingAnyway() = Unit
     fun signInWithGoogle() = Unit
     fun openStopConfirm() = Unit

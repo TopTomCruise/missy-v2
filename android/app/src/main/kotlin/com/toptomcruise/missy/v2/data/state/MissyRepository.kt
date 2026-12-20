@@ -44,6 +44,7 @@ import com.toptomcruise.missy.v2.data.domain.CallDirection
 import com.toptomcruise.missy.v2.data.domain.DueReminder
 import com.toptomcruise.missy.v2.data.domain.HomeDraft
 import com.toptomcruise.missy.v2.data.domain.HomeDraftRules
+import com.toptomcruise.missy.v2.data.domain.MeetingLabels
 import com.toptomcruise.missy.v2.data.domain.SegmentPlan
 import com.toptomcruise.missy.v2.data.handoff.CallHandoffResult
 import com.toptomcruise.missy.v2.data.handoff.CallHandoffStore
@@ -715,6 +716,8 @@ class MissyRepository(
 
     fun startRecording(meetingId: String = "", brandId: String = ""): String {
         val recordingId = "rec_" + java.util.UUID.randomUUID().toString().replace("-", "")
+        // 新的一次開始先把上一次留下的錯誤收掉，畫面才不會帶著舊訊息進新場。
+        RecordingRuntime.clearErrorFor(workspaceId)
         // 場次的身分就是這一組的帳號；RecordingService 會再確認目前帳號還是它。
         // consent_version 欄位保留給舊資料與契約；沒有說明後，新錄音固定寫 0（沒有顯示過說明）。
         RecordingService.start(appContext, recordingId, workspaceId, meetingId, brandId, 0)
@@ -769,7 +772,7 @@ class MissyRepository(
 
     fun extendRecording() = RecordingService.extend(appContext)
 
-    fun clearRecordingError() = RecordingRuntime.clearError()
+    fun clearRecordingError() = RecordingRuntime.clearErrorFor(workspaceId)
 
     fun hasMicrophonePermission(): Boolean =
         appContext.checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) == android.content.pm.PackageManager.PERMISSION_GRANTED
@@ -1391,7 +1394,12 @@ class MissyRepository(
         val snapshot = state.snapshot ?: return NextEventUi.Absent
         val nowZone = zone()
         val event = NextEventRules.select(snapshot.events, nowMs, nowZone)
-            ?: return if (settings.readFailed) NextEventUi.Absent else NextEventUi.None
+            ?: return when {
+                // 冷啟讀回舊快照、還沒真的讀完：先骨架，不能先寫「今天沒有下一場了」。
+                !state.ready -> NextEventUi.Loading
+                settings.readFailed -> NextEventUi.Absent
+                else -> NextEventUi.None
+            }
         val calendarName = settings.calendars.firstOrNull { it.id == event.calendarId }?.displayName ?: "行事曆"
         return NextEventUi.Present(
             occurrenceKey = event.occurrenceKey(),
@@ -1606,6 +1614,7 @@ class MissyRepository(
             snoozedUntilMs = snoozeAt,
             handled = handled,
             callLabel = callLabelOf(draft.recordingId),
+            meetingTitle = meetingTitleOf(draft.recordingId),
         )
     }
 
@@ -1691,6 +1700,7 @@ class MissyRepository(
             quotaResetsAt = processing?.takeIf { it.phase == ProcessingCoordinator.PHASE_QUOTA }?.detail?.ifEmpty { null },
             detail = processing?.detail.orEmpty(),
             callLabel = callLabelOf(recordingId),
+            meetingTitle = meetingTitleOf(recordingId),
             durationMs = session?.duration_ms ?: 0,
         )
     }
@@ -1700,6 +1710,12 @@ class MissyRepository(
         val row = runCatching { vault.callLabel(recordingId) }.getOrNull() ?: return null
         val direction = CallDirection.entries.firstOrNull { it.name == row.direction } ?: return null
         return CallLabelUi(direction, row.counterpart_name)
+    }
+
+    /** 本機行程標題只從這個帳號的 Vault 讀；空白或讀不到都當作沒有，不猜。 */
+    private fun meetingTitleOf(recordingId: String): String? {
+        val row = runCatching { vault.meetingLabel(recordingId) }.getOrNull() ?: return null
+        return MeetingLabels.cleanTitle(row.title)
     }
 
     private fun missingRanges(detail: String?, segments: List<com.toptomcruise.missy.v2.data.db.Recording_segment>): List<TimeRange> {
@@ -1784,6 +1800,7 @@ class MissyRepository(
                     ?: DealAssignmentAvailability.None,
             ),
             callLabel = callLabelOf(draft.recordingId),
+            meetingTitle = meetingTitleOf(draft.recordingId),
             // 換手機判斷只看事實：草稿已同步到本機，但本機 Vault 沒有這一場的 recording_session。
             localSession = vault.session(draft.recordingId) != null,
         )
@@ -1938,6 +1955,7 @@ class MissyRepository(
             audioRemoved = segments.isNotEmpty() && segments.all { it.audio_removed == 1L },
             terms = vault.rememberedTerms(),
             callLabel = callLabelOf(recordingId),
+            meetingTitle = meetingTitleOf(recordingId),
         )
     }
 

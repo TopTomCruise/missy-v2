@@ -18,6 +18,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.DateRange
 import androidx.compose.material.icons.rounded.Phone
 import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.material3.Icon
@@ -72,7 +73,7 @@ fun ProcessingScreen(ui: T1Ui, actions: T1Actions) {
                     .padding(horizontal = MissySpacing.pageGutter)
                     .padding(bottom = MissySpacing.x24),
             ) {
-                processing.callLabel?.let { label ->
+                if (processing.meetingTitle != null) {
                     Row(
                         Modifier
                             .fillMaxWidth()
@@ -89,14 +90,14 @@ fun ProcessingScreen(ui: T1Ui, actions: T1Actions) {
                             contentAlignment = Alignment.Center,
                         ) {
                             Icon(
-                                Icons.Rounded.Phone,
+                                Icons.Rounded.DateRange,
                                 contentDescription = null,
                                 tint = MissyColors.textPrimary,
                                 modifier = Modifier.size(16.dp),
                             )
                         }
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(MissySpacing.x4)) {
-                            CallIdentityLine(label)
+                            T1Text(processing.meetingTitle, MissyType.titleRow)
                             Meta(
                                 metaLine(
                                     listOfNotNull(
@@ -105,6 +106,43 @@ fun ProcessingScreen(ui: T1Ui, actions: T1Actions) {
                                     ),
                                 ),
                             )
+                        }
+                    }
+                } else {
+                    processing.callLabel?.let { label ->
+                        Row(
+                            Modifier
+                                .fillMaxWidth()
+                                .padding(top = MissySpacing.x12)
+                                .clip(RoundedCornerShape(MissyRadii.row))
+                                .background(MissyColors.raised)
+                                .border(MissyBorders.glass, MissyColors.borderSubtle, RoundedCornerShape(MissyRadii.row))
+                                .padding(MissySpacing.x12),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(MissySpacing.x12),
+                        ) {
+                            Box(
+                                Modifier.size(28.dp).clip(CircleShape).background(MissyColors.sunken),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Icon(
+                                    Icons.Rounded.Phone,
+                                    contentDescription = null,
+                                    tint = MissyColors.textPrimary,
+                                    modifier = Modifier.size(16.dp),
+                                )
+                            }
+                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(MissySpacing.x4)) {
+                                CallIdentityLine(label)
+                                Meta(
+                                    metaLine(
+                                        listOfNotNull(
+                                            processing.startedLabel.takeIf { it.isNotBlank() },
+                                            processing.callDurationLabel,
+                                        ),
+                                    ),
+                                )
+                            }
                         }
                     }
                 }
