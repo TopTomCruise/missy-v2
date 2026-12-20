@@ -2,22 +2,30 @@ import { ApiError } from "../errors";
 import type { Env } from "../env";
 import type { LlmClient, PlanAttachment, PlanRecipient } from "./llm";
 import type { SttClient } from "./stt";
+import {
+  createFakeCallJudgementClient,
+  createGeminiCallJudgementClient,
+  type CallJudgementClient,
+  type FakeCallJudgementOptions,
+} from "./callJudgement";
 import { createFakeLlmClient, type FakeLlmOptions } from "./llm";
 import { createOpendesignLlmClient } from "./opendesign";
 import { createFakeSttClient, createSonioxSttClient, type FakeSttOptions } from "./stt";
-import { ZdrEndpoint, whitelistedSpecs } from "./zdr";
+import { ZdrEndpoint, whitelistedSpecs, type ProviderKind } from "./zdr";
 
 export interface Providers {
   readonly stt: SttClient;
   readonly llm: LlmClient;
+  readonly judgement: CallJudgementClient;
 }
 
 export interface FakeProviderOptions {
   readonly stt?: FakeSttOptions;
   readonly llm?: FakeLlmOptions;
+  readonly judgement?: FakeCallJudgementOptions;
 }
 
-function endpointOf(kind: "stt" | "llm"): ZdrEndpoint {
+function endpointOf(kind: ProviderKind): ZdrEndpoint {
   const spec = whitelistedSpecs().find((candidate) => candidate.kind === kind);
   if (!spec) throw new Error(`ZDR 白名單缺少 ${kind} endpoint`);
   return ZdrEndpoint.approve(spec);
@@ -45,6 +53,11 @@ export function createProviders(env: Env, fetchImpl?: typeof fetch): Providers {
       apiKey: requiredKey(env.OPENDESIGN_API_KEY, "OPENDESIGN_API_KEY"),
       ...(fetchImpl === undefined ? {} : { fetch: fetchImpl }),
     }),
+    // 沒設定 GEMINI_API_KEY 不會讓其他供應商建立失敗；只有通話判斷端點回明確的未設定錯誤。
+    judgement: createGeminiCallJudgementClient(endpointOf("call_judgement"), {
+      apiKey: env.GEMINI_API_KEY ?? "",
+      ...(fetchImpl === undefined ? {} : { fetch: fetchImpl }),
+    }),
   };
 }
 
@@ -56,6 +69,7 @@ export function createFakeProviders(options: FakeProviderOptions = {}): Provider
   return {
     stt: createFakeSttClient(endpointOf("stt"), options.stt),
     llm: createFakeLlmClient(endpointOf("llm"), options.llm),
+    judgement: createFakeCallJudgementClient(endpointOf("call_judgement"), options.judgement),
   };
 }
 

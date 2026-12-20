@@ -8,7 +8,7 @@
 export type FetchFailure = "timeout" | "network" | "upstream_redirect";
 
 export type FetchOutcome =
-  | { readonly ok: true; readonly response: Response; readonly attempts: number }
+  | { readonly ok: true; readonly response: Response; readonly attempts: number; readonly bodyText?: string }
   | { readonly ok: false; readonly failure: FetchFailure; readonly attempts: number };
 
 export interface RetryPolicy {
@@ -17,6 +17,11 @@ export interface RetryPolicy {
   /** 總嘗試次數（1 = 不重試）；上限 3，避免一個 524 吃掉整個請求預算。 */
   readonly attempts: number;
   readonly retryDelayMs: number;
+  /**
+   * 新增選項，預設 false（Soniox、清理與 opendesign 維持只等到標頭）：
+   * 為 true 時逾時計時涵蓋讀完整份回應內容，成功結果帶 bodyText。
+   */
+  readonly timeoutCoversBody?: boolean;
 }
 
 /** 524 是 Cloudflare 對「上游想太久」的回應，跟 5xx 一樣屬於可重試。 */
@@ -28,6 +33,41 @@ export function isRetryableStatus(status: number): boolean {
 
 function sleep(ms: number): Promise<void> {
   return ms <= 0 ? Promise.resolve() : new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+/** 只有在 `timeoutCoversBody` 開啟時使用：把整份 body 讀完，abort 時主動取消 reader 立刻結束。 */
+async function readBodyText(response: Response, signal: AbortSignal): Promise<string> {
+  if (response.body === null) return "";
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  const abortError = (): DOMException => new DOMException("aborted", "AbortError");
+  if (signal.aborted) {
+    await reader.cancel().catch(() => undefined);
+    throw abortError();
+  }
+  const cancel = (): void => {
+    void reader.cancel().catch(() => undefined);
+  };
+  signal.addEventListener("abort", cancel, { once: true });
+  let text = "";
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (signal.aborted) throw abortError();
+      if (value !== undefined) text += decoder.decode(value, { stream: true });
+    }
+    if (signal.aborted) throw abortError();
+    text += decoder.decode();
+    return text;
+  } finally {
+    signal.removeEventListener("abort", cancel);
+    try {
+      reader.releaseLock();
+    } catch {
+      // reader 已隨 abort 結束
+    }
+  }
 }
 
 export async function upstreamFetch(
@@ -53,6 +93,11 @@ export async function upstreamFetch(
         await response.body?.cancel();
         await sleep(policy.retryDelayMs * attempt);
         continue;
+      }
+      if (policy.timeoutCoversBody === true && response.status >= 200 && response.status < 300) {
+        // timer 要等 body 讀完才在 finally 清除；abort 時主動取消 reader，不依賴上游是否理會 signal。
+        const bodyText = await readBodyText(response, controller.signal);
+        return { ok: true, response, attempts: attempt, bodyText };
       }
       return { ok: true, response, attempts: attempt };
     } catch {

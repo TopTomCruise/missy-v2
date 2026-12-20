@@ -544,3 +544,51 @@ export async function listAllDeals(app: TestApp, token: string): Promise<Workspa
   if (result.status !== 200) throw new Error(`讀所有案子的清單失敗：${result.status}`);
   return result.body;
 }
+
+/**
+ * 測試用標準 PCM WAV，固定成手機 `WavSegmentWriter` 會產生的標頭形狀：
+ * 44-byte 標頭、PCM(1)、16 kHz、單聲道、16-bit（byteRate 32000、blockAlign 2）。
+ * 可指定 dataBytes 或 durationMs；marker 會寫進 data 開頭，方便掃描是否外洩。
+ */
+export function wavBytes(
+  options: {
+    readonly durationMs?: number;
+    readonly dataBytes?: number;
+    readonly marker?: string;
+  } = {},
+): Uint8Array {
+  const sampleRate = 16_000;
+  const bitsPerSample = 16;
+  const channels = 1;
+  const blockAlign = channels * (bitsPerSample / 8);
+  const byteRate = sampleRate * blockAlign;
+  const frames =
+    options.dataBytes === undefined
+      ? Math.round(((options.durationMs ?? 1_000) * sampleRate) / 1000)
+      : Math.floor(options.dataBytes / blockAlign);
+  const dataBytes = options.dataBytes ?? frames * blockAlign;
+  const bytes = new Uint8Array(44 + dataBytes);
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  const ascii = (offset: number, text: string): void => {
+    for (let index = 0; index < text.length; index++) bytes[offset + index] = text.charCodeAt(index);
+  };
+  ascii(0, "RIFF");
+  view.setUint32(4, 36 + dataBytes, true);
+  ascii(8, "WAVE");
+  ascii(12, "fmt ");
+  view.setUint32(16, 16, true);
+  view.setUint16(20, 1, true);
+  view.setUint16(22, channels, true);
+  view.setUint32(24, sampleRate, true);
+  view.setUint32(28, byteRate, true);
+  view.setUint16(32, blockAlign, true);
+  view.setUint16(34, bitsPerSample, true);
+  ascii(36, "data");
+  view.setUint32(40, dataBytes, true);
+  if (options.marker !== undefined) {
+    const marker = new TextEncoder().encode(options.marker);
+    if (marker.byteLength > dataBytes) throw new Error("marker 比 WAV data 長");
+    bytes.set(marker, 44);
+  }
+  return bytes;
+}

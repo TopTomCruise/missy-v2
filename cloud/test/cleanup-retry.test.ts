@@ -40,6 +40,7 @@ function appWithDeletes(fetchImpl: typeof fetch) {
         cleanupAttempts: 3,
       }),
       llm: fake.llm,
+      judgement: fake.judgement,
     },
   });
 }
@@ -147,6 +148,7 @@ describe("上游刪除待辦（DO alarm）", () => {
           },
         },
         llm: fake.llm,
+        judgement: fake.judgement,
       },
     });
     const workspace = uniqueWorkspace();

@@ -1,7 +1,8 @@
-import { fromJson, type JsonValue } from "@bufbuild/protobuf";
+import { create, fromJson, toJson, type JsonValue } from "@bufbuild/protobuf";
 import { Hono } from "hono";
 import type { Context } from "hono";
 
+import { CallJudgementResponseSchema, CallJudgementResult } from "../../contract/gen/ts/missy/v2/call_judgement_pb.js";
 import { CreateDealUpdateRequestSchema } from "../../contract/gen/ts/missy/v2/deal_update_pb.js";
 import { CreateDraftRequestSchema, DraftSource, type CreateDraftRequest } from "../../contract/gen/ts/missy/v2/draft_request_pb.js";
 import {
@@ -18,6 +19,7 @@ import { SegmentState, TranscriptionFailure } from "../../contract/gen/ts/missy/
 import { TodoActionKind, TodoActionSchema } from "../../contract/gen/ts/missy/v2/todo_pb.js";
 
 import { base64UrlDecode, contextFrom, preSessionContextFrom, renewSessionToken, requireBearerToken, sessionNeedsRenewal, signSessionToken, verifySessionToken, workspaceObjectName } from "./auth";
+import { estimateCallJudgementTokens, inspectWav, type CallJudgementOutcome } from "./callJudgement";
 import { SESSION_HEADER, SESSION_TTL_SECONDS } from "./auth";
 import type { WorkspaceContext } from "./auth";
 import { DIRECTORY_OBJECT_NAME } from "./directory-do";
@@ -64,6 +66,8 @@ type AppEnv = {
     route?: RouteName;
     routePath?: string;
     errorClass: ErrorClass | "none";
+    /** 通話判斷成功時才寫入，日誌只記結果類別，不記機率或音檔。 */
+    judgement?: CallJudgementOutcome;
     /** 預設換發；「登出所有裝置」把自己也登出，所以不回 `x-missy-session`。 */
     renewal: "allow" | "suppress";
   };
@@ -244,6 +248,33 @@ function draftSourceKind(source: DraftSource): DraftSourceKind | null {
   return DRAFT_SOURCE_KINDS[source] ?? null;
 }
 
+function callJudgementEnum(outcome: CallJudgementOutcome): CallJudgementResult {
+  switch (outcome) {
+    case "business":
+      return CallJudgementResult.BUSINESS;
+    case "personal":
+      return CallJudgementResult.PERSONAL;
+    case "uncertain":
+      return CallJudgementResult.UNCERTAIN;
+  }
+}
+
+/** 回應只由契約訊息產生：只有 result 一個列舉欄位，不帶機率、理由或錄音。 */
+function callJudgementResponseJson(outcome: CallJudgementOutcome): unknown {
+  return toJson(
+    CallJudgementResponseSchema,
+    create(CallJudgementResponseSchema, { result: callJudgementEnum(outcome) }),
+  );
+}
+
+function mapCallJudgementFailure(failure: "upstream_unavailable" | "input_rejected" | "not_configured"): ApiError {
+  if (failure === "input_rejected") return new ApiError("bad_request", "上游拒絕了這份音訊");
+  if (failure === "not_configured") {
+    return new ApiError("internal", "伺服器設定錯誤：GEMINI_API_KEY 未設定", { status: 500 });
+  }
+  return new ApiError("upstream_unavailable", "通話判斷服務暫時不可用，請稍後再送");
+}
+
 export function createApp(overrides: Partial<AppDeps> = {}): Hono<AppEnv> {
   const deps: AppDeps = {
     ...(overrides.providers === undefined ? {} : { providers: overrides.providers }),
@@ -264,6 +295,7 @@ export function createApp(overrides: Partial<AppDeps> = {}): Hono<AppEnv> {
     // 只記註冊時的模板，不記原始 pathname（避免把 id、token 或客戶資料寫進日誌）。
     const route = c.get("route") ?? "unmatched";
     const routePath = c.get("routePath") ?? "unmatched";
+    const judgement = c.get("judgement");
     logRequest({
       evt: "request",
       traceId: c.get("traceId"),
@@ -276,6 +308,7 @@ export function createApp(overrides: Partial<AppDeps> = {}): Hono<AppEnv> {
       errorClass: c.get("errorClass"),
       audioMs: null,
       tokens: null,
+      ...(judgement === undefined ? {} : { judgement }),
     });
   });
 
@@ -395,6 +428,12 @@ export function createApp(overrides: Partial<AppDeps> = {}): Hono<AppEnv> {
           model: spec.model,
           region: spec.region,
           trust: spec.trust,
+          configured:
+            spec.kind === "stt"
+              ? (c.env.SONIOX_API_KEY ?? "").length > 0
+              : spec.kind === "llm"
+                ? (c.env.OPENDESIGN_API_KEY ?? "").length > 0
+                : (c.env.GEMINI_API_KEY ?? "").length > 0,
         })),
       },
       200,
@@ -718,6 +757,84 @@ export function createApp(overrides: Partial<AppDeps> = {}): Hono<AppEnv> {
       200,
     );
   });
+
+  /**
+   * 通話判斷（票 #239）：手機把第一段 WAV（最多 10 分鐘）直接送上來，雲端交給
+   * Gemini Decision 2 直接聽，回業務／私人／不確定三種結果之一；不轉逐字稿、不建任何資料列。
+   * 音檔、機率與上游回應原文都只留在這次請求記憶體裡，不進日誌或儲存。
+   */
+  registerRoute(
+    app,
+    { method: "POST", path: "/v1/recordings/:recordingId/call-judgement", name: "call_judgement" },
+    async (c) => {
+      const ctx = workspace(c);
+      const recordingId = RecordingId.parse(c.req.param("recordingId"));
+      if (!recordingId) throw ApiError.badRequest("recording_id 格式不正確");
+      const declared = Number.parseInt(c.req.header("content-length") ?? "0", 10);
+      if (declared > MAX_AUDIO_BYTES) throw new ApiError("bad_request", "單段音訊過大", { status: 413 });
+
+      let bytes: Uint8Array;
+      try {
+        bytes = new Uint8Array(await c.req.arrayBuffer());
+      } catch {
+        // 手機送到一半斷線：還沒扣任何額度，也不會叫模型。
+        throw ApiError.badRequest("音訊上傳中斷");
+      }
+      if (bytes.byteLength === 0) throw ApiError.badRequest("音訊片段是空的");
+      if (bytes.byteLength > MAX_AUDIO_BYTES) throw new ApiError("bad_request", "單段音訊過大", { status: 413 });
+
+      // 本文收完才驗：音訊可能傳很久，這期間「登出所有裝置」可能已撤銷這個登入。
+      // 在扣額度、讀設定或叫上游之前再驗一次（沿用 #69 退修）。
+      const stub = durableObject(c);
+      await stub.assertSession(ctx);
+
+      // 時間範圍標頭與 segment_put 相同：有帶就照同一個上限驗，沒帶以 WAV 實際長度為準。
+      const startHeader = c.req.header("x-segment-start-ms");
+      const endHeader = c.req.header("x-segment-end-ms");
+      if (startHeader !== undefined || endHeader !== undefined) {
+        if (startHeader === undefined) throw ApiError.badRequest("缺少或錯誤的 x-segment-start-ms");
+        if (endHeader === undefined) throw ApiError.badRequest("缺少或錯誤的 x-segment-end-ms");
+        const startMs = Number.parseInt(startHeader, 10);
+        const endMs = Number.parseInt(endHeader, 10);
+        if (!Number.isFinite(startMs) || startMs < 0) throw ApiError.badRequest("缺少或錯誤的 x-segment-start-ms");
+        if (!Number.isFinite(endMs) || endMs < 0) throw ApiError.badRequest("缺少或錯誤的 x-segment-end-ms");
+        if (endMs <= startMs) throw ApiError.badRequest("segment 時間範圍不合法");
+        if (endMs - startMs > MAX_SEGMENT_MS) throw ApiError.badRequest("單段音訊超過 10 分鐘");
+      }
+
+      const wav = inspectWav(bytes);
+      if (wav === null) throw ApiError.badRequest("音訊格式不正確（需要 WAV）");
+      if (wav.durationMs > MAX_SEGMENT_MS) throw ApiError.badRequest("單段音訊超過 10 分鐘");
+
+      const providers = providersFor(c.env);
+      if (!providers.judgement.configured) {
+        throw new ApiError("internal", "伺服器設定錯誤：GEMINI_API_KEY 未設定", { status: 500 });
+      }
+
+      let reservedDay: string | null = null;
+      let reservedTokens = 0;
+      let actualTokens: number | null = null;
+      let finished = false;
+      try {
+        reservedTokens = estimateCallJudgementTokens(wav.durationMs);
+        reservedDay = await spendQuota(c, { audioMs: 0, tokens: reservedTokens });
+        const result = await providers.judgement.judge({
+          workspaceId: ctx.workspaceId,
+          traceId: c.get("traceId"),
+          audio: Ephemeral.seal(bytes),
+        });
+        actualTokens = result.usage?.totalTokens ?? null;
+        if (!result.ok) throw mapCallJudgementFailure(result.failure);
+        finished = true;
+        await settleTokenQuota(c, reservedDay, reservedTokens, actualTokens);
+        c.set("judgement", result.value);
+        return jsonResponse(callJudgementResponseJson(result.value), 200);
+      } catch (error) {
+        if (!finished) await refundTokenQuota(c, reservedDay, reservedTokens, actualTokens);
+        throw error;
+      }
+    }
+  );
 
   registerRoute(app, { method: "GET", path: "/v1/recordings/:recordingId/transcription", name: "transcription_get" }, async (c) => {
     const job = await durableObject(c).getTranscription(workspace(c), c.req.param("recordingId"));

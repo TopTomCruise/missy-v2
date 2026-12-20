@@ -21,6 +21,7 @@ import {
   resetGlobalUsage,
   tokenFor,
   uniqueWorkspace,
+  wavBytes,
   type DraftJson,
 } from "./support";
 
@@ -56,6 +57,7 @@ function appWithSoniox(fetchImpl: typeof fetch) {
         retryDelayMs: 1,
       }),
       llm: createFakeProviders().llm,
+      judgement: createFakeProviders().judgement,
     },
   });
 }
@@ -154,6 +156,7 @@ describe("全域每日上限（不是每 workspace）", () => {
           todoReply: providers.llm.todoReply,
           dealUpdate: providers.llm.dealUpdate,
         },
+        judgement: providers.judgement,
       },
     });
     const ttlSeconds = Math.max(3600, Math.floor(Date.parse("2027-01-01") / 1000) - Math.floor(Date.now() / 1000));
@@ -319,7 +322,7 @@ describe("全域每日上限（不是每 workspace）", () => {
         };
       },
     };
-    const app = makeApp({ now: () => nowMs, providers: { stt, llm: createFakeProviders().llm } });
+    const app = makeApp({ now: () => nowMs, providers: { stt, llm: createFakeProviders().llm, judgement: createFakeProviders().judgement } });
     const ttlSeconds = Math.max(3600, Math.floor(Date.parse("2027-01-01") / 1000) - Math.floor(Date.now() / 1000));
     const token = await tokenFor(uniqueWorkspace(), DEVICE_A, ttlSeconds);
 
@@ -404,10 +407,118 @@ describe("全域每日上限（不是每 workspace）", () => {
       expect.arrayContaining([
         expect.objectContaining({ kind: "stt", trust: "zdr", model: "stt-async-v6" }),
         expect.objectContaining({ kind: "llm", trust: "owner-accepted-risk", model: "deepseek-v4.1-flash" }),
+        expect.objectContaining({ kind: "call_judgement", trust: "owner-accepted-risk", model: "gemini-decision-2" }),
       ]),
     );
     const raw = JSON.stringify(health.body);
     expect(raw).not.toContain("SONIOX_API_KEY");
     expect(raw).not.toContain("OPENDESIGN_API_KEY");
+    expect(raw).not.toContain("GEMINI_API_KEY");
+  });
+
+  it("通話判斷額度用完：回現有 quota_exceeded 429，不叫模型也不扣額度", async () => {
+    let calls = 0;
+    const app = makeApp({
+      providers: createFakeProviders({
+        judgement: {
+          judge: () => {
+            calls += 1;
+            return "business";
+          },
+          usage: { promptTokens: 100, completionTokens: 0, totalTokens: 100 },
+        },
+      }),
+    });
+    const token = await tokenFor(uniqueWorkspace());
+    const blocked = await call<{ error: { code: string; details: { kind: string; limit: number; used: number } } }>(
+      app,
+      "POST",
+      "/v1/recordings/rec_call_quota_exhausted/call-judgement",
+      { token, bindings: { LLM_TOKENS_PER_DAY: "10" }, raw: wavBytes() },
+    );
+    expect(blocked.status).toBe(429);
+    expect(blocked.body.error.code).toBe("quota_exceeded");
+    expect(blocked.body.error.details).toMatchObject({ kind: "llm_tokens", limit: 10, used: 0 });
+    expect(calls).toBe(0);
+    expect(await quotaUsage()).toEqual({ audioMs: 0, tokens: 0 });
+  });
+
+  it("通話判斷先預扣 token（1 秒估 992），上游回實際用量 100 後退還多扣的 892", async () => {
+    let reservedSeen = 0;
+    let calls = 0;
+    const app = makeApp({
+      providers: createFakeProviders({
+        judgement: {
+          judge: async (): Promise<"business"> => {
+            calls += 1;
+            reservedSeen = (await quotaUsage()).tokens;
+            return "business";
+          },
+          usage: { promptTokens: 100, completionTokens: 0, totalTokens: 100 },
+        },
+      }),
+    });
+    const token = await tokenFor(uniqueWorkspace());
+    const response = await call(app, "POST", "/v1/recordings/rec_call_quota_settle/call-judgement", {
+      token,
+      bindings: { LLM_TOKENS_PER_DAY: "2000" },
+      raw: wavBytes({ durationMs: 1_000 }),
+    });
+    expect(response.status).toBe(200);
+    expect(calls).toBe(1);
+    // 模型被叫到的當下，帳上已經先扣了 32×1＋960＝992。
+    expect(reservedSeen).toBe(992);
+    // 上游回報實際 100，多預扣的 892 退回。
+    expect(await quotaUsage()).toEqual({ audioMs: 0, tokens: 100 });
+  });
+
+  it("通話判斷上游失敗或中途丟錯：退回預扣額度，不殘留任何扣款", async () => {
+    const failing = makeApp({
+      providers: createFakeProviders({ judgement: { result: "upstream_unavailable" } }),
+    });
+    const token = await tokenFor(uniqueWorkspace());
+    const failed = await call<{ error: { code: string } }>(failing, "POST", "/v1/recordings/rec_call_quota_fail/call-judgement", {
+      token,
+      raw: wavBytes(),
+    });
+    expect(failed.status).toBe(502);
+    expect(failed.body.error.code).toBe("upstream_unavailable");
+    expect(await quotaUsage()).toEqual({ audioMs: 0, tokens: 0 });
+
+    await resetGlobalUsage();
+    const throwing = makeApp({
+      providers: createFakeProviders({
+        judgement: {
+          judge: () => {
+            throw new Error("socket reset");
+          },
+        },
+      }),
+    });
+    const thrown = await call(throwing, "POST", "/v1/recordings/rec_call_quota_throw/call-judgement", {
+      token,
+      raw: wavBytes(),
+    });
+    expect(thrown.status).toBeGreaterThanOrEqual(500);
+    expect(await quotaUsage()).toEqual({ audioMs: 0, tokens: 0 });
+  });
+
+  it("通話判斷 200 不完整回不確定，仍依上游實際用量扣額度", async () => {
+    const app = makeApp({
+      providers: createFakeProviders({
+        judgement: {
+          result: "uncertain",
+          usage: { promptTokens: 777, completionTokens: 0, totalTokens: 777 },
+        },
+      }),
+    });
+    const token = await tokenFor(uniqueWorkspace());
+    const response = await call(app, "POST", "/v1/recordings/rec_call_quota_uncertain/call-judgement", {
+      token,
+      raw: wavBytes(),
+    });
+    expect(response.status).toBe(200);
+    expect(response.body).toEqual({ result: "CALL_JUDGEMENT_RESULT_UNCERTAIN" });
+    expect(await quotaUsage()).toEqual({ audioMs: 0, tokens: 777 });
   });
 });

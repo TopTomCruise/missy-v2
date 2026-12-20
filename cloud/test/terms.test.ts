@@ -46,6 +46,7 @@ function appWithSoniox(fetchImpl: typeof fetch) {
     providers: {
       stt: createSonioxSttClient(sonioxEndpoint(), { apiKey: API_KEY, fetch: fetchImpl, pollIntervalMs: 1, retryDelayMs: 1 }),
       llm: fake.llm,
+      judgement: fake.judgement,
     },
   });
 }
