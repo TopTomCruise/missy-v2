@@ -560,3 +560,54 @@ SELECT * FROM processing_state ORDER BY updated_at DESC LIMIT 1;
 -- 首頁多場：每一場的處理進度各自顯示。
 selectAllProcessingStates:
 SELECT * FROM processing_state ORDER BY updated_at DESC;
+
+-- 本機聯絡人（票 #191）：只存在每個帳號自己的 Vault；品牌只用 id 連，不用名稱。
+CREATE TABLE contact (
+  contact_id TEXT NOT NULL PRIMARY KEY,
+  name TEXT NOT NULL,
+  phone TEXT,
+  company_phone TEXT,
+  phone_extension TEXT,
+  line_name TEXT,
+  email TEXT,
+  company TEXT,
+  title TEXT,
+  tax_id TEXT
+);
+
+insertContact:
+INSERT INTO contact(contact_id, name, phone, company_phone, phone_extension, line_name, email, company, title, tax_id)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+
+updateContact:
+UPDATE contact SET name = ?, phone = ?, company_phone = ?, phone_extension = ?, line_name = ?, email = ?,
+  company = ?, title = ?, tax_id = ? WHERE contact_id = ?;
+
+deleteContact:
+DELETE FROM contact WHERE contact_id = ?;
+
+selectContact:
+SELECT * FROM contact WHERE contact_id = ?;
+
+selectAllContacts:
+SELECT * FROM contact ORDER BY rowid;
+
+CREATE TABLE contact_brand (
+  contact_id TEXT NOT NULL,
+  brand_id TEXT NOT NULL,
+  PRIMARY KEY (contact_id, brand_id)
+);
+
+insertContactBrand:
+INSERT OR IGNORE INTO contact_brand(contact_id, brand_id) VALUES (?, ?);
+
+deleteContactBrands:
+DELETE FROM contact_brand WHERE contact_id = ?;
+
+selectContactBrandIds:
+SELECT brand_id FROM contact_brand WHERE contact_id = ? ORDER BY brand_id;
+
+selectContactsForBrand:
+SELECT contact.* FROM contact
+JOIN contact_brand ON contact_brand.contact_id = contact.contact_id
+WHERE contact_brand.brand_id = ? ORDER BY contact.rowid;
