@@ -18,6 +18,10 @@ type AssertFalse<T extends false> = T;
 type _DraftIngestHasNoTranscript = AssertFalse<NoKey<DraftIngest, "transcript" | "audio" | "text">>;
 type _SegmentIngestHasNoAudio = AssertFalse<NoKey<SegmentIngest, "audio" | "transcript" | "text" | "segments">>;
 type _LogHasNoDetailsBag = AssertFalse<NoKey<Parameters<typeof logRequest>[0], "details" | "transcript" | "letterBody" | "token" | "contact">>;
+// 通話判斷日誌只能有結果類別，不能有機率、答案原文、音檔或金鑰。
+type _LogHasNoCallJudgementLeak = AssertFalse<
+  NoKey<Parameters<typeof logRequest>[0], "probabilities" | "answers" | "audio" | "apiKey" | "rawResponse">
+>;
 // 上游刪除事件只能有資源、次數、狀態碼；內容與金鑰在型別上就進不來。
 type _CleanupEventHasNoContent = AssertFalse<NoKey<UpstreamCleanupEvent, "transcript" | "text" | "apiKey" | "terms">>;
 // 卡住事件也不能帶外部 id、詞彙或內容：只留資源種類與次數。

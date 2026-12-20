@@ -420,7 +420,10 @@ private fun DraftHeader(draft: DraftView, sharedKey: String, onPartial: () -> Un
         )
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(MissySpacing.x4)) {
             val label = draft.callLabel
-            if (label != null) {
+            if (draft.meetingTitle != null) {
+                T1Text(draft.meetingTitle, MissyType.titleEntity, modifier = Modifier.testTag("draft-page-meeting-title"))
+                Meta(metaLine(listOf(draft.dateLabel, draft.durationLabel)))
+            } else if (label != null) {
                 T1Text(label.title, MissyType.titleEntity)
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(MissySpacing.x8)) {
                     CallDirectionChip(label.directionLabel)
@@ -1491,13 +1494,22 @@ fun TranscriptOnlyScreen(ui: T1Ui, actions: T1Actions) {
                     .padding(horizontal = MissySpacing.pageGutter)
                     .padding(bottom = 112.dp),
             ) {
-                transcript?.callLabel?.let { label ->
+                if (transcript?.meetingTitle != null) {
                     Column(
                         Modifier.fillMaxWidth().padding(top = MissySpacing.x8, bottom = MissySpacing.x12),
                         verticalArrangement = Arrangement.spacedBy(MissySpacing.x4),
                     ) {
-                        T1Text(label.title, MissyType.titleEntity)
-                        CallDirectionChip(label.directionLabel)
+                        T1Text(transcript.meetingTitle, MissyType.titleEntity)
+                    }
+                } else {
+                    transcript?.callLabel?.let { label ->
+                        Column(
+                            Modifier.fillMaxWidth().padding(top = MissySpacing.x8, bottom = MissySpacing.x12),
+                            verticalArrangement = Arrangement.spacedBy(MissySpacing.x4),
+                        ) {
+                            T1Text(label.title, MissyType.titleEntity)
+                            CallDirectionChip(label.directionLabel)
+                        }
                     }
                 }
                 TranscriptTab(ui, draft = null, transcript = transcript, session, actions)

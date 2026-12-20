@@ -10,7 +10,7 @@
 ## 2. 薄 Harness、防提示詞注入與上游留存
 - **Thin Harness & Untrusted Input Isolation**：來信、逐字稿、名片文字是不可信資料，與系統指令隔離；高風險與不可逆工具（外寄、刪除、授權變更）由確定性程式碼驗人類簽章回執，Prompt Injection 繞不過。
 - **Ephemeral Audio/Transcript**：會中音訊與完整逐字原話放不可序列化至永久儲存的 `Ephemeral` 容器，轉出提詞與結構化筆記後即釋放。
-- **上游 client 與留存**：只由 `providers/zdr.ts` 白名單的 endpoint／model／區域建構；三類：保證不留存、主動刪除（Soniox 取回後刪轉寫與檔案）、已接受風險（opendesign `owner-accepted-risk`，Tom 2026-12-11 接受）。
+- **上游 client 與留存**：由 `providers/zdr.ts` 白名單建；三類：零留存、Soniox 主動刪、`owner-accepted-risk`（opendesign、Gemini `gemini-decision-2` Tom 2026-12-20 同意，僅付費金鑰、不改善產品、短期濫用稽核留存）。
 - **Cost & Loop Breakers**：每日 Token／音訊分鐘數為全域上限（`DirectoryDO` 跨租戶累計），單輪迴圈步數按 Workspace 設限；超限降級回狀態碼。
 
 ## 3. 資料庫遷移、零個資觀測與環境隔離

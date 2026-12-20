@@ -50,6 +50,7 @@ import com.toptomcruise.missy.v2.data.db.Transcript_line as TranscriptLineRow
 import com.toptomcruise.missy.v2.data.db.Todo_card as TodoRow
 import com.toptomcruise.missy.v2.data.db.Receipt as ReceiptRow
 import com.toptomcruise.missy.v2.data.db.Call_label
+import com.toptomcruise.missy.v2.data.db.Meeting_label
 import com.toptomcruise.missy.v2.data.db.Contact as ContactRow
 import com.toptomcruise.missy.v2.data.db.Recording_segment as SegmentRow
 import com.toptomcruise.missy.v2.data.db.Recording_session as SessionRow
@@ -85,7 +86,23 @@ class Vault(
 
     // ---------------------------------------------------------------- 錄音場次與分段
 
-    fun saveSession(session: SessionRow) {
+    fun saveSession(session: SessionRow, meetingLabel: Meeting_label? = null) {
+        if (meetingLabel == null) {
+            insertSessionRow(session)
+            return
+        }
+        q.transaction {
+            insertSessionRow(session)
+            q.insertMeetingLabelIfAbsent(
+                recording_id = meetingLabel.recording_id,
+                title = meetingLabel.title,
+                start_ms = meetingLabel.start_ms,
+                end_ms = meetingLabel.end_ms,
+            )
+        }
+    }
+
+    private fun insertSessionRow(session: SessionRow) {
         q.insertRecordingSession(
             recording_id = session.recording_id,
             workspace_id = session.workspace_id,
@@ -257,6 +274,22 @@ class Vault(
             recording_id = recordingId,
             direction = direction,
             counterpart_name = counterpartName,
+        )
+    }
+
+    // ---------------------------------------------------------------- 本機行程標籤（票 #186）
+
+    fun meetingLabel(recordingId: String): Meeting_label? = q.selectMeetingLabel(recordingId).executeAsOneOrNull()
+
+    fun allMeetingLabels(): List<Meeting_label> = q.selectAllMeetingLabels().executeAsList()
+
+    /** 重複寫入不覆蓋第一次（接著錄不重寫標題）；正式路徑跟場次同一個交易寫入。 */
+    fun insertMeetingLabelIfAbsent(recordingId: String, title: String, startMs: Long, endMs: Long) {
+        q.insertMeetingLabelIfAbsent(
+            recording_id = recordingId,
+            title = title,
+            start_ms = startMs,
+            end_ms = endMs,
         )
     }
 
@@ -587,8 +620,9 @@ class Vault(
         q.transaction {
             q.deleteTranscriptLines(recordingId)
             q.deleteTranscriptMeta(recordingId)
-            // 場次本體清理時，本機通話標籤跟著走；其他場次不受影響。
+            // 場次本體清理時，本機通話標籤與行程標籤跟著走；其他場次不受影響。
             q.deleteCallLabel(recordingId)
+            q.deleteMeetingLabel(recordingId)
         }
     }
 

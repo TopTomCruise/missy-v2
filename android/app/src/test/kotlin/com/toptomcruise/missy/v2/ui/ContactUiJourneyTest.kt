@@ -765,7 +765,209 @@ class ContactUiJourneyTest {
         awaitPresenter { presenter.ui.value.draft?.letters?.firstOrNull { it.id == letterId }?.to?.firstOrNull()?.email == "free@example.com" }
     }
 
+    // ---------------------------------------------------------------- 11. 外部換頁與登出清草稿（退修）
+
+    @Test
+    fun 提醒點擊有未存變更先問_繼續編輯底頁不變_放棄才換到待辦() {
+        seedDeal(dealId, brandId, "晴禾選品", "五店擴點")
+        seedDueDraft("todo_due")
+        openDeal()
+        awaitTag("contact-add")
+        clickTag("contact-add")
+        awaitTag("contact-editor")
+        field(0).performTextReplacement("打到一半")
+
+        presenter.openTodoById("todo_due")
+        awaitPresenter { presenter.ui.value.contactEditor?.leaveConfirm == true }
+        assertEquals("問之前底頁不變", T1Screen.Deal, presenter.ui.value.screen)
+        clickTag("contact-leave-continue")
+        compose.waitForIdle()
+        assertEquals("繼續編輯留在原頁", T1Screen.Deal, presenter.ui.value.screen)
+        assertFalse(presenter.ui.value.contactEditor!!.leaveConfirm)
+        assertTrue("繼續編輯表單還在", compose.onAllNodesWithTag("contact-editor").fetchSemanticsNodes().isNotEmpty())
+        assertEquals("打到一半", editableTexts().first())
+        assertNull("繼續編輯不跳提示", presenter.ui.value.notice)
+
+        presenter.openTodoById("todo_due")
+        awaitPresenter { presenter.ui.value.contactEditor?.leaveConfirm == true }
+        clickTag("contact-leave-discard")
+        awaitPresenter {
+            presenter.ui.value.screen == T1Screen.Due && presenter.ui.value.contactEditor == null
+        }
+        awaitText("整理 POS 欄位對照表")
+        assertNull("放棄離開不跳提示", presenter.ui.value.notice)
+
+        // 沒有未存變更：直接關掉表單再換頁。
+        openDeal()
+        awaitTag("contact-add")
+        clickTag("contact-add")
+        awaitTag("contact-editor")
+        presenter.openTodoById("todo_due")
+        awaitPresenter {
+            presenter.ui.value.screen == T1Screen.Due && presenter.ui.value.contactEditor == null
+        }
+        compose.waitForIdle()
+    }
+
+    @Test
+    fun 錄音自動結束有未存變更先問_繼續編輯底頁不變_沒有變更直接進處理中() {
+        seedDeal(dealId, brandId, "晴禾選品", "五店擴點")
+        openDeal()
+        awaitTag("contact-add")
+        clickTag("contact-add")
+        awaitTag("contact-editor")
+        field(0).performTextReplacement("打到一半")
+
+        publishLiveRecording("rec_auto_1")
+        awaitPresenter { presenter.ui.value.recording != null }
+        RecordingRuntime.end("rec_auto_1")
+        awaitPresenter { presenter.ui.value.contactEditor?.leaveConfirm == true }
+        assertEquals("問之前底頁還在個案頁", T1Screen.Deal, presenter.ui.value.screen)
+        clickTag("contact-leave-continue")
+        compose.waitForIdle()
+        assertEquals("繼續編輯不換頁", T1Screen.Deal, presenter.ui.value.screen)
+        assertTrue("表單還在", compose.onAllNodesWithTag("contact-editor").fetchSemanticsNodes().isNotEmpty())
+        assertEquals("打到一半", editableTexts().first())
+
+        publishLiveRecording("rec_auto_2")
+        awaitPresenter { presenter.ui.value.recording != null }
+        RecordingRuntime.end("rec_auto_2")
+        awaitPresenter { presenter.ui.value.contactEditor?.leaveConfirm == true }
+        clickTag("contact-leave-discard")
+        awaitPresenter {
+            presenter.ui.value.screen == T1Screen.Processing && presenter.ui.value.contactEditor == null
+        }
+
+        // 沒有未存變更：直接關表單進處理中。
+        openDeal()
+        awaitTag("contact-add")
+        clickTag("contact-add")
+        awaitTag("contact-editor")
+        publishLiveRecording("rec_auto_3")
+        awaitPresenter { presenter.ui.value.recording != null }
+        RecordingRuntime.end("rec_auto_3")
+        awaitPresenter {
+            presenter.ui.value.screen == T1Screen.Processing && presenter.ui.value.contactEditor == null
+        }
+        compose.waitForIdle()
+    }
+
+    @Test
+    fun 失效提醒回首頁有未存變更先問_繼續編輯底頁不變_沒有變更直接回首頁() {
+        seedDeal(dealId, brandId, "晴禾選品", "五店擴點")
+        openDeal()
+        awaitTag("contact-add")
+        clickTag("contact-add")
+        awaitTag("contact-editor")
+        field(0).performTextReplacement("打到一半")
+
+        presenter.openTodoById("todo_missing")
+        awaitPresenter { presenter.ui.value.contactEditor?.leaveConfirm == true }
+        assertEquals("問之前底頁不變", T1Screen.Deal, presenter.ui.value.screen)
+        clickTag("contact-leave-continue")
+        compose.waitForIdle()
+        assertEquals("繼續編輯留在原頁", T1Screen.Deal, presenter.ui.value.screen)
+        assertEquals("打到一半", editableTexts().first())
+
+        presenter.openTodoById("todo_missing")
+        awaitPresenter { presenter.ui.value.contactEditor?.leaveConfirm == true }
+        clickTag("contact-leave-discard")
+        awaitPresenter {
+            presenter.ui.value.screen == T1Screen.Home && presenter.ui.value.contactEditor == null
+        }
+        awaitText("這件待辦暫時打不開")
+
+        // 沒有未存變更：直接關表單回首頁。
+        openDeal()
+        awaitTag("contact-add")
+        clickTag("contact-add")
+        awaitTag("contact-editor")
+        presenter.openTodoById("todo_missing")
+        awaitPresenter {
+            presenter.ui.value.screen == T1Screen.Home && presenter.ui.value.contactEditor == null
+        }
+        compose.waitForIdle()
+    }
+
+    @Test
+    fun 登出清掉原帳號表單草稿_換回也不重開() {
+        seedDeal(dealId, brandId, "晴禾選品", "五店擴點")
+        openDeal()
+        awaitTag("contact-add")
+        clickTag("contact-add")
+        awaitTag("contact-editor")
+        field(0).performTextReplacement("甲的草稿")
+        awaitPresenter { vault.setting("contact_editor_draft") != null }
+        val repoA = repository
+
+        presenter.bind(null)
+        compose.waitForIdle()
+        assertNull("登出要清掉原帳號草稿", vault.setting("contact_editor_draft"))
+        assertNull("登出收起表單", presenter.ui.value.contactEditor)
+        assertNull("登出不跳提示", presenter.ui.value.notice)
+
+        presenter.bind(repoA)
+        compose.waitForIdle()
+        assertTrue("換回原帳號不重開舊草稿", presenter.ui.value.contactEditor == null)
+        assertNull(presenter.ui.value.notice)
+    }
+
+    @Test
+    fun 換帳號清掉原帳號表單草稿_換回也不重開() {
+        seedDeal(dealId, brandId, "晴禾選品", "五店擴點")
+        openDeal()
+        awaitTag("contact-add")
+        clickTag("contact-add")
+        awaitTag("contact-editor")
+        field(0).performTextReplacement("甲的草稿")
+        awaitPresenter { vault.setting("contact_editor_draft") != null }
+        val repoA = repository
+
+        val vaultB = Vault(testDatabase(), clock, { taipei })
+        val apiB = FakeCloudApi()
+        val repoB = buildRepository(vaultB, apiB, "ws_other")
+        presenter.bind(repoB)
+        compose.waitForIdle()
+        assertNull("換帳號要清掉原帳號草稿", vault.setting("contact_editor_draft"))
+        assertNull("換帳號收起表單", presenter.ui.value.contactEditor)
+        assertNull("換帳號不跳提示", presenter.ui.value.notice)
+        assertNull(vaultB.setting("contact_editor_draft"))
+
+        presenter.bind(repoA)
+        compose.waitForIdle()
+        assertTrue("換回甲不重開舊草稿", presenter.ui.value.contactEditor == null)
+    }
+
     // ---------------------------------------------------------------- 駕駛
+
+    private fun seedDueDraft(todoId: String) {
+        val draft = dealLabelDraft(
+            draftId = "draft_due",
+            dealId = dealId,
+            dealShortName = "五店擴點",
+            status = DraftAssignmentStatus.DRAFT_ASSIGNMENT_STATUS_CONFIRMED,
+            todoList = listOf(dealTodo(todoId, "draft_due", "整理 POS 欄位對照表")),
+            brandId = brandId,
+            brandDisplayName = "晴禾選品",
+        )
+        vault.saveDraft(draft)
+    }
+
+    private fun publishLiveRecording(recordingId: String) {
+        RecordingRuntime.begin(recordingId)
+        RecordingRuntime.publish(
+            RecordingRuntime.Live(
+                recordingId = recordingId,
+                workspaceId = workspace,
+                startedAtMs = clock.nowMs(),
+                elapsedMs = 1_000,
+                segmentsSaved = 0,
+                silencedSinceMs = null,
+                levels = emptyList(),
+                autoStopAtMs = clock.nowMs() + 600_000,
+            ),
+        )
+    }
 
     private fun createPresenter(store: ContactStore?): T1Presenter =
         T1Presenter(repository, auth, context, scope, clock = clock, zone = taipei, contactStore = store)

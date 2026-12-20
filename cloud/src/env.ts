@@ -33,6 +33,11 @@ export interface Bindings {
   readonly SONIOX_API_KEY?: string;
   /** opendesign（OpenAI 相容）；只從 `.dev.vars` 讀，且接受 Tom 已接受的風險。 */
   readonly OPENDESIGN_API_KEY?: string;
+  /**
+   * Gemini Decision 2 付費層金鑰（通話判斷直接聽音檔）；只從 `.dev.vars` 讀。
+   * 未設定只讓通話判斷端點回「未設定」，其他功能照常。
+   */
+  readonly GEMINI_API_KEY?: string;
   /** 整個服務每日音訊分鐘上限（不是每 workspace）；留空用預設值。 */
   readonly AUDIO_MINUTES_PER_DAY?: string;
   /** 整個服務每日 LLM token 上限（不是每 workspace）；留空用預設值。 */
@@ -62,6 +67,7 @@ export const REQUIRED_BINDING_NAMES = [
   "GMAIL_TOKEN_ENCRYPTION_KEY",
   "SONIOX_API_KEY",
   "OPENDESIGN_API_KEY",
+  "GEMINI_API_KEY",
   "WORKSPACE",
   "DIRECTORY",
 ] as const satisfies readonly (keyof Bindings)[];

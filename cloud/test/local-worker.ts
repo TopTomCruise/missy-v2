@@ -34,6 +34,7 @@ export default {
       GOOGLE_OAUTH_CLIENT_ID: env.GOOGLE_OAUTH_CLIENT_ID ?? "",
       SONIOX_API_KEY: "local-integration-soniox-not-a-real-key",
       OPENDESIGN_API_KEY: "local-integration-llm-not-a-real-key",
+      GEMINI_API_KEY: "local-integration-gemini-not-a-real-key",
       AUDIO_MINUTES_PER_DAY: "100000",
       LLM_TOKENS_PER_DAY: "100000000",
     };

@@ -4,13 +4,18 @@ import type { JsonValue } from "@bufbuild/protobuf";
 import { TimestampSchema, timestampFromDate } from "@bufbuild/protobuf/wkt";
 
 import {
+  ApplyDealUpdateRequestSchema,
   DealUpdateAddFactSchema,
+  DealUpdateApplyItemResultSchema,
+  DealUpdateApplyResultSchema,
+  DealUpdateApplySkipReason,
   DealUpdateCloseTodoSchema,
   DealUpdateItemSchema,
   DealUpdateReplaceFactSchema,
   DealUpdateStatus,
   DealUpdateSuggestionListSchema,
   DealUpdateSuggestionSchema,
+  type DealUpdateApplyItemResult,
   type DealUpdateItem,
   type DealUpdateSuggestion,
 } from "../../contract/gen/ts/missy/v2/deal_update_pb.js";
@@ -96,6 +101,7 @@ import {
   TodoActionKind,
   TodoActionSchema,
   TodoCardSchema,
+  TodoCloseSourceSchema,
   TodoDueSource,
   TodoDueState,
   TodoState,
@@ -113,6 +119,14 @@ import {
   type BrandRef,
   type BrandSelection,
 } from "./brands";
+import {
+  decideDealUpdateApply,
+  parseStoredApplyOutcomes,
+  type ApplyFactSnapshot,
+  type ApplyItemOutcome,
+  type ApplyTodoSnapshot,
+  type SuggestionApplyStatus,
+} from "./dealUpdateApply";
 import type { DealUpdateDealContext, DealUpdatePlanItem } from "./dealUpdateProtocol";
 import type { Env } from "./env";
 import { ApiError } from "./errors";
@@ -392,6 +406,26 @@ export type BeginDealUpdateOutcome =
   | { readonly kind: "busy"; readonly retryAfterMs: number }
   | { readonly kind: "acquired"; readonly claim: ClaimHandover; readonly context: DealUpdateDealContext };
 
+function dealUpdateApplyStatusOf(status: DealUpdateStatus): SuggestionApplyStatus {
+  switch (status) {
+    case DealUpdateStatus.PENDING:
+      return "pending";
+    case DealUpdateStatus.APPLIED:
+      return "applied";
+    case DealUpdateStatus.NO_SUGGESTION:
+    case DealUpdateStatus.UNSPECIFIED:
+      return "no_suggestion";
+    case DealUpdateStatus.EXPIRED:
+      return "expired";
+    case DealUpdateStatus.DISMISSED:
+      return "dismissed";
+    default: {
+      const _exhaustive: never = status;
+      throw new Error(`未知的更新建議狀態：${String(_exhaustive)}`);
+    }
+  }
+}
+
 interface LetterRow {
   letterId: LetterId;
   draftId: DraftId;
@@ -437,7 +471,8 @@ type ReceiptOperation =
   | "draft_assign"
   | "brand_rename"
   | "draft_brand_assign"
-  | "brand_fact_action";
+  | "brand_fact_action"
+  | "deal_update_apply";
 
 /**
  * v7 之後才有的操作（案子、品牌）：更早寫的舊回執沒有操作名（NULL），
@@ -450,6 +485,7 @@ const LATER_RECEIPT_OPERATIONS: ReadonlySet<ReceiptOperation> = new Set([
   "brand_rename",
   "draft_brand_assign",
   "brand_fact_action",
+  "deal_update_apply",
 ]);
 
 /**
@@ -1041,12 +1077,244 @@ export class WorkspaceDO extends DurableObject<Env> {
     );
   }
 
+  /**
+   * 按完成套用（票 #223）：整份建議在同一個交易裡套用並寫回執；
+   * 同一 client_mutation_id 重送直接拿回原封不動的完整結果（receipt 一併保存），
+   * 已套用的建議換新編號再按只回同一份逐項結果與自己的回執，不再套第二次。
+   */
+  async applyDealUpdateSuggestion(
+    ctx: WorkspaceContext,
+    dealIdRaw: string,
+    suggestionIdRaw: string,
+    raw: string,
+    nowMs: number,
+  ): Promise<string> {
+    this.authorize(ctx);
+    const request = fromJson(ApplyDealUpdateRequestSchema, JSON.parse(raw) as JsonValue, JSON_READ);
+    const mutation = this.mutationOf(request.mutation);
+    const dealId = DealId.parse(dealIdRaw);
+    if (!dealId) throw ApiError.badRequest("deal_id 格式不正確");
+    const suggestionId = SuggestionId.parse(suggestionIdRaw);
+    if (!suggestionId) throw ApiError.badRequest("suggestion_id 格式不正確");
+    if (mutation.entityId !== suggestionId) throw ApiError.badRequest("mutation.entity_id 必須等於 suggestion_id");
+
+    const deal = this.loadDeal(dealId);
+    if (deal === null) throw ApiError.notFound("找不到這筆更新建議");
+    const owned = this.sql()
+      .exec("SELECT deal_id FROM deal_update_suggestion WHERE suggestion_id = ?", suggestionId)
+      .toArray()[0];
+    if (owned === undefined || text(owned, "deal_id") !== dealId) throw ApiError.notFound("找不到這筆更新建議");
+    const replayed = this.replayReceipt("deal_update_apply", mutation);
+    if (replayed !== null) return replayed;
+    this.expireDealUpdateSuggestions(nowMs);
+
+    return this.ctx.storage.transactionSync(() => {
+      const row = this.sql().exec("SELECT * FROM deal_update_suggestion WHERE suggestion_id = ?", suggestionId).toArray()[0];
+      if (row === undefined || text(row, "deal_id") !== dealId) throw ApiError.notFound("找不到這筆更新建議");
+      const status = num(row, "status") as DealUpdateStatus;
+      const statusKind = dealUpdateApplyStatusOf(status);
+      const items = JSON.parse(text(row, "items_json")) as DealUpdatePlanItem[];
+      const storedResults = statusKind === "applied" ? parseStoredApplyOutcomes(maybeText(row, "apply_result_json")) : null;
+      if (statusKind === "applied" && storedResults === null) {
+        throw new Error("已套用的更新建議缺少逐項結果");
+      }
+      const facts = this.sql()
+        .exec("SELECT * FROM brand_fact WHERE deal_id = ? ORDER BY rowid", dealId)
+        .toArray()
+        .map((factRow) => this.applyFactSnapshot(factRow));
+      const todos: ApplyTodoSnapshot[] = this.sql()
+        .exec("SELECT todo_id, deal_id, revision, state FROM todo WHERE deal_id = ? ORDER BY rowid", dealId)
+        .toArray()
+        .map((todoRow) => {
+          const state = num(todoRow, "state");
+          return {
+            todoId: text(todoRow, "todo_id"),
+            dealId: maybeText(todoRow, "deal_id"),
+            revision: num(todoRow, "revision"),
+            finished: state === TodoState.DONE || state === TodoState.DISMISSED,
+          };
+        });
+      const decision = decideDealUpdateApply({
+        suggestionId,
+        dealId,
+        brandId: deal.brandId,
+        status: statusKind,
+        expiresAt: text(row, "expires_at"),
+        items,
+        facts,
+        todos,
+        storedResults,
+        nowMs,
+        nextFactId: (index) => BrandFactId.trust(`bfact_${suggestionId.slice("sugg_".length)}_update_${index}`),
+      });
+      if (decision.kind === "expired") throw ApiError.expired();
+      if (decision.kind === "no_suggestion") throw ApiError.conflict("這筆更新沒有建議可套用");
+
+      if (decision.kind === "apply") {
+        for (const change of decision.changes) {
+          switch (change.kind) {
+            case "add_fact":
+              this.sql().exec(
+                `INSERT INTO brand_fact (brand_fact_id, draft_id, brand_id, text, pending_id, created_at, deal_id,
+                                         state, source_json, confirmed_at, later_until, revision, updated_at)
+                 VALUES (?, '', ?, ?, NULL, ?, ?, ?, ?, ?, NULL, 1, ?)`,
+                change.factId,
+                change.brandId,
+                change.text,
+                change.occurredAt,
+                change.dealId,
+                BrandFactState.CONFIRMED,
+                this.businessSupplementSourceJson(change.quote, change.occurredAt),
+                change.occurredAt,
+                change.occurredAt,
+              );
+              break;
+            case "replace_fact": {
+              const updated = this.sql().exec(
+                `UPDATE brand_fact
+                    SET text = ?, source_json = ?, later_until = NULL, revision = revision + 1, updated_at = ?
+                  WHERE brand_fact_id = ? AND deal_id = ?`,
+                change.text,
+                this.businessSupplementSourceJson(change.quote, change.occurredAt),
+                change.occurredAt,
+                change.factId,
+                dealId,
+              );
+              if (updated.rowsWritten !== 1) throw new Error("取代案情時目標已不在這一案");
+              break;
+            }
+            case "close_todo": {
+              const updated = this.sql().exec(
+                `UPDATE todo
+                    SET state = ?, snoozed_until = NULL, revision = revision + 1, close_source_json = ?
+                  WHERE todo_id = ? AND deal_id = ?`,
+                TodoState.DONE,
+                this.todoCloseSourceJson(change.suggestionId, change.quote, change.closedAt),
+                change.todoId,
+                dealId,
+              );
+              if (updated.rowsWritten !== 1) throw new Error("收掉待辦時目標已不在這一案");
+              break;
+            }
+            default: {
+              const _exhaustive: never = change;
+              throw new Error(`未知的套用變更：${String(_exhaustive)}`);
+            }
+          }
+        }
+        const written = this.sql().exec(
+          "UPDATE deal_update_suggestion SET status = ?, apply_result_json = ? WHERE suggestion_id = ? AND status = ?",
+          DealUpdateStatus.APPLIED,
+          JSON.stringify(decision.results),
+          suggestionId,
+          DealUpdateStatus.PENDING,
+        );
+        if (written.rowsWritten !== 1) throw new Error("更新建議狀態未寫入");
+      }
+
+      const factsAfter = this.sql().exec("SELECT * FROM brand_fact WHERE deal_id = ? ORDER BY rowid", dealId).toArray();
+      const todosAfter = this.sql().exec("SELECT * FROM todo WHERE deal_id = ? ORDER BY rowid", dealId).toArray();
+      const receiptJson = this.appliedReceipt(mutation, 1, nowMs);
+      const resultJson = JSON.stringify(
+        toJson(
+          DealUpdateApplyResultSchema,
+          create(DealUpdateApplyResultSchema, {
+            receipt: fromJson(ReceiptSchema, JSON.parse(receiptJson) as JsonValue),
+            items: decision.results.map((outcome) => this.dealUpdateApplyItemResultMessage(outcome, items[outcome.index])),
+            facts: factsAfter.map((factRow) => this.brandFactMessage(factRow)),
+            todos: todosAfter.map((todoRow) => this.todoMessage(todoRow, DraftId.trust(text(todoRow, "draft_id")))),
+          }),
+        ),
+      );
+      return this.saveReceipt("deal_update_apply", mutation, resultJson);
+    });
+  }
+
+  private applyFactSnapshot(row: unknown): ApplyFactSnapshot {
+    return {
+      factId: text(row, "brand_fact_id"),
+      dealId: maybeText(row, "deal_id"),
+      brandId: text(row, "brand_id"),
+      draftId: text(row, "draft_id"),
+      pendingId: maybeText(row, "pending_id"),
+      text: text(row, "text"),
+      state: factStateOf(row) === BrandFactState.CUSTOMER_HOPE ? "customer_hope" : "confirmed",
+      revision: factRevisionOf(row),
+      createdAt: text(row, "created_at"),
+      updatedAt: maybeText(row, "updated_at"),
+      confirmedAt: maybeText(row, "confirmed_at"),
+      laterUntil: maybeText(row, "later_until"),
+      sourceJson: maybeText(row, "source_json"),
+    };
+  }
+
+  private businessSupplementSourceJson(quote: string, occurredAt: string): string {
+    const source = create(BrandFactSourceSchema, {
+      kind: BrandFactSourceKind.BUSINESS_SUPPLEMENT,
+      quote,
+      occurredAt: timestampFromDate(new Date(occurredAt)),
+    });
+    return JSON.stringify(toJson(BrandFactSourceSchema, source));
+  }
+
+  private todoCloseSourceJson(suggestionId: string, quote: string, closedAt: string): string {
+    const source = create(TodoCloseSourceSchema, {
+      suggestionId,
+      quote,
+      closedAt: timestampFromDate(new Date(closedAt)),
+    });
+    return JSON.stringify(toJson(TodoCloseSourceSchema, source));
+  }
+
+  private dealUpdateApplyItemResultMessage(
+    outcome: ApplyItemOutcome,
+    item: DealUpdatePlanItem | undefined,
+  ): DealUpdateApplyItemResult {
+    if (item === undefined) throw new Error("更新建議缺少對應項目");
+    const reason =
+      outcome.reason === null
+        ? DealUpdateApplySkipReason.UNSPECIFIED
+        : outcome.reason === "target_changed"
+          ? DealUpdateApplySkipReason.TARGET_CHANGED
+          : DealUpdateApplySkipReason.TARGET_NOT_IN_DEAL;
+    return create(DealUpdateApplyItemResultSchema, {
+      index: outcome.index,
+      item: this.dealUpdateItemMessage(item),
+      applied: outcome.applied,
+      reason,
+      ...(outcome.previousFact === null ? {} : { previousFact: this.brandFactMessageFromSnapshot(outcome.previousFact) }),
+    });
+  }
+
+  private brandFactMessageFromSnapshot(fact: ApplyFactSnapshot): BrandFact {
+    const source = factSourceFrom(fact.sourceJson);
+    return create(BrandFactSchema, {
+      workspaceId: this.#workspaceId,
+      brandFactId: fact.factId,
+      brandId: fact.brandId,
+      text: fact.text,
+      pendingId: fact.pendingId ?? "",
+      createdAt: timestampFromDate(new Date(fact.createdAt)),
+      ...(fact.dealId === null ? {} : { dealId: fact.dealId }),
+      state: fact.state === "customer_hope" ? BrandFactState.CUSTOMER_HOPE : BrandFactState.CONFIRMED,
+      ...(source === null ? {} : { source }),
+      ...(fact.confirmedAt === null ? {} : { confirmedAt: timestampFromDate(new Date(fact.confirmedAt)) }),
+      ...(fact.laterUntil === null ? {} : { laterUntil: timestampFromDate(new Date(fact.laterUntil)) }),
+      revision: BigInt(fact.revision),
+    });
+  }
+
   private loadDealUpdateContext(deal: DealRow): DealUpdateDealContext {
     const factRows = this.sql()
       .exec("SELECT brand_fact_id, text, state, revision FROM brand_fact WHERE deal_id = ? ORDER BY rowid", deal.dealId)
       .toArray();
     const todoRows = this.sql()
-      .exec("SELECT todo_id, text, state, revision FROM todo WHERE deal_id = ? ORDER BY rowid", deal.dealId)
+      .exec(
+        "SELECT todo_id, text, state, revision FROM todo WHERE deal_id = ? AND state NOT IN (?, ?) ORDER BY rowid",
+        deal.dealId,
+        TodoState.DONE,
+        TodoState.DISMISSED,
+      )
       .toArray();
     return {
       dealId: deal.dealId,
@@ -1609,10 +1877,11 @@ export class WorkspaceDO extends DurableObject<Env> {
         this.ctx.storage.transactionSync(() => {
           this.sql().exec(
             `INSERT INTO brand_fact (brand_fact_id, draft_id, brand_id, text, pending_id, created_at, deal_id,
-                                       state, source_json, confirmed_at, later_until, revision)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, NULL, 1)
+                                       state, source_json, confirmed_at, later_until, revision, updated_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, NULL, 1, ?)
              ON CONFLICT (brand_fact_id) DO UPDATE SET text = excluded.text,
-               revision = brand_fact.revision + 1, confirmed_at = excluded.confirmed_at`,
+               state = excluded.state, source_json = NULL, confirmed_at = excluded.confirmed_at,
+               later_until = NULL, revision = brand_fact.revision + 1, updated_at = excluded.updated_at`,
             factId,
             text(row, "draft_id"),
             brandId,
@@ -1621,6 +1890,7 @@ export class WorkspaceDO extends DurableObject<Env> {
             createdAt,
             dealId,
             BrandFactState.CONFIRMED,
+            createdAt,
             createdAt,
           );
           this.sql().exec(
@@ -1684,7 +1954,7 @@ export class WorkspaceDO extends DurableObject<Env> {
     switch (action.kind) {
       case TodoActionKind.ADD:
         this.sql().exec(
-          "UPDATE todo SET state = ?, snoozed_until = NULL, revision = ? WHERE todo_id = ?",
+          "UPDATE todo SET state = ?, snoozed_until = NULL, close_source_json = NULL, revision = ? WHERE todo_id = ?",
           TodoState.ADDED,
           next,
           todoId,
@@ -1693,7 +1963,7 @@ export class WorkspaceDO extends DurableObject<Env> {
       case TodoActionKind.SNOOZE: {
         if (!action.snoozeUntil) throw ApiError.badRequest("稍後需要真實的喚回時間");
         this.sql().exec(
-          "UPDATE todo SET state = ?, snoozed_until = ?, revision = ? WHERE todo_id = ?",
+          "UPDATE todo SET state = ?, snoozed_until = ?, close_source_json = NULL, revision = ? WHERE todo_id = ?",
           TodoState.SNOOZED,
           toJson(TimestampSchema, action.snoozeUntil),
           next,
@@ -1702,9 +1972,9 @@ export class WorkspaceDO extends DurableObject<Env> {
         return this.saveReceipt("todo_action", mutation, this.appliedReceipt(mutation, next));
       }
       case TodoActionKind.COMPLETE:
-        // 完成就是 DONE；不寫 Suppression（那是「移除」才有的單次抑制）。
+        // 完成就是 DONE；業務自己按完成的待辦不帶「被更新收掉」的來源，也不寫 Suppression。
         this.sql().exec(
-          "UPDATE todo SET state = ?, snoozed_until = NULL, revision = ? WHERE todo_id = ?",
+          "UPDATE todo SET state = ?, snoozed_until = NULL, close_source_json = NULL, revision = ? WHERE todo_id = ?",
           TodoState.DONE,
           next,
           todoId,
@@ -1716,7 +1986,7 @@ export class WorkspaceDO extends DurableObject<Env> {
         );
         this.ctx.storage.transactionSync(() => {
           this.sql().exec(
-            "UPDATE todo SET state = ?, snoozed_until = NULL, revision = ? WHERE todo_id = ?",
+            "UPDATE todo SET state = ?, snoozed_until = NULL, close_source_json = NULL, revision = ? WHERE todo_id = ?",
             TodoState.DISMISSED,
             next,
             todoId,
@@ -1775,11 +2045,13 @@ export class WorkspaceDO extends DurableObject<Env> {
           );
         }
         const next = revision + 1;
+        const nowIso = new Date().toISOString();
         this.sql().exec(
-          "UPDATE brand_fact SET state = ?, confirmed_at = ?, later_until = NULL, revision = ? WHERE brand_fact_id = ?",
+          "UPDATE brand_fact SET state = ?, confirmed_at = ?, later_until = NULL, revision = ?, updated_at = ? WHERE brand_fact_id = ?",
           BrandFactState.CONFIRMED,
-          new Date().toISOString(),
+          nowIso,
           next,
+          nowIso,
           brandFactId,
         );
         const updated = this.sql().exec("SELECT * FROM brand_fact WHERE brand_fact_id = ?", brandFactId).toArray()[0];
@@ -2262,7 +2534,9 @@ export class WorkspaceDO extends DurableObject<Env> {
             .exec(
               `SELECT brand_fact.deal_id AS deal_id, brand_fact.text AS text, brand_fact.state AS state
                  FROM brand_fact JOIN deal ON deal.deal_id = brand_fact.deal_id
-                ORDER BY COALESCE(brand_fact.confirmed_at, brand_fact.created_at) DESC, brand_fact.rowid DESC`,
+                ORDER BY MAX(COALESCE(brand_fact.updated_at, ''), COALESCE(brand_fact.confirmed_at, ''), brand_fact.created_at) DESC,
+                         CASE WHEN brand_fact.updated_at IS NULL THEN 1 ELSE 0 END ASC,
+                         brand_fact.rowid DESC`,
             )
             .toArray()
         : this.sql()
@@ -2270,7 +2544,9 @@ export class WorkspaceDO extends DurableObject<Env> {
               `SELECT brand_fact.deal_id AS deal_id, brand_fact.text AS text, brand_fact.state AS state
                  FROM brand_fact JOIN deal ON deal.deal_id = brand_fact.deal_id
                 WHERE deal.brand_id = ?
-                ORDER BY COALESCE(brand_fact.confirmed_at, brand_fact.created_at) DESC, brand_fact.rowid DESC`,
+                ORDER BY MAX(COALESCE(brand_fact.updated_at, ''), COALESCE(brand_fact.confirmed_at, ''), brand_fact.created_at) DESC,
+                         CASE WHEN brand_fact.updated_at IS NULL THEN 1 ELSE 0 END ASC,
+                         brand_fact.rowid DESC`,
               brandId,
             )
             .toArray();
@@ -2532,7 +2808,7 @@ export class WorkspaceDO extends DurableObject<Env> {
     return receiptJson;
   }
 
-  private appliedReceipt(mutation: MutationRef, revision: number): string {
+  private appliedReceipt(mutation: MutationRef, revision: number, nowMs: number = Date.now()): string {
     return JSON.stringify(
       toJson(
         ReceiptSchema,
@@ -2541,7 +2817,7 @@ export class WorkspaceDO extends DurableObject<Env> {
           mutation,
           status: ReceiptStatus.APPLIED,
           revision: BigInt(revision),
-          appliedAt: timestampFromDate(new Date()),
+          appliedAt: timestampFromDate(new Date(nowMs)),
         }),
       ),
     );
@@ -2951,6 +3227,7 @@ export class WorkspaceDO extends DurableObject<Env> {
     const dueState = num(row, "due_state") as TodoDueState;
     const reminderTitle = maybeText(row, "reminder_title");
     const dealId = maybeText(row, "deal_id");
+    const closeSourceJson = maybeText(row, "close_source_json");
     return create(TodoCardSchema, {
       workspaceId: this.#workspaceId,
       todoId: text(row, "todo_id"),
@@ -2970,6 +3247,9 @@ export class WorkspaceDO extends DurableObject<Env> {
       ...(reminderTitle === null || reminderTitle.length === 0 ? {} : { reminderTitle }),
       revision: BigInt(num(row, "revision")),
       ...(dealId === null ? {} : { dealId }),
+      ...(closeSourceJson === null
+        ? {}
+        : { closeSource: fromJson(TodoCloseSourceSchema, JSON.parse(closeSourceJson) as JsonValue, JSON_READ) }),
     });
   }
 

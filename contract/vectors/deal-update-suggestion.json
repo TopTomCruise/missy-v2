@@ -13,6 +13,12 @@
       "path": "/v1/deals/:dealId/update-suggestions",
       "auth": "bearer_session",
       "success_status": 200
+    },
+    "apply": {
+      "method": "POST",
+      "path": "/v1/deals/:dealId/update-suggestions/:suggestionId/apply",
+      "auth": "bearer_session",
+      "success_status": 200
     }
   },
   "limits": {
@@ -83,6 +89,121 @@
       "DEAL_UPDATE_STATUS_APPLIED",
       "DEAL_UPDATE_STATUS_DISMISSED",
       "DEAL_UPDATE_STATUS_EXPIRED"
+    ]
+  },
+  "applyRequest": {
+    "mutation": {
+      "workspace_id": "ws_qinghe",
+      "client_mutation_id": "cm_apply_1",
+      "entity_id": "sugg_update_1",
+      "base_revision": "0"
+    }
+  },
+  "applyResult": {
+    "receipt": {
+      "workspace_id": "ws_qinghe",
+      "mutation": {
+        "workspace_id": "ws_qinghe",
+        "client_mutation_id": "cm_apply_1",
+        "entity_id": "sugg_update_1",
+        "base_revision": "0"
+      },
+      "status": "RECEIPT_STATUS_APPLIED",
+      "revision": "1",
+      "applied_at": "2026-12-20T06:05:00Z"
+    },
+    "items": [
+      {
+        "index": 0,
+        "item": {
+          "addFact": {
+            "text": "林經理說本季先暫緩",
+            "quote": "林經理說本季先暫緩"
+          }
+        },
+        "applied": true
+      },
+      {
+        "index": 1,
+        "item": {
+          "replaceFact": {
+            "factId": "bfact_wudian",
+            "text": "五店擴點",
+            "quote": "三店改五店",
+            "baseRevision": "1"
+          }
+        },
+        "applied": true,
+        "previousFact": {
+          "workspaceId": "ws_qinghe",
+          "brandFactId": "bfact_wudian",
+          "brandId": "brand_qinghe",
+          "text": "目前三店",
+          "createdAt": "2026-12-19T06:00:00Z",
+          "dealId": "deal_qinghe_wudian",
+          "state": "BRAND_FACT_STATE_CUSTOMER_HOPE",
+          "source": {
+            "kind": "BRAND_FACT_SOURCE_KIND_MEETING",
+            "draftId": "draft_qinghe_1",
+            "quote": "目前三店",
+            "occurredAt": "2026-12-19T06:00:00Z"
+          },
+          "revision": "1"
+        }
+      },
+      {
+        "index": 2,
+        "item": {
+          "closeTodo": {
+            "todoId": "todo_followup",
+            "quote": "本季先暫緩",
+            "baseRevision": "2"
+          }
+        },
+        "applied": false,
+        "reason": "DEAL_UPDATE_APPLY_SKIP_REASON_TARGET_CHANGED"
+      }
+    ],
+    "facts": [
+      {
+        "workspaceId": "ws_qinghe",
+        "brandFactId": "bfact_update_1",
+        "brandId": "brand_qinghe",
+        "text": "林經理說本季先暫緩",
+        "createdAt": "2026-12-20T06:05:00Z",
+        "dealId": "deal_qinghe_wudian",
+        "state": "BRAND_FACT_STATE_CONFIRMED",
+        "source": {
+          "kind": "BRAND_FACT_SOURCE_KIND_BUSINESS_SUPPLEMENT",
+          "quote": "林經理說本季先暫緩",
+          "occurredAt": "2026-12-20T06:05:00Z"
+        },
+        "confirmedAt": "2026-12-20T06:05:00Z",
+        "revision": "1"
+      }
+    ],
+    "todos": [
+      {
+        "workspaceId": "ws_qinghe",
+        "todoId": "todo_followup",
+        "draftId": "draft_qinghe_1",
+        "text": "週五寄五店導入時程給林經理",
+        "due": {
+          "state": "TODO_DUE_STATE_FIXED",
+          "dueDate": "2026-12-25",
+          "source": "TODO_DUE_SOURCE_AGENT"
+        },
+        "state": "TODO_STATE_DONE",
+        "acceptsInput": false,
+        "quickReplies": [],
+        "revision": "3",
+        "dealId": "deal_qinghe_wudian",
+        "closeSource": {
+          "suggestionId": "sugg_update_1",
+          "quote": "本季先暫緩",
+          "closedAt": "2026-12-20T06:05:00Z"
+        }
+      }
     ]
   }
 }

@@ -22,6 +22,8 @@ const CONTEXT: DealUpdateDealContext = {
   todos: [
     { todoId: "todo_1", text: "約下週三對齊匯入欄位", state: "ADDED", revision: 2 },
     { todoId: "todo_2", text: "整理欄位對照表", state: "SUGGESTED", revision: 1 },
+    { todoId: "todo_done", text: "已完成的待辦", state: "DONE", revision: 4 },
+    { todoId: "todo_dismissed", text: "已移除的待辦", state: "DISMISSED", revision: 5 },
   ],
 };
 
@@ -139,5 +141,23 @@ describe("更新狀況 model protocol", () => {
 
     expect(result.plan?.items).toEqual([{ kind: "add_fact", text: "短的保留", quote: "三店改五店" }]);
     expect(result.dropped.filter((item) => item.reason === "text_too_long")).toHaveLength(2);
+  });
+});
+
+describe("更新狀況不再建議已結束的待辦", () => {
+  it("模型指向 DONE 或 DISMISSED 的待辦只丟那一項，其他項目照留", () => {
+    const result = materializeDealUpdatePlanWithDiagnostics(
+      {
+        items: [
+          { kind: "close_todo", todoId: "todo_done", quote: "本季先暫緩" },
+          { kind: "close_todo", todoId: "todo_dismissed", quote: "本季先暫緩" },
+          { kind: "add_fact", text: "本季先暫緩", quote: "本季先暫緩" },
+        ],
+      },
+      "本季先暫緩",
+      CONTEXT,
+    );
+    expect(result.plan?.items).toEqual([{ kind: "add_fact", text: "本季先暫緩", quote: "本季先暫緩" }]);
+    expect(result.dropped.filter((item) => item.reason === "target_finished")).toHaveLength(2);
   });
 });

@@ -26,6 +26,7 @@ android {
         targetSdk = 36
         versionCode = 1
         versionName = "0.0.1"
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
         // Google Web client ID（公開識別碼，不是密鑰）：後端用它驗 aud，App 用它當 serverClientId。
         // 可用 local.properties 的 missy.googleWebClientId 覆寫。
@@ -39,10 +40,14 @@ android {
     buildTypes {
         debug {
             buildConfigField("String", "CLOUD_BASE_URL", "\"${localProperty("missy.cloudBaseUrl", "http://localhost:8787")}\"")
+            // Debug keeps x86_64 for the API 35 emulator and arm64-v8a for devices.
+            ndk { abiFilters += listOf("arm64-v8a", "x86_64") }
         }
         release {
             isMinifyEnabled = false
             buildConfigField("String", "CLOUD_BASE_URL", "\"${localProperty("missy.cloudBaseUrlRelease", "https://missy-cloud-staging.shared-fund-line-bot.workers.dev")}\"")
+            // Release ships only arm64-v8a (Pixel 7); no 32-bit or x86 native libraries.
+            ndk { abiFilters += listOf("arm64-v8a") }
         }
     }
 
@@ -64,6 +69,17 @@ android {
     }
 
     sourceSets["main"].java.srcDir(rootProject.file("../contract/gen/kotlin"))
+
+    // Same as V0: keep native libraries and dex compressed so the downloadable APK stays under the
+    // 100 MiB distribution limit; extraction/loading is verified by the emulator instrumentation run.
+    packaging {
+        jniLibs {
+            useLegacyPackaging = true
+        }
+        dex {
+            useLegacyPackaging = true
+        }
+    }
 
     lint {
         abortOnError = true
@@ -116,6 +132,8 @@ dependencies {
     implementation(libs.sqldelight.runtime)
     implementation(libs.sqldelight.android.driver)
     implementation(libs.sqldelight.coroutines)
+    implementation(libs.onnxruntime.android)
+    implementation(libs.opencv.android)
 
     testImplementation(libs.kotlin.test)
     testImplementation(platform(libs.junit.bom))
@@ -135,6 +153,11 @@ dependencies {
     testImplementation(platform(libs.compose.bom))
     testImplementation(libs.compose.ui.test.junit4)
     testRuntimeOnly(libs.junit.platform.launcher)
+
+    androidTestImplementation(libs.junit4)
+    androidTestImplementation(libs.androidx.test.core)
+    androidTestImplementation(libs.androidx.test.junit)
+    androidTestImplementation(libs.androidx.test.runner)
 }
 
 val designSpec = rootProject.layout.projectDirectory.file("../DESIGN.md")

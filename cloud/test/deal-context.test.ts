@@ -474,3 +474,193 @@ describe("答案更新與排序（票 #59 回歸）", () => {
     });
   }
 });
+
+
+describe("更新狀況套用後的下一場草稿（票 #223）", () => {
+  async function createSuggestion(
+    app: App,
+    token: string,
+    dealId: string,
+    text: string,
+    clientMutationId: string,
+  ): Promise<{ suggestionId: string }> {
+    const result = await call<{ suggestionId: string; status: string }>(
+      app,
+      "POST",
+      `/v1/deals/${dealId}/update-suggestions`,
+      { token, json: { text, clientMutationId } },
+    );
+    expect(result.status).toBe(201);
+    return result.body;
+  }
+
+  async function applySuggestion(
+    app: App,
+    token: string,
+    workspace: string,
+    dealId: string,
+    suggestionId: string,
+    clientMutationId: string,
+  ): Promise<void> {
+    const result = await call<{ receipt: { status: string } }>(
+      app,
+      "POST",
+      `/v1/deals/${dealId}/update-suggestions/${suggestionId}/apply`,
+      {
+        token,
+        json: {
+          mutation: { workspaceId: workspace, clientMutationId, entityId: suggestionId, baseRevision: "0" },
+        },
+      },
+    );
+    expect(result.status).toBe(200);
+    expect(result.body.receipt.status).toBe("RECEIPT_STATUS_APPLIED");
+  }
+
+  it("票上例子走一次：下一場草稿模型輸入讀得到暫緩，看不到錯案的內容", async () => {
+    const workspace = uniqueWorkspace();
+    const token = await tokenFor(workspace);
+    const setup = makeApp();
+    const dealA = await createDeal(setup, token, workspace, "cm_ctx_apply_deal_a", "五店擴點");
+    const dealB = await createDeal(setup, token, workspace, "cm_ctx_apply_deal_b", "品牌官網改版");
+    const seedA = appWithPlan({
+      ...FIXED_DRAFT_PLAN,
+      brandId: BRAND_QINGHE,
+      dealId: dealA.dealId,
+      customerHopes: [{ text: "目前三店", sourceRef: { startMs: 0, endMs: 500, excerpt: "目前三店" } }],
+    });
+    await createDraft(seedA, token, "rec_ctx_apply_a", BRAND_QINGHE);
+    const seedB = appWithPlan({
+      ...FIXED_DRAFT_PLAN,
+      brandId: BRAND_QINGHE,
+      dealId: dealB.dealId,
+      customerHopes: [{ text: "錯案機密內容", sourceRef: { startMs: 0, endMs: 500, excerpt: "錯案機密內容" } }],
+    });
+    await createDraft(seedB, token, "rec_ctx_apply_b", BRAND_QINGHE);
+
+    const quote = "林經理剛來電，說本季先暫緩";
+    const updateApp = makeApp({
+      providers: createFakeProviders({
+        llm: { dealUpdate: () => ({ items: [{ kind: "add_fact", text: "本季先暫緩", quote }] }) },
+      }),
+    });
+    const created = await createSuggestion(updateApp, token, dealA.dealId, quote, "cm_ctx_apply_create");
+    await applySuggestion(updateApp, token, workspace, dealA.dealId, created.suggestionId, "cm_ctx_apply_apply");
+
+    const seen: DraftRequest[] = [];
+    const next = appWithPlan(secondMeetingPlan(dealA.dealId), seen);
+    await createDraft(next, token, "rec_ctx_apply_next", BRAND_QINGHE);
+    const contextA = seen[0]?.deals?.find((deal) => deal.dealId === dealA.dealId);
+    const contextB = seen[0]?.deals?.find((deal) => deal.dealId === dealB.dealId);
+    expect(contextA?.facts).toContainEqual({ text: "本季先暫緩", state: "confirmed" });
+    expect(contextA?.facts?.some((fact) => fact.text === "錯案機密內容")).toBe(false);
+    expect(contextB?.facts?.some((fact) => fact.text === "本季先暫緩")).toBe(false);
+    expect(contextB?.facts?.some((fact) => fact.text === "錯案機密內容")).toBe(true);
+  });
+
+  it("取代很久以前的案情：在下一場草稿最新清單算最新，不會被擠出上限", async () => {
+    const workspace = uniqueWorkspace();
+    const token = await tokenFor(workspace);
+    const setup = makeApp();
+    const deal = await createDeal(setup, token, workspace, "cm_ctx_apply_old_deal", "五店擴點");
+    const hopes = Array.from({ length: 11 }, (_, index) => ({
+      text: `舊事實${index}`,
+      sourceRef: { startMs: index * 1000, endMs: index * 1000 + 500, excerpt: `舊事實${index}` },
+    }));
+    const seedApp = appWithPlan({ ...FIXED_DRAFT_PLAN, brandId: BRAND_QINGHE, dealId: deal.dealId, customerHopes: hopes });
+    const seeded = await createDraft(seedApp, token, "rec_ctx_apply_old_seed", BRAND_QINGHE);
+    const oldFact = seeded.brandFacts.find((fact) => fact.text === "舊事實0");
+    expect(oldFact).toBeDefined();
+    expect(seeded.brandFacts).toHaveLength(11);
+
+    const quote = "三店改五店";
+    const updateApp = makeApp({
+      providers: createFakeProviders({
+        llm: {
+          dealUpdate: () => ({
+            items: [
+              {
+                kind: "replace_fact",
+                factId: oldFact?.brandFactId,
+                text: "最新取代內容",
+                quote,
+              },
+            ],
+          }),
+        },
+      }),
+    });
+    const created = await createSuggestion(updateApp, token, deal.dealId, quote, "cm_ctx_apply_old_create");
+    await applySuggestion(updateApp, token, workspace, deal.dealId, created.suggestionId, "cm_ctx_apply_old_apply");
+
+    const seen: DraftRequest[] = [];
+    const next = appWithPlan(secondMeetingPlan(deal.dealId), seen);
+    await createDraft(next, token, "rec_ctx_apply_old_next", BRAND_QINGHE);
+    const context = seen[0]?.deals?.find((candidate) => candidate.dealId === deal.dealId);
+    expect(context?.facts).toHaveLength(10);
+    expect(context?.facts?.[0]).toEqual({ text: "最新取代內容", state: "customer_hope" });
+    expect(context?.facts?.some((fact) => fact.text === "舊事實0")).toBe(false);
+  });
+
+  it("取代後再補答：內容以補答為準、業務補充來源清掉，且排到最新", async () => {
+    const workspace = uniqueWorkspace();
+    const token = await tokenFor(workspace);
+    const setup = makeApp();
+    const deal = await createDeal(setup, token, workspace, "cm_ctx_replace_answer_deal", "五店擴點");
+    const seedApp = appWithPlan({
+      ...FIXED_DRAFT_PLAN,
+      brandId: BRAND_QINGHE,
+      dealId: deal.dealId,
+      customerHopes: [],
+    });
+    const draft = await createDraft(seedApp, token, "rec_ctx_replace_answer", BRAND_QINGHE);
+    const first = await answerPending(setup, token, workspace, draft, "budget_owner", "第一次答案", "cm_ctx_reanswer_first");
+    expect(first.body.status).toBe("RECEIPT_STATUS_APPLIED");
+    const firstSnapshot = await snapshotOf(setup, token, deal.dealId);
+    const fact = firstSnapshot.facts.find((item) => item.text === "第一次答案");
+    if (fact === undefined) throw new Error("missing first fact");
+    const quote = "改成取代";
+    const updateApp = makeApp({
+      providers: createFakeProviders({
+        llm: {
+          dealUpdate: () => ({
+            items: [{ kind: "replace_fact", factId: fact.brandFactId, text: "取代後的內容", quote }],
+          }),
+        },
+      }),
+    });
+    const created = await createSuggestion(updateApp, token, deal.dealId, quote, "cm_ctx_reanswer_replace");
+    await applySuggestion(updateApp, token, workspace, deal.dealId, created.suggestionId, "cm_ctx_reanswer_apply");
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    const second = await answerPending(setup, token, workspace, draft, "quant_target", "後來的新事實", "cm_ctx_reanswer_second");
+    expect(second.body.status).toBe("RECEIPT_STATUS_APPLIED");
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    const again = await answerPending(
+      setup,
+      token,
+      workspace,
+      draft,
+      "budget_owner",
+      "補答後的最新內容",
+      "cm_ctx_reanswer_again",
+      "2",
+    );
+    expect(again.body.status).toBe("RECEIPT_STATUS_APPLIED");
+    const after = await snapshotOf(setup, token, deal.dealId);
+    const updated = after.facts.find((item) => item.brandFactId === fact.brandFactId);
+    expect(updated?.text).toBe("補答後的最新內容");
+    expect(updated?.state).toBe("BRAND_FACT_STATE_CONFIRMED");
+    expect(updated?.source).toBeUndefined();
+    expect(updated?.laterUntil).toBeUndefined();
+    expect(updated?.revision).toBe("3");
+
+    const seen: DraftRequest[] = [];
+    const next = appWithPlan(secondMeetingPlan(deal.dealId), seen);
+    await createDraft(next, token, "rec_ctx_reanswer_next", BRAND_QINGHE);
+    const context = seen[0]?.deals?.find((candidate) => candidate.dealId === deal.dealId);
+    expect(context?.facts).toEqual([
+      { text: "補答後的最新內容", state: "confirmed" },
+      { text: "後來的新事實", state: "confirmed" },
+    ]);
+  });
+});

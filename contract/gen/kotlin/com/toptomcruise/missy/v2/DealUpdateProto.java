@@ -61,6 +61,21 @@ public final class DealUpdateProto {
   static final 
     com.google.protobuf.GeneratedMessage.FieldAccessorTable
       internal_static_missy_v2_DealUpdateSuggestionList_fieldAccessorTable;
+  static final com.google.protobuf.Descriptors.Descriptor
+    internal_static_missy_v2_ApplyDealUpdateRequest_descriptor;
+  static final 
+    com.google.protobuf.GeneratedMessage.FieldAccessorTable
+      internal_static_missy_v2_ApplyDealUpdateRequest_fieldAccessorTable;
+  static final com.google.protobuf.Descriptors.Descriptor
+    internal_static_missy_v2_DealUpdateApplyItemResult_descriptor;
+  static final 
+    com.google.protobuf.GeneratedMessage.FieldAccessorTable
+      internal_static_missy_v2_DealUpdateApplyItemResult_fieldAccessorTable;
+  static final com.google.protobuf.Descriptors.Descriptor
+    internal_static_missy_v2_DealUpdateApplyResult_descriptor;
+  static final 
+    com.google.protobuf.GeneratedMessage.FieldAccessorTable
+      internal_static_missy_v2_DealUpdateApplyResult_fieldAccessorTable;
 
   public static com.google.protobuf.Descriptors.FileDescriptor
       getDescriptor() {
@@ -71,51 +86,73 @@ public final class DealUpdateProto {
   static {
     java.lang.String[] descriptorData = {
       "\n\032missy/v2/deal_update.proto\022\010missy.v2\032\037" +
-      "google/protobuf/timestamp.proto\032\026missy/v" +
-      "2/pending.proto\"=\n\021DealUpdateAddFact\022\022\n\004" +
-      "text\030\001 \001(\tR\004text\022\024\n\005quote\030\002 \001(\tR\005quote\"\177" +
-      "\n\025DealUpdateReplaceFact\022\027\n\007fact_id\030\001 \001(\t" +
-      "R\006factId\022\022\n\004text\030\002 \001(\tR\004text\022\024\n\005quote\030\003 " +
-      "\001(\tR\005quote\022#\n\rbase_revision\030\004 \001(\003R\014baseR" +
-      "evision\"i\n\023DealUpdateCloseTodo\022\027\n\007todo_i" +
-      "d\030\001 \001(\tR\006todoId\022\024\n\005quote\030\002 \001(\tR\005quote\022#\n" +
-      "\rbase_revision\030\003 \001(\003R\014baseRevision\"\330\001\n\016D" +
-      "ealUpdateItem\0228\n\010add_fact\030\001 \001(\0132\033.missy." +
-      "v2.DealUpdateAddFactH\000R\007addFact\022D\n\014repla" +
-      "ce_fact\030\002 \001(\0132\037.missy.v2.DealUpdateRepla" +
-      "ceFactH\000R\013replaceFact\022>\n\nclose_todo\030\003 \001(" +
-      "\0132\035.missy.v2.DealUpdateCloseTodoH\000R\tclos" +
-      "eTodoB\006\n\004item\"\210\003\n\024DealUpdateSuggestion\022!" +
-      "\n\014workspace_id\030\001 \001(\tR\013workspaceId\022#\n\rsug" +
-      "gestion_id\030\002 \001(\tR\014suggestionId\022\027\n\007deal_i" +
-      "d\030\003 \001(\tR\006dealId\0222\n\006status\030\004 \001(\0162\032.missy." +
-      "v2.DealUpdateStatusR\006status\0225\n\006source\030\005 " +
-      "\001(\0162\035.missy.v2.BrandFactSourceKindR\006sour" +
-      "ce\022.\n\005items\030\006 \003(\0132\030.missy.v2.DealUpdateI" +
-      "temR\005items\0229\n\ncreated_at\030\007 \001(\0132\032.google." +
-      "protobuf.TimestampR\tcreatedAt\0229\n\nexpires" +
-      "_at\030\010 \001(\0132\032.google.protobuf.TimestampR\te" +
-      "xpiresAt\"[\n\027CreateDealUpdateRequest\022\022\n\004t" +
-      "ext\030\001 \001(\tR\004text\022,\n\022client_mutation_id\030\002 " +
-      "\001(\tR\020clientMutationId\"\230\001\n\030DealUpdateSugg" +
-      "estionList\022!\n\014workspace_id\030\001 \001(\tR\013worksp" +
-      "aceId\022\027\n\007deal_id\030\002 \001(\tR\006dealId\022@\n\013sugges" +
-      "tions\030\003 \003(\0132\036.missy.v2.DealUpdateSuggest" +
-      "ionR\013suggestions*\336\001\n\020DealUpdateStatus\022\"\n" +
-      "\036DEAL_UPDATE_STATUS_UNSPECIFIED\020\000\022\036\n\032DEA" +
-      "L_UPDATE_STATUS_PENDING\020\001\022$\n DEAL_UPDATE" +
-      "_STATUS_NO_SUGGESTION\020\002\022\036\n\032DEAL_UPDATE_S" +
-      "TATUS_APPLIED\020\003\022 \n\034DEAL_UPDATE_STATUS_DI" +
-      "SMISSED\020\004\022\036\n\032DEAL_UPDATE_STATUS_EXPIRED\020" +
-      "\005Bm\n\031com.toptomcruise.missy.v2B\017DealUpda" +
-      "teProtoP\001\242\002\003MXX\252\002\010Missy.V2\312\002\010Missy\\V2\342\002\024" +
-      "Missy\\V2\\GPBMetadata\352\002\tMissy::V2b\006proto3"
+      "google/protobuf/timestamp.proto\032\027missy/v" +
+      "2/mutation.proto\032\026missy/v2/pending.proto" +
+      "\032\023missy/v2/todo.proto\"=\n\021DealUpdateAddFa" +
+      "ct\022\022\n\004text\030\001 \001(\tR\004text\022\024\n\005quote\030\002 \001(\tR\005q" +
+      "uote\"\177\n\025DealUpdateReplaceFact\022\027\n\007fact_id" +
+      "\030\001 \001(\tR\006factId\022\022\n\004text\030\002 \001(\tR\004text\022\024\n\005qu" +
+      "ote\030\003 \001(\tR\005quote\022#\n\rbase_revision\030\004 \001(\003R" +
+      "\014baseRevision\"i\n\023DealUpdateCloseTodo\022\027\n\007" +
+      "todo_id\030\001 \001(\tR\006todoId\022\024\n\005quote\030\002 \001(\tR\005qu" +
+      "ote\022#\n\rbase_revision\030\003 \001(\003R\014baseRevision" +
+      "\"\330\001\n\016DealUpdateItem\0228\n\010add_fact\030\001 \001(\0132\033." +
+      "missy.v2.DealUpdateAddFactH\000R\007addFact\022D\n" +
+      "\014replace_fact\030\002 \001(\0132\037.missy.v2.DealUpdat" +
+      "eReplaceFactH\000R\013replaceFact\022>\n\nclose_tod" +
+      "o\030\003 \001(\0132\035.missy.v2.DealUpdateCloseTodoH\000" +
+      "R\tcloseTodoB\006\n\004item\"\210\003\n\024DealUpdateSugges" +
+      "tion\022!\n\014workspace_id\030\001 \001(\tR\013workspaceId\022" +
+      "#\n\rsuggestion_id\030\002 \001(\tR\014suggestionId\022\027\n\007" +
+      "deal_id\030\003 \001(\tR\006dealId\0222\n\006status\030\004 \001(\0162\032." +
+      "missy.v2.DealUpdateStatusR\006status\0225\n\006sou" +
+      "rce\030\005 \001(\0162\035.missy.v2.BrandFactSourceKind" +
+      "R\006source\022.\n\005items\030\006 \003(\0132\030.missy.v2.DealU" +
+      "pdateItemR\005items\0229\n\ncreated_at\030\007 \001(\0132\032.g" +
+      "oogle.protobuf.TimestampR\tcreatedAt\0229\n\ne" +
+      "xpires_at\030\010 \001(\0132\032.google.protobuf.Timest" +
+      "ampR\texpiresAt\"[\n\027CreateDealUpdateReques" +
+      "t\022\022\n\004text\030\001 \001(\tR\004text\022,\n\022client_mutation" +
+      "_id\030\002 \001(\tR\020clientMutationId\"\230\001\n\030DealUpda" +
+      "teSuggestionList\022!\n\014workspace_id\030\001 \001(\tR\013" +
+      "workspaceId\022\027\n\007deal_id\030\002 \001(\tR\006dealId\022@\n\013" +
+      "suggestions\030\003 \003(\0132\036.missy.v2.DealUpdateS" +
+      "uggestionR\013suggestions\"K\n\026ApplyDealUpdat" +
+      "eRequest\0221\n\010mutation\030\001 \001(\0132\025.missy.v2.Mu" +
+      "tationRefR\010mutation\"\360\001\n\031DealUpdateApplyI" +
+      "temResult\022\024\n\005index\030\001 \001(\rR\005index\022,\n\004item\030" +
+      "\002 \001(\0132\030.missy.v2.DealUpdateItemR\004item\022\030\n" +
+      "\007applied\030\003 \001(\010R\007applied\022;\n\006reason\030\004 \001(\0162" +
+      "#.missy.v2.DealUpdateApplySkipReasonR\006re" +
+      "ason\0228\n\rprevious_fact\030\005 \001(\0132\023.missy.v2.B" +
+      "randFactR\014previousFact\"\324\001\n\025DealUpdateApp" +
+      "lyResult\022+\n\007receipt\030\001 \001(\0132\021.missy.v2.Rec" +
+      "eiptR\007receipt\0229\n\005items\030\002 \003(\0132#.missy.v2." +
+      "DealUpdateApplyItemResultR\005items\022)\n\005fact" +
+      "s\030\003 \003(\0132\023.missy.v2.BrandFactR\005facts\022(\n\005t" +
+      "odos\030\004 \003(\0132\022.missy.v2.TodoCardR\005todos*\336\001" +
+      "\n\020DealUpdateStatus\022\"\n\036DEAL_UPDATE_STATUS" +
+      "_UNSPECIFIED\020\000\022\036\n\032DEAL_UPDATE_STATUS_PEN" +
+      "DING\020\001\022$\n DEAL_UPDATE_STATUS_NO_SUGGESTI" +
+      "ON\020\002\022\036\n\032DEAL_UPDATE_STATUS_APPLIED\020\003\022 \n\034" +
+      "DEAL_UPDATE_STATUS_DISMISSED\020\004\022\036\n\032DEAL_U" +
+      "PDATE_STATUS_EXPIRED\020\005*\262\001\n\031DealUpdateApp" +
+      "lySkipReason\022-\n)DEAL_UPDATE_APPLY_SKIP_R" +
+      "EASON_UNSPECIFIED\020\000\0220\n,DEAL_UPDATE_APPLY" +
+      "_SKIP_REASON_TARGET_CHANGED\020\001\0224\n0DEAL_UP" +
+      "DATE_APPLY_SKIP_REASON_TARGET_NOT_IN_DEA" +
+      "L\020\002Bm\n\031com.toptomcruise.missy.v2B\017DealUp" +
+      "dateProtoP\001\242\002\003MXX\252\002\010Missy.V2\312\002\010Missy\\V2\342" +
+      "\002\024Missy\\V2\\GPBMetadata\352\002\tMissy::V2b\006prot" +
+      "o3"
     };
     descriptor = com.google.protobuf.Descriptors.FileDescriptor
       .internalBuildGeneratedFileFrom(descriptorData,
         new com.google.protobuf.Descriptors.FileDescriptor[] {
           com.google.protobuf.TimestampProto.getDescriptor(),
+          com.toptomcruise.missy.v2.MutationProto.getDescriptor(),
           com.toptomcruise.missy.v2.PendingProto.getDescriptor(),
+          com.toptomcruise.missy.v2.TodoProto.getDescriptor(),
         });
     internal_static_missy_v2_DealUpdateAddFact_descriptor =
       getDescriptor().getMessageTypes().get(0);
@@ -159,9 +196,29 @@ public final class DealUpdateProto {
       com.google.protobuf.GeneratedMessage.FieldAccessorTable(
         internal_static_missy_v2_DealUpdateSuggestionList_descriptor,
         new java.lang.String[] { "WorkspaceId", "DealId", "Suggestions", });
+    internal_static_missy_v2_ApplyDealUpdateRequest_descriptor =
+      getDescriptor().getMessageTypes().get(7);
+    internal_static_missy_v2_ApplyDealUpdateRequest_fieldAccessorTable = new
+      com.google.protobuf.GeneratedMessage.FieldAccessorTable(
+        internal_static_missy_v2_ApplyDealUpdateRequest_descriptor,
+        new java.lang.String[] { "Mutation", });
+    internal_static_missy_v2_DealUpdateApplyItemResult_descriptor =
+      getDescriptor().getMessageTypes().get(8);
+    internal_static_missy_v2_DealUpdateApplyItemResult_fieldAccessorTable = new
+      com.google.protobuf.GeneratedMessage.FieldAccessorTable(
+        internal_static_missy_v2_DealUpdateApplyItemResult_descriptor,
+        new java.lang.String[] { "Index", "Item", "Applied", "Reason", "PreviousFact", });
+    internal_static_missy_v2_DealUpdateApplyResult_descriptor =
+      getDescriptor().getMessageTypes().get(9);
+    internal_static_missy_v2_DealUpdateApplyResult_fieldAccessorTable = new
+      com.google.protobuf.GeneratedMessage.FieldAccessorTable(
+        internal_static_missy_v2_DealUpdateApplyResult_descriptor,
+        new java.lang.String[] { "Receipt", "Items", "Facts", "Todos", });
     descriptor.resolveAllFeaturesImmutable();
     com.google.protobuf.TimestampProto.getDescriptor();
+    com.toptomcruise.missy.v2.MutationProto.getDescriptor();
     com.toptomcruise.missy.v2.PendingProto.getDescriptor();
+    com.toptomcruise.missy.v2.TodoProto.getDescriptor();
   }
 
   // @@protoc_insertion_point(outer_class_scope)

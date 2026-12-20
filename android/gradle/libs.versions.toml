@@ -22,7 +22,11 @@ jqwik = "1.10.2"
 robolectric = "4.18.1"
 androidxTestCore = "1.7.0"
 androidxTestJunit = "1.3.0"
+androidxTestRunner = "1.7.0"
 activityCompose = "1.12.4"
+# Card OCR engine: same versions as V0 (Missy-App/gradle/libs.versions.toml).
+onnxruntimeAndroid = "1.21.1"
+opencvAndroid = "4.13.0"
 
 [libraries]
 compose-bom = { module = "androidx.compose:compose-bom", version.ref = "composeBom" }
@@ -66,6 +70,9 @@ org-json = { module = "org.json:json", version = "20250517" }
 robolectric = { module = "org.robolectric:robolectric", version.ref = "robolectric" }
 androidx-test-core = { module = "androidx.test:core", version.ref = "androidxTestCore" }
 androidx-test-junit = { module = "androidx.test.ext:junit", version.ref = "androidxTestJunit" }
+androidx-test-runner = { module = "androidx.test:runner", version.ref = "androidxTestRunner" }
+onnxruntime-android = { module = "com.microsoft.onnxruntime:onnxruntime-android", version.ref = "onnxruntimeAndroid" }
+opencv-android = { module = "org.opencv:opencv", version.ref = "opencvAndroid" }
 
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }
