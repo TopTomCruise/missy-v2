@@ -30,6 +30,11 @@ import com.toptomcruise.missy.v2.data.calendar.CalendarSource
 import com.toptomcruise.missy.v2.data.calendar.NextEventFormat
 import com.toptomcruise.missy.v2.data.calendar.NextEventRules
 import com.toptomcruise.missy.v2.data.calendar.occurrenceKey
+import com.toptomcruise.missy.v2.data.contact.Contact
+import com.toptomcruise.missy.v2.data.contact.ContactDraft
+import com.toptomcruise.missy.v2.data.contact.ContactStore
+import com.toptomcruise.missy.v2.data.contact.ContactWriteResult
+import com.toptomcruise.missy.v2.data.contact.KnownBrand
 import com.toptomcruise.missy.v2.data.db.Draft as DraftRow
 import com.toptomcruise.missy.v2.data.db.Vault
 import com.toptomcruise.missy.v2.data.deal.CrossBrandRetry
@@ -178,7 +183,7 @@ class MissyRepository(
         appContext.checkSelfPermission(android.Manifest.permission.READ_CALENDAR) ==
             android.content.pm.PackageManager.PERMISSION_GRANTED
     },
-) {
+) : ContactStore {
     private val gmail = gmailApi?.let { GmailConnectionCoordinator(it) }
 
     // ------------------------------------------------------------ 票 #185 讀手機行事曆（權限、選取、本機快照）
@@ -1949,6 +1954,47 @@ class MissyRepository(
         )
     }
 
+    // ---------------------------------------------------------------- 票 #230 本機聯絡人（只存手機、不進雲端）
+
+    override fun allContacts(): List<Contact> = vault.allContacts()
+
+    override fun contactsForBrand(brandId: String): List<Contact> = vault.contactsForBrand(brandId)
+
+    override fun contact(contactId: String): Contact? = vault.contact(contactId)
+
+    override fun createContact(draft: ContactDraft): ContactWriteResult = vault.createContact(draft)
+
+    override fun updateContact(contactId: String, draft: ContactDraft): ContactWriteResult = vault.updateContact(contactId, draft)
+
+    override fun deleteContact(contactId: String): Boolean = vault.deleteContact(contactId)
+
+    override fun restoreContact(contact: Contact): ContactWriteResult = vault.restoreContact(contact)
+
+    /** 品牌名單跟品牌頁、歸案面板同一份：本機 deals 與 drafts 的 brandId＋名稱，去重依名稱排序。 */
+    fun knownBrands(): List<KnownBrand> {
+        val names = LinkedHashMap<String, String>()
+        val pending = vault.pendingDealIds()
+        for (deal in vault.allDeals()) {
+            if (deal.dealId.isBlank() || deal.dealId.startsWith("local_") || deal.dealId in pending) continue
+            if (deal.brandId.isNotBlank() && deal.brandDisplayName.isNotBlank()) {
+                if (names[deal.brandId].isNullOrBlank()) names[deal.brandId] = deal.brandDisplayName
+            }
+        }
+        for (row in vault.allDrafts()) {
+            val draft = runCatching { parseDraft(row.payload_json) }.getOrNull() ?: continue
+            if (draft.brandId.isNotBlank() && draft.brandDisplayName.isNotBlank()) {
+                if (names[draft.brandId].isNullOrBlank()) names[draft.brandId] = draft.brandDisplayName
+            }
+        }
+        return names.map { KnownBrand(it.key, it.value) }.sortedBy { it.name }
+    }
+
+    fun contactEditorDraftJson(): String? = vault.setting(KEY_CONTACT_EDITOR_DRAFT)
+
+    fun setContactEditorDraftJson(json: String) = vault.setSetting(KEY_CONTACT_EDITOR_DRAFT, json)
+
+    fun clearContactEditorDraft() = vault.clearSetting(KEY_CONTACT_EDITOR_DRAFT)
+
     private fun readConsentVersion(): Int = vault.setting(KEY_CONSENT_VERSION)?.toIntOrNull() ?: 0
 
     private fun parseDraft(json: String): Draft = Draft.newBuilder().also { ProtoJson.parseInto(json, it) }.build()
@@ -1966,6 +2012,7 @@ class MissyRepository(
     private companion object {
         const val TAG = "MissyRepository"
         const val KEY_CONSENT_VERSION = "consent_version"
+        const val KEY_CONTACT_EDITOR_DRAFT = "contact_editor_draft"
         const val SNOOZE_PREFIX = "draft_snooze:"
         const val HOME_TICK_MILLIS = 30_000L
         const val NOTICE_VERSION = 3

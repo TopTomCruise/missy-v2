@@ -196,6 +196,20 @@ class T1CatalogRenderTest {
         T1StateId.H8 -> "通話結束後自動交給 Missy"
         T1StateId.H9 -> "無法確認助手來源"
         T1StateId.H10 -> "讀不到助手狀態"
+        T1StateId.K1 -> "還沒有聯絡人"
+        T1StateId.K2 -> "陳怡君"
+        T1StateId.K3 -> "林彥廷"
+        T1StateId.K4 -> "新增聯絡人"
+        T1StateId.K5 -> "收起欄位"
+        T1StateId.K6 -> "看既有聯絡人"
+        T1StateId.K7 -> "離開編輯？"
+        T1StateId.K8 -> "沒有儲存，內容都還在。"
+        T1StateId.K9 -> "儲存中…"
+        T1StateId.K10 -> "編輯聯絡人"
+        T1StateId.K11 -> "沒有 Email"
+        T1StateId.K12 -> "選收件人"
+        T1StateId.K13 -> "lin@qinghe.example"
+        T1StateId.K14 -> "聯絡人已存好，信稿沒有更新。"
     }
 
     private fun markerMatcher(marker: String): SemanticsMatcher =
@@ -576,6 +590,48 @@ class T1CatalogRenderTest {
 
     @Test
     fun h10() = render(T1StateId.H10)
+
+    @Test
+    fun k1() = render(T1StateId.K1)
+
+    @Test
+    fun k2() = render(T1StateId.K2)
+
+    @Test
+    fun k3() = render(T1StateId.K3)
+
+    @Test
+    fun k4() = render(T1StateId.K4)
+
+    @Test
+    fun k5() = render(T1StateId.K5)
+
+    @Test
+    fun k6() = render(T1StateId.K6)
+
+    @Test
+    fun k7() = render(T1StateId.K7)
+
+    @Test
+    fun k8() = render(T1StateId.K8)
+
+    @Test
+    fun k9() = render(T1StateId.K9)
+
+    @Test
+    fun k10() = render(T1StateId.K10)
+
+    @Test
+    fun k11() = render(T1StateId.K11)
+
+    @Test
+    fun k12() = render(T1StateId.K12)
+
+    @Test
+    fun k13() = render(T1StateId.K13)
+
+    @Test
+    fun k14() = render(T1StateId.K14)
 
     @Test
     fun d5QuickRepliesKeepOneLineAt130() {

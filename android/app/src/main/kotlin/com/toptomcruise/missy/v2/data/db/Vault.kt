@@ -318,6 +318,45 @@ class Vault(
         true
     }
 
+    /** 刪除後 4 秒復原：同一筆 id、內容與品牌一起回來；已經回來過就回同一筆。 */
+    fun restoreContact(contact: Contact): ContactWriteResult {
+        val draft = ContactDraft(
+            name = contact.name,
+            brandIds = contact.brandIds,
+            phone = contact.phone,
+            companyPhone = contact.companyPhone,
+            phoneExtension = contact.phoneExtension,
+            lineName = contact.lineName,
+            email = contact.email,
+            company = contact.company,
+            title = contact.title,
+            taxId = contact.taxId,
+        )
+        val normalized = normalizeContactDraft(draft) ?: return invalidContact(draft)
+        return q.transactionWithResult {
+            q.selectContact(contact.id).executeAsOneOrNull()?.let {
+                return@transactionWithResult ContactWriteResult.Saved(it.toContact())
+            }
+            findDuplicateContact(normalized, excludingId = contact.id)?.let {
+                return@transactionWithResult ContactWriteResult.Existing(it)
+            }
+            q.insertContact(
+                contact_id = contact.id,
+                name = normalized.name,
+                phone = normalized.phone,
+                company_phone = normalized.companyPhone,
+                phone_extension = normalized.phoneExtension,
+                line_name = normalized.lineName,
+                email = normalized.email,
+                company = normalized.company,
+                title = normalized.title,
+                tax_id = normalized.taxId,
+            )
+            normalized.brandIds.forEach { brandId -> q.insertContactBrand(contact.id, brandId) }
+            ContactWriteResult.Saved(q.selectContact(contact.id).executeAsOne().toContact())
+        }
+    }
+
     fun contact(contactId: String): Contact? =
         q.selectContact(contactId).executeAsOneOrNull()?.toContact()
 

@@ -13,6 +13,7 @@ import com.toptomcruise.missy.v2.Recipient
 import com.toptomcruise.missy.v2.SourceAvailability
 import com.toptomcruise.missy.v2.TodoDueState
 import com.toptomcruise.missy.v2.TodoState
+import com.toptomcruise.missy.v2.data.contact.ContactProblem
 import com.toptomcruise.missy.v2.data.deal.DealAssignmentAvailability
 import com.toptomcruise.missy.v2.data.deal.FactActionAvailability
 import com.toptomcruise.missy.v2.data.handoff.LastHandoffReading
@@ -62,20 +63,24 @@ fun T1CatalogScreen(
     MissyTheme {
         Box(Modifier.fillMaxSize().then(if (testTag != null) Modifier.testTag(testTag) else Modifier)) {
             T1InsetsFrame(dark = ui.screen == T1Screen.Recording, insets = insets) {
-                MissyScreenSwap(ui.screen, rank = ::screenRank, modifier = Modifier.fillMaxSize()) { screen ->
-                    Box(Modifier.fillMaxSize().testTag("missy-screen:${screen.name}")) {
-                        when (screen) {
-                            T1Screen.Home -> HomeScreen(ui, actions, onOpenSettings = onOpenSettings, onRequestMicrophone = onRequestMicrophone)
-                            T1Screen.Recording -> RecordingScreen(ui, actions)
-                            T1Screen.Processing -> ProcessingScreen(ui, actions)
-                            T1Screen.Transcript -> TranscriptOnlyScreen(ui, actions)
-                            T1Screen.Pager -> PagerScreen(ui, actions)
-                            T1Screen.Draft -> DraftScreen(ui, actions)
-                            T1Screen.Due -> DueScreen(ui, actions)
-                            T1Screen.Settings -> SettingsScreen(ui, actions)
-                            T1Screen.CallRecording -> CallHelperScreen(ui, actions)
-                            T1Screen.Brand -> BrandScreen(ui, actions)
-                            T1Screen.Deal -> DealScreen(ui, actions)
+                if (ui.contactEditor != null) {
+                    ContactEditorScreen(ui, actions)
+                } else {
+                    MissyScreenSwap(ui.screen, rank = ::screenRank, modifier = Modifier.fillMaxSize()) { screen ->
+                        Box(Modifier.fillMaxSize().testTag("missy-screen:${screen.name}")) {
+                            when (screen) {
+                                T1Screen.Home -> HomeScreen(ui, actions, onOpenSettings = onOpenSettings, onRequestMicrophone = onRequestMicrophone)
+                                T1Screen.Recording -> RecordingScreen(ui, actions)
+                                T1Screen.Processing -> ProcessingScreen(ui, actions)
+                                T1Screen.Transcript -> TranscriptOnlyScreen(ui, actions)
+                                T1Screen.Pager -> PagerScreen(ui, actions)
+                                T1Screen.Draft -> DraftScreen(ui, actions)
+                                T1Screen.Due -> DueScreen(ui, actions)
+                                T1Screen.Settings -> SettingsScreen(ui, actions)
+                                T1Screen.CallRecording -> CallHelperScreen(ui, actions)
+                                T1Screen.Brand -> BrandScreen(ui, actions)
+                                T1Screen.Deal -> DealScreen(ui, actions)
+                            }
                         }
                     }
                 }
@@ -117,8 +122,10 @@ internal fun catalogUi(id: T1StateId): T1Ui {
             id == T1StateId.C9T -> T1Screen.Transcript
             id == T1StateId.D1P || id == T1StateId.FP -> T1Screen.Pager
             id in setOf(T1StateId.N3, T1StateId.N10, T1StateId.N12) -> T1Screen.Due
-            id == T1StateId.S4 || id == T1StateId.G1 || id == T1StateId.G3 || id == T1StateId.G5 -> T1Screen.Brand
-            id in setOf(T1StateId.S9, T1StateId.S9C, T1StateId.S9L, T1StateId.S9F) -> T1Screen.Deal
+            id == T1StateId.S4 || id == T1StateId.G1 || id == T1StateId.G3 || id == T1StateId.G5 || id == T1StateId.K3 -> T1Screen.Brand
+            id in setOf(T1StateId.S9, T1StateId.S9C, T1StateId.S9L, T1StateId.S9F, T1StateId.K1, T1StateId.K2) -> T1Screen.Deal
+            id in setOf(T1StateId.K4, T1StateId.K5, T1StateId.K6, T1StateId.K7, T1StateId.K8, T1StateId.K9, T1StateId.K10) -> T1Screen.Deal
+            id in CONTACT_MAIL_STATES -> T1Screen.Draft
             id == T1StateId.G2 || id == T1StateId.G4 -> T1Screen.Settings
             id in setOf(T1StateId.CAL10, T1StateId.CAL11, T1StateId.CAL12, T1StateId.CAL13) -> T1Screen.Settings
             else -> T1Screen.Draft
@@ -158,11 +165,20 @@ internal fun catalogUi(id: T1StateId): T1Ui {
         } else draft,
         brandPage = if (
             id == T1StateId.S4 || id == T1StateId.G1 || id == T1StateId.G3 || id == T1StateId.G5 ||
-            id in setOf(T1StateId.S9, T1StateId.S9C, T1StateId.S9L, T1StateId.S9F)
+            id in setOf(T1StateId.S9, T1StateId.S9C, T1StateId.S9L, T1StateId.S9F, T1StateId.K1, T1StateId.K2, T1StateId.K3)
         ) {
-            brandFixture()
+            brandFixture(
+                when (id) {
+                    T1StateId.K1 -> emptyList()
+                    T1StateId.K2 -> listOf(catalogChen)
+                    T1StateId.K3 -> listOf(catalogLin, catalogChen)
+                    else -> emptyList()
+                },
+            )
         } else null,
         dealPage = dealDetailFixture(id),
+        contactEditor = contactEditorFixture(id),
+        mailContacts = mailContactsFixture(id),
         gmail = when (id) {
             T1StateId.G2 -> GmailView(
                 state = com.toptomcruise.missy.v2.data.state.GmailConnectionStateUi.CONNECTED,
@@ -219,6 +235,7 @@ internal fun catalogUi(id: T1StateId): T1Ui {
             T1StateId.D5, T1StateId.D5H, T1StateId.D5L, T1StateId.D5O, T1StateId.D5Q, T1StateId.D5R, T1StateId.D5A, T1StateId.D5M, T1StateId.D5X, T1StateId.D6 -> DraftTab.Todo
             T1StateId.D7, T1StateId.D7G, T1StateId.D7E, T1StateId.D7A, T1StateId.D7L, T1StateId.D8, T1StateId.D9, T1StateId.D10, T1StateId.D7R -> DraftTab.Mail
             T1StateId.D11, T1StateId.D11T, T1StateId.D11G, T1StateId.D11W, T1StateId.D11A, T1StateId.D11V, T1StateId.D11F, T1StateId.D11E, T1StateId.D11S, T1StateId.D11N, T1StateId.D11P, T1StateId.D11Q, T1StateId.D11D -> DraftTab.Transcript
+            in CONTACT_MAIL_STATES -> DraftTab.Mail
             else -> DraftTab.Summary
         },
         mailMode = if (id == T1StateId.D7L) MailMode.Line else MailMode.Email,
@@ -670,18 +687,90 @@ private fun dealFixture(id: T1StateId): DraftDealView? {
     }
 }
 
-private fun brandFixture(): BrandPageView {
+private val catalogBrands = listOf(
+    KnownBrandView("brand_qinghe", "晴禾選品"),
+    KnownBrandView("brand_qinghe_life", "晴禾生活"),
+    KnownBrandView("brand_hongyu", "泓宇科技"),
+)
+private val catalogChen = ContactCardView(
+    id = "contact_chen", name = "陳怡君", title = "行銷主任", company = "晴禾選品股份有限公司",
+    brandNames = listOf("晴禾選品"), phoneMasked = "0922-***-222", email = "chen@qinghe.example",
+    brandIds = listOf("brand_qinghe"),
+)
+private val catalogLin = ContactCardView(
+    id = "contact_lin", name = "林彥廷", title = "採購經理", company = "晴禾選品股份有限公司",
+    brandNames = listOf("晴禾選品", "晴禾生活"), phoneMasked = "0912-***-678", email = "lin@qinghe.example",
+    brandIds = listOf("brand_qinghe", "brand_qinghe_life"),
+)
+private val catalogLinNoEmail = catalogLin.copy(email = "")
+private val CONTACT_MAIL_STATES = setOf(T1StateId.K11, T1StateId.K12, T1StateId.K13, T1StateId.K14)
+
+private fun contactEditorFixture(id: T1StateId): ContactEditorView? {
+    val base = ContactEditorView(
+        contextBrandId = "brand_qinghe", contextBrandName = "晴禾選品",
+        selectedBrandIds = listOf("brand_qinghe"), knownBrands = catalogBrands,
+    )
+    val filled = base.copy(
+        name = "林彥廷", phone = "0912-345-678", lineName = "彥廷 Lin", email = "lin@qinghe.example",
+        selectedBrandIds = listOf("brand_qinghe", "brand_qinghe_life"), dirty = true,
+    )
+    return when (id) {
+        T1StateId.K4 -> base.copy(problems = listOf(ContactProblem.NAME_REQUIRED, ContactProblem.CONTACT_METHOD_REQUIRED))
+        T1StateId.K5 -> filled.copy(
+            moreExpanded = true, company = "晴禾選品股份有限公司", title = "採購經理",
+            companyPhone = "02-2712-3456", phoneExtension = "208", taxId = "24567891",
+        )
+        T1StateId.K6 -> base.copy(
+            name = "另一個人", phone = "0922-111-222", lineName = "另一人的 LINE", email = "another@example.com",
+            existing = catalogChen, existingReason = "手機", dirty = true,
+        )
+        T1StateId.K7 -> filled.copy(leaveConfirm = true)
+        T1StateId.K8 -> filled.copy(failed = true)
+        T1StateId.K9 -> filled.copy(saving = true)
+        T1StateId.K10 -> filled.copy(
+            contactId = "contact_lin", moreExpanded = true, dirty = false,
+            company = "晴禾選品股份有限公司", title = "採購經理",
+            companyPhone = "02-2712-3456", phoneExtension = "208", taxId = "24567891",
+        )
+        else -> null
+    }
+}
+
+private fun mailContactsFixture(id: T1StateId): MailContactsView? = when (id) {
+    T1StateId.K11 -> MailContactsView(
+        letterId = "letter_email", brandId = "brand_qinghe", brandName = "晴禾選品",
+        contacts = listOf(catalogLinNoEmail, catalogChen), recipientContactId = "contact_lin", recipientNoEmail = true,
+    )
+    T1StateId.K12 -> MailContactsView(
+        letterId = "letter_email", brandId = "brand_qinghe", brandName = "晴禾選品",
+        contacts = listOf(catalogLinNoEmail, catalogChen), recipientContactId = "contact_lin", recipientNoEmail = true,
+        pickerOpen = true,
+    )
+    T1StateId.K13 -> MailContactsView(
+        letterId = "letter_email", brandId = "brand_qinghe", brandName = "晴禾選品",
+        contacts = listOf(catalogLin, catalogChen), recipientContactId = "contact_lin",
+    )
+    T1StateId.K14 -> MailContactsView(
+        letterId = "letter_email", brandId = "brand_qinghe", brandName = "晴禾選品",
+        contacts = listOf(catalogLinNoEmail, catalogChen), recipientContactId = "contact_lin", recipientNoEmail = true,
+        emailDraft = "lin@qinghe.example", updateFailed = "聯絡人已存好，信稿沒有更新。",
+    )
+    else -> null
+}
+
+private fun brandFixture(contacts: List<ContactCardView> = emptyList()): BrandPageView {
     val (wudian, web) = dealSummaryFixtures()
     return BrandPageView(
         brandId = "brand_qinghe",
         brandDisplayName = "晴禾選品",
         deals = listOf(wudian, web),
+        contacts = contacts,
     )
 }
 
 /** S9：已確認＋客戶希望；S9C 改成已確認後；S9L 稍後中；S9F 送出失敗等重試。 */
 private fun dealDetailFixture(id: T1StateId): DealSummaryView? {
-    if (id !in setOf(T1StateId.S9, T1StateId.S9C, T1StateId.S9L, T1StateId.S9F)) return null
+    if (id !in setOf(T1StateId.S9, T1StateId.S9C, T1StateId.S9L, T1StateId.S9F, T1StateId.K1, T1StateId.K2)) return null
     val confirmed = DealFactView(
         factId = "fact_wudian_confirmed",
         text = "五店：第一階段展店範圍",
@@ -739,7 +828,7 @@ private fun dealDetailFixture(id: T1StateId): DealSummaryView? {
 
 private fun draftFixture(id: T1StateId): DraftView? {
     val isDraftState = id.name.startsWith("D") || id.name.startsWith("E") || id == T1StateId.FP ||
-        id in setOf(T1StateId.S1, T1StateId.S2, T1StateId.S3)
+        id in setOf(T1StateId.S1, T1StateId.S2, T1StateId.S3) || id in CONTACT_MAIL_STATES
     if (!isDraftState) return null
     val answeredQ1 = id == T1StateId.D3S || id == T1StateId.D3E || id == T1StateId.D12 || id == T1StateId.D2W
     val answeredBoth = id == T1StateId.D12
@@ -808,7 +897,11 @@ private fun draftFixture(id: T1StateId): DraftView? {
     val email = LetterView(
         id = "letter_email",
         channel = LetterChannel.LETTER_CHANNEL_EMAIL,
-        to = listOf(Recipient.newBuilder().setName("林經理").setEmail("lin@qinghe.example").build()),
+        to = when (id) {
+            T1StateId.K11, T1StateId.K12, T1StateId.K14 -> listOf(Recipient.newBuilder().setName("林彥廷").setEmail("").build())
+            T1StateId.K13 -> listOf(Recipient.newBuilder().setName("林彥廷").setEmail("lin@qinghe.example").build())
+            else -> listOf(Recipient.newBuilder().setName("林經理").setEmail("lin@qinghe.example").build())
+        },
         cc = emptyList(),
         bcc = emptyList(),
         subject = "今日門市導入訪談重點與下週三對齊",
@@ -980,6 +1073,18 @@ private fun draftFixture(id: T1StateId): DraftView? {
         } else {
             emptyMap()
         },
+        deal = if (id in CONTACT_MAIL_STATES) {
+            DraftDealView(
+                brandId = "brand_qinghe",
+                brandDisplayName = "晴禾選品",
+                dealId = "deal_wudian",
+                shortName = "五店擴點",
+                status = DealAssignmentStateUi.CONFIRMED,
+                suggestedShortName = "",
+                choices = emptyList(),
+                allChoices = emptyList(),
+            )
+        } else null,
     )
 }
 

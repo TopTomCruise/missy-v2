@@ -15,6 +15,7 @@ import com.toptomcruise.missy.v2.TodoDueState
 import com.toptomcruise.missy.v2.TodoState
 import com.toptomcruise.missy.v2.data.deal.DealAssignmentAvailability
 import com.toptomcruise.missy.v2.data.deal.FactActionAvailability
+import com.toptomcruise.missy.v2.data.contact.ContactProblem
 import com.toptomcruise.missy.v2.data.draft.PendingAnswerAvailability
 import com.toptomcruise.missy.v2.data.draft.SuggestionDecisionAvailability
 import com.toptomcruise.missy.v2.data.draft.TodoActionAvailability
@@ -144,6 +145,21 @@ enum class T1StateId(val group: String, val label: String) {
     H8("H", "通話自動錄音・可用"),
     H9("H", "通話自動錄音・來源無法確認"),
     H10("H", "通話自動錄音・讀不到狀態"),
+
+    K1("K", "個案頁・還沒有聯絡人"),
+    K2("K", "個案頁・已有聯絡人"),
+    K3("K", "品牌頁・聯絡人"),
+    K4("K", "新增聯絡人・空白表單"),
+    K5("K", "新增聯絡人・更多欄位"),
+    K6("K", "新增聯絡人・手機或 Email 已存在"),
+    K7("K", "新增聯絡人・未存離開"),
+    K8("K", "新增聯絡人・儲存失敗"),
+    K9("K", "新增聯絡人・儲存中"),
+    K10("K", "編輯聯絡人"),
+    K11("K", "信稿・收件人沒有 Email"),
+    K12("K", "信稿・選收件人"),
+    K13("K", "信稿・收件人已選"),
+    K14("K", "信稿・存回失敗可重試"),
 }
 
 enum class T1Screen { Home, Recording, Processing, Draft, Pager, Transcript, Due, Settings, Brand, Deal, CallRecording }
@@ -386,6 +402,70 @@ data class BrandPageView(
     val brandId: String,
     val brandDisplayName: String = "",
     val deals: List<DealSummaryView>,
+    /** 票 #230：案子頁與品牌頁共用同一份聯絡人投影；電話已遮罩。 */
+    val contacts: List<ContactCardView> = emptyList(),
+)
+
+/** 票 #230：聯絡人卡片只放遮罩後的電話；全碼只在 [ContactEditorView] 的輸入欄。 */
+data class ContactCardView(
+    val id: String,
+    val name: String,
+    val title: String = "",
+    val company: String = "",
+    val brandNames: List<String> = emptyList(),
+    val phoneMasked: String = "",
+    val email: String = "",
+    val companyPhoneMasked: String = "",
+    val phoneExtension: String = "",
+    val lineName: String = "",
+    val taxId: String = "",
+    val brandIds: List<String> = emptyList(),
+)
+
+data class KnownBrandView(val id: String, val name: String)
+
+enum class ContactField { NAME, PHONE, LINE_NAME, EMAIL, COMPANY, TITLE, COMPANY_PHONE, EXTENSION, TAX_ID }
+
+/** 新增／編輯聯絡人表單；欄位是使用者當下打的原文（只有這裡能看電話全碼）。 */
+data class ContactEditorView(
+    val contactId: String? = null,
+    val contextBrandId: String = "",
+    val contextBrandName: String = "",
+    val name: String = "",
+    val phone: String = "",
+    val lineName: String = "",
+    val email: String = "",
+    val company: String = "",
+    val title: String = "",
+    val companyPhone: String = "",
+    val phoneExtension: String = "",
+    val taxId: String = "",
+    val selectedBrandIds: List<String> = emptyList(),
+    val knownBrands: List<KnownBrandView> = emptyList(),
+    val moreExpanded: Boolean = false,
+    val problems: List<ContactProblem> = emptyList(),
+    val existing: ContactCardView? = null,
+    val existingReason: String = "",
+    val existingDetail: ContactCardView? = null,
+    val saving: Boolean = false,
+    val failed: Boolean = false,
+    val dirty: Boolean = false,
+    val leaveConfirm: Boolean = false,
+) {
+    val isAdd: Boolean get() = contactId == null
+}
+
+/** 信稿收件人選單與「存回」狀態；草稿未確認品牌時整份為 null（只留直接打字）。 */
+data class MailContactsView(
+    val letterId: String = "",
+    val brandId: String = "",
+    val brandName: String = "",
+    val contacts: List<ContactCardView> = emptyList(),
+    val recipientContactId: String? = null,
+    val recipientNoEmail: Boolean = false,
+    val pickerOpen: Boolean = false,
+    val emailDraft: String = "",
+    val updateFailed: String? = null,
 )
 
 data class DraftView(
@@ -945,6 +1025,26 @@ interface T1Actions {
     fun setCalendarSelected(calendarId: String, selected: Boolean) = Unit
     fun finishCalendarSelection() = Unit
 
+    /** 票 #230：聯絡人只寫本機。 */
+    fun openAddContact(brandId: String) = Unit
+    fun openEditContact(contactId: String) = Unit
+    fun changeContactField(field: ContactField, value: String) = Unit
+    fun toggleContactMore() = Unit
+    fun toggleContactBrand(brandId: String) = Unit
+    fun requestContactEditorBack() = Unit
+    fun dismissContactLeave() = Unit
+    fun discardContactLeave() = Unit
+    fun saveContact() = Unit
+    fun deleteContact() = Unit
+    fun showExistingContact() = Unit
+    fun dismissExistingContact() = Unit
+    /** 信稿收件人：選品牌聯絡人、存回 Email；寫進信稿仍走既有連網規則。 */
+    fun openMailRecipientPicker(letterId: String) = Unit
+    fun dismissMailRecipientPicker() = Unit
+    fun pickMailRecipient(letterId: String, contactId: String) = Unit
+    fun setContactMailEmail(letterId: String, text: String) = Unit
+    fun storeBackContactEmail(letterId: String) = Unit
+
     /** 票 #183：設定列的「通話自動錄音」入口與頁面動作。 */
     fun openCallHelperPage() = Unit
     fun closeCallHelperPage() = Unit
@@ -968,6 +1068,10 @@ data class T1Ui(
     val brandPage: BrandPageView? = null,
     /** 個案頁（S9）的案情卡；目前開著的那一案，沒開就是 null。 */
     val dealPage: DealSummaryView? = null,
+    /** 票 #230：新增／編輯聯絡人全頁；null＝不在編輯頁。 */
+    val contactEditor: ContactEditorView? = null,
+    /** 票 #230：信稿收件人選單；草稿未確認品牌時 null。 */
+    val mailContacts: MailContactsView? = null,
     val due: DueView? = null,
     val dueEdit: DueEditView? = null,
     val transcript: TranscriptView? = null,

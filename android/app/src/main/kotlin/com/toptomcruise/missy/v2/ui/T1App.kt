@@ -23,20 +23,24 @@ fun T1App(
     MissyTheme {
         T1InsetsFrame(dark = ui.screen == T1Screen.Recording) {
             Box(Modifier.fillMaxSize()) {
-                MissyScreenSwap(ui.screen, rank = ::screenRank, modifier = Modifier.fillMaxSize()) { screen ->
-                    Box(Modifier.fillMaxSize().testTag("missy-screen:${screen.name}")) {
-                        when (screen) {
-                            T1Screen.Home -> HomeScreen(ui, presenter, onOpenSettings = onOpenSettings)
-                            T1Screen.Recording -> RecordingScreen(ui, presenter)
-                            T1Screen.Processing -> ProcessingScreen(ui, presenter)
-                            T1Screen.Draft -> DraftScreen(ui, presenter)
-                            T1Screen.Transcript -> TranscriptOnlyScreen(ui, presenter)
-                            T1Screen.Pager -> PagerScreen(ui, presenter)
-                            T1Screen.Due -> DueScreen(ui, presenter)
-                            T1Screen.Settings -> SettingsScreen(ui, presenter)
-                            T1Screen.CallRecording -> CallHelperScreen(ui, presenter)
-                            T1Screen.Brand -> BrandScreen(ui, presenter)
-                            T1Screen.Deal -> DealScreen(ui, presenter)
+                if (ui.contactEditor != null) {
+                    ContactEditorScreen(ui, presenter)
+                } else {
+                    MissyScreenSwap(ui.screen, rank = ::screenRank, modifier = Modifier.fillMaxSize()) { screen ->
+                        Box(Modifier.fillMaxSize().testTag("missy-screen:${screen.name}")) {
+                            when (screen) {
+                                T1Screen.Home -> HomeScreen(ui, presenter, onOpenSettings = onOpenSettings)
+                                T1Screen.Recording -> RecordingScreen(ui, presenter)
+                                T1Screen.Processing -> ProcessingScreen(ui, presenter)
+                                T1Screen.Draft -> DraftScreen(ui, presenter)
+                                T1Screen.Transcript -> TranscriptOnlyScreen(ui, presenter)
+                                T1Screen.Pager -> PagerScreen(ui, presenter)
+                                T1Screen.Due -> DueScreen(ui, presenter)
+                                T1Screen.Settings -> SettingsScreen(ui, presenter)
+                                T1Screen.CallRecording -> CallHelperScreen(ui, presenter)
+                                T1Screen.Brand -> BrandScreen(ui, presenter)
+                                T1Screen.Deal -> DealScreen(ui, presenter)
+                            }
                         }
                     }
                 }
