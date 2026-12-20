@@ -159,6 +159,7 @@ enum class T1StateId(val group: String, val label: String) {
     K12("K", "信稿・選收件人"),
     K13("K", "信稿・收件人已選"),
     K14("K", "信稿・存回失敗可重試"),
+    K15("K", "品牌頁・晴禾生活（一人多品牌）"),
 }
 
 enum class T1Screen { Home, Recording, Processing, Draft, Pager, Transcript, Due, Settings, Brand, Deal, CallRecording }

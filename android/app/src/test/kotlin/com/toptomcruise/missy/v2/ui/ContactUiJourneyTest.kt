@@ -189,6 +189,35 @@ class ContactUiJourneyTest {
         assertFalse("品牌頁不露電話全碼", textExists("0922-111-222"))
     }
 
+    @Test
+    fun 一人多品牌_兩個品牌頁都看到同一筆聯絡人與遮罩電話() {
+        seedDeal(dealId, brandId, "晴禾選品", "五店擴點")
+        seedDeal("deal_anniv", brandLife, "晴禾生活", "週年活動")
+        val lin = saved(
+            vault.createContact(
+                ContactDraft(
+                    name = "林彥廷",
+                    brandIds = listOf(brandId, brandLife),
+                    phone = "0912-345-678",
+                    email = "lin@qinghe.example",
+                    title = "採購經理",
+                ),
+            ),
+        )
+        presenter.openBrand(brandId)
+        awaitTag("contact-card:${lin.id}")
+        awaitText("0912-***-678")
+        assertTrue(textExists("晴禾生活"))
+        assertFalse(textExists("0912-345-678"))
+
+        presenter.openBrand(brandLife)
+        awaitTag("contact-card:${lin.id}")
+        awaitText("lin@qinghe.example")
+        assertEquals("兩頁是同一筆 contact id", listOf(lin.id), vault.contactsForBrand(brandLife).map { it.id })
+        assertFalse(textExists("0912-345-678"))
+        assertEquals(1, vault.allContacts().size)
+    }
+
     // ---------------------------------------------------------------- 2. 新增表單
 
     @Test

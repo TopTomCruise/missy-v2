@@ -121,7 +121,7 @@ internal fun catalogUi(id: T1StateId): T1Ui {
             id == T1StateId.C9T -> T1Screen.Transcript
             id == T1StateId.D1P || id == T1StateId.FP -> T1Screen.Pager
             id in setOf(T1StateId.N3, T1StateId.N10, T1StateId.N12) -> T1Screen.Due
-            id == T1StateId.S4 || id == T1StateId.G1 || id == T1StateId.G3 || id == T1StateId.G5 || id == T1StateId.K3 -> T1Screen.Brand
+            id == T1StateId.S4 || id == T1StateId.G1 || id == T1StateId.G3 || id == T1StateId.G5 || id == T1StateId.K3 || id == T1StateId.K15 -> T1Screen.Brand
             id in setOf(T1StateId.S9, T1StateId.S9C, T1StateId.S9L, T1StateId.S9F, T1StateId.K1, T1StateId.K2) -> T1Screen.Deal
             id in setOf(T1StateId.K4, T1StateId.K5, T1StateId.K6, T1StateId.K7, T1StateId.K8, T1StateId.K9, T1StateId.K10) -> T1Screen.Deal
             id in CONTACT_MAIL_STATES -> T1Screen.Draft
@@ -164,16 +164,20 @@ internal fun catalogUi(id: T1StateId): T1Ui {
         } else draft,
         brandPage = if (
             id == T1StateId.S4 || id == T1StateId.G1 || id == T1StateId.G3 || id == T1StateId.G5 ||
-            id in setOf(T1StateId.S9, T1StateId.S9C, T1StateId.S9L, T1StateId.S9F, T1StateId.K1, T1StateId.K2, T1StateId.K3)
+            id in setOf(T1StateId.S9, T1StateId.S9C, T1StateId.S9L, T1StateId.S9F, T1StateId.K1, T1StateId.K2, T1StateId.K3, T1StateId.K15)
         ) {
-            brandFixture(
-                when (id) {
-                    T1StateId.K1 -> emptyList()
-                    T1StateId.K2 -> listOf(catalogChen)
-                    T1StateId.K3 -> listOf(catalogLin, catalogChen)
-                    else -> emptyList()
-                },
-            )
+            if (id == T1StateId.K15) {
+                brandLifeFixture()
+            } else {
+                brandFixture(
+                    when (id) {
+                        T1StateId.K1 -> emptyList()
+                        T1StateId.K2 -> listOf(catalogChen)
+                        T1StateId.K3 -> listOf(catalogLin, catalogChen)
+                        else -> emptyList()
+                    },
+                )
+            }
         } else null,
         dealPage = dealDetailFixture(id),
         contactEditor = contactEditorFixture(id),
@@ -755,6 +759,20 @@ private fun mailContactsFixture(id: T1StateId): MailContactsView? = when (id) {
     )
     else -> null
 }
+
+private fun brandLifeFixture(): BrandPageView = BrandPageView(
+    brandId = "brand_qinghe_life",
+    brandDisplayName = "晴禾生活",
+    deals = listOf(
+        DealSummaryView(
+            dealId = "deal_anniv",
+            shortName = "週年活動",
+            facts = listOf(DealFactView("fact_anniv", "週年活動想擴大合作", DealFactStateUi.CONFIRMED, asksNow = false)),
+            todos = emptyList(),
+        ),
+    ),
+    contacts = listOf(catalogLin),
+)
 
 private fun brandFixture(contacts: List<ContactCardView> = emptyList()): BrandPageView {
     val (wudian, web) = dealSummaryFixtures()
