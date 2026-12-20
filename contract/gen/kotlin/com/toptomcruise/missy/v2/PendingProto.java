@@ -129,17 +129,19 @@ public final class PendingProto {
       "GAIN\020\004*\223\001\n\016BrandFactState\022 \n\034BRAND_FACT_" +
       "STATE_UNSPECIFIED\020\000\022\036\n\032BRAND_FACT_STATE_" +
       "CONFIRMED\020\001\022\"\n\036BRAND_FACT_STATE_CUSTOMER" +
-      "_HOPE\020\002\022\033\n\027BRAND_FACT_STATE_PAUSED\020\003*\203\001\n" +
+      "_HOPE\020\002\022\033\n\027BRAND_FACT_STATE_PAUSED\020\003*\263\001\n" +
       "\023BrandFactSourceKind\022&\n\"BRAND_FACT_SOURC" +
       "E_KIND_UNSPECIFIED\020\000\022\"\n\036BRAND_FACT_SOURC" +
       "E_KIND_MEETING\020\001\022 \n\034BRAND_FACT_SOURCE_KI" +
-      "ND_EMAIL\020\002*\221\001\n\023BrandFactActionKind\022&\n\"BR" +
-      "AND_FACT_ACTION_KIND_UNSPECIFIED\020\000\022/\n+BR" +
-      "AND_FACT_ACTION_KIND_PROMOTE_TO_CONFIRME" +
-      "D\020\001\022!\n\035BRAND_FACT_ACTION_KIND_SNOOZE\020\002Bj" +
-      "\n\031com.toptomcruise.missy.v2B\014PendingProt" +
-      "oP\001\242\002\003MXX\252\002\010Missy.V2\312\002\010Missy\\V2\342\002\024Missy\\" +
-      "V2\\GPBMetadata\352\002\tMissy::V2b\006proto3"
+      "ND_EMAIL\020\002\022.\n*BRAND_FACT_SOURCE_KIND_BUS" +
+      "INESS_SUPPLEMENT\020\003*\221\001\n\023BrandFactActionKi" +
+      "nd\022&\n\"BRAND_FACT_ACTION_KIND_UNSPECIFIED" +
+      "\020\000\022/\n+BRAND_FACT_ACTION_KIND_PROMOTE_TO_" +
+      "CONFIRMED\020\001\022!\n\035BRAND_FACT_ACTION_KIND_SN" +
+      "OOZE\020\002Bj\n\031com.toptomcruise.missy.v2B\014Pen" +
+      "dingProtoP\001\242\002\003MXX\252\002\010Missy.V2\312\002\010Missy\\V2\342" +
+      "\002\024Missy\\V2\\GPBMetadata\352\002\tMissy::V2b\006prot" +
+      "o3"
     };
     descriptor = com.google.protobuf.Descriptors.FileDescriptor
       .internalBuildGeneratedFileFrom(descriptorData,

@@ -57,6 +57,7 @@ function appCapturing(): { app: App; requests: DraftRequest[] } {
     },
     rewrite: providers.llm.rewrite,
     todoReply: providers.llm.todoReply,
+    dealUpdate: providers.llm.dealUpdate,
   };
   return { app: makeApp({ providers: { ...providers, llm } }), requests };
 }

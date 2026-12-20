@@ -75,6 +75,9 @@ enum BrandFactSourceKind {
   BRAND_FACT_SOURCE_KIND_MEETING = 1;
   // 來信引用的來源屬另一票；這裡只保留值，這次不會寫入。
   BRAND_FACT_SOURCE_KIND_EMAIL = 2;
+  // 更新狀況（#222）：業務在案子裡貼上的客戶訊息或自己打的現況，
+  // 是業務補充，不是客戶原話。
+  BRAND_FACT_SOURCE_KIND_BUSINESS_SUPPLEMENT = 3;
 }
 
 // 這筆事實從哪裡來：哪場會議、當時那句原話、原話在那一場的時間點。

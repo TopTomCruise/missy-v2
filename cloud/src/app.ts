@@ -2,6 +2,7 @@ import { fromJson, type JsonValue } from "@bufbuild/protobuf";
 import { Hono } from "hono";
 import type { Context } from "hono";
 
+import { CreateDealUpdateRequestSchema } from "../../contract/gen/ts/missy/v2/deal_update_pb.js";
 import { CreateDraftRequestSchema, DraftSource, type CreateDraftRequest } from "../../contract/gen/ts/missy/v2/draft_request_pb.js";
 import {
   ConnectGmailRequestSchema,
@@ -20,6 +21,7 @@ import { base64UrlDecode, contextFrom, preSessionContextFrom, renewSessionToken,
 import { SESSION_HEADER, SESSION_TTL_SECONDS } from "./auth";
 import type { WorkspaceContext } from "./auth";
 import { DIRECTORY_OBJECT_NAME } from "./directory-do";
+import { DEAL_UPDATE_RETENTION_MS, MAX_UPDATE_INPUT_CHARS, estimateDealUpdateTokens, validateDealUpdateText } from "./dealUpdateProtocol";
 import { compileDraftLines, estimateDraftTokens, estimateTextTokens, type DraftSourceKind } from "./draftProtocol";
 import { Ephemeral } from "./ephemeral";
 import { DEFAULT_AUDIO_MINUTES_PER_DAY, DEFAULT_LLM_TOKENS_PER_DAY, positiveInt, type Env } from "./env";
@@ -37,6 +39,7 @@ import {
 } from "./google";
 import {
   BrandId,
+  DealId,
   DeviceId,
   LetterId,
   RecordingId,
@@ -890,6 +893,74 @@ export function createApp(overrides: Partial<AppDeps> = {}): Hono<AppEnv> {
   registerRoute(app, { method: "POST", path: "/v1/deals/:dealId/renames", name: "deal_rename" }, async (c) => {
     const raw = await bodyText(c);
     const result = await durableObject(c).renameDeal(workspace(c), c.req.param("dealId"), raw);
+    return jsonResponse(JSON.parse(result), 200);
+  });
+
+  /** 更新狀況：一段文字產生案情更新建議（票 #222）；只寫建議，不動案情與待辦。 */
+  registerRoute(app, { method: "POST", path: "/v1/deals/:dealId/update-suggestions", name: "deal_update_create" }, async (c) => {
+    const ctx = workspace(c);
+    const dealIdRaw = c.req.param("dealId");
+    const dealId = DealId.parse(dealIdRaw);
+    if (!dealId) throw ApiError.badRequest("deal_id 格式不正確");
+    let request;
+    try {
+      request = fromJson(CreateDealUpdateRequestSchema, (await c.req.json()) as JsonValue, { ignoreUnknownFields: true });
+    } catch {
+      throw ApiError.badRequest("更新狀況的請求格式不正確");
+    }
+    if (!isSafeIdPart(request.clientMutationId)) throw ApiError.badRequest("client_mutation_id 格式不正確");
+    const checked = validateDealUpdateText(request.text);
+    if (!checked.ok) {
+      throw ApiError.badRequest(
+        checked.reason === "blank" ? "輸入內容不可空白" : `輸入內容最多 ${MAX_UPDATE_INPUT_CHARS} 字，請縮短後再送`,
+      );
+    }
+
+    const stub = durableObject(c);
+    const outcome = await stub.beginDealUpdate(ctx, dealIdRaw, request.clientMutationId, deps.now());
+    if (outcome.kind === "replayed") return jsonResponse(JSON.parse(outcome.suggestionJson), 201);
+    if (outcome.kind === "busy") throw ApiError.inProgress(outcome.retryAfterMs);
+
+    let reservedDay: string | null = null;
+    let reservedTokens = 0;
+    let actualTokens: number | null = null;
+    let finished = false;
+    try {
+      const providers = providersFor(c.env);
+      reservedTokens = estimateDealUpdateTokens(outcome.context, checked.text);
+      reservedDay = await spendQuota(c, { audioMs: 0, tokens: reservedTokens });
+      const generated = await providers.llm.dealUpdate({
+        workspaceId: ctx.workspaceId,
+        dealId,
+        inputText: checked.text,
+        context: outcome.context,
+      });
+      actualTokens = generated.usage?.totalTokens ?? null;
+      if (!generated.ok) throw mapSummarizeFailure(generated.failure);
+      const createdAtMs = deps.now();
+      const suggestionJson = await stub.finishDealUpdate(
+        ctx,
+        {
+          dealId,
+          clientMutationId: request.clientMutationId,
+          items: generated.value.items,
+          createdAt: new Date(createdAtMs).toISOString(),
+          expiresAt: new Date(createdAtMs + DEAL_UPDATE_RETENTION_MS).toISOString(),
+        },
+        outcome.claim,
+      );
+      finished = true;
+      await settleTokenQuota(c, reservedDay, reservedTokens, actualTokens);
+      return jsonResponse(JSON.parse(suggestionJson), 201);
+    } catch (error) {
+      await stub.releaseMutation(ctx, outcome.claim);
+      if (!finished) await refundTokenQuota(c, reservedDay, reservedTokens, actualTokens);
+      throw error;
+    }
+  });
+
+  registerRoute(app, { method: "GET", path: "/v1/deals/:dealId/update-suggestions", name: "deal_update_list" }, async (c) => {
+    const result = await durableObject(c).listDealUpdateSuggestions(workspace(c), c.req.param("dealId"), deps.now());
     return jsonResponse(JSON.parse(result), 200);
   });
 

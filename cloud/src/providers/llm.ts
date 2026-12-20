@@ -1,7 +1,9 @@
 import type { Ephemeral } from "../ephemeral";
+import type { DealUpdateDealContext, DealUpdatePlan } from "../dealUpdateProtocol";
+import { materializeDealUpdatePlan } from "../dealUpdateProtocol";
 import type { DraftPlan, DraftSourceKind, DraftTranscriptLine, PlanAttachment, PlanBrand, PlanDeal, PlanDealFact, PlanRecipient, TokenUsage } from "../draftProtocol";
 import { MEDDIC_FRAMEWORK, parseDueText } from "../draftProtocol";
-import type { BrandId, WorkspaceId } from "../ids";
+import type { BrandId, DealId, WorkspaceId } from "../ids";
 import { SummarizeFailure } from "../../../contract/gen/ts/missy/v2/summarization_pb.js";
 import { RewriteAsk } from "../../../contract/gen/ts/missy/v2/suggestion_pb.js";
 import type { ZdrEndpoint } from "./zdr";
@@ -91,10 +93,18 @@ export interface TodoReplyProposal {
   readonly dueAt?: string;
 }
 
+export interface DealUpdateRequest {
+  readonly workspaceId: WorkspaceId;
+  readonly dealId: DealId;
+  readonly inputText: string;
+  readonly context: DealUpdateDealContext;
+}
+
 export interface LlmClient {
   draft(request: DraftRequest): Promise<LlmResult<DraftPlan>>;
   rewrite(request: RewriteRequest): Promise<LlmResult<RewriteProposal>>;
   todoReply(request: TodoReplyRequest): Promise<LlmResult<TodoReplyProposal>>;
+  dealUpdate(request: DealUpdateRequest): Promise<LlmResult<DealUpdatePlan>>;
 }
 
 export interface FakeLlmOptions {
@@ -106,6 +116,10 @@ export interface FakeLlmOptions {
   readonly draft?: (request: DraftRequest) => DraftPlan | SummarizeFailure;
   readonly rewrite?: (request: RewriteRequest) => RewriteProposal | SummarizeFailure;
   readonly todoReply?: (request: TodoReplyRequest) => TodoReplyProposal | SummarizeFailure | Promise<TodoReplyProposal | SummarizeFailure>;
+  /** 回傳原始模型 JSON 形狀（未經解析）；假的供應商走與正式路徑相同的 materialize。 */
+  readonly dealUpdate?: (
+    request: DealUpdateRequest,
+  ) => unknown | SummarizeFailure | Promise<unknown | SummarizeFailure>;
 }
 
 /**
@@ -255,6 +269,15 @@ export function createFakeLlmClient(endpoint: ZdrEndpoint, options: FakeLlmOptio
         value: parseDueText(request.replyText, request.timezone) ?? {},
         ...(options.usage === undefined ? {} : { usage: options.usage }),
       };
+    },
+    async dealUpdate(request) {
+      await sleep(options.delayMs ?? 0);
+      if (options.failure !== undefined) return { ok: false, failure: options.failure };
+      const raw = options.dealUpdate === undefined ? { items: [] } : await options.dealUpdate(request);
+      if (typeof raw === "number") return { ok: false, failure: raw };
+      const plan = materializeDealUpdatePlan(raw, request.inputText, request.context);
+      if (plan === null) return { ok: false, failure: SummarizeFailure.UPSTREAM_UNAVAILABLE };
+      return { ok: true, value: plan, ...(options.usage === undefined ? {} : { usage: options.usage }) };
     },
   };
 }

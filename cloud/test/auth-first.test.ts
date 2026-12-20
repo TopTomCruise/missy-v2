@@ -150,6 +150,10 @@ function countedProviders(): { readonly providers: Providers; readonly calls: { 
         calls.llm += 1;
         return base.llm.todoReply(input);
       },
+      async dealUpdate(input) {
+        calls.llm += 1;
+        return base.llm.dealUpdate(input);
+      },
     },
   };
   return { providers, calls };
@@ -308,6 +312,9 @@ const BODY_FIXTURES: Record<string, BodyFixture> = {
   },
   "POST /v1/brands/:brandId/deals": { body: JSON.stringify(mutationBody("cm_slow_deal", "brand_auth_first")) },
   "POST /v1/deals/:dealId/renames": { body: JSON.stringify(mutationBody("cm_slow_deal_rename", "deal_auth_first")) },
+  "POST /v1/deals/:dealId/update-suggestions": {
+    body: JSON.stringify({ text: "林經理說本季先暫緩", clientMutationId: "cm_slow_update" }),
+  },
   "POST /v1/drafts/:draftId/assignments": {
     body: JSON.stringify(mutationBody("cm_slow_assign", "draft_auth_first")),
   },

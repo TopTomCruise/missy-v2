@@ -8,6 +8,7 @@
     "lint": "node scripts/checkRules.mjs",
     "test": "vitest run",
     "eval:due-date": "node scripts/dueDateEval.mjs",
+    "eval:deal-update": "node scripts/dealUpdateEval.mjs",
     "verify:oracle": "vitest run --config vitest.oracle.config.ts",
     "dev": "cf dev",
     "dev:integration": "vite --config vite.integration.config.mts",

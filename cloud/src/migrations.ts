@@ -14,7 +14,7 @@ export interface SqlExecutor {
   exec(query: string, ...bindings: (string | number | null)[]): SqlCursor;
 }
 
-export const SCHEMA_VERSION = 11;
+export const SCHEMA_VERSION = 12;
 
 interface Migration {
   readonly version: number;
@@ -315,6 +315,23 @@ const V11: readonly MigrationStep[] = [
   `UPDATE brand_fact SET confirmed_at = created_at WHERE confirmed_at IS NULL`,
 ];
 
+// v12：更新狀況（票 #222）的建議。只存建議內容與每項最多 60 字原句引用，不存輸入全文；
+// 未處理的建議 30 天後由 alarm 直接刪除，不等下一次有人打開案子。舊資料一列都不動。
+const V12: readonly MigrationStep[] = [
+  `CREATE TABLE IF NOT EXISTS deal_update_suggestion (
+     suggestion_id TEXT PRIMARY KEY,
+     client_mutation_id TEXT NOT NULL UNIQUE,
+     deal_id TEXT NOT NULL,
+     status INTEGER NOT NULL,
+     source INTEGER NOT NULL,
+     items_json TEXT NOT NULL,
+     created_at TEXT NOT NULL,
+     expires_at TEXT NOT NULL
+   )`,
+  `CREATE INDEX IF NOT EXISTS deal_update_suggestion_deal ON deal_update_suggestion (deal_id)`,
+  `CREATE INDEX IF NOT EXISTS deal_update_suggestion_expires ON deal_update_suggestion (expires_at)`,
+];
+
 const MIGRATIONS: readonly Migration[] = [
   { version: 1, statements: V1 },
   { version: 2, statements: V2 },
@@ -327,6 +344,7 @@ const MIGRATIONS: readonly Migration[] = [
   { version: 9, statements: V9 },
   { version: 10, statements: V10 },
   { version: 11, statements: V11 },
+  { version: 12, statements: V12 },
 ];
 
 /** 版本號存在自家的表，不用 `PRAGMA user_version`（DO SQLite 對它回 SQLITE_AUTH）。 */

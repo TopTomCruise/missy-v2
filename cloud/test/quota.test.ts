@@ -152,6 +152,7 @@ describe("全域每日上限（不是每 workspace）", () => {
           },
           rewrite: providers.llm.rewrite,
           todoReply: providers.llm.todoReply,
+          dealUpdate: providers.llm.dealUpdate,
         },
       },
     });
