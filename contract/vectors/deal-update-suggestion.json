@@ -72,11 +72,17 @@
     "quote_from_input": true,
     "source_is_customer_quote": false,
     "model_may_mark_confirmed": false,
+    "expired_response": {
+      "status": 410,
+      "code": "expired",
+      "message": "這筆更新建議已過期，請重新送出"
+    },
     "statuses": [
       "DEAL_UPDATE_STATUS_PENDING",
       "DEAL_UPDATE_STATUS_NO_SUGGESTION",
       "DEAL_UPDATE_STATUS_APPLIED",
-      "DEAL_UPDATE_STATUS_DISMISSED"
+      "DEAL_UPDATE_STATUS_DISMISSED",
+      "DEAL_UPDATE_STATUS_EXPIRED"
     ]
   }
 }

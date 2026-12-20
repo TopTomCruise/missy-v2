@@ -51,6 +51,14 @@ public enum DealUpdateStatus
    * <code>DEAL_UPDATE_STATUS_DISMISSED = 4;</code>
    */
   DEAL_UPDATE_STATUS_DISMISSED(4),
+  /**
+   * <pre>
+   * 到期刪掉建議內容後留下的無內容記號；列表不回傳，同編號重送回 410 expired。
+   * </pre>
+   *
+   * <code>DEAL_UPDATE_STATUS_EXPIRED = 5;</code>
+   */
+  DEAL_UPDATE_STATUS_EXPIRED(5),
   UNRECOGNIZED(-1),
   ;
 
@@ -95,6 +103,14 @@ public enum DealUpdateStatus
    * <code>DEAL_UPDATE_STATUS_DISMISSED = 4;</code>
    */
   public static final int DEAL_UPDATE_STATUS_DISMISSED_VALUE = 4;
+  /**
+   * <pre>
+   * 到期刪掉建議內容後留下的無內容記號；列表不回傳，同編號重送回 410 expired。
+   * </pre>
+   *
+   * <code>DEAL_UPDATE_STATUS_EXPIRED = 5;</code>
+   */
+  public static final int DEAL_UPDATE_STATUS_EXPIRED_VALUE = 5;
 
 
   public final int getNumber() {
@@ -126,6 +142,7 @@ public enum DealUpdateStatus
       case 2: return DEAL_UPDATE_STATUS_NO_SUGGESTION;
       case 3: return DEAL_UPDATE_STATUS_APPLIED;
       case 4: return DEAL_UPDATE_STATUS_DISMISSED;
+      case 5: return DEAL_UPDATE_STATUS_EXPIRED;
       default: return null;
     }
   }

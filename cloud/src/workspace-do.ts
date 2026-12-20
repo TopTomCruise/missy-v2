@@ -516,6 +516,7 @@ function receiptEntityId(receiptJson: string): string | null {
  */
 export class WorkspaceDO extends DurableObject<Env> {
   readonly #workspaceId: WorkspaceId;
+  #alarmRunning = false;
 
   constructor(state: DurableObjectState, env: Env) {
     super(state, env);
@@ -721,9 +722,9 @@ export class WorkspaceDO extends DurableObject<Env> {
       new Date().toISOString(),
     );
     // 給進行中的請求 30 分鐘完成與自行刪除；真的中止了再由 alarm 接手。
-    if ((await this.ctx.storage.getAlarm()) === null) {
-      await this.ctx.storage.setAlarm(Date.now() + CLEANUP_ORPHAN_DELAY_MS);
-    }
+    // 一律走共用排程器，由它讀目前所有期限取最早（只准提早，不覆蓋成更晚）。
+    // alarm 執行中登記的新檔由 alarm 尾端統一重讀再排。
+    if (!this.#alarmRunning) await this.scheduleEarliestAlarm();
   }
 
   /** DELETE 成功（含 404 已刪）後銷帳。 */
@@ -732,26 +733,26 @@ export class WorkspaceDO extends DurableObject<Env> {
     this.sql().exec("DELETE FROM pending_cleanup WHERE resource = ? AND external_id = ?", resource, externalId);
   }
 
-  /** DO alarm：刪到期未處理的更新建議，並重試所有待刪資源（成功清掉、失敗加倍退避）。 */
+  /** DO alarm：把到期未處理的更新建議清成無內容記號，並重試所有待刪資源（成功清掉、失敗加倍退避）。 */
   override async alarm(): Promise<void> {
+    this.#alarmRunning = true;
+    let retryDeadline: number | null = null;
+    try {
+      retryDeadline = await this.runAlarmWork();
+    } finally {
+      // 清掉旗標後才排下一次：若新待刪檔剛好在最後排程的 await 期間進來，它會自己排程。
+      this.#alarmRunning = false;
+    }
+    await this.scheduleEarliestAlarm(retryDeadline ?? undefined);
+  }
+
+  private async runAlarmWork(): Promise<number | null> {
     const nowMs = Date.now();
     const nowIso = new Date(nowMs).toISOString();
-    // 票 #222：未處理（PENDING／NO_SUGGESTION）的建議 30 天到期就真的刪掉，
-    // 不依賴下一次有人打開案子。
-    this.sql().exec(
-      "DELETE FROM deal_update_suggestion WHERE status IN (?, ?) AND expires_at <= ?",
-      DealUpdateStatus.PENDING,
-      DealUpdateStatus.NO_SUGGESTION,
-      nowIso,
-    );
-    // 處理中記號的 result_json 也是同一份建議的副本；建議列被刪掉後不能讓它留著。
-    this.sql().exec(
-      "DELETE FROM mutation_claim WHERE operation = ? AND result_json IS NOT NULL AND claim_key NOT IN (SELECT client_mutation_id FROM deal_update_suggestion)",
-      "deal_update_suggest",
-    );
+    // 票 #222：到期先刪掉建議內容（含 mutation_claim 副本），只留下無內容的過期記號。
+    this.expireDealUpdateSuggestions(nowMs);
     const rows = this.sql().exec("SELECT * FROM pending_cleanup ORDER BY created_at, resource").toArray();
     let failed = 0;
-    let nextEligible = Number.POSITIVE_INFINITY;
     if (rows.length > 0) {
       let client: SonioxCleanupClient | null = null;
       try {
@@ -763,10 +764,7 @@ export class WorkspaceDO extends DurableObject<Env> {
       for (const row of rows) {
         const createdAt = Date.parse(text(row, "created_at"));
         // 進行中的請求可能還沒刪；先跳過，等它自己完成或到期再接手。
-        if (Number.isFinite(createdAt) && nowMs - createdAt < CLEANUP_ORPHAN_DELAY_MS) {
-          nextEligible = Math.min(nextEligible, createdAt + CLEANUP_ORPHAN_DELAY_MS);
-          continue;
-        }
+        if (Number.isFinite(createdAt) && nowMs - createdAt < CLEANUP_ORPHAN_DELAY_MS) continue;
         const resource = text(row, "resource") as CleanupResource;
         const externalId = text(row, "external_id");
         const attempts = num(row, "attempts") + 1;
@@ -809,18 +807,12 @@ export class WorkspaceDO extends DurableObject<Env> {
     }
     const remaining = this.sql().exec("SELECT MAX(attempts) AS attempts FROM pending_cleanup").one() as Row | null;
     const maxAttempts = remaining === null ? null : maybeNum(remaining, "attempts");
-    let nextAlarm: number | null = null;
+    let retryDeadline: number | null = null;
     if (failed > 0 && maxAttempts !== null) {
       const delay = Math.min(CLEANUP_RETRY_BASE_MS * 2 ** Math.min(Math.max(maxAttempts - 1, 0), 6), CLEANUP_RETRY_MAX_MS);
-      nextAlarm = Math.min(nowMs + delay, nextEligible);
-    } else if (nextEligible !== Number.POSITIVE_INFINITY) {
-      nextAlarm = nextEligible;
+      retryDeadline = nowMs + delay;
     }
-    const nextSuggestionExpiry = this.nextDealUpdateExpiryMs();
-    if (nextSuggestionExpiry !== null) {
-      nextAlarm = nextAlarm === null ? nextSuggestionExpiry : Math.min(nextAlarm, nextSuggestionExpiry);
-    }
-    if (nextAlarm !== null) await this.ctx.storage.setAlarm(nextAlarm);
+    return retryDeadline;
   }
 
   private cleanupClient(): SonioxCleanupClient {
@@ -940,21 +932,29 @@ export class WorkspaceDO extends DurableObject<Env> {
    * 並在叫模型前讀定這一案的事實與待辦版本。模型呼叫期間別台改了案情，
    * 建議仍帶著這份快照的 base_revision，讓 #223 判斷哪一項不能套用。
    */
-  async beginDealUpdate(ctx: WorkspaceContext, dealIdRaw: string, clientMutationId: string): Promise<BeginDealUpdateOutcome> {
+  async beginDealUpdate(
+    ctx: WorkspaceContext,
+    dealIdRaw: string,
+    clientMutationId: string,
+    nowMs: number,
+  ): Promise<BeginDealUpdateOutcome> {
     this.authorize(ctx);
     const dealId = DealId.parse(dealIdRaw);
     if (!dealId) throw ApiError.badRequest("deal_id 格式不正確");
     if (!isSafeIdPart(clientMutationId)) throw ApiError.badRequest("client_mutation_id 格式不正確");
     const deal = this.loadDeal(dealId);
     if (deal === null) throw ApiError.notFound("找不到這個案子");
+    // 到期但 alarm 還沒跑時也在這裡先清掉內容；結果與 alarm 跑過一樣。
+    this.expireDealUpdateSuggestions(nowMs);
 
     const existing = this.sql()
-      .exec("SELECT suggestion_id, deal_id FROM deal_update_suggestion WHERE client_mutation_id = ?", clientMutationId)
+      .exec("SELECT suggestion_id, deal_id, status FROM deal_update_suggestion WHERE client_mutation_id = ?", clientMutationId)
       .toArray()[0];
     if (existing !== undefined) {
       if (text(existing, "deal_id") !== dealId) {
         throw ApiError.conflict("這個 client_mutation_id 已用於其他操作，請換一個新的");
       }
+      if (num(existing, "status") === DealUpdateStatus.EXPIRED) throw ApiError.expired();
       return {
         kind: "replayed",
         suggestionJson: this.dealUpdateSuggestionJson(SuggestionId.trust(text(existing, "suggestion_id"))),
@@ -975,13 +975,14 @@ export class WorkspaceDO extends DurableObject<Env> {
     this.authorize(ctx);
     const suggestionJson = this.ctx.storage.transactionSync(() => {
       const existing = this.sql()
-        .exec("SELECT suggestion_id, deal_id FROM deal_update_suggestion WHERE client_mutation_id = ?", input.clientMutationId)
+        .exec("SELECT suggestion_id, deal_id, status FROM deal_update_suggestion WHERE client_mutation_id = ?", input.clientMutationId)
         .toArray()[0];
       let resultJson: string;
       if (existing !== undefined) {
         if (text(existing, "deal_id") !== input.dealId) {
           throw ApiError.conflict("這個 client_mutation_id 已用於其他操作，請換一個新的");
         }
+        if (num(existing, "status") === DealUpdateStatus.EXPIRED) throw ApiError.expired();
         resultJson = this.dealUpdateSuggestionJson(SuggestionId.trust(text(existing, "suggestion_id")));
       } else {
         const suggestionId = mintSuggestionId();
@@ -1005,8 +1006,8 @@ export class WorkspaceDO extends DurableObject<Env> {
       }
       return resultJson;
     });
-    const expiresAtMs = Date.parse(input.expiresAt);
-    if (Number.isFinite(expiresAtMs)) await this.scheduleDealUpdateExpiry(expiresAtMs);
+    // 沒有建議的結果不是待處理建議，不排 30 天定時器；有建議才依共用排程器重排。
+    if (input.items.length > 0) await this.scheduleEarliestAlarm();
     return suggestionJson;
   }
 
@@ -1016,6 +1017,7 @@ export class WorkspaceDO extends DurableObject<Env> {
     const dealId = DealId.parse(dealIdRaw);
     if (!dealId) throw ApiError.badRequest("deal_id 格式不正確");
     if (this.loadDeal(dealId) === null) throw ApiError.notFound("找不到這個案子");
+    this.expireDealUpdateSuggestions(nowMs);
     const nowIso = new Date(nowMs).toISOString();
     const rows = this.sql()
       .exec(
@@ -1120,13 +1122,40 @@ export class WorkspaceDO extends DurableObject<Env> {
     }
   }
 
-  private nextDealUpdateExpiryMs(): number | null {
-    const row = this.sql()
+  /** 刪到期未處理建議的內容與處理記號副本，留下不含任何內容的 EXPIRED 記號。 */
+  private expireDealUpdateSuggestions(nowMs: number): void {
+    const nowIso = new Date(nowMs).toISOString();
+    const expired = this.sql()
       .exec(
-        "SELECT MIN(expires_at) AS expires_at FROM deal_update_suggestion WHERE status IN (?, ?)",
+        "SELECT client_mutation_id FROM deal_update_suggestion WHERE status IN (?, ?) AND expires_at <= ?",
         DealUpdateStatus.PENDING,
         DealUpdateStatus.NO_SUGGESTION,
+        nowIso,
       )
+      .toArray();
+    if (expired.length === 0) return;
+    this.ctx.storage.transactionSync(() => {
+      this.sql().exec(
+        "UPDATE deal_update_suggestion SET status = ?, source = ?, items_json = '[]' WHERE status IN (?, ?) AND expires_at <= ?",
+        DealUpdateStatus.EXPIRED,
+        BrandFactSourceKind.UNSPECIFIED,
+        DealUpdateStatus.PENDING,
+        DealUpdateStatus.NO_SUGGESTION,
+        nowIso,
+      );
+      for (const row of expired) {
+        this.sql().exec(
+          "DELETE FROM mutation_claim WHERE operation = ? AND claim_key = ?",
+          "deal_update_suggest",
+          text(row, "client_mutation_id"),
+        );
+      }
+    });
+  }
+
+  private nextDealUpdateExpiryMs(): number | null {
+    const row = this.sql()
+      .exec("SELECT MIN(expires_at) AS expires_at FROM deal_update_suggestion WHERE status = ?", DealUpdateStatus.PENDING)
       .one() as Row | null;
     const raw = row === null ? null : maybeText(row, "expires_at");
     if (raw === null) return null;
@@ -1134,9 +1163,32 @@ export class WorkspaceDO extends DurableObject<Env> {
     return Number.isFinite(ms) ? ms : null;
   }
 
-  private async scheduleDealUpdateExpiry(expiresAtMs: number): Promise<void> {
+  /**
+   * 全 DO 唯一設定 alarm 的地方：讀當下所有待刪資源與待處理建議的期限，取最早的那一個。
+   * 只准提早、不准蓋成更晚（目前已有更早的喚醒時間就保留）；alarm 尾端也呼叫同一支，
+   * 所以執行到一半新登記的待刪檔會被重新讀到。
+   */
+  private async scheduleEarliestAlarm(extraDeadlineMs?: number): Promise<void> {
+    const nowMs = Date.now();
+    let earliest: number | null = extraDeadlineMs ?? null;
+    const rows = this.sql().exec("SELECT created_at, attempts FROM pending_cleanup").toArray();
+    for (const row of rows) {
+      const createdAt = Date.parse(text(row, "created_at"));
+      if (!Number.isFinite(createdAt)) continue;
+      const due = createdAt + CLEANUP_ORPHAN_DELAY_MS;
+      // 已失敗且在退避中的列由 alarm 尾端傳入下一次重試時間；不在這裡當成逾期立刻重排。
+      if (num(row, "attempts") > 0 && nowMs >= due) continue;
+      earliest = earliest === null ? due : Math.min(earliest, due);
+    }
+    const nextSuggestionExpiry = this.nextDealUpdateExpiryMs();
+    if (nextSuggestionExpiry !== null) {
+      earliest = earliest === null ? nextSuggestionExpiry : Math.min(earliest, nextSuggestionExpiry);
+    }
+    if (earliest === null) return;
     const current = await this.ctx.storage.getAlarm();
-    if (current === null || expiresAtMs < current) await this.ctx.storage.setAlarm(expiresAtMs);
+    // 目前已有更早的喚醒時間就原樣保留（不是延後）；同一時間也重寫一次，
+    // 確保在 alarm handler 執行中呼叫時，結束後不會被系統清掉。
+    await this.ctx.storage.setAlarm(current === null ? earliest : Math.min(earliest, current));
   }
 
   // ---------------------------------------------------------------- 會後草稿

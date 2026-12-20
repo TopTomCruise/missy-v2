@@ -753,4 +753,9 @@ test("更新狀況：契約固定輸入上限、業務補充來源、三種建�
   assert.equal(expect["case_changed_before_confirm"], false);
   assert.equal(expect["source_is_customer_quote"], false);
   assert.equal(expect["model_may_mark_confirmed"], false);
+  assert.deepEqual(expect["expired_response"], {
+    status: 410,
+    code: "expired",
+    message: "這筆更新建議已過期，請重新送出",
+  });
 });

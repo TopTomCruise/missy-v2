@@ -14,10 +14,11 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file missy/v2/deal_update.proto.
  */
 export const file_missy_v2_deal_update: GenFile = /*@__PURE__*/
-  fileDesc("ChptaXNzeS92Mi9kZWFsX3VwZGF0ZS5wcm90bxIIbWlzc3kudjIiMAoRRGVhbFVwZGF0ZUFkZEZhY3QSDAoEdGV4dBgBIAEoCRINCgVxdW90ZRgCIAEoCSJcChVEZWFsVXBkYXRlUmVwbGFjZUZhY3QSDwoHZmFjdF9pZBgBIAEoCRIMCgR0ZXh0GAIgASgJEg0KBXF1b3RlGAMgASgJEhUKDWJhc2VfcmV2aXNpb24YBCABKAMiTAoTRGVhbFVwZGF0ZUNsb3NlVG9kbxIPCgd0b2RvX2lkGAEgASgJEg0KBXF1b3RlGAIgASgJEhUKDWJhc2VfcmV2aXNpb24YAyABKAMitwEKDkRlYWxVcGRhdGVJdGVtEi8KCGFkZF9mYWN0GAEgASgLMhsubWlzc3kudjIuRGVhbFVwZGF0ZUFkZEZhY3RIABI3CgxyZXBsYWNlX2ZhY3QYAiABKAsyHy5taXNzeS52Mi5EZWFsVXBkYXRlUmVwbGFjZUZhY3RIABIzCgpjbG9zZV90b2RvGAMgASgLMh0ubWlzc3kudjIuRGVhbFVwZGF0ZUNsb3NlVG9kb0gAQgYKBGl0ZW0iuAIKFERlYWxVcGRhdGVTdWdnZXN0aW9uEhQKDHdvcmtzcGFjZV9pZBgBIAEoCRIVCg1zdWdnZXN0aW9uX2lkGAIgASgJEg8KB2RlYWxfaWQYAyABKAkSKgoGc3RhdHVzGAQgASgOMhoubWlzc3kudjIuRGVhbFVwZGF0ZVN0YXR1cxItCgZzb3VyY2UYBSABKA4yHS5taXNzeS52Mi5CcmFuZEZhY3RTb3VyY2VLaW5kEicKBWl0ZW1zGAYgAygLMhgubWlzc3kudjIuRGVhbFVwZGF0ZUl0ZW0SLgoKY3JlYXRlZF9hdBgHIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASLgoKZXhwaXJlc19hdBgIIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXAiQwoXQ3JlYXRlRGVhbFVwZGF0ZVJlcXVlc3QSDAoEdGV4dBgBIAEoCRIaChJjbGllbnRfbXV0YXRpb25faWQYAiABKAkidgoYRGVhbFVwZGF0ZVN1Z2dlc3Rpb25MaXN0EhQKDHdvcmtzcGFjZV9pZBgBIAEoCRIPCgdkZWFsX2lkGAIgASgJEjMKC3N1Z2dlc3Rpb25zGAMgAygLMh4ubWlzc3kudjIuRGVhbFVwZGF0ZVN1Z2dlc3Rpb24qvgEKEERlYWxVcGRhdGVTdGF0dXMSIgoeREVBTF9VUERBVEVfU1RBVFVTX1VOU1BFQ0lGSUVEEAASHgoaREVBTF9VUERBVEVfU1RBVFVTX1BFTkRJTkcQARIkCiBERUFMX1VQREFURV9TVEFUVVNfTk9fU1VHR0VTVElPThACEh4KGkRFQUxfVVBEQVRFX1NUQVRVU19BUFBMSUVEEAMSIAocREVBTF9VUERBVEVfU1RBVFVTX0RJU01JU1NFRBAEQnMKH2NvbS50b3B0b21jcnVpc2UubWlzc3kubWlzc3kudjJCD0RlYWxVcGRhdGVQcm90b1ABogIDTVhYqgIITWlzc3kuVjLKAghNaXNzeVxWMuICFE1pc3N5XFYyXEdQQk1ldGFkYXRh6gIJTWlzc3k6OlYyYgZwcm90bzM", [file_google_protobuf_timestamp, file_missy_v2_pending]);
+  fileDesc("ChptaXNzeS92Mi9kZWFsX3VwZGF0ZS5wcm90bxIIbWlzc3kudjIiMAoRRGVhbFVwZGF0ZUFkZEZhY3QSDAoEdGV4dBgBIAEoCRINCgVxdW90ZRgCIAEoCSJcChVEZWFsVXBkYXRlUmVwbGFjZUZhY3QSDwoHZmFjdF9pZBgBIAEoCRIMCgR0ZXh0GAIgASgJEg0KBXF1b3RlGAMgASgJEhUKDWJhc2VfcmV2aXNpb24YBCABKAMiTAoTRGVhbFVwZGF0ZUNsb3NlVG9kbxIPCgd0b2RvX2lkGAEgASgJEg0KBXF1b3RlGAIgASgJEhUKDWJhc2VfcmV2aXNpb24YAyABKAMitwEKDkRlYWxVcGRhdGVJdGVtEi8KCGFkZF9mYWN0GAEgASgLMhsubWlzc3kudjIuRGVhbFVwZGF0ZUFkZEZhY3RIABI3CgxyZXBsYWNlX2ZhY3QYAiABKAsyHy5taXNzeS52Mi5EZWFsVXBkYXRlUmVwbGFjZUZhY3RIABIzCgpjbG9zZV90b2RvGAMgASgLMh0ubWlzc3kudjIuRGVhbFVwZGF0ZUNsb3NlVG9kb0gAQgYKBGl0ZW0iuAIKFERlYWxVcGRhdGVTdWdnZXN0aW9uEhQKDHdvcmtzcGFjZV9pZBgBIAEoCRIVCg1zdWdnZXN0aW9uX2lkGAIgASgJEg8KB2RlYWxfaWQYAyABKAkSKgoGc3RhdHVzGAQgASgOMhoubWlzc3kudjIuRGVhbFVwZGF0ZVN0YXR1cxItCgZzb3VyY2UYBSABKA4yHS5taXNzeS52Mi5CcmFuZEZhY3RTb3VyY2VLaW5kEicKBWl0ZW1zGAYgAygLMhgubWlzc3kudjIuRGVhbFVwZGF0ZUl0ZW0SLgoKY3JlYXRlZF9hdBgHIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASLgoKZXhwaXJlc19hdBgIIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXAiQwoXQ3JlYXRlRGVhbFVwZGF0ZVJlcXVlc3QSDAoEdGV4dBgBIAEoCRIaChJjbGllbnRfbXV0YXRpb25faWQYAiABKAkidgoYRGVhbFVwZGF0ZVN1Z2dlc3Rpb25MaXN0EhQKDHdvcmtzcGFjZV9pZBgBIAEoCRIPCgdkZWFsX2lkGAIgASgJEjMKC3N1Z2dlc3Rpb25zGAMgAygLMh4ubWlzc3kudjIuRGVhbFVwZGF0ZVN1Z2dlc3Rpb24q3gEKEERlYWxVcGRhdGVTdGF0dXMSIgoeREVBTF9VUERBVEVfU1RBVFVTX1VOU1BFQ0lGSUVEEAASHgoaREVBTF9VUERBVEVfU1RBVFVTX1BFTkRJTkcQARIkCiBERUFMX1VQREFURV9TVEFUVVNfTk9fU1VHR0VTVElPThACEh4KGkRFQUxfVVBEQVRFX1NUQVRVU19BUFBMSUVEEAMSIAocREVBTF9VUERBVEVfU1RBVFVTX0RJU01JU1NFRBAEEh4KGkRFQUxfVVBEQVRFX1NUQVRVU19FWFBJUkVEEAVCcwofY29tLnRvcHRvbWNydWlzZS5taXNzeS5taXNzeS52MkIPRGVhbFVwZGF0ZVByb3RvUAGiAgNNWFiqAghNaXNzeS5WMsoCCE1pc3N5XFYy4gIUTWlzc3lcVjJcR1BCTWV0YWRhdGHqAglNaXNzeTo6VjJiBnByb3RvMw", [file_google_protobuf_timestamp, file_missy_v2_pending]);
 
 /**
- * 新增一條案情。text 是建議寫進案情的內容；quote 是輸入文字裡真的出現過的原句（上限 60 字）。
+ * 新增一條案情。text 最多 60 字（與 quote 同一個上限），超過只丟那一項、不截斷；
+ * quote 是輸入文字裡真的出現過的原句（上限 60 字）。
  *
  * @generated from message missy.v2.DealUpdateAddFact
  */
@@ -41,7 +42,8 @@ export const DealUpdateAddFactSchema: GenMessage<DealUpdateAddFact> = /*@__PURE_
   messageDesc(file_missy_v2_deal_update, 0);
 
 /**
- * 取代某一條現有案情。fact_id 必須屬於這一案；base_revision 是產生建議時看到的那一版，
+ * 取代某一條現有案情。text 最多 60 字（與 quote 同一個上限），超過只丟那一項、不截斷；
+ * fact_id 必須屬於這一案；base_revision 是產生建議時看到的那一版，
  * #223 用它判斷業務 / 另一台裝置在這段期間有沒有改過，改過就不覆蓋。
  *
  * @generated from message missy.v2.DealUpdateReplaceFact
@@ -184,7 +186,8 @@ export type DealUpdateSuggestion = Message<"missy.v2.DealUpdateSuggestion"> & {
   createdAt?: Timestamp | undefined;
 
   /**
-   * 未處理（PENDING／NO_SUGGESTION）的到期時間：30 天後 alarm 直接刪除此列。
+   * 未處理（PENDING／NO_SUGGESTION）的到期時間：30 天後 alarm 刪掉內容，
+   * 只留 status=EXPIRED、items 空的無內容記號；同編號重送回 410 expired。
    *
    * @generated from field: google.protobuf.Timestamp expires_at = 8;
    */
@@ -213,7 +216,8 @@ export type CreateDealUpdateRequest = Message<"missy.v2.CreateDealUpdateRequest"
 
   /**
    * 同一次送出重送帶同一個 id：只有一份建議，模型與額度只算一次；
-   * 失敗、逾時、額度用完時記號會放掉，可以拿同一個 id 重試。
+   * 失敗、逾時、額度用完時記號會放掉，可以拿同一個 id 重試；
+   * 已過期清除的編號重送回 410 expired（不叫模型、不扣額度、不帶回舊內容）。
    *
    * @generated from field: string client_mutation_id = 2;
    */
@@ -296,6 +300,13 @@ export enum DealUpdateStatus {
    * @generated from enum value: DEAL_UPDATE_STATUS_DISMISSED = 4;
    */
   DISMISSED = 4,
+
+  /**
+   * 到期刪掉建議內容後留下的無內容記號；列表不回傳，同編號重送回 410 expired。
+   *
+   * @generated from enum value: DEAL_UPDATE_STATUS_EXPIRED = 5;
+   */
+  EXPIRED = 5,
 }
 
 /**

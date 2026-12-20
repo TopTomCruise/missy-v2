@@ -7,6 +7,7 @@ import { MAX_DEAL_FACT_CHARS, MAX_SOURCE_EXCERPT_CHARS, estimateTextTokens } fro
 
 export const MAX_UPDATE_INPUT_CHARS = 4000;
 export const MAX_UPDATE_QUOTE_CHARS = MAX_SOURCE_EXCERPT_CHARS;
+export const MAX_UPDATE_FACT_TEXT_CHARS = MAX_SOURCE_EXCERPT_CHARS;
 export const DEAL_UPDATE_RETENTION_MS = 30 * 24 * 60 * 60 * 1000;
 
 export type DealUpdateTextCheck =
@@ -78,6 +79,7 @@ export const DEAL_UPDATE_SYSTEM = `你是 Missy，B2B 業務的案情更新助�
 
 規則：
 - quote 必須逐字出現在這次的輸入文字裡，最多 ${MAX_UPDATE_QUOTE_CHARS} 字；不要改寫或翻譯原句。
+- text 最多 ${MAX_UPDATE_FACT_TEXT_CHARS} 字（與 quote 同一個上限）；超過就不要提議這一項，不要截短。
 - factId 只能從「這一案目前的事實」挑，todoId 只能從「這一案的待辦」挑；不要自己編 id，也不要碰其他案子。
 - 只寫輸入裡有依據的更新；看不出要更新什麼就回 {"items":[]}，不要硬湊。
 - 這裡的來源是「業務補充」，不是客戶原話；不要把內容寫成客戶說的。
@@ -219,6 +221,10 @@ export function materializeDealUpdatePlanWithDiagnostics(
         dropped.push({ kind: "item", reason: "missing_text" });
         continue;
       }
+      if ([...text].length > MAX_UPDATE_FACT_TEXT_CHARS) {
+        dropped.push({ kind: "item", reason: "text_too_long" });
+        continue;
+      }
       items.push({ kind: "add_fact", text, quote: shortQuote });
       continue;
     }
@@ -226,6 +232,10 @@ export function materializeDealUpdatePlanWithDiagnostics(
       const text = asText(entry["text"]);
       if (text === null || text.length === 0) {
         dropped.push({ kind: "item", reason: "missing_text" });
+        continue;
+      }
+      if ([...text].length > MAX_UPDATE_FACT_TEXT_CHARS) {
+        dropped.push({ kind: "item", reason: "text_too_long" });
         continue;
       }
       const factId = asText(entry["factId"]) ?? asText(entry["fact_id"]);

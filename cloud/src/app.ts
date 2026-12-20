@@ -917,7 +917,7 @@ export function createApp(overrides: Partial<AppDeps> = {}): Hono<AppEnv> {
     }
 
     const stub = durableObject(c);
-    const outcome = await stub.beginDealUpdate(ctx, dealIdRaw, request.clientMutationId);
+    const outcome = await stub.beginDealUpdate(ctx, dealIdRaw, request.clientMutationId, deps.now());
     if (outcome.kind === "replayed") return jsonResponse(JSON.parse(outcome.suggestionJson), 201);
     if (outcome.kind === "busy") throw ApiError.inProgress(outcome.retryAfterMs);
 

@@ -101,15 +101,15 @@ public final class DealUpdateProto {
       "estionList\022!\n\014workspace_id\030\001 \001(\tR\013worksp" +
       "aceId\022\027\n\007deal_id\030\002 \001(\tR\006dealId\022@\n\013sugges" +
       "tions\030\003 \003(\0132\036.missy.v2.DealUpdateSuggest" +
-      "ionR\013suggestions*\276\001\n\020DealUpdateStatus\022\"\n" +
+      "ionR\013suggestions*\336\001\n\020DealUpdateStatus\022\"\n" +
       "\036DEAL_UPDATE_STATUS_UNSPECIFIED\020\000\022\036\n\032DEA" +
       "L_UPDATE_STATUS_PENDING\020\001\022$\n DEAL_UPDATE" +
       "_STATUS_NO_SUGGESTION\020\002\022\036\n\032DEAL_UPDATE_S" +
       "TATUS_APPLIED\020\003\022 \n\034DEAL_UPDATE_STATUS_DI" +
-      "SMISSED\020\004Bm\n\031com.toptomcruise.missy.v2B\017" +
-      "DealUpdateProtoP\001\242\002\003MXX\252\002\010Missy.V2\312\002\010Mis" +
-      "sy\\V2\342\002\024Missy\\V2\\GPBMetadata\352\002\tMissy::V2" +
-      "b\006proto3"
+      "SMISSED\020\004\022\036\n\032DEAL_UPDATE_STATUS_EXPIRED\020" +
+      "\005Bm\n\031com.toptomcruise.missy.v2B\017DealUpda" +
+      "teProtoP\001\242\002\003MXX\252\002\010Missy.V2\312\002\010Missy\\V2\342\002\024" +
+      "Missy\\V2\\GPBMetadata\352\002\tMissy::V2b\006proto3"
     };
     descriptor = com.google.protobuf.Descriptors.FileDescriptor
       .internalBuildGeneratedFileFrom(descriptorData,

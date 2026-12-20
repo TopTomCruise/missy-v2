@@ -86,7 +86,7 @@ interface ItemPlan {
 
 const itemPlanArb: fc.Arbitrary<ItemPlan> = fc.record({
   kind: fc.constantFrom("add_fact", "replace_fact", "close_todo", "delete_all"),
-  text: fc.constantFrom("五店擴點", "本季先暫緩", ""),
+  text: fc.constantFrom("五店擴點", "本季先暫緩", "", "長".repeat(61)),
   quote: fc.constantFrom("三店改五店", "本季先暫緩", "客戶說打八折", ""),
   targetId: fc.constantFrom("bfact_a", "bfact_b", "bfact_other", "todo_a", "todo_other", ""),
   humanState: fc.boolean(),
@@ -98,7 +98,7 @@ interface ModelExpectation {
 }
 
 const SAFETY_STATEMENT =
-  "For every 輸入、案子快照與模型 items，materializeDealUpdatePlan 回傳的每一項都只有三種合法 kind：quote 去掉頭尾空白後非空且真的出現在輸入裡（最多留 60 字），replace_fact／close_todo 的目標必須在這一案快照裡且 baseRevision 等於快照版本，帶任何已確認／state／confirmed 欄位的項目一律丟掉；items 不是陣列才回 null。";
+  "For every 輸入、案子快照與模型 items，materializeDealUpdatePlan 回傳的每一項都只有三種合法 kind：quote 去掉頭尾空白後非空且真的出現在輸入裡（最多留 60 字），add_fact／replace_fact 的 text 非空且最多 60 字（超過只丟該項、不截斷），replace_fact／close_todo 的目標必須在這一案快照裡且 baseRevision 等於快照版本，帶任何已確認／state／confirmed 欄位的項目一律丟掉；items 不是陣列才回 null。";
 const SAFETY_AUTHORITY =
   "票 #222「原句不在輸入裡、目標不屬於這一案、格式壞：只丟那一項」「模型不能把案情寫成已確認」與 cloud/AGENTS.md §2 不可信輸入隔離。";
 const SAFETY_LIMITS =
@@ -117,11 +117,13 @@ oracleProperty<readonly ItemPlan[], ModelExpectation>({
       const shortQuote = Array.from(quote).slice(0, REF_MAX_QUOTE).join("");
       if (item.kind === "add_fact") {
         const text = item.text.trim();
-        if (text.length > 0) expected.push({ kind: "add_fact", text, quote: shortQuote });
+        if (text.length > 0 && Array.from(text).length <= REF_MAX_QUOTE) {
+          expected.push({ kind: "add_fact", text, quote: shortQuote });
+        }
       } else if (item.kind === "replace_fact") {
         const text = item.text.trim();
         const fact = CONTEXT.facts.find((entry) => entry.factId === item.targetId);
-        if (text.length > 0 && fact !== undefined) {
+        if (text.length > 0 && Array.from(text).length <= REF_MAX_QUOTE && fact !== undefined) {
           expected.push({ kind: "replace_fact", factId: fact.factId, text, quote: shortQuote, baseRevision: fact.revision });
         }
       } else if (item.kind === "close_todo") {

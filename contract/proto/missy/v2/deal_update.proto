@@ -17,15 +17,19 @@ enum DealUpdateStatus {
   // 以下只給 #223（按完成套用）使用；#222 不會寫入。
   DEAL_UPDATE_STATUS_APPLIED = 3;
   DEAL_UPDATE_STATUS_DISMISSED = 4;
+  // 到期刪掉建議內容後留下的無內容記號；列表不回傳，同編號重送回 410 expired。
+  DEAL_UPDATE_STATUS_EXPIRED = 5;
 }
 
-// 新增一條案情。text 是建議寫進案情的內容；quote 是輸入文字裡真的出現過的原句（上限 60 字）。
+// 新增一條案情。text 最多 60 字（與 quote 同一個上限），超過只丟那一項、不截斷；
+// quote 是輸入文字裡真的出現過的原句（上限 60 字）。
 message DealUpdateAddFact {
   string text = 1;
   string quote = 2;
 }
 
-// 取代某一條現有案情。fact_id 必須屬於這一案；base_revision 是產生建議時看到的那一版，
+// 取代某一條現有案情。text 最多 60 字（與 quote 同一個上限），超過只丟那一項、不截斷；
+// fact_id 必須屬於這一案；base_revision 是產生建議時看到的那一版，
 // #223 用它判斷業務 / 另一台裝置在這段期間有沒有改過，改過就不覆蓋。
 message DealUpdateReplaceFact {
   string fact_id = 1;
@@ -60,7 +64,8 @@ message DealUpdateSuggestion {
   BrandFactSourceKind source = 5;
   repeated DealUpdateItem items = 6;
   google.protobuf.Timestamp created_at = 7;
-  // 未處理（PENDING／NO_SUGGESTION）的到期時間：30 天後 alarm 直接刪除此列。
+  // 未處理（PENDING／NO_SUGGESTION）的到期時間：30 天後 alarm 刪掉內容，
+  // 只留 status=EXPIRED、items 空的無內容記號；同編號重送回 410 expired。
   google.protobuf.Timestamp expires_at = 8;
 }
 
@@ -69,7 +74,8 @@ message CreateDealUpdateRequest {
   // 1–4000 字；空白或超過 4000 字直接拒絕，不截斷。不寫進資料庫或日誌。
   string text = 1;
   // 同一次送出重送帶同一個 id：只有一份建議，模型與額度只算一次；
-  // 失敗、逾時、額度用完時記號會放掉，可以拿同一個 id 重試。
+  // 失敗、逾時、額度用完時記號會放掉，可以拿同一個 id 重試；
+  // 已過期清除的編號重送回 410 expired（不叫模型、不扣額度、不帶回舊內容）。
   string client_mutation_id = 2;
 }
 

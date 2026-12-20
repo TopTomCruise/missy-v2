@@ -284,7 +284,8 @@ private static final long serialVersionUID = 0L;
   private com.google.protobuf.Timestamp expiresAt_;
   /**
    * <pre>
-   * 未處理（PENDING／NO_SUGGESTION）的到期時間：30 天後 alarm 直接刪除此列。
+   * 未處理（PENDING／NO_SUGGESTION）的到期時間：30 天後 alarm 刪掉內容，
+   * 只留 status=EXPIRED、items 空的無內容記號；同編號重送回 410 expired。
    * </pre>
    *
    * <code>.google.protobuf.Timestamp expires_at = 8 [json_name = "expiresAt"];</code>
@@ -296,7 +297,8 @@ private static final long serialVersionUID = 0L;
   }
   /**
    * <pre>
-   * 未處理（PENDING／NO_SUGGESTION）的到期時間：30 天後 alarm 直接刪除此列。
+   * 未處理（PENDING／NO_SUGGESTION）的到期時間：30 天後 alarm 刪掉內容，
+   * 只留 status=EXPIRED、items 空的無內容記號；同編號重送回 410 expired。
    * </pre>
    *
    * <code>.google.protobuf.Timestamp expires_at = 8 [json_name = "expiresAt"];</code>
@@ -308,7 +310,8 @@ private static final long serialVersionUID = 0L;
   }
   /**
    * <pre>
-   * 未處理（PENDING／NO_SUGGESTION）的到期時間：30 天後 alarm 直接刪除此列。
+   * 未處理（PENDING／NO_SUGGESTION）的到期時間：30 天後 alarm 刪掉內容，
+   * 只留 status=EXPIRED、items 空的無內容記號；同編號重送回 410 expired。
    * </pre>
    *
    * <code>.google.protobuf.Timestamp expires_at = 8 [json_name = "expiresAt"];</code>
@@ -1569,7 +1572,8 @@ private static final long serialVersionUID = 0L;
         com.google.protobuf.Timestamp, com.google.protobuf.Timestamp.Builder, com.google.protobuf.TimestampOrBuilder> expiresAtBuilder_;
     /**
      * <pre>
-     * 未處理（PENDING／NO_SUGGESTION）的到期時間：30 天後 alarm 直接刪除此列。
+     * 未處理（PENDING／NO_SUGGESTION）的到期時間：30 天後 alarm 刪掉內容，
+     * 只留 status=EXPIRED、items 空的無內容記號；同編號重送回 410 expired。
      * </pre>
      *
      * <code>.google.protobuf.Timestamp expires_at = 8 [json_name = "expiresAt"];</code>
@@ -1580,7 +1584,8 @@ private static final long serialVersionUID = 0L;
     }
     /**
      * <pre>
-     * 未處理（PENDING／NO_SUGGESTION）的到期時間：30 天後 alarm 直接刪除此列。
+     * 未處理（PENDING／NO_SUGGESTION）的到期時間：30 天後 alarm 刪掉內容，
+     * 只留 status=EXPIRED、items 空的無內容記號；同編號重送回 410 expired。
      * </pre>
      *
      * <code>.google.protobuf.Timestamp expires_at = 8 [json_name = "expiresAt"];</code>
@@ -1595,7 +1600,8 @@ private static final long serialVersionUID = 0L;
     }
     /**
      * <pre>
-     * 未處理（PENDING／NO_SUGGESTION）的到期時間：30 天後 alarm 直接刪除此列。
+     * 未處理（PENDING／NO_SUGGESTION）的到期時間：30 天後 alarm 刪掉內容，
+     * 只留 status=EXPIRED、items 空的無內容記號；同編號重送回 410 expired。
      * </pre>
      *
      * <code>.google.protobuf.Timestamp expires_at = 8 [json_name = "expiresAt"];</code>
@@ -1615,7 +1621,8 @@ private static final long serialVersionUID = 0L;
     }
     /**
      * <pre>
-     * 未處理（PENDING／NO_SUGGESTION）的到期時間：30 天後 alarm 直接刪除此列。
+     * 未處理（PENDING／NO_SUGGESTION）的到期時間：30 天後 alarm 刪掉內容，
+     * 只留 status=EXPIRED、items 空的無內容記號；同編號重送回 410 expired。
      * </pre>
      *
      * <code>.google.protobuf.Timestamp expires_at = 8 [json_name = "expiresAt"];</code>
@@ -1633,7 +1640,8 @@ private static final long serialVersionUID = 0L;
     }
     /**
      * <pre>
-     * 未處理（PENDING／NO_SUGGESTION）的到期時間：30 天後 alarm 直接刪除此列。
+     * 未處理（PENDING／NO_SUGGESTION）的到期時間：30 天後 alarm 刪掉內容，
+     * 只留 status=EXPIRED、items 空的無內容記號；同編號重送回 410 expired。
      * </pre>
      *
      * <code>.google.protobuf.Timestamp expires_at = 8 [json_name = "expiresAt"];</code>
@@ -1658,7 +1666,8 @@ private static final long serialVersionUID = 0L;
     }
     /**
      * <pre>
-     * 未處理（PENDING／NO_SUGGESTION）的到期時間：30 天後 alarm 直接刪除此列。
+     * 未處理（PENDING／NO_SUGGESTION）的到期時間：30 天後 alarm 刪掉內容，
+     * 只留 status=EXPIRED、items 空的無內容記號；同編號重送回 410 expired。
      * </pre>
      *
      * <code>.google.protobuf.Timestamp expires_at = 8 [json_name = "expiresAt"];</code>
@@ -1675,7 +1684,8 @@ private static final long serialVersionUID = 0L;
     }
     /**
      * <pre>
-     * 未處理（PENDING／NO_SUGGESTION）的到期時間：30 天後 alarm 直接刪除此列。
+     * 未處理（PENDING／NO_SUGGESTION）的到期時間：30 天後 alarm 刪掉內容，
+     * 只留 status=EXPIRED、items 空的無內容記號；同編號重送回 410 expired。
      * </pre>
      *
      * <code>.google.protobuf.Timestamp expires_at = 8 [json_name = "expiresAt"];</code>
@@ -1687,7 +1697,8 @@ private static final long serialVersionUID = 0L;
     }
     /**
      * <pre>
-     * 未處理（PENDING／NO_SUGGESTION）的到期時間：30 天後 alarm 直接刪除此列。
+     * 未處理（PENDING／NO_SUGGESTION）的到期時間：30 天後 alarm 刪掉內容，
+     * 只留 status=EXPIRED、items 空的無內容記號；同編號重送回 410 expired。
      * </pre>
      *
      * <code>.google.protobuf.Timestamp expires_at = 8 [json_name = "expiresAt"];</code>
@@ -1702,7 +1713,8 @@ private static final long serialVersionUID = 0L;
     }
     /**
      * <pre>
-     * 未處理（PENDING／NO_SUGGESTION）的到期時間：30 天後 alarm 直接刪除此列。
+     * 未處理（PENDING／NO_SUGGESTION）的到期時間：30 天後 alarm 刪掉內容，
+     * 只留 status=EXPIRED、items 空的無內容記號；同編號重送回 410 expired。
      * </pre>
      *
      * <code>.google.protobuf.Timestamp expires_at = 8 [json_name = "expiresAt"];</code>

@@ -11,7 +11,8 @@ public inline fun dealUpdateAddFact(block: com.toptomcruise.missy.v2.DealUpdateA
   com.toptomcruise.missy.v2.DealUpdateAddFactKt.Dsl._create(com.toptomcruise.missy.v2.DealUpdateAddFact.newBuilder()).apply { block() }._build()
 /**
  * ```
- * 新增一條案情。text 是建議寫進案情的內容；quote 是輸入文字裡真的出現過的原句（上限 60 字）。
+ * 新增一條案情。text 最多 60 字（與 quote 同一個上限），超過只丟那一項、不截斷；
+ * quote 是輸入文字裡真的出現過的原句（上限 60 字）。
  * ```
  *
  * Protobuf type `missy.v2.DealUpdateAddFact`

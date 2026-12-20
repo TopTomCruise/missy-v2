@@ -237,7 +237,8 @@ public object DealUpdateSuggestionKt {
 
     /**
      * ```
-     * 未處理（PENDING／NO_SUGGESTION）的到期時間：30 天後 alarm 直接刪除此列。
+     * 未處理（PENDING／NO_SUGGESTION）的到期時間：30 天後 alarm 刪掉內容，
+     * 只留 status=EXPIRED、items 空的無內容記號；同編號重送回 410 expired。
      * ```
      *
      * `.google.protobuf.Timestamp expires_at = 8 [json_name = "expiresAt"];`
@@ -251,7 +252,8 @@ public object DealUpdateSuggestionKt {
       }
     /**
      * ```
-     * 未處理（PENDING／NO_SUGGESTION）的到期時間：30 天後 alarm 直接刪除此列。
+     * 未處理（PENDING／NO_SUGGESTION）的到期時間：30 天後 alarm 刪掉內容，
+     * 只留 status=EXPIRED、items 空的無內容記號；同編號重送回 410 expired。
      * ```
      *
      * `.google.protobuf.Timestamp expires_at = 8 [json_name = "expiresAt"];`
@@ -261,7 +263,8 @@ public object DealUpdateSuggestionKt {
     }
     /**
      * ```
-     * 未處理（PENDING／NO_SUGGESTION）的到期時間：30 天後 alarm 直接刪除此列。
+     * 未處理（PENDING／NO_SUGGESTION）的到期時間：30 天後 alarm 刪掉內容，
+     * 只留 status=EXPIRED、items 空的無內容記號；同編號重送回 410 expired。
      * ```
      *
      * `.google.protobuf.Timestamp expires_at = 8 [json_name = "expiresAt"];`

@@ -11,7 +11,8 @@ public inline fun dealUpdateReplaceFact(block: com.toptomcruise.missy.v2.DealUpd
   com.toptomcruise.missy.v2.DealUpdateReplaceFactKt.Dsl._create(com.toptomcruise.missy.v2.DealUpdateReplaceFact.newBuilder()).apply { block() }._build()
 /**
  * ```
- * 取代某一條現有案情。fact_id 必須屬於這一案；base_revision 是產生建議時看到的那一版，
+ * 取代某一條現有案情。text 最多 60 字（與 quote 同一個上限），超過只丟那一項、不截斷；
+ * fact_id 必須屬於這一案；base_revision 是產生建議時看到的那一版，
  * #223 用它判斷業務 / 另一台裝置在這段期間有沒有改過，改過就不覆蓋。
  * ```
  *

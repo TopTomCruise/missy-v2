@@ -33,7 +33,8 @@ public interface CreateDealUpdateRequestOrBuilder extends
   /**
    * <pre>
    * 同一次送出重送帶同一個 id：只有一份建議，模型與額度只算一次；
-   * 失敗、逾時、額度用完時記號會放掉，可以拿同一個 id 重試。
+   * 失敗、逾時、額度用完時記號會放掉，可以拿同一個 id 重試；
+   * 已過期清除的編號重送回 410 expired（不叫模型、不扣額度、不帶回舊內容）。
    * </pre>
    *
    * <code>string client_mutation_id = 2 [json_name = "clientMutationId"];</code>
@@ -43,7 +44,8 @@ public interface CreateDealUpdateRequestOrBuilder extends
   /**
    * <pre>
    * 同一次送出重送帶同一個 id：只有一份建議，模型與額度只算一次；
-   * 失敗、逾時、額度用完時記號會放掉，可以拿同一個 id 重試。
+   * 失敗、逾時、額度用完時記號會放掉，可以拿同一個 id 重試；
+   * 已過期清除的編號重送回 410 expired（不叫模型、不扣額度、不帶回舊內容）。
    * </pre>
    *
    * <code>string client_mutation_id = 2 [json_name = "clientMutationId"];</code>

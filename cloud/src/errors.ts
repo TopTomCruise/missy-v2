@@ -13,13 +13,14 @@ export type ErrorCode =
   | "bad_request"
   | "not_found"
   | "conflict"
+  | "expired"
   | "mutation_in_progress"
   | "quota_exceeded"
   | "unsupported_action"
   | "upstream_unavailable"
   | "internal";
 
-export type ErrorClass = "auth" | "validation" | "not_found" | "conflict" | "progress" | "quota" | "unsupported" | "upstream" | "internal";
+export type ErrorClass = "auth" | "validation" | "not_found" | "conflict" | "expired" | "progress" | "quota" | "unsupported" | "upstream" | "internal";
 
 export interface QuotaDetails {
   readonly kind: "audio_minutes" | "llm_tokens";
@@ -79,6 +80,11 @@ export class ApiError extends Error {
     return new ApiError("conflict", reason);
   }
 
+  /** 同一個 client_mutation_id 的建議已過期清除；不重算、不扣額度，請用新編號重新送出。 */
+  static expired(reason = "這筆更新建議已過期，請重新送出"): ApiError {
+    return new ApiError("expired", reason);
+  }
+
   /**
    * 同一個 `client_mutation_id` 已經有一筆在處理：第二筆什麼都不做（票 #164）。
    * 409 而不是 200：這次沒有結果可回，但也不是被拒絕；手機看到這個碼就排自動重試，
@@ -106,6 +112,7 @@ const STATUS_BY_CODE: Record<ErrorCode, number> = {
   bad_request: 400,
   not_found: 404,
   conflict: 409,
+  expired: 410,
   mutation_in_progress: 409,
   quota_exceeded: 429,
   unsupported_action: 422,
@@ -120,6 +127,7 @@ const CLASS_BY_CODE: Record<ErrorCode, ErrorClass> = {
   bad_request: "validation",
   not_found: "not_found",
   conflict: "conflict",
+  expired: "expired",
   mutation_in_progress: "progress",
   quota_exceeded: "quota",
   unsupported_action: "unsupported",
@@ -158,6 +166,7 @@ const ERROR_CODES: readonly ErrorCode[] = [
   "bad_request",
   "not_found",
   "conflict",
+  "expired",
   "mutation_in_progress",
   "quota_exceeded",
   "unsupported_action",

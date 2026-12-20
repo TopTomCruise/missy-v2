@@ -119,6 +119,25 @@ describe("更新狀況 model protocol", () => {
     expect(dealUpdateSystemPrompt()).toContain("業務補充");
     expect(dealUpdateSystemPrompt()).toContain("已確認");
     expect(dealUpdateSystemPrompt()).toContain('{"items":[]}');
+    expect(dealUpdateSystemPrompt()).toContain("text 最多 60 字");
     expect(estimateDealUpdateTokens(CONTEXT, "林經理說本季先暫緩")).toBeGreaterThan(10_000);
+  });
+
+  it("模型寫的案情文字超過 60 字只丟那一項、不截斷，其他合理建議照留", () => {
+    const longText = "長".repeat(61);
+    const result = materializeDealUpdatePlanWithDiagnostics(
+      {
+        items: [
+          { kind: "add_fact", text: longText, quote: "三店改五店" },
+          { kind: "replace_fact", factId: "bfact_1", text: longText, quote: "本季先暫緩" },
+          { kind: "add_fact", text: "短的保留", quote: "三店改五店" },
+        ],
+      },
+      "三店改五店，本季先暫緩",
+      CONTEXT,
+    );
+
+    expect(result.plan?.items).toEqual([{ kind: "add_fact", text: "短的保留", quote: "三店改五店" }]);
+    expect(result.dropped.filter((item) => item.reason === "text_too_long")).toHaveLength(2);
   });
 });
