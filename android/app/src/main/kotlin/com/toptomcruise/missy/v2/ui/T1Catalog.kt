@@ -121,10 +121,9 @@ internal fun catalogUi(id: T1StateId): T1Ui {
             id == T1StateId.C9T -> T1Screen.Transcript
             id == T1StateId.D1P || id == T1StateId.FP -> T1Screen.Pager
             id in setOf(T1StateId.N3, T1StateId.N10, T1StateId.N12) -> T1Screen.Due
-            id == T1StateId.S4 || id == T1StateId.G1 || id == T1StateId.G3 || id == T1StateId.G5 || id == T1StateId.K3 || id == T1StateId.K15 -> T1Screen.Brand
+            id == T1StateId.S4 || id == T1StateId.G1 || id == T1StateId.G3 || id == T1StateId.G5 || id == T1StateId.K3 || id == T1StateId.K11 -> T1Screen.Brand
             id in setOf(T1StateId.S9, T1StateId.S9C, T1StateId.S9L, T1StateId.S9F, T1StateId.K1, T1StateId.K2) -> T1Screen.Deal
             id in setOf(T1StateId.K4, T1StateId.K5, T1StateId.K6, T1StateId.K7, T1StateId.K8, T1StateId.K9, T1StateId.K10) -> T1Screen.Deal
-            id in CONTACT_MAIL_STATES -> T1Screen.Draft
             id == T1StateId.G2 || id == T1StateId.G4 -> T1Screen.Settings
             id in setOf(T1StateId.CAL10, T1StateId.CAL11, T1StateId.CAL12, T1StateId.CAL13) -> T1Screen.Settings
             else -> T1Screen.Draft
@@ -164,9 +163,9 @@ internal fun catalogUi(id: T1StateId): T1Ui {
         } else draft,
         brandPage = if (
             id == T1StateId.S4 || id == T1StateId.G1 || id == T1StateId.G3 || id == T1StateId.G5 ||
-            id in setOf(T1StateId.S9, T1StateId.S9C, T1StateId.S9L, T1StateId.S9F, T1StateId.K1, T1StateId.K2, T1StateId.K3, T1StateId.K15)
+            id in setOf(T1StateId.S9, T1StateId.S9C, T1StateId.S9L, T1StateId.S9F, T1StateId.K1, T1StateId.K2, T1StateId.K3, T1StateId.K11)
         ) {
-            if (id == T1StateId.K15) {
+            if (id == T1StateId.K11) {
                 brandLifeFixture()
             } else {
                 brandFixture(
@@ -181,7 +180,6 @@ internal fun catalogUi(id: T1StateId): T1Ui {
         } else null,
         dealPage = dealDetailFixture(id),
         contactEditor = contactEditorFixture(id),
-        mailContacts = mailContactsFixture(id),
         gmail = when (id) {
             T1StateId.G2 -> GmailView(
                 state = com.toptomcruise.missy.v2.data.state.GmailConnectionStateUi.CONNECTED,
@@ -237,7 +235,6 @@ internal fun catalogUi(id: T1StateId): T1Ui {
             T1StateId.D5, T1StateId.D5H, T1StateId.D5L, T1StateId.D5O, T1StateId.D5Q, T1StateId.D5R, T1StateId.D5A, T1StateId.D5M, T1StateId.D5X, T1StateId.D6 -> DraftTab.Todo
             T1StateId.D7, T1StateId.D7G, T1StateId.D7E, T1StateId.D7A, T1StateId.D7L, T1StateId.D8, T1StateId.D9, T1StateId.D10, T1StateId.D7R -> DraftTab.Mail
             T1StateId.D11, T1StateId.D11T, T1StateId.D11G, T1StateId.D11W, T1StateId.D11A, T1StateId.D11V, T1StateId.D11F, T1StateId.D11E, T1StateId.D11S, T1StateId.D11N, T1StateId.D11P, T1StateId.D11Q, T1StateId.D11D -> DraftTab.Transcript
-            in CONTACT_MAIL_STATES -> DraftTab.Mail
             else -> DraftTab.Summary
         },
         mailMode = if (id == T1StateId.D7L) MailMode.Line else MailMode.Email,
@@ -704,9 +701,6 @@ private val catalogLin = ContactCardView(
     brandNames = listOf("晴禾選品", "晴禾生活"), phoneMasked = "0912-***-678", email = "lin@qinghe.example",
     brandIds = listOf("brand_qinghe", "brand_qinghe_life"),
 )
-private val catalogLinNoEmail = catalogLin.copy(email = "")
-private val CONTACT_MAIL_STATES = setOf(T1StateId.K11, T1StateId.K12, T1StateId.K13, T1StateId.K14)
-
 private fun contactEditorFixture(id: T1StateId): ContactEditorView? {
     val base = ContactEditorView(
         contextBrandId = "brand_qinghe", contextBrandName = "晴禾選品",
@@ -736,28 +730,6 @@ private fun contactEditorFixture(id: T1StateId): ContactEditorView? {
         )
         else -> null
     }
-}
-
-private fun mailContactsFixture(id: T1StateId): MailContactsView? = when (id) {
-    T1StateId.K11 -> MailContactsView(
-        letterId = "letter_email", brandId = "brand_qinghe", brandName = "晴禾選品",
-        contacts = listOf(catalogLinNoEmail, catalogChen), recipientContactId = "contact_lin", recipientNoEmail = true,
-    )
-    T1StateId.K12 -> MailContactsView(
-        letterId = "letter_email", brandId = "brand_qinghe", brandName = "晴禾選品",
-        contacts = listOf(catalogLinNoEmail, catalogChen), recipientContactId = "contact_lin", recipientNoEmail = true,
-        pickerOpen = true,
-    )
-    T1StateId.K13 -> MailContactsView(
-        letterId = "letter_email", brandId = "brand_qinghe", brandName = "晴禾選品",
-        contacts = listOf(catalogLin, catalogChen), recipientContactId = "contact_lin",
-    )
-    T1StateId.K14 -> MailContactsView(
-        letterId = "letter_email", brandId = "brand_qinghe", brandName = "晴禾選品",
-        contacts = listOf(catalogLinNoEmail, catalogChen), recipientContactId = "contact_lin", recipientNoEmail = true,
-        emailDraft = "lin@qinghe.example", updateFailed = "聯絡人已存好，信稿沒有更新。",
-    )
-    else -> null
 }
 
 private fun brandLifeFixture(): BrandPageView = BrandPageView(
@@ -844,7 +816,7 @@ private fun dealDetailFixture(id: T1StateId): DealSummaryView? {
 
 private fun draftFixture(id: T1StateId): DraftView? {
     val isDraftState = id.name.startsWith("D") || id.name.startsWith("E") || id == T1StateId.FP ||
-        id in setOf(T1StateId.S1, T1StateId.S2, T1StateId.S3) || id in CONTACT_MAIL_STATES
+        id in setOf(T1StateId.S1, T1StateId.S2, T1StateId.S3)
     if (!isDraftState) return null
     val answeredQ1 = id == T1StateId.D3S || id == T1StateId.D3E || id == T1StateId.D12 || id == T1StateId.D2W
     val answeredBoth = id == T1StateId.D12
@@ -913,11 +885,7 @@ private fun draftFixture(id: T1StateId): DraftView? {
     val email = LetterView(
         id = "letter_email",
         channel = LetterChannel.LETTER_CHANNEL_EMAIL,
-        to = when (id) {
-            T1StateId.K11, T1StateId.K12, T1StateId.K14 -> listOf(Recipient.newBuilder().setName("林彥廷").setEmail("").build())
-            T1StateId.K13 -> listOf(Recipient.newBuilder().setName("林彥廷").setEmail("lin@qinghe.example").build())
-            else -> listOf(Recipient.newBuilder().setName("林經理").setEmail("lin@qinghe.example").build())
-        },
+        to = listOf(Recipient.newBuilder().setName("林經理").setEmail("lin@qinghe.example").build()),
         cc = emptyList(),
         bcc = emptyList(),
         subject = "今日門市導入訪談重點與下週三對齊",
@@ -1089,18 +1057,6 @@ private fun draftFixture(id: T1StateId): DraftView? {
         } else {
             emptyMap()
         },
-        deal = if (id in CONTACT_MAIL_STATES) {
-            DraftDealView(
-                brandId = "brand_qinghe",
-                brandDisplayName = "晴禾選品",
-                dealId = "deal_wudian",
-                shortName = "五店擴點",
-                status = DealAssignmentStateUi.CONFIRMED,
-                suggestedShortName = "",
-                choices = emptyList(),
-                allChoices = emptyList(),
-            )
-        } else null,
     )
 }
 

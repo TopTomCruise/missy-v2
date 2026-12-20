@@ -149,21 +149,6 @@ class T1Presenter(
     private var brandPage: BrandPageUi? = null
     /** 個案頁（S9）正在看哪一案；返回品牌或回首頁就清掉。 */
     private var openedDealId: String? = null
-    // 票 #230：聯絡人全頁表單、原始的未改版本（判 dirty）、復原暫存與信稿收件人狀態。
-    private var contactEditorState: ContactEditorView? = null
-    private var contactOriginal: ContactEditorView? = null
-    private var contactSession = 0L
-    private var contactOriginScreen = T1Screen.Deal
-    private var contactOriginBrandId = ""
-    private var contactOriginDealId: String? = null
-    private val contactUndo = mutableMapOf<String, Contact>()
-    private var contactUndoCounter = 0L
-    private var mailPickerOpen = false
-    private var mailPickerLetterId: String? = null
-    private var mailEmailDraft = ""
-    private var mailEmailLetterId: String? = null
-    private var mailFailedMessage: String? = null
-    private var mailFailedLetterId: String? = null
     /** 通知點進來的那一件；null 代表不在那一頁。 */
     private val dueTodoId = MutableStateFlow<String?>(null)
     private var dueRequest = 0
@@ -221,6 +206,28 @@ class T1Presenter(
     private val _boundWorkspace = MutableStateFlow<String?>(null)
     /** 畫面用來確認「畫的這一組就是 presenter 綁的那一組」；還沒對上就不畫上一個帳號的內容。 */
     val boundWorkspace: StateFlow<String?> = _boundWorkspace.asStateFlow()
+    private val contactEditor = ContactEditorController(
+        repository = { repository },
+        store = { contactStore ?: repository },
+        knownBrands = { repository?.knownBrands() ?: emptyList() },
+        brandPageName = { id ->
+            if (id == _ui.value.brandPage?.brandId) _ui.value.brandPage?.brandDisplayName.orEmpty() else ""
+        },
+        currentScreen = { _ui.value.screen },
+        currentBrandId = { brandId.value.orEmpty() },
+        currentOpenedDealId = { openedDealId },
+        restoreOrigin = { screen, brand, dealId ->
+            if (brand.isNotBlank()) brandId.value = brand
+            if (screen == T1Screen.Deal && dealId != null) openedDealId = dealId
+            _ui.value = _ui.value.copy(screen = screen)
+        },
+        launchBound = { block -> boundScope.launch { block() } },
+        isBoundTo = { repo -> repository === repo },
+        rebuild = { rebuild() },
+        notify = { notice(it) },
+        notifyUndo = { message, id -> noticeWithUndo(message, id) },
+        clearUndoNotice = { id -> clearUndoNotice(id) },
+    )
 
     init {
         _ui.value = _ui.value.copy(
@@ -257,16 +264,7 @@ class T1Presenter(
         brandPage = null
         brandId.value = null
         openedDealId = null
-        contactEditorState = null
-        contactOriginal = null
-        contactSession++
-        contactUndo.clear()
-        mailPickerOpen = false
-        mailPickerLetterId = null
-        mailEmailDraft = ""
-        mailEmailLetterId = null
-        mailFailedMessage = null
-        mailFailedLetterId = null
+        contactEditor.reset()
         draftId.value = null
         dueTodoId.value = null
         dueRequest = 0
@@ -412,7 +410,7 @@ class T1Presenter(
             syncCalendarPage()
             rebuild()
         }.launchIn(jobs)
-        restoreContactEditorDraft(source)
+        contactEditor.restoreDraft(source)
         refreshGmailInBackground(source)
         if (callHelperRequested) startCallHelperLookup(showChecking = true)
     }
@@ -442,8 +440,7 @@ class T1Presenter(
             draft = draftView,
             brandPage = brandView,
             dealPage = dealView,
-            contactEditor = contactEditorState,
-            mailContacts = buildMailContacts(draftView),
+            contactEditor = contactEditor.state,
             due = due?.let(::toDue),
             dueEdit = dueEdit,
             transcript = transcript?.let { toTranscript(it, draft) },
@@ -2105,21 +2102,7 @@ class T1Presenter(
             }
             return
         }
-        if (clientMutationId.startsWith("contact-delete:")) {
-            val deleted = contactUndo.remove(clientMutationId)
-            val store = contactsStore()
-            val result = deleted?.let { runCatching { store?.restoreContact(it) }.getOrNull() }
-            if (result !is ContactWriteResult.Saved) {
-                notice("沒有復原：可能超過 4${NO_BREAK_SPACE}秒，或後來已存了同一位")
-                return
-            }
-            if (_ui.value.notice?.undo?.clientMutationId == clientMutationId) {
-                noticeJob?.cancel()
-                _ui.value = _ui.value.copy(notice = null)
-            }
-            rebuild()
-            return
-        }
+        if (contactEditor.undoDelete(clientMutationId)) return
         val undone = repository?.undo(clientMutationId) == true ||
             repository?.undoFactAction(clientMutationId) == true
         if (!undone) {
@@ -2225,551 +2208,40 @@ class T1Presenter(
         }
     }
 
-    // ------------------------------------------------------------ 票 #230 聯絡人（本機，不碰網路）
+    // ------------------------------------------------------------ 票 #230 聯絡人（T1Presenter 只接線）
 
-    private fun contactsStore(): ContactStore? = contactStore ?: repository
-
-    private fun knownBrandViews(extraId: String = "", extraName: String = ""): List<KnownBrandView> {
-        val out = (repository?.knownBrands() ?: emptyList()).map { KnownBrandView(it.id, it.name) }.toMutableList()
-        if (extraId.isNotBlank() && extraName.isNotBlank() && out.none { it.id == extraId }) {
-            out += KnownBrandView(extraId, extraName)
-        }
-        return out
-    }
-
-    private fun brandNameOf(id: String): String {
-        if (id.isBlank()) return ""
-        repository?.knownBrands()?.firstOrNull { it.id == id }?.let { return it.name }
-        if (id == _ui.value.brandPage?.brandId) return _ui.value.brandPage?.brandDisplayName.orEmpty()
-        return ""
-    }
-
-    private fun toContactCard(contact: Contact, brands: List<KnownBrandView>): ContactCardView = ContactCardView(
-        id = contact.id,
-        name = contact.name,
-        title = contact.title.orEmpty(),
-        company = contact.company.orEmpty(),
-        brandNames = contact.brandIds.mapNotNull { id -> brands.firstOrNull { it.id == id }?.name },
-        phoneMasked = maskPhone(contact.phone).orEmpty(),
-        email = contact.email.orEmpty(),
-        companyPhoneMasked = maskPhone(contact.companyPhone).orEmpty(),
-        phoneExtension = contact.phoneExtension.orEmpty(),
-        lineName = contact.lineName.orEmpty(),
-        taxId = contact.taxId.orEmpty(),
-        brandIds = contact.brandIds,
-    )
-
-    private fun contactCardsForBrand(brandId: String, brandDisplayName: String): List<ContactCardView> {
-        val store = contactsStore() ?: return emptyList()
-        val brands = knownBrandViews(brandId, brandDisplayName)
-        return store.contactsForBrand(brandId).map { toContactCard(it, brands) }
-    }
-
-    private fun editorFromContact(contact: Contact, brandId: String, brandName: String, brands: List<KnownBrandView>) =
-        ContactEditorView(
-            contactId = contact.id,
-            contextBrandId = brandId,
-            contextBrandName = brandName,
-            name = contact.name,
-            phone = contact.phone.orEmpty(),
-            lineName = contact.lineName.orEmpty(),
-            email = contact.email.orEmpty(),
-            company = contact.company.orEmpty(),
-            title = contact.title.orEmpty(),
-            companyPhone = contact.companyPhone.orEmpty(),
-            phoneExtension = contact.phoneExtension.orEmpty(),
-            taxId = contact.taxId.orEmpty(),
-            selectedBrandIds = contact.brandIds,
-            knownBrands = brands,
-        )
-
-    private fun blankEditor(brandId: String, brandName: String, brands: List<KnownBrandView>) =
-        ContactEditorView(
-            contactId = null,
-            contextBrandId = brandId,
-            contextBrandName = brandName,
-            selectedBrandIds = if (brandId.isBlank()) emptyList() else listOf(brandId),
-            knownBrands = brands,
-        )
-
-    private fun sameForm(a: ContactEditorView, b: ContactEditorView): Boolean =
-        a.name == b.name && a.phone == b.phone && a.lineName == b.lineName && a.email == b.email &&
-            a.company == b.company && a.title == b.title && a.companyPhone == b.companyPhone &&
-            a.phoneExtension == b.phoneExtension && a.taxId == b.taxId &&
-            a.selectedBrandIds.toSet() == b.selectedBrandIds.toSet()
-
-    private fun duplicateOf(ed: ContactEditorView): Pair<Contact, String>? {
-        val wanted = ContactMatcher.identityKeys(ed.phone, ed.email)
-        if (wanted.isEmpty()) return null
-        val store = contactsStore() ?: return null
-        val match = store.allContacts().firstOrNull { existing ->
-            existing.id != ed.contactId && wanted.any { it in ContactMatcher.identityKeys(existing.phone, existing.email) }
-        } ?: return null
-        val phoneMatch = ContactMatcher.normalizePhone(ed.phone)?.let { p ->
-            ContactMatcher.normalizePhone(match.phone) == p
-        } == true
-        val emailMatch = ContactMatcher.normalizeEmail(ed.email)?.let { e ->
-            ContactMatcher.normalizeEmail(match.email) == e
-        } == true
-        val reason = when {
-            phoneMatch && emailMatch -> "手機或 Email"
-            phoneMatch -> "手機"
-            else -> "Email"
-        }
-        return match to reason
-    }
-
-    private fun refreshEditor(ed: ContactEditorView): ContactEditorView {
-        val problems = ContactRules.problems(ed.name, ed.selectedBrandIds, ed.phone, ed.companyPhone, ed.lineName, ed.email)
-        val dup = duplicateOf(ed)
-        val existing = dup?.let { (contact, _) -> toContactCard(contact, ed.knownBrands) }
-        val dirty = contactOriginal?.let { !sameForm(ed, it) } ?: false
-        return ed.copy(
-            problems = problems,
-            existing = existing,
-            existingReason = dup?.second.orEmpty(),
-            dirty = dirty,
-        )
-    }
-
-    private fun updateEditor(transform: (ContactEditorView) -> ContactEditorView): ContactEditorView? {
-        val current = contactEditorState ?: return null
-        val next = refreshEditor(transform(current))
-        contactEditorState = next
-        persistContactEditor()
-        rebuild()
-        return next
-    }
-
-    private fun openEditor(ed: ContactEditorView, original: ContactEditorView, originScreen: T1Screen, originBrand: String, originDeal: String?) {
-        contactSession++
-        contactOriginScreen = if (originScreen == T1Screen.Deal) T1Screen.Deal else if (originScreen == T1Screen.Brand) T1Screen.Brand else T1Screen.Home
-        contactOriginBrandId = originBrand
-        contactOriginDealId = originDeal
-        contactOriginal = original
-        contactEditorState = refreshEditor(ed)
-        rebuild()
-    }
-
-    override fun openAddContact(brandId: String) {
-        val name = brandNameOf(brandId)
-        val brands = knownBrandViews(brandId, name)
-        val blank = blankEditor(brandId, name, brands)
-        openEditor(blank, blank, _ui.value.screen, brandId.ifBlank { this.brandId.value.orEmpty() }, openedDealId)
-    }
-
-    override fun openEditContact(contactId: String) {
-        val store = contactsStore() ?: return
-        val contact = store.contact(contactId) ?: return
-        val contextBrand = this.brandId.value.orEmpty().ifBlank { contact.brandIds.firstOrNull().orEmpty() }
-        val name = brandNameOf(contextBrand)
-        val brands = knownBrandViews(contextBrand, name)
-        val ed = editorFromContact(contact, contextBrand, name, brands)
-        openEditor(ed, ed, _ui.value.screen, contextBrand, openedDealId)
-    }
-
-    override fun changeContactField(field: ContactField, value: String) {
-        updateEditor {
-            val cleared = if (it.failed) it.copy(failed = false) else it
-            when (field) {
-                ContactField.NAME -> cleared.copy(name = value)
-                ContactField.PHONE -> cleared.copy(phone = value)
-                ContactField.LINE_NAME -> cleared.copy(lineName = value)
-                ContactField.EMAIL -> cleared.copy(email = value)
-                ContactField.COMPANY -> cleared.copy(company = value)
-                ContactField.TITLE -> cleared.copy(title = value)
-                ContactField.COMPANY_PHONE -> cleared.copy(companyPhone = value)
-                ContactField.EXTENSION -> cleared.copy(phoneExtension = value)
-                ContactField.TAX_ID -> cleared.copy(taxId = value)
-            }
+    private fun clearUndoNotice(clientMutationId: String) {
+        if (_ui.value.notice?.undo?.clientMutationId == clientMutationId) {
+            noticeJob?.cancel()
+            _ui.value = _ui.value.copy(notice = null)
         }
     }
 
-    override fun toggleContactMore() {
-        updateEditor { it.copy(moreExpanded = !it.moreExpanded) }
-    }
+    private fun contactBlocksNavigation(): Boolean = contactEditor.blocksNavigation()
 
-    override fun toggleContactBrand(brandId: String) {
-        if (brandId.isBlank()) return
-        updateEditor {
-            val next = if (brandId in it.selectedBrandIds) it.selectedBrandIds - brandId else it.selectedBrandIds + brandId
-            it.copy(selectedBrandIds = next)
-        }
-    }
+    override fun openAddContact(brandId: String) = contactEditor.openAdd(brandId)
 
-    override fun requestContactEditorBack() {
-        val ed = contactEditorState ?: return
-        if (ed.saving) return
-        if (ed.dirty) {
-            contactEditorState = ed.copy(leaveConfirm = true)
-            rebuild()
-        } else {
-            closeContactEditor()
-        }
-    }
+    override fun openEditContact(contactId: String) = contactEditor.openEdit(contactId)
 
-    override fun dismissContactLeave() {
-        val ed = contactEditorState ?: return
-        if (!ed.leaveConfirm) return
-        contactEditorState = ed.copy(leaveConfirm = false)
-        rebuild()
-    }
+    override fun changeContactField(field: ContactField, value: String) = contactEditor.changeField(field, value)
 
-    override fun discardContactLeave() {
-        if (contactEditorState == null) return
-        closeContactEditor()
-    }
+    override fun toggleContactMore() = contactEditor.toggleMore()
 
-    private fun closeContactEditor() {
-        contactEditorState = null
-        contactOriginal = null
-        contactSession++
-        repository?.clearContactEditorDraft()
-        rebuild()
-    }
+    override fun toggleContactBrand(brandId: String) = contactEditor.toggleBrand(brandId)
 
-    override fun showExistingContact() {
-        val ed = contactEditorState ?: return
-        val existing = ed.existing ?: return
-        contactEditorState = ed.copy(existingDetail = existing).also { persistContactEditor() }
-        rebuild()
-    }
+    override fun requestContactEditorBack() = contactEditor.back()
 
-    override fun dismissExistingContact() {
-        val ed = contactEditorState ?: return
-        if (ed.existingDetail == null) return
-        contactEditorState = ed.copy(existingDetail = null).also { persistContactEditor() }
-        rebuild()
-    }
+    override fun dismissContactLeave() = contactEditor.dismissLeave()
 
-    override fun saveContact() {
-        val ed = contactEditorState ?: return
-        if (ed.saving || ed.problems.isNotEmpty() || ed.existing != null) return
-        val repo = repository ?: return
-        val store = contactsStore() ?: return
-        val token = contactSession
-        val isAdd = ed.contactId == null
-        val draft = ContactDraft(
-            name = ed.name,
-            brandIds = ed.selectedBrandIds,
-            phone = ed.phone.ifBlank { null },
-            companyPhone = ed.companyPhone.ifBlank { null },
-            phoneExtension = ed.phoneExtension.ifBlank { null },
-            lineName = ed.lineName.ifBlank { null },
-            email = ed.email.ifBlank { null },
-            company = ed.company.ifBlank { null },
-            title = ed.title.ifBlank { null },
-            taxId = ed.taxId.ifBlank { null },
-        )
-        contactEditorState = ed.copy(saving = true, failed = false, leaveConfirm = false)
-        rebuild()
-        boundScope.launch {
-            val result = runCatching {
-                withContext(Dispatchers.IO) {
-                    if (isAdd) store.createContact(draft) else store.updateContact(ed.contactId!!, draft)
-                }
-            }
-            if (repository !== repo || contactSession != token) return@launch
-            val current = contactEditorState ?: return@launch
-            result.fold(
-                onSuccess = { r ->
-                    when (r) {
-                        is ContactWriteResult.Saved -> {
-                            closeContactEditor()
-                            notice(if (isAdd) "已新增聯絡人 ${r.contact.name}" else "已更新聯絡人 ${r.contact.name}")
-                        }
-                        is ContactWriteResult.Existing -> {
-                            val reason = when {
-                                ContactMatcher.normalizePhone(current.phone)?.let { p ->
-                                    ContactMatcher.normalizePhone(r.contact.phone) == p
-                                } == true && ContactMatcher.normalizeEmail(current.email)?.let { e ->
-                                    ContactMatcher.normalizeEmail(r.contact.email) == e
-                                } == true -> "手機或 Email"
-                                ContactMatcher.normalizePhone(current.phone)?.let { p ->
-                                    ContactMatcher.normalizePhone(r.contact.phone) == p
-                                } == true -> "手機"
-                                else -> "Email"
-                            }
-                            contactEditorState = refreshEditor(
-                                current.copy(saving = false, existing = toContactCard(r.contact, current.knownBrands), existingReason = reason),
-                            )
-                            persistContactEditor()
-                            rebuild()
-                        }
-                        is ContactWriteResult.Invalid -> {
-                            contactEditorState = refreshEditor(current.copy(saving = false))
-                            rebuild()
-                        }
-                        else -> {
-                            contactEditorState = current.copy(saving = false, failed = true)
-                            persistContactEditor()
-                            rebuild()
-                        }
-                    }
-                },
-                onFailure = {
-                    contactEditorState = current.copy(saving = false, failed = true)
-                    persistContactEditor()
-                    rebuild()
-                },
-            )
-        }
-    }
+    override fun discardContactLeave() = contactEditor.discardLeave()
 
-    override fun deleteContact() {
-        val ed = contactEditorState ?: return
-        if (ed.saving) return
-        val contactId = ed.contactId ?: return
-        val store = contactsStore() ?: return
-        val deleting = runCatching { store.contact(contactId) }.getOrNull() ?: return
-        val deleted = runCatching { store.deleteContact(contactId) }.getOrDefault(false)
-        if (!deleted) {
-            contactEditorState = ed.copy(failed = true)
-            rebuild()
-            return
-        }
-        contactUndoCounter++
-        val undoId = "contact-delete:$contactUndoCounter"
-        contactUndo[undoId] = deleting
-        val repo = repository
-        boundScope.launch {
-            delay(MissySnackbarTiming.UNDOABLE_MILLIS)
-            if (repository === repo) contactUndo.remove(undoId)
-        }
-        closeContactEditor()
-        noticeWithUndo("已刪除聯絡人 ${deleting.name}", undoId)
-    }
+    override fun saveContact() = contactEditor.save()
 
-    private fun persistContactEditor() {
-        val ed = contactEditorState ?: return
-        val repo = repository ?: return
-        if (!ed.dirty) {
-            repo.clearContactEditorDraft()
-            return
-        }
-        val json = JSONObject()
-            .put("contactId", ed.contactId.orEmpty())
-            .put("brandId", ed.contextBrandId)
-            .put("brandName", ed.contextBrandName)
-            .put("screen", contactOriginScreen.name)
-            .put("dealId", contactOriginDealId.orEmpty())
-            .put("name", ed.name)
-            .put("phone", ed.phone)
-            .put("lineName", ed.lineName)
-            .put("email", ed.email)
-            .put("company", ed.company)
-            .put("title", ed.title)
-            .put("companyPhone", ed.companyPhone)
-            .put("phoneExtension", ed.phoneExtension)
-            .put("taxId", ed.taxId)
-            .put("moreExpanded", ed.moreExpanded)
-            .put("brands", JSONArray(ed.selectedBrandIds))
-        repo.setContactEditorDraftJson(json.toString())
-    }
+    override fun deleteContact() = contactEditor.delete()
 
-    private fun restoreContactEditorDraft(repo: MissyRepository) {
-        val raw = repo.contactEditorDraftJson() ?: return
-        val store = contactsStore() ?: return
-        runCatching {
-            val o = JSONObject(raw)
-            val contactId = o.optString("contactId").takeIf { it.isNotBlank() }
-            val bId = o.optString("brandId")
-            val bName = o.optString("brandName")
-            val brands = knownBrandViews(bId, bName)
-            val originalContact = contactId?.let { store.contact(it) }
-            if (contactId != null && originalContact == null) {
-                repo.clearContactEditorDraft()
-                return
-            }
-            val base = if (originalContact != null) {
-                editorFromContact(originalContact, bId, bName, brands)
-            } else {
-                blankEditor(bId, bName, brands)
-            }
-            val array = o.optJSONArray("brands")
-            val restoredBrands = buildList {
-                if (array != null) for (i in 0 until array.length()) array.optString(i).takeIf { it.isNotBlank() }?.let(::add)
-            }
-            val restored = base.copy(
-                name = o.optString("name"),
-                phone = o.optString("phone"),
-                lineName = o.optString("lineName"),
-                email = o.optString("email"),
-                company = o.optString("company"),
-                title = o.optString("title"),
-                companyPhone = o.optString("companyPhone"),
-                phoneExtension = o.optString("phoneExtension"),
-                taxId = o.optString("taxId"),
-                moreExpanded = o.optBoolean("moreExpanded", false),
-                selectedBrandIds = restoredBrands,
-            )
-            if (sameForm(restored, base)) {
-                repo.clearContactEditorDraft()
-                return
-            }
-            contactOriginScreen = runCatching { T1Screen.valueOf(o.optString("screen")) }.getOrDefault(T1Screen.Home)
-            contactOriginBrandId = bId
-            contactOriginDealId = o.optString("dealId").takeIf { it.isNotBlank() }
-            if (contactOriginScreen == T1Screen.Deal || contactOriginScreen == T1Screen.Brand) {
-                if (bId.isNotBlank()) brandId.value = bId
-                if (contactOriginScreen == T1Screen.Deal && contactOriginDealId != null) openedDealId = contactOriginDealId
-                _ui.value = _ui.value.copy(screen = contactOriginScreen)
-            }
-            contactOriginal = base
-            contactSession++
-            contactEditorState = refreshEditor(restored)
-            rebuild()
-        }.onFailure { repo.clearContactEditorDraft() }
-    }
+    override fun showExistingContact() = contactEditor.showExisting()
 
-    /** 信稿收件人選單與存回：草稿未確認品牌時回 null，只留直接打字。 */
-    private fun buildMailContacts(draftView: DraftView?): MailContactsView? {
-        val deal = draftView?.deal ?: return null
-        if (deal.status != DealAssignmentStateUi.CONFIRMED || deal.brandId.isBlank()) return null
-        val letter = draftView.letters.firstOrNull { it.channel == LetterChannel.LETTER_CHANNEL_EMAIL } ?: return null
-        val store = contactsStore() ?: return null
-        val brandId = deal.brandId
-        val brandName = deal.brandDisplayName.ifBlank { brandNameOf(brandId) }
-        val brands = knownBrandViews(brandId, brandName)
-        val raw = runCatching { store.contactsForBrand(brandId) }.getOrDefault(emptyList())
-        val recipient = letter.to.firstOrNull()
-        val matched = when {
-            recipient == null -> null
-            recipient.email.isNotBlank() -> raw.firstOrNull {
-                ContactMatcher.normalizeEmail(it.email) == ContactMatcher.normalizeEmail(recipient.email)
-            }
-            else -> raw.filter { it.name.trim() == recipient.name.trim() }.singleOrNull()
-        }
-        return MailContactsView(
-            letterId = letter.id,
-            brandId = brandId,
-            brandName = brandName,
-            contacts = raw.map { toContactCard(it, brands) },
-            recipientContactId = matched?.id,
-            recipientNoEmail = letter.to.any { it.email.isBlank() },
-            pickerOpen = mailPickerOpen && mailPickerLetterId == letter.id,
-            emailDraft = if (mailEmailLetterId == letter.id) mailEmailDraft else "",
-            updateFailed = if (mailFailedLetterId == letter.id) mailFailedMessage else null,
-        )
-    }
-
-    private fun contactBlocksNavigation(): Boolean {
-        val ed = contactEditorState ?: return false
-        if (ed.saving) return true
-        if (ed.dirty) {
-            contactEditorState = ed.copy(leaveConfirm = true)
-            rebuild()
-            return true
-        }
-        closeContactEditor()
-        return false
-    }
-
-    override fun openMailRecipientPicker(letterId: String) {
-        val mail = buildMailContacts(_ui.value.draft) ?: return
-        if (mail.letterId != letterId) return
-        mailPickerOpen = true
-        mailPickerLetterId = letterId
-        rebuild()
-    }
-
-    override fun dismissMailRecipientPicker() {
-        if (!mailPickerOpen) return
-        mailPickerOpen = false
-        mailPickerLetterId = null
-        rebuild()
-    }
-
-    override fun setContactMailEmail(letterId: String, text: String) {
-        mailEmailLetterId = letterId
-        mailEmailDraft = text
-        if (mailFailedLetterId == letterId) {
-            mailFailedLetterId = null
-            mailFailedMessage = null
-        }
-        rebuild()
-    }
-
-    override fun pickMailRecipient(letterId: String, contactId: String) {
-        val repo = repository ?: return
-        val mail = buildMailContacts(_ui.value.draft) ?: return
-        if (mail.letterId != letterId) return
-        val contact = runCatching { contactsStore()?.contact(contactId) }.getOrNull() ?: return
-        val recipient = Recipient.newBuilder().setName(contact.name).setEmail(contact.email.orEmpty()).build()
-        val id = repo.letterActionOnline(letterId, LetterActionKind.TO, recipients = listOf(recipient))
-        mailPickerOpen = false
-        mailPickerLetterId = null
-        if (id == null) {
-            mailFailedLetterId = letterId
-            mailFailedMessage = "信稿沒有更新，再試一次。"
-            notice("現在沒有網路，信稿沒有更新")
-            rebuild()
-            return
-        }
-        mailFailedLetterId = null
-        mailFailedMessage = null
-        if (mailEmailLetterId == letterId) {
-            mailEmailLetterId = null
-            mailEmailDraft = ""
-        }
-        noticeWithUndo("已改好收件人", id)
-        rebuild()
-    }
-
-    override fun storeBackContactEmail(letterId: String) {
-        val repo = repository ?: return
-        val mail = buildMailContacts(_ui.value.draft) ?: return
-        if (mail.letterId != letterId || !mail.recipientNoEmail) return
-        val contactId = mail.recipientContactId ?: return
-        val email = mail.emailDraft.trim()
-        if (!ContactRules.emailValid(email)) return
-        val store = contactsStore() ?: return
-        val contact = runCatching { store.contact(contactId) }.getOrNull() ?: return
-        val draft = ContactDraft(
-            name = contact.name,
-            brandIds = contact.brandIds,
-            phone = contact.phone,
-            companyPhone = contact.companyPhone,
-            phoneExtension = contact.phoneExtension,
-            lineName = contact.lineName,
-            email = email,
-            company = contact.company,
-            title = contact.title,
-            taxId = contact.taxId,
-        )
-        val update = runCatching { store.updateContact(contactId, draft) }.getOrNull()
-        if (update !is ContactWriteResult.Saved) {
-            mailFailedLetterId = letterId
-            mailFailedMessage = if (update is ContactWriteResult.Existing) "這個 Email 已有聯絡人" else "沒有存進聯絡人，內容都還在。"
-            rebuild()
-            return
-        }
-        val saved = update.contact
-        val letter = _ui.value.draft?.letters?.firstOrNull { it.id == letterId }
-        val existing = letter?.to.orEmpty()
-        val nextRecipient = Recipient.newBuilder().setName(saved.name).setEmail(saved.email.orEmpty()).build()
-        val recipients = when {
-            existing.isEmpty() -> listOf(nextRecipient)
-            existing.any { it.email.isBlank() && it.name.trim() == saved.name.trim() } ->
-                existing.map { if (it.email.isBlank() && it.name.trim() == saved.name.trim()) nextRecipient else it }
-            existing.any { it.email.isBlank() } -> existing.map { if (it.email.isBlank()) nextRecipient else it }
-            else -> listOf(nextRecipient)
-        }
-        val id = repo.letterActionOnline(letterId, LetterActionKind.TO, recipients = recipients)
-        if (id == null) {
-            mailFailedLetterId = letterId
-            mailFailedMessage = "聯絡人已存好，信稿沒有更新。"
-            rebuild()
-            return
-        }
-        mailFailedLetterId = null
-        mailFailedMessage = null
-        mailEmailLetterId = null
-        mailEmailDraft = ""
-        noticeWithUndo("已存回 ${saved.name}，並更新信稿收件人", id)
-        rebuild()
-    }
-
+    override fun dismissExistingContact() = contactEditor.dismissExisting()
     // ------------------------------------------------------------ 映射
 
     private fun toRecording(ui: RecordingUi): RecordingView = RecordingView(
@@ -3163,7 +2635,7 @@ class T1Presenter(
         brandId = page.brandId,
         brandDisplayName = page.brandDisplayName,
         deals = page.deals.map(::toDealSummary),
-        contacts = contactCardsForBrand(page.brandId, page.brandDisplayName),
+        contacts = contactEditor.cardsForBrand(page.brandId, page.brandDisplayName),
     )
 
     private fun toSync(ui: MutationSyncUi): MutationSyncView {

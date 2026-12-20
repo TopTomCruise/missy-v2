@@ -155,11 +155,7 @@ enum class T1StateId(val group: String, val label: String) {
     K8("K", "新增聯絡人・儲存失敗"),
     K9("K", "新增聯絡人・儲存中"),
     K10("K", "編輯聯絡人"),
-    K11("K", "信稿・收件人沒有 Email"),
-    K12("K", "信稿・選收件人"),
-    K13("K", "信稿・收件人已選"),
-    K14("K", "信稿・存回失敗可重試"),
-    K15("K", "品牌頁・晴禾生活（一人多品牌）"),
+    K11("K", "品牌頁・晴禾生活（一人多品牌）"),
 }
 
 enum class T1Screen { Home, Recording, Processing, Draft, Pager, Transcript, Due, Settings, Brand, Deal, CallRecording }
@@ -454,19 +450,6 @@ data class ContactEditorView(
 ) {
     val isAdd: Boolean get() = contactId == null
 }
-
-/** 信稿收件人選單與「存回」狀態；草稿未確認品牌時整份為 null（只留直接打字）。 */
-data class MailContactsView(
-    val letterId: String = "",
-    val brandId: String = "",
-    val brandName: String = "",
-    val contacts: List<ContactCardView> = emptyList(),
-    val recipientContactId: String? = null,
-    val recipientNoEmail: Boolean = false,
-    val pickerOpen: Boolean = false,
-    val emailDraft: String = "",
-    val updateFailed: String? = null,
-)
 
 data class DraftView(
     val draftId: String,
@@ -1031,12 +1014,6 @@ interface T1Actions {
     fun deleteContact() = Unit
     fun showExistingContact() = Unit
     fun dismissExistingContact() = Unit
-    /** 信稿收件人：選品牌聯絡人、存回 Email；寫進信稿仍走既有連網規則。 */
-    fun openMailRecipientPicker(letterId: String) = Unit
-    fun dismissMailRecipientPicker() = Unit
-    fun pickMailRecipient(letterId: String, contactId: String) = Unit
-    fun setContactMailEmail(letterId: String, text: String) = Unit
-    fun storeBackContactEmail(letterId: String) = Unit
 
     /** 票 #183：設定列的「通話自動錄音」入口與頁面動作。 */
     fun openCallHelperPage() = Unit
@@ -1063,8 +1040,6 @@ data class T1Ui(
     val dealPage: DealSummaryView? = null,
     /** 票 #230：新增／編輯聯絡人全頁；null＝不在編輯頁。 */
     val contactEditor: ContactEditorView? = null,
-    /** 票 #230：信稿收件人選單；草稿未確認品牌時 null。 */
-    val mailContacts: MailContactsView? = null,
     val due: DueView? = null,
     val dueEdit: DueEditView? = null,
     val transcript: TranscriptView? = null,

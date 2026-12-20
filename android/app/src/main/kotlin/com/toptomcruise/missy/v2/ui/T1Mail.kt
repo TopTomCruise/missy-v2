@@ -17,14 +17,10 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Email
-import androidx.compose.material.icons.rounded.KeyboardArrowRight
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -45,7 +41,6 @@ import com.toptomcruise.missy.v2.LetterChannel
 import com.toptomcruise.missy.v2.LetterField
 import com.toptomcruise.missy.v2.Recipient
 import com.toptomcruise.missy.v2.SuggestionDecisionKind
-import com.toptomcruise.missy.v2.data.contact.ContactRules
 import com.toptomcruise.missy.v2.data.draft.LetterActionKind
 import com.toptomcruise.missy.v2.data.draft.LetterBody
 import com.toptomcruise.missy.v2.data.draft.SuggestionDecisionAvailability
@@ -99,12 +94,6 @@ fun MailTab(ui: T1Ui, draft: DraftView, session: DraftSession, actions: T1Action
     val letterSync = draft.letterSync[email.id] ?: MutationSyncView.Synced
     val mailShape = RoundedCornerShape(MissyRadii.card)
     val innerCorner = concentricRadius(MissyRadii.card, MissySpacing.x16)
-    val mail = ui.mailContacts?.takeIf { it.letterId == email.id }
-    val startDirect: () -> Unit = {
-        session.toDraft = actions.letterDraft(email.id, LetterField.LETTER_FIELD_TO)
-            ?: email.to.joinToString(", ") { recipientLabel(it) }
-        session.edit = LetterFieldUi.To
-    }
     val emailCard: @Composable () -> Unit = {
     Column(
         Modifier
@@ -153,35 +142,24 @@ fun MailTab(ui: T1Ui, draft: DraftView, session: DraftSession, actions: T1Action
                 Chip("離線${NO_BREAK_SPACE}·${NO_BREAK_SPACE}改好的內容先存在手機", MissyColors.raised, MissyColors.textPrimary, outlined = true)
             }
         }
-        if (mail != null && session.edit != LetterFieldUi.To) {
-            ContactRecipientRow(email, mail, onOpen = { actions.openMailRecipientPicker(email.id) })
-        } else {
-            MailField(
-                label = "收件人",
-                value = if (session.edit == LetterFieldUi.To) session.toDraft else email.to.joinToString(", ") { recipientLabel(it) },
-                isEditing = session.edit == LetterFieldUi.To,
-                onChange = {
-                    session.toDraft = it
-                    actions.setLetterDraft(email.id, LetterField.LETTER_FIELD_TO, it)
-                },
-                onStart = startDirect,
-                autoFocus = session.edit == LetterFieldUi.To,
-                keyboardTypeEmail = true,
-                openTag = "letter-open:TO:${email.id}",
-            )
-        }
-        if (mail != null) {
-            ContactMailExtras(
-                email = email,
-                mail = mail,
-                editing = session.edit == LetterFieldUi.To,
-                onDirect = {
-                    actions.dismissMailRecipientPicker()
-                    startDirect()
-                },
-                actions = actions,
-            )
-        }
+        MailField(
+            label = "收件人",
+            value = if (session.edit == LetterFieldUi.To) session.toDraft else email.to.joinToString(", ") { recipientLabel(it) },
+            isEditing = session.edit == LetterFieldUi.To,
+            onChange = {
+                session.toDraft = it
+                actions.setLetterDraft(email.id, LetterField.LETTER_FIELD_TO, it)
+            },
+            onStart = {
+                // 改到一半斷網或 App 被殺：本機留著的那一份先拿回來，不從雲端那版重打。
+                session.toDraft = actions.letterDraft(email.id, LetterField.LETTER_FIELD_TO)
+                    ?: email.to.joinToString(", ") { recipientLabel(it) }
+                session.edit = LetterFieldUi.To
+            },
+            autoFocus = session.edit == LetterFieldUi.To,
+            keyboardTypeEmail = true,
+            openTag = "letter-open:TO:${email.id}",
+        )
         MailField(
             label = "主旨",
             value = if (session.edit == LetterFieldUi.Subject) session.subjectDraft else email.subject,
@@ -317,139 +295,6 @@ fun MailTab(ui: T1Ui, draft: DraftView, session: DraftSession, actions: T1Action
     }
     }
     emailCard()
-    if (mail != null && mail.pickerOpen) {
-        RecipientPickerSheet(
-            mail = mail,
-            onPick = { contactId -> actions.pickMailRecipient(email.id, contactId) },
-            onDirect = {
-                actions.dismissMailRecipientPicker()
-                startDirect()
-            },
-            onDismiss = actions::dismissMailRecipientPicker,
-        )
-    }
-}
-
-@Composable
-private fun ContactRecipientRow(email: LetterView, mail: MailContactsView, onOpen: () -> Unit) {
-    Row(
-        Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(MissySpacing.x8),
-    ) {
-        T1Text("收件人", MissyType.meta, modifier = Modifier.width(44.dp))
-        Row(
-            Modifier
-                .weight(1f)
-                .heightIn(min = MissySizes.minTouch)
-                .testTag("letter-open:TO:${email.id}")
-                .clickable(role = Role.Button, onClick = onOpen)
-                .padding(vertical = MissySpacing.x8),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(MissySpacing.x8),
-        ) {
-            Body(email.to.joinToString(", ") { recipientLabel(it) }.ifEmpty { "未填寫" }, Modifier.weight(1f))
-            if (mail.recipientNoEmail) {
-                Chip("沒有 Email", MissyColors.highlighterTint, MissyColors.highlighterText)
-            }
-            Icon(Icons.Rounded.KeyboardArrowRight, contentDescription = null, tint = MissyColors.iconMuted)
-        }
-    }
-}
-
-@Composable
-private fun ContactMailExtras(
-    email: LetterView,
-    mail: MailContactsView,
-    editing: Boolean,
-    onDirect: () -> Unit,
-    actions: T1Actions,
-) {
-    Column(verticalArrangement = Arrangement.spacedBy(MissySpacing.x8)) {
-        if (!editing) {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(MissySpacing.x8)) {
-                SmallPillButton(
-                    "從聯絡人選",
-                    onClick = { actions.openMailRecipientPicker(email.id) },
-                    modifier = Modifier.testTag("letter-open:CONTACT:${email.id}"),
-                )
-                SmallPillButton(
-                    "直接打字",
-                    onClick = onDirect,
-                    modifier = Modifier.testTag("letter-open:DIRECT_TYPING:${email.id}"),
-                )
-            }
-        }
-        if (!editing && mail.recipientNoEmail && mail.recipientContactId != null) {
-            T1Text("Email", MissyType.label, MissyColors.textSecondary)
-            T1Input(
-                value = mail.emailDraft,
-                onValueChange = { actions.setContactMailEmail(email.id, it) },
-                singleLine = true,
-                placeholder = "直接打 Email",
-                modifier = Modifier.fillMaxWidth().testTag("contact-store-email"),
-                action = {
-                    PrimaryPillButton(
-                        if (mail.updateFailed != null) "再試一次" else "存回",
-                        onClick = { actions.storeBackContactEmail(email.id) },
-                        enabled = ContactRules.emailValid(mail.emailDraft),
-                        modifier = Modifier.testTag("letter-open:STORE_BACK:${email.id}"),
-                    )
-                },
-            )
-        }
-        if (!editing) {
-            mail.updateFailed?.let { message ->
-                Meta(message, color = MissyColors.highlighterText, modifier = Modifier.testTag("contact-mail-update-failed"))
-            }
-        }
-    }
-}
-
-@Composable
-private fun RecipientPickerSheet(
-    mail: MailContactsView,
-    onPick: (String) -> Unit,
-    onDirect: () -> Unit,
-    onDismiss: () -> Unit,
-) {
-    MissyBottomSheet(title = "選收件人", onDismissRequest = onDismiss) {
-        Meta("${mail.brandName}的聯絡人")
-        Spacer(Modifier.height(MissySpacing.x8))
-        Column(Modifier.fillMaxWidth()) {
-            if (mail.contacts.isEmpty()) Meta("這個品牌還沒有聯絡人")
-            mail.contacts.forEach { contact ->
-                val selected = contact.id == mail.recipientContactId
-                Row(
-                    Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = MissySizes.rowMinHeight)
-                        .clip(RoundedCornerShape(MissyRadii.row))
-                        .clickable(role = Role.Button) { onPick(contact.id) }
-                        .testTag("recipient-row:${contact.id}")
-                        .padding(horizontal = MissySpacing.x8, vertical = MissySpacing.x8),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(MissySpacing.x12),
-                ) {
-                    BrandMonogram(contact.name.ifBlank { "?" }.take(1), 36, tone = 1)
-                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(MissySpacing.x8)) {
-                            T1Text(contact.name, MissyType.titleRow)
-                            if (contact.title.isNotBlank()) Meta(contact.title)
-                        }
-                        Meta(contact.email.ifBlank { "沒有 Email" })
-                    }
-                    if (selected) {
-                        Icon(Icons.Rounded.Check, contentDescription = "目前選取", tint = MissyColors.textPrimary, modifier = Modifier.size(20.dp))
-                    } else {
-                        Icon(Icons.Rounded.KeyboardArrowRight, contentDescription = null, tint = MissyColors.iconMuted)
-                    }
-                }
-            }
-            Spacer(Modifier.height(MissySpacing.x8))
-            SecondaryPillButton("直接打字", onClick = onDirect, fill = true, modifier = Modifier.testTag("recipient-direct"))
-        }
-    }
 }
 
 @Composable

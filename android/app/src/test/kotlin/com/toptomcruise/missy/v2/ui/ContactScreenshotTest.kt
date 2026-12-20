@@ -46,8 +46,7 @@ class ContactScreenshotTest {
         val out = File("build/reports/contacts-230").apply { mkdirs() }
         val states = listOf(
             T1StateId.K1, T1StateId.K2, T1StateId.K3, T1StateId.K4, T1StateId.K5, T1StateId.K6,
-            T1StateId.K7, T1StateId.K8, T1StateId.K9, T1StateId.K10, T1StateId.K11, T1StateId.K12,
-            T1StateId.K13, T1StateId.K14, T1StateId.K15,
+            T1StateId.K7, T1StateId.K8, T1StateId.K9, T1StateId.K10, T1StateId.K11,
         )
         for (id in states) {
             for (fontScale in listOf(1f, 1.3f)) {
