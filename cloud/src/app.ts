@@ -964,6 +964,19 @@ export function createApp(overrides: Partial<AppDeps> = {}): Hono<AppEnv> {
     return jsonResponse(JSON.parse(result), 200);
   });
 
+  /** 按完成套用更新建議（票 #223）：內容一律用雲端存的建議，整份套用或全部不動。 */
+  registerRoute(app, { method: "POST", path: "/v1/deals/:dealId/update-suggestions/:suggestionId/apply", name: "deal_update_apply" }, async (c) => {
+    const raw = await bodyText(c);
+    const result = await durableObject(c).applyDealUpdateSuggestion(
+      workspace(c),
+      c.req.param("dealId"),
+      c.req.param("suggestionId"),
+      raw,
+      deps.now(),
+    );
+    return jsonResponse(JSON.parse(result), 200);
+  });
+
   /** 歸案：確認、改選、開新案都是同一個指令；改選失敗（含版本被別人推進）就全部不動。 */
   registerRoute(app, { method: "POST", path: "/v1/drafts/:draftId/assignments", name: "draft_assign" }, async (c) => {
     const raw = await bodyText(c);

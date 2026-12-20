@@ -506,6 +506,44 @@ private static final long serialVersionUID = 0L;
     }
   }
 
+  public static final int CLOSE_SOURCE_FIELD_NUMBER = 14;
+  private com.toptomcruise.missy.v2.TodoCloseSource closeSource_;
+  /**
+   * <pre>
+   * 因更新狀況建議收掉時的來源；業務自己按完成的待辦沒有這個欄位。
+   * </pre>
+   *
+   * <code>.missy.v2.TodoCloseSource close_source = 14 [json_name = "closeSource"];</code>
+   * @return Whether the closeSource field is set.
+   */
+  @java.lang.Override
+  public boolean hasCloseSource() {
+    return ((bitField0_ & 0x00000008) != 0);
+  }
+  /**
+   * <pre>
+   * 因更新狀況建議收掉時的來源；業務自己按完成的待辦沒有這個欄位。
+   * </pre>
+   *
+   * <code>.missy.v2.TodoCloseSource close_source = 14 [json_name = "closeSource"];</code>
+   * @return The closeSource.
+   */
+  @java.lang.Override
+  public com.toptomcruise.missy.v2.TodoCloseSource getCloseSource() {
+    return closeSource_ == null ? com.toptomcruise.missy.v2.TodoCloseSource.getDefaultInstance() : closeSource_;
+  }
+  /**
+   * <pre>
+   * 因更新狀況建議收掉時的來源；業務自己按完成的待辦沒有這個欄位。
+   * </pre>
+   *
+   * <code>.missy.v2.TodoCloseSource close_source = 14 [json_name = "closeSource"];</code>
+   */
+  @java.lang.Override
+  public com.toptomcruise.missy.v2.TodoCloseSourceOrBuilder getCloseSourceOrBuilder() {
+    return closeSource_ == null ? com.toptomcruise.missy.v2.TodoCloseSource.getDefaultInstance() : closeSource_;
+  }
+
   private byte memoizedIsInitialized = -1;
   @java.lang.Override
   public final boolean isInitialized() {
@@ -558,6 +596,9 @@ private static final long serialVersionUID = 0L;
     }
     if (!com.google.protobuf.GeneratedMessage.isStringEmpty(dealId_)) {
       com.google.protobuf.GeneratedMessage.writeString(output, 13, dealId_);
+    }
+    if (((bitField0_ & 0x00000008) != 0)) {
+      output.writeMessage(14, getCloseSource());
     }
     getUnknownFields().writeTo(output);
   }
@@ -618,6 +659,10 @@ private static final long serialVersionUID = 0L;
     if (!com.google.protobuf.GeneratedMessage.isStringEmpty(dealId_)) {
       size += com.google.protobuf.GeneratedMessage.computeStringSize(13, dealId_);
     }
+    if (((bitField0_ & 0x00000008) != 0)) {
+      size += com.google.protobuf.CodedOutputStream
+        .computeMessageSize(14, getCloseSource());
+    }
     size += getUnknownFields().getSerializedSize();
     memoizedSize = size;
     return size;
@@ -667,6 +712,11 @@ private static final long serialVersionUID = 0L;
         .equals(other.getReminderTitle())) return false;
     if (!getDealId()
         .equals(other.getDealId())) return false;
+    if (hasCloseSource() != other.hasCloseSource()) return false;
+    if (hasCloseSource()) {
+      if (!getCloseSource()
+          .equals(other.getCloseSource())) return false;
+    }
     if (!getUnknownFields().equals(other.getUnknownFields())) return false;
     return true;
   }
@@ -714,6 +764,10 @@ private static final long serialVersionUID = 0L;
     hash = (53 * hash) + getReminderTitle().hashCode();
     hash = (37 * hash) + DEAL_ID_FIELD_NUMBER;
     hash = (53 * hash) + getDealId().hashCode();
+    if (hasCloseSource()) {
+      hash = (37 * hash) + CLOSE_SOURCE_FIELD_NUMBER;
+      hash = (53 * hash) + getCloseSource().hashCode();
+    }
     hash = (29 * hash) + getUnknownFields().hashCode();
     memoizedHashCode = hash;
     return hash;
@@ -847,6 +901,7 @@ private static final long serialVersionUID = 0L;
         internalGetDueFieldBuilder();
         internalGetSourceRefFieldBuilder();
         internalGetSnoozedUntilFieldBuilder();
+        internalGetCloseSourceFieldBuilder();
       }
     }
     @java.lang.Override
@@ -879,6 +934,11 @@ private static final long serialVersionUID = 0L;
       revision_ = 0L;
       reminderTitle_ = "";
       dealId_ = "";
+      closeSource_ = null;
+      if (closeSourceBuilder_ != null) {
+        closeSourceBuilder_.dispose();
+        closeSourceBuilder_ = null;
+      }
       return this;
     }
 
@@ -962,6 +1022,12 @@ private static final long serialVersionUID = 0L;
       if (((from_bitField0_ & 0x00001000) != 0)) {
         result.dealId_ = dealId_;
       }
+      if (((from_bitField0_ & 0x00002000) != 0)) {
+        result.closeSource_ = closeSourceBuilder_ == null
+            ? closeSource_
+            : closeSourceBuilder_.build();
+        to_bitField0_ |= 0x00000008;
+      }
       result.bitField0_ |= to_bitField0_;
     }
 
@@ -1034,6 +1100,9 @@ private static final long serialVersionUID = 0L;
         dealId_ = other.dealId_;
         bitField0_ |= 0x00001000;
         onChanged();
+      }
+      if (other.hasCloseSource()) {
+        mergeCloseSource(other.getCloseSource());
       }
       this.mergeUnknownFields(other.getUnknownFields());
       onChanged();
@@ -1133,6 +1202,13 @@ private static final long serialVersionUID = 0L;
               bitField0_ |= 0x00001000;
               break;
             } // case 106
+            case 114: {
+              input.readMessage(
+                  internalGetCloseSourceFieldBuilder().getBuilder(),
+                  extensionRegistry);
+              bitField0_ |= 0x00002000;
+              break;
+            } // case 114
             default: {
               if (!super.parseUnknownField(input, extensionRegistry, tag)) {
                 done = true; // was an endgroup tag
@@ -2339,6 +2415,163 @@ private static final long serialVersionUID = 0L;
       bitField0_ |= 0x00001000;
       onChanged();
       return this;
+    }
+
+    private com.toptomcruise.missy.v2.TodoCloseSource closeSource_;
+    private com.google.protobuf.SingleFieldBuilder<
+        com.toptomcruise.missy.v2.TodoCloseSource, com.toptomcruise.missy.v2.TodoCloseSource.Builder, com.toptomcruise.missy.v2.TodoCloseSourceOrBuilder> closeSourceBuilder_;
+    /**
+     * <pre>
+     * 因更新狀況建議收掉時的來源；業務自己按完成的待辦沒有這個欄位。
+     * </pre>
+     *
+     * <code>.missy.v2.TodoCloseSource close_source = 14 [json_name = "closeSource"];</code>
+     * @return Whether the closeSource field is set.
+     */
+    public boolean hasCloseSource() {
+      return ((bitField0_ & 0x00002000) != 0);
+    }
+    /**
+     * <pre>
+     * 因更新狀況建議收掉時的來源；業務自己按完成的待辦沒有這個欄位。
+     * </pre>
+     *
+     * <code>.missy.v2.TodoCloseSource close_source = 14 [json_name = "closeSource"];</code>
+     * @return The closeSource.
+     */
+    public com.toptomcruise.missy.v2.TodoCloseSource getCloseSource() {
+      if (closeSourceBuilder_ == null) {
+        return closeSource_ == null ? com.toptomcruise.missy.v2.TodoCloseSource.getDefaultInstance() : closeSource_;
+      } else {
+        return closeSourceBuilder_.getMessage();
+      }
+    }
+    /**
+     * <pre>
+     * 因更新狀況建議收掉時的來源；業務自己按完成的待辦沒有這個欄位。
+     * </pre>
+     *
+     * <code>.missy.v2.TodoCloseSource close_source = 14 [json_name = "closeSource"];</code>
+     */
+    public Builder setCloseSource(com.toptomcruise.missy.v2.TodoCloseSource value) {
+      if (closeSourceBuilder_ == null) {
+        if (value == null) {
+          throw new NullPointerException();
+        }
+        closeSource_ = value;
+      } else {
+        closeSourceBuilder_.setMessage(value);
+      }
+      bitField0_ |= 0x00002000;
+      onChanged();
+      return this;
+    }
+    /**
+     * <pre>
+     * 因更新狀況建議收掉時的來源；業務自己按完成的待辦沒有這個欄位。
+     * </pre>
+     *
+     * <code>.missy.v2.TodoCloseSource close_source = 14 [json_name = "closeSource"];</code>
+     */
+    public Builder setCloseSource(
+        com.toptomcruise.missy.v2.TodoCloseSource.Builder builderForValue) {
+      if (closeSourceBuilder_ == null) {
+        closeSource_ = builderForValue.build();
+      } else {
+        closeSourceBuilder_.setMessage(builderForValue.build());
+      }
+      bitField0_ |= 0x00002000;
+      onChanged();
+      return this;
+    }
+    /**
+     * <pre>
+     * 因更新狀況建議收掉時的來源；業務自己按完成的待辦沒有這個欄位。
+     * </pre>
+     *
+     * <code>.missy.v2.TodoCloseSource close_source = 14 [json_name = "closeSource"];</code>
+     */
+    public Builder mergeCloseSource(com.toptomcruise.missy.v2.TodoCloseSource value) {
+      if (closeSourceBuilder_ == null) {
+        if (((bitField0_ & 0x00002000) != 0) &&
+          closeSource_ != null &&
+          closeSource_ != com.toptomcruise.missy.v2.TodoCloseSource.getDefaultInstance()) {
+          getCloseSourceBuilder().mergeFrom(value);
+        } else {
+          closeSource_ = value;
+        }
+      } else {
+        closeSourceBuilder_.mergeFrom(value);
+      }
+      if (closeSource_ != null) {
+        bitField0_ |= 0x00002000;
+        onChanged();
+      }
+      return this;
+    }
+    /**
+     * <pre>
+     * 因更新狀況建議收掉時的來源；業務自己按完成的待辦沒有這個欄位。
+     * </pre>
+     *
+     * <code>.missy.v2.TodoCloseSource close_source = 14 [json_name = "closeSource"];</code>
+     */
+    public Builder clearCloseSource() {
+      bitField0_ = (bitField0_ & ~0x00002000);
+      closeSource_ = null;
+      if (closeSourceBuilder_ != null) {
+        closeSourceBuilder_.dispose();
+        closeSourceBuilder_ = null;
+      }
+      onChanged();
+      return this;
+    }
+    /**
+     * <pre>
+     * 因更新狀況建議收掉時的來源；業務自己按完成的待辦沒有這個欄位。
+     * </pre>
+     *
+     * <code>.missy.v2.TodoCloseSource close_source = 14 [json_name = "closeSource"];</code>
+     */
+    public com.toptomcruise.missy.v2.TodoCloseSource.Builder getCloseSourceBuilder() {
+      bitField0_ |= 0x00002000;
+      onChanged();
+      return internalGetCloseSourceFieldBuilder().getBuilder();
+    }
+    /**
+     * <pre>
+     * 因更新狀況建議收掉時的來源；業務自己按完成的待辦沒有這個欄位。
+     * </pre>
+     *
+     * <code>.missy.v2.TodoCloseSource close_source = 14 [json_name = "closeSource"];</code>
+     */
+    public com.toptomcruise.missy.v2.TodoCloseSourceOrBuilder getCloseSourceOrBuilder() {
+      if (closeSourceBuilder_ != null) {
+        return closeSourceBuilder_.getMessageOrBuilder();
+      } else {
+        return closeSource_ == null ?
+            com.toptomcruise.missy.v2.TodoCloseSource.getDefaultInstance() : closeSource_;
+      }
+    }
+    /**
+     * <pre>
+     * 因更新狀況建議收掉時的來源；業務自己按完成的待辦沒有這個欄位。
+     * </pre>
+     *
+     * <code>.missy.v2.TodoCloseSource close_source = 14 [json_name = "closeSource"];</code>
+     */
+    private com.google.protobuf.SingleFieldBuilder<
+        com.toptomcruise.missy.v2.TodoCloseSource, com.toptomcruise.missy.v2.TodoCloseSource.Builder, com.toptomcruise.missy.v2.TodoCloseSourceOrBuilder> 
+        internalGetCloseSourceFieldBuilder() {
+      if (closeSourceBuilder_ == null) {
+        closeSourceBuilder_ = new com.google.protobuf.SingleFieldBuilder<
+            com.toptomcruise.missy.v2.TodoCloseSource, com.toptomcruise.missy.v2.TodoCloseSource.Builder, com.toptomcruise.missy.v2.TodoCloseSourceOrBuilder>(
+                getCloseSource(),
+                getParentForChildren(),
+                isClean());
+        closeSource_ = null;
+      }
+      return closeSourceBuilder_;
     }
 
     // @@protoc_insertion_point(builder_scope:missy.v2.TodoCard)

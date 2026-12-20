@@ -23,9 +23,14 @@ import {
   tokenFor,
   uniqueWorkspace,
   workspaceRows,
+  type BrandFactJson,
+  type BrandFactMutationResultJson,
   type DealJson,
+  type DealMutationResultJson,
   type DealSnapshotJson,
   type DraftJson,
+  type ReceiptJson,
+  type TodoJson,
 } from "./support";
 
 interface UpdateItemJson {
@@ -123,6 +128,89 @@ async function alarmOf(workspace: string): Promise<number | null> {
 
 async function updateContext(token: string) {
   return contextFrom(await verifySessionToken(env.DEV_TOKEN_SECRET, token, Math.floor(Date.now() / 1000)));
+}
+
+interface ApplyItemResultJson {
+  index: number;
+  item?: UpdateItemJson;
+  applied?: boolean;
+  reason?: string;
+  previousFact?: BrandFactJson;
+}
+
+interface ApplyResultJson {
+  receipt: ReceiptJson;
+  items: ApplyItemResultJson[];
+  facts: BrandFactJson[];
+  todos: TodoJson[];
+}
+
+async function applySuggestion(
+  app: UpdateApp,
+  token: string,
+  workspace: string,
+  dealId: string,
+  suggestionId: string,
+  clientMutationId: string,
+  baseRevision = "0",
+): Promise<Awaited<ReturnType<typeof call<ApplyResultJson & { error?: { code: string; message: string } }>>>> {
+  return call<ApplyResultJson & { error?: { code: string; message: string } }>(
+    app,
+    "POST",
+    `/v1/deals/${dealId}/update-suggestions/${suggestionId}/apply`,
+    {
+      token,
+      json: {
+        mutation: {
+          workspaceId: workspace,
+          clientMutationId,
+          entityId: suggestionId,
+          baseRevision,
+        },
+      },
+    },
+  );
+}
+
+
+function protoTime(ms: number): string {
+  return new Date(ms).toISOString().replace(".000Z", "Z");
+}
+
+function ticketPlan(dealId: string): DraftPlan {
+  return {
+    ...FIXED_DRAFT_PLAN,
+    dealId,
+    customerHopes: [
+      { text: "目前三店", sourceRef: { startMs: 0, endMs: 500, excerpt: "目前三店" } },
+    ],
+    todos: [
+      {
+        text: "週五寄五店導入時程給林經理",
+        dueDate: "2026-12-19",
+        quickReplies: ["這週五前", "下週一前"],
+        acceptsInput: true,
+        reminderTitle: "寄五店導入時程",
+      },
+      { text: "整理 POS 欄位對照表寄給林經理", dueDate: "2026-12-14" },
+      { text: "安排首週導入訓練", dueDate: "2026-12-21" },
+    ],
+  };
+}
+
+async function seedWithPlan(
+  token: string,
+  workspace: string,
+  recordingId: string,
+  planFor: (dealId: string) => DraftPlan,
+  options: { shortName?: string } = {},
+): Promise<{ deal: DealJson; draft: DraftJson; snapshot: DealSnapshotJson }> {
+  const seedApp = makeApp();
+  const deal = await createDeal(seedApp, token, workspace, `cm_seed_${recordingId}`, options.shortName ?? "五店擴點");
+  const planApp = makeApp({ providers: createFakeProviders({ llm: { plan: planFor(deal.dealId) } }) });
+  const draft = await createDraft(planApp, token, recordingId);
+  const snapshot = await snapshotOf(seedApp, token, deal.dealId);
+  return { deal, draft, snapshot };
 }
 
 async function storedUpdateStrings(workspace: string): Promise<{ suggestions: string[]; items: string[]; claims: string[]; statuses: number[] }> {
@@ -1047,4 +1135,903 @@ describe("更新狀況：案情的更新建議（票 #222）", () => {
       { seed: 1, numRuns: 4 },
     );
   }, 120_000);
+
+describe("更新狀況：按完成套用（票 #223）", () => {
+  beforeEach(resetGlobalUsage);
+
+  it("票上例子：完成後新增業務補充案情、收掉週五待辦並留來源，其他待辦與別案不變", async () => {
+    const workspace = uniqueWorkspace();
+    const token = await tokenFor(workspace);
+    const fixedNow = Date.UTC(2026, 11, 20, 6, 0, 0);
+    const seeded = await seedWithPlan(token, workspace, "rec_apply_ticket", ticketPlan);
+    const other = await seedCase(token, workspace, { recordingId: "rec_apply_other", shortName: "別的案子" });
+    const before = seeded.snapshot;
+    const friday = before.todos.find((todo) => todo.text === "週五寄五店導入時程給林經理");
+    expect(friday).toBeDefined();
+    const quote = "林經理剛來電，說本季先暫緩";
+    const app = makeApp({
+      now: () => fixedNow,
+      providers: createFakeProviders({
+        llm: {
+          dealUpdate: () => ({
+            items: [
+              { kind: "add_fact", text: "本季先暫緩", quote },
+              { kind: "close_todo", todoId: friday?.todoId, quote },
+            ],
+          }),
+        },
+      }),
+    });
+
+    const created = await submit(app, token, seeded.deal.dealId, quote, "cm_apply_ticket_create");
+    expect(created.status).toBe(201);
+    expect(created.body.status).toBe("DEAL_UPDATE_STATUS_PENDING");
+    const beforeRows = JSON.parse(await workspaceRows(workspace)) as Record<string, unknown[]>;
+
+    const applied = await applySuggestion(app, token, workspace, seeded.deal.dealId, created.body.suggestionId, "cm_apply_ticket");
+
+    expect(applied.status).toBe(200);
+    expect(applied.body.receipt.status).toBe("RECEIPT_STATUS_APPLIED");
+    expect(applied.body.receipt.mutation.clientMutationId).toBe("cm_apply_ticket");
+    expect(applied.body.receipt.mutation.entityId).toBe(created.body.suggestionId);
+    expect(applied.body.receipt.appliedAt).toBe(protoTime(fixedNow));
+    expect(applied.body.items.map((item) => item.applied ?? false)).toEqual([true, true]);
+    expect(applied.body.items[0]?.item).toEqual({ addFact: { text: "本季先暫緩", quote } });
+    expect(applied.body.items[1]?.item).toEqual({
+      closeTodo: { todoId: friday?.todoId, quote, baseRevision: friday?.revision },
+    });
+
+    const fact = applied.body.facts.find((item) => item.text === "本季先暫緩");
+    expect(fact).toBeDefined();
+    expect(fact?.state).toBe("BRAND_FACT_STATE_CONFIRMED");
+    expect(fact?.dealId).toBe(seeded.deal.dealId);
+    expect(fact?.source).toEqual({
+      kind: "BRAND_FACT_SOURCE_KIND_BUSINESS_SUPPLEMENT",
+      quote,
+      occurredAt: protoTime(fixedNow),
+    });
+    expect(fact?.source?.draftId).toBeUndefined();
+    expect(fact?.confirmedAt).toBe(protoTime(fixedNow));
+    expect(fact?.laterUntil).toBeUndefined();
+    expect(fact?.revision).toBe("1");
+
+    const closed = applied.body.todos.find((todo) => todo.todoId === friday?.todoId);
+    expect(closed?.state).toBe("TODO_STATE_DONE");
+    expect(closed?.snoozedUntil).toBeUndefined();
+    expect(BigInt(closed?.revision ?? "0")).toBe(BigInt(friday?.revision ?? "0") + 1n);
+    expect(closed?.closeSource).toEqual({
+      suggestionId: created.body.suggestionId,
+      quote,
+      closedAt: protoTime(fixedNow),
+    });
+
+    // 其他兩張待辦逐筆不變；原本的客戶希望沒被動到。
+    for (const todo of before.todos.filter((item) => item.todoId !== friday?.todoId)) {
+      expect(applied.body.todos.find((item) => item.todoId === todo.todoId)).toEqual(todo);
+    }
+    expect(applied.body.facts.find((item) => item.brandFactId === before.facts[0]?.brandFactId)).toEqual(before.facts[0]);
+    // 新增的案情不屬於任何草稿。
+    const draftAfter = await call<DraftJson>(app, "GET", `/v1/drafts/${seeded.draft.draftId}`, { token });
+    expect(draftAfter.status).toBe(200);
+    expect((draftAfter.body.brandFacts ?? []).some((item) => item.text === "本季先暫緩")).toBe(false);
+    // 別案逐筆不變。
+    expect(JSON.stringify(await snapshotOf(app, token, other.deal.dealId))).toBe(JSON.stringify(other.snapshot));
+    // 不再是待處理建議；狀態是 APPLIED，且不寫 Suppression。
+    const listed = await call<UpdateListJson>(app, "GET", `/v1/deals/${seeded.deal.dealId}/update-suggestions`, { token });
+    expect(listed.body.suggestions ?? []).toEqual([]);
+    const stored = await storedUpdateStrings(workspace);
+    expect(stored.statuses).toEqual([DealUpdateStatus.APPLIED]);
+    const afterRows = JSON.parse(await workspaceRows(workspace)) as Record<string, unknown[]>;
+    expect(afterRows["suppression"] ?? []).toEqual(beforeRows["suppression"] ?? []);
+  });
+
+  it("業務自己按完成的待辦沒有 closeSource，因更新收掉的有，兩種分得出來", async () => {
+    const workspace = uniqueWorkspace();
+    const token = await tokenFor(workspace);
+    const seeded = await seedWithPlan(token, workspace, "rec_apply_distinguish", ticketPlan);
+    const first = seeded.snapshot.todos[0];
+    const second = seeded.snapshot.todos[1];
+    expect(first).toBeDefined();
+    expect(second).toBeDefined();
+    const quote = "本季先暫緩";
+    const app = updateApp(() => ({
+      items: [{ kind: "close_todo", todoId: first?.todoId, quote }],
+    }));
+    const created = await submit(app, token, seeded.deal.dealId, quote, "cm_apply_distinguish_create");
+    expect(created.status).toBe(201);
+    const applied = await applySuggestion(
+      app,
+      token,
+      workspace,
+      seeded.deal.dealId,
+      created.body.suggestionId,
+      "cm_apply_distinguish",
+    );
+    expect(applied.status).toBe(200);
+
+    const human = await call<ReceiptJson>(app, "POST", `/v1/todos/${second?.todoId}/actions`, {
+      token,
+      json: {
+        mutation: {
+          workspaceId: workspace,
+          clientMutationId: "cm_apply_human_complete",
+          entityId: second?.todoId,
+          baseRevision: second?.revision,
+        },
+        kind: "TODO_ACTION_KIND_COMPLETE",
+      },
+    });
+    expect(human.status).toBe(200);
+    expect(human.body.status).toBe("RECEIPT_STATUS_APPLIED");
+
+    const after = await snapshotOf(app, token, seeded.deal.dealId);
+    const byUpdate = after.todos.find((todo) => todo.todoId === first?.todoId);
+    const byHuman = after.todos.find((todo) => todo.todoId === second?.todoId);
+    expect(byUpdate?.state).toBe("TODO_STATE_DONE");
+    expect(byUpdate?.closeSource?.suggestionId).toBe(created.body.suggestionId);
+    expect(byHuman?.state).toBe("TODO_STATE_DONE");
+    expect(byHuman?.closeSource).toBeUndefined();
+  });
+
+  it("取代案情：換內容與來源、版本加一，原狀態保留、稍後時間清掉，並帶回被取代的舊內容", async () => {
+    const workspace = uniqueWorkspace();
+    const token = await tokenFor(workspace);
+    const seeded = await seedWithPlan(token, workspace, "rec_apply_replace", ticketPlan);
+    const setup = makeApp();
+    const pending = seeded.draft.pending.find((item) => item.questionKey === "budget_owner");
+    expect(pending).toBeDefined();
+    const answered = await call<ReceiptJson>(setup, "POST", `/v1/pending/${pending?.pendingId}/answers`, {
+      token,
+      json: {
+        mutation: {
+          workspaceId: workspace,
+          clientMutationId: "cm_apply_replace_answer",
+          entityId: pending?.pendingId,
+          baseRevision: pending?.revision,
+        },
+        pendingId: pending?.pendingId,
+        kind: "PENDING_ANSWER_KIND_TEXT",
+        text: "預算由總部核准",
+      },
+    });
+    expect(answered.status).toBe(200);
+    const hope = seeded.snapshot.facts.find((fact) => fact.text === "目前三店");
+    expect(hope).toBeDefined();
+    const snoozed = await call<BrandFactMutationResultJson>(setup, "POST", `/v1/facts/${hope?.brandFactId}/actions`, {
+      token,
+      json: {
+        mutation: {
+          workspaceId: workspace,
+          clientMutationId: "cm_apply_replace_snooze",
+          entityId: hope?.brandFactId,
+          baseRevision: hope?.revision,
+        },
+        kind: "BRAND_FACT_ACTION_KIND_SNOOZE",
+        laterUntil: "2027-01-05T01:00:00Z",
+      },
+    });
+    expect(snoozed.status).toBe(200);
+    const before = await snapshotOf(setup, token, seeded.deal.dealId);
+    const hopeBefore = before.facts.find((fact) => fact.text === "目前三店");
+    const confirmedBefore = before.facts.find((fact) => fact.text === "預算由總部核准");
+    expect(hopeBefore?.laterUntil).toBeDefined();
+    expect(hopeBefore?.state).toBe("BRAND_FACT_STATE_CUSTOMER_HOPE");
+    expect(confirmedBefore?.state).toBe("BRAND_FACT_STATE_CONFIRMED");
+    const quote = "三店改五店，預算已核";
+    const app = updateApp(() => ({
+      items: [
+        { kind: "replace_fact", factId: hopeBefore?.brandFactId, text: "五店擴點", quote },
+        { kind: "replace_fact", factId: confirmedBefore?.brandFactId, text: "預算已核定", quote },
+      ],
+    }));
+    const created = await submit(app, token, seeded.deal.dealId, quote, "cm_apply_replace_create");
+    expect(created.status).toBe(201);
+    const applied = await applySuggestion(
+      app,
+      token,
+      workspace,
+      seeded.deal.dealId,
+      created.body.suggestionId,
+      "cm_apply_replace",
+    );
+    expect(applied.status).toBe(200);
+    expect(applied.body.items.map((item) => item.applied ?? false)).toEqual([true, true]);
+    const previousHope = applied.body.items[0]?.previousFact;
+    expect(previousHope?.brandFactId).toBe(hopeBefore?.brandFactId);
+    expect(previousHope?.text).toBe("目前三店");
+    expect(previousHope?.state).toBe("BRAND_FACT_STATE_CUSTOMER_HOPE");
+    expect(previousHope?.laterUntil).toBe(hopeBefore?.laterUntil);
+    expect(previousHope?.revision).toBe(hopeBefore?.revision);
+    const previousConfirmed = applied.body.items[1]?.previousFact;
+    expect(previousConfirmed?.text).toBe("預算由總部核准");
+    expect(previousConfirmed?.state).toBe("BRAND_FACT_STATE_CONFIRMED");
+    expect(previousConfirmed?.confirmedAt).toBe(confirmedBefore?.confirmedAt);
+    expect(previousConfirmed?.revision).toBe(confirmedBefore?.revision);
+
+    const hopeAfter = applied.body.facts.find((fact) => fact.brandFactId === hopeBefore?.brandFactId);
+    expect(hopeAfter?.text).toBe("五店擴點");
+    expect(hopeAfter?.state).toBe("BRAND_FACT_STATE_CUSTOMER_HOPE");
+    expect(hopeAfter?.source?.kind).toBe("BRAND_FACT_SOURCE_KIND_BUSINESS_SUPPLEMENT");
+    expect(hopeAfter?.source?.quote).toBe(quote);
+    expect(hopeAfter?.laterUntil).toBeUndefined();
+    expect(hopeAfter?.confirmedAt).toBeUndefined();
+    expect(BigInt(hopeAfter?.revision ?? "0")).toBe(BigInt(hopeBefore?.revision ?? "0") + 1n);
+    const confirmedAfter = applied.body.facts.find((fact) => fact.brandFactId === confirmedBefore?.brandFactId);
+    expect(confirmedAfter?.text).toBe("預算已核定");
+    expect(confirmedAfter?.state).toBe("BRAND_FACT_STATE_CONFIRMED");
+    expect(confirmedAfter?.confirmedAt).toBe(confirmedBefore?.confirmedAt);
+    expect(confirmedAfter?.laterUntil).toBeUndefined();
+    expect(confirmedAfter?.source?.kind).toBe("BRAND_FACT_SOURCE_KIND_BUSINESS_SUPPLEMENT");
+    expect(BigInt(confirmedAfter?.revision ?? "0")).toBe(BigInt(confirmedBefore?.revision ?? "0") + 1n);
+  });
+
+  it("某條案情或待辦在建議產生後被改過：該項不套用不覆蓋，其他項照套", async () => {
+    const workspace = uniqueWorkspace();
+    const token = await tokenFor(workspace);
+    const seeded = await seedWithPlan(token, workspace, "rec_apply_stale", ticketPlan);
+    const hope = seeded.snapshot.facts[0];
+    const todo = seeded.snapshot.todos[0];
+    expect(hope).toBeDefined();
+    expect(todo).toBeDefined();
+    const quote = "本季先暫緩";
+    const app = updateApp(() => ({
+      items: [
+        { kind: "replace_fact", factId: hope?.brandFactId, text: "建議的內容", quote },
+        { kind: "close_todo", todoId: todo?.todoId, quote },
+        { kind: "add_fact", text: "本季先暫緩", quote },
+      ],
+    }));
+    const created = await submit(app, token, seeded.deal.dealId, quote, "cm_apply_stale_create");
+    expect(created.status).toBe(201);
+    const setup = makeApp();
+    const promoted = await call<BrandFactMutationResultJson>(setup, "POST", `/v1/facts/${hope?.brandFactId}/actions`, {
+      token,
+      json: {
+        mutation: {
+          workspaceId: workspace,
+          clientMutationId: "cm_apply_stale_promote",
+          entityId: hope?.brandFactId,
+          baseRevision: hope?.revision,
+        },
+        kind: "BRAND_FACT_ACTION_KIND_PROMOTE_TO_CONFIRMED",
+      },
+    });
+    expect(promoted.status).toBe(200);
+    const completed = await call<ReceiptJson>(setup, "POST", `/v1/todos/${todo?.todoId}/actions`, {
+      token,
+      json: {
+        mutation: {
+          workspaceId: workspace,
+          clientMutationId: "cm_apply_stale_complete",
+          entityId: todo?.todoId,
+          baseRevision: todo?.revision,
+        },
+        kind: "TODO_ACTION_KIND_COMPLETE",
+      },
+    });
+    expect(completed.status).toBe(200);
+    const beforeApply = await snapshotOf(setup, token, seeded.deal.dealId);
+    const applied = await applySuggestion(app, token, workspace, seeded.deal.dealId, created.body.suggestionId, "cm_apply_stale");
+    expect(applied.status).toBe(200);
+    expect(applied.body.items.map((item) => item.applied ?? false)).toEqual([false, false, true]);
+    expect(applied.body.items[0]?.reason).toBe("DEAL_UPDATE_APPLY_SKIP_REASON_TARGET_CHANGED");
+    expect(applied.body.items[1]?.reason).toBe("DEAL_UPDATE_APPLY_SKIP_REASON_TARGET_CHANGED");
+    const after = await snapshotOf(app, token, seeded.deal.dealId);
+    const factAfter = after.facts.find((fact) => fact.brandFactId === hope?.brandFactId);
+    expect(factAfter).toEqual(beforeApply.facts.find((fact) => fact.brandFactId === hope?.brandFactId));
+    const todoAfter = after.todos.find((item) => item.todoId === todo?.todoId);
+    expect(todoAfter).toEqual(beforeApply.todos.find((item) => item.todoId === todo?.todoId));
+    expect(after.todos.find((item) => item.todoId === todo?.todoId)?.closeSource).toBeUndefined();
+    expect(after.facts.some((fact) => fact.text === "本季先暫緩")).toBe(true);
+  });
+
+  it("目標已隨草稿搬到別案：那一項不套用，原因是已不在這一案", async () => {
+    const workspace = uniqueWorkspace();
+    const token = await tokenFor(workspace);
+    const seeded = await seedWithPlan(token, workspace, "rec_apply_moved", ticketPlan);
+    const hope = seeded.snapshot.facts[0];
+    const todo = seeded.snapshot.todos[0];
+    expect(hope).toBeDefined();
+    expect(todo).toBeDefined();
+    const quote = "本季先暫緩";
+    const app = updateApp(() => ({
+      items: [
+        { kind: "replace_fact", factId: hope?.brandFactId, text: "不該覆蓋", quote },
+        { kind: "close_todo", todoId: todo?.todoId, quote },
+        { kind: "add_fact", text: "本季先暫緩", quote },
+      ],
+    }));
+    const created = await submit(app, token, seeded.deal.dealId, quote, "cm_apply_moved_create");
+    expect(created.status).toBe(201);
+    const dealB = await createDeal(app, token, workspace, "cm_apply_moved_deal_b", "別案");
+    const moved = await call<DealMutationResultJson>(app, "POST", `/v1/drafts/${seeded.draft.draftId}/assignments`, {
+      token,
+      json: {
+        mutation: {
+          workspace_id: workspace,
+          client_mutation_id: "cm_apply_moved_assign",
+          entity_id: seeded.draft.draftId,
+          base_revision: seeded.draft.revision,
+        },
+        target: "DRAFT_ASSIGNMENT_TARGET_EXISTING_DEAL",
+        deal_id: dealB.dealId,
+      },
+    });
+    expect(moved.status).toBe(200);
+    const applied = await applySuggestion(app, token, workspace, seeded.deal.dealId, created.body.suggestionId, "cm_apply_moved");
+    expect(applied.status).toBe(200);
+    expect(applied.body.items.map((item) => item.applied ?? false)).toEqual([false, false, true]);
+    expect(applied.body.items[0]?.reason).toBe("DEAL_UPDATE_APPLY_SKIP_REASON_TARGET_NOT_IN_DEAL");
+    expect(applied.body.items[1]?.reason).toBe("DEAL_UPDATE_APPLY_SKIP_REASON_TARGET_NOT_IN_DEAL");
+    const afterB = await snapshotOf(app, token, dealB.dealId);
+    expect(afterB.facts.find((fact) => fact.brandFactId === hope?.brandFactId)?.text).toBe(hope?.text);
+    expect(afterB.todos.find((item) => item.todoId === todo?.todoId)?.state).not.toBe("TODO_STATE_DONE");
+    const afterA = await snapshotOf(app, token, seeded.deal.dealId);
+    expect(afterA.facts.some((fact) => fact.text === "本季先暫緩")).toBe(true);
+  });
+
+  it("同一份建議有兩項指到同一條：第一項生效，第二項當成已被改過", async () => {
+    const workspace = uniqueWorkspace();
+    const token = await tokenFor(workspace);
+    const seeded = await seedWithPlan(token, workspace, "rec_apply_duplicate", ticketPlan);
+    const todo = seeded.snapshot.todos[0];
+    expect(todo).toBeDefined();
+    const quote = "本季先暫緩";
+    const app = updateApp(() => ({
+      items: [
+        { kind: "close_todo", todoId: todo?.todoId, quote },
+        { kind: "close_todo", todoId: todo?.todoId, quote },
+      ],
+    }));
+    const created = await submit(app, token, seeded.deal.dealId, quote, "cm_apply_duplicate_create");
+    expect(created.status).toBe(201);
+    const applied = await applySuggestion(
+      app,
+      token,
+      workspace,
+      seeded.deal.dealId,
+      created.body.suggestionId,
+      "cm_apply_duplicate",
+    );
+    expect(applied.status).toBe(200);
+    expect(applied.body.items.map((item) => item.applied ?? false)).toEqual([true, false]);
+    expect(applied.body.items[1]?.reason).toBe("DEAL_UPDATE_APPLY_SKIP_REASON_TARGET_CHANGED");
+    const closed = applied.body.todos.find((item) => item.todoId === todo?.todoId);
+    expect(closed?.state).toBe("TODO_STATE_DONE");
+    expect(BigInt(closed?.revision ?? "0")).toBe(BigInt(todo?.revision ?? "0") + 1n);
+    expect(closed?.closeSource?.suggestionId).toBe(created.body.suggestionId);
+  });
+
+  it("全部項目都沒套用：仍算處理完（APPLIED），結果照實說 0 項", async () => {
+    const workspace = uniqueWorkspace();
+    const token = await tokenFor(workspace);
+    const seeded = await seedWithPlan(token, workspace, "rec_apply_all_skipped", ticketPlan);
+    const todo = seeded.snapshot.todos[0];
+    expect(todo).toBeDefined();
+    const quote = "本季先暫緩";
+    const app = updateApp(() => ({ items: [{ kind: "close_todo", todoId: todo?.todoId, quote }] }));
+    const created = await submit(app, token, seeded.deal.dealId, quote, "cm_apply_all_skipped_create");
+    expect(created.status).toBe(201);
+    const setup = makeApp();
+    const completed = await call<ReceiptJson>(setup, "POST", `/v1/todos/${todo?.todoId}/actions`, {
+      token,
+      json: {
+        mutation: {
+          workspaceId: workspace,
+          clientMutationId: "cm_apply_all_skipped_human",
+          entityId: todo?.todoId,
+          baseRevision: todo?.revision,
+        },
+        kind: "TODO_ACTION_KIND_COMPLETE",
+      },
+    });
+    expect(completed.status).toBe(200);
+    const beforeApply = await snapshotOf(setup, token, seeded.deal.dealId);
+    const applied = await applySuggestion(
+      app,
+      token,
+      workspace,
+      seeded.deal.dealId,
+      created.body.suggestionId,
+      "cm_apply_all_skipped",
+    );
+    expect(applied.status).toBe(200);
+    expect(applied.body.receipt.status).toBe("RECEIPT_STATUS_APPLIED");
+    expect(applied.body.items).toHaveLength(1);
+    expect(applied.body.items[0]?.applied ?? false).toBe(false);
+    expect(applied.body.items[0]?.reason).toBe("DEAL_UPDATE_APPLY_SKIP_REASON_TARGET_CHANGED");
+    expect(applied.body.todos).toEqual(beforeApply.todos);
+    const after = await snapshotOf(app, token, seeded.deal.dealId);
+    expect(after).toEqual(beforeApply);
+    const listed = await call<UpdateListJson>(app, "GET", `/v1/deals/${seeded.deal.dealId}/update-suggestions`, { token });
+    expect(listed.body.suggestions ?? []).toEqual([]);
+    const stored = await storedUpdateStrings(workspace);
+    expect(stored.statuses).toEqual([DealUpdateStatus.APPLIED]);
+  });
+
+  it("新增的案情不屬於任何草稿：之後草稿改選案子不會把它帶走", async () => {
+    const workspace = uniqueWorkspace();
+    const token = await tokenFor(workspace);
+    const seeded = await seedWithPlan(token, workspace, "rec_apply_no_draft", ticketPlan);
+    const quote = "本季先暫緩";
+    const app = updateApp(() => ({ items: [{ kind: "add_fact", text: "本季先暫緩", quote }] }));
+    const created = await submit(app, token, seeded.deal.dealId, quote, "cm_apply_no_draft_create");
+    expect(created.status).toBe(201);
+    const applied = await applySuggestion(
+      app,
+      token,
+      workspace,
+      seeded.deal.dealId,
+      created.body.suggestionId,
+      "cm_apply_no_draft",
+    );
+    expect(applied.status).toBe(200);
+    const dealB = await createDeal(app, token, workspace, "cm_apply_no_draft_deal_b", "別案");
+    const moved = await call<DealMutationResultJson>(app, "POST", `/v1/drafts/${seeded.draft.draftId}/assignments`, {
+      token,
+      json: {
+        mutation: {
+          workspace_id: workspace,
+          client_mutation_id: "cm_apply_no_draft_assign",
+          entity_id: seeded.draft.draftId,
+          base_revision: seeded.draft.revision,
+        },
+        target: "DRAFT_ASSIGNMENT_TARGET_EXISTING_DEAL",
+        deal_id: dealB.dealId,
+      },
+    });
+    expect(moved.status).toBe(200);
+    const afterA = await snapshotOf(app, token, seeded.deal.dealId);
+    expect(afterA.facts.some((fact) => fact.text === "本季先暫緩" && fact.dealId === seeded.deal.dealId)).toBe(true);
+    const afterB = await snapshotOf(app, token, dealB.dealId);
+    expect(afterB.facts.some((fact) => fact.text === "本季先暫緩")).toBe(false);
+  });
+
+  it("同一個請求重送（含回應遺失）：只生效一次，回原封不動的同一份完整結果", async () => {
+    const workspace = uniqueWorkspace();
+    const token = await tokenFor(workspace);
+    const seeded = await seedWithPlan(token, workspace, "rec_apply_replay", ticketPlan);
+    const friday = seeded.snapshot.todos[0];
+    const quote = "本季先暫緩";
+    const app = updateApp(() => ({
+      items: [
+        { kind: "add_fact", text: "本季先暫緩", quote },
+        { kind: "close_todo", todoId: friday?.todoId, quote },
+      ],
+    }));
+    const created = await submit(app, token, seeded.deal.dealId, quote, "cm_apply_replay_create");
+    expect(created.status).toBe(201);
+    const first = await applySuggestion(app, token, workspace, seeded.deal.dealId, created.body.suggestionId, "cm_apply_replay");
+    expect(first.status).toBe(200);
+    const afterFirst = await snapshotOf(app, token, seeded.deal.dealId);
+
+    const replay = await applySuggestion(app, token, workspace, seeded.deal.dealId, created.body.suggestionId, "cm_apply_replay");
+    expect(replay.status).toBe(200);
+    expect(replay.body).toEqual(first.body);
+    expect(await snapshotOf(app, token, seeded.deal.dealId)).toEqual(afterFirst);
+    expect(afterFirst.facts.filter((fact) => fact.text === "本季先暫緩")).toHaveLength(1);
+    const closed = afterFirst.todos.find((todo) => todo.todoId === friday?.todoId);
+    expect(BigInt(closed?.revision ?? "0")).toBe(BigInt(friday?.revision ?? "0") + 1n);
+  });
+
+  it("已套用後另一台用新編號再按：不再套用，回同一份逐項結果，回執帶它自己的編號", async () => {
+    const workspace = uniqueWorkspace();
+    const token = await tokenFor(workspace);
+    const seeded = await seedWithPlan(token, workspace, "rec_apply_already", ticketPlan);
+    const hope = seeded.snapshot.facts[0];
+    const friday = seeded.snapshot.todos[0];
+    const quote = "本季先暫緩";
+    const app = updateApp(() => ({
+      items: [
+        { kind: "replace_fact", factId: hope?.brandFactId, text: "五店擴點", quote },
+        { kind: "add_fact", text: "本季先暫緩", quote },
+        { kind: "close_todo", todoId: friday?.todoId, quote },
+      ],
+    }));
+    const created = await submit(app, token, seeded.deal.dealId, quote, "cm_apply_already_create");
+    expect(created.status).toBe(201);
+    const first = await applySuggestion(app, token, workspace, seeded.deal.dealId, created.body.suggestionId, "cm_apply_already_a");
+    expect(first.status).toBe(200);
+    const afterFirst = await snapshotOf(app, token, seeded.deal.dealId);
+
+    const second = await applySuggestion(app, token, workspace, seeded.deal.dealId, created.body.suggestionId, "cm_apply_already_b");
+    expect(second.status).toBe(200);
+    expect(second.body.items).toEqual(first.body.items);
+    expect(second.body.receipt.mutation.clientMutationId).toBe("cm_apply_already_b");
+    expect(second.body.receipt.mutation.entityId).toBe(created.body.suggestionId);
+    expect(second.body.receipt.status).toBe("RECEIPT_STATUS_APPLIED");
+    expect(await snapshotOf(app, token, seeded.deal.dealId)).toEqual(afterFirst);
+    expect(afterFirst.facts.filter((fact) => fact.text === "本季先暫緩")).toHaveLength(1);
+    expect(afterFirst.facts.find((fact) => fact.brandFactId === hope?.brandFactId)?.revision).toBe(
+      String(BigInt(hope?.revision ?? "0") + 1n),
+    );
+
+    const secondReplay = await applySuggestion(app, token, workspace, seeded.deal.dealId, created.body.suggestionId, "cm_apply_already_b");
+    expect(secondReplay.body).toEqual(second.body);
+    const firstReplay = await applySuggestion(app, token, workspace, seeded.deal.dealId, created.body.suggestionId, "cm_apply_already_a");
+    expect(firstReplay.body).toEqual(first.body);
+  });
+
+  it("兩台同時按：只有一次生效，兩邊都拿到結果", async () => {
+    const workspace = uniqueWorkspace();
+    const token = await tokenFor(workspace);
+    const seeded = await seedWithPlan(token, workspace, "rec_apply_concurrent", ticketPlan);
+    const quote = "本季先暫緩";
+    const app = updateApp(() => ({ items: [{ kind: "add_fact", text: "本季先暫緩", quote }] }));
+    const created = await submit(app, token, seeded.deal.dealId, quote, "cm_apply_concurrent_create");
+    expect(created.status).toBe(201);
+
+    const [left, right] = await Promise.all([
+      applySuggestion(app, token, workspace, seeded.deal.dealId, created.body.suggestionId, "cm_apply_concurrent_a"),
+      applySuggestion(app, token, workspace, seeded.deal.dealId, created.body.suggestionId, "cm_apply_concurrent_b"),
+    ]);
+    expect(left.status).toBe(200);
+    expect(right.status).toBe(200);
+    expect(left.body.receipt.status).toBe("RECEIPT_STATUS_APPLIED");
+    expect(right.body.receipt.status).toBe("RECEIPT_STATUS_APPLIED");
+    expect(left.body.items).toEqual(right.body.items);
+    expect(left.body.items.every((item) => item.applied === true)).toBe(true);
+    expect(new Set([left.body.receipt.mutation.clientMutationId, right.body.receipt.mutation.clientMutationId])).toEqual(
+      new Set(["cm_apply_concurrent_a", "cm_apply_concurrent_b"]),
+    );
+    const after = await snapshotOf(app, token, seeded.deal.dealId);
+    expect(after.facts.filter((fact) => fact.text === "本季先暫緩")).toHaveLength(1);
+
+    // 同一個編號同時從兩台送：兩邊也拿到同一份完整結果。
+    const quote2 = "另一句";
+    const app2 = updateApp(() => ({ items: [{ kind: "add_fact", text: "另一句", quote: quote2 }] }));
+    const created2 = await submit(app2, token, seeded.deal.dealId, quote2, "cm_apply_concurrent_create_2");
+    expect(created2.status).toBe(201);
+    const [sameA, sameB] = await Promise.all([
+      applySuggestion(app2, token, workspace, seeded.deal.dealId, created2.body.suggestionId, "cm_apply_concurrent_same"),
+      applySuggestion(app2, token, workspace, seeded.deal.dealId, created2.body.suggestionId, "cm_apply_concurrent_same"),
+    ]);
+    expect(sameA.status).toBe(200);
+    expect(sameB.status).toBe(200);
+    expect(sameA.body).toEqual(sameB.body);
+    const after2 = await snapshotOf(app2, token, seeded.deal.dealId);
+    expect(after2.facts.filter((fact) => fact.text === "另一句")).toHaveLength(1);
+  });
+
+  it("寫到一半失敗：案情、待辦、建議、回執全部沒動，可重送", async () => {
+    const workspace = uniqueWorkspace();
+    const token = await tokenFor(workspace);
+    const seeded = await seedWithPlan(token, workspace, "rec_apply_rollback", ticketPlan);
+    const friday = seeded.snapshot.todos[0];
+    const quote = "本季先暫緩";
+    const app = updateApp(() => ({
+      items: [
+        { kind: "add_fact", text: "本季先暫緩", quote },
+        { kind: "close_todo", todoId: friday?.todoId, quote },
+      ],
+    }));
+    const created = await submit(app, token, seeded.deal.dealId, quote, "cm_apply_rollback_create");
+    expect(created.status).toBe(201);
+    const before = await workspaceRows(workspace);
+    const stub = workspaceStub(workspace);
+    await runInDurableObject(stub, (_instance, state) => {
+      state.storage.sql.exec(
+        `CREATE TRIGGER fail_apply_receipt BEFORE INSERT ON receipt
+         WHEN NEW.operation = 'deal_update_apply'
+         BEGIN SELECT RAISE(ABORT, '收據寫入失敗'); END`,
+      );
+    });
+
+    const failed = await call<{ error: { code: string; message: string } }>(
+      app,
+      "POST",
+      `/v1/deals/${seeded.deal.dealId}/update-suggestions/${created.body.suggestionId}/apply`,
+      {
+        token,
+        json: {
+          mutation: {
+            workspaceId: workspace,
+            clientMutationId: "cm_apply_rollback",
+            entityId: created.body.suggestionId,
+            baseRevision: "0",
+          },
+        },
+      },
+    );
+    expect(failed.status).toBe(500);
+    expect(failed.body.error.code).toBe("internal");
+    expect(await workspaceRows(workspace)).toBe(before);
+
+    await runInDurableObject(stub, (_instance, state) => {
+      state.storage.sql.exec("DROP TRIGGER fail_apply_receipt");
+    });
+    const retried = await applySuggestion(app, token, workspace, seeded.deal.dealId, created.body.suggestionId, "cm_apply_rollback");
+    expect(retried.status).toBe(200);
+    const after = await snapshotOf(app, token, seeded.deal.dealId);
+    expect(after.facts.filter((fact) => fact.text === "本季先暫緩")).toHaveLength(1);
+    expect(after.todos.find((todo) => todo.todoId === friday?.todoId)?.state).toBe("TODO_STATE_DONE");
+  });
+
+  it("建議已過期（alarm 還沒跑）：410 expired，案情與待辦不變、不寫回執", async () => {
+    const workspace = uniqueWorkspace();
+    const token = await tokenFor(workspace);
+    const seeded = await seedWithPlan(token, workspace, "rec_apply_expired_lazy", ticketPlan);
+    const quote = "本季先暫緩";
+    const app = updateApp(() => ({
+      items: [
+        { kind: "add_fact", text: "本季先暫緩", quote },
+        { kind: "close_todo", todoId: seeded.snapshot.todos[0]?.todoId, quote },
+      ],
+    }));
+    const nowMs = Date.now();
+    const created = await submit(app, token, seeded.deal.dealId, quote, "cm_apply_expired_lazy_create");
+    expect(created.status).toBe(201);
+    const beforeRows = JSON.parse(await workspaceRows(workspace)) as Record<string, unknown[]>;
+    await runInDurableObject(workspaceStub(workspace), (_instance, state) => {
+      state.storage.sql.exec("UPDATE deal_update_suggestion SET expires_at = ?", new Date(nowMs - 1).toISOString());
+    });
+
+    const expired = await applySuggestion(app, token, workspace, seeded.deal.dealId, created.body.suggestionId, "cm_apply_expired_lazy");
+    expect(expired.status).toBe(410);
+    expect(expired.body.error?.code).toBe("expired");
+    expect(JSON.stringify(expired.body)).not.toContain(quote);
+    const after = await snapshotOf(app, token, seeded.deal.dealId);
+    expect(after).toEqual(seeded.snapshot);
+    const afterRows = JSON.parse(await workspaceRows(workspace)) as Record<string, unknown[]>;
+    expect(afterRows["receipt"]).toEqual(beforeRows["receipt"] ?? []);
+    expect(afterRows["brand_fact"]).toEqual(beforeRows["brand_fact"] ?? []);
+    expect(afterRows["todo"]).toEqual(beforeRows["todo"] ?? []);
+    const stored = await storedUpdateStrings(workspace);
+    expect(stored.statuses).toEqual([DealUpdateStatus.EXPIRED]);
+    expect(stored.items).toEqual(["[]"]);
+  });
+
+  it("建議已過期（alarm 跑過）：410 expired，什麼都不改", async () => {
+    const workspace = uniqueWorkspace();
+    const token = await tokenFor(workspace);
+    const seeded = await seedWithPlan(token, workspace, "rec_apply_expired_alarm", ticketPlan);
+    const quote = "本季先暫緩";
+    const app = updateApp(() => ({ items: [{ kind: "add_fact", text: "本季先暫緩", quote }] }));
+    const nowMs = Date.now();
+    const created = await submit(app, token, seeded.deal.dealId, quote, "cm_apply_expired_alarm_create");
+    expect(created.status).toBe(201);
+    const stub = workspaceStub(workspace);
+    await runInDurableObject(stub, (_instance, state) => {
+      state.storage.sql.exec("UPDATE deal_update_suggestion SET expires_at = ?", new Date(nowMs - 1).toISOString());
+    });
+    await runDurableObjectAlarm(stub);
+    const before = await snapshotOf(app, token, seeded.deal.dealId);
+    const expired = await applySuggestion(app, token, workspace, seeded.deal.dealId, created.body.suggestionId, "cm_apply_expired_alarm");
+    expect(expired.status).toBe(410);
+    expect(expired.body.error?.code).toBe("expired");
+    expect(await snapshotOf(app, token, seeded.deal.dealId)).toEqual(before);
+    expect(await storedUpdateStrings(workspace)).toMatchObject({ statuses: [DealUpdateStatus.EXPIRED], items: ["[]"] });
+  });
+
+  it("這份其實沒有建議（NO_SUGGESTION）：明確拒絕，什麼都不改", async () => {
+    const workspace = uniqueWorkspace();
+    const token = await tokenFor(workspace);
+    const seeded = await seedWithPlan(token, workspace, "rec_apply_no_suggestion", ticketPlan);
+    const app = updateApp(() => ({ items: [] }));
+    const created = await submit(app, token, seeded.deal.dealId, "今天天氣不錯", "cm_apply_no_suggestion_create");
+    expect(created.status).toBe(201);
+    expect(created.body.status).toBe("DEAL_UPDATE_STATUS_NO_SUGGESTION");
+    const before = await workspaceRows(workspace);
+    const rejected = await applySuggestion(
+      app,
+      token,
+      workspace,
+      seeded.deal.dealId,
+      created.body.suggestionId,
+      "cm_apply_no_suggestion",
+    );
+    expect(rejected.status).toBe(409);
+    expect(rejected.body.error?.code).toBe("conflict");
+    expect(await workspaceRows(workspace)).toBe(before);
+    expect(await snapshotOf(app, token, seeded.deal.dealId)).toEqual(seeded.snapshot);
+  });
+
+  it("建議屬於別的案子、別的帳號或不存在：一律 404，看不出是哪一種", async () => {
+    const workspace = uniqueWorkspace();
+    const token = await tokenFor(workspace);
+    const dealA = await seedWithPlan(token, workspace, "rec_apply_tenant_a", ticketPlan);
+    const dealB = await seedWithPlan(token, workspace, "rec_apply_tenant_b", ticketPlan, { shortName: "別的案子" });
+    const quote = "本季先暫緩";
+    const app = updateApp(() => ({ items: [{ kind: "add_fact", text: "本季先暫緩", quote }] }));
+    const createdB = await submit(app, token, dealB.deal.dealId, quote, "cm_apply_tenant_b_create");
+    expect(createdB.status).toBe(201);
+    const otherWorkspace = uniqueWorkspace();
+    const otherToken = await tokenFor(otherWorkspace);
+
+    const otherDeal = await applySuggestion(app, token, workspace, dealA.deal.dealId, createdB.body.suggestionId, "cm_apply_tenant_x1");
+    const missing = await applySuggestion(app, token, workspace, dealA.deal.dealId, "sugg_does_not_exist", "cm_apply_tenant_x2");
+    const otherAccount = await applySuggestion(
+      app,
+      otherToken,
+      otherWorkspace,
+      dealA.deal.dealId,
+      createdB.body.suggestionId,
+      "cm_apply_tenant_x3",
+    );
+    for (const result of [otherDeal, missing, otherAccount]) {
+      expect(result.status).toBe(404);
+      expect(result.body.error?.code).toBe("not_found");
+      expect(result.body.error?.message).toBe("找不到這筆更新建議");
+    }
+    expect(JSON.stringify(otherAccount.body)).toBe(JSON.stringify(otherDeal.body));
+    // 別的案子的建議與案子本身都沒被改動。
+    expect(await snapshotOf(app, token, dealA.deal.dealId)).toEqual(dealA.snapshot);
+    expect(await snapshotOf(app, token, dealB.deal.dealId)).toEqual(dealB.snapshot);
+    const storedB = await storedUpdateStrings(workspace);
+    expect(storedB.statuses).toEqual([DealUpdateStatus.PENDING]);
+  });
+
+  it("已套用的建議過了 30 天：過期清理不刪它，也不動案情與來源", async () => {
+    const workspace = uniqueWorkspace();
+    const token = await tokenFor(workspace);
+    const seeded = await seedWithPlan(token, workspace, "rec_apply_applied_expiry", ticketPlan);
+    const quote = "本季先暫緩";
+    const app = updateApp(() => ({ items: [{ kind: "add_fact", text: "本季先暫緩", quote }] }));
+    const created = await submit(app, token, seeded.deal.dealId, quote, "cm_apply_applied_expiry_create");
+    expect(created.status).toBe(201);
+    const applied = await applySuggestion(
+      app,
+      token,
+      workspace,
+      seeded.deal.dealId,
+      created.body.suggestionId,
+      "cm_apply_applied_expiry",
+    );
+    expect(applied.status).toBe(200);
+    const afterApply = await snapshotOf(app, token, seeded.deal.dealId);
+    const stub = workspaceStub(workspace);
+    await runInDurableObject(stub, (_instance, state) => {
+      state.storage.sql.exec(
+        "UPDATE deal_update_suggestion SET expires_at = ? WHERE suggestion_id = ?",
+        new Date(Date.now() - 1000).toISOString(),
+        created.body.suggestionId,
+      );
+    });
+    await runDurableObjectAlarm(stub);
+    const rows = await runInDurableObject(stub, (_instance, state) => {
+      const row = state.storage.sql
+        .exec("SELECT status, items_json, apply_result_json FROM deal_update_suggestion WHERE suggestion_id = ?", created.body.suggestionId)
+        .one() as { status: number; items_json: string; apply_result_json: string | null };
+      return row;
+    });
+    expect(rows.status).toBe(DealUpdateStatus.APPLIED);
+    expect(rows.items_json).toContain("本季先暫緩");
+    expect(rows.apply_result_json).not.toBeNull();
+    const afterAlarm = await snapshotOf(app, token, seeded.deal.dealId);
+    expect(afterAlarm).toEqual(afterApply);
+    expect(afterAlarm.facts.find((fact) => fact.text === "本季先暫緩")?.source?.kind).toBe(
+      "BRAND_FACT_SOURCE_KIND_BUSINESS_SUPPLEMENT",
+    );
+  });
+
+  it("被更新收掉的待辦，業務又加回來：依現有動作變回 ADDED，closeSource 清掉", async () => {
+    const workspace = uniqueWorkspace();
+    const token = await tokenFor(workspace);
+    const seeded = await seedWithPlan(token, workspace, "rec_apply_readd", ticketPlan);
+    const friday = seeded.snapshot.todos[0];
+    const quote = "本季先暫緩";
+    const app = updateApp(() => ({ items: [{ kind: "close_todo", todoId: friday?.todoId, quote }] }));
+    const created = await submit(app, token, seeded.deal.dealId, quote, "cm_apply_readd_create");
+    expect(created.status).toBe(201);
+    const applied = await applySuggestion(app, token, workspace, seeded.deal.dealId, created.body.suggestionId, "cm_apply_readd");
+    expect(applied.status).toBe(200);
+    const closed = applied.body.todos.find((todo) => todo.todoId === friday?.todoId);
+    expect(closed?.closeSource?.suggestionId).toBe(created.body.suggestionId);
+    const added = await call<ReceiptJson>(app, "POST", `/v1/todos/${friday?.todoId}/actions`, {
+      token,
+      json: {
+        mutation: {
+          workspaceId: workspace,
+          clientMutationId: "cm_apply_readd_action",
+          entityId: friday?.todoId,
+          baseRevision: closed?.revision,
+        },
+        kind: "TODO_ACTION_KIND_ADD",
+      },
+    });
+    expect(added.status).toBe(200);
+    expect(added.body.status).toBe("RECEIPT_STATUS_APPLIED");
+    const after = await snapshotOf(app, token, seeded.deal.dealId);
+    const readded = after.todos.find((todo) => todo.todoId === friday?.todoId);
+    expect(readded?.state).toBe("TODO_STATE_ADDED");
+    expect(readded?.closeSource).toBeUndefined();
+    expect(BigInt(readded?.revision ?? "0")).toBe(BigInt(closed?.revision ?? "0") + 1n);
+  });
+
+  it("套用不叫模型、不扣額度、日誌與錯誤訊息不出現案情、原句或待辦內容；手機多帶的內容一律忽略", async () => {
+    const workspace = uniqueWorkspace();
+    const token = await tokenFor(workspace);
+    const seeded = await seedWithPlan(token, workspace, "rec_apply_privacy", ticketPlan);
+    const quote = "SECRET-QUOTE-91a2";
+    const factSecret = "SECRET-FACT-3f7b";
+    const todoSecret = "SECRET-TODO-8d4c";
+    const nowMs = Date.now();
+    let modelCalls = 0;
+    const app = makeApp({
+      now: () => nowMs,
+      providers: createFakeProviders({
+        llm: {
+          usage: { promptTokens: 10, completionTokens: 5, totalTokens: 15 },
+          dealUpdate: () => {
+            modelCalls += 1;
+            return { items: [{ kind: "add_fact", text: factSecret, quote }] };
+          },
+        },
+      }),
+    });
+    const created = await submit(app, token, seeded.deal.dealId, quote, "cm_apply_privacy_create");
+    expect(created.status).toBe(201);
+    await resetGlobalUsage();
+    const beforeCalls = modelCalls;
+    const logs: string[] = [];
+    const spy = vi.spyOn(console, "log").mockImplementation((line: unknown) => {
+      logs.push(String(line));
+    });
+    try {
+      const applied = await call<ApplyResultJson & { error?: { code: string } }>(
+        app,
+        "POST",
+        `/v1/deals/${seeded.deal.dealId}/update-suggestions/${created.body.suggestionId}/apply`,
+        {
+          token,
+          json: {
+            mutation: {
+              workspaceId: workspace,
+              clientMutationId: "cm_apply_privacy",
+              entityId: created.body.suggestionId,
+              baseRevision: "0",
+            },
+            // 手機多帶的內容不可以蓋掉雲端存的建議。
+            text: "手機偷改的內容",
+            items: [{ kind: "add_fact", text: "手機偷加", quote: "手機偷加" }],
+          },
+        },
+      );
+      expect(applied.status).toBe(200);
+      expect(applied.body.facts.some((fact) => fact.text === factSecret)).toBe(true);
+      expect(applied.body.facts.some((fact) => fact.text === "手機偷加")).toBe(false);
+      expect(modelCalls).toBe(beforeCalls);
+      expect(await tokensSpent()).toBe(0);
+      expect(logs.join("\n")).not.toContain(factSecret);
+      expect(logs.join("\n")).not.toContain(quote);
+      expect(logs.join("\n")).not.toContain(todoSecret);
+      const replay = await applySuggestion(app, token, workspace, seeded.deal.dealId, created.body.suggestionId, "cm_apply_privacy");
+      expect(replay.status).toBe(200);
+      expect(JSON.stringify(replay.body)).not.toContain("手機偷加");
+
+      // 錯誤訊息也不含建議內容。
+      const quote2 = "SECRET-EXPIRED-QUOTE-55f1";
+      const factSecret2 = "SECRET-EXPIRED-FACT-77a0";
+      const created2 = await submit(
+        updateApp(() => ({ items: [{ kind: "add_fact", text: factSecret2, quote: quote2 }] })),
+        token,
+        seeded.deal.dealId,
+        quote2,
+        "cm_apply_privacy_expired_create",
+      );
+      expect(created2.status).toBe(201);
+      await runInDurableObject(workspaceStub(workspace), (_instance, state) => {
+        state.storage.sql.exec(
+          "UPDATE deal_update_suggestion SET expires_at = ? WHERE suggestion_id = ?",
+          new Date(nowMs - 1).toISOString(),
+          created2.body.suggestionId,
+        );
+      });
+      const expired = await applySuggestion(
+        app,
+        token,
+        workspace,
+        seeded.deal.dealId,
+        created2.body.suggestionId,
+        "cm_apply_privacy_expired",
+      );
+      expect(expired.status).toBe(410);
+      expect(JSON.stringify(expired.body)).not.toContain(factSecret2);
+      expect(JSON.stringify(expired.body)).not.toContain(quote2);
+    } finally {
+      spy.mockRestore();
+    }
+  });
+});
+
 });

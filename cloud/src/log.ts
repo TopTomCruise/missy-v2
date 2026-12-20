@@ -27,6 +27,7 @@ export type RouteName =
   | "deal_rename"
   | "deal_update_create"
   | "deal_update_list"
+  | "deal_update_apply"
   | "draft_assign"
   | "brand_list"
   | "brand_rename"

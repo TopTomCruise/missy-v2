@@ -1,0 +1,233 @@
+/**
+ * 更新狀況建議套用的狀態機（票 #223）：所有逐項判斷都在這支純函式，
+ * Durable Object 只負責把資料庫映射進來、把回傳的變更寫回去；`cloud/oracle/` 直接跑同一份。
+ */
+import type { DealUpdatePlanItem } from "./dealUpdateProtocol";
+
+export type DealUpdateApplySkipReason = "target_changed" | "target_not_in_deal";
+
+/** 建議在資料庫裡的狀態（contract DealUpdateStatus）。 */
+export type SuggestionApplyStatus = "pending" | "applied" | "no_suggestion" | "expired" | "dismissed";
+
+export interface ApplyFactSnapshot {
+  readonly factId: string;
+  readonly dealId: string | null;
+  readonly brandId: string;
+  readonly draftId: string;
+  readonly pendingId: string | null;
+  readonly text: string;
+  readonly state: "confirmed" | "customer_hope";
+  readonly revision: number;
+  readonly createdAt: string;
+  readonly updatedAt: string | null;
+  readonly confirmedAt: string | null;
+  readonly laterUntil: string | null;
+  readonly sourceJson: string | null;
+}
+
+export interface ApplyTodoSnapshot {
+  readonly todoId: string;
+  readonly dealId: string | null;
+  readonly revision: number;
+}
+
+export interface ApplyItemOutcome {
+  readonly index: number;
+  readonly applied: boolean;
+  readonly reason: DealUpdateApplySkipReason | null;
+  /** 套用 replace_fact 前的舊案情；其他情況為 null。 */
+  readonly previousFact: ApplyFactSnapshot | null;
+}
+
+export type ApplyChange =
+  | {
+      readonly kind: "add_fact";
+      readonly factId: string;
+      readonly dealId: string;
+      readonly brandId: string;
+      readonly text: string;
+      readonly quote: string;
+      readonly occurredAt: string;
+    }
+  | {
+      readonly kind: "replace_fact";
+      readonly factId: string;
+      readonly text: string;
+      readonly quote: string;
+      readonly occurredAt: string;
+    }
+  | {
+      readonly kind: "close_todo";
+      readonly todoId: string;
+      readonly suggestionId: string;
+      readonly quote: string;
+      readonly closedAt: string;
+    };
+
+export type DealUpdateApplyDecision =
+  | { readonly kind: "expired" }
+  | { readonly kind: "no_suggestion" }
+  | {
+      readonly kind: "apply";
+      readonly results: readonly ApplyItemOutcome[];
+      readonly changes: readonly ApplyChange[];
+    }
+  | { readonly kind: "already_applied"; readonly results: readonly ApplyItemOutcome[] };
+
+export interface DecideDealUpdateApplyInput {
+  readonly suggestionId: string;
+  readonly dealId: string;
+  readonly brandId: string;
+  readonly status: SuggestionApplyStatus;
+  readonly expiresAt: string;
+  readonly items: readonly DealUpdatePlanItem[];
+  readonly facts: readonly ApplyFactSnapshot[];
+  readonly todos: readonly ApplyTodoSnapshot[];
+  readonly storedResults: readonly ApplyItemOutcome[] | null;
+  readonly nowMs: number;
+  readonly nextFactId: (index: number) => string;
+}
+
+function isExpired(expiresAt: string, nowMs: number): boolean {
+  const ms = Date.parse(expiresAt);
+  return Number.isFinite(ms) && ms <= nowMs;
+}
+
+function skipped(index: number, reason: DealUpdateApplySkipReason): ApplyItemOutcome {
+  return { index, applied: false, reason, previousFact: null };
+}
+
+export function decideDealUpdateApply(input: DecideDealUpdateApplyInput): DealUpdateApplyDecision {
+  if (input.status === "expired") return { kind: "expired" };
+  if (input.status === "applied") {
+    return { kind: "already_applied", results: input.storedResults ?? [] };
+  }
+  if (isExpired(input.expiresAt, input.nowMs)) return { kind: "expired" };
+  if (input.status === "no_suggestion" || input.status === "dismissed") return { kind: "no_suggestion" };
+
+  const nowIso = new Date(input.nowMs).toISOString();
+  const facts = new Map<string, ApplyFactSnapshot>();
+  for (const fact of input.facts) facts.set(fact.factId, fact);
+  const todos = new Map<string, ApplyTodoSnapshot>();
+  for (const todo of input.todos) todos.set(todo.todoId, todo);
+  const results: ApplyItemOutcome[] = [];
+  const changes: ApplyChange[] = [];
+
+  input.items.forEach((item, index) => {
+    switch (item.kind) {
+      case "add_fact": {
+        results.push({ index, applied: true, reason: null, previousFact: null });
+        changes.push({
+          kind: "add_fact",
+          factId: input.nextFactId(index),
+          dealId: input.dealId,
+          brandId: input.brandId,
+          text: item.text,
+          quote: item.quote,
+          occurredAt: nowIso,
+        });
+        break;
+      }
+      case "replace_fact": {
+        const target = facts.get(item.factId);
+        if (target === undefined || target.dealId !== input.dealId) {
+          results.push(skipped(index, "target_not_in_deal"));
+          break;
+        }
+        if (target.revision !== item.baseRevision) {
+          results.push(skipped(index, "target_changed"));
+          break;
+        }
+        facts.set(target.factId, {
+          ...target,
+          text: item.text,
+          revision: target.revision + 1,
+          draftId: "",
+          updatedAt: nowIso,
+          laterUntil: null,
+        });
+        results.push({ index, applied: true, reason: null, previousFact: target });
+        changes.push({
+          kind: "replace_fact",
+          factId: target.factId,
+          text: item.text,
+          quote: item.quote,
+          occurredAt: nowIso,
+        });
+        break;
+      }
+      case "close_todo": {
+        const target = todos.get(item.todoId);
+        if (target === undefined || target.dealId !== input.dealId) {
+          results.push(skipped(index, "target_not_in_deal"));
+          break;
+        }
+        if (target.revision !== item.baseRevision) {
+          results.push(skipped(index, "target_changed"));
+          break;
+        }
+        todos.set(target.todoId, { ...target, revision: target.revision + 1 });
+        results.push({ index, applied: true, reason: null, previousFact: null });
+        changes.push({
+          kind: "close_todo",
+          todoId: target.todoId,
+          suggestionId: input.suggestionId,
+          quote: item.quote,
+          closedAt: nowIso,
+        });
+        break;
+      }
+      default: {
+        const _exhaustive: never = item;
+        throw new Error(`未知的更新建議種類：${String(_exhaustive)}`);
+      }
+    }
+  });
+
+  return { kind: "apply", results, changes };
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function isSkipReason(value: unknown): value is DealUpdateApplySkipReason | null {
+  return value === null || value === "target_changed" || value === "target_not_in_deal";
+}
+
+function isFactSnapshot(value: unknown): value is ApplyFactSnapshot {
+  if (!isRecord(value)) return false;
+  return (
+    typeof value["factId"] === "string" &&
+    (value["dealId"] === null || typeof value["dealId"] === "string") &&
+    typeof value["brandId"] === "string" &&
+    typeof value["draftId"] === "string" &&
+    (value["pendingId"] === null || typeof value["pendingId"] === "string") &&
+    typeof value["text"] === "string" &&
+    (value["state"] === "confirmed" || value["state"] === "customer_hope") &&
+    typeof value["revision"] === "number" &&
+    typeof value["createdAt"] === "string" &&
+    (value["updatedAt"] === null || typeof value["updatedAt"] === "string") &&
+    (value["confirmedAt"] === null || typeof value["confirmedAt"] === "string") &&
+    (value["laterUntil"] === null || typeof value["laterUntil"] === "string") &&
+    (value["sourceJson"] === null || typeof value["sourceJson"] === "string")
+  );
+}
+
+function isItemOutcome(value: unknown): value is ApplyItemOutcome {
+  if (!isRecord(value)) return false;
+  return (
+    typeof value["index"] === "number" &&
+    typeof value["applied"] === "boolean" &&
+    isSkipReason(value["reason"]) &&
+    (value["previousFact"] === null || isFactSnapshot(value["previousFact"]))
+  );
+}
+
+/** 讀回存在建議表裡的逐項結果；格式壞了回 null，讓呼叫端明確報錯而不是默默重套。 */
+export function parseStoredApplyOutcomes(raw: string | null): readonly ApplyItemOutcome[] | null {
+  if (raw === null) return null;
+  const parsed: unknown = JSON.parse(raw);
+  if (!Array.isArray(parsed) || !parsed.every(isItemOutcome)) return null;
+  return parsed;
+}
