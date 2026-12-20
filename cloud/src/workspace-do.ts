@@ -142,7 +142,7 @@ import {
 } from "./ids";
 import { logUpstreamCleanupStuck } from "./log";
 import { migrate, type SqlExecutor } from "./migrations";
-import { MAX_SOURCE_EXCERPT_CHARS, type DraftPlan, type PlanAttachment, type PlanBrand, type PlanDeal, type PlanRecipient, type PlanSourceRef } from "./providers/llm";
+import { MAX_SOURCE_EXCERPT_CHARS, MAX_DEAL_FACTS, type DraftPlan, type PlanAttachment, type PlanBrand, type PlanDeal, type PlanDealFact, type PlanRecipient, type PlanSourceRef } from "./providers/llm";
 import {
   createSonioxCleanupClient,
   type CleanupResource,
@@ -1937,10 +1937,12 @@ export class WorkspaceDO extends DurableObject<Env> {
   // ---------------------------------------------------------------- 案子
 
   /**
-   * 給模型挑的案子清單：只有 id、所屬品牌與短名稱。
+   * 給模型挑的案子清單：id、所屬品牌、短名稱，加上這一案目前的事實。
    * - 手機已指定品牌：只給那個品牌的案子；
    * - 手機不知道品牌：給這個帳號的案子並附上品牌 id，模型才能「先挑品牌、再挑該品牌的案子」，
    *   寫入前照樣由 `resolveModelGuess` 驗「這個案子屬於已確定的品牌」。別的帳號的案子不會進來。
+   * 事實只跟著那一案走（`brand_fact.deal_id`）：同品牌另一案與別的帳號的事實都不會混進來。
+   * 最新在前，這是第二場會議看得到「三店改成五店」的依據。
    */
   async dealCandidates(ctx: WorkspaceContext, brandIdRaw: string | null): Promise<PlanDeal[]> {
     this.authorize(ctx);
@@ -1950,10 +1952,43 @@ export class WorkspaceDO extends DurableObject<Env> {
       brandId === null
         ? this.sql().exec("SELECT deal_id, brand_id, short_name FROM deal ORDER BY rowid").toArray()
         : this.sql().exec("SELECT deal_id, brand_id, short_name FROM deal WHERE brand_id = ? ORDER BY rowid", brandId).toArray();
+    // 只有掛在案子底下的事實才算案情（沒歸案的事實留在草稿裡，不屬於任何一案）。
+    const factRows =
+      brandId === null
+        ? this.sql()
+            .exec(
+              `SELECT brand_fact.deal_id AS deal_id, brand_fact.text AS text, brand_fact.state AS state
+                 FROM brand_fact JOIN deal ON deal.deal_id = brand_fact.deal_id
+                ORDER BY COALESCE(brand_fact.confirmed_at, brand_fact.created_at) DESC, brand_fact.rowid DESC`,
+            )
+            .toArray()
+        : this.sql()
+            .exec(
+              `SELECT brand_fact.deal_id AS deal_id, brand_fact.text AS text, brand_fact.state AS state
+                 FROM brand_fact JOIN deal ON deal.deal_id = brand_fact.deal_id
+                WHERE deal.brand_id = ?
+                ORDER BY COALESCE(brand_fact.confirmed_at, brand_fact.created_at) DESC, brand_fact.rowid DESC`,
+              brandId,
+            )
+            .toArray();
+    const factsByDeal = new Map<string, PlanDealFact[]>();
+    for (const fact of factRows) {
+      const dealId = text(fact, "deal_id");
+      const facts = factsByDeal.get(dealId) ?? [];
+      const content = text(fact, "text").trim();
+      if (facts.length >= MAX_DEAL_FACTS || content.length === 0) continue;
+      // 契約的 PAUSED 屬 #61，目前沒有寫入者；不是客戶希望的一律照已確認的事實帶（不當成期望）。
+      facts.push({
+        text: content,
+        state: factStateOf(fact) === BrandFactState.CUSTOMER_HOPE ? "customer_hope" : "confirmed",
+      });
+      factsByDeal.set(dealId, facts);
+    }
     return rows.map((row) => ({
       dealId: text(row, "deal_id"),
       brandId: text(row, "brand_id"),
       shortName: text(row, "short_name"),
+      facts: factsByDeal.get(text(row, "deal_id")) ?? [],
     }));
   }
 
