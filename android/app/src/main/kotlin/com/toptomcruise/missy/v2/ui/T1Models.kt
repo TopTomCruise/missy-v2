@@ -169,6 +169,8 @@ data class SheetState(
     val moreId: String? = null,
     val speakerLine: Int? = null,
     val source: SourceView? = null,
+    /** 空間不足面板屬於哪一筆待開始的錄音請求；回呼只認這一筆。 */
+    val pendingRequestId: String? = null,
 )
 
 /** 首頁「下一場」畫面三態（票 #186）：沒資料／今天沒有／有下一場。 */
@@ -797,6 +799,8 @@ interface T1Actions {
     /** 從下一場卡按開始錄音：把當下那一場的固定識別記在這次開始流程。 */
     fun startRecordingForOccurrence(occurrenceKey: String) = startRecording()
     fun startRecordingAnyway() = Unit
+    /** 空間不足面板的「仍要開始」：只認按下時那一筆待開始請求。 */
+    fun startRecordingAnyway(requestId: String) = startRecordingAnyway()
     fun signInWithGoogle() = Unit
     fun openStopConfirm() = Unit
     fun openSettings() = Unit

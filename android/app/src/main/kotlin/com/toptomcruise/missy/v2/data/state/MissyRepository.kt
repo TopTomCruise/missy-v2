@@ -69,6 +69,9 @@ import com.toptomcruise.missy.v2.data.platform.DeviceSurfaces
 import com.toptomcruise.missy.v2.data.platform.NetworkMonitor
 import com.toptomcruise.missy.v2.data.recording.RecorderState
 import com.toptomcruise.missy.v2.data.recording.RecordingRecovery
+import com.toptomcruise.missy.v2.data.recording.PENDING_RECORDING_START_KEY
+import com.toptomcruise.missy.v2.data.recording.PendingRecordingStart
+import com.toptomcruise.missy.v2.data.recording.PendingRecordingStarts
 import com.toptomcruise.missy.v2.data.recording.RecordingRuntime
 import com.toptomcruise.missy.v2.data.recording.RecordingService
 import com.toptomcruise.missy.v2.data.time.Clock
@@ -713,6 +716,25 @@ class MissyRepository(
     fun canStartNewRecording(): Boolean = runCatching {
         unfinishedRecordingId() == null
     }.getOrDefault(false)
+
+    /**
+     * 票 #186 退修：待開始的錄音請求存在本帳號 Vault 的 local_setting，跟其他本機偏好同一套機制；
+     * 只放帳號、行程編號與請求編號，不存標題。壞掉就清掉回 null，不開始也不閃退。
+     */
+    internal fun pendingRecordingStart(): PendingRecordingStart? {
+        val raw = runCatching { vault.setting(PENDING_RECORDING_START_KEY) }.getOrNull() ?: return null
+        val parsed = PendingRecordingStarts.decode(raw)
+        if (parsed == null) runCatching { vault.clearSetting(PENDING_RECORDING_START_KEY) }
+        return parsed
+    }
+
+    internal fun savePendingRecordingStart(request: PendingRecordingStart) {
+        vault.setSetting(PENDING_RECORDING_START_KEY, PendingRecordingStarts.encode(request))
+    }
+
+    internal fun clearPendingRecordingStart() {
+        runCatching { vault.clearSetting(PENDING_RECORDING_START_KEY) }
+    }
 
     fun startRecording(meetingId: String = "", brandId: String = ""): String {
         val recordingId = "rec_" + java.util.UUID.randomUUID().toString().replace("-", "")

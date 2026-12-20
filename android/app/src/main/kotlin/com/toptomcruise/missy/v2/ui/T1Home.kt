@@ -1287,7 +1287,10 @@ private fun HomeSheets(ui: T1Ui, actions: T1Actions, onRequestMicrophone: () -> 
                         context.startActivity(android.content.Intent(android.provider.Settings.ACTION_INTERNAL_STORAGE_SETTINGS))
                     }
                 })
-                PrimaryPillButton("仍要開始", onClick = { actions.startRecordingAnyway() })
+                PrimaryPillButton("仍要開始", onClick = {
+                    val requestId = ui.sheet?.pendingRequestId
+                    if (requestId != null) actions.startRecordingAnyway(requestId) else actions.startRecordingAnyway()
+                })
             },
         ) {
             Body("手機剩下的空間不多，這場可能錄不完。")
