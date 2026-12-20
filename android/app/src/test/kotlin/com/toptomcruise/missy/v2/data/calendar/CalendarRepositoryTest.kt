@@ -36,6 +36,8 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
+import org.json.JSONArray
+import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -515,6 +517,208 @@ class CalendarRepositoryTest {
         assertTrue(legacyRepo.calendar.value.calendars.none { it.selected })
         assertTrue("不可替無法證實來源的舊勾選讀行程", legacySource.eventRequests.isEmpty())
         assertTrue(legacyRepo.calendarSnapshot()?.events.orEmpty().isEmpty())
+    }
+
+    @Test
+    fun unidentifiableSourceRequiresReselectionOnReopenAndExplicitSelectionStillReads() {
+        val db = testDatabase()
+        val old = DeviceCalendar("7", "A", "", "", null)
+        val firstSource = FakeSource(listOf(old), listOf(event("7", "1", "A-event")))
+        val first = repository(Vault(db, clock, { taipei }), firstSource) { true }
+        await { first.calendar.value.catalogLoaded }
+        first.setCalendarSelected("7", true)
+        await { first.calendarSnapshot()?.events?.singleOrNull()?.title == "A-event" }
+        assertTrue(first.calendar.value.calendars.single().selected)
+
+        clock.now += 60_000
+        val nextSource = FakeSource(listOf(old.copy(displayName = "B")), listOf(event("7", "2", "B-event")))
+        val next = repository(Vault(db, clock, { taipei }), nextSource) { true }
+        await {
+            next.calendar.value.catalogLoaded &&
+                next.calendar.value.calendars.singleOrNull()?.displayName == "B" &&
+                next.calendar.value.lastSuccessAtMs == clock.now
+        }
+        assertEquals("無法證實來源的舊勾選不可替替代來源讀行程", emptyList<Set<String>>(), nextSource.eventRequests.toList())
+        assertEquals(0, next.calendar.value.selectedCount)
+        assertTrue(next.calendar.value.calendars.none { it.selected })
+        assertTrue(next.calendarSnapshot()?.events.orEmpty().isEmpty())
+
+        // 當次明確手選仍可讀該本，但不能把無法證實來源的勾選或行程存成下次自動沿用。
+        next.setCalendarSelected("7", true)
+        await {
+            next.calendar.value.calendars.single().selected &&
+                next.calendarSnapshot()?.events?.singleOrNull()?.title == "B-event"
+        }
+        assertEquals(listOf(setOf("7")), nextSource.eventRequests.toList())
+        val persisted = Vault(db, clock, { taipei })
+        val persistedSelection = JSONArray(persisted.setting(KEY_CALENDAR_SELECTION).orEmpty())
+        assertEquals("無法證實來源的當次手選不可持久化", 0, persistedSelection.length())
+        val persistedEvents = JSONObject(persisted.setting(KEY_CALENDAR_SNAPSHOT).orEmpty()).getJSONArray("events")
+        assertEquals("無法證實來源的行程不可寫進快照", 0, persistedEvents.length())
+
+        clock.now += 60_000
+        val thirdSource = FakeSource(listOf(DeviceCalendar("7", "C", "", "", null)), listOf(event("7", "3", "C-event")))
+        val third = repository(Vault(db, clock, { taipei }), thirdSource) { true }
+        await {
+            third.calendar.value.catalogLoaded &&
+                third.calendar.value.calendars.singleOrNull()?.displayName == "C" &&
+                third.calendar.value.lastSuccessAtMs == clock.now
+        }
+        assertEquals(emptyList<Set<String>>(), thirdSource.eventRequests.toList())
+        assertEquals(0, third.calendar.value.selectedCount)
+        assertTrue(third.calendarSnapshot()?.events.orEmpty().isEmpty())
+    }
+
+    @Test
+    fun storedUnidentifiableSelectionIsRejectedOnRestoreWhileVerifiableSelectionSurvives() {
+        val db = testDatabase()
+        val vault = Vault(db, clock, { taipei })
+        vault.putSetting(
+            KEY_CALENDAR_SELECTION,
+            """[{"id":"7","accountName":"","accountType":"","ownerAccount":null},""" +
+                """{"id":"work","accountName":"tom@toptom.example","accountType":"","ownerAccount":null}]""",
+        )
+        vault.putSetting(
+            KEY_CALENDAR_CATALOG,
+            """[{"id":"7","displayName":"A","accountName":"","accountType":"","ownerAccount":null},""" +
+                """{"id":"work","displayName":"工作","accountName":"tom@toptom.example","accountType":"","ownerAccount":null}]""",
+        )
+        vault.putSetting(
+            KEY_CALENDAR_SNAPSHOT,
+            """{"readAtMs":123,"events":[""" +
+                """{"calendarId":"7","eventId":"ev_old","instanceStartMs":0,"title":"舊行程","startMs":1,"endMs":2,"allDay":false},""" +
+                """{"calendarId":"work","eventId":"ev_work","instanceStartMs":0,"title":"晴禾選品・五店擴點討論","startMs":1,"endMs":2,"allDay":false}""" +
+                """]}""",
+        )
+        vault.putSetting(KEY_CALENDAR_STATUS, """{"state":"ok","lastSuccessAtMs":456,"catalogLoaded":true}""")
+
+        clock.now += 60_000
+        val source = FakeSource(listOf(DeviceCalendar("7", "B", "", "", null), work), allEvents)
+        val repo = repository(Vault(db, clock, { taipei }), source) { true }
+        await {
+            repo.calendar.value.catalogLoaded &&
+                repo.calendar.value.lastSuccessAtMs == clock.now
+        }
+        assertEquals("舊檔裡空身分的勾選不可還原或替替代來源查詢", listOf(setOf("work")), source.eventRequests.toList())
+        assertEquals(1, repo.calendar.value.selectedCount)
+        assertTrue(repo.calendar.value.calendars.first { it.id == "work" }.selected)
+        assertFalse(repo.calendar.value.calendars.first { it.id == "7" }.selected)
+        assertEquals(listOf("晴禾選品・五店擴點討論"), repo.calendarSnapshot()?.events?.map { it.title })
+    }
+
+    @Test
+    fun unidentifiableExplicitSelectionKeepsVerifiableCalendarButStopsWhenEntryChanges() {
+        val db = testDatabase()
+        val unknown = DeviceCalendar("7", "A", "", "", null)
+        val source = FakeSource(
+            listOf(work, unknown),
+            listOf(workEvent, event("7", "ev_a", "A-event")),
+        )
+        val repo = repository(Vault(db, clock, { taipei }), source) { true }
+        await { repo.calendar.value.catalogLoaded }
+        repo.setCalendarSelected("work", true)
+        await {
+            repo.calendar.value.calendars.first { it.id == "work" }.selected &&
+                repo.calendarSnapshot()?.events?.map { it.calendarId } == listOf("work")
+        }
+        repo.setCalendarSelected("7", true)
+        await {
+            repo.calendar.value.calendars.first { it.id == "7" }.selected &&
+                repo.calendarSnapshot()?.events?.map { it.title }?.toSet() ==
+                setOf("晴禾選品・五店擴點討論", "A-event")
+        }
+        assertEquals(setOf("work", "7"), source.eventRequests.last())
+
+        val persisted = Vault(db, clock, { taipei })
+        val storedSelection = JSONArray(persisted.setting(KEY_CALENDAR_SELECTION).orEmpty())
+        assertEquals(
+            "可識別日曆的勾選仍保存，無法證實來源的當次手選不保存",
+            listOf("work"),
+            (0 until storedSelection.length()).map { storedSelection.getJSONObject(it).getString("id") },
+        )
+        val storedEvents = JSONObject(persisted.setting(KEY_CALENDAR_SNAPSHOT).orEmpty()).getJSONArray("events")
+        assertEquals(
+            "可識別日曆的行程仍保存，無法證實來源的行程不保存",
+            listOf("ev_work"),
+            (0 until storedEvents.length()).map { storedEvents.getJSONObject(it).getString("eventId") },
+        )
+
+        val rotated = listOf(work.copy(displayName = "工作（改名）"), unknown.copy(displayName = "B"))
+        val rotatedEvents = listOf(workEvent, event("7", "ev_b", "B-event"))
+        source.calendarsHandler = { rotated }
+        source.eventsHandler = { ids -> rotatedEvents.filter { it.calendarId in ids } }
+        source.eventRequests.clear()
+        clock.now += 60_000
+        repo.refreshCalendar()
+        await {
+            repo.calendar.value.calendars.firstOrNull { it.id == "7" }?.displayName == "B" &&
+                repo.calendar.value.calendars.first { it.id == "work" }.displayName == "工作（改名）" &&
+                repo.calendar.value.lastSuccessAtMs == clock.now
+        }
+        assertEquals("清單項目變了只讀仍可識別的工作日曆", listOf(setOf("work")), source.eventRequests.toList())
+        assertEquals(1, repo.calendar.value.selectedCount)
+        assertTrue(repo.calendar.value.calendars.first { it.id == "work" }.selected)
+        assertFalse(repo.calendar.value.calendars.first { it.id == "7" }.selected)
+        assertEquals(listOf("晴禾選品・五店擴點討論"), repo.calendarSnapshot()?.events?.map { it.title })
+
+        clock.now += 60_000
+        val reopenedSource = FakeSource(rotated, rotatedEvents)
+        val reopened = repository(Vault(db, clock, { taipei }), reopenedSource) { true }
+        await {
+            reopened.calendar.value.catalogLoaded &&
+                reopened.calendar.value.lastSuccessAtMs == clock.now
+        }
+        assertEquals("重開只還原可識別且仍有效的日曆", listOf(setOf("work")), reopenedSource.eventRequests.toList())
+        assertEquals(1, reopened.calendar.value.selectedCount)
+        assertTrue(reopened.calendar.value.calendars.first { it.id == "work" }.selected)
+        assertFalse(reopened.calendar.value.calendars.first { it.id == "7" }.selected)
+        assertEquals(listOf("晴禾選品・五店擴點討論"), reopened.calendarSnapshot()?.events?.map { it.title })
+    }
+
+    @Test
+    fun verifiableSourceIdentityRequiresAccountOrOwnerAndRestoresOnlyVerifiedCalendars() {
+        val blankAccount = DeviceCalendar("blank", "空白帳號", "   ", "com.google", null)
+        val typeOnly = DeviceCalendar("type_only", "只有類型", "", "com.google", null)
+        val ownerCal = DeviceCalendar("owner", "擁有者", "", "", "owner@toptom.example")
+        val calendars = listOf(blankAccount, typeOnly, ownerCal, work)
+        val events = listOf(
+            event("blank", "ev_blank", "blank-event"),
+            event("type_only", "ev_type", "type-event"),
+            event("owner", "ev_owner", "owner-event"),
+            workEvent,
+        )
+        val db = testDatabase()
+        val firstSource = FakeSource(calendars, events)
+        val first = repository(Vault(db, clock, { taipei }), firstSource) { true }
+        await { first.calendar.value.catalogLoaded }
+        listOf("blank", "type_only", "owner", "work").forEach { first.setCalendarSelected(it, true) }
+        await {
+            first.calendarSnapshot()?.events?.map { it.calendarId }?.toSet() ==
+                setOf("blank", "type_only", "owner", "work")
+        }
+        assertEquals(setOf("blank", "type_only", "owner", "work"), firstSource.eventRequests.last())
+
+        clock.now += 60_000
+        val reopenedSource = FakeSource(calendars, events)
+        val reopened = repository(Vault(db, clock, { taipei }), reopenedSource) { true }
+        await {
+            reopened.calendar.value.catalogLoaded &&
+                reopened.calendar.value.lastSuccessAtMs == clock.now
+        }
+        assertEquals(
+            "重開只沿用有非空白帳號或 owner 的可識別來源",
+            listOf(setOf("owner", "work")),
+            reopenedSource.eventRequests.toList(),
+        )
+        assertEquals(2, reopened.calendar.value.selectedCount)
+        assertEquals(
+            mapOf("blank" to false, "type_only" to false, "owner" to true, "work" to true),
+            reopened.calendar.value.calendars.associate { it.id to it.selected },
+        )
+        assertEquals(
+            setOf("owner-event", "晴禾選品・五店擴點討論"),
+            reopened.calendarSnapshot()?.events?.map { it.title }?.toSet(),
+        )
     }
 
     @Test

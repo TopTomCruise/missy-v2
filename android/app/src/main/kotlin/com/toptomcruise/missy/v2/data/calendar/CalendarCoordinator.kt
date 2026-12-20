@@ -54,6 +54,8 @@ class CalendarCoordinator(
     private var refreshQueued = false
     /** 勾選 id → 當時證實的來源身分；同一個 id 換帳號不可繼承舊勾選。 */
     private var selected: Map<String, CalendarSourceIdentity> = emptyMap()
+    /** 當次明確手選但無法證實來源的清單項目；只在同一 session、清單項目完全相同時維持連續性。 */
+    private var manualUnverified: Map<String, DeviceCalendar> = emptyMap()
     private var catalog: List<DeviceCalendar> = emptyList()
     private var catalogLoaded = false
     private var snapshot: CalendarSnapshot? = null
@@ -129,14 +131,16 @@ class CalendarCoordinator(
     private fun toggleLocked(calendarId: String, selectedNow: Boolean) {
         reconcilePermissionLocked(autoRead = false)
         if (!allowed) return
-        val next = if (selectedNow) {
-            val calendar = catalog.firstOrNull { it.id == calendarId } ?: return
-            selected + (calendarId to calendar.sourceIdentity())
-        } else {
-            selected - calendarId
-        }
+        val calendar = if (selectedNow) catalog.firstOrNull { it.id == calendarId } ?: return else null
+        val identity = calendar?.sourceIdentity()
+        val next = if (identity != null) selected + (calendarId to identity) else selected - calendarId
         if (next == selected) return
         selected = next
+        manualUnverified = if (calendar != null && identity != null && !identity.isVerifiable()) {
+            manualUnverified + (calendarId to calendar)
+        } else {
+            manualUnverified - calendarId
+        }
         generation++
         snapshot = snapshot?.let { current ->
             current.copy(events = current.events.filter { it.calendarId in next.keys })
@@ -186,6 +190,7 @@ class CalendarCoordinator(
     }
 
     private fun applyStoredLocked(stored: StoredCalendar) {
+        manualUnverified = emptyMap()
         catalog = stored.catalog
         catalogLoaded = stored.catalogLoaded
         readFailed = stored.readFailed
@@ -204,25 +209,45 @@ class CalendarCoordinator(
         }
     }
 
+    /**
+     * 清單重新核對與發起查詢前沿用同一個 isVerifiable 判定：可證實來源要求 ID 與帳號欄位完全相符；
+     * 無法證實來源只延續當次明確手選、且目前清單仍是同一個完整項目，否則必須重選。
+     */
+    private fun keepsSelection(id: String, identity: CalendarSourceIdentity, calendar: DeviceCalendar?): Boolean {
+        if (calendar == null || calendar.id != id) return false
+        if (identity.isVerifiable()) {
+            val current = calendar.sourceIdentity()
+            return current.isVerifiable() && current == identity
+        }
+        return manualUnverified[id] == calendar
+    }
+
     /** 把勾選綁在來源身分上：同 ID 但帳號欄位不同、或無法證實同來源的勾選一律移除；全部取消維持空選取。 */
     private fun reconcileSelectionLocked(calendars: List<DeviceCalendar>, persist: Boolean): Boolean {
-        if (selected.isEmpty()) return false
         val byId = calendars.associateBy { it.id }
         val kept = linkedMapOf<String, CalendarSourceIdentity>()
         selected.forEach { (id, identity) ->
-            val calendar = byId[id]
-            if (calendar != null && calendar.sourceIdentity() == identity) kept[id] = identity
+            if (keepsSelection(id, identity, byId[id])) kept[id] = identity
         }
-        if (kept == selected) return false
+        val keptManual = manualUnverified.filter { (id, calendar) ->
+            id in kept && kept[id]?.isVerifiable() == false && byId[id] == calendar
+        }
+        val selectionChanged = kept != selected
+        val manualChanged = keptManual != manualUnverified
+        if (!selectionChanged && !manualChanged) return false
         selected = kept
-        snapshot = snapshot?.let { current ->
-            current.copy(events = current.events.filter { it.calendarId in kept.keys })
+        manualUnverified = keptManual
+        if (selectionChanged) {
+            snapshot = snapshot?.let { current ->
+                current.copy(events = current.events.filter { it.calendarId in kept.keys })
+            }
+            if (persist) store.saveSelectionAndSnapshot(selected, snapshot)
         }
-        if (persist) store.saveSelectionAndSnapshot(selected, snapshot)
-        return true
+        return selectionChanged
     }
 
     private fun clearInMemoryLocked() {
+        manualUnverified = emptyMap()
         catalog = emptyList()
         catalogLoaded = false
         snapshot = null

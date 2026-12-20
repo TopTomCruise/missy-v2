@@ -30,6 +30,10 @@ data class CalendarSourceIdentity(
 fun DeviceCalendar.sourceIdentity(): CalendarSourceIdentity =
     CalendarSourceIdentity(accountName, accountType, ownerAccount)
 
+/** 要有非空白帳號或 owner 才算可證實來源；accountType 只是提供者類型，空值不能彼此當成同來源。 */
+fun CalendarSourceIdentity.isVerifiable(): Boolean =
+    accountName.isNotBlank() || !ownerAccount.isNullOrBlank()
+
 data class CalendarAttendee(
     val email: String,
     val name: String? = null,

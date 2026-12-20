@@ -55,10 +55,12 @@ internal class CalendarStore(private val vault: Vault) {
         events: List<CalendarEvent>,
         nowMs: Long,
     ) {
+        val persistedSelection = persistableSelection(selected)
+        val persistedEvents = events.filter { it.calendarId in persistedSelection.keys }
         vault.transaction {
-            vault.putSetting(KEY_CALENDAR_SELECTION, encodeSelection(selected))
+            vault.putSetting(KEY_CALENDAR_SELECTION, encodeSelection(persistedSelection))
             vault.putSetting(KEY_CALENDAR_CATALOG, encodeCatalog(catalog))
-            vault.putSetting(KEY_CALENDAR_SNAPSHOT, encodeSnapshot(events, nowMs))
+            vault.putSetting(KEY_CALENDAR_SNAPSHOT, encodeSnapshot(persistedEvents, nowMs))
             vault.putSetting(KEY_CALENDAR_STATUS, encodeStatus(readFailed = false, lastSuccessAtMs = nowMs, catalogLoaded = true))
         }
     }
@@ -80,10 +82,12 @@ internal class CalendarStore(private val vault: Vault) {
 
     /** 取消勾選時立刻把不再勾選的行事曆行程從快照移除，其餘保留；跟勾選同一個交易。 */
     fun saveSelectionAndSnapshot(selected: Map<String, CalendarSourceIdentity>, snapshot: CalendarSnapshot?) {
+        val persistedSelection = persistableSelection(selected)
         vault.transaction {
-            vault.putSetting(KEY_CALENDAR_SELECTION, encodeSelection(selected))
+            vault.putSetting(KEY_CALENDAR_SELECTION, encodeSelection(persistedSelection))
             if (snapshot != null) {
-                vault.putSetting(KEY_CALENDAR_SNAPSHOT, encodeSnapshot(snapshot.events, snapshot.readAtMs))
+                val persistedEvents = snapshot.events.filter { it.calendarId in persistedSelection.keys }
+                vault.putSetting(KEY_CALENDAR_SNAPSHOT, encodeSnapshot(persistedEvents, snapshot.readAtMs))
             }
         }
     }
@@ -97,9 +101,13 @@ internal class CalendarStore(private val vault: Vault) {
         }
     }
 
+    /** 只保存可證實來源的勾選；行程快照也只留這些勾選的行程，當次無法證實的手選不寫進金庫。 */
+    private fun persistableSelection(selected: Map<String, CalendarSourceIdentity>): Map<String, CalendarSourceIdentity> =
+        selected.filterValues { it.isVerifiable() }
+
     private fun encodeSelection(selected: Map<String, CalendarSourceIdentity>): String {
         val array = JSONArray()
-        selected.forEach { (id, identity) ->
+        persistableSelection(selected).forEach { (id, identity) ->
             array.put(
                 JSONObject()
                     .put("id", id)
@@ -111,7 +119,7 @@ internal class CalendarStore(private val vault: Vault) {
         return array.toString()
     }
 
-    /** 只還原能證實來源身分的勾選；舊版只有 ID 或欄位不全的列一律略過（重選）。 */
+    /** 只還原能證實來源身分的勾選；舊版只有 ID、欄位不全或身分全空的列一律略過（重選）。 */
     private fun decodeSelection(raw: String?): Map<String, CalendarSourceIdentity> {
         if (raw.isNullOrBlank()) return emptyMap()
         val array = JSONArray(raw)
@@ -123,7 +131,9 @@ internal class CalendarStore(private val vault: Vault) {
             val accountName = item.string("accountName") ?: continue
             val accountType = item.string("accountType") ?: continue
             val ownerAccount = if (item.isNull("ownerAccount")) null else item.string("ownerAccount") ?: continue
-            out[id] = CalendarSourceIdentity(accountName, accountType, ownerAccount)
+            val identity = CalendarSourceIdentity(accountName, accountType, ownerAccount)
+            if (!identity.isVerifiable()) continue
+            out[id] = identity
         }
         return out
     }

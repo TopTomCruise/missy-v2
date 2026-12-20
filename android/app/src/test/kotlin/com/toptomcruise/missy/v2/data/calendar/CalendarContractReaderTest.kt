@@ -315,6 +315,15 @@ class CalendarContractReaderTest {
     }
 
     @Test
+    fun sourceIdentityIsVerifiableOnlyWithNonBlankAccountNameOrOwner() {
+        assertFalse(DeviceCalendar("1", "空白帳號", "   ", "com.google", null).sourceIdentity().isVerifiable())
+        assertFalse(DeviceCalendar("1", "只有類型", "", "com.google", null).sourceIdentity().isVerifiable())
+        assertFalse(DeviceCalendar("1", "空白 owner", "", "", "   ").sourceIdentity().isVerifiable())
+        assertTrue(DeviceCalendar("1", "具名帳號", "tom@toptom.example", "", null).sourceIdentity().isVerifiable())
+        assertTrue(DeviceCalendar("1", "owner 帳號", "", "", "owner@toptom.example").sourceIdentity().isVerifiable())
+    }
+
+    @Test
     fun emptySelectionReadsNoEventsAndNullCursorIsAnErrorNotAnEmptyCalendar() {
         val query = FakeQuery { error("未勾選就不該查 provider") }
         assertEquals(emptyList<CalendarEvent>(), CalendarContractReader(query).events(emptySet(), 0, 1))
