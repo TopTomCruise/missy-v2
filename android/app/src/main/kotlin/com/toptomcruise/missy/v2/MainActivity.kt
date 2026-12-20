@@ -125,6 +125,8 @@ class MainActivity : ComponentActivity() {
         super.onResume()
         // 從系統設定開好通知回來：首頁那張「通知沒開」要跟著收掉。
         presenter.refreshNotificationPermission()
+        // 票 #183：回到前景（含從助手返回）重查助手狀態，不因頁面重查多送補送。
+        presenter.refreshCallHelper()
     }
 
     private fun openDraftFromNotification(intent: Intent?) {

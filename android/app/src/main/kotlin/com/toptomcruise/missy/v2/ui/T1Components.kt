@@ -31,6 +31,7 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DateRange
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Person
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.Icon
@@ -188,6 +189,7 @@ fun TopBar(
     onCalendar: (() -> Unit)? = null,
     onSettings: (() -> Unit)? = null,
     sub: Boolean = false,
+    onRecheck: (() -> Unit)? = null,
 ) {
     Row(
         modifier = Modifier
@@ -211,6 +213,11 @@ fun TopBar(
                 .semantics { heading() },
         )
         Row(verticalAlignment = Alignment.CenterVertically) {
+            onRecheck?.let {
+                T1IconButton("重新確認助手狀態", it) {
+                    Icon(Icons.Rounded.Refresh, contentDescription = null, tint = MissyColors.textPrimary)
+                }
+            }
             StatusChip(recording)
             onCalendar?.let {
                 T1IconButton("行事曆", it) {
