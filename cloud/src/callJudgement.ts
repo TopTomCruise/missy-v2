@@ -160,10 +160,10 @@ const WAV_BLOCK_ALIGN = WAV_CHANNELS * (WAV_BITS_PER_SAMPLE / 8);
 const WAV_BYTE_RATE = WAV_SAMPLE_RATE * WAV_BLOCK_ALIGN;
 
 /**
- * 只收手機 `WavSegmentWriter`／`HandoffWav` 會產生的 44-byte 標頭：
- * PCM(1)、16 kHz、單聲道、16-bit，fmt 與 data 各一個且欄位彼此一致。
- * 長度一律用檔案實際的 data 位元組數算，不相信標頭宣告的 data size；
- * 尾端若出現第二個 fmt／data chunk（含替換 RIFF 長度）就拒絕，不讓超過 10 分鐘的音訊混過去。
+ * 只收手機 `WavSegmentWriter`／`HandoffAudio` 會產生的檔案：整個檔案必須剛好是
+ * 44-byte 標頭（PCM(1)、16 kHz、單聲道、16-bit，欄位彼此一致）＋data，沒有任何尾端資料。
+ * 兩個來源的 close／repair 都依實際長度重寫 RIFF（檔長−8）與 data（檔長−44）大小；
+ * 任一大小不符就拒絕，長度用實際 data 位元組數計算。
  */
 export function inspectWav(bytes: Uint8Array): WavInfo | null {
   if (bytes.byteLength < WAV_HEADER_BYTES) return null;
@@ -179,16 +179,8 @@ export function inspectWav(bytes: Uint8Array): WavInfo | null {
 
   const actualDataBytes = bytes.byteLength - WAV_HEADER_BYTES;
   if (actualDataBytes <= 0 || actualDataBytes % WAV_BLOCK_ALIGN !== 0) return null;
-  const declaredDataBytes = readU32(bytes, 40);
-  if (declaredDataBytes > actualDataBytes) return null; // 標頭宣稱比實際還長：截斷或壞檔
-  if (declaredDataBytes < actualDataBytes) {
-    // 標頭資料大小落後時，實際上後面可能藏了第二個 chunk；遇到重複 fmt／data 就拒絕。
-    const next = WAV_HEADER_BYTES + declaredDataBytes + (declaredDataBytes % 2);
-    if (next + 8 <= bytes.byteLength) {
-      const nextId = readAscii(bytes, next, 4);
-      if (nextId === "fmt " || nextId === "data") return null;
-    }
-  }
+  if (readU32(bytes, 40) !== actualDataBytes) return null;
+  if (readU32(bytes, 4) !== bytes.byteLength - 8) return null;
 
   const durationMs = (actualDataBytes * 1000) / WAV_BYTE_RATE;
   return Number.isFinite(durationMs) && durationMs > 0 ? { durationMs } : null;

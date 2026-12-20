@@ -1,4 +1,5 @@
 import { createExecutionContext, env, waitOnExecutionContext } from "cloudflare:test";
+import fc from "fast-check";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { createApp } from "../src/app";
@@ -22,6 +23,7 @@ import {
   CALL_JUDGEMENT_QUESTION_KEYS,
   CALL_JUDGEMENT_QUESTIONS,
   decideCallJudgement,
+  inspectWav,
   type CallJudgementOutcome,
 } from "../src/callJudgement";
 
@@ -369,7 +371,7 @@ describe("POST /v1/recordings/:recordingId/call-judgement", () => {
     expect(payload.byteLength).toBeLessThan(base64Length + 8_000);
   });
 
-  it("接受手機 WavSegmentWriter／HandoffWav 的 16 kHz 單聲道 16-bit PCM 標頭形狀", async () => {
+  it("接受手機 WavSegmentWriter 與 HandoffAudio 的 44-byte 單聲道 16 kHz 16-bit PCM 標頭形狀", async () => {
     const audio = wavBytes();
     const view = new DataView(audio.buffer, audio.byteOffset, audio.byteLength);
     const dataBytes = audio.byteLength - 44;
@@ -393,9 +395,90 @@ describe("POST /v1/recordings/:recordingId/call-judgement", () => {
     const response = await call(app, "POST", JUDGEMENT_PATH, { token, raw: audio });
     expect(response.status).toBe(200);
     expect(response.body).toEqual({ result: "CALL_JUDGEMENT_RESULT_BUSINESS" });
+
+    // HandoffAudio.closeSegment 對單聲道檔案同樣寫 RIFF＝36＋bytes、data＝bytes。
+    const handoff = wavBytes({ dataBytes: 64_000 });
+    const handoffView = new DataView(handoff.buffer, handoff.byteOffset, handoff.byteLength);
+    expect(handoffView.getUint32(4, true)).toBe(36 + 64_000);
+    expect(handoffView.getUint32(40, true)).toBe(64_000);
+    const handoffResponse = await call(app, "POST", JUDGEMENT_PATH, { token, raw: handoff });
+    expect(handoffResponse.status).toBe(200);
+    expect(handoffResponse.body).toEqual({ result: "CALL_JUDGEMENT_RESULT_BUSINESS" });
   });
 
-  it("審查三個例子：blockAlign 矛盾、第二個 data、第二個 fmt 都 400、0 外呼；非手機格式也拒絕", async () => {
+  it("尾端接 JUNK、JUNK＋data、JUNK＋fmt 都 400、0 外呼", async () => {
+    let calls = 0;
+    const app = appWithJudgement({
+      judge: () => {
+        calls += 1;
+        return "personal";
+      },
+    });
+    const token = await tokenFor(uniqueWorkspace());
+    const base = wavBytes();
+    const junk = appendChunk(base, "JUNK", new Uint8Array([9, 9]));
+    const junkData = appendChunk(junk, "data", new Uint8Array([9, 9]));
+    const junkFmt = appendChunk(junk, "fmt ", base.slice(20, 36));
+    const cases: readonly [string, Uint8Array][] = [
+      ["JUNK", junk],
+      ["JUNK＋data", junkData],
+      ["JUNK＋fmt", junkFmt],
+    ];
+    for (const [name, audio] of cases) {
+      const response = await call<{ error?: { code?: string; message?: string } }>(app, "POST", JUDGEMENT_PATH, {
+        token,
+        raw: audio,
+      });
+      expect(errorEnvelope(response), name).toMatchObject({
+        status: 400,
+        code: "bad_request",
+        message: "音訊格式不正確（需要 WAV）",
+      });
+    }
+    expect(calls).toBe(0);
+    expect(await quotaUsage()).toEqual({ audioMs: 0, tokens: 0 });
+  });
+
+  it("宣告 data 比實際小、比實際大、RIFF 大小不符都 400、0 外呼", async () => {
+    let calls = 0;
+    const app = appWithJudgement({
+      judge: () => {
+        calls += 1;
+        return "personal";
+      },
+    });
+    const token = await tokenFor(uniqueWorkspace());
+    const base = wavBytes();
+    const dataSmaller = base.slice();
+    new DataView(dataSmaller.buffer, dataSmaller.byteOffset, dataSmaller.byteLength).setUint32(40, 16_000, true);
+    const dataBigger = base.slice();
+    new DataView(dataBigger.buffer, dataBigger.byteOffset, dataBigger.byteLength).setUint32(40, 40_000, true);
+    const riffSmaller = base.slice();
+    new DataView(riffSmaller.buffer, riffSmaller.byteOffset, riffSmaller.byteLength).setUint32(4, 36 + 16_000, true);
+    const riffBigger = base.slice();
+    new DataView(riffBigger.buffer, riffBigger.byteOffset, riffBigger.byteLength).setUint32(4, 36 + 40_000, true);
+    const cases: readonly [string, Uint8Array][] = [
+      ["data 比實際小", dataSmaller],
+      ["data 比實際大", dataBigger],
+      ["RIFF 比實際小", riffSmaller],
+      ["RIFF 比實際大", riffBigger],
+    ];
+    for (const [name, audio] of cases) {
+      const response = await call<{ error?: { code?: string; message?: string } }>(app, "POST", JUDGEMENT_PATH, {
+        token,
+        raw: audio,
+      });
+      expect(errorEnvelope(response), name).toMatchObject({
+        status: 400,
+        code: "bad_request",
+        message: "音訊格式不正確（需要 WAV）",
+      });
+    }
+    expect(calls).toBe(0);
+    expect(await quotaUsage()).toEqual({ audioMs: 0, tokens: 0 });
+  });
+
+  it("blockAlign 矛盾、第二個 data、第二個 fmt、非手機格式都 400、0 外呼", async () => {
     let calls = 0;
     const app = appWithJudgement({
       judge: () => {
@@ -454,7 +537,7 @@ describe("POST /v1/recordings/:recordingId/call-judgement", () => {
     expect(calls).toBe(1);
   });
 
-  it("多一個取樣就拒絕；長度由實際 data 位元組數算，不信標頭宣稱的值", async () => {
+  it("多一個取樣就拒絕", async () => {
     let calls = 0;
     const app = appWithJudgement({
       judge: () => {
@@ -473,19 +556,26 @@ describe("POST /v1/recordings/:recordingId/call-judgement", () => {
       code: "bad_request",
       message: "單段音訊超過 10 分鐘",
     });
-    // 同一份內容把標頭 data size 改成只宣稱 1 秒：仍要用實際 10 分鐘+1 取樣拒絕。
-    new DataView(oneMore.buffer, oneMore.byteOffset, oneMore.byteLength).setUint32(40, 32_000, true);
-    const lyingHeader = await call<{ error?: { code?: string; message?: string } }>(app, "POST", JUDGEMENT_PATH, {
-      token,
-      raw: oneMore,
-    });
-    expect(errorEnvelope(lyingHeader)).toMatchObject({
-      status: 400,
-      code: "bad_request",
-      message: "單段音訊超過 10 分鐘",
-    });
     expect(calls).toBe(0);
     expect(await quotaUsage()).toEqual({ audioMs: 0, tokens: 0 });
+  });
+
+  it("屬性：任何合法檔案尾端附加任意 1 個以上位元組一定被拒絕", () => {
+    fc.assert(
+      fc.property(
+        fc.integer({ min: 1, max: 2_000 }).map((frames) => frames * 2),
+        fc.uint8Array({ minLength: 1, maxLength: 64 }),
+        (dataBytes, suffix) => {
+          const valid = wavBytes({ dataBytes });
+          expect(inspectWav(valid)).not.toBeNull();
+          const appended = new Uint8Array(valid.byteLength + suffix.byteLength);
+          appended.set(valid, 0);
+          appended.set(suffix, valid.byteLength);
+          expect(inspectWav(appended)).toBeNull();
+        },
+      ),
+      { numRuns: 100, seed: 20261221 },
+    );
   });
 
   it("上游回 200 但內容不完整：回不確定，依實際用量扣額度", async () => {
