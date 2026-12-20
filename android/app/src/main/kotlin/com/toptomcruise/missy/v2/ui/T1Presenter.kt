@@ -33,6 +33,7 @@ import com.toptomcruise.missy.v2.data.state.DraftUi
 import com.toptomcruise.missy.v2.data.state.DueUi
 import com.toptomcruise.missy.v2.data.state.HomeUi
 import com.toptomcruise.missy.v2.data.state.MissyRepository
+import com.toptomcruise.missy.v2.data.state.NextEventUi
 import com.toptomcruise.missy.v2.data.state.MutationSyncState
 import com.toptomcruise.missy.v2.data.state.MutationSyncUi
 import com.toptomcruise.missy.v2.data.state.ProcessingUi
@@ -183,6 +184,8 @@ class T1Presenter(
     // ------------------------------------------------------------ 票 #185 讀手機行事曆
     private var calendarState: CalendarSettingsUi = CalendarSettingsUi()
     private var calendarPage: CalendarPage = CalendarPage.NONE
+    /** 已經跳過「下一場已更新」快訊的版本（同識別＋新起訖）；只留記憶體，綁新帳號就清掉。 */
+    private var announcedNextUpdate: String? = null
     /** MainActivity 在使用者按「允許讀取」時提供系統權限視窗；Presenter 只收結果。 */
     var requestCalendarPermission: () -> Unit = {}
     /** 目前帳號那一組的資料入口；沒登入就是 null，畫面只停在上面的登入卡。 */
@@ -250,6 +253,7 @@ class T1Presenter(
         gmailAttemptWorkspace = null
         calendarState = CalendarSettingsUi()
         calendarPage = CalendarPage.NONE
+        announcedNextUpdate = null
         // 換帳號／登出立刻清掉舊的助手畫面與晚到的回應；上次交接也依新帳號金庫重讀。
         callHelperGeneration++
         callHelperReading = null
@@ -308,6 +312,7 @@ class T1Presenter(
         source.home().onEach {
             home = it
             rebuild()
+            announceNextEventUpdate(it)
         }.launchIn(jobs)
         draftId.flatMapLatest { id -> if (id == null) flowOf<DraftUi?>(null) else source.draft(id) }
             .onEach {
@@ -662,8 +667,7 @@ class T1Presenter(
             data.refreshHome()
             return
         }
-        val meeting = home?.nextMeeting
-        val id = data.startRecording(meeting?.meetingId.orEmpty(), meeting?.brandId.orEmpty())
+        val id = data.startRecording()
         if (id == null) {
             notice("現在無法開始錄音")
             return
@@ -2253,8 +2257,38 @@ class T1Presenter(
             )
         }
 
+    /**
+     * 行程改時間的快訊只在首頁看得到時跳（秒數沿用現有 MissySnackbar 元件）。
+     * 同一版本不重複跳；在別頁收到更新只記下來，回去首頁不再補跳。
+     */
+    private fun announceNextEventUpdate(ui: HomeUi) {
+        val present = ui.nextEvent as? NextEventUi.Present
+        if (present == null || !present.updated) {
+            if (present?.updated != true) announcedNextUpdate = null
+            return
+        }
+        val signature = "${present.occurrenceKey}|${present.startMs}|${present.endMs}"
+        if (announcedNextUpdate == signature) return
+        announcedNextUpdate = signature
+        if (_ui.value.screen == T1Screen.Home) {
+            notice("行程改到 ${present.startClock}，下一場已更新")
+        }
+    }
+
     private fun toHome(ui: HomeUi): HomeView {
-        val meeting = ui.nextMeeting
+        val nextEvent = when (val next = ui.nextEvent) {
+            NextEventUi.Absent -> HomeNextEvent.Absent
+            NextEventUi.None -> HomeNextEvent.None
+            is NextEventUi.Present -> HomeNextEvent.Present(
+                occurrenceKey = "${next.occurrenceKey.calendarId}|${next.occurrenceKey.eventId}|${next.occurrenceKey.instanceStartMs}",
+                title = next.title,
+                timeLabel = next.timeLabel,
+                countdownLabel = next.countdownLabel,
+                startClock = next.startClock,
+                calendarName = next.calendarName,
+                updated = next.updated,
+            )
+        }
         val nowMs = ui.nowMs
         val today = runCatching { LocalDate.parse(ui.todayIso) }.getOrNull()
         fun card(it: com.toptomcruise.missy.v2.data.state.DraftCardUi) = DraftCardView(
@@ -2275,9 +2309,7 @@ class T1Presenter(
             callLabel = toCallLabel(it.callLabel),
         )
         return HomeView(
-            meetingTitle = meeting?.title,
-            meetingStartLabel = meeting?.startAt?.let { T1Format.upcoming(it.seconds * 1000, nowMs) },
-            meetingBrandLabel = null,
+            nextEvent = nextEvent,
             loaded = true,
             online = ui.online,
             signedIn = ui.signedIn,

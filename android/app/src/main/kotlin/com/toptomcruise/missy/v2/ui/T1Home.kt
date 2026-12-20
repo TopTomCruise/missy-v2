@@ -32,6 +32,8 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.DateRange
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.Phone
 import androidx.compose.material.icons.rounded.Warning
@@ -159,7 +161,7 @@ fun HomeScreen(
                     .padding(start = MissySpacing.pageGutter, end = MissySpacing.pageGutter, bottom = MissySpacing.x24),
                 verticalArrangement = Arrangement.spacedBy(MissySpacing.x16),
             ) {
-                OneLiner(homeLine(home))
+                homeLine(home)?.let { OneLiner(it) }
                 // 錄音入口固定在最上面：草稿、處理中、斷網都不會把它擠掉。
                 RecordingSlot(ui, actions, onRequestMicrophone, onOpenSettings)
                 if (home.processings.isNotEmpty()) {
@@ -320,7 +322,8 @@ fun HomeScreen(
     }
 }
 
-private fun homeLine(home: HomeView): String = when {
+/** 卡片上方只說其他真的狀態；下一場由卡片自己呈現，不再重複一句「會議要開始了」或假裝沒有會議。 */
+private fun homeLine(home: HomeView): String? = when {
     !home.loaded -> "正在讀取首頁…"
     !home.signedIn -> "先登入才能開始錄音"
     // 過期不是登出：資料照讀照改，只是送不出去；一句話說清楚重新登入就會接著送。
@@ -333,8 +336,7 @@ private fun homeLine(home: HomeView): String = when {
     home.drafts.isNotEmpty() -> "今天有 ${numberWithUnit(home.drafts.size, "場")}草稿要處理"
     home.dueTodos.any { it.today } -> "今天有 ${numberWithUnit(home.dueTodos.count { it.today }, "件")}到期。"
     home.handledToday.isNotEmpty() || home.handledEarlier.isNotEmpty() -> "今天的草稿都處理好了"
-    home.meetingTitle != null -> "會議要開始了"
-    else -> "目前沒有要錄的會議"
+    else -> null
 }
 
 /** 首頁最多先放五件，其餘收進「還有 N 件」原地展開。 */
@@ -358,11 +360,67 @@ private fun RecordingSlot(
     )) {
         HomeRecordingSlot.Loading -> LoadingHomeCard()
         HomeRecordingSlot.SignedOut ->
-            if (home.meetingTitle != null) NextMeetingCard(ui, home, actions, onRequestMicrophone) else LoginCard(ui, actions)
+            if (home.nextEvent is HomeNextEvent.Present) NextMeetingCard(ui, home, home.nextEvent, actions, onRequestMicrophone) else LoginCard(ui, actions)
         HomeRecordingSlot.MicrophoneDenied -> MicFixCard(ui, actions, onOpenSettings)
         HomeRecordingSlot.Recording -> RecordingHomeCard(ui, home, actions)
         HomeRecordingSlot.Interrupted -> InterruptedCard(ui, actions)
-        HomeRecordingSlot.Start -> NextMeetingCard(ui, home, actions, onRequestMicrophone)
+        HomeRecordingSlot.Start -> when (val next = home.nextEvent) {
+            is HomeNextEvent.Present -> NextMeetingCard(ui, home, next, actions, onRequestMicrophone)
+            HomeNextEvent.None -> NoneNextSection(ui, home, actions, onRequestMicrophone)
+            HomeNextEvent.Absent -> ManualRecordSection(ui, home, actions, onRequestMicrophone)
+        }
+    }
+}
+
+/** C2：今天真的沒有下一場了（一句話，不留空卡），下面仍保留手動錄音入口。 */
+@Composable
+private fun NoneNextSection(ui: T1Ui, home: HomeView, actions: T1Actions, onRequestMicrophone: () -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(MissySpacing.x12)) {
+        T1Text(
+            "今天沒有下一場了。",
+            MissyType.body,
+            modifier = Modifier.padding(horizontal = MissySpacing.x4).testTag("home-next-none"),
+        )
+        ManualRecordRow(home, actions, onRequestMicrophone)
+        if (home.expired) LoginAction(ui, actions, primary = false)
+    }
+}
+
+/** C3：沒有行事曆權限／沒勾行事曆／沒有可用快照：不寫今天沒有，只留手動錄音與過期登入入口。 */
+@Composable
+private fun ManualRecordSection(ui: T1Ui, home: HomeView, actions: T1Actions, onRequestMicrophone: () -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(MissySpacing.x12)) {
+        ManualRecordRow(home, actions, onRequestMicrophone)
+        if (home.expired) LoginAction(ui, actions, primary = false)
+    }
+}
+
+/**
+ * 票 #186：行事曆沒有下一場（C2/C3）時仍留著的手動錄音入口。
+ * 非實心、整列 ≥56dp、列尾 ›，點下去走既有錄音流程。
+ */
+@Composable
+private fun ManualRecordRow(home: HomeView, actions: T1Actions, onRequestMicrophone: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = MissySizes.rowMinHeight)
+            .clip(RoundedCornerShape(MissyRadii.row))
+            .background(MissyColors.raisedGlass)
+            .clickable(role = Role.Button) {
+                if (home.microphoneDenied) onRequestMicrophone() else actions.startRecording()
+            }
+            .padding(horizontal = MissySpacing.x16, vertical = MissySpacing.x12)
+            .testTag("home-manual-record"),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(MissySpacing.x8),
+    ) {
+        RowText("現在錄一場", modifier = Modifier.weight(1f))
+        Icon(
+            Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+            contentDescription = null,
+            tint = MissyColors.iconMuted,
+        )
     }
 }
 
@@ -814,8 +872,15 @@ private fun draftCountsText(draft: DraftCardView) = buildAnnotatedString {
     if (plain.isEmpty() && draft.pendingOpen == 0) append("沒有待處理的項目")
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun NextMeetingCard(ui: T1Ui, home: HomeView, actions: T1Actions, onRequestMicrophone: () -> Unit) {
+private fun NextMeetingCard(
+    ui: T1Ui,
+    home: HomeView,
+    event: HomeNextEvent.Present,
+    actions: T1Actions,
+    onRequestMicrophone: () -> Unit,
+) {
     val shape = RoundedCornerShape(MissyRadii.hero)
     Column(
         modifier = Modifier
@@ -823,15 +888,39 @@ private fun NextMeetingCard(ui: T1Ui, home: HomeView, actions: T1Actions, onRequ
             .missyShadow(MissyShadowSite.NextMeetingCard, shape)
             .clip(shape)
             .background(MissyColors.raised)
-            .padding(MissySpacing.cardPadding),
+            .then(
+                if (event.updated) {
+                    Modifier.border(MissyBorders.emphasis, MissyColors.textPrimary, shape)
+                } else {
+                    Modifier
+                },
+            )
+            .padding(MissySpacing.cardPadding)
+            .testTag(if (event.updated) "home-next-card:updated" else "home-next-card"),
         verticalArrangement = Arrangement.spacedBy(MissySpacing.x12),
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(MissySpacing.x8)) {
-            T1Text(if (home.meetingTitle != null) "下一場" else "現在沒有排定的會議", MissyType.label, MissyColors.nowText)
-            if (home.meetingTitle != null) T1Text(home.meetingStartLabel.orEmpty(), MissyType.label)
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            T1Text("下一場", MissyType.label, MissyColors.nowText)
+            T1Text(event.countdownLabel, MissyType.label, MissyColors.nowText)
         }
-        T1Text(home.meetingTitle ?: "隨時可以開始錄音", MissyType.titleCard)
-        Row(Modifier.fillMaxWidth()) {
+        T1Text(event.title, MissyType.titleCard)
+        FlowRow(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(MissySpacing.x8),
+            verticalArrangement = Arrangement.spacedBy(MissySpacing.x8),
+            itemVerticalAlignment = Alignment.CenterVertically,
+        ) {
+            T1Text(event.timeLabel, MissyType.titleSection)
+            Chip(event.calendarName, MissyColors.sunken, MissyColors.textPrimary, icon = Icons.Rounded.DateRange)
+            if (event.updated) {
+                Chip("已更新", MissyColors.sunken, MissyColors.textPrimary, icon = Icons.Rounded.Check)
+            }
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Start) {
             if (!home.signedIn) {
                 LoginAction(ui, actions)
             } else {
@@ -840,28 +929,26 @@ private fun NextMeetingCard(ui: T1Ui, home: HomeView, actions: T1Actions, onRequ
                     onClick = {
                         if (home.microphoneDenied) onRequestMicrophone() else actions.startRecording()
                     },
-                    modifier = Modifier.fillMaxWidth(),
                 )
             }
         }
         // 過期時登入入口就在錄音卡上：錄音照樣可以開始，登回來就接著送。
         if (home.expired) LoginAction(ui, actions, primary = false)
-        if (home.meetingTitle != null) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = MissySizes.rowMinHeight)
-                    .clip(RoundedCornerShape(concentricRadius(MissyRadii.hero, MissySpacing.cardPadding)))
-                    .clickable(role = Role.Button) {
-                        if (home.microphoneDenied) onRequestMicrophone() else actions.startRecording()
-                    }
-                    .padding(horizontal = MissySpacing.x8),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(MissySpacing.x8),
-            ) {
-                Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = null, tint = MissyColors.iconMuted)
-                RowText("不在行事曆上？現在錄一場")
-            }
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = MissySizes.rowMinHeight)
+                .clip(RoundedCornerShape(concentricRadius(MissyRadii.hero, MissySpacing.cardPadding)))
+                .clickable(role = Role.Button) {
+                    if (home.microphoneDenied) onRequestMicrophone() else actions.startRecording()
+                }
+                .padding(horizontal = MissySpacing.x8)
+                .testTag("home-next-manual"),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(MissySpacing.x8),
+        ) {
+            Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = null, tint = MissyColors.iconMuted)
+            RowText("不在行事曆上？現在錄一場")
         }
     }
 }
@@ -914,8 +1001,8 @@ private fun MicFixCard(ui: T1Ui, actions: T1Actions, onOpenSettings: () -> Unit)
             Icon(Icons.Rounded.Warning, contentDescription = null, tint = MissyColors.highlighterText)
             T1Text("沒有麥克風權限，無法錄音", MissyType.titleRow)
         }
-        if (home.meetingTitle != null) {
-            Meta(metaLine(listOf(home.meetingTitle, home.meetingStartLabel, "開始")), color = MissyColors.textPrimary)
+        (home.nextEvent as? HomeNextEvent.Present)?.let { next ->
+            Meta(metaLine(listOf(next.title, next.timeLabel)), color = MissyColors.textPrimary)
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
             SecondaryPillButton("去開啟麥克風", onClick = onOpenSettings)

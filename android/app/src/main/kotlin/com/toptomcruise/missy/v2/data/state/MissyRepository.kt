@@ -21,13 +21,15 @@ import com.toptomcruise.missy.v2.TodoAction
 import com.toptomcruise.missy.v2.TodoActionKind
 import com.toptomcruise.missy.v2.TodoCard
 import com.toptomcruise.missy.v2.TodoState
-import com.toptomcruise.missy.v2.UpcomingMeeting
 import com.toptomcruise.missy.v2.data.account.SyncWake
 import com.toptomcruise.missy.v2.data.auth.AuthRepository
 import com.toptomcruise.missy.v2.data.calendar.CalendarContractReader
 import com.toptomcruise.missy.v2.data.calendar.CalendarCoordinator
 import com.toptomcruise.missy.v2.data.calendar.CalendarSnapshot
 import com.toptomcruise.missy.v2.data.calendar.CalendarSource
+import com.toptomcruise.missy.v2.data.calendar.NextEventFormat
+import com.toptomcruise.missy.v2.data.calendar.NextEventRules
+import com.toptomcruise.missy.v2.data.calendar.occurrenceKey
 import com.toptomcruise.missy.v2.data.db.Draft as DraftRow
 import com.toptomcruise.missy.v2.data.db.Vault
 import com.toptomcruise.missy.v2.data.deal.CrossBrandRetry
@@ -233,8 +235,6 @@ class MissyRepository(
     /** 這個帳號的歸案快訊（例如衝突時以雲端為準的通知）；換帳號就隨 presenter 的綁定取消。 */
     val dealNotices: SharedFlow<String> = dealNoticesFlow ?: MutableSharedFlow()
     private val online = connectivity.online.stateIn(scope, SharingStarted.WhileSubscribed(5_000), connectivity.isOnlineNow())
-    private val _nextMeeting = MutableStateFlow(readNextMeeting())
-    val nextMeeting: StateFlow<UpcomingMeeting?> = _nextMeeting.asStateFlow()
 
     /** 首頁資料的額外失效訊號：稍後／拿回來、或稍後到點時不必重開 App。 */
     private val homeRevision = MutableStateFlow(0L)
@@ -284,6 +284,7 @@ class MissyRepository(
                 vault.legacyWritesFlow(),
                 editor.onlineRevision,
                 homeRevision,
+                calendarCoordinator.changes,
                 clockTick,
                 online,
                 auth.state,
@@ -1385,14 +1386,32 @@ class MissyRepository(
 
     // ---------------------------------------------------------------- 下一場卡（A1）
 
-    /** 行事曆同步不在 T1；畫面或測試先把下一場寫進來，之後由 calendar 模組餵。 */
-    fun setNextMeeting(meeting: UpcomingMeeting?) {
-        _nextMeeting.value = meeting
-        if (meeting == null) {
-            vault.putSetting(KEY_NEXT_MEETING, "")
-        } else {
-            vault.putSetting(KEY_NEXT_MEETING, ProtoJson.write(meeting))
-        }
+    /**
+     * 首頁「下一場」只從手機行事曆快照與目前的時鐘／時區算（票 #186）：
+     * - 未允許、沒勾任何行事曆、沒有快照→ Absent（C3），不說今天沒有。
+     * - 重讀失敗沿用上次成功快照；挑不到可顯示的下一場時也是 Absent，不把失敗寫成 C2。
+     * - 已允許且有勾選、快照可用但今天沒有下一場→ None（C2）。
+     */
+    private fun nextEventUi(nowMs: Long): NextEventUi {
+        val state = calendarCoordinator.homeState()
+        val settings = state.settings
+        if (!settings.allowed || settings.selectedCount == 0) return NextEventUi.Absent
+        val snapshot = state.snapshot ?: return NextEventUi.Absent
+        val nowZone = zone()
+        val event = NextEventRules.select(snapshot.events, nowMs, nowZone)
+            ?: return if (settings.readFailed) NextEventUi.Absent else NextEventUi.None
+        val calendarName = settings.calendars.firstOrNull { it.id == event.calendarId }?.displayName ?: "行事曆"
+        return NextEventUi.Present(
+            occurrenceKey = event.occurrenceKey(),
+            title = event.title,
+            startMs = event.startMs,
+            endMs = event.endMs,
+            timeLabel = NextEventFormat.timeLabel(event.startMs, event.endMs, nowZone),
+            countdownLabel = NextEventFormat.countdown(event.startMs, nowMs),
+            startClock = NextEventFormat.startClock(event.startMs, nowZone),
+            calendarName = calendarName,
+            updated = state.updatedNext == event.occurrenceKey(),
+        )
     }
 
     // ---------------------------------------------------------------- 快照
@@ -1459,7 +1478,7 @@ class MissyRepository(
             .map { snapshotProcessing(it.recording_id) }
         val today = java.time.Instant.ofEpochMilli(nowMs).atZone(zone()).toLocalDate()
         return HomeUi(
-            nextMeeting = _nextMeeting.value,
+            nextEvent = nextEventUi(nowMs),
             liveRecording = live?.toUi(recordingError.value),
             interrupted = interrupted,
             processings = processings,
@@ -1932,12 +1951,6 @@ class MissyRepository(
 
     private fun readConsentVersion(): Int = vault.setting(KEY_CONSENT_VERSION)?.toIntOrNull() ?: 0
 
-    private fun readNextMeeting(): UpcomingMeeting? {
-        val raw = vault.setting(KEY_NEXT_MEETING) ?: return null
-        if (raw.isEmpty()) return null
-        return runCatching { UpcomingMeeting.newBuilder().also { ProtoJson.parseInto(raw, it) }.build() }.getOrNull()
-    }
-
     private fun parseDraft(json: String): Draft = Draft.newBuilder().also { ProtoJson.parseInto(json, it) }.build()
 
     private fun invalidate(vararg flows: Flow<*>): Flow<Unit> {
@@ -1952,7 +1965,6 @@ class MissyRepository(
 
     private companion object {
         const val TAG = "MissyRepository"
-        const val KEY_NEXT_MEETING = "next_meeting"
         const val KEY_CONSENT_VERSION = "consent_version"
         const val SNOOZE_PREFIX = "draft_snooze:"
         const val HOME_TICK_MILLIS = 30_000L
