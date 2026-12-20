@@ -132,7 +132,7 @@ class HomeNextEventRepositoryTest {
         repo.setCalendarSelected("work", true)
         awaitHome(repo) { (it.nextEvent as? NextEventUi.Present)?.title == "工作會議" }
         repo.setCalendarSelected("personal", true)
-        awaitHome(repo) { repo.calendarSnapshot()?.events?.map { e -> e.title }?.toSet() == setOf("工作會議", "牙醫回診") }
+        await { repo.calendarSnapshot()?.events?.map { e -> e.title }?.toSet() == setOf("工作會議", "牙醫回診") }
 
         // 取消勾選工作：工作會議立刻從下一場消失，換成個人的牙醫回診。
         repo.setCalendarSelected("work", false)
