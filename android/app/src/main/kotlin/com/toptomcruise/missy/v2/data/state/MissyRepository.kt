@@ -178,6 +178,10 @@ class MissyRepository(
         appContext.checkSelfPermission(android.Manifest.permission.READ_CALENDAR) ==
             android.content.pm.PackageManager.PERMISSION_GRANTED
     },
+    /** A4：可用空間換算；正式路徑讀 app 沙盒所在的檔案系統，測試可注入固定值。 */
+    private val storageAvailableBytes: () -> Long = {
+        runCatching { StatFs(appContext.filesDir.path).availableBytes }.getOrDefault(0)
+    },
 ) {
     private val gmail = gmailApi?.let { GmailConnectionCoordinator(it) }
 
@@ -249,12 +253,6 @@ class MissyRepository(
     /** B1／B2：收音中的計時、波形、被靜音時間、已存段數。 */
     /** A3：權限被拒時畫面顯示原因；與 [recording] 分開，因為沒有收音時也要看得到。 */
     val recordingError: StateFlow<String?> = RecordingRuntime.errorFor(workspaceId)
-
-    /** A2：告知版號存在本機；換手機重問一次是刻意的（雲端不存裝置層同意）。 */
-    private val consentState = MutableStateFlow(
-        ConsentUi(readConsentVersion(), NOTICE_VERSION, readConsentVersion() < NOTICE_VERSION),
-    )
-    val consent: StateFlow<ConsentUi> = consentState.asStateFlow()
 
     val recording: StateFlow<RecordingUi?> = combine(RecordingRuntime.live, recordingError) { live, error ->
         live?.takeIf { it.workspaceId == workspaceId }?.toUi(error)
@@ -715,10 +713,11 @@ class MissyRepository(
         unfinishedRecordingId() == null
     }.getOrDefault(false)
 
-    fun startRecording(meetingId: String = "", brandId: String = "", consentVersion: Int = 1): String? {
+    fun startRecording(meetingId: String = "", brandId: String = ""): String {
         val recordingId = "rec_" + java.util.UUID.randomUUID().toString().replace("-", "")
         // 場次的身分就是這一組的帳號；RecordingService 會再確認目前帳號還是它。
-        RecordingService.start(appContext, recordingId, workspaceId, meetingId, brandId, consentVersion)
+        // consent_version 欄位保留給舊資料與契約；沒有說明後，新錄音固定寫 0（沒有顯示過說明）。
+        RecordingService.start(appContext, recordingId, workspaceId, meetingId, brandId, 0)
         return recordingId
     }
 
@@ -758,7 +757,8 @@ class MissyRepository(
         clock = clock,
         workspaceId = workspaceId,
         deviceId = deviceId(),
-        consentVersion = readConsentVersion(),
+        // consent_version 欄位保留；沒有顯示過說明，新收下的通話固定寫 0。
+        consentVersion = 0,
         // 裝置層的歸屬：換帳號後重送，乙的金庫看不到甲的收據，仍要知道這一份不是它的。
         ownership = StoredHandoffOwnership(
             appContext.getSharedPreferences("missy_handoff_owners", android.content.Context.MODE_PRIVATE),
@@ -771,19 +771,11 @@ class MissyRepository(
 
     fun clearRecordingError() = RecordingRuntime.clearError()
 
-    fun acceptConsent(version: Int = NOTICE_VERSION) {
-        vault.putSetting(KEY_CONSENT_VERSION, version.toString())
-        consentState.value = ConsentUi(version, NOTICE_VERSION, version < NOTICE_VERSION)
-    }
-
     fun hasMicrophonePermission(): Boolean =
         appContext.checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) == android.content.pm.PackageManager.PERMISSION_GRANTED
 
     /** A4：用目前可寫空間換算還能錄幾分鐘（16 kHz／16-bit／單聲道約 1.92 MB/分）。 */
-    fun availableRecordingMinutes(): Int {
-        val available = runCatching { StatFs(appContext.filesDir.path).availableBytes }.getOrDefault(0)
-        return (available / BYTES_PER_MINUTE).toInt()
-    }
+    fun availableRecordingMinutes(): Int = (storageAvailableBytes() / BYTES_PER_MINUTE).toInt()
 
     /** B4：中斷後選「接著錄」；同一場沿用 recordingId，段落接在後面。 */
     fun resumeRecording(recordingId: String) {
@@ -1949,8 +1941,6 @@ class MissyRepository(
         )
     }
 
-    private fun readConsentVersion(): Int = vault.setting(KEY_CONSENT_VERSION)?.toIntOrNull() ?: 0
-
     private fun parseDraft(json: String): Draft = Draft.newBuilder().also { ProtoJson.parseInto(json, it) }.build()
 
     private fun invalidate(vararg flows: Flow<*>): Flow<Unit> {
@@ -1965,10 +1955,8 @@ class MissyRepository(
 
     private companion object {
         const val TAG = "MissyRepository"
-        const val KEY_CONSENT_VERSION = "consent_version"
         const val SNOOZE_PREFIX = "draft_snooze:"
         const val HOME_TICK_MILLIS = 30_000L
-        const val NOTICE_VERSION = 3
         const val MAX_TERMS = 1_000
         const val BYTES_PER_MINUTE = 16_000L * 2 * 60
     }

@@ -97,7 +97,6 @@ internal fun catalogUi(id: T1StateId): T1Ui {
         sync = SyncView(false, 1)
     }
     val sheet = when (id) {
-        T1StateId.A2 -> SheetState(SheetKind.Consent)
         T1StateId.A4 -> SheetState(SheetKind.Storage)
         T1StateId.B3 -> SheetState(SheetKind.StopConfirm)
         else -> null
@@ -108,7 +107,7 @@ internal fun catalogUi(id: T1StateId): T1Ui {
             id in CALL_HELPER_RECORDING_STATES -> T1Screen.CallRecording
             id == T1StateId.H1 || id == T1StateId.H2 -> T1Screen.Settings
             id in setOf(
-                T1StateId.A0, T1StateId.A0E, T1StateId.A1, T1StateId.A2, T1StateId.A3, T1StateId.A4,
+                T1StateId.A0, T1StateId.A0E, T1StateId.A1, T1StateId.A3, T1StateId.A4,
                 T1StateId.A5, T1StateId.A6, T1StateId.A7, T1StateId.A8,
                 T1StateId.B4, T1StateId.C8, T1StateId.D0, T1StateId.D1, T1StateId.D1X,
             ) || id in setOf(T1StateId.F1, T1StateId.F2, T1StateId.F3, T1StateId.F4, T1StateId.F5, T1StateId.F6, T1StateId.F7) -> T1Screen.Home
@@ -211,7 +210,6 @@ internal fun catalogUi(id: T1StateId): T1Ui {
         },
         due = dueFixture(id),
         transcript = transcript,
-        consent = ConsentView(3, if (id == T1StateId.A2) 0 else 3, id == T1StateId.A2),
         sync = sync,
         sheet = sheet,
         tab = when (id) {
@@ -306,7 +304,7 @@ private fun homeFixture(id: T1StateId, draft: DraftView?, processing: Processing
     )
     return when (id) {
         T1StateId.A0, T1StateId.A0E -> meeting.copy(signedIn = false)
-        T1StateId.A1, T1StateId.A2, T1StateId.A3, T1StateId.A4 -> meeting.copy(microphoneDenied = id == T1StateId.A3)
+        T1StateId.A1, T1StateId.A3, T1StateId.A4 -> meeting.copy(microphoneDenied = id == T1StateId.A3)
         T1StateId.A5 -> meeting.copy(
             nextEvent = nextEventFixture(
                 title = "晴禾選品・五店擴點討論",

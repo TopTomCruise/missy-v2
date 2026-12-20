@@ -426,12 +426,6 @@ data class SourcePanelUi(
     val segmentEndMs: Long = 0,
 )
 
-data class ConsentUi(
-    val acceptedVersion: Int,
-    val requiredVersion: Int,
-    val requiresAcceptance: Boolean,
-)
-
 data class SyncUi(
     val online: Boolean,
     val pendingMutations: Int,

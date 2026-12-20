@@ -45,7 +45,6 @@ class T1InteractionTest {
         val retried = mutableListOf<String>()
         val discarded = mutableListOf<String>()
         val todos = mutableListOf<Pair<String, TodoActionKind>>()
-        var consents = 0
         var edits = mutableListOf<Triple<String, Int, String>>()
         var remembered = 0
         var undos = mutableListOf<String>()
@@ -80,10 +79,6 @@ class T1InteractionTest {
         ): String? {
             todos += todoId to kind
             return "cm_todo"
-        }
-
-        override fun acceptConsent() {
-            consents++
         }
 
         override fun editTranscriptLine(recordingId: String, ordinal: Int, text: String) {
@@ -332,18 +327,6 @@ class T1InteractionTest {
         compose.waitForIdle()
         assertTrue("edits=${actions.edits}", actions.edits.isNotEmpty())
         assertTrue("edits=${actions.edits}", actions.edits.any { it.third.contains("91APP") })
-    }
-
-    @Test
-    fun consentSheetStartsWithConsent() {
-        val actions = Recorder()
-        compose.setContent { HomeScreen(catalogUi(T1StateId.A2), actions) }
-        compose.waitForIdle()
-        compose.onAllNodes(hasNormalized("開始錄音") and hasClickAction()).let { nodes ->
-            nodes[nodes.fetchSemanticsNodes().size - 1].performClick()
-        }
-        compose.waitForIdle()
-        assertEquals(1, actions.consents)
     }
 
     @Test
