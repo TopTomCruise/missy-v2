@@ -91,14 +91,10 @@ object ContactMatcher {
         }
     }
 
-    /** 電話與 Email 是存檔時的身分：同號同分機或同完整信箱就算既有那位。 */
-    internal fun identityKeys(phone: String?, companyPhone: String?, extension: String?, email: String?): Set<String> {
+    /** 只有手機與完整 Email 是存檔時的身分；公司電話（含任何分機）不算同一個人。 */
+    internal fun identityKeys(phone: String?, email: String?): Set<String> {
         val keys = mutableSetOf<String>()
         normalizePhone(phone)?.let { keys += "phone:$it" }
-        normalizePhone(companyPhone)?.let { base ->
-            val ext = normalizeExtension(extension)
-            keys += if (ext == null) "phone:$base" else "phone:$base#ext:$ext"
-        }
         normalizeEmail(email)?.let { keys += "email:$it" }
         return keys
     }

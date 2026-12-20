@@ -167,41 +167,128 @@ class ContactStoreTest {
         assertEquals(alice, vault.contact(alice.id), "原聯絡人的欄位與品牌都不能被蓋掉")
         assertEquals(1, vault.allContacts().size, "不可以合併或新增第二筆")
         assertTrue(vault.contactsForBrand("brand_b").isEmpty())
+    }
 
-        val company = saved(
+    @Test
+    fun `同品牌同事共用總機且都沒有分機時兩位都存得進去，來電配到該品牌`() {
+        val first = saved(
             vault.createContact(
                 ContactDraft(
-                    name = "公司甲",
-                    brandIds = listOf("brand_c"),
+                    name = "業務甲",
+                    brandIds = listOf("brand_a"),
                     companyPhone = "02-2345-6789",
-                    phoneExtension = "101",
                 ),
             ),
+        )
+        val secondCandidate = vault.createContact(
+            ContactDraft(
+                name = "業務乙",
+                brandIds = listOf("brand_a"),
+                companyPhone = "0223456789",
+            ),
+        )
+        val second = saved(secondCandidate)
+
+        assertTrue(first.id != second.id, "公司電話不能當成同一個人，第二位要能新增")
+        assertEquals(listOf(first, second), vault.allContacts())
+        assertEquals(
+            ContactBrandMatch.Single("brand_a"),
+            vault.matchContactByPhone("02-2345-6789", liveBrandIds = setOf("brand_a")),
+            "來電時仍彙整所有共用總機的人，同品牌算一個",
         )
         assertEquals(
-            ContactWriteResult.Existing(company),
-            vault.createContact(
-                ContactDraft(
-                    name = "公司乙",
-                    brandIds = listOf("brand_d"),
-                    companyPhone = "0223456789",
-                    phoneExtension = " 101 ",
-                ),
-            ),
-            "同總機同分機是同一支電話",
+            ContactBrandMatch.Single("brand_a"),
+            vault.matchContactByPhone("+886 2 2345 6789", liveBrandIds = setOf("brand_a")),
         )
-        val otherExtension = saved(
+    }
+
+    @Test
+    fun `不同品牌同事共用總機且都沒有分機時兩位都存得進去，來電回兩個候選`() {
+        val first = saved(
             vault.createContact(
                 ContactDraft(
-                    name = "公司丙",
-                    brandIds = listOf("brand_d"),
+                    name = "業務甲",
+                    brandIds = listOf("brand_a"),
                     companyPhone = "02-2345-6789",
-                    phoneExtension = "102",
                 ),
             ),
         )
-        assertEquals("102", otherExtension.phoneExtension, "同總機不同分機是不同人，可以各自建立")
-        assertEquals(listOf(alice, company, otherExtension), vault.allContacts())
+        val secondCandidate = vault.createContact(
+            ContactDraft(
+                name = "業務乙",
+                brandIds = listOf("brand_b"),
+                companyPhone = "02-2345-6789",
+            ),
+        )
+        val second = saved(secondCandidate)
+
+        assertTrue(first.id != second.id, "不同品牌的第二位同事也要能新增")
+        assertEquals(listOf(first, second), vault.allContacts())
+        assertEquals(
+            ContactBrandMatch.Multiple(listOf("brand_a", "brand_b")),
+            vault.matchContactByPhone("02-2345-6789", liveBrandIds = setOf("brand_a", "brand_b")),
+            "不同品牌共用總機時只列兩個候選，不代選",
+        )
+    }
+
+    @Test
+    fun `公司電話不管分機或和手機欄同號都不擋新增與修改`() {
+        val mobileOwner = saved(
+            vault.createContact(
+                ContactDraft(name = "手機本人", brandIds = listOf("brand_a"), phone = "0912-345-678"),
+            ),
+        )
+        val companyCandidate = vault.createContact(
+            ContactDraft(
+                name = "公司電話本人",
+                brandIds = listOf("brand_b"),
+                companyPhone = "0912-345-678",
+            ),
+        )
+        val company = saved(companyCandidate)
+        assertTrue(mobileOwner.id != company.id, "A 的手機填在 B 的公司電話欄，也不能把 B 當成 A")
+
+        val sameExtensionCandidate = vault.createContact(
+            ContactDraft(
+                name = "同總機同分機的另一人",
+                brandIds = listOf("brand_c"),
+                companyPhone = "02-2345-6789",
+                phoneExtension = "101",
+            ),
+        )
+        val sameExtension = saved(sameExtensionCandidate)
+        val sameExtensionAgainCandidate = vault.createContact(
+            ContactDraft(
+                name = "同總機同分機的第三人",
+                brandIds = listOf("brand_d"),
+                companyPhone = "0223456789",
+                phoneExtension = " 101 ",
+            ),
+        )
+        val sameExtensionAgain = saved(sameExtensionAgainCandidate)
+        assertTrue(sameExtension.id != sameExtensionAgain.id, "公司電話連同分機相同也不當同一個人")
+
+        val updatedCandidate = vault.updateContact(
+            company.id,
+            ContactDraft(
+                name = "公司電話本人（改）",
+                brandIds = listOf("brand_b"),
+                companyPhone = "0912345678",
+                phoneExtension = "101",
+                title = "經理",
+            ),
+        )
+        val updated = saved(updatedCandidate)
+        assertEquals(company.id, updated.id)
+        assertEquals("公司電話本人（改）", updated.name)
+        assertEquals("經理", updated.title)
+        assertEquals(4, vault.allContacts().size)
+        assertEquals(mobileOwner, vault.contact(mobileOwner.id))
+        assertEquals(
+            ContactBrandMatch.Multiple(listOf("brand_a", "brand_b")),
+            vault.matchContactByPhone("0912-345-678", liveBrandIds = setOf("brand_a", "brand_b")),
+            "配對仍同時手機與公司電話：A 的手機與 B 的公司電話都是同號",
+        )
     }
 
     @Test

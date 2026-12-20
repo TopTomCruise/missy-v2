@@ -352,23 +352,13 @@ class Vault(
     )
 
     private fun findDuplicateContact(candidate: ContactDraft, excludingId: String?): Contact? {
-        val wanted = ContactMatcher.identityKeys(
-            candidate.phone,
-            candidate.companyPhone,
-            candidate.phoneExtension,
-            candidate.email,
-        )
+        val wanted = ContactMatcher.identityKeys(candidate.phone, candidate.email)
         if (wanted.isEmpty()) return null
         return q.selectAllContacts().executeAsList()
             .map { it.toContact() }
             .firstOrNull { existing ->
                 existing.id != excludingId && wanted.any {
-                    it in ContactMatcher.identityKeys(
-                        existing.phone,
-                        existing.companyPhone,
-                        existing.phoneExtension,
-                        existing.email,
-                    )
+                    it in ContactMatcher.identityKeys(existing.phone, existing.email)
                 }
             }
     }
