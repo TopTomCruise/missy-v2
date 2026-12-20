@@ -1250,28 +1250,6 @@ private fun NotificationOverlay(onOpen: () -> Unit) {
 private fun HomeSheets(ui: T1Ui, actions: T1Actions, onRequestMicrophone: () -> Unit) {
     val context = androidx.compose.ui.platform.LocalContext.current
     when (ui.sheet?.kind) {
-        SheetKind.Consent -> MissyBottomSheet(
-            title = "開始錄音前",
-            onDismissRequest = { actions.dismissSheet() },
-            actions = {
-                SecondaryPillButton("先不要", onClick = { actions.dismissSheet() })
-                RecordPillButton("開始錄音", onClick = { actions.acceptConsent() })
-            },
-        ) {
-            Column(
-                Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(MissyRadii.compactMin))
-                    .background(MissyColors.sunken)
-                    .padding(MissySpacing.x12),
-                verticalArrangement = Arrangement.spacedBy(MissySpacing.x12),
-            ) {
-                ConsentLine("原音完整檔只加密存在這支手機。")
-                ConsentLine("散會後，聲音片段會加密送去轉逐字稿，轉完不留。")
-                ConsentLine("逐字稿文字送到雲端整理摘要，整理完不留。")
-                ConsentLine("原音 ${numberWithUnit(7, "天")}、逐字稿 ${numberWithUnit(30, "天")}後自動從手機清除；摘要、信稿和待辦會保留。")
-            }
-        }
         SheetKind.Storage -> MissyBottomSheet(
             title = "手機空間不太夠",
             onDismissRequest = { actions.dismissSheet() },
@@ -1289,14 +1267,6 @@ private fun HomeSheets(ui: T1Ui, actions: T1Actions, onRequestMicrophone: () -> 
             Meta("空間用完會自動停止，已錄的部分會保存。")
         }
         else -> Unit
-    }
-}
-
-@Composable
-private fun ConsentLine(text: String) {
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(MissySpacing.x8)) {
-        Box(Modifier.size(18.dp).background(MissyColors.raised, RoundedCornerShape(percent = 50)))
-        Body(text)
     }
 }
 

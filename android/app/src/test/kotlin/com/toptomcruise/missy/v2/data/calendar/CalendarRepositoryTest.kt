@@ -198,6 +198,7 @@ class CalendarRepositoryTest {
         val reopened = repository(Vault(db, clock, { taipei }), reopenedSource) { true }
         await {
             reopened.calendar.value.catalogLoaded &&
+                reopenedSource.eventRequests.isNotEmpty() &&
                 reopened.calendarSnapshot()?.events?.map { it.calendarId } == listOf("work")
         }
         assertEquals(1, reopened.calendar.value.selectedCount)

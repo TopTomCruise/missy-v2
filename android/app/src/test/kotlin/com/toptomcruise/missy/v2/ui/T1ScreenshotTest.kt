@@ -304,6 +304,25 @@ class T1ScreenshotTest {
         println("Expired session screenshots: ${out.absolutePath}")
     }
 
+    /** 票 #229：處理進度頁改成「雲端整理中」，100% 與 130% 各截一張。 */
+    @Test
+    fun captureProcessingDraftingCopy() {
+        val id = T1StateId.C4
+        compose.setContent {
+            val density = LocalDensity.current
+            CompositionLocalProvider(LocalDensity provides Density(density.density, scale.floatValue)) {
+                key(id, scale.floatValue) { T1CatalogApp(id) }
+            }
+        }
+        val out = File("build/reports/tocc229-processing").apply { mkdirs() }
+        listOf(1f, 1.3f).forEach { fontScale ->
+            scale.floatValue = fontScale
+            compose.waitForIdle()
+            capture(out, "processing-progress-${(fontScale * 100).toInt()}")
+        }
+        println("Processing progress screenshots: ${out.absolutePath}")
+    }
+
     private fun capture(out: File, name: String) {
         compose.waitForIdle()
         val view = compose.activity.window.decorView

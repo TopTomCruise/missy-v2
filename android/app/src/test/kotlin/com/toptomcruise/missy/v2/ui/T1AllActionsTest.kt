@@ -184,7 +184,6 @@ class T1AllActionsTest {
         override fun startRecordingAnyway() = record("startRecordingAnyway")
         override fun signInWithGoogle() = record("signInWithGoogle")
         override fun openStopConfirm() = record("openStopConfirm")
-        override fun acceptConsent() = record("acceptConsent")
         override fun stopRecording() = record("stopRecording")
         override fun extendRecording() = record("extendRecording")
         override fun resumeRecording(recordingId: String) = record("resumeRecording")

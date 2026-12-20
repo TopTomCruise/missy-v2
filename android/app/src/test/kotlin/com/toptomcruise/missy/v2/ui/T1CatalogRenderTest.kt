@@ -83,7 +83,6 @@ class T1CatalogRenderTest {
         T1StateId.A0 -> "用 Google 登入"
         T1StateId.A0E -> "登入沒有成功"
         T1StateId.A1 -> "開始錄音"
-        T1StateId.A2 -> "開始錄音前"
         T1StateId.A3 -> "沒有麥克風權限"
         T1StateId.A4 -> "手機空間不太夠"
         T1StateId.A5 -> "晴禾選品・五店擴點討論"
@@ -230,9 +229,6 @@ class T1CatalogRenderTest {
 
     @Test
     fun a1() = render(T1StateId.A1)
-
-    @Test
-    fun a2() = render(T1StateId.A2)
 
     @Test
     fun a3() = render(T1StateId.A3)

@@ -928,11 +928,8 @@ const LINE0 = '林經理您好，謝謝今天撥空。我們先從兩家旗艦�
 const G = { A: '開始前', B: '收音中', C: '散會後處理', D: '草稿與待查', T: '待辦卡與手勢', W: '信稿與寄出', R: '逐字稿校正', E: '保存期限', N: '期限提醒', F: '首頁多場・甲版（錄音卡固定）' };
 const ST = (id, g, name, step, enter, exit, shows, data) => ({ id, g, name, step, enter, exit, shows, data });
 const STATES = [
-  ST('A1', 'A', '首頁・下一場可以錄', 0, '打開 App，行事曆有正在進行或 10 分鐘內開始的業務會議。', '按「開始錄音」→ A2（第一次）或 B1。',
-    '下一場卡：時段、會議名稱、品牌、紅色主鈕「開始錄音」；頂欄「待錄」chip。', '雲端：nextMeeting{id, title, startAt, endAt, brandId}。本機：是否看過錄音告知、麥克風權限。'),
-  ST('A2', 'A', '第一次錄音告知', 0, '第一次按「開始錄音」（或告知內容改版後第一次）。', '「開始錄音」→ B1；「先不要」→ A1。',
-    '底部面板四句：原音完整檔只加密存在這支手機；散會後聲音片段加密送去轉逐字稿、轉完不留；逐字稿文字送雲端整理摘要、整理完不留；原音 7 天、逐字稿 30 天自動清除。',
-    '本機：consentVersion、acceptedAt。雲端：<span class="tbd">待 Tom 確認</span> 是否要記同意版本（跨裝置）。'),
+  ST('A1', 'A', '首頁・下一場可以錄', 0, '打開 App，行事曆有正在進行或 10 分鐘內開始的業務會議。', '按「開始錄音」→ B1。',
+    '下一場卡：時段、會議名稱、品牌、紅色主鈕「開始錄音」；頂欄「待錄」chip。', '雲端：nextMeeting{id, title, startAt, endAt, brandId}。本機：麥克風權限。'),
   ST('A3', 'A', '沒有麥克風權限', 0, '按「開始錄音」時權限被拒或被撤銷。', '到系統設定開權限後回來 → A1。',
     '下一場卡原位換成黃色修正卡＋主鈕「去開啟麥克風」。', '本機：系統權限狀態。'),
   ST('A4', 'A', '手機空間不夠', 0, '按「開始錄音」時可用空間不足以錄到預定結束。', '「仍要開始」→ B1；「先清出空間」→ 系統儲存設定。',
@@ -956,7 +953,7 @@ const STATES = [
   ST('C3', 'C', '某段轉不出來', 3, '某段自動重試 2 次仍失敗（<span class="dflt">採示意稿預設</span>）。', '「重試這段」→ C1；「略過這段繼續」→ C4，草稿標「部分內容」。',
     '第 3 格變黃；黃底「第 3 段（20:00–30:00）轉不出來」＋主鈕「重試這段」、次要「略過這段繼續」。', '本機：failedSegments[{index, startMs, endMs, reason}]。'),
   ST('C4', 'C', '正式逐字稿好了，雲端整理中', 4, '所有段落轉好或略過，本機組成正式逐字稿後送去整理。', '完成 → D0；超過 3 分鐘 → C5；失敗 → C6；額度用完 → C7。',
-    '步驟 1～3 打勾，第 4 步 Missy 節點；Missy 標出的客戶原話 chip。', '本機→雲端：逐字稿文字（整理完不留）。雲端：summarizeJob{status, startedAt}。'),
+    '步驟 1～3 打勾，第 4 步 Missy 節點；Missy 標出的客戶原話 chip。', '本機→雲端：逐字稿文字。雲端：summarizeJob{status, startedAt}。'),
   ST('C5', 'C', '比平常久（超過 3 分鐘）', 4, '散會起算超過 3 分鐘仍未出草稿。', '完成 → D0；失敗 → C6。',
     '同 C4，說明改成「比平常久一點，還在整理」。', '<span class="dflt">採示意稿預設</span>：不顯示預估時間。'),
   ST('C6', 'C', '整理失敗', 4, '雲端整理回報失敗。', '「再試一次」→ C4。', 'Missy 需要修正；「摘要還沒整理出來，逐字稿已存好」＋「再試一次」。', '雲端：summarizeJob.status=failed、白話錯誤類別。'),
@@ -1081,7 +1078,7 @@ const STATES = [
   /* ===== 本輪新增：首頁多場草稿（甲版 F；今天三場資料） ===== */
   ST('F1', 'F', '甲・只有錄音入口', -1, '08:55，今天三場還沒開始，沒有任何草稿。', '「開始錄音」→ 同一頁的錄音卡變錄音中；「不在行事曆上？現在錄一場」→ 錄一場未排定的。',
     '只有一張錄音卡：下一場 09:30 晴禾選品門市導入訪談、開始錄音；下方一句「今天還沒有草稿」。頂欄「待錄」只是狀態。',
-    '雲端：nextMeeting、今日會議清單、draft[]。本機：麥克風權限、是否看過錄音告知。'),
+    '雲端：nextMeeting、今日會議清單、draft[]。本機：麥克風權限。'),
   ST('F2', 'F', '甲・一張草稿＋下一場 10 分鐘後', -1, '13:50，09:30 那場的草稿好了，下一場 14:00 剩 10 分鐘。', '「開始錄音」→ 錄音中；草稿卡點開原地展開；「逐項處理」→ FP，處理完卡片收掉（結果同 F6）；「稍後」或左滑 → 卡收進稍後。',
     '錄音卡在最上面（紅色開始錄音，唯一實心）；下面一張 09:30 晴禾選品草稿（品牌、會後草稿好了、結論、1 封信稿 · 3 張待辦卡 · 2 處待查、稍後＋逐項處理外框）。下一場 14:00 還沒選品牌，錄音卡顯示虛線 ? 與未選品牌。',
     '雲端：drafts[{id, meetingId, brandId?, state, counts}]；本機：未送出的展開狀態。'),
@@ -1118,7 +1115,6 @@ const QUESTIONS = [
   ['信稿可以「複製全文」嗎？', 'dflt', '可以（⋯ 裡），LINE 版主鈕就是「複製」。'],
   ['移除待辦卡時要不要給選填原因？', 'dflt', '要，3 顆：已私下處理／時機太早／以後別推這類。'],
   ['原音 7 天、逐字稿 30 天快到期時要不要提醒？', 'dflt', '不提醒，只在草稿頁、來源面板和設定寫到期日。'],
-  ['第一次錄音的告知面板要每次出現嗎？', 'dflt', '只在第一次（或告知內容改版後第一次）出現。'],
   ['錄音中途被中斷回來後怎麼辦？', 'dflt', '問你「接著錄」或「用這段整理」。'],
   ['麥克風被其他 App 搶走時要怎麼辦？', 'dflt', '照錄，只顯示提醒。'],
   ['今天整理額度用完時？', 'dflt', '額度恢復後（明天 00:00）自動整理。'],
@@ -1132,10 +1128,10 @@ const QUESTIONS = [
 ];
 
 /* ======================= 可變狀態 ======================= */
-const S = { id: 'A1', k: 1, pw: 412, firstTime: true, seg: 0 };
+const S = { id: 'A1', k: 1, pw: 412, seg: 0 };
 function fresh() {
   return {
-    firstTime: false, seg: 2, failSeg: false, skipped: false, offline: false, slow: false, cloudFail: false, quota: false,
+    seg: 2, failSeg: false, skipped: false, offline: false, slow: false, cloudFail: false, quota: false,
     tab: 'sum', fill: { q1: { st: 'open' }, q2: { st: 'open' } }, fillAt: null, fillText: {}, facetBox: null, facetSt: {}, facetLater: {},
     added: new Set(), later: new Set(), removed: new Set(), gone: new Set(), stamp: null, expand: new Set(), half: null, more: null,
     other: null, otherText: '', t2due: null, undo: null, snack: null, mailMode: 'email', edit: null, mail: JSON.parse(JSON.stringify(MAIL0)),
@@ -1152,7 +1148,6 @@ function fresh() {
 function preset(id) {
   dueReq++;
   Object.assign(S, fresh());
-  S.firstTime = id === 'A1' || id === 'A2';
   if (id === 'C2') S.offline = true;
   if (id === 'C3') { S.seg = 2; S.failSeg = true; }
   if (['C4', 'C5', 'C6', 'C7'].includes(id)) S.seg = 5;
@@ -1271,15 +1266,6 @@ function homeCard() {
 function homeScreen() {
   const line = { A1: '晴禾選品的會議開始了', A3: '要先開麥克風才能錄', B4: '上一場錄音中斷了', C8: '我在整理晴禾選品', D1: '晴禾選品的草稿好了', D0: '晴禾選品的草稿好了', D1X: '晴禾選品的草稿好了', D1P: '晴禾選品的草稿好了', D12: '今天的會議都處理好了' }[S.id] || '晴禾選品的會議開始了';
   let overlay = '';
-  if (S.id === 'A2') overlay = sheet('開始錄音前', `
-    <div class="t-body">${no('第一次錄音，先說清楚聲音會去哪裡。')}</div>
-    <div class="slot">
-      <div class="keep-line">${I.lock}<span class="t-body">${no('原音完整檔只加密存在這支手機。')}</span></div>
-      <div class="keep-line">${I.wave}<span class="t-body">${no('散會後，聲音片段會加密送去轉逐字稿，轉完不留。')}</span></div>
-      <div class="keep-line">${I.cloud}<span class="t-body">${no('逐字稿文字送到雲端整理摘要，整理完不留。')}</span></div>
-      <div class="keep-line">${I.clock}<span class="t-body">${no('原音 7 天、逐字稿 30 天後自動從手機清除；摘要、信稿和待辦會保留。')}</span></div>
-    </div>
-    <div class="acts-row"><button class="pill" data-go="A1">先不要</button><button class="pill rec" data-act="consent">開始錄音</button></div>`, 'A1');
   if (S.id === 'D0') overlay = `<div class="notif-wrap">
     <button class="notif" data-act="openNotif" aria-label="Missy 通知：會後草稿好了">
       <span class="ico">${missySvg(28, 'DONE')}</span>
@@ -1585,7 +1571,7 @@ function procScreen() {
         <div class="step-row"><div class="step-axis"><span class="step-dot ${trDone ? 'done' : 'wait'}">${trDone ? I.check : ''}</span><span class="step-wave ${trDone ? 'done' : 'wait'}"></span></div>
           <div class="step-body"><div class="t-row">在手機產出正式逐字稿</div><div class="t-meta">${trDone ? `已存好，保留到 ${M.trUntil}` : '轉完才開始'}</div></div></div>
         <div class="step-row"><div class="step-axis"><span class="step-dot ${s4dot}"></span></div>
-          <div class="step-body" style="padding-bottom:0"><div class="t-row">整理摘要、信稿與待辦</div><div class="t-meta">${id === 'C6' ? '沒有完成' : id === 'C7' ? '明天 00:00 後會自動整理' : trDone ? '雲端整理中，整理完不留逐字稿' : (S.offline ? '需要網路' : '轉完自動開始')}</div></div></div>
+          <div class="step-body" style="padding-bottom:0"><div class="t-row">整理摘要、信稿與待辦</div><div class="t-meta">${id === 'C6' ? '沒有完成' : id === 'C7' ? '明天 00:00 後會自動整理' : trDone ? '雲端整理中' : (S.offline ? '需要網路' : '轉完自動開始')}</div></div></div>
       </div>
       ${peek}
       ${['C1', 'C2', 'C3'].includes(id) ? '<div class="acts-row"><button class="pill full" data-go="D11">看已轉好的逐字稿</button></div>' : ''}
@@ -2580,8 +2566,7 @@ scrEl.addEventListener('click', e => {
   const a = t.dataset.act, d = t.dataset;
   lastOpener = `[data-act="${a}"]` + ['kind', 'id', 'q', 'tab', 'f', 'where', 'i', 'anchor', 'line', 'w', 'occ'].filter(k => d[k] != null).map(k => `[data-${k}="${d[k]}"]`).join('');
   const acts = {
-    startRec: () => { S.id = S.firstTime ? 'A2' : 'B1'; render(); },
-    consent: () => { S.firstTime = false; S.id = 'B1'; render(); },
+    startRec: () => { S.id = 'B1'; render(); },
     hdStart: () => hdStart(false),
     hdStartAdhoc: () => hdStart(true),
     hdBackRec: () => hdBackRec(),
@@ -2912,7 +2897,7 @@ scrEl.addEventListener('click', e => {
 function navGo(g) {
   if (g === 'CLOSESHEET') { S.sheet = null; if (S.id.startsWith('E') || S.id === 'D4') S.id = TAB_ID[S.tab]; return render(); }
   if (g === 'BACKFROM') { S.id = S.from; S.from = null; return render(); }
-  if (g === 'B3' || (g === 'B1' && S.id === 'B3') || (g === 'A1' && ['A2', 'A4'].includes(S.id))) { S.id = g; return render(); }
+  if (g === 'B3' || (g === 'B1' && S.id === 'B3') || (g === 'A1' && S.id === 'A4')) { S.id = g; return render(); }
   if (g === 'D11' && S.id.startsWith('C')) { S.from = S.id; S.tab = 'tr'; S.id = 'D11'; return render(); }
   if (g === 'C1' && S.id === 'C8') { S.id = S.seg >= 5 ? 'C4' : 'C1'; return render(); }
   if (g === 'C8') { S.id = 'C8'; return render(); }

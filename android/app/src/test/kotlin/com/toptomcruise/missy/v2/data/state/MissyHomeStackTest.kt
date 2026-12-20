@@ -328,7 +328,6 @@ class MissyHomeStackTest {
     fun coldStartDoesNotStartANewRecordingOverAnInterruptedOne() {
         vault.saveSession(session("original", clock.nowMs() - 60_000, null))
         org.robolectric.Shadows.shadowOf(context).grantPermissions(android.Manifest.permission.RECORD_AUDIO)
-        repository.acceptConsent()
         val presenter = presenter()
         awaitReady { presenter.ui.value.home.loaded }
         val initial = presenter.ui.value.home
@@ -457,7 +456,6 @@ class MissyHomeStackTest {
         assertTrue("冷啟動失敗要能原地恢復：$errors", errors.isEmpty())
 
         org.robolectric.Shadows.shadowOf(context).grantPermissions(android.Manifest.permission.RECORD_AUDIO)
-        repository.acceptConsent()
         presenter.startRecording()
         if (presenter.ui.value.sheet?.kind == SheetKind.Storage) presenter.startRecordingAnyway()
         assertEquals(

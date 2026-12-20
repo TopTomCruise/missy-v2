@@ -27,6 +27,15 @@ public enum BrandFactSourceKind
    * <code>BRAND_FACT_SOURCE_KIND_EMAIL = 2;</code>
    */
   BRAND_FACT_SOURCE_KIND_EMAIL(2),
+  /**
+   * <pre>
+   * 更新狀況（#222）：業務在案子裡貼上的客戶訊息或自己打的現況，
+   * 是業務補充，不是客戶原話。
+   * </pre>
+   *
+   * <code>BRAND_FACT_SOURCE_KIND_BUSINESS_SUPPLEMENT = 3;</code>
+   */
+  BRAND_FACT_SOURCE_KIND_BUSINESS_SUPPLEMENT(3),
   UNRECOGNIZED(-1),
   ;
 
@@ -55,6 +64,15 @@ public enum BrandFactSourceKind
    * <code>BRAND_FACT_SOURCE_KIND_EMAIL = 2;</code>
    */
   public static final int BRAND_FACT_SOURCE_KIND_EMAIL_VALUE = 2;
+  /**
+   * <pre>
+   * 更新狀況（#222）：業務在案子裡貼上的客戶訊息或自己打的現況，
+   * 是業務補充，不是客戶原話。
+   * </pre>
+   *
+   * <code>BRAND_FACT_SOURCE_KIND_BUSINESS_SUPPLEMENT = 3;</code>
+   */
+  public static final int BRAND_FACT_SOURCE_KIND_BUSINESS_SUPPLEMENT_VALUE = 3;
 
 
   public final int getNumber() {
@@ -84,6 +102,7 @@ public enum BrandFactSourceKind
       case 0: return BRAND_FACT_SOURCE_KIND_UNSPECIFIED;
       case 1: return BRAND_FACT_SOURCE_KIND_MEETING;
       case 2: return BRAND_FACT_SOURCE_KIND_EMAIL;
+      case 3: return BRAND_FACT_SOURCE_KIND_BUSINESS_SUPPLEMENT;
       default: return null;
     }
   }

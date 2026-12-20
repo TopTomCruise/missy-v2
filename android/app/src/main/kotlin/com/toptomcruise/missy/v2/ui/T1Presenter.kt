@@ -35,7 +35,6 @@ import com.toptomcruise.missy.v2.data.state.DealFactUi
 import com.toptomcruise.missy.v2.data.time.Clock
 import com.toptomcruise.missy.v2.data.state.BrandPageUi
 import com.toptomcruise.missy.v2.data.state.CalendarSettingsUi
-import com.toptomcruise.missy.v2.data.state.ConsentUi
 import com.toptomcruise.missy.v2.data.state.DealChoiceUi
 import com.toptomcruise.missy.v2.data.state.DealSummaryUi
 import com.toptomcruise.missy.v2.data.state.DraftDealUi
@@ -141,7 +140,6 @@ class T1Presenter(
     private var transcript: TranscriptUi? = null
     private var recording: RecordingUi? = null
     private var sync = SyncUi(true, 0)
-    private var consent = ConsentUi(0, 3, true)
     private var authState: AuthState = auth.state.value
     /** 系統的通知權限；回到前景時重讀，首頁那張提示卡才會跟著收掉。 */
     private var notificationsAllowed: Boolean = notificationsAllowedNow()
@@ -277,7 +275,7 @@ class T1Presenter(
         retries.clear()
         recordingNavigation = RecordingNavigation()
         pendingStartAfterNotification = false
-        consent = ConsentUi(0, 3, true)
+        startingRecording = false
         sync = SyncUi(true, 0)
         gmailState = GmailConnectionUi()
         gmailBusy = false
@@ -318,11 +316,8 @@ class T1Presenter(
         bound = subscriptions
         val jobs = scope + subscriptions
         boundScope = CoroutineScope(scope.coroutineContext + subscriptions)
-        source.consent.onEach {
-            consent = it
-            rebuild()
-        }.launchIn(jobs)
         source.recording.onEach {
+            if (it != null || recording != null) startingRecording = false
             recording = it
             when (val event = recordingNavigation.onRecording(it, _ui.value.screen)) {
                 RecordingNavigationEvent.EnterRecording -> {
@@ -337,6 +332,9 @@ class T1Presenter(
                 null -> Unit
             }
             rebuild()
+        }.launchIn(jobs)
+        source.recordingError.onEach {
+            if (it != null) startingRecording = false
         }.launchIn(jobs)
         source.sync().onEach {
             sync = it
@@ -449,7 +447,6 @@ class T1Presenter(
             due = due?.let(::toDue),
             dueEdit = dueEdit,
             transcript = transcript?.let { toTranscript(it, draft) },
-            consent = ConsentView(consent.requiredVersion, consent.acceptedVersion, consent.requiresAcceptance),
             sync = SyncView(sync.online, sync.pendingMutations),
             login = _ui.value.login.copy(canSignIn = !authState.missingClientId),
             gmail = GmailView(
@@ -636,6 +633,9 @@ class T1Presenter(
 
     // ------------------------------------------------------------ 錄音
 
+    /** 已經送出開始錄音、等系統真的開場前，連按第二次不開第二場。 */
+    private var startingRecording = false
+
     override fun startRecording() {
         val data = repository ?: return
         if (!data.hasMicrophonePermission()) {
@@ -647,10 +647,6 @@ class T1Presenter(
         }
         micDenied = false
         rebuild()
-        if (consent.requiresAcceptance) {
-            _ui.value = _ui.value.copy(sheet = SheetState(SheetKind.Consent))
-            return
-        }
         if (data.availableRecordingMinutes() in 0..29) {
             _ui.value = _ui.value.copy(sheet = SheetState(SheetKind.Storage))
             return
@@ -700,6 +696,7 @@ class T1Presenter(
 
     private fun startNow() {
         val data = repository ?: return
+        if (startingRecording) return
         // 冷啟動或通知／空間回呼之後都可能拖了一段時間；真正開新場前再查一次。
         // 查不到未結束場次時也一律不開，未知狀態不能放行第二場。
         if (!data.canStartNewRecording()) {
@@ -707,19 +704,10 @@ class T1Presenter(
             data.refreshHome()
             return
         }
+        startingRecording = true
         val id = data.startRecording()
-        if (id == null) {
-            notice("現在無法開始錄音")
-            return
-        }
         recordingNavigation.onUserStart(id)
         _ui.value = _ui.value.copy(screen = T1Screen.Recording, sheet = null)
-    }
-
-    override fun acceptConsent() {
-        repository?.acceptConsent()
-        _ui.value = _ui.value.copy(sheet = null)
-        beginRecording()
     }
 
     override fun startRecordingAnyway() {
@@ -733,6 +721,7 @@ class T1Presenter(
 
     override fun stopRecording() {
         val id = recording?.recordingId
+        startingRecording = false
         recordingNavigation.onUserStop(id)
         repository?.stopRecording()
         _ui.value = _ui.value.copy(sheet = null, screen = T1Screen.Processing)
@@ -750,6 +739,7 @@ class T1Presenter(
     }
 
     override fun finishInterrupted(recordingId: String) {
+        startingRecording = false
         repository?.finishInterrupted(recordingId)
         processingId.value = recordingId
         _ui.value = _ui.value.copy(screen = T1Screen.Processing)
