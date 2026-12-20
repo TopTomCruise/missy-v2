@@ -680,3 +680,44 @@ test("品牌的品牌名與案子：草稿帶品牌狀態（系統猜的／已�
   assert.equal(expectation["brand_fields_additive"], true);
   assert.equal(expectation["unknown_fields_ignored"], true);
 });
+
+test("來信讀取與歸案：端點、結果分類、寄件人記法與保存欄位（票 #220）", async () => {
+  const { InboundEmailListSchema, InboundEmailSchema, InboundEmailStatus, EmailSenderKind, EmailReadOutcome } = await import(
+    "../gen/ts/missy/v2/email_pb.js"
+  );
+  const vector = read("email-assignment.json");
+  const endpoints = vector.endpoints as Record<string, { method: string; path: string; success_status: number }>;
+  assert.deepEqual(
+    Object.values(endpoints).map((endpoint) => `${endpoint.method} ${endpoint.path}`).sort(),
+    [
+      "GET /v1/email-assignments",
+      "POST /v1/deals/:dealId/email-assignments",
+      "POST /v1/deals/:dealId/inbound-emails/reads",
+    ],
+  );
+  assert.equal(fromEnum(EmailReadOutcome, (vector.outcomes as Record<string, string>)["ok"], "EMAIL_READ_OUTCOME_"), EmailReadOutcome.OK);
+  assert.equal(fromEnum(EmailReadOutcome, (vector.outcomes as Record<string, string>)["upstream_unavailable"], "EMAIL_READ_OUTCOME_"), EmailReadOutcome.UPSTREAM_UNAVAILABLE);
+  assert.deepEqual(vector.limits, { recent_days: 30, max_recent: 20, excerpt_chars: 60 });
+  assert.equal(vector.no_model_calls, true);
+
+  const email = fromJson(InboundEmailSchema, vector.sample_inbound_email as JsonValue);
+  assert.equal(email.gmailMessageId, "18f0a1b2c3d4e5f6");
+  assert.equal(email.excerpt, "本季先暫緩，下季再談");
+  assert.equal(email.senderKind, EmailSenderKind.DOMAIN);
+  assert.equal(email.status, InboundEmailStatus.PENDING_ASSIGNMENT);
+  assert.equal(email.candidates[0]?.dealId, "deal_qinghe");
+  assert.equal(email.expiresAt?.seconds, 1800155045n);
+  const wire = toJson(InboundEmailSchema, email) as Record<string, unknown>;
+  assert.ok(!("body" in wire) && !("fullBody" in wire), "契約沒有全文欄位");
+  const list = fromJson(InboundEmailListSchema, {
+    workspaceId: "ws_qinghe",
+    emails: [vector.sample_inbound_email],
+    pendingCount: 1,
+  } as JsonValue);
+  assert.equal(list.pendingCount, 1);
+  assert.equal(list.emails.length, 1);
+  for (const expected of vector.sender_expectations as { input: string; kind: string; key: string }[]) {
+    const domainLike = expected.kind === "EMAIL_SENDER_KIND_DOMAIN";
+    assert.equal(expected.key.includes("@"), !domainLike, `${expected.input} 的記法與 key 不一致`);
+  }
+});

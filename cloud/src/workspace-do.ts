@@ -5,6 +5,7 @@ import { TimestampSchema, timestampFromDate } from "@bufbuild/protobuf/wkt";
 
 import { DraftItemKind, DraftSchema, DraftState } from "../../contract/gen/ts/missy/v2/draft_pb.js";
 import { GmailConnectionState } from "../../contract/gen/ts/missy/v2/gmail_pb.js";
+import { ConfirmEmailAssignmentRequestSchema } from "../../contract/gen/ts/missy/v2/email_pb.js";
 import {
   AssignDraftBrandSchema,
   BrandAssignmentResultSchema,
@@ -106,6 +107,19 @@ import type { Env } from "./env";
 import { ApiError } from "./errors";
 import type { GmailConnectionRecord } from "./gmail";
 import {
+  INBOUND_STATUS_ASSIGNED,
+  INBOUND_STATUS_PENDING,
+  candidateDealsFor,
+  planInboundEmails,
+  senderKindCode,
+  senderKindFromCode,
+  type EmailDealInfo,
+  type InboundEmailRecord,
+  type ParsedEmail,
+  type SenderRef,
+  type SenderRule,
+} from "./email";
+import {
   MAX_DEAL_SHORT_NAME_CHARS,
   normalizeDealShortName,
   resolveAssignment,
@@ -133,6 +147,7 @@ import {
   letterIdFor,
   mintDealId,
   mintId,
+  mintInboundEmailId,
   mintSuggestionId,
   mintTraceId,
   pendingIdFor,
@@ -412,7 +427,8 @@ type ReceiptOperation =
   | "draft_assign"
   | "brand_rename"
   | "draft_brand_assign"
-  | "brand_fact_action";
+  | "brand_fact_action"
+  | "email_assignment";
 
 /**
  * v7 之後才有的操作（案子、品牌）：更早寫的舊回執沒有操作名（NULL），
@@ -425,6 +441,7 @@ const LATER_RECEIPT_OPERATIONS: ReadonlySet<ReceiptOperation> = new Set([
   "brand_rename",
   "draft_brand_assign",
   "brand_fact_action",
+  "email_assignment",
 ]);
 
 /**
@@ -450,6 +467,37 @@ export type ClaimOutcome =
   | { readonly kind: "acquired"; readonly claim: ClaimHandover }
   | { readonly kind: "busy"; readonly retryAfterMs: number }
   | { readonly kind: "replayed"; readonly resultJson: string };
+
+export interface EmailSyncState {
+  readonly lastSyncAt: string | null;
+  readonly pendingPageToken: string | null;
+  readonly pendingAfter: string | null;
+  readonly pendingScanUntil: string | null;
+}
+
+export interface EmailReadContextRecord {
+  readonly dealId: string;
+  readonly brandId: string;
+  readonly dealRevision: number;
+  readonly senders: readonly SenderRule[];
+  readonly sync: EmailSyncState | null;
+}
+
+export interface SaveEmailReadInput {
+  readonly expectedGmailClientMutationId: string;
+  readonly brandId: string;
+  readonly parsed: readonly ParsedEmail[];
+  readonly sync: EmailSyncState | null;
+  readonly nowMs: number;
+}
+
+export type EmailAssignmentStart =
+  | { readonly kind: "completed"; readonly resultJson: string }
+  | { readonly kind: "need_gmail"; readonly dealId: string; readonly messageId: string };
+
+export type EmailAssignmentCommit =
+  | { readonly kind: "completed"; readonly resultJson: string }
+  | { readonly kind: "stale" };
 
 /**
  * 記號的有效期：超過就當上一次請求死在半路，下一個同一個 id 的請求接手做完，不會永久卡住。
@@ -866,10 +914,17 @@ export class WorkspaceDO extends DurableObject<Env> {
     return result.rowsWritten > 0;
   }
 
-  /** 中斷連接：整列刪掉（憑證與帳號資訊都不留）。 */
+  /**
+   * 中斷連接：憑證與帳號資訊整列刪掉；未處理的待歸案來信與讀信游標一起清掉。
+   * 已確認的寄件人與已歸案的來信保留（案情相關；PR 已寫明這個選擇）。
+   */
   async clearGmailConnection(ctx: WorkspaceContext): Promise<void> {
     this.authorize(ctx);
-    this.sql().exec("DELETE FROM gmail_connection WHERE workspace_id = ?", this.#workspaceId);
+    this.ctx.storage.transactionSync(() => {
+      this.sql().exec("DELETE FROM inbound_email WHERE status = ?", INBOUND_STATUS_PENDING);
+      this.sql().exec("DELETE FROM email_sync_state");
+      this.sql().exec("DELETE FROM gmail_connection WHERE workspace_id = ?", this.#workspaceId);
+    });
   }
 
   private loadGmailConnection(): GmailConnectionRecord | null {
@@ -886,6 +941,369 @@ export class WorkspaceDO extends DurableObject<Env> {
       accessTokenExpiresAt: maybeText(row, "access_token_expires_at"),
       clientMutationId: text(row, "client_mutation_id"),
     };
+  }
+
+  // ---------------------------------------------------------------- 客戶來信（票 #220）
+
+  /** 讀信前拿案子所屬品牌、已確認寄件人與上次進度；順手清掉超過 30 天的待歸案信。 */
+  async emailReadContext(ctx: WorkspaceContext, dealIdRaw: string, nowMs: number): Promise<EmailReadContextRecord> {
+    this.authorize(ctx);
+    this.purgeExpiredEmails(nowMs);
+    const dealId = DealId.parse(dealIdRaw);
+    if (!dealId) throw ApiError.badRequest("deal_id 格式不正確");
+    const deal = this.loadDeal(dealId);
+    if (deal === null) throw ApiError.notFound("找不到這個案子");
+    return {
+      dealId,
+      brandId: deal.brandId,
+      dealRevision: deal.revision,
+      senders: this.loadSenderRules(deal.brandId),
+      sync: this.loadEmailSync(deal.brandId),
+    };
+  }
+
+  /**
+   * 把一次讀到的新信在同一個交易裡寫入：先確認 Gmail 連接沒有在途中被中斷或換掉，
+   * 再用 planInboundEmails 去重與判候選；進度只在整頁處理完時一起推進。
+   */
+  async saveEmailReadBatch(
+    ctx: WorkspaceContext,
+    input: SaveEmailReadInput,
+  ): Promise<{ readonly stale: boolean; readonly saved: readonly InboundEmailRecord[] }> {
+    this.authorize(ctx);
+    this.purgeExpiredEmails(input.nowMs);
+    return this.ctx.storage.transactionSync(() => {
+      if (!this.gmailConnectionIsCurrent(input.expectedGmailClientMutationId)) return { stale: true, saved: [] };
+      const rules = this.loadSenderRules();
+      const deals = this.loadEmailDealInfos();
+      const existingMessageIds = this.sql()
+        .exec("SELECT gmail_message_id FROM inbound_email")
+        .toArray()
+        .map((row) => text(row, "gmail_message_id"));
+      const plans = planInboundEmails({ rules, deals, existingMessageIds, parsed: input.parsed });
+      const saved: InboundEmailRecord[] = [];
+      const nowIso = new Date(input.nowMs).toISOString();
+      for (const plan of plans) {
+        const id = mintInboundEmailId();
+        const assigned = plan.target.status === "assigned";
+        const dealId = assigned ? plan.target.dealId : null;
+        const brandId = assigned ? (deals.find((deal) => deal.dealId === dealId)?.brandId ?? null) : null;
+        const candidates = assigned ? [] : plan.target.candidates;
+        const expiresAt = assigned ? null : new Date(input.nowMs + 30 * 24 * 60 * 60_000).toISOString();
+        const result = this.sql().exec(
+          `INSERT OR IGNORE INTO inbound_email
+             (inbound_email_id, gmail_message_id, thread_id, from_email, from_name, subject, received_at, excerpt,
+              sender_kind, sender_key, status, deal_id, brand_id, revision, expires_at, created_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)`,
+          id,
+          plan.email.gmailMessageId,
+          plan.email.threadId,
+          plan.email.fromEmail,
+          plan.email.fromName,
+          plan.email.subject,
+          new Date(plan.email.receivedAtMs).toISOString(),
+          plan.email.excerpt,
+          senderKindCode(plan.email.sender.kind),
+          plan.email.sender.key,
+          assigned ? INBOUND_STATUS_ASSIGNED : INBOUND_STATUS_PENDING,
+          dealId,
+          brandId,
+          expiresAt,
+          nowIso,
+        );
+        if (result.rowsWritten === 0) continue;
+        saved.push({
+          inboundEmailId: id,
+          gmailMessageId: plan.email.gmailMessageId,
+          threadId: plan.email.threadId,
+          fromEmail: plan.email.fromEmail,
+          fromName: plan.email.fromName,
+          subject: plan.email.subject,
+          receivedAt: new Date(plan.email.receivedAtMs).toISOString(),
+          excerpt: plan.email.excerpt,
+          senderKind: plan.email.sender.kind,
+          senderKey: plan.email.sender.key,
+          status: assigned ? "assigned" : "pending",
+          dealId,
+          brandId,
+          candidates,
+          revision: 1,
+          expiresAt,
+        });
+      }
+      if (input.sync !== null) {
+        this.sql().exec(
+          `INSERT INTO email_sync_state (brand_id, last_sync_at, pending_page_token, pending_after, pending_scan_until)
+           VALUES (?, ?, ?, ?, ?)
+           ON CONFLICT (brand_id) DO UPDATE SET
+             last_sync_at = excluded.last_sync_at,
+             pending_page_token = excluded.pending_page_token,
+             pending_after = excluded.pending_after,
+             pending_scan_until = excluded.pending_scan_until`,
+          input.brandId,
+          input.sync.lastSyncAt,
+          input.sync.pendingPageToken,
+          input.sync.pendingAfter,
+          input.sync.pendingScanUntil,
+        );
+      }
+      return { stale: false, saved };
+    });
+  }
+
+  /** 設定頁用：全部待歸案來信與數量；超過 30 天的已先清掉。 */
+  async listPendingEmailAssignments(
+    ctx: WorkspaceContext,
+    nowMs: number,
+  ): Promise<{ readonly emails: readonly InboundEmailRecord[]; readonly pendingCount: number }> {
+    this.authorize(ctx);
+    this.purgeExpiredEmails(nowMs);
+    const rules = this.loadSenderRules();
+    const deals = this.loadEmailDealInfos();
+    const rows = this.sql()
+      .exec("SELECT * FROM inbound_email WHERE status = ? ORDER BY received_at DESC, rowid DESC", INBOUND_STATUS_PENDING)
+      .toArray();
+    const emails = rows.map((row) => this.inboundRecord(row, rules, deals));
+    return { emails, pendingCount: emails.length };
+  }
+
+  /**
+   * 確認歸案第一段：先驗回執、案子版本與既有信件。
+   * 已存在待歸案信直接在同交易歸入；不存在（首次清單選的那封）回 need_gmail 讓外面重讀 Gmail。
+   */
+  async beginEmailAssignment(
+    ctx: WorkspaceContext,
+    dealIdRaw: string,
+    raw: string,
+    nowMs: number,
+  ): Promise<EmailAssignmentStart> {
+    this.authorize(ctx);
+    this.purgeExpiredEmails(nowMs);
+    const request = fromJson(ConfirmEmailAssignmentRequestSchema, JSON.parse(raw) as JsonValue, JSON_READ);
+    const mutation = this.mutationOf(request.mutation);
+    const dealId = DealId.parse(dealIdRaw);
+    if (!dealId) throw ApiError.badRequest("deal_id 格式不正確");
+    if (mutation.entityId !== dealId) throw ApiError.badRequest("mutation.entity_id 必須等於 deal_id");
+    const messageId = request.gmailMessageId;
+    if (!/^[A-Za-z0-9_-]{1,160}$/.test(messageId)) throw ApiError.badRequest("gmail_message_id 格式不正確");
+    const replayed = this.replayReceipt("email_assignment", mutation);
+    if (replayed !== null) return { kind: "completed", resultJson: replayed };
+    return this.ctx.storage.transactionSync((): EmailAssignmentStart => {
+      const deal = this.loadDeal(dealId);
+      if (deal === null) throw ApiError.notFound("找不到這個案子");
+      if (mutation.baseRevision !== BigInt(deal.revision)) {
+        return { kind: "completed", resultJson: this.saveEmailConflict(mutation, deal.revision) };
+      }
+      const rules = this.loadSenderRules();
+      const deals = this.loadEmailDealInfos();
+      const row = this.sql().exec("SELECT * FROM inbound_email WHERE gmail_message_id = ?", messageId).toArray()[0];
+      if (row === undefined) return { kind: "need_gmail", dealId, messageId };
+      const existing = this.inboundRecord(row, rules, deals);
+      if (existing.status === "assigned") {
+        return { kind: "completed", resultJson: this.saveEmailConflict(mutation, deal.revision) };
+      }
+      const candidates = candidateDealsFor({ kind: existing.senderKind, key: existing.senderKey }, rules, deals);
+      if (!candidates.some((candidate) => candidate.dealId === dealId)) {
+        throw ApiError.badRequest("這個案子不是這封信的候選");
+      }
+      const resultJson = this.assignExistingEmail(mutation, deal, existing, rules, deals, nowMs);
+      return { kind: "completed", resultJson };
+    });
+  }
+
+  /** 確認歸案第二段（首次選信）：用外面重新向 Gmail 讀到的內容保存、歸案並記住寄件人。 */
+  async completeEmailAssignment(
+    ctx: WorkspaceContext,
+    dealIdRaw: string,
+    raw: string,
+    expectedGmailClientMutationId: string,
+    parsed: ParsedEmail,
+    nowMs: number,
+  ): Promise<EmailAssignmentCommit> {
+    this.authorize(ctx);
+    this.purgeExpiredEmails(nowMs);
+    const request = fromJson(ConfirmEmailAssignmentRequestSchema, JSON.parse(raw) as JsonValue, JSON_READ);
+    const mutation = this.mutationOf(request.mutation);
+    const dealId = DealId.parse(dealIdRaw);
+    if (!dealId) throw ApiError.badRequest("deal_id 格式不正確");
+    if (mutation.entityId !== dealId) throw ApiError.badRequest("mutation.entity_id 必須等於 deal_id");
+    if (request.gmailMessageId !== parsed.gmailMessageId) throw ApiError.badRequest("信件識別碼不一致");
+    return this.ctx.storage.transactionSync((): EmailAssignmentCommit => {
+      const replayed = this.replayReceipt("email_assignment", mutation);
+      if (replayed !== null) return { kind: "completed", resultJson: replayed };
+      if (!this.gmailConnectionIsCurrent(expectedGmailClientMutationId)) return { kind: "stale" };
+      const deal = this.loadDeal(dealId);
+      if (deal === null) throw ApiError.notFound("找不到這個案子");
+      if (mutation.baseRevision !== BigInt(deal.revision)) {
+        return { kind: "completed", resultJson: this.saveEmailConflict(mutation, deal.revision) };
+      }
+      const rules = this.loadSenderRules();
+      const deals = this.loadEmailDealInfos();
+      const row = this.sql().exec("SELECT * FROM inbound_email WHERE gmail_message_id = ?", parsed.gmailMessageId).toArray()[0];
+      if (row !== undefined) {
+        const existing = this.inboundRecord(row, rules, deals);
+        if (existing.status === "assigned") {
+          return { kind: "completed", resultJson: this.saveEmailConflict(mutation, deal.revision) };
+        }
+        const candidates = candidateDealsFor({ kind: existing.senderKind, key: existing.senderKey }, rules, deals);
+        if (!candidates.some((candidate) => candidate.dealId === dealId)) {
+          throw ApiError.badRequest("這個案子不是這封信的候選");
+        }
+        return { kind: "completed", resultJson: this.assignExistingEmail(mutation, deal, existing, rules, deals, nowMs) };
+      }
+      this.rememberSender(deal.brandId, parsed.sender, nowMs);
+      const id = mintInboundEmailId();
+      const nowIso = new Date(nowMs).toISOString();
+      this.sql().exec(
+        `INSERT INTO inbound_email
+           (inbound_email_id, gmail_message_id, thread_id, from_email, from_name, subject, received_at, excerpt,
+            sender_kind, sender_key, status, deal_id, brand_id, revision, expires_at, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, NULL, ?)`,
+        id,
+        parsed.gmailMessageId,
+        parsed.threadId,
+        parsed.fromEmail,
+        parsed.fromName,
+        parsed.subject,
+        new Date(parsed.receivedAtMs).toISOString(),
+        parsed.excerpt,
+        senderKindCode(parsed.sender.kind),
+        parsed.sender.key,
+        INBOUND_STATUS_ASSIGNED,
+        dealId,
+        deal.brandId,
+        nowIso,
+      );
+      const record = this.inboundRecord(
+        this.sql().exec("SELECT * FROM inbound_email WHERE inbound_email_id = ?", id).toArray()[0],
+        rules,
+        deals,
+      );
+      const receipt = this.appliedReceipt(mutation, deal.revision);
+      return {
+        kind: "completed",
+        resultJson: this.saveReceipt("email_assignment", mutation, this.emailAssignmentResult(receipt, record)),
+      };
+    });
+  }
+
+  private purgeExpiredEmails(nowMs: number): void {
+    this.sql().exec(
+      "DELETE FROM inbound_email WHERE status = ? AND expires_at IS NOT NULL AND expires_at <= ?",
+      INBOUND_STATUS_PENDING,
+      new Date(nowMs).toISOString(),
+    );
+  }
+
+  private gmailConnectionIsCurrent(expectedClientMutationId: string): boolean {
+    const row = this.sql().exec("SELECT state, client_mutation_id FROM gmail_connection WHERE workspace_id = ?", this.#workspaceId).toArray()[0];
+    return row !== undefined && num(row, "state") === GmailConnectionState.CONNECTED && text(row, "client_mutation_id") === expectedClientMutationId;
+  }
+
+  private loadSenderRules(brandId?: string): SenderRule[] {
+    const rows =
+      brandId === undefined
+        ? this.sql().exec("SELECT brand_id, sender_kind, sender_key FROM brand_sender ORDER BY rowid").toArray()
+        : this.sql().exec("SELECT brand_id, sender_kind, sender_key FROM brand_sender WHERE brand_id = ? ORDER BY rowid", brandId).toArray();
+    return rows.map((row) => ({
+      brandId: text(row, "brand_id"),
+      kind: senderKindFromCode(num(row, "sender_kind")),
+      key: text(row, "sender_key"),
+    }));
+  }
+
+  private loadEmailDealInfos(): EmailDealInfo[] {
+    return this.sql()
+      .exec(
+        `SELECT deal.deal_id, deal.brand_id, deal.short_name, brand.display_name AS brand_display_name
+           FROM deal JOIN brand ON brand.brand_id = deal.brand_id ORDER BY brand.rowid, deal.rowid`,
+      )
+      .toArray()
+      .map((row) => ({
+        dealId: text(row, "deal_id"),
+        brandId: text(row, "brand_id"),
+        shortName: text(row, "short_name"),
+        brandDisplayName: text(row, "brand_display_name"),
+      }));
+  }
+
+  private loadEmailSync(brandId: string): EmailSyncState | null {
+    const row = this.sql().exec("SELECT * FROM email_sync_state WHERE brand_id = ?", brandId).toArray()[0];
+    if (row === undefined) return null;
+    return {
+      lastSyncAt: maybeText(row, "last_sync_at"),
+      pendingPageToken: maybeText(row, "pending_page_token"),
+      pendingAfter: maybeText(row, "pending_after"),
+      pendingScanUntil: maybeText(row, "pending_scan_until"),
+    };
+  }
+
+  private inboundRecord(row: unknown, rules: readonly SenderRule[], deals: readonly EmailDealInfo[]): InboundEmailRecord {
+    const status = num(row, "status") === INBOUND_STATUS_ASSIGNED ? "assigned" : "pending";
+    const senderKind = senderKindFromCode(num(row, "sender_kind"));
+    const senderKey = text(row, "sender_key");
+    return {
+      inboundEmailId: text(row, "inbound_email_id"),
+      gmailMessageId: text(row, "gmail_message_id"),
+      threadId: text(row, "thread_id"),
+      fromEmail: text(row, "from_email"),
+      fromName: text(row, "from_name"),
+      subject: text(row, "subject"),
+      receivedAt: text(row, "received_at"),
+      excerpt: text(row, "excerpt"),
+      senderKind,
+      senderKey,
+      status,
+      dealId: maybeText(row, "deal_id"),
+      brandId: maybeText(row, "brand_id"),
+      candidates: status === "pending" ? candidateDealsFor({ kind: senderKind, key: senderKey }, rules, deals) : [],
+      revision: num(row, "revision"),
+      expiresAt: maybeText(row, "expires_at"),
+    };
+  }
+
+  private rememberSender(brandId: string, sender: SenderRef, nowMs: number): void {
+    this.sql().exec(
+      "INSERT OR IGNORE INTO brand_sender (brand_id, sender_kind, sender_key, created_at) VALUES (?, ?, ?, ?)",
+      brandId,
+      senderKindCode(sender.kind),
+      sender.key,
+      new Date(nowMs).toISOString(),
+    );
+  }
+
+  private assignExistingEmail(
+    mutation: MutationRef,
+    deal: DealRow,
+    existing: InboundEmailRecord,
+    rules: readonly SenderRule[],
+    deals: readonly EmailDealInfo[],
+    nowMs: number,
+  ): string {
+    this.sql().exec(
+      "UPDATE inbound_email SET status = ?, deal_id = ?, brand_id = ?, revision = revision + 1, expires_at = NULL WHERE inbound_email_id = ? AND status = ?",
+      INBOUND_STATUS_ASSIGNED,
+      deal.dealId,
+      deal.brandId,
+      existing.inboundEmailId,
+      INBOUND_STATUS_PENDING,
+    );
+    this.rememberSender(deal.brandId, { kind: existing.senderKind, key: existing.senderKey }, nowMs);
+    const row = this.sql().exec("SELECT * FROM inbound_email WHERE inbound_email_id = ?", existing.inboundEmailId).toArray()[0];
+    if (row === undefined) throw new Error("歸案後找不到來信");
+    const updated = this.inboundRecord(row, rules, deals);
+    const receipt = this.appliedReceipt(mutation, deal.revision);
+    return this.saveReceipt("email_assignment", mutation, this.emailAssignmentResult(receipt, updated));
+  }
+
+  private saveEmailConflict(mutation: MutationRef, serverRevision: number): string {
+    const receipt = this.conflictReceipt(mutation, "email_assignment", Number(mutation.baseRevision), serverRevision, "");
+    return this.saveReceipt("email_assignment", mutation, this.emailAssignmentResult(receipt, null));
+  }
+
+  private emailAssignmentResult(receiptJson: string, email: InboundEmailRecord | null): string {
+    const receipt = JSON.parse(receiptJson) as unknown;
+    return JSON.stringify({ outcome: "OK", receipt, ...(email === null ? {} : { email }) });
   }
 
   // ---------------------------------------------------------------- 會後草稿

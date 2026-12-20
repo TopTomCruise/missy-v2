@@ -1,0 +1,80 @@
+{
+  "name": "inbound-email-read-and-assignment",
+  "note": "讀取客戶來信並歸到案子（票 #220）。從案子要求讀信：品牌已有確認寄件人時只讀這些寄件人的新信並保存必要欄位（同一封讀兩次只有一筆）；品牌還沒有時只回近 30 天近期來信清單（最多 20 封、不寫資料庫），確認時雲端只用信件識別碼重新向 Gmail 讀那一封再保存、歸案並記住寄件人。公司網域記網域，公用信箱只記完整信箱。同寄件人對到多個品牌或案子時保存成待歸案並回候選，確認前案子的事實與待辦不變；同品牌只有一個案子時可直接歸入。確認重送回同一張回執，案子已變動回 CONFLICT 不覆蓋。Gmail 未連接、過期、上游失敗各自分開；讀到一半失敗或超過上限時回還有更多，進度不跳過未讀的信。全文不進資料庫、日誌、回應或錯誤；未處理 30 天或中斷 Gmail 即清，已確認寄件人保留。此票零模型呼叫。",
+  "endpoints": {
+    "read": {
+      "method": "POST",
+      "path": "/v1/deals/:dealId/inbound-emails/reads",
+      "auth": "bearer_session",
+      "success_status": 200
+    },
+    "pending_list": {
+      "method": "GET",
+      "path": "/v1/email-assignments",
+      "auth": "bearer_session",
+      "success_status": 200
+    },
+    "confirm": {
+      "method": "POST",
+      "path": "/v1/deals/:dealId/email-assignments",
+      "auth": "bearer_session",
+      "success_status": 200
+    }
+  },
+  "outcomes": {
+    "ok": "EMAIL_READ_OUTCOME_OK",
+    "not_connected": "EMAIL_READ_OUTCOME_NOT_CONNECTED",
+    "expired": "EMAIL_READ_OUTCOME_EXPIRED",
+    "upstream_unavailable": "EMAIL_READ_OUTCOME_UPSTREAM_UNAVAILABLE",
+    "stale_connection": "EMAIL_READ_OUTCOME_STALE_CONNECTION"
+  },
+  "modes": {
+    "new_mail": "EMAIL_READ_MODE_NEW_MAIL",
+    "first_time_list": "EMAIL_READ_MODE_FIRST_TIME_LIST"
+  },
+  "sender_kinds": {
+    "domain": "EMAIL_SENDER_KIND_DOMAIN",
+    "mailbox": "EMAIL_SENDER_KIND_MAILBOX"
+  },
+  "statuses": {
+    "pending_assignment": "INBOUND_EMAIL_STATUS_PENDING_ASSIGNMENT",
+    "assigned": "INBOUND_EMAIL_STATUS_ASSIGNED"
+  },
+  "limits": {
+    "recent_days": 30,
+    "max_recent": 20,
+    "excerpt_chars": 60
+  },
+  "sender_expectations": [
+    { "input": "dave@qinghe.example", "kind": "EMAIL_SENDER_KIND_DOMAIN", "key": "qinghe.example" },
+    { "input": "  Dave@QingHe.Example ", "kind": "EMAIL_SENDER_KIND_DOMAIN", "key": "qinghe.example" },
+    { "input": "alice@gmail.com", "kind": "EMAIL_SENDER_KIND_MAILBOX", "key": "alice@gmail.com" },
+    { "input": "bob@gmail.com", "kind": "EMAIL_SENDER_KIND_MAILBOX", "key": "bob@gmail.com" },
+    { "input": "carol@hinet.net", "kind": "EMAIL_SENDER_KIND_MAILBOX", "key": "carol@hinet.net" }
+  ],
+  "sample_inbound_email": {
+    "workspaceId": "ws_qinghe",
+    "inboundEmailId": "iem_0123456789abcdef01234567",
+    "gmailMessageId": "18f0a1b2c3d4e5f6",
+    "threadId": "18f0a1b2c3d4e5f6",
+    "fromEmail": "dave@qinghe.example",
+    "fromName": "Dave",
+    "subject": "五店擴點先暫緩",
+    "receivedAt": "2026-12-18T03:04:05Z",
+    "excerpt": "本季先暫緩，下季再談",
+    "senderKind": "EMAIL_SENDER_KIND_DOMAIN",
+    "senderKey": "qinghe.example",
+    "status": "INBOUND_EMAIL_STATUS_PENDING_ASSIGNMENT",
+    "candidates": [
+      {
+        "dealId": "deal_qinghe",
+        "brandId": "brand_qinghe",
+        "dealShortName": "五店擴點",
+        "brandDisplayName": "晴禾選品"
+      }
+    ],
+    "revision": "1",
+    "expiresAt": "2027-01-17T03:04:05Z"
+  },
+  "no_model_calls": true
+}

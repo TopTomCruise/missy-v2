@@ -1,4 +1,5 @@
-import { fromJson, type JsonValue } from "@bufbuild/protobuf";
+import { create, fromJson, toJson, type JsonValue } from "@bufbuild/protobuf";
+import { timestampFromDate } from "@bufbuild/protobuf/wkt";
 import { Hono } from "hono";
 import type { Context } from "hono";
 
@@ -15,6 +16,20 @@ import { RememberedTermsSchema, type RememberedTerms } from "../../contract/gen/
 import { RewriteLetterRequestSchema } from "../../contract/gen/ts/missy/v2/http_pb.js";
 import { SegmentState, TranscriptionFailure } from "../../contract/gen/ts/missy/v2/transcription_pb.js";
 import { TodoActionKind, TodoActionSchema } from "../../contract/gen/ts/missy/v2/todo_pb.js";
+import {
+  EmailAssignmentResultSchema,
+  EmailCandidateSchema,
+  EmailReadMode,
+  EmailReadOutcome,
+  EmailSenderKind,
+  InboundEmailListSchema,
+  InboundEmailSchema,
+  InboundEmailStatus,
+  RecentEmailSchema,
+  ReadInboundEmailsResponseSchema,
+  type InboundEmail,
+} from "../../contract/gen/ts/missy/v2/email_pb.js";
+import { ReceiptSchema } from "../../contract/gen/ts/missy/v2/mutation_pb.js";
 
 import { base64UrlDecode, contextFrom, preSessionContextFrom, renewSessionToken, requireBearerToken, sessionNeedsRenewal, signSessionToken, verifySessionToken, workspaceObjectName } from "./auth";
 import { SESSION_HEADER, SESSION_TTL_SECONDS } from "./auth";
@@ -25,6 +40,8 @@ import { Ephemeral } from "./ephemeral";
 import { DEFAULT_AUDIO_MINUTES_PER_DAY, DEFAULT_LLM_TOKENS_PER_DAY, positiveInt, type Env } from "./env";
 import { ApiError, errorBody, toApiError, type ErrorClass } from "./errors";
 import { assertGmailEncryptionSecret, gmailAccessToken, gmailStatusJson, openGmailSecret, sealGmailSecret } from "./gmail";
+import type { GmailAccessFailure } from "./gmail";
+import { MAX_RECENT_EMAILS, RECENT_EMAIL_DAYS, buildGmailQuery, parseGmailMessage, type InboundEmailRecord, type ParsedEmail } from "./email";
 import {
   GMAIL_READONLY_SCOPE,
   googleEmailAllowed,
@@ -46,7 +63,7 @@ import {
   mintTraceId,
   type TraceId,
 } from "./ids";
-import type { ClaimHandover } from "./workspace-do";
+import type { ClaimHandover, EmailReadContextRecord, EmailSyncState } from "./workspace-do";
 import { logRequest, type RouteName } from "./log";
 import { createProviders, type Providers } from "./providers/index";
 import type { CleanupLedger, SpeakerSegment } from "./providers/stt";
@@ -239,6 +256,107 @@ const DRAFT_SOURCE_KINDS: Readonly<Record<DraftSource, DraftSourceKind>> = {
  */
 function draftSourceKind(source: DraftSource): DraftSourceKind | null {
   return DRAFT_SOURCE_KINDS[source] ?? null;
+}
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+const EMAIL_READ_OVERLAP_MS = 5 * 60 * 1000;
+const GMAIL_ID_PATTERN = /^[A-Za-z0-9_-]{1,160}$/;
+
+function wireSenderKind(kind: "domain" | "mailbox"): EmailSenderKind {
+  return kind === "domain" ? EmailSenderKind.DOMAIN : EmailSenderKind.MAILBOX;
+}
+
+function inboundEmailMessage(workspaceId: WorkspaceId, record: InboundEmailRecord): InboundEmail {
+  return create(InboundEmailSchema, {
+    workspaceId,
+    inboundEmailId: record.inboundEmailId,
+    gmailMessageId: record.gmailMessageId,
+    threadId: record.threadId,
+    fromEmail: record.fromEmail,
+    fromName: record.fromName,
+    subject: record.subject,
+    receivedAt: timestampFromDate(new Date(record.receivedAt)),
+    excerpt: record.excerpt,
+    senderKind: wireSenderKind(record.senderKind),
+    senderKey: record.senderKey,
+    status: record.status === "pending" ? InboundEmailStatus.PENDING_ASSIGNMENT : InboundEmailStatus.ASSIGNED,
+    dealId: record.dealId ?? "",
+    brandId: record.brandId ?? "",
+    candidates: record.candidates.map((candidate) =>
+      create(EmailCandidateSchema, {
+        dealId: candidate.dealId,
+        brandId: candidate.brandId,
+        dealShortName: candidate.shortName,
+        brandDisplayName: candidate.brandDisplayName,
+      }),
+    ),
+    revision: BigInt(record.revision),
+    ...(record.expiresAt === null ? {} : { expiresAt: timestampFromDate(new Date(record.expiresAt)) }),
+  });
+}
+
+function readResponseJson(input: {
+  readonly workspaceId: WorkspaceId;
+  readonly outcome: EmailReadOutcome;
+  readonly mode: EmailReadMode;
+  readonly emails?: readonly InboundEmailRecord[];
+  readonly recent?: readonly ParsedEmail[];
+  readonly hasMore?: boolean;
+  readonly skippedCount?: number;
+}): unknown {
+  return toJson(
+    ReadInboundEmailsResponseSchema,
+    create(ReadInboundEmailsResponseSchema, {
+      outcome: input.outcome,
+      mode: input.mode,
+      emails: (input.emails ?? []).map((record) => inboundEmailMessage(input.workspaceId, record)),
+      recentEmails: (input.recent ?? []).map((email) =>
+        create(RecentEmailSchema, {
+          gmailMessageId: email.gmailMessageId,
+          threadId: email.threadId,
+          fromEmail: email.fromEmail,
+          fromName: email.fromName,
+          subject: email.subject,
+          receivedAt: timestampFromDate(new Date(email.receivedAtMs)),
+          excerpt: email.excerpt,
+          senderKind: wireSenderKind(email.sender.kind),
+          senderKey: email.sender.key,
+        }),
+      ),
+      hasMore: input.hasMore ?? false,
+      skippedCount: input.skippedCount ?? 0,
+    }),
+  );
+}
+
+function emailOutcomeOf(failure: GmailAccessFailure): EmailReadOutcome {
+  switch (failure) {
+    case "not_connected":
+      return EmailReadOutcome.NOT_CONNECTED;
+    case "expired":
+      return EmailReadOutcome.EXPIRED;
+    case "upstream":
+      return EmailReadOutcome.UPSTREAM_UNAVAILABLE;
+    case "stale":
+      return EmailReadOutcome.STALE_CONNECTION;
+  }
+}
+
+function assignmentOutcomeJson(outcome: EmailReadOutcome): unknown {
+  return toJson(EmailAssignmentResultSchema, create(EmailAssignmentResultSchema, { outcome }));
+}
+
+function assignmentResultJson(workspaceId: WorkspaceId, internalJson: string): unknown {
+  const internal = JSON.parse(internalJson) as { readonly receipt?: unknown; readonly email?: InboundEmailRecord };
+  const receipt = internal.receipt === undefined ? undefined : fromJson(ReceiptSchema, internal.receipt as JsonValue);
+  return toJson(
+    EmailAssignmentResultSchema,
+    create(EmailAssignmentResultSchema, {
+      outcome: EmailReadOutcome.OK,
+      ...(receipt === undefined ? {} : { receipt }),
+      ...(internal.email === undefined ? {} : { email: inboundEmailMessage(workspaceId, internal.email) }),
+    }),
+  );
 }
 
 export function createApp(overrides: Partial<AppDeps> = {}): Hono<AppEnv> {
@@ -621,6 +739,211 @@ export function createApp(overrides: Partial<AppDeps> = {}): Hono<AppEnv> {
     }
     await stub.clearGmailConnection(ctx);
     return jsonResponse(gmailStatusJson(null), 200);
+  });
+
+  // ---------------------------------------------------------------- 客戶來信（票 #220）
+
+  /** 從一個案子要求讀信：已知寄件人只讀新信保存；還沒有寄件人時只回近期清單，不寫資料庫。 */
+  registerRoute(app, { method: "POST", path: "/v1/deals/:dealId/inbound-emails/reads", name: "inbound_email_read" }, async (c) => {
+    const ctx = workspace(c);
+    const stub = durableObject(c);
+    const nowMs = deps.now();
+    const context = await stub.emailReadContext(ctx, c.req.param("dealId"), nowMs);
+    const mode = context.senders.length === 0 ? EmailReadMode.FIRST_TIME_LIST : EmailReadMode.NEW_MAIL;
+    const connection = await stub.gmailConnection(ctx);
+    if (connection === null || connection.state !== GmailConnectionState.CONNECTED) {
+      const outcome = connection === null ? EmailReadOutcome.NOT_CONNECTED : EmailReadOutcome.EXPIRED;
+      return jsonResponse(readResponseJson({ workspaceId: ctx.workspaceId, outcome, mode }), 200);
+    }
+    const client = gmailClientOrThrow(c);
+    const token = await gmailAccessToken({
+      workspace: stub,
+      ctx,
+      client,
+      encryptionSecret: c.env.GMAIL_TOKEN_ENCRYPTION_KEY,
+      nowMs,
+    });
+    if (!token.ok) {
+      return jsonResponse(
+        readResponseJson({ workspaceId: ctx.workspaceId, outcome: emailOutcomeOf(token.failure), mode }),
+        200,
+      );
+    }
+    if (mode === EmailReadMode.FIRST_TIME_LIST) {
+      const afterEpochSeconds = Math.floor((nowMs - RECENT_EMAIL_DAYS * DAY_MS) / 1000);
+      const q = buildGmailQuery({ mode: "recent", afterEpochSeconds });
+      if (q === null) throw new ApiError("internal", "伺服器內部錯誤");
+      const listed = await client.listGmailMessages(token.accessToken, { q, pageToken: null, maxResults: MAX_RECENT_EMAILS });
+      if (!listed.ok) {
+        return jsonResponse(
+          readResponseJson({ workspaceId: ctx.workspaceId, outcome: EmailReadOutcome.UPSTREAM_UNAVAILABLE, mode, hasMore: true }),
+          200,
+        );
+      }
+      const recent: ParsedEmail[] = [];
+      let skippedCount = 0;
+      let upstreamFailed = false;
+      for (const ref of listed.value.messages) {
+        const fetched = await client.getGmailMessage(token.accessToken, ref.id);
+        if (!fetched.ok) {
+          upstreamFailed = true;
+          break;
+        }
+        const parsed = parseGmailMessage(fetched.value);
+        if (parsed === null) {
+          skippedCount += 1;
+          continue;
+        }
+        recent.push(parsed);
+      }
+      return jsonResponse(
+        readResponseJson({
+          workspaceId: ctx.workspaceId,
+          outcome: upstreamFailed ? EmailReadOutcome.UPSTREAM_UNAVAILABLE : EmailReadOutcome.OK,
+          mode,
+          recent,
+          hasMore: upstreamFailed || listed.value.nextPageToken !== null,
+          skippedCount,
+        }),
+        200,
+      );
+    }
+    const sync = context.sync;
+    const resuming = sync !== null && sync.pendingPageToken !== null && sync.pendingAfter !== null;
+    const lastSyncMs = sync?.lastSyncAt === null || sync?.lastSyncAt === undefined ? Number.NaN : Date.parse(sync.lastSyncAt);
+    const afterEpochSeconds = resuming
+      ? Number(sync.pendingAfter)
+      : Number.isFinite(lastSyncMs)
+        ? Math.max(0, Math.floor((lastSyncMs - EMAIL_READ_OVERLAP_MS) / 1000))
+        : Math.floor((nowMs - RECENT_EMAIL_DAYS * DAY_MS) / 1000);
+    const q = buildGmailQuery({ mode: "known", senders: context.senders, afterEpochSeconds });
+    if (q === null) {
+      return jsonResponse(
+        readResponseJson({ workspaceId: ctx.workspaceId, outcome: EmailReadOutcome.OK, mode, hasMore: false }),
+        200,
+      );
+    }
+    const listed = await client.listGmailMessages(token.accessToken, {
+      q,
+      pageToken: resuming ? sync.pendingPageToken : null,
+      maxResults: MAX_RECENT_EMAILS,
+    });
+    if (!listed.ok) {
+      return jsonResponse(
+        readResponseJson({ workspaceId: ctx.workspaceId, outcome: EmailReadOutcome.UPSTREAM_UNAVAILABLE, mode, hasMore: true }),
+        200,
+      );
+    }
+    const parsed: ParsedEmail[] = [];
+    let skippedCount = 0;
+    let upstreamFailed = false;
+    for (const ref of listed.value.messages) {
+      const fetched = await client.getGmailMessage(token.accessToken, ref.id);
+      if (!fetched.ok) {
+        upstreamFailed = true;
+        break;
+      }
+      const item = parseGmailMessage(fetched.value);
+      if (item === null) {
+        skippedCount += 1;
+        continue;
+      }
+      parsed.push(item);
+    }
+    let nextSync: EmailSyncState | null = null;
+    if (!upstreamFailed) {
+      const scanUntil = resuming ? (sync.pendingScanUntil ?? new Date(nowMs).toISOString()) : new Date(nowMs).toISOString();
+      nextSync =
+        listed.value.nextPageToken === null
+          ? { lastSyncAt: scanUntil, pendingPageToken: null, pendingAfter: null, pendingScanUntil: null }
+          : {
+              lastSyncAt: sync?.lastSyncAt ?? null,
+              pendingPageToken: listed.value.nextPageToken,
+              pendingAfter: String(afterEpochSeconds),
+              pendingScanUntil: scanUntil,
+            };
+    }
+    const saved = await stub.saveEmailReadBatch(ctx, {
+      expectedGmailClientMutationId: token.connectionMutationId,
+      brandId: context.brandId,
+      parsed,
+      sync: nextSync,
+      nowMs,
+    });
+    if (saved.stale) {
+      return jsonResponse(
+        readResponseJson({ workspaceId: ctx.workspaceId, outcome: EmailReadOutcome.STALE_CONNECTION, mode, hasMore: true }),
+        200,
+      );
+    }
+    return jsonResponse(
+      readResponseJson({
+        workspaceId: ctx.workspaceId,
+        outcome: upstreamFailed ? EmailReadOutcome.UPSTREAM_UNAVAILABLE : EmailReadOutcome.OK,
+        mode,
+        emails: saved.saved,
+        hasMore: upstreamFailed || listed.value.nextPageToken !== null,
+        skippedCount,
+      }),
+      200,
+    );
+  });
+
+  /** 待歸案清單與數量（設定頁用）；已到期的先清掉。 */
+  registerRoute(app, { method: "GET", path: "/v1/email-assignments", name: "email_assignment_list" }, async (c) => {
+    const ctx = workspace(c);
+    const result = await durableObject(c).listPendingEmailAssignments(ctx, deps.now());
+    return jsonResponse(
+      toJson(
+        InboundEmailListSchema,
+        create(InboundEmailListSchema, {
+          workspaceId: ctx.workspaceId,
+          emails: result.emails.map((record) => inboundEmailMessage(ctx.workspaceId, record)),
+          pendingCount: result.pendingCount,
+        }),
+      ),
+      200,
+    );
+  });
+
+  /**
+   * 確認歸案：首次清單選的那封只用 gmail_message_id 重新向 Gmail 讀（不信手機帶的寄件人或主旨），
+   * 再保存、歸案並記住寄件人；已存在的待歸案信直接歸入。重送回同一張回執，案子變動回 CONFLICT。
+   */
+  registerRoute(app, { method: "POST", path: "/v1/deals/:dealId/email-assignments", name: "email_assignment_confirm" }, async (c) => {
+    const ctx = workspace(c);
+    const stub = durableObject(c);
+    const raw = await bodyText(c);
+    await stub.assertSession(ctx);
+    const nowMs = deps.now();
+    const started = await stub.beginEmailAssignment(ctx, c.req.param("dealId"), raw, nowMs);
+    if (started.kind === "completed") {
+      return jsonResponse(assignmentResultJson(ctx.workspaceId, started.resultJson), 200);
+    }
+    const client = gmailClientOrThrow(c);
+    const token = await gmailAccessToken({
+      workspace: stub,
+      ctx,
+      client,
+      encryptionSecret: c.env.GMAIL_TOKEN_ENCRYPTION_KEY,
+      nowMs,
+    });
+    if (!token.ok) return jsonResponse(assignmentOutcomeJson(emailOutcomeOf(token.failure)), 200);
+    if (!GMAIL_ID_PATTERN.test(started.messageId)) throw ApiError.badRequest("gmail_message_id 格式不正確");
+    const fetched = await client.getGmailMessage(token.accessToken, started.messageId);
+    if (!fetched.ok) return jsonResponse(assignmentOutcomeJson(EmailReadOutcome.UPSTREAM_UNAVAILABLE), 200);
+    const parsed = parseGmailMessage(fetched.value);
+    if (parsed === null) throw ApiError.badRequest("這封信讀不出來");
+    const committed = await stub.completeEmailAssignment(
+      ctx,
+      c.req.param("dealId"),
+      raw,
+      token.connectionMutationId,
+      parsed,
+      nowMs,
+    );
+    if (committed.kind === "stale") return jsonResponse(assignmentOutcomeJson(EmailReadOutcome.STALE_CONNECTION), 200);
+    return jsonResponse(assignmentResultJson(ctx.workspaceId, committed.resultJson), 200);
   });
 
   // ---------------------------------------------------------------- 分段上傳轉逐字稿

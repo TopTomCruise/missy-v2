@@ -1,0 +1,113 @@
+syntax = "proto3";
+
+package missy.v2;
+
+import "google/protobuf/timestamp.proto";
+import "missy/v2/mutation.proto";
+
+// 讀取客戶來信並歸到案子（票 #220）。從一個案子要求讀信：
+// - 品牌已有確認過的寄件人：只讀這些寄件人的新信，保存必要欄位。
+// - 品牌還沒有：只回近 30 天近期來信清單（最多 20 封，不寫資料庫）；業務選一封確認後，
+//   雲端用信件識別碼重新向 Gmail 讀那一封，再保存、歸案並記住寄件人。
+// - 公司網域記網域；公用信箱只記完整信箱（清單只在雲端 email.ts 一處）。
+// 信件全文不進資料庫、手機、日誌或錯誤訊息；只留寄件人、主旨、時間、識別碼與
+// 程式取內文開頭最多 60 字的原句。這張完全不呼叫模型。
+
+enum EmailReadOutcome {
+  EMAIL_READ_OUTCOME_UNSPECIFIED = 0;
+  EMAIL_READ_OUTCOME_OK = 1;
+  EMAIL_READ_OUTCOME_NOT_CONNECTED = 2;
+  EMAIL_READ_OUTCOME_EXPIRED = 3;
+  EMAIL_READ_OUTCOME_UPSTREAM_UNAVAILABLE = 4; // 逾時或 Gmail 上游失敗
+  EMAIL_READ_OUTCOME_STALE_CONNECTION = 5; // 讀到一半 Gmail 被中斷或換帳號，不再寫入
+}
+
+enum EmailReadMode {
+  EMAIL_READ_MODE_UNSPECIFIED = 0;
+  EMAIL_READ_MODE_NEW_MAIL = 1; // 已知寄件人：只讀新信並保存
+  EMAIL_READ_MODE_FIRST_TIME_LIST = 2; // 品牌還沒有寄件人：只回清單，不寫資料庫
+}
+
+// 公用信箱只記完整信箱：同網域的另一個信箱不算同一個客戶。
+enum EmailSenderKind {
+  EMAIL_SENDER_KIND_UNSPECIFIED = 0;
+  EMAIL_SENDER_KIND_DOMAIN = 1;
+  EMAIL_SENDER_KIND_MAILBOX = 2;
+}
+
+enum InboundEmailStatus {
+  INBOUND_EMAIL_STATUS_UNSPECIFIED = 0;
+  // 同寄件人對到多個品牌或案子：保存成待歸案，確認前不動任何案子。
+  INBOUND_EMAIL_STATUS_PENDING_ASSIGNMENT = 1;
+  // 已歸案；同品牌只有一個案子時，讀到的信可直接歸入。
+  INBOUND_EMAIL_STATUS_ASSIGNED = 2;
+}
+
+message EmailCandidate {
+  string deal_id = 1;
+  string brand_id = 2;
+  string deal_short_name = 3;
+  string brand_display_name = 4;
+}
+
+// 已保存的來信：只有 metadata 與開頭最多 60 字原句，沒有全文。
+message InboundEmail {
+  string workspace_id = 1;
+  string inbound_email_id = 2;
+  string gmail_message_id = 3;
+  string thread_id = 4;
+  string from_email = 5;
+  string from_name = 6;
+  string subject = 7;
+  google.protobuf.Timestamp received_at = 8;
+  string excerpt = 9; // 上限 60 字，由程式取內文開頭，不經模型
+  EmailSenderKind sender_kind = 10;
+  string sender_key = 11;
+  InboundEmailStatus status = 12;
+  string deal_id = 13;
+  string brand_id = 14;
+  repeated EmailCandidate candidates = 15; // 待歸案時的候選案子
+  int64 revision = 16;
+  google.protobuf.Timestamp expires_at = 17; // 待歸案 30 天；已歸案沒有
+}
+
+// 首次清單只出現在回應裡，不寫資料庫，所以沒有 inbound_email_id 與狀態。
+message RecentEmail {
+  string gmail_message_id = 1;
+  string thread_id = 2;
+  string from_email = 3;
+  string from_name = 4;
+  string subject = 5;
+  google.protobuf.Timestamp received_at = 6;
+  string excerpt = 7;
+  EmailSenderKind sender_kind = 8;
+  string sender_key = 9;
+}
+
+message ReadInboundEmailsResponse {
+  EmailReadOutcome outcome = 1;
+  EmailReadMode mode = 2;
+  repeated InboundEmail emails = 3; // 這次新保存的（已知寄件人）
+  repeated RecentEmail recent_emails = 4; // 首次清單（最多 20 封）
+  bool has_more = 5; // 還有沒讀到的，下次仍讀得到
+  int32 skipped_count = 6; // 缺寄件人／只有 HTML／壞編碼等，只影響那一封
+}
+
+message InboundEmailList {
+  string workspace_id = 1;
+  repeated InboundEmail emails = 2; // 待歸案清單（已到期的已清掉）
+  int32 pending_count = 3;
+}
+
+message ConfirmEmailAssignmentRequest {
+  // entity_id 是 deal_id；base_revision 是 Deal.revision。案子已變動回 CONFLICT，不覆蓋。
+  MutationRef mutation = 1;
+  // 只認這個 Gmail 識別碼，雲端據此重新向 Gmail 讀；不信手機傳來的寄件人或主旨。
+  string gmail_message_id = 2;
+}
+
+message EmailAssignmentResult {
+  EmailReadOutcome outcome = 1; // 需要重新向 Gmail 讀時才可能非 OK
+  Receipt receipt = 2; // OK 時才有：APPLIED 或 CONFLICT
+  InboundEmail email = 3; // APPLIED 時才有
+}

@@ -96,7 +96,10 @@ describe("WorkspaceDO 結構遷移", () => {
         .exec("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'mutation_claim'")
         .toArray() as { sql: string }[];
       const claimRows = sql.exec("SELECT COUNT(*) AS count FROM mutation_claim").one() as { count: number };
-      return { atV1, atLatest, row, todo, pendingRow, cleanupTable, termTable, gmailTable, claimTable, claimRows };
+      const emailTables = sql
+        .exec("SELECT name FROM sqlite_master WHERE type = 'table' AND name IN ('brand_sender','inbound_email','email_sync_state') ORDER BY name")
+        .toArray() as { name: string }[];
+      return { atV1, atLatest, row, todo, pendingRow, cleanupTable, termTable, gmailTable, claimTable, claimRows, emailTables };
     });
 
     expect(result.atV1).toBe(1);
@@ -117,7 +120,8 @@ describe("WorkspaceDO 結構遷移", () => {
     expect(result.claimTable.length).toBe(1);
     expect(result.claimTable[0]?.sql).toContain("result_json TEXT");
     expect(result.claimRows.count).toBe(0);
-    expect(migrationVersions()).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]);
+    expect(result.emailTables.map((table) => table.name)).toEqual(["brand_sender", "email_sync_state", "inbound_email"]);
+    expect(migrationVersions()).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]);
   });
 
   it("v5 → v6 只補登入世代表，既有資料原封不動，世代從 0 起算", async () => {
@@ -208,6 +212,38 @@ describe("WorkspaceDO 結構遷移", () => {
     expect(result.atV4).toBe(4);
     expect(result.atLatest).toBe(SCHEMA_VERSION);
     expect(result.todo).toEqual({ text: "v4 的待辦", state: 2, revision: 7, reminder_title: "" });
+  });
+
+  it("v11 → v12 只補來信、寄件人記法與讀信進度表，舊的 Gmail 連接與案情原封不動", async () => {
+    const workspace = uniqueWorkspace();
+    const stub = env.WORKSPACE.get(env.WORKSPACE.idFromName(workspace));
+    const outcome = await runInDurableObject(stub, (_instance, state) => {
+      const sql = state.storage.sql as unknown as SqlExecutor;
+      const tables = sql.exec("SELECT name FROM sqlite_master WHERE type = 'table'").toArray() as { name: string }[];
+      for (const table of tables) sql.exec(`DROP TABLE "${table.name}"`);
+      migrate(sql, 11);
+      sql.exec(
+        `INSERT INTO gmail_connection (workspace_id, state, google_account_email, scopes_json, connected_at,
+             refresh_token_sealed, access_token_sealed, access_token_expires_at, client_mutation_id)
+         VALUES (?, 2, ?, '[]', ?, 'r', 'a', ?, 'cm_old')`,
+        workspace, "tom@qinghe.example", "2026-12-11T06:00:00.000Z", "2026-12-11T07:00:00.000Z",
+      );
+      sql.exec("INSERT INTO brand (brand_id, display_name, revision, created_at, updated_at) VALUES ('brand_qinghe','晴禾選品',1,'2026-12-11T06:00:00.000Z','2026-12-11T06:00:00.000Z')");
+      sql.exec("INSERT INTO deal (deal_id, brand_id, short_name, revision, created_at, updated_at) VALUES ('deal_qinghe','brand_qinghe','五店擴點',1,'2026-12-11T06:00:00.000Z','2026-12-11T06:00:00.000Z')");
+      sql.exec("INSERT INTO brand_fact (brand_fact_id, draft_id, brand_id, text, pending_id, created_at, deal_id, state, revision, confirmed_at, later_until, source_json) VALUES ('bfact_old','draft_old','brand_qinghe','舊事實',NULL,'2026-12-11T06:00:00.000Z','deal_qinghe',1,1,'2026-12-11T06:00:00.000Z',NULL,NULL)");
+      const atV11 = migrate(sql, 11);
+      const atLatest = migrate(sql);
+      const gmail = sql.exec("SELECT google_account_email, client_mutation_id FROM gmail_connection").one();
+      const fact = sql.exec("SELECT text FROM brand_fact WHERE brand_fact_id = 'bfact_old'").one();
+      const columns = sql.exec("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'inbound_email'").one() as { sql: string };
+      return { atV11, atLatest, gmail, fact, columns };
+    });
+    expect(outcome.atV11).toBe(11);
+    expect(outcome.atLatest).toBe(SCHEMA_VERSION);
+    expect(outcome.gmail).toEqual({ google_account_email: "tom@qinghe.example", client_mutation_id: "cm_old" });
+    expect(outcome.fact).toEqual({ text: "舊事實" });
+    expect(outcome.columns.sql).toContain("gmail_message_id TEXT NOT NULL UNIQUE");
+    expect(outcome.columns.sql).not.toContain("body");
   });
 
   it("重跑遷移是冪等的（不會重複建表或掉版本）", async () => {

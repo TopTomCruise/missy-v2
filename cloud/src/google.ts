@@ -1,4 +1,5 @@
 import { base64UrlDecode } from "./auth";
+import type { GmailHeader, GmailMessageResource, GmailPart } from "./email";
 import { ApiError } from "./errors";
 import { WorkspaceId } from "./ids";
 
@@ -167,6 +168,8 @@ export async function workspaceForGoogleAccount(subject: string): Promise<Worksp
 export const GOOGLE_OAUTH_TOKEN_URL = "https://oauth2.googleapis.com/token";
 export const GOOGLE_OAUTH_REVOKE_URL = "https://oauth2.googleapis.com/revoke";
 export const GOOGLE_USERINFO_URL = "https://openidconnect.googleapis.com/v1/userinfo";
+/** 讀信只走 Gmail readonly API；外呼網址只寫在 google.ts（cloud/scripts/checkRules.mjs 白名單）。 */
+export const GMAIL_API_BASE_URL = "https://gmail.googleapis.com/gmail/v1/users/me";
 /** 讀信權限（restricted scope）：Missy 只讀，不寫、不寄。少了它就算沒連接。 */
 export const GMAIL_READONLY_SCOPE = "https://www.googleapis.com/auth/gmail.readonly";
 
@@ -187,6 +190,11 @@ export interface GoogleAuthCodeExchange {
   readonly expiresInSeconds: number;
 }
 
+export interface GmailMessageList {
+  readonly messages: readonly { readonly id: string; readonly threadId: string }[];
+  readonly nextPageToken: string | null;
+}
+
 export interface GoogleOAuthClient {
   exchangeServerAuthCode(code: string): Promise<GoogleOAuthResult<GoogleAuthCodeExchange>>;
   /** 用 access token 讀帳號身分（sub／email）；sub 是「同一個帳號」的唯一依據。 */
@@ -194,6 +202,13 @@ export interface GoogleOAuthClient {
   refreshAccessToken(refreshToken: string): Promise<GoogleOAuthResult<{ readonly accessToken: string; readonly expiresInSeconds: number }>>;
   /** 撤銷整個授權（含 refresh token）。已經失效的權杖視為撤銷成功。 */
   revoke(token: string): Promise<GoogleOAuthResult<void>>;
+  /** Gmail readonly：列出符合查詢的識別碼（單次上限由呼叫端決定）。 */
+  listGmailMessages(
+    accessToken: string,
+    request: { readonly q: string; readonly pageToken: string | null; readonly maxResults: number },
+  ): Promise<GoogleOAuthResult<GmailMessageList>>;
+  /** Gmail readonly：抓單封完整 MIME；內容解析與全文不落地由 email.ts／app.ts 負責。 */
+  getGmailMessage(accessToken: string, messageId: string): Promise<GoogleOAuthResult<GmailMessageResource>>;
 }
 
 interface GoogleHttpResponse {
@@ -208,6 +223,33 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 function stringField(body: Record<string, unknown> | null, key: string): string | null {
   const value = body?.[key];
   return typeof value === "string" && value.length > 0 ? value : null;
+}
+
+function parseGmailPart(value: unknown): GmailPart | null {
+  if (!isRecord(value)) return null;
+  const mimeType = stringField(value, "mimeType");
+  if (mimeType === null) return null;
+  const headers: GmailHeader[] = [];
+  const rawHeaders = value["headers"];
+  if (Array.isArray(rawHeaders)) {
+    for (const entry of rawHeaders) {
+      if (!isRecord(entry)) continue;
+      const name = stringField(entry, "name");
+      const headerValue = entry["value"];
+      if (name !== null && typeof headerValue === "string") headers.push({ name, value: headerValue });
+    }
+  }
+  const body = value["body"];
+  const data = isRecord(body) && typeof body["data"] === "string" ? body["data"] : null;
+  const parts: GmailPart[] = [];
+  const rawParts = value["parts"];
+  if (Array.isArray(rawParts)) {
+    for (const entry of rawParts) {
+      const parsed = parseGmailPart(entry);
+      if (parsed !== null) parts.push(parsed);
+    }
+  }
+  return { mimeType, headers, data, parts };
 }
 
 function numberField(body: Record<string, unknown> | null, key: string): number | null {
@@ -322,6 +364,41 @@ export function googleOAuthClient(options: {
         return { ok: true, value: undefined };
       }
       return { ok: false, failure: failureOf(response) };
+    },
+    async listGmailMessages(accessToken, request) {
+      const url = new URL(`${GMAIL_API_BASE_URL}/messages`);
+      url.searchParams.set("q", request.q);
+      url.searchParams.set("maxResults", String(request.maxResults));
+      if (request.pageToken !== null) url.searchParams.set("pageToken", request.pageToken);
+      const response = await callGoogle(fetchImpl, { url: url.toString(), bearer: accessToken });
+      if (response === null || response.status !== 200) return { ok: false, failure: "unavailable" };
+      const rawMessages = response.body?.["messages"];
+      if (rawMessages !== undefined && !Array.isArray(rawMessages)) return { ok: false, failure: "unavailable" };
+      const messages: { id: string; threadId: string }[] = [];
+      for (const item of rawMessages ?? []) {
+        if (!isRecord(item)) continue;
+        const id = stringField(item, "id");
+        if (id === null || !/^[A-Za-z0-9_-]{1,160}$/.test(id)) continue;
+        messages.push({ id, threadId: stringField(item, "threadId") ?? id });
+      }
+      const nextRaw = response.body?.["nextPageToken"];
+      if (nextRaw !== undefined && typeof nextRaw !== "string") return { ok: false, failure: "unavailable" };
+      const nextPageToken = typeof nextRaw === "string" && nextRaw.length > 0 ? nextRaw : null;
+      return { ok: true, value: { messages, nextPageToken } };
+    },
+    async getGmailMessage(accessToken, messageId) {
+      if (!/^[A-Za-z0-9_-]{1,160}$/.test(messageId)) return { ok: false, failure: "unavailable" };
+      const url = `${GMAIL_API_BASE_URL}/messages/${encodeURIComponent(messageId)}?format=full`;
+      const response = await callGoogle(fetchImpl, { url, bearer: accessToken });
+      if (response === null || response.status !== 200 || response.body === null) {
+        return { ok: false, failure: "unavailable" };
+      }
+      const id = stringField(response.body, "id");
+      if (id === null) return { ok: false, failure: "unavailable" };
+      const threadId = stringField(response.body, "threadId") ?? id;
+      const internalDate = typeof response.body["internalDate"] === "string" ? response.body["internalDate"] : null;
+      const payload = parseGmailPart(response.body["payload"]);
+      return { ok: true, value: { id, threadId, internalDate, payload } };
     },
   };
 }

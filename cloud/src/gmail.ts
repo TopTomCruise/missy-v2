@@ -158,7 +158,7 @@ export function gmailStatusJson(record: GmailConnectionRecord | null): unknown {
 export type GmailAccessFailure = "not_connected" | "expired" | "upstream" | "stale";
 
 export type GmailAccessResult =
-  | { readonly ok: true; readonly accessToken: string }
+  | { readonly ok: true; readonly accessToken: string; readonly connectionMutationId: string }
   | { readonly ok: false; readonly failure: GmailAccessFailure };
 
 export interface GmailAccessDeps {
@@ -199,7 +199,7 @@ export async function gmailAccessToken(deps: GmailAccessDeps): Promise<GmailAcce
         purpose: "access",
         sealed: record.accessTokenSealed,
       });
-      if (cached !== null) return { ok: true, accessToken: cached };
+      if (cached !== null) return { ok: true, accessToken: cached, connectionMutationId: record.clientMutationId };
     }
   }
 
@@ -228,5 +228,5 @@ export async function gmailAccessToken(deps: GmailAccessDeps): Promise<GmailAcce
     accessTokenExpiresAt: new Date(deps.nowMs + refreshed.value.expiresInSeconds * 1000).toISOString(),
     expectedClientMutationId: record.clientMutationId,
   });
-  return { ok: true, accessToken: refreshed.value.accessToken };
+  return { ok: true, accessToken: refreshed.value.accessToken, connectionMutationId: record.clientMutationId };
 }

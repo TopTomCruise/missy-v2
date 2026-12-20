@@ -14,7 +14,7 @@ export interface SqlExecutor {
   exec(query: string, ...bindings: (string | number | null)[]): SqlCursor;
 }
 
-export const SCHEMA_VERSION = 11;
+export const SCHEMA_VERSION = 12;
 
 interface Migration {
   readonly version: number;
@@ -315,6 +315,46 @@ const V11: readonly MigrationStep[] = [
   `UPDATE brand_fact SET confirmed_at = created_at WHERE confirmed_at IS NULL`,
 ];
 
+// v12：讀取客戶來信並歸到案子（票 #220）。
+// brand_sender 記住確認過的寄件人（公司記網域、公用信箱記完整信箱；中斷 Gmail 仍保留）；
+// inbound_email 只存 metadata 與最多 60 字原句，沒有信件全文；待歸案 30 天到期、中斷 Gmail 即刪，
+// 已歸案的不設到期。email_sync_state 只存每個品牌的讀信進度與分頁游標。
+const V12: readonly MigrationStep[] = [
+  `CREATE TABLE IF NOT EXISTS brand_sender (
+     brand_id TEXT NOT NULL,
+     sender_kind INTEGER NOT NULL,
+     sender_key TEXT NOT NULL,
+     created_at TEXT NOT NULL,
+     PRIMARY KEY (brand_id, sender_kind, sender_key)
+   )`,
+  `CREATE TABLE IF NOT EXISTS inbound_email (
+     inbound_email_id TEXT PRIMARY KEY,
+     gmail_message_id TEXT NOT NULL UNIQUE,
+     thread_id TEXT NOT NULL,
+     from_email TEXT NOT NULL,
+     from_name TEXT NOT NULL DEFAULT '',
+     subject TEXT NOT NULL,
+     received_at TEXT NOT NULL,
+     excerpt TEXT NOT NULL,
+     sender_kind INTEGER NOT NULL,
+     sender_key TEXT NOT NULL,
+     status INTEGER NOT NULL,
+     deal_id TEXT,
+     brand_id TEXT,
+     revision INTEGER NOT NULL,
+     expires_at TEXT,
+     created_at TEXT NOT NULL
+   )`,
+  `CREATE INDEX IF NOT EXISTS inbound_email_status ON inbound_email (status)`,
+  `CREATE TABLE IF NOT EXISTS email_sync_state (
+     brand_id TEXT PRIMARY KEY,
+     last_sync_at TEXT,
+     pending_page_token TEXT,
+     pending_after TEXT,
+     pending_scan_until TEXT
+   )`,
+];
+
 const MIGRATIONS: readonly Migration[] = [
   { version: 1, statements: V1 },
   { version: 2, statements: V2 },
@@ -327,6 +367,7 @@ const MIGRATIONS: readonly Migration[] = [
   { version: 9, statements: V9 },
   { version: 10, statements: V10 },
   { version: 11, statements: V11 },
+  { version: 12, statements: V12 },
 ];
 
 /** 版本號存在自家的表，不用 `PRAGMA user_version`（DO SQLite 對它回 SQLITE_AUTH）。 */

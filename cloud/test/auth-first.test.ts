@@ -253,6 +253,11 @@ const NO_BODY_ROUTES: readonly { readonly method: string; readonly path: string;
     path: "/v1/session/logout-all",
     why: "登出所有裝置沒有本文：它只把登入世代 +1，請求不必等本文就完成。",
   },
+  {
+    method: "POST",
+    path: "/v1/deals/:dealId/inbound-emails/reads",
+    why: "讀信請求沒有本文：案件由路徑決定，讀哪些信由雲端已確認寄件人與 Gmail 決定。",
+  },
 ];
 
 /**
@@ -330,6 +335,9 @@ const BODY_FIXTURES: Record<string, BodyFixture> = {
   },
   "POST /v1/suggestions/:suggestionId/decisions": {
     body: JSON.stringify({ mutation: mutationBody("cm_slow_suggestion", "sugg_auth_first") }),
+  },
+  "POST /v1/deals/:dealId/email-assignments": {
+    body: JSON.stringify({ mutation: mutationBody("cm_slow_email_assign", "deal_auth_first"), gmail_message_id: "18f0a1b2c3d4e5f6" }),
   },
 };
 

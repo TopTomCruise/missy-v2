@@ -19,6 +19,7 @@ export type DealId = BrandedId<"DealId">;
 export type EvidenceId = BrandedId<"EvidenceId">;
 export type ClientMutationId = BrandedId<"ClientMutationId">;
 export type TranscriptId = BrandedId<"TranscriptId">;
+export type InboundEmailId = BrandedId<"InboundEmailId">;
 
 export interface IdKind<Kind extends string> {
   readonly prefix: string;
@@ -65,6 +66,7 @@ export const DealId = idKind<"DealId">("deal");
 export const EvidenceId = idKind<"EvidenceId">("evidence");
 export const ClientMutationId = idKind<"ClientMutationId">("cm");
 export const TranscriptId = idKind<"TranscriptId">("transcript");
+export const InboundEmailId = idKind<"InboundEmailId">("iem");
 
 /**
  * 由 `recordings/<recordingId>` 派生的穩定 id 一律走這裡：重放同一場錄音時，
@@ -126,6 +128,10 @@ export function mintSuggestionId(): SuggestionId {
 /** 案子是伺服器發的：手機用回執裡的 deal_id，不自己編。 */
 export function mintDealId(): DealId {
   return DealId.trust(mintId("deal"));
+}
+
+export function mintInboundEmailId(): InboundEmailId {
+  return InboundEmailId.trust(mintId("iem"));
 }
 
 export function mintTraceId(): TraceId {
