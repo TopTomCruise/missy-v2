@@ -24,6 +24,10 @@ import com.toptomcruise.missy.v2.TodoState
 import com.toptomcruise.missy.v2.UpcomingMeeting
 import com.toptomcruise.missy.v2.data.account.SyncWake
 import com.toptomcruise.missy.v2.data.auth.AuthRepository
+import com.toptomcruise.missy.v2.data.calendar.CalendarContractReader
+import com.toptomcruise.missy.v2.data.calendar.CalendarCoordinator
+import com.toptomcruise.missy.v2.data.calendar.CalendarSnapshot
+import com.toptomcruise.missy.v2.data.calendar.CalendarSource
 import com.toptomcruise.missy.v2.data.db.Draft as DraftRow
 import com.toptomcruise.missy.v2.data.db.Vault
 import com.toptomcruise.missy.v2.data.deal.CrossBrandRetry
@@ -165,8 +169,41 @@ class MissyRepository(
     dealNoticesFlow: SharedFlow<String>? = null,
     /** 票 #60：Gmail 連接端點；舊測試沒接時只有未連接狀態，不會送網路。 */
     gmailApi: com.toptomcruise.missy.v2.data.net.CloudApi? = null,
+    /** 票 #185：手機行事曆來源（只讀）與系統權限檢查；正式路徑用 CalendarContract 與 READ_CALENDAR。 */
+    calendarSource: CalendarSource = CalendarContractReader(appContext.contentResolver),
+    calendarPermission: () -> Boolean = {
+        appContext.checkSelfPermission(android.Manifest.permission.READ_CALENDAR) ==
+            android.content.pm.PackageManager.PERMISSION_GRANTED
+    },
 ) {
     private val gmail = gmailApi?.let { GmailConnectionCoordinator(it) }
+
+    // ------------------------------------------------------------ 票 #185 讀手機行事曆（權限、選取、本機快照）
+
+    private val calendarCoordinator = CalendarCoordinator(
+        vault = vault,
+        source = calendarSource,
+        clock = clock,
+        zone = zone,
+        scope = scope,
+        hasPermission = calendarPermission,
+    )
+
+    /** 讀取的行事曆：設定列的摘要、勾選清單與讀取失敗狀態都只看這一份。 */
+    val calendar: StateFlow<CalendarSettingsUi> = calendarCoordinator.state
+
+    /** 上次成功讀到的本機行程快照；未授權或撤銷後一律 null，不顯示舊行程。 */
+    fun calendarSnapshot(): CalendarSnapshot? = calendarCoordinator.snapshot()
+
+    /** 系統權限回來或撤銷時重新檢查（MainActivity.onResume、授權結果）。 */
+    fun refreshCalendarPermission() = calendarCoordinator.refreshPermission()
+
+    /** 重讀手機行事曆（重新整理、勾選改變後）；同時重複呼叫只會讀一次。 */
+    fun refreshCalendar() = calendarCoordinator.requestRefresh()
+
+    /** 勾選／取消勾選一本行事曆；立刻更新本機快照並重讀勾選的行事曆。 */
+    fun setCalendarSelected(calendarId: String, selected: Boolean) =
+        calendarCoordinator.setSelected(calendarId, selected)
 
     /** Gmail 連接狀態（只在記憶體，雲端是唯一真相）。 */
     val gmailConnection: StateFlow<GmailConnectionUi> =

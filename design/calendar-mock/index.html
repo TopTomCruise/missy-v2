@@ -376,7 +376,7 @@ body.shot :is(.pill, .ib, .day-cell, .dcard.next) { transition: none !important;
 <div class="page">
   <header class="page-head">
     <h1>Missy V2 · 行事曆（下一場、待錄、讀取的行事曆、週視圖）— 互動示意稿</h1>
-    <p class="honest"><b>這是給 Tom 確認流程的示意稿，不是 App。</b>資料全是虛構（晴禾選品、泓宇科技；行事曆帳號 tom@toptom.example）。只讀手機上已同步的行事曆，只讀不寫、不接 Google Calendar API。待錄以虛構的「業務會議／私人／未確定」分類示意（沿用 V0 判斷，不重畫設定頁）；Android 背景與鎖屏自動錄音的限制待實機驗證，示意稿不會真的讀行事曆、自動錄音或發通知。手機外面的按鈕是模擬事件，不屬於 App 畫面。右側有 23 個狀態清單、contract 缺口、V0 待錄行為對照與設計原則自查；手機內所有按鈕、日格、行程列、勾選列、底部面板、左右滑與通知都可以點。</p>
+    <p class="honest"><b>這是給 Tom 確認流程的示意稿，不是 App。</b>資料全是虛構（晴禾選品、泓宇科技；行事曆帳號 tom@toptom.example）。只讀手機上已同步的行事曆，只讀不寫、不接 Google Calendar API。待錄以虛構的「業務會議／私人／未確定」分類示意（沿用 V0 判斷，不重畫設定頁）；Android 背景與鎖屏自動錄音的限制待實機驗證，示意稿不會真的讀行事曆、自動錄音或發通知。手機外面的按鈕是模擬事件，不屬於 App 畫面。右側有 24 個狀態清單、contract 缺口、V0 待錄行為對照與設計原則自查；手機內所有按鈕、日格、行程列、勾選列、底部面板、左右滑與通知都可以點。</p>
     <div class="flow-rail" id="flowRail"></div>
   </header>
 
@@ -398,7 +398,7 @@ body.shot :is(.pill, .ib, .day-cell, .dcard.next) { transition: none !important;
         <div class="sim-row" id="simRow"></div>
       </section>
       <details class="panel">
-        <summary>依流程點選任一狀態（23 個）</summary>
+        <summary>依流程點選任一狀態（24 個）</summary>
         <div class="state-nav" id="stateNav"></div>
       </details>
       <details class="panel" id="stateListPanel">
@@ -509,7 +509,7 @@ const EVENTS = [
   { id: 'ev-n3', cal: 'work', date: '2026-12-24', start: '11:00', end: '12:00', title: '團隊月會' },
   { id: 'ev-n4', cal: 'work', date: '2026-12-26', start: '09:00', end: '10:30', title: '年末盤點' }
 ];
-const TIMES = { C1: '13:35', C2: '17:40', C3: '13:35', C4: '13:35', C5: '14:02', C6: '13:50', C7: '13:50', C8: '13:50', C9: '13:52', C10: '13:40', C11: '13:40', C12: '13:42', C13: '13:44', C14: '13:45', C15: '13:46', C16: '14:00', C17: '13:54', C18: '13:47', C19: '13:48', C20: '13:50' };
+const TIMES = { C1: '13:35', C2: '17:40', C3: '13:35', C4: '13:35', C5: '14:02', C6: '13:50', C7: '13:50', C8: '13:50', C9: '13:52', C10: '13:40', C11: '13:40', C12: '13:42', C12B: '13:43', C13: '13:44', C14: '13:45', C15: '13:46', C16: '14:00', C17: '13:54', C18: '13:47', C19: '13:48', C20: '13:50' };
 
 /* ---- 日期工具 ---- */
 const parseKey = k => { const [y, m, d] = k.split('-').map(Number); return Date.UTC(y, m - 1, d); };
@@ -591,19 +591,24 @@ const STATES = [
     'armed 狀態；calendar permission / read state / selected count 同一份摘要。'),
   ST('C11', 'C', 2, '讀取的行事曆・未允許',
     '設定點「讀取的行事曆」，或待錄要啟用但尚未允許時被導來。',
-    '允許讀取 → C12（預設只勾工作）；返回 → C10。',
+    '允許讀取 → C12（首次全部不勾，不自動讀行程）；返回 → C10。',
     '狀態卡大標「未允許」＋一句「Missy 只能讀這支手機上已同步的行事曆，只讀不寫，也不連到 Google 行事曆。」；唯一實心「允許讀取」；不顯示空清單。',
     'CalendarPermission=denied/not_determined；只讀手機 provider；無 Google OAuth／API。'),
-  ST('C12', 'C', 2, '讀取的行事曆・已允許',
-    '在未允許頁按「允許讀取」（示意稿直接視為系統允許）。',
-    '點列勾選／取消勾選立即更新；完成或返回 → C10（顯示 N 個）。',
-    '說明「只讀這支手機上已同步的行事曆，不會寫回。」；手機上的行事曆 4 列：工作（預設勾）、個人、家庭、假日；已選 1 個；底部唯一實心「完成」。',
-    'PhoneCalendar[{id,display_name,account_name}]；selected 預設只勾工作帳號；取消勾選那本事件立即不讀，其他不動。'),
+  ST('C12', 'C', 2, '讀取的行事曆・首次允許（全不勾）',
+    '在未允許頁按「允許讀取」（示意稿直接視為系統允許）；首次授權全部未勾、不自動讀行程。',
+    '點列勾選才讀該本 → C12B；直接完成或返回 → C10（0 個）；選過就記住，重新進入或重開仍維持。',
+    '說明「只讀這支手機上已同步的行事曆，不會寫回。」；手機上的行事曆 4 列：工作、個人、家庭、假日全部未勾；已選 0 個；底部唯一實心「完成」。',
+    'PhoneCalendar[{id,display_name,account_name}]；首次授權 selected 全部 false，不自動讀任何行程；勾選才讀該本；選過就記住（含主動全部取消），重開仍維持自己的選擇；0 個≠未允許。'),
+  ST('C12B', 'C', 2, '讀取的行事曆・已手動勾選工作',
+    '在 C12 點「工作」列（使用者手動勾選，不是首次授權預設）。',
+    '取消勾選／完成 → C10（1 個，重開仍記住工作）；再點列可改；全部取消後重開是 0 個（C12）。',
+    '說明「只讀這支手機上已同步的行事曆，不會寫回。」；手機上的行事曆 4 列：工作（已勾）、個人、家庭、假日；已選 1 個；底部唯一實心「完成」。',
+    'PhoneCalendar[{id,display_name,account_name}]；selected 只含使用者手動勾的工作；取消勾選那本事件立即不讀，其他不動；選過就記住。'),
   ST('C13', 'C', 2, '讀取的行事曆・讀取失敗',
-    '已允許後讀取失敗（模擬事件：讀取失敗保留上次，或 C9 點「讀取的行事曆」）。',
+    '已允許且手動勾選工作並成功讀取後，下次讀取失敗（模擬事件：讀取失敗保留上次，或 C9 點「讀取的行事曆」）。',
     '重新整理成功 → C12；勾選仍可改；返回 → C10。',
-    '警示卡：黃色「讀取失敗」chip＋上次成功 今天 09:10＋「這次沒有讀成功」＋手機行事曆暫時沒有回應、保留上次資料；唯一實心「重新整理」；下方保留上次讀到的清單與勾選。',
-    'CalendarReadFailure{state=read_failed,last_success_at}；上次成功 CalendarSnapshot 保留不清、不假裝成功。'),
+    '警示卡：黃色「讀取失敗」chip＋上次成功 今天 09:10＋「這次沒有讀成功」＋手機行事曆暫時沒有回應、保留上次資料；唯一實心「重新整理」；下方保留上次讀到的清單與勾選（手動勾的工作仍勾著，不是首次授權預設）。',
+    'CalendarReadFailure{state=read_failed,last_success_at}；上次成功 CalendarSnapshot 保留不清、不假裝成功；首次授權尚未勾選時不會有這份快照。'),
   ST('C14', 'D', 3, '待錄・今天未啟用',
     '設定點待錄列、首頁待錄 chip，或停用待錄後。',
     '啟用待錄（需已允許且勾選行事曆）→ C15；未設定 → C11/C12；返回 → C10。',
@@ -630,10 +635,10 @@ const STATES = [
     '待錄頁「今天已啟用」；「今天會自動錄」同一列改成 15:30、sunken 底＋墨框＋meta「已改時間」；快訊「行程改到 15:30，自動錄音已跟著改」；沒有重複列。',
     '同 occurrence_key 更新 start/end；舊鬧鐘到點先重讀、不在舊時間開麥；重排 15:30 的自動錄音。'),
   ST('C19', 'C', 2, '設定・已允許且待錄已啟用',
-    '允許並勾工作、啟用待錄後回設定。',
+    '允許後手動勾選工作並啟用待錄，回到設定（不是首次授權預設）。',
     '可再進兩頁；返回 → C1。',
     '設定兩列狀態更新：待錄「今天已啟用」；讀取的行事曆「1 個」；版型同 C10。',
-    '摘要由同一份 armed 與 calendar state 推導，不各自記一份。'),
+    '摘要由同一份 armed 與 calendar state 推導，不各自記一份；選過就記住（含全部取消）。'),
   ST('C20', 'B', 1, '週視圖・跨午夜選週六',
     '在 C6 點日格「六 19」查看續到隔天的行程。',
     '點行程 → C8（同一場詳情）；回選週五 → C6；返回 → C1。',
@@ -658,8 +663,8 @@ const STATES = [
 
 /* ======================= contract 缺口清單 ======================= */
 const GAPS = [
-  '<b>手機行事曆權限與清單</b>：CalendarPermission（not_determined／denied／granted，系統權限視窗屬 OS）、PhoneCalendar{id, display_name, account_name, selected}；預設只勾工作帳號；只讀手機已同步行事曆、只讀不寫、無 Google Calendar API／OAuth。',
-  '<b>讀取狀態與快照保留</b>：CalendarReadStatus{state: ok／permission_denied／read_failed／no_calendar_selected, last_success_at, failure_kind}；讀取失敗保留上次成功 CalendarSnapshot、不假裝成功；同一時間重複請求合併一次畫面更新（票 #185）。',
+  '<b>手機行事曆權限與清單</b>：CalendarPermission（not_determined／denied／granted，系統權限視窗屬 OS）、PhoneCalendar{id, display_name, account_name, selected}；首次授權 selected 全部 false、不自動讀任何行程；使用者勾選才讀該本，選過就記住（含主動全部取消），重開維持自己的選擇；只讀手機已同步行事曆、只讀不寫、無 Google Calendar API／OAuth。',
+  '<b>讀取狀態與快照保留</b>：CalendarReadStatus{state: ok／permission_denied／read_failed／no_calendar_selected, last_success_at, failure_kind}；讀取失敗保留上次成功 CalendarSnapshot、不假裝成功；同一時間重複請求合併一次畫面更新（票 #185）。0 個（no_calendar_selected／已允許但全不勾）不同於 permission_denied（未允許／被撤銷）；撤銷後不讀也不顯示舊行程。',
   '<b>下一場事件投影</b>：NextEvent{occurrence_key（calendar_id＋event_id＋instance_start）, title, start, end, calendar_id, all_day}；行程改時間以同一 occurrence_key 原地更新、不兩張並列；無權限時 absent（不是 none）；點開錄把 occurrence_key 帶進 RecordingSession／Draft（票 #186）。',
   '<b>週視圖</b>：CalendarWeek{week_start, days[7], events[], loaded, failure, last_success_at}；跨午夜事件投影到兩天並標「續」；讀不到時 loaded=false、不給 days，整頁說明、不畫空白七日格（票 #187）。',
   '<b>待錄自動錄音</b>：ArmedToday{armed_until=隔天 00:00}；沿用 V0 業務會議判定（business_meeting／private／uncertain；會議關鍵字與手動標記，示意稿以虛構分類示意）；AutoStartOccurrence{occurrence_key, fire_at=event.start}；只對勾選行事曆的業務會議自動錄，私人與未確定不錄；行程改時間先重讀再重排、取消即收回；重讀失敗不用舊資料開錄；開機／App 重啟先成功重讀才恢復仍有效排程；沿用 V2 鬧鐘 receiver 與待辦提醒寫法（票 #195）。',
@@ -671,25 +676,25 @@ const GAPS = [
 const CHECKS = [
   ['§0 零思考・自解釋介面', '首頁移除重複狀態行，只留下下一場卡（標題＋時間＋行事曆＋唯一「開始錄音」）；週視圖＝七日格＋當日時軸清單＋列尾 ›；待錄頁分「今天會自動錄／今天不會錄」；頂欄日曆／齒輪 48dp 圖示鈕', 'C1、C5、C6、C8、C15、C20'],
   ['§0 零思考・意符', '可滑的週視圖有同義「上一週／下一週」按鈕與「回到本週」；可點列有 › 或 checkbox；底部面板有把手＋✕＋scrim；通知上有「停止」膠囊', 'C6、C7、C8、C12、C16'],
-  ['§0 零思考・識別優於回憶', '已允許頁直接列手機上的行事曆與帳號；待錄頁直接列今天會自動錄的業務會議與不會錄的私人／未確定行程', 'C12、C15、C18、C22、C23'],
+  ['§0 零思考・識別優於回憶', '已允許頁直接列手機上的行事曆與帳號，首次全部未勾、不自動讀行程；使用者手動勾選才讀該本（C12→C12B）；待錄頁直接列今天會自動錄的業務會議與不會錄的私人／未確定行程', 'C12、C12B、C15、C18、C22、C23'],
   ['§0 零思考・極簡／漸進揭露', '首頁只放下一場（無重複狀態行）；行程詳情收在底部面板；設定只有待錄與讀取的行事曆兩列；待錄清單只用分類 chip 標業務會議／私人／未確定；無操作說明句，只留必要揭露（只讀不寫、只到今天午夜、原音留存、背景限制待實機驗證）', 'C1、C2、C8、C10、C11、C14、C15、C5'],
   ['§0 零焦慮・狀態可見', '允許／未允許／讀取失敗、今天已啟用／未啟用、錄音中靜態紅點、通知正在錄＋停止、已停止、未錄（受限）都寫出實際狀態；失敗頁保留上次成功時間；示意稿標明 Android 背景限制待實機驗證', 'C3、C9、C11、C13、C14、C15、C16、C21、C22、C23、C5'],
-  ['§0 零焦慮・即時回饋', '勾選立即變勾與已選數量；行程改時間原地墨框＋「已更新」＋快訊；停止後清單標「已停止」＋快訊；換週 200ms 滑入；按壓 160ms scale', 'C4、C12、C18、C22、C6、C7'],
-  ['§0 高容錯・防呆', '未允許只給「允許讀取」不顯示空清單；讀取失敗不清資料、不假裝成功；無權限首頁不出現下一場卡也不假裝今天沒有；讀不到週視圖不畫空白七日格；未允許／未勾選行事曆不能啟用待錄；私人、未確定不自動錄；背景受限如實顯示未錄、不繞過權限', 'C3、C9、C11、C13、C14、C15、C21、C23'],
-  ['§0 高容錯・復原', '各頁可返回；失敗頁「重新整理」；面板可關；週視圖可回本週；待錄可停用、自動錄音可停止；勾選可改；取消行程如實收回自動錄', 'C6、C8、C9、C13、C14、C15、C16、C17、C22'],
-  ['§1 檢驗 1・一個主角與下一步', '每屏單一主角、最多 1 顆實心主鈕：C1 開始錄音（紅）、C5 停止錄音、C8 開始錄音（紅）、C9 重新整理、C11 允許讀取、C12 完成、C13 重新整理、C14 啟用待錄、C15/C17/C18/C22/C23 停用待錄；C2／C3／C16／C21 沒有 App 主鈕（通知的停止是外框膠囊）', '全 23 狀態'],
+  ['§0 零焦慮・即時回饋', '勾選立即變勾與已選數量（首次 0 個、手動勾 1 個、主動全取消也記住 0 個）；行程改時間原地墨框＋「已更新」＋快訊；停止後清單標「已停止」＋快訊；換週 200ms 滑入；按壓 160ms scale', 'C4、C12、C12B、C18、C22、C6、C7'],
+  ['§0 高容錯・防呆', '未允許只給「允許讀取」不顯示空清單，且與已允許 0 個區分；首次授權全部未勾、不自動讀行程，使用者勾選才讀；選過記住（含主動全部取消）；讀取失敗不清資料、不假裝成功；無權限首頁不出現下一場卡也不假裝今天沒有；讀不到週視圖不畫空白七日格；未允許／未勾選行事曆不能啟用待錄；私人、未確定不自動錄；背景受限如實顯示未錄、不繞過權限', 'C3、C9、C11、C12、C12B、C13、C14、C15、C21、C23'],
+  ['§0 高容錯・復原', '各頁可返回；失敗頁「重新整理」；面板可關；週視圖可回本週；待錄可停用、自動錄音可停止；勾選可改、全部取消也記住；取消行程如實收回自動錄', 'C6、C8、C9、C12、C12B、C13、C14、C15、C16、C17、C22'],
+  ['§1 檢驗 1・一個主角與下一步', '每屏單一主角、最多 1 顆實心主鈕：C1 開始錄音（紅）、C5 停止錄音、C8 開始錄音（紅）、C9 重新整理、C11 允許讀取、C12/C12B 完成、C13 重新整理、C14 啟用待錄、C15/C17/C18/C22/C23 停用待錄；C2／C3／C16／C21 沒有 App 主鈕（通知的停止是外框膠囊）', '全 24 狀態'],
   ['§1 檢驗 2・順序服務理解', '週視圖當日清單依開始時間排、時軸貫穿；七日格按一～日順序、今天有標記；待錄頁分會自動錄／不會錄並依時間排序', 'C6、C7、C15、C18、C20'],
   ['§1 檢驗 3・證據可查', '不適用診斷槽；不捏造時間碼；所有行程都附日期時間與所屬行事曆名稱，失敗頁附上次成功時間；未錄通知寫出受限原因，不假裝成功', 'C6、C8、C13、C15、C20、C21'],
   ['§1 檢驗 4・三種聲音', '無客戶原話與 Missy 判斷卡；事實資料（日期、時間、行程、狀態）全用 text.primary；Missy 只以淡紫向量出現在底部 Missy 入口與通知圖示，不作文字色；黃色僅用於「讀取失敗（需要修正）」；record 紅只用在錄音相關（通知動態點、停止鈕外的錄音狀態）', 'C1、C11、C13、C16、C21、C5'],
-  ['§1 檢驗 5・留白與克制', '每屏最多 1 顆實心主鈕；天色只在下一步；無彩色左邊條、無 dashboard 卡牆、無裝飾漸層；record 紅只給開始錄音／錄音中', '全 23 狀態'],
+  ['§1 檢驗 5・留白與克制', '每屏最多 1 顆實心主鈕；天色只在下一步；無彩色左邊條、無 dashboard 卡牆、無裝飾漸層；record 紅只給開始錄音／錄音中', '全 24 狀態'],
   ['§1 硬規則 1・動作入口三種', '膠囊按鈕（上一週／下一週／回到本週／重新整理／允許讀取／完成／啟用／停用／開始錄音／停止）、整列可點（設定列、行程列≥56dp＋›、行事曆勾選列≥64dp）、48dp 圖示鈕（返回、日曆、齒輪、關閉）；無純文字動作', 'C1、C6、C8、C10、C12、C14、C15、C16'],
-  ['§1 硬規則 2・顏色單一語義', 'ink 主字與主鈕；record 紅只給開始錄音／錄音中（含通知上的靜態紅點與停止錄音的錄音狀態）；now 橘只給下一場文字／點／今天星期；hl 黃只給讀取失敗（需要修正）；pen 藍與 done 綠不用作裝飾；missy 淡紫只作 Missy 圖形', '全 23 狀態'],
+  ['§1 硬規則 2・顏色單一語義', 'ink 主字與主鈕；record 紅只給開始錄音／錄音中（含通知上的靜態紅點與停止錄音的錄音狀態）；now 橘只給下一場文字／點／今天星期；hl 黃只給讀取失敗（需要修正）；pen 藍與 done 綠不用作裝飾；missy 淡紫只作 Missy 圖形', '全 24 狀態'],
   ['§1 硬規則 3・零工程外洩', 'App 畫面無 ISO 日期、狀態代碼、欄位名；不重複相同標題／狀態（首頁已移除重複 status 行）；揭露留在決定處：只讀不寫不連 Google、只到今天午夜、原音留存、未錄原因；示意稿外殼標明虛構與非 App、Android 限制待實機驗證', 'C1、C2、C5、C11、C14、C15、C16、C21'],
   ['§5 手勢與同義入口', '週視圖左右滑換週（>40% 寬或快甩 >60px、軸向鎖定、垂直捲動不誤觸），同義可見按鈕「上一週／下一週／回到本週」＋鍵盤 ←→', 'C6、C7'],
   ['§5 手勢與同義入口', '底部面板：scrim／✕／Esc 關閉、把手、24dp 上圓角；無長按功能；卡片內按鈕列優先；通知上停止與點通知查看分開', 'C8、C16'],
   ['§6 動效時序', '按壓 160ms scale(0.97)；換週進場 200ms translateX(28px)+淡入（拖曳離手 160ms 滑出）；底部面板升起 420ms；快訊 200ms 進場；勾選 160ms；只動 transform／opacity；錄音紅點靜態不閃爍', 'C6、C7、C8、C4、C12、C18、C5、C16'],
-  ['§6 動效・減少動態', 'body.rm 與 prefers-reduced-motion：幾何位移全降為 150ms 純淡入、按壓不縮放、不滑出；沒有 scale(0)、沒有閃爍紅點', '全 23 狀態（控制列勾選）'],
-  ['資料前提', '只讀手機已同步行事曆、只讀不寫、不接 Google Calendar API；待錄沿用 V0 業務會議判斷（示意稿以虛構分類業務會議／私人／未確定），只自動錄勾選行事曆的業務會議；Android 背景與鎖屏限制待實機驗證，示意稿不當成已證實', 'C11、C12、C15、C16、C21、C22、C23、側欄 GAPS']
+  ['§6 動效・減少動態', 'body.rm 與 prefers-reduced-motion：幾何位移全降為 150ms 純淡入、按壓不縮放、不滑出；沒有 scale(0)、沒有閃爍紅點', '全 24 狀態（控制列勾選）'],
+  ['資料前提', '只讀手機已同步行事曆、只讀不寫、不接 Google Calendar API；首次授權全部不勾、不自動讀行程，使用者選過就記住（含主動全部取消），重開維持自己的選擇；0 個≠未允許，撤銷後不讀不顯示舊行程；待錄沿用 V0 業務會議判斷（示意稿以虛構分類業務會議／私人／未確定），只自動錄勾選行事曆的業務會議；Android 背景與鎖屏限制待實機驗證，示意稿不當成已證實', 'C10–C13、C12B、C15、C16、C21、C22、C23、側欄 GAPS']
 ];
 
 /* ======================= 可變狀態 ======================= */
@@ -702,7 +707,7 @@ const reducedMotion = () => document.body.classList.contains('rm') || matchMedia
 function fresh() {
   return {
     id: 'C1', k: 1,
-    calAllowed: true, readFailed: false, calSelected: ['work'],
+    calAllowed: true, readFailed: false, calSelected: ['work'], // 其他狀態代表使用者已手動勾選工作；首次授權的 C10/C11→C12 另外設為 []
     noNext: false, movedToday: false, canceledToday: false, updated: false,
     armed: false, autoStarted: false, stoppedToday: false, unrecordedToday: false,
     weekOffset: 0, selectedDate: TODAY, weekEnter: null,
@@ -717,16 +722,17 @@ function preset(id) {
   if (id === 'C7') { S.weekOffset = 1; S.selectedDate = '2026-12-21'; }
   if (id === 'C8') S.sheetEvent = 'ev1';
   if (id === 'C9') S.readFailed = true;
-  if (id === 'C10') S.calAllowed = false;
-  if (id === 'C11') S.calAllowed = false;
-  if (id === 'C12') S.calSelected = ['work'];
+  if (id === 'C10') { S.calAllowed = false; S.calSelected = []; }
+  if (id === 'C11') { S.calAllowed = false; S.calSelected = []; }
+  if (id === 'C12') { S.calAllowed = true; S.readFailed = false; S.calSelected = []; }
+  if (id === 'C12B') { S.calAllowed = true; S.readFailed = false; S.calSelected = ['work']; }
   if (id === 'C13') { S.readFailed = true; S.calSelected = ['work']; }
   if (id === 'C14') S.armed = false;
   if (id === 'C15') S.armed = true;
   if (id === 'C16') S.armed = true;
   if (id === 'C17') { S.armed = true; S.canceledToday = true; S.snack = { msg: '行程已取消，自動錄音已收回' }; }
   if (id === 'C18') { S.armed = true; S.movedToday = true; S.updatedRow = 'ev1'; S.snack = { msg: '行程改到 15:30，自動錄音已跟著改' }; }
-  if (id === 'C19') S.armed = true;
+  if (id === 'C19') { S.armed = true; S.calSelected = ['work']; }
   if (id === 'C20') S.selectedDate = '2026-12-19';
   if (id === 'C21') S.armed = true;
   if (id === 'C22') { S.armed = true; S.stoppedToday = true; S.snack = { msg: '已停止錄音' }; }
@@ -1164,7 +1170,7 @@ function applyWeekChange(dir) {
 const VIEWS = {
   C1: homeView, C2: homeView, C3: homeView, C4: homeView, C5: recView,
   C6: weekView, C7: weekView, C8: weekView, C9: weekView, C20: weekView,
-  C10: settingsView, C11: calNotAllowedView, C12: calAllowedView, C13: calFailedView, C19: settingsView,
+  C10: settingsView, C11: calNotAllowedView, C12: calAllowedView, C12B: calAllowedView, C13: calFailedView, C19: settingsView,
   C14: armedOffView, C15: armedOnView, C16: lockRecView, C17: armedOnView, C18: armedOnView,
   C21: lockUnrecordedView, C22: armedOnView, C23: armedOnView
 };
@@ -1216,8 +1222,8 @@ const ACT = {
     render();
   },
   allowRead: () => {
-    const sel = S.calSelected.length ? S.calSelected.slice() : ['work'];
-    goCarry('C12', { calAllowed: true, readFailed: false, calSelected: sel, snack: { msg: '已允許讀取行事曆' } });
+    // 首次授權不替使用者勾選、不自動讀行程；已選過（含主動全部取消）就沿用記住的選擇。
+    goCarry('C12', { calAllowed: true, readFailed: false, calSelected: S.calSelected.slice(), snack: { msg: '已允許讀取行事曆' } });
   },
   toggleCal: t => {
     const id = t.dataset.cal;

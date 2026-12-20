@@ -173,6 +173,10 @@ class T1CatalogRenderTest {
         T1StateId.G3 -> "Gmail 授權已過期"
         T1StateId.G4 -> "連接中…"
         T1StateId.G5 -> "再試一次"
+        T1StateId.CAL10 -> "讀取的行事曆"
+        T1StateId.CAL11 -> "未允許"
+        T1StateId.CAL12 -> "手機上的行事曆"
+        T1StateId.CAL13 -> "這次沒有讀成功"
         T1StateId.N3 -> "整理 POS 欄位對照表"
         T1StateId.N10 -> "這件不會再提醒。"
         T1StateId.N12 -> "這件已移除"
@@ -481,6 +485,18 @@ class T1CatalogRenderTest {
 
     @Test
     fun g5() = render(T1StateId.G5)
+
+    @Test
+    fun cal10() = render(T1StateId.CAL10)
+
+    @Test
+    fun cal11() = render(T1StateId.CAL11)
+
+    @Test
+    fun cal12() = render(T1StateId.CAL12)
+
+    @Test
+    fun cal13() = render(T1StateId.CAL13)
 
     @Test
     fun g5OfflineRetryIsDisabledAndFlashesOfflineIcon() {

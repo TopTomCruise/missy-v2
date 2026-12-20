@@ -21,6 +21,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.rounded.DateRange
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -46,6 +47,10 @@ import com.toptomcruise.missy.v2.designsystem.SecondaryPillButton
 
 @Composable
 fun SettingsScreen(ui: T1Ui, actions: T1Actions) {
+    if (ui.calendarPage != CalendarPage.NONE) {
+        CalendarSettingsScreen(ui, actions)
+        return
+    }
     Box(Modifier.fillMaxSize().background(MissyColors.canvas)) {
         Column(Modifier.fillMaxSize()) {
             TopBar(
@@ -74,12 +79,50 @@ fun SettingsScreen(ui: T1Ui, actions: T1Actions) {
                 )
                 GmailSettingsCard(ui, actions)
                 T1Text(
-                    "帳號與裝置",
+                    "行事曆",
                     MissyType.label,
                     MissyColors.textSecondary,
                     Modifier.padding(top = MissySpacing.x28, bottom = MissySpacing.x8),
                 )
                 val cardShape = RoundedCornerShape(MissyRadii.card)
+                Column(
+                    Modifier
+                        .fillMaxWidth()
+                        .border(MissyBorders.glass, MissyColors.borderSubtle, cardShape)
+                        .background(MissyColors.raised, cardShape)
+                        .padding(horizontal = MissySpacing.x16, vertical = MissySpacing.x4),
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = MissySizes.rowMinHeight)
+                            .clickable(role = Role.Button, onClick = actions::openCalendarSettings)
+                            .padding(vertical = MissySpacing.x12)
+                            .testTag("settings-calendar"),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(MissySpacing.x12),
+                    ) {
+                        Box(
+                            Modifier.size(36.dp).background(MissyColors.sunken, CircleShape),
+                            contentAlignment = Alignment.Center,
+                        ) { Icon(Icons.Rounded.DateRange, contentDescription = null, tint = MissyColors.textPrimary, modifier = Modifier.size(20.dp)) }
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            T1Text("讀取的行事曆", MissyType.titleRow)
+                            Meta(ui.calendar.summaryLabel)
+                        }
+                        Icon(
+                            Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                            contentDescription = null,
+                            tint = MissyColors.iconMuted,
+                        )
+                    }
+                }
+                T1Text(
+                    "帳號與裝置",
+                    MissyType.label,
+                    MissyColors.textSecondary,
+                    Modifier.padding(top = MissySpacing.x28, bottom = MissySpacing.x8),
+                )
                 Column(
                     Modifier
                         .fillMaxWidth()
