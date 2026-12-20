@@ -280,7 +280,7 @@ class T1Presenter(
         val jobs = scope + subscriptions
         boundScope = CoroutineScope(scope.coroutineContext + subscriptions)
         source.recording.onEach {
-            if (it == null) startingRecording = false
+            if (it != null || recording != null) startingRecording = false
             recording = it
             when (val event = recordingNavigation.onRecording(it, _ui.value.screen)) {
                 RecordingNavigationEvent.EnterRecording -> {
@@ -295,6 +295,9 @@ class T1Presenter(
                 null -> Unit
             }
             rebuild()
+        }.launchIn(jobs)
+        source.recordingError.onEach {
+            if (it != null) startingRecording = false
         }.launchIn(jobs)
         source.sync().onEach {
             sync = it
@@ -663,11 +666,6 @@ class T1Presenter(
         }
         startingRecording = true
         val id = data.startRecording()
-        if (id == null) {
-            startingRecording = false
-            notice("現在無法開始錄音")
-            return
-        }
         recordingNavigation.onUserStart(id)
         _ui.value = _ui.value.copy(screen = T1Screen.Recording, sheet = null)
     }
@@ -683,6 +681,7 @@ class T1Presenter(
 
     override fun stopRecording() {
         val id = recording?.recordingId
+        startingRecording = false
         recordingNavigation.onUserStop(id)
         repository?.stopRecording()
         _ui.value = _ui.value.copy(sheet = null, screen = T1Screen.Processing)
@@ -700,6 +699,7 @@ class T1Presenter(
     }
 
     override fun finishInterrupted(recordingId: String) {
+        startingRecording = false
         repository?.finishInterrupted(recordingId)
         processingId.value = recordingId
         _ui.value = _ui.value.copy(screen = T1Screen.Processing)

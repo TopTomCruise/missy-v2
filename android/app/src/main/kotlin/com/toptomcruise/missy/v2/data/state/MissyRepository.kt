@@ -713,7 +713,7 @@ class MissyRepository(
         unfinishedRecordingId() == null
     }.getOrDefault(false)
 
-    fun startRecording(meetingId: String = "", brandId: String = ""): String? {
+    fun startRecording(meetingId: String = "", brandId: String = ""): String {
         val recordingId = "rec_" + java.util.UUID.randomUUID().toString().replace("-", "")
         // 場次的身分就是這一組的帳號；RecordingService 會再確認目前帳號還是它。
         // consent_version 欄位保留給舊資料與契約；沒有說明後，新錄音固定寫 0（沒有顯示過說明）。

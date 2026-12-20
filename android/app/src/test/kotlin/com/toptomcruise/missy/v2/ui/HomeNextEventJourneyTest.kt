@@ -219,6 +219,57 @@ class HomeNextEventJourneyTest {
     }
 
     @Test
+    fun stoppingBeforeLiveFrameDoesNotPermanentlyBlockNextRecording() {
+        shadowOf(context).grantPermissions(android.Manifest.permission.RECORD_AUDIO)
+        awaitCalendarReady(repository)
+        repository.setCalendarSelected("work", true)
+        awaitPresenter { (presenter.ui.value.home.nextEvent as? HomeNextEvent.Present)?.title == "晴禾選品・五店擴點討論" }
+        show()
+        waitForText("開始錄音")
+        compose.onNode(textContains("開始錄音") and hasClickAction()).performScrollTo().performClick()
+        compose.waitForIdle()
+        assertEquals(T1Screen.Recording, presenter.ui.value.screen)
+        assertEquals(RecordingService.ACTION_START, shadowOf(context).nextStartedService?.action)
+
+        presenter.openStopConfirm()
+        assertEquals(SheetKind.StopConfirm, presenter.ui.value.sheet?.kind)
+        presenter.stopRecording()
+        while (shadowOf(context).nextStartedService != null) Unit
+        presenter.backHome()
+        waitForText("開始錄音")
+
+        compose.onNode(textContains("開始錄音") and hasClickAction()).performScrollTo().performClick()
+        compose.waitForIdle()
+
+        assertEquals("停止後回首頁再按開始錄音應進入錄音頁", T1Screen.Recording, presenter.ui.value.screen)
+        assertEquals(RecordingService.ACTION_START, shadowOf(context).nextStartedService?.action)
+    }
+
+    @Test
+    fun startFailureBeforeLiveFrameDoesNotPermanentlyBlockNextRecording() {
+        shadowOf(context).grantPermissions(android.Manifest.permission.RECORD_AUDIO)
+        awaitCalendarReady(repository)
+        repository.setCalendarSelected("work", true)
+        awaitPresenter { (presenter.ui.value.home.nextEvent as? HomeNextEvent.Present)?.title == "晴禾選品・五店擴點討論" }
+        show()
+        waitForText("開始錄音")
+        compose.onNode(textContains("開始錄音") and hasClickAction()).performScrollTo().performClick()
+        compose.waitForIdle()
+        assertEquals(T1Screen.Recording, presenter.ui.value.screen)
+        assertEquals(RecordingService.ACTION_START, shadowOf(context).nextStartedService?.action)
+
+        RecordingRuntime.fail("ws_a", "麥克風打不開")
+        presenter.backHome()
+        waitForText("開始錄音")
+
+        compose.onNode(textContains("開始錄音") and hasClickAction()).performScrollTo().performClick()
+        compose.waitForIdle()
+
+        assertEquals("啟動失敗回首頁再按開始錄音應可重試", T1Screen.Recording, presenter.ui.value.screen)
+        assertEquals(RecordingService.ACTION_START, shadowOf(context).nextStartedService?.action)
+    }
+
+    @Test
     fun doubleTappingStartRecordingOnlyStartsOneSession() {
         shadowOf(context).grantPermissions(android.Manifest.permission.RECORD_AUDIO)
         awaitCalendarReady(repository)

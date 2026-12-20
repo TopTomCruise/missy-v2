@@ -78,7 +78,7 @@ class RecorderHandoffReceiver : BroadcastReceiver() {
     }
 
     /**
-     * S-152 屏障：助手在錄音開始前問 V2「你那邊有在錄嗎」。
+     * S-152 屏障：助手在開始錄音前問 V2「你那邊有在錄嗎」。
      * V2 只有使用者自己按的會議錄音；沒有在錄就回 NO_MEETING（助手可以錄這通電話），
      * 正在錄就回 RECORDING（助手這通不錄，避免兩邊搶同一路音訊）。
      */
