@@ -180,6 +180,18 @@ class T1CatalogRenderTest {
         T1StateId.N3 -> "整理 POS 欄位對照表"
         T1StateId.N10 -> "這件不會再提醒。"
         T1StateId.N12 -> "這件已移除"
+        T1StateId.H1 -> "通話自動錄音"
+        T1StateId.H2 -> "可用"
+        T1StateId.H3 -> "正在確認手機上的通話錄音助手"
+        T1StateId.H4 -> "還沒安裝助手"
+        T1StateId.H4D -> "V2 版錄音助手尚未開放下載。"
+        T1StateId.H5 -> "還沒完成配對"
+        T1StateId.H6 -> "要更新助手"
+        T1StateId.H6D -> "V2 版錄音助手尚未提供更新下載。"
+        T1StateId.H7 -> "助手目前無法使用"
+        T1StateId.H8 -> "通話結束後自動交給 Missy"
+        T1StateId.H9 -> "無法確認助手來源"
+        T1StateId.H10 -> "讀不到助手狀態"
     }
 
     private fun markerMatcher(marker: String): SemanticsMatcher =
@@ -512,6 +524,42 @@ class T1CatalogRenderTest {
 
     @Test
     fun n12() = render(T1StateId.N12)
+
+    @Test
+    fun h1() = render(T1StateId.H1)
+
+    @Test
+    fun h2() = render(T1StateId.H2)
+
+    @Test
+    fun h3() = render(T1StateId.H3)
+
+    @Test
+    fun h4() = render(T1StateId.H4)
+
+    @Test
+    fun h4d() = render(T1StateId.H4D)
+
+    @Test
+    fun h5() = render(T1StateId.H5)
+
+    @Test
+    fun h6() = render(T1StateId.H6)
+
+    @Test
+    fun h6d() = render(T1StateId.H6D)
+
+    @Test
+    fun h7() = render(T1StateId.H7)
+
+    @Test
+    fun h8() = render(T1StateId.H8)
+
+    @Test
+    fun h9() = render(T1StateId.H9)
+
+    @Test
+    fun h10() = render(T1StateId.H10)
 
     @Test
     fun d5QuickRepliesKeepOneLineAt130() {

@@ -15,6 +15,13 @@ import com.toptomcruise.missy.v2.TodoDueState
 import com.toptomcruise.missy.v2.TodoState
 import com.toptomcruise.missy.v2.data.deal.DealAssignmentAvailability
 import com.toptomcruise.missy.v2.data.deal.FactActionAvailability
+import com.toptomcruise.missy.v2.data.handoff.LastHandoffReading
+import com.toptomcruise.missy.v2.data.handoff.RecorderHelperProblem
+import com.toptomcruise.missy.v2.data.handoff.RecorderHelperReading
+import com.toptomcruise.missy.v2.data.handoff.RecorderHelperReport
+import com.toptomcruise.missy.v2.data.handoff.RecorderHelperState
+import com.toptomcruise.missy.v2.data.handoff.RecorderSource
+import com.toptomcruise.missy.v2.data.handoff.RecorderSourceKind
 import com.toptomcruise.missy.v2.data.draft.PendingAnswerAvailability
 import com.toptomcruise.missy.v2.data.draft.SuggestionDecisionAvailability
 import com.toptomcruise.missy.v2.data.draft.TodoActionAvailability
@@ -23,6 +30,8 @@ import com.toptomcruise.missy.v2.designsystem.MissyTheme
 import com.toptomcruise.missy.v2.designsystem.MissyScreenSwap
 import com.toptomcruise.missy.v2.designsystem.NO_BREAK_SPACE
 import com.toptomcruise.missy.v2.localSourceRef
+import java.time.LocalDateTime
+import java.time.ZoneId
 
 /**
  * 示意稿各狀態的測試／預覽入口。真實 App 走 T1App + T1Presenter；
@@ -63,6 +72,7 @@ fun T1CatalogScreen(
                             T1Screen.Draft -> DraftScreen(ui, actions)
                             T1Screen.Due -> DueScreen(ui, actions)
                             T1Screen.Settings -> SettingsScreen(ui, actions)
+                            T1Screen.CallRecording -> CallHelperScreen(ui, actions)
                             T1Screen.Brand -> BrandScreen(ui, actions)
                             T1Screen.Deal -> DealScreen(ui, actions)
                         }
@@ -91,8 +101,11 @@ internal fun catalogUi(id: T1StateId): T1Ui {
         T1StateId.B3 -> SheetState(SheetKind.StopConfirm)
         else -> null
     }
+    val callHelper = callHelperFixture(id)
     return T1Ui(
         screen = when {
+            id in CALL_HELPER_RECORDING_STATES -> T1Screen.CallRecording
+            id == T1StateId.H1 || id == T1StateId.H2 -> T1Screen.Settings
             id in setOf(T1StateId.A0, T1StateId.A0E, T1StateId.A1, T1StateId.A2, T1StateId.A3, T1StateId.A4, T1StateId.B4, T1StateId.C8, T1StateId.D0, T1StateId.D1, T1StateId.D1X) ||
                 id in setOf(T1StateId.F1, T1StateId.F2, T1StateId.F3, T1StateId.F4, T1StateId.F5, T1StateId.F6, T1StateId.F7) -> T1Screen.Home
             id in setOf(T1StateId.B1, T1StateId.B2, T1StateId.B3) -> T1Screen.Recording
@@ -106,6 +119,8 @@ internal fun catalogUi(id: T1StateId): T1Ui {
             id in setOf(T1StateId.CAL10, T1StateId.CAL11, T1StateId.CAL12, T1StateId.CAL13) -> T1Screen.Settings
             else -> T1Screen.Draft
         },
+        callHelper = callHelper?.first ?: CallHelperView(),
+        callHelperSheet = callHelper?.second,
         home = home,
         recording = recording,
         processing = processing,
@@ -1001,4 +1016,80 @@ internal fun catalogSource(id: T1StateId): SourceAvailability = when (id) {
     T1StateId.E2 -> SourceAvailability.SOURCE_AVAILABILITY_AUDIO_EXPIRED
     T1StateId.E3 -> SourceAvailability.SOURCE_AVAILABILITY_TRANSCRIPT_EXPIRED
     else -> SourceAvailability.SOURCE_AVAILABILITY_OTHER_DEVICE
+}
+
+// 票 #183 目錄狀態：文字與數字都走同一份 CallHelperProjection，示意稿 E1–E12 的範例資料只在這裡。
+private val CALL_HELPER_RECORDING_STATES = setOf(
+    T1StateId.H3, T1StateId.H4, T1StateId.H4D, T1StateId.H5, T1StateId.H6, T1StateId.H6D,
+    T1StateId.H7, T1StateId.H8, T1StateId.H9, T1StateId.H10,
+)
+private val CALL_HELPER_ZONE: ZoneId = ZoneId.of("Asia/Taipei")
+private val CALL_HELPER_NOW: Long =
+    LocalDateTime.of(2026, 12, 19, 14, 38).atZone(CALL_HELPER_ZONE).toInstant().toEpochMilli()
+
+private fun catalogTime(hour: Int, minute: Int): Long =
+    LocalDateTime.of(2026, 12, 19, hour, minute).atZone(CALL_HELPER_ZONE).toInstant().toEpochMilli()
+
+private fun catalogSources(vararg enabled: RecorderSourceKind): List<RecorderSource> =
+    RecorderSourceKind.entries.map { kind -> RecorderSource(kind, kind in enabled) }
+
+private fun callHelperFixture(id: T1StateId): Pair<CallHelperView, CallHelperSheetKind?>? {
+    fun view(
+        reading: RecorderHelperReading?,
+        checking: Boolean = false,
+        last: LastHandoffReading = LastHandoffReading.None,
+    ): CallHelperView = CallHelperProjection.view(reading, checking, last, CALL_HELPER_NOW, CALL_HELPER_ZONE)
+
+    return when (id) {
+        T1StateId.H1 -> view(null, checking = true) to null
+        T1StateId.H2 -> view(
+            RecorderHelperReading.Report(
+                RecorderHelperReport(
+                    RecorderHelperState.READY, null, 0, null,
+                    catalogSources(RecorderSourceKind.PHONE, RecorderSourceKind.LINE_CALL),
+                ),
+            ),
+            last = LastHandoffReading.Stored(catalogTime(14, 20)),
+        ) to null
+        T1StateId.H3 -> view(null, checking = true) to null
+        T1StateId.H4 -> view(RecorderHelperReading.NotInstalled) to null
+        T1StateId.H4D -> view(RecorderHelperReading.NotInstalled) to CallHelperSheetKind.DOWNLOAD_NOTICE
+        T1StateId.H5 -> view(
+            RecorderHelperReading.Report(
+                RecorderHelperReport(RecorderHelperState.SETUP_INCOMPLETE, null, 0, null, catalogSources()),
+            ),
+        ) to null
+        T1StateId.H6 -> view(
+            RecorderHelperReading.UpdateRequired,
+            last = LastHandoffReading.Stored(catalogTime(13, 40)),
+        ) to null
+        T1StateId.H6D -> view(
+            RecorderHelperReading.UpdateRequired,
+            last = LastHandoffReading.Stored(catalogTime(13, 40)),
+        ) to CallHelperSheetKind.UPDATE_NOTICE
+        T1StateId.H7 -> view(
+            RecorderHelperReading.Report(
+                RecorderHelperReport(
+                    RecorderHelperState.UNAVAILABLE,
+                    RecorderHelperProblem.NOT_RESTORED_AFTER_BOOT,
+                    2,
+                    catalogTime(13, 34),
+                    catalogSources(RecorderSourceKind.PHONE),
+                ),
+            ),
+            last = LastHandoffReading.Stored(catalogTime(13, 20)),
+        ) to null
+        T1StateId.H8 -> view(
+            RecorderHelperReading.Report(
+                RecorderHelperReport(
+                    RecorderHelperState.READY, null, 0, null,
+                    catalogSources(RecorderSourceKind.PHONE, RecorderSourceKind.LINE_CALL),
+                ),
+            ),
+            last = LastHandoffReading.Stored(catalogTime(14, 20)),
+        ) to null
+        T1StateId.H9 -> view(RecorderHelperReading.Untrusted) to null
+        T1StateId.H10 -> view(RecorderHelperReading.Unreadable) to null
+        else -> null
+    }
 }

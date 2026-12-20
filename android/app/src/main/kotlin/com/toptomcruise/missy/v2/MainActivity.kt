@@ -132,6 +132,8 @@ class MainActivity : ComponentActivity() {
         presenter.refreshNotificationPermission()
         // 票 #185：行事曆權限可能在系統設定被撤銷或重新允許；回到前景一律重查。
         presenter.refreshCalendarPermission()
+        // 票 #183：回到前景（含從助手返回）重查助手狀態，不因頁面重查多送補送。
+        presenter.refreshCallHelper()
     }
 
     private fun openDraftFromNotification(intent: Intent?) {

@@ -56,6 +56,10 @@ import com.toptomcruise.missy.v2.data.draft.LetterActionAvailability
 import com.toptomcruise.missy.v2.data.draft.LetterActionKind
 import com.toptomcruise.missy.v2.data.draft.MutationRejection
 import com.toptomcruise.missy.v2.data.draft.TodoActionAvailability
+import com.toptomcruise.missy.v2.data.handoff.AndroidRecorderHelperGateway
+import com.toptomcruise.missy.v2.data.handoff.LastHandoffReading
+import com.toptomcruise.missy.v2.data.handoff.RecorderHelperGateway
+import com.toptomcruise.missy.v2.data.handoff.RecorderHelperReading
 import com.toptomcruise.missy.v2.data.upload.ProcessingCoordinator
 import com.toptomcruise.missy.v2.designsystem.MissySnackbarTiming
 import com.toptomcruise.missy.v2.designsystem.NO_BREAK_SPACE
@@ -103,6 +107,9 @@ class T1Presenter(
     private val scope: CoroutineScope,
     /** 正式路徑與資料層共用同一個時鐘；測試用固定時鐘推過稍後到期時間。 */
     private val clock: Clock = Clock.System,
+    /** 票 #183：助手查詢與開啟的系統邊界；測試注入替身，正式路徑走 Android gateway。 */
+    private val callHelperGateway: RecorderHelperGateway = AndroidRecorderHelperGateway(context.applicationContext),
+    private val zone: ZoneId = ZoneId.systemDefault(),
 ) : T1Actions {
     private val _ui = MutableStateFlow(T1Ui())
     val ui: StateFlow<T1Ui> = _ui.asStateFlow()
@@ -160,6 +167,17 @@ class T1Presenter(
     private var gmailDisconnectError: String? = null
     /** 這趟 Google 授權是為哪一個帳號發起的；換帳號後晚到的回應不寫進新帳號。 */
     private var gmailAttemptWorkspace: String? = null
+    // ------------------------------------------------------------ 票 #183 通話自動錄音
+    /** 最近一次助手查詢結果；null＝還沒回覆（顯示正在確認）。 */
+    private var callHelperReading: RecorderHelperReading? = null
+    /** 使用者主動重查中顯示正在確認；前景背景重查保留已確認畫面不閃動。 */
+    private var callHelperChecking = true
+    private var callHelperLastHandoff: LastHandoffReading = LastHandoffReading.None
+    /** onForeground 已要求查詢後，換帳號重新綁定時要替新帳號重查一次。 */
+    private var callHelperRequested = false
+    /** 每次查詢的序號：舊回應晚到或換帳號後一律丟棄。 */
+    private var callHelperGeneration = 0L
+    private var callHelperSheet: CallHelperSheetKind? = null
     /** MainActivity 在使用者按連接時提供 Google 授權畫面；Presenter 只收結果，不保存 Activity。 */
     var requestGmailAuthorization: () -> Unit = {}
     // ------------------------------------------------------------ 票 #185 讀手機行事曆
@@ -180,6 +198,7 @@ class T1Presenter(
         _ui.value = _ui.value.copy(
             home = HomeView(signedIn = auth.state.value.signedIn, loaded = false),
             login = LoginView(canSignIn = !auth.state.value.missingClientId),
+            callHelper = callHelperView(),
         )
         auth.state.onEach {
             authState = it
@@ -231,6 +250,12 @@ class T1Presenter(
         gmailAttemptWorkspace = null
         calendarState = CalendarSettingsUi()
         calendarPage = CalendarPage.NONE
+        // 換帳號／登出立刻清掉舊的助手畫面與晚到的回應；上次交接也依新帳號金庫重讀。
+        callHelperGeneration++
+        callHelperReading = null
+        callHelperChecking = true
+        callHelperLastHandoff = LastHandoffReading.None
+        callHelperSheet = null
         if (next != null) loggedOutAll = false
         val state = auth.state.value
         _ui.value = T1Ui(
@@ -240,6 +265,7 @@ class T1Presenter(
                 canSignIn = !state.missingClientId,
                 message = if (next == null && loggedOutAll) LOGGED_OUT_ALL_MESSAGE else null,
             ),
+            callHelper = callHelperView(),
         )
         val source = next ?: run {
             _boundWorkspace.value = null
@@ -347,6 +373,7 @@ class T1Presenter(
             rebuild()
         }.launchIn(jobs)
         refreshGmailInBackground(source)
+        if (callHelperRequested) startCallHelperLookup(showChecking = true)
     }
 
     private fun refreshGmailInBackground(source: MissyRepository) {
@@ -392,6 +419,8 @@ class T1Presenter(
             ),
             calendar = calendarView(),
             calendarPage = calendarPage,
+            callHelper = callHelperView(),
+            callHelperSheet = callHelperSheet,
         )
     }
 
@@ -437,6 +466,14 @@ class T1Presenter(
         calendarState = data.calendar.value
         syncCalendarPage()
     }
+
+    private fun callHelperView(): CallHelperView = CallHelperProjection.view(
+        reading = callHelperReading,
+        checking = callHelperChecking,
+        last = callHelperLastHandoff,
+        nowMs = clock.nowMs(),
+        zone = zone,
+    )
 
     /**
      * 改期限區的狀態只從資料層推導（佇列那一筆回覆＋卡片版號），畫面快照不參與：
@@ -806,6 +843,110 @@ class T1Presenter(
         }
         calendarPage = CalendarPage.NONE
         notice(message)
+        rebuild()
+    }
+
+    // ------------------------------------------------------------ 票 #183 通話自動錄音
+
+    /** 回到前景時呼叫：有已確認畫面就保留到新結果回來，首次還沒有答案才顯示正在確認。 */
+    fun refreshCallHelper() {
+        callHelperRequested = true
+        startCallHelperLookup(showChecking = callHelperReading == null)
+    }
+
+    private fun startCallHelperLookup(showChecking: Boolean) {
+        val ticket = ++callHelperGeneration
+        val data = repository
+        val workspace = data?.workspaceId
+        if (showChecking) callHelperChecking = true
+        rebuild()
+        scope.launch {
+            val reading = runCatching { callHelperGateway.lookup() }
+                .getOrElse { RecorderHelperReading.Unreadable }
+            val last = if (data != null) {
+                withContext(Dispatchers.IO) { readLastHandoff(data) }
+            } else {
+                LastHandoffReading.None
+            }
+            // 查詢中途換帳號、登出或已有更新的重查：晚到的回應只丟掉，不改畫面。
+            if (ticket != callHelperGeneration) return@launch
+            if (data !== repository) return@launch
+            if (data != null && data.workspaceId != workspace) return@launch
+            callHelperReading = reading
+            callHelperLastHandoff = last
+            callHelperChecking = false
+            if (callHelperSheet == CallHelperSheetKind.DOWNLOAD_NOTICE && reading != RecorderHelperReading.NotInstalled) {
+                callHelperSheet = null
+            }
+            if (callHelperSheet == CallHelperSheetKind.UPDATE_NOTICE && reading != RecorderHelperReading.UpdateRequired) {
+                callHelperSheet = null
+            }
+            rebuild()
+        }
+    }
+
+    private fun readLastHandoff(data: MissyRepository): LastHandoffReading = try {
+        data.latestStoredHandoffAtMs()?.let { LastHandoffReading.Stored(it) } ?: LastHandoffReading.None
+    } catch (_: Exception) {
+        LastHandoffReading.Unreadable
+    }
+
+    override fun openCallHelperPage() {
+        callHelperSheet = null
+        _ui.value = _ui.value.copy(screen = T1Screen.CallRecording, callHelperSheet = null)
+        if (!callHelperRequested) {
+            callHelperRequested = true
+            startCallHelperLookup(showChecking = callHelperReading == null)
+        } else {
+            rebuild()
+        }
+    }
+
+    override fun closeCallHelperPage() {
+        if (_ui.value.screen != T1Screen.CallRecording) return
+        callHelperSheet = null
+        _ui.value = _ui.value.copy(screen = T1Screen.Settings, callHelperSheet = null)
+        rebuild()
+    }
+
+    override fun recheckCallHelper() {
+        callHelperRequested = true
+        callHelperSheet = null
+        startCallHelperLookup(showChecking = true)
+    }
+
+    override fun openCallHelperApp() {
+        val action = callHelperView().actionKind
+        if (action != CallHelperActionKind.OPEN_PAIR &&
+            action != CallHelperActionKind.OPEN_REPAIR &&
+            action != CallHelperActionKind.OPEN_APP
+        ) {
+            return
+        }
+        scope.launch {
+            val opened = runCatching { callHelperGateway.openHelper() }.getOrDefault(false)
+            if (!opened) {
+                notice("無法開啟助手，請重新確認。")
+                startCallHelperLookup(showChecking = true)
+            }
+        }
+    }
+
+    override fun openCallHelperDownloadNotice() {
+        if (callHelperView().kind != CallHelperKind.NOT_INSTALLED) return
+        callHelperSheet = CallHelperSheetKind.DOWNLOAD_NOTICE
+        rebuild()
+    }
+
+    override fun openCallHelperUpdateNotice() {
+        if (callHelperView().kind != CallHelperKind.UPDATE_REQUIRED) return
+        callHelperSheet = CallHelperSheetKind.UPDATE_NOTICE
+        rebuild()
+    }
+
+    override fun dismissCallHelperSheet() {
+        if (callHelperSheet == null) return
+        callHelperSheet = null
         rebuild()
     }
 

@@ -159,6 +159,75 @@ class Vault(
         )
     }
 
+    // ---------------------------------------------------------------- 助手交接（票 #181）
+
+    fun handoffReceipt(handoffId: String): Handoff_receipt? =
+        q.selectHandoffReceipt(handoffId).executeAsOneOrNull()
+
+    /** 最近一次成功收下的交接時間（毫秒）；沒有任何 STORED 收據回 null。 */
+    fun latestStoredHandoffAtMs(): Long? =
+        q.selectLatestStoredHandoffAt().executeAsOneOrNull()
+
+    /**
+     * 一場交接只寫一次：場次、各段與收據在同一個交易裡，中途失敗不會留下半份錄音。
+     * 收據是「這一份來過了」的唯一真相，重送靠它認回同一場。
+     */
+    fun storeCallHandoff(
+        session: SessionRow,
+        segments: List<SegmentRow>,
+        receipt: Handoff_receipt,
+    ) {
+        q.transaction {
+            q.insertRecordingSession(
+                recording_id = session.recording_id,
+                workspace_id = session.workspace_id,
+                device_id = session.device_id,
+                meeting_id = session.meeting_id,
+                brand_id = session.brand_id,
+                started_at = session.started_at,
+                ended_at = session.ended_at,
+                duration_ms = session.duration_ms,
+                segment_count = session.segment_count,
+                consent_version = session.consent_version,
+                audio_expires_at = session.audio_expires_at,
+                transcript_expires_at = session.transcript_expires_at,
+                interrupted_at = session.interrupted_at,
+            )
+            segments.forEach { segment ->
+                q.insertRecordingSegment(
+                    recording_id = segment.recording_id,
+                    idx = segment.idx,
+                    start_ms = segment.start_ms,
+                    end_ms = segment.end_ms,
+                    file_path = segment.file_path,
+                    local_digest = segment.local_digest,
+                    state = segment.state,
+                    attempts = segment.attempts,
+                    failure = segment.failure,
+                    transcribed_at = segment.transcribed_at,
+                    audio_removed = segment.audio_removed,
+                )
+            }
+            q.insertHandoffReceipt(
+                handoff_id = receipt.handoff_id,
+                received_at = receipt.received_at,
+                status = receipt.status,
+                recording_id = receipt.recording_id,
+                reason = receipt.reason,
+            )
+        }
+    }
+
+    fun saveHandoffReceipt(receipt: Handoff_receipt) {
+        q.insertHandoffReceipt(
+            handoff_id = receipt.handoff_id,
+            received_at = receipt.received_at,
+            status = receipt.status,
+            recording_id = receipt.recording_id,
+            reason = receipt.reason,
+        )
+    }
+
     // ---------------------------------------------------------------- 給畫面的 Flow（只讀這裡，畫面不碰 SQL）
 
     fun latestSessionFlow(): Flow<SessionRow?> = q.selectLatestRecordingSession().asFlow().mapToOneOrNull(Dispatchers.IO)

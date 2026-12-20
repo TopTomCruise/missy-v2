@@ -13,6 +13,18 @@
     <!-- 票 #185：只讀手機上已同步的行事曆，不要求寫入權限。 -->
     <uses-permission android:name="android.permission.READ_CALENDAR" />
 
+    <!-- 票 #181：通話結束後小 app（recorder-helper）把 16 kHz 單聲道 WAV 交進來。
+         權限是 signature：只有同一把 key 簽的小 app 送得到這裡，其他 App 一律被系統擋。 -->
+    <permission
+        android:name="com.toptomcruise.missy.v2.permission.RECORDER_HANDOFF"
+        android:protectionLevel="signature" />
+    <uses-permission android:name="com.toptomcruise.missy.v2.permission.RECORDER_HANDOFF" />
+
+    <!-- 票 #183：targetSdk 36 的套件可見性下，查助手安裝與簽章要宣告這一個套件，不放大到其他 App。 -->
+    <queries>
+        <package android:name="com.toptomcruise.missy.recorderhelper" />
+    </queries>
+
     <application
         android:name=".MissyApp"
         android:allowBackup="false"
@@ -62,6 +74,17 @@
                 <action android:name="android.intent.action.TIME_SET" />
                 <action android:name="android.intent.action.TIMEZONE_CHANGED" />
                 <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
+
+        <!-- 通話交接（票 #181）：App 沒開著也收得到。顯式廣播 + 簽章權限，沒有其他 App 送得進來。 -->
+        <receiver
+            android:name=".data.handoff.RecorderHandoffReceiver"
+            android:exported="true"
+            android:permission="com.toptomcruise.missy.v2.permission.RECORDER_HANDOFF">
+            <intent-filter>
+                <action android:name="com.toptomcruise.missy.recorder.action.HANDOFF" />
+                <action android:name="com.toptomcruise.missy.recorder.action.CALL_STARTED" />
             </intent-filter>
         </receiver>
     </application>

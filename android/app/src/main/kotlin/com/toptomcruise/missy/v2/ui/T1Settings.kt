@@ -65,10 +65,17 @@ fun SettingsScreen(ui: T1Ui, actions: T1Actions) {
                     .padding(start = MissySpacing.pageGutter, end = MissySpacing.pageGutter, bottom = 112.dp),
             ) {
                 T1Text(
-                    "Google 與 Gmail",
+                    "錄音",
                     MissyType.label,
                     MissyColors.textSecondary,
                     Modifier.padding(top = MissySpacing.x20, bottom = MissySpacing.x8),
+                )
+                CallHelperSettingsRow(ui.callHelper, actions)
+                T1Text(
+                    "Google 與 Gmail",
+                    MissyType.label,
+                    MissyColors.textSecondary,
+                    Modifier.padding(top = MissySpacing.x28, bottom = MissySpacing.x8),
                 )
                 GmailSettingsCard(ui, actions)
                 T1Text(

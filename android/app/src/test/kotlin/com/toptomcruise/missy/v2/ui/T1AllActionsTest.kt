@@ -354,5 +354,12 @@ class T1AllActionsTest {
         override fun askDisconnectGmail() = record("askDisconnectGmail")
         override fun cancelDisconnectGmail() = record("cancelDisconnectGmail")
         override fun confirmDisconnectGmail() = record("confirmDisconnectGmail")
+        override fun openCallHelperPage() = record("openCallHelperPage")
+        override fun closeCallHelperPage() = record("closeCallHelperPage")
+        override fun recheckCallHelper() = record("recheckCallHelper")
+        override fun openCallHelperApp() = record("openCallHelperApp")
+        override fun openCallHelperDownloadNotice() = record("openCallHelperDownloadNotice")
+        override fun openCallHelperUpdateNotice() = record("openCallHelperUpdateNotice")
+        override fun dismissCallHelperSheet() = record("dismissCallHelperSheet")
     }
 }

@@ -1,0 +1,8 @@
+-- 助手交接的收據（票 #181）。舊資料不動：只補一張表，重開後同一份重送認得回同一場。
+CREATE TABLE IF NOT EXISTS handoff_receipt (
+  handoff_id TEXT NOT NULL PRIMARY KEY,
+  received_at INTEGER NOT NULL,
+  status TEXT NOT NULL,
+  recording_id TEXT,
+  reason TEXT
+);
