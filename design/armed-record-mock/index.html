@@ -1,0 +1,1905 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Missy V2 待錄（票 #195）— 互動示意稿</title>
+<style>
+/* Tokens: DESIGN.md §3 */
+:root {
+  --canvas: #E9EBEC; --raised: #FFFFFF; --raised-glass: rgba(255,255,255,0.80);
+  --nav-glass-fallback: rgba(255,255,255,0.92); --missy-entry: rgba(255,255,255,0.92);
+  --sunken: #E0E3E4; --border-subtle: #E2E5E6; --border-strong: #D3D7D9; --border-ui: #7D7C82;
+  --ink: #26222F; --mut: #595D61; --inv: #FFFFFF; --icon-muted: #7D7C82;
+  --pen: #2F5FD0; --pen-tint: #E8EEFC;
+  --hl: #EBB800; --hl-tint: #FFF4C2; --hl-text: #735600;
+  --done: #237A49; --done-tint: #E6F3EC;
+  --now: #EC5216; --now-text: #B23C0B; --now-tint: #FFEDE5;
+  --rec: #D42F25; --scrim: rgba(38,34,47,0.36);
+  --missy: #A39DBC; --missy-tint: #E9E6F0; --missy-glow: #CFC8E6; --blush: #F4B9C1;
+  --stack-1: #F4F5F6; --stack-2: #EEF0F1;
+  --sky-day-0: #E3DDF2; --sky-day-1: #EFE3EA;
+  --b1-ink: #8A5426; --b1-tint: #F6E9DC;
+  --b2-ink: #3B7354; --b2-tint: #E3F0E8;
+  --b3-ink: #9A3F2E; --b3-tint: #F5E3DF;
+  --shadow-next: 0 8px 24px -12px rgba(38,34,47,0.18);
+  --shadow-missy: 0 8px 22px rgba(163,157,188,0.38);
+  --shadow-sheet: 0 -8px 32px rgba(38,34,47,0.12);
+  --ease-enter: cubic-bezier(0.23,1,0.32,1);
+  --ease-sheet: cubic-bezier(0.32,0.72,0,1);
+  --k: 1;
+}
+*, *::before, *::after { box-sizing: border-box; }
+html, body { margin: 0; padding: 0; }
+body { background: #F4F4F5; color: var(--ink); font-family: "Noto Sans TC","PingFang TC","Microsoft JhengHei",system-ui,sans-serif; -webkit-font-smoothing: antialiased; overflow-x: hidden; }
+button, input, textarea { font: inherit; color: inherit; }
+button { text-align: inherit; }
+button:focus-visible, input:focus-visible, textarea:focus-visible, [tabindex="0"]:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+.nw { white-space: nowrap; }
+.tnum { font-variant-numeric: tabular-nums; }
+[hidden] { display: none !important; }
+.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0,0,0,0); white-space: nowrap; border: 0; }
+.flex1 { flex: 1; min-width: 0; }
+
+/* ---------- 示意稿外殼（不是 App 畫面） ---------- */
+.page { max-width: 1240px; margin: 0 auto; padding: 20px 20px 64px; }
+.page-head h1 { font-size: 22px; line-height: 30px; font-weight: 600; margin: 0 0 4px; }
+.honest { font-size: 14px; line-height: 1.65; color: var(--mut); margin: 0 0 12px; }
+.honest b { color: var(--ink); }
+.ctrl { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; background: var(--raised); border: 1px solid var(--border-subtle); border-radius: 16px; padding: 10px 14px; margin-bottom: 16px; }
+.ctrl label { font-size: 13px; font-weight: 700; color: var(--mut); display: inline-flex; gap: 8px; align-items: center; }
+.seg { display: inline-flex; background: var(--sunken); border-radius: 12px; padding: 3px; gap: 2px; }
+.seg button { border: 0; background: transparent; border-radius: 9px; min-height: 36px; padding: 0 12px; font-size: 13px; font-weight: 600; cursor: pointer; }
+.seg button.on { background: var(--raised); box-shadow: 0 1px 2px rgba(38,34,47,0.12); }
+.ctrl select { min-height: 36px; border-radius: 10px; border: 1.5px solid var(--border-strong); background: var(--raised); padding: 0 8px; font-size: 14px; max-width: 100%; }
+.mbtn { min-height: 36px; border-radius: 18px; border: 1.5px solid var(--border-strong); background: var(--raised); padding: 0 12px; font-size: 13px; font-weight: 600; cursor: pointer; }
+.layout { display: grid; grid-template-columns: 412px minmax(0,1fr); gap: 24px; align-items: start; }
+@media (max-width: 980px) { .layout { grid-template-columns: minmax(0,1fr); } }
+.side { display: grid; gap: 12px; min-width: 0; }
+.panel { background: var(--raised); border: 1px solid var(--border-subtle); border-radius: 16px; padding: 12px 14px; }
+.panel > summary { cursor: pointer; font-weight: 700; font-size: 15px; min-height: 36px; display: flex; align-items: center; }
+.panel h3 { font-size: 15px; margin: 4px 0 8px; }
+.sim-row { display: flex; flex-wrap: wrap; gap: 8px; }
+.cur-state { font-size: 14px; line-height: 1.65; }
+.cur-state b { font-size: 16px; }
+.cur-state dl { display: grid; grid-template-columns: 84px minmax(0,1fr); gap: 4px 8px; margin: 8px 0 0; }
+.cur-state dt { color: var(--mut); font-weight: 700; font-size: 13px; }
+.cur-state dd { margin: 0; overflow-wrap: anywhere; }
+.flow-rail { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 4px; }
+.flow-rail span { font-size: 12px; font-weight: 700; padding: 4px 8px; border-radius: 8px; background: var(--sunken); }
+.flow-rail span.on { background: var(--ink); color: var(--inv); }
+.state-nav { display: grid; gap: 10px; }
+.state-nav .grp { font-size: 12px; font-weight: 700; color: var(--mut); margin-top: 4px; }
+.state-nav .btns { display: flex; flex-wrap: wrap; gap: 6px; }
+.state-nav button { border: 1.5px solid var(--border-strong); background: var(--raised); border-radius: 10px; min-height: 36px; padding: 4px 10px; font-size: 13px; cursor: pointer; text-align: left; }
+.state-nav button.on { border-color: var(--ink); background: var(--ink); color: var(--inv); }
+.tscroll { overflow-x: auto; max-height: 70vh; }
+.slist { width: 100%; border-collapse: collapse; font-size: 13px; line-height: 1.55; }
+.slist th, .slist td { border-top: 1px solid var(--border-subtle); padding: 8px 6px; vertical-align: top; text-align: left; }
+.slist th { font-size: 12px; color: var(--mut); position: sticky; top: 0; background: var(--raised); }
+.slist td:first-child { white-space: nowrap; font-weight: 700; }
+.ptable { width: 100%; border-collapse: collapse; font-size: 13px; line-height: 1.5; }
+.ptable th, .ptable td { text-align: left; vertical-align: top; padding: 4px 8px 4px 0; border-bottom: 1px solid var(--border-subtle); }
+.ptable .cat td { background: var(--sunken); font-weight: 700; padding: 4px 8px; }
+.ptable td:nth-child(2) { white-space: normal; }
+.qlist { margin: 0; padding-left: 20px; font-size: 14px; line-height: 1.65; }
+.qlist li { margin-bottom: 8px; }
+.gap-list { margin: 0; padding-left: 20px; font-size: 13px; line-height: 1.6; }
+.gap-list li { margin-bottom: 8px; }
+.gap-list b { color: var(--ink); }
+
+/* ---------- 手機（412px 寬） ---------- */
+.phone { width: 412px; height: 915px; border-radius: 28px; overflow: hidden; overflow: clip; position: relative; background: var(--canvas); isolation: isolate; font-size: calc(16px * var(--k)); line-height: 1.5; color: var(--ink); box-shadow: 0 18px 48px -16px rgba(38,34,47,0.22); }
+.phone.w360 { width: 360px; }
+.phone-screen { position: absolute; inset: 0; display: flex; flex-direction: column; background: var(--canvas); overflow: hidden; overflow: clip; }
+.sky-bg { position: absolute; top: 0; left: 0; right: 0; height: 380px; background: linear-gradient(180deg, var(--sky-day-0) 0%, var(--sky-day-1) 54%, var(--canvas) 100%); z-index: 0; pointer-events: none; }
+.ghost-word { position: absolute; right: -18px; top: 34px; font-size: calc(176px * var(--k)); line-height: 0.95; font-weight: 900; color: rgba(38,34,47,0.05); z-index: 0; pointer-events: none; user-select: none; font-variant-numeric: tabular-nums; }
+.sbar { height: 28px; flex: none; display: flex; justify-content: space-between; align-items: center; padding: 0 24px; font-size: calc(13px * var(--k)); font-weight: 600; position: relative; z-index: 4; font-variant-numeric: tabular-nums; }
+.topbar { display: flex; align-items: center; min-height: 56px; padding: 4px 4px 4px 16px; gap: 4px; flex: none; position: relative; z-index: 4; }
+.topbar.has-back { padding-left: 4px; }
+.topbar-title { flex: 1 1 auto; min-width: 0; margin: 0; font-size: calc(26px * var(--k)); line-height: 1.3; font-weight: 500; overflow-wrap: anywhere; }
+.topbar.sub .topbar-title { font-size: calc(18px * var(--k)); line-height: 1.44; font-weight: 600; }
+.topbar-right { display: flex; align-items: center; gap: 2px; flex: none; margin-left: auto; }
+.status-chip { display: inline-flex; align-items: center; min-height: 48px; padding: 0 4px; border: 0; background: transparent; cursor: pointer; font-size: calc(13px * var(--k)); line-height: 1.3; font-weight: 700; color: var(--ink); }
+.status-chip .chip-pill { display: inline-flex; align-items: center; gap: 4px; padding: 4px 8px; border-radius: 999px; background: var(--raised); border: 1px solid var(--border-subtle); white-space: nowrap; }
+.status-chip .chip-pill.armed-on { border-color: var(--ink); }
+.status-dot { width: 8px; height: 8px; border-radius: 50%; flex: none; }
+.status-dot.armed { border: 1.5px solid var(--ink); }
+.status-dot.armed-on { background: var(--ink); }
+.status-dot.rec { background: var(--rec); }
+.ib { width: 48px; height: 48px; border: 0; background: transparent; border-radius: 24px; display: grid; place-items: center; flex: none; cursor: pointer; color: inherit; transition: transform 160ms var(--ease-enter); }
+.ib:active { transform: scale(0.94); }
+svg.i { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; flex: none; display: block; }
+svg.i.right, svg.i.chev { color: var(--icon-muted); }
+svg.i.i14 { width: 14px; height: 14px; }
+svg.i.i18 { width: 18px; height: 18px; }
+.pscr { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; padding: 4px 16px 32px; position: relative; z-index: 2; scrollbar-width: none; overscroll-behavior: contain; }
+.pscr::-webkit-scrollbar { display: none; }
+.pscr.no-nav { padding-bottom: 32px; }
+.pscr.with-nav { padding-bottom: 112px; }
+.pscr.has-bar { padding-bottom: 112px; }
+.pscr.has-fab { padding-bottom: 96px; }
+
+.bnav { position: absolute; left: 0; right: 0; bottom: 0; background: var(--nav-glass-fallback); border-top: 1px solid rgba(255,255,255,0.95); padding: 8px 8px 12px; display: flex; justify-content: space-around; align-items: center; z-index: 12; }
+.bnav-tab { border: 0; background: transparent; display: flex; flex-direction: column; align-items: center; gap: 2px; min-width: 88px; min-height: 52px; color: var(--mut); font-size: calc(12px * var(--k)); font-weight: 700; cursor: pointer; padding: 0; }
+.bnav-tab .np { width: 56px; height: 30px; border-radius: 999px; display: grid; place-items: center; }
+.bnav-tab.on { color: var(--ink); }
+.bnav-tab.on .np { background: var(--ink); color: var(--inv); }
+.bnav-tab svg.i { width: 22px; height: 22px; }
+.missy-nav-btn { width: 64px; height: 64px; border-radius: 50%; border: 1.5px solid #FFF; background: var(--missy-entry); box-shadow: var(--shadow-missy); display: grid; place-items: center; margin-top: -18px; position: relative; cursor: pointer; padding: 0; }
+
+/* 字級（12 階，隨 --k 放大） */
+.t-entity { font-size: calc(24px * var(--k)); line-height: 1.34; font-weight: 500; margin: 0; overflow-wrap: anywhere; }
+.t-card { font-size: calc(22px * var(--k)); line-height: 1.32; font-weight: 500; margin: 0; overflow-wrap: anywhere; }
+.t-sec { font-size: calc(18px * var(--k)); line-height: 1.44; font-weight: 600; margin: 0; overflow-wrap: anywhere; }
+.t-row { font-size: calc(16px * var(--k)); line-height: 1.5; font-weight: 500; overflow-wrap: anywhere; }
+.t-body { font-size: calc(16px * var(--k)); line-height: 1.55; font-weight: 400; overflow-wrap: anywhere; margin: 0; }
+.t-meta { font-size: calc(14px * var(--k)); line-height: 1.5; font-weight: 400; color: var(--mut); overflow-wrap: anywhere; margin: 0; }
+.t-lbl { font-size: calc(13px * var(--k)); line-height: 1.4; font-weight: 700; color: var(--mut); overflow-wrap: anywhere; }
+.t-micro { font-size: calc(12px * var(--k)); line-height: 1.34; font-weight: 700; color: var(--mut); overflow-wrap: anywhere; }
+.hl-text { color: var(--hl-text); }
+.ink-text { color: var(--ink); }
+
+/* 動作入口：膠囊、整列、48 圖示 */
+.pill { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 40px; max-width: 100%; border-radius: 18px; padding: 8px 16px; border: 1.5px solid var(--border-strong); background: var(--raised); color: var(--ink); font-size: calc(14px * var(--k)); line-height: 1.35; font-weight: 500; cursor: pointer; position: relative; text-align: center; white-space: normal; transition: transform 160ms var(--ease-enter), background-color 160ms, border-color 160ms; }
+.pill::after { content: ""; position: absolute; inset: -4px -2px; }
+.pill:active { transform: scale(0.97); }
+.pill.ink { background: var(--ink); border-color: var(--ink); color: var(--inv); font-weight: 600; }
+.pill.rec { background: var(--rec); border-color: var(--rec); color: var(--inv); font-weight: 600; }
+.pill.lg { min-height: 48px; border-radius: 24px; padding: 12px 20px; font-size: calc(15px * var(--k)); font-weight: 600; }
+.pill.lg::after { inset: 0; }
+.pill.full { width: 100%; }
+.pill.sm { min-height: 36px; padding: 4px 12px; font-size: calc(13px * var(--k)); border-radius: 18px; }
+.pill.sm::after { inset: -6px -2px; }
+.pill:disabled { background: var(--sunken); border-color: transparent; color: var(--mut); cursor: default; transform: none; }
+.pill:disabled::after { display: none; }
+.pill.ink:disabled { background: var(--sunken); border-color: transparent; color: var(--mut); }
+.pill svg.i { width: 18px; height: 18px; }
+.tap-row { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 56px; padding: 8px 12px; border: 0; background: transparent; border-radius: 16px; cursor: pointer; text-align: left; color: var(--ink); }
+.acts-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.chip-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.meta-line { display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: center; }
+.chip { display: inline-flex; align-items: center; gap: 4px; padding: 4px 8px; border-radius: 8px; font-size: calc(12px * var(--k)); line-height: 1.34; font-weight: 700; white-space: normal; overflow-wrap: anywhere; max-width: 100%; }
+.chip svg.i { width: 14px; height: 14px; }
+.chip-sunk { background: var(--sunken); color: var(--ink); }
+.chip-hl { background: var(--hl-tint); color: var(--hl-text); box-shadow: inset 0 0 0 1.5px rgba(115,86,0,0.6); }
+.chip-done { background: var(--done-tint); color: var(--done); }
+.chip-pen { background: var(--pen-tint); color: var(--pen); }
+.chip-rec { background: rgba(212,47,37,0.12); color: var(--rec); }
+.ico-circle { width: 40px; height: 40px; border-radius: 50%; background: var(--sunken); color: var(--ink); display: grid; place-items: center; flex: none; }
+.ico-circle.small { width: 36px; height: 36px; }
+.ico-circle.small svg.i { width: 20px; height: 20px; }
+.mono { display: inline-grid; place-items: center; border-radius: 50%; font-weight: 700; flex: none; }
+.mono.m28 { width: 28px; height: 28px; font-size: calc(14px * var(--k)); }
+.mono.m40 { width: 40px; height: 40px; font-size: calc(18px * var(--k)); }
+.mono.b1 { background: var(--b1-tint); color: var(--b1-ink); }
+.mono.b2 { background: var(--b2-tint); color: var(--b2-ink); }
+
+/* 卡片與內文 */
+.card { background: var(--raised); border: 1px solid var(--border-subtle); border-radius: 20px; padding: 16px; display: grid; gap: 12px; margin-bottom: 16px; }
+.dcard { background: var(--raised); border-radius: 24px; padding: 16px; display: grid; grid-template-columns: minmax(0,1fr); gap: 12px; position: relative; }
+.dcard.next { box-shadow: var(--shadow-next); }
+.dcard.next.is-updated { box-shadow: 0 0 0 1.5px var(--ink), var(--shadow-next); }
+.sec-label { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 24px 0 8px; }
+.sec-label:first-child { margin-top: 4px; }
+.sec-label-sub { margin: 20px 0 8px; }
+.one-liner { display: flex; align-items: center; gap: 10px; background: var(--raised-glass); border: 1px solid #FFF; border-radius: 16px; padding: 12px 16px; margin-bottom: 16px; }
+.none-next { margin: 4px 4px 0; color: var(--ink); }
+.todo-card { padding: 4px 16px; gap: 0; }
+.plain-todo { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; padding: 12px 0; }
+.plain-todo + .plain-todo { border-top: 1px solid var(--border-subtle); }
+.plain-todo .t-meta { flex: none; text-align: right; }
+.empty-inline { padding: 14px 0; color: var(--mut); font-size: calc(14px * var(--k)); line-height: 1.5; }
+
+/* 首頁：待錄提示、下一場、處理中卡、草稿卡 */
+.home-prompt { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; background: var(--raised); border: 1px solid var(--border-subtle); border-radius: 16px; padding: 12px 16px; margin-bottom: 16px; }
+.home-prompt .t-body { flex: 1 1 160px; min-width: 0; }
+.next-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.next-kicker, .next-when { color: var(--now-text); }
+.next-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.next-meta .time { font-size: calc(18px * var(--k)); line-height: 1.44; font-weight: 500; }
+.proc-home-card { margin-bottom: 0; }
+.proc-head { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.proc-head .grow { flex: 1; min-width: 0; display: grid; gap: 4px; }
+.proc-inner { display: flex; align-items: center; gap: 12px; background: var(--sunken); border-radius: 12px; padding: 12px; min-width: 0; }
+.proc-inner .grow { flex: 1; min-width: 0; display: grid; gap: 2px; }
+.proc-inner .pill { flex: none; }
+.seg-bar { display: grid; gap: 3px; }
+.seg-bar i { height: 8px; border-radius: 999px; background: var(--border-strong); }
+.seg-bar i.ok { background: var(--ink); }
+.seg-bar i.now { background: var(--missy); }
+.draft-home { padding: 20px; gap: 12px; margin-bottom: 0; }
+.draft-top { display: flex; align-items: flex-start; gap: 4px; }
+.draft-top .tap-body { flex: 1; min-width: 0; display: grid; gap: 8px; border: 0; background: transparent; padding: 0; text-align: left; cursor: pointer; color: inherit; }
+.draft-top .ib { margin-top: -8px; margin-right: -8px; flex: none; }
+.draft-idline { display: flex; align-items: flex-start; gap: 8px; min-width: 0; }
+.draft-idline .grow { flex: 1; min-width: 0; display: grid; gap: 2px; }
+.draft-peek { height: 36px; overflow: hidden; display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; pointer-events: none; -webkit-mask-image: linear-gradient(180deg, rgba(0,0,0,1) 30%, rgba(0,0,0,0) 100%); mask-image: linear-gradient(180deg, rgba(0,0,0,1) 30%, rgba(0,0,0,0) 100%); }
+.draft-peek .pk-txt { display: grid; gap: 2px; min-width: 0; }
+.draft-acts { display: flex; align-items: flex-end; gap: 4px; }
+.draft-acts .acts-row { flex: 1; min-width: 0; }
+.draft-expand { width: 48px; height: 48px; border: 0; background: transparent; display: grid; place-items: center; cursor: pointer; flex: none; padding: 0; }
+.draft-expand .arrow { width: 36px; height: 36px; border-radius: 50%; border: 1.5px solid var(--border-strong); background: var(--raised); display: grid; place-items: center; transition: transform 200ms var(--ease-enter); color: var(--ink); pointer-events: none; }
+.draft-expand .arrow.up { transform: rotate(180deg); }
+.draft-expand .arrow svg.i { width: 22px; height: 22px; }
+.in-exp { background: var(--sunken); border-radius: 12px; padding: 4px; display: grid; }
+.in-exp .tap-row { min-height: 56px; }
+.in-exp .tap-row + .tap-row { border-top: 1px solid var(--border-subtle); }
+.tap-row-body { flex: 1; min-width: 0; display: grid; gap: 2px; }
+.hairline { height: 1px; background: var(--border-subtle); margin: 0; }
+
+/* 設定、狀態卡、清單 */
+.setting-card { padding: 4px 16px; gap: 0; }
+.setting-row { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 56px; padding: 12px 0; border: 0; background: transparent; text-align: left; cursor: pointer; color: var(--ink); border-radius: 12px; }
+.setting-row + .setting-row { border-top: 1px solid var(--border-subtle); }
+.setting-row .grow { flex: 1; min-width: 0; display: grid; gap: 2px; }
+.setting-sec { margin: 20px 0 8px; }
+.setting-sec:first-child { margin-top: 4px; }
+.status-card { padding: 16px; gap: 12px; border-radius: 20px; }
+.status-card h2 { margin: 0; }
+.status-card.warn { background: var(--hl-tint); border-color: transparent; gap: 8px; }
+.status-head { display: flex; align-items: flex-start; gap: 10px; min-width: 0; }
+.status-head h2 { margin: 0; min-width: 0; }
+.status-head svg.i { color: var(--hl-text); margin-top: 2px; }
+.status-card.warn .t-body { color: var(--ink); }
+.cal-card { padding: 0 16px; gap: 0; }
+.cal-row { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 64px; padding: 12px 0; border: 0; background: transparent; text-align: left; cursor: pointer; color: var(--ink); }
+.cal-row + .cal-row { border-top: 1px solid var(--border-subtle); }
+.cal-row .grow { flex: 1; min-width: 0; display: grid; gap: 2px; }
+.cbx { width: 22px; height: 22px; border-radius: 6px; border: 1.5px solid var(--border-ui); background: var(--raised); display: grid; place-items: center; flex: none; transition: background-color 160ms, border-color 160ms; }
+.cbx svg.i { width: 16px; height: 16px; stroke-width: 2.4; color: var(--inv); opacity: 0; transition: opacity 120ms; }
+.cal-row[aria-checked="true"] .cbx { background: var(--ink); border-color: var(--ink); }
+.cal-row[aria-checked="true"] .cbx svg.i { opacity: 1; }
+.list-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; margin: 8px 0 8px; }
+.action-bar { position: absolute; left: 0; right: 0; bottom: 0; padding: 12px 16px 20px; background: var(--canvas); border-top: 1px solid var(--border-subtle); z-index: 11; display: grid; gap: 8px; }
+.action-bar .pill.ink { width: 100%; }
+
+/* 待錄清單 */
+.remind-card { padding: 4px 16px; gap: 0; }
+.remind-row { display: flex; align-items: center; gap: 12px; min-height: 56px; padding: 10px 0; }
+.remind-row + .remind-row { border-top: 1px solid var(--border-subtle); }
+.remind-time { flex: none; min-width: 52px; font-size: calc(16px * var(--k)); line-height: 1.5; font-weight: 700; font-variant-numeric: tabular-nums; }
+.remind-row .grow { flex: 1; min-width: 0; display: grid; gap: 2px; }
+.remind-row.is-updated { background: var(--sunken); border-radius: 12px; padding-left: 10px; padding-right: 10px; margin: 0 -10px; box-shadow: inset 0 0 0 1.5px var(--ink); }
+.remind-row.is-updated + .remind-row { border-top-color: transparent; }
+.remind-row .row-chip { flex: none; max-width: 46%; justify-content: center; }
+.remind-row.is-updated .row-chip { background: var(--raised); }
+
+/* 通知鎖定畫面（系統示意） */
+.lock-bg { position: absolute; inset: 0; z-index: 0; pointer-events: none; background: linear-gradient(180deg, var(--sky-day-0) 0%, var(--sky-day-1) 46%, var(--canvas) 100%); }
+.lock-screen { position: absolute; inset: 0; z-index: 1; display: flex; flex-direction: column; }
+.lock-clock { flex: none; padding: 24px 24px 0; text-align: center; }
+.lock-time { font-size: calc(84px * var(--k)); line-height: 1.05; font-weight: 500; letter-spacing: -2px; font-variant-numeric: tabular-nums; }
+.lock-date { font-size: calc(16px * var(--k)); line-height: 1.5; font-weight: 500; color: var(--mut); }
+.lock-notifs { flex: 1; min-height: 0; padding: 20px 12px 0; display: grid; gap: 8px; align-content: start; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; }
+.lock-notifs::-webkit-scrollbar { display: none; }
+.lock-note-wrap { flex: none; padding: 12px 24px 20px; text-align: center; }
+.lock-note { display: inline-flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 6px; font-size: calc(14px * var(--k)); line-height: 1.5; font-weight: 700; color: var(--mut); }
+.lock-note svg.i { width: 16px; height: 16px; }
+.notif { width: 100%; background: #F7F7F8; border: 0; border-radius: 20px; box-shadow: 0 10px 28px rgba(18,18,21,0.25); color: #1B1B1F; animation: notifIn 300ms var(--ease-enter); overflow: hidden; margin: 0; padding: 0; display: block; text-align: left; cursor: pointer; }
+@keyframes notifIn { from { transform: translateY(-24px); opacity: 0; } to { transform: none; opacity: 1; } }
+.notif-open { display: grid; grid-template-columns: 36px minmax(0,1fr); gap: 4px 12px; width: 100%; background: transparent; border: 0; padding: 14px 16px; cursor: pointer; text-align: left; color: inherit; }
+.notif .app { grid-column: 2; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: calc(12px * var(--k)); line-height: 1.3; color: #46464C; }
+.notif .ico { grid-row: 1 / span 4; width: 36px; height: 36px; border-radius: 50%; background: var(--missy-tint); display: grid; place-items: center; }
+.notif .ttl { grid-column: 2; font-size: calc(15px * var(--k)); line-height: 1.4; font-weight: 600; overflow-wrap: anywhere; }
+.notif .txt { grid-column: 2; font-size: calc(14px * var(--k)); line-height: 1.45; color: #46464C; overflow-wrap: anywhere; }
+.notif .notif-meta { grid-column: 2; font-size: calc(12px * var(--k)); line-height: 1.33; color: var(--mut); font-weight: 700; }
+.rec-dot-sm { width: 8px; height: 8px; border-radius: 50%; background: var(--rec); flex: none; }
+.notif-actions { display: flex; justify-content: flex-end; padding: 0 16px 12px; }
+.notif-actions .pill { background: #F7F7F8; }
+
+/* 收音畫面（RecordingColors 局部微暗模式） */
+.rec-screen { position: absolute; inset: 0; z-index: 5; background: #121215; color: #F4F4F5; display: flex; flex-direction: column; }
+.rec-screen .sbar { color: #A1A1A8; }
+.rec-top { display: flex; align-items: center; min-height: 56px; padding: 4px 8px 4px 4px; gap: 4px; flex: none; }
+.rec-top .ib { color: #F4F4F5; }
+.rec-top .t-sec { flex: 1; min-width: 0; }
+.rec-live { display: inline-flex; align-items: center; gap: 6px; background: rgba(255,69,58,0.16); color: #FF453A; border-radius: 999px; padding: 4px 10px; font-size: calc(13px * var(--k)); line-height: 1.4; font-weight: 700; }
+.rec-dot { width: 8px; height: 8px; border-radius: 50%; background: #FF453A; flex: none; }
+.rec-body { flex: 1; min-height: 0; overflow-y: auto; padding: 0 20px 16px; display: flex; flex-direction: column; scrollbar-width: none; }
+.rec-body::-webkit-scrollbar { display: none; }
+.rec-ident { display: grid; gap: 4px; margin-top: 4px; }
+.rec-lbl { color: #A1A1A8; }
+.rec-title { margin: 0; font-size: calc(24px * var(--k)); line-height: 1.34; font-weight: 500; overflow-wrap: anywhere; }
+.rec-meta { font-size: calc(14px * var(--k)); line-height: 1.5; color: #A1A1A8; }
+.rec-chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+.rec-chip { background: #1E1E23; border: 1px solid #34343B; color: #F4F4F5; }
+.rec-chip.red { background: rgba(255,69,58,0.16); border-color: transparent; color: #FF453A; }
+.rec-center { display: flex; flex-direction: column; align-items: center; margin-top: 16px; }
+.rec-timer { margin-top: 12px; font-size: calc(84px * var(--k)); line-height: 1.05; font-weight: 500; font-variant-numeric: tabular-nums; letter-spacing: -1px; }
+.rec-waves { display: flex; align-items: center; gap: 4px; width: 100%; height: 64px; padding: 8px 8px; margin-top: 8px; }
+.rec-waves i { flex: 1; border-radius: 999px; background: rgba(244,244,245,0.85); }
+.rec-times { display: flex; justify-content: space-between; gap: 8px; width: 100%; margin-top: 4px; color: #A1A1A8; font-size: calc(12px * var(--k)); line-height: 1.34; font-weight: 700; }
+.rec-track { width: 100%; height: 8px; border-radius: 999px; background: #2A2A30; margin-top: 12px; overflow: hidden; }
+.rec-track i { display: block; height: 8px; border-radius: 999px; background: #FF453A; }
+.rec-stored { display: flex; align-items: center; width: 100%; margin-top: 16px; background: #1E1E23; border: 1px solid #34343B; border-radius: 12px; padding: 12px; font-size: calc(14px * var(--k)); line-height: 1.5; color: #F4F4F5; }
+.rec-actions { flex: none; padding: 8px 20px 24px; display: grid; gap: 10px; }
+.pill.rec-stop { background: #F4F4F5; border-color: #F4F4F5; color: #121215; font-weight: 600; min-height: 52px; border-radius: 26px; font-size: calc(16px * var(--k)); }
+.pill.rec-ext { background: #1E1E23; border-color: #34343B; color: #F4F4F5; min-height: 48px; border-radius: 24px; font-size: calc(16px * var(--k)); font-weight: 500; }
+
+/* 底部面板 */
+.sheet-scrim { position: absolute; inset: 0; background: var(--scrim); z-index: 40; animation: fadeIn 200ms ease-out; }
+.missy-sheet { position: absolute; left: 0; right: 0; bottom: 0; background: var(--raised); border-radius: 24px 24px 0 0; box-shadow: var(--shadow-sheet); max-height: 92%; display: flex; flex-direction: column; z-index: 41; overflow: hidden; color: var(--ink); }
+.sheet-handle { width: 36px; height: 4px; border-radius: 999px; background: var(--border-strong); margin: 8px auto 2px; flex: none; }
+.sheet-head { display: flex; align-items: center; min-height: 56px; padding: 0 4px 0 16px; gap: 8px; flex: none; }
+.sheet-head h4 { flex: 1; min-width: 0; margin: 0; font-size: calc(18px * var(--k)); line-height: 1.44; font-weight: 600; overflow-wrap: anywhere; }
+.sheet-body { flex: 1; min-height: 0; overflow-y: auto; padding: 8px 16px 16px; display: grid; gap: 12px; align-content: start; overscroll-behavior: contain; }
+.sheet-actions { flex: none; padding: 12px 16px 20px; display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; border-top: 1px solid var(--border-subtle); background: var(--raised); }
+.sheet-actions .pill { flex: 1 1 auto; }
+.sheet-in { animation: sheetIn 420ms var(--ease-sheet); }
+@keyframes sheetIn { from { transform: translateY(100%); } to { transform: none; } }
+@keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+
+/* 系統權限對話框（系統示意） */
+.os-scrim { position: absolute; inset: 0; background: rgba(18,18,21,0.48); z-index: 60; animation: fadeIn 160ms ease-out; }
+.os-dialog { position: absolute; left: 20px; right: 20px; top: 50%; transform: translateY(-50%); z-index: 61; background: #F7F7F8; color: #1B1B1F; border-radius: 24px; padding: 20px 20px 12px; display: grid; gap: 8px; box-shadow: 0 18px 48px rgba(18,18,21,0.35); }
+.os-ic { width: 40px; height: 40px; border-radius: 50%; background: var(--missy-tint); display: grid; place-items: center; }
+.os-title { font-size: calc(18px * var(--k)); line-height: 1.4; font-weight: 600; overflow-wrap: anywhere; }
+.os-sub { font-size: calc(14px * var(--k)); line-height: 1.5; color: #46464C; overflow-wrap: anywhere; }
+.os-actions { display: flex; justify-content: flex-end; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
+.os-actions .pill { background: #F7F7F8; }
+
+/* 快訊 */
+.snack-wrap { position: absolute; left: 12px; right: 12px; bottom: 24px; z-index: 50; pointer-events: none; }
+.snack { background: var(--ink); color: var(--inv); border-radius: 16px; min-height: 48px; display: flex; align-items: center; gap: 8px; padding: 10px 16px; font-size: calc(14px * var(--k)); line-height: 1.4; animation: snackIn 200ms var(--ease-enter); }
+.snack > span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+@keyframes snackIn { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: none; } }
+
+/* 處理進度頁 */
+.meeting-ident { display: flex; align-items: center; gap: 12px; padding: 12px; margin: 12px 0 0; gap: 12px; }
+.meeting-ident .grow { flex: 1; min-width: 0; display: grid; gap: 4px; }
+.proc-hero { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 8px; padding: 16px 0 18px; position: relative; }
+.proc-halo { position: absolute; width: 148px; height: 148px; border-radius: 50%; background: radial-gradient(circle, rgba(207,200,230,0.65) 0%, rgba(207,200,230,0) 70%); top: -4px; pointer-events: none; }
+.proc-hero > svg { position: relative; }
+.step-card { padding: 16px 16px 4px; }
+.step-row { display: grid; grid-template-columns: 28px minmax(0,1fr); gap: 10px; align-items: stretch; }
+.step-axis { display: flex; flex-direction: column; align-items: center; }
+.step-dot { width: 18px; height: 18px; border-radius: 50%; display: grid; place-items: center; flex: none; margin-top: 3px; }
+.step-dot svg.i { width: 12px; height: 12px; stroke-width: 2.6; }
+.step-dot.done { background: var(--done); color: #FFF; }
+.step-dot.active { background: var(--missy); box-shadow: 0 0 0 4px var(--missy-tint); }
+.step-dot.wait { border: 2px solid var(--border-strong); background: var(--canvas); }
+.step-wave { flex: 1; width: 12px; min-height: 22px; margin: 4px 0; background-repeat: repeat-y; background-position: center top; background-size: 10px 20px; }
+.step-wave.done { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='20' viewBox='0 0 10 20'%3E%3Cpath d='M5 0 C8 4 8 6 5 10 C2 14 2 16 5 20' fill='none' stroke='%2326222F' stroke-width='2' stroke-linecap='round'/%3E%3C/svg%3E"); }
+.step-wave.wait { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='20' viewBox='0 0 10 20'%3E%3Cpath d='M5 0 C8 4 8 6 5 10 C2 14 2 16 5 20' fill='none' stroke='%23D3D7D9' stroke-width='2' stroke-linecap='round'/%3E%3C/svg%3E"); }
+.step-row:last-child .step-wave { display: none; }
+.step-body { padding-bottom: 14px; min-width: 0; display: grid; gap: 4px; align-content: start; }
+.seg-cells { display: flex; gap: 3px; margin-top: 4px; }
+.seg-cells i { flex: 1; height: 8px; border-radius: 999px; background: var(--border-strong); }
+.seg-cells i.ok { background: var(--ink); }
+.seg-cells i.now { background: var(--missy); }
+
+/* 草稿頁 */
+.draft-head { display: flex; align-items: flex-start; gap: 12px; margin: 4px 0 14px; }
+.draft-head .grow { flex: 1; min-width: 0; display: grid; gap: 4px; }
+.draft-head .t-entity { font-size: calc(24px * var(--k)); line-height: 1.34; }
+.keep-line { display: flex; gap: 8px; align-items: flex-start; }
+.keep-line svg.i { width: 18px; height: 18px; color: var(--icon-muted); margin-top: 2px; }
+.sticky-tabs { position: sticky; top: 0; z-index: 6; background: var(--canvas); border-bottom: 1px solid var(--border-subtle); display: flex; flex-wrap: wrap; scrollbar-width: none; margin: 0 -16px 14px; padding: 0 8px; }
+.sticky-tabs::-webkit-scrollbar { display: none; }
+.st-tab { flex: 1 0 auto; min-width: 52px; min-height: 48px; border: 0; background: transparent; font-size: calc(14px * var(--k)); font-weight: 500; color: var(--mut); cursor: pointer; padding: 0 8px; white-space: nowrap; border-bottom: 3px solid transparent; }
+.st-tab.on { color: var(--ink); font-weight: 700; border-bottom-color: var(--ink); }
+.ink-card { background: var(--ink); color: var(--inv); border-radius: 24px; padding: 18px 16px; display: grid; gap: 10px; margin-bottom: 14px; }
+.ink-card .t-card { color: #FFF; }
+.ink-card .t-micro { color: rgba(255,255,255,0.72); }
+.pt-list { background: var(--raised); border: 1px solid var(--border-subtle); border-radius: 20px; padding: 4px 16px; margin-bottom: 14px; }
+.pt { padding: 12px 0; display: grid; gap: 4px; }
+.pt + .pt { border-top: 1px solid var(--border-subtle); }
+.pt .src { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
+.timecode-vis { display: inline-flex; align-items: center; min-height: 32px; padding: 3px 8px; border-radius: 8px; background: var(--pen-tint); color: var(--pen); font-size: calc(13px * var(--k)); line-height: 1.3; font-weight: 700; font-variant-numeric: tabular-nums; border: 0; cursor: pointer; }
+.sugg { background: var(--sunken); border-radius: 12px; padding: 12px; display: grid; gap: 6px; margin-bottom: 14px; }
+.sugg .lbl { display: flex; align-items: center; gap: 6px; font-size: calc(12px * var(--k)); font-weight: 700; color: var(--ink); }
+.sugg .lbl svg.i { width: 16px; height: 16px; }
+.check-box { background: var(--hl-tint); border-radius: 12px; padding: 12px; display: grid; gap: 8px; margin-bottom: 14px; }
+.check-box .t-meta { color: var(--ink); }
+.check-btn { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 48px; border: 0; background: transparent; padding: 0; cursor: pointer; color: var(--hl-text); font-size: calc(13px * var(--k)); font-weight: 700; text-align: left; }
+.check-btn .grow { flex: 1; min-width: 0; }
+.check-btn svg.i { width: 20px; height: 20px; color: var(--icon-muted); }
+.frame-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 8px; }
+.task-row { background: var(--raised); border: 1px solid var(--border-subtle); border-radius: 16px; padding: 12px 12px 10px 16px; display: grid; gap: 6px; margin-bottom: 10px; }
+.task-row.added { background: var(--done-tint); border-color: transparent; }
+.task-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; }
+.mail-card { background: var(--raised); border: 1px solid var(--border-subtle); border-radius: 20px; padding: 16px; display: grid; gap: 10px; margin-bottom: 14px; }
+.env-grid { display: grid; gap: 4px; font-size: calc(14px * var(--k)); line-height: 1.45; }
+.env-row { display: grid; grid-template-columns: calc(48px * var(--k)) minmax(0,1fr); gap: 8px; align-items: baseline; overflow-wrap: anywhere; }
+.mail-body p { margin: 0 0 12px; font-size: calc(15px * var(--k)); line-height: 1.7; overflow-wrap: anywhere; }
+.mail-body p:last-child { margin-bottom: 0; }
+.tr-line { padding: 12px 0; display: block; border-top: 1px solid var(--border-subtle); }
+.tr-line:first-child { border-top: 0; }
+.tr-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 0 8px; min-height: 40px; }
+.spk-chip { display: inline-flex; align-items: center; min-height: 24px; padding: 3px 8px; border-radius: 8px; background: var(--sunken); color: var(--ink); font-size: calc(12px * var(--k)); line-height: 1.33; font-weight: 700; }
+.tr-text { font-size: calc(16px * var(--k)); line-height: 1.65; overflow-wrap: anywhere; }
+
+/* 動效（只動 transform / opacity；減少動態降為 ≤150ms 淡入） */
+.grow-in { animation: growIn 200ms var(--ease-enter); }
+@keyframes growIn { from { opacity: 0; transform: translateY(-6px); } to { opacity: 1; transform: none; } }
+.screen-in { animation: screenIn 200ms var(--ease-enter); }
+@keyframes screenIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+body.rm .pill, body.rm .ib, body.rm .draft-expand .arrow, body.rm .notif { transition: none !important; }
+body.rm .draft-expand .arrow { transform: none !important; }
+body.rm :is(.grow-in, .screen-in, .sheet-in, .snack, .notif, .sheet-scrim) { animation: rmFade 150ms ease-out !important; }
+@keyframes rmFade { from { opacity: 0; } to { opacity: 1; } }
+body.rm .pill:active, body.rm .ib:active { transform: none; }
+@media (prefers-reduced-motion: reduce) {
+  .pill, .ib, .draft-expand .arrow, .notif { transition: none !important; }
+  .draft-expand .arrow { transform: none !important; }
+  :is(.grow-in, .screen-in, .sheet-in, .snack, .notif, .sheet-scrim) { animation: rmFade 150ms ease-out !important; }
+  .pill:active, .ib:active { transform: none; }
+}
+
+/* 截圖模式：只留 412×915 App 畫面 */
+body.shot { background: var(--canvas); overflow: hidden; }
+body.shot .page { padding: 0; max-width: none; margin: 0; }
+body.shot .page-head, body.shot .ctrl, body.shot .side { display: none !important; }
+body.shot .layout { display: block; }
+body.shot .phone { width: 412px; height: 915px; border-radius: 0; box-shadow: none; }
+body.shot .phone.w360 { width: 360px; }
+body.shot :is(.grow-in, .screen-in, .sheet-in, .snack, .notif, .sheet-scrim) { animation: none !important; }
+body.shot :is(.pill, .ib, .draft-expand .arrow, .notif) { transition: none !important; }
+</style>
+</head>
+<body>
+<div class="page">
+  <header class="page-head">
+    <h1>Missy V2 · 待錄（票 #195）— 互動示意稿</h1>
+    <p class="honest"><b>這是給 Tom 確認流程的示意稿，不是 App。</b>資料全是虛構（晴禾選品、泓宇科技；行事曆帳號 tom@toptom.example；今天 12月18日（五））。照 V0 待錄行為畫、外觀沿用 V2 首頁／設定／錄音中／#186 處理中卡與草稿；V0 逐條行為與行號見同資料夾 <code>v0-behavior.md</code>。示意稿不會真的讀行事曆、自動錄音或發通知；Android 背景與鎖屏限制待實機驗證。右側有 34 個狀態、模擬事件、V0 對照、V2 缺欄位、設計原則自查與 ego-browser 實測紀錄；手機內每顆按鈕都能點。</p>
+    <div class="flow-rail" id="flowRail"></div>
+  </header>
+
+  <div class="ctrl" role="toolbar" aria-label="示意稿控制">
+    <label>寬度 <span class="seg" id="segW"><button data-w="412">412dp</button><button data-w="360">360dp</button></span></label>
+    <label>字級 <span class="seg" id="segK"><button data-k="1">100%</button><button data-k="1.3">130%</button></span></label>
+    <label>狀態 <select id="jump" aria-label="跳到狀態"></select></label>
+    <button class="mbtn" id="btnRestart">從頭走一次</button>
+    <label><input type="checkbox" id="chkRm"> 減少動態效果</label>
+  </div>
+
+  <div class="layout">
+    <div class="phone" id="phone"><div class="phone-screen" id="screen"></div></div>
+
+    <aside class="side">
+      <section class="panel cur-state" id="curState" aria-live="polite"></section>
+      <section class="panel">
+        <h3>模擬事件（手機外，非 App 畫面）</h3>
+        <div class="sim-row" id="simRow"></div>
+      </section>
+      <details class="panel">
+        <summary>依流程點選任一狀態（34 個）</summary>
+        <div class="state-nav" id="stateNav"></div>
+      </details>
+      <details class="panel" id="stateListPanel">
+        <summary>狀態清單（之後轉成 contract/）</summary>
+        <div class="tscroll"><table class="slist" id="stateTable"></table></div>
+      </details>
+      <details class="panel">
+        <summary>V0 待錄行為對照與本稿差異</summary>
+        <ol class="qlist">
+          <li><b>V0 待錄＝今天限定的待命。</b>設定列「待錄」顯示「今天已啟用／未啟用」；待錄頁只有狀態、啟用／停用主鈕與「今天有效，午夜自動關閉」。要麥克風＋已允許讀行事曆且已勾選行事曆才能啟用；通知權限被拒在 V0 不擋 Core 啟用，但待錄通道通知會被略過（<code>ArmedSettingsScreen.kt:37-65</code>、<code>MainActivity.kt:598-619</code>、<code>MissyCore.kt:3782-3792</code>、<code>RecordingNotifications.kt:213-215</code>）。本稿依票 #195「缺權限都不開錄」把通知權限也列為啟用前置。</li>
+          <li><b>只對今天有效。</b>隔天台北 00:00 到期只關待錄，不停止已開麥的錄音；還在 STARTING 的自動場次會被取消。App 程序重建、重開機、麥克風或行事曆權限失效都直接關閉待錄、不自動恢復（<code>MissyCore.kt:3793-3794</code>、<code>1522-1529</code>、<code>1556-1560</code>、<code>3803-3818</code>、<code>ArmedRecordingTest.kt:205-244</code>）。</li>
+          <li><b>業務會議判斷沒有 AI 分類器。</b>順序是「手動標記 → 婉拒／取消／全天排除 → 標題含設定的會議關鍵字（預設只有『拜訪』）」。私人或標題沒有關鍵字、也沒手動標記的行程，就不是業務會議，不自動錄；人工標記成業務會議但標題沒有關鍵字，同樣不會自動錄（<code>MissyCore.kt:3470-3486</code>、<code>Missy.sq:917</code>、<code>ArmedRecordingTest.kt:97-109</code>）。</li>
+          <li><b>自動開始還要更嚴：</b>已是業務會議＋標題仍含關鍵字＋尚未結束＋未超過開始後 2 分鐘寬限＋這次待錄尚未嘗試過。只讀勾選的行事曆（<code>MissyCore.kt:3833-3855</code>、<code>4415-4416</code>、<code>3156-3164</code>）。</li>
+          <li><b>V0 由待命前景服務自動開麥，不是提醒。</b>啟用時 App 從可見畫面起待命前景服務（不建 AudioRecord）；鬧鐘只叫醒 Core，Core 先要求重讀行事曆，只有最新完整快照確認該場才在已跑的待命服務內開麥；不用點通知（<code>MissyCore.kt:3796-3800</code>、<code>3156-3195</code>、<code>3861-3875</code>、<code>AlarmReceiver.kt:13-19</code>、<code>ADR-0039</code>）。</li>
+          <li><b>改時間、刪除、重讀失敗都不在舊時間開麥。</b>改時間：舊鬧鐘到點先重讀，重讀確認移到新時間才改排新鬧鐘；刪除或改名不合關鍵字：重讀後不開、不通知。重讀失敗：不用舊資料、不開麥；V0 不關閉待錄，之後成功重讀且還在 2 分鐘寬限內才會再判斷（<code>ArmedRecordingTest.kt:138-170</code>、<code>CalendarFreshnessTest.kt:101-128</code>、<code>MissyCore.kt:3199-3206</code>）。</li>
+          <li><b>重疊或已在錄（手動也算）：</b>跳過新場、不動既有錄音、發一則「未自動錄音」通知「{標題} · 另一場錄音進行中」，同一場只提示一次（<code>MissyCore.kt:3861-3875</code>、<code>ArmedRecordingTest.kt:172-203</code>、<code>RecordingNotifications.kt:212-230</code>）。</li>
+          <li><b>系統限制背景開麥：</b>V0 的待命服務找不到或前景啟動被拒 → 場次 FAILED、待錄被關閉、不算錄音中（<code>RecordingService.kt:84-97</code>、<code>MissyCore.kt:3918-3932</code>）。V0 沒有「重讀失敗／系統限制所以沒錄」的獨立通知；本稿依票 #195 12/19 確認補畫如實未錄通知，不繞過權限。</li>
+          <li><b>通知：</b>待命常駐通知「待錄中／今天符合標題的會議開始時會自動錄音」＋動作「停用待錄」；重疊跳過「未自動錄音／{標題} · 另一場錄音進行中」；自動開錄後換「錄音中」通知（會議標題、計時、動作「停止」）。V0 停止規則為結束後 10 分鐘、連續靜音 5 分鐘、錄滿 3 小時、剩餘空間不足；V2 現況仍是固定 2 小時自動停＋延長 30 分鐘，示意稿照 V2 現況畫並在缺欄位列出差異（<code>RecordingNotifications.kt:183-303</code>、<code>RecordingService.kt:329-330</code>）。</li>
+        </ol>
+      </details>
+      <details class="panel" id="gapPanel">
+        <summary>示意稿需要、但目前 V2 本機資料還沒有的欄位</summary>
+        <ol class="gap-list" id="gapList"></ol>
+      </details>
+      <details class="panel" id="principlePanel">
+        <summary>設計原則自查（DESIGN.md §0、§1、§5、§6）</summary>
+        <div class="tscroll"><table class="ptable" id="pTable"></table></div>
+      </details>
+      <details class="panel" id="walkPanel">
+        <summary>ego-browser 實測紀錄（主要流程）</summary>
+        <ol class="gap-list" id="walkList"></ol>
+      </details>
+    </aside>
+  </div>
+</div>
+
+<script>
+/* ======================= helpers ======================= */
+const params = new URLSearchParams(location.search);
+const SHOT = params.get('shot') === '1';
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+/* DESIGN §4：日期（12月18日（五））與時刻（14:00–15:00）不拆行；末 3 字綁定避免孤字 */
+const ATOM = /(\d{1,2}月\d{1,2}日(?:（.）)?|\d{1,2}:\d{2}(?:–\d{1,2}:\d{2})?)/;
+const no = s => {
+  const parts = String(s).split(ATOM);
+  const out = parts.map((p, i) => i % 2 ? `<span class="nw">${esc(p)}</span>` : esc(p));
+  const last = parts[parts.length - 1];
+  if (parts.length > 1 && last.length <= 3) { out[out.length - 2] = `<span class="nw">${esc(parts[parts.length - 2] + last)}</span>`; out[out.length - 1] = ''; }
+  else if (last.length >= 6) out[out.length - 1] = `${esc(last.slice(0, -3))}<span class="nw">${esc(last.slice(-3))}</span>`;
+  return out.join('');
+};
+const ic = (p, cls = '') => `<svg class="i ${cls}" viewBox="0 0 24 24" aria-hidden="true">${p}</svg>`;
+const I = {
+  back: ic('<path d="M15 6l-6 6 6 6"/>'),
+  right: ic('<path d="M9 6l6 6-6 6"/>', 'right'),
+  down: ic('<path d="M6 9l6 6 6-6"/>'),
+  close: ic('<path d="M6 6l12 12M18 6L6 18"/>'),
+  check: ic('<path d="M5.5 12.5l4 4 9-9"/>'),
+  checkSmall: ic('<path d="M5.5 12.5l4 4 9-9"/>', 'i14'),
+  cal: ic('<rect x="3.5" y="5" width="17" height="15.5" rx="3"/><path d="M3.5 10h17M8 3v4M16 3v4"/>'),
+  tune: ic('<path d="M4 7h9M19 7h1M4 17h3M13 17h7"/><circle cx="16" cy="7" r="2.4"/><circle cx="10" cy="17" r="2.4"/>'),
+  clock: ic('<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>'),
+  mic: ic('<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/>'),
+  bell: ic('<path d="M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 1.5h-15L6 16.5z"/><path d="M10 20.5a2 2 0 0 0 4 0"/>'),
+  alert: ic('<circle cx="12" cy="12" r="8.5"/><path d="M12 8v4.5M12 16h.01"/>'),
+  refresh: ic('<path d="M19.5 12a7.5 7.5 0 1 1-2.2-5.3"/><path d="M19.5 4.5v4h-4"/>'),
+  go: ic('<circle cx="12" cy="12" r="8.5"/><path d="M8.5 12h7M12.5 9l3 3-3 3"/>'),
+  brands: ic('<circle cx="12" cy="8.5" r="3.5"/><path d="M5.5 19.5c1-3.5 3.5-5 6.5-5s5.5 1.5 6.5 5"/>'),
+  phone: ic('<path d="M7 3.5h3l1.5 4-2 1.5a11 11 0 0 0 5.5 5.5l1.5-2 4 1.5v3a2 2 0 0 1-2 2C11.5 19 5 12.5 5 5.5a2 2 0 0 1 2-2z"/>'),
+  bulb: ic('<path d="M9 17.5h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9c.6.5.5 1.2.5 1.6h6c0-.4-.1-1.1.5-1.6A6 6 0 0 0 12 3z"/>'),
+  more: ic('<circle cx="5.5" cy="12" r="1.2" fill="currentColor"/><circle cx="12" cy="12" r="1.2" fill="currentColor"/><circle cx="18.5" cy="12" r="1.2" fill="currentColor"/>'),
+  person: ic('<circle cx="12" cy="8" r="3.5"/><path d="M5.5 20c.8-3.8 3.3-5.5 6.5-5.5s5.7 1.7 6.5 5.5"/>')
+};
+/* 沿用 t15-deal-mock 的 Missy 向量（DESIGN §2.4） */
+function missySvg(width = 64, state = 'IDLE') {
+  const h = Math.round(width * 0.642);
+  const body = state === 'FIX' ? '#B2B0B9' : '#A39DBC';
+  const eyes = state === 'DONE'
+    ? '<path d="M81.4 11.8 Q83.6 8.4 85.8 11.4" fill="none" stroke="#26222F" stroke-width="2.1" stroke-linecap="round"/><path d="M91.4 8.8 Q93.6 5.4 95.8 8.4" fill="none" stroke="#26222F" stroke-width="2.1" stroke-linecap="round"/>'
+    : '<circle cx="83.6" cy="11.0" r="2.0" fill="#26222F"/><circle cx="93.6" cy="8.0" r="2.0" fill="#26222F"/>';
+  return `<svg width="${width}" height="${h}" viewBox="0 0 104 68" aria-hidden="true" style="display:block;flex:none;overflow:visible">
+    <path d="M11.5 56.5 C20.5 58 23 40.5 30.9 40.5 C39 40.5 39 58.8 46.3 58.8 C53.8 58.8 54.2 40.5 61.7 40.5 C69.5 40.5 70.5 58.8 79.5 58.8 C89.5 58.8 91.5 47 92 23" fill="none" stroke="#E9E6F0" stroke-width="7.2" stroke-linecap="round"/>
+    <path d="M7.2 49.5 C14 55.5 20.5 32.5 30.9 32.5 C39 32.5 40.5 50.8 46.3 51 C52.5 51 53.5 32.2 61.7 32.2 C70 32.2 71.5 51.2 78.8 51.2 C85.5 51.2 85.2 40 85.6 22" fill="none" stroke="${body}" stroke-width="16.4" stroke-linecap="round"/>
+    <ellipse cx="86.6" cy="13.5" rx="13.4" ry="12.5" fill="${body}"/>
+    <circle cx="81.6" cy="16.0" r="2.5" fill="#F4B9C1"/><circle cx="97.2" cy="11.2" r="2.3" fill="#F4B9C1"/>${eyes}</svg>`;
+}
+
+/* ======================= 虛構資料 ======================= */
+const DAY_LABEL = ['12月18日（五）', '12月19日（六）'];
+const NOW_MIN = 13 * 60 + 35;
+const toMin = t => { const p = String(t).split(':'); return Number(p[0]) * 60 + Number(p[1]); };
+const pad2 = n => String(n).padStart(2, '0');
+const clockFromMin = m => { const x = ((m % 1440) + 1440) % 1440; return `${pad2(Math.floor(x / 60))}:${pad2(x % 60)}`; };
+const countdownLabel = (fromMin, toMinV) => {
+  const m = Math.max(0, toMinV - fromMin);
+  if (m <= 0) return '現在';
+  if (m < 60) return `還有 ${m} 分鐘`;
+  const h = Math.floor(m / 60), r = m % 60;
+  return r ? `還有 ${h} 小時 ${r} 分鐘` : `還有 ${h} 小時`;
+};
+function timerLabel(sec) {
+  const s = Math.max(0, Math.floor(sec));
+  const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), r = s % 60;
+  return h > 0 ? `${h}:${pad2(m)}:${pad2(r)}` : `${pad2(m)}:${pad2(r)}`;
+}
+/* T1Format.duration 的同一條規則（小時、分、秒） */
+function durationLabel(sec) {
+  const s = Math.max(0, Math.floor(sec));
+  const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), r = s % 60;
+  return h > 0 ? `${h} 小時 ${m} 分 ${r} 秒` : `${m} 分 ${r} 秒`;
+}
+function segmentsInfo(sec) {
+  const total = Math.max(1, Math.ceil(Math.max(1, sec) / 600));
+  const saved = Math.floor(sec / 600);
+  const done = Math.min(2, Math.max(0, total - 1));
+  return { total, saved, done };
+}
+const CALENDARS = [
+  { id: 'work', name: '工作', account: 'tom@toptom.example' },
+  { id: 'personal', name: '個人', account: 'tom@personal.example' },
+  { id: 'family', name: '家庭', account: 'shared@family.example' },
+  { id: 'holiday', name: '假日', account: 'tom@toptom.example' }
+];
+const calName = id => (CALENDARS.find(c => c.id === id) || { name: '行事曆' }).name;
+/* 業務會議判定沿用 V0：標題含「拜訪」→ 業務會議（會自動錄）；manual＝手動標記業務會議但無關鍵字（不自動錄）；none＝一般行程（不自動錄） */
+const BASE_EVENTS = [
+  { id: 'E1', title: '季度檢討', cal: 'work', day: 0, start: '11:00', end: '11:30', kind: 'manual' },
+  { id: 'E2', title: '拜訪晴禾選品・五店擴點討論', cal: 'work', day: 0, start: '14:00', end: '15:00', kind: 'keyword', mono: '晴', mcls: 'b1' },
+  { id: 'E3', title: '拜訪泓宇科技・年度提案', cal: 'work', day: 0, start: '16:30', end: '17:30', kind: 'keyword', mono: '泓', mcls: 'b2' },
+  { id: 'E4', title: '晚間聚餐', cal: 'work', day: 0, start: '19:00', end: '20:00', kind: 'none' },
+  { id: 'E5', title: '拜訪家人・週末晚餐', cal: 'personal', day: 0, start: '18:00', end: '19:00', kind: 'keyword' },
+  { id: 'E6', title: '拜訪泓宇科技・續約會議', cal: 'work', day: 0, start: '14:30', end: '15:30', kind: 'keyword', overlapOnly: true, mono: '泓', mcls: 'b2' },
+  { id: 'E7', title: '拜訪晴禾選品・夜間盤點', cal: 'work', day: 0, start: '23:10', end: '23:55', kind: 'keyword', nightOnly: true, mono: '晴', mcls: 'b1' },
+  { id: 'E8', title: '拜訪泓宇科技・年度檢討', cal: 'work', day: 1, start: '10:00', end: '11:00', kind: 'keyword', mono: '泓', mcls: 'b2' }
+];
+const CONTENT = {
+  E2: {
+    mono: '晴', mcls: 'b1',
+    conclusion: '五店擴點先從信義與板橋兩店試辦，下週三前給排程與報價。',
+    points: ['信義與板橋兩店先試辦，其餘三店等第一季數字再決定。', '下週三前提供兩店排程與報價，窗口是林經理。'],
+    pendingTitle: '待查：擴點店數是兩店還是三店？',
+    pendingHint: '業務說法有出入，需再確認；先以兩店試辦回覆。',
+    pendingTc: '03:12',
+    suggestion: '先寄兩店試辦的排程與報價，信中順便確認店數。',
+    todos: [{ id: 't1', text: '整理兩店試辦排程寄給林經理', due: '12月21日（一）' }, { id: 't2', text: '更新五店擴點的報價單', due: '12月23日（三）' }],
+    mail: { to: '林經理 <lin@chinghe.example>', subject: '晴禾選品五店擴點：兩店試辦排程', paras: ['林經理好，', '依照今天討論，先從信義與板橋兩店試辦，下週三前提供排程與報價。再請你確認擴點店數是否維持兩店。', '謝謝'] },
+    lines: [{ spk: '客戶', tc: '00:42', text: '信義跟板橋先跑一個月，其他三店等數字出來再說。' }, { spk: '業務', tc: '03:12', text: '那擴點是兩店還是三店？我先照兩店準備排程。' }]
+  },
+  DEFAULT: {
+    mono: '晴', mcls: 'b1',
+    conclusion: '這場的結論、待辦與信稿已整理好。',
+    points: ['依會議內容整理重點。', '下一步與期限已列成待辦。'],
+    pendingTitle: '待查：這場有一處說法要確認。',
+    pendingHint: '先看過再回覆。',
+    pendingTc: '01:10',
+    suggestion: '先確認待查那一項，再寄出信稿。',
+    todos: [{ id: 't1', text: '整理這場會議的待辦', due: '12月21日（一）' }, { id: 't2', text: '回覆會中待確認事項', due: '12月23日（三）' }],
+    mail: { to: '林經理 <lin@chinghe.example>', subject: '今天會議的後續', paras: ['林經理好，', '依照今天討論整理後續事項，再請你確認。', '謝謝'] },
+    lines: [{ spk: '客戶', tc: '00:30', text: '先照今天講的版本走。' }, { spk: '業務', tc: '01:10', text: '好，我再把待確認的那一項列出來。' }]
+  }
+};
+
+/* ======================= 狀態定義 ======================= */
+const STEPS = ['首頁與入口', '待錄頁與權限', '待命與自動開錄', '行程變更與未錄', '錄完：處理與草稿', '午夜'];
+const GROUPS = { A: 'A 首頁與入口', B: 'B 待錄頁與權限', C: 'C 待命與開錄', D: 'D 行程變更與未錄', E: 'E 處理與草稿（#186）', F: 'F 午夜' };
+const ST = (id, g, step, name, enter, exit, shows, data) => ({ id, g, step, name, enter, exit, shows, data });
+const STATES = [
+  ST('A1', 'A', 0, '首頁・待錄未啟用（今天 1 場）',
+    '13:35 打開 App，待錄預設關閉；今天有一場符合關鍵字的業務會議（14:00 晴禾）。',
+    '點「啟用待錄」提示列→啟用中→A2；點頂欄「待錄」膠囊→B1；點「開始錄音」→C7（手動錄，下一場重疊時看 C6）；齒輪→B0。',
+    '首頁：頂欄「待錄」空心圈膠囊（未啟用）＋齒輪；提示列「今天 1 場業務會議可以自動錄音」＋外框「啟用待錄」；下一場卡 14:00 拜訪晴禾選品・五店擴點討論；待辦 2 筆；唯一實心主鈕是紅色「開始錄音」。',
+    '待錄狀態 armed=false；候選＝今日勾選行事曆、標題含會議關鍵字、尚未結束且在 2 分鐘寬限內的業務會議（V0 armedRecordingCandidates）。'),
+  ST('A2', 'A', 0, '首頁・待錄已啟用（今天 1 場）',
+    '在 A1 按提示列「啟用待錄」完成，或從待命通知點回 App。',
+    '點頂欄「待錄中」→B4；點「開始錄音」→C7；齒輪→B0。',
+    '頂欄膠囊變實心墨點＋「待錄中」；提示列消失；下一場卡不動；待辦照常。',
+    'armed=true，armed_until=隔天 00:00；其餘同一份首頁資料。'),
+  ST('A3', 'A', 0, '首頁・今天沒有業務會議（未啟用）',
+    '中午過後或今天的行程只有一般行程（11:00 季度檢討、19:00 晚間聚餐）。',
+    '點頂欄「待錄」→B2；點「開始錄音」→C7（手動錄一般行程）；齒輪→B0。',
+    '沒有「可以自動錄音」提示列；下一場卡是 19:00 晚間聚餐；頂欄「待錄」空心圈。',
+    '候選 0 場；首頁提示列只在候選 >0 時出現（V0 MissyScreens.kt:2222-2226）。'),
+  ST('B0', 'B', 1, '設定・待錄列',
+    '首頁右上齒輪。',
+    '點「待錄」列→B1（未啟用）或 B4（已啟用）；點「讀取的行事曆」→B11；返回→首頁。',
+    'V2 設定頁「錄音」組多一列「待錄」：麥克風圓圖＋「待錄」＋狀態「今天已啟用／未啟用」＋›；下面「通話自動錄音」與「讀取的行事曆（1 個）」沿用 V2。',
+    'armed 狀態；行事曆已允許且勾選 1 個。'),
+  ST('B1', 'B', 1, '待錄頁・今天未啟用（有一場）',
+    '首頁頂欄「待錄」、設定待錄列，或停用待錄後。',
+    '按「啟用待錄」→啟用中→B4；缺權限→B6/B7/B8；未勾行事曆→B9；返回→B0。',
+    '狀態卡「今天未啟用」＋一句「啟用後，今天勾選行事曆的業務會議開始時會自動錄音。只到今天午夜。」＋唯一實心「啟用待錄」；「今天會自動錄」14:00 晴禾（chip 業務會議）；「今天不會錄」11:00 季度檢討（手動標記・無關鍵字）、19:00 晚間聚餐（沒有關鍵字）。',
+    'armed=false（預設關閉，只到今天午夜）；清單只列已勾選的「工作」行事曆；未勾選的「個人」行事曆（18:00 拜訪家人）完全不讀、不列。'),
+  ST('B2', 'B', 1, '待錄頁・未啟用（今天沒有業務會議）',
+    '今天沒有符合關鍵字的業務會議，點首頁膠囊或設定列。',
+    '按「啟用待錄」→B3；返回→B0。',
+    '狀態卡「今天未啟用」＋「啟用待錄」；「今天會自動錄」寫「今天沒有會自動錄的業務會議」；「今天不會錄」列 11:00 季度檢討、19:00 晚間聚餐。',
+    '候選 0 場；仍可啟用（今天稍晚新增符合條件的行程，重讀後會排入）。'),
+  ST('B3', 'B', 1, '待錄頁・已啟用（今天沒有業務會議）',
+    '在 B2 按啟用待錄，或今天已沒有可自動錄的會議。',
+    '按「停用待錄」→B1；返回→B0。',
+    '狀態卡「今天已啟用」＋「今天有效，午夜自動關閉。」＋實心「停用待錄」；「今天會自動錄」空狀態一句；「今天不會錄」兩列。',
+    'armed=true；沒有會自動錄的場次，待錄撐到今天 00:00 自動關閉。'),
+  ST('B4', 'B', 1, '待錄頁・今天已啟用（一場）',
+    '在 B1 按啟用待錄（權限齊全），或點首頁「待錄中」膠囊。',
+    '按「停用待錄」→停用中→B1；行程改時間→D1；刪除→D3；返回→B0。',
+    '狀態卡「今天已啟用」＋「今天有效，午夜自動關閉。」＋實心「停用待錄」；今天會自動錄：14:00 晴禾（業務會議）；今天不會錄：11:00 季度檢討（手動標記・無關鍵字）、19:00 晚間聚餐（沒有關鍵字）。',
+    'armed=true, until=隔天 00:00；只列已勾選行事曆；業務會議判斷＝V0 手動標記／排除／標題關鍵字，沒有 AI 分類器。'),
+  ST('B5', 'B', 1, '待錄頁・今天已啟用（多場）',
+    '今天有兩場以上符合關鍵字的業務會議（14:00 晴禾、16:30 泓宇）。',
+    '按「停用待錄」→B1；點頂欄「待錄中」不變；返回→B0。',
+    '「今天會自動錄」依開始時間列 14:00 晴禾（業務會議）、16:30 泓宇（業務會議）；「今天不會錄」列 11:00 季度檢討、19:00 晚間聚餐。',
+    '候選 2 場；各自獨立排程，第一場錄音中第二場到點重疊時走 C4 跳過。'),
+  ST('B6', 'B', 1, '待錄頁・缺麥克風權限',
+    '麥克風權限未允許時按啟用待錄，或系統設定收回麥克風後重開。',
+    '按「開啟麥克風」→系統權限對話框→允許→啟用中→B4；不允許→留在 B6；返回→B0。',
+    '狀態卡「今天未啟用」；黃底警示卡「沒有麥克風權限／開啟麥克風後才能啟用待錄。」＋唯一實心「開啟麥克風」；不顯示已啟用。',
+    'micAllowed=false；V0 缺麥克風一律不啟用（MissyCore.kt:3783-3787），V2 權限結果回來前不先顯示完成。'),
+  ST('B7', 'B', 1, '待錄頁・缺通知權限',
+    '通知權限未允許（Android 13+ 第一次問時按不允許）。',
+    '按「開啟通知」→系統對話框→允許→啟用中→B4；不允許→留在 B7；返回→B0。',
+    '狀態卡「今天未啟用」；黃底警示卡「通知未允許／待命與未錄通知需要通知權限。」＋唯一實心「開啟通知」。',
+    'notifAllowed=false；V0 Core 不擋通知權限被拒但會略過待錄通道通知；本稿依票 #195「缺權限都不開錄」改成前置條件。'),
+  ST('B8', 'B', 1, '待錄頁・缺行事曆權限（未允許）',
+    '尚未允許讀取行事曆，按啟用待錄或直接進待錄頁。',
+    '按「允許讀取」→系統對話框→允許→B11 選行事曆；不允許→留在 B8；返回→B0。',
+    '狀態卡「今天未啟用」；黃底警示卡「未允許讀取行事曆／要有勾選的行事曆才能自動錄音。」＋唯一實心「允許讀取」。',
+    'calAllowed=false；V0 啟用時檢查行事曆讀取權限，不用舊的日曆設定當權限（MissyCore.kt:3782-3792）。'),
+  ST('B9', 'B', 1, '待錄頁・行事曆未勾選（已允許、0 個）',
+    '已允許讀取行事曆，但一個行事曆都沒勾。',
+    '按「選取行事曆」→B11；返回→B0。',
+    '狀態卡「今天未啟用」；黃底警示卡「還沒有勾選行事曆／勾選至少一個行事曆才能啟用待錄。」＋唯一實心「選取行事曆」。',
+    'calAllowed=true, calSelected=[]；V0 沒有勾選行事曆時不宣稱待錄（ArmedRecordingTest.kt:287-293）。'),
+  ST('B11', 'B', 1, '讀取的行事曆・勾選（首次全不勾）',
+    '在 B8 允許讀取行事曆，或在 B9 按選取行事曆、設定點讀取的行事曆。',
+    '點列勾選／取消（工作、個人、家庭、假日）；按「完成」→已選 ≥1 個回 B1、0 個回 B9；返回→B0。',
+    '沿用 V2 行事曆設定頁：說明一句、手機上的行事曆 4 列（首次全不勾）、已選 N 個、底部唯一實心「完成」。',
+    '勾選綁定行事曆來源身分；只有勾選的行事曆會被讀取；第一本勾「工作」後回待錄頁才看得到 14:00 晴禾。'),
+  ST('C1', 'C', 2, '鎖屏・待命通知（13:50）',
+    '待錄已啟用時，通知列／鎖屏出現常駐通知。',
+    '點通知本體→A2（開 App）；點「停用待錄」→停用中→B1（通知消失）；模擬事件「14:00 到點」→C2。',
+    '鎖屏 13:50；Missy 通知：app「Missy · 待錄」、標題「待錄中」、內文「今天符合標題的會議開始時會自動錄音」、外框按鈕「停用待錄」；底部標「系統通知示意 · Android 背景與鎖屏限制待實機驗證」。',
+    '常駐前景服務通知（不可滑掉）；V0 文案與按鈕見 RecordingNotifications.kt:183-210、strings.xml:120-122。'),
+  ST('C2', 'C', 2, '鎖屏・14:00 到點自動開錄',
+    '14:00 鬧鐘叫醒 Core→重讀行事曆成功→確認 14:00 晴禾仍符合→Core 建 STARTING→待命服務內開麥→RecordingStarted。',
+    '點通知本體→C3 錄音中；點「停止」→C3 並開停止確認面板；模擬事件「重讀失敗」→D4；「系統限制」→D6。',
+    '鎖屏 14:00；Missy 通知：app「Missy · 錄音中」＋靜態紅點、標題「拜訪晴禾選品・五店擴點討論」、內文「已自動開始錄音 · 原音只存這支手機」、meta「14:00–15:00 · 工作 · 點一下查看」、外框按鈕「停止」。不用點通知才開錄。',
+    'AutoStart{occurrence_key, fire_at=14:00}；開麥前先成功重讀，只有最新快照仍含該場才開；STARTING 不算錄音中，RecordingStarted 才算。'),
+  ST('C3', 'C', 2, '錄音中・待錄自動開始（14:00:12）',
+    '在 C2 點通知本體，或按「停止」再取消。',
+    '點「停止」→確認面板→「停止」→E1 處理中卡；「繼續錄音」→留在 C3；「延長 30 分鐘」→延長後自動停止改 16:30；返回→C0 首頁錄音中；模擬事件「下一場重疊」→C4。',
+    '沿用 V2 錄音中深色畫面：頂列「這場錄音」＋靜態紅點「錄音中」；「這一場」標題「拜訪晴禾選品・五店擴點討論」、12月18日（五）14:00–15:00、行事曆「工作」＋「待錄自動開始」；Missy 聽＋計時 00:12；波形、14:00 開始／16:00 自動停止、進度條；「已加密存到這支手機 · 0 段」；底部唯一實心「停止」＋外框「延長 30 分鐘」。',
+    'RecordingSession 的 meeting_id＝occurrence_key，標題與起訖寫入同一交易的 meeting_label（#186）；V2 現況自動停 2 小時、延長 30 分鐘；自動錄與手動錄走同一畫面。'),
+  ST('C4', 'C', 2, '鎖屏・重疊跳過（自動錄音中，14:30）',
+    '14:00 晴禾自動錄音中；14:30 第二場「拜訪泓宇科技・續約會議」到點，重讀成功但已有錄音進行中。',
+    '點錄音中通知本體→C3；點「停止」→C3 停止確認面板；點「未自動錄音」通知→C3＋快訊（略過原因）；模擬事件「之後完成」→E1；「手動錄音中重疊」→C6。',
+    '鎖屏 14:30；兩則通知：①「Missy · 錄音中」拜訪晴禾選品・五店擴點討論＋「停止」；②「Missy」標題「未自動錄音」、內文「拜訪泓宇科技・續約會議 · 另一場錄音進行中」、meta「14:30–15:30 · 工作 · 點一下查看」，沒有停止鈕。',
+    '跳過新場、不停既有錄音、只通知一次（armed_attempted 記住）；通知文案沿用 V0 strings.xml:123-124；同一場不會自動補錄。'),
+  ST('C0', 'C', 2, '首頁・錄音中（回到首頁）',
+    '在錄音中畫面按返回，或鎖屏點通知後回首頁。',
+    '點「回到錄音」→C7／C3；點「停止」→錄音中畫面＋停止確認面板；點頂欄「錄音中」→回錄音畫面。',
+    '頂欄膠囊紅點「錄音中」；錄音入口卡：Missy 聽＋「錄音中」、meta「14:00 開始 · 已錄 30:12 · 已存 3 段」、「已加密存在這支手機。」、外框「停止」＋唯一實心紅「回到錄音」。',
+    'RecordingRuntime.live；RecordingSlot=Recording；草稿、處理中都不會蓋掉錄音入口。'),
+  ST('C6', 'C', 2, '鎖屏・重疊跳過（手動錄音中，14:30）',
+    '13:59 從首頁下一場卡手動按「開始錄音」錄 14:00 晴禾；待錄也開著；14:30 第二場到點。',
+    '點錄音中通知→C7；點「未自動錄音」通知→C7＋快訊；點「停止」→C7 停止確認面板；模擬事件「自動錄音中重疊」→C4。',
+    '同 C4 的兩則通知，但錄音是手動開始的：第二場同樣被跳過，第一場照錄、待錄仍開著。',
+    'activeRecordingSessions 不分自動或手動，一律跳過新場並通知；待錄不因跳過而關閉。'),
+  ST('C7', 'C', 2, '錄音中・手動開始（14:30）',
+    '在 A1／A2 的下一場卡按「開始錄音」（手動錄 14:00 晴禾），並在 14:30 第二場到點時。',
+    '停止→確認面板→E1；返回→C0；延長 30 分鐘→自動停止改 16:30；模擬事件「重疊通知」→C6。',
+    '同 C3 的 V2 深色畫面；「這一場」拜訪晴禾選品・五店擴點討論、14:00–15:00、只掛「工作」chip（沒有「待錄自動開始」）；計時 30:12、3 段、14:00 開始／16:00 自動停止。',
+    '人工開始不受關鍵字限制（V0）；錄音中、處理中、草稿都認同一個 occurrence_key。'),
+  ST('D1', 'D', 3, '待錄頁・行程改時間（14:05）',
+    '14:00 晴禾改到 15:30–16:30（同一場同一 occurrence_key）。14:00 舊鬧鐘到點先重讀，重讀確認改時間→不在 14:00 開麥、改排 15:30。',
+    '按「停用待錄」→B1；模擬事件「15:30 到點」→D2；返回→B0。',
+    '待錄頁「今天已啟用」；「今天會自動錄」的 14:00 同一列原地變成 15:30–16:30、sunken 底＋墨框、meta「工作 · 已改時間」、chip「業務會議」、沒有重複列；快訊「行程改到 15:30，自動錄音已跟著改」；16:30 泓宇照常。',
+    '同一 occurrence_key 更新 start/end；舊鬧鐘只觸發重讀不開麥（ArmedRecordingTest.kt:138-157）；待錄不清空 attempted 以外的其他場次。'),
+  ST('D2', 'D', 3, '錄音中・改時間後 15:30 自動開始',
+    'D1 之後 15:30 到點，重讀成功確認同一場 15:30–16:30，才自動開麥。',
+    '停止→確認面板→E1（處理中卡顯示 15:30、時長 0 分 12 秒）；返回→C0；延長 30 分鐘→17:30 自動停止。',
+    '深色錄音中畫面：「這一場」拜訪晴禾選品・五店擴點討論、12月18日（五）15:30–16:30、chip「工作」＋「待錄自動開始」、計時 00:12、15:30 開始／17:30 自動停止。',
+    '錄音場次帶入改時間後的 meeting_label（標題不變、起訖 15:30–16:30）；之後處理卡與草稿都顯示同一場 15:30。'),
+  ST('D3', 'D', 3, '待錄頁・行程被刪除（14:05）',
+    '14:00 晴禾從行事曆刪除。14:00 舊鬧鐘到點先重讀，重讀後新快照沒有這場→不開麥、不推通知。',
+    '按「停用待錄」→B1；返回→B0；模擬事件「改成改時間」→D1。',
+    '待錄頁仍「今天已啟用」；「今天會自動錄」只剩 16:30 泓宇；14:00 那列消失、沒有重複列；快訊「行程已刪除，今天不會自動錄這場」；沒有錄音中、沒有通知。',
+    '新快照缺少該場→不自動開始（ArmedRecordingTest.kt:160-170）；V0 沒有「已刪除」通知，待錄不因此關閉；下一個鬧鐘排 16:30 或午夜。'),
+  ST('D4', 'D', 3, '鎖屏・行事曆重讀失敗（14:00）',
+    '14:00 鬧鐘到點，Core 要求重讀行事曆，但讀取失敗（手機行事曆沒回應）。',
+    '點通知→D5 待錄頁；模擬事件「16:30 重讀成功」→B5；「系統限制」→D6。',
+    '鎖屏 14:00；Missy 通知（Missy 修復臉）：app「Missy · 未錄音」、標題「這次沒有錄音」、內文「拜訪晴禾選品・五店擴點討論 14:00 開始了，但行事曆沒有重新讀到；不用舊資料開錄。」、meta「14:00–15:00 · 工作 · 點一下查看」；沒有停止鈕、沒有紅點。',
+    'AutoStartOutcome=unrecorded_read_failed；V0 不從舊快照開麥、不關待錄；V0 沒有這則通知，本稿依票 #195 12/19 確認補上如實未錄通知。'),
+  ST('D5', 'D', 3, '待錄頁・重讀失敗未錄（14:05）',
+    'D4 點通知進 App，或重讀失敗後回到待錄頁。',
+    '按「停用待錄」→B1；返回→B0；模擬事件「重讀恢復」→B5。',
+    '待錄頁「今天已啟用」；黃底提示「14:00 這場沒有錄音／行事曆沒有重新讀到，沒有用舊資料開錄。」；「今天會自動錄」仍有 16:30 泓宇；「今天不會錄」最上面 14:00 晴禾 sunken 底＋墨框、chip「未錄・重讀失敗」、meta「業務會議 · 工作」；從通知點進來時下方另跳快訊「這次沒有錄音：行事曆沒有重新讀到」。',
+    'armed=true（到午夜）；unrecorded_read_failed 記在 14:00 場；16:30 仍會先重讀成功才自動錄。'),
+  ST('D6', 'D', 3, '鎖屏・系統限制背景開錄（14:00）',
+    '14:00 重讀成功、Core 產生自動開始，但 Android 不允許在背景／鎖屏開麥克風（前景服務啟動被拒）。',
+    '點通知→D7；模擬事件「重讀失敗」→D4；「重疊跳過」→C4。',
+    '鎖屏 14:00；Missy 通知（修復臉）：app「Missy · 未錄音」、標題「這次沒有錄音」、內文「拜訪晴禾選品・五店擴點討論 14:00 開始了，但手機目前不允許背景開麥克風，沒有繞過權限；待錄已關閉。」、meta「14:00–15:00 · 工作 · 點一下查看」；沒有錄音紅點、沒有停止鈕。',
+    'AutoStartOutcome=unrecorded_restricted；V0 回報 RecordingStartFailed 後場次 FAILED 且 disarmArmed（待錄關閉），不繞過權限、不重試；Android 實際限制待實機驗證。'),
+  ST('D7', 'D', 3, '待錄頁・系統限制後（未啟用）',
+    'D6 點通知進 App。',
+    '按「啟用待錄」→啟用中→B4（保留 14:00 未錄紀錄）；返回→B0；模擬事件「重讀失敗」→D5。',
+    '待錄頁「今天未啟用」＋「啟用待錄」；黃底提示「14:00 這場沒有錄音／手機目前不允許背景開麥克風，待錄已關閉。」；「今天會自動錄」16:30 泓宇；「今天不會錄」最上面 14:00 晴禾 chip「未錄・系統限制」、meta「業務會議 · 工作」；從通知點進來時下方另跳快訊「這次沒有錄音：手機限制背景開麥克風」。',
+    'armed=false（V0 啟動失敗即關閉待錄）；unrecorded_restricted 留給使用者看；重新啟用後 14:00 已過 2 分鐘寬限，不再自動重試。'),
+  ST('E1', 'E', 4, '首頁・處理中卡（15:00，認得這一場）',
+    '14:00 自動錄音，15:00 在錄音中畫面按停止並確認；錄音結束排入處理。',
+    '點「查看」→E2 處理進度頁；點頂欄「待錄中」→B5；點下一場卡的「開始錄音」→C7（16:30 泓宇）；模擬事件「草稿好了」→E3。',
+    '首頁頂欄「待錄中」；一句「我在整理這場會議」；下一場卡 16:30 泓宇（待錄仍可自動錄）；「正在處理」卡：日曆圓圖＋標題「拜訪晴禾選品・五店擴點討論」＋「今天 14:00」；sunken 區 Missy 想＋「正在轉逐字稿」＋「第 3／6 段」＋外框「查看」；6 格進度（2 格墨、1 格淡紫、3 格灰）；「今天的草稿」空狀態；待辦 2 筆。',
+    'ProcessingUi.meetingTitle（#186 已合併：meeting_label 的 title）＋startedLabel「今天 14:00」；segmentsTotal 6、segmentsDone 2；停止後仍 armed=true 到午夜。'),
+  ST('E2', 'E', 4, '處理進度頁・認得這一場（15:00）',
+    '在 E1 處理中卡按「查看」。',
+    '返回→E1；頂欄「待錄中」→B5；模擬事件「草稿好了」→E3。',
+    '沿用 V2 處理進度頁：頂列「處理進度」；會議身分卡（日曆圓圖＋「拜訪晴禾選品・五店擴點討論」＋「今天 14:00」）；Missy 想＋「正在轉逐字稿」＋「可以先離開這頁，好了會通知你」；四步卡：①錄音已加密存到手機 6 段（完成）②逐段轉成逐字稿 第 3／6 段＋段進度（進行中）③在手機產出正式逐字稿 轉完才開始（等）④整理摘要、信稿與待辦 等逐字稿（等）。沒有實心主鈕。',
+    'ProcessingScreen（T1Processing.kt:76-110、260-336）；meetingTitle 同一份 meeting_label。'),
+  ST('E3', 'E', 4, '首頁・草稿卡（15:03，認得這一場）',
+    '處理完成、草稿產出後回首頁（或模擬事件「草稿好了」）。',
+    '點草稿卡本體→E4；點右下箭頭→原地展開／收合；點「稍後」→快訊；點「逐項處理（4 項）」→快訊；點 ⋯→快訊。',
+    '首頁頂欄「待錄中」；一句「今天有 1 場草稿要處理」；今天只有這一場業務會議、已錄完，所以沒有下一場卡，只寫「今天沒有下一場了。」；「今天到期」2 筆；「今天的草稿（1）」卡：品牌字標「晴」＋「今天 14:00」＋「會後草稿好了」＋標題「拜訪晴禾選品・五店擴點討論」＋結論一句＋「1 處待查 · 2 張待辦卡 · 1 封信稿」；外框「稍後」「逐項處理（4 項）」＋右下展開箭頭。',
+    'DraftCardUi.meetingTitle（#186 已合併）＋startedLabel「今天 14:00」；HomeDraftCard 沿用 V2（T1Home.kt:557-587）。'),
+  ST('E4', 'E', 4, '草稿頁・認得這一場（15:03）',
+    '在 E3 點草稿卡本體，或從模擬事件「草稿好了」點卡。',
+    '分頁切換（摘要／MEDDIC／待辦／信稿／逐字稿）；待辦按「加入待辦」→已加入；時間碼／看原話→快訊；返回→E3；頂欄「待錄中」→B5。',
+    '頂列「草稿」；品牌字標「晴」40＋大字標題「拜訪晴禾選品・五店擴點討論」＋meta「12月18日（五） · 1 小時 0 分 0 秒」＋「原音保留在手機」；分頁；摘要：墨色結論卡＋重點 2 條＋黃底 1 處待查＋Missy 建議；待辦 2 張可加入；信稿 1 封；逐字稿 2 行。',
+    'DraftHeader（T1Draft.kt:409-451）：meetingTitle titleEntity＋dateLabel＋durationLabel；時間碼 pen 藍只在原話與時間碼。'),
+  ST('F1', 'F', 5, '待錄頁・午夜自動關閉（12月19日 00:00）',
+    '待錄到期：隔天台北 00:00 鬧鐘叫 TimeArrived，Core 只關待錄、退出待命（沒有進行中的錄音）。',
+    '按「啟用待錄」→啟用中→同頁變成 12月19日「今天已啟用」（10:00 泓宇年度檢討）；返回→B0。',
+    '00:00、12月19日（六）；待錄頁「今天未啟用」＋「今天有效，午夜自動關閉。」＋唯一實心「啟用待錄」；「今天會自動錄」10:00 拜訪泓宇科技・年度檢討（業務會議）；「今天不會錄」空狀態「今天沒有其他行程」；頂欄空心圈「待錄」。',
+    'armed 到期自動清除（armedUntil 隔天 00:00）；隔天要重新啟用；新的待錄期間清空 attempted，10:00 那場可再自動錄。'),
+  ST('F2', 'F', 5, '錄音中・跨午夜（00:00，待錄已關閉）',
+    '23:10 待錄自動開始「拜訪晴禾選品・夜間盤點」；00:00 待錄到期，但這場已經在錄。',
+    '停止→確認面板→E1（處理中卡「昨天 23:10」、0 分 12 秒）；返回→C0（頂欄仍「錄音中」，但待錄已關）；延長 30 分鐘。',
+    '00:00、深色錄音中畫面：「這一場」拜訪晴禾選品・夜間盤點、12月18日（五）23:10–23:55、chip「工作」＋「待錄自動開始」、計時 50:00、23:10 開始／01:10 自動停止、5 段；頂欄是「錄音中」，沒有「待錄中」。',
+    '午夜到期只關待錄、不停止已在錄的場次（ArmedRecordingTest.kt:205-224）；回到首頁頂欄顯示「錄音中」不是「待錄中」。')
+];
+
+/* ======================= contract 缺口與 V2 缺欄位 ======================= */
+const GAPS = [
+  '<b>待錄狀態</b>：ArmedToday{armed: bool, armed_until=隔天 00:00}；只存行程記憶體或本機設定，重開 App／重開機／權限失效就回到未啟用。V2 目前沒有這個狀態（首頁膠囊只依 recording 顯示「錄音中／待錄」，T1Components.kt:144-183）。',
+  '<b>會議判定</b>：MeetingKeyword 清單（V2 沒有這張表）、ManualFlag（業務會議／不是業務會議／自動）、SalesMeetingReason{MEETING_KEYWORD, MANUAL}；V2 目前連「業務會議」概念都還沒有放進行事曆快照。',
+  '<b>待錄清單與結果</b>：AutoStartOccurrence{occurrence_key, start_at, outcome}；outcome=started／stopped_by_user／skipped_overlap／unrecorded_read_failed／unrecorded_restricted／unrecorded_permission_lost／not_attempted；V2 目前 recording_session 沒有 start_source（自動／手動）與停止原因（Vault.sq:4-18）。',
+  '<b>行事曆新鮮度憑證</b>：每次自動開始前必須有「這次重讀成功、完整」的 snapshot 標記（例如 verified_read_at_ms／read_generation）；V2 有 CalendarSnapshot.readAtMs、CalendarSettingsUi.readFailed、lastSuccessAtMs（CalendarCoordinator.kt:19-23），但還沒串成「重讀失敗不開錄」的憑證，且首頁下一場目前仍會用舊快照顯示（MissyRepository.kt:1416-1424）。',
+  '<b>通知通道與送達</b>：armed channel（待命「待錄中」、重疊「未自動錄音」、未錄「這次沒有錄音」）、POSTED／PERMISSION_DENIED／FAILED 結果；V2 目前只有 due_reminder 通道（ReminderNotifier.kt:19-59）與錄音前景通知（RecordingService.kt:118-150）。',
+  '<b>排程精度</b>：V2 待辦提醒用 setAndAllowWhileIdle、沒申請 exact alarm（ReminderAlarms.kt:12-31），可能晚幾分鐘；與 V0 開始後 2 分鐘寬限（MissyCore.kt:4415-4416）衝突，需決定是否申請精確鬧鐘或放寬寬限。',
+  '<b>錄音停止規則</b>：V0 結束＋10 分鐘／3 小時上限／連續靜音 5 分鐘／剩餘空間 <200MB；V2 現況固定 2 小時自動停＋延長 30 分鐘（RecordingService.kt:329-330），recording_session 也沒有 auto_stop_at 與 stop_reason。示意稿照 V2 現況畫，不假裝已有 V0 停止規則。',
+  '<b>本稿明確不做</b>：不重畫會議關鍵字／手動標記設定頁（示意稿以「工作」行事曆的兩場關鍵字會議＋一場手動標記無關鍵字＋一場一般行程示意）；不改設定、行事曆、草稿既有流程；不展示 Android 實機背景測試結果。'
+];
+
+const CHECKS = [
+  ['§0 零思考・自解釋介面', '首頁頂欄「待錄／待錄中」文字＋圓點同時變化，看外觀就知道今天有沒有在待錄；未啟用時首頁直接一列「今天 N 場業務會議可以自動錄音」＋「啟用待錄」；待錄頁分「今天會自動錄／今天不會錄」；錄音中沿用 V2 深色畫面；處理中卡與草稿卡直接顯示這一場標題。', 'A1、A2、A3、B1、B4、B5、C3、E1、E3、E4'],
+  ['§0 零思考・意符', '可點列有 › 或整列可點；通知有外框動作膠囊；底部面板有把手＋✕＋scrim；權限未允許用 OS 對話框示意；停止有確認面板；所有按鈕 48dp 熱區。', 'B0、B11、C1、C2、C3、C4、B6-B9'],
+  ['§0 零思考・識別優於回憶', '待錄頁直接列今天會自動錄／不會錄的行程與原因 chip（業務會議／手動標記・無關鍵字／沒有關鍵字／未錄原因）；權限缺什麼就寫什麼並給對應按鈕。', 'B1、B4、B5、B6-B9、D1、D3、D5、D7、F1'],
+  ['§0 零思考・極簡／漸進揭露', 'App 畫面只留狀態、清單與必要一句（「今天有效，午夜自動關閉。」）；說明、V0 對照與缺欄位全放手機外側欄；待錄頁不重複首頁標題。', '全部 34 狀態'],
+  ['§0 零焦慮・狀態可見', '未啟用／啟用中…／已啟用／停用中…都如實；重讀失敗與系統限制各有「這次沒有錄音」通知和待錄頁「未錄」列，不假裝已錄；錄音中靜態紅點不閃爍；停止前有確認面板；等待權限結果時仍停在原狀態。', 'B1、B4、B6-B9、C2、C3、C4、D4-D7、F1、F2'],
+  ['§0 零焦慮・即時回饋', '啟用／停用／允許權限後 380ms 顯示「啟用中…／停用中…」再切換；改時間原地墨框＋「已改時間」＋快訊；延長 30 分鐘立即改自動停止時間＋快訊；停止後才跳處理中卡；待辦按加入立刻變「已加入待辦」＋快訊。', 'A1→A2、B1→B4、D1、D2、E3、E4、C3、F2'],
+  ['§0 高容錯・防呆', '沒有啟用就不會自動錄（預設關）；缺麥克風／通知／行事曆或未勾行事曆一律不宣稱已啟用；重讀失敗與系統限制不繞過權限、不從舊資料開麥、不重試；重疊與手動錄音中下一場只跳過不動既有錄音；停用／到期不停止已開麥的錄音；私人與無關鍵字行程不自動錄。', 'A1、B1-B9、C4、C6、D3、D4-D7、F1、F2'],
+  ['§0 高容錯・復原', '失敗頁可返回；權限不允許留在原頁並快訊；停止確認面板可「繼續錄音」；待錄可停用、可重新啟用；D7 可重新啟用待錄；OS 權限對話框可不允許。', 'B6-B9、C3、C7、D2、D7、E2、E4、F2'],
+  ['§1 檢驗 1・一個主角與下一步', '每屏最多 1 顆實心主鈕：首頁是紅色「開始錄音／回到錄音」；待錄頁「啟用待錄／停用待錄」；權限頁「開啟麥克風／開啟通知／允許讀取／選取行事曆」；B11「完成」；錄音中「停止」；面板內「停止」；其他頁沒有實心主鈕（通知的動作是外框膠囊，處理中卡與草稿卡都是外框）。', '全部 34 狀態'],
+  ['§1 檢驗 2・順序服務理解', '待錄清單依開始時間排序；錄音中→處理中卡→草稿卡→草稿頁同一條時間線；「今天會自動錄」與「今天不會錄」分開。', 'B1-B5、D1、E1-E4'],
+  ['§1 檢驗 3・證據可查', '不適用診斷槽；不捏造時間碼：處理中卡顯示真實開始時間「今天 14:00」與段數；草稿頁顯示日期與時長；未錄通知寫出原因（行事曆沒重新讀到／手機不允許背景開麥克風）。', 'C1、C2、D4、D6、E1-E4'],
+  ['§1 檢驗 4・三種聲音', '事實資料（行程、時間、狀態）用 text.primary；客戶原話與時間碼用 pen 藍只在草稿頁；Missy 以淡紫向量出現在錄音中、處理中、通知圖示；黃色只給待查與警示/未錄；record 紅只給錄音狀態、紅點與開始錄音、停止。', 'C2、C3、D4、D6、E1-E4'],
+  ['§1 檢驗 5・留白與克制', '每屏最多一張墨色結論卡（草稿頁）；無彩色左邊條、無 dashboard 方塊牆、無裝飾漸層；天色只在首頁；通知與鎖屏沿用系統樣式。', 'E4、A1-A3、C1-C6'],
+  ['§1 硬規則 1・動作入口三種', '膠囊按鈕、整列可點（設定列、行事曆勾選列、草稿卡、待辦加入）、48dp 圖示鈕（返回、齒輪、⋯、展開箭頭、關閉）；沒有純文字動作入口；不使用長按。', 'B0、B11、E3、E4、C3'],
+  ['§1 硬規則 2・顏色單一語義', 'ink 主字與主鈕；record 紅只給錄音（開始錄音、回到錄音、錄音中紅點、停止錄音）；now 橘只給下一場；highlighter 黃只給待確認／需要修正／未錄警示；pen 藍只給原話與時間碼；done 綠只在完成項與加入待辦；missy 淡紫只作角色圖形與處理中節點。', '全部 34 狀態'],
+  ['§1 硬規則 3・零工程外洩', 'App 畫面沒有 ISO 日期、狀態代碼、欄位名、內部架構詞；日期一律「12月18日（五）」、時間「14:00–15:00」；待錄頁只留必要一句與清單；示意稿外殼才寫 V0 行號與缺欄位。', '全部 34 狀態'],
+  ['§5 手勢與同義入口', '沒有以長按當入口；展開明細用右下 48dp 圓形箭頭（200ms 旋轉，減少動態不轉）；底部面板 scrim／✕／取消關閉、把手 36×4；錄音中停止與查看分開。', 'C3、E3、E4、D2、F2'],
+  ['§6 動效時序', '按壓 160ms scale(0.97)；面板升起 420ms；快訊 200ms 進場；展開 200ms；通知 300ms 進場；只動 transform／opacity；錄音紅點靜態不閃爍；沒有 scale(0)。', 'C1-C4、E3、E4、全部面板'],
+  ['§6 動效・減少動態', 'body.rm 與 prefers-reduced-motion：幾何位移全降為 150ms 純淡入、按壓不縮放、箭頭不旋轉；沒有閃爍紅點。', '控制列勾選（全部狀態）'],
+  ['資料前提與待實機驗證', '所有行程、品牌、信件與帳號皆虛構；示意稿不讀行事曆、不錄音、不發通知；V0 行為與 V2 現況落差寫在 v0-behavior.md；Android 14+ 背景／鎖屏前景麥克風限制待 Pixel 7 實機驗證，示意稿只畫如實未錄，不當成已證實。', 'C2、C4、C6、D4、D6、側欄 GAPS']
+];
+
+const WALK = [
+  '<b>ego-browser 實測（2026-12-21，兩支腳本共 73 項檢查全過）：</b>用 ego lite 開本機 <code>index.html</code>，以 <code>page.click</code> 實際點擊按鈕、<code>page.evaluate</code> 讀畫面與狀態；不是只跑示意稿自己的函式。',
+  '<b>流程 1 首頁入口：</b>A1 按提示列「啟用待錄」→ 立即檢查按鈕變「啟用中…」且仍未啟用 → 380ms 後 A2「待錄中」、提示列消失 → 點頂欄膠囊 B4 → 按「停用待錄」先顯示「停用中…」→ B1 → 重新啟用 B4。',
+  '<b>流程 2 權限：</b>B6／B7／B8 開系統權限對話框；不允許→留在原頁＋快訊；允許→先「啟用中…」→B4。B8 允許→B11 全不勾→勾「工作」變已選 1 個→完成→B1→啟用→B4。B9 0 個→B11→完成→B9。',
+  '<b>流程 3 自動開錄→處理→草稿：</b>C2 鎖屏通知點本體→C3 錄音中（待錄自動開始、00:12、0 段）→停止→確認面板→繼續錄音不變→再停止並確認→E1 處理中卡（今天 14:00、第 1／1 段、1 格進度）→查看→E2 處理進度頁→返回。E3 草稿卡認得這一場（今天 14:00、拜訪晴禾選品・五店擴點討論、1 處待查 · 2 張待辦卡 · 1 封信稿）→展開／收合→點卡→E4 草稿頁（12月18日（五）、1 小時 0 分 0 秒）→待辦按加入變「已加入待辦」、信稿分頁、逐字稿分頁、返回。',
+  '<b>流程 4 重疊：</b>C4（自動錄音中）與 C6（手動錄音中）鎖屏同時有「錄音中」與「未自動錄音／拜訪泓宇科技・續約會議 · 另一場錄音進行中」；點跳過通知→錄音照錄＋快訊；C3 返回→C0 首頁錄音中（已錄 30:12、已存 3 段、回到錄音）。',
+  '<b>流程 5 行程變更與未錄：</b>D1 改時間→同一列 15:30、已改時間、快訊；側欄模擬「15:30 到點」→D2 15:30–16:30 自動開錄→停止→E1「今天 15:30」、0 分 12 秒。D3 刪除→清單收回＋快訊。D4 點通知→D5 待錄仍啟用、黃底「14:00 這場沒有錄音」、清單「未錄・重讀失敗」。D6 點通知→D7 今天未啟用、黃底提示、清單「未錄・系統限制」→重新啟用→B4 保留未錄列。',
+  '<b>流程 6 午夜與待命：</b>F1 00:00 待錄未啟用、隔天 10:00 泓宇列「今天會自動錄」→重新啟用成功；F2 00:00 跨午夜錄音中（50:00、5 段、23:10 開始、01:10 自動停止）→停止→E1「昨天 23:10」；返回→C0 顯示錄音中且待錄已關。C1 點通知→A2；按「停用待錄」先「停用中…」→B1。',
+  '<b>流程 7 其他按鈕：</b>C3 延長 30 分鐘→16:30 自動停止＋快訊；C3／C7 返回→C0；首頁停止→確認面板；A2 開始錄音→C7 手動錄（13:40 開始、15:40 自動停止）→停止→E1「今天 13:40」、0 分 12 秒；設定列→B11／B4；草稿卡 ⋯／稍後／逐項處理、時間碼、底部導覽、不在行事曆上現在錄一場、MEDDIC／摘要分頁皆有反應。',
+  '<b>版面稽核：</b>34 狀態 × 412／360dp × 100%／130%（136 次載入）以腳本檢查：零橫向溢出、零元素出框、零失效 data-act、每屏實心主鈕 ≤1。68 張 412×915 截圖（screenshots/<狀態>-100.png、-130.png）逐張看過；另抽看 360dp 130% 與停止面板／權限對話框／草稿展開。',
+  '<b>技能：</b>ui-routing（Missy 模式：以 DESIGN.md 與 t15-deal-mock 為唯一來源）、principle-prove-it-works（實際跑瀏覽器點擊、讀 DOM 與狀態、逐張看截圖，不用自述當證明）、ego-browser。'
+];
+
+/* ======================= 可變狀態 ======================= */
+const TIMES = {
+  A1: '13:35', A2: '13:40', A3: '13:40', B0: '13:42', B1: '13:45', B2: '13:45', B3: '13:45', B4: '13:46', B5: '13:46',
+  B6: '13:45', B7: '13:45', B8: '13:45', B9: '13:45', B11: '13:44',
+  C0: '14:30', C1: '13:50', C2: '14:00', C3: '14:00', C4: '14:30', C6: '14:30', C7: '14:30',
+  D1: '14:05', D2: '15:30', D3: '14:05', D4: '14:00', D5: '14:05', D6: '14:00', D7: '14:05',
+  E1: '15:00', E2: '15:00', E3: '15:03', E4: '15:03', F1: '00:00', F2: '00:00'
+};
+const NOW_BY_ID = { A1: 13*60+35, A2: 13*60+40, A3: 13*60+40, E1: 15*60, E3: 15*60+3 };
+let S = { id: 'A1', k: 1, w: 412 };
+const scrEl = document.getElementById('screen');
+const phoneEl = document.getElementById('phone');
+let snackTimer = null;
+let pendingTimer = null;
+const reducedMotion = () => document.body.classList.contains('rm') || matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+function fresh() {
+  return {
+    id: 'A1',
+    micAllowed: true, notifAllowed: true, calAllowed: true, calSelected: ['work'],
+    armed: false, day: 0, variant: 'multi',
+    moved: false, deleted: false, overlap: false, skipped: null, night: false,
+    unrecorded: null, recording: null, stopped: null, afterClock: null,
+    expanded: false, draftTab: 'sum', addedTodos: [],
+    sheet: null, perm: null, pending: null, snack: null
+  };
+}
+function preset(id) {
+  switch (id) {
+    case 'A1': S.variant = 'one'; break;
+    case 'A2': S.variant = 'one'; S.armed = true; break;
+    case 'A3': S.variant = 'none'; break;
+    case 'B1': S.variant = 'one'; break;
+    case 'B2': S.variant = 'none'; break;
+    case 'B3': S.variant = 'none'; S.armed = true; break;
+    case 'B4': S.variant = 'one'; S.armed = true; break;
+    case 'B5': S.armed = true; break;
+    case 'B6': S.micAllowed = false; S.variant = 'one'; break;
+    case 'B7': S.notifAllowed = false; S.variant = 'one'; break;
+    case 'B8': S.calAllowed = false; S.calSelected = []; S.variant = 'one'; break;
+    case 'B9': S.calSelected = []; S.variant = 'one'; break;
+    case 'B11': S.calSelected = []; break;
+    case 'C0': S.variant = 'one'; S.overlap = true; S.skipped = 'E6'; S.armed = true; S.recording = { eventId: 'E2', auto: true, startClock: '14:00', elapsed: 1812, extended: false, startDay: 0 }; break;
+    case 'C1': S.variant = 'one'; S.armed = true; break;
+    case 'C2': S.variant = 'one'; S.armed = true; S.recording = { eventId: 'E2', auto: true, startClock: '14:00', elapsed: 12, extended: false, startDay: 0 }; break;
+    case 'C3': S.variant = 'one'; S.armed = true; S.recording = { eventId: 'E2', auto: true, startClock: '14:00', elapsed: 12, extended: false, startDay: 0 }; break;
+    case 'C4': S.variant = 'one'; S.armed = true; S.overlap = true; S.skipped = 'E6'; S.recording = { eventId: 'E2', auto: true, startClock: '14:00', elapsed: 1812, extended: false, startDay: 0 }; break;
+    case 'C6': S.variant = 'one'; S.armed = true; S.overlap = true; S.skipped = 'E6'; S.recording = { eventId: 'E2', auto: false, startClock: '14:00', elapsed: 1812, extended: false, startDay: 0 }; break;
+    case 'C7': S.variant = 'one'; S.armed = true; S.overlap = true; S.skipped = 'E6'; S.recording = { eventId: 'E2', auto: false, startClock: '14:00', elapsed: 1812, extended: false, startDay: 0 }; break;
+    case 'D1': S.variant = 'one'; S.armed = true; S.moved = true; S.snack = { msg: '行程改到 15:30，自動錄音已跟著改' }; break;
+    case 'D2': S.variant = 'one'; S.armed = true; S.moved = true; S.recording = { eventId: 'E2', auto: true, startClock: '15:30', elapsed: 12, extended: false, startDay: 0 }; break;
+    case 'D3': S.armed = true; S.deleted = true; S.snack = { msg: '行程已刪除，今天不會自動錄這場' }; break;
+    case 'D4': S.armed = true; S.unrecorded = { id: 'E2', reason: 'read_failed' }; break;
+    case 'D5': S.armed = true; S.unrecorded = { id: 'E2', reason: 'read_failed' }; break;
+    case 'D6': S.unrecorded = { id: 'E2', reason: 'restricted' }; break;
+    case 'D7': S.unrecorded = { id: 'E2', reason: 'restricted' }; break;
+    case 'E1': S.armed = true; S.stopped = { eventId: 'E2', elapsedSec: 3600, startClock: '14:00', startDay: 0, stopDay: 0, afterClock: '15:00' }; break;
+    case 'E2': S.armed = true; S.stopped = { eventId: 'E2', elapsedSec: 3600, startClock: '14:00', startDay: 0, stopDay: 0, afterClock: '15:00' }; break;
+    case 'E3': S.variant = 'solo'; S.armed = true; S.stopped = { eventId: 'E2', elapsedSec: 3600, startClock: '14:00', startDay: 0, stopDay: 0, afterClock: '15:00' }; break;
+    case 'E4': S.variant = 'solo'; S.armed = true; S.stopped = { eventId: 'E2', elapsedSec: 3600, startClock: '14:00', startDay: 0, stopDay: 0, afterClock: '15:00' }; break;
+    case 'F1': S.day = 1; break;
+    case 'F2': S.night = true; S.recording = { eventId: 'E7', auto: true, startClock: '23:10', elapsed: 3000, extended: false, startDay: 0, night: true }; break;
+  }
+}
+function carry() {
+  return {
+    micAllowed: S.micAllowed, notifAllowed: S.notifAllowed, calAllowed: S.calAllowed, calSelected: S.calSelected.slice(),
+    armed: S.armed, day: S.day, variant: S.variant, moved: S.moved, deleted: S.deleted, overlap: S.overlap,
+    skipped: S.skipped, night: S.night, unrecorded: S.unrecorded ? Object.assign({}, S.unrecorded) : null,
+    recording: S.recording ? Object.assign({}, S.recording) : null,
+    stopped: S.stopped ? Object.assign({}, S.stopped) : null, afterClock: S.afterClock,
+    expanded: S.expanded, draftTab: S.draftTab, addedTodos: S.addedTodos.slice()
+  };
+}
+function go(id, init) {
+  clearTimeout(snackTimer); snackTimer = null;
+  clearTimeout(pendingTimer); pendingTimer = null;
+  const k = S.k, w = S.w;
+  S = Object.assign(fresh(), { id }, init || {});
+  S.k = k; S.w = w;
+  preset(id);
+  if (init) Object.assign(S, init);
+  render();
+}
+function goCarry(id, extra) {
+  go(id, Object.assign(carry(), extra || {}));
+}
+function notify(msg) { S.snack = { msg }; }
+
+/* ======================= 查詢 ======================= */
+function activeEvents() {
+  const out = [];
+  for (const base of BASE_EVENTS) {
+    if (base.day !== S.day) continue;
+    if (!S.calSelected.includes(base.cal)) continue;
+    if (base.overlapOnly && !S.overlap) continue;
+    if (base.nightOnly && !S.night) continue;
+    if (S.variant === 'none' && (base.id === 'E2' || base.id === 'E3')) continue;
+    if (S.variant === 'one' && base.id === 'E3') continue;
+    if (S.variant === 'solo' && base.id !== 'E2') continue;
+    let ev = Object.assign({}, base);
+    if (ev.id === 'E2') {
+      if (S.deleted) continue;
+      if (S.moved) { ev.start = '15:30'; ev.end = '16:30'; ev.moved = true; }
+    }
+    if (S.unrecorded && S.unrecorded.id === ev.id) ev.unrecorded = S.unrecorded.reason;
+    if (S.skipped === ev.id) ev.skipped = true;
+    out.push(ev);
+  }
+  return out.sort((a, b) => toMin(a.start) - toMin(b.start) || a.id.localeCompare(b.id));
+}
+function evById(id) {
+  return activeEvents().find(e => e.id === id) || BASE_EVENTS.find(e => e.id === id) || BASE_EVENTS[1];
+}
+function processedEvent() {
+  const st = S.stopped || { eventId: 'E2' };
+  let ev = activeEvents().find(e => e.id === st.eventId);
+  if (!ev) {
+    ev = Object.assign({}, BASE_EVENTS.find(e => e.id === st.eventId) || BASE_EVENTS[1]);
+    if (ev.id === 'E2' && S.moved) { ev.start = '15:30'; ev.end = '16:30'; ev.moved = true; }
+  }
+  return ev;
+}
+function recEvent() { return evById(S.recording ? S.recording.eventId : 'E2'); }
+function startedLabelOf(st) { return (st.stopDay > st.startDay ? '昨天 ' : '今天 ') + st.startClock; }
+function stoppedInfo() {
+  const st = S.stopped || { elapsedSec: 3600, startClock: '14:00', startDay: 0, stopDay: 0, afterClock: '15:00' };
+  const seg = segmentsInfo(st.elapsedSec);
+  return { ev: processedEvent(), st, startedLabel: startedLabelOf(st), dateLabel: DAY_LABEL[st.startDay], durLabel: durationLabel(st.elapsedSec), seg };
+}
+function autoStopClock(rec) {
+  const m = toMin(rec.startClock) + 120 + (rec.extended ? 30 : 0);
+  return clockFromMin(m);
+}
+function stopClockAfter(rec) {
+  const m = toMin(rec.startClock) + Math.ceil(rec.elapsed / 60);
+  return clockFromMin(m);
+}
+function currentMin(id) { return NOW_BY_ID[id] != null ? NOW_BY_ID[id] : toMin(TIMES[id] || '13:35'); }
+function currentClock() {
+  if (S.id === 'E1' && S.afterClock) return S.afterClock;
+  if (S.id === 'E2' && S.afterClock) return S.afterClock;
+  if (S.id === 'E3' && S.afterClock) return S.afterClock;
+  if (S.id === 'E4' && S.afterClock) return S.afterClock;
+  return TIMES[S.id] || '13:35';
+}
+function nextEvent() {
+  if (S.recording) return null;
+  const now = currentMin(S.id);
+  return activeEvents()
+    .filter(e => toMin(e.end) > now)
+    .filter(e => !(S.stopped && e.id === S.stopped.eventId))
+    .sort((a, b) => toMin(a.start) - toMin(b.start))[0] || null;
+}
+function candidates() {
+  const now = currentMin(S.id);
+  return activeEvents().filter(e => e.kind === 'keyword' && !e.unrecorded && toMin(e.end) > now);
+}
+
+/* ======================= 共用片段 ======================= */
+const sbar = (time) => `<div class="sbar"><span class="tnum">${time}</span><span>82%</span></div>`;
+function statusChipHtml() {
+  const rec = !!S.recording;
+  const armed = !rec && S.armed;
+  const label = rec ? '錄音中' : (armed ? '待錄中' : '待錄');
+  const dot = rec ? 'rec' : (armed ? 'armed-on' : 'armed');
+  const aria = rec ? '錄音中，回到錄音' : (armed ? '待錄中，今天已啟用' : '待錄，未啟用');
+  return `<button class="status-chip" data-act="chip" aria-label="${aria}"><span class="chip-pill ${armed ? 'armed-on' : ''}"><span class="status-dot ${dot}" aria-hidden="true"></span>${label}</span></button>`;
+}
+function topbar(o) {
+  const sub = o.sub === true;
+  return `<header class="topbar ${sub ? 'sub' : ''} ${o.back ? 'has-back' : ''}">
+    ${o.back ? `<button class="ib" data-act="back" data-to="${o.back}" aria-label="返回">${I.back}</button>` : ''}
+    <h1 class="topbar-title">${o.titleHtml || no(o.title)}</h1>
+    <div class="topbar-right">${o.right || ''}${statusChipHtml()}</div>
+  </header>`;
+}
+function bnav(active) {
+  return `<nav class="bnav" aria-label="主要導覽">
+    <button class="bnav-tab on" data-act="bnav" data-msg="下一步（已在首頁）"><span class="np">${I.go}</span>下一步</button>
+    <button class="missy-nav-btn" data-act="bnav" data-msg="Missy（示意稿不展開）" aria-label="Missy">${missySvg(38, 'IDLE')}</button>
+    <button class="bnav-tab" data-act="bnav" data-msg="品牌（示意稿不展開）"><span class="np">${I.brands}</span>品牌</button>
+  </nav>`;
+}
+function snackHTML(offset) {
+  if (!S.snack) return '';
+  const b = offset == null ? 24 : offset;
+  return `<div class="snack-wrap" style="bottom:${b}px" role="status"><div class="snack"><span>${esc(S.snack.msg)}</span></div></div>`;
+}
+function scheduleSnackTimer() {
+  clearTimeout(snackTimer); snackTimer = null;
+  if (SHOT || !S.snack) return;
+  snackTimer = setTimeout(() => { if (!S.snack) return; S.snack = null; render(); }, 2800);
+}
+function lockNoteHTML() {
+  return `<div class="lock-note-wrap"><div class="lock-note">${I.bell}<span>系統通知示意 · Android 背景與鎖屏限制待實機驗證</span></div></div>`;
+}
+function chipForKind(ev) {
+  if (ev.kind === 'keyword') return '業務會議';
+  if (ev.kind === 'manual') return '手動標記・無關鍵字';
+  return '沒有關鍵字';
+}
+function permLabel(kind) {
+  const p = S.pending && S.pending.kind === kind;
+  return { disabled: p, text: p ? '啟用中…' : '' };
+}
+
+/* ======================= 首頁 A1/A2/A3/C0/E1/E3 ======================= */
+function nextCardHtml(ev) {
+  const now = currentMin(S.id);
+  const cd = countdownLabel(now, toMin(ev.start));
+  const moved = ev.moved;
+  return `<div class="dcard next ${moved ? 'is-updated' : ''}">
+    <div class="next-top">
+      <span class="t-lbl next-kicker">下一場</span>
+      <span class="t-lbl next-when tnum">${no(cd)}</span>
+    </div>
+    <h4 class="t-card">${no(ev.title)}</h4>
+    <div class="next-meta tnum">
+      <span class="time">${ev.start}–${ev.end}</span>
+      <span class="chip chip-sunk">${I.cal}${esc(calName(ev.cal))}</span>
+      ${moved ? `<span class="chip chip-sunk">${I.checkSmall}已更新</span>` : ''}
+    </div>
+    <div class="acts-row">
+      <button class="pill rec lg" data-act="startRec" data-ev="${ev.id}">開始錄音</button>
+    </div>
+    <button class="tap-row" data-act="manualRecord" style="padding:4px 8px;min-height:48px">
+      <span aria-hidden="true" style="display:grid;place-items:center;color:var(--icon-muted)">${I.right}</span>
+      <span class="t-row">不在行事曆上？現在錄一場</span>
+    </button>
+  </div>`;
+}
+function homePromptHtml() {
+  const cands = candidates();
+  if (S.recording || S.armed || cands.length === 0) return '';
+  const p = S.pending && S.pending.kind === 'enable';
+  return `<section class="home-prompt" aria-label="待錄提示">
+    <span class="ico-circle small" aria-hidden="true">${I.mic}</span>
+    <span class="t-body">${no(`今天 ${cands.length} 場業務會議可以自動錄音`)}</span>
+    <button class="pill sm" data-act="enableArmed" ${p ? 'disabled aria-busy="true"' : ''}>${p ? '啟用中…' : '啟用待錄'}</button>
+  </section>`;
+}
+function recordingHomeCardHtml() {
+  const rec = S.recording;
+  const ev = recEvent();
+  const elapsedLabel = timerLabel(rec.elapsed);
+  const seg = segmentsInfo(rec.elapsed);
+  return `<div class="card home-rec-card" style="border-radius:24px;gap:12px">
+    <div class="proc-head">
+      ${missySvg(48, 'IDLE')}
+      <div class="grow">
+        <div class="t-row">錄音中</div>
+        <div class="t-meta tnum">${no(`${rec.startClock} 開始 · 已錄 ${elapsedLabel} · 已存 ${seg.saved} 段`)}</div>
+        <div class="t-meta">已加密存在這支手機。</div>
+      </div>
+    </div>
+    <div class="acts-row" style="justify-content:flex-end">
+      <button class="pill" data-act="stopFromHome">停止</button>
+      <button class="pill rec" data-act="gotoRec">回到錄音</button>
+    </div>
+  </div>`;
+}
+function procHomeCardHtml() {
+  const info = stoppedInfo();
+  const seg = info.seg;
+  const cells = Array.from({ length: seg.total }, (_, i) => i < seg.done ? '<i class="ok"></i>' : (i === seg.done ? '<i class="now"></i>' : '<i></i>')).join('');
+  const meta = seg.total <= 1 ? `第 1／1 段` : `第 ${seg.done + 1}／${seg.total} 段`;
+  return `<section class="card proc-home-card" aria-label="處理中：${esc(info.ev.title)}">
+    <div class="proc-head">
+      <span class="ico-circle" aria-hidden="true" style="width:28px;height:28px">${I.cal}</span>
+      <div class="grow">
+        <div class="t-row">${no(info.ev.title)}</div>
+        <div class="t-meta tnum">${no(info.startedLabel)}</div>
+      </div>
+    </div>
+    <div class="proc-inner">
+      ${missySvg(48, 'IDLE')}
+      <div class="grow">
+        <div class="t-row">正在轉逐字稿</div>
+        <div class="t-meta">${no(meta)}</div>
+      </div>
+      <button class="pill" data-act="openProcessing">查看</button>
+    </div>
+    <div class="seg-bar" style="grid-template-columns:repeat(${seg.total},minmax(0,1fr))" aria-hidden="true">${cells}</div>
+  </section>`;
+}
+function draftHomeCardHtml() {
+  const info = stoppedInfo();
+  const c = CONTENT[info.ev.id] || CONTENT.DEFAULT;
+  const expanded = S.expanded;
+  const peek = `<div class="draft-peek" aria-hidden="true">
+    <div class="pk-txt"><span class="t-meta">待查 · 補一句就好</span><span class="t-row">${no(c.pendingTitle.replace('待查：', ''))}</span></div>
+    ${I.right}
+  </div>`;
+  const ex = `<div class="in-exp grow-in">
+    <button class="tap-row" data-act="openDraft"><span class="tap-row-body"><span class="t-row">看全文</span><span class="t-meta">打開這場的摘要</span></span>${I.right}</button>
+    <button class="tap-row" data-act="openDraft"><span class="tap-row-body"><span class="t-row">1 處待查</span><span class="t-meta">補一句就好</span></span>${I.right}</button>
+    <button class="tap-row" data-act="openDraft"><span class="tap-row-body"><span class="t-row">2 張待辦卡</span><span class="t-meta">加入後就在待辦清單</span></span>${I.right}</button>
+    <button class="tap-row" data-act="openDraft"><span class="tap-row-body"><span class="t-row">1 封信稿</span><span class="t-meta">打開看信稿</span></span>${I.right}</button>
+  </div>`;
+  return `<section class="card draft-home" aria-label="草稿：${esc(info.ev.title)}">
+    <div class="draft-top">
+      <button class="tap-body" data-act="openDraft" aria-label="打開草稿：${esc(info.ev.title)}">
+        <div class="draft-idline">
+          <span class="mono m28 ${c.mcls}" aria-hidden="true">${esc(c.mono)}</span>
+          <div class="grow">
+            <div class="t-meta ink-text tnum">${no(info.startedLabel)}</div>
+            <div class="t-card">會後草稿好了</div>
+            <div class="t-row" style="margin-top:4px">${no(info.ev.title)}</div>
+          </div>
+        </div>
+        <p class="t-body">${no(c.conclusion)}</p>
+        <div class="t-meta">1 處待查 · 2 張待辦卡 · 1 封信稿</div>
+      </button>
+      <button class="ib" data-act="draftMore" aria-label="草稿卡更多動作">${I.more}</button>
+    </div>
+    <div class="hairline"></div>
+    ${expanded ? ex : peek}
+    <div class="draft-acts">
+      <div class="acts-row">
+        <button class="pill" data-act="draftLater">稍後</button>
+        <button class="pill" data-act="draftItems">逐項處理（4 項）</button>
+      </div>
+      <button class="draft-expand" data-act="draftToggle" aria-label="${expanded ? '收起明細' : '展開明細'}" aria-expanded="${expanded}">
+        <span class="arrow ${expanded ? 'up' : ''}">${I.down}</span>
+      </button>
+    </div>
+  </section>`;
+}
+function homeView() {
+  const rec = S.recording;
+  const isDraft = S.id === 'E3';
+  const isProc = S.id === 'E1';
+  const ghost = rec ? '●' : (isDraft ? '1' : '1');
+  let oneLiner = '';
+  if (rec) oneLiner = '正在錄音';
+  else if (isProc) oneLiner = '我在整理這場會議';
+  else if (isDraft) oneLiner = '今天有 1 場草稿要處理';
+  const next = nextEvent();
+  const recSlot = rec ? recordingHomeCardHtml() : (next ? nextCardHtml(next) : (S.calAllowed ? `<p class="none-next t-body">${no('今天沒有下一場了。')}</p>` : ''));
+  const procSection = isProc ? `<div class="sec-label"><span class="t-sec">正在處理</span></div>${procHomeCardHtml()}` : '';
+  const dueSection = `<div class="sec-label"><span class="t-sec">今天到期</span><span class="t-meta tnum">2 件</span></div>
+    <section class="card todo-card" aria-label="待辦 2 件">
+      <div class="plain-todo"><span class="t-row">整理 POS 欄位對照表寄給林經理</span><span class="t-meta tnum">今天</span></div>
+      <div class="plain-todo"><span class="t-row">安排首週遠端協助匯入</span><span class="t-meta tnum">12月21日（一）</span></div>
+    </section>`;
+  const draftsTitle = isDraft ? '今天的草稿（1）' : '今天的草稿';
+  const draftsSection = `<div class="sec-label"><span class="t-sec">${draftsTitle}</span></div>
+    ${isDraft ? draftHomeCardHtml() : `<div class="card" style="border-radius:20px;padding:16px"><div class="t-meta">今天還沒有草稿。</div></div>`}`;
+  return `<div class="sky-bg"></div><div class="ghost-word" aria-hidden="true">${ghost}</div>${sbar(currentClock())}
+  ${topbar({ title: '下一步', right: `<button class="ib" data-act="openSettings" aria-label="設定">${I.tune}</button>` })}
+  <div class="pscr with-nav">
+    ${oneLiner ? `<div class="one-liner"><span class="status-dot ${rec ? 'rec' : 'armed'}" aria-hidden="true" style="${rec ? '' : 'background:var(--missy);border:0'}"></span><span class="t-body">${no(oneLiner)}</span></div>` : ''}
+    ${homePromptHtml()}
+    ${recSlot}
+    ${procSection}
+    ${dueSection}
+    ${draftsSection}
+  </div>
+  ${bnav('next')}${snackHTML(96)}`;
+}
+
+/* ======================= 設定 B0 ======================= */
+function settingsView() {
+  const armedVal = S.armed ? '今天已啟用' : '未啟用';
+  const calVal = !S.calAllowed ? '未允許' : `${S.calSelected.length} 個`;
+  return `${sbar(currentClock())}${topbar({ title: '設定', back: 'HOME', right: '' })}
+  <div class="pscr no-nav">
+    <div class="setting-sec t-lbl">錄音</div>
+    <section class="card setting-card">
+      <button class="setting-row" data-act="openArmed" aria-label="待錄，${armedVal}">
+        <span class="ico-circle small" aria-hidden="true">${I.mic}</span>
+        <span class="grow"><span class="t-row">待錄</span><span class="t-meta">${armedVal}</span></span>${I.right}
+      </button>
+      <button class="setting-row" data-act="toast" data-msg="通話自動錄音（其他示意稿）">
+        <span class="ico-circle small" aria-hidden="true">${I.phone}</span>
+        <span class="grow"><span class="t-row">通話自動錄音</span><span class="t-meta">可用</span></span>${I.right}
+      </button>
+    </section>
+    <div class="setting-sec t-lbl">行事曆</div>
+    <section class="card setting-card">
+      <button class="setting-row" data-act="openCalendarSettings" aria-label="讀取的行事曆，${calVal}">
+        <span class="ico-circle small" aria-hidden="true">${I.cal}</span>
+        <span class="grow"><span class="t-row">讀取的行事曆</span><span class="t-meta">${calVal}</span></span>${I.right}
+      </button>
+    </section>
+    <div class="setting-sec t-lbl">帳號與裝置</div>
+    <section class="card setting-card">
+      <button class="setting-row" data-act="toast" data-msg="登出所有裝置（其他示意稿）">
+        <span class="ico-circle small" aria-hidden="true">${I.person}</span>
+        <span class="grow"><span class="t-row">登出所有裝置</span></span>${I.right}
+      </button>
+    </section>
+  </div>${snackHTML()}${S.perm ? permDialogHtml() : ''}`;
+}
+function backTarget() {
+  if (S.id === 'B0') return S.id === 'B0' && false ? 'A1' : 'A1';
+  return 'B0';
+}
+/* 設定回哪一個首頁：A1/A2 由 armed 決定 */
+function goHome() { goCarry(S.armed ? 'A2' : 'A1'); }
+
+/* ======================= 讀取的行事曆 B11 ======================= */
+function calSelectionView() {
+  const rows = CALENDARS.map(c => `<button class="cal-row" role="checkbox" aria-checked="${S.calSelected.includes(c.id)}" data-act="toggleCal" data-cal="${c.id}">
+      <span class="cbx" aria-hidden="true">${I.check}</span>
+      <span class="grow"><span class="t-row">${esc(c.name)}</span><span class="t-meta">${esc(c.account)}</span></span>
+    </button>`).join('');
+  return `${sbar(currentClock())}${topbar({ title: '讀取的行事曆', sub: true, back: 'B0' })}
+  <div class="pscr has-bar">
+    <p class="t-meta" style="margin-top:4px">只讀這支手機上已同步的行事曆，不會寫回。</p>
+    <div class="list-head"><span class="t-lbl ink-text">手機上的行事曆</span><span class="t-lbl tnum">已選 ${S.calSelected.length} 個</span></div>
+    <section class="card cal-card">${rows}</section>
+  </div>
+  <div class="action-bar"><button class="pill ink lg full" data-act="finishCal">完成</button></div>${snackHTML(92)}`;
+}
+
+/* ======================= 待錄頁 B1-B9 / D1,D3,D5,D7 / F1 ======================= */
+function armedBlockedInfo() {
+  switch (S.id) {
+    case 'B6': return { icon: 'mic', title: '沒有麥克風權限', body: '開啟麥克風後才能啟用待錄。', act: 'permMic', label: '開啟麥克風' };
+    case 'B7': return { icon: 'bell', title: '通知未允許', body: '待命與未錄通知需要通知權限。', act: 'permNotif', label: '開啟通知' };
+    case 'B8': return { icon: 'cal', title: '未允許讀取行事曆', body: '要有勾選的行事曆才能自動錄音。', act: 'permCal', label: '允許讀取' };
+    case 'B9': return { icon: 'cal', title: '還沒有勾選行事曆', body: '勾選至少一個行事曆才能啟用待錄。', act: 'openCalSelect', label: '選取行事曆' };
+  }
+  return null;
+}
+function armedRowHtml(o, kind) {
+  const isUnrec = kind === 'unrec';
+  const moved = !!o.moved;
+  let chipLabel, metaParts = [];
+  if (kind === 'auto') {
+    const isRec = S.recording && S.recording.eventId === o.id;
+    chipLabel = isRec ? '錄音中' : '業務會議';
+    metaParts.push(calName(o.cal));
+    if (moved) metaParts.push('已改時間');
+  } else if (kind === 'skip') {
+    chipLabel = chipForKind(o);
+    metaParts.push(calName(o.cal));
+  } else if (kind === 'unrec') {
+    chipLabel = o.unrecorded === 'read_failed' ? '未錄・重讀失敗' : '未錄・系統限制';
+    metaParts.push('業務會議');
+    metaParts.push(calName(o.cal));
+  } else {
+    chipLabel = o.skipped ? '已跳過・另一場錄音中' : chipForKind(o);
+    metaParts.push(o.skipped ? '業務會議' : calName(o.cal));
+    if (o.skipped) metaParts.push(calName(o.cal));
+  }
+  const hl = moved || isUnrec || o.skipped;
+  return `<div class="remind-row ${hl ? 'is-updated' : ''}">
+    <span class="remind-time">${o.start}</span>
+    <span class="grow"><span class="t-row">${no(o.title)}</span><span class="t-meta">${esc(metaParts.join(' · '))}</span></span>
+    <span class="chip chip-sunk row-chip">${esc(chipLabel)}</span>
+  </div>`;
+}
+function armedListsHtml() {
+  const evs = activeEvents();
+  const auto = evs.filter(e => e.kind === 'keyword' && !e.unrecorded && !e.skipped);
+  const skip = evs.filter(e => !(e.kind === 'keyword' && !e.unrecorded && !e.skipped));
+  const autoHtml = auto.length ? auto.map(e => armedRowHtml(e, 'auto')).join('') : '<div class="empty-inline">今天沒有會自動錄的業務會議</div>';
+  const skipHtml = skip.length ? skip.map(e => e.unrecorded ? armedRowHtml(e, 'unrec') : armedRowHtml(e, 'skip')).join('') : '<div class="empty-inline">今天沒有其他行程</div>';
+  return `<div class="sec-label-sub"><span class="t-sec">今天會自動錄</span></div>
+    <section class="card remind-card">${autoHtml}</section>
+    <div class="sec-label-sub"><span class="t-sec">今天不會錄</span></div>
+    <section class="card remind-card">${skipHtml}</section>`;
+}
+function armedView() {
+  const blocked = armedBlockedInfo();
+  const chip = statusChipHtml();
+  const pendingDis = S.pending && (S.pending.kind === 'enable' || S.pending.kind === 'disable');
+  if (blocked) {
+    return `${sbar(currentClock())}${topbar({ title: '待錄', back: 'B0' })}
+    <div class="pscr no-nav">
+      <section class="card status-card">
+        <h2 class="t-entity">今天未啟用</h2>
+        <p class="t-body">${no('啟用後，今天勾選行事曆的業務會議開始時會自動錄音。只到今天午夜。')}</p>
+      </section>
+      <section class="card status-card warn">
+        <div class="status-head">${I.alert}<h2 class="t-row">${no(blocked.title)}</h2></div>
+        <p class="t-body">${no(blocked.body)}</p>
+        <button class="pill ink lg full" data-act="${blocked.act}" ${pendingDis ? 'disabled aria-busy="true"' : ''}>${pendingDis ? '啟用中…' : blocked.label}</button>
+      </section>
+    </div>${snackHTML()}${S.perm ? permDialogHtml() : ''}`;
+  }
+  const enabled = S.armed;
+  const closingLine = enabled || S.id === 'F1';
+  const showWarn = S.unrecorded && (S.unrecorded.reason === 'read_failed' ? enabled : !enabled);
+  const warnHtml = showWarn ? `<section class="card status-card warn" style="margin-bottom:4px">
+      <div class="status-head">${I.alert}<h2 class="t-row">${no(S.unrecorded.reason === 'read_failed' ? '14:00 這場沒有錄音' : '14:00 這場沒有錄音')}</h2></div>
+      <p class="t-body">${no(S.unrecorded.reason === 'read_failed' ? '行事曆沒有重新讀到，沒有用舊資料開錄。' : '手機目前不允許背景開麥克風，待錄已關閉。')}</p>
+    </section>` : '';
+  const pendingEnable = S.pending && S.pending.kind === 'enable';
+  const pendingDisable = S.pending && S.pending.kind === 'disable';
+  const primary = enabled
+    ? `<button class="pill ink lg full" data-act="disableArmed" ${pendingDisable ? 'disabled aria-busy="true"' : ''}>${pendingDisable ? '停用中…' : '停用待錄'}</button>`
+    : `<button class="pill ink lg full" data-act="enableArmed" ${pendingEnable ? 'disabled aria-busy="true"' : ''}>${pendingEnable ? '啟用中…' : '啟用待錄'}</button>`;
+  return `${sbar(currentClock())}${topbar({ title: '待錄', back: 'B0' })}
+  <div class="pscr no-nav">
+    <section class="card status-card">
+      <h2 class="t-entity">${enabled ? '今天已啟用' : '今天未啟用'}</h2>
+      <p class="t-body">${no(closingLine ? '今天有效，午夜自動關閉。' : '啟用後，今天勾選行事曆的業務會議開始時會自動錄音。只到今天午夜。')}</p>
+      ${primary}
+    </section>
+    ${warnHtml}
+    ${armedListsHtml()}
+  </div>${snackHTML()}${S.perm ? permDialogHtml() : ''}`;
+}
+
+/* ======================= 鎖屏通知 C1,C2,C4,C6,D4,D6 ======================= */
+function lockClockFor(id) {
+  return { C1: '13:50', C2: '14:00', C4: '14:30', C6: '14:30', D4: '14:00', D6: '14:00' }[id] || '14:00';
+}
+function standbyNotifHtml() {
+  const p = S.pending && S.pending.kind === 'disable';
+  return `<div class="notif" role="group" aria-label="Missy 待錄中通知">
+    <button class="notif-open" data-act="openApp" aria-label="待錄中：今天符合標題的會議開始時會自動錄音，點一下開啟 App">
+      <span class="ico" aria-hidden="true">${missySvg(28, 'IDLE')}</span>
+      <span class="app"><span>Missy</span><span>·</span><span>待錄</span></span>
+      <span class="ttl">待錄中</span>
+      <span class="txt">今天符合標題的會議開始時會自動錄音</span>
+    </button>
+    <div class="notif-actions"><button class="pill sm" data-act="disarmNotif" ${p ? 'disabled aria-busy="true"' : ''}>${I.mic}${p ? '停用中…' : '停用待錄'}</button></div>
+  </div>`;
+}
+function recordingNotifHtml(ev, rec, actionStop) {
+  return `<div class="notif" role="group" aria-label="Missy 錄音中通知">
+    <button class="notif-open" data-act="openRecNotif" aria-label="正在錄音：${esc(ev.title)}，點一下查看">
+      <span class="ico" aria-hidden="true">${missySvg(28, 'IDLE')}</span>
+      <span class="app"><span class="rec-dot-sm" aria-hidden="true"></span><span>Missy</span><span>·</span><span>錄音中</span></span>
+      <span class="ttl">${esc(ev.title)}</span>
+      <span class="txt">${rec.auto ? '已自動開始錄音 · 原音只存這支手機' : '正在錄音 · 原音只存這支手機'}</span>
+      <span class="notif-meta tnum">${ev.start}–${ev.end} · ${esc(calName(ev.cal))} · 點一下查看</span>
+    </button>
+    ${actionStop ? `<div class="notif-actions"><button class="pill sm" data-act="stopNotif">停止</button></div>` : ''}
+  </div>`;
+}
+function skipNotifHtml(ev) {
+  return `<div class="notif" role="group" aria-label="Missy 未自動錄音通知">
+    <button class="notif-open" data-act="openSkipNotif" aria-label="未自動錄音：${esc(ev.title)}，另一場錄音進行中">
+      <span class="ico" aria-hidden="true">${missySvg(28, 'IDLE')}</span>
+      <span class="app"><span>Missy</span><span>·</span><span>未自動錄音</span></span>
+      <span class="ttl">未自動錄音</span>
+      <span class="txt">${esc(ev.title)} · 另一場錄音進行中</span>
+      <span class="notif-meta tnum">${ev.start}–${ev.end} · ${esc(calName(ev.cal))} · 點一下查看</span>
+    </button>
+  </div>`;
+}
+function unrecordedNotifHtml(ev, reason) {
+  const txt = reason === 'read_failed'
+    ? `${ev.title} ${ev.start} 開始了，但行事曆沒有重新讀到；不用舊資料開錄。`
+    : `${ev.title} ${ev.start} 開始了，但手機目前不允許背景開麥克風，沒有繞過權限；待錄已關閉。`;
+  return `<div class="notif" role="group" aria-label="Missy 未錄音通知">
+    <button class="notif-open" data-act="openUnrecordedNotif" aria-label="Missy 未錄音：${esc(txt)}">
+      <span class="ico" aria-hidden="true">${missySvg(28, 'FIX')}</span>
+      <span class="app"><span>Missy</span><span>·</span><span>未錄音</span></span>
+      <span class="ttl">這次沒有錄音</span>
+      <span class="txt">${esc(txt)}</span>
+      <span class="notif-meta tnum">${ev.start}–${ev.end} · ${esc(calName(ev.cal))} · 點一下查看</span>
+    </button>
+  </div>`;
+}
+function lockView() {
+  const id = S.id;
+  let body = '';
+  if (id === 'C1') body = standbyNotifHtml();
+  else if (id === 'C2') body = recordingNotifHtml(evById('E2'), S.recording, true);
+  else if (id === 'C4' || id === 'C6') body = recordingNotifHtml(evById('E2'), S.recording, true) + skipNotifHtml(evById('E6'));
+  else if (id === 'D4') body = unrecordedNotifHtml(evById('E2'), 'read_failed');
+  else if (id === 'D6') body = unrecordedNotifHtml(evById('E2'), 'restricted');
+  return `<div class="lock-bg"></div>
+  <div class="lock-screen">
+    ${sbar(lockClockFor(id))}
+    <div class="lock-clock"><div class="lock-time tnum">${lockClockFor(id)}</div><div class="lock-date">12月18日（五）</div></div>
+    <div class="lock-notifs">${body}</div>
+    ${lockNoteHTML()}
+  </div>${snackHTML(84)}`;
+}
+
+/* ======================= 錄音中 C3,C7,D2,F2 ======================= */
+function waveBarsHtml() {
+  const hs = [0.35, 0.55, 0.8, 0.45, 0.7, 0.95, 0.55, 0.4, 0.75, 0.6, 0.42, 0.68, 0.5, 0.3];
+  return `<div class="rec-waves" aria-hidden="true">${hs.map(v => `<i style="height:${Math.round(8 + 48 * v)}px"></i>`).join('')}</div>`;
+}
+function recordingView() {
+  const rec = S.recording;
+  const ev = recEvent();
+  const elapsedLabel = timerLabel(rec.elapsed);
+  const seg = segmentsInfo(rec.elapsed);
+  const autoStop = autoStopClock(rec);
+  const pct = Math.max(4, Math.min(100, Math.round(rec.elapsed / ((120 + (rec.extended ? 30 : 0)) * 60) * 100)));
+  const sheet = S.sheet === 'stop' ? stopSheetHtml() : '';
+  return `<div class="rec-screen">
+    ${sbar(currentClock())}
+    <div class="rec-top">
+      <button class="ib" data-act="recBack" aria-label="返回">${I.back}</button>
+      <div class="t-sec">這場錄音</div>
+      <span class="rec-live"><span class="rec-dot" aria-hidden="true"></span><span>錄音中</span></span>
+    </div>
+    <div class="rec-body">
+      <div class="rec-ident">
+        <div class="t-lbl rec-lbl">這一場</div>
+        <h1 class="rec-title">${no(ev.title)}</h1>
+        <div class="rec-meta tnum">${no(`${DAY_LABEL[rec.startDay || 0]} · ${ev.start}–${ev.end}`)}</div>
+        <div class="rec-chips">
+          <span class="chip rec-chip">${I.cal}${esc(calName(ev.cal))}</span>
+          ${rec.auto ? '<span class="chip rec-chip red">待錄自動開始</span>' : ''}
+        </div>
+      </div>
+      <div class="rec-center">
+        ${missySvg(64, 'IDLE')}
+        <div class="rec-timer tnum" aria-label="已錄 ${elapsedLabel}">${elapsedLabel}</div>
+      </div>
+      ${waveBarsHtml()}
+      <div class="rec-times tnum"><span>${no(rec.startClock + ' 開始')}</span><span>${no(autoStop + ' 自動停止')}</span></div>
+      <div class="rec-track" aria-hidden="true"><i style="width:${pct}%"></i></div>
+      <div class="rec-stored">${no(`已加密存到這支手機 · ${seg.saved} 段`)}</div>
+    </div>
+    <div class="rec-actions">
+      <button class="pill rec-stop full" data-act="stopRec">停止</button>
+      <button class="pill rec-ext full" data-act="extendRec">${no('延長 30 分鐘')}</button>
+    </div>
+    ${sheet}${snackHTML(96)}
+  </div>`;
+}
+function stopSheetHtml() {
+  const rec = S.recording;
+  const ev = recEvent();
+  const elapsedLabel = timerLabel(rec.elapsed);
+  const seg = segmentsInfo(rec.elapsed);
+  return `<div class="sheet-scrim" data-act="closeSheet"></div>
+  <div class="missy-sheet sheet-in" role="dialog" aria-modal="true" aria-label="停止錄音？">
+    <div class="sheet-handle"></div>
+    <div class="sheet-head"><h4>停止錄音？</h4><button class="ib" data-act="closeSheet" aria-label="關閉">${I.close}</button></div>
+    <div class="sheet-body">
+      <div class="meta-line tnum"><span class="chip chip-sunk">已錄 ${elapsedLabel}</span><span class="chip chip-sunk">已加密存到手機 ${seg.saved} 段</span></div>
+      <div class="t-meta">${no(ev.title)}</div>
+    </div>
+    <div class="sheet-actions">
+      <button class="pill" data-act="closeSheet">繼續錄音</button>
+      <button class="pill ink" data-act="confirmStop">停止</button>
+    </div>
+  </div>`;
+}
+
+/* ======================= 處理進度頁 E2 ======================= */
+function processingPageView() {
+  const info = stoppedInfo();
+  const seg = info.seg;
+  const cells = Array.from({ length: seg.total }, (_, i) => i < seg.done ? '<i class="ok"></i>' : (i === seg.done ? '<i class="now"></i>' : '<i></i>')).join('');
+  const step = (state, title, meta, wave, extra) => `<div class="step-row">
+      <div class="step-axis"><span class="step-dot ${state}">${state === 'done' ? I.checkSmall : ''}</span>${wave ? `<span class="step-wave ${state === 'done' ? 'done' : 'wait'}"></span>` : ''}</div>
+      <div class="step-body"><div class="t-row">${no(title)}</div><div class="t-meta">${no(meta)}</div>${extra || ''}</div>
+    </div>`;
+  return `${sbar(currentClock())}${topbar({ title: '處理進度', sub: true, back: 'E1' })}
+  <div class="pscr no-nav">
+    <section class="card meeting-ident">
+      <span class="ico-circle" aria-hidden="true" style="width:28px;height:28px">${I.cal}</span>
+      <div class="grow">
+        <div class="t-row">${no(info.ev.title)}</div>
+        <div class="t-meta tnum">${no(info.startedLabel)}</div>
+      </div>
+    </section>
+    <div class="proc-hero">
+      <span class="proc-halo" aria-hidden="true"></span>
+      ${missySvg(72, 'IDLE')}
+      <div class="t-sec">正在轉逐字稿</div>
+      <div class="t-meta">可以先離開這頁，好了會通知你</div>
+    </div>
+    <section class="card step-card">
+      ${step('done', '錄音已加密存到手機', `${seg.total} 段`, true)}
+      ${step('active', '逐段轉成逐字稿', `第 ${seg.done + 1}／${seg.total} 段`, true, `<div class="seg-cells" style="grid-template-columns:repeat(${seg.total},minmax(0,1fr))" aria-hidden="true">${cells}</div>`)}
+      ${step('wait', '在手機產出正式逐字稿', '轉完才開始', true)}
+      ${step('wait', '整理摘要、信稿與待辦', '等逐字稿', false)}
+    </section>
+  </div>${snackHTML()}`;
+}
+
+/* ======================= 草稿頁 E4 ======================= */
+function draftPageView() {
+  const info = stoppedInfo();
+  const c = CONTENT[info.ev.id] || CONTENT.DEFAULT;
+  const tab = S.draftTab;
+  const tabsDef = [['sum', '摘要'], ['med', 'MEDDIC'], ['todo', '待辦'], ['mail', '信稿'], ['tr', '逐字稿']];
+  const tabs = tabsDef.map(([k, l]) => `<button class="st-tab ${tab === k ? 'on' : ''}" role="tab" aria-selected="${tab === k}" data-act="draftTab" data-tab="${k}">${esc(l)}</button>`).join('');
+  let body = '';
+  if (tab === 'sum') {
+    body = `<div class="ink-card"><div class="t-micro">結論</div><div class="t-card">${no(c.conclusion)}</div></div>
+      <div class="t-sec" style="margin:8px 0 8px">重點</div>
+      <div class="pt-list">${c.points.map((p, i) => `<div class="pt"><div class="t-body">${no(p)}</div><div class="src"><button class="timecode-vis tnum" data-act="tc" data-msg="看原話（示意稿不展開）">${i === 0 ? '01:05' : c.pendingTc}</button></div></div>`).join('')}</div>
+      <div class="check-box">
+        <div class="t-row">${no(c.pendingTitle)}</div>
+        <div class="t-meta">${no(c.pendingHint)}</div>
+        <button class="check-btn" data-act="tc" data-msg="看原話（示意稿不展開）"><span class="grow">${no('看原話 ' + c.pendingTc)}</span>${I.right}</button>
+      </div>
+      <div class="sugg"><div class="lbl">${I.bulb}Missy 建議</div><div class="t-body">${no(c.suggestion)}</div></div>`;
+  } else if (tab === 'med') {
+    body = `<div class="frame-head"><span class="t-lbl ink-text">框架</span><span class="chip chip-sunk">MEDDIC</span><span class="t-lbl tnum">2／6 有依據</span></div>
+      <div class="t-meta" style="margin:0 0 12px">2 段有原話 · 1 段待確認 · 3 段缺口</div>
+      <div class="task-row"><div class="frame-head"><span class="t-lbl ink-text">D 決策標準</span></div><div class="t-body">${no('兩店先試辦，第一季數字出來再決定其餘三店。')}</div><div class="src-row" style="margin-top:4px"><button class="timecode-vis tnum" data-act="tc" data-msg="看原話（示意稿不展開）">01:05</button></div></div>
+      <div class="sugg"><div class="lbl">${I.bulb}Missy 建議</div><div class="t-body">${no('先確認擴點店數，再把兩店試辦的排程寄出去。')}</div></div>`;
+  } else if (tab === 'todo') {
+    body = `<div class="t-meta" style="margin-bottom:8px">草稿整理的待辦；加入後才會進待辦清單。</div>` + c.todos.map(t => {
+      const added = S.addedTodos.includes(t.id);
+      if (added) return `<div class="task-row added"><div class="t-row">${no(t.text)}</div><div class="task-meta"><span class="chip chip-done">${I.checkSmall}已加入待辦</span><span class="t-meta tnum">${no(t.due)}</span></div></div>`;
+      return `<div class="task-row"><div class="t-row">${no(t.text)}</div><div class="task-meta"><span class="t-meta tnum">${no(t.due)}</span></div><div class="acts-row"><button class="pill" data-act="addTodo" data-id="${t.id}">加入待辦</button></div></div>`;
+    }).join('');
+  } else if (tab === 'mail') {
+    body = `<div class="mail-card">
+      <div class="list-head" style="margin:0"><span class="t-micro">信稿 · Email</span><span class="chip chip-sunk">Missy 起草</span></div>
+      <div class="env-grid">
+        <div class="env-row"><span class="t-meta">收件</span><span>${esc(c.mail.to)}</span></div>
+        <div class="env-row"><span class="t-meta">主旨</span><span style="font-weight:500">${no(c.mail.subject)}</span></div>
+      </div>
+      <div class="hairline"></div>
+      <div class="mail-body">${c.mail.paras.map(p => `<p>${no(p)}</p>`).join('')}</div>
+    </div>`;
+  } else {
+    body = `<div class="pt-list transcript-list">${c.lines.map(l => `<div class="tr-line"><div class="tr-meta"><span class="spk-chip">${esc(l.spk)}</span><button class="timecode-vis tnum" data-act="tc" data-msg="看原話（示意稿不展開）">${l.tc}</button></div><div class="tr-text">${no(l.text)}</div></div>`).join('')}</div>`;
+  }
+  return `${sbar(currentClock())}${topbar({ title: '草稿', sub: true, back: 'E3' })}
+  <div class="pscr no-nav">
+    <div class="draft-head">
+      <span class="mono m40 ${c.mcls}" aria-hidden="true">${esc(c.mono)}</span>
+      <div class="grow">
+        <div class="t-entity">${no(info.ev.title)}</div>
+        <div class="t-meta tnum">${no(`${info.dateLabel} · ${info.durLabel}`)}</div>
+        <div class="keep-line t-meta">${I.clock}<span>原音保留在手機</span></div>
+      </div>
+    </div>
+    <div class="sticky-tabs" role="tablist" aria-label="草稿分頁">${tabs}</div>
+    <div class="tab-body">${body}</div>
+  </div>${snackHTML()}`;
+}
+
+/* ======================= 系統權限對話框 ======================= */
+function permDialogHtml() {
+  const kind = S.perm;
+  const title = kind === 'mic' ? '允許 Missy 錄製音訊嗎？' : kind === 'notif' ? '允許 Missy 傳送通知嗎？' : '允許 Missy 讀取行事曆嗎？';
+  const sub = kind === 'mic' ? '待錄需要用麥克風錄音。' : kind === 'notif' ? '待命與未錄通知會顯示在通知列。' : '只讀這支手機上已同步的行事曆。';
+  const icon = kind === 'mic' ? I.mic : kind === 'notif' ? I.bell : I.cal;
+  return `<div class="os-scrim" data-act="permDeny"></div>
+  <div class="os-dialog" role="dialog" aria-modal="true" aria-label="系統權限">
+    <span class="os-ic" aria-hidden="true">${icon}</span>
+    <div class="os-title">${no(title)}</div>
+    <div class="os-sub">${no(sub)}</div>
+    <div class="os-actions">
+      <button class="pill" data-act="permDeny">不允許</button>
+      <button class="pill ink" data-act="permAllow">允許</button>
+    </div>
+  </div>`;
+}
+
+/* ======================= 視圖分派 ======================= */
+const VIEWS = {
+  A1: homeView, A2: homeView, A3: homeView,
+  B0: settingsView, B1: armedView, B2: armedView, B3: armedView, B4: armedView, B5: armedView,
+  B6: armedView, B7: armedView, B8: armedView, B9: armedView, B11: calSelectionView,
+  C0: homeView, C1: lockView, C2: lockView, C3: recordingView, C4: lockView, C6: lockView, C7: recordingView,
+  D1: armedView, D2: recordingView, D3: armedView, D4: lockView, D5: armedView, D6: lockView, D7: armedView,
+  E1: homeView, E2: processingPageView, E3: homeView, E4: draftPageView,
+  F1: armedView, F2: recordingView
+};
+STATES.forEach(s => { s.view = VIEWS[s.id]; });
+
+/* ======================= 動作 ======================= */
+function runPending(kind, label, fn) {
+  if (SHOT) { fn(); return; }
+  if (S.pending) return;
+  S.pending = { kind, label };
+  render();
+  clearTimeout(pendingTimer);
+  pendingTimer = setTimeout(() => { pendingTimer = null; S.pending = null; fn(); }, 380);
+}
+function confirmStop() {
+  const rec = S.recording;
+  if (!rec) return;
+  const st = {
+    eventId: rec.eventId, elapsedSec: rec.elapsed, startClock: rec.startClock,
+    startDay: rec.startDay || 0, stopDay: rec.night ? 1 : (rec.startDay || 0),
+    afterClock: clockFromMin(toMin(rec.startClock) + Math.ceil(rec.elapsed / 60))
+  };
+  const init = Object.assign(carry(), { recording: null, sheet: null, stopped: st, afterClock: st.afterClock, snack: { msg: '已停止錄音' } });
+  go('E1', init);
+}
+const ACT = {
+  toast: t => { notify(t.dataset.msg || '示意稿'); render(); },
+  bnav: t => { notify(t.dataset.msg || '示意稿'); render(); },
+  tc: t => { notify(t.dataset.msg || '看原話（示意稿不展開）'); render(); },
+  chip: () => {
+    if (S.recording) {
+      const id = S.recording.auto ? 'C3' : 'C7';
+      goCarry(id, { sheet: null, snack: null });
+    } else {
+      goCarry(S.armed ? 'B4' : 'B1');
+    }
+  },
+  back: t => {
+    const to = t.dataset.to;
+    if (to === 'HOME') { if (S.recording) goCarry('C0'); else goCarry(S.armed ? 'A2' : 'A1'); return; }
+    if (to === 'B0') { goCarry('B0'); return; }
+    if (to === 'E1') { goCarry('E1', { snack: null }); return; }
+    if (to === 'E3') { goCarry('E3', { snack: null }); return; }
+    goCarry(to || 'B0');
+  },
+  openSettings: () => goCarry('B0'),
+  openArmed: () => { if (S.day === 1) goCarry('F1'); else goCarry(S.armed ? 'B4' : 'B1'); },
+  openCalendarSettings: () => { if (!S.calAllowed) { notify('未允許讀取行事曆'); render(); return; } goCarry('B11'); },
+  openCalSelect: () => goCarry('B11'),
+  toggleCal: t => {
+    const id = t.dataset.cal;
+    const i = S.calSelected.indexOf(id);
+    if (i >= 0) S.calSelected.splice(i, 1); else S.calSelected.push(id);
+    render();
+  },
+  finishCal: () => {
+    const n = S.calSelected.length;
+    if (n === 0) goCarry('B9', { snack: { msg: '還沒有勾選行事曆' } });
+    else if (S.day === 1) goCarry('F1', { snack: { msg: `已選 ${n} 個行事曆` } });
+    else goCarry(S.armed ? 'B4' : 'B1', { snack: { msg: `已選 ${n} 個行事曆` } });
+  },
+  enableArmed: () => {
+    if (S.pending) return;
+    if (!S.micAllowed) { goCarry('B6'); return; }
+    if (!S.notifAllowed) { goCarry('B7'); return; }
+    if (!S.calAllowed) { goCarry('B8'); return; }
+    if (S.calSelected.length === 0) { goCarry('B9'); return; }
+    const wasHome = ['A1', 'A3'].includes(S.id);
+    runPending('enable', '啟用中…', () => {
+      if (wasHome) goCarry('A2', { armed: true, snack: { msg: '今天已啟用待錄' } });
+      else if (S.day === 1) { S.armed = true; S.snack = { msg: '今天已啟用待錄' }; render(); }
+      else goCarry('B4', { armed: true, snack: { msg: '今天已啟用待錄' } });
+    });
+  },
+  disableArmed: () => {
+    if (S.pending) return;
+    runPending('disable', '停用中…', () => {
+      if (S.recording) {
+        S.armed = false; S.snack = { msg: '已停用待錄，錄音繼續' };
+        go('C0', Object.assign(carry(), { armed: false, snack: { msg: '已停用待錄，錄音繼續' } }));
+      } else {
+        goCarry(S.variant === 'none' ? 'B2' : 'B1', { armed: false, snack: { msg: '已停用待錄' } });
+      }
+    });
+  },
+  permMic: () => { S.perm = 'mic'; render(); },
+  permNotif: () => { S.perm = 'notif'; render(); },
+  permCal: () => { S.perm = 'cal'; render(); },
+  permDeny: () => {
+    const k = S.perm; S.perm = null;
+    S.snack = { msg: k === 'mic' ? '沒有麥克風權限，待錄未啟用' : k === 'notif' ? '沒有通知權限，待錄未啟用' : '沒有行事曆權限，待錄未啟用' };
+    render();
+  },
+  permAllow: () => {
+    const k = S.perm; S.perm = null;
+    if (k === 'cal') {
+      const base = carry();
+      base.calAllowed = true; base.calSelected = [];
+      go('B11', Object.assign(base, { snack: { msg: '已允許讀取行事曆' } }));
+      return;
+    }
+    if (k === 'mic') S.micAllowed = true;
+    if (k === 'notif') S.notifAllowed = true;
+    runPending('enable', '啟用中…', () => goCarry('B4', { armed: true, snack: { msg: (k === 'mic' ? '已開啟麥克風' : '已開啟通知') + '，今天已啟用待錄' } }));
+  },
+  openApp: () => goCarry('A2'),
+  disarmNotif: () => {
+    runPending('disable', '停用中…', () => goCarry('B1', { armed: false, snack: { msg: '已停用待錄' } }));
+  },
+  openRecNotif: () => {
+    if (S.id === 'C2' || S.id === 'C4') goCarry('C3', { sheet: null, snack: null });
+    else goCarry('C7', { sheet: null, snack: null });
+  },
+  stopNotif: () => {
+    const id = (S.id === 'C2' || S.id === 'C4') ? 'C3' : 'C7';
+    goCarry(id, { sheet: 'stop', snack: null });
+  },
+  openSkipNotif: () => {
+    const id = (S.id === 'C4') ? 'C3' : 'C7';
+    goCarry(id, { sheet: null, snack: { msg: '拜訪泓宇科技・續約會議 已跳過：另一場錄音進行中' } });
+  },
+  openUnrecordedNotif: () => {
+    if (S.id === 'D4') goCarry('D5', { snack: { msg: '這次沒有錄音：行事曆沒有重新讀到' } });
+    else goCarry('D7', { snack: { msg: '這次沒有錄音：手機限制背景開麥克風' } });
+  },
+  startRec: t => {
+    const evId = t.dataset.ev || 'E2';
+    const nowClock = currentClock();
+    const rec = { eventId: evId, auto: false, startClock: nowClock, elapsed: 12, extended: false, startDay: S.day || 0 };
+    go('C7', Object.assign(carry(), { recording: rec }));
+  },
+  startManual: () => { notify('手動錄一場（示意稿不展開）'); render(); },
+  manualRecord: () => { notify('不在行事曆上？現在錄一場（示意稿不展開）'); render(); },
+  gotoRec: () => { const id = S.recording && S.recording.auto ? 'C3' : 'C7'; goCarry(id, { sheet: null }); },
+  stopFromHome: () => { const id = S.recording && S.recording.auto ? 'C3' : 'C7'; goCarry(id, { sheet: 'stop' }); },
+  recBack: () => goCarry('C0', { sheet: null, snack: null }),
+  stopRec: () => { S.sheet = 'stop'; S.snack = null; render(); },
+  closeSheet: () => { S.sheet = null; render(); },
+  confirmStop: () => confirmStop(),
+  extendRec: () => {
+    if (!S.recording) return;
+    if (S.recording.extended) { notify('已延長 30 分鐘'); render(); return; }
+    S.recording.extended = true;
+    S.snack = { msg: `已延長 30 分鐘，${autoStopClock(S.recording)} 自動停止` };
+    render();
+  },
+  openProcessing: () => goCarry('E2', { snack: null }),
+  openDraft: () => goCarry('E4', { snack: null }),
+  draftToggle: () => { S.expanded = !S.expanded; render(); },
+  draftMore: () => { notify('更多動作（示意稿不展開）'); render(); },
+  draftLater: () => { notify('已稍後，今天 17:00 再回來'); render(); },
+  draftItems: () => { notify('逐項處理（示意稿不展開）'); render(); },
+  draftTab: t => { S.draftTab = t.dataset.tab; render(); },
+  addTodo: t => {
+    const id = t.dataset.id;
+    if (!S.addedTodos.includes(id)) S.addedTodos.push(id);
+    S.snack = { msg: '已加入待辦' };
+    render();
+  }
+};
+
+/* ======================= 模擬事件（側欄） ======================= */
+const SIMS = [
+  ['行程改到 15:30', () => { if (S.armed && !S.recording) { go('D1', Object.assign(carry(), { armed: true, moved: true, deleted: false, snack: { msg: '行程改到 15:30，自動錄音已跟著改' } })); } else { notify('先到 B1/B4 待錄頁'); render(); } }],
+  ['15:30 到點自動開錄', () => go('D2', Object.assign(carry(), { armed: true, moved: true, deleted: false, recording: { eventId: 'E2', auto: true, startClock: '15:30', elapsed: 12, extended: false, startDay: 0 }, snack: null }))],
+  ['行程被刪除', () => go('D3', Object.assign(carry(), { armed: true, deleted: false, moved: false, snack: { msg: '行程已刪除，今天不會自動錄這場' } }))],
+  ['14:00 重讀成功自動開錄', () => go('C2', { armed: true, variant: 'one', snack: null })],
+  ['14:00 重讀失敗', () => go('D4', { armed: true, snack: null })],
+  ['14:00 系統限制背景開麥', () => go('D6', { armed: false, snack: null })],
+  ['下一場重疊（自動錄音中）', () => go('C4', { armed: true, variant: 'one', overlap: true, skipped: 'E6', recording: { eventId: 'E2', auto: true, startClock: '14:00', elapsed: 1812, extended: false, startDay: 0 }, snack: null })],
+  ['下一場重疊（手動錄音中）', () => go('C6', { armed: true, variant: 'one', overlap: true, skipped: 'E6', recording: { eventId: 'E2', auto: false, startClock: '14:00', elapsed: 1812, extended: false, startDay: 0 }, snack: null })],
+  ['草稿好了', () => go('E3', { armed: true, stopped: { eventId: 'E2', elapsedSec: 3600, startClock: '14:00', startDay: 0, stopDay: 0, afterClock: '15:00' }, snack: null })],
+  ['午夜 00:00', () => go('F1', { snack: null })],
+  ['跨午夜錄音中', () => go('F2', { snack: null })]
+];
+
+/* ======================= 渲染與事件 ======================= */
+function render() {
+  clearTimeout(snackTimer); snackTimer = null;
+  const st = STATES.find(x => x.id === S.id) || STATES[0];
+  scrEl.innerHTML = st.view();
+  phoneEl.classList.toggle('w360', S.w === 360);
+  document.documentElement.style.setProperty('--k', S.k);
+  paintSide();
+  if (!SHOT) {
+    const u = new URL(location);
+    u.searchParams.set('s', S.id);
+    u.searchParams.set('k', String(S.k));
+    if (S.w === 360) u.searchParams.set('w', '360'); else u.searchParams.delete('w');
+    history.replaceState(null, '', u);
+  }
+  scheduleSnackTimer();
+}
+scrEl.addEventListener('click', e => {
+  const goEl = e.target.closest('[data-go]');
+  if (goEl && scrEl.contains(goEl)) { goCarry(goEl.dataset.go); return; }
+  const t = e.target.closest('[data-act]');
+  if (!t || !scrEl.contains(t)) return;
+  if (t.disabled) return;
+  const fn = ACT[t.dataset.act];
+  if (fn) fn(t, e);
+}, true);
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape') {
+    if (S.perm) { e.preventDefault(); ACT.permDeny(e); return; }
+    if (S.sheet) { e.preventDefault(); S.sheet = null; render(); return; }
+  }
+  if (e.key === 'Tab') {
+    const modal = scrEl.querySelector('.missy-sheet, .os-dialog');
+    if (!modal) return;
+    const f = [...modal.querySelectorAll('button:not([disabled])')].filter(x => x.getClientRects().length);
+    if (!f.length) return;
+    const i = f.indexOf(document.activeElement);
+    if (e.shiftKey && i <= 0) { e.preventDefault(); f[f.length - 1].focus(); }
+    else if (!e.shiftKey && (i === -1 || i === f.length - 1)) { e.preventDefault(); f[0].focus(); }
+  }
+});
+
+/* ======================= 側欄 ======================= */
+function paintSide() {
+  if (SHOT) return;
+  const st = STATES.find(s => s.id === S.id) || STATES[0];
+  const cur = document.getElementById('curState');
+  if (cur) cur.innerHTML = `<div class="t-lbl" style="font-size:12px">${GROUPS[st.g]} · ${st.id}</div><b>${esc(st.name)}</b>
+    <dl><dt>何時進入</dt><dd>${st.enter}</dd><dt>何時離開</dt><dd>${st.exit}</dd><dt>畫面顯示</dt><dd>${st.shows}</dd><dt>需要資料</dt><dd>${st.data}</dd></dl>`;
+  const rail = document.getElementById('flowRail');
+  if (rail) rail.innerHTML = STEPS.map((s, i) => `<span class="${i === st.step ? 'on' : ''}">${i + 1}. ${esc(s)}</span>`).join('');
+  const simRow = document.getElementById('simRow');
+  if (simRow) simRow.innerHTML = SIMS.map((s, i) => `<button class="mbtn" data-sim="${i}">${esc(s[0])}</button>`).join('');
+  document.querySelectorAll('#stateNav button').forEach(b => b.classList.toggle('on', b.dataset.s === S.id));
+  const jump = document.getElementById('jump');
+  if (jump) jump.value = S.id;
+  const segK = document.getElementById('segK');
+  if (segK) segK.querySelectorAll('button').forEach(b => b.classList.toggle('on', Number(b.dataset.k) === S.k));
+  const segW = document.getElementById('segW');
+  if (segW) segW.querySelectorAll('button').forEach(b => b.classList.toggle('on', Number(b.dataset.w) === S.w));
+}
+function buildSide() {
+  const jump = document.getElementById('jump');
+  if (jump) {
+    jump.innerHTML = Object.values(GROUPS).map(g => {
+      const key = g[0];
+      return `<optgroup label="${esc(g)}">${STATES.filter(s => s.g === key).map(s => `<option value="${s.id}">${s.id} ${esc(s.name)}</option>`).join('')}</optgroup>`;
+    }).join('');
+    jump.onchange = () => go(jump.value);
+  }
+  const stateNav = document.getElementById('stateNav');
+  if (stateNav) {
+    stateNav.innerHTML = Object.values(GROUPS).map(g => {
+      const key = g[0];
+      return `<div class="grp">${esc(g)}</div><div class="btns">${STATES.filter(s => s.g === key).map(s => `<button data-s="${s.id}">${s.id} ${esc(s.name)}</button>`).join('')}</div>`;
+    }).join('');
+    stateNav.onclick = e => { const b = e.target.closest('[data-s]'); if (b) go(b.dataset.s); };
+  }
+  const stateTable = document.getElementById('stateTable');
+  if (stateTable) stateTable.innerHTML = `<thead><tr><th>狀態</th><th>何時進入</th><th>何時離開</th><th>畫面顯示</th><th>需要資料</th></tr></thead><tbody>${STATES.map(s => `<tr><td>${s.id}<br>${esc(s.name)}</td><td>${s.enter}</td><td>${s.exit}</td><td>${s.shows}</td><td>${s.data}</td></tr>`).join('')}</tbody>`;
+  const gapList = document.getElementById('gapList');
+  if (gapList) gapList.innerHTML = GAPS.map(g => `<li>${g}</li>`).join('');
+  const walkList = document.getElementById('walkList');
+  if (walkList) walkList.innerHTML = WALK.map(w => `<li>${w}</li>`).join('');
+  const pTable = document.getElementById('pTable');
+  if (pTable) pTable.innerHTML = `<thead><tr><th>檢驗</th><th>做在哪個狀態</th></tr></thead><tbody>${CHECKS.map(([cat, item, where], i) => `${i === 0 || CHECKS[i - 1][0] !== cat ? `<tr class="cat"><td colspan="2">${esc(cat)}</td></tr>` : ''}<tr><td>${esc(item)}</td><td>${esc(where)}</td></tr>`).join('')}</tbody>`;
+  const simRow = document.getElementById('simRow');
+  if (simRow) simRow.onclick = e => { const b = e.target.closest('[data-sim]'); if (b && SIMS[+b.dataset.sim]) SIMS[+b.dataset.sim][1](); };
+  const segK = document.getElementById('segK');
+  if (segK) segK.onclick = e => { const b = e.target.closest('button'); if (b) { S.k = Number(b.dataset.k); render(); } };
+  const segW = document.getElementById('segW');
+  if (segW) segW.onclick = e => { const b = e.target.closest('button'); if (b) { S.w = Number(b.dataset.w); render(); } };
+  const chk = document.getElementById('chkRm');
+  if (chk) chk.onchange = e => { document.body.classList.toggle('rm', e.target.checked); };
+  const restart = document.getElementById('btnRestart');
+  if (restart) restart.onclick = () => go('A1');
+}
+
+/* ======================= 啟動 ======================= */
+(function boot() {
+  const startId = params.get('s') || 'A1';
+  const k = Number(params.get('k') || 1);
+  const w = Number(params.get('w') || 412);
+  S = Object.assign(fresh(), { id: STATES.some(s => s.id === startId) ? startId : 'A1', k: [1, 1.3].includes(k) ? k : 1, w: w === 360 ? 360 : 412 });
+  preset(S.id);
+  if (params.get('rm') === '1') document.body.classList.add('rm');
+  if (SHOT) {
+    document.body.classList.add('shot');
+    document.documentElement.style.setProperty('--k', S.k);
+  }
+  buildSide();
+  render();
+})();
+</script>
+</body>
+</html>
