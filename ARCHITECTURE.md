@@ -10,7 +10,7 @@
 3. **跨端契約與衝突**：`contract/` 只准 Additive-only 擴充或版本協商；手機以 `UI = apply(pendingMutations, serverSnapshot)` 樂觀更新，人類改過的欄位歸人類，Agent 只提 Diff，不覆蓋人類文字或跳畫面。
    - **契約格式**：`contract/` 一律 Protobuf 定義並在 CI 跑 `buf breaking`，讓 Additive-only 成為可執行檢查而非文件承諾。
 4. **會中快慢雙迴圈與上游留存**：提詞走有界低延遲管線（本地 VAD→串流 STT→問句篩選→知識庫），不串多輪 Tool Loop；音訊與逐字稿為揮發態，上游 client 只由 `providers/zdr.ts` 型別白名單的 endpoint／model／區域建。
-   - **留存三類**：保證不留存、主動刪除（Soniox 取回後刪轉寫與檔案）、已接受風險（opendesign `deepseek-v4.1-flash`，Tom 2026-12-11 接受，標 `owner-accepted-risk`）。
+   - **留存三類**：不留存、Soniox 主動刪、`owner-accepted-risk`（opendesign、Gemini `gemini-decision-2` Tom 2026-12-20 同意，僅付費金鑰、不改善產品、短期濫用稽核）。
    - **正式逐字稿真相在手機**：正式稿＝手機本機分段批次 STT 結果，串流 STT 只供會中 Fast Loop 暫態提詞，不當正式稿。
 5. **四道硬閘門、防注入與外部冪等**：來信、語音與名片文字皆不可信（防 Indirect Prompt Injection）；Harness 守權限、`(entityId, revision)` 版本鎖、回執與不可逆動作人類簽章，外寄與 Webhook 必帶 `IdempotencyKey`。
    - **Gmail 寄送對帳**：Gmail send 無供應商端冪等鍵，自設 `Message-ID` 並以 `rfc822msgid:` 對帳；對帳完成前外寄狀態固定「寄送結果待查（`Hold-Unknown`）」不冒充已寄出，對帳不成立則退回收件人＋主旨＋時間窗＋正文雜湊比對。

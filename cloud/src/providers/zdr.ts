@@ -9,7 +9,7 @@
  * - `owner-accepted-risk`：沒有零留存保證，由 Tom 於 2026-12-11 明確接受風險（ARCHITECTURE 4 的例外）。
  * 兩級都能建 client；差別只在 `/healthz` 與日誌要說清楚是哪一種，不是執行期分支。
  */
-export type ProviderKind = "stt" | "llm";
+export type ProviderKind = "stt" | "llm" | "call_judgement";
 
 export type ProviderTrust = "zdr" | "owner-accepted-risk";
 
@@ -37,6 +37,14 @@ const ZDR_WHITELIST: readonly ZdrSpec[] = [
     model: "deepseek-v4.1-flash",
     region: "us",
     // Tom 2026-12-11 接受 opendesign 不保證上游不留存；只准出現在這裡，不得默默改成 zdr。
+    trust: "owner-accepted-risk",
+  },
+  {
+    kind: "call_judgement",
+    endpoint: "https://generativelanguage.googleapis.com",
+    model: "gemini-decision-2",
+    region: "global",
+    // Tom 2026-12-20 接受：只准付費層金鑰；付費層不拿資料改善產品，但 Google 短期保留供濫用稽核。
     trust: "owner-accepted-risk",
   },
 ];

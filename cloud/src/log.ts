@@ -1,3 +1,4 @@
+import type { CallJudgementOutcome } from "./callJudgement";
 import type { ErrorClass } from "./errors";
 import type { TraceId, WorkspaceId } from "./ids";
 
@@ -17,6 +18,7 @@ export type RouteName =
   | "dev_session"
   | "logout_all"
   | "segment_put"
+  | "call_judgement"
   | "transcription_get"
   | "draft_create"
   | "draft_get"
@@ -54,6 +56,8 @@ export interface LogEvent {
   /** 只放配額用的計數，不是內容。 */
   readonly audioMs: number | null;
   readonly tokens: number | null;
+  /** 通話判斷的結果類別（沒有呼叫／失敗時不記）；不含機率、理由或音檔。 */
+  readonly judgement?: CallJudgementOutcome;
 }
 
 export function logRequest(event: LogEvent): void {

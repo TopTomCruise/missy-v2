@@ -100,7 +100,8 @@ function pausable(kind: "rewrite" | "draft" | "todoReply", pauseOn = 1): Pausabl
 }
 
 function appWith(paused: Pausable): ReturnType<typeof makeApp> {
-  return makeApp({ providers: { stt: createFakeProviders().stt, llm: paused.llm } });
+  const base = createFakeProviders();
+  return makeApp({ providers: { stt: base.stt, llm: paused.llm, judgement: base.judgement } });
 }
 
 async function claimRows(workspace: string): Promise<{ claimKey: string; operation: string; resultJson: string | null }[]> {

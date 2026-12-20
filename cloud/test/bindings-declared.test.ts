@@ -11,6 +11,7 @@ const SECRET_NAMES = [
   "GMAIL_TOKEN_ENCRYPTION_KEY",
   "SONIOX_API_KEY",
   "OPENDESIGN_API_KEY",
+  "GEMINI_API_KEY",
 ] as const;
 
 /**

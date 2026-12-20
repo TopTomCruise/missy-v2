@@ -24,6 +24,9 @@ SONIOX_API_KEY=
 # opendesign（OpenAI 相容、deepseek-v4.1-flash）。Tom 已接受不保證上游不留存的風險。
 OPENDESIGN_API_KEY=
 
+# Gemini Decision 2（通話判斷直接聽音檔）。只准付費層金鑰；免費層會拿資料改善產品。
+GEMINI_API_KEY=
+
 # 以下選填；不填就用程式預設（全域音訊 240 分鐘／日、LLM 400k tokens／日）。
 # AUDIO_MINUTES_PER_DAY=240
 # LLM_TOKENS_PER_DAY=400000

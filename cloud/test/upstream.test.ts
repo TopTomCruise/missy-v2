@@ -5,6 +5,8 @@ import { TranscriptionFailure } from "../../contract/gen/ts/missy/v2/transcripti
 import { Ephemeral } from "../src/ephemeral";
 import { BrandId, RecordingId, TraceId, WorkspaceId, brandIdFor } from "../src/ids";
 import { FIXED_DRAFT_PLAN } from "../src/providers/llm";
+import { CALL_JUDGEMENT_QUESTIONS, type CallJudgementQuestionKey } from "../src/callJudgement";
+import { createGeminiCallJudgementClient } from "../src/providers/callJudgement";
 import { createOpendesignLlmClient } from "../src/providers/opendesign";
 import { upstreamFetch } from "../src/providers/http";
 import { createSonioxSttClient } from "../src/providers/stt";
@@ -15,7 +17,7 @@ const WORKSPACE = WorkspaceId.trust("ws_qinghe");
 const TRACE = TraceId.trust("trace_upstream_test");
 const API_KEY = "test-key-do-not-log-not-a-real-key";
 
-function endpointOf(kind: "stt" | "llm"): ZdrEndpoint {
+function endpointOf(kind: "stt" | "llm" | "call_judgement"): ZdrEndpoint {
   const spec = whitelistedSpecs().find((candidate) => candidate.kind === kind);
   if (!spec) throw new Error(`白名單缺少 ${kind}`);
   return ZdrEndpoint.approve(spec);
@@ -538,5 +540,186 @@ describe("外呼轉址", () => {
     expect(redirect).toBe("manual");
     expect(calls).toBe(1);
     expect(outcome).toEqual({ ok: false, failure: "upstream_redirect", attempts: 1 });
+  });
+});
+
+// ---------------------------------------------------------------- Gemini Decision 2（通話判斷）
+
+function judgementInput(bytes = new Uint8Array([0, 1, 2, 3, 255])) {
+  return {
+    workspaceId: WORKSPACE,
+    traceId: TRACE,
+    audio: Ephemeral.seal(bytes),
+  };
+}
+
+function judgementAnswers(
+  overrides: Partial<Record<CallJudgementQuestionKey, number>> = {},
+): Record<string, { type: "noul"; noul: number }> {
+  const probabilities: Record<CallJudgementQuestionKey, number> = {
+    has_substantive_dialogue: 0.95,
+    mentions_own_business_work: 0.95,
+    is_purely_personal_life: 0.05,
+    is_incoming_telemarketing: 0.02,
+    is_friends_venting_only: 0.01,
+    ...overrides,
+  };
+  const answers: Record<string, { type: "noul"; noul: number }> = {};
+  for (const key of Object.keys(CALL_JUDGEMENT_QUESTIONS) as CallJudgementQuestionKey[]) {
+    answers[key] = { type: "noul", noul: probabilities[key] };
+  }
+  return answers;
+}
+
+function geminiReply(
+  answers: unknown = judgementAnswers(),
+  totalInputTokens = 2_889,
+): FakeReply {
+  return {
+    json: {
+      answers,
+      usage: {
+        total_tokens: totalInputTokens,
+        total_input_tokens: totalInputTokens,
+        total_output_tokens: 0,
+        input_tokens_by_modality: [
+          { modality: "text", tokens: 1_080 },
+          { modality: "audio", tokens: totalInputTokens - 1_080 },
+        ],
+      },
+    },
+  };
+}
+
+function judgementClient(
+  fetchImpl: typeof fetch,
+  overrides: { readonly requestTimeoutMs?: number; readonly attempts?: number; readonly apiKey?: string } = {},
+) {
+  return createGeminiCallJudgementClient(endpointOf("call_judgement"), {
+    apiKey: overrides.apiKey ?? API_KEY,
+    fetch: fetchImpl,
+    retryDelayMs: 1,
+    ...(overrides.requestTimeoutMs === undefined ? {} : { requestTimeoutMs: overrides.requestTimeoutMs }),
+    ...(overrides.attempts === undefined ? {} : { attempts: overrides.attempts }),
+  });
+}
+
+describe("Gemini Decision 2（直接聽音檔）", () => {
+  it("音檔內嵌在 JSON、金鑰只在標頭、題目逐字照 decomposed_v1、不經上傳服務", async () => {
+    const upstream = fakeUpstream(() => geminiReply());
+    const result = await judgementClient(upstream.fetch).judge(judgementInput());
+
+    expect(result.ok).toBe(true);
+    if (result.ok) {
+      expect(result.value).toBe("business");
+      expect(result.usage?.totalTokens).toBe(2_889);
+    }
+    expect(upstream.requests).toHaveLength(1);
+    const request = upstream.requests[0];
+    expect(request?.method).toBe("POST");
+    expect(request?.path).toBe("/v1beta/decisions");
+    // 金鑰只在 x-goog-api-key 標頭，不在網址。
+    expect(request?.url).not.toContain(API_KEY);
+    expect(request?.url).not.toContain("key=");
+    expect(request?.headers["x-goog-api-key"]).toBe(API_KEY);
+    expect(request?.headers["content-type"]).toContain("application/json");
+
+    const body = JSON.parse(request?.body ?? "{}") as {
+      model: string;
+      input: { type: string; data: string; mime_type: string }[];
+      questions: unknown;
+    };
+    expect(body.model).toBe("gemini-decision-2");
+    expect(body.input).toEqual([{ type: "audio", data: "AAECA/8=", mime_type: "audio/wav" }]);
+    expect(body.questions).toEqual(CALL_JUDGEMENT_QUESTIONS);
+    // 直接送 decisions，沒有任何上傳檔案或建立轉寫的路徑。
+    expect(upstream.requests.some((item) => /upload|files|transcriptions/i.test(item.path))).toBe(false);
+  });
+
+  it("三種結果列舉與不完整／壞掉的 200 回應：缺題壞值一律不確定，仍回報實際用量", async () => {
+    const business = await judgementClient(fakeUpstream(() => geminiReply()).fetch).judge(judgementInput());
+    expect(business.ok && business.value).toBe("business");
+
+    const personal = await judgementClient(
+      fakeUpstream(() => geminiReply(judgementAnswers({ mentions_own_business_work: 0.05, is_purely_personal_life: 0.95 }))).fetch,
+    ).judge(judgementInput());
+    expect(personal.ok && personal.value).toBe("personal");
+
+    const missing = judgementAnswers();
+    delete missing["has_substantive_dialogue"];
+    const incomplete = await judgementClient(fakeUpstream(() => geminiReply(missing, 1_234)).fetch).judge(judgementInput());
+    expect(incomplete.ok).toBe(true);
+    if (incomplete.ok) {
+      expect(incomplete.value).toBe("uncertain");
+      expect(incomplete.usage?.totalTokens).toBe(1_234);
+    }
+
+    const badProb = judgementAnswers();
+    badProb["mentions_own_business_work"] = { type: "noul", noul: 1.5 };
+    const broken = await judgementClient(fakeUpstream(() => geminiReply(badProb, 777)).fetch).judge(judgementInput());
+    expect(broken.ok).toBe(true);
+    if (broken.ok) {
+      expect(broken.value).toBe("uncertain");
+      expect(broken.usage?.totalTokens).toBe(777);
+    }
+
+    const truncated = await judgementClient(
+      fakeUpstream(() => ({ status: 200, text: '{"answers":{"has_substantive' })).fetch,
+    ).judge(judgementInput());
+    expect(truncated.ok).toBe(true);
+    if (truncated.ok) {
+      expect(truncated.value).toBe("uncertain");
+      expect(truncated.usage).toBeUndefined();
+    }
+  });
+
+  it("逾時、5xx、429、連線中斷都是上游錯誤（不確定都不是，更不會回私人）", async () => {
+    const failures: readonly [string, () => FakeReply, { readonly requestTimeoutMs?: number }][] = [
+      ["500", () => ({ status: 500, json: { error: "boom" } }), {}],
+      ["503", () => ({ status: 503, json: { error: "busy" } }), {}],
+      ["429", () => ({ status: 429, json: { error: "rate" } }), {}],
+      ["timeout", () => ({ hang: true }), { requestTimeoutMs: 20 }],
+      ["network", () => { throw new Error("connect reset"); }, {}],
+      ["body interrupted", () => ({ status: 200, bodyError: true }), {}],
+    ];
+    for (const [label, reply, options] of failures) {
+      const upstream = fakeUpstream(reply);
+      const result = await judgementClient(upstream.fetch, { attempts: 1, ...options }).judge(judgementInput());
+      expect(result.ok, label).toBe(false);
+      if (!result.ok) {
+        expect(result.failure, label).toBe("upstream_unavailable");
+        expect(result.usage, label).toBeUndefined();
+      }
+      expect(upstream.requests, label).toHaveLength(1);
+    }
+  });
+
+  it("上游 400／422 是輸入被拒，不是當成私人；5xx 重試後成功只計最後一次用量", async () => {
+    const rejected = await judgementClient(
+      fakeUpstream(() => ({ status: 422, json: { error: "bad audio" } })).fetch,
+      { attempts: 1 },
+    ).judge(judgementInput());
+    expect(rejected.ok).toBe(false);
+    if (!rejected.ok) expect(rejected.failure).toBe("input_rejected");
+
+    let calls = 0;
+    const flaky = fakeUpstream(() => {
+      calls += 1;
+      return calls === 1 ? { status: 503, json: { error: "retry" } } : geminiReply(undefined, 2_000);
+    });
+    const recovered = await judgementClient(flaky.fetch, { attempts: 2 }).judge(judgementInput());
+    expect(recovered.ok).toBe(true);
+    if (recovered.ok) expect(recovered.usage?.totalTokens).toBe(2_000);
+    expect(flaky.requests).toHaveLength(2);
+  });
+
+  it("沒有金鑰時 configured=false，直接呼叫也不打任何上游", async () => {
+    const upstream = fakeUpstream(() => geminiReply());
+    const client = judgementClient(upstream.fetch, { apiKey: "" });
+    expect(client.configured).toBe(false);
+    const result = await client.judge(judgementInput());
+    expect(result.ok).toBe(false);
+    if (!result.ok) expect(result.failure).toBe("not_configured");
+    expect(upstream.requests).toHaveLength(0);
   });
 });

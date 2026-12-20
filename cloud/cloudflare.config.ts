@@ -24,6 +24,8 @@ export default defineConfig(({ mode }) => ({
       ALLOWED_GOOGLE_EMAILS: bindings.secret(),
       SONIOX_API_KEY: bindings.secret(),
       OPENDESIGN_API_KEY: bindings.secret(),
+      // Gemini Decision 2 付費層金鑰；只准付費層，免費層會拿資料改善產品。
+      GEMINI_API_KEY: bindings.secret(),
       WORKSPACE: bindings.durableObject({ worker: workerName, exportName: "WorkspaceDO" }),
       DIRECTORY: bindings.durableObject({ worker: workerName, exportName: "DirectoryDO" }),
     },
