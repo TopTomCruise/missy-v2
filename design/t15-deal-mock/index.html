@@ -277,8 +277,12 @@ svg.i.i14 { width: 14px; height: 14px; }
 .read-line { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .skel { display: block; height: 12px; border-radius: 999px; background: var(--sunken); }
 .skel-list { display: grid; gap: 8px; padding: 4px 0; }
-.empty-mail { display: grid; justify-items: center; gap: 12px; padding: 24px 0 8px; text-align: center; }
-.empty-mail .t-row { color: var(--ink); }
+.mail-sheet .sheet-body { padding-bottom: 8px; scrollbar-width: none; }
+.mail-sheet .sheet-body::-webkit-scrollbar { display: none; }
+.mail-sheet-foot { flex: none; padding: 12px 16px 24px; border-top: 1px solid var(--border-subtle); background: var(--raised); }
+.more-mail-row { border-top: 1px solid var(--border-subtle); border-radius: 0; }
+.more-mail-row .t-row { color: var(--ink); }
+.list-end { text-align: center; padding: 12px 0 4px; }
 
 /* 滑卡 */
 .sw { position: relative; touch-action: pan-y; border-radius: 24px; margin-bottom: 16px; }
@@ -394,7 +398,7 @@ body.shot .phone { width: 412px; height: 915px; border-radius: 0; box-shadow: no
 <div class="page">
   <header class="page-head">
     <h1>Missy V2 · T1.5 下一場會議接續同一商機 — 互動示意稿</h1>
-    <p class="honest"><b>這是給 Tom 確認流程的示意稿，不是 App。</b>資料全是虛構（晴禾選品、晴禾生活、山霧設計；網域 <span class="nw">qinghe.example</span>）。Gmail 同意畫面是示意，不會連到 Google，也不會真的讀信、登入或登出任何裝置。手機外面的按鈕是模擬事件，不屬於 App 畫面。右側有 25 個狀態（含 S13–S25 按了才讀、第一次選信、各種讀取結果與 S8 關閉／完成復原）、每個狀態用到但 contract 還沒有的欄位清單，以及設計原則自查；手機內所有按鈕、卡片、左右滑與輸入框都可以點。</p>
+    <p class="honest"><b>這是給 Tom 確認流程的示意稿，不是 App。</b>資料全是虛構（晴禾選品、晴禾生活、山霧設計；網域 <span class="nw">qinghe.example</span>）。Gmail 同意畫面是示意，不會連到 Google，也不會真的讀信、登入或登出任何裝置。手機外面的按鈕是模擬事件，不屬於 App 畫面。右側有 26 個狀態（含 S13–S26 按了才讀、第一次選信與看更早、各種讀取結果、S8 關閉／完成復原）與資料一致性檢查、每個狀態用到但 contract 還沒有的欄位清單，以及設計原則自查；手機內所有按鈕、卡片、左右滑與輸入框都可以點。</p>
     <div class="flow-rail" id="flowRail"></div>
   </header>
 
@@ -411,12 +415,13 @@ body.shot .phone { width: 412px; height: 915px; border-radius: 0; box-shadow: no
 
     <aside class="side">
       <section class="panel cur-state" id="curState" aria-live="polite"></section>
+      <section class="panel cur-state" id="dataCheck" aria-live="polite"></section>
       <section class="panel">
         <h3>模擬事件（手機外，非 App 畫面）</h3>
         <div class="sim-row" id="simRow"></div>
       </section>
       <details class="panel">
-        <summary>依流程點選任一狀態（25 個）</summary>
+        <summary>依流程點選任一狀態（26 個）</summary>
         <div class="state-nav" id="stateNav"></div>
       </details>
       <details class="panel" id="stateListPanel">
@@ -540,13 +545,60 @@ const MAIL_CANDIDATES = [
   { v: 'web', brand: '晴禾選品', mono: '晴', cls: 'b2', name: '晴禾選品・品牌官網改版', meta: '最近往來 12月18日（五）' },
   { v: 'anniv', brand: '晴禾生活', mono: '禾', cls: 'b1', name: '晴禾生活・週年活動', meta: '還沒有往來' }
 ];
+/* S13–S26 同一份更新前資料；完成後只多「暫緩」、只收掉 retiredTodoId 那一張 */
+const MAIL_DEAL = {
+  brand: 'qinghe', short: '五店擴點',
+  facts: [
+    { st: 'confirmed', title: '五店', meta: '第一階段展店範圍' },
+    { st: 'confirmed', title: '商品主檔', meta: '由我方遠端協助匯入' },
+    { st: 'hope', title: '五店', meta: '五店同月上線' }
+  ],
+  todos: [
+    { id: 'pos', t: '整理 POS 欄位對照表寄給林經理', due: '12月14日（一）' },
+    { id: 'fri', t: '週五寄五店導入時程給林經理', due: '12月18日（五）' },
+    { id: 'import', t: '安排首週遠端協助匯入', due: '12月21日（一）' }
+  ],
+  addedFact: { st: 'paused', title: '暫緩', meta: '等五店改善案確認後再重啟' },
+  retiredTodoId: 'fri'
+};
+const MAIL_PAGE_SIZE = 20;
 const RECENT_MAILS = [
   { v: 'm3', from: '陳小姐', email: 'chen@qinghe.example', subject: '五店合作提案', time: '12月22日（二）09:15' },
   { v: 'm4', from: '王先生', email: 'wang@shanwu.example', subject: '耶誕檔期合作', time: '12月19日（六）11:05' },
   { v: 'm1', from: '林經理', email: 'lin@qinghe.example', subject: '五店導入先緩一下', time: '12月17日（四）09:40' },
-  { v: 'm2', from: '林經理', email: 'lin@qinghe.example', subject: '五店擴點訪談後續', time: '12月15日（二）17:20' }
+  { v: 'm2', from: '林經理', email: 'lin@qinghe.example', subject: '五店擴點訪談後續', time: '12月15日（二）17:20' },
+  { v: 'm05', from: '林經理', email: 'lin@qinghe.example', subject: '五店擴點會議紀錄', time: '12月15日（二）10:10' },
+  { v: 'm06', from: '晴禾選品', email: 'service@qinghe.example', subject: '出貨異動通知', time: '12月14日（一）16:30' },
+  { v: 'm07', from: '陳小姐', email: 'chen@qinghe.example', subject: '商品主檔匯入格式', time: '12月14日（一）09:05' },
+  { v: 'm08', from: '王先生', email: 'wang@shanwu.example', subject: '檔期費用確認', time: '12月13日（日）14:20' },
+  { v: 'm09', from: '林經理', email: 'lin@qinghe.example', subject: '門市 POS 問題', time: '12月12日（六）18:10' },
+  { v: 'm10', from: '晴禾選品', email: 'service@qinghe.example', subject: '會員系統需求', time: '12月12日（六）08:45' },
+  { v: 'm11', from: '陳小姐', email: 'chen@qinghe.example', subject: '五店合作補充', time: '12月11日（五）13:30' },
+  { v: 'm12', from: '山霧設計', email: 'hello@shanwu.example', subject: '品牌合作提案', time: '12月10日（四）17:55' },
+  { v: 'm13', from: '林經理', email: 'lin@qinghe.example', subject: '首週協助匯入時段', time: '12月10日（四）09:20' },
+  { v: 'm14', from: '晴禾生活', email: 'life@qinghe.example', subject: '週年活動詢問', time: '12月09日（三）15:40' },
+  { v: 'm15', from: '陳小姐', email: 'chen@qinghe.example', subject: '官網改版討論', time: '12月08日（二）11:15' },
+  { v: 'm16', from: '林經理', email: 'lin@qinghe.example', subject: '報價單確認', time: '12月07日（一）16:50' },
+  { v: 'm17', from: '王先生', email: 'wang@shanwu.example', subject: '檔期場地', time: '12月06日（日）10:30' },
+  { v: 'm18', from: '晴禾選品', email: 'service@qinghe.example', subject: '發票開立通知', time: '12月05日（六）13:05' },
+  { v: 'm19', from: '陳小姐', email: 'chen@qinghe.example', subject: '商品頁清單', time: '12月04日（五）09:35' },
+  { v: 'm20', from: '林經理', email: 'lin@qinghe.example', subject: '五店上線規劃', time: '12月03日（四）14:45' },
+  { v: 'm21', from: '晴禾生活', email: 'life@qinghe.example', subject: '週年活動場地', time: '12月02日（三）11:20' },
+  { v: 'm22', from: '林經理', email: 'lin@qinghe.example', subject: '商品主檔欄位問題', time: '12月02日（三）08:50' },
+  { v: 'm23', from: '陳小姐', email: 'chen@qinghe.example', subject: '首頁改版方向', time: '12月01日（二）15:00' },
+  { v: 'm24', from: '林經理', email: 'lin@qinghe.example', subject: '遠端協助準備', time: '12月01日（二）09:10' },
+  { v: 'm25', from: '晴禾選品', email: 'service@qinghe.example', subject: '門市營業時間', time: '11月30日（一）16:25' },
+  { v: 'm26', from: '林經理', email: 'lin@qinghe.example', subject: '五店計畫初稿', time: '11月30日（一）10:05' },
+  { v: 'm27', from: '陳小姐', email: 'chen@qinghe.example', subject: '會員系統討論', time: '11月28日（六）14:30' },
+  { v: 'm28', from: '林經理', email: 'lin@qinghe.example', subject: '匯入排程', time: '11月27日（五）13:40' },
+  { v: 'm29', from: '晴禾生活', email: 'life@qinghe.example', subject: '週年活動回覆', time: '11月27日（五）09:30' },
+  { v: 'm30', from: '王先生', email: 'wang@shanwu.example', subject: '耶誕檔期素材', time: '11月25日（三）15:10' },
+  { v: 'm31', from: '陳小姐', email: 'chen@qinghe.example', subject: '商品頁素材', time: '11月25日（三）10:05' },
+  { v: 'm32', from: '林經理', email: 'lin@qinghe.example', subject: '後續追蹤', time: '11月24日（二）14:30' },
+  { v: 'm33', from: '晴禾選品', email: 'service@qinghe.example', subject: '帳號權限通知', time: '11月24日（二）09:15' },
+  { v: 'm34', from: '林經理', email: 'lin@qinghe.example', subject: '五店合作邀約', time: '11月23日（一）13:20' }
 ];
-const TIMES = { S1: '15:10', S2: '15:10', S3: '13:45', S4: '15:20', S5: '15:30', S6: '15:35', S7: '09:30', S8: '09:42', S9: '10:05', S10: '11:30', S11: '09:20', S12: '11:40', S13: '15:40', S14: '15:40', S15: '15:40', S16: '15:40', S17: '15:41', S18: '15:45', S19: '15:45', S20: '15:50', S21: '15:50', S22: '15:41', S23: '15:55', S24: '15:56', S25: '15:56' };
+const TIMES = { S1: '15:10', S2: '15:10', S3: '13:45', S4: '15:20', S5: '15:30', S6: '15:35', S7: '09:30', S8: '09:42', S9: '10:05', S10: '11:30', S11: '09:20', S12: '11:40', S13: '15:40', S14: '15:40', S15: '15:40', S16: '15:40', S17: '15:41', S18: '15:45', S19: '15:45', S20: '15:50', S21: '15:50', S22: '15:41', S23: '15:55', S24: '15:56', S25: '15:56', S26: '15:41' };
 
 /* ======================= 狀態定義 ======================= */
 const STEPS = ['會後歸案', '同品牌兩案', '連接 Gmail', '來信更新', '確認與希望', '第二場會議', '登出所有裝置'];
@@ -590,9 +642,9 @@ const STATES = [
     'GmailConnection.state=expired（可另分 expired/revoked）；ReconnectGmail；案情／事實／待辦讀取不依賴 connection state；重新同意回執；讀取結果 gmail_expired 走重新連接、不改案情。'),
   ST('S8', 'B', 3, '來信更新・逐項處理',
     'S5／S7 連接後按「逐項處理（2 項）」，或 S23 關閉後再按，或直接開此狀態（預設第 2 件）。',
-    '分段／左右滑／上一件 → 第 1 件週四來信原文；下一件 → 第 2 件；按「完成」→ S24 案情已更新（4 秒內可復原）；按 X／返回（Escape 模擬）→ S23 只關閉，更新建議還在；看確認與希望 → S9、回品牌 → S4。',
-    '全螢幕逐項處理像限時動態：2 段可點進度、第 N／2 件、左右滑只翻頁、上一件／下一件按鈕與鍵盤 ← →（第一件右滑／→ 只翻頁）；第 1 件：林經理 12月17日（四）來信原句（pen 藍＋「」＋來源 chip）；第 2 件：更新建議——案情卡新增「暫緩」卡（標題＋原句引用＋來源）、週五舊跟進先蓋「已收掉」章 200ms＋停 600ms 再收成 done.tint 收據（320ms）；其他待辦不動。只有按「完成」才套用；按 X、返回、Escape 只關閉、不套用（鍵盤 Escape 模擬系統返回）。',
-    'EmailUpdateBundle{items: addFact(暫緩, quote, source=email) + retireTodo(todo_id, superseded_by_email)}；EmailMessage{id, thread_id, from, to, subject, received_at, quote_excerpt}；EmailQuoteRef（源自 Gmail，不是 LocalSourceRef）；FactCard{deal_id, state, title, quote, source}；TodoState DONE／superseded_by 與收據投影；pager index；ApplyEmailUpdateBundle 送出前 4 秒 undo（關閉 pager 不改資料）。'),
+    '分段／左右滑／上一件 → 第 1 件週四來信原文；下一件 → 第 2 件更新建議；按「完成」→ S24 案情才更新（先蓋「已收掉」章再收成收據，4 秒內可復原）；按 X／返回（Escape 模擬）→ S23 只關閉，更新建議還在；看確認與希望 → S9、回品牌 → S4。',
+    '全螢幕逐項處理像限時動態：2 段可點進度、第 N／2 件、左右滑只翻頁、上一件／下一件按鈕與鍵盤 ← →（第一件右滑／→ 只翻頁）；第 1 件：林經理 12月17日（四）來信原句（pen 藍＋「」＋來源 chip）；第 2 件：更新建議——「建議新增」的暫緩卡（標題＋原句引用＋來源）與待辦「週五寄五店導入時程給林經理」原樣列出、標「建議收掉」，不蓋章、不變淡；整理 POS 與安排首週兩張待辦原樣。只有按「完成」才套用；按 X、返回、Escape 只關閉、不套用（鍵盤 Escape 模擬系統返回）。',
+    'EmailUpdateBundle{items: addFact(暫緩, quote, source=email) + retireTodo(todo_id, superseded_by_email)}；EmailMessage{id, thread_id, from, to, subject, received_at, quote_excerpt}；EmailQuoteRef（源自 Gmail，不是 LocalSourceRef）；FactCard{deal_id, state, title, quote, source}；TodoState DONE／superseded_by 與收據投影；pager index；ApplyEmailUpdateBundle 送出前 4 秒 undo（關閉 pager 不改資料；未按完成前沒有 paused fact、收據或章）。'),
   ST('S9', 'C', 4, '確認與希望分開',
     '個案卡〈五店擴點〉的最新事實。',
     '希望卡右滑或按「改成已確認」→ 原地變已確認＋4 秒復原；左滑或按「稍後」→ 明天 09:00 再問＋4 秒復原；第二場會議後列 → S10；返回 → S4。',
@@ -616,68 +668,73 @@ const STATES = [
   ST('S13', 'B', 3, '已連接・客戶來信卡',
     'Gmail 已連接、這個案子還沒有待處理的來信更新（從 S6 回到個案，或模擬事件「開始讀取來信」）。',
     '按「讀取來信」→ S14 讀取中（第一次）→ S15 第一次選信；Gmail 授權過期 → S7；設定 → S6；返回 → S4。',
-    '個案頁：最新事實（五店、商品主檔、客戶希望 五店）與待辦照常；「客戶來信」卡顯示 Gmail 已連接，唯一實心主鈕「讀取來信」。第一次讀之前不列任何信、不記得寄件人、不背景輪詢。',
-    'GmailConnection.state=connected；BrandVerifiedSender 尚未設定；ReadInboundEmails{deal_id, mode=first, window_days=30, max_list=20, max_model_bodies=3}；近期清單只回畫面不保存、不進日誌；不做背景輪詢或推播。'),
+    '個案頁照 S7 順序：最新事實（已確認 五店、已確認 商品主檔、客戶希望 五店）→ 待辦（整理 POS、週五寄五店導入時程給林經理、安排首週遠端協助匯入）→「客戶來信」卡（在待辦下方，Gmail 已連接，唯一實心主鈕「讀取來信」）。第一次讀之前不列任何信、不記得寄件人、不背景輪詢。',
+    'GmailConnection.state=connected；BrandVerifiedSender 尚未設定；ReadInboundEmails{deal_id, mode=first, window_days=30, page_size=20, max_model_bodies=3}；更新前基準：facts 3 筆、todos 3 筆；近期清單只回畫面不保存、不進日誌；不做背景輪詢或推播。'),
   ST('S14', 'B', 3, '讀取中',
-    '按「讀取來信」後（第一次、之後讀新信、還有更多續讀或失敗重試）。',
-    '第一次 → S15 第一次選信；之後讀新信 → S18 沒有新信；續讀還有更多 → S23 更新建議；返回／換帳號 → 丟棄結果回原頁，不改別的案子或帳號。',
-    '個案最新事實、待辦照常；只有「客戶來信」卡換成靜態骨架與「讀取中…」，沒有實心主鈕；不跳頁、不阻擋案情。',
-    'ReadInboundEmails 進行中（帶 deal_id、帳號世代、請求 id）；結果只回原帳號原案；離開畫面後晚到的結果不寫入、不提示；靜態骨架零閃動。'),
+    '按「讀取來信」後（第一次、歸入後自動續讀、之後讀新信、還有更多續讀或失敗重試）。',
+    '第一次 → S15 第一次選信；歸入後 4 秒送出 → 自動續讀這封信 → S23 更新建議；之後讀新信 → S18 沒有新信；近期沒有來信 → S19；續讀還有更多 → S23；返回／換帳號 → 丟棄結果回原頁，不改別的案子或帳號。',
+    '個案最新事實、待辦照常（順序同 S13：來信卡在待辦下方）；只有「客戶來信」卡換成靜態骨架與「讀取中…」，沒有實心主鈕；不跳頁、不阻擋案情。',
+    'ReadInboundEmails 進行中（帶 deal_id、帳號世代、請求 id、mode=first|assigned|new|more|retry|noRecent）；結果只回原帳號原案；離開畫面後晚到的結果不寫入、不提示；靜態骨架零閃動。'),
   ST('S15', 'B', 3, '第一次選信・未選',
-    '品牌還沒有已確認寄件人，讀取完成後在個案頁升起「選一封客戶來信」面板（近期 30 天的寄件人、主旨、時間）。',
-    '點任一封 → S16 已選一封；X／背景／Escape → 關閉回 S13（不保存、不記得寄件人）；模擬事件「近期沒有來信」→ S19。',
-    '底部面板列近期來信：每列寄件人（名稱＋信箱）、主旨、時間，無線電列單選；未選前「確認歸入這個案子」停用（灰）；右上 48dp X；清單只回畫面、最多列 20 封、不顯示信件全文。',
-    'RecentEmailOption{message_id, from_name, from_email, subject, received_at}（畫面暫存、不落盤、不進日誌）；ReadInboundEmails{deal_id, mode=first}；公用信箱只記完整信箱，公司網域才記網域；陌生人的信不保存。'),
+    '品牌還沒有已確認寄件人，讀取完成後在個案頁升起「選一封客戶來信」面板（往前 30 天，每頁最多 20 封：寄件人、信箱、主旨、時間）。',
+    '點任一封 → S16 已選一封；按清單最後「看更早的來信」→ S26 載入更早（每次最多再往前 20 封，到 30 天為止）；X／背景／Escape → 關閉回 S13（不保存、不記得寄件人）；模擬事件「近期沒有來信」→ S19。',
+    '底部面板列第一頁 20 封近期來信（新到舊）：每列寄件人（名稱＋信箱）、主旨、時間，無線電列單選；清單最末一列「看更早的來信」整列可點（≥56dp＋›）；底部固定「確認歸入這個案子」未選前停用（灰）；右上 48dp X；清單只回畫面、最多 20 封、不顯示信件全文。',
+    'RecentEmailOption{message_id, from_name, from_email, subject, received_at}（畫面暫存、不落盤、不進日誌）；ReadInboundEmails{deal_id, mode=first, window_days=30, page_size=20, cursor}；公用信箱只記完整信箱，公司網域才記網域；陌生人的信不保存。'),
   ST('S16', 'B', 3, '第一次選信・已選一封',
     '在 S15 點選一封近期來信（預設選林經理 12月17日（四）09:40 五店導入先緩一下）。',
-    '確認歸入這個案子 → S17 已歸入（4 秒可復原）；改點別封 → 原地換選；X／背景／Escape → S13 原樣。',
-    '同一面板，被選列以墨框＋實心圓點標示；唯一實心主鈕「確認歸入這個案子」可按；所選信的寄件人、主旨、時間仍完整可見。',
-    '所選 message_id（畫面狀態）；ConfirmEmailAssignment{email_id, deal_id, mutation, baseRevision}；未按確認前不送、不寫任何案子；確認後 4 秒內先不送出。'),
+    '確認歸入這個案子 → S17 已歸入（4 秒可復原）；改點別封 → 原地換選；按「看更早的來信」→ S26，已選的那一封不會跳掉；X／背景／Escape → S13 原樣。',
+    '同一面板，被選列以墨框＋實心圓點標示；唯一實心主鈕「確認歸入這個案子」可按；所選信的寄件人、主旨、時間仍完整可見；清單最末有「看更早的來信」，載入更早後已選列仍保持選取、不跳掉。',
+    '所選 message_id（畫面狀態）；ConfirmEmailAssignment{email_id, deal_id, mutation, baseRevision}；未按確認前不送、不寫任何案子；確認後 4 秒內先不送出；載入更早沿用同一清單 cursor，已選 message_id 不重設。'),
   ST('S17', 'B', 3, '已歸入・4 秒可復原',
     'S16 按「確認歸入這個案子」（送出前 4 秒視窗）。',
-    '快訊按「復原」→ S22 回到原樣（不送出、不記得寄件人）；4 秒後送出並記住寄件人；按「讀取來信」→ S14 之後讀新信 → S18。',
-    '回到個案頁：最新事實與待辦與讀取前相同；「客戶來信」卡顯示已歸入所選信（寄件人、主旨、時間、已歸入勾）＋「讀取來信」；底部深墨紫快訊「已歸入〈晴禾選品・五店擴點〉」＋復原。',
-    'ConfirmEmailAssignment 待送（4 秒內不送出；App 在 4 秒內被關掉等於沒送）；送出後 EmailAssignment=confirmed、BrandVerifiedSender 記住寄件人（公司網域 qinghe.example）；只留寄件人、主旨、時間、message_id、最多 60 字原句；4 秒 undo。'),
+    '4 秒內按「復原」→ S22 回到原樣（不送出、不記得寄件人）；4 秒後送出並記住寄件人 → 自動 S14 來信卡顯示讀取中 → S23 更新建議（這封「五店導入先緩一下」產生暫緩＋收掉週五待辦）。',
+    '個案頁（來信卡在待辦下方）：最新事實與待辦與讀取前相同；「客戶來信」卡顯示已歸入所選信（寄件人、主旨、時間、已歸入勾，沒有手動讀取按鈕）；底部深墨紫快訊「已歸入〈晴禾選品・五店擴點〉」＋復原。',
+    'ConfirmEmailAssignment 待送（4 秒內不送出；App 在 4 秒內被關掉等於沒送）；送出後 EmailAssignment=confirmed、BrandVerifiedSender 記住寄件人（公司網域 qinghe.example）、只留寄件人／主旨／時間／message_id／最多 60 字原句；送出後以同一封 email_id 自動觸發讀取與 EmailUpdateBundle；4 秒 undo。'),
   ST('S18', 'B', 3, '沒有新信',
-    '已記住寄件人後按「讀取來信」，讀完沒有新信（或模擬事件「之後讀新信：沒有新信」）。',
+    '已記住寄件人後再按「讀取來信」，讀完真的沒有新信（或模擬事件「之後讀新信：沒有新信」）。',
     '再按「讀取來信」→ S14 讀取中；模擬事件「有新信：來信更新」→ S23；Gmail 過期 → S7。',
-    '最新事實與待辦照常；「客戶來信」卡顯示「沒有新信」與上次讀取時間；唯一實心主鈕「讀取來信」；不自動輪詢、不推播。',
-    'ReadInboundEmails{deal_id, mode=new, since=last_read_at}→ no_new；last_read_at 更新；同一封讀兩次只算一封（message_id 去重）。'),
+    '最新事實與待辦照常（來信卡在待辦下方）；「客戶來信」卡顯示「沒有新信」與「上次讀取 15:45」（和這次剛讀完的 15:45 一致）；唯一實心主鈕「讀取來信」；不自動輪詢、不推播。',
+    'ReadInboundEmails{deal_id, mode=new, since=last_read_at}→ no_new；last_read_at 更新為 15:45；同一封讀兩次只算一封（message_id 去重）；只用在之後再讀，不用於第一次歸入後的續讀。'),
   ST('S19', 'B', 3, '近期沒有來信',
     '第一次讀取，往前 30 天沒有任何來信（模擬事件「近期沒有來信」）。',
-    'X／背景／Escape／關閉 → S13 原樣（不記得寄件人、不寫任何案子）。',
-    '個案頁上升起「近期來信」面板：信封圖示＋一句「最近 30 天沒有來信」＋次要「關閉」；沒有實心主鈕、不改案情與待辦。',
+    '按「讀取來信」→ S14 讀取中（仍沒有 → S19）；返回 → S4；設定 → S6。',
+    '個案頁照 S7 順序（最新事實→待辦→來信卡）：來信卡在待辦下方，顯示 Gmail 已連接與「最近 30 天沒有來信」＋唯一實心主鈕「讀取來信」；不升面板、不改案情與待辦。',
     'ReadInboundEmails{deal_id, mode=first, window_days=30}→ no_recent；清單不保存、不記寄件人、不改任何 deal。'),
   ST('S20', 'B', 3, '還有更多',
-    '讀取超過上限或讀到一半失敗，還有沒讀到的信（模擬事件「還有更多」）。',
-    '按「繼續讀取」→ S14 讀取中 → 續讀後 S23 更新建議；返回 → S13；不一次跳過未讀。',
-    '最新事實與待辦照常；「客戶來信」卡顯示「還有更多」與這次讀了幾封，唯一實心主鈕「繼續讀取」；不把未讀的信跳過。',
-    'ReadInboundEmails→ partial/has_more（cursor 或 remaining count）；不跳號、同一封讀兩次只算一封；下次從未讀的信繼續，不重複送模型。'),
+    '讀取超過上限或讀到一半失敗，還有沒讀到的信；這次讀到的信已有更新建議（模擬事件「還有更多」）。',
+    '按「逐項處理（2 項）」→ S8；按次要「繼續讀取」→ S14 → 續讀後 S23；返回 → S13；不一次跳過未讀。',
+    '個案頁照 S23 位置：最新事實（3 筆原樣）→「來信更新」卡疊（還有 1 件、林經理來信：先暫緩、逐項處理（2 項）唯一實心主鈕）→ 待辦（3 筆原樣）→ 來信卡（在待辦下方）顯示「還有更多／這次讀了 3 封」，按鈕「繼續讀取」為次要膠囊；每屏 1 顆實心主鈕。',
+    'ReadInboundEmails→ partial/has_more（cursor 或 remaining count）＋這次已產生的 EmailUpdateBundle pending；不跳號、同一封讀兩次只算一封；下次從未讀的信繼續，不重複送模型。'),
   ST('S21', 'B', 3, '讀取失敗・可重試',
     '按「讀取來信」後斷網、逾時或上游失敗（模擬事件「讀取失敗」）。',
     '按「重試」→ S14 讀取中（成功 → S18 沒有新信）；返回 → S4；Gmail 過期 → S7 重新連接。',
-    '最新事實、待辦照常可用；只有「客戶來信」卡顯示警訊圖示與「讀取失敗」，唯一實心主鈕「重試」；沒有整頁錯誤、不藏案情。',
+    '最新事實（3 筆）、待辦（3 筆）照常可用；只有「客戶來信」卡（在待辦下方）顯示警訊圖示與「讀取失敗」，唯一實心主鈕「重試」；沒有整頁錯誤、不藏案情。',
     'ReadInboundEmails→ failed_retryable（錯誤碼分網路／逾時／上游）；網路在交易外；重試沿用同一請求 id，已讀過的信不重複計、不重複送模型；不改 facts/todos。'),
   ST('S22', 'B', 3, '歸入復原・回到原樣',
     '在 S17 的 4 秒快訊內按「復原」。',
     '按「讀取來信」→ S14（重新第一次選信）；返回 → S4；設定 → S6。',
-    '個案頁回到 S13 原樣：最新事實與待辦沒變、「客戶來信」卡回到 Gmail 已連接＋「讀取來信」，底部短暫快訊「已復原」；沒有留下歸入收據或寄件人記憶。',
-    'ConfirmEmailAssignment 未送出即取消（4 秒內先不送出、復原就不送）；EmailAssignment 維持未設定、BrandVerifiedSender 不寫入、deal revision 不變。'),
+    '個案頁回到 S13 原樣：最新事實與待辦（3 筆）沒變、「客戶來信」卡（在待辦下方）回到 Gmail 已連接＋「讀取來信」，底部短暫快訊「已復原」；沒有留下歸入收據或寄件人記憶。',
+    'ConfirmEmailAssignment 未送出即取消（4 秒內先不送出、復原就不送）；EmailAssignment 維持未設定、BrandVerifiedSender 不寫入、deal revision 與 facts／todos 不變。'),
   ST('S23', 'B', 3, '關閉後・更新建議還在',
     '在 S8 逐項處理按 X、返回或 Escape（鍵盤 Escape 模擬系統返回；不按完成），或模擬事件「有新信：來信更新」。',
-    '按「逐項處理（2 項）」→ S8 從第 1 件開始；按客戶來信卡「讀取來信」→ S14 讀取新信；按 Gmail 已連接列 → S6。',
-    '個案頁：最新事實仍是更新前原樣（五店、商品主檔、希望 五店）；「來信更新」卡疊還在（還有 1 件、林經理來信：先暫緩、逐項處理（2 項）唯一實心主鈕）；下方 Gmail 已連接列與客戶來信卡（次要「讀取來信」）。',
-    'EmailUpdateBundle 仍 pending（items 未套用）；關閉只關 pager，不改 deal 的 facts／todos、不蓋章、不收待辦；同一封不重複產生 bundle；待辦內容在 S13／S22 同一份原樣顯示。'),
+    '按「逐項處理（2 項）」→ S8 從第 1 件開始；按客戶來信卡次要「讀取來信」→ S14 讀取新信；返回 → S4。',
+    '個案頁（沒有獨立的 Gmail 已連接列，已合併進來信卡）：最新事實（已確認 五店、已確認 商品主檔、客戶希望 五店）→「來信更新」卡疊（還有 1 件、林經理來信：先暫緩、逐項處理（2 項）唯一實心主鈕）→ 待辦（整理 POS、週五寄五店導入時程、安排首週三張原樣）→ 客戶來信卡（在待辦下方，次要「讀取來信」）。',
+    'EmailUpdateBundle 仍 pending（items 未套用）；關閉只關 pager，不改 deal 的 facts／todos、不蓋章、不收待辦；同一封不重複產生 bundle；資料檢查：更新前 facts 3＋todos 3，完成後只新增「暫緩」與收掉「週五寄五店導入時程給林經理」，其餘逐筆不變。'),
   ST('S24', 'B', 3, '完成後・4 秒可復原',
-    '在 S8 按「完成」（4 秒內先不送出）。',
-    '快訊按「復原」→ S25 回到原樣（案情與待辦都沒變、建議還在）；4 秒後送出並停在已更新案情；看確認與希望 → S9；回品牌 → S4。',
-    '個案頁已更新：最新事實多「暫緩」卡並引用林經理來信原句、已確認五店仍在；待辦「週五寄五店導入時程給林經理」收成 done.tint「已收掉」收據，另一張待辦不動；底部快訊「已更新案情」＋復原。',
-    'ApplyEmailUpdateBundle{deal_id, bundle_id, items, baseRevision, mutation} 4 秒內待送（App 4 秒內關掉等於沒送）；送出後 addFact(暫緩, quote, source=email)＋retireTodo(superseded_by_email) 同一交易、只生效一次、舊待辦留來源收據；4 秒 undo 視窗。'),
+    '在 S8 按「完成」（4 秒內先不送出）；回到個案頁先蓋「已收掉」章再收成 done.tint 收據。',
+    '快訊按「復原」→ S25 回到原樣（收據消失、待辦回到原樣、建議還在）；4 秒後送出並停在已更新案情；看確認與希望 → S9；回品牌 → S4。',
+    '個案頁已更新（同一份資料）：最新事實多一張「暫緩」卡並引用林經理來信原句，原三筆（已確認 五店、已確認 商品主檔、客戶希望 五店）逐筆不變；待辦只把「週五寄五店導入時程給林經理」蓋章收成 done.tint「已收掉」收據，整理 POS 與安排首週原樣；底部快訊「已更新案情」＋復原。',
+    'ApplyEmailUpdateBundle{deal_id, bundle_id, items, baseRevision, mutation} 4 秒內待送（App 4 秒內關掉等於沒送）；送出後 addFact(暫緩, quote, source=email)＋retireTodo(superseded_by_email) 同一交易、只生效一次、舊待辦留來源收據；資料檢查只差這兩項；4 秒 undo 視窗。'),
   ST('S25', 'B', 3, '完成復原・回到原樣',
     '在 S24 的 4 秒快訊內按「復原」。',
     '按「完成」→ S24；按 X／返回（Escape 模擬）／Escape → S23 只關閉；上一件／左右滑 → 第 1 件原信。',
-    '回到 S8 逐項處理第 2 件（更新建議還在）：暫緩卡與原句、舊跟進仍待處理；案情與待辦沒被套用；底部短暫快訊「已復原」。',
-    'ApplyEmailUpdateBundle 未送出即取消；deal facts/todos、revision、TodoState 全不變；EmailUpdateBundle 仍 pending、可重新完成。')
+    '回到 S8 逐項處理第 2 件（更新建議還在）：暫緩卡標「建議新增」、待辦「週五寄五店導入時程給林經理」原樣列出並標「建議收掉」，沒有蓋章、沒有變淡、沒有已收掉收據；底部短暫快訊「已復原」。',
+    'ApplyEmailUpdateBundle 未送出即取消；deal facts（3 筆）／todos（3 筆）、revision、TodoState 全不變；收據消失、EmailUpdateBundle 仍 pending、可重新完成。'),
+  ST('S26', 'B', 3, '載入更早的來信',
+    '在 S15／S16 清單最下方按「看更早的來信」。',
+    '載入完成（最多再往前 20 封，到 30 天為止）→ 回 S16（已選一封）或 S15（未選），已選的那一封保持選取；X／Escape／背景 → S13 原樣。',
+    '同一個「選一封客戶來信」面板，清單最末換成載入列「載入更早的來信…」（靜態骨架、不閃動）；已選列（預設林經理 12月17日 五店導入先緩一下）保持墨框＋實心圓點、不跳掉；底部固定確認鈕維持可用。',
+    'ReadInboundEmails{deal_id, mode=first, window_days=30, page_size=20, cursor} 下一頁載入中；只回畫面不保存；append 到既有清單、保留 selected message_id、不重排已載入項目；載到 30 天前顯示「已到 30 天前」且不再有「看更早的來信」。')
 ];
 
 /* ======================= contract 缺口清單 ======================= */
@@ -689,14 +746,14 @@ const GAPS = [
   '<b>事實的確認層級</b>：BrandFact 目前只有 text／pending_id，沒有 state=confirmed|customer_hope|paused 的區別、沒有來源（會議／來信）與已確認留痕；也沒有 PromoteHopeToConfirmed（一鍵把客戶希望改已確認，可 undo）與稍後 later_until。',
   '<b>Gmail 連接狀態</b>：contract 沒有 GmailConnection（provider、Google 帳號 subject/email、scopes 含 gmail.readonly、state=not_connected|connected|expired|revoked、connected_at、last_read_at）、中斷連接與重新連接 mutation。Google OAuth 同意畫面在原生／雲端，但連接狀態與 scope 要進契約。',
   '<b>授權過期不擋案情</b>：GmailConnection.state=expired/revoked 時，deal facts／todos 讀取不需 connection state；只在來信卡顯示「Gmail 授權已過期」與重新連接（S7）；ReadInboundEmails 回傳的 gmail_expired 走重新連接回執，不改任何 deal。',
-  '<b>按了才讀的來信入口</b>：沒有 ReadInboundEmails{deal_id, mode=first|new, window_days=30, max_list=20, max_model_bodies=3, request_id}，也沒有四種結果 no_recent／no_new／has_more（cursor）／failed_retryable；partial 或超過上限時不可跳過未讀（S20「還有更多」要有 cursor／remaining 繼續讀）；不做背景輪詢或推播；同一封讀兩次只算一封。',
-  '<b>第一次選信清單只回畫面</b>：沒有 RecentEmailOption{message_id, from_name, from_email, subject, received_at}（只回畫面、不保存、不進日誌）與 BrandVerifiedSender{domain_or_full_email}；公用信箱（Gmail、Outlook、Yahoo、Hinet 等）只記完整信箱，公司網域才記網域；選了才記住，陌生人的信不保存、未按確認前不寫任何案子；清單最多 20 封、往前 30 天。',
+  '<b>按了才讀的來信入口</b>：沒有 ReadInboundEmails{deal_id, mode=first|assigned|new|more|retry, window_days=30, page_size=20, max_model_bodies=3, request_id, cursor}，也沒有 no_recent／no_new／has_more（cursor）／failed_retryable 結果；partial 或超過上限時不可跳過未讀（S20「還有更多」要有 cursor／remaining 繼續讀）；不做背景輪詢或推播；同一封讀兩次只算一封。',
+  '<b>第一次選信清單只回畫面</b>：沒有 RecentEmailOption{message_id, from_name, from_email, subject, received_at}（只回畫面、不保存、不進日誌）與 BrandVerifiedSender{domain_or_full_email}；公用信箱（Gmail、Outlook、Yahoo、Hinet 等）只記完整信箱，公司網域才記網域；選了才記住，陌生人的信不保存、未按確認前不寫任何案子；清單往前 30 天、每頁最多 20 封，最後一列「看更早的來信」每次再往前最多 20 封（S26 載入中、append 不重排、已選 message_id 不跳掉、到 30 天為止）。',
   '<b>讀取失敗可重試與結果狀態</b>：除 Gmail 未連接／過期外，需要 failed_retryable 錯誤碼分類（網路／逾時／上游）、重試沿用 request_id 不重複計已讀信件、以及讀取途中返回／換帳號／換案時結果只寫原帳號原案（已離開就不改畫面不提示）。',
   '<b>客戶來信與引用來源</b>：沒有 InboundEmail（gmail message_id、thread_id、from、to、subject、received_at、quote_excerpt、snippet）與 EmailQuoteRef；目前 LocalSourceRef 只指向手機本地原音／逐字稿，不能拿來表示 Gmail 原句引用（「暫緩」卡引用的來信原句）。信件全文不寫進雲端資料庫、手機、日誌或錯誤訊息，只留寄件人、主旨、時間、message_id 與最多 60 字原句；未處理 30 天後刪、中斷 Gmail 立即刪。',
-  '<b>來信衍生的事實更新包</b>：沒有 EmailUpdateBundle／pending change set（例如 2 項：新增事實「暫緩」、收掉週五舊跟進待辦）、項目順序、逐項處理進度（第 N／M 件）與處理完成投影；目前只有 DraftItem（pending/todo/letter）不是這種 bundle；關閉 pager 不改 bundle 狀態。',
-  '<b>來信收掉既有待辦與完成復原</b>：TodoState 有 DONE，但沒有 superseded_by_email／收掉原因與來源 email 參照，也沒有「已收掉」章後收成 done.tint 收據的投影；需定義外部事件收卡的 revision、idempotency、ApplyEmailUpdateBundle 的 4 秒 undo（按完成後 4 秒內先不送出、復原就不送，App 在 4 秒內被關掉等於沒送；舊示意稿寫成收掉後不能復原，已由 #61 定案取代）。',
+  '<b>來信衍生的事實更新包</b>：沒有 EmailUpdateBundle／pending change set（例如 2 項：建議新增事實「暫緩」、建議收掉「週五寄五店導入時程給林經理」）、項目順序、逐項處理進度（第 N／M 件）與處理完成投影；目前只有 DraftItem（pending/todo/letter）不是這種 bundle；未按完成前只能是建議（S8／S25 不蓋章、不變淡、不收成收據），關閉 pager 不改 bundle 狀態。',
+  '<b>來信收掉既有待辦與完成復原</b>：TodoState 有 DONE，但沒有 superseded_by_email／收掉原因與來源 email 參照，也沒有「已收掉」章後收成 done.tint 收據的投影；需定義外部事件收卡的 revision、idempotency、ApplyEmailUpdateBundle 的 4 秒 undo（按完成回個案頁才蓋章並收成收據；4 秒內先不送出、復原就不送，App 在 4 秒內被關掉等於沒送；其餘事實、希望、待辦逐筆不變，見側欄資料一致性檢查）。',
   '<b>同網域多品牌候選</b>：沒有 BrandDomain{domain, brand_ids[]} 與 InboundEmail 候選（brand_candidates／deal_candidates）；EmailAssignment 狀態（unassigned → candidates_suggested → confirmed）、ConfirmEmailAssignment mutation、未確認前不改任何 deal、確認後可 4 秒復原；S11 維持原設計，與 S17 共用同一套 4 秒 undo。',
-  '<b>歸入的 4 秒 undo</b>：ConfirmEmailAssignment 需有 mutation baseRevision 與送出前 4 秒延遲視窗（App 在 4 秒內被關掉等於沒送）；復原就不送，案子、事實、待辦與 BrandVerifiedSender 都不寫入、revision 不變。',
+  '<b>歸入的 4 秒 undo 與自動續讀</b>：ConfirmEmailAssignment 需有 mutation baseRevision 與送出前 4 秒延遲視窗（App 在 4 秒內被關掉等於沒送）；復原就不送，案子、事實、待辦與 BrandVerifiedSender 都不寫入、revision 不變；4 秒後送出成功要用同一封 email_id 自動觸發 ReadInboundEmails 與 EmailUpdateBundle（S17→S14→S23），不能停在沒有新信。',
   '<b>跨會議接續</b>：第二場會議草稿要讀到同一 deal 的最新事實（五店、暫緩）並更新該 deal 的最新事實，同時另一 deal 完全不動；Draft 需要 deal_id、引用的 fact ids 與「這場讀到哪些既有事實」的 diff 表示。',
   '<b>登出所有裝置</b>：不需要 DeviceSession，只要 logout-all 端點（雲端 PR #52 已做，同一支舊登入重送會回 401，手機把 204 與 401 都當成已登出）；以登入世代撤銷，不記錄裝置清單；不可逆、一次確認、無 undo（S12；與來信 4 秒 undo 分開）。',
   '<b>Google 登入與 Gmail 權限共用</b>：Missy 用同一個 Google 登入，同意畫面新增讀信權限（gmail.readonly）；contract 要能表達帳號身分（sub/email）、已授權 scope 清單、追加授權與撤銷，以及待歸案來信計數的來源。'
@@ -706,32 +763,32 @@ const GAPS = [
 const CHECKS = [
   ['§0 零思考', '自解釋圖形：勾＝已確認、旗標＝客戶希望、暫緩圖示＋大標、Gmail 信封、卡疊露邊、骨架＋「讀取中…」、無線電列＋墨框選信、失敗警訊＋重試', 'S4、S8、S9、S5、S7、S14、S15、S16、S21'],
   ['§0 零思考', '認得優先：同品牌兩案用短名稱卡片、卡面直接列事實與待辦；快捷短名稱 chip 可見不必背；第一次選信直接列寄件人、主旨、時間', 'S1、S3、S4、S15、S16'],
-  ['§0 零思考', '漸進式揭露：個案卡原地展開／收合；改選與開新案原地展開，不跳頁；讀取清單在底部面板，不打斷案情', 'S1、S3、S4、S10、S15、S16、S19'],
-  ['§0 零焦慮', '即時回饋：歸案完成、移案、已改成已確認、已歸入、按完成更新案情都有狀態與 4 秒復原快訊；蓋章 200ms＋停 600ms 再收；讀取中骨架與結果狀態即時可見', 'S1、S2、S8、S9、S11、S14、S17、S20、S21、S24'],
-  ['§0 高容錯', '可逆：確認、改選、希望改確認、稍後、同網域歸信、第一次選信歸入（S17）、按完成更新案情（S24）都有 4 秒復原；復原後回到原樣（S22、S25）；只有登出所有裝置不可逆（S12）', 'S1、S2、S8、S9、S11、S12、S17、S22、S24、S25'],
-  ['§0 高容錯', '讀取失敗可重試、還有更多不跳過未讀、近期沒有來信與沒有新信如實說明；Gmail 過期只擋來信卡不擋案情與待辦', 'S7、S18、S19、S20、S21'],
-  ['§1 五條檢驗', '1 一個主角與下一步：每屏最多 1 顆實心主鈕（讀取來信／確認歸入這個案子／逐項處理／繼續讀取／重試／完成／登出所有裝置）；讀取中與空清單 0 顆', '全 25 狀態（S1、S5、S8、S9、S12、S13、S16、S20、S21、S23、S24）'],
-  ['§1 五條檢驗', '2 順序服務理解：限時動態式 2 段進度先原信再更新案情；兩案事實與待辦分區；讀取清單依時間新到舊', 'S8、S4、S10、S15、S16'],
+  ['§0 零思考', '漸進式揭露：個案卡原地展開／收合；改選與開新案原地展開，不跳頁；選信清單在底部面板、空清單寫在來信卡內，不打斷案情', 'S1、S3、S4、S10、S15、S16、S19、S26'],
+  ['§0 零焦慮', '即時回饋：歸案完成、移案、已改成已確認、已歸入、按完成更新案情都有狀態與 4 秒復原快訊；完成後才蓋「已收掉」章再收成收據；讀取中骨架與結果狀態即時可見', 'S1、S2、S8、S9、S11、S14、S17、S20、S21、S24'],
+  ['§0 高容錯', '可逆：確認、改選、希望改確認、稍後、同網域歸信、第一次選信歸入（S17）、按完成更新案情（S24）都有 4 秒復原；復原後收據消失、回到原樣（S22、S25）；只有登出所有裝置不可逆（S12）', 'S1、S2、S8、S9、S11、S12、S17、S22、S24、S25'],
+  ['§0 高容錯', '讀取失敗可重試、還有更多不跳過未讀且已出現更新建議、之後真的沒有新信才顯示沒有新信、近期沒有來信寫在來信卡；Gmail 過期只擋來信卡不擋案情與待辦', 'S7、S18、S19、S20、S21'],
+  ['§1 五條檢驗', '1 一個主角與下一步：每屏最多 1 顆實心主鈕（讀取來信／確認歸入這個案子／逐項處理／重試／完成／登出所有裝置）；S20 繼續讀取改次要；讀取中 0 顆；S15 未選前確認停用', '全 26 狀態（S1、S5、S8、S9、S12、S13、S16、S20、S21、S23、S24）'],
+  ['§1 五條檢驗', '2 順序服務理解：限時動態式 2 段進度先原信再更新建議；兩案事實與待辦分區；讀取清單依時間新到舊、每頁 20 封、可看更早', 'S8、S4、S10、S15、S16、S26'],
   ['§1 五條檢驗', '3 證據可查：來信原句 pen 藍＋「」＋來源 chip；暫緩卡引用原句；客戶希望標示待確認', 'S8、S9、S11、S24、S25'],
   ['§1 五條檢驗', '4 三種聲音：客戶原話 pen 藍「」（來信、希望）；Missy 建議 sunken＋燈泡小標（短名稱建議）；事實資料深墨紫', 'S1、S3、S4、S8、S9、S11、S24'],
-  ['§1 五條檢驗', '5 留白與克制：單一實心鈕、無裝飾漸層（天色只在品牌頁）、無彩色左邊條、無 dashboard 卡牆；面板列表可捲動不裁切', '全 25 狀態'],
-  ['§1 硬規則 1', '動作入口只三種：膠囊、整列可點至少 56dp 帶 ›、48dp 圖示鈕；無純文字動作（藍字只當原話引用）', '全 25 狀態'],
-  ['§1 硬規則 2', '顏色單一語義：墨紫事實與主鈕；pen 藍只給客戶原話／引用；done 綠只給已歸到／已歸入／已收掉收據；highlighter 只給待確認與需要注意（客戶希望、授權過期、讀取失敗、新增權限、等你外框）；紫只給 Missy 向量與焦點圈', '全 25 狀態'],
+  ['§1 五條檢驗', '5 留白與克制：單一實心鈕、無裝飾漸層（天色只在品牌頁）、無彩色左邊條、無 dashboard 卡牆；面板列表可捲動不裁切', '全 26 狀態'],
+  ['§1 硬規則 1', '動作入口只三種：膠囊、整列可點至少 56dp 帶 ›、48dp 圖示鈕；無純文字動作（藍字只當原話引用）', '全 26 狀態'],
+  ['§1 硬規則 2', '顏色單一語義：墨紫事實與主鈕；pen 藍只給客戶原話／引用；done 綠只給已歸到／已歸入／已收掉收據；highlighter 只給待確認與需要注意（客戶希望、授權過期、讀取失敗、新增權限、等你外框）；紫只給 Missy 向量與焦點圈', '全 26 狀態'],
   ['§1 硬規則 3', '零工程外洩：App 畫面無 ISO 日期、無狀態代碼、無內部欄位名；揭露（示意同意、無法復原）留在決定處；Gmail 示意不假裝已實作；新狀態只寫「讀取中…」「沒有新信」「最近 30 天沒有來信」「還有更多」等使用者字', 'S5、S12、S14–S25'],
   ['§5 卡片疊', '決定卡疊：前景卡右上真實「還有 1 件」、後兩層 stack.1／stack.2；逐項處理開啟限時動態式 2 段進度，可回上一件；關閉後卡疊仍在（S23）', 'S5（允許後）、S8、S23'],
   ['§5 卡片手勢', '歸案卡：右滑確認、左滑稍後（40% 或快甩；滑一半露 128dp 動作區），同義按鈕 確認／稍後；有 aria-roledescription 與鍵盤可達按鈕', 'S1'],
   ['§5 卡片手勢', '客戶希望卡：右滑改成已確認、左滑稍後（明天 09:00），同義按鈕 改成已確認／稍後；還原焦點與 ARIA 說明', 'S9'],
   ['§5 卡片手勢', '逐項處理頁左右滑只翻頁，不改資料；上一件／下一件／完成按鈕、2 段進度按鈕與鍵盤 ← → 同義；X／返回／Escape 只關閉不套用；卡片點標題原地展開 200ms', 'S8、S25、S4、S10、S1、S3'],
-  ['§5 對話框與回饋', '底部面板：選一封客戶來信（S15、S16）與近期沒有來信（S19）沿用 24dp 頂圓角、把手、48dp X、scrim；快訊可復原 4 秒（S17、S24）', 'S15、S16、S17、S19、S24'],
-  ['§6 動效', '時序：按壓 160ms scale(0.97)、原地展開 200ms、面板升起 420ms、卡翻頁 200ms、蓋章 200ms＋停 600ms＋收 320ms、快訊 200ms 進場、骨架靜態零閃動；只動 transform／opacity', 'S1、S3、S4、S6、S8、S9、S12、S14、S15、S19、S23'],
-  ['§6 動效', '減少動態：body.rm 與 prefers-reduced-motion 全部降到 ≤150ms 純淡入、滑卡不飛行、Missy 靜止；無 scale(0)、無紅點閃爍', '全 25 狀態（控制列勾選）'],
-  ['Tom 偏好', '圖形一眼看懂、不放解釋性文字：卡面靠圖示＋短標籤＋ chips；唯一的模擬揭露在同意畫面與登出確認；讀取結果用圖示＋短狀態不寫長句', '全 25 狀態'],
-  ['Tom 偏好', '按了才讀：個案頁「客戶來信」卡唯一入口「讀取來信」；第一次列近期來信選一封歸入（S15／S16→S17），之後按一下直接讀新信（S18）', 'S13、S14、S15、S16、S17、S18'],
-  ['Tom 偏好', '逐項處理像 IG 限時動態可回上一件：2 段進度可點、左右滑翻頁、上一件／下一件／完成', 'S8、S25'],
+  ['§5 對話框與回饋', '底部面板：選一封客戶來信（S15、S16、S26）沿用 24dp 頂圓角、把手、48dp X、scrim 與固定底部確認鈕；S19 不升面板、寫在來信卡內；快訊可復原 4 秒（S17、S24）', 'S15、S16、S17、S24、S26'],
+  ['§6 動效', '時序：按壓 160ms scale(0.97)、原地展開 200ms、面板升起 420ms、卡翻頁 200ms、完成後才蓋章 200ms＋停 600ms＋收 320ms、快訊 200ms 進場、骨架靜態零閃動；只動 transform／opacity', 'S1、S3、S4、S6、S9、S12、S14、S15、S19、S24、S26'],
+  ['§6 動效', '減少動態：body.rm 與 prefers-reduced-motion 全部降到 ≤150ms 純淡入、滑卡不飛行、Missy 靜止；無 scale(0)、無紅點閃爍', '全 26 狀態（控制列勾選）'],
+  ['Tom 偏好', '圖形一眼看懂、不放解釋性文字：卡面靠圖示＋短標籤＋ chips；唯一的模擬揭露在同意畫面與登出確認；讀取結果用圖示＋短狀態不寫長句', '全 26 狀態'],
+  ['Tom 偏好', '按了才讀：個案頁「客戶來信」卡唯一入口「讀取來信」，卡固定在待辦下方（照 S7）；第一次列近期來信（每頁 20 封、看更早到 30 天）選一封歸入（S15／S16／S26→S17），4 秒後自動讀取中→S23；之後再讀真的沒有才 S18', 'S13、S14、S15、S16、S17、S18、S23、S26'],
+  ['Tom 偏好', '逐項處理像 IG 限時動態可回上一件：2 段進度可點、左右滑翻頁、上一件／下一件／完成；按完成前只是建議（S8／S25 不蓋章、不變淡），完成後才蓋章收據（S24）', 'S8、S23、S24、S25'],
+  ['Tom 偏好', '來信卡位置與資料一致：S7、S13–S23 都在待辦下方；S23 拿掉重複的 Gmail 已連接列；S13–S24 共用 MAIL_DEAL，更新前後只差新增「暫緩」與收掉「週五寄五店導入時程給林經理」兩項（側欄檢查通過）', 'S7、S13–S24'],
   ['Tom 偏好', '卡片原地展開：改選／開新案原地長出；個案卡原地展開收合；希望卡原地變已確認', 'S1、S3、S4、S9、S10'],
-  ['Tom 偏好', '資料變了先蓋「已收掉」章再收：週五舊跟進 200ms 彈入＋停 600ms＋320ms 收成 done.tint 收據；只有按「完成」才套用（S24），按 X／返回／Escape 只關閉（S23）', 'S8、S23、S24、S25'],
   ['Tom 偏好', '快捷選項與自行輸入效力相同：Missy 建議短名稱 chips 與直接改輸入框都呼叫同一個 createDeal；選品牌列與開新案同一歸入結果', 'S1、S3'],
-  ['Tom 偏好', '第一次選信與同網域候選都要業務確認：未選前確認鈕停用；S11 維持原設計、與 S17 共用 4 秒 undo；所有資料虛構', 'S11、S15、S16、S17']
+  ['Tom 偏好', '第一次選信與同網域候選都要業務確認：未選前確認鈕停用；看更早保留已選信；S11 維持原設計、與 S17 共用 4 秒 undo；所有資料虛構', 'S11、S15、S16、S17、S26']
 ];
 
 /* ======================= 可變狀態 ======================= */
@@ -747,7 +804,7 @@ function fresh() {
     gmail: 'connected', connected: false, open: { wudian: true, web: true },
     story: 2, stamp: false, collapsed: false, finished: false,
     converted: false, lateredHope: false, mailAssigned: null, sheet: null, signedOut: false, focusTo: null,
-    mailPick: null, readMode: 'first'
+    mailPick: null, readMode: 'first', loadedPages: 1, scrollSheet: false
   };
 }
 function preset(id) {
@@ -758,28 +815,32 @@ function preset(id) {
   if (id === 'S5') { S.consent = true; S.consentMode = 'connect'; }
   if (id === 'S6') S.gmail = 'connected';
   if (id === 'S7') S.gmail = 'expired';
-  if (id === 'S8') { S.story = 2; S.stamp = true; S.collapsed = false; S.finished = false; }
+  if (id === 'S8') { S.story = 2; S.stamp = false; S.collapsed = false; S.finished = false; }
   if (id === 'S9') { S.converted = false; S.lateredHope = false; }
   if (id === 'S10') S.open = { wudian: true, web: false };
   if (id === 'S12') S.signedOut = false;
   if (id === 'S14') S.readMode = 'first';
-  if (id === 'S15') S.mailPick = null;
-  if (id === 'S16') S.mailPick = 'm1';
+  if (id === 'S15') { S.mailPick = null; S.loadedPages = 1; }
+  if (id === 'S16') { S.mailPick = 'm1'; S.loadedPages = 1; }
   if (id === 'S17') { S.mailPick = 'm1'; S.snack = { msg: '已歸入〈晴禾選品・五店擴點〉', undo: 'undoAssignFirst' }; }
   if (id === 'S22') S.snack = { msg: '已復原', undo: null };
-  if (id === 'S24') S.snack = { msg: '已更新案情', undo: 'undoFinish' };
-  if (id === 'S25') { S.story = 2; S.stamp = false; S.collapsed = true; S.finished = false; S.snack = { msg: '已復原', undo: null }; }
+  if (id === 'S24') { S.snack = { msg: '已更新案情', undo: 'undoFinish' }; S.stamp = !SHOT; }
+  if (id === 'S25') { S.story = 2; S.stamp = false; S.collapsed = false; S.finished = false; S.snack = { msg: '已復原', undo: null }; }
+  if (id === 'S26') { S.mailPick = 'm1'; S.loadedPages = 1; S.scrollSheet = true; }
 }
 function clearStateTimer() { clearTimeout(stateTimer); stateTimer = null; }
 function clearSnackTimer() { clearTimeout(snackTimer); snackTimer = null; }
 function armSnackTimer() {
   clearSnackTimer();
   if (SHOT || !S.snack) return;
-  const ms = S.snack.undo ? 4000 : 2400;
+  const undo = S.snack.undo;
+  const ms = undo ? 4000 : 2400;
   snackTimer = setTimeout(() => {
     snackTimer = null;
     if (!S.snack) return;
+    const key = S.snack.undo;
     S.snack = null;
+    if (key === 'undoAssignFirst' && S.id === 'S17') { go('S14', { readMode: 'assigned' }); return; }
     render();
   }, ms);
 }
@@ -1240,34 +1301,29 @@ function story1HTML() {
     <div class="quote-block"><div class="quote-text">「本季先暫緩，等五店改善案確認後再重啟。週五的時程先不用寄。」</div><div class="quote-src"><span class="chip chip-pen">林經理來信</span></div></div>
   </div>`;
 }
+function suggestedPausedCardHTML() {
+  return `<div class="fact-card paused">
+    <div class="fact-top"><span class="fact-ico ink">${I.pause}</span><span class="chip chip-sunk">${I.bulb}建議新增</span></div>
+    <div class="fact-title">暫緩</div>
+    <div class="quote-block"><div class="quote-text">「本季先暫緩，等五店改善案確認後再重啟。」</div><div class="quote-src"><span class="chip chip-pen">林經理來信</span><span class="t-micro">12月17日（四）</span></div></div>
+  </div>`;
+}
 function story2HTML() {
-  const stampOn = S.stamp && !S.collapsed;
-  const oldTodo = S.collapsed
-    ? `<div class="receipt-row" role="status">${I.checkSmall}<span class="chip chip-done">已收掉</span><span class="t-row">週五寄五店導入時程給林經理</span></div>`
-    : `<div class="todo-row stamp-row"><span class="todo-box" aria-hidden="true"></span><div class="grow"><div class="t-row">週五寄五店導入時程給林經理</div><div class="t-meta tnum">12月18日（五）</div></div>${stampOn ? '<div class="stamp" role="img" aria-label="已收掉"><span>已收掉</span></div>' : ''}</div>`;
+  const todos = MAIL_DEAL.todos.map(t => t.id === MAIL_DEAL.retiredTodoId
+    ? `<div class="todo-row"><span class="todo-box" aria-hidden="true"></span><div class="grow"><div class="read-line"><span class="t-row">${no(t.t)}</span><span class="chip chip-sunk">${I.bulb}建議收掉</span></div><div class="t-meta tnum">${esc(t.due)}</div></div></div>`
+    : todoRowHTML(t)).join('');
   return `<div class="pager-card card">
     <div class="deal-hero-top compact"><span class="mono m28 b2" aria-hidden="true">晴</span><div class="grow"><div class="t-lbl" style="color:var(--ink)">晴禾選品・五店擴點</div></div></div>
-    ${pausedCardHTML()}
+    ${suggestedPausedCardHTML()}
     <div class="t-lbl">待辦</div>
-    <div class="todo-list">
-      ${oldTodo}
-      <div class="todo-row"><span class="todo-box" aria-hidden="true"></span><div class="grow"><div class="t-row">安排首週遠端協助匯入</div><div class="t-meta tnum">12月21日（一）</div></div></div>
-    </div>
+    <div class="todo-list">${todos}</div>
   </div>`;
 }
 function finalDealPScr() {
   return `<div class="pscr has-fab">
-    ${dealHeader(DEALS.wudian)}
-    <section class="card">
-      <div class="t-lbl">最新事實</div>
-      <div class="fact-row"><span class="fact-ico ink">${I.checkCircle}</span><div class="grow"><div class="fact-line"><span class="t-lbl" style="color:var(--ink)">已確認</span><span class="t-row">五店</span></div><div class="t-meta">第一階段展店範圍</div></div></div>
-      ${pausedCardHTML(false)}
-    </section>
-    <section class="card">
-      <div class="t-lbl">待辦</div>
-      <div class="receipt-row" role="status">${I.checkSmall}<span class="chip chip-done">已收掉</span><span class="t-row">週五寄五店導入時程給林經理</span></div>
-      <div class="todo-row"><span class="todo-box" aria-hidden="true"></span><div class="grow"><div class="t-row">安排首週遠端協助匯入</div><div class="t-meta tnum">12月21日（一）</div></div></div>
-    </section>
+    ${dealHeader(MAIL_DEAL)}
+    ${mailFactsCard(true)}
+    ${mailTodosCard(true, S.stamp)}
     <button class="tap-row row-card" data-go="S9"><span class="ico-circle small">${I.flag}</span><span class="tap-row-body"><span class="t-row">看確認與希望</span><span class="t-meta">五店</span></span>${I.right}</button>
     <button class="tap-row row-card" data-go="S4"><span class="ico-circle small">${I.brands}</span><span class="tap-row-body"><span class="t-row">回品牌看兩案</span></span>${I.right}</button>
   </div>`;
@@ -1315,7 +1371,35 @@ function viewS11() {
   </div>${fab()}${snackHTML()}`;
 }
 
-/* ======================= S13–S25 按了才讀與第一次選信 ======================= */
+/* ======================= S13–S26 按了才讀、第一次選信與分頁 ======================= */
+function mailAfterFacts() { return [...MAIL_DEAL.facts, MAIL_DEAL.addedFact]; }
+function mailAfterTodos() { return MAIL_DEAL.todos.map(t => t.id === MAIL_DEAL.retiredTodoId ? { ...t, retired: true } : { ...t }); }
+function mailDataCheck() {
+  const keyF = f => `${f.st}|${f.title}|${f.meta}`;
+  const beforeF = MAIL_DEAL.facts.map(keyF);
+  const afterF = mailAfterFacts().map(keyF);
+  const added = afterF.filter(x => !beforeF.includes(x));
+  const removed = beforeF.filter(x => !afterF.includes(x));
+  const beforeT = MAIL_DEAL.todos.map(t => `${t.id}|${t.t}|${t.due}`);
+  const afterRaw = mailAfterTodos();
+  const retired = afterRaw.filter(t => t.retired);
+  const activeAfter = afterRaw.filter(t => !t.retired).map(t => `${t.id}|${t.t}|${t.due}`);
+  const activeBefore = MAIL_DEAL.todos.filter(t => t.id !== MAIL_DEAL.retiredTodoId).map(t => `${t.id}|${t.t}|${t.due}`);
+  const unchangedFacts = beforeF.filter(x => afterF.includes(x)).length;
+  const unchangedTodos = activeAfter.filter(x => activeBefore.includes(x)).length;
+  const ok = added.length === 1 && added[0] === keyF(MAIL_DEAL.addedFact) && removed.length === 0
+    && retired.length === 1 && retired[0].id === MAIL_DEAL.retiredTodoId
+    && JSON.stringify(activeAfter) === JSON.stringify(activeBefore)
+    && unchangedFacts === MAIL_DEAL.facts.length && unchangedTodos === activeBefore.length;
+  return {
+    ok,
+    addedTitle: added.length === 1 ? added[0].split('|')[1] : '?',
+    retiredText: retired[0] ? retired[0].t : '?',
+    beforeFacts: beforeF.length, afterFacts: afterF.length,
+    beforeTodos: beforeT.length, afterTodos: afterRaw.length,
+    unchangedFacts, unchangedTodos
+  };
+}
 function mailCardIdle(primary) {
   return `<section class="card email-card">
     <div class="email-head"><span class="ico-circle">${I.mail}</span><div class="grow"><div class="t-row">客戶來信</div><div class="t-meta">Gmail 已連接</div></div></div>
@@ -1336,15 +1420,14 @@ function mailCardAssigned(v) {
   const m = RECENT_MAILS.find(x => x.v === v) || RECENT_MAILS[2];
   return `<section class="card email-card">
     <div class="email-head"><span class="ico-circle">${I.mail}</span><div class="grow"><div class="t-row">客戶來信</div><div class="t-meta">Gmail 已連接</div></div></div>
-    <div class="done-strip"><span class="chip chip-done">${I.checkSmall}已歸入</span><span class="t-row">${esc(m.subject)}</span></div>
+    <div class="done-strip" role="status"><span class="chip chip-done">${I.checkSmall}已歸入</span><span class="t-row">${esc(m.subject)}</span></div>
     <div class="t-meta">${esc(m.from)} &lt;${esc(m.email)}&gt; <span class="tnum">${esc(m.time)}</span></div>
-    <button class="pill ink lg full" data-act="startRead" data-mode="again">讀取來信</button>
   </section>`;
 }
 function mailCardNoNew() {
   return `<section class="card email-card">
     <div class="email-head"><span class="ico-circle">${I.mail}</span><div class="grow"><div class="t-row">客戶來信</div><div class="t-meta">Gmail 已連接</div></div></div>
-    <div class="read-line"><span class="t-row">沒有新信</span><span class="t-meta tnum">上次讀取 15:42</span></div>
+    <div class="read-line"><span class="t-row">沒有新信</span><span class="t-meta tnum">上次讀取 15:45</span></div>
     <button class="pill ink lg full" data-act="startRead" data-mode="again">讀取來信</button>
   </section>`;
 }
@@ -1352,7 +1435,7 @@ function mailCardMore() {
   return `<section class="card email-card">
     <div class="email-head"><span class="ico-circle">${I.mail}</span><div class="grow"><div class="t-row">客戶來信</div><div class="t-meta">Gmail 已連接</div></div></div>
     <div class="read-line"><span class="t-row">還有更多</span><span class="t-meta">這次讀了 3 封</span></div>
-    <button class="pill ink lg full" data-act="readMore">繼續讀取</button>
+    <button class="pill lg full" data-act="readMore">繼續讀取</button>
   </section>`;
 }
 function mailCardFailed() {
@@ -1361,62 +1444,88 @@ function mailCardFailed() {
     <button class="pill ink lg full" data-act="retryRead">重試</button>
   </section>`;
 }
+function mailCardNoRecent() {
+  return `<section class="card email-card">
+    <div class="email-head"><span class="ico-circle">${I.mail}</span><div class="grow"><div class="t-row">客戶來信</div><div class="t-meta">Gmail 已連接</div></div></div>
+    <div class="read-line"><span class="t-row">最近 30 天沒有來信</span></div>
+    <button class="pill ink lg full" data-act="startRead" data-mode="noRecent">讀取來信</button>
+  </section>`;
+}
+function mailFactsCard(after) {
+  const facts = after ? mailAfterFacts().filter(f => f.st !== 'paused') : MAIL_DEAL.facts;
+  return `<section class="card">
+    <div class="t-lbl">最新事實</div>
+    ${facts.map(factRowCompact).join('')}
+    ${after ? pausedCardHTML(false) : ''}
+  </section>`;
+}
+function mailTodosCard(after, stamping = false) {
+  const todos = after ? mailAfterTodos() : MAIL_DEAL.todos;
+  return `<section class="card">
+    <div class="t-lbl">待辦</div>
+    <div class="todo-list">${todos.map(t => t.retired
+      ? (stamping
+        ? `<div class="todo-row stamp-row"><span class="todo-box" aria-hidden="true"></span><div class="grow"><div class="t-row">${no(t.t)}</div><div class="t-meta tnum">${esc(t.due)}</div></div><div class="stamp" role="img" aria-label="已收掉"><span>已收掉</span></div></div>`
+        : `<div class="receipt-row" role="status">${I.checkSmall}<span class="chip chip-done">已收掉</span><span class="t-row">${no(t.t)}</span></div>`)
+      : todoRowHTML(t)).join('')}</div>
+  </section>`;
+}
 function dealMailPScr(mailHtml) {
-  const deal = DEALS.wudian;
   return `<div class="pscr has-fab">
-    ${dealHeader(deal)}
+    ${dealHeader(MAIL_DEAL)}
+    ${mailFactsCard(false)}
+    ${mailTodosCard(false)}
     ${mailHtml}
-    <section class="card">
-      <div class="t-lbl">最新事實</div>
-      ${deal.facts.map(factRowCompact).join('')}
-    </section>
-    <section class="card">
-      <div class="t-lbl">待辦</div>
-      <div class="todo-list">${deal.todos.map(todoRowHTML).join('')}</div>
-    </section>
+  </div>`;
+}
+function pendingDealPScr(mailHtml) {
+  return `<div class="pscr has-fab">
+    ${dealHeader(MAIL_DEAL)}
+    ${mailFactsCard(false)}
+    ${bundleStack()}
+    ${mailTodosCard(false)}
+    ${mailHtml}
   </div>`;
 }
 function viewMailDeal(mailHtml) {
   return `${sbar()}${topbar({ title: '個案', back: 'S4', settings: true })}${dealMailPScr(mailHtml)}${fab()}${snackHTML()}`;
 }
-function recentMailSheet(selected) {
-  const rows = RECENT_MAILS.map(m => `<button class="opt-row" role="radio" aria-checked="${selected === m.v}" data-act="pickRecentMail" data-v="${m.v}"><span class="radio-dot" aria-hidden="true"></span><span class="grow"><span class="t-row">${esc(m.subject)}</span><span class="t-meta">${esc(m.from)} &lt;${esc(m.email)}&gt;</span><span class="t-meta tnum">${esc(m.time)}</span></span></button>`).join('');
+function recentMailSheet(selected, pages, loading = false) {
+  const count = Math.max(1, pages || 1);
+  const visible = RECENT_MAILS.slice(0, count * MAIL_PAGE_SIZE);
+  const hasMore = visible.length < RECENT_MAILS.length;
+  const rows = visible.map(m => `<button class="opt-row" role="radio" aria-checked="${selected === m.v}" data-act="pickRecentMail" data-v="${m.v}"><span class="radio-dot" aria-hidden="true"></span><span class="grow"><span class="t-row">${esc(m.subject)}</span><span class="t-meta">${esc(m.from)} &lt;${esc(m.email)}&gt;</span><span class="t-meta tnum">${esc(m.time)}</span></span></button>`).join('');
+  const tail = loading
+    ? `<div class="tap-row more-mail-row" role="status" aria-live="polite"><span class="ico-circle small">${I.clock}</span><div class="tap-row-body"><div class="t-row">載入更早的來信…</div><div class="skel-list" aria-hidden="true"><span class="skel" style="width:72%"></span><span class="skel" style="width:44%"></span></div></div></div>`
+    : hasMore
+      ? `<button class="tap-row more-mail-row" data-act="loadEarlier"><span class="ico-circle small">${I.clock}</span><span class="tap-row-body"><span class="t-row">看更早的來信</span></span>${I.right}</button>`
+      : `<div class="list-end t-meta" role="status">已到 30 天前</div>`;
   return `<div class="sheet-scrim" data-act="closeMailSheet"></div>
-  <div class="missy-sheet sheet-in" role="dialog" aria-modal="true" aria-label="選一封客戶來信">
+  <div class="missy-sheet mail-sheet sheet-in" role="dialog" aria-modal="true" aria-label="選一封客戶來信">
     <div class="sheet-handle"></div>
     <div class="sheet-head"><h4>選一封客戶來信</h4><button class="ib" data-act="closeMailSheet" aria-label="關閉">${I.close}</button></div>
     <div class="sheet-body">
-      <div class="pick-group" role="radiogroup" aria-label="近期來信">${rows}</div>
-      <button class="pill ink lg full" data-act="confirmRecentMail" ${selected ? '' : 'disabled'}>確認歸入這個案子</button>
+      <div class="pick-group" role="radiogroup" aria-label="近期來信">${rows}${tail}</div>
     </div>
-  </div>`;
-}
-function emptyMailSheet() {
-  return `<div class="sheet-scrim" data-act="closeMailSheet"></div>
-  <div class="missy-sheet sheet-in" role="dialog" aria-modal="true" aria-label="近期來信">
-    <div class="sheet-handle"></div>
-    <div class="sheet-head"><h4>近期來信</h4><button class="ib" data-act="closeMailSheet" aria-label="關閉">${I.close}</button></div>
-    <div class="sheet-body">
-      <div class="empty-mail"><span class="ico-circle">${I.mail}</span><div class="t-row">最近 30 天沒有來信</div></div>
-      <button class="pill lg full" data-act="closeMailSheet">關閉</button>
-    </div>
+    <div class="mail-sheet-foot"><button class="pill ink lg full" data-act="confirmRecentMail" ${selected ? '' : 'disabled'}>確認歸入這個案子</button></div>
   </div>`;
 }
 function viewS13() { return viewMailDeal(mailCardIdle(true)); }
 function viewS14() { return viewMailDeal(mailCardLoading()); }
-function viewS15() { return `${sbar()}${topbar({ title: '個案', back: 'S4', settings: true })}${dealMailPScr(mailCardIdle(false))}${fab()}${recentMailSheet(S.mailPick)}`; }
-function viewS16() { return `${sbar()}${topbar({ title: '個案', back: 'S4', settings: true })}${dealMailPScr(mailCardIdle(false))}${fab()}${recentMailSheet(S.mailPick)}`; }
+function viewS15() { return `${sbar()}${topbar({ title: '個案', back: 'S4', settings: true })}${dealMailPScr(mailCardIdle(false))}${fab()}${recentMailSheet(S.mailPick, S.loadedPages, false)}`; }
+function viewS16() { return `${sbar()}${topbar({ title: '個案', back: 'S4', settings: true })}${dealMailPScr(mailCardIdle(false))}${fab()}${recentMailSheet(S.mailPick, S.loadedPages, false)}`; }
 function viewS17() { return viewMailDeal(mailCardAssigned(S.mailPick)); }
 function viewS18() { return viewMailDeal(mailCardNoNew()); }
-function viewS19() { return `${sbar()}${topbar({ title: '個案', back: 'S4', settings: true })}${dealMailPScr(mailCardIdle(false))}${fab()}${emptyMailSheet()}`; }
-function viewS20() { return viewMailDeal(mailCardMore()); }
+function viewS19() { return viewMailDeal(mailCardNoRecent()); }
+function viewS20() { return `${sbar()}${topbar({ title: '個案', back: 'S4', settings: true })}${pendingDealPScr(mailCardMore())}${fab()}${snackHTML()}`; }
 function viewS21() { return viewMailDeal(mailCardFailed()); }
 function viewS22() { return viewMailDeal(mailCardIdle(true)); }
-function viewS23() { return `${sbar()}${topbar({ title: '個案', back: 'S4', settings: true })}${connectedDealPScr()}${fab()}${snackHTML()}`; }
+function viewS23() { return `${sbar()}${topbar({ title: '個案', back: 'S4', settings: true })}${pendingDealPScr(mailCardIdle(false))}${fab()}${snackHTML()}`; }
 function viewS24() { return `${sbar()}${topbar({ title: '個案', back: 'S4', settings: true })}${finalDealPScr()}${fab()}${snackHTML()}`; }
 function viewS25() { return `${pagerHTML(S.story)}${snackHTML()}`; }
+function viewS26() { return `${sbar()}${topbar({ title: '個案', back: 'S4', settings: true })}${dealMailPScr(mailCardIdle(false))}${fab()}${recentMailSheet(S.mailPick, S.loadedPages, true)}`; }
 
-const VIEWS = { S1: viewS1, S2: viewS2, S3: viewS3, S4: viewS4, S5: viewS5, S6: viewS6, S7: viewS7, S8: viewS8, S9: viewS9, S10: viewS10, S11: viewS11, S12: viewS12, S13: viewS13, S14: viewS14, S15: viewS15, S16: viewS16, S17: viewS17, S18: viewS18, S19: viewS19, S20: viewS20, S21: viewS21, S22: viewS22, S23: viewS23, S24: viewS24, S25: viewS25 };
+const VIEWS = { S1: viewS1, S2: viewS2, S3: viewS3, S4: viewS4, S5: viewS5, S6: viewS6, S7: viewS7, S8: viewS8, S9: viewS9, S10: viewS10, S11: viewS11, S12: viewS12, S13: viewS13, S14: viewS14, S15: viewS15, S16: viewS16, S17: viewS17, S18: viewS18, S19: viewS19, S20: viewS20, S21: viewS21, S22: viewS22, S23: viewS23, S24: viewS24, S25: viewS25, S26: viewS26 };
 STATES.forEach(s => { s.view = VIEWS[s.id]; });
 
 /* ======================= 動作 ======================= */
@@ -1433,22 +1542,12 @@ const UNDO = {
 };
 function notify(msg, undoKey, ms) {
   S.snack = { msg, undo: undoKey || null };
-  if (!SHOT) {
-    clearSnackTimer();
-    const dur = undoKey ? (ms || 4000) : 2400;
-    snackTimer = setTimeout(() => {
-      snackTimer = null;
-      if (!S.snack) return;
-      S.snack = null;
-      render();
-    }, dur);
-  }
+  if (!SHOT) armSnackTimer();
 }
 function setStory(i) {
   i = Math.max(1, Math.min(2, i));
   if (i === S.story) return;
-  S.story = i; S.finished = false; S.snack = null;
-  if (i === 2) { if (!S.collapsed) S.stamp = true; } else { S.stamp = false; }
+  S.story = i; S.finished = false; S.stamp = false; S.snack = null;
   render();
 }
 function closeSheetOrConsent() {
@@ -1539,7 +1638,13 @@ const ACT = {
   startRead: t => { go('S14', { readMode: t.dataset.mode || 'again' }); },
   readMore: () => go('S14', { readMode: 'more' }),
   retryRead: () => go('S14', { readMode: 'retry' }),
-  pickRecentMail: t => go('S16', { mailPick: t.dataset.v }),
+  pickRecentMail: t => {
+    if (S.id === 'S26') return;
+    const v = t.dataset.v;
+    if (S.id === 'S15') go('S16', { mailPick: v, loadedPages: S.loadedPages || 1, scrollSheet: !!S.scrollSheet });
+    else { S.mailPick = v; render(); }
+  },
+  loadEarlier: () => go('S26', { mailPick: S.mailPick, loadedPages: S.loadedPages || 1 }),
   confirmRecentMail: () => go('S17', { mailPick: S.mailPick || 'm1' }),
   closeMailSheet: () => go('S13'),
   cancelLogout: () => go('S6'),
@@ -1682,22 +1787,32 @@ function render() {
   if (!S.snack) clearSnackTimer();
   const st = STATES.find(x => x.id === S.id) || STATES[0];
   scrEl.innerHTML = st.view();
+  if (S.scrollSheet) {
+    const sb = scrEl.querySelector('.mail-sheet .sheet-body');
+    if (sb) sb.scrollTop = sb.scrollHeight;
+  }
   if (S.id === 'S14' && !SHOT) {
     const mode = S.readMode || 'first';
     stateTimer = setTimeout(() => {
       stateTimer = null;
       if (mode === 'first') go('S15');
-      else if (mode === 'more') go('S23');
+      else if (mode === 'more' || mode === 'assigned') go('S23');
+      else if (mode === 'noRecent') go('S19');
       else go('S18');
     }, reducedMotion() ? 350 : 900);
-  } else if (S.id === 'S8' && !S.finished && S.story === 2 && S.stamp && !S.collapsed && !SHOT) {
+  } else if (S.id === 'S26' && !SHOT) {
     stateTimer = setTimeout(() => {
-      const row = scrEl.querySelector('.stamp-row');
-      if (!row) return;
-      if (reducedMotion()) { S.stamp = false; S.collapsed = true; render(); return; }
-      row.classList.add('leaving');
-      stateTimer = setTimeout(() => { S.stamp = false; S.collapsed = true; render(); }, 320);
-    }, 800);
+      stateTimer = null;
+      const pick = S.mailPick;
+      const pages = Math.min(Math.ceil(RECENT_MAILS.length / MAIL_PAGE_SIZE), (S.loadedPages || 1) + 1);
+      go(pick ? 'S16' : 'S15', { mailPick: pick, loadedPages: pages, scrollSheet: true });
+    }, reducedMotion() ? 300 : 800);
+  } else if (S.id === 'S24' && S.stamp && !SHOT) {
+    stateTimer = setTimeout(() => {
+      stateTimer = null;
+      S.stamp = false;
+      render();
+    }, reducedMotion() ? 150 : 800);
   }
   bindSwipes();
   manageFocus();
@@ -1737,7 +1852,7 @@ document.addEventListener('keydown', e => {
     if (e.key === 'Escape') { e.preventDefault(); go('S23'); return; }
   }
   if (e.key === 'Escape') {
-    if (S.id === 'S15' || S.id === 'S16' || S.id === 'S19') { e.preventDefault(); go('S13'); return; }
+    if (S.id === 'S15' || S.id === 'S16' || S.id === 'S26') { e.preventDefault(); go('S13'); return; }
     closeSheetOrConsent(); return;
   }
   if (e.key === 'Tab') {
@@ -1756,7 +1871,7 @@ const SIMS = [
   ['Gmail 授權過期', () => go('S7')],
   ['第二場會議結束', () => go('S10')],
   ['收到同網域待歸來信', () => go('S11')],
-  ['重看「已收掉」蓋章', () => go('S8')],
+  ['重看完成章（S24）', () => go('S24')],
   ['近期沒有來信', () => go('S19')],
   ['之後讀新信：沒有新信', () => go('S18')],
   ['還有更多', () => go('S20')],
@@ -1769,6 +1884,11 @@ function paintSide() {
   const cur = document.getElementById('curState');
   if (cur) cur.innerHTML = `<div class="t-lbl" style="font-size:12px">${GROUPS[st.g]} · ${st.id}</div><b>${esc(st.name)}</b>
     <dl><dt>何時進入</dt><dd>${st.enter}</dd><dt>何時離開</dt><dd>${st.exit}</dd><dt>畫面顯示</dt><dd>${st.shows}</dd><dt>需要資料</dt><dd>${st.data}</dd></dl>`;
+  const dcEl = document.getElementById('dataCheck');
+  if (dcEl) {
+    const dc = mailDataCheck();
+    dcEl.innerHTML = `<div class="t-lbl" style="font-size:12px">資料一致性檢查</div><div class="cur-state"><b>${dc.ok ? '通過 ✓' : '失敗 ✗'}</b>：更新前 facts ${dc.beforeFacts}／todos ${dc.beforeTodos} → 更新後 facts ${dc.afterFacts}／todos ${dc.afterTodos}；只新增「${esc(dc.addedTitle)}」、只收掉「${esc(dc.retiredText)}」，其餘 ${dc.unchangedFacts} 筆事實、${dc.unchangedTodos} 筆待辦逐筆相同。</div>`;
+  }
   const rail = document.getElementById('flowRail');
   if (rail) rail.innerHTML = STEPS.map((s, i) => `<span class="${i === st.step ? 'on' : ''}">${i + 1}. ${esc(s)}</span>`).join('');
   const simRow = document.getElementById('simRow');
