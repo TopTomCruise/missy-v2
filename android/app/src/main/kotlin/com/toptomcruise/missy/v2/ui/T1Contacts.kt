@@ -264,6 +264,7 @@ fun ContactEditorScreen(ui: T1Ui, actions: T1Actions) {
                         Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(MissySpacing.x8),
                         verticalArrangement = Arrangement.spacedBy(MissySpacing.x8),
+                        itemVerticalAlignment = Alignment.CenterVertically,
                     ) {
                         ed.selectedBrandIds.forEach { id ->
                             val label = brandLabel(ed, id)

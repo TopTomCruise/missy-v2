@@ -43,12 +43,14 @@ internal class ContactEditorController(
     private var originDealId: String? = null
     private val undo = mutableMapOf<String, Contact>()
     private var undoCounter = 0L
+    private var pendingNavigation: (() -> Unit)? = null
 
     fun reset() {
         state = null
         original = null
         session++
         undo.clear()
+        pendingNavigation = null
     }
 
     fun cardsForBrand(brandId: String, brandDisplayName: String): List<ContactCardView> {
@@ -57,16 +59,22 @@ internal class ContactEditorController(
         return current.contactsForBrand(brandId).map { toContactCard(it, brands) }
     }
 
-    fun blocksNavigation(): Boolean {
-        val ed = state ?: return false
-        if (ed.saving) return true
+    /** 所有會換掉底頁的入口共用這一個閘門：沒變更直接關表單換頁；有變更先問，放棄才執行。 */
+    fun runAfterGuard(navigation: () -> Unit) {
+        val ed = state
+        if (ed == null) {
+            navigation()
+            return
+        }
+        if (ed.saving) return
         if (ed.dirty) {
+            pendingNavigation = navigation
             state = ed.copy(leaveConfirm = true)
             rebuild()
-            return true
+            return
         }
         closeContactEditor()
-        return false
+        navigation()
     }
 
     fun undoDelete(clientMutationId: String): Boolean {
@@ -185,6 +193,7 @@ internal class ContactEditorController(
         val ed = state ?: return
         if (ed.saving) return
         if (ed.dirty) {
+            pendingNavigation = null
             state = ed.copy(leaveConfirm = true)
             rebuild()
         } else {
@@ -195,13 +204,17 @@ internal class ContactEditorController(
     fun dismissLeave() {
         val ed = state ?: return
         if (!ed.leaveConfirm) return
+        pendingNavigation = null
         state = ed.copy(leaveConfirm = false)
         rebuild()
     }
 
     fun discardLeave() {
         if (state == null) return
+        val navigation = pendingNavigation
+        pendingNavigation = null
         closeContactEditor()
+        navigation?.invoke()
     }
 
     fun showExisting() {
@@ -320,6 +333,7 @@ internal class ContactEditorController(
         state = null
         original = null
         session++
+        pendingNavigation = null
         repository()?.clearContactEditorDraft()
         rebuild()
     }

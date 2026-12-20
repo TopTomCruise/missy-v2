@@ -248,6 +248,8 @@ class T1Presenter(
      */
     fun bind(next: MissyRepository?) {
         if (next === repository) return
+        // 登出或換帳號：原帳號的聯絡人表單草稿清掉，不帶到新帳號也不跳提示。
+        repository?.clearContactEditorDraft()
         bound?.cancel()
         stopPlayback()
         noticeJob?.cancel()
@@ -320,12 +322,17 @@ class T1Presenter(
             when (val event = recordingNavigation.onRecording(it, _ui.value.screen)) {
                 RecordingNavigationEvent.EnterRecording -> {
                     if (_ui.value.screen == T1Screen.Home) {
-                        _ui.value = _ui.value.copy(screen = T1Screen.Recording)
+                        contactEditor.runAfterGuard {
+                            _ui.value = _ui.value.copy(screen = T1Screen.Recording)
+                        }
                     }
                 }
                 is RecordingNavigationEvent.ProcessEnded -> {
-                    processingId.value = event.recordingId
-                    _ui.value = _ui.value.copy(screen = T1Screen.Processing, sheet = null)
+                    contactEditor.runAfterGuard {
+                        processingId.value = event.recordingId
+                        _ui.value = _ui.value.copy(screen = T1Screen.Processing, sheet = null)
+                        rebuild()
+                    }
                 }
                 null -> Unit
             }
@@ -366,10 +373,12 @@ class T1Presenter(
                         if (target != null) {
                             due = target
                         } else {
-                            due = null
-                            dueTodoId.value = null
-                            _ui.value = _ui.value.copy(screen = T1Screen.Home, due = null)
-                            notice("這件待辦暫時打不開")
+                            contactEditor.runAfterGuard {
+                                due = null
+                                dueTodoId.value = null
+                                _ui.value = _ui.value.copy(screen = T1Screen.Home, due = null)
+                                notice("這件待辦暫時打不開")
+                            }
                         }
                         rebuild()
                     }
@@ -755,24 +764,29 @@ class T1Presenter(
     }
 
     override fun openRecording() {
-        _ui.value = _ui.value.copy(screen = T1Screen.Recording)
+        contactEditor.runAfterGuard {
+            _ui.value = _ui.value.copy(screen = T1Screen.Recording)
+        }
     }
 
     override fun openProcessing(recordingId: String) {
-        processingId.value = recordingId
-        _ui.value = _ui.value.copy(screen = T1Screen.Processing)
+        contactEditor.runAfterGuard {
+            processingId.value = recordingId
+            _ui.value = _ui.value.copy(screen = T1Screen.Processing)
+        }
     }
 
     // ------------------------------------------------------------ 設定與登出所有裝置
 
     override fun openSettings() {
-        if (contactBlocksNavigation()) return
-        calendarPage = CalendarPage.NONE
-        repository?.refreshCalendarPermission()
-        pullCalendarState()
-        _ui.value = _ui.value.copy(screen = T1Screen.Settings, settings = SettingsView())
-        rebuild()
-        repository?.let(::refreshGmailInBackground)
+        contactEditor.runAfterGuard {
+            calendarPage = CalendarPage.NONE
+            repository?.refreshCalendarPermission()
+            pullCalendarState()
+            _ui.value = _ui.value.copy(screen = T1Screen.Settings, settings = SettingsView())
+            rebuild()
+            repository?.let(::refreshGmailInBackground)
+        }
     }
 
     override fun closeSettings() {
@@ -1235,7 +1249,10 @@ class T1Presenter(
 
     /** 知道是哪一份草稿時只開那一份；通知、處理頁完成鈕都走這裡，不退回最新一份。 */
     override fun openDraftById(draftId: String, tab: DraftTab) {
-        if (contactBlocksNavigation()) return
+        contactEditor.runAfterGuard { openDraftByIdNow(draftId, tab) }
+    }
+
+    private fun openDraftByIdNow(draftId: String, tab: DraftTab) {
         if (draftId.isBlank()) {
             notice("目前沒有草稿")
             return
@@ -1264,6 +1281,10 @@ class T1Presenter(
      */
     override fun openTodoById(todoId: String) {
         if (todoId.isBlank()) return
+        contactEditor.runAfterGuard { openTodoByIdNow(todoId) }
+    }
+
+    private fun openTodoByIdNow(todoId: String) {
         val data = repository ?: run {
             notice("這件待辦暫時打不開")
             return
@@ -1301,12 +1322,14 @@ class T1Presenter(
 
     /** 從處理頁看逐字稿：一律用這一場 recordingId；沒有草稿也能進逐字稿頁。 */
     override fun openTranscript(recordingId: String) {
-        draftId.value = null
-        draft = null
-        transcript = null
-        this.recordingId.value = recordingId
-        _ui.value = _ui.value.copy(screen = T1Screen.Transcript, tab = DraftTab.Transcript, sheet = null, sendStage = null)
-        rebuild()
+        contactEditor.runAfterGuard {
+            draftId.value = null
+            draft = null
+            transcript = null
+            this.recordingId.value = recordingId
+            _ui.value = _ui.value.copy(screen = T1Screen.Transcript, tab = DraftTab.Transcript, sheet = null, sendStage = null)
+            rebuild()
+        }
     }
 
     override fun openDraftTab(tab: DraftTab) {
@@ -1328,6 +1351,10 @@ class T1Presenter(
 
     /** 逐項處理只翻點到的那一份；從這裡進去也算看過。 */
     override fun openPagerById(draftId: String) {
+        contactEditor.runAfterGuard { openPagerByIdNow(draftId) }
+    }
+
+    private fun openPagerByIdNow(draftId: String) {
         if (draftId.isBlank()) {
             notice("目前沒有草稿")
             return
@@ -1392,25 +1419,26 @@ class T1Presenter(
     }
 
     override fun backHome() {
-        if (contactBlocksNavigation()) return
-        dueTodoId.value = null
-        due = null
-        dueEdit = null
-        dueDoneRevision = null
-        dueEditDerived = false
-        brandId.value = null
-        brandPage = null
-        openedDealId = null
-        _ui.value = _ui.value.copy(
-            screen = T1Screen.Home,
-            sheet = null,
-            sendStage = null,
-            pagerIndex = null,
-            due = null,
-            dueEdit = null,
-            brandPage = null,
-            dealPage = null,
-        )
+        contactEditor.runAfterGuard {
+            dueTodoId.value = null
+            due = null
+            dueEdit = null
+            dueDoneRevision = null
+            dueEditDerived = false
+            brandId.value = null
+            brandPage = null
+            openedDealId = null
+            _ui.value = _ui.value.copy(
+                screen = T1Screen.Home,
+                sheet = null,
+                sendStage = null,
+                pagerIndex = null,
+                due = null,
+                dueEdit = null,
+                brandPage = null,
+                dealPage = null,
+            )
+        }
     }
 
     override fun confirmDeal(draftId: String) {
@@ -1590,45 +1618,48 @@ class T1Presenter(
     }
 
     override fun openBrand(brandId: String) {
-        if (contactBlocksNavigation()) return
         if (brandId.isBlank()) return
-        this.brandId.value = brandId
-        openedDealId = null
-        _ui.value = _ui.value.copy(
-            screen = T1Screen.Brand,
-            sheet = null,
-            sendStage = null,
-            pagerIndex = null,
-            dealPage = null,
-        )
-        repository?.let(::refreshGmailInBackground)
+        contactEditor.runAfterGuard {
+            this.brandId.value = brandId
+            openedDealId = null
+            _ui.value = _ui.value.copy(
+                screen = T1Screen.Brand,
+                sheet = null,
+                sendStage = null,
+                pagerIndex = null,
+                dealPage = null,
+            )
+            repository?.let(::refreshGmailInBackground)
+        }
     }
 
     override fun openDeal(dealId: String) {
-        if (contactBlocksNavigation()) return
         if (dealId.isBlank()) return
-        openedDealId = dealId
-        val deal = _ui.value.brandPage?.deals?.firstOrNull { it.dealId == dealId }
-        _ui.value = _ui.value.copy(
-            screen = T1Screen.Deal,
-            sheet = null,
-            sendStage = null,
-            pagerIndex = null,
-            dealPage = deal,
-        )
+        contactEditor.runAfterGuard {
+            openedDealId = dealId
+            val deal = _ui.value.brandPage?.deals?.firstOrNull { it.dealId == dealId }
+            _ui.value = _ui.value.copy(
+                screen = T1Screen.Deal,
+                sheet = null,
+                sendStage = null,
+                pagerIndex = null,
+                dealPage = deal,
+            )
+        }
     }
 
     override fun backToBrand() {
-        if (contactBlocksNavigation()) return
-        openedDealId = null
-        _ui.value = _ui.value.copy(
-            screen = T1Screen.Brand,
-            sheet = null,
-            sendStage = null,
-            pagerIndex = null,
-            dealPage = null,
-        )
-        rebuild()
+        contactEditor.runAfterGuard {
+            openedDealId = null
+            _ui.value = _ui.value.copy(
+                screen = T1Screen.Brand,
+                sheet = null,
+                sendStage = null,
+                pagerIndex = null,
+                dealPage = null,
+            )
+            rebuild()
+        }
     }
 
     /** 明天 09:00（台北時間）的絕對毫秒：由手機用現在時間算出，不信雲端也不寫死日期。 */
@@ -1681,13 +1712,14 @@ class T1Presenter(
     }
 
     override fun openBrands() {
-        if (contactBlocksNavigation()) return
-        val data = repository ?: return
-        val id = data.latestBrandId()
-        if (id == null) {
-            notice("還沒有案子可以看")
-        } else {
-            openBrand(id)
+        contactEditor.runAfterGuard {
+            val data = repository ?: return@runAfterGuard
+            val id = data.latestBrandId()
+            if (id == null) {
+                notice("還沒有案子可以看")
+            } else {
+                openBrand(id)
+            }
         }
     }
 
@@ -2216,8 +2248,6 @@ class T1Presenter(
             _ui.value = _ui.value.copy(notice = null)
         }
     }
-
-    private fun contactBlocksNavigation(): Boolean = contactEditor.blocksNavigation()
 
     override fun openAddContact(brandId: String) = contactEditor.openAdd(brandId)
 
