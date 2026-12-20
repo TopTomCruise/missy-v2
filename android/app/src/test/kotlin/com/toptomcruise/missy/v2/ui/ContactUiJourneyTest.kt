@@ -662,6 +662,109 @@ class ContactUiJourneyTest {
         }
     }
 
+    // ---------------------------------------------------------------- 10. 信稿收件人
+
+    @Test
+    fun 信稿可從品牌聯絡人選收件人_只列本品牌_直接打字也保留() {
+        seedDeal(dealId, brandId, "晴禾選品", "五店擴點")
+        seedDeal("deal_anniv", brandLife, "晴禾生活", "週年活動")
+        saved(vault.createContact(ContactDraft(name = "林彥廷", brandIds = listOf(brandId), phone = "0912-345-678")))
+        val chen = saved(
+            vault.createContact(
+                ContactDraft(name = "陳怡君", brandIds = listOf(brandId), phone = "0922-111-222", email = "chen@qinghe.example", title = "行銷主任"),
+            ),
+        )
+        saved(vault.createContact(ContactDraft(name = "別品牌的人", brandIds = listOf(brandLife), email = "other@example.com")))
+        seedDraft(confirmed = true, recipient = Recipient.newBuilder().setName("林彥廷").setEmail("").build())
+        openMail()
+
+        awaitText("沒有 Email")
+        awaitTag("letter-open:CONTACT:$letterId")
+        clickTag("letter-open:CONTACT:$letterId")
+        awaitTag("recipient-row:${chen.id}")
+        assertTrue(textExists("陳怡君"))
+        assertFalse("選單只列這個品牌", textExists("別品牌的人"))
+        clickTag("recipient-row:${chen.id}")
+        awaitPresenter { presenter.ui.value.draft?.letters?.firstOrNull { it.id == letterId }?.to?.firstOrNull()?.email == "chen@qinghe.example" }
+        compose.waitForIdle()
+        awaitText("陳怡君 <chen@qinghe.example>")
+        assertFalse("有 Email 後沒有 Email chip", textExists("沒有 Email"))
+
+        clock.now += UndoWindow.WINDOW_MS
+        runBlocking { repository.flushOnlineLetterActions() }
+        val sent = api.sentMutations.last()
+        assertTrue("收件人寫進信稿", sent.bodyJson.contains("chen@qinghe.example"))
+        assertFalse("請求只帶收件人姓名 Email，不帶電話", sent.bodyJson.contains("0922-111-222"))
+
+        // 直接打字仍保留：從收件欄重選 → 直接打字。
+        clickTag("letter-open:TO:$letterId")
+        awaitTag("recipient-direct")
+        clickTag("recipient-direct")
+        compose.waitForIdle()
+        compose.onAllNodes(hasSetTextAction())[0].performTextReplacement("direct@example.com")
+        clickTag("letter-action:TO:$letterId")
+        awaitPresenter { presenter.ui.value.draft?.letters?.firstOrNull { it.id == letterId }?.to?.firstOrNull()?.email == "direct@example.com" }
+    }
+
+    @Test
+    fun 選沒有Email聯絡人當場存回_離線失敗時聯絡人已存好信稿可重試() {
+        seedDeal(dealId, brandId, "晴禾選品", "五店擴點")
+        val lin = saved(
+            vault.createContact(
+                ContactDraft(name = "林彥廷", brandIds = listOf(brandId, brandLife), phone = "0912-345-678", title = "採購經理"),
+            ),
+        )
+        seedDraft(confirmed = true, recipient = Recipient.newBuilder().setName("林彥廷").setEmail("").build())
+        openMail()
+        awaitText("沒有 Email")
+        awaitTag("contact-store-email")
+        val field = compose.onAllNodes(hasSetTextAction())[0]
+        field.performTextReplacement("abc")
+        compose.waitForIdle()
+        compose.onAllNodesWithTag("letter-open:STORE_BACK:$letterId")[0].assertIsNotEnabled()
+        field.performTextReplacement("lin@qinghe.example")
+        compose.waitForIdle()
+        compose.onAllNodesWithTag("letter-open:STORE_BACK:$letterId")[0].assertIsEnabled()
+
+        network.setOnline(false)
+        awaitPresenter { !presenter.ui.value.sync.online }
+        clickTag("letter-open:STORE_BACK:$letterId")
+        awaitText("聯絡人已存好，信稿沒有更新。")
+        awaitTag("contact-mail-update-failed")
+        val savedContact = vault.contact(lin.id)!!
+        assertEquals("Email 已存回聯絡人", "lin@qinghe.example", savedContact.email)
+        assertEquals("其他欄位不動", "0912-345-678", savedContact.phone)
+        assertEquals("品牌不動", listOf(brandId, brandLife), savedContact.brandIds)
+        assertTrue("離線時信稿沒送出", api.sentMutations.isEmpty())
+
+        network.setOnline(true)
+        awaitPresenter { presenter.ui.value.sync.online }
+        clickTag("letter-open:STORE_BACK:$letterId")
+        awaitPresenter { presenter.ui.value.mailContacts?.updateFailed == null }
+        compose.waitForIdle()
+        awaitText("林彥廷 <lin@qinghe.example>")
+        clock.now += UndoWindow.WINDOW_MS
+        runBlocking { repository.flushOnlineLetterActions() }
+        assertTrue("重試後信稿收件人是林彥廷 Email", api.sentMutations.last().bodyJson.contains("lin@qinghe.example"))
+        assertEquals("仍只有一位聯絡人", 1, vault.allContacts().size)
+    }
+
+    @Test
+    fun 草稿還沒確認品牌_收件人選單不猜品牌只留直接打字() {
+        seedDeal(dealId, brandId, "晴禾選品", "五店擴點")
+        saved(vault.createContact(ContactDraft(name = "陳怡君", brandIds = listOf(brandId), email = "chen@qinghe.example")))
+        seedDraft(confirmed = false, recipient = Recipient.newBuilder().setName("林經理").setEmail("lin@example.com").build())
+        openMail()
+        assertTrue("未確認品牌不顯示從聯絡人選", compose.onAllNodesWithTag("letter-open:CONTACT:$letterId").fetchSemanticsNodes().isEmpty())
+        assertTrue("沒有收件人選單", presenter.ui.value.mailContacts == null)
+        clickTag("letter-open:TO:$letterId")
+        compose.waitForIdle()
+        assertTrue("直接打字仍可編輯收件人", compose.onAllNodes(hasSetTextAction()).fetchSemanticsNodes().isNotEmpty())
+        compose.onAllNodes(hasSetTextAction())[0].performTextReplacement("free@example.com")
+        clickTag("letter-action:TO:$letterId")
+        awaitPresenter { presenter.ui.value.draft?.letters?.firstOrNull { it.id == letterId }?.to?.firstOrNull()?.email == "free@example.com" }
+    }
+
     // ---------------------------------------------------------------- 駕駛
 
     private fun createPresenter(store: ContactStore?): T1Presenter =

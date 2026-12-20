@@ -206,6 +206,10 @@ class T1CatalogRenderTest {
         T1StateId.K9 -> "儲存中…"
         T1StateId.K10 -> "編輯聯絡人"
         T1StateId.K11 -> "週年活動"
+        T1StateId.K12 -> "沒有 Email"
+        T1StateId.K13 -> "選收件人"
+        T1StateId.K14 -> "lin@qinghe.example"
+        T1StateId.K15 -> "聯絡人已存好，信稿沒有更新。"
     }
 
     private fun markerMatcher(marker: String): SemanticsMatcher =
@@ -616,6 +620,18 @@ class T1CatalogRenderTest {
 
     @Test
     fun k11() = render(T1StateId.K11)
+
+    @Test
+    fun k12() = render(T1StateId.K12)
+
+    @Test
+    fun k13() = render(T1StateId.K13)
+
+    @Test
+    fun k14() = render(T1StateId.K14)
+
+    @Test
+    fun k15() = render(T1StateId.K15)
 
     @Test
     fun d5QuickRepliesKeepOneLineAt130() {
