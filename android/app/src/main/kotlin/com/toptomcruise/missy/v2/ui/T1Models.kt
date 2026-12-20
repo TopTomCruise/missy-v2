@@ -28,6 +28,10 @@ enum class T1StateId(val group: String, val label: String) {
     A2("A", "第一次錄音告知"),
     A3("A", "沒有麥克風權限"),
     A4("A", "手機空間不夠"),
+    A5("A", "首頁・行事曆下一場（C1）"),
+    A6("A", "首頁・今天沒有下一場（C2）"),
+    A7("A", "首頁・沒有行事曆權限（C3）"),
+    A8("A", "首頁・行程改時間已更新（C4）"),
     B1("B", "錄音中"),
     B2("B", "收不到聲音"),
     B3("B", "停止確認"),
@@ -168,10 +172,23 @@ data class SheetState(
     val source: SourceView? = null,
 )
 
+/** 首頁「下一場」畫面三態（票 #186）：沒資料／今天沒有／有下一場。 */
+sealed interface HomeNextEvent {
+    data object Absent : HomeNextEvent
+    data object None : HomeNextEvent
+    data class Present(
+        val occurrenceKey: String,
+        val title: String,
+        val timeLabel: String,
+        val countdownLabel: String,
+        val startClock: String,
+        val calendarName: String,
+        val updated: Boolean = false,
+    ) : HomeNextEvent
+}
+
 data class HomeView(
-    val meetingTitle: String? = null,
-    val meetingStartLabel: String? = null,
-    val meetingBrandLabel: String? = null,
+    val nextEvent: HomeNextEvent = HomeNextEvent.Absent,
     val online: Boolean = true,
     val signedIn: Boolean = true,
     /** 雲端說這個登入過期了：首頁多一句說明與登入按鈕，錄音入口照樣可以按。 */

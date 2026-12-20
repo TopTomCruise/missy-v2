@@ -46,6 +46,9 @@ class CalendarCoordinator(
     private val lock = Any()
     private val _state = MutableStateFlow(CalendarSettingsUi())
     val state: StateFlow<CalendarSettingsUi> = _state.asStateFlow()
+    private val _changes = MutableStateFlow(0L)
+    /** 每次行事曆狀態／快照有更新就遞增，讓首頁的下一場跟著同一份狀態重算。 */
+    internal val changes: StateFlow<Long> = _changes.asStateFlow()
 
     private var allowed = false
     private var generation = 0L
@@ -61,6 +64,16 @@ class CalendarCoordinator(
     private var snapshot: CalendarSnapshot? = null
     private var lastSuccessAtMs: Long? = null
     private var readFailed = false
+    /** 上一次成功讀到的（已勾選）行程，只用來判斷同一場改時間；只留記憶體，重開就沒有。 */
+    private var lastReadEvents: List<CalendarEvent>? = null
+    /** 這次成功重讀後，哪一場（同識別）改了時間；只留記憶體，下一次成功重讀重新算。 */
+    private var updatedNext: OccurrenceKey? = null
+
+    internal data class CalendarHomeState(
+        val settings: CalendarSettingsUi,
+        val snapshot: CalendarSnapshot?,
+        val updatedNext: OccurrenceKey?,
+    )
 
     private data class ReadRequest(val generation: Long, val selectedIds: Set<String>)
     private class ReadSuccess(val calendars: List<DeviceCalendar>, val events: List<CalendarEvent>, val atMs: Long)
@@ -136,6 +149,9 @@ class CalendarCoordinator(
         val next = if (identity != null) selected + (calendarId to identity) else selected - calendarId
         if (next == selected) return
         selected = next
+        // 換勾選不是行程改時間：清掉「已更新」標記，下一次成功讀取重新當基準。
+        updatedNext = null
+        lastReadEvents = null
         manualUnverified = if (calendar != null && identity != null && !identity.isVerifiable()) {
             manualUnverified + (calendarId to calendar)
         } else {
@@ -161,6 +177,24 @@ class CalendarCoordinator(
             return null
         }
         return synchronized(lock) { if (allowed) snapshot else null }
+    }
+
+    /**
+     * 首頁「下一場」要的同一組狀態：權限、勾選、快照與「已更新」標記一次讀，避免拆開看到不一致的兩份。
+     * 系統權限已被撤銷時立刻回未允許（不等背景命令），不露出舊行程。
+     */
+    internal fun homeState(): CalendarHomeState {
+        if (!grantedNow()) {
+            commands.trySend(Command.RefreshPermission)
+            return CalendarHomeState(CalendarSettingsUi(allowed = false), null, null)
+        }
+        return synchronized(lock) {
+            if (!allowed) {
+                CalendarHomeState(_state.value, null, null)
+            } else {
+                CalendarHomeState(_state.value, snapshot, updatedNext)
+            }
+        }
     }
 
     private fun reconcilePermissionLocked(autoRead: Boolean) {
@@ -238,6 +272,8 @@ class CalendarCoordinator(
         selected = kept
         manualUnverified = keptManual
         if (selectionChanged) {
+            updatedNext = null
+            lastReadEvents = null
             snapshot = snapshot?.let { current ->
                 current.copy(events = current.events.filter { it.calendarId in kept.keys })
             }
@@ -253,9 +289,12 @@ class CalendarCoordinator(
         snapshot = null
         lastSuccessAtMs = null
         readFailed = false
+        lastReadEvents = null
+        updatedNext = null
     }
 
     private fun publishLocked() {
+        _changes.value = _changes.value + 1
         val list = if (allowed) {
             catalog.map { PhoneCalendarUi(it.id, it.displayName, it.accountName, it.id in selected) }
         } else {
@@ -372,6 +411,11 @@ class CalendarCoordinator(
 
     private fun applySuccessLocked(success: ReadSuccess) {
         val events = success.events.filter { it.calendarId in selected.keys }
+        val nowZone = zone()
+        val previousNext = lastReadEvents?.let { NextEventRules.select(it, success.atMs, nowZone) }
+        val currentNext = NextEventRules.select(events, success.atMs, nowZone)
+        updatedNext = if (NextEventRules.isUpdated(previousNext, currentNext)) currentNext?.occurrenceKey() else null
+        lastReadEvents = events
         catalog = success.calendars
         catalogLoaded = true
         snapshot = CalendarSnapshot(events, success.atMs, success.atMs)

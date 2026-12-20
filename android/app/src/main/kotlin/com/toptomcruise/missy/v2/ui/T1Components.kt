@@ -408,7 +408,13 @@ fun BrandMonogram(text: String, size: Int = 28, tone: Int = 2, modifier: Modifie
 }
 
 @Composable
-fun Chip(text: String, tint: Color, ink: Color, outlined: Boolean = false) {
+fun Chip(
+    text: String,
+    tint: Color,
+    ink: Color,
+    outlined: Boolean = false,
+    icon: androidx.compose.ui.graphics.vector.ImageVector? = null,
+) {
     Row(
         modifier = Modifier
             .clip(RoundedCornerShape(MissyRadii.chip))
@@ -419,7 +425,11 @@ fun Chip(text: String, tint: Color, ink: Color, outlined: Boolean = false) {
             )
             .padding(horizontal = MissySpacing.x8, vertical = 3.dp),
         verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(MissySpacing.x4),
     ) {
+        icon?.let {
+            Icon(it, contentDescription = null, tint = ink, modifier = Modifier.size(14.dp))
+        }
         T1Text(text, MissyType.micro, ink)
     }
 }

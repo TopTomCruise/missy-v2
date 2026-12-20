@@ -83,7 +83,7 @@ class HomeDraftStackUiTest {
     @Test
     fun startRecordingStaysAvailableWithOneDraft() {
         render(HomeView(drafts = listOf(card("a", "第一場結論", pending = 1, todos = 1, letters = 1))))
-        compose.onNode(textContains("開始錄音") and hasClickAction()).performScrollTo().performClick()
+        compose.onNode(textContains("現在錄一場") and hasClickAction()).performScrollTo().performClick()
         assertEquals(listOf("startRecording"), actions.calls)
     }
 
@@ -96,7 +96,7 @@ class HomeDraftStackUiTest {
                 online = false,
             ),
         )
-        compose.onNode(textContains("開始錄音") and hasClickAction()).performScrollTo().performClick()
+        compose.onNode(textContains("現在錄一場") and hasClickAction()).performScrollTo().performClick()
         assertEquals(listOf("startRecording"), actions.calls)
     }
 

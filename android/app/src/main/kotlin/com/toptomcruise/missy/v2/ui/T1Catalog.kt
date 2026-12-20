@@ -29,6 +29,7 @@ import com.toptomcruise.missy.v2.data.upload.ProcessingCoordinator
 import com.toptomcruise.missy.v2.designsystem.MissyTheme
 import com.toptomcruise.missy.v2.designsystem.MissyScreenSwap
 import com.toptomcruise.missy.v2.designsystem.NO_BREAK_SPACE
+import com.toptomcruise.missy.v2.designsystem.numberWithUnit
 import com.toptomcruise.missy.v2.localSourceRef
 import java.time.LocalDateTime
 import java.time.ZoneId
@@ -106,8 +107,11 @@ internal fun catalogUi(id: T1StateId): T1Ui {
         screen = when {
             id in CALL_HELPER_RECORDING_STATES -> T1Screen.CallRecording
             id == T1StateId.H1 || id == T1StateId.H2 -> T1Screen.Settings
-            id in setOf(T1StateId.A0, T1StateId.A0E, T1StateId.A1, T1StateId.A2, T1StateId.A3, T1StateId.A4, T1StateId.B4, T1StateId.C8, T1StateId.D0, T1StateId.D1, T1StateId.D1X) ||
-                id in setOf(T1StateId.F1, T1StateId.F2, T1StateId.F3, T1StateId.F4, T1StateId.F5, T1StateId.F6, T1StateId.F7) -> T1Screen.Home
+            id in setOf(
+                T1StateId.A0, T1StateId.A0E, T1StateId.A1, T1StateId.A2, T1StateId.A3, T1StateId.A4,
+                T1StateId.A5, T1StateId.A6, T1StateId.A7, T1StateId.A8,
+                T1StateId.B4, T1StateId.C8, T1StateId.D0, T1StateId.D1, T1StateId.D1X,
+            ) || id in setOf(T1StateId.F1, T1StateId.F2, T1StateId.F3, T1StateId.F4, T1StateId.F5, T1StateId.F6, T1StateId.F7) -> T1Screen.Home
             id in setOf(T1StateId.B1, T1StateId.B2, T1StateId.B3) -> T1Screen.Recording
             id in setOf(T1StateId.C1, T1StateId.C2, T1StateId.C3, T1StateId.C4, T1StateId.C5, T1StateId.C6, T1StateId.C7, T1StateId.C9, T1StateId.C10) -> T1Screen.Processing
             id == T1StateId.C9T -> T1Screen.Transcript
@@ -276,17 +280,53 @@ private fun catalogActions(state: TodoState) = TodoActionAvailability(
     reply = state == TodoState.TODO_STATE_ADDED || state == TodoState.TODO_STATE_SUGGESTED,
 )
 
+private fun nextEventFixture(
+    title: String = "晴禾選品門市導入訪談",
+    timeLabel: String = "14:00–15:00",
+    countdownLabel: String = "還有 ${numberWithUnit(25, "分鐘")}",
+    startClock: String = "14:00",
+    calendarName: String = "工作",
+    updated: Boolean = false,
+    key: String = "work|ev_catalog|0",
+) = HomeNextEvent.Present(
+    occurrenceKey = key,
+    title = title,
+    timeLabel = timeLabel,
+    countdownLabel = countdownLabel,
+    startClock = startClock,
+    calendarName = calendarName,
+    updated = updated,
+)
+
 private fun homeFixture(id: T1StateId, draft: DraftView?, processing: ProcessingView?): HomeView {
     val meeting = HomeView(
-        meetingTitle = "晴禾選品門市導入訪談",
-        meetingStartLabel = "14:00",
-        meetingBrandLabel = "晴禾選品",
+        nextEvent = nextEventFixture(),
         online = id != T1StateId.C2,
         signedIn = true,
     )
     return when (id) {
         T1StateId.A0, T1StateId.A0E -> meeting.copy(signedIn = false)
         T1StateId.A1, T1StateId.A2, T1StateId.A3, T1StateId.A4 -> meeting.copy(microphoneDenied = id == T1StateId.A3)
+        T1StateId.A5 -> meeting.copy(
+            nextEvent = nextEventFixture(
+                title = "晴禾選品・五店擴點討論",
+                timeLabel = "14:00–15:00",
+                countdownLabel = "還有 ${numberWithUnit(25, "分鐘")}",
+                calendarName = "工作",
+            ),
+        )
+        T1StateId.A6 -> meeting.copy(nextEvent = HomeNextEvent.None)
+        T1StateId.A7 -> meeting.copy(nextEvent = HomeNextEvent.Absent)
+        T1StateId.A8 -> meeting.copy(
+            nextEvent = nextEventFixture(
+                title = "晴禾選品・五店擴點討論",
+                timeLabel = "15:30–16:30",
+                countdownLabel = "還有 ${numberWithUnit(1, "小時")} ${numberWithUnit(55, "分鐘")}",
+                startClock = "15:30",
+                calendarName = "工作",
+                updated = true,
+            ),
+        )
         T1StateId.B1, T1StateId.B2 -> meeting.copy(recording = recordingFixture(id))
         T1StateId.B3 -> meeting.copy(recording = recordingFixture(id))
         T1StateId.B4 -> meeting.copy(
@@ -304,19 +344,26 @@ private fun homeFixture(id: T1StateId, draft: DraftView?, processing: Processing
             meeting.copy(drafts = listOf(draftCard(draft)))
         T1StateId.D12 -> meeting.copy(drafts = listOf(draftCard(draft)))
         T1StateId.F1 -> meeting.copy(
-            meetingTitle = "晴禾選品門市導入訪談",
-            meetingStartLabel = "09:30${NO_BREAK_SPACE}·${NO_BREAK_SPACE}35${NO_BREAK_SPACE}分鐘後",
+            nextEvent = nextEventFixture(
+                title = "晴禾選品門市導入訪談",
+                timeLabel = "09:30–10:30",
+                countdownLabel = "還有 ${numberWithUnit(35, "分鐘")}",
+                startClock = "09:30",
+            ),
             nextSnoozeLabel = "今天 17:00",
         )
         T1StateId.F2 -> meeting.copy(
-            meetingTitle = "山霧設計品牌合作討論",
-            meetingStartLabel = "14:00${NO_BREAK_SPACE}·${NO_BREAK_SPACE}10${NO_BREAK_SPACE}分鐘後",
+            nextEvent = nextEventFixture(
+                title = "山霧設計品牌合作討論",
+                timeLabel = "14:00–15:00",
+                countdownLabel = "還有 ${numberWithUnit(10, "分鐘")}",
+                startClock = "14:00",
+            ),
             drafts = listOf(homeDraftCard("draft_a", "今天 09:30", "先以兩家旗艦門市導入，商品主檔由我們遠端協助匯入。", pending = 2, todos = 3, letters = 1)),
             nextSnoozeLabel = "今天 17:00",
         )
         T1StateId.F3 -> meeting.copy(
-            meetingTitle = null,
-            meetingStartLabel = null,
+            nextEvent = HomeNextEvent.None,
             drafts = listOf(
                 homeDraftCard("draft_a", "今天 09:30", "先以兩家旗艦門市導入，商品主檔由我們遠端協助匯入。", pending = 2, todos = 3, letters = 1),
                 homeDraftCard("draft_b", "今天 14:00", "先合作一檔換季活動，費用與檔期下週再談。", pending = 1, todos = 2, letters = 1, brand = "山霧設計"),
@@ -324,15 +371,23 @@ private fun homeFixture(id: T1StateId, draft: DraftView?, processing: Processing
             nextSnoozeLabel = "今天 17:00",
         )
         T1StateId.F4 -> meeting.copy(
-            meetingTitle = "泓宇科技季度回顧",
-            meetingStartLabel = "16:30${NO_BREAK_SPACE}·${NO_BREAK_SPACE}1${NO_BREAK_SPACE}小時${NO_BREAK_SPACE}50${NO_BREAK_SPACE}分鐘後",
+            nextEvent = nextEventFixture(
+                title = "泓宇科技季度回顧",
+                timeLabel = "16:30–17:30",
+                countdownLabel = "還有 ${numberWithUnit(1, "小時")} ${numberWithUnit(50, "分鐘")}",
+                startClock = "16:30",
+            ),
             processings = listOf(processingFixture(T1StateId.C1)!!.copy(startedLabel = "今天 14:00")),
             drafts = listOf(homeDraftCard("draft_a", "今天 09:30", "先以兩家旗艦門市導入，商品主檔由我們遠端協助匯入。", pending = 2, todos = 3, letters = 1)),
             nextSnoozeLabel = "今天 17:00",
         )
         T1StateId.F5 -> meeting.copy(
-            meetingTitle = "泓宇科技季度回顧",
-            meetingStartLabel = "16:30${NO_BREAK_SPACE}·${NO_BREAK_SPACE}現在",
+            nextEvent = nextEventFixture(
+                title = "泓宇科技季度回顧",
+                timeLabel = "16:30–17:30",
+                countdownLabel = "現在",
+                startClock = "16:30",
+            ),
             recording = recordingFixture(T1StateId.B1)!!.copy(elapsedLabel = "12:40", segmentsSaved = 2),
             drafts = listOf(
                 homeDraftCard("draft_a", "今天 09:30", "先以兩家旗艦門市導入，商品主檔由我們遠端協助匯入。", pending = 2, todos = 3, letters = 1),
@@ -341,8 +396,12 @@ private fun homeFixture(id: T1StateId, draft: DraftView?, processing: Processing
             nextSnoozeLabel = "今天 17:00",
         )
         T1StateId.F6 -> meeting.copy(
-            meetingTitle = "泓宇科技季度回顧",
-            meetingStartLabel = "16:30${NO_BREAK_SPACE}·${NO_BREAK_SPACE}1${NO_BREAK_SPACE}小時${NO_BREAK_SPACE}5${NO_BREAK_SPACE}分鐘後",
+            nextEvent = nextEventFixture(
+                title = "泓宇科技季度回顧",
+                timeLabel = "16:30–17:30",
+                countdownLabel = "還有 ${numberWithUnit(1, "小時")} ${numberWithUnit(5, "分鐘")}",
+                startClock = "16:30",
+            ),
             handledToday = listOf(
                 homeDraftCard("draft_done", "今天 09:30", "先以兩家旗艦門市導入，商品主檔由我們遠端協助匯入。", pending = 0, todos = 0, letters = 1, handled = true),
             ),
@@ -350,8 +409,7 @@ private fun homeFixture(id: T1StateId, draft: DraftView?, processing: Processing
             nextSnoozeLabel = "今天 17:00",
         )
         T1StateId.F7 -> meeting.copy(
-            meetingTitle = null,
-            meetingStartLabel = null,
+            nextEvent = HomeNextEvent.None,
             interrupted = InterruptedView(
                 recordingId = "rec_1",
                 savedDurationLabel = T1Format.durationShort(32 * 60_000L),
@@ -362,8 +420,12 @@ private fun homeFixture(id: T1StateId, draft: DraftView?, processing: Processing
             nextSnoozeLabel = "今天 17:00",
         )
         T1StateId.FP -> meeting.copy(
-            meetingTitle = "山霧設計品牌合作討論",
-            meetingStartLabel = "14:00${NO_BREAK_SPACE}·${NO_BREAK_SPACE}10${NO_BREAK_SPACE}分鐘後",
+            nextEvent = nextEventFixture(
+                title = "山霧設計品牌合作討論",
+                timeLabel = "14:00–15:00",
+                countdownLabel = "還有 ${numberWithUnit(10, "分鐘")}",
+                startClock = "14:00",
+            ),
             drafts = listOf(homeDraftCard("draft_a", "今天 09:30", "先以兩家旗艦門市導入，商品主檔由我們遠端協助匯入。", pending = 2, todos = 3, letters = 1)),
             nextSnoozeLabel = "今天 17:00",
         )
