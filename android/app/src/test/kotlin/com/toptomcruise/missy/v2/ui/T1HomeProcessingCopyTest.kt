@@ -69,6 +69,15 @@ class T1HomeProcessingCopyTest {
         assertText("明天 00:00 後會自動整理")
     }
 
+    @Test
+    fun processingPageDraftingSaysCloudOrganizingWithoutRetentionClaim() {
+        compose.setContent { ProcessingScreen(catalogUi(T1StateId.C4), NoActions) }
+        compose.waitForIdle()
+        compose.waitUntilAtLeastOneExists(hasExactText("雲端整理中"), 5_000)
+        assertText("轉完不留")
+        compose.onAllNodes(hasText("整理完不留")).assertCountEquals(0)
+    }
+
     private fun render(
         phase: String,
         online: Boolean = true,
@@ -115,6 +124,13 @@ class T1HomeProcessingCopyTest {
             val values = node.config.getOrNull(SemanticsProperties.Text).orEmpty().map { it.text }.toMutableList()
             node.config.getOrNull(SemanticsProperties.EditableText)?.text?.let { values += it }
             values.any { normalize(it).contains(normalize(text)) }
+        }
+
+    private fun hasExactText(text: String): SemanticsMatcher =
+        SemanticsMatcher("文字等於 $text") { node ->
+            val values = node.config.getOrNull(SemanticsProperties.Text).orEmpty().map { it.text }.toMutableList()
+            node.config.getOrNull(SemanticsProperties.EditableText)?.text?.let { values += it }
+            values.any { normalize(it) == normalize(text) }
         }
 
     private fun normalize(text: String): String = text.replace("\u2060", "").replace("\u00A0", " ")

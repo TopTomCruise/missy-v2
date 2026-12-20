@@ -281,7 +281,7 @@ private fun StepCard(processing: ProcessingView, transcribed: Boolean, emptyTran
                 emptyTranscript -> "沒有可整理的內容"
                 processing.phase == ProcessingPhases.Failed -> "沒有完成"
                 processing.phase == ProcessingPhases.Quota -> "明天 00:00 後會自動整理"
-                processing.phase == ProcessingPhases.Drafting -> "雲端整理中，整理完不留逐字稿"
+                processing.phase == ProcessingPhases.Drafting -> "雲端整理中"
                 processing.phase == ProcessingPhases.Ready -> "已整理好"
                 else -> "等逐字稿"
             },

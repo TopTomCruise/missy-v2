@@ -25,7 +25,6 @@ enum class T1StateId(val group: String, val label: String) {
     A0("A", "未登入"),
     A0E("A", "登入失敗"),
     A1("A", "首頁・下一場可以錄"),
-    A2("A", "第一次錄音告知"),
     A3("A", "沒有麥克風權限"),
     A4("A", "手機空間不夠"),
     A5("A", "首頁・行事曆下一場（C1）"),
@@ -162,7 +161,7 @@ enum class LetterFieldUi { To, Cc, Bcc, Subject, Body }
 
 enum class SendStage { Review, Sending }
 
-enum class SheetKind { Consent, Storage, StopConfirm, Partial, More, Vocab, Speaker, SpeakerRename, Source }
+enum class SheetKind { Storage, StopConfirm, Partial, More, Vocab, Speaker, SpeakerRename, Source }
 
 data class SheetState(
     val kind: SheetKind,
@@ -667,12 +666,6 @@ data class SourceView(
     val audioEndMs: Long = 0,
 )
 
-data class ConsentView(
-    val requiredVersion: Int = 3,
-    val acceptedVersion: Int = 0,
-    val requiresAcceptance: Boolean = true,
-)
-
 data class SyncView(val online: Boolean = true, val pendingMutations: Int = 0)
 
 /** 來源面板的播放狀態；timecode 對應目前面板，避免別的來源沿用。 */
@@ -804,7 +797,6 @@ interface T1Actions {
     fun askLogoutAll() = Unit
     fun cancelLogoutAll() = Unit
     fun confirmLogoutAll() = Unit
-    fun acceptConsent() = Unit
     fun stopRecording() = Unit
     fun extendRecording() = Unit
     fun resumeRecording(recordingId: String) = Unit
@@ -971,7 +963,6 @@ data class T1Ui(
     val due: DueView? = null,
     val dueEdit: DueEditView? = null,
     val transcript: TranscriptView? = null,
-    val consent: ConsentView = ConsentView(),
     val sync: SyncView = SyncView(),
     val login: LoginView = LoginView(),
     val settings: SettingsView = SettingsView(),

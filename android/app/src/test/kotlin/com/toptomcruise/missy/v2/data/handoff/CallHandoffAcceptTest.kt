@@ -81,6 +81,21 @@ class CallHandoffAcceptTest : AccountSwitchTestBase() {
     }
 
     @Test
+    fun `曾同意過說明的舊帳號，小 app 傳來的通話照常收下且新場次寫 0`() {
+        val app = launchApp()
+        app.signIn(WORKSPACE)
+        val account = app.currentAccount()
+        account.vault.putSetting("consent_version", "3")
+
+        val stored = stored(account.repository.acceptCallHandoff(handoff(), open()))
+
+        val session = account.vault.session(stored.recordingId)
+        assertNotNull("舊帳號照常收下通話", session)
+        assertEquals("新錄音沒有顯示過說明，固定寫 0", 0L, session!!.consent_version)
+        assertEquals(2, account.vault.segments(stored.recordingId).size)
+    }
+
+    @Test
     fun `交接不會長出麥克風錄音畫面`() {
         val app = launchApp()
         app.signIn(WORKSPACE)

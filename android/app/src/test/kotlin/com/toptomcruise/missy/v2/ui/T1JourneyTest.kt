@@ -787,7 +787,7 @@ class T1JourneyTest {
         presenter.requestNotifications = { requested++ }
 
         assertEquals(0, requested)
-        presenter.acceptConsent()
+        presenter.startRecording()
 
         assertEquals(1, requested)
         assertEquals(T1Screen.Home, presenter.ui.value.screen)
@@ -3254,6 +3254,7 @@ class T1JourneyTest {
             recovery = RecordingRecovery(dir, vault),
             scope = repositoryScope,
             zone = { java.time.ZoneId.of("Asia/Taipei") },
+            storageAvailableBytes = { Long.MAX_VALUE / 4 },
         )
         val sender = LegacyWriteDrain(
             vault = vault,

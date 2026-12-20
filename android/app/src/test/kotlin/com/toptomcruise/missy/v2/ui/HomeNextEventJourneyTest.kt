@@ -2,6 +2,7 @@ package com.toptomcruise.missy.v2.ui
 
 import android.app.Application
 import android.os.Looper
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.ExperimentalTestApi
@@ -30,6 +31,7 @@ import com.toptomcruise.missy.v2.data.platform.NetworkMonitor
 import com.toptomcruise.missy.v2.data.recording.RecorderState
 import com.toptomcruise.missy.v2.data.recording.RecordingRecovery
 import com.toptomcruise.missy.v2.data.recording.RecordingRuntime
+import com.toptomcruise.missy.v2.data.recording.RecordingService
 import com.toptomcruise.missy.v2.data.state.MissyRepository
 import com.toptomcruise.missy.v2.data.state.NextEventUi
 import com.toptomcruise.missy.v2.data.testDatabase
@@ -93,8 +95,16 @@ class HomeNextEventJourneyTest {
         RecordingRuntime.reset()
         RecorderState.capturing = false
         source.events = listOf(event("ev_next", "晴禾選品・五店擴點討論"))
+        installAccount(acceptedConsent = false)
+    }
+
+    private fun installAccount(
+        acceptedConsent: Boolean,
+        storageAvailableBytes: () -> Long = { Long.MAX_VALUE / 4 },
+    ) {
         vault = Vault(testDatabase(), clock, { taipei })
-        val built = newRepo(vault, source, { permission.get() }, "ws_a", clock)
+        if (acceptedConsent) vault.putSetting("consent_version", "3")
+        val built = newRepo(vault, source, { permission.get() }, "ws_a", clock, storageAvailableBytes)
         repository = built.repo
         auth = built.auth
         authApi = built.api
@@ -135,7 +145,104 @@ class HomeNextEventJourneyTest {
         compose.waitForIdle()
         assertEquals("開始錄音走既有麥克風權限流程", 1, microphoneRequests)
         assertEquals("先開啟麥克風權限才能錄音", presenter.ui.value.notice?.message)
+        assertNull("沒有權限不開面板也不開始錄音", presenter.ui.value.sheet)
+        assertNull("沒有權限不啟動錄音服務", shadowOf(context).nextStartedService)
         compose.onNode(textContains("沒有麥克風權限，無法錄音")).assertExists()
+    }
+
+    @Test
+    fun freshInstallStartsRecordingDirectlyFromHomeWithoutPanel() {
+        shadowOf(context).grantPermissions(android.Manifest.permission.RECORD_AUDIO)
+        awaitCalendarReady(repository)
+        repository.setCalendarSelected("work", true)
+        awaitPresenter { (presenter.ui.value.home.nextEvent as? HomeNextEvent.Present)?.title == "晴禾選品・五店擴點討論" }
+        show()
+        waitForText("開始錄音")
+
+        compose.onNode(textContains("開始錄音") and hasClickAction()).performScrollTo().performClick()
+        compose.waitForIdle()
+
+        assertNull("按開始錄音不能經過說明面板", presenter.ui.value.sheet)
+        assertEquals(T1Screen.Recording, presenter.ui.value.screen)
+        val started = shadowOf(context).nextStartedService
+        assertEquals(RecordingService.ACTION_START, started?.action)
+        assertEquals(0, started?.getIntExtra(RecordingService.EXTRA_CONSENT_VERSION, -1))
+        assertNull("一次只開一場", shadowOf(context).nextStartedService)
+    }
+
+    @Test
+    fun previouslyAcceptedAccountStartsRecordingDirectlyFromHomeWithoutPanel() {
+        installAccount(acceptedConsent = true)
+        shadowOf(context).grantPermissions(android.Manifest.permission.RECORD_AUDIO)
+        awaitCalendarReady(repository)
+        repository.setCalendarSelected("work", true)
+        awaitPresenter { (presenter.ui.value.home.nextEvent as? HomeNextEvent.Present)?.title == "晴禾選品・五店擴點討論" }
+        show()
+        waitForText("開始錄音")
+
+        compose.onNode(textContains("開始錄音") and hasClickAction()).performScrollTo().performClick()
+        compose.waitForIdle()
+
+        assertNull("舊帳號也不能經過說明面板", presenter.ui.value.sheet)
+        assertEquals(T1Screen.Recording, presenter.ui.value.screen)
+        val started = shadowOf(context).nextStartedService
+        assertEquals(RecordingService.ACTION_START, started?.action)
+        assertEquals("沒有說明後新錄音固定寫 0", 0, started?.getIntExtra(RecordingService.EXTRA_CONSENT_VERSION, -1))
+        assertNull("一次只開一場", shadowOf(context).nextStartedService)
+    }
+
+    @Test
+    fun insufficientStorageShowsSameSheetAndStartsOnlyAfterContinue() {
+        installAccount(acceptedConsent = false, storageAvailableBytes = { 5L * 16_000L * 2 * 60 })
+        shadowOf(context).grantPermissions(android.Manifest.permission.RECORD_AUDIO)
+        awaitCalendarReady(repository)
+        repository.setCalendarSelected("work", true)
+        awaitPresenter { (presenter.ui.value.home.nextEvent as? HomeNextEvent.Present)?.title == "晴禾選品・五店擴點討論" }
+        show()
+        waitForText("開始錄音")
+
+        compose.onNode(textContains("開始錄音") and hasClickAction()).performScrollTo().performClick()
+        compose.waitForIdle()
+
+        assertEquals(SheetKind.Storage, presenter.ui.value.sheet?.kind)
+        assertEquals(T1Screen.Home, presenter.ui.value.screen)
+        assertNull("空間不足面板時還沒開始錄音", shadowOf(context).nextStartedService)
+        waitForText("手機空間不太夠")
+        compose.onNode(textContains("仍要開始") and hasClickAction()).performClick()
+        compose.waitForIdle()
+        assertNull(presenter.ui.value.sheet)
+        assertEquals(T1Screen.Recording, presenter.ui.value.screen)
+        val started = shadowOf(context).nextStartedService
+        assertEquals(RecordingService.ACTION_START, started?.action)
+        assertEquals(0, started?.getIntExtra(RecordingService.EXTRA_CONSENT_VERSION, -1))
+        assertNull("一次只開一場", shadowOf(context).nextStartedService)
+    }
+
+    @Test
+    fun doubleTappingStartRecordingOnlyStartsOneSession() {
+        shadowOf(context).grantPermissions(android.Manifest.permission.RECORD_AUDIO)
+        awaitCalendarReady(repository)
+        repository.setCalendarSelected("work", true)
+        awaitPresenter { (presenter.ui.value.home.nextEvent as? HomeNextEvent.Present)?.title == "晴禾選品・五店擴點討論" }
+        show()
+        waitForText("開始錄音")
+        val click = compose.onNode(textContains("開始錄音") and hasClickAction())
+            .fetchSemanticsNode()
+            .config
+            .getOrNull(SemanticsActions.OnClick)
+            ?.action
+            ?: error("開始錄音沒有點擊動作")
+
+        click()
+        click()
+        compose.waitForIdle()
+
+        assertNull(presenter.ui.value.sheet)
+        assertEquals(T1Screen.Recording, presenter.ui.value.screen)
+        val started = shadowOf(context).nextStartedService
+        assertEquals(RecordingService.ACTION_START, started?.action)
+        assertEquals(0, started?.getIntExtra(RecordingService.EXTRA_CONSENT_VERSION, -1))
+        assertNull("連按兩次只開一場", shadowOf(context).nextStartedService)
     }
 
     @Test
@@ -400,6 +507,7 @@ class HomeNextEventJourneyTest {
         permission: () -> Boolean,
         workspaceId: String,
         clock: FixedClock,
+        storageAvailableBytes: () -> Long = { Long.MAX_VALUE / 4 },
     ): Built {
         val dir = TestDatabaseDirs.newDir("home-next-")
         cleanup += { dir.deleteRecursively() }
@@ -429,6 +537,7 @@ class HomeNextEventJourneyTest {
             zone = { taipei },
             calendarSource = source,
             calendarPermission = permission,
+            storageAvailableBytes = storageAvailableBytes,
         )
         return Built(repo, authRepo, api)
     }
