@@ -1123,13 +1123,17 @@ export class WorkspaceDO extends DurableObject<Env> {
         .toArray()
         .map((factRow) => this.applyFactSnapshot(factRow));
       const todos: ApplyTodoSnapshot[] = this.sql()
-        .exec("SELECT todo_id, deal_id, revision FROM todo WHERE deal_id = ? ORDER BY rowid", dealId)
+        .exec("SELECT todo_id, deal_id, revision, state FROM todo WHERE deal_id = ? ORDER BY rowid", dealId)
         .toArray()
-        .map((todoRow) => ({
-          todoId: text(todoRow, "todo_id"),
-          dealId: maybeText(todoRow, "deal_id"),
-          revision: num(todoRow, "revision"),
-        }));
+        .map((todoRow) => {
+          const state = num(todoRow, "state");
+          return {
+            todoId: text(todoRow, "todo_id"),
+            dealId: maybeText(todoRow, "deal_id"),
+            revision: num(todoRow, "revision"),
+            finished: state === TodoState.DONE || state === TodoState.DISMISSED,
+          };
+        });
       const decision = decideDealUpdateApply({
         suggestionId,
         dealId,
@@ -1168,7 +1172,7 @@ export class WorkspaceDO extends DurableObject<Env> {
             case "replace_fact": {
               const updated = this.sql().exec(
                 `UPDATE brand_fact
-                    SET text = ?, source_json = ?, later_until = NULL, draft_id = '', revision = revision + 1, updated_at = ?
+                    SET text = ?, source_json = ?, later_until = NULL, revision = revision + 1, updated_at = ?
                   WHERE brand_fact_id = ? AND deal_id = ?`,
                 change.text,
                 this.businessSupplementSourceJson(change.quote, change.occurredAt),
@@ -1305,7 +1309,12 @@ export class WorkspaceDO extends DurableObject<Env> {
       .exec("SELECT brand_fact_id, text, state, revision FROM brand_fact WHERE deal_id = ? ORDER BY rowid", deal.dealId)
       .toArray();
     const todoRows = this.sql()
-      .exec("SELECT todo_id, text, state, revision FROM todo WHERE deal_id = ? ORDER BY rowid", deal.dealId)
+      .exec(
+        "SELECT todo_id, text, state, revision FROM todo WHERE deal_id = ? AND state NOT IN (?, ?) ORDER BY rowid",
+        deal.dealId,
+        TodoState.DONE,
+        TodoState.DISMISSED,
+      )
       .toArray();
     return {
       dealId: deal.dealId,
@@ -1868,10 +1877,11 @@ export class WorkspaceDO extends DurableObject<Env> {
         this.ctx.storage.transactionSync(() => {
           this.sql().exec(
             `INSERT INTO brand_fact (brand_fact_id, draft_id, brand_id, text, pending_id, created_at, deal_id,
-                                       state, source_json, confirmed_at, later_until, revision)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, NULL, 1)
+                                       state, source_json, confirmed_at, later_until, revision, updated_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, NULL, 1, ?)
              ON CONFLICT (brand_fact_id) DO UPDATE SET text = excluded.text,
-               revision = brand_fact.revision + 1, confirmed_at = excluded.confirmed_at`,
+               state = excluded.state, source_json = NULL, confirmed_at = excluded.confirmed_at,
+               later_until = NULL, revision = brand_fact.revision + 1, updated_at = excluded.updated_at`,
             factId,
             text(row, "draft_id"),
             brandId,
@@ -1880,6 +1890,7 @@ export class WorkspaceDO extends DurableObject<Env> {
             createdAt,
             dealId,
             BrandFactState.CONFIRMED,
+            createdAt,
             createdAt,
           );
           this.sql().exec(
@@ -2034,11 +2045,13 @@ export class WorkspaceDO extends DurableObject<Env> {
           );
         }
         const next = revision + 1;
+        const nowIso = new Date().toISOString();
         this.sql().exec(
-          "UPDATE brand_fact SET state = ?, confirmed_at = ?, later_until = NULL, revision = ? WHERE brand_fact_id = ?",
+          "UPDATE brand_fact SET state = ?, confirmed_at = ?, later_until = NULL, revision = ?, updated_at = ? WHERE brand_fact_id = ?",
           BrandFactState.CONFIRMED,
-          new Date().toISOString(),
+          nowIso,
           next,
+          nowIso,
           brandFactId,
         );
         const updated = this.sql().exec("SELECT * FROM brand_fact WHERE brand_fact_id = ?", brandFactId).toArray()[0];

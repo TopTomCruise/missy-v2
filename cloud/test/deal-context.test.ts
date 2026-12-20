@@ -601,4 +601,66 @@ describe("更新狀況套用後的下一場草稿（票 #223）", () => {
     expect(context?.facts?.[0]).toEqual({ text: "最新取代內容", state: "customer_hope" });
     expect(context?.facts?.some((fact) => fact.text === "舊事實0")).toBe(false);
   });
+
+  it("取代後再補答：內容以補答為準、業務補充來源清掉，且排到最新", async () => {
+    const workspace = uniqueWorkspace();
+    const token = await tokenFor(workspace);
+    const setup = makeApp();
+    const deal = await createDeal(setup, token, workspace, "cm_ctx_replace_answer_deal", "五店擴點");
+    const seedApp = appWithPlan({
+      ...FIXED_DRAFT_PLAN,
+      brandId: BRAND_QINGHE,
+      dealId: deal.dealId,
+      customerHopes: [],
+    });
+    const draft = await createDraft(seedApp, token, "rec_ctx_replace_answer", BRAND_QINGHE);
+    const first = await answerPending(setup, token, workspace, draft, "budget_owner", "第一次答案", "cm_ctx_reanswer_first");
+    expect(first.body.status).toBe("RECEIPT_STATUS_APPLIED");
+    const firstSnapshot = await snapshotOf(setup, token, deal.dealId);
+    const fact = firstSnapshot.facts.find((item) => item.text === "第一次答案");
+    if (fact === undefined) throw new Error("missing first fact");
+    const quote = "改成取代";
+    const updateApp = makeApp({
+      providers: createFakeProviders({
+        llm: {
+          dealUpdate: () => ({
+            items: [{ kind: "replace_fact", factId: fact.brandFactId, text: "取代後的內容", quote }],
+          }),
+        },
+      }),
+    });
+    const created = await createSuggestion(updateApp, token, deal.dealId, quote, "cm_ctx_reanswer_replace");
+    await applySuggestion(updateApp, token, workspace, deal.dealId, created.suggestionId, "cm_ctx_reanswer_apply");
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    const second = await answerPending(setup, token, workspace, draft, "quant_target", "後來的新事實", "cm_ctx_reanswer_second");
+    expect(second.body.status).toBe("RECEIPT_STATUS_APPLIED");
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    const again = await answerPending(
+      setup,
+      token,
+      workspace,
+      draft,
+      "budget_owner",
+      "補答後的最新內容",
+      "cm_ctx_reanswer_again",
+      "2",
+    );
+    expect(again.body.status).toBe("RECEIPT_STATUS_APPLIED");
+    const after = await snapshotOf(setup, token, deal.dealId);
+    const updated = after.facts.find((item) => item.brandFactId === fact.brandFactId);
+    expect(updated?.text).toBe("補答後的最新內容");
+    expect(updated?.state).toBe("BRAND_FACT_STATE_CONFIRMED");
+    expect(updated?.source).toBeUndefined();
+    expect(updated?.laterUntil).toBeUndefined();
+    expect(updated?.revision).toBe("3");
+
+    const seen: DraftRequest[] = [];
+    const next = appWithPlan(secondMeetingPlan(deal.dealId), seen);
+    await createDraft(next, token, "rec_ctx_reanswer_next", BRAND_QINGHE);
+    const context = seen[0]?.deals?.find((candidate) => candidate.dealId === deal.dealId);
+    expect(context?.facts).toEqual([
+      { text: "補答後的最新內容", state: "confirmed" },
+      { text: "後來的新事實", state: "confirmed" },
+    ]);
+  });
 });

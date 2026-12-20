@@ -41,7 +41,7 @@ interface SimTodo {
   readonly todoId: string;
   readonly dealId: string | null;
   readonly text: string;
-  readonly state: "suggested" | "added" | "done";
+  readonly state: "suggested" | "added" | "done" | "dismissed";
   readonly revision: number;
   readonly closeSuggestionId: string | null;
 }
@@ -81,6 +81,17 @@ const SUGGESTIONS: readonly SimSuggestion[] = [
       { kind: "replace_fact", factId: "bfact_f2", text: "s2-f2", quote: "q2", baseRevision: 2 },
       { kind: "close_todo", todoId: "todo_t2", quote: "q2", baseRevision: 2 },
       { kind: "add_fact", text: "s2-add", quote: "q2" },
+    ],
+  },
+  {
+    suggestionId: "sugg_oracle_3",
+    dealId: DEAL_A,
+    status: "pending",
+    storedResults: null,
+    items: [
+      { kind: "close_todo", todoId: "todo_t3", quote: "q3", baseRevision: 3 },
+      { kind: "close_todo", todoId: "todo_t4", quote: "q3", baseRevision: 4 },
+      { kind: "add_fact", text: "s3-add", quote: "q3" },
     ],
   },
 ];
@@ -124,6 +135,8 @@ function initialTodos(): SimTodo[] {
   return [
     { todoId: "todo_t1", dealId: DEAL_A, text: "t1-old", state: "suggested", revision: 1, closeSuggestionId: null },
     { todoId: "todo_t2", dealId: DEAL_A, text: "t2-old", state: "added", revision: 2, closeSuggestionId: null },
+    { todoId: "todo_t3", dealId: DEAL_A, text: "t3-old", state: "done", revision: 3, closeSuggestionId: "sugg_previous" },
+    { todoId: "todo_t4", dealId: DEAL_A, text: "t4-old", state: "dismissed", revision: 4, closeSuggestionId: null },
   ];
 }
 
@@ -144,14 +157,14 @@ function freshReferenceState(): SimState {
 }
 
 type Op =
-  | { readonly kind: "apply"; readonly suggestion: 0 | 1; readonly slot: 0 | 1 | 2 }
+  | { readonly kind: "apply"; readonly suggestion: 0 | 1 | 2; readonly slot: 0 | 1 | 2 }
   | { readonly kind: "human_fact"; readonly fact: 0 | 1; readonly action: "edit" | "promote" | "move" }
-  | { readonly kind: "human_todo"; readonly todo: 0 | 1; readonly action: "complete" | "add" | "move" };
+  | { readonly kind: "human_todo"; readonly todo: 0 | 1; readonly action: "complete" | "add" | "remove" | "move" };
 
 const opArb: fc.Arbitrary<Op> = fc.oneof(
   fc.record({
     kind: fc.constant("apply" as const),
-    suggestion: fc.constantFrom<0 | 1>(0, 1),
+    suggestion: fc.constantFrom<0 | 1 | 2>(0, 1, 2),
     slot: fc.constantFrom<0 | 1 | 2>(0, 1, 2),
   }),
   fc.record({
@@ -162,7 +175,7 @@ const opArb: fc.Arbitrary<Op> = fc.oneof(
   fc.record({
     kind: fc.constant("human_todo" as const),
     todo: fc.constantFrom<0 | 1>(0, 1),
-    action: fc.constantFrom<"complete" | "add" | "move">("complete", "add", "move"),
+    action: fc.constantFrom<"complete" | "add" | "remove" | "move">("complete", "add", "remove", "move"),
   }),
 );
 
@@ -353,7 +366,9 @@ function runProduction(ops: readonly Op[]): { steps: StepObservation[]; finalSta
           ? { ...current, dealId: current.dealId === DEAL_A ? DEAL_B : DEAL_A, revision: current.revision + 1 }
           : op.action === "complete"
             ? { ...current, state: "done", revision: current.revision + 1, closeSuggestionId: null }
-            : { ...current, state: "added", revision: current.revision + 1, closeSuggestionId: null };
+            : op.action === "remove"
+              ? { ...current, state: "dismissed", revision: current.revision + 1, closeSuggestionId: null }
+              : { ...current, state: "added", revision: current.revision + 1, closeSuggestionId: null };
       state.todos = state.todos.map((todo) => (todo.todoId === targetId ? next : todo));
       steps.push({ result: { kind: "replayed", results: [] }, state: summarize(state, transitions) });
       return;
@@ -381,7 +396,12 @@ function runProduction(ops: readonly Op[]): { steps: StepObservation[]; finalSta
       expiresAt: EXPIRES_AT,
       items: suggestion.items,
       facts: state.facts,
-      todos: state.todos.map((todo) => ({ todoId: todo.todoId, dealId: todo.dealId, revision: todo.revision })),
+      todos: state.todos.map((todo) => ({
+        todoId: todo.todoId,
+        dealId: todo.dealId,
+        revision: todo.revision,
+        finished: todo.state === "done" || todo.state === "dismissed",
+      })),
       storedResults: suggestion.storedResults,
       nowMs: NOW_MS,
       nextFactId: (index) => `${suggestion.suggestionId}_add_${index}`,
@@ -456,7 +476,7 @@ function referenceApply(
       outcomes.push({ index, applied: false, reason: "target_not_in_deal", previousFact: null });
       return;
     }
-    if (target.revision !== item.baseRevision) {
+    if ((target.state === "done" || target.state === "dismissed") || target.revision !== item.baseRevision) {
       outcomes.push({ index, applied: false, reason: "target_changed", previousFact: null });
       return;
     }
@@ -527,6 +547,9 @@ function runReference(ops: readonly Op[]): { steps: StepObservation[]; finalStat
         }
         if (op.action === "complete") {
           return { ...todo, state: "done" as const, revision: todo.revision + 1, closeSuggestionId: null };
+        }
+        if (op.action === "remove") {
+          return { ...todo, state: "dismissed" as const, revision: todo.revision + 1, closeSuggestionId: null };
         }
         return { ...todo, state: "added" as const, revision: todo.revision + 1, closeSuggestionId: null };
       });
@@ -622,3 +645,30 @@ oracleProperty<readonly Op[], ExpectedTrace>({
   },
 });
 
+const FINISHED_TODO_STATEMENT =
+  "For every 任意順序的操作（含人工完成、人工移除、前一份建議收掉與套用建議），DONE 與 DISMISSED 的待辦不會因為套用建議而改變：目標已結束時該項不套用且原因為 target_changed（即使版本相同），狀態、版本與 closeSource 保持不變，其他項目照套。";
+const FINISHED_TODO_AUTHORITY =
+  "票 #223 退修第 2 項「DONE 與 DISMISSED 的待辦不列給模型、套用時再擋一次當成目標已被改過」與 contract/proto/missy/v2/todo.proto TodoState。";
+const FINISHED_TODO_LIMITS =
+  "只檢查記憶體狀態機的套用決策（decideDealUpdateApply）對已結束待辦的保護；不檢查模型上下文過濾、提示詞或 SQLite 寫入（那些在 cloud/test/deal-update.test.ts 與 deal-update-protocol.test.ts）。";
+
+oracleProperty<readonly Op[], ExpectedTrace>({
+  id: "deal-update.finished-todo-never-changes",
+  law: { statement: FINISHED_TODO_STATEMENT, authority: FINISHED_TODO_AUTHORITY, limits: FINISHED_TODO_LIMITS },
+  histories: { arbitrary: fc.array(opArb, { minLength: 1, maxLength: 10 }), runs: 60, fixedSeeds: [31, 47] },
+  model(ops) {
+    return runReference(ops);
+  },
+  driver(ops, observe) {
+    const trace = runProduction(ops);
+    observe("steps", trace.steps);
+    observe("finalState", trace.finalState);
+  },
+  check(_ops, trace, expected) {
+    return (
+      differs("steps", FINISHED_TODO_STATEMENT, observed(trace, "steps"), expected.steps, "已結束的待辦因套用建議而改變") ??
+      differs("finalState", FINISHED_TODO_STATEMENT, observed(trace, "finalState"), expected.finalState, "最終狀態與參考模型不一致") ??
+      pass
+    );
+  },
+});

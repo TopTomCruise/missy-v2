@@ -29,6 +29,8 @@ export interface ApplyTodoSnapshot {
   readonly todoId: string;
   readonly dealId: string | null;
   readonly revision: number;
+  /** DONE 或 DISMISSED：已結束的待辦不再被建議改寫。 */
+  readonly finished: boolean;
 }
 
 export interface ApplyItemOutcome {
@@ -142,7 +144,6 @@ export function decideDealUpdateApply(input: DecideDealUpdateApplyInput): DealUp
           ...target,
           text: item.text,
           revision: target.revision + 1,
-          draftId: "",
           updatedAt: nowIso,
           laterUntil: null,
         });
@@ -162,11 +163,11 @@ export function decideDealUpdateApply(input: DecideDealUpdateApplyInput): DealUp
           results.push(skipped(index, "target_not_in_deal"));
           break;
         }
-        if (target.revision !== item.baseRevision) {
+        if (target.finished || target.revision !== item.baseRevision) {
           results.push(skipped(index, "target_changed"));
           break;
         }
-        todos.set(target.todoId, { ...target, revision: target.revision + 1 });
+        todos.set(target.todoId, { ...target, revision: target.revision + 1, finished: true });
         results.push({ index, applied: true, reason: null, previousFact: null });
         changes.push({
           kind: "close_todo",
