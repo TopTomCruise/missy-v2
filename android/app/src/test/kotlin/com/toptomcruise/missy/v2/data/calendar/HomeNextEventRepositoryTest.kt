@@ -255,6 +255,33 @@ class HomeNextEventRepositoryTest {
     }
 
     @Test
+    fun refreshCalendarPermissionWhenAlreadyAllowedRereadsSoRescheduledEventShowsUpdated() {
+        val source = FakeSource(calendars, listOf(event("work", "ev_next", "晴禾選品・五店擴點討論")))
+        val repo = repository(Vault(testDatabase(), clock, { taipei }), source) { true }
+        awaitCalendarReady(repo)
+        repo.setCalendarSelected("work", true)
+        awaitHome(repo) { it.nextEvent is NextEventUi.Present }
+        val readsBefore = source.eventRequests.size
+
+        // 在別的 App 改時間後回到前景：權限仍允許，MainActivity.onResume 只呼叫 refreshCalendarPermission()。
+        source.events = listOf(
+            event(
+                "work",
+                "ev_next",
+                "晴禾選品・五店擴點討論",
+                start = "2026-12-18T07:30:00Z",
+                end = "2026-12-18T08:30:00Z",
+            ),
+        )
+        repo.refreshCalendarPermission()
+        await { source.eventRequests.size > readsBefore }
+        await { repo.calendarSnapshot()?.events?.singleOrNull()?.startMs == Instant.parse("2026-12-18T07:30:00Z").toEpochMilli() }
+        val moved = awaitHome(repo) { (it.nextEvent as? NextEventUi.Present)?.updated == true }.nextEvent as NextEventUi.Present
+        assertEquals("15:30–16:30", moved.timeLabel)
+        assertEquals("15:30", moved.startClock)
+    }
+
+    @Test
     fun rescheduleMarksSameEventUpdatedClearsOnUnchangedReadAndIsMemoryOnlyOnReopen() {
         val db = testDatabase()
         val source = FakeSource(calendars, listOf(event("work", "ev_next", "晴禾選品・五店擴點討論")))

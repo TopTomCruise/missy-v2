@@ -123,7 +123,11 @@ class CalendarCoordinator(
         }
     }
 
-    /** 系統權限回來或檢查結果變了：新允許就重新讀；被撤銷就立刻停止顯示並清掉舊快照。 */
+    /**
+     * 系統權限回來或檢查結果變了：新允許就重新讀；被撤銷就立刻停止顯示並清掉舊快照。
+     * 已允許時（回到前景 MainActivity.onResume）也重讀一次，行程改時間或新增才跟得上；
+     * 同一時間已在讀就合併，不重複讀。
+     */
     fun refreshPermission() {
         commands.trySend(Command.RefreshPermission)
     }
@@ -220,6 +224,9 @@ class CalendarCoordinator(
                 // 舊請求可能還在路上（撤回後馬上又允許）：讓它回來時只重讀最新權限與選取，不套舊結果。
                 if (inFlight) rerun = true else ensureReadLocked()
             }
+        } else if (autoRead) {
+            // 已允許但回到前景：重讀一次讓改時間／新增的行程進來；inFlight 時 ensureReadLocked 會合併。
+            ensureReadLocked()
         }
     }
 

@@ -221,6 +221,28 @@ class HomeNextEventJourneyTest {
     }
 
     @Test
+    fun returningToForegroundRereadsCalendarAndUpdatesRescheduledCardOnHome() {
+        awaitCalendarReady(repository)
+        repository.setCalendarSelected("work", true)
+        awaitPresenter { (presenter.ui.value.home.nextEvent as? HomeNextEvent.Present)?.title == "晴禾選品・五店擴點討論" }
+        show()
+        waitForText("14:00–15:00")
+        val readsBefore = source.eventReadCount
+
+        // 在 Google 行事曆改到 15:30 後切回 Missy：MainActivity.onResume 呼叫同一條 presenter.refreshCalendarPermission()。
+        source.events = listOf(
+            event("ev_next", "晴禾選品・五店擴點討論", start = "2026-12-18T07:30:00Z", end = "2026-12-18T08:30:00Z"),
+        )
+        presenter.refreshCalendarPermission()
+        compose.waitUntilAtLeastOneExists(textContains("15:30–16:30"), 10_000)
+        compose.waitUntilAtLeastOneExists(textContains("已更新"), 10_000)
+        waitForText("行程改到 15:30，下一場已更新")
+        assertTrue("回到前景要真的重讀行事曆", source.eventReadCount > readsBefore)
+        compose.onAllNodes(hasTestTag("home-next-card:updated")).assertCountEquals(1)
+        compose.onAllNodes(textContains("14:00–15:00")).assertCountEquals(0)
+    }
+
+    @Test
     fun rescheduleSameEventUpdatesOneCardInPlaceWithSnackbarThenClearsOnUnchangedReread() {
         awaitCalendarReady(repository)
         repository.setCalendarSelected("work", true)
@@ -418,11 +440,15 @@ class HomeNextEventJourneyTest {
         )
         @Volatile var events: List<CalendarEvent> = emptyList()
         @Volatile var calendarsHandler: () -> List<DeviceCalendar> = { calendars }
+        @Volatile var eventReadCount: Int = 0
+            private set
 
         override fun calendars(): List<DeviceCalendar> = calendarsHandler()
 
-        override fun events(calendarIds: Set<String>, fromMs: Long, untilMs: Long): List<CalendarEvent> =
-            events.filter { it.calendarId in calendarIds }
+        override fun events(calendarIds: Set<String>, fromMs: Long, untilMs: Long): List<CalendarEvent> {
+            eventReadCount += 1
+            return events.filter { it.calendarId in calendarIds }
+        }
     }
 
     private fun awaitCalendarReady(repo: MissyRepository) {
