@@ -1,0 +1,1386 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Missy V2 匯入音檔（票 #188、#189）— 互動示意稿</title>
+<style>
+/* Tokens: DESIGN.md §3 */
+:root {
+  --canvas: #E9EBEC; --raised: #FFFFFF; --raised-glass: rgba(255,255,255,0.80);
+  --nav-glass-fallback: rgba(255,255,255,0.92); --missy-entry: rgba(255,255,255,0.92);
+  --sunken: #E0E3E4; --border-subtle: #E2E5E6; --border-strong: #D3D7D9; --border-ui: #7D7C82;
+  --ink: #26222F; --mut: #595D61; --inv: #FFFFFF; --icon-muted: #7D7C82;
+  --pen: #2F5FD0; --pen-tint: #E8EEFC;
+  --hl: #EBB800; --hl-tint: #FFF4C2; --hl-text: #735600;
+  --done: #237A49; --done-tint: #E6F3EC;
+  --now: #EC5216; --now-text: #B23C0B; --now-tint: #FFEDE5;
+  --rec: #D42F25; --scrim: rgba(38,34,47,0.36);
+  --missy: #A39DBC; --missy-tint: #E9E6F0; --missy-glow: #CFC8E6; --blush: #F4B9C1;
+  --stack-1: #F4F5F6; --stack-2: #EEF0F1;
+  --sky-day-0: #E3DDF2; --sky-day-1: #EFE3EA;
+  --b1-ink: #8A5426; --b1-tint: #F6E9DC;
+  --b2-ink: #3B7354; --b2-tint: #E3F0E8;
+  --b3-ink: #9A3F2E; --b3-tint: #F5E3DF;
+  --shadow-next: 0 8px 24px -12px rgba(38,34,47,0.18);
+  --shadow-missy: 0 8px 22px rgba(163,157,188,0.38);
+  --shadow-sheet: 0 -8px 32px rgba(38,34,47,0.12);
+  --ease-enter: cubic-bezier(0.23,1,0.32,1);
+  --ease-sheet: cubic-bezier(0.32,0.72,0,1);
+  --k: 1; --pw: 412px;
+}
+*, *::before, *::after { box-sizing: border-box; }
+html, body { margin: 0; padding: 0; }
+body { background: #F4F4F5; color: var(--ink); font-family: "Noto Sans TC","PingFang TC","Microsoft JhengHei",system-ui,sans-serif; -webkit-font-smoothing: antialiased; overflow-x: hidden; }
+button, input, textarea { font: inherit; color: inherit; }
+button { text-align: inherit; }
+button:focus-visible, input:focus-visible, textarea:focus-visible, [tabindex="0"]:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+.nw { white-space: nowrap; }
+.no { min-width: 0; overflow-wrap: anywhere; }
+.tnum { font-variant-numeric: tabular-nums; }
+[hidden] { display: none !important; }
+.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0,0,0,0); white-space: nowrap; border: 0; }
+
+/* ---------- 示意稿外殼（不是 App 畫面） ---------- */
+.page { max-width: 1240px; margin: 0 auto; padding: 20px 20px 64px; }
+.page-head h1 { font-size: 22px; line-height: 30px; font-weight: 600; margin: 0 0 4px; }
+.honest { font-size: 14px; line-height: 1.65; color: var(--mut); margin: 0 0 12px; }
+.honest b { color: var(--ink); }
+.ctrl { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; background: var(--raised); border: 1px solid var(--border-subtle); border-radius: 16px; padding: 10px 14px; margin-bottom: 16px; position: sticky; top: 8px; z-index: 100; }
+.ctrl label { font-size: 13px; font-weight: 700; color: var(--mut); display: inline-flex; gap: 8px; align-items: center; }
+.seg { display: inline-flex; background: var(--sunken); border-radius: 12px; padding: 3px; gap: 2px; }
+.seg button { border: 0; background: transparent; border-radius: 9px; min-height: 36px; padding: 0 12px; font-size: 13px; font-weight: 600; cursor: pointer; }
+.seg button.on { background: var(--raised); box-shadow: 0 1px 2px rgba(38,34,47,0.12); }
+.ctrl select { min-height: 36px; border-radius: 10px; border: 1.5px solid var(--border-strong); background: var(--raised); padding: 0 8px; font-size: 14px; max-width: 100%; }
+.mbtn { min-height: 36px; border-radius: 18px; border: 1.5px solid var(--border-strong); background: var(--raised); padding: 0 12px; font-size: 13px; font-weight: 600; cursor: pointer; }
+.layout { display: grid; grid-template-columns: minmax(0, var(--pw)) minmax(0,1fr); gap: 24px; align-items: start; }
+@media (max-width: 980px) { .layout { grid-template-columns: minmax(0,1fr); } }
+.side { display: grid; gap: 12px; min-width: 0; }
+.panel { background: var(--raised); border: 1px solid var(--border-subtle); border-radius: 16px; padding: 12px 14px; }
+.panel > summary { cursor: pointer; font-weight: 700; font-size: 15px; min-height: 36px; display: flex; align-items: center; }
+.panel h3 { font-size: 15px; margin: 4px 0 8px; }
+.sim-row { display: flex; flex-wrap: wrap; gap: 8px; }
+.cur-state { font-size: 14px; line-height: 1.65; }
+.cur-state b { font-size: 16px; }
+.cur-state dl { display: grid; grid-template-columns: 84px minmax(0,1fr); gap: 4px 8px; margin: 8px 0 0; }
+.cur-state dt { color: var(--mut); font-weight: 700; font-size: 13px; }
+.cur-state dd { margin: 0; overflow-wrap: anywhere; }
+.flow-rail { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 4px; }
+.flow-rail span { font-size: 12px; font-weight: 700; padding: 4px 8px; border-radius: 8px; background: var(--sunken); }
+.flow-rail span.on { background: var(--ink); color: var(--inv); }
+.state-nav { display: grid; gap: 10px; }
+.state-nav .grp { font-size: 12px; font-weight: 700; color: var(--mut); margin-top: 4px; }
+.state-nav .btns { display: flex; flex-wrap: wrap; gap: 6px; }
+.state-nav button { border: 1.5px solid var(--border-strong); background: var(--raised); border-radius: 10px; min-height: 36px; padding: 4px 10px; font-size: 13px; cursor: pointer; text-align: left; }
+.state-nav button.on { border-color: var(--ink); background: var(--ink); color: var(--inv); }
+.tscroll { overflow-x: auto; max-height: 70vh; }
+.slist { width: 100%; border-collapse: collapse; font-size: 13px; line-height: 1.55; }
+.slist th, .slist td { border-top: 1px solid var(--border-subtle); padding: 8px 6px; vertical-align: top; text-align: left; }
+.slist th { font-size: 12px; color: var(--mut); position: sticky; top: 0; background: var(--raised); }
+.slist td:first-child { white-space: nowrap; font-weight: 700; }
+.ptable { width: 100%; border-collapse: collapse; font-size: 13px; line-height: 1.5; }
+.ptable th, .ptable td { text-align: left; vertical-align: top; padding: 4px 8px 4px 0; border-bottom: 1px solid var(--border-subtle); }
+.ptable .cat td { background: var(--sunken); font-weight: 700; padding: 4px 8px; }
+.ptable td:nth-child(2) { white-space: normal; }
+.qlist { margin: 0; padding-left: 20px; font-size: 14px; line-height: 1.65; }
+.qlist li { margin-bottom: 8px; }
+.gap-list { margin: 0; padding-left: 20px; font-size: 13px; line-height: 1.6; }
+.gap-list li { margin-bottom: 8px; }
+.gap-list b { color: var(--ink); }
+code { font-family: ui-monospace, "Cascadia Mono", Consolas, monospace; font-size: 12px; background: var(--sunken); padding: 1px 4px; border-radius: 4px; }
+
+/* ---------- 手機（寬度由 --pw 控制：預設 412px，可切 360px 檢查） ---------- */
+.phone { width: var(--pw); height: 915px; border-radius: 28px; overflow: hidden; overflow: clip; position: relative; background: var(--canvas); isolation: isolate; font-size: calc(16px * var(--k)); line-height: 1.5; color: var(--ink); box-shadow: 0 18px 48px -16px rgba(38,34,47,0.22); }
+.phone-screen { position: absolute; inset: 0; display: flex; flex-direction: column; background: var(--canvas); overflow: hidden; overflow: clip; }
+.sky-bg { position: absolute; top: 0; left: 0; right: 0; height: 380px; background: linear-gradient(180deg, var(--sky-day-0) 0%, var(--sky-day-1) 54%, var(--canvas) 100%); z-index: 0; pointer-events: none; }
+.ghost-word { position: absolute; right: -18px; top: 34px; font-size: calc(176px * var(--k)); line-height: 0.95; font-weight: 900; color: rgba(38,34,47,0.05); z-index: 0; pointer-events: none; user-select: none; font-variant-numeric: tabular-nums; }
+.sbar { height: 28px; flex: none; display: flex; justify-content: space-between; align-items: center; padding: 0 24px; font-size: calc(13px * var(--k)); font-weight: 600; position: relative; z-index: 4; font-variant-numeric: tabular-nums; }
+.topbar { display: flex; align-items: center; min-height: 56px; padding: 4px 4px 4px 16px; gap: 4px; flex: none; position: relative; z-index: 4; }
+.topbar.has-back { padding-left: 4px; }
+.topbar-title { flex: 1 1 auto; min-width: 0; margin: 0; font-size: calc(26px * var(--k)); line-height: 1.3; font-weight: 500; overflow-wrap: anywhere; }
+.topbar.sub .topbar-title { font-size: calc(18px * var(--k)); line-height: 1.44; font-weight: 600; }
+.topbar-right { display: flex; align-items: center; gap: 2px; flex: none; margin-left: auto; }
+.status-chip { display: inline-flex; align-items: center; min-height: 48px; padding: 0 4px; border: 0; background: transparent; cursor: pointer; font-size: calc(13px * var(--k)); line-height: 1.3; font-weight: 700; color: var(--ink); }
+.status-chip .chip-pill { display: inline-flex; align-items: center; gap: 4px; padding: 4px 8px; border-radius: 999px; background: var(--raised); border: 1px solid var(--border-subtle); white-space: nowrap; }
+.status-dot { width: 8px; height: 8px; border-radius: 50%; flex: none; }
+.status-dot.armed { border: 1.5px solid var(--ink); }
+.ib { width: 48px; height: 48px; border: 0; background: transparent; border-radius: 24px; display: grid; place-items: center; flex: none; cursor: pointer; color: inherit; transition: transform 160ms var(--ease-enter); }
+.ib:active { transform: scale(0.94); }
+svg.i { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; flex: none; display: block; }
+svg.i.right, svg.i.chev { color: var(--icon-muted); }
+svg.i.i14 { width: 14px; height: 14px; }
+svg.i.i18 { width: 18px; height: 18px; }
+.pscr { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; padding: 4px 16px 32px; position: relative; z-index: 2; scrollbar-width: none; overscroll-behavior: contain; }
+.pscr::-webkit-scrollbar { display: none; }
+.pscr.has-fab { padding-bottom: 96px; }
+.pscr.with-nav { padding-bottom: 112px; }
+.pscr.no-nav { padding-bottom: 32px; }
+.pscr.has-bar { padding-bottom: 156px; }
+
+.bnav { position: absolute; left: 0; right: 0; bottom: 0; background: var(--nav-glass-fallback); border-top: 1px solid rgba(255,255,255,0.95); padding: 8px 8px 12px; display: flex; justify-content: space-around; align-items: center; z-index: 12; }
+.bnav-tab { border: 0; background: transparent; display: flex; flex-direction: column; align-items: center; gap: 2px; min-width: 88px; min-height: 52px; color: var(--mut); font-size: calc(12px * var(--k)); font-weight: 700; cursor: pointer; padding: 0; }
+.bnav-tab .np { width: 56px; height: 30px; border-radius: 999px; display: grid; place-items: center; }
+.bnav-tab.on { color: var(--ink); }
+.bnav-tab.on .np { background: var(--ink); color: var(--inv); }
+.bnav-tab svg.i { width: 22px; height: 22px; }
+.missy-nav-btn { width: 64px; height: 64px; border-radius: 50%; border: 1.5px solid #FFF; background: var(--missy-entry); box-shadow: var(--shadow-missy); display: grid; place-items: center; margin-top: -18px; position: relative; cursor: pointer; padding: 0; }
+.fab-missy { position: absolute; right: 16px; bottom: 16px; width: 56px; height: 56px; border-radius: 50%; border: 1.5px solid #FFF; background: var(--missy-entry); box-shadow: var(--shadow-missy); display: grid; place-items: center; z-index: 12; cursor: pointer; padding: 0; transition: transform 160ms var(--ease-enter); }
+.fab-missy:active { transform: scale(0.97); }
+
+/* 字級（12 階，隨 --k 放大） */
+.t-entity { font-size: calc(24px * var(--k)); line-height: 1.34; font-weight: 500; margin: 0; overflow-wrap: anywhere; }
+.t-card { font-size: calc(22px * var(--k)); line-height: 1.32; font-weight: 500; margin: 0; overflow-wrap: anywhere; }
+.t-sec { font-size: calc(18px * var(--k)); line-height: 1.44; font-weight: 600; margin: 0; overflow-wrap: anywhere; }
+.t-row { font-size: calc(16px * var(--k)); line-height: 1.5; font-weight: 500; overflow-wrap: anywhere; }
+.t-body { font-size: calc(16px * var(--k)); line-height: 1.55; font-weight: 400; overflow-wrap: anywhere; margin: 0; }
+.t-meta { font-size: calc(14px * var(--k)); line-height: 1.5; font-weight: 400; color: var(--mut); overflow-wrap: anywhere; margin: 0; }
+.t-lbl { font-size: calc(13px * var(--k)); line-height: 1.4; font-weight: 700; color: var(--mut); overflow-wrap: anywhere; }
+.t-micro { font-size: calc(12px * var(--k)); line-height: 1.34; font-weight: 700; color: var(--mut); overflow-wrap: anywhere; }
+.hl-text { color: var(--hl-text); }
+.ink-text { color: var(--ink); }
+.done-text { color: var(--done); }
+
+/* 動作入口：膠囊、整列、48 圖示 */
+.pill { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 40px; max-width: 100%; border-radius: 18px; padding: 8px 16px; border: 1.5px solid var(--border-strong); background: var(--raised); color: var(--ink); font-size: calc(14px * var(--k)); line-height: 1.35; font-weight: 500; cursor: pointer; position: relative; text-align: center; white-space: normal; transition: transform 160ms var(--ease-enter), background-color 160ms, border-color 160ms; }
+.pill::after { content: ""; position: absolute; inset: -4px -2px; }
+.pill:active { transform: scale(0.97); }
+.pill.ink { background: var(--ink); border-color: var(--ink); color: var(--inv); font-weight: 600; }
+.pill.rec { background: var(--rec); border-color: var(--rec); color: var(--inv); font-weight: 600; }
+.pill.lg { min-height: 48px; border-radius: 24px; padding: 12px 20px; font-size: calc(15px * var(--k)); font-weight: 600; }
+.pill.lg::after { inset: 0; }
+.pill.full { width: 100%; }
+.pill.on { border-color: var(--ink); background: var(--sunken); }
+.pill.sm { min-height: 36px; padding: 4px 12px; font-size: calc(13px * var(--k)); border-radius: 18px; flex: none; white-space: nowrap; }
+.pill.sm::after { inset: -6px -2px; }
+.pill:disabled { background: var(--sunken); border-color: transparent; color: var(--mut); cursor: default; transform: none; }
+.pill:disabled::after { display: none; }
+.pill.ink:disabled { background: var(--sunken); border-color: transparent; color: var(--mut); }
+.pill svg.i { width: 18px; height: 18px; }
+.tap-row { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 56px; padding: 8px 12px; border: 0; background: transparent; border-radius: 16px; cursor: pointer; text-align: left; color: var(--ink); }
+.tap-row-body { flex: 1; min-width: 0; display: grid; gap: 2px; }
+.acts-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.chip-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.meta-line { display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: center; }
+.chip { display: inline-flex; align-items: center; gap: 4px; padding: 4px 8px; border-radius: 8px; font-size: calc(12px * var(--k)); line-height: 1.34; font-weight: 700; white-space: normal; overflow-wrap: anywhere; max-width: 100%; }
+.chip svg.i { width: 14px; height: 14px; }
+.chip-sunk { background: var(--sunken); color: var(--ink); }
+.chip-hl { background: var(--hl-tint); color: var(--hl-text); box-shadow: inset 0 0 0 1.5px rgba(115,86,0,0.6); }
+.chip-done { background: var(--done-tint); color: var(--done); }
+.chip-pen { background: var(--pen-tint); color: var(--pen); }
+.ico-circle { width: 40px; height: 40px; border-radius: 50%; background: var(--sunken); color: var(--ink); display: grid; place-items: center; flex: none; }
+.ico-circle.small { width: 36px; height: 36px; }
+.ico-circle.small svg.i { width: 20px; height: 20px; }
+.mono { border-radius: 50%; display: grid; place-items: center; font-weight: 500; flex: none; line-height: 1; }
+.mono.m28 { width: 28px; height: 28px; font-size: calc(13px * var(--k)); }
+.b1 { background: var(--b1-tint); color: var(--b1-ink); }
+.b2 { background: var(--b2-tint); color: var(--b2-ink); }
+.b3 { background: var(--b3-tint); color: var(--b3-ink); }
+
+/* 卡片與內文 */
+.card { background: var(--raised); border: 1px solid var(--border-subtle); border-radius: 20px; padding: 16px; display: grid; gap: 12px; margin-bottom: 16px; }
+.dcard { background: var(--raised); border-radius: 24px; padding: 16px; display: grid; grid-template-columns: minmax(0,1fr); gap: 12px; position: relative; }
+.dcard.next { box-shadow: var(--shadow-next); }
+.dcard-head { display: flex; align-items: center; gap: 8px; min-width: 0; flex-wrap: wrap; }
+.sec-label { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 24px 0 8px; }
+.sec-label:first-child { margin-top: 4px; }
+.sec-label-sub { margin: 20px 0 8px; }
+.sec-label .t-lbl { color: var(--mut); }
+.todo-card { padding: 4px 16px; gap: 0; }
+.plain-todo { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; padding: 12px 0; }
+.plain-todo + .plain-todo { border-top: 1px solid var(--border-subtle); }
+.plain-todo .t-meta { flex: none; text-align: right; }
+.keep-line { display: flex; gap: 8px; align-items: flex-start; margin: 0 4px 12px; }
+.keep-line svg.i { width: 18px; height: 18px; color: var(--icon-muted); margin-top: 2px; }
+.keep-line span { flex: 1; min-width: 0; }
+
+/* 檔案卡、確認畫面 */
+.file-card { display: grid; grid-template-columns: 40px minmax(0,1fr) auto; gap: 12px; align-items: center; margin-bottom: 12px; padding: 16px; border-radius: 20px; }
+.file-ico { width: 40px; height: 40px; border-radius: 12px; background: var(--sunken); color: var(--ink); display: grid; place-items: center; flex: none; }
+.file-ico svg.i { width: 22px; height: 22px; }
+.file-main { min-width: 0; display: grid; gap: 2px; }
+.file-name { margin: 0; font-size: calc(16px * var(--k)); line-height: 1.5; font-weight: 500; overflow-wrap: anywhere; word-break: break-word; }
+.info-card2 { padding: 4px 16px; gap: 0; }
+.pick-row { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 64px; padding: 12px 0; border: 0; background: transparent; text-align: left; cursor: pointer; color: var(--ink); border-radius: 12px; }
+.pick-row .grow { flex: 1; min-width: 0; display: grid; gap: 4px; }
+.pick-row .val { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; font-size: calc(16px * var(--k)); line-height: 1.5; font-weight: 500; color: var(--ink); overflow-wrap: anywhere; }
+.pick-row .val.hl { color: var(--hl-text); font-weight: 700; }
+.pick-row .val .chip { font-weight: 700; }
+.warn-card { background: var(--hl-tint); border-color: transparent; border-radius: 20px; padding: 16px; gap: 8px; margin-bottom: 12px; }
+.warn-card .t-body { margin: 0; color: var(--ink); }
+.status-card { padding: 16px; gap: 12px; border-radius: 20px; }
+.status-card h2 { margin: 0; }
+.status-card .t-body { margin: 0; }
+.read-card { padding: 16px; }
+.prog-top { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.prog-top .grow { flex: 1; min-width: 0; display: grid; gap: 2px; }
+.prog-top h2 { margin: 0; }
+.prog-card { gap: 14px; }
+.prog-track { height: 10px; border-radius: 999px; background: var(--sunken); overflow: hidden; }
+.prog-fill { height: 100%; width: 100%; border-radius: 999px; background: var(--ink); transform-origin: left center; transform: scaleX(0.28); }
+.prog-line { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
+.action-bar { position: absolute; left: 0; right: 0; bottom: 0; padding: 12px 16px 20px; background: var(--canvas); border-top: 1px solid var(--border-subtle); z-index: 11; display: grid; gap: 8px; }
+.action-bar .reason { margin: 0; text-align: center; }
+.action-bar.two { display: flex; flex-wrap: wrap; gap: 8px; }
+.action-bar.two .pill { flex: 1 1 128px; }
+.action-bar .pill.full { width: 100%; }
+
+/* 設定列、選檔列 */
+.setting-card { padding: 4px 16px; gap: 0; }
+.setting-row { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 56px; padding: 12px 0; border: 0; background: transparent; text-align: left; cursor: pointer; color: var(--ink); border-radius: 12px; }
+.setting-row + .setting-row { border-top: 1px solid var(--border-subtle); }
+.setting-row .grow { flex: 1; min-width: 0; display: grid; gap: 2px; }
+.setting-sec { margin: 20px 0 8px; }
+.setting-sec:first-child { margin-top: 4px; }
+.picker-card { padding: 4px 16px; gap: 0; }
+.pick-file { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 64px; padding: 12px 0; border: 0; background: transparent; text-align: left; cursor: pointer; color: var(--ink); border-radius: 12px; }
+.pick-file + .pick-file { border-top: 1px solid var(--border-subtle); }
+.pick-file .grow { flex: 1; min-width: 0; display: grid; gap: 2px; }
+
+/* 日期面板 */
+.sheet-body.date-sheet-body { gap: 10px; padding: 8px 8px 12px; }
+.month-nav { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 0 8px; }
+.month-label { font-size: calc(16px * var(--k)); line-height: 1.5; font-weight: 600; font-variant-numeric: tabular-nums; }
+.cal-grid { display: grid; grid-template-columns: repeat(7, minmax(0,1fr)); gap: 0; }
+.dow-row span { display: grid; place-items: center; min-height: 24px; font-size: calc(12px * var(--k)); line-height: 1.34; font-weight: 700; color: var(--mut); }
+.day-btn { position: relative; border: 0; background: transparent; width: 100%; min-height: 48px; border-radius: 12px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; cursor: pointer; color: var(--ink); font-size: calc(16px * var(--k)); line-height: 1.2; font-variant-numeric: tabular-nums; transition: background-color 160ms, transform 160ms var(--ease-enter); }
+.day-btn:active { transform: scale(0.97); }
+.day-btn.today { color: var(--now-text); font-weight: 700; }
+.day-btn.sel { background: var(--ink); color: var(--inv); font-weight: 700; }
+.today-dot { width: 4px; height: 4px; border-radius: 50%; background: var(--now); }
+.day-btn.sel .today-dot { background: var(--inv); }
+.day-empty { min-height: 48px; }
+.sheet-scrim { position: absolute; inset: 0; background: var(--scrim); z-index: 40; animation: fadeIn 200ms ease-out; }
+.missy-sheet { position: absolute; left: 0; right: 0; bottom: 0; background: var(--raised); border-radius: 24px 24px 0 0; box-shadow: var(--shadow-sheet); max-height: 92%; display: flex; flex-direction: column; z-index: 41; overflow: hidden; color: var(--ink); }
+.sheet-handle { width: 36px; height: 4px; border-radius: 999px; background: var(--border-strong); margin: 8px auto 2px; flex: none; }
+.sheet-head { display: flex; align-items: center; min-height: 56px; padding: 0 4px 0 16px; gap: 8px; flex: none; border-bottom: 1px solid var(--border-subtle); }
+.sheet-head h4 { flex: 1; min-width: 0; margin: 0; font-size: calc(18px * var(--k)); line-height: 1.44; font-weight: 600; overflow-wrap: anywhere; }
+.sheet-body { flex: 1; min-height: 0; overflow-y: auto; padding: 16px; display: grid; gap: 14px; align-content: start; overscroll-behavior: contain; }
+.sheet-actions { flex: none; padding: 12px 16px 20px; display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; border-top: 1px solid var(--border-subtle); background: var(--raised); }
+.sheet-actions .pill { flex: 1 1 auto; }
+.sheet-in { animation: sheetIn 420ms var(--ease-sheet); }
+@keyframes sheetIn { from { transform: translateY(100%); } to { transform: none; } }
+@keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+
+/* 首頁：下一場入口＋處理中＋草稿卡 */
+.rec-slot { display: grid; gap: 12px; margin-bottom: 16px; padding: 16px; }
+.next-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.next-kicker, .next-when { color: var(--now-text); }
+.next-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.next-meta .time { font-size: calc(18px * var(--k)); line-height: 1.44; font-weight: 500; }
+.proc-home-card { margin-bottom: 16px; }
+.proc-head { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.proc-head .grow { flex: 1; min-width: 0; display: grid; gap: 4px; }
+.proc-inner { display: flex; align-items: center; gap: 12px; background: var(--sunken); border-radius: 12px; padding: 12px; min-width: 0; flex-wrap: wrap; }
+.proc-inner .grow { flex: 1 1 140px; min-width: 0; display: grid; gap: 2px; }
+.proc-inner .pill { flex: none; }
+.seg-bar { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 3px; }
+.seg-bar i { height: 8px; border-radius: 999px; background: var(--border-strong); }
+.seg-bar i.ok { background: var(--ink); }
+.seg-bar i.now { background: var(--missy); }
+.seg-bar i.hl { background: var(--hl); box-shadow: inset 0 0 0 1.5px rgba(115,86,0,0.6); }
+.seg-track { display: grid; gap: 3px; margin-top: 4px; }
+.seg-track i { height: 8px; border-radius: 999px; background: var(--border-strong); }
+.seg-track i.ok { background: var(--ink); }
+.seg-track i.now { background: var(--missy); }
+.seg-track i.hl { background: var(--hl); box-shadow: inset 0 0 0 1.5px rgba(115,86,0,0.6); }
+
+/* 草稿卡（首頁） */
+.draft-home { padding: 20px; gap: 12px; }
+.draft-top { display: flex; align-items: flex-start; gap: 4px; }
+.draft-top .tap-body { flex: 1; min-width: 0; display: grid; gap: 8px; border: 0; background: transparent; padding: 0; text-align: left; cursor: pointer; color: inherit; }
+.draft-top .ib { margin-top: -8px; margin-right: -8px; flex: none; }
+.draft-peek { height: 36px; overflow: hidden; display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; pointer-events: none; -webkit-mask-image: linear-gradient(180deg, rgba(0,0,0,1) 30%, rgba(0,0,0,0) 100%); mask-image: linear-gradient(180deg, rgba(0,0,0,1) 30%, rgba(0,0,0,0) 100%); }
+.draft-peek .pk-txt { display: grid; gap: 2px; min-width: 0; }
+.draft-peek svg.i { margin-top: 2px; }
+.draft-acts { display: flex; align-items: flex-end; gap: 4px; }
+.draft-acts .acts-row { flex: 1; min-width: 0; }
+.draft-acts .pill.lg { flex: 1 1 auto; }
+.draft-expand { width: 48px; height: 48px; border: 0; background: transparent; display: grid; place-items: center; cursor: pointer; flex: none; padding: 0; }
+.draft-expand .arrow { width: 36px; height: 36px; border-radius: 50%; border: 1.5px solid var(--border-strong); background: var(--raised); display: grid; place-items: center; transition: transform 200ms var(--ease-enter); color: var(--ink); }
+.draft-expand .arrow.up { transform: rotate(180deg); }
+.draft-expand .arrow svg.i { width: 22px; height: 22px; }
+.in-exp { background: var(--sunken); border-radius: 12px; padding: 4px; display: grid; }
+.in-exp .tap-row { min-height: 56px; }
+.in-exp .tap-row + .tap-row { border-top: 1px solid var(--border-subtle); }
+
+/* 處理進度 */
+.call-summary { display: flex; align-items: center; gap: 12px; padding: 12px; margin-bottom: 4px; }
+.call-summary .grow { flex: 1; min-width: 0; display: grid; gap: 4px; }
+.proc-hero { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 8px; padding: 12px 0 18px; position: relative; }
+.proc-hero .t-sec, .proc-hero .t-meta { overflow-wrap: anywhere; }
+.proc-halo { position: absolute; width: 148px; height: 148px; border-radius: 50%; background: radial-gradient(circle, rgba(207,200,230,0.65) 0%, rgba(207,200,230,0) 70%); top: -8px; pointer-events: none; }
+.proc-hero > svg { position: relative; }
+.step-card { padding: 16px 16px 4px; }
+.step-row { display: grid; grid-template-columns: 28px minmax(0,1fr); gap: 10px; align-items: stretch; }
+.step-axis { display: flex; flex-direction: column; align-items: center; }
+.step-dot { width: 18px; height: 18px; border-radius: 50%; display: grid; place-items: center; flex: none; margin-top: 3px; }
+.step-dot svg.i { width: 12px; height: 12px; stroke-width: 2.6; }
+.step-dot.done { background: var(--done); color: #FFF; }
+.step-dot.active { background: var(--missy); box-shadow: 0 0 0 4px var(--missy-tint); }
+.step-dot.fix { background: var(--hl); color: var(--hl-text); box-shadow: inset 0 0 0 1.5px rgba(115,86,0,0.6); }
+.step-dot.wait { border: 2px solid var(--border-strong); background: var(--canvas); }
+.step-wave { flex: 1; width: 12px; min-height: 22px; margin: 4px 0; background-repeat: repeat-y; background-position: center top; background-size: 10px 20px; }
+.step-wave.done { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='20' viewBox='0 0 10 20'%3E%3Cpath d='M5 0 C8 4 8 6 5 10 C2 14 2 16 5 20' fill='none' stroke='%2326222F' stroke-width='2' stroke-linecap='round'/%3E%3C/svg%3E"); }
+.step-wave.wait { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='20' viewBox='0 0 10 20'%3E%3Cpath d='M5 0 C8 4 8 6 5 10 C2 14 2 16 5 20' fill='none' stroke='%23D3D7D9' stroke-width='2' stroke-linecap='round'/%3E%3C/svg%3E"); }
+.step-row:last-child .step-wave { display: none; }
+.step-body { padding-bottom: 14px; min-width: 0; display: grid; gap: 4px; align-content: start; }
+.fix-card { gap: 8px; }
+.fix-head { display: flex; align-items: flex-start; gap: 10px; min-width: 0; }
+.fix-head h3 { margin: 0; min-width: 0; flex: 1; }
+.status-ic { display: grid; place-items: center; flex: none; }
+.status-ic svg.i { width: 24px; height: 24px; }
+.status-ic.warn { color: var(--hl-text); }
+.fix-acts { justify-content: flex-end; margin-top: 2px; }
+
+/* 快訊 */
+.snack-wrap { position: absolute; left: 12px; right: 12px; z-index: 50; }
+.snack { background: var(--ink); color: var(--inv); border-radius: 16px; min-height: 48px; display: flex; align-items: center; gap: 8px; padding: 10px 16px; font-size: calc(14px * var(--k)); line-height: 1.4; animation: snackIn 200ms var(--ease-enter); }
+.snack > span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+@keyframes snackIn { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: none; } }
+.grow-in { animation: growIn 200ms var(--ease-enter); }
+@keyframes growIn { from { opacity: 0; transform: translateY(-6px); } to { opacity: 1; transform: none; } }
+
+/* 動效（只動 transform / opacity；減少動態降為 ≤150ms 淡入） */
+body.rm .pill, body.rm .ib, body.rm .day-btn, body.rm .fab-missy, body.rm .draft-expand .arrow { transition: none !important; }
+body.rm .draft-expand .arrow { transform: none !important; }
+body.rm :is(.grow-in, .sheet-in, .snack, .sheet-scrim) { animation: rmFade 150ms ease-out !important; }
+@keyframes rmFade { from { opacity: 0; } to { opacity: 1; } }
+body.rm .pill:active, body.rm .ib:active, body.rm .day-btn:active, body.rm .fab-missy:active { transform: none; }
+@media (prefers-reduced-motion: reduce) {
+  .pill, .ib, .day-btn, .fab-missy, .draft-expand .arrow { transition: none !important; }
+  .draft-expand .arrow { transform: none !important; }
+  :is(.grow-in, .sheet-in, .snack, .sheet-scrim) { animation: rmFade 150ms ease-out !important; }
+  .pill:active, .ib:active, .day-btn:active, .fab-missy:active { transform: none; }
+}
+
+/* 截圖模式：只留 412×915 App 畫面 */
+body.shot { background: var(--canvas); overflow: hidden; }
+body.shot .page { padding: 0; max-width: none; margin: 0; }
+body.shot .page-head, body.shot .ctrl, body.shot .side { display: none !important; }
+body.shot .layout { display: block; }
+body.shot .phone { width: var(--pw); height: 915px; border-radius: 0; box-shadow: none; }
+body.shot :is(.grow-in, .sheet-in, .snack, .sheet-scrim) { animation: none !important; }
+body.shot :is(.pill, .ib, .day-btn, .fab-missy, .draft-expand .arrow) { transition: none !important; }
+</style>
+</head>
+<body>
+<div class="page">
+  <header class="page-head">
+    <h1>Missy V2 · 匯入音檔（票 #188、#189）— 互動示意稿</h1>
+    <p class="honest"><b>這是給 Tom 確認流程的示意稿，不是 App。</b>資料全是虛構（晴禾選品、泓宇科技；檔名、長度、日期與大小皆為虛構）。系統選檔畫面只模擬外觀，不會真的開檔案、讀取音檔、解碼、複製、上傳或連網；手機外面的事件鈕是模擬事件，不屬於 App 畫面。匯入上限依 V0 查核結果標「待定」，沒有自行編數字。右側有 19 個狀態清單、V0 對照與上限查核、contract 缺口與設計原則自查；手機內所有檔案列、按鈕、日期格、底部面板與返回都可以點。</p>
+    <div class="flow-rail" id="flowRail"></div>
+  </header>
+
+  <div class="ctrl" role="toolbar" aria-label="示意稿控制">
+    <label>寬度 <span class="seg" id="segW"><button data-w="412">412</button><button data-w="360">360</button></span></label>
+    <label>字級 <span class="seg" id="segK"><button data-k="1">100%</button><button data-k="1.3">130%</button></span></label>
+    <label>狀態 <select id="jump" aria-label="跳到狀態"></select></label>
+    <button class="mbtn" id="btnRestart">從頭走一次</button>
+    <label><input type="checkbox" id="chkRm"> 減少動態效果</label>
+  </div>
+
+  <div class="layout">
+    <div class="phone" id="phone"><div class="phone-screen" id="screen"></div></div>
+
+    <aside class="side">
+      <section class="panel cur-state" id="curState" aria-live="polite"></section>
+      <section class="panel">
+        <h3>模擬事件（手機外，非 App 畫面）</h3>
+        <div class="sim-row" id="simRow"></div>
+      </section>
+      <details class="panel">
+        <summary>依流程點選任一狀態（19 個）</summary>
+        <div class="state-nav" id="stateNav"></div>
+      </details>
+      <details class="panel" id="stateListPanel">
+        <summary>狀態清單（之後轉成 contract／本機資料）</summary>
+        <div class="tscroll"><table class="slist" id="stateTable"></table></div>
+      </details>
+      <details class="panel">
+        <summary>V0 匯入音檔對照與上限查核（唯讀 Missy-App）</summary>
+        <ol class="qlist">
+          <li><b>讀檔與解碼（沿用行為）：</b><code>audioimport/ConversationAudioImport.kt</code>。SAF／分享進來的 URI 唯讀；<code>probe()</code> 用 MediaMetadataRetriever 的 <code>METADATA_KEY_DATE</code> 取內嵌錄製時間，<code>parseRecordedAt()</code> 把 MP4 epoch 零點 1904-01-01T00:00:00Z 當成沒有日期，永不看檔名、mtime 或匯入時間；<code>decodeSegments()</code> 以 MediaExtractor＋MediaCodec 轉成 16 kHz、單聲道、16-bit WAV，<code>SegmentSink</code> 每 10 分鐘一段（<code>MAX_FRAMES = 16000 × 600</code>），<code>decodeCodec()</code> 拒絕 <code>audio/x-*</code> 與 midi。取消或失敗呼叫 <code>deleteOwned()</code> 只刪這一次 attempt 的檔；啟動時 <code>cleanupOrphans()</code> 只刪沒有對應場次的孤兒 WAV。</li>
+          <li><b>V0 畫面（只取行為）：</b><code>ConversationImportScreen</code>（<code>ConversationScreens.kt:277-591</code>）。進頁自動開系統選檔器（分享進來已帶檔就不開）；顯示「正在讀取音檔…」、檔案卡（檔名、長度、重選檔案）、讀不到時「這個檔案無法讀取，換一個檔案」；需要選品牌（<code>ImportBrandSheet</code>）與首次匯入的「我有權匯入」面板（<code>ImportRightSheet</code>）；日期列「取自檔案」或「日期待補」；底部主鈕「匯入」在不可匯入時反灰並寫原因。</li>
+          <li><b>改用 V2 的部分：</b>外觀與元件照 calendar-mock／call-mock 的 Design Token、膠囊、卡片、底部面板、Missy 向量與處理進度頁；流程改畫「選檔前 → 讀取 → 確認 → 複製與解碼（可取消）→ 完成進處理」；日期改底部日曆面板；讀不到／格式不支援／超過上限／空間不足分開畫；新增「已匯入過」與「斷網先存好」狀態。</li>
+          <li><b>V0 有、本稿依票面不畫（待 Tom 定）：</b>品牌選擇（V0 <code>ConversationRecords.import()</code> 拒收 <code>BRAND_REQUIRED</code>，沒選品牌不能匯入；#188 內文未提品牌，本稿假設沿用會議草稿由雲端認品牌）；「有權匯入」確認面板與版號紀錄（V0 <code>ImportRightSheet</code>、<code>CURRENT_IMPORT_RIGHT_VERSION</code>；#188 內文未提）。兩者列在下方缺口清單。</li>
+          <li><b>上限查核：</b>V0 <code>audioimport/</code> 與 <code>ConversationImportScreen</code> <b>沒有任何匯入大小或時長上限</b>；V0 的上限只有錄音：<code>MAX_RECORDING = 3 小時</code>、<code>MIN_FREE_STORAGE_BYTES = 200 MB</code>（<code>MissyCore.kt:4400-4422</code>）。V2 的 <code>recording.proto</code> 只在註解寫錄音「剩不到 500MB 先提醒」。因此本稿的匯入上限一律標「待定」（I10），空間不足用虛構數字示意（I11：需要 36 MB、只剩 12 MB；16 kHz 單聲道 16-bit 約 1.92 MB／分，18 分 24 秒約 35.3 MB）。</li>
+          <li><b>#189 沿用既有處理中／清理：</b>V0 每次匯入產生隨機 <code>importId</code>，<b>沒有同檔去重</b>（只有同一個 <code>importId</code> 重送才回 Replayed）；本稿的「已匯入過」是 V2 新行為，靠內容指紋（見缺口）。V2 已有 <code>ProcessingCoordinator</code> 自動排程、<code>retrySegment</code>／<code>skipSegment</code>、<code>SegmentState</code>（LOCAL／UPLOADED／TRANSCRIBED／FAILED／SKIPPED）、<code>TranscriptCoverage.PARTIAL</code>、7 天 <code>audio_expires_at</code> 清理與 WorkManager 重試；本稿重用處理進度頁與部分內容 chip，不重畫草稿頁、逐字稿頁與 7 天到期畫面。</li>
+          <li><b>沿用 V0 但本稿沒搬的細節（非刻意遺漏）：</b>V0 <code>AudioImportState</code> 只有 <code>reading</code>／<code>importing</code> 布林，沒有百分比、已處理時間或已寫段數；本稿的進度條與「已處理 0:42／18:24」是提出給 contract 的新投影。</li>
+        </ol>
+      </details>
+      <details class="panel" id="gapPanel">
+        <summary>這個示意稿需要、但目前 contract 或本機資料沒有的欄位</summary>
+        <ol class="gap-list" id="gapList"></ol>
+      </details>
+      <details class="panel" id="principlePanel">
+        <summary>設計原則自查（DESIGN.md §0、§1、§4、§5、§6）</summary>
+        <div class="tscroll"><table class="ptable" id="pTable"></table></div>
+      </details>
+    </aside>
+  </div>
+</div>
+
+<script>
+/* ======================= 環境與小工具 ======================= */
+const params = new URLSearchParams(location.search);
+const SHOT = params.get('shot') === '1';
+window.__errs = [];
+window.addEventListener('error', e => { window.__errs.push(String(e.message || e)); });
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+/* DESIGN §4：日期（12月18日（五））與時刻（14:02）不拆行；末 3 字綁定避免孤字 */
+const ATOM = /(\d{1,2}月\d{1,2}日(?:（.）)?|\d{1,2}:\d{2}(?:–\d{1,2}:\d{2})?|\d+:\d{2}\/\d+:\d{2}|\d+\/\d+ 段)/;
+const no = s => {
+  const parts = String(s).split(ATOM);
+  const out = parts.map((p, i) => i % 2 ? `<span class="nw">${esc(p)}</span>` : esc(p));
+  const last = parts[parts.length - 1];
+  if (parts.length > 1 && last.length <= 3) { out[out.length - 2] = `<span class="nw">${esc(parts[parts.length - 2] + last)}</span>`; out[out.length - 1] = ''; }
+  else if (last.length >= 6) out[out.length - 1] = `${esc(last.slice(0, -3))}<span class="nw">${esc(last.slice(-3))}</span>`;
+  return `<span class="no">${out.join('')}</span>`;
+};
+const ic = (p, cls = '') => `<svg class="i ${cls}" viewBox="0 0 24 24" aria-hidden="true">${p}</svg>`;
+const I = {
+  back: ic('<path d="M15 6l-6 6 6 6"/>'),
+  right: ic('<path d="M9 6l6 6-6 6"/>', 'right'),
+  chevL: ic('<path d="M14.5 6l-6 6 6 6"/>'),
+  chevR: ic('<path d="M9.5 6l6 6-6 6"/>'),
+  down: ic('<path d="M6 9l6 6 6-6"/>'),
+  close: ic('<path d="M6 6l12 12M18 6L6 18"/>'),
+  check: ic('<path d="M5.5 12.5l4 4 9-9"/>'),
+  checkSmall: ic('<path d="M5.5 12.5l4 4 9-9"/>', 'i14'),
+  cal: ic('<rect x="3.5" y="5" width="17" height="15.5" rx="3"/><path d="M3.5 10h17M8 3v4M16 3v4"/>'),
+  tune: ic('<path d="M4 7h9M19 7h1M4 17h3M13 17h7"/><circle cx="16" cy="7" r="2.4"/><circle cx="10" cy="17" r="2.4"/>'),
+  clock: ic('<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>'),
+  mic: ic('<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/>'),
+  phone: ic('<path d="M6.5 4.5h3l1.5 4-2 1.5a12 12 0 0 0 5 5l1.5-2 4 1.5v3a2 2 0 0 1-2.2 2A16.5 16.5 0 0 1 4.5 6.7a2 2 0 0 1 2-2.2z"/>'),
+  alert: ic('<circle cx="12" cy="12" r="8.5"/><path d="M12 8v4.5M12 16h.01"/>'),
+  refresh: ic('<path d="M19.5 12a7.5 7.5 0 1 1-2.2-5.3"/><path d="M19.5 4.5v4h-4"/>'),
+  more: ic('<path d="M5 12h.01M12 12h.01M19 12h.01" stroke-width="2.6"/>'),
+  go: ic('<circle cx="12" cy="12" r="8.5"/><path d="M8.5 12h7M12.5 9l3 3-3 3"/>'),
+  brands: ic('<circle cx="12" cy="8.5" r="3.5"/><path d="M5.5 19.5c1-3.5 3.5-5 6.5-5s5.5 1.5 6.5 5"/>'),
+  wave: ic('<path d="M4 12h2l2-5 3 11 3-9 2 5 2-2h2"/>'),
+  upload: ic('<path d="M12 4v10M8 8l4-4 4 4"/><path d="M5 19h14"/>'),
+  lock: ic('<rect x="5" y="11" width="14" height="9" rx="2.5"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>'),
+  wifiOff: ic('<path d="M3 5l18 14"/><path d="M8.5 15.5a5 5 0 0 1 7 0"/><circle cx="12" cy="19" r="0.9" fill="currentColor" stroke="none"/><path d="M5.5 12a9 9 0 0 1 3-1.8M18.5 12a9 9 0 0 0-6.2-2.4"/>')
+};
+/* 沿用 calendar-mock／call-mock 的 Missy 向量（DESIGN §2.4） */
+function missySvg(width = 64, state = 'IDLE') {
+  const h = Math.round(width * 0.642);
+  const body = state === 'FIX' ? '#B2B0B9' : '#A39DBC';
+  const eyes = state === 'DONE'
+    ? '<path d="M81.4 11.8 Q83.6 8.4 85.8 11.4" fill="none" stroke="#26222F" stroke-width="2.1" stroke-linecap="round"/><path d="M91.4 8.8 Q93.6 5.4 95.8 8.4" fill="none" stroke="#26222F" stroke-width="2.1" stroke-linecap="round"/>'
+    : '<circle cx="83.6" cy="11.0" r="2.0" fill="#26222F"/><circle cx="93.6" cy="8.0" r="2.0" fill="#26222F"/>';
+  return `<svg width="${width}" height="${h}" viewBox="0 0 104 68" aria-hidden="true" style="display:block;flex:none;overflow:visible">
+    <path d="M11.5 56.5 C20.5 58 23 40.5 30.9 40.5 C39 40.5 39 58.8 46.3 58.8 C53.8 58.8 54.2 40.5 61.7 40.5 C69.5 40.5 70.5 58.8 79.5 58.8 C89.5 58.8 91.5 47 92 23" fill="none" stroke="#E9E6F0" stroke-width="7.2" stroke-linecap="round"/>
+    <path d="M7.2 49.5 C14 55.5 20.5 32.5 30.9 32.5 C39 32.5 40.5 50.8 46.3 51 C52.5 51 53.5 32.2 61.7 32.2 C70 32.2 71.5 51.2 78.8 51.2 C85.5 51.2 85.2 40 85.6 22" fill="none" stroke="${body}" stroke-width="16.4" stroke-linecap="round"/>
+    <ellipse cx="86.6" cy="13.5" rx="13.4" ry="12.5" fill="${body}"/>
+    <circle cx="81.6" cy="16.0" r="2.5" fill="#F4B9C1"/><circle cx="97.2" cy="11.2" r="2.3" fill="#F4B9C1"/>${eyes}</svg>`;
+}
+
+/* ======================= 虛構資料 ======================= */
+const TODAY = '2026-12-18'; // 示意稿時鐘：12月18日（五）14:12
+const DOW = ['一', '二', '三', '四', '五', '六', '日'];
+const parseKey = k => { const [y, m, d] = k.split('-').map(Number); return Date.UTC(y, m - 1, d); };
+const keyOf = ts => { const d = new Date(ts); return `${d.getUTCFullYear()}-${String(d.getUTCMonth()+1).padStart(2,'0')}-${String(d.getUTCDate()).padStart(2,'0')}`; };
+const dowIdx = k => { const w = new Date(parseKey(k)).getUTCDay(); return (w + 6) % 7; };
+const fmtDate = k => { const d = new Date(parseKey(k)); return `${d.getUTCMonth() + 1}月${d.getUTCDate()}日（${DOW[dowIdx(k)]}）`; };
+
+const FILES = {
+  qinghe: { key: 'qinghe', name: '晴禾選品_訪談.m4a', durLabel: '18 分 24 秒', durShort: '18:24', totalSec: 1104, size: '21.3 MB', hasDate: true, recordedDate: '2026-12-15', recordedTime: '14:02', segments: 2 },
+  hongyu: { key: 'hongyu', name: '泓宇科技_報價.mp3', durLabel: '6 分 10 秒', durShort: '06:10', totalSec: 370, size: '5.8 MB', hasDate: false, segments: 1 },
+  broken: { key: 'broken', name: '會議錄音_壞檔.m4a', durLabel: '—', size: null, unreadable: true },
+  amr: { key: 'amr', name: '語音備忘_1214.amr', durLabel: '1 分 05 秒', size: '0.9 MB', unsupported: true },
+  long: { key: 'long', name: '年度檢討_全長.m4a', durLabel: '4 小時 12 分', size: '214 MB', overLimit: true },
+  copy: { key: 'copy', name: '晴禾選品_訪談 (1).m4a', durLabel: '18 分 24 秒', durShort: '18:24', totalSec: 1104, size: '21.3 MB', hasDate: true, recordedDate: '2026-12-15', recordedTime: '14:02', segments: 2, duplicate: true }
+};
+const PICKER = ['qinghe', 'hongyu', 'broken', 'amr', 'long', 'copy'];
+const TIMES = { I1: '14:10', I2: '14:10', I3: '14:10', I4: '14:10', I5: '14:11', I6: '14:11', I7: '14:11', I8: '14:12', I9: '14:12', I10: '14:12', I11: '14:12', I12: '14:12', I13: '14:12', I14: '14:12', I15: '14:13', I16: '14:13', I17: '14:14', I18: '14:14', I19: '14:12' };
+
+/* ======================= 狀態定義 ======================= */
+const STEPS = ['進入與選檔', '確認與複製', '錯誤與擋下', '進處理與重試'];
+const GROUPS = { A: 'A 進入與選檔', B: 'B 確認與匯入', C: 'C 讀不到、格式、上限與空間', D: 'D 已匯入過與進入處理', E: 'E 失敗重試、部分內容與離線' };
+const ST = (id, g, step, name, enter, exit, shows, data) => ({ id, g, step, name, enter, exit, shows, data });
+const STATES = [
+  ST('I1', 'A', 0, '設定・匯入音檔入口',
+    '從首頁右上齒輪進到設定（這是本稿起點）。',
+    '點「匯入音檔」列 → I2；點「通話自動錄音」或「讀取的行事曆」列 → 快訊提示其他示意稿；返回 → I17（首頁示意）。',
+    '設定分「錄音」「行事曆」兩組；錄音組在「通話自動錄音」下方新增「匯入音檔」整列（≥56dp、列尾 ›、副標「mp3 與 m4a」）；沒有新增分組，沒有實心主鈕。',
+    '設定入口列 ImportEntry{label=匯入音檔, formats=[mp3,m4a]}（UI 常數）；不需後端；V2 設定目前沒有「LINE 與匯入」分組，放「錄音」組是待 Tom 確認的配置。'),
+  ST('I2', 'A', 0, '選檔前（系統選檔畫面・模擬）',
+    '在 I1 點「匯入音檔」，或在確認／錯誤／重複狀態點「重選」。',
+    '點任一列 → I3（讀取約 0.85 秒後自動往下一狀態）；點左上 ✕ → 回上一個確認／錯誤畫面或 I1。',
+    '模擬系統選檔畫面（右上「模擬系統畫面」chip）：最近 6 列檔名＋長度＋大小——晴禾選品_訪談.m4a（18 分 24 秒／21.3 MB）、泓宇科技_報價.mp3（6 分 10 秒／5.8 MB）、會議錄音_壞檔.m4a（—）、語音備忘_1214.amr（1 分 05 秒／0.9 MB）、年度檢討_全長.m4a（4 小時 12 分／214 MB）、晴禾選品_訪談 (1).m4a（同內容不同檔名）。畫面不顯示日期，不從檔名猜日期。',
+    '系統 SAF／ACTION_SEND 分享 URI 與 OpenableColumns.DISPLAY_NAME；本稿不開真實檔案選擇器；6 個檔案與所有數字皆虛構。分享入口直接帶檔到 I4，不經選檔畫面。'),
+  ST('I3', 'A', 0, '讀取檔案資訊中',
+    '在 I2 選了任一檔案後（截圖模式停在這裡；一般模式約 0.85 秒後自動離開）。',
+    '自動到 I4（檔內有日期）／I5（沒有日期）／I8（讀不到）／I9（格式不支援）／I10（超過上限）／I12（已匯入過）；返回 → I1。',
+    '檔案卡（檔名、長度、大小）＋Missy 想＋「正在讀取音檔」；沒有主鈕，頂欄返回可離開。',
+    '本機探測 FileProbe{display_name, duration_ms, size_bytes, recorded_at?, readable, container_supported, fingerprint?}；只讀 metadata 與檢查能否解碼，不改原檔、不先寫入金庫。'),
+  ST('I4', 'B', 1, '確認・讀到檔內日期',
+    '選到「晴禾選品_訪談.m4a」（檔內錄製時間 12月15日 14:02）。',
+    '點唯一實心「匯入」→ I7；點「錄製日期」列 → I6 改日期；檔案卡「重選」→ I2；返回 → I1。',
+    '音檔卡（晴禾選品_訪談.m4a、18 分 24 秒、21.3 MB、外框「重選」）；日期列「錄製日期」「12月15日（二）」＋sunken chip「取自檔案」＋›；披露句「原始檔不會改動，只複製進 Missy」；底部唯一實心主鈕「匯入」。',
+    'FileProbe{recordedAt=2026-12-15T14:02+08:00, durationMs=1104000, sizeBytes≈21.3MB, recordedDateSource=FILE（暫存）}；日期只讀檔內錄製時間，不用檔名或 mtime；這一天是「取自檔案」而非猜測。'),
+  ST('I5', 'B', 1, '確認・沒有檔內日期，要選',
+    '選到「泓宇科技_報價.mp3」（檔內沒有錄製日期）。',
+    '點「錄製日期」列 → I6；選好日期後「匯入」才可按 → I7；「重選」→ I2；返回 → I1。',
+    '音檔卡（泓宇科技_報價.mp3、6 分 10 秒、5.8 MB、外框「重選」）；日期列黃字「要選日期」＋「檔內沒有錄製日期」＋›；披露句同上；底部置中「選好日期就能匯入」＋反灰「匯入」（不是實心主鈕）。選好日期後日期列改為日期＋「你選的」chip，原因句消失、匯入可按。',
+    'FileProbe{recordedAt=null} → ImportDateRequired；不拿匯入時間、檔名或檔案修改時間回填；由使用者選日期，精度 DATE、來源 USER（取當地日曆日，不帶時間）。'),
+  ST('I6', 'B', 1, '日期面板（底部面板・選日期）',
+    '在 I4 或 I5 點「錄製日期」列。底下仍看得到確認畫面，上方是遮罩＋底部面板。',
+    '點日期格 → 選中反墨、外框「完成」變唯一實心可按；「完成」→ 回 I4／I5 顯示「你選的」chip；取消／✕／點遮罩／Esc → 關閉不改日期；‹ › 可換上／下個月。',
+    '底部面板：36×4 把手、標題「選日期」、48dp ✕、月份「2026年12月」＋48dp 上／下月鈕、一～日七欄日曆（今天 12月18日橘字＋橘點；選中日反墨圓角）；底部外框「取消」＋實心「完成」（未選日期時反灰）。',
+    'DateSheet{year, month, selected_date?, today=2026-12-18}；只在本機計算日曆；可選任何過去的錄製日（示意稿預設 2026年12月）。'),
+  ST('I7', 'B', 1, '複製與解碼中（可取消）',
+    '在 I4／I5 按「匯入」（一般模式約 2.5 秒自動完成 → I13；截圖模式不自動跑）。',
+    '完成 → I13 首頁正在處理（快訊「已匯入，正在處理」）；點「取消匯入」或頂欄返回 → 回原確認畫面（I4／I5），快訊「已取消匯入，暫存已刪除」，只刪這次 attempt 的檔，其他場次不受影響。',
+    '音檔卡（不顯示重選）；進度卡：Missy 想＋「正在複製與解碼」＋進度條＋「已處理 0:42／18:24」「28%」（截圖瞬間）；披露句「原始檔不會改動，只複製進 Missy」；底部唯一按鈕是外框「取消匯入」，沒有實心主鈕。',
+    'ImportProgress{attempt_id, fingerprint?, total_ms, processed_ms, segments_written, phase=COPYING_DECODING, cancellable=true}；暫存檔寫在 App 沙盒 attempt 目錄、轉 16 kHz 單聲道 16-bit WAV、每 10 分鐘一段（沿用 V0 SegmentSink MAX_FRAMES=16000×600）；取消只刪這次 attempt 檔；V2 本機資料目前沒有這個進度／取消狀態。'),
+  ST('I8', 'C', 2, '讀不到檔案',
+    '在 I2 選「會議錄音_壞檔.m4a」。',
+    '唯一實心「重選檔案」→ I2；返回 → I1。這個檔不進金庫、不建立場次，也不影響其他場次。',
+    '音檔卡（會議錄音_壞檔.m4a、meta 黃字「無法讀取」）；黃色警示卡：chip-hl「讀不到這個檔案」＋「檔案可能損壞或不完整。」；底部唯一實心主鈕「重選檔案」。',
+    'ImportRejection{kind=UNREADABLE}；不進金庫；V0 的 AudioImportOutcome.Unreadable 沒有細因，V2 需要可顯示的拒絕原因。'),
+  ST('I9', 'C', 2, '格式不支援',
+    '在 I2 選「語音備忘_1214.amr」。',
+    '唯一實心「重選檔案」→ I2；返回 → I1。不進金庫、不建立場次。',
+    '音檔卡（語音備忘_1214.amr、1 分 05 秒、0.9 MB、meta 黃字「格式不支援」）；黃色警示卡：chip-hl「格式不支援」＋「只支援 mp3 與 m4a。」；底部唯一實心主鈕「重選檔案」。',
+    'ImportRejection{kind=UNSUPPORTED_FORMAT, allowed=[mp3,m4a]}；只收 mp3／m4a（依 #188 內文），其他音檔如 amr 在探測階段就擋下。'),
+  ST('I10', 'C', 2, '超過上限（上限待定）',
+    '在 I2 選「年度檢討_全長.m4a」（4 小時 12 分、214 MB）。',
+    '唯一實心「重選檔案」→ I2；返回 → I1。不進金庫、不建立場次。',
+    '音檔卡（年度檢討_全長.m4a、4 小時 12 分、214 MB）；黃色警示卡：chip-hl「超過上限」＋「超過匯入上限（上限：待定）。」；底部唯一實心主鈕「重選檔案」。',
+    'ImportRejection{kind=OVER_LIMIT, limit_value=待定, actual_duration_ms=15120000, actual_bytes≈214MB}；V0 audioimport 查無匯入上限、contract 也沒有，故標「待定」不編數字（查核見左側 V0 對照）。'),
+  ST('I11', 'C', 2, '手機空間不足',
+    '模擬事件「手機空間不足」（複製解碼前或寫入時空間不夠）。',
+    '唯一實心「再試一次」→ I7（模擬已清出空間，重新開始複製解碼）；外框「重選檔案」→ I2；返回 → I1。只刪這次暫存，其他場次不受影響。',
+    '音檔卡（晴禾選品_訪談.m4a、18 分 24 秒、21.3 MB）；黃色警示卡：chip-hl「手機空間不足」＋「需要 36 MB，手機只剩 12 MB。這次的暫存已清掉。」；底部唯一實心「再試一次」＋外框「重選檔案」。',
+    'ImportRejection{kind=INSUFFICIENT_STORAGE, required_bytes≈36MB, free_bytes=12MB}；需要空間＝解碼後 16k mono 16-bit WAV 約 1.92 MB／分×18.4 分≈35.3 MB＋分段標頭；門檻與估算欄位在 contract／本機資料都還沒有。'),
+  ST('I12', 'D', 3, '已匯入過',
+    '在 I2 選「晴禾選品_訪談 (1).m4a」（與稍早匯入的內容相同、檔名不同），或模擬事件「再匯入同一份檔案」。',
+    '唯一實心「直接打開」→ I14（既有場次的處理進度）；外框「選別的檔案」→ I2；檔案卡「重選」→ I2；返回 → I2。不建立第二場。',
+    '音檔卡（晴禾選品_訪談 (1).m4a、18 分 24 秒、21.3 MB、「重選」）；白色狀態卡：綠 chip「已匯入過」＋大標「已經有這一場」＋「12月15日（二）」「18 分 24 秒」＋「正在轉逐字稿・第 1／2 段」；底部唯一實心「直接打開」＋外框「選別的檔案」。',
+    'DuplicateImport{existing_recording_id, existing_state=PROCESSING, recorded_date=2026-12-15, duration_ms=1104000}；以內容指紋比對，不靠檔名（同名 copy 也認得）；V0 每次隨機 importId，沒有這個行為。'),
+  ST('I13', 'D', 3, '首頁・匯入完成，進正在處理',
+    'I7 複製解碼完成後自動出現在首頁「正在處理」（或手動跳到本狀態）。',
+    '點處理卡「查看」→ I14；齒輪 → I1；日曆／開始錄音／待辦／Missy／品牌 → 快訊提示其他示意稿；離線時返回的首頁（處理卡寫「等網路中」）「查看」→ I19。',
+    '首頁：天色＋背景大字 1＋頂欄「下一步」＋下一場卡（泓宇科技・季度回顧 16:30–17:30，開始錄音紅鈕）＋「正在處理」一張卡：匯入音檔、12月15日（二）、18 分 24 秒、Missy 想「正在轉逐字稿」、「第 1／2 段・可以先離開」、外框「查看」、2 段進度條（第 1 段淡紫進行中、第 2 段灰）；快訊「已匯入，正在處理」；下方待辦 2 筆照常；底部導覽「下一步」選中。',
+    'HomeView.processings 多一張 ImportedProcessing{recording_id, source=IMPORTED_AUDIO, recorded_date, duration_ms, segments_total=2, segments_done=0, phase=UPLOADING}；匯入完成自動排在「正在處理」，不需再按開始處理（沿用 ProcessingCoordinator 與 WorkManager）。'),
+  ST('I14', 'D', 3, '處理進度・轉逐字稿中',
+    '在 I13 點「查看」，或在 I12 點「直接打開」。',
+    '返回 → I13；處理完成後（模擬事件「第 2 段轉不出來」）→ I15。',
+    '處理進度頁：摘要卡（wave 圖示、匯入音檔、12月15日（二）、18 分 24 秒）；Missy 想＋「正在轉逐字稿」「第 1／2 段・可以先離開，好了會出現在首頁」；四步卡：①音檔已存到手機（打勾；18 分 24 秒・2 段）②逐段轉成逐字稿（Missy 進行中；第 1／2 段；2 格進度第 1 格淡紫）③在手機產出正式逐字稿（等；轉完才開始）④整理摘要、信稿與待辦（等；等逐字稿）；右下 Missy 入口；沒有實心主鈕。',
+    'ProcessingView{recording_id, phase=UPLOADING, source=IMPORTED_AUDIO, segments_total=2, segments_done=0, segment_states=[UPLOADED, LOCAL]}；沿用 V2 既有處理中畫面與分段上傳（票 #189 不重畫）。'),
+  ST('I15', 'E', 3, '處理進度・第 2 段轉不出來（可重試）',
+    '匯入後自動上傳，其中一段失敗（模擬事件「第 2 段轉不出來」）。',
+    '唯一實心「重試這段」→ I16（只重送第 2 段）；外框「略過這段繼續」→ I18（首頁草稿標部分內容）；返回 → I13。',
+    '摘要卡同上；Missy 需要修正（灰）＋「有一段沒有轉好」＋「第 2 段還在手機裡」；黃色修正卡：警示圖示＋「第 2 段（10:00–18:24）轉不出來」＋「這段的聲音還在手機裡。」＋唯一實心「重試這段」＋外框「略過這段繼續」；四步卡第 2 步黃點「第 1／2 段已轉好・第 2 段失敗」，進度條第 1 格墨色、第 2 格黃色描邊。',
+    'ProcessingView{phase=SEGMENT_STATE_FAILED, failed_segments=[1], missing_ranges=[10000–18240ms], segment_states=[TRANSCRIBED, FAILED]}；沿用 ProcessingCoordinator.retrySegment／skipSegment 與白話 TranscriptionFailure；段落音檔仍在手機所以可只重試該段，不必整場重來。'),
+  ST('I16', 'E', 3, '處理進度・重試第 2 段中',
+    '在 I15 按「重試這段」（一般模式約 2.2 秒後自動 → I17；截圖模式不自動跑）。',
+    '自動完成 → I17 首頁草稿好了（快訊「草稿好了」）；返回 → I13。',
+    '摘要卡；Missy 想＋「正在重試第 2 段」「重試中・好了會出現在首頁」；四步卡：第 1 步完成、第 2 步進行中「第 2／2 段・重試中」，進度條第 1 格墨色、第 2 格淡紫；第 3、4 步等；沒有實心主鈕。',
+    'ProcessingView{phase=UPLOADING, detail=retrying, segments_done=1, segments_total=2, segment_states=[TRANSCRIBED, LOCAL→UPLOADED]}；只重送失敗的第 2 段，不重送第 1 段。'),
+  ST('I17', 'E', 3, '首頁・草稿好了',
+    'I16 重試成功（或匯入後處理完成）出現在首頁。',
+    '草稿卡「逐項處理（4 項）」、⋯、展開細項、卡片本體 → 展開／收合或快訊提示草稿頁沿用既有草稿；「稍後」→ 快訊；齒輪 → I1；其他首頁入口 → 快訊。',
+    '首頁：「待處理的草稿 1 張」：草稿卡（品牌字標「晴」晴禾選品＋「匯入音檔」chip、日期 12月15日（二）、標題「草稿好了」、一句結論「先以兩家旗艦門市導入，商品主檔由我們遠端協助匯入。」、待查 1 處・待辦 2 張・信稿 1 封；外框「稍後」＋「逐項處理（4 項）」＋右下展開箭頭）；快訊「草稿好了」。',
+    'DraftCardView{draft_id, recording_id, source=IMPORTED_AUDIO, brand=晴禾選品, started_label=12月15日（二）, conclusion, pending_open=1, todo_open=2, letter_count=1}；DraftSource.DRAFT_SOURCE_IMPORTED_AUDIO 已有（#184 只在 CreateDraftRequest），草稿與首頁卡尚無來源欄位可顯示「匯入音檔」chip。'),
+  ST('I18', 'E', 3, '首頁・草稿好了（部分內容）',
+    '在 I15 按「略過這段繼續」。',
+    '同 I17（草稿卡各入口 → 展開／收合或快訊；齒輪 → I1）；快訊「已略過第 2 段，草稿標為部分內容」。',
+    '同 I17，日期列多一個黃色 chip「部分內容」（逐字稿缺第 2 段）；其餘卡片內容相同；快訊「已略過第 2 段，草稿標為部分內容」。',
+    'TranscriptMeta.coverage=TRANSCRIPT_COVERAGE_PARTIAL、missing_ranges=[第 2 段 10:00–18:24]（contract 已有）；DraftCardView 需帶 coverage=PARTIAL 才能在首頁草稿卡標「部分內容」（本機投影目前沒有）。'),
+  ST('I19', 'E', 3, '處理進度・斷網先存好等連網',
+    '匯入完成時手機沒有網路（模擬事件「匯入完成時斷網」）：複製解碼完成、場次與分段已寫入本地金庫，但還沒上傳。',
+    '外框「開啟網路設定」→ 快訊（模擬開系統設定）；返回 → I13 離線版（處理卡寫「等網路中」，查看 → I19）；模擬事件「網路恢復」→ I13 並快訊「網路恢復，繼續處理」。',
+    '處理進度頁：摘要卡（匯入音檔、12月15日（二）、18 分 24 秒）；Missy 靜止＋chip「等網路中」＋「已存在手機，等網路再處理」「連上網路會自己接著做」；四步卡：①音檔已存到手機（打勾；18 分 24 秒・2 段）②逐段轉成逐字稿（等；「第 0／2 段・等網路中」＋2 格灰色）③等（轉完才開始）④等（等逐字稿）；外框「開啟網路設定」；右下 Missy 入口；沒有實心主鈕。',
+    'ProcessingView{phase=UPLOADING, online=false, segment_states=[LOCAL, LOCAL]}；本機場次、分段與 processing_state 已在 Vault，重開接得回來；段落以 (recording_id, idx) 為鍵且 state=LOCAL 才上傳，不重複上傳同一段；原音 7 天到期沿用 audio_expires_at 清理（#189）。')
+];
+
+/* ======================= contract／本機資料缺口清單 ======================= */
+const GAPS = [
+  '<b>匯入場次的來源與顯示名稱</b>：<code>contract/proto/missy/v2/recording.proto</code> 的 <code>RecordingSession</code> 只有 recording_id、meeting_id、brand_id、started_at/ended_at、duration_ms、segment_count、audio_expires_at、consent_version，沒有「這是匯入音檔」的來源欄位；<code>Vault.sq</code> 的 <code>recording_session</code> 也沒有 source_kind／display_name／original_file_name／file_size_bytes（只有票 #182 的 <code>call_label</code> 給通話用）。<code>DraftSource.DRAFT_SOURCE_IMPORTED_AUDIO</code>（#184）只存在 <code>CreateDraftRequest.source</code>，<code>Draft</code> 回應與首頁草稿投影沒有 source。本稿需要：<code>RecordingSessionOrigin{source_kind=MEETING／PHONE_CALL／LINE_CALL／IMPORTED_AUDIO, display_name?, original_file_name?, size_bytes?}</code>（或本機 Vault 新增 source_kind、display_name 欄）＋草稿投影帶 source，才能在首頁處理卡與草稿卡顯示「匯入音檔」chip。',
+  '<b>內容指紋與重複匯入結果（#188 新行為）</b>：要認出「同一份檔案、不同檔名」不建第二場，需要每人帳號唯一 <code>import_fingerprint</code>（例如原檔位元組 SHA-256，或解碼後音訊 digest；需定要哪一種與計算範圍）存在本機場次並有唯一鍵；重複時回傳 <code>DuplicateImport{existing_recording_id, existing_state, recorded_date, duration_ms, draft_id?}</code> 讓「直接打開」跳到既有場次。V0 的 <code>importId</code> 是每次隨機 UUID、只有同 importId 重送才 Replayed，不能直接用。另需 <code>import_id</code>／<code>attempt_id</code> 冪等鍵（本機 attempt 與建立場次的單一交易）。',
+  '<b>錄製日期來源與精度</b>：<code>RecordingSession.started_at</code> 與 <code>CreateDraftRequest.started_at</code> 都沒帶日期來源與精度；V0 <code>ConversationDateChoice</code> 有 <code>fromFile</code>、Core 存 <code>occurredAtPrecision</code>（INSTANT／DATE）與 <code>occurredAtSource</code>（FILE／TOM／MISSING）。本稿要顯示「取自檔案」「你選的」，且使用者選的是整天（台北時區當日 00:00、DATE precision），草稿換算「下週三」與 7 天保留期都要用同一個時間。需要欄位：<code>recorded_at</code>、<code>recorded_date_precision: INSTANT／DATE</code>、<code>recorded_date_source: FILE_EMBEDDED／USER／MISSING</code>（contract additive 或本機＋草稿請求帶出）。',
+  '<b>匯入被擋下的原因與上限（I8–I11）</b>：V0 <code>AudioImportOutcome</code> 只有 Stored／Rejected／Unreadable／Cancelled，<code>Rejected</code> 沒有原因，也沒有「格式不支援」「超過上限」「空間不足」的分類或數字。需要 <code>ImportRejection{kind: UNREADABLE／UNSUPPORTED_FORMAT／OVER_LIMIT／INSUFFICIENT_STORAGE／..., allowed_formats?, limit_value?, actual_duration_ms?, actual_bytes?, required_bytes?, free_bytes?}</code>；上限數值本身（檔案大小／時長）在 V0 與 contract 都查不到（V0 audioimport 無上限，只有錄音的 3 小時與 200 MB 規則），本稿標「待定」，需 Tom 決定後才能寫進 contract／本機。',
+  '<b>匯入中的進度、取消與暫存狀態（I7）</b>：V0 <code>AudioImportState</code> 只有 entryKey／file／reading／importing／importId／pickCancelledFor，沒有百分比、已處理毫秒或已寫段數；V2 <code>Vault.sq</code> 沒有 import attempt 表（只有 recording_session／recording_segment／processing_state）。本稿需要本機投影 <code>AudioImportState{phase: READING／AWAITING_DATE／COPYING_DECODING／SAVING／DONE／FAILED, probe{display_name, duration_ms, size_bytes, recorded_at?}, attempt_id, fingerprint?, total_ms, processed_ms, segments_written, cancellable}</code>，以及 attempt 暫存目錄、孤兒清理（V0 cleanupOrphans 行為）、取消／失敗只刪這次 attempt 檔的規則；這些是本機資料，不進 contract。',
+  '<b>空間估算與門檻（I11）</b>：畫面要的「需要 36 MB、只剩 12 MB」需要 <code>required_bytes</code>（解碼後 16 kHz 單聲道 16-bit WAV ≈1.92 MB／分＋分段標頭，或保留原檔暫存峰值）與 <code>free_bytes</code>（開檔前與寫入中各查一次）。V0 的 <code>MIN_FREE_STORAGE_BYTES = 200 MB</code> 是錄音停止門檻，V2 <code>recording.proto</code> 註解只寫錄音「剩不到 500MB 先提醒」；匯入要擋在複製前或在哪個剩餘量擋下、是否沿用 500 MB，皆未定。',
+  '<b>匯入音檔的到期與重開續傳語義（#189）</b>：<code>RecordingSession.audio_expires_at</code> 已存在，但匯入場次的 7 天起算點未定（應為匯入完成時間而非錄製日期？本稿假設沿用「場次建立後 7 天」）；<code>TranscriptMeta.coverage</code> 已有 PARTIAL，但 <code>DraftCardView</code>／首頁草稿卡沒有 coverage 欄位，I18 的「部分內容」chip 需要本機草稿投影帶 <code>coverage</code> 與 <code>missing_ranges</code>。斷網重開靠既有 Vault（processing_state＋recording_segment state=LOCAL 才上傳、以 recording_id＋idx 為鍵）可成立，不需新 contract 欄位，但匯入場次也必須先在同一交易寫入 session＋segments＋processing_state 再排程。',
+  '<b>兩個依票面未畫、待 Tom 定的流程欄位</b>：(1) <b>品牌</b>：V0 <code>ConversationRecords.import()</code> 要求 <code>brandId</code> 必填（<code>BRAND_REQUIRED</code>），V0 匯入頁有 <code>ImportBrandSheet</code>；#188 內文只寫「確認日期 → 變成一場」，本稿因此不畫品牌列，假設沿用 <code>CreateDraftRequest.brand_id</code> 空值→雲端模型猜品牌或新品牌的既有會議草稿流程（I17 卡片直接顯示晴禾選品是虛構示意）。若要比照 V0 選品牌，要補品牌列與「未選品牌不能匯入」狀態。(2) <b>有權匯入</b>：V0 用 <code>ImportRightSheet</code>＋<code>CURRENT_IMPORT_RIGHT_VERSION</code> 每次新匯入確認一次；V2 <code>consent.proto</code> 只給錄音告知，沒有匯入權紀錄；#188 內文未提，本稿不畫，需 Tom 決定是否沿用。',
+  '<b>本稿明確不做</b>：不畫完整草稿頁、逐字稿頁、設定其他列、行事曆頁與 7 天到期清理畫面（沿用既有示意稿／既有 V2 流程，I17／I18 只到首頁草稿卡）；不接真實系統選檔器、日期選擇器、解碼、檔案複製、上傳、網路或權限；不改 App、V0、contract、DESIGN.md 或既有示意稿；所有檔名、品牌、日期、長度與容量數字皆虛構。'
+];
+
+/* ======================= 設計原則自查表 ======================= */
+const CHECKS = [
+  ['§0 零思考・自解釋介面', '匯入頁只有三件事：音檔卡（檔名／長度／大小）、錄製日期列（值＋來源 chip）、底部唯一主鈕。日期讀到就寫「取自檔案」；讀不到就寫「要選日期／檔內沒有錄製日期」並鎖住主鈕，選完才給「匯入」。處理卡直接寫「匯入音檔／正在轉逐字稿／第 1／2 段」及四步進度；設定列寫「匯入音檔」「mp3 與 m4a」。', 'I1、I4、I5、I6、I13、I14、I17、I18'],
+  ['§0 零思考・意符', '可點列（設定列、檔案列、日期列）都有 › 或整列可按＋≥56dp 熱區；可重選有外框小膠囊「重選」；可改日期有 ›；底部面板有把手＋48dp ✕＋遮罩＋可點日格；進度條、分段格、步驟時間軸（圓點＋小蛇波浪）與 Missy 向量（想／修正／靜止）一眼看懂狀態。', 'I1、I2、I4、I5、I6、I7、I13、I14、I15、I16、I17、I19'],
+  ['§0 零思考・識別優於回憶', '確認頁直接把檔名、時長、大小與日期來源放在同一張卡；選檔畫面列出最近檔案的檔名、長度與大小；日期面板當月日曆直接給今天（橘字＋點）與可選日；重複匯入直接寫「已經有這一場」＋日期、時長、目前狀態；錯誤卡寫出哪一種錯（讀不到／格式／上限／空間）與下一步。', 'I2、I4、I5、I6、I8、I9、I10、I11、I12、I15'],
+  ['§0 零思考・極簡／漸進揭露', 'App 畫面沒有教學段落：確認頁只有一行必要揭露「原始檔不會改動，只複製進 Missy」；錯誤卡只有一個 chip＋一句原因＋一顆主鈕；日期面板只在點日期列時升起；匯入進度只在匯入後出現；V0 對照、上限查核與缺口全放側欄，不進 App 畫面。', 'I4、I5、I6、I7、I8–I11、I15、I19、側欄'],
+  ['§0 零焦慮・狀態可見', '每個狀態都寫出實際現況：讀取中（I3）、複製與解碼中＋百分比／已處理時間（I7）、已取消暫存已刪（I7 離開快訊）、四種擋下原因（I8–I11）、已匯入過＋既有場次狀態（I12）、正在處理／第 N 段（I13、I14、I16）、第 2 段失敗＋可只重試那段（I15）、草稿好了／部分內容（I17、I18）、等網路中＋已存在手機（I19）；不只靠顏色。', 'I3、I7、I8、I9、I10、I11、I12、I13–I19'],
+  ['§0 零焦慮・即時回饋', '按壓 160ms scale(0.97／0.94)；選日格立即反墨、完成可按；選檔後 0.85 秒進入確認；匯入後進度條與百分比逐步前進、完成自動進首頁並跳快訊「已匯入，正在處理」；重試 2.2 秒後自動出現草稿卡與快訊；取消／略過／網路恢復都有快訊；草稿展開 200ms。', 'I2→I3→I4/I5、I6、I7→I13、I15→I16→I17、I15→I18、I19→I13、I17'],
+  ['§0 高容錯・防呆', '沒日期時「匯入」反灰不可點，不會拿檔名或 mtime 猜；讀不到／格式不支援／超過上限／空間不足都不給匯入鈕，只給「重選檔案」或「再試一次」；複製解碼中只能取消（取消只刪這次 attempt，回原確認畫面重來）；重複匯入不建立第二場只給「直接打開」；選檔、重選、取消、離線都保留已選檔案與已選日期。', 'I4、I5、I7、I8、I9、I10、I11、I12、I19'],
+  ['§0 高容錯・復原', '每頁左上返回；讀不到／格式／上限／空間／重複都回到 I2 重選；取消匯入回原確認畫面可再按匯入；空間不足可「再試一次」；第 2 段失敗可「重試這段」或「略過這段繼續」；離線有「開啟網路設定」與網路恢復後自動接續；底部面板可用取消／✕／遮罩／Esc 關閉，焦點鎖在面板內。', 'I1、I2、I4–I12、I15、I16、I19、I6'],
+  ['§1 檢驗1・一個主角與下一步', '每屏只有一張主卡與一顆實心主鈕：I4／I5 匯入（I5 未選日期時反灰）、I8–I10 重選檔案、I11 再試一次（外框重選）、I12 直接打開（外框選別的）、I15 修正卡「重試這段」（外框略過）；I7 只有外框取消、I14／I16／I19 無實心主鈕；首頁的實心紅只屬既有「開始錄音」錄音入口，匯入處理卡與草稿卡都用外框膠囊。', '全 19 狀態'],
+  ['§1 檢驗2・順序服務理解', '匯入順序固定：選檔 → 讀取資訊 → 確認日期 → 複製解碼 → 完成進處理；處理進度用 1→4 步驟時間軸（音檔已存到手機→逐段轉成逐字稿→在手機產出正式逐字稿→整理摘要、信稿與待辦）；首頁分區「正在處理 → 待處理的草稿」；段落進度以 2 格顯示，不捏造未發生的段落。', 'I2–I7、I13、I14、I15、I16、I17、I19'],
+  ['§1 檢驗3・證據可查', '日期一定帶來源：讀到檔內錄製時間才標「取自檔案」，使用者選的標「你選的」，沒讀到就寫「檔內沒有錄製日期」；不捏造錄製時間、不做 speaker 原話或時間碼；上限查無 V0 依據就誠實寫「上限：待定」；空間不足寫出需要與剩餘數字；部分內容直接標在草稿卡上。', 'I4、I5、I6、I10、I11、I18、側欄 V0 對照'],
+  ['§1 檢驗4・三種聲音', '本流程沒有客戶原話或 Missy 建議卡；檔名、長度、日期、狀態、容量等事實全用 text.primary；黃色 highlighter 只給「需要修正／待確認」（要選日期、四種擋下、部分內容、失敗段、部分內容 chip）；record 紅只留給首頁既有「開始錄音」；done 綠只用「已匯入過」與完成打勾／上傳完成的勾；Missy 淡紫只作向量、進行中節點與進度格，不作文字色。', '全 19 狀態'],
+  ['§1 檢驗5・留白與克制', '每屏最多 1 顆實心主鈕（I1／I3／I14／I16／I19 沒有）；題目最多一張主卡；沒有彩色左邊條、沒有裝飾漸層、沒有 dashboard 卡牆；天色只用在首頁；進度條只佔 8–10px 高度；按鈕與晶片皆為固定圓角膠囊，留白 16／20 一致。', '全 19 狀態'],
+  ['§1 硬規則1・動作入口三種', '膠囊（重選／匯入／取消匯入／重選檔案／再試一次／直接打開／選別的檔案／重試這段／略過這段繼續／開啟網路設定／稍後／逐項處理）、整列可點（設定列、選檔列、日期列、草稿展開細項，皆 ≥56dp）、48dp 圖示鈕（返回、關閉、上／下月、⋯、展開箭頭、Missy 入口、頂欄日曆／齒輪）；沒有純文字或藍字動作。', '全 19 狀態'],
+  ['§1 硬規則2・顏色單一語義', '深墨紫＝主字、主鈕、事實與選中日；mut 灰＝次要字；sunken＝分段控制、進行區塊底與次要 chip；黃色＝需要修正／待確認（要選日期、讀不到、格式、上限、空間、失敗、部分內容）且都配文字或圖示；done 綠＝已匯入過與完成勾；record 紅只給首頁「開始錄音」；now 橘只給首頁下一場文字與日曆今天；pen 藍與 missy 淡紫不作文字色。', '全 19 狀態'],
+  ['§1 硬規則3・零工程外洩', 'App 畫面沒有 ISO 日期、狀態代碼、欄位名、digest、pixel、codec 名稱、上傳 API 或 contract 詞；上限寫「待定」而不是 V0 未定；「模擬系統畫面」只標在 I2 的系統畫面；V0 對照、演算法、缺口與量測全在側欄與 PR 說明。', 'App 內全 19 狀態、側欄'],
+  ['§4 字級與防跑版', '12 階字級 token 皆以 calc(… * var(--k)) 隨 100%／130% 放大；日期與時間用 no() 綁定不拆行；文字容器不固定高度、長檔名與長標題 overflow-wrap：anywhere；膠囊與按鈕可換行、不裁切；412px 與 360px 寬、100% 與 130% 全 19 狀態以 ego-browser 量測無橫向溢出、無文字裁切（實測數字見 PR）。', '全 19 狀態（412×915 100%／130% 截圖與 360 寬檢查）'],
+  ['§5 手勢與同義入口', '沒有自訂滑動手勢與長按；每個動作都有看得見的按鈕（重選、取消、返回、重試、略過、開啟網路設定）；底部日期面板：24dp 上圓角、36×4 把手、右上 48dp ✕、遮罩點擊關閉、Esc 關閉、Tab 焦點圈在面板；返回與取消各自可離開。', 'I2、I6、I7、I8–I12、I15、I19、I17'],
+  ['§6 動效與減少動態', '按壓 160ms scale(0.97／0.94)；底部面板升起 420ms cubic-bezier(0.32,0.72,0,1)、遮罩淡入 200ms；快訊進場 200ms、草稿展開 200ms、箭頭旋轉 200ms；進度條只動 transform:scaleX；沒有 scale(0)、沒有閃爍紅點；勾「減少動態效果」或系統 prefers-reduced-motion 時過渡全關、面板／快訊改 150ms 淡入、按壓不縮放。', '全 19 狀態、工具列「減少動態效果」'],
+  ['資料前提・虛構與模擬邊界', '全部資料虛構（晴禾選品、泓宇科技、6 個假檔名、12月15日與 2026-12-18 時鐘、18 分 24 秒／6 分 10 秒、36 MB／12 MB）；系統選檔器只模擬外觀且標「模擬系統畫面」；不真的開檔、讀音、解碼、複製、上傳、開網路或權限；分享入口只以模擬事件帶到 I4；上限待定依 V0 查核，不假裝已定案。', '全 19 狀態、側欄、模擬事件列']
+];
+
+/* ======================= 可變狀態 ======================= */
+let S = { id: 'I1', k: 1, w: 412 };
+const scrEl = document.getElementById('screen');
+let snackTimer = null;
+let autoTimer = null;
+let importTimer = null;
+const reducedMotion = () => document.body.classList.contains('rm') || matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+function fresh() {
+  return {
+    id: 'I1', k: 1, w: 412,
+    fileKey: null, chosenDate: null, sheetFrom: null, calY: 2026, calM: 12, calSel: null,
+    pickerFrom: null, offline: false, draftExpanded: false, snack: null
+  };
+}
+function preset(id) {
+  if (id === 'I4') S.fileKey = 'qinghe';
+  if (id === 'I5') S.fileKey = 'hongyu';
+  if (id === 'I6') { S.fileKey = 'hongyu'; S.sheetFrom = 'I5'; S.calY = 2026; S.calM = 12; S.calSel = null; }
+  if (id === 'I7') S.fileKey = 'qinghe';
+  if (id === 'I8') S.fileKey = 'broken';
+  if (id === 'I9') S.fileKey = 'amr';
+  if (id === 'I10') S.fileKey = 'long';
+  if (id === 'I11') S.fileKey = 'qinghe';
+  if (id === 'I12') S.fileKey = 'copy';
+  if (id === 'I13') { S.fileKey = 'qinghe'; S.snack = { msg: '已匯入，正在處理' }; }
+  if (['I14', 'I15', 'I16', 'I19'].includes(id)) S.fileKey = 'qinghe';
+  if (id === 'I17') { S.fileKey = 'qinghe'; S.snack = { msg: '草稿好了' }; }
+  if (id === 'I18') { S.fileKey = 'qinghe'; S.snack = { msg: '已略過第 2 段，草稿標為部分內容' }; }
+}
+function go(id, init) {
+  const k = S.k, w = S.w;
+  S = Object.assign(fresh(), { id }, init || {});
+  S.k = k; S.w = w;
+  preset(id);
+  if (init) Object.assign(S, init);
+  render();
+}
+function notify(msg) { S.snack = { msg }; }
+
+/* ======================= 共用片段 ======================= */
+const sbar = (time) => `<div class="sbar"><span class="tnum">${esc(time)}</span><span>82%</span></div>`;
+const statusChip = () => `<button class="status-chip" data-act="toast" data-msg="待錄（其他示意稿不展開）" aria-label="待錄：其他示意稿不展開"><span class="chip-pill"><span class="status-dot armed" aria-hidden="true"></span>待錄</span></button>`;
+function topbar(o) {
+  const sub = o.sub !== false;
+  return `<header class="topbar ${sub ? 'sub' : ''} ${o.backAct ? 'has-back' : ''}">
+    ${o.backAct ? `<button class="ib" data-act="${o.backAct}" aria-label="返回">${I.back}</button>` : ''}
+    <h1 class="topbar-title">${o.titleHtml || no(o.title)}</h1>
+    <div class="topbar-right">${o.right || ''}${o.chip === false ? '' : statusChip()}</div>
+  </header>`;
+}
+function bnav() {
+  return `<nav class="bnav" aria-label="主要導覽">
+    <button class="bnav-tab on" data-act="toast" data-msg="下一步（這裡）"><span class="np">${I.go}</span>下一步</button>
+    <button class="missy-nav-btn" data-act="toast" data-msg="Missy 在這裡（示意）" aria-label="Missy">${missySvg(38, 'IDLE')}</button>
+    <button class="bnav-tab" data-act="toast" data-msg="品牌（示意稿不展開）"><span class="np">${I.brands}</span>品牌</button>
+  </nav>`;
+}
+const fabHtml = () => `<button class="fab-missy" data-act="toast" data-msg="Missy 在這裡（示意）" aria-label="Missy">${missySvg(34, 'IDLE')}</button>`;
+function snackHTML(offset) {
+  if (!S.snack) return '';
+  const b = offset == null ? 24 : offset;
+  return `<div class="snack-wrap" style="bottom:${b}px" role="status"><div class="snack"><span>${esc(S.snack.msg)}</span></div></div>`;
+}
+function scheduleSnackTimer() {
+  clearTimeout(snackTimer); snackTimer = null;
+  if (SHOT || !S.snack) return;
+  snackTimer = setTimeout(() => { if (!S.snack) return; S.snack = null; render(); }, 3000);
+}
+const keepLine = () => `<div class="keep-line t-meta">${I.lock}<span>${no('原始檔不會改動，只複製進 Missy')}</span></div>`;
+function fileCard(file, opts = {}) {
+  const reselect = opts.reselect ? `<button class="pill sm" data-act="openPicker" aria-label="重選檔案">${no('重選')}</button>` : '';
+  let metaHtml;
+  if (opts.metaText) metaHtml = `<div class="t-meta hl-text" style="font-weight:700">${no(opts.metaText)}</div>`;
+  else {
+    const parts = [file.durLabel, file.size].filter(Boolean);
+    metaHtml = `<div class="meta-line t-meta tnum">${parts.map(m => `<span>${esc(m)}</span>`).join('')}</div>`;
+  }
+  return `<section class="card file-card" aria-label="音檔">
+    <span class="file-ico" aria-hidden="true">${I.wave}</span>
+    <div class="file-main">
+      <div class="file-name">${esc(file.name)}</div>
+      ${metaHtml}
+    </div>
+    ${reselect}
+  </section>`;
+}
+function displayedDate(file) {
+  if (S.chosenDate) return { key: S.chosenDate, label: fmtDate(S.chosenDate), source: 'user' };
+  if (file && file.hasDate) return { key: file.recordedDate, label: fmtDate(file.recordedDate), source: 'file' };
+  return null;
+}
+function sessionMeta() {
+  let file = FILES[S.fileKey] || FILES.qinghe;
+  if (file.unreadable || file.unsupported || file.overLimit) file = FILES.qinghe;
+  const dateKey = S.chosenDate || file.recordedDate || '2026-12-15';
+  return { file, dateKey, dateLabel: fmtDate(dateKey), durLabel: file.durLabel, durShort: file.durShort || '18:24', totalSec: file.totalSec || 1104, segs: file.segments || 2 };
+}
+function countdownLabel(fromMin, toMinV) {
+  const m = Math.max(0, toMinV - fromMin);
+  if (m <= 0) return '現在';
+  if (m < 60) return `還有 ${m} 分鐘`;
+  const h = Math.floor(m / 60), r = m % 60;
+  return r ? `還有 ${h} 小時 ${r} 分鐘` : `還有 ${h} 小時`;
+}
+
+/* ======================= 設定 I1 ======================= */
+function settingsView() {
+  const time = TIMES[S.id] || '14:10';
+  return `${sbar(time)}${topbar({ title: '設定', backAct: 'settingsBack' })}
+  <div class="pscr no-nav">
+    <div class="setting-sec t-lbl">${no('錄音')}</div>
+    <section class="card setting-card">
+      <button class="setting-row" data-act="toast" data-msg="通話自動錄音（call-mock 示意稿不展開）" aria-label="通話自動錄音，可用">
+        <span class="ico-circle small" aria-hidden="true">${I.phone}</span>
+        <span class="grow"><span class="t-row">${no('通話自動錄音')}</span><span class="t-meta">${no('可用')}</span></span>${I.right}
+      </button>
+      <button class="setting-row" data-act="openImport" aria-label="匯入音檔，從手機選 mp3 或 m4a">
+        <span class="ico-circle small" aria-hidden="true">${I.upload}</span>
+        <span class="grow"><span class="t-row">${no('匯入音檔')}</span><span class="t-meta">${no('mp3 與 m4a')}</span></span>${I.right}
+      </button>
+    </section>
+    <div class="setting-sec t-lbl">${no('行事曆')}</div>
+    <section class="card setting-card">
+      <button class="setting-row" data-act="toast" data-msg="讀取的行事曆（行事曆示意稿不展開）" aria-label="讀取的行事曆，1 個">
+        <span class="ico-circle small" aria-hidden="true">${I.cal}</span>
+        <span class="grow"><span class="t-row">${no('讀取的行事曆')}</span><span class="t-meta">${no('1 個')}</span></span>${I.right}
+      </button>
+    </section>
+  </div>${snackHTML()}`;
+}
+
+/* ======================= 選檔前 I2 ======================= */
+function pickerView() {
+  const time = TIMES[S.id] || '14:10';
+  const rows = PICKER.map(k => {
+    const f = FILES[k];
+    const metaParts = [f.durLabel, f.size].filter(Boolean);
+    return `<button class="pick-file" data-act="pick" data-file="${f.key}" aria-label="選擇 ${esc(f.name)}，${esc(metaParts.join('，'))}">
+      <span class="file-ico" aria-hidden="true">${I.wave}</span>
+      <span class="grow">
+        <span class="file-name">${esc(f.name)}</span>
+        <span class="meta-line t-meta tnum">${metaParts.map(m => `<span>${esc(m)}</span>`).join('')}</span>
+      </span>
+      ${I.right}
+    </button>`;
+  }).join('');
+  return `${sbar(time)}
+  <header class="topbar sub has-back">
+    <button class="ib" data-act="cancelPicker" aria-label="取消選檔">${I.close}</button>
+    <h1 class="topbar-title">${no('選擇音檔')}</h1>
+    <div class="topbar-right"><span class="chip chip-sunk">${no('模擬系統畫面')}</span></div>
+  </header>
+  <div class="pscr no-nav">
+    <div class="t-lbl" style="margin: 4px 4px 8px">${no('最近')}</div>
+    <section class="card picker-card" aria-label="最近的音檔">${rows}</section>
+  </div>${snackHTML()}`;
+}
+
+/* ======================= 讀取檔案資訊 I3 ======================= */
+function readingView() {
+  const file = FILES[S.fileKey] || FILES.qinghe;
+  const time = TIMES[S.id] || '14:10';
+  return `${sbar(time)}${topbar({ title: '匯入音檔', backAct: 'backImport' })}
+  <div class="pscr no-nav">
+    ${fileCard(file, { metaText: null })}
+    <section class="card status-card read-card">
+      <div class="prog-top">${missySvg(56, 'THINK')}<div class="grow"><h2 class="t-sec">${no('正在讀取音檔')}</h2></div></div>
+    </section>
+  </div>${snackHTML()}`;
+}
+
+/* ======================= 確認 I4／I5（I6 面板底下也是這頁） ======================= */
+function confirmView() {
+  const file = FILES[S.fileKey || 'qinghe'] || FILES.qinghe;
+  const d = displayedDate(file);
+  const isUser = d && d.source === 'user';
+  const time = TIMES[S.id] || (S.id === 'I5' ? '14:11' : '14:10');
+  let valHtml;
+  if (d) {
+    valHtml = `<span class="val tnum">${isUser ? esc(d.label) : no(d.label)}<span class="chip chip-sunk">${no(isUser ? '你選的' : '取自檔案')}</span></span>`;
+  } else {
+    valHtml = `<span class="val hl">${no('要選日期')}</span><span class="t-meta">${no('檔內沒有錄製日期')}</span>`;
+  }
+  const dateAria = d ? `錄製日期 ${d.label}${isUser ? '，你選的' : '，取自檔案'}，點擊更改` : '錄製日期，要選日期，點擊選擇';
+  return `${sbar(time)}${topbar({ title: '匯入音檔', backAct: 'backImport' })}
+  <div class="pscr has-bar">
+    ${fileCard(file, { reselect: true })}
+    <section class="card info-card2" aria-label="錄製日期">
+      <button class="pick-row" data-act="openDateSheet" aria-label="${esc(dateAria)}">
+        <span class="grow">
+          <span class="t-lbl">${no('錄製日期')}</span>
+          ${valHtml}
+        </span>
+        ${I.right}
+      </button>
+    </section>
+    ${keepLine()}
+  </div>
+  <div class="action-bar">
+    ${d ? '' : `<p class="reason t-meta">${no('選好日期就能匯入')}</p>`}
+    <button class="pill ink lg full" data-act="doImport" ${d ? '' : 'disabled'}>${no('匯入')}</button>
+  </div>
+  ${overlayHTML()}${snackHTML(104)}`;
+}
+
+/* ======================= 日期面板 I6 ======================= */
+function calCells(y, m) {
+  const first = Date.UTC(y, m - 1, 1);
+  const daysInMonth = new Date(Date.UTC(y, m, 0)).getUTCDate();
+  const lead = (new Date(first).getUTCDay() + 6) % 7;
+  const cells = [];
+  for (let i = 0; i < lead; i++) cells.push(null);
+  for (let d = 1; d <= daysInMonth; d++) cells.push(keyOf(Date.UTC(y, m - 1, d)));
+  return cells;
+}
+function dateSheetHTML() {
+  const cells = calCells(S.calY, S.calM).map(k => {
+    if (!k) return '<span class="day-empty" aria-hidden="true"></span>';
+    const dd = Number(k.slice(8, 10));
+    const sel = S.calSel === k, today = k === TODAY;
+    return `<button class="day-btn ${sel ? 'sel' : ''} ${today ? 'today' : ''}" data-act="calPick" data-date="${k}" aria-label="${fmtDate(k)}${today ? '，今天' : ''}" aria-pressed="${sel}">${dd}${today ? '<span class="today-dot" aria-hidden="true"></span>' : ''}</button>`;
+  }).join('');
+  return `<div class="sheet-scrim" data-act="sheetCancel"></div>
+  <div class="missy-sheet sheet-in" role="dialog" aria-modal="true" aria-label="選日期">
+    <div class="sheet-handle"></div>
+    <div class="sheet-head"><h4>${no('選日期')}</h4><button class="ib" data-act="sheetCancel" aria-label="關閉">${I.close}</button></div>
+    <div class="sheet-body date-sheet-body">
+      <div class="month-nav">
+        <button class="ib" data-act="calPrev" aria-label="上個月">${I.chevL}</button>
+        <span class="month-label">${S.calY}年${S.calM}月</span>
+        <button class="ib" data-act="calNext" aria-label="下個月">${I.chevR}</button>
+      </div>
+      <div class="cal-grid dow-row" aria-hidden="true">${DOW.map(d => `<span>${d}</span>`).join('')}</div>
+      <div class="cal-grid day-grid">${cells}</div>
+    </div>
+    <div class="sheet-actions">
+      <button class="pill lg" data-act="sheetCancel">${no('取消')}</button>
+      <button class="pill ink lg" data-act="sheetDone" ${S.calSel ? '' : 'disabled'}>${no('完成')}</button>
+    </div>
+  </div>`;
+}
+function overlayHTML() {
+  if (S.id === 'I6') return dateSheetHTML();
+  return '';
+}
+
+/* ======================= 複製與解碼 I7 ======================= */
+function importingView() {
+  const file = FILES[S.fileKey || 'qinghe'];
+  const m = (file && file.totalSec) ? file : FILES.qinghe;
+  const time = TIMES[S.id] || '14:11';
+  return `${sbar(time)}${topbar({ title: '匯入音檔', backAct: 'cancelImport' })}
+  <div class="pscr has-bar">
+    ${fileCard(file, {})}
+    <section class="card status-card prog-card" aria-label="匯入進度">
+      <div class="prog-top">${missySvg(56, 'THINK')}<div class="grow"><h2 class="t-sec">${no('正在複製與解碼')}</h2><div class="t-meta tnum">${no(m.durLabel)}</div></div></div>
+      <div class="prog-track" role="progressbar" aria-label="複製與解碼進度" aria-valuemin="0" aria-valuemax="100" aria-valuenow="28"><div class="prog-fill" style="transform:scaleX(0.28)"></div></div>
+      <div class="prog-line">
+        <span class="t-meta tnum">${no('已處理')} <span data-prog-done>0:42</span>／${esc(m.durShort || '18:24')}</span>
+        <span class="t-meta tnum" data-prog-pct>28%</span>
+      </div>
+    </section>
+    ${keepLine()}
+  </div>
+  <div class="action-bar"><button class="pill lg full" data-act="cancelImport">${no('取消匯入')}</button></div>
+  ${snackHTML(104)}`;
+}
+
+/* ======================= 擋下 I8–I11 ======================= */
+const FILE_ERR = {
+  unreadable: { key: 'broken', chip: '讀不到這個檔案', body: '檔案可能損壞或不完整。', metaText: '無法讀取' },
+  unsupported: { key: 'amr', chip: '格式不支援', body: '只支援 mp3 與 m4a。', metaText: '格式不支援' },
+  overlimit: { key: 'long', chip: '超過上限', body: '超過匯入上限（上限：待定）。', metaText: null }
+};
+function fileErrorView(kind) {
+  const cfg = FILE_ERR[kind];
+  const file = FILES[cfg.key];
+  const time = TIMES[S.id] || '14:12';
+  return `${sbar(time)}${topbar({ title: '匯入音檔', backAct: 'backImport' })}
+  <div class="pscr has-bar">
+    ${fileCard(file, { metaText: cfg.metaText })}
+    <section class="card warn-card" role="status">
+      <div class="chip-row"><span class="chip chip-hl">${I.alert}${esc(cfg.chip)}</span></div>
+      <p class="t-body">${no(cfg.body)}</p>
+    </section>
+  </div>
+  <div class="action-bar"><button class="pill ink lg full" data-act="openPicker">${no('重選檔案')}</button></div>
+  ${snackHTML(104)}`;
+}
+function spaceView() {
+  const file = FILES.qinghe;
+  const time = TIMES[S.id] || '14:12';
+  return `${sbar(time)}${topbar({ title: '匯入音檔', backAct: 'backImport' })}
+  <div class="pscr has-bar">
+    ${fileCard(file, {})}
+    <section class="card warn-card" role="status">
+      <div class="chip-row"><span class="chip chip-hl">${I.alert}${no('手機空間不足')}</span></div>
+      <p class="t-body">${no('需要 36 MB，手機只剩 12 MB。這次的暫存已清掉。')}</p>
+    </section>
+  </div>
+  <div class="action-bar two">
+    <button class="pill lg" data-act="openPicker">${no('重選檔案')}</button>
+    <button class="pill ink lg" data-act="retrySpace">${no('再試一次')}</button>
+  </div>
+  ${snackHTML(104)}`;
+}
+
+/* ======================= 已匯入過 I12 ======================= */
+function duplicateView() {
+  const file = FILES.copy;
+  const time = TIMES[S.id] || '14:12';
+  return `${sbar(time)}${topbar({ title: '匯入音檔', backAct: 'backDuplicate' })}
+  <div class="pscr has-bar">
+    ${fileCard(file, { reselect: true })}
+    <section class="card status-card">
+      <div class="chip-row"><span class="chip chip-done">${I.checkSmall}${no('已匯入過')}</span></div>
+      <h2 class="t-entity">${no('已經有這一場')}</h2>
+      <div class="meta-line t-meta tnum"><span>${no('12月15日（二）')}</span><span>${no('18 分 24 秒')}</span></div>
+      <div class="t-meta">${no('正在轉逐字稿・第 1／2 段')}</div>
+    </section>
+  </div>
+  <div class="action-bar two">
+    <button class="pill lg" data-act="pickAnother">${no('選別的檔案')}</button>
+    <button class="pill ink lg" data-act="openExisting">${no('直接打開')}</button>
+  </div>
+  ${snackHTML(104)}`;
+}
+
+/* ======================= 首頁 I13／I17／I18 ======================= */
+function recSlotHtml() {
+  const t = TIMES[S.id] || '14:12';
+  const now = Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5));
+  return `<div class="dcard next rec-slot">
+    <div class="next-top"><span class="t-lbl next-kicker">${no('下一場')}</span><span class="t-lbl next-when tnum">${esc(countdownLabel(now, 16 * 60 + 30))}</span></div>
+    <h4 class="t-card">${no('泓宇科技・季度回顧')}</h4>
+    <div class="next-meta tnum"><span class="time">${no('16:30–17:30')}</span><span class="chip chip-sunk">行事曆</span></div>
+    <button class="pill rec lg full" data-act="toast" data-msg="開始錄音（行事曆示意稿不展開）">${no('開始錄音')}</button>
+  </div>`;
+}
+function procHomeCard() {
+  const m = sessionMeta();
+  const offline = !!S.offline;
+  const cells = Array.from({ length: m.segs }, (_, i) => `<i class="${offline ? '' : (i === 0 ? 'now' : '')}"></i>`).join('');
+  return `<section class="card proc-home-card" aria-label="正在處理：匯入音檔">
+    <div class="proc-head">
+      <span class="ico-circle small" aria-hidden="true">${I.wave}</span>
+      <div class="grow">
+        <div class="t-row">${no('匯入音檔')}</div>
+        <div class="meta-line t-meta tnum"><span>${no(m.dateLabel)}</span><span>${no(m.durLabel)}</span></div>
+      </div>
+    </div>
+    <div class="proc-inner">
+      ${missySvg(48, offline ? 'IDLE' : 'THINK')}
+      <div class="grow">
+        <div class="t-row">${no(offline ? '等網路中' : '正在轉逐字稿')}</div>
+        <div class="t-meta tnum">${no(offline ? `已存在手機・${m.segs} 段` : `第 1／${m.segs} 段・可以先離開`)}</div>
+      </div>
+      <button class="pill" data-act="${offline ? 'openOffline' : 'openProc'}">${no('查看')}</button>
+    </div>
+    <div class="seg-bar" style="grid-template-columns:repeat(${m.segs},minmax(0,1fr))" role="progressbar" aria-label="${esc(offline ? '等網路中' : `第 1／${m.segs} 段`)}">${cells}</div>
+  </section>`;
+}
+function draftCardHtml(partial) {
+  const exp = !!S.draftExpanded;
+  const rows = [
+    ['看全文', '打開這場的摘要', '草稿頁沿用既有草稿（不重畫）'],
+    ['待查 1 處', '補一句就好', '待查沿用既有草稿（不重畫）'],
+    ['待辦 2 張', '加入後就在待辦清單', '待辦沿用既有草稿（不重畫）'],
+    ['信稿 1 封', '打開看信稿', '信稿沿用既有草稿（不重畫）']
+  ].map(([label, meta, msg]) => `<button class="tap-row" data-act="draftRow" data-msg="${esc(msg)}"><span class="tap-row-body"><span class="t-row">${no(label)}</span><span class="t-meta">${no(meta)}</span></span>${I.right}</button>`).join('');
+  const card = `<div class="dcard draft-home">
+    <div class="draft-top">
+      <button class="tap-body" data-act="toggleDraft" aria-expanded="${exp}" aria-label="${exp ? '收合草稿細項' : '展開草稿細項'}">
+        <span class="dcard-head">
+          <span class="mono m28 b2" aria-hidden="true">${esc('晴')}</span>
+          <span class="t-meta" style="color:var(--ink);font-weight:500">${no('晴禾選品')}</span>
+          <span class="chip chip-sunk">${no('匯入音檔')}</span>
+        </span>
+        <span class="meta-line t-meta tnum"><span>${no('12月15日（二）')}</span>${partial ? `<span class="chip chip-hl">${no('部分內容')}</span>` : ''}</span>
+        <span class="t-card">${no('草稿好了')}</span>
+        <span class="t-body">${no('先以兩家旗艦門市導入，商品主檔由我們遠端協助匯入。')}</span>
+        <span class="meta-line t-meta"><span>${no('待查 1 處')}</span><span>${no('待辦 2 張')}</span><span>${no('信稿 1 封')}</span></span>
+      </button>
+      <button class="ib" data-act="draftMore" aria-label="草稿卡更多動作">${I.more}</button>
+    </div>
+    ${exp ? `<div class="in-exp grow-in">${rows}</div>` : `<div class="draft-peek" aria-hidden="true"><span class="pk-txt"><span class="t-row">${no('待查 1 處')}</span><span class="t-meta">${no('補一句就好')}</span></span>${I.right}</div>`}
+    <div class="draft-acts">
+      <div class="acts-row"><button class="pill" data-act="snoozeDraft">${no('稍後')}</button><button class="pill lg" data-act="openDraft">${no('逐項處理（4 項）')}</button></div>
+      <button class="draft-expand" data-act="toggleDraft" aria-label="${exp ? '收合草稿細項' : '展開草稿細項'}" aria-expanded="${exp}"><span class="arrow ${exp ? 'up' : ''}">${I.down}</span></button>
+    </div>
+  </div>`;
+  return card;
+}
+function homeView() {
+  const time = TIMES[S.id] || '14:12';
+  const isProc = S.id === 'I13';
+  const partial = S.id === 'I18';
+  const section = isProc
+    ? `<div class="sec-label"><span class="t-sec">${no('正在處理')}</span></div>${procHomeCard()}`
+    : `<div class="sec-label"><span class="t-sec">${no('待處理的草稿')}</span><span class="t-lbl tnum">${no('1 張')}</span></div>${draftCardHtml(partial)}`;
+  return `<div class="sky-bg"></div><div class="ghost-word" aria-hidden="true">1</div>${sbar(time)}
+  <header class="topbar">
+    <h1 class="topbar-title">${no('下一步')}</h1>
+    <div class="topbar-right">
+      <button class="ib" data-act="toast" data-msg="行事曆示意稿在 design/calendar-mock" aria-label="行事曆">${I.cal}</button>
+      <button class="ib" data-act="openSettings" aria-label="設定">${I.tune}</button>
+      ${statusChip()}
+    </div>
+  </header>
+  <div class="pscr with-nav">
+    ${recSlotHtml()}
+    ${section}
+    <div class="sec-label"><span class="t-sec">${no('待辦')}</span></div>
+    <section class="card todo-card" aria-label="待辦 2 件">
+      <div class="plain-todo"><span class="t-row">${no('整理 POS 欄位對照表寄給林經理')}</span><span class="t-meta tnum">${no('今天')}</span></div>
+      <div class="plain-todo"><span class="t-row">${no('安排首週遠端協助匯入')}</span><span class="t-meta tnum">${no('12月21日（一）')}</span></div>
+    </section>
+  </div>
+  ${bnav()}${snackHTML(96)}`;
+}
+
+/* ======================= 處理進度 I14／I15／I16／I19 ======================= */
+function summaryCard() {
+  const m = sessionMeta();
+  return `<div class="card call-summary">
+    <span class="ico-circle small" aria-hidden="true">${I.wave}</span>
+    <div class="grow">
+      <div class="t-row">${no('匯入音檔')}</div>
+      <div class="meta-line t-meta tnum"><span>${no(m.dateLabel)}</span><span>${no(m.durLabel)}</span></div>
+    </div>
+  </div>`;
+}
+function segTrack(n, states) {
+  return `<div class="seg-track" style="grid-template-columns:repeat(${n},minmax(0,1fr))" aria-hidden="true">${states.map(st => `<i class="${st}"></i>`).join('')}</div>`;
+}
+function stepRow(st, title, meta, extra = '') {
+  const dot = st === 'done' ? I.check : (st === 'fix' ? I.alert : '');
+  return `<div class="step-row">
+    <div class="step-axis"><span class="step-dot ${st}">${dot}</span><span class="step-wave ${st === 'done' ? 'done' : 'wait'}"></span></div>
+    <div class="step-body"><div class="t-row">${no(title)}</div><div class="t-meta">${no(meta)}</div>${extra}</div>
+  </div>`;
+}
+function processingView() {
+  const m = sessionMeta();
+  const time = TIMES[S.id] || '14:12';
+  const header = `${sbar(time)}${topbar({ title: '處理進度', backAct: 'backHomeFromProc' })}`;
+  if (S.id === 'I15') {
+    return `${header}
+    <div class="pscr no-nav has-fab">
+      ${summaryCard()}
+      <div class="proc-hero">
+        ${missySvg(72, 'FIX')}
+        <h2 class="t-sec">${no('有一段沒有轉好')}</h2>
+        <div class="t-meta">${no('第 2 段還在手機裡')}</div>
+      </div>
+      <section class="card warn-card fix-card" role="status">
+        <div class="fix-head"><span class="status-ic warn" aria-hidden="true">${I.alert}</span><h3 class="t-row">${no('第 2 段（10:00–18:24）轉不出來')}</h3></div>
+        <p class="t-body">${no('這段的聲音還在手機裡。')}</p>
+        <div class="acts-row fix-acts">
+          <button class="pill lg" data-act="skipSeg">${no('略過這段繼續')}</button>
+          <button class="pill ink lg" data-act="retrySeg">${no('重試這段')}</button>
+        </div>
+      </section>
+      <section class="card step-card">
+        ${stepRow('done', '音檔已存到手機', `${m.durLabel} · ${m.segs} 段`)}
+        ${stepRow('fix', '逐段轉成逐字稿', `第 1／${m.segs} 段已轉好 · 第 2 段失敗`, segTrack(m.segs, ['ok', 'hl']))}
+        ${stepRow('wait', '在手機產出正式逐字稿', '轉完才開始')}
+        ${stepRow('wait', '整理摘要、信稿與待辦', '等逐字稿')}
+      </section>
+    </div>${fabHtml()}${snackHTML(88)}`;
+  }
+  if (S.id === 'I16') {
+    return `${header}
+    <div class="pscr no-nav has-fab">
+      ${summaryCard()}
+      <div class="proc-hero">
+        <div class="proc-halo" aria-hidden="true"></div>${missySvg(72, 'THINK')}
+        <h2 class="t-sec">${no('正在重試第 2 段')}</h2>
+        <div class="t-meta">${no('重試中 · 好了會出現在首頁')}</div>
+      </div>
+      <section class="card step-card">
+        ${stepRow('done', '音檔已存到手機', `${m.durLabel} · ${m.segs} 段`)}
+        ${stepRow('active', '逐段轉成逐字稿', `第 2／${m.segs} 段 · 重試中`, segTrack(m.segs, ['ok', 'now']))}
+        ${stepRow('wait', '在手機產出正式逐字稿', '轉完才開始')}
+        ${stepRow('wait', '整理摘要、信稿與待辦', '等逐字稿')}
+      </section>
+    </div>${fabHtml()}${snackHTML(88)}`;
+  }
+  if (S.id === 'I19') {
+    return `${header}
+    <div class="pscr no-nav has-fab">
+      ${summaryCard()}
+      <div class="proc-hero">
+        <span class="chip chip-sunk">${I.wifiOff}${no('等網路中')}</span>
+        ${missySvg(72, 'IDLE')}
+        <h2 class="t-sec">${no('已存在手機，等網路再處理')}</h2>
+        <div class="t-meta">${no('連上網路會自己接著做')}</div>
+      </div>
+      <section class="card step-card">
+        ${stepRow('done', '音檔已存到手機', `${m.durLabel} · ${m.segs} 段`)}
+        ${stepRow('wait', '逐段轉成逐字稿', `等網路中 · 第 0／${m.segs} 段`, segTrack(m.segs, ['', '']))}
+        ${stepRow('wait', '在手機產出正式逐字稿', '轉完才開始')}
+        ${stepRow('wait', '整理摘要、信稿與待辦', '等逐字稿')}
+      </section>
+      <button class="pill lg full" data-act="openNetSettings">${no('開啟網路設定')}</button>
+    </div>${fabHtml()}${snackHTML(88)}`;
+  }
+  return `${header}
+  <div class="pscr no-nav has-fab">
+    ${summaryCard()}
+    <div class="proc-hero">
+      <div class="proc-halo" aria-hidden="true"></div>${missySvg(72, 'THINK')}
+      <h2 class="t-sec">${no('正在轉逐字稿')}</h2>
+      <div class="t-meta tnum">${no(`第 1／${m.segs} 段 · 可以先離開，好了會出現在首頁`)}</div>
+    </div>
+    <section class="card step-card">
+      ${stepRow('done', '音檔已存到手機', `${m.durLabel} · ${m.segs} 段`)}
+      ${stepRow('active', '逐段轉成逐字稿', `第 1／${m.segs} 段`, segTrack(m.segs, ['now', '']))}
+      ${stepRow('wait', '在手機產出正式逐字稿', '轉完才開始')}
+      ${stepRow('wait', '整理摘要、信稿與待辦', '等逐字稿')}
+    </section>
+  </div>${fabHtml()}${snackHTML(88)}`;
+}
+
+function viewFor(id) {
+  if (id === 'I1') return settingsView;
+  if (id === 'I2') return pickerView;
+  if (id === 'I3') return readingView;
+  if (['I4', 'I5', 'I6'].includes(id)) return confirmView;
+  if (id === 'I7') return importingView;
+  if (id === 'I8') return () => fileErrorView('unreadable');
+  if (id === 'I9') return () => fileErrorView('unsupported');
+  if (id === 'I10') return () => fileErrorView('overlimit');
+  if (id === 'I11') return spaceView;
+  if (id === 'I12') return duplicateView;
+  if (['I13', 'I17', 'I18'].includes(id)) return homeView;
+  if (['I14', 'I15', 'I16', 'I19'].includes(id)) return processingView;
+  return settingsView;
+}
+
+/* ======================= 動作 ======================= */
+function nextAfterReading(key) {
+  if (key === 'broken') return 'I8';
+  if (key === 'amr') return 'I9';
+  if (key === 'long') return 'I10';
+  if (key === 'copy') return 'I12';
+  if (key === 'hongyu') return 'I5';
+  return 'I4';
+}
+const ACT = {
+  toast: t => { notify(t.dataset.msg || '示意稿'); render(); },
+  settingsBack: () => go('I17'),
+  openImport: () => go('I2', { pickerFrom: null }),
+  cancelPicker: () => {
+    if (S.pickerFrom) go(S.pickerFrom, { fileKey: S.fileKey || (S.pickerFrom === 'I12' ? 'copy' : (S.pickerFrom === 'I8' ? 'broken' : (S.pickerFrom === 'I9' ? 'amr' : (S.pickerFrom === 'I10' ? 'long' : 'qinghe')))), chosenDate: S.chosenDate });
+    else go('I1');
+  },
+  pick: t => go('I3', { fileKey: t.dataset.file, pickerFrom: null }),
+  backImport: () => go('I1'),
+  openPicker: () => {
+    const from = S.id;
+    if (from === 'I2') return;
+    go('I2', { pickerFrom: from, fileKey: S.fileKey, chosenDate: S.chosenDate });
+  },
+  openDateSheet: () => {
+    const fileKey = S.fileKey || 'qinghe';
+    const file = FILES[fileKey] || FILES.qinghe;
+    const initial = S.chosenDate || (file.hasDate && S.id === 'I4' ? file.recordedDate : null);
+    const d = initial ? new Date(parseKey(initial)) : new Date(Date.UTC(2026, 11, 1));
+    go('I6', { fileKey, sheetFrom: S.id === 'I6' ? S.sheetFrom : S.id, chosenDate: S.chosenDate, calY: d.getUTCFullYear(), calM: d.getUTCMonth() + 1, calSel: initial });
+  },
+  calPrev: () => { let m = S.calM - 1, y = S.calY; if (m < 1) { m = 12; y -= 1; } S.calM = m; S.calY = y; render(); },
+  calNext: () => { let m = S.calM + 1, y = S.calY; if (m > 12) { m = 1; y += 1; } S.calM = m; S.calY = y; render(); },
+  calPick: t => { S.calSel = t.dataset.date; render(); },
+  sheetCancel: () => { const from = S.sheetFrom || 'I5'; go(from, { fileKey: S.fileKey, chosenDate: S.chosenDate }); },
+  sheetDone: () => { if (!S.calSel) return; const from = S.sheetFrom || 'I5'; go(from, { fileKey: S.fileKey, chosenDate: S.calSel }); },
+  doImport: () => {
+    const file = FILES[S.fileKey || 'qinghe'];
+    if (!file || file.unreadable || file.unsupported || file.overLimit) return;
+    const d = displayedDate(file);
+    if (!d) return;
+    go('I7', { fileKey: file.key, chosenDate: d.source === 'user' ? d.key : null });
+  },
+  cancelImport: () => {
+    const key = S.fileKey || 'qinghe';
+    const back = key === 'hongyu' ? 'I5' : 'I4';
+    go(back, { fileKey: key, chosenDate: S.chosenDate || null, snack: { msg: '已取消匯入，暫存已刪除' } });
+  },
+  retrySpace: () => go('I7', { fileKey: 'qinghe', chosenDate: null }),
+  backDuplicate: () => go('I2', { pickerFrom: null }),
+  pickAnother: () => go('I2', { pickerFrom: null }),
+  openExisting: () => go('I14', { fileKey: 'qinghe', chosenDate: null }),
+  openSettings: () => go('I1'),
+  openProc: () => go('I14', { fileKey: S.fileKey, chosenDate: S.chosenDate }),
+  openOffline: () => go('I19', { fileKey: S.fileKey, chosenDate: S.chosenDate }),
+  backHomeFromProc: () => {
+    if (S.id === 'I19') go('I13', { fileKey: S.fileKey, chosenDate: S.chosenDate, offline: true });
+    else go('I13', { fileKey: S.fileKey, chosenDate: S.chosenDate });
+  },
+  retrySeg: () => go('I16', { fileKey: S.fileKey || 'qinghe', chosenDate: S.chosenDate }),
+  skipSeg: () => go('I18', { fileKey: S.fileKey || 'qinghe', chosenDate: S.chosenDate, snack: { msg: '已略過第 2 段，草稿標為部分內容' } }),
+  openNetSettings: () => { notify('（模擬）到系統設定開啟網路後，會自動接著處理'); render(); },
+  toggleDraft: () => { S.draftExpanded = !S.draftExpanded; render(); },
+  snoozeDraft: () => { notify('已收進稍後（示意）'); render(); },
+  draftMore: () => { notify('草稿卡更多動作（沿用既有草稿）'); render(); },
+  openDraft: () => { notify('草稿頁沿用既有草稿（不重畫）'); render(); },
+  draftRow: t => { notify(t.dataset.msg || '草稿細項沿用既有草稿（不重畫）'); render(); }
+};
+const SIMS = [
+  ['從其他 App 分享 m4a', () => go('I4', { fileKey: 'qinghe', snack: { msg: '已從分享收到音檔' } })],
+  ['匯入完成時斷網', () => go('I19', { fileKey: 'qinghe' })],
+  ['網路恢復', () => go('I13', { fileKey: 'qinghe', snack: { msg: '網路恢復，繼續處理' } })],
+  ['第 2 段轉不出來', () => go('I15', { fileKey: 'qinghe' })],
+  ['手機空間不足', () => go('I11', { fileKey: 'qinghe' })],
+  ['再匯入同一份檔案', () => go('I12', { fileKey: 'copy' })]
+];
+
+/* ======================= 計時（一般模式才跑；截圖模式凍結） ======================= */
+function scheduleAuto() {
+  if (SHOT) return;
+  if (S.id === 'I3') {
+    const key = S.fileKey || 'qinghe';
+    autoTimer = setTimeout(() => { if (S.id === 'I3') go(nextAfterReading(key)); }, 850);
+  }
+  if (S.id === 'I7') {
+    const start = performance.now();
+    importTimer = setInterval(() => {
+      if (S.id !== 'I7') return;
+      const p = Math.min(1, (performance.now() - start) / 2500);
+      const pct = Math.min(100, Math.round((0.28 + 0.72 * p) * 100));
+      const fill = scrEl.querySelector('.prog-fill');
+      const pctEl = scrEl.querySelector('[data-prog-pct]');
+      const doneEl = scrEl.querySelector('[data-prog-done]');
+      if (fill) fill.style.transform = `scaleX(${(pct / 100).toFixed(3)})`;
+      if (pctEl) pctEl.textContent = `${pct}%`;
+      if (doneEl) { const secs = Math.round(1104 * pct / 100); doneEl.textContent = `${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}`; }
+      if (pct >= 100) {
+        clearInterval(importTimer); importTimer = null;
+        go('I13', { fileKey: S.fileKey, chosenDate: S.chosenDate, snack: { msg: '已匯入，正在處理' } });
+      }
+    }, 100);
+  }
+  if (S.id === 'I16') {
+    autoTimer = setTimeout(() => { if (S.id === 'I16') go('I17', { fileKey: S.fileKey, chosenDate: S.chosenDate, snack: { msg: '草稿好了' } }); }, 2200);
+  }
+}
+
+/* ======================= 渲染與事件 ======================= */
+function render() {
+  clearTimeout(snackTimer); snackTimer = null;
+  clearTimeout(autoTimer); autoTimer = null;
+  if (importTimer) { clearInterval(importTimer); importTimer = null; }
+  const st = STATES.find(x => x.id === S.id) || STATES[0];
+  scrEl.innerHTML = viewFor(S.id)();
+  paintSide();
+  if (!SHOT) {
+    try { const u = new URL(location); u.searchParams.set('s', S.id); history.replaceState(null, '', u); } catch (_) {}
+  }
+  scheduleAuto();
+  scheduleSnackTimer();
+}
+scrEl.addEventListener('click', e => {
+  const t = e.target.closest('[data-act]');
+  if (!t || !scrEl.contains(t) || t.disabled) return;
+  const fn = ACT[t.dataset.act];
+  if (fn) { e.preventDefault(); fn(t, e); }
+});
+document.addEventListener('keydown', e => {
+  if (S.id !== 'I6') return;
+  if (e.key === 'Escape') { e.preventDefault(); ACT.sheetCancel(); return; }
+  if (e.key === 'Tab') {
+    const modal = scrEl.querySelector('.missy-sheet');
+    if (!modal) return;
+    const f = [...modal.querySelectorAll('button:not([disabled])')].filter(x => x.getClientRects().length);
+    if (!f.length) return;
+    const i = f.indexOf(document.activeElement);
+    if (e.shiftKey && i <= 0) { e.preventDefault(); f[f.length - 1].focus(); }
+    else if (!e.shiftKey && (i === -1 || i === f.length - 1)) { e.preventDefault(); f[0].focus(); }
+  }
+});
+
+/* ======================= 側欄 ======================= */
+function paintSide() {
+  if (SHOT) return;
+  const st = STATES.find(s => s.id === S.id) || STATES[0];
+  const cur = document.getElementById('curState');
+  if (cur) cur.innerHTML = `<div class="t-lbl" style="font-size:12px">${esc(GROUPS[st.g])} · ${st.id}</div><b>${esc(st.name)}</b>
+    <dl><dt>何時進入</dt><dd>${esc(st.enter)}</dd><dt>何時離開</dt><dd>${esc(st.exit)}</dd><dt>畫面顯示</dt><dd>${esc(st.shows)}</dd><dt>需要資料</dt><dd>${esc(st.data)}</dd></dl>`;
+  const rail = document.getElementById('flowRail');
+  if (rail) rail.innerHTML = STEPS.map((s, i) => `<span class="${i === st.step ? 'on' : ''}">${i + 1}. ${esc(s)}</span>`).join('');
+  const simRow = document.getElementById('simRow');
+  if (simRow) simRow.innerHTML = SIMS.map((s, i) => `<button class="mbtn" data-sim="${i}">${esc(s[0])}</button>`).join('');
+  document.querySelectorAll('#stateNav button').forEach(b => b.classList.toggle('on', b.dataset.s === S.id));
+  const jump = document.getElementById('jump');
+  if (jump) jump.value = S.id;
+  const segK = document.getElementById('segK');
+  if (segK) segK.querySelectorAll('button').forEach(b => b.classList.toggle('on', Number(b.dataset.k) === S.k));
+  const segW = document.getElementById('segW');
+  if (segW) segW.querySelectorAll('button').forEach(b => b.classList.toggle('on', Number(b.dataset.w) === S.w));
+}
+function buildSide() {
+  const jump = document.getElementById('jump');
+  if (jump) {
+    jump.innerHTML = Object.entries(GROUPS).map(([g, n]) => `<optgroup label="${esc(n)}">${STATES.filter(s => s.g === g).map(s => `<option value="${s.id}">${s.id} ${esc(s.name)}</option>`).join('')}</optgroup>`).join('');
+    jump.onchange = () => go(jump.value);
+  }
+  const stateNav = document.getElementById('stateNav');
+  if (stateNav) {
+    stateNav.innerHTML = Object.entries(GROUPS).map(([g, n]) => `<div class="grp">${esc(n)}</div><div class="btns">${STATES.filter(s => s.g === g).map(s => `<button data-s="${s.id}">${s.id} ${esc(s.name)}</button>`).join('')}</div>`).join('');
+    stateNav.onclick = e => { const b = e.target.closest('[data-s]'); if (b) go(b.dataset.s); };
+  }
+  const stateTable = document.getElementById('stateTable');
+  if (stateTable) stateTable.innerHTML = `<thead><tr><th>狀態</th><th>何時進入</th><th>何時離開／可去哪</th><th>畫面顯示</th><th>需要資料</th></tr></thead><tbody>${STATES.map(s => `<tr><td>${s.id}<br>${esc(s.name)}</td><td>${esc(s.enter)}</td><td>${esc(s.exit)}</td><td>${esc(s.shows)}</td><td>${esc(s.data)}</td></tr>`).join('')}</tbody>`;
+  const gapList = document.getElementById('gapList');
+  if (gapList) gapList.innerHTML = GAPS.map(g => `<li>${g}</li>`).join('');
+  const pTable = document.getElementById('pTable');
+  if (pTable) pTable.innerHTML = `<thead><tr><th>原則</th><th>在哪個狀態做到（證據）</th><th>狀態</th></tr></thead><tbody>${CHECKS.map(c => `<tr><td>${esc(c[0])}</td><td>${esc(c[1])}</td><td>${esc(c[2])}</td></tr>`).join('')}</tbody>`;
+  const simRow = document.getElementById('simRow');
+  if (simRow) simRow.onclick = e => { const b = e.target.closest('[data-sim]'); if (b && SIMS[+b.dataset.sim]) SIMS[+b.dataset.sim][1](); };
+  const segK = document.getElementById('segK');
+  const applyK = () => { document.documentElement.style.setProperty('--k', S.k); };
+  if (segK) segK.onclick = e => { const b = e.target.closest('button'); if (b) { S.k = Number(b.dataset.k); applyK(); paintSide(); } };
+  const segW = document.getElementById('segW');
+  const applyW = () => { document.documentElement.style.setProperty('--pw', S.w + 'px'); };
+  if (segW) segW.onclick = e => { const b = e.target.closest('button'); if (b) { S.w = Number(b.dataset.w); applyW(); paintSide(); } };
+  applyK(); applyW();
+  const chk = document.getElementById('chkRm');
+  if (chk) chk.onchange = e => { document.body.classList.toggle('rm', e.target.checked); };
+  const restart = document.getElementById('btnRestart');
+  if (restart) restart.onclick = () => go('I1');
+}
+
+/* ======================= 啟動 ======================= */
+(function boot() {
+  const startId = params.get('s') || 'I1';
+  const k = Number(params.get('k') || 1);
+  const w = Number(params.get('w') || 412) === 360 ? 360 : 412;
+  S = Object.assign(fresh(), { id: STATES.some(s => s.id === startId) ? startId : 'I1', k: [1, 1.3].includes(k) ? k : 1, w });
+  preset(S.id);
+  if (params.get('rm') === '1') document.body.classList.add('rm');
+  document.documentElement.style.setProperty('--k', S.k);
+  document.documentElement.style.setProperty('--pw', S.w + 'px');
+  if (SHOT) document.body.classList.add('shot');
+  buildSide();
+  render();
+})();
+</script>
+</body>
+</html>
