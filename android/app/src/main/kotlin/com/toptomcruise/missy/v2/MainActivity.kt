@@ -34,7 +34,7 @@ class MainActivity : ComponentActivity() {
     private lateinit var container: AppContainer
     private lateinit var presenter: T1Presenter
     private val microphone = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        if (granted) presenter.startRecording() else presenter.notice("沒有麥克風權限，無法錄音")
+        presenter.finishMicrophonePermission(granted)
     }
     /** 票 #185：只要求 READ_CALENDAR；結果回來一律重新檢查系統權限再決定 C11/C12。 */
     private val calendarPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->

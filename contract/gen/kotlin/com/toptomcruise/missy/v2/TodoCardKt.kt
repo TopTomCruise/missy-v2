@@ -418,6 +418,45 @@ public object TodoCardKt {
     public fun clearDealId() {
       _builder.clearDealId()
     }
+
+    /**
+     * ```
+     * 因更新狀況建議收掉時的來源；業務自己按完成的待辦沒有這個欄位。
+     * ```
+     *
+     * `.missy.v2.TodoCloseSource close_source = 14 [json_name = "closeSource"];`
+     */
+    public var closeSource: com.toptomcruise.missy.v2.TodoCloseSource
+      @kotlin.jvm.JvmName("getCloseSource")
+        get() = _builder.closeSource
+      @kotlin.jvm.JvmName("setCloseSource")
+        set(value) {
+        _builder.closeSource = value
+      }
+    /**
+     * ```
+     * 因更新狀況建議收掉時的來源；業務自己按完成的待辦沒有這個欄位。
+     * ```
+     *
+     * `.missy.v2.TodoCloseSource close_source = 14 [json_name = "closeSource"];`
+     */
+    public fun clearCloseSource() {
+      _builder.clearCloseSource()
+    }
+    /**
+     * ```
+     * 因更新狀況建議收掉時的來源；業務自己按完成的待辦沒有這個欄位。
+     * ```
+     *
+     * `.missy.v2.TodoCloseSource close_source = 14 [json_name = "closeSource"];`
+     * @return Whether the closeSource field is set.
+     */
+    public fun hasCloseSource(): kotlin.Boolean {
+      return _builder.hasCloseSource()
+    }
+
+    public val TodoCardKt.Dsl.closeSourceOrNull: com.toptomcruise.missy.v2.TodoCloseSource?
+      get() = _builder.closeSourceOrNull
   }
 }
 @kotlin.jvm.JvmSynthetic
@@ -432,4 +471,7 @@ public val com.toptomcruise.missy.v2.TodoCardOrBuilder.sourceRefOrNull: com.topt
 
 public val com.toptomcruise.missy.v2.TodoCardOrBuilder.snoozedUntilOrNull: com.google.protobuf.Timestamp?
   get() = if (hasSnoozedUntil()) getSnoozedUntil() else null
+
+public val com.toptomcruise.missy.v2.TodoCardOrBuilder.closeSourceOrNull: com.toptomcruise.missy.v2.TodoCloseSource?
+  get() = if (hasCloseSource()) getCloseSource() else null
 

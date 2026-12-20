@@ -41,7 +41,7 @@ public enum TodoState
   TODO_STATE_SNOOZED(3),
   /**
    * <pre>
-   * D5X 他處完成，同步蓋「已收掉」章
+   * D5X 他處完成，同步蓋「已收掉」章；業務自己按完成與建議收掉的來源見 TodoCard.close_source
    * </pre>
    *
    * <code>TODO_STATE_DONE = 4;</code>
@@ -97,7 +97,7 @@ public enum TodoState
   public static final int TODO_STATE_SNOOZED_VALUE = 3;
   /**
    * <pre>
-   * D5X 他處完成，同步蓋「已收掉」章
+   * D5X 他處完成，同步蓋「已收掉」章；業務自己按完成與建議收掉的來源見 TodoCard.close_source
    * </pre>
    *
    * <code>TODO_STATE_DONE = 4;</code>

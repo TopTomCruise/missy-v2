@@ -12,6 +12,11 @@ data class OccurrenceKey(
 
 fun CalendarEvent.occurrenceKey(): OccurrenceKey = OccurrenceKey(calendarId, eventId, instanceStartMs)
 
+/** 固定字串存進 recording_session.meeting_id：同一場改時間或改名都還是同一個識別。 */
+fun OccurrenceKey.storageString(): String = "$calendarId|$eventId|$instanceStartMs"
+
+fun CalendarEvent.storageString(): String = occurrenceKey().storageString()
+
 /**
  * 票 #186：「今天下一場」的唯一定義（純函式）。
  * - 今天＝手機時區的當地日期；行程的開始時間必須落在今天（昨天跨午夜的續段不算）。

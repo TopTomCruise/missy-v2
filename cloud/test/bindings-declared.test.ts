@@ -1,6 +1,10 @@
+import { CloudflareConfigSchema, convertToWranglerConfig } from "@cloudflare/config";
 import { describe, expect, it } from "vitest";
 
-import config from "../cloudflare.config";
+import config, {
+  DECLARE_GEMINI_API_KEY_IN_STAGING,
+  workerConfigForMode,
+} from "../cloudflare.config";
 import { REQUIRED_BINDING_NAMES } from "../src/env";
 
 /** 只能來自 `.dev.vars`／Cloudflare secret 的金鑰；宣告成文字就等於把金鑰寫進版控。 */
@@ -11,6 +15,7 @@ const SECRET_NAMES = [
   "GMAIL_TOKEN_ENCRYPTION_KEY",
   "SONIOX_API_KEY",
   "OPENDESIGN_API_KEY",
+  "GEMINI_API_KEY",
 ] as const;
 
 /**
@@ -21,17 +26,68 @@ function workerBindings(mode: string): Record<string, { readonly type: string }>
   return (config({ mode, isPreview: false }).worker.env ?? {}) as Record<string, { readonly type: string }>;
 }
 
+function parsedConfig(configValue: unknown): ReturnType<typeof CloudflareConfigSchema.parse> {
+  return CloudflareConfigSchema.parse(configValue);
+}
+
+function requiredSecrets(configValue: unknown): readonly string[] {
+  const wrangler = convertToWranglerConfig(parsedConfig(configValue)) as {
+    readonly secrets?: { readonly required?: readonly string[] };
+  };
+  return wrangler.secrets?.required ?? [];
+}
+
 describe("cloudflare.config.ts 宣告 Worker 需要的設定", () => {
   it.each(["local", "staging"])("%s 模式：每個必要設定都宣告了", (mode) => {
     const declared = workerBindings(mode);
+    const optionalInStaging = mode === "staging" && !DECLARE_GEMINI_API_KEY_IN_STAGING;
     for (const name of REQUIRED_BINDING_NAMES) {
+      if (optionalInStaging && name === "GEMINI_API_KEY") {
+        expect(declared[name], "staging 在開關關閉時不應宣告 GEMINI_API_KEY").toBeUndefined();
+        continue;
+      }
       expect(declared[name], `${name} 沒有在 cloudflare.config.ts 宣告，Worker 拿不到它`).toBeDefined();
     }
   });
 
   it.each(["local", "staging"])("%s 模式：金鑰都只能從 .dev.vars 取值", (mode) => {
     const declared = workerBindings(mode);
-    for (const name of SECRET_NAMES) expect(declared[name]?.type, name).toBe("secret");
+    const skipGemini = mode === "staging" && !DECLARE_GEMINI_API_KEY_IN_STAGING;
+    for (const name of SECRET_NAMES) {
+      if (skipGemini && name === "GEMINI_API_KEY") continue;
+      expect(declared[name]?.type, name).toBe("secret");
+    }
+  });
+
+  it("staging 開關為 false：轉成 Wrangler 設定後必要 secret 清單沒有 GEMINI_API_KEY，其他金鑰都還在", () => {
+    const required = requiredSecrets(workerConfigForMode("staging", false));
+    expect(required).not.toContain("GEMINI_API_KEY");
+    for (const name of SECRET_NAMES.filter((secret) => secret !== "GEMINI_API_KEY")) {
+      expect(required, `${name} 不應被拿掉`).toContain(name);
+    }
+  });
+
+  it("staging 開關為 true：轉成 Wrangler 設定後必要 secret 清單有 GEMINI_API_KEY，且型別是 secret", () => {
+    const configValue = workerConfigForMode("staging", true);
+    const parsed = parsedConfig(configValue);
+    const env = parsed.worker?.env as Record<string, { readonly type?: string }> | undefined;
+    expect(env?.["GEMINI_API_KEY"]?.type).toBe("secret");
+    expect(requiredSecrets(configValue)).toContain("GEMINI_API_KEY");
+  });
+
+  it("非 staging 的模式照常宣告 GEMINI_API_KEY secret", () => {
+    for (const mode of ["local", "production", "development", ""]) {
+      const configValue = workerConfigForMode(mode, false);
+      const parsed = parsedConfig(configValue);
+      const env = parsed.worker?.env as Record<string, { readonly type?: string }> | undefined;
+      expect(env?.["GEMINI_API_KEY"]?.type, mode).toBe("secret");
+      expect(requiredSecrets(configValue), mode).toContain("GEMINI_API_KEY");
+    }
+  });
+
+  it("目前 staging 預設設定照寫死的開關走（false 時沒有 GEMINI_API_KEY）", () => {
+    const required = requiredSecrets(config({ mode: "staging", isPreview: false }));
+    expect(required.includes("GEMINI_API_KEY")).toBe(DECLARE_GEMINI_API_KEY_IN_STAGING);
   });
 
   // Google 登入白名單不是金鑰，但真實信箱不該進版控，所以也只能從 secret 讀。

@@ -1,0 +1,7 @@
+-- 本機行程標籤（票 #186）：只補表，不動既有場次、通話標籤、聯絡人與草稿。
+CREATE TABLE IF NOT EXISTS meeting_label (
+  recording_id TEXT NOT NULL PRIMARY KEY,
+  title TEXT NOT NULL,
+  start_ms INTEGER NOT NULL,
+  end_ms INTEGER NOT NULL
+);

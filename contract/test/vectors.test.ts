@@ -54,7 +54,10 @@ import { CreateDraftRequestSchema, DraftSource } from "../gen/ts/missy/v2/draft_
 import { RememberedTermsSchema } from "../gen/ts/missy/v2/terminology_pb.js";
 import { SegmentUploadResponseSchema, TranscriptSegmentSchema } from "../gen/ts/missy/v2/transcription_pb.js";
 import {
+  ApplyDealUpdateRequestSchema,
   CreateDealUpdateRequestSchema,
+  DealUpdateApplyResultSchema,
+  DealUpdateApplySkipReason,
   DealUpdateStatus,
   DealUpdateStatusSchema,
   DealUpdateSuggestionSchema,
@@ -64,6 +67,11 @@ import {
   GmailConnectionSchema,
   GmailConnectionState,
 } from "../gen/ts/missy/v2/gmail_pb.js";
+import {
+  CallJudgementResponseSchema,
+  CallJudgementResult,
+  CallJudgementResultSchema,
+} from "../gen/ts/missy/v2/call_judgement_pb.js";
 
 /**
  * proto JSON 的列舉是全名（DRAFT_ASSIGNMENT_TARGET_EXISTING_DEAL），
@@ -703,6 +711,12 @@ test("更新狀況：契約固定輸入上限、業務補充來源、三種建�
     auth: "bearer_session",
     success_status: 200,
   });
+  assert.deepEqual(endpoints["apply"], {
+    method: "POST",
+    path: "/v1/deals/:dealId/update-suggestions/:suggestionId/apply",
+    auth: "bearer_session",
+    success_status: 200,
+  });
 
   const limits = vector.limits as Record<string, unknown>;
   assert.equal(limits["input_max_chars"], 4000);
@@ -758,4 +772,65 @@ test("更新狀況：契約固定輸入上限、業務補充來源、三種建�
     code: "expired",
     message: "這筆更新建議已過期，請重新送出",
   });
+
+  // 套用（#223）：請求只帶 MutationRef；回應一次帶齊回執、逐項結果、取代前的舊案情與更新後案情／待辦。
+  const applyRequest = fromJson(ApplyDealUpdateRequestSchema, vector.applyRequest as JsonValue);
+  assert.equal(applyRequest.mutation?.clientMutationId, "cm_apply_1");
+  assert.equal(applyRequest.mutation?.entityId, "sugg_update_1");
+  assert.equal(applyRequest.mutation?.baseRevision, 0n);
+  assert.deepEqual(Object.keys(toJson(ApplyDealUpdateRequestSchema, applyRequest) as Record<string, unknown>), ["mutation"]);
+  assert.equal(DealUpdateApplySkipReason.TARGET_CHANGED, 1);
+  assert.equal(DealUpdateApplySkipReason.TARGET_NOT_IN_DEAL, 2);
+
+  const applyResult = fromJson(DealUpdateApplyResultSchema, vector.applyResult as JsonValue);
+  assert.equal(applyResult.receipt?.status, ReceiptStatus.APPLIED);
+  assert.equal(applyResult.items.length, 3);
+  assert.deepEqual(applyResult.items.map((item) => item.applied), [true, true, false]);
+  assert.equal(applyResult.items[1]?.previousFact?.text, "目前三店");
+  assert.equal(applyResult.items[1]?.previousFact?.revision, 1n);
+  assert.equal(applyResult.items[2]?.reason, DealUpdateApplySkipReason.TARGET_CHANGED);
+  assert.equal(applyResult.items[2]?.previousFact, undefined);
+  assert.equal(applyResult.facts.some((fact) => fact.text === "林經理說本季先暫緩" && fact.source?.kind === BrandFactSourceKind.BUSINESS_SUPPLEMENT && fact.source?.quote === "林經理說本季先暫緩"), true);
+  const closed = applyResult.todos.find((todo) => todo.todoId === "todo_followup");
+  assert.equal(closed?.state, TodoState.DONE);
+  assert.equal(closed?.closeSource?.suggestionId, "sugg_update_1");
+  assert.equal(closed?.closeSource?.quote, "本季先暫緩");
+  assert.ok(closed?.closeSource?.closedAt);
+});
+
+test("通話判斷回應只有結果列舉：業務、私人、不確定，沒有機率或理由", () => {
+  const vector = read("call-judgement.json");
+  const endpoint = vector.endpoint as Record<string, unknown>;
+  assert.deepEqual(endpoint, {
+    method: "POST",
+    path: "/v1/recordings/:recordingId/call-judgement",
+    auth: "bearer_session",
+    body: "raw_wav_bytes",
+    success_status: 200,
+  });
+  const cases = vector.cases as readonly { result: string; meaning: string }[];
+  const expect = vector.expect as Record<string, unknown>;
+  assert.equal(cases.length, expect["result_count"]);
+  const meanings: string[] = [];
+  for (const entry of cases) {
+    const result = fromEnum(CallJudgementResult, entry.result, "CALL_JUDGEMENT_RESULT_");
+    assert.ok(typeof result === "number", `${entry.result} 不是契約裡的結果`);
+    const response = create(CallJudgementResponseSchema, { result });
+    const json = toJson(CallJudgementResponseSchema, response) as Record<string, unknown>;
+    assert.deepEqual(Object.keys(json), expect["response_fields"]);
+    assert.equal(json["result"], entry.result);
+    assert.equal("probabilities" in json, expect["has_probabilities"]);
+    assert.equal("reason" in json, expect["has_reason"]);
+    const roundTrip = fromJson(CallJudgementResponseSchema, json as JsonValue);
+    assert.ok(equals(CallJudgementResponseSchema, response, roundTrip));
+    meanings.push(entry.meaning);
+  }
+  assert.deepEqual(meanings.sort(), ["business", "personal", "uncertain"]);
+  assert.deepEqual(
+    CallJudgementResultSchema.values.filter((value) => value.number !== 0).map((value) => value.name).sort(),
+    ["CALL_JUDGEMENT_RESULT_BUSINESS", "CALL_JUDGEMENT_RESULT_PERSONAL", "CALL_JUDGEMENT_RESULT_UNCERTAIN"],
+  );
+  assert.equal(CallJudgementResult.BUSINESS, 1);
+  assert.equal(CallJudgementResult.PERSONAL, 2);
+  assert.equal(CallJudgementResult.UNCERTAIN, 3);
 });

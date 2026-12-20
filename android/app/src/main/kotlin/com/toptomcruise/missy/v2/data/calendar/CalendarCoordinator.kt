@@ -64,6 +64,8 @@ class CalendarCoordinator(
     private var snapshot: CalendarSnapshot? = null
     private var lastSuccessAtMs: Long? = null
     private var readFailed = false
+    /** 冷啟載回舊快照後，等第一次真的讀完才讓「今天沒有下一場」成立。 */
+    private var initialReadDone = true
     /** 上一次成功讀到的（已勾選）行程，只用來判斷同一場改時間；只留記憶體，重開就沒有。 */
     private var lastReadEvents: List<CalendarEvent>? = null
     /** 這次成功重讀後，哪一場（同識別）改了時間；只留記憶體，下一次成功重讀重新算。 */
@@ -73,6 +75,8 @@ class CalendarCoordinator(
         val settings: CalendarSettingsUi,
         val snapshot: CalendarSnapshot?,
         val updatedNext: OccurrenceKey?,
+        /** 冷啟後第一次讀取是否已結束（成功、失敗或確定沒權限）。 */
+        val ready: Boolean = true,
     )
 
     private data class ReadRequest(val generation: Long, val selectedIds: Set<String>)
@@ -113,12 +117,14 @@ class CalendarCoordinator(
         selected = stored.selected
         if (grantedNow()) {
             allowed = true
+            initialReadDone = false
             applyStoredLocked(stored)
             publishLocked()
             ensureReadLocked()
         } else {
             if (stored.hasPersistedData) store.clearForDenied()
             allowed = false
+            initialReadDone = true
             publishLocked()
         }
     }
@@ -190,13 +196,13 @@ class CalendarCoordinator(
     internal fun homeState(): CalendarHomeState {
         if (!grantedNow()) {
             commands.trySend(Command.RefreshPermission)
-            return CalendarHomeState(CalendarSettingsUi(allowed = false), null, null)
+            return CalendarHomeState(CalendarSettingsUi(allowed = false), null, null, ready = true)
         }
         return synchronized(lock) {
             if (!allowed) {
-                CalendarHomeState(_state.value, null, null)
+                CalendarHomeState(_state.value, null, null, ready = true)
             } else {
-                CalendarHomeState(_state.value, snapshot, updatedNext)
+                CalendarHomeState(_state.value, snapshot, updatedNext, ready = initialReadDone)
             }
         }
     }
@@ -207,6 +213,7 @@ class CalendarCoordinator(
                 allowed = false
                 generation++
                 rerun = false
+                initialReadDone = true
                 clearInMemoryLocked()
                 store.clearForDenied()
                 publishLocked()
@@ -216,6 +223,7 @@ class CalendarCoordinator(
         if (!allowed) {
             allowed = true
             generation++
+            initialReadDone = false
             val stored = store.load()
             selected = stored.selected
             applyStoredLocked(stored)
@@ -428,6 +436,7 @@ class CalendarCoordinator(
         snapshot = CalendarSnapshot(events, success.atMs, success.atMs)
         readFailed = false
         lastSuccessAtMs = success.atMs
+        initialReadDone = true
         store.saveSuccess(selected, catalog, events, success.atMs)
         publishLocked()
     }
@@ -438,12 +447,14 @@ class CalendarCoordinator(
             allowed = false
             generation++
             rerun = false
+            initialReadDone = true
             clearInMemoryLocked()
             store.clearForDenied()
             publishLocked()
             return
         }
         readFailed = true
+        initialReadDone = true
         val failedAt = clock.nowMs()
         store.saveFailure(selected, failedAt, lastSuccessAtMs, catalogLoaded)
         publishLocked()

@@ -7,11 +7,11 @@ package com.toptomcruise.missy.v2;
 
 /**
  * <pre>
- * 更新狀況（票 #222）：業務在案子裡貼上一段客戶訊息（LINE 等）或自己打一句現況，
+ * 更新狀況（票 #222／#223）：業務在案子裡貼上一段客戶訊息（LINE 等）或自己打一句現況，
  * 雲端回一份案情更新建議。建議只提出「新增案情／取代現有案情／收掉待辦」，
- * 確認前案情與待辦完全不變（套用屬 #223）。輸入全文只在這次請求記憶體裡使用，
- * 不寫進資料庫、日誌或錯誤訊息；只留建議與每項最多 60 字的原句引用。
- * 未處理的建議 30 天後由雲端 alarm 自動刪除，不依賴下次有人打開。
+ * 確認前案情與待辦完全不變；按完成才呼叫 apply 端點整份套用一次。輸入全文只在這次請求
+ * 記憶體裡使用，不寫進資料庫、日誌或錯誤訊息；只留建議與每項最多 60 字的原句引用。
+ * 未處理的建議 30 天後由雲端 alarm 自動刪除，不依賴下次有人打開；已套用的不刪。
  * </pre>
  *
  * Protobuf enum {@code missy.v2.DealUpdateStatus}
@@ -41,7 +41,7 @@ public enum DealUpdateStatus
   DEAL_UPDATE_STATUS_NO_SUGGESTION(2),
   /**
    * <pre>
-   * 以下只給 #223（按完成套用）使用；#222 不會寫入。
+   * 以下只給套用（#223）使用；建立建議時不會寫入。
    * </pre>
    *
    * <code>DEAL_UPDATE_STATUS_APPLIED = 3;</code>
@@ -93,7 +93,7 @@ public enum DealUpdateStatus
   public static final int DEAL_UPDATE_STATUS_NO_SUGGESTION_VALUE = 2;
   /**
    * <pre>
-   * 以下只給 #223（按完成套用）使用；#222 不會寫入。
+   * 以下只給套用（#223）使用；建立建議時不會寫入。
    * </pre>
    *
    * <code>DEAL_UPDATE_STATUS_APPLIED = 3;</code>

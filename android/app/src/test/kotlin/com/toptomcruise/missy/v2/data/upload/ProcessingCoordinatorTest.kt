@@ -248,6 +248,20 @@ class ProcessingCoordinatorTest {
     }
 
     @Test
+    fun `草稿請求不含行程標題`() = runBlocking {
+        val secretTitle = "機密行程標題-只留本機-不送雲端"
+        vault.insertMeetingLabelIfAbsent("rec_test", secretTitle, 100, 200)
+        api.uploadResponse = { transcribed() }
+        assertTrue(coordinator.process("rec_test") is ProcessOutcome.Ready)
+
+        val call = api.draftCalls.single()
+        assertTrue(!call.toString().contains(secretTitle), "草稿請求物件不能帶行程標題")
+        assertTrue(call.transcript.none { it.text.contains(secretTitle) }, "逐字稿內容不能混入行程標題")
+        assertEquals("rec_test", call.recordingId)
+        assertEquals("brand_1", call.brandId)
+    }
+
+    @Test
     fun `連續三次失敗才標失敗，讓使用者選重試或略過`() = runBlocking {
         api.uploadResponse = { failed() }
         repeat(2) {

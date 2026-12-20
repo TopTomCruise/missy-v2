@@ -431,6 +431,7 @@ describe("會後草稿", () => {
           todoReply: providers.llm.todoReply,
           dealUpdate: providers.llm.dealUpdate,
         },
+        judgement: providers.judgement,
       },
     });
     const token = await tokenFor(uniqueWorkspace());

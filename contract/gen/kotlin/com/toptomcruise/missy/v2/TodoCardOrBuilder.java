@@ -238,4 +238,31 @@ public interface TodoCardOrBuilder extends
    */
   com.google.protobuf.ByteString
       getDealIdBytes();
+
+  /**
+   * <pre>
+   * 因更新狀況建議收掉時的來源；業務自己按完成的待辦沒有這個欄位。
+   * </pre>
+   *
+   * <code>.missy.v2.TodoCloseSource close_source = 14 [json_name = "closeSource"];</code>
+   * @return Whether the closeSource field is set.
+   */
+  boolean hasCloseSource();
+  /**
+   * <pre>
+   * 因更新狀況建議收掉時的來源；業務自己按完成的待辦沒有這個欄位。
+   * </pre>
+   *
+   * <code>.missy.v2.TodoCloseSource close_source = 14 [json_name = "closeSource"];</code>
+   * @return The closeSource.
+   */
+  com.toptomcruise.missy.v2.TodoCloseSource getCloseSource();
+  /**
+   * <pre>
+   * 因更新狀況建議收掉時的來源；業務自己按完成的待辦沒有這個欄位。
+   * </pre>
+   *
+   * <code>.missy.v2.TodoCloseSource close_source = 14 [json_name = "closeSource"];</code>
+   */
+  com.toptomcruise.missy.v2.TodoCloseSourceOrBuilder getCloseSourceOrBuilder();
 }

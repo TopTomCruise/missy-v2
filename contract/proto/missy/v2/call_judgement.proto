@@ -1,0 +1,16 @@
+syntax = "proto3";
+
+package missy.v2;
+
+// POST /v1/recordings/{recordingId}/call-judgement 的回應。
+// 只回三種結果之一，不帶機率、理由、錄音或任何識別資料；雲端不保存判斷結果。
+enum CallJudgementResult {
+  CALL_JUDGEMENT_RESULT_UNSPECIFIED = 0;
+  CALL_JUDGEMENT_RESULT_BUSINESS = 1;
+  CALL_JUDGEMENT_RESULT_PERSONAL = 2;
+  CALL_JUDGEMENT_RESULT_UNCERTAIN = 3;
+}
+
+message CallJudgementResponse {
+  CallJudgementResult result = 1;
+}

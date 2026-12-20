@@ -29,6 +29,8 @@ import com.toptomcruise.missy.v2.data.draft.TodoActionAvailability
 sealed interface NextEventUi {
     data object Absent : NextEventUi
     data object None : NextEventUi
+    /** 冷啟動已允許且有舊快照，但第一次行事曆讀取還沒回來：先骨架，不先說今天沒有。 */
+    data object Loading : NextEventUi
     data class Present(
         val occurrenceKey: OccurrenceKey,
         val title: String,
@@ -120,6 +122,8 @@ data class ProcessingUi(
     val quotaResetsAt: String?,
     val detail: String,
     val callLabel: CallLabelUi? = null,
+    /** 本機行程標題（票 #186）：只有原手機、本帳號的 Vault 有；沒有就是 null。 */
+    val meetingTitle: String? = null,
     /** 已結束場次的時長；通話摘要卡顯示用，不從筆數推算。 */
     val durationMs: Long = 0,
 )
@@ -139,6 +143,7 @@ data class DraftCardUi(
     /** 即時推導：看過＋沒有未答待查＋沒有還沒決定的待辦。 */
     val handled: Boolean,
     val callLabel: CallLabelUi? = null,
+    val meetingTitle: String? = null,
 )
 
 /**
@@ -362,6 +367,7 @@ data class DraftUi(
     /** 這場屬於哪個案子與可選清單；舊版沒有歸案欄位的草稿為 null（不硬猜）。 */
     val deal: DraftDealUi? = null,
     val callLabel: CallLabelUi? = null,
+    val meetingTitle: String? = null,
     /** 本機 Vault 有這一場的 recording_session；同步草稿沒有本機場次時為 false（換手機）。 */
     val localSession: Boolean = true,
 )
@@ -414,6 +420,7 @@ data class TranscriptUi(
     val audioRemoved: Boolean,
     val terms: List<com.toptomcruise.missy.v2.RememberedTerm>,
     val callLabel: CallLabelUi? = null,
+    val meetingTitle: String? = null,
 )
 
 data class SourcePanelUi(

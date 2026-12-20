@@ -19,7 +19,6 @@ import android.os.Looper
 import android.util.Log
 import com.toptomcruise.missy.v2.MainActivity
 import com.toptomcruise.missy.v2.data.AppContainer
-import com.toptomcruise.missy.v2.data.domain.Retention
 import com.toptomcruise.missy.v2.data.upload.ProcessingScheduler
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlin.math.log10
@@ -86,38 +85,32 @@ class RecordingService : Service() {
             stopSelf()
             return START_NOT_STICKY
         }
-        // 場次寫進當初開始它的那個帳號那一組；現在不是它就不錄（錄音中不能換帳號）。
-        val vault = container.account?.takeIf { it.workspaceId == workspaceId }?.vault
-        if (vault == null) {
+        // 場次與行程標籤寫進當初開始它的那個帳號那一組；現在不是它或已登出就不錄、不寫。
+        val account = container.account
+        val started = RecordingStart.beginAuthorized(
+            accountWorkspaceId = account?.workspaceId,
+            accountVault = account?.vault,
+            startWorkspaceId = workspaceId,
+            recordingId = recordingId,
+            deviceId = container.deviceId,
+            meetingId = meetingId,
+            brandId = brandId,
+            consentVersion = consentVersion,
+            nowMs = System.currentTimeMillis(),
+        )
+        if (started == null) {
             RecordingRuntime.fail(workspaceId, "先停止錄音，再換帳號")
             stopSelf()
             return START_NOT_STICKY
         }
-        sessionVault = vault
-        val existing = vault.session(recordingId)
+        sessionVault = started.vault
         // B4「接著錄」沿用同一場：時間從原本的 started_at 算，段落接在既有段號之後。
-        startedAt = existing?.started_at ?: System.currentTimeMillis()
+        startedAt = started.session.started_at
         autoStopAt = startedAt + AUTO_STOP_MS
         RecorderState.capturing = true
         RecorderState.workspaceId = workspaceId
         stopRequested.value = false
         startForegroundWithType()
-        val session = existing ?: com.toptomcruise.missy.v2.data.db.Recording_session(
-            recording_id = recordingId,
-            workspace_id = workspaceId,
-            device_id = container.deviceId,
-            meeting_id = meetingId,
-            brand_id = brandId,
-            started_at = startedAt,
-            ended_at = null,
-            duration_ms = 0,
-            segment_count = 0,
-            consent_version = consentVersion.toLong(),
-            audio_expires_at = Retention.audioExpiresAt(startedAt),
-            transcript_expires_at = Retention.transcriptExpiresAt(startedAt),
-            interrupted_at = null,
-        )
-        vault.saveSession(session)
         startCapture()
         return START_STICKY
     }

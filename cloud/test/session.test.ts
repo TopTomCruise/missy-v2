@@ -321,7 +321,7 @@ describe("登出所有裝置", () => {
         return base.stt.transcribe(input);
       },
     };
-    const app = createApp({ providers: { stt: countingStt, llm: base.llm } });
+    const app = createApp({ providers: { stt: countingStt, llm: base.llm, judgement: base.judgement } });
     // 剛登入不到一天：不需要換發，所以中介層不會替這條請求先驗世代——
     // 這條測試因此只驗「segment 路由自己有沒有在扣配額／外呼之前先驗」。
     const token = await tokenFor(workspace, DEVICE_A, THIRTY_DAYS);
@@ -355,6 +355,7 @@ describe("登出所有裝置", () => {
       providers: {
         stt: createSonioxSttClient(ZdrEndpoint.approve(spec), { apiKey: "fake-soniox-key-for-test", fetch: fakeFetch, retryDelayMs: 0 }),
         llm: createFakeProviders().llm,
+        judgement: createFakeProviders().judgement,
       },
     });
     const token = await tokenFor(workspace, DEVICE_A, THIRTY_DAYS);
@@ -436,6 +437,7 @@ describe("登出所有裝置", () => {
           },
         },
         llm: base.llm,
+        judgement: base.judgement,
       },
     });
     const exp = Math.floor(nowMs / 1000) + 3600;

@@ -5,6 +5,7 @@ import { readdirSync, readFileSync, statSync, existsSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { fetchWhitelistProblems } from "./fetchWhitelist.mjs";
 import { checkRouteLogMarkers } from "./routeLogMarkers.mjs";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
@@ -43,20 +44,7 @@ for (const file of files) {
   }
 
   // 4. 對外 fetch 只能出現在白名單 client 與 Google 憑證；其他檔案一律用假供應商或 DO。
-  const fetchAllowed = new Set([
-    // Worker 自己的入口 `fetch(request, env, ctx)` 不是外呼。
-    "src/index.ts",
-    "src/providers/http.ts",
-    "src/providers/stt.ts",
-    "src/providers/soniox-cleanup.ts",
-    "src/providers/opendesign.ts",
-    "src/google.ts",
-  ]);
-  if (/\bfetch(?:Impl)?\s*\(/.test(source) && !fetchAllowed.has(rel)) {
-    failures.push(
-      `${rel}: 出現對外 fetch；外呼只能走 ZDR 白名單 client（providers/http.ts、stt.ts、soniox-cleanup.ts、opendesign.ts、google.ts）`,
-    );
-  }
+  for (const problem of fetchWhitelistProblems(rel, source)) failures.push(problem);
 
   // 4a. 上游 endpoint 只能寫在 ZDR 白名單（Google 憑證端點例外），不從環境變數或路由臨時拼。
   if (/https:\/\//.test(source) && rel !== "src/providers/zdr.ts" && rel !== "src/google.ts") {

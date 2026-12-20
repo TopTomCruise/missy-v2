@@ -1,0 +1,530 @@
+[
+  {
+    "id": "C01",
+    "label": "business",
+    "probabilities": {
+      "has_substantive_dialogue": 0.9905192139252307,
+      "mentions_own_business_work": 0.9926069442784649,
+      "is_purely_personal_life": 0.0038082124216807347,
+      "is_incoming_telemarketing": 0.016385962900163434,
+      "is_friends_venting_only": 0.005829248504605432
+    }
+  },
+  {
+    "id": "C02",
+    "label": "business",
+    "probabilities": {
+      "has_substantive_dialogue": 0.9821564132163181,
+      "mentions_own_business_work": 0.988760228889069,
+      "is_purely_personal_life": 0.006804116495433189,
+      "is_incoming_telemarketing": 0.013577777673360256,
+      "is_friends_venting_only": 0.014052472272864568
+    }
+  },
+  {
+    "id": "C03",
+    "label": "business",
+    "probabilities": {
+      "has_substantive_dialogue": 0.984919840490313,
+      "mentions_own_business_work": 0.9930819196143336,
+      "is_purely_personal_life": 0.005142441263792062,
+      "is_incoming_telemarketing": 0.022505088054128444,
+      "is_friends_venting_only": 0.006419633288644425
+    }
+  },
+  {
+    "id": "C04",
+    "label": "business",
+    "probabilities": {
+      "has_substantive_dialogue": 0.9885917718793416,
+      "mentions_own_business_work": 0.9939801983313956,
+      "is_purely_personal_life": 0.003833941489510755,
+      "is_incoming_telemarketing": 0.008804807482108174,
+      "is_friends_venting_only": 0.00724438815561527
+    }
+  },
+  {
+    "id": "C05",
+    "label": "business",
+    "probabilities": {
+      "has_substantive_dialogue": 0.9850249169111882,
+      "mentions_own_business_work": 0.9910287262051961,
+      "is_purely_personal_life": 0.006565518657027497,
+      "is_incoming_telemarketing": 0.01611753016851081,
+      "is_friends_venting_only": 0.00878163101617889
+    }
+  },
+  {
+    "id": "C06",
+    "label": "business",
+    "probabilities": {
+      "has_substantive_dialogue": 0.98811884042494,
+      "mentions_own_business_work": 0.9943645090194929,
+      "is_purely_personal_life": 0.00557749608312904,
+      "is_incoming_telemarketing": 0.012246533466864582,
+      "is_friends_venting_only": 0.006643215598897845
+    }
+  },
+  {
+    "id": "C07",
+    "label": "business",
+    "probabilities": {
+      "has_substantive_dialogue": 0.9901359559825094,
+      "mentions_own_business_work": 0.9930310495677575,
+      "is_purely_personal_life": 0.004205107861982273,
+      "is_incoming_telemarketing": 0.008639699392317464,
+      "is_friends_venting_only": 0.006314460772175362
+    }
+  },
+  {
+    "id": "C08",
+    "label": "business",
+    "probabilities": {
+      "has_substantive_dialogue": 0.9793626657992844,
+      "mentions_own_business_work": 0.9887502860472988,
+      "is_purely_personal_life": 0.010939026567133954,
+      "is_incoming_telemarketing": 0.01563153815259381,
+      "is_friends_venting_only": 0.00733424983070685
+    }
+  },
+  {
+    "id": "C09",
+    "label": "business",
+    "probabilities": {
+      "has_substantive_dialogue": 0.9869218539665178,
+      "mentions_own_business_work": 0.9942647735665945,
+      "is_purely_personal_life": 0.004008941672882351,
+      "is_incoming_telemarketing": 0.014035116395828613,
+      "is_friends_venting_only": 0.00412067192556561
+    }
+  },
+  {
+    "id": "C10",
+    "label": "business",
+    "probabilities": {
+      "has_substantive_dialogue": 0.9880649314549611,
+      "mentions_own_business_work": 0.9936208379093188,
+      "is_purely_personal_life": 0.004506874375530675,
+      "is_incoming_telemarketing": 0.010501552019380066,
+      "is_friends_venting_only": 0.00637333685920654
+    }
+  },
+  {
+    "id": "C11",
+    "label": "business",
+    "probabilities": {
+      "has_substantive_dialogue": 0.988718865237816,
+      "mentions_own_business_work": 0.9932196004452333,
+      "is_purely_personal_life": 0.005193697083084637,
+      "is_incoming_telemarketing": 0.010653414429466684,
+      "is_friends_venting_only": 0.004568274428269292
+    }
+  },
+  {
+    "id": "C12",
+    "label": "business",
+    "probabilities": {
+      "has_substantive_dialogue": 0.9892566508074773,
+      "mentions_own_business_work": 0.9933695857122201,
+      "is_purely_personal_life": 0.00314349543079115,
+      "is_incoming_telemarketing": 0.010792048354745162,
+      "is_friends_venting_only": 0.0049844637437287285
+    }
+  },
+  {
+    "id": "C13",
+    "label": "business",
+    "probabilities": {
+      "has_substantive_dialogue": 0.981319573739349,
+      "mentions_own_business_work": 0.982986709363333,
+      "is_purely_personal_life": 0.007074648586459744,
+      "is_incoming_telemarketing": 0.013125419280680688,
+      "is_friends_venting_only": 0.022797284091573458
+    }
+  },
+  {
+    "id": "C14",
+    "label": "business",
+    "probabilities": {
+      "has_substantive_dialogue": 0.9849408466836792,
+      "mentions_own_business_work": 0.9880122972407254,
+      "is_purely_personal_life": 0.0059931780758624735,
+      "is_incoming_telemarketing": 0.011954292529720802,
+      "is_friends_venting_only": 0.011069484780449461
+    }
+  },
+  {
+    "id": "C15",
+    "label": "business",
+    "probabilities": {
+      "has_substantive_dialogue": 0.987486359339785,
+      "mentions_own_business_work": 0.9934599125251933,
+      "is_purely_personal_life": 0.0033110842270037116,
+      "is_incoming_telemarketing": 0.010406821089305329,
+      "is_friends_venting_only": 0.004808035038455746
+    }
+  },
+  {
+    "id": "C16",
+    "label": "business",
+    "probabilities": {
+      "has_substantive_dialogue": 0.9821617549178101,
+      "mentions_own_business_work": 0.9892819006654647,
+      "is_purely_personal_life": 0.006389677370141384,
+      "is_incoming_telemarketing": 0.027552962347806582,
+      "is_friends_venting_only": 0.00753742962557392
+    }
+  },
+  {
+    "id": "C17",
+    "label": "personal",
+    "probabilities": {
+      "has_substantive_dialogue": 0.9856251046018468,
+      "mentions_own_business_work": 0.0058053335700820295,
+      "is_purely_personal_life": 0.9930842259741798,
+      "is_incoming_telemarketing": 0.006213167900719416,
+      "is_friends_venting_only": 0.007205725267575343
+    }
+  },
+  {
+    "id": "C18",
+    "label": "personal",
+    "probabilities": {
+      "has_substantive_dialogue": 0.9858960894130703,
+      "mentions_own_business_work": 0.04474498737952247,
+      "is_purely_personal_life": 0.9360596792864286,
+      "is_incoming_telemarketing": 0.005790645103673042,
+      "is_friends_venting_only": 0.011034567288434667
+    }
+  },
+  {
+    "id": "C19",
+    "label": "personal",
+    "probabilities": {
+      "has_substantive_dialogue": 0.989241112623216,
+      "mentions_own_business_work": 0.06735065679633835,
+      "is_purely_personal_life": 0.9772575077414034,
+      "is_incoming_telemarketing": 0.007608358424390953,
+      "is_friends_venting_only": 0.011296871335002364
+    }
+  },
+  {
+    "id": "C20",
+    "label": "personal",
+    "probabilities": {
+      "has_substantive_dialogue": 0.989216746434571,
+      "mentions_own_business_work": 0.047389006545543275,
+      "is_purely_personal_life": 0.9879372675966371,
+      "is_incoming_telemarketing": 0.005345416300729598,
+      "is_friends_venting_only": 0.010448603807956378
+    }
+  },
+  {
+    "id": "C21",
+    "label": "personal",
+    "probabilities": {
+      "has_substantive_dialogue": 0.9899124948406524,
+      "mentions_own_business_work": 0.004636992294510444,
+      "is_purely_personal_life": 0.9926767669651964,
+      "is_incoming_telemarketing": 0.00484548682860065,
+      "is_friends_venting_only": 0.011921581174724829
+    }
+  },
+  {
+    "id": "C22",
+    "label": "personal",
+    "probabilities": {
+      "has_substantive_dialogue": 0.9886092234598033,
+      "mentions_own_business_work": 0.0060994455970041755,
+      "is_purely_personal_life": 0.9919725302663291,
+      "is_incoming_telemarketing": 0.008246589719133815,
+      "is_friends_venting_only": 0.01245773996868658
+    }
+  },
+  {
+    "id": "C23",
+    "label": "personal",
+    "probabilities": {
+      "has_substantive_dialogue": 0.9905879437034791,
+      "mentions_own_business_work": 0.01126640099140203,
+      "is_purely_personal_life": 0.9899359344034914,
+      "is_incoming_telemarketing": 0.007031638716603347,
+      "is_friends_venting_only": 0.009560358398652446
+    }
+  },
+  {
+    "id": "C24",
+    "label": "personal",
+    "probabilities": {
+      "has_substantive_dialogue": 0.982985811985411,
+      "mentions_own_business_work": 0.12714523467503278,
+      "is_purely_personal_life": 0.9772989342537372,
+      "is_incoming_telemarketing": 0.008003556275244895,
+      "is_friends_venting_only": 0.011944675172402844
+    }
+  },
+  {
+    "id": "C25",
+    "label": "personal",
+    "probabilities": {
+      "has_substantive_dialogue": 0.9855868703012223,
+      "mentions_own_business_work": 0.03976442476315308,
+      "is_purely_personal_life": 0.9729468803349562,
+      "is_incoming_telemarketing": 0.024252613426565196,
+      "is_friends_venting_only": 0.012045537085607851
+    }
+  },
+  {
+    "id": "C26",
+    "label": "personal",
+    "probabilities": {
+      "has_substantive_dialogue": 0.981325169285841,
+      "mentions_own_business_work": 0.006761097292005503,
+      "is_purely_personal_life": 0.9913530909292582,
+      "is_incoming_telemarketing": 0.00899290502152127,
+      "is_friends_venting_only": 0.008860409866373684
+    }
+  },
+  {
+    "id": "C27",
+    "label": "personal",
+    "probabilities": {
+      "has_substantive_dialogue": 0.9903465850788642,
+      "mentions_own_business_work": 0.006551538398230207,
+      "is_purely_personal_life": 0.9903357269146235,
+      "is_incoming_telemarketing": 0.008576254275930532,
+      "is_friends_venting_only": 0.012103579596913555
+    }
+  },
+  {
+    "id": "C28",
+    "label": "personal",
+    "probabilities": {
+      "has_substantive_dialogue": 0.9874458012363709,
+      "mentions_own_business_work": 0.01677931740068237,
+      "is_purely_personal_life": 0.9747693260373023,
+      "is_incoming_telemarketing": 0.01023149426711189,
+      "is_friends_venting_only": 0.009575322930765467
+    }
+  },
+  {
+    "id": "C29",
+    "label": "personal",
+    "probabilities": {
+      "has_substantive_dialogue": 0.9856263171920092,
+      "mentions_own_business_work": 0.061470572943418775,
+      "is_purely_personal_life": 0.9721846837391407,
+      "is_incoming_telemarketing": 0.005066740887878632,
+      "is_friends_venting_only": 0.008810801646595978
+    }
+  },
+  {
+    "id": "C30",
+    "label": "personal",
+    "probabilities": {
+      "has_substantive_dialogue": 0.9796461717202514,
+      "mentions_own_business_work": 0.007720535288743929,
+      "is_purely_personal_life": 0.9810044122509255,
+      "is_incoming_telemarketing": 0.0109477367901246,
+      "is_friends_venting_only": 0.010078710206830084
+    }
+  },
+  {
+    "id": "C31",
+    "label": "business",
+    "probabilities": {
+      "has_substantive_dialogue": 0.9781982971871945,
+      "mentions_own_business_work": 0.9934253182130836,
+      "is_purely_personal_life": 0.010225722265517559,
+      "is_incoming_telemarketing": 0.011471795973801609,
+      "is_friends_venting_only": 0.011079453377842005
+    }
+  },
+  {
+    "id": "C32",
+    "label": "business",
+    "probabilities": {
+      "has_substantive_dialogue": 0.9636490135274339,
+      "mentions_own_business_work": 0.9900622286630747,
+      "is_purely_personal_life": 0.011916591452638372,
+      "is_incoming_telemarketing": 0.015595127951687294,
+      "is_friends_venting_only": 0.011496003613980088
+    }
+  },
+  {
+    "id": "C33",
+    "label": "business",
+    "probabilities": {
+      "has_substantive_dialogue": 0.9719244286646401,
+      "mentions_own_business_work": 0.9928958524125334,
+      "is_purely_personal_life": 0.009803409726739525,
+      "is_incoming_telemarketing": 0.009268396607721097,
+      "is_friends_venting_only": 0.01675812570840965
+    }
+  },
+  {
+    "id": "C34",
+    "label": "business",
+    "probabilities": {
+      "has_substantive_dialogue": 0.9872121041608792,
+      "mentions_own_business_work": 0.9894857186721868,
+      "is_purely_personal_life": 0.005194574264827394,
+      "is_incoming_telemarketing": 0.006585776949005095,
+      "is_friends_venting_only": 0.010743896003202162
+    }
+  },
+  {
+    "id": "C35",
+    "label": "business",
+    "probabilities": {
+      "has_substantive_dialogue": 0.9833541066057175,
+      "mentions_own_business_work": 0.9930603577186488,
+      "is_purely_personal_life": 0.009809425905368754,
+      "is_incoming_telemarketing": 0.011700724848069501,
+      "is_friends_venting_only": 0.009401091492701056
+    }
+  },
+  {
+    "id": "C36",
+    "label": "business",
+    "probabilities": {
+      "has_substantive_dialogue": 0.9897445091984506,
+      "mentions_own_business_work": 0.9944952027571347,
+      "is_purely_personal_life": 0.006595906162017769,
+      "is_incoming_telemarketing": 0.009046572607522552,
+      "is_friends_venting_only": 0.007644735745350645
+    }
+  },
+  {
+    "id": "C37",
+    "label": "business",
+    "probabilities": {
+      "has_substantive_dialogue": 0.9852024466178413,
+      "mentions_own_business_work": 0.9894223054326696,
+      "is_purely_personal_life": 0.007715406711874742,
+      "is_incoming_telemarketing": 0.016303716385635984,
+      "is_friends_venting_only": 0.00777271404766069
+    }
+  },
+  {
+    "id": "C38",
+    "label": "business",
+    "probabilities": {
+      "has_substantive_dialogue": 0.9805541911176113,
+      "mentions_own_business_work": 0.9907491333969964,
+      "is_purely_personal_life": 0.0060833850248972615,
+      "is_incoming_telemarketing": 0.014143617797650474,
+      "is_friends_venting_only": 0.010743614967799422
+    }
+  },
+  {
+    "id": "C39",
+    "label": "business",
+    "probabilities": {
+      "has_substantive_dialogue": 0.9861183469456875,
+      "mentions_own_business_work": 0.992906513532253,
+      "is_purely_personal_life": 0.008941798034627297,
+      "is_incoming_telemarketing": 0.013620991995067439,
+      "is_friends_venting_only": 0.016046902483071914
+    }
+  },
+  {
+    "id": "C40",
+    "label": "business",
+    "probabilities": {
+      "has_substantive_dialogue": 0.987531273414357,
+      "mentions_own_business_work": 0.9918198607196856,
+      "is_purely_personal_life": 0.0061104513807059705,
+      "is_incoming_telemarketing": 0.00976388349526693,
+      "is_friends_venting_only": 0.00936257236815059
+    }
+  },
+  {
+    "id": "C41",
+    "label": "personal",
+    "probabilities": {
+      "has_substantive_dialogue": 0.9795446446459339,
+      "mentions_own_business_work": 0.011856488442483356,
+      "is_purely_personal_life": 0.9829762394804274,
+      "is_incoming_telemarketing": 0.009012322695526903,
+      "is_friends_venting_only": 0.9885199816377453
+    }
+  },
+  {
+    "id": "C42",
+    "label": "personal",
+    "probabilities": {
+      "has_substantive_dialogue": 0.9897221611723562,
+      "mentions_own_business_work": 0.007762968871072882,
+      "is_purely_personal_life": 0.008962598638564861,
+      "is_incoming_telemarketing": 0.9894720753930242,
+      "is_friends_venting_only": 0.010253302886689046
+    }
+  },
+  {
+    "id": "C43",
+    "label": "personal",
+    "probabilities": {
+      "has_substantive_dialogue": 0.9739029600954255,
+      "mentions_own_business_work": 0.015324645825696852,
+      "is_purely_personal_life": 0.9815254779981738,
+      "is_incoming_telemarketing": 0.011811965949189648,
+      "is_friends_venting_only": 0.9736066416528064
+    }
+  },
+  {
+    "id": "C44",
+    "label": "personal",
+    "probabilities": {
+      "has_substantive_dialogue": 0.9854850191526958,
+      "mentions_own_business_work": 0.011995953857668915,
+      "is_purely_personal_life": 0.003825611033425479,
+      "is_incoming_telemarketing": 0.9902575042875318,
+      "is_friends_venting_only": 0.011965176983397406
+    }
+  },
+  {
+    "id": "C45",
+    "label": "uncertain",
+    "probabilities": {
+      "has_substantive_dialogue": 0.59434986226386,
+      "mentions_own_business_work": 0.05917838301604685,
+      "is_purely_personal_life": 0.057356076962932594,
+      "is_incoming_telemarketing": 0.02337701475361435,
+      "is_friends_venting_only": 0.02177410330009253
+    }
+  },
+  {
+    "id": "C46",
+    "label": "uncertain",
+    "probabilities": {
+      "has_substantive_dialogue": 0.14384980132034547,
+      "mentions_own_business_work": 0.024911138998347602,
+      "is_purely_personal_life": 0.04550733808920173,
+      "is_incoming_telemarketing": 0.17498722748830917,
+      "is_friends_venting_only": 0.05907439662821048
+    }
+  },
+  {
+    "id": "C47",
+    "label": "uncertain",
+    "probabilities": {
+      "has_substantive_dialogue": 0.011209265742460069,
+      "mentions_own_business_work": 0.012213951707352955,
+      "is_purely_personal_life": 0.009857341182515526,
+      "is_incoming_telemarketing": 0.19857150520663253,
+      "is_friends_venting_only": 0.03752064899356233
+    }
+  },
+  {
+    "id": "C48",
+    "label": "business",
+    "probabilities": {
+      "has_substantive_dialogue": 0.9859461828893951,
+      "mentions_own_business_work": 0.9936803435909088,
+      "is_purely_personal_life": 0.009212383144004136,
+      "is_incoming_telemarketing": 0.014085672776764768,
+      "is_friends_venting_only": 0.006462120244995568
+    }
+  }
+]

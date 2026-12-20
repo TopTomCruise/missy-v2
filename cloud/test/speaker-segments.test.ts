@@ -56,6 +56,7 @@ function appWithTranscript(tokens: unknown, text: string) {
         retryDelayMs: 1,
       }),
       llm: fake.llm,
+      judgement: fake.judgement,
     },
   });
   return { app, upstream };

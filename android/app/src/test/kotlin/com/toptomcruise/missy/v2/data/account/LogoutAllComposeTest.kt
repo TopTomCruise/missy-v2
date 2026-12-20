@@ -30,6 +30,7 @@ import com.toptomcruise.missy.v2.ui.T1TestHostActivity
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
@@ -61,6 +62,13 @@ class LogoutAllComposeTest : AccountSwitchTestBase() {
     @After
     fun tearDown() {
         presenterScope.cancel()
+        val job = presenterScope.coroutineContext[Job]
+        val deadline = System.currentTimeMillis() + 5_000
+        while (job?.isCompleted != true && System.currentTimeMillis() < deadline) {
+            compose.waitForIdle()
+            Thread.sleep(10)
+        }
+        assertTrue("presenter scope 未在時限內結束", job?.isCompleted == true)
     }
 
     @Test
@@ -93,7 +101,8 @@ class LogoutAllComposeTest : AccountSwitchTestBase() {
         openSettings()
         confirmLogoutAll()
         awaitIdle { !app.auth.state.value.signedIn && session.saved == null }
-        compose.waitUntilAtLeastOneExists(hasText("用 Google 登入") and hasClickAction(), 10_000)
+        compose.waitUntilAtLeastOneExists(hasText("已登出所有裝置"), 10_000)
+        compose.onNode(hasText("用 Google 登入") and hasClickAction()).assertExists()
         compose.onNode(hasText("已登出所有裝置")).assertExists()
         compose.onAllNodes(hasText("帳號與裝置")).assertCountEquals(0)
         assertEquals(1, cloud("ws_jia").logoutAllCalls)
@@ -107,7 +116,8 @@ class LogoutAllComposeTest : AccountSwitchTestBase() {
         openSettings()
         confirmLogoutAll()
         awaitIdle { !app.auth.state.value.signedIn && session.saved == null }
-        compose.waitUntilAtLeastOneExists(hasText("用 Google 登入") and hasClickAction(), 10_000)
+        compose.waitUntilAtLeastOneExists(hasText("已登出所有裝置"), 10_000)
+        compose.onNode(hasText("用 Google 登入") and hasClickAction()).assertExists()
         compose.onNode(hasText("已登出所有裝置")).assertExists()
         assertEquals(1, cloud("ws_jia").logoutAllCalls)
     }

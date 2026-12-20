@@ -9,6 +9,8 @@ package com.toptomcruise.missy.v2;
  * <pre>
  * 這筆事實從哪裡來：哪場會議、當時那句原話、原話在那一場的時間點。
  * 時間碼由雲端查逐字稿行號算出，不信任模型自己給的時間。
+ * 業務補充（BRAND_FACT_SOURCE_KIND_BUSINESS_SUPPLEMENT）只帶 quote（建議裡的原句，最多 60 字）
+ * 與 occurred_at（套用的伺服器時間）；draft_id 留空、start_ms 為 0。
  * </pre>
  *
  * Protobuf type {@code missy.v2.BrandFactSource}
@@ -401,6 +403,8 @@ private static final long serialVersionUID = 0L;
    * <pre>
    * 這筆事實從哪裡來：哪場會議、當時那句原話、原話在那一場的時間點。
    * 時間碼由雲端查逐字稿行號算出，不信任模型自己給的時間。
+   * 業務補充（BRAND_FACT_SOURCE_KIND_BUSINESS_SUPPLEMENT）只帶 quote（建議裡的原句，最多 60 字）
+   * 與 occurred_at（套用的伺服器時間）；draft_id 留空、start_ms 為 0。
    * </pre>
    *
    * Protobuf type {@code missy.v2.BrandFactSource}

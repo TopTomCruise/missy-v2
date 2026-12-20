@@ -1,0 +1,22 @@
+{
+  "name": "call-judgement-result",
+  "note": "POST /v1/recordings/{recordingId}/call-judgement 只回一個結果列舉：業務、私人、不確定；沒有機率、理由、錄音或任何識別資料。回應訊息只有 result 一個欄位。",
+  "endpoint": {
+    "method": "POST",
+    "path": "/v1/recordings/:recordingId/call-judgement",
+    "auth": "bearer_session",
+    "body": "raw_wav_bytes",
+    "success_status": 200
+  },
+  "cases": [
+    { "result": "CALL_JUDGEMENT_RESULT_BUSINESS", "meaning": "business" },
+    { "result": "CALL_JUDGEMENT_RESULT_PERSONAL", "meaning": "personal" },
+    { "result": "CALL_JUDGEMENT_RESULT_UNCERTAIN", "meaning": "uncertain" }
+  ],
+  "expect": {
+    "response_fields": ["result"],
+    "result_count": 3,
+    "has_probabilities": false,
+    "has_reason": false
+  }
+}

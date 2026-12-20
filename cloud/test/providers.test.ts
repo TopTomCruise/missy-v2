@@ -3,6 +3,7 @@ import { TranscriptionFailure } from "../../contract/gen/ts/missy/v2/transcripti
 
 import { Ephemeral } from "../src/ephemeral";
 import { createFakeProviders } from "../src/providers/index";
+import { createFakeCallJudgementClient } from "../src/providers/callJudgement";
 import { createFakeLlmClient, FIXED_DRAFT_PLAN } from "../src/providers/llm";
 import { compileDraftLines, materializeDraftPlan } from "../src/draftProtocol";
 import { createFakeSttClient } from "../src/providers/stt";
@@ -11,6 +12,7 @@ import { TraceId, WorkspaceId } from "../src/ids";
 
 const STT_SPEC = whitelistedSpecs().find((spec) => spec.kind === "stt");
 const LLM_SPEC = whitelistedSpecs().find((spec) => spec.kind === "llm");
+const JUDGEMENT_SPEC = whitelistedSpecs().find((spec) => spec.kind === "call_judgement");
 
 function sttEndpoint(): ZdrEndpoint {
   if (!STT_SPEC) throw new Error("白名單缺少 STT");
@@ -20,6 +22,11 @@ function sttEndpoint(): ZdrEndpoint {
 function llmEndpoint(): ZdrEndpoint {
   if (!LLM_SPEC) throw new Error("白名單缺少 LLM");
   return ZdrEndpoint.approve(LLM_SPEC);
+}
+
+function judgementEndpoint(): ZdrEndpoint {
+  if (!JUDGEMENT_SPEC) throw new Error("白名單缺少通話判斷");
+  return ZdrEndpoint.approve(JUDGEMENT_SPEC);
 }
 
 describe("供應商介面與 ZDR 白名單", () => {
@@ -120,10 +127,78 @@ describe("供應商介面與 ZDR 白名單", () => {
     );
   });
 
-  it("createFakeProviders 一次給齊兩個假 client，不會碰到網路", () => {
+  it("Gemini Decision 2 已列入白名單：owner-accepted-risk、只准付費層金鑰", () => {
+    const endpoint = judgementEndpoint();
+    expect(endpoint.kind).toBe("call_judgement");
+    expect(endpoint.trust).toBe("owner-accepted-risk");
+    expect(endpoint.model).toBe("gemini-decision-2");
+    expect(endpoint.endpoint).toBe("https://generativelanguage.googleapis.com");
+    expect(() =>
+      ZdrEndpoint.approve({
+        kind: "call_judgement",
+        endpoint: "https://evil.example",
+        model: "gemini-decision-2",
+        region: "global",
+        trust: "owner-accepted-risk",
+      }),
+    ).toThrow(/ZDR/);
+    expect(() =>
+      ZdrEndpoint.approve({
+        kind: "call_judgement",
+        endpoint: endpoint.endpoint,
+        model: "gemini-free",
+        region: endpoint.region,
+        trust: "owner-accepted-risk",
+      }),
+    ).toThrow(/ZDR/);
+    expect(() =>
+      ZdrEndpoint.approve({
+        kind: "call_judgement",
+        endpoint: endpoint.endpoint,
+        model: endpoint.model,
+        region: "us",
+        trust: "owner-accepted-risk",
+      }),
+    ).toThrow(/ZDR/);
+    expect(() => createFakeCallJudgementClient(llmEndpoint())).toThrow(/kind=call_judgement/);
+  });
+
+  it("假的通話判斷固定輸出、可注入結果／失敗與延遲，回傳只有結果與用量", async () => {
+    const client = createFakeCallJudgementClient(judgementEndpoint(), {
+      result: "personal",
+      delayMs: 15,
+      usage: { promptTokens: 100, completionTokens: 0, totalTokens: 100 },
+    });
+    expect(client.configured).toBe(true);
+    const startedAt = Date.now();
+    const result = await client.judge({
+      workspaceId: WorkspaceId.parse("ws_qinghe") as NonNullable<ReturnType<typeof WorkspaceId.parse>>,
+      traceId: TraceId.trust("trace_provider_test"),
+      audio: Ephemeral.seal(new Uint8Array([1, 2, 3])),
+    });
+    expect(Date.now() - startedAt).toBeGreaterThanOrEqual(10);
+    expect(result.ok).toBe(true);
+    if (result.ok) {
+      expect(result.value).toBe("personal");
+      expect(result.usage?.totalTokens).toBe(100);
+    }
+    expect(JSON.stringify(result)).not.toContain("probabilities");
+    const failed = await createFakeCallJudgementClient(judgementEndpoint(), {
+      result: "upstream_unavailable",
+    }).judge({
+      workspaceId: WorkspaceId.parse("ws_qinghe") as NonNullable<ReturnType<typeof WorkspaceId.parse>>,
+      traceId: TraceId.trust("trace_provider_test"),
+      audio: Ephemeral.seal(new Uint8Array([1])),
+    });
+    expect(failed.ok).toBe(false);
+    if (!failed.ok) expect(failed.failure).toBe("upstream_unavailable");
+  });
+
+  it("createFakeProviders 一次給齊三個假 client，不會碰到網路", () => {
     const providers = createFakeProviders();
     expect(typeof providers.stt.transcribe).toBe("function");
     expect(typeof providers.llm.draft).toBe("function");
     expect(typeof providers.llm.rewrite).toBe("function");
+    expect(typeof providers.judgement.judge).toBe("function");
   });
 });

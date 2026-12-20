@@ -127,9 +127,9 @@ function envelopeFor(route: Route): { readonly headers: Record<string, string>; 
 }
 
 /** 假的供應商加計數：任何轉寫或模型呼叫都會被看到，不必知道是哪一條路由叫的。 */
-function countedProviders(): { readonly providers: Providers; readonly calls: { stt: number; llm: number } } {
+function countedProviders(): { readonly providers: Providers; readonly calls: { stt: number; llm: number; judgement: number } } {
   const base = createFakeProviders();
-  const calls = { stt: 0, llm: 0 };
+  const calls = { stt: 0, llm: 0, judgement: 0 };
   const providers: Providers = {
     stt: {
       async transcribe(input) {
@@ -153,6 +153,13 @@ function countedProviders(): { readonly providers: Providers; readonly calls: { 
       async dealUpdate(input) {
         calls.llm += 1;
         return base.llm.dealUpdate(input);
+      },
+    },
+    judgement: {
+      configured: true,
+      async judge(input) {
+        calls.judgement += 1;
+        return base.judgement.judge(input);
       },
     },
   };
@@ -296,6 +303,10 @@ const BODY_FIXTURES: Record<string, BodyFixture> = {
       GMAIL_TOKEN_ENCRYPTION_KEY: "slow-gmail-encryption-key-not-real-0123456789",
     },
   },
+  "POST /v1/recordings/:recordingId/call-judgement": {
+    body: new Uint8Array([1, 2, 3, 4]),
+    headers: { "content-type": "application/octet-stream" },
+  },
   "PUT /v1/recordings/:recordingId/segments/:index": {
     body: new Uint8Array(4096).fill(7),
     headers: {
@@ -314,6 +325,9 @@ const BODY_FIXTURES: Record<string, BodyFixture> = {
   "POST /v1/deals/:dealId/renames": { body: JSON.stringify(mutationBody("cm_slow_deal_rename", "deal_auth_first")) },
   "POST /v1/deals/:dealId/update-suggestions": {
     body: JSON.stringify({ text: "林經理說本季先暫緩", clientMutationId: "cm_slow_update" }),
+  },
+  "POST /v1/deals/:dealId/update-suggestions/:suggestionId/apply": {
+    body: JSON.stringify(mutationBody("cm_slow_update_apply", "sugg_auth_first")),
   },
   "POST /v1/drafts/:draftId/assignments": {
     body: JSON.stringify(mutationBody("cm_slow_assign", "draft_auth_first")),
@@ -343,8 +357,8 @@ const BODY_FIXTURES: Record<string, BodyFixture> = {
 interface SlowBodyOutcome {
   readonly kind: "read-body" | "never-read";
   readonly status: number;
-  readonly before: { quota: { audioMs: number; tokens: number }; calls: { stt: number; llm: number }; upstream: number; rows: string };
-  readonly after: { quota: { audioMs: number; tokens: number }; calls: { stt: number; llm: number }; upstream: number; rows: string };
+  readonly before: { quota: { audioMs: number; tokens: number }; calls: { stt: number; llm: number; judgement: number }; upstream: number; rows: string };
+  readonly after: { quota: { audioMs: number; tokens: number }; calls: { stt: number; llm: number; judgement: number }; upstream: number; rows: string };
 }
 
 /**
@@ -408,8 +422,8 @@ async function slowBodyRequest(
     return {
       kind: "never-read",
       status: response.status,
-      before: { quota: { audioMs: 0, tokens: 0 }, calls: { stt: 0, llm: 0 }, upstream: 0, rows: "" },
-      after: { quota: { audioMs: 0, tokens: 0 }, calls: { stt: 0, llm: 0 }, upstream: 0, rows: "" },
+      before: { quota: { audioMs: 0, tokens: 0 }, calls: { stt: 0, llm: 0, judgement: 0 }, upstream: 0, rows: "" },
+      after: { quota: { audioMs: 0, tokens: 0 }, calls: { stt: 0, llm: 0, judgement: 0 }, upstream: 0, rows: "" },
     };
   }
 
@@ -480,7 +494,8 @@ describe("慢速本文（#69 退修）：本文傳到一半撤銷登入", () => 
         outcome.after.quota.audioMs > outcome.before.quota.audioMs ||
         outcome.after.upstream > outcome.before.upstream ||
         outcome.after.calls.stt > outcome.before.calls.stt ||
-        outcome.after.calls.llm > outcome.before.calls.llm;
+        outcome.after.calls.llm > outcome.before.calls.llm ||
+        outcome.after.calls.judgement > outcome.before.calls.judgement;
       expect(sideEffect, "對照組要證明這份本文真的會被處理，否則撤銷那一條證明不了什麼").toBe(true);
     });
   }

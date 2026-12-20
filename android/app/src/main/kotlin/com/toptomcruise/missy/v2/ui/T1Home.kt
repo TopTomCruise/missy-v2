@@ -368,6 +368,7 @@ private fun RecordingSlot(
             is HomeNextEvent.Present -> NextMeetingCard(ui, home, next, actions, onRequestMicrophone)
             HomeNextEvent.None -> NoneNextSection(ui, home, actions, onRequestMicrophone)
             HomeNextEvent.Absent -> ManualRecordSection(ui, home, actions, onRequestMicrophone)
+            HomeNextEvent.Loading -> LoadingHomeCard()
         }
     }
 }
@@ -566,8 +567,18 @@ private fun HomeDraftCard(
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                             Meta(draft.startedLabel.ifBlank { "這場會議" }, color = MissyColors.textPrimary)
                             T1Text(if (draft.callLabel != null) "通話草稿好了" else "會後草稿好了", MissyType.titleCard)
-                            draft.callLabel?.let { label ->
-                                CallIdentityLine(label, Modifier.padding(top = MissySpacing.x4))
+                            if (draft.meetingTitle != null) {
+                                T1Text(
+                                    draft.meetingTitle,
+                                    MissyType.titleRow,
+                                    modifier = Modifier
+                                        .padding(top = MissySpacing.x4)
+                                        .testTag("draft-meeting-title"),
+                                )
+                            } else {
+                                draft.callLabel?.let { label ->
+                                    CallIdentityLine(label, Modifier.padding(top = MissySpacing.x4))
+                                }
                             }
                         }
                     }
@@ -926,9 +937,7 @@ private fun NextMeetingCard(
             } else {
                 RecordPillButton(
                     "開始錄音",
-                    onClick = {
-                        if (home.microphoneDenied) onRequestMicrophone() else actions.startRecording()
-                    },
+                    onClick = { actions.startRecordingForOccurrence(event.occurrenceKey) },
                 )
             }
         }
@@ -1092,7 +1101,25 @@ private fun ProcessingHomeCard(processing: ProcessingView, online: Boolean, acti
         }
     }
     HomeRaisedCard {
-        if (processing.callLabel != null) {
+        if (processing.meetingTitle != null) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(MissySpacing.x8)) {
+                Box(
+                    Modifier.size(28.dp).clip(CircleShape).background(MissyColors.sunken),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        Icons.Rounded.DateRange,
+                        contentDescription = null,
+                        tint = MissyColors.textPrimary,
+                        modifier = Modifier.size(16.dp),
+                    )
+                }
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(MissySpacing.x4)) {
+                    T1Text(processing.meetingTitle, MissyType.titleRow, modifier = Modifier.testTag("processing-meeting-title"))
+                    Meta(processing.startedLabel.ifBlank { "這場會議" })
+                }
+            }
+        } else if (processing.callLabel != null) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(MissySpacing.x8)) {
                 Box(
                     Modifier.size(28.dp).clip(CircleShape).background(MissyColors.sunken),
@@ -1260,7 +1287,10 @@ private fun HomeSheets(ui: T1Ui, actions: T1Actions, onRequestMicrophone: () -> 
                         context.startActivity(android.content.Intent(android.provider.Settings.ACTION_INTERNAL_STORAGE_SETTINGS))
                     }
                 })
-                PrimaryPillButton("仍要開始", onClick = { actions.startRecordingAnyway() })
+                PrimaryPillButton("仍要開始", onClick = {
+                    val requestId = ui.sheet?.pendingRequestId
+                    if (requestId != null) actions.startRecordingAnyway(requestId) else actions.startRecordingAnyway()
+                })
             },
         ) {
             Body("手機剩下的空間不多，這場可能錄不完。")
