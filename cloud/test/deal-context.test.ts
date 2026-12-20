@@ -29,9 +29,15 @@ import {
 type App = ReturnType<typeof makeApp>;
 
 const THREE_STORES = "三店同月上線";
+const FOUR_STORES = "四店";
 const FIVE_STORES = "五店";
 const PAUSED = "暫緩";
 const HOPE_SOURCE = { startMs: 258_000, endMs: 266_000, excerpt: THREE_STORES };
+const ORIGINAL_KEY = "quant_target";
+const FOUR_KEY = "budget_owner";
+const PAUSE_KEY = "decision_process";
+const DETAILS = Array.from({ length: 9 }, (_, index) => `細節${index + 1}`);
+const DETAIL_KEYS = DETAILS.map((_, index) => `detail_${index + 1}`);
 
 function appWithPlan(plan: DraftPlan, seen: DraftRequest[] = []): App {
   return makeApp({
@@ -133,7 +139,53 @@ async function secondMeetingSetup(): Promise<{
 }
 
 function secondMeetingPlan(dealId: string): DraftPlan {
-  return { ...FIXED_DRAFT_PLAN, dealId, customerHopes: [] };
+  return { ...FIXED_DRAFT_PLAN, brandId: BRAND_QINGHE, dealId, customerHopes: [] };
+}
+
+function contextPlan(dealId: string): DraftPlan {
+  return {
+    ...FIXED_DRAFT_PLAN,
+    brandId: BRAND_QINGHE,
+    dealId,
+    customerHopes: [],
+    pending: [ORIGINAL_KEY, FOUR_KEY, PAUSE_KEY, ...DETAIL_KEYS].map((questionKey) => ({
+      questionKey,
+      reason: "合成案情資料",
+      confirmable: true,
+    })),
+  };
+}
+
+async function postDraft(
+  app: App,
+  token: string,
+  recordingId: string,
+  brandId: string | undefined,
+  transcript: string,
+): Promise<DraftJson> {
+  const body = draftRequestJson(transcript, brandId);
+  expect(body).not.toHaveProperty("deal_id");
+  const result = await call<DraftJson>(app, "POST", `/v1/recordings/${recordingId}/draft`, { token, json: body });
+  expect(result.status).toBe(201);
+  return result.body;
+}
+
+interface ContextFixture {
+  readonly workspace: string;
+  readonly token: string;
+  readonly app: App;
+  readonly deal: DealJson;
+  readonly firstDraft: DraftJson;
+}
+
+async function firstMeeting(brandId: string | undefined, recordingId: string): Promise<ContextFixture> {
+  const workspace = uniqueWorkspace();
+  const token = await tokenFor(workspace);
+  const setup = makeApp();
+  const deal = await createDeal(setup, token, workspace, "cm_ctx_regression_deal", "五店擴點", BRAND_QINGHE);
+  const app = appWithPlan(contextPlan(deal.dealId));
+  const firstDraft = await postDraft(app, token, recordingId, brandId, "第一場會議逐字稿。");
+  return { workspace, token, app, deal, firstDraft };
 }
 
 describe("第二場會議接續同一案（票 #59）", () => {
@@ -253,7 +305,12 @@ describe("第二場會議接續同一案（票 #59）", () => {
     const nextMeeting = appWithPlan(secondMeetingPlan(dealA.dealId), seen);
     await createDraft(nextMeeting, token, "rec_ctx_after_promote", BRAND_QINGHE);
     const contextA = seen[0]?.deals?.find((deal) => deal.dealId === dealA.dealId);
-    expect(contextA?.facts).toEqual(expect.arrayContaining([{ text: THREE_STORES, state: "confirmed" }]));
+    // 希望轉確認後以確認時間排到最新，不再停在原本建立的舊位置。
+    expect(contextA?.facts).toEqual([
+      { text: THREE_STORES, state: "confirmed" },
+      { text: PAUSED, state: "confirmed" },
+      { text: FIVE_STORES, state: "confirmed" },
+    ]);
   });
 
   it("猜不到案子就停在未歸案：不把事實掛到別案", async () => {
@@ -318,4 +375,102 @@ describe("第二場會議接續同一案（票 #59）", () => {
     expect(seen[0]?.deals?.find((deal) => deal.dealId === dealB.dealId)?.facts).toEqual([]);
     expect(draft.dealId).toBe(dealA.dealId);
   });
+});
+
+describe("答案更新與排序（票 #59 回歸）", () => {
+  const brandPaths = [
+    { label: "指定品牌", brandId: BRAND_QINGHE },
+    { label: "省略品牌", brandId: undefined },
+  ] as const;
+
+  for (const { label, brandId } of brandPaths) {
+    it(`${label}：原題改答保留在最新十筆內，重送與晚到不覆蓋也不重複`, async () => {
+      const fixture = await firstMeeting(brandId, "rec_ctx_latest_first");
+      const { workspace, token, app, deal, firstDraft } = fixture;
+
+      const original = await answerPending(app, token, workspace, firstDraft, ORIGINAL_KEY, THREE_STORES, "cm_ctx_latest_three");
+      expect(original.body.status).toBe("RECEIPT_STATUS_APPLIED");
+      for (const [index, detail] of DETAILS.entries()) {
+        const answered = await answerPending(
+          app,
+          token,
+          workspace,
+          firstDraft,
+          `detail_${index + 1}`,
+          detail,
+          `cm_ctx_latest_detail_${index + 1}`,
+        );
+        expect(answered.body.status).toBe("RECEIPT_STATUS_APPLIED");
+      }
+
+      const updated = await answerPending(app, token, workspace, firstDraft, ORIGINAL_KEY, FIVE_STORES, "cm_ctx_latest_five", "2");
+      expect(updated.body.status).toBe("RECEIPT_STATUS_APPLIED");
+      expect(updated.body.revision).toBe("3");
+      const paused = await answerPending(app, token, workspace, firstDraft, PAUSE_KEY, PAUSED, "cm_ctx_latest_pause");
+      expect(paused.body.status).toBe("RECEIPT_STATUS_APPLIED");
+
+      const beforeRetries = JSON.stringify(await snapshotOf(app, token, deal.dealId));
+      const replayed = await answerPending(app, token, workspace, firstDraft, ORIGINAL_KEY, FIVE_STORES, "cm_ctx_latest_five", "2");
+      expect(replayed.body.status).toBe("RECEIPT_STATUS_APPLIED");
+      expect(replayed.body.revision).toBe(updated.body.revision);
+      const late = await answerPending(app, token, workspace, firstDraft, ORIGINAL_KEY, THREE_STORES, "cm_ctx_latest_late", "2");
+      expect(late.body.status).toBe("RECEIPT_STATUS_CONFLICT");
+      expect(late.body.conflicts[0]?.serverRevision).toBe("3");
+      expect(JSON.stringify(await snapshotOf(app, token, deal.dealId))).toBe(beforeRetries);
+
+      const facts = (await snapshotOf(app, token, deal.dealId)).facts ?? [];
+      expect(facts).toHaveLength(1 + DETAILS.length + 1);
+      expect(facts.filter((fact) => fact.text === FIVE_STORES)).toHaveLength(1);
+      expect(facts.some((fact) => fact.text === THREE_STORES)).toBe(false);
+      expect(facts.filter((fact) => fact.text === PAUSED)).toHaveLength(1);
+
+      const seen: DraftRequest[] = [];
+      const next = appWithPlan(secondMeetingPlan(deal.dealId), seen);
+      const second = await postDraft(next, token, "rec_ctx_latest_next", brandId, "請依上次結論整理。");
+      expect(second.dealId).toBe(deal.dealId);
+      expect(seen).toHaveLength(1);
+      const context = seen[0]?.deals?.find((candidate) => candidate.dealId === deal.dealId);
+      expect(context?.facts).toEqual(
+        [PAUSED, FIVE_STORES, ...DETAILS.slice(1).reverse()].map((text) => ({ text, state: "confirmed" })),
+      );
+    });
+
+    it(`${label}：中間插入四店後改原題，最新順序是暫緩、五店、四店`, async () => {
+      const fixture = await firstMeeting(brandId, "rec_ctx_order_first");
+      const { workspace, token, app, deal, firstDraft } = fixture;
+
+      const original = await answerPending(app, token, workspace, firstDraft, ORIGINAL_KEY, THREE_STORES, "cm_ctx_order_three");
+      expect(original.body.status).toBe("RECEIPT_STATUS_APPLIED");
+      const four = await answerPending(app, token, workspace, firstDraft, FOUR_KEY, FOUR_STORES, "cm_ctx_order_four");
+      expect(four.body.status).toBe("RECEIPT_STATUS_APPLIED");
+      const updated = await answerPending(app, token, workspace, firstDraft, ORIGINAL_KEY, FIVE_STORES, "cm_ctx_order_five", "2");
+      expect(updated.body.status).toBe("RECEIPT_STATUS_APPLIED");
+      const paused = await answerPending(app, token, workspace, firstDraft, PAUSE_KEY, PAUSED, "cm_ctx_order_pause");
+      expect(paused.body.status).toBe("RECEIPT_STATUS_APPLIED");
+
+      const beforeRetries = JSON.stringify(await snapshotOf(app, token, deal.dealId));
+      const replayed = await answerPending(app, token, workspace, firstDraft, ORIGINAL_KEY, FIVE_STORES, "cm_ctx_order_five", "2");
+      expect(replayed.body.status).toBe("RECEIPT_STATUS_APPLIED");
+      expect(replayed.body.revision).toBe(updated.body.revision);
+      const late = await answerPending(app, token, workspace, firstDraft, ORIGINAL_KEY, THREE_STORES, "cm_ctx_order_late", "2");
+      expect(late.body.status).toBe("RECEIPT_STATUS_CONFLICT");
+      expect(JSON.stringify(await snapshotOf(app, token, deal.dealId))).toBe(beforeRetries);
+
+      const facts = (await snapshotOf(app, token, deal.dealId)).facts ?? [];
+      expect(facts).toHaveLength(3);
+      expect(facts.map((fact) => fact.text).sort()).toEqual([PAUSED, FIVE_STORES, FOUR_STORES].sort());
+
+      const seen: DraftRequest[] = [];
+      const next = appWithPlan(secondMeetingPlan(deal.dealId), seen);
+      const second = await postDraft(next, token, "rec_ctx_order_next", brandId, "請依上次結論整理。");
+      expect(second.dealId).toBe(deal.dealId);
+      expect(seen).toHaveLength(1);
+      const context = seen[0]?.deals?.find((candidate) => candidate.dealId === deal.dealId);
+      expect(context?.facts).toEqual([
+        { text: PAUSED, state: "confirmed" },
+        { text: FIVE_STORES, state: "confirmed" },
+        { text: FOUR_STORES, state: "confirmed" },
+      ]);
+    });
+  }
 });

@@ -1959,7 +1959,7 @@ export class WorkspaceDO extends DurableObject<Env> {
             .exec(
               `SELECT brand_fact.deal_id AS deal_id, brand_fact.text AS text, brand_fact.state AS state
                  FROM brand_fact JOIN deal ON deal.deal_id = brand_fact.deal_id
-                ORDER BY brand_fact.rowid DESC`,
+                ORDER BY COALESCE(brand_fact.confirmed_at, brand_fact.created_at) DESC, brand_fact.rowid DESC`,
             )
             .toArray()
         : this.sql()
@@ -1967,7 +1967,7 @@ export class WorkspaceDO extends DurableObject<Env> {
               `SELECT brand_fact.deal_id AS deal_id, brand_fact.text AS text, brand_fact.state AS state
                  FROM brand_fact JOIN deal ON deal.deal_id = brand_fact.deal_id
                 WHERE deal.brand_id = ?
-                ORDER BY brand_fact.rowid DESC`,
+                ORDER BY COALESCE(brand_fact.confirmed_at, brand_fact.created_at) DESC, brand_fact.rowid DESC`,
               brandId,
             )
             .toArray();
