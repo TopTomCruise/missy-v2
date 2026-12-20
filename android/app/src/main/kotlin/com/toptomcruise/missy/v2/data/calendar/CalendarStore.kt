@@ -11,7 +11,8 @@ internal const val KEY_CALENDAR_STATUS = "calendar_status_v1"
 
 /** 開機從本機金庫讀回來的行事曆狀態；壞欄位或壞列略過，不讓整份不能用。 */
 internal data class StoredCalendar(
-    val selectedIds: Set<String> = emptySet(),
+    /** 勾選綁定來源身分（帳號欄位）；只存 ID 的舊格式或無法證實同來源時不還原勾選。 */
+    val selected: Map<String, CalendarSourceIdentity> = emptyMap(),
     val catalog: List<DeviceCalendar> = emptyList(),
     val catalogLoaded: Boolean = false,
     val events: List<CalendarEvent> = emptyList(),
@@ -28,7 +29,7 @@ internal data class StoredCalendar(
  */
 internal class CalendarStore(private val vault: Vault) {
     fun load(): StoredCalendar {
-        val selection = runCatching { decodeSelection(vault.setting(KEY_CALENDAR_SELECTION)) }.getOrDefault(emptySet())
+        val selection = runCatching { decodeSelection(vault.setting(KEY_CALENDAR_SELECTION)) }.getOrDefault(emptyMap())
         val catalogRaw = vault.setting(KEY_CALENDAR_CATALOG)
         val snapshotRaw = vault.setting(KEY_CALENDAR_SNAPSHOT)
         val statusRaw = vault.setting(KEY_CALENDAR_STATUS)
@@ -37,7 +38,7 @@ internal class CalendarStore(private val vault: Vault) {
         val status = runCatching { decodeStatus(statusRaw) }.getOrNull()
         val lastSuccess = status?.lastSuccessAtMs ?: snapshot?.readAtMs
         return StoredCalendar(
-            selectedIds = selection,
+            selected = selection,
             catalog = catalog,
             catalogLoaded = status?.catalogLoaded ?: (catalogRaw != null && lastSuccess != null),
             events = snapshot?.events.orEmpty(),
@@ -49,22 +50,22 @@ internal class CalendarStore(private val vault: Vault) {
     }
 
     fun saveSuccess(
-        selectedIds: Set<String>,
+        selected: Map<String, CalendarSourceIdentity>,
         catalog: List<DeviceCalendar>,
         events: List<CalendarEvent>,
         nowMs: Long,
     ) {
         vault.transaction {
-            vault.putSetting(KEY_CALENDAR_SELECTION, encodeSelection(selectedIds))
+            vault.putSetting(KEY_CALENDAR_SELECTION, encodeSelection(selected))
             vault.putSetting(KEY_CALENDAR_CATALOG, encodeCatalog(catalog))
             vault.putSetting(KEY_CALENDAR_SNAPSHOT, encodeSnapshot(events, nowMs))
             vault.putSetting(KEY_CALENDAR_STATUS, encodeStatus(readFailed = false, lastSuccessAtMs = nowMs, catalogLoaded = true))
         }
     }
 
-    fun saveFailure(selectedIds: Set<String>, failedAtMs: Long, lastSuccessAtMs: Long?, catalogLoaded: Boolean) {
+    fun saveFailure(selected: Map<String, CalendarSourceIdentity>, failedAtMs: Long, lastSuccessAtMs: Long?, catalogLoaded: Boolean) {
         vault.transaction {
-            vault.putSetting(KEY_CALENDAR_SELECTION, encodeSelection(selectedIds))
+            vault.putSetting(KEY_CALENDAR_SELECTION, encodeSelection(selected))
             vault.putSetting(
                 KEY_CALENDAR_STATUS,
                 encodeStatus(
@@ -78,9 +79,9 @@ internal class CalendarStore(private val vault: Vault) {
     }
 
     /** 取消勾選時立刻把不再勾選的行事曆行程從快照移除，其餘保留；跟勾選同一個交易。 */
-    fun saveSelectionAndSnapshot(selectedIds: Set<String>, snapshot: CalendarSnapshot?) {
+    fun saveSelectionAndSnapshot(selected: Map<String, CalendarSourceIdentity>, snapshot: CalendarSnapshot?) {
         vault.transaction {
-            vault.putSetting(KEY_CALENDAR_SELECTION, encodeSelection(selectedIds))
+            vault.putSetting(KEY_CALENDAR_SELECTION, encodeSelection(selected))
             if (snapshot != null) {
                 vault.putSetting(KEY_CALENDAR_SNAPSHOT, encodeSnapshot(snapshot.events, snapshot.readAtMs))
             }
@@ -96,15 +97,33 @@ internal class CalendarStore(private val vault: Vault) {
         }
     }
 
-    private fun encodeSelection(ids: Set<String>): String = JSONArray(ids.toList()).toString()
+    private fun encodeSelection(selected: Map<String, CalendarSourceIdentity>): String {
+        val array = JSONArray()
+        selected.forEach { (id, identity) ->
+            array.put(
+                JSONObject()
+                    .put("id", id)
+                    .put("accountName", identity.accountName)
+                    .put("accountType", identity.accountType)
+                    .put("ownerAccount", identity.ownerAccount ?: JSONObject.NULL),
+            )
+        }
+        return array.toString()
+    }
 
-    private fun decodeSelection(raw: String?): Set<String> {
-        if (raw.isNullOrBlank()) return emptySet()
+    /** 只還原能證實來源身分的勾選；舊版只有 ID 或欄位不全的列一律略過（重選）。 */
+    private fun decodeSelection(raw: String?): Map<String, CalendarSourceIdentity> {
+        if (raw.isNullOrBlank()) return emptyMap()
         val array = JSONArray(raw)
-        val out = mutableSetOf<String>()
+        val out = linkedMapOf<String, CalendarSourceIdentity>()
         for (i in 0 until array.length()) {
-            val id = array.optString(i, "")
-            if (id.isNotBlank()) out += id
+            val item = array.optJSONObject(i) ?: continue
+            val id = item.string("id")?.takeIf { it.isNotBlank() } ?: continue
+            if (!item.has("accountName") || !item.has("accountType") || !item.has("ownerAccount")) continue
+            val accountName = item.string("accountName") ?: continue
+            val accountType = item.string("accountType") ?: continue
+            val ownerAccount = if (item.isNull("ownerAccount")) null else item.string("ownerAccount") ?: continue
+            out[id] = CalendarSourceIdentity(accountName, accountType, ownerAccount)
         }
         return out
     }

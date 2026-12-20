@@ -20,6 +20,16 @@ data class DeviceCalendar(
     val ownerAccount: String? = null,
 )
 
+/** 行事曆的來源身分：勾選綁定這組帳號欄位；只有 ID 相同無法證實同來源時不可繼承勾選。 */
+data class CalendarSourceIdentity(
+    val accountName: String,
+    val accountType: String,
+    val ownerAccount: String?,
+)
+
+fun DeviceCalendar.sourceIdentity(): CalendarSourceIdentity =
+    CalendarSourceIdentity(accountName, accountType, ownerAccount)
+
 data class CalendarAttendee(
     val email: String,
     val name: String? = null,
@@ -48,6 +58,14 @@ interface CalendarSource {
 
     /** 只回勾選的 [calendarIds] 在 [fromMs, untilMs] 內重疊的行程實例；查不到要丟例外，不可回空清單冒充成功。 */
     fun events(calendarIds: Set<String>, fromMs: Long, untilMs: Long): List<CalendarEvent>
+
+    /** 可在每個獨立 provider 查詢前確認仍有效；失效即停，不再查行程、與會者或母系列。 */
+    fun events(
+        calendarIds: Set<String>,
+        fromMs: Long,
+        untilMs: Long,
+        canContinue: () -> Boolean,
+    ): List<CalendarEvent> = if (canContinue()) events(calendarIds, fromMs, untilMs) else emptyList()
 }
 
 /**
@@ -89,8 +107,16 @@ class CalendarContractReader(private val query: CalendarQuery) : CalendarSource 
         calendars
     }
 
-    override fun events(calendarIds: Set<String>, fromMs: Long, untilMs: Long): List<CalendarEvent> {
-        if (calendarIds.isEmpty()) return emptyList()
+    override fun events(calendarIds: Set<String>, fromMs: Long, untilMs: Long): List<CalendarEvent> =
+        events(calendarIds, fromMs, untilMs) { true }
+
+    override fun events(
+        calendarIds: Set<String>,
+        fromMs: Long,
+        untilMs: Long,
+        canContinue: () -> Boolean,
+    ): List<CalendarEvent> {
+        if (calendarIds.isEmpty() || !canContinue()) return emptyList()
         val uri = CalendarContract.Instances.CONTENT_URI.buildUpon()
             .appendPath(fromMs.toString())
             .appendPath(untilMs.toString())
@@ -124,11 +150,17 @@ class CalendarContractReader(private val query: CalendarQuery) : CalendarSource 
             }
             rows
         }
-        val attendees = attendees(instances.map { it.eventId }.distinct())
-        return instances.mapNotNull { row ->
-            val identity = identity(row) ?: return@mapNotNull null
+        if (!canContinue()) return emptyList()
+        val attendees = attendees(instances.map { it.eventId }.distinct(), canContinue)
+        if (!canContinue()) return emptyList()
+        val events = mutableListOf<CalendarEvent>()
+        for (row in instances) {
+            // 每個獨立查詢（母系列）之前都重新確認；失效就丟掉整份，不把舊選取結果交給上層。
+            if (!canContinue()) return emptyList()
+            val identity = identity(row, canContinue) ?: continue
+            if (!canContinue()) return emptyList()
             val people = attendees[row.eventId].orEmpty()
-            CalendarEvent(
+            events += CalendarEvent(
                 calendarId = row.calendarId,
                 eventId = identity.first,
                 instanceStartMs = identity.second,
@@ -143,14 +175,18 @@ class CalendarContractReader(private val query: CalendarQuery) : CalendarSource 
                 attendees = people.map { CalendarAttendee(it.email, it.name, it.resource) },
             )
         }
+        return events
     }
 
     /** (event key, instance key)，或改期例外接不回母系列時回 null（那一筆不算事件）。 */
-    private fun identity(row: InstanceRow): Pair<String, Long>? {
+    private fun identity(row: InstanceRow, canContinue: () -> Boolean): Pair<String, Long>? {
         val exception = row.originalId != null || row.originalSyncId != null || row.originalInstanceTime != null
         if (!exception) return row.eventId.toString() to (if (row.recurring) row.begin else ONE_OFF_INSTANCE)
         val series = row.originalId
-            ?: row.originalSyncId?.let { seriesBySyncId(row.calendarId, it) }
+            ?: row.originalSyncId?.let { syncId ->
+                if (!canContinue()) return null
+                seriesBySyncId(row.calendarId, syncId)
+            }
             ?: return null
         val originalStart = row.originalInstanceTime ?: return null
         return series.toString() to originalStart
@@ -165,9 +201,10 @@ class CalendarContractReader(private val query: CalendarQuery) : CalendarSource 
 
     private class Attendee(val email: String, val name: String?, val resource: Boolean)
 
-    private fun attendees(eventIds: List<Long>): Map<Long, List<Attendee>> {
+    private fun attendees(eventIds: List<Long>, canContinue: () -> Boolean): Map<Long, List<Attendee>> {
         val byEvent = mutableMapOf<Long, MutableList<Attendee>>()
         for (chunk in eventIds.chunked(ATTENDEE_CHUNK)) {
+            if (!canContinue()) return emptyMap()
             query(
                 CalendarContract.Attendees.CONTENT_URI,
                 arrayOf(

@@ -357,10 +357,174 @@ class CalendarRepositoryTest {
     }
 
     @Test
-    fun corruptStoredRowsAreDroppedWithoutLosingTheRestAndOnlySelectedBooksAreExposed() {
+    fun uncheckingDuringCalendarsQueryStopsBeforeAnyEventQueryAndStillRereadsZeroSelection() {
+        val permission = AtomicBoolean(true)
+        val source = FakeSource(allCalendars, allEvents)
+        val repo = repository(Vault(testDatabase(), clock, { taipei }), source) { permission.get() }
+        await { repo.calendar.value.catalogLoaded }
+
+        val calendarsStarted = CountDownLatch(1)
+        val releaseCalendars = CountDownLatch(1)
+        val eventAttempted = CountDownLatch(1)
+        source.eventsHandler = {
+            eventAttempted.countDown()
+            listOf(workEvent)
+        }
+        source.calendarsHandler = {
+            calendarsStarted.countDown()
+            check(releaseCalendars.await(10, TimeUnit.SECONDS))
+            allCalendars
+        }
+        clock.now += 60_000
+        repo.setCalendarSelected("work", true)
+        assertTrue("清單查詢已開始", calendarsStarted.await(5, TimeUnit.SECONDS))
+        repo.setCalendarSelected("work", false)
+        await { repo.calendar.value.selectedCount == 0 }
+        releaseCalendars.countDown()
+
+        await { repo.calendar.value.lastSuccessAtMs == clock.now }
+        assertFalse("放行舊清單後不得再啟動行程讀取", eventAttempted.await(1, TimeUnit.SECONDS))
+        assertEquals("取消勾選後不得有任何行程請求", emptyList<Set<String>>(), source.eventRequests.toList())
+        assertTrue(repo.calendarSnapshot()?.events.orEmpty().isEmpty())
+    }
+
+    @Test
+    fun revokingDuringCalendarsQueryStopsBeforeAnyEventQuery() {
+        val permission = AtomicBoolean(true)
+        val source = FakeSource(allCalendars, allEvents)
+        val repo = repository(Vault(testDatabase(), clock, { taipei }), source) { permission.get() }
+        await { repo.calendar.value.catalogLoaded }
+
+        val calendarsStarted = CountDownLatch(1)
+        val releaseCalendars = CountDownLatch(1)
+        val eventAttempted = CountDownLatch(1)
+        source.eventsHandler = {
+            eventAttempted.countDown()
+            listOf(workEvent)
+        }
+        source.calendarsHandler = {
+            calendarsStarted.countDown()
+            check(releaseCalendars.await(10, TimeUnit.SECONDS))
+            allCalendars
+        }
+        repo.setCalendarSelected("work", true)
+        assertTrue("清單查詢已開始", calendarsStarted.await(5, TimeUnit.SECONDS))
+        permission.set(false)
+        repo.refreshCalendarPermission()
+        await { !repo.calendar.value.allowed }
+        releaseCalendars.countDown()
+
+        assertFalse("撤權後放行舊清單不得再啟動行程讀取", eventAttempted.await(1, TimeUnit.SECONDS))
+        assertEquals("撤權後不得有任何行程請求", emptyList<Set<String>>(), source.eventRequests.toList())
+        assertNull("撤權後不顯示舊行程", repo.calendarSnapshot())
+    }
+
+    @Test
+    fun changingSelectionToAnotherBookDuringCalendarsQueryReadsOnlyNewSelection() {
+        val source = FakeSource(allCalendars, allEvents)
+        val repo = repository(Vault(testDatabase(), clock, { taipei }), source) { true }
+        await { repo.calendar.value.catalogLoaded }
+
+        val calendarsStarted = CountDownLatch(1)
+        val releaseCalendars = CountDownLatch(1)
+        source.calendarsHandler = {
+            calendarsStarted.countDown()
+            check(releaseCalendars.await(10, TimeUnit.SECONDS))
+            allCalendars
+        }
+        repo.setCalendarSelected("work", true)
+        assertTrue("清單查詢已開始", calendarsStarted.await(5, TimeUnit.SECONDS))
+        repo.setCalendarSelected("work", false)
+        repo.setCalendarSelected("personal", true)
+        await {
+            !repo.calendar.value.calendars.first { it.id == "work" }.selected &&
+                repo.calendar.value.calendars.first { it.id == "personal" }.selected
+        }
+        releaseCalendars.countDown()
+
+        await { repo.calendarSnapshot()?.events?.map { it.calendarId } == listOf("personal") }
+        assertEquals("舊工作請求不得啟動，只讀新的個人行事曆", listOf(setOf("personal")), source.eventRequests.toList())
+        assertEquals("牙醫回診", repo.calendarSnapshot()?.events?.single()?.title)
+    }
+
+    @Test
+    fun replacedDeviceAccountWithSameCalendarIdDoesNotInheritSelectionEvenAfterReopen() {
+        val db = testDatabase()
+        val source = FakeSource(allCalendars, allEvents)
+        val repo = repository(Vault(db, clock, { taipei }), source) { true }
+        await { repo.calendar.value.catalogLoaded }
+        repo.setCalendarSelected("work", true)
+        await { repo.calendarSnapshot()?.events?.size == 1 }
+
+        val otherAccount = listOf(work.copy(accountName = "other@example.invalid", displayName = "Other"))
+        source.calendarsHandler = { otherAccount }
+        source.eventRequests.clear()
+        repo.refreshCalendar()
+        await {
+            repo.calendar.value.calendars.singleOrNull()?.accountName == "other@example.invalid" &&
+                repo.calendar.value.selectedCount == 0
+        }
+        Thread.sleep(120)
+        assertEquals("同 ID 但來源帳號換了不可繼承舊勾選", emptyList<Set<String>>(), source.eventRequests.toList())
+        assertTrue(repo.calendar.value.calendars.none { it.selected })
+        assertTrue(repo.calendarSnapshot()?.events.orEmpty().isEmpty())
+
+        val reopenedSource = FakeSource(otherAccount, allEvents)
+        val reopened = repository(Vault(db, clock, { taipei }), reopenedSource) { true }
+        await { reopened.calendar.value.catalogLoaded }
+        assertEquals("重開也不可繼承已被換掉的來源勾選", 0, reopened.calendar.value.selectedCount)
+        assertTrue(reopened.calendar.value.calendars.none { it.selected })
+        assertTrue("重開不可替新來源讀行程", reopenedSource.eventRequests.isEmpty())
+        assertTrue(reopened.calendarSnapshot()?.events.orEmpty().isEmpty())
+    }
+
+    @Test
+    fun sameSourceRenameKeepsSelectionWhileLegacyIdOnlySelectionMustReselect() {
+        val source = FakeSource(allCalendars, allEvents)
+        val repo = repository(Vault(testDatabase(), clock, { taipei }), source) { true }
+        await { repo.calendar.value.catalogLoaded }
+        repo.setCalendarSelected("work", true)
+        await { repo.calendarSnapshot()?.events?.size == 1 }
+
+        val renamedSameSource = allCalendars.map { if (it.id == "work") it.copy(displayName = "工作（改名）") else it }
+        source.calendarsHandler = { renamedSameSource }
+        source.eventRequests.clear()
+        repo.refreshCalendar()
+        await { repo.calendar.value.calendars.first { it.id == "work" }.displayName == "工作（改名）" }
+        await { repo.calendarSnapshot()?.events?.size == 1 }
+        assertTrue("同帳號同 ID 改名仍是同來源，保留勾選", repo.calendar.value.calendars.first { it.id == "work" }.selected)
+        assertEquals(listOf(setOf("work")), source.eventRequests.toList())
+
+        // 舊版只存 ID 的清單無法證實來源，必須重新選，且不替它讀任何行程。
         val db = testDatabase()
         val vault = Vault(db, clock, { taipei })
         vault.putSetting(KEY_CALENDAR_SELECTION, """["work"]""")
+        vault.putSetting(
+            KEY_CALENDAR_CATALOG,
+            """[{"id":"work","displayName":"工作","accountName":"tom@toptom.example","accountType":"","ownerAccount":null}]""",
+        )
+        vault.putSetting(
+            KEY_CALENDAR_SNAPSHOT,
+            """{"readAtMs":123,"events":[{"calendarId":"work","eventId":"ev_old","instanceStartMs":0,"title":"舊行程","startMs":1,"endMs":2,"allDay":false}]}""",
+        )
+        vault.putSetting(KEY_CALENDAR_STATUS, """{"state":"ok","lastSuccessAtMs":456,"catalogLoaded":true}""")
+        val legacySource = FakeSource(allCalendars, allEvents)
+        val legacyRepo = repository(Vault(db, clock, { taipei }), legacySource) { true }
+        await { legacyRepo.calendar.value.catalogLoaded }
+        assertEquals("無法證實同來源的舊勾選要重新選", 0, legacyRepo.calendar.value.selectedCount)
+        assertTrue(legacyRepo.calendar.value.calendars.none { it.selected })
+        assertTrue("不可替無法證實來源的舊勾選讀行程", legacySource.eventRequests.isEmpty())
+        assertTrue(legacyRepo.calendarSnapshot()?.events.orEmpty().isEmpty())
+    }
+
+    @Test
+    fun corruptStoredRowsAreDroppedWithoutLosingTheRestAndOnlySelectedBooksAreExposed() {
+        val db = testDatabase()
+        val vault = Vault(db, clock, { taipei })
+        vault.putSetting(
+            KEY_CALENDAR_SELECTION,
+            """[{"id":"work","accountName":"tom@toptom.example","accountType":"","ownerAccount":null}]""",
+        )
         vault.putSetting(
             KEY_CALENDAR_CATALOG,
             """[{"id":"work","displayName":"工作","accountName":"tom@toptom.example"},{"displayName":"缺識別"},{"id":"personal","accountName":"tom@personal.example"}]""",

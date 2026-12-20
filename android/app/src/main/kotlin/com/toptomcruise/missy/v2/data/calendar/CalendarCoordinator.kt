@@ -25,7 +25,10 @@ data class CalendarSnapshot(
 /**
  * 票 #185 行事曆讀取與本機快照的狀態機（每個帳號一組，跟著自己的 Vault）：
  * - 未授權／撤銷：不讀 provider、不給舊行程，清掉上次清單與快照。
- * - 勾選：預設不勾；只讀勾選的行事曆，取消勾選立刻從快照移除該本，其他保留，勾選與快照寫回同一個交易。
+ * - 勾選：預設不勾；勾選綁定行事曆來源身分（帳號欄位），來源換了沿用同 ID 也不繼承，無法證實就重選。
+ *   只讀勾選的行事曆，取消勾選立刻從快照移除該本，其他保留，勾選與快照寫回同一個交易。
+ * - 每個獨立 provider 查詢（清單、行程、與會者、母系列）前都重驗權限、授權與選取世代；失效即停，
+ *   不把舊選取拿去查後續資料，新選取仍由 rerun 重讀。
  * - 失敗：保留上次成功資料與勾選，明示失敗（記錄 lastSuccessAtMs），下次成功才恢復成功狀態。
  * - 同一時間重複請求合併成一次讀取、一次成功更新；選取在讀取途中改變時舊結果直接丟掉，
  *   只用最新選取再讀一次，不讓舊請求蓋回新選取。
@@ -49,14 +52,15 @@ class CalendarCoordinator(
     private var inFlight = false
     private var rerun = false
     private var refreshQueued = false
-    private var selectedIds: Set<String> = emptySet()
+    /** 勾選 id → 當時證實的來源身分；同一個 id 換帳號不可繼承舊勾選。 */
+    private var selected: Map<String, CalendarSourceIdentity> = emptyMap()
     private var catalog: List<DeviceCalendar> = emptyList()
     private var catalogLoaded = false
     private var snapshot: CalendarSnapshot? = null
     private var lastSuccessAtMs: Long? = null
     private var readFailed = false
 
-    private data class ReadRequest(val generation: Long, val selected: Set<String>)
+    private data class ReadRequest(val generation: Long, val selectedIds: Set<String>)
     private class ReadSuccess(val calendars: List<DeviceCalendar>, val events: List<CalendarEvent>, val atMs: Long)
 
     private sealed interface Command {
@@ -91,7 +95,7 @@ class CalendarCoordinator(
 
     private fun initializeLocked() {
         val stored = store.load()
-        selectedIds = stored.selectedIds
+        selected = stored.selected
         if (grantedNow()) {
             allowed = true
             applyStoredLocked(stored)
@@ -122,17 +126,22 @@ class CalendarCoordinator(
         commands.trySend(Command.Toggle(calendarId, selected))
     }
 
-    private fun toggleLocked(calendarId: String, selected: Boolean) {
+    private fun toggleLocked(calendarId: String, selectedNow: Boolean) {
         reconcilePermissionLocked(autoRead = false)
         if (!allowed) return
-        val next = if (selected) selectedIds + calendarId else selectedIds - calendarId
-        if (next == selectedIds) return
-        selectedIds = next
+        val next = if (selectedNow) {
+            val calendar = catalog.firstOrNull { it.id == calendarId } ?: return
+            selected + (calendarId to calendar.sourceIdentity())
+        } else {
+            selected - calendarId
+        }
+        if (next == selected) return
+        selected = next
         generation++
         snapshot = snapshot?.let { current ->
-            current.copy(events = current.events.filter { it.calendarId in next })
+            current.copy(events = current.events.filter { it.calendarId in next.keys })
         }
-        store.saveSelectionAndSnapshot(selectedIds, snapshot)
+        store.saveSelectionAndSnapshot(selected, snapshot)
         publishLocked()
         if (inFlight) {
             rerun = true
@@ -166,7 +175,7 @@ class CalendarCoordinator(
             allowed = true
             generation++
             val stored = store.load()
-            selectedIds = stored.selectedIds
+            selected = stored.selected
             applyStoredLocked(stored)
             publishLocked()
             if (autoRead) {
@@ -184,11 +193,33 @@ class CalendarCoordinator(
         snapshot = stored.snapshotReadAtMs?.let { at ->
             // 只給已勾選的行事曆行程，就算舊檔裡混到其他本的列也不外流。
             CalendarSnapshot(
-                stored.events.filter { it.calendarId in selectedIds },
+                stored.events.filter { it.calendarId in selected.keys },
                 at,
                 stored.lastSuccessAtMs ?: at,
             )
         }
+        if (catalogLoaded) {
+            // 上一次清單還在時，先按來源身分核對勾選；對不上的舊勾選不再顯示也不再讀。
+            reconcileSelectionLocked(stored.catalog, persist = true)
+        }
+    }
+
+    /** 把勾選綁在來源身分上：同 ID 但帳號欄位不同、或無法證實同來源的勾選一律移除；全部取消維持空選取。 */
+    private fun reconcileSelectionLocked(calendars: List<DeviceCalendar>, persist: Boolean): Boolean {
+        if (selected.isEmpty()) return false
+        val byId = calendars.associateBy { it.id }
+        val kept = linkedMapOf<String, CalendarSourceIdentity>()
+        selected.forEach { (id, identity) ->
+            val calendar = byId[id]
+            if (calendar != null && calendar.sourceIdentity() == identity) kept[id] = identity
+        }
+        if (kept == selected) return false
+        selected = kept
+        snapshot = snapshot?.let { current ->
+            current.copy(events = current.events.filter { it.calendarId in kept.keys })
+        }
+        if (persist) store.saveSelectionAndSnapshot(selected, snapshot)
+        return true
     }
 
     private fun clearInMemoryLocked() {
@@ -201,14 +232,14 @@ class CalendarCoordinator(
 
     private fun publishLocked() {
         val list = if (allowed) {
-            catalog.map { PhoneCalendarUi(it.id, it.displayName, it.accountName, it.id in selectedIds) }
+            catalog.map { PhoneCalendarUi(it.id, it.displayName, it.accountName, it.id in selected) }
         } else {
             emptyList()
         }
         val known = if (catalogLoaded) {
-            selectedIds.count { id -> catalog.any { it.id == id } }
+            selected.keys.count { id -> catalog.any { it.id == id } }
         } else {
-            selectedIds.size
+            selected.size
         }
         _state.value = CalendarSettingsUi(
             allowed = allowed,
@@ -236,18 +267,14 @@ class CalendarCoordinator(
                     return
                 }
                 rerun = false
-                ReadRequest(generation, selectedIds.toSet())
+                ReadRequest(generation, selected.keys.toSet())
             }
             val result: Result<ReadSuccess> = try {
                 val calendars = source.calendars()
                 val now = clock.nowMs()
                 val window = calendarWindow(now, zone())
-                val events = if (request.selected.isEmpty()) {
-                    emptyList()
-                } else {
-                    source.events(request.selected, window.first, window.second)
-                        .filter { it.calendarId in request.selected }
-                }
+                // 放行清單後先確認權限與選取世代仍有效、清單來源帳號沒被換掉，才決定要不要查行程。
+                val events = readEventsAfterList(request, calendars, window)
                 Result.success(ReadSuccess(calendars, events, now))
             } catch (cancelled: CancellationException) {
                 throw cancelled
@@ -255,6 +282,11 @@ class CalendarCoordinator(
                 Result.failure(error)
             }
             val again = synchronized(lock) {
+                if (!grantedNow()) {
+                    reconcilePermissionLocked(autoRead = false)
+                    inFlight = false
+                    return
+                }
                 if (!allowed) {
                     inFlight = false
                     return
@@ -280,14 +312,47 @@ class CalendarCoordinator(
         }
     }
 
+    /**
+     * 清單回來後才能查行程：先確認授權、選取世代仍相同，再按清單的來源身分核對勾選（換帳號沿用同 ID 就重選）。
+     * 之後每個獨立查詢前都用 [stillValid] 重驗；失效就不再啟動行程、與會者或母系列查詢。
+     */
+    private fun readEventsAfterList(
+        request: ReadRequest,
+        calendars: List<DeviceCalendar>,
+        window: Pair<Long, Long>,
+    ): List<CalendarEvent> {
+        val effectiveSelection: Set<String> = synchronized(lock) {
+            if (!grantedNow()) {
+                reconcilePermissionLocked(autoRead = false)
+                return emptyList()
+            }
+            if (!allowed || request.generation != generation) {
+                return emptyList()
+            }
+            if (reconcileSelectionLocked(calendars, persist = true)) {
+                publishLocked()
+            }
+            selected.keys.toSet()
+        }
+        if (effectiveSelection.isEmpty()) return emptyList()
+        val stillValid: () -> Boolean = {
+            synchronized(lock) {
+                allowed && request.generation == generation && grantedNow()
+            }
+        }
+        if (!stillValid()) return emptyList()
+        return source.events(effectiveSelection, window.first, window.second, stillValid)
+            .filter { it.calendarId in effectiveSelection }
+    }
+
     private fun applySuccessLocked(success: ReadSuccess) {
-        val events = success.events.filter { it.calendarId in selectedIds }
+        val events = success.events.filter { it.calendarId in selected.keys }
         catalog = success.calendars
         catalogLoaded = true
         snapshot = CalendarSnapshot(events, success.atMs, success.atMs)
         readFailed = false
         lastSuccessAtMs = success.atMs
-        store.saveSuccess(selectedIds, catalog, events, success.atMs)
+        store.saveSuccess(selected, catalog, events, success.atMs)
         publishLocked()
     }
 
@@ -304,7 +369,7 @@ class CalendarCoordinator(
         }
         readFailed = true
         val failedAt = clock.nowMs()
-        store.saveFailure(selectedIds, failedAt, lastSuccessAtMs, catalogLoaded)
+        store.saveFailure(selected, failedAt, lastSuccessAtMs, catalogLoaded)
         publishLocked()
     }
 

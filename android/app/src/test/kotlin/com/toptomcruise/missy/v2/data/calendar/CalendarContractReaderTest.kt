@@ -250,6 +250,71 @@ class CalendarContractReaderTest {
     }
 
     @Test
+    fun invalidationDuringInstancesQueryStopsBeforeAttendeesAndSeriesLookups() {
+        val from = Instant.parse("2026-12-14T00:00:00Z").toEpochMilli()
+        val until = Instant.parse("2026-12-21T00:00:00Z").toEpochMilli()
+        val start = Instant.parse("2026-12-15T06:00:00Z").toEpochMilli()
+        var valid = true
+        val query = FakeQuery { call ->
+            assertTrue(call.uri.toString().startsWith(CalendarContract.Instances.CONTENT_URI.toString()))
+            valid = false // 取消勾選／撤權在 Instances 查詢途中生效
+            cursor(
+                call.projection,
+                listOf(
+                    instanceRow(11, 1, start, start + 2_700_000, title = "團隊週會", rrule = "FREQ=WEEKLY"),
+                    instanceRow(
+                        12, 1, start, start + 3_600_000, title = "改期例外",
+                        originalId = 11L, originalInstanceTime = start, rrule = "FREQ=WEEKLY",
+                    ),
+                ),
+            )
+        }
+        val events = CalendarContractReader(query).events(setOf("1"), from, until) { valid }
+        assertEquals(emptyList<CalendarEvent>(), events)
+        assertEquals("失效後不得再查與會者或母系列", 1, query.calls.size)
+        assertTrue(query.calls.single().uri.toString().startsWith(CalendarContract.Instances.CONTENT_URI.toString()))
+    }
+
+    @Test
+    fun invalidationDuringAttendeesQueryStopsBeforeSeriesLookup() {
+        val from = Instant.parse("2026-12-14T00:00:00Z").toEpochMilli()
+        val until = Instant.parse("2026-12-21T00:00:00Z").toEpochMilli()
+        val start = Instant.parse("2026-12-15T06:00:00Z").toEpochMilli()
+        var valid = true
+        val query = FakeQuery { call ->
+            when {
+                call.uri.toString().startsWith(CalendarContract.Instances.CONTENT_URI.toString()) -> cursor(
+                    call.projection,
+                    listOf(
+                        instanceRow(
+                            12, 1, start, start + 3_600_000, title = "改期例外",
+                            originalSyncId = "sync-1", originalInstanceTime = start, rrule = "FREQ=WEEKLY",
+                        ),
+                    ),
+                )
+                call.uri == CalendarContract.Attendees.CONTENT_URI -> {
+                    valid = false
+                    cursor(call.projection, emptyList())
+                }
+                else -> error("失效後不得再查母系列或任何 provider：${call.uri}")
+            }
+        }
+        val events = CalendarContractReader(query).events(setOf("1"), from, until) { valid }
+        assertEquals(emptyList<CalendarEvent>(), events)
+        assertEquals(2, query.calls.size)
+        assertTrue(query.calls[0].uri.toString().startsWith(CalendarContract.Instances.CONTENT_URI.toString()))
+        assertEquals(CalendarContract.Attendees.CONTENT_URI, query.calls[1].uri)
+    }
+
+    @Test
+    fun invalidationBeforeEventsStartsNoProviderQueryAtAll() {
+        val query = FakeQuery { error("失效時不該查任何 provider") }
+        val events = CalendarContractReader(query).events(setOf("1"), 0, 1) { false }
+        assertEquals(emptyList<CalendarEvent>(), events)
+        assertTrue(query.calls.isEmpty())
+    }
+
+    @Test
     fun emptySelectionReadsNoEventsAndNullCursorIsAnErrorNotAnEmptyCalendar() {
         val query = FakeQuery { error("未勾選就不該查 provider") }
         assertEquals(emptyList<CalendarEvent>(), CalendarContractReader(query).events(emptySet(), 0, 1))
