@@ -7,7 +7,8 @@ package com.toptomcruise.missy.v2.data.domain
 enum class CallDirection { INCOMING, OUTGOING }
 
 object CallLabels {
-    private val PHONE_LIKE = Regex("""^[+0-9０-９()\-.\s]+$""")
+    /** 連續電話號碼片段至少這麼多位數字（台灣本地 7 碼、市話含區碼／手機／國際都涵蓋）。 */
+    private const val MIN_PHONE_DIGITS = 7
 
     /** 撥號器在沒有名字時會放的佔位字；這些不是姓名。 */
     private val PLACEHOLDERS = setOf(
@@ -32,9 +33,38 @@ object CallLabels {
         val trimmed = raw?.trim()?.replace(Regex("""\s+"""), " ")?.takeIf { it.isNotEmpty() } ?: return null
         if (trimmed.lowercase(java.util.Locale.ROOT) in PLACEHOLDERS) return null
         if (trimmed.none { it.isLetter() }) return null
-        val digits = trimmed.count { it.isDigit() || it in '０'..'９' }
-        if (digits >= 5 && PHONE_LIKE.matches(trimmed)) return null
+        if (containsPhoneNumber(trimmed)) return null
         return trimmed.take(64)
+    }
+
+    /**
+     * 姓名裡只要有一段連續數字（可夾電話分隔符與開頭 +）達到 [MIN_PHONE_DIGITS] 碼，
+     * 就當作夾帶完整電話，整個姓名不用；全形數字與符號先正規化再判。
+     */
+    private fun containsPhoneNumber(text: String): Boolean {
+        var digits = 0
+        for (raw in text) {
+            val ch = when (raw) {
+                in '０'..'９' -> '0' + (raw - '０')
+                '＋' -> '+'
+                '－', '−', '—' -> '-'
+                '（' -> '('
+                '）' -> ')'
+                '／' -> '/'
+                '．' -> '.'
+                '　' -> ' '
+                else -> raw
+            }
+            when {
+                ch in '0'..'9' -> digits++
+                ch == '+' || ch == '-' || ch == '.' || ch == '(' || ch == ')' || ch == '/' || ch.isWhitespace() -> Unit
+                else -> {
+                    if (digits >= MIN_PHONE_DIGITS) return true
+                    digits = 0
+                }
+            }
+        }
+        return digits >= MIN_PHONE_DIGITS
     }
 
     fun directionLabel(direction: CallDirection): String = when (direction) {

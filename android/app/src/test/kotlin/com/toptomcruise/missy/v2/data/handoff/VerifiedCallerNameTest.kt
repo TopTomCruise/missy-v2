@@ -294,6 +294,61 @@ class VerifiedCallerNameTest {
         assertNull(vault.callLabel(stored.recordingId))
     }
 
+    @Test
+    fun `已核實姓名夾帶完整電話即使有字母也拒用，錄音照收`() {
+        val mixedNames = listOf(
+            "Office 02-2345-6789",
+            "林小雨 0912 345 678",
+            "+886-912-345-678 林小雨",
+            "林小姐(02)2345-6789",
+            "王小明０９１２３４５６７８",
+            "林小雨 2345-678",
+            "林小雨 0800-000-123",
+            "林小雨 02/2345-6789",
+            "林小雨 +1 (555) 010-0000",
+        )
+        mixedNames.forEachIndexed { index, bad ->
+            val id = "h-182embed${index.toString().padStart(2, '0')}0000000000000000000"
+            val payload = VERIFIED_PAYLOAD
+                .replace(BASE_ID, id)
+                .replace("\"林小雨\"", "\"$bad\"")
+            val (handoff, name) = receive(payload)
+            assertNull(name, "夾帶完整電話的姓名不得通過清理：$bad")
+            val stored = stored(store().accept(handoff, open(), verifiedCallerName = name))
+            val callLabel = vault.callLabel(stored.recordingId)
+            assertEquals("INCOMING", callLabel?.direction, "$bad 仍保留方向")
+            assertNull(callLabel?.counterpart_name, "不能把含電話的姓名寫進標籤：$bad")
+            assertEquals("這通通話", CallLabels.title(callLabel?.counterpart_name))
+            assertTrue(vault.session(stored.recordingId) != null, "$bad 錄音照收")
+            assertEquals("這通通話", CallLabels.title(bad))
+        }
+        // 即使外部直接傳坏值進來，資料層仍要獨立拒用並收下音檔。
+        val id = "h-182directbad00000000000000001"
+        val (handoff, _) = receive(VERIFIED_PAYLOAD.replace(BASE_ID, id))
+        val stored = stored(store().accept(handoff, open(), verifiedCallerName = "Office 02-2345-6789"))
+        assertEquals("INCOMING", vault.callLabel(stored.recordingId)?.direction)
+        assertNull(vault.callLabel(stored.recordingId)?.counterpart_name)
+        assertTrue(vault.session(stored.recordingId) != null)
+    }
+
+    @Test
+    fun `合法姓名與含少量數字的稱呼照常保留`() {
+        val validNames = listOf(
+            "林小雨" to "和林小雨的通話",
+            "Office 小美" to "和Office 小美的通話",
+            "業務2" to "和業務2的通話",
+            "7-ELEVEN" to "和7-ELEVEN的通話",
+            "3M 台灣" to "和3M 台灣的通話",
+            "101 花店" to "和101 花店的通話",
+            "王小明 2026" to "和王小明 2026的通話",
+        )
+        validNames.forEach { (name, expected) ->
+            assertEquals(expected, CallLabels.title(name))
+        }
+        assertEquals("林小雨", CallLabels.cleanName("  林小雨  "))
+        assertEquals("Office 小美", CallLabels.cleanName("Office   小美"))
+    }
+
     // ---------------------------------------------------------------- helpers
 
     private fun handoffOf(payload: String): Handoff =

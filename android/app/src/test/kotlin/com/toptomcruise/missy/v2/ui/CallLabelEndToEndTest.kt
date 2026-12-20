@@ -24,6 +24,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -135,6 +136,84 @@ class CallLabelEndToEndTest : AccountSwitchTestBase() {
         compose.waitUntilAtLeastOneExists(hasText("通話草稿"), 10_000)
         compose.waitUntilAtLeastOneExists(hasText("和林小雨的通話"), 10_000)
         compose.onAllNodes(hasText("這通通話")).assertCountEquals(0)
+    }
+
+    @Test
+    fun `合成姓名夾完整電話從收件到 Vault Presenter Compose 都只顯示這通通話且補送不覆蓋`() {
+        val app = launchApp()
+        app.signIn(WORKSPACE)
+        val account = app.currentAccount()
+        val badName = "Office 02-2345-6789"
+        val basePayload = com.toptomcruise.missy.v2.data.handoff.VerifiedCallerNameTest.VERIFIED_PAYLOAD
+        val mixedPayload = basePayload
+            .replace("\"林小雨\"", "\"$badName\"")
+            .replace("\"callerName\":null", "\"callerName\":\"未核實鄰居\"")
+            .replace("\"phoneNumber\":null", "\"phoneNumber\":\"+15550100000\"")
+        val step = com.toptomcruise.missy.v2.data.handoff.HandoffIntake.of(mixedPayload) as com.toptomcruise.missy.v2.data.handoff.HandoffIntake.Step.Accept
+        assertNull(
+            "解析邊界就要拒用夾帶完整電話的 verifiedCallerName",
+            com.toptomcruise.missy.v2.data.handoff.VerifiedCallerName.read(mixedPayload, step.handoff),
+        )
+        // 即使外部把 badName 當成 verifiedCallerName 直接傳進 repository，V2 也要獨立拒用且照收音檔。
+        val stored = account.repository.acceptCallHandoff(
+            step.handoff,
+            com.toptomcruise.missy.v2.data.handoff.HandoffFixtures.open(),
+            verifiedCallerName = badName,
+        ) as com.toptomcruise.missy.v2.data.handoff.CallHandoffResult.Stored
+        assertFalse(stored.duplicate)
+        assertNull(account.vault.callLabel(stored.recordingId)?.counterpart_name)
+        assertEquals("INCOMING", account.vault.callLabel(stored.recordingId)?.direction)
+        assertTrue(account.vault.session(stored.recordingId) != null)
+
+        // 同一份 handoff 補送帶合法名字：首次成功已收據，不能回填或覆蓋。
+        val goodStep = com.toptomcruise.missy.v2.data.handoff.HandoffIntake.of(basePayload) as com.toptomcruise.missy.v2.data.handoff.HandoffIntake.Step.Accept
+        val resend = account.repository.acceptCallHandoff(
+            goodStep.handoff,
+            com.toptomcruise.missy.v2.data.handoff.HandoffFixtures.open(),
+            verifiedCallerName = com.toptomcruise.missy.v2.data.handoff.VerifiedCallerName.read(basePayload, goodStep.handoff),
+        ) as com.toptomcruise.missy.v2.data.handoff.CallHandoffResult.Stored
+        assertTrue(resend.duplicate)
+        assertNull(account.vault.callLabel(stored.recordingId)?.counterpart_name)
+
+        account.vault.saveDraft(draft {
+            workspaceId = WORKSPACE
+            draftId = "draft_mixed_e2e"
+            recordingId = stored.recordingId
+            revision = 1
+            state = DraftState.DRAFT_STATE_READY
+            summary = summary { conclusion = "想先試兩家門市。" }
+        })
+        val presenter = T1Presenter(app.account?.repository, app.auth, context, presenterScope)
+        compose.setContent { MissyTheme { T1AccountHost(app.accounts, presenter) } }
+
+        compose.waitUntilAtLeastOneExists(hasText("這通通話"), 10_000)
+        compose.waitUntilAtLeastOneExists(hasText("來電"), 10_000)
+        compose.waitUntilAtLeastOneExists(hasText("通話草稿好了"), 10_000)
+        compose.onAllNodes(hasText(badName)).assertCountEquals(0)
+        compose.onAllNodes(hasText("和${badName}的通話")).assertCountEquals(0)
+        assertEquals("這通通話", presenter.ui.value.home.drafts.single().callLabel?.title)
+        assertEquals("來電", presenter.ui.value.home.drafts.single().callLabel?.directionLabel)
+
+        presenter.openDraftById("draft_mixed_e2e", DraftTab.Summary)
+        compose.waitUntilAtLeastOneExists(hasText("通話草稿"), 10_000)
+        compose.waitUntilAtLeastOneExists(hasText("這通通話"), 10_000)
+        compose.onAllNodes(hasText(badName)).assertCountEquals(0)
+        compose.onAllNodes(hasText("和${badName}的通話")).assertCountEquals(0)
+        assertEquals("這通通話", presenter.ui.value.draft?.callLabel?.title)
+        assertEquals("來電", presenter.ui.value.draft?.callLabel?.directionLabel)
+
+        // 換帳號看不到甲的場次、草稿或壞姓名。
+        app.signIn(OTHER_WORKSPACE)
+        awaitIdle {
+            presenter.ui.value.home.loaded &&
+                presenter.ui.value.home.drafts.isEmpty() &&
+                presenter.ui.value.home.processings.isEmpty() &&
+                presenter.ui.value.draft == null
+        }
+        compose.waitForIdle()
+        compose.onAllNodes(hasText("這通通話")).assertCountEquals(0)
+        compose.onAllNodes(hasText(badName)).assertCountEquals(0)
+        assertNull(app.currentAccount().vault.callLabel(stored.recordingId))
     }
 
     private fun awaitIdle(condition: () -> Boolean) {
