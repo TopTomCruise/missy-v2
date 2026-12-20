@@ -1,0 +1,1645 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Missy V2 略過的私人通話（票 #240）— 互動示意稿</title>
+<style>
+/* Tokens: DESIGN.md §3 */
+:root {
+  --canvas: #E9EBEC; --raised: #FFFFFF; --raised-glass: rgba(255,255,255,0.80);
+  --nav-glass-fallback: rgba(255,255,255,0.92); --missy-entry: rgba(255,255,255,0.92);
+  --sunken: #E0E3E4; --border-subtle: #E2E5E6; --border-strong: #D3D7D9; --border-ui: #7D7C82;
+  --ink: #26222F; --mut: #595D61; --inv: #FFFFFF; --icon-muted: #7D7C82;
+  --pen: #2F5FD0; --pen-tint: #E8EEFC;
+  --hl: #EBB800; --hl-tint: #FFF4C2; --hl-text: #735600;
+  --done: #237A49; --done-tint: #E6F3EC;
+  --now: #EC5216; --now-text: #B23C0B; --now-tint: #FFEDE5;
+  --rec: #D42F25; --scrim: rgba(38,34,47,0.36);
+  --missy: #A39DBC; --missy-tint: #E9E6F0; --missy-glow: #CFC8E6; --blush: #F4B9C1;
+  --stack-1: #F4F5F6; --stack-2: #EEF0F1;
+  --sky-day-0: #E3DDF2; --sky-day-1: #EFE3EA;
+  --b1-ink: #8A5426; --b1-tint: #F6E9DC;
+  --b2-ink: #3B7354; --b2-tint: #E3F0E8;
+  --b3-ink: #9A3F2E; --b3-tint: #F5E3DF;
+  --shadow-next: 0 8px 24px -12px rgba(38,34,47,0.18);
+  --shadow-missy: 0 8px 22px rgba(163,157,188,0.38);
+  --shadow-sheet: 0 -8px 32px rgba(38,34,47,0.12);
+  --ease-enter: cubic-bezier(0.23,1,0.32,1);
+  --ease-sheet: cubic-bezier(0.32,0.72,0,1);
+  --k: 1;
+}
+*, *::before, *::after { box-sizing: border-box; }
+html, body { margin: 0; padding: 0; }
+body { background: #F4F4F5; color: var(--ink); font-family: "Noto Sans TC","PingFang TC","Microsoft JhengHei",system-ui,sans-serif; -webkit-font-smoothing: antialiased; overflow-x: hidden; }
+button, input, textarea { font: inherit; color: inherit; }
+button { text-align: inherit; }
+button:focus-visible, input:focus-visible, textarea:focus-visible, [tabindex="0"]:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+.nw { white-space: nowrap; }
+.tnum { font-variant-numeric: tabular-nums; }
+[hidden] { display: none !important; }
+.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0,0,0,0); white-space: nowrap; border: 0; }
+
+/* ---------- 示意稿外殼（不是 App 畫面） ---------- */
+.page { max-width: 1240px; margin: 0 auto; padding: 20px 20px 64px; }
+.page-head h1 { font-size: 22px; line-height: 30px; font-weight: 600; margin: 0 0 4px; }
+.honest { font-size: 14px; line-height: 1.65; color: var(--mut); margin: 0 0 12px; }
+.honest b { color: var(--ink); }
+.ctrl { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; background: var(--raised); border: 1px solid var(--border-subtle); border-radius: 16px; padding: 10px 14px; margin-bottom: 16px; position: sticky; top: 8px; z-index: 100; }
+.ctrl label { font-size: 13px; font-weight: 700; color: var(--mut); display: inline-flex; gap: 8px; align-items: center; }
+.seg { display: inline-flex; background: var(--sunken); border-radius: 12px; padding: 3px; gap: 2px; }
+.seg button { border: 0; background: transparent; border-radius: 9px; min-height: 36px; padding: 0 12px; font-size: 13px; font-weight: 600; cursor: pointer; }
+.seg button.on { background: var(--raised); box-shadow: 0 1px 2px rgba(38,34,47,0.12); }
+.ctrl select { min-height: 36px; border-radius: 10px; border: 1.5px solid var(--border-strong); background: var(--raised); padding: 0 8px; font-size: 14px; max-width: 100%; }
+.mbtn { min-height: 36px; border-radius: 18px; border: 1.5px solid var(--border-strong); background: var(--raised); padding: 0 12px; font-size: 13px; font-weight: 600; cursor: pointer; }
+.layout { display: grid; grid-template-columns: 412px minmax(0,1fr); gap: 24px; align-items: start; }
+@media (max-width: 980px) { .layout { grid-template-columns: minmax(0,1fr); } }
+.side { display: grid; gap: 12px; min-width: 0; }
+.panel { background: var(--raised); border: 1px solid var(--border-subtle); border-radius: 16px; padding: 12px 14px; }
+.panel > summary { cursor: pointer; font-weight: 700; font-size: 15px; min-height: 36px; display: flex; align-items: center; }
+.panel h3 { font-size: 15px; margin: 4px 0 8px; }
+.sim-row { display: flex; flex-wrap: wrap; gap: 8px; }
+.cur-state { font-size: 14px; line-height: 1.65; }
+.cur-state b { font-size: 16px; }
+.cur-state dl { display: grid; grid-template-columns: 84px minmax(0,1fr); gap: 4px 8px; margin: 8px 0 0; }
+.cur-state dt { color: var(--mut); font-weight: 700; font-size: 13px; }
+.cur-state dd { margin: 0; overflow-wrap: anywhere; }
+.flow-rail { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 4px; }
+.flow-rail span { font-size: 12px; font-weight: 700; padding: 4px 8px; border-radius: 8px; background: var(--sunken); }
+.flow-rail span.on { background: var(--ink); color: var(--inv); }
+.state-nav { display: grid; gap: 10px; }
+.state-nav .grp { font-size: 12px; font-weight: 700; color: var(--mut); margin-top: 4px; }
+.state-nav .btns { display: flex; flex-wrap: wrap; gap: 6px; }
+.state-nav button { border: 1.5px solid var(--border-strong); background: var(--raised); border-radius: 10px; min-height: 36px; padding: 4px 10px; font-size: 13px; cursor: pointer; text-align: left; }
+.state-nav button.on { border-color: var(--ink); background: var(--ink); color: var(--inv); }
+.tscroll { overflow-x: auto; max-height: 70vh; }
+.slist { width: 100%; border-collapse: collapse; font-size: 13px; line-height: 1.55; }
+.slist th, .slist td { border-top: 1px solid var(--border-subtle); padding: 8px 6px; vertical-align: top; text-align: left; }
+.slist th { font-size: 12px; color: var(--mut); position: sticky; top: 0; background: var(--raised); }
+.slist td:first-child { white-space: nowrap; font-weight: 700; }
+.ptable { width: 100%; border-collapse: collapse; font-size: 13px; line-height: 1.5; }
+.ptable th, .ptable td { text-align: left; vertical-align: top; padding: 4px 8px 4px 0; border-bottom: 1px solid var(--border-subtle); }
+.ptable .cat td { background: var(--sunken); font-weight: 700; padding: 4px 8px; }
+.ptable td:first-child { width: 34%; }
+.qlist { margin: 0; padding-left: 20px; font-size: 14px; line-height: 1.65; }
+.qlist li { margin-bottom: 8px; }
+.gap-list { margin: 0; padding-left: 20px; font-size: 13px; line-height: 1.6; }
+.gap-list li { margin-bottom: 8px; }
+.gap-list b { color: var(--ink); }
+code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 0.93em; }
+
+/* ---------- 手機（412px 寬） ---------- */
+.phone { width: 412px; height: 915px; border-radius: 28px; overflow: hidden; overflow: clip; position: relative; background: var(--canvas); isolation: isolate; font-size: calc(16px * var(--k)); line-height: 1.5; color: var(--ink); box-shadow: 0 18px 48px -16px rgba(38,34,47,0.22); }
+.phone-screen { position: absolute; inset: 0; display: flex; flex-direction: column; background: var(--canvas); overflow: hidden; overflow: clip; }
+.sky-bg { position: absolute; top: 0; left: 0; right: 0; height: 380px; background: linear-gradient(180deg, var(--sky-day-0) 0%, var(--sky-day-1) 54%, var(--canvas) 100%); z-index: 0; pointer-events: none; }
+.ghost-word { position: absolute; right: -18px; top: 34px; font-size: calc(176px * var(--k)); line-height: 0.95; font-weight: 900; color: rgba(38,34,47,0.05); z-index: 0; pointer-events: none; user-select: none; font-variant-numeric: tabular-nums; }
+.sbar { height: 28px; flex: none; display: flex; justify-content: space-between; align-items: center; padding: 0 24px; font-size: calc(13px * var(--k)); font-weight: 600; position: relative; z-index: 4; font-variant-numeric: tabular-nums; }
+.topbar { display: flex; align-items: center; min-height: 56px; padding: 4px 4px 4px 16px; gap: 4px; flex: none; position: relative; z-index: 4; }
+.topbar.has-back { padding-left: 4px; }
+.topbar-title { flex: 1 1 auto; min-width: 0; margin: 0; font-size: calc(26px * var(--k)); line-height: 1.3; font-weight: 500; overflow-wrap: anywhere; }
+.topbar.sub .topbar-title { font-size: calc(18px * var(--k)); line-height: 1.44; font-weight: 600; }
+.topbar-right { display: flex; align-items: center; gap: 2px; flex: none; margin-left: auto; }
+.status-chip { display: inline-flex; align-items: center; min-height: 48px; padding: 0 4px; border: 0; background: transparent; cursor: pointer; font-size: calc(13px * var(--k)); line-height: 1.3; font-weight: 700; color: var(--ink); }
+.status-chip .chip-pill { display: inline-flex; align-items: center; gap: 4px; padding: 4px 8px; border-radius: 999px; background: var(--raised); border: 1px solid var(--border-subtle); white-space: nowrap; }
+.status-dot { width: 8px; height: 8px; border-radius: 50%; flex: none; }
+.status-dot.armed { border: 1.5px solid var(--ink); }
+.ib { width: 48px; height: 48px; border: 0; background: transparent; border-radius: 24px; display: grid; place-items: center; flex: none; cursor: pointer; color: inherit; transition: transform 160ms var(--ease-enter); }
+.ib:active { transform: scale(0.94); }
+svg.i { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; flex: none; display: block; }
+svg.i.right, svg.i.chev { color: var(--icon-muted); }
+svg.i.i14 { width: 14px; height: 14px; }
+svg.i.i18 { width: 18px; height: 18px; }
+svg.i.i12 { width: 12px; height: 12px; }
+.pscr { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; padding: 4px 16px 32px; position: relative; z-index: 2; scrollbar-width: none; overscroll-behavior: contain; scroll-padding-bottom: 112px; }
+.pscr::-webkit-scrollbar { display: none; }
+.pscr.has-fab { padding-bottom: 96px; }
+.pscr.with-nav { padding-bottom: 112px; }
+.pscr.no-nav { padding-bottom: 32px; }
+.pscr.no-nav.has-fab { padding-bottom: 112px; }
+
+.bnav { position: absolute; left: 0; right: 0; bottom: 0; background: var(--nav-glass-fallback); border-top: 1px solid rgba(255,255,255,0.95); padding: 8px 8px 12px; display: flex; justify-content: space-around; align-items: center; z-index: 12; }
+.bnav-tab { border: 0; background: transparent; display: flex; flex-direction: column; align-items: center; gap: 2px; min-width: 88px; min-height: 52px; color: var(--mut); font-size: calc(12px * var(--k)); font-weight: 700; cursor: pointer; padding: 0; }
+.bnav-tab .np { width: 56px; height: 30px; border-radius: 999px; display: grid; place-items: center; }
+.bnav-tab.on { color: var(--ink); }
+.bnav-tab.on .np { background: var(--ink); color: var(--inv); }
+.bnav-tab svg.i { width: 22px; height: 22px; }
+.missy-nav-btn { width: 64px; height: 64px; border-radius: 50%; border: 1.5px solid #FFF; background: var(--missy-entry); box-shadow: var(--shadow-missy); display: grid; place-items: center; margin-top: -18px; position: relative; cursor: pointer; padding: 0; }
+.fab-missy { position: absolute; right: 16px; bottom: 16px; width: 56px; height: 56px; border-radius: 50%; border: 1.5px solid #FFF; background: var(--missy-entry); box-shadow: var(--shadow-missy); display: grid; place-items: center; z-index: 12; cursor: pointer; padding: 0; transition: transform 160ms var(--ease-enter); }
+.fab-missy:active { transform: scale(0.97); }
+
+/* 字級（12 階，隨 --k 放大） */
+.t-entity { font-size: calc(24px * var(--k)); line-height: 1.34; font-weight: 500; margin: 0; overflow-wrap: anywhere; }
+.t-card { font-size: calc(22px * var(--k)); line-height: 1.32; font-weight: 500; margin: 0; overflow-wrap: anywhere; }
+.t-sec { font-size: calc(18px * var(--k)); line-height: 1.44; font-weight: 600; margin: 0; overflow-wrap: anywhere; }
+.t-row { font-size: calc(16px * var(--k)); line-height: 1.5; font-weight: 500; overflow-wrap: anywhere; }
+.t-body { font-size: calc(16px * var(--k)); line-height: 1.55; font-weight: 400; overflow-wrap: anywhere; margin: 0; }
+.t-meta { font-size: calc(14px * var(--k)); line-height: 1.5; font-weight: 400; color: var(--mut); overflow-wrap: anywhere; margin: 0; }
+.t-lbl { font-size: calc(13px * var(--k)); line-height: 1.4; font-weight: 700; color: var(--mut); overflow-wrap: anywhere; }
+.t-micro { font-size: calc(12px * var(--k)); line-height: 1.34; font-weight: 700; color: var(--mut); overflow-wrap: anywhere; }
+.hl-text { color: var(--hl-text); }
+.done-text { color: var(--done); }
+.ink-text { color: var(--ink); }
+
+/* 動作入口：膠囊、整列、48 圖示（全部實際觸控盒 ≥48px） */
+.pill { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 48px; max-width: 100%; border-radius: 999px; padding: 8px 16px; border: 1.5px solid var(--border-strong); background: var(--raised); color: var(--ink); font-size: calc(14px * var(--k)); line-height: 1.35; font-weight: 500; cursor: pointer; position: relative; text-align: center; white-space: normal; overflow-wrap: anywhere; transition: transform 160ms var(--ease-enter), background-color 160ms, border-color 160ms; }
+.pill:active { transform: scale(0.97); }
+.pill.ink { background: var(--ink); border-color: var(--ink); color: var(--inv); font-weight: 600; }
+.pill.rec { background: var(--rec); border-color: var(--rec); color: var(--inv); font-weight: 600; }
+.pill.lg { min-height: 48px; border-radius: 999px; padding: 12px 20px; font-size: calc(15px * var(--k)); font-weight: 600; }
+.pill.full { width: 100%; }
+.pill.on { border-color: var(--ink); background: var(--sunken); }
+.pill.sm { min-height: 48px; padding: 6px 14px; font-size: calc(13px * var(--k)); border-radius: 999px; }
+.pill:disabled { background: var(--sunken); border-color: transparent; color: var(--mut); cursor: default; transform: none; }
+.pill.ink:disabled { background: var(--sunken); border-color: transparent; color: var(--mut); }
+.pill svg.i { width: 18px; height: 18px; }
+.tap-row { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 56px; padding: 8px 12px; border: 0; background: transparent; border-radius: 16px; cursor: pointer; text-align: left; color: var(--ink); }
+.tap-row-body { flex: 1; min-width: 0; display: grid; gap: 2px; }
+.acts-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.chip-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.meta-line { display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: center; }
+.chip { display: inline-flex; align-items: center; gap: 4px; padding: 4px 8px; border-radius: 8px; font-size: calc(12px * var(--k)); line-height: 1.34; font-weight: 700; white-space: normal; overflow-wrap: anywhere; max-width: 100%; }
+.chip svg.i { width: 14px; height: 14px; }
+.chip-sunk { background: var(--sunken); color: var(--ink); }
+.chip-hl { background: var(--hl-tint); color: var(--hl-text); box-shadow: inset 0 0 0 1.5px rgba(115,86,0,0.6); }
+.chip-done { background: var(--done-tint); color: var(--done); }
+.chip-pen { background: var(--pen-tint); color: var(--pen); }
+.ico-circle { width: 40px; height: 40px; border-radius: 50%; background: var(--sunken); color: var(--ink); display: grid; place-items: center; flex: none; }
+.ico-circle.small { width: 36px; height: 36px; }
+.ico-circle.small svg.i { width: 20px; height: 20px; }
+.mono { border-radius: 50%; display: grid; place-items: center; font-weight: 500; flex: none; line-height: 1; }
+.mono.m28 { width: 28px; height: 28px; font-size: calc(13px * var(--k)); }
+.mono.m40 { width: 40px; height: 40px; font-size: calc(17px * var(--k)); }
+.b1 { background: var(--b1-tint); color: var(--b1-ink); }
+.b2 { background: var(--b2-tint); color: var(--b2-ink); }
+.b3 { background: var(--b3-tint); color: var(--b3-ink); }
+
+/* 卡片與內文 */
+.card { background: var(--raised); border: 1px solid var(--border-subtle); border-radius: 20px; padding: 16px; display: grid; gap: 12px; margin-bottom: 16px; }
+.dcard { background: var(--raised); border-radius: 24px; padding: 16px; display: grid; grid-template-columns: minmax(0,1fr); gap: 12px; position: relative; }
+.dcard.next { box-shadow: var(--shadow-next); }
+.dcard-head { display: flex; align-items: center; gap: 8px; min-width: 0; flex-wrap: wrap; }
+.sec-label { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 20px 0 8px; }
+.sec-label:first-child { margin-top: 4px; }
+.sec-label-sub { margin: 20px 0 8px; }
+.empty-card { background: var(--raised); border: 1px solid var(--border-subtle); border-radius: 20px; padding: 20px 16px; display: grid; gap: 10px; justify-items: start; margin-bottom: 16px; }
+.todo-card { padding: 4px 16px; gap: 0; }
+.plain-todo { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; padding: 12px 0; }
+.plain-todo + .plain-todo { border-top: 1px solid var(--border-subtle); }
+.plain-todo .t-meta { flex: none; text-align: right; }
+.keep-line { display: flex; gap: 8px; align-items: flex-start; }
+.keep-line svg.i { width: 18px; height: 18px; color: var(--icon-muted); margin-top: 2px; }
+
+/* 首頁：下一場入口＋處理中＋草稿卡 */
+.rec-slot { display: grid; gap: 12px; margin-bottom: 12px; }
+.next-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.next-kicker, .next-when { color: var(--now-text); }
+.next-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.next-meta .time { font-size: calc(18px * var(--k)); line-height: 1.44; font-weight: 500; }
+.call-id { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; min-width: 0; }
+.call-name { min-width: 0; }
+.call-dir { flex: none; }
+.call-note { color: var(--mut); }
+.proc-home-card { margin-bottom: 16px; }
+.proc-head { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.proc-head .grow { flex: 1; min-width: 0; display: grid; gap: 4px; }
+.proc-inner { display: flex; align-items: center; gap: 12px; background: var(--sunken); border-radius: 12px; padding: 12px; min-width: 0; }
+.proc-inner .grow { flex: 1; min-width: 0; display: grid; gap: 2px; }
+.proc-inner .pill { flex: none; }
+.seg-bar { display: grid; grid-template-columns: repeat(5, minmax(0,1fr)); gap: 3px; }
+.seg-bar i { height: 8px; border-radius: 999px; background: var(--border-strong); }
+.seg-bar i.ok { background: var(--ink); }
+.seg-bar i.now { background: var(--missy); }
+.seg-track { display: grid; gap: 3px; margin-top: 4px; }
+.seg-track i { height: 8px; border-radius: 999px; background: var(--border-strong); }
+.seg-track i.ok { background: var(--ink); }
+.seg-track i.now { background: var(--missy); }
+
+/* 草稿卡（首頁） */
+.draft-home { padding: 20px; gap: 12px; }
+.draft-top { display: flex; align-items: flex-start; gap: 4px; }
+.draft-top .tap-body { flex: 1; min-width: 0; display: grid; gap: 8px; border: 0; background: transparent; padding: 0; text-align: left; cursor: pointer; color: inherit; }
+.draft-top .ib { margin-top: -8px; margin-right: -8px; flex: none; }
+.draft-peek { height: 36px; overflow: hidden; display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; pointer-events: none; -webkit-mask-image: linear-gradient(180deg, rgba(0,0,0,1) 30%, rgba(0,0,0,0) 100%); mask-image: linear-gradient(180deg, rgba(0,0,0,1) 30%, rgba(0,0,0,0) 100%); }
+.draft-peek .pk-txt { display: grid; gap: 2px; min-width: 0; }
+.draft-peek svg.i { margin-top: 2px; }
+.draft-acts { display: flex; align-items: flex-end; gap: 4px; }
+.draft-acts .acts-row { flex: 1; min-width: 0; }
+.draft-acts .pill.lg { flex: 1 1 auto; }
+.draft-expand { width: 48px; height: 48px; border: 0; background: transparent; display: grid; place-items: center; cursor: pointer; flex: none; padding: 0; }
+.draft-expand .arrow { width: 36px; height: 36px; border-radius: 50%; border: 1.5px solid var(--border-strong); background: var(--raised); display: grid; place-items: center; transition: transform 200ms var(--ease-enter); color: var(--ink); }
+.draft-expand .arrow.up { transform: rotate(180deg); }
+.draft-expand .arrow svg.i { width: 22px; height: 22px; }
+.in-exp { background: var(--sunken); border-radius: 12px; padding: 4px; display: grid; }
+.in-exp .tap-row { min-height: 56px; }
+.in-exp .tap-row + .tap-row { border-top: 1px solid var(--border-subtle); }
+.snooze-card { justify-items: start; }
+.sw { position: relative; touch-action: pan-y; margin-bottom: 16px; border-radius: 24px; }
+.sw.r24 { border-radius: 24px; }
+.sw-fg { position: relative; z-index: 1; transition: transform 200ms var(--ease-enter); border-radius: inherit; }
+.sw.dragging .sw-fg { transition: none; }
+.sw-tray { position: absolute; inset: 0; display: flex; justify-content: space-between; border-radius: inherit; overflow: hidden; background: var(--sunken); }
+.sw-tray.single { justify-content: flex-start; }
+.sw-tray button { width: 128px; border: 0; display: grid; place-items: center; align-content: center; gap: 4px; font-size: calc(14px * var(--k)); font-weight: 700; line-height: 1.3; cursor: pointer; padding: 8px; text-align: center; background: var(--sunken); color: var(--ink); min-height: 48px; overflow-wrap: anywhere; transition: background-color 160ms, color 160ms; }
+.sw-tray .tr-r { background: var(--done-tint); color: var(--done); }
+.sw-tray .tr-l { background: var(--sunken); color: var(--ink); }
+.sw-tray small { font-weight: 400; font-size: calc(12px * var(--k)); }
+.sw .dcard { margin: 0; }
+
+/* 首頁最下方：略過的私人通話（低調一列） */
+.skip-entry { margin-top: 4px; padding: 8px 4px; color: var(--mut); scroll-margin-bottom: 104px; }
+.skip-entry .skip-txt { color: var(--mut); font-weight: 400; }
+.skip-entry .skip-ico { width: 24px; height: 24px; display: grid; place-items: center; color: var(--icon-muted); flex: none; }
+.skip-entry .skip-ico svg.i { width: 20px; height: 20px; }
+.skip-entry svg.i.right { width: 20px; height: 20px; }
+
+/* 略過的私人通話清單 */
+.skip-card { gap: 12px; margin-bottom: 12px; }
+.skip-head { display: flex; align-items: flex-start; gap: 12px; min-width: 0; }
+.skip-head .grow { flex: 1; min-width: 0; display: grid; gap: 2px; }
+.skip-name { margin: 2px 0 0; }
+.skip-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; min-width: 0; }
+.skip-ret { flex: 1 1 150px; min-width: 0; }
+.skip-ret svg.i { flex: none; }
+.skip-ret.today { color: var(--ink); font-weight: 500; }
+.skip-ret.expired { color: var(--mut); }
+.skip-foot .pill { flex: none; }
+.skip-foot .chip { flex: none; }
+.offline-note { display: flex; align-items: flex-start; gap: 8px; background: var(--sunken); border-radius: 12px; padding: 10px 12px; min-width: 0; }
+.offline-note svg.i { width: 18px; height: 18px; color: var(--ink); margin-top: 2px; flex: none; }
+.offline-note .t-meta { color: var(--ink); }
+.skip-sec { margin-top: 28px; }
+.rule-card { padding: 4px 16px; gap: 0; }
+.rule-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 12px 0; min-height: 56px; }
+.rule-row + .rule-row { border-top: 1px solid var(--border-subtle); }
+.rule-row .grow { flex: 1 1 100px; min-width: 0; display: grid; gap: 2px; }
+.rule-row .pill { flex: none; }
+
+/* 處理進度 */
+.call-summary { display: flex; align-items: center; gap: 12px; padding: 12px; margin-bottom: 4px; }
+.call-summary .grow { flex: 1; min-width: 0; display: grid; gap: 4px; }
+.proc-hero { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 8px; padding: 12px 0 18px; position: relative; }
+.proc-halo { position: absolute; width: 148px; height: 148px; border-radius: 50%; background: radial-gradient(circle, rgba(207,200,230,0.65) 0%, rgba(207,200,230,0) 70%); top: -8px; pointer-events: none; }
+.step-card { padding: 16px 16px 4px; }
+.step-row { display: grid; grid-template-columns: 28px minmax(0,1fr); gap: 10px; align-items: stretch; }
+.step-axis { display: flex; flex-direction: column; align-items: center; }
+.step-dot { width: 18px; height: 18px; border-radius: 50%; display: grid; place-items: center; flex: none; margin-top: 3px; }
+.step-dot svg.i { width: 12px; height: 12px; stroke-width: 2.6; }
+.step-dot.done { background: var(--done); color: #FFF; }
+.step-dot.active { background: var(--missy); box-shadow: 0 0 0 4px var(--missy-tint); }
+.step-dot.wait { border: 2px solid var(--border-strong); background: var(--canvas); }
+.step-wave { flex: 1; width: 12px; min-height: 22px; margin: 4px 0; background-repeat: repeat-y; background-position: center top; background-size: 10px 20px; }
+.step-wave.done { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='20' viewBox='0 0 10 20'%3E%3Cpath d='M5 0 C8 4 8 6 5 10 C2 14 2 16 5 20' fill='none' stroke='%2326222F' stroke-width='2' stroke-linecap='round'/%3E%3C/svg%3E"); }
+.step-wave.wait { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='20' viewBox='0 0 10 20'%3E%3Cpath d='M5 0 C8 4 8 6 5 10 C2 14 2 16 5 20' fill='none' stroke='%23D3D7D9' stroke-width='2' stroke-linecap='round'/%3E%3C/svg%3E"); }
+.step-row:last-child .step-wave { display: none; }
+.step-body { padding-bottom: 14px; min-width: 0; display: grid; gap: 4px; align-content: start; }
+.tr-peek { background: var(--sunken); border-radius: 12px; padding: 12px 14px; display: grid; gap: 8px; margin-bottom: 14px; }
+
+/* 草稿頁、歸案卡、分頁 */
+.draft-head { display: flex; align-items: flex-start; gap: 12px; margin: 4px 0 14px; }
+.draft-head .grow { flex: 1; min-width: 0; display: grid; gap: 4px; }
+.draft-head .t-entity { font-size: calc(24px * var(--k)); line-height: 1.34; }
+.confirm-card { background: var(--raised); border: 1.5px solid var(--ink); border-radius: 24px; padding: 16px; display: grid; gap: 12px; margin-bottom: 16px; }
+.sw .confirm-card { margin: 0; }
+.assign-kicker { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; }
+.done-strip { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; background: var(--done-tint); border-radius: 14px; padding: 12px; }
+.later-strip { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.later-strip .t-row { flex: 1 1 120px; min-width: 0; }
+.opt-row { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 56px; border: 0; background: transparent; padding: 8px 4px; text-align: left; cursor: pointer; color: var(--ink); }
+.opt-row + .opt-row { border-top: 1px solid var(--border-subtle); }
+.opt-row .grow { flex: 1; min-width: 0; display: grid; gap: 2px; }
+.opt-ico { width: 28px; height: 28px; border-radius: 50%; background: var(--raised); display: grid; place-items: center; flex: none; }
+.sugg-line { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; }
+.field-lab { font-size: calc(13px * var(--k)); line-height: 1.38; font-weight: 700; color: var(--mut); }
+.inline-in { width: 100%; min-height: 48px; border: 1.5px solid var(--border-strong); border-radius: 12px; padding: 10px 12px; font-size: calc(16px * var(--k)); line-height: 1.5; background: var(--canvas); }
+.inline-in:focus { border-color: var(--ink); background: var(--raised); outline: none; }
+.sticky-tabs { position: sticky; top: 0; z-index: 6; background: var(--canvas); border-bottom: 1px solid var(--border-subtle); display: flex; flex-wrap: wrap; scrollbar-width: none; margin: 0 -16px 14px; padding: 0 8px; }
+.sticky-tabs::-webkit-scrollbar { display: none; }
+.st-tab { flex: 1 0 auto; min-width: 56px; min-height: 48px; border: 0; background: transparent; font-size: calc(14px * var(--k)); font-weight: 500; color: var(--mut); cursor: pointer; padding: 0 10px; white-space: nowrap; border-bottom: 3px solid transparent; }
+.st-tab.on { color: var(--ink); font-weight: 700; border-bottom-color: var(--ink); }
+.ink-card { background: var(--ink); color: var(--inv); border-radius: 24px; padding: 18px 16px; display: grid; gap: 10px; margin-bottom: 14px; }
+.ink-card .t-card { color: #FFF; }
+.pt-list { background: var(--raised); border: 1px solid var(--border-subtle); border-radius: 20px; padding: 4px 16px; margin-bottom: 14px; }
+.pt { padding: 12px 0; display: grid; gap: 4px; }
+.pt + .pt { border-top: 1px solid var(--border-subtle); }
+.pt .src { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
+.src-row { display: flex; flex-wrap: wrap; align-items: center; gap: 0 8px; }
+.hit48 { display: inline-flex; align-items: center; justify-content: center; min-height: 48px; min-width: 48px; padding: 0 2px; border: 0; background: transparent; cursor: pointer; vertical-align: middle; }
+.timecode-vis { display: inline-flex; align-items: center; min-height: 28px; padding: 3px 8px; border-radius: 8px; background: var(--pen-tint); color: var(--pen); font-size: calc(13px * var(--k)); line-height: 1.3; font-weight: 700; font-variant-numeric: tabular-nums; }
+.sugg { background: var(--sunken); border-radius: 12px; padding: 12px; display: grid; gap: 6px; margin-bottom: 14px; }
+.sugg .lbl { display: flex; align-items: center; gap: 6px; font-size: calc(12px * var(--k)); font-weight: 700; color: var(--ink); }
+.sugg .lbl svg.i { width: 16px; height: 16px; }
+.check-box { background: var(--hl-tint); border-radius: 12px; padding: 12px; display: grid; gap: 8px; margin-bottom: 14px; }
+.check-box .t-meta { color: var(--ink); }
+.check-btn { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 48px; border: 0; background: transparent; padding: 0; cursor: pointer; color: var(--hl-text); font-size: calc(13px * var(--k)); font-weight: 700; text-align: left; }
+.check-btn .grow { flex: 1; min-width: 0; }
+.check-btn svg.i { width: 20px; height: 20px; color: var(--icon-muted); }
+.ev-bar { display: flex; gap: 4px; align-items: center; }
+.ev-bar.full { width: 100%; margin-bottom: 8px; }
+.ev-seg { flex: 1; height: 6px; border-radius: 999px; }
+.ev-bar.full .ev-seg { height: 10px; }
+.ev-seg.pen { background: var(--pen); }
+.ev-seg.hl { background: var(--hl); box-shadow: inset 0 0 0 1.5px rgba(115,86,0,0.6); }
+.ev-seg.gap { border: 1.5px dashed var(--border-ui); background: transparent; }
+.frame-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 8px; }
+.facet-key { font-size: calc(20px * var(--k)); line-height: 1.2; font-weight: 900; }
+.task-row { background: var(--raised); border: 1px solid var(--border-subtle); border-radius: 16px; padding: 12px 12px 10px 16px; display: grid; gap: 6px; margin-bottom: 10px; }
+.task-row.added { background: var(--done-tint); border-color: transparent; }
+.task-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; }
+.mail-card { background: var(--raised); border: 1px solid var(--border-subtle); border-radius: 20px; padding: 16px; display: grid; gap: 10px; margin-bottom: 14px; }
+.env-grid { display: grid; gap: 4px; font-size: calc(14px * var(--k)); line-height: 1.45; }
+.env-row { display: grid; grid-template-columns: calc(48px * var(--k)) minmax(0,1fr); gap: 8px; align-items: baseline; overflow-wrap: anywhere; }
+.hairline { height: 1px; background: var(--border-subtle); margin: 4px 0; }
+.mail-body p { margin: 0 0 12px; font-size: calc(15px * var(--k)); line-height: 1.7; overflow-wrap: anywhere; }
+.mail-body p:last-child { margin-bottom: 0; }
+.slot-row { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
+
+/* 逐字稿 */
+.tr-line { padding: 12px 0; display: block; border-top: 1px solid var(--border-subtle); }
+.tr-line:first-child { border-top: 0; }
+.tr-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 0 8px; min-height: 48px; }
+.spk-chip { display: inline-flex; align-items: center; min-height: 24px; padding: 3px 8px; border-radius: 8px; background: var(--sunken); color: var(--ink); font-size: calc(12px * var(--k)); line-height: 1.33; font-weight: 700; }
+.tr-text { font-size: calc(16px * var(--k)); line-height: 1.65; overflow-wrap: anywhere; }
+
+/* 底部面板與快訊（沿用 call-mock／card-mock） */
+.sheet-scrim { position: absolute; inset: 0; background: var(--scrim); z-index: 40; animation: fadeIn 200ms ease-out; }
+.missy-sheet { position: absolute; left: 0; right: 0; bottom: 0; background: var(--raised); border-radius: 24px 24px 0 0; box-shadow: var(--shadow-sheet); max-height: 92%; display: flex; flex-direction: column; z-index: 41; overflow: hidden; color: var(--ink); }
+.sheet-handle { width: 36px; height: 4px; border-radius: 999px; background: var(--border-strong); margin: 8px auto 2px; flex: none; }
+.sheet-head { display: flex; align-items: center; min-height: 56px; padding: 0 4px 0 16px; gap: 8px; flex: none; }
+.sheet-head .grow { flex: 1; min-width: 0; display: grid; gap: 0; }
+.sheet-head h4 { flex: 1; min-width: 0; margin: 0; font-size: calc(18px * var(--k)); line-height: 1.44; font-weight: 600; overflow-wrap: anywhere; }
+.sheet-body { flex: 1; min-height: 0; overflow-y: auto; padding: 8px 16px 24px; display: grid; gap: 16px; align-content: start; overscroll-behavior: contain; }
+.sheet-actions { flex: none; padding: 12px 16px 20px; display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; border-top: 1px solid var(--border-subtle); background: var(--raised); }
+.sheet-actions .pill { flex: 1 1 auto; }
+.sheet-acts { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; }
+.sheet-acts .pill { flex: 1 1 130px; }
+.sheet-body.more-list { padding-top: 4px; gap: 0; }
+.sheet-body.more-list .tap-row + .tap-row { border-top: 1px solid var(--border-subtle); border-radius: 0; }
+.sheet-in { animation: sheetIn 420ms var(--ease-sheet); }
+@keyframes sheetIn { from { transform: translateY(100%); } to { transform: none; } }
+@keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+.slot { background: var(--sunken); border-radius: 12px; padding: 14px; display: grid; gap: 8px; }
+.player { display: flex; align-items: center; gap: 8px; background: var(--pen-tint); border-radius: 12px; padding: 4px 12px 4px 4px; }
+.player .bar { flex: 1; height: 6px; border-radius: 999px; background: rgba(47,95,208,0.25); overflow: hidden; }
+.player .bar i { display: block; height: 100%; border-radius: 999px; background: var(--pen); transition: width 160ms var(--ease-enter); }
+.quote { color: var(--pen); font-size: calc(15px * var(--k)); line-height: 1.6; overflow-wrap: anywhere; }
+.call-preview { display: flex; align-items: center; gap: 12px; background: var(--sunken); border-radius: 14px; padding: 12px; min-width: 0; }
+.call-preview .grow { flex: 1; min-width: 0; display: grid; gap: 2px; }
+.check-row { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 56px; padding: 10px 12px; border: 1.5px solid var(--border-subtle); border-radius: 16px; background: var(--raised); text-align: left; cursor: pointer; color: var(--ink); }
+.check-row[aria-checked="true"] { border-color: var(--ink); }
+.check-row.disabled { cursor: default; background: var(--canvas); color: var(--mut); }
+.check-row .grow { flex: 1; min-width: 0; display: grid; gap: 2px; }
+.checkbox { width: 24px; height: 24px; border-radius: 8px; border: 1.5px solid var(--border-ui); display: grid; place-items: center; flex: none; color: #FFF; background: var(--raised); }
+.checkbox.on { background: var(--ink); border-color: var(--ink); }
+.checkbox svg.i { width: 16px; height: 16px; stroke-width: 2.6; }
+.check-row.disabled .checkbox { background: var(--sunken); border-color: var(--border-strong); }
+
+.snack-wrap { position: absolute; left: 12px; right: 12px; z-index: 50; }
+.snack { background: var(--ink); color: var(--inv); border-radius: 16px; min-height: 48px; display: flex; align-items: center; gap: 8px; padding: 8px 8px 8px 16px; font-size: calc(14px * var(--k)); line-height: 1.4; animation: snackIn 200ms var(--ease-enter); }
+.snack > span { flex: 1; min-width: 0; overflow-wrap: anywhere; padding: 4px 0; }
+.snack .pill { flex: none; background: transparent; border-color: rgba(255,255,255,0.45); color: var(--inv); padding: 6px 14px; }
+.snack .pill.ink { background: var(--ink); }
+@keyframes snackIn { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: none; } }
+.grow-in { animation: growIn 200ms var(--ease-enter); }
+@keyframes growIn { from { opacity: 0; transform: translateY(-6px); } to { opacity: 1; transform: none; } }
+.screen-in { animation: screenIn 200ms var(--ease-enter); }
+@keyframes screenIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+
+/* 動效（只動 transform / opacity；減少動態降為 ≤150ms 淡入） */
+body.rm .pill, body.rm .ib, body.rm .draft-expand .arrow, body.rm .fab-missy, body.rm .player .bar i { transition: none !important; }
+body.rm .draft-expand .arrow { transform: none !important; }
+body.rm :is(.grow-in, .screen-in, .sheet-in, .snack, .sheet-scrim) { animation: rmFade 150ms ease-out !important; }
+@keyframes rmFade { from { opacity: 0; } to { opacity: 1; } }
+body.rm .pill:active, body.rm .ib:active, body.rm .fab-missy:active { transform: none; }
+@media (prefers-reduced-motion: reduce) {
+  .pill, .ib, .draft-expand .arrow, .fab-missy, .player .bar i { transition: none !important; }
+  .draft-expand .arrow { transform: none !important; }
+  :is(.grow-in, .screen-in, .sheet-in, .snack, .sheet-scrim) { animation: rmFade 150ms ease-out !important; }
+  .pill:active, .ib:active, .fab-missy:active { transform: none; }
+}
+
+/* 截圖模式：只留 412×915（或指定寬度）App 畫面 */
+body.shot { background: var(--canvas); overflow: hidden; }
+body.shot .page { padding: 0; max-width: none; margin: 0; }
+body.shot .page-head, body.shot .ctrl, body.shot .side { display: none !important; }
+body.shot .layout { display: block; }
+body.shot .phone { width: 412px; height: 915px; border-radius: 0; box-shadow: none; }
+body.shot :is(.grow-in, .screen-in, .sheet-in, .snack, .sheet-scrim) { animation: none !important; }
+body.shot :is(.pill, .ib, .draft-expand .arrow, .fab-missy, .player .bar i) { transition: none !important; }
+</style>
+</head>
+<body>
+<div class="page">
+  <header class="page-head">
+    <h1>Missy V2 · 略過的私人通話（票 #240）— 互動示意稿</h1>
+    <p class="honest"><b>這是給 Tom 確認流程的示意稿，不是 App。</b>資料全是虛構：略過的通話包含虛構人物陳怡君、王淑芬、周明德、黃雅婷、陳柏宇、吳佩珊、劉建宏、曾雅雯與未知來電；通話草稿為林美玲、陳怡君、林玉芬（皆虛構）。畫面不顯示任何電話號碼，也不顯示私人通話的內容；清單只有來源、對象名稱（沒有名稱時寫「未知來電」）、時間、長度與錄音保留期限。電話、LINE 通話、公司電話 M+、Google Meet 共用同一條流程；不發通知、不加底部分頁。右側有 29 個狀態、資料一致性檢查、contract 缺口與設計原則自查；手機外的按鈕是模擬事件，不屬於 App 畫面。所有操作只在這頁模擬，不會真的救回、刪除、略過或連到外部。首頁只保留下一場、處理中與草稿卡作脈絡，省略待辦區塊，讓最下面的略過列在 412×915 首屏看得到。</p>
+    <div class="flow-rail" id="flowRail"></div>
+  </header>
+
+  <div class="ctrl" role="toolbar" aria-label="示意稿控制">
+    <label>寬度 412px</label>
+    <label>字級 <span class="seg" id="segK"><button data-k="1">100%</button><button data-k="1.3">130%</button></span></label>
+    <label>狀態 <select id="jump" aria-label="跳到狀態"></select></label>
+    <button class="mbtn" id="btnRestart">從頭走一次</button>
+    <label><input type="checkbox" id="chkRm"> 減少動態效果</label>
+  </div>
+
+  <div class="layout">
+    <div class="phone" id="phone"><div class="phone-screen" id="screen"></div></div>
+
+    <aside class="side">
+      <section class="panel cur-state" id="curState" aria-live="polite"></section>
+      <section class="panel cur-state" id="dataCheck" aria-live="polite"></section>
+      <section class="panel">
+        <h3>模擬事件（手機外，非 App 畫面）</h3>
+        <div class="sim-row" id="simRow"></div>
+      </section>
+      <details class="panel" open>
+        <summary>依流程點選任一狀態（29 個）</summary>
+        <div class="state-nav" id="stateNav"></div>
+      </details>
+      <details class="panel" id="stateListPanel">
+        <summary>狀態清單（之後轉成 contract/）</summary>
+        <div class="tscroll"><table class="slist" id="stateTable"></table></div>
+      </details>
+      <details class="panel" id="gapPanel">
+        <summary>這個示意稿用到、但 contract／本機資料目前沒有的欄位</summary>
+        <ol class="gap-list" id="gapList"></ol>
+      </details>
+      <details class="panel" id="principlePanel">
+        <summary>設計原則自查（DESIGN.md §0、§1、§5、§6）</summary>
+        <div class="tscroll"><table class="ptable" id="pTable"></table></div>
+      </details>
+    </aside>
+  </div>
+</div>
+
+<script>
+/* ======================= helpers ======================= */
+const params = new URLSearchParams(location.search);
+const SHOT = params.get('shot') === '1';
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+/* DESIGN §4：日期（12月27日（日））與時刻（15:42）不拆行；末 3 字綁定避免孤字 */
+const ATOM = /(\d{1,2}月\d{1,2}日(?:（.）)?|\d{1,2}:\d{2}(?:–\d{1,2}:\d{2})?)/;
+const no = s => {
+  const parts = String(s).split(ATOM);
+  const out = parts.map((p, i) => i % 2 ? `<span class="nw">${esc(p)}</span>` : esc(p));
+  const last = parts[parts.length - 1];
+  if (parts.length > 1 && last.length <= 3) { out[out.length - 2] = `<span class="nw">${esc(parts[parts.length - 2] + last)}</span>`; out[out.length - 1] = ''; }
+  else if (last.length >= 6) out[out.length - 1] = `${esc(last.slice(0, -3))}<span class="nw">${esc(last.slice(-3))}</span>`;
+  return out.join('');
+};
+const ic = (p, cls = '') => `<svg class="i ${cls}" viewBox="0 0 24 24" aria-hidden="true">${p}</svg>`;
+const I = {
+  back: ic('<path d="M15 6l-6 6 6 6"/>'),
+  right: ic('<path d="M9 6l6 6-6 6"/>', 'right'),
+  chev: ic('<path d="M9 6l6 6-6 6"/>', 'right'),
+  down: ic('<path d="M6 9l6 6 6-6"/>'),
+  close: ic('<path d="M6 6l12 12M18 6L6 18"/>'),
+  check: ic('<path d="M5.5 12.5l4 4 9-9"/>'),
+  checkSmall: ic('<path d="M5.5 12.5l4 4 9-9"/>', 'i14'),
+  cal: ic('<rect x="3.5" y="5" width="17" height="15.5" rx="3"/><path d="M3.5 10h17M8 3v4M16 3v4"/>'),
+  tune: ic('<path d="M4 7h9M19 7h1M4 17h3M13 17h7"/><circle cx="16" cy="7" r="2.4"/><circle cx="10" cy="17" r="2.4"/>'),
+  clock: ic('<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>'),
+  clockOff: ic('<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/><path d="M4 4l16 16"/>'),
+  phone: ic('<path d="M6.5 4.5h3l1.5 4-2 1.5a12 12 0 0 0 5 5l1.5-2 4 1.5v3a2 2 0 0 1-2.2 2A16.5 16.5 0 0 1 4.5 6.7a2 2 0 0 1 2-2.2z"/>'),
+  line: ic('<path d="M4.5 6.5A2.5 2.5 0 0 1 7 4h10a2.5 2.5 0 0 1 2.5 2.5v6A2.5 2.5 0 0 1 17 15h-4.5L8 18.5V15H7a2.5 2.5 0 0 1-2.5-2.5z"/><path d="M8 8.5h8M8 11.5h5"/>'),
+  mplus: ic('<rect x="4.5" y="4.5" width="15" height="15" rx="2.5"/><path d="M8.5 9h7M8.5 13h3M14 13h1.5"/>'),
+  meet: ic('<rect x="3.5" y="6.5" width="12" height="11" rx="2.5"/><path d="M15.5 10.5l5-3v9l-5-3z"/>'),
+  lock: ic('<rect x="5.5" y="10.5" width="13" height="9" rx="2.5"/><path d="M8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5"/>'),
+  wifiOff: ic('<path d="M4 8.5c4.5-3.5 11.5-3.5 16 0M7 12c3-2.2 7-2.2 10 0M10 15.3c1.2-.9 2.8-.9 4 0"/><path d="M5 4l14 16"/>'),
+  more: ic('<path d="M5 12h.01M12 12h.01M19 12h.01" stroke-width="2.6"/>'),
+  plus: ic('<path d="M12 5v14M5 12h14"/>'),
+  bulb: ic('<path d="M9.5 18h5M10.5 21h3M12 3.5a6 6 0 0 0-3.5 10.9c.6.4 1 1 1 1.7V16h5v-.9c0-.7.4-1.3 1-1.7A6 6 0 0 0 12 3.5z"/>'),
+  play: ic('<path d="M8 5.5v13l11-6.5z" fill="currentColor" stroke="none"/>'),
+  pause: ic('<path d="M8 5.5v13M16 5.5v13" stroke-width="2.4"/>'),
+  go: ic('<circle cx="12" cy="12" r="8.5"/><path d="M8.5 12h7M12.5 9l3 3-3 3"/>'),
+  brands: ic('<circle cx="12" cy="8.5" r="3.5"/><path d="M5.5 19.5c1-3.5 3.5-5 6.5-5s5.5 1.5 6.5 5"/>')
+};
+/* 沿用 call-mock 的 Missy 向量（DESIGN §2.4） */
+function missySvg(width = 64, state = 'IDLE') {
+  const h = Math.round(width * 0.642);
+  const body = state === 'FIX' ? '#B2B0B9' : '#A39DBC';
+  const eyes = state === 'DONE'
+    ? '<path d="M81.4 11.8 Q83.6 8.4 85.8 11.4" fill="none" stroke="#26222F" stroke-width="2.1" stroke-linecap="round"/><path d="M91.4 8.8 Q93.6 5.4 95.8 8.4" fill="none" stroke="#26222F" stroke-width="2.1" stroke-linecap="round"/>'
+    : '<circle cx="83.6" cy="11.0" r="2.0" fill="#26222F"/><circle cx="93.6" cy="8.0" r="2.0" fill="#26222F"/>';
+  return `<svg width="${width}" height="${h}" viewBox="0 0 104 68" aria-hidden="true" style="display:block;flex:none;overflow:visible">
+    <path d="M11.5 56.5 C20.5 58 23 40.5 30.9 40.5 C39 40.5 39 58.8 46.3 58.8 C53.8 58.8 54.2 40.5 61.7 40.5 C69.5 40.5 70.5 58.8 79.5 58.8 C89.5 58.8 91.5 47 92 23" fill="none" stroke="#E9E6F0" stroke-width="7.2" stroke-linecap="round"/>
+    <path d="M7.2 49.5 C14 55.5 20.5 32.5 30.9 32.5 C39 32.5 40.5 50.8 46.3 51 C52.5 51 53.5 32.2 61.7 32.2 C70 32.2 71.5 51.2 78.8 51.2 C85.5 51.2 85.2 40 85.6 22" fill="none" stroke="${body}" stroke-width="16.4" stroke-linecap="round"/>
+    <ellipse cx="86.6" cy="13.5" rx="13.4" ry="12.5" fill="${body}"/>
+    <circle cx="81.6" cy="16.0" r="2.5" fill="#F4B9C1"/><circle cx="97.2" cy="11.2" r="2.3" fill="#F4B9C1"/>${eyes}</svg>`;
+}
+
+/* ======================= 虛構資料 ======================= */
+const SOURCES = {
+  phone: { key: 'phone', label: '電話', icon: I.phone },
+  line: { key: 'line', label: 'LINE 通話', icon: I.line },
+  mplus: { key: 'mplus', label: '公司電話 M+', icon: I.mplus },
+  meet: { key: 'meet', label: 'Google Meet', icon: I.meet }
+};
+const CALLS = {
+  c1: { id: 'c1', source: 'phone', name: '陳怡君', time: '今天 15:42', dur: '12 分鐘', expires: '12月27日（日）', expire: 'ok', segs: 2 },
+  c2: { id: 'c2', source: 'phone', name: null, time: '今天 14:18', dur: '1 分鐘', expires: '12月27日（日）', expire: 'ok', segs: 1 },
+  c3: { id: 'c3', source: 'line', name: '王淑芬', time: '今天 13:05', dur: '4 分鐘', expires: '12月27日（日）', expire: 'ok', segs: 1 },
+  c4: { id: 'c4', source: 'mplus', name: '周明德', time: '今天 11:30', dur: '8 分鐘', expires: '12月27日（日）', expire: 'ok', segs: 1 },
+  c5: { id: 'c5', source: 'meet', name: '黃雅婷', time: '今天 10:12', dur: '25 分鐘', expires: '12月27日（日）', expire: 'ok', segs: 3 },
+  c6: { id: 'c6', source: 'phone', name: '陳柏宇', time: '12月19日（六）22:10', dur: '7 分鐘', expires: '12月26日（六）', expire: 'ok', segs: 1 },
+  c7: { id: 'c7', source: 'line', name: '吳佩珊', time: '12月18日（五）20:04', dur: '15 分鐘', expires: '12月25日（五）', expire: 'ok', segs: 2 },
+  c8: { id: 'c8', source: 'mplus', name: '劉建宏', time: '12月13日（日）09:20', dur: '3 分鐘', expires: '12月20日（日）', expire: 'today', segs: 1 },
+  c9: { id: 'c9', source: 'meet', name: '曾雅雯', time: '12月12日（六）18:30', dur: '6 分鐘', expires: '12月19日（六）', expire: 'expired', segs: 1 },
+  clin: { id: 'clin', source: 'line', name: '林美玲', time: '今天 16:05', dur: '6 分鐘', expires: '12月27日（日）', expire: 'ok', segs: 1 },
+  c_linyu: { id: 'c_linyu', source: 'phone', name: '林玉芬', time: '今天 14:06', dur: '18 分鐘', expires: '12月27日（日）', expire: 'ok', segs: 2 }
+};
+const RULES = {
+  r1: { id: 'r1', name: '許雅婷', source: 'line' },
+  r2: { id: 'r2', name: '鄭志明', source: 'phone' },
+  rlin: { id: 'rlin', name: '林美玲', source: 'line' },
+  rchen: { id: 'rchen', name: '陳怡君', source: 'phone' }
+};
+const DRAFTS = {
+  d_lin: {
+    id: 'd_lin', callId: 'clin', ruleId: 'rlin', savedContact: false,
+    brand: '晴禾選品', mono: '晴', monoCls: 'b2', source: 'line', name: '林美玲', label: '和林美玲的通話',
+    time: '今天 16:05', date: '12月20日（日）', start: '16:05', dur: '6 分鐘', expires: '12月27日（日）',
+    conclusion: '林美玲想先確認尾牙禮盒 20 盒，週三前回覆取貨時間。',
+    countsHtml: '1 封信稿 · 1 張待辦 · <b style="color:var(--hl-text);font-weight:700">1 處待查</b>', items: 3,
+    deal: '晴禾選品・尾牙禮盒', altDeal: '春節禮盒',
+    points: [
+      { t: '尾牙禮盒先抓 20 盒，口味再確認。', tc: '00:04' },
+      { t: '週三前回覆取貨時間與數量。', tc: '00:18' }
+    ],
+    pendingTitle: '待查：尾牙禮盒取貨日', pendingHint: '00:41 提到週三前回覆取貨時間。', pendingTc: '00:41',
+    suggestion: '先回信確認 20 盒口味，再約週三確認取貨時間。',
+    meddicPoint: '尾牙禮盒先抓 20 盒，週三前確認取貨時間。',
+    meddicSuggestion: '先確認口味與取貨門市，再回覆數量。',
+    todos: [{ id: 't1', text: '回覆林美玲尾牙禮盒取貨時間', due: '12月23日（三）', tc: '00:41' }],
+    mail: { to: 'linmeiling@qinghe.example', subject: '尾牙禮盒數量與取貨時間', paras: ['美玲好：', '謝謝今天的討論。尾牙禮盒先幫你保留 20 盒，口味我們再確認。', '週三前會回覆取貨時間，有調整再跟我說。'] },
+    newSuggestions: ['尾牙禮盒', '取貨安排'],
+    transcriptUntil: '12月27日（日）',
+    lines: [
+      { sp: '林美玲', t: '00:04', text: '尾牙禮盒我們想先抓 20 盒，口味還在確認。' },
+      { sp: '我', t: '00:18', text: '好，那我先幫你記 20 盒，週三前回覆取貨時間。' },
+      { sp: '林美玲', t: '00:41', text: '可以，取貨門市跟時間再麻煩你一起回我。' },
+      { sp: '我', t: '00:56', text: '沒問題，我整理好就寄給你。' }
+    ]
+  },
+  d_chen: {
+    id: 'd_chen', callId: 'c1', ruleId: 'rchen', savedContact: false,
+    brand: '山霧設計', mono: '山', monoCls: 'b3', source: 'phone', name: '陳怡君', label: '和陳怡君的通話',
+    time: '今天 15:42', date: '12月20日（日）', start: '15:42', dur: '12 分鐘', expires: '12月27日（日）',
+    conclusion: '陳怡君想先看兩款目錄，週三前回覆報價。',
+    countsHtml: '1 封信稿 · 1 張待辦 · <b style="color:var(--hl-text);font-weight:700">1 處待查</b>', items: 3,
+    deal: '山霧設計・目錄報價', altDeal: '年度合約',
+    points: [
+      { t: '先看兩款目錄，比較交期與報價。', tc: '00:06' },
+      { t: '週三前回覆正式報價。', tc: '00:24' }
+    ],
+    pendingTitle: '待查：要報價的兩款目錄', pendingHint: '00:51 提到先看兩款目錄再報價。', pendingTc: '00:51',
+    suggestion: '先寄兩款目錄與交期，再約週三確認報價。',
+    meddicPoint: '陳怡君想看兩款目錄，週三前回覆報價。',
+    meddicSuggestion: '先確認哪兩款目錄，再寄出交期與報價。',
+    todos: [{ id: 't1', text: '回覆陳怡君兩款目錄與報價', due: '12月23日（三）', tc: '00:51' }],
+    mail: { to: 'chen@shanwu.example', subject: '兩款目錄與週三報價', paras: ['怡君好：', '謝謝今天的通話。我們先把兩款目錄與交期整理給你。', '週三前會回覆正式報價，有調整再跟我說。'] },
+    newSuggestions: ['目錄報價', '年度合約'],
+    transcriptUntil: '12月27日（日）',
+    lines: [
+      { sp: '陳怡君', t: '00:06', text: '我們想看兩款目錄，交期跟報價一起比較。' },
+      { sp: '我', t: '00:24', text: '好，我今天整理目錄跟交期，週三前回覆報價。' },
+      { sp: '陳怡君', t: '00:51', text: '可以，兩款都幫我放進去。' },
+      { sp: '我', t: '01:08', text: '沒問題，寄出前再跟你確認一次。' }
+    ]
+  },
+  d_linyu: {
+    id: 'd_linyu', callId: 'c_linyu', ruleId: null, savedContact: true,
+    brand: '晴禾選品', mono: '晴', monoCls: 'b2', source: 'phone', name: '林玉芬', label: '和林玉芬的通話',
+    time: '今天 14:06', date: '12月20日（日）', start: '14:06', dur: '18 分鐘', expires: '12月27日（日）',
+    conclusion: '晴禾選品想先試兩家門市，週三前給導入時程。',
+    countsHtml: '1 封信稿 · 2 張待辦 · <b style="color:var(--hl-text);font-weight:700">1 處待查</b>', items: 4,
+    deal: '晴禾選品・五店擴點', altDeal: '品牌官網改版',
+    points: [
+      { t: '想先導入兩家旗艦門市，第一個月看客單再談五店。', tc: '00:04' },
+      { t: '商品主檔由我們遠端協助匯入，週三前給導入時程。', tc: '00:18' }
+    ],
+    pendingTitle: '待查：預算由誰核准', pendingHint: '00:41 提到要問財務，週三前回覆時程。', pendingTc: '00:41',
+    suggestion: '先回信確認兩家門市的導入順序，再約下週三看 POS 欄位。',
+    meddicPoint: '先導入兩家旗艦門市，第一個月看客單再談其他店。',
+    meddicSuggestion: '先用一句話向對方確認預算由誰核准，再寄出時程。',
+    todos: [
+      { id: 't1', text: '整理 POS 欄位對照表寄給林玉芬', due: '12月21日（一）', tc: '00:56' },
+      { id: 't2', text: '安排首週遠端協助匯入', due: '12月22日（二）', tc: '00:18' }
+    ],
+    mail: { to: 'lin@qinghe.example', subject: '五店導入時程與 POS 欄位', paras: ['玉芬好：', '謝謝今天的討論。我們會先協助兩家旗艦門市導入，商品主檔第一週由我們遠端協助匯入。', 'POS 欄位對照表今天整理好寄給你，週三前再和你確認導入時程。'] },
+    newSuggestions: ['門市導入', '五店合作'],
+    transcriptUntil: '12月27日（日）',
+    lines: [
+      { sp: '林玉芬', t: '00:04', text: '我們想先在兩家旗艦門市試試看，如果第一個月反應好，再談其他店。' },
+      { sp: '我', t: '00:18', text: '好，那商品主檔我們這邊可以先遠端協助匯入，第一個月再看客單決定。' },
+      { sp: '林玉芬', t: '00:41', text: '可以，不過預算最後要問我們財務，週三前我給你時程。' },
+      { sp: '我', t: '00:56', text: '沒問題，那我今天整理一份 POS 欄位對照表寄給你。' },
+      { sp: '林玉芬', t: '01:12', text: '好，收得到，謝謝。' }
+    ]
+  }
+};
+
+/* ======================= 狀態定義 ======================= */
+const STEPS = ['首頁', '略過清單', '救回後', '標成私人'];
+const GROUPS = { A: 'A 首頁與判斷', B: 'B 略過的通話清單', C: 'C 救回後', D: 'D 標成私人' };
+const ST = (id, g, step, name, enter, exit, shows, data) => ({ id, g, step, name, enter, exit, shows, data });
+const STATES = [
+  ST('A1', 'A', 0, '首頁・沒有略過（不出現那一列）',
+    '沒有任何被略過的私人通話；首頁有林美玲的通話草稿。',
+    '首頁清單最下面沒有「略過的私人通話」列；可點草稿 ⋯ 開更多動作或逐項處理。',
+    '「下一步」首頁：下一場卡、草稿 1 張（林美玲，LINE 通話，今天 16:05）；最下面完全沒有略過列。',
+    'Draft 清單 1 張；SkippedCall 清單為空（略過列只在 count > 0 投影）。'),
+  ST('A2', 'A', 0, '首頁・略過 1 通',
+    '有 1 通電話被判斷為私人而略過（陳怡君，電話，今天 15:42，12 分鐘）。',
+    '點最下面「略過 1 通私人通話」→ B1 清單；草稿照常。',
+    '首頁最下面多一列低調的「略過 1 通私人通話」＋列尾 ›；沒有通知、沒有新分頁。',
+    'SkippedCall[1]：c1（電話、陳怡君、今天 15:42、12 分鐘、錄音保留到 12月27日（日））。'),
+  ST('A3', 'A', 0, '首頁・略過 3 通（多通）',
+    '有 3 通私人通話被略過（陳怡君、未知來電、王淑芬）。',
+    '點「略過 3 通私人通話」→ B2 清單。',
+    '首頁最下面一列寫「略過 3 通私人通話」，其餘首頁不變。',
+    'SkippedCall count=3；數量與清單共用同一份 S.calls。'),
+  ST('A4', 'A', 0, '首頁・略過 9 通（超過一屏）',
+    '略過的通話有 9 通（含今天到期的劉建宏與已到期的曾雅雯）。',
+    '點「略過 9 通私人通話」→ B3 清單（清單可捲動超過一屏）。',
+    '首頁最下面一列寫「略過 9 通私人通話」；超過一屏的內容收在清單頁，不在首頁展開。',
+    'SkippedCall count=9；首頁只投影總數，不列私人對象名稱。'),
+  ST('A5', 'A', 0, '首頁・通話正在判斷（沿用處理中卡）',
+    '陳怡君的電話（今天 15:42，12 分鐘）第一段已轉好，正在由雲端判斷是不是業務通話。',
+    '判斷中不另造狀態頁；側欄模擬事件可切到「判斷：私人 → A2」或「判斷：業務 → C1」。',
+    '沿用既有「正在處理」卡：電話圖示、電話 chip 與「和陳怡君的通話」、今天 15:42；內層 Missy 向量與「正在判斷」、第 1／2 段；2 格進度條第 1 格 Missy 紫；只顯示進度，沒有查看鈕。',
+    'Processing{recording_id, source=PHONE_CALL, state=JUDGING, first_segment_only=true}；Handoff 的最後 1 筆。'),
+  ST('B1', 'B', 1, '清單・一通',
+    '首頁點「略過 1 通私人通話」。',
+    '點「這是業務通話」→ 先停在 B8 救回送出中，成功後 C1；返回 → A2；「以後都略過」可取消。',
+    '頂欄「略過的私人通話」＋返回；1 張通話卡：電話 chip、陳怡君、今天 15:42・12 分鐘、錄音保留到 12月27日（日）、外框膠囊「這是業務通話」；下方「以後都略過 2 人」列許雅婷與鄭志明，各有「取消略過」。',
+    'SkippedCall 清單與 SkipRule 清單分開；卡片只投影來源、名稱、時間、長度、保留期限，沒有通話內容。'),
+  ST('B2', 'B', 1, '清單・多通（3 通）',
+    '從 A3 首頁點「略過 3 通私人通話」。',
+    '每張卡各自有「這是業務通話」，只影響該 id；返回 → A3。',
+    '3 張通話卡依時間新到舊：陳怡君（電話）、未知來電（電話，今天 14:18・1 分鐘）、王淑芬（LINE 通話，今天 13:05・4 分鐘）；每張都有保留期限與外框「這是業務通話」。',
+    'SkippedCall count=3；每張卡用 call id 對應動作，不用位置或最新一筆。'),
+  ST('B3', 'B', 1, '清單・超過一屏（9 通）',
+    '從 A4 首頁點「略過 9 通私人通話」。',
+    '清單可上下捲動；本頁上方 4 張、下方含今天到期（劉建宏）與已到期（曾雅雯）；返回 → A4。',
+    '9 張通話卡：電話、LINE 通話、公司電話 M+、Google Meet 都有，含未知來電；第 8 張劉建宏「錄音保留到今天（12月20日（日））」仍可救回；第 9 張曾雅雯「錄音已到期（12月19日（六））」只剩紀錄 chip、沒有救回按鈕。',
+    'SkippedCall count=9；超過一屏用垂直捲動，不另加分頁；保留期限與可救回狀態由同一筆 SkippedCall 推導。'),
+  ST('B4', 'B', 1, '清單・對方沒有名稱（未知來電）',
+    '被略過的電話查不到對方名稱（只有電話來源可判斷為來電）。',
+    '仍可點「這是業務通話」救回；返回首頁。',
+    '1 張卡：電話 chip、「未知來電」、今天 14:18・1 分鐘、錄音保留到 12月27日（日）、外框「這是業務通話」；不顯示任何電話號碼或空白欄位。',
+    'SkippedCall{source=PHONE_CALL, counterpart_name=null}；畫面投影「未知來電」，電話號碼不在模型或畫面出現。'),
+  ST('B5', 'B', 1, '清單・四種來源各一',
+    '四種來源各有一通被略過的私人通話。',
+    '每張卡用各自的來源圖示與名稱；返回首頁。',
+    '4 張卡：電話・陳怡君（今天 15:42・12 分鐘）、LINE 通話・王淑芬（今天 13:05・4 分鐘）、公司電話 M+・周明德（今天 11:30・8 分鐘）、Google Meet・黃雅婷（今天 10:12・25 分鐘）；每張都有保留期限與「這是業務通話」。',
+    'SkippedCall source 四種：PHONE_CALL、LINE_CALL、CLOUD_PBX（畫面標「公司電話 M+」）、GOOGLE_MEET；共用同一個清單卡。'),
+  ST('B6', 'B', 1, '清單・錄音今天到期',
+    '劉建宏的公司電話 M+ 通話（12月13日（日）09:20，3 分鐘）錄音保留到今天。',
+    '今天仍可點「這是業務通話」救回；過了今天錄音會清除、只剩紀錄（B7）。',
+    '1 張卡：公司電話 M+ chip、劉建宏、12月13日（日）09:20・3 分鐘；保留期限用主字重顯示「錄音保留到今天（12月20日（日））」；外框「這是業務通話」仍可按。',
+    'SkippedCall{recording_expires_at=今天}；audio_available=true，今天到期前仍可救回。'),
+  ST('B7', 'B', 1, '清單・錄音已到期（只剩紀錄）',
+    '曾雅雯的 Google Meet 通話（12月12日（六）18:30，6 分鐘）錄音已到期清除。',
+    '沒有救回動作；返回首頁。',
+    '1 張卡：Google Meet chip、曾雅雯、12月12日（六）18:30・6 分鐘；保留期限照實寫「錄音已到期（12月19日（六））」，右側只有靜態「只剩紀錄」chip，沒有「這是業務通話」按鈕。',
+    'SkippedCall{recording_expires_at=12月19日（六）, audio_available=false}；不能救回，不顯示可按的假動作。'),
+  ST('B8', 'B', 1, '清單・救回送出中（尚未完成）',
+    '在清單按「這是業務通話」，雲端回覆還沒到。',
+    '側欄模擬事件「救回：雲端回覆成功」→ C1；正常操作會在短暫等待後自動進 C1。',
+    '清單仍有陳怡君與未知來電兩張卡；陳怡君那張的按鈕停用並改寫「正在救回…」，卡片沒有消失、下方「以後都略過」也沒有變；不先顯示完成或樂觀移除。',
+    'RescueRequest{client_mutation_id, recording_id=c1, state=PENDING_RESPONSE}；成功回執前不改 SkippedCall 清單。'),
+  ST('B9', 'B', 1, '清單・救回時沒有網路（留在清單）',
+    '在清單按「這是業務通話」時沒有網路。',
+    '卡片留在清單並顯示離線提示；側欄模擬事件「連上網路」→ 自動開始整理（C1）；網路斷線時再按仍留在原狀。',
+    '清單仍有陳怡君與未知來電；陳怡君卡下方出現 sunken 提示列（離線圖示＋「沒有網路，先留著；連上網就會開始處理」）；按鈕仍是「這是業務通話」，沒有樂觀移除或假成功。',
+    'RescueRequest 失敗（離線），SkippedCall 保留；pending_rescue=true 存在本機，網路恢復才開始處理。'),
+  ST('B10', 'B', 1, '清單・沒有任何「以後都略過」的對象',
+    '這支手機還沒有選過任何「以後都略過」的對象（例如剛開始用或全部取消了）。',
+    '返回首頁；下方空狀態沒有主鈕。',
+    '頂欄「略過的私人通話」；1 張陳怡君通話卡；下方「以後都略過 0 人」＋白卡空狀態「目前沒有以後都略過的人」，沒有主鈕或假列。',
+    'SkipRule 清單為空；空狀態只說現況，不放主鈕。'),
+  ST('B11', 'B', 1, '清單・取消以後都略過（已移除）',
+    '在「以後都略過」按許雅婷那列的「取消略過」。',
+    '清單立即把許雅婷移出；快訊「已取消以後略過 許雅婷」；可再按返回首頁或救回通話。',
+    '「以後都略過 1 人」剩鄭志明一列；底部快訊「已取消以後略過 許雅婷」；原本的兩張通話卡（陳怡君、王淑芬）不變。',
+    'SkipRule 刪除 r1；只影響這台手機、這個帳號的略過規則，不動已略過的通話。'),
+  ST('B12', 'B', 1, '清單・加入以後都略過（林美玲）',
+    '把林美玲的通話草稿標成私人時勾選「以後都略過這個人」。',
+    '在「以後都略過」按林美玲那列的「取消略過」→ B11 類（取消後即不再略過）；返回首頁。',
+    '清單上方多 1 張林美玲通話卡（LINE 通話、今天 16:05・6 分鐘、錄音保留到 12月27日（日））；下方「以後都略過 3 人」最上面是林美玲，下面許雅婷、鄭志明；各列都有「取消略過」。',
+    'SkipRule 新增 {counterpart_name=林美玲, source=LINE_CALL, 只存在本機、依帳號隔離}；SkippedCall 同時新增 clin。'),
+  ST('C1', 'C', 2, '首頁・救回後正在轉（陳怡君）',
+    '在清單救回陳怡君的通話成功（或網路恢復後自動開始）。',
+    '正在轉逐字稿；側欄模擬事件「救回後通話轉好了，草稿出現」→ C2；草稿林美玲仍在。',
+    '首頁「正在處理」卡沿用既有處理中卡：電話圖示、電話 chip 與「和陳怡君的通話」、今天 15:42；Missy 想＋「正在轉逐字稿」、第 2／2 段、查看鈕與 2 格進度條（第 1 格墨、第 2 格 Missy 紫）；原本的略過列消失（這通已不在清單）。',
+    'SkippedCall c1 移除；Processing/TranscriptionJob{recording_id=c1, segments_total=2, segments_done=1}；同一份 c1 的來源／姓名／時間／長度。'),
+  ST('C2', 'C', 2, '首頁・救回後草稿出現（陳怡君）',
+    '救回的通話轉好並整理完成。',
+    '點「逐項處理（3 項）」→ C3 草稿頁；草稿卡可展開、稍後、更多動作。',
+    '首頁「草稿」2 張：最新是山霧設計字標、今天 15:42、「通話草稿好了」、電話 chip＋「和陳怡君的通話」、結論與項數；下面還有林美玲草稿；最下面沒有略過列。',
+    'Draft{recording_id=c1, brand=山霧設計} 由同一筆 c1 投影；c1 不再在 SkippedCall。'),
+  ST('C3', 'C', 2, '通話草稿・陳怡君（沿用草稿頁）',
+    '從 C2 點「逐項處理（3 項）」，或側欄直接開。',
+    '沿用 call-mock 的摘要／MEDDIC／待辦／信稿／逐字稿分頁與歸案卡；右上 ⋯ 開更多動作；返回 → 首頁。',
+    '頂欄「通話草稿」＋返回＋⋯＋待錄 chip；頁首山霧設計字標＋「和陳怡君的通話」＋電話 chip＋今天 15:42・12 分鐘＋原音保留到 12月27日（日）；歸案卡「山霧設計・目錄報價」＋稍後／改選／開新案／確認；摘要墨色結論卡、重點附時間碼、待查 1 處、Missy 建議。',
+    '沿用既有 DraftCard／Draft 分頁與歸案流程；頁首與 C1、B1 共用同一筆 c1 資料。'),
+  ST('D0', 'D', 3, '通話草稿・林美玲（更多選單入口）',
+    '坐辦公室時看林美玲的通話草稿頁（LINE 通話，今天 16:05，6 分鐘）；這通被系統判斷為業務而產生草稿。',
+    '點右上 ⋯ → D1 更多動作；分頁、歸案卡、時間碼照常；返回 → 首頁（A2 類：略過 1 通）。',
+    '頂欄「通話草稿」＋返回＋48dp ⋯ 圖示鈕＋待錄 chip；頁首晴禾選品字標、「和林美玲的通話」、LINE 通話 chip、今天 16:05・6 分鐘、原音保留到 12月27日（日）；歸案卡「晴禾選品・尾牙禮盒」與摘要分頁。',
+    'Draft d_lin＋本機通話標籤{counterpart_name=林美玲, source=LINE_CALL}；沿用 call-mock 草稿頁與 t15 歸案卡。'),
+  ST('D1', 'D', 3, '通話草稿・更多選單（含「這是私人通話」）',
+    '在草稿頁（或首頁草稿卡）點 48dp ⋯。',
+    '點「這是私人通話」→ D2 提示；點「看全文」回首頁摘要／摘要分頁；「稍後」→ 草稿移到稍後並快訊。',
+    '沿用既有白色底部面板「更多動作」：36×4 把手、右上 ✕、scrim；列「看全文」「稍後（今天 17:00 再提醒你）」＋新增「這是私人通話（草稿與逐字稿會刪掉）」；背景是林美玲草稿頁且姓名／來源／時間／長度不變。',
+    '沿用 call-mock 的 moreSheet；新增動作 entry 指向 PrivateCallPrompt。'),
+  ST('D2', 'D', 3, '「這是私人通話？」提示（未選以後都略過）',
+    '點「這是私人通話」後，底部白色面板沿用 card-mock「記住這支電話？」的樣子。',
+    '「先不要」／✕／scrim／Esc 關閉回 D0；點「以後都略過這個人」→ D3；按「標成私人」→ D4（4 秒復原）。',
+    '白色面板 36×4 把手、右上 48dp ✕、標題「這是私人通話？」、一句「草稿與逐字稿會刪掉」；sunken 預覽列：LINE 通話圖示＋林美玲＋「LINE 通話・今天 16:05・6 分鐘」；未勾選的「以後都略過這個人」（小字「只存在這支手機」）；底部「先不要」外框＋唯一實心「標成私人」。',
+    'PrivateCallPrompt{draft_id=d_lin, always_skip=false, saved_contact=false}；草稿與逐字稿刪除前需明確確認，4 秒復原。'),
+  ST('D3', 'D', 3, '「這是私人通話？」提示（已選以後都略過）',
+    '在 D2 提示裡點一下「以後都略過這個人」。',
+    '按「標成私人」→ D5（草稿離開、4 秒復原、林美玲加入以後都略過）；再點一下可取消勾選回 D2。',
+    '同 D2，但「以後都略過這個人」已勾選：邊框變墨色、核取方塊墨底白勾，小字仍「只存在這支手機」；其餘不變，唯一實心主鈕仍是「標成私人」。',
+    'PrivateCallPrompt{draft_id=d_lin, always_skip=true}；未確認前不改任何資料。'),
+  ST('D4', 'D', 3, '已標成私人・4 秒復原中',
+    '在 D2 按「標成私人」。',
+    '按快訊「復原」→ D6（草稿回來、略過列還原）；4 秒後快訊消失 → D7；也可等 4 秒實際觀察消失。',
+    '首頁草稿林美玲已離開（草稿區不再顯示）；最下面略過列由 1 通變「略過 2 通私人通話」；底部深墨紫快訊「已標成私人通話」＋外框「復原」，4 秒計時；沒有實心主鈕新增（首頁只有開始錄音紅鈕）。',
+    'Draft d_lin 與逐字稿移除；SkippedCall 新增 clin；UndoWindow{4s, action=restore_draft_and_remove_skipped}。'),
+  ST('D5', 'D', 3, '已標成私人＋以後都略過・4 秒復原中',
+    '在 D3 按「標成私人」。',
+    '按「復原」→ D6（草稿回來，且這次新增的林美玲略過規則一併移除）；4 秒後 → D7 類（規則留下、草稿離開）。',
+    '首頁草稿林美玲消失；略過列「略過 2 通私人通話」；底部快訊「已標成私人，以後都略過林美玲」＋「復原」4 秒；之後在清單頁的「以後都略過」看得到林美玲（B12）。',
+    'Draft d_lin 移除、SkippedCall 新增 clin、SkipRule 新增 rlin；UndoWindow 同時回滾這一步的草稿與規則。'),
+  ST('D6', 'D', 3, '已復原（草稿回來）',
+    '在 D4 或 D5 的 4 秒快訊內按「復原」。',
+    '首頁回到標成私人前的林美玲草稿卡；重新整理或時間到不再有這個復原。',
+    '首頁草稿區林美玲草稿卡回來（晴禾選品、今天 16:05、「通話草稿好了」、LINE 通話 chip＋「和林美玲的通話」）；略過列回到「略過 1 通私人通話」；操作當下底部會有短暫快訊「已復原通話草稿」。若剛剛勾了以後都略過，規則也一併還原。',
+    '復原 UndoWindow：d_lin 與逐字稿重建、SkippedCall clin 移除、SkipRule rlin 只在本次新增時移除。'),
+  ST('D7', 'D', 3, '復原時間過了（草稿離開）',
+    '在 D4 按「標成私人」後等 4 秒，快訊消失。',
+    '草稿已離開；可在首頁最下面點「略過 2 通私人通話」進清單，把這通再救回或看管理清單。',
+    '首頁沒有林美玲草稿卡、沒有快訊；最下面略過列「略過 2 通私人通話」；下一場卡照常。',
+    'UndoWindow 到期：draft 與逐字稿已刪、SkippedCall clin 保留、不可再復原（仍可在到期前救回錄音）。'),
+  ST('D8', 'D', 3, '「這是私人通話？」・對方已存成聯絡人',
+    '林玉芬（已存成晴禾選品聯絡人）的通話草稿按 ⋯ →「這是私人通話」。',
+    '「先不要」關閉；按「標成私人」仍只標這一通，不會新增以後都略過；沒有可勾選的略過選項。',
+    '同 D2 的白色提示面板，背景是林玉芬草稿頁（頁首有「已存成聯絡人」chip）；預覽列：電話圖示＋林玉芬＋「電話・今天 14:06・18 分鐘」；「以後都略過這個人」呈不可選灰列，小字「已存成聯絡人，不會略過」，沒有勾選框可按；唯一實心「標成私人」。',
+    'PrivateCallPrompt{saved_contact=true}：已存聯絡人優先於略過規則，因此不能把這個人加入 SkipRule；手動標私人只影響這一通。')
+];
+
+/* ======================= contract 缺口清單 ======================= */
+const GAPS = [
+  '<b>通話分類與略過清單（#233／#239）</b>：contract 目前沒有通話判斷狀態（business／private／uncertain／failed）、判斷中狀態與 SkippedCall 清單投影。示意稿需要 <code>SkippedCall{recording_id, source, counterpart_name?, started_at, duration_ms, recording_expires_at, audio_available, state=SKIPPED_PRIVATE|RESCUING|RESCUED|EXPIRED}</code>，只投影來源、名稱、時間、長度、錄音保留期限，不帶逐字稿或摘要。',
+  '<b>四種來源與顯示名稱</b>：Draft 只有 <code>DraftSource</code>（MEETING／PHONE_CALL／LINE_CALL／IMPORTED）；RecordingSession 沒有 source 欄位，contract 也沒有 CLOUD_PBX／GOOGLE_MEET 的來源 enum。本稿清單需要 <code>PHONE_CALL／LINE_CALL／CLOUD_PBX（畫面標「公司電話 M+」）／GOOGLE_MEET</code>；「公司電話 M+」與既有 call-mock 的「雲端分機」顯示名稱需確認一致。',
+  '<b>本機「以後都略過」規則（SkipRule）</b>：contract 沒有這個實體，android Vault 也尚無對應表。需要本機資料 <code>local_skip_rules{rule_id, account_scope, counterpart_name, source_kind, phone_norm?／line_name_norm?, created_at}</code>，只存在這支手機、依帳號隔離、換帳號看不到；取消即刪除；對方已存聯絡人時不得略過（聯絡人優先於規則）。',
+  '<b>本機聯絡人與通話配對（#191／#192）</b>：contract 沒有 Contact 實體，android Vault 目前也沒有 contacts 表；示意稿 D8 的「已存成聯絡人，不會略過」需要 <code>LocalContact</code> 與 <code>LocalCallMatch{recording_id, matched_contact_id?, matched_by}</code> 的本機投影才能判斷。',
+  '<b>救回動作與離線處理</b>：contract 尚無 <code>RescueCallRequest{client_mutation_id, recording_id}</code> 與回執；需要定義救回成功才把 SkippedCall 轉成 Processing、失敗／離線時留在清單並可重試（或本機 pending_rescue 於連網後自動送出），以及不重複救回的幂等鍵。',
+  '<b>標成私人的刪除與 4 秒復原</b>：contract 沒有 <code>MarkCallPrivate{recording_id, draft_id, always_skip?, client_mutation_id}</code> 與 <code>UndoWindow</code> 綁定草稿／逐字稿刪除與本機規則新增的關聯；需要定義 4 秒內復原要同時還原草稿與「這次新增的」SkipRule，逾時後只留 SkippedCall 與錄音到原 7 天期限。',
+  '<b>原始資料與遮罩</b>：畫面不顯示完整電話號碼，也不把私人通話內容放進清單；若日後要顯示遮罩電話（例如「09xx-***-xxx」），需要共用 <code>maskPhone</code> 投影與測試，且不能寫進雲端草稿；本稿所有狀態一律不出現任何電話號碼。這個示意稿沒有新增名單分頁、通知或底部分頁。',
+  '<b>沿用與範圍</b>：沿用 call-mock 的通話草稿卡、處理中卡、草稿頁／更多動作面板與 card-mock 的「記住這支電話？」提示外觀；V0 沒有對應畫面（已查過）。不變更 App／V0／contract／其他 mock；示意稿不會真的錄音、上傳、刪除、救回或略過。'
+];
+
+/* ======================= 設計原則自查表 ======================= */
+const CHECKS = [
+  ['§0 零思考・自解釋介面', '首頁最下面只在有略過時出現一列「略過 N 通私人通話」；清單卡用來源圖示＋名稱＋時間／長度＋保留期限，右側一顆「這是業務通話」；草稿更多選單只有「這是私人通話」；提示面板標題與選項一眼看懂，不用讀說明。', 'A1–A5、B1–B12、D0–D8'],
+  ['§0 零思考・意符與漸進式揭露', '首頁略過列列尾 ›；清單卡外框膠囊；草稿頁右上 48dp ⋯；底部面板 36×4 把手、右上 ✕、scrim；提示面板用預覽列與核取方塊；「以後都略過」收在清單頁下方，不在首頁展開。', 'A2–A4、B1–B12、D1–D3、D8、各 sheet'],
+  ['§0 零焦慮・狀態可見', '救援送出中按鈕停用寫「正在救回…」且卡片留在清單（B8）；離線時卡片留著顯示「沒有網路，先留著；連上網就會開始處理」（B9）；到期卡寫「錄音已到期」＋只剩紀錄（B7）；今天到期寫「錄音保留到今天」（B6）；4 秒快訊與倒數消失（D4–D7）。', 'B6–B9、D4–D7'],
+  ['§0 零焦慮・即時回饋', '每個動作有原地變化或深墨紫快訊：按壓 160ms scale(0.97)；標成私人 4 秒快訊「復原」；取消略過有「已取消以後略過 許雅婷」；勾選以後都略過有墨框與白勾；提示面板 420ms 升起。', 'B1、B11、D2–D6、各 sheet'],
+  ['§0 高容錯・防呆與復原', '沒有網路不先移除也不假成功（B8／B9）；到期只顯示紀錄、不給可按的假按鈕（B7）；標成私人前明確確認，4 秒內可復原且一併回滾這次新增的 SkipRule（D4–D6）；已存聯絡人不能加入略過（D8）；「先不要」／✕／scrim／Esc 可關閉面板。', 'B6–B9、D2–D8'],
+  ['§1 檢驗1・一個主角與下一步', '每屏最多 1 顆實心主鈕：首頁只有下一場「開始錄音」；清單頁全是外框膠囊，無實心主鈕；草稿頁只有「確認」一顆實心；提示面板只有「標成私人」一顆實心，面板開啟時依規則可再有 1 顆。', '全 29 狀態'],
+  ['§1 檢驗2・順序服務理解', '略過清單依通話時間新到舊（今天 → 12月19日 → 12月18日 → 12月13日 → 12月12日）；每張卡固定「來源 → 名稱 → 時間／長度 → 保留期限 → 動作」；首頁流程是下一場 → 正在處理／草稿 → 待辦 → 最下面略過列。', 'A1–A5、B1–B12、C1–C3'],
+  ['§1 檢驗3・證據可查與不捏造', '卡片的時間、長度、保留期限都是虛構固定資料；錄音今天到期與已到期照實投影，不顯示任何電話號碼或私人通話內容；草稿頁時間碼沿用 call-mock 可開來源面板（示意播放）。', 'B1–B12、D0、D1、C3'],
+  ['§1 檢驗4・三種聲音與零工程外洩', 'App 畫面只有固定介面字與事實資料（深墨紫）；沒有半形問號、emoji、驚嘆號、ISO 日期、狀態代碼或 contract 詞；缺口與資料表只放右側側欄。', 'App 內全畫面、側欄'],
+  ['§1 硬規則1・動作入口三種', '膠囊（這是業務通話／取消略過／標成私人／先不要／稍後／確認／看全文／加入待辦）、整列可點（首頁略過列、草稿細項、更多動作列、設定列）、48dp 圖示鈕（返回、⋯、✕、展開箭頭、時間碼來源鈕、播放）。沒有長按入口、沒有純文字動作；滑動動作（草稿左滑稍後、歸案卡右滑確認／左滑稍後）都有同義可見按鈕。', '全 29 狀態'],
+  ['§1 硬規則2・顏色單一語義', '墨紫＝主字、主鈕、選取 checkbox；pen 藍＝原話、時間碼、來源面板；done 綠＝已歸到、已加入待辦、已存聯絡人 chip；highlighter 黃＝待查與待確認；record 紅只給首頁開始錄音；now 橘只給下一場；Missy 淡紫只作 Missy 向量與進行中進度格。', '全 29 狀態'],
+  ['§4 防跑版與字級', '412×915 100%／130% 與 360dp 寬 100%／130% 全量測：無橫向溢出、文字不裁切、可點目標 ≥48px（底部面板與清單捲動區可捲動）；日期時間用 no() 不拆行並防孤字。', '全 29 狀態（screenshots/ 與 extra/）'],
+  ['§5 手勢與同義入口・底部面板', '沿用 call-mock 滑卡：草稿卡左滑稍後、歸案卡右滑確認／左滑稍後，全部另有可見按鈕；底部面板白底、24 上圓角、36×4 把手、右上 48dp ✕、scrim、Esc 關閉；「這是私人通話？」面板沿用 card-mock「記住這支電話？」的把手／標題／sunken 預覽列／底部雙膠囊排列。', 'A2–A4、B1–B9、D1–D3、D8'],
+  ['§6 動效與減少動態', '按壓 160ms scale(0.97／0.94)；面板升起 420ms；快訊 200ms 進場；4 秒復原實際計時；勾選「減少動態效果」或系統 prefers-reduced-motion 時只淡入 ≤150ms、不做位移、按壓不縮放。', 'D2–D7、各 sheet、工具列「減少動態效果」'],
+  ['資料前提・模擬邊界', '所有姓名、時間、長度、保留期限、草稿內容全為虛構；不顯示電話號碼；不錄音、不上傳、不刪除、不救回、不略過、不連外部；手機外模擬事件只是示範，不屬於 App 畫面。', '全 29 狀態、側欄']
+];
+
+/* ======================= 可變狀態 ======================= */
+let S = { id: 'A1', k: 1 };
+const scrEl = document.getElementById('screen');
+let snackTimer = null;
+let rescueTimer = null;
+let suppressClickUntil = 0;
+const reducedMotion = () => document.body.classList.contains('rm') || matchMedia('(prefers-reduced-motion: reduce)').matches;
+const srcOf = key => SOURCES[key] || SOURCES.phone;
+
+function fresh() {
+  return {
+    id: 'A1', k: 1, view: 'home', online: true, calls: [], rules: ['r1', 'r2'], drafts: ['d_lin'],
+    snoozed: {}, expandedDraft: null, processing: null, sheet: null, snack: null, undoData: null,
+    rescuing: null, offlineNotice: null, pendingRescue: null, selectedDraftId: null, tab: 'sum',
+    assigned: false, dealName: null, latered: false, assignExpand: null, newName: '', addedTodos: [],
+    playing: false, swipeOpen: null, clock: '16:10'
+  };
+}
+function preset(id) {
+  switch (id) {
+    case 'A1': S.calls = []; S.drafts = ['d_lin']; break;
+    case 'A2': S.calls = ['c1']; S.drafts = ['d_lin']; break;
+    case 'A3': S.calls = ['c1', 'c2', 'c3']; S.drafts = ['d_lin']; break;
+    case 'A4': S.calls = ['c1', 'c2', 'c3', 'c4', 'c5', 'c6', 'c7', 'c8', 'c9']; S.drafts = ['d_lin']; break;
+    case 'A5': S.calls = []; S.drafts = []; S.processing = { callId: 'c1', mode: 'judge' }; break;
+    case 'B1': S.view = 'list'; S.calls = ['c1']; S.drafts = ['d_lin']; break;
+    case 'B2': S.view = 'list'; S.calls = ['c1', 'c2', 'c3']; S.drafts = ['d_lin']; break;
+    case 'B3': S.view = 'list'; S.calls = ['c1', 'c2', 'c3', 'c4', 'c5', 'c6', 'c7', 'c8', 'c9']; S.drafts = ['d_lin']; break;
+    case 'B4': S.view = 'list'; S.calls = ['c2']; S.drafts = ['d_lin']; break;
+    case 'B5': S.view = 'list'; S.calls = ['c1', 'c3', 'c4', 'c5']; S.drafts = ['d_lin']; break;
+    case 'B6': S.view = 'list'; S.calls = ['c8']; S.drafts = ['d_lin']; break;
+    case 'B7': S.view = 'list'; S.calls = ['c9']; S.drafts = ['d_lin']; break;
+    case 'B8': S.view = 'list'; S.calls = ['c1', 'c2']; S.rescuing = 'c1'; S.drafts = ['d_lin']; break;
+    case 'B9': S.view = 'list'; S.calls = ['c1', 'c2']; S.online = false; S.offlineNotice = 'c1'; S.pendingRescue = 'c1'; S.drafts = ['d_lin']; break;
+    case 'B10': S.view = 'list'; S.calls = ['c1']; S.rules = []; S.drafts = ['d_lin']; break;
+    case 'B11': S.view = 'list'; S.calls = ['c1', 'c3']; S.rules = ['r2']; S.snack = { msg: '已取消以後略過 許雅婷' }; S.drafts = ['d_lin']; break;
+    case 'B12': S.view = 'list'; S.calls = ['clin', 'c1']; S.rules = ['rlin', 'r1', 'r2']; S.drafts = []; break;
+    case 'C1': S.view = 'home'; S.calls = []; S.drafts = ['d_lin']; S.processing = { callId: 'c1', mode: 'transcribe' }; break;
+    case 'C2': S.view = 'home'; S.calls = []; S.drafts = ['d_chen', 'd_lin']; break;
+    case 'C3': S.view = 'draft'; S.calls = []; S.drafts = ['d_chen', 'd_lin']; S.selectedDraftId = 'd_chen'; S.tab = 'sum'; break;
+    case 'D0': S.view = 'draft'; S.calls = ['c1']; S.drafts = ['d_lin']; S.selectedDraftId = 'd_lin'; S.tab = 'sum'; break;
+    case 'D1': S.view = 'draft'; S.calls = ['c1']; S.drafts = ['d_lin']; S.selectedDraftId = 'd_lin'; S.tab = 'sum'; S.sheet = { type: 'more', draftId: 'd_lin' }; break;
+    case 'D2': S.view = 'draft'; S.calls = ['c1']; S.drafts = ['d_lin']; S.selectedDraftId = 'd_lin'; S.tab = 'sum'; S.sheet = { type: 'private', draftId: 'd_lin', alwaysSkip: false }; break;
+    case 'D3': S.view = 'draft'; S.calls = ['c1']; S.drafts = ['d_lin']; S.selectedDraftId = 'd_lin'; S.tab = 'sum'; S.sheet = { type: 'private', draftId: 'd_lin', alwaysSkip: true }; break;
+    case 'D4': S.view = 'home'; S.calls = ['clin', 'c1']; S.drafts = []; S.undoData = { draftId: 'd_lin', callId: 'clin', addedRule: null }; S.snack = { msg: '已標成私人通話', undo: 'undoPrivate' }; break;
+    case 'D5': S.view = 'home'; S.calls = ['clin', 'c1']; S.rules = ['rlin', 'r1', 'r2']; S.drafts = []; S.undoData = { draftId: 'd_lin', callId: 'clin', addedRule: 'rlin' }; S.snack = { msg: '已標成私人，以後都略過林美玲', undo: 'undoPrivate' }; break;
+    case 'D6': S.view = 'home'; S.calls = ['c1']; S.drafts = ['d_lin']; break;
+    case 'D7': S.view = 'home'; S.calls = ['clin', 'c1']; S.drafts = []; break;
+    case 'D8': S.view = 'draft'; S.calls = ['c1']; S.drafts = ['d_linyu']; S.selectedDraftId = 'd_linyu'; S.tab = 'sum'; S.sheet = { type: 'private', draftId: 'd_linyu', alwaysSkip: false }; break;
+  }
+}
+function go(id, init) {
+  clearTimeout(snackTimer); snackTimer = null;
+  clearTimeout(rescueTimer); rescueTimer = null;
+  const k = S.k;
+  S = Object.assign(fresh(), { id }, init || {});
+  S.k = k;
+  preset(id);
+  if (init) Object.assign(S, init);
+  S.id = id;
+  render();
+}
+function notify(msg, undo) {
+  S.snack = { msg, undo: undo || null };
+}
+
+/* ======================= 共用片段 ======================= */
+const sbar = time => `<div class="sbar"><span class="tnum">${esc(time)}</span><span>82%</span></div>`;
+const statusChip = () => `<button class="status-chip" data-act="toast" data-msg="待錄（其他示意稿不展開）" aria-label="待錄：其他示意稿不展開"><span class="chip-pill"><span class="status-dot armed" aria-hidden="true"></span>待錄</span></button>`;
+function topbar(o) {
+  return `<header class="topbar ${o.sub ? 'sub' : ''} ${o.back ? 'has-back' : ''}">
+    ${o.back ? `<button class="ib" data-act="${o.back}" aria-label="${esc(o.backLabel || '返回')}">${I.back}</button>` : ''}
+    <h1 class="topbar-title">${o.titleHtml || no(o.title)}</h1>
+    <div class="topbar-right">${o.right || ''}${statusChip()}</div>
+  </header>`;
+}
+function bnav() {
+  return `<nav class="bnav" aria-label="主要導覽">
+    <button class="bnav-tab on" data-act="toast" data-msg="下一步（這裡）"><span class="np">${I.go}</span>下一步</button>
+    <button class="missy-nav-btn" data-act="toast" data-msg="Missy 在這裡（示意）" aria-label="Missy">${missySvg(38, 'IDLE')}</button>
+    <button class="bnav-tab" data-act="toast" data-msg="品牌（示意稿不展開）"><span class="np">${I.brands}</span>品牌</button>
+  </nav>`;
+}
+const fabHtml = () => `<button class="fab-missy" data-act="toast" data-msg="Missy 在這裡（示意）" aria-label="Missy">${missySvg(34, 'IDLE')}</button>`;
+function snackHTML(offset) {
+  if (!S.snack || S.sheet) return '';
+  const b = offset == null ? 24 : offset;
+  const undo = S.snack.undo ? `<button class="pill sm" data-act="${S.snack.undo}">復原</button>` : '';
+  return `<div class="snack-wrap" style="bottom:${b}px" role="status"><div class="snack"><span>${no(S.snack.msg)}</span>${undo}</div></div>`;
+}
+function scheduleSnackTimer() {
+  clearTimeout(snackTimer); snackTimer = null;
+  if (SHOT || !S.snack) return;
+  const undoName = S.snack.undo;
+  snackTimer = setTimeout(() => {
+    if (!S.snack) return;
+    S.snack = null;
+    if (undoName === 'undoPrivate') { S.id = 'D7'; S.undoData = null; }
+    render();
+  }, undoName ? 4000 : 2800);
+}
+function minutesOf(t) { const [h, m] = String(t).split(':').map(Number); return h * 60 + m; }
+function countdownLabel(from, to) {
+  const m = Math.max(0, to - from);
+  if (m < 60) return `還有 ${m} 分鐘`;
+  const h = Math.floor(m / 60), r = m % 60;
+  return r ? `還有 ${h} 小時 ${r} 分鐘` : `還有 ${h} 小時`;
+}
+function chipSource(key) {
+  const s = srcOf(key);
+  return `<span class="chip chip-sunk call-dir">${s.icon}<span>${esc(s.label)}</span></span>`;
+}
+function callIdHtml(c) {
+  if (!c) return '';
+  const label = c.name ? `和${c.name}的通話` : '這通通話';
+  return `<span class="call-id">${chipSource(c.source)}<span class="t-row call-name">${no(label)}</span></span>`;
+}
+function swipeFgStyle() {
+  if (!S.swipeOpen) return '';
+  return ` style="transform:translateX(${S.swipeOpen === 'l' ? -128 : 128}px)"`;
+}
+
+/* ======================= 首頁 ======================= */
+function recSlotHtml(time) {
+  const now = minutesOf(time);
+  return `<div class="dcard next rec-slot">
+    <div class="next-top"><span class="t-lbl next-kicker">下一場</span><span class="t-lbl next-when tnum">${esc(countdownLabel(now, 16 * 60 + 30))}</span></div>
+    <h4 class="t-card">${no('泓宇科技・季度回顧')}</h4>
+    <div class="next-meta tnum"><span class="time">${no('16:30–17:30')}</span><span class="chip chip-sunk">行事曆</span></div>
+    <button class="pill rec lg full" data-act="toast" data-msg="開始錄音（行事曆示意稿不展開）">${esc('開始錄音')}</button>
+  </div>`;
+}
+function procHomeCard(call, mode) {
+  const isJudge = mode === 'judge';
+  const segs = call.segs || 1;
+  const done = isJudge ? 0 : 1;
+  const nowIdx = isJudge ? 0 : Math.min(1, segs - 1);
+  const title = isJudge ? '正在判斷' : '正在轉逐字稿';
+  const meta = isJudge ? `第 1／${segs} 段 · 可以先離開` : `第 ${nowIdx + 1}／${segs} 段 · 可以先離開`;
+  const cells = Array.from({ length: segs }, (_, i) => `<i class="${i < done ? 'ok' : i === nowIdx ? 'now' : ''}"></i>`).join('');
+  return `<section class="card proc-home-card" aria-label="${esc(title)}">
+    <div class="proc-head">
+      <span class="ico-circle small" aria-hidden="true">${srcOf(call.source).icon}</span>
+      <div class="grow">${callIdHtml(call)}<div class="t-meta tnum">${no(call.time)}</div></div>
+    </div>
+    <div class="proc-inner">
+      ${missySvg(48, 'THINK')}
+      <div class="grow"><div class="t-row">${no(title)}</div><div class="t-meta tnum">${no(meta)}</div></div>
+      ${isJudge ? '' : `<button class="pill" data-act="toast" data-msg="處理進度（其他示意稿不展開）">查看</button>`}
+    </div>
+    <div class="seg-bar" style="grid-template-columns:repeat(${segs},minmax(0,1fr))" role="progressbar" aria-label="${esc(title)}，第 ${nowIdx + 1}／${segs} 段" aria-valuemin="0" aria-valuemax="${segs}" aria-valuenow="${done}">${cells}</div>
+  </section>`;
+}
+function draftCardHtml(d) {
+  if (!d) return '';
+  if (S.snoozed[d.id]) {
+    return `<div class="card snooze-card">
+      <div class="t-row">${no('這張通話草稿在稍後')}</div>
+      <div class="t-meta">${no('今天 17:00 再提醒你')}</div>
+      <button class="pill ink" data-act="unsnooze" data-id="${d.id}">現在處理</button>
+    </div>`;
+  }
+  const exp = S.expandedDraft === d.id;
+  const row = (tab, label, meta) => `<button class="tap-row" data-act="openDraft" data-id="${d.id}" data-tab="${tab}"><span class="tap-row-body"><span class="t-row">${no(label)}</span><span class="t-meta">${no(meta)}</span></span>${I.right}</button>`;
+  const rows = `${row('sum', '看全文', '打開這場的摘要')}${row('sum', '待查 1 處', '補一句就好')}${row('todo', `待辦 ${d.todos.length} 張`, '加入後就在待辦清單')}${row('mail', '信稿 1 封', '打開看信稿')}`;
+  const card = `<div class="dcard draft-home">
+    <div class="draft-top">
+      <button class="tap-body" data-act="toggleDraft" data-id="${d.id}" aria-expanded="${exp}" aria-label="${exp ? '收合草稿細項' : '展開草稿細項'}">
+        <span class="dcard-head"><span class="mono m28 ${d.monoCls}" aria-hidden="true">${esc(d.mono)}</span><span class="t-meta" style="color:var(--ink);font-weight:500">${esc(d.brand)}</span></span>
+        <span class="t-meta tnum" style="color:var(--ink)">${no(d.time)}</span>
+        <span class="t-card">${no('通話草稿好了')}</span>
+        ${callIdHtml({ source: d.source, name: d.name })}
+        <span class="t-body">${no(d.conclusion)}</span>
+        <span class="t-meta tnum">${d.countsHtml}</span>
+      </button>
+      <button class="ib" data-act="openMore" data-id="${d.id}" aria-label="草稿更多動作">${I.more}</button>
+    </div>
+    ${exp ? `<div class="in-exp">${rows}</div>` : `<div class="draft-peek" aria-hidden="true"><span class="pk-txt"><span class="t-row">待查 1 處</span><span class="t-meta">補一句就好</span></span>${I.right}</div>`}
+    <div class="draft-acts">
+      <div class="acts-row"><button class="pill" data-act="snooze" data-id="${d.id}">稍後</button><button class="pill lg" data-act="openDraft" data-id="${d.id}" data-tab="sum">逐項處理（${d.items} 項）</button></div>
+      <button class="draft-expand" data-act="toggleDraft" data-id="${d.id}" aria-label="${exp ? '收合草稿細項' : '展開草稿細項'}" aria-expanded="${exp}"><span class="arrow ${exp ? 'up' : ''}">${I.down}</span></button>
+    </div>
+  </div>`;
+  return `<div class="sw r24" data-swipe="draft" data-id="${d.id}">
+    <div class="sw-tray single" aria-hidden="true"><button class="tr-l" tabindex="-1" data-act="snooze" data-id="${d.id}">${no('稍後')}<small>${no('今天 17:00')}</small></button></div>
+    <div class="sw-fg"${swipeFgStyle()}>${card}</div>
+  </div>`;
+}
+function skipEntryHtml() {
+  const n = S.calls.length;
+  return `<button class="tap-row skip-entry" data-act="openSkip" aria-label="${esc('略過 ' + n + ' 通私人通話，查看清單')}">
+    <span class="skip-ico" aria-hidden="true">${I.lock}</span>
+    <span class="tap-row-body"><span class="t-row skip-txt">${no('略過 ' + n + ' 通私人通話')}</span></span>
+    ${I.right}
+  </button>`;
+}
+function homeView() {
+  const time = S.clock || '16:10';
+  const proc = S.processing ? CALLS[S.processing.callId] : null;
+  const pending = S.drafts.length + (proc ? 1 : 0);
+  return `<div class="sky-bg"></div><div class="ghost-word" aria-hidden="true">${pending ? pending : '✓'}</div>${sbar(time)}
+  <header class="topbar"><h1 class="topbar-title">${no('下一步')}</h1><div class="topbar-right">
+    <button class="ib" data-act="toast" data-msg="行事曆（其他示意稿不展開）" aria-label="行事曆">${I.cal}</button>
+    <button class="ib" data-act="toast" data-msg="設定（其他示意稿不展開）" aria-label="設定">${I.tune}</button>
+    ${statusChip()}
+  </div></header>
+  <div class="pscr with-nav">
+    ${recSlotHtml(time)}
+    ${proc ? `<div class="sec-label"><span class="t-sec">${no('正在處理')}</span></div>${procHomeCard(proc, S.processing.mode)}` : ''}
+    ${S.drafts.length ? `<div class="sec-label"><span class="t-sec">${no('草稿')}</span><span class="t-lbl tnum">${no(S.drafts.length + ' 張')}</span></div>${S.drafts.map(id => draftCardHtml(DRAFTS[id])).join('')}` : ''}
+    ${S.calls.length ? skipEntryHtml() : ''}
+  </div>
+  ${bnav()}${overlayHTML()}${snackHTML(96)}`;
+}
+
+/* ======================= 略過清單 ======================= */
+function retentionLine(c) {
+  if (c.expire === 'expired') return `<div class="keep-line t-meta skip-ret expired">${I.clockOff}<span>${no('錄音已到期（' + c.expires + '）')}</span></div>`;
+  if (c.expire === 'today') return `<div class="keep-line t-meta skip-ret today">${I.clock}<span>${no('錄音保留到今天（' + c.expires + '）')}</span></div>`;
+  return `<div class="keep-line t-meta skip-ret">${I.clock}<span>${no('錄音保留到 ' + c.expires)}</span></div>`;
+}
+function skipCardHtml(c) {
+  const s = srcOf(c.source);
+  const expired = c.expire === 'expired';
+  const busy = S.rescuing === c.id;
+  const name = c.name || '未知來電';
+  const action = expired
+    ? `<span class="chip chip-sunk">${no('只剩紀錄')}</span>`
+    : `<button class="pill" data-act="rescue" data-id="${c.id}" ${busy ? 'disabled aria-busy="true"' : ''}>${esc(busy ? '正在救回…' : '這是業務通話')}</button>`;
+  const notice = S.offlineNotice === c.id
+    ? `<div class="offline-note grow-in" role="status">${I.wifiOff}<span class="t-meta">${no('沒有網路，先留著；連上網就會開始處理')}</span></div>`
+    : '';
+  return `<article class="card skip-card${busy ? ' busy' : ''}" data-call="${c.id}" aria-label="${esc(name + '，' + s.label + '，' + c.time + '，' + c.dur)}">
+    <div class="skip-head">
+      <span class="ico-circle small" aria-hidden="true">${s.icon}</span>
+      <div class="grow">
+        <div class="dcard-head">${chipSource(c.source)}</div>
+        <h2 class="t-card skip-name">${no(name)}</h2>
+        <div class="t-meta tnum">${no(c.time + ' · ' + c.dur)}</div>
+      </div>
+    </div>
+    <div class="skip-foot">${retentionLine(c)}${action}</div>
+    ${notice}
+  </article>`;
+}
+function ruleRowHtml(r) {
+  const s = srcOf(r.source);
+  return `<div class="rule-row" data-rule="${r.id}">
+    <span class="ico-circle small" aria-hidden="true">${s.icon}</span>
+    <div class="grow"><div class="t-row">${no(r.name)}</div><div class="t-meta">${esc(s.label)}</div></div>
+    <button class="pill" data-act="cancelRule" data-id="${r.id}" aria-label="${esc('取消以後都略過 ' + r.name)}">取消略過</button>
+  </div>`;
+}
+function skipListView() {
+  const time = S.clock || '16:10';
+  const list = S.calls.map(id => CALLS[id]).filter(Boolean);
+  const rules = S.rules.map(id => RULES[id]).filter(Boolean);
+  const cards = list.length ? list.map(skipCardHtml).join('') : `<div class="card empty-card"><div class="t-row">${no('目前沒有略過的私人通話')}</div></div>`;
+  const rulesHtml = rules.length
+    ? `<section class="card rule-card" aria-label="以後都略過對象">${rules.map(ruleRowHtml).join('')}</section>`
+    : `<div class="card empty-card"><div class="t-row">${no('目前沒有以後都略過的人')}</div></div>`;
+  return `${sbar(time)}${topbar({ title: '略過的私人通話', sub: true, back: 'backHome' })}
+  <div class="pscr no-nav has-fab">
+    ${cards}
+    <div class="sec-label skip-sec"><span class="t-sec">${no('以後都略過')}</span><span class="t-lbl tnum">${no(rules.length + ' 人')}</span></div>
+    ${rulesHtml}
+  </div>${fabHtml()}${overlayHTML()}${snackHTML(88)}`;
+}
+
+/* ======================= 通話草稿（沿用 call-mock） ======================= */
+function draftHeadHtml(d) {
+  return `<div class="draft-head">
+    <span class="mono m40 ${d.monoCls}" aria-hidden="true">${esc(d.mono)}</span>
+    <div class="grow">
+      <div class="t-entity">${no(d.label)}</div>
+      <div class="meta-line">${chipSource(d.source)}<span class="t-meta tnum">${no(d.time + ' · ' + d.dur)}</span>${d.savedContact ? `<span class="chip chip-sunk">${I.checkSmall}已存成聯絡人</span>` : ''}</div>
+      <div class="keep-line t-meta">${I.clock}<span>${no('原音保留到 ' + d.expires)}</span></div>
+    </div>
+  </div>`;
+}
+function assignBlockHtml(d) {
+  if (S.latered) {
+    return `<div class="confirm-card">
+      <div class="later-strip"><span class="chip chip-sunk">${I.clock}稍後</span><span class="t-row">${no('今天 17:00 再問你一次')}</span><button class="pill sm" data-act="undoLater">復原</button></div>
+    </div>`;
+  }
+  const deal = S.dealName || d.deal;
+  if (S.assigned) {
+    return `<div class="confirm-card grow-in">
+      <div class="done-strip"><span class="chip chip-done">${I.checkSmall}已歸到</span><span class="t-row">${no(deal)}</span></div>
+      <div class="t-meta">${no('沿用既有歸案；草稿、待辦與信稿都留在這一案。')}</div>
+    </div>`;
+  }
+  const inner = `<div class="confirm-card" role="group" aria-roledescription="歸案卡，可右滑確認歸入、左滑稍後；也可用下方按鈕">
+    <div class="assign-kicker"><span class="t-lbl">${no('這場是')}</span><span class="chip chip-sunk">系統猜的</span></div>
+    <h2 class="t-card">${no(deal)}</h2>
+    <div class="acts-row">
+      <button class="pill" data-act="assignLater">稍後</button>
+      <button class="pill ${S.assignExpand === 'pick' ? 'on' : ''}" data-act="toggleExpand" data-v="pick" aria-expanded="${S.assignExpand === 'pick'}">改選</button>
+      <button class="pill ${S.assignExpand === 'new' ? 'on' : ''}" data-act="toggleExpand" data-v="new" aria-expanded="${S.assignExpand === 'new'}">開新案</button>
+      <button class="pill ink" data-act="assignConfirm">確認</button>
+    </div>
+    ${S.assignExpand === 'pick' ? `<div class="in-exp grow-in">
+      <div class="t-lbl" style="padding:8px 8px 0">同品牌另一案</div>
+      <button class="opt-row" data-act="pickDeal" data-name="${esc(d.brand + '・' + d.altDeal)}"><span class="mono m28 ${d.monoCls}" aria-hidden="true">${esc(d.mono)}</span><span class="grow"><span class="t-row">${no(d.brand + '・' + d.altDeal)}</span><span class="t-meta">另有 2 項事實與 2 張待辦</span></span>${I.right}</button>
+      <button class="opt-row" data-act="toggleExpand" data-v="new"><span class="opt-ico">${I.plus}</span><span class="grow"><span class="t-row">開新案</span></span>${I.right}</button>
+    </div>` : ''}
+    ${S.assignExpand === 'new' ? `<div class="in-exp grow-in" style="padding:12px">
+      <div class="t-lbl">開新案</div>
+      <div class="sugg-line"><span class="chip chip-sunk">${I.bulb}Missy 建議</span>${d.newSuggestions.map(v => `<button class="pill sm" data-act="setNewName" data-v="${esc(v)}">${esc(v)}</button>`).join('')}</div>
+      <label class="field-lab" for="newName">短名稱</label>
+      <input id="newName" class="inline-in" data-input="newName" value="${esc(S.newName)}" autocomplete="off" aria-label="新案的短名稱">
+      <div class="acts-row"><button class="pill" data-act="toggleExpand" data-v="new">收起</button><button class="pill ink" data-act="createDeal" ${S.newName.trim() ? '' : 'disabled'}>建立新案</button></div>
+    </div>` : ''}
+  </div>`;
+  return `<div class="sw r24" data-swipe="assign" data-id="assign">
+    <div class="sw-tray" aria-hidden="true">
+      <button class="tr-l" tabindex="-1" data-act="assignLater">${no('稍後')}<small>${no('今天 17:00')}</small></button>
+      <button class="tr-r" tabindex="-1" data-act="assignConfirm">${no('確認歸入')}<small>${no(deal)}</small></button>
+    </div>
+    <div class="sw-fg"${swipeFgStyle()}>${inner}</div>
+  </div>`;
+}
+function tcBtn(tc, label) {
+  const aria = label ? `${label} ${tc}，打開來源面板` : `時間碼 ${tc}，打開來源面板`;
+  return `<button class="hit48 tc-btn" data-act="openSource" data-tc="${esc(tc)}" aria-label="${esc(aria)}"><span class="timecode-vis tnum">${label ? esc(label + ' ') : ''}${esc(tc)}</span></button>`;
+}
+function sumTab(d) {
+  return `<div class="ink-card"><div class="t-micro" style="color:rgba(255,255,255,0.72)">結論</div><div class="t-card">${no(d.conclusion)}</div></div>
+  <div class="t-sec" style="margin:8px 0 8px">${no('重點')}</div>
+  <div class="pt-list">${d.points.map(p => `<div class="pt"><div class="t-body">${no(p.t)}</div><div class="src">${tcBtn(p.tc)}</div></div>`).join('')}</div>
+  <div class="check-box">
+    <div class="t-row">${no(d.pendingTitle)}</div>
+    <div class="t-meta">${no(d.pendingHint)}</div>
+    <button class="check-btn" data-act="openSource" data-tc="${esc(d.pendingTc)}"><span class="grow">${no('看原話 ' + d.pendingTc)}</span>${I.right}</button>
+  </div>
+  <div class="sugg"><div class="lbl">${I.bulb}${no('Missy 建議')}</div><div class="t-body">${no(d.suggestion)}</div></div>`;
+}
+function medTab(d) {
+  return `<div class="frame-head"><span class="t-lbl ink-text">${no('框架')}</span><span class="chip chip-sunk">MEDDIC</span><span class="t-lbl tnum">4／6 有依據</span></div>
+  <div class="ev-bar full" aria-hidden="true"><span class="ev-seg pen"></span><span class="ev-seg pen"></span><span class="ev-seg pen"></span><span class="ev-seg gap"></span><span class="ev-seg hl"></span><span class="ev-seg pen"></span></div>
+  <div class="t-meta" style="margin:8px 0 14px">${no('4 段有原話 · 1 段待確認 · 1 段缺口')}</div>
+  <div class="task-row">
+    <div class="dcard-head"><span class="facet-key">D</span><span class="t-lbl ink-text">${no('決策標準')}</span></div>
+    <div class="t-body">${no(d.meddicPoint)}</div>
+    <div class="src-row">${tcBtn(d.points[1].tc)}</div>
+  </div>
+  <div class="sugg"><div class="lbl">${I.bulb}${no('Missy 建議')}</div><div class="t-body">${no(d.meddicSuggestion)}</div></div>`;
+}
+function todoTab(d) {
+  return `<div class="t-meta" style="margin-bottom:8px">${no('草稿整理的待辦；加入後才會進待辦清單。')}</div>` + d.todos.map(t => {
+    const done = S.addedTodos.includes(d.id + ':' + t.id);
+    if (done) return `<div class="task-row added"><div class="t-row">${no(t.text)}</div><div class="task-meta"><span class="chip chip-done">${I.checkSmall}已加入待辦</span><span class="t-meta tnum">${no(t.due)}</span></div></div>`;
+    return `<div class="task-row"><div class="t-row">${no(t.text)}</div><div class="task-meta"><span class="t-meta tnum">${no(t.due)}</span>${tcBtn(t.tc)}</div><div class="acts-row"><button class="pill" data-act="addTodo" data-id="${esc(t.id)}">加入待辦</button></div></div>`;
+  }).join('');
+}
+function mailTab(d) {
+  return `<div class="mail-card">
+    <div class="slot-row"><span class="t-micro">${no('信稿 · Email')}</span><span class="chip chip-sunk">${no('Missy 起草')}</span></div>
+    <div class="env-grid">
+      <div class="env-row"><span class="t-meta">${no('收件')}</span><span>${esc(d.mail.to)}</span></div>
+      <div class="env-row"><span class="t-meta">${no('主旨')}</span><span style="font-weight:500">${no(d.mail.subject)}</span></div>
+    </div>
+    <div class="hairline"></div>
+    <div class="mail-body">${d.mail.paras.map(p => `<p>${no(p)}</p>`).join('')}</div>
+    <div class="t-meta">${no('寄出沿用 T3 核對流程；本示意稿不示範寄出。')}</div>
+  </div>`;
+}
+function draftView() {
+  const d = DRAFTS[S.selectedDraftId] || DRAFTS.d_lin;
+  const time = S.clock || '16:10';
+  const tabDefs = [['sum', '摘要'], ['med', 'MEDDIC'], ['todo', '待辦'], ['mail', '信稿'], ['tr', '逐字稿']];
+  const tabs = tabDefs.map(([k, l]) => `<button class="st-tab ${S.tab === k ? 'on' : ''}" role="tab" aria-selected="${S.tab === k}" data-act="tab" data-tab="${k}">${esc(l)}</button>`).join('');
+  const body = S.tab === 'med' ? medTab(d) : S.tab === 'todo' ? todoTab(d) : S.tab === 'mail' ? mailTab(d) : sumTab(d);
+  return `${sbar(time)}${topbar({ title: '通話草稿', sub: true, back: 'backHome', right: `<button class="ib" data-act="openMore" data-id="${d.id}" aria-label="草稿更多動作">${I.more}</button>` })}
+  <div class="pscr no-nav has-fab">
+    ${draftHeadHtml(d)}
+    ${assignBlockHtml(d)}
+    <div class="sticky-tabs" role="tablist" aria-label="通話草稿分頁">${tabs}</div>
+    <div class="tab-body">${body}</div>
+  </div>${fabHtml()}${overlayHTML()}${snackHTML(88)}`;
+}
+function transcriptView() {
+  const d = DRAFTS[S.selectedDraftId] || DRAFTS.d_lin;
+  const time = S.clock || '16:10';
+  return `${sbar(time)}${topbar({ title: '逐字稿', sub: true, back: 'backToDraft' })}
+  <div class="pscr no-nav has-fab">
+    <div class="draft-head">
+      <span class="mono m40 ${d.monoCls}" aria-hidden="true">${esc(d.mono)}</span>
+      <div class="grow">
+        <div class="t-entity">${no(d.label)}</div>
+        <div class="meta-line">${chipSource(d.source)}<span class="t-meta tnum">${no(d.time + ' · ' + d.dur)}</span></div>
+        <div class="keep-line t-meta">${I.clock}<span>${no('逐字稿保留到 ' + d.transcriptUntil + '，只在這支手機')}</span></div>
+      </div>
+    </div>
+    <div class="pt-list transcript-list">
+      ${d.lines.map(l => `<div class="tr-line"><div class="tr-meta"><span class="spk-chip">${esc(l.sp)}</span>${tcBtn(l.t)}</div><div class="tr-text">${no(l.text)}</div></div>`).join('')}
+    </div>
+  </div>${fabHtml()}${overlayHTML()}${snackHTML(88)}`;
+}
+
+/* ======================= 底部面板 ======================= */
+function sheetWrap(title, bodyHtml, actionsHtml, bodyStyle, bodyClass) {
+  return `<div class="sheet-scrim" data-act="closeSheet"></div>
+  <div class="missy-sheet sheet-in" role="dialog" aria-modal="true" aria-label="${esc(title)}">
+    <div class="sheet-handle"></div>
+    <div class="sheet-head"><h4>${esc(title)}</h4><button class="ib" data-act="closeSheet" aria-label="關閉">${I.close}</button></div>
+    <div class="sheet-body${bodyClass ? ' ' + bodyClass : ''}"${bodyStyle ? ` style="${bodyStyle}"` : ''}>${bodyHtml}</div>
+    ${actionsHtml ? `<div class="sheet-actions">${actionsHtml}</div>` : ''}
+  </div>`;
+}
+function moreSheetHTML() {
+  const d = DRAFTS[S.sheet.draftId] || DRAFTS[S.selectedDraftId] || DRAFTS.d_lin;
+  return sheetWrap('更多動作', `
+    <button class="tap-row" data-act="openDraftFromMore" data-id="${d.id}"><span class="tap-row-body"><span class="t-row">${no('看全文')}</span><span class="t-meta">${no('打開這場的摘要')}</span></span>${I.right}</button>
+    <button class="tap-row" data-act="snooze" data-id="${d.id}"><span class="tap-row-body"><span class="t-row">${no('稍後')}</span><span class="t-meta">${no('今天 17:00 再提醒你')}</span></span>${I.right}</button>
+    <button class="tap-row" data-act="askPrivate" data-id="${d.id}"><span class="tap-row-body"><span class="t-row">${no('這是私人通話')}</span><span class="t-meta">${no('草稿與逐字稿會刪掉')}</span></span>${I.right}</button>
+  `, '', '', 'more-list');
+}
+function privateSheetHTML() {
+  const d = DRAFTS[S.sheet.draftId] || DRAFTS.d_lin;
+  const s = srcOf(d.source);
+  const always = !!S.sheet.alwaysSkip && !d.savedContact;
+  const option = d.savedContact
+    ? `<div class="check-row disabled" aria-disabled="true"><span class="checkbox" aria-hidden="true"></span><span class="grow"><span class="t-row">${no('以後都略過這個人')}</span><span class="t-meta">${no('已存成聯絡人，不會略過')}</span></span></div>`
+    : `<button class="check-row" role="checkbox" aria-checked="${always}" data-act="toggleAlwaysSkip"><span class="checkbox ${always ? 'on' : ''}" aria-hidden="true">${always ? I.checkSmall : ''}</span><span class="grow"><span class="t-row">${no('以後都略過這個人')}</span><span class="t-meta">${no('只存在這支手機')}</span></span></button>`;
+  return `<div class="sheet-scrim" data-act="closeSheet"></div>
+  <div class="missy-sheet sheet-in" role="dialog" aria-modal="true" aria-label="這是私人通話？">
+    <div class="sheet-handle"></div>
+    <div class="sheet-head"><div class="grow"><h4>${no('這是私人通話？')}</h4></div><button class="ib" data-act="closeSheet" aria-label="關閉">${I.close}</button></div>
+    <div class="sheet-body">
+      <div class="t-meta">${no('草稿與逐字稿會刪掉')}</div>
+      <div class="call-preview">
+        <span class="ico-circle small" aria-hidden="true">${s.icon}</span>
+        <div class="grow"><div class="t-row">${no(d.name)}</div><div class="t-meta tnum">${no(s.label + ' · ' + d.time + ' · ' + d.dur)}</div></div>
+      </div>
+      ${option}
+      <div class="sheet-acts">
+        <button class="pill lg" data-act="closeSheet">先不要</button>
+        <button class="pill ink lg" data-act="confirmPrivate">標成私人</button>
+      </div>
+    </div>
+  </div>`;
+}
+function sourceSheetHTML() {
+  const d = DRAFTS[S.sheet.draftId] || DRAFTS[S.selectedDraftId] || DRAFTS.d_lin;
+  const line = d.lines.find(l => l.t === S.sheet.tc) || d.lines[0];
+  const speaker = line.sp === '我' ? '這句是你說的' : `這句是 ${line.sp} 說的`;
+  return sheetWrap('來源 · ' + line.t, `
+    <div class="t-meta tnum">${no(d.date + ' ' + d.start + ' · ' + d.brand)}</div>
+    <div class="quote">「${no(line.text)}」</div>
+    <div class="player">
+      <button class="ib" data-act="togglePlay" aria-label="${S.playing ? '暫停原音（模擬）' : '播放原音（模擬）'}">${S.playing ? I.pause : I.play}</button>
+      <div class="bar"><i style="width:${S.playing ? 68 : 30}%"></i></div>
+      <span class="t-micro tnum" style="color:var(--pen)">${S.playing ? '播放中（模擬）' : esc(line.t)}</span>
+    </div>
+    <div class="t-meta">${no(speaker)}</div>
+    <div class="keep-line t-meta">${I.clock}<span>${no('原音保留到 ' + d.expires + '，之後只留逐字稿')}</span></div>
+  `, '');
+}
+function overlayHTML() {
+  if (!S.sheet) return '';
+  if (S.sheet.type === 'source') return sourceSheetHTML();
+  if (S.sheet.type === 'more') return moreSheetHTML();
+  if (S.sheet.type === 'private') return privateSheetHTML();
+  return '';
+}
+
+/* ======================= 路由、救回與動作 ======================= */
+function completeRescue(id) {
+  clearTimeout(rescueTimer); rescueTimer = null;
+  if (!CALLS[id]) { render(); return; }
+  const calls = S.calls.filter(x => x !== id);
+  const rules = S.rules.slice(), drafts = S.drafts.slice(), online = S.online, snoozed = S.snoozed;
+  go('C1', { calls, rules, drafts, online, snoozed, processing: { callId: id, mode: 'transcribe' }, view: 'home' });
+}
+function homeStateId(extra) {
+  if (S.processing) return 'A5';
+  const n = S.calls.length;
+  if (!n) return S.drafts.length ? 'A1' : 'D7';
+  return n === 1 ? 'A2' : n <= 3 ? 'A3' : 'A4';
+}
+function openDraftPage(id, tab) {
+  const cur = { calls: S.calls.slice(), rules: S.rules.slice(), drafts: S.drafts.slice(), online: S.online, snoozed: S.snoozed, selectedDraftId: id, tab: tab || 'sum', sheet: null, view: 'draft', expandedDraft: null, swipeOpen: null };
+  const target = id === 'd_chen' ? 'C3' : 'D0';
+  go(target, cur);
+}
+const ACT = {
+  toast: t => { notify(t.dataset.msg || '示意稿'); render(); },
+  openSkip: () => {
+    const data = { calls: S.calls.slice(), rules: S.rules.slice(), drafts: S.drafts.slice(), online: S.online, snoozed: S.snoozed };
+    const target = S.calls.length >= 5 ? 'B3' : S.calls.length >= 2 ? 'B2' : 'B1';
+    go(target, data);
+  },
+  backHome: () => {
+    const data = { calls: S.calls.slice(), rules: S.rules.slice(), drafts: S.drafts.slice(), online: S.online, snoozed: S.snoozed, processing: S.processing, pendingRescue: S.pendingRescue, offlineNotice: S.offlineNotice, view: 'home', sheet: null };
+    go(homeStateId(data), data);
+  },
+  rescue: t => {
+    const id = t.dataset.id; const c = CALLS[id];
+    if (!c || c.expire === 'expired' || S.rescuing) return;
+    if (!S.online) {
+      S.offlineNotice = id; S.pendingRescue = id; S.snack = null;
+      render();
+      return;
+    }
+    S.rescuing = id; S.offlineNotice = null; S.pendingRescue = null;
+    render();
+    if (!SHOT) {
+      clearTimeout(rescueTimer);
+      rescueTimer = setTimeout(() => completeRescue(id), reducedMotion() ? 200 : 900);
+    }
+  },
+  backToDraft: () => { S.view = 'draft'; S.tab = 'sum'; S.sheet = null; render(); },
+  openMore: t => { S.sheet = { type: 'more', draftId: t.dataset.id || S.selectedDraftId || S.drafts[0] || 'd_lin' }; render(); },
+  askPrivate: t => { S.sheet = { type: 'private', draftId: t.dataset.id || (S.sheet && S.sheet.draftId) || S.selectedDraftId || S.drafts[0] || 'd_lin', alwaysSkip: false }; render(); },
+  toggleAlwaysSkip: () => { if (!S.sheet || S.sheet.type !== 'private') return; const d = DRAFTS[S.sheet.draftId]; if (d && d.savedContact) return; S.sheet.alwaysSkip = !S.sheet.alwaysSkip; render(); },
+  confirmPrivate: () => {
+    const sheet = S.sheet; if (!sheet || sheet.type !== 'private') return;
+    const d = DRAFTS[sheet.draftId]; if (!d) return;
+    const alwaysSkip = !!sheet.alwaysSkip && !d.savedContact;
+    const drafts = S.drafts.filter(x => x !== d.id);
+    const calls = S.calls.slice(); if (!calls.includes(d.callId)) calls.unshift(d.callId);
+    const rules = S.rules.slice(); let addedRule = null;
+    if (alwaysSkip && d.ruleId && RULES[d.ruleId] && !rules.includes(d.ruleId)) { rules.unshift(d.ruleId); addedRule = d.ruleId; }
+    const undoData = { draftId: d.id, callId: d.callId, addedRule };
+    const msg = alwaysSkip ? ('已標成私人，以後都略過' + d.name) : '已標成私人通話';
+    go(alwaysSkip ? 'D5' : 'D4', { calls, rules, drafts, online: S.online, snoozed: S.snoozed, view: 'home', sheet: null, undoData, snack: { msg, undo: 'undoPrivate' } });
+  },
+  undoPrivate: () => {
+    const u = S.undoData; if (!u) return;
+    const drafts = S.drafts.slice(); if (!drafts.includes(u.draftId)) drafts.unshift(u.draftId);
+    const calls = S.calls.filter(x => x !== u.callId);
+    const rules = S.rules.filter(x => x !== u.addedRule);
+    go('D6', { calls, rules, drafts, online: S.online, snoozed: S.snoozed, view: 'home', snack: { msg: '已復原通話草稿' }, undoData: null });
+  },
+  snooze: t => {
+    const id = (t && t.dataset && t.dataset.id) || (S.sheet && S.sheet.draftId) || S.selectedDraftId || S.drafts[0];
+    if (!id) return;
+    const snoozed = Object.assign({}, S.snoozed, { [id]: true });
+    const undoData = { draftId: id };
+    const data = { calls: S.calls.slice(), rules: S.rules.slice(), drafts: S.drafts.slice(), online: S.online, snoozed, view: 'home', sheet: null, undoData, snack: { msg: '已移到稍後，今天 17:00 再提醒你', undo: 'undoSnooze' } };
+    go(homeStateId(data), data);
+  },
+  undoSnooze: () => {
+    const u = S.undoData; if (!u) return;
+    const snoozed = Object.assign({}, S.snoozed); delete snoozed[u.draftId];
+    S.snoozed = snoozed; S.undoData = null; S.snack = { msg: '已回到草稿' }; render();
+  },
+  unsnooze: t => {
+    const id = t.dataset.id; const snoozed = Object.assign({}, S.snoozed); delete snoozed[id];
+    S.snoozed = snoozed; S.snack = null; render();
+  },
+  toggleDraft: t => { const id = t.dataset.id; S.expandedDraft = S.expandedDraft === id ? null : id; render(); },
+  openDraft: t => {
+    const id = t.dataset.id || S.drafts[0]; const tab = t.dataset.tab || 'sum';
+    if (tab === 'tr') { S.selectedDraftId = id; S.view = 'transcript'; S.tab = 'tr'; S.sheet = null; render(); return; }
+    openDraftPage(id, tab);
+  },
+  openDraftFromMore: t => { const id = t.dataset.id || (S.sheet && S.sheet.draftId) || S.selectedDraftId; S.sheet = null; openDraftPage(id, 'sum'); },
+  tab: t => {
+    const tab = t.dataset.tab;
+    if (tab === 'tr') { S.view = 'transcript'; S.tab = 'tr'; S.sheet = null; render(); return; }
+    S.tab = tab; S.swipeOpen = null; render();
+  },
+  openSource: t => { S.sheet = { type: 'source', draftId: S.selectedDraftId || 'd_lin', tc: t.dataset.tc }; S.playing = false; render(); },
+  togglePlay: () => { S.playing = !S.playing; render(); },
+  assignConfirm: () => {
+    const d = DRAFTS[S.selectedDraftId] || DRAFTS.d_lin; if (S.assigned) return;
+    const deal = S.dealName || d.deal;
+    S.assigned = true; S.latered = false; S.assignExpand = null; S.swipeOpen = null;
+    notify(`已歸到〈${deal}〉`, 'undoAssign'); render();
+  },
+  assignLater: () => { S.latered = true; S.assigned = false; S.assignExpand = null; S.swipeOpen = null; notify('已稍後這張歸案卡，今天 17:00 再問'); render(); },
+  undoLater: () => { S.latered = false; S.snack = null; render(); },
+  undoAssign: () => { S.assigned = false; S.latered = false; S.dealName = null; S.assignExpand = null; S.snack = null; render(); },
+  toggleExpand: t => { const v = t.dataset.v; S.assignExpand = S.assignExpand === v ? null : v; S.swipeOpen = null; render(); },
+  setNewName: t => { S.newName = t.dataset.v || ''; render(); },
+  createDeal: () => {
+    const d = DRAFTS[S.selectedDraftId] || DRAFTS.d_lin; const nm = S.newName.trim(); if (!nm) return;
+    S.dealName = d.brand + '・' + nm; S.assigned = true; S.latered = false; S.assignExpand = null; S.swipeOpen = null;
+    notify(`已建立並歸到〈${S.dealName}〉`, 'undoAssign'); render();
+  },
+  pickDeal: t => {
+    S.dealName = t.dataset.name; S.assigned = true; S.latered = false; S.assignExpand = null; S.swipeOpen = null;
+    notify(`已移到〈${S.dealName}〉`, 'undoAssign'); render();
+  },
+  addTodo: t => {
+    const d = DRAFTS[S.selectedDraftId] || DRAFTS.d_lin; const key = d.id + ':' + t.dataset.id;
+    if (!S.addedTodos.includes(key)) S.addedTodos.push(key);
+    notify('已加入待辦'); render();
+  },
+  cancelRule: t => {
+    const id = t.dataset.id; const rule = RULES[id];
+    const rules = S.rules.filter(x => x !== id);
+    go('B11', { calls: S.calls.slice(), rules, drafts: S.drafts.slice(), online: S.online, snoozed: S.snoozed, view: 'list', snack: { msg: `已取消以後略過 ${rule ? rule.name : ''}` } });
+  },
+  closeSheet: () => { S.sheet = null; S.playing = false; render(); }
+};
+
+/* ======================= 滑卡（沿用 call-mock 門檻與同義按鈕） ======================= */
+function doSwipe(kind, dir, id) {
+  if (kind === 'assign') { if (dir === 'r') ACT.assignConfirm(); else ACT.assignLater(); }
+  else if (kind === 'draft' && dir === 'l') ACT.snooze({ dataset: { id } });
+}
+function bindSwipes() {
+  scrEl.querySelectorAll('[data-swipe]').forEach(el => {
+    const kind = el.dataset.swipe;
+    const id = el.dataset.id;
+    const fg = el.querySelector('.sw-fg');
+    if (!fg) return;
+    let st = null;
+    el.addEventListener('pointerdown', e => {
+      if (e.pointerType === 'mouse' && e.button !== 0) return;
+      if (e.target.closest('input, textarea')) return;
+      st = { x: e.clientX, y: e.clientY, t: performance.now(), lastT: performance.now(), dx: 0, id: e.pointerId, lock: false, cancel: false };
+    });
+    el.addEventListener('pointermove', e => {
+      if (!st || e.pointerId !== st.id) return;
+      const dx = e.clientX - st.x, dy = e.clientY - st.y;
+      st.dx = dx; st.lastT = performance.now();
+      if (!st.lock && !st.cancel) {
+        if (Math.abs(dy) > 12 && Math.abs(dy) > Math.abs(dx)) { st.cancel = true; return; }
+        if (Math.abs(dx) > 10 && Math.abs(dx) > Math.abs(dy) * 1.2) {
+          if (kind === 'draft' && dx > 0) { st.cancel = true; return; }
+          st.lock = true;
+          try { el.setPointerCapture(e.pointerId); } catch (_) {}
+          el.classList.add('dragging');
+        }
+      }
+      if (st.cancel || !st.lock) return;
+      if (!reducedMotion()) {
+        const w = el.offsetWidth || 380;
+        let lim = Math.max(-w * 0.6, Math.min(w * 0.6, dx));
+        if (kind === 'draft' && lim > 0) lim = 0;
+        fg.style.transition = 'none';
+        fg.style.transform = `translateX(${lim}px)`;
+      }
+    });
+    const end = e => {
+      if (!st || e.pointerId !== st.id) return;
+      const s = st; st = null;
+      el.classList.remove('dragging');
+      if (!s.lock || s.cancel) return;
+      const dx = s.dx || 0, dt = Math.max(1, (s.lastT || performance.now()) - s.t), v = Math.abs(dx) / dt;
+      const w = el.offsetWidth || 380;
+      suppressClickUntil = performance.now() + 220;
+      const crossed = Math.abs(dx) > w * 0.4 || (v > 0.6 && Math.abs(dx) > 60);
+      if (crossed) {
+        const dir = dx < 0 ? 'l' : 'r';
+        fg.style.transition = reducedMotion() ? 'none' : 'transform 160ms ease-out';
+        fg.style.transform = `translateX(${dx < 0 ? '-128px' : '128px'})`;
+        if (reducedMotion() || SHOT) { doSwipe(kind, dir, id); return; }
+        setTimeout(() => doSwipe(kind, dir, id), 160);
+      } else if (Math.abs(dx) >= 48) {
+        const dir = dx < 0 ? 'l' : 'r';
+        fg.style.transition = reducedMotion() ? 'none' : 'transform 200ms var(--ease-enter)';
+        fg.style.transform = `translateX(${dir === 'l' ? '-128px' : '128px'})`;
+      } else {
+        fg.style.transition = reducedMotion() ? 'none' : 'transform 200ms var(--ease-enter)';
+        fg.style.transform = '';
+      }
+    };
+    el.addEventListener('pointerup', end);
+    el.addEventListener('pointercancel', () => {
+      if (!st) return; st = null; el.classList.remove('dragging');
+      fg.style.transition = ''; fg.style.transform = '';
+    });
+  });
+}
+
+/* ======================= 渲染與事件 ======================= */
+function render() {
+  clearTimeout(snackTimer); snackTimer = null;
+  scrEl.innerHTML = S.view === 'list' ? skipListView() : S.view === 'draft' ? draftView() : S.view === 'transcript' ? transcriptView() : homeView();
+  bindSwipes();
+  paintSide();
+  if (!SHOT) {
+    const u = new URL(location);
+    u.searchParams.set('s', S.id);
+    history.replaceState(null, '', u);
+  }
+  scheduleSnackTimer();
+}
+scrEl.addEventListener('click', e => {
+  if (performance.now() < suppressClickUntil) { e.preventDefault(); e.stopPropagation(); return; }
+  const t = e.target.closest('[data-act]');
+  if (!t || !scrEl.contains(t) || t.disabled) return;
+  const fn = ACT[t.dataset.act];
+  if (fn) fn(t, e);
+}, true);
+scrEl.addEventListener('input', e => {
+  if (e.target.matches('[data-input="newName"]')) {
+    S.newName = e.target.value;
+    const btn = scrEl.querySelector('[data-act="createDeal"]');
+    if (btn) btn.disabled = !S.newName.trim();
+  }
+});
+document.addEventListener('keydown', e => {
+  if (!S.sheet) return;
+  if (e.key === 'Escape') { e.preventDefault(); ACT.closeSheet(); return; }
+  if (e.key === 'Tab') {
+    const modal = scrEl.querySelector('.missy-sheet');
+    if (!modal) return;
+    const f = [...modal.querySelectorAll('button:not([disabled]), input:not([disabled])')].filter(x => x.getClientRects().length);
+    if (!f.length) return;
+    const i = f.indexOf(document.activeElement);
+    if (e.shiftKey && i <= 0) { e.preventDefault(); f[f.length - 1].focus(); }
+    else if (!e.shiftKey && (i === -1 || i === f.length - 1)) { e.preventDefault(); f[0].focus(); }
+  }
+});
+
+/* ======================= 側欄與模擬事件 ======================= */
+const SIMS = [
+  ['通話判斷：私人（進略過清單）', () => go('A2')],
+  ['通話判斷：業務（開始轉逐字稿）', () => go('C1')],
+  ['救回：雲端回覆成功（正在轉）', () => { if (S.rescuing) completeRescue(S.rescuing); else go('C1'); }],
+  ['救回時網路斷線', () => go('B9')],
+  ['連上網路（留下的一通開始整理）', () => { if (S.pendingRescue) { S.online = true; completeRescue(S.pendingRescue); } else { S.online = true; S.snack = null; notify('已連上網路'); render(); } }],
+  ['救回後通話轉好了，草稿出現', () => go('C2')],
+  ['4 秒到了，復原消失', () => { if (S.snack && S.snack.undo === 'undoPrivate') { S.snack = null; S.undoData = null; S.id = 'D7'; render(); } else go('D7'); }],
+  ['取消以後都略過（許雅婷）', () => go('B11')],
+  ['開啟已存聯絡人的私人提示', () => go('D8')]
+];
+function dataCheck() {
+  const ids = new Set();
+  if (S.processing) ids.add(S.processing.callId);
+  S.calls.forEach(id => ids.add(id));
+  const draftIds = new Set(S.drafts);
+  if (S.sheet && S.sheet.draftId) draftIds.add(S.sheet.draftId);
+  const drafts = [...draftIds].map(id => DRAFTS[id]).filter(Boolean);
+  drafts.forEach(d => ids.add(d.callId));
+  const calls = [...ids].map(id => CALLS[id]).filter(Boolean);
+  const bad = drafts.filter(d => {
+    const c = CALLS[d.callId];
+    return !c || c.source !== d.source || c.name !== d.name || c.time !== d.time || c.dur !== d.dur || c.expires !== d.expires;
+  });
+  const ok = bad.length === 0;
+  const summary = calls.slice(0, 4).map(c => `<b>${esc((c.name || '未知來電') + '／' + srcOf(c.source).label + '／' + c.time + '／' + c.dur)}</b>`).join('；');
+  return { ok, summary, count: calls.length, bad };
+}
+function paintSide() {
+  if (SHOT) return;
+  const st = STATES.find(s => s.id === S.id) || STATES[0];
+  const cur = document.getElementById('curState');
+  if (cur) cur.innerHTML = `<div class="t-lbl" style="font-size:12px">${esc(GROUPS[st.g])} · ${st.id}</div><b>${esc(st.name)}</b>
+    <dl><dt>何時進入</dt><dd>${esc(st.enter)}</dd><dt>何時離開</dt><dd>${esc(st.exit)}</dd><dt>畫面顯示</dt><dd>${esc(st.shows)}</dd><dt>需要資料</dt><dd>${esc(st.data)}</dd></dl>`;
+  const dcEl = document.getElementById('dataCheck');
+  if (dcEl) {
+    const dc = dataCheck();
+    dcEl.innerHTML = `<div class="t-lbl" style="font-size:12px">資料一致性檢查（同一份 CALLS／DRAFTS）</div><div class="cur-state"><b>${dc.ok ? '通過 ✓' : '失敗 ✗'}</b>：畫面 ${dc.count} 筆通話皆由同一份主資料投影${dc.summary ? '；' + dc.summary : ''}。${dc.ok ? '' : ' 不一致：' + dc.bad.map(x => x.id).join('、')}</div>`;
+  }
+  const rail = document.getElementById('flowRail');
+  if (rail) rail.innerHTML = STEPS.map((s, i) => `<span class="${i === st.step ? 'on' : ''}">${i + 1}. ${esc(s)}</span>`).join('');
+  const simRow = document.getElementById('simRow');
+  if (simRow) simRow.innerHTML = SIMS.map((s, i) => `<button class="mbtn" data-sim="${i}">${esc(s[0])}</button>`).join('');
+  document.querySelectorAll('#stateNav button').forEach(b => b.classList.toggle('on', b.dataset.s === S.id));
+  const jump = document.getElementById('jump');
+  if (jump) jump.value = S.id;
+  const seg = document.getElementById('segK');
+  if (seg) seg.querySelectorAll('button').forEach(b => b.classList.toggle('on', Number(b.dataset.k) === S.k));
+}
+function buildSide() {
+  const jump = document.getElementById('jump');
+  if (jump) {
+    jump.innerHTML = Object.entries(GROUPS).map(([g, n]) => `<optgroup label="${esc(n)}">${STATES.filter(s => s.g === g).map(s => `<option value="${s.id}">${s.id} ${esc(s.name)}</option>`).join('')}</optgroup>`).join('');
+    jump.onchange = () => go(jump.value);
+  }
+  const stateNav = document.getElementById('stateNav');
+  if (stateNav) {
+    stateNav.innerHTML = Object.entries(GROUPS).map(([g, n]) => `<div class="grp">${esc(n)}</div><div class="btns">${STATES.filter(s => s.g === g).map(s => `<button data-s="${s.id}">${s.id} ${esc(s.name)}</button>`).join('')}</div>`).join('');
+    stateNav.onclick = e => { const b = e.target.closest('[data-s]'); if (b) go(b.dataset.s); };
+  }
+  const stateTable = document.getElementById('stateTable');
+  if (stateTable) stateTable.innerHTML = `<thead><tr><th>狀態</th><th>何時進入</th><th>何時離開／可去哪</th><th>畫面顯示</th><th>需要資料</th></tr></thead><tbody>${STATES.map(s => `<tr><td>${s.id}<br>${esc(s.name)}</td><td>${esc(s.enter)}</td><td>${esc(s.exit)}</td><td>${esc(s.shows)}</td><td>${esc(s.data)}</td></tr>`).join('')}</tbody>`;
+  const gapList = document.getElementById('gapList');
+  if (gapList) gapList.innerHTML = GAPS.map(g => `<li>${g}</li>`).join('');
+  const pTable = document.getElementById('pTable');
+  if (pTable) pTable.innerHTML = `<thead><tr><th>原則</th><th>在哪個狀態做到（證據）</th><th>狀態</th></tr></thead><tbody>${CHECKS.map(c => `<tr><td>${esc(c[0])}</td><td>${esc(c[1])}</td><td>${esc(c[2])}</td></tr>`).join('')}</tbody>`;
+  const simRow = document.getElementById('simRow');
+  if (simRow) simRow.onclick = e => { const b = e.target.closest('[data-sim]'); if (b && SIMS[+b.dataset.sim]) SIMS[+b.dataset.sim][1](); };
+  const seg = document.getElementById('segK');
+  const applyK = () => { document.documentElement.style.setProperty('--k', S.k); };
+  if (seg) seg.onclick = e => { const b = e.target.closest('button'); if (b) { S.k = Number(b.dataset.k); applyK(); paintSide(); } };
+  applyK();
+  const chk = document.getElementById('chkRm');
+  if (chk) chk.onchange = e => { document.body.classList.toggle('rm', e.target.checked); };
+  const restart = document.getElementById('btnRestart');
+  if (restart) restart.onclick = () => go('A1');
+  window.__errs = [];
+  window.addEventListener('error', e => { window.__errs.push(String(e.message || e.error)); });
+}
+
+/* ======================= 啟動 ======================= */
+(function boot() {
+  const startId = params.get('s') || 'A1';
+  const k = Number(params.get('k') || 1);
+  S = Object.assign(fresh(), { id: STATES.some(s => s.id === startId) ? startId : 'A1', k: [1, 1.3].includes(k) ? k : 1 });
+  preset(S.id);
+  if (params.get('rm') === '1') document.body.classList.add('rm');
+  if (SHOT) {
+    document.body.classList.add('shot');
+    const phone = document.getElementById('phone');
+    const w = Number(params.get('w') || 412);
+    if (phone) phone.style.width = (w === 360 ? 360 : 412) + 'px';
+  }
+  document.documentElement.style.setProperty('--k', S.k);
+  try { history.scrollRestoration = 'manual'; } catch (_) {}
+  buildSide();
+  render();
+  const resetScroll = () => { const p = scrEl.querySelector('.pscr'); if (p) p.scrollTop = 0; };
+  resetScroll();
+  requestAnimationFrame(resetScroll);
+  setTimeout(resetScroll, 0);
+  window.addEventListener('pageshow', resetScroll);
+  window.addEventListener('load', resetScroll);
+})();
+</script>
+</body>
+</html>
