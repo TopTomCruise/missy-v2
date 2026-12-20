@@ -8,8 +8,8 @@ import com.toptomcruise.missy.v2.SourceAvailability
 import com.toptomcruise.missy.v2.Suggestion
 import com.toptomcruise.missy.v2.TimeRange
 import com.toptomcruise.missy.v2.TodoCard
-import com.toptomcruise.missy.v2.UpcomingMeeting
 import com.toptomcruise.missy.v2.DraftAssignmentStatus
+import com.toptomcruise.missy.v2.data.calendar.OccurrenceKey
 import com.toptomcruise.missy.v2.data.deal.DealAssignmentAvailability
 import com.toptomcruise.missy.v2.data.deal.FactActionAvailability
 import com.toptomcruise.missy.v2.data.draft.MutationRejection
@@ -19,9 +19,32 @@ import com.toptomcruise.missy.v2.data.draft.LegacyWrite
 import com.toptomcruise.missy.v2.data.draft.SuggestionDecisionAvailability
 import com.toptomcruise.missy.v2.data.draft.TodoActionAvailability
 
+/**
+ * 首頁「下一場」三態（票 #186 第一半）：
+ * - [Absent]：沒有權限、沒勾任何行事曆、沒有可用快照，或重讀失敗且挑不到可顯示的下一場；
+ *   卡片不出現，也不寫「今天沒有下一場了」。
+ * - [None]：已允許、有勾選且讀到可用快照，今天真的沒有下一場。
+ * - [Present]：今天還沒結束的最早一場定時行程；[updated] 只在同一場改時間後為 true。
+ */
+sealed interface NextEventUi {
+    data object Absent : NextEventUi
+    data object None : NextEventUi
+    data class Present(
+        val occurrenceKey: OccurrenceKey,
+        val title: String,
+        val startMs: Long,
+        val endMs: Long,
+        val timeLabel: String,
+        val countdownLabel: String,
+        val startClock: String,
+        val calendarName: String,
+        val updated: Boolean,
+    ) : NextEventUi
+}
+
 /** 畫面只讀這些型別；repo 之外的網路、資料庫細節都不外流（android/AGENTS.md §2）。 */
 data class HomeUi(
-    val nextMeeting: UpcomingMeeting?,
+    val nextEvent: NextEventUi = NextEventUi.Absent,
     val liveRecording: RecordingUi?,
     val interrupted: InterruptedUi?,
     /** 首頁每場沒做完的處理各自一張，不再只看最新一場。 */

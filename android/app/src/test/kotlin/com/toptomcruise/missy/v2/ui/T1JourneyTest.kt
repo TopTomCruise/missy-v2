@@ -58,7 +58,6 @@ import com.toptomcruise.missy.v2.TodoDueSource
 import com.toptomcruise.missy.v2.TodoDueState
 import com.toptomcruise.missy.v2.TodoState
 import com.toptomcruise.missy.v2.TranscriptSegment
-import com.toptomcruise.missy.v2.UpcomingMeeting
 import com.toptomcruise.missy.v2.data.FakeCloudApi
 import com.toptomcruise.missy.v2.data.FixedClock
 import com.toptomcruise.missy.v2.data.testVault
@@ -72,7 +71,6 @@ import com.toptomcruise.missy.v2.data.draft.DraftEditor
 import com.toptomcruise.missy.v2.data.draft.MutationRoute
 import com.toptomcruise.missy.v2.data.draft.LegacyWriteStatus
 import com.toptomcruise.missy.v2.data.draft.PendingMutation
-import com.toptomcruise.missy.v2.data.draft.timestampFromEpochMillis
 import com.toptomcruise.missy.v2.data.domain.HomeDraftRules
 import com.toptomcruise.missy.v2.data.draft.LegacyWriteDrain
 import com.toptomcruise.missy.v2.data.net.ApiException
@@ -221,7 +219,7 @@ class T1JourneyTest {
         // 首頁：最上面一句說清楚，錄音卡上有「用 Google 登入」，而且照樣可以錄。
         waitForText("登入過期了，重新登入就會接著送")
         compose.onNode(hasText("用 Google 登入") and hasClickAction()).performScrollTo().assertExists()
-        compose.onNode(hasText("開始錄音") and hasClickAction()).performScrollTo().assertExists()
+        compose.onNode(hasText("現在錄一場") and hasClickAction()).performScrollTo().assertExists()
         // 過期不是登出：草稿照樣看得到、打得開，改的東西留在手機等著送。
         compose.onNode(hasText("會後草稿好了") and hasClickAction()).performScrollTo().assertExists()
         presenterState.value.openDraftById(draft.draftId, DraftTab.Summary)
@@ -282,42 +280,19 @@ class T1JourneyTest {
     @Test
     fun nextMeetingBeforeItsStartNeverSaysNow() {
         val startAt = journey.clock.now + 10 * 60_000
-        journey.repository.setNextMeeting(
-            UpcomingMeeting.newBuilder()
-                .setWorkspaceId("ws_dev_e2e")
-                .setMeetingId("meeting_next")
-                .setTitle("品牌合作討論")
-                .setStartAt(timestampFromEpochMillis(startAt))
-                .build(),
-        )
-        showJourney()
-
-        waitForText("品牌合作討論")
-        waitForText("10 分鐘後")
-        val label = presenterState.value.ui.value.home.meetingStartLabel.orEmpty()
+        val label = com.toptomcruise.missy.v2.data.calendar.NextEventFormat.countdown(startAt, journey.clock.now)
         val readable = label.replace('\u00A0', ' ').replace("\u2060", "")
         assertTrue("會議還沒開始，不該寫現在：$label", !label.contains("現在"))
-        assertTrue("應該寫實際還有多久：$label", readable.contains("10 分鐘後"))
+        assertTrue("應該寫實際還有多久：$label", readable.contains("10 分鐘"))
     }
 
     @Test
     fun nextMeetingAtItsStartSaysNow() {
         val startAt = journey.clock.now
-        journey.repository.setNextMeeting(
-            UpcomingMeeting.newBuilder()
-                .setWorkspaceId("ws_dev_e2e")
-                .setMeetingId("meeting_now")
-                .setTitle("品牌合作討論")
-                .setStartAt(timestampFromEpochMillis(startAt))
-                .build(),
-        )
-        showJourney()
-
-        waitForText("品牌合作討論")
-        val label = presenterState.value.ui.value.home.meetingStartLabel.orEmpty()
+        val label = com.toptomcruise.missy.v2.data.calendar.NextEventFormat.countdown(startAt, journey.clock.now)
         val readable = label.replace('\u00A0', ' ').replace("\u2060", "")
         assertTrue("到開始時間要寫現在：$label", readable.contains("現在"))
-        assertTrue("到開始時間不該再寫幾分鐘後：$label", !readable.contains("分鐘後"))
+        assertTrue("到開始時間不該再寫幾分鐘後：$label", !readable.contains("分鐘"))
     }
 
     @Test

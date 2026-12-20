@@ -86,6 +86,10 @@ class T1CatalogRenderTest {
         T1StateId.A2 -> "開始錄音前"
         T1StateId.A3 -> "沒有麥克風權限"
         T1StateId.A4 -> "手機空間不太夠"
+        T1StateId.A5 -> "晴禾選品・五店擴點討論"
+        T1StateId.A6 -> "今天沒有下一場了。"
+        T1StateId.A7 -> "現在錄一場"
+        T1StateId.A8 -> "已更新"
         T1StateId.B1 -> "錄音中"
         T1StateId.B2 -> "收不到聲音"
         T1StateId.B3 -> "停止錄音？"
@@ -221,6 +225,18 @@ class T1CatalogRenderTest {
 
     @Test
     fun a4() = render(T1StateId.A4)
+
+    @Test
+    fun a5() = render(T1StateId.A5)
+
+    @Test
+    fun a6() = render(T1StateId.A6)
+
+    @Test
+    fun a7() = render(T1StateId.A7)
+
+    @Test
+    fun a8() = render(T1StateId.A8)
 
     @Test
     fun b1() = render(T1StateId.B1)
