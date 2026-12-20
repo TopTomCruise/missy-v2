@@ -183,7 +183,7 @@ public object ReadInboundEmailsResponseKt {
     public class RecentEmailsProxy private constructor() : com.google.protobuf.kotlin.DslProxy()
     /**
      * ```
-     * 首次清單（最多 20 封）
+     * 首次清單的一頁（最多 20 封）
      * ```
      *
      * `repeated .missy.v2.RecentEmail recent_emails = 4 [json_name = "recentEmails"];`
@@ -195,7 +195,7 @@ public object ReadInboundEmailsResponseKt {
       )
     /**
      * ```
-     * 首次清單（最多 20 封）
+     * 首次清單的一頁（最多 20 封）
      * ```
      *
      * `repeated .missy.v2.RecentEmail recent_emails = 4 [json_name = "recentEmails"];`
@@ -208,7 +208,7 @@ public object ReadInboundEmailsResponseKt {
     }
     /**
      * ```
-     * 首次清單（最多 20 封）
+     * 首次清單的一頁（最多 20 封）
      * ```
      *
      * `repeated .missy.v2.RecentEmail recent_emails = 4 [json_name = "recentEmails"];`
@@ -222,7 +222,7 @@ public object ReadInboundEmailsResponseKt {
     }
     /**
      * ```
-     * 首次清單（最多 20 封）
+     * 首次清單的一頁（最多 20 封）
      * ```
      *
      * `repeated .missy.v2.RecentEmail recent_emails = 4 [json_name = "recentEmails"];`
@@ -235,7 +235,7 @@ public object ReadInboundEmailsResponseKt {
     }
     /**
      * ```
-     * 首次清單（最多 20 封）
+     * 首次清單的一頁（最多 20 封）
      * ```
      *
      * `repeated .missy.v2.RecentEmail recent_emails = 4 [json_name = "recentEmails"];`
@@ -249,7 +249,7 @@ public object ReadInboundEmailsResponseKt {
     }
     /**
      * ```
-     * 首次清單（最多 20 封）
+     * 首次清單的一頁（最多 20 封）
      * ```
      *
      * `repeated .missy.v2.RecentEmail recent_emails = 4 [json_name = "recentEmails"];`
@@ -263,7 +263,7 @@ public object ReadInboundEmailsResponseKt {
     }
     /**
      * ```
-     * 首次清單（最多 20 封）
+     * 首次清單的一頁（最多 20 封）
      * ```
      *
      * `repeated .missy.v2.RecentEmail recent_emails = 4 [json_name = "recentEmails"];`
@@ -276,7 +276,7 @@ public object ReadInboundEmailsResponseKt {
 
     /**
      * ```
-     * 還有沒讀到的，下次仍讀得到
+     * 還有更早／沒讀到的，下次仍讀得到
      * ```
      *
      * `bool has_more = 5 [json_name = "hasMore"];`
@@ -290,7 +290,7 @@ public object ReadInboundEmailsResponseKt {
       }
     /**
      * ```
-     * 還有沒讀到的，下次仍讀得到
+     * 還有更早／沒讀到的，下次仍讀得到
      * ```
      *
      * `bool has_more = 5 [json_name = "hasMore"];`
@@ -322,6 +322,31 @@ public object ReadInboundEmailsResponseKt {
      */
     public fun clearSkippedCount() {
       _builder.clearSkippedCount()
+    }
+
+    /**
+     * ```
+     * 首次清單還有更早時才有；原封帶回下一次請求
+     * ```
+     *
+     * `string next_page_token = 7 [json_name = "nextPageToken"];`
+     */
+    public var nextPageToken: kotlin.String
+      @kotlin.jvm.JvmName("getNextPageToken")
+        get() = _builder.nextPageToken
+      @kotlin.jvm.JvmName("setNextPageToken")
+        set(value) {
+        _builder.nextPageToken = value
+      }
+    /**
+     * ```
+     * 首次清單還有更早時才有；原封帶回下一次請求
+     * ```
+     *
+     * `string next_page_token = 7 [json_name = "nextPageToken"];`
+     */
+    public fun clearNextPageToken() {
+      _builder.clearNextPageToken()
     }
   }
 }

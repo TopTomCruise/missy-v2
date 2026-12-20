@@ -42,6 +42,11 @@ public final class EmailProto {
     com.google.protobuf.GeneratedMessage.FieldAccessorTable
       internal_static_missy_v2_RecentEmail_fieldAccessorTable;
   static final com.google.protobuf.Descriptors.Descriptor
+    internal_static_missy_v2_ReadInboundEmailsRequest_descriptor;
+  static final 
+    com.google.protobuf.GeneratedMessage.FieldAccessorTable
+      internal_static_missy_v2_ReadInboundEmailsRequest_fieldAccessorTable;
+  static final com.google.protobuf.Descriptors.Descriptor
     internal_static_missy_v2_ReadInboundEmailsResponse_descriptor;
   static final 
     com.google.protobuf.GeneratedMessage.FieldAccessorTable
@@ -101,44 +106,47 @@ public final class EmailProto {
       "\0132\032.google.protobuf.TimestampR\nreceivedA" +
       "t\022\030\n\007excerpt\030\007 \001(\tR\007excerpt\022:\n\013sender_ki" +
       "nd\030\010 \001(\0162\031.missy.v2.EmailSenderKindR\nsen" +
-      "derKind\022\035\n\nsender_key\030\t \001(\tR\tsenderKey\"\252" +
-      "\002\n\031ReadInboundEmailsResponse\0224\n\007outcome\030" +
-      "\001 \001(\0162\032.missy.v2.EmailReadOutcomeR\007outco" +
-      "me\022+\n\004mode\030\002 \001(\0162\027.missy.v2.EmailReadMod" +
-      "eR\004mode\022.\n\006emails\030\003 \003(\0132\026.missy.v2.Inbou" +
-      "ndEmailR\006emails\022:\n\rrecent_emails\030\004 \003(\0132\025" +
-      ".missy.v2.RecentEmailR\014recentEmails\022\031\n\010h" +
-      "as_more\030\005 \001(\010R\007hasMore\022#\n\rskipped_count\030" +
-      "\006 \001(\005R\014skippedCount\"\212\001\n\020InboundEmailList" +
-      "\022!\n\014workspace_id\030\001 \001(\tR\013workspaceId\022.\n\006e" +
-      "mails\030\002 \003(\0132\026.missy.v2.InboundEmailR\006ema" +
-      "ils\022#\n\rpending_count\030\003 \001(\005R\014pendingCount" +
-      "\"|\n\035ConfirmEmailAssignmentRequest\0221\n\010mut" +
-      "ation\030\001 \001(\0132\025.missy.v2.MutationRefR\010muta" +
-      "tion\022(\n\020gmail_message_id\030\002 \001(\tR\016gmailMes" +
-      "sageId\"\250\001\n\025EmailAssignmentResult\0224\n\007outc" +
-      "ome\030\001 \001(\0162\032.missy.v2.EmailReadOutcomeR\007o" +
-      "utcome\022+\n\007receipt\030\002 \001(\0132\021.missy.v2.Recei" +
-      "ptR\007receipt\022,\n\005email\030\003 \001(\0132\026.missy.v2.In" +
-      "boundEmailR\005email*\355\001\n\020EmailReadOutcome\022\"" +
-      "\n\036EMAIL_READ_OUTCOME_UNSPECIFIED\020\000\022\031\n\025EM" +
-      "AIL_READ_OUTCOME_OK\020\001\022$\n EMAIL_READ_OUTC" +
-      "OME_NOT_CONNECTED\020\002\022\036\n\032EMAIL_READ_OUTCOM" +
-      "E_EXPIRED\020\003\022+\n\'EMAIL_READ_OUTCOME_UPSTRE" +
-      "AM_UNAVAILABLE\020\004\022\'\n#EMAIL_READ_OUTCOME_S" +
-      "TALE_CONNECTION\020\005*s\n\rEmailReadMode\022\037\n\033EM" +
-      "AIL_READ_MODE_UNSPECIFIED\020\000\022\034\n\030EMAIL_REA" +
-      "D_MODE_NEW_MAIL\020\001\022#\n\037EMAIL_READ_MODE_FIR" +
-      "ST_TIME_LIST\020\002*q\n\017EmailSenderKind\022!\n\035EMA" +
-      "IL_SENDER_KIND_UNSPECIFIED\020\000\022\034\n\030EMAIL_SE" +
-      "NDER_KIND_DOMAIN\020\001\022\035\n\031EMAIL_SENDER_KIND_" +
-      "MAILBOX\020\002*\212\001\n\022InboundEmailStatus\022$\n INBO" +
-      "UND_EMAIL_STATUS_UNSPECIFIED\020\000\022+\n\'INBOUN" +
-      "D_EMAIL_STATUS_PENDING_ASSIGNMENT\020\001\022!\n\035I" +
-      "NBOUND_EMAIL_STATUS_ASSIGNED\020\002Bh\n\031com.to" +
-      "ptomcruise.missy.v2B\nEmailProtoP\001\242\002\003MXX\252" +
-      "\002\010Missy.V2\312\002\010Missy\\V2\342\002\024Missy\\V2\\GPBMeta" +
-      "data\352\002\tMissy::V2b\006proto3"
+      "derKind\022\035\n\nsender_key\030\t \001(\tR\tsenderKey\"B" +
+      "\n\030ReadInboundEmailsRequest\022&\n\017next_page_" +
+      "token\030\001 \001(\tR\rnextPageToken\"\322\002\n\031ReadInbou" +
+      "ndEmailsResponse\0224\n\007outcome\030\001 \001(\0162\032.miss" +
+      "y.v2.EmailReadOutcomeR\007outcome\022+\n\004mode\030\002" +
+      " \001(\0162\027.missy.v2.EmailReadModeR\004mode\022.\n\006e" +
+      "mails\030\003 \003(\0132\026.missy.v2.InboundEmailR\006ema" +
+      "ils\022:\n\rrecent_emails\030\004 \003(\0132\025.missy.v2.Re" +
+      "centEmailR\014recentEmails\022\031\n\010has_more\030\005 \001(" +
+      "\010R\007hasMore\022#\n\rskipped_count\030\006 \001(\005R\014skipp" +
+      "edCount\022&\n\017next_page_token\030\007 \001(\tR\rnextPa" +
+      "geToken\"\212\001\n\020InboundEmailList\022!\n\014workspac" +
+      "e_id\030\001 \001(\tR\013workspaceId\022.\n\006emails\030\002 \003(\0132" +
+      "\026.missy.v2.InboundEmailR\006emails\022#\n\rpendi" +
+      "ng_count\030\003 \001(\005R\014pendingCount\"|\n\035ConfirmE" +
+      "mailAssignmentRequest\0221\n\010mutation\030\001 \001(\0132" +
+      "\025.missy.v2.MutationRefR\010mutation\022(\n\020gmai" +
+      "l_message_id\030\002 \001(\tR\016gmailMessageId\"\250\001\n\025E" +
+      "mailAssignmentResult\0224\n\007outcome\030\001 \001(\0162\032." +
+      "missy.v2.EmailReadOutcomeR\007outcome\022+\n\007re" +
+      "ceipt\030\002 \001(\0132\021.missy.v2.ReceiptR\007receipt\022" +
+      ",\n\005email\030\003 \001(\0132\026.missy.v2.InboundEmailR\005" +
+      "email*\355\001\n\020EmailReadOutcome\022\"\n\036EMAIL_READ" +
+      "_OUTCOME_UNSPECIFIED\020\000\022\031\n\025EMAIL_READ_OUT" +
+      "COME_OK\020\001\022$\n EMAIL_READ_OUTCOME_NOT_CONN" +
+      "ECTED\020\002\022\036\n\032EMAIL_READ_OUTCOME_EXPIRED\020\003\022" +
+      "+\n\'EMAIL_READ_OUTCOME_UPSTREAM_UNAVAILAB" +
+      "LE\020\004\022\'\n#EMAIL_READ_OUTCOME_STALE_CONNECT" +
+      "ION\020\005*s\n\rEmailReadMode\022\037\n\033EMAIL_READ_MOD" +
+      "E_UNSPECIFIED\020\000\022\034\n\030EMAIL_READ_MODE_NEW_M" +
+      "AIL\020\001\022#\n\037EMAIL_READ_MODE_FIRST_TIME_LIST" +
+      "\020\002*q\n\017EmailSenderKind\022!\n\035EMAIL_SENDER_KI" +
+      "ND_UNSPECIFIED\020\000\022\034\n\030EMAIL_SENDER_KIND_DO" +
+      "MAIN\020\001\022\035\n\031EMAIL_SENDER_KIND_MAILBOX\020\002*\212\001" +
+      "\n\022InboundEmailStatus\022$\n INBOUND_EMAIL_ST" +
+      "ATUS_UNSPECIFIED\020\000\022+\n\'INBOUND_EMAIL_STAT" +
+      "US_PENDING_ASSIGNMENT\020\001\022!\n\035INBOUND_EMAIL" +
+      "_STATUS_ASSIGNED\020\002Bh\n\031com.toptomcruise.m" +
+      "issy.v2B\nEmailProtoP\001\242\002\003MXX\252\002\010Missy.V2\312\002" +
+      "\010Missy\\V2\342\002\024Missy\\V2\\GPBMetadata\352\002\tMissy" +
+      "::V2b\006proto3"
     };
     descriptor = com.google.protobuf.Descriptors.FileDescriptor
       .internalBuildGeneratedFileFrom(descriptorData,
@@ -164,26 +172,32 @@ public final class EmailProto {
       com.google.protobuf.GeneratedMessage.FieldAccessorTable(
         internal_static_missy_v2_RecentEmail_descriptor,
         new java.lang.String[] { "GmailMessageId", "ThreadId", "FromEmail", "FromName", "Subject", "ReceivedAt", "Excerpt", "SenderKind", "SenderKey", });
-    internal_static_missy_v2_ReadInboundEmailsResponse_descriptor =
+    internal_static_missy_v2_ReadInboundEmailsRequest_descriptor =
       getDescriptor().getMessageTypes().get(3);
+    internal_static_missy_v2_ReadInboundEmailsRequest_fieldAccessorTable = new
+      com.google.protobuf.GeneratedMessage.FieldAccessorTable(
+        internal_static_missy_v2_ReadInboundEmailsRequest_descriptor,
+        new java.lang.String[] { "NextPageToken", });
+    internal_static_missy_v2_ReadInboundEmailsResponse_descriptor =
+      getDescriptor().getMessageTypes().get(4);
     internal_static_missy_v2_ReadInboundEmailsResponse_fieldAccessorTable = new
       com.google.protobuf.GeneratedMessage.FieldAccessorTable(
         internal_static_missy_v2_ReadInboundEmailsResponse_descriptor,
-        new java.lang.String[] { "Outcome", "Mode", "Emails", "RecentEmails", "HasMore", "SkippedCount", });
+        new java.lang.String[] { "Outcome", "Mode", "Emails", "RecentEmails", "HasMore", "SkippedCount", "NextPageToken", });
     internal_static_missy_v2_InboundEmailList_descriptor =
-      getDescriptor().getMessageTypes().get(4);
+      getDescriptor().getMessageTypes().get(5);
     internal_static_missy_v2_InboundEmailList_fieldAccessorTable = new
       com.google.protobuf.GeneratedMessage.FieldAccessorTable(
         internal_static_missy_v2_InboundEmailList_descriptor,
         new java.lang.String[] { "WorkspaceId", "Emails", "PendingCount", });
     internal_static_missy_v2_ConfirmEmailAssignmentRequest_descriptor =
-      getDescriptor().getMessageTypes().get(5);
+      getDescriptor().getMessageTypes().get(6);
     internal_static_missy_v2_ConfirmEmailAssignmentRequest_fieldAccessorTable = new
       com.google.protobuf.GeneratedMessage.FieldAccessorTable(
         internal_static_missy_v2_ConfirmEmailAssignmentRequest_descriptor,
         new java.lang.String[] { "Mutation", "GmailMessageId", });
     internal_static_missy_v2_EmailAssignmentResult_descriptor =
-      getDescriptor().getMessageTypes().get(6);
+      getDescriptor().getMessageTypes().get(7);
     internal_static_missy_v2_EmailAssignmentResult_fieldAccessorTable = new
       com.google.protobuf.GeneratedMessage.FieldAccessorTable(
         internal_static_missy_v2_EmailAssignmentResult_descriptor,

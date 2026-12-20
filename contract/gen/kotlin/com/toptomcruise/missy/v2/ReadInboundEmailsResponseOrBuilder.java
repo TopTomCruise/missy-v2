@@ -78,7 +78,7 @@ public interface ReadInboundEmailsResponseOrBuilder extends
 
   /**
    * <pre>
-   * 首次清單（最多 20 封）
+   * 首次清單的一頁（最多 20 封）
    * </pre>
    *
    * <code>repeated .missy.v2.RecentEmail recent_emails = 4 [json_name = "recentEmails"];</code>
@@ -87,7 +87,7 @@ public interface ReadInboundEmailsResponseOrBuilder extends
       getRecentEmailsList();
   /**
    * <pre>
-   * 首次清單（最多 20 封）
+   * 首次清單的一頁（最多 20 封）
    * </pre>
    *
    * <code>repeated .missy.v2.RecentEmail recent_emails = 4 [json_name = "recentEmails"];</code>
@@ -95,7 +95,7 @@ public interface ReadInboundEmailsResponseOrBuilder extends
   com.toptomcruise.missy.v2.RecentEmail getRecentEmails(int index);
   /**
    * <pre>
-   * 首次清單（最多 20 封）
+   * 首次清單的一頁（最多 20 封）
    * </pre>
    *
    * <code>repeated .missy.v2.RecentEmail recent_emails = 4 [json_name = "recentEmails"];</code>
@@ -103,7 +103,7 @@ public interface ReadInboundEmailsResponseOrBuilder extends
   int getRecentEmailsCount();
   /**
    * <pre>
-   * 首次清單（最多 20 封）
+   * 首次清單的一頁（最多 20 封）
    * </pre>
    *
    * <code>repeated .missy.v2.RecentEmail recent_emails = 4 [json_name = "recentEmails"];</code>
@@ -112,7 +112,7 @@ public interface ReadInboundEmailsResponseOrBuilder extends
       getRecentEmailsOrBuilderList();
   /**
    * <pre>
-   * 首次清單（最多 20 封）
+   * 首次清單的一頁（最多 20 封）
    * </pre>
    *
    * <code>repeated .missy.v2.RecentEmail recent_emails = 4 [json_name = "recentEmails"];</code>
@@ -122,7 +122,7 @@ public interface ReadInboundEmailsResponseOrBuilder extends
 
   /**
    * <pre>
-   * 還有沒讀到的，下次仍讀得到
+   * 還有更早／沒讀到的，下次仍讀得到
    * </pre>
    *
    * <code>bool has_more = 5 [json_name = "hasMore"];</code>
@@ -139,4 +139,24 @@ public interface ReadInboundEmailsResponseOrBuilder extends
    * @return The skippedCount.
    */
   int getSkippedCount();
+
+  /**
+   * <pre>
+   * 首次清單還有更早時才有；原封帶回下一次請求
+   * </pre>
+   *
+   * <code>string next_page_token = 7 [json_name = "nextPageToken"];</code>
+   * @return The nextPageToken.
+   */
+  java.lang.String getNextPageToken();
+  /**
+   * <pre>
+   * 首次清單還有更早時才有；原封帶回下一次請求
+   * </pre>
+   *
+   * <code>string next_page_token = 7 [json_name = "nextPageToken"];</code>
+   * @return The bytes for nextPageToken.
+   */
+  com.google.protobuf.ByteString
+      getNextPageTokenBytes();
 }

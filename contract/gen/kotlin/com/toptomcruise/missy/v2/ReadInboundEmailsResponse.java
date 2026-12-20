@@ -32,6 +32,7 @@ private static final long serialVersionUID = 0L;
     mode_ = 0;
     emails_ = java.util.Collections.emptyList();
     recentEmails_ = java.util.Collections.emptyList();
+    nextPageToken_ = "";
   }
 
   public static final com.google.protobuf.Descriptors.Descriptor
@@ -149,7 +150,7 @@ private static final long serialVersionUID = 0L;
   private java.util.List<com.toptomcruise.missy.v2.RecentEmail> recentEmails_;
   /**
    * <pre>
-   * 首次清單（最多 20 封）
+   * 首次清單的一頁（最多 20 封）
    * </pre>
    *
    * <code>repeated .missy.v2.RecentEmail recent_emails = 4 [json_name = "recentEmails"];</code>
@@ -160,7 +161,7 @@ private static final long serialVersionUID = 0L;
   }
   /**
    * <pre>
-   * 首次清單（最多 20 封）
+   * 首次清單的一頁（最多 20 封）
    * </pre>
    *
    * <code>repeated .missy.v2.RecentEmail recent_emails = 4 [json_name = "recentEmails"];</code>
@@ -172,7 +173,7 @@ private static final long serialVersionUID = 0L;
   }
   /**
    * <pre>
-   * 首次清單（最多 20 封）
+   * 首次清單的一頁（最多 20 封）
    * </pre>
    *
    * <code>repeated .missy.v2.RecentEmail recent_emails = 4 [json_name = "recentEmails"];</code>
@@ -183,7 +184,7 @@ private static final long serialVersionUID = 0L;
   }
   /**
    * <pre>
-   * 首次清單（最多 20 封）
+   * 首次清單的一頁（最多 20 封）
    * </pre>
    *
    * <code>repeated .missy.v2.RecentEmail recent_emails = 4 [json_name = "recentEmails"];</code>
@@ -194,7 +195,7 @@ private static final long serialVersionUID = 0L;
   }
   /**
    * <pre>
-   * 首次清單（最多 20 封）
+   * 首次清單的一頁（最多 20 封）
    * </pre>
    *
    * <code>repeated .missy.v2.RecentEmail recent_emails = 4 [json_name = "recentEmails"];</code>
@@ -209,7 +210,7 @@ private static final long serialVersionUID = 0L;
   private boolean hasMore_ = false;
   /**
    * <pre>
-   * 還有沒讀到的，下次仍讀得到
+   * 還有更早／沒讀到的，下次仍讀得到
    * </pre>
    *
    * <code>bool has_more = 5 [json_name = "hasMore"];</code>
@@ -233,6 +234,53 @@ private static final long serialVersionUID = 0L;
   @java.lang.Override
   public int getSkippedCount() {
     return skippedCount_;
+  }
+
+  public static final int NEXT_PAGE_TOKEN_FIELD_NUMBER = 7;
+  @SuppressWarnings("serial")
+  private volatile java.lang.Object nextPageToken_ = "";
+  /**
+   * <pre>
+   * 首次清單還有更早時才有；原封帶回下一次請求
+   * </pre>
+   *
+   * <code>string next_page_token = 7 [json_name = "nextPageToken"];</code>
+   * @return The nextPageToken.
+   */
+  @java.lang.Override
+  public java.lang.String getNextPageToken() {
+    java.lang.Object ref = nextPageToken_;
+    if (ref instanceof java.lang.String) {
+      return (java.lang.String) ref;
+    } else {
+      com.google.protobuf.ByteString bs = 
+          (com.google.protobuf.ByteString) ref;
+      java.lang.String s = bs.toStringUtf8();
+      nextPageToken_ = s;
+      return s;
+    }
+  }
+  /**
+   * <pre>
+   * 首次清單還有更早時才有；原封帶回下一次請求
+   * </pre>
+   *
+   * <code>string next_page_token = 7 [json_name = "nextPageToken"];</code>
+   * @return The bytes for nextPageToken.
+   */
+  @java.lang.Override
+  public com.google.protobuf.ByteString
+      getNextPageTokenBytes() {
+    java.lang.Object ref = nextPageToken_;
+    if (ref instanceof java.lang.String) {
+      com.google.protobuf.ByteString b = 
+          com.google.protobuf.ByteString.copyFromUtf8(
+              (java.lang.String) ref);
+      nextPageToken_ = b;
+      return b;
+    } else {
+      return (com.google.protobuf.ByteString) ref;
+    }
   }
 
   private byte memoizedIsInitialized = -1;
@@ -267,6 +315,9 @@ private static final long serialVersionUID = 0L;
     if (skippedCount_ != 0) {
       output.writeInt32(6, skippedCount_);
     }
+    if (!com.google.protobuf.GeneratedMessage.isStringEmpty(nextPageToken_)) {
+      com.google.protobuf.GeneratedMessage.writeString(output, 7, nextPageToken_);
+    }
     getUnknownFields().writeTo(output);
   }
 
@@ -300,6 +351,9 @@ private static final long serialVersionUID = 0L;
       size += com.google.protobuf.CodedOutputStream
         .computeInt32Size(6, skippedCount_);
     }
+    if (!com.google.protobuf.GeneratedMessage.isStringEmpty(nextPageToken_)) {
+      size += com.google.protobuf.GeneratedMessage.computeStringSize(7, nextPageToken_);
+    }
     size += getUnknownFields().getSerializedSize();
     memoizedSize = size;
     return size;
@@ -325,6 +379,8 @@ private static final long serialVersionUID = 0L;
         != other.getHasMore()) return false;
     if (getSkippedCount()
         != other.getSkippedCount()) return false;
+    if (!getNextPageToken()
+        .equals(other.getNextPageToken())) return false;
     if (!getUnknownFields().equals(other.getUnknownFields())) return false;
     return true;
   }
@@ -353,6 +409,8 @@ private static final long serialVersionUID = 0L;
         getHasMore());
     hash = (37 * hash) + SKIPPED_COUNT_FIELD_NUMBER;
     hash = (53 * hash) + getSkippedCount();
+    hash = (37 * hash) + NEXT_PAGE_TOKEN_FIELD_NUMBER;
+    hash = (53 * hash) + getNextPageToken().hashCode();
     hash = (29 * hash) + getUnknownFields().hashCode();
     memoizedHashCode = hash;
     return hash;
@@ -502,6 +560,7 @@ private static final long serialVersionUID = 0L;
       bitField0_ = (bitField0_ & ~0x00000008);
       hasMore_ = false;
       skippedCount_ = 0;
+      nextPageToken_ = "";
       return this;
     }
 
@@ -568,6 +627,9 @@ private static final long serialVersionUID = 0L;
       }
       if (((from_bitField0_ & 0x00000020) != 0)) {
         result.skippedCount_ = skippedCount_;
+      }
+      if (((from_bitField0_ & 0x00000040) != 0)) {
+        result.nextPageToken_ = nextPageToken_;
       }
     }
 
@@ -647,6 +709,11 @@ private static final long serialVersionUID = 0L;
       if (other.getSkippedCount() != 0) {
         setSkippedCount(other.getSkippedCount());
       }
+      if (!other.getNextPageToken().isEmpty()) {
+        nextPageToken_ = other.nextPageToken_;
+        bitField0_ |= 0x00000040;
+        onChanged();
+      }
       this.mergeUnknownFields(other.getUnknownFields());
       onChanged();
       return this;
@@ -719,6 +786,11 @@ private static final long serialVersionUID = 0L;
               bitField0_ |= 0x00000020;
               break;
             } // case 48
+            case 58: {
+              nextPageToken_ = input.readStringRequireUtf8();
+              bitField0_ |= 0x00000040;
+              break;
+            } // case 58
             default: {
               if (!super.parseUnknownField(input, extensionRegistry, tag)) {
                 done = true; // was an endgroup tag
@@ -1164,7 +1236,7 @@ private static final long serialVersionUID = 0L;
 
     /**
      * <pre>
-     * 首次清單（最多 20 封）
+     * 首次清單的一頁（最多 20 封）
      * </pre>
      *
      * <code>repeated .missy.v2.RecentEmail recent_emails = 4 [json_name = "recentEmails"];</code>
@@ -1178,7 +1250,7 @@ private static final long serialVersionUID = 0L;
     }
     /**
      * <pre>
-     * 首次清單（最多 20 封）
+     * 首次清單的一頁（最多 20 封）
      * </pre>
      *
      * <code>repeated .missy.v2.RecentEmail recent_emails = 4 [json_name = "recentEmails"];</code>
@@ -1192,7 +1264,7 @@ private static final long serialVersionUID = 0L;
     }
     /**
      * <pre>
-     * 首次清單（最多 20 封）
+     * 首次清單的一頁（最多 20 封）
      * </pre>
      *
      * <code>repeated .missy.v2.RecentEmail recent_emails = 4 [json_name = "recentEmails"];</code>
@@ -1206,7 +1278,7 @@ private static final long serialVersionUID = 0L;
     }
     /**
      * <pre>
-     * 首次清單（最多 20 封）
+     * 首次清單的一頁（最多 20 封）
      * </pre>
      *
      * <code>repeated .missy.v2.RecentEmail recent_emails = 4 [json_name = "recentEmails"];</code>
@@ -1227,7 +1299,7 @@ private static final long serialVersionUID = 0L;
     }
     /**
      * <pre>
-     * 首次清單（最多 20 封）
+     * 首次清單的一頁（最多 20 封）
      * </pre>
      *
      * <code>repeated .missy.v2.RecentEmail recent_emails = 4 [json_name = "recentEmails"];</code>
@@ -1245,7 +1317,7 @@ private static final long serialVersionUID = 0L;
     }
     /**
      * <pre>
-     * 首次清單（最多 20 封）
+     * 首次清單的一頁（最多 20 封）
      * </pre>
      *
      * <code>repeated .missy.v2.RecentEmail recent_emails = 4 [json_name = "recentEmails"];</code>
@@ -1265,7 +1337,7 @@ private static final long serialVersionUID = 0L;
     }
     /**
      * <pre>
-     * 首次清單（最多 20 封）
+     * 首次清單的一頁（最多 20 封）
      * </pre>
      *
      * <code>repeated .missy.v2.RecentEmail recent_emails = 4 [json_name = "recentEmails"];</code>
@@ -1286,7 +1358,7 @@ private static final long serialVersionUID = 0L;
     }
     /**
      * <pre>
-     * 首次清單（最多 20 封）
+     * 首次清單的一頁（最多 20 封）
      * </pre>
      *
      * <code>repeated .missy.v2.RecentEmail recent_emails = 4 [json_name = "recentEmails"];</code>
@@ -1304,7 +1376,7 @@ private static final long serialVersionUID = 0L;
     }
     /**
      * <pre>
-     * 首次清單（最多 20 封）
+     * 首次清單的一頁（最多 20 封）
      * </pre>
      *
      * <code>repeated .missy.v2.RecentEmail recent_emails = 4 [json_name = "recentEmails"];</code>
@@ -1322,7 +1394,7 @@ private static final long serialVersionUID = 0L;
     }
     /**
      * <pre>
-     * 首次清單（最多 20 封）
+     * 首次清單的一頁（最多 20 封）
      * </pre>
      *
      * <code>repeated .missy.v2.RecentEmail recent_emails = 4 [json_name = "recentEmails"];</code>
@@ -1341,7 +1413,7 @@ private static final long serialVersionUID = 0L;
     }
     /**
      * <pre>
-     * 首次清單（最多 20 封）
+     * 首次清單的一頁（最多 20 封）
      * </pre>
      *
      * <code>repeated .missy.v2.RecentEmail recent_emails = 4 [json_name = "recentEmails"];</code>
@@ -1358,7 +1430,7 @@ private static final long serialVersionUID = 0L;
     }
     /**
      * <pre>
-     * 首次清單（最多 20 封）
+     * 首次清單的一頁（最多 20 封）
      * </pre>
      *
      * <code>repeated .missy.v2.RecentEmail recent_emails = 4 [json_name = "recentEmails"];</code>
@@ -1375,7 +1447,7 @@ private static final long serialVersionUID = 0L;
     }
     /**
      * <pre>
-     * 首次清單（最多 20 封）
+     * 首次清單的一頁（最多 20 封）
      * </pre>
      *
      * <code>repeated .missy.v2.RecentEmail recent_emails = 4 [json_name = "recentEmails"];</code>
@@ -1386,7 +1458,7 @@ private static final long serialVersionUID = 0L;
     }
     /**
      * <pre>
-     * 首次清單（最多 20 封）
+     * 首次清單的一頁（最多 20 封）
      * </pre>
      *
      * <code>repeated .missy.v2.RecentEmail recent_emails = 4 [json_name = "recentEmails"];</code>
@@ -1400,7 +1472,7 @@ private static final long serialVersionUID = 0L;
     }
     /**
      * <pre>
-     * 首次清單（最多 20 封）
+     * 首次清單的一頁（最多 20 封）
      * </pre>
      *
      * <code>repeated .missy.v2.RecentEmail recent_emails = 4 [json_name = "recentEmails"];</code>
@@ -1415,7 +1487,7 @@ private static final long serialVersionUID = 0L;
     }
     /**
      * <pre>
-     * 首次清單（最多 20 封）
+     * 首次清單的一頁（最多 20 封）
      * </pre>
      *
      * <code>repeated .missy.v2.RecentEmail recent_emails = 4 [json_name = "recentEmails"];</code>
@@ -1426,7 +1498,7 @@ private static final long serialVersionUID = 0L;
     }
     /**
      * <pre>
-     * 首次清單（最多 20 封）
+     * 首次清單的一頁（最多 20 封）
      * </pre>
      *
      * <code>repeated .missy.v2.RecentEmail recent_emails = 4 [json_name = "recentEmails"];</code>
@@ -1438,7 +1510,7 @@ private static final long serialVersionUID = 0L;
     }
     /**
      * <pre>
-     * 首次清單（最多 20 封）
+     * 首次清單的一頁（最多 20 封）
      * </pre>
      *
      * <code>repeated .missy.v2.RecentEmail recent_emails = 4 [json_name = "recentEmails"];</code>
@@ -1465,7 +1537,7 @@ private static final long serialVersionUID = 0L;
     private boolean hasMore_ ;
     /**
      * <pre>
-     * 還有沒讀到的，下次仍讀得到
+     * 還有更早／沒讀到的，下次仍讀得到
      * </pre>
      *
      * <code>bool has_more = 5 [json_name = "hasMore"];</code>
@@ -1477,7 +1549,7 @@ private static final long serialVersionUID = 0L;
     }
     /**
      * <pre>
-     * 還有沒讀到的，下次仍讀得到
+     * 還有更早／沒讀到的，下次仍讀得到
      * </pre>
      *
      * <code>bool has_more = 5 [json_name = "hasMore"];</code>
@@ -1493,7 +1565,7 @@ private static final long serialVersionUID = 0L;
     }
     /**
      * <pre>
-     * 還有沒讀到的，下次仍讀得到
+     * 還有更早／沒讀到的，下次仍讀得到
      * </pre>
      *
      * <code>bool has_more = 5 [json_name = "hasMore"];</code>
@@ -1546,6 +1618,98 @@ private static final long serialVersionUID = 0L;
     public Builder clearSkippedCount() {
       bitField0_ = (bitField0_ & ~0x00000020);
       skippedCount_ = 0;
+      onChanged();
+      return this;
+    }
+
+    private java.lang.Object nextPageToken_ = "";
+    /**
+     * <pre>
+     * 首次清單還有更早時才有；原封帶回下一次請求
+     * </pre>
+     *
+     * <code>string next_page_token = 7 [json_name = "nextPageToken"];</code>
+     * @return The nextPageToken.
+     */
+    public java.lang.String getNextPageToken() {
+      java.lang.Object ref = nextPageToken_;
+      if (!(ref instanceof java.lang.String)) {
+        com.google.protobuf.ByteString bs =
+            (com.google.protobuf.ByteString) ref;
+        java.lang.String s = bs.toStringUtf8();
+        nextPageToken_ = s;
+        return s;
+      } else {
+        return (java.lang.String) ref;
+      }
+    }
+    /**
+     * <pre>
+     * 首次清單還有更早時才有；原封帶回下一次請求
+     * </pre>
+     *
+     * <code>string next_page_token = 7 [json_name = "nextPageToken"];</code>
+     * @return The bytes for nextPageToken.
+     */
+    public com.google.protobuf.ByteString
+        getNextPageTokenBytes() {
+      java.lang.Object ref = nextPageToken_;
+      if (ref instanceof String) {
+        com.google.protobuf.ByteString b = 
+            com.google.protobuf.ByteString.copyFromUtf8(
+                (java.lang.String) ref);
+        nextPageToken_ = b;
+        return b;
+      } else {
+        return (com.google.protobuf.ByteString) ref;
+      }
+    }
+    /**
+     * <pre>
+     * 首次清單還有更早時才有；原封帶回下一次請求
+     * </pre>
+     *
+     * <code>string next_page_token = 7 [json_name = "nextPageToken"];</code>
+     * @param value The nextPageToken to set.
+     * @return This builder for chaining.
+     */
+    public Builder setNextPageToken(
+        java.lang.String value) {
+      if (value == null) { throw new NullPointerException(); }
+      nextPageToken_ = value;
+      bitField0_ |= 0x00000040;
+      onChanged();
+      return this;
+    }
+    /**
+     * <pre>
+     * 首次清單還有更早時才有；原封帶回下一次請求
+     * </pre>
+     *
+     * <code>string next_page_token = 7 [json_name = "nextPageToken"];</code>
+     * @return This builder for chaining.
+     */
+    public Builder clearNextPageToken() {
+      nextPageToken_ = getDefaultInstance().getNextPageToken();
+      bitField0_ = (bitField0_ & ~0x00000040);
+      onChanged();
+      return this;
+    }
+    /**
+     * <pre>
+     * 首次清單還有更早時才有；原封帶回下一次請求
+     * </pre>
+     *
+     * <code>string next_page_token = 7 [json_name = "nextPageToken"];</code>
+     * @param value The bytes for nextPageToken to set.
+     * @return This builder for chaining.
+     */
+    public Builder setNextPageTokenBytes(
+        com.google.protobuf.ByteString value) {
+      if (value == null) { throw new NullPointerException(); }
+      checkByteStringIsUtf8(value);
+      nextPageToken_ = value;
+      bitField0_ |= 0x00000040;
       onChanged();
       return this;
     }
