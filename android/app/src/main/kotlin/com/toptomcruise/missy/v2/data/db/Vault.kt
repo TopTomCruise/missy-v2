@@ -30,6 +30,12 @@ import com.toptomcruise.missy.v2.data.draft.MutationRejection
 import com.toptomcruise.missy.v2.data.draft.PendingCard
 import com.toptomcruise.missy.v2.data.draft.timestampFromEpochMillis
 import com.toptomcruise.missy.v2.data.draft.toEpochMs
+import com.toptomcruise.missy.v2.data.contact.Contact
+import com.toptomcruise.missy.v2.data.contact.ContactBrandMatch
+import com.toptomcruise.missy.v2.data.contact.ContactDraft
+import com.toptomcruise.missy.v2.data.contact.ContactMatcher
+import com.toptomcruise.missy.v2.data.contact.ContactProblem
+import com.toptomcruise.missy.v2.data.contact.ContactWriteResult
 import com.toptomcruise.missy.v2.data.net.ProtoJson
 import com.toptomcruise.missy.v2.data.time.Clock
 import java.time.ZoneId
@@ -44,6 +50,7 @@ import com.toptomcruise.missy.v2.data.db.Transcript_line as TranscriptLineRow
 import com.toptomcruise.missy.v2.data.db.Todo_card as TodoRow
 import com.toptomcruise.missy.v2.data.db.Receipt as ReceiptRow
 import com.toptomcruise.missy.v2.data.db.Call_label
+import com.toptomcruise.missy.v2.data.db.Contact as ContactRow
 import com.toptomcruise.missy.v2.data.db.Recording_segment as SegmentRow
 import com.toptomcruise.missy.v2.data.db.Recording_session as SessionRow
 import com.toptomcruise.missy.v2.data.db.Processing_state as ProcessingRow
@@ -251,6 +258,140 @@ class Vault(
             direction = direction,
             counterpart_name = counterpartName,
         )
+    }
+
+    // ---------------------------------------------------------------- 本機聯絡人（票 #191）
+
+    fun createContact(draft: ContactDraft): ContactWriteResult {
+        val normalized = normalizeContactDraft(draft) ?: return invalidContact(draft)
+        return q.transactionWithResult {
+            findDuplicateContact(normalized, excludingId = null)?.let {
+                return@transactionWithResult ContactWriteResult.Existing(it)
+            }
+            val id = "ct_${java.util.UUID.randomUUID()}"
+            q.insertContact(
+                contact_id = id,
+                name = normalized.name,
+                phone = normalized.phone,
+                company_phone = normalized.companyPhone,
+                phone_extension = normalized.phoneExtension,
+                line_name = normalized.lineName,
+                email = normalized.email,
+                company = normalized.company,
+                title = normalized.title,
+                tax_id = normalized.taxId,
+            )
+            normalized.brandIds.forEach { brandId -> q.insertContactBrand(id, brandId) }
+            ContactWriteResult.Saved(q.selectContact(id).executeAsOne().toContact())
+        }
+    }
+
+    fun updateContact(contactId: String, draft: ContactDraft): ContactWriteResult {
+        val normalized = normalizeContactDraft(draft) ?: return invalidContact(draft)
+        return q.transactionWithResult {
+            if (q.selectContact(contactId).executeAsOneOrNull() == null) return@transactionWithResult ContactWriteResult.NotFound
+            findDuplicateContact(normalized, excludingId = contactId)?.let {
+                return@transactionWithResult ContactWriteResult.Existing(it)
+            }
+            q.updateContact(
+                name = normalized.name,
+                phone = normalized.phone,
+                company_phone = normalized.companyPhone,
+                phone_extension = normalized.phoneExtension,
+                line_name = normalized.lineName,
+                email = normalized.email,
+                company = normalized.company,
+                title = normalized.title,
+                tax_id = normalized.taxId,
+                contact_id = contactId,
+            )
+            q.deleteContactBrands(contactId)
+            normalized.brandIds.forEach { brandId -> q.insertContactBrand(contactId, brandId) }
+            ContactWriteResult.Saved(q.selectContact(contactId).executeAsOne().toContact())
+        }
+    }
+
+    fun deleteContact(contactId: String): Boolean = q.transactionWithResult {
+        if (q.selectContact(contactId).executeAsOneOrNull() == null) return@transactionWithResult false
+        q.deleteContactBrands(contactId)
+        q.deleteContact(contactId)
+        true
+    }
+
+    fun contact(contactId: String): Contact? =
+        q.selectContact(contactId).executeAsOneOrNull()?.toContact()
+
+    fun allContacts(): List<Contact> =
+        q.selectAllContacts().executeAsList().map { it.toContact() }
+
+    fun contactsForBrand(brandId: String): List<Contact> =
+        q.selectContactsForBrand(brandId).executeAsList().map { it.toContact() }
+
+    /** [liveBrandIds] 是目前還存在的品牌：改名不影響（只認 id），不在這個集合的品牌不會回傳。 */
+    fun matchContactByPhone(phone: String, extension: String? = null, liveBrandIds: Set<String>): ContactBrandMatch =
+        ContactMatcher.matchPhone(allContacts(), phone, extension, liveBrandIds)
+
+    fun matchContactByLine(lineName: String, liveBrandIds: Set<String>): ContactBrandMatch =
+        ContactMatcher.matchLine(allContacts(), lineName, liveBrandIds)
+
+    fun matchContactByEmail(email: String, liveBrandIds: Set<String>): ContactBrandMatch =
+        ContactMatcher.matchEmail(allContacts(), email, liveBrandIds)
+
+    private fun ContactRow.toContact(): Contact = Contact(
+        id = contact_id,
+        name = name,
+        brandIds = q.selectContactBrandIds(contact_id).executeAsList(),
+        phone = phone,
+        companyPhone = company_phone,
+        phoneExtension = phone_extension,
+        lineName = line_name,
+        email = email,
+        company = company,
+        title = title,
+        taxId = tax_id,
+    )
+
+    private fun findDuplicateContact(candidate: ContactDraft, excludingId: String?): Contact? {
+        val wanted = ContactMatcher.identityKeys(candidate.phone, candidate.email)
+        if (wanted.isEmpty()) return null
+        return q.selectAllContacts().executeAsList()
+            .map { it.toContact() }
+            .firstOrNull { existing ->
+                existing.id != excludingId && wanted.any {
+                    it in ContactMatcher.identityKeys(existing.phone, existing.email)
+                }
+            }
+    }
+
+    private fun cleanText(raw: String?): String? = raw?.trim()?.takeIf { it.isNotEmpty() }
+
+    private fun normalizeContactDraft(draft: ContactDraft): ContactDraft? {
+        val name = draft.name.trim()
+        val brandIds = draft.brandIds.map(String::trim).filter(String::isNotEmpty).distinct().sorted()
+        val phone = cleanText(draft.phone)
+        val companyPhone = cleanText(draft.companyPhone)
+        val lineName = cleanText(draft.lineName)
+        val email = cleanText(draft.email)?.lowercase(java.util.Locale.ROOT)
+        if (name.isEmpty() || brandIds.isEmpty()) return null
+        if (phone == null && companyPhone == null && lineName == null && email == null) return null
+        return ContactDraft(
+            name = name,
+            brandIds = brandIds,
+            phone = phone,
+            companyPhone = companyPhone,
+            phoneExtension = cleanText(draft.phoneExtension),
+            lineName = lineName,
+            email = email,
+            company = cleanText(draft.company),
+            title = cleanText(draft.title),
+            taxId = cleanText(draft.taxId),
+        )
+    }
+
+    private fun invalidContact(draft: ContactDraft): ContactWriteResult.Invalid = when {
+        draft.name.trim().isEmpty() -> ContactWriteResult.Invalid(ContactProblem.NAME_REQUIRED)
+        draft.brandIds.none { it.trim().isNotEmpty() } -> ContactWriteResult.Invalid(ContactProblem.BRAND_REQUIRED)
+        else -> ContactWriteResult.Invalid(ContactProblem.CONTACT_METHOD_REQUIRED)
     }
 
     // ---------------------------------------------------------------- 給畫面的 Flow（只讀這裡，畫面不碰 SQL）

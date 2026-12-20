@@ -1,0 +1,19 @@
+-- 本機聯絡人（票 #191）：只補表和關聯，既有錄音、草稿、案子與通話標籤不動。
+CREATE TABLE IF NOT EXISTS contact (
+  contact_id TEXT NOT NULL PRIMARY KEY,
+  name TEXT NOT NULL,
+  phone TEXT,
+  company_phone TEXT,
+  phone_extension TEXT,
+  line_name TEXT,
+  email TEXT,
+  company TEXT,
+  title TEXT,
+  tax_id TEXT
+);
+
+CREATE TABLE IF NOT EXISTS contact_brand (
+  contact_id TEXT NOT NULL,
+  brand_id TEXT NOT NULL,
+  PRIMARY KEY (contact_id, brand_id)
+);
