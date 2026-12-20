@@ -342,6 +342,7 @@ interface ReadJson {
   recentEmails?: { gmailMessageId: string; fromEmail: string; subject: string; excerpt: string; senderKind: string; senderKey: string }[];
   hasMore?: boolean;
   skippedCount?: number;
+  nextPageToken?: string;
 }
 
 interface AssignmentJson {
@@ -473,6 +474,96 @@ describe("讀取客戶來信並歸到案子（票 #220，HTTP＋假 Gmail）", (
     const readAgain = await emailCall<ReadJson>(app, "POST", readPath(deal.dealId), { token });
     expect(readAgain.body.mode).toBe(MODES["new_mail"]);
     expect((readAgain.body.emails ?? []).map((item) => item.gmailMessageId)).toEqual(["m013"]);
+  });
+
+  it("首次近期清單可往前翻頁：每頁最多 20、前後頁不重複不漏信、最後頁沒有更多，亂改或跨帳號接續值 400", async () => {
+    const fake = fakeGmail();
+    const app = makeApp({ now: () => NOW_MS, googleFetch: fake.fetch });
+    const { mailbox, workspace, token } = await connectAccount(app, fake);
+    const deal = await createDeal(app, token, workspace, "cm_mail_pages", "五店擴點");
+    for (let index = 1; index <= 45; index += 1) {
+      const id = `pg${String(index).padStart(3, "0")}`;
+      mailbox.messages.push(message(id, `Sender${index} <s${index}@qinghe.example>`, NOW_MS - index * 60_000, `第 ${index} 封`));
+    }
+    for (let index = 1; index <= 5; index += 1) {
+      const id = `old${String(index).padStart(3, "0")}`;
+      mailbox.messages.push(message(id, `Old${index} <old${index}@qinghe.example>`, NOW_MS - 31 * DAY_MS - index * 60_000, `超過 30 天 ${index}`));
+    }
+    const before = await workspaceRows(workspace);
+    const page1 = await emailCall<ReadJson>(app, "POST", readPath(deal.dealId), { token, json: {} });
+    expect(page1.status).toBe(200);
+    expect((page1.body.recentEmails ?? []).map((item) => item.gmailMessageId)).toEqual(
+      Array.from({ length: 20 }, (_, index) => `pg${String(index + 1).padStart(3, "0")}`),
+    );
+    expect(page1.body.hasMore).toBe(true);
+    expect(typeof page1.body.nextPageToken).toBe("string");
+    expect(page1.body.nextPageToken?.length ?? 0).toBeGreaterThan(10);
+    const token1 = page1.body.nextPageToken ?? "";
+    expect(await workspaceRows(workspace), "第一頁不寫資料庫").toBe(before);
+
+    const page2 = await emailCall<ReadJson>(app, "POST", readPath(deal.dealId), { token, json: { nextPageToken: token1 } });
+    expect(page2.status).toBe(200);
+    expect((page2.body.recentEmails ?? []).map((item) => item.gmailMessageId)).toEqual(
+      Array.from({ length: 20 }, (_, index) => `pg${String(index + 21).padStart(3, "0")}`),
+    );
+    expect(page2.body.hasMore).toBe(true);
+    const token2 = page2.body.nextPageToken ?? "";
+    expect(token2.length).toBeGreaterThan(10);
+    expect(token2).not.toBe(token1);
+    expect(await workspaceRows(workspace), "第二頁不寫資料庫").toBe(before);
+
+    const page3 = await emailCall<ReadJson>(app, "POST", readPath(deal.dealId), { token, json: { nextPageToken: token2 } });
+    expect(page3.status).toBe(200);
+    expect((page3.body.recentEmails ?? []).map((item) => item.gmailMessageId)).toEqual(
+      Array.from({ length: 5 }, (_, index) => `pg${String(index + 41).padStart(3, "0")}`),
+    );
+    expect(page3.body.hasMore, "最後一頁明確回沒有更多").toBe(false);
+    expect(page3.body.nextPageToken ?? "").toBe("");
+    expect(await workspaceRows(workspace), "最後一頁也不寫資料庫").toBe(before);
+    const allIds = [...(page1.body.recentEmails ?? []), ...(page2.body.recentEmails ?? []), ...(page3.body.recentEmails ?? [])].map(
+      (item) => item.gmailMessageId,
+    );
+    expect(new Set(allIds).size).toBe(45);
+    expect(allIds.some((id) => id.startsWith("old"))).toBe(false);
+    const cutoff = String(Math.floor((NOW_MS - LIMITS.recent_days * DAY_MS) / 1000));
+    const listQueries = fake.requests
+      .filter((request) => request.path.endsWith("/messages"))
+      .map((request) => decodeURIComponent(request.query));
+    expect(listQueries.length).toBe(3);
+    expect(listQueries.every((query) => query.includes(`after:${cutoff}`))).toBe(true);
+    expect(listQueries[0]).not.toContain("pageToken=");
+    expect(listQueries[1]).toContain("pageToken=");
+    expect(listQueries[2]).toContain("pageToken=");
+
+    const tampered = await emailCall<{ error: { code: string; message: string } }>(app, "POST", readPath(deal.dealId), {
+      token,
+      json: { nextPageToken: `${token1}x` },
+    });
+    expect(tampered.status).toBe(400);
+    expect(tampered.body.error.code).toBe("bad_request");
+    expect(tampered.body.error.message).toContain("接續值");
+    const malformed = await emailCall<{ error: { code: string } }>(app, "POST", readPath(deal.dealId), {
+      token,
+      json: { nextPageToken: "not-a-token" },
+    });
+    expect(malformed.status).toBe(400);
+    expect(malformed.body.error.code).toBe("bad_request");
+
+    // 別的帳號的接續值（簽章有效但 workspace 不同）不能拿來讀這個帳號的信。
+    const other = await connectAccount(app, fake);
+    const otherDeal = await createDeal(app, other.token, other.workspace, "cm_mail_pages_other", "五店擴點");
+    for (let index = 1; index <= 21; index += 1) {
+      other.mailbox.messages.push(message(`ot${index}`, `Other${index} <o${index}@acme.example>`, NOW_MS - index * 1000, `別人的信 ${index}`));
+    }
+    const otherPage = await emailCall<ReadJson>(app, "POST", readPath(otherDeal.dealId), { token: other.token, json: {} });
+    expect(otherPage.body.hasMore).toBe(true);
+    const crossAccount = await emailCall<{ error: { code: string; message: string } }>(app, "POST", readPath(deal.dealId), {
+      token,
+      json: { nextPageToken: otherPage.body.nextPageToken },
+    });
+    expect(crossAccount.status).toBe(400);
+    expect(crossAccount.body.error.code).toBe("bad_request");
+    expect(crossAccount.body.error.message).toContain("接續值");
   });
 
   it("#220-3 公用信箱只記完整信箱：同網域的別人不算同一個客戶", async () => {

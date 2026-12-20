@@ -84,13 +84,20 @@ message RecentEmail {
   string sender_key = 9;
 }
 
+// 首次近期清單可往前翻頁：帶上一頁回的 next_page_token 再要一次，就拿更早的一頁；
+// 接續值由雲端簽章，綁定帳號與原始 30 天窗，不能拿別人的或改到超過 30 天。
+message ReadInboundEmailsRequest {
+  string next_page_token = 1; // 空＝第一頁（近 30 天最新 20 封）
+}
+
 message ReadInboundEmailsResponse {
   EmailReadOutcome outcome = 1;
   EmailReadMode mode = 2;
   repeated InboundEmail emails = 3; // 這次新保存的（已知寄件人）
-  repeated RecentEmail recent_emails = 4; // 首次清單（最多 20 封）
-  bool has_more = 5; // 還有沒讀到的，下次仍讀得到
+  repeated RecentEmail recent_emails = 4; // 首次清單的一頁（最多 20 封）
+  bool has_more = 5; // 還有更早／沒讀到的，下次仍讀得到
   int32 skipped_count = 6; // 缺寄件人／只有 HTML／壞編碼等，只影響那一封
+  string next_page_token = 7; // 首次清單還有更早時才有；原封帶回下一次請求
 }
 
 message InboundEmailList {

@@ -14,7 +14,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file missy/v2/email.proto.
  */
 export const file_missy_v2_email: GenFile = /*@__PURE__*/
-  fileDesc("ChRtaXNzeS92Mi9lbWFpbC5wcm90bxIIbWlzc3kudjIiaAoORW1haWxDYW5kaWRhdGUSDwoHZGVhbF9pZBgBIAEoCRIQCghicmFuZF9pZBgCIAEoCRIXCg9kZWFsX3Nob3J0X25hbWUYAyABKAkSGgoSYnJhbmRfZGlzcGxheV9uYW1lGAQgASgJIuoDCgxJbmJvdW5kRW1haWwSFAoMd29ya3NwYWNlX2lkGAEgASgJEhgKEGluYm91bmRfZW1haWxfaWQYAiABKAkSGAoQZ21haWxfbWVzc2FnZV9pZBgDIAEoCRIRCgl0aHJlYWRfaWQYBCABKAkSEgoKZnJvbV9lbWFpbBgFIAEoCRIRCglmcm9tX25hbWUYBiABKAkSDwoHc3ViamVjdBgHIAEoCRIvCgtyZWNlaXZlZF9hdBgIIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASDwoHZXhjZXJwdBgJIAEoCRIuCgtzZW5kZXJfa2luZBgKIAEoDjIZLm1pc3N5LnYyLkVtYWlsU2VuZGVyS2luZBISCgpzZW5kZXJfa2V5GAsgASgJEiwKBnN0YXR1cxgMIAEoDjIcLm1pc3N5LnYyLkluYm91bmRFbWFpbFN0YXR1cxIPCgdkZWFsX2lkGA0gASgJEhAKCGJyYW5kX2lkGA4gASgJEiwKCmNhbmRpZGF0ZXMYDyADKAsyGC5taXNzeS52Mi5FbWFpbENhbmRpZGF0ZRIQCghyZXZpc2lvbhgQIAEoAxIuCgpleHBpcmVzX2F0GBEgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcCL4AQoLUmVjZW50RW1haWwSGAoQZ21haWxfbWVzc2FnZV9pZBgBIAEoCRIRCgl0aHJlYWRfaWQYAiABKAkSEgoKZnJvbV9lbWFpbBgDIAEoCRIRCglmcm9tX25hbWUYBCABKAkSDwoHc3ViamVjdBgFIAEoCRIvCgtyZWNlaXZlZF9hdBgGIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASDwoHZXhjZXJwdBgHIAEoCRIuCgtzZW5kZXJfa2luZBgIIAEoDjIZLm1pc3N5LnYyLkVtYWlsU2VuZGVyS2luZBISCgpzZW5kZXJfa2V5GAkgASgJIu4BChlSZWFkSW5ib3VuZEVtYWlsc1Jlc3BvbnNlEisKB291dGNvbWUYASABKA4yGi5taXNzeS52Mi5FbWFpbFJlYWRPdXRjb21lEiUKBG1vZGUYAiABKA4yFy5taXNzeS52Mi5FbWFpbFJlYWRNb2RlEiYKBmVtYWlscxgDIAMoCzIWLm1pc3N5LnYyLkluYm91bmRFbWFpbBIsCg1yZWNlbnRfZW1haWxzGAQgAygLMhUubWlzc3kudjIuUmVjZW50RW1haWwSEAoIaGFzX21vcmUYBSABKAgSFQoNc2tpcHBlZF9jb3VudBgGIAEoBSJnChBJbmJvdW5kRW1haWxMaXN0EhQKDHdvcmtzcGFjZV9pZBgBIAEoCRImCgZlbWFpbHMYAiADKAsyFi5taXNzeS52Mi5JbmJvdW5kRW1haWwSFQoNcGVuZGluZ19jb3VudBgDIAEoBSJiCh1Db25maXJtRW1haWxBc3NpZ25tZW50UmVxdWVzdBInCghtdXRhdGlvbhgBIAEoCzIVLm1pc3N5LnYyLk11dGF0aW9uUmVmEhgKEGdtYWlsX21lc3NhZ2VfaWQYAiABKAkijwEKFUVtYWlsQXNzaWdubWVudFJlc3VsdBIrCgdvdXRjb21lGAEgASgOMhoubWlzc3kudjIuRW1haWxSZWFkT3V0Y29tZRIiCgdyZWNlaXB0GAIgASgLMhEubWlzc3kudjIuUmVjZWlwdBIlCgVlbWFpbBgDIAEoCzIWLm1pc3N5LnYyLkluYm91bmRFbWFpbCrtAQoQRW1haWxSZWFkT3V0Y29tZRIiCh5FTUFJTF9SRUFEX09VVENPTUVfVU5TUEVDSUZJRUQQABIZChVFTUFJTF9SRUFEX09VVENPTUVfT0sQARIkCiBFTUFJTF9SRUFEX09VVENPTUVfTk9UX0NPTk5FQ1RFRBACEh4KGkVNQUlMX1JFQURfT1VUQ09NRV9FWFBJUkVEEAMSKwonRU1BSUxfUkVBRF9PVVRDT01FX1VQU1RSRUFNX1VOQVZBSUxBQkxFEAQSJwojRU1BSUxfUkVBRF9PVVRDT01FX1NUQUxFX0NPTk5FQ1RJT04QBSpzCg1FbWFpbFJlYWRNb2RlEh8KG0VNQUlMX1JFQURfTU9ERV9VTlNQRUNJRklFRBAAEhwKGEVNQUlMX1JFQURfTU9ERV9ORVdfTUFJTBABEiMKH0VNQUlMX1JFQURfTU9ERV9GSVJTVF9USU1FX0xJU1QQAipxCg9FbWFpbFNlbmRlcktpbmQSIQodRU1BSUxfU0VOREVSX0tJTkRfVU5TUEVDSUZJRUQQABIcChhFTUFJTF9TRU5ERVJfS0lORF9ET01BSU4QARIdChlFTUFJTF9TRU5ERVJfS0lORF9NQUlMQk9YEAIqigEKEkluYm91bmRFbWFpbFN0YXR1cxIkCiBJTkJPVU5EX0VNQUlMX1NUQVRVU19VTlNQRUNJRklFRBAAEisKJ0lOQk9VTkRfRU1BSUxfU1RBVFVTX1BFTkRJTkdfQVNTSUdOTUVOVBABEiEKHUlOQk9VTkRfRU1BSUxfU1RBVFVTX0FTU0lHTkVEEAJCbgofY29tLnRvcHRvbWNydWlzZS5taXNzeS5taXNzeS52MkIKRW1haWxQcm90b1ABogIDTVhYqgIITWlzc3kuVjLKAghNaXNzeVxWMuICFE1pc3N5XFYyXEdQQk1ldGFkYXRh6gIJTWlzc3k6OlYyYgZwcm90bzM", [file_google_protobuf_timestamp, file_missy_v2_mutation]);
+  fileDesc("ChRtaXNzeS92Mi9lbWFpbC5wcm90bxIIbWlzc3kudjIiaAoORW1haWxDYW5kaWRhdGUSDwoHZGVhbF9pZBgBIAEoCRIQCghicmFuZF9pZBgCIAEoCRIXCg9kZWFsX3Nob3J0X25hbWUYAyABKAkSGgoSYnJhbmRfZGlzcGxheV9uYW1lGAQgASgJIuoDCgxJbmJvdW5kRW1haWwSFAoMd29ya3NwYWNlX2lkGAEgASgJEhgKEGluYm91bmRfZW1haWxfaWQYAiABKAkSGAoQZ21haWxfbWVzc2FnZV9pZBgDIAEoCRIRCgl0aHJlYWRfaWQYBCABKAkSEgoKZnJvbV9lbWFpbBgFIAEoCRIRCglmcm9tX25hbWUYBiABKAkSDwoHc3ViamVjdBgHIAEoCRIvCgtyZWNlaXZlZF9hdBgIIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASDwoHZXhjZXJwdBgJIAEoCRIuCgtzZW5kZXJfa2luZBgKIAEoDjIZLm1pc3N5LnYyLkVtYWlsU2VuZGVyS2luZBISCgpzZW5kZXJfa2V5GAsgASgJEiwKBnN0YXR1cxgMIAEoDjIcLm1pc3N5LnYyLkluYm91bmRFbWFpbFN0YXR1cxIPCgdkZWFsX2lkGA0gASgJEhAKCGJyYW5kX2lkGA4gASgJEiwKCmNhbmRpZGF0ZXMYDyADKAsyGC5taXNzeS52Mi5FbWFpbENhbmRpZGF0ZRIQCghyZXZpc2lvbhgQIAEoAxIuCgpleHBpcmVzX2F0GBEgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcCL4AQoLUmVjZW50RW1haWwSGAoQZ21haWxfbWVzc2FnZV9pZBgBIAEoCRIRCgl0aHJlYWRfaWQYAiABKAkSEgoKZnJvbV9lbWFpbBgDIAEoCRIRCglmcm9tX25hbWUYBCABKAkSDwoHc3ViamVjdBgFIAEoCRIvCgtyZWNlaXZlZF9hdBgGIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASDwoHZXhjZXJwdBgHIAEoCRIuCgtzZW5kZXJfa2luZBgIIAEoDjIZLm1pc3N5LnYyLkVtYWlsU2VuZGVyS2luZBISCgpzZW5kZXJfa2V5GAkgASgJIjMKGFJlYWRJbmJvdW5kRW1haWxzUmVxdWVzdBIXCg9uZXh0X3BhZ2VfdG9rZW4YASABKAkihwIKGVJlYWRJbmJvdW5kRW1haWxzUmVzcG9uc2USKwoHb3V0Y29tZRgBIAEoDjIaLm1pc3N5LnYyLkVtYWlsUmVhZE91dGNvbWUSJQoEbW9kZRgCIAEoDjIXLm1pc3N5LnYyLkVtYWlsUmVhZE1vZGUSJgoGZW1haWxzGAMgAygLMhYubWlzc3kudjIuSW5ib3VuZEVtYWlsEiwKDXJlY2VudF9lbWFpbHMYBCADKAsyFS5taXNzeS52Mi5SZWNlbnRFbWFpbBIQCghoYXNfbW9yZRgFIAEoCBIVCg1za2lwcGVkX2NvdW50GAYgASgFEhcKD25leHRfcGFnZV90b2tlbhgHIAEoCSJnChBJbmJvdW5kRW1haWxMaXN0EhQKDHdvcmtzcGFjZV9pZBgBIAEoCRImCgZlbWFpbHMYAiADKAsyFi5taXNzeS52Mi5JbmJvdW5kRW1haWwSFQoNcGVuZGluZ19jb3VudBgDIAEoBSJiCh1Db25maXJtRW1haWxBc3NpZ25tZW50UmVxdWVzdBInCghtdXRhdGlvbhgBIAEoCzIVLm1pc3N5LnYyLk11dGF0aW9uUmVmEhgKEGdtYWlsX21lc3NhZ2VfaWQYAiABKAkijwEKFUVtYWlsQXNzaWdubWVudFJlc3VsdBIrCgdvdXRjb21lGAEgASgOMhoubWlzc3kudjIuRW1haWxSZWFkT3V0Y29tZRIiCgdyZWNlaXB0GAIgASgLMhEubWlzc3kudjIuUmVjZWlwdBIlCgVlbWFpbBgDIAEoCzIWLm1pc3N5LnYyLkluYm91bmRFbWFpbCrtAQoQRW1haWxSZWFkT3V0Y29tZRIiCh5FTUFJTF9SRUFEX09VVENPTUVfVU5TUEVDSUZJRUQQABIZChVFTUFJTF9SRUFEX09VVENPTUVfT0sQARIkCiBFTUFJTF9SRUFEX09VVENPTUVfTk9UX0NPTk5FQ1RFRBACEh4KGkVNQUlMX1JFQURfT1VUQ09NRV9FWFBJUkVEEAMSKwonRU1BSUxfUkVBRF9PVVRDT01FX1VQU1RSRUFNX1VOQVZBSUxBQkxFEAQSJwojRU1BSUxfUkVBRF9PVVRDT01FX1NUQUxFX0NPTk5FQ1RJT04QBSpzCg1FbWFpbFJlYWRNb2RlEh8KG0VNQUlMX1JFQURfTU9ERV9VTlNQRUNJRklFRBAAEhwKGEVNQUlMX1JFQURfTU9ERV9ORVdfTUFJTBABEiMKH0VNQUlMX1JFQURfTU9ERV9GSVJTVF9USU1FX0xJU1QQAipxCg9FbWFpbFNlbmRlcktpbmQSIQodRU1BSUxfU0VOREVSX0tJTkRfVU5TUEVDSUZJRUQQABIcChhFTUFJTF9TRU5ERVJfS0lORF9ET01BSU4QARIdChlFTUFJTF9TRU5ERVJfS0lORF9NQUlMQk9YEAIqigEKEkluYm91bmRFbWFpbFN0YXR1cxIkCiBJTkJPVU5EX0VNQUlMX1NUQVRVU19VTlNQRUNJRklFRBAAEisKJ0lOQk9VTkRfRU1BSUxfU1RBVFVTX1BFTkRJTkdfQVNTSUdOTUVOVBABEiEKHUlOQk9VTkRfRU1BSUxfU1RBVFVTX0FTU0lHTkVEEAJCbgofY29tLnRvcHRvbWNydWlzZS5taXNzeS5taXNzeS52MkIKRW1haWxQcm90b1ABogIDTVhYqgIITWlzc3kuVjLKAghNaXNzeVxWMuICFE1pc3N5XFYyXEdQQk1ldGFkYXRh6gIJTWlzc3k6OlYyYgZwcm90bzM", [file_google_protobuf_timestamp, file_missy_v2_mutation]);
 
 /**
  * @generated from message missy.v2.EmailCandidate
@@ -213,6 +213,28 @@ export const RecentEmailSchema: GenMessage<RecentEmail> = /*@__PURE__*/
   messageDesc(file_missy_v2_email, 2);
 
 /**
+ * 首次近期清單可往前翻頁：帶上一頁回的 next_page_token 再要一次，就拿更早的一頁；
+ * 接續值由雲端簽章，綁定帳號與原始 30 天窗，不能拿別人的或改到超過 30 天。
+ *
+ * @generated from message missy.v2.ReadInboundEmailsRequest
+ */
+export type ReadInboundEmailsRequest = Message<"missy.v2.ReadInboundEmailsRequest"> & {
+  /**
+   * 空＝第一頁（近 30 天最新 20 封）
+   *
+   * @generated from field: string next_page_token = 1;
+   */
+  nextPageToken: string;
+};
+
+/**
+ * Describes the message missy.v2.ReadInboundEmailsRequest.
+ * Use `create(ReadInboundEmailsRequestSchema)` to create a new message.
+ */
+export const ReadInboundEmailsRequestSchema: GenMessage<ReadInboundEmailsRequest> = /*@__PURE__*/
+  messageDesc(file_missy_v2_email, 3);
+
+/**
  * @generated from message missy.v2.ReadInboundEmailsResponse
  */
 export type ReadInboundEmailsResponse = Message<"missy.v2.ReadInboundEmailsResponse"> & {
@@ -234,14 +256,14 @@ export type ReadInboundEmailsResponse = Message<"missy.v2.ReadInboundEmailsRespo
   emails: InboundEmail[];
 
   /**
-   * 首次清單（最多 20 封）
+   * 首次清單的一頁（最多 20 封）
    *
    * @generated from field: repeated missy.v2.RecentEmail recent_emails = 4;
    */
   recentEmails: RecentEmail[];
 
   /**
-   * 還有沒讀到的，下次仍讀得到
+   * 還有更早／沒讀到的，下次仍讀得到
    *
    * @generated from field: bool has_more = 5;
    */
@@ -253,6 +275,13 @@ export type ReadInboundEmailsResponse = Message<"missy.v2.ReadInboundEmailsRespo
    * @generated from field: int32 skipped_count = 6;
    */
   skippedCount: number;
+
+  /**
+   * 首次清單還有更早時才有；原封帶回下一次請求
+   *
+   * @generated from field: string next_page_token = 7;
+   */
+  nextPageToken: string;
 };
 
 /**
@@ -260,7 +289,7 @@ export type ReadInboundEmailsResponse = Message<"missy.v2.ReadInboundEmailsRespo
  * Use `create(ReadInboundEmailsResponseSchema)` to create a new message.
  */
 export const ReadInboundEmailsResponseSchema: GenMessage<ReadInboundEmailsResponse> = /*@__PURE__*/
-  messageDesc(file_missy_v2_email, 3);
+  messageDesc(file_missy_v2_email, 4);
 
 /**
  * @generated from message missy.v2.InboundEmailList
@@ -289,7 +318,7 @@ export type InboundEmailList = Message<"missy.v2.InboundEmailList"> & {
  * Use `create(InboundEmailListSchema)` to create a new message.
  */
 export const InboundEmailListSchema: GenMessage<InboundEmailList> = /*@__PURE__*/
-  messageDesc(file_missy_v2_email, 4);
+  messageDesc(file_missy_v2_email, 5);
 
 /**
  * @generated from message missy.v2.ConfirmEmailAssignmentRequest
@@ -315,7 +344,7 @@ export type ConfirmEmailAssignmentRequest = Message<"missy.v2.ConfirmEmailAssign
  * Use `create(ConfirmEmailAssignmentRequestSchema)` to create a new message.
  */
 export const ConfirmEmailAssignmentRequestSchema: GenMessage<ConfirmEmailAssignmentRequest> = /*@__PURE__*/
-  messageDesc(file_missy_v2_email, 5);
+  messageDesc(file_missy_v2_email, 6);
 
 /**
  * @generated from message missy.v2.EmailAssignmentResult
@@ -348,7 +377,7 @@ export type EmailAssignmentResult = Message<"missy.v2.EmailAssignmentResult"> & 
  * Use `create(EmailAssignmentResultSchema)` to create a new message.
  */
 export const EmailAssignmentResultSchema: GenMessage<EmailAssignmentResult> = /*@__PURE__*/
-  messageDesc(file_missy_v2_email, 6);
+  messageDesc(file_missy_v2_email, 7);
 
 /**
  * @generated from enum missy.v2.EmailReadOutcome

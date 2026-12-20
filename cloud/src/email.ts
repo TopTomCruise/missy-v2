@@ -324,3 +324,128 @@ export function planInboundEmails(input: {
   }
   return plans;
 }
+
+function base64UrlEncodeBytes(bytes: Uint8Array): string {
+  let binary = "";
+  for (const byte of bytes) binary += String.fromCharCode(byte);
+  return btoa(binary).replaceAll("+", "-").replaceAll("/", "_").replaceAll("=", "");
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+async function continuationSignature(secret: string, data: string): Promise<Uint8Array> {
+  const key = await crypto.subtle.importKey(
+    "raw",
+    new TextEncoder().encode(secret),
+    { name: "HMAC", hash: "SHA-256" },
+    false,
+    ["sign", "verify"],
+  );
+  return new Uint8Array(await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(data)));
+}
+
+/** 首次清單的接續值：簽章綁 workspace、原始 30 天窗與 Gmail 分頁游標，不寫任何資料庫。 */
+export async function sealEmailContinuation(input: {
+  readonly secret: string;
+  readonly workspaceId: string;
+  readonly cutoffEpochSeconds: number;
+  readonly pageToken: string;
+  readonly issuedAtMs: number;
+}): Promise<string> {
+  const payload = base64UrlEncodeBytes(
+    new TextEncoder().encode(
+      JSON.stringify({
+        v: 1,
+        w: input.workspaceId,
+        c: input.cutoffEpochSeconds,
+        p: input.pageToken,
+        i: input.issuedAtMs,
+      }),
+    ),
+  );
+  const signature = base64UrlEncodeBytes(await continuationSignature(input.secret, payload));
+  return `${payload}.${signature}`;
+}
+
+export interface OpenedEmailContinuation {
+  readonly cutoffEpochSeconds: number;
+  readonly pageToken: string;
+  readonly issuedAtMs: number;
+}
+
+const MAX_CONTINUATION_LENGTH = 4096;
+const CONTINUATION_FUTURE_SKEW_MS = 60_000;
+
+/** 驗接續值：簽章不符、別的帳號、超過 30 天、格式壞或過期都回 null（呼叫端回 400）。 */
+export async function openEmailContinuation(input: {
+  readonly secret: string;
+  readonly workspaceId: string;
+  readonly token: string;
+  readonly nowMs: number;
+}): Promise<OpenedEmailContinuation | null> {
+  if (
+    input.token.length === 0 ||
+    input.token.length > MAX_CONTINUATION_LENGTH ||
+    input.secret.length === 0
+  ) {
+    return null;
+  }
+  const parts = input.token.split(".");
+  if (parts.length !== 2) return null;
+  const payload = parts[0] ?? "";
+  const signature = base64UrlDecode(parts[1] ?? "");
+  if (payload.length === 0 || signature === null) return null;
+  try {
+    const key = await crypto.subtle.importKey(
+      "raw",
+      new TextEncoder().encode(input.secret),
+      { name: "HMAC", hash: "SHA-256" },
+      false,
+      ["verify"],
+    );
+    const valid = await crypto.subtle.verify(
+      "HMAC",
+      key,
+      signature,
+      new TextEncoder().encode(payload),
+    );
+    if (!valid) return null;
+  } catch {
+    return null;
+  }
+  const bytes = base64UrlDecode(payload);
+  if (bytes === null) return null;
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(new TextDecoder("utf-8", { fatal: true, ignoreBOM: false }).decode(bytes)) as unknown;
+  } catch {
+    return null;
+  }
+  if (!isRecord(parsed)) return null;
+  const version = parsed["v"];
+  const workspaceId = parsed["w"];
+  const cutoff = parsed["c"];
+  const pageToken = parsed["p"];
+  const issuedAtMs = parsed["i"];
+  if (
+    version !== 1 ||
+    workspaceId !== input.workspaceId ||
+    typeof cutoff !== "number" ||
+    !Number.isSafeInteger(cutoff) ||
+    cutoff < 0 ||
+    typeof pageToken !== "string" ||
+    pageToken.length === 0 ||
+    pageToken.length > 2048 ||
+    typeof issuedAtMs !== "number" ||
+    !Number.isSafeInteger(issuedAtMs)
+  ) {
+    return null;
+  }
+  if (issuedAtMs > input.nowMs + CONTINUATION_FUTURE_SKEW_MS || input.nowMs - issuedAtMs > RECENT_EMAIL_DAYS * 24 * 60 * 60_000) {
+    return null;
+  }
+  if (cutoff !== Math.floor((issuedAtMs - RECENT_EMAIL_DAYS * 24 * 60 * 60_000) / 1000)) return null;
+  return { cutoffEpochSeconds: cutoff, pageToken, issuedAtMs };
+}

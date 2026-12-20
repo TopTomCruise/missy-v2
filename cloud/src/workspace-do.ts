@@ -945,10 +945,9 @@ export class WorkspaceDO extends DurableObject<Env> {
 
   // ---------------------------------------------------------------- 客戶來信（票 #220）
 
-  /** 讀信前拿案子所屬品牌、已確認寄件人與上次進度；順手清掉超過 30 天的待歸案信。 */
-  async emailReadContext(ctx: WorkspaceContext, dealIdRaw: string, nowMs: number): Promise<EmailReadContextRecord> {
+  /** 讀信前拿案子所屬品牌、已確認寄件人與上次進度；這一步只讀，首次清單翻頁也不寫任何一列。 */
+  async emailReadContext(ctx: WorkspaceContext, dealIdRaw: string): Promise<EmailReadContextRecord> {
     this.authorize(ctx);
-    this.purgeExpiredEmails(nowMs);
     const dealId = DealId.parse(dealIdRaw);
     if (!dealId) throw ApiError.badRequest("deal_id 格式不正確");
     const deal = this.loadDeal(dealId);

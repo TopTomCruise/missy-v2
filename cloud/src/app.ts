@@ -26,6 +26,7 @@ import {
   InboundEmailSchema,
   InboundEmailStatus,
   RecentEmailSchema,
+  ReadInboundEmailsRequestSchema,
   ReadInboundEmailsResponseSchema,
   type InboundEmail,
 } from "../../contract/gen/ts/missy/v2/email_pb.js";
@@ -41,7 +42,16 @@ import { DEFAULT_AUDIO_MINUTES_PER_DAY, DEFAULT_LLM_TOKENS_PER_DAY, positiveInt,
 import { ApiError, errorBody, toApiError, type ErrorClass } from "./errors";
 import { assertGmailEncryptionSecret, gmailAccessToken, gmailStatusJson, openGmailSecret, sealGmailSecret } from "./gmail";
 import type { GmailAccessFailure } from "./gmail";
-import { MAX_RECENT_EMAILS, RECENT_EMAIL_DAYS, buildGmailQuery, parseGmailMessage, type InboundEmailRecord, type ParsedEmail } from "./email";
+import {
+  MAX_RECENT_EMAILS,
+  RECENT_EMAIL_DAYS,
+  buildGmailQuery,
+  openEmailContinuation,
+  parseGmailMessage,
+  sealEmailContinuation,
+  type InboundEmailRecord,
+  type ParsedEmail,
+} from "./email";
 import {
   GMAIL_READONLY_SCOPE,
   googleEmailAllowed,
@@ -303,8 +313,9 @@ function readResponseJson(input: {
   readonly recent?: readonly ParsedEmail[];
   readonly hasMore?: boolean;
   readonly skippedCount?: number;
+  readonly nextPageToken?: string | null;
 }): unknown {
-  return toJson(
+  const json = toJson(
     ReadInboundEmailsResponseSchema,
     create(ReadInboundEmailsResponseSchema, {
       outcome: input.outcome,
@@ -325,8 +336,15 @@ function readResponseJson(input: {
       ),
       hasMore: input.hasMore ?? false,
       skippedCount: input.skippedCount ?? 0,
+      nextPageToken: input.nextPageToken ?? "",
     }),
-  );
+  ) as Record<string, unknown>;
+  // 「沒有更多」明確送 false（proto3 JSON 預設會省掉 false，手機不必猜欄位不存在）。
+  json["hasMore"] = input.hasMore ?? false;
+  if (input.nextPageToken === undefined || input.nextPageToken === null || input.nextPageToken.length === 0) {
+    delete json["nextPageToken"];
+  }
+  return json;
 }
 
 function emailOutcomeOf(failure: GmailAccessFailure): EmailReadOutcome {
@@ -747,8 +765,25 @@ export function createApp(overrides: Partial<AppDeps> = {}): Hono<AppEnv> {
   registerRoute(app, { method: "POST", path: "/v1/deals/:dealId/inbound-emails/reads", name: "inbound_email_read" }, async (c) => {
     const ctx = workspace(c);
     const stub = durableObject(c);
+    const rawBody = await c.req.text();
+    await stub.assertSession(ctx);
+    let nextPageToken = "";
+    if (rawBody.trim().length > 0) {
+      let parsedBody: unknown;
+      try {
+        parsedBody = JSON.parse(rawBody) as unknown;
+      } catch {
+        throw ApiError.badRequest("讀信請求不是合法 JSON");
+      }
+      try {
+        const request = fromJson(ReadInboundEmailsRequestSchema, parsedBody as JsonValue, { ignoreUnknownFields: true });
+        nextPageToken = request.nextPageToken;
+      } catch {
+        throw ApiError.badRequest("讀信請求格式不正確");
+      }
+    }
     const nowMs = deps.now();
-    const context = await stub.emailReadContext(ctx, c.req.param("dealId"), nowMs);
+    const context = await stub.emailReadContext(ctx, c.req.param("dealId"));
     const mode = context.senders.length === 0 ? EmailReadMode.FIRST_TIME_LIST : EmailReadMode.NEW_MAIL;
     const connection = await stub.gmailConnection(ctx);
     if (connection === null || connection.state !== GmailConnectionState.CONNECTED) {
@@ -770,10 +805,28 @@ export function createApp(overrides: Partial<AppDeps> = {}): Hono<AppEnv> {
       );
     }
     if (mode === EmailReadMode.FIRST_TIME_LIST) {
-      const afterEpochSeconds = Math.floor((nowMs - RECENT_EMAIL_DAYS * DAY_MS) / 1000);
-      const q = buildGmailQuery({ mode: "recent", afterEpochSeconds });
+      let cutoffEpochSeconds = Math.floor((nowMs - RECENT_EMAIL_DAYS * DAY_MS) / 1000);
+      let gmailPageToken: string | null = null;
+      let tokenIssuedAtMs = nowMs;
+      if (nextPageToken.length > 0) {
+        const opened = await openEmailContinuation({
+          secret: c.env.DEV_TOKEN_SECRET,
+          workspaceId: ctx.workspaceId,
+          token: nextPageToken,
+          nowMs,
+        });
+        if (opened === null) throw ApiError.badRequest("接續值無效或已過期，請重新讀取");
+        cutoffEpochSeconds = opened.cutoffEpochSeconds;
+        gmailPageToken = opened.pageToken;
+        tokenIssuedAtMs = opened.issuedAtMs;
+      }
+      const q = buildGmailQuery({ mode: "recent", afterEpochSeconds: cutoffEpochSeconds });
       if (q === null) throw new ApiError("internal", "伺服器內部錯誤");
-      const listed = await client.listGmailMessages(token.accessToken, { q, pageToken: null, maxResults: MAX_RECENT_EMAILS });
+      const listed = await client.listGmailMessages(token.accessToken, {
+        q,
+        pageToken: gmailPageToken,
+        maxResults: MAX_RECENT_EMAILS,
+      });
       if (!listed.ok) {
         return jsonResponse(
           readResponseJson({ workspaceId: ctx.workspaceId, outcome: EmailReadOutcome.UPSTREAM_UNAVAILABLE, mode, hasMore: true }),
@@ -796,6 +849,16 @@ export function createApp(overrides: Partial<AppDeps> = {}): Hono<AppEnv> {
         }
         recent.push(parsed);
       }
+      const nextToken =
+        !upstreamFailed && listed.value.nextPageToken !== null
+          ? await sealEmailContinuation({
+              secret: c.env.DEV_TOKEN_SECRET,
+              workspaceId: ctx.workspaceId,
+              cutoffEpochSeconds,
+              pageToken: listed.value.nextPageToken,
+              issuedAtMs: tokenIssuedAtMs,
+            })
+          : null;
       return jsonResponse(
         readResponseJson({
           workspaceId: ctx.workspaceId,
@@ -804,6 +867,7 @@ export function createApp(overrides: Partial<AppDeps> = {}): Hono<AppEnv> {
           recent,
           hasMore: upstreamFailed || listed.value.nextPageToken !== null,
           skippedCount,
+          nextPageToken: nextToken,
         }),
         200,
       );

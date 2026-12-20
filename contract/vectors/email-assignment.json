@@ -46,11 +46,31 @@
     "excerpt_chars": 60
   },
   "sender_expectations": [
-    { "input": "dave@qinghe.example", "kind": "EMAIL_SENDER_KIND_DOMAIN", "key": "qinghe.example" },
-    { "input": "  Dave@QingHe.Example ", "kind": "EMAIL_SENDER_KIND_DOMAIN", "key": "qinghe.example" },
-    { "input": "alice@gmail.com", "kind": "EMAIL_SENDER_KIND_MAILBOX", "key": "alice@gmail.com" },
-    { "input": "bob@gmail.com", "kind": "EMAIL_SENDER_KIND_MAILBOX", "key": "bob@gmail.com" },
-    { "input": "carol@hinet.net", "kind": "EMAIL_SENDER_KIND_MAILBOX", "key": "carol@hinet.net" }
+    {
+      "input": "dave@qinghe.example",
+      "kind": "EMAIL_SENDER_KIND_DOMAIN",
+      "key": "qinghe.example"
+    },
+    {
+      "input": "  Dave@QingHe.Example ",
+      "kind": "EMAIL_SENDER_KIND_DOMAIN",
+      "key": "qinghe.example"
+    },
+    {
+      "input": "alice@gmail.com",
+      "kind": "EMAIL_SENDER_KIND_MAILBOX",
+      "key": "alice@gmail.com"
+    },
+    {
+      "input": "bob@gmail.com",
+      "kind": "EMAIL_SENDER_KIND_MAILBOX",
+      "key": "bob@gmail.com"
+    },
+    {
+      "input": "carol@hinet.net",
+      "kind": "EMAIL_SENDER_KIND_MAILBOX",
+      "key": "carol@hinet.net"
+    }
   ],
   "sample_inbound_email": {
     "workspaceId": "ws_qinghe",
@@ -76,5 +96,14 @@
     "revision": "1",
     "expiresAt": "2027-01-17T03:04:05Z"
   },
-  "no_model_calls": true
+  "no_model_calls": true,
+  "pagination": {
+    "max_per_page": 20,
+    "max_window_days": 30,
+    "request_field": "nextPageToken",
+    "response_more_field": "hasMore",
+    "response_continuation_field": "nextPageToken",
+    "scoped_to_workspace": true,
+    "sample_token": "signed_page_token_example"
+  }
 }

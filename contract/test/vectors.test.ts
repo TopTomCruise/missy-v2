@@ -682,9 +682,15 @@ test("品牌的品牌名與案子：草稿帶品牌狀態（系統猜的／已�
 });
 
 test("來信讀取與歸案：端點、結果分類、寄件人記法與保存欄位（票 #220）", async () => {
-  const { InboundEmailListSchema, InboundEmailSchema, InboundEmailStatus, EmailSenderKind, EmailReadOutcome } = await import(
-    "../gen/ts/missy/v2/email_pb.js"
-  );
+  const {
+    InboundEmailListSchema,
+    InboundEmailSchema,
+    InboundEmailStatus,
+    EmailSenderKind,
+    EmailReadOutcome,
+    ReadInboundEmailsRequestSchema,
+    ReadInboundEmailsResponseSchema,
+  } = await import("../gen/ts/missy/v2/email_pb.js");
   const vector = read("email-assignment.json");
   const endpoints = vector.endpoints as Record<string, { method: string; path: string; success_status: number }>;
   assert.deepEqual(
@@ -720,4 +726,19 @@ test("來信讀取與歸案：端點、結果分類、寄件人記法與保存�
     const domainLike = expected.kind === "EMAIL_SENDER_KIND_DOMAIN";
     assert.equal(expected.key.includes("@"), !domainLike, `${expected.input} 的記法與 key 不一致`);
   }
+  const pagination = vector.pagination as Record<string, unknown>;
+  assert.equal(pagination["max_per_page"], 20);
+  assert.equal(pagination["max_window_days"], 30);
+  assert.equal(pagination["scoped_to_workspace"], true);
+  const pageRequest = fromJson(ReadInboundEmailsRequestSchema, { nextPageToken: pagination["sample_token"] } as JsonValue);
+  assert.equal(pageRequest.nextPageToken, "signed_page_token_example");
+  const pageResponse = fromJson(ReadInboundEmailsResponseSchema, {
+    outcome: "EMAIL_READ_OUTCOME_OK",
+    mode: "EMAIL_READ_MODE_FIRST_TIME_LIST",
+    hasMore: true,
+    nextPageToken: pagination["sample_token"],
+  } as JsonValue);
+  assert.equal(pageResponse.hasMore, true);
+  assert.equal(pageResponse.nextPageToken, "signed_page_token_example");
+  assert.deepEqual(Object.keys(toJson(ReadInboundEmailsRequestSchema, pageRequest) as Record<string, unknown>), ["nextPageToken"]);
 });
