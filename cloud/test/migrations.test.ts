@@ -117,7 +117,7 @@ describe("WorkspaceDO 結構遷移", () => {
     expect(result.claimTable.length).toBe(1);
     expect(result.claimTable[0]?.sql).toContain("result_json TEXT");
     expect(result.claimRows.count).toBe(0);
-    expect(migrationVersions()).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]);
+    expect(migrationVersions()).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13]);
   });
 
   it("v5 → v6 只補登入世代表，既有資料原封不動，世代從 0 起算", async () => {
@@ -668,11 +668,15 @@ describe("更新狀況建議表升級（v11 → v12）", () => {
       sql.exec(
         "INSERT INTO receipt (client_mutation_id, operation, receipt_json) VALUES ('cm_old', 'todo_action', '{\"old\":true}')",
       );
+      const factColumns =
+        "brand_fact_id, draft_id, brand_id, text, pending_id, created_at, deal_id, state, revision, confirmed_at, later_until, source_json";
+      const todoColumns =
+        "todo_id, draft_id, text, due_state, due_at, due_date, due_source, state, snoozed_until, accepts_input, quick_replies_json, source_ref_json, removal_reason, revision, reminder_title, deal_id";
       const before = {
         brand: sql.exec("SELECT * FROM brand").toArray(),
         deal: sql.exec("SELECT * FROM deal").toArray(),
-        fact: sql.exec("SELECT * FROM brand_fact").toArray(),
-        todo: sql.exec("SELECT * FROM todo").toArray(),
+        fact: sql.exec(`SELECT ${factColumns} FROM brand_fact`).toArray(),
+        todo: sql.exec(`SELECT ${todoColumns} FROM todo`).toArray(),
         receipt: sql.exec("SELECT * FROM receipt").toArray(),
       };
 
@@ -683,8 +687,8 @@ describe("更新狀況建議表升級（v11 → v12）", () => {
       const after = {
         brand: sql.exec("SELECT * FROM brand").toArray(),
         deal: sql.exec("SELECT * FROM deal").toArray(),
-        fact: sql.exec("SELECT * FROM brand_fact").toArray(),
-        todo: sql.exec("SELECT * FROM todo").toArray(),
+        fact: sql.exec(`SELECT ${factColumns} FROM brand_fact`).toArray(),
+        todo: sql.exec(`SELECT ${todoColumns} FROM todo`).toArray(),
         receipt: sql.exec("SELECT * FROM receipt").toArray(),
       };
       const table = sql
@@ -702,5 +706,95 @@ describe("更新狀況建議表升級（v11 → v12）", () => {
     expect(result.table[0]?.sql).toContain("client_mutation_id TEXT NOT NULL UNIQUE");
     expect(result.table[0]?.sql).toContain("items_json TEXT NOT NULL");
     expect(result.count.count).toBe(0);
+  });
+});
+
+/**
+ * 按完成套用（票 #223）是 v13：建議多存逐項結果、待辦多存「被更新收掉」的來源、
+ * 案情多存取代時間供排序。既有案情、待辦、待處理建議與已過期記號的值都不動。
+ */
+describe("更新狀況套用欄位升級（v12 → v13）", () => {
+  it("只補三個欄位，既有案情、待辦、待處理建議與已過期記號都不變", async () => {
+    const workspace = uniqueWorkspace();
+    const stub = env.WORKSPACE.get(env.WORKSPACE.idFromName(workspace));
+    const result = await runInDurableObject(stub, (_instance, state) => {
+      const sql = state.storage.sql as unknown as SqlExecutor;
+      const tables = sql.exec("SELECT name FROM sqlite_master WHERE type = 'table'").toArray() as { name: string }[];
+      for (const table of tables) sql.exec(`DROP TABLE "${table.name}"`);
+
+      const atV12 = migrate(sql, 12);
+      sql.exec(
+        `INSERT INTO brand (brand_id, display_name, revision, created_at, updated_at)
+         VALUES ('brand_qinghe', '晴禾選品', 2, '2026-12-01T00:00:00.000Z', '2026-12-02T00:00:00.000Z')`,
+      );
+      sql.exec(
+        `INSERT INTO deal (deal_id, brand_id, short_name, revision, created_at, updated_at)
+         VALUES ('deal_qinghe_wudian', 'brand_qinghe', '五店擴點', 3, '2026-12-01T00:00:00.000Z', '2026-12-02T00:00:00.000Z')`,
+      );
+      sql.exec(
+        `INSERT INTO brand_fact (brand_fact_id, draft_id, brand_id, text, pending_id, created_at, deal_id, state, revision, confirmed_at, later_until, source_json)
+         VALUES ('bfact_old', 'draft_old', 'brand_qinghe', '目前三店', NULL, '2026-12-01T00:00:00.000Z', 'deal_qinghe_wudian', 2, 4, '2026-12-02T00:00:00.000Z', '2026-12-05T00:00:00.000Z', '{"kind":1,"quote":"目前三店"}')`,
+      );
+      sql.exec(
+        `INSERT INTO todo (todo_id, draft_id, text, due_state, due_at, due_date, due_source, state, snoozed_until, accepts_input, quick_replies_json, source_ref_json, removal_reason, revision, reminder_title, deal_id)
+         VALUES ('todo_old', 'draft_old', '約下週三對齊', 2, NULL, '2026-12-16', 1, 3, '2026-12-17T01:00:00.000Z', 1, '["這週五前"]', NULL, NULL, 5, '對齊', 'deal_qinghe_wudian')`,
+      );
+      sql.exec(
+        `INSERT INTO deal_update_suggestion (suggestion_id, client_mutation_id, deal_id, status, source, items_json, created_at, expires_at)
+         VALUES ('sugg_pending', 'cm_pending', 'deal_qinghe_wudian', 1, 3, '[{"kind":"add_fact","text":"本季先暫緩","quote":"先暫緩"}]', '2026-12-20T06:00:00.000Z', '2027-01-19T06:00:00.000Z')`,
+      );
+      sql.exec(
+        `INSERT INTO deal_update_suggestion (suggestion_id, client_mutation_id, deal_id, status, source, items_json, created_at, expires_at)
+         VALUES ('sugg_expired', 'cm_expired', 'deal_qinghe_wudian', 5, 0, '[]', '2026-11-20T06:00:00.000Z', '2026-12-20T06:00:00.000Z')`,
+      );
+      sql.exec(
+        "INSERT INTO receipt (client_mutation_id, operation, receipt_json) VALUES ('cm_old', 'todo_action', '{\"old\":true}')",
+      );
+      const factColumns =
+        "brand_fact_id, draft_id, brand_id, text, pending_id, created_at, deal_id, state, revision, confirmed_at, later_until, source_json";
+      const todoColumns =
+        "todo_id, draft_id, text, due_state, due_at, due_date, due_source, state, snoozed_until, accepts_input, quick_replies_json, source_ref_json, removal_reason, revision, reminder_title, deal_id";
+      const suggestionColumns = "suggestion_id, client_mutation_id, deal_id, status, source, items_json, created_at, expires_at";
+      const snapshot = () => ({
+        fact: sql.exec(`SELECT ${factColumns} FROM brand_fact`).toArray(),
+        todo: sql.exec(`SELECT ${todoColumns} FROM todo`).toArray(),
+        suggestions: sql.exec(`SELECT ${suggestionColumns} FROM deal_update_suggestion ORDER BY rowid`).toArray(),
+        receipt: sql.exec("SELECT * FROM receipt").toArray(),
+      });
+      const before = snapshot();
+
+      const atLatest = migrate(sql);
+      const after = snapshot();
+      // 模擬中斷重跑：欄位已存在，再跑一次仍收斂且不動舊資料。
+      sql.exec("DELETE FROM schema_migration WHERE version = 13");
+      const rerun = migrate(sql);
+      const again = snapshot();
+      const newValues = {
+        factUpdatedAt: sql.exec("SELECT updated_at FROM brand_fact WHERE brand_fact_id = 'bfact_old'").one(),
+        todoCloseSource: sql.exec("SELECT close_source_json FROM todo WHERE todo_id = 'todo_old'").one(),
+        pendingApplyResult: sql.exec("SELECT apply_result_json FROM deal_update_suggestion WHERE suggestion_id = 'sugg_pending'").one(),
+        expiredApplyResult: sql.exec("SELECT apply_result_json FROM deal_update_suggestion WHERE suggestion_id = 'sugg_expired'").one(),
+      };
+      const columns = sql
+        .exec(
+          "SELECT name FROM pragma_table_info(?) WHERE name IN ('apply_result_json', 'close_source_json', 'updated_at') ORDER BY name",
+          "todo",
+        )
+        .toArray() as { name: string }[];
+      return { atV12, atLatest, rerun, before, after, again, newValues, columns };
+    });
+
+    expect(result.atV12).toBe(12);
+    expect(result.atLatest).toBe(13);
+    expect(result.rerun).toBe(13);
+    expect(result.after).toEqual(result.before);
+    expect(result.again).toEqual(result.before);
+    expect(result.newValues).toEqual({
+      factUpdatedAt: { updated_at: null },
+      todoCloseSource: { close_source_json: null },
+      pendingApplyResult: { apply_result_json: null },
+      expiredApplyResult: { apply_result_json: null },
+    });
+    expect(result.columns).toEqual([{ name: "close_source_json" }]);
   });
 });

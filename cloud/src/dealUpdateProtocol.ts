@@ -261,6 +261,10 @@ export function materializeDealUpdatePlanWithDiagnostics(
       dropped.push({ kind: "item", reason: "unknown_target" });
       continue;
     }
+    if (todo.state === "DONE" || todo.state === "DISMISSED") {
+      dropped.push({ kind: "item", reason: "target_finished" });
+      continue;
+    }
     items.push({ kind: "close_todo", todoId: todo.todoId, quote: shortQuote, baseRevision: todo.revision });
   }
   return { plan: { items }, dropped };

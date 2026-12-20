@@ -54,7 +54,10 @@ import { CreateDraftRequestSchema, DraftSource } from "../gen/ts/missy/v2/draft_
 import { RememberedTermsSchema } from "../gen/ts/missy/v2/terminology_pb.js";
 import { SegmentUploadResponseSchema, TranscriptSegmentSchema } from "../gen/ts/missy/v2/transcription_pb.js";
 import {
+  ApplyDealUpdateRequestSchema,
   CreateDealUpdateRequestSchema,
+  DealUpdateApplyResultSchema,
+  DealUpdateApplySkipReason,
   DealUpdateStatus,
   DealUpdateStatusSchema,
   DealUpdateSuggestionSchema,
@@ -703,6 +706,12 @@ test("更新狀況：契約固定輸入上限、業務補充來源、三種建�
     auth: "bearer_session",
     success_status: 200,
   });
+  assert.deepEqual(endpoints["apply"], {
+    method: "POST",
+    path: "/v1/deals/:dealId/update-suggestions/:suggestionId/apply",
+    auth: "bearer_session",
+    success_status: 200,
+  });
 
   const limits = vector.limits as Record<string, unknown>;
   assert.equal(limits["input_max_chars"], 4000);
@@ -758,4 +767,28 @@ test("更新狀況：契約固定輸入上限、業務補充來源、三種建�
     code: "expired",
     message: "這筆更新建議已過期，請重新送出",
   });
+
+  // 套用（#223）：請求只帶 MutationRef；回應一次帶齊回執、逐項結果、取代前的舊案情與更新後案情／待辦。
+  const applyRequest = fromJson(ApplyDealUpdateRequestSchema, vector.applyRequest as JsonValue);
+  assert.equal(applyRequest.mutation?.clientMutationId, "cm_apply_1");
+  assert.equal(applyRequest.mutation?.entityId, "sugg_update_1");
+  assert.equal(applyRequest.mutation?.baseRevision, 0n);
+  assert.deepEqual(Object.keys(toJson(ApplyDealUpdateRequestSchema, applyRequest) as Record<string, unknown>), ["mutation"]);
+  assert.equal(DealUpdateApplySkipReason.TARGET_CHANGED, 1);
+  assert.equal(DealUpdateApplySkipReason.TARGET_NOT_IN_DEAL, 2);
+
+  const applyResult = fromJson(DealUpdateApplyResultSchema, vector.applyResult as JsonValue);
+  assert.equal(applyResult.receipt?.status, ReceiptStatus.APPLIED);
+  assert.equal(applyResult.items.length, 3);
+  assert.deepEqual(applyResult.items.map((item) => item.applied), [true, true, false]);
+  assert.equal(applyResult.items[1]?.previousFact?.text, "目前三店");
+  assert.equal(applyResult.items[1]?.previousFact?.revision, 1n);
+  assert.equal(applyResult.items[2]?.reason, DealUpdateApplySkipReason.TARGET_CHANGED);
+  assert.equal(applyResult.items[2]?.previousFact, undefined);
+  assert.equal(applyResult.facts.some((fact) => fact.text === "林經理說本季先暫緩" && fact.source?.kind === BrandFactSourceKind.BUSINESS_SUPPLEMENT && fact.source?.quote === "林經理說本季先暫緩"), true);
+  const closed = applyResult.todos.find((todo) => todo.todoId === "todo_followup");
+  assert.equal(closed?.state, TodoState.DONE);
+  assert.equal(closed?.closeSource?.suggestionId, "sugg_update_1");
+  assert.equal(closed?.closeSource?.quote, "本季先暫緩");
+  assert.ok(closed?.closeSource?.closedAt);
 });

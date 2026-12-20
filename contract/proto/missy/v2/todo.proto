@@ -12,7 +12,7 @@ enum TodoState {
   TODO_STATE_SUGGESTED = 1; // D5 卡片，還沒決定
   TODO_STATE_ADDED = 2; // 右滑／加入待辦
   TODO_STATE_SNOOZED = 3; // 左滑稍後，帶真實喚回時間
-  TODO_STATE_DONE = 4; // D5X 他處完成，同步蓋「已收掉」章
+  TODO_STATE_DONE = 4; // D5X 他處完成，同步蓋「已收掉」章；業務自己按完成與建議收掉的來源見 TodoCard.close_source
   TODO_STATE_DISMISSED = 5; // 移除；同時寫 Suppression
 }
 
@@ -38,6 +38,14 @@ message TodoDue {
   string due_date = 4;
 }
 
+// 因「更新狀況」建議（票 #223）收掉這張待辦的來源；業務自己按完成的待辦這個欄位不存在，
+// 兩種分得出來。
+message TodoCloseSource {
+  string suggestion_id = 1; // 是哪一份更新建議收掉的
+  string quote = 2; // 建議裡引用的原句（最多 60 字）
+  google.protobuf.Timestamp closed_at = 3; // 伺服器收掉的時間
+}
+
 message TodoCard {
   string workspace_id = 1;
   string todo_id = 2;
@@ -56,6 +64,8 @@ message TodoCard {
   string reminder_title = 12;
   // 這張待辦屬於哪個案子；改選時跟著草稿一起搬。未歸案的草稿留空。
   string deal_id = 13;
+  // 因更新狀況建議收掉時的來源；業務自己按完成的待辦沒有這個欄位。
+  TodoCloseSource close_source = 14;
 }
 
 enum TodoActionKind {

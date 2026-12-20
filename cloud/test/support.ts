@@ -178,6 +178,11 @@ export interface TodoJson {
   acceptsInput: boolean;
   reminderTitle?: string;
   dealId?: string;
+  closeSource?: {
+    suggestionId: string;
+    quote: string;
+    closedAt: string;
+  };
 }
 
 export interface LetterJson {

@@ -14,7 +14,7 @@ export interface SqlExecutor {
   exec(query: string, ...bindings: (string | number | null)[]): SqlCursor;
 }
 
-export const SCHEMA_VERSION = 12;
+export const SCHEMA_VERSION = 13;
 
 interface Migration {
   readonly version: number;
@@ -332,6 +332,15 @@ const V12: readonly MigrationStep[] = [
   `CREATE INDEX IF NOT EXISTS deal_update_suggestion_expires ON deal_update_suggestion (expires_at)`,
 ];
 
+// v13：按完成套用（票 #223）。建議記下套用後的逐項結果供新編號重按時原樣回傳；
+// 待辦記下「被哪份建議、哪句原句、何時收掉」的來源（業務自己按完成留空）；
+// 案情記下取代時間供下一場草稿排序，讓很久以前被取代的案情回到最新。舊資料一列都不動。
+const V13: readonly MigrationStep[] = [
+  ...addColumn("deal_update_suggestion", "apply_result_json", "ALTER TABLE deal_update_suggestion ADD COLUMN apply_result_json TEXT"),
+  ...addColumn("todo", "close_source_json", "ALTER TABLE todo ADD COLUMN close_source_json TEXT"),
+  ...addColumn("brand_fact", "updated_at", "ALTER TABLE brand_fact ADD COLUMN updated_at TEXT"),
+];
+
 const MIGRATIONS: readonly Migration[] = [
   { version: 1, statements: V1 },
   { version: 2, statements: V2 },
@@ -345,6 +354,7 @@ const MIGRATIONS: readonly Migration[] = [
   { version: 10, statements: V10 },
   { version: 11, statements: V11 },
   { version: 12, statements: V12 },
+  { version: 13, statements: V13 },
 ];
 
 /** 版本號存在自家的表，不用 `PRAGMA user_version`（DO SQLite 對它回 SQLITE_AUTH）。 */

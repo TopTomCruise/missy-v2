@@ -315,6 +315,9 @@ const BODY_FIXTURES: Record<string, BodyFixture> = {
   "POST /v1/deals/:dealId/update-suggestions": {
     body: JSON.stringify({ text: "林經理說本季先暫緩", clientMutationId: "cm_slow_update" }),
   },
+  "POST /v1/deals/:dealId/update-suggestions/:suggestionId/apply": {
+    body: JSON.stringify(mutationBody("cm_slow_update_apply", "sugg_auth_first")),
+  },
   "POST /v1/drafts/:draftId/assignments": {
     body: JSON.stringify(mutationBody("cm_slow_assign", "draft_auth_first")),
   },
