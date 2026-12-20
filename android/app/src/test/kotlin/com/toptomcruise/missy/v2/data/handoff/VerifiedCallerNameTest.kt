@@ -341,12 +341,65 @@ class VerifiedCallerNameTest {
             "3M 台灣" to "和3M 台灣的通話",
             "101 花店" to "和101 花店的通話",
             "王小明 2026" to "和王小明 2026的通話",
+            "門市 123456" to "和門市 123456的通話",
         )
         validNames.forEach { (name, expected) ->
             assertEquals(expected, CallLabels.title(name))
         }
         assertEquals("林小雨", CallLabels.cleanName("  林小雨  "))
         assertEquals("Office 小美", CallLabels.cleanName("Office   小美"))
+    }
+
+    @Test
+    fun `姓名以NFKC判別副本累計十進位數字達七碼即拒用且任何間隔不重置`() {
+        data class Vector(val label: String, val name: String, val accepted: Boolean, val expectedTitle: String)
+
+        val vectors = listOf(
+            Vector("dash U+2011", "Desk 02\u20112345\u20116789", accepted = false, expectedTitle = "這通通話"),
+            Vector("wide U+FF0D", "Wide ０２－２３４５－６７８９", accepted = false, expectedTitle = "這通通話"),
+            Vector("ascii", "Office 02-2345-6789", accepted = false, expectedTitle = "這通通話"),
+            Vector("emoji gap", "門市 123🟢4567", accepted = false, expectedTitle = "這通通話"),
+            Vector("letter gap", "A1B2C3D4E5F6G7", accepted = false, expectedTitle = "這通通話"),
+            Vector("text gap", "門市 12 林 345 67", accepted = false, expectedTitle = "這通通話"),
+            Vector("supplementary digits", "門市 𝟙𝟚𝟛𝟜𝟝𝟞𝟟", accepted = false, expectedTitle = "這通通話"),
+            Vector("arabic-indic digits", "門市 ١٢٣٤٥٦٧", accepted = false, expectedTitle = "這通通話"),
+            Vector("six digits allowed", "門市 123456", accepted = true, expectedTitle = "和門市 123456的通話"),
+            Vector("normal name", "林小雨", accepted = true, expectedTitle = "和林小雨的通話"),
+        )
+        vectors.forEachIndexed { index, vector ->
+            val id = "h-182vec${index.toString().padStart(2, '0')}000000000000000000000"
+            val payload = VERIFIED_PAYLOAD
+                .replace(BASE_ID, id)
+                .replace("\"林小雨\"", "\"${vector.name}\"")
+            val (handoff, received) = receive(payload)
+            if (vector.accepted) {
+                assertEquals(vector.name, received, vector.label)
+                val stored = stored(store().accept(handoff, open(), verifiedCallerName = received))
+                assertEquals(vector.name, vault.callLabel(stored.recordingId)?.counterpart_name, vector.label)
+                assertEquals(vector.expectedTitle, CallLabels.title(vault.callLabel(stored.recordingId)?.counterpart_name), vector.label)
+                assertTrue(vault.session(stored.recordingId) != null, vector.label)
+            } else {
+                assertNull(received, "${vector.label} 應在收件邊界拒用")
+                // 即使跳過收件清洗把原值直接交給 Store，資料層也要獨立拒用並照收音檔。
+                val stored = stored(store().accept(handoff, open(), verifiedCallerName = vector.name))
+                val callLabel = vault.callLabel(stored.recordingId)
+                assertEquals("INCOMING", callLabel?.direction, "${vector.label} 保留方向")
+                assertNull(callLabel?.counterpart_name, "${vector.label} 不得保存姓名")
+                assertEquals("這通通話", CallLabels.title(callLabel?.counterpart_name), vector.label)
+                assertEquals("這通通話", CallLabels.title(vector.name), vector.label)
+                assertTrue(vault.session(stored.recordingId) != null, "${vector.label} 錄音照收")
+            }
+        }
+    }
+
+    @Test
+    fun `NFKC只用於判別不改寫合法姓名且截短前就計數`() {
+        assertEquals("門市１２３４５６", CallLabels.cleanName("門市１２３４５６"))
+        assertEquals("和門市１２３４５６的通話", CallLabels.title("門市１２３４５６"))
+        val longAllowed = "長" + "a".repeat(70)
+        assertEquals(64, CallLabels.cleanName(longAllowed)?.length)
+        val digitsAfterTruncation = "長" + "a".repeat(70) + "1234567"
+        assertNull(CallLabels.cleanName(digitsAfterTruncation), "截短前就要判別整串候選名")
     }
 
     // ---------------------------------------------------------------- helpers

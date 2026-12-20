@@ -216,6 +216,142 @@ class CallLabelEndToEndTest : AccountSwitchTestBase() {
         assertNull(app.currentAccount().vault.callLabel(stored.recordingId))
     }
 
+    @Test
+    fun `dash 與 wide 未處理合成 payload 直入收件後 Vault Presenter Compose 都只顯示這通通話`() {
+        val app = launchApp()
+        app.signIn(WORKSPACE)
+        val account = app.currentAccount()
+        val basePayload = com.toptomcruise.missy.v2.data.handoff.VerifiedCallerNameTest.VERIFIED_PAYLOAD
+        val badNames = listOf(
+            "Desk 02\u20112345\u20116789" to "h-182dash000000000000000000001",
+            "Wide ０２－２３４５－６７８９" to "h-182wide000000000000000000001",
+        )
+        val storedIds = mutableListOf<String>()
+        badNames.forEachIndexed { index, (badName, handoffId) ->
+            val payload = basePayload
+                .replace(com.toptomcruise.missy.v2.data.handoff.VerifiedCallerNameTest.BASE_ID, handoffId)
+                .replace("\"林小雨\"", "\"$badName\"")
+            val step = com.toptomcruise.missy.v2.data.handoff.HandoffIntake.of(payload) as com.toptomcruise.missy.v2.data.handoff.HandoffIntake.Step.Accept
+            assertNull(
+                "未經新版助手處理的合成 payload 仍要在收件邊界拒用：$badName",
+                com.toptomcruise.missy.v2.data.handoff.VerifiedCallerName.read(payload, step.handoff),
+            )
+            val stored = account.repository.acceptCallHandoff(
+                step.handoff,
+                com.toptomcruise.missy.v2.data.handoff.HandoffFixtures.open(),
+                verifiedCallerName = badName,
+            ) as com.toptomcruise.missy.v2.data.handoff.CallHandoffResult.Stored
+            assertFalse(stored.duplicate)
+            storedIds += stored.recordingId
+            val label = account.vault.callLabel(stored.recordingId)
+            assertEquals("INCOMING", label?.direction)
+            assertNull("Vault 不得保存含電話姓名：$badName", label?.counterpart_name)
+            assertTrue(account.vault.session(stored.recordingId) != null)
+            val segment = account.vault.segments(stored.recordingId).single()
+            assertTrue("音檔要真的收下", java.io.File(segment.file_path).length() > 44)
+            account.vault.saveDraft(draft {
+                workspaceId = WORKSPACE
+                draftId = "draft_vec_$index"
+                recordingId = stored.recordingId
+                revision = 1
+                state = DraftState.DRAFT_STATE_READY
+                summary = summary { conclusion = "合成測試 $index" }
+            })
+        }
+        // 再以無名版重送第一份：首次成功已收據，不新增場次也不更新姓名。
+        val revoked = basePayload
+            .replace(com.toptomcruise.missy.v2.data.handoff.VerifiedCallerNameTest.BASE_ID, badNames[0].second)
+            .replace("\"verifiedCallerName\":\"林小雨\",", "")
+        val revokedStep = com.toptomcruise.missy.v2.data.handoff.HandoffIntake.of(revoked) as com.toptomcruise.missy.v2.data.handoff.HandoffIntake.Step.Accept
+        val resend = account.repository.acceptCallHandoff(
+            revokedStep.handoff,
+            com.toptomcruise.missy.v2.data.handoff.HandoffFixtures.open(),
+            verifiedCallerName = null,
+        ) as com.toptomcruise.missy.v2.data.handoff.CallHandoffResult.Stored
+        assertTrue(resend.duplicate)
+        assertEquals(storedIds[0], resend.recordingId)
+        assertNull(account.vault.callLabel(storedIds[0])?.counterpart_name)
+        assertEquals(2, account.vault.allSessions().size)
+
+        val presenter = T1Presenter(app.account?.repository, app.auth, context, presenterScope)
+        compose.setContent { MissyTheme { T1AccountHost(app.accounts, presenter) } }
+        compose.waitUntilAtLeastOneExists(hasText("這通通話"), 10_000)
+        compose.waitUntilAtLeastOneExists(hasText("來電"), 10_000)
+        comboAssertNoBadNames(badNames.map { it.first })
+        assertEquals(2, presenter.ui.value.home.drafts.size)
+        presenter.ui.value.home.drafts.forEach { card ->
+            assertEquals("這通通話", card.callLabel?.title)
+            assertEquals("來電", card.callLabel?.directionLabel)
+        }
+
+        presenter.openDraftById("draft_vec_0", DraftTab.Summary)
+        compose.waitUntilAtLeastOneExists(hasText("通話草稿"), 10_000)
+        compose.waitUntilAtLeastOneExists(hasText("這通通話"), 10_000)
+        comboAssertNoBadNames(badNames.map { it.first })
+        assertEquals("這通通話", presenter.ui.value.draft?.callLabel?.title)
+        assertEquals("來電", presenter.ui.value.draft?.callLabel?.directionLabel)
+    }
+
+    @Test
+    fun `舊庫既有的含號標籤列不遷移不刪舊資料，投影與 Compose 只顯示這通通話`() {
+        val app = launchApp()
+        app.signIn(WORKSPACE)
+        val account = app.currentAccount()
+        val legacyRecordingId = "rec_legacy_bad_label"
+        val legacyBad = "Desk 02\u20112345\u20116789"
+        val started = 1_766_000_000_000L
+        account.vault.saveSession(
+            com.toptomcruise.missy.v2.data.db.Recording_session(
+                recording_id = legacyRecordingId,
+                workspace_id = WORKSPACE,
+                device_id = "device_test",
+                meeting_id = "",
+                brand_id = "",
+                started_at = started,
+                ended_at = started + 42_000,
+                duration_ms = 42_000,
+                segment_count = 1,
+                consent_version = 3L,
+                audio_expires_at = started + 7L * 86_400_000,
+                transcript_expires_at = started + 30L * 86_400_000,
+                interrupted_at = null,
+            ),
+        )
+        account.vault.insertCallLabelIfAbsent(legacyRecordingId, "INCOMING", legacyBad)
+        account.vault.saveDraft(draft {
+            workspaceId = WORKSPACE
+            draftId = "draft_legacy_bad"
+            recordingId = legacyRecordingId
+            revision = 1
+            state = DraftState.DRAFT_STATE_READY
+            summary = summary { conclusion = "舊場次" }
+        })
+        val presenter = T1Presenter(app.account?.repository, app.auth, context, presenterScope)
+        compose.setContent { MissyTheme { T1AccountHost(app.accounts, presenter) } }
+
+        compose.waitUntilAtLeastOneExists(hasText("這通通話"), 10_000)
+        compose.waitUntilAtLeastOneExists(hasText("來電"), 10_000)
+        comboAssertNoBadNames(listOf(legacyBad))
+        assertEquals("這通通話", presenter.ui.value.home.drafts.single().callLabel?.title)
+        assertEquals("來電", presenter.ui.value.home.drafts.single().callLabel?.directionLabel)
+        assertEquals("舊資料不遷移、不刪除", legacyBad, account.vault.callLabel(legacyRecordingId)?.counterpart_name)
+
+        presenter.openDraftById("draft_legacy_bad", DraftTab.Summary)
+        compose.waitUntilAtLeastOneExists(hasText("通話草稿"), 10_000)
+        compose.waitUntilAtLeastOneExists(hasText("這通通話"), 10_000)
+        comboAssertNoBadNames(listOf(legacyBad))
+        assertEquals("這通通話", presenter.ui.value.draft?.callLabel?.title)
+        assertEquals("來電", presenter.ui.value.draft?.callLabel?.directionLabel)
+        assertEquals("舊資料不遷移、不刪除", legacyBad, account.vault.callLabel(legacyRecordingId)?.counterpart_name)
+    }
+
+    private fun comboAssertNoBadNames(badNames: List<String>) {
+        badNames.forEach { bad ->
+            compose.onAllNodes(hasText(bad)).assertCountEquals(0)
+            compose.onAllNodes(hasText("和${bad}的通話")).assertCountEquals(0)
+        }
+    }
+
     private fun awaitIdle(condition: () -> Boolean) {
         repeat(500) {
             compose.waitForIdle()
