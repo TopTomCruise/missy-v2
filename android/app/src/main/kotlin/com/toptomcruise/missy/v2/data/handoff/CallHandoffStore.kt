@@ -4,6 +4,8 @@ import com.toptomcruise.missy.v2.data.db.Handoff_receipt
 import com.toptomcruise.missy.v2.data.db.Recording_segment
 import com.toptomcruise.missy.v2.data.db.Recording_session
 import com.toptomcruise.missy.v2.data.db.Vault
+import com.toptomcruise.missy.v2.data.domain.CallDirection
+import com.toptomcruise.missy.v2.data.domain.CallLabels
 import com.toptomcruise.missy.v2.data.domain.Retention
 import com.toptomcruise.missy.v2.data.recording.segmentDigest
 import com.toptomcruise.missy.v2.data.time.Clock
@@ -48,7 +50,14 @@ class CallHandoffStore(
     private val consentVersion: Int,
     private val ownership: HandoffOwnership,
 ) {
-    fun accept(handoff: Handoff, open: (String) -> InputStream?): CallHandoffResult {
+    fun accept(handoff: Handoff, open: (String) -> InputStream?): CallHandoffResult =
+        accept(handoff, open, verifiedCallerName = null)
+
+    /**
+     * 票 #182：[verifiedCallerName] 只來自助手 PR #170 的已核實欄位，且只在
+     * AUDIO 電話交接時寫進同交易的 call_label；未核實、缺名或非電話一律留空。
+     */
+    fun accept(handoff: Handoff, open: (String) -> InputStream?, verifiedCallerName: String?): CallHandoffResult {
         if (handoff.kind == HandoffKind.METADATA_ONLY) {
             // 沒有音訊可整理：回 stored 讓助手收掉那一份，V2 不留空場次。
             return CallHandoffResult.NoAudio
@@ -130,7 +139,21 @@ class CallHandoffStore(
             interrupted_at = null,
         )
         try {
-            vault.storeCallHandoff(session, segments, receipt(handoff.handoffId, STATUS_STORED, recordingId, null))
+            // 只有電話來電／去電留下本機標籤；姓名只收助手已核實顯示名，缺名／號碼／佔位字留空。
+            // 不改收據、檔名、場次或其他欄位；同交易寫入讓失敗時不留下半份標籤。
+            val direction = when (handoff.sourceKind) {
+                HandoffSource.PHONE_INCOMING -> CallDirection.INCOMING
+                HandoffSource.PHONE_OUTGOING -> CallDirection.OUTGOING
+                else -> null
+            }
+            val callLabel = direction?.let {
+                com.toptomcruise.missy.v2.data.db.Call_label(
+                    recording_id = recordingId,
+                    direction = it.name,
+                    counterpart_name = if (handoff.kind == HandoffKind.AUDIO) CallLabels.cleanName(verifiedCallerName) else null,
+                )
+            }
+            vault.storeCallHandoff(session, segments, receipt(handoff.handoffId, STATUS_STORED, recordingId, null), callLabel)
         } catch (failure: Exception) {
             // 交易沒成立就當沒收過：刪掉段檔，回可重試的拒收原因。
             cleanup(directory)
