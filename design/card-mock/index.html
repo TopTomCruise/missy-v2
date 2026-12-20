@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Missy V2 掃名片加聯絡人（票 #192）— 互動示意稿</title>
+<title>Missy V2 掃名片加聯絡人＋品牌與通話（票 #192）— 互動示意稿</title>
 <style>
 /* Tokens：DESIGN.md §3，沿用 design/t15-deal-mock 與 design/t1-flow-mock */
 :root {
@@ -359,6 +359,76 @@ svg.i.i20 { width: 20px; height: 20px; }
 .review-body-text p { margin: 0 0 10px; font-size: calc(14px * var(--k)); line-height: 1.65; overflow-wrap: anywhere; }
 .review-body-text p:last-child { margin-bottom: 0; }
 
+/* ---------- 第二輪新增：品牌頁、通話草稿、S27 個案頁、更多欄位 ---------- */
+.sky-bg { position: absolute; top: 0; left: 0; right: 0; height: 380px; background: linear-gradient(180deg, #E3DDF2 0%, #EFE3EA 54%, var(--canvas) 100%); z-index: 0; pointer-events: none; }
+.ghost-word { position: absolute; right: -18px; top: 34px; font-size: calc(176px * var(--k)); line-height: 0.95; font-weight: 900; color: rgba(59,115,84,0.09); z-index: 0; pointer-events: none; user-select: none; }
+.brand-head { display: flex; align-items: flex-start; gap: 12px; margin: 8px 0 16px; position: relative; z-index: 2; }
+.brand-head .grow { flex: 1; min-width: 0; display: grid; gap: 2px; }
+.brand-head h2 { margin: 0; font-size: calc(26px * var(--k)); line-height: 1.3; font-weight: 500; overflow-wrap: anywhere; }
+.bnav { position: absolute; left: 0; right: 0; bottom: 0; background: var(--nav-glass-fallback); border-top: 1px solid rgba(255,255,255,0.95); padding: 8px 8px 12px; display: flex; justify-content: space-around; align-items: center; z-index: 12; }
+.bnav-tab { border: 0; background: transparent; display: flex; flex-direction: column; align-items: center; gap: 2px; min-width: 88px; min-height: 52px; color: var(--mut); font-size: calc(12px * var(--k)); font-weight: 700; cursor: pointer; padding: 0; }
+.bnav-tab .np { width: 56px; height: 30px; border-radius: 999px; display: grid; place-items: center; }
+.bnav-tab.on { color: var(--ink); }
+.bnav-tab.on .np { background: var(--ink); color: var(--inv); }
+.bnav-tab svg.i { width: 22px; height: 22px; }
+.missy-nav-btn { width: 64px; height: 64px; border-radius: 50%; border: 1.5px solid #FFF; background: var(--missy-entry); box-shadow: var(--shadow-missy); display: grid; place-items: center; margin-top: -18px; position: relative; cursor: pointer; padding: 0; }
+.pscr.with-nav { padding-bottom: 112px; }
+.deal-mini { background: var(--raised); border: 1px solid var(--border-subtle); border-radius: 20px; padding: 12px 16px; display: flex; align-items: center; gap: 12px; margin-bottom: 10px; }
+.deal-mini .grow { flex: 1; min-width: 0; display: grid; gap: 2px; }
+.fact-row.hope { background: var(--hl-tint); border: 1.5px solid rgba(115,86,0,0.6); border-radius: 14px; padding: 8px 12px; }
+.fact-row.hope + .fact-row, .fact-row + .fact-row.hope { border-top: 0; }
+.deal-hero { margin: 2px 0 8px; }
+.facts-card { padding: 12px 16px; gap: 0; margin-bottom: 10px; }
+.facts-card .t-lbl { margin-bottom: 2px; }
+.facts-card .fact-row { padding: 6px 0; }
+.facts-card .fact-row.hope { padding: 6px 12px; margin: 2px 0; }
+.todos-card { padding: 12px 16px; gap: 2px; margin-bottom: 12px; }
+.todo-list { display: grid; gap: 0; }
+.todo-row { display: flex; align-items: flex-start; gap: 12px; padding: 6px 0; min-height: 48px; position: relative; }
+.todo-row + .todo-row { border-top: 1px solid var(--border-subtle); }
+.todo-box { width: 20px; height: 20px; border-radius: 6px; border: 1.5px solid var(--border-ui); margin-top: 2px; flex: none; }
+.todo-row .grow { flex: 1; min-width: 0; display: grid; gap: 2px; }
+.update-btn { margin: 0 0 10px; width: 100%; }
+.contact-sec { margin-bottom: 12px; }
+.contact-sec .sec-head { min-height: 44px; margin: 0 0 2px; }
+.contact-card { padding: 4px 16px; }
+.contact-brands { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 2px; }
+.contact-brands .chip { padding: 2px 6px; }
+.empty-contact { padding: 16px; }
+.empty-contact.compact { display: flex; align-items: center; gap: 12px; text-align: left; justify-items: start; padding: 12px 16px; }
+.empty-contact.compact .ico-circle { width: 36px; height: 36px; }
+.contact-row .contact-lines { margin-top: 2px; }
+.contact-line.no-email { color: var(--hl-text); font-weight: 700; font-size: calc(12px * var(--k)); }
+.brand-pick { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.brand-pick .f-lab { margin-right: 2px; }
+.brand-pick .pill[aria-pressed="true"] { border-color: var(--ink); background: var(--sunken); font-weight: 600; }
+.more-btn { margin-top: 0; }
+.confirm-card { background: var(--raised); border: 1.5px solid var(--ink); border-radius: 24px; padding: 16px; display: grid; gap: 12px; margin-bottom: 16px; }
+.radio-dot { width: 20px; height: 20px; border-radius: 50%; border: 1.5px solid var(--border-ui); flex: none; display: grid; place-items: center; }
+.opt-row[aria-checked="true"] .radio-dot { border-color: var(--ink); }
+.opt-row[aria-checked="true"] .radio-dot::after { content: ""; width: 10px; height: 10px; border-radius: 50%; background: var(--ink); }
+.opt-row .opt-ico.mono { width: 32px; height: 32px; font-size: 14px; }
+.to-email-box { display: grid; gap: 6px; margin: 0 0 4px; }
+.to-email-box .f-lab { margin-top: 2px; }
+.to-email-row { display: flex; gap: 8px; align-items: center; }
+.to-email-row .f-in { flex: 1; min-width: 0; }
+.to-email-row .pill { flex: none; min-height: 48px; border-radius: 24px; padding-left: 14px; padding-right: 14px; }
+.to-alt-row { display: flex; flex-wrap: wrap; gap: 8px; margin: 2px 0 6px; }
+.call-card { background: var(--raised); border: 1px solid var(--border-subtle); border-radius: 24px; padding: 16px; display: grid; gap: 12px; margin-bottom: 16px; }
+.call-top { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.call-top .t-meta { line-height: 1.4; }
+.call-summary { background: var(--sunken); border-radius: 14px; padding: 12px; font-size: calc(15px * var(--k)); line-height: 1.6; color: var(--ink); overflow-wrap: anywhere; }
+.call-actions { display: grid; gap: 8px; }
+.call-card .deal-hero-top .t-card { margin: 0; }
+.call-card .call-name-pending { color: var(--mut); }
+.other-call { background: var(--raised); border: 1px solid var(--border-subtle); border-radius: 20px; padding: 12px 16px; display: grid; gap: 8px; }
+.other-call .call-top { gap: 6px 8px; }
+.sheet-note { color: var(--mut); margin: 0; }
+.name-field { display: grid; gap: 4px; }
+.call-contact-preview { display: flex; align-items: center; gap: 12px; background: var(--sunken); border-radius: 14px; padding: 12px; }
+.call-contact-preview .grow { flex: 1; min-width: 0; display: grid; gap: 2px; }
+.quick-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+
 /* 動效（只動 transform / opacity；減少動態降為 ≤150ms 淡入） */
 .grow-in { animation: growIn 200ms var(--ease-enter); }
 @keyframes growIn { from { opacity: 0; transform: translateY(-6px); } to { opacity: 1; transform: none; } }
@@ -388,8 +458,8 @@ body.shot .scan-line { opacity: 0.55; transform: translateY(-20px); }
 <body>
 <div class="page">
   <header class="page-head">
-    <h1>Missy V2 · 掃名片加聯絡人（票 #192）— 互動示意稿</h1>
-    <p class="honest"><b>這是給 Tom 確認流程的示意稿，不是 App。</b>資料全是虛構（晴禾選品、五店擴點、林彥廷、陳怡君；網域 <span class="nw">qinghe.example</span>、統編 24567891、電話與地址皆虛構）。相機、系統選照片與手機鍵盤是示意畫面；辨識與儲存都在這頁模擬，不會開相機、不會連網、不會真的寫入。手機外面的按鈕是模擬事件，不屬於 App 畫面。右側有 20 個狀態、示意稿需要但 contract／本機資料目前缺少的欄位（含「聯絡人屬於哪個案子」與「信稿收件人怎麼引用聯絡人」）、V0 沿用對照與設計原則自查；手機內所有按鈕、欄位與面板都可以點。</p>
+    <h1>Missy V2 · 掃名片加聯絡人＋品牌與通話（票 #192）— 互動示意稿</h1>
+    <p class="honest"><b>這是給 Tom 確認流程的示意稿，不是 App。</b>資料全是虛構（晴禾選品、晴禾生活、山霧設計、五店擴點、林彥廷、陳怡君、周明德；網域 <span class="nw">qinghe.example</span>、統編 24567891、電話、地址與通話內容皆虛構）。相機、系統選照片與手機鍵盤是示意畫面；辨識、儲存、通話草稿與寄出都在這頁模擬，不會開相機、不會連網、不會真的寫入。手機外面的按鈕是模擬事件，不屬於 App 畫面。右側有 33 個狀態（B1–B20 掃名片與信稿、C1–C13 品牌與通話）、示意稿需要但 contract／本機資料目前缺少的欄位（含「聯絡人屬於品牌」「信稿收件人怎麼引用聯絡人」「通話與 LINE 名稱配對」）、V0 沿用對照與設計原則自查；手機內所有按鈕、欄位與面板都可以點。</p>
     <div class="flow-rail" id="flowRail"></div>
   </header>
 
@@ -411,7 +481,7 @@ body.shot .scan-line { opacity: 0.55; transform: translateY(-20px); }
         <div class="sim-row" id="simRow"></div>
       </section>
       <details class="panel">
-        <summary>依流程點選任一狀態（20 個）</summary>
+        <summary>依流程點選任一狀態（33 個）</summary>
         <div class="state-nav" id="stateNav"></div>
       </details>
       <details class="panel" id="stateListPanel">
@@ -473,6 +543,9 @@ const I = {
   broken: ic('<rect x="3.5" y="5" width="17" height="14" rx="2.5"/><path d="M4 4l16 16M8.5 9l2 2M15.5 15l-2-2"/>'),
   clock: ic('<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>'),
   flag: ic('<path d="M6 21V4M6 4h11l-2 3.5L17 11H6"/>'),
+  chat: ic('<path d="M4 5.5h16v11H9l-5 4z"/><path d="M8 10.5h8M8 13.5h5"/>'),
+  go: ic('<circle cx="12" cy="12" r="8.5"/><path d="M8.5 12h7M12.5 9l3 3-3 3"/>'),
+  brands: ic('<circle cx="12" cy="8.5" r="3.5"/><path d="M5.5 19.5c1-3.5 3.5-5 6.5-5s5.5 1.5 6.5 5"/>'),
   tune: ic('<path d="M4 7h9M19 7h1M4 17h3M13 17h7"/><circle cx="16" cy="7" r="2.4"/><circle cx="10" cy="17" r="2.4"/>')
 };
 /* 沿用 t15-deal-mock 的 Missy 向量（DESIGN §2.4） */
@@ -491,11 +564,26 @@ function missySvg(width = 64, state = 'IDLE') {
 
 /* ======================= 虛構資料（全流程同一份） ======================= */
 const TODAY = '12月20日（日）';
-const TIME = '10:20';
+const TIME = '15:56';
 const DEAL = { brand: '晴禾選品', short: '五店擴點', full: '晴禾選品・五店擴點' };
+const DEAL_FACTS = [
+  { st: 'confirmed', title: '五店', meta: '第一階段展店範圍' },
+  { st: 'confirmed', title: '商品主檔', meta: '由我方遠端協助匯入' },
+  { st: 'hope', title: '五店', meta: '五店同月上線' }
+];
+const DEAL_TODOS = [
+  { t: '整理 POS 欄位對照表寄給林經理', due: '12月14日（一）' },
+  { t: '週五寄五店導入時程給林經理', due: '12月18日（五）' },
+  { t: '安排首週遠端協助匯入', due: '12月21日（一）' }
+];
+const BRAND_META = {
+  '晴禾選品': { mono: '晴', cls: 'b2' },
+  '晴禾生活': { mono: '禾', cls: 'b1' },
+  '山霧設計': { mono: '山', cls: 'b3' }
+};
 const CONTACTS = {
-  lin: { id: 'lin', cls: 'b2', name: '林彥廷', company: '晴禾選品股份有限公司', title: '採購經理', mobile: '0912-345-678', companyPhone: '02-2712-3456', ext: '208', email: 'lin@qinghe.example', taxId: '24567891' },
-  chen: { id: 'chen', cls: 'b1', name: '陳怡君', company: '晴禾選品股份有限公司', title: '行銷主任', mobile: '0922-111-222', companyPhone: '02-2712-3456', ext: '105', email: 'chen@qinghe.example', taxId: '24567891' }
+  lin: { id: 'lin', cls: 'b2', name: '林彥廷', company: '晴禾選品股份有限公司', title: '採購經理', mobile: '0912-345-678', companyPhone: '02-2712-3456', ext: '208', lineName: '彥廷 Lin', email: 'lin@qinghe.example', taxId: '24567891', brands: ['晴禾選品', '晴禾生活'] },
+  chen: { id: 'chen', cls: 'b1', name: '陳怡君', company: '晴禾選品股份有限公司', title: '行銷主任', mobile: '0922-111-222', companyPhone: '02-2712-3456', ext: '105', lineName: '怡君 Chen', email: 'chen@qinghe.example', taxId: '24567891', brands: ['晴禾選品'] }
 };
 const FIELDS = [
   { key: 'name', label: '姓名' },
@@ -504,16 +592,20 @@ const FIELDS = [
   { key: 'mobile', label: '手機' },
   { key: 'companyPhone', label: '公司電話' },
   { key: 'ext', label: '分機' },
+  { key: 'lineName', label: 'LINE 名稱' },
   { key: 'email', label: 'Email' },
   { key: 'taxId', label: '統編' }
 ];
-function emptyDraft() { return { name: '', company: '', title: '', mobile: '', companyPhone: '', ext: '', email: '', taxId: '' }; }
+const MANUAL_PRIMARY = ['name', 'mobile', 'lineName', 'email'];
+function emptyDraft() { return { name: '', company: '', title: '', mobile: '', companyPhone: '', ext: '', lineName: '', email: '', taxId: '', brands: ['晴禾選品'] }; }
 function partialLin() {
-  return { name: '林彥廷', company: '晴禾選品股份有限公司', title: '採購經理', mobile: '0912-345-678', companyPhone: '02-2712-3456', ext: '', email: '', taxId: '' };
+  return { name: '林彥廷', company: '晴禾選品股份有限公司', title: '採購經理', mobile: '0912-345-678', companyPhone: '02-2712-3456', ext: '', lineName: '', email: '', taxId: '', brands: ['晴禾選品'] };
 }
+function linWith(over) { return Object.assign({}, CONTACTS.lin, { brands: (CONTACTS.lin.brands || []).slice() }, over || {}); }
+function chenWith(over) { return Object.assign({}, CONTACTS.chen, { brands: (CONTACTS.chen.brands || []).slice() }, over || {}); }
 function defaultLetter() {
   return {
-    recipient: { name: '林經理', email: '' },
+    recipient: { name: '林彥廷', email: '', contactId: 'lin' },
     subject: '五店導入後續安排',
     body: [
       '林經理，您好：',
@@ -522,9 +614,18 @@ function defaultLetter() {
     ]
   };
 }
+const maskPhone = p => {
+  const s = String(p || '');
+  if (!s) return '';
+  const parts = s.split('-');
+  if (parts.length >= 3) return parts[0] + '-' + parts.slice(1, -1).map(x => '*'.repeat(x.length)).join('-') + '-' + parts[parts.length - 1];
+  if (s.length > 6) return s.slice(0, 4) + '***' + s.slice(-3);
+  return s;
+};
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const validEmail = s => EMAIL_RE.test(String(s || '').trim());
 function cardSvg(who) {
   const c = CONTACTS[who] || CONTACTS.lin;
-  const extNo = c.ext;
   return `<svg class="card-art" viewBox="0 0 372 212" role="img" aria-label="${esc(c.name)}的名片照片">
     <rect x="0" y="0" width="372" height="212" rx="14" fill="#FFFFFF"/>
     <rect x="0.75" y="0.75" width="370.5" height="210.5" rx="13.25" fill="none" stroke="#E2E5E6" stroke-width="1.5"/>
@@ -536,38 +637,38 @@ function cardSvg(who) {
     <text x="${c.name.length > 2 ? 138 : 122}" y="106" font-size="13" fill="#595D61">${esc(c.title)}</text>
     <line x1="34" y1="122" x2="338" y2="122" stroke="#E2E5E6"/>
     <text x="34" y="146" font-size="12.5" fill="#26222F">M ${esc(c.mobile)}</text>
-    <text x="194" y="146" font-size="12.5" fill="#26222F">T ${esc(c.companyPhone)} #${esc(extNo)}</text>
+    <text x="194" y="146" font-size="12.5" fill="#26222F">T ${esc(c.companyPhone)} #${esc(c.ext)}</text>
     <text x="34" y="168" font-size="12.5" fill="#26222F">${esc(c.email)}</text>
     <text x="194" y="168" font-size="12.5" fill="#595D61">統編 ${esc(c.taxId)}</text>
-    <text x="34" y="194" font-size="11" fill="#595D61">台北市中山區南京東路二段 100 號 8 樓</text>
-    <text x="338" y="194" text-anchor="end" font-size="11" fill="#595D61">qinghe.example</text>
+    <text x="34" y="191" font-size="11.5" fill="#595D61">LINE ${esc(c.lineName)}</text>
+    <text x="338" y="191" text-anchor="end" font-size="11" fill="#595D61">qinghe.example</text>
   </svg>`;
 }
 
 /* ======================= 狀態定義 ======================= */
-const STEPS = ['案子頁', '加入方式', '拍照或選照片', '辨識與核對', '儲存', '信稿收件人'];
-const GROUPS = { A: '入口與取得照片', B: '辨識、核對與儲存', C: '儲存後與信稿' };
+const STEPS = ['案子頁', '加入方式', '拍照或選照片', '辨識與核對', '儲存', '信稿收件人', '品牌與通話'];
+const GROUPS = { A: '入口與取得照片', B: '辨識、核對與儲存', C: '儲存後與信稿', D: '品牌頁與通話' };
 const ST = (id, g, step, name, enter, exit, shows, data) => ({ id, g, step, name, enter, exit, shows, data });
 const STATES = [
   ST('B1', 'A', 0, '案子頁・還沒有聯絡人',
-    '點開晴禾選品・五店擴點個案頁，這個案子還沒有任何聯絡人。',
-    '按「加聯絡人」→ B3；按信稿列 → B18；返回／設定／狀態 chip／Missy 只跳示意提示。',
-    '個案頁上方是「聯絡人」區塊：虛線人像圖示、「還沒有聯絡人」與唯一實心主鈕「加聯絡人」；下面是既有的最新事實（五店）與「信稿・給林經理的信稿」列。沒有新增底部分頁，也沒有聯絡人總表。',
-    '本機 Deal{deal_id, brand_id, short_name} 已有（contract deal.proto）；缺 LocalContact 與 deal_contacts 關聯（見缺口 1）。畫面資料全部虛構。'),
+    '點開晴禾選品・五店擴點個案頁；晴禾選品品牌還沒有任何聯絡人。',
+    '按「加聯絡人」→ B3；「更新狀況」只跳示意提示；點信稿列 → B18；返回／設定／狀態 chip／Missy 跳示意提示。',
+    '個案頁順序照 #227 S27：最新事實（已確認 五店、已確認 商品主檔、客戶希望 五店）→ 待辦（3 張）→ 唯一實心主鈕「更新狀況」→「聯絡人」區段（標題右側次要外框「＋ 加聯絡人」＋空白卡「還沒有聯絡人」）→ 信稿列（往下捲）。沒有新增底部分頁，也沒有聯絡人總表。',
+    'Deal{deal_id, brand_id, short_name} 已有（contract deal.proto）；事實／待辦同 #227 S27 的 MAIL_DEAL 基準；缺 LocalContact 與 contact_brands（見缺口 1）。'),
   ST('B2', 'A', 0, '案子頁・已有聯絡人',
-    '這個案子已有先前存下的聯絡人陳怡君（行銷主任、chen@qinghe.example）。',
-    '按「加聯絡人」→ B3（選照片可挑陳怡君的卡片測同 Email）；點信稿列 → B18。',
-    '「聯絡人」區塊變成一張白卡：陳怡君、行銷主任、晴禾選品股份有限公司、手機與 Email；區段標題右側是外框小膠囊「＋ 加聯絡人」；其他區域不變。',
-    'LocalContact{contact_id, name, company_name, title, mobile, company_phone, extension, email, tax_id, origin}；deal_contacts(deal_id, contact_id)。目前 contract／Vault 都沒有。'),
+    '晴禾選品品牌已有先前存下的聯絡人陳怡君（行銷主任、chen@qinghe.example）。',
+    '按「加聯絡人」→ B3（書本帶陳怡君，選照片可挑陳怡君測同 Email）；點信稿列 → B18。',
+    '「聯絡人」區段在更新狀況下方：白卡顯示陳怡君、行銷主任、晴禾選品股份有限公司、品牌 chip 晴禾選品、手機 0922-***-222（遮罩）與 Email；標題右側「＋ 加聯絡人」是次要外框；「更新狀況」仍是唯一實心主鈕。',
+    'LocalContact{contact_id, name, company_name, title, mobile, company_phone, extension, line_name, email, tax_id, origin}；contact_brands(contact_id, brand_id)。電話全碼只在聯絡人編輯頁顯示。'),
   ST('B3', 'A', 1, '加聯絡人・三種方式',
-    '從案子頁聯絡人區塊按「加聯絡人」，或在信稿收件人沒有 Email 時按「掃描名片」。',
+    '從案子頁聯絡人區段按「加聯絡人」，或在信稿收件人沒有 Email 時按「掃描名片」。',
     '拍照 → B4（若模擬相機權限為拒絕 → B6）；選照片 → B5；自己輸入 → B12；✕／遮罩／取消 → 回原頁。',
-    '底部面板「加聯絡人」：上方小字標明「加到 晴禾選品・五店擴點」，三個 64dp 整列選項各有圖示、文字與列尾 ›：拍照（相機）、選照片（照片）、自己輸入（鉛筆）；右上 48dp ✕。',
-    '掃描入口只有兩個：案子頁聯絡人區塊、信稿收件人沒有 Email 時；不開新分頁。需要 CardScanSession{source: CAMERA|PICKER|MANUAL, deal_id}。'),
+    '底部面板「加聯絡人」：上方小字只標品牌「加到 晴禾選品」；三個 64dp 整列選項各有圖示、文字與列尾 ›：拍照、選照片、自己輸入；右上 48dp ✕。',
+    '掃描入口只有兩個：案子頁聯絡人區塊、信稿收件人沒有 Email 時；不開新分頁。需要 CardScanSession{source: CAMERA|PICKER|MANUAL, brand_id=晴禾選品}。'),
   ST('B4', 'A', 2, '拍照・取景（示意）',
     '在 B3 按「拍照」（模擬相機權限為允許），進入手機相機取景。',
     '按快門 → B7 辨識中；左上 ✕ → 回 B3。',
-    '系統相機示意畫面：上方標「示意畫面」；取景框四角對位線框住晴禾選品名片（林彥廷），下方一顆 72dp 圓形實心快門與「拍照」標籤。',
+    '系統相機示意畫面：上方標「示意畫面」；取景框四角對位線框住晴禾選品名片（林彥廷，含手機、公司電話、Email、LINE 名稱 彥廷 Lin、統編），下方 72dp 圓形實心快門與「拍照」標籤。',
     'Android 相機 intent／MediaStore 暫存檔（V0 CardOcrFiles.createTempCardFile 概念）；影像不進雲端，只在 App cache 暫存。'),
   ST('B5', 'A', 2, '選照片・系統選取（示意）',
     '在 B3 按「選照片」，開啟系統照片選擇器（示意畫面）。',
@@ -582,22 +683,22 @@ const STATES = [
   ST('B7', 'B', 3, '辨識中・可取消或改輸入',
     '拍照快門後，或從 B5 選好照片後，手機開始在本機辨識名片。',
     '自動完成（完整 → B8；部分 → B9；完全認不出 → B10）；「取消」→ 回原頁；「改成自己輸入」→ B12；返回 → 回原頁。',
-    '上方名片原圖固定不動，覆蓋掃描線；下方狀態卡有 Missy 思考向量＋光暈、「辨識名片中」、確定性進度條（截圖停在 64%）、chip「只在手機上」（鎖圖示）；底部兩顆：外框「取消」、唯一實心「改成自己輸入」。欄位位置是骨架，不先顯示任何候選值。',
+    '上方名片原圖固定不動，覆蓋掃描線；下方狀態卡有 Missy 思考向量＋光暈、「辨識名片中」、確定性進度條（截圖停在 64%）、chip「只在手機上」；底部兩顆都是次要外框：「取消」、「改成自己輸入」——辨識中沒有實心主鈕。欄位位置是骨架，不先顯示任何候選值。',
     '本機 CardScanSession{state=READING|OCR, attempt_id, source, cancellable=true}；OCR 引擎在手機端（票 #190），無網路需求、不上傳影像；取消／改手動要能取消協程並刪暫存照片。'),
   ST('B8', 'B', 3, '辨識完成・核對欄位',
-    '林彥廷的名片辨識完成（全部 8 欄都有候選值）。',
-    '改任一欄即可編輯；按欄位叫出鍵盤（原圖仍在上方）；「取消」／返回 → B14 離開確認；「儲存」→ B15 儲存中（絕不先顯示完成）。',
-    '頂欄「核對名片」；名片原圖固定在上方（白卡＋淡灰襯底），下方可捲動欄位：加到 晴禾選品・五店擴點、姓名 林彥廷、公司 晴禾選品股份有限公司、職稱 採購經理、手機 0912-345-678、公司電話 02-2712-3456、分機 208、Email lin@qinghe.example、統編 24567891（只是存下來，無查詢／驗證標記）；底部「取消」＋唯一實心「儲存」。候選值未按儲存前不寫入。',
-    'CardOcrResult{lines, fields{name,title,company,email,phone,mobile,extension}, confidence}（V0 CardOcrFields 沿用）；LocalContact 欄位 company_name、tax_id 為 V0 沒有、需新增。'),
+    '林彥廷的名片辨識完成（9 欄都有候選值，含 LINE 名稱）。',
+    '改任一欄即可編輯；按欄位叫出鍵盤（原圖仍在上方）；可加選所屬品牌晴禾生活；「取消」／返回 → B14 離開確認；「儲存」→ B15 儲存中（絕不先顯示完成）。',
+    '頂欄「核對名片」；名片原圖固定上方；下方可捲動：加到 晴禾選品（只寫品牌）、所屬品牌（晴禾選品已選＋可加選晴禾生活）、9 欄：姓名 林彥廷、公司 晴禾選品股份有限公司、職稱 採購經理、手機 0912-345-678、公司電話 02-2712-3456、分機 208、LINE 名稱 彥廷 Lin、Email lin@qinghe.example、統編 24567891（只存下來，無查詢／驗證標記）；底部「取消」＋唯一實心「儲存」。電話全碼只在這個聯絡人編輯頁看得到。',
+    'CardOcrResult{lines, fields{name,title,company,email,phone,mobile,extension,lineName}, confidence}（V0 CardOcrFields 沿用，需補 lineName）；LocalContact 欄位 company_name、tax_id、line_name 為 V0 沒有、需新增；LocalContact.brands 預設帶入上下文品牌晴禾選品，可加選其他品牌。'),
   ST('B9', 'B', 3, '只認出一部分・沒認出留空',
-    '名片_模糊.jpg 只認出姓名、公司、職稱、手機、公司電話。',
-    '把空白欄位自己補上（例如 Email、分機、統編）；補了姓名以外的欄位不影響儲存；「儲存」→ B15。',
-    '核對畫面同 B8，但「分機」「Email」「統編」三個輸入框是空的，placeholder 寫「未辨識」。名片上雖有 qinghe.example 與 Email，Email 欄仍空白——不從公司名或網域推 Email。已認出的候選值在欄位裡，未按儲存不寫入任何資料。',
-    'CardOcrFields 缺欄位回 null；不可用公司／網域補 email；LocalContact.email 可空（null），但寄信時 TO 必須有有效 Email。'),
+    '名片_模糊.jpg 只認出姓名、公司、職稱、手機、公司電話；分機、LINE 名稱、Email、統編沒認出。',
+    '把空白欄位自己補上；補了姓名以外的欄位不影響儲存；「儲存」→ B15。',
+    '核對畫面同 B8，但「分機」「LINE 名稱」「Email」「統編」四個輸入框是空的，placeholder 寫「未辨識」。名片上雖有 Email、LINE 名稱與網域，這四欄仍空白——不從公司名或網域推 Email，也不猜 LINE 名稱。已認出的候選值在欄位裡，未按儲存不寫入。',
+    'CardOcrFields 缺欄位回 null；不可用公司／網域補 email、不可猜 LINE 名稱；LocalContact.email、line_name 可空（null），但寄信時 TO 必須有有效 Email。'),
   ST('B10', 'B', 3, '完全認不出・自己填',
     '白紙.jpg 完全沒有可辨識的欄位。',
     '直接點欄位自己填（填了姓名才能儲存）；「取消」／返回 → B14；「儲存」在姓名空白時反灰不可按。',
-    '核對畫面：上方仍是白紙照片的原圖；欄位卡上方一條 sunken 提示「沒有認出欄位，可以自己填」；8 欄全空、placeholder「未辨識」；底部「儲存」反灰。',
+    '核對畫面：上方仍是白紙照片的原圖；欄位卡上方一條 sunken 提示「沒有認出欄位，可以自己填」；9 欄全空、placeholder「未辨識」；底部「儲存」反灰。',
     'CardOcrResult.fields 全部 null；不改用公司名／網域猜值；手動輸入與名片候選共用同一個 LocalContact 儲存流程。'),
   ST('B11', 'A', 2, '照片壞掉・重選或自己輸入',
     '在 B5 選了「壞掉的照片.jpg」（IMAGE_UNREADABLE）。',
@@ -606,102 +707,172 @@ const STATES = [
     'CardOcrErrorCode.IMAGE_UNREADABLE（沿用 V0）；照片讀不到時不能留下空白原圖或壞掉的縮圖；改手動時丟棄暫存檔。'),
   ST('B12', 'B', 3, '自己輸入・空白表單',
     '在 B3／B6／B7／B11 選「自己輸入」。',
-    '直接打字填欄位；填姓名後「儲存」可按 → B15；「取消」／返回 → B14；若從信稿的「掃描名片」進來，儲存後回信稿並填收件人。',
-    'App 畫面「新增聯絡人」：沒有名片原圖；上方標「加到 晴禾選品・五店擴點」，8 個空白欄位（姓名、公司、職稱、手機、公司電話、分機、Email、統編）樣式與核對畫面相同；底部「取消」＋「儲存」反灰（姓名必填）。',
-    'MANUAL 來源不跑 OCR、不產生候選；Contact{origin=MANUAL}；儲存流程與名片相同。'),
-  ST('B13', 'B', 3, '同 Email 已存在・顯示既有',
+    '先填姓名、手機、LINE 名稱、Email；按外框「更多欄位」展開公司、職稱、公司電話、分機、統編；填姓名後「儲存」可按 → B15；「取消」／返回 → B14；若從信稿進來，儲存有 Email 時回信稿並填收件人。',
+    'App 畫面「新增聯絡人」：沒有名片原圖；上方標「加到 晴禾選品」＋所屬品牌（晴禾選品已選＋可加選晴禾生活）；欄位卡先只顯示 4 欄：姓名、手機、LINE 名稱、Email，其餘 5 欄收在卡片下方外框「更多欄位」裡（按了才展開，按鈕變「收起欄位」）；底部「取消」＋「儲存」反灰（姓名必填）。',
+    'MANUAL 來源不跑 OCR、不產生候選；Contact{origin=MANUAL, brands=[晴禾選品,+...]}；儲存流程與名片相同；更多欄位的展開狀態只在本機畫面。'),
+  ST('B13', 'B', 3, '同 Email 已存在・儲存停用',
     '辨識陳怡君的名片後按「儲存」；她的 email chen@qinghe.example 已在手機通訊錄。',
-    '「看既有聯絡人」→ 既有聯絡人資料面板（唯讀）；把 Email 改成其他值再儲存可新增；不改再按儲存只提示未儲存；「取消」／返回 → B14。',
-    '核對畫面（陳怡君的名片原圖＋她的候選欄位）上方出現黃底提醒面板：「這個 Email 已有聯絡人」＋既有聯絡人白卡（陳怡君、行銷主任、chen@qinghe.example）＋一句「沒有覆蓋、沒有合併」＋外框小膠囊「看既有聯絡人」；欄位仍在，儲存不會寫入。',
-    'ContactSaveResult.Existing{contact}（V0 沿用）；本機 email_norm 唯一比對，不覆蓋、不合併，不回寫任何欄位；若使用者改成新 email 則是另一筆新聯絡人。'),
+    '「看既有聯絡人」→ 唯讀資料面板（電話遮罩）；把 Email 改成其他值→「儲存」才恢復可按、既有提醒面板隱藏；改回原 Email → 儲存再停用；「取消」／返回 → B14。',
+    '核對畫面（陳怡君名片原圖＋候選欄位）上方黃底提醒面板：「這個 Email 已有聯絡人」＋既有聯絡人白卡（陳怡君、行銷主任、chen@qinghe.example）＋唯一實心主鈕「看既有聯絡人」；底部「儲存」反灰不能按；面板不再寫「沒有覆蓋、沒有合併」。',
+    'ContactSaveResult.Existing{contact}（V0 沿用）；本機 email_norm 唯一比對；Existing 狀態下儲存停用，改 Email 才解鎖；不覆蓋、不合併、不回寫任何欄位。'),
   ST('B14', 'B', 3, '改到一半要離開',
     '核對畫面改過欄位（職稱改成「採購部經理」）後按取消或返回。',
-    '「繼續編輯」→ 回原核對畫面（改過的字都還在）；「放棄離開」→ 回原頁（案子頁或信稿）並提示已放棄；✕／遮罩同繼續編輯。',
-    '背景是仍看得到名片原圖與已改欄位的核對畫面（scrim 變暗）；底部白色面板「離開核對？」（36×4 把手、24dp 上圓角、右上 48dp ✕）：一句「還沒儲存的內容會清空，名片照片也會刪除。」＋外框「繼續編輯」與唯一實心「放棄離開」。',
-    '離開前 dirty 判斷（V0 沿用：已開始核對或有任何欄位就不直接離開）；放棄時刪暫存照片、丟棄候選與草稿，不寫入 LocalContact。'),
+    '「繼續編輯」→ 回原核對畫面（改過的字都還在）；「放棄離開」→ 回原頁並提示已放棄；✕／遮罩同繼續編輯。與 #227 S33 相同：實心給「繼續編輯」。',
+    '背景是仍看得到名片原圖與已改欄位的核對畫面（scrim 變暗）；底部白色面板「離開核對？」（36×4 把手、24 圓角、右上 48dp ✕）：一句「還沒儲存的內容會清空，名片照片也會刪除。」＋次要外框「放棄離開」＋唯一實心「繼續編輯」。',
+    '離開前 dirty 判斷（V0 沿用）；放棄時刪暫存照片、丟棄候選與草稿，不寫入 LocalContact；繼續編輯保留草稿與已選品牌。'),
   ST('B15', 'B', 4, '儲存中・還不能算完成',
     '在核對畫面（姓名非空）按「儲存」，本機寫入中。',
     '寫入完成後才進 B17（或信稿 B20），並出現新增成功快訊；期間重複按儲存無效、返回與取消停用。',
-    '畫面仍在核對頁：欄位保留、不可編輯；所有按鈕停用；唯一主鈕文字改成「儲存中…」反灰，右上返回變淡不可按。此時案子頁尚未出現新聯絡人，也還沒顯示已新增。',
-    '本機儲存交易：LocalContact＋deal_contacts 一起寫入或全不寫；busy 狀態防重送（V0 remember busy 概念）；completed 才投影到案子頁／信稿。'),
+    '畫面仍在核對頁：9 欄與名片原圖保留、不可編輯，所屬品牌按鈕停用；所有按鈕停用；唯一主鈕文字改成「儲存中…」反灰，右上返回變淡不可按。此時案子頁尚未出現新聯絡人，也還沒顯示已新增。',
+    '本機儲存交易：LocalContact＋contact_brands 一起寫入或全不寫；busy 狀態防重送（V0 remember busy 概念）；completed 才投影到案子頁／品牌頁／信稿。'),
   ST('B16', 'B', 3, '儲存失敗・內容還在',
     '按「儲存」時本機寫入失敗（模擬事件可先切「下一次儲存失敗」）。',
     '按「儲存」再試一次 → B15 → B17；欄位都保留可改；「取消」／返回 → B14。',
-    '核對畫面上方出現黃底提示「沒有儲存，內容都還在。」（驚嘆號圖示）；8 欄內容與名片原圖不變；底部「取消」＋實心「儲存」可重試。沒有把使用者打的字清掉、沒有跳離。',
+    '核對畫面上方黃底提示「沒有儲存，內容都還在。」（驚嘆號圖示）；9 欄內容、所選品牌與名片原圖不變；底部「取消」＋實心「儲存」可重試。沒有把使用者打的字清掉、沒有跳離。',
     '本機儲存失敗回傳失敗原因但不丟表單（V0 ContactSaveResult.Conflict/Unknown 概念）；聯絡人第一版只存本機、不上雲，但寫入仍可能失敗（空間／資料庫錯誤）。'),
   ST('B17', 'C', 4, '儲存完・回到案子頁',
     'B15 寫入完成後自動回到案子頁（從 B1 沒有聯絡人開始的流程）。',
-    '看得到新聯絡人林彥廷；點信稿列 → B18（收件人沒有 Email，可掃名片補上或從選單選他）；再按「加聯絡人」可繼續加。',
-    '個案頁「聯絡人」區塊出現林彥廷（採購經理、晴禾選品股份有限公司、0912-345-678、lin@qinghe.example）；底部深墨紫快訊「已新增聯絡人 林彥廷」；其他事實與信稿列照舊。',
-    'LocalContact 寫入成功＋deal_contacts 新增關聯後才顯示；完成快訊 2 秒；若失敗停在 B16，不顯示 B17。'),
+    '看得到新聯絡人林彥廷；往下捲點信稿列 → B18；再按次要「加聯絡人」可繼續加；「更新狀況」仍是唯一實心主鈕。',
+    '個案頁照 S27 順序；「聯絡人」區段出現林彥廷（採購經理、綠色「已新增」chip、晴禾選品股份有限公司、品牌 chip 晴禾選品、手機 0912-***-678 遮罩、lin@qinghe.example）；最新事實、待辦、更新狀況照舊；沒有浮動快訊遮住新聯絡人。',
+    'LocalContact 寫入成功＋contact_brands 新增晴禾選品關聯後才顯示；完成快訊 2 秒；若失敗停在 B16，不顯示 B17；電話遮罩。'),
   ST('B18', 'C', 5, '信稿・收件人沒有 Email',
-    '打開給林經理的信稿：收件欄只有「林經理」與黃色 chip「沒有 Email」，寄出反灰。',
-    '按「掃描名片」→ B3（origin=letter，儲存後回此信稿並填入收件人）；點收件欄 → B19 選收件人；「寄出」反灰不可按；返回 → B17。',
-    'App 畫面「信稿」：上方案子標籤晴禾選品・五店擴點；信稿卡「信稿・Email」、收件欄（林經理＋chip 沒有 Email＋›）、其下唯一實心主鈕「掃描名片」；主旨「五店導入後續安排」、內文；底部「寄出」反灰，下方一行「收件人還沒有 Email，補上才能寄出」。這就是掃描名片的第二個入口。',
-    'Letter{to: Recipient{name, email=""}}；缺「收件人沒有 Email」的合法草稿狀態與寄出閘門；Recipient 沒有 contact_id（見缺口 4）；掃描完成後回填 name＋email 並綁 contact_id。'),
+    '打開給林彥廷的信稿（他先前存下時沒有 Email）：收件欄顯示林彥廷＋黃色 chip「沒有 Email」，寄出反灰。',
+    '直接在 Email 欄打 lin@qinghe.example →「存回」可按 → 存回林彥廷並到 B20；按「從聯絡人選」→ B19；按次要外框「掃描名片」→ B3（origin=letter）；不急著補 → 返回 B17。',
+    'App 畫面「信稿」：上方案子標籤晴禾選品・五店擴點；信稿卡「信稿・Email」、收件欄（林彥廷＋chip 沒有 Email＋›）；其下 Email 欄（填色底輸入框「直接打 Email」）＋「存回」主鈕（Email 無效前反灰）；再下一列兩顆次要外框：「從聯絡人選」「掃描名片」；主旨與內文；底部「寄出」反灰，下方「收件人還沒有 Email，補上才能寄出」。掃描名片是次要選項。',
+    'Letter{to: Recipient{name=林彥廷, email="", contact_id}}；缺沒有 Email 的收件人狀態與 can_send 閘門；直接打的 Email 要呼叫本機 updateContactEmail(contact_id, email_norm) 寫回同一筆 LocalContact 並同步 Recipient；Recipient 沒有 contact_id（見缺口 3、4）。'),
   ST('B19', 'C', 5, '信稿・選收件人',
-    '在信稿點收件欄（沒有 Email 或已有 Email 皆可），打開「選收件人」底部面板。',
-    '點林彥廷 → B20（收件人變成林彥廷 <lin@qinghe.example>、寄出可按）；✕／遮罩／取消 → 回原信稿。',
-    '背景是信稿；白色底部面板「選收件人」，小字「五店擴點的聯絡人」只列這個案子的聯絡人：林彥廷、採購經理、lin@qinghe.example（已選時右側有勾）。面板只有既有聯絡人列，沒有第三個掃描入口，也沒有通訊錄總表。',
-    'deal_contacts(deal_id, contact_id) 查詢；收件人選單只讀此案；Recipient{contact_id} 讓「選了誰」可追溯；目前契約 Recipient 只有 name/email。'),
+    '在信稿點收件欄或按「從聯絡人選」，打開「選收件人」底部面板。',
+    '點陳怡君（chen@qinghe.example）→ B20 收件人陳怡君、寄出可按；點林彥廷（沒有 Email）→ B18；✕／遮罩 → 回原信稿。',
+    '背景是信稿；白色底部面板「選收件人」，小字「晴禾選品的聯絡人」列品牌既有聯絡人：林彥廷（採購經理、沒有 Email、目前選取打勾）與陳怡君（行銷主任、chen@qinghe.example）；面板只有既有聯絡人列，沒有掃描入口，也沒有通訊錄總表。',
+    'contact_brands(brand_id=晴禾選品) 查詢；收件人選單只讀此品牌（不是單一案子）；Recipient{name,email,contact_id}；目前契約 Recipient 只有 name/email。'),
   ST('B20', 'C', 5, '信稿・收件人已選',
-    '在 B19 選了林彥廷，或從 B18 掃名片／自己輸入（有填 Email）儲存後回到信稿。',
+    '在 B18 直接打 Email 按「存回」，或在 B19 選陳怡君，或掃名片／自己輸入（有填 Email）儲存後回到信稿。',
     '寄出 → 寄出核對面板（示意不真的寄）；點收件欄 → B19 重選；返回 → B17；在 B19 改選別人會回 B20。',
-    '信稿收件欄顯示「林彥廷 <lin@qinghe.example>」；「沒有 Email」chip 與掃描入口消失；主旨與內文不變；底部「寄出」變唯一實心主鈕可按。寄出只打開核對面板（不直接寄），確認後快訊「示意稿不真的寄信」。',
-    'Recipient{name, email, contact_id?}；LetterEdit TO 帶 recipients；寄出閘門與 T3 同一套（目前 T1 沒寄出狀態）；示意稿不真的外寄。')
+    '信稿收件欄顯示「林彥廷 <lin@qinghe.example>」（或所選收件人）；「沒有 Email」chip、Email 輸入與掃描入口消失；主旨與內文不變；底部「寄出」變唯一實心主鈕。寄出只開核對面板，確認後快訊「示意稿不真的寄信」。',
+    'Recipient{name, email, contact_id}；LetterEdit TO 帶 recipients；寄出閘門與 T3 同一套（目前 T1 沒寄出狀態）；示意稿不真的外寄。'),
+  ST('C1', 'D', 6, '品牌頁・晴禾選品（同一份聯絡人）',
+    '從個案頁返回品牌頁，或直接開此狀態。',
+    '底部「下一步」「Missy」「品牌」／狀態 chip／設定只跳示意提示；品牌頁沒有新增聯絡人入口（入口只有案子頁與信稿）。',
+    '晴禾選品品牌頁（天色＋背景大字 晴）：品牌標頭、2 個案子；「聯絡人」區段用與案子頁同一個元件顯示同一份品牌聯絡人：林彥廷（採購經理、品牌 chip 晴禾選品＋晴禾生活、手機遮罩 0912-***-678、lin@qinghe.example）與陳怡君（行銷主任、品牌 chip 晴禾選品、手機遮罩、chen@qinghe.example）；下方個案列五店擴點、品牌官網改版。',
+    'contact_brands(brand_id=晴禾選品) 查詢；品牌頁與案子頁共用同一個 BrandContacts 投影，同一筆 contact_id 不重複建立；電話遮罩。'),
+  ST('C2', 'D', 6, '品牌頁・晴禾生活（一人多品牌）',
+    '切到晴禾生活品牌頁，或直接開此狀態。',
+    '底部導覽只跳示意提示；陳怡君不屬晴禾生活，不出現；沒有新增聯絡人入口。',
+    '晴禾生活品牌頁（天色＋背景大字 禾）：品牌標頭、1 個案子（週年活動）；「聯絡人」區段只列同一位林彥廷（採購經理、品牌 chip 晴禾選品＋晴禾生活、手機遮罩、lin@qinghe.example）——與 C1 是同一筆 contact_id，不是複製另一筆。',
+    'contact_brands 多對多：同一個 contact_id 可同時屬晴禾選品與晴禾生活；兩張品牌頁與案子頁讀同一筆 LocalContact。'),
+  ST('C3', 'D', 6, '通話草稿・已存號碼來電',
+    '已存聯絡人的號碼來電（林彥廷；電話登記在晴禾選品／晴禾生活），通話處理完成後看草稿卡。',
+    '「逐項處理（4 項）」只跳示意提示；返回回首頁（示意）。',
+    '通話草稿卡：來電 chip、12月20日（日）15:20・4 分鐘；品牌字標晴禾選品＋林彥廷（採購經理）＋通話結論；沒有「是哪個品牌？」或「記住這支電話？」提問；唯一實心「逐項處理（4 項）」。不顯示電話全碼。',
+    'LocalCallMatch{recording_id, matched_by=PHONE, matched_contact_id=lin, candidate_brand_ids=[晴禾選品,晴禾生活], chosen_brand_id=晴禾選品}；phone_norm 只用來比對、不輸出全碼；沿用草稿卡與 t15／call-mock 元件。'),
+  ST('C4', 'D', 6, '通話草稿・未存號碼先選品牌',
+    '沒存過的號碼來電，通話處理完成；草稿卡不知道是哪個品牌。',
+    '點一個品牌（單選列）→「確認品牌」可按 → C5 問一次「記住這支電話？」；返回回首頁（示意）。',
+    '通話草稿卡：來電 chip、時間；虛線 ? 字標「品牌未定」「這通通話」＋通話結論；下方「這通電話是哪個品牌？」白卡列三個品牌無線電列（晴禾選品、晴禾生活、山霧設計），未選前「確認品牌」反灰；沒有預設猜哪個品牌。',
+    'LocalCallMatch{matched_contact_id=null, matched_by=PHONE, candidate_brand_ids=[]}；call brand 由業務選，App 不猜；phone_norm 只用來查無此聯絡人，不顯示全碼。'),
+  ST('C5', 'D', 6, '通話草稿・記住這支電話？',
+    '在 C4 選好品牌（晴禾選品）並按「確認品牌」。',
+    '「記住」→ 存成該品牌聯絡人（姓名待補）→ C6；「先不要」／✕／遮罩 → 回 C4（不記住，快訊）。',
+    '草稿卡已顯示選好的品牌晴禾選品＋「這通通話」；底部白色面板「記住這支電話？」（36×4 把手、右上 ✕）：一句「姓名可之後再補」＋次要外框「先不要」＋唯一實心「記住」。只問一次。',
+    '本機 remember_prompted；按記住 → 新增 LocalContact{name="", mobile=0933-456-789, brands=[晴禾選品], origin=PHONE_REMEMBER}＋contact_brands，只寫本機；不記住不建立任何 contact。'),
+  ST('C6', 'D', 6, '通話草稿・已記住電話（姓名待補）',
+    '在 C5 按「記住」，或直接開此狀態。',
+    '按外框「補姓名」→ 底部面板輸入姓名（可存成周明德，姓名可之後再補）；「逐項處理（4 項）」只跳示意提示。',
+    '草稿卡品牌晴禾選品＋名字位置寫「姓名待補」＋綠色「已記住」chip；外框小膠囊「補姓名」；唯一實心「逐項處理（4 項）」；不顯示電話全碼。',
+    'LocalContact{contact_id, name="", mobile=0933-456-789, brands=[晴禾選品]}；補姓名更新同一筆 contact.name；電話只存本機匹配用，畫面除聯絡人編輯頁外不顯示全碼。'),
+  ST('C7', 'D', 6, '通話草稿・同一電話多個品牌',
+    '已存電話同時屬於兩個品牌（林彥廷：晴禾選品＋晴禾生活）來電且未決定這通算哪個品牌；草稿卡不猜。',
+    '選其中一個品牌→「確認品牌」→ 同一畫面草稿卡顯示所選品牌＋林彥廷並快訊；「逐項處理（4 項）」只跳示意提示。',
+    '草稿卡顯示林彥廷（採購經理）與「2 個品牌」；下方「這通電話是哪個品牌？」只列這兩個品牌（晴禾選品、晴禾生活）的無線電列，未選前「確認品牌」反灰；選了才顯示品牌字標＋姓名並可按逐項處理。',
+    'contact_brands 查同一個 phone_norm 對到 2 個品牌；LocalCallMatch{matched_contact_id=lin, candidate_brand_ids=[晴禾選品,晴禾生活], chosen_brand_id=null}；多候選不猜。'),
+  ST('C8', 'D', 6, 'LINE 通話・已存 LINE 名稱',
+    'LINE 通話用 LINE 名稱配對到已存聯絡人林彥廷（LINE 名稱：彥廷 Lin，屬晴禾選品／晴禾生活）；草稿完成。',
+    '「逐項處理（4 項）」只跳示意提示；返回回首頁（示意）。',
+    '通話草稿卡：LINE 通話 chip、12月20日（日）15:32・6 分鐘；品牌字標晴禾選品＋林彥廷（採購經理）＋小字 LINE 名稱 彥廷 Lin；通話結論；唯一實心「逐項處理（4 項）」；沒有品牌或記住提問、不顯示電話全碼。',
+    'LocalContact.line_name="彥廷 Lin"；line_name_norm 只用來比對；LocalCallMatch{matched_by=LINE_NAME, matched_contact_id=lin, chosen_brand_id=晴禾選品}。'),
+  ST('C9', 'D', 6, 'LINE 通話・未存名稱先選品牌',
+    'LINE 通話的 LINE 名稱（小周）還沒存過，草稿卡不知道是哪個品牌。',
+    '點品牌→「確認品牌」→ C10 問一次「記住這個 LINE 名稱？」；返回示意。',
+    '通話草稿卡：LINE 通話 chip、虛線 ?「品牌未定」「這通 LINE 通話」、小字 LINE 名稱 小周、通話結論；下方「這通 LINE 通話是哪個品牌？」三個品牌無線電列，未選前「確認品牌」反灰。',
+    'LocalCallMatch{matched_by=LINE_NAME, matched_contact_id=null, line_name_norm="小周", candidate_brand_ids=[]}；LINE 名稱可能重複也不先猜，品牌由業務選。'),
+  ST('C10', 'D', 6, 'LINE 通話・記住這個 LINE 名稱？',
+    '在 C9 選好品牌（晴禾選品）並按「確認品牌」。',
+    '「記住」→ 存成晴禾選品聯絡人（LINE 名稱 小周、姓名待補）→ 同狀態顯示已記住＋補姓名；「先不要」→ 回 C9。',
+    '草稿卡顯示晴禾選品＋這通 LINE 通話＋LINE 名稱 小周；底部白色面板「記住這個 LINE 名稱？」＋「姓名可之後再補」＋次要「先不要」＋唯一實心「記住」。按記住後同一畫面變成已記住、姓名待補、外框「補姓名」與實心「逐項處理（4 項）」。',
+    'LocalContact{name="", line_name="小周", brands=[晴禾選品], origin=LINE_REMEMBER}＋contact_brands；不記住不寫入；line_name_norm 比對。'),
+  ST('C11', 'D', 6, 'LINE 通話・名稱屬於多個品牌',
+    'LINE 名稱（彥廷 Lin）同時屬於晴禾選品與晴禾生活兩個品牌；不猜。',
+    '選品牌→「確認品牌」→ 草稿卡顯示所選品牌＋林彥廷並可按逐項處理；返回示意。',
+    '通話草稿卡：LINE 通話 chip、林彥廷（採購經理）＋LINE 名稱 彥廷 Lin；下方「這通 LINE 通話是哪個品牌？」只列晴禾選品、晴禾生活兩個無線電列，未選前「確認品牌」反灰；選了才顯示品牌字標與姓名。',
+    'line_name_norm="彥廷 Lin" 對到 contact_brands 2 個品牌；候選清單由同一個 contact 的 brands 推導，不猜；LocalCallMatch.chosen_brand_id 留空直到業務選。'),
+  ST('C12', 'D', 6, '通話草稿・配錯了改品牌',
+    '一通電話草稿被配到晴禾選品（林彥廷），業務發現這通其實是晴禾生活的；按草稿卡「改品牌」。',
+    '在面板選晴禾生活→「確認改品牌」可按→ C13（只改這通）；取消／✕／遮罩關閉回草稿；選回原品牌時確認反灰。',
+    '背景是晴禾選品・林彥廷的電話草稿卡（含外框「改品牌」與實心「逐項處理（4 項）」）；底部白色面板「改品牌」、小字「只改這通通話」、品牌無線電列（晴禾選品目前選取、晴禾生活、山霧設計）；沒選不同品牌前「確認改品牌」反灰。',
+    '每通草稿自己的 LocalCallMatch.chosen_brand_id／brand_override；改品牌只改 recording_id 這通的 chosen_brand_id，不改 LocalContact.brands、不改其他通話的草稿。'),
+  ST('C13', 'D', 6, '通話草稿・改完品牌（其他不變）',
+    '在 C12 選晴禾生活並按「確認改品牌」。',
+    '「逐項處理（4 項）」只跳示意提示；返回示意。',
+    '上半是改好的這通草稿卡：品牌字標禾 晴禾生活＋林彥廷（採購經理）、來電・12月20日（日）15:20・4 分鐘、唯一實心「逐項處理（4 項）」；「其他通話」區段另一張只讀小卡仍是晴禾選品・林彥廷、12月18日（五）10:12，標「沒有變動」；快訊「已改到 晴禾生活，其他通話不變」。',
+    'LocalCallMatch{recording_id=這通, chosen_brand_id=晴禾生活} 單筆更新；其他 recording 的草稿與 LocalContact.brands 完全不動；畫面用 recording_id 對應，不用位置或最新一筆。')
 ];
 
 /* ======================= 缺口（示意稿需要、contract／本機資料還沒有） ======================= */
 const GAPS = [
-  '<b>聯絡人屬於哪個案子（最重要）</b>：contract 目前完全沒有 Contact 實體，<code>android/</code> 的 Vault 也沒有 contacts 表（票 #191 定第一版只留手機、不進契約）。示意稿需要本機資料模型，而且一定要有「屬於哪個案子」的關聯：建議 <code>local_contacts(contact_id, name, company_name, title, mobile, company_phone, extension, email, tax_id, origin, created_at, updated_at)</code>＋<code>deal_contacts(deal_id, contact_id)</code>（多對多；案子頁只查這個 deal_id，信稿收件人選單也只列這個案子的聯絡人）。若定一位聯絡人只能屬一案，則改成 <code>local_contacts.deal_id</code>，但同一人在同公司兩案會重複；請 Tom 定「一位聯絡人可屬多個案子嗎」。目前沒有任何欄位可表達這件事。',
-  '<b>新增欄位：公司、統編</b>：V0 <code>Event.ContactSaved</code>／<code>Contact</code> 只有 name、email、phone、title、companyPhone、phoneExtension、brandIds、origin，沒有 <code>company_name</code> 與 <code>tax_id</code>。示意稿的 8 欄需要把這兩個加入 V2 本機聯絡人模型；<code>tax_id</code> 只跟著聯絡人存本機，不驗證、不查詢、不上雲，畫面不可暗示已查過。V0 的 <code>brandIds</code> 在 V2 不用，品牌由上層 deal 決定。',
-  '<b>信稿收件人怎麼引用聯絡人（最重要）</b>：<code>contract/proto/missy/v2/letter.proto</code> 的 <code>Recipient{name, email}</code> 只有字串，沒有 <code>contact_id</code>，電腦無法知道「林彥廷」就是哪一筆聯絡人、也無法在換手機或改名後對回。需要在 <code>Recipient</code> additive 新增 <code>optional string contact_id = 3</code>（手打的可為空），並定義：選聯絡人時帶 contact_id＋當下的 name/email 快照；人改了姓名／Email 文字就清掉 contact_id（AI 絕不能自動綁定）；<code>Letter.to/cc/bcc</code> 與 <code>LetterEdit.recipients</code> 都沿用。<code>Letter</code> 也沒有 <code>updated_at</code>／寄出前收件人是否有效的投影，示意稿沒顯示時間，若之後要顯示日期需補。',
-  '<b>沒有 Email 的收件人狀態與寄出閘門</b>：示意稿 B18 的收件人「林經理」只有名字、<code>email=""</code>；目前 contract／本機沒有明確寫出「收件人沒有 Email」是合法草稿狀態，也沒有 <code>can_send</code>（所有 TO 都有有效 Email 才可寄出）的投影。需要明定：<code>Recipient.email</code> 可空（空字串或 null），<code>LetterEdit(TO)</code> 允許暫存無 Email 的收件人，寄出前才由同一個函式擋下並顯示原因；掃完名片回來後把 name＋email 寫入並綁 contact_id。',
+  '<b>聯絡人屬於品牌，不屬於單一案子（Tom 2026-12-20 新方向；最重要）</b>：contract 目前完全沒有 Contact 實體，<code>android/</code> 的 Vault 也沒有 contacts 表（票 #191 定第一版只留手機、不進契約）。示意稿需要本機 <code>local_contacts(contact_id, name, company_name, title, mobile, company_phone, extension, line_name, email, tax_id, origin, created_at, updated_at)</code>＋<code>contact_brands(contact_id, brand_id)</code> 多對多：一位聯絡人屬於品牌、可屬於多個品牌；案子頁以 <code>deal.brand_id</code> 查出該品牌的聯絡人，品牌頁查同一份（同一個 contact_id，不複製），信稿收件人選單也列該品牌的聯絡人。原本問的「聯絡人屬於哪個案子」已由新方向取代：不建 <code>deal_contacts</code>、不加 <code>contacts.deal_id</code>；案子頁與品牌頁看到的是同一筆 LocalContact。品牌被刪除時 contact_brands 的清理規則也要定。',
+  '<b>新增欄位：公司、統編、LINE 名稱、所屬品牌</b>：V0 <code>Event.ContactSaved</code>／<code>Contact</code> 只有 name、email、phone、title、companyPhone、phoneExtension、brandIds、origin，沒有 <code>company_name</code>、<code>tax_id</code>、<code>line_name</code>。示意稿 9 欄需要把這三個加入 V2 本機聯絡人模型；<code>line_name</code> 可不填（NULL），<code>tax_id</code> 只存本機、不驗證、不查詢、不上雲、畫面不暗示查驗；<code>brands</code> 是多選品牌（至少一個，寫入時帶上下文品牌晴禾選品，可加選晴禾生活），V0 的 brandIds 概念沿用但不再是單一品牌鎖定。',
+  '<b>信稿收件人怎麼引用聯絡人（最重要）</b>：<code>contract/proto/missy/v2/letter.proto</code> 的 <code>Recipient{name, email}</code> 只有字串，沒有 <code>contact_id</code>，電腦無法知道「林彥廷」就是哪一筆聯絡人、也無法在改了 Email 後寫回同一筆。需要在 <code>Recipient</code> additive 新增 <code>optional string contact_id = 3</code>（手打可空），並定義：選聯絡人時帶 contact_id＋當下的 name/email 快照；從 B18 直接打 Email 按存回時，呼叫本機 <code>updateContactEmail(contact_id, email_norm)</code> 同時更新 LocalContact 與 Recipient，重複 Email 仍要檢查；人改姓名／Email 文字就清掉 contact_id（AI 絕不能自動綁定）；<code>Letter.to/cc/bcc</code> 與 <code>LetterEdit.recipients</code> 沿用。<code>Letter</code> 也沒有 <code>updated_at</code>／寄出前收件人是否有效的投影。',
+  '<b>沒有 Email 的收件人狀態與寄出閘門</b>：示意稿 B18 的收件人是已存在的聯絡人林彥廷，但 <code>email=""</code>；目前 contract／本機沒有明確寫出「聯絡人沒有 Email」是合法狀態，也沒有 <code>can_send</code>（所有 TO 都有有效 Email 才可寄出）的投影。需要明定：LocalContact.email 可空（null 或空字串）、Recipient.email 可空、<code>LetterEdit(TO)</code> 允許暫存無 Email 的收件人、寄出前由同一個函式擋下並顯示原因；直接打的 Email 存回同一筆 contact 後，B20 寄出才可按；也允許從選單改選其他品牌聯絡人。',
   '<b>名片照片暫存與刪除點</b>：票 #191 說影像只留暫存、離開畫面就刪；目前沒有本機 <code>CardScanTemp{attempt_id, file_path, created_at, expires_at, source}</code> 的定義與孤兒清理。需要寫清楚刪除時機：儲存完成、放棄離開、取消辨識、改成自己輸入、照片壞掉重選、App 被系統關掉後下次啟動清 <code>cache/card-scan/</code>；照片不進 MediaStore、不備份、不上雲，核對頁只顯示縮圖。V0 <code>CardOcrFiles.createTempCardFile</code> 概念可沿用。',
-  '<b>辨識中的可取消狀態機</b>：V0 只有 <code>ocrBusy</code>（忙碌時按鈕停用），沒有取消與改成自己輸入。需要本機 <code>CardScanSession{attempt_id, source: CAMERA|PICKER, state: IDLE|READING|OCR|REVIEW|FAILED|SAVED, fields_candidate, missing_fields, low_confidence_fields, failure_kind: IMAGE_UNREADABLE|MODEL_UNAVAILABLE|INFERENCE_FAILED, started_at}</code>，以及三條轉移：OCR 中取消→丟棄 attempt 回入口；改成自己輸入→取消辨識、刪照片、開空白手動表單；失敗→保留重試與手動入口。候選值只在本機記憶體／session，不寫入 contacts 直到按儲存。',
-  '<b>相機權限狀態</b>：V2 目前沒有相機權限的本機狀態定義。需要 <code>camera_permission = granted|denied|permanently_denied|not_asked</code>（Android <code>RequestPermission</code>＋<code>shouldShowRequestPermissionRationale</code>），才能決定按「拍照」直接開相機、顯示 B6、或導到系統設定；示意稿的「到設定開啟」不假裝可再次直接跳權限彈窗。此狀態只在本機，不進 contract。',
-  '<b>重複 Email 與儲存結果</b>：需要本機 <code>email_norm</code>（trim＋lowercase；空 Email 不參與比對，允許多筆空 Email）與唯一查詢；<code>ContactSaveResult = Applied{contact_id}|Existing{existing_contact_id}|Invalid{problem}|Failed{reason}</code>。Existing 時不改任何欄位、不合併、不覆蓋，只顯示既有聯絡人（可打開唯讀詳情）；使用者改成新 Email 才能新增。V0 的 Existing／Invalid／Conflict／Unknown 概念可沿用，但欄位要加 company、taxId 與 deal 關聯。',
-  '<b>儲存忙碌與失敗的本機交易</b>：示意稿 B15「儲存中…」與 B16「儲存失敗，內容都還在」需要明定 <code>contacts</code> 與 <code>deal_contacts</code> 在同一個本機交易寫入，失敗全部回復；儲存期間按鈕停用防重送（idempotent）；失敗不清表單、不刪照片，可重試；成功才投影到案子頁／信稿。票 #191 決議不上雲，所以不需要樂觀同步或離線佇列；若日後上雲才需要 Contact mutation／version。',
-  '<b>聯絡人來源 origin</b>：V0 <code>ContactOrigin.CARD|MANUAL</code> 可沿用；示意稿只用來區分名片候選與自己輸入，畫面不顯示工程欄位。之後企業調查需要的公司與統編接口就是同一筆 <code>model company_name / tax_id</code>，這次不做查詢。'
+  '<b>辨識中的可取消狀態機</b>：V0 只有 <code>ocrBusy</code>（忙碌時按鈕停用），沒有取消與改成自己輸入。需要本機 <code>CardScanSession{attempt_id, source: CAMERA|PICKER, state: IDLE|READING|OCR|REVIEW|FAILED|SAVED, fields_candidate, missing_fields, low_confidence_fields, failure_kind: IMAGE_UNREADABLE|MODEL_UNAVAILABLE|INFERENCE_FAILED, started_at}</code>，以及三條轉移：OCR 中取消→丟棄 attempt 回入口；改成自己輸入→取消辨識、刪照片、開空白手動表單；失敗→保留重試與手動入口。候選值只在本機記憶體／session，不寫入 contacts 直到按儲存；名片 OCR 候選欄位需新增 lineName（V0 CardOcrFields 沒有）。',
+  '<b>相機權限狀態</b>：V2 目前沒有相機權限的本機狀態定義。需要 <code>camera_permission = granted|denied|permanently_denied|not_asked</code>（Android <code>RequestPermission</code>＋<code>shouldShowRequestPermissionRationale</code>），才能決定按拍照直接開相機、顯示 B6、或導到系統設定；示意稿的「到設定開啟」不假裝可再次直接跳權限彈窗。此狀態只在本機，不進 contract。',
+  '<b>重複 Email 與儲存結果</b>：需要本機 <code>email_norm</code>（trim＋lowercase；空 Email 不參與比對，允許多筆空 Email）與唯一查詢；<code>ContactSaveResult = Applied{contact_id}|Existing{existing_contact_id}|Invalid{problem}|Failed{reason}</code>。Existing 時不改任何欄位、不合併、不覆蓋，B13 儲存停用直到 Email 改成新值才恢復；主要動作「看既有聯絡人」開唯讀詳情（電話遮罩）。V0 的 Existing／Invalid／Conflict／Unknown 概念可沿用，但欄位要加 company、taxId、lineName 與品牌多對多。',
+  '<b>儲存忙碌與失敗的本機交易</b>：示意稿 B15「儲存中…」與 B16「儲存失敗，內容都還在」需要明定 <code>local_contacts</code> 與 <code>contact_brands</code> 在同一個本機交易寫入，失敗全部回復；儲存期間按鈕停用防重送（idempotent）；失敗不清表單、不刪照片，可重試；成功才投影到案子頁／品牌頁／信稿。票 #191 決議不上雲，所以不需要樂觀同步或離線佇列；若日後上雲才需要 Contact mutation／version。',
+  '<b>聯絡人來源 origin</b>：V0 <code>ContactOrigin.CARD|MANUAL</code> 可沿用，另加 PHONE_REMEMBER／LINE_REMEMBER（通話草稿按記住建立的聯絡人，姓名可空）；只用來區分來源，畫面不顯示工程欄位。之後企業調查需要的公司與統編接口就是同一筆 <code>company_name / tax_id</code>，這次不做查詢。',
+  '<b>通話與 LINE 名稱配對（本機；品牌辨識依據）</b>：缺 <code>LocalCallMatch{recording_id, source: PHONE_CALL|LINE_CALL, matched_contact_id?, matched_by: PHONE|LINE_NAME, phone_norm?, line_name_norm?, candidate_brand_ids[], chosen_brand_id?, remember_prompted, remembered_contact_id?, brand_override_from?}</code> 與本機正規化欄位 <code>phone_norm</code>、<code>line_name_norm</code>（只存在手機、只用於比對，不寫進雲端草稿；畫面與標籤不輸出電話全碼）。規則：已存且只屬一個品牌→直接顯示品牌＋姓名；沒存過→草稿卡讓業務選品牌，選好後只問一次「記住這支電話？（LINE 通話問『記住這個 LINE 名稱？』）」，按了才建立該品牌聯絡人（姓名可之後再補，不阻擋儲存）；同一電話／LINE 名稱屬多個品牌→只列這些品牌讓業務選、不猜；LINE 通話用 LINE 名稱配對、規則相同（LINE 名稱可重複，正規化後仍多筆時列候選品牌）；配錯時只改該 recording 的 chosen_brand_id／brand_override，不動 LocalContact.brands、不改其他通話草稿。',
+  '<b>電話顯示遮罩投影</b>：LocalContact 需要存電話（本機匹配用），但所有清單卡、草稿卡、通話標籤、既有聯絡人詳情只輸出遮罩（例：0912-***-678、02-****-3456）；只有聯絡人編輯／核對頁（B8–B16）能看全碼。需要共用 <code>maskPhone</code> 投影與測試，確保通話草稿、案子頁、品牌頁、選收件人面板都不漏全碼；通話草稿卡不顯示號碼。',
+  '<b>同一份聯絡人跨頁同步投影</b>：案子頁（deal.brand_id）、品牌頁（contact_brands）、信稿收件人選單（contact_brands）與通話草稿（LocalCallMatch）都要讀同一筆 LocalContact；改姓名（C6／C10 補姓名）、改 Email（B18 存回）、改品牌（C12 只改該通草稿）後其他畫面即時一致，不能有第二份拷貝。品牌頁不新增掃描入口（入口仍只有案子頁聯絡人區塊與信稿收件人沒有 Email 時）。'
 ];
 
 /* ======================= V0 沿用對照 ======================= */
 const V0NOTES = [
-  '<b>沿用（只取行為，外觀照 V2）</b>：三種加入方式（拍照／選照片／手動輸入）；OCR 後把候選值預填到欄位、未按儲存不寫入（<code>BusinessCardReviewScreen.kt</code>）；手機與公司電話分開、只有標示的分機才拆（<code>CardOcrFields.kt</code> 的 mobile／phone／extension，V0 註解 S-208）；缺 Email 不從公司名或網域猜；同 Email 已存在時回 <code>ContactSaveResult.Existing</code>、顯示既有聯絡人、不覆蓋不合併；照片讀不到／模型失敗／推論失敗時仍可重選或手動輸入；改到一半離開先確認（dirty 判斷）；儲存中停用、失敗保留表單；<code>CardOcrFiles</code> 的相機暫存檔＋離開即刪概念。',
-  '<b>改寫（V2 流程與外觀）</b>：V0 入口放在聯絡人編輯頁、且要選品牌；V2 沒有任何聯絡人頁，改成掛在「案子頁的聯絡人區塊」與「信稿收件人沒有 Email 時」兩個入口，不新增底部分頁、不做聯絡人總表。V0 欄位是姓名／職稱／Email／電話／公司電話／分機／所屬品牌；V2 改成 8 欄：姓名、公司、職稱、手機、公司電話、分機、Email、統編，所屬品牌改由案子決定（加到 晴禾選品・五店擴點）。V0 把名片預覽（最大 200dp）放在欄位上方但離版捲走；V2 核對頁把名片原圖固定在欄位上方、欄位區自己捲動，鍵盤打開時原圖縮成 264px 仍與正在改的欄位同時可見。V0 辨識中按鈕全部停用；V2 辨識中提供「取消」與「改成自己輸入」。V0 用 Material AlertDialog／TextButton；V2 全部用 DESIGN.md 的白色底部面板、膠囊按鈕、tokens 與 t15／t1 的元件外觀。V0 的錯誤字串較長；V2 只留狀態標題與可執行動作（圖形一眼看懂、不放解釋性文字）。',
-  '<b>不用</b>：V0 <code>BrandScreens.kt</code> 的聯絡人編輯頁與「所屬品牌（必選）」勾選、新增品牌對話框、<code>contactSuggestionLinkPlan</code>（S-238 對話建議／品牌鎖定）、聯絡人搜尋與會議列表；<code>BusinessCardReviewScreen.kt</code> 的「查看辨識文字」逐行清單（改用固定名片原圖取代）、<code>presetBrandIds</code>／<code>newBrandOpen</code> 流程、Material Components／舊配色；V0 的 <code>ContactOrigin</code> 建議來源分支與 <code>Route.ContactEditor</code> 導覽。V0 的所屬品牌多選與品牌必選不搬到 V2。'
+  '<b>沿用（只取行為，外觀照 V2）</b>：三種加入方式（拍照／選照片／手動輸入）；OCR 候選值預填、未按儲存不寫入（<code>BusinessCardReviewScreen.kt</code>）；手機與公司電話分開、只有標示的分機才拆（<code>CardOcrFields.kt</code> mobile／phone／extension，V0 註解 S-208）；缺 Email 不從公司名或網域猜；同 Email 已存在顯示既有聯絡人、不覆蓋不合併；照片讀不到／模型失敗／推論失敗仍可重選或手動；改到一半離開先確認；儲存中停用、失敗保留表單；<code>CardOcrFiles</code> 相機暫存＋離開即刪概念；V0 聯絡人編輯頁的「所屬品牌」多選（brandIds）概念回歸：聯絡人屬於品牌、可多選，預設帶入上下文品牌晴禾選品，可加選晴禾生活，至少保留一個；V0 CallBrandReview 的「未知來電選品牌」概念改寫進 V2 通話草稿卡。',
+  '<b>改寫（V2 流程與外觀）</b>：V0 入口在聯絡人編輯頁；V2 入口仍只有兩個：案子頁的聯絡人區段、信稿收件人沒有 Email 時；不新增底部分頁、不做聯絡人總表。V0 欄位是姓名／職稱／Email／電話／公司電話／分機／所屬品牌；V2 改成 9 欄：姓名、公司、職稱、手機、公司電話、分機、LINE 名稱、Email、統編；所屬品牌改成品牌多選（加到 晴禾選品，不再寫案子）。V0 名片預覽放在欄位上方會捲走；V2 固定名片原圖在欄位上方、欄位區自己捲動，鍵盤打開時原圖縮成 264px 仍與正在改的欄位同時可見。V0 辨識中按鈕全停用；V2 提供次要「取消」與次要「改成自己輸入」（辨識中無實心主鈕）。V0 用 Material AlertDialog／TextButton；V2 用 DESIGN.md 白色底部面板、膠囊按鈕、tokens 與 t15／t1／call-mock 外觀。V0 錯誤字串較長；V2 只留狀態標題與可執行動作。',
+  '<b>V2 第二輪新增／改寫的狀態</b>：案子頁改成 #227 S27 的順序與同一份資料（最新事實→待辦→更新狀況→聯絡人），「更新狀況」是唯一實心主鈕、加聯絡人一律次要；B13 儲存停用直到改 Email、主要動作看既有聯絡人；B14 實心「繼續編輯」；B12 先顯示姓名／手機／LINE 名稱／Email、其餘收在「更多欄位」；B18 直接打 Email 存回聯絡人、從聯絡人選、掃描名片改次要；B1/B2/B17 與 C1/C2 品牌頁共用同一份品牌聯絡人；電話全碼只在聯絡人編輯頁顯示，其餘卡片／通話草稿只顯示遮罩或不顯示；新增 C3–C13 通話草稿（已存號碼、未存號碼選品牌與一次詢問記住、同一電話多品牌、LINE 名稱配對、配錯改品牌不影響其他通話）。',
+  '<b>不用</b>：V0 <code>BrandScreens.kt</code> 的獨立聯絡人編輯頁與導覽、<code>contactSuggestionLinkPlan</code>（S-238 對話建議／品牌鎖定）、聯絡人搜尋與會議列表、新增品牌對話框；<code>BusinessCardReviewScreen.kt</code> 的「查看辨識文字」逐行清單（改用固定名片原圖取代）、<code>presetBrandIds</code> 鎖定不給改、Material Components／舊配色；V0 的 <code>ContactOrigin</code> 建議來源分支與 <code>Route.ContactEditor</code> 導覽；V0 顯示電話全碼的卡片／通話清單；V0 逐通複雜的 CallBrandReview 面板與逐字稿流程（本稿只畫通話草稿卡與品牌／記住詢問）。'
 ];
 
 /* ======================= 設計原則自查（側欄；完整版在 PR） ======================= */
 const CHECKS = [
-  ['§0 一、零思考', '自解釋介面：圖示＋短動詞（相機／照片／鉛筆、＋、放大鏡式掃描框、勾）；不加教學頁', 'B1–B20'],
-  ['§0 一、零思考', '意符：三種加入方式與收件人選單是 64dp 整列＋›；欄位是填色底輸入框；快門是圓形實心按鈕；面板有把手與右上 ✕', 'B3、B4、B8、B19'],
-  ['§0 一、零思考', '識別優於回憶：B5 用照片縮圖＋檔名；B19 直接列姓名、職稱、Email；B3 圖示＋文字不靠記位置', 'B3、B5、B19'],
-  ['§0 一、零思考', '審美與極簡：每屏最多一顆實心主鈕；底部面板打開時面板內最多再一顆；沒有裝飾性圖表、漸層、彩色邊條', '全 20 狀態'],
-  ['§0 一、零思考', '漸進式揭露：加聯絡人 sheet → 照片 → 核對；重複 Email 才展開既有聯絡人；離開才確認', 'B3、B13、B14'],
-  ['§0 二、零焦慮', '系統狀態可見：辨識中顯示 Missy 思考、進度條、「只在手機上」；儲存中按鈕寫「儲存中…」停用；失敗有黃條；完成後才出現新聯絡人', 'B7、B15、B16、B17'],
-  ['§0 二、零焦慮', '即時回饋：按壓 0.97、面板升起 420ms、欄位聚焦、快訊「已新增聯絡人 林彥廷」、既有聯絡人面板', 'B8、B13、B15、B17、B19'],
-  ['§0 三、高容錯', '防呆：姓名空白時儲存反灰；同 Email 已存在不寫入；收件人沒 Email 時寄出反灰＋原因；儲存中不可重按', 'B10、B12、B13、B15、B18'],
-  ['§0 三、高容錯', '輕鬆復原：改到一半離開可「繼續編輯」保留已改欄位；放棄才清資料與照片；選照片／拍照可回 B3 重選；收件人可再點收件欄重選', 'B3、B5、B11、B14、B19、B20'],
-  ['§1 五條檢驗 1', '一個主角與清楚的下一步：每屏只有一顆實心主鈕（加聯絡人／快門／改成自己輸入／儲存／重選照片／到設定開啟／掃描名片／寄出）', 'B1、B4、B6、B7、B8、B9、B11、B13、B16、B18、B20'],
-  ['§1 五條檢驗 2', '順序服務理解：入口→加入方式→拍照或選照片→辨識→核對→儲存→案子頁→信稿選收件人；不新增底部分頁與聯絡人總表', '全流程 B1→B17→B18→B19→B20'],
-  ['§1 五條檢驗 3', '證據可查：核對時名片原圖固定上方、欄位下方捲動；鍵盤打開原圖縮成 264px 仍同屏可見；空欄位寫「未辨識」，不從公司名或網域推 Email；統編無查驗徽章', 'B7、B8、B9、B10、B12（及 extra 鍵盤截圖）'],
-  ['§1 五條檢驗 4', '三種聲音：Missy 只在辨識中用淡紫向量／光暈與「只在手機上」狀態；事實資料深墨紫；沒有捏造客戶原話，故不使用 pen 藍', 'B7、B13、B16、B18'],
-  ['§1 五條檢驗 5', '留白與克制：最多一顆實心鈕、一張主角卡；不疊裝飾、不用天空漸層（非頂層頁）、不畫彩色左條', '全 20 狀態'],
-  ['§1 硬規則 1', '動作入口只有三種：膠囊（加聯絡人、掃描名片、儲存、寄出…）、整列可點≥56dp 帶 ›（加入方式、選收件人、信稿列）、48dp 圖示鈕（返回、關閉、狀態 chip）；無文字動作鈕', '全 20 狀態'],
-  ['§1 硬規則 2', '顏色單一語義：墨紫＝主字／主鈕／完成快訊；黃底描邊＝待修正（沒有 Email、既有 Email 提醒、儲存失敗、離開提醒）；綠只在 done 語義保留不用；紫只給 Missy 與鍵盤外框；pen 藍不用', 'B6、B13、B14、B16、B18'],
-  ['§1 硬規則 3', '零工程外洩：App 畫面無 ISO 日期、狀態代碼、內部欄位名、DB／sync 字樣；系統相機與選照片標「示意畫面」；資料保存與不傳送只寫在頁首與側欄', '全 20 狀態；示意畫面在 B4、B5'],
-  ['§3 色彩對比', '文字與背景用 DESIGN token：#26222F on #FFFFFF／#E9EBEC；#595D61 on #E9EBEC／#FFFFFF；黃字 #735600 on #FFF4C2；placeholder #595D61 on #E0E3E4；輸入框聚焦改墨框＋白底', '全 20 狀態'],
-  ['§4 字級與排版', '12 階字級 token 隨 --k 放大；行距 1.32–1.7；日期 12月20日（日）與時刻 10:20 不拆行；句子經 no() 防孤字；中英數混排可換行', '全 20 狀態'],
-  ['§4 間距與圓角', '只用 4／8／12／16／20／24／28／32；卡片 20、面板上緣 24、輸入框 12、膠囊全圓；陰影只用在 FAB 與底部面板；名片原圖無陰影', '全 20 狀態'],
-  ['§4 防跑版', '412px 與 360dp 寬 × 100%／130% 全量測：文字裁切 0、超畫布 0、橫向溢出 0、可點目標 <48px 0（模擬鍵盤按鍵除外）；長文可捲動不截斷', '全 20 狀態（412／360；100%／130%）'],
-  ['§5 共用元件', '底部面板：白底、36×4 把手、24 圓角、右上 48dp ✕、scrim、遮罩點擊關閉；快訊深墨紫 48dp；按壓 0.97／160ms；與 t15／t1 同一套 class', 'B3、B13、B14、B19、寄出核對面板'],
-  ['§5 手勢與無障礙', '不做滑卡與長按；所有動作都有看得見的按鈕；焦點環 2px 墨色；面板 Tab 鎖焦、Esc 關閉；input 有 label for；按鈕有 aria-label', '全 20 狀態'],
-  ['§6 動效', '一般互動 ≤300ms（按壓 160ms、面板 420ms、面板淡入 200ms、快訊 200ms）；只動 transform／opacity；無 scale(0)、無閃爍；減少動態與 prefers-reduced-motion 全部降為 ≤150ms 淡入、掃描線不動', '全 20 狀態（控制列「減少動態效果」）'],
-  ['§6 三層口吻', '固定介面字用動詞（加聯絡人、拍照、選照片、自己輸入、取消、儲存、重選照片、掃描名片、寄出）；空狀態「還沒有聯絡人」＋真有動作鈕；無 emoji／驚嘆號／行銷詞；儲存失敗先說結果「沒有儲存，內容都還在。」', 'B1、B3、B6、B11、B13、B14、B16、B18'],
-  ['Tom 偏好', '圖形一眼看懂、不放解釋性文字：畫面只有標題、圖示、欄位與必要狀態（辨識中、未辨識、沒有認出、既有 Email、儲存失敗、離開確認、沒有 Email、收件人還沒有 Email）；沒有段落式教學', '全 20 狀態'],
-  ['資料與離線', '同一份虛構資料：晴禾選品／五店擴點／林彥廷／陳怡君／qinghe.example／統編 24567891／12月20日（日）；辨識只在本機（狀態卡「只在手機上」），示意稿不連網、不開相機、不寫入', '全 20 狀態'],
-  ['入口邊界', '掃描名片入口只有兩個：案子頁聯絡人區塊（B1／B2／B17）與信稿收件人沒有 Email 時（B18）；沒有底部分頁、沒有獨立聯絡人總表；B19 選單只列此案既有聯絡人，不放掃描按鈕', 'B1、B2、B17、B18、B19']
+  ['§0 一、零思考', '自解釋介面：圖示＋短動詞（相機／照片／鉛筆、＋、掃描框、勾、LINE 對話框）；不加教學頁', 'B1–B20、C1–C13'],
+  ['§0 一、零思考', '意符：三種加入方式與收件人選單是 64dp 整列＋›；欄位是填色底輸入框；快門是圓形按鈕；面板有把手與右上 ✕；品牌選項是無線電列', 'B3、B4、B8、B19、C4、C7、C9、C11、C12'],
+  ['§0 一、零思考', '識別優於回憶：B5 用照片縮圖＋檔名；B19 直接列姓名、職稱、Email／沒有 Email；品牌頁用字標與品牌 chip', 'B3、B5、B19、C1、C2'],
+  ['§0 一、零思考', '審美與極簡：每屏最多一顆實心主鈕；底部面板打開時面板內最多再一顆；B7 辨識中與 C4/C7/C9/C11 未選前沒有實心主鈕', '全 33 狀態'],
+  ['§0 一、零思考', '漸進式揭露：加聯絡人 sheet → 照片 → 核對；B12 先 4 欄、其餘收「更多欄位」；C4/C9 選品牌後才問一次記住；重複 Email 才展開既有聯絡人', 'B3、B12、B13、C4、C5、C9、C10'],
+  ['§0 二、零焦慮', '系統狀態可見：辨識中 Missy 思考＋進度＋「只在手機上」；儲存中「儲存中…」停用；失敗黃條保留內容；完成後才出現新聯絡人；通話草稿立即說明品牌與記住狀態', 'B7、B15、B16、B17、C3–C13'],
+  ['§0 二、零焦慮', '即時回饋：按壓 0.97、面板 420ms、欄位聚焦、快訊「已新增聯絡人 林彥廷」「已記住這支電話」「已改到 晴禾生活，其他通話不變」', 'B8、B13、B15、B17、C5、C6、C10、C12、C13'],
+  ['§0 三、高容錯', '防呆：姓名空白或同 Email 已存在時儲存反灰（改 Email 才恢復）；未選品牌「確認品牌」反灰；未選不同品牌「確認改品牌」反灰；收件人沒 Email 時寄出反灰＋原因；儲存中不可重按', 'B10、B12、B13、B15、B18、C4、C7、C9、C11、C12'],
+  ['§0 三、高容錯', '輕鬆復原：改到一半離開實心「繼續編輯」保留已改欄位；放棄才清資料與照片；可回 B3 重選；收件人可再點重選；配錯可只改該通品牌', 'B3、B5、B11、B14、B19、B20、C12、C13'],
+  ['§1 五條檢驗 1', '一個主角與清楚的下一步：每屏最多 1 顆實心主鈕——案子頁 only「更新狀況」、B7 無、B13「看既有聯絡人」、B14「繼續編輯」、B18 主鈕「存回」、已解析通話草稿「逐項處理（4 項）」、記住面板「記住」', 'B1、B2、B4、B6、B7、B8、B9、B11、B13、B14、B16、B18、B20、C3、C5、C6、C8、C10、C13'],
+  ['§1 五條檢驗 2', '順序服務理解：案子頁照 #227 S27（最新事實→待辦→更新狀況→聯絡人）；掃名片流程照入口→照片→辨識→核對→儲存→案子頁→信稿；通話草稿先說已認出的品牌姓名，未認出才選品牌→問一次記住', '全流程 B1→B17→B18→B19→B20；C3–C13'],
+  ['§1 五條檢驗 3', '證據可查：核對時名片原圖固定上方、欄位下方捲動；鍵盤打開原圖縮成 264px 仍同屏可見；空欄寫「未辨識」不猜 Email／LINE 名稱；統編無查驗徽章；電話全碼只在聯絡人編輯頁，其他卡片遮罩或不顯示', 'B7–B10、B12、B13、B17、C1–C13'],
+  ['§1 五條檢驗 4', '三種聲音：Missy 只在辨識中用淡紫向量／光暈與「只在手機上」狀態；事實資料深墨紫；通話結論用中性 sunken 不用 pen 藍；沒有捏造客戶原話', 'B7、B13、B16、B18、C3–C13'],
+  ['§1 五條檢驗 5', '留白與克制：最多一顆實心鈕、一張主角卡；品牌頁天色只在頂層品牌頁；不畫彩色左條、不用裝飾漸層', '全 33 狀態'],
+  ['§1 硬規則 1', '動作入口只有三種：膠囊（加聯絡人、掃描名片、存回 Email、記住、繼續編輯…，加聯絡人在案子頁一律次要外框）、整列可點≥56dp 帶 ›（加入方式、選收件人、信稿列）、48dp 圖示鈕（返回、關閉、狀態 chip）', '全 33 狀態'],
+  ['§1 硬規則 2', '顏色單一語義：墨紫＝主字／主鈕／快訊；黃底描邊＝待修正（沒有 Email、既有 Email 提醒、儲存失敗）；綠只給 done（已記住、沒有變動不是綠）；紫只給 Missy 與鍵盤外框；pen 藍不用', 'B13、B14、B16、B18、C6、C10、C13'],
+  ['§1 硬規則 3', '零工程外洩：App 畫面無 ISO 日期、狀態代碼、內部欄位名、DB／sync／phone_norm 字樣；系統相機與選照片標「示意畫面」；政策只寫頁首與側欄', '全 33 狀態；示意畫面 B4、B5'],
+  ['§3 色彩對比', '文字與背景用 DESIGN token：#26222F on #FFFFFF／#E9EBEC；#595D61 on #E9EBEC／#FFFFFF；黃字 #735600 on #FFF4C2；placeholder #595D61 on #E0E3E4；聚焦改墨框＋白底', '全 33 狀態'],
+  ['§4 字級與排版', '12 階字級 token 隨 --k 放大；日期 12月20日（日）與 15:56 不拆行；句子經 no() 防孤字；中英數混排可換行', '全 33 狀態'],
+  ['§4 間距與圓角', '只用 4／8／12／16／20／24／28／32；卡片 20、通話卡與面板上緣 24、輸入框 12、膠囊全圓；陰影只用在 FAB、面板與品牌頁 Missy 入口', '全 33 狀態'],
+  ['§4 防跑版', '412px 與 360dp 寬 × 100%／130% 全量測：文字裁切 0、超畫布 0、橫向溢出 0、可點目標 <48px 0（模擬鍵盤除外）；長文可捲動不截斷', '全 33 狀態（412／360；100%／130%）'],
+  ['§5 共用元件', '底部面板：白底、36×4 把手、24 圓角、右上 48dp ✕、scrim、遮罩點擊關閉；快訊深墨紫 48dp；按壓 0.97／160ms；沿用 t15／t1 元件與品牌頁導覽', 'B3、B13、B14、B19、B20、C5、C10、C12、C1、C2'],
+  ['§5 手勢與無障礙', '不做滑卡與長按；所有動作都有看得見的按鈕；焦點環 2px 墨色；面板 Tab 鎖焦、Esc 關閉；label for、aria-label、無線電列 aria-checked', '全 33 狀態'],
+  ['§6 動效', '一般互動 ≤300ms（按壓 160ms、面板 420ms、淡入 200ms、快訊 200ms）；只動 transform／opacity；無 scale(0)、無閃爍；減少動態與 prefers-reduced-motion 全部降為 ≤150ms 淡入、掃描線不動', '全 33 狀態（控制列「減少動態效果」）'],
+  ['§6 三層口吻', '固定介面字用動詞（加聯絡人、拍照、選照片、自己輸入、存回 Email、記住、先不要、確認改品牌、繼續編輯）；空狀態「還沒有聯絡人」＋次要真動作鈕；無 emoji／驚嘆號／行銷詞；失敗先說結果', 'B1、B3、B6、B11、B13、B14、B16、B18、C4、C7、C9、C11、C12'],
+  ['Tom 偏好', '圖形一眼看懂、不放解釋性文字：畫面只有標題、圖示、欄位與必要狀態（辨識中、未辨識、既有 Email、儲存失敗、離開確認、沒有 Email、姓名待補、已記住、沒有變動、只改這通通話）；沒有段落式教學', '全 33 狀態'],
+  ['資料與離線', '同一份虛構資料：晴禾選品／晴禾生活／五店擴點／林彥廷／陳怡君／周明德／qinghe.example／統編 24567891／12月20日（日）15:56；辨識只在本機（「只在手機上」），示意稿不連網、不開相機、不寫入；電話全碼只在聯絡人編輯頁', '全 33 狀態'],
+  ['入口與品牌邊界', '掃描名片入口只有兩個：案子頁聯絡人區段（B1／B2／B17）與信稿收件人沒有 Email 時（B18）；品牌頁 C1／C2 只顯示同一份聯絡人，沒有新增入口；B19 選單只列晴禾選品品牌既有聯絡人，不放掃描按鈕；沒有獨立聯絡人總表', 'B1、B2、B17、B18、B19、C1、C2'],
+  ['Tom 2026-12-20 補充', '聯絡人屬於品牌不屬於案子；同一人可屬多個品牌；案子頁與品牌頁同一份聯絡人；欄位含 LINE 名稱；通話流程 a–e（已存號碼直接顯示、未存選品牌後問一次記住、同一電話多品牌列選不猜、LINE 名稱配對規則同上、配錯改品牌不影響其他通話）；電話全碼遮罩', 'B1、B12、B17、B18、B19、C1–C13']
 ];
 
 /* ======================= 可變狀態 ======================= */
@@ -712,6 +883,7 @@ let stateTimer = null, snackTimer = null, saveTimer = null, ocrTimer = null, ocr
 const reducedMotion = () => document.body.classList.contains('rm') || matchMedia('(prefers-reduced-motion: reduce)').matches;
 const hasIme = () => !!scrEl.querySelector('.ime');
 const findContact = id => (S.book || []).find(c => c.id === id);
+const brandContacts = brand => (S.book || []).filter(c => (c.brands || []).includes(brand));
 const findDup = email => {
   const e = String(email || '').trim().toLowerCase();
   if (!e) return null;
@@ -719,44 +891,60 @@ const findDup = email => {
 };
 const hasEmail = r => !!(r && String(r.email || '').trim());
 function baseSnap() {
-  return { book: S.book, dealContacts: S.dealContacts, letter: S.letter, origin: S.origin, back: S.back };
+  return { book: S.book, letter: S.letter, origin: S.origin, back: S.back };
 }
 function snap(extra) {
   return Object.assign(baseSnap(), {
     draft: S.draft, scenario: S.scenario, card: S.card, edited: S.edited,
-    failed: S.failed, reviewFrom: S.reviewFrom, ocrPct: S.ocrPct
+    failed: S.failed, reviewFrom: S.reviewFrom, ocrPct: S.ocrPct, moreFields: S.moreFields
   }, extra || {});
 }
 function fresh() {
   return {
     id: 'B1', k: 1, kb: false, kbField: 'email',
-    book: [CONTACTS.chen], dealContacts: [], letter: defaultLetter(),
+    book: [], letter: defaultLetter(),
     origin: 'deal', back: 'B1', scenario: 'full', card: 'lin', draft: emptyDraft(), edited: false,
-    failed: false, saving: false, sheet: null, existingId: null, snack: null, ocrPct: 64, reviewFrom: 'B8'
+    failed: false, saving: false, sheet: null, existingId: null, snack: null, ocrPct: 64, reviewFrom: 'B8',
+    moreFields: false, letterEmailDraft: '', callType: 'phone', callBrand: null, callContactId: null,
+    resolved: false, remembered: false, pickBrand: null, newBrand: null, callNameInput: '',
+    unknownLineName: '', brandPage: 'qinghe', justAddedId: null
   };
 }
 function preset(id) {
+  const linBoth = () => linWith();
+  const linQ = () => linWith({ brands: ['晴禾選品'] });
+  const linNoEmail = () => linWith({ email: '', brands: ['晴禾選品'] });
+  const chenQ = () => chenWith();
   switch (id) {
-    case 'B1': S.book = [CONTACTS.chen]; S.dealContacts = []; break;
-    case 'B2': S.book = [CONTACTS.chen]; S.dealContacts = ['chen']; break;
-    case 'B3': S.book = [CONTACTS.chen]; S.dealContacts = []; S.origin = 'deal'; S.back = 'B1'; break;
-    case 'B4': S.book = [CONTACTS.chen]; S.dealContacts = []; S.origin = 'deal'; S.back = 'B1'; break;
-    case 'B5': S.book = [CONTACTS.chen]; S.dealContacts = []; S.origin = 'deal'; S.back = 'B1'; break;
-    case 'B6': S.book = [CONTACTS.chen]; S.dealContacts = []; S.origin = 'deal'; S.back = 'B1'; break;
-    case 'B7': S.book = [CONTACTS.chen]; S.dealContacts = []; S.origin = 'deal'; S.back = 'B1'; S.scenario = 'full'; S.card = 'lin'; S.draft = { ...CONTACTS.lin }; S.ocrPct = 64; break;
-    case 'B8': S.book = [CONTACTS.chen]; S.dealContacts = []; S.origin = 'deal'; S.back = 'B1'; S.scenario = 'full'; S.card = 'lin'; S.draft = { ...CONTACTS.lin }; S.reviewFrom = 'B8'; break;
-    case 'B9': S.book = [CONTACTS.chen]; S.dealContacts = []; S.origin = 'deal'; S.back = 'B1'; S.scenario = 'partial'; S.card = 'lin'; S.draft = partialLin(); S.reviewFrom = 'B9'; break;
-    case 'B10': S.book = [CONTACTS.chen]; S.dealContacts = []; S.origin = 'deal'; S.back = 'B1'; S.scenario = 'none'; S.card = 'lin'; S.draft = emptyDraft(); S.reviewFrom = 'B10'; break;
-    case 'B11': S.book = [CONTACTS.chen]; S.dealContacts = []; S.origin = 'deal'; S.back = 'B1'; break;
-    case 'B12': S.book = [CONTACTS.chen]; S.dealContacts = []; S.origin = 'deal'; S.back = 'B1'; S.scenario = 'manual'; S.card = null; S.draft = emptyDraft(); S.reviewFrom = 'B12'; break;
-    case 'B13': S.book = [CONTACTS.chen]; S.dealContacts = []; S.origin = 'deal'; S.back = 'B1'; S.scenario = 'full'; S.card = 'chen'; S.draft = { ...CONTACTS.chen }; S.reviewFrom = 'B13'; break;
-    case 'B14': S.book = [CONTACTS.chen]; S.dealContacts = []; S.origin = 'deal'; S.back = 'B1'; S.scenario = 'full'; S.card = 'lin'; S.reviewFrom = 'B8'; S.draft = { ...CONTACTS.lin, title: '採購部經理' }; S.edited = true; S.sheet = 'discard'; break;
-    case 'B15': S.book = [CONTACTS.chen]; S.dealContacts = []; S.origin = 'deal'; S.back = 'B1'; S.scenario = 'full'; S.card = 'lin'; S.draft = { ...CONTACTS.lin }; S.saving = true; break;
-    case 'B16': S.book = [CONTACTS.chen]; S.dealContacts = []; S.origin = 'deal'; S.back = 'B1'; S.scenario = 'full'; S.card = 'lin'; S.draft = { ...CONTACTS.lin }; S.failed = true; S.reviewFrom = 'B16'; break;
-    case 'B17': S.book = [CONTACTS.chen, CONTACTS.lin]; S.dealContacts = ['lin']; S.snack = { msg: '已新增聯絡人 林彥廷' }; break;
-    case 'B18': S.book = [CONTACTS.chen, CONTACTS.lin]; S.dealContacts = ['lin']; S.letter = defaultLetter(); break;
-    case 'B19': S.book = [CONTACTS.chen, CONTACTS.lin]; S.dealContacts = ['lin']; S.letter = defaultLetter(); break;
-    case 'B20': S.book = [CONTACTS.chen, CONTACTS.lin]; S.dealContacts = ['lin']; S.letter = defaultLetter(); S.letter.recipient = { name: '林彥廷', email: 'lin@qinghe.example' }; break;
+    case 'B1': S.book = []; break;
+    case 'B2': S.book = [chenQ()]; break;
+    case 'B3': case 'B4': case 'B5': case 'B6': case 'B11': S.book = []; S.origin = 'deal'; S.back = 'B1'; break;
+    case 'B7': S.book = []; S.origin = 'deal'; S.back = 'B1'; S.scenario = 'full'; S.card = 'lin'; S.draft = linWith({ brands: ['晴禾選品'] }); S.ocrPct = 64; break;
+    case 'B8': S.book = []; S.origin = 'deal'; S.back = 'B1'; S.scenario = 'full'; S.card = 'lin'; S.draft = linWith({ brands: ['晴禾選品'] }); S.reviewFrom = 'B8'; break;
+    case 'B9': S.book = []; S.origin = 'deal'; S.back = 'B1'; S.scenario = 'partial'; S.card = 'lin'; S.draft = partialLin(); S.reviewFrom = 'B9'; break;
+    case 'B10': S.book = []; S.origin = 'deal'; S.back = 'B1'; S.scenario = 'none'; S.card = 'lin'; S.draft = emptyDraft(); S.reviewFrom = 'B10'; break;
+    case 'B12': S.book = []; S.origin = 'deal'; S.back = 'B1'; S.scenario = 'manual'; S.card = null; S.draft = emptyDraft(); S.reviewFrom = 'B12'; S.moreFields = false; break;
+    case 'B13': S.book = [chenQ()]; S.origin = 'deal'; S.back = 'B1'; S.scenario = 'full'; S.card = 'chen'; S.draft = chenWith(); S.reviewFrom = 'B13'; break;
+    case 'B14': S.book = []; S.origin = 'deal'; S.back = 'B1'; S.scenario = 'full'; S.card = 'lin'; S.reviewFrom = 'B8'; S.draft = linWith({ title: '採購部經理', brands: ['晴禾選品'] }); S.edited = true; S.sheet = 'discard'; break;
+    case 'B15': S.book = []; S.origin = 'deal'; S.back = 'B1'; S.scenario = 'full'; S.card = 'lin'; S.draft = linWith({ brands: ['晴禾選品'] }); S.saving = true; break;
+    case 'B16': S.book = []; S.origin = 'deal'; S.back = 'B1'; S.scenario = 'full'; S.card = 'lin'; S.draft = linWith({ brands: ['晴禾選品'] }); S.failed = true; S.reviewFrom = 'B16'; break;
+    case 'B17': S.book = [linQ()]; S.justAddedId = 'lin'; break;
+    case 'B18': S.book = [linNoEmail(), chenQ()]; S.letter = defaultLetter(); S.letterEmailDraft = ''; break;
+    case 'B19': S.book = [linNoEmail(), chenQ()]; S.letter = defaultLetter(); break;
+    case 'B20': S.book = [linQ(), chenQ()]; S.letter = defaultLetter(); S.letter.recipient = { name: '林彥廷', email: 'lin@qinghe.example', contactId: 'lin' }; break;
+    case 'C1': S.book = [linBoth(), chenQ()]; S.brandPage = 'qinghe'; break;
+    case 'C2': S.book = [linBoth(), chenQ()]; S.brandPage = 'qingheLife'; break;
+    case 'C3': S.book = [linBoth(), chenQ()]; S.callType = 'phone'; S.callBrand = '晴禾選品'; S.callContactId = 'lin'; S.resolved = true; break;
+    case 'C4': S.book = [linBoth(), chenQ()]; S.callType = 'phone'; S.callBrand = null; S.callContactId = null; S.resolved = false; S.pickBrand = null; break;
+    case 'C5': S.book = [linBoth(), chenQ()]; S.callType = 'phone'; S.callBrand = '晴禾選品'; S.callContactId = null; S.resolved = true; S.sheet = 'rememberPhone'; break;
+    case 'C6': S.book = [linBoth(), chenQ(), { id: 'zhouPhone', cls: 'b2', name: '', company: '', title: '', mobile: '0933-456-789', companyPhone: '', ext: '', lineName: '', email: '', taxId: '', brands: ['晴禾選品'] }]; S.callType = 'phone'; S.callBrand = '晴禾選品'; S.callContactId = 'zhouPhone'; S.resolved = true; S.remembered = true; break;
+    case 'C7': S.book = [linBoth(), chenQ()]; S.callType = 'phone'; S.callContactId = 'lin'; S.callBrand = null; S.resolved = false; S.pickBrand = null; break;
+    case 'C8': S.book = [linBoth(), chenQ()]; S.callType = 'line'; S.callBrand = '晴禾選品'; S.callContactId = 'lin'; S.resolved = true; S.unknownLineName = ''; break;
+    case 'C9': S.book = [linBoth(), chenQ()]; S.callType = 'line'; S.callBrand = null; S.callContactId = null; S.resolved = false; S.pickBrand = null; S.unknownLineName = '小周'; break;
+    case 'C10': S.book = [linBoth(), chenQ()]; S.callType = 'line'; S.callBrand = '晴禾選品'; S.callContactId = null; S.resolved = true; S.remembered = false; S.sheet = 'rememberLine'; S.unknownLineName = '小周'; break;
+    case 'C11': S.book = [linBoth(), chenQ()]; S.callType = 'line'; S.callContactId = 'lin'; S.callBrand = null; S.resolved = false; S.pickBrand = null; S.unknownLineName = ''; break;
+    case 'C12': S.book = [linBoth(), chenQ()]; S.callType = 'phone'; S.callBrand = '晴禾選品'; S.callContactId = 'lin'; S.resolved = true; S.sheet = 'changeBrand'; S.newBrand = null; break;
+    case 'C13': S.book = [linBoth(), chenQ()]; S.callType = 'phone'; S.callBrand = '晴禾生活'; S.callContactId = 'lin'; S.resolved = true; S.snack = { msg: '已改到 晴禾生活，其他通話不變' }; break;
   }
 }
 function stopOcr() { clearTimeout(ocrTimer); clearInterval(ocrInt); ocrTimer = null; ocrInt = null; }
@@ -806,29 +994,43 @@ function topbar(o) {
   </header>`;
 }
 const fab = () => `<button class="fab-missy" data-act="toast" data-msg="Missy 在這裡（示意）" aria-label="Missy">${missySvg(36, 'IDLE')}</button>`;
+const bnav = active => `<nav class="bnav" aria-label="主要導覽">
+  <button class="bnav-tab" data-act="toast" data-msg="下一步（示意）"><span class="np">${I.go}</span>下一步</button>
+  <button class="missy-nav-btn" data-act="toast" data-msg="Missy 在這裡（示意）" aria-label="Missy">${missySvg(38, 'IDLE')}</button>
+  <button class="bnav-tab ${active === 'brands' ? 'on' : ''}" data-act="toast" data-msg="品牌（示意）"><span class="np">${I.brands}</span>品牌</button>
+</nav>`;
 function snackHTML() {
   if (!S.snack) return '';
   return `<div class="snack-wrap" role="status"><div class="snack"><span>${no(S.snack.msg)}</span></div></div>`;
 }
 function contactRowHTML(c) {
+  const initial = c.name ? c.name[0] : '?';
+  const brands = (c.brands || []).map(b => `<span class="chip chip-sunk">${esc(b)}</span>`).join('');
+  const added = S.justAddedId && S.justAddedId === c.id ? `<span class="chip chip-done">${I.checkSmall}已新增</span>` : '';
   return `<div class="contact-row">
-    <span class="avatar ${c.cls || 'b2'}" aria-hidden="true">${esc(c.name[0])}</span>
+    <span class="avatar ${c.cls || 'b2'}" aria-hidden="true">${esc(initial)}</span>
     <div class="contact-main">
-      <div class="contact-top"><span class="t-row">${esc(c.name)}</span><span class="t-meta">${esc(c.title)}</span></div>
-      <div class="t-meta">${esc(c.company)}</div>
+      <div class="contact-top"><span class="t-row">${esc(c.name || '姓名待補')}</span>${c.title ? `<span class="t-meta">${esc(c.title)}</span>` : ''}${added}</div>
+      ${c.company ? `<div class="t-meta">${esc(c.company)}</div>` : ''}
+      ${brands ? `<div class="contact-brands">${brands}</div>` : ''}
       <div class="contact-lines">
-        <span class="contact-line">${I.phone}${esc(c.mobile)}</span>
-        <span class="contact-line">${I.mail}${esc(c.email)}</span>
+        ${c.mobile ? `<span class="contact-line">${I.phone}${esc(maskPhone(c.mobile))}</span>` : ''}
+        ${c.email ? `<span class="contact-line">${I.mail}${esc(c.email)}</span>` : '<span class="contact-line no-email">沒有 Email</span>'}
       </div>
     </div>
   </div>`;
 }
-function factRowsHTML() {
-  return `<div class="fact-row"><span class="fact-ico ink">${I.checkCircle}</span><div class="grow"><div class="fact-line"><span class="t-lbl" style="color:var(--ink)">已確認</span><span class="t-row">五店</span></div><div class="t-meta">第一階段展店範圍</div></div></div>
-  <div class="fact-row"><span class="fact-ico hl">${I.flag}</span><div class="grow"><div class="fact-line"><span class="t-lbl hl-text">客戶希望</span><span class="t-row">五店同月上線</span></div></div></div>`;
+function factRowHTML(f) {
+  if (f.st === 'hope') {
+    return `<div class="fact-row hope"><span class="fact-ico hl">${I.flag}</span><div class="grow"><div class="fact-line"><span class="t-lbl hl-text">客戶希望</span><span class="t-row">${esc(f.title)}</span></div><div class="t-meta">${esc(f.meta)}</div></div></div>`;
+  }
+  return `<div class="fact-row"><span class="fact-ico ink">${I.checkCircle}</span><div class="grow"><div class="fact-line"><span class="t-lbl" style="color:var(--ink)">已確認</span><span class="t-row">${esc(f.title)}</span></div><div class="t-meta">${esc(f.meta)}</div></div></div>`;
+}
+function todoRowHTML(t) {
+  return `<div class="todo-row"><span class="todo-box" aria-hidden="true"></span><div class="grow"><div class="t-row">${no(t.t)}</div><div class="t-meta tnum">${esc(t.due)}</div></div></div>`;
 }
 function dealBase() {
-  const contacts = (S.dealContacts || []).map(findContact).filter(Boolean);
+  const contacts = brandContacts(DEAL.brand);
   const has = contacts.length > 0;
   return `${sbar()}${topbar({ title: '個案', backAct: 'dealBack', settings: true })}
   <div class="pscr has-fab">
@@ -838,22 +1040,27 @@ function dealBase() {
         <div class="grow"><div class="t-lbl">${DEAL.brand}</div><div class="deal-short">${DEAL.short}</div></div>
       </div>
     </div>
+    <section class="card facts-card">
+      <div class="t-lbl">最新事實</div>
+      ${DEAL_FACTS.map(factRowHTML).join('')}
+    </section>
+    <section class="card todos-card">
+      <div class="t-lbl">待辦</div>
+      <div class="todo-list">${DEAL_TODOS.map(todoRowHTML).join('')}</div>
+    </section>
+    <button class="pill ink lg full update-btn" data-act="openUpdate">更新狀況</button>
     <section class="contact-sec" aria-label="聯絡人">
       <div class="sec-head">
         <span class="t-lbl sec-t">聯絡人</span>
-        ${has ? `<button class="pill sm" data-act="openAdd">${I.plus}加聯絡人</button>` : ''}
+        <button class="pill sm" data-act="openAdd">${I.plus}加聯絡人</button>
       </div>
       ${has
         ? `<div class="contact-card">${contacts.map(contactRowHTML).join('')}</div>`
-        : `<div class="contact-card empty-contact"><span class="ico-circle">${I.user}</span><div class="t-row">還沒有聯絡人</div><button class="pill ink lg" data-act="openAdd">${I.plus}加聯絡人</button></div>`}
-    </section>
-    <section class="card facts-card">
-      <div class="t-lbl">最新事實</div>
-      ${factRowsHTML()}
+        : `<div class="contact-card empty-contact compact"><span class="ico-circle">${I.user}</span><span class="t-row">還沒有聯絡人</span></div>`}
     </section>
     <button class="tap-row row-card" data-act="openLetter">
       <span class="ico-circle small">${I.mail}</span>
-      <span class="tap-row-body"><span class="t-row">信稿</span><span class="t-meta">給林經理的信稿</span></span>
+      <span class="tap-row-body"><span class="t-row">信稿</span><span class="t-meta">給林彥廷的信稿</span></span>
       ${I.right}
     </button>
   </div>`;
@@ -864,6 +1071,7 @@ function letterBase() {
   const r = (S.letter && S.letter.recipient) || { name: '', email: '' };
   const missing = !hasEmail(r);
   const L = S.letter || defaultLetter();
+  const emailOk = validEmail(S.letterEmailDraft);
   return `${sbar()}${topbar({ title: '信稿', backAct: 'letterBack' })}
   <div class="pscr has-fab">
     <div class="deal-hero-top compact" style="margin:4px 0 12px">
@@ -881,7 +1089,17 @@ function letterBase() {
             ${I.right}
           </button>
         </div>
-        ${missing ? `<div class="to-entry"><button class="pill ink lg full" data-act="scanFromLetter">${I.scan}掃描名片</button></div>` : ''}
+        ${missing ? `<div class="to-email-box">
+          <label class="f-lab" for="toEmail">Email</label>
+          <div class="to-email-row">
+            <input id="toEmail" class="f-in" data-to-email="1" type="text" inputmode="email" placeholder="直接打 Email" value="${esc(S.letterEmailDraft || '')}" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="收件人 Email">
+            <button class="pill ink" data-act="saveRecipientEmail" aria-label="存回 Email 到聯絡人" ${emailOk ? '' : 'disabled'}>存回</button>
+          </div>
+        </div>
+        <div class="to-alt-row">
+          <button class="pill sm" data-act="openRecipients">${I.user}從聯絡人選</button>
+          <button class="pill sm" data-act="scanFromLetter">${I.scan}掃描名片</button>
+        </div>` : ''}
         <div class="env-row">
           <span class="env-lab t-meta">主旨</span>
           <span class="env-val">${no(L.subject)}</span>
@@ -897,24 +1115,25 @@ function letterBase() {
   </div>`;
 }
 function recipientSheet() {
-  const contacts = (S.dealContacts || []).map(findContact).filter(Boolean);
-  const curEmail = S.letter && S.letter.recipient ? String(S.letter.recipient.email || '').trim().toLowerCase() : '';
+  const contacts = brandContacts('晴禾選品');
+  const cur = S.letter && S.letter.recipient;
+  const isSel = c => !!cur && ((cur.contactId && cur.contactId === c.id) || (hasEmail(cur) && String(c.email || '').trim().toLowerCase() === String(cur.email || '').trim().toLowerCase()));
   return `<div class="sheet-scrim" data-act="closeRecipients"></div>
   <div class="missy-sheet sheet-in" role="dialog" aria-modal="true" aria-label="選收件人">
     <div class="sheet-handle"></div>
     <div class="sheet-head">
-      <div class="grow"><h4>選收件人</h4><div class="t-meta sheet-ctx">五店擴點的聯絡人</div></div>
+      <div class="grow"><h4>選收件人</h4><div class="t-meta sheet-ctx">晴禾選品的聯絡人</div></div>
       <button class="ib" data-act="closeRecipients" aria-label="關閉">${I.close}</button>
     </div>
     <div class="sheet-body">
       ${contacts.length ? contacts.map(c => {
-        const selected = !!curEmail && String(c.email || '').trim().toLowerCase() === curEmail;
+        const selected = isSel(c);
         return `<button class="opt-row ${selected ? 'on' : ''}" role="radio" aria-checked="${selected}" data-act="pickRecipient" data-id="${esc(c.id)}">
           <span class="avatar ${c.cls || 'b2'}" aria-hidden="true">${esc(c.name[0])}</span>
-          <span class="grow"><span class="t-row">${esc(c.name)}<span class="t-meta">　${esc(c.title)}</span></span><span class="t-meta">${esc(c.email)}</span></span>
+          <span class="grow"><span class="t-row">${esc(c.name)}<span class="t-meta">　${esc(c.title || '')}</span></span><span class="t-meta">${c.email ? esc(c.email) : '沒有 Email'}</span></span>
           ${selected ? I.check : I.right}
         </button>`;
-      }).join('') : `<div class="sunk-note"><span>這個案子還沒有聯絡人</span></div>`}
+      }).join('') : `<div class="sunk-note"><span>晴禾選品還沒有聯絡人</span></div>`}
     </div>
   </div>`;
 }
@@ -948,9 +1167,10 @@ function cardStripHTML(who, scanning) {
 function fieldHTML(f, val, disabled, manual) {
   const id = 'f-' + f.key;
   const ph = manual ? '' : '未辨識';
+  const im = f.key === 'email' ? 'inputmode="email"' : (f.key === 'mobile' || f.key === 'companyPhone' || f.key === 'ext' ? 'inputmode="tel"' : '');
   return `<div class="field">
     <label class="f-lab" for="${id}">${esc(f.label)}</label>
-    <input class="f-in" id="${id}" data-field="${f.key}" type="text" ${f.key === 'email' ? 'inputmode="email"' : (f.key === 'mobile' || f.key === 'companyPhone' || f.key === 'ext' ? 'inputmode="tel"' : '')} autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="${ph}" value="${esc(val || '')}" ${disabled ? 'disabled' : ''}>
+    <input class="f-in" id="${id}" data-field="${f.key}" type="text" ${im} autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="${ph}" value="${esc(val || '')}" ${disabled ? 'disabled' : ''}>
   </div>`;
 }
 function imeHTML() {
@@ -977,9 +1197,8 @@ function dupPanelHTML(ex) {
         <div class="t-meta">${esc(ex.email)}</div>
       </div>
     </div>
-    <div class="t-meta" style="color:var(--ink)">沒有覆蓋、沒有合併</div>
     <div class="dup-acts">
-      <button class="pill sm" data-act="viewExisting" data-id="${esc(ex.id)}">看既有聯絡人</button>
+      <button class="pill ink sm" data-act="viewExisting" data-id="${esc(ex.id)}">看既有聯絡人</button>
       ${S.origin === 'letter' ? `<button class="pill sm" data-act="useExisting" data-id="${esc(ex.id)}">用這位當收件人</button>` : ''}
     </div>
   </div>`;
@@ -992,24 +1211,32 @@ function discardSheet() {
     <div class="sheet-body">
       <div class="t-body">${no('還沒儲存的內容會清空，名片照片也會刪除。')}</div>
       <div class="sheet-acts">
-        <button class="pill lg" data-act="continueEdit">繼續編輯</button>
-        <button class="pill ink lg" data-act="discardLeave">放棄離開</button>
+        <button class="pill lg" data-act="discardLeave">放棄離開</button>
+        <button class="pill ink lg" data-act="continueEdit">繼續編輯</button>
       </div>
     </div>
   </div>`;
 }
 function existingSheet() {
   const ex = findContact(S.existingId) || CONTACTS.chen;
-  const rows = [['姓名', ex.name], ['公司', ex.company], ['職稱', ex.title], ['手機', ex.mobile], ['公司電話', ex.companyPhone], ['分機', ex.ext], ['Email', ex.email], ['統編', ex.taxId]];
+  const rows = [['姓名', ex.name], ['公司', ex.company], ['職稱', ex.title], ['手機', maskPhone(ex.mobile)], ['公司電話', maskPhone(ex.companyPhone)], ['分機', ex.ext], ['LINE 名稱', ex.lineName], ['Email', ex.email || '沒有 Email'], ['統編', ex.taxId], ['所屬品牌', (ex.brands || []).join('、')]];
   return `<div class="sheet-scrim" data-act="closeSheet"></div>
   <div class="missy-sheet sheet-in" role="dialog" aria-modal="true" aria-label="既有聯絡人">
     <div class="sheet-handle"></div>
     <div class="sheet-head"><div class="grow"><h4>既有聯絡人</h4></div><button class="ib" data-act="closeSheet" aria-label="關閉">${I.close}</button></div>
     <div class="sheet-body">
       <div class="sheet-detail-head"><span class="avatar ${ex.cls || 'b1'}" aria-hidden="true">${esc(ex.name[0])}</span><div class="grow"><div class="t-row">${esc(ex.name)}</div><div class="t-meta">${esc(ex.title)}</div></div><span class="chip chip-sunk">既有</span></div>
-      <dl class="detail-list">${rows.map(([k, v]) => `<div class="detail-row"><dt>${k}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>
+      <dl class="detail-list">${rows.map(([k, v]) => `<div class="detail-row"><dt>${k}</dt><dd>${esc(v || '—')}</dd></div>`).join('')}</dl>
       <button class="pill lg full" data-act="closeSheet">關閉</button>
     </div>
+  </div>`;
+}
+function brandPickHTML(d, saving) {
+  const hasLife = (d.brands || []).includes('晴禾生活');
+  return `<div class="brand-pick">
+    <span class="f-lab">所屬品牌</span>
+    <span class="chip chip-sunk">${I.checkSmall}晴禾選品</span>
+    <button class="pill sm" data-act="toggleBrand" data-brand="晴禾生活" aria-pressed="${hasLife}" ${saving ? 'disabled' : ''}>${hasLife ? `晴禾生活${I.checkSmall}` : '＋ 晴禾生活'}</button>
   </div>`;
 }
 function reviewView() {
@@ -1018,21 +1245,27 @@ function reviewView() {
   const card = S.card;
   const saving = (S.id === 'B15' && S.saving);
   const title = manual ? '新增聯絡人' : '核對名片';
-  const saveOff = saving || !String(d.name || '').trim();
+  const dupActive = S.id === 'B13' && !!findDup(d.email);
+  const saveOff = saving || !String(d.name || '').trim() || dupActive;
   let note = '';
   if (S.id === 'B16' || S.failed) note = `<div class="hl-note" role="status">${I.alert}<span>${no('沒有儲存，內容都還在。')}</span></div>`;
   else if (S.id === 'B10') note = `<div class="sunk-note" role="status">${I.edit}<span>${no('沒有認出欄位，可以自己填')}</span></div>`;
   let dup = '';
   if (S.id === 'B13') {
     const ex = findDup(d.email) || CONTACTS.chen;
-    dup = dupPanelHTML(ex);
+    dup = `<div class="dup-wrap" style="${dupActive ? '' : 'display:none'}">${dupPanelHTML(ex)}</div>`;
   }
+  const keys = manual && !S.moreFields ? MANUAL_PRIMARY : FIELDS.map(f => f.key);
+  const fieldList = FIELDS.filter(f => keys.includes(f.key));
+  const moreBtn = manual ? `<button class="pill lg full more-btn" data-act="toggleMore">${S.moreFields ? '收起欄位' : '更多欄位'}</button>` : '';
   return `${sbar()}${topbar({ title, backAct: 'tryLeave', backDisabled: saving })}
   ${card ? cardStripHTML(card, false) : ''}
   <div class="review-body" id="reviewBody">
-    <div class="ctx-line">加到 <b>${DEAL.full}</b></div>
+    <div class="ctx-line">加到 <b>${DEAL.brand}</b></div>
+    ${brandPickHTML(d, saving)}
     ${note}${dup}
-    <div class="field-card">${FIELDS.map(f => fieldHTML(f, d[f.key], saving, manual)).join('')}</div>
+    <div class="field-card">${fieldList.map(f => fieldHTML(f, d[f.key], saving, manual)).join('')}</div>
+    ${moreBtn}
   </div>
   ${imeHTML()}
   <div class="action-bar">
@@ -1048,7 +1281,7 @@ function recognizeView() {
   return `${sbar()}${topbar({ title: '辨識名片', backAct: 'cancelOcr' })}
   ${cardStripHTML(S.card || 'lin', true)}
   <div class="review-body" id="reviewBody">
-    <div class="ctx-line">加到 <b>${DEAL.full}</b></div>
+    <div class="ctx-line">加到 <b>${DEAL.brand}</b></div>
     <div class="rec-status">
       <div class="missy-halo">${missySvg(76, 'IDLE')}</div>
       <div class="t-row">辨識名片中</div>
@@ -1061,7 +1294,7 @@ function recognizeView() {
   </div>
   <div class="action-bar">
     <button class="pill lg" data-act="cancelOcr">取消</button>
-    <button class="pill ink lg" data-act="ocrManual">改成自己輸入</button>
+    <button class="pill lg" data-act="ocrManual">改成自己輸入</button>
   </div>
   ${snackHTML()}`;
 }
@@ -1070,7 +1303,7 @@ function addSheet() {
   <div class="missy-sheet sheet-in" role="dialog" aria-modal="true" aria-label="加聯絡人">
     <div class="sheet-handle"></div>
     <div class="sheet-head">
-      <div class="grow"><h4>加聯絡人</h4><div class="t-meta sheet-ctx">加到 ${DEAL.full}</div></div>
+      <div class="grow"><h4>加聯絡人</h4><div class="t-meta sheet-ctx">加到 ${DEAL.brand}</div></div>
       <button class="ib" data-act="closeAdd" aria-label="關閉">${I.close}</button>
     </div>
     <div class="sheet-body">
@@ -1141,13 +1374,295 @@ function viewB11() {
       <button class="pill lg full" data-act="brokenManual">自己輸入</button>`
   });
 }
+
+/* ======================= 品牌頁（C1／C2） ======================= */
+function brandView(brandKey) {
+  const meta = brandKey === 'qingheLife'
+    ? { name: '晴禾生活', mono: '禾', cls: 'b1', ghost: '禾', count: '1 個案子', deals: [['週年活動', '還沒有往來']] }
+    : { name: '晴禾選品', mono: '晴', cls: 'b2', ghost: '晴', count: '2 個案子', deals: [['五店擴點', '3 項事實 · 3 張待辦'], ['品牌官網改版', '2 項事實 · 2 張待辦']] };
+  const contacts = brandContacts(meta.name);
+  return `<div class="sky-bg"></div><div class="ghost-word" aria-hidden="true">${meta.ghost}</div>${sbar()}${topbar({ title: '品牌', settings: true, sub: false })}
+  <div class="pscr with-nav">
+    <div class="brand-head">
+      <span class="mono m40 ${meta.cls}" aria-hidden="true">${meta.mono}</span>
+      <div class="grow"><h2>${meta.name}</h2><div class="t-meta">qinghe.example</div></div>
+      <span class="chip chip-sunk">${meta.count}</span>
+    </div>
+    <section class="contact-sec" aria-label="聯絡人">
+      <div class="sec-head"><span class="t-lbl sec-t">聯絡人</span></div>
+      ${contacts.length
+        ? `<div class="contact-card">${contacts.map(contactRowHTML).join('')}</div>`
+        : `<div class="contact-card empty-contact compact"><span class="ico-circle">${I.user}</span><span class="t-row">還沒有聯絡人</span></div>`}
+    </section>
+    <div class="t-lbl sec-lab" style="margin-top:4px">個案</div>
+    ${meta.deals.map(([t, m]) => `<div class="deal-mini"><span class="t-row">${esc(t)}</span><span class="t-meta" style="margin-left:auto">${esc(m)}</span></div>`).join('')}
+  </div>${bnav('brands')}`;
+}
+function viewC1() { return brandView('qinghe') + snackHTML(); }
+function viewC2() { return brandView('qingheLife') + snackHTML(); }
+
+/* ======================= 通話草稿（C3–C13） ======================= */
+function callTypeChip(type) {
+  return type === 'line'
+    ? `<span class="chip chip-sunk">${I.chat}LINE 通話</span>`
+    : `<span class="chip chip-sunk">${I.phone}來電</span>`;
+}
+function callSummaryHTML() {
+  return `<div class="call-summary">${no('林彥廷說五店導入先緩一下，週五的時程先不用寄。')}</div>`;
+}
+function callPage(body, overlays = '') {
+  return `${sbar()}${topbar({ title: '通話草稿', backAct: 'callBack' })}
+  <div class="pscr has-fab">${body}</div>${fab()}${overlays}${snackHTML()}`;
+}
+function callResolvedCard(o) {
+  const b = BRAND_META[o.brand] || BRAND_META['晴禾選品'];
+  const type = o.type || 'phone';
+  return `<section class="call-card">
+    <div class="call-top">${callTypeChip(type)}<span class="t-meta tnum">${no(o.date)}</span><span class="t-meta">${esc(o.dur)}</span></div>
+    <div class="deal-hero-top compact" style="margin:0;align-items:flex-start">
+      <span class="mono m40 ${b.cls}" aria-hidden="true">${b.mono}</span>
+      <div class="grow"><div class="t-lbl" style="color:var(--ink)">${esc(o.brand)}</div><div class="t-card ${o.pending ? 'call-name-pending' : ''}">${esc(o.name)}</div>${o.meta ? `<div class="t-meta">${no(o.meta)}</div>` : ''}</div>
+      ${o.side || ''}
+    </div>
+    ${o.chips ? `<div class="chip-row">${o.chips}</div>` : ''}
+    ${callSummaryHTML()}
+    <div class="call-actions">${o.actions || `<button class="pill ink lg full" data-act="callItems">逐項處理（4 項）</button>`}</div>
+  </section>`;
+}
+function callChosenUnknownCard(brand, type, o = {}) {
+  const b = BRAND_META[brand] || BRAND_META['晴禾選品'];
+  return `<section class="call-card">
+    <div class="call-top">${callTypeChip(type)}<span class="t-meta tnum">${no(o.date || (TODAY + (type === 'line' ? ' 15:34' : ' 15:21')))}</span><span class="t-meta">${esc(o.dur || '3 分鐘')}</span></div>
+    <div class="deal-hero-top compact" style="margin:0;align-items:flex-start">
+      <span class="mono m40 ${b.cls}" aria-hidden="true">${b.mono}</span>
+      <div class="grow"><div class="t-lbl" style="color:var(--ink)">${esc(brand)}</div><div class="t-card ${o.pending ? 'call-name-pending' : ''}">${esc(o.name || (type === 'line' ? '這通 LINE 通話' : '這通通話'))}</div>${o.meta ? `<div class="t-meta">${no(o.meta)}</div>` : ''}</div>
+      ${o.side || ''}
+    </div>
+    ${o.chips ? `<div class="chip-row">${o.chips}</div>` : ''}
+    ${callSummaryHTML()}
+    ${o.actions !== undefined ? `<div class="call-actions">${o.actions}</div>` : ''}
+  </section>`;
+}
+function brandOptionsHTML(brands, selected, act = 'pickCallBrand') {
+  return brands.map(name => {
+    const b = BRAND_META[name] || { mono: name[0], cls: 'b3' };
+    const on = selected === name;
+    return `<button class="opt-row" role="radio" aria-checked="${on}" data-act="${act}" data-brand="${esc(name)}">
+      <span class="radio-dot" aria-hidden="true"></span>
+      <span class="opt-ico mono ${b.cls}" aria-hidden="true">${b.mono}</span>
+      <span class="grow"><span class="t-row">${esc(name)}</span></span>
+    </button>`;
+  }).join('');
+}
+function rememberPhoneSheet() {
+  const brand = S.callBrand || '晴禾選品';
+  const b = BRAND_META[brand] || BRAND_META['晴禾選品'];
+  return `<div class="sheet-scrim" data-act="declineRemember"></div>
+  <div class="missy-sheet sheet-in" role="dialog" aria-modal="true" aria-label="記住這支電話？">
+    <div class="sheet-handle"></div>
+    <div class="sheet-head"><div class="grow"><h4>記住這支電話？</h4></div><button class="ib" data-act="declineRemember" aria-label="關閉">${I.close}</button></div>
+    <div class="sheet-body">
+      <div class="t-meta">${no('姓名可之後再補')}</div>
+      <div class="call-contact-preview"><span class="mono m40 ${b.cls}" aria-hidden="true">${b.mono}</span><div class="grow"><div class="t-lbl" style="color:var(--ink)">${esc(brand)}</div><div class="t-row">新聯絡人</div></div></div>
+      <div class="sheet-acts">
+        <button class="pill lg" data-act="declineRemember">先不要</button>
+        <button class="pill ink lg" data-act="rememberCallContact">記住</button>
+      </div>
+    </div>
+  </div>`;
+}
+function rememberLineSheet() {
+  const brand = S.callBrand || '晴禾選品';
+  const b = BRAND_META[brand] || BRAND_META['晴禾選品'];
+  return `<div class="sheet-scrim" data-act="declineRemember"></div>
+  <div class="missy-sheet sheet-in" role="dialog" aria-modal="true" aria-label="記住這個 LINE 名稱？">
+    <div class="sheet-handle"></div>
+    <div class="sheet-head"><div class="grow"><h4>記住這個 LINE 名稱？</h4></div><button class="ib" data-act="declineRemember" aria-label="關閉">${I.close}</button></div>
+    <div class="sheet-body">
+      <div class="t-meta">${no('姓名可之後再補')}</div>
+      <div class="call-contact-preview"><span class="mono m40 ${b.cls}" aria-hidden="true">${b.mono}</span><div class="grow"><div class="t-lbl" style="color:var(--ink)">${esc(brand)}</div><div class="t-row">LINE 名稱 ${esc(S.unknownLineName || '小周')}</div></div></div>
+      <div class="sheet-acts">
+        <button class="pill lg" data-act="declineRemember">先不要</button>
+        <button class="pill ink lg" data-act="rememberCallContact">記住</button>
+      </div>
+    </div>
+  </div>`;
+}
+function nameSheet() {
+  return `<div class="sheet-scrim" data-act="closeSheet"></div>
+  <div class="missy-sheet sheet-in" role="dialog" aria-modal="true" aria-label="補姓名">
+    <div class="sheet-handle"></div>
+    <div class="sheet-head"><div class="grow"><h4>補姓名</h4></div><button class="ib" data-act="closeSheet" aria-label="關閉">${I.close}</button></div>
+    <div class="sheet-body">
+      <div class="name-field"><label class="f-lab" for="callNameInput">姓名</label><input id="callNameInput" class="f-in" data-call-input="name" type="text" placeholder="姓名" value="${esc(S.callNameInput || '')}" autocomplete="off"></div>
+      <div class="sheet-acts">
+        <button class="pill lg" data-act="closeSheet">取消</button>
+        <button class="pill ink lg" data-act="saveCallName" ${String(S.callNameInput || '').trim() ? '' : 'disabled'}>儲存</button>
+      </div>
+    </div>
+  </div>`;
+}
+function changeBrandSheet() {
+  const cur = S.callBrand || '晴禾選品';
+  const sel = S.newBrand || cur;
+  return `<div class="sheet-scrim" data-act="closeSheet"></div>
+  <div class="missy-sheet sheet-in" role="dialog" aria-modal="true" aria-label="改品牌">
+    <div class="sheet-handle"></div>
+    <div class="sheet-head"><div class="grow"><h4>改品牌</h4><div class="t-meta sheet-ctx">只改這通通話</div></div><button class="ib" data-act="closeSheet" aria-label="關閉">${I.close}</button></div>
+    <div class="sheet-body">
+      <div>${brandOptionsHTML(['晴禾選品', '晴禾生活', '山霧設計'], sel, 'pickChangeBrand')}</div>
+      <div class="sheet-acts">
+        <button class="pill lg" data-act="closeSheet">取消</button>
+        <button class="pill ink lg" data-act="confirmChangeBrand" ${sel !== cur ? '' : 'disabled'}>確認改品牌</button>
+      </div>
+    </div>
+  </div>`;
+}
+function viewC3() {
+  const c = findContact('lin') || CONTACTS.lin;
+  return callPage(callResolvedCard({ brand: '晴禾選品', name: c.name, meta: c.title, type: 'phone', date: TODAY + ' 15:20', dur: '4 分鐘' }));
+}
+function viewC4() {
+  return callPage(`<section class="call-card">
+    <div class="call-top">${callTypeChip('phone')}<span class="t-meta tnum">${no(TODAY + ' 15:21')}</span><span class="t-meta">3 分鐘</span></div>
+    <div class="deal-hero-top compact" style="margin:0"><span class="mono m40 dash" aria-hidden="true">?</span><div class="grow"><div class="t-lbl">品牌未定</div><div class="t-card">這通通話</div></div></div>
+    ${callSummaryHTML()}
+  </section>
+  <div class="confirm-card">
+    <h2 class="t-card">這通電話是哪個品牌？</h2>
+    <div>${brandOptionsHTML(['晴禾選品', '晴禾生活', '山霧設計'], S.pickBrand)}</div>
+    <button class="pill ink lg full" data-act="confirmCallBrand" ${S.pickBrand ? '' : 'disabled'}>確認品牌</button>
+  </div>`);
+}
+function viewC5() {
+  return callPage(
+    callChosenUnknownCard(S.callBrand || '晴禾選品', 'phone', { date: TODAY + ' 15:21', dur: '3 分鐘', actions: '' }),
+    S.sheet === 'rememberPhone' ? rememberPhoneSheet() : ''
+  );
+}
+function viewC6() {
+  const c = findContact(S.callContactId);
+  const pending = !(c && c.name);
+  return callPage(callChosenUnknownCard(S.callBrand || '晴禾選品', 'phone', {
+    date: TODAY + ' 15:21', dur: '3 分鐘', name: pending ? '姓名待補' : c.name, pending,
+    chips: `<span class="chip chip-done">${I.checkSmall}已記住</span>`,
+    side: pending ? `<button class="pill sm" data-act="openCallName">補姓名</button>` : '',
+    actions: `<button class="pill ink lg full" data-act="callItems">逐項處理（4 項）</button>`
+  }), S.sheet === 'name' ? nameSheet() : '');
+}
+function viewC7() {
+  const c = findContact(S.callContactId) || CONTACTS.lin;
+  if (S.resolved && S.callBrand) {
+    return callPage(callChosenUnknownCard(S.callBrand, 'phone', {
+      date: TODAY + ' 15:20', dur: '4 分鐘', name: c.name, meta: c.title,
+      chips: `<span class="chip chip-done">${I.checkSmall}已選 ${esc(S.callBrand)}</span>`,
+      actions: `<button class="pill ink lg full" data-act="callItems">逐項處理（4 項）</button>`
+    }));
+  }
+  return callPage(`<section class="call-card">
+    <div class="call-top">${callTypeChip('phone')}<span class="t-meta tnum">${no(TODAY + ' 15:20')}</span><span class="t-meta">4 分鐘</span></div>
+    <div class="deal-hero-top compact" style="margin:0;align-items:flex-start">
+      <span class="avatar b2" aria-hidden="true">林</span>
+      <div class="grow"><div class="t-lbl" style="color:var(--ink)">已存聯絡人</div><div class="t-card">${esc(c.name)}</div><div class="t-meta">${esc(c.title)} · 2 個品牌</div></div>
+    </div>
+    ${callSummaryHTML()}
+  </section>
+  <div class="confirm-card">
+    <h2 class="t-card">這通電話是哪個品牌？</h2>
+    <div>${brandOptionsHTML(c.brands || ['晴禾選品', '晴禾生活'], S.pickBrand)}</div>
+    <button class="pill ink lg full" data-act="confirmCallBrand" ${S.pickBrand ? '' : 'disabled'}>確認品牌</button>
+  </div>`);
+}
+function viewC8() {
+  const c = findContact('lin') || CONTACTS.lin;
+  return callPage(callResolvedCard({ brand: '晴禾選品', name: c.name, meta: `${c.title}・LINE 名稱 ${c.lineName}`, type: 'line', date: TODAY + ' 15:32', dur: '6 分鐘' }));
+}
+function viewC9() {
+  return callPage(`<section class="call-card">
+    <div class="call-top">${callTypeChip('line')}<span class="t-meta tnum">${no(TODAY + ' 15:34')}</span><span class="t-meta">5 分鐘</span></div>
+    <div class="deal-hero-top compact" style="margin:0"><span class="mono m40 dash" aria-hidden="true">?</span><div class="grow"><div class="t-lbl">品牌未定</div><div class="t-card">這通 LINE 通話</div><div class="t-meta">LINE 名稱 ${esc(S.unknownLineName || '小周')}</div></div></div>
+    ${callSummaryHTML()}
+  </section>
+  <div class="confirm-card">
+    <h2 class="t-card">這通 LINE 通話是哪個品牌？</h2>
+    <div>${brandOptionsHTML(['晴禾選品', '晴禾生活', '山霧設計'], S.pickBrand)}</div>
+    <button class="pill ink lg full" data-act="confirmCallBrand" ${S.pickBrand ? '' : 'disabled'}>確認品牌</button>
+  </div>`);
+}
+function viewC10() {
+  if (S.remembered) {
+    const c = findContact(S.callContactId);
+    const pending = !(c && c.name);
+    return callPage(callChosenUnknownCard(S.callBrand || '晴禾選品', 'line', {
+      date: TODAY + ' 15:34', dur: '5 分鐘', name: pending ? '姓名待補' : c.name, pending,
+      meta: `LINE 名稱 ${S.unknownLineName || (c && c.lineName) || '小周'}`,
+      chips: `<span class="chip chip-done">${I.checkSmall}已記住</span>`,
+      side: pending ? `<button class="pill sm" data-act="openCallName">補姓名</button>` : '',
+      actions: `<button class="pill ink lg full" data-act="callItems">逐項處理（4 項）</button>`
+    }), S.sheet === 'name' ? nameSheet() : '');
+  }
+  return callPage(
+    callChosenUnknownCard(S.callBrand || '晴禾選品', 'line', {
+      date: TODAY + ' 15:34', dur: '5 分鐘', name: '這通 LINE 通話',
+      meta: `LINE 名稱 ${S.unknownLineName || '小周'}`, actions: ''
+    }),
+    S.sheet === 'rememberLine' ? rememberLineSheet() : ''
+  );
+}
+function viewC11() {
+  const c = findContact(S.callContactId) || CONTACTS.lin;
+  if (S.resolved && S.callBrand) {
+    return callPage(callChosenUnknownCard(S.callBrand, 'line', {
+      date: TODAY + ' 15:32', dur: '6 分鐘', name: c.name, meta: `${c.title}・LINE 名稱 ${c.lineName}`,
+      chips: `<span class="chip chip-done">${I.checkSmall}已選 ${esc(S.callBrand)}</span>`,
+      actions: `<button class="pill ink lg full" data-act="callItems">逐項處理（4 項）</button>`
+    }));
+  }
+  return callPage(`<section class="call-card">
+    <div class="call-top">${callTypeChip('line')}<span class="t-meta tnum">${no(TODAY + ' 15:32')}</span><span class="t-meta">6 分鐘</span></div>
+    <div class="deal-hero-top compact" style="margin:0;align-items:flex-start">
+      <span class="avatar b2" aria-hidden="true">林</span>
+      <div class="grow"><div class="t-lbl" style="color:var(--ink)">LINE 名稱 ${esc(c.lineName)}</div><div class="t-card">${esc(c.name)}</div><div class="t-meta">${esc(c.title)} · 2 個品牌</div></div>
+    </div>
+    ${callSummaryHTML()}
+  </section>
+  <div class="confirm-card">
+    <h2 class="t-card">這通 LINE 通話是哪個品牌？</h2>
+    <div>${brandOptionsHTML(c.brands || ['晴禾選品', '晴禾生活'], S.pickBrand)}</div>
+    <button class="pill ink lg full" data-act="confirmCallBrand" ${S.pickBrand ? '' : 'disabled'}>確認品牌</button>
+  </div>`);
+}
+function viewC12() {
+  const c = findContact(S.callContactId) || CONTACTS.lin;
+  const baseCard = callResolvedCard({
+    brand: S.callBrand || '晴禾選品', name: c.name, meta: c.title, type: 'phone', date: TODAY + ' 15:20', dur: '4 分鐘',
+    actions: `<button class="pill lg full" data-act="openChangeBrand">改品牌</button><button class="pill ink lg full" data-act="callItems">逐項處理（4 項）</button>`
+  });
+  return callPage(baseCard, S.sheet === 'changeBrand' ? changeBrandSheet() : '');
+}
+function viewC13() {
+  const c = findContact(S.callContactId) || CONTACTS.lin;
+  const brand = S.callBrand || '晴禾生活';
+  return callPage(
+    callResolvedCard({ brand, name: c.name, meta: c.title, type: 'phone', date: TODAY + ' 15:20', dur: '4 分鐘' }) +
+    `<div class="t-lbl sec-lab" style="margin-top:4px">其他通話</div>
+    <div class="other-call">
+      <div class="call-top">${callTypeChip('phone')}<span class="t-meta tnum">${no('12月18日（五）10:12')}</span><span class="chip chip-sunk" style="margin-left:auto">沒有變動</span></div>
+      <div class="deal-hero-top compact" style="margin:0"><span class="mono m28 b2" aria-hidden="true">晴</span><div class="grow"><div class="t-lbl" style="color:var(--ink)">晴禾選品</div><div class="t-row">林彥廷</div></div></div>
+    </div>`
+  );
+}
+
 const VIEWS = {
   B1: dealView, B2: dealView, B17: dealView,
   B3: viewB3, B4: viewB4, B5: viewB5, B6: viewB6, B11: viewB11,
   B7: recognizeView,
   B8: reviewView, B9: reviewView, B10: reviewView, B12: reviewView,
   B13: reviewView, B14: reviewView, B15: reviewView, B16: reviewView,
-  B18: viewB18, B19: viewB19, B20: viewB20
+  B18: viewB18, B19: viewB19, B20: viewB20,
+  C1: viewC1, C2: viewC2, C3: viewC3, C4: viewC4, C5: viewC5, C6: viewC6,
+  C7: viewC7, C8: viewC8, C9: viewC9, C10: viewC10, C11: viewC11,
+  C12: viewC12, C13: viewC13
 };
 STATES.forEach(s => { s.view = VIEWS[s.id]; });
 
@@ -1163,7 +1678,7 @@ function returnToBase(msg) {
   }
 }
 function chooseManual() {
-  go('B12', Object.assign(baseSnap(), { scenario: 'manual', card: null, draft: emptyDraft(), edited: false, saving: false, failed: false }));
+  go('B12', Object.assign(baseSnap(), { scenario: 'manual', card: null, draft: emptyDraft(), edited: false, saving: false, failed: false, moreFields: false }));
 }
 function finishOcr() {
   if (S.id !== 'B7') return;
@@ -1195,17 +1710,30 @@ function finishSave() {
   const nc = {
     id: 'saved' + n, cls: 'b2', name: String(d.name || '').trim(), company: String(d.company || '').trim(),
     title: String(d.title || '').trim(), mobile: String(d.mobile || '').trim(), companyPhone: String(d.companyPhone || '').trim(),
-    ext: String(d.ext || '').trim(), email: String(d.email || '').trim(), taxId: String(d.taxId || '').trim()
+    ext: String(d.ext || '').trim(), lineName: String(d.lineName || '').trim(), email: String(d.email || '').trim(),
+    taxId: String(d.taxId || '').trim(), brands: (Array.isArray(d.brands) && d.brands.length ? d.brands.slice() : ['晴禾選品'])
   };
   book.push(nc);
-  const dealContacts = (S.dealContacts || []).concat(nc.id);
   if (S.origin === 'letter') {
-    const letter = Object.assign({}, S.letter, { recipient: { name: nc.name, email: nc.email } });
+    const letter = Object.assign({}, S.letter, { recipient: { name: nc.name, email: nc.email, contactId: nc.id } });
     const has = !!nc.email;
     const msg = has ? `已新增 ${nc.name}，已填入收件人` : `已新增 ${nc.name}`;
-    go(has ? 'B20' : 'B18', { book, dealContacts, letter, snack: { msg } });
+    go(has ? 'B20' : 'B18', Object.assign(baseSnap(), { book, letter, letterEmailDraft: '', snack: { msg } }));
   } else {
-    go('B17', { book, dealContacts, snack: { msg: `已新增聯絡人 ${nc.name}` } });
+    go('B17', Object.assign(baseSnap(), { book, justAddedId: nc.id, snack: null }));
+  }
+}
+function updateReviewGuards() {
+  const btn = scrEl.querySelector('[data-act="save"]');
+  if (!btn) return;
+  const name = String((S.draft || {}).name || '').trim();
+  const dup = S.id === 'B13' ? findDup(S.draft.email) : null;
+  btn.disabled = !!S.saving || !name || !!dup;
+  if (S.id === 'B13') {
+    const wrap = scrEl.querySelector('.dup-wrap');
+    if (wrap) wrap.style.display = dup ? '' : 'none';
+    const exBtn = wrap && wrap.querySelector('[data-act="viewExisting"]');
+    if (exBtn) exBtn.classList.toggle('ink', !!dup);
   }
 }
 function ensureVisible(el) {
@@ -1234,6 +1762,7 @@ const ACT = {
   toast: t => { notify(t.dataset.msg || '示意稿', 1800); render(); },
   settingsToast: () => { notify('設定（示意）', 1600); render(); },
   dealBack: () => { notify('回品牌頁（示意）', 1600); render(); },
+  openUpdate: () => { notify('更新狀況（示意）', 1600); render(); },
   openAdd: () => {
     go('B3', Object.assign(baseSnap(), { origin: 'deal', back: S.id === 'B2' ? 'B2' : S.id === 'B17' ? 'B17' : 'B1', snack: null }));
   },
@@ -1242,14 +1771,14 @@ const ACT = {
   chooseFile: () => go('B5', baseSnap()),
   chooseManual: () => chooseManual(),
   viewfinderClose: () => go('B3', baseSnap()),
-  shoot: () => go('B7', Object.assign(baseSnap(), { scenario: 'full', card: 'lin', draft: { ...CONTACTS.lin }, edited: false, ocrPct: 22 })),
+  shoot: () => go('B7', Object.assign(baseSnap(), { scenario: 'full', card: 'lin', draft: linWith({ brands: ['晴禾選品'] }), edited: false, ocrPct: 22 })),
   pickerClose: () => go('B3', baseSnap()),
   pickerPick: t => {
     const pick = t.dataset.pick;
     if (pick === 'broken') return go('B11', baseSnap());
-    if (pick === 'lin') return go('B7', Object.assign(baseSnap(), { scenario: 'full', card: 'lin', draft: { ...CONTACTS.lin }, edited: false, ocrPct: 22 }));
+    if (pick === 'lin') return go('B7', Object.assign(baseSnap(), { scenario: 'full', card: 'lin', draft: linWith({ brands: ['晴禾選品'] }), edited: false, ocrPct: 22 }));
     if (pick === 'partial') return go('B7', Object.assign(baseSnap(), { scenario: 'partial', card: 'lin', draft: partialLin(), edited: false, ocrPct: 22 }));
-    if (pick === 'chen') return go('B7', Object.assign(baseSnap(), { scenario: 'full', card: 'chen', draft: { ...CONTACTS.chen }, edited: false, ocrPct: 22 }));
+    if (pick === 'chen') return go('B7', Object.assign(baseSnap(), { scenario: 'full', card: 'chen', draft: chenWith(), edited: false, ocrPct: 22 }));
     if (pick === 'none') return go('B7', Object.assign(baseSnap(), { scenario: 'none', card: 'lin', draft: emptyDraft(), edited: false, ocrPct: 22 }));
   },
   deniedBack: () => go('B3', baseSnap()),
@@ -1275,6 +1804,18 @@ const ACT = {
     const base = baseSnap();
     returnToBaseWithClear(base, '已放棄，沒有儲存');
   },
+  toggleBrand: t => {
+    if (!S.draft) return;
+    const brand = t.dataset.brand;
+    if (!Array.isArray(S.draft.brands)) S.draft.brands = ['晴禾選品'];
+    const has = S.draft.brands.includes(brand);
+    S.draft.brands = has ? S.draft.brands.filter(x => x !== brand) : S.draft.brands.concat(brand);
+    const on = S.draft.brands.includes(brand);
+    t.setAttribute('aria-pressed', on ? 'true' : 'false');
+    t.innerHTML = on ? `${esc(brand)}${I.checkSmall}` : `＋ ${esc(brand)}`;
+    S.edited = true;
+  },
+  toggleMore: () => { S.moreFields = !S.moreFields; render(); },
   save: () => {
     if (S.saving) return;
     const name = String(S.draft.name || '').trim();
@@ -1282,7 +1823,7 @@ const ACT = {
     const email = String(S.draft.email || '').trim();
     const existing = findDup(email);
     if (existing) {
-      if (S.id === 'B13') { notify('沒有儲存，這個 Email 已有聯絡人', 2200); render(); return; }
+      if (S.id === 'B13') return;
       go('B13', Object.assign(snap(), { saving: false, failed: false, snack: null }));
       return;
     }
@@ -1297,34 +1838,104 @@ const ACT = {
   useExisting: t => {
     const c = findContact(t.dataset.id);
     if (!c) return;
-    const letter = Object.assign({}, S.letter, { recipient: { name: c.name, email: c.email || '' } });
+    const letter = Object.assign({}, S.letter, { recipient: { name: c.name, email: c.email || '', contactId: c.id } });
     const has = !!String(c.email || '').trim();
     go(has ? 'B20' : 'B18', Object.assign(baseSnap(), { letter, snack: { msg: `已填入收件人 ${c.name}` } }));
   },
   closeSheet: () => { S.sheet = null; render(); },
   openLetter: () => {
-    const has = hasEmail(S.letter && S.letter.recipient);
-    go(has ? 'B20' : 'B18', Object.assign(baseSnap(), { snack: null }));
+    const baseL = S.letter || defaultLetter();
+    const r = Object.assign({}, baseL.recipient);
+    const c = (r.contactId && findContact(r.contactId)) || (S.book || []).find(x => x.name === r.name);
+    if (c) { r.contactId = c.id; if (!r.email && c.email) r.email = c.email; }
+    const letter = Object.assign({}, baseL, { recipient: r });
+    const has = hasEmail(r);
+    go(has ? 'B20' : 'B18', Object.assign(baseSnap(), { letter, snack: null, letterEmailDraft: '' }));
   },
   letterBack: () => go('B17', Object.assign(baseSnap(), { snack: null })),
   openRecipients: () => go('B19', baseSnap()),
   scanFromLetter: () => go('B3', Object.assign(baseSnap(), { origin: 'letter', back: 'B18', snack: null })),
   closeRecipients: () => {
     const has = hasEmail(S.letter && S.letter.recipient);
-    go(has ? 'B20' : 'B18', baseSnap());
+    go(has ? 'B20' : 'B18', Object.assign(baseSnap(), { letterEmailDraft: '' }));
   },
   pickRecipient: t => {
     const c = findContact(t.dataset.id);
     if (!c) return;
-    const letter = Object.assign({}, S.letter, { recipient: { name: c.name, email: c.email || '' } });
+    const letter = Object.assign({}, S.letter, { recipient: { name: c.name, email: c.email || '', contactId: c.id } });
     const has = !!String(c.email || '').trim();
-    go(has ? 'B20' : 'B18', Object.assign(baseSnap(), { letter }));
+    go(has ? 'B20' : 'B18', Object.assign(baseSnap(), { letter, letterEmailDraft: '' }));
+  },
+  saveRecipientEmail: () => {
+    const email = String(S.letterEmailDraft || '').trim();
+    if (!validEmail(email)) return;
+    const cur = (S.letter && S.letter.recipient) || { name: '' };
+    let c = cur.contactId ? findContact(cur.contactId) : null;
+    if (!c) c = (S.book || []).find(x => x.name === cur.name) || null;
+    const dup = findDup(email);
+    if (dup && (!c || dup.id !== c.id)) { notify('這個 Email 已有聯絡人', 2000); render(); return; }
+    if (c) c.email = email;
+    else {
+      const book = (S.book || []).slice();
+      let n = 1; while (book.some(x => x.id === 'email' + n)) n++;
+      c = { id: 'email' + n, cls: 'b2', name: cur.name, company: '', title: '', mobile: '', companyPhone: '', ext: '', lineName: '', email, taxId: '', brands: ['晴禾選品'] };
+      book.push(c); S.book = book;
+    }
+    const letter = Object.assign({}, S.letter, { recipient: { name: cur.name, email, contactId: c.id } });
+    go('B20', Object.assign(baseSnap(), { letter, letterEmailDraft: '', snack: { msg: `已存回 ${cur.name} 的 Email` } }));
   },
   sendLetter: () => {
     if (!hasEmail(S.letter && S.letter.recipient)) return;
     S.sheet = 'send'; render();
   },
   confirmSend: () => { S.sheet = null; notify('示意稿不真的寄信', 2400); render(); },
+  callBack: () => { notify('回首頁（示意）', 1600); render(); },
+  callItems: () => { notify('逐項處理（示意）', 1600); render(); },
+  pickCallBrand: t => { S.pickBrand = t.dataset.brand; render(); },
+  confirmCallBrand: () => {
+    const brand = S.pickBrand;
+    if (!brand) return;
+    if (S.id === 'C4') return go('C5', Object.assign(baseSnap(), { callType: 'phone', callBrand: brand, callContactId: null, resolved: true, sheet: 'rememberPhone', pickBrand: null }));
+    if (S.id === 'C9') return go('C10', Object.assign(baseSnap(), { callType: 'line', callBrand: brand, callContactId: null, resolved: true, remembered: false, sheet: 'rememberLine', unknownLineName: S.unknownLineName || '小周', pickBrand: null }));
+    if (S.id === 'C7' || S.id === 'C11') { S.callBrand = brand; S.resolved = true; S.pickBrand = null; notify('已選 ' + brand, 1600); render(); }
+  },
+  declineRemember: () => {
+    go(S.id === 'C10' ? 'C9' : 'C4', Object.assign(baseSnap(), { snack: { msg: '沒有記住' } }));
+  },
+  rememberCallContact: () => {
+    const type = S.callType === 'line' ? 'line' : 'phone';
+    const brand = S.callBrand || '晴禾選品';
+    const book = (S.book || []).slice();
+    let n = 1, id;
+    do { id = (type === 'line' ? 'remLine' : 'remPhone') + n++; } while (book.some(c => c.id === id));
+    const meta = BRAND_META[brand] || { cls: 'b2' };
+    const nc = {
+      id, cls: meta.cls, name: '', company: '', title: '', mobile: type === 'phone' ? '0933-456-789' : '',
+      companyPhone: '', ext: '', lineName: type === 'line' ? (S.unknownLineName || '小周') : '', email: '', taxId: '', brands: [brand]
+    };
+    book.push(nc);
+    if (type === 'line') {
+      go('C10', Object.assign(baseSnap(), { book, callType: 'line', callBrand: brand, callContactId: id, resolved: true, remembered: true, sheet: null, unknownLineName: nc.lineName, snack: { msg: '已記住這個 LINE 名稱' } }));
+    } else {
+      go('C6', Object.assign(baseSnap(), { book, callType: 'phone', callBrand: brand, callContactId: id, resolved: true, remembered: true, sheet: null, snack: { msg: '已記住這支電話' } }));
+    }
+  },
+  openCallName: () => { S.sheet = 'name'; S.callNameInput = ''; render(); },
+  saveCallName: () => {
+    const name = String(S.callNameInput || '').trim();
+    if (!name) return;
+    const c = findContact(S.callContactId);
+    if (c) c.name = name;
+    S.sheet = null; S.callNameInput = '';
+    notify(`已補上姓名 ${name}`, 2000); render();
+  },
+  openChangeBrand: () => { S.sheet = 'changeBrand'; S.newBrand = null; render(); },
+  pickChangeBrand: t => { S.newBrand = t.dataset.brand; render(); },
+  confirmChangeBrand: () => {
+    const brand = S.newBrand;
+    if (!brand || brand === S.callBrand) return;
+    go('C13', Object.assign(baseSnap(), { callType: 'phone', callBrand: brand, callContactId: S.callContactId || 'lin', resolved: true, snack: { msg: `已改到 ${brand}，其他通話不變` } }));
+  },
   imeKey: k => {
     if (k === 'done') {
       S.kb = false; scrEl.classList.remove('kb');
@@ -1368,7 +1979,7 @@ function render() {
   scrEl.innerHTML = st.view();
   if (S.id === 'B9') {
     const rb = scrEl.querySelector('.review-body');
-    const f = scrEl.querySelector('#f-mobile');
+    const f = scrEl.querySelector('#f-companyPhone');
     if (rb && f) {
       const box = f.closest('.field');
       rb.scrollTop += box.getBoundingClientRect().top - rb.getBoundingClientRect().top - 2;
@@ -1404,12 +2015,26 @@ scrEl.addEventListener('click', e => {
 });
 scrEl.addEventListener('input', e => {
   const el = e.target.closest('[data-field]');
-  if (!el) return;
-  if (!S.draft) S.draft = emptyDraft();
-  S.draft[el.dataset.field] = el.value;
-  S.edited = true;
-  const btn = scrEl.querySelector('[data-act="save"]');
-  if (btn) btn.disabled = !!S.saving || !String(S.draft.name || '').trim();
+  if (el) {
+    if (!S.draft) S.draft = emptyDraft();
+    S.draft[el.dataset.field] = el.value;
+    S.edited = true;
+    updateReviewGuards();
+    return;
+  }
+  const toEl = e.target.closest('[data-to-email]');
+  if (toEl) {
+    S.letterEmailDraft = toEl.value;
+    const b = scrEl.querySelector('[data-act="saveRecipientEmail"]');
+    if (b) b.disabled = !validEmail(toEl.value);
+    return;
+  }
+  const callEl = e.target.closest('[data-call-input="name"]');
+  if (callEl) {
+    S.callNameInput = callEl.value;
+    const b = scrEl.querySelector('[data-act="saveCallName"]');
+    if (b) b.disabled = !String(callEl.value || '').trim();
+  }
 });
 scrEl.addEventListener('focusin', e => {
   const el = e.target.closest('.f-in[data-field]');
@@ -1426,6 +2051,7 @@ document.addEventListener('keydown', e => {
   if (e.key === 'Escape') {
     if (S.id === 'B19') { ACT.closeRecipients(); return; }
     if (S.sheet === 'discard') { ACT.continueEdit(); return; }
+    if (S.sheet === 'rememberPhone' || S.sheet === 'rememberLine') { ACT.declineRemember(); return; }
     if (S.sheet) { S.sheet = null; render(); return; }
     if (S.kb) {
       S.kb = false; scrEl.classList.remove('kb');
@@ -1462,7 +2088,10 @@ const SIMS = [
     if (S.kb) S.kbField = S.kbField || 'email';
     render();
   }],
-  () => ['重看辨識完成', () => go('B8')]
+  () => ['重看辨識完成', () => go('B8')],
+  () => ['跳到品牌頁（同一份聯絡人）', () => go('C1')],
+  () => ['跳到通話：未存號碼', () => go('C4')],
+  () => ['跳到通話：多個品牌', () => go('C7')]
 ];
 function paintSide() {
   if (SHOT) return;
