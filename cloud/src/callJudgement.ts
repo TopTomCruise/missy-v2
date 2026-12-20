@@ -152,45 +152,45 @@ function readU32(bytes: Uint8Array, offset: number): number {
   );
 }
 
+const WAV_HEADER_BYTES = 44;
+const WAV_SAMPLE_RATE = 16_000;
+const WAV_CHANNELS = 1;
+const WAV_BITS_PER_SAMPLE = 16;
+const WAV_BLOCK_ALIGN = WAV_CHANNELS * (WAV_BITS_PER_SAMPLE / 8);
+const WAV_BYTE_RATE = WAV_SAMPLE_RATE * WAV_BLOCK_ALIGN;
+
 /**
- * 手機錄的是標準 PCM WAV（Android `WavSegmentWriter`：16 kHz、16-bit、單聲道）。
- * 這裡只解析標頭與 data 長度算時長；不是合法 WAV 就回 null，讓路由在叫模型前擋下。
+ * 只收手機 `WavSegmentWriter`／`HandoffWav` 會產生的 44-byte 標頭：
+ * PCM(1)、16 kHz、單聲道、16-bit，fmt 與 data 各一個且欄位彼此一致。
+ * 長度一律用檔案實際的 data 位元組數算，不相信標頭宣告的 data size；
+ * 尾端若出現第二個 fmt／data chunk（含替換 RIFF 長度）就拒絕，不讓超過 10 分鐘的音訊混過去。
  */
 export function inspectWav(bytes: Uint8Array): WavInfo | null {
-  if (bytes.byteLength < 12) return null;
+  if (bytes.byteLength < WAV_HEADER_BYTES) return null;
   if (readAscii(bytes, 0, 4) !== "RIFF" || readAscii(bytes, 8, 4) !== "WAVE") return null;
+  if (readAscii(bytes, 12, 4) !== "fmt " || readU32(bytes, 16) !== 16) return null;
+  if (readU16(bytes, 20) !== 1) return null; // PCM
+  if (readU16(bytes, 22) !== WAV_CHANNELS) return null;
+  if (readU32(bytes, 24) !== WAV_SAMPLE_RATE) return null;
+  if (readU32(bytes, 28) !== WAV_BYTE_RATE) return null; // byteRate 與格式一致
+  if (readU16(bytes, 32) !== WAV_BLOCK_ALIGN) return null; // blockAlign 與格式一致
+  if (readU16(bytes, 34) !== WAV_BITS_PER_SAMPLE) return null;
+  if (readAscii(bytes, 36, 4) !== "data") return null;
 
-  let format: { sampleRate: number; blockAlign: number } | null = null;
-  let dataSize: number | null = null;
-  let offset = 12;
-  while (offset + 8 <= bytes.byteLength) {
-    const id = readAscii(bytes, offset, 4);
-    const size = readU32(bytes, offset + 4);
-    const body = offset + 8;
-    if (size > bytes.byteLength - body) return null;
-    if (id === "fmt ") {
-      if (size < 16) return null;
-      const audioFormat = readU16(bytes, body);
-      const channels = readU16(bytes, body + 2);
-      const sampleRate = readU32(bytes, body + 4);
-      const blockAlign = readU16(bytes, body + 12);
-      const bitsPerSample = readU16(bytes, body + 14);
-      const validBits = bitsPerSample === 8 || bitsPerSample === 16 || bitsPerSample === 24 || bitsPerSample === 32;
-      const validFormat = audioFormat === 1 && channels >= 1 && channels <= 8 && sampleRate > 0 && blockAlign > 0;
-      if (!validFormat || !validBits) return null;
-      if (blockAlign < channels * (bitsPerSample / 8)) return null;
-      format = { sampleRate, blockAlign };
-    } else if (id === "data") {
-      dataSize = size;
+  const actualDataBytes = bytes.byteLength - WAV_HEADER_BYTES;
+  if (actualDataBytes <= 0 || actualDataBytes % WAV_BLOCK_ALIGN !== 0) return null;
+  const declaredDataBytes = readU32(bytes, 40);
+  if (declaredDataBytes > actualDataBytes) return null; // 標頭宣稱比實際還長：截斷或壞檔
+  if (declaredDataBytes < actualDataBytes) {
+    // 標頭資料大小落後時，實際上後面可能藏了第二個 chunk；遇到重複 fmt／data 就拒絕。
+    const next = WAV_HEADER_BYTES + declaredDataBytes + (declaredDataBytes % 2);
+    if (next + 8 <= bytes.byteLength) {
+      const nextId = readAscii(bytes, next, 4);
+      if (nextId === "fmt " || nextId === "data") return null;
     }
-    const padded = size + (size % 2);
-    if (padded > bytes.byteLength - body) break;
-    offset = body + padded;
   }
-  if (format === null || dataSize === null || dataSize === 0) return null;
-  const frames = Math.floor(dataSize / format.blockAlign);
-  if (frames <= 0) return null;
-  const durationMs = (frames * 1000) / format.sampleRate;
+
+  const durationMs = (actualDataBytes * 1000) / WAV_BYTE_RATE;
   return Number.isFinite(durationMs) && durationMs > 0 ? { durationMs } : null;
 }
 

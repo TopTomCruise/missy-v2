@@ -156,6 +156,8 @@ export function createGeminiCallJudgementClient(
     timeoutMs: Math.max(1, options.requestTimeoutMs ?? 60_000),
     attempts: Math.max(1, Math.min(3, Math.trunc(options.attempts ?? 2))),
     retryDelayMs: Math.max(0, options.retryDelayMs ?? 250),
+    // 這個 client 的時限要涵蓋讀完整份內容，不能收到標頭就放掉計時器。
+    timeoutCoversBody: true,
   };
   const usageOf = (tokens: number | null): { readonly usage?: TokenUsage } =>
     tokens === null ? {} : { usage: { promptTokens: tokens, completionTokens: 0, totalTokens: tokens } };
@@ -174,16 +176,10 @@ export function createGeminiCallJudgementClient(
       if (!outcome.ok) return { ok: false, failure: "upstream_unavailable" };
       const response = outcome.response;
       if (response.status === 200) {
-        let text: string;
-        try {
-          text = await response.text();
-        } catch {
-          // 200 的 headers 到了、讀 body 時連線中斷：算上游失敗，不能冒充「不確定」或「私人」。
-          return { ok: false, failure: "upstream_unavailable" };
-        }
+        if (outcome.bodyText === undefined) return { ok: false, failure: "upstream_unavailable" };
         let parsed: unknown = null;
         try {
-          parsed = JSON.parse(text) as unknown;
+          parsed = JSON.parse(outcome.bodyText) as unknown;
         } catch {
           // 200 但內容截斷／不是 JSON：不確定，沒有可解析的用量就交給呼叫端保留預估。
           return { ok: true, value: "uncertain" };

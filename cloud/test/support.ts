@@ -546,20 +546,19 @@ export async function listAllDeals(app: TestApp, token: string): Promise<Workspa
 }
 
 /**
- * 測試用標準 PCM WAV：預設 16 kHz／16-bit／單聲道 1 秒；可指定 dataBytes 做 25 MB 上限，
- * 或指定 durationMs 做 10 分鐘上限。marker 會寫進 data 開頭，方便掃描是否外洩。
+ * 測試用標準 PCM WAV，固定成手機 `WavSegmentWriter` 會產生的標頭形狀：
+ * 44-byte 標頭、PCM(1)、16 kHz、單聲道、16-bit（byteRate 32000、blockAlign 2）。
+ * 可指定 dataBytes 或 durationMs；marker 會寫進 data 開頭，方便掃描是否外洩。
  */
 export function wavBytes(
   options: {
     readonly durationMs?: number;
-    readonly sampleRate?: number;
-    readonly bitsPerSample?: 8 | 16;
     readonly dataBytes?: number;
     readonly marker?: string;
   } = {},
 ): Uint8Array {
-  const sampleRate = options.sampleRate ?? 16_000;
-  const bitsPerSample = options.bitsPerSample ?? 16;
+  const sampleRate = 16_000;
+  const bitsPerSample = 16;
   const channels = 1;
   const blockAlign = channels * (bitsPerSample / 8);
   const byteRate = sampleRate * blockAlign;

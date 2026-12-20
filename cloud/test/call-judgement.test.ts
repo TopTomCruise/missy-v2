@@ -2,7 +2,7 @@ import { createExecutionContext, env, waitOnExecutionContext } from "cloudflare:
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { createApp } from "../src/app";
-import { createGeminiCallJudgementClient, type FakeCallJudgementOptions } from "../src/providers/callJudgement";
+import { createGeminiCallJudgementClient, encodeGeminiDecisionBody, type FakeCallJudgementOptions } from "../src/providers/callJudgement";
 import { createFakeProviders } from "../src/providers/index";
 import { whitelistedSpecs, ZdrEndpoint } from "../src/providers/zdr";
 import { fakeUpstream, type FakeReply } from "./fake-upstream";
@@ -198,7 +198,10 @@ function geminiJson(answers: unknown, totalInputTokens: number): FakeReply {
   };
 }
 
-function realJudgementProviders(fetchImpl: typeof fetch, options: { readonly attempts?: number } = {}) {
+function realJudgementProviders(
+  fetchImpl: typeof fetch,
+  options: { readonly attempts?: number; readonly requestTimeoutMs?: number } = {},
+) {
   const base = createFakeProviders();
   return {
     ...base,
@@ -207,8 +210,68 @@ function realJudgementProviders(fetchImpl: typeof fetch, options: { readonly att
       fetch: fetchImpl,
       retryDelayMs: 1,
       ...(options.attempts === undefined ? {} : { attempts: options.attempts }),
+      ...(options.requestTimeoutMs === undefined ? {} : { requestTimeoutMs: options.requestTimeoutMs }),
     }),
   };
+}
+
+/** 標頭立刻回來，body 延遲 `delayMs` 才送出（null = 永遠不送出）；abort 時中斷 stream。 */
+function delayedJsonBodyFetch(delayMs: number | null, payload: string): typeof fetch {
+  return async (_input, init) => {
+    const signal = init?.signal ?? null;
+    const encoder = new TextEncoder();
+    const stream = new ReadableStream<Uint8Array>({
+      start(controller) {
+        let settled = false;
+        const fail = (): void => {
+          if (settled) return;
+          settled = true;
+          try {
+            controller.error(new DOMException("aborted", "AbortError"));
+          } catch {
+            // stream 已關閉
+          }
+        };
+        if (signal?.aborted) {
+          fail();
+          return;
+        }
+        signal?.addEventListener("abort", fail, { once: true });
+        if (delayMs !== null) {
+          const timer = setTimeout(() => {
+            if (settled) return;
+            settled = true;
+            try {
+              controller.enqueue(encoder.encode(payload));
+              controller.close();
+            } catch {
+              // stream 已中止
+            }
+          }, delayMs);
+          signal?.addEventListener("abort", () => clearTimeout(timer), { once: true });
+        }
+      },
+    });
+    return new Response(stream, { status: 200, headers: { "content-type": "application/json" } });
+  };
+}
+
+function readAsciiTest(bytes: Uint8Array, offset: number, length: number): string {
+  let text = "";
+  for (let index = 0; index < length; index++) text += String.fromCharCode(bytes[offset + index] ?? 0);
+  return text;
+}
+
+/** 在合法 WAV 尾端接上另一個 chunk，並把 RIFF 長度改成實際長度（審查給的偽造例子）。 */
+function appendChunk(base: Uint8Array, id: string, payload: Uint8Array): Uint8Array {
+  const out = new Uint8Array(base.byteLength + 8 + payload.byteLength);
+  out.set(base, 0);
+  for (let index = 0; index < 4; index++) out[base.byteLength + index] = id.charCodeAt(index);
+  const view = new DataView(out.buffer, out.byteOffset, out.byteLength);
+  view.setUint32(base.byteLength + 4, payload.byteLength, true);
+  out.set(payload, base.byteLength + 8);
+  view.setUint32(4, out.byteLength - 8, true);
+  return out;
 }
 
 describe("POST /v1/recordings/:recordingId/call-judgement", () => {
@@ -244,7 +307,7 @@ describe("POST /v1/recordings/:recordingId/call-judgement", () => {
       { name: "不是音檔", audio: new TextEncoder().encode("not-a-wav"), status: 400, message: "音訊格式不正確（需要 WAV）" },
       {
         name: "太長",
-        audio: wavBytes({ durationMs: 601_000, sampleRate: 8_000, bitsPerSample: 8 }),
+        audio: wavBytes({ durationMs: 601_000 }),
         status: 400,
         message: "單段音訊超過 10 分鐘",
       },
@@ -263,44 +326,166 @@ describe("POST /v1/recordings/:recordingId/call-judgement", () => {
   });
 
   it("10 分鐘長度假音檔走完整條路徑：真實 Gemini client → 假上游 → 結果列舉與實際用量", async () => {
-    const upstream = fakeUpstream(() => geminiJson(geminiAnswersFromRow(EVAL_FIXTURE[0] as EvalFixtureRow), 20_160));
-    const app = makeApp({ providers: realJudgementProviders(upstream.fetch, { attempts: 1 }) });
-    const token = await tokenFor(uniqueWorkspace());
-    const audio = wavBytes({ durationMs: 600_000, sampleRate: 8_000, bitsPerSample: 16 });
-    const response = await call(app, "POST", JUDGEMENT_PATH, { token, raw: audio });
-
-    expect(response.status).toBe(200);
-    expect(response.body).toEqual({ result: "CALL_JUDGEMENT_RESULT_BUSINESS" });
-    expect(upstream.requests).toHaveLength(1);
-    expect(upstream.requests[0]?.path).toBe("/v1beta/decisions");
-    expect(upstream.requests[0]?.headers["x-goog-api-key"]).toBe(API_KEY);
-    expect(upstream.requests[0]?.body).toContain('"mime_type":"audio/wav"');
-    expect(await quotaUsage()).toEqual({ audioMs: 0, tokens: 20_160 });
-  });
-
-  it("25 MB 的一段送得出去：序列化用單一 payload 不再多複製字串", async () => {
-    const answers = geminiAnswersFromRow(EVAL_FIXTURE[0] as EvalFixtureRow);
+    let requestUrl = "";
+    let requestHeaders = new Headers();
     let sentLength = 0;
-    const fetchImpl: typeof fetch = async (_input, init) => {
-      const body = init?.body;
-      if (body instanceof Uint8Array) sentLength = body.byteLength;
-      else if (ArrayBuffer.isView(body)) sentLength = body.byteLength;
-      return new Response(JSON.stringify({ answers, usage: { total_input_tokens: 20_160, total_tokens: 20_160 } }), {
-        status: 200,
-        headers: { "content-type": "application/json" },
-      });
+    let bodyHead = "";
+    const fetchImpl: typeof fetch = async (input, init) => {
+      requestUrl = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
+      requestHeaders = new Headers(init?.headers);
+      const rawBody = init?.body;
+      if (rawBody instanceof Uint8Array) {
+        sentLength = rawBody.byteLength;
+        bodyHead = new TextDecoder().decode(rawBody.slice(0, 160));
+      }
+      return new Response(
+        JSON.stringify({
+          answers: geminiAnswersFromRow(EVAL_FIXTURE[0] as EvalFixtureRow),
+          usage: { total_input_tokens: 20_160, total_tokens: 20_160, total_output_tokens: 0 },
+        }),
+        { status: 200, headers: { "content-type": "application/json" } },
+      );
     };
     const app = makeApp({ providers: realJudgementProviders(fetchImpl, { attempts: 1 }) });
     const token = await tokenFor(uniqueWorkspace());
-    const audio = wavBytes({ sampleRate: 24_000, bitsPerSample: 16, dataBytes: 25 * 1024 * 1024 - 44 });
-    expect(audio.byteLength).toBe(25 * 1024 * 1024);
+    const audio = wavBytes({ durationMs: 600_000 });
+    const response = await call(app, "POST", JUDGEMENT_PATH, { token, raw: audio });
+
+    expect(response.status).toBe(200);
+    expect(response.body).toEqual({ result: "CALL_JUDGEMENT_RESULT_BUSINESS" });
+    expect(new URL(requestUrl).pathname).toBe("/v1beta/decisions");
+    expect(requestHeaders.get("x-goog-api-key")).toBe(API_KEY);
+    expect(sentLength).toBeGreaterThan(4 * Math.ceil(audio.byteLength / 3));
+    expect(bodyHead).toContain('"type":"audio"');
+    expect(bodyHead).toContain('"data":"');
+    expect(await quotaUsage()).toEqual({ audioMs: 0, tokens: 20_160 });
+  });
+
+  it("25 MiB 音檔的 JSON 編碼仍只配置單一 payload（峰值估算 < 128 MB）", () => {
+    const audio = new Uint8Array(25 * 1024 * 1024);
+    const payload = encodeGeminiDecisionBody("gemini-decision-2", audio);
+    const base64Length = 4 * Math.ceil(audio.byteLength / 3);
+    expect(payload.byteLength).toBeGreaterThan(base64Length);
+    expect(payload.byteLength).toBeLessThan(base64Length + 8_000);
+  });
+
+  it("接受手機 WavSegmentWriter／HandoffWav 的 16 kHz 單聲道 16-bit PCM 標頭形狀", async () => {
+    const audio = wavBytes();
+    const view = new DataView(audio.buffer, audio.byteOffset, audio.byteLength);
+    const dataBytes = audio.byteLength - 44;
+    expect(readAsciiTest(audio, 0, 4)).toBe("RIFF");
+    expect(view.getUint32(4, true)).toBe(36 + dataBytes);
+    expect(readAsciiTest(audio, 8, 4)).toBe("WAVE");
+    expect(readAsciiTest(audio, 12, 4)).toBe("fmt ");
+    expect(view.getUint32(16, true)).toBe(16);
+    expect(view.getUint16(20, true)).toBe(1);
+    expect(view.getUint16(22, true)).toBe(1);
+    expect(view.getUint32(24, true)).toBe(16_000);
+    expect(view.getUint32(28, true)).toBe(32_000);
+    expect(view.getUint16(32, true)).toBe(2);
+    expect(view.getUint16(34, true)).toBe(16);
+    expect(readAsciiTest(audio, 36, 4)).toBe("data");
+    expect(view.getUint32(40, true)).toBe(dataBytes);
+    expect(dataBytes).toBe(32_000);
+
+    const app = appWithJudgement({ result: "business" });
+    const token = await tokenFor(uniqueWorkspace());
     const response = await call(app, "POST", JUDGEMENT_PATH, { token, raw: audio });
     expect(response.status).toBe(200);
     expect(response.body).toEqual({ result: "CALL_JUDGEMENT_RESULT_BUSINESS" });
-    // base64 膨脹 4/3：payload 只比 base64 多出 JSON 題目與外殼（約 4 KB），沒有多份編碼副本。
-    expect(sentLength).toBeGreaterThan(4 * Math.ceil((25 * 1024 * 1024) / 3));
-    expect(sentLength).toBeLessThan(4 * Math.ceil((25 * 1024 * 1024) / 3) + 8_000);
-    expect(await quotaUsage()).toEqual({ audioMs: 0, tokens: 20_160 });
+  });
+
+  it("審查三個例子：blockAlign 矛盾、第二個 data、第二個 fmt 都 400、0 外呼；非手機格式也拒絕", async () => {
+    let calls = 0;
+    const app = appWithJudgement({
+      judge: () => {
+        calls += 1;
+        return "business";
+      },
+    });
+    const token = await tokenFor(uniqueWorkspace());
+    const base = wavBytes();
+    const badAlign = base.slice();
+    new DataView(badAlign.buffer, badAlign.byteOffset, badAlign.byteLength).setUint16(32, 4, true);
+    const secondData = appendChunk(base, "data", new Uint8Array([9, 9]));
+    const secondFmt = appendChunk(base, "fmt ", base.slice(20, 36));
+    const wrongRate = base.slice();
+    const wrongRateView = new DataView(wrongRate.buffer, wrongRate.byteOffset, wrongRate.byteLength);
+    wrongRateView.setUint32(24, 8_000, true);
+    wrongRateView.setUint32(28, 16_000, true);
+    const wrongBits = base.slice();
+    const wrongBitsView = new DataView(wrongBits.buffer, wrongBits.byteOffset, wrongBits.byteLength);
+    wrongBitsView.setUint16(20, 3, true);
+    const cases: readonly [string, Uint8Array][] = [
+      ["blockAlign 矛盾", badAlign],
+      ["第二個 data", secondData],
+      ["第二個 fmt", secondFmt],
+      ["不是 16 kHz", wrongRate],
+      ["不是 PCM", wrongBits],
+    ];
+    for (const [name, audio] of cases) {
+      const response = await call<{ error?: { code?: string; message?: string } }>(app, "POST", JUDGEMENT_PATH, {
+        token,
+        raw: audio,
+      });
+      expect(errorEnvelope(response), name).toMatchObject({
+        status: 400,
+        code: "bad_request",
+        message: "音訊格式不正確（需要 WAV）",
+      });
+    }
+    expect(calls).toBe(0);
+    expect(await quotaUsage()).toEqual({ audioMs: 0, tokens: 0 });
+  });
+
+  it("剛好 10 分鐘的 PCM 16 kHz 單聲道 16-bit 可過", async () => {
+    let calls = 0;
+    const app = appWithJudgement({
+      judge: () => {
+        calls += 1;
+        return "business";
+      },
+    });
+    const token = await tokenFor(uniqueWorkspace());
+    const exact = wavBytes({ durationMs: 600_000 });
+    expect(exact.byteLength).toBe(44 + 600 * 32_000);
+    const response = await call(app, "POST", JUDGEMENT_PATH, { token, raw: exact });
+    expect(response.status).toBe(200);
+    expect(calls).toBe(1);
+  });
+
+  it("多一個取樣就拒絕；長度由實際 data 位元組數算，不信標頭宣稱的值", async () => {
+    let calls = 0;
+    const app = appWithJudgement({
+      judge: () => {
+        calls += 1;
+        return "business";
+      },
+    });
+    const token = await tokenFor(uniqueWorkspace());
+    const oneMore = wavBytes({ dataBytes: 600 * 32_000 + 2 });
+    const tooLong = await call<{ error?: { code?: string; message?: string } }>(app, "POST", JUDGEMENT_PATH, {
+      token,
+      raw: oneMore,
+    });
+    expect(errorEnvelope(tooLong)).toMatchObject({
+      status: 400,
+      code: "bad_request",
+      message: "單段音訊超過 10 分鐘",
+    });
+    // 同一份內容把標頭 data size 改成只宣稱 1 秒：仍要用實際 10 分鐘+1 取樣拒絕。
+    new DataView(oneMore.buffer, oneMore.byteOffset, oneMore.byteLength).setUint32(40, 32_000, true);
+    const lyingHeader = await call<{ error?: { code?: string; message?: string } }>(app, "POST", JUDGEMENT_PATH, {
+      token,
+      raw: oneMore,
+    });
+    expect(errorEnvelope(lyingHeader)).toMatchObject({
+      status: 400,
+      code: "bad_request",
+      message: "單段音訊超過 10 分鐘",
+    });
+    expect(calls).toBe(0);
+    expect(await quotaUsage()).toEqual({ audioMs: 0, tokens: 0 });
   });
 
   it("上游回 200 但內容不完整：回不確定，依實際用量扣額度", async () => {
@@ -315,6 +500,48 @@ describe("POST /v1/recordings/:recordingId/call-judgement", () => {
     expect(response.body).toEqual({ result: "CALL_JUDGEMENT_RESULT_UNCERTAIN" });
     expect(await quotaUsage()).toEqual({ audioMs: 0, tokens: 777 });
   });
+
+  it("標頭立刻到、內容很晚才到且是完整的私人答案：時限涵蓋讀完內容，逾時回 502、額度 0、不採用晚到答案", async () => {
+    const personal = EVAL_FIXTURE.find((row) => row.id === "C24") as EvalFixtureRow;
+    const payload = JSON.stringify({
+      answers: geminiAnswersFromRow(personal),
+      usage: { total_tokens: 77, total_input_tokens: 77, total_output_tokens: 0 },
+    });
+    const app = makeApp({
+      providers: realJudgementProviders(delayedJsonBodyFetch(150, payload), {
+        attempts: 1,
+        requestTimeoutMs: 10,
+      }),
+    });
+    const token = await tokenFor(uniqueWorkspace());
+    const startedAt = Date.now();
+    const response = await call<{ error?: { code?: string } }>(app, "POST", JUDGEMENT_PATH, {
+      token,
+      raw: wavBytes(),
+    });
+    expect(Date.now() - startedAt).toBeLessThan(1_000);
+    expect(response.status).toBe(502);
+    expect(response.body.error?.code).toBe("upstream_unavailable");
+    expect(JSON.stringify(response.body)).not.toContain("PERSONAL");
+    expect(await quotaUsage()).toEqual({ audioMs: 0, tokens: 0 });
+  });
+
+  it("內容永遠不結束：同樣逾時回 502、額度 0", async () => {
+    const app = makeApp({
+      providers: realJudgementProviders(delayedJsonBodyFetch(null, ""), {
+        attempts: 1,
+        requestTimeoutMs: 10,
+      }),
+    });
+    const token = await tokenFor(uniqueWorkspace());
+    const response = await call<{ error?: { code?: string } }>(app, "POST", JUDGEMENT_PATH, {
+      token,
+      raw: wavBytes(),
+    });
+    expect(response.status).toBe(502);
+    expect(response.body.error?.code).toBe("upstream_unavailable");
+    expect(await quotaUsage()).toEqual({ audioMs: 0, tokens: 0 });
+  }, 2_000);
 
   it("逾時、5xx、429、連線中斷：現有上游錯誤，不扣殘留額度，也絕不回私人", async () => {
     const failures: readonly [string, () => FakeReply, { readonly requestTimeoutMs?: number }][] = [
