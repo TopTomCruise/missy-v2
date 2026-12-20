@@ -60,6 +60,16 @@ fun ContactsSection(
     modifier: Modifier = Modifier,
     onAdd: (() -> Unit)? = null,
 ) {
+    if (contacts.isEmpty() && onAdd == null) {
+        Row(
+            modifier.fillMaxWidth().heightIn(min = MissySizes.minTouch).testTag("contacts-empty"),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            T1Text("聯絡人", MissyType.label, MissyColors.textSecondary, Modifier.weight(1f))
+            Meta("還沒有聯絡人")
+        }
+        return
+    }
     Column(modifier.fillMaxWidth().testTag("contacts-section"), verticalArrangement = Arrangement.spacedBy(MissySpacing.x8)) {
         Row(
             Modifier.fillMaxWidth().heightIn(min = MissySizes.minTouch),
