@@ -6,7 +6,11 @@ import com.toptomcruise.missy.v2.CallJudgementResult
 import com.toptomcruise.missy.v2.Draft
 import com.toptomcruise.missy.v2.DraftState
 import com.toptomcruise.missy.v2.LetterChannel
+import com.toptomcruise.missy.v2.LetterField
 import com.toptomcruise.missy.v2.PendingStatus
+import com.toptomcruise.missy.v2.Suggestion
+import com.toptomcruise.missy.v2.SuggestionState
+import com.toptomcruise.missy.v2.brandFact
 import com.toptomcruise.missy.v2.SegmentState
 import com.toptomcruise.missy.v2.TodoDueSource
 import com.toptomcruise.missy.v2.TodoDueState
@@ -19,7 +23,9 @@ import com.toptomcruise.missy.v2.data.handoff.HandoffSource
 import com.toptomcruise.missy.v2.data.judgement.CallJudgementOutcome
 import com.toptomcruise.missy.v2.data.upload.processingWork
 import com.toptomcruise.missy.v2.draft
+import com.toptomcruise.missy.v2.fieldOwnership
 import com.toptomcruise.missy.v2.letter
+import com.toptomcruise.missy.v2.letterParagraph
 import com.toptomcruise.missy.v2.pendingQuestion
 import com.toptomcruise.missy.v2.recordingSegment
 import com.toptomcruise.missy.v2.segmentUploadResponse
@@ -27,8 +33,12 @@ import com.toptomcruise.missy.v2.summary
 import com.toptomcruise.missy.v2.todoCard
 import com.toptomcruise.missy.v2.todoDue
 import com.toptomcruise.missy.v2.transcriptSegment
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -106,11 +116,17 @@ class CallJudgementProjectionTest : AccountSwitchTestBase() {
         val linesBefore = account.vault.transcriptLines(processed.recordingId)
         val metaBefore = account.vault.missingRanges(processed.recordingId)
         val labelBefore = account.vault.callLabel(processed.recordingId)
+        val letterId = draftBefore.lettersList.first().letterId
+        account.vault.renameSpeaker(processed.recordingId, "講者 1", "還原講者")
+        account.draftEditor.setLetterDraftText(letterId, LetterField.LETTER_FIELD_BODY, "還原信稿")
+        account.vault.setSetting("draft_snooze:${processed.draftId}", "9999999999999")
+        account.vault.setSetting("deal_new_name:${processed.draftId}", "還原案名")
         assertTrue(linesBefore.isNotEmpty())
 
         val token = account.repository.markPrivateCall(processed.draftId)
         assertNotNull(token)
         assertNull(account.vault.draftRow(processed.draftId))
+        assertTrue(account.vault.isDraftDeleted(processed.draftId))
         assertTrue(account.vault.transcriptLines(processed.recordingId).isEmpty())
         assertNull(account.vault.callLabel(processed.recordingId))
         assertNull(account.vault.processing(processed.recordingId))
@@ -120,10 +136,15 @@ class CallJudgementProjectionTest : AccountSwitchTestBase() {
 
         clock.now += 3_999
         assertTrue(account.repository.restorePrivateCall(token!!))
+        assertFalse("復原要清掉已刪除記號", account.vault.isDraftDeleted(processed.draftId))
         assertEquals(draftBefore, account.vault.draft(processed.draftId))
         assertEquals(linesBefore, account.vault.transcriptLines(processed.recordingId))
         assertEquals(metaBefore, account.vault.missingRanges(processed.recordingId))
         assertEquals(labelBefore, account.vault.callLabel(processed.recordingId))
+        assertEquals("還原講者", account.vault.speakerNames(processed.recordingId)["講者 1"])
+        assertEquals("還原信稿", account.draftEditor.letterDraftText(letterId, LetterField.LETTER_FIELD_BODY))
+        assertEquals("9999999999999", account.vault.setting("draft_snooze:${processed.draftId}"))
+        assertEquals("還原案名", account.vault.setting("deal_new_name:${processed.draftId}"))
         assertNotNull(account.vault.processing(processed.recordingId))
         assertNull(account.vault.callJudgement(processed.recordingId)?.manualPrivateAtMs)
         assertEquals(CallJudgementOutcome.PERSONAL, account.vault.callJudgement(processed.recordingId)?.result)
@@ -184,6 +205,189 @@ class CallJudgementProjectionTest : AccountSwitchTestBase() {
         assertEquals(CallJudgementOutcome.PERSONAL, row?.result)
         assertNotNull(row?.judgedAtMs)
         assertNotNull(row?.manualPrivateAtMs)
+    }
+
+    @Test
+    fun `審查重現：標私人過四秒後補拉不會把草稿建回來，快照已釋放`() = runBlocking {
+        val app = launchApp()
+        app.signIn(HandoffFixtures.WORKSPACE)
+        val account = app.currentAccount()
+        val processed = acceptAndProcess(app, account, "refresh", CallJudgementResult.CALL_JUDGEMENT_RESULT_PERSONAL)
+        account.draftEditor.markRefreshNeeded(processed.draftId)
+        val token = account.repository.markPrivateCall(processed.draftId)!!
+        assertNull(account.vault.draftRow(processed.draftId))
+        assertTrue(account.vault.isDraftDeleted(processed.draftId))
+        clock.now += 4_001
+        assertTrue(account.draftEditor.refreshPendingDrafts())
+        assertNull("補拉不得把私人草稿建回來", account.vault.draftRow(processed.draftId))
+        assertTrue("已刪除記號要留著擋後續寫回", account.vault.isDraftDeleted(processed.draftId))
+        assertNull(account.repository.draft(processed.draftId).first())
+        assertTrue("逾時後草稿刷新記號也要清掉", account.vault.pendingRefreshDraftIds().isEmpty())
+        assertNull(account.vault.setting("draft_needs_refresh:${processed.draftId}"))
+        assertEquals("逾時後快照要釋放", 0, account.vault.pendingPrivateDeletionCountForTest())
+        assertFalse("逾時後不能再復原", account.repository.restorePrivateCall(token))
+    }
+
+    @Test
+    fun `四秒到期計時器自動釋放快照，不用等下一次操作`() = runBlocking {
+        val app = launchApp()
+        app.signIn(HandoffFixtures.WORKSPACE)
+        val account = app.currentAccount()
+        val processed = acceptAndProcess(app, account, "timer_release", CallJudgementResult.CALL_JUDGEMENT_RESULT_PERSONAL)
+        val token = account.repository.markPrivateCall(processed.draftId)!!
+        // 不推進假時鐘、也不呼叫其他 Vault 方法：只能靠 4 秒計時器自己釋放。
+        val deadline = System.currentTimeMillis() + 6_000
+        while (System.currentTimeMillis() < deadline && account.vault.pendingPrivateDeletionCountForTest() > 0) {
+            Thread.sleep(50)
+        }
+        assertEquals(0, account.vault.pendingPrivateDeletionCountForTest())
+        assertFalse("計時器到期後不能再復原", account.repository.restorePrivateCall(token))
+    }
+
+    @Test
+    fun `審查：講者與信稿內文及其他以這一場為鍵的資料標私人過四秒後都查不到`() = runBlocking {
+        val app = launchApp()
+        app.signIn(HandoffFixtures.WORKSPACE)
+        val account = app.currentAccount()
+        val processed = acceptAndProcess(app, account, "remnants", CallJudgementResult.CALL_JUDGEMENT_RESULT_PERSONAL)
+        val vault = account.vault
+        val draftId = processed.draftId
+        val recordingId = processed.recordingId
+        val draft = vault.draft(draftId)
+        val letterId = draft.lettersList.first().letterId
+        val todoId = draft.todosList.first().todoId
+        val pendingId = draft.pendingList.first().pendingId
+        val suggestionId = "suggestion_$draftId"
+        val factId = "fact_$draftId"
+        vault.saveSuggestion(
+            Suggestion.newBuilder()
+                .setWorkspaceId(HandoffFixtures.WORKSPACE)
+                .setSuggestionId(suggestionId)
+                .setLetterId(letterId)
+                .setBaseRevision(1)
+                .setField(LetterField.LETTER_FIELD_BODY)
+                .setOriginalText("原文")
+                .setProposedText("提議")
+                .setState(SuggestionState.SUGGESTION_STATE_PENDING)
+                .build(),
+        )
+        vault.saveBrandFact(
+            brandFact {
+                workspaceId = HandoffFixtures.WORKSPACE
+                brandFactId = factId
+                brandId = "brand_a"
+                this.pendingId = pendingId
+                text = "private fact"
+            },
+        )
+        vault.renameSpeaker(recordingId, "講者 1", "private-speaker")
+        vault.insertMeetingLabelIfAbsent(recordingId, "private-meeting", 1, 2)
+        account.draftEditor.setLetterDraftText(letterId, LetterField.LETTER_FIELD_BODY, "private-body")
+        val keys = listOf(
+            "letter_draft:$letterId:${LetterField.LETTER_FIELD_BODY.name}" to "private-body",
+            "letter_draft_owner:$letterId:${LetterField.LETTER_FIELD_BODY.name}" to "cm_private",
+            "draft_snooze:$draftId" to "9999999999999",
+            "deal_snooze:$draftId" to "9999999999999",
+            "deal_new_name:$draftId" to "private-deal",
+            "deal_new_name_owner:$draftId" to "cm_private",
+            "deal_last:$draftId" to """{"draftId":"$draftId"}""",
+            "draft_needs_refresh:$draftId" to "1",
+            "custom_$draftId" to "private custom",
+        )
+        keys.forEach { (key, value) -> vault.setSetting(key, value) }
+        assertEquals("private-speaker", vault.speakerNames(recordingId)["講者 1"])
+        assertEquals("private-body", account.draftEditor.letterDraftText(letterId, LetterField.LETTER_FIELD_BODY))
+
+        assertNotNull(account.repository.markPrivateCall(draftId))
+        assertTrue(vault.isDraftDeleted(draftId))
+        clock.now += 4_001
+        // 任何讀取都會先釋放到期快照，並再掃一次殘留。
+        assertEquals(0, vault.pendingPrivateDeletionCountForTest())
+        assertNull(account.draftEditor.refreshPendingDrafts().let { vault.draftRow(draftId) })
+
+        val checks: List<Pair<String, Any?>> = listOf(
+            "draftRow" to vault.draftRow(draftId),
+            "draftForRecording" to vault.draftForRecording(recordingId),
+            "letters" to vault.letters(draftId),
+            "suggestions" to vault.suggestions(draftId),
+            "todos" to vault.todos(draftId),
+            "pendings" to vault.pendingCards(draftId),
+            "brandFacts" to vault.brandFacts(draftId),
+            "transcriptLines" to vault.transcriptLines(recordingId),
+            "transcriptMeta" to vault.missingRanges(recordingId),
+            "speakerNames" to vault.speakerNames(recordingId),
+            "callLabel" to vault.callLabel(recordingId),
+            "meetingLabel" to vault.meetingLabel(recordingId),
+            "processing" to vault.processing(recordingId),
+            "dueReminders" to vault.dueReminders().filter { it.todoId == todoId },
+            "letterDraftText" to account.draftEditor.letterDraftText(letterId, LetterField.LETTER_FIELD_BODY),
+            "settings" to vault.settings().filterKeys { key ->
+                listOf(draftId, recordingId, letterId, todoId, pendingId, suggestionId, factId).any { key.contains(it) }
+            },
+        )
+        checks.forEach { (name, value) ->
+            val empty = when (value) {
+                null -> true
+                is Collection<*> -> value.isEmpty()
+                is Map<*, *> -> value.isEmpty()
+                is String -> value.isEmpty()
+                else -> false
+            }
+            assertTrue("$name 還留有私人資料：$value", empty)
+        }
+    }
+
+    @Test
+    fun `審查：在途補拉晚到不建回草稿，所有寫回路徑看到記號都丟掉`() = runBlocking {
+        val app = launchApp()
+        app.signIn(HandoffFixtures.WORKSPACE)
+        val account = app.currentAccount()
+        val processed = acceptAndProcess(app, account, "inflight", CallJudgementResult.CALL_JUDGEMENT_RESULT_PERSONAL)
+        val vault = account.vault
+        val draft = vault.draft(processed.draftId)
+        val fallback = cloud(HandoffFixtures.WORKSPACE).reference.fallback
+        val gate = CompletableDeferred<Unit>()
+        fallback.getDraftGate = gate
+        val callsBefore = fallback.getDraftCalls
+        val late = async(Dispatchers.Default) { account.draftEditor.refresh(processed.draftId) }
+        withTimeout(5_000) {
+            while (fallback.getDraftCalls == callsBefore) kotlinx.coroutines.delay(10)
+        }
+        assertNotNull(account.repository.markPrivateCall(processed.draftId))
+        gate.complete(Unit)
+        withTimeout(5_000) { late.await() }
+        assertNull("在途回應晚到也不得建回草稿", vault.draftRow(processed.draftId))
+
+        // 直接走各種 DraftEditor/Vault 寫回入口：記號還在就全部丟掉。
+        vault.saveDraft(draft)
+        vault.saveLetter(draft.lettersList.first())
+        vault.saveTodo(draft.todosList.first())
+        vault.savePending(vault.pendingCards(processed.draftId).firstOrNull() ?: com.toptomcruise.missy.v2.data.draft.PendingCard(draft.pendingList.first(), ""))
+        vault.saveSuggestion(
+            Suggestion.newBuilder()
+                .setSuggestionId("late_suggestion")
+                .setLetterId(draft.lettersList.first().letterId)
+                .setState(SuggestionState.SUGGESTION_STATE_PENDING)
+                .build(),
+        )
+        vault.appendTranscriptLine(processed.recordingId, 0, 0, "講者 1", 0, 1, "遲到的逐字稿")
+        vault.saveTranscriptMeta(processed.recordingId, 1, 1, "", 1)
+        vault.renameSpeaker(processed.recordingId, "講者 1", "遲到的講者")
+        vault.insertCallLabelIfAbsent(processed.recordingId, "INCOMING", "遲到標籤")
+        vault.insertMeetingLabelIfAbsent(processed.recordingId, "遲到行程", 1, 2)
+        vault.putProcessing(processed.recordingId, "UPLOADING", "")
+        vault.setSetting("draft_snooze:${processed.draftId}", "9999999999999")
+        vault.setSetting("letter_draft:${draft.lettersList.first().letterId}:BODY", "遲到的信稿")
+        account.draftEditor.markRefreshNeeded(processed.draftId)
+        assertNull(vault.draftRow(processed.draftId))
+        assertTrue(vault.letters(processed.draftId).isEmpty())
+        assertTrue(vault.todos(processed.draftId).isEmpty())
+        assertTrue(vault.transcriptLines(processed.recordingId).isEmpty())
+        assertTrue(vault.speakerNames(processed.recordingId).isEmpty())
+        assertNull(vault.callLabel(processed.recordingId))
+        assertNull(vault.meetingLabel(processed.recordingId))
+        assertNull(vault.processing(processed.recordingId))
+        assertTrue(vault.settings().keys.none { it.contains(processed.draftId) || it.contains(draft.lettersList.first().letterId) })
     }
 
     private data class Processed(val recordingId: String, val draftId: String)

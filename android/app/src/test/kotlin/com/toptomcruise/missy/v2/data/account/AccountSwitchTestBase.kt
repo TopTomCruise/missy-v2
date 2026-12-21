@@ -223,6 +223,8 @@ abstract class AccountSwitchTestBase {
         }
 
         override suspend fun getDraft(draftId: String): com.toptomcruise.missy.v2.Draft = request {
+            reference.fallback.getDraftCalls++
+            reference.fallback.getDraftGate?.await()
             reference.getDraft(draftId)
         }
 

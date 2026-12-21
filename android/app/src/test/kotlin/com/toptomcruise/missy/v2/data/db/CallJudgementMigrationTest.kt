@@ -92,6 +92,7 @@ class CallJudgementMigrationTest {
         MissyDatabase.Schema.migrate(driver, 8, MissyDatabase.Schema.version).value
 
         assertTrue(hasTable(driver, "call_judgement"), "升級後要補上 call_judgement")
+        assertTrue(hasTable(driver, "deleted_draft"), "升級後要補上 deleted_draft 記號表")
         val columns = columns(driver, "call_judgement")
         assertEquals(listOf("recording_id", "result", "judged_at", "manual_private_at"), columns)
         val upgraded = Vault(MissyDatabase(driver), clock, { ZoneId.of("Asia/Taipei") })

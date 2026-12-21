@@ -38,6 +38,8 @@ class ProcessingCoordinator(
 
     suspend fun process(recordingId: String): ProcessOutcome {
         val session = vault.session(recordingId) ?: return ProcessOutcome.NothingToDo
+        // 票 #233：已標成私人刪除的場次不再上傳或重建草稿。
+        if (vault.isRecordingDraftDeleted(recordingId)) return ProcessOutcome.NothingToDo
         vault.putProcessing(recordingId, PHASE_UPLOADING, "")
         // 票 #233：助手交來的通話在轉逐字稿前先判斷（已存聯絡人已在收件時記好，直接沿用）。
         // 失敗類別也算結果，重試只照既有上傳重試，不重複判斷、不擋整理。

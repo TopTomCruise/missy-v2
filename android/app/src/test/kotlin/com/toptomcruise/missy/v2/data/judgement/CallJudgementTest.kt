@@ -15,7 +15,11 @@ import com.toptomcruise.missy.v2.data.handoff.HandoffFixtures
 import com.toptomcruise.missy.v2.data.handoff.HandoffProtocol
 import com.toptomcruise.missy.v2.data.handoff.HandoffSegment
 import com.toptomcruise.missy.v2.data.handoff.HandoffSource
+import com.toptomcruise.missy.v2.data.net.ApiClient
 import com.toptomcruise.missy.v2.data.net.ApiException
+import com.toptomcruise.missy.v2.data.net.CloudApi
+import com.toptomcruise.missy.v2.data.net.DeviceIdProvider
+import com.toptomcruise.missy.v2.data.net.TokenProvider
 import com.toptomcruise.missy.v2.data.testDatabase
 import com.toptomcruise.missy.v2.data.testVault
 import com.toptomcruise.missy.v2.data.tempDir
@@ -36,11 +40,15 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.IOException
 import java.io.RandomAccessFile
 import java.nio.ByteBuffer
+import java.net.ServerSocket
+import java.net.Socket
 import java.nio.ByteOrder
+import java.util.concurrent.atomic.AtomicReference
 
 /**
  * 票 #233 第一支：助手交來的通話在轉逐字稿前先判斷，結果只留類別與時間；
@@ -403,6 +411,93 @@ class CallJudgementTest {
     }
 
     @Test
+    fun `判斷收到三開頭也記成失敗類別，照常整理`() = runBlocking {
+        val stored = accept()
+        api.judgementResponse = { throw ApiException("bad_request", 307, "轉址不跟隨") }
+        prepareUpload(stored.recordingId)
+
+        assertTrue(coordinator.process(stored.recordingId) is ProcessOutcome.Ready)
+
+        assertEquals(CallJudgementOutcome.FAILED, vault.callJudgement(stored.recordingId)?.result)
+        assertEquals(2, api.uploads.size)
+        assertNotNull(vault.draftForRecording(stored.recordingId))
+    }
+
+    @Test
+    fun `判斷總期限二十秒涵蓋完整回應，延遲二十五秒仍在時限內放行整理`() = runBlocking {
+        val stored = accept()
+        prepareUpload(stored.recordingId)
+        val server = ServerSocket(0)
+        val accepted = AtomicReference<Socket?>()
+        val body = """{"result":"CALL_JUDGEMENT_RESULT_PERSONAL"}""".toByteArray()
+        val worker = Thread({
+            runCatching {
+                val socket = server.accept()
+                accepted.set(socket)
+                socket.use { s ->
+                    // 讀完請求（含音檔本文）後先回標頭，本文延遲 25 秒才送：測總期限涵蓋讀完整份回應。
+                    val input = s.getInputStream()
+                    val header = ByteArrayOutputStream()
+                    while (!header.toString(Charsets.ISO_8859_1.name()).contains("\r\n\r\n")) {
+                        val byte = input.read()
+                        if (byte < 0) return@use
+                        header.write(byte)
+                    }
+                    val head = header.toString(Charsets.ISO_8859_1.name())
+                    val contentLength = Regex("(?i)content-length:\\s*(\\d+)")
+                        .find(head)?.groupValues?.get(1)?.toIntOrNull() ?: 0
+                    var remaining = contentLength
+                    val buffer = ByteArray(8192)
+                    while (remaining > 0) {
+                        val read = input.read(buffer, 0, minOf(buffer.size, remaining))
+                        if (read < 0) return@use
+                        remaining -= read
+                    }
+                    val output = s.getOutputStream()
+                    output.write(
+                        ("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n" +
+                            "Content-Length: ${body.size}\r\nConnection: close\r\n\r\n").toByteArray(),
+                    )
+                    output.flush()
+                    Thread.sleep(25_000)
+                    runCatching { output.write(body); output.flush() }
+                }
+            }
+        }, "slow-judgement-server").apply { isDaemon = true; start() }
+        try {
+            val real = ApiClient(
+                "http://127.0.0.1:${server.localPort}",
+                TokenProvider { "session-token" },
+                DeviceIdProvider { "dev_test" },
+            )
+            val wrapped = object : CloudApi by api {
+                override suspend fun judgeCall(recordingId: String, audio: ByteArray) =
+                    real.judgeCall(recordingId, audio)
+            }
+            val slow = ProcessingCoordinator(
+                vault = vault,
+                api = wrapped,
+                uploader = SegmentUploader(wrapped) { vault.rememberedTerms() },
+                clock = clock,
+                timezone = { "Asia/Taipei" },
+                online = { true },
+            )
+            val startedAt = System.nanoTime()
+            val outcome = slow.process(stored.recordingId)
+            val elapsedMs = (System.nanoTime() - startedAt) / 1_000_000
+            assertTrue(outcome is ProcessOutcome.Ready, "整理要照常完成：$outcome")
+            assertEquals(CallJudgementOutcome.TIMEOUT, vault.callJudgement(stored.recordingId)?.result)
+            assertTrue(elapsedMs in 19_000..22_000, "20 秒總期限要涵蓋讀完整份回應（實際 ${elapsedMs}ms）")
+            assertEquals(2, api.uploads.size)
+            assertNotNull(vault.draftForRecording(stored.recordingId))
+        } finally {
+            runCatching { accepted.get()?.close() }
+            runCatching { server.close() }
+            worker.interrupt()
+        }
+    }
+
+    @Test
     fun `判斷失敗只記一次並照常走上傳重試`() = runBlocking {
         val stored = accept()
         api.judgementResponse = { throw ApiException("upstream_unavailable", 502, "上游失敗") }
@@ -514,6 +609,22 @@ class CallJudgementTest {
             driver.close()
             directory.deleteRecursively()
         }
+    }
+
+    @Test
+    fun `到期清理刪逐字稿沿用同一條路，也清掉講者與場次為鍵的設定`() {
+        val recordingId = "rec_retention_same_path"
+        vault.appendTranscriptLine(recordingId, 0, 0, "講者 1", 0, 100, "到期逐字稿")
+        vault.renameSpeaker(recordingId, "講者 1", "到期講者")
+        vault.insertCallLabelIfAbsent(recordingId, "INCOMING", "到期標籤")
+        vault.setSetting("note:$recordingId", "到期私人設定")
+
+        vault.deleteTranscript(recordingId)
+
+        assertTrue(vault.transcriptLines(recordingId).isEmpty())
+        assertTrue(vault.speakerNames(recordingId).isEmpty())
+        assertNull(vault.callLabel(recordingId))
+        assertNull(vault.setting("note:$recordingId"))
     }
 
     private fun header(dataBytes: Int): ByteArray {

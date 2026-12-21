@@ -57,7 +57,6 @@ import com.toptomcruise.missy.v2.data.handoff.Handoff
 import com.toptomcruise.missy.v2.data.handoff.StoredHandoffOwnership
 import com.toptomcruise.missy.v2.data.judgement.CallJudgementOutcome
 import com.toptomcruise.missy.v2.data.judgement.CallJudgementRecord
-import com.toptomcruise.missy.v2.data.db.PrivateDraftSnapshot
 import com.toptomcruise.missy.v2.data.domain.SourcePanel
 import com.toptomcruise.missy.v2.data.draft.DraftEditor
 import com.toptomcruise.missy.v2.data.draft.LetterActionAvailability
@@ -267,29 +266,43 @@ class MissyRepository(
 
     // ------------------------------------------------------------ 票 #233 通話判斷與手動標成私人
 
-    private data class PrivateUndo(val snapshot: PrivateDraftSnapshot, val expiresAtMs: Long)
-    private val privateUndos = mutableMapOf<String, PrivateUndo>()
+    private val privateUndoJobs = mutableMapOf<String, Job>()
+    private val privateUndoLock = Any()
     private var privateUndoCounter = 0L
 
     fun callJudgement(recordingId: String): CallJudgementRecord? = vault.callJudgement(recordingId)
 
-    /** 標成私人：草稿與逐字稿同一個交易刪掉，4 秒內可用回傳的 token 復原。 */
+    /**
+     * 標成私人：走 Vault 唯一完整刪除路徑並寫「已刪除」記號，4 秒內可用回傳 token 復原。
+     * 到期由計時器立即釋放完整快照並再清一次殘留，不等下一次操作。
+     */
     fun markPrivateCall(draftId: String): String? {
         val now = clock.nowMs()
-        privateUndos.entries.removeAll { it.value.expiresAtMs < now }
-        val snapshot = vault.markDraftPrivate(draftId, now) ?: return null
-        privateUndoCounter += 1
-        val token = "${PRIVATE_CALL_UNDO_PREFIX}$privateUndoCounter"
-        privateUndos[token] = PrivateUndo(snapshot, now + com.toptomcruise.missy.v2.designsystem.MissySnackbarTiming.UNDOABLE_MILLIS)
+        vault.expirePrivateDeletions(now)
+        val token = synchronized(privateUndoLock) { "${PRIVATE_CALL_UNDO_PREFIX}${++privateUndoCounter}" }
+        val expiresAt = now + com.toptomcruise.missy.v2.designsystem.MissySnackbarTiming.UNDOABLE_MILLIS
+        if (!vault.beginPrivateDeletion(draftId, token, now, expiresAt)) return null
+        val job = scope.launch(Dispatchers.Default) {
+            try {
+                delay(com.toptomcruise.missy.v2.designsystem.MissySnackbarTiming.UNDOABLE_MILLIS)
+                vault.forceExpirePrivateDeletion(token)
+                homeRevision.value += 1
+            } finally {
+                synchronized(privateUndoLock) { privateUndoJobs.remove(token) }
+            }
+        }
+        synchronized(privateUndoLock) {
+            privateUndoJobs[token]?.cancel()
+            privateUndoJobs[token] = job
+        }
         homeRevision.value += 1
         return token
     }
 
     fun restorePrivateCall(token: String): Boolean {
-        val entry = privateUndos.remove(token) ?: return false
-        if (clock.nowMs() > entry.expiresAtMs) return false
-        val restored = vault.restorePrivateDraft(entry.snapshot)
-        if (restored) homeRevision.value += 1
+        synchronized(privateUndoLock) { privateUndoJobs.remove(token) }?.cancel()
+        val restored = vault.restorePrivateDeletion(token, clock.nowMs())
+        homeRevision.value += 1
         return restored
     }
 
@@ -1492,6 +1505,7 @@ class MissyRepository(
 
     private fun snapshotHome(): HomeUi {
         val nowMs = clock.nowMs()
+        vault.expirePrivateDeletions(nowMs)
         val sessions = vault.allSessions()
         // 錄音槽先從場次獨立算，不經過任何草稿 payload。
         val live = RecordingRuntime.live.value?.takeIf { it.workspaceId == workspaceId }

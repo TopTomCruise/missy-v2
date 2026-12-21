@@ -84,6 +84,31 @@ class CallJudgementApiClientTest {
     }
 
     @Test
+    fun `判斷請求不跟隨任何轉址，三開頭一律當失敗且第二台伺服器收不到音檔`() = runBlocking {
+        val second = MockWebServer()
+        second.start()
+        try {
+            listOf(301, 302, 303, 307, 308).forEach { code ->
+                server.enqueue(
+                    MockResponse()
+                        .setResponseCode(code)
+                        .addHeader("Location", second.url("/steal").toString()),
+                )
+                val failure = runCatching { api.judgeCall("rec_judge", byteArrayOf(1, 2, 3, 4)) }.exceptionOrNull()
+                val apiFailure = failure as? ApiException
+                assertTrue(apiFailure != null, "$code 要當失敗：$failure")
+                assertEquals(code, apiFailure!!.status)
+                val request = server.takeRequest(2, TimeUnit.SECONDS)
+                assertTrue(request != null && request.bodySize == 4L, "$code 第一次請求有原始音檔")
+                assertFalse(apiFailure.isUnauthorized, "判斷請求不跟隨轉址")
+                assertEquals(null, second.takeRequest(200, TimeUnit.MILLISECONDS), "$code 第二台伺服器不能收到任何請求")
+            }
+        } finally {
+            second.shutdown()
+        }
+    }
+
+    @Test
     fun `讀取逾時標成逾時，不是一般沒網路`() {
         val fastTimeout = ApiClient.defaultHttp().newBuilder()
             .readTimeout(100, TimeUnit.MILLISECONDS)

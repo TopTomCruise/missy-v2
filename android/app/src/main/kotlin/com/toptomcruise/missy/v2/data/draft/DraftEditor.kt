@@ -1920,6 +1920,10 @@ class DraftEditor(
 
     /** 上次補拉沒成功（斷線、5xx）：下次開這份草稿時再補一次。 */
     suspend fun refreshIfNeeded(draftId: String): Boolean {
+        if (vault.isDraftDeleted(draftId)) {
+            vault.clearSetting(refreshKey(draftId))
+            return true
+        }
         if (!needsRefresh(draftId)) return false
         return try {
             refresh(draftId)
@@ -1935,6 +1939,10 @@ class DraftEditor(
     suspend fun refreshPendingDrafts(): Boolean {
         var all = true
         for (draftId in vault.pendingRefreshDraftIds()) {
+            if (vault.isDraftDeleted(draftId)) {
+                vault.clearSetting(refreshKey(draftId))
+                continue
+            }
             if (!refreshIfNeeded(draftId)) all = false
         }
         return all
@@ -1945,6 +1953,7 @@ class DraftEditor(
      * 只有這個函式負責「立刻補拉」；失敗記號留著，下次開稿再由 [refreshIfNeeded] 補。
      */
     suspend fun refreshIfMarkedAndIdle(draftId: String): Boolean {
+        if (vault.isDraftDeleted(draftId)) return false
         if (!needsRefresh(draftId)) return false
         if (vault.legacyWrites().any { draftIdOf(it) == draftId && it.status == LegacyWriteStatus.PENDING }) return false
         // 送出中或等復原的卡不能用補拉蓋掉；等它被送出、失敗或復原後再補這一張。
@@ -1963,7 +1972,8 @@ class DraftEditor(
         }
     }
 
-    fun needsRefresh(draftId: String): Boolean = vault.setting(refreshKey(draftId)) == "1"
+    fun needsRefresh(draftId: String): Boolean =
+        !vault.isDraftDeleted(draftId) && vault.setting(refreshKey(draftId)) == "1"
 
     /**
      * 斷線（雲端可能沒收下）是「留在原地等重試」，不是「回去對一次雲端」。
@@ -1986,6 +1996,7 @@ class DraftEditor(
         vault.legacyWrite(clientMutationId)?.let { draftIdOf(it) }
 
     fun markRefreshNeeded(draftId: String) {
+        if (vault.isDraftDeleted(draftId)) return
         vault.setSetting(refreshKey(draftId), "1")
     }
 
@@ -2344,6 +2355,7 @@ class DraftEditor(
      * 只有停住（被拒）的實體可以把雲端內容換成新的已確認版本，後面照順序重算畫面。
      */
     suspend fun refresh(draftId: String) {
+        if (vault.isDraftDeleted(draftId)) return
         // 這份草稿還有樂觀歸案在佇列裡：先不和雲端舊歸屬對撞，等回執或衝突處理完再補。
         if (vault.legacyWritesForSyncEntity(draftId).any { it.route == MutationRoute.DRAFT_ASSIGN && it.status == LegacyWriteStatus.PENDING }) {
             markRefreshNeeded(draftId)
@@ -2352,8 +2364,11 @@ class DraftEditor(
         // 先記下「這一刻之後的卡要以雲端為準」：GET 途中被殺或斷網，下次仍會重補。
         markRefreshNeeded(draftId)
         val server = api.getDraft(draftId)
+        // 在途期間已被標成私人刪除：晚到的雲端快照直接丟掉，不重建草稿。
+        if (vault.isDraftDeleted(draftId)) return
         // 記號跟新內容在同一個交易清；GET 前先留，途中被殺或斷網才會再補。
-        vault.saveDraftPrepared { mergeFromServer(draftId, server) }
+        vault.saveDraftPrepared(draftId) { mergeFromServer(draftId, server) }
+        if (vault.isDraftDeleted(draftId)) return
         // 補拉確認這封信已經不在雲端：收掉沒有入口的失敗動作。
         // 本機稿（打的字）不動：那個版本還沒確認成功，信被刪掉也要留給使用者。
         val serverLetters = server.lettersList.map { it.letterId }.toSet()
