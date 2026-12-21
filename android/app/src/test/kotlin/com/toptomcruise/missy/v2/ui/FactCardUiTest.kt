@@ -10,6 +10,7 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -316,7 +317,7 @@ class FactCardUiTest {
     }
 
     @Test
-    fun 多張待決希望卡時只有第一張是實心主鈕() {
+    fun 多張待決希望卡時動作都是次要_案子頁唯一實心主鈕是更新狀況() {
         seedFacts(
             listOf(
                 confirmedFact(confirmedId, "五店：第一階段展店範圍"),
@@ -336,18 +337,18 @@ class FactCardUiTest {
             },
         ).fetchSemanticsNodes()
         assertEquals("同一屏只能有一顆實心主鈕：${primaryNodes.size}", 1, primaryNodes.size)
-        assertEquals(
-            "第一張待決希望卡才是實心主鈕",
-            "主要動作",
-            compose.onNodeWithTag("fact-action:PROMOTE:bfact_hope_a").fetchSemanticsNode()
-                .config.getOrNull(SemanticsProperties.StateDescription),
+        // 票 #224：案子頁唯一實心主鈕是「更新狀況」，希望卡動作是次要膠囊。
+        assertTrue(
+            "唯一實心主鈕要是更新狀況",
+            compose.onAllNodes(hasTestTag("status-update-open")).fetchSemanticsNodes().isNotEmpty(),
         )
-        assertEquals(
-            "第二張待決希望卡應是次要膠囊",
-            null,
-            compose.onNodeWithTag("fact-action:PROMOTE:bfact_hope_b").fetchSemanticsNode()
-                .config.getOrNull(SemanticsProperties.StateDescription),
-        )
+        for (tag in listOf("fact-action:PROMOTE:bfact_hope_a", "fact-action:PROMOTE:bfact_hope_b")) {
+            assertEquals(
+                "希望卡動作應是次要膠囊：$tag",
+                null,
+                compose.onNodeWithTag(tag).fetchSemanticsNode().config.getOrNull(SemanticsProperties.StateDescription),
+            )
+        }
     }
 
     @Test

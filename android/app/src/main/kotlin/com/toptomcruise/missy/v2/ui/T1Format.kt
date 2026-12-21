@@ -24,6 +24,13 @@ object T1Format {
         return "${local.monthValue}月${local.dayOfMonth}日（${weekdays[local.dayOfWeek.value - 1]}）"
     }
 
+    /** 更新狀況的來源時間，例如 12月22日（二）15:58；依注入的時區算。 */
+    fun dateTime(ms: Long, zone: ZoneId): String {
+        val local = Instant.ofEpochMilli(ms).atZone(zone)
+        val clock = String.format(Locale.TAIWAN, "%02d:%02d", local.hour, local.minute)
+        return "${local.monthValue}月${local.dayOfMonth}日（${weekdays[local.dayOfWeek.value - 1]}）$clock"
+    }
+
     /** 只有日期的字串（YYYY-MM-DD 換算後）不經過時區，直接在畫面上寫當地日期。 */
     fun date(date: java.time.LocalDate): String =
         "${date.monthValue}月${date.dayOfMonth}日（${weekdays[date.dayOfWeek.value - 1]}）"

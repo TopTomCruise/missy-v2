@@ -130,6 +130,12 @@ enum class T1StateId(val group: String, val label: String) {
     S27("S", "個案頁・待辦"),
     S27H("S", "個案頁・待辦滑動中"),
     S27U("S", "個案頁・待辦復原提示"),
+    S28("S", "更新狀況・空白輸入"),
+    S29("S", "更新狀況・貼上長文"),
+    S30("S", "更新狀況・整理中"),
+    S31("S", "更新狀況・看不出要更新什麼"),
+    S32("S", "更新狀況・斷網・可重試"),
+    S33("S", "更新狀況・離開時有未送出的內容"),
 
     G1("G", "客戶來信・Gmail 未連接"),
     G2("G", "Gmail 已連接・設定"),
@@ -388,6 +394,45 @@ data class DealFactView(
     val actions: FactActionAvailability = FactActionAvailability.None,
     /** 連網送出中或被拒（等重試）；null＝沒有要畫的同步列。 */
     val sync: MutationSyncView? = null,
+)
+
+enum class StatusUpdateAlertUi { NONE, UNCLEAR, OFFLINE, FAILED, EXPIRED, TOO_LONG }
+
+/** 全螢幕「更新狀況」輸入畫面；text 是使用者當下打的原文，斷網／逾時／看不出都不清掉。 */
+data class StatusUpdateComposeView(
+    val dealId: String,
+    val text: String = "",
+    val alert: StatusUpdateAlertUi = StatusUpdateAlertUi.NONE,
+    val leaveConfirm: Boolean = false,
+)
+
+/** 案子頁上的「狀況更新／整理中…」卡片（S30）；不改案情與待辦。 */
+data class StatusUpdateProcessingView(
+    val dealId: String,
+    val text: String,
+    val timeLabel: String,
+)
+
+enum class DealUpdateItemKindUi { ADD_FACT, REPLACE_FACT, CLOSE_TODO }
+
+/** 一項建議：原句一律顯示文字，不當連結或指令。 */
+data class DealUpdateItemView(
+    val kind: DealUpdateItemKindUi,
+    val title: String,
+    val quote: String,
+    /** 建議取代的舊內容；沒有就 null。 */
+    val targetText: String? = null,
+    val dueLabel: String? = null,
+)
+
+/** 案子頁上的 pending 建議卡（S23）；B 之後加上逐項處理按鈕。 */
+data class DealUpdateCardView(
+    val suggestionId: String,
+    val dealId: String,
+    val timeLabel: String,
+    val quotes: List<String>,
+    val items: List<DealUpdateItemView>,
+    val previewTitle: String,
 )
 
 data class DealSummaryView(
@@ -1145,6 +1190,14 @@ interface T1Actions {
     fun openDeal(dealId: String) = Unit
     /** 案情頁返回品牌頁。 */
     fun backToBrand() = Unit
+    /** 票 #224：案子頁「更新狀況」：開輸入面板、打字／貼上、送出、離開確認。 */
+    fun openStatusUpdate(dealId: String) = Unit
+    fun setStatusUpdateText(text: String) = Unit
+    fun pasteStatusUpdate() = Unit
+    fun requestLeaveStatusUpdate() = Unit
+    fun keepEditingStatusUpdate() = Unit
+    fun discardStatusUpdate() = Unit
+    fun submitStatusUpdate() = Unit
     /** 希望卡上的「改成已確認」；右滑與按鈕同一個入口。 */
     fun promoteFact(factId: String) = Unit
     /** 希望卡上的「稍後」；左滑與按鈕同一個入口，明天 09:00（台北）再問。 */
@@ -1227,6 +1280,10 @@ data class T1Ui(
     val brandPage: BrandPageView? = null,
     /** 個案頁（S9）的案情卡；目前開著的那一案，沒開就是 null。 */
     val dealPage: DealSummaryView? = null,
+    /** 票 #224：更新狀況的全螢幕輸入、送出中與待處理建議卡。 */
+    val statusCompose: StatusUpdateComposeView? = null,
+    val statusProcessing: StatusUpdateProcessingView? = null,
+    val dealUpdates: List<DealUpdateCardView> = emptyList(),
     /** 票 #230：新增／編輯聯絡人全頁；null＝不在編輯頁。 */
     val contactEditor: ContactEditorView? = null,
     /** 票 #230：信稿收件人選單；草稿未確認品牌時 null。 */

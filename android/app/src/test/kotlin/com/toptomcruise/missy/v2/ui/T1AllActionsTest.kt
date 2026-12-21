@@ -358,6 +358,13 @@ class T1AllActionsTest {
         override fun backToBrand() = record("backToBrand")
         override fun promoteFact(factId: String) = record("promoteFact:$factId")
         override fun snoozeFact(factId: String) = record("snoozeFact:$factId")
+        override fun openStatusUpdate(dealId: String) = record("openStatusUpdate:$dealId")
+        override fun setStatusUpdateText(text: String) = record("setStatusUpdateText")
+        override fun pasteStatusUpdate() = record("pasteStatusUpdate")
+        override fun requestLeaveStatusUpdate() = record("requestLeaveStatusUpdate")
+        override fun keepEditingStatusUpdate() = record("keepEditingStatusUpdate")
+        override fun discardStatusUpdate() = record("discardStatusUpdate")
+        override fun submitStatusUpdate() = record("submitStatusUpdate")
         override fun retryFactAction(clientMutationId: String): Boolean {
             record("retryFactAction:$clientMutationId")
             return true

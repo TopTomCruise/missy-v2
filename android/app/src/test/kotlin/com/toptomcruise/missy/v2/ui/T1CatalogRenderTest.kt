@@ -182,6 +182,12 @@ class T1CatalogRenderTest {
         T1StateId.S9F -> "客戶希望"
         T1StateId.S27, T1StateId.S27H -> "整理 POS 欄位對照表寄給林經理"
         T1StateId.S27U -> "已完成"
+        T1StateId.S28 -> "貼上 LINE、Email，或打一句"
+        T1StateId.S29 -> "林經理 12/22 15:42"
+        T1StateId.S30 -> "整理中…"
+        T1StateId.S31 -> "看不出要更新什麼"
+        T1StateId.S32 -> "沒有網路，內容還在"
+        T1StateId.S33 -> "要放棄這段內容嗎？"
         T1StateId.G1 -> "連接 Gmail，讓 Missy 讀這家客戶的來信"
         T1StateId.G2 -> "已連接"
         T1StateId.G3 -> "Gmail 授權已過期"
@@ -574,6 +580,24 @@ class T1CatalogRenderTest {
 
     @Test
     fun s27u() = render(T1StateId.S27U)
+
+    @Test
+    fun s28() = render(T1StateId.S28)
+
+    @Test
+    fun s29() = render(T1StateId.S29)
+
+    @Test
+    fun s30() = render(T1StateId.S30)
+
+    @Test
+    fun s31() = render(T1StateId.S31)
+
+    @Test
+    fun s32() = render(T1StateId.S32)
+
+    @Test
+    fun s33() = render(T1StateId.S33)
 
     @Test
     fun g1() = render(T1StateId.G1)

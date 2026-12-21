@@ -352,6 +352,8 @@ class MissyRepository(
     private fun bumpCallMatch() { callMatchRevision.value = callMatchRevision.value + 1 }
     /** 事實動作（改成已確認、稍後）只在記憶體：開始、送出、成功或被拒都要讓品牌頁重畫。 */
     private val factRevision = deals?.factRevision ?: MutableStateFlow(0L)
+    /** 更新狀況（建議清單、送出中、套用）只在記憶體：變了就要讓案子頁重畫。 */
+    private val updateRevision = deals?.updateRevision ?: MutableStateFlow(0L)
     private val snoozeJobs = java.util.concurrent.ConcurrentHashMap<String, Job>()
 
     // ------------------------------------------------------------ 票 #233 通話判斷與手動標成私人
@@ -526,6 +528,7 @@ class MissyRepository(
         vault.settingsFlow(),
         brandCatalogRevision,
         factRevision,
+        updateRevision,
         editor.onlineRevision,
         clockTick,
         online,
@@ -551,6 +554,23 @@ class MissyRepository(
     }.onStart {
         scope.launch(Dispatchers.IO) { runCatching { deals?.refreshBrand(brandId) } }
     }.flowOn(Dispatchers.IO)
+
+    // ---------------------------------------------------------------- 更新狀況（票 #224）
+
+    fun dealUpdateSuggestions(dealId: String): List<com.toptomcruise.missy.v2.DealUpdateSuggestion> =
+        deals?.dealUpdateSuggestions(dealId).orEmpty()
+
+    suspend fun refreshDealUpdates(dealId: String): Boolean = deals?.refreshDealUpdates(dealId) == true
+
+    suspend fun submitDealUpdate(
+        dealId: String,
+        text: String,
+        requestId: String,
+    ): com.toptomcruise.missy.v2.data.deal.DealUpdateSubmitResult =
+        deals?.submitDealUpdate(dealId, text, requestId)
+            ?: com.toptomcruise.missy.v2.data.deal.DealUpdateSubmitResult.Failed(
+                com.toptomcruise.missy.v2.data.deal.DealUpdateFailure.OTHER,
+            )
 
     // ---------------------------------------------------------------- 案情事實（票 #58）
 

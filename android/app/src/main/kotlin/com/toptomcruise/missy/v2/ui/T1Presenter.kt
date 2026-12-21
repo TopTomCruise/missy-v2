@@ -31,8 +31,12 @@ import org.json.JSONObject
 import com.toptomcruise.missy.v2.data.deal.CrossBrandRetry
 import com.toptomcruise.missy.v2.data.deal.DealAssignmentRetry
 import com.toptomcruise.missy.v2.data.deal.DealAssignKind
+import com.toptomcruise.missy.v2.data.deal.DealUpdateFailure
+import com.toptomcruise.missy.v2.data.deal.DealUpdateSubmitResult
 import com.toptomcruise.missy.v2.data.deal.FactActionKind
 import com.toptomcruise.missy.v2.data.deal.NewBrandStart
+import com.toptomcruise.missy.v2.data.deal.dealUpdateRequestId
+import com.toptomcruise.missy.v2.data.draft.toEpochMs
 import com.toptomcruise.missy.v2.data.state.DealFactState
 import com.toptomcruise.missy.v2.data.state.DealFactUi
 import com.toptomcruise.missy.v2.data.time.Clock
@@ -107,6 +111,9 @@ private const val GMAIL_CANCELLED_MESSAGE = "沒有連上 Gmail，原本的狀�
 private const val GMAIL_AUTH_FAILED_MESSAGE = "Google 授權沒有成功，再試一次就好。"
 /** 本機草稿「稍後」的復原快訊用這個前綴；不是同步 mutation id。 */
 private const val DRAFT_SNOOZE_UNDO_PREFIX = "draft-snooze:"
+/** 票 #224：更新狀況輸入上限與契約 CreateDealUpdateRequest.text 相同（1–4000 字）。 */
+private const val MAX_STATUS_UPDATE_CHARS = 4_000
+
 /** 希望卡「稍後」：明天 09:00 台北時間再問，由手機換算成絕對時間。 */
 private val FACT_SNOOZE_ZONE: ZoneId = ZoneId.of("Asia/Taipei")
 private const val FACT_SNOOZE_HOUR = 9
@@ -127,6 +134,11 @@ class T1Presenter(
     private val zone: ZoneId = ZoneId.systemDefault(),
     /** 票 #230：測試可注入會失敗的聯絡人本機儲存；正式路徑走 repository 的 Vault。 */
     private val contactStore: ContactStore? = null,
+    /** 票 #224：只有按「貼上」才讀剪貼簿；啟動與聚焦都不讀。 */
+    private val clipboardText: () -> String? = {
+        val manager = context.applicationContext.getSystemService(Context.CLIPBOARD_SERVICE) as? android.content.ClipboardManager
+        manager?.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(context.applicationContext)?.toString()
+    },
 ) : T1Actions {
     private val _ui = MutableStateFlow(T1Ui())
     val ui: StateFlow<T1Ui> = _ui.asStateFlow()
@@ -161,6 +173,25 @@ class T1Presenter(
     private var brandPage: BrandPageUi? = null
     /** 個案頁（S9）正在看哪一案；返回品牌或回首頁就清掉。 */
     private var openedDealId: String? = null
+
+    // ------------------------------------------------------------ 票 #224 更新狀況
+    private data class StatusDraft(
+        var text: String,
+        var alert: StatusUpdateAlertUi = StatusUpdateAlertUi.NONE,
+        var leaveConfirm: Boolean = false,
+    )
+    private data class StatusSending(
+        val dealId: String,
+        val text: String,
+        val atMs: Long,
+        val requestId: String,
+        val token: Long,
+    )
+    private var statusComposeDealId: String? = null
+    private val statusDrafts = mutableMapOf<String, StatusDraft>()
+    private val statusSending = mutableMapOf<String, StatusSending>()
+    private val statusEpoch = mutableMapOf<String, Int>()
+    private var statusRequestSeq = 0L
     private var mailPickerOpen = false
     private var mailPickerLetterId: String? = null
     private var mailPickerRowIndex: Int? = null
@@ -305,6 +336,11 @@ class T1Presenter(
         brandPage = null
         brandId.value = null
         openedDealId = null
+        statusComposeDealId = null
+        statusDrafts.clear()
+        statusSending.clear()
+        statusEpoch.clear()
+        statusRequestSeq = 0
         contactEditor.reset()
         mailPickerOpen = false
         mailPickerLetterId = null
@@ -511,6 +547,23 @@ class T1Presenter(
             null
         }
         val dealView = openedDealId?.let { id -> brandView?.deals?.firstOrNull { it.dealId == id } }
+        val currentDealId = openedDealId
+        val statusComposeView = statusComposeDealId
+            ?.takeIf { it == currentDealId && _ui.value.screen == T1Screen.Deal }
+            ?.let { id ->
+                statusDrafts[id]?.let { draft ->
+                    StatusUpdateComposeView(
+                        dealId = id,
+                        text = draft.text,
+                        alert = draft.alert,
+                        leaveConfirm = draft.leaveConfirm,
+                    )
+                }
+            }
+        val statusProcessingView = currentDealId?.let { id ->
+            statusSending[id]?.let { StatusUpdateProcessingView(id, it.text, T1Format.dateTime(it.atMs, zone)) }
+        }
+        val updateCards = currentDealId?.let { id -> dealUpdateCards(id, dealView) }.orEmpty()
         _ui.value = _ui.value.copy(
             home = homeView.copy(
                 microphoneDenied = micDenied || (homeView.recording?.error != null),
@@ -521,6 +574,9 @@ class T1Presenter(
             draft = draftView,
             brandPage = emptyBrandView ?: brandView,
             dealPage = dealView,
+            statusCompose = statusComposeView,
+            statusProcessing = statusProcessingView,
+            dealUpdates = updateCards,
             contactEditor = contactEditor.state,
             mailContacts = buildMailContacts(draftView),
             due = due?.let(::toDue),
@@ -1643,6 +1699,7 @@ class T1Presenter(
             brandId.value = null
             brandPage = null
             openedDealId = null
+            statusComposeDealId = null
             _ui.value = _ui.value.copy(
                 screen = T1Screen.Home,
                 sheet = null,
@@ -1903,6 +1960,7 @@ class T1Presenter(
             clearMailTransient()
             this.brandId.value = brandId
             openedDealId = null
+            statusComposeDealId = null
             _ui.value = _ui.value.copy(
                 screen = T1Screen.Brand,
                 sheet = null,
@@ -1919,6 +1977,7 @@ class T1Presenter(
         contactEditor.runAfterGuard {
             clearMailTransient()
             openedDealId = dealId
+            statusComposeDealId = null
             val deal = _ui.value.brandPage?.deals?.firstOrNull { it.dealId == dealId }
             _ui.value = _ui.value.copy(
                 screen = T1Screen.Deal,
@@ -1927,6 +1986,12 @@ class T1Presenter(
                 pagerIndex = null,
                 dealPage = deal,
             )
+            rebuild()
+            repository?.let { data ->
+                boundScope.launch {
+                    runCatching { data.refreshDealUpdates(dealId) }
+                }
+            }
         }
     }
 
@@ -1934,6 +1999,7 @@ class T1Presenter(
         contactEditor.runAfterGuard {
             clearMailTransient()
             openedDealId = null
+            statusComposeDealId = null
             _ui.value = _ui.value.copy(
                 screen = T1Screen.Brand,
                 sheet = null,
@@ -1942,6 +2008,173 @@ class T1Presenter(
                 dealPage = null,
             )
             rebuild()
+        }
+    }
+
+    // ------------------------------------------------------------ 票 #224 更新狀況
+
+    override fun openStatusUpdate(dealId: String) {
+        if (dealId.isBlank() || statusSending.containsKey(dealId)) return
+        val draft = statusDrafts[dealId] ?: StatusDraft("")
+        statusDrafts[dealId] = draft.copy(leaveConfirm = false)
+        statusComposeDealId = dealId
+        rebuild()
+    }
+
+    override fun setStatusUpdateText(text: String) {
+        val dealId = statusComposeDealId ?: return
+        val draft = statusDrafts[dealId] ?: return
+        if (draft.text == text) return
+        statusDrafts[dealId] = draft.copy(text = text, alert = StatusUpdateAlertUi.NONE, leaveConfirm = false)
+        rebuild()
+    }
+
+    override fun pasteStatusUpdate() {
+        val dealId = statusComposeDealId ?: return
+        val draft = statusDrafts[dealId] ?: return
+        val pasted = clipboardText().orEmpty()
+        if (pasted.isBlank()) {
+            notice("剪貼簿沒有文字")
+            return
+        }
+        statusDrafts[dealId] = draft.copy(text = pasted, alert = StatusUpdateAlertUi.NONE, leaveConfirm = false)
+        rebuild()
+    }
+
+    override fun requestLeaveStatusUpdate() {
+        val dealId = statusComposeDealId ?: return
+        val draft = statusDrafts[dealId] ?: return
+        if (draft.text.isBlank()) {
+            statusDrafts.remove(dealId)
+            statusComposeDealId = null
+        } else {
+            statusDrafts[dealId] = draft.copy(leaveConfirm = true)
+        }
+        rebuild()
+    }
+
+    override fun keepEditingStatusUpdate() {
+        val dealId = statusComposeDealId ?: return
+        val draft = statusDrafts[dealId] ?: return
+        statusDrafts[dealId] = draft.copy(leaveConfirm = false)
+        rebuild()
+    }
+
+    override fun discardStatusUpdate() {
+        val dealId = statusComposeDealId ?: return
+        statusDrafts.remove(dealId)
+        statusComposeDealId = null
+        rebuild()
+    }
+
+    override fun submitStatusUpdate() {
+        val data = repository ?: return
+        val dealId = statusComposeDealId ?: return
+        val draft = statusDrafts[dealId] ?: return
+        if (statusSending.containsKey(dealId)) return
+        val text = draft.text.trim()
+        if (text.isEmpty()) return
+        if (text.length > MAX_STATUS_UPDATE_CHARS) {
+            statusDrafts[dealId] = draft.copy(alert = StatusUpdateAlertUi.TOO_LONG, leaveConfirm = false)
+            rebuild()
+            return
+        }
+        val epoch = statusEpoch[dealId] ?: 0
+        val requestId = dealUpdateRequestId(data.workspaceId, dealId, text, epoch)
+        val token = ++statusRequestSeq
+        statusSending[dealId] = StatusSending(dealId, text, clock.nowMs(), requestId, token)
+        statusComposeDealId = null
+        rebuild()
+        boundScope.launch {
+            val result = try {
+                data.submitDealUpdate(dealId, text, requestId)
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                DealUpdateSubmitResult.Failed(DealUpdateFailure.OTHER)
+            }
+            if (repository !== data || _boundWorkspace.value != data.workspaceId) return@launch
+            if (statusSending[dealId]?.token != token) return@launch
+            statusSending.remove(dealId)
+            val current = statusDrafts[dealId] ?: draft.copy(text = text)
+            when (result) {
+                is DealUpdateSubmitResult.Suggested -> {
+                    statusDrafts.remove(dealId)
+                    statusEpoch[dealId] = epoch + 1
+                }
+                DealUpdateSubmitResult.NoSuggestion -> {
+                    statusDrafts[dealId] = current.copy(
+                        text = current.text.ifBlank { text },
+                        alert = StatusUpdateAlertUi.UNCLEAR,
+                        leaveConfirm = false,
+                    )
+                    if (_ui.value.screen == T1Screen.Deal && openedDealId == dealId) statusComposeDealId = dealId
+                }
+                is DealUpdateSubmitResult.Failed -> {
+                    if (result.failure == DealUpdateFailure.EXPIRED) statusEpoch[dealId] = epoch + 1
+                    statusDrafts[dealId] = current.copy(
+                        text = current.text.ifBlank { text },
+                        alert = statusAlert(result.failure),
+                        leaveConfirm = false,
+                    )
+                    if (_ui.value.screen == T1Screen.Deal && openedDealId == dealId) statusComposeDealId = dealId
+                }
+            }
+            rebuild()
+        }
+    }
+
+    private fun statusAlert(failure: DealUpdateFailure): StatusUpdateAlertUi = when (failure) {
+        DealUpdateFailure.NETWORK, DealUpdateFailure.TIMEOUT -> StatusUpdateAlertUi.OFFLINE
+        DealUpdateFailure.EXPIRED -> StatusUpdateAlertUi.EXPIRED
+        else -> StatusUpdateAlertUi.FAILED
+    }
+
+    private fun dealUpdateCards(dealId: String, deal: DealSummaryView?): List<DealUpdateCardView> {
+        val suggestions = repository?.dealUpdateSuggestions(dealId).orEmpty()
+        if (suggestions.isEmpty()) return emptyList()
+        val facts = deal?.facts.orEmpty().associateBy { it.factId }
+        val todos = deal?.todos.orEmpty().associateBy { it.todoId }
+        return suggestions.map { suggestion ->
+            val items = suggestion.itemsList.map { item ->
+                when {
+                    item.hasAddFact() -> DealUpdateItemView(
+                        kind = DealUpdateItemKindUi.ADD_FACT,
+                        title = item.addFact.text,
+                        quote = item.addFact.quote,
+                    )
+                    item.hasReplaceFact() -> DealUpdateItemView(
+                        kind = DealUpdateItemKindUi.REPLACE_FACT,
+                        title = item.replaceFact.text,
+                        quote = item.replaceFact.quote,
+                        targetText = facts[item.replaceFact.factId]?.text,
+                    )
+                    item.hasCloseTodo() -> {
+                        val todo = todos[item.closeTodo.todoId]
+                        DealUpdateItemView(
+                            kind = DealUpdateItemKindUi.CLOSE_TODO,
+                            title = todo?.text ?: "這張待辦已不在這個案子",
+                            quote = item.closeTodo.quote,
+                            dueLabel = todo?.dueLabel,
+                        )
+                    }
+                    else -> DealUpdateItemView(DealUpdateItemKindUi.ADD_FACT, "", "")
+                }
+            }
+            val quotes = items.map { it.quote.trim() }.filter { it.isNotEmpty() }.distinct()
+            val timeMs = if (suggestion.hasCreatedAt()) suggestion.createdAt.toEpochMs() else clock.nowMs()
+            val previewTitle = items.firstOrNull { it.kind == DealUpdateItemKindUi.ADD_FACT || it.kind == DealUpdateItemKindUi.REPLACE_FACT }
+                ?.title?.ifBlank { null }
+                ?: items.firstOrNull()?.title?.ifBlank { null }
+                ?: "更新建議"
+            DealUpdateCardView(
+                suggestionId = suggestion.suggestionId,
+                dealId = dealId,
+                timeLabel = T1Format.dateTime(timeMs, zone),
+                quotes = quotes,
+                items = items,
+                previewTitle = previewTitle,
+            )
         }
     }
 

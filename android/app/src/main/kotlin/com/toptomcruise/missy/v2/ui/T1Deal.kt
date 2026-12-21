@@ -991,6 +991,10 @@ private enum class FactStage { Confirmed, Hope, Snoozed, Failed }
 @Composable
 fun DealScreen(ui: T1Ui, actions: T1Actions) {
     val deal = ui.dealPage ?: return
+    if (ui.statusCompose?.dealId == deal.dealId) {
+        StatusUpdateComposeScreen(ui, actions)
+        return
+    }
     val brandName = ui.brandPage?.brandDisplayName.orEmpty()
     Box(Modifier.fillMaxSize().background(MissyColors.canvas)) {
         Column(Modifier.fillMaxSize()) {
@@ -1030,16 +1034,28 @@ fun DealScreen(ui: T1Ui, actions: T1Actions) {
                 if (deal.facts.isEmpty()) {
                     Meta("還沒有事實")
                 }
-                val primaryHopeId = deal.facts.firstOrNull { fact ->
-                    fact.state == DealFactStateUi.CUSTOMER_HOPE && fact.asksNow && fact.sync == null
-                }?.factId
                 Column(
                     modifier = Modifier.fillMaxWidth(),
                     verticalArrangement = Arrangement.spacedBy(MissySpacing.x12),
                 ) {
                     deal.facts.forEach { fact ->
                         key(fact.factId) {
-                            DealFactCard(fact, actions, primary = fact.factId == primaryHopeId)
+                            DealFactCard(fact, actions, primary = false)
+                        }
+                    }
+                }
+                ui.statusProcessing?.takeIf { it.dealId == deal.dealId }?.let { processing ->
+                    DealUpdateProcessingCard(processing)
+                }
+                if (ui.dealUpdates.isNotEmpty()) {
+                    Column(
+                        modifier = Modifier.fillMaxWidth().testTag("deal-updates"),
+                        verticalArrangement = Arrangement.spacedBy(MissySpacing.x16),
+                    ) {
+                        ui.dealUpdates.forEachIndexed { index, card ->
+                            key(card.suggestionId) {
+                                DealUpdateCard(card, primary = index == 0)
+                            }
                         }
                     }
                 }
@@ -1065,6 +1081,18 @@ fun DealScreen(ui: T1Ui, actions: T1Actions) {
                             }
                         }
                     }
+                }
+                if (ui.dealUpdates.isEmpty() && ui.statusProcessing == null) {
+                    PrimaryPillButton(
+                        text = "更新狀況",
+                        onClick = { actions.openStatusUpdate(deal.dealId) },
+                        fill = true,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = MissySpacing.x4)
+                            .testTag("status-update-open")
+                            .semantics { stateDescription = "主要動作" },
+                    )
                 }
                 ui.brandPage?.let { page ->
                     ContactsSection(
