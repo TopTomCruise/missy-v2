@@ -790,8 +790,9 @@ class MissyRepository(
     private fun reconcileCallMatch(draftId: String) {
         val row = vault.draftRow(draftId) ?: return
         val match = vault.localCallMatch(row.recording_id) ?: return
-        if (match.chosenBrandId != null) return
+        if (match.chosenBrandId != null && match.brandOverrideFrom == null) return
         val brandId = vault.draft(draftId)?.let(::confirmedBrandOf) ?: return
+        if (brandId == match.chosenBrandId) return
         vault.updateLocalCallMatch(match.copy(chosenBrandId = brandId))
         bumpCallMatch()
     }
@@ -800,8 +801,9 @@ class MissyRepository(
         val drafts = vault.allDrafts().mapNotNull { runCatching { vault.draft(it.draft_id) }.getOrNull() }
         var changed = false
         for (match in vault.allLocalCallMatches()) {
-            if (match.chosenBrandId != null) continue
+            if (match.chosenBrandId != null && match.brandOverrideFrom == null) continue
             val brandId = drafts.firstOrNull { it.recordingId == match.recordingId }?.let(::confirmedBrandOf) ?: continue
+            if (brandId == match.chosenBrandId) continue
             vault.updateLocalCallMatch(match.copy(chosenBrandId = brandId))
             changed = true
         }
