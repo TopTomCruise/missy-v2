@@ -25,6 +25,8 @@ data class CardOcrFields(
     val mobile: CardOcrField? = null,
     /** Explicitly marked extension (分機/ext/轉/#), a candidate string: leading zeros are kept. */
     val extension: CardOcrField? = null,
+    val lineName: CardOcrField? = null,
+    val taxId: CardOcrField? = null,
     val website: CardOcrField? = null,
     val address: CardOcrField? = null,
 )

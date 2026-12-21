@@ -14,6 +14,9 @@
     <uses-permission android:name="android.permission.READ_CALENDAR" />
     <!-- 票 #257：待錄到點精確叫醒（沿用 V0 的安裝時權限，不是執行時敏感權限）。 -->
     <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
+    <!-- 票 #192：掃描名片時拍照；照片只寫 App 自己的 cache，不上傳。 -->
+    <uses-permission android:name="android.permission.CAMERA" />
+    <uses-feature android:name="android.hardware.camera" android:required="false" />
 
     <!-- 票 #181：通話結束後小 app（recorder-helper）把 16 kHz 單聲道 WAV 交進來。
          權限是 signature：只有同一把 key 簽的小 app 送得到這裡，其他 App 一律被系統擋。 -->
@@ -56,6 +59,17 @@
         <activity
             android:name=".ui.T1TestHostActivity"
             android:exported="false" />
+
+        <!-- 票 #192：系統相機寫名片暫存照的 FileProvider；只開 cache/ocr-card。 -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.ocr.fileprovider"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/ocr_file_paths" />
+        </provider>
 
         <!-- 前景收音；錄音中不上傳，停止後才排 WorkManager（recording.proto）。 -->
         <service
