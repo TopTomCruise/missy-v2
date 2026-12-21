@@ -50,6 +50,8 @@ class CalendarCoordinator(
     private val _changes = MutableStateFlow(0L)
     /** 每次行事曆狀態／快照有更新就遞增，讓首頁的下一場跟著同一份狀態重算。 */
     internal val changes: StateFlow<Long> = _changes.asStateFlow()
+    /** 成功套用新快照後通知待錄重排鬧鐘（改時間、刪除）。 */
+    internal var onCalendarApplied: (() -> Unit)? = null
 
     private var allowed = false
     private var generation = 0L
@@ -218,11 +220,13 @@ class CalendarCoordinator(
             if (!grantedNow()) return@withContext false
             Result.success(ReadSuccess(calendars, events, now))
         } catch (cancelled: CancellationException) { throw cancelled } catch (error: Throwable) { Result.failure(error) }
-        synchronized(lock) {
+        val applied = synchronized(lock) {
             if (!grantedNow()) { reconcilePermissionLocked(autoRead = false); return@withContext false }
             if (!allowed || request.generation != generation || selected.keys.toSet() != request.selectedIds) return@withContext false
             result.fold(onSuccess = { applySuccessLocked(it); true }, onFailure = { applyFailureLocked(it); false })
         }
+        if (applied) onCalendarApplied?.invoke()
+        applied
     }
 
     private fun reconcilePermissionLocked(autoRead: Boolean) {
@@ -378,6 +382,7 @@ class CalendarCoordinator(
             } catch (error: Throwable) {
                 Result.failure(error)
             }
+            var applied = false
             val again = synchronized(lock) {
                 if (!grantedNow()) {
                     reconcilePermissionLocked(autoRead = false)
@@ -396,7 +401,7 @@ class CalendarCoordinator(
                     }
                 } else {
                     result.fold(
-                        onSuccess = { applySuccessLocked(it) },
+                        onSuccess = { applySuccessLocked(it); applied = true },
                         onFailure = { applyFailureLocked(it) },
                     )
                     if (rerun) true else {
@@ -405,6 +410,7 @@ class CalendarCoordinator(
                     }
                 }
             }
+            if (applied) onCalendarApplied?.invoke()
             if (!again) return
         }
     }

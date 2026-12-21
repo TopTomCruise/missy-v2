@@ -4,10 +4,14 @@ import android.app.Application
 import android.app.Notification
 import android.app.NotificationManager
 import android.content.Context
+import android.content.Intent
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.toptomcruise.missy.v2.MainActivity
 import com.toptomcruise.missy.v2.data.armed.ArmedUnrecordedReason
+import com.toptomcruise.missy.v2.notificationOpensArmed
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -40,6 +44,24 @@ class ArmedNotifierTest {
         assertTrue(texts.any { it.contains("超過開始 2 分鐘") })
         assertTrue(texts.any { it.contains("不允許背景開麥克風") })
         assertTrue(posted.filter { it.extras.getString(Notification.EXTRA_TITLE) == "這次沒有錄音" }.size == 3)
+    }
+
+    @Test
+    fun `未錄通知經不公開入口點回待錄頁`() {
+        notifier.unrecorded("work|ev1|0", "晴禾", "14:00", ArmedUnrecordedReason.READ_FAILED)
+        val posted = shadowOf(manager).allNotifications.single()
+        val open = shadowOf(posted.contentIntent).savedIntent
+        assertEquals("com.toptomcruise.missy.v2.NotificationEntry", open.component?.className)
+        assertTrue(open.getBooleanExtra("com.toptomcruise.missy.v2.extra.OPEN_ARMED", false))
+    }
+
+    @Test
+    fun `只有不公開通知入口帶 extra 才開待錄頁`() {
+        val direct = Intent(app, MainActivity::class.java).putExtra(ArmedNotifier.EXTRA_OPEN_ARMED, true)
+        assertFalse(notificationOpensArmed(direct))
+        val entry = Intent().setClassName(app, "com.toptomcruise.missy.v2.NotificationEntry").putExtra(ArmedNotifier.EXTRA_OPEN_ARMED, true)
+        assertTrue(notificationOpensArmed(entry))
+        assertFalse(notificationOpensArmed(Intent().setClassName(app, "com.toptomcruise.missy.v2.NotificationEntry")))
     }
 
     @Test

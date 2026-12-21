@@ -20,8 +20,13 @@ import com.toptomcruise.missy.v2.data.calendar.CalendarSource
 import com.toptomcruise.missy.v2.data.calendar.DeviceCalendar
 import com.toptomcruise.missy.v2.data.db.Vault
 import com.toptomcruise.missy.v2.data.draft.DraftEditor
+import com.toptomcruise.missy.v2.data.platform.DeviceSurfaces
+import com.toptomcruise.missy.v2.data.platform.DraftNotifier
 import com.toptomcruise.missy.v2.data.platform.NetworkMonitor
+import com.toptomcruise.missy.v2.data.platform.ReminderNotifier
+import com.toptomcruise.missy.v2.data.platform.SurfaceOwnership
 import com.toptomcruise.missy.v2.data.recording.RecorderState
+import com.toptomcruise.missy.v2.data.reminder.ReminderAlarms
 import com.toptomcruise.missy.v2.data.recording.RecordingRecovery
 import com.toptomcruise.missy.v2.data.recording.RecordingRuntime
 import com.toptomcruise.missy.v2.data.recording.RecordingService
@@ -279,7 +284,61 @@ class ArmedRepositoryTest {
         assertNull(other.setting(ArmedStore.KEY_CHOICES))
     }
 
-    private fun newRepo(v: Vault, cal: CalendarSource): MissyRepository {
+    @Test
+    fun `行事曆刷新改時間或刪除就重排待錄鬧鐘`() = runBlocking {
+        assertTrue(repository.enableArmed())
+        repository.toggleArmedEvent("work|ev1|0", true)
+        val alarmManager = shadowOf(context.getSystemService(AlarmManager::class.java))
+        assertTrue(alarmManager.scheduledAlarms.any { it.triggerAtTime == event.startMs })
+
+        val earlier = Instant.parse("2026-12-18T05:50:00Z").toEpochMilli()
+        source.events = listOf(event.copy(startMs = earlier, endMs = earlier + 3_600_000))
+        repository.refreshCalendar()
+        await { alarmManager.scheduledAlarms.any { it.triggerAtTime == earlier } }
+        assertTrue(alarmManager.scheduledAlarms.none { it.triggerAtTime == event.startMs })
+
+        source.events = emptyList()
+        repository.refreshCalendar()
+        await { alarmManager.scheduledAlarms.none { it.triggerAtTime == earlier } }
+        assertTrue(alarmManager.scheduledAlarms.any { it.triggerAtTime == Instant.parse("2026-12-18T16:00:00Z").toEpochMilli() })
+    }
+
+    @Test
+    fun `換帳號後舊帳號讀失敗不貼通知`() = runBlocking {
+        val repo = armedRepoWithSurfaces()
+        source.failure = IOException("provider down")
+        clock.now = Instant.parse("2026-12-18T06:00:00Z").toEpochMilli()
+        repo.onArmedAlarm(clock.now)
+        assertTrue("舊帳號的重讀失敗不可貼到新帳號的通知列", shadowOf(context.getSystemService(NotificationManager::class.java)).allNotifications.isEmpty())
+        assertTrue(drainServices().none { it.action == RecordingService.ACTION_START })
+    }
+
+    @Test
+    fun `換帳號後舊帳號讀成功也不送開錄`() = runBlocking {
+        val repo = armedRepoWithSurfaces()
+        clock.now = Instant.parse("2026-12-18T06:00:00Z").toEpochMilli()
+        repo.onArmedAlarm(clock.now)
+        assertTrue("舊帳號的重讀成功也不可送出開錄請求", drainServices().none { it.action == RecordingService.ACTION_START })
+        assertTrue(shadowOf(context.getSystemService(NotificationManager::class.java)).allNotifications.isEmpty())
+    }
+
+    private suspend fun armedRepoWithSurfaces(): MissyRepository {
+        val prefs = context.getSharedPreferences("armed_surfaces_${System.nanoTime()}", Context.MODE_PRIVATE)
+        val surfaces = DeviceSurfaces(DraftNotifier(context), ReminderNotifier(context), ReminderAlarms(context), SurfaceOwnership(prefs))
+        surfaces.switchTo("ws_a")
+        val otherVault = Vault(testDatabase(), clock, { taipei })
+        val repo = newRepo(otherVault, source, surfaces)
+        awaitCalendarReady(repo)
+        repo.setCalendarSelected("work", true)
+        await { repo.calendarSnapshot()?.events?.singleOrNull()?.title == title }
+        assertTrue(repo.enableArmed())
+        repo.toggleArmedEvent("work|ev1|0", true)
+        drainServices()
+        surfaces.switchTo("ws_b")
+        return repo
+    }
+
+    private fun newRepo(v: Vault, cal: CalendarSource, surfaces: DeviceSurfaces? = null): MissyRepository {
         val dir = TestDatabaseDirs.newDir("armed-repo-")
         cleanup += { dir.deleteRecursively() }
         val session = FakeSession("ws_a")
@@ -305,6 +364,7 @@ class ArmedRepositoryTest {
             recovery = RecordingRecovery(dir, v),
             scope = scope,
             zone = { taipei },
+            surfaces = surfaces,
             calendarSource = cal,
             calendarPermission = { true },
             storageAvailableBytes = { Long.MAX_VALUE / 4 },

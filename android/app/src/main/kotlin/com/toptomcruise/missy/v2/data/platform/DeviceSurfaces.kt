@@ -44,6 +44,9 @@ class DeviceSurfaces(
         return true
     }
 
+    @Synchronized
+    fun isCurrent(workspaceId: String): Boolean = current == workspaceId
+
     /** 完成一件待辦：收掉通知列上（這一組、這一件、這個期限日）那一則。 */
     @Synchronized
     fun cancelReminder(workspaceId: String, todoId: String, dueDate: String): Boolean =

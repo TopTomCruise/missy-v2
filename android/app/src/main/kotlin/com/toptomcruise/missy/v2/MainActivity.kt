@@ -13,6 +13,7 @@ import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import com.toptomcruise.missy.v2.data.AppContainer
 import com.toptomcruise.missy.v2.data.auth.GmailAuthorization
+import com.toptomcruise.missy.v2.data.platform.ArmedNotifier
 import com.toptomcruise.missy.v2.data.platform.DraftNotifier
 import com.toptomcruise.missy.v2.data.platform.ReminderNotifier
 import com.toptomcruise.missy.v2.designsystem.MissyTheme
@@ -122,6 +123,7 @@ class MainActivity : ComponentActivity() {
         }
         openDraftFromNotification(intent)
         openTodoFromNotification(intent)
+        openArmedFromNotification(intent)
         // App 啟動：排程以 Vault 現況為準（背景執行，不擋畫面）。
         container.requestReminderReschedule()
     }
@@ -132,6 +134,7 @@ class MainActivity : ComponentActivity() {
         // 通知只帶 draftId；點進來就開那一份，不退回「最新草稿」。
         openDraftFromNotification(intent)
         openTodoFromNotification(intent)
+        openArmedFromNotification(intent)
     }
 
     override fun onResume() {
@@ -160,6 +163,13 @@ class MainActivity : ComponentActivity() {
         presenter.openTodoById(todoId)
     }
 
+    /** 未錄通知只經不公開的通知入口開待錄頁；外部直接開 MainActivity 帶 extra 不生效。 */
+    private fun openArmedFromNotification(intent: Intent?) {
+        if (!notificationOpensArmed(intent)) return
+        intent?.removeExtra(ArmedNotifier.EXTRA_OPEN_ARMED)
+        presenter.openArmedPage()
+    }
+
     override fun onDestroy() {
         gmailAuthContinuation?.cancel()
         gmailAuthContinuation = null
@@ -173,3 +183,6 @@ internal fun notificationTodoId(intent: Intent?): String? {
     if (intent?.component?.className != ReminderNotifier.NOTIFICATION_ENTRY) return null
     return intent.getStringExtra(ReminderNotifier.EXTRA_TODO_ID)
 }
+
+internal fun notificationOpensArmed(intent: Intent?): Boolean =
+    intent?.component?.className == ReminderNotifier.NOTIFICATION_ENTRY && intent.getBooleanExtra(ArmedNotifier.EXTRA_OPEN_ARMED, false)

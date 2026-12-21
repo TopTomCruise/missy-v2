@@ -217,6 +217,13 @@ class MissyRepository(
     /** 讀取的行事曆：設定列的摘要、勾選清單與讀取失敗狀態都只看這一份。 */
     val calendar: StateFlow<CalendarSettingsUi> = calendarCoordinator.state
 
+    private val armedNotifier = ArmedNotifier(appContext).let { raw ->
+        object : com.toptomcruise.missy.v2.data.armed.ArmedNotifier {
+            private fun route(block: () -> Unit) { if (surfaces != null) surfaces.onlyFor(workspaceId, block) else block() }
+            override fun skipped(occurrenceKey: String, title: String, startClock: String) = route { raw.skipped(occurrenceKey, title, startClock) }
+            override fun unrecorded(occurrenceKey: String, title: String, startClock: String, reason: com.toptomcruise.missy.v2.data.armed.ArmedUnrecordedReason) = route { raw.unrecorded(occurrenceKey, title, startClock, reason) }
+        }
+    }
     private val armedRecording = ArmedRecordingCoordinator(vault, clock, zone, calendar = object : ArmedCalendar {
         override fun allowed() = calendarCoordinator.state.value.allowed
         override fun selectedCount() = calendarCoordinator.state.value.selectedCount
@@ -228,12 +235,13 @@ class MissyRepository(
     }, alarms = object : ArmedAlarms {
         override fun scheduleAt(epochMs: Long) { if (surfaces != null) surfaces.scheduleArmed(workspaceId, epochMs) else ReminderAlarms(appContext).scheduleArmedAt(epochMs) }
         override fun cancel() { if (surfaces != null) surfaces.cancelArmed(workspaceId) else ReminderAlarms(appContext).cancelArmed() }
-    }, notifier = ArmedNotifier(appContext), service = object : ArmedService {
+    }, notifier = armedNotifier, service = object : ArmedService {
         override fun armStandby() = RecordingService.arm(appContext)
         override fun leaveStandby() = RecordingService.leaveStandby(appContext)
         override fun capturing() = RecorderState.capturingFor(workspaceId) || RecordingRuntime.live.value?.workspaceId == workspaceId
         override fun standbyActive() = RecorderState.standbyFor(workspaceId)
         override fun startRecorder(meetingKey: String, autoStopAtMs: Long): Boolean {
+            if (surfaces != null && !surfaces.isCurrent(workspaceId)) return false
             val recordingId = "rec_" + java.util.UUID.randomUUID().toString().replace("-", "")
             RecordingRuntime.clearErrorFor(workspaceId); return RecordingService.startArmed(appContext, recordingId, workspaceId, meetingKey, autoStopAtMs)
         }
@@ -1345,6 +1353,7 @@ class MissyRepository(
     val dueReplies: StateFlow<Map<String, ReplyRecord>> = replies.asStateFlow()
 
     init {
+        calendarCoordinator.onCalendarApplied = { armedRecording.reschedule(clock.nowMs()) }
         // 重試換了新 id 就在排進佇列時記下（送出之前）：之後的回執一定對得到這一筆。
         editor.onReplyQueued = { entityId, clientMutationId, text ->
             rememberReply(ReplyRecord(entityId, text, clientMutationId))

@@ -57,8 +57,7 @@ fun SettingsScreen(ui: T1Ui, actions: T1Actions) {
                 title = "設定",
                 recording = ui.home.recording != null,
                 onBack = actions::closeSettings,
-                armed = ui.armed.enabled,
-                onArmed = actions::openArmedPage,
+                armed = ui.armed.enabled, onArmed = actions::openArmedPage,
             )
             Column(
                 Modifier
@@ -171,8 +170,7 @@ private fun ArmedSettingsRow(enabled: Boolean, actions: T1Actions) {
         Row(Modifier.fillMaxWidth().heightIn(min = MissySizes.rowMinHeight).clickable(role = Role.Button, onClick = actions::openArmedPage).padding(vertical = MissySpacing.x12).testTag("settings-armed"), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(MissySpacing.x12)) {
             Box(Modifier.size(36.dp).background(MissyColors.sunken, CircleShape), contentAlignment = Alignment.Center) { ArmedMicIcon(20.dp) }
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                T1Text("待錄", MissyType.titleRow)
-                T1Text(if (enabled) "今天已啟用" else "未啟用", MissyType.meta, MissyColors.textSecondary, modifier = Modifier.testTag("settings-armed-summary"))
+                T1Text("待錄", MissyType.titleRow); T1Text(if (enabled) "今天已啟用" else "未啟用", MissyType.meta, MissyColors.textSecondary, modifier = Modifier.testTag("settings-armed-summary"))
             }
             Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = null, tint = MissyColors.iconMuted)
         }

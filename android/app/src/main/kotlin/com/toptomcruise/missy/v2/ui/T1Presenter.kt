@@ -199,8 +199,7 @@ class T1Presenter(
     private var announcedNextUpdate: String? = null
     /** MainActivity 在使用者按「允許讀取」時提供系統權限視窗；Presenter 只收結果。 */
     var requestCalendarPermission: () -> Unit = {}
-    var requestArmedMicrophone: () -> Unit = {}
-    var requestArmedNotifications: () -> Unit = {}
+    var requestArmedMicrophone: () -> Unit = {}; var requestArmedNotifications: () -> Unit = {}
     private var pendingArmedEnable = false
     /** 目前帳號那一組的資料入口；沒登入就是 null，畫面只停在上面的登入卡。 */
     private var repository: MissyRepository? = null
@@ -960,30 +959,16 @@ class T1Presenter(
         calendarPage = CalendarPage.NONE; repository?.refreshCalendarPermission(); pullCalendarState(); repository?.refreshCalendar(); repository?.refreshArmed()
         _ui.value = _ui.value.copy(screen = T1Screen.Armed); rebuild()
     } }
-    override fun closeArmedPage() {
-        pendingArmedEnable = false; calendarPage = CalendarPage.NONE
-        _ui.value = _ui.value.copy(screen = if (_ui.value.screen == T1Screen.Armed) T1Screen.Settings else _ui.value.screen, settings = SettingsView()); rebuild()
-    }
+    override fun closeArmedPage() { pendingArmedEnable = false; calendarPage = CalendarPage.NONE; _ui.value = _ui.value.copy(screen = if (_ui.value.screen == T1Screen.Armed) T1Screen.Settings else _ui.value.screen, settings = SettingsView()); rebuild() }
     override fun enableArmed() {
         val data = repository ?: return
         if (_ui.value.screen != T1Screen.Armed) _ui.value = _ui.value.copy(screen = T1Screen.Armed, calendarPage = CalendarPage.NONE)
-        pendingArmedEnable = false; data.refreshCalendarPermission(); pullCalendarState()
-        if (data.armedBlocker() == null && !data.enableArmed()) notice("待錄沒有啟用")
-        data.refreshArmed(); rebuild()
+        pendingArmedEnable = false; data.refreshCalendarPermission(); pullCalendarState(); if (data.armedBlocker() == null && !data.enableArmed()) notice("待錄沒有啟用"); data.refreshArmed(); rebuild()
     }
     override fun disableArmed() { val data = repository ?: return; pendingArmedEnable = false; data.disableArmed(); notice("已停用待錄"); rebuild() }
-    override fun toggleArmedEvent(occurrenceKey: String, checked: Boolean) {
-        val title = repository?.toggleArmedEvent(occurrenceKey, checked) ?: return
-        notice(if (checked) "已勾選：$title" else "已取消勾選：$title"); rebuild()
-    }
-    override fun askArmedMicrophone() {
-        pendingArmedEnable = true
-        if (repository?.hasMicrophonePermission() == true) finishArmedPermission() else runCatching { requestArmedMicrophone.invoke() }
-    }
-    override fun askArmedNotifications() {
-        pendingArmedEnable = true
-        if (notificationsAllowedNow()) finishArmedPermission() else runCatching { requestArmedNotifications.invoke() }
-    }
+    override fun toggleArmedEvent(occurrenceKey: String, checked: Boolean) { val title = repository?.toggleArmedEvent(occurrenceKey, checked) ?: return; notice(if (checked) "已勾選：$title" else "已取消勾選：$title"); rebuild() }
+    override fun askArmedMicrophone() { pendingArmedEnable = true; if (repository?.hasMicrophonePermission() == true) finishArmedPermission() else runCatching { requestArmedMicrophone.invoke() } }
+    override fun askArmedNotifications() { pendingArmedEnable = true; if (notificationsAllowedNow()) finishArmedPermission() else runCatching { requestArmedNotifications.invoke() } }
     fun finishArmedPermission() {
         notificationsAllowed = notificationsAllowedNow(); repository?.refreshArmed(); val data = repository
         if (pendingArmedEnable && _ui.value.screen == T1Screen.Armed && data != null && data.armedBlocker() == null) { pendingArmedEnable = false; data.enableArmed(); data.refreshArmed() }

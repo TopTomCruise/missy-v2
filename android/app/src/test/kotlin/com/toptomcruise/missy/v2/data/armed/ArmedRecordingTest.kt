@@ -17,7 +17,7 @@ import org.junit.jupiter.api.Test
 
 /** 票 #257：待錄（先不接模型）的純規則＋協調器；時間、行事曆、通知、鬧鐘與錄音服務都是替身。 */
 class ArmedRecordingTest {
-    private val zone = ZoneId.of("Asia/Taipei")
+    private var zone = ZoneId.of("Asia/Taipei")
     private val clock = FixedClock(taipei("2026-12-18T13:35"))
     private val vault = Vault(testDatabase(), clock, { zone })
     private val calendar = FakeCalendar()
@@ -193,6 +193,7 @@ class ArmedRecordingTest {
         assertTrue(service.startedKeys.isEmpty())
         assertEquals(1, notifier.unrecorded.size)
         assertEquals(ArmedUnrecordedReason.LATE, notifier.unrecorded.single().reason)
+        assertEquals(ArmedWarningUi("14:00", ArmedUnrecordedReason.LATE), armed.page(clock.now).warning)
         assertTrue(armed.active(clock.now), "晚到只跳過這一場，不關待錄")
     }
 
@@ -460,6 +461,182 @@ class ArmedRecordingTest {
         assertTrue(other.page(clock.now).attention.none { it.checked })
     }
 
+    @Test
+    fun `重讀途中停用或換帳號，讀失敗也不通知`() = runBlocking {
+        calendar.eventsNow = listOf(event("ev1", "晴禾", "2026-12-18T14:00", "2026-12-18T15:00"))
+        assertTrue(armed.enable(clock.now))
+        check("ev1")
+        clockAt("2026-12-18T14:00")
+        calendar.rereadResult = false
+        calendar.onReread = { armed.clearForAccountChange() }
+
+        armed.onAlarm(clock.now)
+
+        assertTrue(service.startedKeys.isEmpty())
+        assertTrue(notifier.unrecorded.isEmpty())
+        assertTrue(alarms.cancelled)
+    }
+
+    @Test
+    fun `重讀途中停用或換帳號，讀成功也不送開錄`() = runBlocking {
+        calendar.eventsNow = listOf(event("ev1", "晴禾", "2026-12-18T14:00", "2026-12-18T15:00"))
+        assertTrue(armed.enable(clock.now))
+        check("ev1")
+        clockAt("2026-12-18T14:00")
+        calendar.rereadResult = true
+        calendar.onReread = { armed.disable(clock.now) }
+
+        armed.onAlarm(clock.now)
+
+        assertTrue(service.startedKeys.isEmpty())
+        assertTrue(notifier.unrecorded.isEmpty())
+    }
+
+    @Test
+    fun `23時59分讀取途中跨午夜就不開錄`() = runBlocking {
+        calendar.eventsNow = listOf(event("ev1", "晴禾", "2026-12-18T23:59", "2026-12-19T00:10"))
+        clockAt("2026-12-18T23:50")
+        assertTrue(armed.enable(clock.now))
+        armed.toggle(calendar.eventsNow.single().storageString(), true, clock.now)
+        clockAt("2026-12-18T23:59")
+        calendar.rereadResult = true
+        calendar.onReread = { clockAt("2026-12-19T00:00") }
+
+        armed.onAlarm(clock.now)
+
+        assertTrue(service.startedKeys.isEmpty())
+        assertTrue(notifier.unrecorded.isEmpty())
+        assertTrue(alarms.cancelled)
+        assertFalse(armed.active(clock.now))
+    }
+
+    @Test
+    fun `啟用後撤通知權限頁面不再顯示已啟用，到點不開錄並關閉待錄`() = runBlocking {
+        calendar.eventsNow = listOf(event("ev1", "晴禾", "2026-12-18T14:00", "2026-12-18T15:00"))
+        assertTrue(armed.enable(clock.now))
+        check("ev1")
+        permissions.notifications = false
+        val page = armed.page(clock.now)
+        assertFalse(page.enabled)
+        assertEquals(ArmedBlocker.NOTIFICATIONS, page.blocker)
+
+        clockAt("2026-12-18T14:00")
+        calendar.rereadResult = true
+        alarms.cancelled = false
+        armed.onAlarm(clock.now)
+
+        assertTrue(service.startedKeys.isEmpty())
+        assertEquals(ArmedUnrecordedReason.RESTRICTED, notifier.unrecorded.single().reason)
+        assertFalse(armed.active(clock.now))
+        assertTrue(alarms.cancelled)
+        assertTrue(service.leaveCalls > 0)
+    }
+
+    @Test
+    fun `取消最後一本行事曆後 restore 清掉待錄與排程`() = runBlocking {
+        calendar.eventsNow = listOf(event("ev1", "晴禾", "2026-12-18T14:00", "2026-12-18T15:00"))
+        assertTrue(armed.enable(clock.now))
+        val leaveBefore = service.leaveCalls
+        calendar.selectedNow = 0
+        alarms.cancelled = false
+
+        armed.restore(clock.now, startStandby = false)
+
+        assertFalse(armed.active(clock.now))
+        assertNull(vault.setting(ArmedStore.KEY_UNTIL))
+        assertTrue(alarms.cancelled)
+        assertTrue(service.leaveCalls > leaveBefore)
+    }
+
+    @Test
+    fun `撤行事曆權限快照清空，到點仍用已排程行程通知未錄`() = runBlocking {
+        calendar.eventsNow = listOf(event("ev1", "晴禾", "2026-12-18T14:00", "2026-12-18T15:00"))
+        assertTrue(armed.enable(clock.now))
+        check("ev1")
+        calendar.allowedNow = false
+        calendar.eventsNow = emptyList()
+        calendar.rereadResult = false
+        clockAt("2026-12-18T14:00")
+
+        armed.onAlarm(clock.now)
+
+        assertEquals(1, notifier.unrecorded.size)
+        assertEquals(ArmedUnrecordedReason.READ_FAILED, notifier.unrecorded.single().reason)
+        assertEquals("晴禾", notifier.unrecorded.single().title)
+    }
+
+    @Test
+    fun `跨時區後當地日期不同，restore 就清掉待錄`() = runBlocking {
+        clockAt("2026-12-18T23:20")
+        assertTrue(armed.enable(clock.now))
+        val leaveBefore = service.leaveCalls
+        zone = ZoneId.of("Asia/Tokyo")
+        alarms.cancelled = false
+
+        armed.restore(clock.now, startStandby = false)
+
+        assertFalse(armed.active(clock.now))
+        assertNull(vault.setting(ArmedStore.KEY_UNTIL))
+        assertTrue(alarms.cancelled)
+        assertTrue(service.leaveCalls > leaveBefore)
+    }
+
+    @Test
+    fun `改期例外沿用母系列記憶，隔週仍自動勾選`() {
+        val exception = CalendarEvent(
+            calendarId = "work", eventId = "series", instanceStartMs = taipei("2026-12-18T14:00"),
+            title = "改期會議", startMs = taipei("2026-12-18T15:30"), endMs = taipei("2026-12-18T16:30"),
+            allDay = false, recurring = true,
+        )
+        calendar.eventsNow = listOf(exception)
+        assertTrue(armed.enable(clock.now))
+        armed.toggle(exception.storageString(), true, clock.now)
+
+        clockAt("2026-12-25T09:00")
+        calendar.eventsNow = listOf(
+            exception.copy(
+                instanceStartMs = taipei("2026-12-25T14:00"),
+                startMs = taipei("2026-12-25T15:30"), endMs = taipei("2026-12-25T16:30"),
+            ),
+        )
+        assertTrue(armed.enable(clock.now))
+        assertEquals(listOf("改期會議"), armed.page(clock.now).willRecord.map { it.title })
+    }
+
+    @Test
+    fun `未錄原因存進待錄頁，重開仍在，停用才清掉`() = runBlocking {
+        calendar.eventsNow = listOf(event("ev1", "晴禾", "2026-12-18T14:00", "2026-12-18T15:00"))
+        assertTrue(armed.enable(clock.now))
+        check("ev1")
+        clockAt("2026-12-18T14:00")
+        calendar.rereadResult = false
+        armed.onAlarm(clock.now)
+
+        assertEquals(ArmedWarningUi("14:00", ArmedUnrecordedReason.READ_FAILED), armed.page(clock.now).warning)
+        val restarted = ArmedRecordingCoordinator(vault, clock, { zone }, calendar, permissions, alarms, notifier, service)
+        assertEquals(ArmedWarningUi("14:00", ArmedUnrecordedReason.READ_FAILED), restarted.page(clock.now).warning)
+        restarted.disable(clock.now)
+        assertNull(restarted.page(clock.now).warning)
+    }
+
+    @Test
+    fun `系統限制後未啟用仍顯示原因，重新啟用才清掉`() = runBlocking {
+        calendar.eventsNow = listOf(event("ev1", "晴禾", "2026-12-18T14:00", "2026-12-18T15:00"))
+        assertTrue(armed.enable(clock.now))
+        check("ev1")
+        clockAt("2026-12-18T14:00")
+        calendar.rereadResult = true
+        service.startSucceeds = false
+        armed.onAlarm(clock.now)
+
+        val page = armed.page(clock.now)
+        assertFalse(page.enabled)
+        assertEquals(ArmedWarningUi("14:00", ArmedUnrecordedReason.RESTRICTED), page.warning)
+        service.startSucceeds = true
+        assertTrue(armed.enable(clock.now))
+        assertNull(armed.page(clock.now).warning)
+    }
+
     private class FakeCalendar : ArmedCalendar {
         var allowedNow = true
         var selectedNow = 1
@@ -467,12 +644,14 @@ class ArmedRecordingTest {
         var freshEvents: List<CalendarEvent>? = null
         var rereadResult = true
         var rereads = 0
+        var onReread: (() -> Unit)? = null
         override fun allowed(): Boolean = allowedNow
         override fun selectedCount(): Int = selectedNow
         override fun events(): List<CalendarEvent> = eventsNow
         override fun calendarName(calendarId: String): String = "工作"
         override suspend fun rereadNow(): Boolean {
             rereads++
+            onReread?.invoke()
             if (!rereadResult) return false
             freshEvents?.let { eventsNow = it }
             return true

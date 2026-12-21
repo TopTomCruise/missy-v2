@@ -19,6 +19,7 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.toptomcruise.missy.v2.data.FakeCloudApi
 import com.toptomcruise.missy.v2.data.FixedClock
+import com.toptomcruise.missy.v2.data.armed.ArmedUnrecordedReason
 import com.toptomcruise.missy.v2.data.account.TestDatabaseDirs
 import com.toptomcruise.missy.v2.data.auth.AuthRepository
 import com.toptomcruise.missy.v2.data.auth.SessionAccess
@@ -203,6 +204,39 @@ class ArmedUiTest {
         assertTrue(textExists("今天已啟用"))
     }
 
+    @Test
+    fun `重讀失敗到點後待錄頁顯示原因黃底提示`() {
+        show()
+        assertTrue(repository.enableArmed())
+        repository.toggleArmedEvent("work|ev1|0", true)
+        source.failure = java.io.IOException("provider down")
+        clock.now = Instant.parse("2026-12-18T06:00:00Z").toEpochMilli()
+        kotlinx.coroutines.runBlocking { repository.onArmedAlarm(clock.now) }
+        presenter.openArmedPage()
+        await { presenter.ui.value.screen == T1Screen.Armed }
+        compose.waitUntil(10_000) { textExists("14:00 這場沒有錄音") }
+        compose.waitForIdle()
+        assertTrue(textExists("行事曆沒有重新讀到，沒有用舊資料開錄。"))
+        assertTrue(textExists("今天已啟用"))
+    }
+
+    @Test
+    fun `系統限制後待錄頁未啟用仍顯示原因黃底提示`() {
+        show()
+        assertTrue(repository.enableArmed())
+        repository.toggleArmedEvent("work|ev1|0", true)
+        clock.now = Instant.parse("2026-12-18T06:00:00Z").toEpochMilli()
+        kotlinx.coroutines.runBlocking { repository.onArmedAlarm(clock.now) }
+        repository.onArmedServiceStartFailed()
+        presenter.openArmedPage()
+        await { presenter.ui.value.screen == T1Screen.Armed && presenter.ui.value.armed.warning?.reason == ArmedUnrecordedReason.RESTRICTED }
+        compose.waitUntil(10_000) { textExists("14:00 這場沒有錄音") }
+        compose.waitForIdle()
+        assertFalse(presenter.ui.value.armed.enabled)
+        assertTrue(textExists("手機目前不允許背景開麥克風，待錄已關閉。"))
+        assertTrue(textExists("今天未啟用"))
+    }
+
     private fun show() {
         compose.setContent { T1App(presenter) }
         compose.waitForIdle()
@@ -254,9 +288,15 @@ class ArmedUiTest {
     private inner class FakeSource : CalendarSource {
         val calendars = listOf(DeviceCalendar("work", "工作", "tom@toptom.example"))
         @Volatile var events: List<CalendarEvent> = emptyList()
-        override fun calendars(): List<DeviceCalendar> = calendars
-        override fun events(calendarIds: Set<String>, fromMs: Long, untilMs: Long): List<CalendarEvent> =
-            events.filter { it.calendarId in calendarIds }
+        @Volatile var failure: Exception? = null
+        override fun calendars(): List<DeviceCalendar> {
+            failure?.let { throw it }
+            return calendars
+        }
+        override fun events(calendarIds: Set<String>, fromMs: Long, untilMs: Long): List<CalendarEvent> {
+            failure?.let { throw it }
+            return events.filter { it.calendarId in calendarIds }
+        }
     }
 
     private class FakeNetwork : NetworkMonitor {

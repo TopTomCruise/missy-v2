@@ -136,6 +136,7 @@ class CalendarContractReader(private val query: CalendarQuery) : CalendarSource 
             val rows = mutableListOf<InstanceRow>()
             while (cursor.moveToNext()) {
                 if (cursor.getIntOrNull(I_DELETED) == 1) continue
+                val exception = cursor.getLongOrNull(I_ORIGINAL_ID) != null || cursor.getString(I_ORIGINAL_SYNC_ID) != null || cursor.getLongOrNull(I_ORIGINAL_INSTANCE_TIME) != null
                 rows += InstanceRow(
                     eventId = cursor.getLong(I_EVENT_ID),
                     calendarId = cursor.getLong(I_CALENDAR_ID).toString(),
@@ -150,7 +151,7 @@ class CalendarContractReader(private val query: CalendarQuery) : CalendarSource 
                     originalId = cursor.getLongOrNull(I_ORIGINAL_ID),
                     originalSyncId = cursor.getString(I_ORIGINAL_SYNC_ID),
                     originalInstanceTime = cursor.getLongOrNull(I_ORIGINAL_INSTANCE_TIME),
-                    recurring = !cursor.getString(I_RRULE).isNullOrEmpty() || !cursor.getString(I_RDATE).isNullOrEmpty(),
+                    recurring = !cursor.getString(I_RRULE).isNullOrEmpty() || !cursor.getString(I_RDATE).isNullOrEmpty() || exception,
                 )
             }
             rows

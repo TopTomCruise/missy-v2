@@ -32,7 +32,7 @@ import kotlin.math.sqrt
  * 錄音中不上傳；停止後才把段落排進 WorkManager（B1／B3、recording.proto）。
  */
 class RecordingService : Service() {
-    private val container: AppContainer get() = (application as com.toptomcruise.missy.v2.MissyApp).container
+    private val container: AppContainer get() = containerForTest?.invoke(this) ?: (application as com.toptomcruise.missy.v2.MissyApp).container
     private val stopRequested = MutableStateFlow(false)
     private var captureThread: Thread? = null
     // capture thread 與 main thread（AudioRecordingCallback／onDestroy）都會碰這些欄位：
@@ -105,21 +105,21 @@ class RecordingService : Service() {
         }
         // 場次與行程標籤寫進當初開始它的那個帳號那一組；現在不是它或已登出就不錄、不寫。
         val account = container.account
-        val started = RecordingStart.beginAuthorized(
-            accountWorkspaceId = account?.workspaceId,
-            accountVault = account?.vault,
-            startWorkspaceId = workspaceId,
-            recordingId = recordingId,
-            deviceId = container.deviceId,
-            meetingId = meetingId,
-            brandId = brandId,
-            consentVersion = consentVersion,
-            nowMs = System.currentTimeMillis(),
-        )
-        if (started == null) {
+        if (account == null || account.workspaceId != workspaceId) {
             RecordingRuntime.fail(workspaceId, "先停止錄音，再換帳號")
             stopSelf()
             return START_NOT_STICKY
+        }
+        if (!startForegroundWithType()) {
+            if (armedAuto) notifyArmedServiceFailed()
+            RecordingRuntime.fail(workspaceId, "手機目前不允許背景開麥克風"); stopSelf(); return START_NOT_STICKY
+        }
+        val started = RecordingStart.beginAuthorized(
+            account.workspaceId, account.vault, workspaceId, recordingId, container.deviceId, meetingId, brandId, consentVersion, System.currentTimeMillis(),
+        )
+        if (started == null) {
+            stopForeground(STOP_FOREGROUND_REMOVE)
+            RecordingRuntime.fail(workspaceId, "先停止錄音，再換帳號"); stopSelf(); return START_NOT_STICKY
         }
         sessionVault = started.vault
         // B4「接著錄」沿用同一場：時間從原本的 started_at 算，段落接在既有段號之後。
@@ -128,11 +128,6 @@ class RecordingService : Service() {
         RecorderState.capturing = true
         RecorderState.workspaceId = workspaceId
         stopRequested.value = false
-        if (!startForegroundWithType()) {
-            RecorderState.capturing = false; RecorderState.workspaceId = null; sessionVault = null
-            if (armedAuto) notifyArmedServiceFailed()
-            RecordingRuntime.fail(workspaceId, "手機目前不允許背景開麥克風"); stopSelf(); return START_NOT_STICKY
-        }
         startCapture(); return START_STICKY
     }
 
@@ -221,7 +216,7 @@ class RecordingService : Service() {
         )
         val record = try {
             @Suppress("MissingPermission")
-            AudioRecord(
+            audioRecordFactory?.invoke(minBuffer) ?: AudioRecord(
                 MediaRecorder.AudioSource.MIC,
                 WavSegmentWriter.SAMPLE_RATE,
                 AudioFormat.CHANNEL_IN_MONO,
@@ -229,13 +224,15 @@ class RecordingService : Service() {
                 minBuffer,
             )
         } catch (failure: Throwable) {
-            RecordingRuntime.fail(workspaceId, "麥克風打不開")
+            failCapture("麥克風打不開")
             finishRecording(interrupted = true)
             return
         }
         audioRecord = record
+        var autoStopped = false
         try {
             record.startRecording()
+            if (record.recordingState != AudioRecord.RECORDSTATE_RECORDING) throw IllegalStateException("microphone not recording")
             while (!stopRequested.value && System.currentTimeMillis() < autoStopAt) {
                 val read = record.read(buffer, 0, buffer.size)
                 if (read <= 0) continue
@@ -245,15 +242,21 @@ class RecordingService : Service() {
                 levelsSnapshot = recentLevels.toList()
                 publishLive(recentLevels.lastOrNull() ?: 0f)
             }
+            autoStopped = !stopRequested.value && System.currentTimeMillis() >= autoStopAt
         } catch (failure: Throwable) {
             Log.w(TAG, "收音中斷", failure)
-            RecordingRuntime.fail(workspaceId, "收音中斷")
+            failCapture("收音中斷")
         } finally {
             runCatching { record.stop() }
             runCatching { record.release() }
             audioRecord = null
-            finishRecording(interrupted = stopRequested.value.not())
+            finishRecording(interrupted = !stopRequested.value && !autoStopped)
         }
+    }
+
+    private fun failCapture(message: String) {
+        RecordingRuntime.fail(workspaceId, message)
+        if (armedAuto) notifyArmedServiceFailed()
     }
 
     private fun level(samples: ShortArray, count: Int): Float {
@@ -364,6 +367,8 @@ class RecordingService : Service() {
         private const val CHANNEL_ID = "recording"
         private const val NOTIFICATION_ID = 4101
         private const val TAG = "MissyRecording"
+        internal var containerForTest: ((Context) -> AppContainer)? = null
+        internal var audioRecordFactory: ((Int) -> AudioRecord)? = null
 
         fun start(context: Context, recordingId: String, workspaceId: String, meetingId: String, brandId: String, consentVersion: Int) {
             val intent = Intent(context, RecordingService::class.java)
