@@ -41,6 +41,8 @@ import org.junit.jupiter.api.Test
  * 【新增寫入方法要加進這張表】日後在 [Vault] 新增任何會寫入以場次（recording_id）或所屬草稿／待辦為鍵的
  * 公開方法（例如新的草稿子表、新的逐字稿或提醒欄位），請在下方 cases 清單補一列，並在方法內先查
  * `blockedRecording`／`blockedDraft`／`blockedIdentifier`／`blockedTodo` 其中適用的記號。
+ * 每個方法標明記號規則：「擋」代表新增或還原資料的寫入必須丟掉；「只減少、放行」代表只會讓資料變少
+ * 的寫入（例如到期清理把既有段落 audio_removed 設為 1）必須照常執行。
  * 不屬於這一場的（contact、deal、deal_snapshot、remembered_term、legacy_write、receipt）不列；
  * 私人刪除／復原方法（beginPrivateDeletion、expirePrivateDeletions、restorePrivateDeletion 等）與
  * 純刪除方法本身也不列。call_judgement 的結果與手動私人標記以 recording_id 為鍵，列入。
@@ -51,13 +53,15 @@ class VaultDeletedWriteGuardTest {
 
     private data class WriteCase(
         val method: String,
+        /** 這個方法在已刪除記號存在時的規則：「擋」或「只減少、放行」。 */
+        val markerRule: String,
         val call: () -> Unit,
-        /** 回傳洩漏的內容；null 代表這個方法在已刪除記號存在時被擋下。 */
-        val leaked: () -> String?,
+        /** 回傳不符合記號規則的內容；null 代表符合（被擋下，或放行後只減少且結果正確）。 */
+        val problem: () -> String?,
     )
 
     @Test
-    fun `已刪除場次的每一個公開寫入方法都被記號擋下`() {
+    fun `已刪除場次的公開寫入依記號規則被擋或只減少放行`() {
         Class.forName("org.sqlite.JDBC")
         val driver = JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY)
         try {
@@ -215,23 +219,26 @@ class VaultDeletedWriteGuardTest {
             fun changedDraft() = draftBefore
             val cases = listOf(
                 // 草稿與草稿子表
-                WriteCase("saveDraft", { vault.saveDraft(changedDraft()) }) { vault.draftRow(draftId)?.let { "draft restored" } },
+                WriteCase("saveDraft", "擋", { vault.saveDraft(changedDraft()) }) { vault.draftRow(draftId)?.let { "draft restored" } },
                 WriteCase(
                     "saveDraftPrepared",
+                    "擋",
                     { vault.saveDraftPrepared(draftId) { PreparedDraft(changedDraft()) } },
                 ) { vault.draftRow(draftId)?.let { "draft restored" } },
                 WriteCase(
                     "saveDraftPrepared（未指定 draftId，交易內才拿到草稿）",
+                    "擋",
                     { vault.saveDraftPrepared { PreparedDraft(changedDraft()) } },
                 ) { vault.draftRow(draftId)?.let { "draft restored" } },
-                WriteCase("markDraftRead", { vault.markDraftRead(draftId, "2026-12-23T00:00:00Z") }) {
+                WriteCase("markDraftRead", "擋", { vault.markDraftRead(draftId, "2026-12-23T00:00:00Z") }) {
                     vault.draftRow(draftId)?.let { "draft restored" }
                 },
-                WriteCase("updateDraftRevision", { vault.updateDraftRevision(draftId, 99) }) {
+                WriteCase("updateDraftRevision", "擋", { vault.updateDraftRevision(draftId, 99) }) {
                     vault.draftRow(draftId)?.let { "draft restored" }
                 },
                 WriteCase(
                     "updateDraftDeal",
+                    "擋",
                     {
                         vault.updateDraftDeal(
                             draftId = draftId,
@@ -243,37 +250,39 @@ class VaultDeletedWriteGuardTest {
                         )
                     },
                 ) { vault.draftRow(draftId)?.let { "draft restored" } },
-                WriteCase("saveLetter", { vault.saveLetter(letterBefore) }) {
+                WriteCase("saveLetter", "擋", { vault.saveLetter(letterBefore) }) {
                     vault.letters(draftId).takeIf { it.isNotEmpty() }?.let { "letter restored" }
                 },
-                WriteCase("saveTodo", { vault.saveTodo(todoBefore) }) {
+                WriteCase("saveTodo", "擋", { vault.saveTodo(todoBefore) }) {
                     val todos = vault.todos(draftId)
                     val reminders = vault.dueReminders().filter { it.todoId == todoId }
                     if (todos.isNotEmpty() || reminders.isNotEmpty()) "todo/reminder restored" else null
                 },
-                WriteCase("savePending", { vault.savePending(pendingBefore) }) {
+                WriteCase("savePending", "擋", { vault.savePending(pendingBefore) }) {
                     vault.pendingCards(draftId).takeIf { it.isNotEmpty() }?.let { "pending restored" }
                 },
-                WriteCase("updatePending", { vault.updatePending(pendingBefore) }) {
+                WriteCase("updatePending", "擋", { vault.updatePending(pendingBefore) }) {
                     vault.pendingCards(draftId).takeIf { it.isNotEmpty() }?.let { "pending restored" }
                 },
-                WriteCase("saveBrandFact", { vault.saveBrandFact(factBefore) }) {
+                WriteCase("saveBrandFact", "擋", { vault.saveBrandFact(factBefore) }) {
                     count(driver, "brand_fact").takeIf { it > 0 }?.let { "brand_fact leaked ($it)" }
                 },
-                WriteCase("saveBrandFactEverywhere", { vault.saveBrandFactEverywhere(factBefore) }) {
+                WriteCase("saveBrandFactEverywhere", "擋", { vault.saveBrandFactEverywhere(factBefore) }) {
                     count(driver, "brand_fact").takeIf { it > 0 }?.let { "brand_fact leaked ($it)" }
                 },
-                WriteCase("saveSuggestion", { vault.saveSuggestion(suggestionBefore) }) {
+                WriteCase("saveSuggestion", "擋", { vault.saveSuggestion(suggestionBefore) }) {
                     count(driver, "suggestion").takeIf { it > 0 }?.let { "suggestion leaked ($it)" }
                 },
 
                 // 逐字稿、講者與本機標籤
                 WriteCase(
                     "appendTranscriptLine",
+                    "擋",
                     { vault.appendTranscriptLine(recordingId, 0, 0, "講者 1", 0, 100, "late") },
                 ) { vault.transcriptLines(recordingId).takeIf { it.isNotEmpty() }?.let { "transcript restored" } },
                 WriteCase(
                     "replaceSegmentTranscript",
+                    "擋",
                     {
                         vault.replaceSegmentTranscript(
                             recordingId = recordingId,
@@ -287,24 +296,26 @@ class VaultDeletedWriteGuardTest {
                         )
                     },
                 ) { vault.transcriptLines(recordingId).takeIf { it.isNotEmpty() }?.let { "transcript restored" } },
-                WriteCase("editTranscriptLine", { vault.editTranscriptLine(recordingId, 0, "late") }) {
+                WriteCase("editTranscriptLine", "擋", { vault.editTranscriptLine(recordingId, 0, "late") }) {
                     vault.transcriptLines(recordingId).takeIf { it.isNotEmpty() }?.let { "transcript restored" }
                 },
-                WriteCase("renameSpeaker", { vault.renameSpeaker(recordingId, "講者 1", "late-speaker") }) {
+                WriteCase("renameSpeaker", "擋", { vault.renameSpeaker(recordingId, "講者 1", "late-speaker") }) {
                     vault.speakerNames(recordingId).takeIf { it.isNotEmpty() }?.let { "speaker restored" }
                 },
                 WriteCase(
                     "saveTranscriptMeta",
+                    "擋",
                     { vault.saveTranscriptMeta(recordingId, 60_000, 1, "0:1", clock.now) },
                 ) { vault.missingRanges(recordingId).takeIf { it.isNotEmpty() }?.let { "transcript meta restored" } },
-                WriteCase("insertCallLabelIfAbsent", { vault.insertCallLabelIfAbsent(recordingId, "INCOMING", "late") }) {
+                WriteCase("insertCallLabelIfAbsent", "擋", { vault.insertCallLabelIfAbsent(recordingId, "INCOMING", "late") }) {
                     vault.callLabel(recordingId)?.let { "call label restored" }
                 },
-                WriteCase("insertMeetingLabelIfAbsent", { vault.insertMeetingLabelIfAbsent(recordingId, "late", 1, 2) }) {
+                WriteCase("insertMeetingLabelIfAbsent", "擋", { vault.insertMeetingLabelIfAbsent(recordingId, "late", 1, 2) }) {
                     vault.meetingLabel(recordingId)?.let { "meeting label restored" }
                 },
                 WriteCase(
                     "recordCallJudgementIfAbsent",
+                    "擋",
                     { vault.recordCallJudgementIfAbsent(recordingId, CallJudgementOutcome.BUSINESS, started + 77) },
                 ) {
                     vault.callJudgement(recordingId)?.result?.takeIf { it != CallJudgementOutcome.PERSONAL }
@@ -312,6 +323,7 @@ class VaultDeletedWriteGuardTest {
                 },
                 WriteCase(
                     "setCallJudgementManualPrivate",
+                    "擋",
                     { vault.setCallJudgementManualPrivate(recordingId, started + 99) },
                 ) {
                     vault.callJudgement(recordingId)?.manualPrivateAtMs?.takeIf { it != manualPrivateBefore }
@@ -321,6 +333,7 @@ class VaultDeletedWriteGuardTest {
                 // 場次、段落與交接收據（這一場的鍵）
                 WriteCase(
                     "saveSession",
+                    "擋",
                     {
                         vault.saveSession(
                             sessionBefore.copy(duration_ms = 999_999L),
@@ -333,12 +346,14 @@ class VaultDeletedWriteGuardTest {
                 },
                 WriteCase(
                     "finishSession",
+                    "擋",
                     { vault.finishSession(recordingId, endedAt = 999, durationMs = 999, segmentCount = 9, interruptedAt = 999) },
                 ) {
                     if (vault.session(recordingId)?.duration_ms != sessionBefore.duration_ms) "session overwritten" else null
                 },
                 WriteCase(
                     "saveSegment",
+                    "擋",
                     {
                         vault.saveSegment(
                             segmentBefore.copy(local_digest = "sha256:late", state = ProcessingCoordinator.PHASE_LOCAL),
@@ -349,6 +364,7 @@ class VaultDeletedWriteGuardTest {
                 },
                 WriteCase(
                     "updateSegment",
+                    "擋",
                     { vault.updateSegment(recordingId, 0, ProcessingCoordinator.PHASE_LOCAL, 9, "late", null, true) },
                 ) {
                     if (vault.segment(recordingId, 0)?.state != segmentBefore.state ||
@@ -360,7 +376,22 @@ class VaultDeletedWriteGuardTest {
                     }
                 },
                 WriteCase(
+                    "markSegmentAudioRemoved",
+                    "只減少、放行",
+                    { vault.markSegmentAudioRemoved(recordingId, 0) },
+                ) {
+                    val segment = vault.segment(recordingId, 0)
+                    when {
+                        segment == null -> "segment missing"
+                        segment.audio_removed != 1L -> "audio_removed 仍是 ${segment.audio_removed}"
+                        segment.copy(audio_removed = 0L) != segmentBefore ->
+                            "除了 audio_removed 之外還改了其他欄位：$segment"
+                        else -> null
+                    }
+                },
+                WriteCase(
                     "storeCallHandoff",
+                    "擋",
                     {
                         vault.storeCallHandoff(
                             session = sessionBefore.copy(duration_ms = 888_888L),
@@ -380,6 +411,7 @@ class VaultDeletedWriteGuardTest {
                 },
                 WriteCase(
                     "saveHandoffReceipt",
+                    "擋",
                     { vault.saveHandoffReceipt(receiptBefore.copy(status = "REJECTED", reason = "late")) },
                 ) {
                     if (vault.handoffReceipt(handoffId)?.status != receiptBefore.status) "receipt overwritten" else null
@@ -388,25 +420,27 @@ class VaultDeletedWriteGuardTest {
                 // 處理狀態、提醒與 local_setting
                 WriteCase(
                     "putProcessing",
+                    "擋",
                     { vault.putProcessing(recordingId, ProcessingCoordinator.PHASE_UPLOADING, "late") },
                 ) { vault.processing(recordingId)?.let { "processing restored" } },
-                WriteCase("putDueReminder", { vault.putDueReminder(todoId, "2026-12-24", DueReminderState.PENDING) }) {
+                WriteCase("putDueReminder", "擋", { vault.putDueReminder(todoId, "2026-12-24", DueReminderState.PENDING) }) {
                     vault.dueReminders().filter { it.todoId == todoId }.takeIf { it.isNotEmpty() }?.let { "reminder restored" }
                 },
-                WriteCase("setDueReminderState", { vault.setDueReminderState(todoId, "2026-12-23", DueReminderState.SKIPPED) }) {
+                WriteCase("setDueReminderState", "擋", { vault.setDueReminderState(todoId, "2026-12-23", DueReminderState.SKIPPED) }) {
                     vault.dueReminders().filter { it.todoId == todoId }.takeIf { it.isNotEmpty() }?.let { "reminder restored" }
                 },
-                WriteCase("putSetting", { vault.putSetting("note:$draftId", "late") }) {
+                WriteCase("putSetting", "擋", { vault.putSetting("note:$draftId", "late") }) {
                     vault.setting("note:$draftId")?.let { "setting restored" }
                 },
-                WriteCase("setSetting", { vault.setSetting("deal_snooze:$draftId", "9999999999999") }) {
+                WriteCase("setSetting", "擋", { vault.setSetting("deal_snooze:$draftId", "9999999999999") }) {
                     vault.setting("deal_snooze:$draftId")?.let { "setting restored" }
                 },
-                WriteCase("markDraftNeedsRefresh", { vault.markDraftNeedsRefresh(draftId) }) {
+                WriteCase("markDraftNeedsRefresh", "擋", { vault.markDraftNeedsRefresh(draftId) }) {
                     vault.setting("draft_needs_refresh:$draftId")?.let { "refresh marker restored" }
                 },
                 WriteCase(
                     "markDraftNeedsRefresh（LegacyWrite）",
+                    "擋",
                     {
                         vault.markDraftNeedsRefresh(
                             LegacyWrite(
@@ -427,8 +461,8 @@ class VaultDeletedWriteGuardTest {
 
             cases.forEach { case ->
                 case.call()
-                val leaked = case.leaked()
-                assertNull(leaked, "${case.method} 未被已刪除記號擋下：$leaked")
+                val problem = case.problem()
+                assertNull(problem, "${case.method}（${case.markerRule}）不符合記號規則：$problem")
             }
         } finally {
             driver.close()

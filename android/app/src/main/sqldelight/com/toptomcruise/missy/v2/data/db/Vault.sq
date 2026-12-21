@@ -68,6 +68,10 @@ updateSegmentState:
 UPDATE recording_segment SET state = ?, attempts = ?, failure = ?, transcribed_at = ?, audio_removed = ?
 WHERE recording_id = ? AND idx = ?;
 
+-- 到期清理只把既有段落標成音檔已移除：只減少資料，不受私人刪除記號阻擋。
+markSegmentAudioRemoved:
+UPDATE recording_segment SET audio_removed = 1 WHERE recording_id = ? AND idx = ?;
+
 selectRecordingSegments:
 SELECT * FROM recording_segment WHERE recording_id = ? ORDER BY idx;
 

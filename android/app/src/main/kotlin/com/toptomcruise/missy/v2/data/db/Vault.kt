@@ -169,6 +169,11 @@ class Vault(
 
     fun segments(recordingId: String): List<SegmentRow> = q.selectRecordingSegments(recordingId).executeAsList()
 
+    /** 到期清理只把既有段落的音檔標記設為已移除，不動其他欄位；只會減少資料，已刪除記號不擋。 */
+    fun markSegmentAudioRemoved(recordingId: String, index: Int) {
+        q.markSegmentAudioRemoved(recordingId, index.toLong())
+    }
+
     fun segment(recordingId: String, index: Int): SegmentRow? =
         q.selectRecordingSegment(recordingId, index.toLong()).executeAsOneOrNull()
 

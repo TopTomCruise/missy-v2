@@ -6,13 +6,18 @@ import com.toptomcruise.missy.v2.TodoDueState
 import com.toptomcruise.missy.v2.TodoState
 import com.toptomcruise.missy.v2.data.FixedClock
 import com.toptomcruise.missy.v2.data.domain.Retention
+import com.toptomcruise.missy.v2.data.tempDir
 import com.toptomcruise.missy.v2.data.testVault
+import com.toptomcruise.missy.v2.data.upload.ProcessingCoordinator
+import com.toptomcruise.missy.v2.data.upload.RetentionCleanup
+import com.toptomcruise.missy.v2.summary
 import com.toptomcruise.missy.v2.todoCard
 import com.toptomcruise.missy.v2.todoDue
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import java.io.File
 import java.time.Instant
 import java.time.ZoneId
 
@@ -43,6 +48,74 @@ class VaultRetentionTest {
         assertEquals(setOf("rec_old", "rec_new"), vault.expiredTranscriptSessions(clock.now).map { it.recording_id }.toSet())
         vault.deleteTranscript(old.recording_id)
         assertTrue(vault.transcriptLines(old.recording_id).isEmpty())
+    }
+
+    @Test
+    fun `已標私人刪除的場次到期清理仍把既有段落標成音檔已移除`() {
+        val clock = FixedClock(0L)
+        val vault = testVault(clock)
+        val filesDir = tempDir()
+        val audio = File(tempDir(), "00000.wav").apply { writeBytes(ByteArray(16)) }
+        val recordingId = "rec_private_cleanup"
+        val draftId = "draft_private_cleanup"
+        vault.saveSession(
+            Recording_session(
+                recording_id = recordingId,
+                workspace_id = "ws_test",
+                device_id = "device_test",
+                meeting_id = "",
+                brand_id = "",
+                started_at = 0,
+                ended_at = 60_000,
+                duration_ms = 60_000,
+                segment_count = 1,
+                consent_version = 3,
+                audio_expires_at = 604_800_000L,
+                transcript_expires_at = 30L * 24 * 60 * 60 * 1000,
+                interrupted_at = null,
+            ),
+        )
+        vault.saveSegment(
+            Recording_segment(
+                recording_id = recordingId,
+                idx = 0,
+                start_ms = 0,
+                end_ms = 60_000,
+                file_path = audio.absolutePath,
+                local_digest = "sha256:private-cleanup",
+                state = ProcessingCoordinator.PHASE_TRANSCRIBED,
+                attempts = 1,
+                failure = null,
+                transcribed_at = 60_000,
+                audio_removed = 0,
+            ),
+        )
+        vault.appendTranscriptLine(recordingId, 0, 0, "講者 1", 0, 100, "私人逐字稿")
+        vault.saveDraft(
+            Draft.newBuilder()
+                .setWorkspaceId("ws_test")
+                .setDraftId(draftId)
+                .setRecordingId(recordingId)
+                .setRevision(1)
+                .setSummary(summary { conclusion = "私人草稿" })
+                .build(),
+        )
+        assertTrue(vault.beginPrivateDeletion(draftId, "tok_private_cleanup", 0L, 4_000L))
+        vault.expirePrivateDeletions(4_002L)
+        assertTrue(vault.isDraftDeleted(draftId))
+        assertTrue(vault.isRecordingDraftDeleted(recordingId))
+        assertEquals(0L, vault.segment(recordingId, 0)!!.audio_removed)
+        assertTrue(audio.isFile)
+
+        RetentionCleanup.run(vault, filesDir, 604_800_001L)
+
+        assertTrue(!audio.isFile, "檔案要刪掉：${audio.absolutePath}")
+        val segment = vault.segment(recordingId, 0)!!
+        assertEquals(1L, segment.audio_removed, "既有段落要標成音檔已移除")
+        assertEquals(ProcessingCoordinator.PHASE_TRANSCRIBED, segment.state)
+        assertEquals(1L, segment.attempts)
+        assertEquals(60_000L, segment.transcribed_at)
+        assertNull(segment.failure)
     }
 
     @Test
