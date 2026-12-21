@@ -35,11 +35,14 @@ fun ArmedScreen(ui: T1Ui, actions: T1Actions) {
                 ArmedStatusCard(armed.enabled, actions, true)
                 armed.warning?.let { ArmedWarningCard(it) }
                 if (armed.enabled) Box(Modifier.padding(bottom = MissySpacing.x12)) { Column(verticalArrangement = Arrangement.spacedBy(MissySpacing.x16)) {
-                    if (armed.attention.isNotEmpty()) { ArmedSectionHeader("要你看一下", armed.attention.size); ArmedEventCard(armed.attention, actions) }
-                    ArmedSectionHeader("會自動錄", armed.willRecord.size.takeIf { it > 0 })
-                    if (armed.willRecord.isEmpty()) ArmedCard { T1Text("今天沒有會自動錄的行程", MissyType.meta, MissyColors.textSecondary, Modifier.padding(horizontal = MissySpacing.x16, vertical = MissySpacing.x12).testTag("armed-will-empty")) }
-                    else ArmedEventCard(armed.willRecord, actions)
-                    if (armed.others.isNotEmpty()) ArmedOthersCard(armed.others, actions)
+                    if (armed.judging) ArmedJudgingCard() else {
+                        if (armed.modelOffline) ArmedOfflineNote()
+                        if (armed.attention.isNotEmpty()) { ArmedSectionHeader("要你看一下", armed.attention.size); ArmedEventCard(armed.attention, actions) }
+                        ArmedSectionHeader("會自動錄", armed.willRecord.size.takeIf { it > 0 })
+                        if (armed.willRecord.isEmpty()) ArmedCard { T1Text("今天沒有會自動錄的行程", MissyType.meta, MissyColors.textSecondary, Modifier.padding(horizontal = MissySpacing.x16, vertical = MissySpacing.x12).testTag("armed-will-empty")) }
+                        else ArmedEventCard(armed.willRecord, actions)
+                        if (armed.others.isNotEmpty()) ArmedOthersCard(armed.others, actions)
+                    }
                 } }
             }
         }
@@ -48,10 +51,37 @@ fun ArmedScreen(ui: T1Ui, actions: T1Actions) {
 @Composable private fun ArmedStatusCard(enabled: Boolean, actions: T1Actions, withButton: Boolean) {
     ArmedCard { Column(Modifier.padding(MissySpacing.x16), verticalArrangement = Arrangement.spacedBy(MissySpacing.x12)) {
         T1Text(if (enabled) "今天已啟用" else "今天未啟用", MissyType.titleEntity, modifier = Modifier.testTag("armed-status"))
-        Body(if (enabled) "今天有效，午夜自動關閉。" else "啟用後，勾選的行程會在開始時自動錄音。只到今天午夜。")
+        Body(if (enabled) "今天有效，午夜自動關閉。" else "啟用後，模型會先看今天的行程；勾選的才會在開始時自動錄音。只到今天午夜。")
         if (withButton) if (enabled) PrimaryPillButton("停用待錄", actions::disableArmed, Modifier.fillMaxWidth().testTag("armed-disable"), fill = true)
         else PrimaryPillButton("啟用待錄", actions::enableArmed, Modifier.fillMaxWidth().testTag("armed-enable"), fill = true)
     } }
+}
+@Composable private fun ArmedOfflineNote() {
+    Row(Modifier.fillMaxWidth().padding(vertical = MissySpacing.x4).testTag("armed-offline"), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(MissySpacing.x8)) {
+        Icon(Icons.Rounded.Warning, null, tint = MissyColors.highlighterText, modifier = Modifier.size(20.dp))
+        T1Text("模型連不上，重複行程照上次", MissyType.meta, MissyColors.highlighterText)
+    }
+}
+/** B2：模型判斷中的靜態骨架卡；不先顯示任何結果、不閃爍。 */
+@Composable private fun ArmedJudgingCard() {
+    Column(Modifier.testTag("armed-judging").semantics { stateDescription = "模型判斷中" }, verticalArrangement = Arrangement.spacedBy(MissySpacing.x16)) {
+        ArmedSectionHeader("今天的行程", null)
+        ArmedCard {
+            Column(Modifier.padding(MissySpacing.x16), verticalArrangement = Arrangement.spacedBy(MissySpacing.x12)) {
+                T1Text("模型正在看今天的行程…", MissyType.titleRow)
+                repeat(3) { ArmedSkeletonRow() }
+            }
+        }
+    }
+}
+@Composable private fun ArmedSkeletonRow() {
+    Row(Modifier.fillMaxWidth().heightIn(min = 64.dp).padding(vertical = MissySpacing.x12), horizontalArrangement = Arrangement.spacedBy(MissySpacing.x12), verticalAlignment = Alignment.Top) {
+        Box(Modifier.padding(top = 2.dp).size(22.dp).background(MissyColors.sunken, RoundedCornerShape(6.dp)))
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(MissySpacing.x8)) {
+            Box(Modifier.fillMaxWidth(0.72f).height(16.dp).background(MissyColors.sunken, RoundedCornerShape(MissyRadii.chip)))
+            Box(Modifier.fillMaxWidth(0.45f).height(12.dp).background(MissyColors.sunken, RoundedCornerShape(MissyRadii.chip)))
+        }
+    }
 }
 @Composable private fun ArmedWarningCard(warning: ArmedWarningUi) {
     val shape = RoundedCornerShape(MissyRadii.card)

@@ -2,9 +2,8 @@ import { bindings, defineConfig, exports } from "cf/config";
 
 const workerName = "missy-cloud-staging";
 
-// 為什麼：Gemini 付費金鑰還沒備好；staging 若宣告這個 secret，部署會因缺少必要 secret 被擋。
-// 金鑰備好後把這個常數改成 true 走一般 PR。
-export const DECLARE_GEMINI_API_KEY_IN_STAGING = false;
+// 為什麼：付費專案金鑰與 #239 虛構音檔煙霧測試已通過，staging 宣告此 secret 啟用通話判斷。
+export const DECLARE_GEMINI_API_KEY_IN_STAGING = true;
 
 export function workerConfigForMode(
   mode: string | undefined,

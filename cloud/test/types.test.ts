@@ -22,6 +22,10 @@ type _LogHasNoDetailsBag = AssertFalse<NoKey<Parameters<typeof logRequest>[0], "
 type _LogHasNoCallJudgementLeak = AssertFalse<
   NoKey<Parameters<typeof logRequest>[0], "probabilities" | "answers" | "audio" | "apiKey" | "rawResponse">
 >;
+// 行程判斷日誌只能有筆數與結果類別，不能有標題、occurrence key 或例子。
+type _LogEventJudgementsHasNoTitles = AssertFalse<
+  NoKey<NonNullable<NonNullable<Parameters<typeof logRequest>[0]["eventJudgements"]>>, "titles" | "title" | "occurrenceKey" | "examples">
+>;
 // 上游刪除事件只能有資源、次數、狀態碼；內容與金鑰在型別上就進不來。
 type _CleanupEventHasNoContent = AssertFalse<NoKey<UpstreamCleanupEvent, "transcript" | "text" | "apiKey" | "terms">>;
 // 卡住事件也不能帶外部 id、詞彙或內容：只留資源種類與次數。

@@ -9,6 +9,10 @@ import com.toptomcruise.missy.v2.BrandFact
 import com.toptomcruise.missy.v2.BrandList
 import com.toptomcruise.missy.v2.CallJudgementResponse
 import com.toptomcruise.missy.v2.CallJudgementResult
+import com.toptomcruise.missy.v2.CalendarEventJudgementRequest
+import com.toptomcruise.missy.v2.CalendarEventJudgementResponse
+import com.toptomcruise.missy.v2.CalendarEventJudgementResult
+import com.toptomcruise.missy.v2.CalendarEventVerdict
 import com.toptomcruise.missy.v2.Draft
 import com.toptomcruise.missy.v2.GmailConnection
 import com.toptomcruise.missy.v2.GmailConnectionState
@@ -205,6 +209,11 @@ fun Vault.rememberTestDatabase(database: MissyDatabase) {
     testVaultDatabases[this] = database
 }
 
+/** 測試用：直接在這個 Vault 的 SQLite 連線執行 SQL（例如建立觸發器驗交易回滾）。 */
+fun MissyDatabase.executeSqlForTest(sql: String) {
+    checkNotNull(testDrivers[this]) { "這個資料庫不是 testDatabase() 建的" }.execute(null, sql, 0)
+}
+
 fun tempDir(): java.io.File = TestDatabaseDirs.newDir("tmp-")
 
 class FixedClock(var now: Long = 1_700_000_000_000L) : Clock {
@@ -225,6 +234,23 @@ class FakeCloudApi : CloudApi {
     val judgementCalls = mutableListOf<JudgementCall>()
     var judgementResponse: () -> CallJudgementResponse = {
         CallJudgementResponse.newBuilder().setResult(CallJudgementResult.CALL_JUDGEMENT_RESULT_BUSINESS).build()
+    }
+    data class CalendarJudgementCall(val request: CalendarEventJudgementRequest)
+    val calendarJudgementCalls = mutableListOf<CalendarJudgementCall>()
+    var calendarJudgementFailure: Exception? = null
+    var calendarJudgementActive = 0
+    var calendarJudgementMaxActive = 0
+    var calendarJudgementResponse: suspend (CalendarEventJudgementRequest) -> CalendarEventJudgementResponse = { request ->
+        CalendarEventJudgementResponse.newBuilder()
+            .addAllResults(
+                request.eventsList.map { event ->
+                    CalendarEventJudgementResult.newBuilder()
+                        .setOccurrenceKey(event.occurrenceKey)
+                        .setVerdict(CalendarEventVerdict.CALENDAR_EVENT_VERDICT_UNCERTAIN)
+                        .build()
+                },
+            )
+            .build()
     }
     val receivedIds = mutableListOf<String>()
     var uploadResponse: (UploadCall) -> SegmentUploadResponse = { error("沒有設定上傳回應") }
@@ -463,6 +489,21 @@ class FakeCloudApi : CloudApi {
         failIfExpired()
         judgementCalls += JudgementCall(recordingId, audio)
         return judgementResponse()
+    }
+
+    override suspend fun judgeCalendarEvents(request: CalendarEventJudgementRequest): CalendarEventJudgementResponse {
+        failIfExpired()
+        synchronized(this@FakeCloudApi) {
+            calendarJudgementCalls += CalendarJudgementCall(request)
+            calendarJudgementActive++
+            calendarJudgementMaxActive = maxOf(calendarJudgementMaxActive, calendarJudgementActive)
+        }
+        try {
+            calendarJudgementFailure?.let { throw it }
+            return calendarJudgementResponse(request)
+        } finally {
+            synchronized(this@FakeCloudApi) { calendarJudgementActive-- }
+        }
     }
 
     override suspend fun createDraft(

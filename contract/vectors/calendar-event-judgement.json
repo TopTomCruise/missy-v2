@@ -1,0 +1,82 @@
+{
+  "name": "calendar-event-judgement",
+  "note": "POST /v1/calendar/event-judgements：手機只送今天勾選行事曆裡尚未開始行程的標題與起訖時間（最多 30 筆），加上最近 20 筆使用者自己改過的選擇（只有標題與錄或不錄）當例子；回應每場只有 occurrence_key 與 verdict（業務／不是／不確定），沒有理由、與會者、地點、內文或行事曆名稱。",
+  "endpoint": {
+    "method": "POST",
+    "path": "/v1/calendar/event-judgements",
+    "auth": "bearer_session",
+    "body": "proto_json",
+    "success_status": 200
+  },
+  "request": {
+    "events": [
+      {
+        "occurrence_key": "work|ev1|0",
+        "title": "晴禾選品・五店擴點討論",
+        "start_ms": "1797559200000",
+        "end_ms": "1797562800000"
+      },
+      {
+        "occurrence_key": "work|ev2|0",
+        "title": "晚間聚餐",
+        "start_ms": "1797577200000",
+        "end_ms": "1797580800000"
+      }
+    ],
+    "examples": [
+      {
+        "title": "泓宇科技・年度提案",
+        "record": true
+      },
+      {
+        "title": "晚間聚餐",
+        "record": false
+      }
+    ]
+  },
+  "cases": [
+    {
+      "verdict": "CALENDAR_EVENT_VERDICT_BUSINESS",
+      "meaning": "business"
+    },
+    {
+      "verdict": "CALENDAR_EVENT_VERDICT_NOT_BUSINESS",
+      "meaning": "not_business"
+    },
+    {
+      "verdict": "CALENDAR_EVENT_VERDICT_UNCERTAIN",
+      "meaning": "uncertain"
+    }
+  ],
+  "limits": {
+    "max_events": 30,
+    "max_examples": 20
+  },
+  "expect": {
+    "request_fields": [
+      "events",
+      "examples"
+    ],
+    "event_fields": [
+      "endMs",
+      "occurrenceKey",
+      "startMs",
+      "title"
+    ],
+    "example_fields": [
+      "record",
+      "title"
+    ],
+    "result_fields": [
+      "occurrenceKey",
+      "verdict"
+    ],
+    "verdict_count": 3,
+    "has_attendees": false,
+    "has_location": false,
+    "has_description": false,
+    "has_calendar_name": false,
+    "missing_key_is_uncertain": true,
+    "unknown_key_ignored": true
+  }
+}

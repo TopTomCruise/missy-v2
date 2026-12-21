@@ -19,6 +19,7 @@ export type RouteName =
   | "logout_all"
   | "segment_put"
   | "call_judgement"
+  | "calendar_event_judgements"
   | "transcription_get"
   | "draft_create"
   | "draft_get"
@@ -59,6 +60,15 @@ export interface LogEvent {
   readonly tokens: number | null;
   /** 通話判斷的結果類別（沒有呼叫／失敗時不記）；不含機率、理由或音檔。 */
   readonly judgement?: CallJudgementOutcome;
+  /** 行程判斷只記筆數與結果類別；不含標題、例子、來源行程或其他內容。 */
+  readonly eventJudgements?: EventJudgementLog;
+}
+
+export interface EventJudgementLog {
+  readonly events: number;
+  readonly business: number;
+  readonly notBusiness: number;
+  readonly uncertain: number;
 }
 
 export function logRequest(event: LogEvent): void {

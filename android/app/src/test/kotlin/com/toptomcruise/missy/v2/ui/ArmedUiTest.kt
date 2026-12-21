@@ -19,6 +19,7 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.toptomcruise.missy.v2.data.FakeCloudApi
 import com.toptomcruise.missy.v2.data.FixedClock
+import com.toptomcruise.missy.v2.data.armed.ArmedStore
 import com.toptomcruise.missy.v2.data.armed.ArmedUnrecordedReason
 import com.toptomcruise.missy.v2.data.account.TestDatabaseDirs
 import com.toptomcruise.missy.v2.data.auth.AuthRepository
@@ -29,6 +30,7 @@ import com.toptomcruise.missy.v2.data.calendar.CalendarSource
 import com.toptomcruise.missy.v2.data.calendar.DeviceCalendar
 import com.toptomcruise.missy.v2.data.db.Vault
 import com.toptomcruise.missy.v2.data.draft.DraftEditor
+import com.toptomcruise.missy.v2.data.net.ApiException
 import com.toptomcruise.missy.v2.data.platform.NetworkMonitor
 import com.toptomcruise.missy.v2.data.recording.RecorderState
 import com.toptomcruise.missy.v2.data.recording.RecordingRecovery
@@ -37,8 +39,10 @@ import com.toptomcruise.missy.v2.data.state.MissyRepository
 import com.toptomcruise.missy.v2.data.testDatabase
 import com.toptomcruise.missy.v2.data.upload.ProcessingCoordinator
 import com.toptomcruise.missy.v2.data.upload.SegmentUploader
+import java.io.IOException
 import java.time.Instant
 import java.time.ZoneId
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -52,6 +56,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
+import org.json.JSONObject
 import org.junit.runner.RunWith
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
@@ -71,6 +76,8 @@ class ArmedUiTest {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val cleanup = mutableListOf<() -> Unit>()
     private val source = FakeSource()
+    private var api = FakeCloudApi()
+    private lateinit var vault: Vault
     private lateinit var repository: MissyRepository
     private lateinit var presenter: T1Presenter
 
@@ -85,10 +92,10 @@ class ArmedUiTest {
             event("ev1", "晴禾選品・五店擴點討論", "2026-12-18T06:00:00Z"),
             event("ev2", "泓宇科技・年度提案", "2026-12-18T07:00:00Z"),
         )
-        val vault = Vault(testDatabase(), clock, { taipei })
+        vault = Vault(testDatabase(), clock, { taipei })
         val dir = TestDatabaseDirs.newDir("armed-ui-")
         cleanup += { dir.deleteRecursively() }
-        val api = FakeCloudApi()
+        api = FakeCloudApi()
         val auth = AuthRepository(api, FakeSession("ws_a"), { _, _ -> "id-token" }, "client-id")
         repository = MissyRepository(
             vault = vault,
@@ -108,6 +115,7 @@ class ArmedUiTest {
             zone = { taipei },
             calendarSource = source,
             calendarPermission = { true },
+            gmailApi = api,
         )
         presenter = T1Presenter(repository, auth, context, scope, clock, zone = taipei)
         await { repository.calendar.value.catalogLoaded }
@@ -237,6 +245,69 @@ class ArmedUiTest {
         assertTrue(textExists("今天未啟用"))
     }
 
+    @Test
+    fun `按啟用先顯示模型判斷中骨架，結果回來才顯示三塊`() {
+        val gate = CompletableDeferred<Unit>()
+        api.calendarJudgementResponse = { request ->
+            gate.await()
+            com.toptomcruise.missy.v2.CalendarEventJudgementResponse.newBuilder().apply {
+                request.eventsList.forEachIndexed { index, event ->
+                    addResults(
+                        com.toptomcruise.missy.v2.CalendarEventJudgementResult.newBuilder()
+                            .setOccurrenceKey(event.occurrenceKey)
+                            .setVerdict(
+                                if (index == 0) com.toptomcruise.missy.v2.CalendarEventVerdict.CALENDAR_EVENT_VERDICT_BUSINESS
+                                else com.toptomcruise.missy.v2.CalendarEventVerdict.CALENDAR_EVENT_VERDICT_UNCERTAIN,
+                            )
+                            .build(),
+                    )
+                }
+            }.build()
+        }
+        show()
+        presenter.openArmedPage()
+        await { presenter.ui.value.screen == T1Screen.Armed }
+        compose.waitUntilAtLeastOneExists(hasTestTag("armed-enable"), 10_000)
+        compose.waitForIdle()
+        clickTag("armed-enable")
+        await { presenter.ui.value.armed.judging }
+        compose.waitUntil(10_000) { textExists("模型正在看今天的行程") }
+        compose.waitForIdle()
+        compose.onAllNodes(hasTestTag("armed-row:work|ev1|0")).assertCountEquals(0)
+        assertFalse(textExists("晴禾選品・五店擴點討論"))
+        gate.complete(Unit)
+        await { !presenter.ui.value.armed.judging && presenter.ui.value.armed.willRecord.size == 1 }
+        compose.waitUntilAtLeastOneExists(hasTestTag("armed-row:work|ev1|0"), 10_000)
+        compose.waitForIdle()
+        assertTrue(textExists("要你看一下"))
+        assertTrue(textExists("會自動錄"))
+        assertFalse(textExists("其他"))
+        assertFalse(textExists("模型連不上，重複行程照上次"))
+    }
+
+    @Test
+    fun `模型連不上顯示 B12 一行，重複行程照上次、其他不勾`() {
+        vault.putSetting(ArmedStore.KEY_SERIES, JSONObject().put("work|evRec", true).toString())
+        source.events = source.events + event("evRec", "每週進度會議", "2026-12-18T07:00:00Z", recurring = true)
+        repository.refreshCalendar()
+        await { repository.calendarSnapshot()?.events?.size == 3 }
+        api.calendarJudgementFailure = ApiException.timeout(IOException("timeout"))
+        show()
+        presenter.openArmedPage()
+        await { presenter.ui.value.screen == T1Screen.Armed }
+        compose.waitUntilAtLeastOneExists(hasTestTag("armed-enable"), 10_000)
+        compose.waitForIdle()
+        clickTag("armed-enable")
+        await { presenter.ui.value.armed.enabled && presenter.ui.value.armed.modelOffline && !presenter.ui.value.armed.judging }
+        compose.waitUntil(10_000) { textExists("模型連不上，重複行程照上次") }
+        compose.waitForIdle()
+        assertTrue(textExists("要你看一下"))
+        assertTrue(textExists("會自動錄"))
+        assertFalse(textExists("其他"))
+        assertTrue(presenter.ui.value.armed.attention.none { it.checked })
+        assertEquals(listOf("每週進度會議"), presenter.ui.value.armed.willRecord.map { it.title })
+    }
+
     private fun show() {
         compose.setContent { T1App(presenter) }
         compose.waitForIdle()
@@ -264,14 +335,15 @@ class ArmedUiTest {
             }
         }
 
-    private fun event(id: String, title: String, start: String) = CalendarEvent(
+    private fun event(id: String, title: String, start: String, recurring: Boolean = false) = CalendarEvent(
         calendarId = "work",
         eventId = id,
-        instanceStartMs = 0,
+        instanceStartMs = if (recurring) Instant.parse(start).toEpochMilli() else 0,
         title = title,
         startMs = Instant.parse(start).toEpochMilli(),
         endMs = Instant.parse(start).toEpochMilli() + 3_600_000,
         allDay = false,
+        recurring = recurring,
     )
 
     private fun await(timeoutMs: Long = 10_000, predicate: () -> Boolean) {
