@@ -14,10 +14,10 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import java.time.ZoneId
 
-/** 票 #232：從目前 main 的第 10 版升級只補通話配對表與聯絡人來源，既有資料原封不動。 */
+/** 票 #232：從目前 main 的第 11 版升級只補通話配對表與聯絡人來源，既有資料原封不動。 */
 class CallMatchMigrationTest {
     @Test
-    fun `第 10 版資料庫升級補配對表與來源欄既有資料不變`() {
+    fun `第 11 版資料庫升級補配對表與來源欄既有資料不變`() {
         Class.forName("org.sqlite.JDBC")
         val driver = JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY)
         MissyDatabase.Schema.create(driver).value
@@ -46,15 +46,15 @@ class CallMatchMigrationTest {
                 .setBrandDisplayName("山霧設計").setShortName("升級前的案子").setRevision(4).build(),
         )
 
-        // 回到目前 main 的第 10 版形狀：contact_origin 與 local_call_match 都還不存在。
+        // 回到目前 main 的第 11 版形狀（brand_cache 已在）：contact_origin 與 local_call_match 都還不存在。
         driver.execute(null, "DROP TABLE contact_origin", 0)
         driver.execute(null, "DROP TABLE local_call_match", 0)
-        driver.execute(null, "PRAGMA user_version = 10", 0)
+        driver.execute(null, "PRAGMA user_version = 11", 0)
         assertFalse(hasTable(driver, "local_call_match"))
         assertFalse(hasTable(driver, "contact_origin"))
-        assertEquals(10, userVersion(driver))
+        assertEquals(11, userVersion(driver))
 
-        MissyDatabase.Schema.migrate(driver, 10, MissyDatabase.Schema.version).value
+        MissyDatabase.Schema.migrate(driver, 11, MissyDatabase.Schema.version).value
 
         assertTrue(hasTable(driver, "local_call_match"), "升級後要補上 local_call_match")
         assertTrue(hasTable(driver, "contact_origin"), "升級後要補上 contact_origin")
