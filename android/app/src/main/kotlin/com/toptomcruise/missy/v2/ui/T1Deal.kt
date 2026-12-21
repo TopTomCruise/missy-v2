@@ -76,7 +76,7 @@ import com.toptomcruise.missy.v2.designsystem.numberWithUnit
 import kotlinx.coroutines.delay
 
 /** 可點選列：水平拖曳超過 touch slop 就取消點擊，避免滑動被當成選案／確認。 */
-private fun Modifier.tapWithoutDrag(role: Role, onClick: () -> Unit): Modifier =
+internal fun Modifier.tapWithoutDrag(role: Role, onClick: () -> Unit): Modifier =
     this
         .pointerInput(Unit) {
             awaitEachGesture {
@@ -106,11 +106,13 @@ fun DealAssignmentCard(
     actions: T1Actions,
     /** 沒網路時別的品牌組變灰：跨品牌選案要連網，同品牌照原路排隊。 */
     online: Boolean = true,
+    /** 示意稿／測試用：一開始就開著共用選品牌面板與指定狀態。 */
+    brandPickerSeed: BrandPickerSeed? = null,
 ) {
     var expand by remember(draftId) { mutableStateOf<String?>(null) }
     // 票 #111：打的名字存在本機（資料層給的最新一份），斷網或 App 被殺再開都還在。
     var newName by remember(draftId) { mutableStateOf(deal.newDealName) }
-    var pickerOpen by remember(draftId) { mutableStateOf(false) }
+    var pickerOpen by remember(draftId) { mutableStateOf(brandPickerSeed != null) }
     // 沒網路時試著滑：只閃一下離線圖示，不新增說明文字。
     var offlineFlash by remember { mutableStateOf(false) }
     LaunchedEffect(offlineFlash) {
@@ -400,13 +402,34 @@ fun DealAssignmentCard(
                 DealCrossBrandSync(deal, actions)
             }
             if (pickerOpen) {
-                DealBrandPickerSheet(
-                    groups = deal.brandGroups,
+                val seed = brandPickerSeed ?: if (deal.newBrandName.isNotBlank() || deal.newBrandError != null) {
+                    BrandPickerSeed(
+                        query = deal.newBrandName,
+                        confirming = deal.newBrandName.isNotBlank(),
+                        error = deal.newBrandError,
+                    )
+                } else {
+                    null
+                }
+                BrandPickerSheet(
+                    brands = deal.brandGroups.map { group ->
+                        BrandPickerBrand(
+                            brandId = group.brandId,
+                            displayName = group.brandDisplayName,
+                            deals = group.deals.map { BrandPickerDeal(it.dealId, it.shortName) },
+                        )
+                    },
                     currentBrandId = deal.brandId,
                     online = online,
                     // 同品牌的案子也走連網送出：能不能按只問資料層那一個答案。
                     sameBrandEnabled = deal.actions.pick,
-                    onPick = { brandId, dealId ->
+                    onPickBrand = { brandId ->
+                        pickerOpen = false
+                        if (brandId != deal.brandId) {
+                            actions.assignDealToBrand(draftId, brandId, "")
+                        }
+                    },
+                    onPickDeal = { brandId, dealId ->
                         pickerOpen = false
                         if (brandId == deal.brandId) {
                             actions.assignDeal(draftId, dealId)
@@ -415,7 +438,9 @@ fun DealAssignmentCard(
                             actions.assignDealToBrand(draftId, brandId, dealId)
                         }
                     },
+                    onCreateBrand = { name -> actions.createBrandForDraft(draftId, name) },
                     onDismiss = { pickerOpen = false },
+                    seed = seed,
                 )
             }
         }
@@ -444,109 +469,36 @@ private fun DealAssignmentSync(deal: DraftDealView, actions: T1Actions) {
  */
 @Composable
 private fun DealCrossBrandSync(deal: DraftDealView, actions: T1Actions) {
-    OnlineActionSyncRow(
-        sync = deal.crossBrand,
-        onRetry = actions::retryCrossBrand,
-        onDiscard = actions::discardCrossBrand,
-        retryTag = "deal-cross-retry",
-        discardTag = "deal-cross-discard",
-        modifier = Modifier.testTag("deal-cross-sending"),
-    )
-}
-
-/**
- * 「選品牌或案子」面板：依品牌分組列出這個帳號所有品牌的案子，猜到的品牌排第一組（S3）。
- * 點別的品牌的案子＝整場搬過去（品牌、案子、待辦與事實一起）。
- * 能不能按只問資料層那一個答案：沒網路時同品牌（連網歸案）與別的品牌（跨品牌選案）都不收；
- * 點了只閃一下離線圖示，雲端什麼都不會收到。
- */
-@Composable
-private fun DealBrandPickerSheet(
-    groups: List<BrandDealGroupView>,
-    currentBrandId: String,
-    online: Boolean,
-    /** 同品牌那一列能不能按：跟歸案卡上的改選同一個答案。 */
-    sameBrandEnabled: Boolean,
-    onPick: (brandId: String, dealId: String) -> Unit,
-    onDismiss: () -> Unit,
-) {
-    // 哪一列剛被點到但因為離線不能送：閃一下離線圖示就收起來。
-    var offlineFlash by remember { mutableStateOf<String?>(null) }
-    LaunchedEffect(offlineFlash) {
-        val flashed = offlineFlash ?: return@LaunchedEffect
-        delay(1_200)
-        if (offlineFlash == flashed) offlineFlash = null
+    val errorText = deal.crossBrandError
+    if (errorText == null) {
+        OnlineActionSyncRow(
+            sync = deal.crossBrand,
+            onRetry = actions::retryCrossBrand,
+            onDiscard = actions::discardCrossBrand,
+            retryTag = "deal-cross-retry",
+            discardTag = "deal-cross-discard",
+            modifier = Modifier.testTag("deal-cross-sending"),
+        )
+        return
     }
-    MissyBottomSheet(
-        title = "選品牌或案子",
-        onDismissRequest = onDismiss,
-        // 主動作固定在底部，中間清單再長也不會把它捲走（票 #72 的共用面板）。
-        actions = {
-            SmallPillButton("先不選", onClick = onDismiss, modifier = Modifier.fillMaxWidth(), fill = true)
-        },
+    Column(
+        modifier = Modifier.fillMaxWidth().testTag("deal-cross-sending"),
+        verticalArrangement = Arrangement.spacedBy(MissySpacing.x4),
     ) {
-        if (groups.isEmpty()) {
-            Meta("還沒有其他案子，可以直接開新案。")
-        }
-        groups.forEach { group ->
-            val otherBrand = group.brandId != currentBrandId
-            val muted = if (otherBrand) !online else !sameBrandEnabled
-            Column(
-                Modifier.fillMaxWidth().testTag("deal-pick-group:${group.brandId}"),
-                verticalArrangement = Arrangement.spacedBy(MissySpacing.x8),
-            ) {
-                T1Text(
-                    group.brandDisplayName.ifBlank { "未命名品牌" },
-                    MissyType.label,
-                    MissyColors.textSecondary,
-                    Modifier.padding(top = MissySpacing.x4),
-                )
-                group.deals.forEach { option ->
-                    Row(
-                        Modifier
-                            .fillMaxWidth()
-                            .heightIn(min = MissySizes.rowMinHeight)
-                            .clip(RoundedCornerShape(MissyRadii.row))
-                            .then(if (muted) Modifier.background(MissyColors.sunken) else Modifier)
-                            .then(if (muted) Modifier.semantics { disabled() } else Modifier)
-                            .tapWithoutDrag(role = Role.Button) {
-                                if (muted) {
-                                    offlineFlash = option.dealId
-                                } else {
-                                    onPick(group.brandId, option.dealId)
-                                }
-                            }
-                            // 同品牌那一列是歸案卡的「改選」入口；別的品牌的入口列在跨品牌選案那一條。
-                            .testTag(
-                                if (otherBrand) "deal-pick-row:${option.dealId}" else "deal-action:PICK:${option.dealId}",
-                            )
-                            .padding(horizontal = MissySpacing.x4, vertical = MissySpacing.x8),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(MissySpacing.x8),
-                    ) {
-                        BrandMonogram(option.shortName.take(1), 28)
-                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            RowText(
-                                option.shortName,
-                                color = if (muted) MissyColors.textSecondary else MissyColors.textPrimary,
-                            )
-                            Meta(group.brandDisplayName)
-                        }
-                        if (offlineFlash == option.dealId && muted) {
-                            OfflineIcon(18.dp, Modifier.testTag("deal-pick-offline"))
-                        } else {
-                            Icon(Icons.Rounded.KeyboardArrowRight, contentDescription = null, tint = MissyColors.iconMuted)
-                        }
-                    }
-                }
-            }
-        }
+        Meta(errorText, color = MissyColors.highlighterText, modifier = Modifier.testTag("deal-cross-error"))
+        OnlineActionSyncRow(
+            sync = deal.crossBrand,
+            onRetry = actions::retryCrossBrand,
+            onDiscard = actions::discardCrossBrand,
+            retryTag = "deal-cross-retry",
+            discardTag = "deal-cross-discard",
+        )
     }
 }
 
 /** 離線圖示：一朵打了斜線的雲（跟其他圖示一樣是 24dp 網格、1.8 線寬）。 */
 @Composable
-private fun OfflineIcon(size: Dp, modifier: Modifier = Modifier) {
+internal fun OfflineIcon(size: Dp, modifier: Modifier = Modifier) {
     Canvas(modifier.size(size)) {
         val s = this.size.minDimension / 24f
         val stroke = Stroke(width = 1.8f * s, cap = StrokeCap.Round, join = StrokeJoin.Round)

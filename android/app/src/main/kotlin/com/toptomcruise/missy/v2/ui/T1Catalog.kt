@@ -79,7 +79,7 @@ fun T1CatalogScreen(
                                 T1Screen.Processing -> ProcessingScreen(ui, actions)
                                 T1Screen.Transcript -> TranscriptOnlyScreen(ui, actions)
                                 T1Screen.Pager -> PagerScreen(ui, actions)
-                                T1Screen.Draft -> DraftScreen(ui, actions)
+                                T1Screen.Draft -> DraftScreen(ui, actions, brandPickerSeed = catalogBrandPickerSeed(ui.stateId))
                                 T1Screen.Due -> DueScreen(ui, actions)
                                 T1Screen.Settings -> SettingsScreen(ui, actions)
                                 T1Screen.Armed -> ArmedScreen(ui, actions)
@@ -104,7 +104,7 @@ internal fun catalogUi(id: T1StateId): T1Ui {
     val home = homeFixture(id, draft, processing)
     var sync = SyncView(true, 0)
     if (id == T1StateId.C2 || id == T1StateId.C10 || id == T1StateId.D8 ||
-        id == T1StateId.D9 || id == T1StateId.G5
+        id == T1StateId.D9 || id == T1StateId.G5 || id == T1StateId.S3O
     ) {
         sync = SyncView(false, 1)
     }
@@ -142,7 +142,7 @@ internal fun catalogUi(id: T1StateId): T1Ui {
         home = home,
         recording = recording,
         processing = processing,
-        draft = if (id in setOf(T1StateId.S1, T1StateId.S2, T1StateId.S3)) {
+        draft = if (id in setOf(T1StateId.S1, T1StateId.S2, T1StateId.S3) || id in BRAND_PICKER_STATES) {
             when (id) {
                 T1StateId.S1 -> draft?.copy(
                     title = "門市導入訪談",
@@ -159,7 +159,7 @@ internal fun catalogUi(id: T1StateId): T1Ui {
                     durationLabel = T1Format.duration(36 * 60_000L),
                     deal = dealFixture(id),
                 )
-                T1StateId.S3 -> draft?.copy(
+                T1StateId.S3, T1StateId.S3Q, T1StateId.S3A, T1StateId.S3N, T1StateId.S3I, T1StateId.S3O -> draft?.copy(
                     title = "品牌合作討論",
                     brand = null,
                     brandMonogram = "會",
@@ -646,7 +646,25 @@ private fun dealSummaryFixtures(): Pair<DealSummaryView, DealSummaryView> {
     return wudian to web
 }
 
+private val BRAND_PICKER_STATES = setOf(
+    T1StateId.S3Q, T1StateId.S3A, T1StateId.S3N, T1StateId.S3I, T1StateId.S3O,
+)
+
+private fun catalogBrandPickerSeed(id: T1StateId?): BrandPickerSeed? = when (id) {
+    T1StateId.S3Q -> BrandPickerSeed(query = "晴禾")
+    T1StateId.S3A -> BrandPickerSeed(query = "山霧設計")
+    T1StateId.S3N -> BrandPickerSeed(query = "晴禾選品", confirming = true)
+    T1StateId.S3I -> BrandPickerSeed(query = "一".repeat(41))
+    T1StateId.S3O -> BrandPickerSeed(
+        query = "山霧設計",
+        confirming = true,
+        error = com.toptomcruise.missy.v2.data.deal.NewBrandStart.NO_NETWORK,
+    )
+    else -> null
+}
+
 private fun dealFixture(id: T1StateId): DraftDealView? {
+    if (id in BRAND_PICKER_STATES) return dealFixture(T1StateId.S3)
     val (wudian, web) = dealSummaryFixtures()
     val wudianChoice = dealChoice("deal_wudian", "brand_qinghe", "五店擴點", 2, 2)
     val webChoice = dealChoice("deal_web", "brand_qinghe", "品牌官網改版", 2, 2)
@@ -899,7 +917,7 @@ private fun dealDetailFixture(id: T1StateId): DealSummaryView? {
 
 private fun draftFixture(id: T1StateId): DraftView? {
     val isDraftState = id.name.startsWith("D") || id.name.startsWith("E") || id == T1StateId.FP ||
-        id in setOf(T1StateId.S1, T1StateId.S2, T1StateId.S3) || id in CONTACT_MAIL_STATES
+        id in setOf(T1StateId.S1, T1StateId.S2, T1StateId.S3) || id in CONTACT_MAIL_STATES || id in BRAND_PICKER_STATES
     if (!isDraftState) return null
     val answeredQ1 = id == T1StateId.D3S || id == T1StateId.D3E || id == T1StateId.D12 || id == T1StateId.D2W
     val answeredBoth = id == T1StateId.D12

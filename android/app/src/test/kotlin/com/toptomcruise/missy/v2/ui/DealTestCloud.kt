@@ -2,6 +2,7 @@ package com.toptomcruise.missy.v2.ui
 
 import com.toptomcruise.missy.v2.AssignDraft
 import com.toptomcruise.missy.v2.AssignDraftBrand
+import com.toptomcruise.missy.v2.Brand
 import com.toptomcruise.missy.v2.BrandAssignmentResult
 import com.toptomcruise.missy.v2.BrandAssignmentTarget
 import com.toptomcruise.missy.v2.BrandFact
@@ -71,6 +72,10 @@ class DealFakeCloud(
         val bodyJson: String,
     )
 
+    /** 雲端實際存在的品牌（依建立順序）：同名也照建，不合併。 */
+    val brands = LinkedHashMap<String, Brand>()
+    private var newBrandCounter = 0
+
     val assignCalls = mutableListOf<AssignCall>()
     val appliedAssignments = mutableListOf<String>()
     val brandAssignCalls = mutableListOf<BrandAssignCall>()
@@ -86,17 +91,32 @@ class DealFakeCloud(
     /** 先套用或決定衝突，再把回應卡在這裡（模擬晚到的回執）。 */
     var returnGate: CompletableDeferred<Unit>? = null
     var onAssignComputed: (() -> Unit)? = null
+    /** 改選品牌已套用但回應還沒回來：模擬慢網路時使用者又按了一次。 */
+    var brandAssignGate: CompletableDeferred<Unit>? = null
     private var newDealCounter = 0
 
     /** 雲端每份草稿都帶自己的 brand_id 與 brand_display_name；替身直接照草稿回傳。 */
     fun seedDraft(draft: Draft) {
         serverDrafts[draft.draftId] = draft
+        seedBrand(draft.brandId, draft.brandDisplayName)
     }
 
     fun seedDeal(deal: Deal, facts: List<BrandFact> = emptyList(), todos: List<TodoCard> = emptyList()) {
         serverDeals[deal.dealId] = deal
         dealFacts[deal.dealId] = facts.toMutableList()
         dealTodos[deal.dealId] = todos.toMutableList()
+        seedBrand(deal.brandId, deal.brandDisplayName)
+    }
+
+    private fun seedBrand(brandId: String, displayName: String) {
+        if (brandId.isBlank() || displayName.isBlank() || brandId in brands) return
+        brands[brandId] = com.toptomcruise.missy.v2.brand {
+            this.brandId = brandId
+            this.displayName = displayName
+            revision = 1
+            createdAt = timestampFromEpochMillis(1)
+            updatedAt = timestampFromEpochMillis(1)
+        }
     }
 
     /** 另一台手機先改選了：伺服器版號前進、歸屬換案。 */
@@ -295,8 +315,12 @@ class DealFakeCloud(
         }
         if (offline) throw ApiException.network(IOException("offline"))
         val draft = serverDrafts[draftId] ?: throw ApiException("not_found", 404, "找不到草稿")
-        if (body.target != BrandAssignmentTarget.BRAND_ASSIGNMENT_TARGET_EXISTING_BRAND) {
+        val isNewBrand = body.target == BrandAssignmentTarget.BRAND_ASSIGNMENT_TARGET_NEW_BRAND
+        if (!isNewBrand && body.target != BrandAssignmentTarget.BRAND_ASSIGNMENT_TARGET_EXISTING_BRAND) {
             throw ApiException("bad_request", 400, "未知的改選品牌方式")
+        }
+        if (isNewBrand && body.restoreDealId.isNotBlank()) {
+            throw ApiException("bad_request", 400, "新品牌沒有案子可以還原")
         }
         if (baseRevision != draft.revision) {
             val result = BrandAssignmentResult.newBuilder()
@@ -326,7 +350,7 @@ class DealFakeCloud(
             return result
         }
         // 照真雲端：「restore_deal_id 空白＝案子退回未歸」，只有帶案子才是已歸到那一案。
-        val targetDeal = if (body.restoreDealId.isBlank()) {
+        val targetDeal = if (isNewBrand || body.restoreDealId.isBlank()) {
             null
         } else {
             serverDeals[body.restoreDealId] ?: throw ApiException("not_found", 404, "找不到這個案子")
@@ -334,17 +358,38 @@ class DealFakeCloud(
         if (targetDeal != null && targetDeal.brandId != body.brandId) {
             throw ApiException("bad_request", 400, "這個案子不屬於這個品牌")
         }
-        val targetBrandId = targetDeal?.brandId ?: body.brandId
-        val targetBrandName = targetDeal?.brandDisplayName
+        val newBrand = if (isNewBrand) {
+            val name = normalizedBrandName(body.displayName)
+            val brandId = "brand_new_${++newBrandCounter}"
+            com.toptomcruise.missy.v2.brand {
+                this.brandId = brandId
+                displayName = name
+                revision = 1
+                createdAt = timestampFromEpochMillis(1)
+                updatedAt = timestampFromEpochMillis(1)
+            }.also { brands[it.brandId] = it }
+        } else {
+            null
+        }
+        val targetBrandId = newBrand?.brandId ?: targetDeal?.brandId ?: body.brandId
+        val targetBrandName = newBrand?.displayName ?: targetDeal?.brandDisplayName
             ?: serverDeals.values.firstOrNull { it.brandId == targetBrandId }?.brandDisplayName
+            ?: brands[targetBrandId]?.displayName
             ?: draft.brandDisplayName
         val previousBrandId = draft.brandId
         val previousDealId = draft.dealId
         val nextRevision = draft.revision + 1
         val assigned = targetDeal != null
-        serverDrafts[draftId] = draft.toBuilder()
+        val movedFacts = if (targetBrandId != draft.brandId) {
+            draft.brandFactsList.map { it.toBuilder().setBrandId(targetBrandId).build() }
+        } else {
+            draft.brandFactsList
+        }
+        val updatedDraft = draft.toBuilder()
             .setBrandId(targetBrandId)
             .setBrandDisplayName(targetBrandName)
+            .setBrandAssignmentStatus(DraftAssignmentStatus.DRAFT_ASSIGNMENT_STATUS_CONFIRMED)
+            .setBrandAssignmentSource(DraftAssignmentSource.DRAFT_ASSIGNMENT_SOURCE_HUMAN)
             .setDealId(targetDeal?.dealId.orEmpty())
             .setDealShortName(targetDeal?.shortName.orEmpty())
             .setAssignmentStatus(
@@ -361,8 +406,12 @@ class DealFakeCloud(
                     DraftAssignmentSource.DRAFT_ASSIGNMENT_SOURCE_UNSPECIFIED
                 },
             )
+            .setSuggestedDealShortName("")
             .setRevision(nextRevision)
-            .build()
+        if (movedFacts !== draft.brandFactsList) {
+            updatedDraft.clearBrandFacts().addAllBrandFacts(movedFacts)
+        }
+        serverDrafts[draftId] = updatedDraft.build()
         val result = BrandAssignmentResult.newBuilder()
             .setReceipt(
                 buildReceipt(
@@ -374,7 +423,7 @@ class DealFakeCloud(
                 ),
             )
             .setBrand(
-                com.toptomcruise.missy.v2.brand {
+                newBrand ?: com.toptomcruise.missy.v2.brand {
                     brandId = targetBrandId
                     displayName = targetBrandName
                     revision = 1
@@ -387,11 +436,22 @@ class DealFakeCloud(
             .build()
         brandReceipts[clientId] = result
         if (clientId !in appliedBrandAssignments) appliedBrandAssignments += clientId
+        brandAssignGate?.await()
         if (dropNextBrandAssignmentResponse) {
             dropNextBrandAssignmentResponse = false
             throw ApiException.network(IOException("response lost"))
         }
         return result
+    }
+
+    private fun normalizedBrandName(raw: String): String {
+        val trimmed = raw.trim()
+        if (trimmed.isEmpty()) throw ApiException("bad_request", 400, "品牌名稱不可空白")
+        if (trimmed.codePointCount(0, trimmed.length) > 40) throw ApiException("bad_request", 400, "品牌名稱最多 40 字")
+        if (trimmed.any { it.code < 0x20 || it.code == 0x7F }) {
+            throw ApiException("bad_request", 400, "品牌名稱不可含換行或其他控制字元")
+        }
+        return trimmed
     }
 
     // ---------------------------------------------------------------- 案情事實（票 #58）
