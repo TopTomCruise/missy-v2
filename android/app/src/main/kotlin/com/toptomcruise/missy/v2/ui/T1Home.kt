@@ -146,7 +146,13 @@ fun HomeScreen(
     }
     Box(Modifier.fillMaxSize().background(MissyColors.canvas)) {
         Sky()
-        GhostWord(if (drafts.isNotEmpty()) drafts.size.toString() else if (receiptsToday.isNotEmpty() || receiptsEarlier.isNotEmpty()) "✓" else "1")
+        // 票 #269：沒有任何草稿或處理好的收據時不畫佔位的背景大字，避免空首頁留下灰塊。
+        val ghostWord = when {
+            drafts.isNotEmpty() -> drafts.size.toString()
+            receiptsToday.isNotEmpty() || receiptsEarlier.isNotEmpty() -> "✓"
+            else -> null
+        }
+        if (ghostWord != null) GhostWord(ghostWord)
         Column(Modifier.fillMaxSize()) {
             TopBar(
                 title = "下一步",

@@ -1,6 +1,14 @@
 package com.toptomcruise.missy.v2.ui
 
 import android.app.Application
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.ExperimentalTestApi
@@ -87,6 +95,58 @@ class HomeNextEventUiTest {
             listOf("startRecordingForOccurrence:work|ev1|0", "startRecording"),
             actions.calls,
         )
+    }
+
+    @Test
+    fun emptyHomeHasNoGhostBlockBetweenRecordAndDraftsAt100And130() {
+        val failures = mutableListOf<String>()
+        val scale = mutableFloatStateOf(1f)
+        compose.setContent {
+            val density = LocalDensity.current
+            CompositionLocalProvider(LocalDensity provides Density(density.density, scale.floatValue)) {
+                MissyTheme {
+                    HomeScreen(T1Ui(home = HomeView(nextEvent = HomeNextEvent.Absent)), NoActions)
+                }
+            }
+        }
+        for (fontScale in listOf(1f, 1.3f)) {
+            scale.floatValue = fontScale
+            compose.waitForIdle()
+            val record = compose.onNodeWithTag("home-manual-record").fetchSemanticsNode().boundsInRoot
+            val emptyText = compose.onNode(textContains("今天還沒有草稿。")).fetchSemanticsNode().boundsInRoot
+            val view = compose.activity.window.decorView
+            val bitmap = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
+            compose.runOnUiThread { view.draw(Canvas(bitmap)) }
+            val density = compose.activity.resources.displayMetrics.density
+            val width = view.width
+            val refX = (width * 0.55f).toInt()
+            val fromX = (width * 0.70f).toInt()
+            val toX = (width * 0.98f).toInt()
+            val top = (record.bottom + 2f * density).toInt().coerceAtLeast(0)
+            val bottom = (emptyText.top - 18f * density).toInt().coerceAtMost(view.height - 1)
+            assertTrue("fontScale=$fontScale 取樣區間為空 record=$record empty=$emptyText", bottom > top)
+            var maxDiff = 0
+            var worst = ""
+            for (y in top until bottom step 2) {
+                val ref = bitmap.getPixel(refX, y)
+                for (x in fromX until toX step 4) {
+                    val p = bitmap.getPixel(x, y)
+                    val diff = maxOf(
+                        kotlin.math.abs(Color.red(ref) - Color.red(p)),
+                        kotlin.math.abs(Color.green(ref) - Color.green(p)),
+                        kotlin.math.abs(Color.blue(ref) - Color.blue(p)),
+                    )
+                    if (diff > maxDiff) {
+                        maxDiff = diff
+                        worst = "x=$x y=$y ref=$ref pixel=$p"
+                    }
+                }
+            }
+            if (maxDiff > 2) {
+                failures += "fontScale=$fontScale 首頁卡與草稿之間有不應出現的灰塊：maxDiff=$maxDiff（$worst；record=$record empty=$emptyText）"
+            }
+        }
+        assertTrue(failures.joinToString("\n"), failures.isEmpty())
     }
 
     @Test
