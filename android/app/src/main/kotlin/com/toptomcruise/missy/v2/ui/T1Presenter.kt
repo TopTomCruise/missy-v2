@@ -439,6 +439,10 @@ class T1Presenter(
         }.launchIn(jobs)
         source.brandCatalogRevision.onEach {
             contactEditor.syncKnownBrands()
+            // 品牌空狀態開著時，本機或雲端目錄一有品牌就接上，不把使用者留在空畫面。
+            if (_ui.value.screen == T1Screen.Brand && brandId.value == null) {
+                source.latestBrandId()?.let { brandId.value = it }
+            }
             rebuild()
         }.launchIn(jobs)
         brandId.flatMapLatest { id -> if (id == null) flowOf<BrandPageUi?>(null) else source.brand(id) }
@@ -490,6 +494,11 @@ class T1Presenter(
         }
         val processingView = processing?.let { toProcessing(it) }
         val brandView = brandPage?.let(::toBrandPage)
+        val emptyBrandView = if (_ui.value.screen == T1Screen.Brand && brandId.value == null) {
+            BrandPageView(brandId = "", deals = emptyList(), contacts = emptyList())
+        } else {
+            null
+        }
         val dealView = openedDealId?.let { id -> brandView?.deals?.firstOrNull { it.dealId == id } }
         _ui.value = _ui.value.copy(
             home = homeView.copy(
@@ -499,7 +508,7 @@ class T1Presenter(
             recording = recording?.let { toRecording(it) },
             processing = processingView,
             draft = draftView,
-            brandPage = brandView,
+            brandPage = emptyBrandView ?: brandView,
             dealPage = dealView,
             contactEditor = contactEditor.state,
             mailContacts = buildMailContacts(draftView),
@@ -1936,12 +1945,29 @@ class T1Presenter(
     override fun openBrands() {
         contactEditor.runAfterGuard {
             clearMailTransient()
-            val data = repository ?: return@runAfterGuard
+            val data = repository
+            if (data == null) {
+                notice("先登入才能看品牌")
+                return@runAfterGuard
+            }
             val id = data.latestBrandId()
-            if (id == null) {
-                notice("還沒有案子可以看")
-            } else {
+            if (id != null) {
                 openBrand(id)
+            } else {
+                // 還沒有品牌（全新帳號、舊版未歸案資料或目錄還在載入）：進品牌頁空狀態，
+                // 給真的能做的路（新增聯絡人一起建品牌），目錄回來有品牌就自動接上。
+                brandId.value = null
+                brandPage = null
+                openedDealId = null
+                _ui.value = _ui.value.copy(
+                    screen = T1Screen.Brand,
+                    sheet = null,
+                    sendStage = null,
+                    pagerIndex = null,
+                    dealPage = null,
+                )
+                refreshBrandsInBackground(data)
+                rebuild()
             }
         }
     }

@@ -804,6 +804,29 @@ fun BrandScreen(ui: T1Ui, actions: T1Actions) {
             ) {
                 if (page == null) {
                     Meta("正在讀取品牌…")
+                } else if (page.brandId.isBlank()) {
+                    // 票 #264：還沒有任何品牌時不畫假品牌標題、也不留死路；
+                    // 新增聯絡人會沿用聯絡人表單一起建立第一個品牌（票 #246）。
+                    val shape = RoundedCornerShape(MissyRadii.card)
+                    Column(
+                        Modifier
+                            .fillMaxWidth()
+                            .clip(shape)
+                            .background(MissyColors.raised)
+                            .border(MissyBorders.glass, MissyColors.borderSubtle, shape)
+                            .padding(MissySpacing.x16)
+                            .testTag("brand-empty"),
+                        verticalArrangement = Arrangement.spacedBy(MissySpacing.x12),
+                    ) {
+                        T1Text("還沒有品牌", MissyType.titleCard, modifier = Modifier.testTag("brand-empty-title"))
+                        Body("新增聯絡人時，會一起建立第一個品牌。")
+                        PrimaryPillButton(
+                            "新增聯絡人",
+                            onClick = { actions.openAddContact("") },
+                            modifier = Modifier.fillMaxWidth().testTag("brand-empty-add-contact"),
+                            fill = true,
+                        )
+                    }
                 } else {
                     Row(
                         modifier = Modifier

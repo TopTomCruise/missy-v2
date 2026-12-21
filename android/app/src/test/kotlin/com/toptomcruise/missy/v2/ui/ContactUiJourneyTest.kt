@@ -144,6 +144,62 @@ class ContactUiJourneyTest {
         RecorderState.capturing = false
     }
 
+    // ---------------------------------------------------------------- 0. 沒有品牌（票 #264）
+
+    @Test
+    fun emptyBrandHomeOpensUsableBrandPageAndCreatesBrandFromContact() {
+        compose.waitForIdle()
+        awaitPresenter { presenter.ui.value.home.loaded }
+        assertTrue("首頁仍要有錄音入口", textExists("現在錄一場"))
+        compose.onNode(hasText("現在錄一場") and hasClickAction()).assertExists()
+
+        clickTag("nav-brands")
+        awaitPresenter { presenter.ui.value.screen == T1Screen.Brand }
+        awaitTag("brand-empty")
+        assertTrue("要說明還沒有品牌", textExists("還沒有品牌"))
+        assertFalse("空狀態不畫載入骨架", textExists("正在讀取品牌"))
+        assertFalse("不能只跳一句就留在首頁", textExists("還沒有案子可以看"))
+
+        clickTag("brand-empty-add-contact")
+        awaitTag("contact-editor")
+        field(0).performTextReplacement("陳怡君")
+        field(1).performTextReplacement("0922-111-222")
+        pickNewBrandThroughSheet("山霧設計")
+        clickTag("contact-save")
+        awaitPresenter { presenter.ui.value.contactEditor == null }
+        awaitText("山霧設計")
+        awaitText("陳怡君")
+        val created = api.brands.values.single { it.displayName == "山霧設計" }
+        assertEquals("儲存後直接看到剛建立的品牌頁", created.brandId, presenter.ui.value.brandPage?.brandId)
+        assertEquals("聯絡人屬於剛建立的品牌", setOf(created.brandId), vault.allContacts().single().brandIds.toSet())
+        clickTag("nav-next")
+        awaitPresenter { presenter.ui.value.screen == T1Screen.Home }
+    }
+
+    @Test
+    fun legacyUnassignedDraftWithoutBrandOpensUsableBrandEmptyState() {
+        vault.saveDraft(
+            dealLabelDraft(
+                draftId = "draft_legacy_unassigned",
+                dealId = "",
+                dealShortName = "",
+                status = DraftAssignmentStatus.DRAFT_ASSIGNMENT_STATUS_UNASSIGNED,
+                brandId = "",
+                brandDisplayName = "",
+            ),
+        )
+        awaitPresenter { presenter.ui.value.home.loaded && presenter.ui.value.home.drafts.any { it.draftId == "draft_legacy_unassigned" } }
+
+        clickTag("nav-brands")
+        awaitPresenter { presenter.ui.value.screen == T1Screen.Brand }
+        awaitTag("brand-empty")
+        awaitTag("brand-empty-add-contact")
+        assertFalse("舊草稿沒品牌不能只剩一句提示", textExists("還沒有案子可以看"))
+        clickTag("nav-next")
+        awaitPresenter { presenter.ui.value.screen == T1Screen.Home }
+        assertTrue("回首頁後舊草稿還在", presenter.ui.value.home.drafts.any { it.draftId == "draft_legacy_unassigned" })
+    }
+
     // ---------------------------------------------------------------- 1. 案子頁與品牌頁同一份
 
     @Test
