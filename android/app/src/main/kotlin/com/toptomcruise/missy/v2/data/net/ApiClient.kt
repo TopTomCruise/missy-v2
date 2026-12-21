@@ -12,6 +12,7 @@ import com.toptomcruise.missy.v2.DealList
 import com.toptomcruise.missy.v2.DealMutationResult
 import com.toptomcruise.missy.v2.ConnectGmailRequest
 import com.toptomcruise.missy.v2.DealSnapshot
+import com.toptomcruise.missy.v2.DealUpdateApplyResult
 import com.toptomcruise.missy.v2.DealUpdateSuggestion
 import com.toptomcruise.missy.v2.DealUpdateSuggestionList
 import com.toptomcruise.missy.v2.Draft
@@ -139,6 +140,10 @@ interface CloudApi {
 
     /** `GET /v1/deals/{dealId}/update-suggestions`：重開 App 拿回未處理的建議。 */
     suspend fun listDealUpdates(dealId: String): DealUpdateSuggestionList = DealUpdateSuggestionList.getDefaultInstance()
+
+    /** `POST /v1/deals/{dealId}/update-suggestions/{suggestionId}/apply`：按完成整份套用（票 #223）。 */
+    suspend fun applyDealUpdate(dealId: String, suggestionId: String, bodyJson: String): DealUpdateApplyResult =
+        throw ApiException("unsupported_action", 400, "這個版本還不能套用更新")
 
     /** `GET /v1/gmail/connection`：Gmail 連接狀態（三態，永遠不帶 token／授權碼）。 */
     suspend fun gmailConnection(): GmailConnection =
@@ -384,6 +389,15 @@ class ApiClient(
         withContext(Dispatchers.IO) {
             val response = execute(request("/v1/deals/$dealId/update-suggestions").get(), noRedirectHttp)
             DealUpdateSuggestionList.newBuilder().also { ProtoJson.parseInto(response, it) }.build()
+        }
+
+    override suspend fun applyDealUpdate(dealId: String, suggestionId: String, bodyJson: String): DealUpdateApplyResult =
+        withContext(Dispatchers.IO) {
+            val response = execute(
+                request("/v1/deals/$dealId/update-suggestions/$suggestionId/apply").post(bodyJson.toRequestBody(jsonMedia)),
+                noRedirectHttp,
+            )
+            DealUpdateApplyResult.newBuilder().also { ProtoJson.parseInto(response, it) }.build()
         }
 
     override suspend fun gmailConnection(): GmailConnection = withContext(Dispatchers.IO) {

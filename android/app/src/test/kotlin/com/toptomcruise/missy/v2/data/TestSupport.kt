@@ -12,13 +12,21 @@ import com.toptomcruise.missy.v2.CallJudgementResult
 import com.toptomcruise.missy.v2.CalendarEventJudgementRequest
 import com.toptomcruise.missy.v2.CalendarEventJudgementResponse
 import com.toptomcruise.missy.v2.CalendarEventJudgementResult
+import com.toptomcruise.missy.v2.ApplyDealUpdateRequest
+import com.toptomcruise.missy.v2.BrandFactSource
+import com.toptomcruise.missy.v2.BrandFactSourceKind
 import com.toptomcruise.missy.v2.CalendarEventVerdict
 import com.toptomcruise.missy.v2.CreateDealUpdateRequest
+import com.toptomcruise.missy.v2.DealUpdateApplyItemResult
+import com.toptomcruise.missy.v2.DealUpdateApplyResult
+import com.toptomcruise.missy.v2.DealUpdateApplySkipReason
 import com.toptomcruise.missy.v2.DealUpdateItem
 import com.toptomcruise.missy.v2.DealUpdateStatus
 import com.toptomcruise.missy.v2.DealUpdateSuggestion
 import com.toptomcruise.missy.v2.DealUpdateSuggestionList
 import com.toptomcruise.missy.v2.Draft
+import com.toptomcruise.missy.v2.ReceiptStatus
+import com.toptomcruise.missy.v2.TodoCloseSource
 import com.toptomcruise.missy.v2.GmailConnection
 import com.toptomcruise.missy.v2.GmailConnectionState
 import com.toptomcruise.missy.v2.PendingAnswer
@@ -995,6 +1003,149 @@ class FakeCloudApi : CloudApi {
             .setDealId(dealId)
             .addAllSuggestions(list)
             .build()
+    }
+
+    override suspend fun applyDealUpdate(dealId: String, suggestionId: String, bodyJson: String): DealUpdateApplyResult {
+        failIfExpired()
+        val body = ApplyDealUpdateRequest.newBuilder().also { ProtoJson.parseInto(bodyJson, it) }.build()
+        val clientId = body.mutation.clientMutationId
+        updateApplyCalls += UpdateApplyCall(dealId, suggestionId, clientId, bodyJson)
+        updateApplyGate?.await()
+        updateApplyFailures.removeFirstOrNull()?.let { throw it }
+        if (body.mutation.entityId != suggestionId) throw ApiException("bad_request", 400, "mutation.entity_id 必須等於 suggestion_id")
+        updateApplyReceipts[clientId]?.let { cached ->
+            if (dropNextUpdateApplyResponse) {
+                dropNextUpdateApplyResponse = false
+                throw ApiException.network(java.io.IOException("回應遺失"))
+            }
+            return cached
+        }
+        val suggestion = updateSuggestions[suggestionId]
+        if (suggestion == null || suggestion.dealId != dealId) throw ApiException("not_found", 404, "找不到這筆更新建議")
+        val now = updateNowMs()
+        if (suggestion.status == DealUpdateStatus.DEAL_UPDATE_STATUS_EXPIRED) {
+            throw ApiException("expired", 410, "已過期，請重新送出")
+        }
+        if (suggestion.status == DealUpdateStatus.DEAL_UPDATE_STATUS_NO_SUGGESTION) {
+            throw ApiException("conflict", 409, "這筆更新沒有建議可套用")
+        }
+        val state = updateDeals.getOrPut(dealId) { UpdateDealState(workspaceId = suggestion.workspaceId) }
+        val existingApplied = updateAppliedBySuggestion[suggestionId]
+        val results = mutableListOf<DealUpdateApplyItemResult>()
+        if (existingApplied != null) {
+            results += existingApplied.itemsList
+        } else {
+            if (suggestion.hasExpiresAt() && suggestion.expiresAt.seconds * 1000 <= now) {
+                throw ApiException("expired", 410, "已過期，請重新送出")
+            }
+            suggestion.itemsList.forEachIndexed { index, item ->
+                when {
+                    item.hasAddFact() -> {
+                        val fact = BrandFact.newBuilder()
+                            .setWorkspaceId(state.workspaceId)
+                            .setBrandId(state.brandId)
+                            .setDealId(dealId)
+                            .setBrandFactId("bfact_${suggestionId}_${index}")
+                            .setText(item.addFact.text)
+                            .setState(com.toptomcruise.missy.v2.BrandFactState.BRAND_FACT_STATE_CONFIRMED)
+                            .setRevision(1)
+                            .setCreatedAt(timestampFromEpochMillis(now))
+                            .setConfirmedAt(timestampFromEpochMillis(now))
+                            .setSource(
+                                BrandFactSource.newBuilder()
+                                    .setKind(BrandFactSourceKind.BRAND_FACT_SOURCE_KIND_BUSINESS_SUPPLEMENT)
+                                    .setQuote(item.addFact.quote)
+                                    .setOccurredAt(timestampFromEpochMillis(now)),
+                            )
+                            .build()
+                        state.facts += fact
+                        results += DealUpdateApplyItemResult.newBuilder().setIndex(index).setItem(item).setApplied(true).build()
+                    }
+                    item.hasReplaceFact() -> {
+                        val at = state.facts.indexOfFirst { it.brandFactId == item.replaceFact.factId && it.dealId == dealId }
+                        if (at < 0) {
+                            results += DealUpdateApplyItemResult.newBuilder().setIndex(index).setItem(item).setApplied(false)
+                                .setReason(DealUpdateApplySkipReason.DEAL_UPDATE_APPLY_SKIP_REASON_TARGET_NOT_IN_DEAL).build()
+                        } else if (state.facts[at].revision != item.replaceFact.baseRevision) {
+                            results += DealUpdateApplyItemResult.newBuilder().setIndex(index).setItem(item).setApplied(false)
+                                .setReason(DealUpdateApplySkipReason.DEAL_UPDATE_APPLY_SKIP_REASON_TARGET_CHANGED).build()
+                        } else {
+                            val old = state.facts[at]
+                            val updated = old.toBuilder()
+                                .setText(item.replaceFact.text)
+                                .setSource(
+                                    BrandFactSource.newBuilder()
+                                        .setKind(BrandFactSourceKind.BRAND_FACT_SOURCE_KIND_BUSINESS_SUPPLEMENT)
+                                        .setQuote(item.replaceFact.quote)
+                                        .setOccurredAt(timestampFromEpochMillis(now)),
+                                )
+                                .setRevision(old.revision + 1)
+                                .clearLaterUntil()
+                                .build()
+                            state.facts[at] = updated
+                            results += DealUpdateApplyItemResult.newBuilder().setIndex(index).setItem(item).setApplied(true)
+                                .setPreviousFact(old).build()
+                        }
+                    }
+                    item.hasCloseTodo() -> {
+                        val at = state.todos.indexOfFirst { it.todoId == item.closeTodo.todoId && it.dealId == dealId }
+                        if (at < 0) {
+                            results += DealUpdateApplyItemResult.newBuilder().setIndex(index).setItem(item).setApplied(false)
+                                .setReason(DealUpdateApplySkipReason.DEAL_UPDATE_APPLY_SKIP_REASON_TARGET_NOT_IN_DEAL).build()
+                        } else {
+                            val old = state.todos[at]
+                            val finished = old.state == com.toptomcruise.missy.v2.TodoState.TODO_STATE_DONE ||
+                                old.state == com.toptomcruise.missy.v2.TodoState.TODO_STATE_DISMISSED
+                            if (finished || old.revision != item.closeTodo.baseRevision) {
+                                results += DealUpdateApplyItemResult.newBuilder().setIndex(index).setItem(item).setApplied(false)
+                                    .setReason(DealUpdateApplySkipReason.DEAL_UPDATE_APPLY_SKIP_REASON_TARGET_CHANGED).build()
+                            } else {
+                                val updated = old.toBuilder()
+                                    .setState(com.toptomcruise.missy.v2.TodoState.TODO_STATE_DONE)
+                                    .clearSnoozedUntil()
+                                    .setRevision(old.revision + 1)
+                                    .setCloseSource(
+                                        TodoCloseSource.newBuilder()
+                                            .setSuggestionId(suggestionId)
+                                            .setQuote(item.closeTodo.quote)
+                                            .setClosedAt(timestampFromEpochMillis(now)),
+                                    )
+                                    .build()
+                                state.todos[at] = updated
+                                results += DealUpdateApplyItemResult.newBuilder().setIndex(index).setItem(item).setApplied(true).build()
+                            }
+                        }
+                    }
+                }
+            }
+            updateSuggestions[suggestionId] = suggestion.toBuilder().setStatus(DealUpdateStatus.DEAL_UPDATE_STATUS_APPLIED).build()
+        }
+        val receipt = Receipt.newBuilder()
+            .setWorkspaceId(state.workspaceId)
+            .setMutation(
+                com.toptomcruise.missy.v2.MutationRef.newBuilder()
+                    .setWorkspaceId(state.workspaceId)
+                    .setClientMutationId(clientId)
+                    .setEntityId(suggestionId)
+                    .setBaseRevision(0),
+            )
+            .setStatus(ReceiptStatus.RECEIPT_STATUS_APPLIED)
+            .setRevision(1)
+            .setAppliedAt(timestampFromEpochMillis(now))
+            .build()
+        val result = DealUpdateApplyResult.newBuilder()
+            .setReceipt(receipt)
+            .addAllItems(results)
+            .addAllFacts(state.facts)
+            .addAllTodos(state.todos)
+            .build()
+        updateAppliedBySuggestion[suggestionId] = result
+        updateApplyReceipts[clientId] = result
+        if (dropNextUpdateApplyResponse) {
+            dropNextUpdateApplyResponse = false
+            throw ApiException.network(java.io.IOException("回應遺失"))
+        }
+        return result
     }
 
     private fun failIfExpired() {

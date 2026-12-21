@@ -136,6 +136,10 @@ enum class T1StateId(val group: String, val label: String) {
     S31("S", "更新狀況・看不出要更新什麼"),
     S32("S", "更新狀況・斷網・可重試"),
     S33("S", "更新狀況・離開時有未送出的內容"),
+    S8("S", "狀況更新・逐項處理"),
+    S23("S", "有更新建議・關閉後還在"),
+    S24("S", "完成後・4\u00A0秒可復原"),
+    S25("S", "完成復原・回到原樣"),
 
     G1("G", "客戶來信・Gmail 未連接"),
     G2("G", "Gmail 已連接・設定"),
@@ -359,6 +363,10 @@ data class DealTodoView(
     val text: String,
     val dueLabel: String,
     val done: Boolean = false,
+    /** 因更新狀況被收掉：留成 done.tint 收據，不再能滑動。 */
+    val closedByUpdate: Boolean = false,
+    /** 這一次套用第一次出現：先蓋 800ms 「已收掉」章再收成收據。 */
+    val justClosedByUpdate: Boolean = false,
     /** 這件待辦現在能做哪些動作：跟首頁、草稿頁同一個答案。 */
     val actions: TodoActionAvailability = TodoActionAvailability.None,
     /** 連網送出中／被拒（等重試）；null＝沒有要畫的同步列。 */
@@ -368,10 +376,12 @@ data class DealTodoView(
 /** 案情事實的確認層級（票 #58）：已確認＝白底墨色勾；客戶希望＝黃底旗標。 */
 enum class DealFactStateUi { CONFIRMED, CUSTOMER_HOPE }
 
-/** 客戶希望卡的來源：客戶原句＋來源 chip（會議時間）。 */
+/** 客戶希望卡的來源：客戶原句＋來源 chip（會議時間）或業務補充（中性墨色）。 */
 data class DealFactSourceView(
     val quote: String,
     val chip: String,
+    val isBusinessSupplement: Boolean = false,
+    val timeLabel: String = "",
 )
 
 /** 案情卡上的一筆事實；[asksNow] 為 false 時照樣列出，只是不問「要不要改成已確認」。 */
@@ -417,7 +427,7 @@ data class DealUpdateItemView(
     val dueLabel: String? = null,
 )
 
-/** 案子頁上的 pending 建議卡（S23）；B 之後加上逐項處理按鈕。 */
+/** 案子頁上的 pending 建議卡（S23）：點逐項處理開限時動態逐項看。 */
 data class DealUpdateCardView(
     val suggestionId: String,
     val dealId: String,
@@ -425,6 +435,25 @@ data class DealUpdateCardView(
     val quotes: List<String>,
     val items: List<DealUpdateItemView>,
     val previewTitle: String,
+    val applySync: MutationSyncView? = null,
+)
+
+/** 這次套用沒套用的項目（#223 逐項結果），照實列在案子頁，不蓋章。 */
+data class DealUpdateSkippedView(val text: String, val reason: String)
+
+/** 限時動態逐項看（S8）：第 1 件原文、第 2 件更新建議；翻頁不改資料。 */
+data class StatusUpdatePagerView(
+    val dealId: String,
+    val suggestionId: String,
+    val index: Int,
+    val brandName: String,
+    val shortName: String,
+    val brandMonogram: String,
+    val timeLabel: String,
+    val quotes: List<String>,
+    val suggestedFacts: List<DealUpdateItemView>,
+    val todos: List<DealTodoView>,
+    val closeTodoIds: Set<String>,
 )
 
 data class DealSummaryView(
@@ -1174,6 +1203,14 @@ interface T1Actions {
     fun keepEditingStatusUpdate() = Unit
     fun discardStatusUpdate() = Unit
     fun submitStatusUpdate() = Unit
+    /** 票 #224 B：逐項看、按完成、復原、收掉章、套用失敗重試／放棄。 */
+    fun openStatusPager(dealId: String, suggestionId: String) = Unit
+    fun openStatusPagerAt(index: Int) = Unit
+    fun closeStatusPager() = Unit
+    fun completeStatusUpdate(dealId: String, suggestionId: String) = Unit
+    fun finishStatusStamp(todoId: String) = Unit
+    fun retryStatusUpdateApply(clientMutationId: String): Boolean = false
+    fun discardStatusUpdateApply(clientMutationId: String): Boolean = false
     /** 希望卡上的「改成已確認」；右滑與按鈕同一個入口。 */
     fun promoteFact(factId: String) = Unit
     /** 希望卡上的「稍後」；左滑與按鈕同一個入口，明天 09:00（台北）再問。 */
@@ -1253,6 +1290,9 @@ data class T1Ui(
     val statusCompose: StatusUpdateComposeView? = null,
     val statusProcessing: StatusUpdateProcessingView? = null,
     val dealUpdates: List<DealUpdateCardView> = emptyList(),
+    val statusPager: StatusUpdatePagerView? = null,
+    val dealUpdateSkipped: List<DealUpdateSkippedView> = emptyList(),
+    val statusApplyActive: Boolean = false,
     /** 票 #230：新增／編輯聯絡人全頁；null＝不在編輯頁。 */
     val contactEditor: ContactEditorView? = null,
     /** 票 #230：信稿收件人選單；草稿未確認品牌時 null。 */

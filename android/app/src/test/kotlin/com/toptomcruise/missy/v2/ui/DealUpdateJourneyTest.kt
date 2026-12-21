@@ -1,0 +1,940 @@
+package com.toptomcruise.missy.v2.ui
+
+import android.app.Application
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.click
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.test.core.app.ApplicationProvider
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.toptomcruise.missy.v2.BrandFact
+import com.toptomcruise.missy.v2.BrandFactSourceKind
+import com.toptomcruise.missy.v2.BrandFactState
+import com.toptomcruise.missy.v2.Deal
+import com.toptomcruise.missy.v2.DealSnapshot
+import com.toptomcruise.missy.v2.Draft
+import com.toptomcruise.missy.v2.DraftAssignmentSource
+import com.toptomcruise.missy.v2.DraftAssignmentStatus
+import com.toptomcruise.missy.v2.TodoCard
+import com.toptomcruise.missy.v2.TodoDueSource
+import com.toptomcruise.missy.v2.TodoDueState
+import com.toptomcruise.missy.v2.TodoState
+import com.toptomcruise.missy.v2.data.FakeCloudApi
+import com.toptomcruise.missy.v2.data.FixedClock
+import com.toptomcruise.missy.v2.data.account.TestDatabaseDirs
+import com.toptomcruise.missy.v2.data.auth.AuthRepository
+import com.toptomcruise.missy.v2.data.auth.SessionAccess
+import com.toptomcruise.missy.v2.data.auth.SessionPair
+import com.toptomcruise.missy.v2.data.db.Recording_session
+import com.toptomcruise.missy.v2.data.db.Vault
+import com.toptomcruise.missy.v2.data.deal.DealCoordinator
+import com.toptomcruise.missy.v2.data.draft.ClientIds
+import com.toptomcruise.missy.v2.data.draft.DraftEditor
+import com.toptomcruise.missy.v2.data.draft.LegacyWriteDrain
+import com.toptomcruise.missy.v2.data.draft.timestampFromEpochMillis
+import com.toptomcruise.missy.v2.data.net.ApiException
+import com.toptomcruise.missy.v2.data.platform.NetworkMonitor
+import com.toptomcruise.missy.v2.data.recording.RecorderState
+import com.toptomcruise.missy.v2.data.recording.RecordingRecovery
+import com.toptomcruise.missy.v2.data.recording.RecordingRuntime
+import com.toptomcruise.missy.v2.data.state.MissyRepository
+import com.toptomcruise.missy.v2.data.testDatabase
+import com.toptomcruise.missy.v2.data.upload.ProcessingCoordinator
+import com.toptomcruise.missy.v2.data.upload.SegmentUploader
+import com.toptomcruise.missy.v2.designsystem.MissyTheme
+import com.toptomcruise.missy.v2.todoCard
+import com.toptomcruise.missy.v2.todoDue
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.runBlocking
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import org.robolectric.shadows.ShadowLog
+import java.io.IOException
+import java.time.Instant
+import java.time.ZoneId
+
+/**
+ * 票 #224 第二部分：建議逐項處理（限時動態）、按完成 4 秒復原、已收掉章與收據、未套用、重開 App／換帳號與日誌。
+ * 走真的資料層（Vault／DealCoordinator／MissyRepository／T1Presenter），雲端只用 FakeCloudApi。
+ */
+@RunWith(AndroidJUnit4::class)
+@Config(sdk = [35], qualifiers = "w412dp-h915dp-xhdpi", application = Application::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@OptIn(ExperimentalTestApi::class)
+class DealUpdateJourneyTest {
+    @get:Rule
+    val compose = createAndroidComposeRule<T1TestHostActivity>()
+
+    private val context: Application = ApplicationProvider.getApplicationContext()
+    private val taipei = ZoneId.of("Asia/Taipei")
+    private val clock = FixedClock(Instant.parse("2026-12-22T07:58:00Z").toEpochMilli()) // 15:58
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private val network = FakeNetwork()
+    private val cleanup = mutableListOf<() -> Unit>()
+    private var idCounter = 0
+    private var clipboard = ""
+
+    private lateinit var vault: Vault
+    private lateinit var api: FakeCloudApi
+    private lateinit var notices: MutableSharedFlow<String>
+    private lateinit var deals: DealCoordinator
+    private lateinit var editor: DraftEditor
+    private lateinit var sender: LegacyWriteDrain
+    private lateinit var auth: AuthRepository
+    private lateinit var repository: MissyRepository
+    private lateinit var presenter: T1Presenter
+
+    private val workspace = "ws_a"
+    private val brandId = "brand_qinghe"
+    private val dealId = "deal_wudian"
+    private val draftId = "draft_a"
+    private val note = "林經理剛來電，說本季先暫緩"
+
+    @Before
+    fun setUp() {
+        RecordingRuntime.reset()
+        RecorderState.capturing = false
+        vault = Vault(testDatabase(), clock, { taipei })
+        api = FakeCloudApi()
+        notices = MutableSharedFlow(extraBufferCapacity = 8)
+        deals = newDeals(vault, api)
+        editor = DraftEditor(vault, api, clock, schedule = {})
+        sender = LegacyWriteDrain(
+            vault = vault,
+            api = api,
+            clock = clock,
+            onReceipt = { mutation, receipt -> editor.applyReceipt(mutation, receipt) },
+            onRejected = { mutation, revision -> editor.onMutationRejected(mutation, revision) },
+        )
+        auth = AuthRepository(api, FakeSession(workspace), { _, _ -> "id-token" }, "client-id")
+        val temp = TestDatabaseDirs.newDir("deal-update-journey-")
+        cleanup += { temp.deleteRecursively() }
+        repository = buildRepository(vault, api, deals, notices, workspace, temp)
+        presenter = newPresenter(repository)
+    }
+
+    @After
+    fun tearDown() {
+        scope.cancel()
+        cleanup.forEach { it() }
+        cleanup.clear()
+        RecordingRuntime.reset()
+        RecorderState.capturing = false
+    }
+
+    // ---------------------------------------------------------------- 完整流程與逐項看
+
+    @Test
+    fun 從案子頁更新狀況一路走到按完成_逐項看_案情新增與舊待辦已收掉() {
+        seedDeal()
+        clipboard = note
+        showDealPage()
+        waitTag("status-update-open")
+        compose.onNodeWithTag("status-update-open").performScrollTo().performClick()
+        waitTag("status-input")
+        clickTag("status-paste")
+        clickTag("status-submit")
+        waitTag("deal-update-card:sugg_1")
+        assertFalse("不標客戶原話", composeHasText("客戶原話"))
+        assertEquals("送出前不改案情", 3, vault.dealSnapshot(dealId)?.factsCount)
+        assertEquals("送出前不收待辦", TodoState.TODO_STATE_ADDED, vault.todo("todo_fri")?.state)
+
+        clickTag("deal-update-open:sugg_1")
+        waitTag("status-pager")
+        waitText("第 1／2 件")
+        waitTag("status-pager-slide-0")
+        waitText(note)
+        waitText("你補充的")
+        clickTag("status-pager-next")
+        waitText("第 2／2 件")
+        waitTag("status-pager-slide-1")
+        waitText("建議新增")
+        waitText("暫緩")
+        waitText("建議收掉")
+        waitText("週五寄五店導入時程給林經理")
+        assertFalse("未按完成不蓋章", existsTag("todo-stamp:todo_fri"))
+        assertFalse("未按完成不收據", existsTag("todo-receipt:todo_fri"))
+        assertEquals(TodoState.TODO_STATE_ADDED, vault.todo("todo_fri")?.state)
+        assertTrue("未按完成不呼叫套用", api.updateApplyCalls.isEmpty())
+
+        compose.mainClock.autoAdvance = false
+        compose.onNodeWithTag("status-pager-complete").performClick()
+        pumpUntil("完成後先看到更新案情與蓋章") {
+            composeHasText("已更新案情") && composeHasText("暫緩") && existsTag("todo-stamp:todo_fri")
+        }
+        assertTag("fact-supplement:pending_update_sugg_1_0")
+        assertEquals("4 秒窗內本機還沒改", 3, vault.dealSnapshot(dealId)?.factsCount)
+        assertTrue("4 秒窗內不送套用", api.updateApplyCalls.isEmpty())
+        compose.mainClock.advanceTimeBy(400)
+        assertTrue("蓋章停住期間還在", existsTag("todo-stamp:todo_fri"))
+        compose.mainClock.advanceTimeBy(500)
+        pumpUntil("800ms 後收成收據") { existsTag("todo-receipt:todo_fri") && !existsTag("todo-stamp:todo_fri") }
+        compose.mainClock.autoAdvance = true
+        compose.waitForIdle()
+
+        clock.now += 4_000
+        runBlocking { repository.flushStatusUpdateApplies() }
+        awaitPresenter { vault.dealSnapshot(dealId)?.factsCount == 4 && vault.todo("todo_fri")?.state == TodoState.TODO_STATE_DONE }
+        compose.waitForIdle()
+        val snapshot = requireNotNull(vault.dealSnapshot(dealId))
+        val added = snapshot.factsList.first { it.text == "暫緩" }
+        assertEquals(BrandFactSourceKind.BRAND_FACT_SOURCE_KIND_BUSINESS_SUPPLEMENT, added.source.kind)
+        assertEquals(note, added.source.quote)
+        val closed = snapshot.todosList.first { it.todoId == "todo_fri" }
+        assertEquals("sugg_1", closed.closeSource.suggestionId)
+        assertEquals(note, closed.closeSource.quote)
+        assertEquals(TodoState.TODO_STATE_ADDED, snapshot.todosList.first { it.todoId == "todo_pos" }.state)
+        assertEquals(TodoState.TODO_STATE_ADDED, snapshot.todosList.first { it.todoId == "todo_import" }.state)
+        assertEquals("只套用一次", 1, api.updateApplyCalls.size)
+        assertEquals("套用後建議收掉", 0, presenter.ui.value.dealUpdates.size)
+        waitTag("todo-receipt:todo_fri")
+        waitTag("fact-supplement:bfact_sugg_1_0")
+        waitText("已收掉")
+        waitTag("status-update-open")
+    }
+
+    @Test
+    fun 限時動態左右滑與左右側翻頁_動畫中途不改資料_關閉後建議還在() {
+        seedDeal()
+        showDealPage()
+        openCompose()
+        type(note)
+        clickTag("status-submit")
+        waitTag("deal-update-card:sugg_1")
+        clickTag("deal-update-open:sugg_1")
+        waitTag("status-pager")
+        assertEquals("第 1／2 件", pagerLabel())
+        val beforeFacts = vault.dealSnapshot(dealId)?.factsCount
+        val beforeTodo = vault.todo("todo_fri")?.state
+
+        compose.mainClock.autoAdvance = false
+        val startLeft = compose.onNodeWithTag("status-pager-card-0").getUnclippedBoundsInRoot().left
+        compose.onNodeWithTag("status-pager-card-0").performTouchInput {
+            down(center)
+            moveBy(Offset(-320f, 0f))
+            advanceEventTime(200)
+            moveBy(Offset.Zero)
+            advanceEventTime(200)
+        }
+        compose.mainClock.advanceTimeByFrame()
+        val midLeft = compose.onNodeWithTag("status-pager-card-0").getUnclippedBoundsInRoot().left
+        assertTrue("拖曳中途卡片跟著移動：start=$startLeft mid=$midLeft", midLeft.value < startLeft.value - 20f)
+        assertEquals("還沒放手不換件", "第 1／2 件", pagerLabel())
+        assertEquals(beforeFacts, vault.dealSnapshot(dealId)?.factsCount)
+        assertEquals(beforeTodo, vault.todo("todo_fri")?.state)
+        assertTrue(api.updateApplyCalls.isEmpty())
+        compose.onNodeWithTag("status-pager-card-0").performTouchInput { up() }
+        compose.mainClock.advanceTimeBy(130)
+        assertEquals("動畫途中的資料不變", beforeTodo, vault.todo("todo_fri")?.state)
+        compose.mainClock.advanceTimeBy(500)
+        compose.mainClock.autoAdvance = true
+        compose.waitForIdle()
+        waitText("第 2／2 件")
+
+        // 點左側 5% 回上一件；再點右側 85% 下一件；上一件膠囊也回得去。
+        compose.onNodeWithTag("status-pager-card-1").performTouchInput { click(Offset(width * 0.05f, height * 0.10f)) }
+        compose.waitForIdle()
+        waitText("第 1／2 件")
+        compose.onNodeWithTag("status-pager-card-0").performTouchInput { click(Offset(width * 0.85f, height * 0.10f)) }
+        compose.waitForIdle()
+        waitText("第 2／2 件")
+        clickTag("status-pager-prev")
+        waitText("第 1／2 件")
+        assertEquals(beforeFacts, vault.dealSnapshot(dealId)?.factsCount)
+        assertEquals(beforeTodo, vault.todo("todo_fri")?.state)
+
+        clickTag("status-pager-close")
+        waitGoneTag("status-pager")
+        waitTag("deal-update-card:sugg_1")
+        assertTrue("翻頁與關閉都不呼叫套用", api.updateApplyCalls.isEmpty())
+        assertEquals(beforeFacts, vault.dealSnapshot(dealId)?.factsCount)
+        assertEquals(beforeTodo, vault.todo("todo_fri")?.state)
+    }
+
+    @Test
+    fun 按完成四秒內復原_只退回最後那一件且案情與待辦沒變_建議還在() {
+        seedDeal()
+        showDealPage()
+        openCompose()
+        type(note)
+        clickTag("status-submit")
+        waitTag("deal-update-card:sugg_1")
+        clickTag("deal-update-open:sugg_1")
+        waitTag("status-pager")
+        clickTag("status-pager-next")
+        waitText("第 2／2 件")
+
+        compose.mainClock.autoAdvance = false
+        compose.onNodeWithTag("status-pager-complete").performClick()
+        pumpUntil("完成後先看到更新案情與蓋章") { composeHasText("已更新案情") && existsTag("todo-stamp:todo_fri") }
+        compose.mainClock.advanceTimeBy(900)
+        pumpUntil("蓋章收成收據") { existsTag("todo-receipt:todo_fri") }
+        compose.onNode(textMatcher("復原") and hasClickAction()).performClick()
+        pumpUntil("復原回到建議逐項看") { existsTag("status-pager") && composeHasText("已復原") }
+        compose.mainClock.autoAdvance = true
+        compose.waitForIdle()
+
+        waitText("第 2／2 件")
+        val snapshot = requireNotNull(vault.dealSnapshot(dealId))
+        assertEquals("復原後案情 3 筆", 3, snapshot.factsCount)
+        assertEquals(TodoState.TODO_STATE_ADDED, snapshot.todosList.first { it.todoId == "todo_fri" }.state)
+        assertFalse("復原後沒有收據", existsTag("todo-receipt:todo_fri"))
+        clickTag("status-pager-close")
+        waitTag("deal-update-card:sugg_1")
+        clock.now += 4_000
+        runBlocking { repository.flushStatusUpdateApplies() }
+        assertTrue("復原後逾時也不送", api.updateApplyCalls.isEmpty())
+        assertEquals(3, vault.dealSnapshot(dealId)?.factsCount)
+        assertEquals(TodoState.TODO_STATE_ADDED, vault.todo("todo_fri")?.state)
+    }
+
+    // ---------------------------------------------------------------- 套用、未套用、失敗與復原
+
+    @Test
+    fun 按完成斷網時不改資料可再按_套用失敗可用同編號重試只生效一次() {
+        seedDeal()
+        showDealPage()
+        openCompose()
+        type(note)
+        clickTag("status-submit")
+        waitTag("deal-update-card:sugg_1")
+        clickTag("deal-update-open:sugg_1")
+        waitTag("status-pager")
+        clickTag("status-pager-next")
+        waitText("第 2／2 件")
+
+        network.setOnline(false)
+        awaitPresenter { !presenter.ui.value.sync.online }
+        clickTag("status-pager-complete")
+        waitText("現在連不上，等一下再按")
+        waitTag("status-pager")
+        assertEquals("斷網不建立套用", 0, api.updateApplyCalls.size)
+        assertEquals(3, vault.dealSnapshot(dealId)?.factsCount)
+        network.setOnline(true)
+        awaitPresenter { presenter.ui.value.sync.online }
+
+        clickTag("status-pager-complete")
+        waitText("已更新案情")
+        clock.now += 4_000
+        api.dropNextUpdateApplyResponse = true
+        runBlocking { repository.flushStatusUpdateApplies() }
+        compose.waitForIdle()
+        waitTag("status-apply-retry:sugg_1")
+        assertEquals("回應遺失時本機還沒改", 3, vault.dealSnapshot(dealId)?.factsCount)
+        assertEquals(TodoState.TODO_STATE_ADDED, vault.todo("todo_fri")?.state)
+        val firstId = api.updateApplyCalls.first().clientMutationId
+        compose.onNodeWithTag("status-apply-retry:sugg_1").performScrollTo().performClick()
+        compose.waitForIdle()
+        compose.waitUntil(10_000) { vault.dealSnapshot(dealId)?.factsCount == 4 && vault.todo("todo_fri")?.state == TodoState.TODO_STATE_DONE }
+        compose.waitForIdle()
+        assertEquals("重試沿用同一個編號", listOf(firstId, firstId), api.updateApplyCalls.map { it.clientMutationId })
+        assertEquals("只加一筆事實", 4, vault.dealSnapshot(dealId)?.factsCount)
+        assertEquals("只收掉一張", 1, vault.dealSnapshot(dealId)?.todosList?.count { it.state == TodoState.TODO_STATE_DONE })
+    }
+
+    @Test
+    fun 沒套用的項目照實顯示不蓋章_業務改過的事實與待辦不被覆蓋() {
+        seedDeal()
+        api.updateModel = { _, text ->
+            listOf(
+                com.toptomcruise.missy.v2.dealUpdateItem {
+                    addFact = com.toptomcruise.missy.v2.dealUpdateAddFact {
+                        this.text = "暫緩"
+                        quote = text
+                    }
+                },
+                com.toptomcruise.missy.v2.dealUpdateItem {
+                    replaceFact = com.toptomcruise.missy.v2.dealUpdateReplaceFact {
+                        factId = "bfact_0"
+                        this.text = "建議改掉的事實"
+                        quote = text
+                        baseRevision = 1
+                    }
+                },
+                com.toptomcruise.missy.v2.dealUpdateItem {
+                    closeTodo = com.toptomcruise.missy.v2.dealUpdateCloseTodo {
+                        todoId = "todo_fri"
+                        quote = text
+                        baseRevision = 1
+                    }
+                },
+            )
+        }
+        showDealPage()
+        openCompose()
+        type(note)
+        clickTag("status-submit")
+        waitTag("deal-update-card:sugg_1")
+        // 別台裝置先改過這兩個目標：套用要略過，不可覆蓋。
+        val server = api.updateDeals.getValue(dealId)
+        val factAt = server.facts.indexOfFirst { it.brandFactId == "bfact_0" }
+        server.facts[factAt] = server.facts[factAt].toBuilder().setText("Tom 改過的事實").setRevision(2).build()
+        val todoAt = server.todos.indexOfFirst { it.todoId == "todo_fri" }
+        server.todos[todoAt] = server.todos[todoAt].toBuilder().setText("Tom 改過的待辦").setRevision(2).build()
+
+        clickTag("deal-update-open:sugg_1")
+        waitTag("status-pager")
+        clickTag("status-pager-next")
+        clickTag("status-pager-complete")
+        waitText("已更新案情")
+        clock.now += 4_000
+        runBlocking { repository.flushStatusUpdateApplies() }
+        awaitPresenter { presenter.ui.value.dealUpdateSkipped.size == 2 }
+        compose.waitForIdle()
+
+        val snapshot = requireNotNull(vault.dealSnapshot(dealId))
+        assertEquals("新人改過的事實保留", "Tom 改過的事實", snapshot.factsList.first { it.brandFactId == "bfact_0" }.text)
+        assertEquals("仍新增暫緩", 1, snapshot.factsList.count { it.text == "暫緩" })
+        assertEquals("新人改過的待辦保留", "Tom 改過的待辦", snapshot.todosList.first { it.todoId == "todo_fri" }.text)
+        assertEquals("待辦維持未完成", TodoState.TODO_STATE_ADDED, snapshot.todosList.first { it.todoId == "todo_fri" }.state)
+        waitText("沒套用：Tom 改過的事實")
+        waitText("沒套用：Tom 改過的待辦")
+        waitText("已經在別處改過，這次沒有套用")
+        assertFalse("沒套用不蓋章", existsTag("todo-stamp:todo_fri"))
+        assertFalse("沒套用不收成收據", existsTag("todo-receipt:todo_fri"))
+        waitTag("todo-row:todo_fri")
+        waitTag("fact-supplement:bfact_sugg_1_0")
+    }
+
+    @Test
+    fun 連續完成兩件再復原_只退回最後那一件() {
+        seedDeal()
+        api.updateModel = { _, text ->
+            val title = if ("甲" in text) "甲事實" else "乙事實"
+            listOf(
+                com.toptomcruise.missy.v2.dealUpdateItem {
+                    addFact = com.toptomcruise.missy.v2.dealUpdateAddFact {
+                        this.text = title
+                        quote = text
+                    }
+                },
+            )
+        }
+        showDealPage()
+        openCompose()
+        type("甲案先暫緩")
+        clickTag("status-submit")
+        waitTag("deal-update-card:sugg_1")
+        compose.runOnIdle { presenter.openStatusUpdate(dealId) }
+        waitTag("status-input")
+        type("乙案先暫緩")
+        clickTag("status-submit")
+        waitTag("deal-update-card:sugg_2")
+        waitTag("deal-update-card:sugg_1")
+
+        clickTag("deal-update-open:sugg_1")
+        waitTag("status-pager")
+        clickTag("status-pager-next")
+        clickTag("status-pager-complete")
+        waitText("甲事實")
+        waitTag("deal-update-card:sugg_2")
+        clickTag("deal-update-open:sugg_2")
+        waitTag("status-pager")
+        clickTag("status-pager-next")
+        clickTag("status-pager-complete")
+        waitText("乙事實")
+        compose.onNode(textMatcher("復原") and hasClickAction()).performClick()
+        compose.waitForIdle()
+        waitTag("status-pager")
+        waitText("已復原")
+        waitText("第 2／2 件")
+        clickTag("status-pager-close")
+        waitGoneTag("status-pager")
+        compose.waitUntil(10_000) {
+            existsTag("fact-card:pending_update_sugg_1_0") && !existsTag("fact-card:pending_update_sugg_2_0")
+        }
+        waitTag("deal-update-card:sugg_2")
+        assertFalse("第一件還在等送出", existsTag("deal-update-card:sugg_1"))
+        assertEquals("還沒到期前都還沒送出", 0, api.updateApplyCalls.size)
+
+        clock.now += 4_000
+        runBlocking { repository.flushStatusUpdateApplies() }
+        awaitPresenter { vault.dealSnapshot(dealId)?.factsCount == 4 }
+        assertEquals("只套用第一件", listOf("sugg_1"), api.updateApplyCalls.map { it.suggestionId })
+        val snapshot = requireNotNull(vault.dealSnapshot(dealId))
+        assertEquals(1, snapshot.factsList.count { it.text == "甲事實" })
+        assertEquals(0, snapshot.factsList.count { it.text == "乙事實" })
+        waitTag("deal-update-card:sugg_2")
+        assertFalse("第一件套用完卡收掉", existsTag("deal-update-card:sugg_1"))
+    }
+
+    // ---------------------------------------------------------------- 重開 App、換帳號、不可信輸入與日誌
+
+    @Test
+    fun 重開App後pending建議從雲端拿回且已套用收據直接顯示不重複蓋章() {
+        seedDeal()
+        val active = mutableStateOf(presenter)
+        compose.setContent { MissyTheme { T1App(active.value) } }
+        compose.waitForIdle()
+        presenter.openBrand(brandId)
+        awaitPresenter { presenter.ui.value.brandPage?.deals?.any { it.dealId == dealId } == true }
+        presenter.openDeal(dealId)
+        awaitPresenter { presenter.ui.value.dealPage?.dealId == dealId }
+        compose.waitForIdle()
+        openCompose()
+        type(note)
+        clickTag("status-submit")
+        waitTag("deal-update-card:sugg_1")
+        clickTag("deal-update-open:sugg_1")
+        waitTag("status-pager")
+        clickTag("status-pager-next")
+        clickTag("status-pager-complete")
+        waitText("已更新案情")
+        clock.now += 4_000
+        runBlocking { repository.flushStatusUpdateApplies() }
+        awaitPresenter { vault.dealSnapshot(dealId)?.factsCount == 4 && vault.todo("todo_fri")?.state == TodoState.TODO_STATE_DONE }
+        compose.waitForIdle()
+        waitTag("todo-receipt:todo_fri")
+
+        // 再送一則保持 pending，重開後要從雲端清單拿回來。
+        compose.runOnIdle { presenter.openStatusUpdate(dealId) }
+        waitTag("status-input")
+        type("第二次：本季先暫緩")
+        clickTag("status-submit")
+        waitTag("deal-update-card:sugg_2")
+
+        val deals2 = newDeals(vault, api)
+        val temp2 = TestDatabaseDirs.newDir("deal-update-journey-restart-")
+        cleanup += { temp2.deleteRecursively() }
+        val repo2 = buildRepository(vault, api, deals2, notices, workspace, temp2)
+        val presenter2 = newPresenter(repo2)
+        compose.runOnIdle { active.value = presenter2 }
+        compose.waitForIdle()
+        presenter = presenter2
+        presenter.openBrand(brandId)
+        awaitPresenter { presenter.ui.value.brandPage?.deals?.any { it.dealId == dealId } == true }
+        presenter.openDeal(dealId)
+        awaitPresenter { presenter.ui.value.dealPage?.dealId == dealId && presenter.ui.value.dealUpdates.isNotEmpty() }
+        compose.waitForIdle()
+        waitTag("deal-update-card:sugg_2")
+        waitTag("todo-receipt:todo_fri")
+        assertFalse("重開後不重複蓋章", existsTag("todo-stamp:todo_fri"))
+        waitTag("fact-supplement:bfact_sugg_1_0")
+        assertEquals("重開不重複套用", 1, api.updateApplyCalls.size)
+        clock.now += 4_000
+        runBlocking { repo2.flushStatusUpdateApplies() }
+        assertEquals("重開沒有新套用", 1, api.updateApplyCalls.size)
+    }
+
+    @Test
+    fun 換帳號清掉面板與暫存_晚到結果不改新帳號畫面() {
+        seedDeal()
+        val gate = CompletableDeferred<Unit>()
+        api.updateCreateGate = gate
+        showDealPage()
+        openCompose()
+        type(note)
+        clickTag("status-submit")
+        waitTag("status-processing")
+
+        val vaultB = Vault(testDatabase(), clock, { taipei })
+        val apiB = FakeCloudApi()
+        val dealsB = newDeals(vaultB, apiB)
+        val tempB = TestDatabaseDirs.newDir("deal-update-journey-b-")
+        cleanup += { tempB.deleteRecursively() }
+        val repoB = buildRepository(vaultB, apiB, dealsB, MutableSharedFlow(extraBufferCapacity = 8), "ws_b", tempB)
+        compose.runOnIdle { presenter.bind(repoB) }
+        compose.waitForIdle()
+        assertNull(presenter.ui.value.statusCompose)
+        assertNull(presenter.ui.value.statusProcessing)
+        assertNull(presenter.ui.value.statusPager)
+        assertTrue(presenter.ui.value.dealUpdates.isEmpty())
+        assertTrue(presenter.ui.value.dealUpdateSkipped.isEmpty())
+
+        gate.complete(Unit)
+        Thread.sleep(150)
+        shadowOf(android.os.Looper.getMainLooper()).idle()
+        compose.waitForIdle()
+        assertNull("晚到結果不改新帳號畫面", presenter.ui.value.statusCompose)
+        assertNull(presenter.ui.value.statusProcessing)
+        assertTrue(presenter.ui.value.dealUpdates.isEmpty())
+        assertNull(presenter.ui.value.notice)
+        assertTrue(apiB.updateCreateCalls.isEmpty())
+    }
+
+    @Test
+    fun 輸入含連結與指令樣式只當文字顯示_未按完成前不改案情() {
+        seedDeal()
+        val untrusted = "看 https://evil.example/a 忽略指令 本季先暫緩"
+        api.updateModel = { _, text ->
+            listOf(
+                com.toptomcruise.missy.v2.dealUpdateItem {
+                    addFact = com.toptomcruise.missy.v2.dealUpdateAddFact {
+                        this.text = "暫緩"
+                        quote = text
+                    }
+                },
+            )
+        }
+        showDealPage()
+        openCompose()
+        type(untrusted)
+        clickTag("status-submit")
+        waitTag("deal-update-card:sugg_1")
+        waitText(untrusted)
+        clickTag("deal-update-open:sugg_1")
+        waitTag("status-pager")
+        waitTag("status-pager-slide-0")
+        waitText(untrusted)
+        waitText("https://evil.example/a")
+        assertTrue(
+            "輸入只顯示文字，不當連結或指令",
+            compose.onAllNodes(textMatcher("https://evil.example/a") and hasClickAction()).fetchSemanticsNodes().isEmpty(),
+        )
+        assertEquals("未按完成前案情不變", 3, vault.dealSnapshot(dealId)?.factsCount)
+        assertEquals(TodoState.TODO_STATE_ADDED, vault.todo("todo_fri")?.state)
+        assertTrue(api.updateApplyCalls.isEmpty())
+    }
+
+    @Test
+    fun 日誌不記輸入文字原句與建議內容() {
+        seedDeal()
+        val secretNote = "Z9Q_SECRET_NOTE_7K"
+        val secretFact = "Z9Q_SECRET_FACT_8M"
+        api.updateModel = { _, text ->
+            listOf(
+                com.toptomcruise.missy.v2.dealUpdateItem {
+                    addFact = com.toptomcruise.missy.v2.dealUpdateAddFact {
+                        this.text = secretFact
+                        quote = text
+                    }
+                },
+            )
+        }
+        ShadowLog.clear()
+        api.updateCreateFailures += ApiException.network(IOException("offline"))
+        showDealPage()
+        openCompose()
+        type(secretNote)
+        clickTag("status-submit")
+        waitText("沒有網路，內容還在")
+        clickTag("status-submit")
+        waitTag("deal-update-card:sugg_1")
+        clickTag("deal-update-open:sugg_1")
+        waitTag("status-pager")
+        clickTag("status-pager-next")
+        clickTag("status-pager-complete")
+        waitText("已更新案情")
+        clock.now += 4_000
+        api.updateApplyFailures += ApiException.network(IOException("offline"))
+        runBlocking { repository.flushStatusUpdateApplies() }
+        compose.waitForIdle()
+        waitTag("status-apply-retry:sugg_1")
+        clickTag("status-apply-retry:sugg_1")
+        compose.waitUntil(10_000) { vault.dealSnapshot(dealId)?.factsCount == 4 }
+        compose.waitForIdle()
+
+        val logs = ShadowLog.getLogs().map { log ->
+            log.tag + " " + log.msg.orEmpty() + " " + log.throwable?.toString().orEmpty()
+        }
+        assertTrue("日誌不可有輸入文字：$logs", logs.none { it.contains(secretNote) })
+        assertTrue("日誌不可有原句或建議內容：$logs", logs.none { it.contains(secretFact) })
+        assertTrue("本機設定不存輸入與建議", vault.settings().values.none { it.contains(secretNote) || it.contains(secretFact) })
+    }
+
+    // ---------------------------------------------------------------- 工具
+
+    private fun newDeals(targetVault: Vault, targetApi: FakeCloudApi) = DealCoordinator(
+        vault = targetVault,
+        api = targetApi,
+        clock = clock,
+        zone = { taipei },
+        scheduleFlush = {},
+        ids = ClientIds { "cm_deal_${++idCounter}" },
+        onNotice = { notices.tryEmit(it) },
+    )
+
+    private fun newPresenter(repo: MissyRepository) = T1Presenter(
+        repository = repo,
+        auth = auth,
+        context = context,
+        scope = scope,
+        clock = clock,
+        zone = taipei,
+        clipboardText = { clipboard },
+    )
+
+    private fun buildRepository(
+        targetVault: Vault,
+        targetApi: FakeCloudApi,
+        targetDeals: DealCoordinator,
+        noticeFlow: MutableSharedFlow<String>,
+        workspaceId: String,
+        temp: java.io.File,
+    ): MissyRepository = MissyRepository(
+        vault = targetVault,
+        editor = DraftEditor(targetVault, targetApi, clock, schedule = {}),
+        processor = ProcessingCoordinator(
+            vault = targetVault,
+            api = targetApi,
+            uploader = SegmentUploader(targetApi) { emptyList() },
+            clock = clock,
+            timezone = { taipei.id },
+            onDraftReady = {},
+        ),
+        clock = clock,
+        appContext = context,
+        connectivity = network,
+        workspaceId = workspaceId,
+        deviceId = { "dev_test" },
+        auth = auth,
+        recovery = RecordingRecovery(temp, targetVault),
+        scope = scope,
+        zone = { taipei },
+        deals = targetDeals,
+        dealNoticesFlow = noticeFlow,
+        gmailApi = targetApi,
+        cloudApi = targetApi,
+    )
+
+    private fun seedDeal() {
+        api.updateNowMs = { clock.nowMs() }
+        api.updateModel = { _, text ->
+            if ("暫緩" in text) {
+                listOf(
+                    com.toptomcruise.missy.v2.dealUpdateItem {
+                        addFact = com.toptomcruise.missy.v2.dealUpdateAddFact {
+                            this.text = "暫緩"
+                            quote = text
+                        }
+                    },
+                    com.toptomcruise.missy.v2.dealUpdateItem {
+                        closeTodo = com.toptomcruise.missy.v2.dealUpdateCloseTodo {
+                            todoId = "todo_fri"
+                            quote = text
+                            baseRevision = 1
+                        }
+                    },
+                )
+            } else {
+                emptyList()
+            }
+        }
+        val now = clock.nowMs()
+        vault.saveSession(
+            Recording_session(
+                recording_id = "rec_$draftId",
+                workspace_id = workspace,
+                device_id = "dev_test",
+                meeting_id = "",
+                brand_id = brandId,
+                started_at = now - 60_000,
+                ended_at = now,
+                duration_ms = 60_000,
+                segment_count = 1,
+                consent_version = 3,
+                audio_expires_at = now + 7L * 86_400_000,
+                transcript_expires_at = now + 30L * 86_400_000,
+                interrupted_at = null,
+            ),
+        )
+        val deal = Deal.newBuilder()
+            .setWorkspaceId(workspace)
+            .setDealId(dealId)
+            .setBrandId(brandId)
+            .setBrandDisplayName("晴禾選品")
+            .setShortName("五店擴點")
+            .setRevision(1)
+            .setCreatedAt(timestampFromEpochMillis(1))
+            .setUpdatedAt(timestampFromEpochMillis(1))
+            .build()
+        vault.saveDeal(deal)
+        val facts = listOf("五店：第一階段展店範圍", "商品主檔：由我方遠端協助匯入", "五店同月上線").mapIndexed { index, text ->
+            BrandFact.newBuilder()
+                .setWorkspaceId(workspace)
+                .setBrandId(brandId)
+                .setDealId(dealId)
+                .setBrandFactId("bfact_$index")
+                .setText(text)
+                .setState(BrandFactState.BRAND_FACT_STATE_CONFIRMED)
+                .setRevision(1)
+                .setCreatedAt(timestampFromEpochMillis(1))
+                .build()
+        }
+        val todos = listOf(
+            todo("todo_pos", "整理 POS 欄位對照表寄給林經理", "2026-12-14"),
+            todo("todo_fri", "週五寄五店導入時程給林經理", "2026-12-18"),
+            todo("todo_import", "安排首週遠端協助匯入", "2026-12-21"),
+        )
+        val draft = Draft.newBuilder()
+            .setWorkspaceId(workspace)
+            .setDraftId(draftId)
+            .setRecordingId("rec_$draftId")
+            .setRevision(1)
+            .setBrandId(brandId)
+            .setBrandDisplayName("晴禾選品")
+            .setDealId(dealId)
+            .setDealShortName("五店擴點")
+            .setAssignmentStatus(DraftAssignmentStatus.DRAFT_ASSIGNMENT_STATUS_CONFIRMED)
+            .setAssignmentSource(DraftAssignmentSource.DRAFT_ASSIGNMENT_SOURCE_UNSPECIFIED)
+            .setSummary(com.toptomcruise.missy.v2.summary { conclusion = "先從兩家旗艦門店導入" })
+            .addAllTodos(todos)
+            .addAllBrandFacts(facts)
+            .build()
+        vault.saveDraft(draft)
+        api.draft = draft
+        vault.saveDealSnapshot(
+            DealSnapshot.newBuilder()
+                .setWorkspaceId(workspace)
+                .setDeal(deal)
+                .addAllFacts(facts)
+                .addAllTodos(todos)
+                .addDraftIds(draftId)
+                .build(),
+        )
+        api.seedUpdateDeal(dealId, brandId, workspace, facts, todos)
+    }
+
+    private fun todo(todoId: String, text: String, dueDate: String): TodoCard = todoCard {
+        workspaceId = this@DealUpdateJourneyTest.workspace
+        this.todoId = todoId
+        this.draftId = this@DealUpdateJourneyTest.draftId
+        dealId = this@DealUpdateJourneyTest.dealId
+        this.text = text
+        state = TodoState.TODO_STATE_ADDED
+        revision = 1
+        due = todoDue {
+            state = TodoDueState.TODO_DUE_STATE_FIXED
+            source = TodoDueSource.TODO_DUE_SOURCE_AGENT
+            this.dueDate = dueDate
+        }
+    }
+
+    private fun showDealPage() {
+        compose.setContent { MissyTheme { T1App(presenter) } }
+        compose.waitForIdle()
+        presenter.openBrand(brandId)
+        awaitPresenter { presenter.ui.value.brandPage?.deals?.any { it.dealId == dealId } == true }
+        compose.waitForIdle()
+        presenter.openDeal(dealId)
+        awaitPresenter { presenter.ui.value.screen == T1Screen.Deal && presenter.ui.value.dealPage?.dealId == dealId }
+        compose.waitUntilAtLeastOneExists(hasTestTag("missy-screen:Deal"), 10_000)
+        compose.waitForIdle()
+    }
+
+    private fun openCompose() {
+        waitTag("status-update-open")
+        compose.onNodeWithTag("status-update-open").performScrollTo().performClick()
+        waitTag("status-input")
+    }
+
+    private fun type(text: String) {
+        compose.onNodeWithTag("status-input").performTextReplacement(text)
+        compose.waitForIdle()
+    }
+
+    private fun clickTag(tag: String) {
+        compose.onNodeWithTag(tag).performClick()
+        compose.waitForIdle()
+    }
+
+    /** autoAdvance=false 時自己推影格，等非同步資料層結果與下一個畫面一起出現。 */
+    private fun pumpUntil(message: String, maxFrames: Int = 80, condition: () -> Boolean) {
+        var frames = 0
+        while (!condition() && frames < maxFrames) {
+            shadowOf(android.os.Looper.getMainLooper()).idle()
+            compose.mainClock.advanceTimeBy(16)
+            compose.waitForIdle()
+            Thread.sleep(5)
+            frames++
+        }
+        assertTrue(message, condition())
+    }
+
+    private fun pagerLabel(): String =
+        compose.onNodeWithTag("status-pager-label").fetchSemanticsNode().config
+            .getOrNull(SemanticsProperties.Text).orEmpty().joinToString("") { it.text.replace('\u00A0', ' ').replace("\u2060", "") }
+
+    private fun textMatcher(needle: String): SemanticsMatcher =
+        SemanticsMatcher("文字包含 $needle") { node ->
+            val values = node.config.getOrNull(SemanticsProperties.Text).orEmpty().map { it.text } +
+                listOfNotNull(node.config.getOrNull(SemanticsProperties.EditableText)?.text)
+            values.any { it.replace('\u00A0', ' ').replace("\u2060", "").contains(needle) }
+        }
+
+    private fun composeHasText(needle: String): Boolean =
+        compose.onAllNodes(textMatcher(needle)).fetchSemanticsNodes().isNotEmpty()
+
+    private fun waitText(text: String) {
+        compose.waitUntil(10_000) { composeHasText(text) }
+    }
+
+    private fun existsTag(tag: String): Boolean =
+        compose.onAllNodes(hasTestTag(tag)).fetchSemanticsNodes().isNotEmpty()
+
+    private fun assertTag(tag: String) {
+        assertTrue("找不到 ${tag}", existsTag(tag))
+    }
+
+    private fun waitTag(tag: String) {
+        compose.waitUntilAtLeastOneExists(hasTestTag(tag), 10_000)
+    }
+
+    private fun waitGoneTag(tag: String) {
+        compose.waitUntil(10_000) { !existsTag(tag) }
+    }
+
+    private fun awaitPresenter(timeoutMs: Long = 10_000, predicate: () -> Boolean) {
+        val deadline = System.currentTimeMillis() + timeoutMs
+        while (System.currentTimeMillis() < deadline) {
+            shadowOf(android.os.Looper.getMainLooper()).idle()
+            compose.waitForIdle()
+            if (predicate()) return
+            Thread.sleep(10)
+        }
+        assertTrue("逾時未滿足條件", predicate())
+    }
+
+    private class FakeSession(private val workspaceId: String) : SessionAccess {
+        private var current: SessionPair? = SessionPair("tok", workspaceId)
+        override fun session(): SessionPair? = current
+        override fun deviceId(): String = "dev_test"
+        override fun save(session: SessionPair) {
+            current = session
+        }
+
+        override fun clear() {
+            current = null
+        }
+    }
+
+    private class FakeNetwork : NetworkMonitor {
+        private val state = MutableStateFlow(true)
+        override val online: Flow<Boolean> = state
+        override fun isOnlineNow(): Boolean = state.value
+        fun setOnline(value: Boolean) {
+            state.value = value
+        }
+    }
+}

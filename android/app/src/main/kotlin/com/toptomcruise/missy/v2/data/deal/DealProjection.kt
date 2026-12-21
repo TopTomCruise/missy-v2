@@ -1,6 +1,7 @@
 package com.toptomcruise.missy.v2.data.deal
 
 import com.toptomcruise.missy.v2.BrandFact
+import com.toptomcruise.missy.v2.BrandFactSource
 import com.toptomcruise.missy.v2.BrandFactSourceKind
 import com.toptomcruise.missy.v2.BrandFactState
 import com.toptomcruise.missy.v2.Draft
@@ -14,7 +15,9 @@ import com.toptomcruise.missy.v2.data.db.Vault
 import com.toptomcruise.missy.v2.data.domain.TodoSnooze
 import com.toptomcruise.missy.v2.data.draft.OnlineActionPhase
 import com.toptomcruise.missy.v2.data.draft.TodoActionAvailability
+import com.toptomcruise.missy.v2.data.draft.timestampFromEpochMillis
 import com.toptomcruise.missy.v2.data.draft.toEpochMs
+import com.toptomcruise.missy.v2.data.state.DealTodoCloseUi
 import com.toptomcruise.missy.v2.data.state.BrandDealGroupUi
 import com.toptomcruise.missy.v2.data.state.BrandPageUi
 import com.toptomcruise.missy.v2.data.state.DealChoiceUi
@@ -49,6 +52,7 @@ object DealProjection {
         displayTodo: (com.toptomcruise.missy.v2.TodoCard) -> com.toptomcruise.missy.v2.TodoCard = { it },
         todoActions: (String) -> TodoActionAvailability = { TodoActionAvailability.None },
         todoSync: (String) -> MutationSyncUi? = { null },
+        updateOverlay: (String) -> DealUpdateOverlay? = { null },
     ): BrandPageUi =
         BrandPageUi(
             brandId = brandId,
@@ -63,6 +67,7 @@ object DealProjection {
                 displayTodo,
                 todoActions,
                 todoSync,
+                updateOverlay,
             ),
         )
 
@@ -229,10 +234,11 @@ object DealProjection {
         displayTodo: (com.toptomcruise.missy.v2.TodoCard) -> com.toptomcruise.missy.v2.TodoCard = { it },
         todoActions: (String) -> TodoActionAvailability = { TodoActionAvailability.None },
         todoSync: (String) -> MutationSyncUi? = { null },
+        updateOverlay: (String) -> DealUpdateOverlay? = { null },
     ): List<DealSummaryUi> {
         val deals = vault.dealsForBrand(brandId)
         val result = deals.map { deal ->
-            summaryOf(vault, brandId, deal.dealId, deal.shortName, nowMs, displayFact, factActions, factSync, displayTodo, todoActions, todoSync)
+            summaryOf(vault, brandId, deal.dealId, deal.shortName, nowMs, displayFact, factActions, factSync, displayTodo, todoActions, todoSync, updateOverlay)
         }.toMutableList()
         // 草稿已歸到這個品牌、但案子清單快取還沒有它時，補一個暫存卡（例如離線開新案剛回執前）。
         val listed = deals.map { it.dealId }.toMutableSet()
@@ -252,6 +258,7 @@ object DealProjection {
                 displayTodo,
                 todoActions,
                 todoSync,
+                updateOverlay,
             )
             if (summary.facts.isNotEmpty() || summary.todos.isNotEmpty()) {
                 result += summary
@@ -277,6 +284,7 @@ object DealProjection {
         displayTodo: (com.toptomcruise.missy.v2.TodoCard) -> com.toptomcruise.missy.v2.TodoCard = { it },
         todoActions: (String) -> TodoActionAvailability = { TodoActionAvailability.None },
         todoSync: (String) -> MutationSyncUi? = { null },
+        updateOverlay: (String) -> DealUpdateOverlay? = { null },
     ): DealSummaryUi {
         val drafts = localDrafts(vault)
         val localDraftDeals = drafts.associate { (draftId, draft) -> draftId to draft.dealId }
@@ -294,8 +302,8 @@ object DealProjection {
             if (draft.dealId != dealId) continue
             for (todo in vault.todos(draftId)) {
                 localTodoIds += todo.todoId
-                // 跟草稿頁、首頁共用同一個稍後喚回規則：完成／移除／未到喚回時間的不列，到點就回來。
-                val shown = visibleTodo(displayTodo(todo), nowMs) ?: continue
+                // 跟草稿頁、首頁共用同一個稍後喚回規則；被更新狀況收掉的那張留成收據。
+                val shown = dealVisibleTodo(displayTodo(todo), nowMs) ?: continue
                 localTodos[shown.todoId] = dealTodo(shown, todoActions, todoSync)
             }
         }
@@ -321,7 +329,7 @@ object DealProjection {
                 if (assigned != null && assigned != dealId) continue
                 if (todo.todoId in localTodoIds) continue
                 if (assigned == dealId && vault.todos(todo.draftId).isNotEmpty()) continue
-                val shown = visibleTodo(displayTodo(todo), nowMs) ?: continue
+                val shown = dealVisibleTodo(displayTodo(todo), nowMs) ?: continue
                 todos[shown.todoId] = dealTodo(shown, todoActions, todoSync)
             }
         }
@@ -336,6 +344,61 @@ object DealProjection {
             }
         }
         for ((id, todo) in localTodos) todos[id] = todo
+        val overlay = updateOverlay(dealId)
+        if (overlay != null) {
+            for (item in overlay.pending) {
+                when (item.kind) {
+                    DealUpdateOverlayKind.ADD_FACT -> {
+                        val id = "pending_update_${item.suggestionId}_${item.index}"
+                        if (id !in facts) {
+                            val added = BrandFact.newBuilder()
+                                .setWorkspaceId(snapshot?.workspaceId.orEmpty())
+                                .setBrandId(brandId)
+                                .setDealId(dealId)
+                                .setBrandFactId(id)
+                                .setText(item.text)
+                                .setState(BrandFactState.BRAND_FACT_STATE_CONFIRMED)
+                                .setRevision(0)
+                                .setCreatedAt(timestampFromEpochMillis(item.timeMs))
+                                .setSource(supplementSource(item.quote, item.timeMs))
+                                .build()
+                            putFact(facts, added, nowMs, factActions, factSync)
+                        }
+                    }
+                    DealUpdateOverlayKind.REPLACE_FACT -> {
+                        val existing = facts[item.targetId]
+                        if (existing != null && existing.revision == item.baseRevision) {
+                            facts[item.targetId] = existing.copy(
+                                text = item.text,
+                                source = DealFactSourceUi("", item.quote.trim('「', '」'), 0, item.timeMs, isBusinessSupplement = true),
+                                laterUntilMs = null,
+                                asksNow = existing.state == DealFactState.CUSTOMER_HOPE,
+                                actions = FactActionAvailability.None,
+                                sync = null,
+                            )
+                        }
+                    }
+                    DealUpdateOverlayKind.CLOSE_TODO -> {
+                        val existing = todos[item.targetId]
+                        if (existing != null && !existing.done && existing.revision == item.baseRevision) {
+                            todos[item.targetId] = existing.copy(
+                                done = true,
+                                actions = TodoActionAvailability.None,
+                                sync = null,
+                                closeSource = DealTodoCloseUi(item.suggestionId, item.quote, item.timeMs),
+                            )
+                        }
+                    }
+                }
+            }
+            if (overlay.freshClosedTodoIds.isNotEmpty()) {
+                for ((id, todo) in todos) {
+                    if (todo.closeSource != null && id in overlay.freshClosedTodoIds) {
+                        todos[id] = todo.copy(justClosedByUpdate = true)
+                    }
+                }
+            }
+        }
         // 已歸到這個案子的草稿，若快照尚未回來，仍看得到它的待辦與事實（離線可讀）。
         return DealSummaryUi(
             dealId = dealId,
@@ -344,6 +407,19 @@ object DealProjection {
             todos = todos.values.toList(),
         )
     }
+
+    private fun supplementSource(quote: String, timeMs: Long): BrandFactSource =
+        BrandFactSource.newBuilder()
+            .setKind(BrandFactSourceKind.BRAND_FACT_SOURCE_KIND_BUSINESS_SUPPLEMENT)
+            .setQuote(quote)
+            .setOccurredAt(timestampFromEpochMillis(timeMs))
+            .build()
+
+    private fun dealVisibleTodo(
+        todo: com.toptomcruise.missy.v2.TodoCard,
+        nowMs: Long,
+    ): com.toptomcruise.missy.v2.TodoCard? =
+        if (todo.state == TodoState.TODO_STATE_DONE && todo.hasCloseSource()) todo else visibleTodo(todo, nowMs)
 
     /** 同一套稍後喚回規則：到期回不來的不替使用者加入，時間到就回到清單。 */
     private fun visibleTodo(
@@ -376,21 +452,23 @@ object DealProjection {
             else -> DealFactState.CONFIRMED
         }
         val laterUntilMs = fact.laterUntilOrNull?.let { it.toEpochMs() }
-        val source = fact.source
+        val source = fact.source?.takeIf {
+            (it.kind == BrandFactSourceKind.BRAND_FACT_SOURCE_KIND_MEETING && it.draftId.isNotBlank()) ||
+                it.kind == BrandFactSourceKind.BRAND_FACT_SOURCE_KIND_BUSINESS_SUPPLEMENT
+        }
         return DealFactUi(
             factId = fact.brandFactId,
             text = fact.text,
             state = state,
-            source = source
-                ?.takeIf { it.kind == BrandFactSourceKind.BRAND_FACT_SOURCE_KIND_MEETING && it.draftId.isNotBlank() }
-                ?.let {
-                    DealFactSourceUi(
-                        draftId = it.draftId,
-                        quote = it.quote,
-                        startMs = it.startMs,
-                        occurredAtMs = it.occurredAtOrNull?.let { at -> at.toEpochMs() },
-                    )
-                },
+            source = source?.let {
+                DealFactSourceUi(
+                    draftId = it.draftId,
+                    quote = it.quote,
+                    startMs = it.startMs,
+                    occurredAtMs = it.occurredAtOrNull?.let { at -> at.toEpochMs() },
+                    isBusinessSupplement = it.kind == BrandFactSourceKind.BRAND_FACT_SOURCE_KIND_BUSINESS_SUPPLEMENT,
+                )
+            },
             confirmedAtMs = fact.confirmedAtOrNull?.let { it.toEpochMs() },
             laterUntilMs = laterUntilMs,
             revision = fact.revision,
@@ -414,11 +492,22 @@ object DealProjection {
                 .toString()
             else -> null
         }
+        val close = if (todo.hasCloseSource()) {
+            DealTodoCloseUi(
+                suggestionId = todo.closeSource.suggestionId,
+                quote = todo.closeSource.quote,
+                closedAtMs = if (todo.closeSource.hasClosedAt()) todo.closeSource.closedAt.seconds * 1000 + todo.closeSource.closedAt.nanos / 1_000_000 else 0L,
+            )
+        } else {
+            null
+        }
         return DealTodoUi(
             todoId = todo.todoId,
             text = todo.text,
             dueDate = date,
             done = todo.state == TodoState.TODO_STATE_DONE,
+            revision = todo.revision,
+            closeSource = close,
             actions = todoActions(todo.todoId),
             sync = todoSync(todo.todoId),
         )

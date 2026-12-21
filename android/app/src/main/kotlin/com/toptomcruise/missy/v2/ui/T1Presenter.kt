@@ -179,7 +179,9 @@ class T1Presenter(
         val requestId: String,
         val token: Long,
     )
+    private data class StatusPagerState(val dealId: String, val suggestionId: String, val index: Int = 0)
     private var statusComposeDealId: String? = null
+    private var statusPager: StatusPagerState? = null
     private val statusDrafts = mutableMapOf<String, StatusDraft>()
     private val statusSending = mutableMapOf<String, StatusSending>()
     private val statusEpoch = mutableMapOf<String, Int>()
@@ -327,6 +329,7 @@ class T1Presenter(
         brandId.value = null
         openedDealId = null
         statusComposeDealId = null
+        statusPager = null
         statusDrafts.clear()
         statusSending.clear()
         statusEpoch.clear()
@@ -554,6 +557,11 @@ class T1Presenter(
             statusSending[id]?.let { StatusUpdateProcessingView(id, it.text, T1Format.dateTime(it.atMs, zone)) }
         }
         val updateCards = currentDealId?.let { id -> dealUpdateCards(id, dealView) }.orEmpty()
+        val pagerState = statusPager?.takeIf { it.dealId == currentDealId && _ui.value.screen == T1Screen.Deal }
+        val pagerView = pagerState?.let { state -> statusPagerView(state, dealView, brandView?.brandDisplayName.orEmpty()) }
+        if (pagerState != null && pagerView == null) statusPager = null
+        val skippedViews = currentDealId?.let { id -> dealUpdateSkippedViews(id, dealView) }.orEmpty()
+        val applyActive = currentDealId?.let { repository?.hasActiveStatusUpdateApply(it) } == true
         _ui.value = _ui.value.copy(
             home = homeView.copy(
                 microphoneDenied = micDenied || (homeView.recording?.error != null),
@@ -567,6 +575,9 @@ class T1Presenter(
             statusCompose = statusComposeView,
             statusProcessing = statusProcessingView,
             dealUpdates = updateCards,
+            statusPager = pagerView,
+            dealUpdateSkipped = skippedViews,
+            statusApplyActive = applyActive,
             contactEditor = contactEditor.state,
             mailContacts = buildMailContacts(draftView),
             due = due?.let(::toDue),
@@ -1690,6 +1701,7 @@ class T1Presenter(
             brandPage = null
             openedDealId = null
             statusComposeDealId = null
+            statusPager = null
             _ui.value = _ui.value.copy(
                 screen = T1Screen.Home,
                 sheet = null,
@@ -1951,6 +1963,7 @@ class T1Presenter(
             this.brandId.value = brandId
             openedDealId = null
             statusComposeDealId = null
+            statusPager = null
             _ui.value = _ui.value.copy(
                 screen = T1Screen.Brand,
                 sheet = null,
@@ -1968,6 +1981,7 @@ class T1Presenter(
             clearMailTransient()
             openedDealId = dealId
             statusComposeDealId = null
+            statusPager = null
             val deal = _ui.value.brandPage?.deals?.firstOrNull { it.dealId == dealId }
             _ui.value = _ui.value.copy(
                 screen = T1Screen.Deal,
@@ -1980,6 +1994,7 @@ class T1Presenter(
             repository?.let { data ->
                 boundScope.launch {
                     runCatching { data.refreshDealUpdates(dealId) }
+                    if (repository === data && _boundWorkspace.value == data.workspaceId) rebuild()
                 }
             }
         }
@@ -1990,6 +2005,7 @@ class T1Presenter(
             clearMailTransient()
             openedDealId = null
             statusComposeDealId = null
+            statusPager = null
             _ui.value = _ui.value.copy(
                 screen = T1Screen.Brand,
                 sheet = null,
@@ -2008,6 +2024,7 @@ class T1Presenter(
         val draft = statusDrafts[dealId] ?: StatusDraft("")
         statusDrafts[dealId] = draft.copy(leaveConfirm = false)
         statusComposeDealId = dealId
+        statusPager = null
         rebuild()
     }
 
@@ -2120,37 +2137,47 @@ class T1Presenter(
         else -> StatusUpdateAlertUi.FAILED
     }
 
-    private fun dealUpdateCards(dealId: String, deal: DealSummaryView?): List<DealUpdateCardView> {
-        val suggestions = repository?.dealUpdateSuggestions(dealId).orEmpty()
-        if (suggestions.isEmpty()) return emptyList()
-        val facts = deal?.facts.orEmpty().associateBy { it.factId }
-        val todos = deal?.todos.orEmpty().associateBy { it.todoId }
-        return suggestions.map { suggestion ->
-            val items = suggestion.itemsList.map { item ->
-                when {
-                    item.hasAddFact() -> DealUpdateItemView(
-                        kind = DealUpdateItemKindUi.ADD_FACT,
-                        title = item.addFact.text,
-                        quote = item.addFact.quote,
-                    )
-                    item.hasReplaceFact() -> DealUpdateItemView(
-                        kind = DealUpdateItemKindUi.REPLACE_FACT,
-                        title = item.replaceFact.text,
-                        quote = item.replaceFact.quote,
-                        targetText = facts[item.replaceFact.factId]?.text,
-                    )
-                    item.hasCloseTodo() -> {
-                        val todo = todos[item.closeTodo.todoId]
-                        DealUpdateItemView(
-                            kind = DealUpdateItemKindUi.CLOSE_TODO,
-                            title = todo?.text ?: "這張待辦已不在這個案子",
-                            quote = item.closeTodo.quote,
-                            dueLabel = todo?.dueLabel,
-                        )
-                    }
-                    else -> DealUpdateItemView(DealUpdateItemKindUi.ADD_FACT, "", "")
-                }
+    private fun dealUpdateItemView(item: com.toptomcruise.missy.v2.DealUpdateItem, deal: DealSummaryView?): DealUpdateItemView =
+        when {
+            item.hasAddFact() -> DealUpdateItemView(DealUpdateItemKindUi.ADD_FACT, item.addFact.text, item.addFact.quote)
+            item.hasReplaceFact() -> DealUpdateItemView(
+                DealUpdateItemKindUi.REPLACE_FACT,
+                item.replaceFact.text,
+                item.replaceFact.quote,
+                targetText = deal?.facts?.firstOrNull { it.factId == item.replaceFact.factId }?.text,
+            )
+            item.hasCloseTodo() -> {
+                val todo = deal?.todos?.firstOrNull { it.todoId == item.closeTodo.todoId }
+                DealUpdateItemView(
+                    DealUpdateItemKindUi.CLOSE_TODO,
+                    todo?.text ?: "這張待辦已不在這個案子",
+                    item.closeTodo.quote,
+                    dueLabel = todo?.dueLabel,
+                )
             }
+            else -> DealUpdateItemView(DealUpdateItemKindUi.ADD_FACT, "", "")
+        }
+
+    private fun statusApplySyncView(suggestionId: String): MutationSyncView? {
+        val sync = repository?.statusUpdateApplySync(suggestionId) ?: return null
+        return MutationSyncView(
+            state = when (sync.state) {
+                MutationSyncState.SYNCED -> MutationSyncStateUi.SYNCED
+                MutationSyncState.WAITING -> MutationSyncStateUi.WAITING
+                MutationSyncState.REJECTED -> MutationSyncStateUi.REJECTED
+            },
+            clientMutationId = sync.clientMutationId,
+            rejection = sync.rejection?.let(::toRejection),
+            retrying = sync.clientMutationId != null && sync.clientMutationId in retries,
+            onlineAction = true,
+            retryEnabled = _ui.value.sync.online,
+        )
+    }
+
+    private fun dealUpdateCards(dealId: String, deal: DealSummaryView?): List<DealUpdateCardView> {
+        val suggestions = repository?.visibleDealUpdateSuggestions(dealId).orEmpty()
+        return suggestions.map { suggestion ->
+            val items = suggestion.itemsList.map { dealUpdateItemView(it, deal) }
             val quotes = items.map { it.quote.trim() }.filter { it.isNotEmpty() }.distinct()
             val timeMs = if (suggestion.hasCreatedAt()) suggestion.createdAt.toEpochMs() else clock.nowMs()
             val previewTitle = items.firstOrNull { it.kind == DealUpdateItemKindUi.ADD_FACT || it.kind == DealUpdateItemKindUi.REPLACE_FACT }
@@ -2164,8 +2191,115 @@ class T1Presenter(
                 quotes = quotes,
                 items = items,
                 previewTitle = previewTitle,
+                applySync = statusApplySyncView(suggestion.suggestionId),
             )
         }
+    }
+
+    private fun dealUpdateSkippedViews(dealId: String, deal: DealSummaryView?): List<DealUpdateSkippedView> =
+        repository?.statusUpdateSkipped(dealId).orEmpty().map { item ->
+            val text = when (item.kind) {
+                com.toptomcruise.missy.v2.data.deal.DealUpdateOverlayKind.REPLACE_FACT ->
+                    deal?.facts?.firstOrNull { it.factId == item.targetId }?.text ?: "一項案情"
+                com.toptomcruise.missy.v2.data.deal.DealUpdateOverlayKind.CLOSE_TODO ->
+                    deal?.todos?.firstOrNull { it.todoId == item.targetId }?.text ?: "一張待辦"
+                else -> item.quote.ifBlank { "一項新案情" }
+            }
+            val reason = when (item.reason) {
+                com.toptomcruise.missy.v2.DealUpdateApplySkipReason.DEAL_UPDATE_APPLY_SKIP_REASON_TARGET_CHANGED ->
+                    "已經在別處改過，這次沒有套用"
+                com.toptomcruise.missy.v2.DealUpdateApplySkipReason.DEAL_UPDATE_APPLY_SKIP_REASON_TARGET_NOT_IN_DEAL ->
+                    "已經不在這個案子，這次沒有套用"
+                else -> "這次沒有套用"
+            }
+            DealUpdateSkippedView(text, reason)
+        }
+
+    private fun statusPagerView(state: StatusPagerState, deal: DealSummaryView?, brandName: String): StatusUpdatePagerView? {
+        val current = deal ?: return null
+        val suggestion = repository?.dealUpdateSuggestions(state.dealId)
+            ?.firstOrNull { it.suggestionId == state.suggestionId } ?: return null
+        val items = suggestion.itemsList.map { dealUpdateItemView(it, current) }
+        val quotes = items.map { it.quote.trim() }.filter { it.isNotEmpty() }.distinct()
+        val closeIds = suggestion.itemsList.mapNotNull { if (it.hasCloseTodo()) it.closeTodo.todoId else null }.toSet()
+        val timeMs = if (suggestion.hasCreatedAt()) suggestion.createdAt.toEpochMs() else clock.nowMs()
+        return StatusUpdatePagerView(
+            dealId = state.dealId,
+            suggestionId = state.suggestionId,
+            index = state.index.coerceIn(0, 1),
+            brandName = brandName,
+            shortName = current.shortName,
+            brandMonogram = brandName.ifBlank { current.shortName }.take(1),
+            timeLabel = T1Format.dateTime(timeMs, zone),
+            quotes = quotes,
+            suggestedFacts = items.filter { it.kind == DealUpdateItemKindUi.ADD_FACT || it.kind == DealUpdateItemKindUi.REPLACE_FACT },
+            todos = current.todos,
+            closeTodoIds = closeIds,
+        )
+    }
+
+    override fun openStatusPager(dealId: String, suggestionId: String) {
+        val exists = repository?.visibleDealUpdateSuggestions(dealId)?.any { it.suggestionId == suggestionId } == true
+        if (!exists) return
+        statusComposeDealId = null
+        statusPager = StatusPagerState(dealId, suggestionId, 0)
+        rebuild()
+    }
+
+    override fun openStatusPagerAt(index: Int) {
+        val current = statusPager ?: return
+        statusPager = current.copy(index = index.coerceIn(0, 1))
+        rebuild()
+    }
+
+    override fun closeStatusPager() {
+        statusPager = null
+        rebuild()
+    }
+
+    override fun completeStatusUpdate(dealId: String, suggestionId: String) {
+        val data = repository ?: return
+        val id = data.startStatusUpdateApply(suggestionId)
+        if (id == null) {
+            notice(if (_ui.value.sync.online) "這次現在不能完成" else "現在連不上，等一下再按")
+            return
+        }
+        statusPager = null
+        noticeWithUndo("已更新案情", id)
+        rebuild()
+    }
+
+    override fun finishStatusStamp(todoId: String) {
+        repository?.finishStatusStamp(todoId)
+        rebuild()
+    }
+
+    override fun retryStatusUpdateApply(clientMutationId: String): Boolean {
+        if (clientMutationId in retries) return false
+        val data = repository ?: return false
+        if (!data.hasStatusUpdateApply(clientMutationId)) return false
+        retries += clientMutationId
+        rebuild()
+        boundScope.launch {
+            try {
+                data.retryStatusUpdateApplyNow(clientMutationId)
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                // 還是連不上：留在原狀，畫面保留重試與放棄。
+            } finally {
+                retries.remove(clientMutationId)
+                rebuild()
+            }
+        }
+        return true
+    }
+
+    override fun discardStatusUpdateApply(clientMutationId: String): Boolean {
+        val data = repository ?: return false
+        if (!data.discardStatusUpdateApply(clientMutationId)) return false
+        rebuild()
+        return true
     }
 
     /** 明天 09:00（台北時間）的絕對毫秒：由手機用現在時間算出，不信雲端也不寫死日期。 */
@@ -2670,6 +2804,17 @@ class T1Presenter(
             return
         }
         if (contactEditor.undoDelete(clientMutationId)) return
+        val statusUndo = repository?.undoStatusUpdateApply(clientMutationId)
+        if (statusUndo != null) {
+            if (_ui.value.notice?.undo?.clientMutationId == clientMutationId) {
+                noticeJob?.cancel()
+                _ui.value = _ui.value.copy(notice = null)
+            }
+            statusPager = StatusPagerState(statusUndo.dealId, statusUndo.suggestionId, 1)
+            notice("已復原")
+            rebuild()
+            return
+        }
         val undone = repository?.undo(clientMutationId) == true ||
             repository?.undoFactAction(clientMutationId) == true
         if (!undone) {
@@ -3507,6 +3652,8 @@ class T1Presenter(
                     text = todo.text,
                     dueLabel = dueLabelOf(todo.dueDate),
                     done = todo.done,
+                    closedByUpdate = todo.closeSource != null,
+                    justClosedByUpdate = todo.justClosedByUpdate,
                     actions = todo.actions,
                     sync = todo.sync?.let(::toSync),
                 )
@@ -3523,10 +3670,19 @@ class T1Presenter(
         },
         source = fact.source?.let { source ->
             val quote = source.quote.trim('「', '」')
-            DealFactSourceView(
-                quote = quote,
-                chip = if (source.startMs > 0) "會議 ${T1Format.timecode(source.startMs)}" else "會議",
-            )
+            if (source.isBusinessSupplement) {
+                DealFactSourceView(
+                    quote = quote,
+                    chip = "你補充的",
+                    isBusinessSupplement = true,
+                    timeLabel = source.occurredAtMs?.let { T1Format.dateTime(it, zone) }.orEmpty(),
+                )
+            } else {
+                DealFactSourceView(
+                    quote = quote,
+                    chip = if (source.startMs > 0) "會議 ${T1Format.timecode(source.startMs)}" else "會議",
+                )
+            }
         },
         asksNow = fact.asksNow,
         laterUntilMs = fact.laterUntilMs,

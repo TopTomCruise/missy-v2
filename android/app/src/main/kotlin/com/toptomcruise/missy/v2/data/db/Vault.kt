@@ -1375,6 +1375,38 @@ class Vault(
         )
     }
 
+    /**
+     * 按完成套用更新建議的結果（票 #223／#224）：同一個交易換案子快照的事實與待辦，
+     * 本機有同一張待辦的列也一起換成雲端結果（含 close_source 收據來源），不留舊狀態。
+     */
+    fun applyDealUpdateResult(dealId: String, result: com.toptomcruise.missy.v2.DealUpdateApplyResult) {
+        q.transaction {
+            val existing = dealSnapshot(dealId)
+            val deal = deal(dealId)
+            val workspaceId = existing?.workspaceId?.takeIf { it.isNotBlank() } ?: deal?.workspaceId.orEmpty()
+            val builder = existing?.toBuilder() ?: DealSnapshot.newBuilder().setWorkspaceId(workspaceId)
+            if (existing == null && deal != null) builder.setDeal(deal)
+            val updated = builder.clearFacts().addAllFacts(result.factsList).clearTodos().addAllTodos(result.todosList).build()
+            q.insertDealSnapshot(
+                deal_id = dealId,
+                workspace_id = workspaceId,
+                payload_json = ProtoJson.write(updated),
+                fetched_at = clock.nowMs(),
+            )
+            for (todo in result.todosList) {
+                val row = q.selectTodoCard(todo.todoId).executeAsOneOrNull() ?: continue
+                q.updateTodoCard(
+                    state = todo.state.name,
+                    snoozed_until = if (todo.hasSnoozedUntil()) todo.snoozedUntil.seconds * 1000 + todo.snoozedUntil.nanos / 1_000_000 else null,
+                    revision = todo.revision,
+                    payload_json = ProtoJson.write(todo),
+                    todo_id = todo.todoId,
+                )
+            }
+        }
+        notifyTodosChanged()
+    }
+
     /** 案子快照裡的那一件待辦：本機沒有那一場草稿時，待辦動作仍沿用同一個引擎讀它。 */
     fun snapshotTodo(todoId: String): TodoCard? = allDealSnapshots()
         .asSequence()

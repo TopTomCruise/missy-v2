@@ -188,6 +188,10 @@ class T1CatalogRenderTest {
         T1StateId.S31 -> "看不出要更新什麼"
         T1StateId.S32 -> "沒有網路，內容還在"
         T1StateId.S33 -> "要放棄這段內容嗎？"
+        T1StateId.S8 -> "建議新增"
+        T1StateId.S23 -> "逐項處理（2 項）"
+        T1StateId.S24 -> "已更新案情"
+        T1StateId.S25 -> "已復原"
         T1StateId.G1 -> "連接 Gmail，讓 Missy 讀這家客戶的來信"
         T1StateId.G2 -> "已連接"
         T1StateId.G3 -> "Gmail 授權已過期"
@@ -590,6 +594,18 @@ class T1CatalogRenderTest {
 
     @Test
     fun s33() = render(T1StateId.S33)
+
+    @Test
+    fun s8() = render(T1StateId.S8)
+
+    @Test
+    fun s23() = render(T1StateId.S23)
+
+    @Test
+    fun s24() = render(T1StateId.S24)
+
+    @Test
+    fun s25() = render(T1StateId.S25)
 
     @Test
     fun g1() = render(T1StateId.G1)
