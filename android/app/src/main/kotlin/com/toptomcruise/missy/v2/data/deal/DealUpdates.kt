@@ -45,9 +45,15 @@ sealed interface DealUpdateSubmitResult {
  * 送出編號綁定那一段文字（票 #224；#61 規則）：同一段重試／回應遺失重送拿到同一個編號，
  * 改字一定換編號；過期或已成功一次之後由畫面把 epoch 加一，同一段文字再送就是新的編號。
  */
-internal fun dealUpdateRequestId(workspaceId: String, dealId: String, text: String, epoch: Int = 0): String {
+internal fun dealUpdateRequestId(
+    workspaceId: String,
+    dealId: String,
+    text: String,
+    epoch: Int = 0,
+    session: String = "",
+): String {
     val digest = MessageDigest.getInstance("SHA-256")
-        .digest("$workspaceId\n$dealId\n$text\n$epoch".toByteArray(Charsets.UTF_8))
+        .digest("$workspaceId\n$dealId\n$text\n$epoch\n$session".toByteArray(Charsets.UTF_8))
     val hex = digest.take(16).joinToString("") { byte ->
         (byte.toInt() and 0xFF).toString(16).padStart(2, '0')
     }
@@ -136,6 +142,8 @@ internal class DealUpdates(
     private val lock = Any()
     private val suggestionsByDeal = LinkedHashMap<String, MutableList<DealUpdateSuggestion>>()
     private val inFlightCreates = HashMap<String, CompletableDeferred<DealUpdateSubmitResult>>()
+    /** 每次建立／清掉建議或發清單補拉都 +1：慢回來的舊清單不可蓋掉較新的建議。 */
+    private val generations = HashMap<String, Long>()
     private val applyActions = OnlineActionEngine<StatusApplyAction>(clock, schedule, onChanged)
     private val freshClosedTodoIds = LinkedHashSet<String>()
     private val skippedByDeal = LinkedHashMap<String, List<DealUpdateSkippedItem>>()
@@ -372,6 +380,7 @@ internal class DealUpdates(
     private fun forgetSuggestion(dealId: String, suggestionId: String) {
         synchronized(lock) {
             suggestionsByDeal[dealId]?.removeAll { it.suggestionId == suggestionId }
+            generations[dealId] = (generations[dealId] ?: 0L) + 1
         }
     }
 
@@ -414,6 +423,7 @@ internal class DealUpdates(
                     list.removeAll { it.suggestionId == suggestion.suggestionId }
                     list.add(0, suggestion)
                     skippedByDeal.remove(dealId)
+                    generations[dealId] = (generations[dealId] ?: 0L) + 1
                 }
                 onChanged()
                 DealUpdateSubmitResult.Suggested(suggestion)
@@ -436,12 +446,24 @@ internal class DealUpdates(
     }
 
     suspend fun refresh(dealId: String): Boolean = try {
+        val generation = synchronized(lock) {
+            val next = (generations[dealId] ?: 0L) + 1
+            generations[dealId] = next
+            next
+        }
         val list = api.listDealUpdates(dealId)
         val pending = list.suggestionsList.filter {
             it.status == DealUpdateStatus.DEAL_UPDATE_STATUS_PENDING && it.itemsCount > 0
         }
-        synchronized(lock) { suggestionsByDeal[dealId] = pending.toMutableList() }
-        onChanged()
+        val applied = synchronized(lock) {
+            if (generations[dealId] != generation) {
+                false
+            } else {
+                suggestionsByDeal[dealId] = pending.toMutableList()
+                true
+            }
+        }
+        if (applied) onChanged()
         true
     } catch (cancelled: CancellationException) {
         throw cancelled

@@ -49,6 +49,7 @@ import com.toptomcruise.missy.v2.designsystem.MissyRadii
 import com.toptomcruise.missy.v2.designsystem.MissySizes
 import com.toptomcruise.missy.v2.designsystem.MissySpacing
 import com.toptomcruise.missy.v2.designsystem.MissyType
+import com.toptomcruise.missy.v2.designsystem.numberWithUnit
 import com.toptomcruise.missy.v2.designsystem.PrimaryPillButton
 import com.toptomcruise.missy.v2.designsystem.SecondaryPillButton
 import com.toptomcruise.missy.v2.designsystem.SmallPillButton
@@ -190,16 +191,18 @@ internal fun DealUpdateCard(
     modifier: Modifier = Modifier,
 ) {
     Box(modifier.fillMaxWidth().testTag("deal-update-card:${card.suggestionId}")) {
-        Box(
-            Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(horizontal = MissySpacing.x16).height(22.dp)
-                .clip(RoundedCornerShape(MissyRadii.compactMin)).background(MissyColors.stack2),
-        )
-        Box(
-            Modifier.align(Alignment.BottomCenter).fillMaxWidth()
-                .padding(start = MissySpacing.x8, end = MissySpacing.x8, bottom = MissySpacing.x8).height(24.dp)
-                .clip(RoundedCornerShape(MissyRadii.compactMin)).background(MissyColors.stack1)
-                .border(MissyBorders.glass, MissyColors.borderStrong, RoundedCornerShape(MissyRadii.compactMin)),
-        )
+        if (card.items.size > 1) {
+            Box(
+                Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(horizontal = MissySpacing.x16).height(22.dp)
+                    .clip(RoundedCornerShape(MissyRadii.compactMin)).background(MissyColors.stack2),
+            )
+            Box(
+                Modifier.align(Alignment.BottomCenter).fillMaxWidth()
+                    .padding(start = MissySpacing.x8, end = MissySpacing.x8, bottom = MissySpacing.x8).height(24.dp)
+                    .clip(RoundedCornerShape(MissyRadii.compactMin)).background(MissyColors.stack1)
+                    .border(MissyBorders.glass, MissyColors.borderStrong, RoundedCornerShape(MissyRadii.compactMin)),
+            )
+        }
         val shape = RoundedCornerShape(MissyRadii.hero)
         Column(
             Modifier.fillMaxWidth().padding(bottom = MissySpacing.x20).clip(shape).background(MissyColors.raised)
@@ -221,11 +224,13 @@ internal fun DealUpdateCard(
                 }
             }
             if (onOpen != null) {
+                // 限時動態固定兩頁：第 1 件你補充的原文、第 2 件更新建議（示意稿 S8）。
+                val label = "逐項處理（${numberWithUnit(2, "項")}）"
                 val tag = Modifier.testTag("deal-update-open:${card.suggestionId}")
                 if (primary) {
-                    PrimaryPillButton("逐項處理（2\u00A0項）", onClick = onOpen, fill = true, modifier = tag.semantics { stateDescription = "主要動作" })
+                    PrimaryPillButton(label, onClick = onOpen, fill = true, modifier = tag.semantics { stateDescription = "主要動作" })
                 } else {
-                    SmallPillButton("逐項處理（2\u00A0項）", onClick = onOpen, modifier = tag)
+                    SmallPillButton(label, onClick = onOpen, modifier = tag)
                 }
             }
             card.applySync?.let { sync ->

@@ -517,12 +517,14 @@ class DealUpdateJourneyTest {
         compose.waitForIdle()
         waitTag("todo-receipt:todo_fri")
 
-        // 再送一則保持 pending，重開後要從雲端清單拿回來。
+        // 再送同一段文字保持 pending（同一個 session 已用過舊編號，要換新編號），重開後從雲端清單拿回來。
         compose.runOnIdle { presenter.openStatusUpdate(dealId) }
         waitTag("status-input")
-        type("第二次：本季先暫緩")
+        type(note)
         clickTag("status-submit")
         waitTag("deal-update-card:sugg_2")
+        val firstId = api.updateCreateCalls.first().clientMutationId
+        assertNotEquals("同段文字再送要換新編號", firstId, api.updateCreateCalls.last().clientMutationId)
 
         val deals2 = newDeals(vault, api)
         val temp2 = TestDatabaseDirs.newDir("deal-update-journey-restart-")
@@ -545,6 +547,16 @@ class DealUpdateJourneyTest {
         clock.now += 4_000
         runBlocking { repo2.flushStatusUpdateApplies() }
         assertEquals("重開沒有新套用", 1, api.updateApplyCalls.size)
+
+        // 重開後同一段文字再送：新 session 要換新編號，不可拿回已套用的舊建議而誤判「看不出要更新什麼」。
+        compose.runOnIdle { presenter.openStatusUpdate(dealId) }
+        waitTag("status-input")
+        type(note)
+        clickTag("status-submit")
+        waitTag("deal-update-card:sugg_3")
+        assertFalse("不可誤判沒有建議", composeHasText("看不出要更新什麼"))
+        assertNotEquals("重開後同文也要換新編號", firstId, api.updateCreateCalls.last().clientMutationId)
+        assertEquals("模型多算一次", 3, api.updateModelCalls.size)
     }
 
     @Test

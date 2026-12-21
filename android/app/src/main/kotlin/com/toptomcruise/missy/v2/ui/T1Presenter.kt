@@ -186,6 +186,8 @@ class T1Presenter(
     private val statusSending = mutableMapOf<String, StatusSending>()
     private val statusEpoch = mutableMapOf<String, Int>()
     private var statusRequestSeq = 0L
+    /** 同一段文字在同一 session 內固定同一個送出編號；重開 App 是新的 session，不會撞到已套用的舊編號。 */
+    private val statusSessionSalt = java.util.UUID.randomUUID().toString().take(12)
     private var mailPickerOpen = false
     private var mailPickerLetterId: String? = null
     private var mailPickerRowIndex: Int? = null
@@ -2081,13 +2083,13 @@ class T1Presenter(
         if (statusSending.containsKey(dealId)) return
         val text = draft.text.trim()
         if (text.isEmpty()) return
-        if (text.length > MAX_STATUS_UPDATE_CHARS) {
+        if (text.codePointCount(0, text.length) > MAX_STATUS_UPDATE_CHARS) {
             statusDrafts[dealId] = draft.copy(alert = StatusUpdateAlertUi.TOO_LONG, leaveConfirm = false)
             rebuild()
             return
         }
         val epoch = statusEpoch[dealId] ?: 0
-        val requestId = dealUpdateRequestId(data.workspaceId, dealId, text, epoch)
+        val requestId = dealUpdateRequestId(data.workspaceId, dealId, text, epoch, statusSessionSalt)
         val token = ++statusRequestSeq
         statusSending[dealId] = StatusSending(dealId, text, clock.nowMs(), requestId, token)
         statusComposeDealId = null
