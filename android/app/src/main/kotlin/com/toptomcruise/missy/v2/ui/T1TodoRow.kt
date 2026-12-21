@@ -29,7 +29,6 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 import com.toptomcruise.missy.v2.TodoActionKind
 import com.toptomcruise.missy.v2.TodoState
@@ -65,8 +64,6 @@ internal fun TodoSwipeRow(
     dueContent: @Composable () -> Unit = { Meta(dueLabel) },
     /** 草稿頁「已加入」的列：沿用 done.tint 底與「已加入待辦」chip；案子頁照 S27 用白底方框。 */
     addedStyle: Boolean = false,
-    /** 一屏只留一顆實心主鈕：第一件待辦的「完成」才實心，其餘同義按鈕用次要膠囊。 */
-    primary: Boolean = false,
     initialHalf: Boolean = false,
     initialHalfRight: Boolean = false,
 ) {
@@ -138,7 +135,7 @@ internal fun TodoSwipeRow(
                                 role = Role.Button,
                                 onClick = { actions.todo(todoId, TodoActionKind.TODO_ACTION_KIND_COMPLETE) },
                             )
-                            .semantics { contentDescription = "完成「$text」" }
+                            .semantics { contentDescription = "完成" }
                             .testTag("todo-action:COMPLETE:$todoId:check"),
                         contentAlignment = Alignment.TopStart,
                     ) {
@@ -171,6 +168,7 @@ internal fun TodoSwipeRow(
                         horizontalArrangement = Arrangement.spacedBy(MissySpacing.x8, Alignment.End),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
+                        // 完成只留左側方框（點了＝完成）與手勢／TalkBack 自訂動作；畫面不放重複的「完成」膠囊。
                         SmallPillButton(
                             "稍後",
                             onClick = {
@@ -178,15 +176,6 @@ internal fun TodoSwipeRow(
                             },
                             enabled = availability.snooze,
                             modifier = Modifier.testTag("todo-action:SNOOZE:$todoId"),
-                        )
-                        SmallPillButton(
-                            "完成",
-                            onClick = { actions.todo(todoId, TodoActionKind.TODO_ACTION_KIND_COMPLETE) },
-                            filled = primary,
-                            enabled = availability.complete,
-                            modifier = Modifier
-                                .testTag("todo-action:COMPLETE:$todoId")
-                                .then(if (primary) Modifier.semantics { stateDescription = "主要動作" } else Modifier),
                         )
                     }
                 }

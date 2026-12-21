@@ -353,7 +353,7 @@ class DealTodoJourneyTest {
     }
 
     @Test
-    fun 案子頁同義按鈕與左側方框都能完成或稍後並可復原() {
+    fun 案子頁方框與稍後按鈕都能完成或稍後並可復原() {
         seedDeal(
             todos = listOf(
                 todo("todo_a", "整理 POS 欄位對照表寄給林經理", "2026-12-14"),
@@ -361,11 +361,17 @@ class DealTodoJourneyTest {
             ),
         )
         showDealPage()
-        waitTag("todo-action:COMPLETE:todo_a")
-        compose.onNodeWithTag("todo-action:COMPLETE:todo_a").assertIsEnabled()
+        waitTag("todo-action:COMPLETE:todo_a:check")
+        compose.onNodeWithTag("todo-action:COMPLETE:todo_a:check").assertIsEnabled()
         compose.onNodeWithTag("todo-action:SNOOZE:todo_a").assertIsEnabled()
+        // 方框與手勢已經能做完成，畫面不再重複放「完成」膠囊。
+        assertEquals(
+            "不該有重複的完成膠囊",
+            0,
+            compose.onAllNodes(hasTestTag("todo-action:COMPLETE:todo_a")).fetchSemanticsNodes().size,
+        )
 
-        compose.onNodeWithTag("todo-action:COMPLETE:todo_a").performClick()
+        compose.onNodeWithTag("todo-action:COMPLETE:todo_a:check").performClick()
         compose.waitForIdle()
         waitGoneTag("todo-row:todo_a")
         waitText("已完成")
@@ -378,19 +384,14 @@ class DealTodoJourneyTest {
         waitText("已移到稍後")
         compose.onNode(textMatcher("復原") and hasClickAction()).performClick()
         waitTag("todo-row:todo_a")
-
-        compose.onNodeWithTag("todo-action:COMPLETE:todo_a:check").performClick()
-        compose.waitForIdle()
-        waitGoneTag("todo-row:todo_a")
-        waitText("已完成")
-        compose.onNode(textMatcher("復原") and hasClickAction()).performClick()
-        waitTag("todo-row:todo_a")
-        assertTrue("按鈕與方框都還沒送出", api.sentMutations.isEmpty())
+        assertTrue("方框與稍後按鈕都還沒送出", api.sentMutations.isEmpty())
         assertEquals(TodoState.TODO_STATE_ADDED, vault.todo("todo_a")?.state)
         assertTrue("另一件不受影響", compose.onAllNodes(hasTestTag("todo-row:todo_b")).fetchSemanticsNodes().isNotEmpty())
 
-        // 按鈕也走同一套完成：4 秒後送出一次。
-        compose.onNodeWithTag("todo-action:COMPLETE:todo_a").performClick()
+        // 方框走同一套完成：4 秒後送出一次。
+        compose.onNodeWithTag("todo-action:COMPLETE:todo_a:check").performClick()
+        compose.waitForIdle()
+        waitGoneTag("todo-row:todo_a")
         clock.now += 4_000
         runBlocking { repository.flushOnlineTodoActions() }
         compose.waitUntil(10_000) { vault.todo("todo_a")?.state == TodoState.TODO_STATE_DONE }
@@ -494,8 +495,8 @@ class DealTodoJourneyTest {
         waitTag("todo-action-swipe:todo_a")
         network.setOnline(false)
         awaitPresenter { !presenter.ui.value.sync.online }
-        compose.awaitDisabled("todo-action:COMPLETE:todo_a")
-        compose.onNodeWithTag("todo-action:COMPLETE:todo_a").assertIsNotEnabled()
+        compose.awaitDisabled("todo-action:COMPLETE:todo_a:check")
+        compose.onNodeWithTag("todo-action:COMPLETE:todo_a:check").assertIsNotEnabled()
         compose.onNodeWithTag("todo-action:SNOOZE:todo_a").assertIsNotEnabled()
 
         compose.onNodeWithTag("todo-action-swipe:todo_a").performTouchInput { swipeRight() }
@@ -512,8 +513,8 @@ class DealTodoJourneyTest {
 
         network.setOnline(true)
         awaitPresenter { presenter.ui.value.sync.online }
-        compose.awaitEnabled("todo-action:COMPLETE:todo_a")
-        compose.onNodeWithTag("todo-action:COMPLETE:todo_a").assertIsEnabled()
+        compose.awaitEnabled("todo-action:COMPLETE:todo_a:check")
+        compose.onNodeWithTag("todo-action:COMPLETE:todo_a:check").assertIsEnabled()
         compose.onNodeWithTag("todo-action-swipe:todo_a").performTouchInput { swipeRight() }
         compose.waitForIdle()
         waitGoneTag("todo-row:todo_a")
@@ -648,7 +649,12 @@ class DealTodoJourneyTest {
         compose.onNode(textMatcher("復原") and hasClickAction()).performClick()
         waitTag("todo-row:todo_a")
 
-        compose.onNodeWithTag("todo-action:COMPLETE:todo_a").assertIsEnabled()
+        compose.onNodeWithTag("todo-action:COMPLETE:todo_a:check").assertIsEnabled()
+        assertEquals(
+            "草稿頁已加入列也不該有重複的完成膠囊",
+            0,
+            compose.onAllNodes(hasTestTag("todo-action:COMPLETE:todo_a")).fetchSemanticsNodes().size,
+        )
         compose.onNodeWithTag("todo-action:SNOOZE:todo_a").performClick()
         compose.waitForIdle()
         waitGoneTag("todo-row:todo_a")
@@ -690,7 +696,7 @@ class DealTodoJourneyTest {
         clock.now = expectedWake
         repository.refreshHome()
         compose.waitUntilAtLeastOneExists(hasTestTag("todo-row:todo_a"), 10_000)
-        compose.onNodeWithTag("todo-action:COMPLETE:todo_a").assertIsEnabled()
+        compose.onNodeWithTag("todo-action:COMPLETE:todo_a:check").assertIsEnabled()
 
         compose.onNodeWithTag("todo-action-swipe:todo_a").performTouchInput { swipeRight() }
         compose.waitForIdle()

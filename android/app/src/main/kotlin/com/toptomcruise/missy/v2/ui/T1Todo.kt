@@ -136,7 +136,6 @@ fun TodoTab(ui: T1Ui, draft: DraftView, session: DraftSession, actions: T1Action
                             actions = actions,
                             dueContent = { TodoDue(todo, draft.todoSync[todo.id] ?: MutationSyncView.Synced) },
                             addedStyle = true,
-                            primary = firstOpen == null && todo.id == visible.firstOrNull()?.id,
                             initialHalf = session.half && todo.id == visible.firstOrNull()?.id,
                         )
                     } else {

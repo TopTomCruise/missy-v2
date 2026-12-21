@@ -1058,8 +1058,6 @@ fun DealScreen(ui: T1Ui, actions: T1Actions) {
                                     todo = todo,
                                     actions = actions,
                                     online = ui.sync.online,
-                                    // 一屏只留一顆實心主鈕：有待決的客戶希望卡時，主鈕是「改成已確認」。
-                                    primary = primaryHopeId == null && index == 0,
                                     initialHalfRight = ui.stateId == T1StateId.S27H && index == 0,
                                 )
                             }
@@ -1084,7 +1082,6 @@ private fun DealTodoRow(
     todo: DealTodoView,
     actions: T1Actions,
     online: Boolean,
-    primary: Boolean,
     initialHalfRight: Boolean = false,
 ) {
     TodoSwipeRow(
@@ -1096,7 +1093,6 @@ private fun DealTodoRow(
         sync = todo.sync,
         online = online,
         actions = actions,
-        primary = primary,
         initialHalfRight = initialHalfRight,
     )
 }
