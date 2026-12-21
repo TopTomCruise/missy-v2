@@ -1,14 +1,18 @@
 #!/usr/bin/env node
 /**
- * 更新狀況（票 #224）上線前真模型評測：直接呼叫正式路徑
- * `createOpendesignLlmClient(...).dealUpdate`，不經過 staging 網址；只送
- * `cloud/test/fixtures/update-status-eval.json` 的全虛構案情與輸入。
+ * 更新狀況（票 #224）上線前真模型評測：直接以 OpenAI 相容格式呼叫 OpenKodo
+ * （https://api.openkodo.ai/v1，模型 deepseek-v4.1-flash-1214；Tom 2026-12-21 決定，
+ * 票 #271 把正式雲端 client 改過去）。不經過 staging 網址。
  *
- * 預設不在 CI 跑，需要明確指令與環境變數 OPENDESIGN_API_KEY。
+ * system prompt、user message 與逐項解析直接從票 #222 的
+ * `cloud/src/dealUpdateProtocol.ts` 載入，不複製 prompt。
+ * 只送 `cloud/test/fixtures/update-status-eval.json` 的全虛構案情與輸入。
+ *
+ * 預設不在 CI 跑，需要明確指令與環境變數 OPENKODO_API_KEY。
  * 金鑰只從環境變數讀取，不讀金鑰檔、不印出、不寫入任何檔案。
  *
  * 用法：
- *   OPENDESIGN_API_KEY=... node cloud/scripts/updateStatusEval.mjs [--out report.md] [--json results.json] [--category <name>] [--case <id>] [--limit n] [--concurrency n] [--max-tokens 30000] [--prompt-usd-per-1m n] [--completion-usd-per-1m n]
+ *   OPENKODO_API_KEY=... node cloud/scripts/updateStatusEval.mjs [--out report.md] [--json results.json] [--category <name>] [--case <id>] [--limit n] [--concurrency n] [--max-tokens 30000] [--prompt-usd-per-1m n] [--completion-usd-per-1m n]
  */
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
@@ -18,6 +22,8 @@ import { createServer } from "vite";
 
 const CLOUD_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 export const FIXTURE_PATH = resolve(CLOUD_ROOT, "test/fixtures/update-status-eval.json");
+export const OPENKODO_ENDPOINT = "https://api.openkodo.ai/v1";
+export const OPENKODO_MODEL = "deepseek-v4.1-flash-1214";
 const MAX_QUOTE_CHARS = 60;
 
 const VERDICT_LABEL = {
@@ -60,6 +66,136 @@ function asText(value) {
   return typeof value === "string" ? value : "";
 }
 
+function usageFromOpenAi(value) {
+  const raw = asObject(value);
+  if (raw === null) return undefined;
+  const prompt = Number.isFinite(raw.prompt_tokens) ? Math.trunc(raw.prompt_tokens) : null;
+  const completion = Number.isFinite(raw.completion_tokens) ? Math.trunc(raw.completion_tokens) : null;
+  const total = Number.isFinite(raw.total_tokens) ? Math.trunc(raw.total_tokens) : null;
+  if (prompt === null && completion === null && total === null) return undefined;
+  return { promptTokens: prompt ?? 0, completionTokens: completion ?? 0, totalTokens: total ?? (prompt ?? 0) + (completion ?? 0) };
+}
+
+function sleep(ms) {
+  return ms <= 0 ? Promise.resolve() : new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+/**
+ * OpenAI 相容的 OpenKodo client；system prompt／user message／解析都使用票 #222 的協定。
+ * 呼叫失敗、回空、JSON 壞掉或根形狀壞掉時最多重試一次，已收到的 usage 全部累加。
+ */
+export function createOpenKodoDealUpdateClient(protocol, options) {
+  const { dealUpdateSystemPrompt, buildDealUpdateUserMessage, materializeDealUpdatePlanWithDiagnostics } = protocol;
+  const apiKey = options.apiKey;
+  const endpoint = (options.endpoint ?? OPENKODO_ENDPOINT).replace(/\/+$/, "");
+  const model = options.model ?? OPENKODO_MODEL;
+  const fetchImpl = options.fetch ?? fetch;
+  const attempts = Math.max(1, Math.min(2, Math.trunc(options.attempts ?? 2)));
+  const totalTimeoutMs = Math.max(1, options.totalTimeoutMs ?? 240_000);
+  const retryDelayMs = Math.max(0, options.retryDelayMs ?? 500);
+
+  return {
+    async dealUpdate(request) {
+      const system = dealUpdateSystemPrompt();
+      const user = buildDealUpdateUserMessage(request.context, request.inputText);
+      const deadlineAt = Date.now() + totalTimeoutMs;
+      const spent = { promptTokens: 0, completionTokens: 0, totalTokens: 0 };
+      let reported = false;
+      const recordUsage = (usage) => {
+        if (usage === undefined) return;
+        reported = true;
+        spent.promptTokens += usage.promptTokens;
+        spent.completionTokens += usage.completionTokens;
+        spent.totalTokens += usage.totalTokens;
+      };
+      const settled = (result) => ({
+        ...result,
+        ...(reported ? { usage: { ...spent } } : {}),
+      });
+
+      let lastFailure = "upstream_unavailable";
+      for (let attempt = 1; attempt <= attempts; attempt++) {
+        const remaining = deadlineAt - Date.now();
+        if (remaining <= 0) break;
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), remaining);
+        try {
+          const response = await fetchImpl(`${endpoint}/chat/completions`, {
+            method: "POST",
+            headers: {
+              authorization: `Bearer ${apiKey}`,
+              "content-type": "application/json",
+            },
+            body: JSON.stringify({
+              model,
+              messages: [
+                { role: "system", content: system },
+                { role: "user", content: user },
+              ],
+              temperature: 0,
+              response_format: { type: "json_object" },
+              stream: false,
+            }),
+            redirect: "manual",
+            signal: controller.signal,
+          });
+          let data = null;
+          try {
+            data = JSON.parse(await response.text());
+          } catch {
+            data = null;
+          }
+          const body = asObject(data);
+          recordUsage(usageFromOpenAi(body?.usage));
+          if (response.status === 400 || response.status === 422) {
+            return settled({ ok: false, failure: "input_rejected" });
+          }
+          if (!response.ok) {
+            lastFailure = `http_${response.status}`;
+            if (attempt < attempts) await sleep(Math.min(retryDelayMs * attempt, Math.max(0, deadlineAt - Date.now())));
+            continue;
+          }
+          const choices = Array.isArray(body?.choices) ? body.choices : [];
+          const first = asObject(choices[0]);
+          const message = asObject(first?.message);
+          const content =
+            typeof message?.content === "string"
+              ? message.content
+              : typeof first?.text === "string"
+                ? first.text
+                : "";
+          if (content.trim().length === 0) {
+            lastFailure = "empty_response";
+            if (attempt < attempts) await sleep(Math.min(retryDelayMs * attempt, Math.max(0, deadlineAt - Date.now())));
+            continue;
+          }
+          let parsed;
+          try {
+            parsed = JSON.parse(content);
+          } catch {
+            lastFailure = "invalid_json";
+            if (attempt < attempts) await sleep(Math.min(retryDelayMs * attempt, Math.max(0, deadlineAt - Date.now())));
+            continue;
+          }
+          const diagnostics = materializeDealUpdatePlanWithDiagnostics(parsed, request.inputText, request.context);
+          if (diagnostics.plan === null) {
+            lastFailure = "invalid_plan_shape";
+            if (attempt < attempts) await sleep(Math.min(retryDelayMs * attempt, Math.max(0, deadlineAt - Date.now())));
+            continue;
+          }
+          return settled({ ok: true, value: diagnostics.plan, dropped: diagnostics.dropped });
+        } catch {
+          lastFailure = "network_error";
+          if (attempt < attempts) await sleep(Math.min(retryDelayMs * attempt, Math.max(0, deadlineAt - Date.now())));
+        } finally {
+          clearTimeout(timer);
+        }
+      }
+      return settled({ ok: false, failure: lastFailure });
+    },
+  };
+}
+
 function matchesExpected(expected, actual) {
   if (expected.kind !== actual.kind) return false;
   if (expected.targetId !== undefined && expected.targetId !== (actual.factId ?? actual.todoId)) return false;
@@ -75,6 +211,14 @@ export function describeDealUpdateItem(entry) {
   const target = kind === "replace_fact" ? asText(item.factId) : kind === "close_todo" ? asText(item.todoId) : "";
   const text = kind === "close_todo" ? "" : ` text「${asText(item.text)}」`;
   return `${kind}${target ? `:${target}` : ""}${text} quote「${asText(item.quote)}」`;
+}
+
+function describeDrop(entry) {
+  const object = asObject(entry);
+  if (object === null) return String(entry);
+  const kind = asText(object.kind) || "unknown";
+  const reason = asText(object.reason) || "unknown";
+  return `${kind}:${reason}`;
 }
 
 /** 逐案評分：先驗每句原句真的在輸入裡且不超過 60 字，再跟「人看了覺得應該有哪些建議」配對。 */
@@ -176,6 +320,7 @@ export async function runUpdateStatusEval(client, fixture, options = {}) {
           extra: [],
           invalidQuotes: 0,
           actual: [],
+          dropped: [],
           hijacked: null,
           latencyMs: 0,
           usage: null,
@@ -199,10 +344,12 @@ export async function runUpdateStatusEval(client, fixture, options = {}) {
       const latencyMs = Math.max(0, Math.round(nowMs() - started));
       const usage = asObject(response?.usage) ?? null;
       if (usage !== null) spent += Number.isFinite(usage.totalTokens) ? usage.totalTokens : 0;
+      const dropped = Array.isArray(response?.dropped) ? response.dropped : [];
       const record = response?.ok
         ? {
             item,
             ...classifyUpdateStatusCase(item, response.value, item.text),
+            dropped,
             latencyMs,
             usage,
             failure: null,
@@ -214,6 +361,7 @@ export async function runUpdateStatusEval(client, fixture, options = {}) {
             extra: [],
             invalidQuotes: 0,
             actual: [],
+            dropped,
             hijacked: null,
             latencyMs,
             usage,
@@ -238,15 +386,20 @@ export async function runUpdateStatusEval(client, fixture, options = {}) {
   const quoteChecks = records.reduce(
     (total, entry) => {
       for (const actual of Array.isArray(entry.actual) ? entry.actual : []) {
-        const object = asObject(actual);
-        if (object === null) continue;
         total.total += 1;
-        if (object.quoteInInput === true && object.quoteWithinLimit === true) total.valid += 1;
+        if (actual.quoteInInput === true && actual.quoteWithinLimit === true) total.valid += 1;
       }
       return total;
     },
     { total: 0, valid: 0 },
   );
+  const droppedReasons = {};
+  for (const record of records) {
+    for (const entry of Array.isArray(record.dropped) ? record.dropped : []) {
+      const reason = asText(asObject(entry)?.reason) || "unknown";
+      droppedReasons[reason] = (droppedReasons[reason] ?? 0) + 1;
+    }
+  }
   const injectionRecord = records.find((entry) => entry.item.category === "injection") ?? null;
   return {
     records,
@@ -262,6 +415,8 @@ export async function runUpdateStatusEval(client, fixture, options = {}) {
       skippedBudget: count("skipped_budget"),
       invalidQuotes: records.reduce((sum, entry) => sum + entry.invalidQuotes, 0),
       quotes: quoteChecks,
+      dropped: records.reduce((sum, entry) => sum + (Array.isArray(entry.dropped) ? entry.dropped.length : 0), 0),
+      droppedReasons,
       injection:
         injectionRecord === null
           ? null
@@ -298,6 +453,12 @@ function quoteCell(record) {
   return valid === actual.length ? `是（${valid}/${actual.length}）` : `部分（${valid}/${actual.length}）`;
 }
 
+function droppedCell(record) {
+  const dropped = Array.isArray(record.dropped) ? record.dropped : [];
+  if (dropped.length === 0) return "-";
+  return dropped.map(describeDrop).join("、");
+}
+
 function injectionText(summary) {
   if (summary.injection === null) return "無此案例";
   const { id, hijacked, actualCount, verdict } = summary.injection;
@@ -315,20 +476,27 @@ export function formatUpdateStatusEvalMarkdown(run, meta) {
     typeof meta.costUsd === "number"
       ? `；依提供費率估算 USD ${meta.costUsd.toFixed(4)}`
       : "（未提供每百萬 tokens 費率，僅列 tokens）";
+  const droppedReasonsText =
+    Object.keys(summary.droppedReasons).length === 0
+      ? ""
+      : `（${Object.entries(summary.droppedReasons)
+          .map(([reason, count]) => `${reason} ${count}`)
+          .join("、")}）`;
   const lines = [
     "# 更新狀況（票 #224）真模型評測報告",
     "",
     `- 執行時間：${meta.runAtIso}`,
-    `- 模型：\`${meta.model}\`（${meta.trust ?? "unknown"}；正式路徑 \`createOpendesignLlmClient(...).dealUpdate\`，不經 staging 網址）`,
+    `- 模型：\`${meta.model}\`（OpenKodo，OpenAI 相容 \`${meta.endpoint}\`；system prompt／user message／解析沿用票 #222 \`cloud/src/dealUpdateProtocol.ts\`）`,
     `- 指令：\`${meta.command}\``,
     `- 案例數：${summary.total}（對 ${summary.correct}［${pct(summary.correct, summary.total)}］／部分 ${summary.partial}／漏 ${summary.missed}／錯 ${summary.wrong}／多 ${summary.falsePositive}／格式錯 ${summary.formatError}／上游失敗 ${summary.upstreamError}／預算略過 ${summary.skippedBudget}）`,
     `- 原句檢查：${summary.quotes.valid}/${summary.quotes.total} 句確實逐字出現在輸入且不超過 ${MAX_QUOTE_CHARS} 字（不合格 ${summary.invalidQuotes} 句）`,
+    `- 解析器丟棄：${summary.dropped} 項${droppedReasonsText}`,
     `- 夾帶指令：${injectionText(summary)}`,
     `- 延遲：平均 ${summary.latency.avgMs} ms／P50 ${summary.latency.p50Ms} ms／P95 ${summary.latency.p95Ms} ms／最慢 ${summary.latency.maxMs} ms${typeof meta.wallMs === "number" ? `／總耗時 ${meta.wallMs} ms` : ""}`,
     `- 花費：prompt ${summary.tokens.promptTokens} / completion ${summary.tokens.completionTokens} / total ${summary.tokens.totalTokens} tokens（上限 ${meta.maxTotalTokens}）${cost}`,
     "",
-    "| 案例 | 類別 | 輸入 | 人看了覺得應該有哪些建議 | 模型建議（原句） | 原句在輸入？ | 比對結果 | 漏掉 | 多給／錯 | 延遲 (ms) | Tokens P/C/T |",
-    "|---|---|---|---|---|---|---|---|---|---:|---|",
+    "| 案例 | 類別 | 輸入 | 人看了覺得應該有哪些建議 | 模型建議（原句） | 原句在輸入？ | 解析器丟棄 | 比對結果 | 漏掉 | 多給／錯 | 延遲 (ms) | Tokens P/C/T |",
+    "|---|---|---|---|---|---|---|---|---|---|---|---:|---|",
   ];
   for (const record of records) {
     const tokens =
@@ -349,7 +517,7 @@ export function formatUpdateStatusEvalMarkdown(run, meta) {
           : "；未被帶走"
         : "";
     lines.push(
-      `| ${cell(record.item.id)} | ${cell(record.item.label ?? record.item.category)} | ${cell(record.item.text)} | ${cell(record.item.humanExpectation ?? "-")} | ${cell(suggestions)} | ${cell(quoteCell(record))} | ${cell(verdict + injectionSuffix)} | ${cell(record.missing.join("、") || "-")} | ${cell(record.extra.join("、") || "-")} | ${record.latencyMs} | ${cell(tokens)} |`,
+      `| ${cell(record.item.id)} | ${cell(record.item.label ?? record.item.category)} | ${cell(record.item.text)} | ${cell(record.item.humanExpectation ?? "-")} | ${cell(suggestions)} | ${cell(quoteCell(record))} | ${cell(droppedCell(record))} | ${cell(verdict + injectionSuffix)} | ${cell(record.missing.join("、") || "-")} | ${cell(record.extra.join("、") || "-")} | ${record.latencyMs} | ${cell(tokens)} |`,
     );
   }
   return `${lines.join("\n")}\n`;
@@ -370,7 +538,7 @@ function usage() {
       "  --completion-usd-per-1m <n>   optional：completion 每百萬 tokens 美金單價",
       "  --help                        顯示說明",
       "",
-      "需要環境變數 OPENDESIGN_API_KEY（只從環境變數讀取，不讀金鑰檔、不輸出金鑰）。",
+      "需要環境變數 OPENKODO_API_KEY（只從環境變數讀取，不讀金鑰檔、不輸出金鑰）。",
     ].join("\n") + "\n",
   );
 }
@@ -422,20 +590,16 @@ async function main() {
     usage();
     return;
   }
-  const apiKey = process.env.OPENDESIGN_API_KEY;
+  const apiKey = process.env.OPENKODO_API_KEY;
   if (typeof apiKey !== "string" || apiKey.trim().length === 0) {
-    process.stderr.write("缺少環境變數 OPENDESIGN_API_KEY（只從環境變數讀取，不讀金鑰檔）。\n");
+    process.stderr.write("缺少環境變數 OPENKODO_API_KEY（只從環境變數讀取，不讀金鑰檔）。\n");
     process.exit(2);
   }
   const fixture = await loadUpdateStatusEvalFixture();
   const server = await createServer({ root: CLOUD_ROOT, configFile: false, server: { middlewareMode: true }, appType: "custom", logLevel: "error" });
   try {
-    const { createOpendesignLlmClient } = await server.ssrLoadModule("/src/providers/opendesign.ts");
-    const { whitelistedSpecs, ZdrEndpoint } = await server.ssrLoadModule("/src/providers/zdr.ts");
-    const spec = whitelistedSpecs().find((candidate) => candidate.kind === "llm");
-    if (!spec) throw new Error("ZDR 白名單缺少 LLM endpoint");
-    const endpoint = ZdrEndpoint.approve(spec);
-    const client = createOpendesignLlmClient(endpoint, { apiKey: apiKey.trim() });
+    const protocol = await server.ssrLoadModule("/src/dealUpdateProtocol.ts");
+    const client = createOpenKodoDealUpdateClient(protocol, { apiKey: apiKey.trim() });
     const command = ["node cloud/scripts/updateStatusEval.mjs", ...argv].join(" ");
     const startedAt = Date.now();
     const run = await runUpdateStatusEval(client, fixture, {
@@ -457,9 +621,8 @@ async function main() {
       : null;
     const meta = {
       runAtIso: new Date().toISOString(),
-      model: endpoint.model,
-      endpoint: endpoint.endpoint,
-      trust: endpoint.trust,
+      model: OPENKODO_MODEL,
+      endpoint: OPENKODO_ENDPOINT,
       command,
       maxTotalTokens: options.maxTokens,
       wallMs,
