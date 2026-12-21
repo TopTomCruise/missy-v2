@@ -268,6 +268,7 @@ export interface DealMutationResultJson {
 }
 
 export interface BrandJson {
+  workspaceId: string;
   brandId: string;
   displayName: string;
   revision: string;

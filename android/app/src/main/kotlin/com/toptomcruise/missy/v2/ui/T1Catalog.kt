@@ -130,7 +130,7 @@ internal fun catalogUi(id: T1StateId): T1Ui {
             id in setOf(T1StateId.N3, T1StateId.N10, T1StateId.N12) -> T1Screen.Due
             id == T1StateId.S4 || id == T1StateId.G1 || id == T1StateId.G3 || id == T1StateId.G5 || id == T1StateId.K3 || id == T1StateId.K11 -> T1Screen.Brand
             id in setOf(T1StateId.S9, T1StateId.S9C, T1StateId.S9L, T1StateId.S9F, T1StateId.K1, T1StateId.K2) -> T1Screen.Deal
-            id in setOf(T1StateId.K4, T1StateId.K5, T1StateId.K6, T1StateId.K7, T1StateId.K8, T1StateId.K9, T1StateId.K10) -> T1Screen.Deal
+            id in setOf(T1StateId.K4, T1StateId.K5, T1StateId.K6, T1StateId.K7, T1StateId.K8, T1StateId.K9, T1StateId.K10, T1StateId.K17, T1StateId.K18) -> T1Screen.Deal
             id == T1StateId.G2 || id == T1StateId.G4 -> T1Screen.Settings
             id in setOf(T1StateId.CAL10, T1StateId.CAL11, T1StateId.CAL12, T1StateId.CAL13) -> T1Screen.Settings
             id == T1StateId.ARM_A1 || id == T1StateId.ARM_A2 -> T1Screen.Home
@@ -777,6 +777,16 @@ private fun contactEditorFixture(id: T1StateId): ContactEditorView? {
             contactId = "contact_lin", moreExpanded = true, dirty = false,
             company = "晴禾選品股份有限公司", title = "採購經理",
             companyPhone = "02-2712-3456", phoneExtension = "208", taxId = "24567891",
+        )
+        T1StateId.K17 -> filled.copy(
+            pendingNewBrands = listOf(PendingNewBrandView("新光茶飲", "brand_req_catalog_1")),
+            dirty = true,
+        )
+        T1StateId.K18 -> filled.copy(
+            pendingNewBrands = listOf(PendingNewBrandView("新光茶飲", "brand_req_catalog_2")),
+            failed = true,
+            saveError = "沒有網路，連上後再試",
+            dirty = true,
         )
         else -> null
     }

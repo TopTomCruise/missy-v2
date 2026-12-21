@@ -970,6 +970,13 @@ export function createApp(overrides: Partial<AppDeps> = {}): Hono<AppEnv> {
     return jsonResponse(JSON.parse(brands), 200);
   });
 
+  /** 單獨建立品牌（票 #246）：同一個 request_id 重送回同一個品牌；回應是既有的 Brand。 */
+  registerRoute(app, { method: "POST", path: "/v1/brands", name: "brand_create" }, async (c) => {
+    const raw = await bodyText(c);
+    const result = await durableObject(c).createBrand(workspace(c), raw);
+    return jsonResponse(JSON.parse(result), 201);
+  });
+
   registerRoute(app, { method: "POST", path: "/v1/brands/:brandId/renames", name: "brand_rename" }, async (c) => {
     const raw = await bodyText(c);
     const result = await durableObject(c).renameBrand(workspace(c), c.req.param("brandId"), raw);

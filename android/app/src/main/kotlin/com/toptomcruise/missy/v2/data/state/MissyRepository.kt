@@ -4,6 +4,7 @@ import android.content.Context
 import android.os.StatFs
 import android.util.Log
 import com.toptomcruise.missy.v2.AttachmentEditAction
+import com.toptomcruise.missy.v2.Brand
 import com.toptomcruise.missy.v2.Draft
 import com.toptomcruise.missy.v2.Letter
 import com.toptomcruise.missy.v2.LetterAttachment
@@ -42,6 +43,8 @@ import com.toptomcruise.missy.v2.data.contact.ContactDraft
 import com.toptomcruise.missy.v2.data.contact.ContactStore
 import com.toptomcruise.missy.v2.data.contact.ContactWriteResult
 import com.toptomcruise.missy.v2.data.contact.KnownBrand
+import com.toptomcruise.missy.v2.data.brand.BrandCatalog
+import com.toptomcruise.missy.v2.data.brand.BrandCreateResult
 import com.toptomcruise.missy.v2.data.db.Draft as DraftRow
 import com.toptomcruise.missy.v2.data.db.Vault
 import com.toptomcruise.missy.v2.data.deal.CrossBrandRetry
@@ -50,6 +53,8 @@ import com.toptomcruise.missy.v2.data.deal.DealAssignmentRetry
 import com.toptomcruise.missy.v2.data.deal.DealAssignKind
 import com.toptomcruise.missy.v2.data.deal.DealCoordinator
 import com.toptomcruise.missy.v2.data.deal.DealProjection
+import com.toptomcruise.missy.v2.data.deal.BrandNameResult
+import com.toptomcruise.missy.v2.data.deal.BrandNameRules
 import com.toptomcruise.missy.v2.data.deal.NewBrandStart
 import com.toptomcruise.missy.v2.data.deal.FactActionAvailability
 import com.toptomcruise.missy.v2.data.deal.dealNewNameKey
@@ -79,6 +84,8 @@ import com.toptomcruise.missy.v2.data.draft.LegacyWrite
 import com.toptomcruise.missy.v2.data.draft.SuggestionDecisionAvailability
 import com.toptomcruise.missy.v2.data.draft.TodoActionAvailability
 import com.toptomcruise.missy.v2.data.draft.toEpochMs
+import com.toptomcruise.missy.v2.data.net.ApiException
+import com.toptomcruise.missy.v2.data.net.CloudApi
 import com.toptomcruise.missy.v2.data.net.ProtoJson
 import com.toptomcruise.missy.v2.data.platform.ArmedNotifier
 import com.toptomcruise.missy.v2.data.platform.DeviceSurfaces
@@ -196,6 +203,8 @@ class MissyRepository(
     dealNoticesFlow: SharedFlow<String>? = null,
     /** 票 #60：Gmail 連接端點；舊測試沒接時只有未連接狀態，不會送網路。 */
     gmailApi: com.toptomcruise.missy.v2.data.net.CloudApi? = null,
+    /** 票 #246：品牌目錄端點（GET/POST /v1/brands）；舊測試沒接時只讀本機快取與推導清單。 */
+    cloudApi: CloudApi? = gmailApi,
     /** 票 #185：手機行事曆來源（只讀）與系統權限檢查；正式路徑用 CalendarContract 與 READ_CALENDAR。 */
     calendarSource: CalendarSource = CalendarContractReader(appContext.contentResolver),
     private val calendarPermission: () -> Boolean = {
@@ -208,6 +217,10 @@ class MissyRepository(
     },
 ) : ContactStore {
     private val gmail = gmailApi?.let { GmailConnectionCoordinator(it) }
+    private val brandCatalog = BrandCatalog(vault, cloudApi)
+
+    /** 品牌目錄快取換過（登入補拉或建立新品牌）就通知畫面重畫；換帳號跟著 Repository 消失。 */
+    val brandCatalogRevision: StateFlow<Long> = brandCatalog.revision
 
     // ------------------------------------------------------------ 票 #185 讀手機行事曆（權限、選取、本機快照）
 
@@ -465,6 +478,7 @@ class MissyRepository(
         vault.dealRowsFlow(),
         vault.dealSnapshotsFlow(),
         vault.settingsFlow(),
+        brandCatalogRevision,
         editor.onlineRevision,
         crossBrandRevision,
         assignmentRevision,
@@ -488,6 +502,7 @@ class MissyRepository(
         vault.allTodosFlow(),
         vault.dealSnapshotsFlow(),
         vault.settingsFlow(),
+        brandCatalogRevision,
         factRevision,
         clockTick,
         online,
@@ -716,12 +731,22 @@ class MissyRepository(
         if (deals != null) deals.unsnooze(draftId) else vault.clearSetting("deal_snooze:$draftId")
     }
 
-    fun latestBrandId(): String? =
-        deals?.latestBrandId()
+    fun latestBrandId(): String? {
+        // 票 #246：還沒有任何會議或案子的新品牌（剛從聯絡人建立）也要進得到品牌頁：
+        // 先看雲端目錄裡「還沒有案子與草稿」的品牌，最新建立的那個優先；其餘照原本的規則。
+        val used = buildSet {
+            vault.allDeals().forEach { if (it.brandId.isNotBlank()) add(it.brandId) }
+            vault.allDrafts().forEach { row ->
+                runCatching { parseDraft(row.payload_json) }.getOrNull()?.brandId?.takeIf { it.isNotBlank() }?.let(::add)
+            }
+        }
+        brandCatalog.cached().lastOrNull { it.brandId.isNotBlank() && it.brandId !in used }?.let { return it.brandId }
+        return deals?.latestBrandId()
             ?: vault.latestDraft()?.draft_id?.let { draftId ->
                 runCatching { vault.draft(draftId).brandId }.getOrNull()?.takeIf { id -> id.isNotBlank() }
             }
             ?: vault.allDeals().firstOrNull()?.brandId?.takeIf { it.isNotBlank() }
+    }
 
     /** 通知／收據要開詳情前先確認整份可讀；只讀不寫，讀不到就不導覽、不標已讀。 */
     fun canOpenDraft(draftId: String): Boolean = try {
@@ -2148,9 +2173,16 @@ class MissyRepository(
 
     override fun restoreContact(contact: Contact): ContactWriteResult = vault.restoreContact(contact)
 
-    /** 品牌名單跟品牌頁、歸案面板同一份：本機 deals 與 drafts 的 brandId＋名稱，去重依名稱排序。 */
+    /**
+     * 品牌名單跟品牌頁、選品牌面板同一份（票 #246）：雲端 GET /v1/brands 的品牌快取
+     * 加上本機 deals 與 drafts 推出來的，用品牌編號去重，依名稱排序。
+     * 雲端目錄是這個帳號的完整清單，同一個 id 以雲端名字為準；離線時快取照樣可用。
+     */
     fun knownBrands(): List<KnownBrand> {
         val names = LinkedHashMap<String, String>()
+        for (brand in brandCatalog.cached()) {
+            if (brand.brandId.isNotBlank() && brand.displayName.isNotBlank()) names[brand.brandId] = brand.displayName
+        }
         val pending = vault.pendingDealIds()
         for (deal in vault.allDeals()) {
             if (deal.dealId.isBlank() || deal.dealId.startsWith("local_") || deal.dealId in pending) continue
@@ -2165,6 +2197,46 @@ class MissyRepository(
             }
         }
         return names.map { KnownBrand(it.key, it.value) }.sortedBy { it.name }
+    }
+
+    // ---------------------------------------------------------------- 票 #246 品牌目錄（GET/POST /v1/brands）
+
+    /** 補拉這個帳號的品牌清單；離線或失敗回 false，本機快取原封不動。 */
+    suspend fun refreshBrandCatalog(): Boolean {
+        if (!connectivity.isOnlineNow()) return false
+        return brandCatalog.refresh()
+    }
+
+    /**
+     * 單獨建立品牌（聯絡人「儲存」時先走這一步）：同一個 request_id 重送同一個品牌，
+     * 不多建。名稱先過共用 BrandNameRules；離線、雲端拒絕與其他失敗都回照實說的原因。
+     */
+    suspend fun createBrand(requestId: String, rawName: String): BrandCreateResult {
+        val normalized = when (val checked = BrandNameRules.normalize(rawName)) {
+            is BrandNameResult.Ok -> checked.name
+            is BrandNameResult.Invalid -> return BrandCreateResult.Failed(BrandNameRules.errorMessage(checked.problem))
+        }
+        if (requestId.isBlank()) return BrandCreateResult.Failed(BrandCreateResult.UNAVAILABLE)
+        if (!connectivity.isOnlineNow()) return BrandCreateResult.Failed(BrandCreateResult.NO_NETWORK)
+        return try {
+            val brand: Brand = brandCatalog.create(requestId, normalized)
+            if (brand.brandId.isBlank() || brand.displayName.isBlank()) {
+                BrandCreateResult.Failed(BrandCreateResult.UNAVAILABLE)
+            } else {
+                BrandCreateResult.Created(brand)
+            }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: ApiException) {
+            val message = if (error.code == ApiException.CODE_NETWORK || error.isTimeout) {
+                BrandCreateResult.NO_NETWORK
+            } else {
+                error.message.ifBlank { BrandCreateResult.UNAVAILABLE }
+            }
+            BrandCreateResult.Failed(message)
+        } catch (_: Exception) {
+            BrandCreateResult.Failed(BrandCreateResult.UNAVAILABLE)
+        }
     }
 
     fun contactEditorDraftJson(): String? = vault.setting(KEY_CONTACT_EDITOR_DRAFT)

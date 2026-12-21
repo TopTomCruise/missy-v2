@@ -491,6 +491,17 @@ class BrandPickerUiTest {
         assertTrue("雲端的新案屬於新品牌", api.serverDeals.values.any { it.brandId == newBrandId && it.shortName == "開店專案" })
     }
 
+    @Test
+    fun 雲端品牌目錄裡沒有會議的新品牌也出現在選品牌面板() {
+        launch()
+        val created = runBlocking { repository.createBrand("brand_req_picker_cloud", "新光茶飲") }
+        val brand = (created as com.toptomcruise.missy.v2.data.brand.BrandCreateResult.Created).brand
+        openPicker()
+        awaitCondition { row("brand-pick-brand:${brand.brandId}") }
+        assertTrue("沒有會議或案子的雲端品牌也列在選品牌面板：${visibleTexts()}", textExists("新光茶飲"))
+        assertTrue("它底下沒有案子，不是從草稿或案子推出來的", row("brand-pick-brand:${brand.brandId}"))
+    }
+
     // ---------------------------------------------------------------- 底座
 
     private data class Backend(
@@ -523,6 +534,7 @@ class BrandPickerUiTest {
             zone = { taipei },
             deals = d,
             dealNoticesFlow = n,
+            cloudApi = a,
         )
         seedDeal(v, a, "deal_wudian", "五店擴點", "brand_qinghe", "晴禾選品", 0)
         seedDeal(v, a, "deal_shanwu_old", "山霧舊案", brandId, brandName, 1)

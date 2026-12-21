@@ -7,6 +7,7 @@ import com.google.protobuf.Message
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
+import com.toptomcruise.missy.v2.Brand
 import com.toptomcruise.missy.v2.BrandFact
 import com.toptomcruise.missy.v2.Deal
 import com.toptomcruise.missy.v2.DealSnapshot
@@ -41,6 +42,7 @@ import com.toptomcruise.missy.v2.data.contact.ContactWriteResult
 import com.toptomcruise.missy.v2.data.net.ProtoJson
 import com.toptomcruise.missy.v2.data.time.Clock
 import java.time.ZoneId
+import com.toptomcruise.missy.v2.data.db.Brand_cache as BrandCacheRow
 import com.toptomcruise.missy.v2.data.db.Brand_fact as BrandFactRow
 import com.toptomcruise.missy.v2.data.db.Deal as DealRow
 import com.toptomcruise.missy.v2.data.db.Deal_snapshot as DealSnapshotRow
@@ -1256,6 +1258,45 @@ class Vault(
             fetched_at = fetchedAt,
         )
     }
+
+    // ---------------------------------------------------------------- 票 #246 品牌目錄快取（雲端 GET /v1/brands）
+
+    fun brandCache(): List<Brand> = q.selectAllBrandCache().executeAsList().mapNotNull { it.toBrand() }
+
+    fun brandCacheFlow(): Flow<List<Brand>> =
+        q.selectAllBrandCache().asFlow().mapToList(Dispatchers.IO).map { rows -> rows.mapNotNull { it.toBrand() } }
+
+    /** 雲端清單一次換整份（GET /v1/brands 是這個帳號的完整品牌清單）。 */
+    fun replaceBrandCache(brands: List<Brand>) {
+        q.transaction {
+            q.deleteAllBrandCache()
+            brands.forEachIndexed { index, brand ->
+                if (brand.brandId.isBlank() || brand.displayName.isBlank()) return@forEachIndexed
+                q.insertBrandCache(
+                    brand_id = brand.brandId,
+                    display_name = brand.displayName,
+                    sort_order = index.toLong(),
+                    payload_json = ProtoJson.write(brand),
+                )
+            }
+        }
+    }
+
+    /** 建立品牌回執：新品牌排到最後，重放同一品牌不改變原本順序。 */
+    fun upsertBrandCache(brand: Brand) {
+        if (brand.brandId.isBlank() || brand.displayName.isBlank()) return
+        val existing = q.selectBrandCache(brand.brandId).executeAsOneOrNull()
+        val order = existing?.sort_order ?: ((q.selectAllBrandCache().executeAsList().maxOfOrNull { it.sort_order } ?: 0L) + 1L)
+        q.insertBrandCache(
+            brand_id = brand.brandId,
+            display_name = brand.displayName,
+            sort_order = order,
+            payload_json = ProtoJson.write(brand),
+        )
+    }
+
+    private fun BrandCacheRow.toBrand(): Brand? =
+        runCatching { Brand.newBuilder().also { ProtoJson.parseInto(payload_json, it) }.build() }.getOrNull()
 
     fun settingsFlow(): Flow<Map<String, String>> =
         q.selectAllSettings().asFlow().mapToList(Dispatchers.IO).map { rows -> rows.associate { it.key to it.value_ } }

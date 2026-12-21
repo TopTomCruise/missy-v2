@@ -117,7 +117,60 @@ describe("WorkspaceDO 結構遷移", () => {
     expect(result.claimTable.length).toBe(1);
     expect(result.claimTable[0]?.sql).toContain("result_json TEXT");
     expect(result.claimRows.count).toBe(0);
-    expect(migrationVersions()).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13]);
+    expect(migrationVersions()).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14]);
+  });
+
+  it("v13 → v14 只補 brand.listed：舊品牌資料原封不動，明確建立或改名的品牌才一定進清單", async () => {
+    const workspace = uniqueWorkspace();
+    const stub = env.WORKSPACE.get(env.WORKSPACE.idFromName(workspace));
+    const result = await runInDurableObject(stub, (_instance, state) => {
+      const sql = state.storage.sql as unknown as SqlExecutor;
+      const tables = sql.exec("SELECT name FROM sqlite_master WHERE type = 'table'").toArray() as { name: string }[];
+      for (const table of tables) sql.exec(`DROP TABLE "${table.name}"`);
+      const atV13 = migrate(sql, 13);
+      sql.exec(
+        `INSERT INTO brand (brand_id, display_name, revision, created_at, updated_at) VALUES (?, ?, ?, ?, ?)`,
+        "brand_old_unnamed",
+        "未命名品牌",
+        1,
+        "2026-12-01T00:00:00.000Z",
+        "2026-12-01T00:00:00.000Z",
+      );
+      sql.exec(
+        `INSERT INTO brand (brand_id, display_name, revision, created_at, updated_at) VALUES (?, ?, ?, ?, ?)`,
+        "brand_old_named",
+        "晴禾選品",
+        3,
+        "2026-12-01T00:00:00.000Z",
+        "2026-12-02T00:00:00.000Z",
+      );
+      const atLatest = migrate(sql);
+      const rows = sql
+        .exec("SELECT brand_id, display_name, revision, listed FROM brand ORDER BY brand_id")
+        .toArray() as { brand_id: string; display_name: string; revision: number; listed: number }[];
+      return { atV13, atLatest, rows };
+    });
+    expect(result.atV13).toBe(13);
+    expect(result.atLatest).toBe(SCHEMA_VERSION);
+    expect(result.rows).toEqual([
+      { brand_id: "brand_old_named", display_name: "晴禾選品", revision: 3, listed: 0 },
+      { brand_id: "brand_old_unnamed", display_name: "未命名品牌", revision: 1, listed: 0 },
+    ]);
+
+    const token = await tokenFor(workspace);
+    const app = makeApp();
+    expect((await call<BrandListJson>(app, "GET", "/v1/brands", { token })).body.brands?.map((brand) => brand.brandId)).toEqual([
+      "brand_old_named",
+    ]);
+    const explicit = await call<{ brandId: string; displayName: string }>(app, "POST", "/v1/brands", {
+      token,
+      json: { request_id: "brand_req_v14_unnamed", display_name: "未命名品牌" },
+    });
+    expect(explicit.status).toBe(201);
+    expect((await call<BrandListJson>(app, "GET", "/v1/brands", { token })).body.brands?.map((brand) => brand.brandId)).toEqual([
+      "brand_old_named",
+      explicit.body.brandId,
+    ]);
   });
 
   it("v5 → v6 只補登入世代表，既有資料原封不動，世代從 0 起算", async () => {
@@ -673,7 +726,7 @@ describe("更新狀況建議表升級（v11 → v12）", () => {
       const todoColumns =
         "todo_id, draft_id, text, due_state, due_at, due_date, due_source, state, snoozed_until, accepts_input, quick_replies_json, source_ref_json, removal_reason, revision, reminder_title, deal_id";
       const before = {
-        brand: sql.exec("SELECT * FROM brand").toArray(),
+        brand: sql.exec("SELECT brand_id, display_name, revision, created_at, updated_at FROM brand").toArray(),
         deal: sql.exec("SELECT * FROM deal").toArray(),
         fact: sql.exec(`SELECT ${factColumns} FROM brand_fact`).toArray(),
         todo: sql.exec(`SELECT ${todoColumns} FROM todo`).toArray(),
@@ -685,7 +738,7 @@ describe("更新狀況建議表升級（v11 → v12）", () => {
       sql.exec("DELETE FROM schema_migration WHERE version = 12");
       const rerun = migrate(sql);
       const after = {
-        brand: sql.exec("SELECT * FROM brand").toArray(),
+        brand: sql.exec("SELECT brand_id, display_name, revision, created_at, updated_at FROM brand").toArray(),
         deal: sql.exec("SELECT * FROM deal").toArray(),
         fact: sql.exec(`SELECT ${factColumns} FROM brand_fact`).toArray(),
         todo: sql.exec(`SELECT ${todoColumns} FROM todo`).toArray(),
@@ -766,7 +819,7 @@ describe("更新狀況套用欄位升級（v12 → v13）", () => {
       const atLatest = migrate(sql);
       const after = snapshot();
       // 模擬中斷重跑：欄位已存在，再跑一次仍收斂且不動舊資料。
-      sql.exec("DELETE FROM schema_migration WHERE version = 13");
+      sql.exec("DELETE FROM schema_migration WHERE version >= 13");
       const rerun = migrate(sql);
       const again = snapshot();
       const newValues = {
@@ -785,8 +838,8 @@ describe("更新狀況套用欄位升級（v12 → v13）", () => {
     });
 
     expect(result.atV12).toBe(12);
-    expect(result.atLatest).toBe(13);
-    expect(result.rerun).toBe(13);
+    expect(result.atLatest).toBe(SCHEMA_VERSION);
+    expect(result.rerun).toBe(SCHEMA_VERSION);
     expect(result.after).toEqual(result.before);
     expect(result.again).toEqual(result.before);
     expect(result.newValues).toEqual({

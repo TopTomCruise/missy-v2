@@ -9,8 +9,10 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.KeyboardArrowRight
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
@@ -57,11 +59,18 @@ fun BrandPickerSheet(
     sameBrandEnabled: Boolean,
     onPickBrand: (brandId: String) -> Unit,
     onPickDeal: (brandId: String, dealId: String) -> Unit,
-    onCreateBrand: (String) -> NewBrandStart,
+    onCreateBrand: ((String) -> NewBrandStart)? = null,
     onDismiss: () -> Unit,
     seed: BrandPickerSeed? = null,
     title: String = "選品牌或案子",
+    /** 票 #246：多選模式（聯絡人所屬品牌）；點既有品牌只切換選取、不收起面板。 */
+    selectedBrandIds: Set<String> = emptySet(),
+    onToggleBrand: ((String) -> Unit)? = null,
+    /** 票 #246：只把新品牌記在畫面上（聯絡人按「儲存」才真的建立），不呼叫 onCreateBrand。 */
+    onStageBrand: ((String) -> Unit)? = null,
+    dismissLabel: String = "先不選",
 ) {
+    val multiSelect = onToggleBrand != null
     var query by remember(seed) { mutableStateOf(seed?.query.orEmpty()) }
     var confirming by remember(seed) { mutableStateOf(seed?.confirming == true) }
     var submitError by remember(seed) { mutableStateOf(seed?.error) }
@@ -85,7 +94,18 @@ fun BrandPickerSheet(
         if (!canSubmit) return
         submitting = true
         submitError = null
-        when (val result = onCreateBrand(normalizedName)) {
+        if (onStageBrand != null) {
+            onStageBrand(normalizedName)
+            onDismiss()
+            return
+        }
+        val create = onCreateBrand
+        if (create == null) {
+            submitting = false
+            submitError = "現在不能新增品牌"
+            return
+        }
+        when (val result = create(normalizedName)) {
             is NewBrandStart.Started -> onDismiss()
             is NewBrandStart.Invalid -> { submitting = false; submitError = result.message }
             is NewBrandStart.Unavailable -> { submitting = false; submitError = result.message }
@@ -118,7 +138,7 @@ fun BrandPickerSheet(
                 }
             } else {
                 SmallPillButton(
-                    "先不選",
+                    dismissLabel,
                     onClick = onDismiss,
                     fill = true,
                     modifier = Modifier.fillMaxWidth().testTag("brand-picker-dismiss"),
@@ -155,7 +175,7 @@ fun BrandPickerSheet(
         if (sameNameBrands.isNotEmpty()) {
             sameNameBrands.forEach { brand ->
                 val otherBrand = brand.brandId != currentBrandId
-                val muted = if (otherBrand) !online else !sameBrandEnabled
+                val muted = if (multiSelect) false else if (otherBrand) !online else !sameBrandEnabled
                 Column(
                     Modifier.fillMaxWidth().testTag("brand-picker-same-name-group:${brand.brandId}"),
                     verticalArrangement = Arrangement.spacedBy(MissySpacing.x4),
@@ -166,8 +186,10 @@ fun BrandPickerSheet(
                         muted = muted,
                         offline = offlineFlash == "brand:${brand.brandId}",
                         badge = "已有同名",
+                        selected = multiSelect && brand.brandId in selectedBrandIds,
                         onPick = {
-                            if (muted) offlineFlash = "brand:${brand.brandId}" else onPickBrand(brand.brandId)
+                            if (multiSelect) onToggleBrand?.invoke(brand.brandId)
+                            else if (muted) offlineFlash = "brand:${brand.brandId}" else onPickBrand(brand.brandId)
                         },
                     )
                     brand.deals.forEach { option ->
@@ -193,7 +215,7 @@ fun BrandPickerSheet(
         }
         otherBrands.forEach { group ->
             val otherBrand = group.brandId != currentBrandId
-            val muted = if (otherBrand) !online else !sameBrandEnabled
+            val muted = if (multiSelect) false else if (otherBrand) !online else !sameBrandEnabled
             Column(
                 Modifier.fillMaxWidth().testTag("deal-pick-group:${group.brandId}"),
                 verticalArrangement = Arrangement.spacedBy(MissySpacing.x4),
@@ -204,8 +226,10 @@ fun BrandPickerSheet(
                         tag = "brand-pick-brand:${group.brandId}",
                         muted = muted,
                         offline = offlineFlash == "brand:${group.brandId}",
+                        selected = multiSelect && group.brandId in selectedBrandIds,
                         onPick = {
-                            if (muted) offlineFlash = "brand:${group.brandId}" else onPickBrand(group.brandId)
+                            if (multiSelect) onToggleBrand?.invoke(group.brandId)
+                            else if (muted) offlineFlash = "brand:${group.brandId}" else onPickBrand(group.brandId)
                         },
                     )
                 } else {
@@ -278,6 +302,7 @@ private fun BrandPickBrandRow(
     muted: Boolean,
     offline: Boolean,
     badge: String? = null,
+    selected: Boolean = false,
     onPick: () -> Unit,
 ) {
     Row(
@@ -300,7 +325,9 @@ private fun BrandPickBrandRow(
             modifier = Modifier.weight(1f),
         )
         if (badge != null) Chip(badge, MissyColors.highlighterTint, MissyColors.highlighterText)
-        if (offline && muted) {
+        if (selected) {
+            Icon(Icons.Rounded.Check, contentDescription = "已選取", tint = MissyColors.textPrimary, modifier = Modifier.size(20.dp))
+        } else if (offline && muted) {
             OfflineIcon(18.dp, Modifier.testTag("deal-pick-offline"))
         } else {
             Icon(Icons.Rounded.KeyboardArrowRight, contentDescription = null, tint = MissyColors.iconMuted)

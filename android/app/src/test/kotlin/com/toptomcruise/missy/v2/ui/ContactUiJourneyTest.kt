@@ -12,6 +12,7 @@ import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasSetTextAction
@@ -65,6 +66,7 @@ import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -250,13 +252,13 @@ class ContactUiJourneyTest {
         assertTrue(textExists("分機"))
         assertTrue(textExists("統編"))
 
-        // 加其他已知品牌：清單只列這支手機已知的，可篩選。
+        // 加其他已知品牌：用共用的選品牌面板，可篩選、可多選。
         clickTag("contact-brands-open")
-        awaitTag("contact-brand-row:brand_qinghe_life")
+        awaitTag("brand-pick-brand:brand_qinghe_life")
         field(9).performTextReplacement("生活")
-        awaitTag("contact-brand-row:brand_qinghe_life")
-        assertTrue("篩選後不相符的品牌收起", compose.onAllNodesWithTag("contact-brand-row:$brandId").fetchSemanticsNodes().isEmpty())
-        clickTag("contact-brand-row:brand_qinghe_life")
+        awaitTag("brand-pick-brand:brand_qinghe_life")
+        assertTrue("篩選後不相符的品牌收起", compose.onAllNodesWithTag("brand-pick-brand:$brandId").fetchSemanticsNodes().isEmpty())
+        clickTag("brand-pick-brand:brand_qinghe_life")
         awaitPresenter { presenter.ui.value.contactEditor!!.selectedBrandIds.contains(brandLife) }
         compose.onNode(hasContentDescription("關閉") and hasClickAction()).performClick()
         compose.waitForIdle()
@@ -264,13 +266,38 @@ class ContactUiJourneyTest {
     }
 
     @Test
-    fun 只有一個已知品牌時不顯示加其他品牌() {
+    fun 只有一個已知品牌時仍可打開選品牌面板選其他品牌或建立新品牌() {
         seedDeal(dealId, brandId, "晴禾選品", "五店擴點")
         openDeal()
         awaitTag("contact-add")
         clickTag("contact-add")
         awaitTag("contact-editor")
-        assertTrue("只有一個品牌時不顯示加其他品牌", compose.onAllNodesWithTag("contact-brands-open").fetchSemanticsNodes().isEmpty())
+        awaitTag("contact-brands-open")
+        clickTag("contact-brands-open")
+        awaitTag("brand-pick-brand:$brandId")
+
+        // 只有一個已知品牌也不只能選它：共用面板的最後一列可以打新品牌，先只記在畫面。
+        val search = compose.onAllNodes(hasSetTextAction())[4]
+        search.performTextReplacement("新光茶飲")
+        compose.waitForIdle()
+        awaitTag("brand-picker-add")
+        clickTag("brand-picker-add")
+        awaitTag("brand-picker-confirm")
+        clickTag("brand-picker-confirm")
+        compose.waitForIdle()
+        awaitText("新光茶飲")
+        assertTrue("面板收起，新品牌只記在畫面", compose.onAllNodesWithTag("brand-picker-search").fetchSemanticsNodes().isEmpty())
+        assertTrue("還沒有按儲存，不能建立任何品牌", api.brandCreateCalls.isEmpty())
+        assertTrue("雲端沒有任何新品牌", api.brands.values.none { it.displayName == "新光茶飲" })
+
+        // 按取消／放棄離開：什麼都不建立。
+        clickTag("contact-cancel")
+        awaitTag("contact-leave-discard")
+        clickTag("contact-leave-discard")
+        awaitPresenter { presenter.ui.value.contactEditor == null }
+        assertTrue("取消後也沒有建立品牌", api.brandCreateCalls.isEmpty())
+        assertTrue(api.brands.values.none { it.displayName == "新光茶飲" })
+        assertTrue("取消後沒有存聯絡人", vault.allContacts().isEmpty())
     }
 
     @Test
@@ -289,8 +316,8 @@ class ContactUiJourneyTest {
 
         // 取消唯一的品牌 → 看得出缺品牌。
         clickTag("contact-brands-open")
-        awaitTag("contact-brand-row:$brandId")
-        clickTag("contact-brand-row:$brandId")
+        awaitTag("brand-pick-brand:$brandId")
+        clickTag("brand-pick-brand:$brandId")
         awaitPresenter { presenter.ui.value.contactEditor!!.selectedBrandIds.isEmpty() }
         compose.onNode(hasContentDescription("關閉") and hasClickAction()).performClick()
         compose.waitForIdle()
@@ -299,8 +326,8 @@ class ContactUiJourneyTest {
         compose.onAllNodesWithTag("contact-save")[0].assertIsNotEnabled()
 
         clickTag("contact-brands-open")
-        awaitTag("contact-brand-row:brand_qinghe_life")
-        clickTag("contact-brand-row:brand_qinghe_life")
+        awaitTag("brand-pick-brand:brand_qinghe_life")
+        clickTag("brand-pick-brand:brand_qinghe_life")
         awaitPresenter { presenter.ui.value.contactEditor!!.selectedBrandIds == listOf(brandLife) }
         compose.onNode(hasContentDescription("關閉") and hasClickAction()).performClick()
         compose.waitForIdle()
@@ -1522,6 +1549,497 @@ class ContactUiJourneyTest {
         assertTrue("換回甲不重開舊草稿", presenter.ui.value.contactEditor == null)
     }
 
+    // ---------------------------------------------------------------- 票 #246 聯絡人直接建立新品牌
+
+    private fun pickNewBrandThroughSheet(name: String) {
+        clickTag("contact-brands-open")
+        awaitTag("brand-picker-search")
+        compose.onNode(hasSetTextAction() and hasAnyAncestor(hasTestTag("brand-picker-search"))).performTextReplacement(name)
+        compose.waitForIdle()
+        clickTag("brand-picker-add")
+        awaitTag("brand-picker-confirm")
+        clickTag("brand-picker-confirm")
+        awaitPresenter { presenter.ui.value.contactEditor?.pendingNewBrands?.any { it.name == name } == true }
+        compose.waitForIdle()
+    }
+
+    @Test
+    fun 聯絡人頁打新品牌儲存才建立_再從品牌頁看到沒有會議的新品牌也算出選品牌面板() {
+        seedDeal(dealId, brandId, "晴禾選品", "五店擴點")
+        openDeal()
+        awaitTag("contact-add")
+        clickTag("contact-add")
+        awaitTag("contact-editor")
+        field(0).performTextReplacement("林彥廷")
+        field(1).performTextReplacement("0912-345-678")
+        pickNewBrandThroughSheet("新光茶飲")
+        assertTrue("選完新品牌還沒按儲存：不能先建品牌", api.brandCreateCalls.isEmpty())
+        assertTrue("也不能先存聯絡人", vault.allContacts().isEmpty())
+        assertTrue("畫面上看得到暫存的新品牌", textExists("新光茶飲"))
+
+        clickTag("contact-save")
+        awaitPresenter { presenter.ui.value.contactEditor == null }
+        assertEquals("按儲存才建立一次品牌", 1, api.brandCreateCalls.size)
+        val created = api.brands.values.single { it.displayName == "新光茶飲" }
+        val saved = vault.allContacts().single()
+        assertEquals("林彥廷", saved.name)
+        assertEquals("聯絡人同時屬於原本品牌與新品牌", setOf(brandId, created.brandId), saved.brandIds.toSet())
+        assertTrue("新品牌沒有任何會議或案子", vault.allDeals().none { it.brandId == created.brandId } && vault.allDrafts().isEmpty())
+
+        // 品牌頁：底層「品牌」入口打開沒有會議的新品牌，看得到名稱與剛存的聯絡人。
+        presenter.openBrands()
+        awaitPresenter { presenter.ui.value.brandPage?.brandId == created.brandId }
+        awaitText("新光茶飲")
+        awaitText("林彥廷")
+        assertTrue("新品牌底下沒有案子", presenter.ui.value.brandPage!!.deals.isEmpty())
+
+        // 選品牌面板：再開一次新增聯絡人，共用面板從快取列得出這個新品牌。
+        presenter.openBrand(brandId)
+        openDeal()
+        awaitTag("contact-add")
+        clickTag("contact-add")
+        awaitTag("contact-editor")
+        clickTag("contact-brands-open")
+        awaitTag("brand-pick-brand:${created.brandId}")
+        assertTrue(textExists("新光茶飲"))
+    }
+
+    @Test
+    fun 選了新品牌按取消或離開_什麼都不建立也不寫聯絡人() {
+        seedDeal(dealId, brandId, "晴禾選品", "五店擴點")
+        openDeal()
+        awaitTag("contact-add")
+        clickTag("contact-add")
+        awaitTag("contact-editor")
+        field(0).performTextReplacement("林彥廷")
+        field(1).performTextReplacement("0912-345-678")
+        pickNewBrandThroughSheet("新光茶飲")
+        clickTag("contact-cancel")
+        awaitTag("contact-leave-discard")
+        clickTag("contact-leave-discard")
+        awaitPresenter { presenter.ui.value.contactEditor == null }
+        assertTrue("取消後沒有建立品牌", api.brandCreateCalls.isEmpty())
+        assertTrue(api.brands.values.none { it.displayName == "新光茶飲" })
+        assertTrue("取消後沒有存聯絡人", vault.allContacts().isEmpty())
+        assertNull(vault.setting("contact_editor_draft"))
+
+        // 離開（系統返回）：一樣先問，放棄也不建立。
+        clickTag("contact-add")
+        awaitTag("contact-editor")
+        field(0).performTextReplacement("第二個")
+        field(1).performTextReplacement("0912-345-999")
+        pickNewBrandThroughSheet("第二個新品牌")
+        compose.runOnUiThread { compose.activity.onBackPressedDispatcher.onBackPressed() }
+        compose.waitForIdle()
+        awaitTag("contact-leave-discard")
+        clickTag("contact-leave-discard")
+        awaitPresenter { presenter.ui.value.contactEditor == null }
+        assertTrue("離開後沒有建立任何品牌", api.brandCreateCalls.isEmpty())
+        assertTrue(api.brands.values.none { it.displayName == "第二個新品牌" })
+        assertTrue(vault.allContacts().isEmpty())
+    }
+
+    @Test
+    fun 品牌建好但聯絡人存失敗_畫面與內容都在再按儲存沿用同一個request_id不多建品牌() {
+        seedDeal(dealId, brandId, "晴禾選品", "五店擴點")
+        val store = FaultyStore { repository }
+        injectedStore = store
+        presenter = createPresenter(store)
+        shownPresenter.value = presenter
+        generation++
+        compose.waitForIdle()
+        openDeal()
+        awaitTag("contact-add")
+        clickTag("contact-add")
+        awaitTag("contact-editor")
+        field(0).performTextReplacement("王小明")
+        field(1).performTextReplacement("0912-777-888")
+        field(3).performTextReplacement("secret246@example.com")
+        pickNewBrandThroughSheet("新光茶飲")
+
+        store.failNextCreate = true
+        clickTag("contact-save")
+        awaitTag("contact-save-failed")
+        assertTrue("畫面留著", compose.onAllNodesWithTag("contact-editor").fetchSemanticsNodes().isNotEmpty())
+        assertTrue(textExists("沒有儲存，內容都還在。"))
+        assertTrue("打的字都在", editableTexts().containsAll(listOf("王小明", "0912-777-888", "secret246@example.com")))
+        assertTrue("暫存的新品牌也還在畫面上", textExists("新光茶飲"))
+        assertEquals("品牌已建立一次", 1, api.brandCreateCalls.size)
+        val firstRequestId = api.brandCreateCalls.single().requestId
+        val created = api.brands.values.single { it.displayName == "新光茶飲" }
+        assertTrue("聯絡人還沒存進去", vault.allContacts().isEmpty())
+        assertNotNull("失敗時表單內容與 request_id 要留在本機草稿", vault.setting("contact_editor_draft"))
+
+        clickTag("contact-save")
+        awaitPresenter { presenter.ui.value.contactEditor == null }
+        assertEquals("再按一次用同一個 request_id", listOf(firstRequestId, firstRequestId), api.brandCreateCalls.map { it.requestId })
+        assertEquals("同名品牌只建一個", 1, api.brands.values.count { it.displayName == "新光茶飲" })
+        val saved = vault.allContacts().single()
+        assertEquals("王小明", saved.name)
+        assertEquals(setOf(brandId, created.brandId), saved.brandIds.toSet())
+    }
+
+    @Test
+    fun 品牌建好但聯絡人存失敗改按取消_品牌留著清單看得到之後也能用() {
+        seedDeal(dealId, brandId, "晴禾選品", "五店擴點")
+        val store = FaultyStore { repository }
+        injectedStore = store
+        presenter = createPresenter(store)
+        shownPresenter.value = presenter
+        generation++
+        compose.waitForIdle()
+        openDeal()
+        awaitTag("contact-add")
+        clickTag("contact-add")
+        awaitTag("contact-editor")
+        field(0).performTextReplacement("取消不存")
+        field(1).performTextReplacement("0912-777-999")
+        pickNewBrandThroughSheet("新光茶飲")
+        store.failNextCreate = true
+        clickTag("contact-save")
+        awaitTag("contact-save-failed")
+        val created = api.brands.values.single { it.displayName == "新光茶飲" }
+
+        clickTag("contact-cancel")
+        awaitTag("contact-leave-discard")
+        clickTag("contact-leave-discard")
+        awaitPresenter { presenter.ui.value.contactEditor == null }
+        assertTrue("取消後不存聯絡人", vault.allContacts().isEmpty())
+        assertNull("取消後不留表單草稿", vault.setting("contact_editor_draft"))
+        assertEquals("不另外呼叫清理端點", listOf("新光茶飲"), api.brandCreateCalls.map { it.displayName })
+        assertTrue("建好的品牌留在雲端", api.brands.containsKey(created.brandId))
+        assertTrue(
+            "建好的品牌留在本機品牌清單快取",
+            repository.knownBrands().any { it.id == created.brandId && it.name == "新光茶飲" },
+        )
+
+        // 品牌頁看得到它也看得到之後的選品牌面板：沒有會議或案子也照列。
+        presenter.openBrands()
+        awaitPresenter { presenter.ui.value.brandPage?.brandId == created.brandId }
+        awaitText("新光茶飲")
+        openDeal()
+        awaitTag("contact-add")
+        clickTag("contact-add")
+        awaitTag("contact-editor")
+        clickTag("contact-brands-open")
+        awaitTag("brand-pick-brand:${created.brandId}")
+        clickTag("brand-pick-brand:${created.brandId}")
+        awaitPresenter { presenter.ui.value.contactEditor!!.selectedBrandIds.contains(created.brandId) }
+        compose.onNode(hasContentDescription("關閉") and hasClickAction()).performClick()
+        compose.waitForIdle()
+        field(0).performTextReplacement("之後用新品牌")
+        field(1).performTextReplacement("0912-777-000")
+        clickTag("contact-save")
+        awaitPresenter { presenter.ui.value.contactEditor == null }
+        assertEquals("之後選既有品牌存不再建品牌", listOf("新光茶飲"), api.brandCreateCalls.map { it.displayName })
+        assertEquals(setOf(brandId, created.brandId), vault.allContacts().single().brandIds.toSet())
+    }
+
+    @Test
+    fun 選了新品牌還沒存App被關掉再開_內容與同一個request_id都還在() {
+        seedDeal(dealId, brandId, "晴禾選品", "五店擴點")
+        openDeal()
+        awaitTag("contact-add")
+        clickTag("contact-add")
+        awaitTag("contact-editor")
+        field(0).performTextReplacement("重開後要保留")
+        field(1).performTextReplacement("0912-777-111")
+        pickNewBrandThroughSheet("新光茶飲")
+        awaitPresenter { vault.setting("contact_editor_draft") != null }
+        val requestId = presenter.ui.value.contactEditor!!.pendingNewBrands.single().requestId
+
+        // 模擬 App 被系統關掉：只留同一份 Vault，新的 presenter 從草稿接回來。
+        rebuild()
+        compose.waitForIdle()
+        awaitPresenter { presenter.ui.value.contactEditor != null }
+        awaitText("重開後要保留")
+        assertTrue("暫存的新品牌還在", textExists("新光茶飲"))
+        assertEquals("重開沿用同一個 request_id", requestId, presenter.ui.value.contactEditor!!.pendingNewBrands.single().requestId)
+
+        clickTag("contact-save")
+        awaitPresenter { presenter.ui.value.contactEditor == null }
+        assertEquals(listOf(requestId), api.brandCreateCalls.map { it.requestId })
+        assertEquals(1, api.brands.values.count { it.displayName == "新光茶飲" })
+        assertEquals("重開後只存一次聯絡人", 1, vault.allContacts().size)
+    }
+
+    @Test
+    fun 建立品牌回應在網路途中遺失_重送同一個request_id拿回同一個品牌後存好聯絡人() {
+        seedDeal(dealId, brandId, "晴禾選品", "五店擴點")
+        openDeal()
+        awaitTag("contact-add")
+        clickTag("contact-add")
+        awaitTag("contact-editor")
+        field(0).performTextReplacement("陳怡君")
+        field(1).performTextReplacement("0922-111-555")
+        pickNewBrandThroughSheet("山霧設計")
+        api.dropNextCreateBrandResponse = true
+        clickTag("contact-save")
+        awaitTag("contact-save-failed")
+        assertTrue("網路失敗照實說", textExists("沒有網路，連上後再試"))
+        assertTrue(editableTexts().contains("陳怡君"))
+        assertTrue(textExists("山霧設計"))
+        assertTrue("聯絡人還沒存", vault.allContacts().isEmpty())
+        val requestId = api.brandCreateCalls.single().requestId
+        assertTrue("雲端其實已建立品牌", api.brands.values.any { it.displayName == "山霧設計" })
+
+        clickTag("contact-save")
+        awaitPresenter { presenter.ui.value.contactEditor == null }
+        assertEquals(listOf(requestId, requestId), api.brandCreateCalls.map { it.requestId })
+        assertEquals("雲端仍只有一個新品牌", 1, api.brands.values.count { it.displayName == "山霧設計" })
+        assertEquals(1, vault.allContacts().size)
+    }
+
+    @Test
+    fun 連按儲存或網路慢_只建立一個品牌只存一次聯絡人() {
+        seedDeal(dealId, brandId, "晴禾選品", "五店擴點")
+        openDeal()
+        awaitTag("contact-add")
+        clickTag("contact-add")
+        awaitTag("contact-editor")
+        field(0).performTextReplacement("連按")
+        field(1).performTextReplacement("0988-111-222")
+        pickNewBrandThroughSheet("新光茶飲")
+        val gate = kotlinx.coroutines.CompletableDeferred<Unit>()
+        api.createBrandGate = gate
+        presenter.saveContact()
+        presenter.saveContact()
+        gate.complete(Unit)
+        awaitPresenter { presenter.ui.value.contactEditor == null }
+        compose.waitForIdle()
+        assertEquals("只建立一個品牌", listOf("新光茶飲"), api.brandCreateCalls.map { it.displayName })
+        assertEquals(1, api.brands.values.count { it.displayName == "新光茶飲" })
+        assertEquals("只存一次聯絡人", 1, vault.allContacts().size)
+    }
+
+    @Test
+    fun 沒網路選了新品牌不能存照實說且內容保留_選既有品牌照常存() {
+        seedDeal(dealId, brandId, "晴禾選品", "五店擴點")
+        openDeal()
+        awaitTag("contact-add")
+        clickTag("contact-add")
+        awaitTag("contact-editor")
+        field(0).performTextReplacement("離線新品牌")
+        field(1).performTextReplacement("0912-333-555")
+        pickNewBrandThroughSheet("新光茶飲")
+        network.setOnline(false)
+        awaitPresenter { !presenter.ui.value.sync.online }
+        clickTag("contact-save")
+        awaitTag("contact-save-failed")
+        assertTrue("要說沒有網路，連上後再試", textExists("沒有網路，連上後再試"))
+        assertTrue("畫面留著", compose.onAllNodesWithTag("contact-editor").fetchSemanticsNodes().isNotEmpty())
+        assertTrue("打的字都在", editableTexts().containsAll(listOf("離線新品牌", "0912-333-555")))
+        assertTrue("新品牌暫存還在", textExists("新光茶飲"))
+        assertTrue("不送雲端建品牌", api.brandCreateCalls.isEmpty())
+        assertTrue("不存聯絡人", vault.allContacts().isEmpty())
+
+        // 放棄這次新品牌，改選既有品牌：照現有離線行為存，不碰雲端直接成功。
+        clickTag("contact-cancel")
+        awaitTag("contact-leave-discard")
+        clickTag("contact-leave-discard")
+        awaitPresenter { presenter.ui.value.contactEditor == null }
+        openDeal()
+        awaitTag("contact-add")
+        clickTag("contact-add")
+        awaitTag("contact-editor")
+        field(0).performTextReplacement("離線既有品牌")
+        field(1).performTextReplacement("0912-333-666")
+        clickTag("contact-save")
+        awaitPresenter { presenter.ui.value.contactEditor == null }
+        val offlineSaved = vault.allContacts().single()
+        assertEquals("離線既有品牌", offlineSaved.name)
+        assertEquals(listOf(brandId), offlineSaved.brandIds)
+        assertTrue("既有品牌離線儲存不碰雲端", api.brandCreateCalls.isEmpty())
+
+        // 連回來再存新品牌：同一份表單內容已在前一步存好；新的一次可成功建立。
+        network.setOnline(true)
+        awaitPresenter { presenter.ui.value.sync.online }
+        openDeal()
+        awaitTag("contact-add")
+        clickTag("contact-add")
+        awaitTag("contact-editor")
+        field(0).performTextReplacement("連線後新品牌")
+        field(1).performTextReplacement("0912-333-777")
+        pickNewBrandThroughSheet("新光茶飲")
+        clickTag("contact-save")
+        awaitPresenter { presenter.ui.value.contactEditor == null }
+        assertEquals(listOf("新光茶飲"), api.brandCreateCalls.map { it.displayName })
+        assertEquals(2, vault.allContacts().size)
+    }
+
+    @Test
+    fun 雲端回錯誤照實說且內容保留_修正後同一個request_id重試成功() {
+        seedDeal(dealId, brandId, "晴禾選品", "五店擴點")
+        openDeal()
+        awaitTag("contact-add")
+        clickTag("contact-add")
+        awaitTag("contact-editor")
+        field(0).performTextReplacement("雲端錯誤")
+        field(1).performTextReplacement("0912-444-555")
+        pickNewBrandThroughSheet("新光茶飲")
+        api.createBrandFailure = com.toptomcruise.missy.v2.data.net.ApiException("bad_request", 400, "品牌名稱不可用")
+        clickTag("contact-save")
+        awaitTag("contact-save-failed")
+        assertTrue("照實說雲端原因", textExists("品牌名稱不可用"))
+        assertTrue("畫面與內容保留", editableTexts().containsAll(listOf("雲端錯誤", "0912-444-555")))
+        assertTrue(textExists("新光茶飲"))
+        assertTrue("沒有建立半個品牌", api.brands.values.none { it.displayName == "新光茶飲" })
+        assertTrue(vault.allContacts().isEmpty())
+        val requestId = api.brandCreateCalls.single().requestId
+
+        clickTag("contact-save")
+        awaitPresenter { presenter.ui.value.contactEditor == null }
+        assertEquals(listOf(requestId, requestId), api.brandCreateCalls.map { it.requestId })
+        assertEquals(1, api.brands.values.count { it.displayName == "新光茶飲" })
+        assertEquals(1, vault.allContacts().size)
+    }
+
+    @Test
+    fun 同名不擋_聯絡人選跟既有品牌相同的新名字會建立另一個品牌() {
+        seedDeal(dealId, brandId, "晴禾選品", "五店擴點")
+        openDeal()
+        awaitTag("contact-add")
+        clickTag("contact-add")
+        awaitTag("contact-editor")
+        field(0).performTextReplacement("同名新客戶")
+        field(1).performTextReplacement("0912-555-666")
+        clickTag("contact-brands-open")
+        awaitTag("brand-picker-search")
+        compose.onNode(hasSetTextAction() and hasAnyAncestor(hasTestTag("brand-picker-search"))).performTextReplacement("晴禾選品")
+        compose.waitForIdle()
+        clickTag("brand-picker-add")
+        awaitTag("brand-picker-confirm")
+        assertTrue("同名先列出既有品牌", textExists("已有同名"))
+        assertTrue("可堅持新增", textExists("還是新增"))
+        clickTag("brand-picker-confirm")
+        awaitPresenter { presenter.ui.value.contactEditor?.pendingNewBrands?.any { it.name == "晴禾選品" } == true }
+        clickTag("contact-save")
+        awaitPresenter { presenter.ui.value.contactEditor == null }
+        val created = api.brands.values.single { it.displayName == "晴禾選品" && it.brandId != brandId }
+        assertNotEquals("同名不合併", brandId, created.brandId)
+        assertTrue("聯絡人屬於新建立的那一個同名品牌", created.brandId in vault.allContacts().single().brandIds)
+    }
+
+    @Test
+    fun 新品牌重開App在快取裡_換手機登入從雲端清單補回來也在品牌頁與面板() {
+        seedDeal(dealId, brandId, "晴禾選品", "五店擴點")
+        openDeal()
+        awaitTag("contact-add")
+        clickTag("contact-add")
+        awaitTag("contact-editor")
+        field(0).performTextReplacement("跨手機")
+        field(1).performTextReplacement("0912-666-777")
+        pickNewBrandThroughSheet("新光茶飲")
+        clickTag("contact-save")
+        awaitPresenter { presenter.ui.value.contactEditor == null }
+        val created = api.brands.values.single { it.displayName == "新光茶飲" }
+        val serverBrands = api.brands.toMap()
+
+        // 重開 App：同一個 Vault，先用離線（沒有雲端回應）確認本機快取還在。
+        val oldApi = api
+        network.setOnline(false)
+        awaitPresenter { !presenter.ui.value.sync.online }
+        rebuild()
+        compose.waitForIdle()
+        presenter.openBrands()
+        awaitPresenter { presenter.ui.value.brandPage?.brandId == created.brandId }
+        awaitText("新光茶飲")
+        assertTrue("重開後打過的聯絡人也在", textExists("跨手機"))
+
+        // 換手機登入：全新的 Vault，沒有本機快取；登入補拉 GET /v1/brands 後還在。
+        network.setOnline(true)
+        awaitPresenter { presenter.ui.value.sync.online }
+        val vaultB = Vault(testDatabase(), clock, { taipei })
+        val apiB = FakeCloudApi()
+        apiB.brands.putAll(serverBrands)
+        val repoB = buildRepository(vaultB, apiB, "ws_other")
+        presenter.bind(repoB)
+        awaitPresenter { repoB.knownBrands().any { it.id == created.brandId && it.name == "新光茶飲" } }
+        presenter.openBrands()
+        awaitPresenter { presenter.ui.value.brandPage?.brandId == created.brandId }
+        awaitText("新光茶飲")
+        presenter.openAddContact(created.brandId)
+        compose.waitForIdle()
+        clickTag("contact-brands-open")
+        awaitTag("brand-pick-brand:${created.brandId}")
+    }
+
+    @Test
+    fun 兩個帳號互相看不到對方的品牌_選新品牌後登出或換帳號暫存清掉() {
+        seedDeal(dealId, brandId, "晴禾選品", "五店擴點")
+        openDeal()
+        awaitTag("contact-add")
+        clickTag("contact-add")
+        awaitTag("contact-editor")
+        field(0).performTextReplacement("甲的聯絡人")
+        field(1).performTextReplacement("0912-888-999")
+        pickNewBrandThroughSheet("甲的品牌")
+        awaitPresenter { vault.setting("contact_editor_draft") != null }
+        clickTag("contact-save")
+        awaitPresenter { presenter.ui.value.contactEditor == null }
+        val brandA = api.brands.values.single { it.displayName == "甲的品牌" }
+
+        // 選了新品牌但還沒存就登出：表單暫存清掉，不建立任何東西。
+        openDeal()
+        awaitTag("contact-add")
+        clickTag("contact-add")
+        awaitTag("contact-editor")
+        field(0).performTextReplacement("乙帳號不該看到")
+        field(1).performTextReplacement("0912-888-111")
+        pickNewBrandThroughSheet("甲的第二個品牌")
+        val callsBeforeLogout = api.brandCreateCalls.size
+        val vaultB = Vault(testDatabase(), clock, { taipei })
+        seedDealIn(vaultB, dealId, brandId, "晴禾選品", "五店擴點")
+        val apiB = FakeCloudApi()
+        val repoB = buildRepository(vaultB, apiB, "ws_other")
+        presenter.bind(null)
+        compose.waitForIdle()
+        assertNull("登出收起編輯頁", presenter.ui.value.contactEditor)
+        assertNull("登出清掉原帳號表單暫存", vault.setting("contact_editor_draft"))
+        assertEquals("登出前還沒建立任何品牌", callsBeforeLogout, api.brandCreateCalls.size)
+
+        presenter.bind(repoB)
+        compose.waitForIdle()
+        awaitPresenter { repoB.knownBrands().isNotEmpty() || presenter.ui.value.sync.online }
+        compose.waitForIdle()
+        assertTrue("乙帳號看不到甲的品牌", repoB.knownBrands().none { it.name == "甲的品牌" || it.name == "甲的第二個品牌" })
+        assertNull("乙沒有甲的表單暫存", vaultB.setting("contact_editor_draft"))
+        openDeal()
+        awaitTag("contact-add")
+        clickTag("contact-add")
+        awaitTag("contact-editor")
+        assertEquals(
+            "乙開啟編輯頁時只認自己的品牌",
+            setOf("晴禾選品"),
+            presenter.ui.value.contactEditor!!.knownBrands.map { it.name }.toSet(),
+        )
+        clickTag("contact-brands-open")
+        awaitTag("brand-pick-brand:brand_qinghe")
+        assertEquals("apiB 沒有甲的品牌", true, apiB.brands.isEmpty())
+        assertEquals(
+            "乙的選品牌面板資料只有自己的品牌",
+            setOf("晴禾選品"),
+            presenter.ui.value.contactEditor!!.knownBrands.map { it.name }.toSet(),
+        )
+    }
+
+    @Test
+    fun 建立品牌的名稱不進日誌() {
+        seedDeal(dealId, brandId, "晴禾選品", "五店擴點")
+        ShadowLog.clear()
+        openDeal()
+        awaitTag("contact-add")
+        clickTag("contact-add")
+        awaitTag("contact-editor")
+        field(0).performTextReplacement("日誌檢查")
+        field(1).performTextReplacement("0912-123-456")
+        pickNewBrandThroughSheet("秘密品牌名稱XYZ")
+        clickTag("contact-save")
+        awaitPresenter { presenter.ui.value.contactEditor == null }
+        val logs = ShadowLog.getLogs().map { it.msg.orEmpty() + " " + it.throwable?.toString().orEmpty() }
+        assertTrue("品牌名稱不進日誌", logs.none { it.contains("秘密品牌名稱XYZ") })
+    }
+
     // ---------------------------------------------------------------- 駕駛
 
     private fun seedDueDraft(todoId: String) {
@@ -1589,6 +2107,7 @@ class ContactUiJourneyTest {
             recovery = RecordingRecovery(dir, vault),
             scope = scope,
             zone = { taipei },
+            cloudApi = api,
         )
         presenter = createPresenter(store ?: injectedStore)
         shownPresenter.value = presenter
@@ -1620,10 +2139,14 @@ class ContactUiJourneyTest {
             recovery = RecordingRecovery(dir, targetVault),
             scope = scope,
             zone = { taipei },
+            cloudApi = targetApi,
         )
     }
 
-    private fun seedDeal(id: String, brand: String, brandName: String, shortName: String) {
+    private fun seedDeal(id: String, brand: String, brandName: String, shortName: String) =
+        seedDealIn(vault, id, brand, brandName, shortName)
+
+    private fun seedDealIn(target: Vault, id: String, brand: String, brandName: String, shortName: String) {
         val deal = Deal.newBuilder()
             .setWorkspaceId(workspace)
             .setDealId(id)
@@ -1634,7 +2157,7 @@ class ContactUiJourneyTest {
             .setCreatedAt(timestampFromEpochMillis(1))
             .setUpdatedAt(timestampFromEpochMillis(1))
             .build()
-        vault.saveDeal(deal)
+        target.saveDeal(deal)
     }
 
     private fun updatedDraft(recipients: List<Recipient>) = api.draft!!.toBuilder().apply {

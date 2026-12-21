@@ -14,7 +14,7 @@ export interface SqlExecutor {
   exec(query: string, ...bindings: (string | number | null)[]): SqlCursor;
 }
 
-export const SCHEMA_VERSION = 13;
+export const SCHEMA_VERSION = 14;
 
 interface Migration {
   readonly version: number;
@@ -341,6 +341,13 @@ const V13: readonly MigrationStep[] = [
   ...addColumn("brand_fact", "updated_at", "ALTER TABLE brand_fact ADD COLUMN updated_at TEXT"),
 ];
 
+// v14：單獨建立的品牌（票 #246）沒有會議或案子時也要列得出來。以前靠 display_name
+// 不是「未命名品牌」判斷是不是真的品牌；業務自己取同名時就分不出來。明確建立或改名的
+// 品牌記 listed = 1，草稿自動產生的備用品牌維持 0（只有真的被確認或掛上案子才列入）。
+const V14: readonly MigrationStep[] = [
+  ...addColumn("brand", "listed", "ALTER TABLE brand ADD COLUMN listed INTEGER NOT NULL DEFAULT 0"),
+];
+
 const MIGRATIONS: readonly Migration[] = [
   { version: 1, statements: V1 },
   { version: 2, statements: V2 },
@@ -355,6 +362,7 @@ const MIGRATIONS: readonly Migration[] = [
   { version: 11, statements: V11 },
   { version: 12, statements: V12 },
   { version: 13, statements: V13 },
+  { version: 14, statements: V14 },
 ];
 
 /** 版本號存在自家的表，不用 `PRAGMA user_version`（DO SQLite 對它回 SQLITE_AUTH）。 */
