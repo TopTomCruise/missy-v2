@@ -1268,7 +1268,7 @@ private fun draftFixture(id: T1StateId): DraftView? {
             else -> null
         }
         return base.copy(
-            dateLabel = "12月20日（日）", durationLabel = if (line) "5 分鐘" else "3 分鐘",
+            dateLabel = "12月20日（日）", durationLabel = numberWithUnit(if (line) 5 else 3, "分鐘"),
             pending = base.pending.take(1), todos = base.todos.take(2), letters = base.letters.take(1),
             callLabel = CallLabelView(if (line) "LINE 通話" else "來電", if (line) "這通 LINE 通話" else "這通通話"),
             callDraft = true, personalCall = false, callMatch = match,
