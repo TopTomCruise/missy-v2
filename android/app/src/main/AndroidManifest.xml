@@ -12,6 +12,8 @@
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <!-- 票 #185：只讀手機上已同步的行事曆，不要求寫入權限。 -->
     <uses-permission android:name="android.permission.READ_CALENDAR" />
+    <!-- 票 #257：待錄到點精確叫醒（沿用 V0 的安裝時權限，不是執行時敏感權限）。 -->
+    <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
 
     <!-- 票 #181：通話結束後小 app（recorder-helper）把 16 kHz 單聲道 WAV 交進來。
          權限是 signature：只有同一把 key 簽的小 app 送得到這裡，其他 App 一律被系統擋。 -->
@@ -78,6 +80,11 @@
         </receiver>
 
         <!-- 通話交接（票 #181）：App 沒開著也收得到。顯式廣播 + 簽章權限，沒有其他 App 送得進來。 -->
+        <!-- #257: 待命通知上的停用待錄（只收 App 自己的 PendingIntent）。 -->
+        <receiver
+            android:name=".data.platform.ArmedDisarmReceiver"
+            android:exported="false" />
+
         <receiver
             android:name=".data.handoff.RecorderHandoffReceiver"
             android:exported="true"

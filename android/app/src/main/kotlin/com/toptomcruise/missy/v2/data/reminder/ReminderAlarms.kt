@@ -19,14 +19,17 @@ class ReminderAlarms(private val context: Context) : DueReminderAlarms {
         context.getSystemService(AlarmManager::class.java)?.cancel(pendingIntent())
     }
 
-    private fun pendingIntent(): PendingIntent = PendingIntent.getBroadcast(
-        context,
-        REQUEST_CODE,
-        Intent(context, DueReminderReceiver::class.java),
-        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
-    )
-
+    /** 待錄到點：能用精確鬧鐘就用，不能才退回 AllowWhileIdle（沿用 V0 做法）。 */
+    fun scheduleArmedAt(epochMs: Long) {
+        val manager = context.getSystemService(AlarmManager::class.java) ?: return
+        if (runCatching { manager.canScheduleExactAlarms() }.getOrDefault(false)) manager.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, epochMs, armedPendingIntent())
+        else manager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, epochMs, armedPendingIntent())
+    }
+    fun cancelArmed() { context.getSystemService(AlarmManager::class.java)?.cancel(armedPendingIntent()) }
+    private fun pendingIntent(): PendingIntent = PendingIntent.getBroadcast(context, REQUEST_CODE, Intent(context, DueReminderReceiver::class.java), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+    private fun armedPendingIntent(): PendingIntent = PendingIntent.getBroadcast(context, REQUEST_CODE_ARMED, Intent(context, DueReminderReceiver::class.java).setAction(ACTION_ARMED_ALARM), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
     companion object {
-        private const val REQUEST_CODE = 7300
+        private const val REQUEST_CODE = 7300; private const val REQUEST_CODE_ARMED = 7301
+        const val ACTION_ARMED_ALARM = "com.toptomcruise.missy.v2.action.ARMED_ALARM"
     }
 }

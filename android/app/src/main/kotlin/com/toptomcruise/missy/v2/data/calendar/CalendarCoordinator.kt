@@ -14,6 +14,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /** 上次成功讀到的本機行程快照；只在允許讀取時透過 Repository 對外給。 */
 data class CalendarSnapshot(
@@ -49,6 +50,8 @@ class CalendarCoordinator(
     private val _changes = MutableStateFlow(0L)
     /** 每次行事曆狀態／快照有更新就遞增，讓首頁的下一場跟著同一份狀態重算。 */
     internal val changes: StateFlow<Long> = _changes.asStateFlow()
+    /** 成功套用新快照後通知待錄重排鬧鐘（改時間、刪除）。 */
+    internal var onCalendarApplied: (() -> Unit)? = null
 
     private var allowed = false
     private var generation = 0L
@@ -207,6 +210,25 @@ class CalendarCoordinator(
         }
     }
 
+    /** 待錄到點前的一次成功重讀；失敗、未授權或選取在途中變了都回 false，呼叫端不得用舊快照開麥。 */
+    suspend fun rereadNow(): Boolean = withContext(Dispatchers.IO) {
+        val request = synchronized(lock) { if (!allowed || !grantedNow()) return@withContext false; ReadRequest(generation, selected.keys.toSet()) }
+        if (request.selectedIds.isEmpty()) return@withContext false
+        val result: Result<ReadSuccess> = try {
+            val calendars = source.calendars(); val now = clock.nowMs()
+            val events = readEventsAfterList(request, calendars, calendarWindow(now, zone()))
+            if (!grantedNow()) return@withContext false
+            Result.success(ReadSuccess(calendars, events, now))
+        } catch (cancelled: CancellationException) { throw cancelled } catch (error: Throwable) { Result.failure(error) }
+        val applied = synchronized(lock) {
+            if (!grantedNow()) { reconcilePermissionLocked(autoRead = false); return@withContext false }
+            if (!allowed || request.generation != generation || selected.keys.toSet() != request.selectedIds) return@withContext false
+            result.fold(onSuccess = { applySuccessLocked(it); true }, onFailure = { applyFailureLocked(it); false })
+        }
+        if (applied) onCalendarApplied?.invoke()
+        applied
+    }
+
     private fun reconcilePermissionLocked(autoRead: Boolean) {
         if (!grantedNow()) {
             if (allowed) {
@@ -360,6 +382,7 @@ class CalendarCoordinator(
             } catch (error: Throwable) {
                 Result.failure(error)
             }
+            var applied = false
             val again = synchronized(lock) {
                 if (!grantedNow()) {
                     reconcilePermissionLocked(autoRead = false)
@@ -378,7 +401,7 @@ class CalendarCoordinator(
                     }
                 } else {
                     result.fold(
-                        onSuccess = { applySuccessLocked(it) },
+                        onSuccess = { applySuccessLocked(it); applied = true },
                         onFailure = { applyFailureLocked(it) },
                     )
                     if (rerun) true else {
@@ -387,6 +410,7 @@ class CalendarCoordinator(
                     }
                 }
             }
+            if (applied) onCalendarApplied?.invoke()
             if (!again) return
         }
     }

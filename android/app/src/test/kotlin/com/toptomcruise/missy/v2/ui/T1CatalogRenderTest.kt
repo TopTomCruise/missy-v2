@@ -214,6 +214,17 @@ class T1CatalogRenderTest {
         T1StateId.K14 -> "lin@qinghe.example"
         T1StateId.K15 -> "聯絡人已存好，信稿沒有更新，可以再試一次"
         T1StateId.K16 -> "收件人有變動，請再選一次"
+        T1StateId.ARM_A1 -> "今天有行程要勾選"
+        T1StateId.ARM_A2 -> "待錄中"
+        T1StateId.ARM_B1 -> "啟用待錄"
+        T1StateId.ARM_B4 -> "今天已啟用"
+        T1StateId.ARM_B5 -> "其他 2 場不錄"
+        T1StateId.ARM_B6 -> "沒有麥克風權限"
+        T1StateId.ARM_B7 -> "通知未允許"
+        T1StateId.ARM_B8 -> "未允許讀取行事曆"
+        T1StateId.ARM_B9 -> "還沒有勾選行事曆"
+        T1StateId.ARM_B11 -> "讀取的行事曆"
+        T1StateId.ARM_B13 -> "今天沒有會自動錄的行程"
     }
 
     private fun markerMatcher(marker: String): SemanticsMatcher =
@@ -633,6 +644,18 @@ class T1CatalogRenderTest {
 
     @Test
     fun k11() = render(T1StateId.K11)
+
+    @Test fun armA1() = render(T1StateId.ARM_A1)
+    @Test fun armA2() = render(T1StateId.ARM_A2)
+    @Test fun armB1() = render(T1StateId.ARM_B1)
+    @Test fun armB4() = render(T1StateId.ARM_B4)
+    @Test fun armB5() = render(T1StateId.ARM_B5)
+    @Test fun armB6() = render(T1StateId.ARM_B6)
+    @Test fun armB7() = render(T1StateId.ARM_B7)
+    @Test fun armB8() = render(T1StateId.ARM_B8)
+    @Test fun armB9() = render(T1StateId.ARM_B9)
+    @Test fun armB11() = render(T1StateId.ARM_B11)
+    @Test fun armB13() = render(T1StateId.ARM_B13)
 
     @Test
     fun k12() = render(T1StateId.K12)

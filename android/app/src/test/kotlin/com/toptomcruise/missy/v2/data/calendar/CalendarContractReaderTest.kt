@@ -250,6 +250,32 @@ class CalendarContractReaderTest {
     }
 
     @Test
+    fun `改期例外沒有 RRULE 仍標成重複系列`() {
+        val from = Instant.parse("2026-12-14T00:00:00Z").toEpochMilli()
+        val until = Instant.parse("2026-12-21T00:00:00Z").toEpochMilli()
+        val start = Instant.parse("2026-12-15T06:00:00Z").toEpochMilli()
+        val original = Instant.parse("2026-12-15T05:00:00Z").toEpochMilli()
+        val query = FakeQuery { call ->
+            when {
+                call.uri.toString().startsWith(CalendarContract.Instances.CONTENT_URI.toString()) -> cursor(
+                    call.projection,
+                    listOf(
+                        instanceRow(12, 1, start, start + 3_600_000, title = "改期", originalId = 11L, originalInstanceTime = original),
+                        instanceRow(13, 1, start, start + 3_600_000, title = "改期2", originalSyncId = "sync-9", originalInstanceTime = original),
+                    ),
+                )
+                call.uri == CalendarContract.Events.CONTENT_URI -> cursor(call.projection, listOf(mapOf(CalendarContract.Events._ID to 14L)))
+                call.uri == CalendarContract.Attendees.CONTENT_URI -> cursor(call.projection, emptyList())
+                else -> error("unexpected ${call.uri}")
+            }
+        }
+        val events = CalendarContractReader(query).events(setOf("1"), from, until)
+        assertEquals(2, events.size)
+        assertTrue(events[0].recurring)
+        assertTrue(events[1].recurring)
+    }
+
+    @Test
     fun invalidationDuringInstancesQueryStopsBeforeAttendeesAndSeriesLookups() {
         val from = Instant.parse("2026-12-14T00:00:00Z").toEpochMilli()
         val until = Instant.parse("2026-12-21T00:00:00Z").toEpochMilli()

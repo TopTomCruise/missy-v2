@@ -178,6 +178,13 @@ class T1AllActionsTest {
         override fun retryCalendar() = record("retryCalendar")
         override fun setCalendarSelected(calendarId: String, selected: Boolean) = record("setCalendarSelected:$calendarId:$selected")
         override fun finishCalendarSelection() = record("finishCalendarSelection")
+        override fun openArmedPage() = record("openArmedPage")
+        override fun closeArmedPage() = record("closeArmedPage")
+        override fun enableArmed() = record("enableArmed")
+        override fun disableArmed() = record("disableArmed")
+        override fun toggleArmedEvent(occurrenceKey: String, checked: Boolean) = record("toggleArmedEvent:$occurrenceKey:$checked")
+        override fun askArmedMicrophone() = record("askArmedMicrophone")
+        override fun askArmedNotifications() = record("askArmedNotifications")
         fun requestMicrophone() = record("requestMicrophone")
 
         override fun startRecording() = record("startRecording")

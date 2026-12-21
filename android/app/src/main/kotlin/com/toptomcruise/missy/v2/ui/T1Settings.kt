@@ -57,6 +57,7 @@ fun SettingsScreen(ui: T1Ui, actions: T1Actions) {
                 title = "設定",
                 recording = ui.home.recording != null,
                 onBack = actions::closeSettings,
+                armed = ui.armed.enabled, onArmed = actions::openArmedPage,
             )
             Column(
                 Modifier
@@ -70,6 +71,8 @@ fun SettingsScreen(ui: T1Ui, actions: T1Actions) {
                     MissyColors.textSecondary,
                     Modifier.padding(top = MissySpacing.x20, bottom = MissySpacing.x8),
                 )
+                ArmedSettingsRow(ui.armed.enabled, actions)
+                Spacer(Modifier.height(MissySpacing.x8))
                 CallHelperSettingsRow(ui.callHelper, actions)
                 T1Text(
                     "Google 與 Gmail",
@@ -156,6 +159,21 @@ fun SettingsScreen(ui: T1Ui, actions: T1Actions) {
         }
         if (ui.settings.logoutAllConfirmVisible) LogoutAllSheet(ui.settings, actions)
         if (ui.gmail.disconnectConfirmVisible) GmailDisconnectSheet(ui, actions)
+    }
+}
+
+/** B0：設定「錄音」組的待錄列。 */
+@Composable
+private fun ArmedSettingsRow(enabled: Boolean, actions: T1Actions) {
+    val shape = RoundedCornerShape(MissyRadii.card)
+    Column(Modifier.fillMaxWidth().border(MissyBorders.glass, MissyColors.borderSubtle, shape).background(MissyColors.raised, shape).padding(horizontal = MissySpacing.x16, vertical = MissySpacing.x4)) {
+        Row(Modifier.fillMaxWidth().heightIn(min = MissySizes.rowMinHeight).clickable(role = Role.Button, onClick = actions::openArmedPage).padding(vertical = MissySpacing.x12).testTag("settings-armed"), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(MissySpacing.x12)) {
+            Box(Modifier.size(36.dp).background(MissyColors.sunken, CircleShape), contentAlignment = Alignment.Center) { ArmedMicIcon(20.dp) }
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                T1Text("待錄", MissyType.titleRow); T1Text(if (enabled) "今天已啟用" else "未啟用", MissyType.meta, MissyColors.textSecondary, modifier = Modifier.testTag("settings-armed-summary"))
+            }
+            Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = null, tint = MissyColors.iconMuted)
+        }
     }
 }
 

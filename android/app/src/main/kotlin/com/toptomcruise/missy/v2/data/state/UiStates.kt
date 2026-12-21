@@ -10,6 +10,7 @@ import com.toptomcruise.missy.v2.TimeRange
 import com.toptomcruise.missy.v2.TodoCard
 import com.toptomcruise.missy.v2.DraftAssignmentStatus
 import com.toptomcruise.missy.v2.data.calendar.OccurrenceKey
+import com.toptomcruise.missy.v2.data.armed.ArmedPageUi
 import com.toptomcruise.missy.v2.data.deal.DealAssignmentAvailability
 import com.toptomcruise.missy.v2.data.deal.FactActionAvailability
 import com.toptomcruise.missy.v2.data.draft.MutationRejection
@@ -47,6 +48,8 @@ sealed interface NextEventUi {
 /** 畫面只讀這些型別；repo 之外的網路、資料庫細節都不外流（android/AGENTS.md §2）。 */
 data class HomeUi(
     val nextEvent: NextEventUi = NextEventUi.Absent,
+    val armed: ArmedPageUi = ArmedPageUi(),
+    val armedPrompt: Boolean = false,
     val liveRecording: RecordingUi?,
     val interrupted: InterruptedUi?,
     /** 首頁每場沒做完的處理各自一張，不再只看最新一場。 */

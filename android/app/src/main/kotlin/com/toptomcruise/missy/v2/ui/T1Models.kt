@@ -13,6 +13,7 @@ import com.toptomcruise.missy.v2.TodoActionKind
 import com.toptomcruise.missy.v2.TodoDueSource
 import com.toptomcruise.missy.v2.TodoDueState
 import com.toptomcruise.missy.v2.TodoState
+import com.toptomcruise.missy.v2.data.armed.ArmedPageUi
 import com.toptomcruise.missy.v2.data.deal.DealAssignmentAvailability
 import com.toptomcruise.missy.v2.data.deal.FactActionAvailability
 import com.toptomcruise.missy.v2.data.contact.ContactProblem
@@ -164,9 +165,13 @@ enum class T1StateId(val group: String, val label: String) {
     K14("K", "信稿・收件人已選"),
     K15("K", "信稿・存回失敗可重試"),
     K16("K", "信稿・收件人有變動"),
+    ARM_A1("待錄", "首頁・待錄未啟用"), ARM_A2("待錄", "首頁・待錄已啟用"),
+    ARM_B1("待錄", "待錄頁・今天未啟用"), ARM_B4("待錄", "待錄頁・已啟用"), ARM_B5("待錄", "待錄頁・勾選後又取消"),
+    ARM_B6("待錄", "待錄頁・缺麥克風權限"), ARM_B7("待錄", "待錄頁・缺通知權限"), ARM_B8("待錄", "待錄頁・缺行事曆權限"),
+    ARM_B9("待錄", "待錄頁・行事曆未勾選"), ARM_B11("待錄", "待錄頁・讀取行事曆"), ARM_B13("待錄", "待錄頁・全部都不是"),
 }
 
-enum class T1Screen { Home, Recording, Processing, Draft, Pager, Transcript, Due, Settings, Brand, Deal, CallRecording }
+enum class T1Screen { Home, Recording, Processing, Draft, Pager, Transcript, Due, Settings, Armed, Brand, Deal, CallRecording }
 
 enum class DraftTab(val title: String) {
     Summary("摘要"),
@@ -212,6 +217,7 @@ sealed interface HomeNextEvent {
 
 data class HomeView(
     val nextEvent: HomeNextEvent = HomeNextEvent.Absent,
+    val armedPrompt: Boolean = false,
     val online: Boolean = true,
     val signedIn: Boolean = true,
     /** 雲端說這個登入過期了：首頁多一句說明與登入按鈕，錄音入口照樣可以按。 */
@@ -1071,6 +1077,10 @@ interface T1Actions {
     fun setCalendarSelected(calendarId: String, selected: Boolean) = Unit
     fun finishCalendarSelection() = Unit
 
+    /** 票 #257：待錄頁與權限流程。 */
+    fun openArmedPage() = Unit; fun closeArmedPage() = Unit; fun enableArmed() = Unit; fun disableArmed() = Unit
+    fun toggleArmedEvent(occurrenceKey: String, checked: Boolean) = Unit; fun askArmedMicrophone() = Unit; fun askArmedNotifications() = Unit
+
     /** 票 #230：聯絡人只寫本機。 */
     fun openAddContact(brandId: String) = Unit
     fun openEditContact(contactId: String) = Unit
@@ -1126,6 +1136,7 @@ data class T1Ui(
     val login: LoginView = LoginView(),
     val settings: SettingsView = SettingsView(),
     val gmail: GmailView = GmailView(),
+    val armed: ArmedPageUi = ArmedPageUi(),
     val calendar: CalendarView = CalendarView(),
     val calendarPage: CalendarPage = CalendarPage.NONE,
     val callHelper: CallHelperView = CallHelperView(),

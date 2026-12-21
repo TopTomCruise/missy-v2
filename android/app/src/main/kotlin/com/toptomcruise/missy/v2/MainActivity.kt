@@ -13,6 +13,7 @@ import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import com.toptomcruise.missy.v2.data.AppContainer
 import com.toptomcruise.missy.v2.data.auth.GmailAuthorization
+import com.toptomcruise.missy.v2.data.platform.ArmedNotifier
 import com.toptomcruise.missy.v2.data.platform.DraftNotifier
 import com.toptomcruise.missy.v2.data.platform.ReminderNotifier
 import com.toptomcruise.missy.v2.designsystem.MissyTheme
@@ -45,6 +46,12 @@ class MainActivity : ComponentActivity() {
         // 剛剛給了通知權限：重算一次；之前時間已過的提醒不會補響（已標 SKIPPED）。
         container.requestReminderReschedule()
     }
+    private val armedMicrophone = registerForActivityResult(ActivityResultContracts.RequestPermission()) {
+        presenter.finishArmedPermission()
+    }
+    private val armedNotifications = registerForActivityResult(ActivityResultContracts.RequestPermission()) {
+        presenter.finishArmedPermission()
+    }
     /** Google 同意畫面（StartIntentSenderForResult）回來；只有這趟等待中的授權收得到。 */
     private var gmailAuthContinuation: CancellableContinuation<Intent?>? = null
     private val gmailAuthorizationResult = registerForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { result ->
@@ -61,6 +68,8 @@ class MainActivity : ComponentActivity() {
         presenter = T1Presenter(container.account?.repository, container.auth, applicationContext, scope, container.clock)
         presenter.requestMicrophone = { microphone.launch(Manifest.permission.RECORD_AUDIO) }
         presenter.requestCalendarPermission = { calendarPermission.launch(Manifest.permission.READ_CALENDAR) }
+        presenter.requestArmedMicrophone = { armedMicrophone.launch(Manifest.permission.RECORD_AUDIO) }
+        presenter.requestArmedNotifications = { armedNotifications.launch(Manifest.permission.POST_NOTIFICATIONS) }
         presenter.requestGoogleSignIn = {
             scope.launch {
                 val failure = container.auth.signInWithGoogle(this@MainActivity)
@@ -114,6 +123,7 @@ class MainActivity : ComponentActivity() {
         }
         openDraftFromNotification(intent)
         openTodoFromNotification(intent)
+        openArmedFromNotification(intent)
         // App 啟動：排程以 Vault 現況為準（背景執行，不擋畫面）。
         container.requestReminderReschedule()
     }
@@ -124,6 +134,7 @@ class MainActivity : ComponentActivity() {
         // 通知只帶 draftId；點進來就開那一份，不退回「最新草稿」。
         openDraftFromNotification(intent)
         openTodoFromNotification(intent)
+        openArmedFromNotification(intent)
     }
 
     override fun onResume() {
@@ -134,6 +145,8 @@ class MainActivity : ComponentActivity() {
         presenter.refreshCalendarPermission()
         // 票 #183：回到前景（含從助手返回）重查助手狀態，不因頁面重查多送補送。
         presenter.refreshCallHelper()
+        // 票 #257：被系統殺掉後重開，先成功重讀行事曆才恢復待錄待命與排程。
+        presenter.refreshArmedOnForeground()
     }
 
     private fun openDraftFromNotification(intent: Intent?) {
@@ -150,6 +163,13 @@ class MainActivity : ComponentActivity() {
         presenter.openTodoById(todoId)
     }
 
+    /** 未錄通知只經不公開的通知入口開待錄頁；外部直接開 MainActivity 帶 extra 不生效。 */
+    private fun openArmedFromNotification(intent: Intent?) {
+        if (!notificationOpensArmed(intent)) return
+        intent?.removeExtra(ArmedNotifier.EXTRA_OPEN_ARMED)
+        presenter.openArmedPage()
+    }
+
     override fun onDestroy() {
         gmailAuthContinuation?.cancel()
         gmailAuthContinuation = null
@@ -163,3 +183,6 @@ internal fun notificationTodoId(intent: Intent?): String? {
     if (intent?.component?.className != ReminderNotifier.NOTIFICATION_ENTRY) return null
     return intent.getStringExtra(ReminderNotifier.EXTRA_TODO_ID)
 }
+
+internal fun notificationOpensArmed(intent: Intent?): Boolean =
+    intent?.component?.className == ReminderNotifier.NOTIFICATION_ENTRY && intent.getBooleanExtra(ArmedNotifier.EXTRA_OPEN_ARMED, false)

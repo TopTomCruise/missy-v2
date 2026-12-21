@@ -219,6 +219,8 @@ class T1Presenter(
     private var announcedNextUpdate: String? = null
     /** MainActivity 在使用者按「允許讀取」時提供系統權限視窗；Presenter 只收結果。 */
     var requestCalendarPermission: () -> Unit = {}
+    var requestArmedMicrophone: () -> Unit = {}; var requestArmedNotifications: () -> Unit = {}
+    private var pendingArmedEnable = false
     /** 目前帳號那一組的資料入口；沒登入就是 null，畫面只停在上面的登入卡。 */
     private var repository: MissyRepository? = null
     private var bound: Job? = null
@@ -318,6 +320,7 @@ class T1Presenter(
         gmailAttemptWorkspace = null
         calendarState = CalendarSettingsUi()
         calendarPage = CalendarPage.NONE
+        pendingArmedEnable = false
         announcedNextUpdate = null
         // 換帳號／登出立刻清掉舊的助手畫面與晚到的回應；上次交接也依新帳號金庫重讀。
         callHelperGeneration++
@@ -503,6 +506,7 @@ class T1Presenter(
                 disconnecting = gmailDisconnectBusy,
                 disconnectError = gmailDisconnectError,
             ),
+            armed = home?.armed ?: com.toptomcruise.missy.v2.data.armed.ArmedPageUi(),
             calendar = calendarView(),
             calendarPage = calendarPage,
             callHelper = callHelperView(),
@@ -790,6 +794,7 @@ class T1Presenter(
         val allowed = notificationsAllowedNow()
         if (allowed == notificationsAllowed) return
         notificationsAllowed = allowed
+        repository?.refreshArmed()
         rebuild()
     }
 
@@ -956,6 +961,10 @@ class T1Presenter(
                 rebuild()
                 return
             }
+            if (_ui.value.screen == T1Screen.Armed) {
+                runCatching { requestCalendarPermission.invoke() }
+                return
+            }
         }
         runCatching { requestCalendarPermission.invoke() }
     }
@@ -965,6 +974,16 @@ class T1Presenter(
         val data = repository ?: return
         data.refreshCalendarPermission()
         pullCalendarState()
+        if (_ui.value.screen == T1Screen.Armed) {
+            calendarPage = when {
+                !granted || !calendarState.allowed -> CalendarPage.NONE
+                calendarState.readFailed -> CalendarPage.READ_FAILED
+                else -> CalendarPage.SELECTION
+            }
+            data.refreshArmed()
+            rebuild()
+            return
+        }
         calendarPage = when {
             !granted || !calendarState.allowed -> CalendarPage.NOT_ALLOWED
             calendarState.readFailed -> CalendarPage.READ_FAILED
@@ -972,6 +991,28 @@ class T1Presenter(
         }
         rebuild()
     }
+
+    // ------------------------------------------------------------ 票 #257 待錄
+    override fun openArmedPage() { contactEditor.runAfterGuard {
+        calendarPage = CalendarPage.NONE; repository?.refreshCalendarPermission(); pullCalendarState(); repository?.refreshCalendar(); repository?.refreshArmed()
+        _ui.value = _ui.value.copy(screen = T1Screen.Armed); rebuild()
+    } }
+    override fun closeArmedPage() { pendingArmedEnable = false; calendarPage = CalendarPage.NONE; _ui.value = _ui.value.copy(screen = if (_ui.value.screen == T1Screen.Armed) T1Screen.Settings else _ui.value.screen, settings = SettingsView()); rebuild() }
+    override fun enableArmed() {
+        val data = repository ?: return
+        if (_ui.value.screen != T1Screen.Armed) _ui.value = _ui.value.copy(screen = T1Screen.Armed, calendarPage = CalendarPage.NONE)
+        pendingArmedEnable = false; data.refreshCalendarPermission(); pullCalendarState(); if (data.armedBlocker() == null && !data.enableArmed()) notice("待錄沒有啟用"); data.refreshArmed(); rebuild()
+    }
+    override fun disableArmed() { val data = repository ?: return; pendingArmedEnable = false; data.disableArmed(); notice("已停用待錄"); rebuild() }
+    override fun toggleArmedEvent(occurrenceKey: String, checked: Boolean) { val title = repository?.toggleArmedEvent(occurrenceKey, checked) ?: return; notice(if (checked) "已勾選：$title" else "已取消勾選：$title"); rebuild() }
+    override fun askArmedMicrophone() { pendingArmedEnable = true; if (repository?.hasMicrophonePermission() == true) finishArmedPermission() else runCatching { requestArmedMicrophone.invoke() } }
+    override fun askArmedNotifications() { pendingArmedEnable = true; if (notificationsAllowedNow()) finishArmedPermission() else runCatching { requestArmedNotifications.invoke() } }
+    fun finishArmedPermission() {
+        notificationsAllowed = notificationsAllowedNow(); repository?.refreshArmed(); val data = repository
+        if (pendingArmedEnable && _ui.value.screen == T1Screen.Armed && data != null && data.armedBlocker() == null) { pendingArmedEnable = false; data.enableArmed(); data.refreshArmed() }
+        rebuild()
+    }
+    fun refreshArmedOnForeground() { val data = repository ?: return; boundScope.launch(Dispatchers.IO) { runCatching { data.onArmedForeground() } } }
 
     /** 回到前景（MainActivity.onResume）：權限被系統收回時立刻收掉舊清單與舊行程。 */
     fun refreshCalendarPermission() {
@@ -2918,6 +2959,7 @@ class T1Presenter(
         )
         return HomeView(
             nextEvent = nextEvent,
+            armedPrompt = ui.armedPrompt,
             loaded = true,
             online = ui.online,
             signedIn = ui.signedIn,

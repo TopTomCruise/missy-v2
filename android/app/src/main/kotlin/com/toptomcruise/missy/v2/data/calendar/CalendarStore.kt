@@ -196,6 +196,7 @@ internal class CalendarStore(private val vault: Vault) {
                     .put("allDay", event.allDay)
                     .put("cancelled", event.cancelled)
                     .put("declined", event.declined)
+                    .put("recurring", event.recurring)
                     .apply {
                         event.location?.let { put("location", it) }
                         event.description?.let { put("description", it) }
@@ -246,6 +247,7 @@ internal class CalendarStore(private val vault: Vault) {
                 cancelled = item.optBoolean("cancelled", false),
                 declined = item.optBoolean("declined", false),
                 attendees = attendees,
+                recurring = item.optBoolean("recurring", false),
             )
         }
         return DecodedSnapshot(events, readAtMs)

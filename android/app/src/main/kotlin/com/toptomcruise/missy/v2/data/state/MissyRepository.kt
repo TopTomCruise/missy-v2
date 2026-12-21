@@ -22,6 +22,13 @@ import com.toptomcruise.missy.v2.TodoActionKind
 import com.toptomcruise.missy.v2.TodoCard
 import com.toptomcruise.missy.v2.TodoState
 import com.toptomcruise.missy.v2.data.account.SyncWake
+import com.toptomcruise.missy.v2.data.armed.ArmedAlarms
+import com.toptomcruise.missy.v2.data.armed.ArmedBlocker
+import com.toptomcruise.missy.v2.data.armed.ArmedCalendar
+import com.toptomcruise.missy.v2.data.armed.ArmedPageUi
+import com.toptomcruise.missy.v2.data.armed.ArmedPermissions
+import com.toptomcruise.missy.v2.data.armed.ArmedRecordingCoordinator
+import com.toptomcruise.missy.v2.data.armed.ArmedService
 import com.toptomcruise.missy.v2.data.auth.AuthRepository
 import com.toptomcruise.missy.v2.data.calendar.CalendarContractReader
 import com.toptomcruise.missy.v2.data.calendar.CalendarCoordinator
@@ -72,6 +79,7 @@ import com.toptomcruise.missy.v2.data.draft.SuggestionDecisionAvailability
 import com.toptomcruise.missy.v2.data.draft.TodoActionAvailability
 import com.toptomcruise.missy.v2.data.draft.toEpochMs
 import com.toptomcruise.missy.v2.data.net.ProtoJson
+import com.toptomcruise.missy.v2.data.platform.ArmedNotifier
 import com.toptomcruise.missy.v2.data.platform.DeviceSurfaces
 import com.toptomcruise.missy.v2.data.platform.NetworkMonitor
 import com.toptomcruise.missy.v2.data.recording.RecorderState
@@ -81,6 +89,7 @@ import com.toptomcruise.missy.v2.data.recording.PendingRecordingStart
 import com.toptomcruise.missy.v2.data.recording.PendingRecordingStarts
 import com.toptomcruise.missy.v2.data.recording.RecordingRuntime
 import com.toptomcruise.missy.v2.data.recording.RecordingService
+import com.toptomcruise.missy.v2.data.reminder.ReminderAlarms
 import com.toptomcruise.missy.v2.data.time.Clock
 import com.toptomcruise.missy.v2.data.upload.ProcessingCoordinator
 import com.toptomcruise.missy.v2.data.upload.ProcessingScheduler
@@ -188,7 +197,7 @@ class MissyRepository(
     gmailApi: com.toptomcruise.missy.v2.data.net.CloudApi? = null,
     /** 票 #185：手機行事曆來源（只讀）與系統權限檢查；正式路徑用 CalendarContract 與 READ_CALENDAR。 */
     calendarSource: CalendarSource = CalendarContractReader(appContext.contentResolver),
-    calendarPermission: () -> Boolean = {
+    private val calendarPermission: () -> Boolean = {
         appContext.checkSelfPermission(android.Manifest.permission.READ_CALENDAR) ==
             android.content.pm.PackageManager.PERMISSION_GRANTED
     },
@@ -212,6 +221,53 @@ class MissyRepository(
 
     /** 讀取的行事曆：設定列的摘要、勾選清單與讀取失敗狀態都只看這一份。 */
     val calendar: StateFlow<CalendarSettingsUi> = calendarCoordinator.state
+
+    private val armedNotifier = ArmedNotifier(appContext).let { raw ->
+        object : com.toptomcruise.missy.v2.data.armed.ArmedNotifier {
+            private fun route(block: () -> Unit) { if (surfaces != null) surfaces.onlyFor(workspaceId, block) else block() }
+            override fun skipped(occurrenceKey: String, title: String, startClock: String) = route { raw.skipped(occurrenceKey, title, startClock) }
+            override fun unrecorded(occurrenceKey: String, title: String, startClock: String, reason: com.toptomcruise.missy.v2.data.armed.ArmedUnrecordedReason) = route { raw.unrecorded(occurrenceKey, title, startClock, reason) }
+        }
+    }
+    private val armedRecording = ArmedRecordingCoordinator(vault, clock, zone, calendar = object : ArmedCalendar {
+        override fun allowed() = calendarCoordinator.state.value.allowed
+        override fun selectedCount() = calendarCoordinator.state.value.selectedCount
+        override fun events() = calendarCoordinator.snapshot()?.events.orEmpty()
+        override fun calendarName(calendarId: String) = calendarCoordinator.state.value.calendars.firstOrNull { it.id == calendarId }?.displayName ?: "行事曆"
+        override suspend fun rereadNow() = calendarCoordinator.rereadNow()
+    }, permissions = object : ArmedPermissions {
+        override fun microphone() = hasMicrophonePermission(); override fun notifications() = notificationsAllowed()
+    }, alarms = object : ArmedAlarms {
+        override fun scheduleAt(epochMs: Long) { if (surfaces != null) surfaces.scheduleArmed(workspaceId, epochMs) else ReminderAlarms(appContext).scheduleArmedAt(epochMs) }
+        override fun cancel() { if (surfaces != null) surfaces.cancelArmed(workspaceId) else ReminderAlarms(appContext).cancelArmed() }
+    }, notifier = armedNotifier, service = object : ArmedService {
+        override fun armStandby() = RecordingService.arm(appContext)
+        override fun leaveStandby() = RecordingService.leaveStandby(appContext)
+        override fun capturing() = RecorderState.capturingFor(workspaceId) || RecordingRuntime.live.value?.workspaceId == workspaceId
+        override fun standbyActive() = RecorderState.standbyFor(workspaceId)
+        override fun startRecorder(meetingKey: String, autoStopAtMs: Long): Boolean {
+            if (surfaces != null && !surfaces.isCurrent(workspaceId)) return false
+            val recordingId = "rec_" + java.util.UUID.randomUUID().toString().replace("-", "")
+            RecordingRuntime.clearErrorFor(workspaceId); return RecordingService.startArmed(appContext, recordingId, workspaceId, meetingKey, autoStopAtMs)
+        }
+    })
+    val armedRevision: StateFlow<Long> = armedRecording.revision
+    fun armedPage(nowMs: Long = clock.nowMs()): ArmedPageUi = armedRecording.page(nowMs)
+    fun armedBlocker(): ArmedBlocker? = armedRecording.blockerNow()
+    fun armedActiveForService(nowMs: Long = clock.nowMs()) = armedRecording.active(nowMs)
+    fun refreshArmed() = armedRecording.refresh()
+    fun enableArmed(nowMs: Long = clock.nowMs()) = armedRecording.enable(nowMs)
+    fun disableArmed(nowMs: Long = clock.nowMs()) = armedRecording.disable(nowMs)
+    fun toggleArmedEvent(occurrenceKey: String, checked: Boolean, nowMs: Long = clock.nowMs()) = armedRecording.toggle(occurrenceKey, checked, nowMs)
+    suspend fun onArmedAlarm(nowMs: Long = clock.nowMs()) = armedRecording.onAlarm(nowMs)
+    suspend fun restoreArmed(nowMs: Long = clock.nowMs(), startStandby: Boolean = true) = armedRecording.restore(nowMs, startStandby)
+    suspend fun restoreArmedOnReschedule() = armedRecording.restore(clock.nowMs(), startStandby = false)
+    suspend fun onArmedForeground() { val now = clock.nowMs(); if (armedRecording.needsRestore(now)) armedRecording.restore(now, startStandby = true) }
+    fun onArmedServiceStartFailed() = armedRecording.onServiceStartFailed(clock.nowMs())
+    fun armedAutoGate(meetingKey: String, nowMs: Long = clock.nowMs()): Boolean =
+        hasMicrophonePermission() && notificationsAllowed() && calendarPermission() && (surfaces == null || surfaces.isCurrent(workspaceId)) && armedRecording.canAutoStart(meetingKey, nowMs)
+    fun onArmedAutoRejected(meetingKey: String, nowMs: Long = clock.nowMs()) = armedRecording.onAutoRejected(meetingKey, nowMs)
+    fun disarmArmedForAccountChange() = armedRecording.clearForAccountChange()
 
     /** 上次成功讀到的本機行程快照；未授權或撤銷後一律 null，不顯示舊行程。 */
     fun calendarSnapshot(): CalendarSnapshot? = calendarCoordinator.snapshot()
@@ -339,6 +395,7 @@ class MissyRepository(
                 editor.onlineRevision,
                 homeRevision,
                 calendarCoordinator.changes,
+                armedRecording.revision,
                 clockTick,
                 online,
                 auth.state,
@@ -1348,6 +1405,7 @@ class MissyRepository(
     val dueReplies: StateFlow<Map<String, ReplyRecord>> = replies.asStateFlow()
 
     init {
+        calendarCoordinator.onCalendarApplied = { armedRecording.reschedule(clock.nowMs()) }
         // 重試換了新 id 就在排進佇列時記下（送出之前）：之後的回執一定對得到這一筆。
         editor.onReplyQueued = { entityId, clientMutationId, text ->
             rememberReply(ReplyRecord(entityId, text, clientMutationId))
@@ -1559,8 +1617,11 @@ class MissyRepository(
             .filter { it.ended_at != null && draftByRecording[it.recording_id] == null && it.recording_id !in manualPrivate }
             .map { snapshotProcessing(it.recording_id) }
         val today = java.time.Instant.ofEpochMilli(nowMs).atZone(zone()).toLocalDate()
+        val armedPage = armedRecording.page(nowMs)
         return HomeUi(
             nextEvent = nextEventUi(nowMs),
+            armed = armedPage,
+            armedPrompt = !armedPage.enabled && live == null && armedRecording.hasUnstartedToday(nowMs),
             liveRecording = live?.toUi(recordingError.value),
             interrupted = interrupted,
             processings = processings,
