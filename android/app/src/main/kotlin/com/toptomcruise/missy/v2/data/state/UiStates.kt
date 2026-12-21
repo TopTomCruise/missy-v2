@@ -241,6 +241,10 @@ data class DealTodoUi(
     val text: String,
     val dueDate: String?,
     val done: Boolean = false,
+    /** 這件待辦現在能做哪些動作：跟首頁、草稿頁與 [MissyRepository.todoActions] 同一個答案。 */
+    val actions: TodoActionAvailability = TodoActionAvailability.None,
+    /** 連網送出中／被拒（等重試）；null＝沒有要畫的同步列。 */
+    val sync: MutationSyncUi? = null,
 )
 
 data class DealSummaryUi(

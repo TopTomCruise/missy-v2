@@ -11,7 +11,9 @@ import com.toptomcruise.missy.v2.laterUntilOrNull
 import com.toptomcruise.missy.v2.occurredAtOrNull
 import com.toptomcruise.missy.v2.sourceOrNull
 import com.toptomcruise.missy.v2.data.db.Vault
+import com.toptomcruise.missy.v2.data.domain.TodoSnooze
 import com.toptomcruise.missy.v2.data.draft.OnlineActionPhase
+import com.toptomcruise.missy.v2.data.draft.TodoActionAvailability
 import com.toptomcruise.missy.v2.data.draft.toEpochMs
 import com.toptomcruise.missy.v2.data.state.BrandDealGroupUi
 import com.toptomcruise.missy.v2.data.state.BrandPageUi
@@ -44,11 +46,24 @@ object DealProjection {
         displayFact: (BrandFact) -> BrandFact = { it },
         factActions: (String) -> FactActionAvailability = { FactActionAvailability.None },
         factSync: (String) -> MutationSyncUi? = { null },
+        displayTodo: (com.toptomcruise.missy.v2.TodoCard) -> com.toptomcruise.missy.v2.TodoCard = { it },
+        todoActions: (String) -> TodoActionAvailability = { TodoActionAvailability.None },
+        todoSync: (String) -> MutationSyncUi? = { null },
     ): BrandPageUi =
         BrandPageUi(
             brandId = brandId,
             brandDisplayName = brandDisplayNameOf(vault, brandId),
-            deals = summaries(vault, brandId, nowMs, displayFact, factActions, factSync),
+            deals = summaries(
+                vault,
+                brandId,
+                nowMs,
+                displayFact,
+                factActions,
+                factSync,
+                displayTodo,
+                todoActions,
+                todoSync,
+            ),
         )
 
     /** 品牌名稱只讀雲端回傳的 Deal／Draft brand_display_name，不在本機推測或快取。 */
@@ -234,16 +249,33 @@ object DealProjection {
         displayFact: (BrandFact) -> BrandFact = { it },
         factActions: (String) -> FactActionAvailability = { FactActionAvailability.None },
         factSync: (String) -> MutationSyncUi? = { null },
+        displayTodo: (com.toptomcruise.missy.v2.TodoCard) -> com.toptomcruise.missy.v2.TodoCard = { it },
+        todoActions: (String) -> TodoActionAvailability = { TodoActionAvailability.None },
+        todoSync: (String) -> MutationSyncUi? = { null },
     ): List<DealSummaryUi> {
         val deals = vault.dealsForBrand(brandId)
-        val result = deals.map { deal -> summaryOf(vault, brandId, deal.dealId, deal.shortName, nowMs, displayFact, factActions, factSync) }.toMutableList()
+        val result = deals.map { deal ->
+            summaryOf(vault, brandId, deal.dealId, deal.shortName, nowMs, displayFact, factActions, factSync, displayTodo, todoActions, todoSync)
+        }.toMutableList()
         // 草稿已歸到這個品牌、但案子清單快取還沒有它時，補一個暫存卡（例如離線開新案剛回執前）。
         val listed = deals.map { it.dealId }.toMutableSet()
         val localDrafts = localDrafts(vault)
         for ((_, draft) in localDrafts) {
             if (draft.dealId.isBlank() || draft.dealId in listed) continue
             if (draft.brandId != brandId) continue
-            val summary = summaryOf(vault, brandId, draft.dealId, draft.dealShortName, nowMs, displayFact, factActions, factSync)
+            val summary = summaryOf(
+                vault,
+                brandId,
+                draft.dealId,
+                draft.dealShortName,
+                nowMs,
+                displayFact,
+                factActions,
+                factSync,
+                displayTodo,
+                todoActions,
+                todoSync,
+            )
             if (summary.facts.isNotEmpty() || summary.todos.isNotEmpty()) {
                 result += summary
                 listed += draft.dealId
@@ -265,6 +297,9 @@ object DealProjection {
         displayFact: (BrandFact) -> BrandFact,
         factActions: (String) -> FactActionAvailability = { FactActionAvailability.None },
         factSync: (String) -> MutationSyncUi? = { null },
+        displayTodo: (com.toptomcruise.missy.v2.TodoCard) -> com.toptomcruise.missy.v2.TodoCard = { it },
+        todoActions: (String) -> TodoActionAvailability = { TodoActionAvailability.None },
+        todoSync: (String) -> MutationSyncUi? = { null },
     ): DealSummaryUi {
         val drafts = localDrafts(vault)
         val localDraftDeals = drafts.associate { (draftId, draft) -> draftId to draft.dealId }
@@ -276,12 +311,15 @@ object DealProjection {
                 }
             }
         }
+        val localTodoIds = HashSet<String>()
         val localTodos = LinkedHashMap<String, DealTodoUi>()
         for ((draftId, draft) in drafts) {
             if (draft.dealId != dealId) continue
             for (todo in vault.todos(draftId)) {
-                if (todo.state == TodoState.TODO_STATE_DONE || todo.state == TodoState.TODO_STATE_DISMISSED) continue
-                localTodos[todo.todoId] = dealTodo(todo)
+                localTodoIds += todo.todoId
+                // 跟草稿頁、首頁共用同一個稍後喚回規則：完成／移除／未到喚回時間的不列，到點就回來。
+                val shown = visibleTodo(displayTodo(todo), nowMs) ?: continue
+                localTodos[shown.todoId] = dealTodo(shown, todoActions, todoSync)
             }
         }
         // 事實以 fact_id 為鍵：快照是雲端的真相，本機舊 payload 不能把它蓋回希望。
@@ -302,12 +340,12 @@ object DealProjection {
                 putFact(facts, fact, nowMs, factActions, factSync)
             }
             for (todo in snapshot.todosList) {
-                if (todo.state == TodoState.TODO_STATE_DONE || todo.state == TodoState.TODO_STATE_DISMISSED) continue
                 val assigned = localDraftDeals[todo.draftId]
                 if (assigned != null && assigned != dealId) continue
-                if (todo.todoId in localTodos) continue
+                if (todo.todoId in localTodoIds) continue
                 if (assigned == dealId && vault.todos(todo.draftId).isNotEmpty()) continue
-                todos[todo.todoId] = dealTodo(todo)
+                val shown = visibleTodo(displayTodo(todo), nowMs) ?: continue
+                todos[shown.todoId] = dealTodo(shown, todoActions, todoSync)
             }
         }
         for ((_, draft) in drafts) {
@@ -329,6 +367,12 @@ object DealProjection {
             todos = todos.values.toList(),
         )
     }
+
+    /** 同一套稍後喚回規則：到期回不來的不替使用者加入，時間到就回到清單。 */
+    private fun visibleTodo(
+        todo: com.toptomcruise.missy.v2.TodoCard,
+        nowMs: Long,
+    ): com.toptomcruise.missy.v2.TodoCard? = TodoSnooze.visible(listOf(todo), nowMs).firstOrNull()
 
     /** 同一筆事實出現兩份（雲端快照與本機草稿各一份）時，版號大的那一份才算數。 */
     private fun putFact(
@@ -379,7 +423,11 @@ object DealProjection {
         )
     }
 
-    private fun dealTodo(todo: com.toptomcruise.missy.v2.TodoCard): DealTodoUi {
+    private fun dealTodo(
+        todo: com.toptomcruise.missy.v2.TodoCard,
+        todoActions: (String) -> TodoActionAvailability = { TodoActionAvailability.None },
+        todoSync: (String) -> MutationSyncUi? = { null },
+    ): DealTodoUi {
         val due = todo.due
         val date = when {
             due.dueDate.isNotBlank() -> due.dueDate
@@ -394,6 +442,8 @@ object DealProjection {
             text = todo.text,
             dueDate = date,
             done = todo.state == TodoState.TODO_STATE_DONE,
+            actions = todoActions(todo.todoId),
+            sync = todoSync(todo.todoId),
         )
     }
 

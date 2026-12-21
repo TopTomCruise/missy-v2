@@ -124,7 +124,20 @@ fun TodoTab(ui: T1Ui, draft: DraftView, session: DraftSession, actions: T1Action
             ) {
                 Column {
                     if (todo.state == TodoState.TODO_STATE_ADDED) {
-                        AddedTodoRow(todo, draft.todoSync[todo.id] ?: MutationSyncView.Synced, actions, ui.sync.online)
+                        // 票 #244：草稿頁「已加入」跟案子頁共用同一個列元件與手勢。
+                        TodoSwipeRow(
+                            todoId = todo.id,
+                            text = todo.text,
+                            dueLabel = todo.dueLabel,
+                            state = todo.state,
+                            availability = todo.actions,
+                            sync = draft.todoSync[todo.id] ?: MutationSyncView.Synced,
+                            online = ui.sync.online,
+                            actions = actions,
+                            dueContent = { TodoDue(todo, draft.todoSync[todo.id] ?: MutationSyncView.Synced) },
+                            addedStyle = true,
+                            initialHalf = session.half && todo.id == visible.firstOrNull()?.id,
+                        )
                     } else {
                         TodoCard(
                             todo = todo,
@@ -460,37 +473,6 @@ private fun TodoCard(
                     SmallPillButton("其他", onClick = { session.other = todo.id })
                 }
             }
-        }
-    }
-}
-
-@Composable
-private fun AddedTodoRow(todo: TodoView, sync: MutationSyncView, actions: T1Actions, online: Boolean) {
-    Column(
-        Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(MissyRadii.row))
-            .background(MissyColors.doneTint)
-            .padding(MissySpacing.x12),
-        verticalArrangement = Arrangement.spacedBy(MissySpacing.x4),
-    ) {
-        RowText(todo.text)
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(MissySpacing.x8)) {
-            if (sync.state == MutationSyncStateUi.SYNCED) {
-                Chip("已加入待辦", MissyColors.raised, MissyColors.done)
-            }
-            TodoDue(todo, sync)
-        }
-        if (sync.onlineAction) {
-            OnlineTodoSyncRow(sync, actions)
-        } else if (sync.state != MutationSyncStateUi.SYNCED) {
-            MutationSyncBlock(
-                sync,
-                actions,
-                online = online,
-                activity = stoppedTodoActivity(todo, sync),
-                discardWarning = TODO_DISCARD_WARNING,
-            )
         }
     }
 }
