@@ -53,7 +53,7 @@ class CallHandoffStore(
     private val ownership: HandoffOwnership,
 ) {
     fun accept(handoff: Handoff, open: (String) -> InputStream?): CallHandoffResult =
-        accept(handoff, open, verifiedCallerName = null, verifiedPhoneNumber = null)
+        accept(handoff, open, verifiedCallerName = null, verifiedPhoneNumber = null, verifiedLineName = null)
 
     /**
      * 票 #182：[verifiedCallerName] 只來自助手 PR #170 的已核實欄位，且只在
@@ -66,6 +66,7 @@ class CallHandoffStore(
         open: (String) -> InputStream?,
         verifiedCallerName: String?,
         verifiedPhoneNumber: String? = null,
+        verifiedLineName: String? = null,
     ): CallHandoffResult {
         if (handoff.kind == HandoffKind.METADATA_ONLY) {
             // 沒有音訊可整理：回 stored 讓助手收掉那一份，V2 不留空場次。
@@ -83,6 +84,7 @@ class CallHandoffStore(
         val recordingId = HandoffProtocol.recordingIdFor(handoff.handoffId)
         // 上一次已經寫進去、只是收據沒補上（交易不會只寫一半，這裡是多一層保險）。
         vault.session(recordingId)?.let {
+            callMatchRecord(handoff, recordingId, verifiedPhoneNumber, verifiedLineName)?.let(vault::insertLocalCallMatchIfAbsent)
             vault.saveHandoffReceipt(receipt(handoff.handoffId, STATUS_STORED, recordingId, null))
             return CallHandoffResult.Stored(recordingId, duplicate = true)
         }
@@ -177,13 +179,41 @@ class CallHandoffStore(
             } else {
                 null
             }
-            vault.storeCallHandoff(session, segments, receipt(handoff.handoffId, STATUS_STORED, recordingId, null), callLabel, contactJudgement)
+            val callMatch = callMatchRecord(handoff, recordingId, verifiedPhoneNumber, verifiedLineName)
+            vault.storeCallHandoff(
+                session, segments, receipt(handoff.handoffId, STATUS_STORED, recordingId, null),
+                callLabel, contactJudgement, callMatch,
+            )
         } catch (failure: Exception) {
             // 交易沒成立就當沒收過：刪掉段檔，回可重試的拒收原因。
             cleanup(directory)
             return rejectTemporary(REASON_STORAGE_FAILED)
         }
         return CallHandoffResult.Stored(recordingId, duplicate = false)
+    }
+
+    /** 票 #232：收件當下用本機聯絡人配對；號碼／LINE 名稱只留在手機，不進場次、檔名或收據。 */
+    private fun callMatchRecord(
+        handoff: Handoff,
+        recordingId: String,
+        verifiedPhoneNumber: String?,
+        verifiedLineName: String?,
+    ): com.toptomcruise.missy.v2.data.contact.LocalCallMatchRecord? {
+        if (handoff.kind != HandoffKind.AUDIO) return null
+        val source = when (handoff.sourceKind) {
+            HandoffSource.PHONE_INCOMING, HandoffSource.PHONE_OUTGOING ->
+                com.toptomcruise.missy.v2.data.contact.CallSource.PHONE_CALL
+            HandoffSource.LINE_CALL -> com.toptomcruise.missy.v2.data.contact.CallSource.LINE_CALL
+            else -> return null
+        }
+        val outcome = com.toptomcruise.missy.v2.data.contact.CallMatchRules.match(
+            contacts = vault.allContacts(),
+            source = source,
+            rawPhone = if (source == com.toptomcruise.missy.v2.data.contact.CallSource.PHONE_CALL) verifiedPhoneNumber else null,
+            rawLineName = if (source == com.toptomcruise.missy.v2.data.contact.CallSource.LINE_CALL) verifiedLineName else null,
+            liveBrandIds = vault.liveBrandIds(),
+        ) ?: return null
+        return com.toptomcruise.missy.v2.data.contact.CallMatchRules.toRecord(recordingId, outcome)
     }
 
     /**

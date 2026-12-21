@@ -690,6 +690,7 @@ private val BRAND_PICKER_STATES = setOf(
 )
 
 private fun catalogBrandPickerSeed(id: T1StateId?): BrandPickerSeed? = when (id) {
+    T1StateId.CALL_C4, T1StateId.CALL_C9 -> BrandPickerSeed()
     T1StateId.S3Q -> BrandPickerSeed(query = "晴禾")
     T1StateId.S3A -> BrandPickerSeed(query = "山霧設計")
     T1StateId.S3N -> BrandPickerSeed(query = "晴禾選品", confirming = true)
@@ -989,7 +990,7 @@ private fun dealDetailFixture(id: T1StateId): DealSummaryView? {
 }
 
 private fun draftFixture(id: T1StateId): DraftView? {
-    val isDraftState = id.name.startsWith("D") || id.name.startsWith("E") || id == T1StateId.FP ||
+    val isDraftState = id.name.startsWith("D") || id.name.startsWith("E") || id.name.startsWith("CALL_") || id == T1StateId.FP ||
         id in setOf(T1StateId.S1, T1StateId.S2, T1StateId.S3) || id in CONTACT_MAIL_STATES || id in BRAND_PICKER_STATES
     if (!isDraftState) return null
     val answeredQ1 = id == T1StateId.D3S || id == T1StateId.D3E || id == T1StateId.D12 || id == T1StateId.D2W
@@ -1163,7 +1164,7 @@ private fun draftFixture(id: T1StateId): DraftView? {
         put("q2", "目標是兩家店第一個月客單提升 15%")
         if (id == T1StateId.D13N) remove("q1")
     }
-    return DraftView(
+    val base = DraftView(
         draftId = "draft_1",
         recordingId = "rec_1",
         title = "晴禾選品門市導入訪談",
@@ -1255,6 +1256,25 @@ private fun draftFixture(id: T1StateId): DraftView? {
             )
         } else null,
     )
+    if (id.name.startsWith("CALL_")) {
+        val line = id == T1StateId.CALL_C9 || id == T1StateId.CALL_C10
+        val brands = catalogBrands.map { CallBrandOptionView(it.id, it.name) }
+        val match = when (id) {
+            T1StateId.CALL_C4 -> CallMatchView(com.toptomcruise.missy.v2.data.contact.CallSource.PHONE_CALL, allBrands = brands)
+            T1StateId.CALL_C5 -> CallMatchView(com.toptomcruise.missy.v2.data.contact.CallSource.PHONE_CALL, awaitingRemember = true, chosenBrandId = "brand_qinghe", chosenBrandName = "晴禾選品")
+            T1StateId.CALL_C6 -> CallMatchView(com.toptomcruise.missy.v2.data.contact.CallSource.PHONE_CALL, contactName = "", remembered = true, chosenBrandId = "brand_qinghe", chosenBrandName = "晴禾選品")
+            T1StateId.CALL_C9 -> CallMatchView(com.toptomcruise.missy.v2.data.contact.CallSource.LINE_CALL, lineName = "小周", allBrands = brands)
+            T1StateId.CALL_C10 -> CallMatchView(com.toptomcruise.missy.v2.data.contact.CallSource.LINE_CALL, lineName = "小周", awaitingRemember = true, chosenBrandId = "brand_qinghe", chosenBrandName = "晴禾選品")
+            else -> null
+        }
+        return base.copy(
+            dateLabel = "12月20日（日）", durationLabel = numberWithUnit(if (line) 5 else 3, "分鐘"),
+            pending = base.pending.take(1), todos = base.todos.take(2), letters = base.letters.take(1),
+            callLabel = CallLabelView(if (line) "LINE 通話" else "來電", if (line) "這通 LINE 通話" else "這通通話"),
+            callDraft = true, personalCall = false, callMatch = match,
+        )
+    }
+    return base
 }
 
 private fun transcriptFixture(id: T1StateId): TranscriptView? {

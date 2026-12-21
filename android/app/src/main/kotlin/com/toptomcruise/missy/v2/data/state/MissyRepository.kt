@@ -41,6 +41,10 @@ import com.toptomcruise.missy.v2.data.calendar.NextEventRules
 import com.toptomcruise.missy.v2.data.calendar.occurrenceKey
 import com.toptomcruise.missy.v2.data.contact.Contact
 import com.toptomcruise.missy.v2.data.contact.ContactDraft
+import com.toptomcruise.missy.v2.data.contact.ContactOrigin
+import com.toptomcruise.missy.v2.data.contact.CallMatchRules
+import com.toptomcruise.missy.v2.data.contact.CallSource
+import com.toptomcruise.missy.v2.data.contact.LocalCallMatchRecord
 import com.toptomcruise.missy.v2.data.contact.ContactStore
 import com.toptomcruise.missy.v2.data.contact.ContactWriteResult
 import com.toptomcruise.missy.v2.data.contact.KnownBrand
@@ -48,11 +52,13 @@ import com.toptomcruise.missy.v2.data.brand.BrandCatalog
 import com.toptomcruise.missy.v2.data.brand.BrandCreateResult
 import com.toptomcruise.missy.v2.data.db.Draft as DraftRow
 import com.toptomcruise.missy.v2.data.db.Vault
+import com.toptomcruise.missy.v2.data.deal.CrossBrandAssignment
 import com.toptomcruise.missy.v2.data.deal.CrossBrandRetry
 import com.toptomcruise.missy.v2.data.deal.DealAssignmentAvailability
 import com.toptomcruise.missy.v2.data.deal.DealAssignmentRetry
 import com.toptomcruise.missy.v2.data.deal.DealAssignKind
 import com.toptomcruise.missy.v2.data.deal.DealCoordinator
+import com.toptomcruise.missy.v2.data.deal.CrossBrandPhase
 import com.toptomcruise.missy.v2.data.deal.DealProjection
 import com.toptomcruise.missy.v2.data.deal.BrandNameResult
 import com.toptomcruise.missy.v2.data.deal.BrandNameRules
@@ -341,6 +347,9 @@ class MissyRepository(
     private val crossBrandRevision = deals?.crossRevision ?: MutableStateFlow(0L)
     /** 歸案（確認、改選、開新案）也只在記憶體：開始、送出、成功或被拒都要讓草稿頁重畫。 */
     private val assignmentRevision = deals?.assignmentRevision ?: MutableStateFlow(0L)
+    /** 票 #232：本機通話配對、記住狀態變了要讓草稿畫面重畫。 */
+    private val callMatchRevision = MutableStateFlow(0L)
+    private fun bumpCallMatch() { callMatchRevision.value = callMatchRevision.value + 1 }
     /** 事實動作（改成已確認、稍後）只在記憶體：開始、送出、成功或被拒都要讓品牌頁重畫。 */
     private val factRevision = deals?.factRevision ?: MutableStateFlow(0L)
     private val snoozeJobs = java.util.concurrent.ConcurrentHashMap<String, Job>()
@@ -493,6 +502,7 @@ class MissyRepository(
         editor.onlineRevision,
         crossBrandRevision,
         assignmentRevision,
+        callMatchRevision,
         clockTick,
         online,
         label = "draft",
@@ -501,6 +511,7 @@ class MissyRepository(
         // 上次回執成功但補拉失敗（斷線）：下次開這份草稿時再補一次，不擋畫面先顯示本機資料。
         scope.launch(Dispatchers.IO) {
             runCatching { editor.refreshIfNeeded(draftId) }
+            runCatching { ensureCallMatch(draftId) }
             val brandId = runCatching { vault.draft(draftId).brandId }.getOrNull().orEmpty()
             if (brandId.isNotBlank()) runCatching { deals?.refreshBrand(brandId) }
         }
@@ -720,17 +731,131 @@ class MissyRepository(
      * 回傳這一次的結果（送成功、還是不通、雲端不收、已被較新的改動取代、已經沒有這一筆），
      * 畫面照它說白話；沒有例外要猜。
      */
-    suspend fun retryCrossBrandNow(clientMutationId: String): CrossBrandRetry =
-        deals?.retryCrossBrand(clientMutationId) ?: CrossBrandRetry.GONE
+    suspend fun retryCrossBrandNow(clientMutationId: String): CrossBrandRetry {
+        val result = deals?.retryCrossBrand(clientMutationId) ?: CrossBrandRetry.GONE
+        if (result != CrossBrandRetry.STILL_FAILED) reconcileAllCallMatches()
+        return result
+    }
 
-    /** 放棄這一筆跨品牌歸案：不再送，畫面回到原本的歸案。 */
-    fun dismissCrossBrand(clientMutationId: String): Boolean = deals?.dismissCrossBrand(clientMutationId) == true
+    private fun clearCallMatchChoiceFor(action: CrossBrandAssignment) {
+        val row = vault.draftRow(action.draftId) ?: return
+        val match = vault.localCallMatch(row.recording_id) ?: return
+        if (match.chosenBrandId != action.targetBrandId) return
+        vault.updateLocalCallMatch(match.copy(chosenBrandId = null, brandOverrideFrom = null))
+        bumpCallMatch()
+    }
+
+    fun dismissCrossBrand(clientMutationId: String): Boolean {
+        val action = deals?.crossBrandActionById(clientMutationId)
+        if (deals?.dismissCrossBrand(clientMutationId) != true) return false
+        if (action != null) clearCallMatchChoiceFor(action)
+        return true
+    }
 
     /**
      * 把 4 秒窗已經過了（或復原的反向指令）的跨品牌選案送出去；回傳還要等多久。
      * 送出成功或被拒都立刻重畫：畫面最後以雲端內容（或原狀＋重試）為準。
      */
-    suspend fun flushCrossBrandAssignments(): Long? = deals?.flushCrossBrandAssignments()
+    suspend fun flushCrossBrandAssignments(): Long? {
+        val result = deals?.flushCrossBrandAssignments()
+        reconcileAllCallMatches()
+        return result
+    }
+
+    // ---------------------------------------------------------------- 票 #232 通話品牌配對（只存手機）
+
+    fun localCallMatch(recordingId: String): LocalCallMatchRecord? = vault.localCallMatch(recordingId)
+
+    private fun callMatchLegacyKey(recordingId: String) = "call_match_legacy:$recordingId"
+    private fun isLegacyCallMatch(recordingId: String): Boolean = vault.setting(callMatchLegacyKey(recordingId)) != null
+
+    /** 內容建議品牌照原歸案卡（第一部分不問記住）；其餘把已選品牌收斂成一次 AssignDraftBrand。 */
+    fun ensureCallMatch(draftId: String) {
+        val row = vault.draftRow(draftId) ?: return
+        val match = vault.localCallMatch(row.recording_id) ?: return
+        val draft = vault.draft(draftId) ?: return
+        if (match.chosenBrandId == null && match.candidateBrandIds.isEmpty() &&
+            draft.brandAssignmentStatus == com.toptomcruise.missy.v2.DraftAssignmentStatus.DRAFT_ASSIGNMENT_STATUS_SUGGESTED
+        ) vault.setSetting(callMatchLegacyKey(row.recording_id), "1")
+        if (isLegacyCallMatch(row.recording_id)) return
+        reconcileCallMatch(draftId)
+        val chosen = match.chosenBrandId ?: return
+        if (draft.brandId == chosen && draft.brandAssignmentStatus == com.toptomcruise.missy.v2.DraftAssignmentStatus.DRAFT_ASSIGNMENT_STATUS_CONFIRMED) return
+        val coordinator = deals ?: return
+        if (coordinator.crossBrandAction(draftId) != null || coordinator.onlineAssignment(draftId) != null) return
+        coordinator.startCrossBrand(draftId, chosen, "", allowSameBrand = true)
+    }
+
+    private fun confirmedBrandOf(draft: com.toptomcruise.missy.v2.Draft): String? = draft.brandId.takeIf {
+        draft.brandAssignmentStatus == com.toptomcruise.missy.v2.DraftAssignmentStatus.DRAFT_ASSIGNMENT_STATUS_CONFIRMED && it.isNotBlank()
+    }
+
+    private fun reconcileCallMatch(draftId: String) {
+        val row = vault.draftRow(draftId) ?: return
+        if (isLegacyCallMatch(row.recording_id)) return
+        val match = vault.localCallMatch(row.recording_id) ?: return
+        if (match.chosenBrandId != null || match.candidateBrandIds.size > 1) return
+        val brandId = vault.draft(draftId)?.let(::confirmedBrandOf) ?: return
+        vault.updateLocalCallMatch(match.copy(chosenBrandId = brandId))
+        bumpCallMatch()
+    }
+
+    private fun reconcileAllCallMatches() {
+        val drafts = vault.allDrafts().mapNotNull { runCatching { vault.draft(it.draft_id) }.getOrNull() }
+        var changed = false
+        for (match in vault.allLocalCallMatches()) {
+            if (match.chosenBrandId != null || match.candidateBrandIds.size > 1 || isLegacyCallMatch(match.recordingId)) continue
+            val brandId = drafts.firstOrNull { it.recordingId == match.recordingId }?.let(::confirmedBrandOf) ?: continue
+            vault.updateLocalCallMatch(match.copy(chosenBrandId = brandId))
+            changed = true
+        }
+        if (changed) bumpCallMatch()
+    }
+
+    fun pickCallBrand(draftId: String, brandId: String): String? {
+        val row = vault.draftRow(draftId) ?: return null
+        if (vault.localCallMatch(row.recording_id) == null || brandId.isBlank() || !connectivity.isOnlineNow()) return null
+        return deals?.startCrossBrand(draftId, brandId, "", allowSameBrand = true)
+    }
+
+    fun declineRememberCall(draftId: String): Boolean {
+        val match = vault.draftRow(draftId)?.let { vault.localCallMatch(it.recording_id) } ?: return false
+        if (match.rememberPrompted || match.candidateBrandIds.isNotEmpty()) return false
+        vault.updateLocalCallMatch(match.copy(rememberPrompted = true, phoneNorm = null, lineNameNorm = null))
+        bumpCallMatch()
+        return true
+    }
+
+    /** 記住走既有 ContactStore 儲存路徑、姓名可空；已記住或已拒絕都不重複建立。 */
+    fun rememberCallContact(draftId: String): Contact? {
+        val match = vault.draftRow(draftId)?.let { vault.localCallMatch(it.recording_id) } ?: return null
+        if (match.rememberPrompted) return match.rememberedContactId?.let(vault::contact)
+        val brandId = match.chosenBrandId ?: return null
+        if (match.phoneNorm == null && match.lineNameNorm == null) return null
+        val origin = if (match.source == CallSource.PHONE_CALL) ContactOrigin.PHONE_REMEMBER else ContactOrigin.LINE_REMEMBER
+        val draft = ContactDraft(name = "", brandIds = listOf(brandId), phone = match.phoneNorm, lineName = match.lineNameNorm, origin = origin)
+        val contact = when (val result = vault.createContact(draft)) {
+            is ContactWriteResult.Saved -> result.contact
+            is ContactWriteResult.Existing -> result.contact
+            else -> return null
+        }
+        vault.updateLocalCallMatch(match.copy(rememberPrompted = true, rememberedContactId = contact.id, phoneNorm = null, lineNameNorm = null))
+        bumpCallMatch()
+        return contact
+    }
+
+    /** 補姓名只更新已記住建立的那一位，其他欄位、品牌與來源保留。 */
+    fun saveCallContactName(draftId: String, rawName: String): Boolean {
+        val match = vault.draftRow(draftId)?.let { vault.localCallMatch(it.recording_id) } ?: return false
+        val contact = match.rememberedContactId?.let(vault::contact) ?: return false
+        val name = rawName.trim()
+        if (name.isEmpty()) return false
+        val updated = ContactDraft(name, contact.brandIds, contact.phone, contact.companyPhone, contact.phoneExtension,
+            contact.lineName, contact.email, contact.company, contact.title, contact.taxId, contact.origin)
+        if (vault.updateContact(contact.id, updated) !is ContactWriteResult.Saved) return false
+        bumpCallMatch()
+        return true
+    }
 
     /** 歸案清單要能挑別的品牌的案子：補拉這個帳號所有品牌的案子（失敗就用本機快取）。 */
     suspend fun refreshAllDeals(): Boolean = deals?.refreshAllDeals() == true
@@ -915,7 +1040,7 @@ class MissyRepository(
      * [open] 由收到廣播的那一側提供（真的路徑是 ContentResolver），所以資料層不必碰 Android URI。
      */
     fun acceptCallHandoff(handoff: Handoff, open: (String) -> java.io.InputStream?): CallHandoffResult =
-        acceptCallHandoff(handoff, open, verifiedCallerName = null, verifiedPhoneNumber = null)
+        acceptCallHandoff(handoff, open, verifiedCallerName = null, verifiedPhoneNumber = null, verifiedLineName = null)
 
     /**
      * 票 #182：[verifiedCallerName] 只由簽章收件邊界從助手 PR #170 的已核實欄位取來；
@@ -927,8 +1052,9 @@ class MissyRepository(
         open: (String) -> java.io.InputStream?,
         verifiedCallerName: String?,
         verifiedPhoneNumber: String? = null,
+        verifiedLineName: String? = null,
     ): CallHandoffResult {
-        val result = handoffStore().accept(handoff, open, verifiedCallerName, verifiedPhoneNumber)
+        val result = handoffStore().accept(handoff, open, verifiedCallerName, verifiedPhoneNumber, verifiedLineName)
         if (result is CallHandoffResult.Stored && !result.duplicate) {
             ProcessingScheduler.enqueue(appContext, workspaceId, result.recordingId)
         }
@@ -1255,7 +1381,11 @@ class MissyRepository(
     /** 4 秒內按復原：整筆不送；超過就回 false，畫面只要重畫即可。 */
     fun undo(clientMutationId: String): Boolean {
         // 跨品牌選案只存在記憶體：4 秒內收掉，或送出後送反向指令。
-        if (deals?.undoCrossBrand(clientMutationId) == true) return true
+        val cross = deals?.crossBrandActionById(clientMutationId)
+        if (deals?.undoCrossBrand(clientMutationId) == true) {
+            if (cross != null) clearCallMatchChoiceFor(cross)
+            return true
+        }
         // 歸案的確認／改選／開新案：4 秒內收掉，還沒送出的東西什麼都不送。
         if (deals?.undoOnlineAssignment(clientMutationId) == true) return true
         // 復原後補拉記號可能還在（剛才的補拉被這一筆擋下）：收回來就立刻補一次。
@@ -2022,6 +2152,32 @@ class MissyRepository(
             localSession = vault.session(draft.recordingId) != null,
             personalCall = callJudgementOf(draft.recordingId)?.result == CallJudgementOutcome.PERSONAL,
             callDraft = isCallDraft(draft.recordingId),
+            callMatch = callMatchUi(draft.recordingId, draftId),
+        )
+    }
+
+    private fun callMatchUi(recordingId: String, draftId: String): CallMatchUi? {
+        val match = runCatching { vault.localCallMatch(recordingId) }.getOrNull() ?: return null
+        val draft = vault.draft(draftId) ?: return null
+        // A（第一部分）：內容建議、多品牌候選、歸案失敗與已選但未確認照今天的行為，不顯示半套配對畫面。
+        if (isLegacyCallMatch(recordingId)) return null
+        if (match.candidateBrandIds.size > 1) return null
+        if (match.candidateBrandIds.isNotEmpty() && match.chosenBrandId == null) return null
+        if (deals?.crossBrandAction(draftId)?.phase == CrossBrandPhase.FAILED) return null
+        val suggested = draft.brandAssignmentStatus == com.toptomcruise.missy.v2.DraftAssignmentStatus.DRAFT_ASSIGNMENT_STATUS_SUGGESTED ||
+            draft.assignmentStatus == com.toptomcruise.missy.v2.DraftAssignmentStatus.DRAFT_ASSIGNMENT_STATUS_SUGGESTED
+        if (match.chosenBrandId == null && suggested) return null
+        val remembered = match.rememberedContactId != null
+        val contact = (match.rememberedContactId ?: match.matchedContactId)?.let { id -> runCatching { vault.contact(id) }.getOrNull() }
+        val lineName = if (match.source == CallSource.LINE_CALL) contact?.lineName?.takeIf { it.isNotBlank() } ?: match.lineNameNorm else null
+        return CallMatchUi(
+            source = match.source, lineName = lineName,
+            contactName = when { contact != null -> contact.name; remembered -> ""; else -> null },
+            contactTitle = contact?.title, remembered = remembered,
+            awaitingRemember = match.candidateBrandIds.isEmpty() && match.chosenBrandId != null &&
+                !match.rememberPrompted && (match.phoneNorm != null || match.lineNameNorm != null),
+            chosenBrandId = match.chosenBrandId, chosenBrandName = match.chosenBrandId?.let(vault::brandNameOf),
+            allBrands = knownBrands().map { CallBrandUi(it.id, it.name) },
         )
     }
 
@@ -2199,26 +2355,8 @@ class MissyRepository(
      * 加上本機 deals 與 drafts 推出來的，用品牌編號去重，依名稱排序。
      * 雲端目錄是這個帳號的完整清單，同一個 id 以雲端名字為準；離線時快取照樣可用。
      */
-    fun knownBrands(): List<KnownBrand> {
-        val names = LinkedHashMap<String, String>()
-        for (brand in brandCatalog.cached()) {
-            if (brand.brandId.isNotBlank() && brand.displayName.isNotBlank()) names[brand.brandId] = brand.displayName
-        }
-        val pending = vault.pendingDealIds()
-        for (deal in vault.allDeals()) {
-            if (deal.dealId.isBlank() || deal.dealId.startsWith("local_") || deal.dealId in pending) continue
-            if (deal.brandId.isNotBlank() && deal.brandDisplayName.isNotBlank()) {
-                if (names[deal.brandId].isNullOrBlank()) names[deal.brandId] = deal.brandDisplayName
-            }
-        }
-        for (row in vault.allDrafts()) {
-            val draft = runCatching { parseDraft(row.payload_json) }.getOrNull() ?: continue
-            if (draft.brandId.isNotBlank() && draft.brandDisplayName.isNotBlank()) {
-                if (names[draft.brandId].isNullOrBlank()) names[draft.brandId] = draft.brandDisplayName
-            }
-        }
-        return names.map { KnownBrand(it.key, it.value) }.sortedBy { it.name }
-    }
+    fun knownBrands(): List<KnownBrand> =
+        vault.selectableBrandNames().map { KnownBrand(it.key, it.value) }.sortedBy { it.name }
 
     // ---------------------------------------------------------------- 票 #246 品牌目錄（GET/POST /v1/brands）
 

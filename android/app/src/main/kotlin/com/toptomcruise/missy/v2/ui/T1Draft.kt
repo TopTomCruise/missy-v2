@@ -307,6 +307,16 @@ fun DraftScreen(ui: T1Ui, actions: T1Actions, brandPickerSeed: BrandPickerSeed? 
     val draft = ui.draft ?: return
     val transcript = if (draft.remoteOnly) null else ui.transcript ?: draft.transcript
     val session = remember(ui.stateId, draft.draftId) { DraftSession(ui) }
+    val callMatch = draft.callMatch
+    var callSheet by remember(draft.draftId) {
+        mutableStateOf<CallSheetKind?>(
+            if (brandPickerSeed != null && callMatch?.chosenBrandId == null) CallSheetKind.Brand else null,
+        )
+    }
+    LaunchedEffect(draft.draftId, callMatch?.awaitingRemember) {
+        if (callMatch?.awaitingRemember == true) callSheet = CallSheetKind.Remember
+        else if (callSheet == CallSheetKind.Remember) callSheet = null
+    }
     val tabSwitch = remember { mutableStateOf<((DraftTab) -> Unit)?>(null) }
     LaunchedEffect(ui.sendStage) { session.sendStage = ui.sendStage }
     LaunchedEffect(ui.tab, draft.remoteOnly) {
@@ -333,7 +343,7 @@ fun DraftScreen(ui: T1Ui, actions: T1Actions, brandPickerSeed: BrandPickerSeed? 
     Box(Modifier.fillMaxSize().background(MissyColors.canvas)) {
         Column(Modifier.fillMaxSize()) {
             TopBar(
-                title = if (draft.callLabel != null) "通話草稿" else "會後草稿",
+                title = if (draft.callLabel != null || callMatch != null) "通話草稿" else "會後草稿",
                 recording = ui.home.recording != null,
                 onBack = actions::backHome,
                 sub = true,
@@ -362,19 +372,28 @@ fun DraftScreen(ui: T1Ui, actions: T1Actions, brandPickerSeed: BrandPickerSeed? 
                     .padding(horizontal = MissySpacing.pageGutter)
                     .padding(bottom = 112.dp),
             ) {
-                DraftHeader(
-                    draft,
-                    // 回首頁時用不相干的 key，只有去品牌頁才和品牌頁共用同一個品牌字標。
-                    sharedKey = if (ui.screen == T1Screen.Home) "draft-mono:${draft.draftId}" else "brand-monogram",
-                    onPartial = { session.sheet = SheetKind.Partial },
-                )
+                if (callMatch != null) {
+                    CallMatchCard(draft, callMatch, onOpenName = { callSheet = CallSheetKind.Name }, onOpenPager = { actions.openPagerById(draft.draftId) })
+                    Spacer(Modifier.height(MissySpacing.x12))
+                    if (callMatch.chosenBrandId == null) {
+                        CallMatchQuestionCard(callMatch, onOpenPicker = { callSheet = CallSheetKind.Brand })
+                        Spacer(Modifier.height(MissySpacing.x12))
+                    }
+                } else {
+                    DraftHeader(
+                        draft,
+                        // 回首頁時用不相干的 key，只有去品牌頁才和品牌頁共用同一個品牌字標。
+                        sharedKey = if (ui.screen == T1Screen.Home) "draft-mono:${draft.draftId}" else "brand-monogram",
+                        onPartial = { session.sheet = SheetKind.Partial },
+                    )
+                }
                 draft.deal?.let { deal ->
                     DealAssignmentCard(
                         deal,
                         draft.draftId,
                         actions,
                         online = ui.sync.online,
-                        brandPickerSeed = brandPickerSeed,
+                        brandPickerSeed = if (callMatch == null) brandPickerSeed else null,
                     )
                 }
                 if (draft.pending.isNotEmpty()) {
@@ -403,6 +422,9 @@ fun DraftScreen(ui: T1Ui, actions: T1Actions, brandPickerSeed: BrandPickerSeed? 
             }
         }
         DraftSheets(ui, draft, transcript, session, actions)
+        if (callMatch != null) {
+            CallMatchSheets(ui, draft, callSheet, { callSheet = it }, actions)
+        }
         session.notice?.let { notice ->
             MissySnackbarSlot {
                 MissyNoticeBar(

@@ -24,6 +24,7 @@ import com.toptomcruise.missy.v2.data.contact.ContactProblem
 import com.toptomcruise.missy.v2.data.contact.ContactRules
 import com.toptomcruise.missy.v2.data.contact.ContactStore
 import com.toptomcruise.missy.v2.data.contact.ContactWriteResult
+import com.toptomcruise.missy.v2.data.contact.CallSource
 import com.toptomcruise.missy.v2.data.contact.maskPhone
 import org.json.JSONArray
 import org.json.JSONObject
@@ -1717,6 +1718,27 @@ class T1Presenter(
         noticeWithUndo("已歸到〈$label〉", id)
     }
 
+    override fun pickCallBrand(draftId: String, brandId: String) {
+        val data = repository ?: return
+        val brandName = data.knownBrands().firstOrNull { it.id == brandId }?.name ?: brandId
+        val id = data.pickCallBrand(draftId, brandId)
+        if (id == null) { notice(if (_ui.value.sync.online) "這個品牌現在不能選" else "現在連不上，等一下再選"); return }
+        noticeWithUndo("已選 $brandName", id)
+    }
+
+    override fun rememberCallContact(draftId: String) {
+        val data = repository ?: return
+        val source = _ui.value.draft?.callMatch?.source
+        if (data.rememberCallContact(draftId) == null) { notice("沒有記住"); return }
+        notice(if (source == CallSource.LINE_CALL) "已記住這個 LINE 名稱" else "已記住這支電話")
+    }
+
+    override fun declineRememberCall(draftId: String) { if (repository?.declineRememberCall(draftId) == true) notice("沒有記住") }
+
+    override fun saveCallContactName(draftId: String, name: String) {
+        if (repository?.saveCallContactName(draftId, name) == true) notice("已補上姓名") else notice("姓名沒有存好，再試一次")
+    }
+
     override fun createBrandForDraft(draftId: String, rawName: String): NewBrandStart {
         val data = repository ?: return NewBrandStart.Failed("現在不能新增品牌")
         val result = data.createBrandForDraft(draftId, rawName)
@@ -2819,6 +2841,7 @@ class T1Presenter(
                     company = contact.company,
                     title = contact.title,
                     taxId = contact.taxId,
+                    origin = contact.origin,
                 )
                 val update = runCatching { store.updateContact(contactId, draft) }.getOrNull()
                 if (update !is ContactWriteResult.Saved) {
@@ -3176,8 +3199,21 @@ class T1Presenter(
             remoteOnly = remoteOnly,
             personalCall = ui.personalCall,
             callDraft = ui.callDraft,
+            callMatch = ui.callMatch?.let(::toCallMatch),
         )
     }
+
+    private fun toCallMatch(match: com.toptomcruise.missy.v2.data.state.CallMatchUi): CallMatchView = CallMatchView(
+        source = match.source,
+        lineName = match.lineName,
+        contactName = match.contactName,
+        contactTitle = match.contactTitle,
+        remembered = match.remembered,
+        awaitingRemember = match.awaitingRemember,
+        chosenBrandId = match.chosenBrandId,
+        chosenBrandName = match.chosenBrandName,
+        allBrands = match.allBrands.map { CallBrandOptionView(it.brandId, it.displayName) },
+    )
 
     private fun dueLabelOf(dueDate: String?): String {
         if (dueDate.isNullOrBlank()) return "期限待確認"

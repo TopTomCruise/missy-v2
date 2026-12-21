@@ -351,6 +351,21 @@ data class BrandPageUi(
     val deals: List<DealSummaryUi>,
 )
 
+data class CallBrandUi(val brandId: String, val displayName: String)
+
+/** 票 #232：通話品牌配對投影；電話正規化值與待記住內容不上畫面，LINE 名稱只顯示給 LINE 通話。 */
+data class CallMatchUi(
+    val source: com.toptomcruise.missy.v2.data.contact.CallSource,
+    val lineName: String? = null,
+    val contactName: String? = null,
+    val contactTitle: String? = null,
+    val remembered: Boolean = false,
+    val awaitingRemember: Boolean = false,
+    val chosenBrandId: String? = null,
+    val chosenBrandName: String? = null,
+    val allBrands: List<CallBrandUi> = emptyList(),
+)
+
 data class DraftUi(
     val draft: Draft,
     /** 本機 read_at；補拉雲端 payload 時不能被洗掉。 */
@@ -389,6 +404,7 @@ data class DraftUi(
     val localSession: Boolean = true,
     val personalCall: Boolean = false,
     val callDraft: Boolean = false,
+    val callMatch: CallMatchUi? = null,
 )
 
 /**

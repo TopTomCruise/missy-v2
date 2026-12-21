@@ -36,6 +36,9 @@ class ProcessingCoordinator(
 ) {
     private val judgement = CallJudgementRunner(vault, api, clock, online, judgementLog)
 
+    /** 票 #232：草稿剛落地時通知資料層套用本機通話配對（不擋整理流程）。 */
+    var draftReadyObserver: ((Draft) -> Unit)? = null
+
     suspend fun process(recordingId: String): ProcessOutcome {
         val session = vault.session(recordingId) ?: return ProcessOutcome.NothingToDo
         // 票 #233：已標成私人刪除的場次不再上傳或重建草稿。
@@ -146,6 +149,7 @@ class ProcessingCoordinator(
             vault.saveDraft(draft)
             vault.putProcessing(recordingId, PHASE_READY, draft.draftId)
             onDraftReady(draft)
+            runCatching { draftReadyObserver?.invoke(draft) }
             ProcessOutcome.Ready(draft)
         } catch (error: ApiException) {
             if (error.isUnauthorized) throw error

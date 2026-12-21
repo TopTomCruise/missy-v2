@@ -1,21 +1,18 @@
 package com.toptomcruise.missy.v2.data.handoff
 
+import com.toptomcruise.missy.v2.data.contact.CallMatchRules
 import com.toptomcruise.missy.v2.data.contact.ContactMatcher
 import com.toptomcruise.missy.v2.data.domain.CallLabels
 import org.json.JSONObject
 
 /**
- * 票 #182：助手 PR #170（v2Debug）在既有的簽章交接 payload 上新增的可選
- * `verifiedCallerName`。只在既有 parse 已接受的 AUDIO 電話交接邊界讀這一個欄位；
- * 不讀未核實的 `callerName`、`phoneNumber`，也不接受 CALL_STARTED 或非電話來源。
- * 缺欄、非字串型別、空名、號碼與 Unknown number 都由 CallLabels 退回沒有名字。
- *
- * 票 #233／#231：同一個已驗證邊界讀助手 PR #171 的 `verifiedPhoneNumber`，
- * 只拿去比對本機聯絡人；舊的 `phoneNumber` 仍不採信，號碼不寫進 Vault、檔名或日誌。
+ * 票 #182／#231／#232：只在既有 parse 已接受的 AUDIO 交接邊界讀已核實欄位。
+ * 電話號碼只拿來比對本機聯絡人，不寫進 Vault、檔名或日誌；LINE 名稱只在 AUDIO LINE 交接讀。
  */
 object VerifiedCallerName {
     const val KEY = "verifiedCallerName"
     const val PHONE_KEY = "verifiedPhoneNumber"
+    const val LINE_KEY = "lineName"
 
     fun read(payload: String?, handoff: Handoff): String? =
         readField(payload, handoff, KEY)?.let { CallLabels.cleanName(it) }
@@ -23,17 +20,17 @@ object VerifiedCallerName {
     fun readPhone(payload: String?, handoff: Handoff): String? =
         readField(payload, handoff, PHONE_KEY)?.trim()?.takeIf { ContactMatcher.normalizePhone(it) != null }
 
-    private fun readField(payload: String?, handoff: Handoff, key: String): String? {
-        if (handoff.kind != HandoffKind.AUDIO) return null
-        if (handoff.sourceKind != HandoffSource.PHONE_INCOMING && handoff.sourceKind != HandoffSource.PHONE_OUTGOING) {
-            return null
-        }
-        val obj = try {
-            JSONObject(payload.orEmpty())
-        } catch (_: Exception) {
-            return null
-        }
-        // 只認同一份已驗證的 AUDIO 電話交接，不重跑整份協議解析。
+    fun readLineName(payload: String?, handoff: Handoff): String? =
+        readField(payload, handoff, LINE_KEY, setOf(HandoffSource.LINE_CALL))?.let { CallMatchRules.cleanLineName(it) }
+
+    private fun readField(
+        payload: String?,
+        handoff: Handoff,
+        key: String,
+        sources: Set<HandoffSource> = setOf(HandoffSource.PHONE_INCOMING, HandoffSource.PHONE_OUTGOING),
+    ): String? {
+        if (handoff.kind != HandoffKind.AUDIO || handoff.sourceKind !in sources) return null
+        val obj = try { JSONObject(payload.orEmpty()) } catch (_: Exception) { return null }
         if (obj.opt("kind") as? String != "AUDIO") return null
         if (obj.opt("handoffId") as? String != handoff.handoffId) return null
         if (HandoffSource.of(obj.opt("sourceKind") as? String) != handoff.sourceKind) return null

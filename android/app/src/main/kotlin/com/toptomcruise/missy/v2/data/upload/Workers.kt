@@ -142,6 +142,7 @@ object RetentionCleanup {
             vault.deleteTranscript(session.recording_id)
             // 結構化筆記（草稿）依契約保留；只清逐字稿本體。
         }
+        vault.clearExpiredLocalCallMatchPending(nowMs)
         vault.putSetting(KEY_LAST_CLEANUP, nowMs.toString())
     }
 

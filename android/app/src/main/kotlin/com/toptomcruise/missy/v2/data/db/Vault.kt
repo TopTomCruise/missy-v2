@@ -37,6 +37,12 @@ import com.toptomcruise.missy.v2.data.contact.Contact
 import com.toptomcruise.missy.v2.data.contact.ContactBrandMatch
 import com.toptomcruise.missy.v2.data.contact.ContactDraft
 import com.toptomcruise.missy.v2.data.contact.ContactMatcher
+import com.toptomcruise.missy.v2.data.contact.ContactOrigin
+import com.toptomcruise.missy.v2.data.contact.CallMatchRules
+import com.toptomcruise.missy.v2.data.contact.CallSource
+import com.toptomcruise.missy.v2.data.contact.CallMatchedBy
+import com.toptomcruise.missy.v2.data.contact.LocalCallMatchRecord
+import com.toptomcruise.missy.v2.data.contact.allowsBlankName
 import com.toptomcruise.missy.v2.data.contact.ContactProblem
 import com.toptomcruise.missy.v2.data.contact.ContactWriteResult
 import com.toptomcruise.missy.v2.data.net.ProtoJson
@@ -221,9 +227,14 @@ class Vault(
         callLabel: Call_label? = null,
         /** 票 #233：已存聯絡人的號碼在這一次交易就記成聯絡人，不另開判斷。 */
         judgement: CallJudgementRow? = null,
+        /** 票 #232：號碼／LINE 名稱配對結果與場次同一個交易寫入，重送不會重配。 */
+        callMatch: LocalCallMatchRecord? = null,
     ) {
         if (blockedRecording(session.recording_id)) return
         q.transaction {
+            if (callMatch != null) {
+                insertLocalCallMatchIfAbsent(callMatch)
+            }
             if (callLabel != null) {
                 q.insertCallLabelIfAbsent(
                     recording_id = callLabel.recording_id,
@@ -298,6 +309,90 @@ class Vault(
     // ---------------------------------------------------------------- 通話判斷（票 #233）
 
     fun hasSavedContactPhone(phone: String?): Boolean = ContactMatcher.anyMatchesSavedPhone(allContacts(), phone)
+
+    // ---------------------------------------------------------------- 通話品牌配對（票 #232）
+
+    fun localCallMatch(recordingId: String): LocalCallMatchRecord? = q.selectLocalCallMatch(recordingId).executeAsOneOrNull()?.toLocalCallMatch()
+    fun allLocalCallMatches(): List<LocalCallMatchRecord> = q.selectAllLocalCallMatches().executeAsList().map { it.toLocalCallMatch() }
+
+    /** 同一通只寫第一次：重送、重開都不覆寫配對結果。 */
+    fun insertLocalCallMatchIfAbsent(record: LocalCallMatchRecord) {
+        if (blockedRecording(record.recordingId)) return
+        q.insertLocalCallMatchIfAbsent(
+            recording_id = record.recordingId, source = record.source.name, matched_contact_id = record.matchedContactId,
+            matched_by = record.matchedBy?.name, phone_norm = record.phoneNorm, line_name_norm = record.lineNameNorm,
+            candidate_brand_ids = record.candidateBrandIds.joinToString(","), chosen_brand_id = record.chosenBrandId,
+            remember_prompted = if (record.rememberPrompted) 1L else 0L,
+            remembered_contact_id = record.rememberedContactId, brand_override_from = record.brandOverrideFrom)
+    }
+
+    fun updateLocalCallMatch(record: LocalCallMatchRecord) {
+        if (blockedRecording(record.recordingId)) return
+        q.updateLocalCallMatch(
+            matched_contact_id = record.matchedContactId, matched_by = record.matchedBy?.name, phone_norm = record.phoneNorm,
+            line_name_norm = record.lineNameNorm, candidate_brand_ids = record.candidateBrandIds.joinToString(","),
+            chosen_brand_id = record.chosenBrandId, remember_prompted = if (record.rememberPrompted) 1L else 0L,
+            remembered_contact_id = record.rememberedContactId, brand_override_from = record.brandOverrideFrom,
+            recording_id = record.recordingId)
+    }
+
+    /** 原音 7 天到期：待記住的號碼與 LINE 名稱一起清掉。 */
+    fun clearExpiredLocalCallMatchPending(nowMs: Long) { q.clearExpiredLocalCallMatchPending(nowMs) }
+
+    private fun Local_call_match.toLocalCallMatch(): LocalCallMatchRecord = LocalCallMatchRecord(
+        recordingId = recording_id,
+        source = CallSource.entries.firstOrNull { it.name == source } ?: CallSource.PHONE_CALL,
+        matchedContactId = matched_contact_id,
+        matchedBy = matched_by?.let { raw -> CallMatchedBy.entries.firstOrNull { it.name == raw } },
+        phoneNorm = phone_norm, lineNameNorm = line_name_norm,
+        candidateBrandIds = candidate_brand_ids.split(',').filter { it.isNotBlank() },
+        chosenBrandId = chosen_brand_id?.takeIf { it.isNotBlank() },
+        rememberPrompted = remember_prompted == 1L, rememberedContactId = remembered_contact_id,
+        brandOverrideFrom = brand_override_from,
+    )
+
+    /** 可選品牌清單唯一來源：案子、已命名或已確認的草稿品牌、雲端目錄；排除未確認的「未命名品牌」。 */
+    fun selectableBrandNames(): LinkedHashMap<String, String> {
+        val ids = LinkedHashSet<String>()
+        val names = LinkedHashMap<String, String>()
+        val pending = pendingDealIds()
+        allDeals().forEach { deal ->
+            if (deal.dealId.isBlank() || deal.dealId.startsWith("local_") || deal.dealId in pending) return@forEach
+            if (deal.brandId.isNotBlank() && deal.brandDisplayName.isNotBlank()) {
+                ids += deal.brandId; names.putIfAbsent(deal.brandId, deal.brandDisplayName)
+            }
+        }
+        allDrafts().forEach { row ->
+            val draft = runCatching { parseDraft(row.payload_json) }.getOrNull() ?: return@forEach
+            val id = draft.brandId
+            if (id.isBlank()) return@forEach
+            val named = draft.brandDisplayName.isNotBlank() && draft.brandDisplayName != "未命名品牌"
+            val confirmed = draft.brandAssignmentStatus == com.toptomcruise.missy.v2.DraftAssignmentStatus.DRAFT_ASSIGNMENT_STATUS_CONFIRMED
+            if (!named && !confirmed) return@forEach
+            ids += id; if (draft.brandDisplayName.isNotBlank()) names.putIfAbsent(id, draft.brandDisplayName)
+        }
+        brandCache().forEach { brand ->
+            if (brand.brandId.isBlank() || brand.displayName.isBlank()) return@forEach
+            ids += brand.brandId; names[brand.brandId] = brand.displayName
+        }
+        return LinkedHashMap<String, String>().apply { ids.forEach { id -> names[id]?.let { put(id, it) } } }
+    }
+
+    /** 目前還存在的品牌（案子、草稿、雲端目錄）；配對候選只列這些。 */
+    fun liveBrandIds(): Set<String> = selectableBrandNames().keys
+
+    fun brandNameOf(brandId: String): String? {
+        if (brandId.isBlank()) return null
+        brandCache().firstOrNull { it.brandId == brandId && it.displayName.isNotBlank() }?.let { return it.displayName }
+        allDeals().firstOrNull { it.brandId == brandId && it.brandDisplayName.isNotBlank() }?.let { return it.brandDisplayName }
+        allDrafts().forEach { row ->
+            val draft = runCatching { parseDraft(row.payload_json) }.getOrNull()
+            if (draft != null && draft.brandId == brandId && draft.brandDisplayName.isNotBlank() && draft.brandDisplayName != "未命名品牌") {
+                return draft.brandDisplayName
+            }
+        }
+        return null
+    }
 
     fun isHandoffRecording(recordingId: String): Boolean =
         q.selectStoredHandoffByRecordingId(recordingId).executeAsOneOrNull() != null
@@ -435,6 +530,7 @@ class Vault(
         q.deleteSpeakerNames(recordingId)
         q.deleteCallLabel(recordingId)
         q.deleteMeetingLabel(recordingId)
+        q.deleteLocalCallMatch(recordingId)
     }
 
     private fun deleteDraftRows(draftId: String, recordingId: String, identifiers: Set<String>) {
@@ -471,6 +567,7 @@ class Vault(
             transcriptMeta = q.selectTranscriptMeta(recordingId).executeAsOneOrNull(),
             speakerNames = q.selectSpeakerNames(recordingId).executeAsList(),
             callLabel = q.selectCallLabel(recordingId).executeAsOneOrNull(),
+            localCallMatch = q.selectLocalCallMatch(recordingId).executeAsOneOrNull(),
             meetingLabel = q.selectMeetingLabel(recordingId).executeAsOneOrNull(),
             dueReminders = q.selectDueReminders().executeAsList().filter { it.todo_id in identifiers },
             processing = q.selectProcessingState(recordingId).executeAsOneOrNull(),
@@ -616,6 +713,11 @@ class Vault(
                 q.insertSpeakerName(it.recording_id, it.speaker_label, it.display_name)
             }
             snapshot.callLabel?.let { q.insertCallLabelIfAbsent(it.recording_id, it.direction, it.counterpart_name) }
+            snapshot.localCallMatch?.let {
+                q.insertLocalCallMatchIfAbsent(it.recording_id, it.source, it.matched_contact_id, it.matched_by, it.phone_norm,
+                    it.line_name_norm, it.candidate_brand_ids, it.chosen_brand_id, it.remember_prompted, it.remembered_contact_id,
+                    it.brand_override_from)
+            }
             snapshot.meetingLabel?.let { q.insertMeetingLabelIfAbsent(it.recording_id, it.title, it.start_ms, it.end_ms) }
             snapshot.processing?.let { q.putProcessingState(it.recording_id, it.phase, it.detail, it.updated_at) }
             snapshot.settings.forEach { q.putSetting(it.key, it.value_) }
@@ -677,6 +779,7 @@ class Vault(
                 title = normalized.title,
                 tax_id = normalized.taxId,
             )
+            q.insertContactOrigin(id, normalized.origin.name)
             normalized.brandIds.forEach { brandId -> q.insertContactBrand(id, brandId) }
             ContactWriteResult.Saved(q.selectContact(id).executeAsOne().toContact())
         }
@@ -701,6 +804,7 @@ class Vault(
                 tax_id = normalized.taxId,
                 contact_id = contactId,
             )
+            q.insertContactOrigin(contactId, normalized.origin.name)
             q.deleteContactBrands(contactId)
             normalized.brandIds.forEach { brandId -> q.insertContactBrand(contactId, brandId) }
             ContactWriteResult.Saved(q.selectContact(contactId).executeAsOne().toContact())
@@ -710,6 +814,7 @@ class Vault(
     fun deleteContact(contactId: String): Boolean = q.transactionWithResult {
         if (q.selectContact(contactId).executeAsOneOrNull() == null) return@transactionWithResult false
         q.deleteContactBrands(contactId)
+        q.deleteContactOrigin(contactId)
         q.deleteContact(contactId)
         true
     }
@@ -727,6 +832,7 @@ class Vault(
             company = contact.company,
             title = contact.title,
             taxId = contact.taxId,
+            origin = contact.origin,
         )
         val normalized = normalizeContactDraft(draft) ?: return invalidContact(draft)
         return q.transactionWithResult {
@@ -748,6 +854,7 @@ class Vault(
                 title = normalized.title,
                 tax_id = normalized.taxId,
             )
+            q.insertContactOrigin(contact.id, normalized.origin.name)
             normalized.brandIds.forEach { brandId -> q.insertContactBrand(contact.id, brandId) }
             ContactWriteResult.Saved(q.selectContact(contact.id).executeAsOne().toContact())
         }
@@ -784,6 +891,9 @@ class Vault(
         company = company,
         title = title,
         taxId = tax_id,
+        origin = q.selectContactOrigin(contact_id).executeAsOneOrNull()
+            ?.let { raw -> ContactOrigin.entries.firstOrNull { it.name == raw } }
+            ?: ContactOrigin.MANUAL,
     )
 
     private fun findDuplicateContact(candidate: ContactDraft, excludingId: String?): Contact? {
@@ -807,7 +917,8 @@ class Vault(
         val companyPhone = cleanText(draft.companyPhone)
         val lineName = cleanText(draft.lineName)
         val email = cleanText(draft.email)?.lowercase(java.util.Locale.ROOT)
-        if (name.isEmpty() || brandIds.isEmpty()) return null
+        if (name.isEmpty() && !draft.origin.allowsBlankName) return null
+        if (brandIds.isEmpty()) return null
         if (phone == null && companyPhone == null && lineName == null && email == null) return null
         return ContactDraft(
             name = name,
@@ -820,11 +931,12 @@ class Vault(
             company = cleanText(draft.company),
             title = cleanText(draft.title),
             taxId = cleanText(draft.taxId),
+            origin = draft.origin,
         )
     }
 
     private fun invalidContact(draft: ContactDraft): ContactWriteResult.Invalid = when {
-        draft.name.trim().isEmpty() -> ContactWriteResult.Invalid(ContactProblem.NAME_REQUIRED)
+        draft.name.trim().isEmpty() && !draft.origin.allowsBlankName -> ContactWriteResult.Invalid(ContactProblem.NAME_REQUIRED)
         draft.brandIds.none { it.trim().isNotEmpty() } -> ContactWriteResult.Invalid(ContactProblem.BRAND_REQUIRED)
         else -> ContactWriteResult.Invalid(ContactProblem.CONTACT_METHOD_REQUIRED)
     }
@@ -1163,6 +1275,8 @@ class Vault(
         suggestedShortName: String? = null,
         brandId: String? = null,
         brandDisplayName: String? = null,
+        brandAssignmentStatus: DraftAssignmentStatus? = null,
+        brandAssignmentSource: DraftAssignmentSource? = null,
     ) {
         if (blockedDraft(draftId)) return
         val row = q.selectDraft(draftId).executeAsOneOrNull() ?: return
@@ -1183,6 +1297,8 @@ class Vault(
                     }
                 }
                 if (brandDisplayName != null) setBrandDisplayName(brandDisplayName)
+                if (brandAssignmentStatus != null) setBrandAssignmentStatus(brandAssignmentStatus)
+                if (brandAssignmentSource != null) setBrandAssignmentSource(brandAssignmentSource)
             }
             .setRevision(revision)
             .build()

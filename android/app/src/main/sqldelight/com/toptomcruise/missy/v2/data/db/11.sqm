@@ -1,0 +1,19 @@
+-- 票 #232：通話與 LINE 名稱配對與聯絡人來源（只存在手機、跟帳號的 Vault 走）。
+CREATE TABLE IF NOT EXISTS contact_origin (
+  contact_id TEXT NOT NULL PRIMARY KEY,
+  origin TEXT NOT NULL DEFAULT 'MANUAL'
+);
+
+CREATE TABLE IF NOT EXISTS local_call_match (
+  recording_id TEXT NOT NULL PRIMARY KEY,
+  source TEXT NOT NULL,
+  matched_contact_id TEXT,
+  matched_by TEXT,
+  phone_norm TEXT,
+  line_name_norm TEXT,
+  candidate_brand_ids TEXT NOT NULL DEFAULT '',
+  chosen_brand_id TEXT,
+  remember_prompted INTEGER NOT NULL DEFAULT 0,
+  remembered_contact_id TEXT,
+  brand_override_from TEXT
+);

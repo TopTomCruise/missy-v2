@@ -198,47 +198,24 @@ object DealProjection {
      * 其餘照案子的建立順序；同一品牌内也照建立順序。本地暫存案（尚未拿到雲端 id）不列。
      */
     private fun brandGroups(vault: Vault, brandId: String): List<BrandDealGroupUi> {
+        val selectable = vault.selectableBrandNames()
         val pending = vault.pendingDealIds()
         val groups = LinkedHashMap<String, MutableList<DealOptionUi>>()
-        val names = LinkedHashMap<String, String>()
         for (deal in vault.allDeals()) {
             if (deal.dealId.isBlank() || deal.dealId.startsWith("local_") || deal.dealId in pending) continue
+            if (deal.brandId !in selectable) continue
             groups.getOrPut(deal.brandId) { mutableListOf() } += DealOptionUi(deal.dealId, deal.shortName)
-            if (names[deal.brandId].isNullOrBlank() && deal.brandDisplayName.isNotBlank()) {
-                names[deal.brandId] = deal.brandDisplayName
-            }
         }
-        // 比照雲端 visibleBrandRows：草稿的備用「未命名品牌」未確認前不是可選品牌；
-        // 新品牌剛歸到、還沒開案時只有草稿上有真名字，選品牌面板也要列得出來。
         for (row in vault.allDrafts()) {
             val draft = runCatching { vault.draft(row.draft_id) }.getOrNull() ?: continue
-            val id = draft.brandId
-            if (id.isBlank()) continue
-            val named = draft.brandDisplayName.isNotBlank() && draft.brandDisplayName != "未命名品牌"
-            val confirmed = draft.brandAssignmentStatus == DraftAssignmentStatus.DRAFT_ASSIGNMENT_STATUS_CONFIRMED
-            if (!named && !confirmed) continue
-            groups.getOrPut(id) { mutableListOf() }
-            if (names[id].isNullOrBlank() && draft.brandDisplayName.isNotBlank()) {
-                names[id] = draft.brandDisplayName
-            }
+            if (draft.brandId in selectable) groups.getOrPut(draft.brandId) { mutableListOf() }
         }
-        // 票 #246：雲端 GET /v1/brands 的目錄（沒有會議的新品牌）併進來，用品牌編號去重；
-        // 沒有案子的品牌照樣列成一組，面板上可選，不再只從草稿與案子推。
-        for (brand in vault.brandCache()) {
-            val id = brand.brandId
-            if (id.isBlank() || id in groups) continue
-            groups[id] = mutableListOf()
-            if (names[id].isNullOrBlank() && brand.displayName.isNotBlank()) names[id] = brand.displayName
-        }
+        for (id in selectable.keys) groups.getOrPut(id) { mutableListOf() }
         val ordered = LinkedHashMap<String, MutableList<DealOptionUi>>()
         groups[brandId]?.let { ordered[brandId] = it }
         for ((id, deals) in groups) if (id != brandId) ordered[id] = deals
         return ordered.map { (id, deals) ->
-            BrandDealGroupUi(
-                brandId = id,
-                brandDisplayName = names[id].orEmpty(),
-                deals = deals,
-            )
+            BrandDealGroupUi(brandId = id, brandDisplayName = selectable[id].orEmpty(), deals = deals)
         }
     }
 
