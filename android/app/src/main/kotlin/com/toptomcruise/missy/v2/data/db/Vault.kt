@@ -90,18 +90,21 @@ class Vault(
     // ---------------------------------------------------------------- 錄音場次與分段
 
     fun saveSession(session: SessionRow, meetingLabel: Meeting_label? = null) {
+        if (blockedRecording(session.recording_id)) return
         if (meetingLabel == null) {
             insertSessionRow(session)
             return
         }
         q.transaction {
             insertSessionRow(session)
-            q.insertMeetingLabelIfAbsent(
-                recording_id = meetingLabel.recording_id,
-                title = meetingLabel.title,
-                start_ms = meetingLabel.start_ms,
-                end_ms = meetingLabel.end_ms,
-            )
+            if (!blockedRecording(meetingLabel.recording_id)) {
+                q.insertMeetingLabelIfAbsent(
+                    recording_id = meetingLabel.recording_id,
+                    title = meetingLabel.title,
+                    start_ms = meetingLabel.start_ms,
+                    end_ms = meetingLabel.end_ms,
+                )
+            }
         }
     }
 
@@ -124,6 +127,7 @@ class Vault(
     }
 
     fun finishSession(recordingId: String, endedAt: Long?, durationMs: Long, segmentCount: Int, interruptedAt: Long?) {
+        if (blockedRecording(recordingId)) return
         q.finishRecordingSession(
             ended_at = endedAt,
             duration_ms = durationMs,
@@ -147,6 +151,7 @@ class Vault(
     fun expiredTranscriptSessions(nowMs: Long): List<SessionRow> = q.selectExpiredTranscriptSessions(nowMs).executeAsList()
 
     fun saveSegment(segment: SegmentRow) {
+        if (blockedRecording(segment.recording_id)) return
         q.insertRecordingSegment(
             recording_id = segment.recording_id,
             idx = segment.idx,
@@ -176,6 +181,7 @@ class Vault(
         transcribedAt: Long?,
         audioRemoved: Boolean,
     ) {
+        if (blockedRecording(recordingId)) return
         q.updateSegmentState(
             state = state,
             attempts = attempts.toLong(),
@@ -209,6 +215,7 @@ class Vault(
         /** 票 #233：已存聯絡人的號碼在這一次交易就記成聯絡人，不另開判斷。 */
         judgement: CallJudgementRow? = null,
     ) {
+        if (blockedRecording(session.recording_id)) return
         q.transaction {
             if (callLabel != null) {
                 q.insertCallLabelIfAbsent(
@@ -265,6 +272,7 @@ class Vault(
     }
 
     fun saveHandoffReceipt(receipt: Handoff_receipt) {
+        if (receipt.recording_id != null && blockedRecording(receipt.recording_id)) return
         q.insertHandoffReceipt(
             handoff_id = receipt.handoff_id,
             received_at = receipt.received_at,
@@ -297,11 +305,15 @@ class Vault(
 
     /** 同一通只留第一筆結果；重送／重開看到既有結果就原樣回傳，不覆寫。 */
     fun recordCallJudgementIfAbsent(recordingId: String, outcome: CallJudgementOutcome, atMs: Long): CallJudgementRecord {
+        if (blockedRecording(recordingId)) {
+            return callJudgement(recordingId) ?: CallJudgementRecord(recordingId, outcome, atMs, null)
+        }
         q.insertCallJudgementIfAbsent(recordingId, outcome.name, atMs)
         return callJudgement(recordingId) ?: CallJudgementRecord(recordingId, outcome, atMs, null)
     }
 
     fun setCallJudgementManualPrivate(recordingId: String, atMs: Long?) {
+        if (blockedRecording(recordingId)) return
         val exists = q.selectCallJudgement(recordingId).executeAsOneOrNull() != null
         when {
             exists -> q.setCallJudgementManualPrivate(manual_private_at = atMs, recording_id = recordingId)
@@ -357,6 +369,15 @@ class Vault(
     private fun blockedSetting(key: String, value: String): Boolean {
         val identifiers = deletedIdentifiers()
         return identifiers.any { key.contains(it) || value.contains(it) }
+    }
+
+    /** 這個待辦是不是屬於已標成私人刪除的草稿／場次（含待辦列已被刪掉、靠記號識別的情況）。 */
+    private fun blockedTodo(todoId: String): Boolean {
+        if (blockedIdentifier(todoId)) return true
+        val todo = q.selectTodoCard(todoId).executeAsOneOrNull() ?: return false
+        if (blockedDraft(todo.draft_id)) return true
+        val draft = q.selectDraft(todo.draft_id).executeAsOneOrNull() ?: return false
+        return blockedRecording(draft.recording_id)
     }
 
     private fun identifiersForDraft(draftId: String, recordingId: String): Set<String> {
@@ -931,6 +952,7 @@ class Vault(
 
     /** 人改過的句子不因重轉而被蓋掉（D11T：只改這句，不送雲端）。 */
     fun editTranscriptLine(recordingId: String, ordinal: Int, text: String) {
+        if (blockedRecording(recordingId)) return
         q.updateTranscriptLineText(text = text, recording_id = recordingId, ordinal = ordinal.toLong())
     }
 
@@ -1310,6 +1332,7 @@ class Vault(
     }
 
     private fun rememberReminderEligibility(saved: TodoCard, previous: TodoCard?, preserveReminderOnRestore: Boolean) {
+        if (blockedTodo(saved.todoId)) return
         val zone = zone()
         val newDate = DueReminder.dueDateOf(saved, zone)
         val oldDate = previous?.let { DueReminder.dueDateOf(it, zone) }
@@ -1376,11 +1399,18 @@ class Vault(
     }
 
     fun putDueReminder(todoId: String, dueDate: String, state: DueReminderState) {
-        q.insertDueReminder(todo_id = todoId, due_date = dueDate, state = state.name, updated_at = clock.nowMs())
+        // 同一個交易內查待辦所屬的這一場是否已標私人刪除：DueReminderCoordinator 先算好計畫才晚到寫入時丟掉。
+        q.transaction {
+            if (blockedTodo(todoId)) return@transaction
+            q.insertDueReminder(todo_id = todoId, due_date = dueDate, state = state.name, updated_at = clock.nowMs())
+        }
     }
 
     fun setDueReminderState(todoId: String, dueDate: String, state: DueReminderState) {
-        q.updateDueReminderState(state = state.name, updated_at = clock.nowMs(), todo_id = todoId, due_date = dueDate)
+        q.transaction {
+            if (blockedTodo(todoId)) return@transaction
+            q.updateDueReminderState(state = state.name, updated_at = clock.nowMs(), todo_id = todoId, due_date = dueDate)
+        }
     }
 
     /** 回執或衝突後需要補拉：先落地記號，GET 成功存妥後由 saveDraft 同交易清掉。 */

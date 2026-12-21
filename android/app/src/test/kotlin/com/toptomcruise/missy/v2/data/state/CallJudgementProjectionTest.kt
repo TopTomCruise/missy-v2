@@ -18,6 +18,7 @@ import com.toptomcruise.missy.v2.TodoState
 import com.toptomcruise.missy.v2.data.account.AccountSwitchTestBase
 import com.toptomcruise.missy.v2.data.account.TestWorkApp
 import com.toptomcruise.missy.v2.data.contact.ContactDraft
+import com.toptomcruise.missy.v2.data.domain.DueReminderState
 import com.toptomcruise.missy.v2.data.handoff.HandoffFixtures
 import com.toptomcruise.missy.v2.data.handoff.HandoffSource
 import com.toptomcruise.missy.v2.data.judgement.CallJudgementOutcome
@@ -378,6 +379,16 @@ class CallJudgementProjectionTest : AccountSwitchTestBase() {
         vault.putProcessing(processed.recordingId, "UPLOADING", "")
         vault.setSetting("draft_snooze:${processed.draftId}", "9999999999999")
         vault.setSetting("letter_draft:${draft.lettersList.first().letterId}:BODY", "遲到的信稿")
+        // 審查重現：DueReminderCoordinator 先算好計畫，標私人 4 秒到期後才晚到寫入提醒，也必須丟掉。
+        clock.now += 4_001
+        vault.expirePrivateDeletions(clock.now)
+        val todoId = draft.todosList.first().todoId
+        assertTrue(vault.isDraftDeleted(processed.draftId))
+        assertNull(vault.draftRow(processed.draftId))
+        assertTrue(vault.todos(processed.draftId).isEmpty())
+        assertTrue("到期後私人待辦的提醒應已清空：${vault.dueReminders()}", vault.dueReminders().none { it.todoId == todoId })
+        vault.putDueReminder(todoId, "2026-12-23", DueReminderState.PENDING)
+        vault.setDueReminderState(todoId, "2026-12-23", DueReminderState.SKIPPED)
         account.draftEditor.markRefreshNeeded(processed.draftId)
         assertNull(vault.draftRow(processed.draftId))
         assertTrue(vault.letters(processed.draftId).isEmpty())
@@ -387,6 +398,7 @@ class CallJudgementProjectionTest : AccountSwitchTestBase() {
         assertNull(vault.callLabel(processed.recordingId))
         assertNull(vault.meetingLabel(processed.recordingId))
         assertNull(vault.processing(processed.recordingId))
+        assertTrue("私人待辦的提醒不得被晚到寫入建回：${vault.dueReminders()}", vault.dueReminders().none { it.todoId == todoId })
         assertTrue(vault.settings().keys.none { it.contains(processed.draftId) || it.contains(draft.lettersList.first().letterId) })
     }
 
