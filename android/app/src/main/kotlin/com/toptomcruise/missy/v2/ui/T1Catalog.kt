@@ -810,7 +810,7 @@ private fun contactEditorFixture(id: T1StateId): ContactEditorView? {
         phoneExtension = "208", taxId = "24567891",
         origin = com.toptomcruise.missy.v2.data.contact.ContactOrigin.CARD,
         selectedBrandIds = listOf("brand_qinghe"), dirty = true,
-        scan = CardScanView(CardScanPhase.REVIEW, source = CardScanSource.PICKER, progress = 1f),
+        scan = CardScanView(CardScanPhase.REVIEW, source = CardScanSource.PICKER, progress = 1f, placeholder = CardPreviewPlaceholder.SAMPLE_CARD),
     )
     return when (id) {
         T1StateId.K4 -> base.copy(problems = listOf(ContactProblem.NAME_REQUIRED, ContactProblem.CONTACT_METHOD_REQUIRED))
@@ -841,7 +841,7 @@ private fun contactEditorFixture(id: T1StateId): ContactEditorView? {
             dirty = true,
         )
         T1StateId.K20 -> base.copy(scan = CardScanView(CardScanPhase.SOURCE))
-        T1StateId.K21 -> base.copy(scan = CardScanView(CardScanPhase.RECOGNIZING, source = CardScanSource.PICKER, progress = 0.64f))
+        T1StateId.K21 -> base.copy(scan = CardScanView(CardScanPhase.RECOGNIZING, source = CardScanSource.PICKER, progress = 0.64f, placeholder = CardPreviewPlaceholder.SAMPLE_CARD))
         T1StateId.K22 -> reviewed
         T1StateId.K23 -> base.copy(scan = CardScanView(CardScanPhase.FAILED, source = CardScanSource.PICKER))
         T1StateId.K24 -> base.copy(scan = CardScanView(CardScanPhase.UNREADABLE, source = CardScanSource.PICKER))
@@ -849,7 +849,7 @@ private fun contactEditorFixture(id: T1StateId): ContactEditorView? {
         T1StateId.K26 -> base.copy(
             problems = listOf(ContactProblem.NAME_REQUIRED, ContactProblem.CONTACT_METHOD_REQUIRED),
             dirty = true,
-            scan = CardScanView(CardScanPhase.REVIEW, source = CardScanSource.PICKER, progress = 1f, imagePath = "catalog-blank", noFieldsRecognized = true),
+            scan = CardScanView(CardScanPhase.REVIEW, source = CardScanSource.PICKER, progress = 1f, noFieldsRecognized = true, placeholder = CardPreviewPlaceholder.BLANK_PAPER),
         )
         T1StateId.K27 -> reviewed.copy(leaveConfirm = true)
         else -> null

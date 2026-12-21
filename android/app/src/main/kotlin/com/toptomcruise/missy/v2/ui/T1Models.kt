@@ -487,6 +487,8 @@ enum class ContactField { NAME, PHONE, LINE_NAME, EMAIL, COMPANY, TITLE, COMPANY
 /** 票 #192：名片掃描只在本機記憶體走這幾種狀態，候選值不寫入任何資料。 */
 enum class CardScanPhase { SOURCE, RECOGNIZING, REVIEW, PERMISSION_DENIED, UNREADABLE, FAILED }
 enum class CardScanSource { CAMERA, PICKER, MANUAL }
+/** 只給目錄截圖用的示意圖；正式流程沒有照片時是中性佔位框，不畫假客戶資料。 */
+enum class CardPreviewPlaceholder { NONE, SAMPLE_CARD, BLANK_PAPER }
 
 data class CardScanView(
     val phase: CardScanPhase,
@@ -494,6 +496,7 @@ data class CardScanView(
     val progress: Float = 0f,
     val imagePath: String? = null,
     val noFieldsRecognized: Boolean = false,
+    val placeholder: CardPreviewPlaceholder = CardPreviewPlaceholder.NONE,
 )
 
 /** 新增／編輯聯絡人表單；欄位是使用者當下打的原文（只有這裡能看電話全碼）。 */

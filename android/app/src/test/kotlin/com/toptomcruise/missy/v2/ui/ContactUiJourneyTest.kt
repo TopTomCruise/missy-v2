@@ -1774,6 +1774,64 @@ class ContactUiJourneyTest {
     }
 
     @Test
+    fun 辨識失敗按再試一次_暫存照片還在且可重新解碼辨識() {
+        seedDeal(dealId, brandId, "晴禾選品", "五店擴點")
+        openAddAndScanSheet()
+        var attempts = 0
+        presenter.cardRecognizer = { _, uri ->
+            attempts++
+            CardImageLoader.decode(context, uri).recycle()
+            if (attempts == 1) {
+                throw CardOcrException(CardOcrErrorCode.INFERENCE_FAILED, "暫時失敗")
+            }
+            cardResult()
+        }
+        val photo = writeCardPhoto("retry-card.png")
+        presenter.finishCardPhotoPick(Uri.fromFile(photo))
+        awaitScan(CardScanPhase.FAILED)
+        assertTrue("失敗等待重試時暫存照要還在", ocrCacheFiles().isNotEmpty())
+
+        clickTag("card-scan-retry")
+        awaitPresenter {
+            val phase = presenter.ui.value.contactEditor?.scan?.phase
+            phase == CardScanPhase.REVIEW || phase == CardScanPhase.UNREADABLE || phase == CardScanPhase.FAILED
+        }
+        assertEquals(
+            "按再試一次後暫存照不能被刪掉，應成功解碼並進入核對名片",
+            CardScanPhase.REVIEW,
+            presenter.ui.value.contactEditor?.scan?.phase,
+        )
+        assertEquals(2, attempts)
+        assertTrue(editableTexts().contains("林彥廷"))
+    }
+
+    @Test
+    fun 選照片讀取中尚未落盤時_畫面不能顯示寫死的假名片資料() {
+        seedDeal(dealId, brandId, "晴禾選品", "五店擴點")
+        openAddAndScanSheet()
+        val pngBytes = fixturePngBytes("slow-picker-card.png")
+        val releaseRead = java.util.concurrent.CountDownLatch(1)
+        val slowStream = object : java.io.ByteArrayInputStream(pngBytes) {
+            override fun read(b: ByteArray, off: Int, len: Int): Int {
+                releaseRead.await(5, java.util.concurrent.TimeUnit.SECONDS)
+                return super.read(b, off, len)
+            }
+        }
+        val contentUri = Uri.parse("content://com.toptomcruise.missy.v2.test/picker/card.png")
+        org.robolectric.Shadows.shadowOf(context.contentResolver).registerInputStream(contentUri, slowStream)
+        presenter.cardRecognizer = { _, _ -> cardResult(name = "真客戶王", company = "真客戶公司", mobile = "0988-000-111", email = "real@client.example") }
+        try {
+            presenter.finishCardPhotoPick(contentUri)
+            awaitScan(CardScanPhase.RECOGNIZING)
+            assertFalse("讀取照片時畫面不能顯示假名片「林彥廷」", textExists("林彥廷"))
+            assertFalse("讀取照片時畫面不能顯示假公司「晴禾選品股份有限公司」", textExists("晴禾選品股份有限公司"))
+            assertFalse("讀取照片時畫面不能顯示假手機「0912-345-678」", textExists("0912-345-678"))
+        } finally {
+            releaseRead.countDown()
+        }
+    }
+
+    @Test
     fun 辨識失敗照實說_可再試一次也可自己輸入() {
         seedDeal(dealId, brandId, "晴禾選品", "五店擴點")
         openAddAndScanSheet()

@@ -262,6 +262,7 @@ fun ContactEditorScreen(ui: T1Ui, actions: T1Actions) {
                     if (reviewing) {
                         CardPhotoStrip(
                             imagePath = scan.imagePath,
+                            placeholder = scan.placeholder,
                             scanning = false,
                             modifier = Modifier.padding(horizontal = MissySpacing.pageGutter).padding(top = MissySpacing.x4, bottom = MissySpacing.x8),
                         )
@@ -514,7 +515,7 @@ private fun CardScanStateContent(title: String, modifier: Modifier = Modifier, a
 @Composable
 private fun CardScanRecognizing(ed: ContactEditorView, scan: CardScanView, modifier: Modifier = Modifier) {
     Column(modifier.fillMaxWidth()) {
-        CardPhotoStrip(scan.imagePath, scanning = true, modifier = Modifier.padding(horizontal = MissySpacing.pageGutter).padding(top = MissySpacing.x4, bottom = MissySpacing.x8))
+        CardPhotoStrip(scan.imagePath, scan.placeholder, scanning = true, modifier = Modifier.padding(horizontal = MissySpacing.pageGutter).padding(top = MissySpacing.x4, bottom = MissySpacing.x8))
         Column(
             Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = MissySpacing.pageGutter),
             verticalArrangement = Arrangement.spacedBy(MissySpacing.x12),
@@ -571,7 +572,12 @@ private fun CardScanProgress(progress: Float) {
 }
 
 @Composable
-private fun CardPhotoStrip(imagePath: String?, scanning: Boolean, modifier: Modifier = Modifier) {
+private fun CardPhotoStrip(
+    imagePath: String?,
+    placeholder: CardPreviewPlaceholder,
+    scanning: Boolean,
+    modifier: Modifier = Modifier,
+) {
     val bitmap by produceState<ImageBitmap?>(initialValue = null, imagePath) {
         value = if (imagePath == null) null else withContext(Dispatchers.IO) {
             runCatching {
@@ -592,12 +598,10 @@ private fun CardPhotoStrip(imagePath: String?, scanning: Boolean, modifier: Modi
         val bmp = bitmap
         if (bmp != null) {
             Image(bitmap = bmp, contentDescription = "名片照片", contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
-        } else if (imagePath == null) {
-            FictionalCardArt(Modifier.fillMaxSize())
-        } else if (imagePath == "catalog-blank") {
-            Box(Modifier.fillMaxSize().background(MissyColors.raised))
-        } else {
-            Box(Modifier.fillMaxSize().background(MissyColors.sunken))
+        } else when (placeholder) {
+            CardPreviewPlaceholder.SAMPLE_CARD -> FictionalCardArt(Modifier.fillMaxSize())
+            CardPreviewPlaceholder.BLANK_PAPER -> Box(Modifier.fillMaxSize().background(MissyColors.raised))
+            CardPreviewPlaceholder.NONE -> Box(Modifier.fillMaxSize().background(MissyColors.sunken))
         }
         if (scanning) {
             Box(Modifier.fillMaxWidth().height(2.dp).background(MissyColors.textPrimary.copy(alpha = 0.3f)))

@@ -382,7 +382,11 @@ internal class ContactEditorController(
 
     private fun startRecognition(file: File, source: CardScanSource) {
         val ed = state ?: return
-        cancelScan(clearScan = false)
+        val previous = scanPhoto
+        scanJob?.cancel()
+        scanJob = null
+        scanAttempt++
+        if (previous != null && previous.absolutePath != file.absolutePath) CardOcrFiles.delete(previous)
         scanPhoto = file
         val attempt = scanAttempt
         state = ed.copy(scan = CardScanView(CardScanPhase.RECOGNIZING, source = source, progress = 0.08f, imagePath = file.absolutePath))
