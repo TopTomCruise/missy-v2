@@ -236,7 +236,7 @@ class ArmedRepositoryTest {
     }
 
     @Test
-    fun `待錄不送任何行程資料到雲端，日誌不記標題`() = runBlocking {
+    fun `未接行程判斷端點時不呼叫上傳修改草稿等其他雲端，日誌不記標題`() = runBlocking {
         assertTrue(repository.enableArmed())
         repository.toggleArmedEvent("work|ev1|0", true)
         clock.now = Instant.parse("2026-12-18T06:00:00Z").toEpochMilli()

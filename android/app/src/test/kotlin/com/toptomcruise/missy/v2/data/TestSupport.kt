@@ -7,6 +7,10 @@ import com.toptomcruise.missy.v2.AttachmentState
 import com.toptomcruise.missy.v2.BrandFact
 import com.toptomcruise.missy.v2.CallJudgementResponse
 import com.toptomcruise.missy.v2.CallJudgementResult
+import com.toptomcruise.missy.v2.CalendarEventJudgementRequest
+import com.toptomcruise.missy.v2.CalendarEventJudgementResponse
+import com.toptomcruise.missy.v2.CalendarEventJudgementResult
+import com.toptomcruise.missy.v2.CalendarEventVerdict
 import com.toptomcruise.missy.v2.Draft
 import com.toptomcruise.missy.v2.GmailConnection
 import com.toptomcruise.missy.v2.GmailConnectionState
@@ -223,6 +227,23 @@ class FakeCloudApi : CloudApi {
     var judgementResponse: () -> CallJudgementResponse = {
         CallJudgementResponse.newBuilder().setResult(CallJudgementResult.CALL_JUDGEMENT_RESULT_BUSINESS).build()
     }
+    data class CalendarJudgementCall(val request: CalendarEventJudgementRequest)
+    val calendarJudgementCalls = mutableListOf<CalendarJudgementCall>()
+    var calendarJudgementFailure: Exception? = null
+    var calendarJudgementActive = 0
+    var calendarJudgementMaxActive = 0
+    var calendarJudgementResponse: suspend (CalendarEventJudgementRequest) -> CalendarEventJudgementResponse = { request ->
+        CalendarEventJudgementResponse.newBuilder()
+            .addAllResults(
+                request.eventsList.map { event ->
+                    CalendarEventJudgementResult.newBuilder()
+                        .setOccurrenceKey(event.occurrenceKey)
+                        .setVerdict(CalendarEventVerdict.CALENDAR_EVENT_VERDICT_UNCERTAIN)
+                        .build()
+                },
+            )
+            .build()
+    }
     val receivedIds = mutableListOf<String>()
     var uploadResponse: (UploadCall) -> SegmentUploadResponse = { error("沒有設定上傳回應") }
     var draft: Draft? = null
@@ -406,6 +427,21 @@ class FakeCloudApi : CloudApi {
         failIfExpired()
         judgementCalls += JudgementCall(recordingId, audio)
         return judgementResponse()
+    }
+
+    override suspend fun judgeCalendarEvents(request: CalendarEventJudgementRequest): CalendarEventJudgementResponse {
+        failIfExpired()
+        synchronized(this@FakeCloudApi) {
+            calendarJudgementCalls += CalendarJudgementCall(request)
+            calendarJudgementActive++
+            calendarJudgementMaxActive = maxOf(calendarJudgementMaxActive, calendarJudgementActive)
+        }
+        try {
+            calendarJudgementFailure?.let { throw it }
+            return calendarJudgementResponse(request)
+        } finally {
+            synchronized(this@FakeCloudApi) { calendarJudgementActive-- }
+        }
     }
 
     override suspend fun createDraft(

@@ -70,4 +70,40 @@ class ArmedScreenshotTest {
         }
         println("Armed screenshots: ${out.absolutePath}")
     }
+
+    @Test
+    fun captureJudgementStates() {
+        compose.setContent {
+            val density = LocalDensity.current
+            CompositionLocalProvider(LocalDensity provides Density(density.density, scale.floatValue)) {
+                T1CatalogApp(state.value)
+            }
+        }
+        val out = File("build/reports/armed-258").apply { mkdirs() }
+        listOf(T1StateId.ARM_B2, T1StateId.ARM_B4, T1StateId.ARM_B12).forEach { id ->
+            state.value = id
+            listOf(1f, 1.3f).forEach { fontScale ->
+                scale.floatValue = fontScale
+                shadowOf(Looper.getMainLooper()).idle()
+                compose.waitForIdle()
+                val view = compose.activity.window.decorView
+                assertTrue("${id.name} 畫面還沒有尺寸", view.width > 0 && view.height > 0)
+                val bitmap = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
+                compose.runOnUiThread { view.draw(Canvas(bitmap)) }
+                val name = when (id) {
+                    T1StateId.ARM_B2 -> "B2"
+                    T1StateId.ARM_B4 -> "B4"
+                    T1StateId.ARM_B12 -> "B12"
+                    else -> id.name
+                }
+                File(out, "$name-${(fontScale * 100).toInt()}.png").outputStream().use { stream ->
+                    bitmap.compress(Bitmap.CompressFormat.PNG, 100, stream)
+                }
+            }
+        }
+        listOf("B2", "B4", "B12").forEach { name ->
+            listOf("100", "130").forEach { size -> assertTrue("$name-$size.png 沒有產生", File(out, "$name-$size.png").isFile) }
+        }
+        println("Armed judgement screenshots: ${out.absolutePath}")
+    }
 }

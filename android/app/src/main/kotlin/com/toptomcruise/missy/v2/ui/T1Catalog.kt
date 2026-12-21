@@ -134,7 +134,7 @@ internal fun catalogUi(id: T1StateId): T1Ui {
             id == T1StateId.G2 || id == T1StateId.G4 -> T1Screen.Settings
             id in setOf(T1StateId.CAL10, T1StateId.CAL11, T1StateId.CAL12, T1StateId.CAL13) -> T1Screen.Settings
             id == T1StateId.ARM_A1 || id == T1StateId.ARM_A2 -> T1Screen.Home
-            id in setOf(T1StateId.ARM_B1, T1StateId.ARM_B4, T1StateId.ARM_B5, T1StateId.ARM_B6, T1StateId.ARM_B7, T1StateId.ARM_B8, T1StateId.ARM_B9, T1StateId.ARM_B11, T1StateId.ARM_B13) -> T1Screen.Armed
+            id in setOf(T1StateId.ARM_B1, T1StateId.ARM_B2, T1StateId.ARM_B4, T1StateId.ARM_B5, T1StateId.ARM_B6, T1StateId.ARM_B7, T1StateId.ARM_B8, T1StateId.ARM_B9, T1StateId.ARM_B11, T1StateId.ARM_B12, T1StateId.ARM_B13) -> T1Screen.Armed
             else -> T1Screen.Draft
         },
         callHelper = callHelper?.first ?: CallHelperView(),
@@ -334,10 +334,12 @@ private val armE3 = armedRow("e3", "每週進度會議", "15:00–15:30\u00A0·\
 private val armE4 = armedRow("e4", "晚間聚餐", "19:00–20:00\u00A0·\u00A0工作", false)
 private fun armedCatalogFixture(id: T1StateId): ArmedPageUi = when (id) {
     T1StateId.ARM_A2 -> ArmedPageUi(enabled = true); T1StateId.ARM_B1 -> ArmedPageUi(enabled = false)
+    T1StateId.ARM_B2 -> ArmedPageUi(enabled = true, judging = true)
     T1StateId.ARM_B4 -> ArmedPageUi(enabled = true, attention = listOf(armE5), willRecord = listOf(armE2, armE3, armE6), others = listOf(armE4))
     T1StateId.ARM_B5 -> ArmedPageUi(enabled = true, attention = listOf(armE5), willRecord = listOf(armE3, armE6), others = listOf(armE2.copy(checked = false), armE4))
     T1StateId.ARM_B6 -> ArmedPageUi(blocker = ArmedBlocker.MICROPHONE); T1StateId.ARM_B7 -> ArmedPageUi(blocker = ArmedBlocker.NOTIFICATIONS)
     T1StateId.ARM_B8 -> ArmedPageUi(blocker = ArmedBlocker.CALENDAR); T1StateId.ARM_B9 -> ArmedPageUi(blocker = ArmedBlocker.CALENDAR_SELECTION)
+    T1StateId.ARM_B12 -> ArmedPageUi(enabled = true, modelOffline = true, attention = listOf(armE2.copy(checked = false), armE5, armE6.copy(checked = false), armE4), willRecord = listOf(armE3))
     T1StateId.ARM_B13 -> ArmedPageUi(enabled = true, others = listOf(armE4)); else -> ArmedPageUi()
 }
 

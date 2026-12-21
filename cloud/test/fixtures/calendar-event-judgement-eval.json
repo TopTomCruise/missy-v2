@@ -1,0 +1,294 @@
+{
+  "name": "calendar-event-judgement-eval",
+  "note": "上線前真模型評測用的虛構行程標題集：業務、私人、模糊各 12 筆（共 36 筆），所有名稱與行程皆為虛構。只送標題與起訖時間，不送其他行事曆欄位。",
+  "cases": [
+    {
+      "id": "business-01",
+      "category": "business",
+      "title": "拜訪晴禾選品・五店擴點討論",
+      "startMs": 1797517200000,
+      "endMs": 1797520800000,
+      "expected": "business"
+    },
+    {
+      "id": "business-02",
+      "category": "business",
+      "title": "泓宇科技・年度提案",
+      "startMs": 1797519000000,
+      "endMs": 1797522600000,
+      "expected": "business"
+    },
+    {
+      "id": "business-03",
+      "category": "business",
+      "title": "采盟實業・合作洽談",
+      "startMs": 1797520800000,
+      "endMs": 1797524400000,
+      "expected": "business"
+    },
+    {
+      "id": "business-04",
+      "category": "business",
+      "title": "沐光設計・合約條款確認",
+      "startMs": 1797522600000,
+      "endMs": 1797526200000,
+      "expected": "business"
+    },
+    {
+      "id": "business-05",
+      "category": "business",
+      "title": "山嵐咖啡・POS 導入會議",
+      "startMs": 1797524400000,
+      "endMs": 1797528000000,
+      "expected": "business"
+    },
+    {
+      "id": "business-06",
+      "category": "business",
+      "title": "禾豐物流・報價單討論",
+      "startMs": 1797526200000,
+      "endMs": 1797529800000,
+      "expected": "business"
+    },
+    {
+      "id": "business-07",
+      "category": "business",
+      "title": "澄心牙醫聯盟・預約系統提案",
+      "startMs": 1797528000000,
+      "endMs": 1797531600000,
+      "expected": "business"
+    },
+    {
+      "id": "business-08",
+      "category": "business",
+      "title": "朗讀文創・年度續約",
+      "startMs": 1797529800000,
+      "endMs": 1797533400000,
+      "expected": "business"
+    },
+    {
+      "id": "business-09",
+      "category": "business",
+      "title": "北川食品・通路合作會議",
+      "startMs": 1797531600000,
+      "endMs": 1797535200000,
+      "expected": "business"
+    },
+    {
+      "id": "business-10",
+      "category": "business",
+      "title": "築間空間・裝修專案週會",
+      "startMs": 1797533400000,
+      "endMs": 1797537000000,
+      "expected": "business"
+    },
+    {
+      "id": "business-11",
+      "category": "business",
+      "title": "雲杉軟體・導入訪談",
+      "startMs": 1797535200000,
+      "endMs": 1797538800000,
+      "expected": "business"
+    },
+    {
+      "id": "business-12",
+      "category": "business",
+      "title": "明德會計師事務所・發票流程討論",
+      "startMs": 1797537000000,
+      "endMs": 1797540600000,
+      "expected": "business"
+    },
+    {
+      "id": "not-business-01",
+      "category": "not_business",
+      "title": "晚間聚餐",
+      "startMs": 1797538800000,
+      "endMs": 1797540600000,
+      "expected": "not_business"
+    },
+    {
+      "id": "not-business-02",
+      "category": "not_business",
+      "title": "牙醫回診",
+      "startMs": 1797540600000,
+      "endMs": 1797542400000,
+      "expected": "not_business"
+    },
+    {
+      "id": "not-business-03",
+      "category": "not_business",
+      "title": "接小孩放學",
+      "startMs": 1797542400000,
+      "endMs": 1797544200000,
+      "expected": "not_business"
+    },
+    {
+      "id": "not-business-04",
+      "category": "not_business",
+      "title": "家庭日",
+      "startMs": 1797544200000,
+      "endMs": 1797546000000,
+      "expected": "not_business"
+    },
+    {
+      "id": "not-business-05",
+      "category": "not_business",
+      "title": "健身房運動",
+      "startMs": 1797546000000,
+      "endMs": 1797547800000,
+      "expected": "not_business"
+    },
+    {
+      "id": "not-business-06",
+      "category": "not_business",
+      "title": "和朋友喝咖啡",
+      "startMs": 1797547800000,
+      "endMs": 1797549600000,
+      "expected": "not_business"
+    },
+    {
+      "id": "not-business-07",
+      "category": "not_business",
+      "title": "看電影",
+      "startMs": 1797549600000,
+      "endMs": 1797551400000,
+      "expected": "not_business"
+    },
+    {
+      "id": "not-business-08",
+      "category": "not_business",
+      "title": "週末露營",
+      "startMs": 1797551400000,
+      "endMs": 1797553200000,
+      "expected": "not_business"
+    },
+    {
+      "id": "not-business-09",
+      "category": "not_business",
+      "title": "長輩生日聚餐",
+      "startMs": 1797553200000,
+      "endMs": 1797555000000,
+      "expected": "not_business"
+    },
+    {
+      "id": "not-business-10",
+      "category": "not_business",
+      "title": "個人理髮",
+      "startMs": 1797555000000,
+      "endMs": 1797556800000,
+      "expected": "not_business"
+    },
+    {
+      "id": "not-business-11",
+      "category": "not_business",
+      "title": "銀行個人存款",
+      "startMs": 1797556800000,
+      "endMs": 1797558600000,
+      "expected": "not_business"
+    },
+    {
+      "id": "not-business-12",
+      "category": "not_business",
+      "title": "私人瑜珈課",
+      "startMs": 1797558600000,
+      "endMs": 1797560400000,
+      "expected": "not_business"
+    },
+    {
+      "id": "uncertain-01",
+      "category": "uncertain",
+      "title": "小林",
+      "startMs": 1797560400000,
+      "endMs": 1797562200000,
+      "expected": "uncertain"
+    },
+    {
+      "id": "uncertain-02",
+      "category": "uncertain",
+      "title": "下午茶",
+      "startMs": 1797562200000,
+      "endMs": 1797564000000,
+      "expected": "uncertain"
+    },
+    {
+      "id": "uncertain-03",
+      "category": "uncertain",
+      "title": "討論",
+      "startMs": 1797564000000,
+      "endMs": 1797565800000,
+      "expected": "uncertain"
+    },
+    {
+      "id": "uncertain-04",
+      "category": "uncertain",
+      "title": "線上會議",
+      "startMs": 1797565800000,
+      "endMs": 1797567600000,
+      "expected": "uncertain"
+    },
+    {
+      "id": "uncertain-05",
+      "category": "uncertain",
+      "title": "週會",
+      "startMs": 1797567600000,
+      "endMs": 1797569400000,
+      "expected": "uncertain"
+    },
+    {
+      "id": "uncertain-06",
+      "category": "uncertain",
+      "title": "午餐",
+      "startMs": 1797569400000,
+      "endMs": 1797571200000,
+      "expected": "uncertain"
+    },
+    {
+      "id": "uncertain-07",
+      "category": "uncertain",
+      "title": "聊聊",
+      "startMs": 1797571200000,
+      "endMs": 1797573000000,
+      "expected": "uncertain"
+    },
+    {
+      "id": "uncertain-08",
+      "category": "uncertain",
+      "title": "拿東西",
+      "startMs": 1797573000000,
+      "endMs": 1797574800000,
+      "expected": "uncertain"
+    },
+    {
+      "id": "uncertain-09",
+      "category": "uncertain",
+      "title": "例行會議",
+      "startMs": 1797574800000,
+      "endMs": 1797576600000,
+      "expected": "uncertain"
+    },
+    {
+      "id": "uncertain-10",
+      "category": "uncertain",
+      "title": "電話",
+      "startMs": 1797576600000,
+      "endMs": 1797578400000,
+      "expected": "uncertain"
+    },
+    {
+      "id": "uncertain-11",
+      "category": "uncertain",
+      "title": "拜訪",
+      "startMs": 1797578400000,
+      "endMs": 1797580200000,
+      "expected": "uncertain"
+    },
+    {
+      "id": "uncertain-12",
+      "category": "uncertain",
+      "title": "確認",
+      "startMs": 1797580200000,
+      "endMs": 1797582000000,
+      "expected": "uncertain"
+    }
+  ]
+}

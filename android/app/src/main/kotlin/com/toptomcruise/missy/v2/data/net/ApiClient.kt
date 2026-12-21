@@ -2,6 +2,8 @@ package com.toptomcruise.missy.v2.data.net
 
 import com.toptomcruise.missy.v2.BrandAssignmentResult
 import com.toptomcruise.missy.v2.CallJudgementResponse
+import com.toptomcruise.missy.v2.CalendarEventJudgementRequest
+import com.toptomcruise.missy.v2.CalendarEventJudgementResponse
 import com.toptomcruise.missy.v2.BrandFactMutationResult
 import com.toptomcruise.missy.v2.DealList
 import com.toptomcruise.missy.v2.DealMutationResult
@@ -66,6 +68,9 @@ interface CloudApi {
     /** `POST /v1/recordings/{recordingId}/call-judgement`：body 是第一段原始 WAV，只回三種結果之一。 */
     suspend fun judgeCall(recordingId: String, audio: ByteArray): CallJudgementResponse =
         throw ApiException("unsupported_action", 400, "這個版本還不能判斷通話")
+    /** `POST /v1/calendar/event-judgements`：只送今天行程標題與起訖時間與最近選擇例子。 */
+    suspend fun judgeCalendarEvents(request: CalendarEventJudgementRequest): CalendarEventJudgementResponse =
+        throw ApiException("unsupported_action", 400, "這個版本還不能判斷行程")
     suspend fun createDraft(
         recordingId: String,
         brandId: String,
@@ -137,8 +142,8 @@ class ApiClient(
     /** 草稿與改寫要等模型串流整場會議；其他請求維持原本的 180 秒。 */
     private val longReadHttp = http.newBuilder().readTimeout(300, TimeUnit.SECONDS).build()
     /**
-     * 票 #233：判斷請求的總期限 20 秒（連線到讀完整份回應），且不跟隨任何轉址。
-     * 只套在這一個請求；其他 API 的逾時與轉址行為不變。
+     * 票 #233／#258：判斷請求的總期限 20 秒（連線到讀完整份回應），且不跟隨任何轉址。
+     * 只套在通話與行程兩個判斷請求；其他 API 的逾時與轉址行為不變。
      */
     private val judgementHttp = http.newBuilder()
         .callTimeout(JUDGEMENT_DEADLINE_MS, TimeUnit.MILLISECONDS)
@@ -193,14 +198,27 @@ class ApiClient(
 
     override suspend fun judgeCall(recordingId: String, audio: ByteArray): CallJudgementResponse = withContext(Dispatchers.IO) {
         // 只帶第一段原始音檔與既有登入憑證；不帶姓名、號碼、聯絡人或時間範圍標頭。
-        val startedAtNs = System.nanoTime()
-        val response = try {
-            execute(
-                request("/v1/recordings/$recordingId/call-judgement").post(audio.toRequestBody(audioMedia)),
-                judgementHttp,
+        val response = executeJudgement(
+            request("/v1/recordings/$recordingId/call-judgement").post(audio.toRequestBody(audioMedia)),
+        )
+        CallJudgementResponse.newBuilder().also { ProtoJson.parseInto(response, it) }.build()
+    }
+
+    override suspend fun judgeCalendarEvents(request: CalendarEventJudgementRequest): CalendarEventJudgementResponse =
+        withContext(Dispatchers.IO) {
+            // 請求本文是契約 proto JSON：只有 events（occurrenceKey、title、startMs、endMs）與 examples（title、record）。
+            val response = executeJudgement(
+                request("/v1/calendar/event-judgements").post(ProtoJson.write(request).toRequestBody(jsonMedia)),
             )
+            CalendarEventJudgementResponse.newBuilder().also { ProtoJson.parseInto(response, it) }.build()
+        }
+
+    /** 判斷請求共用 20 秒總期限與不跟隨轉址；到期限被 OkHttp 取消時一律算逾時。 */
+    private fun executeJudgement(builder: Request.Builder): String {
+        val startedAtNs = System.nanoTime()
+        return try {
+            execute(builder, judgementHttp)
         } catch (failure: ApiException) {
-            // OkHttp 的總期限取消讀取時可能丟一般 IOException；整通已走到 20 秒期限就一律算逾時。
             if (!failure.isTimeout && failure.code == ApiException.CODE_NETWORK &&
                 System.nanoTime() - startedAtNs >= JUDGEMENT_DEADLINE_MS * 1_000_000L - 250_000_000L
             ) {
@@ -208,7 +226,6 @@ class ApiClient(
             }
             throw failure
         }
-        CallJudgementResponse.newBuilder().also { ProtoJson.parseInto(response, it) }.build()
     }
 
     override suspend fun createDraft(
@@ -416,7 +433,7 @@ class ApiClient(
         ?: ApiException.DEFAULT_PROCESSING_RETRY_MS
 
     companion object {
-        /** 判斷請求的總期限：連線到讀完整份回應；只套在 call-judgement。 */
+        /** 判斷請求的總期限：連線到讀完整份回應；只套在通話判斷與行程判斷。 */
         const val JUDGEMENT_DEADLINE_MS = 20_000L
 
         private const val BEARER = "Bearer "
