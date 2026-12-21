@@ -206,6 +206,11 @@ fun Vault.rememberTestDatabase(database: MissyDatabase) {
     testVaultDatabases[this] = database
 }
 
+/** 測試用：直接在這個 Vault 的 SQLite 連線執行 SQL（例如建立觸發器驗交易回滾）。 */
+fun MissyDatabase.executeSqlForTest(sql: String) {
+    checkNotNull(testDrivers[this]) { "這個資料庫不是 testDatabase() 建的" }.execute(null, sql, 0)
+}
+
 fun tempDir(): java.io.File = TestDatabaseDirs.newDir("tmp-")
 
 class FixedClock(var now: Long = 1_700_000_000_000L) : Clock {

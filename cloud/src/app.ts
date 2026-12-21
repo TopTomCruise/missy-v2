@@ -824,6 +824,9 @@ export function createApp(overrides: Partial<AppDeps> = {}): Hono<AppEnv> {
       if (request.examples.length > MAX_EVENT_JUDGEMENT_EXAMPLES) {
         throw ApiError.badRequest(`例子最多 ${MAX_EVENT_JUDGEMENT_EXAMPLES} 筆`);
       }
+      for (const item of request.examples) {
+        if (item.title.trim().length === 0) throw ApiError.badRequest("例子標題格式不正確");
+      }
       const seen = new Set<string>();
       const events: CalendarEventJudgementInputEvent[] = [];
       for (const item of request.events) {
@@ -832,9 +835,10 @@ export function createApp(overrides: Partial<AppDeps> = {}): Hono<AppEnv> {
         if (item.occurrenceKey.trim().length === 0 || seen.has(item.occurrenceKey)) {
           throw ApiError.badRequest("行程識別格式不正確");
         }
+        if (item.title.trim().length === 0) throw ApiError.badRequest("行程標題格式不正確");
         if (
           !Number.isSafeInteger(startMs) ||
-          startMs < 0 ||
+          startMs <= 0 ||
           !Number.isSafeInteger(endMs) ||
           endMs <= startMs
         ) {

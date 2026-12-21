@@ -8,6 +8,7 @@ import java.time.*
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.sync.*
+import kotlinx.coroutines.withTimeoutOrNull
 import org.json.*
 enum class ArmedBlocker { MICROPHONE, NOTIFICATIONS, CALENDAR, CALENDAR_SELECTION }; enum class ArmedUnrecordedReason { READ_FAILED, LATE, RESTRICTED }
 enum class ArmedEventVerdict { BUSINESS, NOT_BUSINESS, UNCERTAIN }
@@ -54,8 +55,7 @@ internal class ArmedStore(private val vault: Vault) {
         return (0 until arr.length()).mapNotNull { i ->
             val item = arr.optJSONObject(i) ?: return@mapNotNull null
             if (!item.has("title") || !item.has("record") || !item.has("atMs")) return@mapNotNull null
-            val title = item.optString("title", null) ?: return@mapNotNull null
-            ExampleRecord(title, item.optBoolean("record", false), item.optLong("atMs", 0L))
+            ExampleRecord(item.optString("title"), item.optBoolean("record", false), item.optLong("atMs", 0L))
         }.take(MAX_EXAMPLES)
     }
     fun addExample(title: String, record: Boolean, atMs: Long) {
@@ -96,7 +96,7 @@ internal class ArmedStore(private val vault: Vault) {
 internal class ArmedRecordingCoordinator(
     private val vault: Vault, private val clock: Clock, private val zone: () -> ZoneId, private val calendar: ArmedCalendar,
     private val permissions: ArmedPermissions, private val alarms: ArmedAlarms, private val notifier: ArmedNotifier, private val service: ArmedService,
-    private val judge: ArmedEventJudge? = null,
+    private val judge: ArmedEventJudge? = null, private val judgementTimeoutMs: Long = JUDGEMENT_TIMEOUT_MS,
 ) {
     private val store = ArmedStore(vault); private val lock = Any(); private val alarmMutex = Mutex(); private val judgementMutex = Mutex()
     private val _revision = MutableStateFlow(0L); val revision: StateFlow<Long> = _revision.asStateFlow()
@@ -142,11 +142,11 @@ internal class ArmedRecordingCoordinator(
         if (judge == null || store.judgedDay() == date.toString()) return
         val choices = store.choices(date); val series = store.series()
         val events = todayEvents(calendar.events(), nowMs).filter { event ->
-            val key = event.storageString(); !choices.containsKey(key) && seriesKey(event)?.let { series.containsKey(it) } != true
+            val key = event.storageString(); event.title.isNotBlank() && !choices.containsKey(key) && seriesKey(event)?.let { series.containsKey(it) } != true
         }.take(ArmedStore.MAX_EVENTS)
         if (events.isEmpty()) return
         pendingEvents = events.map { ArmedJudgeEvent(it.storageString(), it.title, it.startMs, it.endMs) }
-        pendingExamples = store.examples().take(ArmedStore.MAX_EXAMPLES)
+        pendingExamples = store.examples().filter { it.title.isNotBlank() }.take(ArmedStore.MAX_EXAMPLES)
         pendingDate = date; judging = true; modelOffline = false; judgementToken++
     }
     private fun invalidateJudgementLocked() { judging = false; pendingEvents = emptyList(); pendingExamples = emptyList(); pendingDate = null; judgementToken++ }
@@ -158,11 +158,22 @@ internal class ArmedRecordingCoordinator(
     suspend fun runJudgement() {
         val client = judge ?: return
         judgementMutex.withLock {
+            val now = clock.nowMs()
             val request = synchronized(lock) {
                 if (!judging || pendingEvents.isEmpty() || pendingDate == null) return
-                JudgementRequest(judgementToken, pendingDate!!, pendingEvents, pendingExamples)
+                if (!activeLocked(now) || blockerNow() != null || localDate(now) != pendingDate) { invalidateJudgementLocked(); bump(); return }
+                val choices = store.choices(pendingDate!!); val series = store.series()
+                val current = todayEvents(calendar.events(), now).associateBy { it.storageString() }
+                val valid = pendingEvents.filter { sent ->
+                    val event = current[sent.occurrenceKey] ?: return@filter false
+                    event.title == sent.title && event.startMs == sent.startMs && event.endMs == sent.endMs &&
+                        !choices.containsKey(sent.occurrenceKey) && seriesKey(event)?.let { series.containsKey(it) } != true
+                }
+                if (valid.isEmpty()) { judging = false; pendingEvents = emptyList(); pendingExamples = emptyList(); pendingDate = null; bump(); return }
+                pendingEvents = valid
+                JudgementRequest(judgementToken, pendingDate!!, valid, pendingExamples)
             }
-            val outcome = try { client.judge(request.events, request.examples) } catch (cancelled: CancellationException) { throw cancelled } catch (_: Exception) { null }
+            val outcome = try { withTimeoutOrNull(judgementTimeoutMs) { client.judge(request.events, request.examples) } } catch (cancelled: CancellationException) { throw cancelled } catch (_: Exception) { null }
             val stillCurrent = synchronized(lock) { judging && judgementToken == request.token }
             if (!stillCurrent) return
             if (outcome == null) {
@@ -187,22 +198,27 @@ internal class ArmedRecordingCoordinator(
                 }
                 val results = outcome.associate { it.occurrenceKey to it.verdict }
                 val freshEvents = todayEvents(calendar.events(), freshNow).associateBy { it.storageString() }
-                val choices = store.choices(request.date).toMutableMap(); val series = store.series().toMutableMap()
-                var choicesChanged = false; var seriesChanged = false
-                for (sent in request.events) {
-                    val current = freshEvents[sent.occurrenceKey] ?: continue
-                    if (current.title != sent.title || current.startMs != sent.startMs || current.endMs != sent.endMs) continue
-                    val key = current.storageString(); val sKey = seriesKey(current)
-                    if (choices.containsKey(key) || (sKey != null && series.containsKey(sKey))) continue
-                    when (results[sent.occurrenceKey] ?: ArmedEventVerdict.UNCERTAIN) {
-                        ArmedEventVerdict.BUSINESS -> if (sKey != null) { series[sKey] = true; seriesChanged = true } else { choices[key] = true; choicesChanged = true }
-                        ArmedEventVerdict.NOT_BUSINESS -> if (sKey != null) { series[sKey] = false; seriesChanged = true } else { choices[key] = false; choicesChanged = true }
-                        ArmedEventVerdict.UNCERTAIN -> Unit
+                try {
+                    vault.transactionResult {
+                        val choices = store.choices(request.date).toMutableMap(); val series = store.series(); var changed = false
+                        for (sent in request.events) {
+                            val current = freshEvents[sent.occurrenceKey] ?: continue
+                            if (current.title != sent.title || current.startMs != sent.startMs || current.endMs != sent.endMs) continue
+                            val key = current.storageString(); val sKey = seriesKey(current)
+                            if (choices.containsKey(key) || (sKey != null && series.containsKey(sKey))) continue
+                            when (results[sent.occurrenceKey] ?: ArmedEventVerdict.UNCERTAIN) {
+                                ArmedEventVerdict.BUSINESS -> { choices[key] = true; changed = true }
+                                ArmedEventVerdict.NOT_BUSINESS -> { choices[key] = false; changed = true }
+                                ArmedEventVerdict.UNCERTAIN -> Unit
+                            }
+                        }
+                        if (changed) store.saveChoices(request.date, choices)
+                        store.setJudgedDay(request.date)
                     }
+                } catch (_: Exception) {
+                    judging = false; pendingEvents = emptyList(); pendingExamples = emptyList(); pendingDate = null
+                    scheduleFromCurrent(freshNow, calendar.events()); bump(); return
                 }
-                if (choicesChanged) store.saveChoices(request.date, choices)
-                if (seriesChanged) store.saveSeries(series)
-                store.setJudgedDay(request.date)
                 judging = false; modelOffline = false; pendingEvents = emptyList(); pendingExamples = emptyList(); pendingDate = null
                 scheduleFromCurrent(freshNow, calendar.events()); bump()
             }
@@ -213,12 +229,17 @@ internal class ArmedRecordingCoordinator(
     fun toggle(occurrenceKey: String, checked: Boolean, nowMs: Long): String? = synchronized(lock) {
         val event = if (activeLocked(nowMs)) todayEvents(calendar.events(), nowMs).firstOrNull { it.storageString() == occurrenceKey } else null
         if (event == null) null else {
-            val date = localDate(nowMs); val choices = store.choices(date).toMutableMap(); choices[occurrenceKey] = checked
-            store.saveChoices(date, choices); seriesKey(event)?.let { store.setSeries(it, checked) }; store.addExample(event.title, checked, nowMs); scheduleFromCurrent(nowMs, calendar.events()); bump(); event.title
+            vault.transaction {
+                val date = localDate(nowMs); val choices = store.choices(date).toMutableMap(); choices[occurrenceKey] = checked
+                store.saveChoices(date, choices); seriesKey(event)?.let { store.setSeries(it, checked) }
+                if (event.title.isNotBlank()) store.addExample(event.title, checked, nowMs)
+            }
+            scheduleFromCurrent(nowMs, calendar.events()); bump(); event.title
         }
     }
     fun reschedule(nowMs: Long) = synchronized(lock) {
-        if (activeLocked(nowMs) && blockerNow() == null) { scheduleFromCurrent(nowMs, calendar.events()); bump() } else if (store.until() != null) alarms.cancel()
+        if (activeLocked(nowMs) && blockerNow() == null) { scheduleFromCurrent(nowMs, calendar.events()); bump() }
+        else { if (store.until() != null) alarms.cancel(); if (judging) { invalidateJudgementLocked(); bump() } }
     }
     fun canAutoStart(meetingKey: String, nowMs: Long): Boolean = synchronized(lock) {
         if (meetingKey.isBlank() || !activeLocked(nowMs) || blockerNow() != null) return@synchronized false
@@ -299,5 +320,5 @@ internal class ArmedRecordingCoordinator(
     }
     private fun meta(event: CalendarEvent): String = "${NextEventFormat.timeLabel(event.startMs, event.endMs, zone())}\u00A0·\u00A0${calendar.calendarName(event.calendarId)}"
     private fun localDate(nowMs: Long): LocalDate = localDateOf(nowMs); private fun localDateOf(ms: Long): LocalDate = Instant.ofEpochMilli(ms).atZone(zone()).toLocalDate()
-    companion object { const val GRACE_MS = 2 * 60 * 1000L }
+    companion object { const val GRACE_MS = 2 * 60 * 1000L; const val JUDGEMENT_TIMEOUT_MS = 20_000L }
 }

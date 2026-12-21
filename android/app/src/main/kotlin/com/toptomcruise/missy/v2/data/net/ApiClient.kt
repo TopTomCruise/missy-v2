@@ -25,12 +25,18 @@ import com.toptomcruise.missy.v2.data.auth.SESSION_HEADER
 import com.toptomcruise.missy.v2.data.auth.SessionWatch
 import com.toptomcruise.missy.v2.data.draft.MutationRoute
 import com.toptomcruise.missy.v2.data.draft.PendingMutation
+import kotlin.coroutines.resume
+import kotlin.coroutines.resumeWithException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
+import okhttp3.Call
+import okhttp3.Callback
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
+import okhttp3.Response
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.IOException
@@ -135,6 +141,8 @@ class ApiClient(
     private val http: OkHttpClient = defaultHttp(),
     /** 帶登入的請求回來時回報（延長或 401）；沒接就不管，例如登入用的那條連線。 */
     private val sessions: SessionWatch? = null,
+    /** 判斷請求總期限；正式路徑固定 20 秒，測試注入較短期限驗整份回應逾時。 */
+    private val judgementDeadlineMs: Long = JUDGEMENT_DEADLINE_MS,
 ) : CloudApi {
     private val base = baseUrl.trimEnd('/')
     private val jsonMedia = "application/json; charset=utf-8".toMediaType()
@@ -146,7 +154,7 @@ class ApiClient(
      * 只套在通話與行程兩個判斷請求；其他 API 的逾時與轉址行為不變。
      */
     private val judgementHttp = http.newBuilder()
-        .callTimeout(JUDGEMENT_DEADLINE_MS, TimeUnit.MILLISECONDS)
+        .callTimeout(judgementDeadlineMs, TimeUnit.MILLISECONDS)
         .followRedirects(false)
         .followSslRedirects(false)
         .build()
@@ -213,14 +221,30 @@ class ApiClient(
             CalendarEventJudgementResponse.newBuilder().also { ProtoJson.parseInto(response, it) }.build()
         }
 
-    /** 判斷請求共用 20 秒總期限與不跟隨轉址；到期限被 OkHttp 取消時一律算逾時。 */
-    private fun executeJudgement(builder: Request.Builder): String {
-        val startedAtNs = System.nanoTime()
+    /** 判斷請求共用 20 秒總期限與不跟隨轉址；可隨 coroutine 取消 OkHttp call，到期限一律算逾時。 */
+    private suspend fun executeJudgement(builder: Request.Builder): String {
+        val request = builder.build(); val sent = signedToken(request); val startedAtNs = System.nanoTime(); val call = judgementHttp.newCall(request)
         return try {
-            execute(builder, judgementHttp)
+            suspendCancellableCoroutine { continuation ->
+                continuation.invokeOnCancellation { call.cancel() }
+                call.enqueue(object : Callback {
+                    override fun onFailure(call: Call, e: IOException) {
+                        if (!continuation.isCancelled) continuation.resumeWithException(ioFailure(e))
+                    }
+                    override fun onResponse(call: Call, response: Response) {
+                        if (continuation.isCancelled) { response.close(); return }
+                        try {
+                            val text = readResponse(response, sent)
+                            if (continuation.isActive) continuation.resume(text)
+                        } catch (failure: Throwable) {
+                            if (continuation.isActive) continuation.resumeWithException(failure)
+                        }
+                    }
+                })
+            }
         } catch (failure: ApiException) {
             if (!failure.isTimeout && failure.code == ApiException.CODE_NETWORK &&
-                System.nanoTime() - startedAtNs >= JUDGEMENT_DEADLINE_MS * 1_000_000L - 250_000_000L
+                System.nanoTime() - startedAtNs >= judgementDeadlineMs * 1_000_000L - 250_000_000L
             ) {
                 throw ApiException.timeout(failure)
             }
@@ -376,30 +400,26 @@ class ApiClient(
     private fun unauthenticated(path: String): Request.Builder =
         Request.Builder().url(base + path).header("accept", "application/json")
 
+    private fun signedToken(request: Request): String? = request.header("authorization")
+        ?.takeIf { it.startsWith(BEARER) }?.removePrefix(BEARER)?.takeIf { it.isNotEmpty() }
+
+    private fun readResponse(response: Response, sent: String?): String = try {
+        response.use {
+            val text = it.body?.string().orEmpty()
+            // 延長或過期都在這個邊界決定；斷網與登入失敗不會走到這裡。
+            sent?.let { token -> sessions?.observed(token, it.code, it.header(SESSION_HEADER)) }
+            if (!it.isSuccessful) throw parseError(it.code, text)
+            text
+        }
+    } catch (failure: IOException) {
+        // 總期限可能在讀回應本文時到點（判斷請求的 20 秒涵蓋整份回應）；一樣記成逾時。
+        throw ioFailure(failure)
+    }
+
     private fun execute(builder: Request.Builder, client: OkHttpClient = http): String {
         val request = builder.build()
-        // 這次帶出去的是哪一個登入：回來時才分得出「目前存的還是它嗎」。登入用的兩條路由沒有身分。
-        val sent = request.header("authorization")
-            ?.takeIf { it.startsWith(BEARER) }
-            ?.removePrefix(BEARER)
-            ?.takeIf { it.isNotEmpty() }
-        val response = try {
-            client.newCall(request).execute()
-        } catch (failure: IOException) {
-            throw ioFailure(failure)
-        }
-        return try {
-            response.use {
-                val text = it.body?.string().orEmpty()
-                // 延長或過期都在這個邊界決定；斷網與登入失敗不會走到這裡。
-                sent?.let { token -> sessions?.observed(token, it.code, it.header(SESSION_HEADER)) }
-                if (!it.isSuccessful) throw parseError(it.code, text)
-                text
-            }
-        } catch (failure: IOException) {
-            // 總期限可能在讀回應本文時到點（判斷請求的 20 秒涵蓋整份回應）；一樣記成逾時。
-            throw ioFailure(failure)
-        }
+        val response = try { client.newCall(request).execute() } catch (failure: IOException) { throw ioFailure(failure) }
+        return readResponse(response, signedToken(request))
     }
 
     private fun ioFailure(failure: IOException): ApiException =

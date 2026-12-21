@@ -40,7 +40,9 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -272,6 +274,35 @@ class ArmedJudgementRepositoryTest {
         assertFalse(otherRepo.armedPage().enabled)
         assertTrue(otherVault.setting(ArmedStore.KEY_CHOICES).orEmpty().isEmpty())
         assertTrue(otherRepo.armedPage().attention.isEmpty())
+    }
+
+    @Test
+    fun `停用再啟用要取消舊請求，新判斷不排在舊請求後面也不超過總期限`() = runBlocking {
+        var call = 0
+        api.calendarJudgementResponse = { request ->
+            call++
+            if (call == 1) {
+                delay(11_000)
+                responseFor(request) { CalendarEventVerdict.CALENDAR_EVENT_VERDICT_UNCERTAIN }
+            } else {
+                responseFor(request) { CalendarEventVerdict.CALENDAR_EVENT_VERDICT_BUSINESS }
+            }
+        }
+        val started = System.nanoTime()
+        assertTrue(repository.enableArmed())
+        await { api.calendarJudgementCalls.size == 1 }
+        repository.disableArmed()
+        assertTrue(repository.enableArmed())
+        withTimeout(2_000) {
+            while (api.calendarJudgementCalls.size < 2 || repository.armedPage().judging) {
+                shadowOf(Looper.getMainLooper()).idle()
+                delay(10)
+            }
+        }
+        val elapsedMs = (System.nanoTime() - started) / 1_000_000L
+        assertTrue("新判斷排在舊的 11 秒請求後面：${elapsedMs}ms", elapsedMs < 2_000)
+        assertTrue("同一時間最多一個判斷在途", api.calendarJudgementMaxActive <= 1)
+        assertEquals(listOf(recTitle, bizTitle, maybeTitle, noTitle).sorted(), repository.armedPage().willRecord.map { it.title }.sorted())
     }
 
     private fun newRepo(v: Vault, cal: CalendarSource, cloud: FakeCloudApi): MissyRepository {

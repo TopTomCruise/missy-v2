@@ -146,6 +146,26 @@ class CalendarEventJudgementApiClientTest {
     }
 
     @Test
+    fun `總期限涵蓋讀完整份回應，不只靠讀取逾時`() = runBlocking {
+        val deadlineApi = ApiClient(
+            baseUrl = server.url("/").toString().trimEnd('/'),
+            tokens = { "session-token" },
+            deviceId = { "device_test" },
+            judgementDeadlineMs = 150,
+        )
+        server.enqueue(
+            MockResponse().setResponseCode(200).setBody("""{"results":[]}""").setBodyDelay(2, TimeUnit.SECONDS),
+        )
+        val startedAt = System.nanoTime()
+        val failure = runCatching { deadlineApi.judgeCalendarEvents(request()) }.exceptionOrNull()
+        val elapsedMs = (System.nanoTime() - startedAt) / 1_000_000L
+        val apiFailure = failure as? ApiException
+        assertTrue(apiFailure != null, "慢回應要在總期限到點失敗：$failure")
+        assertTrue(apiFailure!!.isTimeout, "預期是逾時類別：${apiFailure.code}/${apiFailure.message}")
+        assertTrue(elapsedMs < 1_500, "總期限應在 150ms 左右到點，不是等 body 2 秒：${elapsedMs}ms")
+    }
+
+    @Test
     fun `總期限是 20 秒，讀取逾時標成逾時而不是一般沒網路`() {
         assertEquals(20_000L, ApiClient.JUDGEMENT_DEADLINE_MS)
         val fastTimeout = ApiClient.defaultHttp().newBuilder()

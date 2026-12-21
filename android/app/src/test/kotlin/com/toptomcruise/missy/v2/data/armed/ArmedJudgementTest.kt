@@ -4,6 +4,7 @@ import com.toptomcruise.missy.v2.data.FixedClock
 import com.toptomcruise.missy.v2.data.calendar.CalendarEvent
 import com.toptomcruise.missy.v2.data.calendar.storageString
 import com.toptomcruise.missy.v2.data.db.Vault
+import com.toptomcruise.missy.v2.data.executeSqlForTest
 import com.toptomcruise.missy.v2.data.testDatabase
 import java.time.Instant
 import java.time.LocalDateTime
@@ -253,6 +254,21 @@ class ArmedJudgementTest {
     }
 
     @Test
+    fun `判斷總時間到期限就當連不上，不無限等模型`() = runBlocking {
+        calendar.eventsNow = listOf(event("ev1", "晴禾", "2026-12-18T14:00", "2026-12-18T15:00"))
+        val judge = FakeJudge { _, _, _ -> delay(5_000); error("不應等到模型回來") }
+        val armed = ArmedRecordingCoordinator(vault, clock, { zone }, calendar, permissions, alarms, notifier, service, judge, judgementTimeoutMs = 120)
+        assertTrue(armed.enable(clock.now))
+        val started = System.nanoTime()
+        armed.runJudgement()
+        val elapsedMs = (System.nanoTime() - started) / 1_000_000L
+        assertTrue(elapsedMs < 1_500, "總期限到點就要回來：${elapsedMs}ms")
+        assertTrue(page(armed).modelOffline)
+        assertFalse(page(armed).judging)
+        assertEquals(listOf("晴禾"), page(armed).attention.map { it.title })
+    }
+
+    @Test
     fun `模型連不上逾時額度用完或 500：重複行程照上次，其他放要你看一下不勾並顯示 B12`() = runBlocking {
         vault.putSetting(ArmedStore.KEY_SERIES, JSONObject().put("work|recOn", true).put("work|recOff", false).toString())
         calendar.eventsNow = listOf(
@@ -374,7 +390,8 @@ class ArmedJudgementTest {
     @Test
     fun `單次與重複行程的使用者選擇只留最近 20 筆例子，只有標題錄否與時間且最新在前`() = runBlocking {
         val events = (1..22).map { index ->
-            event("ev$index", "行程$index", "2026-12-18T14:00", "2026-12-18T14:30").copy(
+            event("ev$index", "行程$index", "2026-12-18T14:00", "2026-12-18T14:30", recurring = index % 2 == 0).copy(
+                instanceStartMs = if (index % 2 == 0) taipei("2026-12-18T14:00") + index * 60_000L else 0L,
                 startMs = taipei("2026-12-18T14:00") + index * 60_000L,
                 endMs = taipei("2026-12-18T14:30") + index * 60_000L,
             )
@@ -386,6 +403,8 @@ class ArmedJudgementTest {
         events.forEachIndexed { index, ev ->
             armed.toggle(ev.storageString(), index % 2 == 0, clock.now + index)
         }
+        val seriesSaved = JSONObject(vault.setting(ArmedStore.KEY_SERIES) ?: "{}")
+        assertEquals(11, seriesSaved.keys().asSequence().count(), "重複行程的系列選擇也要記下來")
         val stored = JSONArray(vault.setting(ArmedStore.KEY_EXAMPLES))
         assertEquals(20, stored.length())
         assertEquals("行程22", stored.getJSONObject(0).getString("title"))
@@ -452,6 +471,110 @@ class ArmedJudgementTest {
         armed.runJudgement()
         assertEquals(2, calls)
         assertEquals(listOf("隔天會議"), page(armed).willRecord.map { it.title })
+    }
+
+    @Test
+    fun `結果的選擇與當天已判斷在同一個交易寫入，失敗時全部回滾不留半套`() = runBlocking {
+        val db = testDatabase(); val localVault = Vault(db, clock, { zone })
+        db.executeSqlForTest("CREATE TRIGGER fail_judged_day BEFORE INSERT ON local_setting WHEN NEW.key = 'armed_judged_day_v1' BEGIN SELECT RAISE(ABORT, 'boom'); END")
+        calendar.eventsNow = listOf(
+            event("ev1", "晴禾選品・五店擴點討論", "2026-12-18T14:00", "2026-12-18T15:00"),
+            event("ev2", "晚間聚餐", "2026-12-18T19:00", "2026-12-18T20:00"),
+        )
+        val judge = FakeJudge { _, events, _ ->
+            events.mapIndexed { index, item -> ArmedJudgeResult(item.occurrenceKey, if (index == 0) ArmedEventVerdict.BUSINESS else ArmedEventVerdict.NOT_BUSINESS) }
+        }
+        val armed = ArmedRecordingCoordinator(localVault, clock, { zone }, calendar, permissions, alarms, notifier, service, judge)
+        assertTrue(armed.enable(clock.now))
+        armed.runJudgement()
+        assertFalse(page(armed).judging)
+        assertTrue(localVault.setting(ArmedStore.KEY_CHOICES).orEmpty().isEmpty(), "交易失敗不可留下半套選擇")
+        assertNull(localVault.setting(ArmedStore.KEY_JUDGED_DAY))
+        assertEquals(listOf("晴禾選品・五店擴點討論", "晚間聚餐"), page(armed).attention.map { it.title })
+        db.executeSqlForTest("DROP TRIGGER fail_judged_day")
+        armed.disable(clock.now)
+        assertTrue(armed.enable(clock.now))
+        armed.runJudgement()
+        assertEquals("2026-12-18", localVault.setting(ArmedStore.KEY_JUDGED_DAY))
+        assertEquals(listOf("晴禾選品・五店擴點討論"), page(armed).willRecord.map { it.title })
+        assertEquals(listOf("晚間聚餐"), page(armed).others.map { it.title })
+    }
+
+    @Test
+    fun `同系列兩場都送時各自套用自己的業務或不是，不互相蓋掉`() = runBlocking {
+        calendar.eventsNow = listOf(
+            event("series", "同系列第一場", "2026-12-18T14:00", "2026-12-18T14:30", recurring = true),
+            event("series", "同系列第二場", "2026-12-18T15:00", "2026-12-18T15:30", recurring = true),
+        )
+        val judge = FakeJudge { _, events, _ ->
+            events.mapIndexed { index, item ->
+                ArmedJudgeResult(item.occurrenceKey, if (index == 0) ArmedEventVerdict.BUSINESS else ArmedEventVerdict.NOT_BUSINESS)
+            }
+        }
+        val armed = coordinator(judge)
+        assertTrue(armed.enable(clock.now))
+        armed.runJudgement()
+        val done = page(armed)
+        assertEquals(listOf("同系列第一場"), done.willRecord.map { it.title })
+        assertEquals(listOf("同系列第二場"), done.others.map { it.title })
+        assertTrue(done.attention.isEmpty())
+    }
+
+    @Test
+    fun `只送同系列 A，判斷期間新增同系列 B 不套 A 的結果也不跨日沿用`() = runBlocking {
+        calendar.eventsNow = listOf(event("series", "原本那場", "2026-12-18T14:00", "2026-12-18T14:30", recurring = true))
+        val gate = CompletableDeferred<Unit>()
+        val judge = FakeJudge { _, events, _ ->
+            gate.await()
+            events.map { ArmedJudgeResult(it.occurrenceKey, ArmedEventVerdict.BUSINESS) }
+        }
+        val armed = coordinator(judge)
+        assertTrue(armed.enable(clock.now))
+        val job = launch(Dispatchers.Default) { armed.runJudgement() }
+        await("等模型呼叫") { judge.calls.size == 1 }
+        calendar.freshEvents = listOf(
+            event("series", "原本那場", "2026-12-18T14:00", "2026-12-18T14:30", recurring = true),
+            event("series", "中途新增的那場", "2026-12-18T16:00", "2026-12-18T16:30", recurring = true),
+        )
+        gate.complete(Unit)
+        job.join()
+        var done = page(armed)
+        assertEquals(listOf("原本那場"), done.willRecord.map { it.title })
+        assertEquals(listOf("中途新增的那場"), done.attention.map { it.title })
+        assertTrue(done.others.isEmpty())
+
+        clockAt("2026-12-19T09:00")
+        calendar.eventsNow = listOf(event("series", "隔天那場", "2026-12-19T14:00", "2026-12-19T14:30", recurring = true))
+        assertTrue(armed.enable(clock.now))
+        assertTrue(armed.judgingNow(), "模型結果不可當成跨日的上一次選擇")
+        armed.runJudgement()
+        assertEquals(2, judge.calls.size)
+        done = page(armed)
+        assertEquals(listOf("隔天那場"), done.willRecord.map { it.title })
+    }
+
+    @Test
+    fun `排隊等舊請求時取消行事曆勾選清空快照，不可再送出待判斷標題`() = runBlocking {
+        calendar.eventsNow = listOf(event("ev1", "晴禾選品・五店擴點討論", "2026-12-18T14:00", "2026-12-18T15:00"))
+        val gate = CompletableDeferred<Unit>()
+        val judge = FakeJudge { index, events, _ ->
+            if (index == 0) { gate.await(); emptyList() } else events.map { ArmedJudgeResult(it.occurrenceKey, ArmedEventVerdict.BUSINESS) }
+        }
+        val armed = coordinator(judge)
+        assertTrue(armed.enable(clock.now))
+        val first = launch(Dispatchers.Default) { armed.runJudgement() }
+        await("第一個在途") { judge.calls.size == 1 }
+        armed.disable(clock.now)
+        assertTrue(armed.enable(clock.now))
+        val second = launch(Dispatchers.Default) { armed.runJudgement() }
+        // 第二個還在排隊等舊請求時，行事曆勾選被取消、快照清空。
+        calendar.selectedNow = 0
+        calendar.eventsNow = emptyList()
+        gate.complete(Unit)
+        first.join(); second.join()
+        assertEquals(1, judge.calls.size, "清空快照後不可把 B 的標題送出")
+        assertFalse(page(armed).enabled)
+        assertEquals(ArmedBlocker.CALENDAR_SELECTION, page(armed).blocker)
     }
 
     private class FakeCalendar : ArmedCalendar {
