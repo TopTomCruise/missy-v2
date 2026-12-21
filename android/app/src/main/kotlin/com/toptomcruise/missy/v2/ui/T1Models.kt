@@ -605,9 +605,16 @@ data class CallMatchView(
     val contactTitle: String? = null,
     val remembered: Boolean = false,
     val awaitingRemember: Boolean = false,
+    val showCandidates: Boolean = false,
+    val matched: Boolean = false,
+    val suggestedBrandName: String? = null,
+    val candidateBrands: List<CallBrandOptionView> = emptyList(),
     val chosenBrandId: String? = null,
     val chosenBrandName: String? = null,
+    val canChangeBrand: Boolean = false,
     val allBrands: List<CallBrandOptionView> = emptyList(),
+    val brandSync: MutationSyncView? = null,
+    val brandError: String? = null,
 )
 
 /** 停住的待辦 id：只要佇列還有被拒絕的修改，不論本機狀態都要留在清單裡。 */
@@ -1087,6 +1094,8 @@ interface T1Actions {
     fun assignDealToBrand(draftId: String, brandId: String, dealId: String) = Unit
     /** 票 #232：通話草稿選品牌（共用選品牌面板）、改品牌、記住與補姓名。 */
     fun pickCallBrand(draftId: String, brandId: String) = Unit
+    fun changeCallBrand(draftId: String, brandId: String) = Unit
+    fun confirmSuggestedCallBrand(draftId: String) = Unit
     fun rememberCallContact(draftId: String) = Unit
     fun declineRememberCall(draftId: String) = Unit
     fun saveCallContactName(draftId: String, name: String) = Unit

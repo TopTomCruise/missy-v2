@@ -592,11 +592,15 @@ class DealCoordinator(
     }
 
     /** 選了別的品牌的案子（或品牌本身）：品牌、案子、待辦與事實一起搬過去；等到 4 秒後才送出。 */
-    fun startCrossBrand(draftId: String, brandId: String, dealId: String, allowSameBrand: Boolean = false): String? {
+    fun startCrossBrand(
+        draftId: String, brandId: String, dealId: String, allowSameBrand: Boolean = false,
+        allowUncachedDeal: Boolean = false, dealShortName: String = "",
+    ): String? {
         if (brandId.isBlank()) return null
-        val dealRow = if (dealId.isNotBlank()) vault.dealRow(dealId) ?: return null else null
+        val dealRow = if (dealId.isNotBlank()) vault.dealRow(dealId) else null
         if (dealRow?.pending == 1L) return null
-        val deal = if (dealId.isNotBlank()) vault.deal(dealId) ?: return null else null
+        if (dealId.isNotBlank() && dealRow == null && !allowUncachedDeal) return null
+        val deal = if (dealId.isNotBlank()) vault.deal(dealId) else null
         if (deal != null && deal.brandId != brandId) return null
         val draft = currentDraft(draftId) ?: return null
         if (draft.brandId.isBlank() || (!allowSameBrand && draft.brandId == brandId)) return null
@@ -611,8 +615,8 @@ class DealCoordinator(
                 workspaceId = draft.workspaceId.ifBlank { vault.draftRow(draftId)?.workspace_id.orEmpty() },
                 targetBrandId = brandId,
                 targetBrandDisplayName = deal?.brandDisplayName?.takeIf { it.isNotBlank() } ?: brandNameOf(brandId),
-                targetDealId = deal?.dealId.orEmpty(),
-                targetDealShortName = deal?.shortName.orEmpty(),
+                targetDealId = deal?.dealId ?: if (allowUncachedDeal) dealId else "",
+                targetDealShortName = deal?.shortName?.takeIf { it.isNotBlank() } ?: dealShortName,
                 previousBrandId = draft.brandId,
                 previousBrandDisplayName = draft.brandDisplayName,
                 previousDealId = draft.dealId,

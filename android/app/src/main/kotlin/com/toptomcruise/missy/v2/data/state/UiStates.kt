@@ -361,9 +361,18 @@ data class CallMatchUi(
     val contactTitle: String? = null,
     val remembered: Boolean = false,
     val awaitingRemember: Boolean = false,
+    val showCandidates: Boolean = false,
+    val matched: Boolean = false,
+    val suggestedBrandName: String? = null,
+    val candidateBrands: List<CallBrandUi> = emptyList(),
     val chosenBrandId: String? = null,
     val chosenBrandName: String? = null,
+    val canChangeBrand: Boolean = false,
     val allBrands: List<CallBrandUi> = emptyList(),
+    val brandSending: Boolean = false,
+    val brandRetryId: String? = null,
+    val brandRejection: com.toptomcruise.missy.v2.data.draft.MutationRejection? = null,
+    val brandError: String? = null,
 )
 
 data class DraftUi(
