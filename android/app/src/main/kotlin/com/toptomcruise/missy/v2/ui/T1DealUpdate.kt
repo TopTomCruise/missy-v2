@@ -191,7 +191,7 @@ internal fun DealUpdateCard(
         ) {
             if (card.items.size > 1) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                    T1Text("還有 ${card.items.size - 1} 件", MissyType.micro, MissyColors.textSecondary)
+                    T1Text("還有 ${card.items.size - 1}\u00A0件", MissyType.micro, MissyColors.textSecondary)
                 }
             }
             Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(MissySpacing.x12)) {
