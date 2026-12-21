@@ -645,6 +645,116 @@ class DealUpdateJourneyTest {
         waitText("寄新產品型錄給總部展示間")
     }
 
+    // ---------------------------------------------------------------- 退修（PR #277 第一輪審查附的紅燈測試）
+
+    @Test
+    fun 逐項看按系統返回只關閉不改資料_建議保留在案子頁() {
+        seedDeal()
+        showDealPage()
+        openCompose()
+        type(note)
+        clickTag("status-submit")
+        waitTag("deal-update-card:sugg_1")
+        clickTag("deal-update-open:sugg_1")
+        waitTag("status-pager")
+
+        compose.activityRule.scenario.onActivity { activity ->
+            activity.onBackPressedDispatcher.onBackPressed()
+        }
+        compose.waitForIdle()
+
+        assertFalse("逐項看按系統返回不可結束畫面", compose.activity.isFinishing)
+        waitGoneTag("status-pager")
+        waitTag("deal-update-card:sugg_1")
+        assertTrue("返回不呼叫套用", api.updateApplyCalls.isEmpty())
+        assertEquals(3, vault.dealSnapshot(dealId)?.factsCount)
+    }
+
+    @Test
+    fun 按完成蓋完章收成收據後_四秒套用回來不可再蓋第二次章() {
+        seedDeal()
+        showDealPage()
+        openCompose()
+        type(note)
+        clickTag("status-submit")
+        waitTag("deal-update-card:sugg_1")
+        clickTag("deal-update-open:sugg_1")
+        waitTag("status-pager")
+        clickTag("status-pager-next")
+
+        compose.mainClock.autoAdvance = false
+        compose.onNodeWithTag("status-pager-complete").performClick()
+        pumpUntil("完成後第一次蓋章") { existsTag("todo-stamp:todo_fri") }
+        compose.mainClock.advanceTimeBy(900)
+        pumpUntil("800ms 後已收成收據") { existsTag("todo-receipt:todo_fri") && !existsTag("todo-stamp:todo_fri") }
+
+        clock.now += 4_000
+        runBlocking { repository.flushStatusUpdateApplies() }
+        pumpUntil("雲端套用已推回畫面") {
+            presenter.ui.value.dealPage?.facts?.any { it.factId == "bfact_sugg_1_0" } == true
+        }
+        assertFalse("四秒後套用回來不可重複蓋第二次章", existsTag("todo-stamp:todo_fri"))
+        assertTrue("應維持在已收掉收據", existsTag("todo-receipt:todo_fri"))
+        compose.mainClock.autoAdvance = true
+    }
+
+    @Test
+    fun 手動案沒有草稿時新增待辦套用後完成_四秒回執落地不會復活() {
+        api.updateNowMs = { clock.nowMs() }
+        val manualDeal = Deal.newBuilder()
+            .setWorkspaceId(workspace)
+            .setDealId(dealId)
+            .setBrandId(brandId)
+            .setBrandDisplayName("晴禾選品")
+            .setShortName("五店擴點")
+            .setRevision(1)
+            .setCreatedAt(timestampFromEpochMillis(1))
+            .setUpdatedAt(timestampFromEpochMillis(1))
+            .build()
+        vault.saveDeal(manualDeal)
+        vault.saveDealSnapshot(
+            DealSnapshot.newBuilder()
+                .setWorkspaceId(workspace)
+                .setDeal(manualDeal)
+                .build(),
+        )
+        api.seedUpdateDeal(dealId, brandId, workspace, emptyList(), emptyList())
+        api.updateModel = { _, _ ->
+            listOf(
+                com.toptomcruise.missy.v2.dealUpdateItem {
+                    addTodo = com.toptomcruise.missy.v2.dealUpdateAddTodo {
+                        text = "安排倉管人員線上說明會"
+                        dueDate = "2026-12-25"
+                        quote = "加一場倉管人員線上說明會"
+                    }
+                },
+            )
+        }
+        showDealPage()
+        openCompose()
+        type("加一場倉管人員線上說明會")
+        clickTag("status-submit")
+        waitTag("deal-update-card:sugg_1")
+        clickTag("deal-update-open:sugg_1")
+        waitTag("status-pager")
+        clickTag("status-pager-next")
+        clickTag("status-pager-complete")
+        clock.now += 4_000
+        runBlocking { repository.flushStatusUpdateApplies() }
+        awaitPresenter { vault.todo("todo_1_update_0")?.state == TodoState.TODO_STATE_ADDED }
+        compose.waitForIdle()
+        waitTag("todo-row:todo_1_update_0")
+
+        // 使用者在手動案頁把剛新增的待辦按完成，4 秒後回執落地不可復活回未完成清單。
+        compose.onNodeWithTag("todo-action:COMPLETE:todo_1_update_0:check").performScrollTo().performClick()
+        compose.waitForIdle()
+        clock.now += 4_000
+        runBlocking { repository.flushOnlineTodoActions() }
+        awaitPresenter { vault.todo("todo_1_update_0")?.state == TodoState.TODO_STATE_DONE }
+        compose.waitForIdle()
+        assertFalse("手動案已完成的新增待辦不可在回執落地後復活", existsTag("todo-row:todo_1_update_0"))
+    }
+
     // ---------------------------------------------------------------- 重開 App、換帳號、不可信輸入與日誌
 
     @Test

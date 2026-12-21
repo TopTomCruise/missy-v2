@@ -359,6 +359,8 @@ internal fun DealUpdateClosedTodoRow(todo: DealTodoView, actions: T1Actions, mod
 
 @Composable
 internal fun StatusUpdatePagerScreen(ui: T1Ui, actions: T1Actions, pager: StatusUpdatePagerView) {
+    // #277 退修：系統返回只關閉逐項看，不改資料、建議留在案子頁。
+    BackHandler { actions.closeStatusPager() }
     Box(Modifier.fillMaxSize().background(MissyColors.canvas).testTag("status-pager")) {
         Column(Modifier.fillMaxSize()) {
             Row(
@@ -530,7 +532,8 @@ private fun SuggestedAddTodoCard(item: DealUpdateItemView, timeLabel: String, in
             Chip("新增待辦", MissyColors.sunken, MissyColors.textPrimary)
         }
         T1Text(item.title, MissyType.titleCard)
-        Meta("期限：${item.dueLabel ?: "期限待確認"}")
+        val dueLabel = item.dueLabel ?: "期限待確認"
+        Meta(if (dueLabel == "期限待確認") dueLabel else "期限：$dueLabel")
         StatusNoteBlock(listOf(item.quote), timeLabel)
     }
 }

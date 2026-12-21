@@ -344,8 +344,9 @@ internal class DealUpdates(
             itemOf(itemResult, action)?.takeIf { it.hasCloseTodo() }?.closeTodo?.todoId
         }.toSet()
         synchronized(lock) {
-            freshClosedTodoIds.removeAll(action.closeTargets.toSet())
-            freshClosedTodoIds += appliedClose
+            // 蓋過 800ms 章並收成收據後，套用成功回來不可再把已套用的項目塞回 freshClosedTodoIds 重蓋第二次章；
+            // 只清掉這次沒套用的目標，有套用的留在原狀（還沒被 consumeStamp 消費的就繼續蓋到 800ms）。
+            freshClosedTodoIds.removeAll(action.closeTargets.toSet() - appliedClose)
             skippedByDeal[action.dealId] = applied.itemsList.mapNotNull { itemResult ->
                 if (itemResult.applied) return@mapNotNull null
                 val item = itemOf(itemResult, action) ?: return@mapNotNull null

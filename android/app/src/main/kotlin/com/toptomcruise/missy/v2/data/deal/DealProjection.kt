@@ -329,7 +329,10 @@ object DealProjection {
                 if (assigned != null && assigned != dealId) continue
                 if (todo.todoId in localTodoIds) continue
                 if (assigned == dealId && vault.todos(todo.draftId).isNotEmpty()) continue
-                val shown = dealVisibleTodo(displayTodo(todo), nowMs) ?: continue
+                // 手動案（draft_id 留空）的待辦也存在 todo_card：本機最新狀態優先於快照，
+                // 按完成／稍後／移除的回執落地後才不會被舊快照蓋回未完成而復活。
+                val current = if (todo.draftId.isBlank()) vault.todo(todo.todoId) ?: todo else todo
+                val shown = dealVisibleTodo(displayTodo(current), nowMs) ?: continue
                 todos[shown.todoId] = dealTodo(shown, todoActions, todoSync)
             }
         }
