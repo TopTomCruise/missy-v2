@@ -206,6 +206,11 @@ class T1CatalogRenderTest {
         T1StateId.K9 -> "儲存中…"
         T1StateId.K10 -> "編輯聯絡人"
         T1StateId.K11 -> "週年活動"
+        T1StateId.K12 -> "沒有 Email"
+        T1StateId.K13 -> "選收件人"
+        T1StateId.K14 -> "lin@qinghe.example"
+        T1StateId.K15 -> "聯絡人已存好，信稿沒有更新，可以再試一次"
+        T1StateId.K16 -> "收件人有變動，請再選一次"
         T1StateId.ARM_A1 -> "今天有行程要勾選"
         T1StateId.ARM_A2 -> "待錄中"
         T1StateId.ARM_B1 -> "啟用待錄"
@@ -639,6 +644,21 @@ class T1CatalogRenderTest {
     @Test fun armB9() = render(T1StateId.ARM_B9)
     @Test fun armB11() = render(T1StateId.ARM_B11)
     @Test fun armB13() = render(T1StateId.ARM_B13)
+
+    @Test
+    fun k12() = render(T1StateId.K12)
+
+    @Test
+    fun k13() = render(T1StateId.K13)
+
+    @Test
+    fun k14() = render(T1StateId.K14)
+
+    @Test
+    fun k15() = render(T1StateId.K15)
+
+    @Test
+    fun k16() = render(T1StateId.K16)
 
     @Test
     fun d5QuickRepliesKeepOneLineAt130() {
