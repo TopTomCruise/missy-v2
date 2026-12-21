@@ -1,7 +1,10 @@
 package com.toptomcruise.missy.v2.data.net
 
+import com.toptomcruise.missy.v2.Brand
 import com.toptomcruise.missy.v2.BrandAssignmentResult
+import com.toptomcruise.missy.v2.BrandList
 import com.toptomcruise.missy.v2.CallJudgementResponse
+import com.toptomcruise.missy.v2.CreateBrandRequest
 import com.toptomcruise.missy.v2.BrandFactMutationResult
 import com.toptomcruise.missy.v2.DealList
 import com.toptomcruise.missy.v2.DealMutationResult
@@ -92,6 +95,13 @@ interface CloudApi {
     ): Suggestion
 
     suspend fun listDeals(brandId: String): DealList = DealList.getDefaultInstance()
+
+    /** `GET /v1/brands`：這個帳號的品牌清單（建立順序），沒有會議的新品牌也在裡面。 */
+    suspend fun listBrands(): BrandList = BrandList.getDefaultInstance()
+
+    /** `POST /v1/brands`：單獨建立品牌；同一個 request_id 重送回同一個品牌、不多建。 */
+    suspend fun createBrand(requestId: String, displayName: String): Brand =
+        throw ApiException("unsupported_action", 400, "這個版本還不能新增品牌")
 
     suspend fun dealSnapshot(dealId: String): DealSnapshot =
         throw ApiException("not_found", 404, "找不到這個案子")
@@ -256,6 +266,22 @@ class ApiClient(
     override suspend fun listDeals(brandId: String): DealList = withContext(Dispatchers.IO) {
         val response = execute(request("/v1/brands/$brandId/deals").get())
         DealList.newBuilder().also { ProtoJson.parseInto(response, it) }.build()
+    }
+
+    override suspend fun listBrands(): BrandList = withContext(Dispatchers.IO) {
+        val response = execute(request("/v1/brands").get())
+        BrandList.newBuilder().also { ProtoJson.parseInto(response, it) }.build()
+    }
+
+    override suspend fun createBrand(requestId: String, displayName: String): Brand = withContext(Dispatchers.IO) {
+        val body = ProtoJson.write(
+            CreateBrandRequest.newBuilder()
+                .setRequestId(requestId)
+                .setDisplayName(displayName)
+                .build(),
+        )
+        val response = execute(request("/v1/brands").post(body.toRequestBody(jsonMedia)))
+        Brand.newBuilder().also { ProtoJson.parseInto(response, it) }.build()
     }
 
     override suspend fun dealSnapshot(dealId: String): DealSnapshot = withContext(Dispatchers.IO) {

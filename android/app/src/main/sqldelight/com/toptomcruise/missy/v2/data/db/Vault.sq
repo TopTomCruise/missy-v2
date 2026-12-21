@@ -297,6 +297,27 @@ SELECT * FROM deal ORDER BY sort_order, rowid;
 deleteDeal:
 DELETE FROM deal WHERE deal_id = ?;
 
+-- 票 #246：雲端 GET /v1/brands 的品牌目錄快取；離線或重開 App 仍看得到沒有會議的新品牌。
+-- 只認帳號自己的 Vault；payload_json 沿用 proto Brand，欄位只留排序與顯示用。
+CREATE TABLE brand_cache (
+  brand_id TEXT NOT NULL PRIMARY KEY,
+  display_name TEXT NOT NULL,
+  sort_order INTEGER NOT NULL DEFAULT 0,
+  payload_json TEXT NOT NULL
+);
+
+selectAllBrandCache:
+SELECT * FROM brand_cache ORDER BY sort_order, rowid;
+
+selectBrandCache:
+SELECT * FROM brand_cache WHERE brand_id = ?;
+
+insertBrandCache:
+INSERT OR REPLACE INTO brand_cache(brand_id, display_name, sort_order, payload_json) VALUES (?, ?, ?, ?);
+
+deleteAllBrandCache:
+DELETE FROM brand_cache;
+
 -- 每個案子的最新事實與待辦快照（查案子只看到自己的內容）。
 CREATE TABLE deal_snapshot (
   deal_id TEXT NOT NULL PRIMARY KEY,

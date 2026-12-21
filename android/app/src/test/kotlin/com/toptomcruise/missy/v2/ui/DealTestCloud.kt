@@ -5,6 +5,7 @@ import com.toptomcruise.missy.v2.AssignDraftBrand
 import com.toptomcruise.missy.v2.Brand
 import com.toptomcruise.missy.v2.BrandAssignmentResult
 import com.toptomcruise.missy.v2.BrandAssignmentTarget
+import com.toptomcruise.missy.v2.BrandList
 import com.toptomcruise.missy.v2.BrandFact
 import com.toptomcruise.missy.v2.BrandFactAction
 import com.toptomcruise.missy.v2.BrandFactActionKind
@@ -75,6 +76,9 @@ class DealFakeCloud(
     /** 雲端實際存在的品牌（依建立順序）：同名也照建，不合併。 */
     val brands = LinkedHashMap<String, Brand>()
     private var newBrandCounter = 0
+    data class BrandCreateCall(val requestId: String, val displayName: String)
+    val brandCreateCalls = mutableListOf<BrandCreateCall>()
+    private val brandCreateRequests = mutableMapOf<String, Brand>()
 
     val assignCalls = mutableListOf<AssignCall>()
     val appliedAssignments = mutableListOf<String>()
@@ -175,6 +179,30 @@ class DealFakeCloud(
 
     override suspend fun getDraft(draftId: String): Draft =
         serverDrafts[draftId] ?: throw ApiException("not_found", 404, "找不到草稿")
+
+    override suspend fun listBrands(): BrandList {
+        if (offline) throw ApiException.network(IOException("offline"))
+        return BrandList.newBuilder().setWorkspaceId("ws_test").addAllBrands(brands.values).build()
+    }
+
+    override suspend fun createBrand(requestId: String, displayName: String): Brand {
+        brandCreateCalls += BrandCreateCall(requestId, displayName)
+        brandCreateFailures.removeFirstOrNull()?.let { throw it }
+        brandCreateRequests[requestId]?.let { return it }
+        if (offline) throw ApiException.network(IOException("offline"))
+        val created = com.toptomcruise.missy.v2.brand {
+            brandId = "brand_created_${++newBrandCounter}"
+            this.displayName = displayName.trim()
+            revision = 1
+            createdAt = timestampFromEpochMillis(1)
+            updatedAt = timestampFromEpochMillis(1)
+        }
+        brandCreateRequests[requestId] = created
+        brands[created.brandId] = created
+        return created
+    }
+
+    val brandCreateFailures = mutableListOf<ApiException>()
 
     override suspend fun listDeals(brandId: String): DealList {
         if (offline) throw ApiException.network(IOException("offline"))

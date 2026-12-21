@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { createFakeProviders } from "../src/providers/index";
 import { FIXED_DRAFT_PLAN, type DraftPlan, type DraftRequest, type LlmClient } from "../src/providers/llm";
@@ -794,5 +794,159 @@ describe("品牌 id 一定要是真的品牌", () => {
       expect(stored.brandDisplayName?.length ?? 0).toBeGreaterThan(0);
     }
     expect((await snapshotOf(app, token, dealRes.body.deal.dealId)).deal.brandDisplayName).toBe("未命名品牌");
+  });
+});
+
+
+describe("單獨建立品牌（票 #246）", () => {
+  it("建立品牌：去頭尾空白、回應沿用 Brand、沒有會議也在清單", async () => {
+    const workspace = uniqueWorkspace();
+    const token = await tokenFor(workspace);
+    const app = makeApp();
+
+    const created = await call<BrandJson>(app, "POST", "/v1/brands", {
+      token,
+      json: { request_id: "brand_req_create_1", display_name: "  山霧設計  " },
+    });
+    expect(created.status).toBe(201);
+    expect(created.body.workspaceId).toBe(workspace);
+    expect(created.body.brandId).toMatch(/^brand_/);
+    expect(created.body.displayName).toBe("山霧設計");
+    expect(created.body.revision).toBe("1");
+    expect(created.body.createdAt).toBeTruthy();
+    expect(created.body.updatedAt).toBeTruthy();
+    expect(Object.keys(created.body).sort()).toEqual(["brandId", "createdAt", "displayName", "revision", "updatedAt", "workspaceId"]);
+
+    const listed = await listBrands(app, token);
+    expect(listed.map((brand) => [brand.brandId, brand.displayName])).toEqual([[created.body.brandId, "山霧設計"]]);
+
+    // 名稱剛好叫「未命名品牌」也是業務自己取的名字，不是草稿的備用品牌：建立後照樣列得出來。
+    const named = await call<BrandJson>(app, "POST", "/v1/brands", {
+      token,
+      json: { request_id: "brand_req_create_unnamed", display_name: "未命名品牌" },
+    });
+    expect(named.status).toBe(201);
+    expect(named.body.displayName).toBe("未命名品牌");
+    expect((await listBrands(app, token)).map((brand) => brand.brandId)).toContain(named.body.brandId);
+  });
+
+  it("同一個 request_id 重送回同一個品牌，不多建；同名不同 request_id 照建不合併", async () => {
+    const workspace = uniqueWorkspace();
+    const token = await tokenFor(workspace);
+    const app = makeApp();
+    const body = { request_id: "brand_req_replay", display_name: "山霧設計" };
+
+    const first = await call<BrandJson>(app, "POST", "/v1/brands", { token, json: body });
+    const replay = await call<BrandJson>(app, "POST", "/v1/brands", { token, json: body });
+    expect(first.status).toBe(201);
+    expect(replay.status).toBe(201);
+    expect(replay.body).toEqual(first.body);
+    expect(await listBrands(app, token)).toHaveLength(1);
+
+    // 同一個 id 換名字也不能偷偷建第二個或改名：回同一個品牌。
+    const sameIdOtherName = await call<BrandJson>(app, "POST", "/v1/brands", {
+      token,
+      json: { request_id: "brand_req_replay", display_name: "別的名字" },
+    });
+    expect(sameIdOtherName.status).toBe(201);
+    expect(sameIdOtherName.body).toEqual(first.body);
+    expect(await listBrands(app, token)).toHaveLength(1);
+
+    // 不同 request_id、同名：不擋也不合併。
+    const sameName = await call<BrandJson>(app, "POST", "/v1/brands", {
+      token,
+      json: { request_id: "brand_req_same_name", display_name: "山霧設計" },
+    });
+    expect(sameName.status).toBe(201);
+    expect(sameName.body.brandId).not.toBe(first.body.brandId);
+    expect((await listBrands(app, token)).filter((brand) => brand.displayName === "山霧設計")).toHaveLength(2);
+
+    // 同一個編號被別的端點用過：明確 409，不會把別人的回執當成品牌。
+    await createDeal(app, token, workspace, "brand_req_used_by_deal", "五店擴點", first.body.brandId);
+    const reused = await call<{ error: { code: string } }>(app, "POST", "/v1/brands", {
+      token,
+      json: { request_id: "brand_req_used_by_deal", display_name: "第三個品牌" },
+    });
+    expect(reused.status).toBe(409);
+    expect(reused.body.error.code).toBe("conflict");
+    expect(await listBrands(app, token)).toHaveLength(2);
+  });
+
+  it("名稱不合格與 request_id 不合格：400 bad_request，不多出半個品牌", async () => {
+    const workspace = uniqueWorkspace();
+    const token = await tokenFor(workspace);
+    const app = makeApp();
+
+    const badNames: readonly [string, string][] = [
+      ["   ", "品牌名稱不可空白"],
+      ["一".repeat(41), "品牌名稱最多 40 字"],
+      ["山霧\n設計", "品牌名稱不可含換行或其他控制字元"],
+      ["山霧\t設計", "品牌名稱不可含換行或其他控制字元"],
+    ];
+    for (const [index, [displayName, message]] of badNames.entries()) {
+      const rejected = await call<{ error: { code: string; message: string } }>(app, "POST", "/v1/brands", {
+        token,
+        json: { request_id: `brand_req_bad_name_${index}`, display_name: displayName },
+      });
+      expect(rejected.status, displayName).toBe(400);
+      expect(rejected.body.error.code, displayName).toBe("bad_request");
+      expect(rejected.body.error.message, displayName).toBe(message);
+    }
+    for (const requestId of ["", "has space", "../bad", "a".repeat(200)]) {
+      const rejected = await call<{ error: { code: string } }>(app, "POST", "/v1/brands", {
+        token,
+        json: { request_id: requestId, display_name: "山霧設計" },
+      });
+      expect(rejected.status, requestId).toBe(400);
+      expect(rejected.body.error.code, requestId).toBe("bad_request");
+    }
+    expect(await listBrands(app, token)).toEqual([]);
+  });
+
+  it("兩個帳號互相看不到對方的品牌：清單依登入帳號隔離，同一個 request_id 各自建各自的", async () => {
+    const app = makeApp();
+    const workspaceA = uniqueWorkspace("ws_owner_a");
+    const tokenA = await tokenFor(workspaceA);
+    const workspaceB = uniqueWorkspace("ws_owner_b");
+    const tokenB = await tokenFor(workspaceB);
+
+    const brandA = await call<BrandJson>(app, "POST", "/v1/brands", {
+      token: tokenA,
+      json: { request_id: "brand_req_shared", display_name: "甲的獨家品牌" },
+    });
+    expect(brandA.status).toBe(201);
+    expect((await listBrands(app, tokenB)).map((brand) => brand.displayName)).not.toContain("甲的獨家品牌");
+    expect(await listBrands(app, tokenB)).toEqual([]);
+
+    const brandB = await call<BrandJson>(app, "POST", "/v1/brands", {
+      token: tokenB,
+      json: { request_id: "brand_req_shared", display_name: "乙的品牌" },
+    });
+    expect(brandB.status).toBe(201);
+    expect(brandB.body.brandId).not.toBe(brandA.body.brandId);
+    expect((await listBrands(app, tokenA)).map((brand) => brand.brandId)).toEqual([brandA.body.brandId]);
+    expect((await listBrands(app, tokenB)).map((brand) => brand.brandId)).toEqual([brandB.body.brandId]);
+  });
+
+  it("品牌名稱不進日誌：只記路由與結果類別", async () => {
+    const workspace = uniqueWorkspace();
+    const token = await tokenFor(workspace);
+    const app = makeApp();
+    const logs: string[] = [];
+    const spy = vi.spyOn(console, "log").mockImplementation((line: unknown) => {
+      logs.push(String(line));
+    });
+    try {
+      const created = await call<BrandJson>(app, "POST", "/v1/brands", {
+        token,
+        json: { request_id: "brand_req_log", display_name: "秘密品牌名稱XYZ" },
+      });
+      expect(created.status).toBe(201);
+    } finally {
+      spy.mockRestore();
+    }
+    expect(logs.length).toBeGreaterThan(0);
+    expect(logs.some((line) => line.includes("brand_create"))).toBe(true);
+    expect(logs.join("\n")).not.toContain("秘密品牌名稱");
   });
 });

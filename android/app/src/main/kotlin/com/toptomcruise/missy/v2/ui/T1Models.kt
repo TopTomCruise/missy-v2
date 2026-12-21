@@ -171,6 +171,8 @@ enum class T1StateId(val group: String, val label: String) {
     K14("K", "信稿・收件人已選"),
     K15("K", "信稿・存回失敗可重試"),
     K16("K", "信稿・收件人有變動"),
+    K17("K", "聯絡人・選了新品牌"),
+    K18("K", "聯絡人・新品牌存失敗保留內容"),
     ARM_A1("待錄", "首頁・待錄未啟用"), ARM_A2("待錄", "首頁・待錄已啟用"),
     ARM_B1("待錄", "待錄頁・今天未啟用"), ARM_B4("待錄", "待錄頁・已啟用"), ARM_B5("待錄", "待錄頁・勾選後又取消"),
     ARM_B6("待錄", "待錄頁・缺麥克風權限"), ARM_B7("待錄", "待錄頁・缺通知權限"), ARM_B8("待錄", "待錄頁・缺行事曆權限"),
@@ -455,6 +457,9 @@ data class ContactCardView(
 
 data class KnownBrandView(val id: String, val name: String)
 
+/** 票 #246：選了「＋ 新增『X』」只先記在畫面；requestId 是「儲存」時建立品牌的重放鍵，重試沿用同一個。 */
+data class PendingNewBrandView(val name: String, val requestId: String)
+
 enum class ContactField { NAME, PHONE, LINE_NAME, EMAIL, COMPANY, TITLE, COMPANY_PHONE, EXTENSION, TAX_ID }
 
 /** 新增／編輯聯絡人表單；欄位是使用者當下打的原文（只有這裡能看電話全碼）。 */
@@ -473,6 +478,8 @@ data class ContactEditorView(
     val taxId: String = "",
     val selectedBrandIds: List<String> = emptyList(),
     val knownBrands: List<KnownBrandView> = emptyList(),
+    /** 票 #246：還沒建立的品牌（只記在畫面，按「儲存」才依序建立）。 */
+    val pendingNewBrands: List<PendingNewBrandView> = emptyList(),
     val moreExpanded: Boolean = false,
     val problems: List<ContactProblem> = emptyList(),
     val existing: ContactCardView? = null,
@@ -480,6 +487,8 @@ data class ContactEditorView(
     val existingDetail: ContactCardView? = null,
     val saving: Boolean = false,
     val failed: Boolean = false,
+    /** 票 #246：這次儲存失敗照實說的原因（沒網路、雲端回錯誤）；空白時沿用「沒有儲存，內容都還在。」。 */
+    val saveError: String? = null,
     val dirty: Boolean = false,
     val leaveConfirm: Boolean = false,
 ) {
@@ -1102,6 +1111,8 @@ interface T1Actions {
     fun changeContactField(field: ContactField, value: String) = Unit
     fun toggleContactMore() = Unit
     fun toggleContactBrand(brandId: String) = Unit
+    /** 票 #246：選「＋ 新增『X』」只先記在畫面，不建立任何東西。 */
+    fun stageContactNewBrand(rawName: String) = Unit
     fun requestContactEditorBack() = Unit
     fun dismissContactLeave() = Unit
     fun discardContactLeave() = Unit

@@ -28,6 +28,7 @@ import {
   BrandListSchema,
   BrandMutationResultSchema,
   BrandSchema,
+  CreateBrandRequestSchema,
   RenameBrandSchema,
   type Brand,
 } from "../../contract/gen/ts/missy/v2/brand_pb.js";
@@ -470,6 +471,7 @@ type ReceiptOperation =
   | "deal_rename"
   | "draft_assign"
   | "brand_rename"
+  | "brand_create"
   | "draft_brand_assign"
   | "brand_fact_action"
   | "deal_update_apply";
@@ -483,6 +485,7 @@ const LATER_RECEIPT_OPERATIONS: ReadonlySet<ReceiptOperation> = new Set([
   "deal_rename",
   "draft_assign",
   "brand_rename",
+  "brand_create",
   "draft_brand_assign",
   "brand_fact_action",
   "deal_update_apply",
@@ -2330,6 +2333,25 @@ export class WorkspaceDO extends DurableObject<Env> {
   }
 
   /**
+   * 單獨建立品牌（票 #246）：還沒有會議或案子的新品牌也可以先建好，等聯絡人來掛。
+   * 同一個帳號同一個 request_id 重送回同一份 Brand JSON、不多建；request_id 存在
+   * 既有的 receipt 表（跟草稿歸案、案子建立同一套重放鍵），撞到別的端點明確 409。
+   * 名稱規則與 AssignDraftBrand 的 NEW_BRAND 相同；同名不擋、不合併。
+   */
+  async createBrand(ctx: WorkspaceContext, raw: string): Promise<string> {
+    this.authorize(ctx);
+    const request = fromJson(CreateBrandRequestSchema, JSON.parse(raw) as JsonValue, JSON_READ);
+    if (!isSafeIdPart(request.requestId)) throw ApiError.badRequest("request_id 格式不正確");
+    const displayName = brandDisplayName(request.displayName);
+    const replayed = this.replayBrandCreate(request.requestId);
+    if (replayed !== null) return replayed;
+    return this.ctx.storage.transactionSync(() => {
+      const brand = this.insertBrand(displayName, true);
+      return this.saveBrandCreate(request.requestId, JSON.stringify(toJson(BrandSchema, this.brandMessage(brand))));
+    });
+  }
+
+  /**
    * 給模型挑的品牌清單：只有 id 與顯示名稱，而且只有這個帳號的（呼叫端就是這個 DO）。
    * 模型輸出不可信，猜回來的 id 還要再過 resolveModelBrandGuess 一次才寫進資料庫。
    */
@@ -2363,7 +2385,7 @@ export class WorkspaceDO extends DurableObject<Env> {
         updatedAt: new Date().toISOString(),
       };
       this.sql().exec(
-        "UPDATE brand SET display_name = ?, revision = ?, updated_at = ? WHERE brand_id = ?",
+        "UPDATE brand SET display_name = ?, revision = ?, updated_at = ?, listed = 1 WHERE brand_id = ?",
         updated.displayName,
         updated.revision,
         updated.updatedAt,
@@ -2432,7 +2454,7 @@ export class WorkspaceDO extends DurableObject<Env> {
     return this.ctx.storage.transactionSync(() => {
       let brand: BrandRow;
       if (resolved.brandId === null) {
-        brand = this.insertBrand(resolved.displayName);
+        brand = this.insertBrand(resolved.displayName, true);
       } else if (targetBrand !== null) {
         brand = targetBrand;
       } else {
@@ -2808,6 +2830,32 @@ export class WorkspaceDO extends DurableObject<Env> {
     return receiptJson;
   }
 
+  /**
+   * 單獨建立品牌的重放鍵：request_id 存在同一個 receipt 表，只認自己的操作名。
+   * 同一個編號被別的操作或舊版純回執用過就 409，跟 replayReceipt 同一條規則。
+   */
+  private replayBrandCreate(requestId: string): string | null {
+    const row = this.sql()
+      .exec("SELECT operation, receipt_json FROM receipt WHERE client_mutation_id = ?", requestId)
+      .toArray()[0];
+    if (row === undefined) return null;
+    const bound = maybeText(row, "operation");
+    if (bound !== "brand_create") {
+      throw ApiError.conflict("這個 request_id 已用於其他操作，請換一個新的");
+    }
+    return text(row, "receipt_json");
+  }
+
+  private saveBrandCreate(requestId: string, brandJson: string): string {
+    this.sql().exec(
+      "INSERT OR REPLACE INTO receipt (client_mutation_id, operation, receipt_json) VALUES (?, ?, ?)",
+      requestId,
+      "brand_create",
+      brandJson,
+    );
+    return brandJson;
+  }
+
   private appliedReceipt(mutation: MutationRef, revision: number, nowMs: number = Date.now()): string {
     return JSON.stringify(
       toJson(
@@ -2979,7 +3027,8 @@ export class WorkspaceDO extends DurableObject<Env> {
     return this.sql()
       .exec(
         `SELECT * FROM brand b
-         WHERE b.display_name <> ?
+         WHERE b.listed = 1
+            OR b.display_name <> ?
             OR EXISTS (SELECT 1 FROM deal d WHERE d.brand_id = b.brand_id)
             OR EXISTS (
               SELECT 1 FROM draft dr
@@ -3019,17 +3068,18 @@ export class WorkspaceDO extends DurableObject<Env> {
     });
   }
 
-  /** 伺服器發品牌 id；名字由呼叫端先驗過（純函式 normalizeBrandDisplayName）。 */
-  private insertBrand(displayName: string): BrandRow {
+  /** 伺服器發品牌 id；名字由呼叫端先驗過（純函式 normalizeBrandDisplayName）。listed＝明確建立或改名，清單一定列。 */
+  private insertBrand(displayName: string, listed: boolean): BrandRow {
     const now = new Date().toISOString();
     const brand: BrandRow = { brandId: BrandId.trust(mintId("brand")), displayName, revision: 1, createdAt: now, updatedAt: now };
     this.sql().exec(
-      `INSERT INTO brand (brand_id, display_name, revision, created_at, updated_at) VALUES (?, ?, ?, ?, ?)`,
+      `INSERT INTO brand (brand_id, display_name, revision, created_at, updated_at, listed) VALUES (?, ?, ?, ?, ?, ?)`,
       brand.brandId,
       brand.displayName,
       brand.revision,
       brand.createdAt,
       brand.updatedAt,
+      listed ? 1 : 0,
     );
     return brand;
   }

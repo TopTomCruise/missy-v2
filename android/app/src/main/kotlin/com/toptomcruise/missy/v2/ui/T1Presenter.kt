@@ -231,9 +231,9 @@ class T1Presenter(
     /** 畫面用來確認「畫的這一組就是 presenter 綁的那一組」；還沒對上就不畫上一個帳號的內容。 */
     val boundWorkspace: StateFlow<String?> = _boundWorkspace.asStateFlow()
     private val contactEditor = ContactEditorController(
-        repository = { repository },
-        store = { contactStore ?: repository },
-        knownBrands = { repository?.knownBrands() ?: emptyList() },
+        repository = { this.repository },
+        store = { contactStore ?: this.repository },
+        knownBrands = { this.repository?.knownBrands() ?: emptyList() },
         brandPageName = { id ->
             if (id == _ui.value.brandPage?.brandId) _ui.value.brandPage?.brandDisplayName.orEmpty() else ""
         },
@@ -246,7 +246,7 @@ class T1Presenter(
             _ui.value = _ui.value.copy(screen = screen)
         },
         launchBound = { block -> boundScope.launch { block() } },
-        isBoundTo = { repo -> repository === repo },
+        isBoundTo = { repo -> this.repository === repo },
         rebuild = { rebuild() },
         notify = { notice(it) },
         notifyUndo = { message, id -> noticeWithUndo(message, id) },
@@ -437,6 +437,10 @@ class T1Presenter(
         source.dealNotices.onEach { message ->
             if (_boundWorkspace.value == source.workspaceId) notice(message)
         }.launchIn(jobs)
+        source.brandCatalogRevision.onEach {
+            contactEditor.syncKnownBrands()
+            rebuild()
+        }.launchIn(jobs)
         brandId.flatMapLatest { id -> if (id == null) flowOf<BrandPageUi?>(null) else source.brand(id) }
             .onEach {
                 brandPage = it
@@ -458,11 +462,16 @@ class T1Presenter(
         }.launchIn(jobs)
         contactEditor.restoreDraft(source)
         refreshGmailInBackground(source)
+        refreshBrandsInBackground(source)
         if (callHelperRequested) startCallHelperLookup(showChecking = true)
     }
 
     private fun refreshGmailInBackground(source: MissyRepository) {
         boundScope.launch(Dispatchers.IO) { runCatching { source.refreshGmailConnection() } }
+    }
+
+    private fun refreshBrandsInBackground(source: MissyRepository) {
+        boundScope.launch(Dispatchers.IO) { runCatching { source.refreshBrandCatalog() } }
     }
 
     /** 補拉所有品牌的案子時不重複開一次（面板連點不會打兩次雲端）。 */
@@ -1663,6 +1672,7 @@ class T1Presenter(
         loadingAllDeals = true
         boundScope.launch {
             try {
+                data.refreshBrandCatalog()
                 data.refreshAllDeals()
             } catch (cancelled: kotlinx.coroutines.CancellationException) {
                 throw cancelled
@@ -2472,15 +2482,23 @@ class T1Presenter(
         }
     }
 
-    override fun openAddContact(brandId: String) = contactEditor.openAdd(brandId)
+    override fun openAddContact(brandId: String) {
+        repository?.let(::refreshBrandsInBackground)
+        contactEditor.openAdd(brandId)
+    }
 
-    override fun openEditContact(contactId: String) = contactEditor.openEdit(contactId)
+    override fun openEditContact(contactId: String) {
+        repository?.let(::refreshBrandsInBackground)
+        contactEditor.openEdit(contactId)
+    }
 
     override fun changeContactField(field: ContactField, value: String) = contactEditor.changeField(field, value)
 
     override fun toggleContactMore() = contactEditor.toggleMore()
 
     override fun toggleContactBrand(brandId: String) = contactEditor.toggleBrand(brandId)
+
+    override fun stageContactNewBrand(rawName: String) = contactEditor.stageNewBrand(rawName)
 
     override fun requestContactEditorBack() = contactEditor.back()
 

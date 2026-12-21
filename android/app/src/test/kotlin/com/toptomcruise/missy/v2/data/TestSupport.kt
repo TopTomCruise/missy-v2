@@ -4,7 +4,9 @@ import com.toptomcruise.missy.v2.data.seedLegacyWrite
 import com.toptomcruise.missy.v2.data.account.TestDatabaseDirs
 import app.cash.sqldelight.driver.jdbc.sqlite.JdbcSqliteDriver
 import com.toptomcruise.missy.v2.AttachmentState
+import com.toptomcruise.missy.v2.Brand
 import com.toptomcruise.missy.v2.BrandFact
+import com.toptomcruise.missy.v2.BrandList
 import com.toptomcruise.missy.v2.CallJudgementResponse
 import com.toptomcruise.missy.v2.CallJudgementResult
 import com.toptomcruise.missy.v2.Draft
@@ -29,6 +31,7 @@ import com.toptomcruise.missy.v2.data.draft.LegacyWrite
 import com.toptomcruise.missy.v2.data.draft.LegacyWriteStatus
 import com.toptomcruise.missy.v2.data.draft.MutationRoute
 import com.toptomcruise.missy.v2.data.draft.PendingMutation
+import com.toptomcruise.missy.v2.data.draft.timestampFromEpochMillis
 import com.toptomcruise.missy.v2.data.net.ApiException
 import com.toptomcruise.missy.v2.data.net.ProtoJson
 import com.toptomcruise.missy.v2.data.net.CloudApi
@@ -234,6 +237,60 @@ class FakeCloudApi : CloudApi {
     var googleSessionResult: GoogleSession = GoogleSession("token", "ws_test")
     var logoutAllCalls: Int = 0
     var logoutAllError: ApiException? = null
+
+    // ---------------------------------------------------------------- 票 #246 品牌目錄（假雲端）
+    data class BrandCreateCall(val requestId: String, val displayName: String)
+    val brandCreateCalls = mutableListOf<BrandCreateCall>()
+    /** 雲端實際存在的品牌（依建立順序）：同一個 request_id 重送回同一個，同名不同 id 各建一個。 */
+    val brands = LinkedHashMap<String, Brand>()
+    private val brandRequests = mutableMapOf<String, Brand>()
+    /** 接下來這幾次建立品牌要先拋的錯（斷線、4xx/5xx）；用完就回到正常行為。 */
+    var createBrandFailure: ApiException? = null
+    /** 雲端已套用，但回應在網路途中掉了：重送同一個 request_id 拿回同一個品牌。 */
+    var dropNextCreateBrandResponse: Boolean = false
+    var createBrandGate: CompletableDeferred<Unit>? = null
+
+    fun seedBrand(brandId: String, displayName: String): Brand {
+        val brand = com.toptomcruise.missy.v2.brand {
+            this.brandId = brandId
+            this.displayName = displayName
+            revision = 1
+            createdAt = timestampFromEpochMillis(1)
+            updatedAt = timestampFromEpochMillis(1)
+        }
+        brands[brandId] = brand
+        return brand
+    }
+
+    override suspend fun listBrands(): BrandList {
+        failIfExpired()
+        return BrandList.newBuilder().setWorkspaceId("ws_test").addAllBrands(brands.values).build()
+    }
+
+    override suspend fun createBrand(requestId: String, displayName: String): Brand {
+        failIfExpired()
+        brandCreateCalls += BrandCreateCall(requestId, displayName)
+        createBrandGate?.await()
+        createBrandFailure?.let { failure ->
+            createBrandFailure = null
+            throw failure
+        }
+        brandRequests[requestId]?.let { return it }
+        val created = com.toptomcruise.missy.v2.brand {
+            brandId = "brand_created_${brands.size + 1}"
+            this.displayName = displayName.trim()
+            revision = 1
+            createdAt = timestampFromEpochMillis(1)
+            updatedAt = timestampFromEpochMillis(1)
+        }
+        brandRequests[requestId] = created
+        brands[created.brandId] = created
+        if (dropNextCreateBrandResponse) {
+            dropNextCreateBrandResponse = false
+            throw ApiException.network(java.io.IOException("回應在網路途中遺失"))
+        }
+        return created
+    }
 
     // ---------------------------------------------------------------- 票 #60 Gmail 連接（假雲端）
     data class GmailConnectCall(val clientMutationId: String, val serverAuthCode: String)
