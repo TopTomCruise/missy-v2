@@ -841,8 +841,8 @@ class ContactUiJourneyTest {
         assertEquals("甲不能被改", "a@example.com", vault.contact(jia.id)!!.email)
         assertEquals("乙存好 Email", "b@example.com", vault.contact(yi.id)!!.email)
         val recipients = currentRecipients()
-        assertTrue("甲還在名單", recipients.any { it.email == "a@example.com" })
-        assertTrue("乙用新 Email 加進名單", recipients.any { it.name == "乙" && it.email == "b@example.com" })
+        assertEquals(listOf("a@example.com", "b@example.com"), recipients.map { it.email.lowercase() })
+        assertEquals("乙用新 Email 加進名單", "乙", recipients.last().name)
         assertTrue("待送不含甲被換掉的 b", recipients.none { it.name == "甲" && it.email == "b@example.com" })
     }
 
