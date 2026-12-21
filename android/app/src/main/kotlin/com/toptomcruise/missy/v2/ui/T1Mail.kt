@@ -152,7 +152,35 @@ fun MailTab(ui: T1Ui, draft: DraftView, session: DraftSession, actions: T1Action
             }
         }
         if (mail != null && session.edit != LetterFieldUi.To) {
-            ContactRecipientRow(email, mail, onOpen = { actions.openMailRecipientPicker(email.id) })
+            Column(verticalArrangement = Arrangement.spacedBy(MissySpacing.x12)) {
+                mail.recipients.forEach { row ->
+                    Column(verticalArrangement = Arrangement.spacedBy(MissySpacing.x8)) {
+                        ContactRecipientRow(
+                            email = email,
+                            row = row,
+                            onOpen = {
+                                if (row.noEmail) actions.openMailRowRecipientPicker(email.id, row.index)
+                                else actions.openMailRecipientPicker(email.id)
+                            },
+                        )
+                        if (row.editingEmail) {
+                            ContactRowEmailEditor(email = email, row = row, actions = actions)
+                        }
+                    }
+                }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(MissySpacing.x8)) {
+                    SmallPillButton(
+                        "加收件人",
+                        onClick = { actions.openMailRecipientPicker(email.id) },
+                        modifier = Modifier.testTag("letter-add-recipient:${email.id}"),
+                    )
+                }
+                if (mail.recipients.none { it.updateFailed != null }) {
+                    mail.updateFailed?.let { message ->
+                        Meta(message, color = MissyColors.highlighterText, modifier = Modifier.testTag("contact-mail-update-failed"))
+                    }
+                }
+            }
         } else {
             MailField(
                 label = "收件人",
@@ -166,14 +194,6 @@ fun MailTab(ui: T1Ui, draft: DraftView, session: DraftSession, actions: T1Action
                 autoFocus = session.edit == LetterFieldUi.To,
                 keyboardTypeEmail = true,
                 openTag = "letter-open:TO:${email.id}",
-            )
-        }
-        if (mail != null) {
-            ContactMailExtras(
-                email = email,
-                mail = mail,
-                editing = session.edit == LetterFieldUi.To,
-                actions = actions,
             )
         }
         MailField(
@@ -325,7 +345,7 @@ fun MailTab(ui: T1Ui, draft: DraftView, session: DraftSession, actions: T1Action
 }
 
 @Composable
-private fun ContactRecipientRow(email: LetterView, mail: MailContactsView, onOpen: () -> Unit) {
+private fun ContactRecipientRow(email: LetterView, row: MailRecipientRowView, onOpen: () -> Unit) {
     Row(
         Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
@@ -342,10 +362,8 @@ private fun ContactRecipientRow(email: LetterView, mail: MailContactsView, onOpe
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(MissySpacing.x8),
         ) {
-            val label = mail.pendingRecipientName?.takeIf { it.isNotBlank() }
-                ?: email.to.joinToString(", ") { recipientLabel(it) }.ifEmpty { "未填寫" }
-            Body(label, Modifier.weight(1f))
-            if (mail.recipientNoEmail) {
+            Body(row.label, Modifier.weight(1f))
+            if (row.noEmail) {
                 Chip("沒有 Email", MissyColors.highlighterTint, MissyColors.highlighterText)
             }
             Icon(Icons.Rounded.KeyboardArrowRight, contentDescription = null, tint = MissyColors.iconMuted)
@@ -354,38 +372,32 @@ private fun ContactRecipientRow(email: LetterView, mail: MailContactsView, onOpe
 }
 
 @Composable
-private fun ContactMailExtras(
+private fun ContactRowEmailEditor(
     email: LetterView,
-    mail: MailContactsView,
-    editing: Boolean,
+    row: MailRecipientRowView,
     actions: T1Actions,
 ) {
-    val showStoreBack = !editing && mail.recipientNoEmail && mail.recipientContactId != null
-    val failure = if (editing) null else mail.updateFailed
-    if (!showStoreBack && failure == null) return
     Column(verticalArrangement = Arrangement.spacedBy(MissySpacing.x8)) {
-        if (showStoreBack) {
-            T1Text("Email", MissyType.label, MissyColors.textSecondary)
-            T1Input(
-                value = mail.emailDraft,
-                onValueChange = { actions.setContactMailEmail(email.id, it) },
-                singleLine = true,
-                placeholder = "直接打 Email",
-                modifier = Modifier.fillMaxWidth().testTag("contact-store-email"),
-                action = {
-                    PrimaryPillButton(
-                        if (mail.updateFailed != null) "再試一次" else "存回",
-                        onClick = { actions.storeBackContactEmail(email.id) },
-                        enabled = ContactRules.emailValid(mail.emailDraft),
-                        modifier = Modifier.testTag("letter-open:STORE_BACK:${email.id}"),
-                    )
-                },
-            )
-            mail.emailError?.let { error ->
-                Meta(error, color = MissyColors.highlighterText, modifier = Modifier.testTag("contact-email-error"))
-            }
+        T1Text("Email", MissyType.label, MissyColors.textSecondary)
+        T1Input(
+            value = row.emailDraft,
+            onValueChange = { actions.setContactMailEmail(email.id, it) },
+            singleLine = true,
+            placeholder = "直接打 Email",
+            modifier = Modifier.fillMaxWidth().testTag("contact-store-email"),
+            action = {
+                PrimaryPillButton(
+                    if (row.updateFailed != null) "再試一次" else "存回",
+                    onClick = { actions.storeBackContactEmail(email.id) },
+                    enabled = ContactRules.emailValid(row.emailDraft),
+                    modifier = Modifier.testTag("letter-open:STORE_BACK:${email.id}"),
+                )
+            },
+        )
+        row.emailError?.let { error ->
+            Meta(error, color = MissyColors.highlighterText, modifier = Modifier.testTag("contact-email-error"))
         }
-        failure?.let { message ->
+        row.updateFailed?.let { message ->
             Meta(message, color = MissyColors.highlighterText, modifier = Modifier.testTag("contact-mail-update-failed"))
         }
     }

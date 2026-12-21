@@ -460,18 +460,40 @@ data class ContactEditorView(
     val isAdd: Boolean get() = contactId == null
 }
 
+/** 信稿收件人名單的每一列；有 Email、沒有 Email 的都照原順序列出。 */
+data class MailRecipientRowView(
+    val index: Int,
+    val name: String,
+    val email: String,
+    val editingEmail: Boolean = false,
+    val emailDraft: String = "",
+    val emailError: String? = null,
+    val updateFailed: String? = null,
+    val pendingContactName: String? = null,
+) {
+    val noEmail: Boolean get() = email.isBlank()
+    val label: String get() = when {
+        noEmail -> name.ifBlank { "未填寫" }
+        name.isBlank() -> email
+        else -> "$name <$email>"
+    }
+}
+
 /** 信稿收件人選單與「存回」狀態；草稿未確認品牌時整份為 null（只留直接打字）。 */
 data class MailContactsView(
     val letterId: String = "",
     val brandId: String = "",
     val brandName: String = "",
     val contacts: List<ContactCardView> = emptyList(),
+    val recipients: List<MailRecipientRowView> = emptyList(),
+    val pickerOpen: Boolean = false,
+    /** 面板從哪一列缺 Email 的收件人進來；一般「加收件人」為 null。 */
+    val pickerRowIndex: Int? = null,
     val recipientContactId: String? = null,
     val recipientNoEmail: Boolean = false,
-    val pickerOpen: Boolean = false,
     val emailDraft: String = "",
     val updateFailed: String? = null,
-    /** 待補 Email 綁定的聯絡人姓名；輸入框只屬於這一位。 */
+    /** 待補 Email 綁定的聯絡人姓名；輸入框只屬於那一列。 */
     val pendingRecipientName: String? = null,
     /** 待補 Email 格式不合格時的欄位下方提示。 */
     val emailError: String? = null,
@@ -1048,8 +1070,9 @@ interface T1Actions {
     fun deleteContact() = Unit
     fun showExistingContact() = Unit
     fun dismissExistingContact() = Unit
-    /** 信稿收件人：選品牌聯絡人、存回 Email；寫進信稿仍走既有連網規則。 */
+    /** 信稿收件人：一般「加收件人」與從缺 Email 某一列進來、選品牌聯絡人與存回 Email。 */
     fun openMailRecipientPicker(letterId: String) = Unit
+    fun openMailRowRecipientPicker(letterId: String, rowIndex: Int) = Unit
     fun dismissMailRecipientPicker() = Unit
     fun pickMailRecipient(letterId: String, contactId: String) = Unit
     fun setContactMailEmail(letterId: String, text: String) = Unit

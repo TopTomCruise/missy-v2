@@ -682,7 +682,7 @@ class ContactUiJourneyTest {
         assertFalse("原本有 Email 不顯示沒有 Email", textExists("沒有 Email"))
         assertTrue("收件人下方沒有常駐的從聯絡人選", compose.onAllNodesWithTag("letter-open:CONTACT:$letterId").fetchSemanticsNodes().isEmpty())
         assertTrue("收件人下方沒有常駐的直接打字", compose.onAllNodesWithTag("letter-open:DIRECT_TYPING:$letterId").fetchSemanticsNodes().isEmpty())
-        clickTag("letter-open:TO:$letterId")
+        clickTag("letter-add-recipient:$letterId")
         awaitTag("recipient-row:${chen.id}")
         assertTrue(textExists("陳怡君"))
         assertFalse("選單只列這個品牌", textExists("別品牌的人"))
@@ -722,6 +722,7 @@ class ContactUiJourneyTest {
         awaitText("沒有 Email")
         assertTrue("收件人下方沒有常駐的從聯絡人選", compose.onAllNodesWithTag("letter-open:CONTACT:$letterId").fetchSemanticsNodes().isEmpty())
         assertTrue("收件人下方沒有常駐的直接打字", compose.onAllNodesWithTag("letter-open:DIRECT_TYPING:$letterId").fetchSemanticsNodes().isEmpty())
+        pickContactForRow(0, lin.id)
         awaitTag("contact-store-email")
         val field = compose.onAllNodes(hasSetTextAction())[0]
         field.performTextReplacement("abc")
@@ -768,9 +769,7 @@ class ContactUiJourneyTest {
         assertTrue("收件人下方沒有常駐的從聯絡人選", compose.onAllNodesWithTag("letter-open:CONTACT:$letterId").fetchSemanticsNodes().isEmpty())
         assertTrue("收件人下方沒有常駐的直接打字", compose.onAllNodesWithTag("letter-open:DIRECT_TYPING:$letterId").fetchSemanticsNodes().isEmpty())
 
-        clickTag("letter-open:TO:$letterId")
-        awaitTag("recipient-row:${lin.id}")
-        clickTag("recipient-row:${lin.id}")
+        pickContact(lin.id)
         awaitPresenter {
             presenter.ui.value.mailContacts?.recipientContactId == lin.id &&
                 presenter.ui.value.mailContacts?.recipientNoEmail == true
@@ -833,6 +832,8 @@ class ContactUiJourneyTest {
         )
         openMail()
         awaitText("沒有 Email")
+        pickContactForRow(1, yi.id)
+        awaitTag("contact-store-email")
         setStoreBackEmail("b@example.com")
         clickTag("letter-open:STORE_BACK:$letterId")
         awaitPresenter { vault.contact(yi.id)?.email == "b@example.com" && presenter.ui.value.mailContacts?.updateFailed == null }
@@ -935,6 +936,8 @@ class ContactUiJourneyTest {
         )
         openMail()
         awaitText("沒有 Email")
+        pickContactForRow(0, jia.id)
+        awaitTag("contact-store-email")
         setStoreBackEmail("a@example.com")
         clickTag("letter-open:STORE_BACK:$letterId")
         awaitPresenter { vault.contact(jia.id)?.email == "a@example.com" && presenter.ui.value.mailContacts?.updateFailed == null }
@@ -1099,6 +1102,123 @@ class ContactUiJourneyTest {
             val normalized = after.map { ContactMatcher.normalizeEmail(it.email) }
             assertEquals("沒有重複 Email: $after", normalized.size, normalized.toSet().size)
             assertTrue("新 Email 有加到或在原本名單", normalized.contains(ContactMatcher.normalizeEmail(nextEmail)))
+        }
+    }
+
+    // ---------------------------------------------------------------- 10c. 第二輪退修（只靠哪一列或聯絡人編號）
+
+    @Test
+    fun 同名兩位小林從加收件人選有Email的那位只加在尾端不動空白列() {
+        // probePickTailSameName
+        seedDeal(dealId, brandId, "晴禾選品", "五店擴點")
+        saved(vault.createContact(ContactDraft(name = "小林", brandIds = listOf(brandId), phone = "0911-111-111")))
+        val linB = saved(vault.createContact(ContactDraft(name = "小林", brandIds = listOf(brandId), email = "b@example.com")))
+        seedDraft(
+            confirmed = true,
+            recipients = listOf(
+                Recipient.newBuilder().setName("小林").setEmail("").build(),
+                Recipient.newBuilder().setName("甲").setEmail("a@example.com").build(),
+            ),
+        )
+        openMail()
+        clickTag("letter-add-recipient:$letterId")
+        awaitTag("recipient-row:${linB.id}")
+        clickTag("recipient-row:${linB.id}")
+        awaitPresenter { currentRecipients().size == 3 && currentRecipients().last().email == "b@example.com" }
+        val rows = currentRecipients().map { it.name to it.email.lowercase() }
+        assertEquals(listOf("小林" to "", "甲" to "a@example.com", "小林" to "b@example.com"), rows)
+    }
+
+    @Test
+    fun 信稿列出每位收件人且打開時不自動進入待補Email() {
+        // probeVisibleRecipients
+        seedDeal(dealId, brandId, "晴禾選品", "五店擴點")
+        saved(vault.createContact(ContactDraft(name = "甲", brandIds = listOf(brandId), email = "a@example.com")))
+        saved(vault.createContact(ContactDraft(name = "乙", brandIds = listOf(brandId), phone = "0911-222-222")))
+        seedDraft(
+            confirmed = true,
+            recipients = listOf(
+                Recipient.newBuilder().setName("甲").setEmail("a@example.com").build(),
+                Recipient.newBuilder().setName("乙").setEmail("").build(),
+            ),
+        )
+        openMail()
+        awaitText("甲 <a@example.com>")
+        assertTrue("乙也看得到", textExists("乙"))
+        assertNull("開信稿不自動進入待補", presenter.ui.value.mailContacts?.pendingRecipientName)
+        assertTrue("開信稿沒有自動 Email 輸入框", compose.onAllNodesWithTag("contact-store-email").fetchSemanticsNodes().isEmpty())
+    }
+
+    @Test
+    fun 網域連續點的Email格式不對不存聯絡人也不改信稿() {
+        // probeInvalidDomainOriginal
+        seedDeal(dealId, brandId, "晴禾選品", "五店擴點")
+        val lin = saved(vault.createContact(ContactDraft(name = "小林", brandIds = listOf(brandId), phone = "0911-111-111")))
+        seedDraft(confirmed = true, recipient = Recipient.newBuilder().setName("小林").setEmail("").build())
+        openMail()
+        clickTag("letter-open:TO:$letterId")
+        awaitTag("recipient-row:${lin.id}")
+        clickTag("recipient-row:${lin.id}")
+        awaitTag("contact-store-email")
+        compose.onAllNodes(hasSetTextAction())[0].performTextReplacement("a@example..com")
+        compose.waitForIdle()
+        awaitText("Email 格式不對")
+        presenter.storeBackContactEmail(letterId)
+        compose.waitForIdle()
+        assertNull("格式錯不能存進聯絡人", vault.contact(lin.id)?.email)
+        assertEquals("格式錯不改信稿", listOf(""), currentRecipients().map { it.email })
+        awaitText("Email 格式不對")
+    }
+
+    @Test
+    fun 聯絡人表單也擋網域連續點的Email格式不對() {
+        seedDeal(dealId, brandId, "晴禾選品", "五店擴點")
+        openDeal()
+        awaitTag("contact-add")
+        clickTag("contact-add")
+        awaitTag("contact-editor")
+        field(0).performTextReplacement("甲")
+        field(3).performTextReplacement("a@example..com")
+        compose.waitForIdle()
+        awaitText("Email 格式不對")
+        compose.onAllNodesWithTag("contact-save")[0].assertIsNotEnabled()
+        assertTrue("格式錯不能存聯絡人", vault.allContacts().isEmpty())
+    }
+
+    @Test
+    fun 混合有Email空白與同名名單加任一位後原列都在順序不變且無重複Email() {
+        val rng = java.util.Random(230_2027L)
+        val names = listOf("小林", "甲", "乙", "丙", "")
+        repeat(300) {
+            val size = rng.nextInt(6)
+            val usedEmails = mutableSetOf<String>()
+            val existing = mutableListOf<Recipient>()
+            while (existing.size < size) {
+                val name = names[rng.nextInt(names.size)]
+                val blank = rng.nextInt(4) == 0
+                val email = if (blank) {
+                    ""
+                } else {
+                    val candidate = "p${rng.nextInt(12)}@example.com"
+                    if (!usedEmails.add(candidate.lowercase())) continue
+                    candidate
+                }
+                existing += Recipient.newBuilder().setName(name).setEmail(email).build()
+            }
+            val nextName = names[rng.nextInt(names.size)]
+            val nextEmail = when (rng.nextInt(4)) {
+                0 -> if (existing.any { it.email.isNotBlank() }) existing.first { it.email.isNotBlank() }.email.uppercase() else "new@example.com"
+                1 -> ""
+                else -> "new${rng.nextInt(6)}@example.com"
+            }
+            val before = existing.toList()
+            val after = addMailRecipient(existing, nextName, nextEmail)
+            assertTrue("原列都在且順序不變: $before -> $after", after.size >= before.size)
+            for (i in before.indices) assertEquals("第 $i 列不能被改/換", before[i], after[i])
+            val nonblank = after.mapNotNull { ContactMatcher.normalizeEmail(it.email) }
+            assertEquals("沒有重複 Email: $after", nonblank.distinct().size, nonblank.size)
+            val wanted = ContactMatcher.normalizeEmail(nextEmail)
+            assertTrue("新 Email 在名單或有重複已存在", wanted == null || nonblank.contains(wanted))
         }
     }
 
@@ -1420,7 +1540,22 @@ class ContactUiJourneyTest {
         presenter.ui.value.draft?.letters?.firstOrNull { it.id == letterId }?.to.orEmpty()
 
     private fun pickContact(contactId: String) {
-        clickTag("letter-open:TO:$letterId")
+        clickTag("letter-add-recipient:$letterId")
+        awaitTag("recipient-row:$contactId")
+        clickTag("recipient-row:$contactId")
+        compose.waitForIdle()
+    }
+
+    private fun clickRecipientRow(index: Int) {
+        compose.waitUntilAtLeastOneExists(hasTestTag("letter-open:TO:$letterId"), 10_000)
+        val node = compose.onAllNodesWithTag("letter-open:TO:$letterId")[index]
+        runCatching { node.performScrollTo() }
+        node.performClick()
+        compose.waitForIdle()
+    }
+
+    private fun pickContactForRow(rowIndex: Int, contactId: String) {
+        clickRecipientRow(rowIndex)
         awaitTag("recipient-row:$contactId")
         clickTag("recipient-row:$contactId")
         compose.waitForIdle()

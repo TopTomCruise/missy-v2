@@ -301,8 +301,16 @@ fun ContactEditorScreen(ui: T1Ui, actions: T1Actions) {
                     ContactField("LINE 名稱", ed.lineName, { actions.changeContactField(ContactField.LINE_NAME, it) }, "contact-field-lineName")
                     ContactField(
                         "Email", ed.email, { actions.changeContactField(ContactField.EMAIL, it) }, "contact-field-email",
-                        if (ContactProblem.CONTACT_METHOD_REQUIRED in ed.problems) "手機、LINE 名稱或 Email 至少填一項" else null,
-                        "contact-missing-method",
+                        when {
+                            ContactProblem.CONTACT_METHOD_REQUIRED in ed.problems -> "手機、LINE 名稱或 Email 至少填一項"
+                            ContactProblem.EMAIL_INVALID in ed.problems -> "Email 格式不對"
+                            else -> null
+                        },
+                        if (ContactProblem.EMAIL_INVALID in ed.problems && ContactProblem.CONTACT_METHOD_REQUIRED !in ed.problems) {
+                            "contact-invalid-email"
+                        } else {
+                            "contact-missing-method"
+                        },
                     )
                     if (ed.moreExpanded) {
                         ContactField("公司", ed.company, { actions.changeContactField(ContactField.COMPANY, it) }, "contact-field-company")

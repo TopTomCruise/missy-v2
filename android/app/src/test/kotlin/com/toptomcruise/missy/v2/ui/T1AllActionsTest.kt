@@ -373,6 +373,7 @@ class T1AllActionsTest {
         override fun showExistingContact() = record("showExistingContact")
         override fun dismissExistingContact() = record("dismissExistingContact")
         override fun openMailRecipientPicker(letterId: String) = record("openMailRecipientPicker:$letterId")
+        override fun openMailRowRecipientPicker(letterId: String, rowIndex: Int) = record("openMailRowRecipientPicker:$rowIndex")
         override fun dismissMailRecipientPicker() = record("dismissMailRecipientPicker")
         override fun pickMailRecipient(letterId: String, contactId: String) = record("pickMailRecipient:$contactId")
         override fun setContactMailEmail(letterId: String, text: String) = record("setContactMailEmail")

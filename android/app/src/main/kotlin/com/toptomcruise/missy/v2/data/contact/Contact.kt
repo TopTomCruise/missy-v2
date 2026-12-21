@@ -33,6 +33,7 @@ enum class ContactProblem {
     NAME_REQUIRED,
     BRAND_REQUIRED,
     CONTACT_METHOD_REQUIRED,
+    EMAIL_INVALID,
 }
 
 sealed interface ContactWriteResult {

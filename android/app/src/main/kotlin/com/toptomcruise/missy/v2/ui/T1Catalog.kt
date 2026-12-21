@@ -740,20 +740,38 @@ private val CONTACT_MAIL_STATES = setOf(T1StateId.K12, T1StateId.K13, T1StateId.
 private fun mailContactsFixture(id: T1StateId): MailContactsView? = when (id) {
     T1StateId.K12 -> MailContactsView(
         letterId = "letter_email", brandId = "brand_qinghe", brandName = "晴禾選品",
-        contacts = listOf(catalogLinNoEmail, catalogChen), recipientContactId = "contact_lin", recipientNoEmail = true,
+        contacts = listOf(catalogLinNoEmail, catalogChen),
+        recipients = listOf(MailRecipientRowView(0, "林彥廷", "", editingEmail = true, pendingContactName = "林彥廷")),
+        recipientContactId = "contact_lin", recipientNoEmail = true, pendingRecipientName = "林彥廷",
     )
     T1StateId.K13 -> MailContactsView(
         letterId = "letter_email", brandId = "brand_qinghe", brandName = "晴禾選品",
-        contacts = listOf(catalogLinNoEmail, catalogChen), recipientContactId = "contact_lin", recipientNoEmail = true,
-        pickerOpen = true,
+        contacts = listOf(catalogLinNoEmail, catalogChen),
+        recipients = listOf(MailRecipientRowView(0, "林彥廷", "", editingEmail = true, pendingContactName = "林彥廷")),
+        recipientContactId = "contact_lin", recipientNoEmail = true, pendingRecipientName = "林彥廷",
+        pickerOpen = true, pickerRowIndex = 0,
     )
     T1StateId.K14 -> MailContactsView(
         letterId = "letter_email", brandId = "brand_qinghe", brandName = "晴禾選品",
-        contacts = listOf(catalogLin, catalogChen), recipientContactId = "contact_lin",
+        contacts = listOf(catalogLin, catalogChen),
+        recipients = listOf(MailRecipientRowView(0, "林彥廷", "lin@qinghe.example")),
+        recipientContactId = "contact_lin",
     )
     T1StateId.K15 -> MailContactsView(
         letterId = "letter_email", brandId = "brand_qinghe", brandName = "晴禾選品",
-        contacts = listOf(catalogLinNoEmail, catalogChen), recipientContactId = "contact_lin", recipientNoEmail = true,
+        contacts = listOf(catalogLinNoEmail, catalogChen),
+        recipients = listOf(
+            MailRecipientRowView(
+                0,
+                "林彥廷",
+                "",
+                editingEmail = true,
+                emailDraft = "lin@qinghe.example",
+                updateFailed = "聯絡人已存好，信稿沒有更新，可以再試一次",
+                pendingContactName = "林彥廷",
+            ),
+        ),
+        recipientContactId = "contact_lin", recipientNoEmail = true, pendingRecipientName = "林彥廷",
         emailDraft = "lin@qinghe.example", updateFailed = "聯絡人已存好，信稿沒有更新，可以再試一次",
     )
     else -> null
