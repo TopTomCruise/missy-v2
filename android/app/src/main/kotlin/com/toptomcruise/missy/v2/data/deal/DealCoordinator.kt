@@ -11,6 +11,7 @@ import com.toptomcruise.missy.v2.BrandFactMutationResult
 import com.toptomcruise.missy.v2.BrandFactState
 import com.toptomcruise.missy.v2.Deal
 import com.toptomcruise.missy.v2.DealMutationResult
+import com.toptomcruise.missy.v2.DealUpdateSuggestion
 import com.toptomcruise.missy.v2.Draft
 import com.toptomcruise.missy.v2.DraftAssignmentSource
 import com.toptomcruise.missy.v2.DraftAssignmentStatus
@@ -63,6 +64,25 @@ class DealCoordinator(
     private val ids: ClientIds = ClientIds.Uuid,
     private val onNotice: (String) -> Unit = {},
 ) {
+    // ---------------------------------------------------------------- 更新狀況（票 #224）
+
+    private val updates = DealUpdates(vault, api, clock, ids, ::bumpUpdates)
+    private val _updateRevision = MutableStateFlow(0L)
+
+    /** 更新狀況的記憶體狀態（建議、送出中、套用）變了要讓案子頁重畫。 */
+    val updateRevision: StateFlow<Long> = _updateRevision.asStateFlow()
+
+    private fun bumpUpdates() {
+        _updateRevision.value = _updateRevision.value + 1
+    }
+
+    fun dealUpdateSuggestions(dealId: String): List<DealUpdateSuggestion> = updates.suggestions(dealId)
+
+    suspend fun refreshDealUpdates(dealId: String): Boolean = updates.refresh(dealId)
+
+    suspend fun submitDealUpdate(dealId: String, text: String, requestId: String): DealUpdateSubmitResult =
+        updates.submit(dealId, text, requestId)
+
     // ---------------------------------------------------------------- 歸案（連網送出，票 #111）
 
     /** 一份草稿同時只有一筆在路上的歸案；4 秒復原窗與送出都在共用引擎（票 #113）。 */

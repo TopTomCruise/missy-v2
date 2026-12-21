@@ -12,6 +12,8 @@ import com.toptomcruise.missy.v2.DealList
 import com.toptomcruise.missy.v2.DealMutationResult
 import com.toptomcruise.missy.v2.ConnectGmailRequest
 import com.toptomcruise.missy.v2.DealSnapshot
+import com.toptomcruise.missy.v2.DealUpdateSuggestion
+import com.toptomcruise.missy.v2.DealUpdateSuggestionList
 import com.toptomcruise.missy.v2.Draft
 import com.toptomcruise.missy.v2.GmailConnection
 import com.toptomcruise.missy.v2.MutationInProgressResponse
@@ -131,6 +133,13 @@ interface CloudApi {
     suspend fun factAction(brandFactId: String, bodyJson: String): BrandFactMutationResult =
         throw ApiException("unsupported_action", 400, "這個版本還不能改事實")
 
+    /** `POST /v1/deals/{dealId}/update-suggestions`：更新狀況產生案情更新建議（票 #222）。 */
+    suspend fun createDealUpdate(dealId: String, bodyJson: String): DealUpdateSuggestion =
+        throw ApiException("unsupported_action", 400, "這個版本還不能更新狀況")
+
+    /** `GET /v1/deals/{dealId}/update-suggestions`：重開 App 拿回未處理的建議。 */
+    suspend fun listDealUpdates(dealId: String): DealUpdateSuggestionList = DealUpdateSuggestionList.getDefaultInstance()
+
     /** `GET /v1/gmail/connection`：Gmail 連接狀態（三態，永遠不帶 token／授權碼）。 */
     suspend fun gmailConnection(): GmailConnection =
         throw ApiException("unsupported_action", 400, "這個版本還不能連接 Gmail")
@@ -165,6 +174,12 @@ class ApiClient(
      */
     private val judgementHttp = http.newBuilder()
         .callTimeout(judgementDeadlineMs, TimeUnit.MILLISECONDS)
+        .followRedirects(false)
+        .followSslRedirects(false)
+        .build()
+
+    /** 外呼不跟隨轉址（共同守則）：更新狀況只連自家端點，被轉址也不把內容帶去別台。 */
+    private val noRedirectHttp = http.newBuilder()
         .followRedirects(false)
         .followSslRedirects(false)
         .build()
@@ -355,6 +370,21 @@ class ApiClient(
         )
         BrandFactMutationResult.newBuilder().also { ProtoJson.parseInto(response, it) }.build()
     }
+
+    override suspend fun createDealUpdate(dealId: String, bodyJson: String): DealUpdateSuggestion =
+        withContext(Dispatchers.IO) {
+            val response = execute(
+                request("/v1/deals/$dealId/update-suggestions").post(bodyJson.toRequestBody(jsonMedia)),
+                noRedirectHttp,
+            )
+            DealUpdateSuggestion.newBuilder().also { ProtoJson.parseInto(response, it) }.build()
+        }
+
+    override suspend fun listDealUpdates(dealId: String): DealUpdateSuggestionList =
+        withContext(Dispatchers.IO) {
+            val response = execute(request("/v1/deals/$dealId/update-suggestions").get(), noRedirectHttp)
+            DealUpdateSuggestionList.newBuilder().also { ProtoJson.parseInto(response, it) }.build()
+        }
 
     override suspend fun gmailConnection(): GmailConnection = withContext(Dispatchers.IO) {
         val response = execute(request("/v1/gmail/connection").get())

@@ -151,6 +151,7 @@ internal fun catalogUi(id: T1StateId): T1Ui {
             id in setOf(
                 T1StateId.S9, T1StateId.S9C, T1StateId.S9L, T1StateId.S9F,
                 T1StateId.S27, T1StateId.S27H, T1StateId.S27U,
+                T1StateId.S28, T1StateId.S29, T1StateId.S30, T1StateId.S31, T1StateId.S32, T1StateId.S33,
                 T1StateId.K1, T1StateId.K2,
             ) -> T1Screen.Deal
             id in setOf(T1StateId.K4, T1StateId.K5, T1StateId.K6, T1StateId.K7, T1StateId.K8, T1StateId.K9, T1StateId.K10, T1StateId.K17, T1StateId.K18) -> T1Screen.Deal
@@ -198,6 +199,7 @@ internal fun catalogUi(id: T1StateId): T1Ui {
             id in setOf(
                 T1StateId.S9, T1StateId.S9C, T1StateId.S9L, T1StateId.S9F,
                 T1StateId.S27, T1StateId.S27H, T1StateId.S27U,
+                T1StateId.S28, T1StateId.S29, T1StateId.S30, T1StateId.S31, T1StateId.S32, T1StateId.S33,
                 T1StateId.K1, T1StateId.K2, T1StateId.K3, T1StateId.K11, T1StateId.K19,
             )
         ) {
@@ -217,6 +219,19 @@ internal fun catalogUi(id: T1StateId): T1Ui {
             }
         } else null,
         dealPage = dealDetailFixture(id),
+        statusCompose = when (id) {
+            T1StateId.S28 -> StatusUpdateComposeView("deal_wudian", "")
+            T1StateId.S29 -> StatusUpdateComposeView("deal_wudian", CATALOG_UPDATE_LONG)
+            T1StateId.S31 -> StatusUpdateComposeView("deal_wudian", "今天聊了一下", StatusUpdateAlertUi.UNCLEAR)
+            T1StateId.S32 -> StatusUpdateComposeView("deal_wudian", CATALOG_UPDATE_NOTE, StatusUpdateAlertUi.OFFLINE)
+            T1StateId.S33 -> StatusUpdateComposeView("deal_wudian", CATALOG_UPDATE_NOTE, leaveConfirm = true)
+            else -> null
+        },
+        statusProcessing = if (id == T1StateId.S30) {
+            StatusUpdateProcessingView("deal_wudian", CATALOG_UPDATE_NOTE, CATALOG_UPDATE_AT)
+        } else {
+            null
+        },
         contactEditor = contactEditorFixture(id),
         mailContacts = mailContactsFixture(id),
         gmail = when (id) {
@@ -908,8 +923,16 @@ private fun brandFixture(contacts: List<ContactCardView> = emptyList()): BrandPa
 }
 
 /** S9：已確認＋客戶希望；S9C 改成已確認後；S9L 稍後中；S9F 送出失敗等重試。 */
+private const val CATALOG_UPDATE_NOTE = "林經理剛來電，說本季先暫緩"
+private const val CATALOG_UPDATE_AT = "12月22日（二）15:58"
+private const val CATALOG_UPDATE_LONG = "林經理 12/22 15:42\n剛跟你們業務通完電話：本季先暫緩，等五店改善案確認後再重啟。\n週五的導入時程先不用寄，商品主檔匯入也先停。\n等改善案有結果我再跟你說，謝謝。"
+
 private fun dealDetailFixture(id: T1StateId): DealSummaryView? {
-    if (id in setOf(T1StateId.S27, T1StateId.S27H, T1StateId.S27U)) {
+    if (id in setOf(
+            T1StateId.S27, T1StateId.S27H, T1StateId.S27U,
+            T1StateId.S28, T1StateId.S29, T1StateId.S30, T1StateId.S31, T1StateId.S32, T1StateId.S33,
+        )
+    ) {
         val todoActions = TodoActionAvailability(complete = true, snooze = true)
         val allTodos = listOf(
             DealTodoView("todo_wudian_1", "整理 POS 欄位對照表寄給林經理", "12月14日（一）", actions = todoActions),

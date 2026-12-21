@@ -13,6 +13,11 @@ import com.toptomcruise.missy.v2.CalendarEventJudgementRequest
 import com.toptomcruise.missy.v2.CalendarEventJudgementResponse
 import com.toptomcruise.missy.v2.CalendarEventJudgementResult
 import com.toptomcruise.missy.v2.CalendarEventVerdict
+import com.toptomcruise.missy.v2.CreateDealUpdateRequest
+import com.toptomcruise.missy.v2.DealUpdateItem
+import com.toptomcruise.missy.v2.DealUpdateStatus
+import com.toptomcruise.missy.v2.DealUpdateSuggestion
+import com.toptomcruise.missy.v2.DealUpdateSuggestionList
 import com.toptomcruise.missy.v2.Draft
 import com.toptomcruise.missy.v2.GmailConnection
 import com.toptomcruise.missy.v2.GmailConnectionState
@@ -865,6 +870,131 @@ class FakeCloudApi : CloudApi {
             this.letterId = letterId
             baseRevision = 1
         }.build()
+    }
+
+    // ---------------------------------------------------------------- 票 #224 更新狀況（假雲端）
+
+    data class UpdateDealState(
+        var brandId: String = "brand_test",
+        var workspaceId: String = "ws_test",
+        val facts: MutableList<BrandFact> = mutableListOf(),
+        val todos: MutableList<com.toptomcruise.missy.v2.TodoCard> = mutableListOf(),
+    )
+
+    data class UpdateCreateCall(val dealId: String, val text: String, val clientMutationId: String)
+    data class UpdateApplyCall(val dealId: String, val suggestionId: String, val clientMutationId: String, val bodyJson: String)
+
+    val updateDeals = LinkedHashMap<String, UpdateDealState>()
+    val updateCreateCalls = mutableListOf<UpdateCreateCall>()
+    val updateModelCalls = mutableListOf<UpdateCreateCall>()
+    val updateSuggestions = LinkedHashMap<String, DealUpdateSuggestion>()
+    val updateApplyCalls = mutableListOf<UpdateApplyCall>()
+    private val updateSuggestionByMutation = mutableMapOf<String, String>()
+    private val updateApplyReceipts = mutableMapOf<String, com.toptomcruise.missy.v2.DealUpdateApplyResult>()
+    private val updateAppliedBySuggestion = mutableMapOf<String, com.toptomcruise.missy.v2.DealUpdateApplyResult>()
+    var updateNowMs: () -> Long = { 1_767_000_000_000L }
+    /** 模型回什麼建議；只要文字看得出更新就回一項，測試可覆寫成固定內容。 */
+    var updateModel: (dealId: String, text: String) -> List<DealUpdateItem> = { _, text ->
+        if ("暫緩" in text) {
+            listOf(
+                com.toptomcruise.missy.v2.dealUpdateItem {
+                    addFact = com.toptomcruise.missy.v2.dealUpdateAddFact {
+                        this.text = "暫緩"
+                        quote = text
+                    }
+                },
+            )
+        } else {
+            emptyList()
+        }
+    }
+    var updateCreateFailures = mutableListOf<ApiException>()
+    var expireNextCreate = false
+    var dropNextUpdateCreateResponse = false
+    var updateCreateGate: CompletableDeferred<Unit>? = null
+    var updateApplyFailures = mutableListOf<ApiException>()
+    var dropNextUpdateApplyResponse = false
+    var updateApplyGate: CompletableDeferred<Unit>? = null
+    private var updateSuggestionCounter = 0
+
+    fun seedUpdateDeal(
+        dealId: String,
+        brandId: String,
+        workspaceId: String,
+        facts: List<BrandFact>,
+        todos: List<com.toptomcruise.missy.v2.TodoCard>,
+    ) {
+        updateDeals[dealId] = UpdateDealState(brandId, workspaceId, facts.toMutableList(), todos.toMutableList())
+    }
+
+    fun seedUpdateSuggestion(suggestion: DealUpdateSuggestion) {
+        updateSuggestions[suggestion.suggestionId] = suggestion
+    }
+
+    fun expireUpdateSuggestion(suggestionId: String) {
+        val current = updateSuggestions[suggestionId] ?: return
+        updateSuggestions[suggestionId] = current.toBuilder()
+            .setStatus(DealUpdateStatus.DEAL_UPDATE_STATUS_EXPIRED)
+            .clearItems()
+            .build()
+    }
+
+    override suspend fun createDealUpdate(dealId: String, bodyJson: String): DealUpdateSuggestion {
+        failIfExpired()
+        val body = CreateDealUpdateRequest.newBuilder().also { ProtoJson.parseInto(bodyJson, it) }.build()
+        val call = UpdateCreateCall(dealId, body.text, body.clientMutationId)
+        updateCreateCalls += call
+        updateCreateGate?.await()
+        updateCreateFailures.removeFirstOrNull()?.let { throw it }
+        if (expireNextCreate) {
+            expireNextCreate = false
+            throw ApiException("expired", 410, "已過期，請重新送出")
+        }
+        updateSuggestionByMutation[body.clientMutationId]?.let { id ->
+            return updateSuggestions[id] ?: throw ApiException("expired", 410, "已過期，請重新送出")
+        }
+        val state = updateDeals[dealId] ?: UpdateDealState()
+        val items = updateModel(dealId, body.text)
+        updateModelCalls += call
+        val status = if (items.isEmpty()) DbgStatus.NO_SUGGESTION else DbgStatus.PENDING
+        val now = updateNowMs()
+        val suggestionId = "sugg_${++updateSuggestionCounter}"
+        val suggestion = DealUpdateSuggestion.newBuilder()
+            .setWorkspaceId(state.workspaceId)
+            .setSuggestionId(suggestionId)
+            .setDealId(dealId)
+            .setStatus(status)
+            .setSource(com.toptomcruise.missy.v2.BrandFactSourceKind.BRAND_FACT_SOURCE_KIND_BUSINESS_SUPPLEMENT)
+            .addAllItems(items)
+            .setCreatedAt(timestampFromEpochMillis(now))
+            .setExpiresAt(timestampFromEpochMillis(now + 30L * 86_400_000))
+            .build()
+        updateSuggestions[suggestionId] = suggestion
+        updateSuggestionByMutation[body.clientMutationId] = suggestionId
+        if (dropNextUpdateCreateResponse) {
+            dropNextUpdateCreateResponse = false
+            throw ApiException.network(java.io.IOException("回應遺失"))
+        }
+        return suggestion
+    }
+
+    private object DbgStatus {
+        val PENDING = DealUpdateStatus.DEAL_UPDATE_STATUS_PENDING
+        val NO_SUGGESTION = DealUpdateStatus.DEAL_UPDATE_STATUS_NO_SUGGESTION
+    }
+
+    override suspend fun listDealUpdates(dealId: String): DealUpdateSuggestionList {
+        failIfExpired()
+        val now = updateNowMs()
+        val list = updateSuggestions.values.filter {
+            it.dealId == dealId && it.status == DealUpdateStatus.DEAL_UPDATE_STATUS_PENDING &&
+                it.expiresAt.seconds * 1000 > now
+        }.sortedByDescending { it.createdAt.seconds * 1000 + it.createdAt.nanos / 1_000_000 }
+        return DealUpdateSuggestionList.newBuilder()
+            .setWorkspaceId(updateDeals[dealId]?.workspaceId ?: "ws_test")
+            .setDealId(dealId)
+            .addAllSuggestions(list)
+            .build()
     }
 
     private fun failIfExpired() {
