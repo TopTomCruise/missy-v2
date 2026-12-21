@@ -159,6 +159,7 @@ class DealCoordinator(
                 notBefore = clock.nowMs() + UndoWindow.WINDOW_MS,
             )
             assignments.start(started)
+            synchronized(crossLock) { failedNewBrands.remove(draftId) }
             // 這一刻輸入框裡的那一版名字記在這一筆名下：之後只有它送出成功才清得掉，
             // 送出途中新打的字是下一筆（與信稿 clearLetterDraftFor 同一套 owner key 形狀）。
             claimDealNewName(started)
@@ -328,6 +329,7 @@ class DealCoordinator(
     private fun applyAssignmentReceipt(action: OnlineDealAssignment, result: DealMutationResult) {
         val returned = if (result.hasDeal()) result.deal else null
         val receipt = result.receipt
+        synchronized(crossLock) { failedNewBrands.remove(action.draftId) }
         vault.transaction {
             val draft = runCatching { vault.draft(action.draftId) }.getOrNull() ?: return@transaction
             if (returned != null) {
@@ -424,6 +426,22 @@ class DealCoordinator(
     private val crossLock = Any()
     /** 一份草稿同時只有一筆跨品牌選案（含送出後還留著的那一筆，4 秒後才按復原要用）。 */
     private val crossActions = LinkedHashMap<String, CrossBrandAssignment>()
+    /** 本次新增品牌失敗時留下的名字與原因：只存在記憶體，換帳號跟著 Coordinator 消失。 */
+    private data class FailedNewBrand(val name: String, val error: String)
+    private val failedNewBrands = LinkedHashMap<String, FailedNewBrand>()
+
+    fun clearFailedNewBrands() {
+        val changed = synchronized(crossLock) {
+            if (failedNewBrands.isEmpty()) {
+                false
+            } else {
+                failedNewBrands.clear()
+                true
+            }
+        }
+        if (changed) bumpCross()
+    }
+
     private val _crossRevision = MutableStateFlow(0L)
 
     /** 畫面的失效訊號：跨品牌選案開始、送出中、成功或被拒都要重畫。 */
@@ -446,6 +464,7 @@ class DealCoordinator(
             val prunable = current.phase == CrossBrandPhase.WAITING_UNDO || current.phase == CrossBrandPhase.FAILED
             if (prunable && revision != null && revision > current.selectionBase) {
                 crossActions.remove(current.clientMutationId)
+                failedNewBrands.remove(draftId)
                 null
             } else {
                 current
@@ -461,13 +480,13 @@ class DealCoordinator(
     /** 較新的歸案／改動到了：舊的這一筆收掉（連重試一起），蓋不掉新的；[keep] 是剛套用的那一筆。 */
     private fun forgetStaleCrossBrand(draftId: String, revision: Long, keep: String? = null) {
         val dropped = synchronized(crossLock) {
-            crossActions.values
-                .filter {
-                    it.draftId == draftId && it.clientMutationId != keep &&
-                        it.phase != CrossBrandPhase.APPLIED && revision > it.selectionBase
-                }
-                .map { it.clientMutationId }
-                .onEach(crossActions::remove)
+            val stale = crossActions.values.filter {
+                it.draftId == draftId && it.clientMutationId != keep &&
+                    it.phase != CrossBrandPhase.APPLIED && revision > it.selectionBase
+            }
+            stale.forEach { crossActions.remove(it.clientMutationId) }
+            if (stale.isNotEmpty()) failedNewBrands.remove(draftId)
+            stale.map { it.clientMutationId }
         }
         if (dropped.isNotEmpty()) bumpCross()
     }
@@ -481,16 +500,101 @@ class DealCoordinator(
     }
 
     /**
-     * 選了別的品牌的案子：品牌、案子、這一場的待辦與事實用一筆改選品牌指令一起搬過去。
-     * 只記在記憶體（不是離線佇列），4 秒後才送出；同一個品牌照原本的歸案路徑，這裡回 null。
-     * 4 秒內又選了別的案，就以最後一次為準（前面那一次還沒送出、等於沒發生過）。
+     * 從打的字開始建立新品牌：名稱先驗（UI 與資料層同一套規則），成立只記在記憶體等 4 秒復原窗，
+     * 窗內復原就不送任何請求，所以雲端不會留下空品牌；同一次連按或慢網路重按都回同一個請求編號。
      */
+    fun startNewBrand(draftId: String, rawName: String): NewBrandStart {
+        val normalized = when (val checked = BrandNameRules.normalize(rawName)) {
+            is BrandNameResult.Ok -> checked.name
+            is BrandNameResult.Invalid -> return NewBrandStart.Invalid(BrandNameRules.errorMessage(checked.problem))
+        }
+        val draft = currentDraft(draftId) ?: return NewBrandStart.Failed("找不到這份草稿")
+        if (assignments.current(draftId) != null) {
+            return NewBrandStart.Failed("這份草稿的歸案還在進行，等一下再試")
+        }
+        val now = clock.nowMs()
+        var scheduleDelay: Long? = null
+        var clearFailure = false
+        val outcome = synchronized(crossLock) {
+            val current = crossActions.values.firstOrNull { it.draftId == draftId }
+            if (current != null && current.newBrand && current.phase != CrossBrandPhase.APPLIED &&
+                BrandNameRules.sameName(current.targetBrandDisplayName, normalized)
+            ) {
+                when (current.phase) {
+                    CrossBrandPhase.WAITING_UNDO, CrossBrandPhase.SENDING ->
+                        return@synchronized NewBrandStart.Started(current.clientMutationId, current.targetBrandDisplayName)
+                    CrossBrandPhase.FAILED -> {
+                        // 同一個請求編號重送：網路回來或按重試都拿回同一張回執，不會建第二個品牌。
+                        crossActions[current.clientMutationId] = current.copy(
+                            phase = CrossBrandPhase.WAITING_UNDO,
+                            notBefore = now + UndoWindow.WINDOW_MS,
+                            rejection = null,
+                            failureMessage = null,
+                            retried = false,
+                        )
+                        clearFailure = true
+                        scheduleDelay = UndoWindow.WINDOW_MS
+                        return@synchronized NewBrandStart.Started(current.clientMutationId, current.targetBrandDisplayName)
+                    }
+                    CrossBrandPhase.APPLIED -> Unit
+                }
+            }
+            if (current != null && current.phase == CrossBrandPhase.SENDING) {
+                return@synchronized NewBrandStart.Failed("還在送出，等一下再試")
+            }
+            if (current != null) crossActions.remove(current.clientMutationId)
+            val action = CrossBrandAssignment(
+                clientMutationId = ids.nextClientMutationId(),
+                draftId = draftId,
+                workspaceId = draft.workspaceId.ifBlank { vault.draftRow(draftId)?.workspace_id.orEmpty() },
+                targetBrandId = "",
+                targetBrandDisplayName = normalized,
+                targetDealId = "",
+                targetDealShortName = "",
+                previousBrandId = draft.brandId,
+                previousBrandDisplayName = draft.brandDisplayName,
+                previousDealId = draft.dealId,
+                previousDealShortName = draft.dealShortName,
+                previousRevision = draft.revision,
+                selectionBase = draft.revision,
+                notBefore = now + UndoWindow.WINDOW_MS,
+                phase = CrossBrandPhase.WAITING_UNDO,
+                newBrand = true,
+            )
+            crossActions[action.clientMutationId] = action
+            clearFailure = true
+            scheduleDelay = UndoWindow.WINDOW_MS
+            NewBrandStart.Started(action.clientMutationId, normalized)
+        }
+        if (clearFailure || scheduleDelay != null) {
+            if (clearFailure) synchronized(crossLock) { failedNewBrands.remove(draftId) }
+            bumpCross()
+            scheduleDelay?.let { delayMs -> scheduleFlush(delayMs) }
+        }
+        return outcome
+    }
+
+    fun newBrandDraftName(draftId: String): String = synchronized(crossLock) { failedNewBrands[draftId]?.name.orEmpty() }
+
+    fun newBrandDraftError(draftId: String): String? = synchronized(crossLock) { failedNewBrands[draftId]?.error }
+
+    private fun brandNameOf(brandId: String): String {
+        if (brandId.isBlank()) return ""
+        vault.allDeals().firstOrNull { it.brandId == brandId && it.brandDisplayName.isNotBlank() }?.let { return it.brandDisplayName }
+        for (row in vault.allDrafts()) {
+            val draft = runCatching { vault.draft(row.draft_id) }.getOrNull() ?: continue
+            if (draft.brandId == brandId && draft.brandDisplayName.isNotBlank()) return draft.brandDisplayName
+        }
+        return ""
+    }
+
+    /** 選了別的品牌的案子（或品牌本身）：品牌、案子、待辦與事實一起搬過去；等到 4 秒後才送出。 */
     fun startCrossBrand(draftId: String, brandId: String, dealId: String): String? {
-        if (brandId.isBlank() || dealId.isBlank()) return null
-        val dealRow = vault.dealRow(dealId) ?: return null
-        if (dealRow.pending == 1L) return null
-        val deal = vault.deal(dealId) ?: return null
-        if (deal.brandId != brandId) return null
+        if (brandId.isBlank()) return null
+        val dealRow = if (dealId.isNotBlank()) vault.dealRow(dealId) ?: return null else null
+        if (dealRow?.pending == 1L) return null
+        val deal = if (dealId.isNotBlank()) vault.deal(dealId) ?: return null else null
+        if (deal != null && deal.brandId != brandId) return null
         val draft = currentDraft(draftId) ?: return null
         if (draft.brandId.isBlank() || draft.brandId == brandId) return null
         val now = clock.nowMs()
@@ -503,9 +607,9 @@ class DealCoordinator(
                 draftId = draftId,
                 workspaceId = draft.workspaceId.ifBlank { vault.draftRow(draftId)?.workspace_id.orEmpty() },
                 targetBrandId = brandId,
-                targetBrandDisplayName = deal.brandDisplayName,
-                targetDealId = deal.dealId,
-                targetDealShortName = deal.shortName,
+                targetBrandDisplayName = deal?.brandDisplayName?.takeIf { it.isNotBlank() } ?: brandNameOf(brandId),
+                targetDealId = deal?.dealId.orEmpty(),
+                targetDealShortName = deal?.shortName.orEmpty(),
                 previousBrandId = draft.brandId,
                 previousBrandDisplayName = draft.brandDisplayName,
                 previousDealId = draft.dealId,
@@ -516,6 +620,7 @@ class DealCoordinator(
                 phase = CrossBrandPhase.WAITING_UNDO,
             ).also {
                 if (current != null) crossActions.remove(current.clientMutationId)
+                failedNewBrands.remove(draftId)
                 crossActions[it.clientMutationId] = it
             }
         }
@@ -533,11 +638,16 @@ class DealCoordinator(
         return when (current.phase) {
             // 還在等復原（也包含「4 秒到了但 Worker 還沒送出」）：整件事沒發生過，什麼都不送。
             CrossBrandPhase.WAITING_UNDO -> {
-                synchronized(crossLock) { crossActions.remove(clientMutationId) }
+                synchronized(crossLock) {
+                    crossActions.remove(clientMutationId)
+                    if (current.newBrand) failedNewBrands.remove(current.draftId)
+                }
                 bumpCross()
                 true
             }
             CrossBrandPhase.APPLIED -> {
+                // 新品牌已經在雲端建立了，雲端沒有刪品牌端點；送出後不再送反向指令留下空品牌。
+                if (current.newBrand) return false
                 synchronized(crossLock) { crossActions.remove(clientMutationId) }
                 val reverse = startReverse(current)
                 bumpCross()
@@ -639,7 +749,9 @@ class DealCoordinator(
         val removed = synchronized(crossLock) {
             val current = crossActions[clientMutationId] ?: return false
             if (current.phase != CrossBrandPhase.FAILED) return false
-            crossActions.remove(clientMutationId) != null
+            crossActions.remove(clientMutationId)
+            if (current.newBrand) failedNewBrands.remove(current.draftId)
+            true
         }
         if (removed) bumpCross()
         return removed
@@ -648,16 +760,42 @@ class DealCoordinator(
     private fun markCrossSending(clientMutationId: String, retried: Boolean = false): Boolean = synchronized(crossLock) {
         val current = crossActions[clientMutationId] ?: return false
         if (current.phase != CrossBrandPhase.WAITING_UNDO && current.phase != CrossBrandPhase.FAILED) return false
-        crossActions[clientMutationId] = current.copy(phase = CrossBrandPhase.SENDING, rejection = null, retried = retried)
+        crossActions[clientMutationId] = current.copy(
+            phase = CrossBrandPhase.SENDING,
+            rejection = null,
+            retried = retried,
+            failureMessage = if (retried) null else current.failureMessage,
+        )
         true
     }
 
-    private fun markCrossFailed(clientMutationId: String, rejection: MutationRejection) {
+    private fun markCrossFailed(clientMutationId: String, rejection: MutationRejection, failureMessage: String? = null) {
         synchronized(crossLock) {
             val current = crossActions[clientMutationId] ?: return
-            crossActions[clientMutationId] = current.copy(phase = CrossBrandPhase.FAILED, rejection = rejection)
+            crossActions[clientMutationId] = current.copy(
+                phase = CrossBrandPhase.FAILED,
+                rejection = rejection,
+                failureMessage = failureMessage ?: current.failureMessage,
+            )
         }
         bumpCross()
+    }
+
+    private fun newBrandErrorText(error: ApiException): String = when {
+        error.code == ApiException.CODE_NETWORK -> NewBrandStart.NO_NETWORK
+        error.isUnauthorized || error.code == "workspace_mismatch" -> "這個帳號現在不能新增品牌，重新登入後再試"
+        error.isQuota -> "今天的用量到上限，明天再試"
+        error.retryable -> "新增品牌沒有成功，請再試一次"
+        error.message.isNotBlank() -> error.message
+        else -> "新增品牌沒有成功，請再試一次"
+    }
+
+    private fun recordNewBrandFailure(action: CrossBrandAssignment, message: String) {
+        synchronized(crossLock) {
+            failedNewBrands[action.draftId] = FailedNewBrand(action.targetBrandDisplayName, message)
+        }
+        bumpCross()
+        onNotice(message)
     }
 
     private fun forgetCross(action: CrossBrandAssignment) {
@@ -665,6 +803,7 @@ class DealCoordinator(
             if (crossActions[action.clientMutationId]?.clientMutationId == action.clientMutationId) {
                 crossActions.remove(action.clientMutationId)
             }
+            if (action.newBrand) failedNewBrands.remove(action.draftId)
         }
         bumpCross()
     }
@@ -685,10 +824,16 @@ class DealCoordinator(
                     .setBaseRevision(action.selectionBase)
                     .build(),
             )
-            .setTarget(BrandAssignmentTarget.BRAND_ASSIGNMENT_TARGET_EXISTING_BRAND)
-            .setBrandId(action.targetBrandId)
-            // 這一份指令是「這次一併歸到的案子」：正向就是跨品牌選案，復原時就是原本那一案。
-            .setRestoreDealId(action.targetDealId)
+            .setTarget(
+                if (action.newBrand) {
+                    BrandAssignmentTarget.BRAND_ASSIGNMENT_TARGET_NEW_BRAND
+                } else {
+                    BrandAssignmentTarget.BRAND_ASSIGNMENT_TARGET_EXISTING_BRAND
+                },
+            )
+            .setBrandId(if (action.newBrand) "" else action.targetBrandId)
+            .setDisplayName(if (action.newBrand) action.targetBrandDisplayName else "")
+            .setRestoreDealId(if (action.newBrand) "" else action.targetDealId)
             .build()
         val result = try {
             api.assignDraftBrand(action.draftId, ProtoJson.write(body))
@@ -696,12 +841,18 @@ class DealCoordinator(
             throw cancelled
         } catch (error: ApiException) {
             if (error.isUnauthorized) {
-                markCrossFailed(action.clientMutationId, MutationRejection.FORBIDDEN)
+                val message = if (action.newBrand) newBrandErrorText(error) else null
+                markCrossFailed(action.clientMutationId, MutationRejection.FORBIDDEN, message)
+                if (action.newBrand) {
+                    synchronized(crossLock) { failedNewBrands[action.draftId] = FailedNewBrand(action.targetBrandDisplayName, message!!) }
+                }
                 throw error
             }
+            val message = if (action.newBrand) newBrandErrorText(error) else null
             // 同一個 id 重試還是同一個內容拒絕（404、400…）：再按一百次也不會過，
             // 收掉這一筆、回原狀，畫面才有結果可說（不會停在按了沒反應的重試）。
-            if (action.retried && !error.retryable) {
+            // 新品牌要保留打的字與原因，讓業務改名字或重試，不直接丟掉。
+            if (action.retried && !error.retryable && !action.newBrand) {
                 forgetCross(action)
                 return CrossBrandSend.REJECTED
             }
@@ -709,14 +860,27 @@ class DealCoordinator(
             markCrossFailed(
                 action.clientMutationId,
                 if (error.retryable) MutationRejection.OTHER else MutationRejection.of(error.code),
+                message,
             )
+            if (action.newBrand) recordNewBrandFailure(action, message ?: "新增品牌沒有成功，請再試一次")
             return if (error.retryable) CrossBrandSend.RETRYABLE_FAILED else CrossBrandSend.REJECTED
         } catch (_: Exception) {
-            markCrossFailed(action.clientMutationId, MutationRejection.OTHER)
+            val message = if (action.newBrand) "新增品牌沒有成功，請再試一次" else null
+            markCrossFailed(action.clientMutationId, MutationRejection.OTHER, message)
+            if (action.newBrand) recordNewBrandFailure(action, message!!)
             return CrossBrandSend.RETRYABLE_FAILED
         }
         if (result.receipt.status == ReceiptStatus.RECEIPT_STATUS_CONFLICT) {
             // base 已經是選案當時的版號：會衝突就是之後有人（或這台）先改了，較新的為準。
+            if (action.newBrand) {
+                val message = "這份草稿在別處改過，這次沒有新增品牌"
+                markCrossFailed(action.clientMutationId, MutationRejection.VERSION_CONFLICT, message)
+                synchronized(crossLock) {
+                    failedNewBrands[action.draftId] = FailedNewBrand(action.targetBrandDisplayName, message)
+                }
+                onCrossConflict(action, messageOverride = message)
+                return CrossBrandSend.CONFLICT
+            }
             onCrossConflict(action)
             return CrossBrandSend.CONFLICT
         }
@@ -728,6 +892,7 @@ class DealCoordinator(
         val receipt = result.receipt
         val brandId = result.brand.brandId.ifBlank { action.targetBrandId }
         val brandName = result.brand.displayName.ifBlank { action.targetBrandDisplayName }
+        synchronized(crossLock) { failedNewBrands.remove(action.draftId) }
         // 回執的舊值才是雲端真正的現況（也許和手機記的不一樣），4 秒後的復原用它。
         val previousBrandId = result.previousBrandId.ifBlank { action.previousBrandId }
         val previousDealId = if (result.hasBrand()) result.previousDealId else action.previousDealId
@@ -772,7 +937,7 @@ class DealCoordinator(
     }
 
     /** 另一台先改了：這一筆不覆蓋它。畫面回原狀，再以雲端最新為準（不留在重試）。 */
-    private suspend fun onCrossConflict(action: CrossBrandAssignment) {
+    private suspend fun onCrossConflict(action: CrossBrandAssignment, messageOverride: String? = null) {
         val server: Draft? = try {
             api.getDraft(action.draftId)
         } catch (cancelled: CancellationException) {
@@ -800,7 +965,7 @@ class DealCoordinator(
         bumpCross()
         val label = server?.dealShortName.orEmpty()
         onNotice(
-            if (label.isBlank()) {
+            messageOverride ?: if (label.isBlank()) {
                 "這份草稿已在別台改過，已用雲端的最新內容"
             } else {
                 "這份草稿已在別台改過，已用雲端最新的〈$label〉"

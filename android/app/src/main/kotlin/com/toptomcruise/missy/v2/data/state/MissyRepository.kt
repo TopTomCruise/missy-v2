@@ -50,6 +50,7 @@ import com.toptomcruise.missy.v2.data.deal.DealAssignmentRetry
 import com.toptomcruise.missy.v2.data.deal.DealAssignKind
 import com.toptomcruise.missy.v2.data.deal.DealCoordinator
 import com.toptomcruise.missy.v2.data.deal.DealProjection
+import com.toptomcruise.missy.v2.data.deal.NewBrandStart
 import com.toptomcruise.missy.v2.data.deal.FactActionAvailability
 import com.toptomcruise.missy.v2.data.deal.dealNewNameKey
 import com.toptomcruise.missy.v2.data.domain.CallDirection
@@ -666,6 +667,18 @@ class MissyRepository(
      * 選了別的品牌的案子：品牌、案子、這一場的待辦與事實一起搬過去。
      * 新動作預設連網才能改（不進離線佇列）：沒網路就回 null，畫面自己說現在連不上。
      */
+    /** 用打的字建立新品牌並歸到它；不合格、沒網路、連按與重送都由資料層回同一個答案。 */
+    fun createBrandForDraft(draftId: String, rawName: String): NewBrandStart {
+        if (!connectivity.isOnlineNow()) return NewBrandStart.Unavailable(NewBrandStart.NO_NETWORK)
+        return deals?.startNewBrand(draftId, rawName) ?: NewBrandStart.Failed("現在不能新增品牌")
+    }
+
+    fun newBrandDraftName(draftId: String): String = deals?.newBrandDraftName(draftId).orEmpty()
+
+    fun newBrandDraftError(draftId: String): String? = deals?.newBrandDraftError(draftId)
+
+    fun clearNewBrandDraftState() = deals?.clearFailedNewBrands()
+
     fun assignDraftToDealAcrossBrands(draftId: String, brandId: String, dealId: String): String? {
         if (!connectivity.isOnlineNow()) return null
         return deals?.startCrossBrand(draftId, brandId, dealId)
@@ -1954,6 +1967,8 @@ class MissyRepository(
                 assignment = deals?.onlineAssignment(draftId),
                 assignmentActions = deals?.assignmentAvailability(draftId, onlineNow = online.value)
                     ?: DealAssignmentAvailability.None,
+                newBrandName = deals?.newBrandDraftName(draftId).orEmpty(),
+                newBrandError = deals?.newBrandDraftError(draftId),
             ),
             callLabel = callLabelOf(draft.recordingId),
             meetingTitle = meetingTitleOf(draft.recordingId),

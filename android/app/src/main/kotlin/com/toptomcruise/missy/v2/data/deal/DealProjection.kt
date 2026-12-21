@@ -95,6 +95,8 @@ object DealProjection {
         assignment: OnlineDealAssignment? = null,
         assignmentActions: DealAssignmentAvailability = DealAssignmentAvailability.None,
         displayFact: (BrandFact) -> BrandFact = { it },
+        newBrandName: String = "",
+        newBrandError: String? = null,
     ): DraftDealUi? {
         val draft = runCatching { vault.draft(draftId) }.getOrNull() ?: return null
         val hasDealData = draft.dealId.isNotBlank() || draft.dealShortName.isNotBlank() ||
@@ -104,13 +106,20 @@ object DealProjection {
         // 跨品牌選案或歸案已經選了、還沒收到雲端回覆：畫面先照使用者的動作顯示（本機資料不動）。
         val crossTarget = crossBrand?.takeIf { it.showsTarget }
         val pendingTarget = assignment?.takeIf { it.showsTarget }
-        val brandId = crossTarget?.targetBrandId ?: draft.brandId
-        val brandDisplayName = crossTarget?.targetBrandDisplayName ?: draft.brandDisplayName
+        val brandId = crossTarget?.targetBrandId?.takeIf { it.isNotBlank() } ?: draft.brandId
+        val brandDisplayName = crossTarget?.targetBrandDisplayName?.takeIf { it.isNotBlank() } ?: draft.brandDisplayName
         val dealId = crossTarget?.targetDealId ?: pendingTarget?.displayDealId ?: draft.dealId
         val shortName = crossTarget?.targetDealShortName ?: pendingTarget?.displayShortName ?: draft.dealShortName
-        // 等復原／送出中先照使用者的動作顯示；沒有案子可放（復原到原本未歸）就是未歸案。
-        val status = crossTarget?.placement?.status
-            ?: if (pendingTarget != null) DraftAssignmentStatus.DRAFT_ASSIGNMENT_STATUS_CONFIRMED else draft.assignmentStatus
+        // 等復原／送出中先照使用者的動作顯示；新品牌沒有案子、或復原到原本未歸，都是未歸案。
+        val status = when {
+            crossTarget != null -> if (crossTarget.newBrand) {
+                DraftAssignmentStatus.DRAFT_ASSIGNMENT_STATUS_UNASSIGNED
+            } else {
+                crossTarget.placement.status
+            }
+            pendingTarget != null -> DraftAssignmentStatus.DRAFT_ASSIGNMENT_STATUS_CONFIRMED
+            else -> draft.assignmentStatus
+        }
         val selectable = selectableSummaries(vault, brandId, nowMs, displayFact)
         val choices = selectable
             .filter { it.dealId != dealId }
@@ -156,6 +165,9 @@ object DealProjection {
             crossBrandSending = crossBrand?.phase == CrossBrandPhase.SENDING,
             crossBrandRetryId = crossBrand?.takeIf { it.phase == CrossBrandPhase.FAILED }?.clientMutationId,
             crossBrandRejection = crossBrand?.takeIf { it.phase == CrossBrandPhase.FAILED }?.rejection,
+            crossBrandError = crossBrand?.takeIf { it.newBrand && it.phase == CrossBrandPhase.FAILED }?.failureMessage,
+            newBrandName = newBrandName,
+            newBrandError = newBrandError,
             assignmentActions = assignmentActions,
             assignmentSending = assignment?.phase == OnlineActionPhase.SENDING,
             assignmentRetryId = assignment?.takeIf { it.phase == OnlineActionPhase.FAILED }?.clientMutationId,
@@ -177,6 +189,20 @@ object DealProjection {
             groups.getOrPut(deal.brandId) { mutableListOf() } += DealOptionUi(deal.dealId, deal.shortName)
             if (names[deal.brandId].isNullOrBlank() && deal.brandDisplayName.isNotBlank()) {
                 names[deal.brandId] = deal.brandDisplayName
+            }
+        }
+        // 比照雲端 visibleBrandRows：草稿的備用「未命名品牌」未確認前不是可選品牌；
+        // 新品牌剛歸到、還沒開案時只有草稿上有真名字，選品牌面板也要列得出來。
+        for (row in vault.allDrafts()) {
+            val draft = runCatching { vault.draft(row.draft_id) }.getOrNull() ?: continue
+            val id = draft.brandId
+            if (id.isBlank()) continue
+            val named = draft.brandDisplayName.isNotBlank() && draft.brandDisplayName != "未命名品牌"
+            val confirmed = draft.brandAssignmentStatus == DraftAssignmentStatus.DRAFT_ASSIGNMENT_STATUS_CONFIRMED
+            if (!named && !confirmed) continue
+            groups.getOrPut(id) { mutableListOf() }
+            if (names[id].isNullOrBlank() && draft.brandDisplayName.isNotBlank()) {
+                names[id] = draft.brandDisplayName
             }
         }
         val ordered = LinkedHashMap<String, MutableList<DealOptionUi>>()

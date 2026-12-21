@@ -245,6 +245,11 @@ class T1AllActionsTest {
 
         override fun assignDealToBrand(draftId: String, brandId: String, dealId: String) = record("assignDealToBrand")
 
+        override fun createBrandForDraft(draftId: String, rawName: String): com.toptomcruise.missy.v2.data.deal.NewBrandStart {
+            record("createBrandForDraft:$rawName")
+            return com.toptomcruise.missy.v2.data.deal.NewBrandStart.Started("cm_new_brand", rawName.trim())
+        }
+
         override fun retryCrossBrand(clientMutationId: String): Boolean {
             record("retryCrossBrand")
             return true
