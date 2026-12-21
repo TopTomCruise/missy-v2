@@ -2157,6 +2157,12 @@ class T1Presenter(
                     dueLabel = todo?.dueLabel,
                 )
             }
+            item.hasAddTodo() -> DealUpdateItemView(
+                DealUpdateItemKindUi.ADD_TODO,
+                item.addTodo.text,
+                item.addTodo.quote,
+                dueLabel = dueLabelOf(item.addTodo.dueDate.takeIf { it.isNotBlank() }),
+            )
             else -> DealUpdateItemView(DealUpdateItemKindUi.ADD_FACT, "", "")
         }
 
@@ -2184,6 +2190,7 @@ class T1Presenter(
             val timeMs = if (suggestion.hasCreatedAt()) suggestion.createdAt.toEpochMs() else clock.nowMs()
             val previewTitle = items.firstOrNull { it.kind == DealUpdateItemKindUi.ADD_FACT || it.kind == DealUpdateItemKindUi.REPLACE_FACT }
                 ?.title?.ifBlank { null }
+                ?: items.firstOrNull { it.kind == DealUpdateItemKindUi.ADD_TODO }?.title?.ifBlank { null }
                 ?: items.firstOrNull()?.title?.ifBlank { null }
                 ?: "更新建議"
             DealUpdateCardView(
@@ -2235,6 +2242,7 @@ class T1Presenter(
             timeLabel = T1Format.dateTime(timeMs, zone),
             quotes = quotes,
             suggestedFacts = items.filter { it.kind == DealUpdateItemKindUi.ADD_FACT || it.kind == DealUpdateItemKindUi.REPLACE_FACT },
+            addedTodos = items.filter { it.kind == DealUpdateItemKindUi.ADD_TODO },
             todos = current.todos,
             closeTodoIds = closeIds,
         )
@@ -3635,8 +3643,10 @@ class T1Presenter(
 
     private fun dueLabelOf(dueDate: String?): String {
         if (dueDate.isNullOrBlank()) return "期限待確認"
-        val date = runCatching { LocalDate.parse(dueDate) }.getOrNull()
-        return if (date != null) T1Format.date(date) else dueDate
+        val datePart = dueDate.substringBefore('T')
+        val date = runCatching { LocalDate.parse(datePart) }.getOrNull() ?: return dueDate
+        val timePart = dueDate.substringAfter('T', "").take(5)
+        return if (timePart.isBlank()) T1Format.date(date) else "${T1Format.date(date)} $timePart"
     }
 
     private fun toDealSummary(summary: DealSummaryUi): DealSummaryView {

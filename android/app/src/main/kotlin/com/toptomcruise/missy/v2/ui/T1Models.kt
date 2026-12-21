@@ -415,7 +415,7 @@ data class StatusUpdateProcessingView(
     val timeLabel: String,
 )
 
-enum class DealUpdateItemKindUi { ADD_FACT, REPLACE_FACT, CLOSE_TODO }
+enum class DealUpdateItemKindUi { ADD_FACT, REPLACE_FACT, CLOSE_TODO, ADD_TODO }
 
 /** 一項建議：原句一律顯示文字，不當連結或指令。 */
 data class DealUpdateItemView(
@@ -452,6 +452,7 @@ data class StatusUpdatePagerView(
     val timeLabel: String,
     val quotes: List<String>,
     val suggestedFacts: List<DealUpdateItemView>,
+    val addedTodos: List<DealUpdateItemView> = emptyList(),
     val todos: List<DealTodoView>,
     val closeTodoIds: Set<String>,
 )

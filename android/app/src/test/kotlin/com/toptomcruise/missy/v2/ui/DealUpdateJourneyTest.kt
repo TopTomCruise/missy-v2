@@ -489,6 +489,162 @@ class DealUpdateJourneyTest {
         assertFalse("第一件套用完卡收掉", existsTag("deal-update-card:sugg_1"))
     }
 
+    // ---------------------------------------------------------------- 新增待辦（票 #275 接在 #224）
+
+    @Test
+    fun 新增待辦建議顯示內容期限與原句_未按完成前不動_四秒內復原撤掉() {
+        seedDeal()
+        val quote = "客戶希望上線前加一場倉管人員的線上說明會"
+        api.updateModel = { _, _ ->
+            listOf(
+                com.toptomcruise.missy.v2.dealUpdateItem {
+                    addTodo = com.toptomcruise.missy.v2.dealUpdateAddTodo {
+                        text = "安排倉管人員線上說明會"
+                        dueDate = "2026-12-25"
+                        this.quote = quote
+                    }
+                },
+            )
+        }
+        showDealPage()
+        openCompose()
+        type(quote)
+        clickTag("status-submit")
+        waitTag("deal-update-card:sugg_1")
+        clickTag("deal-update-open:sugg_1")
+        waitTag("status-pager")
+        clickTag("status-pager-next")
+        waitText("第 2／2 件")
+        assertTag("status-add-todo:0")
+        waitText("新增待辦")
+        waitText("安排倉管人員線上說明會")
+        waitText("12月25日（五）")
+        waitText(quote)
+        assertEquals("未按完成前不新增待辦", 3, vault.dealSnapshot(dealId)?.todosCount)
+        assertTrue("未按完成前不呼叫套用", api.updateApplyCalls.isEmpty())
+
+        clickTag("status-pager-complete")
+        waitText("已更新案情")
+        waitText("安排倉管人員線上說明會")
+        waitText("12月25日（五）")
+        assertTag("todo-row:pending_todo_sugg_1_0")
+        assertEquals("4 秒窗內本機待辦還沒改", 3, vault.dealSnapshot(dealId)?.todosCount)
+        assertTrue("4 秒窗內不送套用", api.updateApplyCalls.isEmpty())
+
+        compose.onNode(textMatcher("復原") and hasClickAction()).performClick()
+        compose.waitForIdle()
+        waitTag("status-pager")
+        waitText("已復原")
+        clickTag("status-pager-close")
+        waitGoneTag("status-pager")
+        assertFalse("復原後新待辦撤掉", existsTag("todo-row:pending_todo_sugg_1_0"))
+        assertEquals(3, vault.dealSnapshot(dealId)?.todosCount)
+        clock.now += 4_000
+        runBlocking { repository.flushStatusUpdateApplies() }
+        assertTrue("復原後逾時也不送", api.updateApplyCalls.isEmpty())
+        assertEquals(3, vault.dealSnapshot(dealId)?.todosCount)
+    }
+
+    @Test
+    fun 新增待辦按完成四秒後套用出現在案子待辦_只新增一筆() {
+        seedDeal()
+        val quote = "陳協理說 12 月 30 日前要寄出第二階段報價單"
+        api.updateModel = { _, _ ->
+            listOf(
+                com.toptomcruise.missy.v2.dealUpdateItem {
+                    addTodo = com.toptomcruise.missy.v2.dealUpdateAddTodo {
+                        text = "寄出第二階段報價單"
+                        dueDate = "2026-12-30"
+                        this.quote = quote
+                    }
+                },
+            )
+        }
+        showDealPage()
+        openCompose()
+        type(quote)
+        clickTag("status-submit")
+        waitTag("deal-update-card:sugg_1")
+        clickTag("deal-update-open:sugg_1")
+        waitTag("status-pager")
+        clickTag("status-pager-next")
+        assertTag("status-add-todo:0")
+        clickTag("status-pager-complete")
+        waitText("已更新案情")
+        clock.now += 4_000
+        runBlocking { repository.flushStatusUpdateApplies() }
+        awaitPresenter { vault.dealSnapshot(dealId)?.todosCount == 4 }
+        compose.waitForIdle()
+
+        val snapshot = requireNotNull(vault.dealSnapshot(dealId))
+        val created = snapshot.todosList.first { it.text == "寄出第二階段報價單" }
+        assertEquals("todo_1_update_0", created.todoId)
+        assertEquals("2026-12-30", created.due.dueDate)
+        assertEquals(TodoState.TODO_STATE_ADDED, created.state)
+        assertEquals(dealId, created.dealId)
+        assertEquals("其他三張待辦不變", 3, snapshot.todosList.count { it.todoId in setOf("todo_pos", "todo_fri", "todo_import") })
+        assertEquals("只新增一筆", 1, snapshot.todosList.count { it.text == "寄出第二階段報價單" })
+        waitTag("todo-row:${created.todoId}")
+        waitText("12月30日（三）")
+        assertEquals("只套用一次", 1, api.updateApplyCalls.size)
+    }
+
+    @Test
+    fun 同一份建議同時收掉舊待辦與新增待辦_兩項都套用() {
+        seedDeal()
+        val input = "本季先暫緩，另外改成寄新產品型錄給總部展示間"
+        api.updateModel = { _, _ ->
+            listOf(
+                com.toptomcruise.missy.v2.dealUpdateItem {
+                    closeTodo = com.toptomcruise.missy.v2.dealUpdateCloseTodo {
+                        todoId = "todo_fri"
+                        quote = "本季先暫緩"
+                        baseRevision = 1
+                    }
+                },
+                com.toptomcruise.missy.v2.dealUpdateItem {
+                    addTodo = com.toptomcruise.missy.v2.dealUpdateAddTodo {
+                        text = "寄新產品型錄給總部展示間"
+                        quote = "改成寄新產品型錄給總部展示間"
+                    }
+                },
+            )
+        }
+        showDealPage()
+        openCompose()
+        type(input)
+        clickTag("status-submit")
+        waitTag("deal-update-card:sugg_1")
+        clickTag("deal-update-open:sugg_1")
+        waitTag("status-pager")
+        clickTag("status-pager-next")
+        assertTag("status-add-todo:0")
+        assertTag("status-suggest-close:todo_fri")
+        waitText("新增待辦")
+        waitText("寄新產品型錄給總部展示間")
+        clickTag("status-pager-complete")
+        waitText("已更新案情")
+        clock.now += 4_000
+        runBlocking { repository.flushStatusUpdateApplies() }
+        awaitPresenter {
+            val snapshot = vault.dealSnapshot(dealId)
+            snapshot?.todosCount == 4 && snapshot.todosList.any { it.text == "寄新產品型錄給總部展示間" } &&
+                snapshot.todosList.first { it.todoId == "todo_fri" }.state == TodoState.TODO_STATE_DONE
+        }
+        compose.waitForIdle()
+        val snapshot = requireNotNull(vault.dealSnapshot(dealId))
+        val created = snapshot.todosList.first { it.text == "寄新產品型錄給總部展示間" }
+        assertEquals(TodoState.TODO_STATE_ADDED, created.state)
+        assertEquals("", created.due.dueDate)
+        assertEquals(TodoDueState.TODO_DUE_STATE_PENDING, created.due.state)
+        val closed = snapshot.todosList.first { it.todoId == "todo_fri" }
+        assertEquals(TodoState.TODO_STATE_DONE, closed.state)
+        assertEquals("sugg_1", closed.closeSource.suggestionId)
+        waitTag("todo-receipt:todo_fri")
+        waitTag("todo-row:${created.todoId}")
+        waitText("寄新產品型錄給總部展示間")
+    }
+
     // ---------------------------------------------------------------- 重開 App、換帳號、不可信輸入與日誌
 
     @Test

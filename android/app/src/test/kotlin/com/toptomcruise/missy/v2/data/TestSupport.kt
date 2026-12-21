@@ -1116,6 +1116,33 @@ class FakeCloudApi : CloudApi {
                             }
                         }
                     }
+                    item.hasAddTodo() -> {
+                        val dueDate = item.addTodo.dueDate.substringBefore('T')
+                        val todoId = "todo_${suggestionId.removePrefix("sugg_")}_update_$index"
+                        val draftId = state.todos.firstOrNull()?.draftId.orEmpty()
+                        val created = com.toptomcruise.missy.v2.TodoCard.newBuilder()
+                            .setWorkspaceId(state.workspaceId)
+                            .setTodoId(todoId)
+                            .setDraftId(draftId)
+                            .setText(item.addTodo.text)
+                            .setState(com.toptomcruise.missy.v2.TodoState.TODO_STATE_ADDED)
+                            .setAcceptsInput(true)
+                            .setRevision(1)
+                            .setDealId(dealId)
+                            .setDue(
+                                com.toptomcruise.missy.v2.TodoDue.newBuilder()
+                                    .setState(
+                                        if (dueDate.isBlank()) com.toptomcruise.missy.v2.TodoDueState.TODO_DUE_STATE_PENDING
+                                        else com.toptomcruise.missy.v2.TodoDueState.TODO_DUE_STATE_FIXED,
+                                    )
+                                    .setSource(com.toptomcruise.missy.v2.TodoDueSource.TODO_DUE_SOURCE_AGENT)
+                                    .setDueDate(dueDate)
+                                    .build(),
+                            )
+                            .build()
+                        state.todos += created
+                        results += DealUpdateApplyItemResult.newBuilder().setIndex(index).setItem(item).setApplied(true).build()
+                    }
                 }
             }
             updateSuggestions[suggestionId] = suggestion.toBuilder().setStatus(DealUpdateStatus.DEAL_UPDATE_STATUS_APPLIED).build()

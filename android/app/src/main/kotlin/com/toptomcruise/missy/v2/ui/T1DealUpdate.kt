@@ -480,6 +480,7 @@ private fun StatusSuggestionSlide(pager: StatusUpdatePagerView) {
                 T1Text(listOf(pager.brandName, pager.shortName).filter { it.isNotBlank() }.joinToString("・"), MissyType.label, MissyColors.textPrimary)
             }
             pager.suggestedFacts.forEachIndexed { index, item -> SuggestedFactCard(item, pager.timeLabel, index) }
+            pager.addedTodos.forEachIndexed { index, item -> SuggestedAddTodoCard(item, pager.timeLabel, index) }
             T1Text("待辦", MissyType.label, MissyColors.textSecondary)
             Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(MissySpacing.x8)) {
                 pager.todos.forEach { todo ->
@@ -511,6 +512,25 @@ private fun SuggestedFactCard(item: DealUpdateItemView, timeLabel: String, index
         if (item.kind == DealUpdateItemKindUi.REPLACE_FACT && !item.targetText.isNullOrBlank()) {
             Meta("原本：${item.targetText}")
         }
+        StatusNoteBlock(listOf(item.quote), timeLabel)
+    }
+}
+
+@Composable
+private fun SuggestedAddTodoCard(item: DealUpdateItemView, timeLabel: String, index: Int) {
+    val shape = RoundedCornerShape(MissyRadii.card)
+    Column(
+        Modifier.fillMaxWidth().clip(shape).background(MissyColors.raised)
+            .border(MissyBorders.glass, MissyColors.borderStrong, shape).padding(MissySpacing.x16)
+            .testTag("status-add-todo:$index"),
+        verticalArrangement = Arrangement.spacedBy(MissySpacing.x8),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(MissySpacing.x8)) {
+            PauseGlyph(Modifier.size(20.dp))
+            Chip("新增待辦", MissyColors.sunken, MissyColors.textPrimary)
+        }
+        T1Text(item.title, MissyType.titleCard)
+        Meta("期限：${item.dueLabel ?: "期限待確認"}")
         StatusNoteBlock(listOf(item.quote), timeLabel)
     }
 }

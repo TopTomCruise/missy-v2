@@ -1394,14 +1394,26 @@ class Vault(
                 fetched_at = clock.nowMs(),
             )
             for (todo in result.todosList) {
-                val row = q.selectTodoCard(todo.todoId).executeAsOneOrNull() ?: continue
-                q.updateTodoCard(
-                    state = todo.state.name,
-                    snoozed_until = if (todo.hasSnoozedUntil()) todo.snoozedUntil.seconds * 1000 + todo.snoozedUntil.nanos / 1_000_000 else null,
-                    revision = todo.revision,
-                    payload_json = ProtoJson.write(todo),
-                    todo_id = todo.todoId,
-                )
+                val row = q.selectTodoCard(todo.todoId).executeAsOneOrNull()
+                if (row != null) {
+                    q.updateTodoCard(
+                        state = todo.state.name,
+                        snoozed_until = if (todo.hasSnoozedUntil()) todo.snoozedUntil.seconds * 1000 + todo.snoozedUntil.nanos / 1_000_000 else null,
+                        revision = todo.revision,
+                        payload_json = ProtoJson.write(todo),
+                        todo_id = todo.todoId,
+                    )
+                } else if (todo.draftId.isBlank() || q.selectDraft(todo.draftId).executeAsOneOrNull() != null) {
+                    // 更新狀況新增的待辦（票 #275）：掛在本機已有的草稿下（手動案沒有草稿時 draft_id 留空仍屬於案子），草稿頁／首頁／案子頁讀同一張表。
+                    q.insertTodoCard(
+                        todo_id = todo.todoId,
+                        draft_id = todo.draftId,
+                        state = todo.state.name,
+                        snoozed_until = if (todo.hasSnoozedUntil()) todo.snoozedUntil.seconds * 1000 + todo.snoozedUntil.nanos / 1_000_000 else null,
+                        revision = todo.revision,
+                        payload_json = ProtoJson.write(todo),
+                    )
+                }
             }
         }
         notifyTodosChanged()

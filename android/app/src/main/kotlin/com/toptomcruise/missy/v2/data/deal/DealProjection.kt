@@ -389,6 +389,19 @@ object DealProjection {
                             )
                         }
                     }
+                    DealUpdateOverlayKind.ADD_TODO -> {
+                        val id = "pending_todo_${item.suggestionId}_${item.index}"
+                        if (id !in todos) {
+                            todos[id] = DealTodoUi(
+                                todoId = id,
+                                text = item.text,
+                                dueDate = item.dueDate.takeIf { it.isNotBlank() },
+                                revision = 0,
+                                actions = TodoActionAvailability.None,
+                                sync = null,
+                            )
+                        }
+                    }
                 }
             }
             if (overlay.freshClosedTodoIds.isNotEmpty()) {
