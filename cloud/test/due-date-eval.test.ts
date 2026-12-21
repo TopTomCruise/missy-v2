@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { createOpendesignLlmClient } from "../src/providers/opendesign";
+import { createOpenkodoLlmClient } from "../src/providers/openkodo";
 import { whitelistedSpecs, ZdrEndpoint } from "../src/providers/zdr";
 import {
   DUE_DATE_CATEGORIES,
@@ -145,7 +145,7 @@ describe("改期限評測執行器（經由正式 todoReply 介面與假上游�
       { status: 502, json: { error: "upstream_down" } },
     ];
     const upstream = fakeUpstream((_req, index) => replies[index] ?? { status: 502, json: { error: "upstream_down" } });
-    const client = createOpendesignLlmClient(llmEndpoint(), {
+    const client = createOpenkodoLlmClient(llmEndpoint(), {
       apiKey: FAKE_API_KEY,
       fetch: upstream.fetch,
       attempts: 1,
@@ -188,8 +188,8 @@ describe("改期限評測執行器（經由正式 todoReply 介面與假上游�
 
     const markdown = formatEvalMarkdown(run, {
       runAtIso: "2026-12-15T08:00:00.000Z",
-      model: "deepseek-v4.1-flash",
-      endpoint: "https://amr-link.open-design.ai/v1",
+      model: "deepseek-v4.1-flash-1214",
+      endpoint: "https://api.openkodo.ai/v1",
       command: "node cloud/scripts/dueDateEval.mjs",
       maxTotalTokens: 200_000,
     });
@@ -203,7 +203,7 @@ describe("改期限評測執行器（經由正式 todoReply 介面與假上游�
     const upstream = fakeUpstream(() =>
       sseJson('{"due": "2026-12-16"}', { prompt_tokens: 600, completion_tokens: 400, total_tokens: 1000 }),
     );
-    const client = createOpendesignLlmClient(llmEndpoint(), {
+    const client = createOpenkodoLlmClient(llmEndpoint(), {
       apiKey: FAKE_API_KEY,
       fetch: upstream.fetch,
       attempts: 1,

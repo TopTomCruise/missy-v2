@@ -1,14 +1,14 @@
 #!/usr/bin/env node
 /**
- * 真模型讀改期限說法評測（預設不在 CI 跑，需要明確指令與環境變數 OPENDESIGN_API_KEY）。
+ * 真模型讀改期限說法評測（預設不在 CI 跑，需要明確指令與環境變數 OPENKODO_API_KEY）。
  *
- * 透過 Vite ssrLoadModule 直接載入正式路徑的 `createOpendesignLlmClient(...).todoReply`，
+ * 透過 Vite ssrLoadModule 直接載入正式路徑的 `createOpenkodoLlmClient(...).todoReply`，
  * 不複製 prompt、不另寫模型呼叫，之後改 prompt 或換模型可直接重跑比對。
  *
  * 用法：
  *   node cloud/scripts/dueDateEval.mjs [--out report.md] [--json results.json] [--category relative] [--case rel-01] [--concurrency 3] [--max-tokens 200000]
  *
- * 金鑰只從環境變數 OPENDESIGN_API_KEY 讀取，絕不印出或寫入任何檔案。
+ * 金鑰只從環境變數 OPENKODO_API_KEY 讀取，絕不印出或寫入任何檔案。
  */
 import { mkdir, writeFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
@@ -31,7 +31,7 @@ function usage() {
       "  --max-tokens <n>      累計 token 上限（預設 200000）",
       "  --help                顯示說明",
       "",
-      "需要設定環境變數 OPENDESIGN_API_KEY（不讀金鑰檔、不輸出金鑰）。",
+      "需要設定環境變數 OPENKODO_API_KEY（不讀金鑰檔、不輸出金鑰）。",
     ].join("\n") + "\n",
   );
 }
@@ -81,9 +81,9 @@ async function main() {
     usage();
     return;
   }
-  const apiKey = process.env.OPENDESIGN_API_KEY;
+  const apiKey = process.env.OPENKODO_API_KEY;
   if (typeof apiKey !== "string" || apiKey.trim().length === 0) {
-    process.stderr.write("缺少環境變數 OPENDESIGN_API_KEY（只從環境變數讀取，不讀金鑰檔）。\n");
+    process.stderr.write("缺少環境變數 OPENKODO_API_KEY（只從環境變數讀取，不讀金鑰檔）。\n");
     process.exit(2);
   }
 
@@ -96,7 +96,7 @@ async function main() {
   });
 
   try {
-    const { createOpendesignLlmClient } = await server.ssrLoadModule("/src/providers/opendesign.ts");
+    const { createOpenkodoLlmClient } = await server.ssrLoadModule("/src/providers/openkodo.ts");
     const { whitelistedSpecs, ZdrEndpoint } = await server.ssrLoadModule("/src/providers/zdr.ts");
     const {
       DUE_DATE_EVAL_CASES,
@@ -122,7 +122,7 @@ async function main() {
       throw new Error("篩選後沒有可執行的評測案例");
     }
 
-    const client = createOpendesignLlmClient(endpoint, { apiKey });
+    const client = createOpenkodoLlmClient(endpoint, { apiKey });
     const command = ["node cloud/scripts/dueDateEval.mjs", ...process.argv.slice(2)].join(" ");
     process.stderr.write(
       `開始評測：${selected.length} 句｜模型 ${endpoint.model}｜併發 ${options.concurrency}｜token 上限 ${options.maxTokens}\n`,

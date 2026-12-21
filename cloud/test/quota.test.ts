@@ -406,13 +406,13 @@ describe("全域每日上限（不是每 workspace）", () => {
     expect(health.body.providers).toEqual(
       expect.arrayContaining([
         expect.objectContaining({ kind: "stt", trust: "zdr", model: "stt-async-v6" }),
-        expect.objectContaining({ kind: "llm", trust: "owner-accepted-risk", model: "deepseek-v4.1-flash" }),
+        expect.objectContaining({ kind: "llm", trust: "zdr", model: "deepseek-v4.1-flash-1214" }),
         expect.objectContaining({ kind: "call_judgement", trust: "owner-accepted-risk", model: "gemini-decision-2" }),
       ]),
     );
     const raw = JSON.stringify(health.body);
     expect(raw).not.toContain("SONIOX_API_KEY");
-    expect(raw).not.toContain("OPENDESIGN_API_KEY");
+    expect(raw).not.toContain("OPENKODO_API_KEY");
     expect(raw).not.toContain("GEMINI_API_KEY");
   });
 

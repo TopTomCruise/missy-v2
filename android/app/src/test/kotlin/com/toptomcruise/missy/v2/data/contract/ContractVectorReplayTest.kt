@@ -10,6 +10,9 @@ import com.toptomcruise.missy.v2.CallJudgementResponse
 import com.toptomcruise.missy.v2.CallJudgementResult
 import com.toptomcruise.missy.v2.CreateBrandRequest
 import com.toptomcruise.missy.v2.CreateDraftRequest
+import com.toptomcruise.missy.v2.DealUpdateApplyResult
+import com.toptomcruise.missy.v2.DealUpdateItem
+import com.toptomcruise.missy.v2.DealUpdateSuggestion
 import com.toptomcruise.missy.v2.Draft
 import com.toptomcruise.missy.v2.FieldOwner
 import com.toptomcruise.missy.v2.Letter
@@ -454,6 +457,53 @@ class ContractVectorReplayTest {
             setOf("brandId", "createdAt", "displayName", "revision", "updatedAt", "workspaceId"),
             brandJson.keys().asSequence().toSet(),
         )
+    }
+
+
+    /**
+     * 票 #275：更新狀況新增待辦的向量跨端重放；舊版不認得 addTodo 這個 oneof 時只忽略該欄位，不閃退。
+     */
+    @Test
+    fun `deal-update-suggestion：add_todo 向量跨端一致，舊版忽略未知 oneof 不閃退`() {
+        val vector = vector("deal-update-suggestion.json")
+        val suggestion = parseOf<DealUpdateSuggestion>(vector.getJSONObject("suggestion"))
+        assertEquals(4, suggestion.itemsCount)
+        assertEquals(DealUpdateItem.ItemCase.ADD_TODO, suggestion.getItems(3).itemCase)
+        val addTodo = suggestion.getItems(3).addTodo
+        assertEquals("寄出新版型錄", addTodo.text)
+        assertEquals("2026-12-30", addTodo.dueDate)
+        assertEquals("12 月 30 日前寄出新版型錄", addTodo.quote)
+        val suggestionJson = JSONObject(ProtoJson.write(suggestion))
+        val itemJson = suggestionJson.getJSONArray("items").getJSONObject(3).getJSONObject("addTodo")
+        assertEquals("寄出新版型錄", itemJson.getString("text"))
+        assertEquals("2026-12-30", itemJson.getString("dueDate"))
+        assertEquals("12 月 30 日前寄出新版型錄", itemJson.getString("quote"))
+
+        val applied = parseOf<DealUpdateApplyResult>(vector.getJSONObject("applyResult"))
+        assertEquals(4, applied.itemsCount)
+        assertEquals(DealUpdateItem.ItemCase.ADD_TODO, applied.getItems(3).item.itemCase)
+        assertEquals(true, applied.getItems(3).applied)
+        val created = applied.todosList.first { it.todoId == "todo_update_1" }
+        assertEquals("寄出新版型錄", created.text)
+        assertEquals("2026-12-30", created.due.dueDate)
+        assertEquals(TodoState.TODO_STATE_ADDED, created.state)
+        assertEquals(TodoDueState.TODO_DUE_STATE_FIXED, created.due.state)
+        assertEquals(TodoDueSource.TODO_DUE_SOURCE_AGENT, created.due.source)
+
+        // 舊版 App 的 ProtoJson 用 ignoringUnknownFields：不認得的新 oneof 被忽略成 ITEM_NOT_SET，不拋例外。
+        val legacyItem = parseOf<DealUpdateItem>(
+            JSONObject().put("futureDropEverything", JSONObject().put("text", "x").put("quote", "y")),
+        )
+        assertEquals(DealUpdateItem.ItemCase.ITEM_NOT_SET, legacyItem.itemCase)
+        // 舊版認得的欄位照常解析。
+        val oldClose = parseOf<DealUpdateItem>(
+            JSONObject().put(
+                "closeTodo",
+                JSONObject().put("todoId", "todo_followup").put("quote", "本季先暫緩").put("baseRevision", "2"),
+            ),
+        )
+        assertEquals(DealUpdateItem.ItemCase.CLOSE_TODO, oldClose.itemCase)
+        assertEquals("todo_followup", oldClose.closeTodo.todoId)
     }
 
     private fun parseTerms(vector: JSONObject): List<com.toptomcruise.missy.v2.RememberedTerm> {

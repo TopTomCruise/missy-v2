@@ -6,6 +6,7 @@ import { TimestampSchema, timestampFromDate } from "@bufbuild/protobuf/wkt";
 import {
   ApplyDealUpdateRequestSchema,
   DealUpdateAddFactSchema,
+  DealUpdateAddTodoSchema,
   DealUpdateApplyItemResultSchema,
   DealUpdateApplyResultSchema,
   DealUpdateApplySkipReason,
@@ -128,7 +129,7 @@ import {
   type ApplyTodoSnapshot,
   type SuggestionApplyStatus,
 } from "./dealUpdateApply";
-import type { DealUpdateDealContext, DealUpdatePlanItem } from "./dealUpdateProtocol";
+import { DEAL_UPDATE_TIMEZONE, type DealUpdateDealContext, type DealUpdatePlanItem } from "./dealUpdateProtocol";
 import type { Env } from "./env";
 import { ApiError } from "./errors";
 import type { GmailConnectionRecord } from "./gmail";
@@ -1003,7 +1004,7 @@ export class WorkspaceDO extends DurableObject<Env> {
     const claimed = this.claim({ key: clientMutationId, operation: "deal_update_suggest", entityId: dealId });
     if (claimed.kind === "replayed") return { kind: "replayed", suggestionJson: claimed.resultJson };
     if (claimed.kind === "busy") return claimed;
-    return { kind: "acquired", claim: claimed.claim, context: this.loadDealUpdateContext(deal) };
+    return { kind: "acquired", claim: claimed.claim, context: this.loadDealUpdateContext(deal, nowMs) };
   }
 
   /**
@@ -1148,7 +1149,9 @@ export class WorkspaceDO extends DurableObject<Env> {
         todos,
         storedResults,
         nowMs,
+        timezone: DEAL_UPDATE_TIMEZONE,
         nextFactId: (index) => BrandFactId.trust(`bfact_${suggestionId.slice("sugg_".length)}_update_${index}`),
+        nextTodoId: (index) => TodoId.trust(`todo_${suggestionId.slice("sugg_".length)}_update_${index}`),
       });
       if (decision.kind === "expired") throw ApiError.expired();
       if (decision.kind === "no_suggestion") throw ApiError.conflict("這筆更新沒有建議可套用");
@@ -1199,6 +1202,24 @@ export class WorkspaceDO extends DurableObject<Env> {
               if (updated.rowsWritten !== 1) throw new Error("收掉待辦時目標已不在這一案");
               break;
             }
+            case "add_todo": {
+              // 與會後草稿待辦同一張表、同一個建立程式；掛在這一案最新的草稿下，沒有草稿時只憑 deal_id 屬於案子。
+              this.insertTodo({
+                todoId: TodoId.trust(change.todoId),
+                draftId: this.latestDraftIdForDeal(dealId) ?? "",
+                text: change.text,
+                dueDate: change.dueDate ?? undefined,
+                dueAt: change.dueAt ?? undefined,
+                dueSource: TodoDueSource.AGENT,
+                state: TodoState.ADDED,
+                acceptsInput: true,
+                quickReplies: [],
+                sourceRefJson: null,
+                reminderTitle: "",
+                dealId,
+              });
+              break;
+            }
             default: {
               const _exhaustive: never = change;
               throw new Error(`未知的套用變更：${String(_exhaustive)}`);
@@ -1225,7 +1246,7 @@ export class WorkspaceDO extends DurableObject<Env> {
             receipt: fromJson(ReceiptSchema, JSON.parse(receiptJson) as JsonValue),
             items: decision.results.map((outcome) => this.dealUpdateApplyItemResultMessage(outcome, items[outcome.index])),
             facts: factsAfter.map((factRow) => this.brandFactMessage(factRow)),
-            todos: todosAfter.map((todoRow) => this.todoMessage(todoRow, DraftId.trust(text(todoRow, "draft_id")))),
+            todos: todosAfter.map((todoRow) => this.todoMessage(todoRow, text(todoRow, "draft_id"))),
           }),
         ),
       );
@@ -1307,7 +1328,7 @@ export class WorkspaceDO extends DurableObject<Env> {
     });
   }
 
-  private loadDealUpdateContext(deal: DealRow): DealUpdateDealContext {
+  private loadDealUpdateContext(deal: DealRow, nowMs: number): DealUpdateDealContext {
     const factRows = this.sql()
       .exec("SELECT brand_fact_id, text, state, revision FROM brand_fact WHERE deal_id = ? ORDER BY rowid", deal.dealId)
       .toArray();
@@ -1322,6 +1343,7 @@ export class WorkspaceDO extends DurableObject<Env> {
     return {
       dealId: deal.dealId,
       shortName: deal.shortName,
+      asOf: { now: new Date(nowMs).toISOString(), timezone: DEAL_UPDATE_TIMEZONE },
       facts: factRows.map((row) => ({
         factId: text(row, "brand_fact_id"),
         text: text(row, "text"),
@@ -1383,6 +1405,17 @@ export class WorkspaceDO extends DurableObject<Env> {
               todoId: item.todoId,
               quote: item.quote,
               baseRevision: BigInt(item.baseRevision),
+            }),
+          },
+        });
+      case "add_todo":
+        return create(DealUpdateItemSchema, {
+          item: {
+            case: "addTodo",
+            value: create(DealUpdateAddTodoSchema, {
+              text: item.text,
+              dueDate: item.dueDate ?? "",
+              quote: item.quote,
             }),
           },
         });
@@ -1592,25 +1625,20 @@ export class WorkspaceDO extends DurableObject<Env> {
       }
       input.plan.todos.forEach((todo, index) => {
         const ref = sourceRef(todo.sourceRef, false);
-        this.sql().exec(
-          `INSERT INTO todo (todo_id, draft_id, text, due_state, due_at, due_date, due_source, state, snoozed_until,
-                             accepts_input, quick_replies_json, source_ref_json, removal_reason, revision, reminder_title, deal_id)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?, ?, NULL, ?, ?, ?)`,
-          todoIdFor(draftId, index),
+        this.insertTodo({
+          todoId: todoIdFor(draftId, index),
           draftId,
-          todo.text,
-          todo.dueDate !== undefined || todo.dueAt !== undefined ? TodoDueState.FIXED : TodoDueState.PENDING,
-          todo.dueAt ?? null,
-          todo.dueDate ?? null,
-          TodoDueSource.AGENT,
-          TodoState.SUGGESTED,
-          todo.acceptsInput === true ? 1 : 0,
-          JSON.stringify(todo.quickReplies ?? []),
-          ref ? JSON.stringify(toJson(LocalSourceRefSchema, ref)) : null,
-          1,
-          todo.reminderTitle ?? "",
-          guess,
-        );
+          text: todo.text,
+          dueDate: todo.dueDate,
+          dueAt: todo.dueAt,
+          dueSource: TodoDueSource.AGENT,
+          state: TodoState.SUGGESTED,
+          acceptsInput: todo.acceptsInput === true,
+          quickReplies: todo.quickReplies ?? [],
+          sourceRefJson: ref ? JSON.stringify(toJson(LocalSourceRefSchema, ref)) : null,
+          reminderTitle: todo.reminderTitle ?? "",
+          dealId: guess,
+        });
       });
       const seenLetterChannels = new Set<unknown>();
       for (const letter of input.plan.letters) {
@@ -1984,9 +2012,15 @@ export class WorkspaceDO extends DurableObject<Env> {
         );
         return this.saveReceipt("todo_action", mutation, this.appliedReceipt(mutation, next));
       case TodoActionKind.REMOVE: {
-        const brandId = BrandId.trust(
-          text(this.sql().exec("SELECT brand_id FROM draft WHERE draft_id = ?", text(row, "draft_id")).one(), "brand_id"),
-        );
+        const draftRow = this.sql().exec("SELECT brand_id FROM draft WHERE draft_id = ?", text(row, "draft_id")).toArray()[0];
+        const dealId = maybeText(row, "deal_id");
+        const dealRow =
+          draftRow !== undefined || dealId === null
+            ? undefined
+            : this.sql().exec("SELECT brand_id FROM deal WHERE deal_id = ?", dealId).toArray()[0];
+        const brandRow = draftRow ?? dealRow;
+        if (brandRow === undefined) throw new Error("待辦找不到所屬品牌");
+        const brandId = BrandId.trust(text(brandRow, "brand_id"));
         this.ctx.storage.transactionSync(() => {
           this.sql().exec(
             "UPDATE todo SET state = ?, snoozed_until = NULL, close_source_json = NULL, revision = ? WHERE todo_id = ?",
@@ -2653,7 +2687,7 @@ export class WorkspaceDO extends DurableObject<Env> {
           workspaceId: this.#workspaceId,
           deal: this.dealMessage(deal),
           facts: facts.map((row) => this.brandFactMessage(row)),
-          todos: todos.map((row) => this.todoMessage(row, DraftId.trust(text(row, "draft_id")))),
+          todos: todos.map((row) => this.todoMessage(row, text(row, "draft_id"))),
           draftIds: drafts.map((row) => text(row, "draft_id")),
         }),
       ),
@@ -3270,7 +3304,51 @@ export class WorkspaceDO extends DurableObject<Env> {
     );
   }
 
-  private todoMessage(row: unknown, draftId: DraftId): TodoCard {
+  /** 會後草稿與更新狀況新增待辦共用同一個寫入程式，欄位語意只留在這裡。 */
+  private insertTodo(input: {
+    readonly todoId: TodoId;
+    readonly draftId: string;
+    readonly text: string;
+    readonly dueDate: string | undefined;
+    readonly dueAt: string | undefined;
+    readonly dueSource: TodoDueSource;
+    readonly state: TodoState;
+    readonly acceptsInput: boolean;
+    readonly quickReplies: readonly string[];
+    readonly sourceRefJson: string | null;
+    readonly reminderTitle: string;
+    readonly dealId: string | null;
+  }): void {
+    this.sql().exec(
+      `INSERT INTO todo (todo_id, draft_id, text, due_state, due_at, due_date, due_source, state, snoozed_until,
+                         accepts_input, quick_replies_json, source_ref_json, removal_reason, revision, reminder_title, deal_id)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?, ?, NULL, ?, ?, ?)`,
+      input.todoId,
+      input.draftId,
+      input.text,
+      input.dueDate !== undefined || input.dueAt !== undefined ? TodoDueState.FIXED : TodoDueState.PENDING,
+      input.dueAt ?? null,
+      input.dueDate ?? null,
+      input.dueSource,
+      input.state,
+      input.acceptsInput ? 1 : 0,
+      JSON.stringify(input.quickReplies),
+      input.sourceRefJson,
+      1,
+      input.reminderTitle,
+      input.dealId,
+    );
+  }
+
+  /** 這一案最新的草稿；更新狀況新增待辦掛在它下面，草稿頁與首頁讀同一份。 */
+  private latestDraftIdForDeal(dealId: DealId): string | null {
+    const row = this.sql()
+      .exec("SELECT draft_id FROM draft WHERE deal_id = ? ORDER BY rowid DESC LIMIT 1", dealId)
+      .toArray()[0];
+    return row === undefined ? null : text(row, "draft_id");
+  }
+
+  private todoMessage(row: unknown, draftId: string): TodoCard {
     const dueAt = maybeText(row, "due_at");
     const sourceRef = sourceRefFrom(maybeText(row, "source_ref_json"));
     const snoozedUntil = maybeText(row, "snoozed_until");

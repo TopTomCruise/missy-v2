@@ -70,6 +70,7 @@ const SUGGESTIONS: readonly SimSuggestion[] = [
       { kind: "replace_fact", factId: "bfact_f1", text: "s1-f1", quote: "q1", baseRevision: 1 },
       { kind: "close_todo", todoId: "todo_t1", quote: "q1", baseRevision: 1 },
       { kind: "add_fact", text: "s1-add", quote: "q1" },
+      { kind: "add_todo", text: "s1-todo", quote: "q1" },
     ],
   },
   {
@@ -81,6 +82,7 @@ const SUGGESTIONS: readonly SimSuggestion[] = [
       { kind: "replace_fact", factId: "bfact_f2", text: "s2-f2", quote: "q2", baseRevision: 2 },
       { kind: "close_todo", todoId: "todo_t2", quote: "q2", baseRevision: 2 },
       { kind: "add_fact", text: "s2-add", quote: "q2" },
+      { kind: "add_todo", text: "s2-todo", quote: "q2", dueDate: "2026-12-30" },
     ],
   },
   {
@@ -242,6 +244,7 @@ function summarize(state: SimState, transitions: Readonly<Record<string, number>
       .map((todo) => ({
         todoId: todo.todoId,
         dealId: todo.dealId,
+        text: todo.text,
         state: todo.state,
         revision: todo.revision,
         closeSuggestionId: todo.closeSuggestionId,
@@ -328,6 +331,18 @@ function applyProductionChanges(state: SimState, changes: readonly ApplyChange[]
         );
         break;
       }
+      case "add_todo": {
+        if (findTodo(state, change.todoId) !== null) throw new Error("duplicate todo id in driver state");
+        state.todos.push({
+          todoId: change.todoId,
+          dealId: change.dealId,
+          text: change.text,
+          state: "added",
+          revision: 1,
+          closeSuggestionId: null,
+        });
+        break;
+      }
       default: {
         const _exhaustive: never = change;
         throw new Error(`unknown change ${String(_exhaustive)}`);
@@ -405,6 +420,7 @@ function runProduction(ops: readonly Op[]): { steps: StepObservation[]; finalSta
       storedResults: suggestion.storedResults,
       nowMs: NOW_MS,
       nextFactId: (index) => `${suggestion.suggestionId}_add_${index}`,
+      nextTodoId: (index) => `${suggestion.suggestionId}_todo_${index}`,
     });
 
     let result: StepObservation["result"];
@@ -440,12 +456,20 @@ function referenceApply(
   const changes: (
     | { readonly kind: "add"; readonly factId: string; readonly text: string }
     | { readonly kind: "replace"; readonly factId: string; readonly text: string }
+    | { readonly kind: "todo"; readonly todoId: string; readonly dealId: string; readonly text: string }
   )[] = [];
   suggestion.items.forEach((item, index) => {
     if (item.kind === "add_fact") {
       const factId = `${suggestion.suggestionId}_add_${index}`;
       outcomes.push({ index, applied: true, reason: null, previousFact: null });
       changes.push({ kind: "add", factId, text: item.text });
+      return;
+    }
+    if (item.kind === "add_todo") {
+      const todoId = `${suggestion.suggestionId}_todo_${index}`;
+      outcomes.push({ index, applied: true, reason: null, previousFact: null });
+      todos.set(todoId, { todoId, dealId: suggestion.dealId, text: item.text, state: "added", revision: 1, closeSuggestionId: null });
+      changes.push({ kind: "todo", todoId, dealId: suggestion.dealId, text: item.text });
       return;
     }
     if (item.kind === "replace_fact") {
@@ -485,7 +509,16 @@ function referenceApply(
   });
 
   for (const change of changes) {
-    if (change.kind === "add") {
+    if (change.kind === "todo") {
+      state.todos.push({
+        todoId: change.todoId,
+        dealId: change.dealId,
+        text: change.text,
+        state: "added",
+        revision: 1,
+        closeSuggestionId: null,
+      });
+    } else if (change.kind === "add") {
       state.facts.push({
         factId: change.factId,
         dealId: suggestion.dealId,
@@ -590,7 +623,7 @@ function observed(trace: ReadonlyArray<Observation>, checkpoint: string): unknow
 }
 
 const AT_MOST_ONCE_STATEMENT =
-  "For every 任意順序的套用、同一 clientMutationId 重送、已套用後換新編號再套與人改案情／待辦，每一份建議最多只有一次 pending→applied 生效；同一編號重送回傳完全相同的結果，之後任何套用嘗試都不再改動案情、待辦或新增第二筆案情。";
+  "For every 任意順序的套用、同一 clientMutationId 重送、已套用後換新編號再套與人改案情／待辦，每一份建議最多只有一次 pending→applied 生效；同一編號重送回傳完全相同的結果，之後任何套用嘗試都不再改動案情、待辦或新增第二筆案情／待辦（含 add_todo）。";
 const AT_MOST_ONCE_AUTHORITY =
   "票 #223「同一個請求重送只生效一次」、「已套用另一台新編號不再套用回同一份逐項結果」、「兩台同時按只有一次生效」與 contract/AGENTS.md §2 冪等回執。";
 const AT_MOST_ONCE_LIMITS =

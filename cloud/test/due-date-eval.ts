@@ -996,7 +996,7 @@ export function formatEvalMarkdown(run: DueDateEvalRun, meta: EvalReportMeta): s
     "## 執行資訊",
     "",
     `- 執行時間：${meta.runAtIso}`,
-    `- 模型：\`${meta.model}\`（正式路徑 \`createOpendesignLlmClient(...).todoReply\`，\`reasoning_effort: "high"\`、\`temperature: 0\`）`,
+    `- 模型：\`${meta.model}\`（正式路徑 \`createOpenkodoLlmClient(...).todoReply\`，\`reasoning_effort: "high"\`、\`temperature: 0\`）`,
     `- 端點：\`${meta.endpoint}\``,
     `- 指令：\`${meta.command}\``,
     `- Token 用量：prompt ${summary.tokens.promptTokens.toLocaleString("en-US")} / completion ${summary.tokens.completionTokens.toLocaleString("en-US")} / **total ${summary.tokens.totalTokens.toLocaleString("en-US")}**（上限 ${meta.maxTotalTokens.toLocaleString("en-US")}）`,

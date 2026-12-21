@@ -15,6 +15,7 @@ import {
 const CONTEXT: DealUpdateDealContext = {
   dealId: "deal_qinghe_wudian",
   shortName: "五店擴點",
+  asOf: { now: "2026-12-22T07:58:00.000Z", timezone: "Asia/Taipei" },
   facts: [
     { factId: "bfact_1", text: "目前三店", state: "customer_hope", revision: 3 },
     { factId: "bfact_2", text: "預算由總部核准", state: "confirmed", revision: 1 },
@@ -94,6 +95,71 @@ describe("更新狀況 model protocol", () => {
         "not_an_object",
       ]),
     );
+  });
+
+  it("新增待辦：接受 add_todo（期限可空、可為日期或當地時刻），原句須逐字在輸入裡", () => {
+    const input = "客戶希望上線前加一場倉管人員的說明會；12 月 30 日前寄出新版型錄；下週五前寄報價單；一月初再聊。";
+    const result = materializeDealUpdatePlanWithDiagnostics(
+      {
+        items: [
+          { kind: "add_todo", text: "安排倉管人員線上說明會", quote: "客戶希望上線前加一場倉管人員的說明會" },
+          { kind: "add_todo", text: "寄出新版型錄", dueDate: "2026-12-30", quote: "12 月 30 日前寄出新版型錄" },
+          { kind: "add_todo", text: "寄報價單", due_date: "2026-12-25", quote: "下週五前寄報價單" },
+          { kind: "add_todo", text: "一月初再聊", dueDate: "2026-12-31 09:30", quote: "一月初再聊" },
+          { kind: "add_todo", text: "沒期限", dueDate: "一月初", quote: "一月初再聊" },
+        ],
+      },
+      input,
+      CONTEXT,
+    );
+
+    expect(result.plan?.items).toEqual([
+      { kind: "add_todo", text: "安排倉管人員線上說明會", quote: "客戶希望上線前加一場倉管人員的說明會" },
+      { kind: "add_todo", text: "寄出新版型錄", quote: "12 月 30 日前寄出新版型錄", dueDate: "2026-12-30" },
+      { kind: "add_todo", text: "寄報價單", quote: "下週五前寄報價單", dueDate: "2026-12-25" },
+      { kind: "add_todo", text: "一月初再聊", quote: "一月初再聊", dueDate: "2026-12-31T09:30" },
+      { kind: "add_todo", text: "沒期限", quote: "一月初再聊" },
+    ]);
+    expect(result.dropped.filter((item) => item.kind === "due").map((item) => item.reason)).toEqual(["invalid_due"]);
+  });
+
+  it("新增待辦內容空白、原句不在輸入或超過 60 字只丟那一項，其他建議照留", () => {
+    const input = "客戶說樣品不用寄了，改成寄型錄；12 月 30 日前寄出新版型錄";
+    const result = materializeDealUpdatePlanWithDiagnostics(
+      {
+        items: [
+          { kind: "close_todo", todoId: "todo_1", quote: "樣品不用寄了" },
+          { kind: "add_todo", text: "寄型錄", quote: "改成寄型錄" },
+          { kind: "add_todo", text: "   ", quote: "改成寄型錄" },
+          { kind: "add_todo", text: "原句不在輸入", quote: "客戶說要打八折" },
+          { kind: "add_todo", text: "長".repeat(61), quote: "改成寄型錄" },
+          { kind: "add_todo", text: "模型自標已確認", quote: "改成寄型錄", state: "confirmed" },
+        ],
+      },
+      input,
+      CONTEXT,
+    );
+
+    expect(result.plan?.items).toEqual([
+      { kind: "close_todo", todoId: "todo_1", quote: "樣品不用寄了", baseRevision: 2 },
+      { kind: "add_todo", text: "寄型錄", quote: "改成寄型錄" },
+    ]);
+    expect(result.dropped.map((item) => item.reason)).toEqual(
+      expect.arrayContaining(["missing_text", "quote_not_in_input", "text_too_long", "human_state_not_allowed"]),
+    );
+  });
+
+  it("prompt 加入 add_todo 說明與例子、現在時間供相對日期換算，並保留防注入與原句規則", () => {
+    const prompt = dealUpdateSystemPrompt();
+    expect(prompt).toContain("add_todo");
+    expect(prompt).toContain("dueDate");
+    expect(prompt).toContain("安排倉管人員線上說明會");
+    expect(prompt).toContain("寄出新版型錄");
+    expect(prompt).toContain("close_todo");
+    expect(prompt).toContain("現在時間");
+    const user = buildDealUpdateUserMessage(CONTEXT, "下週五前寄報價單");
+    expect(user).toContain("現在時間：2026-12-22 15:58（星期二，Asia/Taipei）");
+    expect(user).toContain("下週五前寄報價單");
   });
 
   it("模型明確回空陣列或全部被丟掉：回沒有建議，不當成格式壞掉重試", () => {

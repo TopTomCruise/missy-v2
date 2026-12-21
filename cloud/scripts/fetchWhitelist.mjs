@@ -8,7 +8,7 @@ export const FETCH_ALLOWED = new Set([
   "src/providers/http.ts",
   "src/providers/stt.ts",
   "src/providers/soniox-cleanup.ts",
-  "src/providers/opendesign.ts",
+  "src/providers/openkodo.ts",
   "src/google.ts",
 ]);
 
@@ -17,6 +17,6 @@ const DIRECT_FETCH = /\bfetch(?:Impl)?\s*\(/;
 export function fetchWhitelistProblems(rel, source) {
   if (!DIRECT_FETCH.test(source) || FETCH_ALLOWED.has(rel)) return [];
   return [
-    `${rel}: 出現對外 fetch；外呼只能走 ZDR 白名單 client（providers/http.ts、stt.ts、soniox-cleanup.ts、opendesign.ts、google.ts）`,
+    `${rel}: 出現對外 fetch；外呼只能走 ZDR 白名單 client（providers/http.ts、stt.ts、soniox-cleanup.ts、openkodo.ts、google.ts）`,
   ];
 }

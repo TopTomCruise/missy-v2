@@ -11,16 +11,16 @@ import {
   type DraftTranscriptLine,
   type TokenUsage,
 } from "../draftProtocol";
-import type { DraftPlan, LlmClient, LlmResult } from "./llm";
+import type { DraftPlan, LlmClient, LlmFailure, LlmResult } from "./llm";
 import type { ZdrEndpoint } from "./zdr";
 
 /**
- * opendesign（OpenAI 相容、`deepseek-v4.1-flash`、reasoning high）。
- * 白名單把這一筆標成 `owner-accepted-risk`：Tom 2026-12-11 已接受不保證上游不留存。
+ * OpenKodo（OpenAI 相容、`deepseek-v4.1-flash-1214`、reasoning high）。
+ * 白名單標成 `zdr`：OpenKodo 官方文件列 DeepSeek V4.1 Flash 1214 為 0 天（ZDR）、不用於訓練。
  * 這裡只負責「送資料、拿串流 JSON、逐項驗形狀」；不重試有副作用的動作（本流程只有唯讀生成）。
  */
 
-export interface OpendesignOptions {
+export interface OpenkodoOptions {
   /** 來自 `.dev.vars`；只放進 Authorization 標頭，不進日誌或回應。 */
   readonly apiKey: string;
   /** 測試注入固定回應的假伺服器；正式路徑就是全域 fetch。 */
@@ -52,7 +52,11 @@ const TODO_REPLY_SYSTEM = `你是 Missy 的待辦期限解析器。使用者訊�
  */
 type StreamAttempt =
   | { readonly ok: true; readonly content: string; readonly usage?: TokenUsage }
-  | { readonly ok: false; readonly failure: "input_rejected" | "retryable"; readonly usage?: TokenUsage };
+  | {
+      readonly ok: false;
+      readonly failure: "input_rejected" | "model_config" | "redirect" | "retryable";
+      readonly usage?: TokenUsage;
+    };
 
 function asObject(value: unknown): Record<string, unknown> | null {
   return typeof value === "object" && value !== null && !Array.isArray(value) ? (value as Record<string, unknown>) : null;
@@ -84,9 +88,9 @@ function sleep(ms: number): Promise<void> {
   return ms <= 0 ? Promise.resolve() : new Promise((resolve) => setTimeout(resolve, ms));
 }
 
-export function createOpendesignLlmClient(endpoint: ZdrEndpoint, options: OpendesignOptions): LlmClient {
+export function createOpenkodoLlmClient(endpoint: ZdrEndpoint, options: OpenkodoOptions): LlmClient {
   if (endpoint.kind !== "llm") throw new Error("LLM client 只能用 kind=llm 的 ZDR endpoint 建構");
-  if (options.apiKey.length === 0) throw new Error("opendesign client 缺少 OPENDESIGN_API_KEY");
+  if (options.apiKey.length === 0) throw new Error("openkodo client 缺少 OPENKODO_API_KEY");
   const fetchImpl = options.fetch ?? fetch;
   const base = endpoint.endpoint.replace(/\/$/, "");
   const headers: Record<string, string> = {
@@ -105,7 +109,9 @@ export function createOpendesignLlmClient(endpoint: ZdrEndpoint, options: Opende
     let usage: TokenUsage | undefined;
     /** 這一輪的唯一出口：不論哪一種結果，都帶上這一輪已收到的用量。 */
     const attempt = (
-      result: { readonly ok: true; readonly content: string } | { readonly ok: false; readonly failure: "input_rejected" | "retryable" },
+      result:
+        | { readonly ok: true; readonly content: string }
+        | { readonly ok: false; readonly failure: "input_rejected" | "model_config" | "redirect" | "retryable" },
     ): StreamAttempt => ({ ...result, ...(usage === undefined ? {} : { usage }) });
     const body = {
       model: endpoint.model,
@@ -117,7 +123,6 @@ export function createOpendesignLlmClient(endpoint: ZdrEndpoint, options: Opende
       temperature: 0,
       reasoning_effort: "high",
       stream: true,
-      stream_options: { include_usage: true },
     };
     const controller = new AbortController();
     let idleTimer: ReturnType<typeof setTimeout> | undefined;
@@ -139,7 +144,11 @@ export function createOpendesignLlmClient(endpoint: ZdrEndpoint, options: Opende
       });
       if (response.status >= 300 && response.status < 400) {
         await response.body?.cancel();
-        return attempt({ ok: false, failure: "retryable" });
+        return attempt({ ok: false, failure: "redirect" });
+      }
+      if (response.status === 401 || response.status === 403) {
+        await response.body?.cancel();
+        return attempt({ ok: false, failure: "model_config" });
       }
       if (response.status === 400 || response.status === 422) {
         await response.body?.cancel();
@@ -251,7 +260,7 @@ export function createOpendesignLlmClient(endpoint: ZdrEndpoint, options: Opende
       spent.totalTokens += usage.totalTokens;
     };
     /** 這次呼叫的唯一出口：成功與各種失敗，一律帶上所有輪次累加起來的用量。 */
-    const settled = (result: { readonly ok: true; readonly value: T } | { readonly ok: false; readonly failure: SummarizeFailure }): LlmResult<T> => ({
+    const settled = (result: { readonly ok: true; readonly value: T } | { readonly ok: false; readonly failure: LlmFailure }): LlmResult<T> => ({
       ...result,
       ...(reported ? { usage: { ...spent } } : {}),
     });
@@ -262,6 +271,8 @@ export function createOpendesignLlmClient(endpoint: ZdrEndpoint, options: Opende
       record(streamed.usage);
       if (!streamed.ok) {
         if (streamed.failure === "input_rejected") return settled({ ok: false, failure: SummarizeFailure.INPUT_REJECTED });
+        if (streamed.failure === "model_config") return settled({ ok: false, failure: "model_config" });
+        if (streamed.failure === "redirect") return settled({ ok: false, failure: SummarizeFailure.UPSTREAM_UNAVAILABLE });
         if (attempt < attempts && remaining() > 0) await sleep(Math.min(retryDelayMs * attempt, remaining()));
         continue;
       }

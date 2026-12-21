@@ -1,13 +1,13 @@
 #!/usr/bin/env node
 /**
  * 真供應商冒煙測試（預設不在 CI 跑）：讀 cloud/.dev.vars，用一段音檔走一次
- * Soniox 上傳 → 建轉寫 → 取逐字稿 → 刪轉寫＋刪檔 → opendesign 產草稿。
+ * Soniox 上傳 → 建轉寫 → 取逐字稿 → 刪轉寫＋刪檔 → OpenKodo 產草稿。
  *
  * 只印每步耗時、狀態與刪除結果，不印逐字稿、草稿內容或金鑰。
  * 用法：
  *   npm run cloud:smoke -- --audio path/to/audio.m4a [--terms 91APP,Ocard]
  *
- * 請求形狀要與 cloud/src/providers/stt.ts、opendesign.ts 保持一致；改一邊就改另一邊。
+ * 請求形狀要與 cloud/src/providers/stt.ts、openkodo.ts 保持一致；改一邊就改另一邊。
  */
 import { readFileSync, existsSync } from "node:fs";
 import { dirname, resolve } from "node:path";
@@ -15,9 +15,9 @@ import { fileURLToPath } from "node:url";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const SONIOX_BASE = "https://api.soniox.com";
-const LLM_BASE = "https://amr-link.open-design.ai/v1";
+const LLM_BASE = "https://api.openkodo.ai/v1";
 const MODEL_STT = "stt-async-v6";
-const MODEL_LLM = "deepseek-v4.1-flash";
+const MODEL_LLM = "deepseek-v4.1-flash-1214";
 
 function readDevVars() {
   const path = resolve(ROOT, ".dev.vars");
@@ -85,16 +85,16 @@ if (!existsSync(audioPath)) {
 }
 const devVars = readDevVars();
 const sonioxKey = devVars["SONIOX_API_KEY"];
-const llmKey = devVars["OPENDESIGN_API_KEY"];
+const llmKey = devVars["OPENKODO_API_KEY"];
 if (!sonioxKey || !llmKey) {
-  console.error("cloud/.dev.vars 缺少 SONIOX_API_KEY 或 OPENDESIGN_API_KEY。");
+  console.error("cloud/.dev.vars 缺少 SONIOX_API_KEY 或 OPENKODO_API_KEY。");
   process.exit(1);
 }
 
 const sonioxHeaders = { authorization: `Bearer ${sonioxKey}` };
 const audio = readFileSync(audioPath);
 console.log(`音檔：${audioPath}（${(audio.byteLength / 1024 / 1024).toFixed(1)} MB）`);
-console.log("注意：這會呼叫真的 Soniox 與 opendesign；逐字稿與草稿內容不會印出來。");
+console.log("注意：這會呼叫真的 Soniox 與 OpenKodo；逐字稿與草稿內容不會印出來。");
 
 const summary = {};
 let fileId = null;
@@ -199,7 +199,7 @@ try {
   if (fileId) await cleanup(`/v1/files/${fileId}`, "檔案");
 }
 
-// 6. opendesign 產草稿（只有拿得到逐字稿才做）
+// 6. OpenKodo 產草稿（只有拿得到逐字稿才做）
 if (transcript !== null) {
   const started = now();
   try {

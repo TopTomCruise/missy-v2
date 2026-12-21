@@ -1,6 +1,6 @@
 {
   "name": "deal-update-suggestion",
-  "note": "更新狀況（票 #222）：在案子送出一段文字得到案情更新建議。輸入最多 4000 字、原句引用最多 60 字、未處理建議 30 天後自動刪除；來源固定是業務補充，建議不直接改案情。",
+  "note": "更新狀況（票 #222／#275）：在案子送出一段文字得到案情更新建議。輸入最多 4000 字、原句引用最多 60 字、未處理建議 30 天後自動刪除；來源固定是業務補充，建議不直接改案情。建議可新增待辦（add_todo），套用時建立與會後草稿相同的待辦卡片。",
   "endpoints": {
     "create": {
       "method": "POST",
@@ -28,7 +28,7 @@
   },
   "source": "BRAND_FACT_SOURCE_KIND_BUSINESS_SUPPLEMENT",
   "request": {
-    "text": "林經理說本季先暫緩；三店改五店",
+    "text": "林經理說本季先暫緩；三店改五店；12 月 30 日前寄出新版型錄",
     "clientMutationId": "cm_update_1"
   },
   "suggestion": {
@@ -57,6 +57,13 @@
           "todoId": "todo_followup",
           "quote": "本季先暫緩",
           "baseRevision": "2"
+        }
+      },
+      {
+        "addTodo": {
+          "text": "寄出新版型錄",
+          "dueDate": "2026-12-30",
+          "quote": "12 月 30 日前寄出新版型錄"
         }
       }
     ],
@@ -89,7 +96,8 @@
       "DEAL_UPDATE_STATUS_APPLIED",
       "DEAL_UPDATE_STATUS_DISMISSED",
       "DEAL_UPDATE_STATUS_EXPIRED"
-    ]
+    ],
+    "add_todo_same_as_draft_todo": true
   },
   "applyRequest": {
     "mutation": {
@@ -162,6 +170,17 @@
         },
         "applied": false,
         "reason": "DEAL_UPDATE_APPLY_SKIP_REASON_TARGET_CHANGED"
+      },
+      {
+        "index": 3,
+        "item": {
+          "addTodo": {
+            "text": "寄出新版型錄",
+            "dueDate": "2026-12-30",
+            "quote": "12 月 30 日前寄出新版型錄"
+          }
+        },
+        "applied": true
       }
     ],
     "facts": [
@@ -203,6 +222,22 @@
           "quote": "本季先暫緩",
           "closedAt": "2026-12-20T06:05:00Z"
         }
+      },
+      {
+        "workspaceId": "ws_qinghe",
+        "todoId": "todo_update_1",
+        "draftId": "draft_qinghe_1",
+        "text": "寄出新版型錄",
+        "due": {
+          "state": "TODO_DUE_STATE_FIXED",
+          "dueDate": "2026-12-30",
+          "source": "TODO_DUE_SOURCE_AGENT"
+        },
+        "state": "TODO_STATE_ADDED",
+        "acceptsInput": true,
+        "quickReplies": [],
+        "revision": "1",
+        "dealId": "deal_qinghe_wudian"
       }
     ]
   }

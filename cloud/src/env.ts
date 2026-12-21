@@ -31,8 +31,8 @@ export interface Bindings {
   readonly ALLOWED_GOOGLE_EMAILS?: string;
   /** Soniox STT（stt-async-v6）；只從 `.dev.vars` 讀，不進版控。 */
   readonly SONIOX_API_KEY?: string;
-  /** opendesign（OpenAI 相容）；只從 `.dev.vars` 讀，且接受 Tom 已接受的風險。 */
-  readonly OPENDESIGN_API_KEY?: string;
+  /** OpenKodo（OpenAI 相容、deepseek-v4.1-flash-1214，0 天留存）；只從 `.dev.vars` 讀。 */
+  readonly OPENKODO_API_KEY?: string;
   /**
    * Gemini Decision 2 付費層金鑰（通話判斷直接聽音檔）；只從 `.dev.vars` 讀。
    * 未設定只讓通話判斷端點回「未設定」，其他功能照常。
@@ -66,7 +66,7 @@ export const REQUIRED_BINDING_NAMES = [
   "GOOGLE_OAUTH_CLIENT_SECRET",
   "GMAIL_TOKEN_ENCRYPTION_KEY",
   "SONIOX_API_KEY",
-  "OPENDESIGN_API_KEY",
+  "OPENKODO_API_KEY",
   "GEMINI_API_KEY",
   "WORKSPACE",
   "DIRECTORY",

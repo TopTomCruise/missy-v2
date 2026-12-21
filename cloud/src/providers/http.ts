@@ -1,7 +1,7 @@
 /**
  * 上游 HTTP 的共同規則：一定有逾時，只重試「重送安全且可能自己好」的失敗。
  *
- * 為什麼集中在這裡：真供應商（Soniox／opendesign）與 Google JWKS 都是外呼，
+ * 為什麼集中在這裡：真供應商（Soniox／OpenKodo）與 Google JWKS 都是外呼，
  * 逾時與重試若不統一，某一個 client 就會沒有上限地卡住或無限重試。
  * `fetch` 只允許出現在這個目錄與 google.ts（見 scripts/checkRules.mjs）。
  */
@@ -18,7 +18,7 @@ export interface RetryPolicy {
   readonly attempts: number;
   readonly retryDelayMs: number;
   /**
-   * 新增選項，預設 false（Soniox、清理與 opendesign 維持只等到標頭）：
+   * 新增選項，預設 false（Soniox、清理與 OpenKodo 維持只等到標頭）：
    * 為 true 時逾時計時涵蓋讀完整份回應內容，成功結果帶 bodyText。
    */
   readonly timeoutCoversBody?: boolean;

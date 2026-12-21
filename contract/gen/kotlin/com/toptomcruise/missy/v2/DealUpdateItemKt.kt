@@ -11,7 +11,7 @@ public inline fun dealUpdateItem(block: com.toptomcruise.missy.v2.DealUpdateItem
   com.toptomcruise.missy.v2.DealUpdateItemKt.Dsl._create(com.toptomcruise.missy.v2.DealUpdateItem.newBuilder()).apply { block() }._build()
 /**
  * ```
- * 每一項只會是三種之一；原句不在輸入裡、目標不屬於這一案或格式壞的，只丟那一項。
+ * 每一項只會是四種之一；原句不在輸入裡、目標不屬於這一案或格式壞的，只丟那一項。
  * ```
  *
  * Protobuf type `missy.v2.DealUpdateItem`
@@ -103,6 +103,30 @@ public object DealUpdateItemKt {
     public fun hasCloseTodo(): kotlin.Boolean {
       return _builder.hasCloseTodo()
     }
+
+    /**
+     * `.missy.v2.DealUpdateAddTodo add_todo = 4 [json_name = "addTodo"];`
+     */
+    public var addTodo: com.toptomcruise.missy.v2.DealUpdateAddTodo
+      @kotlin.jvm.JvmName("getAddTodo")
+        get() = _builder.addTodo
+      @kotlin.jvm.JvmName("setAddTodo")
+        set(value) {
+        _builder.addTodo = value
+      }
+    /**
+     * `.missy.v2.DealUpdateAddTodo add_todo = 4 [json_name = "addTodo"];`
+     */
+    public fun clearAddTodo() {
+      _builder.clearAddTodo()
+    }
+    /**
+     * `.missy.v2.DealUpdateAddTodo add_todo = 4 [json_name = "addTodo"];`
+     * @return Whether the addTodo field is set.
+     */
+    public fun hasAddTodo(): kotlin.Boolean {
+      return _builder.hasAddTodo()
+    }
     public val itemCase: com.toptomcruise.missy.v2.DealUpdateItem.ItemCase
     @kotlin.jvm.JvmName("getItemCase")
       get() = _builder.getItemCase()
@@ -124,4 +148,7 @@ public val com.toptomcruise.missy.v2.DealUpdateItemOrBuilder.replaceFactOrNull: 
 
 public val com.toptomcruise.missy.v2.DealUpdateItemOrBuilder.closeTodoOrNull: com.toptomcruise.missy.v2.DealUpdateCloseTodo?
   get() = if (hasCloseTodo()) getCloseTodo() else null
+
+public val com.toptomcruise.missy.v2.DealUpdateItemOrBuilder.addTodoOrNull: com.toptomcruise.missy.v2.DealUpdateAddTodo?
+  get() = if (hasAddTodo()) getAddTodo() else null
 

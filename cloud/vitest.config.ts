@@ -21,7 +21,7 @@ export default defineConfig({
           LLM_TOKENS_PER_DAY: "100000000",
           // 假金鑰：alarm 重試測試要讓 WorkspaceDO 建得起 Soniox cleanup client。
           SONIOX_API_KEY: "test-soniox-key-not-real",
-          OPENDESIGN_API_KEY: "test-opendesign-key-not-real",
+          OPENKODO_API_KEY: "test-openkodo-key-not-real",
           GEMINI_API_KEY: "test-gemini-key-not-real",
         },
       },

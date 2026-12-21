@@ -12,12 +12,13 @@ describe("checkRules 的對外 fetch 白名單", () => {
     expect(problems).toHaveLength(1);
     expect(problems[0]).toContain("src/providers/callJudgement.ts");
     expect(problems[0]).toContain("出現對外 fetch");
-    expect(problems[0]).toContain("（providers/http.ts、stt.ts、soniox-cleanup.ts、opendesign.ts、google.ts）");
-    expect(problems[0]).not.toContain("opendesign.ts、callJudgement.ts");
+    expect(problems[0]).toContain("（providers/http.ts、stt.ts、soniox-cleanup.ts、openkodo.ts、google.ts）");
+    expect(problems[0]).not.toContain("opendesign.ts");
   });
 
   it("白名單內的 client 仍放行，其他檔案直接 fetch 一律失敗", () => {
-    expect(fetchWhitelistProblems("src/providers/opendesign.ts", 'await fetchImpl("x");')).toEqual([]);
+    expect(fetchWhitelistProblems("src/providers/openkodo.ts", 'await fetchImpl("x");')).toEqual([]);
+    expect(fetchWhitelistProblems("src/providers/opendesign.ts", 'await fetchImpl("x");')).toHaveLength(1);
     expect(fetchWhitelistProblems("src/providers/http.ts", "fetch(url);")).toEqual([]);
     expect(fetchWhitelistProblems("src/callJudgement.ts", 'await fetch("x");')).toHaveLength(1);
     expect(fetchWhitelistProblems("src/providers/zdr.ts", 'await fetchImpl("x");')).toHaveLength(1);

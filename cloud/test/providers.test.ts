@@ -56,10 +56,21 @@ describe("供應商介面與 ZDR 白名單", () => {
 
   it("只有白名單內的 endpoint／model／region 能建出 client", () => {
     expect(sttEndpoint().kind).toBe("stt");
-    // 兩種信任等級都能建 client，但型別上分得出來：STT 走刪除保證，LLM 是 Tom 接受的風險。
+    // STT 走刪除保證；OpenKodo 官方文件列 DeepSeek V4.1 Flash 1214 為 0 天（ZDR）。
     expect(sttEndpoint().trust).toBe("zdr");
-    expect(llmEndpoint().trust).toBe("owner-accepted-risk");
-    expect(llmEndpoint().model).toBe("deepseek-v4.1-flash");
+    expect(llmEndpoint().trust).toBe("zdr");
+    expect(llmEndpoint().endpoint).toBe("https://api.openkodo.ai/v1");
+    expect(llmEndpoint().model).toBe("deepseek-v4.1-flash-1214");
+    expect(whitelistedSpecs().filter((spec) => spec.kind === "llm")).toHaveLength(1);
+    expect(() =>
+      ZdrEndpoint.approve({
+        kind: "llm",
+        endpoint: "https://api.openai.com/v1",
+        model: "deepseek-v4.1-flash-1214",
+        region: "us",
+        trust: "zdr",
+      }),
+    ).toThrow(/ZDR/);
     expect(() =>
       ZdrEndpoint.approve({ kind: "stt", endpoint: "https://api.openai.com/v1/audio", model: "whisper-1", region: "us", trust: "zdr" }),
     ).toThrow(/ZDR/);

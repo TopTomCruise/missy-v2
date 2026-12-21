@@ -7,7 +7,7 @@ package com.toptomcruise.missy.v2;
 
 /**
  * <pre>
- * 每一項只會是三種之一；原句不在輸入裡、目標不屬於這一案或格式壞的，只丟那一項。
+ * 每一項只會是四種之一；原句不在輸入裡、目標不屬於這一案或格式壞的，只丟那一項。
  * </pre>
  *
  * Protobuf type {@code missy.v2.DealUpdateItem}
@@ -56,6 +56,7 @@ private static final long serialVersionUID = 0L;
     ADD_FACT(1),
     REPLACE_FACT(2),
     CLOSE_TODO(3),
+    ADD_TODO(4),
     ITEM_NOT_SET(0);
     private final int value;
     private ItemCase(int value) {
@@ -76,6 +77,7 @@ private static final long serialVersionUID = 0L;
         case 1: return ADD_FACT;
         case 2: return REPLACE_FACT;
         case 3: return CLOSE_TODO;
+        case 4: return ADD_TODO;
         case 0: return ITEM_NOT_SET;
         default: return null;
       }
@@ -184,6 +186,37 @@ private static final long serialVersionUID = 0L;
     return com.toptomcruise.missy.v2.DealUpdateCloseTodo.getDefaultInstance();
   }
 
+  public static final int ADD_TODO_FIELD_NUMBER = 4;
+  /**
+   * <code>.missy.v2.DealUpdateAddTodo add_todo = 4 [json_name = "addTodo"];</code>
+   * @return Whether the addTodo field is set.
+   */
+  @java.lang.Override
+  public boolean hasAddTodo() {
+    return itemCase_ == 4;
+  }
+  /**
+   * <code>.missy.v2.DealUpdateAddTodo add_todo = 4 [json_name = "addTodo"];</code>
+   * @return The addTodo.
+   */
+  @java.lang.Override
+  public com.toptomcruise.missy.v2.DealUpdateAddTodo getAddTodo() {
+    if (itemCase_ == 4) {
+       return (com.toptomcruise.missy.v2.DealUpdateAddTodo) item_;
+    }
+    return com.toptomcruise.missy.v2.DealUpdateAddTodo.getDefaultInstance();
+  }
+  /**
+   * <code>.missy.v2.DealUpdateAddTodo add_todo = 4 [json_name = "addTodo"];</code>
+   */
+  @java.lang.Override
+  public com.toptomcruise.missy.v2.DealUpdateAddTodoOrBuilder getAddTodoOrBuilder() {
+    if (itemCase_ == 4) {
+       return (com.toptomcruise.missy.v2.DealUpdateAddTodo) item_;
+    }
+    return com.toptomcruise.missy.v2.DealUpdateAddTodo.getDefaultInstance();
+  }
+
   private byte memoizedIsInitialized = -1;
   @java.lang.Override
   public final boolean isInitialized() {
@@ -207,6 +240,9 @@ private static final long serialVersionUID = 0L;
     if (itemCase_ == 3) {
       output.writeMessage(3, (com.toptomcruise.missy.v2.DealUpdateCloseTodo) item_);
     }
+    if (itemCase_ == 4) {
+      output.writeMessage(4, (com.toptomcruise.missy.v2.DealUpdateAddTodo) item_);
+    }
     getUnknownFields().writeTo(output);
   }
 
@@ -227,6 +263,10 @@ private static final long serialVersionUID = 0L;
     if (itemCase_ == 3) {
       size += com.google.protobuf.CodedOutputStream
         .computeMessageSize(3, (com.toptomcruise.missy.v2.DealUpdateCloseTodo) item_);
+    }
+    if (itemCase_ == 4) {
+      size += com.google.protobuf.CodedOutputStream
+        .computeMessageSize(4, (com.toptomcruise.missy.v2.DealUpdateAddTodo) item_);
     }
     size += getUnknownFields().getSerializedSize();
     memoizedSize = size;
@@ -257,6 +297,10 @@ private static final long serialVersionUID = 0L;
         if (!getCloseTodo()
             .equals(other.getCloseTodo())) return false;
         break;
+      case 4:
+        if (!getAddTodo()
+            .equals(other.getAddTodo())) return false;
+        break;
       case 0:
       default:
     }
@@ -283,6 +327,10 @@ private static final long serialVersionUID = 0L;
       case 3:
         hash = (37 * hash) + CLOSE_TODO_FIELD_NUMBER;
         hash = (53 * hash) + getCloseTodo().hashCode();
+        break;
+      case 4:
+        hash = (37 * hash) + ADD_TODO_FIELD_NUMBER;
+        hash = (53 * hash) + getAddTodo().hashCode();
         break;
       case 0:
       default:
@@ -386,7 +434,7 @@ private static final long serialVersionUID = 0L;
   }
   /**
    * <pre>
-   * 每一項只會是三種之一；原句不在輸入裡、目標不屬於這一案或格式壞的，只丟那一項。
+   * 每一項只會是四種之一；原句不在輸入裡、目標不屬於這一案或格式壞的，只丟那一項。
    * </pre>
    *
    * Protobuf type {@code missy.v2.DealUpdateItem}
@@ -430,6 +478,9 @@ private static final long serialVersionUID = 0L;
       }
       if (closeTodoBuilder_ != null) {
         closeTodoBuilder_.clear();
+      }
+      if (addTodoBuilder_ != null) {
+        addTodoBuilder_.clear();
       }
       itemCase_ = 0;
       item_ = null;
@@ -484,6 +535,10 @@ private static final long serialVersionUID = 0L;
           closeTodoBuilder_ != null) {
         result.item_ = closeTodoBuilder_.build();
       }
+      if (itemCase_ == 4 &&
+          addTodoBuilder_ != null) {
+        result.item_ = addTodoBuilder_.build();
+      }
     }
 
     @java.lang.Override
@@ -509,6 +564,10 @@ private static final long serialVersionUID = 0L;
         }
         case CLOSE_TODO: {
           mergeCloseTodo(other.getCloseTodo());
+          break;
+        }
+        case ADD_TODO: {
+          mergeAddTodo(other.getAddTodo());
           break;
         }
         case ITEM_NOT_SET: {
@@ -562,6 +621,13 @@ private static final long serialVersionUID = 0L;
               itemCase_ = 3;
               break;
             } // case 26
+            case 34: {
+              input.readMessage(
+                  internalGetAddTodoFieldBuilder().getBuilder(),
+                  extensionRegistry);
+              itemCase_ = 4;
+              break;
+            } // case 34
             default: {
               if (!super.parseUnknownField(input, extensionRegistry, tag)) {
                 done = true; // was an endgroup tag
@@ -1018,6 +1084,148 @@ private static final long serialVersionUID = 0L;
       itemCase_ = 3;
       onChanged();
       return closeTodoBuilder_;
+    }
+
+    private com.google.protobuf.SingleFieldBuilder<
+        com.toptomcruise.missy.v2.DealUpdateAddTodo, com.toptomcruise.missy.v2.DealUpdateAddTodo.Builder, com.toptomcruise.missy.v2.DealUpdateAddTodoOrBuilder> addTodoBuilder_;
+    /**
+     * <code>.missy.v2.DealUpdateAddTodo add_todo = 4 [json_name = "addTodo"];</code>
+     * @return Whether the addTodo field is set.
+     */
+    @java.lang.Override
+    public boolean hasAddTodo() {
+      return itemCase_ == 4;
+    }
+    /**
+     * <code>.missy.v2.DealUpdateAddTodo add_todo = 4 [json_name = "addTodo"];</code>
+     * @return The addTodo.
+     */
+    @java.lang.Override
+    public com.toptomcruise.missy.v2.DealUpdateAddTodo getAddTodo() {
+      if (addTodoBuilder_ == null) {
+        if (itemCase_ == 4) {
+          return (com.toptomcruise.missy.v2.DealUpdateAddTodo) item_;
+        }
+        return com.toptomcruise.missy.v2.DealUpdateAddTodo.getDefaultInstance();
+      } else {
+        if (itemCase_ == 4) {
+          return addTodoBuilder_.getMessage();
+        }
+        return com.toptomcruise.missy.v2.DealUpdateAddTodo.getDefaultInstance();
+      }
+    }
+    /**
+     * <code>.missy.v2.DealUpdateAddTodo add_todo = 4 [json_name = "addTodo"];</code>
+     */
+    public Builder setAddTodo(com.toptomcruise.missy.v2.DealUpdateAddTodo value) {
+      if (addTodoBuilder_ == null) {
+        if (value == null) {
+          throw new NullPointerException();
+        }
+        item_ = value;
+        onChanged();
+      } else {
+        addTodoBuilder_.setMessage(value);
+      }
+      itemCase_ = 4;
+      return this;
+    }
+    /**
+     * <code>.missy.v2.DealUpdateAddTodo add_todo = 4 [json_name = "addTodo"];</code>
+     */
+    public Builder setAddTodo(
+        com.toptomcruise.missy.v2.DealUpdateAddTodo.Builder builderForValue) {
+      if (addTodoBuilder_ == null) {
+        item_ = builderForValue.build();
+        onChanged();
+      } else {
+        addTodoBuilder_.setMessage(builderForValue.build());
+      }
+      itemCase_ = 4;
+      return this;
+    }
+    /**
+     * <code>.missy.v2.DealUpdateAddTodo add_todo = 4 [json_name = "addTodo"];</code>
+     */
+    public Builder mergeAddTodo(com.toptomcruise.missy.v2.DealUpdateAddTodo value) {
+      if (addTodoBuilder_ == null) {
+        if (itemCase_ == 4 &&
+            item_ != com.toptomcruise.missy.v2.DealUpdateAddTodo.getDefaultInstance()) {
+          item_ = com.toptomcruise.missy.v2.DealUpdateAddTodo.newBuilder((com.toptomcruise.missy.v2.DealUpdateAddTodo) item_)
+              .mergeFrom(value).buildPartial();
+        } else {
+          item_ = value;
+        }
+        onChanged();
+      } else {
+        if (itemCase_ == 4) {
+          addTodoBuilder_.mergeFrom(value);
+        } else {
+          addTodoBuilder_.setMessage(value);
+        }
+      }
+      itemCase_ = 4;
+      return this;
+    }
+    /**
+     * <code>.missy.v2.DealUpdateAddTodo add_todo = 4 [json_name = "addTodo"];</code>
+     */
+    public Builder clearAddTodo() {
+      if (addTodoBuilder_ == null) {
+        if (itemCase_ == 4) {
+          itemCase_ = 0;
+          item_ = null;
+          onChanged();
+        }
+      } else {
+        if (itemCase_ == 4) {
+          itemCase_ = 0;
+          item_ = null;
+        }
+        addTodoBuilder_.clear();
+      }
+      return this;
+    }
+    /**
+     * <code>.missy.v2.DealUpdateAddTodo add_todo = 4 [json_name = "addTodo"];</code>
+     */
+    public com.toptomcruise.missy.v2.DealUpdateAddTodo.Builder getAddTodoBuilder() {
+      return internalGetAddTodoFieldBuilder().getBuilder();
+    }
+    /**
+     * <code>.missy.v2.DealUpdateAddTodo add_todo = 4 [json_name = "addTodo"];</code>
+     */
+    @java.lang.Override
+    public com.toptomcruise.missy.v2.DealUpdateAddTodoOrBuilder getAddTodoOrBuilder() {
+      if ((itemCase_ == 4) && (addTodoBuilder_ != null)) {
+        return addTodoBuilder_.getMessageOrBuilder();
+      } else {
+        if (itemCase_ == 4) {
+          return (com.toptomcruise.missy.v2.DealUpdateAddTodo) item_;
+        }
+        return com.toptomcruise.missy.v2.DealUpdateAddTodo.getDefaultInstance();
+      }
+    }
+    /**
+     * <code>.missy.v2.DealUpdateAddTodo add_todo = 4 [json_name = "addTodo"];</code>
+     */
+    private com.google.protobuf.SingleFieldBuilder<
+        com.toptomcruise.missy.v2.DealUpdateAddTodo, com.toptomcruise.missy.v2.DealUpdateAddTodo.Builder, com.toptomcruise.missy.v2.DealUpdateAddTodoOrBuilder> 
+        internalGetAddTodoFieldBuilder() {
+      if (addTodoBuilder_ == null) {
+        if (!(itemCase_ == 4)) {
+          item_ = com.toptomcruise.missy.v2.DealUpdateAddTodo.getDefaultInstance();
+        }
+        addTodoBuilder_ = new com.google.protobuf.SingleFieldBuilder<
+            com.toptomcruise.missy.v2.DealUpdateAddTodo, com.toptomcruise.missy.v2.DealUpdateAddTodo.Builder, com.toptomcruise.missy.v2.DealUpdateAddTodoOrBuilder>(
+                (com.toptomcruise.missy.v2.DealUpdateAddTodo) item_,
+                getParentForChildren(),
+                isClean());
+        item_ = null;
+      }
+      itemCase_ = 4;
+      onChanged();
+      return addTodoBuilder_;
     }
 
     // @@protoc_insertion_point(builder_scope:missy.v2.DealUpdateItem)

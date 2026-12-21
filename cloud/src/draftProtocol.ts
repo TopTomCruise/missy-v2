@@ -1,7 +1,7 @@
 /**
  * 會後草稿的模型協定：prompt、逐字稿行表、以及模型輸出的逐項解析。
  *
- * 這個檔案刻意沒有任何 import：正式路徑（cloud/src/providers/opendesign.ts）與
+ * 這個檔案刻意沒有任何 import：正式路徑（cloud/src/providers/openkodo.ts）與
  * `cloud/scripts/draftEval.mjs` 都直接引用同一份程式，避免 prompt／解析各複製一份。
  * 模型只回行號；時間、講者與原話都由這裡查表，不信任模型自己編的時間碼。
  */
@@ -562,7 +562,8 @@ export function parseDueText(value: string, timeZone: string): ParsedDue | null 
   return parsed;
 }
 
-function normalizeDueText(value: string): string {
+/** 把期限字串正規成會後草稿的儲存格式（YYYY-MM-DD 或 YYYY-MM-DDTHH:mm）；不猜語意。 */
+export function normalizeDueText(value: string): string {
   const trimmed = value.trim().replace(/[／/]/g, "-").replace(/\s+T\s*/, "T");
   const match = /^(\d{4})-(\d{1,2})-(\d{1,2})(?:[T\s](\d{1,2}):(\d{2}))?$/.exec(trimmed);
   if (match === null) return trimmed;

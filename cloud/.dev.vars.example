@@ -21,8 +21,8 @@ GMAIL_TOKEN_ENCRYPTION_KEY=
 # Soniox STT（stt-async-v6，美國區）。只用於本機；CI 用假伺服器，不打真的 API。
 SONIOX_API_KEY=
 
-# opendesign（OpenAI 相容、deepseek-v4.1-flash）。Tom 已接受不保證上游不留存的風險。
-OPENDESIGN_API_KEY=
+# OpenKodo（OpenAI 相容、deepseek-v4.1-flash-1214，0 天留存）。
+OPENKODO_API_KEY=
 
 # Gemini Decision 2（通話判斷直接聽音檔）。只准付費層金鑰；免費層會拿資料改善產品。
 GEMINI_API_KEY=
