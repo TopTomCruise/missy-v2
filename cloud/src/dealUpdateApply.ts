@@ -2,7 +2,8 @@
  * 更新狀況建議套用的狀態機（票 #223）：所有逐項判斷都在這支純函式，
  * Durable Object 只負責把資料庫映射進來、把回傳的變更寫回去；`cloud/oracle/` 直接跑同一份。
  */
-import type { DealUpdatePlanItem } from "./dealUpdateProtocol";
+import { parseDueText } from "./draftProtocol";
+import { DEAL_UPDATE_TIMEZONE, type DealUpdatePlanItem } from "./dealUpdateProtocol";
 
 export type DealUpdateApplySkipReason = "target_changed" | "target_not_in_deal";
 
@@ -64,6 +65,16 @@ export type ApplyChange =
       readonly suggestionId: string;
       readonly quote: string;
       readonly closedAt: string;
+    }
+  | {
+      readonly kind: "add_todo";
+      readonly todoId: string;
+      readonly dealId: string;
+      readonly text: string;
+      readonly quote: string;
+      readonly dueDate: string | null;
+      readonly dueAt: string | null;
+      readonly occurredAt: string;
     };
 
 export type DealUpdateApplyDecision =
@@ -87,7 +98,9 @@ export interface DecideDealUpdateApplyInput {
   readonly todos: readonly ApplyTodoSnapshot[];
   readonly storedResults: readonly ApplyItemOutcome[] | null;
   readonly nowMs: number;
+  readonly timezone?: string;
   readonly nextFactId: (index: number) => string;
+  readonly nextTodoId: (index: number) => string;
 }
 
 function isExpired(expiresAt: string, nowMs: number): boolean {
@@ -175,6 +188,21 @@ export function decideDealUpdateApply(input: DecideDealUpdateApplyInput): DealUp
           suggestionId: input.suggestionId,
           quote: item.quote,
           closedAt: nowIso,
+        });
+        break;
+      }
+      case "add_todo": {
+        results.push({ index, applied: true, reason: null, previousFact: null });
+        const due = item.dueDate === undefined ? null : parseDueText(item.dueDate, input.timezone ?? DEAL_UPDATE_TIMEZONE);
+        changes.push({
+          kind: "add_todo",
+          todoId: input.nextTodoId(index),
+          dealId: input.dealId,
+          text: item.text,
+          quote: item.quote,
+          dueDate: due?.dueDate ?? null,
+          dueAt: due?.dueAt ?? null,
+          occurredAt: nowIso,
         });
         break;
       }
