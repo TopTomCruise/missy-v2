@@ -192,8 +192,8 @@ svg.i.i18 { width: 18px; height: 18px; }
 .empty-inline { padding: 14px 0; color: var(--mut); font-size: calc(14px * var(--k)); line-height: 1.5; }
 
 /* 首頁：待錄提示、下一場、處理中卡、草稿卡 */
-.home-prompt { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; background: var(--raised); border: 1px solid var(--border-subtle); border-radius: 16px; padding: 12px 16px; margin-bottom: 16px; }
-.home-prompt .t-body { flex: 1 1 160px; min-width: 0; }
+.home-prompt { display: flex; align-items: center; gap: 8px; background: var(--raised); border: 1px solid var(--border-subtle); border-radius: 16px; padding: 8px 8px 8px 16px; margin-bottom: 16px; }
+.home-prompt .t-body { flex: 1 1 auto; min-width: 0; }
 .next-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
 .next-kicker, .next-when { color: var(--now-text); }
 .next-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
@@ -272,15 +272,18 @@ svg.i.i18 { width: 18px; height: 18px; }
 .ev-check-row .cbx { margin-top: 2px; }
 .ev-check-body { flex: 1; min-width: 0; display: grid; gap: 2px; }
 .ev-check-body .t-row { display: block; }
-.ev-check-row .row-chip { flex: none; max-width: 42%; justify-content: center; }
 .ev-check-row[aria-checked="true"] .cbx { background: var(--ink); border-color: var(--ink); }
 .ev-check-row[aria-checked="true"] .cbx svg.i { opacity: 1; }
-.ev-check-row.is-locked { cursor: default; }
-.ev-check-row.is-locked .cbx { background: var(--sunken); border-color: var(--border-strong); }
-.ev-check-row.is-locked[aria-checked="true"] .cbx { background: var(--border-ui); border-color: var(--border-ui); }
-.ev-check-row.is-locked[aria-checked="true"] .cbx svg.i { opacity: 1; }
 .ev-check-row.is-updated { background: var(--sunken); border-radius: 12px; padding-left: 10px; padding-right: 10px; margin: 0 -10px; box-shadow: inset 0 0 0 1.5px var(--ink); }
 .ev-check-row.is-updated + .ev-check-row { border-top-color: transparent; }
+.collapse-card { padding: 0; gap: 0; overflow: hidden; }
+.collapse-head { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 56px; padding: 12px 16px; border: 0; background: transparent; color: var(--ink); text-align: left; cursor: pointer; }
+.collapse-head .t-row { flex: 1; min-width: 0; }
+.collapse-head svg.i { color: var(--icon-muted); transition: transform 200ms var(--ease-enter); }
+.collapse-head[aria-expanded="true"] svg.i { transform: rotate(180deg); }
+.collapse-body { border-top: 1px solid var(--border-subtle); padding: 0 12px; }
+.inline-note { display: flex; align-items: flex-start; gap: 8px; padding: 0 4px; margin: 0 0 4px; font-size: calc(14px * var(--k)); line-height: 1.5; font-weight: 700; color: var(--hl-text); overflow-wrap: anywhere; }
+.inline-note svg.i { width: 18px; height: 18px; flex: none; margin-top: 2px; }
 .judge-card { background: var(--raised-glass); border: 1px solid #FFF; gap: 14px; }
 .sk-row { display: flex; align-items: center; gap: 12px; }
 .sk { display: block; background: var(--sunken); border-radius: 8px; }
@@ -440,14 +443,14 @@ svg.i.i18 { width: 18px; height: 18px; }
 @keyframes growIn { from { opacity: 0; transform: translateY(-6px); } to { opacity: 1; transform: none; } }
 .screen-in { animation: screenIn 200ms var(--ease-enter); }
 @keyframes screenIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
-body.rm .pill, body.rm .ib, body.rm .draft-expand .arrow, body.rm .notif { transition: none !important; }
-body.rm .draft-expand .arrow { transform: none !important; }
+body.rm .pill, body.rm .ib, body.rm .draft-expand .arrow, body.rm .collapse-head svg.i, body.rm .notif { transition: none !important; }
+body.rm .draft-expand .arrow, body.rm .collapse-head svg.i { transform: none !important; }
 body.rm :is(.grow-in, .screen-in, .sheet-in, .snack, .notif, .sheet-scrim) { animation: rmFade 150ms ease-out !important; }
 @keyframes rmFade { from { opacity: 0; } to { opacity: 1; } }
 body.rm .pill:active, body.rm .ib:active { transform: none; }
 @media (prefers-reduced-motion: reduce) {
-  .pill, .ib, .draft-expand .arrow, .notif { transition: none !important; }
-  .draft-expand .arrow { transform: none !important; }
+  .pill, .ib, .draft-expand .arrow, .collapse-head svg.i, .notif { transition: none !important; }
+  .draft-expand .arrow, .collapse-head svg.i { transform: none !important; }
   :is(.grow-in, .screen-in, .sheet-in, .snack, .notif, .sheet-scrim) { animation: rmFade 150ms ease-out !important; }
   .pill:active, .ib:active { transform: none; }
 }
@@ -467,7 +470,7 @@ body.shot :is(.pill, .ib, .draft-expand .arrow, .notif) { transition: none !impo
 <div class="page">
   <header class="page-head">
     <h1>Missy V2 · 待錄（票 #195）— 互動示意稿</h1>
-    <p class="honest"><b>這是給 Tom 確認流程的示意稿，不是 App。</b>資料全是虛構（晴禾選品、泓宇科技、采盟實業；行事曆帳號 tom@toptom.example；今天 12月18日（五））。依 Tom 12/21 決定：V2 待錄改成「啟用時雲端模型看今天勾選行事曆裡各行程的標題與時間，回業務／不是／不確定」＋「待錄頁一份今天的行程清單，只有打勾的開始時自動錄音」；V0 原行為與行號見同資料夾 <code>v0-behavior.md</code>（未改，供對照）。外觀沿用 V2 首頁／設定／錄音中／#186 處理中卡與草稿。示意稿不會真的連模型、讀行事曆、自動錄音或發通知；Android 背景與鎖屏限制待實機驗證。右側有 36 個狀態、模擬事件、V2 與 V0 不同處、V2 缺欄位、設計原則自查與 ego-browser 實測紀錄；手機內每顆按鈕都能點。</p>
+    <p class="honest"><b>這是給 Tom 確認流程的示意稿，不是 App。</b>資料全是虛構（晴禾選品、泓宇科技、采盟實業；行事曆帳號 tom@toptom.example；今天 12月18日（五））。依 Tom 12/21 決定：V2 待錄改成「啟用時雲端模型看今天勾選行事曆裡還沒開始的行程標題與時間，回業務／不是／不確定」＋「待錄頁只放要你決定的和會發生的：狀態卡、要你看一下、會自動錄，確定不錄的收在最下面『其他 N 場不錄』一點才展開；已經開始或結束的完全不列」；V0 原行為與行號見同資料夾 <code>v0-behavior.md</code>（未改，供對照）。外觀沿用 V2 首頁／設定／錄音中／#186 處理中卡與草稿。示意稿不會真的連模型、讀行事曆、自動錄音或發通知；Android 背景與鎖屏限制待實機驗證。右側有 35 個狀態、模擬事件、V2 與 V0 不同處、V2 缺欄位、設計原則自查與 ego-browser 實測紀錄；手機內每顆按鈕都能點。</p>
     <div class="flow-rail" id="flowRail"></div>
   </header>
 
@@ -489,7 +492,7 @@ body.shot :is(.pill, .ib, .draft-expand .arrow, .notif) { transition: none !impo
         <div class="sim-row" id="simRow"></div>
       </section>
       <details class="panel">
-        <summary>依流程點選任一狀態（36 個）</summary>
+        <summary>依流程點選任一狀態（35 個）</summary>
         <div class="state-nav" id="stateNav"></div>
       </details>
       <details class="panel" id="stateListPanel">
@@ -500,10 +503,10 @@ body.shot :is(.pill, .ib, .draft-expand .arrow, .notif) { transition: none !impo
         <summary>V2 與 V0 不同處（Tom 12/21 決定）</summary>
         <ol class="qlist">
           <li><b>模型看標題與時間：</b>啟用待錄時，雲端模型只看今天勾選行事曆裡各行程的標題與時間，回「業務／不是／不確定」；V0 用標題規則決定，V2 不再用 V0 那套規則。</li>
-          <li><b>待錄頁＝今天的行程清單：</b>全天、婉拒、取消的不列；模型說「業務」的預先打勾；「不確定」的不勾、排在最上面（「要你看一下」）；每列都有一個看得見的勾選框，點一下就能勾或取消。</li>
-          <li><b>選擇記在手機、重複行程照上次：</b>你改過的選擇存在手機；重複行程下次直接沿用（「照上次」），不再問模型。</li>
-          <li><b>模型連不上：</b>重複行程照上次的選擇；其他行程不勾、列在「要你看一下」讓你一鍵勾，照實顯示「沒判斷到」。</li>
-          <li><b>只有打勾的行程會自動錄音：</b>已經開始或結束的行程不能再改勾（勾選框鎖住、標「已開始／已結束」）。</li>
+          <li><b>待錄頁只有三塊＋最下面收合列：</b>狀態卡（不加已勾選 N 場標籤）；「要你看一下」只放還沒開始、模型不確定或沒判斷到的行程，每列一個看得見的勾選框，勾或取消後就移到對應那塊，沒有這種行程時整塊不出現；「會自動錄」放還沒開始、已勾的行程，照時間排，取消就收進最下面「其他 N 場不錄」；「其他 N 場不錄」預設收起來，一點才列出模型判斷不是與你取消的，可以勾回來。全天、婉拒、取消、已經開始或結束的行程完全不列。</li>
+          <li><b>拿掉每列的來源標籤：</b>「業務」「不是」「照上次」「你改的」都不顯示，分組本身就是狀態；「要你看一下」裡不確定與沒判斷到一起放；模型連不上時只在該塊上方一行字「模型連不上，重複行程照上次」。你改過的選擇仍記在手機，重複行程下次直接沿用（不再問模型）。</li>
+          <li><b>首頁：</b>待錄已啟用時不加任何列，只有右上角膠囊「待錄中」；未啟用時的提示列只在今天勾選的行事曆還有沒開始的行程時出現，一行「今天有行程要勾選」＋「啟用待錄」。</li>
+          <li><b>只有打勾的行程會自動錄音：</b>已經開始或結束的行程完全不列（不能改，也不會再發生）；模型連不上時重複行程照上次，其他不勾全列在「要你看一下」讓你一鍵勾。</li>
           <li><b>沿用 V2 既有的：</b>待錄只到今天台北午夜；程序重建、重開機、麥克風或行事曆權限失效就關閉；鬧鐘到點先重讀行事曆，重讀失敗不用舊資料開錄；重疊只跳過並通知；背景受限如實顯示未錄、不繞過權限；待命／未錄通知與錄音中、處理中卡、草稿沿用 #186。V0 完整行為與行號見 <code>v0-behavior.md</code>（未改，供對照）。</li>
         </ol>
       </details>
@@ -661,20 +664,20 @@ const GROUPS = { A: 'A 首頁與入口', B: 'B 待錄頁與權限', C: 'C 待命
 const ST = (id, g, step, name, enter, exit, shows, data) => ({ id, g, step, name, enter, exit, shows, data });
 const STATES = [
   ST('A1', 'A', 0, '首頁・待錄未啟用',
-    '13:35 打開 App，待錄預設關閉；手機行事曆已勾「工作」，今天有 6 場可列的行程（全天、婉拒、取消的不列）。',
+    '13:35 打開 App，待錄預設關閉；手機行事曆已勾「工作」，今天還有 5 場沒開始的可列行程（全天、婉拒、取消、已開始或結束的不列）。',
     '點提示列「啟用待錄」→啟用中→B2 模型判斷中→B4；點頂欄「待錄」膠囊→B1；點「開始錄音」→C7（手動錄）；齒輪→B0。',
-    '首頁：頂欄「待錄」空心圈膠囊＋齒輪；提示列「開啟待錄，勾選今天要自動錄的行程」＋外框「啟用待錄」；下一場卡 14:00 拜訪晴禾選品・五店擴點討論；待辦 2 筆；唯一實心主鈕是紅色「開始錄音」。',
-    'armed=false；勾選狀態存在手機；提示列只在今天有可列行程時出現。'),
-  ST('A2', 'A', 0, '首頁・待錄已啟用（今天已勾選 3 場）',
+    '首頁：頂欄「待錄」空心圈膠囊＋齒輪；提示列「今天有行程要勾選」＋外框「啟用待錄」（一行）；下一場卡 14:00 拜訪晴禾選品・五店擴點討論；待辦 2 筆；唯一實心主鈕是紅色「開始錄音」。',
+    'armed=false；提示列只在今天勾選的行事曆還有沒開始的行程時出現。'),
+  ST('A2', 'A', 0, '首頁・待錄已啟用',
     '在 B4 按返回→B0 再返回首頁，或從待命通知點回 App。',
     '點頂欄「待錄中」→B4；點「開始錄音」→C7；齒輪→B0。',
-    '頂欄膠囊變實心墨點＋「待錄中」；提示列消失；下一場卡、待辦照常。',
-    'armed=true，armed_until=隔天 00:00；清單留在 B4，首頁只看待錄狀態。'),
+    '頂欄膠囊變實心墨點＋「待錄中」；提示列消失；首頁不加任何待錄列，下一場卡、待辦、草稿照常。',
+    'armed=true，armed_until=隔天 00:00；清單只在 B4。'),
   ST('A3', 'A', 0, '首頁・今天沒有行程（未啟用）',
-    '今天只有全天、婉拒或取消的行程（都不列），沒有可勾的行程。',
+    '今天只有全天、婉拒或取消的行程（都不列），沒有沒開始的可勾行程。',
     '點頂欄「待錄」→B1；齒輪→B0。',
     '沒有提示列；下一場位置寫「今天沒有下一場了。」（沒有下一場卡）；頂欄「待錄」空心圈；待辦與草稿照常。',
-    '可列行程 0 場（全天／婉拒／取消排除）。'),
+    '沒開始的可列行程 0 場（全天／婉拒／取消排除）。'),
   ST('B0', 'B', 1, '設定・待錄列',
     '首頁右上齒輪。',
     '點「待錄」列→B1（未啟用）或 B4（已啟用）；點「讀取的行事曆」→B11；返回→首頁。',
@@ -684,22 +687,22 @@ const STATES = [
     '首頁頂欄「待錄」、設定待錄列，或停用待錄後。',
     '按「啟用待錄」→啟用中→B2 模型判斷中；缺麥克風／通知／行事曆或未勾行事曆→B6/B7/B8/B9；返回→B0。',
     '狀態卡「今天未啟用」＋一句「啟用後，模型會先看今天的行程；勾選的才會在開始時自動錄音。只到今天午夜。」＋唯一實心「啟用待錄」；還沒有清單（模型還沒看）。',
-    'armed=false（預設關閉）；啟用時才把今天勾選行事曆裡各行程的標題與時間送給雲端模型，回「業務／不是／不確定」。'),
+    'armed=false（預設關閉）；啟用時才把今天勾選行事曆裡沒開始的各行程標題與時間送給雲端模型，回「業務／不是／不確定」。'),
   ST('B2', 'B', 1, '待錄頁・模型判斷中（啟用後幾秒內）',
-    '在 B1 按啟用待錄，雲端模型正在看今天勾選行事曆的行程標題與時間（約 2 秒）。',
+    '在 B1 按啟用待錄，雲端模型正在看今天勾選行事曆裡沒開始的行程標題與時間（約 2 秒）。',
     '模型回來→B4（正常）或 B12（連不上）；按「停用待錄」→停用中→B1。',
-    '狀態卡「今天已啟用」＋「今天有效，午夜自動關閉。」＋唯一實心「停用待錄」；下面是 static 骨架卡：「模型正在看今天的行程…」＋三列勾選列骨架；沒有先打勾、沒有先顯示結果。',
+    '狀態卡「今天已啟用」＋「今天有效，午夜自動關閉。」＋唯一實心「停用待錄」；下面是靜態骨架卡：「模型正在看今天的行程…」＋三列勾選列骨架；沒有先打勾、沒有先顯示結果。',
     'armed=true, judging=true；清單尚未有模型判斷結果，不先顯示完成。'),
   ST('B4', 'B', 1, '待錄頁・已啟用（模型判斷完成）',
-    'B2 模型判斷完成：業務的預先打勾、不確定的不勾排最上面、重複行程照上次。',
-    '點任一列勾選框→勾或取消（B5 示範取消 14:00）；按「停用待錄」→停用中→B1；返回→B0。',
-    '狀態卡「今天已啟用」＋「今天有效，午夜自動關閉。」＋「已勾選 3 場」＋唯一實心「停用待錄」；「要你看一下」1 場：15:45 采盟實業・合作洽談（不確定、未勾、黃底 chip）；「其他行程」5 場：11:00 團隊週會（照上次、未勾、已結束鎖住）、14:00 拜訪晴禾選品・五店擴點討論（業務、已勾）、15:00 每週進度會議（照上次、已勾）、16:30 泓宇科技・年度提案（業務、已勾）、19:00 晚間聚餐（不是、未勾）；每列一個看得見的勾選框。',
-    'ModelVerdict{business／not／uncertain}；重複行程用上次手機選擇（照上次）；全天、婉拒、取消不列；只有打勾的會在開始時自動錄音。'),
-  ST('B5', 'B', 1, '待錄頁・勾選後又取消（你改的）',
-    '在 B4 點 14:00 晴禾那列的勾選框取消勾選（點一下）。',
-    '再點一次可勾回；按「停用待錄」→B1；返回→B0。',
-    '狀態卡摘要變「已勾選 2 場」；14:00 晴禾列勾選框變空、chip「你改的」；其他列不變（點選當下底部另跳快訊「已取消勾選：拜訪晴禾選品・五店擴點討論」）。',
-    '使用者勾選與來源：{event_id: E2, checked: false, source: user}；改過的選擇記在手機。'),
+    'B2 模型判斷完成：模型說業務的預先打勾；不確定的不勾排在最上面；重複行程照上次。',
+    '點「要你看一下」的列→勾起後移到「會自動錄」；點「會自動錄」的列→取消後收進「其他 N 場不錄」（B5）；點「其他 N 場不錄」→展開（B13 示範勾回）；按「停用待錄」→停用中→B1；返回→B0。',
+    '狀態卡「今天已啟用」＋「今天有效，午夜自動關閉。」＋唯一實心「停用待錄」（沒有已勾選 N 場標籤）；「要你看一下」1 場：15:45 采盟實業・合作洽談（沒開始、模型不確定、未勾、無 chip）；「會自動錄」3 場照時間：14:00 拜訪晴禾選品・五店擴點討論、15:00 每週進度會議（重複行程照上次、已勾）、16:30 泓宇科技・年度提案；最下面收起來一列「其他 1 場不錄」（19:00 晚間聚餐，模型判斷不是，點開才看到）；11:00 團隊週會已結束、完全不列；每列一個看得見的勾選框，右邊沒有來源標籤。',
+    '每列只有勾選框、標題與時間／行事曆；三個區塊＝要你看一下／會自動錄／其他 N 場不錄；全天、婉拒、取消、已開始、已結束都不列；只有打勾的會在開始時自動錄音。'),
+  ST('B5', 'B', 1, '待錄頁・勾選後又取消（收進其他）',
+    '在 B4 點「會自動錄」的 14:00 晴禾那列取消勾選（點一下）。',
+    '點「其他 2 場不錄」展開→再點 14:00 晴禾可勾回「會自動錄」；按「停用待錄」→B1；返回→B0。',
+    '狀態卡只剩「今天已啟用」＋「今天有效，午夜自動關閉。」＋唯一實心「停用待錄」；「要你看一下」1 場（15:45 采盟，未勾）；「會自動錄」2 場：15:00 每週進度會議、16:30 泓宇科技・年度提案；14:00 晴禾已從「會自動錄」消失，最下面變「其他 2 場不錄」（14:00 晴禾、19:00 晚間聚餐），收起來、點開才看到；沒有任何來源 chip（點選當下底部另跳快訊「已取消勾選：拜訪晴禾選品・五店擴點討論」）。',
+    '使用者勾選：{event_id: E2, checked: false}；取消的行程收進「其他 N 場不錄」，可點開勾回。'),
   ST('B6', 'B', 1, '待錄頁・缺麥克風權限',
     '麥克風權限未允許時按啟用待錄，或系統設定收回麥克風後重開。',
     '按「開啟麥克風」→系統權限對話框→允許→啟用中→B2 模型判斷中→B4；不允許→留在 B6；返回→B0。',
@@ -727,19 +730,14 @@ const STATES = [
     '勾選綁定行事曆來源身分；只有勾選的行事曆會被讀取、也只有這些行程會送模型；第一本勾「工作」後回待錄頁才看得到今天的行程。'),
   ST('B12', 'B', 1, '待錄頁・模型連不上（重複行程照上次）',
     '啟用時模型連不上（或在 B12 停用後重新啟用仍連不上）。',
-    '點任一列勾選框可一鍵勾（變成「你改的」）；按「停用待錄」→B1；返回→B0。',
-    '狀態卡「今天已啟用」＋「今天有效，午夜自動關閉。」＋「已勾選 1 場」＋唯一實心「停用待錄」；黃底警示卡「模型連不上／其他行程沒判斷到，先不勾；重複行程照上次。」；「要你看一下」4 場全部未勾、chip「沒判斷到」（黃底）：14:00 拜訪晴禾選品・五店擴點討論、15:45 采盟實業・合作洽談、16:30 泓宇科技・年度提案、19:00 晚間聚餐；「其他行程」2 場：11:00 團隊週會（照上次、未勾、已結束鎖住）、15:00 每週進度會議（照上次、已勾）。',
-    'model_offline=true；重複行程沿用上次手機選擇（照上次）；其他行程 result=unjudged、不勾，列在「要你看一下」，照實顯示「沒判斷到」。'),
+    '點「要你看一下」任一列可一鍵勾→移到「會自動錄」；按「停用待錄」→B1；返回→B0。',
+    '狀態卡「今天已啟用」＋「今天有效，午夜自動關閉。」＋唯一實心「停用待錄」；狀態卡下方一行黃字「模型連不上，重複行程照上次」；「要你看一下」4 場全部未勾、無 chip、照時間：14:00 拜訪晴禾選品・五店擴點討論、15:45 采盟實業・合作洽談、16:30 泓宇科技・年度提案、19:00 晚間聚餐；「會自動錄」1 場：15:00 每週進度會議（重複行程照上次、已勾）；沒有「其他 N 場不錄」；11:00 團隊週會已結束、完全不列。',
+    'model_offline=true；重複行程沿用上次手機選擇；其他行程 result=unjudged、不勾，全部列在「要你看一下」，只有上方一行字說明。'),
   ST('B13', 'B', 1, '待錄頁・全部都不是（沒有任何勾）',
-    '模型判斷完成，今天每一場都回「不是」：只有 19:00 晚間聚餐（不是、未勾）。',
-    '點 19:00 那列勾選框→變成「你改的」、已勾選 1 場；按「停用待錄」→B1。',
-    '狀態卡「今天已啟用」＋「今天有效，午夜自動關閉。」＋「還沒有勾選行程，今天不會自動錄音。」＋唯一實心「停用待錄」；沒有「要你看一下」；「其他行程」1 場：19:00 晚間聚餐（不是、未勾）；沒有任何已勾選的行程。',
-    '全部 verdict=not；checked 0 場；待錄仍啟用到午夜，但今天不會自動錄任何行程。'),
-  ST('B14', 'B', 1, '待錄頁・行程已開始不能改（15:46）',
-    '15:46 打開待錄頁：15:45 開始的采盟實業・合作洽談（不確定、未勾）已經開始；14:00 晴禾與 15:00 每週進度會議已結束。',
-    '點采盟、晴禾或團隊週會列→只跳快訊「已開始／已結束的行程不能改勾」；其他未開始的列仍可勾；按「停用待錄」→B1。',
-    '狀態卡「今天已啟用」＋「已勾選 3 場」＋唯一實心「停用待錄」；「要你看一下」的 15:45 采盟列未勾、勾選框鎖住（灰底）、meta「15:45–16:15 · 工作 · 已開始」、chip「不確定」；「其他行程」11:00 團隊週會（照上次、未勾、meta 加「已結束」、鎖住）、14:00 晴禾（業務、已勾、meta 加「已結束」、鎖住）、15:00 每週進度會議（照上次、已勾、meta 加「已結束」、鎖住）、16:30 泓宇（業務、已勾）、19:00 晚間聚餐（不是、未勾）仍可改。',
-    '已經開始或結束的行程 locked=true，不能再改勾；只有尚未開始的行程可以勾或取消。'),
+    '模型判斷完成，今天唯一沒開始的行程 19:00 晚間聚餐回「不是」；其他行程都已結束或沒有。',
+    '點「其他 1 場不錄」展開→點 19:00 晚間聚餐勾選框→移到「會自動錄」、收起列消失；按「停用待錄」→B1。',
+    '狀態卡「今天已啟用」＋「今天有效，午夜自動關閉。」＋唯一實心「停用待錄」；沒有「要你看一下」整塊不出現；「會自動錄」空狀態「今天沒有會自動錄的行程」；最下面收起來一列「其他 1 場不錄」，點開列出 19:00 晚間聚餐（未勾、無 chip、可勾回）。',
+    '全部 verdict=not；沒有任何勾選；待錄仍啟用到午夜，但今天不會自動錄任何行程；其他行程收在折疊列。'),
   ST('C0', 'C', 2, '首頁・錄音中（回到首頁）',
     '在錄音中畫面按返回，或鎖屏點通知後回首頁。',
     '點「回到錄音」→C3／C7；點「停止」→錄音中畫面＋停止確認面板；點頂欄「錄音中」→回錄音畫面。',
@@ -778,7 +776,7 @@ const STATES = [
   ST('D1', 'D', 3, '待錄頁・行程改時間（14:05）',
     '14:00 晴禾改到 15:30–16:30（同一場）。14:00 舊鬧鐘到點先重讀，重讀確認改時間→不在 14:00 開麥、改排 15:30。',
     '按「停用待錄」→B1；側欄模擬「15:30 到點」→D2；返回→B0。',
-    '待錄頁「今天已啟用」＋「已勾選 1 場」；清單只有 14:00 晴禾原地變成 15:30–16:30、仍已勾、chip「業務」、meta 加「已改時間」、sunken 底＋墨框、沒有重複列；快訊「行程改到 15:30，自動錄音已跟著改」。',
+    '待錄頁「今天已啟用」＋「今天有效，午夜自動關閉。」＋唯一實心「停用待錄」；沒有「要你看一下」整塊不出現；「會自動錄」1 場：14:00 晴禾原地變成 15:30–16:30、仍已勾、meta「15:30–16:30 · 工作 · 已改時間」、sunken 底＋墨框、沒有重複列；快訊「行程改到 15:30，自動錄音已跟著改」。',
     '同一 occurrence_key 更新 start/end；使用者勾選不變（checked）；舊鬧鐘只觸發重讀不開麥。'),
   ST('D2', 'D', 3, '錄音中・改時間後 15:30 自動開始',
     'D1 之後 15:30 到點，重讀成功確認已勾選的同一場 15:30–16:30，才自動開麥。',
@@ -788,7 +786,7 @@ const STATES = [
   ST('D3', 'D', 3, '待錄頁・行程被刪除（14:05）',
     '14:00 晴禾從行事曆刪除。14:00 舊鬧鐘到點先重讀，重讀後新快照沒有這場→不開麥、不推通知。',
     '按「停用待錄」→B1；返回→B0；側欄模擬「改成改時間」→D1。',
-    '待錄頁仍「今天已啟用」＋「已勾選 2 場」（每週進度會議、泓宇年度提案）；清單裡 14:00 晴禾那列消失、其他列保留（刪除當下底部另跳快訊「行程已刪除，今天不會自動錄這場」）；沒有錄音中、沒有通知。',
+    '待錄頁仍「今天已啟用」；「要你看一下」1 場（15:45 采盟，未勾）；「會自動錄」2 場（15:00 每週進度會議、16:30 泓宇年度提案）；「其他 1 場不錄」收起來（19:00 晚間聚餐）；14:00 晴禾那列已消失、其他列保留；沒有錄音中、沒有通知（側欄模擬「行程被刪除」時另跳快訊「行程已刪除，今天不會自動錄這場」）。',
     '新快照缺少該場→不自動開始；不因此關閉待錄；下一個鬧鐘排下一個勾選行程或午夜。'),
   ST('D4', 'D', 3, '鎖屏・行事曆重讀失敗（14:00）',
     '14:00 鬧鐘到點，Core 要求重讀行事曆，但讀取失敗（手機行事曆沒回應）。',
@@ -798,8 +796,8 @@ const STATES = [
   ST('D5', 'D', 3, '待錄頁・重讀失敗未錄（14:05）',
     'D4 點通知進 App，或重讀失敗後回到待錄頁。',
     '按「停用待錄」→B1；返回→B0；側欄模擬「重讀恢復」→B4。',
-    '待錄頁「今天已啟用」＋「已勾選 3 場」；黃底提示「14:00 這場沒有錄音／行事曆沒有重新讀到，沒有用舊資料開錄。」；清單 14:00 晴禾列已勾、鎖住、chip「未錄・重讀失敗」、sunken 底＋墨框；15:45 采盟（不確定、未勾）照常列在「要你看一下」；15:00 每週進度會議（照上次、已勾）、16:30 泓宇（業務、已勾）照常；從通知點進來時下方另跳快訊「這次沒有錄音：行事曆沒有重新讀到」。',
-    'armed=true（到午夜）；unrecorded_read_failed 記在 14:00 場；下一個勾選行程仍會先重讀成功才自動錄。'),
+    '待錄頁「今天已啟用」＋「今天有效，午夜自動關閉。」＋唯一實心「停用待錄」；黃底提示「14:00 這場沒有錄音／行事曆沒有重新讀到，沒有用舊資料開錄。」；14:00 晴禾已開始、完全不列在清單；「要你看一下」1 場（15:45 采盟，未勾）；「會自動錄」2 場（15:00 每週進度會議、16:30 泓宇年度提案）；「其他 1 場不錄」收起來（19:00 晚間聚餐）；從通知點進來時下方另跳快訊「這次沒有錄音：行事曆沒有重新讀到」。',
+    'armed=true（到午夜）；unrecorded_read_failed 記在 14:00 場並用黃底提示；下一個勾選行程仍會先重讀成功才自動錄。'),
   ST('D6', 'D', 3, '鎖屏・系統限制背景開錄（14:00）',
     '14:00 重讀成功、Core 產生自動開始，但 Android 不允許在背景／鎖屏開麥克風（前景服務啟動被拒）。',
     '點通知→D7；側欄模擬「重讀失敗」→D4；「重疊跳過」→C4。',
@@ -807,9 +805,9 @@ const STATES = [
     'unrecorded_restricted；V0 回報 RecordingStartFailed 後場次 FAILED 且 disarmArmed（待錄關閉），不繞過權限、不重試；Android 實際限制待實機驗證。'),
   ST('D7', 'D', 3, '待錄頁・系統限制後（未啟用）',
     'D6 點通知進 App。',
-    '按「啟用待錄」→啟用中→B2 模型判斷中→B4（重新判斷，保留 14:00 未錄紀錄）；返回→B0；側欄模擬「重讀失敗」→D5。',
-    '待錄頁「今天未啟用」＋「啟用待錄」；黃底提示「14:00 這場沒有錄音／手機目前不允許背景開麥克風，待錄已關閉。」；清單照常列出（14:00 晴禾已勾、鎖住、chip「未錄・系統限制」；15:45 采盟在「要你看一下」未勾；其他照舊；未啟用時清單全部鎖住）；沒有「已勾選 N 場」摘要。從通知點進來時下方另跳快訊「這次沒有錄音：手機限制背景開麥克風」。',
-    'armed=false（啟動失敗即關閉待錄）；unrecorded_restricted 留給使用者看；重新啟用後 14:00 已過 2 分鐘寬限，不再自動重試。'),
+    '按「啟用待錄」→啟用中→B2 模型判斷中→B4（重新判斷；14:00 已開始不列，清單只剩接下來的行程）；返回→B0；側欄模擬「重讀失敗」→D5。',
+    '待錄頁「今天未啟用」＋「啟用待錄」；黃底提示「14:00 這場沒有錄音／手機目前不允許背景開麥克風，待錄已關閉。」；未啟用時不顯示行程清單；從通知點進來時下方另跳快訊「這次沒有錄音：手機限制背景開麥克風」。',
+    'armed=false（啟動失敗即關閉待錄）；unrecorded_restricted 用黃底提示留給使用者看；重新啟用後 14:00 已過 2 分鐘寬限，不再自動重試。'),
   ST('E1', 'E', 4, '首頁・處理中卡（15:00，認得這一場）',
     '14:00 勾選的晴禾自動錄音，15:00 在錄音中畫面按停止並確認；錄音結束排入處理。',
     '點「查看」→E2 處理進度頁；點頂欄「待錄中」→B4；點下一場卡的「開始錄音」→C7（16:30 泓宇）；側欄模擬「草稿好了」→E3。',
@@ -834,7 +832,7 @@ const STATES = [
     '待錄到期：隔天台北 00:00 鬧鐘叫 TimeArrived，Core 只關待錄、退出待命（沒有進行中的錄音）。',
     '按「啟用待錄」→啟用中→B2 模型判斷中→12月19日「今天已啟用」（10:00 泓宇科技・年度檢討 業務 已勾）；返回→B0。',
     '00:00、12月19日（六）；待錄頁「今天未啟用」＋「今天有效，午夜自動關閉。」＋唯一實心「啟用待錄」；頂欄空心圈「待錄」；還沒有清單（隔天要重新啟用、重新問模型）。',
-    'armed 到期自動清除；隔天要重新啟用，才把 12/19 的行程送模型判斷。'),
+    'armed 到期自動清除；隔天要重新啟用，才把 12/19 沒開始的行程送模型判斷。'),
   ST('F2', 'F', 5, '錄音中・跨午夜（00:00，待錄已關閉）',
     '23:10 待錄自動開始已勾選的「晴禾選品・夜間盤點」；00:00 待錄到期，但這場已經在錄。',
     '停止→確認面板→E1（處理中卡「昨天 23:10」、50 分 0 秒）；返回→C0（頂欄仍「錄音中」，但待錄已關）；延長 30 分鐘。',
@@ -844,10 +842,11 @@ const STATES = [
 
 /* ======================= contract 缺口與 V2 缺欄位 ======================= */
 const GAPS = [
-  '<b>每場的模型判斷結果：</b>ModelVerdict{occurrence_key, result: business／not／uncertain／unjudged, judged_at, reason=model_offline}；只針對今天勾選行事曆、非全天／婉拒／取消的行程標題與時間送雲端模型。V2 目前沒有雲端行程判斷端點，本機快照也只有標題、起訖、全天／婉拒／取消，沒有這個欄位。',
-  '<b>使用者的勾選與來源：</b>ArmedChoice{occurrence_key, checked: true／false, source: model／last／user, changed_at}；只對今天有效，隔天重新開始；已經開始或結束的場次不能再改（locked）。V2 目前沒有待錄勾選狀態。',
-  '<b>重複行程的記憶：</b>RecurringSeries{series_key（例行行程識別：行事曆＋事件＋重複規則）, last_choice: on／off, decided_at}；只存手機、不進雲端；下次待錄直接沿用（「照上次」），不再問模型。V2 目前沒有例行行程識別，也沒有上次選擇的記憶。',
+  '<b>每場的模型判斷結果：</b>ModelVerdict{occurrence_key, result: business／not／uncertain／unjudged, judged_at, reason=model_offline}；只針對今天勾選行事曆、非全天／婉拒／取消、還沒開始的行程標題與時間送雲端模型。V2 目前沒有雲端行程判斷端點，本機快照也只有標題、起訖、全天／婉拒／取消，沒有這個欄位。',
+  '<b>使用者的勾選與來源：</b>ArmedChoice{occurrence_key, checked: true／false, source: model／last／user, changed_at}；只對今天有效，隔天重新開始；已經開始或結束的行程完全不列、也不能再改勾。畫面不再顯示來源標籤，分組（要你看一下／會自動錄／其他 N 場不錄）就是狀態；來源只留在資料裡給下次重複行程與除錯用。V2 目前沒有待錄勾選狀態。',
+  '<b>重複行程的記憶：</b>RecurringSeries{series_key（行事曆＋事件＋重複規則）, last_choice: on／off, decided_at}；只存手機、不進雲端；下次待錄直接沿用（模型不重問），在「會自動錄」或「其他 N 場不錄」裡，不再單獨標「照上次」。V2 目前沒有例行行程識別，也沒有上次選擇的記憶。',
   '<b>待錄狀態與模型狀態：</b>ArmedToday{armed, armed_until=隔天 00:00, judging, model_offline}；只放行程記憶體，重開 App／重開機／權限失效就回到未啟用；judging 期間不先顯示結果。V2 目前頂欄「待錄」只依 recording 顯示，沒有 armed／judging 狀態。',
+  '<b>其他 N 場不錄的收合狀態：</b>只是畫面狀態（預設收起、一點展開），不需要進資料層；展開後每一列仍要能勾回「會自動錄」，勾回後該列即時移出收起清單，清單為 0 時整列收起入口消失。',
   '<b>通知通道與送達：</b>armed channel：待命「待錄中／今天勾選的行程開始時會自動錄音／停用待錄」、重疊「未自動錄音」、未錄「這次沒有錄音」；POSTED／PERMISSION_DENIED／FAILED。V2 目前只有 due_reminder 通道（ReminderNotifier.kt:19-59）與錄音前景通知（RecordingService.kt:118-150）。',
   '<b>行事曆新鮮度憑證：</b>每次自動開始前重讀成功且完整才開錄（例如 verified_read_at_ms／read_generation）；V2 有 CalendarSnapshot.readAtMs、CalendarSettingsUi.readFailed、lastSuccessAtMs（CalendarCoordinator.kt:19-23），但還沒串成「重讀失敗不開錄」的憑證，且首頁下一場目前仍會用舊快照顯示（MissyRepository.kt:1416-1424）。',
   '<b>排程精度：</b>V2 待辦提醒用 setAndAllowWhileIdle、沒申請 exact alarm（ReminderAlarms.kt:12-31），可能晚幾分鐘；與開始後 2 分鐘寬限（MissyCore.kt:4415-4416）衝突，需決定是否申請精確鬧鐘或放寬寬限。',
@@ -856,54 +855,53 @@ const GAPS = [
 ];
 
 const CHECKS = [
-  ['§0 零思考・自解釋介面', '首頁頂欄「待錄／待錄中」文字＋圓點同時變化，一眼看出今天有沒有在待錄（A1／A2）；未啟用時首頁直接一列「開啟待錄，勾選今天要自動錄的行程」＋「啟用待錄」；待錄頁一份今天的行程清單，每列一個看得見的勾選框；「要你看一下」單獨一組放最上面（B4／B12／B14）。', 'A1、A2、B4、B5、B12、B14'],
-  ['§0 零思考・意符', '每一列都是整列可點的勾選框（◻／☑，role=checkbox、aria-checked），不是只靠滑動；可點列有 › 或勾選框；通知有外框動作膠囊；底部面板有把手＋✕＋scrim；權限未允許用 OS 對話框示意；鎖住的列灰底勾選框＋meta 寫「已開始／已結束」。', 'B4、B5、B11、B12、B14、B6-B9、C1-C4'],
-  ['§0 零思考・識別優於回憶', '待錄頁直接列今天所有可列的行程、時間、行事曆與來源 chip（業務／不是／不確定／沒判斷到／照上次／你改的）；不用記得上次設定了什麼；模型判斷中先骨架，不先打勾。', 'B2、B4、B5、B12、B13、B14'],
-  ['§0 零思考・極簡／漸進揭露', 'App 畫面只留狀態卡、清單與必要一句；說明、V0 對照與缺欄位全放手機外側欄；待錄頁不重複首頁標題與無關資訊。', '全部 36 狀態'],
-  ['§0 零焦慮・狀態可見', '啟用後先 B2 模型判斷中（骨架＋「模型正在看今天的行程…」）再顯示結果；模型連不上有黃底警示「模型連不上」與「沒判斷到」；全部都不是時明寫「還沒有勾選行程，今天不會自動錄音。」；已開始／已結束鎖住並在 meta 標明；重讀失敗與系統限制各有「這次沒有錄音」通知與「未錄」列；錄音中紅點靜態不閃爍。', 'B2、B4、B12、B13、B14、C2、C3、C4、D4-D7、F1、F2'],
-  ['§0 零焦慮・即時回饋', '啟用／停用先顯示「啟用中…／停用中…」；模型判斷完成才跳結果＋快訊；點列立刻換勾選框、chip 與已勾選場數＋快訊；改時間原地墨框＋「已改時間」＋快訊；延長 30 分鐘立即改自動停止時間＋快訊；停止後才跳處理中卡；待辦按加入立刻變「已加入待辦」。', 'A1→B2→B4、B4→B5、B13、B14、C1、D1、D2、E3、E4、C3、F2'],
-  ['§0 高容錯・防呆', '沒有啟用就不會自動錄（預設關）；缺麥克風／通知／行事曆或未勾行事曆一律不宣稱已啟用；模型連不上時只有重複行程照上次，其他行程不勾；沒有打勾就不錄（B13 零勾）；已開始／已結束的列點不動（只跳快訊）；重讀失敗與系統限制不繞過權限、不從舊資料開麥、不重試；重疊與手動錄音中下一場只跳過不動既有錄音。', 'A1、B1-B14、C4、C6、D3-D7、F1、F2'],
-  ['§0 高容錯・復原', '失敗頁可返回；權限不允許留在原頁並快訊；勾選後取消可再點勾回；停止確認面板可「繼續錄音」；待錄可停用、可重新啟用；D7 可重新啟用待錄；OS 權限對話框可不允許。', 'B5、B6-B9、C3、C7、D2、D7、E2、E4、F2'],
-  ['§1 檢驗 1・一個主角與下一步', '每屏最多 1 顆實心主鈕：首頁是紅色「開始錄音／回到錄音」；待錄頁「啟用待錄／停用待錄」；權限頁「開啟麥克風／開啟通知／允許讀取／選取行事曆」；B11「完成」；錄音中「停止」；面板內「停止」；其他頁沒有實心主鈕（通知動作、處理中卡、草稿卡、清單勾選列都是外框或勾選框）。', '全部 36 狀態'],
-  ['§1 檢驗 2・順序服務理解', '兩組清單都依開始時間排序；「要你看一下」固定排在其他行程上面；待錄頁一份清單同時呈現已勾、未勾與鎖住狀態；錄音中→處理中卡→草稿卡→草稿頁同一條時間線。', 'B4、B5、B12、B13、B14、D1、E1-E4'],
-  ['§1 檢驗 3・證據可查', '不適用診斷槽；不捏造時間碼：處理中卡顯示真實開始時間「今天 14:00」與段數；草稿頁顯示日期與時長；未錄通知寫出原因（行事曆沒重新讀到／手機不允許背景開麥克風）；模型結果只用「業務／不是／不確定／沒判斷到」四種照實標。', 'B4、B12、C1、C2、D4、D6、E1-E4'],
-  ['§1 檢驗 4・三種聲音', '事實資料（行程、時間、狀態）用 text.primary；客戶原話與時間碼用 pen 藍只在草稿頁；Missy 以淡紫向量出現在錄音中、處理中、通知圖示；黃色只給待查與要你看一下（不確定／沒判斷到）與警示；record 紅只給錄音狀態、紅點與開始錄音、停止。', 'C2、C3、D4、D6、B12、B14、E1-E4'],
-  ['§1 檢驗 5・留白與克制', '每屏最多一張墨色結論卡（草稿頁）；無彩色左邊條、無 dashboard 方塊牆、無裝飾漸層；天色只在首頁；通知與鎖屏沿用系統樣式；模型判斷中用靜態骨架卡，不閃爍。', 'A1-A3、B2、C1-C6、E4'],
-  ['§1 硬規則 1・動作入口三種', '膠囊按鈕、整列可點（設定列、行事曆勾選列、行程勾選列、草稿卡、待辦加入）、48dp 圖示鈕（返回、齒輪、⋯、展開箭頭、關閉）；沒有純文字動作入口；不使用長按、不以滑動當唯一入口。', 'B0、B4、B11、B14、E3、E4、C3'],
-  ['§1 硬規則 2・顏色單一語義', 'ink 主字與主鈕；record 紅只給錄音（開始錄音、回到錄音、錄音中紅點、停止錄音）；now 橘只給下一場；highlighter 黃只給待確認／要你看一下／未錄警示；pen 藍只給原話與時間碼；done 綠只在完成項與加入待辦；missy 淡紫只作角色圖形與處理中節點。', '全部 36 狀態'],
-  ['§1 硬規則 3・零工程外洩', 'App 畫面沒有 ISO 日期、狀態代碼（business／uncertain／unjudged 等）、欄位名、內部架構詞；日期一律「12月18日（五）」、時間「14:00–15:00」；待錄頁只留必要一句與清單；示意稿外殼才寫 V0 行號與缺欄位。', '全部 36 狀態'],
-  ['§5 手勢與同義入口', '沒有以長按當入口；勾選用看得見的勾選框，不用滑動；展開明細用右下 48dp 圓形箭頭（200ms 旋轉，減少動態不轉）；底部面板 scrim／✕／取消關閉、把手 36×4；錄音中停止與查看分開。', 'B4、B5、B14、C3、E3、E4、D2、F2'],
-  ['§6 動效時序', '按壓 160ms scale(0.97)；面板升起 420ms；快訊 200ms 進場；展開 200ms；通知 300ms 進場；只動 transform／opacity；模型骨架卡靜態不閃；錄音紅點靜態不閃爍；沒有 scale(0)。', 'C1-C4、B2、E3、E4、全部面板'],
+  ['§0 零思考・自解釋介面', '首頁頂欄「待錄／待錄中」文字＋圓點同時變化（A1／A2）；未啟用提示列只有「今天有行程要勾選」一行＋「啟用待錄」，且只在今天勾選的行事曆還有沒開始的行程時出現；待錄頁只有三塊：狀態卡、「要你看一下」、「會自動錄」，最下面收合「其他 N 場不錄」；每列一個看得見的勾選框，沒有來源標籤。', 'A1、A2、A3、B4、B5、B12、B13'],
+  ['§0 零思考・意符', '每一列都是整列可點的勾選框（◻／☑，role=checkbox、aria-checked）；收合列是整列可點（56dp、aria-expanded、箭頭旋轉）；通知有外框動作膠囊；底部面板有把手＋✕＋scrim；權限未允許用 OS 對話框示意；展開才看到其他不錄的行程。', 'B4、B5、B11、B12、B13、B6-B9、C1-C4'],
+  ['§0 零思考・識別優於回憶', '待錄頁每列直接寫標題、時間、行事曆；不確定與沒判斷到集中在「要你看一下」、勾過的自動進「會自動錄」、確定不錄的收在「其他 N 場不錄」；不必記得上一次選了什麼。', 'B2、B4、B5、B12、B13'],
+  ['§0 零思考・極簡／漸進揭露', '畫面只放「要你決定的」和「會發生的」：狀態卡不加已勾選 N 場標籤，每列不加來源標籤，確定不錄的收成一列「其他 N 場不錄」一點才展開；說明與 V0 對照全放手機外側欄。', '全部 35 狀態'],
+  ['§0 零焦慮・狀態可見', '啟用後先 B2 模型判斷中（骨架＋「模型正在看今天的行程…」）再顯示結果；模型連不上在「要你看一下」上方一行黃字「模型連不上，重複行程照上次」；全部都不是時「會自動錄」寫「今天沒有會自動錄的行程」；重讀失敗與系統限制各有「這次沒有錄音」通知與黃底提示；錄音中紅點靜態不閃爍。', 'B2、B4、B12、B13、C2、C3、C4、D4-D7、F1、F2'],
+  ['§0 零焦慮・即時回饋', '啟用／停用先顯示「啟用中…／停用中…」；模型判斷完成才跳結果＋快訊；點列立刻移塊（要你看一下→會自動錄、會自動錄→收進其他、其他展開勾回→會自動錄）＋快訊；改時間原地墨框＋「已改時間」＋快訊；延長 30 分鐘立即改自動停止時間；停止後才跳處理中卡；待辦按加入立刻變「已加入待辦」。', 'A1→B2→B4、B4→B5→B13、D1、D2、E3、E4、C3、F2'],
+  ['§0 高容錯・防呆', '沒有啟用就不會自動錄（預設關）；缺麥克風／通知／行事曆或未勾行事曆一律不宣稱已啟用；模型連不上時只有重複行程照上次，其他行程不勾全列「要你看一下」；沒有打勾就不錄（B13）；已經開始或結束的行程完全不列、不能改也不會再發生；重讀失敗與系統限制不繞過權限、不從舊資料開麥、不重試；重疊與手動錄音中下一場只跳過不動既有錄音。', 'A1、B1-B13、C4、C6、D3-D7、F1、F2'],
+  ['§0 高容錯・復原', '失敗頁可返回；權限不允許留在原頁並快訊；勾選後取消可從「其他 N 場不錄」展開勾回；停止確認面板可「繼續錄音」；待錄可停用、可重新啟用；D7 可重新啟用待錄；OS 權限對話框可不允許。', 'B5、B6-B9、B12、B13、C3、C7、D2、D7、E2、E4、F2'],
+  ['§1 檢驗 1・一個主角與下一步', '每屏最多 1 顆實心主鈕：首頁是紅色「開始錄音／回到錄音」；待錄頁「啟用待錄／停用待錄」；權限頁「開啟麥克風／開啟通知／允許讀取／選取行事曆」；B11「完成」；錄音中「停止」；面板內「停止」；其他頁沒有實心主鈕（通知動作、處理中卡、草稿卡、勾選列、收合列都是外框、勾選框或整列入口）。', '全部 35 狀態'],
+  ['§1 檢驗 2・順序服務理解', '三個區塊由上到下：狀態卡→要你看一下（沒有就不出現）→會自動錄→最下面收合的「其他 N 場不錄」；各區塊內照開始時間排序；待錄頁只列還沒開始的行程；錄音中→處理中卡→草稿卡→草稿頁同一條時間線。', 'B4、B5、B12、B13、D1、D3、D5、E1-E4'],
+  ['§1 檢驗 3・證據可查', '不適用診斷槽；不捏造時間碼：處理中卡顯示真實開始時間「今天 14:00」與段數；草稿頁顯示日期與時長；未錄通知寫出原因（行事曆沒重新讀到／手機不允許背景開麥克風）；列表每列都有時間、行事曆與勾選狀態。', 'B4、B12、C1、C2、D4、D6、E1-E4'],
+  ['§1 檢驗 4・三種聲音', '事實資料（行程、時間、狀態）用 text.primary；客戶原話與時間碼用 pen 藍只在草稿頁；Missy 以淡紫向量出現在錄音中、處理中、通知圖示；黃色只給待查、模型連不上提示與警示未錄；record 紅只給錄音狀態、紅點與開始錄音、停止。', 'C2、C3、D4、D6、B12、E1-E4'],
+  ['§1 檢驗 5・留白與克制', '每屏最多一張墨色結論卡（草稿頁）；無彩色左邊條、無 dashboard 方塊牆、無裝飾漸層；天色只在首頁；通知與鎖屏沿用系統樣式；模型判斷中用靜態骨架卡，不閃爍；待錄頁沒有多餘標籤或統計。', 'A1-A3、B2、B4、B12、B13、C1-C6、E4'],
+  ['§1 硬規則 1・動作入口三種', '膠囊按鈕、整列可點（設定列、行事曆勾選列、行程勾選列、收合列 ≥56dp、草稿卡、待辦加入）、48dp 圖示鈕（返回、齒輪、⋯、展開箭頭、關閉）；沒有純文字動作入口；不使用長按、不以滑動當唯一入口。', 'B0、B4、B11、B13、E3、E4、C3'],
+  ['§1 硬規則 2・顏色單一語義', 'ink 主字與主鈕；record 紅只給錄音（開始錄音、回到錄音、錄音中紅點、停止錄音）；now 橘只給下一場；highlighter 黃只給待確認／模型連不上提示／未錄警示；pen 藍只給原話與時間碼；done 綠只在完成項與加入待辦；missy 淡紫只作角色圖形與處理中節點。', '全部 35 狀態'],
+  ['§1 硬規則 3・零工程外洩', 'App 畫面沒有 ISO 日期、狀態代碼（business／uncertain／unjudged 等）、欄位名、內部架構詞；日期一律「12月18日（五）」、時間「14:00–15:00」；待錄頁只留狀態卡、三個區塊與必要一句；示意稿外殼才寫 V0 行號與缺欄位。', '全部 35 狀態'],
+  ['§5 手勢與同義入口', '沒有以長按當入口；勾選用看得見的勾選框，不用滑動；收合列用整列點擊與箭頭表示可展開；展開明細用右下 48dp 圓形箭頭；底部面板 scrim／✕／取消關閉、把手 36×4；錄音中停止與查看分開。', 'B4、B5、B13、C3、E3、E4、D2、F2'],
+  ['§6 動效時序', '按壓 160ms scale(0.97)；面板升起 420ms；快訊 200ms 進場；展開 200ms、收合箭頭 200ms；通知 300ms 進場；只動 transform／opacity；骨架卡靜態不閃；錄音紅點靜態不閃爍；沒有 scale(0)。', 'C1-C4、B2、B4、B13、E3、E4、全部面板'],
   ['§6 動效・減少動態', 'body.rm 與 prefers-reduced-motion：幾何位移全降為 150ms 純淡入、按壓不縮放、箭頭不旋轉；沒有閃爍紅點。', '控制列勾選（全部狀態）'],
   ['資料前提與待實機驗證', '所有行程、品牌、信件與帳號皆虛構；示意稿不連模型、不讀行事曆、不錄音、不發通知；V2 與 V0 差異寫在側欄與 PR；Android 14+ 背景／鎖屏前景麥克風限制待 Pixel 7 實機驗證，示意稿只畫如實未錄，不當成已證實。', 'B2、B12、C2、C4、C6、D4、D6、側欄 GAPS']
 ];
 
 const WALK = [
-  '<b>ego-browser 實測（2026-12-21 改版後，一支腳本 88 項檢查全過）：</b>用 ego lite 開本機 <code>index.html</code>，以 <code>page.click</code>／<code>page.mouse.click</code> 實際點擊、<code>page.evaluate</code> 讀 DOM 與狀態；不是只跑示意稿自己的函式。',
-  '<b>模型判斷中→結果：</b>A1 按首頁提示列「啟用待錄」→按鈕立刻變「啟用中…」（仍未啟用）→B2「模型正在看今天的行程…」、骨架卡、沒有任何勾選列、沒有先顯示已勾選→1.6 秒後 B4「已勾選 3 場」＋快訊；B4 清單 6 列、分組「要你看一下」（15:45 采盟實業・合作洽談・不確定・未勾）在「其他行程」之前、全天／婉拒／取消不列、每屏只有 1 顆實心主鈕。',
-  '<b>勾選與取消：</b>B4 點 14:00 晴禾列→未勾、chip「你改的」、摘要「已勾選 2 場」＋快訊「已取消勾選…」；再點勾回→「已勾選 3 場」；勾不確定的采盟→移出「要你看一下」、chip「你改的」、已勾選 4 場；取消采盟→留在「其他行程」、chip「你改的」、已勾選 3 場；B5 預設「勾選後又取消」摘要「已勾選 2 場」。',
-  '<b>模型連不上（B12）：</b>黃底警示「模型連不上」；4 場非重複行程全部未勾、chip「沒判斷到」列在「要你看一下」；重複行程團隊週會（照上次、未勾、已結束鎖住）與每週進度會議（照上次、已勾）沿用上次選擇，摘要「已勾選 1 場」；一鍵勾晴禾→「你改的」、已勾選 2 場；停用再啟用仍連不上→B12 保留「你改的」選擇。',
-  '<b>全部都不是（B13）：</b>沒有任何勾、晚間聚餐 chip「不是」、明寫「還沒有勾選行程，今天不會自動錄音。」；手動點 19:00 晚間聚餐→已勾、chip「你改的」、已勾選 1 場。',
-  '<b>行程已開始不能改（B14）：</b>15:46 時 15:45 開始的采盟（未勾、不確定、已開始）與已結束的團隊週會、14:00 晴禾、15:00 每週進度會議都鎖住；點采盟／團隊週會只跳「已開始／已結束的行程不能改勾」、勾選狀態不變；未開始的 16:30 泓宇可取消→「你改的」、已勾選 2 場。',
-  '<b>權限與停用：</b>B6／B7／B8 開系統對話框；不允許留原頁＋快訊；允許先「啟用中…」→B2 模型判斷中→B4。B8 允許→B11 全不勾→勾工作→完成→B1→B2→B4；B9→B11 0 個完成→B9；B2 判斷中按停用→B1，等 1.9 秒不會再跳結果。',
-  '<b>待命通知、錄音、處理與草稿：</b>C1 通知文字「今天勾選的行程開始時會自動錄音」、點本體→A2、停用先「停用中…」→B1；C2→C3 錄音中→延長 30 分鐘改 16:30 自動停止→停止確認面板（繼續錄音／停止）→E1 處理中卡「今天 14:00」「第 1／1 段」→E2 處理進度頁；E3 草稿卡認得這一場（今日已無下一場）→展開／收合→E4 草稿頁（12月18日（五）、1 小時 0 分 0 秒）→加入待辦、信稿分頁、返回。',
-  '<b>重疊與行程變更：</b>C4（自動）與 C6（手動）重疊兩則通知「未自動錄音／泓宇科技・續約會議 · 另一場錄音進行中」，點跳過通知錄音照錄、返回 C0 首頁錄音中「已錄 30:12」；D1 改時間原地變 15:30–16:30、已改時間、仍已勾、已勾選 1 場→模擬 15:30 到點→D2→停止→E1「今天 15:30」；D3 刪除收回（E2 消失、已勾選 2 場）；D4→D5 重讀失敗（晴禾列已勾鎖住、chip「未錄・重讀失敗」、已勾選 3 場）；D6→D7 未啟用＋清單鎖住、chip「未錄・系統限制」、點列提示先啟用→啟用→B2→B4 保留未錄列。',
-  '<b>午夜與其他按鈕：</b>F1 00:00 自動關閉（無清單）→啟用→B2 模型判斷中→12/19 00:00 B4「已勾選 1 場」（10:00 泓宇科技・年度檢討、業務、已勾）；F2 跨午夜錄音中→停止→E1「昨天 23:10」；返回 C0 顯示錄音中且待錄已關；設定列→B11、首頁手動開始錄音→C7（13:35 開始、15:35 自動停止）→E1「今天 13:35」；草稿卡 ⋯／稍後／逐項處理、底部導覽、看原話、MEDDIC 分頁皆有反應。',
-  '<b>版面稽核：</b>36 狀態 × 412／360dp × 100%／130%（144 次載入）以腳本檢查：零橫向溢出、零元素出框、零失效 data-act、每屏實心主鈕 ≤1。72 張 412×915 截圖（screenshots/&lt;狀態&gt;-100.png、-130.png）逐張看過；另抽看 360dp 130% 與停止面板／權限對話框／草稿展開。',
+  '<b>ego-browser 實測（2026-12-21 第三次改版後，一支腳本 86 項檢查全過）：</b>用 ego lite 開本機 <code>index.html</code>（412×915），以 <code>page.click</code> 實際點擊、<code>page.evaluate</code> 讀 DOM 與狀態；不是只跑示意稿自己的函式。',
+  '<b>模型判斷中→結果：</b>A1 首頁提示列「今天有行程要勾選」只有一行；按「啟用待錄」→立刻「啟用中…」（仍未啟用）→B2「模型正在看今天的行程…」、骨架卡、沒有任何勾選列、沒有先顯示結果→1.6 秒後 B4 快訊「模型判斷完成：3 場會自動錄」；B4 狀態卡沒有「已勾選 N 場」標籤；三塊為「要你看一下」1 場（15:45 采盟，未勾）、「會自動錄」3 場照時間（14:00 晴禾、15:00 每週進度會議、16:30 泓宇）、最下面收合「其他 1 場不錄」；每列無來源標籤，已結束的 11:00 團隊週會完全不列；每屏只有 1 顆實心主鈕。',
+  '<b>勾了之後移到另一塊、展開收起來再勾回：</b>B4 點「要你看一下」的采盟→「要你看一下」整塊消失、采盟移到「會自動錄」照時間排（晴禾、每週進度會議、采盟、泓宇）＋快訊；點「會自動錄」的每週進度會議取消→收進「其他 2 場不錄」（收合、看不到列）；點「其他 2 場不錄」展開→才列出每週進度會議、晚間聚餐；在展開清單勾回每週進度會議→移回「會自動錄」、其他剩「其他 1 場不錄」（只含晚間聚餐）；再取消已勾過的采盟→收進其他、不會回到「要你看一下」；B5 預設取消晴禾＝要你看一下采盟、會自動錄每週進度會議與泓宇、其他 2 場不錄收起；展開再勾回晴禾→回會自動錄、其他只剩 1 場。',
+  '<b>模型連不上（B12）：</b>狀態卡下方一行黃字「模型連不上，重複行程照上次」，沒有其他說明卡、沒有來源 chip；「要你看一下」4 場全部未勾（14:00 晴禾、15:45 采盟、16:30 泓宇、19:00 晚間聚餐）；「會自動錄」只有重複行程每週進度會議（照上次、已勾）；沒有收合列；已結束團隊週會不列；一鍵勾晴禾→移到「會自動錄」、要你看一下剩 3 場；停用再啟用仍連不上→B12 保留勾選。',
+  '<b>全部都不是（B13）：</b>沒有「要你看一下」整塊；「會自動錄」空狀態「今天沒有會自動錄的行程」；最下面「其他 1 場不錄」收起；點開才看到 19:00 晚間聚餐（未勾）；勾回晚間聚餐→移到「會自動錄」、收合列消失。',
+  '<b>權限與停用：</b>B6／B7／B8 開系統對話框；不允許留原頁＋快訊；允許先「啟用中…」→B2 模型判斷中→B4。B8 允許→B11 全不勾→勾工作→完成→B1→B2→B4；B9→B11 0 個完成→B9；B2 判斷中停用→B1，等 1.9 秒不會再跳結果。',
+  '<b>首頁、通知、錄音、處理與草稿：</b>C1 待命通知文字「今天勾選的行程開始時會自動錄音」、點本體→A2（待錄已啟用首頁不加任何待錄列，只有頂欄「待錄中」膠囊）、停用先「停用中…」→B1；A3 今天沒有行程時首頁沒有提示列；C2→C3 錄音中→延長 30 分鐘改 16:30 自動停止→停止確認面板（繼續錄音／停止）→E1 處理中卡「今天 14:00」「第 1／1 段」→E2 處理進度頁；E3 草稿卡認得這一場（今日已無下一場）→展開／收合→E4 草稿頁（12月18日（五）、1 小時 0 分 0 秒）→加入待辦、信稿分頁、返回。',
+  '<b>重疊與行程變更：</b>C4（自動）與 C6（手動）重疊兩則通知「未自動錄音／泓宇科技・續約會議 · 另一場錄音進行中」，點跳過通知錄音照錄、返回 C0 首頁錄音中「已錄 30:12」；D1 改時間：沒有要你看一下、會自動錄 1 場 15:30–16:30 加「已改時間」、仍已勾→模擬 15:30 到點→D2→停止→E1「今天 15:30」；D3 刪除收回：晴禾消失、要你看一下采盟、會自動錄每週進度會議與泓宇、其他 1 場（側欄模擬有快訊）；D4→D5 重讀失敗：黃底提示「14:00 這場沒有錄音」、晴禾不列、要你看一下采盟、會自動錄每週進度會議與泓宇、其他 1 場；D6→D7 未啟用＋黃底提示、不顯示清單；重新啟用→B2→B4，14:00 不列、清單只剩接下來。',
+  '<b>午夜與其他按鈕：</b>F1 00:00 自動關閉（無清單）→啟用→B2 模型判斷中→12/19 00:00 B4「會自動錄」泓宇年度檢討；F2 跨午夜錄音中→停止→E1「昨天 23:10」；返回 C0 顯示錄音中且待錄已關；設定列→B11、首頁手動開始錄音→C7（13:35 開始、15:35 自動停止）→E1「今天 13:35」；草稿卡 ⋯／稍後／逐項處理、底部導覽、看原話、MEDDIC 分頁皆有反應。',
+  '<b>版面稽核：</b>35 狀態 × 412／360dp × 100%／130%（140 次載入）以腳本檢查：零橫向溢出、零元素出框、零失效 data-act、每屏實心主鈕 ≤1。70 張 412×915 截圖（screenshots/&lt;狀態&gt;-100.png、-130.png）逐張看過；另抽看 360dp 130%（A1／B4／B12／C4／E3／E4／F2）與停止面板／權限對話框／草稿展開。',
   '<b>技能：</b>ui-routing（Missy 模式：以 DESIGN.md 與 t15-deal-mock 為唯一來源）、principle-prove-it-works（實際跑瀏覽器點擊、讀 DOM 與狀態、逐張看截圖，不用自述當證明）、ego-browser。'
 ];
 
 /* ======================= 可變狀態 ======================= */
 const TIMES = {
   A1: '13:35', A2: '13:38', A3: '13:38', B0: '13:40', B1: '13:39', B2: '13:39', B4: '13:40', B5: '13:40',
-  B6: '13:39', B7: '13:39', B8: '13:39', B9: '13:39', B11: '13:39', B12: '13:40', B13: '13:40', B14: '15:46',
+  B6: '13:39', B7: '13:39', B8: '13:39', B9: '13:39', B11: '13:39', B12: '13:40', B13: '13:40',
   C0: '14:30', C1: '13:50', C2: '14:00', C3: '14:00', C4: '14:30', C6: '14:30', C7: '14:30',
   D1: '14:05', D2: '15:30', D3: '14:05', D4: '14:00', D5: '14:05', D6: '14:00', D7: '14:05',
   E1: '15:00', E2: '15:00', E3: '15:03', E4: '15:03', F1: '00:00', F2: '00:00'
 };
 const NOW_BY_ID = {
   A1: 13*60+35, A2: 13*60+38, A3: 13*60+38, B0: 13*60+40, B1: 13*60+39, B2: 13*60+39, B4: 13*60+40, B5: 13*60+40,
-  B6: 13*60+39, B7: 13*60+39, B8: 13*60+39, B9: 13*60+39, B12: 13*60+40, B13: 13*60+40, B14: 15*60+46,
+  B6: 13*60+39, B7: 13*60+39, B8: 13*60+39, B9: 13*60+39, B12: 13*60+40, B13: 13*60+40,
   C1: 13*60+50, C2: 14*60, C3: 14*60, C4: 14*60+30, C6: 14*60+30, C7: 14*60+30,
   D1: 14*60+5, D3: 14*60+5, D5: 14*60+5, D7: 14*60+5, E1: 15*60, E3: 15*60+3, F1: 0, F2: 0
 };
@@ -922,8 +920,8 @@ function fresh() {
     micAllowed: true, notifAllowed: true, calAllowed: true, calSelected: ['work'],
     armed: false, day: 0, variant: 'full',
     moved: false, deleted: false, overlap: false, skipped: null, night: false,
-    unrecorded: null, recording: null, stopped: null, afterClock: null,
-    judging: false, modelOffline: false, overrides: {},
+    unrecorded: null, recording: null, stopped: null, afterClock: null, clock: null,
+    judging: false, modelOffline: false, overrides: {}, othersOpen: false,
     expanded: false, draftTab: 'sum', addedTodos: [],
     sheet: null, perm: null, pending: null, snack: null
   };
@@ -944,7 +942,6 @@ function preset(id) {
     case 'B11': S.calSelected = []; break;
     case 'B12': S.variant = 'full'; S.armed = true; S.modelOffline = true; break;
     case 'B13': S.variant = 'allNo'; S.armed = true; break;
-    case 'B14': S.variant = 'full'; S.armed = true; break;
     case 'C0': S.variant = 'single'; S.overlap = true; S.skipped = 'E6'; S.armed = true; S.recording = { eventId: 'E2', auto: true, startClock: '14:00', elapsed: 1812, extended: false, startDay: 0 }; break;
     case 'C1': S.variant = 'single'; S.armed = true; break;
     case 'C2': S.variant = 'single'; S.armed = true; S.recording = { eventId: 'E2', auto: true, startClock: '14:00', elapsed: 12, extended: false, startDay: 0 }; break;
@@ -956,9 +953,9 @@ function preset(id) {
     case 'D2': S.variant = 'single'; S.armed = true; S.moved = true; S.recording = { eventId: 'E2', auto: true, startClock: '15:30', elapsed: 12, extended: false, startDay: 0 }; break;
     case 'D3': S.variant = 'full'; S.armed = true; S.deleted = true; break;
     case 'D4': S.variant = 'full'; S.armed = true; S.unrecorded = { id: 'E2', reason: 'read_failed' }; break;
-    case 'D5': S.variant = 'full'; S.armed = true; S.unrecorded = { id: 'E2', reason: 'read_failed' }; break;
+    case 'D5': S.variant = 'full'; S.armed = true; S.clock = '14:05'; S.unrecorded = { id: 'E2', reason: 'read_failed' }; break;
     case 'D6': S.variant = 'full'; S.unrecorded = { id: 'E2', reason: 'restricted' }; break;
-    case 'D7': S.variant = 'full'; S.unrecorded = { id: 'E2', reason: 'restricted' }; break;
+    case 'D7': S.variant = 'full'; S.clock = '14:05'; S.unrecorded = { id: 'E2', reason: 'restricted' }; break;
     case 'E1': S.variant = 'two'; S.armed = true; S.stopped = { eventId: 'E2', elapsedSec: 3600, startClock: '14:00', startDay: 0, stopDay: 0, afterClock: '15:00' }; break;
     case 'E2': S.variant = 'two'; S.armed = true; S.stopped = { eventId: 'E2', elapsedSec: 3600, startClock: '14:00', startDay: 0, stopDay: 0, afterClock: '15:00' }; break;
     case 'E3': S.variant = 'solo'; S.armed = true; S.stopped = { eventId: 'E2', elapsedSec: 3600, startClock: '14:00', startDay: 0, stopDay: 0, afterClock: '15:00' }; break;
@@ -973,9 +970,9 @@ function carry() {
     armed: S.armed, day: S.day, variant: S.variant, moved: S.moved, deleted: S.deleted, overlap: S.overlap,
     skipped: S.skipped, night: S.night, unrecorded: S.unrecorded ? Object.assign({}, S.unrecorded) : null,
     recording: S.recording ? Object.assign({}, S.recording) : null,
-    stopped: S.stopped ? Object.assign({}, S.stopped) : null, afterClock: S.afterClock,
+    stopped: S.stopped ? Object.assign({}, S.stopped) : null, afterClock: S.afterClock, clock: S.clock,
     judging: S.judging, modelOffline: S.modelOffline,
-    overrides: JSON.parse(JSON.stringify(S.overrides || {})),
+    overrides: JSON.parse(JSON.stringify(S.overrides || {})), othersOpen: S.othersOpen,
     expanded: S.expanded, draftTab: S.draftTab, addedTodos: S.addedTodos.slice()
   };
 }
@@ -1047,10 +1044,12 @@ function stopClockAfter(rec) {
 }
 function currentMin(id) {
   if (S.day === 1) return 0;
+  if (S.clock) return toMin(S.clock);
   return NOW_BY_ID[id] != null ? NOW_BY_ID[id] : toMin(TIMES[id] || '13:35');
 }
 function currentClock() {
   if (S.day === 1) return '00:00';
+  if (S.clock) return S.clock;
   if (['E1', 'E2', 'E3', 'E4'].includes(S.id) && S.afterClock) return S.afterClock;
   return TIMES[S.id] || '13:35';
 }
@@ -1066,31 +1065,14 @@ function eventRows() {
   const now = currentMin(S.id);
   const out = [];
   for (const ev of activeEvents()) {
-    const timeLocked = toMin(ev.start) <= now;
-    const locked = !S.armed || timeLocked;
-    const lockLabel = timeLocked ? (toMin(ev.end) <= now ? '已結束' : '已開始') : (!S.armed ? '待錄未啟用' : null);
-    let checked, source, result = null;
-    if (ev.recurring) { checked = ev.recurring === 'on'; source = 'last'; }
-    else if (S.modelOffline) { checked = false; source = 'none'; result = 'unjudged'; }
-    else { result = ev.model; checked = result === 'business'; source = 'model'; }
-    let chip, chipCls = 'chip-sunk';
-    if (ev.unrecorded) {
-      chip = ev.unrecorded === 'read_failed' ? '未錄・重讀失敗' : '未錄・系統限制';
-    } else if (ev.override) {
-      checked = !!ev.override.checked; source = 'user'; chip = '你改的';
-    } else if (source === 'last') {
-      chip = '照上次';
-    } else if (result === 'business') {
-      chip = '業務';
-    } else if (result === 'not') {
-      chip = '不是';
-    } else if (result === 'uncertain') {
-      chip = '不確定'; chipCls = 'chip-hl';
-    } else {
-      chip = '沒判斷到'; chipCls = 'chip-hl';
-    }
-    const attention = !ev.unrecorded && !ev.override && (result === 'uncertain' || result === 'unjudged');
-    out.push({ ev, checked, source, result, chip, chipCls, locked, lockLabel, attention });
+    if (toMin(ev.start) <= now) continue;
+    let checked, result = null;
+    if (ev.recurring) checked = ev.recurring === 'on';
+    else if (S.modelOffline) { checked = false; result = 'unjudged'; }
+    else { result = ev.model; checked = result === 'business'; }
+    if (ev.override) checked = !!ev.override.checked;
+    const attention = !ev.override && (result === 'uncertain' || result === 'unjudged');
+    out.push({ ev, checked, attention });
   }
   return out.sort((a, b) => toMin(a.ev.start) - toMin(b.ev.start) || a.ev.id.localeCompare(b.ev.id));
 }
@@ -1164,11 +1146,13 @@ function nextCardHtml(ev) {
   </div>`;
 }
 function homePromptHtml() {
-  if (S.recording || S.armed || activeEvents().length === 0) return '';
+  if (S.recording || S.armed) return '';
+  const now = currentMin(S.id);
+  const hasUpcoming = activeEvents().some(e => toMin(e.start) > now);
+  if (!hasUpcoming) return '';
   const p = S.pending && S.pending.kind === 'enable';
   return `<section class="home-prompt" aria-label="待錄提示">
-    <span class="ico-circle small" aria-hidden="true">${I.mic}</span>
-    <span class="t-body">${no('開啟待錄，勾選今天要自動錄的行程')}</span>
+    <span class="t-body">${no('今天有行程要勾選')}</span>
     <button class="pill sm" data-act="enableArmed" ${p ? 'disabled aria-busy="true"' : ''}>${p ? '啟用中…' : '啟用待錄'}</button>
   </section>`;
 }
@@ -1347,7 +1331,7 @@ function calSelectionView() {
   <div class="action-bar"><button class="pill ink lg full" data-act="finishCal">完成</button></div>${snackHTML(92)}`;
 }
 
-/* ======================= 待錄頁 B1-B14 / D1,D3,D5,D7 / F1 ======================= */
+/* ======================= 待錄頁 B1-B13 / D1,D3,D5,D7 / F1 ======================= */
 function armedBlockedInfo() {
   switch (S.id) {
     case 'B6': return { icon: 'mic', title: '沒有麥克風權限', body: '開啟麥克風後才能啟用待錄。', act: 'permMic', label: '開啟麥克風' };
@@ -1361,16 +1345,13 @@ function evRowHtml(r) {
   const ev = r.ev;
   const metaParts = [`${ev.start}–${ev.end}`, calName(ev.cal)];
   if (ev.moved) metaParts.push('已改時間');
-  if (r.lockLabel) metaParts.push(r.lockLabel);
-  const cls = `ev-check-row ${r.locked ? 'is-locked' : ''} ${(ev.moved || ev.unrecorded) ? 'is-updated' : ''}`;
-  const aria = `${ev.title}，${ev.start} 到 ${ev.end}，${r.chip}，${r.checked ? '已勾選' : '未勾選'}${r.locked ? '，' + r.lockLabel + '不能改' : ''}`;
-  return `<button class="${cls}" role="checkbox" aria-checked="${r.checked}" aria-disabled="${r.locked}" data-act="toggleEvent" data-id="${ev.id}" aria-label="${esc(aria)}">
+  const aria = `${ev.title}，${ev.start} 到 ${ev.end}，${r.checked ? '已勾選' : '未勾選'}`;
+  return `<button class="ev-check-row ${ev.moved ? 'is-updated' : ''}" role="checkbox" aria-checked="${r.checked}" data-act="toggleEvent" data-id="${ev.id}" aria-label="${esc(aria)}">
     <span class="cbx" aria-hidden="true">${I.check}</span>
     <span class="ev-check-body">
       <span class="t-row">${no(ev.title)}</span>
       <span class="t-meta tnum">${esc(metaParts.join(' · '))}</span>
     </span>
-    <span class="chip ${r.chipCls} row-chip">${esc(r.chip)}</span>
   </button>`;
 }
 function judgingCardHtml() {
@@ -1381,21 +1362,29 @@ function judgingCardHtml() {
     ${sk}${sk}${sk}
   </section>`;
 }
+function othersCardHtml(others) {
+  if (!others.length) return '';
+  const open = !!S.othersOpen;
+  return `<section class="card collapse-card">
+    <button class="collapse-head" data-act="toggleOthers" aria-expanded="${open}" aria-label="其他 ${others.length} 場不錄，${open ? '收起' : '展開'}">
+      <span class="t-row tnum">其他 ${others.length} 場不錄</span>${I.down}
+    </button>
+    ${open ? `<div class="collapse-body">${others.map(evRowHtml).join('')}</div>` : ''}
+  </section>`;
+}
 function eventsListHtml() {
   const rows = eventRows();
-  if (!rows.length) {
-    return `<div class="sec-label-sub"><span class="t-sec">其他行程</span><span class="t-meta tnum">0 場</span></div>
-      <section class="card ev-list-card"><div class="empty-inline">今天沒有其他行程</div></section>`;
-  }
   const att = rows.filter(r => r.attention);
-  const rest = rows.filter(r => !r.attention);
+  const will = rows.filter(r => !r.attention && r.checked);
+  const others = rows.filter(r => !r.attention && !r.checked);
   let html = '';
   if (att.length) {
     html += `<div class="sec-label-sub"><span class="t-sec">要你看一下</span><span class="t-meta tnum">${att.length} 場</span></div>
       <section class="card ev-list-card">${att.map(evRowHtml).join('')}</section>`;
   }
-  html += `<div class="sec-label-sub"><span class="t-sec">其他行程</span><span class="t-meta tnum">${rest.length} 場</span></div>
-    <section class="card ev-list-card">${rest.length ? rest.map(evRowHtml).join('') : '<div class="empty-inline">今天沒有其他行程</div>'}</section>`;
+  html += `<div class="sec-label-sub"><span class="t-sec">會自動錄</span>${will.length ? `<span class="t-meta tnum">${will.length} 場</span>` : ''}</div>
+    <section class="card ev-list-card">${will.length ? will.map(evRowHtml).join('') : '<div class="empty-inline">今天沒有會自動錄的行程</div>'}</section>`;
+  html += othersCardHtml(others);
   return html;
 }
 function armedView() {
@@ -1418,40 +1407,28 @@ function armedView() {
   const enabled = S.armed;
   const closingLine = enabled || S.id === 'F1';
   const showWarn = S.unrecorded && (S.unrecorded.reason === 'read_failed' ? enabled : !enabled);
-  let warnHtml = '';
-  if (showWarn) {
-    warnHtml = `<section class="card status-card warn" style="margin-bottom:4px">
+  const warnHtml = showWarn ? `<section class="card status-card warn" style="margin-bottom:4px">
       <div class="status-head">${I.alert}<h2 class="t-row">${no('14:00 這場沒有錄音')}</h2></div>
       <p class="t-body">${no(S.unrecorded.reason === 'read_failed' ? '行事曆沒有重新讀到，沒有用舊資料開錄。' : '手機目前不允許背景開麥克風，待錄已關閉。')}</p>
-    </section>`;
-  } else if (S.modelOffline && !S.judging) {
-    warnHtml = `<section class="card status-card warn" style="margin-bottom:4px">
-      <div class="status-head">${I.alert}<h2 class="t-row">${no('模型連不上')}</h2></div>
-      <p class="t-body">${no('其他行程沒判斷到，先不勾；重複行程照上次。')}</p>
-    </section>`;
-  }
+    </section>` : '';
+  const offlineNote = (S.modelOffline && !S.judging && enabled)
+    ? `<div class="inline-note" role="status">${I.alert}<span>${no('模型連不上，重複行程照上次')}</span></div>`
+    : '';
   const pendingEnable = S.pending && S.pending.kind === 'enable';
   const pendingDisable = S.pending && S.pending.kind === 'disable';
   const primary = enabled
     ? `<button class="pill ink lg full" data-act="disableArmed" ${pendingDisable ? 'disabled aria-busy="true"' : ''}>${pendingDisable ? '停用中…' : '停用待錄'}</button>`
     : `<button class="pill ink lg full" data-act="enableArmed" ${pendingEnable ? 'disabled aria-busy="true"' : ''}>${pendingEnable ? '啟用中…' : '啟用待錄'}</button>`;
-  let summary = '';
-  if (enabled && !S.judging) {
-    const checked = eventRows().filter(r => r.checked).length;
-    summary = checked > 0
-      ? `<div class="chip-row"><span class="chip chip-sunk tnum">已勾選 ${checked} 場</span></div>`
-      : `<p class="t-meta ink-text">還沒有勾選行程，今天不會自動錄音。</p>`;
-  }
-  const showList = !S.judging && (enabled || !!S.unrecorded);
+  const showList = enabled && !S.judging;
   return `${sbar(currentClock())}${topbar({ title: '待錄', back: 'B0' })}
   <div class="pscr no-nav">
     <section class="card status-card">
       <h2 class="t-entity">${enabled ? '今天已啟用' : '今天未啟用'}</h2>
       <p class="t-body">${no(closingLine ? '今天有效，午夜自動關閉。' : '啟用後，模型會先看今天的行程；勾選的才會在開始時自動錄音。只到今天午夜。')}</p>
-      ${summary}
       ${primary}
     </section>
     ${warnHtml}
+    ${offlineNote}
     ${S.judging ? judgingCardHtml() : (showList ? eventsListHtml() : '')}
   </div>${snackHTML()}${S.perm ? permDialogHtml() : ''}`;
 }
@@ -1704,7 +1681,7 @@ function permDialogHtml() {
 const VIEWS = {
   A1: homeView, A2: homeView, A3: homeView,
   B0: settingsView, B1: armedView, B2: armedView, B4: armedView, B5: armedView, B6: armedView, B7: armedView,
-  B8: armedView, B9: armedView, B11: calSelectionView, B12: armedView, B13: armedView, B14: armedView,
+  B8: armedView, B9: armedView, B11: calSelectionView, B12: armedView, B13: armedView,
   C0: homeView, C1: lockView, C2: lockView, C3: recordingView, C4: lockView, C6: lockView, C7: recordingView,
   D1: armedView, D2: recordingView, D3: armedView, D4: lockView, D5: armedView, D6: lockView, D7: armedView,
   E1: homeView, E2: processingPageView, E3: homeView, E4: draftPageView,
@@ -1747,13 +1724,13 @@ function startJudging() {
     const wasAllNo = variant === 'allNo';
     S.judging = false;
     const rows = eventRows();
-    const checkedCount = rows.filter(r => r.checked).length;
+    const willCount = rows.filter(r => !r.attention && r.checked).length;
     if (offline) {
-      go('B12', Object.assign(carry(), { armed: true, judging: false, modelOffline: true, snack: { msg: '模型連不上：重複行程照上次，其他行程沒判斷到' } }));
+      go('B12', Object.assign(carry(), { armed: true, judging: false, modelOffline: true, snack: { msg: '模型連不上：重複行程照上次' } }));
       return;
     }
     const target = (day !== 1 && wasAllNo) ? 'B13' : 'B4';
-    const msg = checkedCount > 0 ? `模型判斷完成，已勾選 ${checkedCount} 場` : '模型判斷完成，今天沒有要自動錄的行程';
+    const msg = willCount > 0 ? `模型判斷完成：${willCount} 場會自動錄` : '模型判斷完成：今天沒有會自動錄的行程';
     go(target, Object.assign(carry(), { armed: true, judging: false, snack: { msg } }));
   }, JUDGE_MS);
 }
@@ -1792,13 +1769,12 @@ const ACT = {
     const id = t.dataset.id;
     const row = eventRows().find(r => r.ev.id === id);
     if (!row) return;
-    if (!S.armed) { notify('先啟用待錄才能改勾'); render(); return; }
-    if (row.locked) { notify(row.lockLabel === '已結束' ? '已結束的行程不能改勾' : '已開始的行程不能改勾'); render(); return; }
     const nextChecked = !row.checked;
     S.overrides[id] = { checked: nextChecked };
     S.snack = { msg: `${nextChecked ? '已勾選' : '已取消勾選'}：${row.ev.title}` };
     render();
   },
+  toggleOthers: () => { S.othersOpen = !S.othersOpen; render(); },
   finishCal: () => {
     const n = S.calSelected.length;
     if (n === 0) goCarry('B9', { snack: { msg: '還沒有勾選行事曆' } });
@@ -1861,8 +1837,8 @@ const ACT = {
     goCarry(id, { sheet: null, snack: { msg: '泓宇科技・續約會議 已跳過：另一場錄音進行中' } });
   },
   openUnrecordedNotif: () => {
-    if (S.id === 'D4') goCarry('D5', { snack: { msg: '這次沒有錄音：行事曆沒有重新讀到' } });
-    else goCarry('D7', { snack: { msg: '這次沒有錄音：手機限制背景開麥克風' } });
+    if (S.id === 'D4') goCarry('D5', { clock: '14:05', snack: { msg: '這次沒有錄音：行事曆沒有重新讀到' } });
+    else goCarry('D7', { clock: '14:05', snack: { msg: '這次沒有錄音：手機限制背景開麥克風' } });
   },
   startRec: t => {
     const evId = t.dataset.ev || 'E2';
