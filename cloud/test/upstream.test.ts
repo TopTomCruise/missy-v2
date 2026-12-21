@@ -7,7 +7,7 @@ import { BrandId, RecordingId, TraceId, WorkspaceId, brandIdFor } from "../src/i
 import { FIXED_DRAFT_PLAN } from "../src/providers/llm";
 import { CALL_JUDGEMENT_QUESTIONS, type CallJudgementQuestionKey } from "../src/callJudgement";
 import { createGeminiCallJudgementClient } from "../src/providers/callJudgement";
-import { createOpendesignLlmClient } from "../src/providers/opendesign";
+import { createOpenkodoLlmClient } from "../src/providers/openkodo";
 import { upstreamFetch } from "../src/providers/http";
 import { createSonioxSttClient } from "../src/providers/stt";
 import { whitelistedSpecs, ZdrEndpoint } from "../src/providers/zdr";
@@ -347,7 +347,7 @@ function llmClient(
   fetchImpl: typeof fetch,
   overrides: { readonly attempts?: number; readonly idleTimeoutMs?: number; readonly totalTimeoutMs?: number } = {},
 ) {
-  return createOpendesignLlmClient(endpointOf("llm"), {
+  return createOpenkodoLlmClient(endpointOf("llm"), {
     apiKey: API_KEY,
     fetch: fetchImpl,
     retryDelayMs: 1,
@@ -355,7 +355,7 @@ function llmClient(
   });
 }
 
-describe("opendesign deepseek-v4.1-flash（串流）", () => {
+describe("openkodo deepseek-v4.1-flash-1214（串流）", () => {
   it("逐行 prompt 有會議時間與行號；回傳只收合法行號並串流解析", async () => {
     const upstream = fakeUpstream(() => sseReply(modelPlanJson()));
     const result = await llmClient(upstream.fetch).draft(draftInput());
@@ -374,15 +374,15 @@ describe("opendesign deepseek-v4.1-flash（串流）", () => {
       temperature: number;
       response_format: { type: string };
       stream: boolean;
-      stream_options: { include_usage: boolean };
+      stream_options?: { include_usage: boolean };
       messages: { role: string; content: string }[];
     };
-    expect(body.model).toBe("deepseek-v4.1-flash");
+    expect(body.model).toBe("deepseek-v4.1-flash-1214");
     expect(body.reasoning_effort).toBe("high");
     expect(body.temperature).toBe(0);
     expect(body.response_format.type).toBe("json_object");
     expect(body.stream).toBe(true);
-    expect(body.stream_options.include_usage).toBe(true);
+    expect(body.stream_options).toBeUndefined();
     expect(body.messages[0]?.content).toContain("逐字稿每行是「行號|時間|講者|內容」");
     expect(body.messages[1]?.content).toContain("會議時間：2026-12-11 14:00（星期五，Asia/Taipei）");
     expect(body.messages[1]?.content).toContain("1|00:00|林經理|");

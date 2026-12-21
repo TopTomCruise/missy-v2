@@ -33,11 +33,11 @@ const ZDR_WHITELIST: readonly ZdrSpec[] = [
   },
   {
     kind: "llm",
-    endpoint: "https://amr-link.open-design.ai/v1",
-    model: "deepseek-v4.1-flash",
+    endpoint: "https://api.openkodo.ai/v1",
+    model: "deepseek-v4.1-flash-1214",
     region: "us",
-    // Tom 2026-12-11 接受 opendesign 不保證上游不留存；只准出現在這裡，不得默默改成 zdr。
-    trust: "owner-accepted-risk",
+    // OpenKodo 官方文件：全部模型 0 天（ZDR）、不用於訓練；DeepSeek V4.1 Flash 1214 上游亦列 0 天。
+    trust: "zdr",
   },
   {
     kind: "call_judgement",

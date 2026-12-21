@@ -68,6 +68,7 @@ import {
 import type { ClaimHandover } from "./workspace-do";
 import { logRequest, type EventJudgementLog, type RouteName } from "./log";
 import { createProviders, type Providers } from "./providers/index";
+import type { LlmFailure } from "./providers/llm";
 import type { CleanupLedger, SpeakerSegment } from "./providers/stt";
 import { whitelistedSpecs } from "./providers/zdr";
 
@@ -90,7 +91,7 @@ type AppEnv = {
 };
 
 export interface AppDeps {
-  /** 測試注入假供應商；留空就用 `.dev.vars` 的正式供應商（Soniox／opendesign）。 */
+  /** 測試注入假供應商；留空就用 `.dev.vars` 的正式供應商（Soniox／OpenKodo／Gemini）。 */
   readonly providers?: Providers;
   /** 時間來源；測試要固定時間或配額日就換掉它。 */
   readonly now: () => number;
@@ -241,7 +242,10 @@ function transcriptionFailureName(failure: TranscriptionFailure): string {
     : "TRANSCRIPTION_FAILURE_UPSTREAM_UNAVAILABLE";
 }
 
-function mapSummarizeFailure(failure: SummarizeFailure): ApiError {
+function mapSummarizeFailure(failure: LlmFailure): ApiError {
+  if (failure === "model_config") {
+    return new ApiError("internal", "伺服器設定錯誤：OPENKODO_API_KEY 或模型設定有誤", { status: 500 });
+  }
   return failure === SummarizeFailure.INPUT_REJECTED
     ? new ApiError("bad_request", "上游拒絕了這份輸入")
     : new ApiError("upstream_unavailable", "摘要服務暫時不可用");
@@ -469,7 +473,7 @@ export function createApp(overrides: Partial<AppDeps> = {}): Hono<AppEnv> {
             spec.kind === "stt"
               ? (c.env.SONIOX_API_KEY ?? "").length > 0
               : spec.kind === "llm"
-                ? (c.env.OPENDESIGN_API_KEY ?? "").length > 0
+                ? (c.env.OPENKODO_API_KEY ?? "").length > 0
                 : (c.env.GEMINI_API_KEY ?? "").length > 0,
         })),
       },
@@ -1389,7 +1393,10 @@ export function createApp(overrides: Partial<AppDeps> = {}): Hono<AppEnv> {
         replyText,
       });
       actualTokens = parsed.usage?.totalTokens ?? null;
-      if (!parsed.ok) throw new ApiError("upstream_unavailable", "期限解析暫時不可用，請稍後再送");
+      if (!parsed.ok) {
+        if (parsed.failure === "model_config") throw mapSummarizeFailure(parsed.failure);
+        throw new ApiError("upstream_unavailable", "期限解析暫時不可用，請稍後再送");
+      }
       if (parsed.value.dueDate === undefined && parsed.value.dueAt === undefined) {
         // 看不出期限是使用者要處理的（改個說法），不是伺服器壞了：4xx、不改任何狀態。
         throw ApiError.badRequest("看不出回覆裡的期限，換句話說再送一次");
