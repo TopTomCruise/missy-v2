@@ -1172,7 +1172,14 @@ class Vault(
             .setAssignmentSource(assignmentSource)
             .apply {
                 if (suggestedShortName != null) setSuggestedDealShortName(suggestedShortName)
-                if (brandId != null) setBrandId(brandId)
+                if (brandId != null) {
+                    setBrandId(brandId)
+                    if (draft.brandFactsList.any { it.brandId != brandId }) {
+                        // 換品牌時這一場的案情跟著走（雲端同一個交易一起搬），不能留舊品牌 id。
+                        clearBrandFacts()
+                        addAllBrandFacts(draft.brandFactsList.map { it.toBuilder().setBrandId(brandId).build() })
+                    }
+                }
                 if (brandDisplayName != null) setBrandDisplayName(brandDisplayName)
             }
             .setRevision(revision)

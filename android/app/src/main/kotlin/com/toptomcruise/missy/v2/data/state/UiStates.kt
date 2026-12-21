@@ -323,6 +323,12 @@ data class DraftDealUi(
     val crossBrandRetryId: String? = null,
     /** 失敗的原因（斷線＝OTHER）；畫面照實說，也決定要不要留重試。 */
     val crossBrandRejection: MutationRejection? = null,
+    /** 新建品牌失敗時照實說的原因；其他跨品牌選案為 null。 */
+    val crossBrandError: String? = null,
+    /** 新建品牌失敗時保留的名字（面板重開先填回去）。 */
+    val newBrandName: String = "",
+    /** 新建品牌失敗時照實說的原因。 */
+    val newBrandError: String? = null,
     /** 確認、改選、開新案三種動作能不能按（含開新案打的字）；跟資料層收不收同一個答案。 */
     val assignmentActions: DealAssignmentAvailability = DealAssignmentAvailability.None,
     /** 歸案的連網動作正在送出（4 秒窗過了、雲端還沒回覆）。 */

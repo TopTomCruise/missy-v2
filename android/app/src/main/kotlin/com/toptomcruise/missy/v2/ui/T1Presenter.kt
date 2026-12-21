@@ -31,6 +31,7 @@ import com.toptomcruise.missy.v2.data.deal.CrossBrandRetry
 import com.toptomcruise.missy.v2.data.deal.DealAssignmentRetry
 import com.toptomcruise.missy.v2.data.deal.DealAssignKind
 import com.toptomcruise.missy.v2.data.deal.FactActionKind
+import com.toptomcruise.missy.v2.data.deal.NewBrandStart
 import com.toptomcruise.missy.v2.data.state.DealFactState
 import com.toptomcruise.missy.v2.data.state.DealFactUi
 import com.toptomcruise.missy.v2.data.time.Clock
@@ -273,6 +274,8 @@ class T1Presenter(
         if (next === repository) return
         // 登出或換帳號：原帳號的聯絡人表單草稿清掉，不帶到新帳號也不跳提示。
         repository?.clearContactEditorDraft()
+        repository?.clearNewBrandDraftState()
+        next?.clearNewBrandDraftState()
         // 換帳號／登出：上一個帳號的待開始請求立刻取消，晚到的權限／空間回呼不能再拿它開錄音。
         repository?.let { old -> runCatching { old.clearPendingRecordingStart() } }
         bound?.cancel()
@@ -1682,13 +1685,26 @@ class T1Presenter(
         val group = deal?.brandGroups.orEmpty().firstOrNull { it.brandId == brandId }
         val short = group?.deals?.firstOrNull { it.dealId == dealId }?.shortName ?: dealId
         val brand = group?.brandDisplayName.orEmpty()
-        val label = if (brand.isBlank()) short else "$brand・$short"
+        val label = when {
+            brand.isBlank() -> short
+            short.isBlank() -> brand
+            else -> "$brand・$short"
+        }
         val id = data.assignDraftToDealAcrossBrands(draftId, brandId, dealId)
         if (id == null) {
             notice(if (_ui.value.sync.online) "這個案子現在不能歸入" else "現在連不上，等一下再選")
             return
         }
         noticeWithUndo("已歸到〈$label〉", id)
+    }
+
+    override fun createBrandForDraft(draftId: String, rawName: String): NewBrandStart {
+        val data = repository ?: return NewBrandStart.Failed("現在不能新增品牌")
+        val result = data.createBrandForDraft(draftId, rawName)
+        if (result is NewBrandStart.Started) {
+            noticeWithUndo("已歸到〈${result.name}〉", result.clientMutationId)
+        }
+        return result
     }
 
     /**
@@ -1699,7 +1715,10 @@ class T1Presenter(
         if (clientMutationId in retries) return false
         val data = repository ?: return false
         val deal = _ui.value.draft?.deal
-        val label = deal?.fullLabel.orEmpty()
+        val draftId = _ui.value.draft?.draftId.orEmpty()
+        val newBrandName = deal?.newBrandName?.takeIf { it.isNotBlank() }
+            ?: data.newBrandDraftName(draftId).takeIf { it.isNotBlank() }
+        val label = newBrandName ?: deal?.fullLabel.orEmpty()
         retries += clientMutationId
         boundScope.launch {
             val result = try {
@@ -1712,10 +1731,17 @@ class T1Presenter(
                 retries.remove(clientMutationId)
             }
             when (result) {
-                CrossBrandRetry.APPLIED ->
-                    if (label.isBlank()) notice("已歸到") else noticeWithUndo("已歸到〈$label〉", clientMutationId)
+                CrossBrandRetry.APPLIED -> when {
+                    label.isBlank() -> notice("已歸到")
+                    newBrandName != null -> notice("已歸到〈$label〉")
+                    else -> noticeWithUndo("已歸到〈$label〉", clientMutationId)
+                }
                 CrossBrandRetry.STILL_FAILED -> notice("還沒送出：現在連不上，等一下再按重試")
-                CrossBrandRetry.REJECTED -> notice("雲端不收這個歸案，這一筆已經收掉；草稿回到原本的案子")
+                CrossBrandRetry.REJECTED -> if (newBrandName != null) {
+                    notice("新增品牌沒有成功：${data.newBrandDraftError(draftId).orEmpty().ifBlank { "請再試一次" }}")
+                } else {
+                    notice("雲端不收這個歸案，這一筆已經收掉；草稿回到原本的案子")
+                }
                 CrossBrandRetry.STALE -> notice("這筆跨品牌歸案已被較新的改動取代，草稿維持現在的歸案")
                 CrossBrandRetry.GONE -> Unit
             }
@@ -3213,6 +3239,9 @@ class T1Presenter(
             else -> null
         },
         newDealName = deal.newDealName,
+        newBrandName = deal.newBrandName,
+        newBrandError = deal.newBrandError,
+        crossBrandError = deal.crossBrandError,
     )
 
     private fun toBrandPage(page: BrandPageUi): BrandPageView = BrandPageView(

@@ -303,7 +303,7 @@ class DraftSession(private val ui: T1Ui) {
 }
 
 @Composable
-fun DraftScreen(ui: T1Ui, actions: T1Actions) {
+fun DraftScreen(ui: T1Ui, actions: T1Actions, brandPickerSeed: BrandPickerSeed? = null) {
     val draft = ui.draft ?: return
     val transcript = if (draft.remoteOnly) null else ui.transcript ?: draft.transcript
     val session = remember(ui.stateId, draft.draftId) { DraftSession(ui) }
@@ -369,7 +369,13 @@ fun DraftScreen(ui: T1Ui, actions: T1Actions) {
                     onPartial = { session.sheet = SheetKind.Partial },
                 )
                 draft.deal?.let { deal ->
-                    DealAssignmentCard(deal, draft.draftId, actions, online = ui.sync.online)
+                    DealAssignmentCard(
+                        deal,
+                        draft.draftId,
+                        actions,
+                        online = ui.sync.online,
+                        brandPickerSeed = brandPickerSeed,
+                    )
                 }
                 if (draft.pending.isNotEmpty()) {
                     PendingStrip(draft) { actions.openPagerById(draft.draftId) }

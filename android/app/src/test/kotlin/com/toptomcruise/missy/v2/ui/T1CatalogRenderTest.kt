@@ -169,6 +169,11 @@ class T1CatalogRenderTest {
         T1StateId.S1 -> "這場是"
         T1StateId.S2 -> "已移到"
         T1StateId.S3 -> "這場是哪個案子"
+        T1StateId.S3Q -> "晴禾生活"
+        T1StateId.S3A -> "＋ 新增『山霧設計』"
+        T1StateId.S3N -> "已有同名"
+        T1StateId.S3I -> "品牌名稱最多 40 字"
+        T1StateId.S3O -> "沒有網路，連上後再試"
         T1StateId.S4 -> "五店擴點"
         T1StateId.S9 -> "客戶希望"
         T1StateId.S9C -> "五店同月上線"
@@ -508,6 +513,21 @@ class T1CatalogRenderTest {
 
     @Test
     fun s3() = render(T1StateId.S3)
+
+    @Test
+    fun s3q() = render(T1StateId.S3Q)
+
+    @Test
+    fun s3a() = render(T1StateId.S3A)
+
+    @Test
+    fun s3n() = render(T1StateId.S3N)
+
+    @Test
+    fun s3i() = render(T1StateId.S3I)
+
+    @Test
+    fun s3o() = render(T1StateId.S3O)
 
     @Test
     fun s4() = render(T1StateId.S4)

@@ -7,6 +7,18 @@ import com.toptomcruise.missy.v2.data.draft.MutationRejection
 /** 跨品牌選案走到哪裡：只有等復原的那一段在 4 秒窗內，之後都交給雲端。 */
 enum class CrossBrandPhase { WAITING_UNDO, SENDING, FAILED, APPLIED }
 
+/** 建立新品牌的開始結果：不合格、沒網路與送出失敗都在畫面上留在面板裡說清楚。 */
+sealed interface NewBrandStart {
+    data class Started(val clientMutationId: String, val name: String) : NewBrandStart
+    data class Invalid(val message: String) : NewBrandStart
+    data class Unavailable(val message: String) : NewBrandStart
+    data class Failed(val message: String) : NewBrandStart
+
+    companion object {
+        const val NO_NETWORK = "沒有網路，連上後再試"
+    }
+}
+
 /** 使用者按重試的結果：畫面照這一個說白話，不再用「有沒有例外」猜。 */
 enum class CrossBrandRetry {
     /** 雲端收下了。 */
@@ -83,6 +95,10 @@ data class CrossBrandAssignment(
     val rejection: MutationRejection? = null,
     /** 這一次是同一個 client_mutation_id 的重試。 */
     val retried: Boolean = false,
+    /** 這次是指定名稱建立新品牌（雲端回執才拿到 brand_id）。 */
+    val newBrand: Boolean = false,
+    /** 新建品牌失敗時照實說的原因（其他跨品牌選案為 null）。 */
+    val failureMessage: String? = null,
 ) {
     /** 套回執時要寫下的歸案狀態；原本就未歸案的那一場，復原也是回到未歸。 */
     val placement: CrossBrandPlacement

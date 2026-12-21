@@ -15,6 +15,7 @@ import com.toptomcruise.missy.v2.TodoDueState
 import com.toptomcruise.missy.v2.TodoState
 import com.toptomcruise.missy.v2.data.armed.ArmedPageUi
 import com.toptomcruise.missy.v2.data.deal.DealAssignmentAvailability
+import com.toptomcruise.missy.v2.data.deal.NewBrandStart
 import com.toptomcruise.missy.v2.data.deal.FactActionAvailability
 import com.toptomcruise.missy.v2.data.contact.ContactProblem
 import com.toptomcruise.missy.v2.data.draft.PendingAnswerAvailability
@@ -115,6 +116,11 @@ enum class T1StateId(val group: String, val label: String) {
     S1("S", "會後歸案・系統先猜"),
     S2("S", "改選後・原案無殘影"),
     S3("S", "猜不出來・第一次見的品牌"),
+    S3Q("S", "選品牌・搜尋中"),
+    S3A("S", "選品牌・新增列"),
+    S3N("S", "選品牌・已有同名"),
+    S3I("S", "選品牌・名稱不合格"),
+    S3O("S", "選品牌・沒網路"),
     S4("S", "同品牌兩案・短名稱分開"),
     S9("S", "確認與希望"),
     S9C("S", "改成已確認後"),
@@ -412,6 +418,12 @@ data class DraftDealView(
     val assignment: MutationSyncView? = null,
     /** 開新案打到一半的名字（存在本機，斷網或重開都還在）。 */
     val newDealName: String = "",
+    /** 新建品牌失敗時保留的名字（面板重開先填回去）。 */
+    val newBrandName: String = "",
+    /** 新建品牌失敗時照實說的原因。 */
+    val newBrandError: String? = null,
+    /** 新建品牌失敗時照實說的原因（卡片上與面板共用同一句）。 */
+    val crossBrandError: String? = null,
 ) {
     val fullLabel: String
         get() = if (brandDisplayName.isBlank()) shortName else "$brandDisplayName・$shortName"
@@ -1033,6 +1045,9 @@ interface T1Actions {
     fun loadAllDeals() = Unit
     /** 選了別的品牌的案子：品牌、案子、這一場的待辦與事實一起搬過去（連網送出）。 */
     fun assignDealToBrand(draftId: String, brandId: String, dealId: String) = Unit
+    /** 用打的字建立新品牌並歸到它：不合格、沒網路、重複點都在這裡回同一個結果。 */
+    fun createBrandForDraft(draftId: String, rawName: String): NewBrandStart =
+        NewBrandStart.Failed("這個版本還不能新增品牌")
     /** 跨品牌選案失敗（斷線或被拒）：同一個 client_mutation_id、同一個 base 再送一次。 */
     fun retryCrossBrand(clientMutationId: String): Boolean = false
     /** 放棄這一筆跨品牌歸案：不再送，畫面回到原本的歸案。 */
