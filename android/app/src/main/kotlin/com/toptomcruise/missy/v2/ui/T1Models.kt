@@ -174,9 +174,9 @@ enum class T1StateId(val group: String, val label: String) {
     K17("K", "聯絡人・選了新品牌"),
     K18("K", "聯絡人・新品牌存失敗保留內容"),
     ARM_A1("待錄", "首頁・待錄未啟用"), ARM_A2("待錄", "首頁・待錄已啟用"),
-    ARM_B1("待錄", "待錄頁・今天未啟用"), ARM_B4("待錄", "待錄頁・已啟用"), ARM_B5("待錄", "待錄頁・勾選後又取消"),
+    ARM_B1("待錄", "待錄頁・今天未啟用"), ARM_B2("待錄", "待錄頁・模型判斷中"), ARM_B4("待錄", "待錄頁・已啟用"), ARM_B5("待錄", "待錄頁・勾選後又取消"),
     ARM_B6("待錄", "待錄頁・缺麥克風權限"), ARM_B7("待錄", "待錄頁・缺通知權限"), ARM_B8("待錄", "待錄頁・缺行事曆權限"),
-    ARM_B9("待錄", "待錄頁・行事曆未勾選"), ARM_B11("待錄", "待錄頁・讀取行事曆"), ARM_B13("待錄", "待錄頁・全部都不是"),
+    ARM_B9("待錄", "待錄頁・行事曆未勾選"), ARM_B11("待錄", "待錄頁・讀取行事曆"), ARM_B12("待錄", "待錄頁・模型連不上"), ARM_B13("待錄", "待錄頁・全部都不是"),
 }
 
 enum class T1Screen { Home, Recording, Processing, Draft, Pager, Transcript, Due, Settings, Armed, Brand, Deal, CallRecording }

@@ -3,6 +3,12 @@ import { Hono } from "hono";
 import type { Context } from "hono";
 
 import { CallJudgementResponseSchema, CallJudgementResult } from "../../contract/gen/ts/missy/v2/call_judgement_pb.js";
+import {
+  CalendarEventJudgementRequestSchema,
+  CalendarEventJudgementResponseSchema,
+  CalendarEventVerdict as CalendarEventVerdictEnum,
+  type CalendarEventJudgementRequest,
+} from "../../contract/gen/ts/missy/v2/calendar_event_judgement_pb.js";
 import { CreateDealUpdateRequestSchema } from "../../contract/gen/ts/missy/v2/deal_update_pb.js";
 import { CreateDraftRequestSchema, DraftSource, type CreateDraftRequest } from "../../contract/gen/ts/missy/v2/draft_request_pb.js";
 import {
@@ -20,6 +26,14 @@ import { TodoActionKind, TodoActionSchema } from "../../contract/gen/ts/missy/v2
 
 import { base64UrlDecode, contextFrom, preSessionContextFrom, renewSessionToken, requireBearerToken, sessionNeedsRenewal, signSessionToken, verifySessionToken, workspaceObjectName } from "./auth";
 import { estimateCallJudgementTokens, inspectWav, type CallJudgementOutcome } from "./callJudgement";
+import {
+  MAX_EVENT_JUDGEMENT_EVENTS,
+  MAX_EVENT_JUDGEMENT_EXAMPLES,
+  estimateEventJudgementTokens,
+  type CalendarEventJudgementInputExample,
+  type CalendarEventJudgementInputEvent,
+  type CalendarEventVerdict,
+} from "./calendarEventJudgement";
 import { SESSION_HEADER, SESSION_TTL_SECONDS } from "./auth";
 import type { WorkspaceContext } from "./auth";
 import { DIRECTORY_OBJECT_NAME } from "./directory-do";
@@ -52,7 +66,7 @@ import {
   type TraceId,
 } from "./ids";
 import type { ClaimHandover } from "./workspace-do";
-import { logRequest, type RouteName } from "./log";
+import { logRequest, type EventJudgementLog, type RouteName } from "./log";
 import { createProviders, type Providers } from "./providers/index";
 import type { CleanupLedger, SpeakerSegment } from "./providers/stt";
 import { whitelistedSpecs } from "./providers/zdr";
@@ -68,6 +82,8 @@ type AppEnv = {
     errorClass: ErrorClass | "none";
     /** 通話判斷成功時才寫入，日誌只記結果類別，不記機率或音檔。 */
     judgement?: CallJudgementOutcome;
+    /** 行程判斷成功時才寫入，日誌只記筆數與結果類別，不記標題。 */
+    eventJudgements?: EventJudgementLog;
     /** 預設換發；「登出所有裝置」把自己也登出，所以不回 `x-missy-session`。 */
     renewal: "allow" | "suppress";
   };
@@ -275,6 +291,25 @@ function mapCallJudgementFailure(failure: "upstream_unavailable" | "input_reject
   return new ApiError("upstream_unavailable", "通話判斷服務暫時不可用，請稍後再送");
 }
 
+function eventVerdictEnum(verdict: CalendarEventVerdict): CalendarEventVerdictEnum {
+  switch (verdict) {
+    case "business":
+      return CalendarEventVerdictEnum.BUSINESS;
+    case "not_business":
+      return CalendarEventVerdictEnum.NOT_BUSINESS;
+    case "uncertain":
+      return CalendarEventVerdictEnum.UNCERTAIN;
+  }
+}
+
+function mapEventJudgementFailure(failure: "upstream_unavailable" | "input_rejected" | "not_configured"): ApiError {
+  if (failure === "input_rejected") return new ApiError("bad_request", "上游拒絕了這份行程資料");
+  if (failure === "not_configured") {
+    return new ApiError("internal", "伺服器設定錯誤：GEMINI_API_KEY 未設定", { status: 500 });
+  }
+  return new ApiError("upstream_unavailable", "行程判斷服務暫時不可用，請稍後再送");
+}
+
 export function createApp(overrides: Partial<AppDeps> = {}): Hono<AppEnv> {
   const deps: AppDeps = {
     ...(overrides.providers === undefined ? {} : { providers: overrides.providers }),
@@ -296,6 +331,7 @@ export function createApp(overrides: Partial<AppDeps> = {}): Hono<AppEnv> {
     const route = c.get("route") ?? "unmatched";
     const routePath = c.get("routePath") ?? "unmatched";
     const judgement = c.get("judgement");
+    const eventJudgements = c.get("eventJudgements");
     logRequest({
       evt: "request",
       traceId: c.get("traceId"),
@@ -309,6 +345,7 @@ export function createApp(overrides: Partial<AppDeps> = {}): Hono<AppEnv> {
       audioMs: null,
       tokens: null,
       ...(judgement === undefined ? {} : { judgement }),
+      ...(eventJudgements === undefined ? {} : { eventJudgements }),
     });
   });
 
@@ -757,6 +794,111 @@ export function createApp(overrides: Partial<AppDeps> = {}): Hono<AppEnv> {
       200,
     );
   });
+
+  /**
+   * 行程判斷（票 #258）：手機把今天勾選行事曆裡尚未開始的行程標題與起訖時間送上來，
+   * 加上最近自己改過的選擇當例子；雲端只送這些給 Gemini Decision 2（同一個付費金鑰與 client），
+   * 回每場業務／不是／不確定。不存請求、不存結果、不記標題。
+   */
+  registerRoute(
+    app,
+    { method: "POST", path: "/v1/calendar/event-judgements", name: "calendar_event_judgements" },
+    async (c) => {
+      let rawBody: string;
+      try {
+        rawBody = await c.req.text();
+      } catch {
+        throw ApiError.badRequest("行程判斷請求讀取中斷");
+      }
+      // 本文收完才驗：傳本文期間可能已「登出所有裝置」，不可再扣額度或叫模型。
+      await durableObject(c).assertSession(workspace(c));
+      let request: CalendarEventJudgementRequest;
+      try {
+        request = fromJson(CalendarEventJudgementRequestSchema, JSON.parse(rawBody) as JsonValue);
+      } catch {
+        throw ApiError.badRequest("行程判斷請求格式不正確");
+      }
+      if (request.events.length === 0 || request.events.length > MAX_EVENT_JUDGEMENT_EVENTS) {
+        throw ApiError.badRequest(`行程筆數必須是 1–${MAX_EVENT_JUDGEMENT_EVENTS} 筆`);
+      }
+      if (request.examples.length > MAX_EVENT_JUDGEMENT_EXAMPLES) {
+        throw ApiError.badRequest(`例子最多 ${MAX_EVENT_JUDGEMENT_EXAMPLES} 筆`);
+      }
+      for (const item of request.examples) {
+        if (item.title.trim().length === 0) throw ApiError.badRequest("例子標題格式不正確");
+      }
+      const seen = new Set<string>();
+      const events: CalendarEventJudgementInputEvent[] = [];
+      for (const item of request.events) {
+        const startMs = Number(item.startMs);
+        const endMs = Number(item.endMs);
+        if (item.occurrenceKey.trim().length === 0 || seen.has(item.occurrenceKey)) {
+          throw ApiError.badRequest("行程識別格式不正確");
+        }
+        if (item.title.trim().length === 0) throw ApiError.badRequest("行程標題格式不正確");
+        if (
+          !Number.isSafeInteger(startMs) ||
+          startMs <= 0 ||
+          !Number.isSafeInteger(endMs) ||
+          endMs <= startMs
+        ) {
+          throw ApiError.badRequest("行程時間格式不正確");
+        }
+        seen.add(item.occurrenceKey);
+        events.push({ occurrenceKey: item.occurrenceKey, title: item.title, startMs, endMs });
+      }
+      const examples: CalendarEventJudgementInputExample[] = request.examples.map((item) => ({
+        title: item.title,
+        record: item.record,
+      }));
+
+      const providers = providersFor(c.env);
+      if (!providers.judgement.configured) {
+        throw new ApiError("internal", "伺服器設定錯誤：GEMINI_API_KEY 未設定", { status: 500 });
+      }
+
+      let reservedDay: string | null = null;
+      let reservedTokens = 0;
+      let actualTokens: number | null = null;
+      let finished = false;
+      try {
+        reservedTokens = estimateEventJudgementTokens(events, examples);
+        reservedDay = await spendQuota(c, { audioMs: 0, tokens: reservedTokens });
+        const result = await providers.judgement.judgeEvents({
+          workspaceId: workspace(c).workspaceId,
+          traceId: c.get("traceId"),
+          events,
+          examples,
+        });
+        actualTokens = result.usage?.totalTokens ?? null;
+        if (!result.ok) throw mapEventJudgementFailure(result.failure);
+        finished = true;
+        await settleTokenQuota(c, reservedDay, reservedTokens, actualTokens);
+        const known = new Set(events.map((event) => event.occurrenceKey));
+        const visible = result.value.filter((item) => known.has(item.occurrenceKey));
+        const counts: EventJudgementLog = {
+          events: events.length,
+          business: visible.filter((item) => item.verdict === "business").length,
+          notBusiness: visible.filter((item) => item.verdict === "not_business").length,
+          uncertain: visible.filter((item) => item.verdict === "uncertain").length,
+        };
+        c.set("eventJudgements", counts);
+        const response = toJson(
+          CalendarEventJudgementResponseSchema,
+          create(CalendarEventJudgementResponseSchema, {
+            results: visible.map((item) => ({
+              occurrenceKey: item.occurrenceKey,
+              verdict: eventVerdictEnum(item.verdict),
+            })),
+          }),
+        );
+        return jsonResponse(response, 200);
+      } catch (error) {
+        if (!finished) await refundTokenQuota(c, reservedDay, reservedTokens, actualTokens);
+        throw error;
+      }
+    }
+  );
 
   /**
    * 通話判斷（票 #239）：手機把第一段 WAV（最多 10 分鐘）直接送上來，雲端交給

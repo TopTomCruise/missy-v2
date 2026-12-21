@@ -224,6 +224,7 @@ class T1CatalogRenderTest {
         T1StateId.ARM_A1 -> "今天有行程要勾選"
         T1StateId.ARM_A2 -> "待錄中"
         T1StateId.ARM_B1 -> "啟用待錄"
+        T1StateId.ARM_B2 -> "模型正在看今天的行程"
         T1StateId.ARM_B4 -> "今天已啟用"
         T1StateId.ARM_B5 -> "其他 2 場不錄"
         T1StateId.ARM_B6 -> "沒有麥克風權限"
@@ -231,6 +232,7 @@ class T1CatalogRenderTest {
         T1StateId.ARM_B8 -> "未允許讀取行事曆"
         T1StateId.ARM_B9 -> "還沒有勾選行事曆"
         T1StateId.ARM_B11 -> "讀取的行事曆"
+        T1StateId.ARM_B12 -> "模型連不上，重複行程照上次"
         T1StateId.ARM_B13 -> "今天沒有會自動錄的行程"
     }
 
@@ -670,6 +672,7 @@ class T1CatalogRenderTest {
     @Test fun armA1() = render(T1StateId.ARM_A1)
     @Test fun armA2() = render(T1StateId.ARM_A2)
     @Test fun armB1() = render(T1StateId.ARM_B1)
+    @Test fun armB2() = render(T1StateId.ARM_B2)
     @Test fun armB4() = render(T1StateId.ARM_B4)
     @Test fun armB5() = render(T1StateId.ARM_B5)
     @Test fun armB6() = render(T1StateId.ARM_B6)
@@ -677,6 +680,7 @@ class T1CatalogRenderTest {
     @Test fun armB8() = render(T1StateId.ARM_B8)
     @Test fun armB9() = render(T1StateId.ARM_B9)
     @Test fun armB11() = render(T1StateId.ARM_B11)
+    @Test fun armB12() = render(T1StateId.ARM_B12)
     @Test fun armB13() = render(T1StateId.ARM_B13)
 
     @Test

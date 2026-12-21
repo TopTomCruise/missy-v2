@@ -1,0 +1,41 @@
+syntax = "proto3";
+
+package missy.v2;
+
+// POST /v1/calendar/event-judgements 的請求與回應。
+// 手機只送今天勾選行事曆裡尚未開始行程的標題與起訖時間（最多 30 筆），
+// 以及使用者最近自己改過的選擇當例子（最多 20 筆，只有標題與錄或不錄）。
+// 不送與會者、地點、內文或行事曆名稱；雲端不保存請求或判斷結果。
+
+enum CalendarEventVerdict {
+  CALENDAR_EVENT_VERDICT_UNSPECIFIED = 0;
+  CALENDAR_EVENT_VERDICT_BUSINESS = 1;
+  CALENDAR_EVENT_VERDICT_NOT_BUSINESS = 2;
+  CALENDAR_EVENT_VERDICT_UNCERTAIN = 3;
+}
+
+message CalendarEventJudgementEvent {
+  string occurrence_key = 1; // 手機的行事曆 occurrence 識別（同一天同一場穩定）
+  string title = 2;
+  int64 start_ms = 3;
+  int64 end_ms = 4;
+}
+
+message CalendarEventJudgementExample {
+  string title = 1;
+  bool record = 2; // 使用者自己選了錄或不錄
+}
+
+message CalendarEventJudgementRequest {
+  repeated CalendarEventJudgementEvent events = 1; // 1–30 筆
+  repeated CalendarEventJudgementExample examples = 2; // 0–20 筆，最新的在前
+}
+
+message CalendarEventJudgementResult {
+  string occurrence_key = 1;
+  CalendarEventVerdict verdict = 2;
+}
+
+message CalendarEventJudgementResponse {
+  repeated CalendarEventJudgementResult results = 1; // 沒出現的 occurrence_key 視為不確定
+}

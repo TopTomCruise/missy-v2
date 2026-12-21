@@ -161,6 +161,10 @@ function countedProviders(): { readonly providers: Providers; readonly calls: { 
         calls.judgement += 1;
         return base.judgement.judge(input);
       },
+      async judgeEvents(input) {
+        calls.judgement += 1;
+        return base.judgement.judgeEvents(input);
+      },
     },
   };
   return { providers, calls };
@@ -306,6 +310,20 @@ const BODY_FIXTURES: Record<string, BodyFixture> = {
   "POST /v1/recordings/:recordingId/call-judgement": {
     body: new Uint8Array([1, 2, 3, 4]),
     headers: { "content-type": "application/octet-stream" },
+  },
+  "POST /v1/calendar/event-judgements": {
+    body: JSON.stringify({
+      events: [
+        {
+          occurrence_key: "work|ev_slow|0",
+          title: "慢速行程",
+          start_ms: "1797559200000",
+          end_ms: "1797562800000",
+        },
+      ],
+      examples: [],
+    }),
+    headers: { "content-type": "application/json" },
   },
   "PUT /v1/recordings/:recordingId/segments/:index": {
     body: new Uint8Array(4096).fill(7),

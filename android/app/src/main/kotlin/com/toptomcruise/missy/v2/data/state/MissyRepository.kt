@@ -26,6 +26,7 @@ import com.toptomcruise.missy.v2.data.account.SyncWake
 import com.toptomcruise.missy.v2.data.armed.ArmedAlarms
 import com.toptomcruise.missy.v2.data.armed.ArmedBlocker
 import com.toptomcruise.missy.v2.data.armed.ArmedCalendar
+import com.toptomcruise.missy.v2.data.armed.CloudArmedEventJudge
 import com.toptomcruise.missy.v2.data.armed.ArmedPageUi
 import com.toptomcruise.missy.v2.data.armed.ArmedPermissions
 import com.toptomcruise.missy.v2.data.armed.ArmedRecordingCoordinator
@@ -264,14 +265,24 @@ class MissyRepository(
             val recordingId = "rec_" + java.util.UUID.randomUUID().toString().replace("-", "")
             RecordingRuntime.clearErrorFor(workspaceId); return RecordingService.startArmed(appContext, recordingId, workspaceId, meetingKey, autoStopAtMs)
         }
-    })
+    }, judge = gmailApi?.let(::CloudArmedEventJudge))
     val armedRevision: StateFlow<Long> = armedRecording.revision
+    private var armedJudgementJob: Job? = null
     fun armedPage(nowMs: Long = clock.nowMs()): ArmedPageUi = armedRecording.page(nowMs)
     fun armedBlocker(): ArmedBlocker? = armedRecording.blockerNow()
     fun armedActiveForService(nowMs: Long = clock.nowMs()) = armedRecording.active(nowMs)
     fun refreshArmed() = armedRecording.refresh()
-    fun enableArmed(nowMs: Long = clock.nowMs()) = armedRecording.enable(nowMs)
-    fun disableArmed(nowMs: Long = clock.nowMs()) = armedRecording.disable(nowMs)
+    fun enableArmed(nowMs: Long = clock.nowMs()): Boolean {
+        armedJudgementJob?.cancel(); armedJudgementJob = null
+        val ok = armedRecording.enable(nowMs)
+        if (ok && armedRecording.judgingNow()) {
+            armedJudgementJob = scope.launch {
+                try { armedRecording.runJudgement() } catch (cancelled: CancellationException) { throw cancelled } catch (_: Exception) {}
+            }
+        }
+        return ok
+    }
+    fun disableArmed(nowMs: Long = clock.nowMs()) { armedJudgementJob?.cancel(); armedJudgementJob = null; armedRecording.disable(nowMs) }
     fun toggleArmedEvent(occurrenceKey: String, checked: Boolean, nowMs: Long = clock.nowMs()) = armedRecording.toggle(occurrenceKey, checked, nowMs)
     suspend fun onArmedAlarm(nowMs: Long = clock.nowMs()) = armedRecording.onAlarm(nowMs)
     suspend fun restoreArmed(nowMs: Long = clock.nowMs(), startStandby: Boolean = true) = armedRecording.restore(nowMs, startStandby)
@@ -281,7 +292,7 @@ class MissyRepository(
     fun armedAutoGate(meetingKey: String, nowMs: Long = clock.nowMs()): Boolean =
         hasMicrophonePermission() && notificationsAllowed() && calendarPermission() && (surfaces == null || surfaces.isCurrent(workspaceId)) && armedRecording.canAutoStart(meetingKey, nowMs)
     fun onArmedAutoRejected(meetingKey: String, nowMs: Long = clock.nowMs()) = armedRecording.onAutoRejected(meetingKey, nowMs)
-    fun disarmArmedForAccountChange() = armedRecording.clearForAccountChange()
+    fun disarmArmedForAccountChange() { armedJudgementJob?.cancel(); armedJudgementJob = null; armedRecording.clearForAccountChange() }
 
     /** 上次成功讀到的本機行程快照；未授權或撤銷後一律 null，不顯示舊行程。 */
     fun calendarSnapshot(): CalendarSnapshot? = calendarCoordinator.snapshot()

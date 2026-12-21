@@ -73,6 +73,13 @@ import {
   CallJudgementResult,
   CallJudgementResultSchema,
 } from "../gen/ts/missy/v2/call_judgement_pb.js";
+import {
+  CalendarEventJudgementRequestSchema,
+  CalendarEventJudgementResponseSchema,
+  CalendarEventJudgementResultSchema,
+  CalendarEventVerdict,
+  CalendarEventVerdictSchema,
+} from "../gen/ts/missy/v2/calendar_event_judgement_pb.js";
 
 /**
  * proto JSON 的列舉是全名（DRAFT_ASSIGNMENT_TARGET_EXISTING_DEAL），
@@ -870,4 +877,70 @@ test("通話判斷回應只有結果列舉：業務、私人、不確定，沒�
   assert.equal(CallJudgementResult.BUSINESS, 1);
   assert.equal(CallJudgementResult.PERSONAL, 2);
   assert.equal(CallJudgementResult.UNCERTAIN, 3);
+});
+
+test("行程判斷請求只帶標題與時間，回應只有 occurrence_key 與 verdict，列舉三種結果", () => {
+  const vector = read("calendar-event-judgement.json");
+  assert.deepEqual(vector.endpoint as Record<string, unknown>, {
+    method: "POST",
+    path: "/v1/calendar/event-judgements",
+    auth: "bearer_session",
+    body: "proto_json",
+    success_status: 200,
+  });
+  assert.deepEqual(vector.limits as Record<string, unknown>, { max_events: 30, max_examples: 20 });
+  const expect = vector.expect as Record<string, unknown>;
+
+  const request = fromJson(CalendarEventJudgementRequestSchema, vector.request as JsonValue);
+  assert.equal(request.events.length, 2);
+  assert.equal(request.events[0]?.occurrenceKey, "work|ev1|0");
+  assert.equal(request.events[0]?.title, "晴禾選品・五店擴點討論");
+  assert.equal(request.events[0]?.startMs, 1797559200000n);
+  assert.equal(request.events[0]?.endMs, 1797562800000n);
+  assert.equal(request.examples.length, 2);
+  assert.equal(request.examples[0]?.record, true);
+  assert.equal(request.examples[1]?.record, false);
+  const requestJson = toJson(CalendarEventJudgementRequestSchema, request) as Record<string, JsonValue>;
+  assert.deepEqual(Object.keys(requestJson).sort(), expect["request_fields"]);
+  const eventJson = (requestJson["events"] as Record<string, JsonValue>[])[0] ?? {};
+  assert.deepEqual(Object.keys(eventJson).sort(), expect["event_fields"]);
+  const exampleJson = (requestJson["examples"] as Record<string, JsonValue>[])[0] ?? {};
+  assert.deepEqual(Object.keys(exampleJson).sort(), expect["example_fields"]);
+  const requestRaw = JSON.stringify(requestJson);
+  for (const forbidden of ["attendee", "location", "description", "calendarName", "calendar_name"]) {
+    assert.equal(requestRaw.includes(forbidden), false, `請求不得帶 ${forbidden}`);
+  }
+  assert.ok(equals(CalendarEventJudgementRequestSchema, request, fromJson(CalendarEventJudgementRequestSchema, requestJson)));
+
+  const cases = vector.cases as readonly { verdict: string; meaning: string }[];
+  assert.equal(cases.length, expect["verdict_count"]);
+  const meanings: string[] = [];
+  for (const entry of cases) {
+    const verdict = fromEnum(CalendarEventVerdict, entry.verdict, "CALENDAR_EVENT_VERDICT_");
+    assert.ok(typeof verdict === "number", `${entry.verdict} 不是契約裡的結果`);
+    const result = create(CalendarEventJudgementResultSchema, { occurrenceKey: "work|ev1|0", verdict });
+    const response = create(CalendarEventJudgementResponseSchema, { results: [result] });
+    const json = toJson(CalendarEventJudgementResponseSchema, response) as Record<string, JsonValue>;
+    assert.deepEqual(Object.keys(json), ["results"]);
+    const resultJson = (json["results"] as Record<string, JsonValue>[])[0] ?? {};
+    assert.deepEqual(Object.keys(resultJson).sort(), expect["result_fields"]);
+    assert.equal(resultJson["verdict"], entry.verdict);
+    assert.equal("reason" in resultJson, false);
+    assert.ok(equals(CalendarEventJudgementResponseSchema, response, fromJson(CalendarEventJudgementResponseSchema, json)));
+    meanings.push(entry.meaning);
+  }
+  assert.deepEqual(meanings.sort(), ["business", "not_business", "uncertain"]);
+  assert.deepEqual(
+    CalendarEventVerdictSchema.values.filter((value) => value.number !== 0).map((value) => value.name).sort(),
+    ["CALENDAR_EVENT_VERDICT_BUSINESS", "CALENDAR_EVENT_VERDICT_NOT_BUSINESS", "CALENDAR_EVENT_VERDICT_UNCERTAIN"],
+  );
+  assert.equal(CalendarEventVerdict.BUSINESS, 1);
+  assert.equal(CalendarEventVerdict.NOT_BUSINESS, 2);
+  assert.equal(CalendarEventVerdict.UNCERTAIN, 3);
+  assert.equal(expect["has_attendees"], false);
+  assert.equal(expect["has_location"], false);
+  assert.equal(expect["has_description"], false);
+  assert.equal(expect["has_calendar_name"], false);
+  assert.equal(expect["missing_key_is_uncertain"], true);
+  assert.equal(expect["unknown_key_ignored"], true);
 });

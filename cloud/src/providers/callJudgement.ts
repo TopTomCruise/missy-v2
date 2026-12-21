@@ -1,3 +1,10 @@
+import {
+  decodeEventJudgementAnswers,
+  encodeEventJudgementBody,
+  type CalendarEventJudgementInputEvent,
+  type CalendarEventJudgementInputExample,
+  type CalendarEventJudgementItemResult,
+} from "../calendarEventJudgement";
 import { CALL_JUDGEMENT_QUESTIONS, decideCallJudgement, usageTokensOf, type CallJudgementOutcome } from "../callJudgement";
 import type { TokenUsage } from "../draftProtocol";
 import type { Ephemeral } from "../ephemeral";
@@ -18,9 +25,21 @@ export interface CallJudgementRequest {
   readonly audio: Ephemeral<Uint8Array>;
 }
 
+export interface EventJudgementRequest {
+  readonly workspaceId: WorkspaceId;
+  readonly traceId: TraceId;
+  readonly events: readonly CalendarEventJudgementInputEvent[];
+  readonly examples: readonly CalendarEventJudgementInputExample[];
+}
+
+export type EventJudgementResult =
+  | { readonly ok: true; readonly value: readonly CalendarEventJudgementItemResult[]; readonly usage?: TokenUsage }
+  | { readonly ok: false; readonly failure: CallJudgementFailure; readonly usage?: TokenUsage };
+
 export interface CallJudgementClient {
   readonly configured: boolean;
   judge(input: CallJudgementRequest): Promise<CallJudgementResult>;
+  judgeEvents(input: EventJudgementRequest): Promise<EventJudgementResult>;
 }
 
 export interface FakeCallJudgementOptions {
@@ -31,6 +50,13 @@ export interface FakeCallJudgementOptions {
   readonly delayMs?: number;
   readonly usage?: TokenUsage;
   readonly configured?: boolean;
+  readonly eventResults?: readonly CalendarEventJudgementItemResult[] | CallJudgementFailure;
+  readonly judgeEvents?: (
+    input: EventJudgementRequest,
+  ) =>
+    | readonly CalendarEventJudgementItemResult[]
+    | CallJudgementFailure
+    | Promise<readonly CalendarEventJudgementItemResult[] | CallJudgementFailure>;
 }
 
 const FAILURES: ReadonlySet<string> = new Set<CallJudgementFailure>([
@@ -41,6 +67,12 @@ const FAILURES: ReadonlySet<string> = new Set<CallJudgementFailure>([
 
 function isFailure(value: CallJudgementOutcome | CallJudgementFailure): value is CallJudgementFailure {
   return FAILURES.has(value);
+}
+
+function isEventFailure(
+  value: readonly CalendarEventJudgementItemResult[] | CallJudgementFailure,
+): value is CallJudgementFailure {
+  return typeof value === "string" && FAILURES.has(value);
 }
 
 async function sleep(ms: number): Promise<void> {
@@ -70,6 +102,26 @@ export function createFakeCallJudgementClient(
       return {
         ok: true,
         value: result,
+        ...(options.usage === undefined ? {} : { usage: options.usage }),
+      };
+    },
+    async judgeEvents(input) {
+      await sleep(options.delayMs ?? 0);
+      const outcome =
+        options.judgeEvents === undefined
+          ? (options.eventResults ??
+            input.events.map((event) => ({ occurrenceKey: event.occurrenceKey, verdict: "uncertain" as const })))
+          : await options.judgeEvents(input);
+      if (isEventFailure(outcome)) {
+        return {
+          ok: false,
+          failure: outcome,
+          ...(options.usage === undefined ? {} : { usage: options.usage }),
+        };
+      }
+      return {
+        ok: true,
+        value: outcome,
         ...(options.usage === undefined ? {} : { usage: options.usage }),
       };
     },
@@ -187,6 +239,36 @@ export function createGeminiCallJudgementClient(
         const tokens = usageTokensOf(parsed);
         const answers = record(parsed)?.["answers"];
         return { ok: true, value: decideCallJudgement(answers), ...usageOf(tokens) };
+      }
+      await response.body?.cancel().catch(() => undefined);
+      if (
+        response.status === 400 ||
+        response.status === 413 ||
+        response.status === 415 ||
+        response.status === 422
+      ) {
+        return { ok: false, failure: "input_rejected" };
+      }
+      return { ok: false, failure: "upstream_unavailable" };
+    },
+    async judgeEvents(input) {
+      if (!configured) return { ok: false, failure: "not_configured" };
+      const body = encodeEventJudgementBody(endpoint.model, input.events, input.examples);
+      const outcome = await upstreamFetch(fetchImpl, url, { method: "POST", headers, body }, policy);
+      if (!outcome.ok) return { ok: false, failure: "upstream_unavailable" };
+      const response = outcome.response;
+      if (response.status === 200) {
+        if (outcome.bodyText === undefined) return { ok: false, failure: "upstream_unavailable" };
+        let parsed: unknown;
+        try {
+          parsed = JSON.parse(outcome.bodyText) as unknown;
+        } catch {
+          return { ok: false, failure: "upstream_unavailable" };
+        }
+        const tokens = usageTokensOf(parsed);
+        const results = decodeEventJudgementAnswers(input.events, record(parsed)?.["answers"]);
+        if (results === null) return { ok: false, failure: "upstream_unavailable", ...usageOf(tokens) };
+        return { ok: true, value: results, ...usageOf(tokens) };
       }
       await response.body?.cancel().catch(() => undefined);
       if (
