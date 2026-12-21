@@ -9,7 +9,7 @@ import {
   type FakeCallJudgementOptions,
 } from "./callJudgement";
 import { createFakeLlmClient, type FakeLlmOptions } from "./llm";
-import { createOpendesignLlmClient } from "./opendesign";
+import { createOpenkodoLlmClient } from "./openkodo";
 import { createFakeSttClient, createSonioxSttClient, type FakeSttOptions } from "./stt";
 import { ZdrEndpoint, whitelistedSpecs, type ProviderKind } from "./zdr";
 
@@ -49,8 +49,8 @@ export function createProviders(env: Env, fetchImpl?: typeof fetch): Providers {
       apiKey: requiredKey(env.SONIOX_API_KEY, "SONIOX_API_KEY"),
       ...(fetchImpl === undefined ? {} : { fetch: fetchImpl }),
     }),
-    llm: createOpendesignLlmClient(endpointOf("llm"), {
-      apiKey: requiredKey(env.OPENDESIGN_API_KEY, "OPENDESIGN_API_KEY"),
+    llm: createOpenkodoLlmClient(endpointOf("llm"), {
+      apiKey: requiredKey(env.OPENKODO_API_KEY, "OPENKODO_API_KEY"),
       ...(fetchImpl === undefined ? {} : { fetch: fetchImpl }),
     }),
     // 沒設定 GEMINI_API_KEY 不會讓其他供應商建立失敗；只有通話判斷端點回明確的未設定錯誤。

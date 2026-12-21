@@ -14,7 +14,7 @@ const SECRET_NAMES = [
   "GOOGLE_OAUTH_CLIENT_SECRET",
   "GMAIL_TOKEN_ENCRYPTION_KEY",
   "SONIOX_API_KEY",
-  "OPENDESIGN_API_KEY",
+  "OPENKODO_API_KEY",
   "GEMINI_API_KEY",
 ] as const;
 
@@ -95,6 +95,12 @@ describe("cloudflare.config.ts 宣告 Worker 需要的設定", () => {
   // 漏宣告就是部署後所有人 Google 登入都 403（fail closed 生效），這條把它擋在 CI。
   it.each(["local", "staging"])("%s 模式：Google 登入白名單有宣告，且只從 secret 取值", (mode) => {
     expect(workerBindings(mode).ALLOWED_GOOGLE_EMAILS?.type).toBe("secret");
+  });
+
+  it.each(["local", "staging"])("%s 模式：只宣告清單內的設定，沒有殘留第二套供應商金鑰", (mode) => {
+    expect(Object.keys(workerBindings(mode)).sort()).toEqual(
+      [...REQUIRED_BINDING_NAMES, "ALLOWED_GOOGLE_EMAILS"].sort(),
+    );
   });
 
   it("staging 的 ENV 是寫死的 staging", () => {

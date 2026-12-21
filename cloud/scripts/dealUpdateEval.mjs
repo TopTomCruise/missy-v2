@@ -1,14 +1,14 @@
 #!/usr/bin/env node
 /**
  * 更新狀況（票 #222）真模型評測：吃全合成案例 JSON，透過正式路徑的
- * `createOpendesignLlmClient(...).dealUpdate` 跑一次真模型，記錄漏掉、誤判、延遲與用量。
+ * `createOpenkodoLlmClient(...).dealUpdate` 跑一次真模型，記錄漏掉、誤判、延遲與用量。
  *
- * 本次不自動在 CI 跑，也不讀金鑰檔；需要明確設定環境變數 OPENDESIGN_API_KEY。
+ * 本次不自動在 CI 跑，也不讀金鑰檔；需要明確設定環境變數 OPENKODO_API_KEY。
  * 用法：
- *   OPENDESIGN_API_KEY=... node cloud/scripts/dealUpdateEval.mjs [--out report.md] [--json result.json] [--case pause-01] [--category no_suggestion] [--max-tokens 30000]
+ *   OPENKODO_API_KEY=... node cloud/scripts/dealUpdateEval.mjs [--out report.md] [--json result.json] [--case pause-01] [--category no_suggestion] [--max-tokens 30000]
  *
  * 預估費用：10 個合成案例每個約 1,300–1,900 prompt tokens、最多 400 completion tokens，
- * 總計約 1.5–2.3 萬 tokens；金額依 opendesign 現行 deepseek-v4.1-flash 費率換算，--max-tokens 封頂。
+ * 總計約 1.5–2.3 萬 tokens；金額依 OpenKodo 現行 deepseek-v4.1-flash-1214 費率換算，--max-tokens 封頂。
  */
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
@@ -199,7 +199,7 @@ export function formatDealUpdateEvalMarkdown(run, meta) {
     "# 更新狀況（票 #222）真模型評測報告",
     "",
     `- 執行時間：${meta.runAtIso}`,
-    `- 模型：\`${meta.model}\`（正式路徑 \`createOpendesignLlmClient(...).dealUpdate\`）`,
+    `- 模型：\`${meta.model}\`（正式路徑 \`createOpenkodoLlmClient(...).dealUpdate\`）`,
     `- 指令：\`${meta.command}\``,
     `- Token：prompt ${summary.tokens.promptTokens} / completion ${summary.tokens.completionTokens} / total ${summary.tokens.totalTokens}（上限 ${meta.maxTotalTokens}）`,
     `- 延遲：平均 ${summary.latency.avgMs} ms／P50 ${summary.latency.p50Ms} ms／P95 ${summary.latency.p95Ms} ms／最慢 ${summary.latency.maxMs} ms`,
@@ -229,7 +229,7 @@ function usage() {
       "  --max-tokens <n>    累計 token 上限（預設 30000）",
       "  --help              顯示說明",
       "",
-      "需要環境變數 OPENDESIGN_API_KEY（只從環境變數讀，不輸出金鑰）。",
+      "需要環境變數 OPENKODO_API_KEY（只從環境變數讀，不輸出金鑰）。",
     ].join("\n") + "\n",
   );
 }
@@ -252,9 +252,9 @@ async function main() {
     usage();
     return;
   }
-  const apiKey = process.env.OPENDESIGN_API_KEY;
+  const apiKey = process.env.OPENKODO_API_KEY;
   if (typeof apiKey !== "string" || apiKey.trim().length === 0) {
-    process.stderr.write("缺少環境變數 OPENDESIGN_API_KEY（只從環境變數讀取，不讀金鑰檔）。\n");
+    process.stderr.write("缺少環境變數 OPENKODO_API_KEY（只從環境變數讀取，不讀金鑰檔）。\n");
     process.exit(2);
   }
   if (!Number.isFinite(options.maxTokens) || options.maxTokens < 1) throw new Error("--max-tokens 必須是正整數");
@@ -262,13 +262,13 @@ async function main() {
   const { createServer } = await import("vite");
   const server = await createServer({ root: CLOUD_ROOT, configFile: false, server: { middlewareMode: true }, appType: "custom", logLevel: "error" });
   try {
-    const { createOpendesignLlmClient } = await server.ssrLoadModule("/src/providers/opendesign.ts");
+    const { createOpenkodoLlmClient } = await server.ssrLoadModule("/src/providers/openkodo.ts");
     const { whitelistedSpecs, ZdrEndpoint } = await server.ssrLoadModule("/src/providers/zdr.ts");
     const fixture = await loadDealUpdateEvalFixture();
     const spec = whitelistedSpecs().find((candidate) => candidate.kind === "llm");
     if (!spec) throw new Error("ZDR 白名單缺少 LLM endpoint");
     const endpoint = ZdrEndpoint.approve(spec);
-    const client = createOpendesignLlmClient(endpoint, { apiKey });
+    const client = createOpenkodoLlmClient(endpoint, { apiKey });
     const command = ["node cloud/scripts/dealUpdateEval.mjs", ...argv].join(" ");
     const run = await runDealUpdateEval(client, fixture, {
       maxTotalTokens: options.maxTokens,

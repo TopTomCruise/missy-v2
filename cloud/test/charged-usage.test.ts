@@ -2,7 +2,7 @@ import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 
 import { SummarizeFailure } from "../../contract/gen/ts/missy/v2/summarization_pb.js";
-import { createOpendesignLlmClient } from "../src/providers/opendesign";
+import { createOpenkodoLlmClient } from "../src/providers/openkodo";
 import { createFakeProviders } from "../src/providers/index";
 import { whitelistedSpecs, ZdrEndpoint, type ZdrSpec } from "../src/providers/zdr";
 import {
@@ -46,10 +46,10 @@ function replyBody(workspace: string, todo: TodoJson, clientMutationId: string):
   };
 }
 
-/** 正式 opendesign adapter ＋ 本機假串流：內容解析不出來，但每一輪都回報 total_tokens 350。 */
+/** 正式 OpenKodo adapter ＋ 本機假串流：內容解析不出來，但每一輪都回報 total_tokens 350。 */
 function chargedMalformedModel(usagePerCall = 350) {
   const calls: number[] = [];
-  const llm = createOpendesignLlmClient(
+  const llm = createOpenkodoLlmClient(
     ZdrEndpoint.approve(whitelistedSpecs().find((spec) => spec.kind === "llm") as ZdrSpec),
     {
       apiKey: "fake",
@@ -197,7 +197,7 @@ function sseBody(round: RoundScript): string {
 /** 依序把 [rounds] 當成每一輪的上游；用完就一直回一個沒有用量的 DONE。 */
 function scriptedModel(rounds: readonly RoundScript[], attempts = Math.max(1, rounds.length)) {
   const calls: number[] = [];
-  const llm = createOpendesignLlmClient(
+  const llm = createOpenkodoLlmClient(
     ZdrEndpoint.approve(whitelistedSpecs().find((spec) => spec.kind === "llm") as ZdrSpec),
     {
       apiKey: "fake",

@@ -1,6 +1,6 @@
 /**
  * 更新狀況（票 #222）的模型協定：輸入限制、prompt 與逐項解析。
- * 不含任何資料庫或網路存取；正式模型路徑（providers/opendesign.ts）與評測腳本共用這一份。
+ * 不含任何資料庫或網路存取；正式模型路徑（providers/openkodo.ts）與評測腳本共用這一份。
  * 模型的輸出是不可信資料：原句必須真的出現在輸入裡，目標必須屬於這一案，其餘只丟那一項。
  */
 import { MAX_DEAL_FACT_CHARS, MAX_SOURCE_EXCERPT_CHARS, estimateTextTokens } from "./draftProtocol";

@@ -1,13 +1,13 @@
 #!/usr/bin/env node
 /**
- * 會後草稿評測：吃一份「逐字稿行＋會議時間」JSON，跑一次真的 opendesign，
+ * 會後草稿評測：吃一份「逐字稿行＋會議時間」JSON，跑一次真的 OpenKodo，
  * 印出耗時、用量、各區塊數量與被丟掉的原因。
  *
  * 這個檔案刻意直接 import 正式路徑的 `draftProtocol.ts`：prompt、行號查表、
  * 逐項解析與 production 是同一份程式，不在評測腳本裡另外複製。
  *
  * 用法：
- *   OPENDESIGN_API_KEY=... node cloud/scripts/draftEval.mjs meeting.json [--show] [--source phone_call]
+ *   OPENKODO_API_KEY=... node cloud/scripts/draftEval.mjs meeting.json [--show] [--source phone_call]
  *
  * 金鑰只從環境變數讀，不寫入任何輸出。worker 不應執行這支腳本，也不應讀取金鑰。
  */
@@ -152,7 +152,7 @@ async function streamOnce(endpoint, apiKey, system, user) {
       method: "POST",
       headers: { authorization: `Bearer ${apiKey}`, "content-type": "application/json" },
       body: JSON.stringify({
-        model: "deepseek-v4.1-flash",
+        model: "deepseek-v4.1-flash-1214",
         messages: [
           { role: "system", content: system },
           { role: "user", content: user },
@@ -244,9 +244,9 @@ async function main() {
     usage();
     process.exit(2);
   }
-  const apiKey = process.env.OPENDESIGN_API_KEY;
+  const apiKey = process.env.OPENKODO_API_KEY;
   if (typeof apiKey !== "string" || apiKey.length === 0) {
-    process.stderr.write("缺少 OPENDESIGN_API_KEY（只從環境變數讀）\n");
+    process.stderr.write("缺少 OPENKODO_API_KEY（只從環境變數讀）\n");
     process.exit(2);
   }
   const spec = whitelistedSpecs().find((candidate) => candidate.kind === "llm");

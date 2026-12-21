@@ -35,13 +35,16 @@ export type {
 /** 摘要與 MEDDIC 只保留一句短摘錄；待辦與待查的引用不帶摘錄（local_source.proto）。 */
 export { MAX_DEAL_FACTS, MAX_SOURCE_EXCERPT_CHARS } from "../draftProtocol";
 
+/** `model_config` 是上游 401／403：金鑰或模型設定有誤，不是暫時故障，不重試。 */
+export type LlmFailure = SummarizeFailure | "model_config";
+
 export type LlmResult<T> =
   | { readonly ok: true; readonly value: T; readonly usage?: TokenUsage }
   /**
    * 失敗時也帶用量：上游已經回報 `usage` 的那些呼叫，錢已經花了，
    * 帳本要照實記（票 #164 退修）。只有整段都沒有回報用量時才是 `undefined`。
    */
-  | { readonly ok: false; readonly failure: SummarizeFailure; readonly usage?: TokenUsage };
+  | { readonly ok: false; readonly failure: LlmFailure; readonly usage?: TokenUsage };
 
 export interface DraftRequest {
   readonly workspaceId: WorkspaceId;
@@ -108,7 +111,7 @@ export interface LlmClient {
 }
 
 export interface FakeLlmOptions {
-  readonly failure?: SummarizeFailure;
+  readonly failure?: LlmFailure;
   readonly usage?: TokenUsage;
   readonly delayMs?: number;
   readonly plan?: DraftPlan;
