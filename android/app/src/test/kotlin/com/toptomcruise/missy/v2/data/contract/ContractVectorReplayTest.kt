@@ -5,6 +5,8 @@ import com.toptomcruise.missy.v2.data.undo
 import com.toptomcruise.missy.v2.data.seedLegacyWrite
 import com.google.protobuf.Message
 import com.toptomcruise.missy.v2.AttachmentState
+import com.toptomcruise.missy.v2.CallJudgementResponse
+import com.toptomcruise.missy.v2.CallJudgementResult
 import com.toptomcruise.missy.v2.CreateDraftRequest
 import com.toptomcruise.missy.v2.Draft
 import com.toptomcruise.missy.v2.FieldOwner
@@ -385,6 +387,40 @@ class ContractVectorReplayTest {
             .setClientMutationId("cm_vector_rewrite")
             .build()
         assertEquals(golden, parseOf<RewriteLetterRequest>(JSONObject(ProtoJson.write(written))))
+    }
+
+    /**
+     * 票 #233／#239：通話判斷端點與回應只有 result 一個欄位；三種結果與契約向量一致。
+     */
+    @Test
+    fun `call-judgement-result：端點與回應只有 result，三種結果跨端一致`() {
+        val vector = vector("call-judgement.json")
+        val endpoint = vector.getJSONObject("endpoint")
+        assertEquals("POST", endpoint.getString("method"))
+        assertEquals("/v1/recordings/:recordingId/call-judgement", endpoint.getString("path"))
+        assertEquals("bearer_session", endpoint.getString("auth"))
+        val expect = vector.getJSONObject("expect")
+        val cases = vector.getJSONArray("cases")
+        val seen = mutableListOf<CallJudgementResult>()
+        for (index in 0 until cases.length()) {
+            val wire = cases.getJSONObject(index).getString("result")
+            val response = parseOf<CallJudgementResponse>(JSONObject().put("result", wire))
+            seen += response.result
+            val json = JSONObject(ProtoJson.write(response))
+            assertEquals(listOf("result"), json.keys().asSequence().toList())
+            assertEquals(wire, json.getString("result"))
+        }
+        assertEquals(
+            setOf(
+                CallJudgementResult.CALL_JUDGEMENT_RESULT_BUSINESS,
+                CallJudgementResult.CALL_JUDGEMENT_RESULT_PERSONAL,
+                CallJudgementResult.CALL_JUDGEMENT_RESULT_UNCERTAIN,
+            ),
+            seen.toSet(),
+        )
+        assertEquals(3, expect.getInt("result_count"))
+        assertFalse(expect.getBoolean("has_probabilities"))
+        assertFalse(expect.getBoolean("has_reason"))
     }
 
     private fun parseTerms(vector: JSONObject): List<com.toptomcruise.missy.v2.RememberedTerm> {

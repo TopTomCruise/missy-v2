@@ -1,5 +1,6 @@
 package com.toptomcruise.missy.v2.data.handoff
 
+import com.toptomcruise.missy.v2.data.db.Call_judgement
 import com.toptomcruise.missy.v2.data.db.Handoff_receipt
 import com.toptomcruise.missy.v2.data.db.Recording_segment
 import com.toptomcruise.missy.v2.data.db.Recording_session
@@ -7,6 +8,7 @@ import com.toptomcruise.missy.v2.data.db.Vault
 import com.toptomcruise.missy.v2.data.domain.CallDirection
 import com.toptomcruise.missy.v2.data.domain.CallLabels
 import com.toptomcruise.missy.v2.data.domain.Retention
+import com.toptomcruise.missy.v2.data.judgement.CallJudgementOutcome
 import com.toptomcruise.missy.v2.data.recording.segmentDigest
 import com.toptomcruise.missy.v2.data.time.Clock
 import com.toptomcruise.missy.v2.data.upload.ProcessingCoordinator
@@ -51,13 +53,20 @@ class CallHandoffStore(
     private val ownership: HandoffOwnership,
 ) {
     fun accept(handoff: Handoff, open: (String) -> InputStream?): CallHandoffResult =
-        accept(handoff, open, verifiedCallerName = null)
+        accept(handoff, open, verifiedCallerName = null, verifiedPhoneNumber = null)
 
     /**
      * 票 #182：[verifiedCallerName] 只來自助手 PR #170 的已核實欄位，且只在
      * AUDIO 電話交接時寫進同交易的 call_label；未核實、缺名或非電話一律留空。
+     * 票 #233：[verifiedPhoneNumber] 是 PR #171 的已核實號碼，只用來比對本機聯絡人；
+     * 命中就在同一個交易記成聯絡人，號碼本身不寫進 Vault、檔名或日誌。
      */
-    fun accept(handoff: Handoff, open: (String) -> InputStream?, verifiedCallerName: String?): CallHandoffResult {
+    fun accept(
+        handoff: Handoff,
+        open: (String) -> InputStream?,
+        verifiedCallerName: String?,
+        verifiedPhoneNumber: String? = null,
+    ): CallHandoffResult {
         if (handoff.kind == HandoffKind.METADATA_ONLY) {
             // 沒有音訊可整理：回 stored 讓助手收掉那一份，V2 不留空場次。
             return CallHandoffResult.NoAudio
@@ -153,7 +162,22 @@ class CallHandoffStore(
                     counterpart_name = if (handoff.kind == HandoffKind.AUDIO) CallLabels.cleanName(verifiedCallerName) else null,
                 )
             }
-            vault.storeCallHandoff(session, segments, receipt(handoff.handoffId, STATUS_STORED, recordingId, null), callLabel)
+            val contactJudgement = if (
+                verifiedPhoneNumber != null &&
+                handoff.kind == HandoffKind.AUDIO &&
+                (handoff.sourceKind == HandoffSource.PHONE_INCOMING || handoff.sourceKind == HandoffSource.PHONE_OUTGOING) &&
+                vault.hasSavedContactPhone(verifiedPhoneNumber)
+            ) {
+                Call_judgement(
+                    recording_id = recordingId,
+                    result = CallJudgementOutcome.CONTACT.name,
+                    judged_at = clock.nowMs(),
+                    manual_private_at = null,
+                )
+            } else {
+                null
+            }
+            vault.storeCallHandoff(session, segments, receipt(handoff.handoffId, STATUS_STORED, recordingId, null), callLabel, contactJudgement)
         } catch (failure: Exception) {
             // 交易沒成立就當沒收過：刪掉段檔，回可重試的拒收原因。
             cleanup(directory)

@@ -144,6 +144,10 @@ data class DraftCardUi(
     val handled: Boolean,
     val callLabel: CallLabelUi? = null,
     val meetingTitle: String? = null,
+    /** 票 #233：判斷結果是私人（只有草稿卡／頁顯示「可能是私人」）。 */
+    val personalCall: Boolean = false,
+    /** 票 #233：助手交來的通話草稿，才有「這是私人通話」入口。 */
+    val callDraft: Boolean = false,
 )
 
 /**
@@ -370,6 +374,8 @@ data class DraftUi(
     val meetingTitle: String? = null,
     /** 本機 Vault 有這一場的 recording_session；同步草稿沒有本機場次時為 false（換手機）。 */
     val localSession: Boolean = true,
+    val personalCall: Boolean = false,
+    val callDraft: Boolean = false,
 )
 
 /**

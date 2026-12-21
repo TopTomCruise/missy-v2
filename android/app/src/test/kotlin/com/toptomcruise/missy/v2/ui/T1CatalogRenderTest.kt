@@ -106,9 +106,12 @@ class T1CatalogRenderTest {
         T1StateId.C10 -> "等網路中"
         T1StateId.D0 -> "會後草稿好了"
         T1StateId.D1 -> "會後草稿好了"
+        T1StateId.D1B -> "可能是私人"
         T1StateId.D1X -> "看全文"
         T1StateId.D1P -> "逐項處理"
         T1StateId.D2 -> "待查"
+        T1StateId.D2B -> "可能是私人"
+        T1StateId.D2M -> "這是私人通話"
         T1StateId.D2W -> "正在送出"
         T1StateId.D3 -> "確認無誤"
         T1StateId.D3S -> "你補的"
@@ -302,6 +305,9 @@ class T1CatalogRenderTest {
     fun d1() = render(T1StateId.D1)
 
     @Test
+    fun d1b() = render(T1StateId.D1B)
+
+    @Test
     fun d1x() = render(T1StateId.D1X)
 
     @Test
@@ -309,6 +315,12 @@ class T1CatalogRenderTest {
 
     @Test
     fun d2() = render(T1StateId.D2)
+
+    @Test
+    fun d2b() = render(T1StateId.D2B)
+
+    @Test
+    fun d2m() = render(T1StateId.D2M)
 
     @Test
     fun d2w() = render(T1StateId.D2W)

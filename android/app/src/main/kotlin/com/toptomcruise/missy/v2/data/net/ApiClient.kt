@@ -1,6 +1,7 @@
 package com.toptomcruise.missy.v2.data.net
 
 import com.toptomcruise.missy.v2.BrandAssignmentResult
+import com.toptomcruise.missy.v2.CallJudgementResponse
 import com.toptomcruise.missy.v2.BrandFactMutationResult
 import com.toptomcruise.missy.v2.DealList
 import com.toptomcruise.missy.v2.DealMutationResult
@@ -62,6 +63,9 @@ interface CloudApi {
         rememberedTermsHeader: String,
     ): SegmentUploadResponse
     suspend fun transcription(recordingId: String): TranscriptionJob
+    /** `POST /v1/recordings/{recordingId}/call-judgement`：body 是第一段原始 WAV，只回三種結果之一。 */
+    suspend fun judgeCall(recordingId: String, audio: ByteArray): CallJudgementResponse =
+        throw ApiException("unsupported_action", 400, "這個版本還不能判斷通話")
     suspend fun createDraft(
         recordingId: String,
         brandId: String,
@@ -132,6 +136,15 @@ class ApiClient(
     private val audioMedia = "application/octet-stream".toMediaType()
     /** 草稿與改寫要等模型串流整場會議；其他請求維持原本的 180 秒。 */
     private val longReadHttp = http.newBuilder().readTimeout(300, TimeUnit.SECONDS).build()
+    /**
+     * 票 #233：判斷請求的總期限 20 秒（連線到讀完整份回應），且不跟隨任何轉址。
+     * 只套在這一個請求；其他 API 的逾時與轉址行為不變。
+     */
+    private val judgementHttp = http.newBuilder()
+        .callTimeout(JUDGEMENT_DEADLINE_MS, TimeUnit.MILLISECONDS)
+        .followRedirects(false)
+        .followSslRedirects(false)
+        .build()
 
     override suspend fun devSession(workspaceId: String): String = withContext(Dispatchers.IO) {
         val body = JSONObject().put("workspaceId", workspaceId).put("deviceId", deviceId.deviceId())
@@ -176,6 +189,26 @@ class ApiClient(
     override suspend fun transcription(recordingId: String): TranscriptionJob = withContext(Dispatchers.IO) {
         val response = execute(request("/v1/recordings/$recordingId/transcription").get())
         TranscriptionJob.newBuilder().also { ProtoJson.parseInto(response, it) }.build()
+    }
+
+    override suspend fun judgeCall(recordingId: String, audio: ByteArray): CallJudgementResponse = withContext(Dispatchers.IO) {
+        // 只帶第一段原始音檔與既有登入憑證；不帶姓名、號碼、聯絡人或時間範圍標頭。
+        val startedAtNs = System.nanoTime()
+        val response = try {
+            execute(
+                request("/v1/recordings/$recordingId/call-judgement").post(audio.toRequestBody(audioMedia)),
+                judgementHttp,
+            )
+        } catch (failure: ApiException) {
+            // OkHttp 的總期限取消讀取時可能丟一般 IOException；整通已走到 20 秒期限就一律算逾時。
+            if (!failure.isTimeout && failure.code == ApiException.CODE_NETWORK &&
+                System.nanoTime() - startedAtNs >= JUDGEMENT_DEADLINE_MS * 1_000_000L - 250_000_000L
+            ) {
+                throw ApiException.timeout(failure)
+            }
+            throw failure
+        }
+        CallJudgementResponse.newBuilder().also { ProtoJson.parseInto(response, it) }.build()
     }
 
     override suspend fun createDraft(
@@ -336,16 +369,28 @@ class ApiClient(
         val response = try {
             client.newCall(request).execute()
         } catch (failure: IOException) {
-            throw ApiException.network(failure)
+            throw ioFailure(failure)
         }
-        response.use {
-            val text = it.body?.string().orEmpty()
-            // 延長或過期都在這個邊界決定；斷網與登入失敗不會走到這裡。
-            sent?.let { token -> sessions?.observed(token, it.code, it.header(SESSION_HEADER)) }
-            if (!it.isSuccessful) throw parseError(it.code, text)
-            return text
+        return try {
+            response.use {
+                val text = it.body?.string().orEmpty()
+                // 延長或過期都在這個邊界決定；斷網與登入失敗不會走到這裡。
+                sent?.let { token -> sessions?.observed(token, it.code, it.header(SESSION_HEADER)) }
+                if (!it.isSuccessful) throw parseError(it.code, text)
+                text
+            }
+        } catch (failure: IOException) {
+            // 總期限可能在讀回應本文時到點（判斷請求的 20 秒涵蓋整份回應）；一樣記成逾時。
+            throw ioFailure(failure)
         }
     }
+
+    private fun ioFailure(failure: IOException): ApiException =
+        if (failure is java.net.SocketTimeoutException || failure is java.io.InterruptedIOException) {
+            ApiException.timeout(failure)
+        } else {
+            ApiException.network(failure)
+        }
 
     private fun parseError(status: Int, text: String): ApiException {
         val error = runCatching { JSONObject(text).getJSONObject("error") }.getOrNull()
@@ -371,6 +416,9 @@ class ApiClient(
         ?: ApiException.DEFAULT_PROCESSING_RETRY_MS
 
     companion object {
+        /** 判斷請求的總期限：連線到讀完整份回應；只套在 call-judgement。 */
+        const val JUDGEMENT_DEADLINE_MS = 20_000L
+
         private const val BEARER = "Bearer "
 
         /** 分段上傳可能等上游 STT；讀取逾時放寬，連線仍要快速失敗。 */

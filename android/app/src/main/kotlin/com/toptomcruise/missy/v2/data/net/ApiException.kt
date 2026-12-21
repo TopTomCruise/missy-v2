@@ -8,6 +8,8 @@ class ApiException(
     val resetsAt: String? = null,
     /** `mutation_in_progress` 時雲端說多久之後可以重送；其他情形沒意義。 */
     val retryAfterMs: Long = DEFAULT_PROCESSING_RETRY_MS,
+    /** 用戶端等不到回應（讀取／呼叫逾時）：判斷要記成逾時，不是一般斷網。 */
+    val timedOut: Boolean = false,
 ) : Exception(message) {
     /** 5xx、上游暫時不可用、斷網與「還在處理」才重試；4xx 重送一百次也不會成功。 */
     val retryable: Boolean
@@ -22,6 +24,7 @@ class ApiException(
 
     val isQuota: Boolean get() = code == "quota_exceeded" || status == 429
     val isUnauthorized: Boolean get() = status == 401 || code == "unauthorized"
+    val isTimeout: Boolean get() = timedOut || code == "timeout" || status == 504
 
     companion object {
         /** 斷網是整台手機的事：佇列要整批停下來，不是只停某個實體。 */
@@ -38,6 +41,9 @@ class ApiException(
 
         fun network(cause: Throwable): ApiException =
             ApiException(CODE_NETWORK, 0, cause.message ?: "沒有網路", null)
+
+        fun timeout(cause: Throwable): ApiException =
+            ApiException(CODE_NETWORK, 0, cause.message ?: "回應逾時", null, timedOut = true)
     }
 }
 

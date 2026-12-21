@@ -130,15 +130,7 @@ object RetentionCleanup {
             for (segment in vault.segments(session.recording_id)) {
                 if (segment.audio_removed == 1L) continue
                 runCatching { File(segment.file_path).delete() }
-                vault.updateSegment(
-                    recordingId = session.recording_id,
-                    index = segment.idx.toInt(),
-                    state = segment.state,
-                    attempts = segment.attempts.toInt(),
-                    failure = segment.failure,
-                    transcribedAt = segment.transcribed_at,
-                    audioRemoved = true,
-                )
+                vault.markSegmentAudioRemoved(session.recording_id, segment.idx.toInt())
             }
             File(filesDir, "recordings/${session.recording_id}").deleteRecursively()
             // 交接進來的場次放在帳號目錄底下（票 #181）：同一個保留期，一起清掉。
