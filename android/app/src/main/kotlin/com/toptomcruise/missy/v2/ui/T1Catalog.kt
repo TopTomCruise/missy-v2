@@ -153,7 +153,11 @@ internal fun catalogUi(id: T1StateId): T1Ui {
                 T1StateId.S27, T1StateId.S27H, T1StateId.S27U,
                 T1StateId.K1, T1StateId.K2,
             ) -> T1Screen.Deal
-            id in setOf(T1StateId.K4, T1StateId.K5, T1StateId.K6, T1StateId.K7, T1StateId.K8, T1StateId.K9, T1StateId.K10, T1StateId.K17, T1StateId.K18) -> T1Screen.Deal
+            id in setOf(
+                T1StateId.K4, T1StateId.K5, T1StateId.K6, T1StateId.K7, T1StateId.K8, T1StateId.K9, T1StateId.K10,
+                T1StateId.K17, T1StateId.K18, T1StateId.K20, T1StateId.K21, T1StateId.K22, T1StateId.K23,
+                T1StateId.K24, T1StateId.K25, T1StateId.K26, T1StateId.K27,
+            ) -> T1Screen.Deal
             id == T1StateId.G2 || id == T1StateId.G4 -> T1Screen.Settings
             id in setOf(T1StateId.CAL10, T1StateId.CAL11, T1StateId.CAL12, T1StateId.CAL13) -> T1Screen.Settings
             id == T1StateId.ARM_A1 || id == T1StateId.ARM_A2 -> T1Screen.Home
@@ -800,6 +804,14 @@ private fun contactEditorFixture(id: T1StateId): ContactEditorView? {
         name = "林彥廷", phone = "0912-345-678", lineName = "彥廷 Lin", email = "lin@qinghe.example",
         selectedBrandIds = listOf("brand_qinghe", "brand_qinghe_life"), dirty = true,
     )
+    val reviewed = base.copy(
+        name = "林彥廷", phone = "0912-345-678", lineName = "彥廷 Lin", email = "lin@qinghe.example",
+        company = "晴禾選品股份有限公司", title = "採購經理", companyPhone = "02-2712-3456",
+        phoneExtension = "208", taxId = "24567891",
+        origin = com.toptomcruise.missy.v2.data.contact.ContactOrigin.CARD,
+        selectedBrandIds = listOf("brand_qinghe"), dirty = true,
+        scan = CardScanView(CardScanPhase.REVIEW, source = CardScanSource.PICKER, progress = 1f),
+    )
     return when (id) {
         T1StateId.K4 -> base.copy(problems = listOf(ContactProblem.NAME_REQUIRED, ContactProblem.CONTACT_METHOD_REQUIRED))
         T1StateId.K5 -> filled.copy(
@@ -828,6 +840,18 @@ private fun contactEditorFixture(id: T1StateId): ContactEditorView? {
             saveError = "沒有網路，連上後再試",
             dirty = true,
         )
+        T1StateId.K20 -> base.copy(scan = CardScanView(CardScanPhase.SOURCE))
+        T1StateId.K21 -> base.copy(scan = CardScanView(CardScanPhase.RECOGNIZING, source = CardScanSource.PICKER, progress = 0.64f))
+        T1StateId.K22 -> reviewed
+        T1StateId.K23 -> base.copy(scan = CardScanView(CardScanPhase.FAILED, source = CardScanSource.PICKER))
+        T1StateId.K24 -> base.copy(scan = CardScanView(CardScanPhase.UNREADABLE, source = CardScanSource.PICKER))
+        T1StateId.K25 -> base.copy(scan = CardScanView(CardScanPhase.PERMISSION_DENIED))
+        T1StateId.K26 -> base.copy(
+            problems = listOf(ContactProblem.NAME_REQUIRED, ContactProblem.CONTACT_METHOD_REQUIRED),
+            dirty = true,
+            scan = CardScanView(CardScanPhase.REVIEW, source = CardScanSource.PICKER, progress = 1f, imagePath = "catalog-blank", noFieldsRecognized = true),
+        )
+        T1StateId.K27 -> reviewed.copy(leaveConfirm = true)
         else -> null
     }
 }

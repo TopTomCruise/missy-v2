@@ -225,6 +225,14 @@ class T1CatalogRenderTest {
         T1StateId.K17 -> "新光茶飲"
         T1StateId.K18 -> "沒有網路，連上後再試"
         T1StateId.K19 -> "還沒有品牌"
+        T1StateId.K20 -> "自己輸入"
+        T1StateId.K21 -> "辨識名片中"
+        T1StateId.K22 -> "核對名片"
+        T1StateId.K23 -> "辨識沒有成功"
+        T1StateId.K24 -> "這張照片讀不到"
+        T1StateId.K25 -> "沒有相機權限"
+        T1StateId.K26 -> "沒有認出欄位，可以自己填"
+        T1StateId.K27 -> "離開核對？"
         T1StateId.ARM_A1 -> "今天有行程要勾選"
         T1StateId.ARM_A2 -> "待錄中"
         T1StateId.ARM_B1 -> "啟用待錄"
@@ -727,6 +735,15 @@ class T1CatalogRenderTest {
 
     @Test
     fun k19() = render(T1StateId.K19)
+
+    @Test fun k20() = render(T1StateId.K20)
+    @Test fun k21() = render(T1StateId.K21)
+    @Test fun k22() = render(T1StateId.K22)
+    @Test fun k23() = render(T1StateId.K23)
+    @Test fun k24() = render(T1StateId.K24)
+    @Test fun k25() = render(T1StateId.K25)
+    @Test fun k26() = render(T1StateId.K26)
+    @Test fun k27() = render(T1StateId.K27)
 
     @Test
     fun d5QuickRepliesKeepOneLineAt130() {

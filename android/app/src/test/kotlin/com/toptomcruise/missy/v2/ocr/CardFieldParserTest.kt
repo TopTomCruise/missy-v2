@@ -120,3 +120,35 @@ class CardFieldParserTest {
         assertEquals("02-2345-6789 12", fields.phone?.value, "原候選保留待確認")
     }
 }
+
+class CardFieldParserTicket192Test {
+    private fun lines(vararg text: String) = text.map { CardOcrLine(it, 0.9f) }
+
+    @Test fun `S-192 LINE 名稱與統編標籤會取出候選值`() {
+        val fields = CardFieldParser.parse(lines(
+            "晴禾選品股份有限公司",
+            "林彥廷",
+            "採購經理",
+            "手機 0912-345-678",
+            "電話 02-2712-3456 分機 208",
+            "LINE 彥廷 Lin",
+            "Email lin@qinghe.example",
+            "統編 24567891",
+        ))
+        assertEquals("彥廷 Lin", fields.lineName?.value)
+        assertEquals("24567891", fields.taxId?.value)
+        assertEquals("208", fields.extension?.value)
+    }
+
+    @Test fun `S-192 沒標 LINE 或統編時留空不猜`() {
+        val fields = CardFieldParser.parse(lines(
+            "林彥廷",
+            "採購經理",
+            "手機 0912-345-678",
+            "Email lin@qinghe.example",
+            "網站 www.qinghe.example",
+        ))
+        assertNull(fields.lineName)
+        assertNull(fields.taxId)
+    }
+}

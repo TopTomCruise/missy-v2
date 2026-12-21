@@ -133,6 +133,14 @@ class T1Presenter(
 
     var requestMicrophone: () -> Unit = {}
     var requestNotifications: (() -> Unit)? = null
+    /** 票 #192：名片掃描的系統邊界（權限、相機、選照片、設定）；測試注入替身。 */
+    internal var cardRecognizer: suspend (Context, android.net.Uri) -> com.toptomcruise.missy.v2.ocr.CardOcrResult = { ctx, uri ->
+        com.toptomcruise.missy.v2.ocr.CardOcrEngine.recognize(ctx, uri)
+    }
+    var requestCardCamera: () -> Unit = {}
+    var requestCardPhotoPicker: () -> Unit = {}
+    var openCardCameraSettings: () -> Unit = {}
+
     private var notificationAsked = false
     private var micDenied = false
     /** 剛按完登出所有裝置：回到登入畫面時多一句說明，開始登入或登入完成就收掉。 */
@@ -252,6 +260,8 @@ class T1Presenter(
         notify = { notice(it) },
         notifyUndo = { message, id -> noticeWithUndo(message, id) },
         clearUndoNotice = { id -> clearUndoNotice(id) },
+        context = context,
+        recognizeCard = { uri -> cardRecognizer(context, uri) },
     )
 
     init {
@@ -2582,6 +2592,41 @@ class T1Presenter(
     override fun showExistingContact() = contactEditor.showExisting()
 
     override fun dismissExistingContact() = contactEditor.dismissExisting()
+
+    override fun openContactCardScan() = contactEditor.openScanSource()
+
+    override fun dismissContactCardScanSource() = contactEditor.dismissScanSource()
+
+    override fun requestContactCardCamera() {
+        val phase = _ui.value.contactEditor?.scan?.phase
+        if (phase == CardScanPhase.SOURCE || phase == CardScanPhase.PERMISSION_DENIED) requestCardCamera()
+    }
+
+    override fun requestContactCardPhoto() {
+        val phase = _ui.value.contactEditor?.scan?.phase
+        if (phase == CardScanPhase.SOURCE || phase == CardScanPhase.PERMISSION_DENIED || phase == CardScanPhase.UNREADABLE) {
+            requestCardPhotoPicker()
+        }
+    }
+
+    override fun openContactCardCameraSettings() = openCardCameraSettings()
+
+    override fun useManualContactInput() = contactEditor.useManualInput()
+
+    override fun retryContactCardRecognition() = contactEditor.retryRecognition()
+
+    fun finishCardCameraPermission(granted: Boolean) {
+        if (granted) requestCardCamera() else contactEditor.showCameraPermissionDenied()
+    }
+
+    fun finishCardCameraCapture(success: Boolean, photoPath: String?) =
+        contactEditor.finishCameraCapture(success, photoPath)
+
+    fun finishCardPhotoPick(uri: Uri?) = contactEditor.finishPhotoPick(uri)
+
+    fun resumeCardCameraAfterSettings() {
+        if (_ui.value.contactEditor?.scan?.phase == CardScanPhase.PERMISSION_DENIED) requestCardCamera()
+    }
 
     /** 信稿收件人選單與存回：草稿未確認品牌時回 null，只留直接打字。 */
     private fun buildMailContacts(draftView: DraftView?): MailContactsView? {

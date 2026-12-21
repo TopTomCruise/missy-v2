@@ -2,6 +2,7 @@ package com.toptomcruise.missy.v2
 
 import android.Manifest
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -10,6 +11,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.IntentSenderRequest
+import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import com.toptomcruise.missy.v2.data.AppContainer
 import com.toptomcruise.missy.v2.data.auth.GmailAuthorization
@@ -17,6 +19,7 @@ import com.toptomcruise.missy.v2.data.platform.ArmedNotifier
 import com.toptomcruise.missy.v2.data.platform.DraftNotifier
 import com.toptomcruise.missy.v2.data.platform.ReminderNotifier
 import com.toptomcruise.missy.v2.designsystem.MissyTheme
+import com.toptomcruise.missy.v2.ocr.CardOcrFiles
 import com.toptomcruise.missy.v2.ui.DraftTab
 import com.toptomcruise.missy.v2.ui.T1AccountHost
 import com.toptomcruise.missy.v2.ui.T1Presenter
@@ -27,6 +30,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
+import java.io.File
 import kotlin.coroutines.resume
 
 /** T1 的唯一入口；畫面只透過 T1Presenter 讀寫 MissyRepository。 */
@@ -52,6 +56,20 @@ class MainActivity : ComponentActivity() {
     private val armedNotifications = registerForActivityResult(ActivityResultContracts.RequestPermission()) {
         presenter.finishArmedPermission()
     }
+    /** 票 #192：名片掃描的相機暫存檔與系統相機／選照片結果。 */
+    private var pendingCardCameraFile: File? = null
+    private val cardCameraPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        presenter.finishCardCameraPermission(granted)
+    }
+    private val takePictureResult = registerForActivityResult(ActivityResultContracts.TakePicture()) { success ->
+        val file = pendingCardCameraFile
+        pendingCardCameraFile = null
+        if (!success) file?.let(CardOcrFiles::delete)
+        presenter.finishCardCameraCapture(success, if (success) file?.absolutePath else null)
+    }
+    private val cardPhotoPicker = registerForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+        presenter.finishCardPhotoPick(uri)
+    }
     /** Google 同意畫面（StartIntentSenderForResult）回來；只有這趟等待中的授權收得到。 */
     private var gmailAuthContinuation: CancellableContinuation<Intent?>? = null
     private val gmailAuthorizationResult = registerForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { result ->
@@ -70,6 +88,20 @@ class MainActivity : ComponentActivity() {
         presenter.requestCalendarPermission = { calendarPermission.launch(Manifest.permission.READ_CALENDAR) }
         presenter.requestArmedMicrophone = { armedMicrophone.launch(Manifest.permission.RECORD_AUDIO) }
         presenter.requestArmedNotifications = { armedNotifications.launch(Manifest.permission.POST_NOTIFICATIONS) }
+        presenter.requestCardCamera = {
+            if (checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) {
+                launchCardCamera()
+            } else {
+                cardCameraPermission.launch(Manifest.permission.CAMERA)
+            }
+        }
+        presenter.requestCardPhotoPicker = {
+            runCatching { cardPhotoPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
+                .onFailure { presenter.finishCardPhotoPick(null) }
+        }
+        presenter.openCardCameraSettings = {
+            startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", packageName, null)))
+        }
         presenter.requestGoogleSignIn = {
             scope.launch {
                 val failure = container.auth.signInWithGoogle(this@MainActivity)
@@ -147,6 +179,25 @@ class MainActivity : ComponentActivity() {
         presenter.refreshCallHelper()
         // 票 #257：被系統殺掉後重開，先成功重讀行事曆才恢復待錄待命與排程。
         presenter.refreshArmedOnForeground()
+        // 票 #192：從系統設定開好相機權限回來，直接繼續拍照。
+        if (checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) {
+            presenter.resumeCardCameraAfterSettings()
+        }
+    }
+
+    private fun launchCardCamera() {
+        val file = runCatching { CardOcrFiles.createTempCardFile(this) }.getOrNull()
+        if (file == null) {
+            presenter.finishCardCameraCapture(false, null)
+            return
+        }
+        pendingCardCameraFile?.let(CardOcrFiles::delete)
+        pendingCardCameraFile = file
+        runCatching { takePictureResult.launch(CardOcrFiles.uriFor(this, file)) }.onFailure {
+            CardOcrFiles.delete(file)
+            pendingCardCameraFile = null
+            presenter.finishCardCameraCapture(false, null)
+        }
     }
 
     private fun openDraftFromNotification(intent: Intent?) {

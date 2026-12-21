@@ -25,6 +25,8 @@ internal object FictionalCardImages {
             "手機 0912 345 678",
             "電話 +886 2 5555 0101",
             "Email david.chen@xingye.example",
+            "LINE david.chen",
+            "統編 24567891",
             "網站 www.xingye.example",
             "地址 台北市信義區範例路 100 號",
         ),

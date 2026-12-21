@@ -1,6 +1,9 @@
 package com.toptomcruise.missy.v2.ui
 
 import android.app.Application
+import android.graphics.Bitmap
+import android.graphics.Color
+import android.net.Uri
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
@@ -19,6 +22,7 @@ import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextReplacement
@@ -54,9 +58,17 @@ import com.toptomcruise.missy.v2.data.state.MissyRepository
 import com.toptomcruise.missy.v2.data.testDatabase
 import com.toptomcruise.missy.v2.data.upload.ProcessingCoordinator
 import com.toptomcruise.missy.v2.data.upload.SegmentUploader
+import com.toptomcruise.missy.v2.ocr.CardImageLoader
+import com.toptomcruise.missy.v2.ocr.CardOcrErrorCode
+import com.toptomcruise.missy.v2.ocr.CardOcrException
+import com.toptomcruise.missy.v2.ocr.CardOcrField
+import com.toptomcruise.missy.v2.ocr.CardOcrFields
+import com.toptomcruise.missy.v2.ocr.CardOcrFiles
+import com.toptomcruise.missy.v2.ocr.CardOcrResult
 import com.toptomcruise.missy.v2.designsystem.MissyTheme
 import com.toptomcruise.missy.v2.letterParagraph
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
@@ -77,6 +89,8 @@ import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowLog
+import java.io.File
+import java.io.FileOutputStream
 import java.time.Duration
 import java.time.Instant
 import java.time.ZoneId
@@ -280,7 +294,7 @@ class ContactUiJourneyTest {
     // ---------------------------------------------------------------- 2. 新增表單
 
     @Test
-    fun 加聯絡人直接開手動新增頁_先四欄與更多欄位_沒有掃描照片入口() {
+    fun 加聯絡人先四欄與更多欄位_有掃描名片次要按鈕() {
         seedDeal(dealId, brandId, "晴禾選品", "五店擴點")
         seedDeal("deal_anniv", brandLife, "晴禾生活", "週年活動")
         openDeal()
@@ -288,9 +302,10 @@ class ContactUiJourneyTest {
         clickTag("contact-add")
         awaitTag("contact-editor")
         awaitText("新增聯絡人")
-        assertFalse("不出現拍照", textExists("拍照"))
-        assertFalse("不出現選照片", textExists("選照片"))
-        assertFalse("不出現掃描名片", textExists("掃描名片"))
+        assertFalse("拍照收在掃描名片裡", textExists("拍照"))
+        assertFalse("選照片收在掃描名片裡", textExists("選照片"))
+        assertTrue("票 #192 入口是掃描名片次要按鈕", textExists("掃描名片"))
+        awaitTag("contact-scan-card")
         assertEquals("先只顯示四欄", 4, compose.onAllNodes(hasSetTextAction()).fetchSemanticsNodes().size)
         assertTrue(textExists("姓名"))
         assertTrue(textExists("手機"))
@@ -1603,6 +1618,547 @@ class ContactUiJourneyTest {
         presenter.bind(repoA)
         compose.waitForIdle()
         assertTrue("換回甲不重開舊草稿", presenter.ui.value.contactEditor == null)
+    }
+
+
+    // ---------------------------------------------------------------- 票 #192 掃描名片
+
+    private fun cardResult(
+        name: String? = "林彥廷",
+        company: String? = "晴禾選品股份有限公司",
+        title: String? = "採購經理",
+        mobile: String? = "0912-345-678",
+        phone: String? = "02-2712-3456",
+        extension: String? = "208",
+        lineName: String? = "彥廷 Lin",
+        email: String? = "lin@qinghe.example",
+        taxId: String? = "24567891",
+    ) = CardOcrResult(
+        lines = emptyList(),
+        fields = CardOcrFields(
+            name = name?.let { CardOcrField(it, 0.9f) },
+            company = company?.let { CardOcrField(it, 0.9f) },
+            title = title?.let { CardOcrField(it, 0.9f) },
+            phone = phone?.let { CardOcrField(it, 0.9f) },
+            mobile = mobile?.let { CardOcrField(it, 0.9f) },
+            extension = extension?.let { CardOcrField(it, 0.9f) },
+            lineName = lineName?.let { CardOcrField(it, 0.9f) },
+            email = email?.let { CardOcrField(it, 0.9f) },
+            taxId = taxId?.let { CardOcrField(it, 0.9f) },
+        ),
+        elapsedMs = 12,
+        engineLoadMs = 0,
+    )
+
+    private fun writeCardPhoto(name: String = "fictional-card.png", bytes: ByteArray? = null): File {
+        val dir = File(context.cacheDir, "card-test-fixtures").apply { mkdirs() }
+        val file = File(dir, name)
+        if (bytes != null) {
+            file.writeBytes(bytes)
+        } else {
+            val bitmap = Bitmap.createBitmap(480, 270, Bitmap.Config.ARGB_8888).apply { eraseColor(Color.WHITE) }
+            FileOutputStream(file).use { out -> bitmap.compress(Bitmap.CompressFormat.PNG, 100, out) }
+            bitmap.recycle()
+        }
+        return file
+    }
+
+    private fun fixturePngBytes(name: String): ByteArray {
+        val dir = File(context.cacheDir, "card-test-fixtures").apply { mkdirs() }
+        return File(dir, name).also { file ->
+            val bitmap = Bitmap.createBitmap(480, 270, Bitmap.Config.ARGB_8888).apply { eraseColor(Color.WHITE) }
+            FileOutputStream(file).use { out -> bitmap.compress(Bitmap.CompressFormat.PNG, 100, out) }
+            bitmap.recycle()
+        }.readBytes()
+    }
+
+    private fun ocrCacheFiles(): List<File> = File(context.cacheDir, "ocr-card").listFiles().orEmpty().filter { it.isFile }
+    private fun ocrNames(): String = ocrCacheFiles().joinToString(",") { it.name }
+
+    private fun openAddAndScanSheet() {
+        openDeal()
+        awaitTag("contact-add")
+        clickTag("contact-add")
+        awaitTag("contact-editor")
+        clickTag("contact-scan-card")
+        awaitTag("card-scan-source")
+    }
+
+    private fun awaitScan(phase: CardScanPhase) {
+        awaitPresenter { presenter.ui.value.contactEditor?.scan?.phase == phase }
+        compose.waitForIdle()
+    }
+
+    @Test
+    fun 掃描名片_選照片預填九欄_改一欄前不寫入_儲存後品牌頁看到() {
+        seedDeal(dealId, brandId, "晴禾選品", "五店擴點")
+        openAddAndScanSheet()
+        assertTrue(textExists("拍照"))
+        assertTrue(textExists("選照片"))
+        assertTrue(textExists("自己輸入"))
+        presenter.cardRecognizer = { _, _ -> cardResult() }
+        val photo = writeCardPhoto()
+        presenter.finishCardPhotoPick(Uri.fromFile(photo))
+        awaitScan(CardScanPhase.REVIEW)
+        awaitText("核對名片")
+        awaitTag("card-scan-preview")
+        assertEquals("核對名片顯示全部九欄", 9, compose.onAllNodes(hasSetTextAction()).fetchSemanticsNodes().size)
+        val values = editableTexts()
+        assertTrue(values.containsAll(listOf(
+            "林彥廷", "0912-345-678", "彥廷 Lin", "lin@qinghe.example",
+            "晴禾選品股份有限公司", "採購經理", "02-2712-3456", "208", "24567891",
+        )))
+        assertFalse("沒按儲存前不寫入任何聯絡人", vault.allContacts().any())
+        assertNull("候選值不寫進本機草稿", vault.setting("contact_editor_draft"))
+        assertFalse("畫面不暗示統編查過或驗證過", listOf("查詢", "驗證", "已查").any { textExists(it) })
+
+        field(5).performTextReplacement("採購部經理")
+        compose.waitForIdle()
+        clickTag("contact-save")
+        awaitPresenter { presenter.ui.value.contactEditor == null }
+        val saved = vault.allContacts().single()
+        assertEquals("林彥廷", saved.name)
+        assertEquals("採購部經理", saved.title)
+        assertEquals("晴禾選品股份有限公司", saved.company)
+        assertEquals("24567891", saved.taxId)
+        assertEquals("彥廷 Lin", saved.lineName)
+        assertEquals("0912-345-678", saved.phone)
+        assertEquals("02-2712-3456", saved.companyPhone)
+        assertEquals("208", saved.phoneExtension)
+        assertEquals("lin@qinghe.example", saved.email)
+        assertEquals(listOf(brandId), saved.brandIds)
+        assertEquals("名片來源記為 CARD", com.toptomcruise.missy.v2.data.contact.ContactOrigin.CARD, saved.origin)
+        assertTrue("存檔後刪掉暫存照片：${ocrNames()}", ocrCacheFiles().isEmpty())
+
+        presenter.openBrand(brandId)
+        awaitText("林彥廷")
+        awaitTag("contact-card:${saved.id}")
+        awaitText("0912-***-678")
+        assertFalse("品牌頁不露電話全碼", textExists("0912-345-678"))
+        assertTrue("整條路不送雲端", api.sentMutations.isEmpty() && api.uploads.isEmpty())
+    }
+
+    @Test
+    fun 辨識中顯示進度可取消不卡住_取消後刪暫存照回編輯頁() {
+        seedDeal(dealId, brandId, "晴禾選品", "五店擴點")
+        openAddAndScanSheet()
+        val gate = CompletableDeferred<CardOcrResult>()
+        var cancelled = false
+        presenter.cardRecognizer = { _, _ ->
+            try {
+                gate.await()
+            } finally {
+                cancelled = true
+            }
+        }
+        val photo = writeCardPhoto()
+        presenter.finishCardPhotoPick(Uri.fromFile(photo))
+        awaitScan(CardScanPhase.RECOGNIZING)
+        awaitTag("card-scan-recognizing")
+        assertTrue(textExists("辨識名片中"))
+        assertTrue(textExists("只在手機上"))
+        val progress = compose.onNodeWithTag("card-scan-progress").fetchSemanticsNode()
+            .config.getOrNull(SemanticsProperties.ProgressBarRangeInfo)
+        assertNotNull("辨識中要有進度", progress)
+        assertTrue("進度要在 0 與 1 之間", progress!!.current > 0f && progress.current < 1f)
+        assertTrue(textExists("取消"))
+        assertTrue(textExists("改成自己輸入"))
+
+        clickTag("card-scan-cancel")
+        awaitPresenter { presenter.ui.value.contactEditor?.scan == null }
+        awaitPresenter { cancelled }
+        compose.waitForIdle()
+        assertTrue("取消後回到聯絡人編輯", textExists("新增聯絡人"))
+        assertTrue("取消辨識刪暫存照：${ocrNames()}", ocrCacheFiles().isEmpty())
+        assertTrue("取消不寫任何聯絡人", vault.allContacts().isEmpty())
+    }
+
+    @Test
+    fun 辨識失敗照實說_可再試一次也可自己輸入() {
+        seedDeal(dealId, brandId, "晴禾選品", "五店擴點")
+        openAddAndScanSheet()
+        presenter.cardRecognizer = { _, _ -> throw CardOcrException(CardOcrErrorCode.INFERENCE_FAILED, "失敗") }
+        val photo = writeCardPhoto()
+        presenter.finishCardPhotoPick(Uri.fromFile(photo))
+        awaitScan(CardScanPhase.FAILED)
+        awaitTag("card-scan-state")
+        assertTrue(textExists("辨識沒有成功"))
+        assertTrue(textExists("再試一次"))
+        assertTrue(textExists("自己輸入"))
+
+        presenter.cardRecognizer = { _, _ -> cardResult() }
+        clickTag("card-scan-retry")
+        awaitScan(CardScanPhase.REVIEW)
+        awaitText("核對名片")
+        assertTrue(editableTexts().contains("林彥廷"))
+    }
+
+    @Test
+    fun 辨識失敗可改成自己輸入_照樣手動存() {
+        seedDeal(dealId, brandId, "晴禾選品", "五店擴點")
+        openAddAndScanSheet()
+        presenter.cardRecognizer = { _, _ -> throw CardOcrException(CardOcrErrorCode.MODEL_UNAVAILABLE, "模型") }
+        val photo = writeCardPhoto()
+        presenter.finishCardPhotoPick(Uri.fromFile(photo))
+        awaitScan(CardScanPhase.FAILED)
+        clickTag("card-scan-manual")
+        awaitPresenter { presenter.ui.value.contactEditor?.scan == null }
+        compose.waitForIdle()
+        assertTrue("手動表單還在", textExists("新增聯絡人"))
+        assertTrue("改手動刪暫存照：${ocrNames()}", ocrCacheFiles().isEmpty())
+        field(0).performTextReplacement("手動王")
+        field(1).performTextReplacement("0912-111-222")
+        clickTag("contact-save")
+        awaitPresenter { presenter.ui.value.contactEditor == null }
+        assertEquals("手動王", vault.allContacts().single().name)
+    }
+
+    @Test
+    fun 完全沒認出欄位_留空顯示未辨識提示_可手動填寫儲存() {
+        seedDeal(dealId, brandId, "晴禾選品", "五店擴點")
+        openAddAndScanSheet()
+        presenter.cardRecognizer = { _, _ -> cardResult(null, null, null, null, null, null, null, null, null) }
+        val photo = writeCardPhoto()
+        presenter.finishCardPhotoPick(Uri.fromFile(photo))
+        awaitScan(CardScanPhase.REVIEW)
+        awaitTag("card-scan-no-fields")
+        assertTrue(textExists("沒有認出欄位，可以自己填"))
+        assertTrue("空欄提示未辨識", textExists("未辨識"))
+        assertTrue("九欄都是空的，不猜值", editableTexts().all { it.isEmpty() })
+        compose.onAllNodesWithTag("contact-save")[0].assertIsNotEnabled()
+        field(0).performTextReplacement("林彥廷")
+        field(1).performTextReplacement("0912-345-678")
+        compose.waitForIdle()
+        compose.onAllNodesWithTag("contact-save")[0].assertIsEnabled()
+        clickTag("contact-save")
+        awaitPresenter { presenter.ui.value.contactEditor == null }
+        val saved = vault.allContacts().single()
+        assertEquals("林彥廷", saved.name)
+        assertNull("沒認出的 Email 不被猜到", saved.email)
+        assertNull("沒認出的 LINE 不被猜到", saved.lineName)
+    }
+
+    @Test
+    fun 相機權限被拒_說清楚原因_可到設定或改選照片或自己輸入() {
+        seedDeal(dealId, brandId, "晴禾選品", "五店擴點")
+        openAddAndScanSheet()
+        var settingsOpened = false
+        presenter.openCardCameraSettings = { settingsOpened = true }
+        presenter.requestCardCamera = { presenter.finishCardCameraPermission(false) }
+        clickTag("card-scan-camera")
+        awaitScan(CardScanPhase.PERMISSION_DENIED)
+        awaitText("沒有相機權限")
+        assertTrue(textExists("到設定開啟"))
+        assertTrue(textExists("選照片"))
+        assertTrue(textExists("自己輸入"))
+        clickTag("card-scan-settings")
+        assertTrue("到設定開啟有真的動作", settingsOpened)
+
+        var pickerOpened = false
+        val photo = writeCardPhoto()
+        presenter.cardRecognizer = { _, _ -> cardResult() }
+        presenter.requestCardPhotoPicker = {
+            pickerOpened = true
+            presenter.finishCardPhotoPick(Uri.fromFile(photo))
+        }
+        clickTag("card-scan-photo")
+        assertTrue("選照片有真的開系統選取", pickerOpened)
+        awaitScan(CardScanPhase.REVIEW)
+        awaitText("核對名片")
+    }
+
+    @Test
+    fun 相機權限被拒_不改選照片也能改成自己輸入() {
+        seedDeal(dealId, brandId, "晴禾選品", "五店擴點")
+        openAddAndScanSheet()
+        presenter.requestCardCamera = { presenter.finishCardCameraPermission(false) }
+        clickTag("card-scan-camera")
+        awaitScan(CardScanPhase.PERMISSION_DENIED)
+        clickTag("card-scan-manual")
+        awaitPresenter { presenter.ui.value.contactEditor?.scan == null }
+        compose.waitForIdle()
+        field(0).performTextReplacement("手動陳")
+        field(1).performTextReplacement("0912-222-333")
+        clickTag("contact-save")
+        awaitPresenter { presenter.ui.value.contactEditor == null }
+        assertEquals("手動陳", vault.allContacts().single().name)
+    }
+
+    @Test
+    fun 照片壞掉或不是圖片_不閃退說讀不到_可重選或自己輸入() {
+        seedDeal(dealId, brandId, "晴禾選品", "五店擴點")
+        openAddAndScanSheet()
+        presenter.cardRecognizer = { _, uri -> CardImageLoader.decode(context, uri); cardResult() }
+        val broken = writeCardPhoto("not-image.jpg", "這不是圖片".toByteArray())
+        presenter.finishCardPhotoPick(Uri.fromFile(broken))
+        awaitScan(CardScanPhase.UNREADABLE)
+        awaitText("這張照片讀不到")
+        assertTrue(textExists("重選照片"))
+        assertTrue(textExists("自己輸入"))
+        assertTrue("讀不到的照片立刻刪掉：${ocrNames()}", ocrCacheFiles().isEmpty())
+
+        val good = writeCardPhoto("good-card.png")
+        presenter.requestCardPhotoPicker = { presenter.finishCardPhotoPick(Uri.fromFile(good)) }
+        clickTag("card-scan-photo")
+        awaitScan(CardScanPhase.REVIEW)
+        awaitText("核對名片")
+    }
+
+    @Test
+    fun 照片讀不到改成自己輸入_可手動存() {
+        seedDeal(dealId, brandId, "晴禾選品", "五店擴點")
+        openAddAndScanSheet()
+        presenter.cardRecognizer = { _, uri -> CardImageLoader.decode(context, uri); cardResult() }
+        val broken = writeCardPhoto("broken.jpg", byteArrayOf(0xFF.toByte(), 0xD8.toByte(), 0x00, 0x12))
+        presenter.finishCardPhotoPick(Uri.fromFile(broken))
+        awaitScan(CardScanPhase.UNREADABLE)
+        clickTag("card-scan-manual")
+        awaitPresenter { presenter.ui.value.contactEditor?.scan == null }
+        compose.waitForIdle()
+        field(0).performTextReplacement("手動李")
+        field(1).performTextReplacement("0912-333-444")
+        clickTag("contact-save")
+        awaitPresenter { presenter.ui.value.contactEditor == null }
+        assertEquals("手動李", vault.allContacts().single().name)
+    }
+
+    @Test
+    fun 未存變更離開先問_離開核對提示照片會刪_繼續保留_放棄刪照不寫入() {
+        seedDeal(dealId, brandId, "晴禾選品", "五店擴點")
+        seedDeal("deal_anniv", brandLife, "晴禾生活", "週年活動")
+        openAddAndScanSheet()
+        presenter.cardRecognizer = { _, _ -> cardResult() }
+        val photo = writeCardPhoto()
+        presenter.finishCardPhotoPick(Uri.fromFile(photo))
+        awaitScan(CardScanPhase.REVIEW)
+        field(5).performTextReplacement("採購部經理")
+        compose.waitForIdle()
+
+        clickTag("contact-cancel")
+        awaitTag("contact-leave-discard")
+        assertTrue(textExists("離開核對？"))
+        assertTrue(textExists("還沒儲存的內容會清空，名片照片也會刪除。"))
+        clickTag("contact-leave-continue")
+        compose.waitForIdle()
+        assertEquals("繼續編輯保留改過的字", "採購部經理", editableTexts()[5])
+        assertTrue("繼續編輯不刪照片", ocrCacheFiles().isNotEmpty())
+
+        presenter.openBrand(brandLife)
+        awaitPresenter { presenter.ui.value.contactEditor?.leaveConfirm == true }
+        clickTag("contact-leave-continue")
+        compose.waitForIdle()
+        assertTrue("換頁被攔下，還在核對", textExists("核對名片"))
+
+        compose.runOnUiThread { compose.activity.onBackPressedDispatcher.onBackPressed() }
+        compose.waitForIdle()
+        awaitTag("contact-leave-discard")
+        clickTag("contact-leave-discard")
+        awaitPresenter { presenter.ui.value.contactEditor == null }
+        compose.waitForIdle()
+        assertTrue("放棄不寫入任何聯絡人", vault.allContacts().isEmpty())
+        assertNull("放棄清掉本機草稿", vault.setting("contact_editor_draft"))
+        assertTrue("放棄刪掉暫存照片：${ocrNames()}", ocrCacheFiles().isEmpty())
+    }
+
+    @Test
+    fun 掃描到既有Email_顯示既有那位不合併_改掉Email才可儲存_改回再停用() {
+        seedDeal(dealId, brandId, "晴禾選品", "五店擴點")
+        val chen = saved(vault.createContact(ContactDraft(
+            name = "陳怡君", brandIds = listOf(brandId), phone = "0922-111-222",
+            email = "chen@qinghe.example", title = "行銷主任", company = "晴禾選品股份有限公司",
+        )))
+        openAddAndScanSheet()
+        presenter.cardRecognizer = { _, _ -> cardResult(name = "陳怡君", company = "晴禾選品股份有限公司", title = "行銷主任", mobile = "0999-000-111", phone = null, extension = null, lineName = null, email = "chen@qinghe.example", taxId = null) }
+        val photo = writeCardPhoto()
+        presenter.finishCardPhotoPick(Uri.fromFile(photo))
+        awaitScan(CardScanPhase.REVIEW)
+        awaitTag("contact-existing-panel")
+        assertTrue(textExists("這個 Email 已有聯絡人"))
+        assertTrue(textExists("看既有聯絡人"))
+        compose.onAllNodesWithTag("contact-save")[0].assertIsNotEnabled()
+        clickTag("contact-existing-view")
+        awaitTag("contact-existing-sheet")
+        val sheetTexts = collectTexts(compose.onAllNodesWithTag("contact-existing-sheet")[0].fetchSemanticsNode())
+        assertTrue("既有聯絡人電話遮罩", sheetTexts.any { normalize(it).contains("0922-***-222") })
+        assertFalse("不露電話全碼", sheetTexts.any { it.contains("0922-111-222") })
+        compose.onNode(hasContentDescription("關閉") and hasClickAction()).performClick()
+        compose.waitForIdle()
+
+        field(3).performTextReplacement("chen.new@qinghe.example")
+        compose.waitForIdle()
+        awaitPresenter { presenter.ui.value.contactEditor?.existing == null }
+        compose.onAllNodesWithTag("contact-save")[0].assertIsEnabled()
+        field(3).performTextReplacement("chen@qinghe.example")
+        compose.waitForIdle()
+        awaitTag("contact-existing-panel")
+        compose.onAllNodesWithTag("contact-save")[0].assertIsNotEnabled()
+        assertEquals("既有聯絡人完全沒被改", chen, vault.contact(chen.id))
+        assertEquals("沒有多建一筆", 1, vault.allContacts().size)
+    }
+
+    @Test
+    fun 掃描到既有手機_顯示既有那位不合併_改掉手機可存成另一位() {
+        seedDeal(dealId, brandId, "晴禾選品", "五店擴點")
+        val chen = saved(vault.createContact(ContactDraft(
+            name = "陳怡君", brandIds = listOf(brandId), phone = "0922-111-222",
+            email = "chen@qinghe.example", title = "行銷主任",
+        )))
+        openAddAndScanSheet()
+        presenter.cardRecognizer = { _, _ -> cardResult(name = "新的林", mobile = "0922-111-222", phone = null, extension = null, lineName = null, email = "new.lin@qinghe.example", taxId = null) }
+        val photo = writeCardPhoto()
+        presenter.finishCardPhotoPick(Uri.fromFile(photo))
+        awaitScan(CardScanPhase.REVIEW)
+        awaitTag("contact-existing-panel")
+        assertTrue(textExists("這個手機已有聯絡人"))
+        compose.onAllNodesWithTag("contact-save")[0].assertIsNotEnabled()
+        field(1).performTextReplacement("0988-777-666")
+        compose.waitForIdle()
+        awaitPresenter { presenter.ui.value.contactEditor?.existing == null }
+        compose.onAllNodesWithTag("contact-save")[0].assertIsEnabled()
+        clickTag("contact-save")
+        awaitPresenter { presenter.ui.value.contactEditor == null }
+        assertEquals("原聯絡人沒被合併或覆蓋", chen, vault.contact(chen.id))
+        assertEquals(2, vault.allContacts().size)
+        assertEquals("0988-777-666", vault.allContacts().first { it.name == "新的林" }.phone)
+    }
+
+    @Test
+    fun 公司名稱與統編可編可存_不驗證不查詢() {
+        seedDeal(dealId, brandId, "晴禾選品", "五店擴點")
+        openAddAndScanSheet()
+        presenter.cardRecognizer = { _, _ -> cardResult() }
+        val photo = writeCardPhoto()
+        presenter.finishCardPhotoPick(Uri.fromFile(photo))
+        awaitScan(CardScanPhase.REVIEW)
+        assertFalse(textExists("查詢"))
+        assertFalse(textExists("驗證"))
+        assertFalse(textExists("已查"))
+        // 公司 index 4、統編 index 8
+        field(4).performTextReplacement("晴禾生活股份有限公司")
+        field(8).performTextReplacement("12345678")
+        compose.waitForIdle()
+        clickTag("contact-save")
+        awaitPresenter { presenter.ui.value.contactEditor == null }
+        val saved = vault.allContacts().single()
+        assertEquals("晴禾生活股份有限公司", saved.company)
+        assertEquals("12345678", saved.taxId)
+        assertTrue("不呼叫雲端查統編", api.sentMutations.isEmpty() && api.uploads.isEmpty())
+    }
+
+    @Test
+    fun 掃描名片日誌不記辨識內容姓名號碼() {
+        seedDeal(dealId, brandId, "晴禾選品", "五店擴點")
+        ShadowLog.clear()
+        openAddAndScanSheet()
+        presenter.cardRecognizer = { _, _ -> cardResult(name = "虛構林", email = "secret.card@qinghe.example", mobile = "0999-888-777", lineName = "秘密 LINE", taxId = "87654321") }
+        val photo = writeCardPhoto()
+        presenter.finishCardPhotoPick(Uri.fromFile(photo))
+        awaitScan(CardScanPhase.REVIEW)
+        clickTag("contact-save")
+        awaitPresenter { presenter.ui.value.contactEditor == null }
+        val logs = ShadowLog.getLogs().map { it.msg.orEmpty() + " " + it.throwable?.toString().orEmpty() }
+        for (secret in listOf("虛構林", "secret.card@qinghe.example", "0999-888-777", "秘密 LINE", "87654321", "晴禾選品股份有限公司")) {
+            assertTrue("日誌不能出現辨識內容 $secret", logs.none { it.contains(secret) })
+        }
+    }
+
+    @Test
+    fun 拍照成功進辨識預填_取消拍照回來源且刪暫存照() {
+        seedDeal(dealId, brandId, "晴禾選品", "五店擴點")
+        openAddAndScanSheet()
+        presenter.cardRecognizer = { _, _ -> cardResult() }
+        val photo = CardOcrFiles.createTempCardFile(context)
+        photo.writeBytes(fixturePngBytes("camera-card.png"))
+        assertNotNull(
+            "FileProvider 有註冊，系統相機才拿得到暫存照 URI",
+            context.packageManager.resolveContentProvider(context.packageName + CardOcrFiles.AUTHORITY_SUFFIX, 0),
+        )
+        presenter.requestCardCamera = { presenter.finishCardCameraCapture(true, photo.absolutePath) }
+        clickTag("card-scan-camera")
+        awaitScan(CardScanPhase.REVIEW)
+        awaitText("核對名片")
+        assertTrue(editableTexts().contains("林彥廷"))
+        clickTag("contact-save")
+        awaitPresenter { presenter.ui.value.contactEditor == null }
+        assertEquals(1, vault.allContacts().size)
+        assertTrue("存檔後刪掉相機暫存照", ocrCacheFiles().isEmpty())
+
+        // 取消拍照（系統相機回 false）→ 回來源面板，暫存檔刪掉。
+        openAddAndScanSheet()
+        val cancelled = CardOcrFiles.createTempCardFile(context)
+        cancelled.writeBytes(byteArrayOf(1, 2, 3))
+        presenter.requestCardCamera = { presenter.finishCardCameraCapture(false, cancelled.absolutePath) }
+        clickTag("card-scan-camera")
+        awaitScan(CardScanPhase.SOURCE)
+        awaitTag("card-scan-source")
+        assertTrue("取消拍照刪暫存照", ocrCacheFiles().isEmpty())
+    }
+
+    @Test
+    fun 修改聯絡人也能掃描名片_儲存更新同一筆() {
+        seedDeal(dealId, brandId, "晴禾選品", "五店擴點")
+        val old = saved(vault.createContact(ContactDraft(
+            name = "舊名字", brandIds = listOf(brandId), phone = "0900-000-001",
+            title = "舊職稱", company = "舊公司", taxId = "11111111",
+        )))
+        openDeal()
+        awaitTag("contact-card:${old.id}")
+        clickTag("contact-card:${old.id}")
+        awaitText("編輯聯絡人")
+        clickTag("contact-scan-card")
+        awaitTag("card-scan-source")
+        presenter.cardRecognizer = { _, _ -> cardResult() }
+        val photo = writeCardPhoto("edit-scan.png")
+        presenter.finishCardPhotoPick(Uri.fromFile(photo))
+        awaitScan(CardScanPhase.REVIEW)
+        awaitText("核對名片")
+        field(5).performTextReplacement("新職稱")
+        compose.waitForIdle()
+        clickTag("contact-save")
+        awaitPresenter { presenter.ui.value.contactEditor == null }
+        val updated = vault.contact(old.id)!!
+        assertEquals("同一筆更新，不多建", 1, vault.allContacts().size)
+        assertEquals("林彥廷", updated.name)
+        assertEquals("新職稱", updated.title)
+        assertEquals("晴禾選品股份有限公司", updated.company)
+        assertEquals("24567891", updated.taxId)
+        assertTrue("存檔後刪掉暫存照", ocrCacheFiles().isEmpty())
+    }
+
+    @Test
+    fun 辨識中登出換帳號_取消不寫入新帳號也不跳提示() {
+        seedDeal(dealId, brandId, "晴禾選品", "五店擴點")
+        openAddAndScanSheet()
+        val gate = CompletableDeferred<CardOcrResult>()
+        presenter.cardRecognizer = { _, _ -> gate.await() }
+        val photo = writeCardPhoto("logout-scan.png")
+        presenter.finishCardPhotoPick(Uri.fromFile(photo))
+        awaitScan(CardScanPhase.RECOGNIZING)
+        presenter.bind(null)
+        compose.waitForIdle()
+        assertNull("登出收起編輯", presenter.ui.value.contactEditor)
+        assertNull("登出不跳提示", presenter.ui.value.notice)
+        assertTrue("登出清掉掃描暫存照", ocrCacheFiles().isEmpty())
+        val vaultB = Vault(testDatabase(), clock, { taipei })
+        val apiB = FakeCloudApi()
+        val repoB = buildRepository(vaultB, apiB, "ws_other")
+        presenter.bind(repoB)
+        compose.waitForIdle()
+        assertNull("換帳號不承接掃描", presenter.ui.value.contactEditor)
+        assertTrue("甲的名片不寫進乙", vaultB.allContacts().isEmpty())
+        assertNull("乙沒有甲的草稿", vaultB.setting("contact_editor_draft"))
+        assertTrue("甲也沒被寫入", vault.allContacts().isEmpty())
+    }
+
+    @Test
+    fun 暫存照片只在App快取_下次啟動清孤兒() {
+        seedDeal(dealId, brandId, "晴禾選品", "五店擴點")
+        val stale = File(File(context.cacheDir, "ocr-card").apply { mkdirs() }, "stale-orphan.png").apply { writeBytes(byteArrayOf(1, 2, 3)) }
+        assertTrue(stale.canonicalPath.startsWith(File(context.cacheDir, "ocr-card").canonicalPath))
+        rebuild()
+        compose.waitForIdle()
+        awaitPresenter { presenter.ui.value.home.loaded }
+        assertFalse("重開後清掉上次留下的孤兒照片", stale.exists())
     }
 
     // ---------------------------------------------------------------- 票 #246 聯絡人直接建立新品牌
