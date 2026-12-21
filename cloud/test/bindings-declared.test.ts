@@ -85,9 +85,10 @@ describe("cloudflare.config.ts 宣告 Worker 需要的設定", () => {
     }
   });
 
-  it("目前 staging 預設設定照寫死的開關走（false 時沒有 GEMINI_API_KEY）", () => {
+  it("目前 staging 預設設定宣告 GEMINI_API_KEY（付費金鑰已就緒）", () => {
+    expect(DECLARE_GEMINI_API_KEY_IN_STAGING).toBe(true);
     const required = requiredSecrets(config({ mode: "staging", isPreview: false }));
-    expect(required.includes("GEMINI_API_KEY")).toBe(DECLARE_GEMINI_API_KEY_IN_STAGING);
+    expect(required).toContain("GEMINI_API_KEY");
   });
 
   // Google 登入白名單不是金鑰，但真實信箱不該進版控，所以也只能從 secret 讀。

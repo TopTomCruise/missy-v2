@@ -33,6 +33,7 @@ export type RouteName =
   | "deal_update_apply"
   | "draft_assign"
   | "brand_list"
+  | "brand_create"
   | "brand_rename"
   | "draft_brand_assign"
   | "letter_edit"

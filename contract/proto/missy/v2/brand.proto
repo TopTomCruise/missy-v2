@@ -28,6 +28,15 @@ message BrandList {
   repeated Brand brands = 2;
 }
 
+// 單獨建立品牌（票 #246）：尚未有會議或案子的新品牌，也能在新增聯絡人時先建好。
+// 同一帳號同一個 request_id 重送回同一個品牌、不多建；回應是既有的 Brand。
+// display_name 規則與 AssignDraftBrand 的 NEW_BRAND 相同（BrandNameRules）：去頭尾空白、
+// 不可空白、最多 40 字、不可含換行或控制字元；同名不擋，照建不合併。
+message CreateBrandRequest {
+  string request_id = 1; // 這個帳號內的重放鍵
+  string display_name = 2;
+}
+
 // 只改顯示名稱；品牌底下的案子、草稿、事實一概不動。entity_id 是 brand_id。
 message RenameBrand {
   MutationRef mutation = 1;

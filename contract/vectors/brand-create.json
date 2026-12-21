@@ -1,0 +1,31 @@
+{
+  "name": "brand-create-idempotent",
+  "note": "單獨建立品牌（票 #246）：還沒會議或案子的新品牌也能先在聯絡人建立。同一帳號同一個 request_id 重送回同一個品牌、不多建；顯示名稱依 BrandNameRules 去頭尾空白，空白／超過 40 字／控制字元由雲端拒絕，同名不擋。回應是既有的 Brand 型別，舊版 App 忽略不認得的欄位。",
+  "endpoint": {
+    "auth": "bearer_session",
+    "method": "POST",
+    "path": "/v1/brands",
+    "success_status": 201
+  },
+  "request": {
+    "request_id": "brand_req_20261221",
+    "display_name": " 山霧設計 "
+  },
+  "brand": {
+    "workspaceId": "ws_qinghe",
+    "brandId": "brand_shanwu_new",
+    "displayName": "山霧設計",
+    "revision": "1",
+    "createdAt": "2026-12-21T06:00:00Z",
+    "updatedAt": "2026-12-21T06:00:00Z"
+  },
+  "expect": {
+    "request_fields": ["displayName", "requestId"],
+    "display_name_trimmed_by_cloud": "山霧設計",
+    "same_request_id_returns_same_brand": true,
+    "different_request_id_same_name_creates_another": true,
+    "brand_fields": ["brandId", "createdAt", "displayName", "revision", "updatedAt", "workspaceId"],
+    "rejected_name_codes": "bad_request",
+    "other_account_brand_not_listed": true
+  }
+}

@@ -63,12 +63,14 @@ object DealProjection {
             .mapNotNull { vault.dealSnapshot(it.dealId)?.deal?.brandDisplayName?.takeIf(String::isNotBlank) }
             .firstOrNull()
         if (fromDealSnapshot != null) return fromDealSnapshot
-        return localDrafts(vault)
+        val fromDraft = localDrafts(vault)
             .asSequence()
             .map { (_, draft) -> draft }
             .firstOrNull { it.brandId == brandId && it.brandDisplayName.isNotBlank() }
             ?.brandDisplayName
-            .orEmpty()
+        if (!fromDraft.isNullOrBlank()) return fromDraft
+        // 票 #246：沒有會議也沒有案子的新品牌，名字只在雲端品牌目錄快取裡。
+        return vault.brandCache().firstOrNull { it.brandId == brandId }?.displayName.orEmpty()
     }
 
     /** 可被選入的案子：只限同品牌、已拿到雲端 id 且不在本機暫存（pending／local_）的案子。 */
@@ -204,6 +206,14 @@ object DealProjection {
             if (names[id].isNullOrBlank() && draft.brandDisplayName.isNotBlank()) {
                 names[id] = draft.brandDisplayName
             }
+        }
+        // 票 #246：雲端 GET /v1/brands 的目錄（沒有會議的新品牌）併進來，用品牌編號去重；
+        // 沒有案子的品牌照樣列成一組，面板上可選，不再只從草稿與案子推。
+        for (brand in vault.brandCache()) {
+            val id = brand.brandId
+            if (id.isBlank() || id in groups) continue
+            groups[id] = mutableListOf()
+            if (names[id].isNullOrBlank() && brand.displayName.isNotBlank()) names[id] = brand.displayName
         }
         val ordered = LinkedHashMap<String, MutableList<DealOptionUi>>()
         groups[brandId]?.let { ordered[brandId] = it }

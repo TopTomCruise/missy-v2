@@ -190,7 +190,6 @@ private fun ContactCardRow(contact: ContactCardView, onOpen: (String) -> Unit) {
 fun ContactEditorScreen(ui: T1Ui, actions: T1Actions) {
     val ed = ui.contactEditor ?: return
     var pickerOpen by remember(ed.contactId) { mutableStateOf(false) }
-    var brandQuery by remember { mutableStateOf("") }
     BackHandler(enabled = !ed.saving) { actions.requestContactEditorBack() }
     Box(Modifier.fillMaxSize().background(MissyColors.canvas).testTag("contact-editor")) {
         Column(Modifier.fillMaxSize()) {
@@ -225,7 +224,17 @@ fun ContactEditorScreen(ui: T1Ui, actions: T1Actions) {
                         horizontalArrangement = Arrangement.spacedBy(MissySpacing.x8),
                     ) {
                         T1Text("!", MissyType.label, MissyColors.highlighterText)
-                        T1Text("沒有儲存，內容都還在。", MissyType.body, MissyColors.highlighterText)
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            T1Text("沒有儲存，內容都還在。", MissyType.body, MissyColors.highlighterText)
+                            if (!ed.saveError.isNullOrBlank()) {
+                                T1Text(
+                                    ed.saveError,
+                                    MissyType.body,
+                                    MissyColors.highlighterText,
+                                    modifier = Modifier.testTag("contact-save-error"),
+                                )
+                            }
+                        }
                     }
                 }
                 ed.existing?.let { existing ->
@@ -270,16 +279,18 @@ fun ContactEditorScreen(ui: T1Ui, actions: T1Actions) {
                             val label = brandLabel(ed, id)
                             Chip(label, MissyColors.sunken, MissyColors.textPrimary, icon = Icons.Rounded.Check)
                         }
-                        if (ed.knownBrands.size > 1) {
-                            SmallPillButton(
-                                "＋ 其他品牌",
-                                onClick = {
-                                    brandQuery = ""
-                                    pickerOpen = true
-                                },
-                                modifier = Modifier.testTag("contact-brands-open"),
-                            )
+                        // 票 #246：選「＋ 新增『X』」只先記在畫面（還不是真的品牌），按儲存才建立。
+                        ed.pendingNewBrands.forEach { pending ->
+                            Box(Modifier.testTag("contact-new-brand:${pending.requestId}")) {
+                                Chip(pending.name, MissyColors.sunken, MissyColors.textPrimary, icon = Icons.Rounded.Check)
+                            }
                         }
+                        // 票 #230 的暫時限制已拿掉：只有一個已知品牌時也能選其他品牌或建立新品牌。
+                        SmallPillButton(
+                            "＋ 其他品牌",
+                            onClick = { pickerOpen = true },
+                            modifier = Modifier.testTag("contact-brands-open"),
+                        )
                     }
                     if (ContactProblem.BRAND_REQUIRED in ed.problems) {
                         Meta("請至少選一個品牌", color = MissyColors.highlighterText, modifier = Modifier.testTag("contact-missing-brand"))
@@ -363,12 +374,21 @@ fun ContactEditorScreen(ui: T1Ui, actions: T1Actions) {
             }
         }
         if (pickerOpen) {
+            // 沿用票 #245 的共用面板：多選既有品牌，新品牌只暫存在表單上，不立刻建立。
             BrandPickerSheet(
-                ed = ed,
-                query = brandQuery,
-                onQuery = { brandQuery = it },
-                onToggle = actions::toggleContactBrand,
+                brands = ed.knownBrands.map { BrandPickerBrand(it.id, it.name) },
+                currentBrandId = "",
+                online = true,
+                sameBrandEnabled = true,
+                onPickBrand = {},
+                onPickDeal = { _, _ -> },
+                onCreateBrand = null,
                 onDismiss = { pickerOpen = false },
+                title = "所屬品牌",
+                selectedBrandIds = ed.selectedBrandIds.toSet(),
+                onToggleBrand = actions::toggleContactBrand,
+                onStageBrand = actions::stageContactNewBrand,
+                dismissLabel = "完成",
             )
         }
         ed.existingDetail?.let { ExistingContactSheet(it, actions::dismissExistingContact) }
@@ -411,49 +431,6 @@ private fun ContactField(
         T1Input(value = value, onValueChange = onChange, singleLine = true, modifier = Modifier.fillMaxWidth().testTag(tag))
         if (missing != null) {
             Meta(missing, color = MissyColors.highlighterText, modifier = if (missingTag.isEmpty()) Modifier else Modifier.testTag(missingTag))
-        }
-    }
-}
-
-@Composable
-private fun BrandPickerSheet(
-    ed: ContactEditorView,
-    query: String,
-    onQuery: (String) -> Unit,
-    onToggle: (String) -> Unit,
-    onDismiss: () -> Unit,
-) {
-    MissyBottomSheet(title = "所屬品牌", onDismissRequest = onDismiss) {
-        T1Input(
-            value = query,
-            onValueChange = onQuery,
-            singleLine = true,
-            placeholder = "搜尋品牌",
-            modifier = Modifier.fillMaxWidth().testTag("contact-brand-search"),
-        )
-        Spacer(Modifier.height(MissySpacing.x8))
-        val filtered = ed.knownBrands.filter { query.isBlank() || it.name.contains(query.trim(), ignoreCase = true) }
-        Column(Modifier.fillMaxWidth()) {
-            if (filtered.isEmpty()) Meta("沒有符合的品牌")
-            filtered.forEach { brand ->
-                val selected = brand.id in ed.selectedBrandIds
-                Row(
-                    Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = MissySizes.rowMinHeight)
-                        .clickable(role = Role.Button) { onToggle(brand.id) }
-                        .testTag("contact-brand-row:${brand.id}")
-                        .padding(horizontal = MissySpacing.x4, vertical = MissySpacing.x8),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(MissySpacing.x12),
-                ) {
-                    BrandMonogram(brand.name.take(1), 28)
-                    T1Text(brand.name, MissyType.titleRow, modifier = Modifier.weight(1f))
-                    if (selected) {
-                        Icon(Icons.Rounded.Check, contentDescription = "已選取", tint = MissyColors.textPrimary, modifier = Modifier.size(20.dp))
-                    }
-                }
-            }
         }
     }
 }

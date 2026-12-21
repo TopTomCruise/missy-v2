@@ -49,6 +49,7 @@ import {
   BrandAssignmentTarget,
   BrandListSchema,
   BrandSchema,
+  CreateBrandRequestSchema,
 } from "../gen/ts/missy/v2/brand_pb.js";
 import { CreateDraftRequestSchema, DraftSource } from "../gen/ts/missy/v2/draft_request_pb.js";
 import { RememberedTermsSchema } from "../gen/ts/missy/v2/terminology_pb.js";
@@ -598,6 +599,42 @@ test("品牌身分：端點、列舉與可選欄位固定，舊版 App 忽略不
   const undoRequest = fromJson(AssignDraftBrandSchema, vector.undo as unknown as JsonValue);
   assert.equal(undoRequest.brandId, "brand_from");
   assert.equal(undoRequest.restoreDealId, "deal_from", "反向動作要帶回原本的案子");
+});
+
+test("單獨建立品牌：request_id 與 display_name 固定，回應沿用 Brand，同名照建不合併", () => {
+  const vector = read("brand-create.json");
+  assert.deepEqual(vector.endpoint, {
+    auth: "bearer_session",
+    method: "POST",
+    path: "/v1/brands",
+    success_status: 201,
+  });
+
+  const request = fromJson(CreateBrandRequestSchema, vector.request as JsonValue);
+  assert.equal(request.requestId, "brand_req_20261221");
+  assert.equal(request.displayName, " 山霧設計 ");
+  assert.deepEqual(
+    Object.keys(toJson(CreateBrandRequestSchema, request) as Record<string, unknown>).sort(),
+    ["displayName", "requestId"],
+  );
+  const roundTrip = fromJson(
+    CreateBrandRequestSchema,
+    toJson(CreateBrandRequestSchema, request) as JsonValue,
+  );
+  assert.ok(equals(CreateBrandRequestSchema, request, roundTrip));
+
+  const brand = fromJson(BrandSchema, vector.brand as JsonValue);
+  assert.equal(brand.displayName, "山霧設計");
+  assert.equal(brand.revision, 1n);
+  assert.equal(vector.expect.display_name_trimmed_by_cloud, brand.displayName);
+  assert.equal(vector.expect.same_request_id_returns_same_brand, true);
+  assert.equal(vector.expect.different_request_id_same_name_creates_another, true);
+  assert.equal(vector.expect.rejected_name_codes, "bad_request");
+  assert.equal(vector.expect.other_account_brand_not_listed, true);
+  assert.deepEqual(
+    Object.keys(toJson(BrandSchema, brand) as Record<string, unknown>).sort(),
+    (vector.expect.brand_fields as string[]).slice().sort(),
+  );
 });
 
 test("歸案清單可選別的品牌的案子：一次列出所有品牌的案子，一筆改選品牌指令搬整場", () => {

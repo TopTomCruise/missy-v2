@@ -378,6 +378,7 @@ class T1AllActionsTest {
         override fun changeContactField(field: ContactField, value: String) = record("changeContactField:${field.name}")
         override fun toggleContactMore() = record("toggleContactMore")
         override fun toggleContactBrand(brandId: String) = record("toggleContactBrand:$brandId")
+        override fun stageContactNewBrand(rawName: String) = record("stageContactNewBrand:$rawName")
         override fun requestContactEditorBack() = record("requestContactEditorBack")
         override fun dismissContactLeave() = record("dismissContactLeave")
         override fun discardContactLeave() = record("discardContactLeave")

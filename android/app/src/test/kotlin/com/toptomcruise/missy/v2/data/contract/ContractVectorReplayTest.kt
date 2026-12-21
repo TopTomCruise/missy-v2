@@ -5,8 +5,10 @@ import com.toptomcruise.missy.v2.data.undo
 import com.toptomcruise.missy.v2.data.seedLegacyWrite
 import com.google.protobuf.Message
 import com.toptomcruise.missy.v2.AttachmentState
+import com.toptomcruise.missy.v2.Brand
 import com.toptomcruise.missy.v2.CallJudgementResponse
 import com.toptomcruise.missy.v2.CallJudgementResult
+import com.toptomcruise.missy.v2.CreateBrandRequest
 import com.toptomcruise.missy.v2.CreateDraftRequest
 import com.toptomcruise.missy.v2.Draft
 import com.toptomcruise.missy.v2.FieldOwner
@@ -421,6 +423,37 @@ class ContractVectorReplayTest {
         assertEquals(3, expect.getInt("result_count"))
         assertFalse(expect.getBoolean("has_probabilities"))
         assertFalse(expect.getBoolean("has_reason"))
+    }
+
+    /**
+     * 票 #246：單獨建立品牌的請求與回應沿用既有 Brand，兩端讀同一份向量。
+     */
+    @Test
+    fun `brand-create：request_id 與 display_name 跨端一致，回應是既有 Brand`() {
+        val vector = vector("brand-create.json")
+        val endpoint = vector.getJSONObject("endpoint")
+        assertEquals("POST", endpoint.getString("method"))
+        assertEquals("/v1/brands", endpoint.getString("path"))
+        assertEquals(201, endpoint.getInt("success_status"))
+
+        val request = parseOf<CreateBrandRequest>(vector.getJSONObject("request"))
+        assertEquals("brand_req_20261221", request.requestId)
+        assertEquals(" 山霧設計 ", request.displayName)
+        val written = CreateBrandRequest.newBuilder()
+            .setRequestId("brand_req_20261221")
+            .setDisplayName(" 山霧設計 ")
+            .build()
+        assertEquals(request, parseOf<CreateBrandRequest>(JSONObject(ProtoJson.write(written))))
+
+        val brand = parseOf<Brand>(vector.getJSONObject("brand"))
+        assertEquals("brand_shanwu_new", brand.brandId)
+        assertEquals("山霧設計", brand.displayName)
+        assertEquals(1L, brand.revision)
+        val brandJson = JSONObject(ProtoJson.write(brand))
+        assertEquals(
+            setOf("brandId", "createdAt", "displayName", "revision", "updatedAt", "workspaceId"),
+            brandJson.keys().asSequence().toSet(),
+        )
     }
 
     private fun parseTerms(vector: JSONObject): List<com.toptomcruise.missy.v2.RememberedTerm> {

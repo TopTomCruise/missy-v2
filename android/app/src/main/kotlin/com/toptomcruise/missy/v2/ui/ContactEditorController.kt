@@ -8,6 +8,9 @@ import com.toptomcruise.missy.v2.data.contact.ContactStore
 import com.toptomcruise.missy.v2.data.contact.ContactWriteResult
 import com.toptomcruise.missy.v2.data.contact.KnownBrand
 import com.toptomcruise.missy.v2.data.contact.maskPhone
+import com.toptomcruise.missy.v2.data.brand.BrandCreateResult
+import com.toptomcruise.missy.v2.data.deal.BrandNameResult
+import com.toptomcruise.missy.v2.data.deal.BrandNameRules
 import com.toptomcruise.missy.v2.data.state.MissyRepository
 import com.toptomcruise.missy.v2.designsystem.MissySnackbarTiming
 import com.toptomcruise.missy.v2.designsystem.NO_BREAK_SPACE
@@ -16,6 +19,11 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
+
+private sealed interface ContactSaveOutcome {
+    data class BrandFailed(val message: String) : ContactSaveOutcome
+    data class Store(val result: ContactWriteResult) : ContactSaveOutcome
+}
 
 /** 票 #230：聯絡人表單的狀態與規則（由 T1Presenter 接線）。 */
 internal class ContactEditorController(
@@ -113,6 +121,15 @@ internal class ContactEditorController(
             val restoredBrands = buildList {
                 if (array != null) for (i in 0 until array.length()) array.optString(i).takeIf { it.isNotBlank() }?.let(::add)
             }
+            val pendingArray = o.optJSONArray("newBrands")
+            val restoredPending = buildList {
+                if (pendingArray != null) for (i in 0 until pendingArray.length()) {
+                    val entry = pendingArray.optJSONObject(i) ?: continue
+                    val pendingName = entry.optString("name")
+                    val requestId = entry.optString("requestId")
+                    if (pendingName.isNotBlank() && requestId.isNotBlank()) add(PendingNewBrandView(pendingName, requestId))
+                }
+            }
             val restored = base.copy(
                 name = o.optString("name"),
                 phone = o.optString("phone"),
@@ -125,6 +142,7 @@ internal class ContactEditorController(
                 taxId = o.optString("taxId"),
                 moreExpanded = o.optBoolean("moreExpanded", false),
                 selectedBrandIds = restoredBrands,
+                pendingNewBrands = restoredPending,
             )
             if (sameForm(restored, base)) {
                 repo.clearContactEditorDraft()
@@ -189,6 +207,32 @@ internal class ContactEditorController(
         }
     }
 
+    /** 票 #246：選「＋ 新增『X』」只先記在畫面（含這次儲存要用的 request_id），還不呼叫雲端。 */
+    fun stageNewBrand(rawName: String) {
+        val ed = state ?: return
+        if (ed.saving) return
+        val normalized = when (val checked = BrandNameRules.normalize(rawName)) {
+            is BrandNameResult.Ok -> checked.name
+            is BrandNameResult.Invalid -> return
+        }
+        if (ed.pendingNewBrands.any { BrandNameRules.sameName(it.name, normalized) }) return
+        val requestId = "brand_req_" + java.util.UUID.randomUUID().toString().replace("-", "")
+        updateEditor {
+            it.copy(
+                pendingNewBrands = it.pendingNewBrands + PendingNewBrandView(normalized, requestId),
+                failed = false,
+                saveError = null,
+            )
+        }
+    }
+
+    /** 雲端品牌目錄補拉後把新品牌名稱帶進已開著的面板，不丟掉目前選取與打的字。 */
+    fun syncKnownBrands() {
+        val ed = state ?: return
+        val latest = knownBrandViews(ed.contextBrandId, ed.contextBrandName)
+        if (latest != ed.knownBrands) state = ed.copy(knownBrands = latest)
+    }
+
     fun back() {
         val ed = state ?: return
         if (ed.saving) return
@@ -238,66 +282,90 @@ internal class ContactEditorController(
         val currentStore = store() ?: return
         val token = session
         val isAdd = ed.contactId == null
-        val draft = ContactDraft(
-            name = ed.name,
-            brandIds = ed.selectedBrandIds,
-            phone = ed.phone.ifBlank { null },
-            companyPhone = ed.companyPhone.ifBlank { null },
-            phoneExtension = ed.phoneExtension.ifBlank { null },
-            lineName = ed.lineName.ifBlank { null },
-            email = ed.email.ifBlank { null },
-            company = ed.company.ifBlank { null },
-            title = ed.title.ifBlank { null },
-            taxId = ed.taxId.ifBlank { null },
-        )
-        state = ed.copy(saving = true, failed = false, leaveConfirm = false)
+        val pendingBrands = ed.pendingNewBrands
+        val baseSelectedIds = ed.selectedBrandIds
+        state = ed.copy(saving = true, failed = false, saveError = null, leaveConfirm = false)
         rebuild()
         launchBound {
-            val result = runCatching {
+            val outcome = runCatching {
                 withContext(Dispatchers.IO) {
-                    if (isAdd) currentStore.createContact(draft) else currentStore.updateContact(ed.contactId!!, draft)
+                    // 先依序建立新品牌（同一個 request_id 重試不多建），全部成功才存聯絡人。
+                    val resolvedBrandIds = mutableListOf<String>()
+                    for (pending in pendingBrands) {
+                        when (val created = repo.createBrand(pending.requestId, pending.name)) {
+                            is BrandCreateResult.Failed -> return@withContext ContactSaveOutcome.BrandFailed(created.message)
+                            is BrandCreateResult.Created -> resolvedBrandIds += created.brand.brandId
+                        }
+                    }
+                    val brandIds = (baseSelectedIds + resolvedBrandIds)
+                        .map { it.trim() }
+                        .filter { it.isNotBlank() }
+                        .distinct()
+                    if (brandIds.isEmpty()) return@withContext ContactSaveOutcome.BrandFailed("請至少選一個品牌")
+                    val draft = ContactDraft(
+                        name = ed.name,
+                        brandIds = brandIds,
+                        phone = ed.phone.ifBlank { null },
+                        companyPhone = ed.companyPhone.ifBlank { null },
+                        phoneExtension = ed.phoneExtension.ifBlank { null },
+                        lineName = ed.lineName.ifBlank { null },
+                        email = ed.email.ifBlank { null },
+                        company = ed.company.ifBlank { null },
+                        title = ed.title.ifBlank { null },
+                        taxId = ed.taxId.ifBlank { null },
+                    )
+                    val result = if (isAdd) currentStore.createContact(draft) else currentStore.updateContact(ed.contactId!!, draft)
+                    ContactSaveOutcome.Store(result)
                 }
             }
             if (!isBoundTo(repo) || session != token) return@launchBound
             val current = state ?: return@launchBound
-            result.fold(
-                onSuccess = { r ->
-                    when (r) {
-                        is ContactWriteResult.Saved -> {
-                            closeContactEditor()
-                            notify(if (isAdd) "已新增聯絡人 ${r.contact.name}" else "已更新聯絡人 ${r.contact.name}")
+            outcome.fold(
+                onSuccess = { value ->
+                    when (value) {
+                        is ContactSaveOutcome.BrandFailed -> {
+                            state = current.copy(saving = false, failed = true, saveError = value.message)
+                            persistContactEditor()
+                            rebuild()
                         }
-                        is ContactWriteResult.Existing -> {
-                            val reason = when {
-                                ContactMatcher.normalizePhone(current.phone)?.let { p ->
-                                    ContactMatcher.normalizePhone(r.contact.phone) == p
-                                } == true && ContactMatcher.normalizeEmail(current.email)?.let { e ->
-                                    ContactMatcher.normalizeEmail(r.contact.email) == e
-                                } == true -> "手機或 Email"
-                                ContactMatcher.normalizePhone(current.phone)?.let { p ->
-                                    ContactMatcher.normalizePhone(r.contact.phone) == p
-                                } == true -> "手機"
-                                else -> "Email"
+                        is ContactSaveOutcome.Store -> when (val r = value.result) {
+                            is ContactWriteResult.Saved -> {
+                                closeContactEditor()
+                                notify(if (isAdd) "已新增聯絡人 ${r.contact.name}" else "已更新聯絡人 ${r.contact.name}")
                             }
-                            state = refreshEditor(
-                                current.copy(saving = false, existing = toContactCard(r.contact, current.knownBrands), existingReason = reason),
-                            )
-                            persistContactEditor()
-                            rebuild()
-                        }
-                        is ContactWriteResult.Invalid -> {
-                            state = refreshEditor(current.copy(saving = false))
-                            rebuild()
-                        }
-                        else -> {
-                            state = current.copy(saving = false, failed = true)
-                            persistContactEditor()
-                            rebuild()
+                            is ContactWriteResult.Existing -> {
+                                val reason = when {
+                                    ContactMatcher.normalizePhone(current.phone)?.let { p ->
+                                        ContactMatcher.normalizePhone(r.contact.phone) == p
+                                    } == true && ContactMatcher.normalizeEmail(current.email)?.let { e ->
+                                        ContactMatcher.normalizeEmail(r.contact.email) == e
+                                    } == true -> "手機或 Email"
+                                    ContactMatcher.normalizePhone(current.phone)?.let { p ->
+                                        ContactMatcher.normalizePhone(r.contact.phone) == p
+                                    } == true -> "手機"
+                                    else -> "Email"
+                                }
+                                state = refreshEditor(
+                                    current.copy(saving = false, existing = toContactCard(r.contact, current.knownBrands), existingReason = reason),
+                                )
+                                persistContactEditor()
+                                rebuild()
+                            }
+                            is ContactWriteResult.Invalid -> {
+                                state = refreshEditor(current.copy(saving = false))
+                                rebuild()
+                            }
+                            else -> {
+                                state = current.copy(saving = false, failed = true, saveError = null)
+                                persistContactEditor()
+                                rebuild()
+                            }
                         }
                     }
                 },
                 onFailure = {
-                    state = current.copy(saving = false, failed = true)
+                    // 品牌可能已建好、聯絡人本機寫入失敗：留著畫面與內容，再按儲存沿用同一個 request_id。
+                    state = current.copy(saving = false, failed = true, saveError = null)
                     persistContactEditor()
                     rebuild()
                 },
@@ -399,7 +467,8 @@ internal class ContactEditorController(
         a.name == b.name && a.phone == b.phone && a.lineName == b.lineName && a.email == b.email &&
             a.company == b.company && a.title == b.title && a.companyPhone == b.companyPhone &&
             a.phoneExtension == b.phoneExtension && a.taxId == b.taxId &&
-            a.selectedBrandIds.toSet() == b.selectedBrandIds.toSet()
+            a.selectedBrandIds.toSet() == b.selectedBrandIds.toSet() &&
+            a.pendingNewBrands.map { it.requestId to it.name } == b.pendingNewBrands.map { it.requestId to it.name }
 
     private fun duplicateOf(ed: ContactEditorView): Pair<Contact, String>? {
         val wanted = ContactMatcher.identityKeys(ed.phone, ed.email)
@@ -423,7 +492,9 @@ internal class ContactEditorController(
     }
 
     private fun refreshEditor(ed: ContactEditorView): ContactEditorView {
-        val problems = ContactRules.problems(ed.name, ed.selectedBrandIds, ed.phone, ed.companyPhone, ed.lineName, ed.email)
+        // 還沒建立的新品牌也算已選品牌：至少有一個就能存（建立是儲存時的事）。
+        val effectiveBrandIds = ed.selectedBrandIds + ed.pendingNewBrands.map { "pending:${it.requestId}" }
+        val problems = ContactRules.problems(ed.name, effectiveBrandIds, ed.phone, ed.companyPhone, ed.lineName, ed.email)
         val dup = duplicateOf(ed)
         val existing = dup?.let { (contact, _) -> toContactCard(contact, ed.knownBrands) }
         val dirty = original?.let { !sameForm(ed, it) } ?: false
@@ -478,6 +549,11 @@ internal class ContactEditorController(
             .put("taxId", ed.taxId)
             .put("moreExpanded", ed.moreExpanded)
             .put("brands", JSONArray(ed.selectedBrandIds))
+        val pendingArray = JSONArray()
+        ed.pendingNewBrands.forEach { pending ->
+            pendingArray.put(JSONObject().put("name", pending.name).put("requestId", pending.requestId))
+        }
+        json.put("newBrands", pendingArray)
         repo.setContactEditorDraftJson(json.toString())
     }
 }
