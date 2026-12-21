@@ -68,6 +68,10 @@ updateSegmentState:
 UPDATE recording_segment SET state = ?, attempts = ?, failure = ?, transcribed_at = ?, audio_removed = ?
 WHERE recording_id = ? AND idx = ?;
 
+-- 到期清理只把既有段落標成音檔已移除：只減少資料，不受私人刪除記號阻擋。
+markSegmentAudioRemoved:
+UPDATE recording_segment SET audio_removed = 1 WHERE recording_id = ? AND idx = ?;
+
 selectRecordingSegments:
 SELECT * FROM recording_segment WHERE recording_id = ? ORDER BY idx;
 
@@ -198,6 +202,9 @@ INSERT OR REPLACE INTO speaker_name(recording_id, speaker_label, display_name) V
 
 selectSpeakerNames:
 SELECT * FROM speaker_name WHERE recording_id = ?;
+
+deleteSpeakerNames:
+DELETE FROM speaker_name WHERE recording_id = ?;
 
 CREATE TABLE remembered_term (
   original TEXT NOT NULL PRIMARY KEY,
@@ -631,3 +638,71 @@ selectContactsForBrand:
 SELECT contact.* FROM contact
 JOIN contact_brand ON contact_brand.contact_id = contact.contact_id
 WHERE contact_brand.brand_id = ? ORDER BY contact.rowid;
+
+-- 通話判斷（票 #233）：每通助手交來的通話只留結果類別與時間；manual_private_at 是使用者事後按「這是私人通話」的時間。
+CREATE TABLE call_judgement (
+  recording_id TEXT NOT NULL PRIMARY KEY,
+  result TEXT,
+  judged_at INTEGER,
+  manual_private_at INTEGER
+);
+
+insertCallJudgementIfAbsent:
+INSERT OR IGNORE INTO call_judgement(recording_id, result, judged_at, manual_private_at) VALUES (?, ?, ?, NULL);
+
+insertCallJudgementManualPrivateOnly:
+INSERT OR IGNORE INTO call_judgement(recording_id, result, judged_at, manual_private_at) VALUES (?, NULL, NULL, ?);
+
+selectCallJudgement:
+SELECT * FROM call_judgement WHERE recording_id = ?;
+
+selectAllCallJudgements:
+SELECT * FROM call_judgement ORDER BY recording_id;
+
+setCallJudgementManualPrivate:
+UPDATE call_judgement SET manual_private_at = ? WHERE recording_id = ?;
+
+-- 票 #233：手動標成私人時要一次刪掉草稿與逐字稿；復原在同一個交易把原列放回。
+deleteDraftRow:
+DELETE FROM draft WHERE draft_id = ?;
+
+deleteSuggestionsForDraft:
+DELETE FROM suggestion WHERE draft_id = ?;
+
+deleteBrandFact:
+DELETE FROM brand_fact WHERE brand_fact_id = ?;
+
+deleteDueReminderForTodo:
+DELETE FROM due_reminder WHERE todo_id = ?;
+
+deleteProcessingState:
+DELETE FROM processing_state WHERE recording_id = ?;
+
+selectStoredHandoffByRecordingId:
+SELECT * FROM handoff_receipt WHERE recording_id = ? AND status = 'STORED' LIMIT 1;
+
+
+-- 票 #233：已標成私人並刪除的草稿記號；補拉／在途回應／DraftEditor 寫回看到記號就丟掉，復原時刪掉記號。
+-- identifiers 是以這一場為鍵的草稿、場次、信稿、待辦、待查、建議與事實識別（換行分隔），
+-- 用來在過期清理時一併掃掉 local_setting 裡仍以它們為鍵的殘留。
+CREATE TABLE deleted_draft (
+  draft_id TEXT NOT NULL PRIMARY KEY,
+  recording_id TEXT NOT NULL,
+  deleted_at INTEGER NOT NULL,
+  identifiers TEXT NOT NULL
+);
+
+insertDeletedDraft:
+INSERT OR REPLACE INTO deleted_draft(draft_id, recording_id, deleted_at, identifiers) VALUES (?, ?, ?, ?);
+
+deleteDeletedDraft:
+DELETE FROM deleted_draft WHERE draft_id = ?;
+
+selectDeletedDraft:
+SELECT * FROM deleted_draft WHERE draft_id = ?;
+
+selectDeletedDraftByRecordingId:
+SELECT * FROM deleted_draft WHERE recording_id = ? LIMIT 1;
+
+selectAllDeletedDrafts:
+SELECT * FROM deleted_draft ORDER BY draft_id;

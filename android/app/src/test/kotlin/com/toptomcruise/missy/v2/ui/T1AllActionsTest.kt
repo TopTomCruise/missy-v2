@@ -201,6 +201,7 @@ class T1AllActionsTest {
         override fun openDraft(tab: DraftTab) = record("openDraft")
         override fun openDraftById(draftId: String, tab: DraftTab) = record("openDraftById")
         override fun openTodoById(todoId: String) = record("openTodoById")
+        override fun markCallPrivate(draftId: String) = record("markCallPrivate:$draftId")
         override fun openDueEdit() = record("openDueEdit")
         override fun closeDueEdit() = record("closeDueEdit")
         override fun setDueText(text: String) = record("setDueText")

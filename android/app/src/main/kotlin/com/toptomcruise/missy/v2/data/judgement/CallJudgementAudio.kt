@@ -1,0 +1,60 @@
+package com.toptomcruise.missy.v2.data.judgement
+
+import java.io.File
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+
+/**
+ * 判斷端點只收手機自己寫出的 WAV 形狀（PR #249）：PCM、16 kHz、單聲道、16-bit，
+ * 檔長剛好等於 44-byte 標頭加 data，RIFF 與 data 大小都與實際長度一致，最多 10 分鐘。
+ * 判斷送的就是第一段的實際檔案位元組，不在手機上另轉檔；不符合的整段不送。
+ */
+object CallJudgementAudio {
+    const val MAX_BYTES = 25L * 1024 * 1024
+    const val MAX_MS = 600_000L
+    private const val HEADER_BYTES = 44
+    private const val BYTE_RATE = 32_000L
+
+    fun read(file: File): ByteArray? {
+        if (!file.isFile) return null
+        val length = file.length()
+        if (length < HEADER_BYTES || length > MAX_BYTES) return null
+        val header = ByteArray(HEADER_BYTES)
+        try {
+            file.inputStream().use { input ->
+                var read = 0
+                while (read < HEADER_BYTES) {
+                    val got = input.read(header, read, HEADER_BYTES - read)
+                    if (got < 0) return null
+                    read += got
+                }
+            }
+        } catch (_: Exception) {
+            return null
+        }
+        if (String(header, 0, 4, Charsets.US_ASCII) != "RIFF") return null
+        if (String(header, 8, 4, Charsets.US_ASCII) != "WAVE") return null
+        if (String(header, 12, 4, Charsets.US_ASCII) != "fmt ") return null
+        if (String(header, 36, 4, Charsets.US_ASCII) != "data") return null
+        val buffer = ByteBuffer.wrap(header).order(ByteOrder.LITTLE_ENDIAN)
+        fun u32(at: Int): Long = buffer.getInt(at).toLong() and 0xffffffffL
+        if (u32(16) != 16L) return null
+        if (buffer.getShort(20).toInt() != 1) return null
+        if (buffer.getShort(22).toInt() != 1) return null // 端點只收單聲道
+        if (u32(24) != 16_000L) return null
+        if (u32(28) != BYTE_RATE) return null
+        if (buffer.getShort(32).toInt() != 2) return null
+        if (buffer.getShort(34).toInt() != 16) return null
+        val dataBytes = length - HEADER_BYTES
+        if (dataBytes <= 0 || dataBytes % 2L != 0L) return null
+        if (u32(40) != dataBytes) return null
+        if (u32(4) != length - 8) return null
+        val durationMs = dataBytes * 1000 / BYTE_RATE
+        if (durationMs <= 0 || durationMs > MAX_MS) return null
+        return try {
+            file.readBytes()
+        } catch (_: Exception) {
+            null
+        }
+    }
+}

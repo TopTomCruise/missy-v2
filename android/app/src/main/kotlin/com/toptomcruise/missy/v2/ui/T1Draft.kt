@@ -156,13 +156,20 @@ class DraftSession(private val ui: T1Ui) {
         when (ui.stateId) {
             T1StateId.D4 -> SheetKind.Partial
             T1StateId.D5M -> SheetKind.More
+            T1StateId.D2M -> SheetKind.More
             T1StateId.D11V, T1StateId.D11F, T1StateId.D11E -> SheetKind.Vocab
             T1StateId.D11S, T1StateId.D11N -> SheetKind.Speaker
             T1StateId.E1, T1StateId.E1P, T1StateId.E1F, T1StateId.E2, T1StateId.E3, T1StateId.E4 -> SheetKind.Source
             else -> ui.sheet?.kind
         },
     )
-    var moreKind by mutableStateOf(if (ui.stateId == T1StateId.D5M) "todo" else null)
+    var moreKind by mutableStateOf(
+        when (ui.stateId) {
+            T1StateId.D5M -> "todo"
+            T1StateId.D2M -> "draft"
+            else -> null
+        },
+    )
     var moreId by mutableStateOf(if (ui.stateId == T1StateId.D5M) ui.draft?.todos?.firstOrNull()?.id else null)
     var sendStage by mutableStateOf(ui.sendStage)
     var mailMode by mutableStateOf(if (ui.stateId == T1StateId.D7L) MailMode.Line else ui.mailMode)
@@ -330,6 +337,14 @@ fun DraftScreen(ui: T1Ui, actions: T1Actions) {
                 recording = ui.home.recording != null,
                 onBack = actions::backHome,
                 sub = true,
+                onMore = if (draft.callDraft) {
+                    {
+                        session.moreKind = "draft"
+                        session.sheet = SheetKind.More
+                    }
+                } else {
+                    null
+                },
             )
             if (!ui.sync.online) {
                 Row(
@@ -432,6 +447,9 @@ private fun DraftHeader(draft: DraftView, sharedKey: String, onPartial: () -> Un
             } else {
                 T1Text(draft.title, MissyType.titleEntity)
                 Meta(metaLine(listOf(draft.dateLabel, draft.durationLabel)))
+            }
+            if (draft.personalCall) {
+                SuspectedPrivateChip()
             }
             if (draft.skipped) {
                 SmallPillButton("部分內容 ›", onClick = onPartial)
@@ -1275,6 +1293,12 @@ private fun MoreSheet(ui: T1Ui, draft: DraftView, session: DraftSession, actions
     val kind = session.moreKind
     MissyBottomSheet(title = "更多動作", onDismissRequest = { session.sheet = null }) {
         when (kind) {
+            "draft" -> {
+                MoreRow("這是私人通話") {
+                    session.sheet = null
+                    actions.markCallPrivate(draft.draftId)
+                }
+            }
             "todo" -> {
                 val todo = draft.todos.firstOrNull { it.id == session.moreId } ?: draft.todos.firstOrNull()
                 if (todo != null) {

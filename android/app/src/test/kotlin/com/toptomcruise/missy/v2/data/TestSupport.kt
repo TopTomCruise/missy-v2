@@ -5,6 +5,8 @@ import com.toptomcruise.missy.v2.data.account.TestDatabaseDirs
 import app.cash.sqldelight.driver.jdbc.sqlite.JdbcSqliteDriver
 import com.toptomcruise.missy.v2.AttachmentState
 import com.toptomcruise.missy.v2.BrandFact
+import com.toptomcruise.missy.v2.CallJudgementResponse
+import com.toptomcruise.missy.v2.CallJudgementResult
 import com.toptomcruise.missy.v2.Draft
 import com.toptomcruise.missy.v2.GmailConnection
 import com.toptomcruise.missy.v2.GmailConnectionState
@@ -216,6 +218,11 @@ class FakeCloudApi : CloudApi {
     val uploads = mutableListOf<UploadCall>()
     val sentMutations = mutableListOf<PendingMutation>()
     val draftCalls = mutableListOf<DraftCall>()
+    data class JudgementCall(val recordingId: String, val audio: ByteArray)
+    val judgementCalls = mutableListOf<JudgementCall>()
+    var judgementResponse: () -> CallJudgementResponse = {
+        CallJudgementResponse.newBuilder().setResult(CallJudgementResult.CALL_JUDGEMENT_RESULT_BUSINESS).build()
+    }
     val receivedIds = mutableListOf<String>()
     var uploadResponse: (UploadCall) -> SegmentUploadResponse = { error("沒有設定上傳回應") }
     var draft: Draft? = null
@@ -393,6 +400,12 @@ class FakeCloudApi : CloudApi {
     override suspend fun transcription(recordingId: String): TranscriptionJob {
         failIfExpired()
         return TranscriptionJob.getDefaultInstance()
+    }
+
+    override suspend fun judgeCall(recordingId: String, audio: ByteArray): CallJudgementResponse {
+        failIfExpired()
+        judgementCalls += JudgementCall(recordingId, audio)
+        return judgementResponse()
     }
 
     override suspend fun createDraft(

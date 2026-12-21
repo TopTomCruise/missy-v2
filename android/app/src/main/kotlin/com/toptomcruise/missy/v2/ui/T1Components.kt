@@ -164,6 +164,8 @@ fun TopBar(
     onRecheck: (() -> Unit)? = null,
     armed: Boolean? = null,
     onArmed: (() -> Unit)? = null,
+    /** 票 #233：通話草稿頁的 48dp ⋯ 更多動作（放在待錄 chip 前）。 */
+    onMore: (() -> Unit)? = null,
 ) {
     Row(
         modifier = Modifier
@@ -187,6 +189,7 @@ fun TopBar(
                 .semantics { heading() },
         )
         Row(verticalAlignment = Alignment.CenterVertically) {
+            onMore?.let { T1MoreIcon(onClick = it, description = "草稿更多動作") }
             onRecheck?.let {
                 T1IconButton("重新確認助手狀態", it) {
                     Icon(Icons.Rounded.Refresh, contentDescription = null, tint = MissyColors.textPrimary)
@@ -404,6 +407,14 @@ fun Chip(
             Icon(it, contentDescription = null, tint = ink, modifier = Modifier.size(14.dp))
         }
         T1Text(text, MissyType.micro, ink)
+    }
+}
+
+/** 票 #233：通話草稿卡與草稿頁的「可能是私人」小標記，沿用既有 chip 樣式。 */
+@Composable
+fun SuspectedPrivateChip(modifier: Modifier = Modifier) {
+    Box(modifier.testTag("personal-call-chip")) {
+        Chip("可能是私人", MissyColors.sunken, MissyColors.textPrimary)
     }
 }
 

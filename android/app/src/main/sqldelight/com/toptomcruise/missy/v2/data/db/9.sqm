@@ -1,0 +1,7 @@
+-- 通話判斷（票 #233）：已標成私人並刪除的草稿記號，用來擋住後續補拉／在途回應寫回。
+CREATE TABLE IF NOT EXISTS deleted_draft (
+  draft_id TEXT NOT NULL PRIMARY KEY,
+  recording_id TEXT NOT NULL,
+  deleted_at INTEGER NOT NULL,
+  identifiers TEXT NOT NULL
+);

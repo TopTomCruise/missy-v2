@@ -316,6 +316,12 @@ fun HomeScreen(
                         moreFor = null
                         snooze(draft)
                     }
+                    if (draft.callDraft) {
+                        HomeSheetRow("這是私人通話", "草稿與逐字稿會刪掉") {
+                            moreFor = null
+                            actions.markCallPrivate(draft.draftId)
+                        }
+                    }
                 }
             }
         }
@@ -595,6 +601,9 @@ private fun HomeDraftCard(
                                 draft.callLabel?.let { label ->
                                     CallIdentityLine(label, Modifier.padding(top = MissySpacing.x4))
                                 }
+                            }
+                            if (draft.personalCall) {
+                                SuspectedPrivateChip(Modifier.padding(top = MissySpacing.x4))
                             }
                         }
                     }
