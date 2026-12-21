@@ -336,6 +336,7 @@ class CallBrandUiTest : AccountSwitchTestBase() {
         awaitTag("call-match-card")
         awaitTag("call-brand-retry")
         awaitText("沒有網路，連上後再試")
+        assertTrue("同畫面不能重複出現第二組歸案卡重試入口", compose.onAllNodesWithTag("deal-cross-retry").fetchSemanticsNodes().isEmpty())
         assertEquals(brandA, account.vault.localCallMatch(stored.recordingId)?.chosenBrandId)
         awaitText("晴禾選品")
         clickTag("call-brand-retry")

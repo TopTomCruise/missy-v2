@@ -712,7 +712,15 @@ class MissyRepository(
     /** 用打的字建立新品牌並歸到它；不合格、沒網路、連按與重送都由資料層回同一個答案。 */
     fun createBrandForDraft(draftId: String, rawName: String): NewBrandStart {
         if (!connectivity.isOnlineNow()) return NewBrandStart.Unavailable(NewBrandStart.NO_NETWORK)
-        return deals?.startNewBrand(draftId, rawName) ?: NewBrandStart.Failed("現在不能新增品牌")
+        val result = deals?.startNewBrand(draftId, rawName) ?: return NewBrandStart.Failed("現在不能新增品牌")
+        if (result is NewBrandStart.Started) {
+            val match = vault.draftRow(draftId)?.let { vault.localCallMatch(it.recording_id) }
+            if (match != null && match.chosenBrandId != null && match.brandOverrideFrom == null) {
+                vault.updateLocalCallMatch(match.copy(brandOverrideFrom = match.chosenBrandId))
+                bumpCallMatch()
+            }
+        }
+        return result
     }
 
     fun newBrandDraftName(draftId: String): String = deals?.newBrandDraftName(draftId).orEmpty()
@@ -772,10 +780,10 @@ class MissyRepository(
 
     /** 草稿已在本機：把單一品牌配對或已選好的品牌收斂成一次 AssignDraftBrand；已在路上不重送。 */
     fun ensureCallMatch(draftId: String) {
+        reconcileCallMatch(draftId)
         val row = vault.draftRow(draftId) ?: return
         val match = vault.localCallMatch(row.recording_id) ?: return
         val draft = vault.draft(draftId) ?: return
-        reconcileCallMatch(draftId)
         val chosen = match.chosenBrandId ?: return
         if (draft.brandId == chosen && draft.brandAssignmentStatus == com.toptomcruise.missy.v2.DraftAssignmentStatus.DRAFT_ASSIGNMENT_STATUS_CONFIRMED) return
         val coordinator = deals ?: return
@@ -787,13 +795,20 @@ class MissyRepository(
         draft.brandAssignmentStatus == com.toptomcruise.missy.v2.DraftAssignmentStatus.DRAFT_ASSIGNMENT_STATUS_CONFIRMED && it.isNotBlank()
     }
 
+    private fun reconciled(match: LocalCallMatchRecord, brandId: String): LocalCallMatchRecord {
+        val previous = match.chosenBrandId
+        return match.copy(
+            chosenBrandId = brandId,
+            brandOverrideFrom = match.brandOverrideFrom ?: previous?.takeIf { it != brandId },
+        )
+    }
+
     private fun reconcileCallMatch(draftId: String) {
         val row = vault.draftRow(draftId) ?: return
         val match = vault.localCallMatch(row.recording_id) ?: return
-        if (match.chosenBrandId != null && match.brandOverrideFrom == null) return
         val brandId = vault.draft(draftId)?.let(::confirmedBrandOf) ?: return
         if (brandId == match.chosenBrandId) return
-        vault.updateLocalCallMatch(match.copy(chosenBrandId = brandId))
+        vault.updateLocalCallMatch(reconciled(match, brandId))
         bumpCallMatch()
     }
 
@@ -801,10 +816,9 @@ class MissyRepository(
         val drafts = vault.allDrafts().mapNotNull { runCatching { vault.draft(it.draft_id) }.getOrNull() }
         var changed = false
         for (match in vault.allLocalCallMatches()) {
-            if (match.chosenBrandId != null && match.brandOverrideFrom == null) continue
             val brandId = drafts.firstOrNull { it.recordingId == match.recordingId }?.let(::confirmedBrandOf) ?: continue
             if (brandId == match.chosenBrandId) continue
-            vault.updateLocalCallMatch(match.copy(chosenBrandId = brandId))
+            vault.updateLocalCallMatch(reconciled(match, brandId))
             changed = true
         }
         if (changed) bumpCallMatch()
@@ -827,11 +841,14 @@ class MissyRepository(
     /** 找不到時的內容建議：確認目前的品牌與案子（EXISTING_BRAND），保留案子。 */
     fun confirmSuggestedCallBrand(draftId: String): String? {
         val row = vault.draftRow(draftId) ?: return null
-        val match = vault.localCallMatch(row.recording_id) ?: return null
+        if (vault.localCallMatch(row.recording_id) == null) return null
         val draft = vault.draft(draftId) ?: return null
         if (draft.brandId.isBlank() || !connectivity.isOnlineNow()) return null
         val dealId = if (draft.assignmentStatus == com.toptomcruise.missy.v2.DraftAssignmentStatus.DRAFT_ASSIGNMENT_STATUS_SUGGESTED) draft.dealId else ""
-        return deals?.startCrossBrand(draftId, draft.brandId, dealId, allowSameBrand = true)
+        return deals?.startCrossBrand(
+            draftId, draft.brandId, dealId, allowSameBrand = true,
+            allowUncachedDeal = dealId.isNotBlank(), dealShortName = draft.dealShortName,
+        )
     }
 
     fun declineRememberCall(draftId: String): Boolean {

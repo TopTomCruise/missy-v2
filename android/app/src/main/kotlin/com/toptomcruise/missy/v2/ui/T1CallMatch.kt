@@ -140,7 +140,7 @@ fun CallMatchSheets(ui: T1Ui, draft: DraftView, sheet: CallSheetKind?, onSheet: 
             val changing = sheet == CallSheetKind.ChangeBrand
             val allBrands = (match.allBrands.ifEmpty { draft.deal?.brandGroups?.map { CallBrandOptionView(it.brandId, it.brandDisplayName) }.orEmpty() })
                 .map { BrandPickerBrand(it.id, it.name) }
-            val pickerBrands = if (!changing && match.showCandidates) {
+            val pickerBrands = if (!changing && match.candidateBrands.size > 1) {
                 val ids = match.candidateBrands.map { it.id }.toSet()
                 allBrands.filter { it.brandId in ids }.ifEmpty { match.candidateBrands.map { BrandPickerBrand(it.id, it.name) } }
             } else allBrands
@@ -149,7 +149,7 @@ fun CallMatchSheets(ui: T1Ui, draft: DraftView, sheet: CallSheetKind?, onSheet: 
             } else null
             BrandPickerSheet(
                 brands = pickerBrands, currentBrandId = match.chosenBrandId ?: draft.deal?.brandId.orEmpty(),
-                online = ui.sync.online, sameBrandEnabled = true,
+                online = ui.sync.online, sameBrandEnabled = !changing,
                 onPickBrand = { brandId -> onSheet(null); if (changing) actions.changeCallBrand(draft.draftId, brandId) else actions.pickCallBrand(draft.draftId, brandId) },
                 onPickDeal = { brandId, _ -> onSheet(null); if (changing) actions.changeCallBrand(draft.draftId, brandId) else actions.pickCallBrand(draft.draftId, brandId) },
                 onCreateBrand = { name -> actions.createBrandForDraft(draft.draftId, name) },

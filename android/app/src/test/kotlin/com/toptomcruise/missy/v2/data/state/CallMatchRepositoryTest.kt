@@ -546,6 +546,89 @@ class CallMatchRepositoryTest {
         assertEquals(1, vault.allContacts().size)
     }
 
+
+    @Test
+    fun `改品牌透過共用面板建立新品牌後應更新配對且重開不該改回舊品牌`() {
+        vault.createContact(ContactDraft(name = "林彥廷", brandIds = listOf(brandA), phone = "0912-345-678"))
+        val draftId = "draft_override_new"
+        seedReadyDraft(draftId, recordingIdFor("hnd_override_new"))
+        val stored = acceptPhone("hnd_override_new", "0912-345-678")
+        runBlocking { processing.process(stored.recordingId) }
+        clock.now += 4_000
+        runBlocking { repository.flushCrossBrandAssignments() }
+        assertEquals(brandA, vault.draft(draftId).brandId)
+        val started = repository.createBrandForDraft(draftId, "新光茶飲")
+        assertTrue(started is com.toptomcruise.missy.v2.data.deal.NewBrandStart.Started)
+        clock.now += 4_000
+        runBlocking { repository.flushCrossBrandAssignments() }
+        val newBrandId = vault.draft(draftId).brandId
+        assertEquals("新光茶飲", vault.draft(draftId).brandDisplayName)
+        repository.ensureCallMatch(draftId)
+        clock.now += 4_000
+        runBlocking { repository.flushCrossBrandAssignments() }
+        assertEquals("改品牌新建品牌後 chosenBrandId 應更新為新品牌", newBrandId, vault.localCallMatch(stored.recordingId)?.chosenBrandId)
+        assertEquals("重開草稿不得把新建的品牌改回舊品牌", newBrandId, vault.draft(draftId).brandId)
+        assertEquals(brandA, vault.localCallMatch(stored.recordingId)?.brandOverrideFrom)
+    }
+
+    @Test
+    fun `已配對通話從歸案卡改選品牌後應同步配對且重開不該改回舊品牌`() {
+        vault.createContact(ContactDraft(name = "林彥廷", brandIds = listOf(brandA), phone = "0912-345-678"))
+        val draftId = "draft_dealcard_ov"
+        seedReadyDraft(draftId, recordingIdFor("hnd_dealcard_ov"))
+        val stored = acceptPhone("hnd_dealcard_ov", "0912-345-678")
+        runBlocking { processing.process(stored.recordingId) }
+        clock.now += 4_000
+        runBlocking { repository.flushCrossBrandAssignments() }
+        assertEquals(brandA, vault.draft(draftId).brandId)
+        assertNotNull(repository.assignDraftToDealAcrossBrands(draftId, brandB, ""))
+        clock.now += 4_000
+        runBlocking { repository.flushCrossBrandAssignments() }
+        assertEquals(brandB, vault.draft(draftId).brandId)
+        repository.ensureCallMatch(draftId)
+        clock.now += 4_000
+        runBlocking { repository.flushCrossBrandAssignments() }
+        assertEquals("從歸案卡改品牌後 local_call_match 應同步", brandB, vault.localCallMatch(stored.recordingId)?.chosenBrandId)
+        assertEquals("重開草稿不得改回品牌 A", brandB, vault.draft(draftId).brandId)
+        assertEquals(brandA, vault.localCallMatch(stored.recordingId)?.brandOverrideFrom)
+    }
+
+    @Test
+    fun `內容建議品牌同時帶有未快取的建議案子時按確認不應失敗`() {
+        val draftId = "draft_sugg_deal"
+        api.draft = Draft.newBuilder()
+            .setWorkspaceId(HandoffFixtures.WORKSPACE).setDraftId(draftId)
+            .setRecordingId(recordingIdFor("hnd_sugg_deal")).setRevision(1).setState(DraftState.DRAFT_STATE_READY)
+            .setSummary(summary { conclusion = "建議品牌與案子" })
+            .setBrandId(brandA).setBrandDisplayName("晴禾選品")
+            .setBrandAssignmentStatus(com.toptomcruise.missy.v2.DraftAssignmentStatus.DRAFT_ASSIGNMENT_STATUS_SUGGESTED)
+            .setDealId("deal_remote_uncached").setDealShortName("五店擴點")
+            .setAssignmentStatus(com.toptomcruise.missy.v2.DraftAssignmentStatus.DRAFT_ASSIGNMENT_STATUS_SUGGESTED)
+            .build()
+        api.uploadResponse = { call ->
+            segmentUploadResponse {
+                segment = recordingSegment {
+                    workspaceId = HandoffFixtures.WORKSPACE; this.recordingId = call.recordingId; index = call.index
+                    startMs = call.startMs; endMs = call.endMs; localDigest = call.digest
+                    state = SegmentState.SEGMENT_STATE_TRANSCRIBED
+                }
+                text = "內容"
+                segments.add(transcriptSegment { speakerLabel = "講者 1"; startMs = 0; endMs = 1000; text = "內容" })
+            }
+        }
+        val stored = acceptPhone("hnd_sugg_deal", "0900-000-777")
+        runBlocking { processing.process(stored.recordingId) }
+        val mutationId = repository.confirmSuggestedCallBrand(draftId)
+        assertNotNull("雲端已給內容建議品牌與建議案子時，按確認不應因本機未快取該案而失敗", mutationId)
+        clock.now += 4_000
+        runBlocking { repository.flushCrossBrandAssignments() }
+        val body = AssignDraftBrand.newBuilder().also { ProtoJson.parseInto(api.brandAssignCalls.last().bodyJson, it) }.build()
+        assertEquals("deal_remote_uncached", body.restoreDealId)
+        assertEquals("deal_remote_uncached", vault.draft(draftId).dealId)
+        assertEquals("五店擴點", vault.draft(draftId).dealShortName)
+        assertTrue(runBlocking { firstNotNullOfDraft(draftId) }.callMatch?.awaitingRemember == true)
+    }
+
     private fun firstDraft(draftId: String): DraftUi = runBlocking { firstNotNullOfDraft(draftId) }
 
     private fun seedBrands() {

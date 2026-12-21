@@ -404,6 +404,7 @@ fun DraftScreen(ui: T1Ui, actions: T1Actions, brandPickerSeed: BrandPickerSeed? 
                         actions,
                         online = ui.sync.online,
                         brandPickerSeed = if (callMatch == null) brandPickerSeed else null,
+                        showCrossBrandSync = callMatch == null,
                     )
                 }
                 if (draft.pending.isNotEmpty()) {

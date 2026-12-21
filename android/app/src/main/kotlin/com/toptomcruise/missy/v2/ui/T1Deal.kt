@@ -109,6 +109,8 @@ fun DealAssignmentCard(
     online: Boolean = true,
     /** 示意稿／測試用：一開始就開著共用選品牌面板與指定狀態。 */
     brandPickerSeed: BrandPickerSeed? = null,
+    /** 通話草稿頁由 CallMatchSync 顯示同一組跨品牌重試／放棄入口，避免同畫面重複兩組。 */
+    showCrossBrandSync: Boolean = true,
 ) {
     var expand by remember(draftId) { mutableStateOf<String?>(null) }
     // 票 #111：打的名字存在本機（資料層給的最新一份），斷網或 App 被殺再開都還在。
@@ -156,7 +158,7 @@ fun DealAssignmentCard(
                         T1Text("${deal.snoozedLabel} 再問你一次", MissyType.titleRow, modifier = Modifier.weight(1f))
                     }
                     SmallPillButton("復原", onClick = { actions.restoreDeal(draftId) }, modifier = Modifier.testTag("deal-restore-later"))
-                    DealCrossBrandSync(deal, actions)
+                    if (showCrossBrandSync) DealCrossBrandSync(deal, actions)
                 }
             } else {
                 SwipeCard(
@@ -237,7 +239,7 @@ fun DealAssignmentCard(
                                 )
                             }
                             DealAssignmentSync(deal, actions)
-                            DealCrossBrandSync(deal, actions)
+                            if (showCrossBrandSync) DealCrossBrandSync(deal, actions)
                         }
                         // 沒網路時試著滑：只閃一下圖示，不加說明文字。
                         androidx.compose.animation.AnimatedVisibility(
@@ -327,7 +329,7 @@ fun DealAssignmentCard(
                     }
                 }
                 DealAssignmentSync(deal, actions)
-                DealCrossBrandSync(deal, actions)
+                if (showCrossBrandSync) DealCrossBrandSync(deal, actions)
             }
         }
 
@@ -400,7 +402,7 @@ fun DealAssignmentCard(
                     )
                 }
                 DealAssignmentSync(deal, actions)
-                DealCrossBrandSync(deal, actions)
+                if (showCrossBrandSync) DealCrossBrandSync(deal, actions)
             }
             if (pickerOpen) {
                 val seed = brandPickerSeed ?: if (deal.newBrandName.isNotBlank() || deal.newBrandError != null) {
