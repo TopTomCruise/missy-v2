@@ -49,9 +49,12 @@ enum class T1StateId(val group: String, val label: String) {
     C10("C", "停錄時已離線"),
     D0("D", "手機通知：草稿好了"),
     D1("D", "首頁草稿卡（合併卡）"),
+    D1B("D", "首頁通話草稿・可能是私人"),
     D1X("D", "首頁草稿卡原地展開"),
     D1P("D", "逐項處理（全螢幕逐件翻）"),
     D2("D", "會後草稿・摘要"),
+    D2B("D", "通話草稿・可能是私人"),
+    D2M("D", "通話草稿更多動作・這是私人通話"),
     D2W("D", "待查・已記在手機"),
     D3("D", "待查原地長成輸入框"),
     D3S("D", "已補（你補的）"),
@@ -267,6 +270,10 @@ data class DraftCardView(
     val snoozedUntilLabel: String? = null,
     val callLabel: CallLabelView? = null,
     val meetingTitle: String? = null,
+    /** 票 #233：判成私人時草稿卡顯示小標記「可能是私人」；其他結果不顯示。 */
+    val personalCall: Boolean = false,
+    /** 票 #233：助手交來的通話草稿才有「這是私人通話」入口。 */
+    val callDraft: Boolean = false,
 )
 
 data class RecordingView(
@@ -493,6 +500,8 @@ data class DraftView(
     val meetingTitle: String? = null,
     /** 同步草稿且本機沒有這一場的 recording_session：隱藏逐字稿、時間碼與原音入口。 */
     val remoteOnly: Boolean = false,
+    val personalCall: Boolean = false,
+    val callDraft: Boolean = false,
 )
 
 /** 停住的待辦 id：只要佇列還有被拒絕的修改，不論本機狀態都要留在清單裡。 */
@@ -904,6 +913,8 @@ interface T1Actions {
     fun openPagerById(draftId: String) = Unit
     /** 整張草稿稍後：只存手機設定。 */
     fun snoozeDraft(draftId: String) = Unit
+    /** 通話草稿標成私人：草稿與逐字稿刪掉，4 秒內可復原。 */
+    fun markCallPrivate(draftId: String) = Unit
     /** 從逐項處理 ⋯ 整場稍後：同一動作並給 4 秒復原快訊。 */
     fun snoozeDraftWithUndo(draftId: String) = snoozeDraft(draftId)
     fun restoreDraft(draftId: String) = Unit

@@ -114,7 +114,7 @@ internal fun catalogUi(id: T1StateId): T1Ui {
             id in setOf(
                 T1StateId.A0, T1StateId.A0E, T1StateId.A1, T1StateId.A3, T1StateId.A4,
                 T1StateId.A5, T1StateId.A6, T1StateId.A7, T1StateId.A8,
-                T1StateId.B4, T1StateId.C8, T1StateId.D0, T1StateId.D1, T1StateId.D1X,
+                T1StateId.B4, T1StateId.C8, T1StateId.D0, T1StateId.D1, T1StateId.D1B, T1StateId.D1X,
             ) || id in setOf(T1StateId.F1, T1StateId.F2, T1StateId.F3, T1StateId.F4, T1StateId.F5, T1StateId.F6, T1StateId.F7) -> T1Screen.Home
             id in setOf(T1StateId.B1, T1StateId.B2, T1StateId.B3) -> T1Screen.Recording
             id in setOf(T1StateId.C1, T1StateId.C2, T1StateId.C3, T1StateId.C4, T1StateId.C5, T1StateId.C6, T1StateId.C7, T1StateId.C9, T1StateId.C10) -> T1Screen.Processing
@@ -356,7 +356,7 @@ private fun homeFixture(id: T1StateId, draft: DraftView?, processing: Processing
         T1StateId.C1, T1StateId.C2, T1StateId.C3, T1StateId.C4, T1StateId.C5, T1StateId.C6, T1StateId.C7, T1StateId.C9, T1StateId.C10 ->
             meeting.copy(processings = listOfNotNull(processing), online = id != T1StateId.C10)
         T1StateId.C8 -> meeting.copy(processings = listOfNotNull(processing))
-        T1StateId.D0, T1StateId.D1, T1StateId.D1X ->
+        T1StateId.D0, T1StateId.D1, T1StateId.D1B, T1StateId.D1X ->
             meeting.copy(drafts = listOf(draftCard(draft)))
         T1StateId.D12 -> meeting.copy(drafts = listOf(draftCard(draft)))
         T1StateId.F1 -> meeting.copy(
@@ -487,6 +487,9 @@ private fun draftCard(draft: DraftView?): DraftCardView = DraftCardView(
     todoOpen = draft?.todos?.count { it.state != TodoState.TODO_STATE_ADDED } ?: 3,
     letterCount = draft?.letters?.count { it.channel == LetterChannel.LETTER_CHANNEL_EMAIL } ?: 1,
     handled = draft?.handled ?: false,
+    callLabel = draft?.callLabel,
+    personalCall = draft?.personalCall ?: false,
+    callDraft = draft?.callDraft ?: false,
 )
 
 private fun recordingFixture(id: T1StateId): RecordingView? = when (id) {
@@ -1057,6 +1060,13 @@ private fun draftFixture(id: T1StateId): DraftView? {
         } else {
             emptyMap()
         },
+        callLabel = if (id in setOf(T1StateId.D1B, T1StateId.D2B, T1StateId.D2M)) {
+            CallLabelView("來電", "和林玉芬的通話")
+        } else {
+            null
+        },
+        personalCall = id in setOf(T1StateId.D1B, T1StateId.D2B, T1StateId.D2M),
+        callDraft = id in setOf(T1StateId.D1B, T1StateId.D2B, T1StateId.D2M),
     )
 }
 

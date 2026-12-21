@@ -67,6 +67,14 @@ object ContactMatcher {
         return resolveBrands(matched, liveBrandIds)
     }
 
+    /** 票 #233：對方號碼是否已存在本機聯絡人（手機或公司電話，沿用同一套 normalizePhone）。 */
+    fun anyMatchesSavedPhone(contacts: List<Contact>, phone: String?): Boolean {
+        val wanted = normalizePhone(phone) ?: return false
+        return contacts.any {
+            normalizePhone(it.phone) == wanted || normalizePhone(it.companyPhone) == wanted
+        }
+    }
+
     fun matchLine(contacts: List<Contact>, lineName: String, liveBrandIds: Set<String>): ContactBrandMatch {
         val wanted = normalizeLine(lineName) ?: return ContactBrandMatch.NotFound
         val matched = contacts.filter { normalizeLine(it.lineName) == wanted }

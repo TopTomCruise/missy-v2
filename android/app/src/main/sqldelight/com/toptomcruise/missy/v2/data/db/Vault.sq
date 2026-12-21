@@ -631,3 +631,45 @@ selectContactsForBrand:
 SELECT contact.* FROM contact
 JOIN contact_brand ON contact_brand.contact_id = contact.contact_id
 WHERE contact_brand.brand_id = ? ORDER BY contact.rowid;
+
+-- 通話判斷（票 #233）：每通助手交來的通話只留結果類別與時間；manual_private_at 是使用者事後按「這是私人通話」的時間。
+CREATE TABLE call_judgement (
+  recording_id TEXT NOT NULL PRIMARY KEY,
+  result TEXT,
+  judged_at INTEGER,
+  manual_private_at INTEGER
+);
+
+insertCallJudgementIfAbsent:
+INSERT OR IGNORE INTO call_judgement(recording_id, result, judged_at, manual_private_at) VALUES (?, ?, ?, NULL);
+
+insertCallJudgementManualPrivateOnly:
+INSERT OR IGNORE INTO call_judgement(recording_id, result, judged_at, manual_private_at) VALUES (?, NULL, NULL, ?);
+
+selectCallJudgement:
+SELECT * FROM call_judgement WHERE recording_id = ?;
+
+selectAllCallJudgements:
+SELECT * FROM call_judgement ORDER BY recording_id;
+
+setCallJudgementManualPrivate:
+UPDATE call_judgement SET manual_private_at = ? WHERE recording_id = ?;
+
+-- 票 #233：手動標成私人時要一次刪掉草稿與逐字稿；復原在同一個交易把原列放回。
+deleteDraftRow:
+DELETE FROM draft WHERE draft_id = ?;
+
+deleteSuggestionsForDraft:
+DELETE FROM suggestion WHERE draft_id = ?;
+
+deleteBrandFact:
+DELETE FROM brand_fact WHERE brand_fact_id = ?;
+
+deleteDueReminderForTodo:
+DELETE FROM due_reminder WHERE todo_id = ?;
+
+deleteProcessingState:
+DELETE FROM processing_state WHERE recording_id = ?;
+
+selectStoredHandoffByRecordingId:
+SELECT * FROM handoff_receipt WHERE recording_id = ? AND status = 'STORED' LIMIT 1;

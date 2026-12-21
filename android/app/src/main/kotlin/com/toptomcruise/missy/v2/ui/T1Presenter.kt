@@ -43,6 +43,7 @@ import com.toptomcruise.missy.v2.data.state.DraftUi
 import com.toptomcruise.missy.v2.data.state.DueUi
 import com.toptomcruise.missy.v2.data.state.HomeUi
 import com.toptomcruise.missy.v2.data.state.MissyRepository
+import com.toptomcruise.missy.v2.data.state.PRIVATE_CALL_UNDO_PREFIX
 import com.toptomcruise.missy.v2.data.state.NextEventUi
 import com.toptomcruise.missy.v2.data.state.MutationSyncState
 import com.toptomcruise.missy.v2.data.state.MutationSyncUi
@@ -1461,6 +1462,22 @@ class T1Presenter(
         repository?.snoozeDraft(draftId)
     }
 
+    override fun markCallPrivate(draftId: String) {
+        val data = repository ?: return
+        val token = data.markPrivateCall(draftId) ?: run {
+            notice("這份草稿暫時打不開")
+            return
+        }
+        if (draft?.draft?.draftId == draftId || _ui.value.screen == T1Screen.Pager || _ui.value.screen == T1Screen.Draft) {
+            draft = null
+            transcript = null
+            this.draftId.value = null
+            _ui.value = _ui.value.copy(screen = T1Screen.Home, sheet = null, sendStage = null, pagerIndex = null)
+        }
+        rebuild()
+        noticeWithUndo("已標成私人通話", token)
+    }
+
     override fun snoozeDraftWithUndo(draftId: String) {
         val data = repository ?: return
         data.snoozeDraft(draftId)
@@ -2210,6 +2227,15 @@ class T1Presenter(
     }
 
     override fun undo(clientMutationId: String) {
+        if (clientMutationId.startsWith(PRIVATE_CALL_UNDO_PREFIX)) {
+            val restored = repository?.restorePrivateCall(clientMutationId) == true
+            if (_ui.value.notice?.undo?.clientMutationId == clientMutationId) {
+                noticeJob?.cancel()
+                _ui.value = _ui.value.copy(notice = null)
+            }
+            if (restored) notice("已復原通話草稿") else notice("沒有復原：可能超過 4${NO_BREAK_SPACE}秒，或後面已經改過")
+            return
+        }
         if (clientMutationId.startsWith(DRAFT_SNOOZE_UNDO_PREFIX)) {
             repository?.restoreDraft(clientMutationId.removePrefix(DRAFT_SNOOZE_UNDO_PREFIX))
             if (_ui.value.notice?.undo?.clientMutationId == clientMutationId) {
@@ -2493,6 +2519,8 @@ class T1Presenter(
             snoozedUntilLabel = it.snoozedUntilMs?.let { wake -> T1Format.snoozeWake(wake, nowMs) },
             callLabel = toCallLabel(it.callLabel),
             meetingTitle = it.meetingTitle,
+            personalCall = it.personalCall,
+            callDraft = it.callDraft,
         )
         return HomeView(
             nextEvent = nextEvent,
@@ -2639,6 +2667,8 @@ class T1Presenter(
             callLabel = toCallLabel(ui.callLabel),
             meetingTitle = ui.meetingTitle,
             remoteOnly = remoteOnly,
+            personalCall = ui.personalCall,
+            callDraft = ui.callDraft,
         )
     }
 

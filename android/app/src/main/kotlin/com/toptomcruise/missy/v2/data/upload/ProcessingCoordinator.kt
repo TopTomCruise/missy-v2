@@ -5,6 +5,8 @@ import com.toptomcruise.missy.v2.TimeRange
 import com.toptomcruise.missy.v2.TranscriptSegment
 import com.toptomcruise.missy.v2.data.db.TranscriptLineInput
 import com.toptomcruise.missy.v2.data.db.Vault
+import com.toptomcruise.missy.v2.data.judgement.CallJudgementOutcome
+import com.toptomcruise.missy.v2.data.judgement.CallJudgementRunner
 import com.toptomcruise.missy.v2.data.net.CloudApi
 import com.toptomcruise.missy.v2.data.net.ApiException
 import com.toptomcruise.missy.v2.data.time.Clock
@@ -28,10 +30,20 @@ class ProcessingCoordinator(
     private val clock: Clock = Clock.System,
     private val timezone: () -> String = { java.time.ZoneId.systemDefault().id },
     private val onDraftReady: (Draft) -> Unit = {},
+    /** 票 #233：判斷前先看目前有沒有網路；沒網路直接記 NETWORK，不拖慢既有上傳重試。 */
+    online: () -> Boolean = { true },
+    judgementLog: (CallJudgementOutcome) -> Unit = {},
 ) {
+    private val judgement = CallJudgementRunner(vault, api, clock, online, judgementLog)
+
     suspend fun process(recordingId: String): ProcessOutcome {
         val session = vault.session(recordingId) ?: return ProcessOutcome.NothingToDo
         vault.putProcessing(recordingId, PHASE_UPLOADING, "")
+        // 票 #233：助手交來的通話在轉逐字稿前先判斷（已存聯絡人已在收件時記好，直接沿用）。
+        // 失敗類別也算結果，重試只照既有上傳重試，不重複判斷、不擋整理。
+        if (vault.isHandoffRecording(recordingId)) {
+            judgement.ensureJudged(recordingId)
+        }
         var retry = false
         for (segment in vault.segments(recordingId)) {
             when (segment.state) {

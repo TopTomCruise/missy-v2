@@ -30,6 +30,8 @@ import com.toptomcruise.missy.v2.data.draft.MutationRejection
 import com.toptomcruise.missy.v2.data.draft.PendingCard
 import com.toptomcruise.missy.v2.data.draft.timestampFromEpochMillis
 import com.toptomcruise.missy.v2.data.draft.toEpochMs
+import com.toptomcruise.missy.v2.data.judgement.CallJudgementOutcome
+import com.toptomcruise.missy.v2.data.judgement.CallJudgementRecord
 import com.toptomcruise.missy.v2.data.contact.Contact
 import com.toptomcruise.missy.v2.data.contact.ContactBrandMatch
 import com.toptomcruise.missy.v2.data.contact.ContactDraft
@@ -50,6 +52,7 @@ import com.toptomcruise.missy.v2.data.db.Transcript_line as TranscriptLineRow
 import com.toptomcruise.missy.v2.data.db.Todo_card as TodoRow
 import com.toptomcruise.missy.v2.data.db.Receipt as ReceiptRow
 import com.toptomcruise.missy.v2.data.db.Call_label
+import com.toptomcruise.missy.v2.data.db.Call_judgement as CallJudgementRow
 import com.toptomcruise.missy.v2.data.db.Meeting_label
 import com.toptomcruise.missy.v2.data.db.Contact as ContactRow
 import com.toptomcruise.missy.v2.data.db.Recording_segment as SegmentRow
@@ -203,6 +206,8 @@ class Vault(
         receipt: Handoff_receipt,
         /** 只有電話來電／去電才有本機通話標籤；與場次、收據同一個交易寫入。 */
         callLabel: Call_label? = null,
+        /** 票 #233：已存聯絡人的號碼在這一次交易就記成聯絡人，不另開判斷。 */
+        judgement: CallJudgementRow? = null,
     ) {
         q.transaction {
             if (callLabel != null) {
@@ -210,6 +215,13 @@ class Vault(
                     recording_id = callLabel.recording_id,
                     direction = callLabel.direction,
                     counterpart_name = callLabel.counterpart_name,
+                )
+            }
+            if (judgement != null) {
+                q.insertCallJudgementIfAbsent(
+                    recording_id = judgement.recording_id,
+                    result = judgement.result,
+                    judged_at = judgement.judged_at,
                 )
             }
             q.insertRecordingSession(
@@ -267,6 +279,154 @@ class Vault(
     fun callLabel(recordingId: String): Call_label? = q.selectCallLabel(recordingId).executeAsOneOrNull()
 
     fun allCallLabels(): List<Call_label> = q.selectAllCallLabels().executeAsList()
+
+    // ---------------------------------------------------------------- 通話判斷（票 #233）
+
+    fun hasSavedContactPhone(phone: String?): Boolean = ContactMatcher.anyMatchesSavedPhone(allContacts(), phone)
+
+    fun isHandoffRecording(recordingId: String): Boolean =
+        q.selectStoredHandoffByRecordingId(recordingId).executeAsOneOrNull() != null
+
+    fun callJudgementRow(recordingId: String): CallJudgementRow? =
+        q.selectCallJudgement(recordingId).executeAsOneOrNull()
+
+    fun callJudgement(recordingId: String): CallJudgementRecord? = callJudgementRow(recordingId)?.toJudgementRecord()
+
+    fun allCallJudgements(): List<CallJudgementRecord> =
+        q.selectAllCallJudgements().executeAsList().map { it.toJudgementRecord() }
+
+    /** 同一通只留第一筆結果；重送／重開看到既有結果就原樣回傳，不覆寫。 */
+    fun recordCallJudgementIfAbsent(recordingId: String, outcome: CallJudgementOutcome, atMs: Long): CallJudgementRecord {
+        q.insertCallJudgementIfAbsent(recordingId, outcome.name, atMs)
+        return callJudgement(recordingId) ?: CallJudgementRecord(recordingId, outcome, atMs, null)
+    }
+
+    fun setCallJudgementManualPrivate(recordingId: String, atMs: Long?) {
+        val exists = q.selectCallJudgement(recordingId).executeAsOneOrNull() != null
+        when {
+            exists -> q.setCallJudgementManualPrivate(manual_private_at = atMs, recording_id = recordingId)
+            atMs != null -> q.insertCallJudgementManualPrivateOnly(recording_id = recordingId, manual_private_at = atMs)
+        }
+    }
+
+    private fun CallJudgementRow.toJudgementRecord(): CallJudgementRecord {
+        val outcome = result?.let { raw -> CallJudgementOutcome.entries.firstOrNull { it.name == raw } }
+        return CallJudgementRecord(recording_id, outcome, judged_at, manual_private_at)
+    }
+
+    /** 票 #233：手動標成私人＝草稿、逐字稿與相關本機列同一個交易刪掉，並記下按下時間。 */
+    fun markDraftPrivate(draftId: String, atMs: Long): PrivateDraftSnapshot? {
+        val snapshot = q.transactionWithResult {
+            val row = q.selectDraft(draftId).executeAsOneOrNull() ?: return@transactionWithResult null
+            val recordingId = row.recording_id
+            val letters = q.selectLettersForDraft(draftId).executeAsList()
+            val suggestions = q.selectSuggestionsForDraft(draftId).executeAsList()
+            val todos = q.selectTodoCardsForDraft(draftId).executeAsList()
+            val pendings = q.selectPendingQuestionsForDraft(draftId).executeAsList()
+            val brandFacts = q.selectBrandFactsForDraft(draftId).executeAsList()
+            val todoIds = todos.map { it.todo_id }.toSet()
+            val dueReminders = q.selectDueReminders().executeAsList().filter { it.todo_id in todoIds }
+            val snapshot = PrivateDraftSnapshot(
+                draft = row,
+                letters = letters,
+                suggestions = suggestions,
+                todos = todos,
+                pendings = pendings,
+                brandFacts = brandFacts,
+                transcriptLines = q.selectTranscriptLines(recordingId).executeAsList(),
+                transcriptMeta = q.selectTranscriptMeta(recordingId).executeAsOneOrNull(),
+                callLabel = q.selectCallLabel(recordingId).executeAsOneOrNull(),
+                meetingLabel = q.selectMeetingLabel(recordingId).executeAsOneOrNull(),
+                dueReminders = dueReminders,
+                processing = q.selectProcessingState(recordingId).executeAsOneOrNull(),
+                previousManualPrivateAt = q.selectCallJudgement(recordingId).executeAsOneOrNull()?.manual_private_at,
+            )
+            q.deleteSuggestionsForDraft(draftId)
+            q.deleteLettersForDraft(draftId)
+            todoIds.forEach { q.deleteDueReminderForTodo(it) }
+            q.deleteTodoCardsForDraft(draftId)
+            q.deletePendingQuestionsForDraft(draftId)
+            brandFacts.forEach { q.deleteBrandFact(it.brand_fact_id) }
+            q.deleteDraftRow(draftId)
+            q.deleteTranscriptLines(recordingId)
+            q.deleteTranscriptMeta(recordingId)
+            q.deleteCallLabel(recordingId)
+            q.deleteMeetingLabel(recordingId)
+            q.deleteProcessingState(recordingId)
+            if (q.selectCallJudgement(recordingId).executeAsOneOrNull() != null) {
+                q.setCallJudgementManualPrivate(manual_private_at = atMs, recording_id = recordingId)
+            } else {
+                q.insertCallJudgementManualPrivateOnly(recording_id = recordingId, manual_private_at = atMs)
+            }
+            snapshot
+        }
+        if (snapshot != null && (snapshot.todos.isNotEmpty() || snapshot.dueReminders.isNotEmpty())) notifyTodosChanged()
+        return snapshot
+    }
+
+    /** 同一筆復原只做一次：草稿已在就不覆寫，避免連續操作把後來的狀態蓋回去。 */
+    fun restorePrivateDraft(snapshot: PrivateDraftSnapshot): Boolean {
+        val restored = q.transactionWithResult {
+            if (q.selectDraft(snapshot.draft.draft_id).executeAsOneOrNull() != null) {
+                return@transactionWithResult false
+            }
+            val d = snapshot.draft
+            q.insertDraft(
+                draft_id = d.draft_id,
+                workspace_id = d.workspace_id,
+                recording_id = d.recording_id,
+                revision = d.revision,
+                state = d.state,
+                read_at = d.read_at,
+                summary_json = d.summary_json,
+                framework_json = d.framework_json,
+                evidence_json = d.evidence_json,
+                transcript_meta_json = d.transcript_meta_json,
+                items_json = d.items_json,
+                brand_facts_json = d.brand_facts_json,
+                payload_json = d.payload_json,
+                fetched_at = d.fetched_at,
+            )
+            snapshot.letters.forEach {
+                q.insertLetter(it.letter_id, it.draft_id, it.channel, it.revision, it.human_fields, it.payload_json)
+            }
+            snapshot.suggestions.forEach {
+                q.insertSuggestion(it.suggestion_id, it.letter_id, it.draft_id, it.state, it.payload_json)
+            }
+            snapshot.todos.forEach {
+                q.insertTodoCard(it.todo_id, it.draft_id, it.state, it.snoozed_until, it.revision, it.payload_json)
+            }
+            snapshot.pendings.forEach {
+                q.insertPendingQuestion(
+                    it.pending_id, it.draft_id, it.workspace_id, it.question_key, it.status,
+                    it.revision, it.local_answer, it.payload_json,
+                )
+            }
+            snapshot.brandFacts.forEach {
+                q.insertBrandFact(it.brand_fact_id, it.workspace_id, it.brand_id, it.pending_id, it.text, it.created_at)
+            }
+            snapshot.dueReminders.forEach { q.insertDueReminder(it.todo_id, it.due_date, it.state, it.updated_at) }
+            snapshot.transcriptLines.forEach {
+                q.insertTranscriptLine(
+                    it.recording_id, it.ordinal, it.segment_index, it.speaker_label,
+                    it.start_ms, it.end_ms, it.text, it.human_edited,
+                )
+            }
+            snapshot.transcriptMeta?.let {
+                q.insertTranscriptMeta(it.recording_id, it.duration_ms, it.segment_count, it.missing_ranges, it.completed_at)
+            }
+            snapshot.callLabel?.let { q.insertCallLabelIfAbsent(it.recording_id, it.direction, it.counterpart_name) }
+            snapshot.meetingLabel?.let { q.insertMeetingLabelIfAbsent(it.recording_id, it.title, it.start_ms, it.end_ms) }
+            snapshot.processing?.let { q.putProcessingState(it.recording_id, it.phase, it.detail, it.updated_at) }
+            q.setCallJudgementManualPrivate(
+                manual_private_at = snapshot.previousManualPrivateAt,
+                recording_id = d.recording_id,
+            )
+            true
+        }
+        if (restored && (snapshot.todos.isNotEmpty() || snapshot.dueReminders.isNotEmpty())) notifyTodosChanged()
+        return restored
+    }
 
     /** 重複寫入不覆蓋第一次：INSERT OR IGNORE；正式路徑只在 storeCallHandoff 的交易內呼叫。 */
     fun insertCallLabelIfAbsent(recordingId: String, direction: String, counterpartName: String?) {

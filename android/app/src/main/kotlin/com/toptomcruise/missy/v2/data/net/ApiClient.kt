@@ -1,6 +1,7 @@
 package com.toptomcruise.missy.v2.data.net
 
 import com.toptomcruise.missy.v2.BrandAssignmentResult
+import com.toptomcruise.missy.v2.CallJudgementResponse
 import com.toptomcruise.missy.v2.BrandFactMutationResult
 import com.toptomcruise.missy.v2.DealList
 import com.toptomcruise.missy.v2.DealMutationResult
@@ -62,6 +63,9 @@ interface CloudApi {
         rememberedTermsHeader: String,
     ): SegmentUploadResponse
     suspend fun transcription(recordingId: String): TranscriptionJob
+    /** `POST /v1/recordings/{recordingId}/call-judgement`：body 是第一段原始 WAV，只回三種結果之一。 */
+    suspend fun judgeCall(recordingId: String, audio: ByteArray): CallJudgementResponse =
+        throw ApiException("unsupported_action", 400, "這個版本還不能判斷通話")
     suspend fun createDraft(
         recordingId: String,
         brandId: String,
@@ -176,6 +180,14 @@ class ApiClient(
     override suspend fun transcription(recordingId: String): TranscriptionJob = withContext(Dispatchers.IO) {
         val response = execute(request("/v1/recordings/$recordingId/transcription").get())
         TranscriptionJob.newBuilder().also { ProtoJson.parseInto(response, it) }.build()
+    }
+
+    override suspend fun judgeCall(recordingId: String, audio: ByteArray): CallJudgementResponse = withContext(Dispatchers.IO) {
+        // 只帶第一段原始音檔與既有登入憑證；不帶姓名、號碼、聯絡人或時間範圍標頭。
+        val response = execute(
+            request("/v1/recordings/$recordingId/call-judgement").post(audio.toRequestBody(audioMedia)),
+        )
+        CallJudgementResponse.newBuilder().also { ProtoJson.parseInto(response, it) }.build()
     }
 
     override suspend fun createDraft(
@@ -336,6 +348,9 @@ class ApiClient(
         val response = try {
             client.newCall(request).execute()
         } catch (failure: IOException) {
+            if (failure is java.net.SocketTimeoutException || failure is java.io.InterruptedIOException) {
+                throw ApiException.timeout(failure)
+            }
             throw ApiException.network(failure)
         }
         response.use {

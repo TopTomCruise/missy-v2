@@ -55,6 +55,9 @@ import com.toptomcruise.missy.v2.data.handoff.CallHandoffResult
 import com.toptomcruise.missy.v2.data.handoff.CallHandoffStore
 import com.toptomcruise.missy.v2.data.handoff.Handoff
 import com.toptomcruise.missy.v2.data.handoff.StoredHandoffOwnership
+import com.toptomcruise.missy.v2.data.judgement.CallJudgementOutcome
+import com.toptomcruise.missy.v2.data.judgement.CallJudgementRecord
+import com.toptomcruise.missy.v2.data.db.PrivateDraftSnapshot
 import com.toptomcruise.missy.v2.data.domain.SourcePanel
 import com.toptomcruise.missy.v2.data.draft.DraftEditor
 import com.toptomcruise.missy.v2.data.draft.LetterActionAvailability
@@ -116,6 +119,9 @@ import java.io.File
 /** local_setting key 前綴：待辦卡首次輕推已播過。 */
 internal const val TODO_NUDGE_SETTING_PREFIX = "todo_nudge_seen:"
 internal fun todoNudgeSettingKey(key: String): String = "$TODO_NUDGE_SETTING_PREFIX$key"
+
+/** 票 #233：手動標成私人的 4 秒復原 token 前綴（只在記憶體，重開就沒有）。 */
+internal const val PRIVATE_CALL_UNDO_PREFIX = "private-call:"
 
 /**
  * 重試的結果：成功了（新的一筆 [Retried.clientMutationId]，[Retried.baseRevision] 是它的 base）、
@@ -258,6 +264,34 @@ class MissyRepository(
     /** 事實動作（改成已確認、稍後）只在記憶體：開始、送出、成功或被拒都要讓品牌頁重畫。 */
     private val factRevision = deals?.factRevision ?: MutableStateFlow(0L)
     private val snoozeJobs = java.util.concurrent.ConcurrentHashMap<String, Job>()
+
+    // ------------------------------------------------------------ 票 #233 通話判斷與手動標成私人
+
+    private data class PrivateUndo(val snapshot: PrivateDraftSnapshot, val expiresAtMs: Long)
+    private val privateUndos = mutableMapOf<String, PrivateUndo>()
+    private var privateUndoCounter = 0L
+
+    fun callJudgement(recordingId: String): CallJudgementRecord? = vault.callJudgement(recordingId)
+
+    /** 標成私人：草稿與逐字稿同一個交易刪掉，4 秒內可用回傳的 token 復原。 */
+    fun markPrivateCall(draftId: String): String? {
+        val now = clock.nowMs()
+        privateUndos.entries.removeAll { it.value.expiresAtMs < now }
+        val snapshot = vault.markDraftPrivate(draftId, now) ?: return null
+        privateUndoCounter += 1
+        val token = "${PRIVATE_CALL_UNDO_PREFIX}$privateUndoCounter"
+        privateUndos[token] = PrivateUndo(snapshot, now + com.toptomcruise.missy.v2.designsystem.MissySnackbarTiming.UNDOABLE_MILLIS)
+        homeRevision.value += 1
+        return token
+    }
+
+    fun restorePrivateCall(token: String): Boolean {
+        val entry = privateUndos.remove(token) ?: return false
+        if (clock.nowMs() > entry.expiresAtMs) return false
+        val restored = vault.restorePrivateDraft(entry.snapshot)
+        if (restored) homeRevision.value += 1
+        return restored
+    }
 
     /** B1／B2：收音中的計時、波形、被靜音時間、已存段數。 */
     /** A3：權限被拒時畫面顯示原因；與 [recording] 分開，因為沒有收音時也要看得到。 */
@@ -757,18 +791,20 @@ class MissyRepository(
      * [open] 由收到廣播的那一側提供（真的路徑是 ContentResolver），所以資料層不必碰 Android URI。
      */
     fun acceptCallHandoff(handoff: Handoff, open: (String) -> java.io.InputStream?): CallHandoffResult =
-        acceptCallHandoff(handoff, open, verifiedCallerName = null)
+        acceptCallHandoff(handoff, open, verifiedCallerName = null, verifiedPhoneNumber = null)
 
     /**
      * 票 #182：[verifiedCallerName] 只由簽章收件邊界從助手 PR #170 的已核實欄位取來；
      * 第一次成功收下才寫進本帳號的同筆 call_label，已收據的補送不更新也不覆蓋。
+     * 票 #233：[verifiedPhoneNumber] 是 PR #171 的已核實號碼，只在收件時比對本機聯絡人，不落地。
      */
     fun acceptCallHandoff(
         handoff: Handoff,
         open: (String) -> java.io.InputStream?,
         verifiedCallerName: String?,
+        verifiedPhoneNumber: String? = null,
     ): CallHandoffResult {
-        val result = handoffStore().accept(handoff, open, verifiedCallerName)
+        val result = handoffStore().accept(handoff, open, verifiedCallerName, verifiedPhoneNumber)
         if (result is CallHandoffResult.Stored && !result.duplicate) {
             ProcessingScheduler.enqueue(appContext, workspaceId, result.recordingId)
         }
@@ -1500,8 +1536,13 @@ class MissyRepository(
         )
         // 一場只要草稿落地，首頁就交棒給草稿卡或收據；不要讓 READY 還停在處理卡。
         // 其他還在轉、失敗、等額度、等網路的場次各自留在首頁，彼此不互相蓋掉。
+        // 票 #233：手動標成私人的通話已刪掉草稿與逐字稿，錄音仍在手機，首頁不再長出處理卡。
+        val manualPrivate = vault.allCallJudgements()
+            .filter { it.manualPrivateAtMs != null }
+            .map { it.recordingId }
+            .toSet()
         val processings = sessions
-            .filter { it.ended_at != null && draftByRecording[it.recording_id] == null }
+            .filter { it.ended_at != null && draftByRecording[it.recording_id] == null && it.recording_id !in manualPrivate }
             .map { snapshotProcessing(it.recording_id) }
         val today = java.time.Instant.ofEpochMilli(nowMs).atZone(zone()).toLocalDate()
         return HomeUi(
@@ -1642,6 +1683,8 @@ class MissyRepository(
             handled = handled,
             callLabel = callLabelOf(draft.recordingId),
             meetingTitle = meetingTitleOf(draft.recordingId),
+            personalCall = callJudgementOf(draft.recordingId)?.result == CallJudgementOutcome.PERSONAL,
+            callDraft = isCallDraft(draft.recordingId),
         )
     }
 
@@ -1739,6 +1782,17 @@ class MissyRepository(
         return CallLabelUi(direction, row.counterpart_name)
     }
 
+    private fun callJudgementOf(recordingId: String): CallJudgementRecord? =
+        runCatching { vault.callJudgement(recordingId) }.getOrNull()
+
+    /** 電話標籤、判斷結果或助手交接收據任一存在，就是通話草稿（LINE 等非電話來源也有收據）。 */
+    private fun isCallDraft(recordingId: String): Boolean =
+        runCatching {
+            vault.callLabel(recordingId) != null ||
+                vault.callJudgement(recordingId) != null ||
+                vault.isHandoffRecording(recordingId)
+        }.getOrDefault(false)
+
     /** 本機行程標題只從這個帳號的 Vault 讀；空白或讀不到都當作沒有，不猜。 */
     private fun meetingTitleOf(recordingId: String): String? {
         val row = runCatching { vault.meetingLabel(recordingId) }.getOrNull() ?: return null
@@ -1830,6 +1884,8 @@ class MissyRepository(
             meetingTitle = meetingTitleOf(draft.recordingId),
             // 換手機判斷只看事實：草稿已同步到本機，但本機 Vault 沒有這一場的 recording_session。
             localSession = vault.session(draft.recordingId) != null,
+            personalCall = callJudgementOf(draft.recordingId)?.result == CallJudgementOutcome.PERSONAL,
+            callDraft = isCallDraft(draft.recordingId),
         )
     }
 

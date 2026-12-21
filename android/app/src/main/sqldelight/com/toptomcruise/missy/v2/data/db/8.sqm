@@ -1,0 +1,7 @@
+-- 通話判斷（票 #233）：只補表，既有錄音、逐字稿、草稿、聯絡人與標籤不動。
+CREATE TABLE IF NOT EXISTS call_judgement (
+  recording_id TEXT NOT NULL PRIMARY KEY,
+  result TEXT,
+  judged_at INTEGER,
+  manual_private_at INTEGER
+);

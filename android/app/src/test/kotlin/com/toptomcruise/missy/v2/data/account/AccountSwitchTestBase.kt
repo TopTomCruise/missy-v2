@@ -113,6 +113,9 @@ abstract class AccountSwitchTestBase {
     /** 雲端收到的每一段錄音：帶著誰的身分、哪一場的第幾段。 */
     protected data class Upload(val workspaceId: String, val token: String?, val recordingId: String, val index: Int)
 
+    /** 票 #233：雲端判斷端點收到的第一段音檔與帳號憑證。 */
+    protected data class CloudJudgement(val recordingId: String, val token: String, val audio: ByteArray)
+
     protected inner class RecordingCloud(
         val workspaceId: String,
         private val tokens: TokenProvider,
@@ -122,6 +125,7 @@ abstract class AccountSwitchTestBase {
         val received: MutableList<Received> = mutableListOf(),
         val uploads: MutableList<Upload> = mutableListOf(),
         val drafts: MutableList<Received> = mutableListOf(),
+        val judgements: MutableList<CloudJudgement> = mutableListOf(),
     ) : CloudApi by reference {
         /** 雲端真的套用了變更的 id（待查、信稿、待辦都算）；同一個 id 兩次就是套用兩次。 */
         val applied: List<String> get() = reference.appliedIds
@@ -220,6 +224,14 @@ abstract class AccountSwitchTestBase {
 
         override suspend fun getDraft(draftId: String): com.toptomcruise.missy.v2.Draft = request {
             reference.getDraft(draftId)
+        }
+
+        override suspend fun judgeCall(
+            recordingId: String,
+            audio: ByteArray,
+        ): com.toptomcruise.missy.v2.CallJudgementResponse = request { token ->
+            judgements += CloudJudgement(recordingId, token, audio)
+            reference.judgeCall(recordingId, audio)
         }
 
         override suspend fun sendMutation(mutation: PendingMutation): Receipt = request { token ->
@@ -324,6 +336,7 @@ abstract class AccountSwitchTestBase {
                 received = previous?.received ?: mutableListOf(),
                 uploads = previous?.uploads ?: mutableListOf(),
                 drafts = previous?.drafts ?: mutableListOf(),
+                judgements = previous?.judgements ?: mutableListOf(),
             ).also { clouds[workspaceId] = it }
         },
         openDatabase = ::openedDatabase,

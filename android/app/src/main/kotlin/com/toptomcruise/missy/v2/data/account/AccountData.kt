@@ -22,6 +22,7 @@ import com.toptomcruise.missy.v2.data.time.Clock
 import com.toptomcruise.missy.v2.data.upload.ProcessingCoordinator
 import com.toptomcruise.missy.v2.data.upload.RetentionCleanup
 import com.toptomcruise.missy.v2.data.upload.SegmentUploader
+import android.util.Log
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -277,6 +278,9 @@ class Accounts(
             uploader = SegmentUploader(api) { vault.rememberedTerms() },
             clock = env.clock,
             onDraftReady = { draft -> env.onDraftReady(workspaceId, draft.draftId, draft.recordingId) },
+            online = { env.connectivity.isOnlineNow() },
+            // 日誌只記結果類別，不記音檔、姓名、號碼或理由。
+            judgementLog = { outcome -> runCatching { Log.i("MissyCallJudgement", outcome.name) } },
         )
         val notices = MutableSharedFlow<String>(extraBufferCapacity = 8)
         val deals = DealCoordinator(
