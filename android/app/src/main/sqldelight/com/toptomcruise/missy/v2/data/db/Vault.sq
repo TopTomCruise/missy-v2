@@ -631,6 +631,20 @@ updateContact:
 UPDATE contact SET name = ?, phone = ?, company_phone = ?, phone_extension = ?, line_name = ?, email = ?,
   company = ?, title = ?, tax_id = ? WHERE contact_id = ?;
 
+CREATE TABLE contact_origin (
+  contact_id TEXT NOT NULL PRIMARY KEY,
+  origin TEXT NOT NULL DEFAULT 'MANUAL'
+);
+
+insertContactOrigin:
+INSERT OR REPLACE INTO contact_origin(contact_id, origin) VALUES (?, ?);
+
+selectContactOrigin:
+SELECT origin FROM contact_origin WHERE contact_id = ?;
+
+deleteContactOrigin:
+DELETE FROM contact_origin WHERE contact_id = ?;
+
 deleteContact:
 DELETE FROM contact WHERE contact_id = ?;
 
@@ -727,3 +741,42 @@ SELECT * FROM deleted_draft WHERE recording_id = ? LIMIT 1;
 
 selectAllDeletedDrafts:
 SELECT * FROM deleted_draft ORDER BY draft_id;
+
+
+-- 票 #232：通話與 LINE 名稱配對只存在手機、只用於比對，不進雲端草稿。
+CREATE TABLE local_call_match (
+  recording_id TEXT NOT NULL PRIMARY KEY,
+  source TEXT NOT NULL,
+  matched_contact_id TEXT,
+  matched_by TEXT,
+  phone_norm TEXT,
+  line_name_norm TEXT,
+  candidate_brand_ids TEXT NOT NULL DEFAULT '',
+  chosen_brand_id TEXT,
+  remember_prompted INTEGER NOT NULL DEFAULT 0,
+  remembered_contact_id TEXT,
+  brand_override_from TEXT
+);
+
+insertLocalCallMatchIfAbsent:
+INSERT OR IGNORE INTO local_call_match(recording_id, source, matched_contact_id, matched_by, phone_norm, line_name_norm,
+  candidate_brand_ids, chosen_brand_id, remember_prompted, remembered_contact_id, brand_override_from)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+
+selectLocalCallMatch:
+SELECT * FROM local_call_match WHERE recording_id = ?;
+
+selectAllLocalCallMatches:
+SELECT * FROM local_call_match ORDER BY recording_id;
+
+updateLocalCallMatch:
+UPDATE local_call_match SET matched_contact_id = ?, matched_by = ?, phone_norm = ?, line_name_norm = ?,
+  candidate_brand_ids = ?, chosen_brand_id = ?, remember_prompted = ?, remembered_contact_id = ?, brand_override_from = ?
+WHERE recording_id = ?;
+
+clearExpiredLocalCallMatchPending:
+UPDATE local_call_match SET phone_norm = NULL, line_name_norm = NULL
+WHERE recording_id IN (SELECT recording_id FROM recording_session WHERE audio_expires_at <= ?);
+
+deleteLocalCallMatch:
+DELETE FROM local_call_match WHERE recording_id = ?;

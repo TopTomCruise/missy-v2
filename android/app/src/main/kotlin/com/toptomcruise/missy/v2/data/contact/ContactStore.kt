@@ -24,12 +24,25 @@ object ContactRules {
         return domain.isNotEmpty() && !domain.startsWith('.') && !domain.endsWith('.') && ".." !in domain
     }
 
-    fun problems(name: String, brandIds: List<String>, phone: String, companyPhone: String, lineName: String, email: String): List<ContactProblem> {
+    fun problems(
+        name: String,
+        brandIds: List<String>,
+        phone: String,
+        companyPhone: String,
+        lineName: String,
+        email: String,
+        origin: ContactOrigin = ContactOrigin.MANUAL,
+    ): List<ContactProblem> {
         val out = mutableListOf<ContactProblem>()
-        if (name.isBlank()) out += ContactProblem.NAME_REQUIRED
+        if (name.isBlank() && !origin.allowsBlankName) out += ContactProblem.NAME_REQUIRED
         if (brandIds.none { it.isNotBlank() }) out += ContactProblem.BRAND_REQUIRED
         if (listOf(phone, companyPhone, lineName, email).all { it.isBlank() }) out += ContactProblem.CONTACT_METHOD_REQUIRED
         if (email.isNotBlank() && !emailValid(email)) out += ContactProblem.EMAIL_INVALID
         return out
     }
 }
+
+
+/** 記住建立的通話聯絡人姓名可之後再補，不阻擋儲存；手動新增仍要姓名。 */
+val ContactOrigin.allowsBlankName: Boolean
+    get() = this == ContactOrigin.PHONE_REMEMBER || this == ContactOrigin.LINE_REMEMBER

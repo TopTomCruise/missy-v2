@@ -16,12 +16,34 @@ import org.json.JSONObject
 object VerifiedCallerName {
     const val KEY = "verifiedCallerName"
     const val PHONE_KEY = "verifiedPhoneNumber"
+    const val LINE_KEY = "lineName"
 
     fun read(payload: String?, handoff: Handoff): String? =
         readField(payload, handoff, KEY)?.let { CallLabels.cleanName(it) }
 
     fun readPhone(payload: String?, handoff: Handoff): String? =
         readField(payload, handoff, PHONE_KEY)?.trim()?.takeIf { ContactMatcher.normalizePhone(it) != null }
+
+    /** 票 #232：LINE 通話的名稱只在已驗證的 AUDIO LINE 交接讀；其他來源與舊欄位都不採信。 */
+    fun readLineName(payload: String?, handoff: Handoff): String? {
+        if (handoff.kind != HandoffKind.AUDIO || handoff.sourceKind != HandoffSource.LINE_CALL) return null
+        val raw = readFieldFor(payload, handoff, LINE_KEY, HandoffSource.LINE_CALL) ?: return null
+        return com.toptomcruise.missy.v2.data.contact.CallMatchRules.cleanLineName(raw)
+    }
+
+    private fun readFieldFor(payload: String?, handoff: Handoff, key: String, source: HandoffSource): String? {
+        if (handoff.kind != HandoffKind.AUDIO || handoff.sourceKind != source) return null
+        val obj = try {
+            JSONObject(payload.orEmpty())
+        } catch (_: Exception) {
+            return null
+        }
+        if (obj.opt("kind") as? String != "AUDIO") return null
+        if (obj.opt("handoffId") as? String != handoff.handoffId) return null
+        if (HandoffSource.of(obj.opt("sourceKind") as? String) != source) return null
+        if (!obj.has(key) || obj.isNull(key)) return null
+        return obj.opt(key) as? String
+    }
 
     private fun readField(payload: String?, handoff: Handoff, key: String): String? {
         if (handoff.kind != HandoffKind.AUDIO) return null

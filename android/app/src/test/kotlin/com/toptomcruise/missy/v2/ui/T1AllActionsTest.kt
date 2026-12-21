@@ -244,6 +244,10 @@ class T1AllActionsTest {
         override fun loadAllDeals() = record("loadAllDeals")
 
         override fun assignDealToBrand(draftId: String, brandId: String, dealId: String) = record("assignDealToBrand")
+        override fun pickCallBrand(draftId: String, brandId: String) = record("pickCallBrand:$brandId")
+        override fun rememberCallContact(draftId: String) = record("rememberCallContact")
+        override fun declineRememberCall(draftId: String) = record("declineRememberCall")
+        override fun saveCallContactName(draftId: String, name: String) = record("saveCallContactName:$name")
 
         override fun createBrandForDraft(draftId: String, rawName: String): com.toptomcruise.missy.v2.data.deal.NewBrandStart {
             record("createBrandForDraft:$rawName")

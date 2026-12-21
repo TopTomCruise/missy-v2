@@ -232,6 +232,11 @@ class FakeCloudApi : CloudApi {
     val draftCalls = mutableListOf<DraftCall>()
     data class JudgementCall(val recordingId: String, val audio: ByteArray)
     val judgementCalls = mutableListOf<JudgementCall>()
+
+    // ---------------------------------------------------------------- 票 #232 通話配對歸品牌（假雲端）
+    data class BrandAssignCall(val draftId: String, val clientMutationId: String, val baseRevision: Long, val bodyJson: String)
+    val brandAssignCalls = mutableListOf<BrandAssignCall>()
+    var brandAssignFailure: ApiException? = null
     var judgementResponse: () -> CallJudgementResponse = {
         CallJudgementResponse.newBuilder().setResult(CallJudgementResult.CALL_JUDGEMENT_RESULT_BUSINESS).build()
     }
@@ -519,6 +524,81 @@ class FakeCloudApi : CloudApi {
         failIfExpired()
         draftCalls += DraftCall(recordingId, brandId, transcript, startedAtMs, timezone, durationMs, segmentCount, missingRanges)
         return draft ?: error("沒有設定草稿")
+    }
+
+    override suspend fun assignDraftBrand(draftId: String, bodyJson: String): com.toptomcruise.missy.v2.BrandAssignmentResult {
+        failIfExpired()
+        val body = com.toptomcruise.missy.v2.AssignDraftBrand.newBuilder()
+            .also { com.toptomcruise.missy.v2.data.net.ProtoJson.parseInto(bodyJson, it) }.build()
+        val clientId = body.mutation.clientMutationId
+        brandAssignCalls += BrandAssignCall(draftId, clientId, body.mutation.baseRevision, bodyJson)
+        brandAssignFailure?.let { failure -> brandAssignFailure = null; throw failure }
+        val current = draft ?: throw ApiException("not_found", 404, "找不到草稿")
+        val isNew = body.target == com.toptomcruise.missy.v2.BrandAssignmentTarget.BRAND_ASSIGNMENT_TARGET_NEW_BRAND
+        if (!isNew && body.target != com.toptomcruise.missy.v2.BrandAssignmentTarget.BRAND_ASSIGNMENT_TARGET_EXISTING_BRAND) {
+            throw ApiException("bad_request", 400, "未知的改選品牌方式")
+        }
+        val previousBrandId = current.brandId
+        val previousDealId = current.dealId
+        if (body.mutation.baseRevision != current.revision) {
+            val revision = current.revision
+            return com.toptomcruise.missy.v2.BrandAssignmentResult.newBuilder()
+                .setReceipt(
+                    com.toptomcruise.missy.v2.Receipt.newBuilder()
+                        .setWorkspaceId(current.workspaceId)
+                        .setMutation(com.toptomcruise.missy.v2.MutationRef.newBuilder()
+                            .setWorkspaceId(current.workspaceId).setClientMutationId(clientId)
+                            .setEntityId(draftId).setBaseRevision(body.mutation.baseRevision).build())
+                        .setStatus(com.toptomcruise.missy.v2.ReceiptStatus.RECEIPT_STATUS_CONFLICT)
+                        .setRevision(revision)
+                        .addConflicts(com.toptomcruise.missy.v2.fieldConflict {
+                            field = "brand_id"; baseRevision = body.mutation.baseRevision; serverRevision = revision
+                        }).build(),
+                )
+                .setBrand(com.toptomcruise.missy.v2.brand {
+                    this.brandId = current.brandId; this.displayName = current.brandDisplayName; this.revision = 1
+                    createdAt = timestampFromEpochMillis(1); updatedAt = timestampFromEpochMillis(1)
+                })
+                .setPreviousBrandId(previousBrandId).setPreviousDealId(previousDealId)
+                .build()
+        }
+        val targetBrandId: String
+        val targetBrandName: String
+        if (isNew) {
+            targetBrandId = "brand_call_${brands.size + 1}"
+            targetBrandName = body.displayName
+            brands[targetBrandId] = com.toptomcruise.missy.v2.brand {
+                this.brandId = targetBrandId; this.displayName = targetBrandName; this.revision = 1
+                createdAt = timestampFromEpochMillis(1); updatedAt = timestampFromEpochMillis(1)
+            }
+        } else {
+            targetBrandId = body.brandId
+            targetBrandName = brands[targetBrandId]?.displayName?.takeIf { it.isNotBlank() } ?: current.brandDisplayName
+        }
+        val nextRevision = current.revision + 1
+        draft = current.toBuilder()
+            .setBrandId(targetBrandId)
+            .setBrandDisplayName(targetBrandName)
+            .setBrandAssignmentStatus(com.toptomcruise.missy.v2.DraftAssignmentStatus.DRAFT_ASSIGNMENT_STATUS_CONFIRMED)
+            .setBrandAssignmentSource(com.toptomcruise.missy.v2.DraftAssignmentSource.DRAFT_ASSIGNMENT_SOURCE_HUMAN)
+            .setRevision(nextRevision)
+            .build()
+        return com.toptomcruise.missy.v2.BrandAssignmentResult.newBuilder()
+            .setReceipt(
+                com.toptomcruise.missy.v2.Receipt.newBuilder()
+                    .setWorkspaceId(current.workspaceId)
+                    .setMutation(com.toptomcruise.missy.v2.MutationRef.newBuilder()
+                        .setWorkspaceId(current.workspaceId).setClientMutationId(clientId)
+                        .setEntityId(draftId).setBaseRevision(body.mutation.baseRevision).build())
+                    .setStatus(com.toptomcruise.missy.v2.ReceiptStatus.RECEIPT_STATUS_APPLIED)
+                    .setRevision(nextRevision).build(),
+            )
+            .setBrand(com.toptomcruise.missy.v2.brand {
+                this.brandId = targetBrandId; this.displayName = targetBrandName; this.revision = 1
+                createdAt = timestampFromEpochMillis(1); updatedAt = timestampFromEpochMillis(1)
+            })
+            .setPreviousBrandId(previousBrandId).setPreviousDealId(previousDealId)
+            .build()
     }
 
     override suspend fun getDraft(draftId: String): Draft {

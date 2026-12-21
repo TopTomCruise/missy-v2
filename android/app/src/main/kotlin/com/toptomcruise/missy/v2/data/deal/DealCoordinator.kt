@@ -589,14 +589,14 @@ class DealCoordinator(
     }
 
     /** 選了別的品牌的案子（或品牌本身）：品牌、案子、待辦與事實一起搬過去；等到 4 秒後才送出。 */
-    fun startCrossBrand(draftId: String, brandId: String, dealId: String): String? {
+    fun startCrossBrand(draftId: String, brandId: String, dealId: String, allowSameBrand: Boolean = false): String? {
         if (brandId.isBlank()) return null
         val dealRow = if (dealId.isNotBlank()) vault.dealRow(dealId) ?: return null else null
         if (dealRow?.pending == 1L) return null
         val deal = if (dealId.isNotBlank()) vault.deal(dealId) ?: return null else null
         if (deal != null && deal.brandId != brandId) return null
         val draft = currentDraft(draftId) ?: return null
-        if (draft.brandId.isBlank() || draft.brandId == brandId) return null
+        if (draft.brandId.isBlank() || (!allowSameBrand && draft.brandId == brandId)) return null
         val now = clock.nowMs()
         val action = synchronized(crossLock) {
             val current = crossActions.values.firstOrNull { it.draftId == draftId }
@@ -919,6 +919,8 @@ class DealCoordinator(
                 suggestedShortName = "",
                 brandId = brandId,
                 brandDisplayName = brandName,
+                brandAssignmentStatus = DraftAssignmentStatus.DRAFT_ASSIGNMENT_STATUS_CONFIRMED,
+                brandAssignmentSource = DraftAssignmentSource.DRAFT_ASSIGNMENT_SOURCE_HUMAN,
             )
         }
         // 這一筆之後，同一份草稿上更舊的跨品牌選案都不會成立了。
@@ -958,6 +960,8 @@ class DealCoordinator(
                     suggestedShortName = server.suggestedDealShortName,
                     brandId = server.brandId,
                     brandDisplayName = server.brandDisplayName,
+                    brandAssignmentStatus = server.brandAssignmentStatus,
+                    brandAssignmentSource = server.brandAssignmentSource,
                 )
                 vault.clearSetting("deal_last:${action.draftId}")
             }

@@ -3,6 +3,7 @@ package com.toptomcruise.missy.v2.ui
 import com.toptomcruise.missy.v2.data.contact.Contact
 import com.toptomcruise.missy.v2.data.contact.ContactDraft
 import com.toptomcruise.missy.v2.data.contact.ContactMatcher
+import com.toptomcruise.missy.v2.data.contact.ContactOrigin
 import com.toptomcruise.missy.v2.data.contact.ContactRules
 import com.toptomcruise.missy.v2.data.contact.ContactStore
 import com.toptomcruise.missy.v2.data.contact.ContactWriteResult
@@ -313,6 +314,7 @@ internal class ContactEditorController(
                         company = ed.company.ifBlank { null },
                         title = ed.title.ifBlank { null },
                         taxId = ed.taxId.ifBlank { null },
+                        origin = ed.origin,
                     )
                     val result = if (isAdd) currentStore.createContact(draft) else currentStore.updateContact(ed.contactId!!, draft)
                     ContactSaveOutcome.Store(result)
@@ -450,6 +452,7 @@ internal class ContactEditorController(
             companyPhone = contact.companyPhone.orEmpty(),
             phoneExtension = contact.phoneExtension.orEmpty(),
             taxId = contact.taxId.orEmpty(),
+            origin = contact.origin,
             selectedBrandIds = contact.brandIds,
             knownBrands = brands,
         )
@@ -494,7 +497,7 @@ internal class ContactEditorController(
     private fun refreshEditor(ed: ContactEditorView): ContactEditorView {
         // 還沒建立的新品牌也算已選品牌：至少有一個就能存（建立是儲存時的事）。
         val effectiveBrandIds = ed.selectedBrandIds + ed.pendingNewBrands.map { "pending:${it.requestId}" }
-        val problems = ContactRules.problems(ed.name, effectiveBrandIds, ed.phone, ed.companyPhone, ed.lineName, ed.email)
+        val problems = ContactRules.problems(ed.name, effectiveBrandIds, ed.phone, ed.companyPhone, ed.lineName, ed.email, ed.origin)
         val dup = duplicateOf(ed)
         val existing = dup?.let { (contact, _) -> toContactCard(contact, ed.knownBrands) }
         val dirty = original?.let { !sameForm(ed, it) } ?: false

@@ -1,5 +1,8 @@
 package com.toptomcruise.missy.v2.data.contact
 
+/** 聯絡人來源（票 #232）：記住建立的姓名可空；手動新增仍必填姓名。 */
+enum class ContactOrigin { CARD, MANUAL, PHONE_REMEMBER, LINE_REMEMBER }
+
 /** 都存在這支手機的 Vault（票 #191）：只以 brand_id 認品牌，顯示名稱改動不影響。 */
 data class Contact(
     val id: String,
@@ -13,6 +16,7 @@ data class Contact(
     val company: String? = null,
     val title: String? = null,
     val taxId: String? = null,
+    val origin: ContactOrigin = ContactOrigin.MANUAL,
 )
 
 /** 新增或修改時呼叫端填的欄位；id 由 Vault 配。 */
@@ -27,6 +31,7 @@ data class ContactDraft(
     val company: String? = null,
     val title: String? = null,
     val taxId: String? = null,
+    val origin: ContactOrigin = ContactOrigin.MANUAL,
 )
 
 enum class ContactProblem {

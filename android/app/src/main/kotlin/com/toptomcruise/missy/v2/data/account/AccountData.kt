@@ -336,6 +336,7 @@ class Accounts(
             dealNoticesFlow = notices,
             gmailApi = api,
         )
+        processing.draftReadyObserver = { draft -> runCatching { repository.ensureCallMatch(draft.draftId) } }
         val data = AccountData(
             workspaceId = workspaceId,
             fileName = fileName,

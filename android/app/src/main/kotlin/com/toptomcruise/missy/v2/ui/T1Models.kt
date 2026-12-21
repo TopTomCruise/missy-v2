@@ -178,6 +178,11 @@ enum class T1StateId(val group: String, val label: String) {
     K17("K", "聯絡人・選了新品牌"),
     K18("K", "聯絡人・新品牌存失敗保留內容"),
     K19("K", "品牌頁・還沒有品牌"),
+    CALL_C4("通話", "通話草稿・未存號碼先選品牌"),
+    CALL_C5("通話", "通話草稿・記住這支電話？"),
+    CALL_C6("通話", "通話草稿・已記住電話（姓名待補）"),
+    CALL_C9("通話", "LINE 通話・未存名稱先選品牌"),
+    CALL_C10("通話", "LINE 通話・記住這個 LINE 名稱？"),
     ARM_A1("待錄", "首頁・待錄未啟用"), ARM_A2("待錄", "首頁・待錄已啟用"),
     ARM_B1("待錄", "待錄頁・今天未啟用"), ARM_B2("待錄", "待錄頁・模型判斷中"), ARM_B4("待錄", "待錄頁・已啟用"), ARM_B5("待錄", "待錄頁・勾選後又取消"),
     ARM_B6("待錄", "待錄頁・缺麥克風權限"), ARM_B7("待錄", "待錄頁・缺通知權限"), ARM_B8("待錄", "待錄頁・缺行事曆權限"),
@@ -485,6 +490,7 @@ data class ContactEditorView(
     val companyPhone: String = "",
     val phoneExtension: String = "",
     val taxId: String = "",
+    val origin: com.toptomcruise.missy.v2.data.contact.ContactOrigin = com.toptomcruise.missy.v2.data.contact.ContactOrigin.MANUAL,
     val selectedBrandIds: List<String> = emptyList(),
     val knownBrands: List<KnownBrandView> = emptyList(),
     /** 票 #246：還沒建立的品牌（只記在畫面，按「儲存」才依序建立）。 */
@@ -586,6 +592,22 @@ data class DraftView(
     val remoteOnly: Boolean = false,
     val personalCall: Boolean = false,
     val callDraft: Boolean = false,
+    val callMatch: CallMatchView? = null,
+)
+
+data class CallBrandOptionView(val id: String, val name: String)
+
+/** 票 #232：通話草稿頁的品牌配對狀態；電話號碼不上畫面。 */
+data class CallMatchView(
+    val source: com.toptomcruise.missy.v2.data.contact.CallSource,
+    val lineName: String? = null,
+    val contactName: String? = null,
+    val contactTitle: String? = null,
+    val remembered: Boolean = false,
+    val awaitingRemember: Boolean = false,
+    val chosenBrandId: String? = null,
+    val chosenBrandName: String? = null,
+    val allBrands: List<CallBrandOptionView> = emptyList(),
 )
 
 /** 停住的待辦 id：只要佇列還有被拒絕的修改，不論本機狀態都要留在清單裡。 */
@@ -1063,6 +1085,11 @@ interface T1Actions {
     fun loadAllDeals() = Unit
     /** 選了別的品牌的案子：品牌、案子、這一場的待辦與事實一起搬過去（連網送出）。 */
     fun assignDealToBrand(draftId: String, brandId: String, dealId: String) = Unit
+    /** 票 #232：通話草稿選品牌（共用選品牌面板）、改品牌、記住與補姓名。 */
+    fun pickCallBrand(draftId: String, brandId: String) = Unit
+    fun rememberCallContact(draftId: String) = Unit
+    fun declineRememberCall(draftId: String) = Unit
+    fun saveCallContactName(draftId: String, name: String) = Unit
     /** 用打的字建立新品牌並歸到它：不合格、沒網路、重複點都在這裡回同一個結果。 */
     fun createBrandForDraft(draftId: String, rawName: String): NewBrandStart =
         NewBrandStart.Failed("這個版本還不能新增品牌")

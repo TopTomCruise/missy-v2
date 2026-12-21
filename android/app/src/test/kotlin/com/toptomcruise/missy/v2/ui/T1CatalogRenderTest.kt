@@ -238,6 +238,11 @@ class T1CatalogRenderTest {
         T1StateId.ARM_B11 -> "讀取的行事曆"
         T1StateId.ARM_B12 -> "模型連不上，重複行程照上次"
         T1StateId.ARM_B13 -> "今天沒有會自動錄的行程"
+        T1StateId.CALL_C4 -> "這通電話是哪個品牌？"
+        T1StateId.CALL_C5 -> "記住這支電話？"
+        T1StateId.CALL_C6 -> "姓名待補"
+        T1StateId.CALL_C9 -> "這通 LINE 通話是哪個品牌？"
+        T1StateId.CALL_C10 -> "記住這個 LINE 名稱？"
     }
 
     private fun markerMatcher(marker: String): SemanticsMatcher =
@@ -762,4 +767,19 @@ class T1CatalogRenderTest {
             node.config.getOrNull(SemanticsProperties.EditableText)?.text?.let { texts += it }
             texts.any { normalize(it).contains(normalize(text)) }
         }
+
+    @Test
+    fun callC4() = render(T1StateId.CALL_C4)
+
+    @Test
+    fun callC5() = render(T1StateId.CALL_C5)
+
+    @Test
+    fun callC6() = render(T1StateId.CALL_C6)
+
+    @Test
+    fun callC9() = render(T1StateId.CALL_C9)
+
+    @Test
+    fun callC10() = render(T1StateId.CALL_C10)
 }
