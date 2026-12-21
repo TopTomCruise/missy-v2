@@ -160,6 +160,7 @@ enum class T1StateId(val group: String, val label: String) {
     K13("K", "信稿・選收件人"),
     K14("K", "信稿・收件人已選"),
     K15("K", "信稿・存回失敗可重試"),
+    K16("K", "信稿・收件人有變動"),
 }
 
 enum class T1Screen { Home, Recording, Processing, Draft, Pager, Transcript, Due, Settings, Brand, Deal, CallRecording }
@@ -499,6 +500,8 @@ data class MailContactsView(
     val emailError: String? = null,
     /** 目前已在收件人名單裡的品牌聯絡人（用於選單勾選）。 */
     val selectedContactIds: Set<String> = emptySet(),
+    /** 名單在待補期間被外部改動時顯示的提示。 */
+    val changedNotice: String? = null,
 )
 
 data class DraftView(

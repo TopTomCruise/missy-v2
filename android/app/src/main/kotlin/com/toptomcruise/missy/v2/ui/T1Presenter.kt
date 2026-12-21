@@ -156,11 +156,14 @@ class T1Presenter(
     private var mailPendingEmail: PendingRowEmail? = null
     private var mailFailedMessage: String? = null
     private var mailFailedLetterId: String? = null
-    /** 待補 Email 綁定信稿與名單上的那一列（不是名字）；選了聯絡人再記聯絡人編號，重試只重送信稿。 */
+    private var mailChangedMessage: String? = null
+    private var mailChangedLetterId: String? = null
+    /** 待補 Email 綁定信稿、那一列與進入時的整份名單；選了聯絡人再記聯絡人編號，重試只重送信稿。 */
     private data class PendingRowEmail(
         val draftId: String,
         val letterId: String,
         val rowIndex: Int,
+        val baseRecipients: List<Recipient>,
         val text: String = "",
         val contactId: String? = null,
         val contactName: String? = null,
@@ -292,6 +295,8 @@ class T1Presenter(
         mailPendingEmail = null
         mailFailedMessage = null
         mailFailedLetterId = null
+        mailChangedMessage = null
+        mailChangedLetterId = null
         draftId.value = null
         dueTodoId.value = null
         dueRequest = 0
@@ -2469,6 +2474,7 @@ class T1Presenter(
             pendingRecipientName = pendingRow?.pendingContactName ?: pendingRow?.name?.takeIf { pendingRow.editingEmail && pendingRow.noEmail },
             emailError = errorText,
             selectedContactIds = selectedIds,
+            changedNotice = if (mailChangedLetterId == letter.id) mailChangedMessage else null,
         )
     }
 
@@ -2479,6 +2485,8 @@ class T1Presenter(
         mailPendingEmail = null
         mailFailedMessage = null
         mailFailedLetterId = null
+        mailChangedMessage = null
+        mailChangedLetterId = null
     }
 
     private fun currentLetter(draftView: DraftView, letterId: String): LetterView? =
@@ -2487,6 +2495,8 @@ class T1Presenter(
     override fun openMailRecipientPicker(letterId: String) {
         val mail = buildMailContacts(_ui.value.draft) ?: return
         if (mail.letterId != letterId) return
+        mailChangedMessage = null
+        mailChangedLetterId = null
         mailPickerOpen = true
         mailPickerLetterId = letterId
         mailPickerRowIndex = null
@@ -2499,12 +2509,20 @@ class T1Presenter(
         val mail = buildMailContacts(draftView) ?: return
         if (mail.letterId != letterId) return
         val row = mail.recipients.firstOrNull { it.index == rowIndex } ?: return
-        if (!row.noEmail || rowIndex >= letter.to.size) return
+        if (!row.noEmail) return
         val existing = mailPendingEmail?.takeIf {
             it.draftId == draftView.draftId && it.letterId == letterId && it.rowIndex == rowIndex
         }
+        if (rowIndex >= letter.to.size && existing == null) return
+        mailChangedMessage = null
+        mailChangedLetterId = null
         if (existing == null) {
-            mailPendingEmail = PendingRowEmail(draftView.draftId, letterId, rowIndex)
+            mailPendingEmail = PendingRowEmail(
+                draftView.draftId,
+                letterId,
+                rowIndex,
+                baseRecipients = letter.to,
+            )
             mailFailedLetterId = null
             mailFailedMessage = null
         }
@@ -2541,28 +2559,37 @@ class T1Presenter(
         val store = contactStore ?: repository
         val contact = runCatching { store?.contact(contactId) }.getOrNull() ?: return
         val pickerRow = mailPickerRowIndex
+        val previousPending = mailPendingEmail?.takeIf { it.draftId == draftView.draftId && it.letterId == letterId }
         mailPickerOpen = false
         mailPickerLetterId = null
         mailPickerRowIndex = null
         mailPendingEmail = null
         mailFailedLetterId = null
         mailFailedMessage = null
+        mailChangedMessage = null
+        mailChangedLetterId = null
         val existing = _ui.value.draft?.let { currentLetter(it, letterId)?.to } ?: letter.to
         if (pickerRow != null) {
-            // 從缺 Email 的那一列進來：用選到的聯絡人補這一列。
+            // 從缺 Email 的那一列進來：用選到的聯絡人補這一列（包含尾端待補列）。
             if (contact.email.orEmpty().isBlank()) {
                 mailPendingEmail = PendingRowEmail(
                     draftView.draftId,
                     letterId,
                     pickerRow,
+                    baseRecipients = previousPending?.takeIf { it.rowIndex == pickerRow }?.baseRecipients ?: existing,
                     contactId = contact.id,
                     contactName = contact.name,
                 )
                 rebuild()
                 return
             }
-            val next = fillMailRecipientRow(existing, pickerRow, contact.name, contact.email.orEmpty())
+            val next = if (pickerRow < existing.size) {
+                fillMailRecipientRow(existing, pickerRow, contact.name, contact.email.orEmpty())
+            } else {
+                addMailRecipient(existing, contact.name, contact.email.orEmpty())
+            }
             if (next == existing) {
+                if (previousPending != null && previousPending.rowIndex == pickerRow) mailPendingEmail = previousPending
                 rebuild()
                 return
             }
@@ -2584,6 +2611,7 @@ class T1Presenter(
                 draftView.draftId,
                 letterId,
                 existing.size,
+                baseRecipients = existing,
                 contactId = contact.id,
                 contactName = contact.name,
             )
@@ -2612,13 +2640,23 @@ class T1Presenter(
         val draftView = _ui.value.draft ?: return
         val letter = currentLetter(draftView, letterId) ?: return
         val pending = mailPendingEmail?.takeIf { it.draftId == draftView.draftId && it.letterId == letterId } ?: return
+        val existing = _ui.value.draft?.let { currentLetter(it, letterId)?.to } ?: letter.to
+        if (existing != pending.baseRecipients) {
+            // 名單在待補期間被外部改了：丟掉待補與剛打的字，什麼都不寫，只顯示最新名單與提示。
+            mailPendingEmail = null
+            mailFailedLetterId = null
+            mailFailedMessage = null
+            mailChangedLetterId = letterId
+            mailChangedMessage = "收件人有變動，請再選一次"
+            rebuild()
+            return
+        }
         val email = pending.text.trim()
         if (!ContactRules.emailValid(email)) {
             rebuild()
             return
         }
         val store = contactStore ?: repository ?: return
-        val existing = _ui.value.draft?.let { currentLetter(it, letterId)?.to } ?: letter.to
         val isVirtualTail = pending.rowIndex >= existing.size
         var savedEmail = pending.savedEmail
         var sendName = pending.contactName

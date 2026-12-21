@@ -735,7 +735,9 @@ private fun contactEditorFixture(id: T1StateId): ContactEditorView? {
 }
 
 private val catalogLinNoEmail = catalogLin.copy(email = "")
-private val CONTACT_MAIL_STATES = setOf(T1StateId.K12, T1StateId.K13, T1StateId.K14, T1StateId.K15)
+private val CONTACT_MAIL_STATES = setOf(
+    T1StateId.K12, T1StateId.K13, T1StateId.K14, T1StateId.K15, T1StateId.K16,
+)
 
 private fun mailContactsFixture(id: T1StateId): MailContactsView? = when (id) {
     T1StateId.K12 -> MailContactsView(
@@ -773,6 +775,12 @@ private fun mailContactsFixture(id: T1StateId): MailContactsView? = when (id) {
         ),
         recipientContactId = "contact_lin", recipientNoEmail = true, pendingRecipientName = "林彥廷",
         emailDraft = "lin@qinghe.example", updateFailed = "聯絡人已存好，信稿沒有更新，可以再試一次",
+    )
+    T1StateId.K16 -> MailContactsView(
+        letterId = "letter_email", brandId = "brand_qinghe", brandName = "晴禾選品",
+        contacts = listOf(catalogLin, catalogChen),
+        recipients = listOf(MailRecipientRowView(0, "林彥廷", "lin@qinghe.example")),
+        changedNotice = "收件人有變動，請再選一次",
     )
     else -> null
 }
@@ -932,7 +940,7 @@ private fun draftFixture(id: T1StateId): DraftView? {
         channel = LetterChannel.LETTER_CHANNEL_EMAIL,
         to = when (id) {
             T1StateId.K12, T1StateId.K13, T1StateId.K15 -> listOf(Recipient.newBuilder().setName("林彥廷").setEmail("").build())
-            T1StateId.K14 -> listOf(Recipient.newBuilder().setName("林彥廷").setEmail("lin@qinghe.example").build())
+            T1StateId.K14, T1StateId.K16 -> listOf(Recipient.newBuilder().setName("林彥廷").setEmail("lin@qinghe.example").build())
             else -> listOf(Recipient.newBuilder().setName("林經理").setEmail("lin@qinghe.example").build())
         },
         cc = emptyList(),

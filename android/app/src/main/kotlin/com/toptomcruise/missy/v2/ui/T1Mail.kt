@@ -180,6 +180,9 @@ fun MailTab(ui: T1Ui, draft: DraftView, session: DraftSession, actions: T1Action
                         Meta(message, color = MissyColors.highlighterText, modifier = Modifier.testTag("contact-mail-update-failed"))
                     }
                 }
+                mail.changedNotice?.let { message ->
+                    Meta(message, color = MissyColors.highlighterText, modifier = Modifier.testTag("contact-recipient-changed"))
+                }
             }
         } else {
             MailField(

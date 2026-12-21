@@ -1222,6 +1222,133 @@ class ContactUiJourneyTest {
         }
     }
 
+    // ---------------------------------------------------------------- 10d. 第三輪退修（待補尾端列、名單變動丟掉待補）
+
+    @Test
+    fun 點待補尾端列會打開選收件人面板() {
+        // probePendingTailClick
+        seedDeal(dealId, brandId, "晴禾選品", "五店擴點")
+        saved(vault.createContact(ContactDraft(name = "甲", brandIds = listOf(brandId), email = "a@example.com")))
+        val bing = saved(vault.createContact(ContactDraft(name = "丙", brandIds = listOf(brandId), phone = "0911-333-333")))
+        seedDraft(confirmed = true, recipient = Recipient.newBuilder().setName("甲").setEmail("a@example.com").build())
+        openMail()
+        pickContact(bing.id)
+        awaitPresenter { presenter.ui.value.mailContacts?.pendingRecipientName == "丙" }
+        assertEquals("待補列加在甲後面", 2, presenter.ui.value.mailContacts?.recipients?.size)
+        clickRecipientRow(1)
+        awaitTag("recipient-direct")
+        assertTrue("點待補列要開面板", presenter.ui.value.mailContacts?.pickerOpen == true)
+        assertEquals("面板鎖定待補那一列", 1, presenter.ui.value.mailContacts?.pickerRowIndex)
+    }
+
+    @Test
+    fun 待補Email時名單被復原改動_存回丟掉待補不寫入並顯示有變動() {
+        // probeAddAfterUndo
+        seedDeal(dealId, brandId, "晴禾選品", "五店擴點")
+        saved(vault.createContact(ContactDraft(name = "甲", brandIds = listOf(brandId), email = "a@example.com")))
+        saved(vault.createContact(ContactDraft(name = "乙", brandIds = listOf(brandId), email = "b@example.com")))
+        val bing = saved(vault.createContact(ContactDraft(name = "丙", brandIds = listOf(brandId), phone = "0911-333-333")))
+        seedDraft(confirmed = true, recipient = Recipient.newBuilder().setName("甲").setEmail("a@example.com").build())
+        openMail()
+
+        val changeId = presenter.editLetter(
+            letterId,
+            LetterField.LETTER_FIELD_TO,
+            "",
+            listOf(
+                Recipient.newBuilder().setName("甲").setEmail("a@example.com").build(),
+                Recipient.newBuilder().setName("乙").setEmail("b@example.com").build(),
+            ),
+            0,
+        )
+        assertNotNull("先建立可復原的收件人變動", changeId)
+        awaitPresenter { currentRecipients().size == 2 }
+        pickContact(bing.id)
+        awaitPresenter { presenter.ui.value.mailContacts?.pendingRecipientName == "丙" }
+        setStoreBackEmail("c@example.com")
+
+        assertTrue("復原收件人變動", repository.undo(changeId!!))
+        awaitPresenter { currentRecipients().size == 1 && currentRecipients().single().email == "a@example.com" }
+        clickTag("letter-open:STORE_BACK:$letterId")
+        awaitText("收件人有變動，請再選一次")
+        compose.waitForIdle()
+        assertNull("名單變動後不能存聯絡人", vault.contact(bing.id)?.email)
+        assertEquals("收件人維持復原後名單", listOf("a@example.com"), currentRecipients().map { it.email.lowercase() })
+        assertTrue("丙沒被寫進去", currentRecipients().none { it.name == "丙" })
+        assertTrue("待補輸入框已收起", compose.onAllNodesWithTag("contact-store-email").fetchSemanticsNodes().isEmpty())
+    }
+
+    @Test
+    fun 待補Email時背景刷新帶回不同名單_存回丟掉待補顯示有變動() {
+        // probeAddDuringRefresh
+        seedDeal(dealId, brandId, "晴禾選品", "五店擴點")
+        saved(vault.createContact(ContactDraft(name = "甲", brandIds = listOf(brandId), email = "a@example.com")))
+        saved(vault.createContact(ContactDraft(name = "乙", brandIds = listOf(brandId), email = "b@example.com")))
+        val bing = saved(vault.createContact(ContactDraft(name = "丙", brandIds = listOf(brandId), phone = "0911-333-333")))
+        seedDraft(confirmed = true, recipient = Recipient.newBuilder().setName("甲").setEmail("a@example.com").build())
+        openMail()
+        pickContact(bing.id)
+        awaitPresenter { presenter.ui.value.mailContacts?.pendingRecipientName == "丙" }
+        setStoreBackEmail("c@example.com")
+
+        api.draft = updatedDraft(
+            listOf(
+                Recipient.newBuilder().setName("甲").setEmail("a@example.com").build(),
+                Recipient.newBuilder().setName("乙").setEmail("b@example.com").build(),
+            ),
+        )
+        runBlocking { repository.refreshDraft(draftId) }
+        awaitPresenter { currentRecipients().size == 2 && currentRecipients().any { it.email == "b@example.com" } }
+        clickTag("letter-open:STORE_BACK:$letterId")
+        awaitText("收件人有變動，請再選一次")
+        compose.waitForIdle()
+        assertNull("名單變動後不能存聯絡人", vault.contact(bing.id)?.email)
+        assertEquals(
+            listOf("a@example.com", "b@example.com"),
+            currentRecipients().map { it.email.lowercase() },
+        )
+        assertTrue("丙沒被寫進去", currentRecipients().none { it.name == "丙" })
+        assertTrue("待補輸入框已收起", compose.onAllNodesWithTag("contact-store-email").fetchSemanticsNodes().isEmpty())
+    }
+
+    @Test
+    fun 待補Email時那一列被刷新換掉_存回丟掉待補不蓋掉新列() {
+        // probeRowReplacedDuringRefresh
+        seedDeal(dealId, brandId, "晴禾選品", "五店擴點")
+        saved(vault.createContact(ContactDraft(name = "甲", brandIds = listOf(brandId), email = "a@example.com")))
+        saved(vault.createContact(ContactDraft(name = "乙", brandIds = listOf(brandId), email = "b@example.com")))
+        val bing = saved(vault.createContact(ContactDraft(name = "丙", brandIds = listOf(brandId), phone = "0911-333-333")))
+        seedDraft(
+            confirmed = true,
+            recipients = listOf(
+                Recipient.newBuilder().setName("甲").setEmail("a@example.com").build(),
+                Recipient.newBuilder().setName("乙").setEmail("").build(),
+            ),
+        )
+        openMail()
+        pickContactForRow(1, bing.id)
+        awaitPresenter { presenter.ui.value.mailContacts?.pendingRecipientName == "丙" }
+        setStoreBackEmail("c@example.com")
+
+        api.draft = updatedDraft(
+            listOf(
+                Recipient.newBuilder().setName("甲").setEmail("a@example.com").build(),
+                Recipient.newBuilder().setName("乙").setEmail("b@example.com").build(),
+            ),
+        )
+        runBlocking { repository.refreshDraft(draftId) }
+        awaitPresenter { currentRecipients().size == 2 && currentRecipients()[1].email == "b@example.com" }
+        clickTag("letter-open:STORE_BACK:$letterId")
+        awaitText("收件人有變動，請再選一次")
+        compose.waitForIdle()
+        assertNull("丙不能被寫進聯絡人", vault.contact(bing.id)?.email)
+        assertEquals(
+            listOf("甲" to "a@example.com", "乙" to "b@example.com"),
+            currentRecipients().map { it.name to it.email.lowercase() },
+        )
+        assertTrue("待補輸入框已收起", compose.onAllNodesWithTag("contact-store-email").fetchSemanticsNodes().isEmpty())
+    }
+
     // ---------------------------------------------------------------- 11. 外部換頁與登出清草稿（退修）
 
     @Test
@@ -1509,6 +1636,13 @@ class ContactUiJourneyTest {
             .build()
         vault.saveDeal(deal)
     }
+
+    private fun updatedDraft(recipients: List<Recipient>) = api.draft!!.toBuilder().apply {
+        setRevision(revision + 1)
+        val template = lettersList.first { it.letterId == letterId }
+        clearLetters()
+        addLetters(template.toBuilder().clearTo().addAllTo(recipients).build())
+    }.build()
 
     private fun seedDraft(confirmed: Boolean, recipient: Recipient) = seedDraft(confirmed, listOf(recipient))
 
