@@ -339,6 +339,25 @@ class DealUpdateInputTest {
     }
 
     @Test
+    fun 輸入內容後按系統返回先跳放棄確認_繼續編輯文字還在() {
+        seedDeal()
+        showDealPage()
+        openCompose()
+        type(note)
+
+        compose.activityRule.scenario.onActivity { activity ->
+            activity.onBackPressedDispatcher.onBackPressed()
+        }
+        compose.waitForIdle()
+
+        assertFalse("按系統返回不可直接結束畫面", compose.activity.isFinishing)
+        waitText("要放棄這段內容嗎？")
+        clickTag("status-keep")
+        waitGoneText("要放棄這段內容嗎？")
+        assertInputText(note)
+    }
+
+    @Test
     fun 按貼上才讀剪貼簿並帶入輸入框() {
         seedDeal()
         clipboard = "貼上的內容：本季先暫緩"

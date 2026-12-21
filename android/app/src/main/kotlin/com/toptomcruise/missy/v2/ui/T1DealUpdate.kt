@@ -1,5 +1,6 @@
 package com.toptomcruise.missy.v2.ui
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -58,6 +59,7 @@ import com.toptomcruise.missy.v2.designsystem.missyImeRoom
 @Composable
 internal fun StatusUpdateComposeScreen(ui: T1Ui, actions: T1Actions) {
     val compose = ui.statusCompose ?: return
+    BackHandler(enabled = !compose.leaveConfirm) { actions.requestLeaveStatusUpdate() }
     Box(Modifier.fillMaxSize().background(MissyColors.canvas)) {
         Column(Modifier.fillMaxSize()) {
             TopBar("更新狀況", ui.home.recording != null, onBack = actions::requestLeaveStatusUpdate, sub = true)
