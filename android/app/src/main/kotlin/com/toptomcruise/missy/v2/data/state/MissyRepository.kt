@@ -1117,9 +1117,11 @@ class MissyRepository(
         }
         if (!sent) {
             // 重試後仍是同一個拒絕時那一筆已經收掉：記號還在就補拉一次（雲端有回應遺失的可能）。
+            // 快照帶來的別場待辦本機沒有那份草稿：不標補拉，也不去抓別場草稿。
             val latest = editor.onlineTodoActionById(clientMutationId)
-            if (latest == null || latest.needsRefresh) {
-                editor.markRefreshNeeded(latest?.draftId ?: action.draftId)
+            val draftId = latest?.draftId ?: action.draftId
+            if ((latest == null || latest.needsRefresh) && vault.draftRow(draftId) != null) {
+                editor.markRefreshNeeded(draftId)
                 runCatching { editor.refreshPendingDrafts() }
             }
         }

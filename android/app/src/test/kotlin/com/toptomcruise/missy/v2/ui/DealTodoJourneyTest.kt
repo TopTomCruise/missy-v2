@@ -672,6 +672,76 @@ class DealTodoJourneyTest {
         assertEquals("todo_a", api.sentMutations.single().entityId)
     }
 
+    @Test
+    fun 案子頁稍後到點回到清單後仍能完成並送回雲端() {
+        val expectedWake = nextMondayNine()
+        seedDeal(todos = listOf(todo("todo_a", "整理 POS 欄位對照表寄給林經理", "2026-12-14")))
+        showDealPage()
+        waitTag("todo-action-swipe:todo_a")
+
+        compose.onNodeWithTag("todo-action-swipe:todo_a").performTouchInput { swipeLeft() }
+        compose.waitForIdle()
+        waitGoneTag("todo-row:todo_a")
+        clock.now += 4_000
+        runBlocking { repository.flushOnlineTodoActions() }
+        compose.waitUntil(10_000) { vault.todo("todo_a")?.state == TodoState.TODO_STATE_SNOOZED }
+        assertEquals(1, api.sentMutations.size)
+
+        clock.now = expectedWake
+        repository.refreshHome()
+        compose.waitUntilAtLeastOneExists(hasTestTag("todo-row:todo_a"), 10_000)
+        compose.onNodeWithTag("todo-action:COMPLETE:todo_a").assertIsEnabled()
+
+        compose.onNodeWithTag("todo-action-swipe:todo_a").performTouchInput { swipeRight() }
+        compose.waitForIdle()
+        waitGoneTag("todo-row:todo_a")
+
+        clock.now += 4_000
+        runBlocking { repository.flushOnlineTodoActions() }
+        compose.waitUntil(10_000) { vault.todo("todo_a")?.state == TodoState.TODO_STATE_DONE }
+        assertEquals(2, api.sentMutations.size)
+        val completed = com.toptomcruise.missy.v2.TodoAction.newBuilder()
+            .also { ProtoJson.parseInto(api.sentMutations.last().bodyJson, it) }.build()
+        assertEquals(TodoActionKind.TODO_ACTION_KIND_COMPLETE, completed.kind)
+    }
+
+    @Test
+    fun 快照來源待辦送出失敗後按重試會用同一個id送成且不把別場草稿搬進本機() {
+        val foreignDraftId = "other_device_draft"
+        seedDeal(
+            todos = emptyList(),
+            snapshotTodos = listOf(
+                todo("todo_snap", "別場會議帶來的待辦", "2026-12-14", draftId = foreignDraftId),
+            ),
+        )
+        assertNull("前置：本機沒有別場草稿", vault.draftRow(foreignDraftId))
+        showDealPage()
+        waitTag("todo-action-swipe:todo_snap")
+
+        compose.onNodeWithTag("todo-action-swipe:todo_snap").performTouchInput { swipeRight() }
+        compose.waitForIdle()
+        waitGoneTag("todo-row:todo_snap")
+
+        api.loseNextSendResponse = true
+        clock.now += 4_000
+        runBlocking { repository.flushOnlineTodoActions() }
+        awaitPresenter {
+            presenter.ui.value.dealPage?.todos?.firstOrNull { it.todoId == "todo_snap" }?.sync?.state == MutationSyncStateUi.REJECTED
+        }
+        waitTag("todo-row:todo_snap")
+        val failedId = requireNotNull(api.sentMutations.firstOrNull()?.clientMutationId)
+
+        compose.onNode(hasContentDescription("重試")).performClick()
+        compose.waitUntil(10_000) {
+            vault.dealSnapshot(dealId)?.todosList?.firstOrNull { it.todoId == "todo_snap" }?.state == TodoState.TODO_STATE_DONE
+        }
+        waitGoneTag("todo-row:todo_snap")
+        assertEquals("重試要送同一個 id", listOf(failedId, failedId), api.sentMutations.map { it.clientMutationId })
+        assertEquals("雲端只生效一次", listOf(failedId), api.appliedIds)
+        assertNull("不可把別場草稿搬進本機", vault.draftRow(foreignDraftId))
+        assertTrue("不可留下別場草稿的補拉記號", vault.pendingRefreshDraftIds().none { it == foreignDraftId })
+    }
+
     // ---------------------------------------------------------------- 駕駛
 
     private fun showDealPage() {

@@ -421,7 +421,12 @@ class DraftEditor(
         val replacedReply = existing != null && existing.kind == TodoActionKind.TODO_ACTION_KIND_REPLY
         if (existing != null && !replacedReply) return null
         val draftId = vault.todoDraftId(todoId) ?: todo.draftId.takeIf { it.isNotBlank() } ?: return null
-        val open = todo.state == TodoState.TODO_STATE_ADDED || todo.state == TodoState.TODO_STATE_SUGGESTED
+        // 稍後到點就跟草稿頁、案子頁的清單同一套規則回到可處理（TodoSnooze.visible 會當成還沒決定）。
+        val wokeFromSnooze = todo.state == TodoState.TODO_STATE_SNOOZED &&
+            !stillAt(todo, TodoState.TODO_STATE_SNOOZED, nowMs)
+        val open = todo.state == TodoState.TODO_STATE_ADDED ||
+            todo.state == TodoState.TODO_STATE_SUGGESTED ||
+            wokeFromSnooze
         return OnlineTodoPlan(
             draftId = draftId,
             availability = TodoActionAvailability(
@@ -430,7 +435,7 @@ class DraftEditor(
                 snooze = !stillAt(todo, TodoState.TODO_STATE_SNOOZED, nowMs),
                 remove = !stillAt(todo, TodoState.TODO_STATE_DISMISSED, nowMs),
                 // 加入只給還沒決定的卡；已加入的卡不給第二支「加入待辦」。
-                add = todo.state == TodoState.TODO_STATE_SUGGESTED,
+                add = todo.state == TodoState.TODO_STATE_SUGGESTED || wokeFromSnooze,
                 // 回覆只在還開著的卡（完成／移除／稍後的卡沒有改期限可回）。
                 reply = open,
             ),
@@ -460,7 +465,9 @@ class DraftEditor(
             throw cancelled
         }
         online.byId(clientMutationId)?.let { action ->
-            if (action.phase == OnlineActionPhase.FAILED && !action.needsRefresh) {
+            if (action.phase == OnlineActionPhase.FAILED && !action.needsRefresh &&
+                vault.draftRow(action.draftId) != null
+            ) {
                 unmarkRefreshAfterRetryableFailure(action.draftId)
             }
         }
@@ -470,14 +477,15 @@ class DraftEditor(
     private suspend fun retryOnlineTodoActionOnce(clientMutationId: String): Boolean = retryOnlineAction(
         online = online,
         clientMutationId = clientMutationId,
-        markRefreshNeeded = ::markRefreshNeeded,
-        refreshIfMarkedAndIdle = ::refreshIfMarkedAndIdle,
+        // 快照帶來的別場待辦本機沒有那份草稿：不標補拉也不去抓別場草稿。
+        markRefreshNeeded = { draftId -> if (vault.draftRow(draftId) != null) markRefreshNeeded(draftId) },
+        refreshIfMarkedAndIdle = { draftId -> if (vault.draftRow(draftId) != null) refreshIfMarkedAndIdle(draftId) },
         // 回覆的 4xx／版本衝突是「雲端沒有套用」：同一個 id 只會拿回同一張拒絕回執，
         // 所以換一個新的 id、用補拉後的新 base 再送同一句（斷線／5xx 仍用同一個 id，
         // 雲端可能已經套用了，換 id 會生效兩次）。
         mustRestart = { it.kind == TodoActionKind.TODO_ACTION_KIND_REPLY && it.mustRestartOnRetry() },
         resendSameId = { action ->
-            val current = vault.todo(action.todoId)
+            val current = todoForAction(action.todoId)
             if (current == null) {
                 forgetOnline(action)
                 OnlineSendResult(OnlineSendOutcome.FAILED)
@@ -531,7 +539,7 @@ class DraftEditor(
                             val failed = onlineByIdAfterFailure(clientMutationId)
                             failed?.let {
                                 rejected += it
-                                if (it.needsRefresh) refreshDraftIds += it.draftId
+                                if (it.needsRefresh && localDraft) refreshDraftIds += it.draftId
                             }
                         }
                     }
@@ -665,7 +673,8 @@ class DraftEditor(
      * 用同一句、同一個按下時間立刻送出（跟舊佇列版 retryWithBase 一樣，重試不另等 4 秒）。
      */
     private suspend fun restartOnlineReply(action: OnlineTodoAction): Boolean {
-        if (action.needsRefresh) {
+        val localDraft = vault.draftRow(action.draftId) != null
+        if (action.needsRefresh && localDraft) {
             val pulled = try {
                 refresh(action.draftId)
                 true
@@ -697,11 +706,11 @@ class DraftEditor(
         } ?: return false
         // 換了新 id，回執也要改成對這一筆，否則雲端收下後畫面找不到結果。
         onReplyQueued(restarted.todoId, restarted.clientMutationId, restarted.replyText)
-        markRefreshNeeded(action.draftId)
+        if (localDraft) markRefreshNeeded(action.draftId)
         return when (sendOnline(restarted, current).outcome) {
             OnlineSendOutcome.APPLIED -> {
                 forgetOnline(restarted)
-                refreshIfMarkedAndIdle(action.draftId)
+                if (localDraft) refreshIfMarkedAndIdle(action.draftId)
                 true
             }
             // 還在處理：已經排了同一個 id 的下一次，這一輪先當還沒完成。
