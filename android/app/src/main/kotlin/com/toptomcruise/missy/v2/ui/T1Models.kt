@@ -76,6 +76,7 @@ enum class T1StateId(val group: String, val label: String) {
     D5X("T", "雲端收卡：「已收掉」章"),
     D6("T", "移除後 4\u00A0秒內可復原"),
     D12("T", "都處理好了"),
+    D12A("T", "待辦・已加入清單"),
     D7("W", "信稿・Email"),
     D7G("W", "信稿・空段落已清"),
     D7E("W", "點主旨直接原地編輯"),
@@ -126,6 +127,9 @@ enum class T1StateId(val group: String, val label: String) {
     S9C("S", "改成已確認後"),
     S9L("S", "稍後中"),
     S9F("S", "送出失敗・等重試"),
+    S27("S", "個案頁・待辦"),
+    S27H("S", "個案頁・待辦滑動中"),
+    S27U("S", "個案頁・待辦復原提示"),
 
     G1("G", "客戶來信・Gmail 未連接"),
     G2("G", "Gmail 已連接・設定"),
@@ -343,6 +347,10 @@ data class DealTodoView(
     val text: String,
     val dueLabel: String,
     val done: Boolean = false,
+    /** 這件待辦現在能做哪些動作：跟首頁、草稿頁同一個答案。 */
+    val actions: TodoActionAvailability = TodoActionAvailability.None,
+    /** 連網送出中／被拒（等重試）；null＝沒有要畫的同步列。 */
+    val sync: MutationSyncView? = null,
 )
 
 /** 案情事實的確認層級（票 #58）：已確認＝白底墨色勾；客戶希望＝黃底旗標。 */

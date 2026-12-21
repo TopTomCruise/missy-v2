@@ -5,7 +5,9 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import com.toptomcruise.missy.v2.FacetEvidenceStatus
+import com.toptomcruise.missy.v2.R
 import com.toptomcruise.missy.v2.LetterChannel
 import com.toptomcruise.missy.v2.LetterField
 import com.toptomcruise.missy.v2.PendingStatus
@@ -32,7 +34,9 @@ import com.toptomcruise.missy.v2.data.draft.SuggestionDecisionAvailability
 import com.toptomcruise.missy.v2.data.draft.TodoActionAvailability
 import com.toptomcruise.missy.v2.data.upload.ProcessingCoordinator
 import com.toptomcruise.missy.v2.designsystem.MissyTheme
+import com.toptomcruise.missy.v2.designsystem.MissyNoticeBar
 import com.toptomcruise.missy.v2.designsystem.MissyScreenSwap
+import com.toptomcruise.missy.v2.designsystem.MissySnackbarSlot
 import com.toptomcruise.missy.v2.designsystem.NO_BREAK_SPACE
 import com.toptomcruise.missy.v2.designsystem.numberWithUnit
 import com.toptomcruise.missy.v2.localSourceRef
@@ -68,24 +72,39 @@ fun T1CatalogScreen(
         Box(Modifier.fillMaxSize().then(if (testTag != null) Modifier.testTag(testTag) else Modifier)) {
             CompositionLocalProvider(LocalArmedStatus provides ui.armed.enabled) {
             T1InsetsFrame(dark = ui.screen == T1Screen.Recording, insets = insets) {
-                if (ui.contactEditor != null) {
-                    ContactEditorScreen(ui, actions)
-                } else {
-                    MissyScreenSwap(ui.screen, rank = ::screenRank, modifier = Modifier.fillMaxSize()) { screen ->
-                        Box(Modifier.fillMaxSize().testTag("missy-screen:${screen.name}")) {
-                            when (screen) {
-                                T1Screen.Home -> HomeScreen(ui, actions, onOpenSettings = onOpenSettings, onRequestMicrophone = onRequestMicrophone)
-                                T1Screen.Recording -> RecordingScreen(ui, actions)
-                                T1Screen.Processing -> ProcessingScreen(ui, actions)
-                                T1Screen.Transcript -> TranscriptOnlyScreen(ui, actions)
-                                T1Screen.Pager -> PagerScreen(ui, actions)
-                                T1Screen.Draft -> DraftScreen(ui, actions, brandPickerSeed = catalogBrandPickerSeed(ui.stateId))
-                                T1Screen.Due -> DueScreen(ui, actions)
-                                T1Screen.Settings -> SettingsScreen(ui, actions)
-                                T1Screen.Armed -> ArmedScreen(ui, actions)
-                                T1Screen.CallRecording -> CallHelperScreen(ui, actions)
-                                T1Screen.Brand -> BrandScreen(ui, actions)
-                                T1Screen.Deal -> DealScreen(ui, actions)
+                Box(Modifier.fillMaxSize()) {
+                    if (ui.contactEditor != null) {
+                        ContactEditorScreen(ui, actions)
+                    } else {
+                        MissyScreenSwap(ui.screen, rank = ::screenRank, modifier = Modifier.fillMaxSize()) { screen ->
+                            Box(Modifier.fillMaxSize().testTag("missy-screen:${screen.name}")) {
+                                when (screen) {
+                                    T1Screen.Home -> HomeScreen(ui, actions, onOpenSettings = onOpenSettings, onRequestMicrophone = onRequestMicrophone)
+                                    T1Screen.Recording -> RecordingScreen(ui, actions)
+                                    T1Screen.Processing -> ProcessingScreen(ui, actions)
+                                    T1Screen.Transcript -> TranscriptOnlyScreen(ui, actions)
+                                    T1Screen.Pager -> PagerScreen(ui, actions)
+                                    T1Screen.Draft -> DraftScreen(ui, actions, brandPickerSeed = catalogBrandPickerSeed(ui.stateId))
+                                    T1Screen.Due -> DueScreen(ui, actions)
+                                    T1Screen.Settings -> SettingsScreen(ui, actions)
+                                    T1Screen.Armed -> ArmedScreen(ui, actions)
+                                    T1Screen.CallRecording -> CallHelperScreen(ui, actions)
+                                    T1Screen.Brand -> BrandScreen(ui, actions)
+                                    T1Screen.Deal -> DealScreen(ui, actions)
+                                }
+                            }
+                        }
+                    }
+                    if (ui.screen != T1Screen.Draft && ui.screen != T1Screen.Transcript) {
+                        ui.notice?.let { notice ->
+                            MissySnackbarSlot(aboveBottomNav = ui.screen == T1Screen.Home || ui.screen == T1Screen.Brand) {
+                                MissyNoticeBar(
+                                    message = notice.message,
+                                    actionLabel = notice.undo?.let { stringResource(R.string.missy_snackbar_undo) },
+                                    onAction = { notice.undo?.let { actions.undo(it.clientMutationId) } },
+                                    reasons = notice.reasons,
+                                    onReason = { actions.notice("已記下原因：$it") },
+                                )
                             }
                         }
                     }
@@ -129,7 +148,11 @@ internal fun catalogUi(id: T1StateId): T1Ui {
             id == T1StateId.D1P || id == T1StateId.FP -> T1Screen.Pager
             id in setOf(T1StateId.N3, T1StateId.N10, T1StateId.N12) -> T1Screen.Due
             id == T1StateId.S4 || id == T1StateId.G1 || id == T1StateId.G3 || id == T1StateId.G5 || id == T1StateId.K3 || id == T1StateId.K11 -> T1Screen.Brand
-            id in setOf(T1StateId.S9, T1StateId.S9C, T1StateId.S9L, T1StateId.S9F, T1StateId.K1, T1StateId.K2) -> T1Screen.Deal
+            id in setOf(
+                T1StateId.S9, T1StateId.S9C, T1StateId.S9L, T1StateId.S9F,
+                T1StateId.S27, T1StateId.S27H, T1StateId.S27U,
+                T1StateId.K1, T1StateId.K2,
+            ) -> T1Screen.Deal
             id in setOf(T1StateId.K4, T1StateId.K5, T1StateId.K6, T1StateId.K7, T1StateId.K8, T1StateId.K9, T1StateId.K10, T1StateId.K17, T1StateId.K18) -> T1Screen.Deal
             id == T1StateId.G2 || id == T1StateId.G4 -> T1Screen.Settings
             id in setOf(T1StateId.CAL10, T1StateId.CAL11, T1StateId.CAL12, T1StateId.CAL13) -> T1Screen.Settings
@@ -172,7 +195,11 @@ internal fun catalogUi(id: T1StateId): T1Ui {
         } else draft,
         brandPage = if (
             id == T1StateId.S4 || id == T1StateId.G1 || id == T1StateId.G3 || id == T1StateId.G5 ||
-            id in setOf(T1StateId.S9, T1StateId.S9C, T1StateId.S9L, T1StateId.S9F, T1StateId.K1, T1StateId.K2, T1StateId.K3, T1StateId.K11)
+            id in setOf(
+                T1StateId.S9, T1StateId.S9C, T1StateId.S9L, T1StateId.S9F,
+                T1StateId.S27, T1StateId.S27H, T1StateId.S27U,
+                T1StateId.K1, T1StateId.K2, T1StateId.K3, T1StateId.K11,
+            )
         ) {
             if (id == T1StateId.K11) {
                 brandLifeFixture()
@@ -245,7 +272,7 @@ internal fun catalogUi(id: T1StateId): T1Ui {
         sheet = sheet,
         tab = when (id) {
             T1StateId.D13, T1StateId.D13F, T1StateId.D13N -> DraftTab.Meddic
-            T1StateId.D5, T1StateId.D5H, T1StateId.D5L, T1StateId.D5O, T1StateId.D5Q, T1StateId.D5R, T1StateId.D5A, T1StateId.D5M, T1StateId.D5X, T1StateId.D6 -> DraftTab.Todo
+            T1StateId.D5, T1StateId.D5H, T1StateId.D5L, T1StateId.D5O, T1StateId.D5Q, T1StateId.D5R, T1StateId.D5A, T1StateId.D5M, T1StateId.D5X, T1StateId.D6, T1StateId.D12A -> DraftTab.Todo
             T1StateId.D7, T1StateId.D7G, T1StateId.D7E, T1StateId.D7A, T1StateId.D7L, T1StateId.D8, T1StateId.D9, T1StateId.D10, T1StateId.D7R -> DraftTab.Mail
             T1StateId.D11, T1StateId.D11T, T1StateId.D11G, T1StateId.D11W, T1StateId.D11A, T1StateId.D11V, T1StateId.D11F, T1StateId.D11E, T1StateId.D11S, T1StateId.D11N, T1StateId.D11P, T1StateId.D11Q, T1StateId.D11D -> DraftTab.Transcript
             in CONTACT_MAIL_STATES -> DraftTab.Mail
@@ -255,6 +282,14 @@ internal fun catalogUi(id: T1StateId): T1Ui {
         login = if (id == T1StateId.A0E) LoginView(message = "登入沒有成功，再試一次") else LoginView(),
         homeExpandDraftId = if (id == T1StateId.D1X) "draft_1" else null,
         notificationVisible = id == T1StateId.D0,
+        notice = if (id == T1StateId.S27U) {
+            NoticeView(
+                "已完成「整理 POS 欄位對照表寄給林經理」",
+                UndoView("cm_demo_deal_todo", "已完成「整理 POS 欄位對照表寄給林經理」"),
+            )
+        } else {
+            null
+        },
         pagerIndex = if (id == T1StateId.D1P || id == T1StateId.FP) 0 else null,
         playback = when (id) {
             T1StateId.E1P -> PlaybackView("04:12", playing = true, positionMs = 3_000, durationMs = 8_000)
@@ -869,6 +904,30 @@ private fun brandFixture(contacts: List<ContactCardView> = emptyList()): BrandPa
 
 /** S9：已確認＋客戶希望；S9C 改成已確認後；S9L 稍後中；S9F 送出失敗等重試。 */
 private fun dealDetailFixture(id: T1StateId): DealSummaryView? {
+    if (id in setOf(T1StateId.S27, T1StateId.S27H, T1StateId.S27U)) {
+        val todoActions = TodoActionAvailability(complete = true, snooze = true)
+        val allTodos = listOf(
+            DealTodoView("todo_wudian_1", "整理 POS 欄位對照表寄給林經理", "12月14日（一）", actions = todoActions),
+            DealTodoView("todo_wudian_2", "週五寄五店導入時程給林經理", "12月18日（五）", actions = todoActions),
+            DealTodoView("todo_wudian_3", "安排首週遠端協助匯入", "12月21日（一）", actions = todoActions),
+        )
+        val confirmed = DealFactView("fact_wudian_confirmed", "五店：第一階段展店範圍", DealFactStateUi.CONFIRMED, asksNow = false)
+        val source = DealFactSourceView(quote = "希望五店同月上線", chip = "會議 00:12")
+        val hope = DealFactView(
+            factId = "fact_wudian_hope",
+            text = "五店同月上線",
+            state = DealFactStateUi.CUSTOMER_HOPE,
+            source = source,
+            asksNow = true,
+            actions = FactActionAvailability(promote = true, snooze = true),
+        )
+        return DealSummaryView(
+            dealId = "deal_wudian",
+            shortName = "五店擴點",
+            facts = listOf(confirmed, hope),
+            todos = if (id == T1StateId.S27U) allTodos.drop(1) else allTodos,
+        )
+    }
     if (id !in setOf(T1StateId.S9, T1StateId.S9C, T1StateId.S9L, T1StateId.S9F, T1StateId.K1, T1StateId.K2)) return null
     val confirmed = DealFactView(
         factId = "fact_wudian_confirmed",
@@ -933,16 +992,16 @@ private fun draftFixture(id: T1StateId): DraftView? {
     val answeredBoth = id == T1StateId.D12
     val q1Statement = if (answeredQ1) "預算由總部營運長核准" else "預算由總部財務長核准"
     val t1State = when (id) {
-        T1StateId.D12, T1StateId.D5A -> TodoState.TODO_STATE_ADDED
+        T1StateId.D12, T1StateId.D12A, T1StateId.D5A -> TodoState.TODO_STATE_ADDED
         T1StateId.D5L -> TodoState.TODO_STATE_SNOOZED
         else -> TodoState.TODO_STATE_SUGGESTED
     }
     val t2State = when (id) {
-        T1StateId.D12 -> TodoState.TODO_STATE_ADDED
+        T1StateId.D12, T1StateId.D12A -> TodoState.TODO_STATE_ADDED
         T1StateId.D6 -> TodoState.TODO_STATE_DISMISSED
         else -> TodoState.TODO_STATE_SUGGESTED
     }
-    val t3State = if (id == T1StateId.D12) TodoState.TODO_STATE_ADDED else TodoState.TODO_STATE_SUGGESTED
+    val t3State = if (id == T1StateId.D12 || id == T1StateId.D12A) TodoState.TODO_STATE_ADDED else TodoState.TODO_STATE_SUGGESTED
     val todos = listOf(
         TodoView(
             id = "t1",

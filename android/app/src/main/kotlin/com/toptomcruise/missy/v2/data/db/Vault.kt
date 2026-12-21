@@ -1259,6 +1259,29 @@ class Vault(
         )
     }
 
+    /** 案子快照裡的那一件待辦：本機沒有那一場草稿時，待辦動作仍沿用同一個引擎讀它。 */
+    fun snapshotTodo(todoId: String): TodoCard? = allDealSnapshots()
+        .asSequence()
+        .flatMap { it.todosList.asSequence() }
+        .firstOrNull { it.todoId == todoId }
+
+    /** 快照裡的待辦回執寫回：只換那一筆、只收不比現在舊的版號，不動其他事實與待辦。 */
+    fun saveSnapshotTodo(todo: TodoCard) {
+        q.transaction {
+            for (row in q.selectAllDealSnapshots().executeAsList()) {
+                val snapshot = runCatching {
+                    DealSnapshot.newBuilder().also { ProtoJson.parseInto(row.payload_json, it) }.build()
+                }.getOrNull() ?: continue
+                val index = snapshot.todosList.indexOfFirst { it.todoId == todo.todoId }
+                if (index < 0) continue
+                val current = snapshot.todosList[index]
+                if (todo.revision < current.revision) continue
+                val updated = snapshot.toBuilder().setTodos(index, todo).build()
+                q.updateDealSnapshotPayload(payload_json = ProtoJson.write(updated), deal_id = row.deal_id)
+            }
+        }
+    }
+
     // ---------------------------------------------------------------- 票 #246 品牌目錄快取（雲端 GET /v1/brands）
 
     fun brandCache(): List<Brand> = q.selectAllBrandCache().executeAsList().mapNotNull { it.toBrand() }

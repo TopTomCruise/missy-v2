@@ -130,6 +130,7 @@ class T1CatalogRenderTest {
         T1StateId.D5X -> "已收掉"
         T1StateId.D6 -> "已移除這張待辦卡"
         T1StateId.D12 -> "這場都處理好了"
+        T1StateId.D12A -> "已加入待辦"
         T1StateId.D7 -> "今日門市導入訪談重點與下週三對齊"
         T1StateId.D7G -> "謝謝今天撥空"
         T1StateId.D7E -> "主旨"
@@ -179,6 +180,8 @@ class T1CatalogRenderTest {
         T1StateId.S9C -> "五店同月上線"
         T1StateId.S9L -> "明天 09:00 再問你一次"
         T1StateId.S9F -> "客戶希望"
+        T1StateId.S27, T1StateId.S27H -> "整理 POS 欄位對照表寄給林經理"
+        T1StateId.S27U -> "已完成"
         T1StateId.G1 -> "連接 Gmail，讓 Missy 讀這家客戶的來信"
         T1StateId.G2 -> "已連接"
         T1StateId.G3 -> "Gmail 授權已過期"
@@ -398,6 +401,9 @@ class T1CatalogRenderTest {
     fun d12() = render(T1StateId.D12)
 
     @Test
+    fun d12a() = render(T1StateId.D12A)
+
+    @Test
     fun d7() = render(T1StateId.D7)
 
     @Test
@@ -543,6 +549,15 @@ class T1CatalogRenderTest {
 
     @Test
     fun s9f() = render(T1StateId.S9F)
+
+    @Test
+    fun s27() = render(T1StateId.S27)
+
+    @Test
+    fun s27h() = render(T1StateId.S27H)
+
+    @Test
+    fun s27u() = render(T1StateId.S27U)
 
     @Test
     fun g1() = render(T1StateId.G1)

@@ -504,6 +504,7 @@ class MissyRepository(
         vault.settingsFlow(),
         brandCatalogRevision,
         factRevision,
+        editor.onlineRevision,
         clockTick,
         online,
         label = "brand",
@@ -520,6 +521,10 @@ class MissyRepository(
                     ?: FactActionAvailability.None
             },
             factSync = ::factSync,
+            // 案子頁待辦跟首頁、草稿頁同一份資料與同一套連網動作：4 秒窗與送出中都看編輯器那一份。
+            displayTodo = editor::displayTodo,
+            todoActions = ::todoActions,
+            todoSync = { todoId -> todoSync(todoId).takeIf { it != MutationSyncUi.Synced } },
         )
     }.onStart {
         scope.launch(Dispatchers.IO) { runCatching { deals?.refreshBrand(brandId) } }
@@ -1339,8 +1344,11 @@ class MissyRepository(
         if (online != null) {
             if (online.kind == TodoActionKind.TODO_ACTION_KIND_REPLY) replies.update { it - online.todoId }
             // 卡片剛才套著那一筆的目標狀態（加入）：丟掉它就要把雲端內容再拉回來一次。
-            if (online.targetState != null) editor.markRefreshNeeded(online.draftId)
-            pullIfMarked(online.draftId)
+            // 快照帶來的別場待辦本機沒有那份草稿：只要丟掉記憶體那一筆，畫面就回到快照原狀。
+            if (online.targetState != null && vault.draftRow(online.draftId) != null) {
+                editor.markRefreshNeeded(online.draftId)
+                pullIfMarked(online.draftId)
+            }
             return true
         }
         // 被拒的待查回答／建議決定也不在佇列：丟掉那一筆，再把雲端最新內容拉回來。

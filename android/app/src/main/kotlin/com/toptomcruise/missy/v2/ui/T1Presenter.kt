@@ -2187,6 +2187,7 @@ class T1Presenter(
                 com.toptomcruise.missy.v2.TodoActionKind.TODO_ACTION_KIND_COMPLETE -> {
                     val title = due?.takeIf { it.todoId == todoId }?.text
                         ?: draft?.todos?.firstOrNull { it.todoId == todoId }?.text
+                        ?: _ui.value.dealPage?.todos?.firstOrNull { it.todoId == todoId }?.text
                         ?: "這件待辦"
                     noticeWithUndo("已完成「$title」", id)
                 }
@@ -3173,6 +3174,8 @@ class T1Presenter(
                     text = todo.text,
                     dueLabel = dueLabelOf(todo.dueDate),
                     done = todo.done,
+                    actions = todo.actions,
+                    sync = todo.sync?.let(::toSync),
                 )
             },
         )

@@ -7,14 +7,18 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -30,6 +34,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
@@ -66,6 +71,13 @@ fun SwipeCard(
     rightBlocked: Boolean = false,
     leftBlocked: Boolean = false,
     onGestureBlocked: (() -> Unit)? = null,
+    /** 滑開時動作區除了顏色與文字，再露出的圖示（待辦列：完成＝勾、稍後＝時鐘）。 */
+    rightIcon: ImageVector? = null,
+    leftIcon: ImageVector? = null,
+    /** 原有滑卡：未過 40% 但拖過 48dp 停在 128dp 動作區；待辦列要「滑到一半放手彈回」就設 false。 */
+    settleHalfOnRelease: Boolean = true,
+    /** 示意狀態用：初始就停在右側 128dp 動作區（只影響畫面，不直接執行動作）。 */
+    initialHalfRight: Boolean = false,
     /** 票 #108 退修：動作入口的列舉標記（手勢與自訂動作都在同一個節點上）。 */
     tag: String? = null,
     modifier: Modifier = Modifier,
@@ -95,7 +107,15 @@ fun SwipeCard(
     val fireMillis = if (reduced) 120 else 260
     val halfPx = with(density) { 128.dp.toPx() }
     var widthPx by remember { mutableIntStateOf(0) }
-    var offsetX by remember { mutableFloatStateOf(if (initialHalf && leftEnabled) -halfPx else 0f) }
+    var offsetX by remember {
+        mutableFloatStateOf(
+            when {
+                initialHalf && leftEnabled -> -halfPx
+                initialHalfRight && rightEnabled -> halfPx
+                else -> 0f
+            },
+        )
+    }
     var animation by remember { mutableStateOf<Job?>(null) }
     var firing by remember { mutableStateOf(false) }
     var dragging by remember { mutableStateOf(false) }
@@ -187,6 +207,7 @@ fun SwipeCard(
                 if (rightEnabled) {
                     TrayAction(
                         label = rightLabel.orEmpty(),
+                        icon = rightIcon,
                         background = MissyColors.doneTint,
                         ink = MissyColors.done,
                         edgeStart = true,
@@ -199,6 +220,7 @@ fun SwipeCard(
                 if (leftEnabled) {
                     TrayAction(
                         label = leftLabel.orEmpty(),
+                        icon = leftIcon,
                         background = MissyColors.sunken,
                         ink = MissyColors.textPrimary,
                         edgeStart = false,
@@ -247,7 +269,7 @@ fun SwipeCard(
                                 when {
                                     rightEnabled && (offsetX > threshold || (velocity > 600 && offsetX > 60)) -> fire(1)
                                     leftEnabled && (offsetX < -threshold || (velocity < -600 && offsetX < -60)) -> fire(-1)
-                                    abs(offsetX) > with(density) { 48.dp.toPx() } ->
+                                    abs(offsetX) > with(density) { 48.dp.toPx() } && settleHalfOnRelease ->
                                         if (offsetX > 0) settle(halfPx) else settle(-halfPx)
                                     else -> settle(0f)
                                 }
@@ -272,6 +294,7 @@ fun SwipeCard(
 @Composable
 private fun TrayAction(
     label: String,
+    icon: ImageVector? = null,
     background: androidx.compose.ui.graphics.Color,
     ink: androidx.compose.ui.graphics.Color,
     edgeStart: Boolean,
@@ -307,6 +330,14 @@ private fun TrayAction(
             .padding(MissySpacing.x8),
         contentAlignment = Alignment.Center,
     ) {
-        T1Text(label, MissyType.label, ink, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(MissySpacing.x4),
+        ) {
+            if (icon != null) {
+                Icon(icon, contentDescription = null, tint = ink, modifier = Modifier.size(24.dp))
+            }
+            T1Text(label, MissyType.label, ink, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+        }
     }
 }

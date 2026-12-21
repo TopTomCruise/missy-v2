@@ -54,6 +54,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.toptomcruise.missy.v2.TodoState
 import com.toptomcruise.missy.v2.data.deal.DealAssignKind
 import com.toptomcruise.missy.v2.data.deal.DealShortNameRules
 import com.toptomcruise.missy.v2.designsystem.LocalMissyReducedMotion
@@ -1017,6 +1018,30 @@ fun DealScreen(ui: T1Ui, actions: T1Actions) {
                         }
                     }
                 }
+                if (deal.todos.isNotEmpty()) {
+                    Column(
+                        modifier = Modifier.fillMaxWidth().testTag("deal-todos"),
+                        verticalArrangement = Arrangement.spacedBy(MissySpacing.x12),
+                    ) {
+                        T1Text(
+                            "待辦",
+                            MissyType.label,
+                            MissyColors.textSecondary,
+                            Modifier.padding(top = MissySpacing.x8),
+                        )
+                        deal.todos.forEachIndexed { index, todo ->
+                            key(todo.todoId) {
+                                DealTodoRow(
+                                    todo = todo,
+                                    actions = actions,
+                                    online = ui.sync.online,
+                                    primary = index == 0,
+                                    initialHalfRight = ui.stateId == T1StateId.S27H && index == 0,
+                                )
+                            }
+                        }
+                    }
+                }
                 ui.brandPage?.let { page ->
                     ContactsSection(
                         contacts = page.contacts,
@@ -1028,6 +1053,28 @@ fun DealScreen(ui: T1Ui, actions: T1Actions) {
             }
         }
     }
+}
+
+@Composable
+private fun DealTodoRow(
+    todo: DealTodoView,
+    actions: T1Actions,
+    online: Boolean,
+    primary: Boolean,
+    initialHalfRight: Boolean = false,
+) {
+    TodoSwipeRow(
+        todoId = todo.todoId,
+        text = todo.text,
+        dueLabel = todo.dueLabel,
+        state = TodoState.TODO_STATE_ADDED,
+        availability = todo.actions,
+        sync = todo.sync,
+        online = online,
+        actions = actions,
+        primary = primary,
+        initialHalfRight = initialHalfRight,
+    )
 }
 
 @Composable

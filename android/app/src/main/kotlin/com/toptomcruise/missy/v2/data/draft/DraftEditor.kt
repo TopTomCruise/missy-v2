@@ -400,6 +400,9 @@ class DraftEditor(
         val availability: TodoActionAvailability,
     )
 
+    /** 本機卡片優先；本機沒有那一場草稿時（案子的快照帶來的別場待辦）沿用同一個已確認內容。 */
+    private fun todoForAction(todoId: String): TodoCard? = vault.todo(todoId) ?: vault.snapshotTodo(todoId)
+
     private fun onlineTodoPlan(
         todoId: String,
         onlineNow: Boolean,
@@ -408,7 +411,7 @@ class DraftEditor(
     ): OnlineTodoPlan? {
         if (!onlineNow || stopped) return null
         val existing = online.current(todoId)
-        val todo = vault.todo(todoId) ?: return null
+        val todo = todoForAction(todoId) ?: return null
         // 還在等送出的舊筆（升級前的狀態列、等模型讀期限的回覆）先照原順序送完，不從新的路插隊；
         // 被拒絕的是停下來的，不擋新的動作，否則按了會沒反應。
         if (vault.legacyWritesForSyncEntity(todoId).any { it.status == LegacyWriteStatus.PENDING }) return null
@@ -417,7 +420,7 @@ class DraftEditor(
         // 被拒的狀態動作要用它自己的重試處理；只有回覆可以換一句話取代被拒的那一筆。
         val replacedReply = existing != null && existing.kind == TodoActionKind.TODO_ACTION_KIND_REPLY
         if (existing != null && !replacedReply) return null
-        val draftId = vault.todoDraftId(todoId) ?: return null
+        val draftId = vault.todoDraftId(todoId) ?: todo.draftId.takeIf { it.isNotBlank() } ?: return null
         val open = todo.state == TodoState.TODO_STATE_ADDED || todo.state == TodoState.TODO_STATE_SUGGESTED
         return OnlineTodoPlan(
             draftId = draftId,
@@ -500,11 +503,13 @@ class DraftEditor(
             val action = online.byId(clientMutationId) ?: continue
             if (action.phase != OnlineTodoPhase.WAITING_UNDO && action.phase != OnlineTodoPhase.WAITING_RETRY) continue
             // 送出前先留補拉記號：送出中被關掉時，重開會以雲端為準，不會只做一半。
-            markRefreshNeeded(action.draftId)
+            // 快照帶來的別場待辦本機沒有那份草稿，不標草稿補拉（不把別場草稿搬進本機）。
+            val localDraft = vault.draftRow(action.draftId) != null
+            if (localDraft) markRefreshNeeded(action.draftId)
             if (!online.beginSend(clientMutationId)) continue
             // 開始送了：被它蓋住的被拒回覆到此為止（復原已經來不及）。
             suspendedReplies.remove(clientMutationId)
-            val current = vault.todo(action.todoId)
+            val current = todoForAction(action.todoId)
             when {
                 current == null -> forgetOnline(action)
                 // 已經到了目標狀態（另一台先做了）就不再送；回覆沒有目標狀態，永遠要送。
@@ -513,11 +518,11 @@ class DraftEditor(
                     when (sendTodoCatchingCancel(action, current).outcome) {
                         OnlineSendOutcome.APPLIED -> {
                             applied += action
-                            refreshDraftIds += action.draftId
+                            if (localDraft) refreshDraftIds += action.draftId
                             forgetOnline(action)
                         }
                         // 同一個 id 重試仍被拒：到此為止，卡片回到雲端內容（補拉記號留著）。
-                        OnlineSendOutcome.FINALIZED -> refreshDraftIds += action.draftId
+                        OnlineSendOutcome.FINALIZED -> if (localDraft) refreshDraftIds += action.draftId
                         // 雲端說這一筆還在處理（票 #164）：不是被拒，已經排了同一個 id 的下一次；
                         // 什麼都不收，下一輪醒來它自己會再到期。
                         OnlineSendOutcome.RETRY_LATER -> Unit
@@ -599,13 +604,25 @@ class DraftEditor(
             }
         }
         val latest = vault.todo(action.todoId)
-        if (latest != null && receipt.revision >= latest.revision) {
-            vault.saveTodo(
-                applyTodoTarget(latest, action)
-                    .toBuilder()
-                    .setRevision(receipt.revision)
-                    .build(),
-            )
+        if (latest != null) {
+            if (receipt.revision >= latest.revision) {
+                vault.saveTodo(
+                    applyTodoTarget(latest, action)
+                        .toBuilder()
+                        .setRevision(receipt.revision)
+                        .build(),
+                )
+            }
+        } else {
+            val snapshotLatest = vault.snapshotTodo(action.todoId)
+            if (snapshotLatest != null && receipt.revision >= snapshotLatest.revision) {
+                vault.saveSnapshotTodo(
+                    applyTodoTarget(snapshotLatest, action)
+                        .toBuilder()
+                        .setRevision(receipt.revision)
+                        .build(),
+                )
+            }
         }
         return sent
     }
@@ -660,7 +677,7 @@ class DraftEditor(
             // 補拉失敗就維持停住：不拿舊版去撞同一個衝突（跟舊佇列版一樣）。
             if (!pulled) return false
         }
-        val current = vault.todo(action.todoId) ?: run { forgetOnline(action); return false }
+        val current = todoForAction(action.todoId) ?: run { forgetOnline(action); return false }
         val restarted = online.locked {
             if (online.current(action.todoId)?.clientMutationId != action.clientMutationId) {
                 null
