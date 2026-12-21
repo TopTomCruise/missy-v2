@@ -152,6 +152,7 @@ internal fun catalogUi(id: T1StateId): T1Ui {
                 T1StateId.S9, T1StateId.S9C, T1StateId.S9L, T1StateId.S9F,
                 T1StateId.S27, T1StateId.S27H, T1StateId.S27U,
                 T1StateId.S28, T1StateId.S29, T1StateId.S30, T1StateId.S31, T1StateId.S32, T1StateId.S33,
+                T1StateId.S8, T1StateId.S23, T1StateId.S24, T1StateId.S25,
                 T1StateId.K1, T1StateId.K2,
             ) -> T1Screen.Deal
             id in setOf(
@@ -204,6 +205,7 @@ internal fun catalogUi(id: T1StateId): T1Ui {
                 T1StateId.S9, T1StateId.S9C, T1StateId.S9L, T1StateId.S9F,
                 T1StateId.S27, T1StateId.S27H, T1StateId.S27U,
                 T1StateId.S28, T1StateId.S29, T1StateId.S30, T1StateId.S31, T1StateId.S32, T1StateId.S33,
+                T1StateId.S8, T1StateId.S23, T1StateId.S24, T1StateId.S25,
                 T1StateId.K1, T1StateId.K2, T1StateId.K3, T1StateId.K11, T1StateId.K19,
             )
         ) {
@@ -236,6 +238,49 @@ internal fun catalogUi(id: T1StateId): T1Ui {
         } else {
             null
         },
+        statusPager = if (id == T1StateId.S8 || id == T1StateId.S25) {
+            val todos = dealDetailFixture(T1StateId.S8)?.todos.orEmpty()
+            StatusUpdatePagerView(
+                dealId = "deal_wudian",
+                suggestionId = "sugg_catalog",
+                index = 1,
+                brandName = "晴禾選品",
+                shortName = "五店擴點",
+                brandMonogram = "晴",
+                timeLabel = CATALOG_UPDATE_AT,
+                quotes = listOf(CATALOG_UPDATE_NOTE),
+                suggestedFacts = listOf(
+                    DealUpdateItemView(DealUpdateItemKindUi.ADD_FACT, "暫緩", CATALOG_UPDATE_NOTE),
+                ),
+                todos = todos,
+                closeTodoIds = setOf("todo_wudian_2"),
+            )
+        } else {
+            null
+        },
+        dealUpdates = if (id == T1StateId.S23) {
+            listOf(
+                DealUpdateCardView(
+                    suggestionId = "sugg_catalog",
+                    dealId = "deal_wudian",
+                    timeLabel = CATALOG_UPDATE_AT,
+                    quotes = listOf(CATALOG_UPDATE_NOTE),
+                    items = listOf(
+                        DealUpdateItemView(DealUpdateItemKindUi.ADD_FACT, "暫緩", CATALOG_UPDATE_NOTE),
+                        DealUpdateItemView(
+                            DealUpdateItemKindUi.CLOSE_TODO,
+                            "週五寄五店導入時程給林經理",
+                            CATALOG_UPDATE_NOTE,
+                            dueLabel = "12月18日（五）",
+                        ),
+                    ),
+                    previewTitle = "暫緩",
+                ),
+            )
+        } else {
+            emptyList()
+        },
+        statusApplyActive = id == T1StateId.S24,
         contactEditor = contactEditorFixture(id),
         mailContacts = mailContactsFixture(id),
         gmail = when (id) {
@@ -303,13 +348,14 @@ internal fun catalogUi(id: T1StateId): T1Ui {
         login = if (id == T1StateId.A0E) LoginView(message = "登入沒有成功，再試一次") else LoginView(),
         homeExpandDraftId = if (id == T1StateId.D1X) "draft_1" else null,
         notificationVisible = id == T1StateId.D0,
-        notice = if (id == T1StateId.S27U) {
-            NoticeView(
+        notice = when (id) {
+            T1StateId.S27U -> NoticeView(
                 "已完成「整理 POS 欄位對照表寄給林經理」",
                 UndoView("cm_demo_deal_todo", "已完成「整理 POS 欄位對照表寄給林經理」"),
             )
-        } else {
-            null
+            T1StateId.S24 -> NoticeView("已更新案情", UndoView("cm_demo_status_apply", "已更新案情"))
+            T1StateId.S25 -> NoticeView("已復原")
+            else -> null
         },
         pagerIndex = if (id == T1StateId.D1P || id == T1StateId.FP) 0 else null,
         playback = when (id) {
@@ -952,6 +998,48 @@ private const val CATALOG_UPDATE_AT = "12月22日（二）15:58"
 private const val CATALOG_UPDATE_LONG = "林經理 12/22 15:42\n剛跟你們業務通完電話：本季先暫緩，等五店改善案確認後再重啟。\n週五的導入時程先不用寄，商品主檔匯入也先停。\n等改善案有結果我再跟你說，謝謝。"
 
 private fun dealDetailFixture(id: T1StateId): DealSummaryView? {
+    if (id in setOf(T1StateId.S8, T1StateId.S23, T1StateId.S24, T1StateId.S25)) {
+        val todoActions = TodoActionAvailability(complete = true, snooze = true)
+        val closed = id == T1StateId.S24
+        val todos = listOf(
+            DealTodoView("todo_wudian_1", "整理 POS 欄位對照表寄給林經理", "12月14日（一）", actions = todoActions),
+            DealTodoView(
+                "todo_wudian_2",
+                "週五寄五店導入時程給林經理",
+                "12月18日（五）",
+                closedByUpdate = closed,
+                actions = if (closed) TodoActionAvailability.None else todoActions,
+            ),
+            DealTodoView("todo_wudian_3", "安排首週遠端協助匯入", "12月21日（一）", actions = todoActions),
+        )
+        val facts = mutableListOf(
+            DealFactView("fact_wudian_confirmed", "五店：第一階段展店範圍", DealFactStateUi.CONFIRMED, asksNow = false),
+            DealFactView("fact_wudian_main", "商品主檔：由我方遠端協助匯入", DealFactStateUi.CONFIRMED, asksNow = false),
+            DealFactView(
+                factId = "fact_wudian_hope",
+                text = "五店同月上線",
+                state = DealFactStateUi.CUSTOMER_HOPE,
+                source = DealFactSourceView(quote = "希望五店同月上線", chip = "會議 00:12"),
+                asksNow = true,
+                actions = FactActionAvailability(promote = true, snooze = true),
+            ),
+        )
+        if (closed) {
+            facts += DealFactView(
+                factId = "fact_update_1",
+                text = "暫緩",
+                state = DealFactStateUi.CONFIRMED,
+                source = DealFactSourceView(
+                    quote = CATALOG_UPDATE_NOTE,
+                    chip = "你補充的",
+                    isBusinessSupplement = true,
+                    timeLabel = CATALOG_UPDATE_AT,
+                ),
+                asksNow = false,
+            )
+        }
+        return DealSummaryView("deal_wudian", "五店擴點", facts, todos)
+    }
     if (id in setOf(
             T1StateId.S27, T1StateId.S27H, T1StateId.S27U,
             T1StateId.S28, T1StateId.S29, T1StateId.S30, T1StateId.S31, T1StateId.S32, T1StateId.S33,

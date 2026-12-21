@@ -236,11 +236,18 @@ object MutationSync {
             }
 }
 
+/** 因更新狀況建議收掉的來源（票 #223 #224）；業務自己按完成的待辦不會有這個。 */
+data class DealTodoCloseUi(val suggestionId: String, val quote: String, val closedAtMs: Long)
+
 data class DealTodoUi(
     val todoId: String,
     val text: String,
     val dueDate: String?,
     val done: Boolean = false,
+    val revision: Long = 0,
+    val closeSource: DealTodoCloseUi? = null,
+    /** 剛套用要蓋一次「已收掉」章；重開 App 從快照來的不算。 */
+    val justClosedByUpdate: Boolean = false,
     /** 這件待辦現在能做哪些動作：跟首頁、草稿頁與 [MissyRepository.todoActions] 同一個答案。 */
     val actions: TodoActionAvailability = TodoActionAvailability.None,
     /** 連網送出中／被拒（等重試）；null＝沒有要畫的同步列。 */
@@ -267,6 +274,8 @@ data class DealFactSourceUi(
     val quote: String,
     val startMs: Long,
     val occurredAtMs: Long? = null,
+    /** 業務補充（更新狀況）：中性墨色，不當客戶原話。 */
+    val isBusinessSupplement: Boolean = false,
 )
 
 /**

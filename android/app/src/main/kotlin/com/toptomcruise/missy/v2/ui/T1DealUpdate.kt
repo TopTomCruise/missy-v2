@@ -4,14 +4,21 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.*
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -23,20 +30,28 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 import com.toptomcruise.missy.v2.designsystem.MissyBorders
 import com.toptomcruise.missy.v2.designsystem.MissyBottomSheet
 import com.toptomcruise.missy.v2.designsystem.MissyColors
+import com.toptomcruise.missy.v2.designsystem.MissyItemPager
 import com.toptomcruise.missy.v2.designsystem.MissyRadii
+import com.toptomcruise.missy.v2.designsystem.MissySizes
 import com.toptomcruise.missy.v2.designsystem.MissySpacing
 import com.toptomcruise.missy.v2.designsystem.MissyType
+import com.toptomcruise.missy.v2.designsystem.numberWithUnit
 import com.toptomcruise.missy.v2.designsystem.PrimaryPillButton
+import com.toptomcruise.missy.v2.designsystem.SecondaryPillButton
 import com.toptomcruise.missy.v2.designsystem.SmallPillButton
 import com.toptomcruise.missy.v2.designsystem.missyImeRoom
 
@@ -170,21 +185,24 @@ internal fun DealUpdateProcessingCard(view: StatusUpdateProcessingView, modifier
 @Composable
 internal fun DealUpdateCard(
     card: DealUpdateCardView,
+    actions: T1Actions,
     primary: Boolean = true,
     onOpen: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     Box(modifier.fillMaxWidth().testTag("deal-update-card:${card.suggestionId}")) {
-        Box(
-            Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(horizontal = MissySpacing.x16).height(22.dp)
-                .clip(RoundedCornerShape(MissyRadii.compactMin)).background(MissyColors.stack2),
-        )
-        Box(
-            Modifier.align(Alignment.BottomCenter).fillMaxWidth()
-                .padding(start = MissySpacing.x8, end = MissySpacing.x8, bottom = MissySpacing.x8).height(24.dp)
-                .clip(RoundedCornerShape(MissyRadii.compactMin)).background(MissyColors.stack1)
-                .border(MissyBorders.glass, MissyColors.borderStrong, RoundedCornerShape(MissyRadii.compactMin)),
-        )
+        if (card.items.size > 1) {
+            Box(
+                Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(horizontal = MissySpacing.x16).height(22.dp)
+                    .clip(RoundedCornerShape(MissyRadii.compactMin)).background(MissyColors.stack2),
+            )
+            Box(
+                Modifier.align(Alignment.BottomCenter).fillMaxWidth()
+                    .padding(start = MissySpacing.x8, end = MissySpacing.x8, bottom = MissySpacing.x8).height(24.dp)
+                    .clip(RoundedCornerShape(MissyRadii.compactMin)).background(MissyColors.stack1)
+                    .border(MissyBorders.glass, MissyColors.borderStrong, RoundedCornerShape(MissyRadii.compactMin)),
+            )
+        }
         val shape = RoundedCornerShape(MissyRadii.hero)
         Column(
             Modifier.fillMaxWidth().padding(bottom = MissySpacing.x20).clip(shape).background(MissyColors.raised)
@@ -206,12 +224,24 @@ internal fun DealUpdateCard(
                 }
             }
             if (onOpen != null) {
+                // 限時動態固定兩頁：第 1 件你補充的原文、第 2 件更新建議（示意稿 S8）。
+                val label = "逐項處理（${numberWithUnit(2, "項")}）"
                 val tag = Modifier.testTag("deal-update-open:${card.suggestionId}")
                 if (primary) {
-                    PrimaryPillButton("逐項處理（2\u00A0項）", onClick = onOpen, fill = true, modifier = tag.semantics { stateDescription = "主要動作" })
+                    PrimaryPillButton(label, onClick = onOpen, fill = true, modifier = tag.semantics { stateDescription = "主要動作" })
                 } else {
-                    SmallPillButton("逐項處理（2\u00A0項）", onClick = onOpen, modifier = tag)
+                    SmallPillButton(label, onClick = onOpen, modifier = tag)
                 }
+            }
+            card.applySync?.let { sync ->
+                OnlineActionSyncRow(
+                    sync = sync,
+                    onRetry = actions::retryStatusUpdateApply,
+                    onDiscard = actions::discardStatusUpdateApply,
+                    retryTag = "status-apply-retry:${card.suggestionId}",
+                    discardTag = "status-apply-discard:${card.suggestionId}",
+                    discardDescription = "放棄",
+                )
             }
         }
     }
@@ -246,5 +276,298 @@ internal fun NoteGlyph(modifier: Modifier = Modifier, tint: Color = MissyColors.
         )
         drawLine(tint, Offset(8f * s, 9f * s), Offset(16f * s, 9f * s), 1.8f * s, StrokeCap.Round)
         drawLine(tint, Offset(8f * s, 13f * s), Offset(14f * s, 13f * s), 1.8f * s, StrokeCap.Round)
+    }
+}
+
+@Composable
+internal fun PauseGlyph(modifier: Modifier = Modifier, tint: Color = MissyColors.textPrimary) {
+    Canvas(modifier.size(20.dp)) {
+        val s = size.minDimension / 24f
+        drawRoundRect(tint, Offset(7f * s, 5f * s), androidx.compose.ui.geometry.Size(3.5f * s, 14f * s), androidx.compose.ui.geometry.CornerRadius(1.5f * s, 1.5f * s))
+        drawRoundRect(tint, Offset(13.5f * s, 5f * s), androidx.compose.ui.geometry.Size(3.5f * s, 14f * s), androidx.compose.ui.geometry.CornerRadius(1.5f * s, 1.5f * s))
+    }
+}
+
+@Composable
+internal fun DealUpdateSkippedCard(views: List<DealUpdateSkippedView>, modifier: Modifier = Modifier) {
+    if (views.isEmpty()) return
+    val shape = RoundedCornerShape(MissyRadii.compactMax)
+    Column(
+        modifier.fillMaxWidth().clip(shape).background(MissyColors.sunken).padding(MissySpacing.x12).testTag("status-skipped"),
+        verticalArrangement = Arrangement.spacedBy(MissySpacing.x8),
+    ) {
+        views.forEach { view ->
+            T1Text("沒套用：${view.text}", MissyType.titleRow)
+            T1Text(view.reason, MissyType.meta)
+        }
+    }
+}
+
+@Composable
+internal fun TodoReceiptRow(todo: DealTodoView, modifier: Modifier = Modifier) {
+    Row(
+        modifier.fillMaxWidth().clip(RoundedCornerShape(MissyRadii.compactMax)).background(MissyColors.doneTint)
+            .padding(MissySpacing.x12).testTag("todo-receipt:${todo.todoId}"),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(MissySpacing.x8),
+    ) {
+        Icon(Icons.Rounded.Check, contentDescription = null, tint = MissyColors.done, modifier = Modifier.size(18.dp))
+        Chip("已收掉", MissyColors.raised, MissyColors.done)
+        T1Text(todo.text, MissyType.titleRow, modifier = Modifier.weight(1f))
+    }
+}
+
+@Composable
+internal fun DealUpdateClosedTodoRow(todo: DealTodoView, actions: T1Actions, modifier: Modifier = Modifier) {
+    if (!todo.justClosedByUpdate) {
+        TodoReceiptRow(todo, modifier)
+        return
+    }
+    LaunchedEffect(todo.todoId, todo.justClosedByUpdate) {
+        if (!todo.justClosedByUpdate) return@LaunchedEffect
+        val start = withFrameNanos { it }
+        while (true) {
+            val now = withFrameNanos { it }
+            if (now - start >= 800_000_000L) {
+                actions.finishStatusStamp(todo.todoId)
+                break
+            }
+        }
+    }
+    Box(modifier.fillMaxWidth().clip(RoundedCornerShape(MissyRadii.row)).testTag("todo-stamp-row:${todo.todoId}")) {
+        Column(
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(MissyRadii.row)).background(MissyColors.raised)
+                .border(MissyBorders.glass, MissyColors.borderSubtle, RoundedCornerShape(MissyRadii.row)).padding(MissySpacing.x16),
+            verticalArrangement = Arrangement.spacedBy(MissySpacing.x4),
+        ) {
+            T1Text(todo.text, MissyType.titleRow)
+            Meta(todo.dueLabel)
+        }
+        Box(
+            Modifier.matchParentSize().clip(RoundedCornerShape(MissyRadii.row)).background(MissyColors.raised.copy(alpha = 0.84f)),
+            contentAlignment = Alignment.Center,
+        ) {
+            Box(
+                Modifier.graphicsLayer { rotationZ = -6f }.border(2.dp, MissyColors.textPrimary, RoundedCornerShape(MissyRadii.chip))
+                    .background(MissyColors.raised, RoundedCornerShape(MissyRadii.chip))
+                    .padding(horizontal = MissySpacing.x16, vertical = MissySpacing.x4)
+                    .testTag("todo-stamp:${todo.todoId}").semantics { contentDescription = "已收掉" },
+            ) { T1Text("已收掉", MissyType.titleRow) }
+        }
+    }
+}
+
+@Composable
+internal fun StatusUpdatePagerScreen(ui: T1Ui, actions: T1Actions, pager: StatusUpdatePagerView) {
+    // #277 退修：系統返回只關閉逐項看，不改資料、建議留在案子頁。
+    BackHandler { actions.closeStatusPager() }
+    Box(Modifier.fillMaxSize().background(MissyColors.canvas).testTag("status-pager")) {
+        Column(Modifier.fillMaxSize()) {
+            Row(
+                Modifier.fillMaxWidth().heightIn(min = MissySizes.rowMinHeight)
+                    .padding(start = MissySpacing.x16, end = MissySpacing.x4, top = MissySpacing.x4, bottom = MissySpacing.x4),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                T1Text("狀況更新", MissyType.titleSection, modifier = Modifier.weight(1f).semantics { heading() })
+                StatusChip(ui.home.recording != null)
+                T1IconButton("關閉", actions::closeStatusPager, Modifier.testTag("status-pager-close")) {
+                    Icon(Icons.Rounded.Close, contentDescription = null, tint = MissyColors.textPrimary)
+                }
+            }
+            StatusPagerProgress(pager.index, actions::openStatusPagerAt)
+            MissyItemPager(
+                index = pager.index,
+                count = 2,
+                enabled = true,
+                onRequest = actions::openStatusPagerAt,
+                modifier = Modifier.weight(1f).padding(top = MissySpacing.x8),
+                tagPrefix = "status-pager-card",
+            ) { page, _ ->
+                if (page == 0) StatusNoteSlide(pager) else StatusSuggestionSlide(pager)
+            }
+            Column(
+                Modifier.fillMaxWidth().background(MissyColors.canvas)
+                    .padding(horizontal = MissySpacing.pageGutter, vertical = MissySpacing.x12),
+            ) {
+                if (pager.index == 0) {
+                    PrimaryPillButton(
+                        "下一件：更新案情",
+                        onClick = { actions.openStatusPagerAt(1) },
+                        fill = true,
+                        modifier = Modifier.fillMaxWidth().testTag("status-pager-next"),
+                    )
+                } else {
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(MissySpacing.x12),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        SecondaryPillButton(
+                            "上一件",
+                            onClick = { actions.openStatusPagerAt(0) },
+                            fill = true,
+                            modifier = Modifier.weight(1f).testTag("status-pager-prev"),
+                        )
+                        PrimaryPillButton(
+                            "完成",
+                            onClick = { actions.completeStatusUpdate(pager.dealId, pager.suggestionId) },
+                            fill = true,
+                            modifier = Modifier.weight(1f).testTag("status-pager-complete"),
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun StatusPagerProgress(index: Int, onJump: (Int) -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = MissySpacing.pageGutter),
+        horizontalArrangement = Arrangement.spacedBy(MissySpacing.x12),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(MissySpacing.x4), verticalAlignment = Alignment.CenterVertically) {
+            repeat(2) { i ->
+                val current = i == index
+                Box(
+                    Modifier.weight(1f).height(MissySizes.minTouch).testTag("status-pager-seg:$i")
+                        .clickable(role = Role.Tab) { onJump(i) }
+                        .semantics { selected = current; contentDescription = "第 ${i + 1}\u00A0件" + if (current) "，現在這件" else "" },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Box(
+                        Modifier.fillMaxWidth().height(4.dp).clip(RoundedCornerShape(percent = 50))
+                            .background(if (i <= index) MissyColors.textPrimary else MissyColors.borderStrong),
+                    )
+                }
+            }
+        }
+        T1Text("第 ${index + 1}／2\u00A0件", MissyType.label, MissyColors.textPrimary, modifier = Modifier.testTag("status-pager-label"))
+    }
+}
+
+@Composable
+private fun StatusNoteSlide(pager: StatusUpdatePagerView) {
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = MissySpacing.x24)) {
+        val shape = RoundedCornerShape(MissyRadii.hero)
+        Column(
+            Modifier.fillMaxWidth().clip(shape).background(MissyColors.raised)
+                .border(MissyBorders.glass, MissyColors.borderSubtle, shape).padding(MissySpacing.x20)
+                .testTag("status-pager-slide-0"),
+            verticalArrangement = Arrangement.spacedBy(MissySpacing.x12),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(MissySpacing.x8)) {
+                Chip("你補充的", MissyColors.sunken, MissyColors.textPrimary)
+                Meta(pager.timeLabel)
+            }
+            StatusNoteBlock(pager.quotes, pager.timeLabel)
+        }
+    }
+}
+
+@Composable
+private fun StatusSuggestionSlide(pager: StatusUpdatePagerView) {
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = MissySpacing.x24)) {
+        val shape = RoundedCornerShape(MissyRadii.card)
+        Column(
+            Modifier.fillMaxWidth().clip(shape).background(MissyColors.raised)
+                .border(MissyBorders.glass, MissyColors.borderSubtle, shape).padding(MissySpacing.x16)
+                .testTag("status-pager-slide-1"),
+            verticalArrangement = Arrangement.spacedBy(MissySpacing.x12),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(MissySpacing.x8)) {
+                BrandMonogram(pager.brandMonogram, 28)
+                T1Text(listOf(pager.brandName, pager.shortName).filter { it.isNotBlank() }.joinToString("・"), MissyType.label, MissyColors.textPrimary)
+            }
+            pager.suggestedFacts.forEachIndexed { index, item -> SuggestedFactCard(item, pager.timeLabel, index) }
+            pager.addedTodos.forEachIndexed { index, item -> SuggestedAddTodoCard(item, pager.timeLabel, index) }
+            T1Text("待辦", MissyType.label, MissyColors.textSecondary)
+            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(MissySpacing.x8)) {
+                pager.todos.forEach { todo ->
+                    when {
+                        todo.todoId in pager.closeTodoIds -> SuggestedCloseTodoRow(todo)
+                        todo.closedByUpdate -> TodoReceiptRow(todo)
+                        else -> SuggestedTodoRow(todo)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SuggestedFactCard(item: DealUpdateItemView, timeLabel: String, index: Int) {
+    val shape = RoundedCornerShape(MissyRadii.card)
+    Column(
+        Modifier.fillMaxWidth().clip(shape).background(MissyColors.raised)
+            .border(MissyBorders.glass, MissyColors.borderStrong, shape).padding(MissySpacing.x16)
+            .testTag("status-suggest-fact:$index"),
+        verticalArrangement = Arrangement.spacedBy(MissySpacing.x8),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(MissySpacing.x8)) {
+            PauseGlyph(Modifier.size(20.dp))
+            Chip(if (item.kind == DealUpdateItemKindUi.REPLACE_FACT) "建議取代" else "建議新增", MissyColors.sunken, MissyColors.textPrimary)
+        }
+        T1Text(item.title, MissyType.titleCard)
+        if (item.kind == DealUpdateItemKindUi.REPLACE_FACT && !item.targetText.isNullOrBlank()) {
+            Meta("原本：${item.targetText}")
+        }
+        StatusNoteBlock(listOf(item.quote), timeLabel)
+    }
+}
+
+@Composable
+private fun SuggestedAddTodoCard(item: DealUpdateItemView, timeLabel: String, index: Int) {
+    val shape = RoundedCornerShape(MissyRadii.card)
+    Column(
+        Modifier.fillMaxWidth().clip(shape).background(MissyColors.raised)
+            .border(MissyBorders.glass, MissyColors.borderStrong, shape).padding(MissySpacing.x16)
+            .testTag("status-add-todo:$index"),
+        verticalArrangement = Arrangement.spacedBy(MissySpacing.x8),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(MissySpacing.x8)) {
+            PauseGlyph(Modifier.size(20.dp))
+            Chip("新增待辦", MissyColors.sunken, MissyColors.textPrimary)
+        }
+        T1Text(item.title, MissyType.titleCard)
+        val dueLabel = item.dueLabel ?: "期限待確認"
+        Meta(if (dueLabel == "期限待確認") dueLabel else "期限：$dueLabel")
+        StatusNoteBlock(listOf(item.quote), timeLabel)
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun SuggestedCloseTodoRow(todo: DealTodoView) {
+    Row(
+        Modifier.fillMaxWidth().padding(vertical = MissySpacing.x4).testTag("status-suggest-close:${todo.todoId}"),
+        horizontalArrangement = Arrangement.spacedBy(MissySpacing.x12),
+        verticalAlignment = Alignment.Top,
+    ) {
+        Box(Modifier.padding(top = 2.dp).size(20.dp).border(MissyBorders.emphasis, MissyColors.borderUi, RoundedCornerShape(6.dp)))
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(MissySpacing.x4)) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(MissySpacing.x8), verticalArrangement = Arrangement.spacedBy(MissySpacing.x4)) {
+                T1Text(todo.text, MissyType.titleRow)
+                Chip("建議收掉", MissyColors.sunken, MissyColors.textPrimary)
+            }
+            Meta(todo.dueLabel)
+        }
+    }
+}
+
+@Composable
+private fun SuggestedTodoRow(todo: DealTodoView) {
+    Row(
+        Modifier.fillMaxWidth().padding(vertical = MissySpacing.x4).testTag("status-suggest-todo:${todo.todoId}"),
+        horizontalArrangement = Arrangement.spacedBy(MissySpacing.x12),
+        verticalAlignment = Alignment.Top,
+    ) {
+        Box(Modifier.padding(top = 2.dp).size(20.dp).border(MissyBorders.emphasis, MissyColors.borderUi, RoundedCornerShape(6.dp)))
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            T1Text(todo.text, MissyType.titleRow)
+            Meta(todo.dueLabel)
+        }
     }
 }

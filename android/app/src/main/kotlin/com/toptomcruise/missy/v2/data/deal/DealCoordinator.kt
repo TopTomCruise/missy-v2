@@ -39,6 +39,7 @@ import com.toptomcruise.missy.v2.laterUntilOrNull
 import com.toptomcruise.missy.v2.data.net.ApiException
 import com.toptomcruise.missy.v2.data.net.CloudApi
 import com.toptomcruise.missy.v2.data.net.ProtoJson
+import com.toptomcruise.missy.v2.data.state.MutationSyncUi
 import com.toptomcruise.missy.v2.data.time.Clock
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -66,7 +67,7 @@ class DealCoordinator(
 ) {
     // ---------------------------------------------------------------- 更新狀況（票 #224）
 
-    private val updates = DealUpdates(vault, api, clock, ids, ::bumpUpdates)
+    private val updates = DealUpdates(vault, api, clock, ids, ::bumpUpdates, scheduleFlush, onNotice)
     private val _updateRevision = MutableStateFlow(0L)
 
     /** 更新狀況的記憶體狀態（建議、送出中、套用）變了要讓案子頁重畫。 */
@@ -78,10 +79,37 @@ class DealCoordinator(
 
     fun dealUpdateSuggestions(dealId: String): List<DealUpdateSuggestion> = updates.suggestions(dealId)
 
+    fun visibleDealUpdateSuggestions(dealId: String): List<DealUpdateSuggestion> = updates.visibleSuggestions(dealId)
+
     suspend fun refreshDealUpdates(dealId: String): Boolean = updates.refresh(dealId)
 
     suspend fun submitDealUpdate(dealId: String, text: String, requestId: String): DealUpdateSubmitResult =
         updates.submit(dealId, text, requestId)
+
+    fun dealUpdateOverlay(dealId: String): DealUpdateOverlay = updates.overlay(dealId)
+
+    fun startOnlineStatusApply(suggestionId: String, onlineNow: Boolean): String? =
+        updates.startApply(suggestionId, onlineNow)
+
+    fun statusApplyActive(suggestionId: String): Boolean = updates.applyActive(suggestionId)
+
+    fun hasActiveStatusApply(dealId: String): Boolean = updates.hasActiveApply(dealId)
+
+    fun statusApplySync(suggestionId: String): MutationSyncUi? = updates.applySync(suggestionId)
+
+    fun undoOnlineStatusApply(clientMutationId: String): StatusApplyUndo? = updates.undoApply(clientMutationId)
+
+    fun discardOnlineStatusApply(clientMutationId: String): Boolean = updates.discardApply(clientMutationId)
+
+    fun hasStatusApply(clientMutationId: String): Boolean = updates.hasApply(clientMutationId)
+
+    suspend fun retryOnlineStatusApply(clientMutationId: String): StatusApplyRetry = updates.retryApply(clientMutationId)
+
+    suspend fun flushOnlineStatusApplies(): StatusApplyFlush = updates.flushApplies()
+
+    fun finishStatusStamp(todoId: String): Boolean = updates.consumeStamp(todoId)
+
+    fun statusUpdateSkipped(dealId: String): List<DealUpdateSkippedItem> = updates.skipped(dealId)
 
     // ---------------------------------------------------------------- 歸案（連網送出，票 #111）
 

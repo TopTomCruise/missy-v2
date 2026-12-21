@@ -681,20 +681,24 @@ fun DealSummaryRows(summary: DealSummaryView, showFacts: Boolean = true, showTod
             Meta("還沒有待辦")
         }
         summary.todos.forEach { todo ->
-            Row(
-                Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(MissySpacing.x8),
-                verticalAlignment = Alignment.Top,
-            ) {
-                Box(
-                    Modifier
-                        .padding(top = 3.dp)
-                        .size(18.dp)
-                        .border(MissyBorders.emphasis, MissyColors.borderUi, RoundedCornerShape(4.dp)),
-                )
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    T1Text(todo.text, MissyType.titleRow)
-                    Meta(todo.dueLabel)
+            if (todo.closedByUpdate) {
+                TodoReceiptRow(todo)
+            } else {
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(MissySpacing.x8),
+                    verticalAlignment = Alignment.Top,
+                ) {
+                    Box(
+                        Modifier
+                            .padding(top = 3.dp)
+                            .size(18.dp)
+                            .border(MissyBorders.emphasis, MissyColors.borderUi, RoundedCornerShape(4.dp)),
+                    )
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        T1Text(todo.text, MissyType.titleRow)
+                        Meta(todo.dueLabel)
+                    }
                 }
             }
         }
@@ -995,6 +999,10 @@ fun DealScreen(ui: T1Ui, actions: T1Actions) {
         StatusUpdateComposeScreen(ui, actions)
         return
     }
+    if (ui.statusPager?.dealId == deal.dealId) {
+        StatusUpdatePagerScreen(ui, actions, ui.statusPager)
+        return
+    }
     val brandName = ui.brandPage?.brandDisplayName.orEmpty()
     Box(Modifier.fillMaxSize().background(MissyColors.canvas)) {
         Column(Modifier.fillMaxSize()) {
@@ -1054,10 +1062,18 @@ fun DealScreen(ui: T1Ui, actions: T1Actions) {
                     ) {
                         ui.dealUpdates.forEachIndexed { index, card ->
                             key(card.suggestionId) {
-                                DealUpdateCard(card, primary = index == 0)
+                                DealUpdateCard(
+                                    card = card,
+                                    actions = actions,
+                                    primary = index == 0,
+                                    onOpen = { actions.openStatusPager(deal.dealId, card.suggestionId) },
+                                )
                             }
                         }
                     }
+                }
+                if (ui.dealUpdateSkipped.isNotEmpty()) {
+                    DealUpdateSkippedCard(ui.dealUpdateSkipped)
                 }
                 if (deal.todos.isNotEmpty()) {
                     Column(
@@ -1072,17 +1088,21 @@ fun DealScreen(ui: T1Ui, actions: T1Actions) {
                         )
                         deal.todos.forEachIndexed { index, todo ->
                             key(todo.todoId) {
-                                DealTodoRow(
-                                    todo = todo,
-                                    actions = actions,
-                                    online = ui.sync.online,
-                                    initialHalfRight = ui.stateId == T1StateId.S27H && index == 0,
-                                )
+                                if (todo.closedByUpdate) {
+                                    DealUpdateClosedTodoRow(todo, actions)
+                                } else {
+                                    DealTodoRow(
+                                        todo = todo,
+                                        actions = actions,
+                                        online = ui.sync.online,
+                                        initialHalfRight = ui.stateId == T1StateId.S27H && index == 0,
+                                    )
+                                }
                             }
                         }
                     }
                 }
-                if (ui.dealUpdates.isEmpty() && ui.statusProcessing == null) {
+                if (ui.dealUpdates.isEmpty() && ui.statusProcessing == null && !ui.statusApplyActive) {
                     PrimaryPillButton(
                         text = "更新狀況",
                         onClick = { actions.openStatusUpdate(deal.dealId) },
@@ -1129,6 +1149,10 @@ private fun DealTodoRow(
 
 @Composable
 private fun DealFactCard(fact: DealFactView, actions: T1Actions, primary: Boolean) {
+    if (fact.state == DealFactStateUi.CONFIRMED && fact.source?.isBusinessSupplement == true) {
+        FactSupplementCard(fact)
+        return
+    }
     val stage = when {
         fact.state == DealFactStateUi.CONFIRMED -> FactStage.Confirmed
         fact.sync?.state == MutationSyncStateUi.REJECTED -> FactStage.Failed
@@ -1143,6 +1167,36 @@ private fun DealFactCard(fact: DealFactView, actions: T1Actions, primary: Boolea
             when (target) {
                 FactStage.Confirmed -> FactConfirmedCard(fact, actions)
                 FactStage.Hope, FactStage.Snoozed, FactStage.Failed -> FactHopeCard(fact, target, primary, actions)
+            }
+        }
+    }
+}
+
+@Composable
+private fun FactSupplementCard(fact: DealFactView) {
+    val shape = RoundedCornerShape(MissyRadii.card)
+    Box(Modifier.fillMaxWidth().testTag("fact-card:${fact.factId}")) {
+        Column(
+            Modifier.fillMaxWidth().clip(shape).background(MissyColors.raised)
+                .border(MissyBorders.glass, MissyColors.borderStrong, shape).padding(MissySpacing.x16)
+                .testTag("fact-supplement:${fact.factId}"),
+            verticalArrangement = Arrangement.spacedBy(MissySpacing.x8),
+        ) {
+            PauseGlyph(Modifier.size(24.dp))
+            T1Text(fact.text, MissyType.titleCard)
+            fact.source?.let { source ->
+                val sourceShape = RoundedCornerShape(MissyRadii.compactMax)
+                Column(
+                    Modifier.fillMaxWidth().clip(sourceShape).background(MissyColors.canvas)
+                        .border(MissyBorders.glass, MissyColors.borderSubtle, sourceShape).padding(MissySpacing.x12),
+                    verticalArrangement = Arrangement.spacedBy(MissySpacing.x8),
+                ) {
+                    T1Text("「${source.quote}」", MissyType.body, MissyColors.textPrimary)
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(MissySpacing.x8)) {
+                        Chip(source.chip, MissyColors.sunken, MissyColors.textPrimary)
+                        if (source.timeLabel.isNotBlank()) Meta(source.timeLabel)
+                    }
+                }
             }
         }
     }
@@ -1240,9 +1294,20 @@ private fun FactHopeCard(fact: DealFactView, stage: FactStage, primary: Boolean,
                         verticalArrangement = Arrangement.spacedBy(MissySpacing.x8),
                     ) {
                         if (source.quote.isNotBlank()) {
-                            T1Text("「${source.quote}」", MissyType.body, MissyColors.pen)
+                            T1Text(
+                                "「${source.quote}」",
+                                MissyType.body,
+                                if (source.isBusinessSupplement) MissyColors.textPrimary else MissyColors.pen,
+                            )
                         }
-                        Chip(source.chip, MissyColors.penTint, MissyColors.pen)
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(MissySpacing.x8)) {
+                            if (source.isBusinessSupplement) {
+                                Chip(source.chip, MissyColors.sunken, MissyColors.textPrimary)
+                                if (source.timeLabel.isNotBlank()) Meta(source.timeLabel)
+                            } else {
+                                Chip(source.chip, MissyColors.penTint, MissyColors.pen)
+                            }
+                        }
                     }
                 }
                 if (stage == FactStage.Snoozed) {
