@@ -20,15 +20,15 @@ import org.junit.jupiter.api.Test
 import java.time.ZoneId
 
 /**
- * 票 #246：目前 main 的 Android 本機資料庫是第 9 版（已跑完 1.sqm～9.sqm）。
- * 升級到第 10 版只補 brand_cache 表，既有錄音、草稿、案子、聯絡人與設定原封不動；
+ * 票 #246：目前 main 的 Android 本機資料庫是第 10 版（已跑完 1.sqm～9.sqm）。
+ * 升級到第 11 版只補 brand_cache 表，既有錄音、草稿、案子、聯絡人與設定原封不動；
  * 升級後品牌目錄快取能正常寫讀。
  */
 class BrandCacheMigrationTest {
     private val clock = FixedClock()
 
     @Test
-    fun `目前 main 第 9 版資料庫升級只補 brand_cache，既有聯絡人草稿案子設定不變`() {
+    fun `目前 main 第 10 版資料庫升級只補 brand_cache，既有聯絡人草稿案子設定不變`() {
         Class.forName("org.sqlite.JDBC")
         val driver = JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY)
         MissyDatabase.Schema.create(driver).value
@@ -72,14 +72,14 @@ class BrandCacheMigrationTest {
         assertTrue(contact is ContactWriteResult.Saved)
         vault.setSetting("contact_editor_draft", "{\"name\":\"打到一半\"}")
 
-        // 回到目前 main 的第 9 版形狀：其他表都一樣，只少 brand_cache。
+        // 回到目前 main 的第 10 版形狀：其他表都一樣，只少 brand_cache。
         assertTrue(hasTable(driver, "brand_cache"))
         driver.execute(null, "DROP TABLE brand_cache", 0)
-        driver.execute(null, "PRAGMA user_version = 9", 0)
+        driver.execute(null, "PRAGMA user_version = 10", 0)
         assertFalse(hasTable(driver, "brand_cache"))
-        assertEquals(9L, userVersion(driver))
+        assertEquals(10L, userVersion(driver))
 
-        MissyDatabase.Schema.migrate(driver, 9, MissyDatabase.Schema.version).value
+        MissyDatabase.Schema.migrate(driver, 10, MissyDatabase.Schema.version).value
 
         assertTrue(hasTable(driver, "brand_cache"), "升級後要補上 brand_cache")
         val upgraded = Vault(MissyDatabase(driver), clock, { ZoneId.of("Asia/Taipei") })
