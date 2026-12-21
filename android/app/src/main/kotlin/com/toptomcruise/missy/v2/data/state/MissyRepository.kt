@@ -192,7 +192,7 @@ class MissyRepository(
     gmailApi: com.toptomcruise.missy.v2.data.net.CloudApi? = null,
     /** 票 #185：手機行事曆來源（只讀）與系統權限檢查；正式路徑用 CalendarContract 與 READ_CALENDAR。 */
     calendarSource: CalendarSource = CalendarContractReader(appContext.contentResolver),
-    calendarPermission: () -> Boolean = {
+    private val calendarPermission: () -> Boolean = {
         appContext.checkSelfPermission(android.Manifest.permission.READ_CALENDAR) ==
             android.content.pm.PackageManager.PERMISSION_GRANTED
     },
@@ -259,6 +259,9 @@ class MissyRepository(
     suspend fun restoreArmedOnReschedule() = armedRecording.restore(clock.nowMs(), startStandby = false)
     suspend fun onArmedForeground() { val now = clock.nowMs(); if (armedRecording.needsRestore(now)) armedRecording.restore(now, startStandby = true) }
     fun onArmedServiceStartFailed() = armedRecording.onServiceStartFailed(clock.nowMs())
+    fun armedAutoGate(meetingKey: String, nowMs: Long = clock.nowMs()): Boolean =
+        hasMicrophonePermission() && notificationsAllowed() && calendarPermission() && (surfaces == null || surfaces.isCurrent(workspaceId)) && armedRecording.canAutoStart(meetingKey, nowMs)
+    fun onArmedAutoRejected(meetingKey: String, nowMs: Long = clock.nowMs()) = armedRecording.onAutoRejected(meetingKey, nowMs)
     fun disarmArmedForAccountChange() = armedRecording.clearForAccountChange()
 
     /** 上次成功讀到的本機行程快照；未授權或撤銷後一律 null，不顯示舊行程。 */

@@ -43,6 +43,7 @@ class RecordingService : Service() {
     private var recordingCallback: AudioManager.AudioRecordingCallback? = null
     @Volatile private var silencedSince: Long? = null
     @Volatile private var autoStopAt = 0L
+    @Volatile private var requestedAutoStopAt = 0L
     @Volatile private var armedAuto = false
     @Volatile private var startedAt = 0L
     @Volatile private var recordingId = ""
@@ -90,7 +91,7 @@ class RecordingService : Service() {
         brandId = start.getStringExtra(EXTRA_BRAND_ID).orEmpty()
         consentVersion = start.getIntExtra(EXTRA_CONSENT_VERSION, 0)
         armedAuto = start.getBooleanExtra(EXTRA_ARMED_AUTO, false)
-        val requestedStop = start.getLongExtra(EXTRA_AUTO_STOP_AT_MS, 0L)
+        requestedAutoStopAt = start.getLongExtra(EXTRA_AUTO_STOP_AT_MS, 0L)
         if (recordingId.isEmpty() || workspaceId.isEmpty()) {
             RecordingRuntime.fail(workspaceId, "缺少錄音場次")
             stopSelf()
@@ -110,24 +111,11 @@ class RecordingService : Service() {
             stopSelf()
             return START_NOT_STICKY
         }
-        if (!startForegroundWithType()) {
-            if (armedAuto) notifyArmedServiceFailed()
-            RecordingRuntime.fail(workspaceId, "手機目前不允許背景開麥克風"); stopSelf(); return START_NOT_STICKY
-        }
-        val started = RecordingStart.beginAuthorized(
-            account.workspaceId, account.vault, workspaceId, recordingId, container.deviceId, meetingId, brandId, consentVersion, System.currentTimeMillis(),
-        )
-        if (started == null) {
-            stopForeground(STOP_FOREGROUND_REMOVE)
-            RecordingRuntime.fail(workspaceId, "先停止錄音，再換帳號"); stopSelf(); return START_NOT_STICKY
-        }
-        sessionVault = started.vault
-        // B4「接著錄」沿用同一場：時間從原本的 started_at 算，段落接在既有段號之後。
-        startedAt = started.session.started_at
-        autoStopAt = if (requestedStop > 0) requestedStop else startedAt + ArmedStopRules.MANUAL_MS
+        if (!startForegroundWithType()) { if (armedAuto) notifyArmedServiceFailed(); RecordingRuntime.fail(workspaceId, "手機目前不允許背景開麥克風"); stopSelf(); return START_NOT_STICKY }
+        if (armedAuto && !account.repository.armedAutoGate(meetingId)) { account.repository.onArmedAutoRejected(meetingId); stopSelf(); return START_NOT_STICKY }
+        stopRequested.value = false
         RecorderState.capturing = true
         RecorderState.workspaceId = workspaceId
-        stopRequested.value = false
         startCapture(); return START_STICKY
     }
 
@@ -141,17 +129,10 @@ class RecordingService : Service() {
     private fun showStandby() {
         RecorderState.standby = true
         try { startForeground(NOTIFICATION_ID, ArmedNotifier.standbyNotification(this), ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE) }
-        catch (e: RuntimeException) {
-            Log.w(TAG, "standby start refused: ${e.javaClass.simpleName}")
-            RecorderState.standby = false; RecorderState.standbyWorkspaceId = null
-            container.account?.repository?.onArmedServiceStartFailed(); stopSelf()
-        }
+        catch (e: RuntimeException) { Log.w(TAG, "standby start refused: ${e.javaClass.simpleName}"); RecorderState.standby = false; RecorderState.standbyWorkspaceId = null; container.account?.repository?.onArmedServiceStartFailed(); stopSelf() }
     }
 
-    private fun notifyArmedServiceFailed() {
-        val data = container.account ?: return
-        if (data.workspaceId == workspaceId) data.repository.onArmedServiceStartFailed()
-    }
+    private fun notifyArmedServiceFailed() { val data = container.account ?: return; if (data.workspaceId == workspaceId) data.repository.onArmedServiceStartFailed() }
 
     private fun notification(): Notification {
         val open = PendingIntent.getActivity(
@@ -176,9 +157,16 @@ class RecordingService : Service() {
             .build()
     }
 
-    private fun startCapture() {
-        // 這一場一定寫進開始錄音那一組的資料庫；錄音中不能換帳號，收尾也不再看「目前帳號」。
-        val vault = sessionVault ?: return
+    private fun startCapture() { captureThread = Thread({ captureLoop() }, "missy-capture").also { it.start() } }
+
+    private fun beginSession(): Boolean {
+        if (stopRequested.value) return false
+        val account = container.account ?: return false
+        if (account.workspaceId != workspaceId) return false
+        val started = RecordingStart.beginAuthorized(account.workspaceId, account.vault, workspaceId, recordingId, container.deviceId, meetingId, brandId, consentVersion, System.currentTimeMillis()) ?: return false
+        sessionVault = started.vault; startedAt = started.session.started_at
+        autoStopAt = if (requestedAutoStopAt > 0) requestedAutoStopAt else startedAt + ArmedStopRules.MANUAL_MS
+        val vault = started.vault
         val firstIndex = (vault.segments(recordingId).maxOfOrNull { it.idx }?.plus(1) ?: 0L).toInt()
         val recorder = SegmentRecorder(SegmentRecorder.directoryFor(filesDir, recordingId)) { segment ->
             // 段落一關檔就落庫；之後上傳只讀這裡，不依賴行程記憶體。
@@ -203,8 +191,8 @@ class RecordingService : Service() {
         recorder.start(recordingId, firstIndex)
         // 從狀態開放這一場的 publish；B4 沿用同一個 recordingId 時也會重新開放。
         RecordingRuntime.begin(recordingId)
-        captureThread = Thread({ captureLoop() }, "missy-capture").also { it.start() }
         registerSilenceMonitor()
+        return true
     }
 
     private fun captureLoop() {
@@ -216,13 +204,7 @@ class RecordingService : Service() {
         )
         val record = try {
             @Suppress("MissingPermission")
-            audioRecordFactory?.invoke(minBuffer) ?: AudioRecord(
-                MediaRecorder.AudioSource.MIC,
-                WavSegmentWriter.SAMPLE_RATE,
-                AudioFormat.CHANNEL_IN_MONO,
-                AudioFormat.ENCODING_PCM_16BIT,
-                minBuffer,
-            )
+            audioRecordFactory?.invoke(minBuffer) ?: AudioRecord(MediaRecorder.AudioSource.MIC, WavSegmentWriter.SAMPLE_RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, minBuffer)
         } catch (failure: Throwable) {
             failCapture("麥克風打不開")
             finishRecording(interrupted = true)
@@ -230,9 +212,11 @@ class RecordingService : Service() {
         }
         audioRecord = record
         var autoStopped = false
+        var failureMessage: String? = null
         try {
             record.startRecording()
             if (record.recordingState != AudioRecord.RECORDSTATE_RECORDING) throw IllegalStateException("microphone not recording")
+            if (!beginSession()) { failureMessage = "先停止錄音，再換帳號"; throw IllegalStateException(failureMessage) }
             while (!stopRequested.value && System.currentTimeMillis() < autoStopAt) {
                 val read = record.read(buffer, 0, buffer.size)
                 if (read <= 0) continue
@@ -245,7 +229,7 @@ class RecordingService : Service() {
             autoStopped = !stopRequested.value && System.currentTimeMillis() >= autoStopAt
         } catch (failure: Throwable) {
             Log.w(TAG, "收音中斷", failure)
-            failCapture("收音中斷")
+            failCapture(failureMessage ?: "收音中斷")
         } finally {
             runCatching { record.stop() }
             runCatching { record.release() }
@@ -254,10 +238,7 @@ class RecordingService : Service() {
         }
     }
 
-    private fun failCapture(message: String) {
-        RecordingRuntime.fail(workspaceId, message)
-        if (armedAuto) notifyArmedServiceFailed()
-    }
+    private fun failCapture(message: String) { RecordingRuntime.fail(workspaceId, message); if (armedAuto) notifyArmedServiceFailed() }
 
     private fun level(samples: ShortArray, count: Int): Float {
         var sum = 0.0
@@ -288,29 +269,21 @@ class RecordingService : Service() {
 
     @Synchronized
     private fun finishRecording(interrupted: Boolean) {
-        val recorder = this.recorder ?: return
+        val recorder = this.recorder
         this.recorder = null
-        runCatching { recorder.finish() }
-        val duration = if (startedAt == 0L) 0 else System.currentTimeMillis() - startedAt
-        val vault = sessionVault
-        vault?.finishSession(
-            recordingId = recordingId,
-            endedAt = if (interrupted) null else System.currentTimeMillis(),
-            durationMs = duration,
-            segmentCount = vault.segments(recordingId).size,
-            interruptedAt = if (interrupted) System.currentTimeMillis() else null,
-        )
+        if (recorder != null) {
+            runCatching { recorder.finish() }
+            val duration = if (startedAt == 0L) 0 else System.currentTimeMillis() - startedAt
+            val vault = sessionVault
+            vault?.finishSession(recordingId = recordingId, endedAt = if (interrupted) null else System.currentTimeMillis(), durationMs = duration,
+                segmentCount = vault.segments(recordingId).size, interruptedAt = if (interrupted) System.currentTimeMillis() else null)
+            if (!interrupted) ProcessingScheduler.enqueue(this, workspaceId, recordingId)
+        }
         unregisterSilenceMonitor()
-        // 從狀態擋掉遲到的 AudioRecordingCallback：同一場結束後 publish 一律被拒絕，
-        // 直到下一場（或 B4 接著錄同一場）呼叫 begin。
         RecordingRuntime.end(recordingId)
         RecorderState.capturing = false
         RecorderState.workspaceId = null
         sessionVault = null
-        if (!interrupted) {
-            // B3／C1：停止後才排上傳；任何網路（含行動網路）都自動送出。
-            ProcessingScheduler.enqueue(this, workspaceId, recordingId)
-        }
         if (RecorderState.standby && container.account?.repository?.armedActiveForService() == true) showStandby()
         else { stopForeground(STOP_FOREGROUND_REMOVE); stopSelf() }
     }

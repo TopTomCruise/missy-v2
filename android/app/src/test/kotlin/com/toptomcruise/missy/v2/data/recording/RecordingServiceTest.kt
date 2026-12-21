@@ -116,7 +116,7 @@ class RecordingServiceTest {
     fun `不按停止等到自動停止時間，場次正常結束並排處理`() {
         val vault = newContainer(seedCalendar = false).account!!.vault
         val recordingId = "rec_auto_stop"
-        val intent = startIntent(recordingId, "ws_a", System.currentTimeMillis() + 300L, armedAuto = true)
+        val intent = startIntent(recordingId, "ws_a", System.currentTimeMillis() + 300L, armedAuto = false)
         ShadowAudioRecord.setSource(object : ShadowAudioRecord.AudioRecordSource {
             override fun readInShortArray(buffer: ShortArray, offset: Int, size: Int, blocking: Boolean): Int {
                 Thread.sleep(20)
@@ -127,7 +127,7 @@ class RecordingServiceTest {
         val service = controller.get()
         try {
             service.onStartCommand(intent, 0, 1)
-            await(4_000) { vault.session(recordingId)?.ended_at != null }
+            await(4_000) { vault.session(recordingId)?.ended_at != null && !RecorderState.capturing }
             val session = vault.session(recordingId)!!
             assertNotNull("自動停止是正常結束，ended_at 不可為 null", session.ended_at)
             assertNull("自動停止不算中斷", session.interrupted_at)
@@ -156,6 +156,7 @@ class RecordingServiceTest {
             assertTrue(notification.extras.getString(Notification.EXTRA_TEXT).orEmpty().contains("不允許背景開麥克風"))
             assertFalse(c.account!!.repository.armedActiveForService(clock.now))
             assertNull(vaultOf(c).setting(com.toptomcruise.missy.v2.data.armed.ArmedStore.KEY_UNTIL))
+            assertNull("AudioRecord 啟動失敗不可留下未結束場次", vaultOf(c).interruptedSession())
         } finally {
             controller.destroy()
         }
@@ -180,16 +181,59 @@ class RecordingServiceTest {
     }
 
     @Test
+    fun reviewMicFailureNoPhantomSession() {
+        val c = newContainer(seedCalendar = true)
+        val intent = triggerArmedAlarm(c)
+        val recordingId = intent.getStringExtra(RecordingService.EXTRA_RECORDING_ID).orEmpty()
+        RecordingService.audioRecordFactory = { throw IllegalStateException("mic busy") }
+        val controller = Robolectric.buildService(RecordingService::class.java, intent).create()
+        val service = controller.get()
+        try {
+            service.onStartCommand(intent, 0, 1)
+            await(4_000) { notificationTitled("這次沒有錄音") != null && !RecorderState.capturing }
+            assertNull("開麥失敗不可留下未結束場次", vaultOf(c).interruptedSession())
+            assertNull("開麥失敗不可建立場次", vaultOf(c).session(recordingId))
+            assertFalse(RecorderState.capturing)
+        } finally {
+            controller.destroy()
+        }
+    }
+
+    @Test
+    fun reviewDisableBeforeServiceDelivery() {
+        val c = newContainer(seedCalendar = true)
+        val repo = c.account!!.repository
+        val intent = triggerArmedAlarm(c)
+        repo.disableArmed(clock.now)
+        assertFalse(repo.armedActiveForService(clock.now))
+        val micOpened = java.util.concurrent.CountDownLatch(1)
+        RecordingService.audioRecordFactory = { minBuffer -> micOpened.countDown(); StuckAudioRecord(minBuffer) }
+        val controller = Robolectric.buildService(RecordingService::class.java, intent).create()
+        val service = controller.get()
+        try {
+            service.onStartCommand(intent, 0, 1)
+            assertFalse("停用後服務收到 ACTION_START 不可再要求開麥", micOpened.await(300, TimeUnit.MILLISECONDS))
+            val recordingId = intent.getStringExtra(RecordingService.EXTRA_RECORDING_ID).orEmpty()
+            assertNull("停用後不可建立場次", vaultOf(c).session(recordingId))
+            await(2_000) { notificationTitled("這次沒有錄音") != null }
+        } finally {
+            controller.destroy()
+        }
+    }
+
+    @Test
     fun `前景啟動被拒前不建立錄音場次`() {
-        val vault = newContainer(seedCalendar = false).account!!.vault
-        val recordingId = "rec_refused"
-        val intent = startIntent(recordingId, "ws_a", System.currentTimeMillis() + 60_000L, armedAuto = true)
+        val c = newContainer(seedCalendar = true)
+        val intent = triggerArmedAlarm(c)
+        val recordingId = intent.getStringExtra(RecordingService.EXTRA_RECORDING_ID).orEmpty()
+        val vault = vaultOf(c)
         val controller = Robolectric.buildService(RecordingService::class.java, intent).create()
         val service = controller.get()
         try {
             shadowOf(service).setThrowInStartForeground(RuntimeException("background start refused"))
             service.onStartCommand(intent, 0, 1)
             assertNull("前景被拒前不可先建立未結束場次", vault.session(recordingId))
+            assertNull("前景被拒前不可留下未結束場次", vault.interruptedSession())
             assertFalse(RecorderState.capturing)
             assertTrue(RecordingRuntime.errorFor("ws_a").value.orEmpty().contains("不允許背景開麥克風"))
         } finally {
