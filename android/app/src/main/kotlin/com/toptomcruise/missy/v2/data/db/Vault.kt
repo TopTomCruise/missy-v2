@@ -351,14 +351,35 @@ class Vault(
         brandOverrideFrom = brand_override_from,
     )
 
-    /** 目前還存在的品牌（案子、草稿、雲端目錄）；配對候選只列這些。 */
-    fun liveBrandIds(): Set<String> = buildSet {
-        allDeals().forEach { if (it.brandId.isNotBlank()) add(it.brandId) }
-        allDrafts().forEach { row ->
-            runCatching { parseDraft(row.payload_json) }.getOrNull()?.brandId?.takeIf { it.isNotBlank() }?.let(::add)
+    /** 可選品牌清單唯一來源：案子、已命名或已確認的草稿品牌、雲端目錄；排除未確認的「未命名品牌」。 */
+    fun selectableBrandNames(): LinkedHashMap<String, String> {
+        val ids = LinkedHashSet<String>()
+        val names = LinkedHashMap<String, String>()
+        val pending = pendingDealIds()
+        allDeals().forEach { deal ->
+            if (deal.dealId.isBlank() || deal.dealId.startsWith("local_") || deal.dealId in pending) return@forEach
+            if (deal.brandId.isNotBlank() && deal.brandDisplayName.isNotBlank()) {
+                ids += deal.brandId; names.putIfAbsent(deal.brandId, deal.brandDisplayName)
+            }
         }
-        brandCache().forEach { if (it.brandId.isNotBlank()) add(it.brandId) }
+        allDrafts().forEach { row ->
+            val draft = runCatching { parseDraft(row.payload_json) }.getOrNull() ?: return@forEach
+            val id = draft.brandId
+            if (id.isBlank()) return@forEach
+            val named = draft.brandDisplayName.isNotBlank() && draft.brandDisplayName != "未命名品牌"
+            val confirmed = draft.brandAssignmentStatus == com.toptomcruise.missy.v2.DraftAssignmentStatus.DRAFT_ASSIGNMENT_STATUS_CONFIRMED
+            if (!named && !confirmed) return@forEach
+            ids += id; if (draft.brandDisplayName.isNotBlank()) names.putIfAbsent(id, draft.brandDisplayName)
+        }
+        brandCache().forEach { brand ->
+            if (brand.brandId.isBlank() || brand.displayName.isBlank()) return@forEach
+            ids += brand.brandId; names[brand.brandId] = brand.displayName
+        }
+        return LinkedHashMap<String, String>().apply { ids.forEach { id -> names[id]?.let { put(id, it) } } }
     }
+
+    /** 目前還存在的品牌（案子、草稿、雲端目錄）；配對候選只列這些。 */
+    fun liveBrandIds(): Set<String> = selectableBrandNames().keys
 
     fun brandNameOf(brandId: String): String? {
         if (brandId.isBlank()) return null
@@ -546,6 +567,7 @@ class Vault(
             transcriptMeta = q.selectTranscriptMeta(recordingId).executeAsOneOrNull(),
             speakerNames = q.selectSpeakerNames(recordingId).executeAsList(),
             callLabel = q.selectCallLabel(recordingId).executeAsOneOrNull(),
+            localCallMatch = q.selectLocalCallMatch(recordingId).executeAsOneOrNull(),
             meetingLabel = q.selectMeetingLabel(recordingId).executeAsOneOrNull(),
             dueReminders = q.selectDueReminders().executeAsList().filter { it.todo_id in identifiers },
             processing = q.selectProcessingState(recordingId).executeAsOneOrNull(),
@@ -691,6 +713,11 @@ class Vault(
                 q.insertSpeakerName(it.recording_id, it.speaker_label, it.display_name)
             }
             snapshot.callLabel?.let { q.insertCallLabelIfAbsent(it.recording_id, it.direction, it.counterpart_name) }
+            snapshot.localCallMatch?.let {
+                q.insertLocalCallMatchIfAbsent(it.recording_id, it.source, it.matched_contact_id, it.matched_by, it.phone_norm,
+                    it.line_name_norm, it.candidate_brand_ids, it.chosen_brand_id, it.remember_prompted, it.remembered_contact_id,
+                    it.brand_override_from)
+            }
             snapshot.meetingLabel?.let { q.insertMeetingLabelIfAbsent(it.recording_id, it.title, it.start_ms, it.end_ms) }
             snapshot.processing?.let { q.putProcessingState(it.recording_id, it.phase, it.detail, it.updated_at) }
             snapshot.settings.forEach { q.putSetting(it.key, it.value_) }

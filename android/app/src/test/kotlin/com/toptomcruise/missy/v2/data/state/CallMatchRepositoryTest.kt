@@ -187,10 +187,11 @@ class CallMatchRepositoryTest {
         val action = repository.pickCallBrand(firstDraft, brandB)
         assertNotNull("選品牌要走 AssignDraftBrand", action)
         val pending = vault.localCallMatch(first.recordingId)!!
-        assertEquals(brandB, pending.chosenBrandId)
+        assertNull("雲端確認前不先寫 chosenBrandId", pending.chosenBrandId)
         assertEquals("0900000456", pending.phoneNorm)
         clock.now += 4_000
         runBlocking { repository.flushCrossBrandAssignments() }
+        assertEquals(brandB, vault.localCallMatch(first.recordingId)?.chosenBrandId)
         val draftUi = runBlocking { firstNotNullOfDraft(firstDraft) }
         assertTrue(draftUi.callMatch?.awaitingRemember == true)
 
@@ -257,6 +258,9 @@ class CallMatchRepositoryTest {
         runBlocking { processing.process(stored.recordingId) }
         val draftId = vault.draftForRecording(stored.recordingId)!!.draft_id
         repository.pickCallBrand(draftId, brandA)
+        clock.now += 4_000
+        runBlocking { repository.flushCrossBrandAssignments() }
+        assertEquals("歸品牌請求要真的送出", 1, api.brandAssignCalls.size)
         val contact = repository.rememberCallContact(draftId)!!
         assertEquals("", contact.name)
         assertEquals(secretLine, contact.lineName)
@@ -357,6 +361,110 @@ class CallMatchRepositoryTest {
         assertEquals(BrandAssignmentTarget.BRAND_ASSIGNMENT_TARGET_NEW_BRAND, body.target)
         assertEquals("新光茶飲", body.displayName)
     }
+
+
+    @Test
+    fun `選品牌後四秒內復原應清掉已選品牌且重開不重送也不彈記住`() {
+        seedReadyDraft("draft_undo_red", recordingIdFor("hnd_undo_red"))
+        val stored = acceptPhone("hnd_undo_red", "0900-000-456")
+        runBlocking { processing.process(stored.recordingId) }
+        val draftId = "draft_undo_red"
+        val mutationId = repository.pickCallBrand(draftId, brandB)!!
+        clock.now += 1_000
+        assertTrue(repository.undo(mutationId))
+        assertNull("復原後 local_call_match.chosenBrandId 應清掉", vault.localCallMatch(stored.recordingId)?.chosenBrandId)
+        assertFalse("復原後不應進入待記住", firstDraft(draftId).callMatch?.awaitingRemember == true)
+        repository.ensureCallMatch(draftId)
+        clock.now += 4_000
+        runBlocking { repository.flushCrossBrandAssignments() }
+        assertEquals("復原後重開草稿不應把已復原的品牌再送去雲端", 0, api.brandAssignCalls.size)
+    }
+
+    @Test
+    fun `選品牌送出失敗按放棄後應清掉已選品牌且不彈記住`() {
+        seedReadyDraft("draft_dismiss_red", recordingIdFor("hnd_dismiss_red"))
+        val stored = acceptPhone("hnd_dismiss_red", "0900-000-457")
+        runBlocking { processing.process(stored.recordingId) }
+        val draftId = "draft_dismiss_red"
+        val mutationId = repository.pickCallBrand(draftId, brandB)
+        assertNotNull(mutationId)
+        api.brandAssignFailure = ApiException.network(java.io.IOException("斷網"))
+        clock.now += 4_000
+        runBlocking { repository.flushCrossBrandAssignments() }
+        assertTrue(repository.dismissCrossBrand(mutationId!!))
+        assertNull("放棄失敗的歸品牌後 chosenBrandId 應清掉", vault.localCallMatch(stored.recordingId)?.chosenBrandId)
+        assertFalse("放棄後不應跳出記住面板", firstDraft(draftId).callMatch?.awaitingRemember == true)
+    }
+
+    @Test
+    fun `選品牌在雲端尚未確認前不應先跳出記住面板`() {
+        seedReadyDraft("draft_opt_red", recordingIdFor("hnd_opt_red"))
+        val stored = acceptPhone("hnd_opt_red", "0900-000-458")
+        runBlocking { processing.process(stored.recordingId) }
+        val draftId = "draft_opt_red"
+        val id = repository.pickCallBrand(draftId, brandB)
+        assertNotNull(id)
+        assertEquals("尚未過四秒窗，雲端還沒收到請求", 0, api.brandAssignCalls.size)
+        assertFalse("雲端尚未確認歸品牌前不應先彈記住", firstDraft(draftId).callMatch?.awaitingRemember == true)
+        assertEquals(stored.recordingId, vault.draftRow(draftId)?.recording_id)
+    }
+
+    @Test
+    fun `標成私人通話後四秒內復原應保留通話配對紀錄與待記住號碼`() {
+        seedReadyDraft("draft_priv_red", recordingIdFor("hnd_priv_red"))
+        val stored = acceptPhone("hnd_priv_red", "0900-000-459")
+        runBlocking { processing.process(stored.recordingId) }
+        val draftId = "draft_priv_red"
+        val before = vault.localCallMatch(stored.recordingId)!!
+        val token = repository.markPrivateCall(draftId)!!
+        assertTrue(repository.restorePrivateCall(token))
+        val after = vault.localCallMatch(stored.recordingId)
+        assertNotNull("四秒內復原私人刪除不應遺失 local_call_match", after)
+        assertEquals(before, after)
+    }
+
+    @Test
+    fun `未存號碼打開選品牌面板不得列出未命名品牌`() {
+        seedReadyDraft("draft_unnamed_red", recordingIdFor("hnd_unnamed_red"))
+        val stored = acceptPhone("hnd_unnamed_red", "0900-000-460")
+        runBlocking { processing.process(stored.recordingId) }
+        val draftId = "draft_unnamed_red"
+        val brands = firstDraft(draftId).callMatch?.allBrands.orEmpty()
+        assertTrue("未確認的備用「未命名品牌」不得列進選品牌清單：$brands", brands.none { it.displayName == "未命名品牌" })
+    }
+
+    @Test
+    fun `找不到但雲端已有內容建議品牌時改選品牌後不應反跳記住面板`() {
+        api.draft = Draft.newBuilder()
+            .setWorkspaceId(HandoffFixtures.WORKSPACE).setDraftId("draft_sugg_red")
+            .setRecordingId(recordingIdFor("hnd_sugg_red")).setRevision(1).setState(DraftState.DRAFT_STATE_READY)
+            .setSummary(summary { conclusion = "內容建議" })
+            .setBrandId(brandA).setBrandDisplayName("晴禾選品")
+            .setBrandAssignmentStatus(com.toptomcruise.missy.v2.DraftAssignmentStatus.DRAFT_ASSIGNMENT_STATUS_SUGGESTED)
+            .setAssignmentStatus(com.toptomcruise.missy.v2.DraftAssignmentStatus.DRAFT_ASSIGNMENT_STATUS_UNSPECIFIED)
+            .build()
+        api.uploadResponse = { call ->
+            segmentUploadResponse {
+                segment = recordingSegment {
+                    workspaceId = HandoffFixtures.WORKSPACE; this.recordingId = call.recordingId; index = call.index
+                    startMs = call.startMs; endMs = call.endMs; localDigest = call.digest
+                    state = SegmentState.SEGMENT_STATE_TRANSCRIBED
+                }
+                text = "內容建議"
+                segments.add(transcriptSegment { speakerLabel = "講者 1"; startMs = 0; endMs = 1000; text = "內容建議" })
+            }
+        }
+        val stored = acceptPhone("hnd_sugg_red", "0900-000-461")
+        runBlocking { processing.process(stored.recordingId) }
+        val draftId = "draft_sugg_red"
+        assertNull("初始有內容建議時第一部分照原本歸案卡", firstDraft(draftId).callMatch)
+        assertNotNull(repository.assignDraftToDealAcrossBrands(draftId, brandB, ""))
+        clock.now += 4_000
+        runBlocking { repository.flushCrossBrandAssignments() }
+        assertFalse("內容建議草稿在第一部分走原本歸案卡，不應反跳記住面板", firstDraft(draftId).callMatch?.awaitingRemember == true)
+    }
+
+    private fun firstDraft(draftId: String): DraftUi = runBlocking { firstNotNullOfDraft(draftId) }
 
     private fun seedBrands() {
         val brands = listOf(brandA to "晴禾選品", brandB to "晴禾生活", brandC to "山霧設計").map { (id, name) ->

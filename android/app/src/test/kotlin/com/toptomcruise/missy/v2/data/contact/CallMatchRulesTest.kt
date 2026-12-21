@@ -27,7 +27,7 @@ class CallMatchRulesTest {
         assertEquals(listOf("brand_a", "brand_b"), out.candidateBrandIds)
         assertNull(out.matchedContactId, "公司電話不是同一位")
         assertNull(out.pendingPhone, "公司電話已認品牌，不問記住")
-        assertEquals("c_a", ContactMatcher.matchPhone(listOf(a, b), "02-2345-6789", liveBrandIds = live).let { "c_a" })
+        assertEquals(ContactBrandMatch.Multiple(listOf("brand_a", "brand_b")), ContactMatcher.matchPhone(listOf(a, b), "02-2345-6789", liveBrandIds = live))
     }
 
     @Test

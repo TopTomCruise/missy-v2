@@ -2,25 +2,11 @@ package com.toptomcruise.missy.v2.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Call
-import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material.icons.rounded.Phone
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
+import androidx.compose.material.icons.rounded.*
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -29,18 +15,7 @@ import androidx.compose.ui.unit.dp
 import com.toptomcruise.missy.v2.PendingStatus
 import com.toptomcruise.missy.v2.TodoState
 import com.toptomcruise.missy.v2.data.contact.CallSource
-import com.toptomcruise.missy.v2.designsystem.MissyBorders
-import com.toptomcruise.missy.v2.designsystem.MissyBottomSheet
-import com.toptomcruise.missy.v2.designsystem.MissyColors
-import com.toptomcruise.missy.v2.designsystem.MissyRadii
-import com.toptomcruise.missy.v2.designsystem.MissySpacing
-import com.toptomcruise.missy.v2.designsystem.MissyType
-import com.toptomcruise.missy.v2.designsystem.PrimaryPillButton
-import com.toptomcruise.missy.v2.designsystem.SmallPillButton
-import com.toptomcruise.missy.v2.designsystem.metaLine
-import com.toptomcruise.missy.v2.designsystem.missyDashedBorder
-import com.toptomcruise.missy.v2.designsystem.numberWithUnit
-
+import com.toptomcruise.missy.v2.designsystem.*
 enum class CallSheetKind { Brand, Remember, Name }
 
 private fun openItemCount(draft: DraftView): Int = draft.pending.count { it.status == PendingStatus.PENDING_STATUS_OPEN } +
@@ -48,7 +23,6 @@ private fun openItemCount(draft: DraftView): Int = draft.pending.count { it.stat
         it.state != TodoState.TODO_STATE_ADDED && it.state != TodoState.TODO_STATE_DISMISSED &&
             it.state != TodoState.TODO_STATE_SNOOZED && it.state != TodoState.TODO_STATE_DONE
     } + draft.letters.size
-
 @Composable
 fun CallMatchCard(draft: DraftView, match: CallMatchView, onOpenName: () -> Unit, onOpenPager: () -> Unit) {
     val line = match.source == CallSource.LINE_CALL
@@ -99,25 +73,23 @@ fun CallMatchCard(draft: DraftView, match: CallMatchView, onOpenName: () -> Unit
                 T1Text(draft.summary.conclusion, MissyType.body, MissyColors.textPrimary, Modifier.testTag("call-summary"))
             }
         }
-        if (brandResolved && !match.awaitingRemember) {
+        if (brandResolved && !match.awaitingRemember && openItemCount(draft) > 0) {
             PrimaryPillButton("逐項處理（${numberWithUnit(openItemCount(draft), "項")}）", onClick = onOpenPager, fill = true, modifier = Modifier.testTag("call-open-pager"))
         }
     }
 }
-
 @Composable
 fun CallMatchQuestionCard(match: CallMatchView, onOpenPicker: () -> Unit) {
     val line = match.source == CallSource.LINE_CALL
     Column(
         Modifier.fillMaxWidth().border(MissyBorders.emphasis, MissyColors.textPrimary, RoundedCornerShape(MissyRadii.card))
-            .background(MissyColors.canvas, RoundedCornerShape(MissyRadii.card)).padding(MissySpacing.x16).testTag("call-brand-question"),
+            .background(MissyColors.raised, RoundedCornerShape(MissyRadii.card)).padding(MissySpacing.x16).testTag("call-brand-question"),
         verticalArrangement = Arrangement.spacedBy(MissySpacing.x12),
     ) {
         T1Text(if (line) "這通 LINE 通話是哪個品牌？" else "這通電話是哪個品牌？", MissyType.titleCard)
         SmallPillButton("選品牌", onClick = onOpenPicker, fill = true, modifier = Modifier.fillMaxWidth().testTag("call-pick-brand"))
     }
 }
-
 @Composable
 fun CallMatchSheets(ui: T1Ui, draft: DraftView, sheet: CallSheetKind?, onSheet: (CallSheetKind?) -> Unit, actions: T1Actions) {
     val match = draft.callMatch ?: return

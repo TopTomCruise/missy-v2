@@ -12,6 +12,7 @@ data class PrivateDraftSnapshot(
     val transcriptMeta: Transcript_meta?,
     val speakerNames: List<Speaker_name>,
     val callLabel: Call_label?,
+    val localCallMatch: Local_call_match?,
     val meetingLabel: Meeting_label?,
     val dueReminders: List<Due_reminder>,
     val processing: Processing_state?,

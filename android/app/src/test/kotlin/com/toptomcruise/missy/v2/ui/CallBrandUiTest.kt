@@ -108,6 +108,8 @@ class CallBrandUiTest : AccountSwitchTestBase() {
         compose.onNode(hasSetTextAction() and hasAnyAncestor(hasTestTag("brand-picker-search"))).performTextReplacement("晴禾生活")
         compose.waitForIdle()
         clickTag("brand-pick-brand:$brandB")
+        clock.now += 4_000
+        runBlocking { account.repository.flushCrossBrandAssignments() }
         awaitTag("call-remember-confirm")
         awaitText("記住這支電話？")
         awaitText("姓名可之後再補")
@@ -163,6 +165,8 @@ class CallBrandUiTest : AccountSwitchTestBase() {
         clickTag("call-pick-brand")
         awaitTag("brand-picker-search")
         clickTag("brand-pick-brand:$brandA")
+        clock.now += 4_000
+        runBlocking { account.repository.flushCrossBrandAssignments() }
         awaitText("記住這個 LINE 名稱？")
         awaitText("LINE 名稱 $secretLine")
         clickTag("call-remember-confirm")
@@ -191,6 +195,8 @@ class CallBrandUiTest : AccountSwitchTestBase() {
         clickTag("call-pick-brand")
         awaitTag("brand-picker-search")
         clickTag("brand-pick-brand:$brandA")
+        clock.now += 4_000
+        runBlocking { account.repository.flushCrossBrandAssignments() }
         awaitText("記住這支電話？")
         clickTag("call-remember-decline")
         awaitIdle { account.vault.localCallMatch(stored.recordingId)?.rememberPrompted == true }
@@ -204,6 +210,29 @@ class CallBrandUiTest : AccountSwitchTestBase() {
     }
 
 
+
+
+    @Test
+    fun 已配對通話草稿在草稿頁仍應看得到逐字稿等草稿分頁() {
+        val app = launchApp().also { appRef = it }
+        app.signIn(HandoffFixtures.WORKSPACE)
+        val account = app.currentAccount()
+        seedBrands(account)
+        account.vault.createContact(
+            ContactDraft(name = "林彥廷", brandIds = listOf(brandA), phone = "0900-000-123"),
+        )
+        val (stored, draftId) = accept(account, "hnd_tabs_red", phone = "0900-000-123")
+        finishProcessing(account, stored.recordingId)
+        clock.now += 4_000
+        runBlocking { account.repository.flushCrossBrandAssignments() }
+        val presenter = presenter(app)
+        comeBack(presenter, draftId)
+        awaitTag("call-match-card")
+        assertTrue(
+            "已配對通話草稿在草稿頁必須保留「逐字稿」等分頁，否則無法看逐字稿、信稿與歸案卡",
+            compose.onAllNodesWithTag("draft-tab:Transcript").fetchSemanticsNodes().isNotEmpty(),
+        )
+    }
 
     private fun seedBrands(account: com.toptomcruise.missy.v2.data.account.AccountData) {
         val fallback = cloud(account.workspaceId).reference.fallback

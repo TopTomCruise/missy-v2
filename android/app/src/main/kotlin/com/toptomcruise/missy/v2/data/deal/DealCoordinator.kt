@@ -456,6 +456,9 @@ class DealCoordinator(
      * 本機已確認版號比選案當時新（使用者或別台之後改過歸案／內容）就再也送不過：
      * 順手把那一筆收掉，畫面才不會亮著一按就沒反應，也蓋不掉較新的改動。
      */
+    fun crossBrandActionById(clientMutationId: String): CrossBrandAssignment? =
+        synchronized(crossLock) { crossActions[clientMutationId] }
+
     fun crossBrandAction(draftId: String): CrossBrandAssignment? {
         val revision = runCatching { vault.draft(draftId)?.revision }.getOrNull()
         return synchronized(crossLock) {

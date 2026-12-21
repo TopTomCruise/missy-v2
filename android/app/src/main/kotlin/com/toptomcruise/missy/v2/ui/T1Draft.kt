@@ -374,8 +374,10 @@ fun DraftScreen(ui: T1Ui, actions: T1Actions, brandPickerSeed: BrandPickerSeed? 
             ) {
                 if (callMatch != null) {
                     CallMatchCard(draft, callMatch, onOpenName = { callSheet = CallSheetKind.Name }, onOpenPager = { actions.openPagerById(draft.draftId) })
+                    Spacer(Modifier.height(MissySpacing.x12))
                     if (callMatch.chosenBrandId == null) {
                         CallMatchQuestionCard(callMatch, onOpenPicker = { callSheet = CallSheetKind.Brand })
+                        Spacer(Modifier.height(MissySpacing.x12))
                     }
                 } else {
                     DraftHeader(
@@ -384,39 +386,39 @@ fun DraftScreen(ui: T1Ui, actions: T1Actions, brandPickerSeed: BrandPickerSeed? 
                         sharedKey = if (ui.screen == T1Screen.Home) "draft-mono:${draft.draftId}" else "brand-monogram",
                         onPartial = { session.sheet = SheetKind.Partial },
                     )
-                    draft.deal?.let { deal ->
-                        DealAssignmentCard(
-                            deal,
-                            draft.draftId,
-                            actions,
-                            online = ui.sync.online,
-                            brandPickerSeed = brandPickerSeed,
-                        )
-                    }
-                    if (draft.pending.isNotEmpty()) {
-                        PendingStrip(draft) { actions.openPagerById(draft.draftId) }
-                    }
-                    DraftTabs(draft, session, actions) { tab ->
-                        val switch = tabSwitch.value
-                        if (switch != null) {
-                            switch(tab)
-                        } else {
-                            // 內容還沒量到寬度（極少數第一幀就點）：直接換，不留死按鈕。
-                            session.commitBody(actions, draft.letters.firstOrNull())
-                            session.tab = tab
-                            session.fillOpen = null
-                            actions.setDraftTab(tab)
-                        }
-                    }
-                    TabContent(
-                        ui = ui,
-                        draft = draft,
-                        transcript = transcript,
-                        session = session,
-                        actions = actions,
-                        onSwitchReady = { tabSwitch.value = it },
+                }
+                draft.deal?.let { deal ->
+                    DealAssignmentCard(
+                        deal,
+                        draft.draftId,
+                        actions,
+                        online = ui.sync.online,
+                        brandPickerSeed = if (callMatch == null) brandPickerSeed else null,
                     )
                 }
+                if (draft.pending.isNotEmpty()) {
+                    PendingStrip(draft) { actions.openPagerById(draft.draftId) }
+                }
+                DraftTabs(draft, session, actions) { tab ->
+                    val switch = tabSwitch.value
+                    if (switch != null) {
+                        switch(tab)
+                    } else {
+                        // 內容還沒量到寬度（極少數第一幀就點）：直接換，不留死按鈕。
+                        session.commitBody(actions, draft.letters.firstOrNull())
+                        session.tab = tab
+                        session.fillOpen = null
+                        actions.setDraftTab(tab)
+                    }
+                }
+                TabContent(
+                    ui = ui,
+                    draft = draft,
+                    transcript = transcript,
+                    session = session,
+                    actions = actions,
+                    onSwitchReady = { tabSwitch.value = it },
+                )
             }
         }
         DraftSheets(ui, draft, transcript, session, actions)
