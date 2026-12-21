@@ -679,8 +679,9 @@ class ContactUiJourneyTest {
         openMail()
 
         awaitText("沒有 Email")
-        awaitTag("letter-open:CONTACT:$letterId")
-        clickTag("letter-open:CONTACT:$letterId")
+        assertTrue("收件人下方沒有常駐的從聯絡人選", compose.onAllNodesWithTag("letter-open:CONTACT:$letterId").fetchSemanticsNodes().isEmpty())
+        assertTrue("收件人下方沒有常駐的直接打字", compose.onAllNodesWithTag("letter-open:DIRECT_TYPING:$letterId").fetchSemanticsNodes().isEmpty())
+        clickTag("letter-open:TO:$letterId")
         awaitTag("recipient-row:${chen.id}")
         assertTrue(textExists("陳怡君"))
         assertFalse("選單只列這個品牌", textExists("別品牌的人"))
@@ -717,6 +718,8 @@ class ContactUiJourneyTest {
         seedDraft(confirmed = true, recipient = Recipient.newBuilder().setName("林彥廷").setEmail("").build())
         openMail()
         awaitText("沒有 Email")
+        assertTrue("收件人下方沒有常駐的從聯絡人選", compose.onAllNodesWithTag("letter-open:CONTACT:$letterId").fetchSemanticsNodes().isEmpty())
+        assertTrue("收件人下方沒有常駐的直接打字", compose.onAllNodesWithTag("letter-open:DIRECT_TYPING:$letterId").fetchSemanticsNodes().isEmpty())
         awaitTag("contact-store-email")
         val field = compose.onAllNodes(hasSetTextAction())[0]
         field.performTextReplacement("abc")
@@ -760,8 +763,10 @@ class ContactUiJourneyTest {
         seedDraft(confirmed = true, recipient = Recipient.newBuilder().setName("林經理").setEmail("lin@example.com").build())
         openMail()
         ShadowLog.clear()
+        assertTrue("收件人下方沒有常駐的從聯絡人選", compose.onAllNodesWithTag("letter-open:CONTACT:$letterId").fetchSemanticsNodes().isEmpty())
+        assertTrue("收件人下方沒有常駐的直接打字", compose.onAllNodesWithTag("letter-open:DIRECT_TYPING:$letterId").fetchSemanticsNodes().isEmpty())
 
-        clickTag("letter-open:CONTACT:$letterId")
+        clickTag("letter-open:TO:$letterId")
         awaitTag("recipient-row:${lin.id}")
         clickTag("recipient-row:${lin.id}")
         awaitPresenter {
@@ -802,6 +807,7 @@ class ContactUiJourneyTest {
         assertTrue("沒有收件人選單", presenter.ui.value.mailContacts == null)
         clickTag("letter-open:TO:$letterId")
         compose.waitForIdle()
+        assertTrue("未確認品牌點收件人列不會開選收件人面板", compose.onAllNodesWithTag("recipient-direct").fetchSemanticsNodes().isEmpty())
         assertTrue("直接打字仍可編輯收件人", compose.onAllNodes(hasSetTextAction()).fetchSemanticsNodes().isNotEmpty())
         compose.onAllNodes(hasSetTextAction())[0].performTextReplacement("free@example.com")
         clickTag("letter-action:TO:$letterId")

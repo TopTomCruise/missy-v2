@@ -173,10 +173,6 @@ fun MailTab(ui: T1Ui, draft: DraftView, session: DraftSession, actions: T1Action
                 email = email,
                 mail = mail,
                 editing = session.edit == LetterFieldUi.To,
-                onDirect = {
-                    actions.dismissMailRecipientPicker()
-                    startDirect()
-                },
                 actions = actions,
             )
         }
@@ -362,25 +358,13 @@ private fun ContactMailExtras(
     email: LetterView,
     mail: MailContactsView,
     editing: Boolean,
-    onDirect: () -> Unit,
     actions: T1Actions,
 ) {
+    val showStoreBack = !editing && mail.recipientNoEmail && mail.recipientContactId != null
+    val failure = if (editing) null else mail.updateFailed
+    if (!showStoreBack && failure == null) return
     Column(verticalArrangement = Arrangement.spacedBy(MissySpacing.x8)) {
-        if (!editing) {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(MissySpacing.x8)) {
-                SmallPillButton(
-                    "從聯絡人選",
-                    onClick = { actions.openMailRecipientPicker(email.id) },
-                    modifier = Modifier.testTag("letter-open:CONTACT:${email.id}"),
-                )
-                SmallPillButton(
-                    "直接打字",
-                    onClick = onDirect,
-                    modifier = Modifier.testTag("letter-open:DIRECT_TYPING:${email.id}"),
-                )
-            }
-        }
-        if (!editing && mail.recipientNoEmail && mail.recipientContactId != null) {
+        if (showStoreBack) {
             T1Text("Email", MissyType.label, MissyColors.textSecondary)
             T1Input(
                 value = mail.emailDraft,
@@ -398,10 +382,8 @@ private fun ContactMailExtras(
                 },
             )
         }
-        if (!editing) {
-            mail.updateFailed?.let { message ->
-                Meta(message, color = MissyColors.highlighterText, modifier = Modifier.testTag("contact-mail-update-failed"))
-            }
+        failure?.let { message ->
+            Meta(message, color = MissyColors.highlighterText, modifier = Modifier.testTag("contact-mail-update-failed"))
         }
     }
 }
