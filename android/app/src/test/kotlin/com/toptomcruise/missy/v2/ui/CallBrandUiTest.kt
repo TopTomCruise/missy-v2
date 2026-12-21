@@ -218,9 +218,7 @@ class CallBrandUiTest : AccountSwitchTestBase() {
         app.signIn(HandoffFixtures.WORKSPACE)
         val account = app.currentAccount()
         seedBrands(account)
-        account.vault.createContact(
-            ContactDraft(name = "林彥廷", brandIds = listOf(brandA), phone = "0900-000-123"),
-        )
+        account.vault.createContact(ContactDraft(name = "林彥廷", brandIds = listOf(brandA), phone = "0900-000-123"))
         val (stored, draftId) = accept(account, "hnd_tabs_red", phone = "0900-000-123")
         finishProcessing(account, stored.recordingId)
         clock.now += 4_000
@@ -228,10 +226,121 @@ class CallBrandUiTest : AccountSwitchTestBase() {
         val presenter = presenter(app)
         comeBack(presenter, draftId)
         awaitTag("call-match-card")
-        assertTrue(
-            "已配對通話草稿在草稿頁必須保留「逐字稿」等分頁，否則無法看逐字稿、信稿與歸案卡",
-            compose.onAllNodesWithTag("draft-tab:Transcript").fetchSemanticsNodes().isNotEmpty(),
+        assertTrue("已配對通話草稿在草稿頁必須保留「逐字稿」等分頁", compose.onAllNodesWithTag("draft-tab:Transcript").fetchSemanticsNodes().isNotEmpty())
+    }
+
+    @Test
+    fun 同號碼多個品牌只列候選不代選也不問記住() {
+        val app = launchApp().also { appRef = it }
+        app.signIn(HandoffFixtures.WORKSPACE)
+        val account = app.currentAccount()
+        seedBrands(account)
+        val phone = "0912-345-678"
+        account.vault.createContact(ContactDraft(name = "林彥廷", brandIds = listOf(brandA, brandB), phone = phone, title = "採購經理"))
+        val (stored, draftId) = accept(account, "hnd_232_multi_ui", phone = phone)
+        val presenter = presenter(app)
+        finishProcessing(account, stored.recordingId)
+        comeBack(presenter, draftId)
+        awaitTag("call-match-card")
+        awaitText("林彥廷")
+        awaitTag("brand-picker-search")
+        compose.onAllNodesWithTag("brand-pick-brand:$brandA").assertCountEquals(1)
+        compose.onAllNodesWithTag("brand-pick-brand:$brandB").assertCountEquals(1)
+        assertTrue(compose.onAllNodesWithTag("brand-pick-brand:$brandC").fetchSemanticsNodes().isEmpty())
+        clickTag("brand-pick-brand:$brandB")
+        clock.now += 4_000
+        runBlocking { account.repository.flushCrossBrandAssignments() }
+        awaitIdle { account.vault.draft(draftId).brandId == brandB }
+        assertTrue("已存聯絡人不問記住", compose.onAllNodesWithTag("call-remember-confirm").fetchSemanticsNodes().isEmpty())
+        assertEquals(1, account.vault.allContacts().size)
+    }
+
+    @Test
+    fun 改掉配錯品牌只改這一通聯絡人與其他通話不動() {
+        val app = launchApp().also { appRef = it }
+        app.signIn(HandoffFixtures.WORKSPACE)
+        val account = app.currentAccount()
+        seedBrands(account)
+        val phone = "0912-345-678"
+        val contact = (account.vault.createContact(ContactDraft(name = "林彥廷", brandIds = listOf(brandA), phone = phone)) as ContactWriteResult.Saved).contact
+        val (first, firstDraft) = accept(account, "hnd_232_ov_1", phone = phone)
+        finishProcessing(account, first.recordingId)
+        clock.now += 4_000
+        runBlocking { account.repository.flushCrossBrandAssignments() }
+        assertEquals(brandA, account.vault.draft(firstDraft).brandId)
+        val (second, secondDraft) = accept(account, "hnd_232_ov_2", phone = phone)
+        finishProcessing(account, second.recordingId)
+        clock.now += 4_000
+        runBlocking { account.repository.flushCrossBrandAssignments() }
+        assertEquals(brandA, account.vault.draft(secondDraft).brandId)
+        val presenter = presenter(app)
+        comeBack(presenter, secondDraft)
+        awaitTag("call-match-card")
+        clickTag("call-change-brand")
+        awaitTag("brand-picker-search")
+        clickTag("brand-pick-brand:$brandB")
+        clock.now += 4_000
+        runBlocking { account.repository.flushCrossBrandAssignments() }
+        awaitIdle { account.vault.draft(secondDraft).brandId == brandB }
+        awaitText("已改到 晴禾生活，其他通話不變")
+        assertEquals(brandA, account.vault.draft(firstDraft).brandId)
+        assertEquals(listOf(brandA), account.vault.contact(contact.id)!!.brandIds)
+        val match = account.vault.localCallMatch(second.recordingId)!!
+        assertEquals(brandB, match.chosenBrandId)
+        assertEquals(brandA, match.brandOverrideFrom)
+        assertTrue("一般改品牌不問記住", compose.onAllNodesWithTag("call-remember-confirm").fetchSemanticsNodes().isEmpty())
+    }
+
+    @Test
+    fun 找不到時用內容建議品牌_確認後只問一次記住() {
+        val app = launchApp().also { appRef = it }
+        app.signIn(HandoffFixtures.WORKSPACE)
+        val account = app.currentAccount()
+        seedBrands(account)
+        val phone = "0900-000-777"
+        val (stored, draftId) = accept(
+            account, "hnd_232_suggest_ui", phone = phone,
+            draftBrandId = brandA, draftBrandName = "晴禾選品", suggested = true,
         )
+        val presenter = presenter(app)
+        finishProcessing(account, stored.recordingId)
+        comeBack(presenter, draftId)
+        awaitTag("call-match-card")
+        awaitText("Missy 建議")
+        awaitText("晴禾選品")
+        clickTag("call-confirm-brand")
+        clock.now += 4_000
+        runBlocking { account.repository.flushCrossBrandAssignments() }
+        awaitText("記住這支電話？")
+        clickTag("call-remember-confirm")
+        awaitIdle { account.vault.allContacts().size == 1 }
+        assertEquals(brandA, account.vault.allContacts().single().brandIds.single())
+    }
+
+    @Test
+    fun 歸品牌沒網路照實說可重試且配對結果留著() {
+        val app = launchApp().also { appRef = it }
+        app.signIn(HandoffFixtures.WORKSPACE)
+        val account = app.currentAccount()
+        val fallback = cloud(HandoffFixtures.WORKSPACE).reference.fallback
+        seedBrands(account)
+        val phone = "0912-345-678"
+        account.vault.createContact(ContactDraft(name = "林彥廷", brandIds = listOf(brandA), phone = phone))
+        val (stored, draftId) = accept(account, "hnd_232_offline_ui", phone = phone)
+        fallback.brandAssignFailure = ApiException.network(IOException("offline"))
+        val presenter = presenter(app)
+        finishProcessing(account, stored.recordingId)
+        clock.now += 4_000
+        runBlocking { account.repository.flushCrossBrandAssignments() }
+        comeBack(presenter, draftId)
+        awaitTag("call-match-card")
+        awaitTag("call-brand-retry")
+        awaitText("沒有網路，連上後再試")
+        assertEquals(brandA, account.vault.localCallMatch(stored.recordingId)?.chosenBrandId)
+        awaitText("晴禾選品")
+        clickTag("call-brand-retry")
+        awaitIdle { account.vault.draft(draftId).brandId == brandA }
+        assertTrue(compose.onAllNodesWithTag("call-brand-retry").fetchSemanticsNodes().isEmpty())
     }
 
     private fun seedBrands(account: com.toptomcruise.missy.v2.data.account.AccountData) {

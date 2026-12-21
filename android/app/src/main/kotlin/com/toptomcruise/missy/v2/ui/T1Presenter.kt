@@ -1726,6 +1726,26 @@ class T1Presenter(
         noticeWithUndo("已選 $brandName", id)
     }
 
+    override fun changeCallBrand(draftId: String, brandId: String) {
+        val data = repository ?: return
+        val brandName = data.knownBrands().firstOrNull { it.id == brandId }?.name ?: brandId
+        val id = data.pickCallBrand(draftId, brandId, override = true)
+        if (id == null) {
+            if (brandId == _ui.value.draft?.callMatch?.chosenBrandId) return
+            notice(if (_ui.value.sync.online) "這個品牌現在不能選" else "現在連不上，等一下再選")
+            return
+        }
+        noticeWithUndo("已改到 $brandName，其他通話不變", id)
+    }
+
+    override fun confirmSuggestedCallBrand(draftId: String) {
+        val data = repository ?: return
+        val brandName = _ui.value.draft?.callMatch?.suggestedBrandName.orEmpty()
+        val id = data.confirmSuggestedCallBrand(draftId)
+        if (id == null) { notice(if (_ui.value.sync.online) "這個品牌現在不能選" else "現在連不上，等一下再選"); return }
+        noticeWithUndo(if (brandName.isBlank()) "已選品牌" else "已選 $brandName", id)
+    }
+
     override fun rememberCallContact(draftId: String) {
         val data = repository ?: return
         val source = _ui.value.draft?.callMatch?.source
@@ -3210,9 +3230,27 @@ class T1Presenter(
         contactTitle = match.contactTitle,
         remembered = match.remembered,
         awaitingRemember = match.awaitingRemember,
+        showCandidates = match.showCandidates,
+        matched = match.matched,
+        suggestedBrandName = match.suggestedBrandName,
+        candidateBrands = match.candidateBrands.map { CallBrandOptionView(it.brandId, it.displayName) },
         chosenBrandId = match.chosenBrandId,
         chosenBrandName = match.chosenBrandName,
+        canChangeBrand = match.canChangeBrand,
         allBrands = match.allBrands.map { CallBrandOptionView(it.brandId, it.displayName) },
+        brandSync = when {
+            match.brandSending -> MutationSyncView(MutationSyncStateUi.WAITING, onlineAction = true)
+            match.brandRetryId != null -> MutationSyncView(
+                state = MutationSyncStateUi.REJECTED,
+                clientMutationId = match.brandRetryId,
+                rejection = match.brandRejection?.let(::toRejection),
+                retrying = match.brandRetryId in retries,
+                onlineAction = true,
+                retryEnabled = canRetryRejected(match.brandRetryId),
+            )
+            else -> null
+        },
+        brandError = match.brandError,
     )
 
     private fun dueLabelOf(dueDate: String?): String {

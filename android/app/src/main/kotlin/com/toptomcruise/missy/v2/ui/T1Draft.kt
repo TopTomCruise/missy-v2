@@ -313,9 +313,16 @@ fun DraftScreen(ui: T1Ui, actions: T1Actions, brandPickerSeed: BrandPickerSeed? 
             if (brandPickerSeed != null && callMatch?.chosenBrandId == null) CallSheetKind.Brand else null,
         )
     }
+    var candidatePickerShown by remember(draft.draftId) { mutableStateOf(false) }
     LaunchedEffect(draft.draftId, callMatch?.awaitingRemember) {
         if (callMatch?.awaitingRemember == true) callSheet = CallSheetKind.Remember
         else if (callSheet == CallSheetKind.Remember) callSheet = null
+    }
+    LaunchedEffect(draft.draftId, callMatch?.showCandidates) {
+        if (callMatch?.showCandidates == true && !candidatePickerShown) {
+            candidatePickerShown = true
+            callSheet = CallSheetKind.Brand
+        }
     }
     val tabSwitch = remember { mutableStateOf<((DraftTab) -> Unit)?>(null) }
     LaunchedEffect(ui.sendStage) { session.sendStage = ui.sendStage }
@@ -373,12 +380,15 @@ fun DraftScreen(ui: T1Ui, actions: T1Actions, brandPickerSeed: BrandPickerSeed? 
                     .padding(bottom = 112.dp),
             ) {
                 if (callMatch != null) {
-                    CallMatchCard(draft, callMatch, onOpenName = { callSheet = CallSheetKind.Name }, onOpenPager = { actions.openPagerById(draft.draftId) })
+                    CallMatchCard(draft, callMatch, onOpenName = { callSheet = CallSheetKind.Name },
+                        onChangeBrand = { callSheet = CallSheetKind.ChangeBrand }, onOpenPager = { actions.openPagerById(draft.draftId) })
                     Spacer(Modifier.height(MissySpacing.x12))
                     if (callMatch.chosenBrandId == null) {
-                        CallMatchQuestionCard(callMatch, onOpenPicker = { callSheet = CallSheetKind.Brand })
+                        CallMatchQuestionCard(callMatch, online = ui.sync.online, onOpenPicker = { callSheet = CallSheetKind.Brand },
+                            onConfirmSuggested = { actions.confirmSuggestedCallBrand(draft.draftId) })
                         Spacer(Modifier.height(MissySpacing.x12))
                     }
+                    CallMatchSync(callMatch, actions, ui.sync.online)
                 } else {
                     DraftHeader(
                         draft,

@@ -16,15 +16,17 @@ import com.toptomcruise.missy.v2.PendingStatus
 import com.toptomcruise.missy.v2.TodoState
 import com.toptomcruise.missy.v2.data.contact.CallSource
 import com.toptomcruise.missy.v2.designsystem.*
-enum class CallSheetKind { Brand, Remember, Name }
 
+enum class CallSheetKind { Brand, ChangeBrand, Remember, Name }
 private fun openItemCount(draft: DraftView): Int = draft.pending.count { it.status == PendingStatus.PENDING_STATUS_OPEN } +
     draft.todos.count {
         it.state != TodoState.TODO_STATE_ADDED && it.state != TodoState.TODO_STATE_DISMISSED &&
             it.state != TodoState.TODO_STATE_SNOOZED && it.state != TodoState.TODO_STATE_DONE
     } + draft.letters.size
 @Composable
-fun CallMatchCard(draft: DraftView, match: CallMatchView, onOpenName: () -> Unit, onOpenPager: () -> Unit) {
+fun CallMatchCard(
+    draft: DraftView, match: CallMatchView, onOpenName: () -> Unit, onChangeBrand: () -> Unit, onOpenPager: () -> Unit,
+) {
     val line = match.source == CallSource.LINE_CALL
     val brandResolved = match.chosenBrandId != null
     val brandName = match.chosenBrandName?.takeIf { it.isNotBlank() } ?: if (brandResolved) draft.deal?.brandDisplayName.orEmpty() else ""
@@ -62,10 +64,14 @@ fun CallMatchCard(draft: DraftView, match: CallMatchView, onOpenName: () -> Unit
             }
             if (pendingName) SmallPillButton("補姓名", onClick = onOpenName, modifier = Modifier.testTag("call-name-open"))
         }
-        if (match.remembered || draft.personalCall) {
+        if (match.remembered || draft.personalCall || (match.canChangeBrand && !match.remembered)) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(MissySpacing.x8), verticalAlignment = Alignment.CenterVertically) {
                 if (match.remembered) Chip("已記住", MissyColors.doneTint, MissyColors.done, icon = Icons.Rounded.Check)
                 if (draft.personalCall) SuspectedPrivateChip()
+                if (match.canChangeBrand && !match.remembered) {
+                    Spacer(Modifier.weight(1f))
+                    SmallPillButton("改品牌", onClick = onChangeBrand, modifier = Modifier.testTag("call-change-brand"))
+                }
             }
         }
         if (draft.summary.conclusion.isNotBlank()) {
@@ -79,33 +85,76 @@ fun CallMatchCard(draft: DraftView, match: CallMatchView, onOpenName: () -> Unit
     }
 }
 @Composable
-fun CallMatchQuestionCard(match: CallMatchView, onOpenPicker: () -> Unit) {
+fun CallMatchQuestionCard(
+    match: CallMatchView, online: Boolean, onOpenPicker: () -> Unit, onConfirmSuggested: () -> Unit,
+) {
     val line = match.source == CallSource.LINE_CALL
+    val suggestion = match.suggestedBrandName?.takeIf { it.isNotBlank() }
     Column(
         Modifier.fillMaxWidth().border(MissyBorders.emphasis, MissyColors.textPrimary, RoundedCornerShape(MissyRadii.card))
             .background(MissyColors.raised, RoundedCornerShape(MissyRadii.card)).padding(MissySpacing.x16).testTag("call-brand-question"),
         verticalArrangement = Arrangement.spacedBy(MissySpacing.x12),
     ) {
         T1Text(if (line) "這通 LINE 通話是哪個品牌？" else "這通電話是哪個品牌？", MissyType.titleCard)
-        SmallPillButton("選品牌", onClick = onOpenPicker, fill = true, modifier = Modifier.fillMaxWidth().testTag("call-pick-brand"))
+        if (match.showCandidates && match.matched) {
+            Meta("只列已存聯絡人的品牌，選一個就歸到那裡")
+        } else if (suggestion != null) {
+            Column(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(MissyRadii.compactMin)).background(MissyColors.sunken).padding(MissySpacing.x12),
+                verticalArrangement = Arrangement.spacedBy(MissySpacing.x4),
+            ) {
+                T1Text("Missy 建議", MissyType.micro, MissyColors.textSecondary)
+                T1Text(suggestion, MissyType.titleRow)
+            }
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(MissySpacing.x8), verticalAlignment = Alignment.CenterVertically) {
+            SmallPillButton(if (suggestion != null) "改選" else "選品牌", onClick = onOpenPicker, fill = suggestion == null,
+                modifier = Modifier.weight(1f).testTag("call-pick-brand"))
+            if (suggestion != null) {
+                SmallPillButton("確認", onClick = onConfirmSuggested, filled = true, enabled = online,
+                    fill = true, modifier = Modifier.weight(1f).testTag("call-confirm-brand"))
+            }
+        }
+    }
+}
+
+@Composable
+fun CallMatchSync(match: CallMatchView, actions: T1Actions, online: Boolean) {
+    val cross = match.brandSync ?: return
+    val error = match.brandError ?: if (cross.state == MutationSyncStateUi.REJECTED) {
+        if (!online || cross.rejection == MutationRejectionUi.OTHER) "沒有網路，連上後再試" else "歸品牌沒有成功，請再試一次"
+    } else null
+    Column(Modifier.fillMaxWidth().testTag("call-match-sync"), verticalArrangement = Arrangement.spacedBy(MissySpacing.x4)) {
+        if (error != null) Meta(error, color = MissyColors.highlighterText, modifier = Modifier.testTag("call-match-error"))
+        OnlineActionSyncRow(
+            sync = cross, onRetry = actions::retryCrossBrand, onDiscard = actions::discardCrossBrand,
+            retryTag = "call-brand-retry", discardTag = "call-brand-discard",
+        )
     }
 }
 @Composable
 fun CallMatchSheets(ui: T1Ui, draft: DraftView, sheet: CallSheetKind?, onSheet: (CallSheetKind?) -> Unit, actions: T1Actions) {
     val match = draft.callMatch ?: return
     when (sheet) {
-        CallSheetKind.Brand -> {
+        CallSheetKind.Brand, CallSheetKind.ChangeBrand -> {
+            val changing = sheet == CallSheetKind.ChangeBrand
             val allBrands = (match.allBrands.ifEmpty { draft.deal?.brandGroups?.map { CallBrandOptionView(it.brandId, it.brandDisplayName) }.orEmpty() })
                 .map { BrandPickerBrand(it.id, it.name) }
+            val pickerBrands = if (!changing && match.showCandidates) {
+                val ids = match.candidateBrands.map { it.id }.toSet()
+                allBrands.filter { it.brandId in ids }.ifEmpty { match.candidateBrands.map { BrandPickerBrand(it.id, it.name) } }
+            } else allBrands
             val seed = if (draft.deal?.newBrandName?.isNotBlank() == true || draft.deal?.newBrandError != null) {
                 BrandPickerSeed(draft.deal?.newBrandName.orEmpty(), draft.deal?.newBrandName?.isNotBlank() == true, draft.deal?.newBrandError)
             } else null
             BrandPickerSheet(
-                brands = allBrands, currentBrandId = draft.deal?.brandId.orEmpty(), online = ui.sync.online, sameBrandEnabled = true,
-                onPickBrand = { brandId -> onSheet(null); actions.pickCallBrand(draft.draftId, brandId) },
-                onPickDeal = { brandId, _ -> onSheet(null); actions.pickCallBrand(draft.draftId, brandId) },
+                brands = pickerBrands, currentBrandId = match.chosenBrandId ?: draft.deal?.brandId.orEmpty(),
+                online = ui.sync.online, sameBrandEnabled = true,
+                onPickBrand = { brandId -> onSheet(null); if (changing) actions.changeCallBrand(draft.draftId, brandId) else actions.pickCallBrand(draft.draftId, brandId) },
+                onPickDeal = { brandId, _ -> onSheet(null); if (changing) actions.changeCallBrand(draft.draftId, brandId) else actions.pickCallBrand(draft.draftId, brandId) },
                 onCreateBrand = { name -> actions.createBrandForDraft(draft.draftId, name) },
-                onDismiss = { onSheet(null) }, seed = seed, title = "選品牌", dismissLabel = "先不選",
+                onDismiss = { onSheet(null) }, seed = seed, title = if (changing) "改品牌" else "選品牌",
+                dismissLabel = if (changing) "取消" else "先不選",
             )
         }
         CallSheetKind.Remember -> {
