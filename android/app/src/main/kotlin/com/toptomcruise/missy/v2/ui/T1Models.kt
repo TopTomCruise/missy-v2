@@ -188,6 +188,14 @@ enum class T1StateId(val group: String, val label: String) {
     K17("K", "聯絡人・選了新品牌"),
     K18("K", "聯絡人・新品牌存失敗保留內容"),
     K19("K", "品牌頁・還沒有品牌"),
+    K20("K", "聯絡人・掃描名片選來源"),
+    K21("K", "聯絡人・辨識名片中"),
+    K22("K", "聯絡人・核對名片預填"),
+    K23("K", "聯絡人・辨識失敗"),
+    K24("K", "聯絡人・名片照片讀不到"),
+    K25("K", "聯絡人・沒有相機權限"),
+    K26("K", "聯絡人・沒認出欄位"),
+    K27("K", "聯絡人・離開核對確認"),
     CALL_C4("通話", "通話草稿・未存號碼先選品牌"),
     CALL_C5("通話", "通話草稿・記住這支電話？"),
     CALL_C6("通話", "通話草稿・已記住電話（姓名待補）"),
@@ -551,6 +559,21 @@ data class PendingNewBrandView(val name: String, val requestId: String)
 
 enum class ContactField { NAME, PHONE, LINE_NAME, EMAIL, COMPANY, TITLE, COMPANY_PHONE, EXTENSION, TAX_ID }
 
+/** 票 #192：名片掃描只在本機記憶體走這幾種狀態，候選值不寫入任何資料。 */
+enum class CardScanPhase { SOURCE, RECOGNIZING, REVIEW, PERMISSION_DENIED, UNREADABLE, FAILED }
+enum class CardScanSource { CAMERA, PICKER, MANUAL }
+/** 只給目錄截圖用的示意圖；正式流程沒有照片時是中性佔位框，不畫假客戶資料。 */
+enum class CardPreviewPlaceholder { NONE, SAMPLE_CARD, BLANK_PAPER }
+
+data class CardScanView(
+    val phase: CardScanPhase,
+    val source: CardScanSource? = null,
+    val progress: Float = 0f,
+    val imagePath: String? = null,
+    val noFieldsRecognized: Boolean = false,
+    val placeholder: CardPreviewPlaceholder = CardPreviewPlaceholder.NONE,
+)
+
 /** 新增／編輯聯絡人表單；欄位是使用者當下打的原文（只有這裡能看電話全碼）。 */
 data class ContactEditorView(
     val contactId: String? = null,
@@ -581,6 +604,7 @@ data class ContactEditorView(
     val saveError: String? = null,
     val dirty: Boolean = false,
     val leaveConfirm: Boolean = false,
+    val scan: CardScanView? = null,
 ) {
     val isAdd: Boolean get() = contactId == null
 }
@@ -1256,6 +1280,13 @@ interface T1Actions {
     fun deleteContact() = Unit
     fun showExistingContact() = Unit
     fun dismissExistingContact() = Unit
+    fun openContactCardScan() = Unit
+    fun dismissContactCardScanSource() = Unit
+    fun requestContactCardCamera() = Unit
+    fun requestContactCardPhoto() = Unit
+    fun openContactCardCameraSettings() = Unit
+    fun useManualContactInput() = Unit
+    fun retryContactCardRecognition() = Unit
     /** 信稿收件人：一般「加收件人」與從缺 Email 某一列進來、選品牌聯絡人與存回 Email。 */
     fun openMailRecipientPicker(letterId: String) = Unit
     fun openMailRowRecipientPicker(letterId: String, rowIndex: Int) = Unit

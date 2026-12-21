@@ -16,6 +16,8 @@ internal object CardFieldParser {
     private val extensionRegex = Regex("(?i)(?:分機|ext(?:ension)?\\.?|轉|#)\\s*[:：]?\\s*(\\d+)")
     private val websiteLabels = listOf("網站", "網址", "website", "web", "url")
     private val addressLabels = listOf("地址", "住址", "address")
+    private val lineLabels = listOf("LINE 名稱", "LINE名稱", "LINE ID", "line name", "line id", "LINE")
+    private val taxIdRegex = Regex("(?i)(?:統一編號|營利事業統一編號|統編|tax\\s*id|ban)\\s*[:：]?\\s*(\\d{8})(?!\\d)")
 
     private val emailRegex = Regex("[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}")
     private val websiteRegex = Regex("(?i)(?:https?://)?(?:www\\.)?[A-Za-z0-9-]+(?:\\.[A-Za-z0-9-]+)+")
@@ -41,6 +43,8 @@ internal object CardFieldParser {
             phone = phone,
             mobile = mobile,
             extension = findExtension(lines),
+            lineName = findLabeledOrKeyword(lines, lineLabels, emptyList()),
+            taxId = findTaxId(lines),
             website = findWebsite(lines),
             address = findAddress(lines),
         )
@@ -122,6 +126,14 @@ internal object CardFieldParser {
         for (line in lines) {
             val value = extensionRegex.find(line.text)?.groupValues?.get(1)?.trim() ?: continue
             if (value.isNotEmpty()) return CardOcrField(value, line.confidence)
+        }
+        return null
+    }
+
+    private fun findTaxId(lines: List<CardOcrLine>): CardOcrField? {
+        for (line in lines) {
+            val value = taxIdRegex.find(line.text)?.groupValues?.get(1) ?: continue
+            return CardOcrField(value, line.confidence)
         }
         return null
     }

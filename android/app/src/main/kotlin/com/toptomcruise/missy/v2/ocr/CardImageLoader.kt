@@ -93,6 +93,18 @@ object CardOcrFiles {
     }
 
     fun delete(file: File) {
-        if (file.exists()) file.delete()
+        if (!file.exists()) return
+        if (file.delete()) return
+        // 影像解碼剛結束時，少數平台仍短暫持有檔案；再試幾次，不把錯誤吞成暫存孤兒。
+        repeat(8) {
+            Thread.sleep(10)
+            if (!file.exists() || file.delete()) return
+        }
+    }
+
+    /** 票 #192：App 被系統關掉後留下的名片暫存照，下次開始時一次清掉；只在 App cache 裡。 */
+    fun deleteAll(context: Context) {
+        val directory = File(context.cacheDir, DIRECTORY)
+        directory.listFiles()?.forEach { file -> if (file.isFile) file.delete() }
     }
 }

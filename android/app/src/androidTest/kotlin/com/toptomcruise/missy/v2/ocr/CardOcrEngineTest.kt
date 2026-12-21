@@ -47,6 +47,8 @@ class CardOcrEngineTest {
         assertEquals("0912345678", result.fields.mobile?.value?.filter(Char::isDigit))
         assertEquals("+886255550101", result.fields.phone?.value?.filter { it.isDigit() || it == '+' })
         assertEquals("david.chen@xingye.example", result.fields.email?.value)
+        assertEquals("david.chen", result.fields.lineName?.value)
+        assertEquals("24567891", result.fields.taxId?.value)
         assertTrue(result.lines.isNotEmpty())
         assertTrue(result.engineLoadMs > 0)
         assertTrue(result.elapsedMs >= result.engineLoadMs)

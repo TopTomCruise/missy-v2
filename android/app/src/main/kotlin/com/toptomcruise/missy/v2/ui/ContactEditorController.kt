@@ -1,5 +1,7 @@
 package com.toptomcruise.missy.v2.ui
 
+import android.content.Context
+import android.net.Uri
 import com.toptomcruise.missy.v2.data.contact.Contact
 import com.toptomcruise.missy.v2.data.contact.ContactDraft
 import com.toptomcruise.missy.v2.data.contact.ContactMatcher
@@ -15,8 +17,19 @@ import com.toptomcruise.missy.v2.data.deal.BrandNameRules
 import com.toptomcruise.missy.v2.data.state.MissyRepository
 import com.toptomcruise.missy.v2.designsystem.MissySnackbarTiming
 import com.toptomcruise.missy.v2.designsystem.NO_BREAK_SPACE
+import com.toptomcruise.missy.v2.ocr.CardOcrErrorCode
+import com.toptomcruise.missy.v2.ocr.CardOcrException
+import com.toptomcruise.missy.v2.ocr.CardOcrFields
+import com.toptomcruise.missy.v2.ocr.CardOcrFiles
+import com.toptomcruise.missy.v2.ocr.CardOcrResult
+import java.io.File
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
@@ -36,12 +49,14 @@ internal class ContactEditorController(
     private val currentBrandId: () -> String,
     private val currentOpenedDealId: () -> String?,
     private val restoreOrigin: (T1Screen, String, String?) -> Unit,
-    private val launchBound: (suspend () -> Unit) -> Unit,
+    private val launchBound: (suspend () -> Unit) -> Job,
     private val isBoundTo: (MissyRepository) -> Boolean,
     private val rebuild: () -> Unit,
     private val notify: (String) -> Unit,
     private val notifyUndo: (String, String) -> Unit,
     private val clearUndoNotice: (String) -> Unit,
+    private val context: Context,
+    private val recognizeCard: suspend (Uri) -> CardOcrResult,
 ) {
     var state: ContactEditorView? = null
         private set
@@ -53,8 +68,17 @@ internal class ContactEditorController(
     private val undo = mutableMapOf<String, Contact>()
     private var undoCounter = 0L
     private var pendingNavigation: (() -> Unit)? = null
+    private var scanJob: Job? = null
+    private var scanPhoto: File? = null
+    private var scanAttempt = 0L
 
     fun reset() {
+        scanJob?.cancel()
+        scanJob = null
+        scanAttempt++
+        scanPhoto?.let(CardOcrFiles::delete)
+        scanPhoto = null
+        runCatching { CardOcrFiles.deleteAll(context) }
         state = null
         original = null
         session++
@@ -76,7 +100,7 @@ internal class ContactEditorController(
             return
         }
         if (ed.saving) return
-        if (ed.dirty) {
+        if (hasUnsaved(ed)) {
             pendingNavigation = navigation
             state = ed.copy(leaveConfirm = true)
             rebuild()
@@ -237,13 +261,263 @@ internal class ContactEditorController(
     fun back() {
         val ed = state ?: return
         if (ed.saving) return
-        if (ed.dirty) {
+        when (ed.scan?.phase) {
+            CardScanPhase.SOURCE -> { dismissScanSource(); return }
+            CardScanPhase.RECOGNIZING -> { cancelScan(clearScan = true); return }
+            CardScanPhase.PERMISSION_DENIED -> {
+                state = ed.copy(scan = CardScanView(CardScanPhase.SOURCE))
+                rebuild()
+                return
+            }
+            CardScanPhase.UNREADABLE, CardScanPhase.FAILED -> { cancelScan(clearScan = true); return }
+            CardScanPhase.REVIEW, null -> Unit
+        }
+        if (hasUnsaved(ed)) {
             pendingNavigation = null
             state = ed.copy(leaveConfirm = true)
             rebuild()
         } else {
             closeContactEditor()
         }
+    }
+
+    // ---------------------------------------------------------------- 票 #192 掃描名片
+
+    private fun hasUnsaved(ed: ContactEditorView): Boolean =
+        ed.dirty || ed.scan?.phase == CardScanPhase.REVIEW
+
+    private fun cancelScan(clearScan: Boolean) {
+        scanJob?.cancel()
+        scanJob = null
+        scanAttempt++
+        scanPhoto?.let(CardOcrFiles::delete)
+        scanPhoto = null
+        if (clearScan) {
+            val ed = state
+            if (ed != null) {
+                state = ed.copy(scan = null)
+                rebuild()
+            }
+        }
+    }
+
+    fun openScanSource() {
+        val ed = state ?: return
+        if (ed.saving) return
+        state = ed.copy(scan = CardScanView(CardScanPhase.SOURCE))
+        rebuild()
+    }
+
+    fun dismissScanSource() {
+        val ed = state ?: return
+        if (ed.scan?.phase != CardScanPhase.SOURCE) return
+        state = ed.copy(scan = null)
+        rebuild()
+    }
+
+    fun useManualInput() {
+        val ed = state ?: return
+        if (ed.saving) return
+        cancelScan(clearScan = false)
+        state = ed.copy(scan = null)
+        rebuild()
+    }
+
+    fun showCameraPermissionDenied() {
+        val ed = state ?: return
+        if (ed.scan == null) return
+        state = ed.copy(scan = CardScanView(CardScanPhase.PERMISSION_DENIED))
+        rebuild()
+    }
+
+    fun retryRecognition() {
+        val ed = state ?: return
+        if (ed.scan?.phase != CardScanPhase.FAILED) return
+        val file = scanPhoto
+        if (file == null || !file.isFile) {
+            scanPhoto = null
+            state = ed.copy(scan = CardScanView(CardScanPhase.UNREADABLE))
+            rebuild()
+            return
+        }
+        startRecognition(file, ed.scan.source ?: CardScanSource.PICKER)
+    }
+
+    fun finishPhotoPick(uri: Uri?) {
+        val ed = state ?: return
+        if (ed.saving || ed.scan == null) return
+        if (uri == null) {
+            state = ed.copy(scan = CardScanView(CardScanPhase.SOURCE))
+            rebuild()
+            return
+        }
+        cancelScan(clearScan = false)
+        val attempt = scanAttempt
+        state = ed.copy(scan = CardScanView(CardScanPhase.RECOGNIZING, source = CardScanSource.PICKER, progress = 0.08f))
+        rebuild()
+        launchCardRecognition(uri, CardScanSource.PICKER, attempt)
+    }
+
+    fun finishCameraCapture(success: Boolean, photoPath: String?) {
+        val ed = state ?: return
+        if (ed.scan == null) {
+            photoPath?.let { CardOcrFiles.delete(File(it)) }
+            return
+        }
+        if (!success || photoPath.isNullOrBlank()) {
+            photoPath?.let { CardOcrFiles.delete(File(it)) }
+            state = ed.copy(scan = CardScanView(CardScanPhase.SOURCE))
+            rebuild()
+            return
+        }
+        val file = File(photoPath)
+        if (!file.isFile || file.length() == 0L) {
+            CardOcrFiles.delete(file)
+            state = ed.copy(scan = CardScanView(CardScanPhase.UNREADABLE))
+            rebuild()
+            return
+        }
+        startRecognition(file, CardScanSource.CAMERA)
+    }
+
+    private fun startRecognition(file: File, source: CardScanSource) {
+        val ed = state ?: return
+        val previous = scanPhoto
+        scanJob?.cancel()
+        scanJob = null
+        scanAttempt++
+        if (previous != null && previous.absolutePath != file.absolutePath) CardOcrFiles.delete(previous)
+        scanPhoto = file
+        val attempt = scanAttempt
+        state = ed.copy(scan = CardScanView(CardScanPhase.RECOGNIZING, source = source, progress = 0.08f, imagePath = file.absolutePath))
+        rebuild()
+        launchCardRecognition(Uri.fromFile(file), source, attempt, existingFile = file)
+    }
+
+    private fun launchCardRecognition(uri: Uri, source: CardScanSource, attempt: Long, existingFile: File? = null) {
+        scanJob = launchBound {
+            coroutineScope {
+            val token = session
+            val progressJob = launch {
+                var p = 0.08f
+                while (isActive && p < 0.9f) {
+                    delay(160)
+                    p = (p + 0.05f).coerceAtMost(0.9f)
+                    if (token == session && attempt == scanAttempt) {
+                        val cur = state ?: break
+                        if (cur.scan?.phase == CardScanPhase.RECOGNIZING) {
+                            state = cur.copy(scan = cur.scan.copy(progress = p))
+                            rebuild()
+                        }
+                    }
+                }
+            }
+            try {
+                val file = existingFile ?: withContext(Dispatchers.IO) { materialize(uri) }
+                if (token != session || attempt != scanAttempt) {
+                    if (existingFile == null) CardOcrFiles.delete(file)
+                    return@coroutineScope
+                }
+                scanPhoto = file
+                val current = state
+                if (current != null && current.scan?.phase == CardScanPhase.RECOGNIZING) {
+                    state = current.copy(scan = current.scan.copy(imagePath = file.absolutePath))
+                    rebuild()
+                }
+                val result = withContext(Dispatchers.IO) { recognizeCard(Uri.fromFile(file)) }
+                progressJob.cancel()
+                if (token != session || attempt != scanAttempt) {
+                    if (existingFile == null) CardOcrFiles.delete(file)
+                    return@coroutineScope
+                }
+                applyRecognition(file, source, result.fields)
+            } catch (c: CancellationException) {
+                progressJob.cancel()
+                throw c
+            } catch (e: CardOcrException) {
+                progressJob.cancel()
+                if (token != session || attempt != scanAttempt) return@coroutineScope
+                onRecognitionFailed(e, source)
+            } catch (e: Exception) {
+                progressJob.cancel()
+                if (token != session || attempt != scanAttempt) return@coroutineScope
+                onRecognitionFailed(CardOcrException(CardOcrErrorCode.INFERENCE_FAILED, "Card OCR failed", e), source)
+            }
+            }
+        }
+    }
+
+    private fun materialize(uri: Uri): File {
+        val scheme = uri.scheme
+        if (scheme == "file") {
+            val path = uri.path
+            if (path != null) {
+                val file = File(path).canonicalFile
+                val root = File(context.cacheDir, "ocr-card").canonicalFile
+                if (file.path.startsWith(root.path + File.separator) && file.isFile) return file
+            }
+        }
+        val target = CardOcrFiles.createTempCardFile(context)
+        try {
+            val source = when (scheme) {
+                "content" -> context.contentResolver.openInputStream(uri)
+                "file" -> uri.path?.let { File(it).inputStream() }
+                else -> null
+            } ?: throw CardOcrException(CardOcrErrorCode.IMAGE_UNREADABLE, "Cannot open card image")
+            source.use { input -> target.outputStream().use { out -> input.copyTo(out) } }
+            if (target.length() == 0L) throw CardOcrException(CardOcrErrorCode.IMAGE_UNREADABLE, "Empty card image")
+            return target
+        } catch (e: CardOcrException) {
+            CardOcrFiles.delete(target)
+            throw e
+        } catch (e: Exception) {
+            CardOcrFiles.delete(target)
+            throw CardOcrException(CardOcrErrorCode.IMAGE_UNREADABLE, "Cannot read card image", e)
+        }
+    }
+
+    private fun applyRecognition(file: File, source: CardScanSource, f: CardOcrFields) {
+        val ed = state ?: return
+        val anyField = listOf(f.name, f.title, f.company, f.email, f.phone, f.mobile, f.extension, f.lineName, f.taxId).any { it != null }
+        val next = ed.copy(
+            name = f.name?.value.orEmpty(),
+            phone = f.mobile?.value.orEmpty(),
+            lineName = f.lineName?.value.orEmpty(),
+            email = f.email?.value.orEmpty(),
+            company = f.company?.value.orEmpty(),
+            title = f.title?.value.orEmpty(),
+            companyPhone = f.phone?.value.orEmpty(),
+            phoneExtension = f.extension?.value.orEmpty(),
+            taxId = f.taxId?.value.orEmpty(),
+            origin = ContactOrigin.CARD,
+            scan = CardScanView(
+                phase = CardScanPhase.REVIEW,
+                source = source,
+                progress = 1f,
+                imagePath = file.absolutePath,
+                noFieldsRecognized = !anyField,
+            ),
+        )
+        state = refreshEditor(next)
+        rebuild()
+    }
+
+    private fun onRecognitionFailed(error: CardOcrException, source: CardScanSource) {
+        val ed = state ?: return
+        if (error.code == CardOcrErrorCode.IMAGE_UNREADABLE) {
+            scanPhoto?.let(CardOcrFiles::delete)
+            scanPhoto = null
+            state = ed.copy(scan = CardScanView(CardScanPhase.UNREADABLE, source = source))
+        } else {
+            state = ed.copy(
+                scan = CardScanView(
+                    phase = CardScanPhase.FAILED,
+                    source = source,
+                    imagePath = scanPhoto?.absolutePath,
+                ),
+            )
+        }
+        rebuild()
     }
 
     fun dismissLeave() {
@@ -400,6 +674,11 @@ internal class ContactEditorController(
     }
 
     private fun closeContactEditor() {
+        scanJob?.cancel()
+        scanJob = null
+        scanAttempt++
+        scanPhoto?.let(CardOcrFiles::delete)
+        scanPhoto = null
         state = null
         original = null
         session++
@@ -530,6 +809,8 @@ internal class ContactEditorController(
 
     private fun persistContactEditor() {
         val ed = state ?: return
+        // 票 #192：名片候選只在記憶體，未按儲存前不寫進任何本機草稿。
+        if (ed.scan != null) return
         val repo = repository() ?: return
         if (!ed.dirty) {
             repo.clearContactEditorDraft()
