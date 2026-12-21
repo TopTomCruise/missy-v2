@@ -17,13 +17,19 @@ data class KnownBrand(val id: String, val name: String)
 object ContactRules {
     private val emailPattern = Regex("^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}$")
 
-    fun emailValid(raw: String): Boolean = emailPattern.matches(raw.trim())
+    fun emailValid(raw: String): Boolean {
+        val email = raw.trim()
+        if (!emailPattern.matches(email)) return false
+        val domain = email.substringAfter('@')
+        return domain.isNotEmpty() && !domain.startsWith('.') && !domain.endsWith('.') && ".." !in domain
+    }
 
     fun problems(name: String, brandIds: List<String>, phone: String, companyPhone: String, lineName: String, email: String): List<ContactProblem> {
         val out = mutableListOf<ContactProblem>()
         if (name.isBlank()) out += ContactProblem.NAME_REQUIRED
         if (brandIds.none { it.isNotBlank() }) out += ContactProblem.BRAND_REQUIRED
         if (listOf(phone, companyPhone, lineName, email).all { it.isBlank() }) out += ContactProblem.CONTACT_METHOD_REQUIRED
+        if (email.isNotBlank() && !emailValid(email)) out += ContactProblem.EMAIL_INVALID
         return out
     }
 }
