@@ -169,12 +169,13 @@ export interface PendingJson {
 
 export interface TodoJson {
   todoId: string;
+  draftId?: string;
   text: string;
   state: string;
   revision: string;
   due?: { state: string; source?: string; dueDate?: string; dueAt?: string };
   snoozedUntil?: string;
-  quickReplies: string[];
+  quickReplies?: string[];
   acceptsInput: boolean;
   reminderTitle?: string;
   dealId?: string;

@@ -18,7 +18,6 @@ import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
 import process from "node:process";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { createServer } from "vite";
 
 const CLOUD_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 export const FIXTURE_PATH = resolve(CLOUD_ROOT, "test/fixtures/update-status-eval.json");
@@ -201,6 +200,14 @@ function matchesExpected(expected, actual) {
   if (expected.targetId !== undefined && expected.targetId !== (actual.factId ?? actual.todoId)) return false;
   if (expected.textIncludes !== undefined && !expected.textIncludes.some((word) => asText(actual.text).includes(word))) return false;
   if (expected.quoteIncludes !== undefined && !expected.quoteIncludes.some((word) => asText(actual.quote).includes(word))) return false;
+  if (expected.dueDate !== undefined) {
+    const actualDue = asText(actual.dueDate).trim();
+    if (expected.dueDate === null || expected.dueDate === "") {
+      if (actualDue.length > 0) return false;
+    } else if (actualDue !== expected.dueDate) {
+      return false;
+    }
+  }
   return true;
 }
 
@@ -210,7 +217,8 @@ export function describeDealUpdateItem(entry) {
   const kind = asText(item.kind) || "unknown";
   const target = kind === "replace_fact" ? asText(item.factId) : kind === "close_todo" ? asText(item.todoId) : "";
   const text = kind === "close_todo" ? "" : ` text「${asText(item.text)}」`;
-  return `${kind}${target ? `:${target}` : ""}${text} quote「${asText(item.quote)}」`;
+  const due = kind === "add_todo" && asText(item.dueDate).trim().length > 0 ? ` dueDate「${asText(item.dueDate)}」` : "";
+  return `${kind}${target ? `:${target}` : ""}${text}${due} quote「${asText(item.quote)}」`;
 }
 
 function describeDrop(entry) {
@@ -596,6 +604,8 @@ async function main() {
     process.exit(2);
   }
   const fixture = await loadUpdateStatusEvalFixture();
+  // 延後載入 vite：匯入這支腳本跑單元測試（雲端 workerd 測試）時不需要原生 bundler。
+  const { createServer } = await import("vite");
   const server = await createServer({ root: CLOUD_ROOT, configFile: false, server: { middlewareMode: true }, appType: "custom", logLevel: "error" });
   try {
     const protocol = await server.ssrLoadModule("/src/dealUpdateProtocol.ts");

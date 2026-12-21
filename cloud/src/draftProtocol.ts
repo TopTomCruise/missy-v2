@@ -562,7 +562,8 @@ export function parseDueText(value: string, timeZone: string): ParsedDue | null 
   return parsed;
 }
 
-function normalizeDueText(value: string): string {
+/** 把期限字串正規成會後草稿的儲存格式（YYYY-MM-DD 或 YYYY-MM-DDTHH:mm）；不猜語意。 */
+export function normalizeDueText(value: string): string {
   const trimmed = value.trim().replace(/[／/]/g, "-").replace(/\s+T\s*/, "T");
   const match = /^(\d{4})-(\d{1,2})-(\d{1,2})(?:[T\s](\d{1,2}):(\d{2}))?$/.exec(trimmed);
   if (match === null) return trimmed;

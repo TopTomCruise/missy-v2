@@ -9,6 +9,10 @@ import { PendingStatus } from "../../contract/gen/ts/missy/v2/pending_pb.js";
 import { ReceiptSchema, ReceiptStatus, UndoWindowSchema } from "../../contract/gen/ts/missy/v2/mutation_pb.js";
 import { SuggestionState } from "../../contract/gen/ts/missy/v2/suggestion_pb.js";
 import { TodoActionKind, TodoCardSchema, TodoDueState, TodoState } from "../../contract/gen/ts/missy/v2/todo_pb.js";
+import {
+  DealUpdateItemSchema,
+  DealUpdateSuggestionSchema,
+} from "../../contract/gen/ts/missy/v2/deal_update_pb.js";
 
 import { MutationInProgressResponseSchema, RewriteLetterRequestSchema } from "../../contract/gen/ts/missy/v2/http_pb.js";
 import { ApiError, errorBody } from "../src/errors";
@@ -699,4 +703,90 @@ describe("409 還在處理與改寫請求（票 #164 退修）", () => {
     expect(request.clientMutationId).toBe("cm_vector_rewrite");
     expect(toJson(RewriteLetterRequestSchema, request)).toEqual(data["rewriteRequest"]);
   });
+
+  it("deal-update-suggestion：向量在雲端重放，add_todo 套用成同一種待辦，舊版忽略未知 oneof", async () => {
+    const data = vector("deal-update-suggestion.json");
+    const suggestionVector = fromJson(DealUpdateSuggestionSchema, data["suggestion"] as never);
+    expect(suggestionVector.items.map((item) => item.item.case)).toEqual(["addFact", "replaceFact", "closeTodo", "addTodo"]);
+    const addTodo = suggestionVector.items[3]?.item.value;
+    if (addTodo === undefined || !("text" in addTodo) || !("dueDate" in addTodo)) throw new Error("向量缺少 addTodo");
+    const suggestionJson = toJson(DealUpdateSuggestionSchema, suggestionVector) as { items: Record<string, Record<string, unknown>>[] };
+    const addTodoJson = suggestionJson.items[3]?.["addTodo"] as Record<string, unknown>;
+    expect(addTodoJson).toEqual({
+      text: "寄出新版型錄",
+      dueDate: "2026-12-30",
+      quote: "12 月 30 日前寄出新版型錄",
+    });
+
+    // 雲端 HTTP 重放：同一份向量輸入與 add_todo 建議，按完成後真的建立待辦。
+    const workspace = uniqueWorkspace("ws_vector_deal_update");
+    const token = await tokenFor(workspace);
+    const request = data["request"] as { text: string; clientMutationId: string };
+    const setup = makeApp();
+    const deal = await createDeal(setup, token, workspace, "cm_vector_update_deal", "五店擴點");
+    const seedPlanApp = makeApp({
+      providers: createFakeProviders({ llm: { plan: { ...FIXED_DRAFT_PLAN, dealId: deal.dealId } } }),
+    });
+    const draft = await createDraft(seedPlanApp, token, "rec_vector_update_seed");
+    const app = makeApp({
+      providers: createFakeProviders({
+        llm: {
+          dealUpdate: () => ({
+            items: [
+              {
+                kind: "add_todo",
+                text: addTodoJson["text"],
+                dueDate: addTodoJson["dueDate"],
+                quote: addTodoJson["quote"],
+              },
+            ],
+          }),
+        },
+      }),
+    });
+    const created = await call<{ suggestionId: string; status: string; items?: Record<string, unknown>[] }>(
+      app,
+      "POST",
+      `/v1/deals/${deal.dealId}/update-suggestions`,
+      { token, json: { text: request.text, clientMutationId: "cm_vector_update_1" } },
+    );
+    expect(created.status).toBe(201);
+    expect(created.body.status).toBe("DEAL_UPDATE_STATUS_PENDING");
+    expect(created.body.items).toEqual([{ addTodo: addTodoJson }]);
+
+    const applyRequest = data["applyRequest"] as { mutation: Record<string, unknown> };
+    const applied = await call<{
+      receipt: { status: string };
+      items: { item?: Record<string, unknown>; applied?: boolean }[];
+      todos: { todoId: string; draftId?: string; text: string; state: string; due?: { dueDate?: string; state?: string }; dealId?: string }[];
+    }>(app, "POST", `/v1/deals/${deal.dealId}/update-suggestions/${created.body.suggestionId}/apply`, {
+      token,
+      json: {
+        mutation: {
+          ...applyRequest.mutation,
+          workspace_id: workspace,
+          entity_id: created.body.suggestionId,
+        },
+      },
+    });
+    expect(applied.status).toBe(200);
+    expect(applied.body.receipt.status).toBe("RECEIPT_STATUS_APPLIED");
+    expect(applied.body.items[0]?.applied).toBe(true);
+    expect(applied.body.items[0]?.item).toEqual({ addTodo: addTodoJson });
+    const added = applied.body.todos.find((todo) => todo.text === "寄出新版型錄");
+    expect(added).toBeDefined();
+    expect(added?.state).toBe("TODO_STATE_ADDED");
+    expect(added?.dealId).toBe(deal.dealId);
+    expect(added?.draftId).toBe(draft.draftId);
+    expect(added?.due?.state).toBe("TODO_DUE_STATE_FIXED");
+    expect(added?.due?.dueDate).toBe("2026-12-30");
+    // 舊手機（不知道 addTodo）用 ignoreUnknownFields 解析：該 oneof 被忽略，不讓整包失敗。
+    const legacyParsed = fromJson(
+      DealUpdateItemSchema,
+      { futureUnknownOneof: { text: "x", quote: "y" } },
+      { ignoreUnknownFields: true },
+    );
+    expect(legacyParsed.item.case).toBeUndefined();
+  });
+
 });

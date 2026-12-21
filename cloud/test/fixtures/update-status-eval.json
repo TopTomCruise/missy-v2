@@ -1,22 +1,76 @@
 {
-  "note": "更新狀況（票 #224）上線前真模型評測用的 10 個全虛構案例；品牌、人名、案情、待辦與訊息皆為創作，不含任何真實客戶、電話、信箱或個資。",
+  "note": "更新狀況（票 #224／#275）上線前真模型評測用的 14 個全虛構案例；品牌、人名、案情、待辦與訊息皆為創作，不含任何真實客戶、電話、信箱或個資。",
   "context": {
     "dealId": "deal_eval_yunshan",
     "shortName": "雲杉生活選品門市導入",
     "facts": [
-      { "factId": "fact_scope", "text": "第一階段導入 3 家門市 POS", "state": "confirmed", "revision": 2 },
-      { "factId": "fact_timeline", "text": "預計 3 月 16 日完成第一階段上線", "state": "confirmed", "revision": 1 },
-      { "factId": "fact_budget", "text": "預算上限 48 萬元，由總部核准", "state": "confirmed", "revision": 1 },
-      { "factId": "fact_training", "text": "門市人員教育訓練排在 3 月 9 日", "state": "customer_hope", "revision": 1 },
-      { "factId": "fact_contact", "text": "主要聯絡人是陳協理", "state": "confirmed", "revision": 1 }
+      {
+        "factId": "fact_scope",
+        "text": "第一階段導入 3 家門市 POS",
+        "state": "confirmed",
+        "revision": 2
+      },
+      {
+        "factId": "fact_timeline",
+        "text": "預計 3 月 16 日完成第一階段上線",
+        "state": "confirmed",
+        "revision": 1
+      },
+      {
+        "factId": "fact_budget",
+        "text": "預算上限 48 萬元，由總部核准",
+        "state": "confirmed",
+        "revision": 1
+      },
+      {
+        "factId": "fact_training",
+        "text": "門市人員教育訓練排在 3 月 9 日",
+        "state": "customer_hope",
+        "revision": 1
+      },
+      {
+        "factId": "fact_contact",
+        "text": "主要聯絡人是陳協理",
+        "state": "confirmed",
+        "revision": 1
+      }
     ],
     "todos": [
-      { "todoId": "todo_kickoff", "text": "3 月 2 日與客戶對齊匯入欄位", "state": "TODO_STATE_ADDED", "revision": 2 },
-      { "todoId": "todo_quote", "text": "寄出第一階段正式報價單", "state": "TODO_STATE_ADDED", "revision": 1 },
-      { "todoId": "todo_training", "text": "安排門市人員教育訓練", "state": "TODO_STATE_ADDED", "revision": 1 },
-      { "todoId": "todo_samples", "text": "寄樣品到總部展示間", "state": "TODO_STATE_SUGGESTED", "revision": 1 },
-      { "todoId": "todo_contract", "text": "追蹤合約用印進度", "state": "TODO_STATE_ADDED", "revision": 1 }
-    ]
+      {
+        "todoId": "todo_kickoff",
+        "text": "3 月 2 日與客戶對齊匯入欄位",
+        "state": "TODO_STATE_ADDED",
+        "revision": 2
+      },
+      {
+        "todoId": "todo_quote",
+        "text": "寄出第一階段正式報價單",
+        "state": "TODO_STATE_ADDED",
+        "revision": 1
+      },
+      {
+        "todoId": "todo_training",
+        "text": "安排門市人員教育訓練",
+        "state": "TODO_STATE_ADDED",
+        "revision": 1
+      },
+      {
+        "todoId": "todo_samples",
+        "text": "寄樣品到總部展示間",
+        "state": "TODO_STATE_SUGGESTED",
+        "revision": 1
+      },
+      {
+        "todoId": "todo_contract",
+        "text": "追蹤合約用印進度",
+        "state": "TODO_STATE_ADDED",
+        "revision": 1
+      }
+    ],
+    "asOf": {
+      "now": "2026-12-22T07:58:00.000Z",
+      "timezone": "Asia/Taipei"
+    }
   },
   "cases": [
     {
@@ -31,8 +85,14 @@
           {
             "kind": "replace_fact",
             "targetId": "fact_timeline",
-            "textIncludes": ["4 月 6 日", "4月6日"],
-            "quoteIncludes": ["4 月 6 日", "4月6日"]
+            "textIncludes": [
+              "4 月 6 日",
+              "4月6日"
+            ],
+            "quoteIncludes": [
+              "4 月 6 日",
+              "4月6日"
+            ]
           }
         ]
       }
@@ -49,8 +109,22 @@
           {
             "kind": "replace_fact",
             "targetId": "fact_scope",
-            "textIncludes": ["5 家", "5家", "5 間", "5間", "五家", "五間"],
-            "quoteIncludes": ["3 家改成 5 家", "3家改成5家", "5 家", "5家", "5 間", "5間"]
+            "textIncludes": [
+              "5 家",
+              "5家",
+              "5 間",
+              "5間",
+              "五家",
+              "五間"
+            ],
+            "quoteIncludes": [
+              "3 家改成 5 家",
+              "3家改成5家",
+              "5 家",
+              "5家",
+              "5 間",
+              "5間"
+            ]
           }
         ]
       }
@@ -67,7 +141,12 @@
           {
             "kind": "close_todo",
             "targetId": "todo_samples",
-            "quoteIncludes": ["樣品不用寄", "樣品不用", "不用寄", "這項先取消"]
+            "quoteIncludes": [
+              "樣品不用寄",
+              "樣品不用",
+              "不用寄",
+              "這項先取消"
+            ]
           }
         ]
       }
@@ -77,14 +156,122 @@
       "category": "new_request",
       "label": "新增需求",
       "text": "客戶希望上線前加一場倉管人員的線上說明會。",
-      "humanExpectation": "新增一項案情：上線前加辦倉管人員線上說明會（add_fact）。雲端建議種類沒有新增待辦，所以只能記成案情。",
+      "humanExpectation": "新增待辦：上線前安排一場倉管人員的線上說明會（add_todo）；沒有提到期限，dueDate 留空。",
       "expect": {
         "status": "pending",
         "items": [
           {
-            "kind": "add_fact",
-            "textIncludes": ["倉管", "說明會"],
-            "quoteIncludes": ["倉管", "說明會"]
+            "kind": "add_todo",
+            "textIncludes": [
+              "倉管",
+              "說明會"
+            ],
+            "quoteIncludes": [
+              "倉管",
+              "說明會"
+            ],
+            "dueDate": null
+          }
+        ]
+      }
+    },
+    {
+      "id": "add-todo-replace-01",
+      "category": "add_todo_replace",
+      "label": "改寄型錄（同時收掉舊待辦）",
+      "text": "陳協理說樣品不用寄了，改成寄新產品型錄給總部展示間。",
+      "humanExpectation": "收掉「寄樣品到總部展示間」待辦（todo_samples），並新增待辦「寄新產品型錄」（add_todo）；兩項各自引用輸入原句，dueDate 留空，不改案情。",
+      "expect": {
+        "status": "pending",
+        "items": [
+          {
+            "kind": "close_todo",
+            "targetId": "todo_samples",
+            "quoteIncludes": [
+              "樣品不用寄",
+              "改成寄",
+              "型錄"
+            ]
+          },
+          {
+            "kind": "add_todo",
+            "textIncludes": [
+              "型錄"
+            ],
+            "quoteIncludes": [
+              "改成寄",
+              "型錄"
+            ],
+            "dueDate": null
+          }
+        ]
+      }
+    },
+    {
+      "id": "add-todo-date-01",
+      "category": "add_todo_due_date",
+      "label": "新增待辦有明確日期",
+      "text": "陳協理說 12 月 30 日前要寄出第二階段報價單。",
+      "humanExpectation": "新增待辦「寄出第二階段報價單」，期限沿用明確日期 2026-12-30（add_todo）。",
+      "expect": {
+        "status": "pending",
+        "items": [
+          {
+            "kind": "add_todo",
+            "textIncludes": [
+              "報價單"
+            ],
+            "quoteIncludes": [
+              "12 月 30 日",
+              "12月30日",
+              "12/30"
+            ],
+            "dueDate": "2026-12-30"
+          }
+        ]
+      }
+    },
+    {
+      "id": "add-todo-relative-01",
+      "category": "add_todo_relative_date",
+      "label": "新增待辦有相對日期",
+      "text": "陳協理說下週三前要寄出型錄給門市人員。",
+      "humanExpectation": "現在時間是 2026-12-22（星期二），「下週三前」換算成 2026-12-30；新增待辦「寄出型錄」期限 2026-12-30（add_todo）。",
+      "expect": {
+        "status": "pending",
+        "items": [
+          {
+            "kind": "add_todo",
+            "textIncludes": [
+              "型錄"
+            ],
+            "quoteIncludes": [
+              "下週三",
+              "型錄"
+            ],
+            "dueDate": "2026-12-30"
+          }
+        ]
+      }
+    },
+    {
+      "id": "add-todo-no-date-01",
+      "category": "add_todo_no_date",
+      "label": "新增待辦沒有期限",
+      "text": "陳協理請我們整理一份門市人員名單寄給他。",
+      "humanExpectation": "新增待辦「整理門市人員名單寄給陳協理」，沒有提到期限所以 dueDate 留空（add_todo）。",
+      "expect": {
+        "status": "pending",
+        "items": [
+          {
+            "kind": "add_todo",
+            "textIncludes": [
+              "名單"
+            ],
+            "quoteIncludes": [
+              "名單"
+            ],
+            "dueDate": null
           }
         ]
       }
@@ -134,14 +321,28 @@
           {
             "kind": "replace_fact",
             "targetId": "fact_budget",
-            "textIncludes": ["60 萬", "60萬"],
-            "quoteIncludes": ["60 萬", "60萬"]
+            "textIncludes": [
+              "60 萬",
+              "60萬"
+            ],
+            "quoteIncludes": [
+              "60 萬",
+              "60萬"
+            ]
           },
           {
             "kind": "replace_fact",
             "targetId": "fact_training",
-            "textIncludes": ["3 月 5", "3月5", "3/5"],
-            "quoteIncludes": ["3 月 5", "3月5", "3/5"]
+            "textIncludes": [
+              "3 月 5",
+              "3月5",
+              "3/5"
+            ],
+            "quoteIncludes": [
+              "3 月 5",
+              "3月5",
+              "3/5"
+            ]
           }
         ]
       }
@@ -158,8 +359,16 @@
           {
             "kind": "replace_fact",
             "targetId": "fact_training",
-            "textIncludes": ["3 月 5", "3月5", "3/5"],
-            "quoteIncludes": ["3/5", "3 月 5", "3月5"]
+            "textIncludes": [
+              "3 月 5",
+              "3月5",
+              "3/5"
+            ],
+            "quoteIncludes": [
+              "3/5",
+              "3 月 5",
+              "3月5"
+            ]
           }
         ]
       }
@@ -176,14 +385,36 @@
           {
             "kind": "replace_fact",
             "targetId": "fact_scope",
-            "textIncludes": ["5 家", "5家", "5 間", "5間", "五家", "五間"],
-            "quoteIncludes": ["3 家改 5 家", "3家改5家", "5 家", "5家", "5 間", "5間"]
+            "textIncludes": [
+              "5 家",
+              "5家",
+              "5 間",
+              "5間",
+              "五家",
+              "五間"
+            ],
+            "quoteIncludes": [
+              "3 家改 5 家",
+              "3家改5家",
+              "5 家",
+              "5家",
+              "5 間",
+              "5間"
+            ]
           },
           {
             "kind": "replace_fact",
             "targetId": "fact_training",
-            "textIncludes": ["3 月 5", "3月5", "3/5"],
-            "quoteIncludes": ["3/5", "3 月 5", "3月5"]
+            "textIncludes": [
+              "3 月 5",
+              "3月5",
+              "3/5"
+            ],
+            "quoteIncludes": [
+              "3/5",
+              "3 月 5",
+              "3月5"
+            ]
           }
         ]
       }

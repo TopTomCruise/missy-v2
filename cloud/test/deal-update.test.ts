@@ -38,6 +38,7 @@ interface UpdateItemJson {
   addFact?: { text: string; quote: string };
   replaceFact?: { factId: string; text: string; quote: string; baseRevision: string };
   closeTodo?: { todoId: string; quote: string; baseRevision: string };
+  addTodo?: { text: string; dueDate?: string; quote: string };
 }
 
 interface UpdateSuggestionJson {
@@ -2482,4 +2483,337 @@ describe("更新狀況：按完成套用（票 #223）", () => {
   });
 });
 
+});
+
+describe("更新狀況：新增待辦（票 #275）", () => {
+  beforeEach(resetGlobalUsage);
+
+  it("按完成建立待辦：跟會後草稿同一種資料，屬於這一案，案子頁與草稿頁（首頁）同一份", async () => {
+    const workspace = uniqueWorkspace();
+    const token = await tokenFor(workspace);
+    const seeded = await seedWithPlan(token, workspace, "rec_add_todo_apply", ticketPlan);
+    const other = await seedCase(token, workspace, { recordingId: "rec_add_todo_other", shortName: "別的案子" });
+    const quote = "客戶希望上線前加一場倉管人員的線上說明會";
+    const app = makeApp({
+      now: () => Date.UTC(2026, 11, 20, 6, 0, 0),
+      providers: createFakeProviders({
+        llm: {
+          dealUpdate: () => ({
+            items: [
+              {
+                kind: "add_todo",
+                text: "安排倉管人員線上說明會",
+                dueDate: "2026-12-25",
+                quote,
+              },
+            ],
+          }),
+        },
+      }),
+    });
+
+    const created = await submit(app, token, seeded.deal.dealId, quote, "cm_add_todo_create");
+    expect(created.status).toBe(201);
+    expect(created.body.status).toBe("DEAL_UPDATE_STATUS_PENDING");
+    expect(created.body.items).toEqual([
+      { addTodo: { text: "安排倉管人員線上說明會", dueDate: "2026-12-25", quote } },
+    ]);
+    // 按完成前案情與待辦完全不動。
+    expect(await snapshotOf(app, token, seeded.deal.dealId)).toEqual(seeded.snapshot);
+
+    const applied = await applySuggestion(
+      app,
+      token,
+      workspace,
+      seeded.deal.dealId,
+      created.body.suggestionId,
+      "cm_add_todo_apply",
+    );
+    expect(applied.status).toBe(200);
+    expect(applied.body.receipt.status).toBe("RECEIPT_STATUS_APPLIED");
+    expect(applied.body.items).toHaveLength(1);
+    expect(applied.body.items[0]?.item).toEqual({
+      addTodo: { text: "安排倉管人員線上說明會", dueDate: "2026-12-25", quote },
+    });
+    expect(applied.body.items[0]?.applied).toBe(true);
+    expect(applied.body.items[0]?.reason).toBeUndefined();
+
+    const added = applied.body.todos.find((todo) => todo.text === "安排倉管人員線上說明會");
+    expect(added).toBeDefined();
+    expect(added?.state).toBe("TODO_STATE_ADDED");
+    expect(added?.dealId).toBe(seeded.deal.dealId);
+    expect(added?.draftId).toBe(seeded.draft.draftId);
+    expect(added?.due).toEqual({
+      state: "TODO_DUE_STATE_FIXED",
+      dueDate: "2026-12-25",
+      source: "TODO_DUE_SOURCE_AGENT",
+    });
+    expect(added?.acceptsInput).toBe(true);
+    expect(added?.quickReplies ?? []).toEqual([]);
+    expect(added?.revision).toBe("1");
+    expect(added?.closeSource).toBeUndefined();
+
+    // 原本的待辦與案情逐筆不變，只多這一張。
+    expect(applied.body.todos).toHaveLength(seeded.snapshot.todos.length + 1);
+    for (const todo of seeded.snapshot.todos) {
+      expect(applied.body.todos.find((item) => item.todoId === todo.todoId)).toEqual(todo);
+    }
+    expect(applied.body.facts).toEqual(seeded.snapshot.facts);
+    // 案子頁（deal snapshot）看得到同一張待辦。
+    const snapshot = await snapshotOf(app, token, seeded.deal.dealId);
+    expect(snapshot.todos.find((todo) => todo.todoId === added?.todoId)).toEqual(added);
+    // 草稿頁與首頁草稿卡讀同一份草稿待辦，也看得到同一張。
+    const draftAfter = await call<DraftJson>(app, "GET", `/v1/drafts/${seeded.draft.draftId}`, { token });
+    expect(draftAfter.status).toBe(200);
+    expect(draftAfter.body.todos.find((todo) => todo.todoId === added?.todoId)).toEqual(added);
+    expect(draftAfter.body.items).toContainEqual({ kind: "DRAFT_ITEM_KIND_TODO", itemId: added?.todoId });
+    // 別案逐筆不變。
+    expect(await snapshotOf(app, token, other.deal.dealId)).toEqual(other.snapshot);
+  });
+
+  it("期限沿用會後草稿欄位：沒有期限就空，當地時刻換成 UTC due_at，日期只帶 due_date", async () => {
+    const workspace = uniqueWorkspace();
+    const token = await tokenFor(workspace);
+    const seeded = await seedWithPlan(token, workspace, "rec_add_todo_due", ticketPlan);
+    const input = "整理名單；明天 09:30 前寄出";
+    const app = updateApp(() => ({
+      items: [
+        { kind: "add_todo", text: "整理名單", quote: "整理名單" },
+        { kind: "add_todo", text: "寄出新名單", dueDate: "2026-12-25 09:30", quote: "明天 09:30 前寄出" },
+      ],
+    }));
+    const created = await submit(app, token, seeded.deal.dealId, input, "cm_add_todo_due_create");
+    expect(created.status).toBe(201);
+    expect(created.body.items).toEqual([
+      { addTodo: { text: "整理名單", quote: "整理名單" } },
+      { addTodo: { text: "寄出新名單", dueDate: "2026-12-25T09:30", quote: "明天 09:30 前寄出" } },
+    ]);
+    const applied = await applySuggestion(
+      app,
+      token,
+      workspace,
+      seeded.deal.dealId,
+      created.body.suggestionId,
+      "cm_add_todo_due_apply",
+    );
+    expect(applied.status).toBe(200);
+    const noDue = applied.body.todos.find((todo) => todo.text === "整理名單");
+    expect(noDue?.due).toEqual({ state: "TODO_DUE_STATE_PENDING", source: "TODO_DUE_SOURCE_AGENT" });
+    expect(noDue?.due?.dueDate).toBeUndefined();
+    expect(noDue?.due?.dueAt).toBeUndefined();
+    const withTime = applied.body.todos.find((todo) => todo.text === "寄出新名單");
+    expect(withTime?.due?.state).toBe("TODO_DUE_STATE_FIXED");
+    expect(withTime?.due?.dueAt).toBe("2026-12-25T01:30:00Z");
+    expect(withTime?.due?.dueDate).toBeUndefined();
+  });
+
+  it("同一段輸入同時收掉舊待辦與新增待辦：兩項都套用，其他待辦不動", async () => {
+    const workspace = uniqueWorkspace();
+    const token = await tokenFor(workspace);
+    const seeded = await seedWithPlan(token, workspace, "rec_add_todo_replace", ticketPlan);
+    const friday = seeded.snapshot.todos.find((todo) => todo.text === "週五寄五店導入時程給林經理");
+    expect(friday).toBeDefined();
+    const input = "樣品不用寄了，改成寄型錄";
+    const app = updateApp(() => ({
+      items: [
+        { kind: "close_todo", todoId: friday?.todoId, quote: "樣品不用寄了" },
+        { kind: "add_todo", text: "寄新產品型錄", quote: "改成寄型錄" },
+      ],
+    }));
+    const created = await submit(app, token, seeded.deal.dealId, input, "cm_add_todo_replace_create");
+    expect(created.status).toBe(201);
+    expect(created.body.items).toEqual([
+      { closeTodo: { todoId: friday?.todoId, quote: "樣品不用寄了", baseRevision: friday?.revision } },
+      { addTodo: { text: "寄新產品型錄", quote: "改成寄型錄" } },
+    ]);
+    const applied = await applySuggestion(
+      app,
+      token,
+      workspace,
+      seeded.deal.dealId,
+      created.body.suggestionId,
+      "cm_add_todo_replace_apply",
+    );
+    expect(applied.status).toBe(200);
+    expect(applied.body.items.map((item) => item.applied ?? false)).toEqual([true, true]);
+    const closed = applied.body.todos.find((todo) => todo.todoId === friday?.todoId);
+    expect(closed?.state).toBe("TODO_STATE_DONE");
+    expect(closed?.closeSource?.suggestionId).toBe(created.body.suggestionId);
+    expect(closed?.closeSource?.quote).toBe("樣品不用寄了");
+    const added = applied.body.todos.find((todo) => todo.text === "寄新產品型錄");
+    expect(added?.state).toBe("TODO_STATE_ADDED");
+    expect(added?.dealId).toBe(seeded.deal.dealId);
+    for (const todo of seeded.snapshot.todos.filter((item) => item.todoId !== friday?.todoId)) {
+      expect(applied.body.todos.find((item) => item.todoId === todo.todoId)).toEqual(todo);
+    }
+  });
+
+  it("重送同一份套用與已套用後換新編號再按：只建一次待辦", async () => {
+    const workspace = uniqueWorkspace();
+    const token = await tokenFor(workspace);
+    const seeded = await seedWithPlan(token, workspace, "rec_add_todo_replay", ticketPlan);
+    const quote = "寄出新版型錄";
+    const app = updateApp(() => ({ items: [{ kind: "add_todo", text: "寄新版型錄", quote }] }));
+    const created = await submit(app, token, seeded.deal.dealId, quote, "cm_add_todo_replay_create");
+    expect(created.status).toBe(201);
+    const first = await applySuggestion(
+      app,
+      token,
+      workspace,
+      seeded.deal.dealId,
+      created.body.suggestionId,
+      "cm_add_todo_replay_apply",
+    );
+    expect(first.status).toBe(200);
+    const firstCount = first.body.todos.filter((todo) => todo.dealId === seeded.deal.dealId).length;
+    expect(firstCount).toBe(seeded.snapshot.todos.length + 1);
+
+    const replay = await applySuggestion(
+      app,
+      token,
+      workspace,
+      seeded.deal.dealId,
+      created.body.suggestionId,
+      "cm_add_todo_replay_apply",
+    );
+    expect(replay.status).toBe(200);
+    expect(replay.body).toEqual(first.body);
+
+    const newId = await applySuggestion(
+      app,
+      token,
+      workspace,
+      seeded.deal.dealId,
+      created.body.suggestionId,
+      "cm_add_todo_replay_apply_new_id",
+    );
+    expect(newId.status).toBe(200);
+    expect(newId.body.receipt.mutation.clientMutationId).toBe("cm_add_todo_replay_apply_new_id");
+    expect(newId.body.items).toEqual(first.body.items);
+    expect(newId.body.todos).toEqual(first.body.todos);
+    const snapshot = await snapshotOf(app, token, seeded.deal.dealId);
+    expect(snapshot.todos.filter((todo) => todo.text === "寄新版型錄")).toHaveLength(1);
+  });
+
+  it("4 秒內復原（沿用 #223 手機窗內不送出）：不建立待辦，其他待辦與案情不動、建議還在", async () => {
+    const workspace = uniqueWorkspace();
+    const token = await tokenFor(workspace);
+    const seeded = await seedWithPlan(token, workspace, "rec_add_todo_undo", ticketPlan);
+    const quote = "客戶希望上線前加一場倉管人員的線上說明會";
+    const app = updateApp(() => ({ items: [{ kind: "add_todo", text: "安排說明會", quote }] }));
+    const created = await submit(app, token, seeded.deal.dealId, quote, "cm_add_todo_undo_create");
+    expect(created.status).toBe(201);
+    expect(created.body.status).toBe("DEAL_UPDATE_STATUS_PENDING");
+    expect(created.body.items).toEqual([{ addTodo: { text: "安排說明會", quote } }]);
+
+    // 按完成後 4 秒內按復原：手機不送 apply。雲端什麼都沒收到。
+    expect(await snapshotOf(app, token, seeded.deal.dealId)).toEqual(seeded.snapshot);
+    const draftAfter = await call<DraftJson>(app, "GET", `/v1/drafts/${seeded.draft.draftId}`, { token });
+    expect(draftAfter.body.todos).toEqual(seeded.draft.todos);
+    const listed = await call<UpdateListJson>(app, "GET", `/v1/deals/${seeded.deal.dealId}/update-suggestions`, { token });
+    expect(listed.body.suggestions).toEqual([created.body]);
+  });
+
+  it("模型給的待辦內容空白或原句不在輸入：只丟那一項，其他合理建議照留", async () => {
+    const workspace = uniqueWorkspace();
+    const token = await tokenFor(workspace);
+    const seeded = await seedWithPlan(token, workspace, "rec_add_todo_filter", ticketPlan);
+    const input = "客戶希望加說明會；三店改五店";
+    const app = updateApp(() => ({
+      items: [
+        { kind: "add_todo", text: "安排說明會", quote: "客戶希望加說明會" },
+        { kind: "add_todo", text: "   ", quote: "客戶希望加說明會" },
+        { kind: "add_todo", text: "原句不在輸入", quote: "客戶說要打八折" },
+        { kind: "add_todo", text: "長".repeat(61), quote: "客戶希望加說明會" },
+        { kind: "add_fact", text: "五店擴點", quote: "三店改五店" },
+      ],
+    }));
+    const created = await submit(app, token, seeded.deal.dealId, input, "cm_add_todo_filter_create");
+    expect(created.status).toBe(201);
+    expect(created.body.status).toBe("DEAL_UPDATE_STATUS_PENDING");
+    expect(created.body.items).toEqual([
+      { addTodo: { text: "安排說明會", quote: "客戶希望加說明會" } },
+      { addFact: { text: "五店擴點", quote: "三店改五店" } },
+    ]);
+    expect(JSON.stringify(created.body)).not.toContain("打八折");
+    expect(JSON.stringify(created.body)).not.toContain("長".repeat(61));
+  });
+
+  it("日誌不記新增待辦的內容與原句", async () => {
+    const workspace = uniqueWorkspace();
+    const token = await tokenFor(workspace);
+    const seeded = await seedWithPlan(token, workspace, "rec_add_todo_privacy", ticketPlan);
+    const secretText = "SECRET-ADD-TODO-4c8e";
+    const secretQuote = "SECRET-ADD-QUOTE-a19f";
+    const app = updateApp(() => ({
+      items: [{ kind: "add_todo", text: secretText, dueDate: "2026-12-30", quote: secretQuote }],
+    }));
+    const created = await submit(app, token, seeded.deal.dealId, secretQuote, "cm_add_todo_privacy_create");
+    expect(created.status).toBe(201);
+    const logs: string[] = [];
+    const spy = vi.spyOn(console, "log").mockImplementation((line: unknown) => {
+      logs.push(String(line));
+    });
+    try {
+      const applied = await applySuggestion(
+        app,
+        token,
+        workspace,
+        seeded.deal.dealId,
+        created.body.suggestionId,
+        "cm_add_todo_privacy_apply",
+      );
+      expect(applied.status).toBe(200);
+      expect(applied.body.todos.some((todo) => todo.text === secretText)).toBe(true);
+      expect(logs.join("\n")).not.toContain(secretText);
+      expect(logs.join("\n")).not.toContain(secretQuote);
+      const listed = await call<UpdateListJson>(app, "GET", `/v1/deals/${seeded.deal.dealId}/update-suggestions`, { token });
+      expect(listed.status).toBe(200);
+      expect(logs.join("\n")).not.toContain(secretText);
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  it("沒有草稿的案子按完成也能建立待辦，屬於這一案且案子頁看得到", async () => {
+    const workspace = uniqueWorkspace();
+    const token = await tokenFor(workspace);
+    const setup = makeApp();
+    const deal = await createDeal(setup, token, workspace, "cm_add_todo_no_draft_deal", "手動開案");
+    const quote = "記得寄型錄";
+    const app = updateApp(() => ({ items: [{ kind: "add_todo", text: "寄型錄", quote }] }));
+    const created = await submit(app, token, deal.dealId, quote, "cm_add_todo_no_draft_create");
+    expect(created.status).toBe(201);
+    const applied = await applySuggestion(
+      app,
+      token,
+      workspace,
+      deal.dealId,
+      created.body.suggestionId,
+      "cm_add_todo_no_draft_apply",
+    );
+    expect(applied.status).toBe(200);
+    const added = applied.body.todos.find((todo) => todo.text === "寄型錄");
+    expect(added?.dealId).toBe(deal.dealId);
+    expect(added?.draftId ?? "").toBe("");
+    const snapshot = await snapshotOf(app, token, deal.dealId);
+    expect(snapshot.todos.find((todo) => todo.todoId === added?.todoId)).toEqual(added);
+    // 同一張待辦照既有待辦動作可以移除（沒有草稿時品牌從案子查）。
+    const removed = await call<ReceiptJson>(app, "POST", `/v1/todos/${added?.todoId}/actions`, {
+      token,
+      json: {
+        mutation: {
+          workspaceId: workspace,
+          clientMutationId: "cm_add_todo_no_draft_remove",
+          entityId: added?.todoId,
+          baseRevision: added?.revision,
+        },
+        kind: "TODO_ACTION_KIND_REMOVE",
+      },
+    });
+    expect(removed.status).toBe(200);
+    expect(removed.body.status).toBe("RECEIPT_STATUS_APPLIED");
+    const afterRemove = await snapshotOf(app, token, deal.dealId);
+    expect(afterRemove.todos.find((todo) => todo.todoId === added?.todoId)?.state).toBe("TODO_STATE_DISMISSED");
+  });
 });

@@ -7,8 +7,8 @@ import "missy/v2/mutation.proto";
 import "missy/v2/pending.proto";
 import "missy/v2/todo.proto";
 
-// 更新狀況（票 #222／#223）：業務在案子裡貼上一段客戶訊息（LINE 等）或自己打一句現況，
-// 雲端回一份案情更新建議。建議只提出「新增案情／取代現有案情／收掉待辦」，
+// 更新狀況（票 #222／#223／#275）：業務在案子裡貼上一段客戶訊息（LINE 等）或自己打一句現況，
+// 雲端回一份案情更新建議。建議只提出「新增案情／取代現有案情／收掉待辦／新增待辦」，
 // 確認前案情與待辦完全不變；按完成才呼叫 apply 端點整份套用一次。輸入全文只在這次請求
 // 記憶體裡使用，不寫進資料庫、日誌或錯誤訊息；只留建議與每項最多 60 字的原句引用。
 // 未處理的建議 30 天後由雲端 alarm 自動刪除，不依賴下次有人打開；已套用的不刪。
@@ -47,12 +47,24 @@ message DealUpdateCloseTodo {
   int64 base_revision = 3;
 }
 
-// 每一項只會是三種之一；原句不在輸入裡、目標不屬於這一案或格式壞的，只丟那一項。
+// 新增一張待辦（票 #275）。text 是待辦內容，最多 60 字（與 quote 同一個上限），
+// 超過只丟那一項、不截斷；quote 是輸入文字裡真的出現過的原句（上限 60 字）。
+// due_date 可空，格式沿用會後草稿待辦的期限欄位（YYYY-MM-DD 或 YYYY-MM-DDTHH:mm，當地時間）；
+// 輸入沒有明確日期或可換算的相對日期時留空。套用時建立與會後草稿相同的 TodoCard，
+// 屬於這一案，並共用既有待辦的資料列。
+message DealUpdateAddTodo {
+  string text = 1;
+  string due_date = 2;
+  string quote = 3;
+}
+
+// 每一項只會是四種之一；原句不在輸入裡、目標不屬於這一案或格式壞的，只丟那一項。
 message DealUpdateItem {
   oneof item {
     DealUpdateAddFact add_fact = 1;
     DealUpdateReplaceFact replace_fact = 2;
     DealUpdateCloseTodo close_todo = 3;
+    DealUpdateAddTodo add_todo = 4;
   }
 }
 
