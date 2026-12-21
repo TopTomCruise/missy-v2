@@ -21,6 +21,7 @@ fun T1App(
 ) {
     val ui by presenter.ui.collectAsState()
     MissyTheme {
+        androidx.compose.runtime.CompositionLocalProvider(LocalArmedStatus provides ui.armed.enabled) {
         T1InsetsFrame(dark = ui.screen == T1Screen.Recording) {
             Box(Modifier.fillMaxSize()) {
                 if (ui.contactEditor != null) {
@@ -37,6 +38,7 @@ fun T1App(
                                 T1Screen.Pager -> PagerScreen(ui, presenter)
                                 T1Screen.Due -> DueScreen(ui, presenter)
                                 T1Screen.Settings -> SettingsScreen(ui, presenter)
+                                T1Screen.Armed -> ArmedScreen(ui, presenter)
                                 T1Screen.CallRecording -> CallHelperScreen(ui, presenter)
                                 T1Screen.Brand -> BrandScreen(ui, presenter)
                                 T1Screen.Deal -> DealScreen(ui, presenter)
@@ -61,12 +63,13 @@ fun T1App(
                 }
             }
         }
+        }
     }
 }
 
 /** 頁面深淺：用來決定推入方向。回來時反向，空間連續性才對得上。 */
 internal fun screenRank(screen: T1Screen): Int = when (screen) {
     T1Screen.Home, T1Screen.Brand -> 0
-    T1Screen.Recording, T1Screen.Processing, T1Screen.Draft, T1Screen.Transcript, T1Screen.Due, T1Screen.Settings, T1Screen.Deal, T1Screen.CallRecording -> 1
+    T1Screen.Recording, T1Screen.Processing, T1Screen.Draft, T1Screen.Transcript, T1Screen.Due, T1Screen.Settings, T1Screen.Armed, T1Screen.Deal, T1Screen.CallRecording -> 1
     T1Screen.Pager -> 2
 }

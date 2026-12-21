@@ -19,6 +19,8 @@ import android.os.Looper
 import android.util.Log
 import com.toptomcruise.missy.v2.MainActivity
 import com.toptomcruise.missy.v2.data.AppContainer
+import com.toptomcruise.missy.v2.data.armed.ArmedStopRules
+import com.toptomcruise.missy.v2.data.platform.ArmedNotifier
 import com.toptomcruise.missy.v2.data.upload.ProcessingScheduler
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlin.math.log10
@@ -41,6 +43,7 @@ class RecordingService : Service() {
     private var recordingCallback: AudioManager.AudioRecordingCallback? = null
     @Volatile private var silencedSince: Long? = null
     @Volatile private var autoStopAt = 0L
+    @Volatile private var armedAuto = false
     @Volatile private var startedAt = 0L
     @Volatile private var recordingId = ""
     @Volatile private var workspaceId = ""
@@ -57,8 +60,20 @@ class RecordingService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
+            ACTION_ARM -> {
+                val account = container.account
+                if (account == null || !account.repository.armedActiveForService()) { stopSelf(); return START_NOT_STICKY }
+                RecorderState.standby = true; RecorderState.standbyWorkspaceId = account.workspaceId
+                if (!RecorderState.capturing) showStandby()
+                return START_NOT_STICKY
+            }
+            ACTION_DISARM -> {
+                RecorderState.standby = false; RecorderState.standbyWorkspaceId = null
+                if (!RecorderState.capturing) { stopForeground(STOP_FOREGROUND_REMOVE); stopSelf() }
+                return START_STICKY
+            }
             ACTION_EXTEND -> {
-                autoStopAt += EXTEND_MS
+                autoStopAt = ArmedStopRules.extend(autoStopAt, startedAt, armedAuto)
                 publishLive(0f)
                 return START_STICKY
             }
@@ -74,6 +89,8 @@ class RecordingService : Service() {
         meetingId = start.getStringExtra(EXTRA_MEETING_ID).orEmpty()
         brandId = start.getStringExtra(EXTRA_BRAND_ID).orEmpty()
         consentVersion = start.getIntExtra(EXTRA_CONSENT_VERSION, 0)
+        armedAuto = start.getBooleanExtra(EXTRA_ARMED_AUTO, false)
+        val requestedStop = start.getLongExtra(EXTRA_AUTO_STOP_AT_MS, 0L)
         if (recordingId.isEmpty() || workspaceId.isEmpty()) {
             RecordingRuntime.fail(workspaceId, "缺少錄音場次")
             stopSelf()
@@ -81,6 +98,7 @@ class RecordingService : Service() {
         }
         if (checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
             // A3：權限被拒時由畫面引導去系統設定；服務不假裝開始錄音。
+            if (armedAuto) notifyArmedServiceFailed()
             RecordingRuntime.fail(workspaceId, "沒有麥克風權限")
             stopSelf()
             return START_NOT_STICKY
@@ -106,24 +124,38 @@ class RecordingService : Service() {
         sessionVault = started.vault
         // B4「接著錄」沿用同一場：時間從原本的 started_at 算，段落接在既有段號之後。
         startedAt = started.session.started_at
-        autoStopAt = startedAt + AUTO_STOP_MS
+        autoStopAt = if (requestedStop > 0) requestedStop else startedAt + ArmedStopRules.MANUAL_MS
         RecorderState.capturing = true
         RecorderState.workspaceId = workspaceId
         stopRequested.value = false
-        startForegroundWithType()
-        startCapture()
-        return START_STICKY
+        if (!startForegroundWithType()) {
+            RecorderState.capturing = false; RecorderState.workspaceId = null; sessionVault = null
+            if (armedAuto) notifyArmedServiceFailed()
+            RecordingRuntime.fail(workspaceId, "手機目前不允許背景開麥克風"); stopSelf(); return START_NOT_STICKY
+        }
+        startCapture(); return START_STICKY
     }
 
-    private fun startForegroundWithType() {
+    private fun startForegroundWithType(): Boolean {
         val manager = getSystemService(NotificationManager::class.java)
-        manager.createNotificationChannel(
-            NotificationChannel(CHANNEL_ID, "錄音", NotificationManager.IMPORTANCE_LOW).apply {
-                description = "錄音中"
-                setShowBadge(false)
-            },
-        )
-        startForeground(NOTIFICATION_ID, notification(), ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE)
+        manager.createNotificationChannel(NotificationChannel(CHANNEL_ID, "錄音", NotificationManager.IMPORTANCE_LOW).apply { description = "錄音中"; setShowBadge(false) })
+        return try { startForeground(NOTIFICATION_ID, notification(), ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE); true }
+        catch (e: RuntimeException) { Log.w(TAG, "foreground start refused: ${e.javaClass.simpleName}"); false }
+    }
+
+    private fun showStandby() {
+        RecorderState.standby = true
+        try { startForeground(NOTIFICATION_ID, ArmedNotifier.standbyNotification(this), ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE) }
+        catch (e: RuntimeException) {
+            Log.w(TAG, "standby start refused: ${e.javaClass.simpleName}")
+            RecorderState.standby = false; RecorderState.standbyWorkspaceId = null
+            container.account?.repository?.onArmedServiceStartFailed(); stopSelf()
+        }
+    }
+
+    private fun notifyArmedServiceFailed() {
+        val data = container.account ?: return
+        if (data.workspaceId == workspaceId) data.repository.onArmedServiceStartFailed()
     }
 
     private fun notification(): Notification {
@@ -276,8 +308,8 @@ class RecordingService : Service() {
             // B3／C1：停止後才排上傳；任何網路（含行動網路）都自動送出。
             ProcessingScheduler.enqueue(this, workspaceId, recordingId)
         }
-        stopForeground(STOP_FOREGROUND_REMOVE)
-        stopSelf()
+        if (RecorderState.standby && container.account?.repository?.armedActiveForService() == true) showStandby()
+        else { stopForeground(STOP_FOREGROUND_REMOVE); stopSelf() }
     }
 
     private fun registerSilenceMonitor() {
@@ -304,6 +336,7 @@ class RecordingService : Service() {
     }
 
     override fun onDestroy() {
+        RecorderState.standby = false; RecorderState.standbyWorkspaceId = null
         if (RecorderState.capturing) {
             // B4：不是使用者按停止（被系統殺掉）就留下未結束場次，下次開 App 問「接著錄／用這段整理」。
             stopRequested.value = true
@@ -318,16 +351,18 @@ class RecordingService : Service() {
         const val ACTION_START = "com.toptomcruise.missy.v2.action.START_RECORDING"
         const val ACTION_STOP = "com.toptomcruise.missy.v2.action.STOP_RECORDING"
         const val ACTION_EXTEND = "com.toptomcruise.missy.v2.action.EXTEND_RECORDING"
+        const val ACTION_ARM = "com.toptomcruise.missy.v2.action.ARM_STANDBY"
+        const val ACTION_DISARM = "com.toptomcruise.missy.v2.action.DISARM_STANDBY"
         const val EXTRA_RECORDING_ID = "recording_id"
         const val EXTRA_WORKSPACE_ID = "workspace_id"
         const val EXTRA_MEETING_ID = "meeting_id"
         const val EXTRA_BRAND_ID = "brand_id"
         const val EXTRA_CONSENT_VERSION = "consent_version"
+        const val EXTRA_AUTO_STOP_AT_MS = "auto_stop_at_ms"
+        const val EXTRA_ARMED_AUTO = "armed_auto"
         const val SEGMENT_LOCAL = "SEGMENT_STATE_LOCAL"
         private const val CHANNEL_ID = "recording"
         private const val NOTIFICATION_ID = 4101
-        private const val AUTO_STOP_MS = 2 * 60 * 60 * 1000L
-        private const val EXTEND_MS = 30 * 60 * 1000L
         private const val TAG = "MissyRecording"
 
         fun start(context: Context, recordingId: String, workspaceId: String, meetingId: String, brandId: String, consentVersion: Int) {
@@ -339,6 +374,24 @@ class RecordingService : Service() {
                 .putExtra(EXTRA_BRAND_ID, brandId)
                 .putExtra(EXTRA_CONSENT_VERSION, consentVersion)
             context.startForegroundService(intent)
+        }
+
+        /** 從可見的 Activity 啟動待錄前景待命服務（不開麥）。 */
+        fun arm(context: Context): Boolean = try { context.startForegroundService(Intent(context, RecordingService::class.java).setAction(ACTION_ARM)); true }
+        catch (e: RuntimeException) { Log.w(TAG, "standby arm refused: ${e.javaClass.simpleName}"); false }
+
+        /** 收回待命；正在開麥的錄音不停。 */
+        fun leaveStandby(context: Context) {
+            RecorderState.standby = false; RecorderState.standbyWorkspaceId = null
+            runCatching { context.startService(Intent(context, RecordingService::class.java).setAction(ACTION_DISARM)) }
+        }
+
+        /** 待錄到點：在已跑著的待命前景服務裡開麥；服務不在就嘗試前景啟動，被系統拒絕回 false。 */
+        fun startArmed(context: Context, recordingId: String, workspaceId: String, meetingId: String, autoStopAtMs: Long): Boolean {
+            val intent = Intent(context, RecordingService::class.java).setAction(ACTION_START).putExtra(EXTRA_RECORDING_ID, recordingId)
+                .putExtra(EXTRA_WORKSPACE_ID, workspaceId).putExtra(EXTRA_MEETING_ID, meetingId).putExtra(EXTRA_AUTO_STOP_AT_MS, autoStopAtMs).putExtra(EXTRA_ARMED_AUTO, true)
+            return try { if (RecorderState.standbyFor(workspaceId)) context.startService(intent) else context.startForegroundService(intent); true }
+            catch (e: RuntimeException) { Log.w(TAG, "armed start refused: ${e.javaClass.simpleName}"); false }
         }
 
         fun stop(context: Context) {
@@ -360,5 +413,9 @@ internal object RecorderState {
     @Volatile
     var workspaceId: String? = null
 
+    /** 待錄前景待命服務是否活著（還沒開麥）；給協調器判斷要不要找可見的 Activity 重新啟動。 */
+    @Volatile var standby: Boolean = false
+    @Volatile var standbyWorkspaceId: String? = null
     fun capturingFor(workspaceId: String): Boolean = capturing && (this.workspaceId == null || this.workspaceId == workspaceId)
+    fun standbyFor(workspaceId: String): Boolean = standby && standbyWorkspaceId == workspaceId
 }

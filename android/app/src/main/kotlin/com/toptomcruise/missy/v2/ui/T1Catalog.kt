@@ -13,6 +13,10 @@ import com.toptomcruise.missy.v2.Recipient
 import com.toptomcruise.missy.v2.SourceAvailability
 import com.toptomcruise.missy.v2.TodoDueState
 import com.toptomcruise.missy.v2.TodoState
+import androidx.compose.runtime.CompositionLocalProvider
+import com.toptomcruise.missy.v2.data.armed.ArmedBlocker
+import com.toptomcruise.missy.v2.data.armed.ArmedPageUi
+import com.toptomcruise.missy.v2.data.armed.ArmedRowUi
 import com.toptomcruise.missy.v2.data.contact.ContactProblem
 import com.toptomcruise.missy.v2.data.deal.DealAssignmentAvailability
 import com.toptomcruise.missy.v2.data.deal.FactActionAvailability
@@ -62,6 +66,7 @@ fun T1CatalogScreen(
 ) {
     MissyTheme {
         Box(Modifier.fillMaxSize().then(if (testTag != null) Modifier.testTag(testTag) else Modifier)) {
+            CompositionLocalProvider(LocalArmedStatus provides ui.armed.enabled) {
             T1InsetsFrame(dark = ui.screen == T1Screen.Recording, insets = insets) {
                 if (ui.contactEditor != null) {
                     ContactEditorScreen(ui, actions)
@@ -77,6 +82,7 @@ fun T1CatalogScreen(
                                 T1Screen.Draft -> DraftScreen(ui, actions)
                                 T1Screen.Due -> DueScreen(ui, actions)
                                 T1Screen.Settings -> SettingsScreen(ui, actions)
+                                T1Screen.Armed -> ArmedScreen(ui, actions)
                                 T1Screen.CallRecording -> CallHelperScreen(ui, actions)
                                 T1Screen.Brand -> BrandScreen(ui, actions)
                                 T1Screen.Deal -> DealScreen(ui, actions)
@@ -84,6 +90,7 @@ fun T1CatalogScreen(
                         }
                     }
                 }
+            }
             }
         }
     }
@@ -126,6 +133,8 @@ internal fun catalogUi(id: T1StateId): T1Ui {
             id in setOf(T1StateId.K4, T1StateId.K5, T1StateId.K6, T1StateId.K7, T1StateId.K8, T1StateId.K9, T1StateId.K10) -> T1Screen.Deal
             id == T1StateId.G2 || id == T1StateId.G4 -> T1Screen.Settings
             id in setOf(T1StateId.CAL10, T1StateId.CAL11, T1StateId.CAL12, T1StateId.CAL13) -> T1Screen.Settings
+            id == T1StateId.ARM_A1 || id == T1StateId.ARM_A2 -> T1Screen.Home
+            id in setOf(T1StateId.ARM_B1, T1StateId.ARM_B4, T1StateId.ARM_B5, T1StateId.ARM_B6, T1StateId.ARM_B7, T1StateId.ARM_B8, T1StateId.ARM_B9, T1StateId.ARM_B11, T1StateId.ARM_B13) -> T1Screen.Armed
             else -> T1Screen.Draft
         },
         callHelper = callHelper?.first ?: CallHelperView(),
@@ -202,7 +211,9 @@ internal fun catalogUi(id: T1StateId): T1Ui {
             )
             else -> GmailView()
         },
+        armed = armedCatalogFixture(id),
         calendar = when (id) {
+            T1StateId.ARM_B11 -> CalendarView(allowed = true, calendars = listOf("work" to "工作", "personal" to "個人", "family" to "家庭", "holiday" to "假日").map { (id, name) -> CalendarRowView(id, name, if (id == "personal") "tom@personal.example" else if (id == "family") "shared@family.example" else "tom@toptom.example", false) }, selectedCount = 0, summaryLabel = "0${NO_BREAK_SPACE}個", catalogLoaded = true)
             T1StateId.CAL12, T1StateId.CAL13 -> CalendarView(
                 allowed = true,
                 readFailed = id == T1StateId.CAL13,
@@ -224,6 +235,7 @@ internal fun catalogUi(id: T1StateId): T1Ui {
             T1StateId.CAL11 -> CalendarPage.NOT_ALLOWED
             T1StateId.CAL12 -> CalendarPage.SELECTION
             T1StateId.CAL13 -> CalendarPage.READ_FAILED
+            T1StateId.ARM_B11 -> CalendarPage.SELECTION
             else -> CalendarPage.NONE
         },
         due = dueFixture(id),
@@ -314,9 +326,24 @@ private fun nextEventFixture(
     updated = updated,
 )
 
+private fun armedRow(key: String, title: String, meta: String, checked: Boolean) = ArmedRowUi(key, title, meta, checked)
+private val armE5 = armedRow("e5", "采盟實業・合作洽談", "15:45–16:15\u00A0·\u00A0工作", false); private val armE2 = armedRow("e2", "拜訪晴禾選品・五店擴點討論", "14:00–15:00\u00A0·\u00A0工作", true)
+private val armE3 = armedRow("e3", "每週進度會議", "15:00–15:30\u00A0·\u00A0工作", true); private val armE6 = armedRow("e6", "泓宇科技・年度提案", "16:30–17:30\u00A0·\u00A0工作", true)
+private val armE4 = armedRow("e4", "晚間聚餐", "19:00–20:00\u00A0·\u00A0工作", false)
+private fun armedCatalogFixture(id: T1StateId): ArmedPageUi = when (id) {
+    T1StateId.ARM_A2 -> ArmedPageUi(enabled = true); T1StateId.ARM_B1 -> ArmedPageUi(enabled = false)
+    T1StateId.ARM_B4 -> ArmedPageUi(enabled = true, attention = listOf(armE5), willRecord = listOf(armE2, armE3, armE6), others = listOf(armE4))
+    T1StateId.ARM_B5 -> ArmedPageUi(enabled = true, attention = listOf(armE5), willRecord = listOf(armE3, armE6), others = listOf(armE2.copy(checked = false), armE4))
+    T1StateId.ARM_B6 -> ArmedPageUi(blocker = ArmedBlocker.MICROPHONE); T1StateId.ARM_B7 -> ArmedPageUi(blocker = ArmedBlocker.NOTIFICATIONS)
+    T1StateId.ARM_B8 -> ArmedPageUi(blocker = ArmedBlocker.CALENDAR); T1StateId.ARM_B9 -> ArmedPageUi(blocker = ArmedBlocker.CALENDAR_SELECTION)
+    T1StateId.ARM_B13 -> ArmedPageUi(enabled = true, others = listOf(armE4)); else -> ArmedPageUi()
+}
+
 private fun homeFixture(id: T1StateId, draft: DraftView?, processing: ProcessingView?): HomeView {
+    val armedHome = id == T1StateId.ARM_A1 || id == T1StateId.ARM_A2
     val meeting = HomeView(
-        nextEvent = nextEventFixture(),
+        nextEvent = if (armedHome) nextEventFixture(title = "拜訪晴禾選品・五店擴點討論", countdownLabel = "還有 ${numberWithUnit(if (id == T1StateId.ARM_A2) 22 else 25, "分鐘")}") else nextEventFixture(),
+        armedPrompt = id == T1StateId.ARM_A1,
         online = id != T1StateId.C2,
         signedIn = true,
     )

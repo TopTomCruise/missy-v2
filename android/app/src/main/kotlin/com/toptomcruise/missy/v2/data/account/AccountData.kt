@@ -71,6 +71,11 @@ class AccountData internal constructor(
         surfaces.onlyFor(workspaceId) { reminders.run() }
     }
 
+    /** 換帳號或登出：待錄關閉、排程收回；選擇留在自己的 Vault，不跨帳號。 */
+    fun disarmArmedForAccountChange() {
+        runCatching { repository.disarmArmedForAccountChange() }
+    }
+
     /**
      * 叫醒這一組的背景工作：沒傳完的場次自己排回背景佇列（跟提醒重算一樣在背景，不在主執行緒、也不在 Accounts 的鎖裡掃）。
      * 已傳的段與已有的草稿不會重做；[reason] 決定排著的那一個保留還是重排（[SyncWake.keepQueued]）。
@@ -208,6 +213,7 @@ class Accounts(
             if (reason != null) _current.value?.let { resumeWork(it, reason) }
             return
         }
+        _current.value?.takeIf { it.workspaceId != wanted }?.disarmArmedForAccountChange()
         env.surfaces.switchTo(wanted)
         val next = wanted?.let(::group)
         _current.value = next

@@ -91,6 +91,8 @@ import com.toptomcruise.missy.v2.designsystem.noOrphan
 /** 測試用：每個 Text 若被截斷就把原文記進來；畫面本身不讀這個值。 */
 val LocalTextOverflowProbe = staticCompositionLocalOf<MutableList<String>?> { null }
 
+internal val LocalArmedStatus = androidx.compose.runtime.compositionLocalOf { false }
+
 @Composable
 fun T1Text(
     text: String,
@@ -142,42 +144,11 @@ fun T1MoreIcon(
 }
 
 @Composable
-fun StatusChip(recording: Boolean) {
-    Row(
-        modifier = Modifier
-            .heightIn(min = MissySizes.minTouch)
-            .padding(horizontal = MissySpacing.x8),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Row(
-            modifier = Modifier
-                .clip(RoundedCornerShape(percent = 50))
-                .background(MissyColors.raised)
-                .border(
-                    1.dp,
-                    if (recording) Color.Transparent else MissyColors.borderSubtle,
-                    RoundedCornerShape(percent = 50),
-                )
-                .padding(horizontal = 10.dp, vertical = 5.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            Box(
-                Modifier
-                    .size(8.dp)
-                    .then(
-                        if (recording) {
-                            Modifier.background(MissyColors.record, CircleShape)
-                        } else {
-                            Modifier.border(MissyBorders.emphasis, MissyColors.textPrimary, CircleShape)
-                        },
-                    ),
-            )
-            T1Text(
-                if (recording) "錄音中" else "待錄",
-                MissyType.label,
-                MissyColors.textPrimary,
-            )
+fun StatusChip(recording: Boolean, armed: Boolean = false, onClick: (() -> Unit)? = null) {
+    Row(Modifier.heightIn(min = MissySizes.minTouch).then(if (onClick != null) Modifier.clickable(role = Role.Button, onClick = onClick) else Modifier).padding(horizontal = MissySpacing.x8).testTag("status-chip"), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.clip(RoundedCornerShape(percent = 50)).background(MissyColors.raised).border(1.dp, when { recording -> Color.Transparent; armed -> MissyColors.textPrimary; else -> MissyColors.borderSubtle }, RoundedCornerShape(percent = 50)).padding(horizontal = 10.dp, vertical = 5.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Box(Modifier.size(8.dp).then(when { recording -> Modifier.background(MissyColors.record, CircleShape); armed -> Modifier.background(MissyColors.textPrimary, CircleShape); else -> Modifier.border(MissyBorders.emphasis, MissyColors.textPrimary, CircleShape) }))
+            T1Text(when { recording -> "錄音中"; armed -> "待錄中"; else -> "待錄" }, MissyType.label, MissyColors.textPrimary)
         }
     }
 }
@@ -191,6 +162,8 @@ fun TopBar(
     onSettings: (() -> Unit)? = null,
     sub: Boolean = false,
     onRecheck: (() -> Unit)? = null,
+    armed: Boolean? = null,
+    onArmed: (() -> Unit)? = null,
 ) {
     Row(
         modifier = Modifier
@@ -219,7 +192,7 @@ fun TopBar(
                     Icon(Icons.Rounded.Refresh, contentDescription = null, tint = MissyColors.textPrimary)
                 }
             }
-            StatusChip(recording)
+            StatusChip(recording, armed ?: LocalArmedStatus.current, onArmed)
             onCalendar?.let {
                 T1IconButton("行事曆", it) {
                     Icon(Icons.Rounded.DateRange, contentDescription = null, tint = MissyColors.textPrimary)

@@ -89,6 +89,7 @@ import com.toptomcruise.missy.v2.designsystem.MissySpacing
 import com.toptomcruise.missy.v2.designsystem.MissyType
 import com.toptomcruise.missy.v2.designsystem.NO_BREAK_SPACE
 import com.toptomcruise.missy.v2.designsystem.PrimaryPillButton
+import com.toptomcruise.missy.v2.designsystem.SmallPillButton
 import com.toptomcruise.missy.v2.designsystem.concentricRadius
 import com.toptomcruise.missy.v2.designsystem.SecondaryPillButton
 import com.toptomcruise.missy.v2.designsystem.metaLine
@@ -151,6 +152,8 @@ fun HomeScreen(
                 title = "下一步",
                 recording = home.recording != null,
                 onSettings = actions::openSettings,
+                armed = ui.armed.enabled,
+                onArmed = actions::openArmedPage,
             )
             Column(
                 Modifier
@@ -162,6 +165,7 @@ fun HomeScreen(
                 verticalArrangement = Arrangement.spacedBy(MissySpacing.x16),
             ) {
                 homeLine(home)?.let { OneLiner(it) }
+                if (home.armedPrompt && home.recording == null && !ui.armed.enabled) ArmedPromptRow(actions)
                 // 錄音入口固定在最上面：草稿、處理中、斷網都不會把它擠掉。
                 RecordingSlot(ui, actions, onRequestMicrophone, onOpenSettings)
                 if (home.processings.isNotEmpty()) {
@@ -319,6 +323,18 @@ fun HomeScreen(
             NotificationOverlay(onOpen = { actions.openDraft(DraftTab.Summary); actions.dismissNotification() })
         }
         HomeSheets(ui, actions, onRequestMicrophone)
+    }
+}
+
+/** A1：未啟用且今天還有沒開始的行程；360dp、130% 字級也維持一行。 */
+@Composable
+private fun ArmedPromptRow(actions: T1Actions) {
+    val shape = RoundedCornerShape(MissyRadii.row)
+    Row(Modifier.fillMaxWidth().heightIn(min = MissySizes.rowMinHeight).border(MissyBorders.glass, MissyColors.borderSubtle, shape).background(MissyColors.raised, shape)
+        .padding(start = MissySpacing.x16, end = MissySpacing.x8, top = MissySpacing.x4, bottom = MissySpacing.x4).testTag("home-armed-prompt"),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(MissySpacing.x8)) {
+        T1Text("今天有行程要勾選", MissyType.body, modifier = Modifier.weight(1f).testTag("home-armed-prompt-text"), maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+        SmallPillButton("啟用待錄", onClick = actions::enableArmed, modifier = Modifier.testTag("home-armed-enable"))
     }
 }
 

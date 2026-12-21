@@ -54,6 +54,7 @@ data class CalendarEvent(
     val cancelled: Boolean = false,
     val declined: Boolean = false,
     val attendees: List<CalendarAttendee> = emptyList(),
+    val recurring: Boolean = false,
 )
 
 interface CalendarSource {
@@ -177,6 +178,7 @@ class CalendarContractReader(private val query: CalendarQuery) : CalendarSource 
                 cancelled = row.cancelled,
                 declined = row.declined,
                 attendees = people.map { CalendarAttendee(it.email, it.name, it.resource) },
+                recurring = row.recurring,
             )
         }
         return events
