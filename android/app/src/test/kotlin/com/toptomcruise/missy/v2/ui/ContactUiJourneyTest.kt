@@ -37,6 +37,7 @@ import com.toptomcruise.missy.v2.data.auth.SessionAccess
 import com.toptomcruise.missy.v2.data.auth.SessionPair
 import com.toptomcruise.missy.v2.data.contact.Contact
 import com.toptomcruise.missy.v2.data.contact.ContactDraft
+import com.toptomcruise.missy.v2.data.contact.ContactMatcher
 import com.toptomcruise.missy.v2.data.contact.ContactStore
 import com.toptomcruise.missy.v2.data.contact.ContactWriteResult
 import com.toptomcruise.missy.v2.data.db.Vault
@@ -675,10 +676,10 @@ class ContactUiJourneyTest {
             ),
         )
         saved(vault.createContact(ContactDraft(name = "別品牌的人", brandIds = listOf(brandLife), email = "other@example.com")))
-        seedDraft(confirmed = true, recipient = Recipient.newBuilder().setName("林彥廷").setEmail("").build())
+        seedDraft(confirmed = true, recipient = Recipient.newBuilder().setName("林彥廷").setEmail("lin@example.com").build())
         openMail()
 
-        awaitText("沒有 Email")
+        assertFalse("原本有 Email 不顯示沒有 Email", textExists("沒有 Email"))
         assertTrue("收件人下方沒有常駐的從聯絡人選", compose.onAllNodesWithTag("letter-open:CONTACT:$letterId").fetchSemanticsNodes().isEmpty())
         assertTrue("收件人下方沒有常駐的直接打字", compose.onAllNodesWithTag("letter-open:DIRECT_TYPING:$letterId").fetchSemanticsNodes().isEmpty())
         clickTag("letter-open:TO:$letterId")
@@ -686,10 +687,11 @@ class ContactUiJourneyTest {
         assertTrue(textExists("陳怡君"))
         assertFalse("選單只列這個品牌", textExists("別品牌的人"))
         clickTag("recipient-row:${chen.id}")
-        awaitPresenter { presenter.ui.value.draft?.letters?.firstOrNull { it.id == letterId }?.to?.firstOrNull()?.email == "chen@qinghe.example" }
+        awaitPresenter { currentRecipients().any { it.email == "chen@qinghe.example" } }
         compose.waitForIdle()
         awaitText("陳怡君 <chen@qinghe.example>")
         assertFalse("有 Email 後沒有 Email chip", textExists("沒有 Email"))
+        assertTrue("原本的收件人還在", currentRecipients().any { it.email == "lin@example.com" })
 
         clock.now += UndoWindow.WINDOW_MS
         runBlocking { repository.flushOnlineLetterActions() }
@@ -704,7 +706,7 @@ class ContactUiJourneyTest {
         compose.waitForIdle()
         compose.onAllNodes(hasSetTextAction())[0].performTextReplacement("direct@example.com")
         clickTag("letter-action:TO:$letterId")
-        awaitPresenter { presenter.ui.value.draft?.letters?.firstOrNull { it.id == letterId }?.to?.firstOrNull()?.email == "direct@example.com" }
+        awaitPresenter { currentRecipients().any { it.email == "direct@example.com" } }
     }
 
     @Test
@@ -732,7 +734,7 @@ class ContactUiJourneyTest {
         network.setOnline(false)
         awaitPresenter { !presenter.ui.value.sync.online }
         clickTag("letter-open:STORE_BACK:$letterId")
-        awaitText("聯絡人已存好，信稿沒有更新。")
+        awaitText("聯絡人已存好，信稿沒有更新，可以再試一次")
         awaitTag("contact-mail-update-failed")
         val savedContact = vault.contact(lin.id)!!
         assertEquals("Email 已存回聯絡人", "lin@qinghe.example", savedContact.email)
@@ -780,7 +782,7 @@ class ContactUiJourneyTest {
         clickTag("letter-open:STORE_BACK:$letterId")
         awaitPresenter {
             presenter.ui.value.mailContacts?.updateFailed == null &&
-                presenter.ui.value.draft?.letters?.firstOrNull { it.id == letterId }?.to?.firstOrNull()?.email == "lin@qinghe.example"
+                currentRecipients().any { it.email == "lin@qinghe.example" }
         }
         compose.waitForIdle()
         awaitText("林彥廷 <lin@qinghe.example>")
@@ -812,6 +814,292 @@ class ContactUiJourneyTest {
         compose.onAllNodes(hasSetTextAction())[0].performTextReplacement("free@example.com")
         clickTag("letter-action:TO:$letterId")
         awaitPresenter { presenter.ui.value.draft?.letters?.firstOrNull { it.id == letterId }?.to?.firstOrNull()?.email == "free@example.com" }
+    }
+
+    // ---------------------------------------------------------------- 10b. 收件人退修（綁定聯絡人、相加不覆蓋）
+
+    @Test
+    fun 補沒有Email收件人的Email只改那一位_其他收件人不動() {
+        // probeWrongTarget
+        seedDeal(dealId, brandId, "晴禾選品", "五店擴點")
+        val jia = saved(vault.createContact(ContactDraft(name = "甲", brandIds = listOf(brandId), email = "a@example.com")))
+        val yi = saved(vault.createContact(ContactDraft(name = "乙", brandIds = listOf(brandId), phone = "0911-000-111")))
+        seedDraft(
+            confirmed = true,
+            recipients = listOf(
+                Recipient.newBuilder().setName("甲").setEmail("a@example.com").build(),
+                Recipient.newBuilder().setName("乙").setEmail("").build(),
+            ),
+        )
+        openMail()
+        awaitText("沒有 Email")
+        setStoreBackEmail("b@example.com")
+        clickTag("letter-open:STORE_BACK:$letterId")
+        awaitPresenter { vault.contact(yi.id)?.email == "b@example.com" && presenter.ui.value.mailContacts?.updateFailed == null }
+        compose.waitForIdle()
+
+        assertEquals("甲不能被改", "a@example.com", vault.contact(jia.id)!!.email)
+        assertEquals("乙存好 Email", "b@example.com", vault.contact(yi.id)!!.email)
+        val recipients = currentRecipients()
+        assertTrue("甲還在名單", recipients.any { it.email == "a@example.com" })
+        assertTrue("乙用新 Email 加進名單", recipients.any { it.name == "乙" && it.email == "b@example.com" })
+        assertTrue("待送不含甲被換掉的 b", recipients.none { it.name == "甲" && it.email == "b@example.com" })
+    }
+
+    @Test
+    fun 待補Email改選別人後丟掉_不會寫進原收件人() {
+        // probeRetryAfterChooseOther
+        seedDeal(dealId, brandId, "晴禾選品", "五店擴點")
+        val jia = saved(vault.createContact(ContactDraft(name = "甲", brandIds = listOf(brandId), phone = "0911-111-111")))
+        saved(vault.createContact(ContactDraft(name = "乙", brandIds = listOf(brandId), phone = "0911-222-222")))
+        val bing = saved(vault.createContact(ContactDraft(name = "丙", brandIds = listOf(brandId), email = "c@example.com")))
+        seedDraft(confirmed = true, recipients = listOf(Recipient.newBuilder().setName("甲").setEmail("").build()))
+        openMail()
+        awaitText("沒有 Email")
+
+        pickContact(jia.id)
+        awaitPresenter { presenter.ui.value.mailContacts?.pendingRecipientName == "甲" }
+        // 改選乙填 b，還沒存就離線改選有 Email 的丙。
+        val yi = vault.allContacts().first { it.name == "乙" }
+        pickContact(yi.id)
+        awaitPresenter { presenter.ui.value.mailContacts?.pendingRecipientName == "乙" }
+        setStoreBackEmail("b@example.com")
+        network.setOnline(false)
+        awaitPresenter { !presenter.ui.value.sync.online }
+        pickContact(bing.id)
+        awaitPresenter { presenter.ui.value.mailContacts?.updateFailed?.contains("信稿沒有更新") == true }
+
+        network.setOnline(true)
+        awaitPresenter { presenter.ui.value.sync.online }
+        presenter.storeBackContactEmail(letterId)
+        compose.waitForIdle()
+        assertNull("打字內容不能跑到甲", vault.contact(jia.id)?.email)
+        assertNull("乙沒有被偷存", vault.contact(yi.id)?.email)
+        assertTrue("丙離線失敗沒進名單", currentRecipients().none { it.email == "c@example.com" })
+    }
+
+    @Test
+    fun 離線存回後重試保留原收件人並加上這一位() {
+        // probeKeepOtherOnRetry
+        seedDeal(dealId, brandId, "晴禾選品", "五店擴點")
+        saved(vault.createContact(ContactDraft(name = "甲", brandIds = listOf(brandId), email = "a@example.com")))
+        val yi = saved(vault.createContact(ContactDraft(name = "乙", brandIds = listOf(brandId), phone = "0911-000-111")))
+        seedDraft(confirmed = true, recipients = listOf(Recipient.newBuilder().setName("甲").setEmail("a@example.com").build()))
+        openMail()
+        pickContact(yi.id)
+        awaitPresenter { presenter.ui.value.mailContacts?.pendingRecipientName == "乙" }
+        setStoreBackEmail("b@example.com")
+        network.setOnline(false)
+        awaitPresenter { !presenter.ui.value.sync.online }
+        clickTag("letter-open:STORE_BACK:$letterId")
+        awaitText("聯絡人已存好，信稿沒有更新，可以再試一次")
+        network.setOnline(true)
+        awaitPresenter { presenter.ui.value.sync.online }
+        clickTag("letter-open:STORE_BACK:$letterId")
+        awaitPresenter { presenter.ui.value.mailContacts?.updateFailed == null && currentRecipients().any { it.email == "b@example.com" } }
+        val emails = currentRecipients().map { it.email.lowercase() }
+        assertEquals(listOf("a@example.com", "b@example.com"), emails)
+    }
+
+    @Test
+    fun 選已在名單的聯絡人不重複也不覆蓋其他人() {
+        // probePickAlreadyPresent
+        seedDeal(dealId, brandId, "晴禾選品", "五店擴點")
+        saved(vault.createContact(ContactDraft(name = "甲", brandIds = listOf(brandId), email = "a@example.com")))
+        val yi = saved(vault.createContact(ContactDraft(name = "乙", brandIds = listOf(brandId), email = "b@example.com")))
+        seedDraft(confirmed = true, recipients = listOf(Recipient.newBuilder().setName("甲").setEmail("a@example.com").build()))
+        openMail()
+        pickContact(yi.id)
+        awaitPresenter { currentRecipients().any { it.email == "b@example.com" } }
+        assertEquals(listOf("a@example.com", "b@example.com"), currentRecipients().map { it.email.lowercase() })
+        clock.now += UndoWindow.WINDOW_MS
+        runBlocking { repository.flushOnlineLetterActions() }
+        compose.waitForIdle()
+        // 再選一次同一個乙：名單已有 b，不再加也不動其他人。
+        pickContact(yi.id)
+        compose.waitForIdle()
+        assertEquals(listOf("a@example.com", "b@example.com"), currentRecipients().map { it.email.lowercase() })
+    }
+
+    @Test
+    fun 補的Email已在名單時不再加第二次() {
+        // probeDuplicateInList
+        seedDeal(dealId, brandId, "晴禾選品", "五店擴點")
+        val jia = saved(vault.createContact(ContactDraft(name = "甲", brandIds = listOf(brandId), phone = "0911-111-111")))
+        seedDraft(
+            confirmed = true,
+            recipients = listOf(
+                Recipient.newBuilder().setName("甲").setEmail("").build(),
+                Recipient.newBuilder().setName("外部").setEmail("a@example.com").build(),
+            ),
+        )
+        openMail()
+        awaitText("沒有 Email")
+        setStoreBackEmail("a@example.com")
+        clickTag("letter-open:STORE_BACK:$letterId")
+        awaitPresenter { vault.contact(jia.id)?.email == "a@example.com" && presenter.ui.value.mailContacts?.updateFailed == null }
+        compose.waitForIdle()
+        val emails = currentRecipients().map { ContactMatcher.normalizeEmail(it.email) }
+        assertEquals("a@example.com 只出現一次", 1, emails.count { it == "a@example.com" })
+        assertTrue("其他收件人還在", currentRecipients().any { it.name == "外部" && it.email == "a@example.com" })
+        assertTrue("原本的甲還在", currentRecipients().any { it.name == "甲" })
+        assertNull("待補 Email 不再留著", presenter.ui.value.mailContacts?.pendingRecipientName)
+    }
+
+    @Test
+    fun 存好聯絡人後重試只重送信稿_不再寫聯絡人() {
+        // probeRetryIsOnlyMail
+        seedDeal(dealId, brandId, "晴禾選品", "五店擴點")
+        val yi = saved(vault.createContact(ContactDraft(name = "乙", brandIds = listOf(brandId), phone = "0911-222-222")))
+        seedDraft(confirmed = true, recipients = listOf(Recipient.newBuilder().setName("甲").setEmail("a@example.com").build()))
+        val store = FaultyStore { repository }
+        injectedStore = store
+        presenter = createPresenter(store)
+        shownPresenter.value = presenter
+        generation++
+        compose.waitForIdle()
+        openMail()
+        pickContact(yi.id)
+        awaitPresenter { presenter.ui.value.mailContacts?.pendingRecipientName == "乙" }
+        setStoreBackEmail("b@example.com")
+        network.setOnline(false)
+        awaitPresenter { !presenter.ui.value.sync.online }
+        clickTag("letter-open:STORE_BACK:$letterId")
+        awaitText("聯絡人已存好，信稿沒有更新，可以再試一次")
+        assertEquals("b@example.com", vault.contact(yi.id)!!.email)
+
+        store.failNextUpdate = true
+        network.setOnline(true)
+        awaitPresenter { presenter.ui.value.sync.online }
+        clickTag("letter-open:STORE_BACK:$letterId")
+        awaitPresenter { presenter.ui.value.mailContacts?.updateFailed == null && currentRecipients().any { it.email == "b@example.com" } }
+        assertTrue("重試不能再呼叫 updateContact", store.failNextUpdate)
+        assertEquals("b@example.com", vault.contact(yi.id)!!.email)
+        assertEquals(listOf("a@example.com", "b@example.com"), currentRecipients().map { it.email.lowercase() })
+    }
+
+    @Test
+    fun 信稿忙碌時存回失敗不亂說沒有網路() {
+        // probeBusy
+        seedDeal(dealId, brandId, "晴禾選品", "五店擴點")
+        val bing = saved(vault.createContact(ContactDraft(name = "丙", brandIds = listOf(brandId), email = "c@example.com")))
+        seedDraft(confirmed = true, recipients = listOf(Recipient.newBuilder().setName("甲").setEmail("a@example.com").build()))
+        openMail()
+        val busyId = presenter.editLetter(letterId, LetterField.LETTER_FIELD_SUBJECT, "忙碌中", emptyList(), 0)
+        assertNotNull("先讓同一封信有進行中的動作", busyId)
+        pickContact(bing.id)
+        awaitPresenter { presenter.ui.value.mailContacts?.updateFailed?.contains("信稿沒有更新") == true }
+        val notice = presenter.ui.value.notice?.message.orEmpty()
+        assertFalse("不能亂說沒有網路：$notice", notice.contains("沒有網路"))
+        assertFalse("畫面也不能說沒有網路", textExists("沒有網路"))
+        assertTrue("失敗時沒有加入", currentRecipients().none { it.email == "c@example.com" })
+    }
+
+    @Test
+    fun Email格式不對不存聯絡人也不改信稿並顯示原因() {
+        // probeInvalidDomain
+        seedDeal(dealId, brandId, "晴禾選品", "五店擴點")
+        val yi = saved(vault.createContact(ContactDraft(name = "乙", brandIds = listOf(brandId), phone = "0911-222-222")))
+        seedDraft(confirmed = true, recipients = listOf(Recipient.newBuilder().setName("甲").setEmail("a@example.com").build()))
+        openMail()
+        pickContact(yi.id)
+        awaitPresenter { presenter.ui.value.mailContacts?.pendingRecipientName == "乙" }
+        setStoreBackEmail("lin@bad")
+        awaitText("Email 格式不對")
+        compose.onAllNodesWithTag("letter-open:STORE_BACK:$letterId")[0].assertIsNotEnabled()
+        presenter.storeBackContactEmail(letterId)
+        compose.waitForIdle()
+        assertNull("不合格不存聯絡人", vault.contact(yi.id)?.email)
+        assertEquals("不改信稿", listOf("a@example.com"), currentRecipients().map { it.email })
+        awaitText("Email 格式不對")
+    }
+
+    @Test
+    fun 本機存聯絡人失敗照實說沒有存好聯絡人() {
+        // probeInvalidReason
+        seedDeal(dealId, brandId, "晴禾選品", "五店擴點")
+        val yi = saved(vault.createContact(ContactDraft(name = "乙", brandIds = listOf(brandId), phone = "0911-222-222")))
+        seedDraft(confirmed = true, recipients = listOf(Recipient.newBuilder().setName("甲").setEmail("a@example.com").build()))
+        val store = FaultyStore { repository }
+        injectedStore = store
+        presenter = createPresenter(store)
+        shownPresenter.value = presenter
+        generation++
+        compose.waitForIdle()
+        openMail()
+        pickContact(yi.id)
+        awaitPresenter { presenter.ui.value.mailContacts?.pendingRecipientName == "乙" }
+        setStoreBackEmail("b@example.com")
+        store.failNextUpdate = true
+        clickTag("letter-open:STORE_BACK:$letterId")
+        awaitText("沒有存好聯絡人")
+        assertNull("失敗時聯絡人沒有被寫入", vault.contact(yi.id)?.email)
+        assertEquals("失敗時不改信稿", listOf("a@example.com"), currentRecipients().map { it.email })
+        assertTrue("輸入內容還在", editableTexts().contains("b@example.com"))
+    }
+
+    @Test
+    fun 離開信稿或關面板後待補Email清空且面板關著() {
+        // probeLeave
+        seedDeal(dealId, brandId, "晴禾選品", "五店擴點")
+        saved(vault.createContact(ContactDraft(name = "甲", brandIds = listOf(brandId), email = "a@example.com")))
+        val yi = saved(vault.createContact(ContactDraft(name = "乙", brandIds = listOf(brandId), phone = "0911-222-222")))
+        seedDraft(confirmed = true, recipients = listOf(Recipient.newBuilder().setName("甲").setEmail("a@example.com").build()))
+        openMail()
+
+        pickContact(yi.id)
+        awaitPresenter { presenter.ui.value.mailContacts?.pendingRecipientName == "乙" }
+        setStoreBackEmail("private@")
+        assertTrue("打字有進輸入框", editableTexts().contains("private@"))
+        presenter.openMailRecipientPicker(letterId)
+        awaitTag("recipient-direct")
+        presenter.dismissMailRecipientPicker()
+        awaitPresenter { presenter.ui.value.mailContacts?.pendingRecipientName == null }
+        compose.waitForIdle()
+        assertTrue("關面板後輸入框消失", compose.onAllNodesWithTag("contact-store-email").fetchSemanticsNodes().isEmpty())
+        assertEquals("", presenter.ui.value.mailContacts?.emailDraft.orEmpty())
+        assertTrue("關面板後面板關著", presenter.ui.value.mailContacts?.pickerOpen == false)
+
+        pickContact(yi.id)
+        awaitPresenter { presenter.ui.value.mailContacts?.pendingRecipientName == "乙" }
+        setStoreBackEmail("private@")
+        presenter.backHome()
+        awaitPresenter { presenter.ui.value.screen == T1Screen.Home }
+        openMail()
+        compose.waitForIdle()
+        val after = presenter.ui.value.mailContacts
+        assertEquals("回來輸入框是空的", "", after?.emailDraft.orEmpty())
+        assertNull("待補 Email 丟掉", after?.pendingRecipientName)
+        assertFalse("不再顯示沒有 Email", after?.recipientNoEmail == true)
+        assertTrue("回來面板關著", after?.pickerOpen == false)
+        assertTrue("回來沒有輸入框", compose.onAllNodesWithTag("contact-store-email").fetchSemanticsNodes().isEmpty())
+    }
+
+    @Test
+    fun 任意既有收件人名單加任一位後原本每個人都在且沒有重複Email() {
+        val rng = java.util.Random(230_2026L)
+        repeat(300) {
+            val size = rng.nextInt(6)
+            val unique = mutableSetOf<String>()
+            val existing = mutableListOf<Recipient>()
+            while (existing.size < size) {
+                val email = "user${rng.nextInt(20)}@${if (rng.nextBoolean()) "example.com" else "qinghe.example"}"
+                if (!unique.add(email.lowercase())) continue
+                existing += Recipient.newBuilder().setName("C${existing.size}").setEmail(email).build()
+            }
+            val nextEmail = if (existing.isNotEmpty() && rng.nextBoolean()) {
+                val chosen = existing[rng.nextInt(existing.size)].email
+                if (rng.nextBoolean()) chosen.uppercase() else chosen
+            } else {
+                "new${rng.nextInt(50)}@example.com"
+            }
+            val before = existing.toList()
+            val after = addMailRecipient(existing, "新聯絡人", nextEmail)
+            for (person in before) assertTrue("原本的人還在: $person", after.contains(person))
+            val normalized = after.map { ContactMatcher.normalizeEmail(it.email) }
+            assertEquals("沒有重複 Email: $after", normalized.size, normalized.toSet().size)
+            assertTrue("新 Email 有加到或在原本名單", normalized.contains(ContactMatcher.normalizeEmail(nextEmail)))
+        }
     }
 
     // ---------------------------------------------------------------- 11. 外部換頁與登出清草稿（退修）
@@ -1102,7 +1390,9 @@ class ContactUiJourneyTest {
         vault.saveDeal(deal)
     }
 
-    private fun seedDraft(confirmed: Boolean, recipient: Recipient) {
+    private fun seedDraft(confirmed: Boolean, recipient: Recipient) = seedDraft(confirmed, listOf(recipient))
+
+    private fun seedDraft(confirmed: Boolean, recipients: List<Recipient>) {
         val base = dealLabelDraft(
             draftId = draftId,
             dealId = if (confirmed) dealId else "",
@@ -1119,11 +1409,27 @@ class ContactUiJourneyTest {
             .setRevision(1)
             .setSubject("五店導入後續安排")
             .addParagraphs(letterParagraph { text = "林經理，您好：" })
-            .addTo(recipient)
+            .addAllTo(recipients)
             .build()
         val draft = base.toBuilder().clearLetters().addLetters(letter).build()
         vault.saveDraft(draft)
         api.draft = draft
+    }
+
+    private fun currentRecipients(): List<Recipient> =
+        presenter.ui.value.draft?.letters?.firstOrNull { it.id == letterId }?.to.orEmpty()
+
+    private fun pickContact(contactId: String) {
+        clickTag("letter-open:TO:$letterId")
+        awaitTag("recipient-row:$contactId")
+        clickTag("recipient-row:$contactId")
+        compose.waitForIdle()
+    }
+
+    private fun setStoreBackEmail(text: String) {
+        awaitTag("contact-store-email")
+        compose.onAllNodes(hasSetTextAction())[0].performTextReplacement(text)
+        compose.waitForIdle()
     }
 
     private fun openDeal() {

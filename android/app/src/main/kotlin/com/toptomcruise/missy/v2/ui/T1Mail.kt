@@ -381,6 +381,9 @@ private fun ContactMailExtras(
                     )
                 },
             )
+            mail.emailError?.let { error ->
+                Meta(error, color = MissyColors.highlighterText, modifier = Modifier.testTag("contact-email-error"))
+            }
         }
         failure?.let { message ->
             Meta(message, color = MissyColors.highlighterText, modifier = Modifier.testTag("contact-mail-update-failed"))
@@ -401,7 +404,7 @@ private fun RecipientPickerSheet(
         Column(Modifier.fillMaxWidth()) {
             if (mail.contacts.isEmpty()) Meta("這個品牌還沒有聯絡人")
             mail.contacts.forEach { contact ->
-                val selected = contact.id == mail.recipientContactId
+                val selected = contact.id == mail.recipientContactId || contact.id in mail.selectedContactIds
                 Row(
                     Modifier
                         .fillMaxWidth()

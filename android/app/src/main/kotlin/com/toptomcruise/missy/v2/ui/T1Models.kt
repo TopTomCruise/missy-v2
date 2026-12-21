@@ -471,8 +471,12 @@ data class MailContactsView(
     val pickerOpen: Boolean = false,
     val emailDraft: String = "",
     val updateFailed: String? = null,
-    /** 從選單選到還沒有 Email 的聯絡人，先只停在表單；按「存回」才同時寫進信稿。 */
+    /** 待補 Email 綁定的聯絡人姓名；輸入框只屬於這一位。 */
     val pendingRecipientName: String? = null,
+    /** 待補 Email 格式不合格時的欄位下方提示。 */
+    val emailError: String? = null,
+    /** 目前已在收件人名單裡的品牌聯絡人（用於選單勾選）。 */
+    val selectedContactIds: Set<String> = emptySet(),
 )
 
 data class DraftView(

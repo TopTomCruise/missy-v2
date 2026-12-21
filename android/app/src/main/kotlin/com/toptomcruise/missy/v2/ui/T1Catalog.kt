@@ -754,7 +754,7 @@ private fun mailContactsFixture(id: T1StateId): MailContactsView? = when (id) {
     T1StateId.K15 -> MailContactsView(
         letterId = "letter_email", brandId = "brand_qinghe", brandName = "晴禾選品",
         contacts = listOf(catalogLinNoEmail, catalogChen), recipientContactId = "contact_lin", recipientNoEmail = true,
-        emailDraft = "lin@qinghe.example", updateFailed = "聯絡人已存好，信稿沒有更新。",
+        emailDraft = "lin@qinghe.example", updateFailed = "聯絡人已存好，信稿沒有更新，可以再試一次",
     )
     else -> null
 }

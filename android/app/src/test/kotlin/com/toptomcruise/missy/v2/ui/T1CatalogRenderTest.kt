@@ -209,7 +209,7 @@ class T1CatalogRenderTest {
         T1StateId.K12 -> "沒有 Email"
         T1StateId.K13 -> "選收件人"
         T1StateId.K14 -> "lin@qinghe.example"
-        T1StateId.K15 -> "聯絡人已存好，信稿沒有更新。"
+        T1StateId.K15 -> "聯絡人已存好，信稿沒有更新，可以再試一次"
     }
 
     private fun markerMatcher(marker: String): SemanticsMatcher =
