@@ -22,13 +22,13 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
-/** 目前 main 是第 8 版（含 meeting_label）；待錄只多用既有的 local_setting，不升版、也不動既有資料。 */
+/** 目前 main 是第 10 版（含 meeting_label 與後續遷移）；待錄只多用既有的 local_setting，不升版、也不動既有資料。 */
 class ArmedVaultUpgradeTest {
     private val clock = FixedClock(1_700_000_000_000L)
     private val taipei = ZoneId.of("Asia/Taipei")
 
     @Test
-    fun `目前 main 第 8 版資料庫開待錄，既有錄音草稿待辦案子聯絡人行事曆全不變`() {
+    fun `目前 main 第 10 版資料庫開待錄，既有錄音草稿待辦案子聯絡人行事曆全不變`() {
         Class.forName("org.sqlite.JDBC")
         val driver = JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY)
         MissyDatabase.Schema.create(driver).value
@@ -61,9 +61,9 @@ class ArmedVaultUpgradeTest {
         )
         val event = CalendarEvent("work", "ev1", 0, "升級前的行程", started + 1_000, started + 2_000, false)
         CalendarStore(vault).saveSuccess(mapOf("work" to CalendarSourceIdentity("tom@example.invalid", "com.google", null)), emptyList(), listOf(event), started)
-        assertEquals(8, MissyDatabase.Schema.version, "這張不升 schema 版本")
+        assertEquals(10, MissyDatabase.Schema.version, "這張不升 schema 版本")
 
-        // 模擬目前 main 第 8 版資料庫直接開新版本（版本相同，遷移是 no-op）。
+        // 模擬目前 main 第 8 版資料庫升級到現在版本（8→10 遷移後既有資料不變）。
         driver.execute(null, "PRAGMA user_version = 8", 0)
         MissyDatabase.Schema.migrate(driver, 8, MissyDatabase.Schema.version).value
 
