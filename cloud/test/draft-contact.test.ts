@@ -400,3 +400,205 @@ describe("會後草稿讀聯絡人（票 #294）", () => {
     expect(retried.body.letters[0]?.to).toEqual([{ name: "Tom 指定的人", email: "picked@qinghe.example" }]);
   });
 });
+
+type Recipients = { readonly name?: string; readonly email?: string }[];
+type MailLetter = { letterId: string; revision: string; to?: Recipients; cc?: Recipients; bcc?: Recipients };
+
+async function reassign(app: App, token: string, workspace: string, draftId: string, brandId: string): Promise<void> {
+  mutationCounter += 1;
+  const current = await call<DraftJson>(app, "GET", `/v1/drafts/${draftId}`, { token });
+  const result = await call<{ receipt?: { status?: string } }>(app, "POST", `/v1/drafts/${draftId}/brand-assignments`, {
+    token,
+    json: {
+      mutation: {
+        workspace_id: workspace,
+        client_mutation_id: `cm_rebrand_${mutationCounter}`,
+        entity_id: draftId,
+        base_revision: String(current.body.revision),
+      },
+      target: brandId === "" ? "BRAND_ASSIGNMENT_TARGET_NEW_BRAND" : "BRAND_ASSIGNMENT_TARGET_EXISTING_BRAND",
+      brand_id: brandId,
+      display_name: brandId === "" ? `新品牌${mutationCounter}` : "",
+    },
+  });
+  expect(result.body.receipt?.status).toBe("RECEIPT_STATUS_APPLIED");
+}
+
+async function tomSets(app: App, token: string, workspace: string, letter: MailLetter, field: "TO" | "CC", recipients: Recipients) {
+  mutationCounter += 1;
+  const edited = await call(app, "POST", `/v1/letters/${letter.letterId}/edits`, {
+    token,
+    json: {
+      mutation: {
+        workspace_id: workspace,
+        client_mutation_id: `cm_tom_${mutationCounter}`,
+        entity_id: letter.letterId,
+        base_revision: letter.revision,
+      },
+      field: `LETTER_FIELD_${field}`,
+      recipients,
+    },
+  });
+  expect(edited.status).toBe(200);
+}
+
+async function lettersOf(app: App, token: string, draftId: string): Promise<MailLetter[]> {
+  const result = await call<DraftJson>(app, "GET", `/v1/drafts/${draftId}`, { token });
+  return result.body.letters as unknown as MailLetter[];
+}
+
+describe("改選品牌重算收件人（票 #314）", () => {
+  beforeEach(resetGlobalUsage);
+
+  it("不屬於新品牌的：清掉 Email、留姓名；兩邊都屬於的保留", async () => {
+    const workspace = uniqueWorkspace();
+    const token = await tokenFor(workspace);
+    let ids: string[] = [];
+    const app = upstreamApp(() => ({
+      ...modelDraft([]),
+      letters: [
+        {
+          channel: "email",
+          subject: "下週三對欄位",
+          to: [{ contactId: ids[0] }, { contactId: ids[1] }],
+          cc: [{ contactId: ids[0] }],
+          bcc: [{ contactId: ids[0] }],
+          paragraphs: [{ text: "下週三再對一次欄位。" }],
+        },
+        { channel: "line", subject: "", to: [{ contactId: ids[1] }], paragraphs: [{ text: "下週三見。" }] },
+      ],
+    }));
+    const wrong = await addBrand(app, token, "猜錯的品牌");
+    const right = await addBrand(app, token, "正確的品牌");
+    ids = [
+      await addContact(app, token, workspace, { name: "林玉芬", email: "yufen@wrong.example", brandIds: [wrong] }),
+      await addContact(app, token, workspace, { name: "王小明", email: "ming@both.example", brandIds: [wrong, right] }),
+    ];
+    await addContact(app, token, workspace, { name: "陳大同", email: "datong@right.example", brandIds: [right] });
+    const draft = await draftFor(app, token, "rec_rebrand_clear", wrong);
+
+    await reassign(app, token, workspace, draft.draftId, right);
+
+    const letters = await lettersOf(app, token, draft.draftId);
+    expect(letters[0]?.to).toEqual([{ name: "林玉芬" }, { name: "王小明", email: "ming@both.example" }]);
+    expect(letters[0]?.cc).toEqual([{ name: "林玉芬" }]);
+    expect(letters[0]?.bcc).toEqual([{ name: "林玉芬" }]);
+    // 有改的信版號前進（手機才會換成雲端版），沒改的不動（手機上待送的改字不會被擋）。
+    expect(letters.map((letter) => letter.revision)).toEqual(["2", "1"]);
+  });
+
+  it("Tom 改過的收件人欄位整欄不動，沒改過的照樣重算", async () => {
+    const workspace = uniqueWorkspace();
+    const token = await tokenFor(workspace);
+    let lin = "";
+    const app = upstreamApp(() => ({
+      ...modelDraft([]),
+      letters: [
+        { channel: "email", subject: "下週三對欄位", cc: [{ contactId: lin }], paragraphs: [{ text: "下週三再對一次欄位。" }] },
+      ],
+    }));
+    const wrong = await addBrand(app, token, "猜錯的品牌");
+    const right = await addBrand(app, token, "正確的品牌");
+    lin = await addContact(app, token, workspace, { name: "林玉芬", email: "yufen@wrong.example", brandIds: [wrong] });
+    const draft = await draftFor(app, token, "rec_rebrand_human", wrong);
+    const [letter] = await lettersOf(app, token, draft.draftId);
+    if (letter === undefined) throw new Error("沒有信稿");
+    const picked = [{ name: "Tom 指定的人", email: "picked@anywhere.example" }];
+    await tomSets(app, token, workspace, letter, "TO", picked);
+
+    await reassign(app, token, workspace, draft.draftId, right);
+
+    const [after] = await lettersOf(app, token, draft.draftId);
+    expect(after?.to).toEqual(picked);
+    expect(after?.cc).toEqual([{ name: "林玉芬" }]);
+  });
+
+  it("同一位聯絡人在同一欄只留一項", async () => {
+    const workspace = uniqueWorkspace();
+    const token = await tokenFor(workspace);
+    let lin = "";
+    const app = upstreamApp(() => modelDraft([{ contactId: lin, name: "林經理" }, { contactId: lin, name: "玉芬" }]));
+    lin = await addContact(app, token, workspace, { name: "林玉芬", email: "yufen@qinghe.example" });
+
+    const draft = await draftFor(app, token, "rec_contact_twice", BRAND_QINGHE);
+
+    expect(draft.letters[0]?.to).toEqual([{ name: "林玉芬", email: "yufen@qinghe.example" }]);
+  });
+
+  it("聯絡人沒有姓名：用模型聽到的稱呼", async () => {
+    const workspace = uniqueWorkspace();
+    const token = await tokenFor(workspace);
+    let mail = "";
+    const app = upstreamApp(() => modelDraft([{ contactId: mail, name: "張副理" }]));
+    mail = await addContact(app, token, workspace, { email: "service@qinghe.example" });
+
+    const draft = await draftFor(app, token, "rec_contact_heard", BRAND_QINGHE);
+
+    expect(draft.letters[0]?.to).toEqual([{ name: "張副理", email: "service@qinghe.example" }]);
+  });
+
+  it("不管品牌改選幾次：沒被 Tom 改過的收件人，Email 一定是目前品牌仍在的聯絡人，否則空著（固定種子）", async () => {
+    const contact = fc.record({
+      brands: fc.uniqueArray(fc.constantFrom(0, 1, 2), { minLength: 1, maxLength: 3 }),
+      hasEmail: fc.boolean(),
+      deletedLater: fc.boolean(),
+    });
+    const step = fc.record({
+      brand: fc.constantFrom(0, 1, 2, "new" as const),
+      tomEditsCc: fc.boolean(),
+    });
+    await fc.assert(
+      fc.asyncProperty(fc.array(contact, { minLength: 1, maxLength: 4 }), fc.array(step, { minLength: 1, maxLength: 4 }), async (people, steps) => {
+        await resetGlobalUsage();
+        const workspace = uniqueWorkspace();
+        const token = await tokenFor(workspace);
+        let ids: string[] = [];
+        const app = upstreamApp(() => ({
+          ...modelDraft([]),
+          letters: [
+            {
+              channel: "email",
+              subject: "下週三對欄位",
+              to: ids.map((contactId) => ({ contactId })),
+              cc: ids.map((contactId) => ({ contactId })),
+              paragraphs: [{ text: "下週三再對一次欄位。" }],
+            },
+          ],
+        }));
+        const brands = [await addBrand(app, token, "甲"), await addBrand(app, token, "乙"), await addBrand(app, token, "丙")];
+        const rows: { id: string; email: string; brandIds: string[]; deleted: boolean }[] = [];
+        for (const [index, person] of people.entries()) {
+          const email = person.hasEmail ? `p${index}@rebrand.example` : "";
+          const brandIds = person.brands.map((brand) => brands[brand] ?? "");
+          const id = await addContact(app, token, workspace, { name: `窗口${index}`, email, brandIds });
+          rows.push({ id, email, brandIds, deleted: person.deletedLater });
+        }
+        ids = rows.map((row) => row.id);
+        const draft = await draftFor(app, token, "rec_rebrand_property", brands[0] ?? "");
+        await runInDurableObject(env.WORKSPACE.get(env.WORKSPACE.idFromName(workspace)), (_instance, state) => {
+          for (const row of rows) {
+            if (row.deleted) state.storage.sql.exec("UPDATE contact SET state = 2 WHERE contact_id = ?", row.id);
+          }
+        });
+
+        let tomCc: Recipients | null = null;
+        for (const [index, next] of steps.entries()) {
+          await reassign(app, token, workspace, draft.draftId, next.brand === "new" ? "" : (brands[next.brand] ?? ""));
+          const current = (await call<DraftJson>(app, "GET", `/v1/drafts/${draft.draftId}`, { token })).body.brandId ?? "";
+          const allowed = new Set(rows.filter((row) => !row.deleted && row.brandIds.includes(current)).map((row) => row.email));
+          const [letter] = await lettersOf(app, token, draft.draftId);
+          for (const recipient of [...(letter?.to ?? []), ...(tomCc === null ? (letter?.cc ?? []) : [])]) {
+            expect(recipient.email === undefined || allowed.has(recipient.email)).toBe(true);
+            expect(recipient.name).toMatch(/^窗口/);
+          }
+          if (tomCc !== null) expect(letter?.cc).toEqual(tomCc);
+          if (next.tomEditsCc && letter !== undefined) {
+            tomCc = [{ name: "Tom 指定的人", email: `tom${index}@anywhere.example` }];
+            await tomSets(app, token, workspace, letter, "CC", tomCc);
+          }
+        }
+      }),
+      { seed: 314, numRuns: 25 },
+    );
+  }, 60_000);
+});

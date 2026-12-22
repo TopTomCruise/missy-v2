@@ -16,6 +16,7 @@ import com.toptomcruise.missy.v2.DealList
 import com.toptomcruise.missy.v2.DealMutationResult
 import com.toptomcruise.missy.v2.DealSnapshot
 import com.toptomcruise.missy.v2.Draft
+import com.toptomcruise.missy.v2.Letter
 import com.toptomcruise.missy.v2.DraftAssignmentSource
 import com.toptomcruise.missy.v2.DraftAssignmentStatus
 import com.toptomcruise.missy.v2.DraftAssignmentTarget
@@ -91,6 +92,8 @@ class DealFakeCloud(
     /** 雲端套用了，但回應在網路途中掉了：照樣生效，這一台收不到。 */
     var dropNextBrandAssignmentResponse = false
     var offline = false
+    /** 雲端改選品牌時在同一個交易裡改掉的信稿（票 #314）；預設不動。 */
+    var refitLetter: (Letter) -> Letter = { it }
 
     /** 先套用或決定衝突，再把回應卡在這裡（模擬晚到的回執）。 */
     var returnGate: CompletableDeferred<Unit>? = null
@@ -439,6 +442,7 @@ class DealFakeCloud(
         if (movedFacts !== draft.brandFactsList) {
             updatedDraft.clearBrandFacts().addAllBrandFacts(movedFacts)
         }
+        updatedDraft.clearLetters().addAllLetters(draft.lettersList.map(refitLetter))
         serverDrafts[draftId] = updatedDraft.build()
         val result = BrandAssignmentResult.newBuilder()
             .setReceipt(
