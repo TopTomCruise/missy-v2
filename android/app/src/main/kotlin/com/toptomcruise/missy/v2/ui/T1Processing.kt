@@ -203,10 +203,13 @@ fun ProcessingScreen(ui: T1Ui, actions: T1Actions) {
                     )
                 }
                 Spacer(Modifier.height(MissySpacing.x16))
-                PeekCard(ui, transcribed, actions)
-                if (!transcribed && hasTranscript) {
+                if (!transcribed) PeekCard(ui)
+                // 上面已經有「看逐字稿」或「打開草稿」時不再放第二個入口。
+                val hasOtherEntry = cloudFailed || processing.phase == ProcessingPhases.Quota ||
+                    (processing.phase == ProcessingPhases.Ready && processing.draftId != null)
+                if (hasTranscript && !(transcribed && hasOtherEntry)) {
                     SecondaryPillButton(
-                        "看已轉好的逐字稿",
+                        if (transcribed) "看逐字稿" else "看已轉好的逐字稿",
                         onClick = { actions.openTranscript(processing.recordingId) },
                         modifier = Modifier.fillMaxWidth(),
                         fill = true,
@@ -445,7 +448,7 @@ private fun StepWave(done: Boolean) {
 }
 
 @Composable
-private fun PeekCard(ui: T1Ui, transcribed: Boolean, actions: T1Actions) {
+private fun PeekCard(ui: T1Ui) {
     val transcript = ui.transcript
     if (transcript == null || transcript.lines.isEmpty()) return
     Column(
@@ -456,20 +459,11 @@ private fun PeekCard(ui: T1Ui, transcribed: Boolean, actions: T1Actions) {
             .padding(MissySpacing.x12),
         verticalArrangement = Arrangement.spacedBy(MissySpacing.x8),
     ) {
-        if (transcribed) {
-            T1Text("Missy 標出的客戶原話", MissyType.label)
+        T1Text("已轉好的逐字稿", MissyType.label)
+        transcript.lines.take(3).forEach { line ->
             Row(horizontalArrangement = Arrangement.spacedBy(MissySpacing.x8)) {
-                transcript.lines.take(3).forEach { line ->
-                    TimecodeChip(line.timecode) { actions.openTranscript(transcript.recordingId) }
-                }
-            }
-        } else {
-            T1Text("已轉好的逐字稿", MissyType.label)
-            transcript.lines.take(3).forEach { line ->
-                Row(horizontalArrangement = Arrangement.spacedBy(MissySpacing.x8)) {
-                    T1Text(line.timecode, MissyType.meta, MissyColors.pen)
-                    Body(line.text)
-                }
+                T1Text(line.timecode, MissyType.meta, MissyColors.pen)
+                Body(line.text)
             }
         }
     }
