@@ -1551,6 +1551,7 @@ class DraftEditor(
         }
         // 同一個 id 重試成功：本機稿是這一筆的，收掉；換新 id 的成功由 restart 自己清。
         if (retried && before != null) clearLetterDraftFor(before)
+        if (retried) scheduleQueuedLetterEdits()
         onlineLetters.byId(clientMutationId)?.let { action ->
             if (action.phase == OnlineActionPhase.FAILED && !action.needsRefresh) {
                 unmarkRefreshAfterRetryableFailure(action.draftId)
