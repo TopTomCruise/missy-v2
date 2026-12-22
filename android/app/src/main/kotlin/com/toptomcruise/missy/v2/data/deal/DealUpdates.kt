@@ -75,9 +75,11 @@ data class DealUpdateOverlayItem(
     val dueDate: String = "",
 )
 
+/** 套用中的項目與上次沒套用的清單一起讀出來，畫面不會拿到不同時點的兩份（票 #328）。 */
 data class DealUpdateOverlay(
     val pending: List<DealUpdateOverlayItem>,
     val freshClosedTodoIds: Set<String>,
+    val skipped: List<DealUpdateSkippedItem>,
 )
 
 data class DealUpdateSkippedItem(
@@ -178,7 +180,8 @@ internal class DealUpdates(
 
     fun skipped(dealId: String): List<DealUpdateSkippedItem> = synchronized(lock) { skippedByDeal[dealId].orEmpty() }
 
-    fun overlay(dealId: String): DealUpdateOverlay {
+    fun overlay(dealId: String): DealUpdateOverlay = applyActions.locked {
+        val skippedNow = skipped(dealId)
         val fresh = synchronized(lock) { freshClosedTodoIds.toSet() }
         val pending = mutableListOf<DealUpdateOverlayItem>()
         for (action in applyActions.all(dealId).filter { it.showsTarget }) {
@@ -214,7 +217,7 @@ internal class DealUpdates(
                 }
             }
         }
-        return DealUpdateOverlay(pending, fresh)
+        DealUpdateOverlay(pending, fresh, skippedNow)
     }
 
     fun startApply(suggestionId: String, onlineNow: Boolean): String? {
@@ -355,62 +358,65 @@ internal class DealUpdates(
         val appliedClose = applied.itemsList.filter { it.applied }.mapNotNull { itemResult ->
             itemOf(itemResult, action)?.takeIf { it.hasCloseTodo() }?.closeTodo?.todoId
         }.toSet()
-        synchronized(lock) {
-            // 蓋過 800ms 章並收成收據後，套用成功回來不可再把已套用的項目塞回 freshClosedTodoIds 重蓋第二次章；
-            // 只清掉這次沒套用的目標，有套用的留在原狀（還沒被 consumeStamp 消費的就繼續蓋到 800ms）。
-            freshClosedTodoIds.removeAll(action.closeTargets.toSet() - appliedClose)
-            skippedByDeal[action.dealId] = applied.itemsList.mapNotNull { itemResult ->
-                if (itemResult.applied) return@mapNotNull null
-                val item = itemOf(itemResult, action) ?: return@mapNotNull null
-                val kind: DealUpdateOverlayKind
-                val targetId: String
-                val quote: String
-                when {
-                    item.hasReplaceFact() -> {
-                        kind = DealUpdateOverlayKind.REPLACE_FACT
-                        targetId = item.replaceFact.factId
-                        quote = item.replaceFact.quote
+        // 寫「沒套用」清單與撤掉套用中項目是同一步，overlay() 只會看到前或後（票 #328）。
+        applyActions.locked {
+            synchronized(lock) {
+                // 蓋過 800ms 章並收成收據後，套用成功回來不可再把已套用的項目塞回 freshClosedTodoIds 重蓋第二次章；
+                // 只清掉這次沒套用的目標，有套用的留在原狀（還沒被 consumeStamp 消費的就繼續蓋到 800ms）。
+                freshClosedTodoIds.removeAll(action.closeTargets.toSet() - appliedClose)
+                skippedByDeal[action.dealId] = applied.itemsList.mapNotNull { itemResult ->
+                    if (itemResult.applied) return@mapNotNull null
+                    val item = itemOf(itemResult, action) ?: return@mapNotNull null
+                    val kind: DealUpdateOverlayKind
+                    val targetId: String
+                    val quote: String
+                    when {
+                        item.hasReplaceFact() -> {
+                            kind = DealUpdateOverlayKind.REPLACE_FACT
+                            targetId = item.replaceFact.factId
+                            quote = item.replaceFact.quote
+                        }
+                        item.hasCloseTodo() -> {
+                            kind = DealUpdateOverlayKind.CLOSE_TODO
+                            targetId = item.closeTodo.todoId
+                            quote = item.closeTodo.quote
+                        }
+                        item.hasAddTodo() -> {
+                            kind = DealUpdateOverlayKind.ADD_TODO
+                            targetId = ""
+                            quote = item.addTodo.quote
+                        }
+                        item.hasAnswerPending() -> {
+                            kind = DealUpdateOverlayKind.ANSWER_PENDING
+                            targetId = item.answerPending.pendingId
+                            quote = item.answerPending.quote
+                        }
+                        item.hasUpdateTodo() -> {
+                            kind = DealUpdateOverlayKind.UPDATE_TODO
+                            targetId = item.updateTodo.todoId
+                            quote = item.updateTodo.quote
+                        }
+                        item.hasReviseLetter() -> {
+                            kind = DealUpdateOverlayKind.REVISE_LETTER
+                            targetId = item.reviseLetter.letterId
+                            quote = item.reviseLetter.quote
+                        }
+                        item.hasRenameBrand() -> {
+                            kind = DealUpdateOverlayKind.RENAME_BRAND
+                            targetId = item.renameBrand.brandId
+                            quote = item.renameBrand.quote
+                        }
+                        else -> {
+                            kind = DealUpdateOverlayKind.ADD_FACT
+                            targetId = ""
+                            quote = item.addFact.quote
+                        }
                     }
-                    item.hasCloseTodo() -> {
-                        kind = DealUpdateOverlayKind.CLOSE_TODO
-                        targetId = item.closeTodo.todoId
-                        quote = item.closeTodo.quote
-                    }
-                    item.hasAddTodo() -> {
-                        kind = DealUpdateOverlayKind.ADD_TODO
-                        targetId = ""
-                        quote = item.addTodo.quote
-                    }
-                    item.hasAnswerPending() -> {
-                        kind = DealUpdateOverlayKind.ANSWER_PENDING
-                        targetId = item.answerPending.pendingId
-                        quote = item.answerPending.quote
-                    }
-                    item.hasUpdateTodo() -> {
-                        kind = DealUpdateOverlayKind.UPDATE_TODO
-                        targetId = item.updateTodo.todoId
-                        quote = item.updateTodo.quote
-                    }
-                    item.hasReviseLetter() -> {
-                        kind = DealUpdateOverlayKind.REVISE_LETTER
-                        targetId = item.reviseLetter.letterId
-                        quote = item.reviseLetter.quote
-                    }
-                    item.hasRenameBrand() -> {
-                        kind = DealUpdateOverlayKind.RENAME_BRAND
-                        targetId = item.renameBrand.brandId
-                        quote = item.renameBrand.quote
-                    }
-                    else -> {
-                        kind = DealUpdateOverlayKind.ADD_FACT
-                        targetId = ""
-                        quote = item.addFact.quote
-                    }
+                    DealUpdateSkippedItem(kind, targetId, quote, itemResult.reason)
                 }
-                DealUpdateSkippedItem(kind, targetId, quote, itemResult.reason)
             }
+            applyActions.forget(action)
         }
-        applyActions.forget(action)
         onChanged()
         return OnlineSendResult(OnlineSendOutcome.APPLIED, receipt)
     }

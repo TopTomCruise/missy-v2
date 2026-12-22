@@ -262,6 +262,8 @@ data class DealSummaryUi(
     /** 最新事實：已確認與客戶希望各自一筆，順序照雲端（先寫入的先列）。 */
     val facts: List<DealFactUi>,
     val todos: List<DealTodoUi>,
+    /** 更新狀況上次沒套用的項目；跟 [facts] 是同一次投影，不可另外從記憶體讀（票 #328）。 */
+    val updateSkipped: List<com.toptomcruise.missy.v2.data.deal.DealUpdateSkippedItem> = emptyList(),
 )
 
 /**
