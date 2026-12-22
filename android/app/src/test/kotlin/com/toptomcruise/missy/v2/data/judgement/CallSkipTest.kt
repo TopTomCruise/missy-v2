@@ -20,6 +20,7 @@ import com.toptomcruise.missy.v2.data.state.skippedCalls
 import com.toptomcruise.missy.v2.data.testVault
 import com.toptomcruise.missy.v2.data.upload.ProcessOutcome
 import com.toptomcruise.missy.v2.data.upload.ProcessingCoordinator
+import com.toptomcruise.missy.v2.data.upload.RetentionCleanup
 import com.toptomcruise.missy.v2.data.upload.SegmentUploader
 import com.toptomcruise.missy.v2.recordingSegment
 import com.toptomcruise.missy.v2.segmentUploadResponse
@@ -394,6 +395,46 @@ class CallSkipTest {
         val month = skippedCalls(vault, clock.now, TAIPEI, online = true)
         assertEquals(1, month.calls.size)
         assertEquals(0, month.rescuableCount)
+    }
+
+    @Test
+    fun `LINE 已存聯絡人比以後都略過優先`() = runBlocking {
+        markPrivateAlways(processedCall("hnd_a", source = HandoffSource.LINE_CALL, verifiedLine = "王淑芬"))
+        vault.createContact(ContactDraft(name = "王淑芬", brandIds = listOf("brand_a"), lineName = "王淑芬"))
+        val next = accept("hnd_b", source = HandoffSource.LINE_CALL, verifiedLine = "王淑芬")
+        cloudWorks(next)
+        val judged = api.judgementCalls.size
+
+        assertTrue(coordinator.process(next) is ProcessOutcome.Ready)
+
+        assertEquals(judged, api.judgementCalls.size)
+        assertNull(vault.callSkips.skipped(next))
+    }
+
+    @Test
+    fun `每日清理：七天只清錄音，三十天連姓名號碼一起刪`() = runBlocking {
+        val id = accept(verifiedPhone = "0912-345-678", verifiedName = "林美玲")
+        judgeAs(CallJudgementResult.CALL_JUDGEMENT_RESULT_PERSONAL)
+        coordinator.process(id)
+        val files = vault.segments(id).map { File(it.file_path) }
+
+        clock.now = HandoffFixtures.OCCURRED + Retention.AUDIO_MS - 1
+        RetentionCleanup.run(vault, filesDir, clock.now)
+        assertTrue(files.all { it.isFile }, "不提早")
+        assertTrue(vault.isCallAudioAvailable(id, clock.now))
+
+        clock.now += 1
+        RetentionCleanup.run(vault, filesDir, clock.now)
+        assertTrue(files.none { it.exists() }, "不延長")
+        val expired = skippedCalls(vault, clock.now, TAIPEI, online = true).calls.single()
+        assertEquals(SkippedAudio.EXPIRED, expired.audio)
+        assertEquals("林美玲", expired.name)
+
+        clock.now = HandoffFixtures.OCCURRED + Retention.TRANSCRIPT_MS
+        RetentionCleanup.run(vault, filesDir, clock.now)
+        assertNull(vault.callSkips.identity(id))
+        assertNull(vault.callLabel(id))
+        assertTrue(skippedCalls(vault, clock.now, TAIPEI, online = true).calls.isEmpty())
     }
 
     @Test

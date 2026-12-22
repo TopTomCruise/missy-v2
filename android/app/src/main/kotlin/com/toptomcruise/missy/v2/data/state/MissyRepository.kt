@@ -1209,7 +1209,7 @@ class MissyRepository(
     /**
      * 票 #182：[verifiedCallerName] 只由簽章收件邊界從助手 PR #170 的已核實欄位取來；
      * 第一次成功收下才寫進本帳號的同筆 call_label，已收據的補送不更新也不覆蓋。
-     * 票 #233：[verifiedPhoneNumber] 是 PR #171 的已核實號碼，只在收件時比對本機聯絡人，不落地。
+     * 票 #233：[verifiedPhoneNumber] 是 PR #171 的已核實號碼，收件時比對本機聯絡人；票 #339 起另存本帳號的通話識別（略過清單用），不上傳。
      */
     fun acceptCallHandoff(
         handoff: Handoff,

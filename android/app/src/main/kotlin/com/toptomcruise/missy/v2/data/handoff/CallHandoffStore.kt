@@ -63,7 +63,7 @@ class CallHandoffStore(
      * 票 #182：[verifiedCallerName] 只來自助手 PR #170 的已核實欄位，且只在
      * AUDIO 電話交接時寫進同交易的 call_label；未核實、缺名或非電話一律留空。
      * 票 #233：[verifiedPhoneNumber] 是 PR #171 的已核實號碼，只用來比對本機聯絡人；
-     * 命中就在同一個交易記成聯絡人，號碼本身不寫進 Vault、檔名或日誌。
+     * 命中就在同一個交易記成聯絡人。票 #339：號碼另存本帳號的通話識別（略過清單用），不寫進檔名或日誌。
      */
     fun accept(
         handoff: Handoff,

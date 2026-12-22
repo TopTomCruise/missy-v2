@@ -12,7 +12,7 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import java.time.ZoneId
 
-/** 第 12 版升到第 13 版：只補通話識別、略過清單、以後都略過三張表；舊通話不回頭重判。 */
+/** 第 13 版升到第 14 版：只補通話識別、略過清單、以後都略過三張表；舊通話不回頭重判。 */
 class CallSkipMigrationTest {
     private val clock = FixedClock()
 
