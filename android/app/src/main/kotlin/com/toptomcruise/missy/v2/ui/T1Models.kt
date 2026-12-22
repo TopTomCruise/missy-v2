@@ -252,8 +252,6 @@ enum class DraftTab(val title: String) {
 
 enum class MailMode { Email, Line }
 
-enum class LetterFieldUi { To, Cc, Bcc, Subject, Body }
-
 enum class SendStage { Review, Sending }
 
 enum class SheetKind { Storage, StopConfirm, Partial, More, Vocab, Speaker, SpeakerRename, Source }

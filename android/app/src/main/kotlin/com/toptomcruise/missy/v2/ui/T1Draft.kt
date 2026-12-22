@@ -179,18 +179,18 @@ class DraftSession(
     var moreId by mutableStateOf(if (ui.stateId == T1StateId.D5M) ui.draft?.todos?.firstOrNull()?.id else null)
     var sendStage by mutableStateOf(ui.sendStage)
     var mailMode by mutableStateOf(if (ui.stateId == T1StateId.D7L) MailMode.Line else ui.mailMode)
-    var edit by mutableStateOf<LetterFieldUi?>(
+    val editor = LetterEditor(
+        ui.draft?.letters.orEmpty(),
         when (ui.stateId) {
-            T1StateId.D7E -> LetterFieldUi.Subject
-            T1StateId.D8, T1StateId.D10 -> LetterFieldUi.Body
+            T1StateId.D7E -> LetterField.LETTER_FIELD_SUBJECT
+            T1StateId.D8, T1StateId.D10 -> LetterField.LETTER_FIELD_BODY
             else -> null
+        }?.let { field ->
+            ui.draft?.letters?.firstOrNull { it.channel == LetterChannel.LETTER_CHANNEL_EMAIL }?.let { Pair(it, field) }
         },
     )
-    var bodyDraft by mutableStateOf<String?>(null)
-    var subjectDraft by mutableStateOf(ui.draft?.letters?.firstOrNull()?.subject.orEmpty())
-    var toDraft by mutableStateOf(
-        ui.draft?.letters?.firstOrNull { it.channel == LetterChannel.LETTER_CHANNEL_EMAIL }?.let(::recipientsText).orEmpty(),
-    )
+    /** 系統檔案選取器開著：這時退到背景不送字。 */
+    var pickingFile = false
     /** 這一版建議已經攤開給人看過：之後開編輯也不收回去。 */
     var revealedSuggestionId by mutableStateOf<String?>(null)
     var lineEdit by mutableStateOf<Int?>(if (ui.stateId == T1StateId.D11T) 0 else null)
@@ -295,15 +295,6 @@ class DraftSession(
     var replyDraft by mutableStateOf<Map<String, String>>(emptyMap())
     var todoExpanded by todoExpandedState
     var meetingStarted by mutableStateOf(false)
-
-    fun commitBody(actions: T1Actions, letter: LetterView?) {
-        val typed = bodyDraft
-        if (edit == LetterFieldUi.Body && typed != null && letter != null) {
-            actions.editLetterIfChanged(letter, LetterField.LETTER_FIELD_BODY, typed)
-        }
-        edit = null
-        bodyDraft = null
-    }
 }
 
 @Composable
@@ -312,6 +303,8 @@ fun DraftScreen(ui: T1Ui, actions: T1Actions, brandPickerSeed: BrandPickerSeed? 
     val transcript = if (draft.remoteOnly) null else ui.transcript ?: draft.transcript
     val todoExpanded = rememberSaveable(draft.draftId) { mutableStateOf(emptySet<String>()) }
     val session = remember(ui.stateId, draft.draftId) { DraftSession(ui, todoExpanded) }
+    session.editor.letters = draft.letters
+    SaveLetterEditsOnLeave(session.editor, actions) { session.pickingFile }
     val callMatch = draft.callMatch
     var callSheet by remember(draft.draftId) {
         mutableStateOf<CallSheetKind?>(
@@ -432,7 +425,7 @@ fun DraftScreen(ui: T1Ui, actions: T1Actions, brandPickerSeed: BrandPickerSeed? 
                         switch(tab)
                     } else {
                         // 內容還沒量到寬度（極少數第一幀就點）：直接換，不留死按鈕。
-                        session.commitBody(actions, draft.letters.firstOrNull())
+                        session.editor.leave(actions)
                         session.tab = tab
                         session.fillOpen = null
                         actions.setDraftTab(tab)
@@ -666,7 +659,7 @@ private fun TabContent(
     val fling = with(LocalDensity.current) { MissyMotion.SWIPE_FLING_DP_PER_SEC.dp.toPx() }
 
     fun commit(next: DraftTab) {
-        session.commitBody(actions, draft.letters.firstOrNull())
+        session.editor.leave(actions)
         session.tab = next
         session.fillOpen = null
         actions.setDraftTab(next)
@@ -1438,7 +1431,8 @@ private fun MoreSheet(ui: T1Ui, draft: DraftView, session: DraftSession, actions
             "mail" -> {
                 MoreRow("複製全文") {
                     session.sheet = null
-                    actions.copyToClipboard(draft.letters.firstOrNull { it.channel == LetterChannel.LETTER_CHANNEL_EMAIL }?.let { fullLetterText(it) }.orEmpty())
+                    val email = draft.letters.firstOrNull { it.channel == LetterChannel.LETTER_CHANNEL_EMAIL }
+                    actions.copyToClipboard(email?.let { fullLetterText(session.editor.leaveForCopy(actions, it)) }.orEmpty())
                     actions.notice("已複製信稿全文")
                 }
             }
