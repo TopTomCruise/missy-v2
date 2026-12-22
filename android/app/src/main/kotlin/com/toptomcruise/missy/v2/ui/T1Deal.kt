@@ -966,12 +966,15 @@ fun BrandScreen(ui: T1Ui, actions: T1Actions) {
         }
         Box(Modifier.align(Alignment.BottomCenter)) {
             BottomNav(
+                onMissy = actions::openMissy,
                 selected = BottomTab.Brands,
                 onNext = actions::backHome,
                 onBrands = actions::openBrands,
             )
         }
     }
+    // 票 #342：Missy 在這一頁也能開始錄音，空間不足的提醒要跟首頁一樣出現。
+    HomeSheets(ui, actions)
     if (switching && page != null) {
         BrandPickerSheet(
             brands = page.allBrands,

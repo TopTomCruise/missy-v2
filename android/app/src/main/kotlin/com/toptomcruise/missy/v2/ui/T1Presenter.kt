@@ -396,6 +396,7 @@ class T1Presenter(
         retries.clear()
         recordingNavigation = RecordingNavigation()
         startingRecording = false
+        missyStep = null
         sync = SyncUi(true, 0)
         gmailState = GmailConnectionUi()
         gmailBusy = false
@@ -627,6 +628,7 @@ class T1Presenter(
         val skippedViews = dealUpdateSkippedViews(skipped, dealView)
         val applyActive = currentDealId?.let { repository?.hasActiveStatusUpdateApply(it) } == true
         _ui.value = _ui.value.copy(
+            missy = missyView(homeView.recording != null),
             skipped = skippedCalls?.toView() ?: SkippedView(),
             home = homeView.copy(
                 microphoneDenied = micDenied || (homeView.recording?.error != null),
@@ -2147,32 +2149,102 @@ class T1Presenter(
 
     override fun openDeal(dealId: String) {
         if (dealId.isBlank()) return
-        contactEditor.runAfterGuard {
-            clearMailTransient()
-            turnPage {
-                openedDealId = dealId
-                statusComposeDealId = null
-                statusPager = null
-                val deal = _ui.value.brandPage?.deals?.firstOrNull { it.dealId == dealId }
-                _ui.value = _ui.value.copy(
-                    screen = T1Screen.Deal,
-                    sheet = null,
-                    sendStage = null,
-                    pagerIndex = null,
-                    dealPage = deal,
-                )
+        contactEditor.runAfterGuard { turnToDeal(dealId) }
+    }
+
+    /** 換到案子頁；[otherBrandId] 是從品牌頁以外直接挑了別的品牌的案子。 */
+    private fun turnToDeal(dealId: String, otherBrandId: String? = null) {
+        clearMailTransient()
+        turnPage {
+            if (otherBrandId != null && otherBrandId != brandId.value) {
+                brandPage = null
+                brandId.value = otherBrandId
             }
-            rebuild()
-            repository?.let { data ->
-                boundScope.launch {
-                    runCatching { data.refreshDealUpdates(dealId) }
-                    if (repository === data && _boundWorkspace.value == data.workspaceId) rebuild()
-                }
+            openedDealId = dealId
+            statusComposeDealId = null
+            statusPager = null
+            val deal = _ui.value.brandPage?.deals?.firstOrNull { it.dealId == dealId }
+            _ui.value = _ui.value.copy(
+                screen = T1Screen.Deal,
+                sheet = null,
+                sendStage = null,
+                pagerIndex = null,
+                dealPage = deal,
+            )
+        }
+        rebuild()
+        repository?.let { data ->
+            boundScope.launch {
+                runCatching { data.refreshDealUpdates(dealId) }
+                if (repository === data && _boundWorkspace.value == data.workspaceId) rebuild()
             }
         }
     }
 
     override fun backToBrand() = goBack()
+
+    // ------------------------------------------------------------ 票 #342 底部 Missy 按鈕
+
+    private enum class MissyStep { MENU, PICK_DEAL }
+
+    /** 面板開到哪一步；null = 沒開。以後做對話時，「按下 Missy 要打開什麼」只改這一段。 */
+    private var missyStep: MissyStep? = null
+
+    private fun missyView(recording: Boolean): MissyMenuView? {
+        val step = missyStep ?: return null
+        val brands = repository?.brandsWithDeals().orEmpty().map { group ->
+            BrandPickerBrand(
+                group.brandId,
+                group.brandDisplayName,
+                group.deals.map { BrandPickerDeal(it.dealId, it.shortName) },
+            )
+        }
+        return MissyMenuView(
+            recording = recording,
+            canUpdateStatus = brands.isNotEmpty(),
+            picking = step == MissyStep.PICK_DEAL,
+            brands = brands,
+        )
+    }
+
+    override fun openMissy() {
+        missyStep = MissyStep.MENU
+        rebuild()
+        loadAllDeals()
+    }
+
+    override fun closeMissy() {
+        missyStep = null
+        _ui.value = _ui.value.copy(missy = null)
+    }
+
+    override fun missyRecord() {
+        if (missyStep == null) return
+        val recordingNow = _ui.value.home.recording != null
+        closeMissy()
+        if (recordingNow) openRecording() else startRecording()
+    }
+
+    override fun missyUpdateStatus() {
+        if (missyStep == null) return
+        val dealHere = openedDealId?.takeIf { _ui.value.screen == T1Screen.Deal }
+        if (dealHere == null) {
+            missyStep = MissyStep.PICK_DEAL
+            rebuild()
+            return
+        }
+        closeMissy()
+        openStatusUpdate(dealHere)
+    }
+
+    override fun missyPickDeal(brandId: String, dealId: String) {
+        if (missyStep == null || dealId.isBlank()) return
+        closeMissy()
+        contactEditor.runAfterGuard {
+            turnToDeal(dealId, brandId)
+            openStatusUpdate(dealId)
+        }
+    }
 
     // ------------------------------------------------------------ 票 #340 返回
 
@@ -2222,6 +2294,7 @@ class T1Presenter(
         val from = here()
         open()
         val to = _ui.value.screen
+        if (to != from.screen && missyStep != null) closeMissy()
         if (to == from.screen || (from.screen == T1Screen.Recording && to == T1Screen.Processing)) return
         history.turned(from)
         _ui.value = _ui.value.copy(visit = history.visit)

@@ -1228,6 +1228,12 @@ interface T1Actions {
     fun openDraftTab(tab: DraftTab) = Unit
     fun openProcessing(recordingId: String) = Unit
     fun openRecording() = Unit
+    /** 票 #342：按下底部的 Missy，以及面板上的兩個選擇。 */
+    fun openMissy() = Unit
+    fun closeMissy() = Unit
+    fun missyRecord() = Unit
+    fun missyUpdateStatus() = Unit
+    fun missyPickDeal(brandId: String, dealId: String) = Unit
     /** 指定回首頁時只展開那一張草稿卡（一次性；首頁消費後清掉）。 */
     fun expandHomeDraftCard(draftId: String) = Unit
     /** 首頁已消費一次性的草稿卡展開指示。 */
@@ -1453,6 +1459,8 @@ data class T1Ui(
     val home: HomeView = HomeView(),
     val skipped: SkippedView = SkippedView(),
     val privatePrompt: PrivatePromptView? = null,
+    /** 票 #342：Missy 面板；null = 沒開。 */
+    val missy: MissyMenuView? = null,
     val recording: RecordingView? = null,
     val processing: ProcessingView? = null,
     val draft: DraftView? = null,

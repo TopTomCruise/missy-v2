@@ -69,6 +69,7 @@ fun T1App(
                     }
                 }
                 ui.privatePrompt?.let { PrivateCallSheet(it, presenter) }
+                ui.missy?.let { MissySheet(it, presenter) }
                 if (ui.screen != T1Screen.Draft && ui.screen != T1Screen.Transcript) {
                     ui.notice?.let { notice ->
                         MissySnackbarSlot(aboveBottomNav = ui.screen == T1Screen.Home || ui.screen == T1Screen.Brand) {

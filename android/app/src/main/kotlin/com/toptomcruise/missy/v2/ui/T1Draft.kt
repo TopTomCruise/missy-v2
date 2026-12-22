@@ -1466,9 +1466,9 @@ private fun MoreSheet(ui: T1Ui, draft: DraftView, session: DraftSession, actions
 }
 
 @Composable
-internal fun MoreRow(label: String, enabled: Boolean = true, onClick: () -> Unit) {
+internal fun MoreRow(label: String, enabled: Boolean = true, modifier: Modifier = Modifier, onClick: () -> Unit) {
     Row(
-        Modifier
+        modifier
             .fillMaxWidth()
             .heightIn(min = MissySizes.rowMinHeight)
             .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
