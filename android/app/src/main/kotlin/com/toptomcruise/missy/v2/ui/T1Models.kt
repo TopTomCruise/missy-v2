@@ -366,7 +366,7 @@ data class RecordingView(
 )
 
 /** 本機通話標籤（票 #182）；文字只由 [com.toptomcruise.missy.v2.data.domain.CallLabels] 產生。 */
-data class CallLabelView(val directionLabel: String, val title: String)
+data class CallLabelView(val directionLabel: String?, val title: String)
 
 data class ProcessingView(
     val recordingId: String,

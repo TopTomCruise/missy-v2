@@ -109,7 +109,8 @@ data class InterruptedUi(
 )
 
 /** 本機通話標籤投影（票 #182）：只有原手機、本帳號的 Vault 有；沒有就是 null，整段省略。 */
-data class CallLabelUi(val direction: com.toptomcruise.missy.v2.data.domain.CallDirection, val displayName: String?)
+/** [direction] 為 null 是公司電話與 Meet：沒有來電去電之分。 */
+data class CallLabelUi(val direction: com.toptomcruise.missy.v2.data.domain.CallDirection?, val displayName: String?)
 
 data class ProcessingUi(
     val recordingId: String,

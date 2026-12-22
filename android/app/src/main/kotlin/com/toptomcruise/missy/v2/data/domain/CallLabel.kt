@@ -12,6 +12,10 @@ enum class CallDirection { INCOMING, OUTGOING }
 object CallLabels {
     /** 候選顯示名中的 Unicode 十進位數字總數達這碼數就整名拒用。 */
     private const val MIN_DECIMAL_DIGITS = 7
+    private const val MAX_NAME_LENGTH = 64
+
+    /** 公司電話與 Meet 的本機標籤沒有來電去電之分，方向欄存空字串。 */
+    const val NO_DIRECTION = ""
 
     /** 撥號器在沒有名字時會放的佔位字；這些不是姓名。 */
     private val PLACEHOLDERS = setOf(
@@ -37,8 +41,12 @@ object CallLabels {
         if (trimmed.lowercase(Locale.ROOT) in PLACEHOLDERS) return null
         if (trimmed.none { it.isLetter() }) return null
         if (hasTooManyDecimalDigits(trimmed)) return null
-        return trimmed.take(64)
+        return trimmed.take(MAX_NAME_LENGTH)
     }
+
+    /** 票 #351：公司電話與 Meet 的通知原文。過長整名不收、不截斷；其他照電話姓名的規則。 */
+    fun appName(raw: String?): String? =
+        raw?.takeIf { it.trim().replace(Regex("""\s+"""), " ").length <= MAX_NAME_LENGTH }?.let(::cleanName)
 
     /**
      * 票 #182：候選顯示名在截短前以 NFKC 建立只用於判別的副本，按 Unicode code point

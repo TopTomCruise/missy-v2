@@ -70,6 +70,7 @@ import com.toptomcruise.missy.v2.data.deal.NewBrandStart
 import com.toptomcruise.missy.v2.data.deal.FactActionAvailability
 import com.toptomcruise.missy.v2.data.deal.dealNewNameKey
 import com.toptomcruise.missy.v2.data.domain.CallDirection
+import com.toptomcruise.missy.v2.data.domain.CallLabels
 import com.toptomcruise.missy.v2.data.domain.DueReminder
 import com.toptomcruise.missy.v2.data.domain.HomeDraft
 import com.toptomcruise.missy.v2.data.domain.HomeDraftRules
@@ -1233,8 +1234,9 @@ class MissyRepository(
         verifiedCallerName: String?,
         verifiedPhoneNumber: String? = null,
         verifiedLineName: String? = null,
+        appCallerName: String? = null,
     ): CallHandoffResult {
-        val result = handoffStore().accept(handoff, open, verifiedCallerName, verifiedPhoneNumber, verifiedLineName)
+        val result = handoffStore().accept(handoff, open, verifiedCallerName, verifiedPhoneNumber, verifiedLineName, appCallerName)
         if (result is CallHandoffResult.Stored && !result.duplicate) {
             ProcessingScheduler.enqueue(appContext, workspaceId, result.recordingId)
         }
@@ -2303,7 +2305,8 @@ class MissyRepository(
     /** 本機通話標籤只從這個帳號的 Vault 讀；沒有資料或看不懂的方向都當作沒有，不猜。 */
     private fun callLabelOf(recordingId: String): CallLabelUi? {
         val row = runCatching { vault.callLabel(recordingId) }.getOrNull() ?: return null
-        val direction = CallDirection.entries.firstOrNull { it.name == row.direction } ?: return null
+        val direction = CallDirection.entries.firstOrNull { it.name == row.direction }
+        if (direction == null && row.direction != CallLabels.NO_DIRECTION) return null
         return CallLabelUi(direction, row.counterpart_name)
     }
 

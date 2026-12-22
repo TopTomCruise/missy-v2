@@ -64,6 +64,7 @@ class CallHandoffStore(
      * AUDIO 電話交接時寫進同交易的 call_label；未核實、缺名或非電話一律留空。
      * 票 #233：[verifiedPhoneNumber] 是 PR #171 的已核實號碼，只用來比對本機聯絡人；
      * 命中就在同一個交易記成聯絡人。票 #339：號碼另存本帳號的通話識別（略過清單用），不寫進檔名或日誌。
+     * 票 #351：[appCallerName] 是公司電話與 Meet 的通知原文，只拿來顯示；不配聯絡人、不當略過依據。
      */
     fun accept(
         handoff: Handoff,
@@ -71,6 +72,7 @@ class CallHandoffStore(
         verifiedCallerName: String?,
         verifiedPhoneNumber: String? = null,
         verifiedLineName: String? = null,
+        appCallerName: String? = null,
     ): CallHandoffResult {
         if (handoff.kind == HandoffKind.METADATA_ONLY) {
             // 沒有音訊可整理：回 stored 讓助手收掉那一份，V2 不留空場次。
@@ -89,7 +91,7 @@ class CallHandoffStore(
         // 上一次已經寫進去、只是收據沒補上（交易不會只寫一半，這裡是多一層保險）。
         vault.session(recordingId)?.let {
             callMatchRecord(handoff, recordingId, verifiedPhoneNumber, verifiedLineName)?.let(vault::insertLocalCallMatchIfAbsent)
-            callIdentity(handoff, recordingId, verifiedCallerName, verifiedPhoneNumber, verifiedLineName)
+            callIdentity(handoff, recordingId, verifiedCallerName, verifiedPhoneNumber, verifiedLineName, appCallerName)
                 ?.let(vault.callSkips::saveIdentityIfAbsent)
             vault.saveHandoffReceipt(receipt(handoff.handoffId, STATUS_STORED, recordingId, null))
             return CallHandoffResult.Stored(recordingId, duplicate = true)
@@ -156,19 +158,27 @@ class CallHandoffStore(
             interrupted_at = null,
         )
         try {
-            // 只有電話來電／去電留下本機標籤；姓名只收助手已核實顯示名，缺名／號碼／佔位字留空。
+            // 電話來電／去電留下本機標籤，姓名只收助手已核實顯示名，缺名／號碼／佔位字留空。
+            // 公司電話與 Meet 有通知原文的名稱才留標籤，沒有來電去電之分。
             // 不改收據、檔名、場次或其他欄位；同交易寫入讓失敗時不留下半份標籤。
             val direction = when (handoff.sourceKind) {
                 HandoffSource.PHONE_INCOMING -> CallDirection.INCOMING
                 HandoffSource.PHONE_OUTGOING -> CallDirection.OUTGOING
                 else -> null
             }
-            val callLabel = direction?.let {
-                com.toptomcruise.missy.v2.data.db.Call_label(
+            val appName = appName(handoff, appCallerName)
+            val callLabel = when {
+                direction != null -> com.toptomcruise.missy.v2.data.db.Call_label(
                     recording_id = recordingId,
-                    direction = it.name,
+                    direction = direction.name,
                     counterpart_name = if (handoff.kind == HandoffKind.AUDIO) CallLabels.cleanName(verifiedCallerName) else null,
                 )
+                appName != null -> com.toptomcruise.missy.v2.data.db.Call_label(
+                    recording_id = recordingId,
+                    direction = CallLabels.NO_DIRECTION,
+                    counterpart_name = appName,
+                )
+                else -> null
             }
             val contactJudgement = if (
                 verifiedPhoneNumber != null &&
@@ -189,7 +199,7 @@ class CallHandoffStore(
             vault.storeCallHandoff(
                 session, segments, receipt(handoff.handoffId, STATUS_STORED, recordingId, null),
                 callLabel, contactJudgement, callMatch,
-                identity = callIdentity(handoff, recordingId, verifiedCallerName, verifiedPhoneNumber, verifiedLineName),
+                identity = callIdentity(handoff, recordingId, verifiedCallerName, verifiedPhoneNumber, verifiedLineName, appCallerName),
             )
         } catch (failure: Exception) {
             // 交易沒成立就當沒收過：刪掉段檔，回可重試的拒收原因。
@@ -206,6 +216,7 @@ class CallHandoffStore(
         verifiedCallerName: String?,
         verifiedPhoneNumber: String?,
         verifiedLineName: String?,
+        appCallerName: String?,
     ): CallIdentity? {
         if (handoff.kind != HandoffKind.AUDIO) return null
         val direction = when (handoff.sourceKind) {
@@ -219,6 +230,7 @@ class CallHandoffStore(
             HandoffSource.CLOUD_PBX -> CallSourceKind.CLOUD_PBX
             HandoffSource.GOOGLE_MEET -> CallSourceKind.GOOGLE_MEET
         }
+        val appName = appName(handoff, appCallerName)
         return CallIdentity(
             recordingId = recordingId,
             source = source,
@@ -226,11 +238,18 @@ class CallHandoffStore(
             name = when (source) {
                 CallSourceKind.PHONE -> CallLabels.cleanName(verifiedCallerName)
                 CallSourceKind.LINE -> ContactMatcher.normalizeLine(CallMatchRules.cleanLineName(verifiedLineName))
-                else -> null
+                else -> appName
             },
-            direction = direction?.name,
+            direction = direction?.name ?: appName?.let { CallLabels.NO_DIRECTION },
         )
     }
+
+    private fun appName(handoff: Handoff, raw: String?): String? =
+        if (handoff.kind == HandoffKind.AUDIO && handoff.sourceKind in VerifiedCallerName.APP_NAME_SOURCES) {
+            CallLabels.appName(raw)
+        } else {
+            null
+        }
 
     /** 票 #232：收件當下用本機聯絡人配對；號碼／LINE 名稱只留在手機，不進場次、檔名或收據。 */
     private fun callMatchRecord(

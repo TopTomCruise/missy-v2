@@ -370,4 +370,45 @@ class CallLabelEndToEndTest : AccountSwitchTestBase() {
                 listOfNotNull(node.config.getOrNull(SemanticsProperties.EditableText)?.text)
             values.any { it.replace("\u2060", "").replace("\u00A0", " ").contains(text) }
         }
+
+    @Test
+    fun `公司電話的 appCallerName 從收件顯示到首頁與草稿，沒有來電去電，私人提示不能勾以後都略過`() {
+        val app = launchApp()
+        app.signIn(WORKSPACE)
+        val account = app.currentAccount()
+        val payload = com.toptomcruise.missy.v2.data.handoff.VerifiedCallerNameTest.VERIFIED_PAYLOAD
+            .replace("\"PHONE_INCOMING\"", "\"CLOUD_PBX\"")
+            .replace("\"verifiedCallerName\":\"林小雨\"", "\"appCallerName\":\"王經理\"")
+        val step = com.toptomcruise.missy.v2.data.handoff.HandoffIntake.of(payload) as com.toptomcruise.missy.v2.data.handoff.HandoffIntake.Step.Accept
+        val stored = account.repository.acceptCallHandoff(
+            step.handoff,
+            com.toptomcruise.missy.v2.data.handoff.HandoffFixtures.open(),
+            verifiedCallerName = null,
+            appCallerName = com.toptomcruise.missy.v2.data.handoff.VerifiedCallerName.readAppName(payload, step.handoff),
+        ) as com.toptomcruise.missy.v2.data.handoff.CallHandoffResult.Stored
+        account.vault.saveDraft(draft {
+            workspaceId = WORKSPACE
+            draftId = "draft_app_name"
+            recordingId = stored.recordingId
+            revision = 1
+            state = DraftState.DRAFT_STATE_READY
+            summary = summary { conclusion = "想先試兩家門市。" }
+        })
+        val presenter = T1Presenter(app.account?.repository, app.auth, context, presenterScope)
+        compose.setContent { MissyTheme { T1AccountHost(app.accounts, presenter) } }
+
+        compose.waitUntilAtLeastOneExists(hasText("和王經理的通話"), 10_000)
+        compose.waitUntilAtLeastOneExists(hasText("通話草稿好了"), 10_000)
+        compose.onAllNodes(hasText("來電")).assertCountEquals(0)
+        compose.onAllNodes(hasText("去電")).assertCountEquals(0)
+
+        presenter.openDraftById("draft_app_name", DraftTab.Summary)
+        compose.waitUntilAtLeastOneExists(hasText("通話草稿"), 10_000)
+        compose.waitUntilAtLeastOneExists(hasText("和王經理的通話"), 10_000)
+        compose.onAllNodes(hasText("來電")).assertCountEquals(0)
+
+        presenter.askCallPrivate("draft_app_name")
+        compose.waitUntilAtLeastOneExists(hasText("沒有核對過的號碼和名稱，不能略過"), 10_000)
+        compose.waitUntilAtLeastOneExists(hasText("王經理"), 10_000)
+    }
 }

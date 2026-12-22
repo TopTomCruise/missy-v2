@@ -292,7 +292,7 @@ fun PrivateCallSheet(prompt: PrivatePromptView, actions: T1Actions) {
                     Meta(
                         when {
                             prompt.savedContact -> "已存成聯絡人，不會略過"
-                            !prompt.canBeRule -> "沒有號碼和名稱，不能略過"
+                            !prompt.canBeRule -> "沒有核對過的號碼和名稱，不能略過"
                             else -> "只存在這支手機"
                         },
                     )
