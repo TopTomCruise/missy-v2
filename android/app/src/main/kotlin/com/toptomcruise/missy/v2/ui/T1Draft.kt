@@ -185,11 +185,8 @@ class DraftSession(private val ui: T1Ui) {
     var toDraft by mutableStateOf(
         ui.draft?.letters?.firstOrNull { it.channel == LetterChannel.LETTER_CHANNEL_EMAIL }?.to?.joinToString(", ") { recipientLabel(it) }.orEmpty(),
     )
-    var newSuggestion by mutableStateOf(ui.stateId == T1StateId.D10)
-    var suggestion by mutableStateOf<SuggestionView?>(
-        if (ui.stateId == T1StateId.D7R) ui.draft?.suggestions?.firstOrNull() else null,
-    )
-    var rewriting by mutableStateOf<String?>(null)
+    /** 這一版建議已經攤開給人看過：之後開編輯也不收回去。 */
+    var revealedSuggestionId by mutableStateOf<String?>(null)
     var lineEdit by mutableStateOf<Int?>(if (ui.stateId == T1StateId.D11T) 0 else null)
     var lineDraft by mutableStateOf(if (ui.stateId == T1StateId.D11T) ui.transcript?.lines?.firstOrNull()?.text.orEmpty() else "")
     var term by mutableStateOf(

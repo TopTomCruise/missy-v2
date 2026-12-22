@@ -385,6 +385,9 @@ SELECT * FROM suggestion WHERE letter_id = ? ORDER BY suggestion_id;
 selectSuggestion:
 SELECT * FROM suggestion WHERE suggestion_id = ?;
 
+deleteSuggestion:
+DELETE FROM suggestion WHERE suggestion_id = ?;
+
 selectSuggestionsForDraft:
 SELECT suggestion.* FROM suggestion
 JOIN letter ON letter.letter_id = suggestion.letter_id

@@ -1862,6 +1862,27 @@ class DraftEditor(
 
     // ---------------------------------------------------------------- 建議
 
+    /** 路上的改寫請求；畫面的「改寫中」照這一份算。 */
+    val rewrites = RewriteRequests()
+
+    /**
+     * 存下新的改寫，同一封信同一欄還沒決定的舊建議退場（DESIGN §1.2），畫面只剩新的那一版。
+     * 正在決定中、或升級前舊列還指著的那一筆不動。
+     */
+    private fun saveRewrite(latest: Suggestion) = vault.transaction {
+        onlineSuggestionDecisions.locked {
+            vault.saveSuggestion(latest)
+            val held = vault.legacyWrites().filter { it.route == MutationRoute.SUGGESTION_DECISION }.map { it.entityId } +
+                listOfNotNull(onlineSuggestionDecisions.current(latest.letterId)?.suggestionId)
+            vault.suggestionsForLetter(latest.letterId)
+                .filter {
+                    it.suggestionId != latest.suggestionId && it.suggestionId !in held &&
+                        it.field == latest.field && it.state == SuggestionState.SUGGESTION_STATE_PENDING
+                }
+                .forEach { vault.deleteSuggestion(it.suggestionId) }
+        }
+    }
+
     /**
      * 「請 Missy 改」（票 #164）：同一次按下帶一個 client_mutation_id，
      * 雲端回「還在處理」時用**同一個** id 再送（換 id 只會多做一次），最多等到 [maxWaitMs]。
@@ -1888,7 +1909,7 @@ class DraftEditor(
         for (attempt in 1..REWRITE_PROCESSING_MAX_ATTEMPTS) {
             try {
                 val suggestion = api.rewrite(letterId, serverFieldName(field), paragraphIndex, entry, askName, clientMutationId)
-                vault.saveSuggestion(suggestion)
+                saveRewrite(suggestion)
                 return suggestion
             } catch (busy: ApiException) {
                 // 同一個 id 的一筆還在雲端處理：不是失敗，等一等再用同一個 id 問一次。
@@ -2727,7 +2748,8 @@ class DraftEditor(
                 LetterField.LETTER_FIELD_SUBJECT -> subject = suggestion.proposedText
                 LetterField.LETTER_FIELD_BODY -> {
                     val index = suggestion.paragraphIndex
-                    if (index > 0 && index < paragraphsCount) {
+                    // 第 0 段在雲端指整封內文：只有一段時就是那一段。
+                    if ((index > 0 || paragraphsCount == 1) && index < paragraphsCount) {
                         setParagraphs(index, getParagraphs(index).toBuilder().setText(suggestion.proposedText).build())
                     }
                 }

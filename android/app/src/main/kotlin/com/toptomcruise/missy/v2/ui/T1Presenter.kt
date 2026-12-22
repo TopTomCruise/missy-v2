@@ -3015,12 +3015,19 @@ class T1Presenter(
     override fun rewrite(letterId: String, field: LetterField, paragraphIndex: Int, ask: String): String? {
         // 一開始就拿定這一組：換帳號後恢復執行也不再用新帳號的 repository 送舊帳號的信。
         val data = repository ?: return null
+        val draftId = _ui.value.draft?.draftId
+        // 按下就算在路上：按鈕立刻鎖住，同一封信不會送第二筆。
+        if (!data.rewrites.begin(letterId, ask)) return null
+        // 失敗只在還停在同一個帳號、同一份草稿時說。
+        fun failed(message: String) {
+            if (repository === data && _ui.value.draft?.draftId == draftId) notice(message)
+        }
         boundScope.launch {
             delay(300)
             runCatching { data.rewrite(letterId, field, paragraphIndex, ask) }
-                .onSuccess { if (it == null) notice("Missy 這次沒有改出來") }
-                .onFailure { notice("改寫沒有成功，原文沒有動") }
-        }
+                .onSuccess { if (it == null) failed("Missy 這次沒有改出來") }
+                .onFailure { failed("改寫沒有成功，原文沒有動") }
+        }.invokeOnCompletion { data.rewrites.end(letterId) }
         return null
     }
 
@@ -3996,6 +4003,7 @@ class T1Presenter(
                 )
             },
             transcript = transcriptView,
+            rewriting = ui.rewriting,
             read = ui.read,
             confirmableStatements = ui.confirmableStatements,
             pendingSync = ui.pendingSync.mapValues { toSync(it.value) },

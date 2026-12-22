@@ -2179,6 +2179,15 @@ class Vault(
         }
 
 
+    fun suggestionsForLetter(letterId: String): List<Suggestion> =
+        q.selectSuggestionsForLetter(letterId).executeAsList().map {
+            Suggestion.newBuilder().also { builder -> ProtoJson.parseInto(it.payload_json, builder) }.build()
+        }
+
+    fun deleteSuggestion(suggestionId: String) {
+        q.deleteSuggestion(suggestionId)
+    }
+
     fun suggestion(suggestionId: String): Suggestion? =
         q.selectSuggestion(suggestionId).executeAsOneOrNull()?.let {
             Suggestion.newBuilder().also { builder -> ProtoJson.parseInto(it.payload_json, builder) }.build()
