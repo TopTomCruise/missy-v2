@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   DEAL_UPDATE_RETENTION_MS,
+  MAX_UPDATE_FACT_TEXT_CHARS,
   MAX_UPDATE_INPUT_CHARS,
   MAX_UPDATE_QUOTE_CHARS,
   buildDealUpdateUserMessage,
@@ -37,6 +38,7 @@ describe("更新狀況 input validation", () => {
     expect(validateDealUpdateText("字".repeat(MAX_UPDATE_INPUT_CHARS + 1))).toEqual({ ok: false, reason: "too_long" });
     expect(DEAL_UPDATE_RETENTION_MS).toBe(30 * 24 * 60 * 60 * 1000);
     expect(MAX_UPDATE_QUOTE_CHARS).toBe(60);
+    expect(MAX_UPDATE_FACT_TEXT_CHARS).toBe(120);
   });
 });
 
@@ -123,7 +125,7 @@ describe("更新狀況 model protocol", () => {
     expect(result.dropped.filter((item) => item.kind === "due").map((item) => item.reason)).toEqual(["invalid_due"]);
   });
 
-  it("新增待辦內容空白、原句不在輸入或超過 60 字只丟那一項，其他建議照留", () => {
+  it("新增待辦內容空白或原句不在輸入只丟那一項；超過 120 字截短，其他建議照留", () => {
     const input = "客戶說樣品不用寄了，改成寄型錄；12 月 30 日前寄出新版型錄";
     const result = materializeDealUpdatePlanWithDiagnostics(
       {
@@ -132,7 +134,7 @@ describe("更新狀況 model protocol", () => {
           { kind: "add_todo", text: "寄型錄", quote: "改成寄型錄" },
           { kind: "add_todo", text: "   ", quote: "改成寄型錄" },
           { kind: "add_todo", text: "原句不在輸入", quote: "客戶說要打八折" },
-          { kind: "add_todo", text: "長".repeat(61), quote: "改成寄型錄" },
+          { kind: "add_todo", text: "長".repeat(130), quote: "改成寄型錄" },
           { kind: "add_todo", text: "模型自標已確認", quote: "改成寄型錄", state: "confirmed" },
         ],
       },
@@ -143,9 +145,10 @@ describe("更新狀況 model protocol", () => {
     expect(result.plan?.items).toEqual([
       { kind: "close_todo", todoId: "todo_1", quote: "樣品不用寄了", baseRevision: 2 },
       { kind: "add_todo", text: "寄型錄", quote: "改成寄型錄" },
+      { kind: "add_todo", text: `${`長`.repeat(120)}…`, quote: "改成寄型錄" },
     ]);
     expect(result.dropped.map((item) => item.reason)).toEqual(
-      expect.arrayContaining(["missing_text", "quote_not_in_input", "text_too_long", "human_state_not_allowed"]),
+      expect.arrayContaining(["missing_text", "quote_not_in_input", "human_state_not_allowed"]),
     );
   });
 
@@ -187,12 +190,13 @@ describe("更新狀況 model protocol", () => {
     expect(dealUpdateSystemPrompt()).toContain("業務補充");
     expect(dealUpdateSystemPrompt()).toContain("已確認");
     expect(dealUpdateSystemPrompt()).toContain('{"items":[]}');
-    expect(dealUpdateSystemPrompt()).toContain("text 最多 60 字");
+    expect(dealUpdateSystemPrompt()).toContain("text 最多 120 字");
     expect(estimateDealUpdateTokens(CONTEXT, "林經理說本季先暫緩")).toBeGreaterThan(10_000);
   });
 
-  it("模型寫的案情文字超過 60 字只丟那一項、不截斷，其他合理建議照留", () => {
-    const longText = "長".repeat(61);
+  it("模型寫的案情文字超過 120 字截成 120 字加「…」，其他合理建議照留", () => {
+    const longText = "長".repeat(130);
+    const truncated = `${`長`.repeat(120)}…`;
     const result = materializeDealUpdatePlanWithDiagnostics(
       {
         items: [
@@ -205,8 +209,12 @@ describe("更新狀況 model protocol", () => {
       CONTEXT,
     );
 
-    expect(result.plan?.items).toEqual([{ kind: "add_fact", text: "短的保留", quote: "三店改五店" }]);
-    expect(result.dropped.filter((item) => item.reason === "text_too_long")).toHaveLength(2);
+    expect(result.plan?.items).toEqual([
+      { kind: "add_fact", text: truncated, quote: "三店改五店" },
+      { kind: "replace_fact", factId: "bfact_1", text: truncated, quote: "本季先暫緩", baseRevision: 3 },
+      { kind: "add_fact", text: "短的保留", quote: "三店改五店" },
+    ]);
+    expect(result.dropped).toEqual([]);
   });
 });
 
@@ -225,5 +233,78 @@ describe("更新狀況不再建議已結束的待辦", () => {
     );
     expect(result.plan?.items).toEqual([{ kind: "add_fact", text: "本季先暫緩", quote: "本季先暫緩" }]);
     expect(result.dropped.filter((item) => item.reason === "target_finished")).toHaveLength(2);
+  });
+});
+
+describe("更新狀況原句比對與長度上限（票 #279）", () => {
+  it("LINE 訊息有換行、模型引的原句沒換行：比對得到，存下輸入裡對應的原文", () => {
+    const input = "林經理說：\n本季先暫緩\n三店改五店";
+    const result = materializeDealUpdatePlanWithDiagnostics(
+      {
+        items: [{ kind: "add_fact", text: "本季先暫緩", quote: "林經理說： 本季先暫緩" }],
+      },
+      input,
+      CONTEXT,
+    );
+
+    expect(result.plan?.items).toEqual([
+      { kind: "add_fact", text: "本季先暫緩", quote: "林經理說：\n本季先暫緩" },
+    ]);
+  });
+
+  it("原句用半形標點、輸入是全形：比對得到並存回輸入原文", () => {
+    const input = "林經理說：三店改五店，本季先暫緩（優先）";
+    const result = materializeDealUpdatePlanWithDiagnostics(
+      {
+        items: [{ kind: "add_fact", text: "本季先暫緩", quote: "林經理說:三店改五店,本季先暫緩(優先)" }],
+      },
+      input,
+      CONTEXT,
+    );
+
+    expect(result.plan?.items).toEqual([{ kind: "add_fact", text: "本季先暫緩", quote: input }]);
+  });
+
+  it("模型捏造的原句：正規化後仍不在輸入就只丟那一項", () => {
+    const input = "林經理說：三店改五店，本季先暫緩（優先）";
+    const result = materializeDealUpdatePlanWithDiagnostics(
+      {
+        items: [
+          { kind: "add_fact", text: "本季先暫緩", quote: "林經理說:三店改五店,本季先暫緩(優先)" },
+          { kind: "add_fact", text: "客戶說要打八折", quote: "客戶說要打八折" },
+        ],
+      },
+      input,
+      CONTEXT,
+    );
+
+    expect(result.plan?.items).toEqual([{ kind: "add_fact", text: "本季先暫緩", quote: input }]);
+    expect(result.dropped.map((item) => item.reason)).toEqual(["quote_not_in_input"]);
+  });
+
+  it("模型寫了 130 字的案情：截成 120 字加「…」，不丟整條", () => {
+    const longText = "長".repeat(130);
+    const truncated = `${"長".repeat(120)}…`;
+    const exactText = "字".repeat(120);
+    const result = materializeDealUpdatePlanWithDiagnostics(
+      {
+        items: [
+          { kind: "add_fact", text: longText, quote: "三店改五店" },
+          { kind: "replace_fact", factId: "bfact_1", text: longText, quote: "本季先暫緩" },
+          { kind: "add_todo", text: longText, dueDate: "2026-12-30", quote: "三店改五店" },
+          { kind: "add_fact", text: exactText, quote: "本季先暫緩" },
+        ],
+      },
+      "三店改五店，本季先暫緩",
+      CONTEXT,
+    );
+
+    expect(result.plan?.items).toEqual([
+      { kind: "add_fact", text: truncated, quote: "三店改五店" },
+      { kind: "replace_fact", factId: "bfact_1", text: truncated, quote: "本季先暫緩", baseRevision: 3 },
+      { kind: "add_todo", text: truncated, quote: "三店改五店", dueDate: "2026-12-30" },
+      { kind: "add_fact", text: exactText, quote: "本季先暫緩" },
+    ]);
+    expect(result.dropped).toEqual([]);
   });
 });
