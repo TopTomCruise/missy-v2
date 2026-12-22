@@ -1,0 +1,105 @@
+name: android-test-selected
+
+# 只跑點名的單元測試，給 scripts/cloud-test.py 用。只能手動觸發。
+on:
+  workflow_dispatch:
+    inputs:
+      tests:
+        description: Gradle --tests 篩選，一行一個
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      # 篩選字串只從環境變數進來；檢查過字元才寫成檔案，之後當陣列參數用，不拼進指令。
+      - name: 檢查篩選字串，判斷要不要本機雲端
+        id: filters
+        env:
+          TESTS: ${{ inputs.tests }}
+        run: |
+          python3 - <<'PY'
+          import os, pathlib, re, sys, unicodedata
+          def ok(c):
+              return c.isalnum() or c in " _.*$-(),=+%" or (ord(c) > 127 and unicodedata.category(c)[0] in "LMNPS")
+          filters = [f.strip() for f in os.environ["TESTS"].splitlines() if f.strip()]
+          bad = [f for f in filters if f.startswith("-") or not all(map(ok, f))]
+          if bad or not filters:
+              sys.exit(f"篩選字串是空的或有不允許的字元：{bad}")
+          pathlib.Path(os.environ["RUNNER_TEMP"], "filters.txt").write_text("\n".join(filters) + "\n", encoding="utf-8")
+          # 只有選得到「讀 MISSY_LOCAL_CLOUD_URL 的測試」才起本機雲端。
+          names = []
+          for path in pathlib.Path("android/app/src/test").rglob("*.kt"):
+              text = path.read_text(encoding="utf-8")
+              if "MISSY_LOCAL_CLOUD_URL" not in text:
+                  continue
+              package = re.search(r"^package\s+([\w.]+)", text, re.M).group(1)
+              for cls in (f"{package}.{path.stem}", path.stem):
+                  names.append(cls)
+                  names += [f"{cls}.{a or b}" for a, b in re.findall(r"fun\s+(?:`([^`]+)`|(\w+))\s*\(", text)]
+          cloud = any(re.fullmatch(re.escape(f).replace(r"\*", ".*"), n) or n.startswith(f + ".") for f in filters for n in names)
+          with open(os.environ["GITHUB_OUTPUT"], "a") as out:
+              out.write(f"cloud={str(cloud).lower()}\n")
+          PY
+      # 以下準備步驟同 android.yml。快取只讀：暫時分支存的快取沒人用得到，只會擠掉 main 的。
+      - name: 算出 Robolectric 快取的版號
+        id: robolectric-key
+        run: |
+          set -euo pipefail
+          version="$(sed -nE 's/^robolectric = "([^"]+)".*/\1/p' android/gradle/libs.versions.toml)"
+          sdks="$(grep -rhoE 'sdk = \[[0-9]+(, *[0-9]+)*\]' android/app/src/test | grep -oE '[0-9]+' | sort -un | paste -sd- -)"
+          echo "key=robolectric-${RUNNER_OS}-${version}-sdk${sdks}" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache/restore@v6
+        with:
+          path: ~/.m2/repository
+          key: ${{ steps.robolectric-key.outputs.key }}
+      - uses: gradle/actions/setup-gradle@v6
+        with:
+          cache-provider: basic
+          cache-read-only: true
+      - uses: actions/setup-node@v7
+        if: steps.filters.outputs.cloud == 'true'
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: package-lock.json
+      - name: 起本機雲端並等就緒
+        if: steps.filters.outputs.cloud == 'true'
+        run: |
+          set -euo pipefail
+          npm ci
+          nohup npm run dev:integration --workspace cloud > "$RUNNER_TEMP/local-cloud.log" 2>&1 &
+          for _ in $(seq 1 90); do
+            if curl -fsS -o /dev/null http://localhost:8797/healthz; then exit 0; fi
+            sleep 2
+          done
+          echo '::error::本機雲端 180 秒內沒起來' >&2
+          tail -80 "$RUNNER_TEMP/local-cloud.log" >&2
+          exit 1
+      - name: 只跑點名的測試
+        working-directory: android
+        env:
+          CLOUD: ${{ steps.filters.outputs.cloud }}
+        run: |
+          set -euo pipefail
+          export JAVA_HOME="$JAVA_HOME_17_X64"
+          if [ "$CLOUD" = true ]; then export MISSY_LOCAL_CLOUD_URL=http://localhost:8797; fi
+          args=()
+          while IFS= read -r filter; do args+=(--tests "$filter"); done < "$RUNNER_TEMP/filters.txt"
+          # --rerun：測試一定真的跑；編譯照舊吃 build cache。
+          ./gradlew --no-daemon :app:testDebugUnitTest --rerun "${args[@]}"
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: test-results
+          path: android/app/build/test-results/testDebugUnitTest/*.xml
+          retention-days: 1
+          if-no-files-found: ignore
