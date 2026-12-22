@@ -133,8 +133,10 @@ import {
   MAX_CONTACT_TITLE_CHARS,
   decideContactCreate,
   normalizeContactInput,
+  type ContactCandidate,
   type ContactInputProblem,
 } from "./contacts";
+import { resolveDraftRecipients, selectDraftContacts } from "./draftContacts";
 import {
   MAX_BRAND_DISPLAY_NAME_CHARS,
   UNNAMED_BRAND_DISPLAY_NAME,
@@ -1967,6 +1969,10 @@ export class WorkspaceDO extends DurableObject<Env> {
           dealId: guess,
         });
       });
+      // 收件人的姓名與 Email 只從這個品牌仍在的聯絡人查（票 #294）；模型寫的不採用。
+      const brandContacts = this.contactsOfBrand(brand.brandId);
+      const recipientsOf = (planned: readonly PlanRecipient[] | undefined) =>
+        resolveDraftRecipients(planned ?? [], brandContacts).map((recipient) => create(RecipientSchema, recipient));
       const seenLetterChannels = new Set<unknown>();
       for (const letter of input.plan.letters) {
         // 契約的 letter_id 由 channel 決定；同一 channel 的第二封不進 INSERT，避免整份草稿 500。
@@ -1974,9 +1980,9 @@ export class WorkspaceDO extends DurableObject<Env> {
         seenLetterChannels.add(letter.channel);
         const channel = letter.channel;
         const channelValue = channel === "line" ? LetterChannel.LINE : LetterChannel.EMAIL;
-        const to = (letter.to ?? []).map((recipient) => create(RecipientSchema, { name: recipient.name, email: recipient.email }));
-        const cc = (letter.cc ?? []).map((recipient) => create(RecipientSchema, { name: recipient.name, email: recipient.email }));
-        const bcc = (letter.bcc ?? []).map((recipient) => create(RecipientSchema, { name: recipient.name, email: recipient.email }));
+        const to = recipientsOf(letter.to);
+        const cc = recipientsOf(letter.cc);
+        const bcc = recipientsOf(letter.bcc);
         const paragraphs = letter.paragraphs.map((paragraph) => {
           const ref = pendingRef(paragraph.pendingKey);
           return create(LetterParagraphSchema, {
@@ -2904,6 +2910,19 @@ export class WorkspaceDO extends DurableObject<Env> {
     return this.brandRefs();
   }
 
+  /** 給會後草稿模型的聯絡人（票 #294）：只有這個帳號的活躍聯絡人；挑幾位在 draftContacts.ts。 */
+  async contactCandidates(ctx: WorkspaceContext, brandIdRaw: string | null): Promise<ContactCandidate[]> {
+    this.authorize(ctx);
+    const ordered = this.sql()
+      .exec(
+        "SELECT * FROM contact WHERE state = ? ORDER BY (email_norm <> '') DESC, updated_at DESC, rowid DESC",
+        ContactState.ACTIVE,
+      )
+      .toArray()
+      .map((row) => this.contactRow(row));
+    return selectDraftContacts(ordered, brandIdRaw, this.brandRefs().map((brand) => brand.brandId));
+  }
+
   /** 只改顯示名稱；品牌底下的案子、草稿、事實一概不動。 */
   async renameBrand(ctx: WorkspaceContext, brandIdRaw: string, raw: string): Promise<string> {
     this.authorize(ctx);
@@ -3675,6 +3694,19 @@ export class WorkspaceDO extends DurableObject<Env> {
         .toArray()
         .map((entry) => text(entry, "brand_id")),
     };
+  }
+
+  /** 這個品牌仍在的聯絡人（contactId → 姓名與 Email）。 */
+  private contactsOfBrand(brandId: BrandId): Map<string, { readonly name: string; readonly email: string }> {
+    const rows = this.sql()
+      .exec(
+        `SELECT c.contact_id, c.name, c.email FROM contact c JOIN contact_brand cb ON cb.contact_id = c.contact_id
+          WHERE cb.brand_id = ? AND c.state = ?`,
+        brandId,
+        ContactState.ACTIVE,
+      )
+      .toArray();
+    return new Map(rows.map((row) => [text(row, "contact_id"), { name: text(row, "name"), email: text(row, "email") }]));
   }
 
   private loadContactRow(contactId: ContactId): ContactRow | null {
