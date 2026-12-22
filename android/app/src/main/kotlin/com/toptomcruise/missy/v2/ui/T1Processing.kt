@@ -221,6 +221,7 @@ fun ProcessingScreen(ui: T1Ui, actions: T1Actions) {
 }
 
 object ProcessingPhases {
+    const val Judging = "JUDGING"
     const val Uploading = "UPLOADING"
     const val Drafting = "DRAFTING"
     const val Ready = "READY"

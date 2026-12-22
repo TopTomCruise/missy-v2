@@ -7,6 +7,7 @@ import com.toptomcruise.missy.v2.data.db.TranscriptLineInput
 import com.toptomcruise.missy.v2.data.db.Vault
 import com.toptomcruise.missy.v2.data.judgement.CallJudgementOutcome
 import com.toptomcruise.missy.v2.data.judgement.CallJudgementRunner
+import com.toptomcruise.missy.v2.data.judgement.CallSkipMode
 import com.toptomcruise.missy.v2.data.net.CloudApi
 import com.toptomcruise.missy.v2.data.net.ApiException
 import com.toptomcruise.missy.v2.data.time.Clock
@@ -33,8 +34,10 @@ class ProcessingCoordinator(
     /** 票 #233：判斷前先看目前有沒有網路；沒網路直接記 NETWORK，不拖慢既有上傳重試。 */
     online: () -> Boolean = { true },
     judgementLog: (CallJudgementOutcome) -> Unit = {},
+    /** 票 #339：判成私人要略過還是只標記。 */
+    skipMode: CallSkipMode = CallSkipMode.CURRENT,
 ) {
-    private val judgement = CallJudgementRunner(vault, api, clock, online, judgementLog)
+    private val judgement = CallJudgementRunner(vault, api, clock, online, judgementLog, skipMode)
 
     /** 票 #232：草稿剛落地時通知資料層套用本機通話配對（不擋整理流程）。 */
     var draftReadyObserver: ((Draft) -> Unit)? = null
@@ -43,19 +46,38 @@ class ProcessingCoordinator(
         val session = vault.session(recordingId) ?: return ProcessOutcome.NothingToDo
         // 票 #233：已標成私人刪除的場次不再上傳或重建草稿。
         if (vault.isRecordingDraftDeleted(recordingId)) return ProcessOutcome.NothingToDo
-        vault.putProcessing(recordingId, PHASE_UPLOADING, "")
+        // 票 #339：略過中的通話一段都不送，除非使用者按了「這是業務通話」。
+        if (vault.callSkips.isHeld(recordingId)) return ProcessOutcome.NothingToDo
+        var rescuing = vault.callSkips.isRescuing(recordingId)
+        if (rescuing && !vault.isCallAudioAvailable(recordingId, clock.nowMs())) {
+            // 等網路時原音到期了：救不回來，留在略過清單當紀錄。
+            vault.callSkips.cancelRescue(recordingId)
+            return ProcessOutcome.NothingToDo
+        }
         // 票 #233：助手交來的通話在轉逐字稿前先判斷（已存聯絡人已在收件時記好，直接沿用）。
         // 失敗類別也算結果，重試只照既有上傳重試，不重複判斷、不擋整理。
         if (vault.isHandoffRecording(recordingId)) {
+            if (vault.callJudgement(recordingId) == null) vault.putProcessing(recordingId, PHASE_JUDGING, "")
             judgement.ensureJudged(recordingId)
+            if (vault.callSkips.isHeld(recordingId)) {
+                vault.clearProcessing(recordingId)
+                return ProcessOutcome.NothingToDo
+            }
         }
+        vault.putProcessing(recordingId, PHASE_UPLOADING, "")
         var retry = false
         for (segment in vault.segments(recordingId)) {
             when (segment.state) {
                 PHASE_TRANSCRIBED, PHASE_SKIPPED -> continue
                 PHASE_FAILED -> continue
             }
-            when (val outcome = uploader.upload(segment)) {
+            val outcome = uploader.upload(segment)
+            if (rescuing && !willRetry(outcome, segment.attempts.toInt() + 1)) {
+                // 雲端回覆了（成功或確定失敗）：離開略過清單，接著照一般整理的畫面走。
+                vault.callSkips.remove(recordingId)
+                rescuing = false
+            }
+            when (outcome) {
                 is UploadOutcome.Transcribed -> vault.replaceSegmentTranscript(
                     recordingId = recordingId,
                     segmentIndex = segment.idx.toInt(),
@@ -75,7 +97,7 @@ class ProcessingCoordinator(
                 )
                 is UploadOutcome.Failed -> {
                     val attempts = segment.attempts.toInt() + 1
-                    if (outcome.retryable && UploadRetry.canRetry(attempts)) {
+                    if (willRetry(outcome, attempts)) {
                         vault.updateSegment(
                             recordingId = recordingId,
                             index = segment.idx.toInt(),
@@ -102,6 +124,8 @@ class ProcessingCoordinator(
         }
         // 重新讀一次：這一輪跑的時候使用者可能把某一段按回待傳（開始時抓的清單看不到它）。
         val segments = vault.segments(recordingId)
+        // 沒有段落可送（早就轉完）時也一樣算開始整理了。
+        if (rescuing && !retry) vault.callSkips.remove(recordingId)
         val failed = segments.any { it.state == PHASE_FAILED }
         val pending = segments.any { it.state == PHASE_LOCAL }
         writeMeta(recordingId, segments, session.duration_ms)
@@ -166,6 +190,9 @@ class ProcessingCoordinator(
             }
         }
     }
+
+    private fun willRetry(outcome: UploadOutcome, attempts: Int): Boolean =
+        outcome is UploadOutcome.Failed && outcome.retryable && UploadRetry.canRetry(attempts)
 
     fun retrySegment(recordingId: String, index: Int) {
         vault.updateSegment(
@@ -243,6 +270,7 @@ class ProcessingCoordinator(
         const val PHASE_TRANSCRIBED = "SEGMENT_STATE_TRANSCRIBED"
         const val PHASE_FAILED = "SEGMENT_STATE_FAILED"
         const val PHASE_SKIPPED = "SEGMENT_STATE_SKIPPED"
+        const val PHASE_JUDGING = "JUDGING"
         const val PHASE_UPLOADING = "UPLOADING"
         const val PHASE_DRAFTING = "DRAFTING"
         const val PHASE_READY = "READY"

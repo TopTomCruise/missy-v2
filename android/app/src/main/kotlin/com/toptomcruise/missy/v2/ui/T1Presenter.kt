@@ -68,6 +68,7 @@ import com.toptomcruise.missy.v2.data.state.GmailConnectionStateUi
 import com.toptomcruise.missy.v2.data.state.GmailConnectionUi
 import com.toptomcruise.missy.v2.data.state.GmailDisconnectResult
 import com.toptomcruise.missy.v2.data.state.SourcePanelUi
+import com.toptomcruise.missy.v2.data.state.SkippedCallsUi
 import com.toptomcruise.missy.v2.data.state.TranscriptUi
 import com.toptomcruise.missy.v2.data.state.SyncUi
 import com.toptomcruise.missy.v2.data.auth.AuthRepository
@@ -166,6 +167,7 @@ class T1Presenter(
     /** 剛按完登出所有裝置：回到登入畫面時多一句說明，開始登入或登入完成就收掉。 */
     private var loggedOutAll = false
     private var home: HomeUi? = null
+    private var skippedCalls: SkippedCallsUi? = null
     private var processing: ProcessingUi? = null
     private var draft: DraftUi? = null
     private var due: DueUi? = null
@@ -357,6 +359,7 @@ class T1Presenter(
         noticeJob?.cancel()
         repository = next
         home = null
+        skippedCalls = null
         draft = null
         due = null
         dueEdit = null
@@ -464,6 +467,10 @@ class T1Presenter(
         }.launchIn(jobs)
         // 改期限的回執在資料層落地時就重算一次：畫面不必等下一張快照，也不靠自己記旗標。
         source.dueReplies.onEach {
+            rebuild()
+        }.launchIn(jobs)
+        source.skippedCallsFlow().onEach {
+            skippedCalls = it
             rebuild()
         }.launchIn(jobs)
         source.home().onEach {
@@ -620,6 +627,7 @@ class T1Presenter(
         val skippedViews = dealUpdateSkippedViews(skipped, dealView)
         val applyActive = currentDealId?.let { repository?.hasActiveStatusUpdateApply(it) } == true
         _ui.value = _ui.value.copy(
+            skipped = skippedCalls?.toView() ?: SkippedView(),
             home = homeView.copy(
                 microphoneDenied = micDenied || (homeView.recording?.error != null),
                 notificationDenied = !notificationsAllowed,
@@ -1708,9 +1716,49 @@ class T1Presenter(
         repository?.snoozeDraft(draftId)
     }
 
-    override fun markCallPrivate(draftId: String) {
+    override fun askCallPrivate(draftId: String) {
         val data = repository ?: return
-        val token = data.markPrivateCall(draftId) ?: run {
+        val prompt = data.privateCallPrompt(draftId) ?: run {
+            notice("這份草稿暫時打不開")
+            return
+        }
+        _ui.value = _ui.value.copy(privatePrompt = prompt.toView(clock.nowMs()))
+    }
+
+    override fun dismissCallPrivate() {
+        _ui.value = _ui.value.copy(privatePrompt = null)
+    }
+
+    override fun openSkippedCalls() {
+        contactEditor.runAfterGuard {
+            clearMailTransient()
+            turnPage { _ui.value = _ui.value.copy(screen = T1Screen.Skipped, sheet = null) }
+            rebuild()
+        }
+    }
+
+    override fun closeSkippedCalls() {
+        if (_ui.value.screen != T1Screen.Skipped) return
+        leavePage()
+    }
+
+    override fun rescueSkippedCall(recordingId: String) {
+        val data = repository ?: return
+        if (!data.rescueCall(recordingId)) notice("錄音已到期，救不回來")
+    }
+
+    override fun removeSkipRule(ruleId: String) {
+        val data = repository ?: return
+        val name = _ui.value.skipped.rules.firstOrNull { it.ruleId == ruleId }?.name ?: return
+        data.removeSkipRule(ruleId)
+        notice("已取消以後略過 $name")
+    }
+
+    override fun markCallPrivate(draftId: String, alwaysSkip: Boolean) {
+        val data = repository ?: return
+        val prompt = _ui.value.privatePrompt
+        _ui.value = _ui.value.copy(privatePrompt = null)
+        val token = data.markPrivateCall(draftId, alwaysSkip) ?: run {
             notice("這份草稿暫時打不開")
             return
         }
@@ -1722,7 +1770,7 @@ class T1Presenter(
             _ui.value = _ui.value.copy(screen = T1Screen.Home, sheet = null, sendStage = null, pagerIndex = null)
         }
         rebuild()
-        noticeWithUndo("已標成私人通話", token)
+        noticeWithUndo(privateMarkedMessage(prompt, alwaysSkip), token)
     }
 
     override fun snoozeDraftWithUndo(draftId: String) {
@@ -2180,7 +2228,7 @@ class T1Presenter(
     }
 
     private fun stillThere(page: PageRef): Boolean = when (page.screen) {
-        T1Screen.Home, T1Screen.Settings, T1Screen.Armed, T1Screen.Brand, T1Screen.CallRecording -> true
+        T1Screen.Home, T1Screen.Settings, T1Screen.Armed, T1Screen.Brand, T1Screen.CallRecording, T1Screen.Skipped -> true
         T1Screen.Recording -> recording != null
         T1Screen.Processing -> page.processingId != null
         T1Screen.Draft, T1Screen.Pager -> page.draftId?.let { repository?.canOpenDraft(it) } == true
@@ -3836,6 +3884,10 @@ class T1Presenter(
                 headline = "等網路中"
                 subline = "錄好的聲音都安全存在手機，連上網路會自動接著轉"
             }
+            ui.phase == ProcessingCoordinator.PHASE_JUDGING -> {
+                headline = "正在判斷"
+                subline = "可以先離開這頁，好了會通知你"
+            }
             else -> {
                 headline = "正在轉逐字稿"
                 subline = "可以先離開這頁，好了會通知你"
@@ -3969,6 +4021,7 @@ class T1Presenter(
                 nowMs,
             ),
             microphoneDenied = micDenied,
+            skippedCount = ui.skippedCount,
         )
     }
 
@@ -4083,6 +4136,7 @@ class T1Presenter(
             remoteOnly = remoteOnly,
             personalCall = ui.personalCall,
             callDraft = ui.callDraft,
+            savedContactCall = ui.savedContactCall,
             callMatch = ui.callMatch?.let(::toCallMatch),
             terminologySuggestions = terminologySuggestions,
         )

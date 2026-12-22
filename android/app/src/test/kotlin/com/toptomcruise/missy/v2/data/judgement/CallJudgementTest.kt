@@ -68,7 +68,11 @@ class CallJudgementTest {
         coordinator = coordinator()
     }
 
-    private fun coordinator(online: Boolean = true, log: (CallJudgementOutcome) -> Unit = {}) = ProcessingCoordinator(
+    private fun coordinator(
+        online: Boolean = true,
+        log: (CallJudgementOutcome) -> Unit = {},
+        skipMode: CallSkipMode = CallSkipMode.CURRENT,
+    ) = ProcessingCoordinator(
         vault = vault,
         api = api,
         uploader = SegmentUploader(api) { vault.rememberedTerms() },
@@ -76,6 +80,7 @@ class CallJudgementTest {
         timezone = { "Asia/Taipei" },
         online = { online },
         judgementLog = log,
+        skipMode = skipMode,
     )
 
     private fun store(): CallHandoffStore = CallHandoffStore(
@@ -204,7 +209,7 @@ class CallJudgementTest {
         judgeAs(CallJudgementResult.CALL_JUDGEMENT_RESULT_PERSONAL)
         prepareUpload(stored.recordingId)
 
-        assertTrue(coordinator.process(stored.recordingId) is ProcessOutcome.Ready)
+        assertTrue(coordinator(skipMode = CallSkipMode.MARK_ONLY).process(stored.recordingId) is ProcessOutcome.Ready)
 
         assertEquals(1, api.judgementCalls.size)
         assertEquals(CallJudgementOutcome.PERSONAL, vault.callJudgement(stored.recordingId)?.result)
@@ -261,7 +266,7 @@ class CallJudgementTest {
         judgeAs(CallJudgementResult.CALL_JUDGEMENT_RESULT_PERSONAL)
         prepareUpload(stored.recordingId)
 
-        assertTrue(coordinator.process(stored.recordingId) is ProcessOutcome.Ready)
+        assertTrue(coordinator(skipMode = CallSkipMode.MARK_ONLY).process(stored.recordingId) is ProcessOutcome.Ready)
 
         assertEquals(CallJudgementOutcome.PERSONAL, vault.callJudgement(stored.recordingId)?.result)
         assertEquals(2, api.uploads.size)

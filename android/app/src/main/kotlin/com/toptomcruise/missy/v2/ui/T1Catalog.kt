@@ -91,10 +91,12 @@ fun T1CatalogScreen(
                                     T1Screen.CallRecording -> CallHelperScreen(ui, actions)
                                     T1Screen.Brand -> BrandScreen(ui, actions)
                                     T1Screen.Deal -> DealScreen(ui, actions)
+                                    T1Screen.Skipped -> SkippedCallsScreen(ui, actions)
                                 }
                             }
                         }
                     }
+                    ui.privatePrompt?.let { PrivateCallSheet(it, actions) }
                     if (ui.screen != T1Screen.Draft && ui.screen != T1Screen.Transcript) {
                         ui.notice?.let { notice ->
                             MissySnackbarSlot(aboveBottomNav = ui.screen == T1Screen.Home || ui.screen == T1Screen.Brand) {
@@ -123,6 +125,7 @@ fun T1CatalogScreen(
 }
 
 internal fun catalogUi(id: T1StateId): T1Ui {
+    if (id.group == SKIP_CATALOG_GROUP) return skipCatalogUi(id).copy(stateId = id)
     val draft = draftFixture(id)
     val transcript = transcriptFixture(id)
     val processing = processingFixture(id)

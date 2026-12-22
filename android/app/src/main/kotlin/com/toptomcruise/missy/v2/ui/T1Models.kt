@@ -212,9 +212,31 @@ enum class T1StateId(val group: String, val label: String) {
     ARM_B1("待錄", "待錄頁・今天未啟用"), ARM_B2("待錄", "待錄頁・模型判斷中"), ARM_B4("待錄", "待錄頁・已啟用"), ARM_B5("待錄", "待錄頁・勾選後又取消"),
     ARM_B6("待錄", "待錄頁・缺麥克風權限"), ARM_B7("待錄", "待錄頁・缺通知權限"), ARM_B8("待錄", "待錄頁・缺行事曆權限"),
     ARM_B9("待錄", "待錄頁・行事曆未勾選"), ARM_B11("待錄", "待錄頁・讀取行事曆"), ARM_B12("待錄", "待錄頁・模型連不上"), ARM_B13("待錄", "待錄頁・全部都不是"),
+    // 票 #339：代號對應 design/call-skip-mock。
+    SKIP_A2("略過", "首頁・略過 1\u00A0通"),
+    SKIP_A3("略過", "首頁・略過 3\u00A0通"),
+    SKIP_A4("略過", "首頁・略過 9\u00A0通"),
+    SKIP_A5("略過", "首頁・通話正在判斷"),
+    SKIP_B1("略過", "清單・一通"),
+    SKIP_B2("略過", "清單・多通"),
+    SKIP_B3("略過", "清單・超過一屏"),
+    SKIP_B4("略過", "清單・對方沒有名稱"),
+    SKIP_B5("略過", "清單・四種來源"),
+    SKIP_B6("略過", "清單・錄音今天到期"),
+    SKIP_B7("略過", "清單・錄音已到期"),
+    SKIP_B8("略過", "清單・救回送出中"),
+    SKIP_B9("略過", "清單・救回時沒有網路"),
+    SKIP_B10("略過", "清單・沒有以後都略過"),
+    SKIP_B11("略過", "清單・取消以後都略過"),
+    SKIP_B12("略過", "清單・加入以後都略過"),
+    SKIP_D2("略過", "這是私人通話？"),
+    SKIP_D3("略過", "這是私人通話？已選以後都略過"),
+    SKIP_D4("略過", "已標成私人・可復原"),
+    SKIP_D5("略過", "已標成私人＋以後都略過"),
+    SKIP_D8("略過", "對方已存成聯絡人"),
 }
 
-enum class T1Screen { Home, Recording, Processing, Draft, Pager, Transcript, Due, Settings, Armed, Brand, Deal, CallRecording }
+enum class T1Screen { Home, Recording, Processing, Draft, Pager, Transcript, Due, Settings, Armed, Brand, Deal, CallRecording, Skipped }
 
 enum class DraftTab(val title: String) {
     Summary("摘要"),
@@ -283,6 +305,8 @@ data class HomeView(
     /** 現在按「稍後」會回來的時間（例：今天 17:00）。 */
     val nextSnoozeLabel: String = "",
     val microphoneDenied: Boolean = false,
+    /** 票 #339：略過中、還救得回來的私人通話數。 */
+    val skippedCount: Int = 0,
 )
 
 /**
@@ -745,6 +769,7 @@ data class DraftView(
     val remoteOnly: Boolean = false,
     val personalCall: Boolean = false,
     val callDraft: Boolean = false,
+    val savedContactCall: Boolean = false,
     val callMatch: CallMatchView? = null,
     /** 模型建議的「記住的詞」；已在詞表的已濾掉，空的就不顯示卡片。 */
     val terminologySuggestions: List<TerminologySuggestionView> = emptyList(),
@@ -1210,8 +1235,16 @@ interface T1Actions {
     fun openPagerById(draftId: String) = Unit
     /** 整張草稿稍後：只存手機設定。 */
     fun snoozeDraft(draftId: String) = Unit
+    /** 「這是私人通話」先開提示，按「標成私人」才動資料。 */
+    fun askCallPrivate(draftId: String) = Unit
+    fun dismissCallPrivate() = Unit
     /** 通話草稿標成私人：草稿與逐字稿刪掉，4 秒內可復原。 */
-    fun markCallPrivate(draftId: String) = Unit
+    fun markCallPrivate(draftId: String, alwaysSkip: Boolean) = Unit
+    fun openSkippedCalls() = Unit
+    fun closeSkippedCalls() = Unit
+    /** 「這是業務通話」：開始整理，這一通不再判斷。 */
+    fun rescueSkippedCall(recordingId: String) = Unit
+    fun removeSkipRule(ruleId: String) = Unit
     /** 從逐項處理 ⋯ 整場稍後：同一動作並給 4 秒復原快訊。 */
     fun snoozeDraftWithUndo(draftId: String) = snoozeDraft(draftId)
     fun restoreDraft(draftId: String) = Unit
@@ -1415,6 +1448,8 @@ data class T1Ui(
     /** 票 #340：這一頁的編號；返回時是原頁的編號，捲動位置靠它找回。 */
     val visit: Int = 0,
     val home: HomeView = HomeView(),
+    val skipped: SkippedView = SkippedView(),
+    val privatePrompt: PrivatePromptView? = null,
     val recording: RecordingView? = null,
     val processing: ProcessingView? = null,
     val draft: DraftView? = null,

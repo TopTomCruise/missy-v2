@@ -116,6 +116,22 @@
       ]
     },
     {
+      "action": "recording.rescueSkipped",
+      "ai": "human-only",
+      "reason": "把略過的通話當業務通話整理會開始上傳音檔，只能由使用者決定。",
+      "sources": [
+        "android:T1Actions.rescueSkippedCall"
+      ]
+    },
+    {
+      "action": "recording.removeSkipRule",
+      "ai": "human-only",
+      "reason": "以後都略過的對象只存在手機，取消由使用者決定。",
+      "sources": [
+        "android:T1Actions.removeSkipRule"
+      ]
+    },
+    {
       "action": "transcript.editLine",
       "ai": "human-only",
       "reason": "逐字稿只存在手機，逐行改字由使用者做。",

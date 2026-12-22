@@ -25,7 +25,11 @@ import com.toptomcruise.missy.v2.TodoState
 import com.toptomcruise.missy.v2.data.domain.DueReminder
 import com.toptomcruise.missy.v2.data.domain.DueReminderRecord
 import com.toptomcruise.missy.v2.data.domain.DueReminderState
+import com.toptomcruise.missy.v2.data.domain.Retention
 import com.toptomcruise.missy.v2.data.domain.TodoSnooze
+import com.toptomcruise.missy.v2.data.judgement.CallIdentity
+import com.toptomcruise.missy.v2.data.judgement.CallSourceKind
+import com.toptomcruise.missy.v2.data.upload.ProcessingCoordinator
 import com.toptomcruise.missy.v2.data.draft.LegacyWrite
 import com.toptomcruise.missy.v2.data.draft.LegacyWriteStatus
 import com.toptomcruise.missy.v2.data.draft.MutationRoute
@@ -97,6 +101,9 @@ class Vault(
 
     val queries get() = db.vaultQueries
     private val q get() = db.vaultQueries
+
+    /** 票 #339：略過清單、以後都略過與通話本機識別。 */
+    val callSkips = CallSkipStore(db.vaultQueries)
 
     // ---------------------------------------------------------------- 錄音場次與分段
 
@@ -232,9 +239,12 @@ class Vault(
         judgement: CallJudgementRow? = null,
         /** 票 #232：號碼／LINE 名稱配對結果與場次同一個交易寫入，重送不會重配。 */
         callMatch: LocalCallMatchRecord? = null,
+        /** 票 #339：略過清單與「以後都略過」比對用；同一個交易寫入後立刻套本機規則。 */
+        identity: CallIdentity? = null,
     ) {
         if (blockedRecording(session.recording_id)) return
         q.transaction {
+            identity?.let(callSkips::saveIdentityIfAbsent)
             if (callMatch != null) {
                 insertLocalCallMatchIfAbsent(callMatch)
             }
@@ -289,6 +299,7 @@ class Vault(
                 recording_id = receipt.recording_id,
                 reason = receipt.reason,
             )
+            decideCallLocally(session.recording_id, clock.nowMs())
         }
     }
 
@@ -408,13 +419,107 @@ class Vault(
     fun allCallJudgements(): List<CallJudgementRecord> =
         q.selectAllCallJudgements().executeAsList().map { it.toJudgementRecord() }
 
-    /** 同一通只留第一筆結果；重送／重開看到既有結果就原樣回傳，不覆寫。 */
-    fun recordCallJudgementIfAbsent(recordingId: String, outcome: CallJudgementOutcome, atMs: Long): CallJudgementRecord {
+    /**
+     * 同一通只留第一筆結果；重送／重開看到既有結果就原樣回傳，不覆寫。
+     * [skip]（票 #339）只在這一次真的寫下結果時生效，結果與略過同一個交易，不會只寫一半。
+     */
+    fun recordCallJudgementIfAbsent(
+        recordingId: String,
+        outcome: CallJudgementOutcome,
+        atMs: Long,
+        skip: Boolean = false,
+    ): CallJudgementRecord {
         if (blockedRecording(recordingId)) {
             return callJudgement(recordingId) ?: CallJudgementRecord(recordingId, outcome, atMs, null)
         }
-        q.insertCallJudgementIfAbsent(recordingId, outcome.name, atMs)
-        return callJudgement(recordingId) ?: CallJudgementRecord(recordingId, outcome, atMs, null)
+        return q.transactionWithResult {
+            callJudgement(recordingId) ?: run {
+                q.insertCallJudgementIfAbsent(recordingId, outcome.name, atMs)
+                if (skip) callSkips.skip(recordingId, atMs)
+                callJudgement(recordingId) ?: CallJudgementRecord(recordingId, outcome, atMs, null)
+            }
+        }
+    }
+
+    // ---------------------------------------------------------------- 票 #339 略過與救回
+
+    /**
+     * 不用問模型就能決定的兩種：已存聯絡人（直接整理）、以後都略過（不上傳直接略過），聯絡人優先。
+     * 回 null＝本機決定不了（或早就有結果）。
+     */
+    fun decideCallLocally(recordingId: String, atMs: Long): CallJudgementRecord? {
+        if (callJudgement(recordingId) != null) return null
+        val identity = callSkips.identity(recordingId) ?: return null
+        val outcome = when {
+            isSavedContact(identity) -> CallJudgementOutcome.CONTACT
+            callSkips.rules().any { it.matches(identity) } -> CallJudgementOutcome.SKIP_RULE
+            else -> return null
+        }
+        return recordCallJudgementIfAbsent(recordingId, outcome, atMs, skip = outcome == CallJudgementOutcome.SKIP_RULE)
+    }
+
+    fun isSavedContact(identity: CallIdentity): Boolean {
+        val contacts = allContacts()
+        if (ContactMatcher.anyMatchesSavedPhone(contacts, identity.phoneNorm)) return true
+        return identity.source == CallSourceKind.LINE && identity.name != null &&
+            contacts.any { ContactMatcher.normalizeLine(it.lineName) == identity.name }
+    }
+
+    /** 原音還在（未滿 7 天、也還沒被清掉）才救得回來。 */
+    fun isCallAudioAvailable(recordingId: String, nowMs: Long): Boolean {
+        val session = session(recordingId) ?: return false
+        if (Retention.isExpired(session.audio_expires_at, nowMs)) return false
+        val segments = segments(recordingId)
+        return segments.isNotEmpty() && segments.none { it.audio_removed == 1L }
+    }
+
+    /**
+     * 「這是業務通話」：只記下意圖，卡片要等雲端回覆才離開清單。手動標私人的那一通同時拿掉刪除記號、
+     * 段落改回待傳，之後不再判斷。按第二次什麼都不改；原音到期回 false。
+     */
+    fun requestCallRescue(recordingId: String, atMs: Long): Boolean {
+        if (callSkips.skipped(recordingId) == null || !isCallAudioAvailable(recordingId, atMs)) return false
+        if (callSkips.isRescuing(recordingId)) return true
+        // 還在 4 秒復原窗裡就按了救回：先把那次刪除做完，之後不能再把舊草稿復原回來。
+        val pending = synchronized(privateDeletionsLock) {
+            privateDeletions.entries.filter { it.value.snapshot.draft.recording_id == recordingId }
+                .map { it.key }
+                .mapNotNull { privateDeletions.remove(it) }
+        }
+        pending.forEach { finalizePrivateDeletion(it.snapshot) }
+        q.transaction {
+            q.deleteDeletedDraftsByRecordingId(recordingId)
+            q.insertCallJudgementIfAbsent(recordingId, CallJudgementOutcome.RESCUED.name, atMs)
+            q.setCallJudgementResult(CallJudgementOutcome.RESCUED.name, atMs, recordingId)
+            segments(recordingId).forEach {
+                updateSegment(recordingId, it.idx.toInt(), ProcessingCoordinator.PHASE_LOCAL, 0, null, null, false)
+            }
+            q.deleteProcessingState(recordingId)
+            callSkips.identity(recordingId)?.let { identity ->
+                identity.direction?.let { q.insertCallLabelIfAbsent(recordingId, it, identity.name) }
+            }
+            callSkips.requestRescue(recordingId, atMs)
+        }
+        return true
+    }
+
+    /** 舊版收下的通話沒有本機識別：從還在的本機標籤與配對拼回來，略過清單才有名稱。 */
+    fun callIdentityFromLocalRows(recordingId: String): CallIdentity {
+        callSkips.identity(recordingId)?.let { return it }
+        val match = localCallMatch(recordingId)
+        val label = callLabel(recordingId)
+        val source = when {
+            match?.source == CallSource.LINE_CALL -> CallSourceKind.LINE
+            match != null || label != null -> CallSourceKind.PHONE
+            else -> CallSourceKind.UNKNOWN
+        }
+        return CallIdentity(
+            recordingId = recordingId,
+            source = source,
+            phoneNorm = match?.phoneNorm,
+            name = label?.counterpart_name ?: match?.lineNameNorm,
+            direction = label?.direction,
+        )
     }
 
     fun setCallJudgementManualPrivate(recordingId: String, atMs: Long?) {
@@ -433,7 +538,12 @@ class Vault(
 
     // ---------------------------------------------------------------- 票 #233 私人刪除、記號與復原
 
-    private data class PrivateDeletion(val snapshot: PrivateDraftSnapshot, val expiresAtMs: Long)
+    private data class PrivateDeletion(
+        val snapshot: PrivateDraftSnapshot,
+        val expiresAtMs: Long,
+        /** 票 #339：這一次才新增的以後都略過規則，4 秒復原時一起拿掉。 */
+        val addedRuleId: String? = null,
+    )
     private val privateDeletions = LinkedHashMap<String, PrivateDeletion>()
     private val privateDeletionsLock = Any()
 
@@ -612,11 +722,25 @@ class Vault(
      * 標成私人：先留完整快照、寫「已刪除」記號，再用同一條完整刪除路徑刪掉全部相關列。
      * [token] 與 [expiresAtMs] 由 Repository 配 4 秒復原窗；到期時 [expirePrivateDeletions] 會再掃一次並釋放快照。
      */
-    fun beginPrivateDeletion(draftId: String, token: String, atMs: Long, expiresAtMs: Long): Boolean {
+    fun beginPrivateDeletion(
+        draftId: String,
+        token: String,
+        atMs: Long,
+        expiresAtMs: Long,
+        /** 票 #339：勾了「以後都略過這個人」。 */
+        alwaysSkip: Boolean = false,
+    ): Boolean {
         expirePrivateDeletions(atMs)
+        var addedRuleId: String? = null
         val saved: PrivateDraftSnapshot = q.transactionWithResult<PrivateDraftSnapshot?> {
             val snap = snapshotDraft(draftId) ?: return@transactionWithResult null
             val recordingId = snap.draft.recording_id
+            // 名稱與號碼先存下來：下面的刪除會帶走本機標籤與配對。
+            val identity = callIdentityFromLocalRows(recordingId)
+            callSkips.saveIdentityIfAbsent(identity)
+            callSkips.remove(recordingId)
+            callSkips.skip(recordingId, atMs)
+            if (alwaysSkip && !isSavedContact(identity)) addedRuleId = callSkips.addRuleFor(identity, atMs)
             q.insertDeletedDraft(
                 draft_id = draftId,
                 recording_id = recordingId,
@@ -632,7 +756,7 @@ class Vault(
             snap
         } ?: return false
         synchronized(privateDeletionsLock) {
-            privateDeletions[token] = PrivateDeletion(saved, expiresAtMs)
+            privateDeletions[token] = PrivateDeletion(saved, expiresAtMs, addedRuleId)
         }
         if (saved.todos.isNotEmpty() || saved.dueReminders.isNotEmpty()) notifyTodosChanged()
         return true
@@ -667,6 +791,8 @@ class Vault(
         val d = snapshot.draft
         val restored = q.transactionWithResult {
             if (q.selectDraft(d.draft_id).executeAsOneOrNull() != null) return@transactionWithResult false
+            callSkips.remove(d.recording_id)
+            entry.addedRuleId?.let(callSkips::removeRule)
             q.deleteDeletedDraft(d.draft_id)
             q.insertDraft(
                 draft_id = d.draft_id,
@@ -1251,6 +1377,8 @@ class Vault(
             // 逐字稿、講者與本機標籤共用同一段完整刪除；到期清理也清掉以場次為鍵的本機設定。
             deleteTranscriptData(recordingId)
             deleteSettingsMatching(setOf(recordingId))
+            // 票 #339：略過紀錄的號碼與名稱跟著 30 天一起刪；略過那一列留著，舊場次才不會又長出處理卡。
+            callSkips.deleteIdentity(recordingId)
         }
     }
 
@@ -2173,6 +2301,11 @@ class Vault(
 
     fun clearSetting(key: String) {
         q.deleteSetting(key)
+    }
+
+    /** 票 #339：略過的通話不留處理進度。 */
+    fun clearProcessing(recordingId: String) {
+        q.deleteProcessingState(recordingId)
     }
 
     fun putProcessing(recordingId: String, phase: String, detail: String) {

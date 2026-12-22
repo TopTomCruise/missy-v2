@@ -392,12 +392,12 @@ class MissyRepository(
      * 標成私人：走 Vault 唯一完整刪除路徑並寫「已刪除」記號，4 秒內可用回傳 token 復原。
      * 到期由計時器立即釋放完整快照並再清一次殘留，不等下一次操作。
      */
-    fun markPrivateCall(draftId: String): String? {
+    fun markPrivateCall(draftId: String, alwaysSkip: Boolean = false): String? {
         val now = clock.nowMs()
         vault.expirePrivateDeletions(now)
         val token = synchronized(privateUndoLock) { "${PRIVATE_CALL_UNDO_PREFIX}${++privateUndoCounter}" }
         val expiresAt = now + com.toptomcruise.missy.v2.designsystem.MissySnackbarTiming.UNDOABLE_MILLIS
-        if (!vault.beginPrivateDeletion(draftId, token, now, expiresAt)) return null
+        if (!vault.beginPrivateDeletion(draftId, token, now, expiresAt, alwaysSkip)) return null
         val job = scope.launch(Dispatchers.Default) {
             try {
                 delay(com.toptomcruise.missy.v2.designsystem.MissySnackbarTiming.UNDOABLE_MILLIS)
@@ -421,6 +421,39 @@ class MissyRepository(
         homeRevision.bumpRevision()
         return restored
     }
+
+    // ------------------------------------------------------------ 票 #339 略過清單
+
+    /** 略過清單與「以後都略過」；跟首頁一樣跟著資料、連線與保留期限重算。 */
+    fun skippedCallsFlow(): Flow<SkippedCallsUi> = snapshots(
+        vault.callSkips.skippedFlow(),
+        vault.callSkips.rulesFlow(),
+        vault.allSegmentsFlow(),
+        homeRevision,
+        clockTick,
+        online,
+        label = "skipped",
+        entityId = "skipped",
+    ) { skippedCalls(vault, clock.nowMs(), zone(), online.value) }.flowOn(Dispatchers.IO)
+
+    /**
+     * 「這是業務通話」：排上開始整理，這一通不再判斷。沒網路時意圖留在本機、卡片不消失，
+     * 背景工作等連上網才跑。回傳 false 是錄音已到期。
+     */
+    fun rescueCall(recordingId: String): Boolean {
+        if (!vault.requestCallRescue(recordingId, clock.nowMs())) return false
+        ProcessingScheduler.enqueue(appContext, workspaceId, recordingId)
+        homeRevision.bumpRevision()
+        return true
+    }
+
+    fun removeSkipRule(ruleId: String) {
+        vault.callSkips.removeRule(ruleId)
+        homeRevision.bumpRevision()
+    }
+
+    /** 「這是私人通話？」提示要的資料；草稿不在就回 null。 */
+    fun privateCallPrompt(draftId: String): PrivateCallPromptUi? = privateCallPrompt(vault, draftId)
 
     /** B1／B2：收音中的計時、波形、被靜音時間、已存段數。 */
     /** A3：權限被拒時畫面顯示原因；與 [recording] 分開，因為沒有收音時也要看得到。 */
@@ -454,6 +487,7 @@ class MissyRepository(
                 vault.legacyWritesFlow(),
                 editor.onlineRevision,
                 homeRevision,
+                vault.callSkips.skippedFlow(),
                 calendarCoordinator.changes,
                 armedRecording.revision,
                 clockTick,
@@ -1191,7 +1225,7 @@ class MissyRepository(
     /**
      * 票 #182：[verifiedCallerName] 只由簽章收件邊界從助手 PR #170 的已核實欄位取來；
      * 第一次成功收下才寫進本帳號的同筆 call_label，已收據的補送不更新也不覆蓋。
-     * 票 #233：[verifiedPhoneNumber] 是 PR #171 的已核實號碼，只在收件時比對本機聯絡人，不落地。
+     * 票 #233：[verifiedPhoneNumber] 是 PR #171 的已核實號碼，收件時比對本機聯絡人；票 #339 起另存本帳號的通話識別（略過清單用），不上傳。
      */
     fun acceptCallHandoff(
         handoff: Handoff,
@@ -1255,8 +1289,11 @@ class MissyRepository(
     fun resumePendingProcessing(reason: SyncWake) {
         for (session in vault.allSessions()) {
             if (session.ended_at == null) continue
+            // 票 #339：略過中的不排；按了「這是業務通話」的照排。
+            if (vault.callSkips.isHeld(session.recording_id)) continue
             val phase = vault.processing(session.recording_id)?.phase
             val unfinished = vault.segments(session.recording_id).any { it.state == ProcessingCoordinator.PHASE_LOCAL } ||
+                phase == ProcessingCoordinator.PHASE_JUDGING ||
                 phase == ProcessingCoordinator.PHASE_UPLOADING ||
                 phase == ProcessingCoordinator.PHASE_DRAFTING
             if (!unfinished) continue
@@ -2011,12 +2048,14 @@ class MissyRepository(
         // 一場只要草稿落地，首頁就交棒給草稿卡或收據；不要讓 READY 還停在處理卡。
         // 其他還在轉、失敗、等額度、等網路的場次各自留在首頁，彼此不互相蓋掉。
         // 票 #233：手動標成私人的通話已刪掉草稿與逐字稿，錄音仍在手機，首頁不再長出處理卡。
+        // 票 #339：略過清單裡的通話（含等著救回的）也不長處理卡。
         val manualPrivate = vault.allCallJudgements()
             .filter { it.manualPrivateAtMs != null }
             .map { it.recordingId }
             .toSet()
+        val hidden = manualPrivate + vault.callSkips.allSkipped().map { it.recordingId }
         val processings = sessions
-            .filter { it.ended_at != null && draftByRecording[it.recording_id] == null && it.recording_id !in manualPrivate }
+            .filter { it.ended_at != null && draftByRecording[it.recording_id] == null && it.recording_id !in hidden }
             .map { snapshotProcessing(it.recording_id) }
         val today = java.time.Instant.ofEpochMilli(nowMs).atZone(zone()).toLocalDate()
         val armedPage = armedRecording.page(nowMs)
@@ -2027,6 +2066,7 @@ class MissyRepository(
             liveRecording = live?.toUi(recordingError.value),
             interrupted = interrupted,
             processings = processings,
+            skippedCount = skippedCalls(vault, nowMs, zone(), online.value).rescuableCount,
             drafts = buckets.active.mapNotNull { byId[it.draftId] },
             snoozedDrafts = buckets.snoozed.mapNotNull { byId[it.draftId] },
             handledToday = buckets.handledToday.mapNotNull { byId[it.draftId] },
@@ -2236,7 +2276,13 @@ class MissyRepository(
         val draftId = vault.draftForRecording(recordingId)?.draft_id
         return ProcessingUi(
             recordingId = recordingId,
-            phase = processing?.phase ?: if (segments.isEmpty()) "" else ProcessingCoordinator.PHASE_UPLOADING,
+            phase = processing?.phase ?: when {
+                segments.isEmpty() -> ""
+                // 票 #339：助手交來、還沒判斷的通話，背景工作開始前就先寫正在判斷。
+                vault.isHandoffRecording(recordingId) && vault.callJudgement(recordingId) == null &&
+                    segments.all { it.state == ProcessingCoordinator.PHASE_LOCAL } -> ProcessingCoordinator.PHASE_JUDGING
+                else -> ProcessingCoordinator.PHASE_UPLOADING
+            },
             startedAtMs = session?.started_at ?: 0,
             segmentsTotal = segments.size,
             segmentsSaved = segments.size,
@@ -2370,6 +2416,8 @@ class MissyRepository(
             startedAtMs = session?.started_at,
             personalCall = callJudgementOf(draft.recordingId)?.result == CallJudgementOutcome.PERSONAL,
             callDraft = isCallDraft(draft.recordingId),
+            savedContactCall = isCallDraft(draft.recordingId) &&
+                vault.isSavedContact(vault.callIdentityFromLocalRows(draft.recordingId)),
             callMatch = callMatchUi(draft.recordingId, draftId),
         )
     }

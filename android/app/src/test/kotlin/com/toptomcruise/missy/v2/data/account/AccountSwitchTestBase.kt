@@ -65,6 +65,9 @@ abstract class AccountSwitchTestBase {
     /** 正式路徑用系統時鐘與時區；要驗提醒時間的測試換成固定的，其他測試不受影響。 */
     protected open val appClock: com.toptomcruise.missy.v2.data.time.Clock get() = com.toptomcruise.missy.v2.data.time.Clock.System
     protected open val appZone: java.time.ZoneId get() = java.time.ZoneId.systemDefault()
+    /** 票 #339：預設跟正式 App 一樣；驗「只標記」行為的測試換掉。 */
+    protected open val appCallSkipMode: com.toptomcruise.missy.v2.data.judgement.CallSkipMode
+        get() = com.toptomcruise.missy.v2.data.judgement.CallSkipMode.CURRENT
 
     /** 對照表也每個測試從乾淨的開始。 */
     protected val accountPrefs by lazy {
@@ -353,6 +356,7 @@ abstract class AccountSwitchTestBase {
         clock = appClock,
         zone = { appZone },
         surfaceOwnership = com.toptomcruise.missy.v2.data.platform.SurfaceOwnership(surfacePrefs),
+        callSkipMode = appCallSkipMode,
     )
 
     /**

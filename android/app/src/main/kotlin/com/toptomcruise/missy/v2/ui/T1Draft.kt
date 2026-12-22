@@ -512,6 +512,7 @@ private fun DraftHeader(draft: DraftView, sharedKey: String, onPartial: () -> Un
             if (draft.personalCall) {
                 SuspectedPrivateChip()
             }
+            if (draft.savedContactCall) SavedContactChip()
             if (draft.skipped) {
                 SmallPillButton("部分內容 ›", onClick = onPartial)
             }
@@ -1402,7 +1403,7 @@ private fun MoreSheet(ui: T1Ui, draft: DraftView, session: DraftSession, actions
             "draft" -> {
                 MoreRow("這是私人通話") {
                     session.sheet = null
-                    actions.markCallPrivate(draft.draftId)
+                    actions.askCallPrivate(draft.draftId)
                 }
             }
             "todo" -> {
