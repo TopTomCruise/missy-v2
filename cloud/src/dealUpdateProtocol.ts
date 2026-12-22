@@ -7,8 +7,7 @@ import {
   MAX_DEAL_FACT_CHARS,
   MAX_SOURCE_EXCERPT_CHARS,
   estimateTextTokens,
-  formatMeetingDateTime,
-  formatWeekday,
+  formatDateTable,
   normalizeDueText,
   parseDueText,
 } from "./draftProtocol";
@@ -154,12 +153,7 @@ export function buildDealUpdateUserMessage(context: DealUpdateDealContext, input
   const asOf = context.asOf;
   const nowMs = asOf === undefined ? Number.NaN : Date.parse(asOf.now);
   const nowLine =
-    asOf !== undefined && Number.isFinite(nowMs)
-      ? [
-          `現在時間：${formatMeetingDateTime({ startedAt: new Date(nowMs), timezone: asOf.timezone })}（${formatWeekday({ startedAt: new Date(nowMs), timezone: asOf.timezone })}，${asOf.timezone}）`,
-          "",
-        ]
-      : [];
+    asOf !== undefined && Number.isFinite(nowMs) ? [`現在時間：\n${formatDateTable(new Date(nowMs))}`, ""] : [];
   return [
     `案子：${sanitizeLine(context.shortName)}（${sanitizeLine(context.dealId)}）`,
     ...nowLine,

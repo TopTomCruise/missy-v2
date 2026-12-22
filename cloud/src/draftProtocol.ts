@@ -359,6 +359,40 @@ export function formatWeekday(meeting: DraftMeeting): string {
   return `星期${WEEKDAYS[index < 0 ? 0 : index]}`;
 }
 
+/** 模型算相對日期用的兩週對照表：固定 Asia/Taipei，不跟伺服器或裝置時區跑。 */
+const DATE_TABLE_TIMEZONE = "Asia/Taipei";
+const DATE_TABLE_DAYS = 14;
+
+function pad2(value: number): string {
+  return String(value).padStart(2, "0");
+}
+
+/**
+ * 輸入現在時間，輸出「今天 YYYY-MM-DD（星期X，Asia/Taipei）」加未來 14 天（含今天）
+ * 每天的日期與星期。只提供事實；相對日期仍由模型自己判斷。
+ */
+export function formatDateTable(now: Date): string {
+  const parts = partsOf(now, DATE_TABLE_TIMEZONE, {
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  });
+  const startMs = Date.UTC(Number(parts["year"]), Number(parts["month"]) - 1, Number(parts["day"]));
+  const describe = (offsetDays: number): { readonly date: string; readonly weekday: string } => {
+    const date = new Date(startMs + offsetDays * 86_400_000);
+    return {
+      date: `${date.getUTCFullYear()}-${pad2(date.getUTCMonth() + 1)}-${pad2(date.getUTCDate())}`,
+      weekday: WEEKDAYS[date.getUTCDay()] ?? "",
+    };
+  };
+  const today = describe(0);
+  const rows = Array.from({ length: DATE_TABLE_DAYS }, (_, offset) => {
+    const entry = describe(offset);
+    return `- ${entry.date}（星期${entry.weekday}）`;
+  });
+  return [`今天 ${today.date}（星期${today.weekday}，${DATE_TABLE_TIMEZONE}）`, "未來 14 天（含今天）：", ...rows].join("\n");
+}
+
 /** 行號格式：未滿一小時 mm:ss，滿一小時 h:mm:ss。 */
 export function formatTimecode(ms: number): string {
   const totalSeconds = Math.max(0, Math.floor(ms / 1000));
@@ -379,7 +413,10 @@ export function buildDraftUserMessage(
 ): string {
   // 來源只換這兩個標籤（時間那一行與逐字稿標題）；逐字稿、品牌與案子清單一個字都不動。
   const noun = sessionNoun(source);
-  const header = withSessionNoun(`會議時間：${formatMeetingDateTime(meeting)}（${formatWeekday(meeting)}，${meeting.timezone}）`, noun);
+  const header = withSessionNoun(
+    `會議時間：${formatMeetingDateTime(meeting)}（${meeting.timezone}）\n${formatDateTable(meeting.startedAt)}`,
+    noun,
+  );
   const body = lines
     .map((line) => `${line.lineNo}|${formatTimecode(line.startMs)}|${sanitizeLine(line.speaker)}|${sanitizeLine(line.text)}`)
     .join("\n");

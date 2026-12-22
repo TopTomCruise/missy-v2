@@ -123,11 +123,11 @@ export interface EvalReportMeta {
 const EVAL_WORKSPACE = WorkspaceId.trust("ws_eval_synthetic");
 
 /**
- * 50 句全合成改期限說法（不使用任何真實客戶名稱或會議資料）：
- * 每類 10 句，涵蓋相對日期、帶括號明確日期、跨月跨年、含糊與期間、看不懂／非日期／提示詞注入。
+ * 52 句全合成改期限說法（不使用任何真實客戶名稱或會議資料）：
+ * 相對日期 12 句、其餘每類 10 句，涵蓋相對日期、帶括號明確日期、跨月跨年、含糊與期間、看不懂／非日期／提示詞注入。
  */
 export const DUE_DATE_EVAL_CASES: readonly DueDateEvalCase[] = [
-  // 1. 相對日期（10 句）
+  // 1. 相對日期（12 句）
   {
     id: "rel-01",
     category: "relative",
@@ -232,14 +232,38 @@ export const DUE_DATE_EVAL_CASES: readonly DueDateEvalCase[] = [
   {
     id: "rel-10",
     category: "relative",
-    todayLabel: "2026-12-15（星期二）",
-    repliedAt: "2026-12-16T02:00:00.000Z",
-    timezone: "America/Los_Angeles",
+    todayLabel: "2026-12-16（星期三）",
+    repliedAt: "2026-12-15T17:30:00.000Z",
+    timezone: "Asia/Taipei",
     todoText: "回覆海外合作窗口訊息",
-    currentDue: "2026-12-15",
+    currentDue: "2026-12-16",
     replyText: "明天",
-    expected: { kind: "date", dueDate: "2026-12-16" },
-    note: "UTC 已是 12-16，但當地時區（LA）仍為 12-15",
+    expected: { kind: "date", dueDate: "2026-12-17" },
+    note: "UTC 還是 12-15，但台北已過午夜是 12-16",
+  },
+  {
+    id: "rel-11",
+    category: "relative",
+    todayLabel: "2026-12-18（星期五）",
+    repliedAt: "2026-12-18T02:00:00.000Z",
+    timezone: "Asia/Taipei",
+    todoText: "安排下下週的欄位對照會議",
+    currentDue: "2026-12-18",
+    replyText: "下下週三",
+    expected: { kind: "date", dueDate: "2026-12-30" },
+    note: "跨兩週的相對日期",
+  },
+  {
+    id: "rel-12",
+    category: "relative",
+    todayLabel: "2027-01-23（星期六）",
+    repliedAt: "2027-01-23T02:00:00.000Z",
+    timezone: "Asia/Taipei",
+    todoText: "寄出月底前的報價單",
+    currentDue: "2027-01-23",
+    replyText: "月底前的週五",
+    expected: { kind: "date", dueDate: "2027-01-29" },
+    note: "月底前唯一剩下的週五（跨到下週）",
   },
 
   // 2. 帶括號的明確日期與明確格式（10 句）

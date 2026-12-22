@@ -7,6 +7,7 @@ import {
   buildDraftUserMessage,
   compileDraftLines,
   draftSystemPrompt,
+  formatDateTable,
   formatTimecode,
   materializeDraftPlan,
   materializeDraftPlanWithDiagnostics,
@@ -202,9 +203,19 @@ describe("會後草稿協定：逐項收與行號查表", () => {
       startedAt: new Date("2026-12-11T06:00:00.000Z"),
       timezone: "Asia/Taipei",
     });
-    expect(message).toContain("會議時間：2026-12-11 14:00（星期五，Asia/Taipei）");
+    expect(message).toContain("會議時間：2026-12-11 14:00（Asia/Taipei）");
     expect(message).toContain("1|00:00|林經理|");
     expect(message).toContain("4|1:00:00|講者|");
+  });
+
+  it("草稿 prompt 帶共用兩週日期表", () => {
+    const message = buildDraftUserMessage(LINES, {
+      startedAt: new Date("2026-12-11T06:00:00.000Z"),
+      timezone: "Asia/Taipei",
+    });
+    expect(message).toContain("今天 2026-12-11（星期五，Asia/Taipei）");
+    expect(message).toContain("- 2026-12-11（星期五）");
+    expect(message).toContain("- 2026-12-24（星期四）");
   });
 
   it("模型猜的品牌與案子收進 plan；使用者訊息列出這個帳號的品牌與案子", () => {
@@ -484,6 +495,103 @@ describe("會後草稿協定：逐項收與行號查表", () => {
         expect(refs).toHaveLength(groups);
       }),
       { numRuns: 200 },
+    );
+  });
+});
+
+describe("共用兩週日期表（Asia/Taipei）", () => {
+  function tableRows(text: string): string[] {
+    return text
+      .split("\n")
+      .filter((line) => line.startsWith("- "))
+      .map((line) => line.slice(2));
+  }
+
+  it("台北已過午夜、UTC 還是前一天：今天用台北日期，表從台北今天開始", () => {
+    const text = formatDateTable(new Date("2026-12-15T17:30:00.000Z"));
+    expect(text).toContain("今天 2026-12-16（星期三，Asia/Taipei）");
+    const rows = tableRows(text);
+    expect(rows[0]).toBe("2026-12-16（星期三）");
+    expect(rows[13]).toBe("2026-12-29（星期二）");
+    expect(text).not.toContain("2026-12-15");
+  });
+
+  it("跨月、跨年（12/25 起算）：14 天日期與星期都正確", () => {
+    const text = formatDateTable(new Date("2026-12-25T02:00:00.000Z"));
+    expect(text).toContain("今天 2026-12-25（星期五，Asia/Taipei）");
+    expect(tableRows(text)).toEqual([
+      "2026-12-25（星期五）",
+      "2026-12-26（星期六）",
+      "2026-12-27（星期日）",
+      "2026-12-28（星期一）",
+      "2026-12-29（星期二）",
+      "2026-12-30（星期三）",
+      "2026-12-31（星期四）",
+      "2027-01-01（星期五）",
+      "2027-01-02（星期六）",
+      "2027-01-03（星期日）",
+      "2027-01-04（星期一）",
+      "2027-01-05（星期二）",
+      "2027-01-06（星期三）",
+      "2027-01-07（星期四）",
+    ]);
+  });
+
+  it("今天是週日：表從今天開始，週日標對", () => {
+    const text = formatDateTable(new Date("2026-12-20T02:00:00.000Z"));
+    expect(text).toContain("今天 2026-12-20（星期日，Asia/Taipei）");
+    const rows = tableRows(text);
+    expect(rows[0]).toBe("2026-12-20（星期日）");
+    expect(rows[1]).toBe("2026-12-21（星期一）");
+    expect(rows[13]).toBe("2027-01-02（星期六）");
+  });
+
+  it("任意時間：14 天連續、星期依序循環，起點是台北當天", () => {
+    const weekdayChars = ["日", "一", "二", "三", "四", "五", "六"] as const;
+    const taipeiFormatter = new Intl.DateTimeFormat("en-US", {
+      timeZone: "Asia/Taipei",
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+    });
+    const rowPattern = /^(\d{4})-(\d{2})-(\d{2})（星期([日一二三四五六])）$/;
+    fc.assert(
+      fc.property(
+        fc.date({ min: new Date("2000-01-01T00:00:00.000Z"), max: new Date("2100-12-31T23:59:59.000Z") }),
+        (now) => {
+          const rows = tableRows(formatDateTable(now));
+          expect(rows).toHaveLength(14);
+          const todayParts = taipeiFormatter.formatToParts(now);
+          const today = `${todayParts.find((part) => part.type === "year")?.value}-${todayParts.find((part) => part.type === "month")?.value}-${todayParts.find((part) => part.type === "day")?.value}`;
+          const parsed = rows.map((row) => {
+            const match = rowPattern.exec(row);
+            expect(match).not.toBeNull();
+            return {
+              date: `${match?.[1]}-${match?.[2]}-${match?.[3]}`,
+              ms: Date.UTC(Number(match?.[1]), Number(match?.[2]) - 1, Number(match?.[3])),
+              weekday: match?.[4] ?? "",
+            };
+          });
+          expect(parsed[0]?.date).toBe(today);
+          parsed.forEach((row, index) => {
+            const expectedMs = Date.UTC(
+              Number(row.date.slice(0, 4)),
+              Number(row.date.slice(5, 7)) - 1,
+              Number(row.date.slice(8, 10)),
+            );
+            expect(row.ms).toBe(expectedMs);
+            expect(row.weekday).toBe(weekdayChars[new Date(row.ms).getUTCDay()]);
+            if (index > 0) {
+              const previous = parsed[index - 1];
+              expect(previous).toBeDefined();
+              expect(row.ms - (previous?.ms ?? Number.NaN)).toBe(86_400_000);
+              const previousWeekday = weekdayChars.indexOf((previous?.weekday ?? "") as (typeof weekdayChars)[number]);
+              expect(weekdayChars.indexOf(row.weekday as (typeof weekdayChars)[number])).toBe((previousWeekday + 1) % 7);
+            }
+          });
+        },
+      ),
+      { numRuns: 200, seed: 281 },
     );
   });
 });
