@@ -3748,6 +3748,7 @@ class T1JourneyTest {
                     presenter.openDeal(BACK_DEAL)
                 }
                 T1Screen.CallRecording -> presenter.openCallHelperPage()
+                T1Screen.Skipped -> presenter.openSkippedCalls()
             }
             awaitPage { currentScreen() == screen }
             compose.waitForIdle()
@@ -3763,6 +3764,28 @@ class T1JourneyTest {
         pressSystemBack()
         assertEquals("行事曆設定只關掉自己", CalendarPage.NONE, presenter.ui.value.calendarPage)
         assertEquals(T1Screen.Settings, currentScreen())
+    }
+
+    /** 票 #339：略過的通話頁按返回回首頁；從它點出去的頁，返回要回到它。 */
+    @Test
+    fun skippedCallsPageBacksToWhereItCameFrom() {
+        seedDealPage()
+        showJourney()
+        val presenter = presenterState.value
+
+        presenter.openSkippedCalls()
+        awaitPage { currentScreen() == T1Screen.Skipped }
+        pressSystemBack()
+        assertEquals(T1Screen.Home, currentScreen())
+
+        presenter.openSkippedCalls()
+        awaitPage { currentScreen() == T1Screen.Skipped }
+        presenter.openArmedPage()
+        awaitPage { currentScreen() == T1Screen.Armed }
+        pressSystemBack()
+        assertEquals("待錄是從略過清單點進去的", T1Screen.Skipped, currentScreen())
+        tapTopBack()
+        assertEquals(T1Screen.Home, currentScreen())
     }
 
     private fun currentScreen(): T1Screen = presenterState.value.ui.value.screen
