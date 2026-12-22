@@ -254,6 +254,8 @@ data class DealTodoUi(
     val actions: TodoActionAvailability = TodoActionAvailability.None,
     /** 連網送出中／被拒（等重試）；null＝沒有要畫的同步列。 */
     val sync: MutationSyncUi? = null,
+    /** 按過稍後、喚回時間還在。 */
+    val hasWakeTime: Boolean = false,
 )
 
 data class DealSummaryUi(

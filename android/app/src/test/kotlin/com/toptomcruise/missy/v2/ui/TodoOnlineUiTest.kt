@@ -8,6 +8,7 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -275,10 +276,76 @@ class TodoOnlineUiTest {
         compose.onNodeWithTag("todo-action:SNOOZE:due").assertIsNotEnabled()
     }
 
+    /** 票 #329：07:30 響過、沒點通知，從首頁進去按稍後，那一則要收掉；復原不重跳，同一天不再響。 */
+    @Test
+    fun 提醒響過沒點_從首頁進去按稍後_通知收掉_復原不重跳() {
+        clock.now = Instant.parse("2026-12-13T23:00:00Z").toEpochMilli() // 12月14日 07:00
+        val ring = withSystemSurfaces()
+        seed()
+        ring.run()
+        clock.now += 60 * 60_000 // 08:00
+        ring.run()
+        assertEquals(1, postedNotifications())
+
+        showDue()
+        compose.onNodeWithTag("todo-action:SNOOZE:due").performClick()
+        compose.waitUntilAtLeastOneExists(hasTestTag("due-card-snoozed"), 5_000)
+        assertEquals("按下去就收掉，不等雲端", 0, postedNotifications())
+
+        compose.onNode(hasText("復原") and hasClickAction()).performClick()
+        compose.waitUntilAtLeastOneExists(hasTestTag("due-card-open"), 5_000)
+        ring.run()
+        assertEquals("復原不重新跳出通知", 0, postedNotifications())
+
+        compose.onNodeWithTag("todo-action:SNOOZE:due").performClick()
+        clock.now += 4_000
+        runBlocking { repository.flushOnlineTodoActions() }
+        ring.run()
+        assertEquals("同一天不再響", 0, postedNotifications())
+    }
+
+    /** 07:30 前按的稍後不影響當天的提醒。 */
+    @Test
+    fun 提醒響之前按稍後_07_30_照樣出現通知() {
+        clock.now = Instant.parse("2026-12-13T23:00:00Z").toEpochMilli()
+        val ring = withSystemSurfaces()
+        seed()
+        ring.run()
+        requireNotNull(
+            repository.todoActionOnline(todoId, com.toptomcruise.missy.v2.TodoActionKind.TODO_ACTION_KIND_SNOOZE, clock.now + 10 * 60 * 60_000),
+        )
+        clock.now += 4_000
+        runBlocking { repository.flushOnlineTodoActions() }
+        clock.now += 60 * 60_000
+        ring.run()
+
+        assertEquals(1, postedNotifications())
+    }
+
     // ---------------------------------------------------------------- 測試資料
+    /** 接上真的通知列：回傳提醒排程器，資料層收掉通知走的是同一個通知列。 */
+    private fun withSystemSurfaces(): com.toptomcruise.missy.v2.data.reminder.DueReminderCoordinator {
+        val reminders = com.toptomcruise.missy.v2.data.platform.ReminderNotifier(context)
+        val alarms = com.toptomcruise.missy.v2.data.reminder.ReminderAlarms(context)
+        val surfaces = com.toptomcruise.missy.v2.data.platform.DeviceSurfaces(
+            com.toptomcruise.missy.v2.data.platform.DraftNotifier(context),
+            reminders,
+            alarms,
+            com.toptomcruise.missy.v2.data.platform.SurfaceOwnership(
+                context.getSharedPreferences("todo_online_ui_surfaces", android.content.Context.MODE_PRIVATE),
+            ),
+        )
+        surfaces.switchTo(workspace)
+        rebuildAll(cloud, surfaces)
+        return com.toptomcruise.missy.v2.data.reminder.DueReminderCoordinator(vault, reminders, alarms, clock, { taipei }, { true })
+    }
+
+    private fun postedNotifications(): Int =
+        context.getSystemService(android.app.NotificationManager::class.java).activeNotifications.size
+
 
     /** 換一個雲端（例如把送出卡住）時，編輯器、資料入口與 presenter 都要跟著重建。 */
-    private fun rebuildAll(cloud: CloudApi) {
+    private fun rebuildAll(cloud: CloudApi, surfaces: com.toptomcruise.missy.v2.data.platform.DeviceSurfaces? = null) {
         editor = DraftEditor(vault, cloud, clock, schedule = {})
         sender = LegacyWriteDrain(
             vault = vault,
@@ -309,6 +376,7 @@ class TodoOnlineUiTest {
             recovery = RecordingRecovery(dir, vault),
             scope = scope,
             zone = { taipei },
+            surfaces = surfaces,
         )
         presenter = T1Presenter(repository, auth, context, scope)
         dir.deleteRecursively()

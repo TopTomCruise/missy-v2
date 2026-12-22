@@ -1091,12 +1091,16 @@ class MissyRepository(
         )
     }
 
-    /** 完成這一張待辦，並收掉通知列上這一件那一則；其他路徑不直接碰通知。 */
+    /** 完成這一張待辦，並收掉通知列上這一件那一則。 */
     fun completeTodo(todoId: String): String? {
-        val dueDate = vault.todo(todoId)?.let { DueReminder.dueDateOf(it, zone())?.toString() }
         val id = todoActionOnline(todoId, TodoActionKind.TODO_ACTION_KIND_COMPLETE) ?: return null
-        if (dueDate != null) surfaces?.cancelReminder(workspaceId, todoId, dueDate)
+        cancelPostedReminder(todoId)
         return id
+    }
+
+    private fun cancelPostedReminder(todoId: String) {
+        val date = vault.todo(todoId)?.let { DueReminder.dueDateOf(it, zone()) } ?: return
+        surfaces?.cancelReminder(workspaceId, todoId, date.toString())
     }
 
     /** D11／E1～E4：正式逐字稿、講者改名、到期日、記住的詞。 */
@@ -1331,17 +1335,22 @@ class MissyRepository(
         removalReason: com.toptomcruise.missy.v2.SuppressionReason? = null,
         text: String = "",
         baseRevision: Long? = null,
-    ): String? = editor.startOnlineTodoAction(
-        todoId = todoId,
-        kind = kind,
-        snoozeUntilMs = snoozeUntilMs,
-        replyText = replyText,
-        removalReason = removalReason,
-        onlineNow = connectivity.isOnlineNow(),
-        stopped = todoStopped(todoId),
-        text = text,
-        baseRevision = baseRevision,
-    )
+    ): String? {
+        val id = editor.startOnlineTodoAction(
+            todoId = todoId,
+            kind = kind,
+            snoozeUntilMs = snoozeUntilMs,
+            replyText = replyText,
+            removalReason = removalReason,
+            onlineNow = connectivity.isOnlineNow(),
+            stopped = todoStopped(todoId),
+            text = text,
+            baseRevision = baseRevision,
+        ) ?: return null
+        // 稍後後仍是已加入，排程器不會收通知：按下去就收掉已經響過的那一則。響過的紀錄留著，復原不重貼。
+        if (kind == TodoActionKind.TODO_ACTION_KIND_SNOOZE) cancelPostedReminder(todoId)
+        return id
+    }
 
     /** 待辦改到一半的字、原文與打開時版號：斷網或 App 被殺，重開後還在。 */
     fun todoDraftText(todoId: String): String? = editor.todoDraftText(todoId)

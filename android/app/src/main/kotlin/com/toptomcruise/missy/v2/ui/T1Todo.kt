@@ -135,6 +135,7 @@ fun TodoTab(ui: T1Ui, draft: DraftView, session: DraftSession, actions: T1Action
                             revision = todo.revision,
                             dueLabel = todo.dueLabel,
                             state = todo.state,
+                            hasWakeTime = todo.snoozedUntil != null,
                             availability = todo.actions,
                             sync = draft.todoSync[todo.id] ?: MutationSyncView.Synced,
                             online = ui.sync.online,
@@ -524,7 +525,7 @@ internal fun stoppedTodoActivity(todo: TodoView, sync: MutationSyncView): String
     stoppedTodoActivity(todo.state, sync, hasWakeTime = todo.snoozedUntil != null)
 
 /** 單件頁與草稿頁共用同一句；不要兩邊各寫一份，才不會一邊說完成、一邊說改期限。 */
-internal fun stoppedTodoActivity(state: TodoState, sync: MutationSyncView, hasWakeTime: Boolean = false): String? {
+internal fun stoppedTodoActivity(state: TodoState, sync: MutationSyncView, hasWakeTime: Boolean): String? {
     if (sync.state != MutationSyncStateUi.REJECTED) return null
     return when {
         sync.replyText != null -> "你回了這件待辦的期限，還沒送出。"

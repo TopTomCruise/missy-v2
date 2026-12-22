@@ -4012,6 +4012,7 @@ class T1Presenter(
                     revision = todo.revision,
                     actions = todo.actions,
                     sync = todo.sync?.let(::toSync),
+                    hasWakeTime = todo.hasWakeTime,
                 )
             },
         )

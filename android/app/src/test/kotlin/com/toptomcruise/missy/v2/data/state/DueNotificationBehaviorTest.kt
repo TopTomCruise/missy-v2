@@ -498,7 +498,7 @@ class DueNotificationBehaviorTest {
             sourceRef = null,
         )
         val expected = "你完成了這件待辦，還沒送出。"
-        assertEquals(expected, stoppedTodoActivity(TodoState.TODO_STATE_DONE, sync))
+        assertEquals(expected, stoppedTodoActivity(TodoState.TODO_STATE_DONE, sync, hasWakeTime = false))
         assertEquals(expected, stoppedTodoActivity(view, sync))
     }
 

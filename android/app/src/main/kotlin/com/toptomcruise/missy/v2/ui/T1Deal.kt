@@ -1144,6 +1144,7 @@ private fun DealTodoRow(
         revision = todo.revision,
         dueLabel = todo.dueLabel,
         state = TodoState.TODO_STATE_ADDED,
+        hasWakeTime = todo.hasWakeTime,
         availability = todo.actions,
         sync = todo.sync,
         online = online,
