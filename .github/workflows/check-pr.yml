@@ -29,7 +29,7 @@ jobs:
           node-version: 24
       - name: 判斷函式的測試
         run: node --test scripts/check-pr.test.mjs
-      - name: PR 說明要有票與技能，離線動作要有核准
+      - name: PR 說明要有票與技能，離線動作與行數預算調高要有核准
         # 說明與標籤只從環境變數進來，引號、反引號、$(...) 都只是文字，不進 shell 指令。
         env:
           PR_BODY: ${{ github.event.pull_request.body }}

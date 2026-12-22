@@ -1245,6 +1245,20 @@ class T1JourneyTest {
         compose.onAllNodes(hasText("逐字稿還在轉")).assertCountEquals(0)
     }
 
+    /** 票 #323：轉完字、草稿還沒好時還不知道哪些是客戶原話，只留「看逐字稿」入口。 */
+    @Test
+    fun draftingProcessingPageClaimsNoCustomerQuotesAndStillOpensTheTranscript() {
+        journey.seedReadyDraft(saveDraft = false)
+        journey.vault.putProcessing(journey.draft.recordingId, ProcessingCoordinator.PHASE_DRAFTING, "")
+        showJourney()
+        presenterState.value.openProcessing(journey.draft.recordingId)
+        waitForPresenter { !it.transcript?.lines.isNullOrEmpty() && it.processing != null }
+
+        compose.onAllNodes(hasText("客戶原話")).assertCountEquals(0)
+        compose.onNode(hasText("看逐字稿") and hasClickAction()).performScrollTo().performClick()
+        waitForText(journey.lines().first().text)
+    }
+
     @Test
     fun offlineWhileWaitingSaysSoAndUpdatesWhenNetworkReturns() {
         val recordingId = journey.seedWaitingRecording()

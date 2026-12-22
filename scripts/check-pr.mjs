@@ -4,9 +4,12 @@
 // 說明一律從環境變數讀，不進 shell 指令；改說明會由 CI 的 pull_request[edited] 重跑。
 // 只改文件、設定或生成碼的 PR 直接通過。
 // 離線寫入佇列已刪（票 #112）：正式程式再出現入列入口或離線動作清單就擋合併，除非貼 offline-approved。
+// 程式檔行數預算調高也要核准（票 #283）：code-budget.json 任何數字變大都要貼 code-budget-approved。
 import { execFileSync } from 'node:child_process';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+
+import { BUDGET_FILE, checkBudgetRaise } from './check-code-budget.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -143,6 +146,34 @@ export function checkOfflineKinds({ files = [], labels = [], sourceBefore = null
   return offlineKindsTouched({ files, sourceBefore, sourceAtHead, sources }) ? [OFFLINE_REFUSAL] : [];
 }
 
+/** 讀基准與 HEAD 的 code-budget.json，統一交给純函式判斷有沒有調高預算。 */
+export function budgetApproval({ base = 'HEAD', head = 'HEAD', labels = [], read = sourceFileAt } = {}) {
+  const baseText = read(base, BUDGET_FILE);
+  const headText = read(head, BUDGET_FILE);
+  if (headText == null) return [`讀不到 ${BUDGET_FILE}（HEAD）：無法確認程式行數預算有沒有被調高，這一條不放行。`];
+  let headBudget;
+  try {
+    headBudget = JSON.parse(headText);
+  } catch (error) {
+    return [`讀不到 ${BUDGET_FILE}：${error.message}`];
+  }
+  if (headBudget === null || typeof headBudget !== 'object' || Array.isArray(headBudget)) {
+    return [`${BUDGET_FILE} 必須是 { "路徑": 行數 } 物件。`];
+  }
+  // 第一次加入預算檔：沒有舊數字可以調高。
+  if (baseText == null) return [];
+  let baseBudget;
+  try {
+    baseBudget = JSON.parse(baseText);
+  } catch (error) {
+    return [`讀不到基準 commit 的 ${BUDGET_FILE}：${error.message}，無法確認有沒有調高預算。`];
+  }
+  if (baseBudget === null || typeof baseBudget !== 'object' || Array.isArray(baseBudget)) {
+    return [`基準 commit 的 ${BUDGET_FILE} 格式不對，無法確認有沒有調高預算。`];
+  }
+  return checkBudgetRaise({ baseBudget, headBudget, labels });
+}
+
 /**
  * 純函式：判斷 PR 說明缺什麼。
  * @param {{ body?: string, files?: string[] }} input 說明文字與改動檔案清單（可帶 git 狀態前綴）
@@ -224,6 +255,7 @@ function sourceFileAt(commit, file) {
       cwd: ROOT,
       encoding: 'utf8',
       maxBuffer: 8 * 1024 * 1024,
+      stdio: ['ignore', 'pipe', 'ignore'],
     });
   } catch {
     return null;
@@ -283,15 +315,20 @@ if (isMain) {
   if (warnings.length) console.log('以上只是提醒，不影響合併。');
 
   // 離線佇列的動作清單：這一條會擋合併。只真的動到 Mutations.kt 時才去撈前後兩版。
-  const { head } = revisions();
+  const { base, head } = revisions();
+  const labels = labelsFromEnv();
   const sources = readFailed ? null : guardSources({ files, head });
   const offlineTouched = !readFailed && offlineKindsTouched({ files, sources });
-  const offlineFailures = checkOfflineKinds({ files, labels: labelsFromEnv(), sources, readFailed });
-  if (offlineFailures.length) {
-    for (const failure of offlineFailures) console.log(`::error::${failure}`);
+  const offlineFailures = checkOfflineKinds({ files, labels, sources, readFailed });
+  // 行數預算：PR 調高 code-budget.json 任何一個數字都要 code-budget-approved。
+  const budgetTouched = !readFailed && files.map(pathOf).includes(BUDGET_FILE);
+  const budgetFailures = budgetTouched ? budgetApproval({ base, head, labels }) : [];
+  const blockingFailures = [...offlineFailures, ...budgetFailures];
+  if (blockingFailures.length) {
+    for (const failure of blockingFailures) console.log(`::error::${failure}`);
     console.log(readFailed
       ? '這個檢查會擋合併：git 讀得到改動清單之前，check-pr 都算失敗。'
-      : '這個檢查會擋合併：貼上或拿掉 offline-approved 標籤、或推新的 commit 都會重跑。');
+      : '這個檢查會擋合併：貼上或拿掉 offline-approved／code-budget-approved 標籤、或推新的 commit 都會重跑。');
     process.exitCode = 1;
   } else if (!readFailed && warnings.length === 0) {
     console.log(`check-pr：改動 ${files.length} 個檔案，票與技能都寫了。`);
