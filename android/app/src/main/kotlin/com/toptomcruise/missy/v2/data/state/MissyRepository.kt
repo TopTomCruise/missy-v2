@@ -550,23 +550,30 @@ class MissyRepository(
         label = "brand",
         entityId = brandId,
     ) {
-        DealProjection.brandPage(
-            vault,
-            brandId,
-            clock.nowMs(),
-            zone(),
-            displayFact = { fact -> deals?.displayFact(fact) ?: fact },
-            factActions = { factId ->
-                deals?.factAvailability(factId, connectivity.isOnlineNow(), clock.nowMs())
-                    ?: FactActionAvailability.None
-            },
-            factSync = ::factSync,
-            // 案子頁待辦跟首頁、草稿頁同一份資料與同一套連網動作：4 秒窗與送出中都看編輯器那一份。
-            displayTodo = editor::displayTodo,
-            todoActions = ::todoActions,
-            todoSync = { todoId -> todoSync(todoId).takeIf { it != MutationSyncUi.Synced } },
-            updateOverlay = { dealId -> deals?.dealUpdateOverlay(dealId) },
-        )
+        var page: BrandPageUi
+        var rev: Long
+        do {
+            rev = updateRevision.value
+            page = DealProjection.brandPage(
+                vault,
+                brandId,
+                clock.nowMs(),
+                zone(),
+                displayFact = { fact -> deals?.displayFact(fact) ?: fact },
+                factActions = { factId ->
+                    deals?.factAvailability(factId, connectivity.isOnlineNow(), clock.nowMs())
+                        ?: FactActionAvailability.None
+                },
+                factSync = ::factSync,
+                // 案子頁待辦跟首頁、草稿頁同一份資料與同一套連網動作：4 秒窗與送出中都看編輯器那一份。
+                displayTodo = editor::displayTodo,
+                todoActions = ::todoActions,
+                todoSync = { todoId -> todoSync(todoId).takeIf { it != MutationSyncUi.Synced } },
+                updateOverlay = { dealId -> deals?.dealUpdateOverlay(dealId) },
+                statusUpdateRevision = rev,
+            )
+        } while (updateRevision.value != rev)
+        page
     }.onStart {
         scope.launch(Dispatchers.IO) { runCatching { deals?.refreshBrand(brandId) } }
     }.flowOn(Dispatchers.IO)
