@@ -11,6 +11,7 @@ import com.toptomcruise.missy.v2.CallJudgementResult
 import com.toptomcruise.missy.v2.CreateBrandRequest
 import com.toptomcruise.missy.v2.CreateDraftRequest
 import com.toptomcruise.missy.v2.DealUpdateApplyResult
+import com.toptomcruise.missy.v2.DealUpdateApplySkipReason
 import com.toptomcruise.missy.v2.DealUpdateItem
 import com.toptomcruise.missy.v2.DealUpdateSuggestion
 import com.toptomcruise.missy.v2.Draft
@@ -467,22 +468,43 @@ class ContractVectorReplayTest {
     fun `deal-update-suggestion：add_todo 向量跨端一致，舊版忽略未知 oneof 不閃退`() {
         val vector = vector("deal-update-suggestion.json")
         val suggestion = parseOf<DealUpdateSuggestion>(vector.getJSONObject("suggestion"))
-        assertEquals(4, suggestion.itemsCount)
+        assertEquals(5, suggestion.itemsCount)
         assertEquals(DealUpdateItem.ItemCase.ADD_TODO, suggestion.getItems(3).itemCase)
         val addTodo = suggestion.getItems(3).addTodo
         assertEquals("寄出新版型錄", addTodo.text)
         assertEquals("2026-12-30", addTodo.dueDate)
         assertEquals("12 月 30 日前寄出新版型錄", addTodo.quote)
+        assertEquals(DealUpdateItem.ItemCase.REVISE_LETTER, suggestion.getItems(4).itemCase)
+        val revise = suggestion.getItems(4).reviseLetter
+        assertEquals("letter_qinghe_1_email", revise.letterId)
+        assertEquals("本季先暫緩，先改信稿說明", revise.reason)
+        assertEquals("門市導入先暫緩，待確認後重啟", revise.subject)
+        assertEquals("林經理您好：\n\n本季先暫緩，等確認後再重啟導入。\n\n下週三再一起對匯入欄位。", revise.body)
+        assertEquals("林經理說本季先暫緩", revise.quote)
         val suggestionJson = JSONObject(ProtoJson.write(suggestion))
         val itemJson = suggestionJson.getJSONArray("items").getJSONObject(3).getJSONObject("addTodo")
         assertEquals("寄出新版型錄", itemJson.getString("text"))
         assertEquals("2026-12-30", itemJson.getString("dueDate"))
         assertEquals("12 月 30 日前寄出新版型錄", itemJson.getString("quote"))
+        val reviseJson = suggestionJson.getJSONArray("items").getJSONObject(4).getJSONObject("reviseLetter")
+        assertEquals("letter_qinghe_1_email", reviseJson.getString("letterId"))
+        assertEquals("本季先暫緩，先改信稿說明", reviseJson.getString("reason"))
 
         val applied = parseOf<DealUpdateApplyResult>(vector.getJSONObject("applyResult"))
-        assertEquals(4, applied.itemsCount)
+        assertEquals(5, applied.itemsCount)
         assertEquals(DealUpdateItem.ItemCase.ADD_TODO, applied.getItems(3).item.itemCase)
         assertEquals(true, applied.getItems(3).applied)
+        assertEquals(DealUpdateItem.ItemCase.REVISE_LETTER, applied.getItems(4).item.itemCase)
+        assertEquals(true, applied.getItems(4).applied)
+        val revised = applied.lettersList.single { it.letterId == "letter_qinghe_1_email" }
+        assertEquals("門市導入先暫緩，待確認後重啟", revised.subject)
+        assertEquals(3L, revised.revision)
+        assertEquals(
+            "林經理您好：\n\n本季先暫緩，等確認後再重啟導入。\n\n下週三再一起對匯入欄位。",
+            revised.paragraphsList.joinToString("\n\n") { it.text },
+        )
+        assertEquals(2, revised.ownershipList.size)
+        assertEquals(DealUpdateApplySkipReason.DEAL_UPDATE_APPLY_SKIP_REASON_LETTER_UNAVAILABLE.number, 3)
         val created = applied.todosList.first { it.todoId == "todo_update_1" }
         assertEquals("寄出新版型錄", created.text)
         assertEquals("2026-12-30", created.due.dueDate)

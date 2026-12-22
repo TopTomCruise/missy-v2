@@ -423,7 +423,9 @@ data class StatusUpdateProcessingView(
     val timeLabel: String,
 )
 
-enum class DealUpdateItemKindUi { ADD_FACT, REPLACE_FACT, CLOSE_TODO, ADD_TODO }
+enum class DealUpdateItemKindUi { ADD_FACT, REPLACE_FACT, CLOSE_TODO, ADD_TODO, REVISE_LETTER }
+
+data class DealUpdateFieldChangeView(val label: String, val before: String, val after: String)
 
 /** 一項建議：原句一律顯示文字，不當連結或指令。 */
 data class DealUpdateItemView(
@@ -433,6 +435,8 @@ data class DealUpdateItemView(
     /** 建議取代的舊內容；沒有就 null。 */
     val targetText: String? = null,
     val dueLabel: String? = null,
+    val reason: String? = null,
+    val changes: List<DealUpdateFieldChangeView> = emptyList(),
 )
 
 /** 案子頁上的 pending 建議卡（S23）：點逐項處理開限時動態逐項看。 */
@@ -461,6 +465,7 @@ data class StatusUpdatePagerView(
     val quotes: List<String>,
     val suggestedFacts: List<DealUpdateItemView>,
     val addedTodos: List<DealUpdateItemView> = emptyList(),
+    val revisedLetters: List<DealUpdateItemView> = emptyList(),
     val todos: List<DealTodoView>,
     val closeTodoIds: Set<String>,
 )

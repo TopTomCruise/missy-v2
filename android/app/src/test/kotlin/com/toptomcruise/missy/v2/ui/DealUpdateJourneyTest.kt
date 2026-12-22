@@ -25,6 +25,10 @@ import com.toptomcruise.missy.v2.BrandFactState
 import com.toptomcruise.missy.v2.Deal
 import com.toptomcruise.missy.v2.DealSnapshot
 import com.toptomcruise.missy.v2.Draft
+import com.toptomcruise.missy.v2.Letter
+import com.toptomcruise.missy.v2.LetterChannel
+import com.toptomcruise.missy.v2.LetterParagraph
+import com.toptomcruise.missy.v2.Recipient
 import com.toptomcruise.missy.v2.DraftAssignmentSource
 import com.toptomcruise.missy.v2.DraftAssignmentStatus
 import com.toptomcruise.missy.v2.TodoCard
@@ -645,6 +649,222 @@ class DealUpdateJourneyTest {
         waitText("寄新產品型錄給總部展示間")
     }
 
+    // ---------------------------------------------------------------- 調整未寄出的信稿（票 #287）
+
+    @Test
+    fun 改信稿建議顯示哪封信為什麼改與改了哪裡_未按完成前不動_四秒內復原不送出() {
+        seedDeal()
+        val emailId = "letter_a_email"
+        val quote = "陳協理說上線延到 4 月 6 日"
+        val newSubject = "門市導入改為 4 月 6 日上線"
+        val newBody = "林經理您好：\n\n上線改到 4 月 6 日，下週三照常對欄位。"
+        api.updateModel = { _, _ ->
+            listOf(
+                com.toptomcruise.missy.v2.dealUpdateItem {
+                    reviseLetter = com.toptomcruise.missy.v2.dealUpdateReviseLetter {
+                        letterId = emailId
+                        reason = "上線延期到 4 月 6 日"
+                        subject = newSubject
+                        body = newBody
+                        this.quote = quote
+                    }
+                },
+            )
+        }
+        showDealPage()
+        openCompose()
+        type(quote)
+        clickTag("status-submit")
+        waitTag("deal-update-card:sugg_1")
+        clickTag("deal-update-open:sugg_1")
+        waitTag("status-pager")
+        clickTag("status-pager-next")
+        waitText("第 2／2 件")
+        assertTag("status-revise-letter:0")
+        waitText("調整信稿")
+        waitText("Email 信稿：今日門市導入訪談重點與下週三對齊")
+        waitText("為什麼改：上線延期到 4 月 6 日")
+        waitText("主旨")
+        waitText(newSubject)
+        waitText("原本：今日門市導入訪談重點與下週三對齊")
+        waitText("內文")
+        waitText(newBody)
+        waitText(quote)
+        assertEquals("未按完成前信稿不改", "今日門市導入訪談重點與下週三對齊", vault.letter(emailId)?.subject)
+        assertEquals(1L, vault.letter(emailId)?.revision)
+        assertTrue("未按完成前不呼叫套用", api.updateApplyCalls.isEmpty())
+
+        clickTag("status-pager-complete")
+        waitText("已更新案情")
+        compose.onNode(textMatcher("復原") and hasClickAction()).performClick()
+        compose.waitForIdle()
+        waitTag("status-pager")
+        waitText("已復原")
+        clickTag("status-pager-close")
+        waitGoneTag("status-pager")
+        assertEquals("復原後信稿沒改", "今日門市導入訪談重點與下週三對齊", vault.letter(emailId)?.subject)
+        assertEquals(1L, vault.letter(emailId)?.revision)
+        clock.now += 4_000
+        runBlocking { repository.flushStatusUpdateApplies() }
+        assertTrue("復原後逾時也不送", api.updateApplyCalls.isEmpty())
+        assertEquals(1L, vault.letter(emailId)?.revision)
+        waitTag("deal-update-card:sugg_1")
+    }
+
+    @Test
+    fun 改信稿跟其他種類同一份各自套用_四秒後送出_重送同編號只套用一次() {
+        seedDeal()
+        val emailId = "letter_a_email"
+        val quote = "上線延到 4 月 6 日"
+        val newSubject = "門市導入改為 4 月 6 日上線"
+        val newBody = "林經理您好：\n\n上線改到 4 月 6 日。"
+        api.updateModel = { _, _ ->
+            listOf(
+                com.toptomcruise.missy.v2.dealUpdateItem {
+                    addFact = com.toptomcruise.missy.v2.dealUpdateAddFact {
+                        text = "上線延到 4 月 6 日"
+                        this.quote = quote
+                    }
+                },
+                com.toptomcruise.missy.v2.dealUpdateItem {
+                    reviseLetter = com.toptomcruise.missy.v2.dealUpdateReviseLetter {
+                        letterId = emailId
+                        reason = "上線延期到 4 月 6 日"
+                        subject = newSubject
+                        body = newBody
+                        this.quote = quote
+                    }
+                },
+            )
+        }
+        showDealPage()
+        openCompose()
+        type(quote)
+        clickTag("status-submit")
+        waitTag("deal-update-card:sugg_1")
+        clickTag("deal-update-open:sugg_1")
+        waitTag("status-pager")
+        clickTag("status-pager-next")
+        assertTag("status-suggest-fact:0")
+        assertTag("status-revise-letter:0")
+        clickTag("status-pager-complete")
+        waitText("已更新案情")
+        assertTrue("四秒窗內不送套用", api.updateApplyCalls.isEmpty())
+        assertEquals("四秒窗內信稿還沒改", "今日門市導入訪談重點與下週三對齊", vault.letter(emailId)?.subject)
+
+        clock.now += 4_000
+        api.dropNextUpdateApplyResponse = true
+        runBlocking { repository.flushStatusUpdateApplies() }
+        compose.waitForIdle()
+        waitTag("status-apply-retry:sugg_1")
+        assertEquals("回應遺失時本機還沒改", "今日門市導入訪談重點與下週三對齊", vault.letter(emailId)?.subject)
+        assertEquals("回應遺失時案情還沒加", 3, vault.dealSnapshot(dealId)?.factsCount)
+        val firstId = api.updateApplyCalls.first().clientMutationId
+        ShadowLog.clear()
+        compose.onNodeWithTag("status-apply-retry:sugg_1").performScrollTo().performClick()
+        compose.waitUntil(10_000) {
+            vault.letter(emailId)?.subject == newSubject && vault.dealSnapshot(dealId)?.factsCount == 4
+        }
+        compose.waitForIdle()
+        assertEquals("重試沿用同一個編號", listOf(firstId, firstId), api.updateApplyCalls.map { it.clientMutationId })
+        val letter = requireNotNull(vault.letter(emailId))
+        assertEquals(newSubject, letter.subject)
+        assertEquals(2L, letter.revision)
+        assertEquals(newBody, letter.paragraphsList.joinToString("\n\n") { it.text })
+        assertEquals("只加一筆事實", 4, vault.dealSnapshot(dealId)?.factsCount)
+        val serverLetter = api.updateDeals.getValue(dealId).letters.first { it.letterId == emailId }
+        assertEquals("雲端也只改一次版本", 2L, serverLetter.revision)
+        val logs = ShadowLog.getLogs().map { it.tag + " " + it.msg.orEmpty() }
+        assertTrue("日誌不可有信稿內容：$logs", logs.none { it.contains(newSubject) || it.contains(newBody) || it.contains("上線延期到 4 月 6 日") })
+    }
+
+    @Test
+    fun 改信稿建議產生後業務自己改過同一欄_以業務版本為準不套用並說明() {
+        seedDeal()
+        val emailId = "letter_a_email"
+        val quote = "上線延到 4 月 6 日"
+        api.updateModel = { _, _ ->
+            listOf(
+                com.toptomcruise.missy.v2.dealUpdateItem {
+                    reviseLetter = com.toptomcruise.missy.v2.dealUpdateReviseLetter {
+                        letterId = emailId
+                        reason = "上線延期到 4 月 6 日"
+                        subject = "建議改掉的主旨"
+                        this.quote = quote
+                    }
+                },
+            )
+        }
+        showDealPage()
+        openCompose()
+        type(quote)
+        clickTag("status-submit")
+        waitTag("deal-update-card:sugg_1")
+        val tomSubject = "Tom 自己改過的主旨"
+        val server = api.updateDeals.getValue(dealId)
+        val serverAt = server.letters.indexOfFirst { it.letterId == emailId }
+        server.letters[serverAt] = server.letters[serverAt].toBuilder().setSubject(tomSubject).setRevision(2).build()
+        val local = requireNotNull(vault.letter(emailId)).toBuilder().setSubject(tomSubject).setRevision(2).build()
+        vault.saveLetter(local)
+
+        clickTag("deal-update-open:sugg_1")
+        waitTag("status-pager")
+        clickTag("status-pager-next")
+        clickTag("status-pager-complete")
+        waitText("已更新案情")
+        clock.now += 4_000
+        runBlocking { repository.flushStatusUpdateApplies() }
+        awaitPresenter { presenter.ui.value.dealUpdateSkipped.isNotEmpty() }
+        compose.waitForIdle()
+        waitText("沒套用：Email 信稿：$tomSubject")
+        waitText("你已經改過，以你的版本為準，這次沒有套用")
+        assertEquals("以業務版本為準", tomSubject, vault.letter(emailId)?.subject)
+        assertEquals(2L, vault.letter(emailId)?.revision)
+        assertEquals("雲端保留業務版本", tomSubject, server.letters.first { it.letterId == emailId }.subject)
+        assertEquals(2L, server.letters.first { it.letterId == emailId }.revision)
+        assertFalse("沒套用不收據", existsTag("todo-receipt:todo_fri"))
+    }
+
+    @Test
+    fun 信稿已寄出或刪掉_這項不套用收據說這封信已經不能改了() {
+        seedDeal()
+        val emailId = "letter_a_email"
+        val quote = "上線延到 4 月 6 日"
+        api.updateModel = { _, _ ->
+            listOf(
+                com.toptomcruise.missy.v2.dealUpdateItem {
+                    reviseLetter = com.toptomcruise.missy.v2.dealUpdateReviseLetter {
+                        letterId = emailId
+                        reason = "上線延期到 4 月 6 日"
+                        subject = "建議改掉的主旨"
+                        this.quote = quote
+                    }
+                },
+            )
+        }
+        showDealPage()
+        openCompose()
+        type(quote)
+        clickTag("status-submit")
+        waitTag("deal-update-card:sugg_1")
+        val server = api.updateDeals.getValue(dealId)
+        server.letters.removeAll { it.letterId == emailId }
+
+        clickTag("deal-update-open:sugg_1")
+        waitTag("status-pager")
+        clickTag("status-pager-next")
+        clickTag("status-pager-complete")
+        waitText("已更新案情")
+        clock.now += 4_000
+        runBlocking { repository.flushStatusUpdateApplies() }
+        awaitPresenter { presenter.ui.value.dealUpdateSkipped.isNotEmpty() }
+        compose.waitForIdle()
+        waitText("這封信已經不能改了")
+        assertEquals("信稿維持原樣", "今日門市導入訪談重點與下週三對齊", vault.letter(emailId)?.subject)
+        assertEquals(1L, vault.letter(emailId)?.revision)
+        assertEquals(1, api.updateApplyCalls.size)
+    }
+
     // ---------------------------------------------------------------- 退修（PR #277 第一輪審查附的紅燈測試）
 
     @Test
@@ -1065,6 +1285,25 @@ class DealUpdateJourneyTest {
             todo("todo_fri", "週五寄五店導入時程給林經理", "2026-12-18"),
             todo("todo_import", "安排首週遠端協助匯入", "2026-12-21"),
         )
+        val emailLetter = Letter.newBuilder()
+            .setWorkspaceId(workspace)
+            .setLetterId("letter_a_email")
+            .setDraftId(draftId)
+            .setChannel(LetterChannel.LETTER_CHANNEL_EMAIL)
+            .setRevision(1)
+            .setSubject("今日門市導入訪談重點與下週三對齊")
+            .addTo(Recipient.newBuilder().setName("林經理").setEmail("lin@qinghe.example").build())
+            .addParagraphs(LetterParagraph.newBuilder().setText("林經理您好：").build())
+            .addParagraphs(LetterParagraph.newBuilder().setText("今天聊到門市 POS 導入，下週三再對欄位。").build())
+            .build()
+        val lineLetter = Letter.newBuilder()
+            .setWorkspaceId(workspace)
+            .setLetterId("letter_a_line")
+            .setDraftId(draftId)
+            .setChannel(LetterChannel.LETTER_CHANNEL_LINE)
+            .setRevision(1)
+            .addParagraphs(LetterParagraph.newBuilder().setText("林經理好，今天聊到的重點如下。").build())
+            .build()
         val draft = Draft.newBuilder()
             .setWorkspaceId(workspace)
             .setDraftId(draftId)
@@ -1079,6 +1318,7 @@ class DealUpdateJourneyTest {
             .setSummary(com.toptomcruise.missy.v2.summary { conclusion = "先從兩家旗艦門店導入" })
             .addAllTodos(todos)
             .addAllBrandFacts(facts)
+            .addAllLetters(listOf(emailLetter, lineLetter))
             .build()
         vault.saveDraft(draft)
         api.draft = draft
@@ -1091,7 +1331,7 @@ class DealUpdateJourneyTest {
                 .addDraftIds(draftId)
                 .build(),
         )
-        api.seedUpdateDeal(dealId, brandId, workspace, facts, todos)
+        api.seedUpdateDeal(dealId, brandId, workspace, facts, todos, letters = listOf(emailLetter, lineLetter))
     }
 
     private fun todo(todoId: String, text: String, dueDate: String): TodoCard = todoCard {

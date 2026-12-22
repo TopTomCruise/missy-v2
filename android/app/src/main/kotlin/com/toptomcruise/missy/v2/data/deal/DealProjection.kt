@@ -405,6 +405,7 @@ object DealProjection {
                             )
                         }
                     }
+                    DealUpdateOverlayKind.REVISE_LETTER -> Unit
                 }
             }
             if (overlay.freshClosedTodoIds.isNotEmpty()) {

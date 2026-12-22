@@ -1,6 +1,6 @@
 {
   "name": "deal-update-suggestion",
-  "note": "更新狀況（票 #222／#275）：在案子送出一段文字得到案情更新建議。輸入最多 4000 字、原句引用最多 60 字、未處理建議 30 天後自動刪除；來源固定是業務補充，建議不直接改案情。建議可新增待辦（add_todo），套用時建立與會後草稿相同的待辦卡片。",
+  "note": "更新狀況（票 #222／#275）：在案子送出一段文字得到案情更新建議。輸入最多 4000 字、原句引用最多 60 字、未處理建議 30 天後自動刪除；來源固定是業務補充，建議不直接改案情。建議可新增待辦（add_todo）或調整未寄出的信稿（revise_letter）；套用時建立與會後草稿相同的待辦卡片，或走信稿欄位合併路徑改草稿（不寄信）。",
   "endpoints": {
     "create": {
       "method": "POST",
@@ -65,6 +65,15 @@
           "dueDate": "2026-12-30",
           "quote": "12 月 30 日前寄出新版型錄"
         }
+      },
+      {
+        "reviseLetter": {
+          "letterId": "letter_qinghe_1_email",
+          "reason": "本季先暫緩，先改信稿說明",
+          "subject": "門市導入先暫緩，待確認後重啟",
+          "body": "林經理您好：\n\n本季先暫緩，等確認後再重啟導入。\n\n下週三再一起對匯入欄位。",
+          "quote": "林經理說本季先暫緩"
+        }
       }
     ],
     "createdAt": "2026-12-20T06:00:00Z",
@@ -97,7 +106,8 @@
       "DEAL_UPDATE_STATUS_DISMISSED",
       "DEAL_UPDATE_STATUS_EXPIRED"
     ],
-    "add_todo_same_as_draft_todo": true
+    "add_todo_same_as_draft_todo": true,
+    "revise_letter_edits_draft_only": true
   },
   "applyRequest": {
     "mutation": {
@@ -181,6 +191,19 @@
           }
         },
         "applied": true
+      },
+      {
+        "index": 4,
+        "item": {
+          "reviseLetter": {
+            "letterId": "letter_qinghe_1_email",
+            "reason": "本季先暫緩，先改信稿說明",
+            "subject": "門市導入先暫緩，待確認後重啟",
+            "body": "林經理您好：\n\n本季先暫緩，等確認後再重啟導入。\n\n下週三再一起對匯入欄位。",
+            "quote": "林經理說本季先暫緩"
+          }
+        },
+        "applied": true
       }
     ],
     "facts": [
@@ -238,6 +261,46 @@
         "quickReplies": [],
         "revision": "1",
         "dealId": "deal_qinghe_wudian"
+      }
+    ],
+    "letters": [
+      {
+        "workspaceId": "ws_qinghe",
+        "letterId": "letter_qinghe_1_email",
+        "draftId": "draft_qinghe_1",
+        "channel": "LETTER_CHANNEL_EMAIL",
+        "revision": "3",
+        "to": [
+          {
+            "name": "林經理",
+            "email": "lin@qinghe.example"
+          }
+        ],
+        "subject": "門市導入先暫緩，待確認後重啟",
+        "paragraphs": [
+          {
+            "text": "林經理您好："
+          },
+          {
+            "text": "本季先暫緩，等確認後再重啟導入。"
+          },
+          {
+            "text": "下週三再一起對匯入欄位。"
+          }
+        ],
+        "attachments": [],
+        "ownership": [
+          {
+            "field": "LETTER_FIELD_SUBJECT",
+            "owner": "FIELD_OWNER_HUMAN",
+            "revision": "3"
+          },
+          {
+            "field": "LETTER_FIELD_BODY",
+            "owner": "FIELD_OWNER_HUMAN",
+            "revision": "3"
+          }
+        ]
       }
     ]
   }

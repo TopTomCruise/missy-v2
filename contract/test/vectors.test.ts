@@ -742,7 +742,7 @@ test("品牌的品牌名與案子：草稿帶品牌狀態（系統猜的／已�
   assert.equal(expectation["unknown_fields_ignored"], true);
 });
 
-test("更新狀況：契約固定輸入上限、業務補充來源、四種建議（含新增待辦）與未處理狀態", () => {
+test("更新狀況：契約固定輸入上限、業務補充來源、五種建議（含新增待辦、調整未寄出的信稿）與未處理狀態", () => {
   const vector = read("deal-update-suggestion.json");
   const endpoints = vector.endpoints as Record<string, Record<string, unknown>>;
   assert.deepEqual(endpoints["create"], {
@@ -788,10 +788,10 @@ test("更新狀況：契約固定輸入上限、業務補充來源、四種建�
   const suggestion = fromJson(DealUpdateSuggestionSchema, vector.suggestion as JsonValue);
   assert.equal(suggestion.status, DealUpdateStatus.PENDING);
   assert.equal(suggestion.source, BrandFactSourceKind.BUSINESS_SUPPLEMENT);
-  assert.equal(suggestion.items.length, 4);
+  assert.equal(suggestion.items.length, 5);
   assert.deepEqual(
     suggestion.items.map((item) => item.item.case),
-    ["addFact", "replaceFact", "closeTodo", "addTodo"],
+    ["addFact", "replaceFact", "closeTodo", "addTodo", "reviseLetter"],
   );
   const asJson = toJson(DealUpdateSuggestionSchema, suggestion) as Record<string, unknown>;
   const items = asJson["items"] as Record<string, Record<string, unknown>>[];
@@ -802,6 +802,13 @@ test("更新狀況：契約固定輸入上限、業務補充來源、四種建�
     text: "寄出新版型錄",
     dueDate: "2026-12-30",
     quote: "12 月 30 日前寄出新版型錄",
+  });
+  assert.deepEqual(items[4]?.["reviseLetter"], {
+    letterId: "letter_qinghe_1_email",
+    reason: "本季先暫緩，先改信稿說明",
+    subject: "門市導入先暫緩，待確認後重啟",
+    body: "林經理您好：\n\n本季先暫緩，等確認後再重啟導入。\n\n下週三再一起對匯入欄位。",
+    quote: "林經理說本季先暫緩",
   });
   // 新增待辦與會後草稿待辦共用同一個 DealUpdateAddTodo 形狀：期限可空、原句必填。
   const addTodo = fromJson(DealUpdateAddTodoSchema, { text: "寄出新版型錄", dueDate: "2026-12-30", quote: "12 月 30 日前寄出新版型錄" });
@@ -837,12 +844,14 @@ test("更新狀況：契約固定輸入上限、業務補充來源、四種建�
   assert.deepEqual(Object.keys(toJson(ApplyDealUpdateRequestSchema, applyRequest) as Record<string, unknown>), ["mutation"]);
   assert.equal(DealUpdateApplySkipReason.TARGET_CHANGED, 1);
   assert.equal(DealUpdateApplySkipReason.TARGET_NOT_IN_DEAL, 2);
+  assert.equal(DealUpdateApplySkipReason.LETTER_UNAVAILABLE, 3);
 
   const applyResult = fromJson(DealUpdateApplyResultSchema, vector.applyResult as JsonValue);
   assert.equal(applyResult.receipt?.status, ReceiptStatus.APPLIED);
-  assert.equal(applyResult.items.length, 4);
-  assert.deepEqual(applyResult.items.map((item) => item.applied), [true, true, false, true]);
+  assert.equal(applyResult.items.length, 5);
+  assert.deepEqual(applyResult.items.map((item) => item.applied), [true, true, false, true, true]);
   assert.equal(applyResult.items[3]?.item?.item.case, "addTodo");
+  assert.equal(applyResult.items[4]?.item?.item.case, "reviseLetter");
   assert.equal(applyResult.items[1]?.previousFact?.text, "目前三店");
   assert.equal(applyResult.items[1]?.previousFact?.revision, 1n);
   assert.equal(applyResult.items[2]?.reason, DealUpdateApplySkipReason.TARGET_CHANGED);
@@ -862,7 +871,19 @@ test("更新狀況：契約固定輸入上限、業務補充來源、四種建�
   assert.equal(addedTodo?.acceptsInput, true);
   assert.equal(addedTodo?.dealId, "deal_qinghe_wudian");
   assert.equal((vector.expect as Record<string, unknown>)["add_todo_same_as_draft_todo"], true);
-  // Additive-only：新增 add_todo 不改變既有 oneof 的欄位編號；舊版解析 ignoreUnknownFields 仍讀得到其他欄位。
+  const revisedLetter = applyResult.letters.find((letter) => letter.letterId === "letter_qinghe_1_email");
+  assert.equal(revisedLetter?.subject, "門市導入先暫緩，待確認後重啟");
+  assert.equal(revisedLetter?.revision, 3n);
+  assert.equal(revisedLetter?.paragraphs.map((paragraph) => paragraph.text).join("\n\n"), "林經理您好：\n\n本季先暫緩，等確認後再重啟導入。\n\n下週三再一起對匯入欄位。");
+  assert.deepEqual(
+    revisedLetter?.ownership.map((entry) => [entry.field, entry.owner, entry.revision]),
+    [
+      [LetterField.SUBJECT, FieldOwner.HUMAN, 3n],
+      [LetterField.BODY, FieldOwner.HUMAN, 3n],
+    ],
+  );
+  assert.equal((vector.expect as Record<string, unknown>)["revise_letter_edits_draft_only"], true);
+  // Additive-only：新增 add_todo／revise_letter 不改變既有 oneof 的欄位編號；舊版解析 ignoreUnknownFields 仍讀得到其他欄位。
   const oneof = DealUpdateItemSchema.oneofs.find((entry) => entry.localName === "item");
   const oneofNames = oneof?.fields.map((field) => [field.localName, field.number]);
   assert.deepEqual(oneofNames, [
@@ -870,6 +891,7 @@ test("更新狀況：契約固定輸入上限、業務補充來源、四種建�
     ["replaceFact", 2],
     ["closeTodo", 3],
     ["addTodo", 4],
+    ["reviseLetter", 7],
   ]);
   const legacyItem = fromJson(DealUpdateItemSchema, { futureUnknownKind: { text: "x" } }, { ignoreUnknownFields: true });
   assert.equal(legacyItem.item.case, undefined, "舊版收到不認得的 oneof 只會得到 ITEM_NOT_SET，不整包失敗");

@@ -7,6 +7,10 @@ export interface UpdateStatusEvalExpectedItem {
   readonly targetId?: string;
   readonly textIncludes?: readonly string[];
   readonly quoteIncludes?: readonly string[];
+  readonly subjectIncludes?: readonly string[];
+  readonly bodyIncludes?: readonly string[];
+  readonly subjectOrBodyIncludes?: readonly string[];
+  readonly reasonIncludes?: readonly string[];
   readonly dueDate?: string | null;
 }
 

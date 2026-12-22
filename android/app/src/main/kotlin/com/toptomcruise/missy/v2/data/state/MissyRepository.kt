@@ -600,6 +600,9 @@ class MissyRepository(
     fun statusUpdateSkipped(dealId: String): List<com.toptomcruise.missy.v2.data.deal.DealUpdateSkippedItem> =
         deals?.statusUpdateSkipped(dealId).orEmpty()
 
+    /** 更新狀況調整信稿時，畫面用本地信稿顯示原本的主旨／內文（票 #287）。 */
+    fun letterForDealUpdate(letterId: String): com.toptomcruise.missy.v2.Letter? = vault.letter(letterId)
+
     suspend fun flushStatusUpdateApplies(): Long? = deals?.flushOnlineStatusApplies()?.earliestDueInMs
 
     // ---------------------------------------------------------------- 案情事實（票 #58）

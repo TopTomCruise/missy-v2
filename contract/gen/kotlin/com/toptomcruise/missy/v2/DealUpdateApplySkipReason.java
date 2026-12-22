@@ -35,6 +35,14 @@ public enum DealUpdateApplySkipReason
    * <code>DEAL_UPDATE_APPLY_SKIP_REASON_TARGET_NOT_IN_DEAL = 2;</code>
    */
   DEAL_UPDATE_APPLY_SKIP_REASON_TARGET_NOT_IN_DEAL(2),
+  /**
+   * <pre>
+   * 信稿已寄出或已刪除，不能再改
+   * </pre>
+   *
+   * <code>DEAL_UPDATE_APPLY_SKIP_REASON_LETTER_UNAVAILABLE = 3;</code>
+   */
+  DEAL_UPDATE_APPLY_SKIP_REASON_LETTER_UNAVAILABLE(3),
   UNRECOGNIZED(-1),
   ;
 
@@ -67,6 +75,14 @@ public enum DealUpdateApplySkipReason
    * <code>DEAL_UPDATE_APPLY_SKIP_REASON_TARGET_NOT_IN_DEAL = 2;</code>
    */
   public static final int DEAL_UPDATE_APPLY_SKIP_REASON_TARGET_NOT_IN_DEAL_VALUE = 2;
+  /**
+   * <pre>
+   * 信稿已寄出或已刪除，不能再改
+   * </pre>
+   *
+   * <code>DEAL_UPDATE_APPLY_SKIP_REASON_LETTER_UNAVAILABLE = 3;</code>
+   */
+  public static final int DEAL_UPDATE_APPLY_SKIP_REASON_LETTER_UNAVAILABLE_VALUE = 3;
 
 
   public final int getNumber() {
@@ -96,6 +112,7 @@ public enum DealUpdateApplySkipReason
       case 0: return DEAL_UPDATE_APPLY_SKIP_REASON_UNSPECIFIED;
       case 1: return DEAL_UPDATE_APPLY_SKIP_REASON_TARGET_CHANGED;
       case 2: return DEAL_UPDATE_APPLY_SKIP_REASON_TARGET_NOT_IN_DEAL;
+      case 3: return DEAL_UPDATE_APPLY_SKIP_REASON_LETTER_UNAVAILABLE;
       default: return null;
     }
   }

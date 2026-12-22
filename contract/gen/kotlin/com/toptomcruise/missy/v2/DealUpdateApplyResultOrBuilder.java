@@ -96,4 +96,48 @@ public interface DealUpdateApplyResultOrBuilder extends
    */
   com.toptomcruise.missy.v2.TodoCardOrBuilder getTodosOrBuilder(
       int index);
+
+  /**
+   * <pre>
+   * 這次建議提到、且套用後更新過的信稿（完整內容與版本）；其他信稿不變。
+   * </pre>
+   *
+   * <code>repeated .missy.v2.Letter letters = 5 [json_name = "letters"];</code>
+   */
+  java.util.List<com.toptomcruise.missy.v2.Letter> 
+      getLettersList();
+  /**
+   * <pre>
+   * 這次建議提到、且套用後更新過的信稿（完整內容與版本）；其他信稿不變。
+   * </pre>
+   *
+   * <code>repeated .missy.v2.Letter letters = 5 [json_name = "letters"];</code>
+   */
+  com.toptomcruise.missy.v2.Letter getLetters(int index);
+  /**
+   * <pre>
+   * 這次建議提到、且套用後更新過的信稿（完整內容與版本）；其他信稿不變。
+   * </pre>
+   *
+   * <code>repeated .missy.v2.Letter letters = 5 [json_name = "letters"];</code>
+   */
+  int getLettersCount();
+  /**
+   * <pre>
+   * 這次建議提到、且套用後更新過的信稿（完整內容與版本）；其他信稿不變。
+   * </pre>
+   *
+   * <code>repeated .missy.v2.Letter letters = 5 [json_name = "letters"];</code>
+   */
+  java.util.List<? extends com.toptomcruise.missy.v2.LetterOrBuilder> 
+      getLettersOrBuilderList();
+  /**
+   * <pre>
+   * 這次建議提到、且套用後更新過的信稿（完整內容與版本）；其他信稿不變。
+   * </pre>
+   *
+   * <code>repeated .missy.v2.Letter letters = 5 [json_name = "letters"];</code>
+   */
+  com.toptomcruise.missy.v2.LetterOrBuilder getLettersOrBuilder(
+      int index);
 }

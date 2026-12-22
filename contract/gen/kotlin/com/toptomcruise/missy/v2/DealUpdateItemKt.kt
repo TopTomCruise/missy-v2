@@ -11,7 +11,7 @@ public inline fun dealUpdateItem(block: com.toptomcruise.missy.v2.DealUpdateItem
   com.toptomcruise.missy.v2.DealUpdateItemKt.Dsl._create(com.toptomcruise.missy.v2.DealUpdateItem.newBuilder()).apply { block() }._build()
 /**
  * ```
- * 每一項只會是四種之一；原句不在輸入裡、目標不屬於這一案或格式壞的，只丟那一項。
+ * 每一項只會是五種之一；原句不在輸入裡、目標不屬於這一案或格式壞的，只丟那一項。
  * ```
  *
  * Protobuf type `missy.v2.DealUpdateItem`
@@ -127,6 +127,30 @@ public object DealUpdateItemKt {
     public fun hasAddTodo(): kotlin.Boolean {
       return _builder.hasAddTodo()
     }
+
+    /**
+     * `.missy.v2.DealUpdateReviseLetter revise_letter = 7 [json_name = "reviseLetter"];`
+     */
+    public var reviseLetter: com.toptomcruise.missy.v2.DealUpdateReviseLetter
+      @kotlin.jvm.JvmName("getReviseLetter")
+        get() = _builder.reviseLetter
+      @kotlin.jvm.JvmName("setReviseLetter")
+        set(value) {
+        _builder.reviseLetter = value
+      }
+    /**
+     * `.missy.v2.DealUpdateReviseLetter revise_letter = 7 [json_name = "reviseLetter"];`
+     */
+    public fun clearReviseLetter() {
+      _builder.clearReviseLetter()
+    }
+    /**
+     * `.missy.v2.DealUpdateReviseLetter revise_letter = 7 [json_name = "reviseLetter"];`
+     * @return Whether the reviseLetter field is set.
+     */
+    public fun hasReviseLetter(): kotlin.Boolean {
+      return _builder.hasReviseLetter()
+    }
     public val itemCase: com.toptomcruise.missy.v2.DealUpdateItem.ItemCase
     @kotlin.jvm.JvmName("getItemCase")
       get() = _builder.getItemCase()
@@ -151,4 +175,7 @@ public val com.toptomcruise.missy.v2.DealUpdateItemOrBuilder.closeTodoOrNull: co
 
 public val com.toptomcruise.missy.v2.DealUpdateItemOrBuilder.addTodoOrNull: com.toptomcruise.missy.v2.DealUpdateAddTodo?
   get() = if (hasAddTodo()) getAddTodo() else null
+
+public val com.toptomcruise.missy.v2.DealUpdateItemOrBuilder.reviseLetterOrNull: com.toptomcruise.missy.v2.DealUpdateReviseLetter?
+  get() = if (hasReviseLetter()) getReviseLetter() else null
 

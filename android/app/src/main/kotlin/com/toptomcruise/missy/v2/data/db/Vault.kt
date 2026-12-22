@@ -1415,6 +1415,8 @@ class Vault(
                     )
                 }
             }
+            // 更新狀況調整信稿（票 #287）：雲端套用後的完整信稿寫回同一張本地信稿表。
+            for (letter in result.lettersList) saveLetter(letter)
         }
         notifyTodosChanged()
     }

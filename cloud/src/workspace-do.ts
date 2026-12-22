@@ -13,6 +13,7 @@ import {
   DealUpdateCloseTodoSchema,
   DealUpdateItemSchema,
   DealUpdateReplaceFactSchema,
+  DealUpdateReviseLetterSchema,
   DealUpdateStatus,
   DealUpdateSuggestionListSchema,
   DealUpdateSuggestionSchema,
@@ -57,6 +58,7 @@ import {
   LetterEditSchema,
   LetterField,
   type FieldOwnership,
+  type Letter,
   type LetterAttachment,
   type LetterParagraph,
   type Recipient,
@@ -126,6 +128,7 @@ import {
   parseStoredApplyOutcomes,
   type ApplyFactSnapshot,
   type ApplyItemOutcome,
+  type ApplyLetterSnapshot,
   type ApplyTodoSnapshot,
   type SuggestionApplyStatus,
 } from "./dealUpdateApply";
@@ -440,6 +443,13 @@ interface LetterRow {
   paragraphs: LetterParagraph[];
   attachments: LetterAttachment[];
   ownership: FieldOwnership[];
+}
+
+interface LetterFieldChange {
+  readonly field: LetterField;
+  readonly text?: string;
+  readonly paragraphIndex?: number;
+  readonly recipients?: readonly Recipient[];
 }
 
 interface SuggestionRow {
@@ -1138,6 +1148,19 @@ export class WorkspaceDO extends DurableObject<Env> {
             finished: state === TodoState.DONE || state === TodoState.DISMISSED,
           };
         });
+      const letters: ApplyLetterSnapshot[] = this.dealLetterRows(dealId).map(({ letter }) => ({
+        letterId: letter.letterId,
+        dealId,
+        revision: letter.revision,
+        subject: letter.subject,
+        body: letterBodyText(letter.paragraphs),
+        ownership: letter.ownership
+          .filter((entry) => entry.field === LetterField.SUBJECT || entry.field === LetterField.BODY)
+          .map((entry) => ({
+            field: entry.field === LetterField.SUBJECT ? ("subject" as const) : ("body" as const),
+            revision: Number(entry.revision),
+          })),
+      }));
       const decision = decideDealUpdateApply({
         suggestionId,
         dealId,
@@ -1147,6 +1170,7 @@ export class WorkspaceDO extends DurableObject<Env> {
         items,
         facts,
         todos,
+        letters,
         storedResults,
         nowMs,
         timezone: DEAL_UPDATE_TIMEZONE,
@@ -1220,6 +1244,15 @@ export class WorkspaceDO extends DurableObject<Env> {
               });
               break;
             }
+            case "revise_letter": {
+              const current = this.loadLetter(LetterId.trust(change.letterId));
+              if (current === null) throw new Error("調整信稿時目標已不存在");
+              const edits: LetterFieldChange[] = [];
+              if (change.subject !== undefined) edits.push({ field: LetterField.SUBJECT, text: change.subject });
+              if (change.body !== undefined) edits.push({ field: LetterField.BODY, text: change.body, paragraphIndex: 0 });
+              this.saveLetter(this.applyLetterFieldChanges(current, edits));
+              break;
+            }
             default: {
               const _exhaustive: never = change;
               throw new Error(`未知的套用變更：${String(_exhaustive)}`);
@@ -1238,6 +1271,16 @@ export class WorkspaceDO extends DurableObject<Env> {
 
       const factsAfter = this.sql().exec("SELECT * FROM brand_fact WHERE deal_id = ? ORDER BY rowid", dealId).toArray();
       const todosAfter = this.sql().exec("SELECT * FROM todo WHERE deal_id = ? ORDER BY rowid", dealId).toArray();
+      const dealLetterById = new Map<string, LetterRow>();
+      for (const { letter } of this.dealLetterRows(dealId)) dealLetterById.set(letter.letterId, letter);
+      const referencedLetterIds = new Set<string>();
+      for (const item of items) {
+        if (item.kind === "revise_letter") referencedLetterIds.add(item.letterId);
+      }
+      const lettersAfter = [...referencedLetterIds]
+        .map((letterId) => dealLetterById.get(letterId))
+        .filter((letter): letter is LetterRow => letter !== undefined)
+        .map((letter) => this.letterMessage(letter));
       const receiptJson = this.appliedReceipt(mutation, 1, nowMs);
       const resultJson = JSON.stringify(
         toJson(
@@ -1247,6 +1290,7 @@ export class WorkspaceDO extends DurableObject<Env> {
             items: decision.results.map((outcome) => this.dealUpdateApplyItemResultMessage(outcome, items[outcome.index])),
             facts: factsAfter.map((factRow) => this.brandFactMessage(factRow)),
             todos: todosAfter.map((todoRow) => this.todoMessage(todoRow, text(todoRow, "draft_id"))),
+            letters: lettersAfter,
           }),
         ),
       );
@@ -1300,7 +1344,9 @@ export class WorkspaceDO extends DurableObject<Env> {
         ? DealUpdateApplySkipReason.UNSPECIFIED
         : outcome.reason === "target_changed"
           ? DealUpdateApplySkipReason.TARGET_CHANGED
-          : DealUpdateApplySkipReason.TARGET_NOT_IN_DEAL;
+          : outcome.reason === "letter_unavailable"
+            ? DealUpdateApplySkipReason.LETTER_UNAVAILABLE
+            : DealUpdateApplySkipReason.TARGET_NOT_IN_DEAL;
     return create(DealUpdateApplyItemResultSchema, {
       index: outcome.index,
       item: this.dealUpdateItemMessage(item),
@@ -1340,6 +1386,7 @@ export class WorkspaceDO extends DurableObject<Env> {
         TodoState.DISMISSED,
       )
       .toArray();
+    const letterRows = this.dealLetterRows(deal.dealId).slice(0, 2);
     return {
       dealId: deal.dealId,
       shortName: deal.shortName,
@@ -1356,7 +1403,31 @@ export class WorkspaceDO extends DurableObject<Env> {
         state: TodoState[num(row, "state")] ?? String(num(row, "state")),
         revision: num(row, "revision"),
       })),
+      letters: letterRows.map(({ letter }) => ({
+        letterId: letter.letterId,
+        channel: letter.channel === LetterChannel.LINE ? "line" : "email",
+        subject: letter.subject,
+        body: letterBodyText(letter.paragraphs),
+        revision: letter.revision,
+      })),
     };
+  }
+
+  /** 這一案的信稿（最新草稿最新的信稿排前面），只讀草稿仍屬於這一案的信稿。 */
+  private dealLetterRows(dealId: DealId): { letter: LetterRow; dealId: DealId }[] {
+    const rows = this.sql()
+      .exec(
+        `SELECT l.letter_id FROM letter l JOIN draft d ON d.draft_id = l.draft_id
+          WHERE d.deal_id = ? ORDER BY d.created_at DESC, l.rowid DESC`,
+        dealId,
+      )
+      .toArray();
+    const result: { letter: LetterRow; dealId: DealId }[] = [];
+    for (const row of rows) {
+      const letter = this.loadLetter(LetterId.trust(text(row, "letter_id")));
+      if (letter !== null) result.push({ letter, dealId });
+    }
+    return result;
   }
 
   private dealUpdateSuggestionMessage(suggestionId: SuggestionId): DealUpdateSuggestion {
@@ -1415,6 +1486,19 @@ export class WorkspaceDO extends DurableObject<Env> {
             value: create(DealUpdateAddTodoSchema, {
               text: item.text,
               dueDate: item.dueDate ?? "",
+              quote: item.quote,
+            }),
+          },
+        });
+      case "revise_letter":
+        return create(DealUpdateItemSchema, {
+          item: {
+            case: "reviseLetter",
+            value: create(DealUpdateReviseLetterSchema, {
+              letterId: item.letterId,
+              reason: item.reason,
+              subject: item.subject ?? "",
+              body: item.body ?? "",
               quote: item.quote,
             }),
           },
@@ -2273,28 +2357,10 @@ export class WorkspaceDO extends DurableObject<Env> {
       return this.saveReceipt("letter_edit", mutation, this.staleReceipt(mutation, LETTER_FIELD_NAME[edit.field], current));
     }
 
-    const next: LetterRow = { ...letter, revision: current + 1 };
-    switch (edit.field) {
-      case LetterField.SUBJECT:
-        next.subject = edit.text;
-        break;
-      case LetterField.BODY:
-        next.paragraphs = applyBodyEdit(letter.paragraphs, edit.text, edit.paragraphIndex);
-        break;
-      case LetterField.TO:
-        next.to = [...edit.recipients];
-        break;
-      case LetterField.CC:
-        next.cc = [...edit.recipients];
-        break;
-      case LetterField.BCC:
-        next.bcc = [...edit.recipients];
-        break;
-      default:
-        throw ApiError.badRequest("未知的信稿欄位");
-    }
     // 人碰過的欄位整欄歸人，AI 之後只能提建議（contract/AGENTS.md §2）。
-    next.ownership = upsertOwnership(letter.ownership, edit.field, next.revision);
+    const next = this.applyLetterFieldChanges(letter, [
+      { field: edit.field, text: edit.text, paragraphIndex: edit.paragraphIndex, recipients: edit.recipients },
+    ]);
     this.saveLetter(next);
     return this.saveReceipt("letter_edit", mutation, this.appliedReceipt(mutation, next.revision));
   }
@@ -3481,46 +3547,79 @@ export class WorkspaceDO extends DurableObject<Env> {
     return "";
   }
 
-  private applySuggestionToLetter(letter: LetterRow, suggestion: SuggestionRow): LetterRow {
+  /** 信稿欄位級改寫的唯一路徑：人工編輯、採用 AI 建議、更新狀況調整信稿都走這一份。 */
+  private applyLetterFieldChanges(letter: LetterRow, changes: readonly LetterFieldChange[]): LetterRow {
     const revision = letter.revision + 1;
-    const next: LetterRow = {
-      ...letter,
-      revision,
-      ownership: upsertOwnership(letter.ownership, suggestion.field, revision),
-    };
-    switch (suggestion.field) {
-      case LetterField.SUBJECT:
-        next.subject = suggestion.proposedText;
-        break;
-      case LetterField.BODY:
-        next.paragraphs = applyBodyEdit(letter.paragraphs, suggestion.proposedText, suggestion.paragraphIndex);
-        break;
-      case LetterField.TO:
-        next.to = suggestion.proposedRecipients;
-        break;
-      case LetterField.CC:
-        next.cc = suggestion.proposedRecipients;
-        break;
-      case LetterField.BCC:
-        next.bcc = suggestion.proposedRecipients;
-        break;
-      case LetterField.ATTACHMENTS: {
-        const attachments = [...letter.attachments];
-        for (const proposed of suggestion.proposedAttachments) {
-          const index = attachments.findIndex((item) => item.attachmentId === proposed.attachmentId);
-          const existing = index < 0 ? undefined : attachments[index];
-          // 被人移除的附件留 tombstone：即使建議裡有，也不會因為「採用」而復活。
-          if (existing?.state === AttachmentState.REMOVED_BY_HUMAN) continue;
-          if (existing) attachments[index] = proposed;
-          else attachments.push(proposed);
-        }
-        next.attachments = attachments;
-        break;
+    let next: LetterRow = { ...letter, revision };
+    for (const change of changes) {
+      next = { ...next, ownership: upsertOwnership(next.ownership, change.field, revision) };
+      switch (change.field) {
+        case LetterField.SUBJECT:
+          next.subject = change.text ?? "";
+          break;
+        case LetterField.BODY:
+          next.paragraphs = applyBodyEdit(next.paragraphs, change.text ?? "", change.paragraphIndex ?? 0);
+          break;
+        case LetterField.TO:
+          next.to = [...(change.recipients ?? [])];
+          break;
+        case LetterField.CC:
+          next.cc = [...(change.recipients ?? [])];
+          break;
+        case LetterField.BCC:
+          next.bcc = [...(change.recipients ?? [])];
+          break;
+        default:
+          throw ApiError.badRequest("未知的信稿欄位");
       }
-      default:
-        throw ApiError.badRequest("未知的信稿欄位");
     }
     return next;
+  }
+
+  private applySuggestionToLetter(letter: LetterRow, suggestion: SuggestionRow): LetterRow {
+    if (suggestion.field !== LetterField.ATTACHMENTS) {
+      return this.applyLetterFieldChanges(letter, [
+        {
+          field: suggestion.field,
+          text: suggestion.proposedText,
+          paragraphIndex: suggestion.paragraphIndex,
+          recipients: suggestion.proposedRecipients,
+        },
+      ]);
+    }
+    const revision = letter.revision + 1;
+    const attachments = [...letter.attachments];
+    for (const proposed of suggestion.proposedAttachments) {
+      const index = attachments.findIndex((item) => item.attachmentId === proposed.attachmentId);
+      const existing = index < 0 ? undefined : attachments[index];
+      // 被人移除的附件留 tombstone：即使建議裡有，也不會因為「採用」而復活。
+      if (existing?.state === AttachmentState.REMOVED_BY_HUMAN) continue;
+      if (existing) attachments[index] = proposed;
+      else attachments.push(proposed);
+    }
+    return {
+      ...letter,
+      revision,
+      attachments,
+      ownership: upsertOwnership(letter.ownership, suggestion.field, revision),
+    };
+  }
+
+  private letterMessage(letter: LetterRow): Letter {
+    return create(LetterSchema, {
+      workspaceId: this.#workspaceId,
+      letterId: letter.letterId,
+      draftId: letter.draftId,
+      channel: letter.channel,
+      revision: BigInt(letter.revision),
+      to: letter.to,
+      cc: letter.cc,
+      bcc: letter.bcc,
+      subject: letter.subject,
+      paragraphs: letter.paragraphs,
+      attachments: letter.attachments,
+      ownership: letter.ownership,
+    });
   }
 
   private draftJson(draftId: DraftId): string {
@@ -3567,20 +3666,7 @@ export class WorkspaceDO extends DurableObject<Env> {
     const letters = letterRows.map((item) => {
       const letter = this.loadLetter(LetterId.trust(text(item, "letter_id")));
       if (letter === null) throw new Error("草稿引用了不存在的信稿");
-      return create(LetterSchema, {
-        workspaceId: this.#workspaceId,
-        letterId: letter.letterId,
-        draftId,
-        channel: letter.channel,
-        revision: BigInt(letter.revision),
-        to: letter.to,
-        cc: letter.cc,
-        bcc: letter.bcc,
-        subject: letter.subject,
-        paragraphs: letter.paragraphs,
-        attachments: letter.attachments,
-        ownership: letter.ownership,
-      });
+      return this.letterMessage(letter);
     });
     const evidence: FacetEvidence[] = evidenceRows.map((item) => {
       const refs = jsonArray(text(item, "source_refs_json")).map((ref) => fromJson(LocalSourceRefSchema, ref));

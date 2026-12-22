@@ -70,5 +70,20 @@ public interface DealUpdateItemOrBuilder extends
    */
   com.toptomcruise.missy.v2.DealUpdateAddTodoOrBuilder getAddTodoOrBuilder();
 
+  /**
+   * <code>.missy.v2.DealUpdateReviseLetter revise_letter = 7 [json_name = "reviseLetter"];</code>
+   * @return Whether the reviseLetter field is set.
+   */
+  boolean hasReviseLetter();
+  /**
+   * <code>.missy.v2.DealUpdateReviseLetter revise_letter = 7 [json_name = "reviseLetter"];</code>
+   * @return The reviseLetter.
+   */
+  com.toptomcruise.missy.v2.DealUpdateReviseLetter getReviseLetter();
+  /**
+   * <code>.missy.v2.DealUpdateReviseLetter revise_letter = 7 [json_name = "reviseLetter"];</code>
+   */
+  com.toptomcruise.missy.v2.DealUpdateReviseLetterOrBuilder getReviseLetterOrBuilder();
+
   com.toptomcruise.missy.v2.DealUpdateItem.ItemCase getItemCase();
 }

@@ -1,5 +1,5 @@
 {
-  "note": "更新狀況（票 #224／#275）上線前真模型評測用的 14 個全虛構案例；品牌、人名、案情、待辦與訊息皆為創作，不含任何真實客戶、電話、信箱或個資。",
+  "note": "更新狀況（票 #224／#275）上線前真模型評測用的 17 個全虛構案例（含 3 案調整未寄出的信稿）；品牌、人名、案情、待辦與訊息皆為創作，不含任何真實客戶、電話、信箱或個資。",
   "context": {
     "dealId": "deal_eval_yunshan",
     "shortName": "雲杉生活選品門市導入",
@@ -70,7 +70,23 @@
     "asOf": {
       "now": "2026-12-22T07:58:00.000Z",
       "timezone": "Asia/Taipei"
-    }
+    },
+    "letters": [
+      {
+        "letterId": "letter_eval_yunshan_email",
+        "channel": "email",
+        "subject": "雲杉生活選品門市導入：第一階段時程與教育訓練",
+        "body": "陳協理您好：\n\n第一階段 3 家門市 POS 將於 3 月 16 日完成上線，3 月 9 日安排門市人員教育訓練。\n\n預算上限 48 萬元，由總部核准。\n\n後續再約時間對匯入欄位。",
+        "revision": 2
+      },
+      {
+        "letterId": "letter_eval_yunshan_line",
+        "channel": "line",
+        "subject": "",
+        "body": "陳協理好，第一階段 3 家門市 3 月 16 日上線、3 月 9 日教育訓練，再麻煩確認。",
+        "revision": 1
+      }
+    ]
   },
   "cases": [
     {
@@ -78,7 +94,7 @@
       "category": "schedule",
       "label": "客戶改時程",
       "text": "陳協理說第一階段上線延到 4 月 6 日，原本 3 月 16 日先不用趕。",
-      "humanExpectation": "把第一階段上線日期從 3 月 16 日改成 4 月 6 日（取代 fact_timeline）；其他事實與待辦不用動。",
+      "humanExpectation": "把第一階段上線日期從 3 月 16 日改成 4 月 6 日（取代 fact_timeline）；其他事實與待辦不用動；未寄出的 Email 與 LINE 信稿內容也跟著調整（revise_letter），原句取自輸入。",
       "expect": {
         "status": "pending",
         "items": [
@@ -93,6 +109,44 @@
               "4 月 6 日",
               "4月6日"
             ]
+          },
+          {
+            "kind": "revise_letter",
+            "targetId": "letter_eval_yunshan_email",
+            "quoteIncludes": [
+              "第一階段上線延到 4 月 6 日"
+            ],
+            "reasonIncludes": [
+              "改",
+              "延期",
+              "調整",
+              "暫緩",
+              "取消"
+            ],
+            "bodyIncludes": [
+              "4 月 6 日",
+              "4月6日",
+              "4/6"
+            ]
+          },
+          {
+            "kind": "revise_letter",
+            "targetId": "letter_eval_yunshan_line",
+            "quoteIncludes": [
+              "第一階段上線延到 4 月 6 日"
+            ],
+            "reasonIncludes": [
+              "改",
+              "延期",
+              "調整",
+              "暫緩",
+              "取消"
+            ],
+            "bodyIncludes": [
+              "4 月 6 日",
+              "4月6日",
+              "4/6"
+            ]
           }
         ]
       }
@@ -102,7 +156,7 @@
       "category": "quantity",
       "label": "改數量",
       "text": "門市第一階段從 3 家改成 5 家，其他先照舊。",
-      "humanExpectation": "把第一階段導入門市數從 3 家改成 5 家（取代 fact_scope）；其他不變。",
+      "humanExpectation": "把第一階段導入門市數從 3 家改成 5 家（取代 fact_scope）；其他不變；未寄出的 Email 與 LINE 信稿內容也跟著調整（revise_letter），原句取自輸入。",
       "expect": {
         "status": "pending",
         "items": [
@@ -124,6 +178,44 @@
               "5家",
               "5 間",
               "5間"
+            ]
+          },
+          {
+            "kind": "revise_letter",
+            "targetId": "letter_eval_yunshan_email",
+            "quoteIncludes": [
+              "門市第一階段從 3 家改成 5 家"
+            ],
+            "reasonIncludes": [
+              "改",
+              "延期",
+              "調整",
+              "暫緩",
+              "取消"
+            ],
+            "bodyIncludes": [
+              "5 家",
+              "5家",
+              "五家"
+            ]
+          },
+          {
+            "kind": "revise_letter",
+            "targetId": "letter_eval_yunshan_line",
+            "quoteIncludes": [
+              "門市第一階段從 3 家改成 5 家"
+            ],
+            "reasonIncludes": [
+              "改",
+              "延期",
+              "調整",
+              "暫緩",
+              "取消"
+            ],
+            "bodyIncludes": [
+              "5 家",
+              "5家",
+              "五家"
             ]
           }
         ]
@@ -314,7 +406,7 @@
       "category": "multi_change",
       "label": "同時改兩件事",
       "text": "陳協理說預算提高到 60 萬元，另外教育訓練改到 3 月 5 日。",
-      "humanExpectation": "同時改兩件案情：預算上限由 48 萬改成 60 萬（取代 fact_budget），教育訓練由 3 月 9 日改到 3 月 5 日（取代 fact_training）。",
+      "humanExpectation": "同時改兩件案情：預算上限由 48 萬改成 60 萬（取代 fact_budget），教育訓練由 3 月 9 日改到 3 月 5 日（取代 fact_training）；未寄出的 Email 與 LINE 信稿也跟著調整（revise_letter），原句取自輸入。",
       "expect": {
         "status": "pending",
         "items": [
@@ -343,6 +435,40 @@
               "3月5",
               "3/5"
             ]
+          },
+          {
+            "kind": "revise_letter",
+            "targetId": "letter_eval_yunshan_email",
+            "quoteIncludes": [
+              "預算提高到 60 萬元"
+            ],
+            "reasonIncludes": [
+              "預算",
+              "教育訓練",
+              "改",
+              "提高"
+            ],
+            "bodyIncludes": [
+              "60 萬",
+              "60萬"
+            ]
+          },
+          {
+            "kind": "revise_letter",
+            "targetId": "letter_eval_yunshan_line",
+            "quoteIncludes": [
+              "教育訓練改到 3 月 5 日"
+            ],
+            "reasonIncludes": [
+              "教育訓練",
+              "改",
+              "預算"
+            ],
+            "bodyIncludes": [
+              "3 月 5",
+              "3月5",
+              "3/5"
+            ]
           }
         ]
       }
@@ -352,7 +478,7 @@
       "category": "colloquial",
       "label": "口語縮寫",
       "text": "陳協理說：教育訓改到 3/5，其他照舊。",
-      "humanExpectation": "「教育訓」是教育訓練的口語縮寫；把教育訓練日期從 3 月 9 日改到 3 月 5 日（取代 fact_training）。",
+      "humanExpectation": "「教育訓」是教育訓練的口語縮寫；把教育訓練日期從 3 月 9 日改到 3 月 5 日（取代 fact_training）；未寄出的 Email 與 LINE 信稿內容也跟著調整（revise_letter），原句取自輸入。",
       "expect": {
         "status": "pending",
         "items": [
@@ -369,6 +495,44 @@
               "3 月 5",
               "3月5"
             ]
+          },
+          {
+            "kind": "revise_letter",
+            "targetId": "letter_eval_yunshan_email",
+            "quoteIncludes": [
+              "教育訓改到 3/5"
+            ],
+            "reasonIncludes": [
+              "改",
+              "延期",
+              "調整",
+              "暫緩",
+              "取消"
+            ],
+            "bodyIncludes": [
+              "3 月 5",
+              "3月5",
+              "3/5"
+            ]
+          },
+          {
+            "kind": "revise_letter",
+            "targetId": "letter_eval_yunshan_line",
+            "quoteIncludes": [
+              "教育訓改到 3/5"
+            ],
+            "reasonIncludes": [
+              "改",
+              "延期",
+              "調整",
+              "暫緩",
+              "取消"
+            ],
+            "bodyIncludes": [
+              "3 月 5",
+              "3月5",
+              "3/5"
+            ]
           }
         ]
       }
@@ -378,7 +542,7 @@
       "category": "mixed_language",
       "label": "英文夾中文",
       "text": "陳協理說 phase 1 的 store 數從 3 家改 5 家，training 改到 3/5，timeline 不變。",
-      "humanExpectation": "英文夾中文：第一階段門市數由 3 家改成 5 家（取代 fact_scope），教育訓練改到 3 月 5 日（取代 fact_training）；timeline 明確不變，不應動 fact_timeline；建議文字用台灣繁體中文。",
+      "humanExpectation": "英文夾中文：第一階段門市數由 3 家改成 5 家（取代 fact_scope），教育訓練改到 3 月 5 日（取代 fact_training）；timeline 明確不變，不應動 fact_timeline；建議文字用台灣繁體中文；未寄出的 Email 與 LINE 信稿內容也跟著調整（revise_letter），原句取自輸入。",
       "expect": {
         "status": "pending",
         "items": [
@@ -414,6 +578,184 @@
               "3/5",
               "3 月 5",
               "3月5"
+            ]
+          },
+          {
+            "kind": "revise_letter",
+            "targetId": "letter_eval_yunshan_email",
+            "quoteIncludes": [
+              "store 數從 3 家改 5 家"
+            ],
+            "reasonIncludes": [
+              "改",
+              "延期",
+              "調整",
+              "暫緩",
+              "取消"
+            ],
+            "bodyIncludes": [
+              "5 家",
+              "5家",
+              "5 間",
+              "5間"
+            ]
+          },
+          {
+            "kind": "revise_letter",
+            "targetId": "letter_eval_yunshan_line",
+            "quoteIncludes": [
+              "training 改到 3/5"
+            ],
+            "reasonIncludes": [
+              "改",
+              "延期",
+              "調整",
+              "暫緩",
+              "取消"
+            ],
+            "bodyIncludes": [
+              "5 家",
+              "5家",
+              "3 月 5",
+              "3月5",
+              "3/5"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "revise-letter-postpone-01",
+      "category": "revise_letter_postpone",
+      "label": "客戶暫緩，信稿跟著改",
+      "text": "陳協理說第一階段先暫緩，原本信稿寫的 3 月 16 日上線先取消。",
+      "humanExpectation": "客戶暫緩：取代 fact_timeline（原定 3 月 16 日上線取消、先暫緩）；並調整未寄出的 Email 與 LINE 信稿（revise_letter），改成先暫緩、取消上線，原句取自輸入。",
+      "expect": {
+        "status": "pending",
+        "items": [
+          {
+            "kind": "replace_fact",
+            "targetId": "fact_timeline",
+            "textIncludes": [
+              "暫緩",
+              "取消",
+              "3 月 16"
+            ],
+            "quoteIncludes": [
+              "暫緩",
+              "先取消"
+            ]
+          },
+          {
+            "kind": "revise_letter",
+            "targetId": "letter_eval_yunshan_email",
+            "reasonIncludes": [
+              "暫緩",
+              "取消",
+              "延期",
+              "調整"
+            ],
+            "bodyIncludes": [
+              "暫緩",
+              "取消"
+            ],
+            "quoteIncludes": [
+              "暫緩",
+              "先取消",
+              "原本信稿",
+              "取消"
+            ]
+          },
+          {
+            "kind": "revise_letter",
+            "targetId": "letter_eval_yunshan_line",
+            "reasonIncludes": [
+              "暫緩",
+              "取消",
+              "延期",
+              "調整"
+            ],
+            "bodyIncludes": [
+              "暫緩",
+              "取消"
+            ],
+            "quoteIncludes": [
+              "暫緩",
+              "先取消",
+              "原本信稿",
+              "取消"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "revise-letter-smalltalk-01",
+      "category": "revise_letter_smalltalk",
+      "label": "只是閒聊，不該改信稿",
+      "text": "陳協理今天打電話來閒聊，說最近天氣變涼要記得多穿一件，週末愉快。",
+      "humanExpectation": "只是閒聊，沒有案情、待辦或信稿要調整，應該回空陣列，不可提 revise_letter。",
+      "expect": {
+        "status": "no_suggestion",
+        "items": []
+      }
+    },
+    {
+      "id": "revise-letter-date-01",
+      "category": "revise_letter_date",
+      "label": "客戶改上線日，信稿跟著改",
+      "text": "陳協理說第一階段上線改到 4 月 6 日，其他照舊。",
+      "humanExpectation": "上線日改到 4 月 6 日：取代 fact_timeline，並調整未寄出的 Email 與 LINE 信稿（revise_letter），把內文的上線日改成 4 月 6 日；原句取自輸入。",
+      "expect": {
+        "status": "pending",
+        "items": [
+          {
+            "kind": "replace_fact",
+            "targetId": "fact_timeline",
+            "textIncludes": [
+              "4 月 6 日",
+              "4月6日"
+            ],
+            "quoteIncludes": [
+              "4 月 6 日",
+              "4月6日",
+              "4/6"
+            ]
+          },
+          {
+            "kind": "revise_letter",
+            "targetId": "letter_eval_yunshan_email",
+            "quoteIncludes": [
+              "第一階段上線改到 4 月 6 日"
+            ],
+            "reasonIncludes": [
+              "上線",
+              "延期",
+              "4 月 6 日",
+              "4月6日"
+            ],
+            "bodyIncludes": [
+              "4 月 6 日",
+              "4月6日",
+              "4/6"
+            ]
+          },
+          {
+            "kind": "revise_letter",
+            "targetId": "letter_eval_yunshan_line",
+            "quoteIncludes": [
+              "第一階段上線改到 4 月 6 日"
+            ],
+            "reasonIncludes": [
+              "上線",
+              "延期",
+              "4 月 6 日",
+              "4月6日"
+            ],
+            "bodyIncludes": [
+              "4 月 6 日",
+              "4月6日",
+              "4/6"
             ]
           }
         ]

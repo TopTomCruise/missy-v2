@@ -7,7 +7,7 @@ package com.toptomcruise.missy.v2;
 
 /**
  * <pre>
- * 每一項只會是四種之一；原句不在輸入裡、目標不屬於這一案或格式壞的，只丟那一項。
+ * 每一項只會是五種之一；原句不在輸入裡、目標不屬於這一案或格式壞的，只丟那一項。
  * </pre>
  *
  * Protobuf type {@code missy.v2.DealUpdateItem}
@@ -57,6 +57,7 @@ private static final long serialVersionUID = 0L;
     REPLACE_FACT(2),
     CLOSE_TODO(3),
     ADD_TODO(4),
+    REVISE_LETTER(7),
     ITEM_NOT_SET(0);
     private final int value;
     private ItemCase(int value) {
@@ -78,6 +79,7 @@ private static final long serialVersionUID = 0L;
         case 2: return REPLACE_FACT;
         case 3: return CLOSE_TODO;
         case 4: return ADD_TODO;
+        case 7: return REVISE_LETTER;
         case 0: return ITEM_NOT_SET;
         default: return null;
       }
@@ -217,6 +219,37 @@ private static final long serialVersionUID = 0L;
     return com.toptomcruise.missy.v2.DealUpdateAddTodo.getDefaultInstance();
   }
 
+  public static final int REVISE_LETTER_FIELD_NUMBER = 7;
+  /**
+   * <code>.missy.v2.DealUpdateReviseLetter revise_letter = 7 [json_name = "reviseLetter"];</code>
+   * @return Whether the reviseLetter field is set.
+   */
+  @java.lang.Override
+  public boolean hasReviseLetter() {
+    return itemCase_ == 7;
+  }
+  /**
+   * <code>.missy.v2.DealUpdateReviseLetter revise_letter = 7 [json_name = "reviseLetter"];</code>
+   * @return The reviseLetter.
+   */
+  @java.lang.Override
+  public com.toptomcruise.missy.v2.DealUpdateReviseLetter getReviseLetter() {
+    if (itemCase_ == 7) {
+       return (com.toptomcruise.missy.v2.DealUpdateReviseLetter) item_;
+    }
+    return com.toptomcruise.missy.v2.DealUpdateReviseLetter.getDefaultInstance();
+  }
+  /**
+   * <code>.missy.v2.DealUpdateReviseLetter revise_letter = 7 [json_name = "reviseLetter"];</code>
+   */
+  @java.lang.Override
+  public com.toptomcruise.missy.v2.DealUpdateReviseLetterOrBuilder getReviseLetterOrBuilder() {
+    if (itemCase_ == 7) {
+       return (com.toptomcruise.missy.v2.DealUpdateReviseLetter) item_;
+    }
+    return com.toptomcruise.missy.v2.DealUpdateReviseLetter.getDefaultInstance();
+  }
+
   private byte memoizedIsInitialized = -1;
   @java.lang.Override
   public final boolean isInitialized() {
@@ -243,6 +276,9 @@ private static final long serialVersionUID = 0L;
     if (itemCase_ == 4) {
       output.writeMessage(4, (com.toptomcruise.missy.v2.DealUpdateAddTodo) item_);
     }
+    if (itemCase_ == 7) {
+      output.writeMessage(7, (com.toptomcruise.missy.v2.DealUpdateReviseLetter) item_);
+    }
     getUnknownFields().writeTo(output);
   }
 
@@ -267,6 +303,10 @@ private static final long serialVersionUID = 0L;
     if (itemCase_ == 4) {
       size += com.google.protobuf.CodedOutputStream
         .computeMessageSize(4, (com.toptomcruise.missy.v2.DealUpdateAddTodo) item_);
+    }
+    if (itemCase_ == 7) {
+      size += com.google.protobuf.CodedOutputStream
+        .computeMessageSize(7, (com.toptomcruise.missy.v2.DealUpdateReviseLetter) item_);
     }
     size += getUnknownFields().getSerializedSize();
     memoizedSize = size;
@@ -301,6 +341,10 @@ private static final long serialVersionUID = 0L;
         if (!getAddTodo()
             .equals(other.getAddTodo())) return false;
         break;
+      case 7:
+        if (!getReviseLetter()
+            .equals(other.getReviseLetter())) return false;
+        break;
       case 0:
       default:
     }
@@ -331,6 +375,10 @@ private static final long serialVersionUID = 0L;
       case 4:
         hash = (37 * hash) + ADD_TODO_FIELD_NUMBER;
         hash = (53 * hash) + getAddTodo().hashCode();
+        break;
+      case 7:
+        hash = (37 * hash) + REVISE_LETTER_FIELD_NUMBER;
+        hash = (53 * hash) + getReviseLetter().hashCode();
         break;
       case 0:
       default:
@@ -434,7 +482,7 @@ private static final long serialVersionUID = 0L;
   }
   /**
    * <pre>
-   * 每一項只會是四種之一；原句不在輸入裡、目標不屬於這一案或格式壞的，只丟那一項。
+   * 每一項只會是五種之一；原句不在輸入裡、目標不屬於這一案或格式壞的，只丟那一項。
    * </pre>
    *
    * Protobuf type {@code missy.v2.DealUpdateItem}
@@ -481,6 +529,9 @@ private static final long serialVersionUID = 0L;
       }
       if (addTodoBuilder_ != null) {
         addTodoBuilder_.clear();
+      }
+      if (reviseLetterBuilder_ != null) {
+        reviseLetterBuilder_.clear();
       }
       itemCase_ = 0;
       item_ = null;
@@ -539,6 +590,10 @@ private static final long serialVersionUID = 0L;
           addTodoBuilder_ != null) {
         result.item_ = addTodoBuilder_.build();
       }
+      if (itemCase_ == 7 &&
+          reviseLetterBuilder_ != null) {
+        result.item_ = reviseLetterBuilder_.build();
+      }
     }
 
     @java.lang.Override
@@ -568,6 +623,10 @@ private static final long serialVersionUID = 0L;
         }
         case ADD_TODO: {
           mergeAddTodo(other.getAddTodo());
+          break;
+        }
+        case REVISE_LETTER: {
+          mergeReviseLetter(other.getReviseLetter());
           break;
         }
         case ITEM_NOT_SET: {
@@ -628,6 +687,13 @@ private static final long serialVersionUID = 0L;
               itemCase_ = 4;
               break;
             } // case 34
+            case 58: {
+              input.readMessage(
+                  internalGetReviseLetterFieldBuilder().getBuilder(),
+                  extensionRegistry);
+              itemCase_ = 7;
+              break;
+            } // case 58
             default: {
               if (!super.parseUnknownField(input, extensionRegistry, tag)) {
                 done = true; // was an endgroup tag
@@ -1226,6 +1292,148 @@ private static final long serialVersionUID = 0L;
       itemCase_ = 4;
       onChanged();
       return addTodoBuilder_;
+    }
+
+    private com.google.protobuf.SingleFieldBuilder<
+        com.toptomcruise.missy.v2.DealUpdateReviseLetter, com.toptomcruise.missy.v2.DealUpdateReviseLetter.Builder, com.toptomcruise.missy.v2.DealUpdateReviseLetterOrBuilder> reviseLetterBuilder_;
+    /**
+     * <code>.missy.v2.DealUpdateReviseLetter revise_letter = 7 [json_name = "reviseLetter"];</code>
+     * @return Whether the reviseLetter field is set.
+     */
+    @java.lang.Override
+    public boolean hasReviseLetter() {
+      return itemCase_ == 7;
+    }
+    /**
+     * <code>.missy.v2.DealUpdateReviseLetter revise_letter = 7 [json_name = "reviseLetter"];</code>
+     * @return The reviseLetter.
+     */
+    @java.lang.Override
+    public com.toptomcruise.missy.v2.DealUpdateReviseLetter getReviseLetter() {
+      if (reviseLetterBuilder_ == null) {
+        if (itemCase_ == 7) {
+          return (com.toptomcruise.missy.v2.DealUpdateReviseLetter) item_;
+        }
+        return com.toptomcruise.missy.v2.DealUpdateReviseLetter.getDefaultInstance();
+      } else {
+        if (itemCase_ == 7) {
+          return reviseLetterBuilder_.getMessage();
+        }
+        return com.toptomcruise.missy.v2.DealUpdateReviseLetter.getDefaultInstance();
+      }
+    }
+    /**
+     * <code>.missy.v2.DealUpdateReviseLetter revise_letter = 7 [json_name = "reviseLetter"];</code>
+     */
+    public Builder setReviseLetter(com.toptomcruise.missy.v2.DealUpdateReviseLetter value) {
+      if (reviseLetterBuilder_ == null) {
+        if (value == null) {
+          throw new NullPointerException();
+        }
+        item_ = value;
+        onChanged();
+      } else {
+        reviseLetterBuilder_.setMessage(value);
+      }
+      itemCase_ = 7;
+      return this;
+    }
+    /**
+     * <code>.missy.v2.DealUpdateReviseLetter revise_letter = 7 [json_name = "reviseLetter"];</code>
+     */
+    public Builder setReviseLetter(
+        com.toptomcruise.missy.v2.DealUpdateReviseLetter.Builder builderForValue) {
+      if (reviseLetterBuilder_ == null) {
+        item_ = builderForValue.build();
+        onChanged();
+      } else {
+        reviseLetterBuilder_.setMessage(builderForValue.build());
+      }
+      itemCase_ = 7;
+      return this;
+    }
+    /**
+     * <code>.missy.v2.DealUpdateReviseLetter revise_letter = 7 [json_name = "reviseLetter"];</code>
+     */
+    public Builder mergeReviseLetter(com.toptomcruise.missy.v2.DealUpdateReviseLetter value) {
+      if (reviseLetterBuilder_ == null) {
+        if (itemCase_ == 7 &&
+            item_ != com.toptomcruise.missy.v2.DealUpdateReviseLetter.getDefaultInstance()) {
+          item_ = com.toptomcruise.missy.v2.DealUpdateReviseLetter.newBuilder((com.toptomcruise.missy.v2.DealUpdateReviseLetter) item_)
+              .mergeFrom(value).buildPartial();
+        } else {
+          item_ = value;
+        }
+        onChanged();
+      } else {
+        if (itemCase_ == 7) {
+          reviseLetterBuilder_.mergeFrom(value);
+        } else {
+          reviseLetterBuilder_.setMessage(value);
+        }
+      }
+      itemCase_ = 7;
+      return this;
+    }
+    /**
+     * <code>.missy.v2.DealUpdateReviseLetter revise_letter = 7 [json_name = "reviseLetter"];</code>
+     */
+    public Builder clearReviseLetter() {
+      if (reviseLetterBuilder_ == null) {
+        if (itemCase_ == 7) {
+          itemCase_ = 0;
+          item_ = null;
+          onChanged();
+        }
+      } else {
+        if (itemCase_ == 7) {
+          itemCase_ = 0;
+          item_ = null;
+        }
+        reviseLetterBuilder_.clear();
+      }
+      return this;
+    }
+    /**
+     * <code>.missy.v2.DealUpdateReviseLetter revise_letter = 7 [json_name = "reviseLetter"];</code>
+     */
+    public com.toptomcruise.missy.v2.DealUpdateReviseLetter.Builder getReviseLetterBuilder() {
+      return internalGetReviseLetterFieldBuilder().getBuilder();
+    }
+    /**
+     * <code>.missy.v2.DealUpdateReviseLetter revise_letter = 7 [json_name = "reviseLetter"];</code>
+     */
+    @java.lang.Override
+    public com.toptomcruise.missy.v2.DealUpdateReviseLetterOrBuilder getReviseLetterOrBuilder() {
+      if ((itemCase_ == 7) && (reviseLetterBuilder_ != null)) {
+        return reviseLetterBuilder_.getMessageOrBuilder();
+      } else {
+        if (itemCase_ == 7) {
+          return (com.toptomcruise.missy.v2.DealUpdateReviseLetter) item_;
+        }
+        return com.toptomcruise.missy.v2.DealUpdateReviseLetter.getDefaultInstance();
+      }
+    }
+    /**
+     * <code>.missy.v2.DealUpdateReviseLetter revise_letter = 7 [json_name = "reviseLetter"];</code>
+     */
+    private com.google.protobuf.SingleFieldBuilder<
+        com.toptomcruise.missy.v2.DealUpdateReviseLetter, com.toptomcruise.missy.v2.DealUpdateReviseLetter.Builder, com.toptomcruise.missy.v2.DealUpdateReviseLetterOrBuilder> 
+        internalGetReviseLetterFieldBuilder() {
+      if (reviseLetterBuilder_ == null) {
+        if (!(itemCase_ == 7)) {
+          item_ = com.toptomcruise.missy.v2.DealUpdateReviseLetter.getDefaultInstance();
+        }
+        reviseLetterBuilder_ = new com.google.protobuf.SingleFieldBuilder<
+            com.toptomcruise.missy.v2.DealUpdateReviseLetter, com.toptomcruise.missy.v2.DealUpdateReviseLetter.Builder, com.toptomcruise.missy.v2.DealUpdateReviseLetterOrBuilder>(
+                (com.toptomcruise.missy.v2.DealUpdateReviseLetter) item_,
+                getParentForChildren(),
+                isClean());
+        item_ = null;
+      }
+      itemCase_ = 7;
+      onChanged();
+      return reviseLetterBuilder_;
     }
 
     // @@protoc_insertion_point(builder_scope:missy.v2.DealUpdateItem)

@@ -343,6 +343,8 @@ function applyProductionChanges(state: SimState, changes: readonly ApplyChange[]
         });
         break;
       }
+      case "revise_letter":
+        throw new Error("oracle 的樣本還沒有 revise_letter");
       default: {
         const _exhaustive: never = change;
         throw new Error(`unknown change ${String(_exhaustive)}`);
@@ -495,6 +497,7 @@ function referenceApply(
       changes.push({ kind: "replace", factId: target.factId, text: item.text });
       return;
     }
+    if (item.kind !== "close_todo") throw new Error("oracle 的樣本還沒有 revise_letter");
     const target = todos.get(item.todoId);
     if (target === undefined || target.dealId !== suggestion.dealId) {
       outcomes.push({ index, applied: false, reason: "target_not_in_deal", previousFact: null });

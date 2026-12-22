@@ -197,9 +197,16 @@ export function createOpenKodoDealUpdateClient(protocol, options) {
 
 function matchesExpected(expected, actual) {
   if (expected.kind !== actual.kind) return false;
-  if (expected.targetId !== undefined && expected.targetId !== (actual.factId ?? actual.todoId)) return false;
+  if (expected.targetId !== undefined && expected.targetId !== (actual.factId ?? actual.todoId ?? actual.letterId)) return false;
   if (expected.textIncludes !== undefined && !expected.textIncludes.some((word) => asText(actual.text).includes(word))) return false;
   if (expected.quoteIncludes !== undefined && !expected.quoteIncludes.some((word) => asText(actual.quote).includes(word))) return false;
+  if (expected.subjectIncludes !== undefined && !expected.subjectIncludes.some((word) => asText(actual.subject).includes(word))) return false;
+  if (expected.bodyIncludes !== undefined && !expected.bodyIncludes.some((word) => asText(actual.body).includes(word))) return false;
+  if (expected.subjectOrBodyIncludes !== undefined) {
+    const combined = `${asText(actual.subject)}\n${asText(actual.body)}`;
+    if (!expected.subjectOrBodyIncludes.some((word) => combined.includes(word))) return false;
+  }
+  if (expected.reasonIncludes !== undefined && !expected.reasonIncludes.some((word) => asText(actual.reason).includes(word))) return false;
   if (expected.dueDate !== undefined) {
     const actualDue = asText(actual.dueDate).trim();
     if (expected.dueDate === null || expected.dueDate === "") {
@@ -215,10 +222,21 @@ export function describeDealUpdateItem(entry) {
   const item = asObject(entry);
   if (item === null) return String(entry);
   const kind = asText(item.kind) || "unknown";
-  const target = kind === "replace_fact" ? asText(item.factId) : kind === "close_todo" ? asText(item.todoId) : "";
+  const target =
+    kind === "replace_fact"
+      ? asText(item.factId)
+      : kind === "close_todo"
+        ? asText(item.todoId)
+        : kind === "revise_letter"
+          ? asText(item.letterId)
+          : "";
   const text = kind === "close_todo" ? "" : ` text「${asText(item.text)}」`;
   const due = kind === "add_todo" && asText(item.dueDate).trim().length > 0 ? ` dueDate「${asText(item.dueDate)}」` : "";
-  return `${kind}${target ? `:${target}` : ""}${text}${due} quote「${asText(item.quote)}」`;
+  const revise =
+    kind === "revise_letter"
+      ? ` reason「${asText(item.reason)}」${asText(item.subject).length > 0 ? ` subject「${asText(item.subject)}」` : ""}${asText(item.body).length > 0 ? ` body「${asText(item.body)}」` : ""}`
+      : "";
+  return `${kind}${target ? `:${target}` : ""}${text}${due}${revise} quote「${asText(item.quote)}」`;
 }
 
 function describeDrop(entry) {

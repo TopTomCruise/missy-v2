@@ -707,7 +707,7 @@ describe("409 還在處理與改寫請求（票 #164 退修）", () => {
   it("deal-update-suggestion：向量在雲端重放，add_todo 套用成同一種待辦，舊版忽略未知 oneof", async () => {
     const data = vector("deal-update-suggestion.json");
     const suggestionVector = fromJson(DealUpdateSuggestionSchema, data["suggestion"] as never);
-    expect(suggestionVector.items.map((item) => item.item.case)).toEqual(["addFact", "replaceFact", "closeTodo", "addTodo"]);
+    expect(suggestionVector.items.map((item) => item.item.case)).toEqual(["addFact", "replaceFact", "closeTodo", "addTodo", "reviseLetter"]);
     const addTodo = suggestionVector.items[3]?.item.value;
     if (addTodo === undefined || !("text" in addTodo) || !("dueDate" in addTodo)) throw new Error("向量缺少 addTodo");
     const suggestionJson = toJson(DealUpdateSuggestionSchema, suggestionVector) as { items: Record<string, Record<string, unknown>>[] };
@@ -716,6 +716,14 @@ describe("409 還在處理與改寫請求（票 #164 退修）", () => {
       text: "寄出新版型錄",
       dueDate: "2026-12-30",
       quote: "12 月 30 日前寄出新版型錄",
+    });
+    const reviseJson = suggestionJson.items[4]?.["reviseLetter"] as Record<string, unknown>;
+    expect(reviseJson).toEqual({
+      letterId: "letter_qinghe_1_email",
+      reason: "本季先暫緩，先改信稿說明",
+      subject: "門市導入先暫緩，待確認後重啟",
+      body: "林經理您好：\n\n本季先暫緩，等確認後再重啟導入。\n\n下週三再一起對匯入欄位。",
+      quote: "林經理說本季先暫緩",
     });
 
     // 雲端 HTTP 重放：同一份向量輸入與 add_todo 建議，按完成後真的建立待辦。
@@ -728,6 +736,8 @@ describe("409 還在處理與改寫請求（票 #164 退修）", () => {
       providers: createFakeProviders({ llm: { plan: { ...FIXED_DRAFT_PLAN, dealId: deal.dealId } } }),
     });
     const draft = await createDraft(seedPlanApp, token, "rec_vector_update_seed");
+    const email = letterOfChannel(draft, "EMAIL");
+    const reviseItem = { ...reviseJson, letterId: email.letterId };
     const app = makeApp({
       providers: createFakeProviders({
         llm: {
@@ -738,6 +748,14 @@ describe("409 還在處理與改寫請求（票 #164 退修）", () => {
                 text: addTodoJson["text"],
                 dueDate: addTodoJson["dueDate"],
                 quote: addTodoJson["quote"],
+              },
+              {
+                kind: "revise_letter",
+                letterId: email.letterId,
+                reason: reviseJson["reason"],
+                subject: reviseJson["subject"],
+                body: reviseJson["body"],
+                quote: reviseJson["quote"],
               },
             ],
           }),
@@ -752,13 +770,14 @@ describe("409 還在處理與改寫請求（票 #164 退修）", () => {
     );
     expect(created.status).toBe(201);
     expect(created.body.status).toBe("DEAL_UPDATE_STATUS_PENDING");
-    expect(created.body.items).toEqual([{ addTodo: addTodoJson }]);
+    expect(created.body.items).toEqual([{ addTodo: addTodoJson }, { reviseLetter: reviseItem }]);
 
     const applyRequest = data["applyRequest"] as { mutation: Record<string, unknown> };
     const applied = await call<{
       receipt: { status: string };
       items: { item?: Record<string, unknown>; applied?: boolean }[];
       todos: { todoId: string; draftId?: string; text: string; state: string; due?: { dueDate?: string; state?: string }; dealId?: string }[];
+      letters?: { letterId: string; subject?: string; paragraphs: { text: string }[]; revision: string; ownership?: { field: string; owner: string; revision: string }[] }[];
     }>(app, "POST", `/v1/deals/${deal.dealId}/update-suggestions/${created.body.suggestionId}/apply`, {
       token,
       json: {
@@ -773,6 +792,13 @@ describe("409 還在處理與改寫請求（票 #164 退修）", () => {
     expect(applied.body.receipt.status).toBe("RECEIPT_STATUS_APPLIED");
     expect(applied.body.items[0]?.applied).toBe(true);
     expect(applied.body.items[0]?.item).toEqual({ addTodo: addTodoJson });
+    expect(applied.body.items[1]?.item).toEqual({ reviseLetter: reviseItem });
+    const updatedLetter = applied.body.letters?.find((letter) => letter.letterId === email.letterId);
+    expect(updatedLetter?.subject).toBe(reviseJson["subject"]);
+    expect(updatedLetter?.paragraphs.map((paragraph) => paragraph.text).join("\n\n")).toBe(String(reviseJson["body"]).replace(/\n\n/g, "\n\n"));
+    expect(updatedLetter?.revision).toBe(String(Number(email.revision) + 1));
+    const draftAfter = await call<DraftJson>(app, "GET", `/v1/drafts/${draft.draftId}`, { token });
+    expect(letterOfChannel(draftAfter.body, "EMAIL").subject).toBe(reviseJson["subject"]);
     const added = applied.body.todos.find((todo) => todo.text === "寄出新版型錄");
     expect(added).toBeDefined();
     expect(added?.state).toBe("TODO_STATE_ADDED");
