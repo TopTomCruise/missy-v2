@@ -791,6 +791,7 @@ fun BrandScreen(ui: T1Ui, actions: T1Actions) {
         mutableStateOf(page?.deals?.map { it.dealId }?.toSet() ?: emptySet())
     }
     var openedFor by remember(page?.brandId) { mutableStateOf<String?>(null) }
+    var switching by remember { mutableStateOf(false) }
     // 第一次拿到清單時預設全部展開（和示意稿 S4 相同）；之後使用者點標題就照自己的開合。
     LaunchedEffect(page?.brandId, page?.deals?.map { it.dealId }) {
         val key = page?.deals?.joinToString(",") { it.dealId }.orEmpty()
@@ -861,6 +862,9 @@ fun BrandScreen(ui: T1Ui, actions: T1Actions) {
                                 MissyType.titleRow,
                                 modifier = Modifier.testTag("brand-count"),
                             )
+                        }
+                        if (page.allBrands.any { it.brandId != page.brandId }) {
+                            SmallPillButton("換品牌", onClick = { switching = true }, modifier = Modifier.testTag("brand-switch"))
                         }
                     }
                     ContactsSection(
@@ -966,6 +970,24 @@ fun BrandScreen(ui: T1Ui, actions: T1Actions) {
                 onBrands = actions::openBrands,
             )
         }
+    }
+    if (switching && page != null) {
+        BrandPickerSheet(
+            brands = page.allBrands,
+            currentBrandId = page.brandId,
+            // 只換頁、讀本機資料：沒網路一樣能換。
+            online = true,
+            sameBrandEnabled = true,
+            onPickBrand = { brandId ->
+                switching = false
+                if (brandId != page.brandId) actions.openBrand(brandId)
+            },
+            onPickDeal = { _, _ -> },
+            onDismiss = { switching = false },
+            title = "換品牌",
+            allowAdd = false,
+            markCurrent = true,
+        )
     }
 }
 

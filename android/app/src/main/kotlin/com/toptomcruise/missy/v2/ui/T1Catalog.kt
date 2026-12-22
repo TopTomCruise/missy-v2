@@ -1054,6 +1054,7 @@ private fun brandLifeFixture(): BrandPageView = BrandPageView(
         ),
     ),
     contacts = listOf(catalogLin),
+    allBrands = listOf(BrandPickerBrand("brand_qinghe_life", "晴禾生活"), BrandPickerBrand("brand_qinghe", "晴禾選品")),
 )
 
 private fun brandFixture(contacts: List<ContactCardView> = emptyList()): BrandPageView {
