@@ -720,7 +720,7 @@ class ContactUiJourneyTest {
     // ---------------------------------------------------------------- 9. 離線與隱私
 
     @Test
-    fun 斷網新增留表單可重試_修改刪除照舊本機且電話不上雲() {
+    fun 斷網新增修改刪除都留著可重試_連網後才寫手機且電話不上雲() {
         seedDeal(dealId, brandId, "晴禾選品", "五店擴點")
         ShadowLog.clear()
         network.setOnline(false)
@@ -751,7 +751,7 @@ class ContactUiJourneyTest {
         assertTrue("新增雲端只送姓名 Email 品牌職稱", sent.contains("offline@example.com"))
         assertFalse("電話不上雲", sent.contains("0912-333-444"))
 
-        // 修改與刪除在 #292 之前維持本機：離線也成功、不打雲端。
+        // 票 #292：已上雲的聯絡人，修改與刪除也要等雲端；斷網不動手機。
         network.setOnline(false)
         awaitPresenter { !presenter.ui.value.sync.online }
         awaitTag("contact-card:${created.id}")
@@ -759,15 +759,29 @@ class ContactUiJourneyTest {
         awaitText("編輯聯絡人")
         field(0).performTextReplacement("離線王改")
         clickTag("contact-save")
+        awaitTag("contact-save-failed")
+        assertTrue(textExists("沒有網路，連上後再試"))
+        assertEquals("斷網不改手機", "離線王", vault.contact(created.id)!!.name)
+        clickTag("contact-delete")
+        awaitText("沒有刪除")
+        assertEquals("斷網不刪手機", "離線王", vault.contact(created.id)!!.name)
+        assertTrue("斷網不送雲端", api.contactUpdateCalls.isEmpty() && api.contactDeleteCalls.isEmpty())
+
+        network.setOnline(true)
+        awaitPresenter { presenter.ui.value.sync.online }
+        clickTag("contact-save")
         awaitPresenter { presenter.ui.value.contactEditor == null }
         assertEquals("離線王改", vault.contact(created.id)!!.name)
+        assertFalse("修改請求不帶電話", ProtoJson.write(api.contactUpdateCalls.single()).contains("0912-333-444"))
         awaitTag("contact-card:${created.id}")
         clickTag("contact-card:${created.id}")
         awaitText("編輯聯絡人")
         clickTag("contact-delete")
         awaitPresenter { presenter.ui.value.contactEditor == null }
-        assertNull("離線也能刪除", vault.contact(created.id))
-        assertEquals("修改刪除不打雲端", 1, api.contactCreateCalls.size)
+        clock.now += UndoWindow.WINDOW_MS
+        runBlocking { repository.flushContactDeletes() }
+        assertNull(vault.contact(created.id))
+        assertEquals(1, api.contactDeleteCalls.size)
         assertTrue("不上傳", api.uploads.isEmpty())
         assertTrue("不建草稿", api.draftCalls.isEmpty())
         val logs = ShadowLog.getLogs().map { it.msg.orEmpty() + " " + it.throwable?.toString().orEmpty() }

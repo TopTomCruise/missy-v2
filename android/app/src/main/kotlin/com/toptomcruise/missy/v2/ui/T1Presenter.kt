@@ -506,6 +506,7 @@ class T1Presenter(
             rebuild()
         }.launchIn(jobs)
         source.contactsRevision.onEach { rebuild() }.launchIn(jobs)
+        source.contactCloud.deletes.notices.onEach { notice(it) }.launchIn(jobs)
         brandId.flatMapLatest { id -> if (id == null) flowOf<BrandPageUi?>(null) else source.brand(id) }
             .onEach {
                 brandPage = it
@@ -1881,6 +1882,15 @@ class T1Presenter(
         null -> fallback
     }
 
+    override fun retryContactDelete(contactId: String) {
+        val data = repository ?: return
+        boundScope.launch { data.contactCloud.deletes.retry(contactId) }
+    }
+
+    override fun dismissContactDelete(contactId: String) {
+        repository?.contactCloud?.deletes?.dismiss(contactId)
+    }
+
     override fun createBrandForDraft(draftId: String, rawName: String): NewBrandStart {
         val data = repository ?: return NewBrandStart.Failed("現在不能新增品牌")
         val result = data.createBrandForDraft(draftId, rawName)
@@ -3219,6 +3229,7 @@ class T1Presenter(
             repository?.knownBrands()?.firstOrNull { it.id == brandId }?.name.orEmpty()
         }
         val raw = runCatching { store.contactsForBrand(brandId) }.getOrDefault(emptyList())
+            .filterNot { repository?.contactCloud?.deletes?.hides(it.id) == true }
         val pending = mailPendingEmail?.takeIf { it.draftId == draftView.draftId && it.letterId == letter.id }
         val pendingContact = pending?.contactId?.let { id -> raw.firstOrNull { it.id == id } }
         val errorText = pending?.text?.takeIf { it.isNotBlank() && !ContactRules.emailValid(it.trim()) }?.let { "Email 格式不對" }

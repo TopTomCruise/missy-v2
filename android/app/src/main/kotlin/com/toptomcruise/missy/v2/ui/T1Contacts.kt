@@ -82,6 +82,8 @@ import com.toptomcruise.missy.v2.designsystem.missyImeRoom
 fun ContactsSection(
     contacts: List<ContactCardView>,
     onOpen: (String) -> Unit,
+    onRetryDelete: (String) -> Unit,
+    onDismissDelete: (String) -> Unit,
     modifier: Modifier = Modifier,
     onAdd: (() -> Unit)? = null,
 ) {
@@ -145,7 +147,7 @@ fun ContactsSection(
                                 .background(MissyColors.borderSubtle),
                         )
                     }
-                    ContactCardRow(contact, onOpen)
+                    ContactCardRow(contact, onOpen, onRetryDelete, onDismissDelete)
                 }
             }
         }
@@ -154,7 +156,12 @@ fun ContactsSection(
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun ContactCardRow(contact: ContactCardView, onOpen: (String) -> Unit) {
+private fun ContactCardRow(
+    contact: ContactCardView,
+    onOpen: (String) -> Unit,
+    onRetryDelete: (String) -> Unit,
+    onDismissDelete: (String) -> Unit,
+) {
     Column(
         Modifier
             .fillMaxWidth()
@@ -204,6 +211,13 @@ private fun ContactCardRow(contact: ContactCardView, onOpen: (String) -> Unit) {
                         }
                     }
                 }
+            }
+        }
+        if (contact.deleteFailed) {
+            Meta("刪除沒有送出，聯絡人還在", color = MissyColors.highlighterText, modifier = Modifier.testTag("contact-delete-failed:${contact.id}"))
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(MissySpacing.x8), verticalArrangement = Arrangement.spacedBy(MissySpacing.x8)) {
+                SmallPillButton("重試刪除", onClick = { onRetryDelete(contact.id) }, modifier = Modifier.testTag("contact-delete-retry:${contact.id}"))
+                SmallPillButton("不刪了", onClick = { onDismissDelete(contact.id) }, modifier = Modifier.testTag("contact-delete-dismiss:${contact.id}"))
             }
         }
     }
@@ -293,7 +307,7 @@ fun ContactEditorScreen(ui: T1Ui, actions: T1Actions) {
                             ) {
                                 T1Text("!", MissyType.label, MissyColors.highlighterText)
                                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                    T1Text("沒有儲存，內容都還在。", MissyType.body, MissyColors.highlighterText)
+                                    T1Text(ed.failedTitle ?: "沒有儲存，內容都還在。", MissyType.body, MissyColors.highlighterText)
                                     if (!ed.saveError.isNullOrBlank()) {
                                         T1Text(ed.saveError, MissyType.body, MissyColors.highlighterText, modifier = Modifier.testTag("contact-save-error"))
                                     }

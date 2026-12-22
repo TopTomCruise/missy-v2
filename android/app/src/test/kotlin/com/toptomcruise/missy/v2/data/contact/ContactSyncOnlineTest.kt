@@ -548,6 +548,147 @@ class ContactSyncOnlineTest {
     }
 
     @Test
+    fun `刪除四秒內復原_什麼都不送聯絡人還在`() {
+        val local = uploaded()
+        bindPresenter()
+        presenter.openBrand(brandA)
+        awaitPresenter { cardIds().contains(local.id) }
+        presenter.openEditContact(local.id)
+        presenter.deleteContact()
+        awaitPresenter { presenter.ui.value.contactEditor == null }
+        assertFalse("4 秒窗內先從清單收起", cardIds().contains(local.id))
+        assertNotNull("還沒送出，手機資料不動", vault.contact(local.id))
+        val undo = presenter.ui.value.notice?.undo
+        assertNotNull("要有 4 秒復原", undo)
+        presenter.undo(undo!!.clientMutationId)
+        awaitPresenter { cardIds().contains(local.id) }
+        clock.now += UndoWindow.WINDOW_MS + 1
+        runBlocking { repository.flushContactDeletes() }
+        assertEquals(0, api.contactDeleteCalls.size)
+        assertNotNull(vault.contact(local.id))
+    }
+
+    @Test
+    fun `刪除四秒後才送_雲端軟刪除成功才移除手機_Pull回來不復活`() {
+        val local = uploaded()
+        bindPresenter()
+        presenter.openEditContact(local.id)
+        presenter.deleteContact()
+        runBlocking { repository.flushContactDeletes() }
+        assertEquals("4 秒內不送", 0, api.contactDeleteCalls.size)
+        clock.now += UndoWindow.WINDOW_MS + 1
+        runBlocking { repository.flushContactDeletes() }
+        val request = api.contactDeleteCalls.single()
+        assertEquals("contact_a", request.mutation.entityId)
+        assertEquals(1L, request.mutation.baseRevision)
+        assertNull(vault.contact(local.id))
+        assertEquals(ContactState.CONTACT_STATE_DELETED, api.contacts.getValue("contact_a").state)
+        assertTrue(runBlocking { repository.syncContacts() })
+        assertTrue(vault.allContacts().isEmpty())
+    }
+
+    @Test
+    fun `刪除送出前關App_聯絡人還在且不送刪除`() {
+        val local = uploaded()
+        bindPresenter()
+        presenter.openEditContact(local.id)
+        presenter.deleteContact()
+        awaitPresenter { presenter.ui.value.contactEditor == null }
+
+        val restarted = newRepository()
+        clock.now += UndoWindow.WINDOW_MS + 1
+        runBlocking { restarted.flushContactDeletes() }
+        assertTrue(runBlocking { restarted.syncContacts() })
+        assertEquals(0, api.contactDeleteCalls.size)
+        assertNotNull(vault.contact(local.id))
+    }
+
+    @Test
+    fun `刪除等復原時登出_到期不送出`() {
+        val local = uploaded()
+        bindPresenter()
+        presenter.openEditContact(local.id)
+        presenter.deleteContact()
+        assertNull(auth.signOut())
+        clock.now += UndoWindow.WINDOW_MS + 1
+        runBlocking { repository.flushContactDeletes() }
+        assertEquals("不能拿別的登入狀態送出上一個帳號的刪除", 0, api.contactDeleteCalls.size)
+        assertNotNull(vault.contact(local.id))
+    }
+
+    @Test
+    fun `刪除回應遺失_卡片留著可重試_同一個mutation只刪一次`() {
+        val local = uploaded()
+        bindPresenter()
+        presenter.openBrand(brandA)
+        presenter.openEditContact(local.id)
+        presenter.deleteContact()
+        api.loseNextContactResponse = true
+        clock.now += UndoWindow.WINDOW_MS + 1
+        runBlocking { repository.flushContactDeletes() }
+        awaitPresenter { card(local.id)?.deleteFailed == true }
+        assertNotNull(vault.contact(local.id))
+        assertTrue("雲端清單已沒有，也不能讓 Pull 默默收掉待重試的卡", runBlocking { repository.syncContacts() })
+        assertNotNull(vault.contact(local.id))
+
+        presenter.retryContactDelete(local.id)
+        awaitPresenter { vault.contact(local.id) == null }
+        assertEquals(2, api.contactDeleteCalls.size)
+        assertEquals(api.contactDeleteCalls[0].mutation.clientMutationId, api.contactDeleteCalls[1].mutation.clientMutationId)
+        assertEquals(2L, api.contacts.getValue("contact_a").revision)
+    }
+
+    @Test
+    fun `刪除沒送出去可以放棄_聯絡人留著`() {
+        val local = uploaded()
+        bindPresenter()
+        presenter.openBrand(brandA)
+        presenter.openEditContact(local.id)
+        presenter.deleteContact()
+        network.onlineState.value = false
+        clock.now += UndoWindow.WINDOW_MS + 1
+        runBlocking { repository.flushContactDeletes() }
+        awaitPresenter { card(local.id)?.deleteFailed == true }
+        assertEquals("斷網不送", 0, api.contactDeleteCalls.size)
+        presenter.dismissContactDelete(local.id)
+        awaitPresenter { card(local.id)?.deleteFailed == false }
+        assertNotNull(vault.contact(local.id))
+    }
+
+    @Test
+    fun `斷網按刪除不動手機_表單說沒有網路`() {
+        val local = uploaded()
+        bindPresenter()
+        network.onlineState.value = false
+        presenter.openEditContact(local.id)
+        presenter.deleteContact()
+        awaitPresenter { presenter.ui.value.contactEditor?.failed == true }
+        assertEquals("沒有刪除", presenter.ui.value.contactEditor?.failedTitle)
+        assertEquals("沒有網路，連上後再試", presenter.ui.value.contactEditor?.saveError)
+        clock.now += UndoWindow.WINDOW_MS + 1
+        runBlocking { repository.flushContactDeletes() }
+        assertEquals(0, api.contactDeleteCalls.size)
+        assertNotNull(vault.contact(local.id))
+    }
+
+    @Test
+    fun `刪除時別的手機先改過_不刪_聯絡人帶雲端現在的內容回來`() {
+        val local = uploaded()
+        bindPresenter()
+        presenter.openBrand(brandA)
+        presenter.openEditContact(local.id)
+        presenter.deleteContact()
+        api.editContactElsewhere("contact_a") { setTitle("剛升協理") }
+        clock.now += UndoWindow.WINDOW_MS + 1
+        runBlocking { repository.flushContactDeletes() }
+        awaitPresenter { presenter.ui.value.notice?.message == "這筆聯絡人已在其他裝置更新，沒有刪除" }
+        assertEquals("剛升協理", vault.contact(local.id)!!.title)
+        assertEquals("0912-777-888", vault.contact(local.id)!!.phone)
+        assertEquals(ContactState.CONTACT_STATE_ACTIVE, api.contacts.getValue("contact_a").state)
+        awaitPresenter { card(local.id)?.deleteFailed == false }
+    }
+
+    @Test
     fun `還沒上雲的聯絡人修改刪除只動手機`() {
         val named = saved(vault.createContact(ContactDraft(name = "舊的本機人", brandIds = listOf(brandA), phone = "0911-222-333")))
         bindPresenter()
@@ -562,7 +703,7 @@ class ContactSyncOnlineTest {
         presenter.deleteContact()
         awaitPresenter { presenter.ui.value.contactEditor == null }
         assertNull(vault.contact(named.id))
-        assertEquals(0, api.contactCreateCalls.size + api.contactUpdateCalls.size)
+        assertEquals(0, api.contactCreateCalls.size + api.contactUpdateCalls.size + api.contactDeleteCalls.size)
     }
 
     @Test

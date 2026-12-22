@@ -11,6 +11,7 @@ import com.toptomcruise.missy.v2.ContactList
 import com.toptomcruise.missy.v2.ContactMutationResult
 import com.toptomcruise.missy.v2.ContactState
 import com.toptomcruise.missy.v2.CreateContact
+import com.toptomcruise.missy.v2.DeleteContact
 import com.toptomcruise.missy.v2.UpdateContact
 import com.toptomcruise.missy.v2.CallJudgementResponse
 import com.toptomcruise.missy.v2.CallJudgementResult
@@ -369,7 +370,9 @@ class FakeCloudApi : CloudApi {
 
     var contactListGate: CompletableDeferred<Unit>? = null
     val contactUpdateCalls = mutableListOf<UpdateContact>()
+    val contactDeleteCalls = mutableListOf<DeleteContact>()
     var contactUpdateGate: CompletableDeferred<Unit>? = null
+    var contactDeleteFailure: ApiException? = null
 
     /** 模擬另一台手機改了雲端那一筆：版本加一。 */
     fun editContactElsewhere(contactId: String, change: com.toptomcruise.missy.v2.Contact.Builder.() -> Unit) {
@@ -438,6 +441,32 @@ class FakeCloudApi : CloudApi {
             .setEmail(email)
             .setTitle(request.title.trim())
             .setRevision(current.revision + 1)
+            .build()
+        contacts[next.contactId] = next
+        return finishContactWrite(
+            mutation.clientMutationId,
+            ContactMutationResult.newBuilder().setReceipt(contactReceipt(mutation, next.revision)).setContact(next).build(),
+        )
+    }
+
+    override suspend fun deleteContact(request: DeleteContact): ContactMutationResult {
+        failIfExpired()
+        contactDeleteCalls += request
+        contactDeleteFailure?.let { failure -> contactDeleteFailure = null; throw failure }
+        val mutation = request.mutation
+        contactReceipts[mutation.clientMutationId]?.let { return it }
+        val current = contacts[mutation.entityId] ?: throw ApiException("not_found", 404, "找不到這個聯絡人")
+        val deleted = current.state == ContactState.CONTACT_STATE_DELETED
+        if (!deleted && current.revision != mutation.baseRevision) {
+            return finishContactWrite(
+                mutation.clientMutationId,
+                ContactMutationResult.newBuilder().setReceipt(contactReceipt(mutation, current.revision, "revision")).setContact(current).build(),
+            )
+        }
+        val next = if (deleted) current else current.toBuilder()
+            .setState(ContactState.CONTACT_STATE_DELETED)
+            .setRevision(current.revision + 1)
+            .setDeletedAt(timestampFromEpochMillis(2))
             .build()
         contacts[next.contactId] = next
         return finishContactWrite(

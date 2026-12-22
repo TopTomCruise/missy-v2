@@ -10,6 +10,7 @@ import com.toptomcruise.missy.v2.CreateBrandRequest
 import com.toptomcruise.missy.v2.ContactList
 import com.toptomcruise.missy.v2.ContactMutationResult
 import com.toptomcruise.missy.v2.CreateContact
+import com.toptomcruise.missy.v2.DeleteContact
 import com.toptomcruise.missy.v2.UpdateContact
 import com.toptomcruise.missy.v2.BrandFactMutationResult
 import com.toptomcruise.missy.v2.DealList
@@ -133,6 +134,10 @@ interface CloudApi {
     /** `POST /v1/contacts/:id/edits`：base_revision 樂觀鎖；衝突回 200＋CONFLICT 回執。 */
     suspend fun updateContact(request: UpdateContact): ContactMutationResult =
         throw ApiException("unsupported_action", 400, "這個版本還不能修改聯絡人")
+
+    /** `POST /v1/contacts/:id/delete`：雲端軟刪除。 */
+    suspend fun deleteContact(request: DeleteContact): ContactMutationResult =
+        throw ApiException("unsupported_action", 400, "這個版本還不能刪除聯絡人")
 
     suspend fun dealSnapshot(dealId: String): DealSnapshot =
         throw ApiException("not_found", 404, "找不到這個案子")
@@ -383,6 +388,13 @@ class ApiClient(
     override suspend fun updateContact(request: UpdateContact): ContactMutationResult = withContext(Dispatchers.IO) {
         val response = execute(
             request("/v1/contacts/${request.mutation.entityId}/edits").post(ProtoJson.write(request).toRequestBody(jsonMedia)),
+        )
+        ContactMutationResult.newBuilder().also { ProtoJson.parseInto(response, it) }.build()
+    }
+
+    override suspend fun deleteContact(request: DeleteContact): ContactMutationResult = withContext(Dispatchers.IO) {
+        val response = execute(
+            request("/v1/contacts/${request.mutation.entityId}/delete").post(ProtoJson.write(request).toRequestBody(jsonMedia)),
         )
         ContactMutationResult.newBuilder().also { ProtoJson.parseInto(response, it) }.build()
     }

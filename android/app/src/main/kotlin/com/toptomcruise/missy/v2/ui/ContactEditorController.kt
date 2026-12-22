@@ -10,6 +10,7 @@ import com.toptomcruise.missy.v2.data.contact.ContactRules
 import com.toptomcruise.missy.v2.data.contact.ContactStore
 import com.toptomcruise.missy.v2.data.contact.ContactCloudBase
 import com.toptomcruise.missy.v2.data.contact.ContactCreateOutcome
+import com.toptomcruise.missy.v2.data.contact.ContactDeletes
 import com.toptomcruise.missy.v2.data.contact.ContactEditResult
 import com.toptomcruise.missy.v2.data.contact.ContactSyncCoordinator
 import com.toptomcruise.missy.v2.data.contact.cloudBase
@@ -97,7 +98,10 @@ internal class ContactEditorController(
     fun cardsForBrand(brandId: String, brandDisplayName: String): List<ContactCardView> {
         val current = store() ?: return emptyList()
         val brands = knownBrandViews(brandId, brandDisplayName)
-        return current.contactsForBrand(brandId).map { toContactCard(it, brands) }
+        val deletes = repository()?.contactCloud?.deletes
+        return current.contactsForBrand(brandId)
+            .filterNot { deletes?.hides(it.id) == true }
+            .map { toContactCard(it, brands).copy(deleteFailed = deletes?.failed(it.id) == true) }
     }
 
     /** 所有會換掉底頁的入口共用這一個閘門：沒變更直接關表單換頁；有變更先問，放棄才執行。 */
@@ -119,6 +123,15 @@ internal class ContactEditorController(
     }
 
     fun undoDelete(clientMutationId: String): Boolean {
+        if (clientMutationId.startsWith(ContactDeletes.MUTATION_PREFIX)) {
+            if (repository()?.contactCloud?.deletes?.undo(clientMutationId) == true) {
+                clearUndoNotice(clientMutationId)
+                rebuild()
+            } else {
+                notify("沒有復原：已經超過 4${NO_BREAK_SPACE}秒")
+            }
+            return true
+        }
         if (!clientMutationId.startsWith("contact-delete:")) return false
         val deleted = undo.remove(clientMutationId)
         val result = deleted?.let { runCatching { store()?.restoreContact(it) }.getOrNull() }
@@ -217,7 +230,7 @@ internal class ContactEditorController(
 
     fun changeField(field: ContactField, value: String) {
         updateEditor {
-            val cleared = if (it.failed) it.copy(failed = false) else it
+            val cleared = if (it.failed) it.copy(failed = false, failedTitle = null) else it
             when (field) {
                 ContactField.NAME -> cleared.copy(name = value)
                 ContactField.PHONE -> cleared.copy(phone = value)
@@ -645,6 +658,8 @@ internal class ContactEditorController(
                         }
                         is ContactSaveOutcome.Store -> when (val r = value.result) {
                             is ContactWriteResult.Saved -> {
+                                // 改得成代表使用者已經不打算刪它了：沒送出去的刪除一併收掉。
+                                repo.contactCloud.deletes.dismiss(r.contact.id)
                                 closeContactEditor()
                                 notify(if (isAdd) "已新增聯絡人 ${r.contact.name}" else "已更新聯絡人 ${r.contact.name}")
                             }
@@ -703,6 +718,10 @@ internal class ContactEditorController(
         val contactId = ed.contactId ?: return
         val currentStore = store() ?: return
         val deleting = runCatching { currentStore.contact(contactId) }.getOrNull() ?: return
+        if (deleting.cloudContactId != null) {
+            deleteUploaded(ed, deleting)
+            return
+        }
         val deleted = runCatching { currentStore.deleteContact(contactId) }.getOrDefault(false)
         if (!deleted) {
             state = ed.copy(failed = true)
@@ -716,6 +735,19 @@ internal class ContactEditorController(
         launchBound {
             delay(MissySnackbarTiming.UNDOABLE_MILLIS)
             if (repository() === repo) undo.remove(undoId)
+        }
+        closeContactEditor()
+        notifyUndo("已刪除聯絡人 ${deleting.name}", undoId)
+    }
+
+    /** 已上雲的聯絡人（票 #292）：連網才刪，4 秒內可以復原，雲端收下才移除手機那一列。 */
+    private fun deleteUploaded(ed: ContactEditorView, deleting: Contact) {
+        val repo = repository() ?: return
+        val undoId = repo.contactCloud.deletes.start(deleting, ed.cloudBase?.revision ?: deleting.cloudRevision)
+        if (undoId == null) {
+            state = ed.copy(failed = true, failedTitle = "沒有刪除", saveError = ContactSyncCoordinator.NO_NETWORK)
+            rebuild()
+            return
         }
         closeContactEditor()
         notifyUndo("已刪除聯絡人 ${deleting.name}", undoId)
@@ -831,8 +863,9 @@ internal class ContactEditorController(
         val wanted = ContactMatcher.identityKeys(ed.phone, ed.email)
         if (wanted.isEmpty()) return null
         val currentStore = store() ?: return null
+        val deletes = repository()?.contactCloud?.deletes
         val match = currentStore.allContacts().firstOrNull { existing ->
-            existing.id != ed.contactId && wanted.any { it in ContactMatcher.identityKeys(existing.phone, existing.email) }
+            existing.id != ed.contactId && deletes?.hides(existing.id) != true && wanted.any { it in ContactMatcher.identityKeys(existing.phone, existing.email) }
         } ?: return null
         val phoneMatch = ContactMatcher.normalizePhone(ed.phone)?.let { p ->
             ContactMatcher.normalizePhone(match.phone) == p

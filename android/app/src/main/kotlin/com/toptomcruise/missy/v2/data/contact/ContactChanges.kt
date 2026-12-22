@@ -1,5 +1,6 @@
 package com.toptomcruise.missy.v2.data.contact
 
+import com.toptomcruise.missy.v2.DeleteContact
 import com.toptomcruise.missy.v2.MutationRef
 import com.toptomcruise.missy.v2.UpdateContact
 import java.util.Locale
@@ -42,6 +43,11 @@ fun Contact.toUpdatePayload(workspaceId: String, clientMutationId: String, baseR
         .setName(name.trim())
         .setEmail(email.orEmpty().trim().lowercase(Locale.ROOT))
         .setTitle(title.orEmpty().trim())
+        .build()
+
+fun contactDeletePayload(workspaceId: String, clientMutationId: String, cloudContactId: String, baseRevision: Long): DeleteContact =
+    DeleteContact.newBuilder()
+        .setMutation(contactMutation(workspaceId, clientMutationId, cloudContactId, baseRevision))
         .build()
 
 fun com.toptomcruise.missy.v2.Contact.toCloudContact(): CloudContact =

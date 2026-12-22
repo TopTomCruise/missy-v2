@@ -2514,6 +2514,9 @@ class MissyRepository(
         return contactCloud.sync.pullContacts()
     }
 
+    /** 4 秒復原窗已過的聯絡人刪除現在送出。 */
+    suspend fun flushContactDeletes() = contactCloud.deletes.flush()
+
     /** 新增可上雲聯絡人：雲端 APPLIED 才呼叫 localCreate 寫本機；失敗不寫本機也不進佇列。 */
     suspend fun createContactOnline(
         draft: ContactDraft,
