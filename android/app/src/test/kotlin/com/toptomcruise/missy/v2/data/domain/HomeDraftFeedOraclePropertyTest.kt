@@ -31,10 +31,22 @@ import java.time.ZoneId
 class HomeDraftFeedOraclePropertyTest {
     private val zone = ZoneId.systemDefault()
 
-    @Property(tries = 40)
+    private companion object {
+        const val SEED = "20261222"
+    }
+
+    @Property(tries = 40, seed = SEED)
     fun `random home sequence matches the reference model`(
         @ForAll @Size(min = 8, max = 40) ops: List<@IntRange(min = 0, max = 13) Int>,
     ) {
+        try {
+            runSequence(ops)
+        } catch (failure: Throwable) {
+            throw AssertionError("隨機測試種子 $SEED、操作序列 $ops：${failure.message}", failure)
+        }
+    }
+
+    private fun runSequence(ops: List<Int>) {
         val clock = FixedClock(1_766_000_000_000L)
         val vault: Vault = testVault(clock)
         val reference = Reference(clock.now)
