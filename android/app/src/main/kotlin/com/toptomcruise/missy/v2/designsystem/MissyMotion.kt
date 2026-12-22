@@ -182,6 +182,28 @@ fun MissyFoldContainer(
 }
 
 /**
+ * 系統返回手勢拖到一半的預覽：目前這頁跟著縮一點，放手取消就彈回。
+ * 系統「移除動畫」時不做幾何變化，只淡一點。
+ */
+@Composable
+fun Modifier.missyBackPreview(progress: () -> Float): Modifier {
+    val reduced = LocalMissyReducedMotion.current
+    return graphicsLayer {
+        val pulled = progress().coerceIn(0f, 1f)
+        if (reduced) {
+            alpha = 1f - BACK_PREVIEW_FADE * pulled
+        } else {
+            val scale = 1f - BACK_PREVIEW_SHRINK * pulled
+            scaleX = scale
+            scaleY = scale
+        }
+    }
+}
+
+private const val BACK_PREVIEW_SHRINK = 0.1f
+private const val BACK_PREVIEW_FADE = 0.2f
+
+/**
  * 頁面推入／返回共用容器：前進推入 240ms、返回 200ms，只動位移與透明度。
  * 呼叫端只決定「這一頁比上一頁深還是淺」，方向與空間連續性都在這裡一致。
  *

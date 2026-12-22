@@ -203,7 +203,7 @@ class MainActivity : ComponentActivity() {
     private fun openDraftFromNotification(intent: Intent?) {
         val draftId = intent?.getStringExtra(DraftNotifier.EXTRA_DRAFT_ID) ?: return
         intent.removeExtra(DraftNotifier.EXTRA_DRAFT_ID)
-        presenter.openDraftById(draftId, DraftTab.Summary)
+        presenter.openDraftFromNotification(draftId, DraftTab.Summary)
     }
 
     /** 期限提醒帶 todo_id：只認非公開的 activity-alias 入口；公開的 MainActivity 直接忽略這個 extra。 */
@@ -211,14 +211,14 @@ class MainActivity : ComponentActivity() {
         val todoId = notificationTodoId(intent) ?: return
         intent?.removeExtra(ReminderNotifier.EXTRA_TODO_ID)
         // 只開那一件；讀不到（前一個帳號的通知、已經不在）由 presenter 提示，正在錄音時留在錄音頁。
-        presenter.openTodoById(todoId)
+        presenter.openTodoFromNotification(todoId)
     }
 
     /** 未錄通知只經不公開的通知入口開待錄頁；外部直接開 MainActivity 帶 extra 不生效。 */
     private fun openArmedFromNotification(intent: Intent?) {
         if (!notificationOpensArmed(intent)) return
         intent?.removeExtra(ArmedNotifier.EXTRA_OPEN_ARMED)
-        presenter.openArmedPage()
+        presenter.openArmedFromNotification()
     }
 
     override fun onDestroy() {

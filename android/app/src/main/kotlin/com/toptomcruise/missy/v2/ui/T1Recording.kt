@@ -56,7 +56,7 @@ fun RecordingScreen(ui: T1Ui, actions: T1Actions) {
                     .padding(start = MissySpacing.x4, end = MissySpacing.x8, top = MissySpacing.x4),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                T1IconButton("返回", { actions.backHome() }) {
+                T1IconButton("返回", { actions.goBack() }) {
                     Icon(
                         Icons.AutoMirrored.Rounded.ArrowBack,
                         contentDescription = null,

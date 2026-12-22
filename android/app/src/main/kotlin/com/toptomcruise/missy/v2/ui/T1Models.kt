@@ -1226,6 +1226,8 @@ interface T1Actions {
     /** 卡片左右側點一下直接跳某一件（0 起算）。 */
     fun openPagerAt(index: Int) = Unit
     fun backHome() = Unit
+    /** 票 #340：回剛才那一頁；頁面返回鍵和系統返回共用。 */
+    fun goBack() = Unit
     fun dismissSheet() = Unit
     fun answerPending(pendingId: String, kind: PendingAnswerKind, text: String): String? = null
     fun confirmPending(pendingId: String): String? = null
@@ -1410,6 +1412,8 @@ object NoActions : T1Actions
 
 data class T1Ui(
     val screen: T1Screen = T1Screen.Home,
+    /** 票 #340：這一頁的編號；返回時是原頁的編號，捲動位置靠它找回。 */
+    val visit: Int = 0,
     val home: HomeView = HomeView(),
     val recording: RecordingView? = null,
     val processing: ProcessingView? = null,

@@ -11,6 +11,8 @@ import com.toptomcruise.missy.v2.data.account.TestDatabaseDirs
 import android.app.Application
 import android.content.Context
 import android.os.Looper
+import androidx.compose.ui.test.swipeUp
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.key
@@ -3377,6 +3379,431 @@ class T1JourneyTest {
         }
     }
 
+    // ---------------------------------------------------------------- 票 #340 系統返回
+
+    @Test
+    fun systemBackReturnsToTheExactPreviousPage() {
+        seedDealPage()
+        showJourney()
+        val presenter = presenterState.value
+        val draftId = journey.draft.draftId
+
+        presenter.openSettings()
+        presenter.openArmedPage()
+        pressSystemBack()
+        assertEquals("待錄是從設定點進來的", T1Screen.Settings, currentScreen())
+        pressSystemBack()
+        assertEquals(T1Screen.Home, currentScreen())
+
+        presenter.openDraftById(draftId, DraftTab.Todo)
+        presenter.openBrand(BACK_BRAND)
+        awaitPage { presenter.ui.value.brandPage?.brandId == BACK_BRAND }
+        presenter.openDeal(BACK_DEAL)
+        compose.waitForIdle()
+        assertEquals(T1Screen.Deal, currentScreen())
+        pressSystemBack()
+        assertEquals(T1Screen.Brand, currentScreen())
+        pressSystemBack()
+        assertEquals("品牌頁是從草稿點進來的", T1Screen.Draft, currentScreen())
+        assertEquals("分頁也還在", DraftTab.Todo, presenter.ui.value.tab)
+
+        presenter.openTodoById(journey.draft.todosList.first().todoId)
+        awaitPage { currentScreen() == T1Screen.Due }
+        pressSystemBack()
+        assertEquals("單件待辦是從草稿點進來的", T1Screen.Draft, currentScreen())
+        assertEquals(draftId, presenter.ui.value.draft?.draftId)
+
+        presenter.openPagerById(draftId)
+        compose.waitForIdle()
+        pressSystemBack()
+        assertEquals("逐項處理回到草稿", T1Screen.Draft, currentScreen())
+
+        presenter.openPagerById(draftId)
+        compose.waitForIdle()
+        compose.onNode(hasContentDescription("關閉") and hasClickAction()).performClick()
+        compose.waitForIdle()
+        assertEquals("右上 ✕ 跟返回同一條路", T1Screen.Draft, currentScreen())
+        pressSystemBack()
+        assertEquals(T1Screen.Home, currentScreen())
+    }
+
+    @Test
+    fun topLeftBackTakesTheSamePathAsSystemBack() {
+        journey.seedReadyDraft()
+        showJourney()
+        val presenter = presenterState.value
+        presenter.openProcessing(journey.draft.recordingId)
+        presenter.openTranscript(journey.draft.recordingId)
+        compose.waitForIdle()
+
+        tapTopBack()
+        assertEquals("逐字稿是從處理進度點進來的", T1Screen.Processing, currentScreen())
+        tapTopBack()
+        assertEquals(T1Screen.Home, currentScreen())
+    }
+
+    @Test
+    fun backKeepsTheScrollPosition() {
+        journey.seedReadyDraft()
+        showJourney()
+        openSeededDraft()
+        compose.waitForIdle()
+        val scroller = { compose.onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsProperties.VerticalScrollAxisRange))[0] }
+        scroller().performTouchInput { swipeUp() }
+        compose.waitForIdle()
+        fun offset() = scroller().fetchSemanticsNode().config[SemanticsProperties.VerticalScrollAxisRange].value()
+        val before = offset()
+        assertTrue("要先真的捲下去", before > 0f)
+
+        presenterState.value.openSettings()
+        compose.waitForIdle()
+        pressSystemBack()
+
+        assertEquals(T1Screen.Draft, currentScreen())
+        assertEquals("捲動位置還在", before, offset(), 1f)
+    }
+
+    @Test
+    fun backClosesTheOpenSheetBeforeLeavingThePage() {
+        journey.seedReadyDraft()
+        showJourney()
+        presenterState.value.openPagerById(journey.draft.draftId)
+        compose.waitForIdle()
+        compose.onNode(hasContentDescription("更多動作") and hasClickAction()).performClick()
+        waitForText("關閉逐項處理")
+
+        compose.runOnUiThread {
+            (org.robolectric.shadows.ShadowDialog.getLatestDialog() as androidx.activity.ComponentDialog)
+                .onBackPressedDispatcher.onBackPressed()
+        }
+
+        compose.waitUntil(5_000) { compose.onAllNodes(hasText("關閉逐項處理")).fetchSemanticsNodes().isEmpty() }
+        assertEquals("頁面不動", T1Screen.Pager, currentScreen())
+    }
+
+    @Test
+    fun backOnAnUnsavedFormStillAsksFirst() {
+        seedDealPage()
+        showJourney()
+        val presenter = presenterState.value
+        presenter.openBrands()
+        awaitPage { presenter.ui.value.brandPage?.brandId == BACK_BRAND }
+        presenter.openAddContact(BACK_BRAND)
+        compose.waitForIdle()
+        compose.onAllNodes(androidx.compose.ui.test.hasSetTextAction())[0].performTextReplacement("還沒存")
+        compose.waitForIdle()
+
+        pressSystemBack()
+
+        compose.onNodeWithTag("contact-leave-discard").assertExists()
+        assertNotNull(presenter.ui.value.contactEditor)
+    }
+
+    @Test
+    fun brandTabRootGoesToHomeAndHomeLeavesTheApp() {
+        seedDealPage()
+        showJourney()
+        val presenter = presenterState.value
+        presenter.openSettings()
+        presenter.closeSettings()
+        presenter.openBrands()
+        awaitPage { presenter.ui.value.brandPage?.brandId == BACK_BRAND }
+
+        pressSystemBack()
+
+        assertEquals(T1Screen.Home, currentScreen())
+        assertFalse("首頁按返回交給系統退到桌面", compose.activity.onBackPressedDispatcher.hasEnabledCallbacks())
+    }
+
+    @Test
+    fun brandTabTappedFromALinkedBrandPageBecomesTheRootAgain() {
+        seedDealPage()
+        showJourney()
+        val presenter = presenterState.value
+        openSeededDraft()
+        presenter.openBrand(BACK_BRAND)
+        awaitPage { presenter.ui.value.brandPage?.brandId == BACK_BRAND }
+        compose.onNodeWithTag("nav-brands").performClick()
+        compose.waitForIdle()
+
+        pressSystemBack()
+
+        assertEquals(T1Screen.Home, currentScreen())
+    }
+
+    @Test
+    fun pagesOpenedFromANotificationGoBackToHome() {
+        journey.seedReadyDraft()
+        showJourney()
+        val presenter = presenterState.value
+        val todoId = journey.draft.todosList.first().todoId
+        val opens = listOf<Pair<T1Screen, () -> Unit>>(
+            T1Screen.Draft to { presenter.openDraftFromNotification(journey.draft.draftId, DraftTab.Summary) },
+            T1Screen.Due to { presenter.openTodoFromNotification(todoId) },
+            T1Screen.Armed to { presenter.openArmedFromNotification() },
+        )
+        for ((target, open) in opens) {
+            presenter.openSettings()
+            compose.waitForIdle()
+            open()
+            awaitPage { currentScreen() == target }
+
+            pressSystemBack()
+
+            assertEquals("$target 從通知打開", T1Screen.Home, currentScreen())
+        }
+    }
+
+    @Test
+    fun backWhileRecordingOnlySwitchesThePage() {
+        val presenter = journey.startRecordingOnScreen()
+        showJourney(presenter)
+        presenter.openRecording()
+        compose.waitForIdle()
+
+        pressSystemBack()
+
+        assertEquals(T1Screen.Home, currentScreen())
+        assertNotNull("錄音沒有停", presenter.ui.value.home.recording)
+        assertTrue(RecorderState.capturing)
+    }
+
+    @Test
+    fun backGesturePreviewShrinksThePageAndCancellingStays() {
+        journey.seedReadyDraft()
+        showJourney()
+        openSeededDraft()
+        compose.waitForIdle()
+        fun titleLeft() = compose.onNode(hasText("會後草稿")).fetchSemanticsNode().boundsInRoot.left
+        val resting = titleLeft()
+        val dispatcher = compose.activity.onBackPressedDispatcher
+        fun event(progress: Float) = androidx.activity.BackEventCompat(0f, 400f, progress, androidx.activity.BackEventCompat.EDGE_LEFT)
+
+        compose.runOnUiThread {
+            dispatcher.dispatchOnBackStarted(event(0f))
+            dispatcher.dispatchOnBackProgressed(event(1f))
+        }
+        compose.waitForIdle()
+        assertTrue("拖到一半目前這頁跟著縮", titleLeft() > resting)
+
+        compose.runOnUiThread { dispatcher.dispatchOnBackCancelled() }
+        compose.waitForIdle()
+
+        assertEquals("放棄手勢不換頁", T1Screen.Draft, currentScreen())
+        assertEquals("彈回原狀", resting, titleLeft(), 0.5f)
+    }
+
+    /** 首頁「還有 N 件」展開後點最下面那件，返回要停在同一個位置、同一件還在眼前。 */
+    @Test
+    fun backToHomeKeepsTheOpenedGroupAndScrollPosition() {
+        journey.seedReadyDraft()
+        journey.saveDraft(
+            journey.draft.toBuilder().clearTodos().addAllTodos(
+                (1..12).map { index ->
+                    todoCard {
+                        workspaceId = journey.draft.workspaceId
+                        todoId = "todo_back_$index"
+                        draftId = journey.draft.draftId
+                        text = "第 $index 件要回的事"
+                        state = TodoState.TODO_STATE_ADDED
+                        revision = 1
+                        due = todoDue {
+                            state = TodoDueState.TODO_DUE_STATE_FIXED
+                            source = TodoDueSource.TODO_DUE_SOURCE_AGENT
+                            dueDate = journey.today().toString()
+                        }
+                    }
+                },
+            ).build(),
+        )
+        showJourney()
+        waitForText("還有 7 件")
+        compose.onNode(hasText("還有 7 件") and hasClickAction()).performScrollTo().performClick()
+        compose.waitForIdle()
+        val lastRow = presenterState.value.ui.value.home.dueTodos.last().todoId
+        compose.onNodeWithTag("home-due:$lastRow").performScrollTo()
+        compose.waitForIdle()
+        fun offset() = compose.onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsProperties.VerticalScrollAxisRange))[0]
+            .fetchSemanticsNode().config[SemanticsProperties.VerticalScrollAxisRange].value()
+        val before = offset()
+        assertTrue("要先真的捲下去", before > 0f)
+
+        compose.onNodeWithTag("home-due:$lastRow").performClick()
+        waitForDueScreen()
+        pressSystemBack()
+
+        assertEquals(T1Screen.Home, currentScreen())
+        assertEquals("捲動位置還在", before, offset(), 1f)
+        compose.onNodeWithTag("home-due:$lastRow").assertExists("剛才點的那一列要還在")
+    }
+
+    @Test
+    fun backToHomeKeepsTheExpandedDraftCard() {
+        journey.seedReadyDraft()
+        showJourney()
+        compose.waitUntilAtLeastOneExists(hasContentDescription("展開明細") and hasClickAction(), 10_000)
+        compose.onAllNodes(hasContentDescription("展開明細") and hasClickAction())[0].performScrollTo().performClick()
+        compose.waitForIdle()
+
+        openSeededDraft()
+        compose.waitForIdle()
+        pressSystemBack()
+
+        assertEquals(T1Screen.Home, currentScreen())
+        compose.onNode(hasContentDescription("收起明細") and hasClickAction()).assertExists("剛才展開的草稿卡還開著")
+    }
+
+    @Test
+    fun backToBrandKeepsTheCollapsedDeal() {
+        seedDealPage()
+        journey.vault.saveDeal(
+            com.toptomcruise.missy.v2.Deal.newBuilder()
+                .setWorkspaceId("ws_dev_e2e")
+                .setDealId("${BACK_DEAL}_2")
+                .setBrandId(BACK_BRAND)
+                .setBrandDisplayName("返回測試品牌")
+                .setShortName("第二個返回案")
+                .setRevision(1)
+                .build(),
+        )
+        showJourney()
+        presenterState.value.openBrand(BACK_BRAND)
+        compose.waitUntilAtLeastOneExists(hasTestTag("deal-open-card:$BACK_DEAL"), 10_000)
+        compose.onNodeWithTag("deal-card-head:$BACK_DEAL").performScrollTo().performClick()
+        compose.waitForIdle()
+        compose.onNodeWithTag("deal-open-card:$BACK_DEAL").assertDoesNotExist()
+
+        compose.onNodeWithTag("deal-open-card:${BACK_DEAL}_2").performScrollTo().performClick()
+        compose.waitForIdle()
+        assertEquals(T1Screen.Deal, currentScreen())
+        pressSystemBack()
+
+        assertEquals(T1Screen.Brand, currentScreen())
+        compose.onNodeWithTag("deal-open-card:${BACK_DEAL}_2").assertExists()
+        compose.onNodeWithTag("deal-open-card:$BACK_DEAL").assertDoesNotExist()
+    }
+
+    @Test
+    fun backToDraftKeepsTheOpenedQuote() {
+        journey.seedReadyDraft()
+        showJourney()
+        openSeededDraft(DraftTab.Todo)
+        compose.waitUntilAtLeastOneExists(hasContentDescription("展開原話") and hasClickAction(), 10_000)
+        compose.onAllNodes(hasContentDescription("展開原話") and hasClickAction())[0].performScrollTo().performClick()
+        compose.waitForIdle()
+
+        presenterState.value.openPagerById(journey.draft.draftId)
+        compose.waitForIdle()
+        pressSystemBack()
+
+        assertEquals(T1Screen.Draft, currentScreen())
+        compose.onNode(hasContentDescription("收合原話") and hasClickAction()).assertExists("剛才展開的原話還開著")
+    }
+
+    @Test
+    fun backToDueKeepsTheOpenedQuote() {
+        journey.seedReadyDraft()
+        val first = journey.draft.todosList.first()
+        val quoted = first.toBuilder().setSourceRef(first.sourceRef.toBuilder().setStartMs(1_000).setExcerpt("總部只看匯出格式")).build()
+        journey.saveDraft(journey.draft.toBuilder().setTodos(0, quoted).build())
+        showJourney()
+        presenterState.value.openTodoById(first.todoId)
+        waitForDueScreen()
+        compose.waitUntilAtLeastOneExists(hasContentDescription("展開原話") and hasClickAction(), 10_000)
+        compose.onNode(hasContentDescription("展開原話") and hasClickAction()).performScrollTo().performClick()
+        compose.waitForIdle()
+
+        presenterState.value.openSettings()
+        compose.waitForIdle()
+        pressSystemBack()
+
+        assertEquals(T1Screen.Due, currentScreen())
+        compose.onNode(hasContentDescription("收合原話") and hasClickAction()).assertExists("剛才展開的原話還開著")
+    }
+
+    /** 列舉所有頁面：新增一個 T1Screen 沒寫怎麼進去就編不過，進去後按返回不可以離開 App。 */
+    @Test
+    fun noPageExceptHomeLeavesTheAppOnBack() {
+        seedDealPage()
+        showJourney()
+        val presenter = presenterState.value
+        val draftId = journey.draft.draftId
+        for (screen in T1Screen.entries) {
+            presenter.backHome()
+            compose.waitForIdle()
+            when (screen) {
+                T1Screen.Home -> Unit
+                T1Screen.Recording -> presenter.openRecording()
+                T1Screen.Processing -> presenter.openProcessing(journey.draft.recordingId)
+                T1Screen.Draft -> presenter.openDraftById(draftId, DraftTab.Summary)
+                T1Screen.Pager -> presenter.openPagerById(draftId)
+                T1Screen.Transcript -> presenter.openTranscript(journey.draft.recordingId)
+                T1Screen.Due -> presenter.openTodoById(journey.draft.todosList.first().todoId)
+                T1Screen.Settings -> presenter.openSettings()
+                T1Screen.Armed -> presenter.openArmedPage()
+                T1Screen.Brand -> presenter.openBrands()
+                T1Screen.Deal -> {
+                    presenter.openBrands()
+                    awaitPage { presenter.ui.value.brandPage?.brandId == BACK_BRAND }
+                    presenter.openDeal(BACK_DEAL)
+                }
+                T1Screen.CallRecording -> presenter.openCallHelperPage()
+            }
+            awaitPage { currentScreen() == screen }
+            compose.waitForIdle()
+            val leaves = !compose.activity.onBackPressedDispatcher.hasEnabledCallbacks()
+            assertEquals("$screen 按返回是否離開 App", screen == T1Screen.Home, leaves)
+            if (screen == T1Screen.Home) continue
+            pressSystemBack()
+            assertNotEquals("$screen 按返回要真的換頁", screen, currentScreen())
+        }
+        presenter.openSettings()
+        presenter.openCalendarSettings()
+        compose.waitForIdle()
+        pressSystemBack()
+        assertEquals("行事曆設定只關掉自己", CalendarPage.NONE, presenter.ui.value.calendarPage)
+        assertEquals(T1Screen.Settings, currentScreen())
+    }
+
+    private fun currentScreen(): T1Screen = presenterState.value.ui.value.screen
+
+    private fun awaitPage(predicate: () -> Boolean) {
+        runCatching { compose.waitUntil(10_000) { predicate() } }
+        compose.waitForIdle()
+        val ui = presenterState.value.ui.value
+        assertTrue("頁面沒到：${ui.screen} brand=${ui.brandPage?.brandId} draft=${ui.draft?.draftId} notice=${ui.notice?.message}", predicate())
+    }
+
+    private fun pressSystemBack() {
+        // 剛換頁：等畫面照新的一頁組好，返回處理才接得上。
+        compose.waitForIdle()
+        compose.runOnUiThread {
+            val dispatcher = compose.activity.onBackPressedDispatcher
+            assertTrue("按返回會離開 App（${currentScreen()}）", dispatcher.hasEnabledCallbacks())
+            dispatcher.onBackPressed()
+        }
+        compose.waitForIdle()
+    }
+
+    private fun tapTopBack() {
+        compose.onNode(hasContentDescription("返回") and hasClickAction()).performClick()
+        compose.waitForIdle()
+    }
+
+    private fun seedDealPage() {
+        journey.seedReadyDraft()
+        journey.vault.saveDeal(
+            com.toptomcruise.missy.v2.Deal.newBuilder()
+                .setWorkspaceId("ws_dev_e2e")
+                .setDealId(BACK_DEAL)
+                .setBrandId(BACK_BRAND)
+                .setBrandDisplayName("返回測試品牌")
+                .setShortName("返回測試案")
+                .setRevision(1)
+                .build(),
+        )
+    }
+
     private fun stopRecordingFromUi() {
         compose.onNode(hasText("停止") and hasClickAction()).performClick()
         waitForText("停止錄音？")
@@ -3717,6 +4144,11 @@ class T1JourneyTest {
         fun setOnline(value: Boolean) {
             state.value = value
         }
+    }
+
+    private companion object {
+        const val BACK_BRAND = "brand_back"
+        const val BACK_DEAL = "deal_back"
     }
 
     private inner class Journey {

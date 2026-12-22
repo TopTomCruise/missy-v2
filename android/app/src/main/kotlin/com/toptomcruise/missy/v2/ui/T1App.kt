@@ -1,10 +1,15 @@
 package com.toptomcruise.missy.v2.ui
 
+import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -13,6 +18,7 @@ import com.toptomcruise.missy.v2.designsystem.MissyNoticeBar
 import com.toptomcruise.missy.v2.designsystem.MissyScreenSwap
 import com.toptomcruise.missy.v2.designsystem.MissySnackbarSlot
 import com.toptomcruise.missy.v2.designsystem.MissyTheme
+import com.toptomcruise.missy.v2.designsystem.missyBackPreview
 
 @Composable
 fun T1App(
@@ -23,11 +29,25 @@ fun T1App(
     MissyTheme {
         androidx.compose.runtime.CompositionLocalProvider(LocalArmedStatus provides ui.armed.enabled) {
         T1InsetsFrame(dark = ui.screen == T1Screen.Recording) {
-            Box(Modifier.fillMaxSize()) {
+            // 票 #340：放在畫面內容之前註冊，表單、更新狀況自己的返回處理才會排在前面。
+            var backProgress by remember { mutableFloatStateOf(0f) }
+            PredictiveBackHandler(enabled = ui.screen != T1Screen.Home || ui.contactEditor != null) { events ->
+                try {
+                    events.collect { backProgress = it.progress }
+                    presenter.goBack()
+                } finally {
+                    backProgress = 0f
+                }
+            }
+            // 換走的頁面留著捲動位置，返回時照編號找回；首頁永遠是同一頁。
+            val pages = rememberSaveableStateHolder()
+            val page = ui.screen to if (ui.screen == T1Screen.Home) 0 else ui.visit
+            Box(Modifier.fillMaxSize().missyBackPreview { backProgress }) {
                 if (ui.contactEditor != null) {
                     ContactEditorScreen(ui, presenter)
                 } else {
-                    MissyScreenSwap(ui.screen, rank = ::screenRank, modifier = Modifier.fillMaxSize()) { screen ->
+                    MissyScreenSwap(page, rank = { it.second }, modifier = Modifier.fillMaxSize()) { (screen, visit) ->
+                        pages.SaveableStateProvider("${screen.name}:$visit") {
                         Box(Modifier.fillMaxSize().testTag("missy-screen:${screen.name}")) {
                             when (screen) {
                                 T1Screen.Home -> HomeScreen(ui, presenter, onOpenSettings = onOpenSettings)
@@ -43,6 +63,7 @@ fun T1App(
                                 T1Screen.Brand -> BrandScreen(ui, presenter)
                                 T1Screen.Deal -> DealScreen(ui, presenter)
                             }
+                        }
                         }
                     }
                 }

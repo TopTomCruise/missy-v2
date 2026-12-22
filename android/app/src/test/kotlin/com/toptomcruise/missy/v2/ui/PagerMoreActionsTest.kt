@@ -58,6 +58,12 @@ class PagerMoreActionsTest {
             state.value = state.value.copy(screen = T1Screen.Home, pagerIndex = null)
         }
 
+        /** ✕ 與「關閉逐項處理」走返回；這裡的逐項處理是從首頁打開的，返回就是首頁。 */
+        override fun goBack() {
+            calls += "goBack"
+            state.value = state.value.copy(screen = T1Screen.Home, pagerIndex = null)
+        }
+
         override fun expandHomeDraftCard(draftId: String) {
             state.value = state.value.copy(homeExpandDraftId = draftId)
         }

@@ -108,7 +108,7 @@ fun PagerScreen(ui: T1Ui, actions: T1Actions) {
             PagerTopBar(
                 showMore = index < items.size,
                 onMore = { moreOpen = true },
-                onClose = actions::closePager,
+                onClose = actions::goBack,
             )
             PagerProgress(
                 count = items.size,
@@ -152,7 +152,7 @@ fun PagerScreen(ui: T1Ui, actions: T1Actions) {
                 }
                 MoreRow("關閉逐項處理") {
                     moreOpen = false
-                    actions.closePager()
+                    actions.goBack()
                 }
             }
         }

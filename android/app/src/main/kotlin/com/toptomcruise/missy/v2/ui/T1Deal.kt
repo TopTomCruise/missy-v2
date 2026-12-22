@@ -37,6 +37,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -787,10 +788,10 @@ private fun DealPreview(summary: DealSummaryView) {
 @Composable
 fun BrandScreen(ui: T1Ui, actions: T1Actions) {
     val page = ui.brandPage
-    var open by remember(page?.brandId) {
+    var open by rememberSaveable(page?.brandId) {
         mutableStateOf(page?.deals?.map { it.dealId }?.toSet() ?: emptySet())
     }
-    var openedFor by remember(page?.brandId) { mutableStateOf<String?>(null) }
+    var openedFor by rememberSaveable(page?.brandId) { mutableStateOf<String?>(null) }
     var switching by remember { mutableStateOf(false) }
     // 第一次拿到清單時預設全部展開（和示意稿 S4 相同）；之後使用者點標題就照自己的開合。
     LaunchedEffect(page?.brandId, page?.deals?.map { it.dealId }) {

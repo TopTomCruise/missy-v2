@@ -320,6 +320,7 @@ class CallHelperPresenterTest {
         val presenter = presenter(rig)
         presenter.refreshCallHelper()
         await { presenter.ui.value.callHelper.kind == CallHelperKind.UPDATE_REQUIRED }
+        presenter.openSettings()
         presenter.openCallHelperPage()
         presenter.openCallHelperUpdateNotice()
         assertEquals(CallHelperSheetKind.UPDATE_NOTICE, presenter.ui.value.callHelperSheet)

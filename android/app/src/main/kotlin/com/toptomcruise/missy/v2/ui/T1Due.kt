@@ -28,6 +28,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -64,7 +65,7 @@ import java.time.LocalDate
 @Composable
 fun DueScreen(ui: T1Ui, actions: T1Actions) {
     val due = ui.due ?: return
-    var expanded by remember(due.todoId) { mutableStateOf(false) }
+    var expanded by rememberSaveable(due.todoId) { mutableStateOf(false) }
     var source by remember(due.todoId) { mutableStateOf<SourceView?>(null) }
     // 收合動畫期間還要用最後一次看到的內容，不然一收起就整塊變空白。
     var lastEdit by remember(due.todoId) { mutableStateOf(ui.dueEdit) }
@@ -74,7 +75,7 @@ fun DueScreen(ui: T1Ui, actions: T1Actions) {
             TopBar(
                 title = "待辦",
                 recording = ui.home.recording != null,
-                onBack = actions::backHome,
+                onBack = actions::goBack,
                 sub = true,
             )
             T1ScrollableContent(
