@@ -158,8 +158,15 @@ describe("更新狀況 model protocol", () => {
     expect(prompt).toContain("close_todo");
     expect(prompt).toContain("現在時間");
     const user = buildDealUpdateUserMessage(CONTEXT, "下週五前寄報價單");
-    expect(user).toContain("現在時間：2026-12-22 15:58（星期二，Asia/Taipei）");
+    expect(user).toContain("今天 2026-12-22（星期二，Asia/Taipei）");
     expect(user).toContain("下週五前寄報價單");
+  });
+
+  it("更新狀況 prompt 帶共用兩週日期表", () => {
+    const user = buildDealUpdateUserMessage(CONTEXT, "下週五前寄報價單");
+    expect(user).toContain("今天 2026-12-22（星期二，Asia/Taipei）");
+    expect(user).toContain("- 2026-12-22（星期二）");
+    expect(user).toContain("- 2027-01-04（星期一）");
   });
 
   it("模型明確回空陣列或全部被丟掉：回沒有建議，不當成格式壞掉重試", () => {

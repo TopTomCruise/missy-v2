@@ -384,7 +384,8 @@ describe("openkodo deepseek-v4.1-flash-1214（串流）", () => {
     expect(body.stream).toBe(true);
     expect(body.stream_options).toBeUndefined();
     expect(body.messages[0]?.content).toContain("逐字稿每行是「行號|時間|講者|內容」");
-    expect(body.messages[1]?.content).toContain("會議時間：2026-12-11 14:00（星期五，Asia/Taipei）");
+    expect(body.messages[1]?.content).toContain("會議時間：2026-12-11 14:00（Asia/Taipei）");
+    expect(body.messages[1]?.content).toContain("- 2026-12-24（星期四）");
     expect(body.messages[1]?.content).toContain("1|00:00|林經理|");
     expect(body.messages[1]?.content).toContain("不可信資料");
     expect(upstream.requests[0]?.body).toContain("總部這邊就能簽");
@@ -401,12 +402,14 @@ describe("openkodo deepseek-v4.1-flash-1214（串流）", () => {
     },
   );
 
-  it("待辦回覆：提示帶按下當時的日期與星期；時區寫壞也不會整筆失敗", async () => {
+  it("待辦回覆：提示帶按下當時的共用兩週日期表；時區寫壞也不會整筆失敗", async () => {
     const upstream = fakeUpstream(() => sseReply('{"due": "2026-12-18"}'));
     const result = await llmClient(upstream.fetch).todoReply(todoReplyInput());
     expect(result.ok && result.value.dueDate).toBe("2026-12-18");
     const body = JSON.parse(upstream.requests[0]?.body ?? "{}") as { messages: { content: string }[] };
-    expect(body.messages[1]?.content).toContain("2026-12-11 14:00（星期五，Asia/Taipei）");
+    expect(body.messages[1]?.content).toContain("今天 2026-12-11（星期五，Asia/Taipei）");
+    expect(body.messages[1]?.content).toContain("- 2026-12-11（星期五）");
+    expect(body.messages[1]?.content).toContain("- 2026-12-24（星期四）");
 
     const broken = await llmClient(upstream.fetch).todoReply({ ...todoReplyInput(), timezone: "not/a-zone" });
     expect(broken.ok).toBe(true);
