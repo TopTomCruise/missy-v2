@@ -390,6 +390,8 @@ class T15DealJourneyTest {
     @Test
     fun 品牌頁用短名稱分兩案_各自事實待辦互不混且可原地展開收合() {
         seedTwoDeals()
+        val snapshots = CompletableDeferred<Unit>()
+        api.snapshotGate = snapshots
         show()
         presenter.openBrand(brandId)
         awaitPresenter { presenter.ui.value.brandPage?.deals?.size == 2 }
@@ -397,6 +399,12 @@ class T15DealJourneyTest {
         waitForText("2 個案子")
         waitForText("五店擴點")
         waitForText("品牌官網改版")
+        // 案子標題來自本機清單，事實與待辦要等快照回來：放行後等到看得到的那幾行才讀卡片（票 #335）。
+        snapshots.complete(Unit)
+        waitForText("五店：第一階段展店範圍")
+        waitForText("整理 POS 欄位對照表")
+        waitForText("官網改版範圍：首頁＋商品頁")
+        waitForText("寄改版報價給林經理")
 
         val textsA = normalizedTexts("deal-card:$dealA")
         val textsB = normalizedTexts("deal-card:$dealB")

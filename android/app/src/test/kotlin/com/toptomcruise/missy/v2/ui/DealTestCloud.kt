@@ -226,8 +226,12 @@ class DealFakeCloud(
             .build()
     }
 
+    /** 慢網路：案子清單早就到了，案子快照（事實與待辦）還卡在路上（票 #335）。 */
+    var snapshotGate: CompletableDeferred<Unit>? = null
+
     override suspend fun dealSnapshot(dealId: String): DealSnapshot {
         if (offline) throw ApiException.network(IOException("offline"))
+        snapshotGate?.await()
         return snapshot(dealId)
     }
 
