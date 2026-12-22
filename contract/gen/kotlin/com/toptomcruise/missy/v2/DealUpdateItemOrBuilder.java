@@ -70,5 +70,20 @@ public interface DealUpdateItemOrBuilder extends
    */
   com.toptomcruise.missy.v2.DealUpdateAddTodoOrBuilder getAddTodoOrBuilder();
 
+  /**
+   * <code>.missy.v2.DealUpdateUpdateTodo update_todo = 5 [json_name = "updateTodo"];</code>
+   * @return Whether the updateTodo field is set.
+   */
+  boolean hasUpdateTodo();
+  /**
+   * <code>.missy.v2.DealUpdateUpdateTodo update_todo = 5 [json_name = "updateTodo"];</code>
+   * @return The updateTodo.
+   */
+  com.toptomcruise.missy.v2.DealUpdateUpdateTodo getUpdateTodo();
+  /**
+   * <code>.missy.v2.DealUpdateUpdateTodo update_todo = 5 [json_name = "updateTodo"];</code>
+   */
+  com.toptomcruise.missy.v2.DealUpdateUpdateTodoOrBuilder getUpdateTodoOrBuilder();
+
   com.toptomcruise.missy.v2.DealUpdateItem.ItemCase getItemCase();
 }

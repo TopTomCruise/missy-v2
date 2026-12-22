@@ -2173,6 +2173,19 @@ class T1Presenter(
                 item.addTodo.quote,
                 dueLabel = dueLabelOf(item.addTodo.dueDate.takeIf { it.isNotBlank() }),
             )
+            item.hasUpdateTodo() -> {
+                val todo = deal?.todos?.firstOrNull { it.todoId == item.updateTodo.todoId }
+                val nextText = item.updateTodo.text.takeIf { it.isNotBlank() }
+                val nextDue = item.updateTodo.dueDate.takeIf { it.isNotBlank() }
+                DealUpdateItemView(
+                    DealUpdateItemKindUi.UPDATE_TODO,
+                    todo?.text ?: "這件待辦已經不在了",
+                    item.updateTodo.quote,
+                    dueLabel = nextDue?.let(::dueLabelOf),
+                    newText = nextText,
+                    previousDueLabel = todo?.dueLabel ?: "期限待確認",
+                )
+            }
             else -> DealUpdateItemView(DealUpdateItemKindUi.ADD_FACT, "", "")
         }
 
@@ -2200,7 +2213,7 @@ class T1Presenter(
             val timeMs = if (suggestion.hasCreatedAt()) suggestion.createdAt.toEpochMs() else clock.nowMs()
             val previewTitle = items.firstOrNull { it.kind == DealUpdateItemKindUi.ADD_FACT || it.kind == DealUpdateItemKindUi.REPLACE_FACT }
                 ?.title?.ifBlank { null }
-                ?: items.firstOrNull { it.kind == DealUpdateItemKindUi.ADD_TODO }?.title?.ifBlank { null }
+                ?: items.firstOrNull { it.kind == DealUpdateItemKindUi.ADD_TODO || it.kind == DealUpdateItemKindUi.UPDATE_TODO }?.title?.ifBlank { null }
                 ?: items.firstOrNull()?.title?.ifBlank { null }
                 ?: "更新建議"
             DealUpdateCardView(
@@ -2220,14 +2233,19 @@ class T1Presenter(
             val text = when (item.kind) {
                 com.toptomcruise.missy.v2.data.deal.DealUpdateOverlayKind.REPLACE_FACT ->
                     deal?.facts?.firstOrNull { it.factId == item.targetId }?.text ?: "一項案情"
-                com.toptomcruise.missy.v2.data.deal.DealUpdateOverlayKind.CLOSE_TODO ->
+                com.toptomcruise.missy.v2.data.deal.DealUpdateOverlayKind.CLOSE_TODO,
+                com.toptomcruise.missy.v2.data.deal.DealUpdateOverlayKind.UPDATE_TODO ->
                     deal?.todos?.firstOrNull { it.todoId == item.targetId }?.text ?: "一張待辦"
                 else -> item.quote.ifBlank { "一項新案情" }
             }
-            val reason = when (item.reason) {
-                com.toptomcruise.missy.v2.DealUpdateApplySkipReason.DEAL_UPDATE_APPLY_SKIP_REASON_TARGET_CHANGED ->
+            val targetPresent =
+                item.targetId.isNotEmpty() && deal?.todos?.any { it.todoId == item.targetId } == true
+            val reason = when {
+                item.kind == com.toptomcruise.missy.v2.data.deal.DealUpdateOverlayKind.UPDATE_TODO && !targetPresent ->
+                    "這件待辦已經不在了"
+                item.reason == com.toptomcruise.missy.v2.DealUpdateApplySkipReason.DEAL_UPDATE_APPLY_SKIP_REASON_TARGET_CHANGED ->
                     "已經在別處改過，這次沒有套用"
-                com.toptomcruise.missy.v2.DealUpdateApplySkipReason.DEAL_UPDATE_APPLY_SKIP_REASON_TARGET_NOT_IN_DEAL ->
+                item.reason == com.toptomcruise.missy.v2.DealUpdateApplySkipReason.DEAL_UPDATE_APPLY_SKIP_REASON_TARGET_NOT_IN_DEAL ->
                     "已經不在這個案子，這次沒有套用"
                 else -> "這次沒有套用"
             }
@@ -2253,6 +2271,7 @@ class T1Presenter(
             quotes = quotes,
             suggestedFacts = items.filter { it.kind == DealUpdateItemKindUi.ADD_FACT || it.kind == DealUpdateItemKindUi.REPLACE_FACT },
             addedTodos = items.filter { it.kind == DealUpdateItemKindUi.ADD_TODO },
+            updatedTodos = items.filter { it.kind == DealUpdateItemKindUi.UPDATE_TODO },
             todos = current.todos,
             closeTodoIds = closeIds,
         )

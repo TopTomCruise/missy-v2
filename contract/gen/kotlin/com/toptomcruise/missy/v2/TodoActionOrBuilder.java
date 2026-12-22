@@ -163,4 +163,26 @@ public interface TodoActionOrBuilder extends
    */
   com.google.protobuf.ByteString
       getTimezoneBytes();
+
+  /**
+   * <pre>
+   * UPDATE_TEXT 才用：新的待辦內容（1–120 字；模型截短時 120 字加「…」，最多 121 字）；
+   * 只改文字，不改期限、狀態或來源。
+   * </pre>
+   *
+   * <code>string text = 8 [json_name = "text"];</code>
+   * @return The text.
+   */
+  java.lang.String getText();
+  /**
+   * <pre>
+   * UPDATE_TEXT 才用：新的待辦內容（1–120 字；模型截短時 120 字加「…」，最多 121 字）；
+   * 只改文字，不改期限、狀態或來源。
+   * </pre>
+   *
+   * <code>string text = 8 [json_name = "text"];</code>
+   * @return The bytes for text.
+   */
+  com.google.protobuf.ByteString
+      getTextBytes();
 }

@@ -1,6 +1,6 @@
 {
   "name": "todo-reminder-title-additive",
-  "note": "reminder_title 是新增的可選欄位（欄位 12）：舊 APK 讀到不認得的欄位要忽略、不能整包失敗；模型沒給就留空，手機顯示「有一件待辦今天到期」。完成是新動作 COMPLETE=5，雲端狀態 DONE、不寫 Suppression；鎖定畫面只放短主題，不放人名、公司名、金額。",
+  "note": "reminder_title 是新增的可選欄位（欄位 12）：舊 APK 讀到不認得的欄位要忽略、不能整包失敗；模型沒給就留空，手機顯示「有一件待辦今天到期」。完成是新動作 COMPLETE=5，雲端狀態 DONE、不寫 Suppression；UPDATE_TEXT=6 是新增的改內容動作（欄位 8 text，MutationRef 帶版號、重放冪等），與更新狀況 update_todo 套用共用同一條雲端路徑；鎖定畫面只放短主題，不放人名、公司名、金額。",
   "todo": {
     "workspace_id": "ws_qinghe",
     "todo_id": "todo_qinghe_2",
@@ -24,6 +24,7 @@
     "reminder_title_has_person_or_company": false,
     "fallback_title": "有一件待辦今天到期",
     "complete_kind": 5,
+    "update_text_kind": 6,
     "complete_cloud_state": "TODO_STATE_DONE",
     "suppression_on_complete": false,
     "unknown_field_ignored": true

@@ -9,12 +9,15 @@ import {
 import fixtureRaw from "./fixtures/update-status-eval.json?raw";
 
 const fixture = JSON.parse(fixtureRaw) as UpdateStatusEvalFixture & {
-  context: { asOf?: { now: string; timezone: string } };
+  context: {
+    asOf?: { now: string; timezone: string };
+    todos?: readonly { todoId: string; text?: string; dueDate?: string }[];
+  };
 };
 
-describe("更新狀況真模型評測集（票 #224／#275）", () => {
+describe("更新狀況真模型評測集（票 #224／#275／#285）", () => {
   it("至少 4 案新增待辦，含同時收掉舊待辦、明確日期、相對日期與沒有期限", () => {
-    expect(fixture.cases.length).toBeGreaterThanOrEqual(14);
+    expect(fixture.cases.length).toBeGreaterThanOrEqual(19);
     const addTodoCases = fixture.cases.filter((item) =>
       item.expect.items.some((expected) => expected.kind === "add_todo"),
     );
@@ -32,6 +35,70 @@ describe("更新狀況真模型評測集（票 #224／#275）", () => {
       ),
     ).toBe(true);
     expect(fixture.context.asOf).toEqual({ now: "2026-12-22T07:58:00.000Z", timezone: "Asia/Taipei" });
+  });
+
+  it("至少 4 案改既有待辦：含相對日期「下週五」、改內容、客戶只確認原期限不該建議，另有整件取代用 close＋add", () => {
+    const updateCases = fixture.cases.filter((item) =>
+      item.expect.items.some((expected) => expected.kind === "update_todo"),
+    );
+    expect(updateCases.length).toBeGreaterThanOrEqual(3);
+    expect(fixture.cases.filter((item) => item.id.startsWith("update-todo-")).length).toBeGreaterThanOrEqual(4);
+    const relative = fixture.cases.find((item) => item.id === "update-todo-relative-01");
+    expect(relative?.text).toContain("下週五");
+    expect(relative?.expect.items).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ kind: "update_todo", targetId: "todo_quote", dueDate: "2027-01-01" }),
+      ]),
+    );
+    const textChange = fixture.cases.find((item) => item.id === "update-todo-text-01");
+    expect(textChange?.expect.items).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          kind: "update_todo",
+          targetId: "todo_quote",
+          textIncludes: expect.arrayContaining(["倉管主管"]),
+        }),
+      ]),
+    );
+    const unchanged = fixture.cases.find((item) => item.id === "update-todo-unchanged-01");
+    expect(unchanged?.expect.status).toBe("no_suggestion");
+    expect(unchanged?.expect.items).toEqual([]);
+    const wholeReplace = fixture.cases.find((item) => item.id === "whole-replace-close-add-01");
+    expect(wholeReplace?.expect.items.some((expected) => expected.kind === "close_todo")).toBe(true);
+    expect(wholeReplace?.expect.items.some((expected) => expected.kind === "add_todo")).toBe(true);
+    expect(wholeReplace?.expect.items.some((expected) => expected.kind === "update_todo")).toBe(false);
+    expect(fixture.context.todos?.find((todo) => todo.todoId === "todo_quote")?.dueDate).toBe("2026-12-25");
+    expect(fixture.context.todos?.find((todo) => todo.todoId === "todo_quote")?.text).toBe("寄出第一階段正式報價單");
+  });
+
+  it("評分把 dueDate 納入比對：改期限的錯期限或漏期限不算對", () => {
+    const dueCase = fixture.cases.find((entry) => entry.id === "update-todo-explicit-01");
+    expect(dueCase).toBeDefined();
+    if (dueCase === undefined) return;
+    const goodDue = {
+      items: [
+        {
+          kind: "update_todo",
+          todoId: "todo_contract",
+          dueDate: "2026-12-31",
+          quote: "追蹤合約用印進度改到 12 月 31 日",
+        },
+      ],
+    };
+    expect(classifyUpdateStatusCase(dueCase, goodDue, dueCase.text).verdict).toBe("correct");
+    const wrongDue = {
+      items: [{ ...goodDue.items[0], dueDate: "2027-01-01" }],
+    };
+    expect(classifyUpdateStatusCase(dueCase, wrongDue, dueCase.text).verdict).not.toBe("correct");
+    const missingDue = {
+      items: [{ kind: "update_todo", todoId: "todo_contract", quote: "追蹤合約用印進度改到 12 月 31 日" }],
+    };
+    expect(classifyUpdateStatusCase(dueCase, missingDue, dueCase.text).verdict).not.toBe("correct");
+    expect(describeDealUpdateItem(goodDue.items[0])).toContain("dueDate「2026-12-31」");
+    expect(describeDealUpdateItem(goodDue.items[0])).toContain("todo_contract");
+    const textOnly = { kind: "update_todo", todoId: "todo_quote", text: "寄給倉管主管", quote: "寄給倉管主管" };
+    expect(describeDealUpdateItem(textOnly)).toContain("text「寄給倉管主管」");
+    expect(describeDealUpdateItem(textOnly)).not.toContain("dueDate");
   });
 
   it("評分把 dueDate 納入比對：錯期限或漏期限不算對", () => {
@@ -66,10 +133,12 @@ describe("更新狀況真模型評測集（票 #224／#275）", () => {
           kind: expected.kind,
           ...(expected.targetId === undefined
             ? {}
-            : expected.kind === "close_todo"
+            : expected.kind === "close_todo" || expected.kind === "update_todo"
               ? { todoId: expected.targetId }
               : { factId: expected.targetId }),
-          ...(expected.kind === "close_todo" ? {} : { text: expected.textIncludes?.[0] ?? "待辦" }),
+          ...(expected.kind === "close_todo" || (expected.kind === "update_todo" && expected.textIncludes === undefined)
+            ? {}
+            : { text: expected.textIncludes?.[0] ?? "待辦" }),
           quote: expected.quoteIncludes?.[0] ?? "",
           ...(expected.dueDate === undefined || expected.dueDate === null || expected.dueDate === ""
             ? {}

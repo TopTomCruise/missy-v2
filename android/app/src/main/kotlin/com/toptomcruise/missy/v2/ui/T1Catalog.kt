@@ -252,6 +252,16 @@ internal fun catalogUi(id: T1StateId): T1Ui {
                 suggestedFacts = listOf(
                     DealUpdateItemView(DealUpdateItemKindUi.ADD_FACT, "暫緩", CATALOG_UPDATE_NOTE),
                 ),
+                updatedTodos = listOf(
+                    DealUpdateItemView(
+                        DealUpdateItemKindUi.UPDATE_TODO,
+                        "週五寄五店導入時程給林經理",
+                        CATALOG_UPDATE_NOTE,
+                        dueLabel = "12月25日（五）",
+                        newText = "下週一寄五店導入時程給林經理",
+                        previousDueLabel = "12月18日（五）",
+                    ),
+                ),
                 todos = todos,
                 closeTodoIds = setOf("todo_wudian_2"),
             )

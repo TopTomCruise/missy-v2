@@ -30,6 +30,7 @@ import com.toptomcruise.missy.v2.SegmentUploadResponse
 import com.toptomcruise.missy.v2.SourceAvailability
 import com.toptomcruise.missy.v2.Suggestion
 import com.toptomcruise.missy.v2.SuggestionState
+import com.toptomcruise.missy.v2.TodoAction
 import com.toptomcruise.missy.v2.TodoActionKind
 import com.toptomcruise.missy.v2.TodoCard
 import com.toptomcruise.missy.v2.TodoDueSource
@@ -329,6 +330,22 @@ class ContractVectorReplayTest {
         assertEquals("整理 POS 欄位對照表", todo.reminderTitle)
         assertEquals(TodoState.TODO_STATE_ADDED, todo.state)
         assertEquals(5, TodoActionKind.TODO_ACTION_KIND_COMPLETE.number)
+        assertEquals(6, TodoActionKind.TODO_ACTION_KIND_UPDATE_TEXT.number)
+        val textAction = parseOf<TodoAction>(
+            JSONObject()
+                .put(
+                    "mutation",
+                    JSONObject()
+                        .put("workspace_id", "ws_qinghe")
+                        .put("client_mutation_id", "cm_text")
+                        .put("entity_id", "todo_qinghe_2")
+                        .put("base_revision", "2"),
+                )
+                .put("kind", "TODO_ACTION_KIND_UPDATE_TEXT")
+                .put("text", "整理 POS 欄位對照表寄給林經理與倉管主管"),
+        )
+        assertEquals(TodoActionKind.TODO_ACTION_KIND_UPDATE_TEXT, textAction.kind)
+        assertEquals("整理 POS 欄位對照表寄給林經理與倉管主管", textAction.text)
         assertTrue(vector.getJSONObject("expect").getBoolean("unknown_field_ignored"))
 
         // 舊版 App 收到不認得的新欄位：忽略而不是整包失敗。
@@ -464,31 +481,53 @@ class ContractVectorReplayTest {
      * 票 #275：更新狀況新增待辦的向量跨端重放；舊版不認得 addTodo 這個 oneof 時只忽略該欄位，不閃退。
      */
     @Test
-    fun `deal-update-suggestion：add_todo 向量跨端一致，舊版忽略未知 oneof 不閃退`() {
+    fun `deal-update-suggestion：add_todo 與 update_todo（改內容與期限）向量跨端一致，舊版忽略未知 oneof 不閃退`() {
         val vector = vector("deal-update-suggestion.json")
         val suggestion = parseOf<DealUpdateSuggestion>(vector.getJSONObject("suggestion"))
-        assertEquals(4, suggestion.itemsCount)
+        assertEquals(5, suggestion.itemsCount)
         assertEquals(DealUpdateItem.ItemCase.ADD_TODO, suggestion.getItems(3).itemCase)
         val addTodo = suggestion.getItems(3).addTodo
         assertEquals("寄出新版型錄", addTodo.text)
         assertEquals("2026-12-30", addTodo.dueDate)
         assertEquals("12 月 30 日前寄出新版型錄", addTodo.quote)
+        assertEquals(DealUpdateItem.ItemCase.UPDATE_TODO, suggestion.getItems(4).itemCase)
+        val updateTodo = suggestion.getItems(4).updateTodo
+        assertEquals("todo_quote", updateTodo.todoId)
+        assertEquals("寄出第一階段正式報價單給陳協理", updateTodo.text)
+        assertEquals("2026-12-28", updateTodo.dueDate)
+        assertEquals("報價單改到 12 月 28 日前寄給陳協理", updateTodo.quote)
+        assertEquals(5, DealUpdateItem.ItemCase.UPDATE_TODO.number)
         val suggestionJson = JSONObject(ProtoJson.write(suggestion))
         val itemJson = suggestionJson.getJSONArray("items").getJSONObject(3).getJSONObject("addTodo")
         assertEquals("寄出新版型錄", itemJson.getString("text"))
         assertEquals("2026-12-30", itemJson.getString("dueDate"))
         assertEquals("12 月 30 日前寄出新版型錄", itemJson.getString("quote"))
+        val dueJson = suggestionJson.getJSONArray("items").getJSONObject(4).getJSONObject("updateTodo")
+        assertEquals(setOf("todoId", "text", "dueDate", "quote"), dueJson.keys().asSequence().toSet())
+        assertEquals("todo_quote", dueJson.getString("todoId"))
+        assertEquals("寄出第一階段正式報價單給陳協理", dueJson.getString("text"))
+        assertEquals("2026-12-28", dueJson.getString("dueDate"))
+        assertEquals("報價單改到 12 月 28 日前寄給陳協理", dueJson.getString("quote"))
 
         val applied = parseOf<DealUpdateApplyResult>(vector.getJSONObject("applyResult"))
-        assertEquals(4, applied.itemsCount)
+        assertEquals(5, applied.itemsCount)
         assertEquals(DealUpdateItem.ItemCase.ADD_TODO, applied.getItems(3).item.itemCase)
         assertEquals(true, applied.getItems(3).applied)
+        assertEquals(DealUpdateItem.ItemCase.UPDATE_TODO, applied.getItems(4).item.itemCase)
+        assertEquals(true, applied.getItems(4).applied)
         val created = applied.todosList.first { it.todoId == "todo_update_1" }
         assertEquals("寄出新版型錄", created.text)
         assertEquals("2026-12-30", created.due.dueDate)
         assertEquals(TodoState.TODO_STATE_ADDED, created.state)
         assertEquals(TodoDueState.TODO_DUE_STATE_FIXED, created.due.state)
         assertEquals(TodoDueSource.TODO_DUE_SOURCE_AGENT, created.due.source)
+        val updated = applied.todosList.first { it.todoId == "todo_quote" }
+        assertEquals("寄出第一階段正式報價單給陳協理", updated.text)
+        assertEquals("2026-12-28", updated.due.dueDate)
+        assertEquals(TodoState.TODO_STATE_ADDED, updated.state)
+        assertEquals(TodoDueState.TODO_DUE_STATE_FIXED, updated.due.state)
+        assertEquals(TodoDueSource.TODO_DUE_SOURCE_AGENT_FROM_USER_REPLY, updated.due.source)
+        assertEquals(2L, updated.revision)
 
         // 舊版 App 的 ProtoJson 用 ignoringUnknownFields：不認得的新 oneof 被忽略成 ITEM_NOT_SET，不拋例外。
         val legacyItem = parseOf<DealUpdateItem>(
