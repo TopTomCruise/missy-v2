@@ -590,6 +590,7 @@ class MissyRepository(
         brandCatalogRevision,
         factRevision,
         updateRevision,
+        deals?.unreadDeals ?: flowOf(emptySet<String>()),
         editor.onlineRevision,
         clockTick,
         online,
@@ -617,6 +618,7 @@ class MissyRepository(
                 todoSync = { todoId -> todoSync(todoId).takeIf { it != MutationSyncUi.Synced } },
                 updateOverlay = { dealId -> deals?.dealUpdateOverlay(dealId) },
                 statusUpdateRevision = rev,
+                dataState = { dealId -> deals?.dataState(dealId) ?: DealDataState.READY },
             )
         } while (updateRevision.value != rev)
         page

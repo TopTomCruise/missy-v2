@@ -521,6 +521,7 @@ data class DealSummaryView(
     val shortName: String,
     val facts: List<DealFactView>,
     val todos: List<DealTodoView>,
+    val data: com.toptomcruise.missy.v2.data.state.DealDataState = com.toptomcruise.missy.v2.data.state.DealDataState.READY,
 )
 
 data class DealChoiceView(

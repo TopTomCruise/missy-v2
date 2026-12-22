@@ -1,6 +1,7 @@
 package com.toptomcruise.missy.v2.ui
 
 import android.app.Application
+import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
@@ -384,6 +385,65 @@ class T15DealJourneyTest {
             DraftAssignmentStatus.DRAFT_ASSIGNMENT_STATUS_CONFIRMED.name,
             vault.draft("draft_u").assignmentStatus.name,
         )
+    }
+
+    // ---------------------------------------------------------------- 票 #337 快照還沒回來
+
+    @Test
+    fun 快照還沒回來時_品牌頁與案子頁不寫成沒有事實和待辦() {
+        seedTwoDeals()
+        val snapshots = CompletableDeferred<Unit>()
+        api.snapshotGate = snapshots
+        show()
+        presenter.openBrand(brandId)
+        awaitPresenter { presenter.ui.value.brandPage?.deals?.size == 2 }
+        waitForTag("deal-card-head:$dealA")
+
+        val card = normalizedTexts("deal-card:$dealA")
+        assertFalse("資料還在路上，卡片寫：$card", card.contains("還沒有事實"))
+        assertFalse("資料還在路上，卡片寫：$card", card.contains("還沒有待辦"))
+        compose.onAllNodes(tagMatcher("deal-data-loading")).onFirst().assertExists()
+
+        presenter.openDeal(dealA)
+        awaitPresenter { presenter.ui.value.dealPage?.dealId == dealA }
+        waitForTag("missy-screen:Deal")
+        compose.onAllNodes(hasText("還沒有事實")).assertCountEquals(0)
+
+        snapshots.complete(Unit)
+        waitForText("五店：第一階段展店範圍")
+        compose.onAllNodes(tagMatcher("deal-data-loading")).assertCountEquals(0)
+    }
+
+    @Test
+    fun 讀不到案子資料時_說沒讀到而不是沒有事實_之後讀到就換掉() {
+        seedTwoDeals()
+        api.offline = true
+        show()
+        presenter.openBrand(brandId)
+        awaitPresenter { presenter.ui.value.brandPage?.deals?.size == 2 }
+        waitForText("還沒讀到案子資料")
+
+        val card = normalizedTexts("deal-card:$dealA")
+        assertFalse(card, card.contains("還沒有事實"))
+        assertFalse(card, card.contains("還沒有待辦"))
+        compose.onAllNodes(tagMatcher("deal-data-loading")).assertCountEquals(0)
+
+        api.offline = false
+        runBlocking { deals.refreshBrand(brandId) }
+        waitForText("五店：第一階段展店範圍")
+        compose.onAllNodes(hasText("還沒讀到案子資料")).assertCountEquals(0)
+    }
+
+    @Test
+    fun 讀到了而案子本來就是空的_照舊寫還沒有() {
+        seedDeal(dealA, "五店擴點")
+        show()
+        presenter.openBrand(brandId)
+        awaitPresenter { presenter.ui.value.brandPage?.deals?.size == 1 }
+
+        waitForText("還沒有事實")
+        waitForText("還沒有待辦")
+        compose.onAllNodes(tagMatcher("deal-data-loading")).assertCountEquals(0)
     }
 
     // ---------------------------------------------------------------- 5. 品牌頁兩案

@@ -59,12 +59,14 @@ import com.toptomcruise.missy.v2.TodoState
 import com.toptomcruise.missy.v2.data.deal.DealAssignKind
 import com.toptomcruise.missy.v2.data.deal.DealShortNameRules
 import com.toptomcruise.missy.v2.designsystem.LocalMissyReducedMotion
+import com.toptomcruise.missy.v2.data.state.DealDataState
 import com.toptomcruise.missy.v2.designsystem.MissyBorders
 import com.toptomcruise.missy.v2.designsystem.MissyBottomSheet
 import com.toptomcruise.missy.v2.designsystem.MissyColors
 import com.toptomcruise.missy.v2.designsystem.MissyFoldContainer
 import com.toptomcruise.missy.v2.designsystem.MissyInPlaceSwap
 import com.toptomcruise.missy.v2.designsystem.MissyRadii
+import com.toptomcruise.missy.v2.designsystem.MissySkeletonCard
 import com.toptomcruise.missy.v2.designsystem.MissySizes
 import com.toptomcruise.missy.v2.designsystem.MissySpacing
 import com.toptomcruise.missy.v2.designsystem.MissyType
@@ -619,16 +621,32 @@ private fun DealNewPanel(
     }
 }
 
+/** 載入中放骨架卡；讀過沒讀到就照實說。 */
+@Composable
+private fun DealDataNotice(data: DealDataState) {
+    if (data == DealDataState.LOADING) {
+        MissySkeletonCard(contentDescription = "案子資料載入中", modifier = Modifier.testTag("deal-data-loading"))
+    } else {
+        Meta("還沒讀到案子資料")
+    }
+}
+
 @Composable
 fun DealSummaryRows(summary: DealSummaryView, showFacts: Boolean = true, showTodos: Boolean = true) {
-    if (showFacts) {
+    // 票 #337：雲端資料還沒讀到時，空的那一段不能寫成「還沒有」。
+    val ready = summary.data == DealDataState.READY
+    if (!ready && (!showFacts || summary.facts.isEmpty()) && (!showTodos || summary.todos.isEmpty())) {
+        DealDataNotice(summary.data)
+        return
+    }
+    if (showFacts && (ready || summary.facts.isNotEmpty())) {
         T1Text("最新事實", MissyType.label, MissyColors.textSecondary)
         if (summary.facts.isEmpty()) {
             Meta("還沒有事實")
         }
         summary.facts.forEach { fact -> FactCompactRow(fact) }
     }
-    if (showTodos) {
+    if (showTodos && (ready || summary.todos.isNotEmpty())) {
         T1Text("待辦", MissyType.label, MissyColors.textSecondary)
         if (summary.todos.isEmpty()) {
             Meta("還沒有待辦")
@@ -1018,7 +1036,7 @@ fun DealScreen(ui: T1Ui, actions: T1Actions) {
                     Modifier.padding(top = MissySpacing.x8),
                 )
                 if (deal.facts.isEmpty()) {
-                    Meta("還沒有事實")
+                    if (deal.data == DealDataState.READY) Meta("還沒有事實") else DealDataNotice(deal.data)
                 }
                 Column(
                     modifier = Modifier.fillMaxWidth(),

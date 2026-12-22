@@ -4189,6 +4189,7 @@ class T1Presenter(
         return DealSummaryView(
             dealId = summary.dealId,
             shortName = summary.shortName,
+            data = summary.data,
             facts = ordered,
             todos = summary.todos.map { todo ->
                 DealTodoView(

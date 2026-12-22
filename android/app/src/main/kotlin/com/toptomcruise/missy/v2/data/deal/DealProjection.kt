@@ -20,6 +20,7 @@ import com.toptomcruise.missy.v2.data.draft.OnlineActionPhase
 import com.toptomcruise.missy.v2.data.draft.TodoActionAvailability
 import com.toptomcruise.missy.v2.data.draft.timestampFromEpochMillis
 import com.toptomcruise.missy.v2.data.draft.toEpochMs
+import com.toptomcruise.missy.v2.data.state.DealDataState
 import com.toptomcruise.missy.v2.data.state.DealTodoCloseUi
 import com.toptomcruise.missy.v2.data.state.BrandDealGroupUi
 import com.toptomcruise.missy.v2.data.state.BrandPageUi
@@ -57,6 +58,7 @@ object DealProjection {
         todoSync: (String) -> MutationSyncUi? = { null },
         updateOverlay: (String) -> DealUpdateOverlay? = { null },
         statusUpdateRevision: Long = 0,
+        dataState: (String) -> DealDataState = { DealDataState.READY },
     ): BrandPageUi =
         BrandPageUi(
             brandId = brandId,
@@ -72,6 +74,7 @@ object DealProjection {
                 todoActions,
                 todoSync,
                 updateOverlay,
+                dataState,
             ),
             statusUpdateRevision = statusUpdateRevision,
         )
@@ -240,10 +243,11 @@ object DealProjection {
         todoActions: (String) -> TodoActionAvailability = { TodoActionAvailability.None },
         todoSync: (String) -> MutationSyncUi? = { null },
         updateOverlay: (String) -> DealUpdateOverlay? = { null },
+        dataState: (String) -> DealDataState = { DealDataState.READY },
     ): List<DealSummaryUi> {
         val deals = vault.dealsForBrand(brandId)
         val result = deals.map { deal ->
-            summaryOf(vault, brandId, deal.dealId, deal.shortName, nowMs, displayFact, factActions, factSync, displayTodo, todoActions, todoSync, updateOverlay)
+            summaryOf(vault, brandId, deal.dealId, deal.shortName, nowMs, displayFact, factActions, factSync, displayTodo, todoActions, todoSync, updateOverlay, dataState)
         }.toMutableList()
         // 草稿已歸到這個品牌、但案子清單快取還沒有它時，補一個暫存卡（例如離線開新案剛回執前）。
         val listed = deals.map { it.dealId }.toMutableSet()
@@ -290,7 +294,10 @@ object DealProjection {
         todoActions: (String) -> TodoActionAvailability = { TodoActionAvailability.None },
         todoSync: (String) -> MutationSyncUi? = { null },
         updateOverlay: (String) -> DealUpdateOverlay? = { null },
+        dataState: (String) -> DealDataState = { DealDataState.READY },
     ): DealSummaryUi {
+        // 狀態要在快照之前讀：反過來的話，兩次讀取之間快照落地會變成「讀到了」配空清單。
+        val data = dataState(dealId)
         // 先讀案子快照再讀本機表：套用交易提交後才讀到新快照時，後面本機列一定也已是新版，
         // 不會出現「新快照＋舊本機列」的混搭畫面（票 #297）。
         val snapshot = vault.dealSnapshot(dealId)
@@ -466,6 +473,7 @@ object DealProjection {
             facts = facts.values.toList(),
             todos = todos.values.toList(),
             updateSkipped = overlay?.skipped.orEmpty(),
+            data = data,
         )
     }
 

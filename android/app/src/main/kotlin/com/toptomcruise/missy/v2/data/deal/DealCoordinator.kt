@@ -1,5 +1,6 @@
 package com.toptomcruise.missy.v2.data.deal
 
+import com.toptomcruise.missy.v2.data.state.DealDataState
 import com.toptomcruise.missy.v2.AssignDraft
 import com.toptomcruise.missy.v2.AssignDraftBrand
 import com.toptomcruise.missy.v2.BrandAssignmentResult
@@ -1399,8 +1400,26 @@ class DealCoordinator(
         }
     }
 
+    // 票 #337：向雲端讀過但沒讀到的案子；再讀一次時先拿掉。
+    private val _unreadDeals = MutableStateFlow(emptySet<String>())
+    val unreadDeals: StateFlow<Set<String>> = _unreadDeals.asStateFlow()
+
+    /** 本機沒有快照、也還沒讀失敗的雲端案子，就是還在路上。 */
+    fun dataState(dealId: String): DealDataState = when {
+        vault.dealSnapshot(dealId) != null -> DealDataState.READY
+        // 只在本機的新案沒有雲端資料可等。
+        dealId.startsWith("local_") || dealId in vault.pendingDealIds() -> DealDataState.READY
+        dealId in _unreadDeals.value -> DealDataState.UNREAD
+        else -> DealDataState.LOADING
+    }
+
     suspend fun refreshBrand(brandId: String): Boolean {
-        if (!refreshDeals(brandId)) return false
+        val cached = vault.dealsForBrand(brandId).map { it.dealId }.toSet()
+        _unreadDeals.update { it - cached }
+        if (!refreshDeals(brandId)) {
+            _unreadDeals.update { it + cached }
+            return false
+        }
         val pending = vault.pendingDealIds()
         for (deal in vault.dealsForBrand(brandId)) {
             if (deal.dealId in pending) continue
@@ -1411,6 +1430,7 @@ class DealCoordinator(
                 throw cancelled
             } catch (_: Exception) {
                 // 單一案子的快照讀不到不影響其他案子；下次進品牌頁再補。
+                _unreadDeals.update { it + deal.dealId }
             }
         }
         return true
