@@ -108,6 +108,7 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -213,7 +214,7 @@ class T1JourneyTest {
         compose.waitUntil(5_000) { journey.vault.rememberedTerms().size == 1 }
 
         // 同一個詞再按一次或重送，走同一條人手動新增詞的路徑，詞表仍然只有一筆。
-        assertTrue(journey.repository.rememberTerm("青禾選品", "晴禾選品"))
+        assertNotNull(journey.repository.rememberTerm("青禾選品", "晴禾選品"))
         assertEquals(1, journey.vault.rememberedTerms().size)
         assertEquals("青禾選品", journey.vault.rememberedTerms().single().original)
     }
@@ -263,6 +264,95 @@ class T1JourneyTest {
             assertTrue("draft-terminology-suggestion-$size.png 沒有產生", File(out, "draft-terminology-suggestion-$size.png").isFile)
         }
         println("Terminology screenshots: ${out.absolutePath}")
+    }
+
+    /** 票 #307 第 1 點：先從處理頁看逐字稿，再開同一場草稿，逐字稿還在；按記住後卡片收起。 */
+    @Test
+    fun draftOpenedAfterTranscriptPageKeepsTranscriptAndCollapsesRememberedSuggestion() {
+        journey.seedReadyDraft()
+        journey.saveDraft(journey.draft.withTerminologySuggestion())
+        showJourney()
+        presenterState.value.openTranscript(journey.draft.recordingId)
+        compose.waitUntil(5_000) { presenterState.value.ui.value.transcript != null }
+        openSeededDraft()
+        waitForText("記住這個詞？")
+        compose.waitUntil(5_000) { presenterState.value.ui.value.draft?.transcript != null }
+        compose.onNodeWithTag("terminology-suggestion-remember:晴禾選品").performScrollTo().performClick()
+        compose.waitUntil(5_000) { compose.onAllNodes(hasText("記住這個詞？")).fetchSemanticsNodes().isEmpty() }
+    }
+
+    /** 票 #307 第 1 點：同一條路打開草稿，早就記住的詞不再問。 */
+    @Test
+    fun draftOpenedAfterTranscriptPageDoesNotAskRememberedWordAgain() {
+        journey.seedReadyDraft()
+        journey.vault.rememberTerm("青禾選品", "晴禾選品")
+        journey.saveDraft(journey.draft.withTerminologySuggestion())
+        showJourney()
+        presenterState.value.openTranscript(journey.draft.recordingId)
+        compose.waitUntil(5_000) { presenterState.value.ui.value.transcript != null }
+        openSeededDraft()
+        waitForText("客戶痛點明確")
+        compose.waitUntil(5_000) { compose.onAllNodes(hasText("記住這個詞？")).fetchSemanticsNodes().isEmpty() }
+    }
+
+    /** 票 #307 第 2 點：草稿卡「記住」後復原，同一個聽錯字的舊寫法要回來。 */
+    @Test
+    fun draftTerminologyRememberUndoRestoresOlderMappingOfSameHeardWord() {
+        journey.seedReadyDraft()
+        journey.vault.rememberTerm("青禾選品", "青和選品")
+        journey.saveDraft(journey.draft.withTerminologySuggestion())
+        showJourney()
+        openSeededDraft()
+        waitForText("記住這個詞？")
+        compose.onNodeWithTag("terminology-suggestion-remember:晴禾選品").performScrollTo().performClick()
+        compose.waitUntil(5_000) { journey.vault.rememberedTerms().singleOrNull()?.replacement == "晴禾選品" }
+        compose.onNode(hasText("復原") and hasClickAction()).performClick()
+        compose.waitForIdle()
+        assertEquals("青和選品", journey.vault.rememberedTerms().singleOrNull()?.replacement)
+    }
+
+    /** 票 #307 第 2 點：逐字稿頁改詞並記住後復原，走同一條路。 */
+    @Test
+    fun transcriptCorrectionUndoRestoresOlderMappingOfSameHeardWord() {
+        journey.seedReadyDraft()
+        val heard = journey.lines().first().text.take(2)
+        journey.vault.rememberTerm(heard, "舊寫法")
+        showJourney()
+        openSeededDraft(DraftTab.Transcript)
+        waitForText("修正用詞")
+        compose.onNode(hasText("修正用詞") and hasClickAction()).performScrollTo().performClick()
+        compose.waitUntilAtLeastOneExists(hasSetTextAction(), 5_000)
+        compose.onAllNodes(hasSetTextAction())[0].performTextReplacement(heard)
+        compose.onAllNodes(hasSetTextAction())[1].performTextReplacement("新寫法")
+        compose.onNode(hasText("記住這個詞") and hasClickAction()).performScrollTo().performClick()
+        compose.onNode(hasText("套用修正") and hasClickAction()).performClick()
+        compose.waitUntil(5_000) { journey.vault.rememberedTerms().singleOrNull()?.replacement == "新寫法" }
+        compose.onNode(hasText("復原") and hasClickAction()).performClick()
+        compose.waitForIdle()
+        assertEquals("舊寫法", journey.vault.rememberedTerms().singleOrNull()?.replacement)
+    }
+
+    /** 票 #307 第 2 點：詞表裡把一筆的聽錯字改成另一筆的，復原後兩筆都回原樣。 */
+    @Test
+    fun vocabEditUndoRestoresTheMappingItOverwrote() {
+        journey.seedReadyDraft()
+        journey.vault.rememberTerm("甲聽錯", "甲寫法")
+        journey.clock.now += 1_000
+        journey.vault.rememberTerm("乙聽錯", "乙寫法")
+        fun terms() = journey.vault.rememberedTerms().associate { it.original to it.replacement }
+        showJourney()
+        openSeededDraft(DraftTab.Transcript)
+        waitForText("修正用詞")
+        compose.onNode(hasText("Missy 記住的詞 2") and hasClickAction()).performScrollTo().performClick()
+        waitForText("乙寫法")
+        // 最近記住的排最前面：第一顆「修改」是乙。
+        compose.onAllNodes(hasText("修改") and hasClickAction())[0].performScrollTo().performClick()
+        compose.onNode(hasSetTextAction() and hasText("乙聽錯")).performScrollTo().performTextReplacement("甲聽錯")
+        compose.onNode(hasText("儲存") and hasClickAction()).performScrollTo().performClick()
+        compose.waitUntil(5_000) { terms() == mapOf("甲聽錯" to "乙寫法") }
+        compose.onNode(hasText("復原") and hasClickAction()).performClick()
+        compose.waitForIdle()
+        assertEquals(mapOf("甲聽錯" to "甲寫法", "乙聽錯" to "乙寫法"), terms())
     }
 
     private fun Draft.withTerminologySuggestion(

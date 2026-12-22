@@ -1207,6 +1207,51 @@ class DealTodoJourneyTest {
         assertEquals(listOf(1L, 2L), api.sentMutations.map { it.baseRevision })
     }
 
+    // ---------------- 票 #307 第 4 點：4 秒內換頁再回來改同一件
+
+    private fun leaveAndReopenThenEditAgain(typeBeforeFirstSend: Boolean) {
+        seedDeal(todos = listOf(todo("todo_a", "整理 POS 欄位對照表", "2026-12-14")))
+        showDealPage()
+        waitTag("todo-open:todo_a")
+        compose.onNodeWithTag("todo-open:todo_a").performClick()
+        waitTag("todo-edit-done:todo_a")
+        compose.onNode(hasSetTextAction()).performTextReplacement("第一次改好的內容")
+        compose.onNodeWithTag("todo-edit-done:todo_a").performClick()
+        waitText("第一次改好的內容")
+
+        presenter.backHome()
+        awaitPresenter { presenter.ui.value.screen == T1Screen.Home }
+        waitGoneTag("todo-open:todo_a")
+        presenter.openBrand(brandId)
+        awaitPresenter { presenter.ui.value.brandPage?.brandId == brandId }
+        presenter.openDeal(dealId)
+        waitTag("todo-open:todo_a")
+        compose.onNodeWithTag("todo-open:todo_a").performClick()
+        waitTag("todo-edit-done:todo_a")
+
+        if (typeBeforeFirstSend) compose.onNode(hasSetTextAction()).performTextReplacement("第二次改好的內容")
+        compose.waitForIdle()
+        sendFirstEdit()
+        if (!typeBeforeFirstSend) compose.onNode(hasSetTextAction()).performTextReplacement("第二次改好的內容")
+        compose.awaitEnabled("todo-edit-done:todo_a")
+        compose.onNodeWithTag("todo-edit-done:todo_a").performClick()
+        compose.waitForIdle()
+        clock.now += 4_000
+        runBlocking { repository.flushOnlineTodoActions() }
+
+        assertEquals(listOf(1L, 2L), api.sentMutations.map { it.baseRevision })
+    }
+
+    @Test
+    fun 案子頁改完換頁再回來先打字_第一筆送達後按完成不可被當成別處改過_LEAVE_TYPE() {
+        leaveAndReopenThenEditAgain(typeBeforeFirstSend = true)
+    }
+
+    @Test
+    fun 案子頁改完換頁再回來等第一筆送達才打字_按完成不可被當成別處改過_LEAVE_WAIT() {
+        leaveAndReopenThenEditAgain(typeBeforeFirstSend = false)
+    }
+
     // ---------------------------------------------------------------- 駕駛
 
     private fun showDealPage() {

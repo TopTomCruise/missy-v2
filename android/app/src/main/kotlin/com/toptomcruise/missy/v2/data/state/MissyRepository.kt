@@ -1350,6 +1350,9 @@ class MissyRepository(
     fun setTodoDraftText(todoId: String, text: String, baseRevision: Long, originalText: String) =
         editor.setTodoDraftText(todoId, text, baseRevision, originalText)
 
+    fun rebaseTodoEdit(todoId: String, baseRevision: Long, originalText: String): Pair<Long, String> =
+        editor.rebaseTodoEdit(todoId, baseRevision, originalText)
+
     /** 版本衝突停住的卡要先處理那一筆；其他被拒（例如看不懂期限）不擋新的動作。 */
     private fun todoStopped(todoId: String): Boolean =
         MutationSync.of(vault.legacyWritesForSyncEntity(todoId)).stopped
@@ -1806,15 +1809,24 @@ class MissyRepository(
     fun renameSpeaker(recordingId: String, speakerLabel: String, displayName: String) =
         vault.renameSpeaker(recordingId, speakerLabel, displayName)
 
-    /** 記住的詞上限沿用 v0：1,000 個，滿了就先不記住、只改這次。 */
-    fun rememberTerm(original: String, replacement: String): Boolean {
-        if (original.isBlank() || replacement.isBlank()) return false
-        if (vault.rememberedTerms().size >= MAX_TERMS) return false
-        vault.rememberTerm(original, replacement)
-        return true
+    /**
+     * 記住的詞上限沿用 v0：1,000 個，滿了就先不記住、只改這次（回 null）。
+     * 回傳的動作把這個聽錯字還原成按下前的寫法，原本沒有就刪掉。
+     */
+    fun rememberTerm(original: String, replacement: String): (() -> Unit)? {
+        if (original.isBlank() || replacement.isBlank()) return null
+        val key = original.trim()
+        val terms = vault.rememberedTerms()
+        if (terms.size >= MAX_TERMS) return null
+        val before = terms.firstOrNull { it.original == key }?.replacement
+        vault.rememberTerm(key, replacement)
+        return { if (before == null) vault.forgetTerm(key) else vault.rememberTerm(key, before) }
     }
 
     fun forgetTerm(original: String) = vault.forgetTerm(original)
+
+    fun rememberedWords(): Flow<Set<String>> =
+        vault.termsFlow().map { rows -> rows.mapTo(HashSet()) { it.replacement.trim() } }
 
     // ---------------------------------------------------------------- 來源面板（E1～E4）
 
