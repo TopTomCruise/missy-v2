@@ -75,6 +75,16 @@ export type ApplyChange =
       readonly dueDate: string | null;
       readonly dueAt: string | null;
       readonly occurredAt: string;
+    }
+  | {
+      readonly kind: "update_todo";
+      readonly index: number;
+      readonly todoId: string;
+      readonly text: string | null;
+      readonly dueDate: string | null;
+      readonly dueAt: string | null;
+      readonly revision: number;
+      readonly occurredAt: string;
     };
 
 export type DealUpdateApplyDecision =
@@ -202,6 +212,45 @@ export function decideDealUpdateApply(input: DecideDealUpdateApplyInput): DealUp
           quote: item.quote,
           dueDate: due?.dueDate ?? null,
           dueAt: due?.dueAt ?? null,
+          occurredAt: nowIso,
+        });
+        break;
+      }
+      case "update_todo": {
+        const target = todos.get(item.todoId);
+        if (target === undefined || target.dealId !== input.dealId) {
+          results.push(skipped(index, "target_not_in_deal"));
+          break;
+        }
+        if (target.finished || target.revision !== item.baseRevision) {
+          results.push(skipped(index, "target_changed"));
+          break;
+        }
+        let dueDate: string | null = null;
+        let dueAt: string | null = null;
+        if (item.dueDate !== undefined) {
+          const due = parseDueText(item.dueDate, input.timezone ?? DEAL_UPDATE_TIMEZONE);
+          if (due === null) {
+            results.push(skipped(index, "target_changed"));
+            break;
+          }
+          dueDate = due.dueDate ?? null;
+          dueAt = due.dueAt ?? null;
+        }
+        if (item.text === undefined && dueDate === null && dueAt === null) {
+          results.push(skipped(index, "target_changed"));
+          break;
+        }
+        todos.set(target.todoId, { ...target, revision: target.revision + 1 });
+        results.push({ index, applied: true, reason: null, previousFact: null });
+        changes.push({
+          kind: "update_todo",
+          index,
+          todoId: target.todoId,
+          text: item.text ?? null,
+          dueDate,
+          dueAt,
+          revision: target.revision + 1,
           occurredAt: nowIso,
         });
         break;

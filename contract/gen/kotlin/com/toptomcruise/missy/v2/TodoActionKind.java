@@ -55,6 +55,14 @@ public enum TodoActionKind
    * <code>TODO_ACTION_KIND_COMPLETE = 5;</code>
    */
   TODO_ACTION_KIND_COMPLETE(5),
+  /**
+   * <pre>
+   * 改待辦文字內容（票 #285／#295）；跟更新狀況 update_todo 套用共用同一條雲端更新路徑與這條路由。
+   * </pre>
+   *
+   * <code>TODO_ACTION_KIND_UPDATE_TEXT = 6;</code>
+   */
+  TODO_ACTION_KIND_UPDATE_TEXT(6),
   UNRECOGNIZED(-1),
   ;
 
@@ -111,6 +119,14 @@ public enum TodoActionKind
    * <code>TODO_ACTION_KIND_COMPLETE = 5;</code>
    */
   public static final int TODO_ACTION_KIND_COMPLETE_VALUE = 5;
+  /**
+   * <pre>
+   * 改待辦文字內容（票 #285／#295）；跟更新狀況 update_todo 套用共用同一條雲端更新路徑與這條路由。
+   * </pre>
+   *
+   * <code>TODO_ACTION_KIND_UPDATE_TEXT = 6;</code>
+   */
+  public static final int TODO_ACTION_KIND_UPDATE_TEXT_VALUE = 6;
 
 
   public final int getNumber() {
@@ -143,6 +159,7 @@ public enum TodoActionKind
       case 3: return TODO_ACTION_KIND_REMOVE;
       case 4: return TODO_ACTION_KIND_REPLY;
       case 5: return TODO_ACTION_KIND_COMPLETE;
+      case 6: return TODO_ACTION_KIND_UPDATE_TEXT;
       default: return null;
     }
   }

@@ -253,6 +253,33 @@ public object TodoActionKt {
     public fun clearTimezone() {
       _builder.clearTimezone()
     }
+
+    /**
+     * ```
+     * UPDATE_TEXT 才用：新的待辦內容（1–120 字；模型截短時 120 字加「…」，最多 121 字）；
+     * 只改文字，不改期限、狀態或來源。
+     * ```
+     *
+     * `string text = 8 [json_name = "text"];`
+     */
+    public var text: kotlin.String
+      @kotlin.jvm.JvmName("getText")
+        get() = _builder.text
+      @kotlin.jvm.JvmName("setText")
+        set(value) {
+        _builder.text = value
+      }
+    /**
+     * ```
+     * UPDATE_TEXT 才用：新的待辦內容（1–120 字；模型截短時 120 字加「…」，最多 121 字）；
+     * 只改文字，不改期限、狀態或來源。
+     * ```
+     *
+     * `string text = 8 [json_name = "text"];`
+     */
+    public fun clearText() {
+      _builder.clearText()
+    }
   }
 }
 @kotlin.jvm.JvmSynthetic
