@@ -610,6 +610,7 @@ selectAllProcessingStates:
 SELECT * FROM processing_state ORDER BY updated_at DESC;
 
 -- 本機聯絡人（票 #191）：只存在每個帳號自己的 Vault；品牌只用 id 連，不用名稱。
+-- 票 #291：雲端欄位與同步狀態另存，電話與其他本機欄位永遠留在手機。
 CREATE TABLE contact (
   contact_id TEXT NOT NULL PRIMARY KEY,
   name TEXT NOT NULL,
@@ -620,16 +621,29 @@ CREATE TABLE contact (
   email TEXT,
   company TEXT,
   title TEXT,
-  tax_id TEXT
+  tax_id TEXT,
+  cloud_contact_id TEXT,
+  cloud_revision INTEGER NOT NULL DEFAULT 0,
+  cloud_sync_problem TEXT
 );
 
+CREATE UNIQUE INDEX contact_cloud_contact_id ON contact(cloud_contact_id);
+
 insertContact:
-INSERT INTO contact(contact_id, name, phone, company_phone, phone_extension, line_name, email, company, title, tax_id)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+INSERT INTO contact(contact_id, name, phone, company_phone, phone_extension, line_name, email, company, title, tax_id,
+  cloud_contact_id, cloud_revision, cloud_sync_problem)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
 
 updateContact:
 UPDATE contact SET name = ?, phone = ?, company_phone = ?, phone_extension = ?, line_name = ?, email = ?,
   company = ?, title = ?, tax_id = ? WHERE contact_id = ?;
+
+-- 背景 Pull 只換雲端欄位（name、email、title、品牌、版本），本機電話與其他欄位不動。
+updateContactCloud:
+UPDATE contact SET name = ?, email = ?, title = ?, cloud_revision = ?, cloud_sync_problem = ? WHERE contact_id = ?;
+
+selectContactByCloudId:
+SELECT * FROM contact WHERE cloud_contact_id = ?;
 
 CREATE TABLE contact_origin (
   contact_id TEXT NOT NULL PRIMARY KEY,

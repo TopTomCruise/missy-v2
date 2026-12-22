@@ -246,13 +246,13 @@
     },
     {
       "action": "contact.create",
-      "ai": "planned",
-      "reason": "聯絡人目前只存手機，AI 與雲端讀不到（#284 聯絡人上雲）。",
-      "ticket": "#284",
+      "ai": "supported",
+      "evidence": "POST /v1/contacts 建立雲端聯絡人（只存品牌、稱呼、Email 與職稱，電話不上雲）；GET /v1/contacts 供跨手機 Pull 與後續模型讀取。",
       "sources": [
         "android:T1Actions.saveContact",
         "android:T1Actions.rememberCallContact",
-        "android:ContactEditorController.save"
+        "android:ContactEditorController.save",
+        "cloud:POST /v1/contacts"
       ]
     },
     {

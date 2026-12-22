@@ -1109,6 +1109,20 @@ export function createApp(overrides: Partial<AppDeps> = {}): Hono<AppEnv> {
     return jsonResponse(JSON.parse(draft), 200);
   });
 
+  // ---------------------------------------------------------------- 聯絡人（票 #291）
+
+  registerRoute(app, { method: "GET", path: "/v1/contacts", name: "contact_list" }, async (c) => {
+    const contacts = await durableObject(c).listContacts(workspace(c));
+    return jsonResponse(JSON.parse(contacts), 200);
+  });
+
+  /** 新增可上雲聯絡人：201 新建、200 重放（同 client_mutation_id）或 Email 重複衝突。 */
+  registerRoute(app, { method: "POST", path: "/v1/contacts", name: "contact_create" }, async (c) => {
+    const raw = await bodyText(c);
+    const outcome = await durableObject(c).createContact(workspace(c), raw);
+    return jsonResponse(JSON.parse(outcome.resultJson), outcome.created ? 201 : 200);
+  });
+
   // ---------------------------------------------------------------- 品牌
 
   registerRoute(app, { method: "GET", path: "/v1/brands", name: "brand_list" }, async (c) => {

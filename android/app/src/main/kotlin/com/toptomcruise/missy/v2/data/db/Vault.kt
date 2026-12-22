@@ -34,6 +34,7 @@ import com.toptomcruise.missy.v2.data.draft.toEpochMs
 import com.toptomcruise.missy.v2.data.judgement.CallJudgementOutcome
 import com.toptomcruise.missy.v2.data.judgement.CallJudgementRecord
 import com.toptomcruise.missy.v2.data.contact.Contact
+import com.toptomcruise.missy.v2.data.contact.CloudContact
 import com.toptomcruise.missy.v2.data.contact.ContactBrandMatch
 import com.toptomcruise.missy.v2.data.contact.ContactDraft
 import com.toptomcruise.missy.v2.data.contact.ContactMatcher
@@ -778,6 +779,9 @@ class Vault(
                 company = normalized.company,
                 title = normalized.title,
                 tax_id = normalized.taxId,
+                cloud_contact_id = normalized.cloudContactId,
+                cloud_revision = normalized.cloudRevision,
+                cloud_sync_problem = normalized.cloudSyncProblem,
             )
             q.insertContactOrigin(id, normalized.origin.name)
             normalized.brandIds.forEach { brandId -> q.insertContactBrand(id, brandId) }
@@ -833,6 +837,9 @@ class Vault(
             title = contact.title,
             taxId = contact.taxId,
             origin = contact.origin,
+            cloudContactId = contact.cloudContactId,
+            cloudRevision = contact.cloudRevision,
+            cloudSyncProblem = contact.cloudSyncProblem,
         )
         val normalized = normalizeContactDraft(draft) ?: return invalidContact(draft)
         return q.transactionWithResult {
@@ -853,6 +860,9 @@ class Vault(
                 company = normalized.company,
                 title = normalized.title,
                 tax_id = normalized.taxId,
+                cloud_contact_id = normalized.cloudContactId,
+                cloud_revision = normalized.cloudRevision,
+                cloud_sync_problem = normalized.cloudSyncProblem,
             )
             q.insertContactOrigin(contact.id, normalized.origin.name)
             normalized.brandIds.forEach { brandId -> q.insertContactBrand(contact.id, brandId) }
@@ -862,6 +872,76 @@ class Vault(
 
     fun contact(contactId: String): Contact? =
         q.selectContact(contactId).executeAsOneOrNull()?.toContact()
+
+    fun contactByCloudId(cloudContactId: String): Contact? =
+        q.selectContactByCloudId(cloudContactId).executeAsOneOrNull()?.toContact()
+
+    /** Pull 合併（#291）：同一本機交易；已配對只換雲端欄位，保留電話等本機欄位與 origin。 */
+    fun mergeCloudContacts(
+        clouds: List<CloudContact>,
+        heldCloudIds: Set<String> = emptySet(),
+        removeMissing: Boolean = true,
+    ): Boolean = q.transactionWithResult {
+        var changed = false
+        val before = q.selectAllContacts().executeAsList()
+        val matched = before.mapNotNull { row -> row.cloud_contact_id?.let { it to row } }.toMap()
+        val activeCloudIds = clouds.map { it.contactId }.toSet()
+        for (cloud in clouds) {
+            val name = cloud.name.trim()
+            val email = cleanText(cloud.email)?.lowercase(java.util.Locale.ROOT)
+            val title = cleanText(cloud.title)
+            val brands = cloud.brandIds.map(String::trim).filter(String::isNotEmpty).distinct().sorted()
+            val existing = matched[cloud.contactId]
+            if (existing != null) {
+                val currentBrands = q.selectContactBrandIds(existing.contact_id).executeAsList()
+                val needsUpdate = existing.name != name || existing.email != email || existing.title != title ||
+                    existing.cloud_revision != cloud.revision || existing.cloud_sync_problem != null || currentBrands != brands
+                if (needsUpdate) {
+                    q.updateContactCloud(
+                        name = name,
+                        email = email,
+                        title = title,
+                        cloud_revision = cloud.revision,
+                        cloud_sync_problem = null,
+                        contact_id = existing.contact_id,
+                    )
+                    q.deleteContactBrands(existing.contact_id)
+                    brands.forEach { brandId -> q.insertContactBrand(existing.contact_id, brandId) }
+                    changed = true
+                }
+            } else {
+                val id = "ct_${java.util.UUID.randomUUID()}"
+                q.insertContact(
+                    contact_id = id,
+                    name = name,
+                    phone = null,
+                    company_phone = null,
+                    phone_extension = null,
+                    line_name = null,
+                    email = email,
+                    company = null,
+                    title = title,
+                    tax_id = null,
+                    cloud_contact_id = cloud.contactId,
+                    cloud_revision = cloud.revision,
+                    cloud_sync_problem = null,
+                )
+                q.insertContactOrigin(id, ContactOrigin.MANUAL.name)
+                brands.forEach { brandId -> q.insertContactBrand(id, brandId) }
+                changed = true
+            }
+        }
+        if (!removeMissing) return@transactionWithResult changed
+        for (row in before) {
+            val cloudId = row.cloud_contact_id ?: continue
+            if (cloudId in activeCloudIds || cloudId in heldCloudIds) continue
+            q.deleteContactBrands(row.contact_id)
+            q.deleteContactOrigin(row.contact_id)
+            q.deleteContact(row.contact_id)
+            changed = true
+        }
+        changed
+    }
 
     fun allContacts(): List<Contact> =
         q.selectAllContacts().executeAsList().map { it.toContact() }
@@ -894,6 +974,9 @@ class Vault(
         origin = q.selectContactOrigin(contact_id).executeAsOneOrNull()
             ?.let { raw -> ContactOrigin.entries.firstOrNull { it.name == raw } }
             ?: ContactOrigin.MANUAL,
+        cloudContactId = cloud_contact_id,
+        cloudRevision = cloud_revision,
+        cloudSyncProblem = cloud_sync_problem,
     )
 
     private fun findDuplicateContact(candidate: ContactDraft, excludingId: String?): Contact? {
@@ -932,6 +1015,9 @@ class Vault(
             title = cleanText(draft.title),
             taxId = cleanText(draft.taxId),
             origin = draft.origin,
+            cloudContactId = cleanText(draft.cloudContactId),
+            cloudRevision = draft.cloudRevision,
+            cloudSyncProblem = cleanText(draft.cloudSyncProblem),
         )
     }
 

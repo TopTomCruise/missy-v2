@@ -7,6 +7,9 @@ import com.toptomcruise.missy.v2.CallJudgementResponse
 import com.toptomcruise.missy.v2.CalendarEventJudgementRequest
 import com.toptomcruise.missy.v2.CalendarEventJudgementResponse
 import com.toptomcruise.missy.v2.CreateBrandRequest
+import com.toptomcruise.missy.v2.ContactList
+import com.toptomcruise.missy.v2.ContactMutationResult
+import com.toptomcruise.missy.v2.CreateContact
 import com.toptomcruise.missy.v2.BrandFactMutationResult
 import com.toptomcruise.missy.v2.DealList
 import com.toptomcruise.missy.v2.DealMutationResult
@@ -116,6 +119,13 @@ interface CloudApi {
     /** `POST /v1/brands`：單獨建立品牌；同一個 request_id 重送回同一個品牌、不多建。 */
     suspend fun createBrand(requestId: String, displayName: String): Brand =
         throw ApiException("unsupported_action", 400, "這個版本還不能新增品牌")
+
+    /** `GET /v1/contacts`：這個帳號的活躍聯絡人（只含品牌、稱呼、Email、職稱）。 */
+    suspend fun listContacts(): ContactList = ContactList.getDefaultInstance()
+
+    /** `POST /v1/contacts`：新增可上雲聯絡人；同一個 client_mutation_id 重送回同一份結果。 */
+    suspend fun createContact(request: CreateContact): ContactMutationResult =
+        throw ApiException("unsupported_action", 400, "這個版本還不能新增聯絡人")
 
     suspend fun dealSnapshot(dealId: String): DealSnapshot =
         throw ApiException("not_found", 404, "找不到這個案子")
@@ -343,6 +353,18 @@ class ApiClient(
         )
         val response = execute(request("/v1/brands").post(body.toRequestBody(jsonMedia)))
         Brand.newBuilder().also { ProtoJson.parseInto(response, it) }.build()
+    }
+
+    override suspend fun listContacts(): ContactList = withContext(Dispatchers.IO) {
+        val response = execute(request("/v1/contacts").get())
+        ContactList.newBuilder().also { ProtoJson.parseInto(response, it) }.build()
+    }
+
+    override suspend fun createContact(request: CreateContact): ContactMutationResult = withContext(Dispatchers.IO) {
+        val response = execute(
+            request("/v1/contacts").post(ProtoJson.write(request).toRequestBody(jsonMedia)),
+        )
+        ContactMutationResult.newBuilder().also { ProtoJson.parseInto(response, it) }.build()
     }
 
     override suspend fun dealSnapshot(dealId: String): DealSnapshot = withContext(Dispatchers.IO) {

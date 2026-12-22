@@ -22,7 +22,7 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
-/** 票 #257：待錄只多用既有的 local_setting，不升版、也不動既有資料；票 #246 升到第 11 版、票 #232 升到第 12 版。 */
+/** 票 #257：待錄只多用既有的 local_setting，不升版、也不動既有資料；票 #246 升到第 11 版、票 #232 升到第 12 版、票 #291 升到第 13 版。 */
 class ArmedVaultUpgradeTest {
     private val clock = FixedClock(1_700_000_000_000L)
     private val taipei = ZoneId.of("Asia/Taipei")
@@ -61,7 +61,7 @@ class ArmedVaultUpgradeTest {
         )
         val event = CalendarEvent("work", "ev1", 0, "升級前的行程", started + 1_000, started + 2_000, false)
         CalendarStore(vault).saveSuccess(mapOf("work" to CalendarSourceIdentity("tom@example.invalid", "com.google", null)), emptyList(), listOf(event), started)
-        assertEquals(12, MissyDatabase.Schema.version, "目前最新版是第 12 版（票 #232 的通話配對表）")
+        assertEquals(13, MissyDatabase.Schema.version, "目前最新版是第 13 版（票 #291 的聯絡人雲端欄位）")
 
         // 模擬舊的第 8 版資料庫升級到現在版本（8→11 遷移後既有資料不變）。
         driver.execute(null, "PRAGMA user_version = 8", 0)

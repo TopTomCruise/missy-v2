@@ -605,6 +605,8 @@ data class ContactEditorView(
     val dirty: Boolean = false,
     val leaveConfirm: Boolean = false,
     val scan: CardScanView? = null,
+    /** 新增時固定的 client_mutation_id：重試沿用同一個，雲端才不會建第二筆。 */
+    val cloudMutationId: String = "",
 ) {
     val isAdd: Boolean get() = contactId == null
 }

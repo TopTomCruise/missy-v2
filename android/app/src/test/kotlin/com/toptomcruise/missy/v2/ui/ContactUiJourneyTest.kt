@@ -50,6 +50,7 @@ import com.toptomcruise.missy.v2.data.draft.DraftEditor
 import com.toptomcruise.missy.v2.data.draft.LegacyWriteDrain
 import com.toptomcruise.missy.v2.data.draft.UndoWindow
 import com.toptomcruise.missy.v2.data.draft.timestampFromEpochMillis
+import com.toptomcruise.missy.v2.data.net.ProtoJson
 import com.toptomcruise.missy.v2.data.platform.NetworkMonitor
 import com.toptomcruise.missy.v2.data.recording.RecorderState
 import com.toptomcruise.missy.v2.data.recording.RecordingRecovery
@@ -719,7 +720,7 @@ class ContactUiJourneyTest {
     // ---------------------------------------------------------------- 9. 離線與隱私
 
     @Test
-    fun 斷網也能新增修改刪除_雲端不收到聯絡人內容() {
+    fun 斷網新增留表單可重試_修改刪除照舊本機且電話不上雲() {
         seedDeal(dealId, brandId, "晴禾選品", "五店擴點")
         ShadowLog.clear()
         network.setOnline(false)
@@ -732,11 +733,27 @@ class ContactUiJourneyTest {
         field(1).performTextReplacement("0912-333-444")
         field(3).performTextReplacement("offline@example.com")
         clickTag("contact-save")
+        awaitTag("contact-save-failed")
+        assertTrue(textExists("沒有網路，連上後再試"))
+        assertTrue("打的字還在", editableTexts().contains("離線王"))
+        assertTrue("表單還在", presenter.ui.value.contactEditor != null)
+        assertTrue("斷網不寫本機", vault.allContacts().isEmpty())
+        assertTrue("斷網不送雲端", api.contactCreateCalls.isEmpty())
+
+        network.setOnline(true)
+        awaitPresenter { presenter.ui.value.sync.online }
+        clickTag("contact-save")
         awaitPresenter { presenter.ui.value.contactEditor == null }
         val created = vault.allContacts().single()
         assertEquals("離線王", created.name)
+        assertEquals("contact_fake_1", created.cloudContactId)
+        val sent = ProtoJson.write(api.contactCreateCalls.single().request)
+        assertTrue("新增雲端只送姓名 Email 品牌職稱", sent.contains("offline@example.com"))
+        assertFalse("電話不上雲", sent.contains("0912-333-444"))
 
-        // 修改
+        // 修改與刪除在 #292 之前維持本機：離線也成功、不打雲端。
+        network.setOnline(false)
+        awaitPresenter { !presenter.ui.value.sync.online }
         awaitTag("contact-card:${created.id}")
         clickTag("contact-card:${created.id}")
         awaitText("編輯聯絡人")
@@ -744,15 +761,13 @@ class ContactUiJourneyTest {
         clickTag("contact-save")
         awaitPresenter { presenter.ui.value.contactEditor == null }
         assertEquals("離線王改", vault.contact(created.id)!!.name)
-
-        // 刪除
         awaitTag("contact-card:${created.id}")
         clickTag("contact-card:${created.id}")
         awaitText("編輯聯絡人")
         clickTag("contact-delete")
         awaitPresenter { presenter.ui.value.contactEditor == null }
         assertNull("離線也能刪除", vault.contact(created.id))
-        assertTrue("聯絡人操作不送雲端", api.sentMutations.isEmpty())
+        assertEquals("修改刪除不打雲端", 1, api.contactCreateCalls.size)
         assertTrue("不上傳", api.uploads.isEmpty())
         assertTrue("不建草稿", api.draftCalls.isEmpty())
         val logs = ShadowLog.getLogs().map { it.msg.orEmpty() + " " + it.throwable?.toString().orEmpty() }
@@ -2483,7 +2498,7 @@ class ContactUiJourneyTest {
     }
 
     @Test
-    fun 沒網路選了新品牌不能存照實說且內容保留_選既有品牌照常存() {
+    fun 沒網路新增都不能存照實說且內容保留_連線後既有與新品牌都存好() {
         seedDeal(dealId, brandId, "晴禾選品", "五店擴點")
         openDeal()
         awaitTag("contact-add")
@@ -2503,7 +2518,7 @@ class ContactUiJourneyTest {
         assertTrue("不送雲端建品牌", api.brandCreateCalls.isEmpty())
         assertTrue("不存聯絡人", vault.allContacts().isEmpty())
 
-        // 放棄這次新品牌，改選既有品牌：照現有離線行為存，不碰雲端直接成功。
+        // 放棄這次新品牌，改選既有品牌：新增有姓名或 Email 仍要連網，離線一樣留表單。
         clickTag("contact-cancel")
         awaitTag("contact-leave-discard")
         clickTag("contact-leave-discard")
@@ -2515,15 +2530,20 @@ class ContactUiJourneyTest {
         field(0).performTextReplacement("離線既有品牌")
         field(1).performTextReplacement("0912-333-666")
         clickTag("contact-save")
-        awaitPresenter { presenter.ui.value.contactEditor == null }
-        val offlineSaved = vault.allContacts().single()
-        assertEquals("離線既有品牌", offlineSaved.name)
-        assertEquals(listOf(brandId), offlineSaved.brandIds)
-        assertTrue("既有品牌離線儲存不碰雲端", api.brandCreateCalls.isEmpty())
-
-        // 連回來再存新品牌：同一份表單內容已在前一步存好；新的一次可成功建立。
+        awaitTag("contact-save-failed")
+        assertTrue(textExists("沒有網路，連上後再試"))
+        assertTrue("既有品牌離線也不寫本機", vault.allContacts().isEmpty())
+        assertTrue("既有品牌離線不送雲端", api.contactCreateCalls.isEmpty())
         network.setOnline(true)
         awaitPresenter { presenter.ui.value.sync.online }
+        clickTag("contact-save")
+        awaitPresenter { presenter.ui.value.contactEditor == null }
+        val onlineSaved = vault.allContacts().single()
+        assertEquals("離線既有品牌", onlineSaved.name)
+        assertEquals(listOf(brandId), onlineSaved.brandIds)
+        assertTrue("既有品牌沒有建新品牌", api.brandCreateCalls.isEmpty())
+
+        // 連回來再存新品牌：先建品牌再建聯絡人，兩個都上雲。
         openDeal()
         awaitTag("contact-add")
         clickTag("contact-add")
