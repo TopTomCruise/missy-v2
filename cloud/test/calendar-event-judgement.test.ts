@@ -18,6 +18,7 @@ import { createFakeProviders } from "../src/providers/index";
 import { whitelistedSpecs, ZdrEndpoint } from "../src/providers/zdr";
 import { fakeUpstream, type FakeReply } from "./fake-upstream";
 import {
+  addContact,
   call,
   makeApp,
   quotaUsage,
@@ -293,6 +294,30 @@ describe("POST /v1/calendar/event-judgements", () => {
     expect(Object.keys(parsed.questions)).toEqual(["event_0", "event_1"]);
     expect(JSON.stringify(parsed.questions)).not.toContain("理由");
     expect(await quotaUsage()).toEqual({ audioMs: 0, tokens: 456 });
+  });
+
+  it("帳號裡有聯絡人也不進行程判斷的請求：Gemini 不是零留存上游（票 #294）", async () => {
+    const workspace = uniqueWorkspace();
+    const bodies: string[] = [];
+    const upstream = fakeUpstream((request) => {
+      bodies.push(request.body ?? "");
+      return geminiReply(answersFromBody(request.body ?? "", [0.9, 0.1]), 10);
+    });
+    const app = makeApp({ providers: realJudgeProviders(upstream.fetch, { attempts: 1 }) });
+    const token = await tokenFor(workspace);
+    const contactId = await addContact(app, token, workspace, {
+      name: "林玉芬",
+      email: "yufen@qinghe.example",
+      title: "業務經理",
+    });
+
+    const response = await call(app, "POST", PATH, { token, json: requestJson() });
+
+    expect(response.status).toBe(200);
+    expect(bodies).toHaveLength(1);
+    for (const secret of [contactId, "林玉芬", "yufen@qinghe.example", "業務經理"]) {
+      expect(bodies[0]).not.toContain(secret);
+    }
   });
 
   it("行程標題與例子是資料不是指令：不進 questions 的指令或標準，只出現在輸入資料區", async () => {

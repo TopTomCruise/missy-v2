@@ -91,7 +91,7 @@
     {
       "action": "draft.generate",
       "ai": "supported",
-      "evidence": "DRAFT_SYSTEM（cloud/src/draftProtocol.ts）產生摘要、待辦、信稿、案情與 MEDDIC；POST /v1/recordings/:recordingId/draft 儲存草稿。",
+      "evidence": "DRAFT_SYSTEM（cloud/src/draftProtocol.ts）產生摘要、待辦、信稿、案情與 MEDDIC；信稿收件人由模型指聯絡人 contactId、雲端查表填姓名與 Email；POST /v1/recordings/:recordingId/draft 儲存草稿。",
       "sources": [
         "android:T1Actions.retryProcessing",
         "cloud:POST /v1/recordings/:recordingId/draft"
@@ -251,7 +251,7 @@
     {
       "action": "contact.create",
       "ai": "supported",
-      "evidence": "POST /v1/contacts 建立雲端聯絡人（只存品牌、稱呼、Email 與職稱，電話不上雲）；GET /v1/contacts 供跨手機 Pull 與後續模型讀取。",
+      "evidence": "POST /v1/contacts 建立雲端聯絡人（只存品牌、稱呼、Email 與職稱，電話不上雲）；GET /v1/contacts 供跨手機 Pull；會後草稿讀同一批聯絡人填收件人。",
       "sources": [
         "android:T1Actions.saveContact",
         "android:T1Actions.rememberCallContact",

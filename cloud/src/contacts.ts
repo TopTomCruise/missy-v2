@@ -1,4 +1,5 @@
 import type { ContactState } from "../../contract/gen/ts/missy/v2/contact_pb.js";
+import type { PlanContact } from "./draftProtocol";
 
 /** 聯絡人純決策：只收品牌、稱呼、Email、職稱；資料庫與租戶留在 WorkspaceDO。 */
 export const MAX_CONTACT_NAME_CHARS = 80;
@@ -10,14 +11,8 @@ export interface ContactWriteInput {
   readonly email: string;
   readonly title: string;
 }
-/** 給日後模型（#294）挑收件人用的候選形狀；這裡先守著它永遠不含本機欄位。 */
-export interface ContactCandidate {
-  readonly contactId: string;
-  readonly brandIds: readonly string[];
-  readonly name: string;
-  readonly email: string;
-  readonly title: string;
-}
+/** 給會後草稿模型（#294）挑收件人的候選形狀；型別測試守著它永遠不含本機欄位。 */
+export type ContactCandidate = PlanContact;
 export type ContactInputProblem =
   | "name_or_email_required"
   | "name_too_long"

@@ -9,12 +9,15 @@
  * 用法：
  *   OPENKODO_API_KEY=... node cloud/scripts/draftEval.mjs meeting.json [--show] [--source phone_call]
  * meeting.json 可帶 remembered_terms（已記住的詞，只帶詞本身）讓模型不要重複建議。
+ * 也可帶 contacts（票 #294：contact_id、brand_ids、name、title、email）、brand_id（手機指定的品牌）
+ * 與 expect_to_emails（會後 email 收件人查表後應該有哪些 Email；空陣列＝一個都不該有）。
  *
  * 金鑰只從環境變數讀，不寫入任何輸出。worker 不應執行這支腳本，也不應讀取金鑰。
  */
 import { readFile } from "node:fs/promises";
 import process from "node:process";
 
+import { resolveDraftRecipients, selectDraftContacts } from "../src/draftContacts.ts";
 import {
   buildDraftUserMessage,
   draftSystemPrompt,
@@ -76,7 +79,48 @@ function readTranscript(document) {
     ...readBrands(root),
     ...readDeals(root),
     ...readRememberedTerms(root),
+    ...readContacts(root),
   };
+}
+
+function readContacts(root) {
+  const raw = root["contacts"] ?? [];
+  if (!Array.isArray(raw)) throw new Error("contacts 必須是陣列");
+  const expected = root["expect_to_emails"];
+  if (expected !== undefined && !Array.isArray(expected)) throw new Error("expect_to_emails 必須是陣列");
+  return {
+    requestedBrandId: typeof root["brand_id"] === "string" ? root["brand_id"] : null,
+    expectToEmails: expected ?? null,
+    contacts: raw.map((item, index) => {
+      const contact = asObject(item);
+      const contactId = contact?.["contact_id"];
+      const brandIds = contact?.["brand_ids"];
+      if (typeof contactId !== "string" || !Array.isArray(brandIds)) {
+        throw new Error(`contacts[${index}] 需要 contact_id 與 brand_ids`);
+      }
+      return {
+        contactId,
+        brandIds,
+        name: contact["name"] ?? "",
+        email: contact["email"] ?? "",
+        title: contact["title"] ?? "",
+      };
+    }),
+  };
+}
+
+/** 和正式路徑同一步：只用最後定下那個品牌的聯絡人查表。 */
+function resolvedLetters(plan, contacts, brandId) {
+  const ofBrand = new Map(
+    contacts.filter((contact) => contact.brandIds.includes(brandId)).map((contact) => [contact.contactId, contact]),
+  );
+  return plan.letters.map((letter) => ({
+    channel: letter.channel,
+    model_to: letter.to ?? [],
+    to: resolveDraftRecipients(letter.to ?? [], ofBrand),
+    cc: resolveDraftRecipients(letter.cc ?? [], ofBrand),
+    bcc: resolveDraftRecipients(letter.bcc ?? [], ofBrand),
+  }));
 }
 
 function readRememberedTerms(root) {
@@ -272,7 +316,13 @@ async function main() {
   const deals = (meetingInput.deals ?? []).map((deal) => ({ ...deal, facts: dropFacts ? [] : deal.facts }));
   const factCount = deals.reduce((sum, deal) => sum + deal.facts.length, 0);
   const meeting = { startedAt, timezone };
-  const user = buildDraftUserMessage(lines, meeting, deals, brands, source, rememberedTerms);
+  const { requestedBrandId, expectToEmails } = meetingInput;
+  const contacts = selectDraftContacts(
+    meetingInput.contacts,
+    requestedBrandId,
+    brands.map((brand) => brand.brandId),
+  );
+  const user = buildDraftUserMessage(lines, meeting, deals, brands, source, rememberedTerms, contacts);
   const started = performance.now();
   let last = null;
   for (let attempt = 1; attempt <= ATTEMPTS; attempt++) {
@@ -291,7 +341,7 @@ async function main() {
         deal_count: deals.length,
         deal_fact_count: factCount,
         prompt_chars: user.length,
-        reserved_tokens: estimateDraftTokens(lines, meeting, deals, brands, source, rememberedTerms),
+        reserved_tokens: estimateDraftTokens(lines, meeting, deals, brands, source, rememberedTerms, contacts),
       })}\n`,
     );
     process.exitCode = 1;
@@ -320,6 +370,10 @@ async function main() {
     return;
   }
   const plan = result.plan;
+  const brandId = requestedBrandId ?? plan.brandId ?? "";
+  const letters = resolvedLetters(plan, contacts, brandId);
+  const email = letters.find((letter) => letter.channel === "email");
+  const toEmails = (email?.to ?? []).map((recipient) => recipient.email).filter((value) => value.length > 0);
   const output = {
     ok: true,
     elapsed_ms: elapsedMs,
@@ -328,7 +382,7 @@ async function main() {
     deal_count: deals.length,
     deal_fact_count: factCount,
     prompt_chars: user.length,
-    reserved_tokens: estimateDraftTokens(lines, meeting, deals, brands, source, rememberedTerms),
+    reserved_tokens: estimateDraftTokens(lines, meeting, deals, brands, source, rememberedTerms, contacts),
     counts: {
       points: plan.summary.points.length,
       todos: plan.todos.length,
@@ -337,6 +391,12 @@ async function main() {
       evidence: plan.evidence.length,
       terminology_suggestions: plan.terminologySuggestions.length,
     },
+    contact_count: contacts.length,
+    brand_id: brandId,
+    recipients: letters,
+    ...(expectToEmails === null
+      ? {}
+      : { to_emails_ok: JSON.stringify([...toEmails].sort()) === JSON.stringify([...expectToEmails].sort()) }),
     dropped: result.dropped,
     ...(show ? { plan } : {}),
   };

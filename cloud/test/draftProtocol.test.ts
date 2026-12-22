@@ -56,6 +56,33 @@ describe("會後草稿協定：逐項收與行號查表", () => {
     expect(result.plan?.letters[0]?.to).toEqual([{ name: "林經理", email: "" }]);
   });
 
+  it("收件人回 contactId：物件或裸字串都當成查表的鍵，不把 id 當姓名；模型寫的 Email 清掉", () => {
+    const result = materializeDraftPlanWithDiagnostics(
+      draft({
+        letters: [
+          {
+            channel: "email",
+            subject: "下週三對欄位",
+            to: [{ contactId: "contact_a1", email: "model@guess.example" }, "contact_b2"],
+            paragraphs: [{ text: "下週三再對一次欄位。" }],
+          },
+        ],
+      }),
+      LINES,
+      "Asia/Taipei",
+    );
+
+    expect(result.plan?.letters[0]?.to).toEqual([
+      { name: "", email: "", contactId: "contact_a1" },
+      { name: "", email: "", contactId: "contact_b2" },
+    ]);
+  });
+
+  it("系統提示要求用清單裡的 contactId、對不上就不挑、不自己寫 Email", () => {
+    expect(DRAFT_SYSTEM).toContain('"to": [{"contactId": "", "name": "王大明"}]');
+    expect(DRAFT_SYSTEM).toContain("不要自己寫 Email");
+  });
+
   it("收件人只放聽得到的姓名：prompt 範例不放「稱呼」，並要求聽不出就留空陣列", () => {
     expect(DRAFT_SYSTEM).not.toContain("收件人稱呼");
     expect(DRAFT_SYSTEM).toContain("聽不出對方叫什麼");

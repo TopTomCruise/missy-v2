@@ -8,6 +8,7 @@ import { createFakeProviders } from "../src/providers/index";
 import { whitelistedSpecs, ZdrEndpoint } from "../src/providers/zdr";
 import { fakeUpstream, type FakeReply } from "./fake-upstream";
 import {
+  addContact,
   call,
   makeApp,
   quotaUsage,
@@ -293,6 +294,30 @@ describe("POST /v1/recordings/:recordingId/call-judgement", () => {
     expect(response.status).toBe(200);
     expect(response.body).toEqual({ result: contractName });
     expect(Object.keys(response.body)).toEqual(["result"]);
+  });
+
+  it("帳號裡有聯絡人也不進通話判斷的請求：Gemini 不是零留存上游（票 #294）", async () => {
+    const workspace = uniqueWorkspace();
+    const bodies: string[] = [];
+    const upstream = fakeUpstream((request) => {
+      bodies.push(request.body ?? "");
+      return { json: { answers: baseline(), usage: { total_tokens: 10, total_input_tokens: 10, total_output_tokens: 0 } } };
+    });
+    const app = makeApp({ providers: realJudgementProviders(upstream.fetch, { attempts: 1 }) });
+    const token = await tokenFor(workspace);
+    const contactId = await addContact(app, token, workspace, {
+      name: "林玉芬",
+      email: "yufen@qinghe.example",
+      title: "業務經理",
+    });
+
+    const response = await call(app, "POST", JUDGEMENT_PATH, { token, raw: wavBytes() });
+
+    expect(response.status).toBe(200);
+    expect(bodies).toHaveLength(1);
+    for (const secret of [contactId, "林玉芬", "yufen@qinghe.example", "業務經理"]) {
+      expect(bodies[0]).not.toContain(secret);
+    }
   });
 
   it("空檔、不是音檔、太大、太長都在叫模型前拒絕，也不扣額度", async () => {

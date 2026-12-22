@@ -1082,9 +1082,10 @@ export function createApp(overrides: Partial<AppDeps> = {}): Hono<AppEnv> {
       // 未指定時附上品牌 id 讓模型先挑品牌再挑該品牌的案子（寫入前再由 DO 驗）。
       const brands = await stub.brandCandidates(ctx);
       const deals = await stub.dealCandidates(ctx, requestedBrandId);
+      const contacts = await stub.contactCandidates(ctx, requestedBrandId);
       const meeting = { startedAt, timezone: request.timezone };
-      // 配額預留要和實際送出的 prompt 同一份（含品牌與案子清單），不然會少扣。
-      reservedTokens = estimateDraftTokens(lines, meeting, deals, brands, source, rememberedTerms);
+      // 配額預留要和實際送出的 prompt 同一份（含品牌、案子與聯絡人清單），不然會少扣。
+      reservedTokens = estimateDraftTokens(lines, meeting, deals, brands, source, rememberedTerms, contacts);
       reservedDay = await spendQuota(c, { audioMs: 0, tokens: reservedTokens });
 
       const drafted = await providers.llm.draft({
@@ -1096,6 +1097,7 @@ export function createApp(overrides: Partial<AppDeps> = {}): Hono<AppEnv> {
         timezone: request.timezone,
         brands,
         deals,
+        contacts,
         rememberedTerms,
       });
       // 成功與失敗都可能有用量：失敗但上游回報了用量時，那筆錢已經花了（下面結算不退它）。
