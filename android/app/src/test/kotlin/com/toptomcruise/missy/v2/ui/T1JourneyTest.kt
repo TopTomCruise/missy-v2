@@ -1777,7 +1777,7 @@ class T1JourneyTest {
         waitForText("今天到期")
         waitForText("原話")
 
-        compose.onNodeWithTag("todo-open:${first.todoId}").performClick()
+        compose.onNodeWithTag("todo-quote-toggle:${first.todoId}").performClick()
         compose.waitUntilAtLeastOneExists(hasText(first.sourceRef.excerpt), 5_000)
         compose.onNode(hasText(T1Format.timecode(first.sourceRef.startMs)) and hasClickAction()).performClick()
         waitForText("播放")
@@ -1959,6 +1959,8 @@ class T1JourneyTest {
         waitForText("已完成")
         waitForText("這件不會再提醒。")
         waitForText(todo.text)
+        assertEquals(0, compose.onAllNodes(hasTestTag("todo-open:${todo.todoId}")).fetchSemanticsNodes().size)
+        assertEquals(0, compose.onAllNodes(hasSetTextAction()).fetchSemanticsNodes().size)
     }
 
     @Test
@@ -2004,8 +2006,11 @@ class T1JourneyTest {
         waitForDueScreen()
         waitForText("原話")
 
-        compose.onNode(hasTestTag("todo-open:${todo.todoId}")).assertHasNoClickAction()
+        // 沒有原話時不畫箭頭、不長空白面板；標題仍可點開編輯。
+        compose.onAllNodes(hasTestTag("todo-quote-toggle:${todo.todoId}")).assertCountEquals(0)
         compose.onAllNodes(hasTestTag("due-quote")).assertCountEquals(0)
+        compose.onNodeWithTag("todo-open:${todo.todoId}").performClick()
+        compose.waitUntilAtLeastOneExists(hasSetTextAction(), 5_000)
     }
 
     @Test
@@ -3008,10 +3013,10 @@ class T1JourneyTest {
             capture(out, "01-due-card-${(fontScale * 100).toInt()}")
         }
 
-        // 展開原話
+        // 展開原話（點標題旁的下箭頭）
         scale.floatValue = 1f
         compose.waitForIdle()
-        compose.onNodeWithTag("todo-open:${first.todoId}").performClick()
+        compose.onNodeWithTag("todo-quote-toggle:${first.todoId}").performClick()
         compose.waitUntilAtLeastOneExists(hasTestTag("due-quote"), 5_000)
         listOf(1f, 1.3f).forEach { fontScale ->
             scale.floatValue = fontScale

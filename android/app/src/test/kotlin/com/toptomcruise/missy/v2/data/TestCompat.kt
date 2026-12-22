@@ -36,6 +36,7 @@ fun DraftEditor.todoAction(
     snoozeUntilMs: Long? = null,
     replyText: String = "",
     removalReason: SuppressionReason? = null,
+    text: String = "",
 ): String? = startOnlineTodoAction(
     todoId = todoId,
     kind = kind,
@@ -44,6 +45,7 @@ fun DraftEditor.todoAction(
     removalReason = removalReason,
     onlineNow = true,
     stopped = false,
+    text = text,
 )
 
 fun DraftEditor.editLetterField(
@@ -107,7 +109,8 @@ fun MissyRepository.todoAction(
     snoozeUntilMs: Long? = null,
     replyText: String = "",
     removalReason: SuppressionReason? = null,
-): String? = todoActionOnline(todoId, kind, snoozeUntilMs, replyText, removalReason)
+    text: String = "",
+): String? = todoActionOnline(todoId, kind, snoozeUntilMs, replyText, removalReason, text)
 
 fun MissyRepository.editLetterField(
     letterId: String,

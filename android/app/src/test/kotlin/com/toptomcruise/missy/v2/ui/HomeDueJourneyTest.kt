@@ -8,13 +8,20 @@ import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeLeft
+import androidx.compose.ui.test.swipeRight
+import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.toptomcruise.missy.v2.Draft
@@ -315,6 +322,164 @@ class HomeDueJourneyTest {
         }
     }
 
+    @Test
+    fun 單件待辦頁點標題開編輯送出UPDATE_TEXT點箭頭才展開原話_DUE_EDIT() {
+        seedDueDraft(
+            "draft_a",
+            todo("todo_a", "整理 POS 欄位對照表", quote = "週一我請資訊部整理欄位範例。", startMs = 60_000),
+        )
+        show()
+        awaitRow("todo_a")
+        openRow("todo_a")
+        waitForText("整理 POS 欄位對照表")
+
+        // 點箭頭才展開原話，而且箭頭可點範圍至少 48dp。
+        compose.onNodeWithTag("todo-quote-toggle:todo_a").performClick()
+        compose.waitUntilAtLeastOneExists(hasTestTag("due-quote"), 5_000)
+        val arrow = compose.onNodeWithTag("todo-quote-toggle:todo_a").getUnclippedBoundsInRoot()
+        assertTrue("箭頭可點範圍至少 48dp", arrow.right - arrow.left >= 48.dp && arrow.bottom - arrow.top >= 48.dp)
+        assertEquals(0, compose.onAllNodes(hasSetTextAction()).fetchSemanticsNodes().size)
+
+        // 點標題開 T1Input，按完成送出 UPDATE_TEXT。
+        compose.onNodeWithTag("todo-open:todo_a").performClick()
+        compose.waitUntilAtLeastOneExists(hasTestTag("todo-edit-done:todo_a"), 5_000)
+        compose.onNode(hasSetTextAction()).performTextReplacement("單件頁改好的內容")
+        compose.onNodeWithTag("todo-edit-done:todo_a").performClick()
+        waitForText("單件頁改好的內容")
+        assertTrue("4 秒內不送", api.sentMutations.isEmpty())
+        clock.now += 4_000
+        runBlocking { repository.flushOnlineTodoActions() }
+        compose.waitUntil(10_000) { vault.todo("todo_a")?.text == "單件頁改好的內容" }
+        val action = com.toptomcruise.missy.v2.TodoAction.newBuilder()
+            .also {
+                com.toptomcruise.missy.v2.data.net.ProtoJson.parseInto(api.sentMutations.single().bodyJson, it)
+            }
+            .build()
+        assertEquals(com.toptomcruise.missy.v2.TodoActionKind.TODO_ACTION_KIND_UPDATE_TEXT, action.kind)
+        assertEquals("單件頁改好的內容", action.text)
+        assertTrue("不進離線佇列", vault.legacyWrites().isEmpty())
+    }
+
+    @Test
+    fun 單件待辦頁清空或沒變按完成不送_DUE_NOOP() {
+        seedDueDraft("draft_a", todo("todo_a", "整理 POS 欄位對照表"))
+        show()
+        awaitRow("todo_a")
+        openRow("todo_a")
+        waitForText("整理 POS 欄位對照表")
+
+        compose.onNodeWithTag("todo-open:todo_a").performClick()
+        compose.waitUntilAtLeastOneExists(hasTestTag("todo-edit-done:todo_a"), 5_000)
+        compose.onNodeWithTag("todo-edit-done:todo_a").performClick()
+        compose.waitForIdle()
+        compose.waitUntil(5_000) {
+            compose.onAllNodes(hasTestTag("todo-edit-done:todo_a")).fetchSemanticsNodes().isEmpty()
+        }
+        assertTrue("沒改不送", api.sentMutations.isEmpty())
+
+        compose.onNodeWithTag("todo-open:todo_a").performClick()
+        compose.waitUntilAtLeastOneExists(hasTestTag("todo-edit-done:todo_a"), 5_000)
+        compose.onNode(hasSetTextAction()).performTextReplacement("")
+        compose.onNodeWithTag("todo-edit-done:todo_a").performClick()
+        compose.waitForIdle()
+        compose.waitUntil(5_000) {
+            compose.onAllNodes(hasTestTag("todo-edit-done:todo_a")).fetchSemanticsNodes().isEmpty()
+        }
+        waitForText("整理 POS 欄位對照表")
+        assertTrue("清空不送", api.sentMutations.isEmpty())
+    }
+
+    @Test
+    fun 單件待辦頁編輯中左右滑不觸發完成或改期限_DUE_SWIPE_LOCKED() {
+        seedDueDraft("draft_a", todo("todo_a", "整理 POS 欄位對照表"))
+        show()
+        awaitRow("todo_a")
+        openRow("todo_a")
+        waitForText("整理 POS 欄位對照表")
+
+        compose.onNodeWithTag("todo-open:todo_a").performClick()
+        compose.waitUntilAtLeastOneExists(hasTestTag("todo-edit-done:todo_a"), 5_000)
+        compose.onNodeWithTag("due-swipe").performTouchInput { swipeRight() }
+        compose.onNodeWithTag("due-swipe").performTouchInput { swipeLeft() }
+        compose.waitForIdle()
+        compose.mainClock.advanceTimeBy(500)
+        compose.waitForIdle()
+
+        compose.waitUntilAtLeastOneExists(hasTestTag("todo-edit-done:todo_a"), 5_000)
+        assertEquals(TodoState.TODO_STATE_ADDED, vault.todo("todo_a")?.state)
+        assertFalse("不跳已完成", compose.onAllNodes(textContains("已完成")).fetchSemanticsNodes().isNotEmpty())
+        assertFalse("不開改期限", compose.onAllNodes(hasTestTag("due-edit")).fetchSemanticsNodes().isNotEmpty())
+        assertTrue("不送任何動作", api.sentMutations.isEmpty())
+    }
+
+    @Test
+    fun 單件待辦頁已完成不能編輯_DONE_NO_EDIT() {
+        seedDueDraft("draft_a", todo("todo_a", "整理 POS 欄位對照表"))
+        show()
+        awaitRow("todo_a")
+        openRow("todo_a")
+        waitForText("整理 POS 欄位對照表")
+
+        compose.onNodeWithTag("todo-action:COMPLETE:due").performClick()
+        waitForText("已完成")
+        assertEquals(0, compose.onAllNodes(hasTestTag("todo-open:todo_a")).fetchSemanticsNodes().size)
+        assertEquals(0, compose.onAllNodes(hasSetTextAction()).fetchSemanticsNodes().size)
+        assertTrue("照完成樣式", compose.onAllNodes(hasTestTag("due-card-done")).fetchSemanticsNodes().isNotEmpty())
+    }
+
+    @Test
+    fun 單件待辦頁打開編輯沒改字時模型更新進來_按完成不可把舊字送回去_DUE_STALE() {
+        seedDueDraft("draft_a", todo("todo_a", "整理 POS 欄位對照表"))
+        show()
+        awaitRow("todo_a")
+        openRow("todo_a")
+        waitForText("整理 POS 欄位對照表")
+        compose.onNodeWithTag("todo-open:todo_a").performClick()
+        compose.waitUntilAtLeastOneExists(hasTestTag("todo-edit-done:todo_a"), 5_000)
+
+        // 模型的 update_todo 改好同一件（版號 1→2），手機收到結果。
+        val updated = requireNotNull(vault.todo("todo_a")).toBuilder().setText("模型剛改過的內容").setRevision(2).build()
+        vault.saveTodo(updated)
+        awaitPresenter { presenter.ui.value.due?.text == "模型剛改過的內容" }
+        compose.waitForIdle()
+        compose.onNodeWithTag("todo-edit-done:todo_a").performClick()
+        compose.waitForIdle()
+        clock.now += 4_000
+        runBlocking { repository.flushOnlineTodoActions() }
+
+        assertEquals("沒改就不送", emptyList<String>(), api.sentMutations.map { it.bodyJson })
+        assertEquals("模型剛改過的內容", vault.todo("todo_a")?.text)
+    }
+
+    @Test
+    fun 單件待辦頁改完文字馬上回首頁_那一列還在而且是新文字_HOME_KEEPS_ROW() {
+        seedDueDraft("draft_a", todo("todo_a", "整理 POS 欄位對照表"))
+        show()
+        awaitRow("todo_a")
+        openRow("todo_a")
+        waitForText("整理 POS 欄位對照表")
+        compose.onNodeWithTag("todo-open:todo_a").performClick()
+        compose.waitUntilAtLeastOneExists(hasTestTag("todo-edit-done:todo_a"), 5_000)
+        compose.onNode(hasSetTextAction()).performTextReplacement("改好的新內容")
+        compose.onNodeWithTag("todo-edit-done:todo_a").performClick()
+        awaitPresenter { presenter.ui.value.due?.text == "改好的新內容" }
+
+        // 還在 4 秒復原窗內就回首頁：只改了文字，待辦沒有完成也沒有移走。
+        presenter.backHome()
+        awaitPresenter { presenter.ui.value.screen == T1Screen.Home }
+        compose.waitUntilAtLeastOneExists(hasTestTag("missy-screen:Home"), 10_000)
+        repeat(30) {
+            shadowOf(android.os.Looper.getMainLooper()).idle()
+            Thread.sleep(20)
+        }
+        compose.waitForIdle()
+        assertEquals(
+            "只改文字，首頁那一列不可消失",
+            listOf("todo_a" to "改好的新內容"),
+            presenter.ui.value.home.dueTodos.map { it.todoId to it.text },
+        )
+    }
+
     // ---------------------------------------------------------------- 旅程駕駛
 
     private fun buildRepository(vault: Vault, workspaceId: String): MissyRepository {
@@ -432,6 +597,8 @@ class HomeDueJourneyTest {
         text: String,
         dueDate: String = "2026-12-14",
         workspaceId: String = "ws_a",
+        quote: String = "",
+        startMs: Long = 60_000,
     ): TodoCard = todoCard {
         this.workspaceId = workspaceId
         this.todoId = todoId
@@ -443,6 +610,16 @@ class HomeDueJourneyTest {
             state = TodoDueState.TODO_DUE_STATE_FIXED
             source = TodoDueSource.TODO_DUE_SOURCE_AGENT
             this.dueDate = dueDate
+        }
+        if (quote.isNotBlank()) {
+            sourceRef = com.toptomcruise.missy.v2.LocalSourceRef.newBuilder()
+                .setDeviceId("dev_test")
+                .setRecordingId("rec_draft_a")
+                .setStartMs(startMs)
+                .setEndMs(startMs + 6_000)
+                .setLocalDigest("digest")
+                .setExcerpt(quote)
+                .build()
         }
     }
 

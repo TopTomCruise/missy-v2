@@ -375,6 +375,8 @@ data class DealTodoView(
     val closedByUpdate: Boolean = false,
     /** 這一次套用第一次出現：先蓋 800ms 「已收掉」章再收成收據。 */
     val justClosedByUpdate: Boolean = false,
+    /** 這件待辦現在的已確認版號；點開編輯時記住，送出才不會拿沒看過的新版號蓋掉雲端。 */
+    val revision: Long = 0,
     /** 這件待辦現在能做哪些動作：跟首頁、草稿頁同一個答案。 */
     val actions: TodoActionAvailability = TodoActionAvailability.None,
     /** 連網送出中／被拒（等重試）；null＝沒有要畫的同步列。 */
@@ -774,6 +776,8 @@ data class MutationSyncView(
     val retryEnabled: Boolean = true,
     /** 整批附件還沒送成的檔名：被拒那一塊要點名，不能只說「沒有送出」。 */
     val pendingAttachmentNames: List<String> = emptyList(),
+    /** 這筆是被拒／送出中的待辦改內容：走信稿欄位那種黃底說明與重試／放棄。 */
+    val textEdit: Boolean = false,
 ) {
     /** 版本衝突才是停住；看不懂的期限（4xx）仍算一般修改。 */
     val stopped: Boolean
@@ -814,6 +818,8 @@ data class DueView(
     /** 已完成時「還有 N 件今天到期」；點了直接到這一件。 */
     val nextTodoId: String?,
     val othersCount: Int,
+    /** 這件待辦現在的已確認版號；點開編輯時記住，送出才不會拿沒看過的新版號蓋掉雲端。 */
+    val revision: Long = 0,
     /** 完成／稍後／移除可不可以做：跟草稿卡共用同一個答案。 */
     val actions: TodoActionAvailability = TodoActionAvailability.None,
 )
@@ -888,6 +894,8 @@ data class TodoView(
     val acceptsInput: Boolean,
     val quickReplies: List<String>,
     val sourceRef: LocalSourceRef? = null,
+    /** 這件待辦現在的已確認版號；點開編輯時記住，送出才不會拿沒看過的新版號蓋掉雲端。 */
+    val revision: Long = 0,
     /** 完成／稍後／移除可不可以做：跟資料層、滑動與更多選單共用同一個答案。 */
     val actions: TodoActionAvailability = TodoActionAvailability.None,
 )
@@ -1111,6 +1119,9 @@ internal fun draftSnoozedMessage(wakeLabel: String): String =
 /** 首次輕推全 App 只播一次：所有卡片共用同一個本機設定 key（不再綁草稿或待辦 id）。 */
 internal const val TODO_NUDGE_KEY = "first"
 
+/** 待辦文字編輯的本機稿：一起記打開編輯時看到的原文與版號，送出才不會拿沒看過的新版號蓋掉雲端。 */
+data class TodoEditDraft(val text: String, val baseRevision: Long, val originalText: String)
+
 /** All calls the screens make; the real app routes them to MissyRepository. */
 interface T1Actions {
     fun startRecording() = Unit
@@ -1190,6 +1201,11 @@ interface T1Actions {
     ): String? = null
     /** 4 秒復原窗內點刪卡原因：附在同一筆還沒送出的刪除上；不是那筆或已送出回 false。 */
     fun recordTodoRemovalReason(clientMutationId: String, reason: SuppressionReason): Boolean = false
+    /** 改待辦文字內容：按完成才送 UPDATE_TEXT；空字串或沒變由資料層擋掉。baseRevision 是打開編輯時看到的版號。 */
+    fun editTodoText(todoId: String, text: String, baseRevision: Long = 0L): String? = null
+    /** 待辦改到一半的字留在本機（斷網、App 被殺都還在）；畫面打開編輯時先問這一份。 */
+    fun todoDraft(todoId: String): TodoEditDraft? = null
+    fun setTodoDraft(todoId: String, draft: TodoEditDraft?) = Unit
     fun editLetter(
         letterId: String,
         field: LetterField,

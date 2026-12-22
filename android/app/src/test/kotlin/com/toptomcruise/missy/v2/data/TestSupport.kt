@@ -771,6 +771,8 @@ class FakeCloudApi : CloudApi {
                     todo.toBuilder().setState(com.toptomcruise.missy.v2.TodoState.TODO_STATE_DISMISSED)
                 com.toptomcruise.missy.v2.TodoActionKind.TODO_ACTION_KIND_ADD ->
                     todo.toBuilder().setState(com.toptomcruise.missy.v2.TodoState.TODO_STATE_ADDED)
+                com.toptomcruise.missy.v2.TodoActionKind.TODO_ACTION_KIND_UPDATE_TEXT ->
+                    todo.toBuilder().setText(action.text)
                 else -> todo.toBuilder()
             }
             draft = current.toBuilder().setTodos(index, next.build()).build()
