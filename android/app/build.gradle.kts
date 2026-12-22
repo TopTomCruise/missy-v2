@@ -161,12 +161,16 @@ dependencies {
 }
 
 val designSpec = rootProject.layout.projectDirectory.file("../DESIGN.md")
+val aiCapabilities = rootProject.layout.projectDirectory.file("../contract/ai-capabilities.json")
 
 tasks.withType<Test>().configureEach {
     useJUnitPlatform()
     // Token tests read DESIGN.md §3 directly, so a spec edit re-runs them instead of hitting the cache.
     inputs.file(designSpec).withPathSensitivity(PathSensitivity.RELATIVE)
     systemProperty("missy.designSpec", designSpec.asFile.absolutePath)
+    // 人機能力對照表（票 #282）：只改表也要讓掃描測試重跑，不能吃到舊的 UP-TO-DATE。
+    inputs.file(aiCapabilities).withPathSensitivity(PathSensitivity.RELATIVE)
+    systemProperty("missy.aiCapabilities", aiCapabilities.asFile.absolutePath)
     // Contract vectors are language neutral; the Android replay reads the same files cloud/vitest reads.
     inputs.dir(rootProject.layout.projectDirectory.dir("../contract/vectors")).withPathSensitivity(PathSensitivity.RELATIVE)
     systemProperty("missy.contractVectors", rootProject.layout.projectDirectory.dir("../contract/vectors").asFile.absolutePath)

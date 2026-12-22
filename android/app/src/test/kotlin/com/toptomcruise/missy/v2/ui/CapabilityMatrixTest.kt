@@ -1,0 +1,284 @@
+package com.toptomcruise.missy.v2.ui
+
+import java.io.File
+import org.json.JSONArray
+import org.json.JSONObject
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.Test
+
+/**
+ * 票 #282：人機能力對照表。每一個會改資料的 Android 使用者動作都要在表裡，
+ * 表裡也不能留下已經不存在的動作。掃描來源是 [T1Actions] 介面與 ui/ 下的 *Controller.kt 公開動作；
+ * 只改畫面、尚未送出的輸入、導覽、讀取、丟掉待送動作與本機提示旗標列在 [NON_MUTATING]，
+ * 新動作若沒有列進表或這裡，測試就紅。
+ */
+class CapabilityMatrixTest {
+    private val module = File(".")
+    private val tableFile = File(System.getProperty("missy.aiCapabilities") ?: "../../contract/ai-capabilities.json")
+    private val uiDir = File(module, "src/main/kotlin/com/toptomcruise/missy/v2/ui")
+
+    private data class Row(
+        val action: String,
+        val ai: String,
+        val reason: String?,
+        val ticket: String?,
+        val evidence: String?,
+        val sources: List<String>,
+    )
+
+    private fun rows(): List<Row> {
+        assertTrue(tableFile.isFile, "找不到能力對照表 $tableFile")
+        val root = JSONObject(tableFile.readText())
+        val actions = root.optJSONArray("actions") ?: error("對照表缺少 actions 陣列")
+        return (0 until actions.length()).map { index ->
+            val item = actions.getJSONObject(index)
+            Row(
+                action = item.getString("action"),
+                ai = item.getString("ai"),
+                reason = item.optString("reason").takeIf { item.has("reason") && it.isNotBlank() },
+                ticket = item.optString("ticket").takeIf { item.has("ticket") && it.isNotBlank() },
+                evidence = item.optString("evidence").takeIf { item.has("evidence") && it.isNotBlank() },
+                sources = item.optJSONArray("sources").orEmptyStrings(),
+            )
+        }
+    }
+
+    private fun JSONArray?.orEmptyStrings(): List<String> {
+        if (this == null) return emptyList()
+        return (0 until length()).map { getString(it) }
+    }
+
+    private fun scannedAndroidSources(): Set<String> {
+        val t1 = t1Actions()
+        assertTrue(t1.size > 150, "T1Actions 掃描只得到 ${t1.size} 個動作，解析規則可能壞了")
+        val controllers = controllerActions()
+        assertTrue(
+            controllers["ContactEditorController"]?.containsAll(setOf("save", "delete", "undoDelete")) == true,
+            "ContactEditorController 公開動作掃描不完整：${controllers["ContactEditorController"]}",
+        )
+        return (t1.map { "android:T1Actions.$it" } +
+            controllers.flatMap { (name, methods) -> methods.map { "android:$name.$it" } }).toSet()
+    }
+
+    /** 介面裡每一個 fun 名稱都算一個動作（同名多載只算一次，表以名稱對應）。 */
+    private fun t1Actions(): Set<String> {
+        val file = File(uiDir, "T1Models.kt")
+        assertTrue(file.isFile, "找不到 T1Models.kt：$file")
+        val text = file.readText()
+        val start = text.indexOf("interface T1Actions {")
+        val end = text.indexOf("object NoActions")
+        assertTrue(start >= 0 && end > start, "T1Models.kt 找不到 T1Actions 介面")
+        return Regex("""fun\s+(\w+)\s*\(""")
+            .findAll(text.substring(start, end))
+            .map { it.groupValues[1] }
+            .toSet()
+    }
+
+    /** ui/ 底下每個 *Controller.kt 的公開方法（4 空格縮排、沒有 private/internal 修飾字）。 */
+    private fun controllerActions(): Map<String, Set<String>> {
+        val files = uiDir.listFiles { file -> file.isFile && file.name.endsWith("Controller.kt") }
+            ?.sortedBy { it.name }
+            .orEmpty()
+        assertTrue(files.isNotEmpty(), "找不到任何 *Controller.kt：$uiDir")
+        return files.associate { file ->
+            val name = file.name.removeSuffix(".kt")
+            val methods = Regex("""(?m)^    fun\s+(\w+)\s*\(""")
+                .findAll(file.readText())
+                .map { it.groupValues[1] }
+                .toSet()
+            name to methods
+        }
+    }
+
+    private fun androidSources(rows: List<Row>): Set<String> =
+        rows.flatMap { it.sources }.filter { it.startsWith("android:") }.toSet()
+
+    @Test
+    fun `對照表欄位與狀態規則正確`() {
+        val rows = rows()
+        assertTrue(rows.isNotEmpty(), "對照表沒有任何動作")
+        val allowed = setOf("supported", "human-only", "planned")
+        val actionNames = rows.map { it.action }
+        assertEquals(actionNames.distinct().size, actionNames.size, "action 名稱重複：$actionNames")
+
+        for (row in rows) {
+            assertTrue(row.action.matches(Regex("""[a-z][a-zA-Z0-9]*(\.[a-zA-Z0-9]+)+""")), "action 命名不合法：${row.action}")
+            assertTrue(row.ai in allowed, "${row.action} 的 ai 不是 supported／human-only／planned：${row.ai}")
+            assertTrue(row.sources.isNotEmpty(), "${row.action} 沒有任何來源")
+            for (source in row.sources) {
+                assertTrue(
+                    source.matches(Regex("""^(android|cloud):.+""")),
+                    "${row.action} 的來源格式不對：$source",
+                )
+            }
+            when (row.ai) {
+                "human-only" -> assertFalse(row.reason.isNullOrBlank(), "${row.action} 是 human-only 但沒有 reason")
+                "planned" -> assertTrue(
+                    row.ticket?.matches(Regex("""#\d+""")) == true,
+                    "${row.action} 是 planned 但 ticket 不是 #票號：${row.ticket}",
+                )
+                "supported" -> assertFalse(
+                    row.evidence.isNullOrBlank(),
+                    "${row.action} 是 supported 但沒有指出雲端或 prompt 對應處（evidence）",
+                )
+            }
+        }
+    }
+
+    @Test
+    fun `掃描到的 Android 動作都在表裡且表裡沒有已不存在的動作`() {
+        val scanned = scannedAndroidSources()
+        val listed = androidSources(rows())
+
+        val missing = scanned - listed - NON_MUTATING
+        val unknown = listed - scanned
+        val staleExclusions = NON_MUTATING - scanned
+        val overlap = listed.intersect(NON_MUTATING)
+
+        assertEquals(emptySet<String>(), missing, "Android 有動作沒列進對照表：${missing.sorted()}")
+        assertEquals(emptySet<String>(), unknown, "對照表列了不存在的 Android 動作：${unknown.sorted()}")
+        assertEquals(emptySet<String>(), staleExclusions, "非改資料清單列了不存在的動作：${staleExclusions.sorted()}")
+        assertEquals(emptySet<String>(), overlap, "動作同時列在表裡與非改資料清單：${overlap.sorted()}")
+    }
+
+    private companion object {
+        /** 只讀畫面、導覽、尚未送出的輸入暫存、讀取、丟掉待送動作與本機一次性提示；不改業務資料。 */
+        val NON_MUTATING: Set<String> = setOf(
+            // 畫面／對話框／導覽／分頁
+            "android:T1Actions.openStopConfirm",
+            "android:T1Actions.openSettings",
+            "android:T1Actions.closeSettings",
+            "android:T1Actions.askLogoutAll",
+            "android:T1Actions.cancelLogoutAll",
+            "android:T1Actions.openDraft",
+            "android:T1Actions.openDraftById",
+            "android:T1Actions.openTodoById",
+            "android:T1Actions.openDueEdit",
+            "android:T1Actions.closeDueEdit",
+            "android:T1Actions.setDueText",
+            "android:T1Actions.openTranscript",
+            "android:T1Actions.openDraftTab",
+            "android:T1Actions.openProcessing",
+            "android:T1Actions.openRecording",
+            "android:T1Actions.expandHomeDraftCard",
+            "android:T1Actions.consumeHomeDraftCardExpand",
+            "android:T1Actions.dismissNotification",
+            "android:T1Actions.openPager",
+            "android:T1Actions.openPagerById",
+            "android:T1Actions.refreshHome",
+            "android:T1Actions.closePager",
+            "android:T1Actions.nextPager",
+            "android:T1Actions.prevPager",
+            "android:T1Actions.openPagerAt",
+            "android:T1Actions.backHome",
+            "android:T1Actions.dismissSheet",
+            "android:T1Actions.openBrand",
+            "android:T1Actions.openBrands",
+            "android:T1Actions.openDeal",
+            "android:T1Actions.backToBrand",
+            "android:T1Actions.openStatusUpdate",
+            "android:T1Actions.setStatusUpdateText",
+            "android:T1Actions.pasteStatusUpdate",
+            "android:T1Actions.requestLeaveStatusUpdate",
+            "android:T1Actions.keepEditingStatusUpdate",
+            "android:T1Actions.discardStatusUpdate",
+            "android:T1Actions.openStatusPager",
+            "android:T1Actions.openStatusPagerAt",
+            "android:T1Actions.closeStatusPager",
+            "android:T1Actions.finishStatusStamp",
+            "android:T1Actions.openCalendarSettings",
+            "android:T1Actions.closeCalendarSettings",
+            "android:T1Actions.askCalendarPermission",
+            "android:T1Actions.retryCalendar",
+            "android:T1Actions.finishCalendarSelection",
+            "android:T1Actions.openArmedPage",
+            "android:T1Actions.closeArmedPage",
+            "android:T1Actions.askArmedMicrophone",
+            "android:T1Actions.askArmedNotifications",
+            "android:T1Actions.openCallHelperPage",
+            "android:T1Actions.closeCallHelperPage",
+            "android:T1Actions.recheckCallHelper",
+            "android:T1Actions.openCallHelperApp",
+            "android:T1Actions.openCallHelperDownloadNotice",
+            "android:T1Actions.openCallHelperUpdateNotice",
+            "android:T1Actions.dismissCallHelperSheet",
+            // 讀取／本機提示／剪貼簿／播放／快訊
+            "android:T1Actions.todoNudgeSeen",
+            "android:T1Actions.markTodoNudgeSeen",
+            "android:T1Actions.letterDraft",
+            "android:T1Actions.setLetterDraft",
+            "android:T1Actions.source",
+            "android:T1Actions.refreshDraft",
+            "android:T1Actions.copyToClipboard",
+            "android:T1Actions.playAudio",
+            "android:T1Actions.stopAudio",
+            "android:T1Actions.notice",
+            "android:T1Actions.unsupported",
+            "android:T1Actions.clearNotice",
+            "android:T1Actions.setDraftTab",
+            "android:T1Actions.setMailMode",
+            "android:T1Actions.loadAllDeals",
+            "android:T1Actions.rememberDealName",
+            // 丟掉還沒送出的動作或本地重試狀態（不改已確認資料）
+            "android:T1Actions.discardStatusUpdateApply",
+            "android:T1Actions.discardFactAction",
+            "android:T1Actions.discardRejected",
+            "android:T1Actions.discardDealAssignment",
+            "android:T1Actions.discardCrossBrand",
+            "android:T1Actions.abandonGmailConnect",
+            "android:T1Actions.askDisconnectGmail",
+            "android:T1Actions.cancelDisconnectGmail",
+            "android:T1Actions.declineRememberCall",
+            // 聯絡人表單／名片掃描輸入流程（真正寫入在 save／delete）
+            "android:T1Actions.openAddContact",
+            "android:T1Actions.openEditContact",
+            "android:T1Actions.changeContactField",
+            "android:T1Actions.toggleContactMore",
+            "android:T1Actions.toggleContactBrand",
+            "android:T1Actions.stageContactNewBrand",
+            "android:T1Actions.requestContactEditorBack",
+            "android:T1Actions.dismissContactLeave",
+            "android:T1Actions.discardContactLeave",
+            "android:T1Actions.showExistingContact",
+            "android:T1Actions.dismissExistingContact",
+            "android:T1Actions.openContactCardScan",
+            "android:T1Actions.dismissContactCardScanSource",
+            "android:T1Actions.requestContactCardCamera",
+            "android:T1Actions.requestContactCardPhoto",
+            "android:T1Actions.openContactCardCameraSettings",
+            "android:T1Actions.useManualContactInput",
+            "android:T1Actions.retryContactCardRecognition",
+            // 信稿收件人待補／輸入流程（真正寫入走 editLetter）
+            "android:T1Actions.openMailRecipientPicker",
+            "android:T1Actions.openMailRowRecipientPicker",
+            "android:T1Actions.dismissMailRecipientPicker",
+            "android:T1Actions.setContactMailEmail",
+            // ContactEditorController：表單、掃描與查詢；只有 save／delete／undoDelete 改資料
+            "android:ContactEditorController.reset",
+            "android:ContactEditorController.cardsForBrand",
+            "android:ContactEditorController.runAfterGuard",
+            "android:ContactEditorController.restoreDraft",
+            "android:ContactEditorController.openAdd",
+            "android:ContactEditorController.openEdit",
+            "android:ContactEditorController.changeField",
+            "android:ContactEditorController.toggleMore",
+            "android:ContactEditorController.toggleBrand",
+            "android:ContactEditorController.stageNewBrand",
+            "android:ContactEditorController.syncKnownBrands",
+            "android:ContactEditorController.back",
+            "android:ContactEditorController.openScanSource",
+            "android:ContactEditorController.dismissScanSource",
+            "android:ContactEditorController.useManualInput",
+            "android:ContactEditorController.showCameraPermissionDenied",
+            "android:ContactEditorController.retryRecognition",
+            "android:ContactEditorController.finishPhotoPick",
+            "android:ContactEditorController.finishCameraCapture",
+            "android:ContactEditorController.dismissLeave",
+            "android:ContactEditorController.discardLeave",
+            "android:ContactEditorController.showExisting",
+            "android:ContactEditorController.dismissExisting",
+        )
+    }
+}
