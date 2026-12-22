@@ -7,8 +7,8 @@ import "missy/v2/mutation.proto";
 import "missy/v2/pending.proto";
 import "missy/v2/todo.proto";
 
-// 更新狀況（票 #222／#223／#275）：業務在案子裡貼上一段客戶訊息（LINE 等）或自己打一句現況，
-// 雲端回一份案情更新建議。建議只提出「新增案情／取代現有案情／收掉待辦／新增待辦／改既有待辦」，
+// 更新狀況（票 #222／#223／#275／#285／#286）：業務在案子裡貼上一段客戶訊息（LINE 等）或自己打一句現況，
+// 雲端回一份案情更新建議。建議只提出「新增案情／取代現有案情／收掉待辦／新增待辦／改既有待辦／回答待查」，
 // 確認前案情與待辦完全不變；按完成才呼叫 apply 端點整份套用一次。輸入全文只在這次請求
 // 記憶體裡使用，不寫進資料庫、日誌或錯誤訊息；只留建議與每項最多 60 字的原句引用。
 // 未處理的建議 30 天後由雲端 alarm 自動刪除，不依賴下次有人打開；已套用的不刪。
@@ -71,7 +71,17 @@ message DealUpdateUpdateTodo {
   string quote = 4;
 }
 
-// 每一項只會是五種之一；原句不在輸入裡、目標不屬於這一案或格式壞的，只丟那一項。
+// 回答一則待查（票 #286）。pending_id 必須屬於這一案且還沒回答；answer 是簡短答案，
+// 與其他 text 同一個上限（超過 120 字截成 120 字加「…」，空白才丟那一項）；quote 是輸入文字裡
+// 真的出現過的原句（上限 60 字，比對規則同其他種類）。套用時走跟人手動回答待查（PendingAnswer）相同的程式路徑：
+// 存成一筆已確認品牌事實並把待查標成已回答；待查在建議產生後已被回答時該項不套用。
+message DealUpdateAnswerPending {
+  string pending_id = 1;
+  string answer = 2;
+  string quote = 3;
+}
+
+// 每一項只會是六種之一；原句不在輸入裡、目標不屬於這一案或格式壞的，只丟那一項。
 message DealUpdateItem {
   oneof item {
     DealUpdateAddFact add_fact = 1;
@@ -79,6 +89,8 @@ message DealUpdateItem {
     DealUpdateCloseTodo close_todo = 3;
     DealUpdateAddTodo add_todo = 4;
     DealUpdateUpdateTodo update_todo = 5;
+    DealUpdateAnswerPending answer_pending = 6;
+    // 編號 7 保留給票 #287（調整未寄出的信稿）。
   }
 }
 
@@ -122,11 +134,12 @@ message ApplyDealUpdateRequest {
   MutationRef mutation = 1;
 }
 
-// 沒套用的兩種原因；其餘失敗整份拒絕、什麼都不改。
+// 沒套用的原因；其餘失敗整份拒絕、什麼都不改。
 enum DealUpdateApplySkipReason {
   DEAL_UPDATE_APPLY_SKIP_REASON_UNSPECIFIED = 0;
   DEAL_UPDATE_APPLY_SKIP_REASON_TARGET_CHANGED = 1; // 目標在建議產生後被改過（版本不同）
   DEAL_UPDATE_APPLY_SKIP_REASON_TARGET_NOT_IN_DEAL = 2; // 目標已不在這一案（已搬走或不存在）
+  DEAL_UPDATE_APPLY_SKIP_REASON_PENDING_ALREADY_ANSWERED = 3; // 待查已被回答（手工或另一份建議）
 }
 
 // 逐項結果，順序與 suggestion.items 相同，index 從 0 起算。
@@ -134,7 +147,7 @@ message DealUpdateApplyItemResult {
   uint32 index = 1;
   DealUpdateItem item = 2;
   bool applied = 3;
-  // 只有 applied=false 時有值，且只會是上面兩種原因之一。
+  // 只有 applied=false 時有值，且只會是上面三種原因之一。
   DealUpdateApplySkipReason reason = 4;
   // 套用的 replace_fact：被取代前的舊案情（舊內容、舊來源、舊版本）；其他項目沒有。
   BrandFact previous_fact = 5;

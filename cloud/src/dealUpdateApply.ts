@@ -5,7 +5,7 @@
 import { parseDueText } from "./draftProtocol";
 import { DEAL_UPDATE_TIMEZONE, type DealUpdatePlanItem } from "./dealUpdateProtocol";
 
-export type DealUpdateApplySkipReason = "target_changed" | "target_not_in_deal";
+export type DealUpdateApplySkipReason = "target_changed" | "target_not_in_deal" | "pending_already_answered";
 
 /** 建議在資料庫裡的狀態（contract DealUpdateStatus）。 */
 export type SuggestionApplyStatus = "pending" | "applied" | "no_suggestion" | "expired" | "dismissed";
@@ -32,6 +32,12 @@ export interface ApplyTodoSnapshot {
   readonly revision: number;
   /** DONE 或 DISMISSED：已結束的待辦不再被建議改寫。 */
   readonly finished: boolean;
+}
+
+export interface ApplyPendingSnapshot {
+  readonly pendingId: string;
+  /** open 以外都代表這題已經有答案或已被處理，舊建議不可再回答一次。 */
+  readonly status: "open" | "answered" | "not_discussed" | "never_ask_again";
 }
 
 export interface ApplyItemOutcome {
@@ -77,6 +83,13 @@ export type ApplyChange =
       readonly occurredAt: string;
     }
   | {
+      readonly kind: "answer_pending";
+      readonly pendingId: string;
+      readonly answer: string;
+      readonly quote: string;
+      readonly occurredAt: string;
+    }
+  | {
       readonly kind: "update_todo";
       readonly index: number;
       readonly todoId: string;
@@ -106,6 +119,7 @@ export interface DecideDealUpdateApplyInput {
   readonly items: readonly DealUpdatePlanItem[];
   readonly facts: readonly ApplyFactSnapshot[];
   readonly todos: readonly ApplyTodoSnapshot[];
+  readonly pendings: readonly ApplyPendingSnapshot[];
   readonly storedResults: readonly ApplyItemOutcome[] | null;
   readonly nowMs: number;
   readonly timezone?: string;
@@ -135,6 +149,8 @@ export function decideDealUpdateApply(input: DecideDealUpdateApplyInput): DealUp
   for (const fact of input.facts) facts.set(fact.factId, fact);
   const todos = new Map<string, ApplyTodoSnapshot>();
   for (const todo of input.todos) todos.set(todo.todoId, todo);
+  const pendings = new Map<string, ApplyPendingSnapshot>();
+  for (const pending of input.pendings) pendings.set(pending.pendingId, pending);
   const results: ApplyItemOutcome[] = [];
   const changes: ApplyChange[] = [];
 
@@ -198,6 +214,27 @@ export function decideDealUpdateApply(input: DecideDealUpdateApplyInput): DealUp
           suggestionId: input.suggestionId,
           quote: item.quote,
           closedAt: nowIso,
+        });
+        break;
+      }
+      case "answer_pending": {
+        const target = pendings.get(item.pendingId);
+        if (target === undefined) {
+          results.push(skipped(index, "target_not_in_deal"));
+          break;
+        }
+        if (target.status !== "open") {
+          results.push(skipped(index, "pending_already_answered"));
+          break;
+        }
+        pendings.set(target.pendingId, { ...target, status: "answered" });
+        results.push({ index, applied: true, reason: null, previousFact: null });
+        changes.push({
+          kind: "answer_pending",
+          pendingId: target.pendingId,
+          answer: item.answer,
+          quote: item.quote,
+          occurredAt: nowIso,
         });
         break;
       }
@@ -270,7 +307,12 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 }
 
 function isSkipReason(value: unknown): value is DealUpdateApplySkipReason | null {
-  return value === null || value === "target_changed" || value === "target_not_in_deal";
+  return (
+    value === null ||
+    value === "target_changed" ||
+    value === "target_not_in_deal" ||
+    value === "pending_already_answered"
+  );
 }
 
 function isFactSnapshot(value: unknown): value is ApplyFactSnapshot {

@@ -11,7 +11,7 @@ public inline fun dealUpdateItem(block: com.toptomcruise.missy.v2.DealUpdateItem
   com.toptomcruise.missy.v2.DealUpdateItemKt.Dsl._create(com.toptomcruise.missy.v2.DealUpdateItem.newBuilder()).apply { block() }._build()
 /**
  * ```
- * 每一項只會是五種之一；原句不在輸入裡、目標不屬於這一案或格式壞的，只丟那一項。
+ * 每一項只會是六種之一；原句不在輸入裡、目標不屬於這一案或格式壞的，只丟那一項。
  * ```
  *
  * Protobuf type `missy.v2.DealUpdateItem`
@@ -151,6 +151,42 @@ public object DealUpdateItemKt {
     public fun hasUpdateTodo(): kotlin.Boolean {
       return _builder.hasUpdateTodo()
     }
+
+    /**
+     * ```
+     * 編號 7 保留給票 #287（調整未寄出的信稿）。
+     * ```
+     *
+     * `.missy.v2.DealUpdateAnswerPending answer_pending = 6 [json_name = "answerPending"];`
+     */
+    public var answerPending: com.toptomcruise.missy.v2.DealUpdateAnswerPending
+      @kotlin.jvm.JvmName("getAnswerPending")
+        get() = _builder.answerPending
+      @kotlin.jvm.JvmName("setAnswerPending")
+        set(value) {
+        _builder.answerPending = value
+      }
+    /**
+     * ```
+     * 編號 7 保留給票 #287（調整未寄出的信稿）。
+     * ```
+     *
+     * `.missy.v2.DealUpdateAnswerPending answer_pending = 6 [json_name = "answerPending"];`
+     */
+    public fun clearAnswerPending() {
+      _builder.clearAnswerPending()
+    }
+    /**
+     * ```
+     * 編號 7 保留給票 #287（調整未寄出的信稿）。
+     * ```
+     *
+     * `.missy.v2.DealUpdateAnswerPending answer_pending = 6 [json_name = "answerPending"];`
+     * @return Whether the answerPending field is set.
+     */
+    public fun hasAnswerPending(): kotlin.Boolean {
+      return _builder.hasAnswerPending()
+    }
     public val itemCase: com.toptomcruise.missy.v2.DealUpdateItem.ItemCase
     @kotlin.jvm.JvmName("getItemCase")
       get() = _builder.getItemCase()
@@ -178,4 +214,7 @@ public val com.toptomcruise.missy.v2.DealUpdateItemOrBuilder.addTodoOrNull: com.
 
 public val com.toptomcruise.missy.v2.DealUpdateItemOrBuilder.updateTodoOrNull: com.toptomcruise.missy.v2.DealUpdateUpdateTodo?
   get() = if (hasUpdateTodo()) getUpdateTodo() else null
+
+public val com.toptomcruise.missy.v2.DealUpdateItemOrBuilder.answerPendingOrNull: com.toptomcruise.missy.v2.DealUpdateAnswerPending?
+  get() = if (hasAnswerPending()) getAnswerPending() else null
 
