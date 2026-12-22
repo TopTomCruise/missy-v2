@@ -14,7 +14,7 @@ export interface SqlExecutor {
   exec(query: string, ...bindings: (string | number | null)[]): SqlCursor;
 }
 
-export const SCHEMA_VERSION = 15;
+export const SCHEMA_VERSION = 16;
 
 interface Migration {
   readonly version: number;
@@ -348,9 +348,15 @@ const V14: readonly MigrationStep[] = [
   ...addColumn("brand", "listed", "ALTER TABLE brand ADD COLUMN listed INTEGER NOT NULL DEFAULT 0"),
 ];
 
-// v15：聯絡人上雲（票 #291）。只存品牌、稱呼、Email 與職稱；電話、LINE、公司、統編
+// v15：待辦刪除原因與刪除時間（票 #280）。原因只在使用者點膠囊時寫入，
+// 刪除時間供會後草稿與更新狀況挑最近 10 筆「以後別推這類」；舊資料一列都不動。
+const V15: readonly MigrationStep[] = [
+  ...addColumn("todo", "removed_at", "ALTER TABLE todo ADD COLUMN removed_at TEXT"),
+];
+
+// v16：聯絡人上雲（票 #291）。只存品牌、稱呼、Email 與職稱；電話、LINE、公司、統編
 // 與名片刻意沒有欄位。active email 的部分唯一索引供同帳號唯一檢查與日後 Gmail 查信。
-const V15: readonly string[] = [
+const V16: readonly string[] = [
   `CREATE TABLE IF NOT EXISTS contact (
      contact_id TEXT PRIMARY KEY,
      name TEXT NOT NULL,
@@ -388,6 +394,7 @@ const MIGRATIONS: readonly Migration[] = [
   { version: 13, statements: V13 },
   { version: 14, statements: V14 },
   { version: 15, statements: V15 },
+  { version: 16, statements: V16 },
 ];
 
 /** 版本號存在自家的表，不用 `PRAGMA user_version`（DO SQLite 對它回 SQLITE_AUTH）。 */

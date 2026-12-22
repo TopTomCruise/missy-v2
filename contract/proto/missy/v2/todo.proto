@@ -75,6 +75,8 @@ enum TodoActionKind {
   TODO_ACTION_KIND_REMOVE = 3; // 移除；4 秒復原內按了復原就整筆不送
   TODO_ACTION_KIND_REPLY = 4; // 快捷回覆或「其他」，Missy 改回期限（D5Q）
   TODO_ACTION_KIND_COMPLETE = 5; // 完成；雲端狀態 DONE，不寫 Suppression
+  // 改待辦文字內容（票 #285／#295）；跟更新狀況 update_todo 套用共用同一條雲端更新路徑與這條路由。
+  TODO_ACTION_KIND_UPDATE_TEXT = 6;
 }
 
 message TodoAction {
@@ -89,4 +91,7 @@ message TodoAction {
   google.protobuf.Timestamp replied_at = 6;
   // REPLY 才用：使用者裝置的 IANA 時區（例如 Asia/Taipei）。缺這個欄位時雲端用 Asia/Taipei。
   string timezone = 7;
+  // UPDATE_TEXT 才用：新的待辦內容（1–120 字；模型截短時 120 字加「…」，最多 121 字）；
+  // 只改文字，不改期限、狀態或來源。
+  string text = 8;
 }

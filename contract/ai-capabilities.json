@@ -327,11 +327,11 @@
     },
     {
       "action": "todo.removeReason",
-      "ai": "planned",
-      "reason": "刪卡原因目前只顯示未存，模型讀不到；#280 會真的存下來。",
-      "ticket": "#280",
+      "ai": "human-only",
+      "reason": "刪卡原因由使用者選填，AI 不會替他決定；只有「以後別推這類」會帶進草稿與更新狀況 prompt 作為不要再建議。",
       "sources": [
         "android:T1Actions.todo",
+        "android:T1Actions.recordTodoRemovalReason",
         "cloud:POST /v1/todos/:todoId/actions"
       ]
     },
@@ -346,12 +346,23 @@
       ]
     },
     {
-      "action": "dealUpdate.changeTodoDue",
+      "action": "todo.editText",
       "ai": "planned",
-      "reason": "更新狀況尚不能建議改既有待辦期限；#285 會加 update_todo_due。",
-      "ticket": "#285",
+      "reason": "待辦內容手動編輯畫面由票 #295 實作；雲端 UPDATE_TEXT 與 update_todo 套用共用的內容更新路徑已先由 #285 加好。",
+      "ticket": "#295",
       "sources": [
-        "android:T1Actions.submitDue",
+        "android:T1Actions.todo",
+        "cloud:POST /v1/todos/:todoId/actions"
+      ]
+    },
+    {
+      "action": "dealUpdate.updateTodo",
+      "ai": "supported",
+      "evidence": "DEAL_UPDATE_SYSTEM（cloud/src/dealUpdateProtocol.ts）的 update_todo 建議可改既有未完成待辦的內容或期限（同一件事細節變了；整件事被取代用 close_todo＋add_todo）；按完成由 POST /v1/deals/:dealId/update-suggestions/:suggestionId/apply 整份套用。改期限與手動 REPLY 共用 updateTodoDue；改內容與 POST /v1/todos/:todoId/actions 的 UPDATE_TEXT 共用 applyTodoTextUpdate。",
+      "sources": [
+        "android:T1Actions.completeStatusUpdate",
+        "cloud:POST /v1/deals/:dealId/update-suggestions",
+        "cloud:POST /v1/deals/:dealId/update-suggestions/:suggestionId/apply",
         "cloud:POST /v1/todos/:todoId/actions"
       ]
     },
@@ -416,7 +427,7 @@
     {
       "action": "dealUpdate.apply",
       "ai": "supported",
-      "evidence": "DEAL_UPDATE_SYSTEM 的 add_fact、replace_fact、close_todo、add_todo 建議，按完成才由 POST /v1/deals/:dealId/update-suggestions/:suggestionId/apply 整份套用。",
+      "evidence": "DEAL_UPDATE_SYSTEM 的 add_fact、replace_fact、close_todo、add_todo、update_todo 建議，按完成才由 POST /v1/deals/:dealId/update-suggestions/:suggestionId/apply 整份套用。",
       "sources": [
         "android:T1Actions.completeStatusUpdate",
         "cloud:POST /v1/deals/:dealId/update-suggestions/:suggestionId/apply"

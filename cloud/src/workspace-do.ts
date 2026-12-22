@@ -3,10 +3,13 @@ import { create, fromJson, toJson } from "@bufbuild/protobuf";
 import type { JsonValue } from "@bufbuild/protobuf";
 import { TimestampSchema, timestampFromDate } from "@bufbuild/protobuf/wkt";
 
+import { SuppressionReason } from "../../contract/gen/ts/missy/v2/card_pb.js";
+
 import {
   ApplyDealUpdateRequestSchema,
   DealUpdateAddFactSchema,
   DealUpdateAddTodoSchema,
+  DealUpdateAnswerPendingSchema,
   DealUpdateApplyItemResultSchema,
   DealUpdateApplyResultSchema,
   DealUpdateApplySkipReason,
@@ -16,6 +19,7 @@ import {
   DealUpdateStatus,
   DealUpdateSuggestionListSchema,
   DealUpdateSuggestionSchema,
+  DealUpdateUpdateTodoSchema,
   type DealUpdateApplyItemResult,
   type DealUpdateItem,
   type DealUpdateSuggestion,
@@ -143,10 +147,16 @@ import {
   parseStoredApplyOutcomes,
   type ApplyFactSnapshot,
   type ApplyItemOutcome,
+  type ApplyPendingSnapshot,
   type ApplyTodoSnapshot,
   type SuggestionApplyStatus,
 } from "./dealUpdateApply";
-import { DEAL_UPDATE_TIMEZONE, type DealUpdateDealContext, type DealUpdatePlanItem } from "./dealUpdateProtocol";
+import {
+  DEAL_UPDATE_TIMEZONE,
+  MAX_UPDATE_FACT_TEXT_CHARS,
+  type DealUpdateDealContext,
+  type DealUpdatePlanItem,
+} from "./dealUpdateProtocol";
 import type { Env } from "./env";
 import { ApiError } from "./errors";
 import type { GmailConnectionRecord } from "./gmail";
@@ -189,7 +199,7 @@ import {
 } from "./ids";
 import { logUpstreamCleanupStuck } from "./log";
 import { migrate, type SqlExecutor } from "./migrations";
-import { MAX_SOURCE_EXCERPT_CHARS, MAX_DEAL_FACTS, type DraftPlan, type PlanAttachment, type PlanBrand, type PlanDeal, type PlanDealFact, type PlanRecipient, type PlanSourceRef } from "./providers/llm";
+import { MAX_SOURCE_EXCERPT_CHARS, MAX_DEAL_FACTS, MAX_DISMISSED_TODOS, type DraftPlan, type PlanAttachment, type PlanBrand, type PlanDeal, type PlanDealFact, type PlanDismissedTodo, type PlanRecipient, type PlanSourceRef } from "./providers/llm";
 import {
   createSonioxCleanupClient,
   type CleanupResource,
@@ -460,6 +470,21 @@ export type BeginDealUpdateOutcome =
   | { readonly kind: "replayed"; readonly suggestionJson: string }
   | { readonly kind: "busy"; readonly retryAfterMs: number }
   | { readonly kind: "acquired"; readonly claim: ClaimHandover; readonly context: DealUpdateDealContext };
+
+function pendingApplyStatusOf(status: number): ApplyPendingSnapshot["status"] {
+  switch (status) {
+    case PendingStatus.OPEN:
+      return "open";
+    case PendingStatus.ANSWERED:
+      return "answered";
+    case PendingStatus.NOT_DISCUSSED:
+      return "not_discussed";
+    case PendingStatus.NEVER_ASK_AGAIN:
+      return "never_ask_again";
+    default:
+      return "answered";
+  }
+}
 
 function dealUpdateApplyStatusOf(status: DealUpdateStatus): SuggestionApplyStatus {
   switch (status) {
@@ -1193,6 +1218,18 @@ export class WorkspaceDO extends DurableObject<Env> {
             finished: state === TodoState.DONE || state === TodoState.DISMISSED,
           };
         });
+      const pendings: ApplyPendingSnapshot[] = this.sql()
+        .exec(
+          `SELECT p.pending_id, p.status FROM pending p
+             JOIN draft d ON d.draft_id = p.draft_id
+            WHERE d.deal_id = ? ORDER BY p.rowid`,
+          dealId,
+        )
+        .toArray()
+        .map((pendingRow) => ({
+          pendingId: text(pendingRow, "pending_id"),
+          status: pendingApplyStatusOf(num(pendingRow, "status")),
+        }));
       const decision = decideDealUpdateApply({
         suggestionId,
         dealId,
@@ -1202,6 +1239,7 @@ export class WorkspaceDO extends DurableObject<Env> {
         items,
         facts,
         todos,
+        pendings,
         storedResults,
         nowMs,
         timezone: DEAL_UPDATE_TIMEZONE,
@@ -1273,6 +1311,46 @@ export class WorkspaceDO extends DurableObject<Env> {
                 reminderTitle: "",
                 dealId,
               });
+              break;
+            }
+            case "answer_pending": {
+              // 跟人手動回答待查（PendingAnswer TEXT）共用的同一條寫入路徑。
+              const pendingRow = this.sql()
+                .exec("SELECT * FROM pending WHERE pending_id = ?", change.pendingId)
+                .toArray()[0];
+              if (pendingRow === undefined || num(pendingRow, "status") !== PendingStatus.OPEN) {
+                throw new Error("回答待查時目標狀態已改變");
+              }
+              this.applyPendingTextAnswer(pendingRow, change.answer, change.occurredAt);
+              break;
+            }
+            case "update_todo": {
+              const todoId = TodoId.trust(change.todoId);
+              if (change.text !== null) {
+                // 跟人手動改內容同一條一般待辦更新路徑（applyTodoAction 的 UPDATE_TEXT 也呼叫 applyTodoTextUpdate）。
+                const textMutation = create(MutationRefSchema, {
+                  workspaceId: mutation.workspaceId,
+                  clientMutationId: `cm_${suggestionId}_todo_${change.index}`,
+                  entityId: todoId,
+                  baseRevision: BigInt(change.revision - 1),
+                });
+                const textResult = this.applyTodoTextUpdate(textMutation, todoId, change.text);
+                if (textResult.kind !== "applied") throw new Error("改待辦內容時目標版本不一致");
+              }
+              if (change.dueDate !== null || change.dueAt !== null) {
+                // 改期限跟人手動改期限同一條路（finishTodoReply 也用這個 helper）：只換期限與來源，不動文字與狀態。
+                const updatedDue = this.updateTodoDue(
+                  todoId,
+                  {
+                    ...(change.dueDate === null ? {} : { dueDate: change.dueDate }),
+                    ...(change.dueAt === null ? {} : { dueAt: change.dueAt }),
+                  },
+                  TodoDueSource.AGENT_FROM_USER_REPLY,
+                  change.revision,
+                  dealId,
+                );
+                if (updatedDue !== 1) throw new Error("改待辦期限時目標已不在這一案");
+              }
               break;
             }
             default: {
@@ -1355,7 +1433,9 @@ export class WorkspaceDO extends DurableObject<Env> {
         ? DealUpdateApplySkipReason.UNSPECIFIED
         : outcome.reason === "target_changed"
           ? DealUpdateApplySkipReason.TARGET_CHANGED
-          : DealUpdateApplySkipReason.TARGET_NOT_IN_DEAL;
+          : outcome.reason === "target_not_in_deal"
+            ? DealUpdateApplySkipReason.TARGET_NOT_IN_DEAL
+            : DealUpdateApplySkipReason.PENDING_ALREADY_ANSWERED;
     return create(DealUpdateApplyItemResultSchema, {
       index: outcome.index,
       item: this.dealUpdateItemMessage(item),
@@ -1389,27 +1469,48 @@ export class WorkspaceDO extends DurableObject<Env> {
       .toArray();
     const todoRows = this.sql()
       .exec(
-        "SELECT todo_id, text, state, revision FROM todo WHERE deal_id = ? AND state NOT IN (?, ?) ORDER BY rowid",
+        "SELECT todo_id, text, state, revision, due_date, due_at FROM todo WHERE deal_id = ? AND state NOT IN (?, ?) ORDER BY rowid",
         deal.dealId,
         TodoState.DONE,
         TodoState.DISMISSED,
+      )
+      .toArray();
+    const dismissedTodos = this.dismissedTodosByDeal(deal.brandId).get(deal.dealId) ?? [];
+    const pendingRows = this.sql()
+      .exec(
+        `SELECT p.pending_id, p.reason FROM pending p
+           JOIN draft d ON d.draft_id = p.draft_id
+          WHERE d.deal_id = ? AND p.status = ? ORDER BY p.rowid`,
+        deal.dealId,
+        PendingStatus.OPEN,
       )
       .toArray();
     return {
       dealId: deal.dealId,
       shortName: deal.shortName,
       asOf: { now: new Date(nowMs).toISOString(), timezone: DEAL_UPDATE_TIMEZONE },
+      ...(dismissedTodos.length === 0 ? {} : { dismissedTodos }),
       facts: factRows.map((row) => ({
         factId: text(row, "brand_fact_id"),
         text: text(row, "text"),
         state: factStateOf(row) === BrandFactState.CUSTOMER_HOPE ? "customer_hope" : "confirmed",
         revision: factRevisionOf(row),
       })),
-      todos: todoRows.map((row) => ({
-        todoId: text(row, "todo_id"),
-        text: text(row, "text"),
-        state: TodoState[num(row, "state")] ?? String(num(row, "state")),
-        revision: num(row, "revision"),
+      todos: todoRows.map((row) => {
+        const dueDate = maybeText(row, "due_date");
+        const dueAt = maybeText(row, "due_at");
+        return {
+          todoId: text(row, "todo_id"),
+          text: text(row, "text"),
+          state: TodoState[num(row, "state")] ?? String(num(row, "state")),
+          revision: num(row, "revision"),
+          ...(dueDate === null ? {} : { dueDate }),
+          ...(dueAt === null ? {} : { dueAt }),
+        };
+      }),
+      pendings: pendingRows.map((row) => ({
+        pendingId: text(row, "pending_id"),
+        question: text(row, "reason"),
       })),
     };
   }
@@ -1469,6 +1570,29 @@ export class WorkspaceDO extends DurableObject<Env> {
             case: "addTodo",
             value: create(DealUpdateAddTodoSchema, {
               text: item.text,
+              dueDate: item.dueDate ?? "",
+              quote: item.quote,
+            }),
+          },
+        });
+      case "answer_pending":
+        return create(DealUpdateItemSchema, {
+          item: {
+            case: "answerPending",
+            value: create(DealUpdateAnswerPendingSchema, {
+              pendingId: item.pendingId,
+              answer: item.answer,
+              quote: item.quote,
+            }),
+          },
+        });
+      case "update_todo":
+        return create(DealUpdateItemSchema, {
+          item: {
+            case: "updateTodo",
+            value: create(DealUpdateUpdateTodoSchema, {
+              todoId: item.todoId,
+              text: item.text ?? "",
               dueDate: item.dueDate ?? "",
               quote: item.quote,
             }),
@@ -1928,6 +2052,44 @@ export class WorkspaceDO extends DurableObject<Env> {
 
   // ---------------------------------------------------------------- 待查 / 待辦 / 信稿
 
+  /**
+   * 人手動回答（PendingAnswer CONFIRM／TEXT）與更新狀況建議回答待查共用的唯一寫入路徑：
+   * 存成已確認品牌事實（跟著草稿的案子走），並把待查標成已回答、版號加一。
+   */
+  private applyPendingTextAnswer(row: unknown, answerText: string, createdAt: string): void {
+    const pendingId = PendingId.trust(text(row, "pending_id"));
+    const draftRow = this.sql().exec("SELECT brand_id, deal_id FROM draft WHERE draft_id = ?", text(row, "draft_id")).one();
+    const brandId = BrandId.trust(text(draftRow, "brand_id"));
+    // 新事實跟著這一場的案子走；未歸案的草稿留空，之後歸案時一起搬。
+    const dealId = maybeText(draftRow, "deal_id");
+    const factId = brandFactIdFor(pendingId);
+    this.sql().exec(
+      `INSERT INTO brand_fact (brand_fact_id, draft_id, brand_id, text, pending_id, created_at, deal_id,
+                                 state, source_json, confirmed_at, later_until, revision, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, NULL, 1, ?)
+       ON CONFLICT (brand_fact_id) DO UPDATE SET text = excluded.text,
+         state = excluded.state, source_json = NULL, confirmed_at = excluded.confirmed_at,
+         later_until = NULL, revision = brand_fact.revision + 1, updated_at = excluded.updated_at`,
+      factId,
+      text(row, "draft_id"),
+      brandId,
+      answerText,
+      pendingId,
+      createdAt,
+      dealId,
+      BrandFactState.CONFIRMED,
+      createdAt,
+      createdAt,
+    );
+    this.sql().exec(
+      "UPDATE pending SET status = ?, brand_fact_id = ?, revision = ? WHERE pending_id = ?",
+      PendingStatus.ANSWERED,
+      factId,
+      num(row, "revision") + 1,
+      pendingId,
+    );
+  }
+
   async answerPending(ctx: WorkspaceContext, pendingIdRaw: string, raw: string): Promise<string> {
     this.authorize(ctx);
     const answer = fromJson(PendingAnswerSchema, JSON.parse(raw) as JsonValue, JSON_READ);
@@ -1951,41 +2113,14 @@ export class WorkspaceDO extends DurableObject<Env> {
     }
     const draftRow = this.sql().exec("SELECT brand_id, deal_id FROM draft WHERE draft_id = ?", text(row, "draft_id")).one();
     const brandId = BrandId.trust(text(draftRow, "brand_id"));
-    // 新事實跟著這一場的案子走；未歸案的草稿留空，之後歸案時一起搬。
-    const dealId = maybeText(draftRow, "deal_id");
     const createdAt = new Date().toISOString();
 
     switch (answer.kind) {
       case PendingAnswerKind.CONFIRM:
       case PendingAnswerKind.TEXT: {
         if (answer.text.trim().length === 0) throw ApiError.badRequest("這一題需要內容才能存成品牌事實");
-        const factId = brandFactIdFor(pendingId);
         this.ctx.storage.transactionSync(() => {
-          this.sql().exec(
-            `INSERT INTO brand_fact (brand_fact_id, draft_id, brand_id, text, pending_id, created_at, deal_id,
-                                       state, source_json, confirmed_at, later_until, revision, updated_at)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, NULL, 1, ?)
-             ON CONFLICT (brand_fact_id) DO UPDATE SET text = excluded.text,
-               state = excluded.state, source_json = NULL, confirmed_at = excluded.confirmed_at,
-               later_until = NULL, revision = brand_fact.revision + 1, updated_at = excluded.updated_at`,
-            factId,
-            text(row, "draft_id"),
-            brandId,
-            answer.text,
-            pendingId,
-            createdAt,
-            dealId,
-            BrandFactState.CONFIRMED,
-            createdAt,
-            createdAt,
-          );
-          this.sql().exec(
-            "UPDATE pending SET status = ?, brand_fact_id = ?, revision = ? WHERE pending_id = ?",
-            PendingStatus.ANSWERED,
-            factId,
-            revision + 1,
-            pendingId,
-          );
+          this.applyPendingTextAnswer(row, answer.text, createdAt);
         });
         return this.saveReceipt("pending_answer", mutation, this.appliedReceipt(mutation, revision + 1));
       }
@@ -2021,15 +2156,19 @@ export class WorkspaceDO extends DurableObject<Env> {
     }
   }
 
-  async applyTodoAction(ctx: WorkspaceContext, todoIdRaw: string, raw: string): Promise<string> {
+  async applyTodoAction(ctx: WorkspaceContext, todoIdRaw: string, raw: string, nowMs: number = Date.now()): Promise<string> {
     this.authorize(ctx);
     const action = fromJson(TodoActionSchema, JSON.parse(raw) as JsonValue, JSON_READ);
     const mutation = this.mutationOf(action.mutation);
-    const replayed = this.replayReceipt("todo_action", mutation);
-    if (replayed !== null) return replayed;
     const todoId = TodoId.parse(mutation.entityId);
     if (!todoId) throw ApiError.badRequest("todo_id 格式不正確");
     if (todoId !== todoIdRaw) throw ApiError.badRequest("路徑與內容的 todo_id 不一致");
+    if (action.kind === TodoActionKind.UPDATE_TEXT) {
+      // 一般的待辦內容更新（票 #285／#295）：人手動改與 update_todo 套用呼叫同一個函式與同一條路由語意。
+      return this.applyTodoTextUpdate(mutation, todoId, action.text).receiptJson;
+    }
+    const replayed = this.replayReceipt("todo_action", mutation);
+    if (replayed !== null) return replayed;
     const row = this.sql().exec("SELECT * FROM todo WHERE todo_id = ?", todoId).toArray()[0];
     if (row === undefined) throw ApiError.notFound("找不到這張待辦");
     const revision = num(row, "revision");
@@ -2040,7 +2179,7 @@ export class WorkspaceDO extends DurableObject<Env> {
     switch (action.kind) {
       case TodoActionKind.ADD:
         this.sql().exec(
-          "UPDATE todo SET state = ?, snoozed_until = NULL, close_source_json = NULL, revision = ? WHERE todo_id = ?",
+          "UPDATE todo SET state = ?, snoozed_until = NULL, close_source_json = NULL, removal_reason = NULL, removed_at = NULL, revision = ? WHERE todo_id = ?",
           TodoState.ADDED,
           next,
           todoId,
@@ -2049,7 +2188,7 @@ export class WorkspaceDO extends DurableObject<Env> {
       case TodoActionKind.SNOOZE: {
         if (!action.snoozeUntil) throw ApiError.badRequest("稍後需要真實的喚回時間");
         this.sql().exec(
-          "UPDATE todo SET state = ?, snoozed_until = ?, close_source_json = NULL, revision = ? WHERE todo_id = ?",
+          "UPDATE todo SET state = ?, snoozed_until = ?, close_source_json = NULL, removal_reason = NULL, removed_at = NULL, revision = ? WHERE todo_id = ?",
           TodoState.SNOOZED,
           toJson(TimestampSchema, action.snoozeUntil),
           next,
@@ -2060,13 +2199,23 @@ export class WorkspaceDO extends DurableObject<Env> {
       case TodoActionKind.COMPLETE:
         // 完成就是 DONE；業務自己按完成的待辦不帶「被更新收掉」的來源，也不寫 Suppression。
         this.sql().exec(
-          "UPDATE todo SET state = ?, snoozed_until = NULL, close_source_json = NULL, revision = ? WHERE todo_id = ?",
+          "UPDATE todo SET state = ?, snoozed_until = NULL, close_source_json = NULL, removal_reason = NULL, removed_at = NULL, revision = ? WHERE todo_id = ?",
           TodoState.DONE,
           next,
           todoId,
         );
         return this.saveReceipt("todo_action", mutation, this.appliedReceipt(mutation, next));
       case TodoActionKind.REMOVE: {
+        const reason = action.removalReason;
+        if (
+          reason !== SuppressionReason.UNSPECIFIED &&
+          reason !== SuppressionReason.ALREADY_HANDLED &&
+          reason !== SuppressionReason.TOO_EARLY &&
+          reason !== SuppressionReason.DONT_SUGGEST_THIS_KIND
+        ) {
+          throw ApiError.badRequest("移除原因不認得");
+        }
+        const storedReason = reason === SuppressionReason.UNSPECIFIED ? null : reason;
         const draftRow = this.sql().exec("SELECT brand_id FROM draft WHERE draft_id = ?", text(row, "draft_id")).toArray()[0];
         const dealId = maybeText(row, "deal_id");
         const dealRow =
@@ -2076,10 +2225,13 @@ export class WorkspaceDO extends DurableObject<Env> {
         const brandRow = draftRow ?? dealRow;
         if (brandRow === undefined) throw new Error("待辦找不到所屬品牌");
         const brandId = BrandId.trust(text(brandRow, "brand_id"));
-        this.ctx.storage.transactionSync(() => {
+        const removedAt = new Date(nowMs).toISOString();
+        return this.ctx.storage.transactionSync(() => {
           this.sql().exec(
-            "UPDATE todo SET state = ?, snoozed_until = NULL, close_source_json = NULL, revision = ? WHERE todo_id = ?",
+            "UPDATE todo SET state = ?, snoozed_until = NULL, close_source_json = NULL, removal_reason = ?, removed_at = ?, revision = ? WHERE todo_id = ?",
             TodoState.DISMISSED,
+            storedReason,
+            removedAt,
             next,
             todoId,
           );
@@ -2088,10 +2240,10 @@ export class WorkspaceDO extends DurableObject<Env> {
             "INSERT OR IGNORE INTO suppression (brand_id, question_key, created_at) VALUES (?, ?, ?)",
             brandId,
             `projection:todo:${todoId}`,
-            new Date().toISOString(),
+            removedAt,
           );
+          return this.saveReceipt("todo_action", mutation, this.appliedReceipt(mutation, next, nowMs));
         });
-        return this.saveReceipt("todo_action", mutation, this.appliedReceipt(mutation, next));
       }
       case TodoActionKind.REPLY:
         // D5Q：回覆要交給模型讀懂（路由層先呼叫模型，再走 finishTodoReply 寫入）；
@@ -2274,19 +2426,100 @@ export class WorkspaceDO extends DurableObject<Env> {
     const next = revision + 1;
     return this.ctx.storage.transactionSync(() => {
       // 只換期限與來源；待辦文字與 state 不動（回覆不是重新命名，也不是加入／稍後）。
-      this.sql().exec(
-        "UPDATE todo SET due_state = ?, due_date = ?, due_at = ?, due_source = ?, revision = ? WHERE todo_id = ?",
-        TodoDueState.FIXED,
-        due.dueDate ?? null,
-        due.dueAt ?? null,
-        TodoDueSource.AGENT_FROM_USER_REPLY,
-        next,
-        todoId,
-      );
+      this.updateTodoDue(todoId, due, TodoDueSource.AGENT_FROM_USER_REPLY, next);
       const receipt = this.saveReceipt("todo_action", mutation, this.appliedReceipt(mutation, next));
       this.complete(claim, receipt);
       return receipt;
     });
+  }
+
+  /**
+   * 一般待辦內容更新（票 #285／#295）：人手動改與 update_todo 套用共用同一個雲端函式。
+   * 以 MutationRef 綁定實體、基底版號與冪等回執；只換文字與版號，期限、狀態與來源不動。
+   */
+  private applyTodoTextUpdate(
+    mutation: MutationRef,
+    todoId: TodoId,
+    rawText: string,
+  ): { readonly kind: "applied" | "replayed" | "stale"; readonly receiptJson: string } {
+    const nextText = rawText.trim();
+    // 模型建議超過 120 字時會截成 120 字加「…」（最多 121 個字元），人手動改也走同一個上限。
+    if (nextText.length === 0 || [...nextText].length > MAX_UPDATE_FACT_TEXT_CHARS + 1) {
+      throw ApiError.badRequest("待辦內容需 1–120 字");
+    }
+    const replayed = this.replayReceipt("todo_action", mutation);
+    if (replayed !== null) return { kind: "replayed", receiptJson: replayed };
+    const row = this.sql().exec("SELECT revision FROM todo WHERE todo_id = ?", todoId).toArray()[0];
+    if (row === undefined) throw ApiError.notFound("找不到這張待辦");
+    const revision = num(row, "revision");
+    if (mutation.baseRevision !== BigInt(revision)) {
+      return {
+        kind: "stale",
+        receiptJson: this.saveReceipt("todo_action", mutation, this.staleReceipt(mutation, "text", revision)),
+      };
+    }
+    const next = revision + 1;
+    const updated = this.updateTodoText(todoId, nextText, next);
+    if (updated !== 1) throw new Error("改待辦內容時目標已不存在");
+    return {
+      kind: "applied",
+      receiptJson: this.saveReceipt("todo_action", mutation, this.appliedReceipt(mutation, next)),
+    };
+  }
+
+  /** 只換文字與版號的 SQL；applyTodoTextUpdate 與 update_todo 套用都會走這裡（有 dealId 時鎖定這一案）。 */
+  private updateTodoText(todoId: TodoId, nextText: string, nextRevision: number, dealId?: DealId): number {
+    const updated =
+      dealId === undefined
+        ? this.sql().exec(
+            "UPDATE todo SET text = ?, revision = ? WHERE todo_id = ?",
+            nextText,
+            nextRevision,
+            todoId,
+          )
+        : this.sql().exec(
+            "UPDATE todo SET text = ?, revision = ? WHERE todo_id = ? AND deal_id = ?",
+            nextText,
+            nextRevision,
+            todoId,
+            dealId,
+          );
+    return updated.rowsWritten;
+  }
+
+  /**
+   * 改既有待辦的期限：手動回覆（D5Q）與更新狀況建議（票 #285）共用同一條寫入路徑。
+   * 只換期限、來源與版號，不動待辦文字、狀態與稍後時間；有 dealId 時同時鎖定這一案。
+   */
+  private updateTodoDue(
+    todoId: TodoId,
+    due: { readonly dueDate?: string; readonly dueAt?: string },
+    source: TodoDueSource,
+    nextRevision: number,
+    dealId?: DealId,
+  ): number {
+    const updated =
+      dealId === undefined
+        ? this.sql().exec(
+            "UPDATE todo SET due_state = ?, due_date = ?, due_at = ?, due_source = ?, revision = ? WHERE todo_id = ?",
+            TodoDueState.FIXED,
+            due.dueDate ?? null,
+            due.dueAt ?? null,
+            source,
+            nextRevision,
+            todoId,
+          )
+        : this.sql().exec(
+            "UPDATE todo SET due_state = ?, due_date = ?, due_at = ?, due_source = ?, revision = ? WHERE todo_id = ? AND deal_id = ?",
+            TodoDueState.FIXED,
+            due.dueDate ?? null,
+            due.dueAt ?? null,
+            source,
+            nextRevision,
+            todoId,
+            dealId,
+          );
+    return updated.rowsWritten;
   }
 
   // ---------------------------------------------------------------- 處理中記號（票 #164）
@@ -2714,13 +2947,51 @@ export class WorkspaceDO extends DurableObject<Env> {
 
   // ---------------------------------------------------------------- 案子
 
+  /** 這一案最近被刪、原因是「以後別推這類」的待辦（內容＋原因，最新在前，最多 10 筆）。 */
+  private dismissedTodosByDeal(brandId: BrandId | null): Map<string, PlanDismissedTodo[]> {
+    const rows =
+      brandId === null
+        ? this.sql()
+            .exec(
+              `SELECT todo.deal_id AS deal_id, todo.text AS text
+                 FROM todo JOIN deal ON deal.deal_id = todo.deal_id
+                WHERE todo.state = ? AND todo.removal_reason = ?
+                ORDER BY CASE WHEN todo.removed_at IS NULL THEN 1 ELSE 0 END ASC,
+                         todo.removed_at DESC, todo.rowid DESC`,
+              TodoState.DISMISSED,
+              SuppressionReason.DONT_SUGGEST_THIS_KIND,
+            )
+            .toArray()
+        : this.sql()
+            .exec(
+              `SELECT todo.deal_id AS deal_id, todo.text AS text
+                 FROM todo JOIN deal ON deal.deal_id = todo.deal_id
+                WHERE deal.brand_id = ? AND todo.state = ? AND todo.removal_reason = ?
+                ORDER BY CASE WHEN todo.removed_at IS NULL THEN 1 ELSE 0 END ASC,
+                         todo.removed_at DESC, todo.rowid DESC`,
+              brandId,
+              TodoState.DISMISSED,
+              SuppressionReason.DONT_SUGGEST_THIS_KIND,
+            )
+            .toArray();
+    const byDeal = new Map<string, PlanDismissedTodo[]>();
+    for (const row of rows) {
+      const dealId = text(row, "deal_id");
+      const list = byDeal.get(dealId) ?? [];
+      const content = text(row, "text").trim();
+      if (list.length >= MAX_DISMISSED_TODOS || content.length === 0) continue;
+      list.push({ text: content, reason: "dont_suggest_this_kind" });
+      byDeal.set(dealId, list);
+    }
+    return byDeal;
+  }
+
   /**
-   * 給模型挑的案子清單：id、所屬品牌、短名稱，加上這一案目前的事實。
+   * 給模型挑的案子清單：id、所屬品牌、短名稱，加上這一案目前的事實與「以後別推這類」的已刪待辦。
    * - 手機已指定品牌：只給那個品牌的案子；
    * - 手機不知道品牌：給這個帳號的案子並附上品牌 id，模型才能「先挑品牌、再挑該品牌的案子」，
    *   寫入前照樣由 `resolveModelGuess` 驗「這個案子屬於已確定的品牌」。別的帳號的案子不會進來。
-   * 事實只跟著那一案走（`brand_fact.deal_id`）：同品牌另一案與別的帳號的事實都不會混進來。
-   * 最新在前，這是第二場會議看得到「三店改成五店」的依據。
+   * 事實與已刪待辦都只跟著那一案走（`brand_fact.deal_id`／`todo.deal_id`）：同品牌另一案與別的帳號不會混進來。
    */
   async dealCandidates(ctx: WorkspaceContext, brandIdRaw: string | null): Promise<PlanDeal[]> {
     this.authorize(ctx);
@@ -2766,12 +3037,18 @@ export class WorkspaceDO extends DurableObject<Env> {
       });
       factsByDeal.set(dealId, facts);
     }
-    return rows.map((row) => ({
-      dealId: text(row, "deal_id"),
-      brandId: text(row, "brand_id"),
-      shortName: text(row, "short_name"),
-      facts: factsByDeal.get(text(row, "deal_id")) ?? [],
-    }));
+    const dismissedByDeal = this.dismissedTodosByDeal(brandId);
+    return rows.map((row) => {
+      const dealId = text(row, "deal_id");
+      const dismissedTodos = dismissedByDeal.get(dealId) ?? [];
+      return {
+        dealId,
+        brandId: text(row, "brand_id"),
+        shortName: text(row, "short_name"),
+        facts: factsByDeal.get(dealId) ?? [],
+        ...(dismissedTodos.length === 0 ? {} : { dismissedTodos }),
+      };
+    });
   }
 
   /** 品牌的案子清單（建立順序）；查一個案子只看到自己的事實與待辦。 */

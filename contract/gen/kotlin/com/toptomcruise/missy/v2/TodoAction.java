@@ -32,6 +32,7 @@ private static final long serialVersionUID = 0L;
     replyText_ = "";
     removalReason_ = 0;
     timezone_ = "";
+    text_ = "";
   }
 
   public static final com.google.protobuf.Descriptors.Descriptor
@@ -303,6 +304,55 @@ private static final long serialVersionUID = 0L;
     }
   }
 
+  public static final int TEXT_FIELD_NUMBER = 8;
+  @SuppressWarnings("serial")
+  private volatile java.lang.Object text_ = "";
+  /**
+   * <pre>
+   * UPDATE_TEXT 才用：新的待辦內容（1–120 字；模型截短時 120 字加「…」，最多 121 字）；
+   * 只改文字，不改期限、狀態或來源。
+   * </pre>
+   *
+   * <code>string text = 8 [json_name = "text"];</code>
+   * @return The text.
+   */
+  @java.lang.Override
+  public java.lang.String getText() {
+    java.lang.Object ref = text_;
+    if (ref instanceof java.lang.String) {
+      return (java.lang.String) ref;
+    } else {
+      com.google.protobuf.ByteString bs = 
+          (com.google.protobuf.ByteString) ref;
+      java.lang.String s = bs.toStringUtf8();
+      text_ = s;
+      return s;
+    }
+  }
+  /**
+   * <pre>
+   * UPDATE_TEXT 才用：新的待辦內容（1–120 字；模型截短時 120 字加「…」，最多 121 字）；
+   * 只改文字，不改期限、狀態或來源。
+   * </pre>
+   *
+   * <code>string text = 8 [json_name = "text"];</code>
+   * @return The bytes for text.
+   */
+  @java.lang.Override
+  public com.google.protobuf.ByteString
+      getTextBytes() {
+    java.lang.Object ref = text_;
+    if (ref instanceof java.lang.String) {
+      com.google.protobuf.ByteString b = 
+          com.google.protobuf.ByteString.copyFromUtf8(
+              (java.lang.String) ref);
+      text_ = b;
+      return b;
+    } else {
+      return (com.google.protobuf.ByteString) ref;
+    }
+  }
+
   private byte memoizedIsInitialized = -1;
   @java.lang.Override
   public final boolean isInitialized() {
@@ -338,6 +388,9 @@ private static final long serialVersionUID = 0L;
     if (!com.google.protobuf.GeneratedMessage.isStringEmpty(timezone_)) {
       com.google.protobuf.GeneratedMessage.writeString(output, 7, timezone_);
     }
+    if (!com.google.protobuf.GeneratedMessage.isStringEmpty(text_)) {
+      com.google.protobuf.GeneratedMessage.writeString(output, 8, text_);
+    }
     getUnknownFields().writeTo(output);
   }
 
@@ -372,6 +425,9 @@ private static final long serialVersionUID = 0L;
     }
     if (!com.google.protobuf.GeneratedMessage.isStringEmpty(timezone_)) {
       size += com.google.protobuf.GeneratedMessage.computeStringSize(7, timezone_);
+    }
+    if (!com.google.protobuf.GeneratedMessage.isStringEmpty(text_)) {
+      size += com.google.protobuf.GeneratedMessage.computeStringSize(8, text_);
     }
     size += getUnknownFields().getSerializedSize();
     memoizedSize = size;
@@ -409,6 +465,8 @@ private static final long serialVersionUID = 0L;
     }
     if (!getTimezone()
         .equals(other.getTimezone())) return false;
+    if (!getText()
+        .equals(other.getText())) return false;
     if (!getUnknownFields().equals(other.getUnknownFields())) return false;
     return true;
   }
@@ -440,6 +498,8 @@ private static final long serialVersionUID = 0L;
     }
     hash = (37 * hash) + TIMEZONE_FIELD_NUMBER;
     hash = (53 * hash) + getTimezone().hashCode();
+    hash = (37 * hash) + TEXT_FIELD_NUMBER;
+    hash = (53 * hash) + getText().hashCode();
     hash = (29 * hash) + getUnknownFields().hashCode();
     memoizedHashCode = hash;
     return hash;
@@ -598,6 +658,7 @@ private static final long serialVersionUID = 0L;
         repliedAtBuilder_ = null;
       }
       timezone_ = "";
+      text_ = "";
       return this;
     }
 
@@ -662,6 +723,9 @@ private static final long serialVersionUID = 0L;
       if (((from_bitField0_ & 0x00000040) != 0)) {
         result.timezone_ = timezone_;
       }
+      if (((from_bitField0_ & 0x00000080) != 0)) {
+        result.text_ = text_;
+      }
       result.bitField0_ |= to_bitField0_;
     }
 
@@ -700,6 +764,11 @@ private static final long serialVersionUID = 0L;
       if (!other.getTimezone().isEmpty()) {
         timezone_ = other.timezone_;
         bitField0_ |= 0x00000040;
+        onChanged();
+      }
+      if (!other.getText().isEmpty()) {
+        text_ = other.text_;
+        bitField0_ |= 0x00000080;
         onChanged();
       }
       this.mergeUnknownFields(other.getUnknownFields());
@@ -769,6 +838,11 @@ private static final long serialVersionUID = 0L;
               bitField0_ |= 0x00000040;
               break;
             } // case 58
+            case 66: {
+              text_ = input.readStringRequireUtf8();
+              bitField0_ |= 0x00000080;
+              break;
+            } // case 66
             default: {
               if (!super.parseUnknownField(input, extensionRegistry, tag)) {
                 done = true; // was an endgroup tag
@@ -1568,6 +1642,103 @@ private static final long serialVersionUID = 0L;
       checkByteStringIsUtf8(value);
       timezone_ = value;
       bitField0_ |= 0x00000040;
+      onChanged();
+      return this;
+    }
+
+    private java.lang.Object text_ = "";
+    /**
+     * <pre>
+     * UPDATE_TEXT 才用：新的待辦內容（1–120 字；模型截短時 120 字加「…」，最多 121 字）；
+     * 只改文字，不改期限、狀態或來源。
+     * </pre>
+     *
+     * <code>string text = 8 [json_name = "text"];</code>
+     * @return The text.
+     */
+    public java.lang.String getText() {
+      java.lang.Object ref = text_;
+      if (!(ref instanceof java.lang.String)) {
+        com.google.protobuf.ByteString bs =
+            (com.google.protobuf.ByteString) ref;
+        java.lang.String s = bs.toStringUtf8();
+        text_ = s;
+        return s;
+      } else {
+        return (java.lang.String) ref;
+      }
+    }
+    /**
+     * <pre>
+     * UPDATE_TEXT 才用：新的待辦內容（1–120 字；模型截短時 120 字加「…」，最多 121 字）；
+     * 只改文字，不改期限、狀態或來源。
+     * </pre>
+     *
+     * <code>string text = 8 [json_name = "text"];</code>
+     * @return The bytes for text.
+     */
+    public com.google.protobuf.ByteString
+        getTextBytes() {
+      java.lang.Object ref = text_;
+      if (ref instanceof String) {
+        com.google.protobuf.ByteString b = 
+            com.google.protobuf.ByteString.copyFromUtf8(
+                (java.lang.String) ref);
+        text_ = b;
+        return b;
+      } else {
+        return (com.google.protobuf.ByteString) ref;
+      }
+    }
+    /**
+     * <pre>
+     * UPDATE_TEXT 才用：新的待辦內容（1–120 字；模型截短時 120 字加「…」，最多 121 字）；
+     * 只改文字，不改期限、狀態或來源。
+     * </pre>
+     *
+     * <code>string text = 8 [json_name = "text"];</code>
+     * @param value The text to set.
+     * @return This builder for chaining.
+     */
+    public Builder setText(
+        java.lang.String value) {
+      if (value == null) { throw new NullPointerException(); }
+      text_ = value;
+      bitField0_ |= 0x00000080;
+      onChanged();
+      return this;
+    }
+    /**
+     * <pre>
+     * UPDATE_TEXT 才用：新的待辦內容（1–120 字；模型截短時 120 字加「…」，最多 121 字）；
+     * 只改文字，不改期限、狀態或來源。
+     * </pre>
+     *
+     * <code>string text = 8 [json_name = "text"];</code>
+     * @return This builder for chaining.
+     */
+    public Builder clearText() {
+      text_ = getDefaultInstance().getText();
+      bitField0_ = (bitField0_ & ~0x00000080);
+      onChanged();
+      return this;
+    }
+    /**
+     * <pre>
+     * UPDATE_TEXT 才用：新的待辦內容（1–120 字；模型截短時 120 字加「…」，最多 121 字）；
+     * 只改文字，不改期限、狀態或來源。
+     * </pre>
+     *
+     * <code>string text = 8 [json_name = "text"];</code>
+     * @param value The bytes for text to set.
+     * @return This builder for chaining.
+     */
+    public Builder setTextBytes(
+        com.google.protobuf.ByteString value) {
+      if (value == null) { throw new NullPointerException(); }
+      checkByteStringIsUtf8(value);
+      text_ = value;
+      bitField0_ |= 0x00000080;
       onChanged();
       return this;
     }

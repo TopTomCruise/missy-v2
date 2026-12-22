@@ -7,7 +7,7 @@ package com.toptomcruise.missy.v2;
 
 /**
  * <pre>
- * 每一項只會是四種之一；原句不在輸入裡、目標不屬於這一案或格式壞的，只丟那一項。
+ * 每一項只會是六種之一；原句不在輸入裡、目標不屬於這一案或格式壞的，只丟那一項。
  * </pre>
  *
  * Protobuf type {@code missy.v2.DealUpdateItem}
@@ -57,6 +57,8 @@ private static final long serialVersionUID = 0L;
     REPLACE_FACT(2),
     CLOSE_TODO(3),
     ADD_TODO(4),
+    UPDATE_TODO(5),
+    ANSWER_PENDING(6),
     ITEM_NOT_SET(0);
     private final int value;
     private ItemCase(int value) {
@@ -78,6 +80,8 @@ private static final long serialVersionUID = 0L;
         case 2: return REPLACE_FACT;
         case 3: return CLOSE_TODO;
         case 4: return ADD_TODO;
+        case 5: return UPDATE_TODO;
+        case 6: return ANSWER_PENDING;
         case 0: return ITEM_NOT_SET;
         default: return null;
       }
@@ -217,6 +221,80 @@ private static final long serialVersionUID = 0L;
     return com.toptomcruise.missy.v2.DealUpdateAddTodo.getDefaultInstance();
   }
 
+  public static final int UPDATE_TODO_FIELD_NUMBER = 5;
+  /**
+   * <code>.missy.v2.DealUpdateUpdateTodo update_todo = 5 [json_name = "updateTodo"];</code>
+   * @return Whether the updateTodo field is set.
+   */
+  @java.lang.Override
+  public boolean hasUpdateTodo() {
+    return itemCase_ == 5;
+  }
+  /**
+   * <code>.missy.v2.DealUpdateUpdateTodo update_todo = 5 [json_name = "updateTodo"];</code>
+   * @return The updateTodo.
+   */
+  @java.lang.Override
+  public com.toptomcruise.missy.v2.DealUpdateUpdateTodo getUpdateTodo() {
+    if (itemCase_ == 5) {
+       return (com.toptomcruise.missy.v2.DealUpdateUpdateTodo) item_;
+    }
+    return com.toptomcruise.missy.v2.DealUpdateUpdateTodo.getDefaultInstance();
+  }
+  /**
+   * <code>.missy.v2.DealUpdateUpdateTodo update_todo = 5 [json_name = "updateTodo"];</code>
+   */
+  @java.lang.Override
+  public com.toptomcruise.missy.v2.DealUpdateUpdateTodoOrBuilder getUpdateTodoOrBuilder() {
+    if (itemCase_ == 5) {
+       return (com.toptomcruise.missy.v2.DealUpdateUpdateTodo) item_;
+    }
+    return com.toptomcruise.missy.v2.DealUpdateUpdateTodo.getDefaultInstance();
+  }
+
+  public static final int ANSWER_PENDING_FIELD_NUMBER = 6;
+  /**
+   * <pre>
+   * 編號 7 保留給票 #287（調整未寄出的信稿）。
+   * </pre>
+   *
+   * <code>.missy.v2.DealUpdateAnswerPending answer_pending = 6 [json_name = "answerPending"];</code>
+   * @return Whether the answerPending field is set.
+   */
+  @java.lang.Override
+  public boolean hasAnswerPending() {
+    return itemCase_ == 6;
+  }
+  /**
+   * <pre>
+   * 編號 7 保留給票 #287（調整未寄出的信稿）。
+   * </pre>
+   *
+   * <code>.missy.v2.DealUpdateAnswerPending answer_pending = 6 [json_name = "answerPending"];</code>
+   * @return The answerPending.
+   */
+  @java.lang.Override
+  public com.toptomcruise.missy.v2.DealUpdateAnswerPending getAnswerPending() {
+    if (itemCase_ == 6) {
+       return (com.toptomcruise.missy.v2.DealUpdateAnswerPending) item_;
+    }
+    return com.toptomcruise.missy.v2.DealUpdateAnswerPending.getDefaultInstance();
+  }
+  /**
+   * <pre>
+   * 編號 7 保留給票 #287（調整未寄出的信稿）。
+   * </pre>
+   *
+   * <code>.missy.v2.DealUpdateAnswerPending answer_pending = 6 [json_name = "answerPending"];</code>
+   */
+  @java.lang.Override
+  public com.toptomcruise.missy.v2.DealUpdateAnswerPendingOrBuilder getAnswerPendingOrBuilder() {
+    if (itemCase_ == 6) {
+       return (com.toptomcruise.missy.v2.DealUpdateAnswerPending) item_;
+    }
+    return com.toptomcruise.missy.v2.DealUpdateAnswerPending.getDefaultInstance();
+  }
+
   private byte memoizedIsInitialized = -1;
   @java.lang.Override
   public final boolean isInitialized() {
@@ -243,6 +321,12 @@ private static final long serialVersionUID = 0L;
     if (itemCase_ == 4) {
       output.writeMessage(4, (com.toptomcruise.missy.v2.DealUpdateAddTodo) item_);
     }
+    if (itemCase_ == 5) {
+      output.writeMessage(5, (com.toptomcruise.missy.v2.DealUpdateUpdateTodo) item_);
+    }
+    if (itemCase_ == 6) {
+      output.writeMessage(6, (com.toptomcruise.missy.v2.DealUpdateAnswerPending) item_);
+    }
     getUnknownFields().writeTo(output);
   }
 
@@ -267,6 +351,14 @@ private static final long serialVersionUID = 0L;
     if (itemCase_ == 4) {
       size += com.google.protobuf.CodedOutputStream
         .computeMessageSize(4, (com.toptomcruise.missy.v2.DealUpdateAddTodo) item_);
+    }
+    if (itemCase_ == 5) {
+      size += com.google.protobuf.CodedOutputStream
+        .computeMessageSize(5, (com.toptomcruise.missy.v2.DealUpdateUpdateTodo) item_);
+    }
+    if (itemCase_ == 6) {
+      size += com.google.protobuf.CodedOutputStream
+        .computeMessageSize(6, (com.toptomcruise.missy.v2.DealUpdateAnswerPending) item_);
     }
     size += getUnknownFields().getSerializedSize();
     memoizedSize = size;
@@ -301,6 +393,14 @@ private static final long serialVersionUID = 0L;
         if (!getAddTodo()
             .equals(other.getAddTodo())) return false;
         break;
+      case 5:
+        if (!getUpdateTodo()
+            .equals(other.getUpdateTodo())) return false;
+        break;
+      case 6:
+        if (!getAnswerPending()
+            .equals(other.getAnswerPending())) return false;
+        break;
       case 0:
       default:
     }
@@ -331,6 +431,14 @@ private static final long serialVersionUID = 0L;
       case 4:
         hash = (37 * hash) + ADD_TODO_FIELD_NUMBER;
         hash = (53 * hash) + getAddTodo().hashCode();
+        break;
+      case 5:
+        hash = (37 * hash) + UPDATE_TODO_FIELD_NUMBER;
+        hash = (53 * hash) + getUpdateTodo().hashCode();
+        break;
+      case 6:
+        hash = (37 * hash) + ANSWER_PENDING_FIELD_NUMBER;
+        hash = (53 * hash) + getAnswerPending().hashCode();
         break;
       case 0:
       default:
@@ -434,7 +542,7 @@ private static final long serialVersionUID = 0L;
   }
   /**
    * <pre>
-   * 每一項只會是四種之一；原句不在輸入裡、目標不屬於這一案或格式壞的，只丟那一項。
+   * 每一項只會是六種之一；原句不在輸入裡、目標不屬於這一案或格式壞的，只丟那一項。
    * </pre>
    *
    * Protobuf type {@code missy.v2.DealUpdateItem}
@@ -481,6 +589,12 @@ private static final long serialVersionUID = 0L;
       }
       if (addTodoBuilder_ != null) {
         addTodoBuilder_.clear();
+      }
+      if (updateTodoBuilder_ != null) {
+        updateTodoBuilder_.clear();
+      }
+      if (answerPendingBuilder_ != null) {
+        answerPendingBuilder_.clear();
       }
       itemCase_ = 0;
       item_ = null;
@@ -539,6 +653,14 @@ private static final long serialVersionUID = 0L;
           addTodoBuilder_ != null) {
         result.item_ = addTodoBuilder_.build();
       }
+      if (itemCase_ == 5 &&
+          updateTodoBuilder_ != null) {
+        result.item_ = updateTodoBuilder_.build();
+      }
+      if (itemCase_ == 6 &&
+          answerPendingBuilder_ != null) {
+        result.item_ = answerPendingBuilder_.build();
+      }
     }
 
     @java.lang.Override
@@ -568,6 +690,14 @@ private static final long serialVersionUID = 0L;
         }
         case ADD_TODO: {
           mergeAddTodo(other.getAddTodo());
+          break;
+        }
+        case UPDATE_TODO: {
+          mergeUpdateTodo(other.getUpdateTodo());
+          break;
+        }
+        case ANSWER_PENDING: {
+          mergeAnswerPending(other.getAnswerPending());
           break;
         }
         case ITEM_NOT_SET: {
@@ -628,6 +758,20 @@ private static final long serialVersionUID = 0L;
               itemCase_ = 4;
               break;
             } // case 34
+            case 42: {
+              input.readMessage(
+                  internalGetUpdateTodoFieldBuilder().getBuilder(),
+                  extensionRegistry);
+              itemCase_ = 5;
+              break;
+            } // case 42
+            case 50: {
+              input.readMessage(
+                  internalGetAnswerPendingFieldBuilder().getBuilder(),
+                  extensionRegistry);
+              itemCase_ = 6;
+              break;
+            } // case 50
             default: {
               if (!super.parseUnknownField(input, extensionRegistry, tag)) {
                 done = true; // was an endgroup tag
@@ -1226,6 +1370,326 @@ private static final long serialVersionUID = 0L;
       itemCase_ = 4;
       onChanged();
       return addTodoBuilder_;
+    }
+
+    private com.google.protobuf.SingleFieldBuilder<
+        com.toptomcruise.missy.v2.DealUpdateUpdateTodo, com.toptomcruise.missy.v2.DealUpdateUpdateTodo.Builder, com.toptomcruise.missy.v2.DealUpdateUpdateTodoOrBuilder> updateTodoBuilder_;
+    /**
+     * <code>.missy.v2.DealUpdateUpdateTodo update_todo = 5 [json_name = "updateTodo"];</code>
+     * @return Whether the updateTodo field is set.
+     */
+    @java.lang.Override
+    public boolean hasUpdateTodo() {
+      return itemCase_ == 5;
+    }
+    /**
+     * <code>.missy.v2.DealUpdateUpdateTodo update_todo = 5 [json_name = "updateTodo"];</code>
+     * @return The updateTodo.
+     */
+    @java.lang.Override
+    public com.toptomcruise.missy.v2.DealUpdateUpdateTodo getUpdateTodo() {
+      if (updateTodoBuilder_ == null) {
+        if (itemCase_ == 5) {
+          return (com.toptomcruise.missy.v2.DealUpdateUpdateTodo) item_;
+        }
+        return com.toptomcruise.missy.v2.DealUpdateUpdateTodo.getDefaultInstance();
+      } else {
+        if (itemCase_ == 5) {
+          return updateTodoBuilder_.getMessage();
+        }
+        return com.toptomcruise.missy.v2.DealUpdateUpdateTodo.getDefaultInstance();
+      }
+    }
+    /**
+     * <code>.missy.v2.DealUpdateUpdateTodo update_todo = 5 [json_name = "updateTodo"];</code>
+     */
+    public Builder setUpdateTodo(com.toptomcruise.missy.v2.DealUpdateUpdateTodo value) {
+      if (updateTodoBuilder_ == null) {
+        if (value == null) {
+          throw new NullPointerException();
+        }
+        item_ = value;
+        onChanged();
+      } else {
+        updateTodoBuilder_.setMessage(value);
+      }
+      itemCase_ = 5;
+      return this;
+    }
+    /**
+     * <code>.missy.v2.DealUpdateUpdateTodo update_todo = 5 [json_name = "updateTodo"];</code>
+     */
+    public Builder setUpdateTodo(
+        com.toptomcruise.missy.v2.DealUpdateUpdateTodo.Builder builderForValue) {
+      if (updateTodoBuilder_ == null) {
+        item_ = builderForValue.build();
+        onChanged();
+      } else {
+        updateTodoBuilder_.setMessage(builderForValue.build());
+      }
+      itemCase_ = 5;
+      return this;
+    }
+    /**
+     * <code>.missy.v2.DealUpdateUpdateTodo update_todo = 5 [json_name = "updateTodo"];</code>
+     */
+    public Builder mergeUpdateTodo(com.toptomcruise.missy.v2.DealUpdateUpdateTodo value) {
+      if (updateTodoBuilder_ == null) {
+        if (itemCase_ == 5 &&
+            item_ != com.toptomcruise.missy.v2.DealUpdateUpdateTodo.getDefaultInstance()) {
+          item_ = com.toptomcruise.missy.v2.DealUpdateUpdateTodo.newBuilder((com.toptomcruise.missy.v2.DealUpdateUpdateTodo) item_)
+              .mergeFrom(value).buildPartial();
+        } else {
+          item_ = value;
+        }
+        onChanged();
+      } else {
+        if (itemCase_ == 5) {
+          updateTodoBuilder_.mergeFrom(value);
+        } else {
+          updateTodoBuilder_.setMessage(value);
+        }
+      }
+      itemCase_ = 5;
+      return this;
+    }
+    /**
+     * <code>.missy.v2.DealUpdateUpdateTodo update_todo = 5 [json_name = "updateTodo"];</code>
+     */
+    public Builder clearUpdateTodo() {
+      if (updateTodoBuilder_ == null) {
+        if (itemCase_ == 5) {
+          itemCase_ = 0;
+          item_ = null;
+          onChanged();
+        }
+      } else {
+        if (itemCase_ == 5) {
+          itemCase_ = 0;
+          item_ = null;
+        }
+        updateTodoBuilder_.clear();
+      }
+      return this;
+    }
+    /**
+     * <code>.missy.v2.DealUpdateUpdateTodo update_todo = 5 [json_name = "updateTodo"];</code>
+     */
+    public com.toptomcruise.missy.v2.DealUpdateUpdateTodo.Builder getUpdateTodoBuilder() {
+      return internalGetUpdateTodoFieldBuilder().getBuilder();
+    }
+    /**
+     * <code>.missy.v2.DealUpdateUpdateTodo update_todo = 5 [json_name = "updateTodo"];</code>
+     */
+    @java.lang.Override
+    public com.toptomcruise.missy.v2.DealUpdateUpdateTodoOrBuilder getUpdateTodoOrBuilder() {
+      if ((itemCase_ == 5) && (updateTodoBuilder_ != null)) {
+        return updateTodoBuilder_.getMessageOrBuilder();
+      } else {
+        if (itemCase_ == 5) {
+          return (com.toptomcruise.missy.v2.DealUpdateUpdateTodo) item_;
+        }
+        return com.toptomcruise.missy.v2.DealUpdateUpdateTodo.getDefaultInstance();
+      }
+    }
+    /**
+     * <code>.missy.v2.DealUpdateUpdateTodo update_todo = 5 [json_name = "updateTodo"];</code>
+     */
+    private com.google.protobuf.SingleFieldBuilder<
+        com.toptomcruise.missy.v2.DealUpdateUpdateTodo, com.toptomcruise.missy.v2.DealUpdateUpdateTodo.Builder, com.toptomcruise.missy.v2.DealUpdateUpdateTodoOrBuilder> 
+        internalGetUpdateTodoFieldBuilder() {
+      if (updateTodoBuilder_ == null) {
+        if (!(itemCase_ == 5)) {
+          item_ = com.toptomcruise.missy.v2.DealUpdateUpdateTodo.getDefaultInstance();
+        }
+        updateTodoBuilder_ = new com.google.protobuf.SingleFieldBuilder<
+            com.toptomcruise.missy.v2.DealUpdateUpdateTodo, com.toptomcruise.missy.v2.DealUpdateUpdateTodo.Builder, com.toptomcruise.missy.v2.DealUpdateUpdateTodoOrBuilder>(
+                (com.toptomcruise.missy.v2.DealUpdateUpdateTodo) item_,
+                getParentForChildren(),
+                isClean());
+        item_ = null;
+      }
+      itemCase_ = 5;
+      onChanged();
+      return updateTodoBuilder_;
+    }
+
+    private com.google.protobuf.SingleFieldBuilder<
+        com.toptomcruise.missy.v2.DealUpdateAnswerPending, com.toptomcruise.missy.v2.DealUpdateAnswerPending.Builder, com.toptomcruise.missy.v2.DealUpdateAnswerPendingOrBuilder> answerPendingBuilder_;
+    /**
+     * <pre>
+     * 編號 7 保留給票 #287（調整未寄出的信稿）。
+     * </pre>
+     *
+     * <code>.missy.v2.DealUpdateAnswerPending answer_pending = 6 [json_name = "answerPending"];</code>
+     * @return Whether the answerPending field is set.
+     */
+    @java.lang.Override
+    public boolean hasAnswerPending() {
+      return itemCase_ == 6;
+    }
+    /**
+     * <pre>
+     * 編號 7 保留給票 #287（調整未寄出的信稿）。
+     * </pre>
+     *
+     * <code>.missy.v2.DealUpdateAnswerPending answer_pending = 6 [json_name = "answerPending"];</code>
+     * @return The answerPending.
+     */
+    @java.lang.Override
+    public com.toptomcruise.missy.v2.DealUpdateAnswerPending getAnswerPending() {
+      if (answerPendingBuilder_ == null) {
+        if (itemCase_ == 6) {
+          return (com.toptomcruise.missy.v2.DealUpdateAnswerPending) item_;
+        }
+        return com.toptomcruise.missy.v2.DealUpdateAnswerPending.getDefaultInstance();
+      } else {
+        if (itemCase_ == 6) {
+          return answerPendingBuilder_.getMessage();
+        }
+        return com.toptomcruise.missy.v2.DealUpdateAnswerPending.getDefaultInstance();
+      }
+    }
+    /**
+     * <pre>
+     * 編號 7 保留給票 #287（調整未寄出的信稿）。
+     * </pre>
+     *
+     * <code>.missy.v2.DealUpdateAnswerPending answer_pending = 6 [json_name = "answerPending"];</code>
+     */
+    public Builder setAnswerPending(com.toptomcruise.missy.v2.DealUpdateAnswerPending value) {
+      if (answerPendingBuilder_ == null) {
+        if (value == null) {
+          throw new NullPointerException();
+        }
+        item_ = value;
+        onChanged();
+      } else {
+        answerPendingBuilder_.setMessage(value);
+      }
+      itemCase_ = 6;
+      return this;
+    }
+    /**
+     * <pre>
+     * 編號 7 保留給票 #287（調整未寄出的信稿）。
+     * </pre>
+     *
+     * <code>.missy.v2.DealUpdateAnswerPending answer_pending = 6 [json_name = "answerPending"];</code>
+     */
+    public Builder setAnswerPending(
+        com.toptomcruise.missy.v2.DealUpdateAnswerPending.Builder builderForValue) {
+      if (answerPendingBuilder_ == null) {
+        item_ = builderForValue.build();
+        onChanged();
+      } else {
+        answerPendingBuilder_.setMessage(builderForValue.build());
+      }
+      itemCase_ = 6;
+      return this;
+    }
+    /**
+     * <pre>
+     * 編號 7 保留給票 #287（調整未寄出的信稿）。
+     * </pre>
+     *
+     * <code>.missy.v2.DealUpdateAnswerPending answer_pending = 6 [json_name = "answerPending"];</code>
+     */
+    public Builder mergeAnswerPending(com.toptomcruise.missy.v2.DealUpdateAnswerPending value) {
+      if (answerPendingBuilder_ == null) {
+        if (itemCase_ == 6 &&
+            item_ != com.toptomcruise.missy.v2.DealUpdateAnswerPending.getDefaultInstance()) {
+          item_ = com.toptomcruise.missy.v2.DealUpdateAnswerPending.newBuilder((com.toptomcruise.missy.v2.DealUpdateAnswerPending) item_)
+              .mergeFrom(value).buildPartial();
+        } else {
+          item_ = value;
+        }
+        onChanged();
+      } else {
+        if (itemCase_ == 6) {
+          answerPendingBuilder_.mergeFrom(value);
+        } else {
+          answerPendingBuilder_.setMessage(value);
+        }
+      }
+      itemCase_ = 6;
+      return this;
+    }
+    /**
+     * <pre>
+     * 編號 7 保留給票 #287（調整未寄出的信稿）。
+     * </pre>
+     *
+     * <code>.missy.v2.DealUpdateAnswerPending answer_pending = 6 [json_name = "answerPending"];</code>
+     */
+    public Builder clearAnswerPending() {
+      if (answerPendingBuilder_ == null) {
+        if (itemCase_ == 6) {
+          itemCase_ = 0;
+          item_ = null;
+          onChanged();
+        }
+      } else {
+        if (itemCase_ == 6) {
+          itemCase_ = 0;
+          item_ = null;
+        }
+        answerPendingBuilder_.clear();
+      }
+      return this;
+    }
+    /**
+     * <pre>
+     * 編號 7 保留給票 #287（調整未寄出的信稿）。
+     * </pre>
+     *
+     * <code>.missy.v2.DealUpdateAnswerPending answer_pending = 6 [json_name = "answerPending"];</code>
+     */
+    public com.toptomcruise.missy.v2.DealUpdateAnswerPending.Builder getAnswerPendingBuilder() {
+      return internalGetAnswerPendingFieldBuilder().getBuilder();
+    }
+    /**
+     * <pre>
+     * 編號 7 保留給票 #287（調整未寄出的信稿）。
+     * </pre>
+     *
+     * <code>.missy.v2.DealUpdateAnswerPending answer_pending = 6 [json_name = "answerPending"];</code>
+     */
+    @java.lang.Override
+    public com.toptomcruise.missy.v2.DealUpdateAnswerPendingOrBuilder getAnswerPendingOrBuilder() {
+      if ((itemCase_ == 6) && (answerPendingBuilder_ != null)) {
+        return answerPendingBuilder_.getMessageOrBuilder();
+      } else {
+        if (itemCase_ == 6) {
+          return (com.toptomcruise.missy.v2.DealUpdateAnswerPending) item_;
+        }
+        return com.toptomcruise.missy.v2.DealUpdateAnswerPending.getDefaultInstance();
+      }
+    }
+    /**
+     * <pre>
+     * 編號 7 保留給票 #287（調整未寄出的信稿）。
+     * </pre>
+     *
+     * <code>.missy.v2.DealUpdateAnswerPending answer_pending = 6 [json_name = "answerPending"];</code>
+     */
+    private com.google.protobuf.SingleFieldBuilder<
+        com.toptomcruise.missy.v2.DealUpdateAnswerPending, com.toptomcruise.missy.v2.DealUpdateAnswerPending.Builder, com.toptomcruise.missy.v2.DealUpdateAnswerPendingOrBuilder> 
+        internalGetAnswerPendingFieldBuilder() {
+      if (answerPendingBuilder_ == null) {
+        if (!(itemCase_ == 6)) {
+          item_ = com.toptomcruise.missy.v2.DealUpdateAnswerPending.getDefaultInstance();
+        }
+        answerPendingBuilder_ = new com.google.protobuf.SingleFieldBuilder<
+            com.toptomcruise.missy.v2.DealUpdateAnswerPending, com.toptomcruise.missy.v2.DealUpdateAnswerPending.Builder, com.toptomcruise.missy.v2.DealUpdateAnswerPendingOrBuilder>(
+                (com.toptomcruise.missy.v2.DealUpdateAnswerPending) item_,
+                getParentForChildren(),
+                isClean());
+        item_ = null;
+      }
+      itemCase_ = 6;
+      onChanged();
+      return answerPendingBuilder_;
     }
 
     // @@protoc_insertion_point(builder_scope:missy.v2.DealUpdateItem)

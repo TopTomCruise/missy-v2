@@ -405,6 +405,34 @@ object DealProjection {
                             )
                         }
                     }
+                    DealUpdateOverlayKind.ANSWER_PENDING -> {
+                        val id = "pending_answer_${item.suggestionId}_${item.index}"
+                        if (id !in facts) {
+                            val added = BrandFact.newBuilder()
+                                .setWorkspaceId(snapshot?.workspaceId.orEmpty())
+                                .setBrandId(brandId)
+                                .setDealId(dealId)
+                                .setBrandFactId(id)
+                                .setPendingId(item.targetId)
+                                .setText(item.text)
+                                .setState(BrandFactState.BRAND_FACT_STATE_CONFIRMED)
+                                .setRevision(0)
+                                .setCreatedAt(timestampFromEpochMillis(item.timeMs))
+                                .build()
+                            putFact(facts, added, nowMs, factActions, factSync)
+                        }
+                    }
+                    DealUpdateOverlayKind.UPDATE_TODO -> {
+                        val existing = todos[item.targetId]
+                        if (existing != null && !existing.done) {
+                            todos[item.targetId] = existing.copy(
+                                text = item.text.takeIf { it.isNotBlank() } ?: existing.text,
+                                dueDate = item.dueDate.takeIf { it.isNotBlank() } ?: existing.dueDate,
+                                actions = TodoActionAvailability.None,
+                                sync = null,
+                            )
+                        }
+                    }
                 }
             }
             if (overlay.freshClosedTodoIds.isNotEmpty()) {

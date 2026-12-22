@@ -21,6 +21,7 @@ import { TodoActionKind, TodoActionSchema, TodoCardSchema, TodoDueSource, TodoDu
 import {
   BrandFactSourceKind,
   BrandFactSchema,
+  BrandFactState,
   PendingAnswerKind,
   PendingAnswerSchema,
   PendingQuestionSchema,
@@ -58,12 +59,14 @@ import {
   ApplyDealUpdateRequestSchema,
   CreateDealUpdateRequestSchema,
   DealUpdateAddTodoSchema,
+  DealUpdateAnswerPendingSchema,
   DealUpdateApplyResultSchema,
   DealUpdateApplySkipReason,
   DealUpdateItemSchema,
   DealUpdateStatus,
   DealUpdateStatusSchema,
   DealUpdateSuggestionSchema,
+  DealUpdateUpdateTodoSchema,
 } from "../gen/ts/missy/v2/deal_update_pb.js";
 import {
   ConnectGmailRequestSchema,
@@ -335,6 +338,14 @@ test("reminder_title 是新增可選欄位；舊版 App 忽略不認得的欄位
   assert.equal(todo.state, TodoState.ADDED);
   // 新動作 COMPLETE 是欄位尾端新增的列舉值；雲端狀態是 DONE，不寫 Suppression。
   assert.equal(TodoActionKind.COMPLETE, expectation.complete_kind);
+  assert.equal(TodoActionKind.UPDATE_TEXT, expectation.update_text_kind);
+  const textAction = fromJson(TodoActionSchema, {
+    mutation: { workspace_id: "ws_qinghe", client_mutation_id: "cm_text", entity_id: "todo_qinghe_2", base_revision: "2" },
+    kind: "TODO_ACTION_KIND_UPDATE_TEXT",
+    text: "整理 POS 欄位對照表寄給林經理與倉管主管",
+  });
+  assert.equal(textAction.kind, TodoActionKind.UPDATE_TEXT);
+  assert.equal(textAction.text, "整理 POS 欄位對照表寄給林經理與倉管主管");
   assert.equal(expectation.complete_cloud_state, "TODO_STATE_DONE");
   assert.equal(expectation.suppression_on_complete, false);
 
@@ -742,7 +753,7 @@ test("品牌的品牌名與案子：草稿帶品牌狀態（系統猜的／已�
   assert.equal(expectation["unknown_fields_ignored"], true);
 });
 
-test("更新狀況：契約固定輸入上限、業務補充來源、四種建議（含新增待辦）與未處理狀態", () => {
+test("更新狀況：契約固定輸入上限、業務補充來源、六種建議（含新增待辦、改既有待辦與回答待查）與未處理狀態", () => {
   const vector = read("deal-update-suggestion.json");
   const endpoints = vector.endpoints as Record<string, Record<string, unknown>>;
   assert.deepEqual(endpoints["create"], {
@@ -771,7 +782,7 @@ test("更新狀況：契約固定輸入上限、業務補充來源、四種建�
 
   const request = fromJson(CreateDealUpdateRequestSchema, vector.request as JsonValue);
   assert.equal(request.clientMutationId, "cm_update_1");
-  assert.equal(request.text, "林經理說本季先暫緩；三店改五店；12 月 30 日前寄出新版型錄");
+  assert.equal(request.text, "林經理說本季先暫緩；三店改五店；12 月 30 日前寄出新版型錄；報價單改到 12 月 28 日前寄給陳協理；預算上限 48 萬元，由陳協理核准");
   assert.deepEqual(Object.keys(toJson(CreateDealUpdateRequestSchema, request) as Record<string, unknown>).sort(), [
     "clientMutationId",
     "text",
@@ -788,10 +799,10 @@ test("更新狀況：契約固定輸入上限、業務補充來源、四種建�
   const suggestion = fromJson(DealUpdateSuggestionSchema, vector.suggestion as JsonValue);
   assert.equal(suggestion.status, DealUpdateStatus.PENDING);
   assert.equal(suggestion.source, BrandFactSourceKind.BUSINESS_SUPPLEMENT);
-  assert.equal(suggestion.items.length, 4);
+  assert.equal(suggestion.items.length, 6);
   assert.deepEqual(
     suggestion.items.map((item) => item.item.case),
-    ["addFact", "replaceFact", "closeTodo", "addTodo"],
+    ["addFact", "replaceFact", "closeTodo", "addTodo", "updateTodo", "answerPending"],
   );
   const asJson = toJson(DealUpdateSuggestionSchema, suggestion) as Record<string, unknown>;
   const items = asJson["items"] as Record<string, Record<string, unknown>>[];
@@ -803,6 +814,39 @@ test("更新狀況：契約固定輸入上限、業務補充來源、四種建�
     dueDate: "2026-12-30",
     quote: "12 月 30 日前寄出新版型錄",
   });
+  assert.deepEqual(items[4]?.["updateTodo"], {
+    todoId: "todo_quote",
+    text: "寄出第一階段正式報價單給陳協理",
+    dueDate: "2026-12-28",
+    quote: "報價單改到 12 月 28 日前寄給陳協理",
+  });
+  const updateTodo = fromJson(DealUpdateUpdateTodoSchema, {
+    todoId: "todo_quote",
+    text: "寄出第一階段正式報價單給陳協理",
+    dueDate: "2026-12-28",
+    quote: "報價單改到 12 月 28 日前寄給陳協理",
+  });
+  assert.equal(updateTodo.todoId, "todo_quote");
+  assert.equal(updateTodo.text, "寄出第一階段正式報價單給陳協理");
+  assert.equal(updateTodo.dueDate, "2026-12-28");
+  assert.equal(updateTodo.quote, "報價單改到 12 月 28 日前寄給陳協理");
+  const emptyUpdate = fromJson(DealUpdateUpdateTodoSchema, { todoId: "todo_quote", quote: "原句" });
+  assert.equal(emptyUpdate.text, "");
+  assert.equal(emptyUpdate.dueDate, "");
+  assert.deepEqual(items[5]?.["answerPending"], {
+    pendingId: "pending_qinghe_budget_owner",
+    answer: "預算上限 48 萬元，由總部陳協理核准",
+    quote: "預算上限 48 萬元，由陳協理核准",
+  });
+  // 回答待查欄位照票 #286：pending_id、answer、quote。
+  const answerPending = fromJson(DealUpdateAnswerPendingSchema, {
+    pendingId: "pending_qinghe_budget_owner",
+    answer: "預算上限 48 萬元，由總部陳協理核准",
+    quote: "預算上限 48 萬元，由陳協理核准",
+  });
+  assert.equal(answerPending.pendingId, "pending_qinghe_budget_owner");
+  assert.equal(answerPending.answer, "預算上限 48 萬元，由總部陳協理核准");
+  assert.equal(answerPending.quote, "預算上限 48 萬元，由陳協理核准");
   // 新增待辦與會後草稿待辦共用同一個 DealUpdateAddTodo 形狀：期限可空、原句必填。
   const addTodo = fromJson(DealUpdateAddTodoSchema, { text: "寄出新版型錄", dueDate: "2026-12-30", quote: "12 月 30 日前寄出新版型錄" });
   assert.equal(addTodo.text, "寄出新版型錄");
@@ -837,12 +881,18 @@ test("更新狀況：契約固定輸入上限、業務補充來源、四種建�
   assert.deepEqual(Object.keys(toJson(ApplyDealUpdateRequestSchema, applyRequest) as Record<string, unknown>), ["mutation"]);
   assert.equal(DealUpdateApplySkipReason.TARGET_CHANGED, 1);
   assert.equal(DealUpdateApplySkipReason.TARGET_NOT_IN_DEAL, 2);
+  assert.equal(DealUpdateApplySkipReason.PENDING_ALREADY_ANSWERED, 3);
 
   const applyResult = fromJson(DealUpdateApplyResultSchema, vector.applyResult as JsonValue);
   assert.equal(applyResult.receipt?.status, ReceiptStatus.APPLIED);
-  assert.equal(applyResult.items.length, 4);
-  assert.deepEqual(applyResult.items.map((item) => item.applied), [true, true, false, true]);
+  assert.equal(applyResult.items.length, 6);
+  assert.deepEqual(applyResult.items.map((item) => item.applied), [true, true, false, true, true, true]);
   assert.equal(applyResult.items[3]?.item?.item.case, "addTodo");
+  assert.equal(applyResult.items[4]?.item?.item.case, "updateTodo");
+  assert.equal(applyResult.items[5]?.item?.item.case, "answerPending");
+  const answeredPendingFact = applyResult.facts.find((fact) => fact.pendingId === "pending_qinghe_budget_owner");
+  assert.equal(answeredPendingFact?.text, "預算上限 48 萬元，由總部陳協理核准");
+  assert.equal(answeredPendingFact?.state, BrandFactState.CONFIRMED);
   assert.equal(applyResult.items[1]?.previousFact?.text, "目前三店");
   assert.equal(applyResult.items[1]?.previousFact?.revision, 1n);
   assert.equal(applyResult.items[2]?.reason, DealUpdateApplySkipReason.TARGET_CHANGED);
@@ -861,7 +911,13 @@ test("更新狀況：契約固定輸入上限、業務補充來源、四種建�
   assert.equal(addedTodo?.due?.source, TodoDueSource.AGENT);
   assert.equal(addedTodo?.acceptsInput, true);
   assert.equal(addedTodo?.dealId, "deal_qinghe_wudian");
-  assert.equal((vector.expect as Record<string, unknown>)["add_todo_same_as_draft_todo"], true);
+  const updatedTodo = applyResult.todos.find((todo) => todo.todoId === "todo_quote");
+  assert.equal(updatedTodo?.text, "寄出第一階段正式報價單給陳協理");
+  assert.equal(updatedTodo?.state, TodoState.ADDED);
+  assert.equal(updatedTodo?.due?.state, TodoDueState.FIXED);
+  assert.equal(updatedTodo?.due?.dueDate, "2026-12-28");
+  assert.equal(updatedTodo?.due?.source, TodoDueSource.AGENT_FROM_USER_REPLY);
+  assert.equal(updatedTodo?.revision, 2n);
   // Additive-only：新增 add_todo 不改變既有 oneof 的欄位編號；舊版解析 ignoreUnknownFields 仍讀得到其他欄位。
   const oneof = DealUpdateItemSchema.oneofs.find((entry) => entry.localName === "item");
   const oneofNames = oneof?.fields.map((field) => [field.localName, field.number]);
@@ -870,7 +926,10 @@ test("更新狀況：契約固定輸入上限、業務補充來源、四種建�
     ["replaceFact", 2],
     ["closeTodo", 3],
     ["addTodo", 4],
+    ["updateTodo", 5],
+    ["answerPending", 6],
   ]);
+  assert.equal((vector.expect as Record<string, unknown>)["answer_pending_same_as_pending_answer"], true);
   const legacyItem = fromJson(DealUpdateItemSchema, { futureUnknownKind: { text: "x" } }, { ignoreUnknownFields: true });
   assert.equal(legacyItem.item.case, undefined, "舊版收到不認得的 oneof 只會得到 ITEM_NOT_SET，不整包失敗");
 });

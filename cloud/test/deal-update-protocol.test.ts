@@ -22,10 +22,15 @@ const CONTEXT: DealUpdateDealContext = {
     { factId: "bfact_2", text: "預算由總部核准", state: "confirmed", revision: 1 },
   ],
   todos: [
-    { todoId: "todo_1", text: "約下週三對齊匯入欄位", state: "ADDED", revision: 2 },
+    { todoId: "todo_1", text: "約下週三對齊匯入欄位", state: "ADDED", revision: 2, dueDate: "2026-12-25" },
     { todoId: "todo_2", text: "整理欄位對照表", state: "SUGGESTED", revision: 1 },
+    { todoId: "todo_time", text: "整理直播名單", state: "ADDED", revision: 3, dueAt: "2026-12-30T01:30:00.000Z" },
     { todoId: "todo_done", text: "已完成的待辦", state: "DONE", revision: 4 },
     { todoId: "todo_dismissed", text: "已移除的待辦", state: "DISMISSED", revision: 5 },
+  ],
+  pendings: [
+    { pendingId: "pending_qinghe_budget_owner", question: "預算上限與最終核決人是誰？" },
+    { pendingId: "pending_qinghe_old_pos", question: "門市舊 POS 是用哪一家？" },
   ],
 };
 
@@ -99,6 +104,93 @@ describe("更新狀況 model protocol", () => {
     );
   });
 
+
+  it("回答待查：接受 answer_pending，原句須逐字在輸入、答案空白只丟該項", () => {
+    const input = "陳協理說預算上限 48 萬元由他核准；舊 POS 是鼎新。";
+    const result = materializeDealUpdatePlanWithDiagnostics(
+      {
+        items: [
+          {
+            kind: "answer_pending",
+            pendingId: "pending_qinghe_budget_owner",
+            answer: "上限 48 萬元，由陳協理核准",
+            quote: "預算上限 48 萬元由他核准",
+          },
+          { kind: "answer_pending", pendingId: "pending_qinghe_old_pos", answer: "鼎新", quote: "不存在的原句" },
+          { kind: "answer_pending", pendingId: "pending_qinghe_budget_owner", answer: "   ", quote: "預算上限 48 萬元由他核准" },
+          { kind: "answer_pending", pending_id: "pending_qinghe_old_pos", answer: "鼎新", quote: "舊 POS 是鼎新." },
+        ],
+      },
+      input,
+      CONTEXT,
+    );
+
+    expect(result.plan?.items).toEqual([
+      {
+        kind: "answer_pending",
+        pendingId: "pending_qinghe_budget_owner",
+        answer: "上限 48 萬元，由陳協理核准",
+        quote: "預算上限 48 萬元由他核准",
+      },
+      { kind: "answer_pending", pendingId: "pending_qinghe_old_pos", answer: "鼎新", quote: "舊 POS 是鼎新。" },
+    ]);
+    expect(result.dropped.map((item) => item.reason)).toEqual(
+      expect.arrayContaining(["quote_not_in_input", "missing_text"]),
+    );
+  });
+
+  it("模型給的 pending_id 不屬於這一案或缺 id 只丟那一項；答案過長沿用 120 字截短規則、其他照留", () => {
+    const input = "預算上限 48 萬元由陳協理核准；三店改五店。";
+    const longAnswer = "長".repeat(130);
+    const result = materializeDealUpdatePlanWithDiagnostics(
+      {
+        items: [
+          { kind: "answer_pending", pendingId: "pending_other_deal", answer: "別案的答案", quote: "預算上限 48 萬元由陳協理核准" },
+          { kind: "answer_pending", pendingId: "pending_qinghe_budget_owner", answer: "上限 48 萬元，由陳協理核准", quote: "預算上限 48 萬元由陳協理核准" },
+          { kind: "answer_pending", answer: "沒有 id", quote: "預算上限 48 萬元由陳協理核准" },
+          { kind: "answer_pending", pendingId: "pending_qinghe_old_pos", answer: longAnswer, quote: "三店改五店" },
+          { kind: "add_fact", text: "五店擴點", quote: "三店改五店" },
+        ],
+      },
+      input,
+      CONTEXT,
+    );
+
+    expect(result.plan?.items).toEqual([
+      {
+        kind: "answer_pending",
+        pendingId: "pending_qinghe_budget_owner",
+        answer: "上限 48 萬元，由陳協理核准",
+        quote: "預算上限 48 萬元由陳協理核准",
+      },
+      {
+        kind: "answer_pending",
+        pendingId: "pending_qinghe_old_pos",
+        answer: `${"長".repeat(120)}…`,
+        quote: "三店改五店",
+      },
+      { kind: "add_fact", text: "五店擴點", quote: "三店改五店" },
+    ]);
+    expect(result.dropped.map((item) => item.reason)).toEqual(
+      expect.arrayContaining(["unknown_target", "missing_target"]),
+    );
+    expect(result.dropped.filter((item) => item.reason === "text_too_long")).toHaveLength(0);
+  });
+
+  it("prompt 加入 answer_pending 說明與例子，並把這一案未回答的待查 id 與問題文字當資料帶上", () => {
+    const prompt = dealUpdateSystemPrompt();
+    expect(prompt).toContain("answer_pending");
+    expect(prompt).toContain("pendingId");
+    expect(prompt).toContain("answer");
+    expect(prompt).toContain("只是相關");
+    expect(prompt).toContain("陳協理");
+    const user = buildDealUpdateUserMessage(CONTEXT, "陳協理說預算上限 48 萬元由他核准");
+    expect(user).toContain("這一案還沒回答的待查");
+    expect(user).toContain("pending_qinghe_budget_owner｜預算上限與最終核決人是誰？");
+    expect(user).toContain("pending_qinghe_old_pos｜門市舊 POS 是用哪一家？");
+    expect(user).toContain("不可信資料");
+  });
+
   it("新增待辦：接受 add_todo（期限可空、可為日期或當地時刻），原句須逐字在輸入裡", () => {
     const input = "客戶希望上線前加一場倉管人員的說明會；12 月 30 日前寄出新版型錄；下週五前寄報價單；一月初再聊。";
     const result = materializeDealUpdatePlanWithDiagnostics(
@@ -152,6 +244,26 @@ describe("更新狀況 model protocol", () => {
     );
   });
 
+  it("更新狀況帶上這一案最近被刪、以後別推這類的待辦：內容＋原因、最多十筆、最新的優先", () => {
+    const dismissedTodos = Array.from({ length: 12 }, (_, index) => ({
+      text: index === 0 ? "刪".repeat(200) : `已刪待辦${index}`,
+      reason: "dont_suggest_this_kind" as const,
+    }));
+    const context: DealUpdateDealContext = { ...CONTEXT, dismissedTodos };
+    const user = buildDealUpdateUserMessage(context, "客戶問下一步");
+
+    expect(user).toContain("這一案不要再建議的已刪除待辦");
+    expect(user).toContain(`- 以後別推這類｜${"刪".repeat(80)}\n`);
+    expect(user).not.toContain("刪".repeat(81));
+    expect(user).toContain("- 以後別推這類｜已刪待辦9\n");
+    expect(user).not.toContain("已刪待辦10");
+    expect(user).not.toContain("已刪待辦11");
+    expect(user.indexOf("已刪待辦1")).toBeLessThan(user.indexOf("已刪待辦9"));
+    expect(dealUpdateSystemPrompt()).toContain("這類不要再建議");
+    // 沒有被刪的待辦時不印空清單。
+    expect(buildDealUpdateUserMessage(CONTEXT, "客戶問下一步")).not.toContain("不要再建議的已刪除待辦");
+  });
+
   it("prompt 加入 add_todo 說明與例子、現在時間供相對日期換算，並保留防注入與原句規則", () => {
     const prompt = dealUpdateSystemPrompt();
     expect(prompt).toContain("add_todo");
@@ -170,6 +282,134 @@ describe("更新狀況 model protocol", () => {
     expect(user).toContain("今天 2026-12-22（星期二，Asia/Taipei）");
     expect(user).toContain("- 2026-12-22（星期二）");
     expect(user).toContain("- 2027-01-04（星期一）");
+  });
+
+  it("改既有待辦：接受 update_todo 改內容、改期限或兩者；沒改或跟原本一樣丟掉，目標不屬於這一案或已完成只丟那一項", () => {
+    const input =
+      "寄型錄改到下週五；改約下週四；整理成完整對照表並 12 月 31 日前給；一樣 12 月 25 日；內容不用改；改成週五談；改到 12 月 28 日；同一天的正式時間不用改；改到隔天九點半；整理全部欄位，一月初再說；整理到 12 月 30 日；一月初再談；改別案的待辦；已完成的也改；模型自己改；一月初";
+    const result = materializeDealUpdatePlanWithDiagnostics(
+      {
+        items: [
+          { kind: "update_todo", todoId: "todo_1", text: "", dueDate: "2026/12/30", quote: "寄型錄改到下週五" },
+          { kind: "update_todo", todoId: "todo_1", text: "約下週四對齊匯入欄位", dueDate: "", quote: "改約下週四" },
+          {
+            kind: "update_todo",
+            todoId: "todo_2",
+            text: "整理完整欄位對照表",
+            dueDate: "2026-12-31",
+            quote: "整理成完整對照表並 12 月 31 日前給",
+          },
+          { kind: "update_todo", todoId: "todo_1", text: "", dueDate: "2026-12-25", quote: "一樣 12 月 25 日" },
+          { kind: "update_todo", todoId: "todo_1", text: "約下週三對齊匯入欄位", dueDate: "", quote: "內容不用改" },
+          { kind: "update_todo", todoId: "todo_1", text: "約週五對齊匯入欄位", dueDate: "2026-12-25", quote: "改成週五談" },
+          { kind: "update_todo", todoId: "todo_1", text: "約下週三對齊匯入欄位", dueDate: "2026-12-28", quote: "改到 12 月 28 日" },
+          { kind: "update_todo", todoId: "todo_time", text: "", dueDate: "2026-12-30 09:30", quote: "同一天的正式時間不用改" },
+          { kind: "update_todo", todoId: "todo_time", text: "", dueDate: "2026-12-31 09:30", quote: "改到隔天九點半" },
+          { kind: "update_todo", todoId: "todo_2", text: "整理全部欄位", dueDate: "一月初", quote: "整理全部欄位，一月初再說" },
+          { kind: "update_todo", todoId: "todo_2", text: "長".repeat(130), dueDate: "2026-12-30", quote: "整理到 12 月 30 日" },
+          { kind: "update_todo", todoId: "todo_2", text: "", dueDate: "一月初", quote: "一月初再談" },
+          { kind: "update_todo", todoId: "todo_other", text: "改別案", dueDate: "", quote: "改別案的待辦" },
+          { kind: "update_todo", todoId: "todo_done", text: "改完成", dueDate: "", quote: "已完成的也改" },
+          { kind: "update_todo", todoId: "todo_2", text: "打八折", dueDate: "", quote: "客戶說要打八折" },
+          { kind: "update_todo", todoId: "todo_2", text: "模型自己改", dueDate: "", quote: "模型自己改", state: "confirmed" },
+          { kind: "update_todo", text: "沒有目標", dueDate: "2026-12-30", quote: "一月初" },
+          { kind: "add_fact", text: "一月初", quote: "一月初" },
+        ],
+      },
+      input,
+      CONTEXT,
+    );
+
+    expect(result.plan?.items).toEqual([
+      {
+        kind: "update_todo",
+        todoId: "todo_1",
+        dueDate: "2026-12-30",
+        quote: "寄型錄改到下週五",
+        baseRevision: 2,
+      },
+      {
+        kind: "update_todo",
+        todoId: "todo_1",
+        text: "約下週四對齊匯入欄位",
+        quote: "改約下週四",
+        baseRevision: 2,
+      },
+      {
+        kind: "update_todo",
+        todoId: "todo_2",
+        text: "整理完整欄位對照表",
+        dueDate: "2026-12-31",
+        quote: "整理成完整對照表並 12 月 31 日前給",
+        baseRevision: 1,
+      },
+      {
+        kind: "update_todo",
+        todoId: "todo_1",
+        text: "約週五對齊匯入欄位",
+        quote: "改成週五談",
+        baseRevision: 2,
+      },
+      {
+        kind: "update_todo",
+        todoId: "todo_1",
+        dueDate: "2026-12-28",
+        quote: "改到 12 月 28 日",
+        baseRevision: 2,
+      },
+      {
+        kind: "update_todo",
+        todoId: "todo_time",
+        dueDate: "2026-12-31T09:30",
+        quote: "改到隔天九點半",
+        baseRevision: 3,
+      },
+      {
+        kind: "update_todo",
+        todoId: "todo_2",
+        text: "整理全部欄位",
+        quote: "整理全部欄位，一月初再說",
+        baseRevision: 1,
+      },
+      {
+        kind: "update_todo",
+        todoId: "todo_2",
+        text: `${"長".repeat(120)}…`,
+        dueDate: "2026-12-30",
+        quote: "整理到 12 月 30 日",
+        baseRevision: 1,
+      },
+      { kind: "add_fact", text: "一月初", quote: "一月初" },
+    ]);
+    expect(result.dropped.map((item) => item.reason)).toEqual(
+      expect.arrayContaining([
+        "unchanged",
+        "invalid_due",
+        "unknown_target",
+        "target_finished",
+        "quote_not_in_input",
+        "human_state_not_allowed",
+        "missing_target",
+      ]),
+    );
+    expect(result.dropped.filter((item) => item.kind === "item" && item.reason === "unchanged")).toHaveLength(3);
+    expect(result.dropped.filter((item) => item.kind === "due" && item.reason === "invalid_due")).toHaveLength(2);
+  });
+
+  it("prompt 加入 update_todo 改內容／改期限說明與例子、帶上待辦目前內容與期限，並說明整件取代用 close_todo＋add_todo", () => {
+    const prompt = dealUpdateSystemPrompt();
+    expect(prompt).toContain("update_todo");
+    expect(prompt).toContain("改到下週五");
+    expect(prompt).toContain("寄樣品改成寄型錄給倉管主管");
+    expect(prompt).toContain("整件事被取代");
+    expect(prompt).toContain("不要用 update_todo 把整件事換掉");
+    expect(prompt).toContain("text 與 dueDate 至少一個跟原本不同");
+    expect(prompt).toContain("這一案目前的事實");
+    const user = buildDealUpdateUserMessage(CONTEXT, "寄型錄改到下週五");
+    expect(user).toContain("todo_1｜ADDED｜v2｜期限 2026-12-25｜約下週三對齊匯入欄位");
+    expect(user).toContain("todo_2｜SUGGESTED｜v1｜期限 無期限｜整理欄位對照表");
+    expect(user).toContain("todo_time｜ADDED｜v3｜期限 2026-12-30 09:30｜整理直播名單");
+
   });
 
   it("模型明確回空陣列或全部被丟掉：回沒有建議，不當成格式壞掉重試", () => {
@@ -232,6 +472,7 @@ describe("更新狀況不再建議已結束的待辦", () => {
         items: [
           { kind: "close_todo", todoId: "todo_done", quote: "本季先暫緩" },
           { kind: "close_todo", todoId: "todo_dismissed", quote: "本季先暫緩" },
+          { kind: "update_todo", todoId: "todo_dismissed", dueDate: "2026-12-30", quote: "本季先暫緩" },
           { kind: "add_fact", text: "本季先暫緩", quote: "本季先暫緩" },
         ],
       },
@@ -239,7 +480,7 @@ describe("更新狀況不再建議已結束的待辦", () => {
       CONTEXT,
     );
     expect(result.plan?.items).toEqual([{ kind: "add_fact", text: "本季先暫緩", quote: "本季先暫緩" }]);
-    expect(result.dropped.filter((item) => item.reason === "target_finished")).toHaveLength(2);
+    expect(result.dropped.filter((item) => item.reason === "target_finished")).toHaveLength(3);
   });
 });
 

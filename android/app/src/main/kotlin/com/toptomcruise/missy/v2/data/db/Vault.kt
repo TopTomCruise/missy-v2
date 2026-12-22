@@ -11,6 +11,7 @@ import com.toptomcruise.missy.v2.Brand
 import com.toptomcruise.missy.v2.BrandFact
 import com.toptomcruise.missy.v2.Deal
 import com.toptomcruise.missy.v2.DealSnapshot
+import com.toptomcruise.missy.v2.DealUpdateApplySkipReason
 import com.toptomcruise.missy.v2.Draft
 import com.toptomcruise.missy.v2.DraftAssignmentSource
 import com.toptomcruise.missy.v2.DraftAssignmentStatus
@@ -1560,6 +1561,40 @@ class Vault(
                         payload_json = ProtoJson.write(todo),
                     )
                 }
+            }
+            // 回答待查（票 #286）沿用 PendingAnswer TEXT 的狀態：已確認事實＋待查標已回答；
+            // 別台先回答了也只照雲端結果同步，不重複套用。
+            for (itemResult in result.itemsList) {
+                val item = if (itemResult.hasItem()) itemResult.item else continue
+                if (!item.hasAnswerPending()) continue
+                val alreadyAnswered = itemResult.reason == DealUpdateApplySkipReason.DEAL_UPDATE_APPLY_SKIP_REASON_PENDING_ALREADY_ANSWERED
+                if (!itemResult.applied && !alreadyAnswered) continue
+                val pendingId = item.answerPending.pendingId
+                val fact = result.factsList.firstOrNull { it.pendingId == pendingId && it.brandFactId.isNotBlank() }
+                if (!itemResult.applied && fact == null) continue
+                val row = q.selectPendingQuestion(pendingId).executeAsOneOrNull() ?: continue
+                val current = PendingCard(parsePending(row.payload_json), row.local_answer)
+                val brandFactId = fact?.brandFactId ?: current.question.brandFactId
+                val answer = when {
+                    itemResult.applied -> item.answerPending.answer
+                    fact != null -> fact.text
+                    else -> current.answer
+                }
+                if (current.question.status == PendingStatus.PENDING_STATUS_ANSWERED &&
+                    current.question.brandFactId == brandFactId &&
+                    current.answer == answer
+                ) continue
+                val nextRevision = if (current.question.status == PendingStatus.PENDING_STATUS_ANSWERED) {
+                    current.question.revision
+                } else {
+                    current.question.revision + 1
+                }
+                val nextQuestion = current.question.toBuilder()
+                    .setStatus(PendingStatus.PENDING_STATUS_ANSWERED)
+                    .setRevision(nextRevision)
+                    .apply { if (brandFactId.isNotBlank()) setBrandFactId(brandFactId) }
+                    .build()
+                updatePending(PendingCard(nextQuestion, answer))
             }
         }
         notifyTodosChanged()

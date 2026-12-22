@@ -161,6 +161,7 @@ export interface DraftJson {
 export interface PendingJson {
   pendingId: string;
   questionKey: string;
+  reason?: string;
   status: string;
   revision: string;
   brandFactId: string;
