@@ -47,6 +47,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import java.time.ZoneId
 import java.util.UUID
 
@@ -76,7 +77,7 @@ class DealCoordinator(
     val updateRevision: StateFlow<Long> = _updateRevision.asStateFlow()
 
     private fun bumpUpdates() {
-        _updateRevision.value = _updateRevision.value + 1
+        _updateRevision.update { it + 1 }
     }
 
     fun dealUpdateSuggestions(dealId: String): List<DealUpdateSuggestion> = updates.suggestions(dealId)
