@@ -152,7 +152,9 @@ class ReferenceCloud(
                 todoDueSource = com.toptomcruise.missy.v2.TodoDueSource.TODO_DUE_SOURCE_AGENT_FROM_USER_REPLY
             }
             com.toptomcruise.missy.v2.TodoActionKind.TODO_ACTION_KIND_SNOOZE -> {
-                todoState = com.toptomcruise.missy.v2.TodoState.TODO_STATE_SNOOZED
+                if (todoState != com.toptomcruise.missy.v2.TodoState.TODO_STATE_ADDED) {
+                    todoState = com.toptomcruise.missy.v2.TodoState.TODO_STATE_SNOOZED
+                }
                 todoSnoozedUntilMs = action.snoozeUntil.seconds * 1000 + action.snoozeUntil.nanos / 1_000_000
             }
             com.toptomcruise.missy.v2.TodoActionKind.TODO_ACTION_KIND_ADD -> {

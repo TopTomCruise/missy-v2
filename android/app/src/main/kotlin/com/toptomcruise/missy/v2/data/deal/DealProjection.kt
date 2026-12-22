@@ -577,6 +577,7 @@ object DealProjection {
             closeSource = close,
             actions = todoActions(todo.todoId),
             sync = todoSync(todo.todoId),
+            hasWakeTime = todo.hasSnoozedUntil(),
         )
     }
 

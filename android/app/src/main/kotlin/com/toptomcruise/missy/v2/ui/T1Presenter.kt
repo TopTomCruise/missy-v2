@@ -253,6 +253,8 @@ class T1Presenter(
     private var dueDoneRevision: Long? = null
     /** 這一頁第一次拿到資料時，從佇列還原等待／被拒絕；之後收起來就不會自己再長回來。 */
     private var dueEditDerived = false
+    /** 這一次打開的單件頁上按過稍後的那一件；重新打開就清掉。 */
+    private var snoozedOnDuePage: String? = null
     private var playbackJob: Job? = null
     private var player: MediaPlayer? = null
     internal fun activePlayerForTest(): MediaPlayer? = player
@@ -1600,6 +1602,7 @@ class T1Presenter(
         dueEdit = null
         dueDoneRevision = null
         dueEditDerived = false
+        snoozedOnDuePage = null
         val request = ++dueRequest
         boundScope.launch {
             val target = withContext(Dispatchers.IO) { runCatching { data.dueTarget(todoId) }.getOrNull() }
@@ -2813,12 +2816,14 @@ class T1Presenter(
         val id = data.todoActionOnline(todoId, kind, snoozeUntilMs, replyText, removalReason)
         if (id != null) {
             when (kind) {
-                com.toptomcruise.missy.v2.TodoActionKind.TODO_ACTION_KIND_SNOOZE ->
+                com.toptomcruise.missy.v2.TodoActionKind.TODO_ACTION_KIND_SNOOZE -> {
+                    if (onDue) snoozedOnDuePage = todoId
                     noticeWithUndo(
                         snoozeUntilMs?.let { "已移到稍後${NO_BREAK_SPACE}·${NO_BREAK_SPACE}${T1Format.date(it)} ${T1Format.clock(it)} 再出現" }
                             ?: "已移到稍後",
                         id,
                     )
+                }
                 com.toptomcruise.missy.v2.TodoActionKind.TODO_ACTION_KIND_REMOVE ->
                     noticeWithUndo("已移除這張待辦卡", id, reasons = TODO_REMOVAL_REASON_LABELS)
                 com.toptomcruise.missy.v2.TodoActionKind.TODO_ACTION_KIND_ADD -> noticeWithUndo("已加入待辦", id)
@@ -4014,6 +4019,7 @@ class T1Presenter(
                     revision = todo.revision,
                     actions = todo.actions,
                     sync = todo.sync?.let(::toSync),
+                    hasWakeTime = todo.hasWakeTime,
                 )
             },
         )
@@ -4233,7 +4239,9 @@ class T1Presenter(
         val rejected = ui.sync.state == MutationSyncState.REJECTED
         val done = ui.state == TodoState.TODO_STATE_DONE && !rejected
         val removed = ui.state == TodoState.TODO_STATE_DISMISSED && !rejected
-        val snoozed = ui.state == TodoState.TODO_STATE_SNOOZED && !rejected
+        // 已加入的稍後後仍能做事（提醒照響）：只有在這一頁剛按下稍後才收成那張卡，重新打開就是一般待辦。
+        val snoozed = !rejected &&
+            (ui.state == TodoState.TODO_STATE_SNOOZED || (ui.snoozing && ui.todoId == snoozedOnDuePage))
         val dueChip = when {
             dueDate == null -> "期限待確認"
             today == null -> T1Format.date(dueDate)

@@ -135,6 +135,7 @@ fun TodoTab(ui: T1Ui, draft: DraftView, session: DraftSession, actions: T1Action
                             revision = todo.revision,
                             dueLabel = todo.dueLabel,
                             state = todo.state,
+                            hasWakeTime = todo.snoozedUntil != null,
                             availability = todo.actions,
                             sync = draft.todoSync[todo.id] ?: MutationSyncView.Synced,
                             online = ui.sync.online,
@@ -521,16 +522,18 @@ internal const val TODO_DISCARD_WARNING = "放棄會丟掉這張待辦所有還�
 
 /** 被拒絕時說清楚剛才做的是哪個動作；只看本機狀態，不另外解析佇列內容。 */
 internal fun stoppedTodoActivity(todo: TodoView, sync: MutationSyncView): String? =
-    stoppedTodoActivity(todo.state, sync)
+    stoppedTodoActivity(todo.state, sync, hasWakeTime = todo.snoozedUntil != null)
 
 /** 單件頁與草稿頁共用同一句；不要兩邊各寫一份，才不會一邊說完成、一邊說改期限。 */
-internal fun stoppedTodoActivity(state: TodoState, sync: MutationSyncView): String? {
+internal fun stoppedTodoActivity(state: TodoState, sync: MutationSyncView, hasWakeTime: Boolean): String? {
     if (sync.state != MutationSyncStateUi.REJECTED) return null
     return when {
         sync.replyText != null -> "你回了這件待辦的期限，還沒送出。"
         sync.textEdit -> "你改了這件待辦的內容，還沒送出。"
+        // 已加入的稍後不換狀態，靠喚回時間認出來。
+        state == TodoState.TODO_STATE_SNOOZED || (state == TodoState.TODO_STATE_ADDED && hasWakeTime) ->
+            "你把這件待辦改成稍後，還沒送出。"
         state == TodoState.TODO_STATE_ADDED -> "你加入了這件待辦，還沒送出。"
-        state == TodoState.TODO_STATE_SNOOZED -> "你把這件待辦改成稍後，還沒送出。"
         state == TodoState.TODO_STATE_DISMISSED -> "你移除了這件待辦，還沒送出。"
         state == TodoState.TODO_STATE_DONE -> "你完成了這件待辦，還沒送出。"
         else -> "你改了這件待辦的期限，還沒送出。"

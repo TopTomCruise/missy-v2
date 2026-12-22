@@ -518,7 +518,7 @@ describe("變更：版本鎖與冪等", () => {
     expect([after?.state, after?.snoozedUntil ?? "missing"]).not.toEqual(["TODO_STATE_SNOOZED", "missing"]);
   });
 
-  it("稍後轉 SNOOZED；完成是 DONE、不寫 Suppression、重送回同一張回執", async () => {
+  it("已加入的稍後維持已加入、只記喚回時間；完成是 DONE、不寫 Suppression、重送回同一張回執", async () => {
     const workspace = uniqueWorkspace();
     const token = await tokenFor(workspace);
     const app = makeApp();
@@ -533,19 +533,21 @@ describe("變更：版本鎖與冪等", () => {
     });
     expect(added.body.status).toBe("RECEIPT_STATUS_APPLIED");
 
-    // 稍後就是 SNOOZED，帶真實喚回時間。
-    const snoozed = await call<ReceiptJson>(app, "POST", url, {
-      token,
-      json: {
-        mutation: mutation(todo.todoId, workspace, "cm_added_snooze", "2"),
-        kind: "TODO_ACTION_KIND_SNOOZE",
-        snooze_until: "2099-12-15T01:00:00Z",
-      },
-    });
+    // 已加入的稍後不換狀態，只記真實喚回時間（票 #329）。
+    const snoozeBody = {
+      mutation: mutation(todo.todoId, workspace, "cm_added_snooze", "2"),
+      kind: "TODO_ACTION_KIND_SNOOZE",
+      snooze_until: "2099-12-15T01:00:00Z",
+    };
+    const snoozed = await call<ReceiptJson>(app, "POST", url, { token, json: snoozeBody });
     expect(snoozed.body.status).toBe("RECEIPT_STATUS_APPLIED");
     const afterSnooze = (await getDraft(app, token, draft.draftId)).todos[0];
-    expect(afterSnooze?.state).toBe("TODO_STATE_SNOOZED");
+    expect(afterSnooze?.state).toBe("TODO_STATE_ADDED");
     expect(afterSnooze?.snoozedUntil).toBeDefined();
+    // 同一個稍後重送：同一張回執，卡片不變。
+    const again = await call<ReceiptJson>(app, "POST", url, { token, json: snoozeBody });
+    expect(again.body).toEqual(snoozed.body);
+    expect((await getDraft(app, token, draft.draftId)).todos[0]).toEqual(afterSnooze);
 
     // 過期的稍後仍由手機端可見性規則接手，雲端不把時間吃掉。
     const expired = await call<ReceiptJson>(app, "POST", url, {
@@ -558,7 +560,7 @@ describe("變更：版本鎖與冪等", () => {
     });
     expect(expired.body.status).toBe("RECEIPT_STATUS_APPLIED");
     const afterExpired = (await getDraft(app, token, draft.draftId)).todos[0];
-    expect(afterExpired?.state).toBe("TODO_STATE_SNOOZED");
+    expect(afterExpired?.state).toBe("TODO_STATE_ADDED");
     expect(afterExpired?.snoozedUntil).toBeDefined();
 
     const completeBody = {
@@ -676,7 +678,7 @@ describe("待辦回覆（D5Q）：模型讀懂人話、重放不花額度", () =
     });
     expect(reply.body.status).toBe("RECEIPT_STATUS_APPLIED");
     const after = (await getDraft(app, token, draft.draftId)).todos[0];
-    expect(after?.state).toBe("TODO_STATE_SNOOZED");
+    expect(after?.state).toBe("TODO_STATE_ADDED");
     // 改期限不動 state，也不清掉喚回時間；手機端可見性規則知道它還在等。
     expect(after?.snoozedUntil).toBeDefined();
     expect(after?.due).toMatchObject({

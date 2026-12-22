@@ -49,7 +49,7 @@ class DueReminderOraclePropertyTest {
     /** 固定種子跑 20 輪（每輪 100 串），CI 每次跑同一批；紅的訊息帶步驟，種子就在這裡。 */
     @Property(tries = 2000, seed = "327")
     fun `隨機序列與參考模型一致`(
-        @ForAll @Size(min = 0, max = 60) ops: List<@IntRange(min = 0, max = 13) Int>,
+        @ForAll @Size(min = 0, max = 60) ops: List<@IntRange(min = 0, max = 14) Int>,
     ) {
         val clock = FixedClock(base)
         var zone = taipei
@@ -101,10 +101,28 @@ class DueReminderOraclePropertyTest {
                     runOnce(coordinator, reference, notifier, vault, clock, zone, allowed, "$todoId@$index/${ops.joinToString(",")}")
                     runs++
                 }
+                14 -> vault.todo(todoId)
+                    ?.takeIf { it.state == TodoState.TODO_STATE_ADDED || it.state == TodoState.TODO_STATE_SUGGESTED }
+                    ?.let {
+                        // 舊版留下的資料：已加入的也曾被改成稍後狀態，新版不動它（票 #329）。
+                        vault.saveTodo(
+                            it.toBuilder()
+                                .setState(TodoState.TODO_STATE_SNOOZED)
+                                .setSnoozedUntil(timestampFromEpochMillis(clock.now + 2 * 60 * 60 * 1000))
+                                .build(),
+                        )
+                    }
+            }
+            if (op != 14) {
+                // 新規則（票 #329）：稍後不把已加入的變成稍後狀態，提醒資格才跟著留住。
+                for ((before, id) in listOf(beforeA to TODO_A, beforeB to TODO_B)) {
+                    if (before?.state != TodoState.TODO_STATE_ADDED) continue
+                    assertTrue(vault.todo(id)?.state != TodoState.TODO_STATE_SNOOZED, "已加入的變成稍後狀態，ops=$ops")
+                }
             }
             vault.todo(TODO_A)?.let { reference.write(beforeA, it, clock.now, zone) }
             vault.todo(TODO_B)?.let { reference.write(beforeB, it, clock.now, zone) }
-            if (op in 0..5) mutationOps++
+            if (op in 0..5 || op == 14) mutationOps++
             executed++
             assertNoDuplicateDeliveries(notifier)
         }
@@ -124,7 +142,13 @@ class DueReminderOraclePropertyTest {
     /** 票 #327：稍後過了 07:30 才重新加入；卡片到送出成功那一步才變回已加入，那天不補響。 */
     @Test
     fun `稍後到期後重新加入_送出成功才算回到已加入_不補響`() {
-        `隨機序列與參考模型一致`(listOf(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 3, 0, 0, 6, 0, 0, 0, 0, 0, 0, 0, 0, 10, 0, 0, 0, 0, 6, 0, 0, 0, 0, 10, 8))
+        `隨機序列與參考模型一致`(listOf(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 14, 0, 0, 6, 0, 0, 0, 0, 0, 0, 0, 0, 10, 0, 0, 0, 0, 6, 0, 0, 0, 0, 10, 8))
+    }
+
+    /** 票 #329：已加入的按稍後，送出後仍是已加入。 */
+    @Test
+    fun `已加入的稍後送出後仍是已加入`() {
+        `隨機序列與參考模型一致`(listOf(3, 6, 10, 7))
     }
 
     @Property(tries = 30)

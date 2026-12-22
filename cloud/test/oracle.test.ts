@@ -77,7 +77,13 @@ class ReferenceModel {
     if (base !== this.todoRevision) return { status: "RECEIPT_STATUS_CONFLICT", revision: this.todoRevision };
     this.todoRevision += 1;
     this.todoState =
-      action === "add" ? "TODO_STATE_ADDED" : action === "snooze" ? "TODO_STATE_SNOOZED" : "TODO_STATE_DISMISSED";
+      action === "add"
+        ? "TODO_STATE_ADDED"
+        : action === "remove"
+          ? "TODO_STATE_DISMISSED"
+          : this.todoState === "TODO_STATE_ADDED"
+            ? "TODO_STATE_ADDED"
+            : "TODO_STATE_SNOOZED";
     return { status: "RECEIPT_STATUS_APPLIED", revision: this.todoRevision };
   }
 
@@ -538,7 +544,8 @@ class TodoModel {
       this.dueDate = dueDate;
       this.dueSource = "TODO_DUE_SOURCE_AGENT_FROM_USER_REPLY";
     } else if (kind === "snooze") {
-      this.state = "TODO_STATE_SNOOZED";
+      // 已加入的稍後維持已加入（票 #329）。
+      if (this.state !== "TODO_STATE_ADDED") this.state = "TODO_STATE_SNOOZED";
     } else if (kind === "add") {
       this.state = "TODO_STATE_ADDED";
     } else {

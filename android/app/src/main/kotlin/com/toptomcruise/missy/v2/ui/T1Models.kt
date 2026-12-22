@@ -388,6 +388,8 @@ data class DealTodoView(
     val actions: TodoActionAvailability = TodoActionAvailability.None,
     /** 連網送出中／被拒（等重試）；null＝沒有要畫的同步列。 */
     val sync: MutationSyncView? = null,
+    /** 按過稍後、喚回時間還在。 */
+    val hasWakeTime: Boolean = false,
 )
 
 /** 案情事實的確認層級（票 #58）：已確認＝白底墨色勾；客戶希望＝黃底旗標。 */

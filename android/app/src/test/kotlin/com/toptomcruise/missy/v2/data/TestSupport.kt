@@ -1067,7 +1067,13 @@ class FakeCloudApi : CloudApi {
                     todo.toBuilder().setState(com.toptomcruise.missy.v2.TodoState.TODO_STATE_DONE)
                 com.toptomcruise.missy.v2.TodoActionKind.TODO_ACTION_KIND_SNOOZE ->
                     todo.toBuilder()
-                        .setState(com.toptomcruise.missy.v2.TodoState.TODO_STATE_SNOOZED)
+                        .setState(
+                            if (todo.state == com.toptomcruise.missy.v2.TodoState.TODO_STATE_ADDED) {
+                                todo.state
+                            } else {
+                                com.toptomcruise.missy.v2.TodoState.TODO_STATE_SNOOZED
+                            },
+                        )
                         .setSnoozedUntil(action.snoozeUntil)
                 com.toptomcruise.missy.v2.TodoActionKind.TODO_ACTION_KIND_REMOVE ->
                     todo.toBuilder().setState(com.toptomcruise.missy.v2.TodoState.TODO_STATE_DISMISSED)

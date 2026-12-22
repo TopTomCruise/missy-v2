@@ -271,7 +271,7 @@ private fun DueOpenCard(
                         actions,
                         online = online,
                         invalidInputText = "看不出是哪一天，換個說法再送。",
-                        activity = stoppedTodoActivity(due.state, due.sync),
+                        activity = stoppedTodoActivity(due.state, due.sync, hasWakeTime = due.snoozedUntilMs != null),
                         discardWarning = TODO_DISCARD_WARNING,
                     )
                 }
@@ -561,7 +561,7 @@ private fun DueDoneCard(due: DueView, actions: T1Actions, online: Boolean) {
                 due.sync,
                 actions,
                 online = false,
-                activity = stoppedTodoActivity(due.state, due.sync),
+                activity = stoppedTodoActivity(due.state, due.sync, hasWakeTime = due.snoozedUntilMs != null),
                 discardWarning = TODO_DISCARD_WARNING,
             )
         }
@@ -591,7 +591,7 @@ private fun DueRemovedCard(due: DueView, actions: T1Actions, online: Boolean) {
                 due.sync,
                 actions,
                 online = false,
-                activity = stoppedTodoActivity(due.state, due.sync),
+                activity = stoppedTodoActivity(due.state, due.sync, hasWakeTime = due.snoozedUntilMs != null),
                 discardWarning = TODO_DISCARD_WARNING,
             )
         }
@@ -622,7 +622,7 @@ private fun DueSnoozedCard(due: DueView, actions: T1Actions, online: Boolean) {
                 due.sync,
                 actions,
                 online = false,
-                activity = stoppedTodoActivity(due.state, due.sync),
+                activity = stoppedTodoActivity(due.state, due.sync, hasWakeTime = due.snoozedUntilMs != null),
                 discardWarning = TODO_DISCARD_WARNING,
             )
         }

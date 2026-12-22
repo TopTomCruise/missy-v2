@@ -254,6 +254,8 @@ data class DealTodoUi(
     val actions: TodoActionAvailability = TodoActionAvailability.None,
     /** 連網送出中／被拒（等重試）；null＝沒有要畫的同步列。 */
     val sync: MutationSyncUi? = null,
+    /** 按過稍後、喚回時間還在。 */
+    val hasWakeTime: Boolean = false,
 )
 
 data class DealSummaryUi(
@@ -454,6 +456,8 @@ data class DueUi(
     val revision: Long = 0,
     /** 既有稍後的喚回時間（毫秒）；不是稍後狀態時為 null。 */
     val snoozedUntilMs: Long? = null,
+    /** 稍後中（[com.toptomcruise.missy.v2.data.domain.TodoSnooze.isSnoozing] 的結果）。 */
+    val snoozing: Boolean = false,
     /** 完成／稍後／移除可不可以做；跟草稿卡共用同一個答案。 */
     val actions: TodoActionAvailability = TodoActionAvailability.None,
 )

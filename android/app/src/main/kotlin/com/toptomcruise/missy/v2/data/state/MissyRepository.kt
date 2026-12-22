@@ -82,6 +82,7 @@ import com.toptomcruise.missy.v2.data.handoff.StoredHandoffOwnership
 import com.toptomcruise.missy.v2.data.judgement.CallJudgementOutcome
 import com.toptomcruise.missy.v2.data.judgement.CallJudgementRecord
 import com.toptomcruise.missy.v2.data.domain.SourcePanel
+import com.toptomcruise.missy.v2.data.domain.TodoSnooze
 import com.toptomcruise.missy.v2.data.draft.DraftEditor
 import com.toptomcruise.missy.v2.data.draft.LetterActionAvailability
 import com.toptomcruise.missy.v2.data.draft.LetterActionKind
@@ -1088,15 +1089,20 @@ class MissyRepository(
                 DueReminder.willRemindAgain(todo, vault.dueReminders(), now, zone()),
             revision = todo.revision,
             snoozedUntilMs = if (todo.hasSnoozedUntil()) todo.snoozedUntil.toEpochMs() else null,
+            snoozing = TodoSnooze.isSnoozing(todo, now),
         )
     }
 
-    /** 完成這一張待辦，並收掉通知列上這一件那一則；其他路徑不直接碰通知。 */
+    /** 完成這一張待辦，並收掉通知列上這一件那一則。 */
     fun completeTodo(todoId: String): String? {
-        val dueDate = vault.todo(todoId)?.let { DueReminder.dueDateOf(it, zone())?.toString() }
         val id = todoActionOnline(todoId, TodoActionKind.TODO_ACTION_KIND_COMPLETE) ?: return null
-        if (dueDate != null) surfaces?.cancelReminder(workspaceId, todoId, dueDate)
+        cancelPostedReminder(todoId)
         return id
+    }
+
+    private fun cancelPostedReminder(todoId: String) {
+        val date = vault.todo(todoId)?.let { DueReminder.dueDateOf(it, zone()) } ?: return
+        surfaces?.cancelReminder(workspaceId, todoId, date.toString())
     }
 
     /** D11／E1～E4：正式逐字稿、講者改名、到期日、記住的詞。 */
@@ -1331,17 +1337,22 @@ class MissyRepository(
         removalReason: com.toptomcruise.missy.v2.SuppressionReason? = null,
         text: String = "",
         baseRevision: Long? = null,
-    ): String? = editor.startOnlineTodoAction(
-        todoId = todoId,
-        kind = kind,
-        snoozeUntilMs = snoozeUntilMs,
-        replyText = replyText,
-        removalReason = removalReason,
-        onlineNow = connectivity.isOnlineNow(),
-        stopped = todoStopped(todoId),
-        text = text,
-        baseRevision = baseRevision,
-    )
+    ): String? {
+        val id = editor.startOnlineTodoAction(
+            todoId = todoId,
+            kind = kind,
+            snoozeUntilMs = snoozeUntilMs,
+            replyText = replyText,
+            removalReason = removalReason,
+            onlineNow = connectivity.isOnlineNow(),
+            stopped = todoStopped(todoId),
+            text = text,
+            baseRevision = baseRevision,
+        ) ?: return null
+        // 稍後後仍是已加入，排程器不會收通知：按下去就收掉已經響過的那一則。響過的紀錄留著，復原不重貼。
+        if (kind == TodoActionKind.TODO_ACTION_KIND_SNOOZE) cancelPostedReminder(todoId)
+        return id
+    }
 
     /** 待辦改到一半的字、原文與打開時版號：斷網或 App 被殺，重開後還在。 */
     fun todoDraftText(todoId: String): String? = editor.todoDraftText(todoId)
@@ -2018,8 +2029,9 @@ class MissyRepository(
                             it.preimageTodoState() == TodoState.TODO_STATE_ADDED
                     }
                 val listed = when (shown.state) {
-                    // 喚回時間還沒到先不列；到點後下一次快照就回來（首頁 30 秒心跳）。
-                    TodoState.TODO_STATE_ADDED -> !shown.hasSnoozedUntil() || shown.snoozedUntil.toEpochMs() <= nowMs
+                    // 稍後中先不列；到點後下一次快照就回來（首頁 30 秒心跳）。
+                    TodoState.TODO_STATE_ADDED ->
+                        !TodoSnooze.isSnoozing(shown, nowMs) || rejectedFromAdded { isSnooze() }
                     // 完成在 4 秒窗內（還在佇列等送）先不列；被拒絕停住才留著並標「沒有送出」。
                     TodoState.TODO_STATE_DONE ->
                         rejected && rows.any { it.isComplete() && it.status == LegacyWriteStatus.REJECTED }
@@ -2036,8 +2048,8 @@ class MissyRepository(
                     text = shown.text,
                     dueDate = date.toString(),
                     todayIso = today.toString(),
-                    // 走到這裡的 DONE／DISMISSED／SNOOZED 只有被拒絕停住的那一種。
-                    notSent = shown.state != TodoState.TODO_STATE_ADDED,
+                    // 走到這裡的 DONE／DISMISSED／稍後中只有被拒絕停住的那一種。
+                    notSent = shown.state != TodoState.TODO_STATE_ADDED || TodoSnooze.isSnoozing(shown, nowMs),
                 )
             }
             // ISO 當地日期字串可以直接比大小；遞減就是今天最前、過期由近到遠。
@@ -2075,7 +2087,7 @@ class MissyRepository(
             .map { it.entityId }
             .toSet() +
             todos.filter { editor.onlineTodoAction(it.todoId)?.phase == OnlineTodoPhase.FAILED }.map { it.todoId }.toSet()
-        val todoOpen = com.toptomcruise.missy.v2.data.domain.TodoSnooze.openCount(todos, nowMs, stoppedTodoIds)
+        val todoOpen = TodoSnooze.openCount(todos, nowMs, stoppedTodoIds)
         val read = row.read_at != null || draft.hasReadAt()
         val snoozeAt = HomeDraftRules.wakeAtMs(settings, row.draft_id)
         val emailLetterCount = HomeDraftRules.emailLetterCount(vault.letters(row.draft_id))
@@ -2251,7 +2263,7 @@ class MissyRepository(
         // 稍後到點就回到還沒決定（讀取時用注入的時鐘判定，不加 worker、不加鬧鐘）。
         // 連網送出的那三種動作只在記憶體：卡片顯示使用者的動作，被拒就先回到原本狀態。
         val onlineTodos = vault.todos(draftId).map(editor::displayTodo)
-        val visibleTodos = com.toptomcruise.missy.v2.data.domain.TodoSnooze.forList(
+        val visibleTodos = TodoSnooze.forList(
             onlineTodos,
             // 停住的（被拒、等重試）也要算，卡才有入口。
             mutations.filter { it.status == LegacyWriteStatus.REJECTED }.map { it.entityId }.toSet() +

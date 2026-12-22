@@ -152,7 +152,7 @@ class TodoOnlineActionTest {
             repository.todoActionOnline(todoId, TodoActionKind.TODO_ACTION_KIND_SNOOZE, snoozeUntilMs = wakeAt),
         )
         val due = repository.due(todoId).first()!!
-        assertEquals(TodoState.TODO_STATE_SNOOZED, due.state)
+        assertEquals("已加入的稍後仍是已加入", TodoState.TODO_STATE_ADDED, due.state)
         assertEquals(wakeAt, due.snoozedUntilMs)
         assertTrue(repository.undo(snooze))
         assertEquals(TodoState.TODO_STATE_ADDED, repository.due(todoId).first()!!.state)
@@ -470,7 +470,8 @@ class TodoOnlineActionTest {
         assertTrue("舊筆送完就離開佇列", vault.legacyWrites().isEmpty())
         assertEquals(TodoState.TODO_STATE_DONE, vault.todo(todoId)!!.state)
         assertEquals(TodoState.TODO_STATE_DISMISSED, vault.todo(otherTodoId)!!.state)
-        assertEquals(TodoState.TODO_STATE_SNOOZED, vault.todo("todo_snooze")!!.state)
+        assertEquals(TodoState.TODO_STATE_ADDED, vault.todo("todo_snooze")!!.state)
+        assertTrue(vault.todo("todo_snooze")!!.hasSnoozedUntil())
     }
 
     /** 升級前那一筆待辦動作：帶著當時的卡片快照，送出的版本照快照。 */
@@ -643,7 +644,9 @@ class TodoOnlineActionTest {
                 TodoActionKind.TODO_ACTION_KIND_COMPLETE ->
                     before.toBuilder().setState(TodoState.TODO_STATE_DONE).clearSnoozedUntil()
                 TodoActionKind.TODO_ACTION_KIND_SNOOZE ->
-                    before.toBuilder().setState(TodoState.TODO_STATE_SNOOZED).setSnoozedUntil(action.snoozeUntil)
+                    before.toBuilder()
+                        .setState(if (before.state == TodoState.TODO_STATE_ADDED) before.state else TodoState.TODO_STATE_SNOOZED)
+                        .setSnoozedUntil(action.snoozeUntil)
                 TodoActionKind.TODO_ACTION_KIND_REMOVE ->
                     before.toBuilder().setState(TodoState.TODO_STATE_DISMISSED).clearSnoozedUntil()
                 else -> before.toBuilder()
