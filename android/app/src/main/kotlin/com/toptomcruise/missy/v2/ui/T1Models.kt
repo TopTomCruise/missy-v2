@@ -1241,6 +1241,8 @@ interface T1Actions {
     /** 待辦改到一半的字留在本機（斷網、App 被殺都還在）；畫面打開編輯時先問這一份。 */
     fun todoDraft(todoId: String): TodoEditDraft? = null
     fun setTodoDraft(todoId: String, draft: TodoEditDraft?) = Unit
+    /** 編輯中的那一份：自己的動作讓版號前進後，底版與原文跟著走。 */
+    fun todoDraft(todoId: String, editing: TodoEditDraft): TodoEditDraft = editing
     fun editLetter(
         letterId: String,
         field: LetterField,
@@ -1258,7 +1260,8 @@ interface T1Actions {
     fun decideSuggestion(suggestionId: String, accept: Boolean): String? = null
     fun editTranscriptLine(recordingId: String, ordinal: Int, text: String) = Unit
     fun renameSpeaker(recordingId: String, speakerLabel: String, displayName: String) = Unit
-    fun rememberTerm(original: String, replacement: String): Boolean = true
+    /** 回傳「還原成按下前」的動作（原本的寫法回來，原本沒有就刪掉）；沒記住回 null。 */
+    fun rememberTerm(original: String, replacement: String): (() -> Unit)? = { forgetTerm(original) }
     fun forgetTerm(original: String) = Unit
     fun source(ref: SourceTargetView): SourceView? = null
     fun undo(clientMutationId: String) = Unit

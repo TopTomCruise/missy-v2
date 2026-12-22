@@ -1,6 +1,7 @@
 package com.toptomcruise.missy.v2.data.brand
 
 import com.toptomcruise.missy.v2.Brand
+import com.toptomcruise.missy.v2.data.bumpRevision
 import com.toptomcruise.missy.v2.data.db.Vault
 import com.toptomcruise.missy.v2.data.net.ApiException
 import com.toptomcruise.missy.v2.data.net.CloudApi
@@ -58,6 +59,6 @@ class BrandCatalog(
     }
 
     private fun bump() {
-        _revision.value = _revision.value + 1
+        _revision.bumpRevision()
     }
 }

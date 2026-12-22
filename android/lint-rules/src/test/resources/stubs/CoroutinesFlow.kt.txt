@@ -1,0 +1,6 @@
+package kotlinx.coroutines.flow
+
+interface StateFlow<out T> { val value: T }
+interface MutableStateFlow<T> : StateFlow<T> { override var value: T }
+fun <T> MutableStateFlow(value: T): MutableStateFlow<T> = TODO()
+inline fun <T> MutableStateFlow<T>.update(function: (T) -> T) { TODO() }

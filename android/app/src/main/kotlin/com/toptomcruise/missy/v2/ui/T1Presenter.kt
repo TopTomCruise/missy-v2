@@ -97,9 +97,12 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.launchIn
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.plus
@@ -166,7 +169,18 @@ class T1Presenter(
     private var processing: ProcessingUi? = null
     private var draft: DraftUi? = null
     private var due: DueUi? = null
-    private var transcript: TranscriptUi? = null
+    private var loadedTranscript: TranscriptUi? = null
+
+    /** 換頁不清快取（同一場不會重新發送），只認畫面上這一場。 */
+    private val transcript: TranscriptUi?
+        get() = loadedTranscript?.takeIf { it.recordingId == shownRecording(_ui.value.screen, processingId.value, recordingId.value) }
+
+    /** 畫面上是哪一場：處理頁認它打開的那一場，其他頁認草稿或逐字稿頁的那一場。 */
+    private fun shownRecording(screen: T1Screen, processing: String?, opened: String?): String? =
+        if (screen == T1Screen.Processing) processing else opened
+
+    /** 詞表裡已記住的正確寫法；直接訂閱詞表，不靠逐字稿載到沒。 */
+    private var rememberedWords: Set<String> = emptySet()
     private var recording: RecordingUi? = null
     private var sync = SyncUi(true, 0)
     private var authState: AuthState = auth.state.value
@@ -345,7 +359,8 @@ class T1Presenter(
         dueDoneRevision = null
         dueEditDerived = false
         processing = null
-        transcript = null
+        loadedTranscript = null
+        rememberedWords = emptySet()
         recording = null
         brandPage = null
         brandId.value = null
@@ -427,9 +442,7 @@ class T1Presenter(
                 }
                 is RecordingNavigationEvent.ProcessEnded -> {
                     contactEditor.runAfterGuard {
-                        processingId.value = event.recordingId
-                        _ui.value = _ui.value.copy(screen = T1Screen.Processing, sheet = null)
-                        rebuild()
+                        showProcessing(event.recordingId)
                     }
                 }
                 null -> Unit
@@ -491,11 +504,17 @@ class T1Presenter(
                 processing = it
                 rebuild()
             }.launchIn(jobs)
-        recordingId.flatMapLatest { id -> if (id == null) flowOf<TranscriptUi?>(null) else source.transcript(id) }
+        combine(_ui.map { it.screen }, processingId, recordingId, ::shownRecording)
+            .distinctUntilChanged()
+            .flatMapLatest { id -> if (id == null) flowOf<TranscriptUi?>(null) else source.transcript(id) }
             .onEach {
-                transcript = it
+                loadedTranscript = it
                 rebuild()
             }.launchIn(jobs)
+        source.rememberedWords().onEach {
+            rememberedWords = it
+            rebuild()
+        }.launchIn(jobs)
         source.dealNotices.onEach { message ->
             if (_boundWorkspace.value == source.workspaceId) notice(message)
         }.launchIn(jobs)
@@ -971,8 +990,7 @@ class T1Presenter(
         startingRecording = false
         recordingNavigation.onUserStop(id)
         repository?.stopRecording()
-        _ui.value = _ui.value.copy(sheet = null, screen = T1Screen.Processing)
-        if (id != null) processingId.value = id
+        showProcessing(id)
     }
 
     override fun extendRecording() {
@@ -988,8 +1006,7 @@ class T1Presenter(
     override fun finishInterrupted(recordingId: String) {
         startingRecording = false
         repository?.finishInterrupted(recordingId)
-        processingId.value = recordingId
-        _ui.value = _ui.value.copy(screen = T1Screen.Processing)
+        showProcessing(recordingId)
     }
 
     override fun retrySegment(recordingId: String, index: Int) {
@@ -1014,9 +1031,15 @@ class T1Presenter(
     override fun openProcessing(recordingId: String) {
         contactEditor.runAfterGuard {
             clearMailTransient()
-            processingId.value = recordingId
-            _ui.value = _ui.value.copy(screen = T1Screen.Processing)
+            showProcessing(recordingId)
         }
+    }
+
+    /** 進處理頁只走這裡；換場當下就重算，上一場的逐字稿不留到下一個畫格。 */
+    private fun showProcessing(recordingId: String?) {
+        if (recordingId != null) processingId.value = recordingId
+        _ui.value = _ui.value.copy(screen = T1Screen.Processing, sheet = null)
+        rebuild()
     }
 
     // ------------------------------------------------------------ 設定與登出所有裝置
@@ -1545,10 +1568,7 @@ class T1Presenter(
             return
         }
         clearMailTransient()
-        if (draft?.draft?.draftId != draftId) {
-            draft = null
-            transcript = null
-        }
+        if (draft?.draft?.draftId != draftId) draft = null
         this.draftId.value = draftId
         data.markDraftRead(draftId)
         _ui.value = _ui.value.copy(screen = T1Screen.Draft, tab = tab, sheet = null, sendStage = null)
@@ -1591,10 +1611,7 @@ class T1Presenter(
                 return@launch
             }
             due = target
-            if (draft?.draft?.draftId != target.draftId) {
-                draft = null
-                transcript = null
-            }
+            if (draft?.draft?.draftId != target.draftId) draft = null
             draftId.value = target.draftId
             dueTodoId.value = todoId
             _ui.value = _ui.value.copy(screen = T1Screen.Due, sheet = null, sendStage = null, pagerIndex = null)
@@ -1608,7 +1625,6 @@ class T1Presenter(
             clearMailTransient()
             draftId.value = null
             draft = null
-            transcript = null
             this.recordingId.value = recordingId
             _ui.value = _ui.value.copy(screen = T1Screen.Transcript, tab = DraftTab.Transcript, sheet = null, sendStage = null)
             rebuild()
@@ -1648,10 +1664,7 @@ class T1Presenter(
             return
         }
         clearMailTransient()
-        if (draft?.draft?.draftId != draftId) {
-            draft = null
-            transcript = null
-        }
+        if (draft?.draft?.draftId != draftId) draft = null
         this.draftId.value = draftId
         data.markDraftRead(draftId)
         _ui.value = _ui.value.copy(screen = T1Screen.Pager, pagerIndex = 0)
@@ -1670,8 +1683,9 @@ class T1Presenter(
         }
         if (draft?.draft?.draftId == draftId || _ui.value.screen == T1Screen.Pager || _ui.value.screen == T1Screen.Draft) {
             draft = null
-            transcript = null
             this.draftId.value = null
+            // 私人通話的逐字稿不留在畫面狀態：換掉訂閱的鍵。
+            recordingId.value = null
             _ui.value = _ui.value.copy(screen = T1Screen.Home, sheet = null, sendStage = null, pagerIndex = null)
         }
         rebuild()
@@ -2844,6 +2858,12 @@ class T1Presenter(
         return id
     }
 
+    override fun todoDraft(todoId: String, editing: TodoEditDraft): TodoEditDraft {
+        val data = repository ?: return editing
+        val (revision, original) = data.rebaseTodoEdit(todoId, editing.baseRevision, editing.originalText)
+        return editing.copy(baseRevision = revision, originalText = original)
+    }
+
     override fun todoDraft(todoId: String): TodoEditDraft? {
         val data = repository ?: return null
         val text = data.todoDraftText(todoId) ?: return null
@@ -2960,10 +2980,10 @@ class T1Presenter(
         repository?.renameSpeaker(recordingId, speakerLabel, displayName)
     }
 
-    override fun rememberTerm(original: String, replacement: String): Boolean {
-        val ok = repository?.rememberTerm(original, replacement) == true
-        if (!ok) notice("記住的詞已滿，這次只改字")
-        return ok
+    override fun rememberTerm(original: String, replacement: String): (() -> Unit)? {
+        val undo = repository?.rememberTerm(original, replacement)
+        if (undo == null) notice("記住的詞已滿，這次只改字")
+        return undo
     }
 
     override fun forgetTerm(original: String) {
@@ -3859,12 +3879,10 @@ class T1Presenter(
         val openTodos = ui.todos.count { it.state != TodoState.TODO_STATE_ADDED }
         // 與首頁收據共用同一個判定，且吃本機 read_at（不只看雲端 payload）。
         val handled = com.toptomcruise.missy.v2.data.domain.HomeDraftRules.handled(ui.read, openPending, openTodos)
-        // 詞表只在手機；逐字稿 flow 已訂閱 termsFlow，記住／復原時一併重組這張卡。
-        val remembered = transcript?.terms.orEmpty().mapTo(HashSet()) { it.replacement.trim() }
         val terminologySuggestions = d.terminologySuggestionsList.mapNotNull { suggestion ->
             val term = suggestion.term.trim()
             val heardAs = suggestion.heardAs.trim()
-            if (term.isEmpty() || heardAs.isEmpty() || term == heardAs || term in remembered) null
+            if (term.isEmpty() || heardAs.isEmpty() || term == heardAs || term in rememberedWords) null
             else TerminologySuggestionView(term, heardAs, suggestion.line)
         }
         return DraftView(

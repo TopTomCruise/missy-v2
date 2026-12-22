@@ -85,9 +85,9 @@ class T1InteractionTest {
             edits += Triple(recordingId, ordinal, text)
         }
 
-        override fun rememberTerm(original: String, replacement: String): Boolean {
+        override fun rememberTerm(original: String, replacement: String): (() -> Unit)? {
             remembered++
-            return true
+            return {}
         }
 
         override fun undo(clientMutationId: String) {

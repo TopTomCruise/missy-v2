@@ -111,7 +111,7 @@ fun testDatabase(): MissyDatabase {
     Class.forName("org.sqlite.JDBC")
     val driver = PhoneLikeDriver()
     MissyDatabase.Schema.create(driver).value
-    return MissyDatabase(driver).also { testDrivers[it] = driver }
+    return MissyDatabase(driver.guardingLockOrder()).also { testDrivers[it] = driver }
 }
 
 private const val LOCK_WAIT_SECONDS = 30L

@@ -1,5 +1,6 @@
 package com.toptomcruise.missy.v2.data.calendar
 
+import com.toptomcruise.missy.v2.data.bumpRevision
 import com.toptomcruise.missy.v2.data.db.Vault
 import com.toptomcruise.missy.v2.data.state.CalendarSettingsUi
 import com.toptomcruise.missy.v2.data.state.PhoneCalendarUi
@@ -331,7 +332,7 @@ class CalendarCoordinator(
     }
 
     private fun publishLocked() {
-        _changes.value = _changes.value + 1
+        _changes.bumpRevision()
         val list = if (allowed) {
             catalog.map { PhoneCalendarUi(it.id, it.displayName, it.accountName, it.id in selected) }
         } else {

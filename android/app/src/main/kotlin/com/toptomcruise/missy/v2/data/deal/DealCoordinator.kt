@@ -18,6 +18,7 @@ import com.toptomcruise.missy.v2.DraftAssignmentStatus
 import com.toptomcruise.missy.v2.DraftAssignmentTarget
 import com.toptomcruise.missy.v2.MutationRef
 import com.toptomcruise.missy.v2.ReceiptStatus
+import com.toptomcruise.missy.v2.data.bumpRevision
 import com.toptomcruise.missy.v2.data.db.Vault
 import com.toptomcruise.missy.v2.data.domain.HomeDraftRules
 import com.toptomcruise.missy.v2.data.draft.draftRefreshKey
@@ -127,7 +128,7 @@ class DealCoordinator(
     val assignmentRevision: StateFlow<Long> = _assignmentRevision.asStateFlow()
 
     private fun bumpAssignments() {
-        _assignmentRevision.value = _assignmentRevision.value + 1
+        _assignmentRevision.bumpRevision()
     }
 
     /** 這一場現在等復原、送出中或等重試的歸案；沒有就是 null。 */
@@ -153,9 +154,7 @@ class DealCoordinator(
      * 沒網路、還有升級前的舊列要送、或已有一筆在路上（含等重試）就全部不亮。
      */
     fun assignmentAvailability(draftId: String, onlineNow: Boolean): DealAssignmentAvailability =
-        assignments.locked {
-            assignmentPlan(draftId, onlineNow)?.availability ?: DealAssignmentAvailability.None
-        }
+        assignmentPlan(draftId, onlineNow)?.availability ?: DealAssignmentAvailability.None
 
     /**
      * 按下確認、改選或開新案。收不收完全由 [assignmentAvailability] 決定，
@@ -168,52 +167,54 @@ class DealCoordinator(
         shortName: String = "",
         onlineNow: Boolean,
     ): String? {
-        val action = assignments.locked {
-            val plan = assignmentPlan(draftId, onlineNow) ?: return@locked null
-            if (!plan.availability.allows(kind, shortName)) return@locked null
-            val draft = plan.draft
-            val normalized = DealShortNameRules.normalized(shortName)
-            val target: Pair<String, String> = when (kind) {
-                DealAssignKind.CONFIRM -> {
-                    if (draft.dealId.isBlank()) return@locked null
-                    draft.dealId to draft.dealShortName
-                }
-                DealAssignKind.PICK -> {
-                    if (dealId.isBlank() || dealId.startsWith("local_")) return@locked null
-                    val row = vault.dealRow(dealId) ?: return@locked null
-                    if (row.pending == 1L) return@locked null
-                    val deal = vault.deal(dealId) ?: return@locked null
-                    if (draft.brandId.isNotBlank() && deal.brandId.isNotBlank() && deal.brandId != draft.brandId) {
-                        return@locked null
+        val action = vault.transactionResult {
+            assignments.locked {
+                val plan = assignmentPlan(draftId, onlineNow) ?: return@locked null
+                if (!plan.availability.allows(kind, shortName)) return@locked null
+                val draft = plan.draft
+                val normalized = DealShortNameRules.normalized(shortName)
+                val target: Pair<String, String> = when (kind) {
+                    DealAssignKind.CONFIRM -> {
+                        if (draft.dealId.isBlank()) return@locked null
+                        draft.dealId to draft.dealShortName
                     }
-                    deal.dealId to deal.shortName
+                    DealAssignKind.PICK -> {
+                        if (dealId.isBlank() || dealId.startsWith("local_")) return@locked null
+                        val row = vault.dealRow(dealId) ?: return@locked null
+                        if (row.pending == 1L) return@locked null
+                        val deal = vault.deal(dealId) ?: return@locked null
+                        if (draft.brandId.isNotBlank() && deal.brandId.isNotBlank() && deal.brandId != draft.brandId) {
+                            return@locked null
+                        }
+                        deal.dealId to deal.shortName
+                    }
+                    DealAssignKind.NEW -> {
+                        if (draft.brandId.isBlank()) return@locked null
+                        "" to normalized
+                    }
                 }
-                DealAssignKind.NEW -> {
-                    if (draft.brandId.isBlank()) return@locked null
-                    "" to normalized
-                }
+                val started = OnlineDealAssignment(
+                    clientMutationId = ids.nextClientMutationId(),
+                    draftId = draftId,
+                    workspaceId = draft.workspaceId.ifBlank { vault.draftRow(draftId)?.workspace_id.orEmpty() },
+                    kind = kind,
+                    targetDealId = target.first,
+                    targetShortName = target.second,
+                    brandId = draft.brandId,
+                    brandDisplayName = draft.brandDisplayName,
+                    previousDealId = draft.dealId,
+                    previousDealShortName = draft.dealShortName,
+                    previousStatus = draft.assignmentStatus,
+                    phase = OnlineActionPhase.WAITING_UNDO,
+                    notBefore = clock.nowMs() + UndoWindow.WINDOW_MS,
+                )
+                assignments.start(started)
+                synchronized(crossLock) { failedNewBrands.remove(draftId) }
+                // 這一刻輸入框裡的那一版名字記在這一筆名下：之後只有它送出成功才清得掉，
+                // 送出途中新打的字是下一筆（與信稿 clearLetterDraftFor 同一套 owner key 形狀）。
+                claimDealNewName(started)
+                started
             }
-            val started = OnlineDealAssignment(
-                clientMutationId = ids.nextClientMutationId(),
-                draftId = draftId,
-                workspaceId = draft.workspaceId.ifBlank { vault.draftRow(draftId)?.workspace_id.orEmpty() },
-                kind = kind,
-                targetDealId = target.first,
-                targetShortName = target.second,
-                brandId = draft.brandId,
-                brandDisplayName = draft.brandDisplayName,
-                previousDealId = draft.dealId,
-                previousDealShortName = draft.dealShortName,
-                previousStatus = draft.assignmentStatus,
-                phase = OnlineActionPhase.WAITING_UNDO,
-                notBefore = clock.nowMs() + UndoWindow.WINDOW_MS,
-            )
-            assignments.start(started)
-            synchronized(crossLock) { failedNewBrands.remove(draftId) }
-            // 這一刻輸入框裡的那一版名字記在這一筆名下：之後只有它送出成功才清得掉，
-            // 送出途中新打的字是下一筆（與信稿 clearLetterDraftFor 同一套 owner key 形狀）。
-            claimDealNewName(started)
-            started
         } ?: return null
         return action.clientMutationId
     }
@@ -498,7 +499,7 @@ class DealCoordinator(
     val crossRevision: StateFlow<Long> = _crossRevision.asStateFlow()
 
     private fun bumpCross() {
-        _crossRevision.value = _crossRevision.value + 1
+        _crossRevision.bumpRevision()
     }
 
     /**
@@ -566,6 +567,7 @@ class DealCoordinator(
             return NewBrandStart.Failed("這份草稿的歸案還在進行，等一下再試")
         }
         val now = clock.nowMs()
+        val workspaceId = draft.workspaceId.ifBlank { vault.draftRow(draftId)?.workspace_id.orEmpty() }
         var scheduleDelay: Long? = null
         var clearFailure = false
         val outcome = synchronized(crossLock) {
@@ -599,7 +601,7 @@ class DealCoordinator(
             val action = CrossBrandAssignment(
                 clientMutationId = ids.nextClientMutationId(),
                 draftId = draftId,
-                workspaceId = draft.workspaceId.ifBlank { vault.draftRow(draftId)?.workspace_id.orEmpty() },
+                workspaceId = workspaceId,
                 targetBrandId = "",
                 targetBrandDisplayName = normalized,
                 targetDealId = "",
@@ -655,6 +657,9 @@ class DealCoordinator(
         val draft = currentDraft(draftId) ?: return null
         if (draft.brandId.isBlank() || (!allowSameBrand && draft.brandId == brandId)) return null
         val now = clock.nowMs()
+        // 歸案是「交易 → crossLock」，所以這裡不能拿著 crossLock 讀資料庫（票 #322）。
+        val workspaceId = draft.workspaceId.ifBlank { vault.draftRow(draftId)?.workspace_id.orEmpty() }
+        val brandDisplayName = deal?.brandDisplayName?.takeIf { it.isNotBlank() } ?: brandNameOf(brandId)
         val action = synchronized(crossLock) {
             val current = crossActions.values.firstOrNull { it.draftId == draftId }
             // 已經在送出路上：不能再排第二筆（畫面上那一筆也還沒回來）。
@@ -662,9 +667,9 @@ class DealCoordinator(
             CrossBrandAssignment(
                 clientMutationId = ids.nextClientMutationId(),
                 draftId = draftId,
-                workspaceId = draft.workspaceId.ifBlank { vault.draftRow(draftId)?.workspace_id.orEmpty() },
+                workspaceId = workspaceId,
                 targetBrandId = brandId,
-                targetBrandDisplayName = deal?.brandDisplayName?.takeIf { it.isNotBlank() } ?: brandNameOf(brandId),
+                targetBrandDisplayName = brandDisplayName,
                 targetDealId = deal?.dealId ?: if (allowUncachedDeal) dealId else "",
                 targetDealShortName = deal?.shortName?.takeIf { it.isNotBlank() } ?: dealShortName,
                 previousBrandId = draft.brandId,
@@ -1418,7 +1423,7 @@ class DealCoordinator(
     val factRevision: StateFlow<Long> = _factRevision.asStateFlow()
 
     private fun bumpFacts() {
-        _factRevision.value = _factRevision.value + 1
+        _factRevision.bumpRevision()
     }
 
     fun onlineFactAction(factId: String): OnlineFactAction? = factActions.current(factId)
@@ -1467,17 +1472,16 @@ class DealCoordinator(
      * 這張希望卡現在能不能按。沒網路、已確認、還沒到再問的時間，或這一筆已經有動作在路上
      * （含失敗等重試）就都不亮。事實本身一直留在案情裡，稍後只延後提問。
      */
-    fun factAvailability(factId: String, onlineNow: Boolean, nowMs: Long = clock.nowMs()): FactActionAvailability =
-        factActions.locked {
-            if (!onlineNow) return@locked FactActionAvailability.None
-            val current = factActions.current(factId)
-            if (current != null) return@locked FactActionAvailability.None
-            val fact = localFact(factId) ?: return@locked FactActionAvailability.None
-            if (factState(fact) != BrandFactState.BRAND_FACT_STATE_CUSTOMER_HOPE) return@locked FactActionAvailability.None
-            val asksNow = fact.laterUntilOrNull?.let { it.toEpochMs() <= nowMs } ?: true
-            if (!asksNow) return@locked FactActionAvailability.None
-            FactActionAvailability(promote = true, snooze = true)
-        }
+    fun factAvailability(factId: String, onlineNow: Boolean, nowMs: Long = clock.nowMs()): FactActionAvailability {
+        if (!onlineNow) return FactActionAvailability.None
+        val current = factActions.current(factId)
+        if (current != null) return FactActionAvailability.None
+        val fact = localFact(factId) ?: return FactActionAvailability.None
+        if (factState(fact) != BrandFactState.BRAND_FACT_STATE_CUSTOMER_HOPE) return FactActionAvailability.None
+        val asksNow = fact.laterUntilOrNull?.let { it.toEpochMs() <= nowMs } ?: true
+        if (!asksNow) return FactActionAvailability.None
+        return FactActionAvailability(promote = true, snooze = true)
+    }
 
     /** 按下改成已確認或稍後：收不收完全由 [factAvailability] 決定。 */
     fun startOnlineFactAction(
@@ -1488,21 +1492,23 @@ class DealCoordinator(
     ): String? {
         if (kind == FactActionKind.SNOOZE) requireNotNull(laterUntilMs) { "稍後需要真實的喚回時間" }
         val now = clock.nowMs()
-        val action = factActions.locked {
-            val fact = localFact(factId)
-            if (fact == null || !factAvailability(factId, onlineNow, now).allows(kind)) return@locked null
-            val started = OnlineFactAction(
-                clientMutationId = ids.nextClientMutationId(),
-                factId = factId,
-                dealId = fact.dealId,
-                draftId = fact.source?.draftId.orEmpty(),
-                kind = kind,
-                laterUntilMs = if (kind == FactActionKind.SNOOZE) laterUntilMs else null,
-                phase = OnlineActionPhase.WAITING_UNDO,
-                notBefore = now + UndoWindow.WINDOW_MS,
-            )
-            factActions.start(started)
-            started
+        val action = vault.transactionResult {
+            factActions.locked {
+                val fact = localFact(factId)
+                if (fact == null || !factAvailability(factId, onlineNow, now).allows(kind)) return@locked null
+                val started = OnlineFactAction(
+                    clientMutationId = ids.nextClientMutationId(),
+                    factId = factId,
+                    dealId = fact.dealId,
+                    draftId = fact.source?.draftId.orEmpty(),
+                    kind = kind,
+                    laterUntilMs = if (kind == FactActionKind.SNOOZE) laterUntilMs else null,
+                    phase = OnlineActionPhase.WAITING_UNDO,
+                    notBefore = now + UndoWindow.WINDOW_MS,
+                )
+                factActions.start(started)
+                started
+            }
         } ?: return null
         return action.clientMutationId
     }

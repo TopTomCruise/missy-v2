@@ -71,8 +71,31 @@ class OnlineActionEngine<A : OnlineActionRecord<A>>(
      */
     private val processingWaits = HashMap<String, LongArray>()
 
-    /** 在鎖內算一次：畫面問「亮不亮」與 start 問「收不收」用同一份答案。 */
-    fun <R> locked(block: () -> R): R = synchronized(lock) { block() }
+    /** 鎖裡發生過變更、還沒通知。只在 [lock] 裡讀寫。 */
+    private var unannounced = false
+
+    /**
+     * 「問能不能做」與「收下來」看到同一刻的記憶體狀態。順序固定是先資料庫、後這把鎖（票 #322）：
+     * 要讀資料庫就在外面先開交易。鎖裡發生的變更等放開鎖才通知：
+     * 通知會當場叫畫面重讀資料庫，在鎖裡發會跟背景補拉互等。
+     */
+    fun <R> locked(block: () -> R): R {
+        val outermost = !Thread.holdsLock(lock)
+        try {
+            return synchronized(lock) { block() }
+        } finally {
+            if (outermost) announceDeferred()
+        }
+    }
+
+    private fun changed() {
+        if (Thread.holdsLock(lock)) unannounced = true else onChanged()
+    }
+
+    private fun announceDeferred() {
+        val due = synchronized(lock) { unannounced.also { unannounced = false } }
+        if (due) onChanged()
+    }
 
     fun current(entityId: String): A? = synchronized(lock) { actions[entityId] }
 
@@ -113,7 +136,7 @@ class OnlineActionEngine<A : OnlineActionRecord<A>>(
      */
     fun start(action: A): A? {
         val previous = synchronized(lock) { actions.put(action.entityId, action) }
-        onChanged()
+        changed()
         schedule(windowMs)
         return previous
     }
@@ -121,7 +144,7 @@ class OnlineActionEngine<A : OnlineActionRecord<A>>(
     /** 還原暫存的那一筆、或直接換掉內容：不重新排復原窗。 */
     fun put(action: A) {
         synchronized(lock) { actions[action.entityId] = action }
-        onChanged()
+        changed()
     }
 
     /** 4 秒內按復原：整件事沒發生過，什麼都不送；已經開始送或已有結果就回 null。 */
@@ -135,7 +158,7 @@ class OnlineActionEngine<A : OnlineActionRecord<A>>(
             actions.remove(current.entityId)
             current
         } ?: return null
-        onChanged()
+        changed()
         return undone
     }
 
@@ -148,7 +171,7 @@ class OnlineActionEngine<A : OnlineActionRecord<A>>(
             actions.remove(current.entityId)
             current
         } ?: return null
-        onChanged()
+        changed()
         return gone
     }
 
@@ -176,7 +199,7 @@ class OnlineActionEngine<A : OnlineActionRecord<A>>(
             actions[current.entityId] = current.patched(phase = OnlineActionPhase.SENDING, rejection = null, retried = retried)
             true
         }
-        if (started) onChanged()
+        if (started) changed()
         return started
     }
 
@@ -214,7 +237,7 @@ class OnlineActionEngine<A : OnlineActionRecord<A>>(
                 notBefore = clock.nowMs() + delay,
             ).also { actions[current.entityId] = it }
         } ?: return null
-        onChanged()
+        changed()
         // 時間到了要有人醒來送：跟 4 秒復原窗同一條排程。停損的那一筆不用再排。
         if (settled.phase == OnlineActionPhase.WAITING_RETRY) schedule(delay)
         return settled
@@ -228,7 +251,7 @@ class OnlineActionEngine<A : OnlineActionRecord<A>>(
             current.patched(phase = OnlineActionPhase.FAILED, rejection = rejection, needsRefresh = needsRefresh)
                 .also { actions[current.entityId] = it }
         } ?: return null
-        onChanged()
+        changed()
         return failed
     }
 
@@ -240,7 +263,7 @@ class OnlineActionEngine<A : OnlineActionRecord<A>>(
                 processingWaits.remove(action.clientMutationId)
             }
         }
-        onChanged()
+        changed()
     }
 
     fun forget(clientMutationId: String) {
@@ -251,7 +274,7 @@ class OnlineActionEngine<A : OnlineActionRecord<A>>(
             processingWaits.remove(clientMutationId)
             true
         }
-        if (gone) onChanged()
+        if (gone) changed()
     }
 
     /** 還有幾毫秒要送下一筆；null＝沒有在等的。 */
