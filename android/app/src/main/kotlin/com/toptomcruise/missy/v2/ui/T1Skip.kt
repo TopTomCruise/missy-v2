@@ -105,15 +105,21 @@ fun SkippedCallsScreen(ui: T1Ui, actions: T1Actions) {
                     T1Text("以後都略過", MissyType.titleSection, modifier = Modifier.weight(1f))
                     T1Text(numberWithUnit(view.rules.size, "人"), MissyType.label, MissyColors.textSecondary)
                 }
-                if (view.rules.isEmpty()) {
-                    SkipEmptyCard("目前沒有以後都略過的人")
-                } else {
-                    Column(skipCardModifier().padding(horizontal = MissySpacing.x16, vertical = MissySpacing.x4)) {
-                        view.rules.forEach { rule -> SkipRuleRow(rule, actions) }
-                    }
-                }
+                if (view.rules.isEmpty()) SkipEmptyCard("目前沒有以後都略過的人") else SkipRulesCard(view.rules, actions)
             }
         }
+    }
+}
+
+/** 「以後都略過」的對象清單；略過清單頁與通話自動錄音頁共用。 */
+@Composable
+internal fun SkipRulesCard(rules: List<SkipRuleView>, actions: T1Actions) {
+    Column(
+        skipCardModifier()
+            .padding(horizontal = MissySpacing.x16, vertical = MissySpacing.x4)
+            .testTag("skip-rules"),
+    ) {
+        rules.forEach { rule -> SkipRuleRow(rule, actions) }
     }
 }
 

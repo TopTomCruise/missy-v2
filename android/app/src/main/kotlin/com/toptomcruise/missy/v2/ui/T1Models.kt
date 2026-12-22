@@ -234,6 +234,9 @@ enum class T1StateId(val group: String, val label: String) {
     SKIP_D4("略過", "已標成私人・可復原"),
     SKIP_D5("略過", "已標成私人＋以後都略過"),
     SKIP_D8("略過", "對方已存成聯絡人"),
+    // 票 #350
+    SKIP_R1("略過", "清單・沒名稱的號碼"),
+    SKIP_R2("略過", "通話自動錄音・以後都略過"),
 }
 
 enum class T1Screen { Home, Recording, Processing, Draft, Pager, Transcript, Due, Settings, Armed, Brand, Deal, CallRecording, Skipped }
